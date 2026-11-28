@@ -545,12 +545,36 @@ done
 	rts
 	.endp
 
-.proc wait_for_vsync
+; OPTION held: "BASIC" in inverse at the top centre (a gap in the logo's
+; first line), as a disk image chosen now boots with BASIC on; else blank
+.proc	show_basic
+	ldx #4
+	ldy #17+4
+	lda CONSOL
+	and #4			; 0 while OPTION is held
+	bne off
+@	lda basic_word,x
+	sta (sm_ptr),y
+	dey
+	dex
+	bpl @-
+	rts
+off	lda #0			; (blank)
+@	sta (sm_ptr),y
+	dey
+	dex
+	bpl @-
+	rts
+	.endp
+
+basic_word	.byte $A2,$A1,$B3,$A9,$A3	; B A S I C: screen codes, inverse
+
+.proc wait_for_vsync		; (the menu's main loop, once a frame)
 	lda VCount
 	rne
 	lda VCount
 	req
-	rts
+	jmp show_basic
 	.endp
 
 .proc   get_search_string
