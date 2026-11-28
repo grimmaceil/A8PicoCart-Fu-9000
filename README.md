@@ -1,7 +1,23 @@
-# A8PicoCart (UnoCart on a Raspberry Pi Pico clone)
+# A8PicoCart Fu 9000
 
-> **This fork (A8PicoCart-400-800-xl-xe) is adding support for the Atari 400 and
-> 800. Work in progress:** on a real 800 the menu and 8K carts start every
+> **A8PicoCart Fu 9000 is a fork of Robin Edwards'
+> [A8PicoCart](https://github.com/robinhedwards/A8PicoCart)** (repository
+> `robinhedwards/A8PicoCart`; this one is `A8PicoCart-400-800-xl-xe`). The
+> hardware, the firmware it builds on and the menu are his; his README
+> follows below. The fork adds:
+> - **the Atari 400 and 800** (the original works on the XL/XE only);
+> - **disk images (ATR, XFD) on every machine**, through the computer's own
+>   disk routine: up to four drives (D1:-D4:) chosen in the menu, and disk
+>   changes for multi-disk programs (a key, or by the cart itself);
+> - **a printer**: what a program prints to P: goes to a text file on the
+>   cart;
+> - **BASIC as a switch in the menu** for disk images, on a 400/800 from a
+>   BASIC image on the cart.
+>
+> The disk drives, the printer and the BASIC switch are in the source but
+> not yet in the released UF2 ([firmware/README.md](firmware/README.md)).
+>
+> **Work in progress:** on a real 800 the menu and 8K carts start every
 > time, and 19 of the 29 ATR disks tested play, multi-part loads included;
 > the 800XL needs work on ATRs. Status, hardware findings, test log, next
 > steps and credits:
@@ -46,7 +62,7 @@
 >   (R108/R109), more than the Pico's default 4mA can hold high comfortably.
 > - At menu start, on a 400/800, it **scans its bus sample point** with the
 >   menu's help (the menu echoes test reads back) and uses the middle of the
->   window that works on that machine; the map shows on the menu's row 22.
+>   window that works on that machine.
 >   The menu re-sends any command the cart missed.
 > - **ATR files on every machine, through the OS's own SIO routine.**
 >   Upstream's XL/XE ATR mode loaded a patched OS into the RAM under the OS
@@ -75,7 +91,8 @@
 >
 > **Credits.** A8PicoCart by Robin Edwards (electrotrains); XEX loader and
 > OS modifications by Jonathan Halliday; Altirra LLE OS by Avery Lee, used
-> by upstream's XL/XE ATR mode (no longer in this fork; see Credits below). 400/800 work in this fork by grimmaceil, developed with
+> by upstream's XL/XE ATR mode (no longer in this fork; see Credits below).
+> This fork, A8PicoCart Fu 9000, by grimmaceil, developed with
 > Claude (Anthropic). Upstream has no licence file. Citation:
 > [CITATION.cff](CITATION.cff); sources:
 > [docs/400-800-PORT.md#references](docs/400-800-PORT.md#references).
@@ -83,6 +100,8 @@
 > **Building.** `./build.sh` (Linux/WSL) with Pico SDK 1.5.1, CMake and the
 > Arm GNU toolchain; tests: `tests/run_tests.sh` and `tests/sim/run_all.sh`
 > (and, with Altirra and the 400/800 OS ROMs, `tests/altirra/run_all.py`).
+
+## A8PicoCart (UnoCart on a Raspberry Pi Pico clone)
 
 The A8PicoCart is a multi-cart for the Atari 8-bit (XL/XE) which you can make at home with only basic soldering skills.
 It is based on my earlier UnoCart design but uses a very inexpensive Raspberry Pi Pico clone (£2-3) for an easy build.
@@ -154,10 +173,12 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * 7 Oct 2023 - Add new PCB & case design files to make it impossible to insert USB when plugged into Atari. Add support for Microcart (CAR type 52) cartridges. Updated manual.
 * 29 Oct 2023 - Adds 3 new cartridge types (thanks to ascrnet)
 * 27 Nov 2026 - (A8PicoCart-400-800 fork) Atari 400/800 work in progress: RASTIME bus timing, faster power-on, stronger RD4/RD5, late-CCTL sampling, ATR prototype for the 400/800, on-screen and USB diagnostics, emulator-based tests. See docs/400-800-PORT.md.
+* 28 Nov 2026 - The fork is named A8PicoCart Fu 9000.
 
 ## Credits
 
 * Design, hardware and firmware by Robin Edwards (electrotrains at atariage)
 * XEX loader and OS modifications by Jonathan Halliday (flashjazzcat at atariage)
 * Altirra LLE OS used with permision from Avery Lee (phaeron at atariage)
+* A8PicoCart Fu 9000 (this fork: Atari 400/800 support, disk drives, printer, tests, docs) by grimmaceil, developed with Claude (Anthropic)
 

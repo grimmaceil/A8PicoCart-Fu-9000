@@ -1,7 +1,10 @@
 # Firmware
 
-`a8_pico_cart.uf2`: the A8PicoCart firmware with Atari 400/800 support, for
-the same purple Pico clone and PCB as the original A8PicoCart.
+`a8_pico_cart.uf2`: the firmware of A8PicoCart Fu 9000, a fork of Robin
+Edwards' [A8PicoCart](https://github.com/robinhedwards/A8PicoCart) with
+Atari 400/800 support, for the same purple Pico clone and PCB as the
+original A8PicoCart. (The file's name, and the name of the cart's USB drive,
+`A8-PICOCART`, are the original's.)
 
 | | |
 |---|---|

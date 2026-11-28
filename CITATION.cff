@@ -1,9 +1,9 @@
 cff-version: 1.2.0
 message: >-
-  A8PicoCart-400-800 is a fork of Robin Edwards' A8PicoCart that adds Atari
+  A8PicoCart Fu 9000 is a fork of Robin Edwards' A8PicoCart that adds Atari
   400/800 support. If you refer to it, please cite this fork and the original
   A8PicoCart below.
-title: "A8PicoCart-400-800: A8PicoCart with Atari 400/800 support"
+title: "A8PicoCart Fu 9000: A8PicoCart with Atari 400/800 support"
 type: software
 authors:
   - alias: grimmaceil
@@ -20,7 +20,10 @@ keywords:
   - cartridge
   - RP2040
 notes: >-
-  Developed with Claude (Anthropic). Upstream A8PicoCart has no licence file;
+  A8PicoCart Fu 9000, this fork, is by grimmaceil, developed with Claude
+  (Anthropic). A8PicoCart (hardware, firmware and menu) is by Robin Edwards
+  (electrotrains), with the XEX loader and OS modifications by Jonathan
+  Halliday (flashjazzcat). Upstream A8PicoCart has no licence file;
   its rights remain with its author. Third-party components and sources are
   listed in docs/400-800-PORT.md.
 references:
