@@ -73,12 +73,15 @@ def powershell(script, *args):
     return r.stdout + r.stderr
 
 
-def kill_ours():
+def kill_ours(run_dir=None):
     """Ends Altirra processes this harness started (they all have
-    /kernelref:a8pctestos on their command line); leaves any others alone."""
+    /kernelref:a8pctestos on their command line); leaves any others alone.
+    With run_dir, only the one using that run folder, so harness runs in
+    other folders (other worktrees, at the same time) are left alone."""
+    match = '*kernelref:a8pctestos*' if run_dir is None else '*%s*' % os.path.join(run_dir, 'Altirra.ini')
     subprocess.run(['powershell', '-NoProfile', '-Command',
                     "Get-CimInstance Win32_Process -Filter \"Name like 'Altirra%'\" | "
-                    "Where-Object { $_.CommandLine -like '*kernelref:a8pctestos*' } | "
+                    "Where-Object { $_.CommandLine -like '%s' } | " % match +
                     "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"], capture_output=True)
 
 
@@ -160,7 +163,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
                      '/pal' if pal else '/ntsc', '/cleardevices',
                      '/adddevice:' + q('custom,path=' + os.path.join(d, 'a8pc.atdevice')),
                      '/debug', '/debugcmd:' + q('.batch ' + cmds)])
-    kill_ours()	# a run of ours left over from an interrupted session
+    kill_ours(d)	# a run of ours left over from an interrupted session (this folder's)
     # minimised and not activated: runs shouldn't take over the desktop
     si = subprocess.STARTUPINFO()
     si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
