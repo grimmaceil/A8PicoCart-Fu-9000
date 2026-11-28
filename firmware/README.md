@@ -51,7 +51,8 @@ or `md5sum a8_pico_cart.uf2` (Linux/macOS) should print the md5 above.
   Atari's RESET. This works almost every time on the 800XL and about 1 in 3
   times on the 800; otherwise switch the Atari off and on.
 - **Carts over 128K** (e.g. 1MB MaxFlash) aren't supported.
-- The line before "Electrotrains 2023" on the menu's title is a diagnostic
-  (bus timing, or the command log after RESET); on a 400/800 the menu's row
-  22 shows the bus timing scan. How to read them:
+- In this build, the line before "Electrotrains 2023" on the menu's title
+  is a diagnostic (bus timing, or the command log after RESET), and on a
+  400/800 the menu's row 22 shows the bus timing scan. Later builds hide
+  both. How to read them:
   [../docs/400-800-PORT.md](../docs/400-800-PORT.md#reading-the-diagnostics).
