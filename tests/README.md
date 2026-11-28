@@ -13,7 +13,11 @@ Host `gcc` tests of `bus_timing_classify()`, the rule that tells PHI2 (XL/XE)
 from RASTIME (400/800) on cartridge pin S and picks the bus sample point, and
 of `atr_sio.c`, the drive behind the 400/800 ATR mode
 ([docs/atr-400-800.md](../docs/atr-400-800.md)): every disk command on
-in-memory SD, ED, DD and 512-byte-sector images. Of `atr_tpl.c`, which makes
+in-memory SD, ED, DD and 512-byte-sector images; where an image file's
+sectors are (ATR headers, XFD sizes, DD images with 256-byte boot sector
+slots in both layouts, read and written through those offsets); the
+header's write-protect flag refusing writes and format; and the PERCOM
+blocks, double-sided ones included. Of `atr_tpl.c`, which makes
 the routine the SIO trap's work area gets for each command: the table in the
 real boot ROM (`rom.h`) is checked, stale or damaged tables are refused, and
 every routine is run in a small 6502 against a model of the data port, for

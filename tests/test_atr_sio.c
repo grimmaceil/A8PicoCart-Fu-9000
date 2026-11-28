@@ -79,6 +79,206 @@ static void test_sizes(void)
 	CHECK(atr_num_sectors(256, 183936) == 720, "DD");
 	CHECK(atr_num_sectors(256, 384) == 3, "DD, 3 sectors");
 	CHECK(atr_num_sectors(512, 384 + 512 * 10) == 13, "512-byte sectors");
+	CHECK(atr_num_sectors(256, 184320) == 720, "DD, 256-byte boot sector slots");
+	CHECK(atr_padded_boot(256, 184320) && !atr_padded_boot(256, 183936) && !atr_padded_boot(128, 92160)
+	      && !atr_padded_boot(512, 512 * 100), "padded boot sectors by size");
+}
+
+// an image file (header and all) of a geometry, read and written through
+// atr_sector_offset as atari_cart.c does
+typedef struct {
+	atr_geometry_t g;
+	uint8_t *file;
+	uint32_t bytes;
+} img_t;
+
+static int img_read(void *ctx, uint32_t sector, uint8_t page, uint8_t *buf)
+{
+	img_t *m = ctx;
+	uint32_t at = atr_sector_offset(&m->g, sector, page);
+	if (at + 128 > m->bytes)
+		return 2;
+	memcpy(buf, m->file + at, 128);
+	return 0;
+}
+
+static int img_write(void *ctx, uint32_t sector, uint8_t page, const uint8_t *buf)
+{
+	img_t *m = ctx;
+	uint32_t at = atr_sector_offset(&m->g, sector, page);
+	if (at + 128 > m->bytes)
+		return 2;
+	memcpy(m->file + at, buf, 128);
+	return 0;
+}
+
+static int img_format(void *ctx)
+{
+	img_t *m = ctx;
+	memset(m->file + m->g.data_offset, 0, m->bytes - m->g.data_offset);
+	return 0;
+}
+
+static atr_disk_t img_disk(img_t *m)
+{
+	atr_disk_t d = { m->g.sector_size, m->g.num_sectors, m->g.write_protected, img_read, img_write, img_format, m };
+	return d;
+}
+
+static void put_header(uint8_t *hdr, uint16_t size, uint32_t image_bytes, uint8_t flags)
+{
+	memset(hdr, 0, 16);
+	hdr[0] = 0x96; hdr[1] = 0x02;
+	hdr[2] = (uint8_t)(image_bytes >> 4); hdr[3] = (uint8_t)(image_bytes >> 12);
+	hdr[4] = (uint8_t)size; hdr[5] = (uint8_t)(size >> 8);
+	hdr[6] = (uint8_t)(image_bytes >> 20);
+	hdr[15] = flags;
+}
+
+// A 720 x 256 image with 256-byte boot sector slots, as an ATR or an XFD
+// (head = 16 or 0): physical (sectors 1-3 at 0, $100, $200) or SIO2PC (at 0,
+// $80, $100, then 384 unused bytes); sector 4 at $300 in both.
+static void test_padded_boot(uint32_t head, int sio2pc)
+{
+	img_t m;
+	uint8_t buf[1024];
+	m.bytes = head + 720 * 256;
+	m.file = calloc(m.bytes, 1);
+	uint8_t *img = m.file + head;
+	for (uint32_t s = 1; s <= 720; s++) {
+		uint32_t at = s > 3 ? (s - 1) * 256 : (s - 1) * (sio2pc ? 128 : 256);
+		for (uint32_t i = 0; i < (s > 3 ? 256u : 128u); i++)
+			img[at + i] = pat(s, i);
+	}
+	if (head) {
+		put_header(m.file, 256, 720 * 256, 0);
+		CHECK(atr_header_geometry(m.file, m.bytes, &m.g), "ATR header");
+	} else
+		CHECK(atr_xfd_geometry(m.bytes, &m.g), "XFD");
+	CHECK(m.g.boot_layout != ATR_BOOT_LOGICAL, "padded boot sectors seen");
+	atr_set_boot_layout(&m.g, img + ATR_PAD_OFFSET);
+	CHECK(m.g.boot_layout == (sio2pc ? ATR_BOOT_SIO2PC : ATR_BOOT_PHYSICAL), "boot layout %d", m.g.boot_layout);
+	CHECK(m.g.data_offset == head && m.g.sector_size == 256 && m.g.num_sectors == 720, "geometry");
+	CHECK(atr_sector_offset(&m.g, 1, 0) == head, "sector 1 offset");
+	CHECK(atr_sector_offset(&m.g, 2, 0) == head + (sio2pc ? 0x80u : 0x100u), "sector 2 offset");
+	CHECK(atr_sector_offset(&m.g, 3, 0) == head + (sio2pc ? 0x100u : 0x200u), "sector 3 offset");
+	CHECK(atr_sector_offset(&m.g, 4, 0) == head + 0x300, "sector 4 offset");
+	CHECK(atr_sector_offset(&m.g, 4, 1) == head + 0x380, "sector 4, second half");
+	CHECK(atr_sector_offset(&m.g, 720, 1) == m.bytes - 128, "last sector ends the file");
+
+	atr_disk_t d = img_disk(&m);
+	uint32_t secs[] = { 1, 2, 3, 4, 5, 720 };
+	for (unsigned k = 0; k < sizeof(secs) / sizeof(secs[0]); k++) {
+		uint32_t s = secs[k], bytes = s <= 3 ? 128 : 256;
+		int bad = 0;
+		memset(buf, 0xEE, sizeof(buf));
+		CHECK(cmd(&d, 0x31, 'R', s, buf) == SIO_OK, "read %u", s);
+		for (uint32_t i = 0; i < bytes; i++)
+			bad += buf[i] != pat(s, i);
+		CHECK(!bad && buf[bytes] == 0xEE, "sector %u: %d wrong bytes (head %u, sio2pc %d)", s, bad, head, sio2pc);
+	}
+	CHECK(cmd(&d, 0x31, 'R', 721, buf) == SIO_NAK, "sector 721");
+	// writes land in the same places, and nowhere else
+	for (uint32_t i = 0; i < 256; i++)
+		buf[i] = (uint8_t)(i * 5 + 3);
+	CHECK(cmd(&d, 0x31, 'W', 2, buf) == SIO_OK && cmd(&d, 0x31, 'W', 4, buf) == SIO_OK
+	      && cmd(&d, 0x31, 'W', 720, buf) == SIO_OK, "writes");
+	int bad = 0;
+	for (uint32_t s = 1; s <= 720; s++) {
+		uint32_t at = s > 3 ? (s - 1) * 256 : (s - 1) * (sio2pc ? 128 : 256);
+		int written = s == 2 || s == 4 || s == 720;
+		for (uint32_t i = 0; i < (s > 3 ? 256u : 128u); i++)
+			bad += img[at + i] != (written ? (uint8_t)(i * 5 + 3) : pat(s, i));
+	}
+	CHECK(!bad, "after writes: %d wrong bytes (head %u, sio2pc %d)", bad, head, sio2pc);
+	if (head)
+		CHECK(m.file[0] == 0x96 && m.file[15] == 0, "header changed");
+	free(m.file);
+}
+
+static void test_geometry(void)
+{
+	atr_geometry_t g;
+	uint8_t hdr[16];
+	static const struct { uint32_t bytes; uint16_t size; uint32_t n; uint8_t layout; } xfd[] = {
+		{ 92160, 128, 720, ATR_BOOT_LOGICAL },		// SD
+		{ 133120, 128, 1040, ATR_BOOT_LOGICAL },	// ED
+		{ 183936, 256, 720, ATR_BOOT_LOGICAL },		// DD, 128-byte boot sectors
+		{ 184320, 256, 720, ATR_BOOT_PHYSICAL },	// DD, 256-byte slots
+		{ 368256, 256, 1440, ATR_BOOT_LOGICAL },	// DS/DD
+		{ 368640, 256, 1440, ATR_BOOT_PHYSICAL },
+		{ 128 * 100, 128, 100, ATR_BOOT_LOGICAL },	// short
+	};
+	for (unsigned k = 0; k < sizeof(xfd) / sizeof(xfd[0]); k++) {
+		CHECK(atr_xfd_geometry(xfd[k].bytes, &g), "XFD of %u bytes", xfd[k].bytes);
+		CHECK(g.data_offset == 0 && g.sector_size == xfd[k].size && g.num_sectors == xfd[k].n
+		      && g.boot_layout == xfd[k].layout && !g.write_protected,
+		      "XFD of %u bytes: %u x %u, layout %d", xfd[k].bytes, g.num_sectors, g.sector_size, g.boot_layout);
+	}
+	CHECK(atr_xfd_geometry(92160, &g) && atr_sector_offset(&g, 1, 0) == 0
+	      && atr_sector_offset(&g, 720, 0) == 92160 - 128, "SD XFD offsets");
+	CHECK(atr_xfd_geometry(183936, &g) && atr_sector_offset(&g, 3, 0) == 256 && atr_sector_offset(&g, 4, 0) == 384
+	      && atr_sector_offset(&g, 720, 1) == 183936 - 128, "DD XFD offsets");
+	CHECK(!atr_xfd_geometry(92160 + 1, &g) && !atr_xfd_geometry(0, &g) && !atr_xfd_geometry(256, &g), "bad XFD sizes");
+
+	put_header(hdr, 128, 92160, 0);
+	CHECK(atr_header_geometry(hdr, 16 + 92160, &g) && g.data_offset == 16 && g.sector_size == 128
+	      && g.num_sectors == 720 && g.boot_layout == ATR_BOOT_LOGICAL && !g.write_protected, "SD ATR");
+	CHECK(atr_sector_offset(&g, 1, 0) == 16 && atr_sector_offset(&g, 720, 0) == 16 + 719 * 128, "SD ATR offsets");
+	put_header(hdr, 256, 183936, 0);
+	CHECK(atr_header_geometry(hdr, 16 + 183936, &g) && g.sector_size == 256 && g.num_sectors == 720
+	      && g.boot_layout == ATR_BOOT_LOGICAL, "DD ATR");
+	CHECK(atr_sector_offset(&g, 3, 0) == 16 + 256 && atr_sector_offset(&g, 4, 0) == 16 + 384
+	      && atr_sector_offset(&g, 5, 1) == 16 + 384 + 256 + 128, "DD ATR offsets");
+	atr_set_boot_layout(&g, hdr);	// (no padding: stays logical)
+	CHECK(g.boot_layout == ATR_BOOT_LOGICAL, "logical stays");
+	// write protect: bit 0 of byte 15 only (bytes 8-11 can be APE's CRC)
+	put_header(hdr, 128, 92160, 1);
+	CHECK(atr_header_geometry(hdr, 16 + 92160, &g) && g.write_protected, "write-protect flag");
+	put_header(hdr, 128, 92160, 2);
+	hdr[8] = 0x20;
+	CHECK(atr_header_geometry(hdr, 16 + 92160, &g) && !g.write_protected, "other flags aren't write protect");
+	// not ATRs
+	put_header(hdr, 128, 92160, 0);
+	hdr[0] = 0x97;
+	CHECK(!atr_header_geometry(hdr, 16 + 92160, &g), "bad signature");
+	put_header(hdr, 100, 92160, 0);
+	CHECK(!atr_header_geometry(hdr, 16 + 92160, &g), "bad sector size");
+	put_header(hdr, 128, 92160, 0);
+	CHECK(!atr_header_geometry(hdr, 8, &g), "short file");
+}
+
+// a write-protected ATR, from its header to the drive: reads, no writes, no
+// format, nothing changed
+static void test_write_protect(void)
+{
+	img_t m;
+	uint8_t buf[1024];
+	m.bytes = 16 + 92160;
+	m.file = calloc(m.bytes, 1);
+	put_header(m.file, 128, 92160, 1);
+	memset(m.file + 16, 0x5A, 92160);
+	CHECK(atr_header_geometry(m.file, m.bytes, &m.g), "ATR header");
+	atr_disk_t d = img_disk(&m);
+	CHECK(d.read_only, "read only from the header");
+	memset(buf, 0, sizeof(buf));
+	CHECK(cmd(&d, 0x31, 'W', 1, buf) == SIO_DEVICE_ERROR && cmd(&d, 0x31, 'P', 720, buf) == SIO_DEVICE_ERROR,
+	      "writes refused");
+	CHECK(cmd(&d, 0x31, '!', 0, buf) == SIO_DEVICE_ERROR && cmd(&d, 0x31, '"', 0, buf) == SIO_DEVICE_ERROR,
+	      "format refused");
+	CHECK(cmd(&d, 0x31, 'S', 0, buf) == SIO_OK && buf[0] == 0x08, "status %02x", buf[0]);
+	CHECK(cmd(&d, 0x31, 'R', 1, buf) == SIO_OK && buf[0] == 0x5A && buf[127] == 0x5A, "reads work");
+	int bad = 0;
+	for (uint32_t i = 16; i < m.bytes; i++)
+		bad += m.file[i] != 0x5A;
+	CHECK(!bad, "image changed: %d bytes", bad);
+	// the same image without the flag: format zeros the sectors, not the header
+	m.file[15] = 0;
+	CHECK(atr_header_geometry(m.file, m.bytes, &m.g), "ATR header");
+	d = img_disk(&m);
+	CHECK(!d.read_only && cmd(&d, 0x31, '!', 0, buf) == SIO_OK && m.file[0] == 0x96 && m.file[16] == 0
+	      && m.file[m.bytes - 1] == 0, "format when not protected");
+	free(m.file);
 }
 
 static void test_read_write(uint16_t size, uint32_t n)
@@ -167,6 +367,10 @@ int main(void)
 	static const uint8_t ed[8] = { 40, 1, 0, 26, 0, 4, 0, 128 };
 	static const uint8_t dd[8] = { 40, 1, 0, 18, 0, 4, 1, 0 };
 	static const uint8_t hd[8] = { 1, 1, 0x0F, 0xA0, 0, 4, 1, 0 };	// 4000 x 256
+	static const uint8_t dsdd[8] = { 40, 1, 0, 18, 1, 4, 1, 0 };	// 1440 x 256, XF551 360K
+	static const uint8_t dsqd[8] = { 80, 1, 0, 18, 1, 4, 1, 0 };	// 2880 x 256, 720K
+	static const uint8_t dshd[8] = { 80, 1, 0, 36, 1, 4, 1, 0 };	// 5760 x 256, 1.44M
+	static const uint8_t sd1440[8] = { 1, 1, 0x05, 0xA0, 0, 0, 0, 128 };	// 1440 x 128: one track, as before
 	test_sizes();
 	test_read_write(128, 720);
 	test_read_write(128, 1040);
@@ -176,6 +380,16 @@ int main(void)
 	test_status_percom(128, 1040, 0x80, ed);
 	test_status_percom(256, 720, 0x20, dd);
 	test_status_percom(256, 4000, 0x20, hd);
+	test_status_percom(256, 1440, 0x20, dsdd);
+	test_status_percom(256, 2880, 0x20, dsqd);
+	test_status_percom(256, 5760, 0x20, dshd);
+	test_status_percom(128, 1440, 0x00, sd1440);
+	test_geometry();
+	for (int sio2pc = 0; sio2pc < 2; sio2pc++) {
+		test_padded_boot(16, sio2pc);	// ATR
+		test_padded_boot(0, sio2pc);	// XFD
+	}
+	test_write_protect();
 	test_other();
 	printf("test_atr_sio: %s (%d failure%s)\n", fails ? "FAIL" : "PASS", fails, fails == 1 ? "" : "s");
 	return fails ? 1 : 0;

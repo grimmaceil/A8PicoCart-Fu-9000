@@ -234,10 +234,16 @@ char *get_filename_ext(char *filename) {
     return dot + 1;
 }
 
+// a disk image: ATR, or XFD (the same without the 16-byte header)
+int is_disk_file(char *filename) {
+	char *ext = get_filename_ext(filename);
+	return strcasecmp(ext, "ATR") == 0 || strcasecmp(ext, "XFD") == 0;
+}
+
 int is_valid_file(char *filename) {
 	char *ext = get_filename_ext(filename);
 	if (strcasecmp(ext, "CAR") == 0 || strcasecmp(ext, "ROM") == 0
-			|| strcasecmp(ext, "XEX") == 0 || strcasecmp(ext, "ATR") == 0)
+			|| strcasecmp(ext, "XEX") == 0 || is_disk_file(filename))
 		return 1;
 	return 0;
 }
@@ -386,22 +392,11 @@ int read_directory(char *path) {
 
 /* ATR Handling */
 
-// ATR format
-#define ATR_HEADER_SIZE 16
-#define ATR_SIGNATURE 0x0296
-typedef struct {
-  uint16_t signature;
-  uint16_t pars;
-  uint16_t secSize;
-  uint16_t parsHigh;
-  uint8_t flags;
-  uint16_t protInfo;
-  uint8_t unused[5];
-} ATRHeader;
-
+// ATR format: the header and where the sectors are, see atr_sio.h
 typedef struct {
 	char path[256];
-	ATRHeader atrHeader;
+	atr_geometry_t geom;
+	bool readOnly;	// the header's write-protect flag, or the file is read-only
 	int	filesize;
 	FIL fil;
 } MountedATR;
@@ -420,14 +415,35 @@ int mount_atr(char *filename) {
 		doneFatFsInit = 1;
 	}
 	MountedATR *mountedATR = &mountedATRs[0];
-	if (f_open(&mountedATR->fil, filename, FA_READ|FA_WRITE) != FR_OK)
+	// a read-only file is a write-protected disk (and FatFs won't open it
+	// for writing)
+	if (f_stat(filename, &fno) != FR_OK)
+		return 2;
+	bool readOnly = fno.fattrib & AM_RDO;
+	if (f_open(&mountedATR->fil, filename, readOnly ? FA_READ : FA_READ|FA_WRITE) != FR_OK)
 		return 2;
 	UINT br;
-	if (f_read(&mountedATR->fil, &mountedATR->atrHeader, ATR_HEADER_SIZE, &br) != FR_OK || br != ATR_HEADER_SIZE ||
-			mountedATR->atrHeader.signature != ATR_SIGNATURE) {
+	uint8_t hdr[ATR_HEADER_SIZE];
+	static uint8_t pad[ATR_PAD_SIZE];	// (not on the stack)
+	atr_geometry_t *g = &mountedATR->geom;
+	bool ok;
+	if (strcasecmp(get_filename_ext(filename), "XFD") == 0)	// no header
+		ok = atr_xfd_geometry(f_size(&mountedATR->fil), g);
+	else
+		ok = f_read(&mountedATR->fil, hdr, sizeof(hdr), &br) == FR_OK && br == sizeof(hdr) &&
+			atr_header_geometry(hdr, f_size(&mountedATR->fil), g);
+	// 256-byte boot sector slots: which of the two layouts
+	if (ok && g->boot_layout != ATR_BOOT_LOGICAL) {
+		ok = f_lseek(&mountedATR->fil, g->data_offset + ATR_PAD_OFFSET) == FR_OK &&
+			f_read(&mountedATR->fil, pad, sizeof(pad), &br) == FR_OK && br == sizeof(pad);
+		if (ok)
+			atr_set_boot_layout(g, pad);
+	}
+	if (!ok) {
 		f_close(&mountedATR->fil);
 		return 3;
 	}
+	mountedATR->readOnly = readOnly || g->write_protected;
 	// success
 	strcpy(mountedATR->path, filename);
 	mountedATR->filesize = f_size(&mountedATR->fil);
@@ -507,12 +523,7 @@ int read_atr_sector(uint16_t sector, uint8_t page, uint8_t *buf) {
 	if (!mountedATR->path[0]) return 1;
 	if (sector == 0) return 2;
 
-	int offset = ATR_HEADER_SIZE;
-	// first 3 sectors are always 128 bytes
-	if (sector <=3)
-		offset += (sector - 1) * 128;
-	else
-		offset += (3 * 128) + ((sector - 4) * mountedATR->atrHeader.secSize) + (page * 128);
+	int offset = atr_sector_offset(&mountedATR->geom, sector, page);
 	// check we're not reading beyond the end of the file..
 	if (offset > (mountedATR->filesize - 128)) {
 		memset(buf, 0 , 128);	// return blank sector?
@@ -531,12 +542,7 @@ int write_atr_sector(uint16_t sector, uint8_t page, uint8_t *buf) {
 	if (!mountedATR->path[0]) return 1;
 	if (sector == 0) return 2;
 
-	int offset = ATR_HEADER_SIZE;
-	// first 3 sectors are always 128 bytes
-	if (sector <=3)
-		offset += (sector - 1) * 128;
-	else
-		offset += (3 * 128) + ((sector - 4) * mountedATR->atrHeader.secSize) + (page * 128);
+	int offset = atr_sector_offset(&mountedATR->geom, sector, page);
 	// check we're not writing beyond the end of the file..
 	if (offset > (mountedATR->filesize - 128))
 		return 2;
@@ -1135,9 +1141,9 @@ static int atr400_format(void *ctx)
 	static uint8_t zero[512];
 	MountedATR *m = &mountedATRs[0];
 	UINT bw;
-	if (f_lseek(&m->fil, ATR_HEADER_SIZE) != FR_OK)
+	if (f_lseek(&m->fil, m->geom.data_offset) != FR_OK)
 		return 1;
-	for (int left = m->filesize - ATR_HEADER_SIZE; left > 0; left -= sizeof(zero)) {
+	for (int left = m->filesize - m->geom.data_offset; left > 0; left -= sizeof(zero)) {
 		UINT n = left < (int)sizeof(zero) ? (UINT)left : sizeof(zero);
 		if (f_write(&m->fil, zero, n, &bw) != FR_OK || bw != n)
 			return 1;
@@ -1170,9 +1176,9 @@ void atr400_run(void)
 {
 	MountedATR *m = &mountedATRs[0];
 	atr_disk_t disk = {
-		.sector_size = m->atrHeader.secSize,
-		.num_sectors = atr_num_sectors(m->atrHeader.secSize, m->filesize - ATR_HEADER_SIZE),
-		.read_only = false,
+		.sector_size = m->geom.sector_size,
+		.num_sectors = m->geom.num_sectors,
+		.read_only = m->readOnly,
 		.read_page = atr400_read_page,
 		.write_page = atr400_write_page,
 		.format = atr400_format,
@@ -1636,8 +1642,8 @@ void __not_in_flash_func(atari_cart_main)()
 					strcpy(path, curPath); // file in current directory
 				strcat(path, "/");
 				strcat(path, entry[n].filename);
-				if (strcasecmp(get_filename_ext(entry[n].filename), "ATR")==0)
-				{	// ATR: the menu then sends CART_CMD_MOUNT_ATR_400 (the SIO
+				if (is_disk_file(entry[n].filename))
+				{	// ATR or XFD: the menu then sends CART_CMD_MOUNT_ATR_400 (the SIO
 					// trap, on every machine)
 					cart_d5xx[0x01] = 3;	// ATR
 					cartType = CART_TYPE_ATR;
