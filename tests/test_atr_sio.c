@@ -53,7 +53,7 @@ static uint8_t pat(uint32_t sector, uint32_t i) { return (uint8_t)(sector * 7 + 
 // an image of n sectors of size bytes (1-3: 128), each filled with pat()
 static atr_disk_t make(fake_t *f, uint16_t size, uint32_t n)
 {
-	atr_disk_t d = { size, 0, false, fake_read, fake_write, fake_format, f };
+	atr_disk_t d = { size, 0, false, fake_read, fake_write, fake_format, f, 0 };
 	f->bytes = n <= 3 ? n * 128 : 384 + (n - 3) * size;
 	f->data = malloc(f->bytes);
 	f->fail_reads = 0;
@@ -121,7 +121,7 @@ static int img_format(void *ctx)
 
 static atr_disk_t img_disk(img_t *m)
 {
-	atr_disk_t d = { m->g.sector_size, m->g.num_sectors, m->g.write_protected, img_read, img_write, img_format, m };
+	atr_disk_t d = { m->g.sector_size, m->g.num_sectors, m->g.write_protected, img_read, img_write, img_format, m, 0 };
 	return d;
 }
 

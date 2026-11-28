@@ -7,10 +7,25 @@
    - a read and a write with DBYT = 300 (more than a sector: the trap's
      routines for 257-512 bytes; the cartridge serves any length up to 512)
    - sector 0 and one past the end are refused (NAK, $8B)
-   - D2: goes to the real SIO bus (no drive: timeout, $8A), then D1: again
+   - D2: goes to the real SIO bus (no drive: timeout, $8A), then D1: again;
+     or, on a disk built for a cartridge with two drives (d2_size not 0), D2:
+     is the cartridge's second image: its status, a sector read against its
+     pattern (d2_seed), a write read back, and D1:'s sector of that number
+     untouched
+   - on a disk built to print (prn_on): three lines through CIO to P: (OPEN,
+     PUT RECORD, CLOSE), which the cartridge's printer must keep (the harness
+     compares the text)
+   - on a disk built for it (swap_on): the disk swap key. The harness runs
+     it with a ROM whose trap reads the byte "keys" below for CONSOL. Sector
+     1 of D1: is read five times, with SELECT up, held, held, up, held, and
+     the disk_id found in each goes to RES_SWAP: with two drives (two test
+     disks with different numbers) D1:'s disk must change at each "up, then
+     held", and be back at the end
    - RESET: after the first pass it jumps to WARMSV; the second pass needs
      the trap hooked again through DOSINI
- Results go to $0600 for the test harness, and to the screen.
+ Results go to $0600 for the test harness, and to the screen. A failure's
+ code is the number in the "lda #n / jsr fail" that found it, plus $20 for a
+ command to D2:.
 */
 
 SIOV	= $E459
@@ -32,6 +47,8 @@ DAUX1	= $030A
 ICCOM	= $0342
 ICBAL	= $0344
 ICBLL	= $0348
+ICAX1	= $034A
+ICAX2	= $034B
 
 RES	= $0600		; results (page 6 survives a warm start)
 RES_MAGIC = RES+0	; 'ATR' once pass 1 is done
@@ -48,8 +65,11 @@ RES_S0 = RES+26		; read sector 0 result
 RES_SMAX = RES+27	; read sector max+1 result
 RES_A000 = RES+28	; 1 if $A000 is RAM
 RES_DONE = RES+29	; = pass when that pass is finished
+RES_ID	= RES+30	; this disk's disk_id
+RES_D2STAT = RES+31	; D2:'s status byte 0 (two drives)
 RES_CODES1 = RES+32	; failure codes, pass 1
 RES_CODES2 = RES+64	; failure codes, pass 2
+RES_SWAP = RES+96	; the swap key check: 5 disk numbers, pass 1; at +8 pass 2
 
 ptr	= $80
 cnt	= $82
@@ -73,10 +93,18 @@ on_dosini	inc RES_DOSINI
 max_sector	.word 720	; patched by mkatrtest.py
 write_sector	.word 700	; patched by mkatrtest.py
 sector_size	.word 128	; patched by mkatrtest.py
+d2_size	.word 0		; patched: D2:'s sector size if it is the cartridge's (0: it isn't)
+d2_seed	.byte 0		; patched: added to the pattern of D2:'s sectors
+disk_id	.byte 0		; patched: which disk this is (to RES_ID)
+prn_on	.byte 0		; patched: 1 = print through P:
+swap_on	.byte 0		; patched: 1 = check the disk swap key
+keys	.byte 7		; what the harness's ROM for that check reads for CONSOL
 
 main	inc RES_PASS
 	lda #0
 	sta fails
+	lda disk_id
+	sta RES_ID
 	lda RAMTOP
 	sta RES_RAMTOP
 	lda RAMSIZ
@@ -207,8 +235,60 @@ lw_bad	lda #14
 	lda #7
 	jsr fail
 @
-	; D2: is not the cartridge's: the real SIO bus, no drive -> timeout
+	lda d2_size
+	ora d2_size+1
+	jeq no_d2
+	; D2: is the cartridge's second drive, with its own image and sector size
+	mwa sector_size save_size
+	mwa d2_size sector_size
+	lda d2_seed
+	sta seed
 	lda #2
+	sta unit
+	lda #'S'
+	ldx #$40
+	jsr sio_d1_buf4
+	sty RES_D2
+	cpy #1
+	beq @+
+	lda #1
+	jsr fail
+@	lda DVSTAT
+	sta RES_D2STAT
+	mwa #200 sec
+	jsr check_sector
+	mwa #300 sec		; a write, read back
+	jsr fill_buf_g
+	mwa #buf DBUFLO
+	mwa sector_size DBYTLO
+	lda #'W'
+	ldx #$80
+	jsr sio_d1_sec
+	cpy #1
+	beq @+
+	lda #3
+	jsr fail
+@	jsr clear_buf
+	jsr read_sec
+	cpy #1
+	beq @+
+	lda #4
+	jsr fail
+@	jsr check_buf_g
+	beq @+
+	lda #5
+	jsr fail
+@	mwa save_size sector_size
+	lda #0
+	sta seed
+	lda #1
+	sta unit
+	mwa #300 sec		; D1:'s sector 300 is still its own
+	jsr check_sector
+	jmp d2_done
+
+	; D2: is not the cartridge's: the real SIO bus, no drive -> timeout
+no_d2	lda #2
 	sta DUNIT
 	lda #$31
 	sta DDEVIC
@@ -226,8 +306,79 @@ lw_bad	lda #14
 	beq @+
 	lda #8
 	jsr fail
-@	mwa #100 sec		; and D1: still works after that
+@
+d2_done	mwa #100 sec		; and D1: still works after that
 	jsr check_sector
+
+	; the printer: OPEN #1,8,0,"P:", three records, CLOSE #1
+	lda prn_on
+	jeq no_prn
+	ldx #$10
+	lda #3
+	sta ICCOM,x
+	lda #<pname
+	sta ICBAL,x
+	lda #>pname
+	sta ICBAL+1,x
+	lda #8
+	sta ICAX1,x
+	lda #0
+	sta ICAX2,x
+	jsr CIOV
+	bpl @+
+	lda #18
+	jsr fail
+@	lda #<prn_1
+	ldy #>prn_1
+	jsr prn_line
+	lda #<prn_2
+	ldy #>prn_2
+	jsr prn_line
+	lda #<prn_3
+	ldy #>prn_3
+	jsr prn_line
+	ldx #$10
+	lda #12
+	sta ICCOM,x
+	jsr CIOV
+	bpl @+
+	lda #20
+	jsr fail
+@
+no_prn
+	; the disk swap key
+	lda swap_on
+	jeq no_swap
+	lda RES_PASS
+	asl
+	asl
+	asl
+	clc
+	adc #<[RES_SWAP-8]
+	sta ptr
+	lda #>RES_SWAP
+	sta ptr+1
+	lda #0
+	sta cnt
+swl	ldx cnt
+	lda swkeys,x
+	sta keys
+	mwa #1 sec
+	jsr read_sec128
+	cpy #1
+	beq @+
+	lda #21
+	jsr fail
+@	ldy cnt
+	lda buf+disk_id-boot
+	sta (ptr),y
+	inc cnt
+	lda cnt
+	cmp #5
+	bne swl
+	lda #7
+	sta keys
+no_swap
 
 	; report
 	ldx RES_PASS
@@ -271,7 +422,28 @@ finished
 	jmp finished
 
 ; ---- helpers ----
-fail	ldy fails		; record failure code A
+prn_line			; PUT RECORD #1: the line at A/Y, up to its EOL
+	ldx #$10
+	sta ICBAL,x
+	tya
+	sta ICBAL+1,x
+	lda #9
+	sta ICCOM,x
+	lda #120
+	sta ICBLL,x
+	lda #0
+	sta ICBLL+1,x
+	jsr CIOV
+	bpl @+
+	lda #19
+	jsr fail
+@	rts
+
+fail	ldy unit		; record failure code A (+ $20: a D2: command)
+	cpy #2
+	bne @+
+	ora #$20
+@	ldy fails
 	cpy #32
 	bcs @+
 	sta codes,y
@@ -312,7 +484,7 @@ sio_d1_sec			; command A, DSTATS X, aux = sec
 sio_go	stx DSTATS
 	lda #$31
 	sta DDEVIC
-	lda #1
+	lda unit
 	sta DUNIT
 	lda #7
 	sta DTIMLO
@@ -345,7 +517,7 @@ check_sector			; read sector sec and check mkatrtest.py's pattern
 	beq @+
 	lda #9
 	jmp fail
-@	lda sec+1		; pattern: byte i = sec_lo + $55*sec_hi + 7*i
+@	lda sec+1		; pattern: byte i = sec_lo + $55*sec_hi + seed + 7*i
 	asl
 	asl
 	asl
@@ -364,6 +536,8 @@ check_sector			; read sector sec and check mkatrtest.py's pattern
 	adc sec+1		; $55*hi
 	clc
 	adc sec
+	clc
+	adc seed
 	jsr check_pattern
 	beq @+
 	lda #10
@@ -417,7 +591,19 @@ clear_buf
 msg_pass .byte 'PASS 0: 400/800 ATR mode OK',$9B
 msg_fail .byte 'FAIL 0: 400/800 ATR mode errors',$9B
 
+; the printed lines (run_all.py has the text they must become): a short one;
+; one longer than the printer's 40-character records; TAB, inverse and
+; control characters
+swkeys	.byte 7, 5, 5, 7, 5	; CONSOL for the swap key check: 5 = SELECT held
+pname	.byte 'P:',$9B
+prn_1	.byte 'A8PICOCART P: TEST',$9B
+prn_2	.byte '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',$9B
+prn_3	.byte 'TAB',$7F,$C9,$CE,$D6,$1D,'END',$9B
+
 sec	.word 0
+unit	.byte 1		; the drive sio_go talks to
+seed	.byte 0		; of the pattern check_sector expects
+save_size .word 0
 tmp	.byte 0
 fails	.byte 0
 codes	.ds 32

@@ -18,7 +18,7 @@ enum {
 	E_SIZE
 };
 #define NONE	0xFF
-#define HEADER	4
+#define HEADER	6
 
 static const uint8_t *entry(const uint8_t *tpl, int k)
 {
@@ -34,6 +34,12 @@ bool atr_tpl_ok(const uint8_t *rom, size_t rom_size, size_t at, unsigned win_cod
 		return false;
 	unsigned work_size = ATR_TPL_WORK_SIZE(tpl);
 	if (work_size == 0 || ATR_TPL_WORK_OFFSET(tpl) + work_size > win_code_end)
+		return false;
+	// the trap's two operands: in the fixed code, and two different bytes
+	unsigned work = ATR_TPL_WORK_OFFSET(tpl), drives = ATR_TPL_DRIVES_AT(tpl), printer = ATR_TPL_PRINTER_AT(tpl);
+	if (drives >= win_code_end || printer >= win_code_end || drives == printer
+		|| (drives >= work && drives < work + work_size)
+		|| (printer >= work && printer < work + work_size))
 		return false;
 	for (int k = 0; k < ATR_TPL_COUNT; k++) {
 		const uint8_t *e = entry(tpl, k);

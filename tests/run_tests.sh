@@ -15,6 +15,9 @@ head -c 8208 /dev/zero > "$OUT/ALPHA.CAR"; head -c 8192 /dev/zero > "$OUT/beta.r
 echo "flash FS image for the bus simulation: tests/sim/flashfs.img"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_sio.c" "$FW/atr_sio.c" -o "$OUT/test_atr_sio"
 "$OUT/test_atr_sio"
+# the drive list (the disk swap key), and the printer's records as text
+gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_dev.c" "$FW/atr_dev.c" "$FW/atr_sio.c" -o "$OUT/test_atr_dev"
+"$OUT/test_atr_dev"
 # the work area routines, run in a small 6502 from the real boot ROM (rom.h)
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_tpl.c" "$FW/atr_tpl.c" -o "$OUT/test_atr_tpl"
 "$OUT/test_atr_tpl"

@@ -18,12 +18,15 @@ static int fails = 0, cases = 0;
 #define TPL_ROM		0x1D00
 #define WIN_ROM		0x1E00
 #define WIN			0xD500
-#define WIN_CODE_END	0xEA
+#define WIN_CODE_END	0xE8
 #define AW_DATA		0xD5F8
 #define AW_REWIND	0xD5FB
-#define GO			0xD542	// AtrIrq.go: STX AW_GO
-#define WORK		0xD551	// AtrIrq.work
-#define DONE		0xD58F	// AtrIrq.done
+#define GO			0xD54D	// AtrIrq.go: STA AW_GO
+#define WORK		0xD55C	// AtrIrq.work
+#define DONE		0xD59A	// AtrIrq.done
+#define PDRV		0xD51D	// AtrIrq.pdrv: CMP #1 (the number of drives)
+#define PPRN		0xD517	// AtrIrq.pprn: CMP #$40 (the printer's device)
+#define HEADER		6		// the table's header; the routines' entries follow
 #define STATUS		0x30
 #define CHKSUM		0x31
 
@@ -188,7 +191,7 @@ static void test_send(uint16_t dbuf, unsigned n)
 	memset(port, 0xEE, sizeof(port));
 	setup(atr_tpl_send_for(n), dbuf, n, 0);
 	uint16_t end = run6502();
-	CHECK(end == GO && X == 0, "send n=%u DBUF=$%04X: ended at $%04X, X=$%02X", n, dbuf, end, X);
+	CHECK(end == GO && A == 0, "send n=%u DBUF=$%04X: ended at $%04X, A=$%02X", n, dbuf, end, A);
 	CHECK(port_writes == (int)n + 1 && port_reads == 0 && rewinds == 0,
 		"send n=%u DBUF=$%04X: %d writes, %d reads, %d rewinds", n, dbuf, port_writes, port_reads, rewinds);
 	int diff = 0;
@@ -222,29 +225,42 @@ static void test_table(void)
 	CHECK(sizeof(A8PicoCart_rom) == 8192, "rom.h isn't an 8K ROM");
 	CHECK(atr_tpl_ok(A8PicoCart_rom, sizeof(A8PicoCart_rom), TPL_ROM, WIN_CODE_END), "the ROM's table is refused");
 	CHECK(ATR_TPL_WORK_OFFSET(tpl) == (WORK & 0xFF), "work area at $%02X", ATR_TPL_WORK_OFFSET(tpl));
-	// the addresses this test stops at: STX AW_GO, and the work area's end
-	CHECK(A8PicoCart_rom[WIN_ROM + (GO & 0xFF)] == 0x8E && A8PicoCart_rom[WIN_ROM + (GO & 0xFF) + 1] == 0xF9, "AtrIrq.go isn't at $%04X", GO);
+	// the addresses this test stops at: STA AW_GO, and the work area's end
+	CHECK(A8PicoCart_rom[WIN_ROM + (GO & 0xFF)] == 0x8D && A8PicoCart_rom[WIN_ROM + (GO & 0xFF) + 1] == 0xF9, "AtrIrq.go isn't at $%04X", GO);
 	CHECK(WORK + ATR_TPL_WORK_SIZE(tpl) == DONE, "AtrIrq.done isn't at $%04X", DONE);
+	// the trap's two operands the firmware patches at ATR start: CMP #1
+	// (drives), CMP #$40 (the printer)
+	const uint8_t *win = &A8PicoCart_rom[WIN_ROM];
+	CHECK(ATR_TPL_DRIVES_AT(tpl) == (PDRV & 0xFF) + 1 && win[PDRV & 0xFF] == 0xC9 && win[ATR_TPL_DRIVES_AT(tpl)] == 1,
+		"the drives operand: at $%02X", ATR_TPL_DRIVES_AT(tpl));
+	CHECK(ATR_TPL_PRINTER_AT(tpl) == (PPRN & 0xFF) + 1 && win[PPRN & 0xFF] == 0xC9 && win[ATR_TPL_PRINTER_AT(tpl)] == 0x40,
+		"the printer operand: at $%02X", ATR_TPL_PRINTER_AT(tpl));
 
 	// tables that must be refused: one byte of the real one changed
 	static const struct { int at; uint8_t v; const char *what; } bad[] = {
 		{ 0, 'U', "no 'T'" },
-		{ 1, 2, "another version" },
+		{ 1, 1, "version 1 (a 4-byte header)" },
+		{ 1, 3, "another version" },
 		{ 1, 0, "version 0" },
 		{ 2, 0xE0, "work area over the registers" },
 		{ 3, 0, "no work area" },
 		{ 3, 0x20, "work area smaller than a routine" },
-		{ 4 + 8 * 1 + 1, 0x3F, "a routine longer than the work area" },
-		{ 4 + 8 * 0 + 1, 0, "an empty routine" },
-		{ 4 + 8 * 1 + 2, 0x27, "LDY # operand outside the routine" },
-		{ 4 + 8 * 1 + 3, 0x26, "buffer address half outside the routine" },
-		{ 4 + 8 * 2 + 4, 0xFF, "the two-loop read without loop 2's LDY #" },
-		{ 4 + 8 * 2 + 5, 0x35, "loop 2's buffer address half outside the routine" },
-		{ 4 + 8 * 2 + 6, 0x36, "sum operand outside the routine" },
-		{ 4 + 8 * 1 + 6, 0xFF, "a read without a sum" },
-		{ 4 + 8 * 3 + 4, 0x10, "the one-loop send with a loop 2" },
-		{ 4 + 8 * 4 + 7, 1, "entry not ending in 0" },
-		{ 4 + 8 * 0 + 2, 1, "TplNoData with an operand" },
+		{ 4, 0xE8, "the drives operand in the registers" },
+		{ 4, 0x5C, "the drives operand in the work area" },
+		{ 5, 0x99, "the printer operand in the work area" },
+		{ 5, 0xFF, "the printer operand outside the code" },
+		{ 5, 0x1E, "one operand for the drives and the printer" },
+		{ HEADER + 8 * 1 + 1, 0x3F, "a routine longer than the work area" },
+		{ HEADER + 8 * 0 + 1, 0, "an empty routine" },
+		{ HEADER + 8 * 1 + 2, 0x27, "LDY # operand outside the routine" },
+		{ HEADER + 8 * 1 + 3, 0x26, "buffer address half outside the routine" },
+		{ HEADER + 8 * 2 + 4, 0xFF, "the two-loop read without loop 2's LDY #" },
+		{ HEADER + 8 * 2 + 5, 0x35, "loop 2's buffer address half outside the routine" },
+		{ HEADER + 8 * 2 + 6, 0x36, "sum operand outside the routine" },
+		{ HEADER + 8 * 1 + 6, 0xFF, "a read without a sum" },
+		{ HEADER + 8 * 3 + 4, 0x10, "the one-loop send with a loop 2" },
+		{ HEADER + 8 * 4 + 7, 1, "entry not ending in 0" },
+		{ HEADER + 8 * 0 + 2, 1, "TplNoData with an operand" },
 	};
 	for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
 		cases++;

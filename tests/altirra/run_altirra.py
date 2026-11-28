@@ -5,16 +5,21 @@ A8PicoCart in 400/800 ATR mode (a8pc400.atdevice.in): the real boot ROM's
 
 Altirra runs in portable mode with a settings file of its own in a temporary
 directory, so the user's settings aren't touched. The run stops at a PC
-(--done) or after --frames frames; the log has one line pair per D1: command
-the trap handled.
+(--done) or after --frames frames; the log has one line pair per command the
+trap handled (D1:, and D2: and P: when they are the cartridge's).
+
+--atr2 mounts a second image as D2: (the model then has two drives; without
+it D2: goes to the real SIO bus). The model's printer (P:) keeps its text,
+which run() returns as 'printer'.
 
   python run_altirra.py --rom A8PicoCart.rom --os ATARIOSB.ROM --ostype osb \
-      --atr disk.atr [--mem 48K] [--pal] [--done 0x08FF] [--frames 1500]
+      --atr disk.atr [--atr2 disk2.atr] [--mem 48K] [--pal] [--done 0x08FF] [--frames 1500]
 
 Environment: ALTIRRA = path to Altirra64.exe.
 """
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -25,8 +30,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ALTIRRA = os.environ.get('ALTIRRA', 'Altirra64.exe')	# on PATH, or set ALTIRRA
 
 # window code addresses the trace breakpoints use (A8PicoCart.asm AtrIrq)
-TRAP_HOOKED = 0xD537	# AtrIrq.hooked: a D1: command, before it goes to the cartridge
-TRAP_DONE = 0xD58F	# AtrIrq.done: STATUS set
+TRAP_HOOKED = 0xD53D	# AtrIrq.hooked: a command of ours, before it goes to the cartridge
+TRAP_DONE = 0xD59A	# AtrIrq.done: STATUS set
 
 
 def geometry(atr):
@@ -49,21 +54,34 @@ def percom(nsec, secsize):
     return [1, 1, nsec >> 8, nsec & 0xFF, 0, dens, secsize >> 8, secsize & 0xFF]
 
 
+def status0(nsec, secsize):
+    return 0x20 if secsize == 256 else (0x80 if nsec == 1040 else 0)
+
+
 def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=False,
-                corrupt=0, wcorrupt=0, csec=0):
+                corrupt=0, wcorrupt=0, csec=0, disk2=None, swap_at_start=False):
     """corrupt, wcorrupt (0 off, 1 once, 2 always) and csec: the model spoils
-    byte 5 of sector csec's data on its way to the 6502 (reads) or from it
-    (writes), to test the trap's sums; see a8pc400.atdevice.in."""
-    stat0 = 0x20 if secsize == 256 else (0x80 if nsec == 1040 else 0)
+    byte 5 of D1: sector csec's data on its way to the 6502 (reads) or from it
+    (writes), to test the trap's sums. disk2: (disksize, secsize, nsec) of a
+    second image, D2: (the model then has two drives; else one).
+    swap_at_start: SELECT held at the first D1: command swaps the drives (the
+    firmware wants the key up at one D1: command first). See
+    a8pc400.atdevice.in."""
+    ndrives = 2 if disk2 else 1
+    disksize2, secsize2, nsec2 = disk2 or (128, 128, 1)	# (a placeholder the model never serves)
     text = open(os.path.join(HERE, 'a8pc400.atdevice.in')).read()
     subs = {'DISKSIZE': disksize, 'SECSIZE': secsize, 'NSEC': nsec, 'BUSY': busy, 'WBUSY': wbusy,
-            'STAT0': stat0, 'MENU': int(menu), 'BASIC': int(basic),
-            'CORRUPT': int(corrupt), 'WCORRUPT': int(wcorrupt), 'CSEC': int(csec)}
+            'STAT0': status0(nsec, secsize), 'MENU': int(menu), 'BASIC': int(basic),
+            'CORRUPT': int(corrupt), 'WCORRUPT': int(wcorrupt), 'CSEC': int(csec),
+            'NDRIVES': ndrives, 'SELSTART': int(not swap_at_start), 'DISKSIZE2': disksize2, 'SECSIZE2': secsize2, 'NSEC2': nsec2,
+            'STAT02': status0(nsec2, secsize2)}
     for i, v in enumerate(percom(nsec, secsize)):
         subs['PC%d' % i] = v
+    for i, v in enumerate(percom(nsec2, secsize2)):
+        subs['QC%d' % i] = v
     for k, v in subs.items():
         text = text.replace('@%s@' % k, str(v))
-    assert '@' not in text.split('option')[1], 'unfilled template value'
+    assert '@' not in text.split('option "name"')[1], 'unfilled template value'
     open(path, 'w').write(text)
 
 
@@ -80,14 +98,17 @@ def kill_ours(run_dir=None):
     other folders (other worktrees, at the same time) are left alone."""
     match = '*kernelref:a8pctestos*' if run_dir is None else '*%s*' % os.path.join(run_dir, 'Altirra.ini')
     subprocess.run(['powershell', '-NoProfile', '-Command',
-                    "Get-CimInstance Win32_Process -Filter \"Name like 'Altirra%'\" | "
+                    "Get-CimInstance Win32_Process -Filter \"Name like 'Altirra%%'\" | "
                     "Where-Object { $_.CommandLine -like '%s' } | " % match +
                     "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"], capture_output=True)
 
 
 def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, timeout=240,
         busy=2000, wbusy=20000, keep=None, trace=True, extra_cmds=(), shot=None, menu=False,
-        hardware='800', basic=False, done_cond=None, basic_rom=None, corrupt=0, wcorrupt=0, csec=0):
+        hardware='800', basic=False, done_cond=None, basic_rom=None, corrupt=0, wcorrupt=0, csec=0,
+        atr2=None, swap_at_start=False):
+    """atr2: a second image, D2: (two drives; without it the model has one and
+    D2: goes to the real SIO bus). swap_at_start: see make_device."""
     d = keep or tempfile.mkdtemp(prefix='a8pc400-')
     os.makedirs(d, exist_ok=True)
     hooked, trapdone = TRAP_HOOKED, TRAP_DONE
@@ -101,6 +122,10 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
                 trapdone = int(parts[1], 16)
     shutil.copy(rom, os.path.join(d, 'a8pc.rom'))
     shutil.copy(atr, os.path.join(d, 'disk.atr'))
+    if atr2:
+        shutil.copy(atr2, os.path.join(d, 'disk2.atr'))
+    else:	# (the model's segment needs a file)
+        open(os.path.join(d, 'disk2.atr'), 'wb').write(bytes(16 + 128))
     # the 400/800's BASIC image from /BASIC-ROM, if the cart has one
     if basic_rom:
         shutil.copy(basic_rom, os.path.join(d, 'basic.rom'))
@@ -108,7 +133,8 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         open(os.path.join(d, 'basic.rom'), 'wb').write(bytes(8192))
     disksize, secsize, nsec = geometry(atr)
     make_device(os.path.join(d, 'a8pc.atdevice'), disksize, secsize, nsec, busy, wbusy, menu,
-                basic_rom is not None, corrupt, wcorrupt, csec)
+                basic_rom is not None, corrupt, wcorrupt, csec, geometry(atr2) if atr2 else None,
+                swap_at_start)
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA
@@ -139,9 +165,10 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
               '.writemem %%s 0 L1' % (res, mem_dump, win_dump))
     with open(cmds, 'w') as f:
         f.write('.logopen "%s"\n' % log)
+        f.write('lfe CUSTOMDEV\n')	# the model's reports (A8PC_...: see a8pc400.atdevice.in)
         if trace:
-            # one pair per D1: command: "cmd aux" when it reaches the cartridge, then the status
-            f.write('bp -n $%04X "? db($23b)*65536+dw($23c)"\n' % hooked)
+            # one pair per command of ours: "device cmd aux" when it reaches the cartridge, then the status
+            f.write('bp -n $%04X "? db($23a)*16777216+db($23b)*65536+dw($23c)"\n' % hooked)
             f.write('bp -n $%04X "? db($30)+$A8000"\n' % trapdone)
         # SIO's own exit ($EA0D in OS rev. A and B; the trap leaves another
         # way) after a D1: command frame: the trap missed it
@@ -163,6 +190,9 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
                      '/pal' if pal else '/ntsc', '/cleardevices',
                      '/adddevice:' + q('custom,path=' + os.path.join(d, 'a8pc.atdevice')),
                      '/debug', '/debugcmd:' + q('.batch ' + cmds)])
+    for path in (log, res, mem_dump, win_dump, flag_done, flag_frames):	# (a used run folder: nothing stale)
+        if os.path.exists(path):
+            os.remove(path)
     kill_ours(d)	# a run of ours left over from an interrupted session (this folder's)
     # minimised and not activated: runs shouldn't take over the desktop
     si = subprocess.STARTUPINFO()
@@ -197,6 +227,9 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
             p.kill()
             p.wait()
     txt = open(log, errors='replace').read() if os.path.exists(log) else ''
+    pdrv = open(rom, 'rb').read()[0x1D04]	# the routines' table: pdrv's operand's window offset
+    trace = parse_trace(txt)
+    reports = parse_reports(txt)
     win = open(win_dump, 'rb').read() if os.path.exists(win_dump) else None
     if win is not None and (len(win) != 256 or win[0xFC:] != b'A8PC'):
         win = None	# (not in ATR mode at the end)
@@ -204,41 +237,63 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         'dir': d, 'state': state, 'log': txt, 'dialogs': dialogs,
         'res': open(res, 'rb').read() if os.path.exists(res) else None,
         'mem': open(mem_dump, 'rb').read() if os.path.exists(mem_dump) else None,
-        'commands': parse_trace(txt),
+        # the commands the trap handled: D1:'s as (command, aux, status), and
+        # all of them (D2: and P: too) as (device, command, aux, status)
+        'commands': [c[1:] for c in trace if c[0] == 0x31],
+        'all_commands': trace,
         'win': win,
-        # the model's counts: times the 6502 read a command's data again (a
-        # wrong sum), times the model asked for a write's data again
-        'retries': win[0xDC] if win else None,
-        'resends': win[0xDD] if win else None,
+        # the number of drives the trap passes to the cartridge: the operand
+        # of its "cmp #" in the window (pdrv), as the model patched it
+        'drives': win[pdrv] if win else None,
+        # the model's reports: times the 6502 read a command's data again (a
+        # wrong sum); times the model asked for a write's data again; times
+        # the swap key rotated the drives; the printer's text
+        'retries': len(reports['A8PC_RETRY']) if win else None,
+        'resends': len(reports['A8PC_RESEND']) if win else None,
+        'swaps': len(reports['A8PC_SWAP']),
+        'printer': bytes(reports['A8PC_PRN']),
         'missed': sum(line.strip() == 'A8PC_REAL_SIO_D1' for line in txt.splitlines()),	# D1: commands that went to the real SIO bus
     }
     return out
 
 
 def parse_trace(txt):
-    """[(command, aux, status)] from the trace breakpoints' lines."""
+    """[(device, command, aux, status)] from the trace breakpoints' lines."""
     cmds = []
     cur = None
     for line in txt.splitlines():
-        # "? expr" prints e.g. "db($23b)*65536+dw($23c) = 5373953 ($00520001)"
+        # "? expr" prints e.g. "db($23a)*16777216+db($23b)*65536+dw($23c) = 827457537 ($31520001)"
         if not line.endswith(')') or ' = ' not in line or '($' not in line:
             continue
         v = int(line.rsplit('($', 1)[1][:-1], 16)
         if line.startswith('db($30)'):
             if cur is not None:
-                cmds.append((cur[0], cur[1], v & 0xFF))
+                cmds.append(cur + (v & 0xFF,))
             cur = None
-        elif line.startswith('db($23b)'):
-            cur = ((v >> 16) & 0xFF, v & 0xFFFF)
+        elif line.startswith('db($23a)'):
+            cur = ((v >> 24) & 0xFF, (v >> 16) & 0xFF, v & 0xFFFF)
     return cmds
+
+
+REPORTS = ('A8PC_ATRMODE', 'A8PC_PRN', 'A8PC_SWAP', 'A8PC_RETRY', 'A8PC_RESEND')
+
+
+def parse_reports(txt):
+    """{name: [numbers]} from the model's lines in the log ("... A8PC_PRN 65")."""
+    out = {name: [] for name in REPORTS}
+    for m in re.finditer(r'\b(A8PC_[A-Z]+) (-?\d+)\s*$', txt, re.M):
+        if m.group(1) in out:
+            out[m.group(1)].append(int(m.group(2)))
+    return out
 
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--rom', required=True)
     ap.add_argument('--os', required=True)
-    ap.add_argument('--ostype', choices=['osa', 'osb'], required=True)
+    ap.add_argument('--ostype', choices=['osa', 'osb', 'xl'], required=True)
     ap.add_argument('--atr', required=True)
+    ap.add_argument('--atr2', help='a second image, D2:')
     ap.add_argument('--mem', default='48K')
     ap.add_argument('--pal', action='store_true')
     ap.add_argument('--done', type=lambda s: int(s, 0))
@@ -246,11 +301,14 @@ if __name__ == '__main__':
     ap.add_argument('--keep')
     ap.add_argument('--timeout', type=int, default=240, help='wall clock seconds')
     a = ap.parse_args()
-    r = run(a.rom, a.os, a.ostype, a.atr, a.mem, a.pal, a.done, a.frames, timeout=a.timeout, keep=a.keep)
+    r = run(a.rom, a.os, a.ostype, a.atr, a.mem, a.pal, a.done, a.frames, timeout=a.timeout, keep=a.keep,
+            atr2=a.atr2, hardware='800xl' if a.ostype == 'xl' else '800')
     print('state:', r['state'], ' dir:', r['dir'])
-    print('D1: commands:', len(r['commands']))
-    for c in r['commands'][:40]:
-        print('  cmd $%02X aux %d -> $%02X' % c)
+    print('commands through the trap:', len(r['all_commands']), ' drives:', r['drives'], ' swaps:', r['swaps'])
+    for c in r['all_commands'][:40]:
+        print('  device $%02X cmd $%02X aux %d -> $%02X' % c)
+    if r['printer']:
+        print('printer:', r['printer'])
     if r['res']:
         print('res:', r['res'][:64].hex(' '))
     sys.exit(0 if r['state'] in ('done', 'frames') else 1)

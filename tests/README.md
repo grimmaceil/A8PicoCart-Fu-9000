@@ -24,7 +24,20 @@ every routine is run in a small 6502 against a model of the data port, for
 1-512 bytes at buffers on and across page edges: reads copy exactly the
 buffer and nothing else, a misread byte is fetched again (three tries, then
 STATUS = $8F), sends deliver the bytes and then a sum equal to the
-firmware's `atr_sum6502()`. And of `basic_rom.c`: which
+firmware's `atr_sum6502()`; the table is version 2 (its 6-byte header and
+the trap's two operands the firmware patches, `pdrv` `CMP #1` and `pprn`
+`CMP #$40`; version 1, or an operand in the registers or the work area, is
+refused). Of `atr_dev.c` (`test_atr_dev.c`), the ATR mode's drive list and
+printer: which device is which drive for 1-4 drives; the disk swap key
+(SELECT held at a D1: command after one without it rotates the list once;
+held longer, other keys, other devices' commands, AW_GO = 0 and a single
+drive change nothing; n swaps come back to the start); and, through
+`atr_sio_command`, that each disk answers only for the drive it is in and
+keeps its geometry and write protection when swapped. The printer: a 'W'
+record's text (EOL to CR LF, padding dropped, a record without EOL, 29-
+and 20-byte records, tab, inverse and control characters), the 'S' status
+block, refused commands, and the print file's name and next free number
+(PRINT001-999.TXT). And of `basic_rom.c`: which
 file in `/BASIC-ROM` is the 400/800's BASIC (`*.rom`, then `*.bin`, then
 `*.car` without its header), and the README the firmware writes there.
 

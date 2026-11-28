@@ -18,7 +18,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define ATR_TPL_VERSION	1
+#define ATR_TPL_VERSION	2
 #define ATR_TPL_MAX_BYTES	512		// two copy loops of up to 256 bytes
 #define ATR_TPL_SUM_ERROR	0x8F	// SIO's checksum error: the status after three wrong sums
 
@@ -32,13 +32,19 @@ enum {
 	ATR_TPL_COUNT
 };
 
-// the table's header: 'T', version, work area offset in the window, its size
+// the table's header: 'T', version, work area offset in the window, its
+// size, and the window offsets of the trap's two operands that are patched
+// once, at ATR start: the number of drives (1-4: the trap takes D1: to Dn:)
+// and the printer's device ($40; a value no device uses: no printer)
 #define ATR_TPL_WORK_OFFSET(tpl)	((tpl)[2])
 #define ATR_TPL_WORK_SIZE(tpl)		((tpl)[3])
+#define ATR_TPL_DRIVES_AT(tpl)		((tpl)[4])
+#define ATR_TPL_PRINTER_AT(tpl)		((tpl)[5])
 
 // Is there a table this file can use at rom[at]? Every routine must lie in
 // the ROM and fit the work area, its operands in it, and the work area in
-// the window's code part (below win_code_end).
+// the window's code part (below win_code_end); the two operands of the
+// header in that part too, and not in the work area.
 bool atr_tpl_ok(const uint8_t *rom, size_t rom_size, size_t at, unsigned win_code_end);
 
 // The sum the routines make of n bytes: each byte added with the carry of

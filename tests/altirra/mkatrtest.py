@@ -7,6 +7,12 @@ Writes atrtest-sd.atr (720 x 128), atrtest-ed.atr (1040 x 128) and
 atrtest-dd.atr (720 x 256, sectors 1-3 of 128 bytes). Sectors after the boot
 program hold a pattern atrtest.asm checks: byte i of sector s is
 (s_lo + $55 * s_hi + 7i) & $FF.
+
+Also atrdata-dd.atr, a disk for D2: with no program: 720 x 256, every sector
+that pattern plus DATA_SEED. variant() makes a copy of a test disk with other
+settings: D2: being the cartridge's (its sector size and pattern seed), a
+disk number for the harness to tell disks apart, printing through P:, the
+swap key check.
 """
 import os
 import subprocess
@@ -21,9 +27,47 @@ FORMATS = {
 }
 
 
-def pattern(sec, size):
-    start = (sec + 0x55 * (sec >> 8)) & 0xFF
+DATA_SEED = 0x3C	# the data disk's pattern
+BASE = 0x0700	# where the boot program loads
+
+# what the test disk prints with prn=1 (prn_1 to prn_3 in atrtest.asm), as the
+# cartridge's printer must keep it: an EOL becomes CR LF, TAB a tab, inverse
+# characters normal ones, a control character '.'; the second line takes two
+# of the printer's 40-character records
+PRINTED = (b'A8PICOCART P: TEST\r\n'
+           b'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\r\n'
+           b'TAB\tINV.END\r\n')
+
+
+def pattern(sec, size, seed=0):
+    start = (sec + 0x55 * (sec >> 8) + seed) & 0xFF
     return bytes((start + 7 * i) & 0xFF for i in range(size))
+
+
+def atr_header(nbytes, size):
+    paras = nbytes // 16
+    return bytes([0x96, 0x02, paras & 0xFF, (paras >> 8) & 0xFF, size & 0xFF, size >> 8,
+                  (paras >> 16) & 0xFF]) + bytes(9)
+
+
+def data_disk(path, count=720, size=256, seed=DATA_SEED):
+    """A disk of pattern sectors only (for D2:)."""
+    data = b''.join(pattern(sec, sec_size(sec, size), seed) for sec in range(1, count + 1))
+    open(path, 'wb').write(atr_header(len(data), size) + data)
+    return path
+
+
+def variant(src, dst, labels, d2_size=0, d2_seed=0, disk_id=0, prn=0, swap=0):
+    """A copy of test disk src with these settings (atrtest.asm: d2_size,
+    d2_seed, disk_id, prn_on, swap_on; all in the first boot sector)."""
+    data = bytearray(open(src, 'rb').read())
+    for label, value, n in (('D2_SIZE', d2_size, 2), ('D2_SEED', d2_seed, 1), ('DISK_ID', disk_id, 1),
+                            ('PRN_ON', prn, 1), ('SWAP_ON', swap, 1)):
+        off = labels[label] - BASE
+        assert off + n <= 128, label
+        data[16 + off:16 + off + n] = value.to_bytes(n, 'little')
+    open(dst, 'wb').write(data)
+    return dst
 
 
 def sec_size(sec, size):
@@ -46,7 +90,7 @@ def assemble(mads, outdir):
 def build(mads, outdir):
     os.makedirs(outdir, exist_ok=True)
     prog, labels = assemble(mads, outdir)
-    base = 0x0700
+    base = BASE
     nboot = prog[1]
     assert nboot * 128 >= len(prog), (nboot, len(prog))
     out = {}
@@ -70,12 +114,10 @@ def build(mads, outdir):
                 data += chunk + bytes(n - 128)	# the OS boot reads 128 bytes of each
             else:
                 data += pattern(sec, n)
-        paras = len(data) // 16
-        header = bytes([0x96, 0x02, paras & 0xFF, (paras >> 8) & 0xFF, size & 0xFF, size >> 8,
-                        (paras >> 16) & 0xFF]) + bytes(9)
         path = os.path.join(outdir, 'atrtest-%s.atr' % name)
-        open(path, 'wb').write(header + data)
+        open(path, 'wb').write(atr_header(len(data), size) + data)
         out[name] = path
+    out['data'] = data_disk(os.path.join(outdir, 'atrdata-dd.atr'))
     return out, labels
 
 

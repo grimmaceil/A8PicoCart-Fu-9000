@@ -182,9 +182,9 @@ if (engineOpt) {
 		// atr_win and atr_buf start as WIN() and BUF() (set when the loop
 		// starts); this script plays core 0 too, through 'action' cycles that
 		// poke the firmware's RAM, as core 0 would after an AW_GO.
-		// The window: $00-$E9 code (core 0 rewrites its work area; the 6502
-		// can't write it), $EA-$F7 plain registers (saved vectors, the DCB).
-		const AW_REGS = 0xea, AW_DATA = 0xf8, AW_GO = 0xf9, AW_SHOW = 0xfa, AW_REWIND = 0xfb;
+		// The window: $00-$E7 code (core 0 rewrites its work area; the 6502
+		// can't write it), $E8-$F7 plain registers (saved vectors, the DCB).
+		const AW_REGS = 0xe8, AW_DATA = 0xf8, AW_GO = 0xf9, AW_SHOW = 0xfa, AW_REWIND = 0xfb;
 		const reg = () => AW_REGS + rnd() % (AW_DATA - AW_REGS);
 		const win = Array.from({ length: 256 }, (_, a) => WIN(a));
 		win[AW_GO] = 0;
@@ -209,8 +209,9 @@ if (engineOpt) {
 			else if (r < 19) { const d = rnd() & 0xff; cctlW(AW_DATA, d); buf[idx & 1023] = d; idx++; }
 			else if (r < 20) {
 				// a command: busy until "core 0" answers, then the status and its buffer.
-				// The byte written ($FF a new command, 0 its data is in) is kept for core 0
-				const arg = [0xff, 0x00, rnd() & 0xff][rnd() % 3];
+				// The byte written (CONSOL | $80: a new command, here with no key and
+				// with SELECT held; 0: its data is in) is kept for core 0
+				const arg = [0x87, 0x85, 0x00, rnd() & 0xff][rnd() & 3];
 				cctlW(AW_GO, arg);
 				idx = 0; seq++; win[AW_GO] = 0;
 				for (let j = 0; j < 4; j++) cctlR(AW_GO, 0);

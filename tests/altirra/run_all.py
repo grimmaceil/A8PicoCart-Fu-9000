@@ -14,8 +14,20 @@ runs start from the menu instead (the model answers its commands with a
 directory of one ATR) and press RETURN: on an 800 the menu must take the
 400/800 path and boot the test disk; so must an 800XL (if --osdir also holds
 the XL OS rev. 2 or 3), which also runs the test disks with the XL OS: every
-machine uses the SIO trap. The "corrupted"
-runs spoil a byte of one sector's data in the model, on its way to the 6502
+machine uses the SIO trap. Every test disk run has one drive unless it says
+otherwise: D2: must then time out on the real SIO bus, and no command but
+D1:'s may come through the trap. The "two drives" runs give the model a
+second image (a data disk with 256-byte sectors) as D2:, which the test disk
+checks, and have the test disk print three lines through CIO's P:, which the
+model's printer must keep as the firmware would (the "printer" run: the same
+with one drive, on a 16K machine). The "swap key" runs have two numbered
+test disks and a copy of the ROM whose trap reads a byte of the test disk's
+for CONSOL: the disk reads D1:'s sector 1 with SELECT up, held, held, up,
+held, and D1:'s disk must change at each "up, then held" (with one drive:
+never). "SELECT held from the start" has a ROM whose trap always reads SELECT
+as held: the first disk must boot and nothing be swapped, as the key has to
+be seen up first.
+The "corrupted" runs spoil a byte of one sector's data in the model, on its way to the 6502
 or from it, once or every time: the trap's sums must catch it, and the data
 be sent again or the command end with $8F. --games
 adds boot disks of your own (*.atr in DIR): each runs for 25 seconds and
@@ -85,6 +97,27 @@ def option_held_rom(rom, d):
     return out
 
 
+def swap_key_rom(rom, d, keys=None):
+    """A copy of the ROM whose trap, for the console keys it sends with every
+    command (lda CONSOL in AtrIrq.hooked), reads the byte at address keys
+    instead, or with keys None always "SELECT held" (lda #5); with its labels.
+    (A debugger breakpoint there runs its commands too late.)"""
+    os.makedirs(d, exist_ok=True)
+    lab = rom_labels(rom)
+    data = bytearray(open(rom, 'rb').read())
+    win = lab['ATRWINSTART'] - 0xA000 - 0xD500	# ROM offset of a window address, less the address
+    at = data.find(b'\xAD\x1F\xD0\x09\x80', win + lab['ATRIRQ.HOOKED'], win + lab['ATRIRQ.GO'] + 1)
+    assert at >= 0 and at + 5 == win + lab['ATRIRQ.GO'], 'lda CONSOL / ora #$80 not before ATRIRQ.GO'
+    if keys is None:
+        data[at:at + 3] = b'\xA9\x05\xEA'	# lda #5 (START and OPTION up, SELECT held), nop
+    else:
+        data[at + 1:at + 3] = keys.to_bytes(2, 'little')	# lda keys
+    out = os.path.join(d, 'swap-key.rom')
+    open(out, 'wb').write(data)
+    shutil.copy(os.path.splitext(rom)[0] + '.lab', os.path.splitext(out)[0] + '.lab')
+    return out
+
+
 def fake_basic(path):
     """An 8K cartridge standing in for BASIC (none is distributed with the
     tests): its start, $A000, is a JMP to itself; init an RTS at $BFF0; flags
@@ -132,8 +165,12 @@ def menu_cmds(rom):
             'bp -n $%04X "? @a+$C0000"' % lab.get('WFC_GO', lab['WAIT_FOR_CART'])]
 
 
-def check_testdisk(r, fmt, mem, clean=True):
-    """Problems with a test disk run, [] if none."""
+def check_testdisk(r, fmt, mem, clean=True, d2=None, printed=False, disk_id=0, swaps=0, swap_ids=None):
+    """Problems with a test disk run, [] if none. d2: the format of the
+    second drive's image ('sd', 'dd'), None with one drive; printed: the disk
+    prints; disk_id: the disk that must have booted; swaps: times the swap key
+    must have rotated the drives; swap_ids: the disks the swap key check must
+    have found in D1: (each pass), None if the disk doesn't do that check."""
     res = r['res']
     if r['state'] != 'done' or res is None:
         return ['did not finish (%s)' % r['state']]
@@ -159,7 +196,39 @@ def check_testdisk(r, fmt, mem, clean=True):
     if list(res[12:20]) != percom:
         p.append('PERCOM %s, want %s' % (res[12:20].hex(' '), bytes(percom).hex(' ')))
     want('DOSINI calls', res[24], 2)
-    want('D2: status', res[25], 0x8A)
+    want('disk booted', res[30], disk_id)
+    want('drives (the trap\'s "cmp #", as patched)', r['drives'] or 0, 2 if d2 else 1)
+    want('times the drives were swapped', r['swaps'], swaps)
+    for n in (0, 1):
+        got = list(res[96 + 8 * n:96 + 8 * n + 5])
+        if got != list(swap_ids or [0] * 5):
+            p.append('swap key check, pass %d: D1: had disks %s, want %s' % (n + 1, got, swap_ids))
+    others = [c for c in r['all_commands'] if c[0] != 0x31]
+    d2cmds = [c for c in others if c[0] == 0x32]
+    prn = [c for c in others if c[0] == 0x40]
+    if d2:
+        # D2: is the cartridge's: status, a read, a write and its read back, twice
+        want('D2: status', res[25], 1)
+        want('D2: status byte 0', res[31], {'sd': 0, 'dd': 0x20}[d2])
+        if [c[1] for c in d2cmds] != [0x53, 0x52, 0x57, 0x52] * 2 or [c for c in d2cmds if c[3] != 1]:
+            p.append('D2: commands through the trap: %s' % ' '.join('$%02X>$%02X' % (c[1], c[3]) for c in d2cmds))
+    else:
+        want('D2: status', res[25], 0x8A)	# the real SIO bus: no drive
+        if d2cmds:
+            p.append('%d D2: commands came through the trap' % len(d2cmds))
+    if len(others) != len(d2cmds) + len(prn):
+        p.append('commands for other devices through the trap: %s'
+                 % ' '.join(sorted(set('$%02X' % c[0] for c in others))))
+    # the printer's text, once per pass; P: commands only if the disk prints
+    text = mkatrtest.PRINTED * 2 if printed else b''
+    if r['printer'] != text:
+        p.append('printed %r, want %r' % (r['printer'], text))
+    if printed:
+        # per pass: OPEN asks the status; 4 records (the long line takes two)
+        if sum(c[1] == 0x57 for c in prn) != 8 or sum(c[1] == 0x53 for c in prn) < 2 or [c for c in prn if c[3] != 1]:
+            p.append('P: commands through the trap: %s' % ' '.join('$%02X>$%02X' % (c[1], c[3]) for c in prn))
+    elif prn:
+        p.append('%d P: commands, and the disk does not print' % len(prn))
     want('sector 0', res[26], 0x8B)
     want('sector max+1', res[27], 0x8B)
     # no data was sent twice (the model counts; nothing is spoiled here)
@@ -363,6 +432,54 @@ def main():
         p = check_corrupt(r, fmt, '48K', csec, write, always)
         print('%-36s %s  (%d D1: commands; data read again %s times, write data sent again %s times)'
               % (name, 'PASS' if not p else 'FAIL', len(r['commands']), r['retries'], r['resends']))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
+
+    # two drives, the printer, the swap key. Test disks built for these: one
+    # that expects D2: to be the data disk and prints; one that only prints;
+    # and two numbered ones that each expect the other as D2:
+    sd = disks['sd']
+    v = lambda name, **kw: mkatrtest.variant(sd, os.path.join(out, 'atrtest-sd-%s.atr' % name), labels, **kw)
+    two = v('two', d2_size=256, d2_seed=mkatrtest.DATA_SEED, prn=1)
+    prn = v('prn', prn=1)
+    disk1 = v('disk1', d2_size=128, disk_id=1)
+    disk2 = v('disk2', d2_size=128, disk_id=2)
+    swap1 = v('swap1', d2_size=128, disk_id=1, swap=1)
+    swap0 = v('swap0', disk_id=1, swap=1)	# (one drive)
+    for name, osname, mem, atr, atr2, keys, chk in (
+            ('OS-B NTSC sd two drives, printer', 'OS-B NTSC', '48K', two, disks['data'], False,
+             dict(d2='dd', printed=True)),
+            ('OS-A NTSC sd two drives, printer', 'OS-A NTSC', '48K', two, disks['data'], False,
+             dict(d2='dd', printed=True)),
+            ('800XL XL OS sd two drives, printer', 'XL OS', '48K', two, disks['data'], False,
+             dict(d2='dd', printed=True)),
+            ('OS-B NTSC sd 16K printer', 'OS-B NTSC', '16K', prn, None, False, dict(printed=True)),
+            ('OS-B NTSC two disks', 'OS-B NTSC', '48K', disk1, disk2, False,
+             dict(d2='sd', disk_id=1)),
+            ('OS-B NTSC two disks, SELECT held from the start', 'OS-B NTSC', '48K', disk1, disk2, None,
+             dict(d2='sd', disk_id=1)),
+            # (each pass swaps twice, so the disks are back where they were)
+            ('OS-B NTSC two disks, swap key', 'OS-B NTSC', '48K', swap1, disk2, labels['KEYS'],
+             dict(d2='sd', disk_id=1, swaps=4, swap_ids=[1, 2, 2, 2, 1])),
+            ('800XL XL OS two disks, swap key', 'XL OS', '48K', swap1, disk2, labels['KEYS'],
+             dict(d2='sd', disk_id=1, swaps=4, swap_ids=[1, 2, 2, 2, 1])),
+            ('OS-B NTSC one disk, swap key', 'OS-B NTSC', '48K', swap0, None, labels['KEYS'],
+             dict(disk_id=1, swap_ids=[1, 1, 1, 1, 1]))):
+        if osname not in oses or (a.only and a.only not in name):
+            continue
+        path, ostype = oses[osname]
+        d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
+        xl = ostype == 'xl'
+        r = run_altirra.run(a.rom if keys is False else swap_key_rom(a.rom, d, keys), path, ostype, atr,
+                            mem='64K' if xl else mem, done=done, frames=6000 if xl else 3000,
+                            timeout=300 if xl else 150, keep=d, hardware='800xl' if xl else '800', basic=xl,
+                            atr2=atr2)
+        p = check_testdisk(r, 'sd', mem, **chk)
+        print('%-48s %s  (%d commands through the trap: %d D1:, %d D2:, %d P:; disk %s booted; %d swaps; %d bytes printed)'
+              % (name, 'PASS' if not p else 'FAIL', len(r['all_commands']), len(r['commands']),
+                 sum(c[0] == 0x32 for c in r['all_commands']), sum(c[0] == 0x40 for c in r['all_commands']),
+                 r['res'][30] if r['res'] else '?', r['swaps'], len(r['printer'])))
         for x in p:
             print('    ' + x)
         fails += bool(p)

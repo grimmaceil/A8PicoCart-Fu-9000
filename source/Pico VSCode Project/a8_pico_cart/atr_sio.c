@@ -118,7 +118,7 @@ uint8_t atr_sio_command(const atr_disk_t *d, const uint8_t cfb[4], uint8_t *buf)
 	uint8_t cmd = cfb[1];
 	uint32_t sector = cfb[2] | (cfb[3] << 8);
 
-	if (cfb[0] != SIO_DEVICE_D1)
+	if (cfb[0] != SIO_DEVICE_D1 + d->unit)
 		return SIO_TIMEOUT;
 
 	switch (cmd) {

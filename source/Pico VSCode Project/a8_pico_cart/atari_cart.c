@@ -29,7 +29,7 @@
  *   XL/XE timing and code are unchanged.
  * - Boots ATR files on a 400/800 ("400/800 ATR mode" below, atr_sio.c,
  *   docs/atr-400-800.md): the boot ROM traps the ROM OS's SIO routine for
- *   D1:, core 1 serves the bus and core 0 the ATR file.
+ *   D1:-D4: and P:, core 1 serves the bus and core 0 the ATR files.
  */
 
 #include <stdio.h>
@@ -50,6 +50,7 @@
 #include "fatfs_disk.h"
 #include "bus_timing.h"
 #include "atr_sio.h"
+#include "atr_dev.h"
 #include "atr_tpl.h"
 #include "basic_rom.h"
 
@@ -401,7 +402,8 @@ typedef struct {
 	FIL fil;
 } MountedATR;
 
-MountedATR mountedATRs[1] = {0};
+MountedATR mountedATRs[ATR_MAX_DRIVES] = {0};	// D1: first
+int num_drives;	// of them mounted, 1-4
 
 FATFS FatFs;
 int doneFatFsInit = 0;
@@ -516,10 +518,9 @@ void basic_rom_folder_init(void)
 	f_mount(0, "", 1);
 }
 
-int read_atr_sector(uint16_t sector, uint8_t page, uint8_t *buf) {
+int read_atr_sector(MountedATR *mountedATR, uint16_t sector, uint8_t page, uint8_t *buf) {
 	// returns 0 for success or error code
 	// 1 = no ATR mounted, 2 = invalid sector
-	MountedATR *mountedATR = &mountedATRs[0];
 	if (!mountedATR->path[0]) return 1;
 	if (sector == 0) return 2;
 
@@ -535,10 +536,9 @@ int read_atr_sector(uint16_t sector, uint8_t page, uint8_t *buf) {
 	return 0;
 }
 
-int write_atr_sector(uint16_t sector, uint8_t page, uint8_t *buf) {
+int write_atr_sector(MountedATR *mountedATR, uint16_t sector, uint8_t page, uint8_t *buf) {
 	// returns 0 for success or error code
 	// 1 = no ATR mounted, 2 = write error
-	MountedATR *mountedATR = &mountedATRs[0];
 	if (!mountedATR->path[0]) return 1;
 	if (sector == 0) return 2;
 
@@ -723,29 +723,36 @@ cleanup:
  Every machine, XL/XE included (upstream's XL/XE way, a patched OS copied
  into the RAM under the OS ROM, is gone: a 400/800 has no such RAM, and
  programs on an XL/XE may want it): the boot ROM traps the ROM OS's own SIO
- routine for D1: (A8PicoCart.asm, "400/800 ATR MODE"; docs/atr-400-800.md). Its trap
+ routine for D1: to D4: and P: (A8PicoCart.asm, "400/800 ATR MODE";
+ docs/atr-400-800.md). Its trap
  code runs in the CCTL window, so here the window must stay served while the
  ATR file is read or written, which takes the flash file system tens of
  microseconds to many milliseconds: core 1 serves the bus (emulate_atr400 in
- cart_engines.h) and core 0 does the disk commands (atr400_run, atr_sio.c).
+ cart_engines.h) and core 0 does the commands (atr400_run; atr_sio.c the
+ drives, atr_dev.c the drive list and the printer).
 
  The window, $D5xx (keep in step with AW_* in A8PicoCart.asm):
-   $00-$E9  the trap's code, copied from the boot ROM at $1E00. In it the
-            work area ($51-$8E; the boot ROM's table at $1D00 says where):
-            core 0 writes a routine there for each command, while the 6502
-            waits for the status in the fixed part: no data, or a copy loop
-            to or from DBUF with the command's addresses and length patched
-            in (atr_tpl.c). The 6502's writes here are ignored
-   $EA-$ED  AW_SAVEIRQ, AW_SAVEINI: bytes the 6502 writes and reads back
+   $00-$E7  the trap's code, copied from the boot ROM at $1E00. The 6502's
+            writes here are ignored. The boot ROM's table at $1D00 says
+            where core 0 writes in it (atr_tpl.c):
+            - two operands, once, before core 1 starts: the number of
+              drives (the trap takes D1: to Dn: and leaves the others to
+              the real SIO bus) and the printer's device ($40, as it is);
+            - the work area ($5C-$99): a routine for each command, while
+              the 6502 waits for the status in the fixed part: no data, or
+              a copy loop to or from DBUF with the command's addresses and
+              length patched in
+   $E8-$EB  AW_SAVEIRQ, AW_SAVEINI: bytes the 6502 writes and reads back
             (saved vectors)
-   $EE-$F7  AW_DCB: the 6502's copy of DCOMND..DAUX2 ($0302-$030B): command,
-            direction, buffer, timeout, length, aux
+   $EC-$F7  AW_DCB: the 6502's copy of the DCB, DDEVIC..DAUX2 ($0300-$030B):
+            device, unit, command, direction, buffer, timeout, length, aux
    $F8      AW_DATA: the sector buffer, moving on one byte per read or write
    $F9      AW_GO: a write starts a command and puts AW_DATA back to the
             first byte; the byte written (atr_go_arg): bit 7 set = a new
-            command, its DCB in AW_DCB; 0 = that command's data for the drive
-            is in the buffer, followed by the 6502's sum of it. Reads give 0
-            until core 0 is done, then the SIO status
+            command, its DCB in AW_DCB, bits 0-2 the console keys (CONSOL,
+            0 = held: SELECT is the disk swap key); 0 = that command's data
+            for the device is in the buffer, followed by the 6502's sum of
+            it. Reads give 0 until core 0 is done, then the SIO status
    $FA      AW_SHOW: write 1: the boot ROM visible at $A000 (RD5 high); 2:
             the 400/800's BASIC there instead (load_basic_rom); 0: nothing.
             Reads 2 if there is that BASIC, else 0
@@ -754,10 +761,12 @@ cleanup:
 */
 #define ATR_WIN_ROM_OFFSET	0x1E00
 #define ATR_TPL_ROM_OFFSET	0x1D00	// the work area routines' table (atr_tpl.h)
-#define AW_REGS			0xEA	// first register; writes below it are ignored
-#define AW_SAVEIRQ		0xEA
-#define AW_SAVEINI		0xEC
-#define AW_DCB			0xEE	// DCOMND, DSTATS, DBUFLO/HI, DTIMLO, DUNUSE, DBYTLO/HI, DAUX1, DAUX2
+#define AW_REGS			0xE8	// first register; writes below it are ignored
+#define AW_SAVEIRQ		0xE8
+#define AW_SAVEINI		0xEA
+#define AW_DCB			0xEC	// the DCB's 12 bytes:
+enum { DCB_DDEVIC, DCB_DUNIT, DCB_DCOMND, DCB_DSTATS, DCB_DBUFLO, DCB_DBUFHI,
+	DCB_DTIMLO, DCB_DUNUSE, DCB_DBYTLO, DCB_DBYTHI, DCB_DAUX1, DCB_DAUX2 };
 #define AW_DATA			0xF8
 #define AW_GO			0xF9
 #define AW_SHOW			0xFA
@@ -1121,25 +1130,23 @@ static void show_status_in_menu(void)
 
 /* 400/800 ATR mode (see above) */
 
+// (ctx: the disk's MountedATR)
 static int atr400_read_page(void *ctx, uint32_t sector, uint8_t page, uint8_t *buf)
 {
-	(void)ctx;
-	return read_atr_sector(sector, page, buf);
+	return read_atr_sector(ctx, sector, page, buf);
 }
 
 static int atr400_write_page(void *ctx, uint32_t sector, uint8_t page, const uint8_t *buf)
 {
-	(void)ctx;
-	return write_atr_sector(sector, page, (uint8_t *)buf);
+	return write_atr_sector(ctx, sector, page, (uint8_t *)buf);
 }
 
 static int atr400_format(void *ctx)
 {
-	(void)ctx;
 	// in RAM, not const: FatFs writes whole sectors straight from it, and
 	// flash can't be read while it's being programmed
 	static uint8_t zero[512];
-	MountedATR *m = &mountedATRs[0];
+	MountedATR *m = ctx;
 	UINT bw;
 	if (f_lseek(&m->fil, m->geom.data_offset) != FR_OK)
 		return 1;
@@ -1160,6 +1167,75 @@ bool atr400_rom_ok(void)
 		&& atr_tpl_ok(boot_rom, sizeof(boot_rom), ATR_TPL_ROM_OFFSET, AW_REGS);
 }
 
+/*
+ The printer: the text of P:'s records (atr_dev.c) goes to
+ /PRINTER/PRINTnnn.TXT, nnn the lowest number not in the folder, one file
+ per ATR start, made on the first record. The text is kept in RAM (so the
+ 6502 doesn't wait for the flash at every line, and FatFs writes whole
+ sectors from RAM: flash can't be read while it's programmed) and written
+ and synced when PRN_FLUSH_AT bytes have gathered or the printer has been
+ idle for PRN_IDLE_US, so little is lost when the Atari is switched off.
+*/
+#define PRN_DIR			"/PRINTER"
+#define PRN_FLUSH_AT	4096
+#define PRN_IDLE_US		2000000
+static uint8_t prn_buf[PRN_FLUSH_AT + ATR_TPL_MAX_BYTES + 1];	// (and one more record's text)
+static size_t prn_len;
+static uint64_t prn_last_us;	// the last record's time
+static enum { PRN_NO_FILE, PRN_OPEN, PRN_FAILED } prn_state;
+static FIL prn_fil;
+
+static void prn_open(void)
+{
+	// (not on the stack)
+	static DIR dir;
+	static atr_prn_numbers_t numbers;
+	static char path[sizeof(PRN_DIR) + 13];
+	prn_state = PRN_FAILED;
+	memset(&numbers, 0, sizeof(numbers));
+	FRESULT r = f_opendir(&dir, PRN_DIR);
+	if (r == FR_NO_PATH)
+		r = f_mkdir(PRN_DIR);
+	else if (r == FR_OK) {
+		while (f_readdir(&dir, &fno) == FR_OK && fno.fname[0])
+			atr_prn_numbers_add(&numbers, fno.fname);
+		f_closedir(&dir);
+	}
+	unsigned number = atr_prn_numbers_free(&numbers);
+	if (r != FR_OK || !number)
+		return;
+	strcpy(path, PRN_DIR "/");
+	atr_prn_name(number, path + sizeof(PRN_DIR));
+	if (f_open(&prn_fil, path, FA_WRITE | FA_CREATE_NEW) == FR_OK)
+		prn_state = PRN_OPEN;
+}
+
+static void prn_flush(void)
+{
+	UINT bw;
+	if (prn_state == PRN_OPEN && prn_len
+		&& (f_write(&prn_fil, prn_buf, prn_len, &bw) != FR_OK || bw != prn_len || f_sync(&prn_fil) != FR_OK))
+		prn_state = PRN_FAILED;	// (full, most likely)
+	prn_len = 0;
+}
+
+// One command for the printer, its data (n bytes, 0 = none) in atr_buf
+static uint8_t prn_command(const uint8_t cfb[4], size_t n)
+{
+	if (cfb[1] == 0x57) {	// 'W': a record
+		if (prn_state == PRN_NO_FILE)
+			prn_open();
+		if (prn_state != PRN_OPEN)
+			return SIO_DEVICE_ERROR;
+		prn_last_us = time_us_64();
+	}
+	// (prn_len is below PRN_FLUSH_AT here: there's room for the text)
+	size_t len;
+	uint8_t status = atr_prn_command(cfb, atr_buf, n, (char *)&prn_buf[prn_len], &len);
+	prn_len += len;
+	return status;
+}
+
 // core 1: the bus, forever. In RAM, like all it calls: core 0 writes flash.
 static void __ram_deferred_func(atr400_core1)(void)
 {
@@ -1171,24 +1247,38 @@ static void __ram_deferred_func(atr400_core1)(void)
 	CALL_ENGINE(emulate_atr400);
 }
 
-// core 0: start core 1 on the bus, then do the disk commands. Never returns.
+// core 0: start core 1 on the bus, then do the drives' and the printer's
+// commands. Never returns.
 void atr400_run(void)
 {
-	MountedATR *m = &mountedATRs[0];
-	atr_disk_t disk = {
-		.sector_size = m->geom.sector_size,
-		.num_sectors = m->geom.num_sectors,
-		.read_only = m->readOnly,
-		.read_page = atr400_read_page,
-		.write_page = atr400_write_page,
-		.format = atr400_format,
-		.ctx = NULL,
-	};
+	// the mounted images, and which drive each is in (the disk swap key
+	// moves them)
+	static atr_disk_t disks[ATR_MAX_DRIVES];
+	atr_drives_t drives;
+	atr_drives_init(&drives, num_drives);
+	for (int i = 0; i < drives.n; i++) {
+		MountedATR *m = &mountedATRs[i];
+		disks[i] = (atr_disk_t){
+			.sector_size = m->geom.sector_size,
+			.num_sectors = m->geom.num_sectors,
+			.read_only = m->readOnly,
+			.read_page = atr400_read_page,
+			.write_page = atr400_write_page,
+			.format = atr400_format,
+			.ctx = m,
+		};
+	}
+	prn_len = 0;
+	prn_state = PRN_NO_FILE;
+	const uint8_t *tpl = &boot_rom[ATR_TPL_ROM_OFFSET];	// (checked: atr400_rom_ok)
 	memcpy(atr_win, &boot_rom[ATR_WIN_ROM_OFFSET], sizeof(atr_win));
+	// the devices the trap takes: D1: to Dn:, and P: (before the 6502 can
+	// run the window: core 1 isn't serving it yet)
+	atr_win[ATR_TPL_DRIVES_AT(tpl)] = drives.n;
+	atr_win[ATR_TPL_PRINTER_AT(tpl)] = SIO_DEVICE_PRINTER;
 	atr_win[AW_GO] = 0;
 	atr_win[AW_SHOW] = atr_basic_rom ? 2 : 0;	// (writes don't change it)
 	uint32_t done_seq = atr_go_seq;
-	const uint8_t *tpl = &boot_rom[ATR_TPL_ROM_OFFSET];	// (checked: atr400_rom_ok)
 	uint8_t *work = &atr_win[ATR_TPL_WORK_OFFSET(tpl)];
 	// the command whose data for the drive the 6502 is sending (TplSend)
 	bool sending = false;
@@ -1203,7 +1293,13 @@ void atr400_run(void)
 	while (1) {
 		uint32_t seq = atr_go_seq;
 		if (seq == done_seq) {
-			__wfe();
+			// nothing to do: sleep until core 1's SEV. With text waiting
+			// for the print file, watch the clock instead (no interrupt
+			// needed), for 2 s at most
+			if (!prn_len)
+				__wfe();
+			else if (time_us_64() - prn_last_us >= PRN_IDLE_US)
+				prn_flush();
 			continue;
 		}
 		// (core 1 stores the byte before it counts: if this is a newer
@@ -1215,20 +1311,25 @@ void atr400_run(void)
 		bool run = false;	// do the command now
 		int routine = ATR_TPL_NODATA;
 		if (arg & 0x80) {
-			// a new command: its DCB (the 6502 waits, so it's not changing)
+			// a new command: its DCB (the 6502 waits, so it's not changing),
+			// and the command frame SIO made of it
 			const uint8_t *dcb = &atr_win[AW_DCB];
-			cfb[0] = SIO_DEVICE_D1;	// (the trap passes only D1: on)
-			cfb[1] = dcb[0];
-			cfb[2] = dcb[8];
-			cfb[3] = dcb[9];
-			dstats = dcb[1];
-			dbuf = dcb[2] | dcb[3] << 8;
-			dbyt = dcb[6] | dcb[7] << 8;
+			cfb[0] = dcb[DCB_DDEVIC] + dcb[DCB_DUNIT] - 1;
+			cfb[1] = dcb[DCB_DCOMND];
+			cfb[2] = dcb[DCB_DAUX1];
+			cfb[3] = dcb[DCB_DAUX2];
+			dstats = dcb[DCB_DSTATS];
+			dbuf = dcb[DCB_DBUFLO] | dcb[DCB_DBUFHI] << 8;
+			dbyt = dcb[DCB_DBYTLO] | dcb[DCB_DBYTHI] << 8;
 			sending = false;
-			if ((dstats & 0xC0) && (dbyt == 0 || dbyt > ATR_TPL_MAX_BYTES))
+			// the disk swap key, before the command sees D1:'s disk
+			atr_drives_command(&drives, cfb[0], arg);
+			if (atr_drives_unit(&drives, cfb[0]) < 0 && cfb[0] != SIO_DEVICE_PRINTER)
+				status = SIO_TIMEOUT;	// no such device (the trap doesn't pass these on)
+			else if ((dstats & 0xC0) && (dbyt == 0 || dbyt > ATR_TPL_MAX_BYTES))
 				status = SIO_TIMEOUT;	// a real drive would leave SIO waiting for bytes
 			else if (dstats & 0x80) {
-				// data for the drive: first have the 6502 send it
+				// data for the device: first have the 6502 send it
 				sending = true;
 				memcpy(send_cfb, cfb, sizeof(cfb));
 				send_dstats = dstats;
@@ -1269,7 +1370,16 @@ void atr400_run(void)
 		}
 		uint8_t sum = 0;
 		if (run) {
-			status = atr_sio_command(&disk, cfb, atr_buf);
+			int unit = atr_drives_unit(&drives, cfb[0]);
+			if (unit >= 0) {
+				atr_disk_t *disk = &disks[drives.image[unit]];
+				disk->unit = unit;	// (where the swap key has put it)
+				status = atr_sio_command(disk, cfb, atr_buf);
+			}
+			else if (cfb[0] == SIO_DEVICE_PRINTER)
+				status = prn_command(cfb, (dstats & 0x80) ? dbyt : 0);
+			else
+				status = SIO_TIMEOUT;
 			if (status == SIO_OK && (dstats & 0x40)) {
 				// data from the drive: the 6502 fetches it, and checks its sum
 				routine = atr_tpl_read_for(dbyt);
@@ -1289,6 +1399,9 @@ void atr400_run(void)
 			if (atr_go_seq != seq)
 				atr_win[AW_GO] = 0;
 		}
+		// the print file, after the status: the 6502 goes on meanwhile
+		if (prn_len >= PRN_FLUSH_AT)
+			prn_flush();
 	}
 }
 
@@ -1718,6 +1831,7 @@ void __not_in_flash_func(atari_cart_main)()
 				ret = mount_atr(path);
 			}
 			if (ret == 0) {
+				num_drives = 1;
 				atr_basic_rom = load_basic_rom();
 				cartType = CART_TYPE_ATR_400;
 				cart_d5xx[0x01] = 0;

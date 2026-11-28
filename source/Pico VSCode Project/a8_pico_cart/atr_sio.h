@@ -2,8 +2,8 @@
  * Disk drive commands on an ATR image, for the 400/800 ATR mode.
  *
  * In that mode the boot ROM's SIO trap (A8PicoCart.asm, "400/800 ATR MODE")
- * hands each D1: command frame the OS's SIO routine was about to send over
- * to the cartridge, which answers it here the way a drive would, and the
+ * hands each command frame for D1: to D4: the OS's SIO routine was about to
+ * send over to the cartridge, which answers it here the way a drive would, and the
  * trap returns from SIO with the status. Kept free of Pico SDK and FatFs
  * headers so it can be unit tested on a PC (tests/test_atr_sio.c).
  */
@@ -31,6 +31,7 @@ typedef struct {
 	int (*write_page)(void *ctx, uint32_t sector, uint8_t page, const uint8_t *buf);
 	int (*format)(void *ctx);	// every sector to zero; 0 = OK
 	void *ctx;
+	uint8_t unit;	// the drive it's in: 0 = D1: ... 3 = D4:
 } atr_disk_t;
 
 // How a 256-byte-sector image stores sectors 1-3 (the Atari always sees 128
@@ -87,7 +88,8 @@ uint32_t atr_sector_offset(const atr_geometry_t *g, uint32_t sector, uint8_t pag
 uint16_t atr_sector_bytes(const atr_disk_t *d, uint32_t sector);
 
 // One SIO command for the disk. cfb is the command frame as the OS built it
-// (CDEVIC..CAUX2: device, command, aux1, aux2). buf holds the data frame of a
+// (CDEVIC..CAUX2: device, command, aux1, aux2); a device other than the
+// disk's drive (SIO_DEVICE_D1 + unit) gets SIO_TIMEOUT. buf holds the data frame of a
 // command that sends one (put/write sector), and receives the data frame of
 // one that returns one (read sector, status, PERCOM, format); it must hold
 // at least 512 bytes. Returns the SIO status.

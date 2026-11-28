@@ -161,7 +161,8 @@ VIMIRQ		equ $0216	; IRQ vector: every IRQ, before the OS sorts them out
 CDEVIC		equ $023A	; SIO command frame: device, command, aux1, aux2
 RAMSIZ		equ $02E4
 MEMTOP		equ $02E5
-DCOMND		equ $0302	; DCB: command (DDEVIC, DUNIT before it)
+DDEVIC		equ $0300	; DCB: device ($31 disks, $40 printer), then DUNIT
+DCOMND		equ $0302	; DCB: command
 DSTATS		equ $0303	; DCB: bit 7 data to device, bit 6 data from device
 DBUFLO		equ $0304
 DBYTLO		equ $0308
@@ -176,9 +177,9 @@ AtrStubAddress	equ $0600	; cold start only: hides the cartridge (RD5 low)
 ; by the firmware from this ROM at $BE00; the work area in it is rewritten
 ; for each command, from the templates at $BD00), $D5EA-$D5FF registers;
 ; keep in step with AW_* in the firmware (atari_cart.c, atr_tpl.h)
-AW_SAVEIRQ	equ $D5EA	; word: the OS's VIMIRQ, for every other IRQ
-AW_SAVEINI	equ $D5EC	; word: the program's DOSINI, run after ours on RESET
-AW_DCB		equ $D5EE	; 10 bytes: copy of DCOMND..DAUX2 ($0302-$030B)
+AW_SAVEIRQ	equ $D5E8	; word: the OS's VIMIRQ, for every other IRQ
+AW_SAVEINI	equ $D5EA	; word: the program's DOSINI, run after ours on RESET
+AW_DCB		equ $D5EC	; 12 bytes: copy of DDEVIC..DAUX2 ($0300-$030B)
 AW_DATA		equ $D5F8	; sector buffer port: each access moves to the next byte
 AW_GO		equ $D5F9	; write: $FF a new command, 0 the write data is in;
 				; read: 0 while busy, then the SIO status
@@ -1793,8 +1794,10 @@ x	rts
  A copy loop counts Y up from (256 - n) & $FF to 0, from its buffer
  address less that; the sum adds each byte and the carry of the last
  addition (atr_sum6502 in atr_tpl.c).
- The table at AtrTpl: 'T', version, the work area's offset in the window
- and its size; then for each routine, in the order above, 8 bytes: its
+ The table at AtrTpl: 'T', version (2), the work area's offset in the
+ window and its size, the window offsets of AtrIrq's two operands the
+ firmware patches at mount (the number of drives, the printer's device);
+ then for each routine, in the order above, 8 bytes: its
  offset from AtrTpl, its length, and the offsets in it of the operands to
  patch, $FF for none: loop 1's ldy # and buffer address, loop 2's, the
  sum's cmp #; and a 0.
@@ -1804,7 +1807,7 @@ AW_WORKSIZE	= 62
 	org $BCFF		; (a byte here makes MADS fill up to it)
 	.byte $FF
 AtrTpl
-	.byte 'T', 1, <AtrIrq.work, AW_WORKSIZE
+	.byte 'T', 2, <AtrIrq.work, AW_WORKSIZE, <AtrIrq.pdrv+1, <AtrIrq.pprn+1
 	.byte TplNoDataAt-AtrTpl, .len[TplNoData], $FF, $FF, $FF, $FF, $FF, 0
 	.byte TplRead1At-AtrTpl, .len[TplRead1], TplRead1.pneg+1-TplRead1, TplRead1.pbuf+1-TplRead1, $FF, $FF, TplRead1.psum+1-TplRead1, 0
 	.byte TplRead2At-AtrTpl, .len[TplRead2], TplRead2.pneg+1-TplRead2, TplRead2.pbuf+1-TplRead2, TplRead2.pneg2+1-TplRead2, TplRead2.pbuf2+1-TplRead2, TplRead2.psum+1-TplRead2, 0
@@ -1904,7 +1907,7 @@ pbuf	lda $FFFF,y		; DBUF less that
 	iny
 	bne loop
 	sta AW_DATA		; the sum, after the data
-	ldx #0			; AW_GO = 0: the data is in
+	lda #0			; AW_GO = 0: the data is in
 	jmp AtrIrq.go
 .endl
 	opt f-
@@ -1936,7 +1939,7 @@ pbuf2	lda $FFFF,y		; DBUF + 256 less that
 	iny
 	bne loop2
 	sta AW_DATA		; the sum, after the data
-	ldx #0			; AW_GO = 0: the data is in
+	lda #0			; AW_GO = 0: the data is in
 	jmp AtrIrq.go
 .endl
 	opt f-
@@ -1978,9 +1981,12 @@ AtrWinStart
 	lda BUFRLO
 	cmp #<CDEVIC
 	bne chain		; not the first byte of a command frame
-	lda CDEVIC
-	cmp #$31
-	beq d1
+	lda CDEVIC		; ours? P: ($40), or D1: to Dn:, n the drives
+pprn	cmp #$40		; mounted (the firmware patches both operands
+	beq d1			; before the 6502 can run this)
+	sbc #$30		; (C = 0 here unless CDEVIC > $40)
+pdrv	cmp #1			; D1: = 0 ... Dn: = n-1
+	bcc d1
 chain	pla
 	jmp (AW_SAVEIRQ)	; the OS's IRQ handler (for SIO: the real SIO bus)
 
@@ -1989,12 +1995,14 @@ d1	lda DOSINI+1		; keep AtrReset first in line for RESET (only
 	beq hooked
 	mwa DOSINI AW_SAVEINI
 	mwa #AtrReset DOSINI
-hooked	ldx #9			; the DCB (SIO built the command frame from it):
-@	lda DCOMND,x		; command, direction, buffer, length, aux
-	sta AW_DCB,x
+hooked	ldx #11			; the DCB (SIO built the command frame from it):
+@	lda DDEVIC,x		; device, unit, command, direction, buffer,
+	sta AW_DCB,x		; length, aux
 	dex
 	bpl @-
-go	stx AW_GO		; $FF: a new command; 0 (from TplSend*): its data is in
+	lda CONSOL		; a new command: bit 7, and the console keys
+	ora #$80		; (bits 0-2, 0 = held: SELECT swaps D1:'s disk)
+go	sta AW_GO		; ... or 0 (from TplSend*): its data is in
 wait	lda AW_GO		; 0 while the cartridge works, then the status.
 	beq wait		; Read twice: the cartridge writes the work area
 	cmp AW_GO		; first, and a misread would run half a routine
