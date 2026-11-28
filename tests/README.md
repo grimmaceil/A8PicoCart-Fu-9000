@@ -13,7 +13,14 @@ Host `gcc` tests of `bus_timing_classify()`, the rule that tells PHI2 (XL/XE)
 from RASTIME (400/800) on cartridge pin S and picks the bus sample point, and
 of `atr_sio.c`, the drive behind the 400/800 ATR mode
 ([docs/atr-400-800.md](../docs/atr-400-800.md)): every disk command on
-in-memory SD, ED, DD and 512-byte-sector images. And of `basic_rom.c`: which
+in-memory SD, ED, DD and 512-byte-sector images. Of `atr_tpl.c`, which makes
+the routine the SIO trap's work area gets for each command: the table in the
+real boot ROM (`rom.h`) is checked, stale or damaged tables are refused, and
+every routine is run in a small 6502 against a model of the data port, for
+1-512 bytes at buffers on and across page edges: reads copy exactly the
+buffer and nothing else, a misread byte is fetched again (three tries, then
+STATUS = $8F), sends deliver the bytes and then a sum equal to the
+firmware's `atr_sum6502()`. And of `basic_rom.c`: which
 file in `/BASIC-ROM` is the 400/800's BASIC (`*.rom`, then `*.bin`, then
 `*.car` without its header), and the README the firmware writes there.
 
@@ -34,8 +41,10 @@ writes, and answers the menu's `$D5DF` command handshake.
   the loop
 - the 400/800 ATR mode's bus loop (`emulate_atr400`, core 1's), white box,
   also at the timing margins: the boot ROM while visible and nothing while
-  hidden (RD5 low), the $D5xx window and its registers, the data port,
-  and `AW_GO`, with the script playing core 0 through the firmware's RAM
+  hidden (RD5 low), the $D5xx window (code $00-$E9, not writable) and its
+  registers ($EA-$F7), the data port, and `AW_GO` (the sequence number and
+  the byte written, `atr_go_arg`, as core 0 gets them), with the script
+  playing core 0 through the firmware's RAM
 - controls that must fail: upstream firmware, and the XL/XE loops, on a
   400/800 bus
 
@@ -125,7 +134,22 @@ again after a warm start:
   cartridge, `fake_basic`: no BASIC is distributed with the tests): with
   OPTION held the cart must show it at $A000 and the OS start it after the
   boot; with OPTION up, or OPTION held and no image, the test disk must run
-  as before.
+  as before;
+- with a byte of one sector's data spoiled in the model, on its way to the
+  6502 (reads of sector 100) or from it (the test disk's write), once per
+  command or every time: the trap's sums must catch it. Once: the test disk
+  passes and the data went over the bus a second time; every time: those
+  commands end with $8F (SIO's checksum error) after three tries, and the
+  test disk reports exactly those. On an 800 (OS rev. B, SD and DD) and an
+  800XL.
+
+The test disk also reads and writes with DBYT = 300, for the trap's
+routines for 257-512 bytes. The model (`make_device`'s `corrupt`,
+`wcorrupt`: 0 off, 1 once, 2 always; `csec`: the sector) flips bit 0 of
+byte 5 of that sector's data, and counts in two free bytes of its window,
+which the harness reads at the end of a run (`win.bin`): $D5DC, the times
+the 6502 read a command's data again; $D5DD, the times the model asked for
+a write's data again. Ordinary runs fail if either isn't 0.
 
 `--games` adds your own boot disks (25 seconds each, a screenshot each).
 That only shows whether each disk command succeeded; games that crash later

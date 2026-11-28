@@ -26,7 +26,7 @@ ALTIRRA = os.environ.get('ALTIRRA', 'Altirra64.exe')	# on PATH, or set ALTIRRA
 
 # window code addresses the trace breakpoints use (A8PicoCart.asm AtrIrq)
 TRAP_HOOKED = 0xD537	# AtrIrq.hooked: a D1: command, before it goes to the cartridge
-TRAP_DONE = 0xD563	# AtrIrq.done: STATUS set
+TRAP_DONE = 0xD58F	# AtrIrq.done: STATUS set
 
 
 def geometry(atr):
@@ -49,11 +49,16 @@ def percom(nsec, secsize):
     return [1, 1, nsec >> 8, nsec & 0xFF, 0, dens, secsize >> 8, secsize & 0xFF]
 
 
-def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=False):
+def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=False,
+                corrupt=0, wcorrupt=0, csec=0):
+    """corrupt, wcorrupt (0 off, 1 once, 2 always) and csec: the model spoils
+    byte 5 of sector csec's data on its way to the 6502 (reads) or from it
+    (writes), to test the trap's sums; see a8pc400.atdevice.in."""
     stat0 = 0x20 if secsize == 256 else (0x80 if nsec == 1040 else 0)
     text = open(os.path.join(HERE, 'a8pc400.atdevice.in')).read()
     subs = {'DISKSIZE': disksize, 'SECSIZE': secsize, 'NSEC': nsec, 'BUSY': busy, 'WBUSY': wbusy,
-            'STAT0': stat0, 'MENU': int(menu), 'BASIC': int(basic)}
+            'STAT0': stat0, 'MENU': int(menu), 'BASIC': int(basic),
+            'CORRUPT': int(corrupt), 'WCORRUPT': int(wcorrupt), 'CSEC': int(csec)}
     for i, v in enumerate(percom(nsec, secsize)):
         subs['PC%d' % i] = v
     for k, v in subs.items():
@@ -79,7 +84,7 @@ def kill_ours():
 
 def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, timeout=240,
         busy=2000, wbusy=20000, keep=None, trace=True, extra_cmds=(), shot=None, menu=False,
-        hardware='800', basic=False, done_cond=None, basic_rom=None):
+        hardware='800', basic=False, done_cond=None, basic_rom=None, corrupt=0, wcorrupt=0, csec=0):
     d = keep or tempfile.mkdtemp(prefix='a8pc400-')
     os.makedirs(d, exist_ok=True)
     hooked, trapdone = TRAP_HOOKED, TRAP_DONE
@@ -100,7 +105,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         open(os.path.join(d, 'basic.rom'), 'wb').write(bytes(8192))
     disksize, secsize, nsec = geometry(atr)
     make_device(os.path.join(d, 'a8pc.atdevice'), disksize, secsize, nsec, busy, wbusy, menu,
-                basic_rom is not None)
+                basic_rom is not None, corrupt, wcorrupt, csec)
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA
@@ -119,6 +124,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
     log = os.path.join(d, 'log.txt')
     res = os.path.join(d, 'res.bin')
     mem_dump = os.path.join(d, 'mem.bin')
+    win_dump = os.path.join(d, 'win.bin')	# $D500-$D5FF: the model's window (debugger reads move nothing)
     cmds = os.path.join(d, 'cmds.txt')
     flag_done = os.path.join(d, 'done.flag')
     flag_frames = os.path.join(d, 'frames.flag')
@@ -126,8 +132,8 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
     # (paths unquoted inside the breakpoint commands' quotes: no spaces allowed)
     for path in (d,):
         assert ' ' not in path, 'run directory must not contain spaces: ' + path
-    finish = ('.writemem %s 0600 L100; .writemem %s 0 LC000; .logclose; .writemem %%s 0 L1'
-              % (res, mem_dump))
+    finish = ('.writemem %s 0600 L100; .writemem %s 0 LC000; .writemem %s D500 L100; .logclose; '
+              '.writemem %%s 0 L1' % (res, mem_dump, win_dump))
     with open(cmds, 'w') as f:
         f.write('.logopen "%s"\n' % log)
         if trace:
@@ -188,11 +194,19 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
             p.kill()
             p.wait()
     txt = open(log, errors='replace').read() if os.path.exists(log) else ''
+    win = open(win_dump, 'rb').read() if os.path.exists(win_dump) else None
+    if win is not None and (len(win) != 256 or win[0xFC:] != b'A8PC'):
+        win = None	# (not in ATR mode at the end)
     out = {
         'dir': d, 'state': state, 'log': txt, 'dialogs': dialogs,
         'res': open(res, 'rb').read() if os.path.exists(res) else None,
         'mem': open(mem_dump, 'rb').read() if os.path.exists(mem_dump) else None,
         'commands': parse_trace(txt),
+        'win': win,
+        # the model's counts: times the 6502 read a command's data again (a
+        # wrong sum), times the model asked for a write's data again
+        'retries': win[0xDC] if win else None,
+        'resends': win[0xDD] if win else None,
         'missed': sum(line.strip() == 'A8PC_REAL_SIO_D1' for line in txt.splitlines()),	# D1: commands that went to the real SIO bus
     }
     return out

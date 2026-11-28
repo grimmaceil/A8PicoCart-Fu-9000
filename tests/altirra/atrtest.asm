@@ -4,6 +4,8 @@
  checks, through SIOV:
    - status, PERCOM, sector reads against the pattern mkatrtest.py wrote
    - a sector write, read back, and that its neighbour is untouched
+   - a read and a write with DBYT = 300 (more than a sector: the trap's
+     routines for 257-512 bytes; the cartridge serves any length up to 512)
    - sector 0 and one past the end are refused (NAK, $8B)
    - D2: goes to the real SIO bus (no drive: timeout, $8A), then D1: again
    - RESET: after the first pass it jumps to WARMSV; the second pass needs
@@ -141,6 +143,53 @@ main	inc RES_PASS
 @	inw sec
 	jsr check_sector
 
+	; DBYT = 300: the trap's two-loop routines. Read sector 101: the sector,
+	; then whatever follows in the cartridge's buffer, and no byte more
+	jsr clear_buf
+	mwa #101 sec
+	mwa #300 DBYTLO
+	jsr rs
+	cpy #1
+	beq @+
+	lda #11
+	jsr fail
+@	mwa sector_size DBYTLO
+	lda #101
+	jsr check_pattern
+	bne lr_bad
+	lda buf+300
+	cmp #$EE
+	beq @+
+lr_bad	lda #12
+	jsr fail
+@	; write 300 bytes to the sector two after the one written above: the
+	; cartridge takes the sector from the first bytes
+	lda write_sector
+	clc
+	adc #2
+	sta sec
+	lda write_sector+1
+	adc #0
+	sta sec+1
+	jsr fill_buf_g
+	mwa #buf DBUFLO
+	mwa #300 DBYTLO
+	lda #'W'
+	ldx #$80
+	jsr sio_d1_sec
+	cpy #1
+	beq @+
+	lda #13
+	jsr fail
+@	jsr clear_buf
+	jsr read_sec
+	cpy #1
+	bne lw_bad
+	jsr check_buf_g
+	beq @+
+lw_bad	lda #14
+	jsr fail
+@
 	; sector 0 and max+1: NAK
 	mwa #0 sec
 	jsr read_sec128

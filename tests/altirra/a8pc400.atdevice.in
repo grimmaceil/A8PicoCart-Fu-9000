@@ -10,10 +10,13 @@
 // MENU = 0 starts in:
 //
 //   $A000-$BFFF  the boot ROM while visible (AW_SHOW = 1: RD5 high)
-//   $D500-$D5EF  the window code, from the boot ROM at $1E00
-//   $D5F0-$D5F7  registers the 6502 writes and reads back
+//   $D500-$D5E9  the window code, from the boot ROM at $1E00; its work area
+//                ($D551, 62 bytes) is rewritten for each command (below)
+//   $D5EA-$D5ED  AW_SAVEIRQ, AW_SAVEINI: written and read back
+//   $D5EE-$D5F7  AW_DCB: DCOMND, DSTATS, DBUF, DTIMLO, DUNUSE, DBYT, DAUX1/2
 //   $D5F8        AW_DATA: sector buffer, next byte on each access
-//   $D5F9        AW_GO: write = do the command; read = 0 for @BUSY@ cycles
+//   $D5F9        AW_GO: write = a command (bit 7 set: a new one, its DCB in
+//                AW_DCB; 0: its write data is in); read = 0 for @BUSY@ cycles
 //                (@WBUSY@ for writes), as the firmware's core 0 is busy, then
 //                the SIO status
 //   $D5FA        AW_SHOW: 1 the boot ROM at $A000, 2 the BASIC image
@@ -21,7 +24,30 @@
 //                there's a BASIC image, else 0
 //   $D5FB        AW_REWIND; $D5FC-$D5FF 'A8PC'
 //
+// On AW_GO the model does what the firmware's core 0 does (atr400_run): the
+// command frame is {$31, DCOMND, DAUX1, DAUX2}; it writes one of the boot
+// ROM's routines (the table at ROM offset $1D00, AtrTpl) into the work area,
+// its operands patched for DBYT and DBUF, and for reads the sum of the data
+// (each byte plus the carry of the last addition); then the status:
+//   - a new command with data to the drive (DSTATS bit 7): TplSend, status 1;
+//     the command runs on the next AW_GO (0), if the sum the 6502 sent after
+//     the data is the data's; if not, TplSend again, the third time $8F
+//   - otherwise the command runs; status 1 and DSTATS bit 6: TplRead with
+//     the sum; else TplNoData
 // The disk commands follow the firmware's atr_sio.c.
+//
+// For the tests (not in the firmware):
+//   CORRUPT = @CORRUPT@ (0 off, 1 once, 2 always): a read of sector @CSEC@ gets a
+//     wrong byte 5 (bit 0 flipped) from the data port, on the command's first
+//     pass over the data only (1) or on every pass (2); the sum stays that of
+//     the right data, so the 6502 must read again (1) or give up with $8F (2)
+//   WCORRUPT = @WCORRUPT@: byte 5 of the data of a write to sector @CSEC@ arrives
+//     wrong, the first time the 6502 sends it (1) or every time (2): the
+//     model asks for the data again (1), or answers $8F the third time (2)
+//   $D5DC reads the number of times the 6502 read data again (AW_REWIND with
+//     the data port not at byte 0), $D5DD the number of times the model asked
+//     for a write's data again (both stop at 255; free bytes of the window,
+//     which the 6502 never reads)
 
 option "name": "A8PicoCart 400/800 ATR mode (test model)";
 
@@ -45,6 +71,19 @@ int off;
 int size;
 int ra;
 int wv;
+int dstats;	// the command's DCB: DSTATS, DBYT, DBUF
+int nbytes;
+int dbuf;
+int sum;
+int tpl;	// routine to write: 0 TplNoData, 1 TplRead, 3 TplSend
+int pending;	// a write waits for its data
+int wtries;	// times its data came with a wrong sum
+int rdcor;	// the command is a read of sector @CSEC@ (CORRUPT)
+int wrcor;	// the command is a write to sector @CSEC@ (WCORRUPT)
+int moved;	// the data port was used since AW_GO or AW_REWIND
+int rpass;	// passes over the data since AW_GO, less one
+int retries;	// read again ($D5DC)
+int resends;	// write data asked for again ($D5DD)
 
 MemoryLayer cart: {
 	name: "A8PicoCart ROM",
@@ -67,6 +106,13 @@ function void atr_mode() {
 	status = 0;
 	t_go = 0;
 	busy = 0;
+	pending = 0;
+	rdcor = 0;
+	wrcor = 0;
+	moved = 0;
+	rpass = 0;
+	win.write_byte($DC, retries);
+	win.write_byte($DD, resends);
 }
 
 function void locate() {
@@ -82,8 +128,8 @@ function void locate() {
 function void do_command() {
 	int dev;
 	int cmd;
-	dev = win.read_byte($F4);
-	cmd = win.read_byte($F5);
+	dev = $31;	// (the trap's head checked CDEVIC)
+	cmd = win.read_byte($EE);
 	sec = win.read_byte($F6) + 256 * win.read_byte($F7);
 	busy = @BUSY@;
 	if (dev != $31) {
@@ -138,6 +184,136 @@ function void do_command() {
 		status = $8B;
 }
 
+// the sum the 6502 makes: each byte plus the carry of the last addition
+function void calc_sum() {
+	int i;
+	int c;
+	int v;
+	i = 0;
+	c = 0;
+	sum = 0;
+	while (i < nbytes) {
+		v = sum + buf.read_byte(i) + c;
+		sum = v & $FF;
+		c = v >> 8;
+		i = i + 1;
+	}
+}
+
+// routine tpl (0 TplNoData, 1 TplRead, 3 TplSend; the next entry is the one
+// for 257-512 bytes) into the work area, patched for nbytes, dbuf and sum
+function void put_routine() {
+	int e;
+	int o;
+	int neg;
+	if (tpl != 0 && nbytes > 256)
+		e = $1D04 + 8 * (tpl + 1);
+	else
+		e = $1D04 + 8 * tpl;
+	win.copy(rom.read_byte($1D02), rom, $1D00 + rom.read_byte(e), rom.read_byte(e + 1));
+	if (tpl == 0)
+		return;
+	if (nbytes <= 256) {
+		neg = (256 - nbytes) & $FF;
+		o = rom.read_byte(e + 2);
+		if (o != $FF)
+			win.write_byte($51 + o, neg);
+		o = rom.read_byte(e + 3);
+		if (o != $FF)
+			win.write_word($51 + o, (dbuf - neg) & $FFFF);
+	} else {
+		neg = (512 - nbytes) & $FF;
+		o = rom.read_byte(e + 2);
+		if (o != $FF)
+			win.write_byte($51 + o, 0);
+		o = rom.read_byte(e + 3);
+		if (o != $FF)
+			win.write_word($51 + o, dbuf);
+		o = rom.read_byte(e + 4);
+		if (o != $FF)
+			win.write_byte($51 + o, neg);
+		o = rom.read_byte(e + 5);
+		if (o != $FF)
+			win.write_word($51 + o, (dbuf + 256 - neg) & $FFFF);
+	}
+	o = rom.read_byte(e + 6);
+	if (o != $FF)
+		win.write_byte($51 + o, sum);
+}
+
+// the command, then TplRead with the data's sum or TplNoData
+function void run_command() {
+	do_command();
+	tpl = 0;
+	if (status == 1 && (dstats & $40)) {
+		calc_sum();
+		tpl = 1;
+		if (@CORRUPT@ && win.read_byte($EE) == $52 && sec == @CSEC@)
+			rdcor = 1;
+	}
+	put_routine();
+}
+
+// AW_GO: what the firmware's core 0 does (atr400_run); wv is the byte written
+function void go() {
+	int cmd;
+	idx = 0;
+	moved = 0;
+	rpass = 0;
+	rdcor = 0;
+	t_go = $timestamp;
+	busy = @BUSY@;
+	if (wv & $80) {			// a new command
+		pending = 0;
+		wtries = 0;
+		wrcor = 0;
+		dstats = win.read_byte($EF);
+		nbytes = win.read_byte($F4) + 256 * win.read_byte($F5);
+		dbuf = win.read_byte($F0) + 256 * win.read_byte($F1);
+		if ((dstats & $C0) && (nbytes < 1 || nbytes > 512)) {
+			status = $8A;
+			tpl = 0;
+			put_routine();
+		} else if (dstats & $80) {	// data to the drive first
+			pending = 1;
+			cmd = win.read_byte($EE);
+			if (@WCORRUPT@ && (cmd == $50 || cmd == $57)
+				&& win.read_byte($F6) + 256 * win.read_byte($F7) == @CSEC@)
+				wrcor = 1;
+			status = 1;
+			tpl = 3;
+			put_routine();
+		} else
+			run_command();
+		return;
+	}
+	if (!pending) {			// "the data is in" for no command
+		status = $8B;
+		tpl = 0;
+		put_routine();
+		return;
+	}
+	calc_sum();
+	if (sum != buf.read_byte(nbytes)) {
+		wtries = wtries + 1;
+		if (wtries >= 3) {
+			pending = 0;
+			status = $8F;
+			tpl = 0;
+		} else {
+			if (resends < 255)
+				resends = resends + 1;
+			win.write_byte($DD, resends);
+			status = 1;
+			tpl = 3;
+		}
+		put_routine();
+		return;
+	}
+	pending = 0;
+	run_command();
+}
+
 function void menu_command() {
 	int c;
 	c = d5.read_byte($DF);
@@ -173,8 +349,11 @@ function void menu_command() {
 function int cctl_read() {
 	if (menu)
 		return d5.read_byte(ra);
-	if (ra == $F8)
+	if (ra == $F8) {
+		if (rdcor && (idx & 1023) == 5 && (@CORRUPT@ == 2 || rpass == 0))
+			return buf.read_byte(5) ^ 1;
 		return buf.read_byte(idx & 1023);
+	}
 	if (ra == $F9) {
 		if ($timestamp - t_go < busy)
 			return 0;
@@ -184,8 +363,10 @@ function int cctl_read() {
 }
 
 function void cctl_read_done() {
-	if (!menu && ra == $F8)
+	if (!menu && ra == $F8) {
 		idx = idx + 1;
+		moved = 1;
+	}
 }
 
 function void cctl_write() {
@@ -195,15 +376,17 @@ function void cctl_write() {
 			menu_command();
 		return;
 	}
-	if (ra < $F0 || ra >= $FC)
+	if (ra < $EA || ra >= $FC)
 		return;
 	if (ra == $F8) {
-		buf.write_byte(idx & 1023, wv);
+		if (wrcor && pending && (idx & 1023) == 5 && (@WCORRUPT@ == 2 || wtries == 0))
+			buf.write_byte(5, wv ^ 1);
+		else
+			buf.write_byte(idx & 1023, wv);
 		idx = idx + 1;
+		moved = 1;
 	} else if (ra == $F9) {
-		idx = 0;
-		t_go = $timestamp;
-		do_command();
+		go();
 	} else if (ra == $FA) {
 		if (wv & 3) {
 			if ((wv & 2) && @BASIC@)
@@ -213,9 +396,16 @@ function void cctl_write() {
 			cart.set_modes(1, 1);
 		} else
 			cart.set_modes(0, 0);
-	} else if (ra == $FB)
+	} else if (ra == $FB) {
+		if (moved) {		// the 6502 reads the data again
+			rpass = rpass + 1;
+			if (retries < 255)
+				retries = retries + 1;
+			win.write_byte($DC, retries);
+		}
 		idx = 0;
-	else
+		moved = 0;
+	} else
 		win.write_byte(ra, wv);
 }
 
@@ -242,6 +432,8 @@ MemoryLayer cctl: {
 
 function void power_on() {
 	mounted = 0;
+	retries = 0;
+	resends = 0;
 	if (@MENU@) {
 		menu = 1;
 		d5.clear(0);

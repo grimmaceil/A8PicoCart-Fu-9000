@@ -50,6 +50,7 @@
 #include "fatfs_disk.h"
 #include "bus_timing.h"
 #include "atr_sio.h"
+#include "atr_tpl.h"
 #include "basic_rom.h"
 
 #define ALL_GPIO_MASK   	0x3FFFFFFF
@@ -723,11 +724,22 @@ cleanup:
  cart_engines.h) and core 0 does the disk commands (atr400_run, atr_sio.c).
 
  The window, $D5xx (keep in step with AW_* in A8PicoCart.asm):
-   $00-$EF  the trap's code, copied from the boot ROM at $1E00
-   $F0-$F7  bytes the 6502 writes and reads back (saved vectors, command frame)
+   $00-$E9  the trap's code, copied from the boot ROM at $1E00. In it the
+            work area ($51-$8E; the boot ROM's table at $1D00 says where):
+            core 0 writes a routine there for each command, while the 6502
+            waits for the status in the fixed part: no data, or a copy loop
+            to or from DBUF with the command's addresses and length patched
+            in (atr_tpl.c). The 6502's writes here are ignored
+   $EA-$ED  AW_SAVEIRQ, AW_SAVEINI: bytes the 6502 writes and reads back
+            (saved vectors)
+   $EE-$F7  AW_DCB: the 6502's copy of DCOMND..DAUX2 ($0302-$030B): command,
+            direction, buffer, timeout, length, aux
    $F8      AW_DATA: the sector buffer, moving on one byte per read or write
-   $F9      AW_GO: a write starts the command in $F4-$F7; reads give 0 until
-            it's done, then the SIO status
+   $F9      AW_GO: a write starts a command and puts AW_DATA back to the
+            first byte; the byte written (atr_go_arg): bit 7 set = a new
+            command, its DCB in AW_DCB; 0 = that command's data for the drive
+            is in the buffer, followed by the 6502's sum of it. Reads give 0
+            until core 0 is done, then the SIO status
    $FA      AW_SHOW: write 1: the boot ROM visible at $A000 (RD5 high); 2:
             the 400/800's BASIC there instead (load_basic_rom); 0: nothing.
             Reads 2 if there is that BASIC, else 0
@@ -735,8 +747,11 @@ cleanup:
    $FC-$FF  'A8PC'
 */
 #define ATR_WIN_ROM_OFFSET	0x1E00
-#define AW_REGS			0xF0	// first register; writes below it are ignored
-#define AW_CFB			0xF4
+#define ATR_TPL_ROM_OFFSET	0x1D00	// the work area routines' table (atr_tpl.h)
+#define AW_REGS			0xEA	// first register; writes below it are ignored
+#define AW_SAVEIRQ		0xEA
+#define AW_SAVEINI		0xEC
+#define AW_DCB			0xEE	// DCOMND, DSTATS, DBUFLO/HI, DTIMLO, DUNUSE, DBYTLO/HI, DAUX1, DAUX2
 #define AW_DATA			0xF8
 #define AW_GO			0xF9
 #define AW_SHOW			0xFA
@@ -747,6 +762,7 @@ cleanup:
 uint8_t atr_win[256];
 uint8_t atr_buf[ATR_BUF_SIZE];
 volatile uint32_t atr_go_seq;	// core 1 counts AW_GO writes; core 0 answers the latest
+volatile uint8_t atr_go_arg;	// ... and keeps the byte written (stored before the count)
 const uint8_t *atr_basic_rom;	// the 400/800's BASIC from /BASIC-ROM, or NULL
 
 /* ---- Pass 1, XL/XE: pin S is PHI2. Exactly the original loops. ---- */
@@ -1129,10 +1145,13 @@ static int atr400_format(void *ctx)
 	return f_sync(&m->fil) != FR_OK;
 }
 
-// The boot ROM holds the window's code (A8PicoCart.asm, AtrWin) and marks it
+// The boot ROM holds the window's code (A8PicoCart.asm, AtrWin) and marks
+// it, and the table of the work area's routines: an older ROM (a stale
+// rom.h) has no table, or one this firmware can't use
 bool atr400_rom_ok(void)
 {
-	return memcmp(&boot_rom[ATR_WIN_ROM_OFFSET + AW_SIG], "A8PC", 4) == 0;
+	return memcmp(&boot_rom[ATR_WIN_ROM_OFFSET + AW_SIG], "A8PC", 4) == 0
+		&& atr_tpl_ok(boot_rom, sizeof(boot_rom), ATR_TPL_ROM_OFFSET, AW_REGS);
 }
 
 // core 1: the bus, forever. In RAM, like all it calls: core 0 writes flash.
@@ -1163,6 +1182,13 @@ void atr400_run(void)
 	atr_win[AW_GO] = 0;
 	atr_win[AW_SHOW] = atr_basic_rom ? 2 : 0;	// (writes don't change it)
 	uint32_t done_seq = atr_go_seq;
+	const uint8_t *tpl = &boot_rom[ATR_TPL_ROM_OFFSET];	// (checked: atr400_rom_ok)
+	uint8_t *work = &atr_win[ATR_TPL_WORK_OFFSET(tpl)];
+	// the command whose data for the drive the 6502 is sending (TplSend)
+	bool sending = false;
+	uint8_t send_cfb[4], send_dstats = 0;
+	uint16_t send_dbuf = 0, send_dbyt = 0;
+	int send_tries = 0;
 
 	// core 1 wins RAM bank conflicts with core 0's file system work
 	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;
@@ -1174,13 +1200,89 @@ void atr400_run(void)
 			__wfe();
 			continue;
 		}
-		uint8_t cfb[4];
-		memcpy(cfb, &atr_win[AW_CFB], sizeof(cfb));
-		uint8_t status = atr_sio_command(&disk, cfb, atr_buf);
+		// (core 1 stores the byte before it counts: if this is a newer
+		// command's byte, the count has changed by the end, and nothing of
+		// this round is answered)
+		uint8_t arg = atr_go_arg;
+		uint8_t cfb[4], dstats, status;
+		uint16_t dbuf, dbyt;
+		bool run = false;	// do the command now
+		int routine = ATR_TPL_NODATA;
+		if (arg & 0x80) {
+			// a new command: its DCB (the 6502 waits, so it's not changing)
+			const uint8_t *dcb = &atr_win[AW_DCB];
+			cfb[0] = SIO_DEVICE_D1;	// (the trap passes only D1: on)
+			cfb[1] = dcb[0];
+			cfb[2] = dcb[8];
+			cfb[3] = dcb[9];
+			dstats = dcb[1];
+			dbuf = dcb[2] | dcb[3] << 8;
+			dbyt = dcb[6] | dcb[7] << 8;
+			sending = false;
+			if ((dstats & 0xC0) && (dbyt == 0 || dbyt > ATR_TPL_MAX_BYTES))
+				status = SIO_TIMEOUT;	// a real drive would leave SIO waiting for bytes
+			else if (dstats & 0x80) {
+				// data for the drive: first have the 6502 send it
+				sending = true;
+				memcpy(send_cfb, cfb, sizeof(cfb));
+				send_dstats = dstats;
+				send_dbuf = dbuf;
+				send_dbyt = dbyt;
+				send_tries = 0;
+				routine = atr_tpl_send_for(dbyt);
+				status = SIO_OK;
+			}
+			else
+				run = true;
+		}
+		else if (arg == 0 && sending) {
+			// the data is in: send_dbyt bytes, then the 6502's sum of them
+			memcpy(cfb, send_cfb, sizeof(cfb));
+			dstats = send_dstats;
+			dbuf = send_dbuf;
+			dbyt = send_dbyt;
+			if (atr_sum6502(atr_buf, dbyt) == atr_buf[dbyt]) {
+				sending = false;
+				run = true;
+			}
+			else if (++send_tries < 3) {
+				routine = atr_tpl_send_for(dbyt);	// again
+				status = SIO_OK;
+			}
+			else {
+				sending = false;
+				status = ATR_TPL_SUM_ERROR;
+			}
+		}
+		else {
+			// "the data is in" with no command waiting for data
+			sending = false;
+			dbuf = dbyt = 0;
+			dstats = 0;
+			status = SIO_NAK;
+		}
+		uint8_t sum = 0;
+		if (run) {
+			status = atr_sio_command(&disk, cfb, atr_buf);
+			if (status == SIO_OK && (dstats & 0x40)) {
+				// data from the drive: the 6502 fetches it, and checks its sum
+				routine = atr_tpl_read_for(dbyt);
+				sum = atr_sum6502(atr_buf, dbyt);
+			}
+		}
+		// the routine before the status: the 6502 runs it once it has read
+		// the status (twice), and never while it's being written
+		atr_tpl_build(tpl, routine, dbuf, dbyt, sum, work);
 		done_seq = seq;
-		__dmb();	// the buffer before the status
-		if (atr_go_seq == seq)	// (else a newer command, after a RESET: answer that)
+		__dmb();	// the buffer and the routine before the status
+		if (atr_go_seq == seq) {	// (else a newer command, after a RESET: answer that)
 			atr_win[AW_GO] = status;
+			__dmb();
+			// ... and one that came in just now: core 1 cleared AW_GO for
+			// it before counting, perhaps before the status was stored
+			if (atr_go_seq != seq)
+				atr_win[AW_GO] = 0;
+		}
 	}
 }
 

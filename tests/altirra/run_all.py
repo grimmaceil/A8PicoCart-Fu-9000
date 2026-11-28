@@ -14,7 +14,10 @@ runs start from the menu instead (the model answers its commands with a
 directory of one ATR) and press RETURN: on an 800 the menu must take the
 400/800 path and boot the test disk; so must an 800XL (if --osdir also holds
 the XL OS rev. 2 or 3), which also runs the test disks with the XL OS: every
-machine uses the SIO trap. --games
+machine uses the SIO trap. The "corrupted"
+runs spoil a byte of one sector's data in the model, on its way to the 6502
+or from it, once or every time: the trap's sums must catch it, and the data
+be sent again or the command end with $8F. --games
 adds boot disks of your own (*.atr in DIR): each runs for 25 seconds and
 passes if every D1: command the trap handled succeeded (a few programs read
 missing sectors on purpose) and leaves a picture of the screen in the run's
@@ -129,7 +132,7 @@ def menu_cmds(rom):
             'bp -n $%04X "? @a+$C0000"' % lab.get('WFC_GO', lab['WAIT_FOR_CART'])]
 
 
-def check_testdisk(r, fmt, mem):
+def check_testdisk(r, fmt, mem, clean=True):
     """Problems with a test disk run, [] if none."""
     res = r['res']
     if r['state'] != 'done' or res is None:
@@ -159,6 +162,50 @@ def check_testdisk(r, fmt, mem):
     want('D2: status', res[25], 0x8A)
     want('sector 0', res[26], 0x8B)
     want('sector max+1', res[27], 0x8B)
+    # no data was sent twice (the model counts; nothing is spoiled here)
+    if clean and (r.get('retries') or r.get('resends')):
+        p.append('data read again %s times, write data sent again %s times: want 0, 0'
+                 % (r['retries'], r['resends']))
+    return p
+
+
+def check_corrupt(r, fmt, mem, csec, write, always):
+    """A test disk run with sector csec's data spoiled in the model (reads:
+    on the way to the 6502; writes: from it), once per command or always."""
+    res = r['res']
+    if r['state'] != 'done' or res is None:
+        return ['did not finish (%s)' % r['state']]
+    hit = [c for c in r['commands'] if c[1] == csec and c[0] == (0x57 if write else 0x52)]
+    p = []
+    if not always:
+        p = check_testdisk(r, fmt, mem, clean=False)	# nothing may show
+        if [c for c in r['commands'] if c[2] not in (1, 0x8B)]:
+            p.append('a command failed')
+    else:
+        # the test disk reports the commands that failed: reads of the sector
+        # (code 9, twice a pass), or the write (3) and then its data not on
+        # the disk (5); nothing else
+        codes = b'\x03\x05' if write else b'\x09\x09'
+        for n in (1, 2):
+            got = bytes(res[32 * n:32 * n + min(res[3 + n], 32)])
+            if res[3] != 2 or got != codes:
+                p.append('pass %d of %d: failure codes "%s", want "%s"' % (n, res[3], got.hex(' '), codes.hex(' ')))
+        for c in r['commands']:
+            nak = c[0] == 0x52 and c[1] in (0, mkatrtest.FORMATS[fmt][0] + 1)	# the disk tries these
+            want = 0x8F if c in hit else (0x8B if nak else 1)
+            if c[2] != want:
+                p.append('cmd $%02X sector %d -> $%02X, want $%02X' % (c + (want,)))
+        if r['missed']:
+            p.append('%d D1: commands went to the real SIO bus, past the trap' % r['missed'])
+    # the model's counts: a read is read again once (once) or twice (always:
+    # three tries); a write's data is asked for again once or twice
+    n = len(hit) * (2 if always else 1)
+    want = (0, n) if write else (n, 0)
+    if not hit:
+        p.append('no %s of sector %d in the trace' % ('write' if write else 'read', csec))
+    if (r['retries'], r['resends']) != want:
+        p.append('data read again %s times, write data sent again %s times: want %d, %d'
+                 % (r['retries'], r['resends'], want[0], want[1]))
     return p
 
 
@@ -287,6 +334,35 @@ def main():
                                 basic_rom=img)
             p = check_testdisk(r, 'sd', '48K')
         print('%-28s %s  (%d D1: commands)' % (name, 'PASS' if not p else 'FAIL', len(r['commands'])))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
+
+    # a byte of one sector's data spoiled in the model: the trap's sums. The
+    # sectors are ones the test disk reads (100) and writes (WRITE_SECTOR)
+    wsec = {f: mkatrtest.FORMATS[f][0] - 20 for f in mkatrtest.FORMATS}
+    for name, osname, fmt, write, always in (
+            ('OS-B NTSC sd read corrupted once', 'OS-B NTSC', 'sd', False, False),
+            ('OS-B NTSC sd read corrupted always', 'OS-B NTSC', 'sd', False, True),
+            ('OS-B NTSC dd read corrupted once', 'OS-B NTSC', 'dd', False, False),
+            ('OS-B NTSC sd write corrupted once', 'OS-B NTSC', 'sd', True, False),
+            ('OS-B NTSC sd write corrupted always', 'OS-B NTSC', 'sd', True, True),
+            ('OS-B NTSC dd write corrupted always', 'OS-B NTSC', 'dd', True, True),
+            ('800XL XL OS sd read corrupted once', 'XL OS', 'sd', False, False),
+            ('800XL XL OS sd write corrupted once', 'XL OS', 'sd', True, False)):
+        if osname not in oses or (a.only and a.only not in name):
+            continue
+        path, ostype = oses[osname]
+        d = os.path.join(out, name.replace(' ', '_'))
+        xl = ostype == 'xl'
+        csec = wsec[fmt] if write else 100
+        r = run_altirra.run(a.rom, path, ostype, disks[fmt], mem='64K' if xl else '48K', done=done,
+                            frames=6000 if xl else 3000, timeout=300 if xl else 150, keep=d,
+                            hardware='800xl' if xl else '800', basic=xl,
+                            corrupt=0 if write else 1 + always, wcorrupt=1 + always if write else 0, csec=csec)
+        p = check_corrupt(r, fmt, '48K', csec, write, always)
+        print('%-36s %s  (%d D1: commands; data read again %s times, write data sent again %s times)'
+              % (name, 'PASS' if not p else 'FAIL', len(r['commands']), r['retries'], r['resends']))
         for x in p:
             print('    ' + x)
         fails += bool(p)

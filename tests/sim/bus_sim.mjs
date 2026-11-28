@@ -182,7 +182,10 @@ if (engineOpt) {
 		// atr_win and atr_buf start as WIN() and BUF() (set when the loop
 		// starts); this script plays core 0 too, through 'action' cycles that
 		// poke the firmware's RAM, as core 0 would after an AW_GO.
-		const AW_DATA = 0xf8, AW_GO = 0xf9, AW_SHOW = 0xfa, AW_REWIND = 0xfb;
+		// The window: $00-$E9 code (core 0 rewrites its work area; the 6502
+		// can't write it), $EA-$F7 plain registers (saved vectors, the DCB).
+		const AW_REGS = 0xea, AW_DATA = 0xf8, AW_GO = 0xf9, AW_SHOW = 0xfa, AW_REWIND = 0xfb;
+		const reg = () => AW_REGS + rnd() % (AW_DATA - AW_REGS);
 		const win = Array.from({ length: 256 }, (_, a) => WIN(a));
 		win[AW_GO] = 0;
 		const buf = Array.from({ length: 1024 }, (_, i) => BUF(i));
@@ -193,10 +196,10 @@ if (engineOpt) {
 		for (let i = 0; i < 600; i++) {
 			const r = rnd() % 24, o = rnd() & 0x1fff;
 			if (r < 5) s5(o, show ? rom[o] : null);	// hidden: RAM's, the cart must keep off
-			else if (r < 8) { const a = rnd() % 0xf0; cctlR(a, win[a]); }	// the trap's code
-			else if (r < 9) { const a = 0xf0 + (rnd() & 7), d = rnd() & 0xff; cctlW(a, d); win[a] = d; }
-			else if (r < 10) { const a = [0xf0 + (rnd() & 7), AW_SHOW, AW_REWIND, 0xfc + (rnd() & 3)][rnd() & 3]; cctlR(a, win[a]); }
-			else if (r < 11) cctlW(rnd() % 0xf0, rnd() & 0xff);	// code: not writable
+			else if (r < 8) { const a = rnd() % AW_REGS; cctlR(a, win[a]); }	// the trap's code
+			else if (r < 9) { const a = reg(), d = rnd() & 0xff; cctlW(a, d); win[a] = d; }
+			else if (r < 10) { const a = [reg(), AW_SHOW, AW_REWIND, 0xfc + (rnd() & 3)][rnd() & 3]; cctlR(a, win[a]); }
+			else if (r < 11) cctlW(rnd() % AW_REGS, rnd() & 0xff);	// code: not writable
 			else if (r < 12) cctlW(0xfc + (rnd() & 3), rnd() & 0xff);	// signature: not writable
 			// AW_SHOW: 1 the boot ROM, 2 the 400/800's BASIC (none loaded here: the
 			// boot ROM again), 0 neither
@@ -205,18 +208,22 @@ if (engineOpt) {
 			else if (r < 17) { cctlR(AW_DATA, buf[idx & 1023]); idx++; }
 			else if (r < 19) { const d = rnd() & 0xff; cctlW(AW_DATA, d); buf[idx & 1023] = d; idx++; }
 			else if (r < 20) {
-				// a command: busy until "core 0" answers, then the status and its buffer
-				cctlW(AW_GO, rnd() & 0xff);
+				// a command: busy until "core 0" answers, then the status and its buffer.
+				// The byte written ($FF a new command, 0 its data is in) is kept for core 0
+				const arg = [0xff, 0x00, rnd() & 0xff][rnd() % 3];
+				cctlW(AW_GO, arg);
 				idx = 0; seq++; win[AW_GO] = 0;
 				for (let j = 0; j < 4; j++) cctlR(AW_GO, 0);
 				const status = [0x01, 0x8b, 0x90][rnd() % 3], fill = rnd() & 0xff;
-				act(((s, f, n) => () => {
+				act(((s, f, n, want) => () => {
 					const got = mcu.sramView.getUint32(sym('atr_go_seq'), true);
 					if (got !== n) return `atr_go_seq ${got}, want ${n}`;
+					const a = mcu.sram[sym('atr_go_arg')];
+					if (a !== want) return `atr_go_arg $${a.toString(16)}, want $${want.toString(16)}`;
 					for (let k = 0; k < 1024; k++) mcu.sram[sym('atr_buf') + k] = (f + 3 * k) & 0xff;
 					mcu.sram[sym('atr_win') + AW_GO] = s;
 					return null;
-				})(status, fill, seq));
+				})(status, fill, seq, arg));
 				for (let k = 0; k < 1024; k++) buf[k] = (fill + 3 * k) & 0xff;
 				win[AW_GO] = status;
 				cctlR(AW_GO, status);

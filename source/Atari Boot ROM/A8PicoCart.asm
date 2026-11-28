@@ -153,6 +153,7 @@ TRAMSZ		equ $06		; OS power-up: left cartridge present flag
 WARMST		equ $08
 POKMSK		equ $10
 STATUS		equ $30		; SIO status
+CHKSUM		equ $31		; SIO checksum (the trap's copy loops sum here)
 BUFRLO		equ $32		; SIO buffer pointer (word)
 BFENLO		equ $34		; SIO buffer end (word): our byte count
 RAMTOP		equ $6A
@@ -160,6 +161,7 @@ VIMIRQ		equ $0216	; IRQ vector: every IRQ, before the OS sorts them out
 CDEVIC		equ $023A	; SIO command frame: device, command, aux1, aux2
 RAMSIZ		equ $02E4
 MEMTOP		equ $02E5
+DCOMND		equ $0302	; DCB: command (DDEVIC, DUNIT before it)
 DSTATS		equ $0303	; DCB: bit 7 data to device, bit 6 data from device
 DBUFLO		equ $0304
 DBYTLO		equ $0308
@@ -170,14 +172,16 @@ IRQST		equ $D20E
 PBCTL		equ $D303	; PIA CB2 = SIO command line
 AtrStubAddress	equ $0600	; cold start only: hides the cartridge (RD5 low)
 
-; the cartridge's CCTL window in 400/800 ATR mode: $D500-$D5EF code (copied
-; by the firmware from this ROM at $BE00), $D5F0-$D5FF registers; keep in
-; step with AW_* in the firmware (atari_cart.c)
-AW_SAVEIRQ	equ $D5F0	; word: the OS's VIMIRQ, for every other IRQ
-AW_SAVEINI	equ $D5F2	; word: the program's DOSINI, run after ours on RESET
-AW_CFB		equ $D5F4	; 4 bytes: copy of CDEVIC..CAUX2 (device, command, aux1, aux2)
+; the cartridge's CCTL window in 400/800 ATR mode: $D500-$D5E9 code (copied
+; by the firmware from this ROM at $BE00; the work area in it is rewritten
+; for each command, from the templates at $BD00), $D5EA-$D5FF registers;
+; keep in step with AW_* in the firmware (atari_cart.c, atr_tpl.h)
+AW_SAVEIRQ	equ $D5EA	; word: the OS's VIMIRQ, for every other IRQ
+AW_SAVEINI	equ $D5EC	; word: the program's DOSINI, run after ours on RESET
+AW_DCB		equ $D5EE	; 10 bytes: copy of DCOMND..DAUX2 ($0302-$030B)
 AW_DATA		equ $D5F8	; sector buffer port: each access moves to the next byte
-AW_GO		equ $D5F9	; write: do the command; read: 0 while busy, then the SIO status
+AW_GO		equ $D5F9	; write: $FF a new command, 0 the write data is in;
+				; read: 0 while busy, then the SIO status
 AW_SHOW		equ $D5FA	; write 1: cartridge (this ROM) visible at $A000 (RD5 high); 0: hidden;
 				; 2: the 400/800's BASIC there instead (reads 2 if the cart has one)
 AW_REWIND	equ $D5FB	; write: AW_DATA back to the buffer's first byte
@@ -1745,6 +1749,192 @@ x	rts
 	org AtrStubStart + .len[AtrRamStub]
 	opt f+
 
+; ---- the work area's routines (stored at $BD00) ----
+/*
+ The window ($D5xx) keeps a fixed part: AtrIrq's head, the hand-over (the
+ DCB to the cartridge, AW_GO), the wait for the cartridge, SIO's exit, and
+ the RESET hook. Its work area, AtrIrq.work, the cartridge rewrites for
+ each command while the 6502 waits in AtrIrq.wait: a copy of one of the
+ routines below, its operands patched for the command (atr_tpl.c). The 6502
+ never runs bytes that change: it writes AW_GO only from the fixed part,
+ and goes into the work area only once the status is there.
+   TplNoData  no data phase, or the command failed: SIO's exit
+   TplRead1   AW_DATA -> DBUF, 1-256 bytes, adding them up; on a sum that
+   TplRead2   ... 257-512 bytes    isn't the cartridge's, again from the
+                                   first byte (AW_REWIND); $8F (SIO's
+                                   checksum error) after three tries
+   TplSend1   DBUF -> AW_DATA, 1-256 bytes, then their sum; then AW_GO = 0
+   TplSend2   ... 257-512 bytes    (the data is in: the cartridge does the
+                                   command, or asks for the data again)
+ A copy loop counts Y up from (256 - n) & $FF to 0, from its buffer
+ address less that; the sum adds each byte and the carry of the last
+ addition (atr_sum6502 in atr_tpl.c).
+ The table at AtrTpl: 'T', version, the work area's offset in the window
+ and its size; then for each routine, in the order above, 8 bytes: its
+ offset from AtrTpl, its length, and the offsets in it of the operands to
+ patch, $FF for none: loop 1's ldy # and buffer address, loop 2's, the
+ sum's cmp #; and a 0.
+*/
+AW_WORKSIZE	= 62
+
+	org $BCFF		; (a byte here makes MADS fill up to it)
+	.byte $FF
+AtrTpl
+	.byte 'T', 1, <AtrIrq.work, AW_WORKSIZE
+	.byte TplNoDataAt-AtrTpl, .len[TplNoData], $FF, $FF, $FF, $FF, $FF, 0
+	.byte TplRead1At-AtrTpl, .len[TplRead1], TplRead1.pneg+1-TplRead1, TplRead1.pbuf+1-TplRead1, $FF, $FF, TplRead1.psum+1-TplRead1, 0
+	.byte TplRead2At-AtrTpl, .len[TplRead2], TplRead2.pneg+1-TplRead2, TplRead2.pbuf+1-TplRead2, TplRead2.pneg2+1-TplRead2, TplRead2.pbuf2+1-TplRead2, TplRead2.psum+1-TplRead2, 0
+	.byte TplSend1At-AtrTpl, .len[TplSend1], TplSend1.pneg+1-TplSend1, TplSend1.pbuf+1-TplSend1, $FF, $FF, $FF, 0
+	.byte TplSend2At-AtrTpl, .len[TplSend2], TplSend2.pneg+1-TplSend2, TplSend2.pbuf+1-TplSend2, TplSend2.pneg2+1-TplSend2, TplSend2.pbuf2+1-TplSend2, $FF, 0
+
+TplNoDataAt
+	opt f-
+	org AtrIrq.work
+	opt f+
+.local	TplNoData
+	jmp AtrIrq.done
+.endl
+	opt f-
+	org TplNoDataAt + .len[TplNoData]
+	opt f+
+
+TplRead1At
+	opt f-
+	org AtrIrq.work
+	opt f+
+.local	TplRead1
+	ldx #3			; tries
+again	sta AW_REWIND
+	lda #0
+	sta CHKSUM
+	clc
+pneg	ldy #0			; (256 - n) & $FF
+loop	lda AW_DATA
+pbuf	sta $FFFF,y		; DBUF less that
+	adc CHKSUM
+	sta CHKSUM
+	iny
+	bne loop
+psum	cmp #0			; the cartridge's sum
+	beq ok
+	dex
+	bne again
+	lda #$8F
+	sta STATUS
+ok	jmp AtrIrq.done
+.endl
+	opt f-
+	org TplRead1At + .len[TplRead1]
+	opt f+
+
+TplRead2At
+	opt f-
+	org AtrIrq.work
+	opt f+
+.local	TplRead2
+	ldx #3			; tries
+again	sta AW_REWIND
+	lda #0
+	sta CHKSUM
+	clc
+pneg	ldy #0			; 0: 256 bytes
+loop	lda AW_DATA
+pbuf	sta $FFFF,y		; DBUF
+	adc CHKSUM
+	sta CHKSUM
+	iny
+	bne loop
+pneg2	ldy #0			; (512 - n) & $FF
+loop2	lda AW_DATA
+pbuf2	sta $FFFF,y		; DBUF + 256 less that
+	adc CHKSUM
+	sta CHKSUM
+	iny
+	bne loop2
+psum	cmp #0			; the cartridge's sum
+	beq ok
+	dex
+	bne again
+	lda #$8F
+	sta STATUS
+ok	jmp AtrIrq.done
+.endl
+	opt f-
+	org TplRead2At + .len[TplRead2]
+	opt f+
+
+TplSend1At
+	opt f-
+	org AtrIrq.work
+	opt f+
+.local	TplSend1
+	lda #0
+	sta CHKSUM
+	clc
+pneg	ldy #0			; (256 - n) & $FF
+loop
+pbuf	lda $FFFF,y		; DBUF less that
+	sta AW_DATA
+	adc CHKSUM
+	sta CHKSUM
+	iny
+	bne loop
+	sta AW_DATA		; the sum, after the data
+	ldx #0			; AW_GO = 0: the data is in
+	jmp AtrIrq.go
+.endl
+	opt f-
+	org TplSend1At + .len[TplSend1]
+	opt f+
+
+TplSend2At
+	opt f-
+	org AtrIrq.work
+	opt f+
+.local	TplSend2
+	lda #0
+	sta CHKSUM
+	clc
+pneg	ldy #0			; 0: 256 bytes
+loop
+pbuf	lda $FFFF,y		; DBUF
+	sta AW_DATA
+	adc CHKSUM
+	sta CHKSUM
+	iny
+	bne loop
+pneg2	ldy #0			; (512 - n) & $FF
+loop2
+pbuf2	lda $FFFF,y		; DBUF + 256 less that
+	sta AW_DATA
+	adc CHKSUM
+	sta CHKSUM
+	iny
+	bne loop2
+	sta AW_DATA		; the sum, after the data
+	ldx #0			; AW_GO = 0: the data is in
+	jmp AtrIrq.go
+.endl
+	opt f-
+	org TplSend2At + .len[TplSend2]
+	opt f+
+
+	.if .len[TplNoData] > AW_WORKSIZE
+	.error "TplNoData is longer than the work area"
+	.endif
+	.if .len[TplRead1] > AW_WORKSIZE
+	.error "TplRead1 is longer than the work area"
+	.endif
+	.if .len[TplRead2] > AW_WORKSIZE
+	.error "TplRead2 is longer than the work area"
+	.endif
+	.if .len[TplSend1] > AW_WORKSIZE
+	.error "TplSend1 is longer than the work area"
+	.endif
+	.if .len[TplSend2] > AW_WORKSIZE
+	.error "TplSend2 is longer than the work area"
+	.endif
+
 ; ---- the CCTL window, $D500-$D5FF (stored at $BE00) ----
 	org $BDFF		; (a byte here makes MADS fill up to it)
 	.byte $FF
@@ -1775,24 +1965,19 @@ d1	lda DOSINI+1		; keep AtrReset first in line for RESET (only
 	beq hooked
 	mwa DOSINI AW_SAVEINI
 	mwa #AtrReset DOSINI
-hooked	ldx #3
-@	lda CDEVIC,x
-	sta AW_CFB,x
+hooked	ldx #9			; the DCB (SIO built the command frame from it):
+@	lda DCOMND,x		; command, direction, buffer, length, aux
+	sta AW_DCB,x
 	dex
 	bpl @-
-	lda DSTATS
-	sta AW_REWIND
-	bpl go
-	jsr xfer		; data to the drive: buffer -> cartridge
-go	sta AW_GO
-@	lda AW_GO
-	beq @-			; 0 while the cartridge works
+go	stx AW_GO		; $FF: a new command; 0 (from TplSend*): its data is in
+wait	lda AW_GO		; 0 while the cartridge works, then the status.
+	beq wait		; Read twice: the cartridge writes the work area
+	cmp AW_GO		; first, and a misread would run half a routine
+	bne wait
 	sta STATUS
-	cmp #1
-	bne done
-	bit DSTATS
-	bvc done
-	jsr xfer		; data from the drive: cartridge -> buffer
+work	jmp done		; the work area: this command's routine (TplNoData
+	org work + AW_WORKSIZE	; until the first one)
 
 done	lda POKMSK		; leave SIO as SIO leaves (ROM $EA0D): serial
 	and #$C7		; IRQs and sound off, CRITIC off, Y = STATUS,
@@ -1813,29 +1998,6 @@ done	lda POKMSK		; leave SIO as SIO leaves (ROM $EA0D): serial
 	sty DSTATS
 	cli
 	rts
-
-xfer	mwa DBUFLO BUFRLO	; DBYT bytes between DBUF and AW_DATA,
-	lda DBYTLO		; direction from DSTATS bit 7
-	sta BFENLO		; bytes in the last page
-	ldx DBYTLO+1		; whole pages
-	ldy #0
-loop	txa
-	bne one
-	cpy BFENLO
-	beq x
-one	bit DSTATS
-	bmi out
-	lda AW_DATA
-	sta (BUFRLO),y
-	bvs next		; (a read: DSTATS bit 6 = 1)
-out	lda (BUFRLO),y
-	sta AW_DATA
-next	iny
-	bne loop
-	inc BUFRLO+1
-	dex
-	bpl loop		; (DBYT < 32K)
-x	rts
 	.endp
 
 .proc	AtrReset		; DOSINI: hook SIO again, then the program's DOSINI

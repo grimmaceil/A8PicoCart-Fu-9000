@@ -940,6 +940,7 @@ void __ram_deferred_func(ENGINE(emulate_atr400))() {
 					else if (addr == AW_GO) {
 						atr_win[AW_GO] = 0;	// busy
 						idx = 0;
+						atr_go_arg = data;	// a new command, or its data is in
 						__dmb();
 						atr_go_seq++;
 						__sev();			// wake core 0
