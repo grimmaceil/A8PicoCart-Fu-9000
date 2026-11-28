@@ -65,4 +65,9 @@ size_t atr_prn_text(const uint8_t *rec, size_t n, char *out);
 // status.
 uint8_t atr_prn_command(const uint8_t cfb[4], uint8_t *buf, size_t n, char *text, size_t *text_len);
 
+// The print file, on the cart, and the line it's made with when the cart
+// starts on USB (so the user finds it; the text of prints is appended)
+#define ATR_PRN_FILE	"/PRINTER.TXT"
+extern const char atr_prn_file_note[];
+
 #endif

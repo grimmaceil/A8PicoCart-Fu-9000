@@ -41,8 +41,16 @@ int main(void)
 	image[0x1FFC] = 0;
 	CHECK(basic_rom_image_ok(image));
 
-	// the README: plain ASCII, DOS line ends
-	CHECK(strstr(basic_rom_readme, "OPTION") != NULL);
+	// what the start-up stub reads from AW_SHOW: bit 1 the image, bit 2 the
+	// menu's switch
+	CHECK(basic_rom_show_bits(false, false) == 0);
+	CHECK(basic_rom_show_bits(true, false) == 2);
+	CHECK(basic_rom_show_bits(false, true) == 4);
+	CHECK(basic_rom_show_bits(true, true) == 6);
+
+	// the README: plain ASCII, DOS line ends; OPTION is tapped, not held
+	CHECK(strstr(basic_rom_readme, "Tap OPTION in the menu") != NULL);
+	CHECK(strstr(basic_rom_readme, "hold OPTION") == NULL);
 	for (const char *p = basic_rom_readme; *p; p++)
 		CHECK((*p >= 32 && *p < 127) || (*p == '\r' && p[1] == '\n') || (*p == '\n' && p[-1] == '\r'));
 

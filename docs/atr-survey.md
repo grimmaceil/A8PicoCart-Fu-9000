@@ -55,7 +55,9 @@ to keep BASIC on (with `f81d94d`, don't hold it) (#02 Alice in Wonderland's `AUT
 runs `MAIN.`, a BASIC program; #03 is its second disk, swapped in when the
 game asks; #24 is `WACE.BAS`). On the 800, BASIC is a cartridge and this
 cart has the slot, so #02, #03 and #24 can't run there: skip them, or note
-what happens.
+what happens. (Later builds: OPTION is no longer held. A tap of OPTION in
+the menu switches BASIC on or off, "BASIC" shows at the top, and the disk
+chosen next starts that way, on the 800 with the image in `/BASIC-ROM`.)
 
 - **Where it stops:** before the title, at the title, after START, at a later
   load (new level, second part), or "plays fine for N minutes".

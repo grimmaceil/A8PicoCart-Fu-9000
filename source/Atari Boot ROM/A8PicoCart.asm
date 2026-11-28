@@ -26,10 +26,11 @@ CART_CMD_SEARCH = $5
 CART_CMD_GET_LONG_NAME = $6	; the whole name of entry n ($D501 = length, $D502.. the name)
 CART_CMD_ADD_DRIVE = $7		; entry n is the next drive of the drive list ($D501 = 1: list changed)
 CART_CMD_REMOVE_DRIVE = $8	; the drive list's last drive goes ($D501 = 1: list changed)
+CART_CMD_BASIC = $9		; BASIC for disk images: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if it's on
 CART_CMD_MOUNT_ATR_400 = $24
 CART_CMD_BUS_SCAN = $30		; 400/800: the cartridge finds its bus sample point (do_bus_scan)
 CART_CMD_RESET_FLASH = $F0
-CART_CMD_NO_CART = $FE
+CART_CMD_NO_CART = $FE		; X=Boot ($D501 = 3: the cartridge stays, in ATR mode with no drives)
 CART_CMD_ACTIVATE_CART = $FF
 
 DIR_START_ROW = 7
@@ -132,6 +133,8 @@ text_out_x	= $92	// word
 text_out_y	= $94	// word
 text_out_ptr	= $96	// word
 text_out_len	= $98
+basic_on	= $99	// BASIC for disk images, as the cartridge keeps it (CART_CMD_BASIC): 1 = on
+option_was	= $9a	// CONSOL's OPTION bit a frame ago (check_option): 4 = up, 0 = held
 
 ; XEX loader stuff from Jon Halliday/FJC
 LoaderAddress	equ $700
@@ -152,7 +155,7 @@ VCOUNT		equ $D40B
 WSYNC		equ $D40A
 GINTLK		equ $03FA
 BASICF		equ $03F8	; XL/XE OS: 0 = BASIC on after RESET, 1 = off
-CONSOL		equ $D01F	; bit 2 = 0 while OPTION is held
+CONSOL		equ $D01F	; bit 2 = 0 while OPTION is held (the menu: a tap switches BASIC over)
 TRIG3		equ $D013
 SDLSTL		equ $230
 CIOV		equ $E456
@@ -193,7 +196,8 @@ AW_DATA		equ $D5F8	; sector buffer port: each access moves to the next byte
 AW_GO		equ $D5F9	; write: $FF a new command, 0 the write data is in;
 				; read: 0 while busy, then the SIO status
 AW_SHOW		equ $D5FA	; write 1: cartridge (this ROM) visible at $A000 (RD5 high); 0: hidden;
-				; 2: the 400/800's BASIC there instead (reads 2 if the cart has one)
+				; 2: the cartridge's BASIC image there instead. Reads: bit 1 = the
+				; cartridge has that image, bit 2 = BASIC is wanted (the menu's toggle)
 AW_REWIND	equ $D5FB	; write: AW_DATA back to the buffer's first byte
 AW_SIG		equ $D5FC	; 'A8PC' while the firmware is in 400/800 ATR mode
 
@@ -285,6 +289,14 @@ patch_boot
 	jsr setup_pmg
 	jsr init_joystick
 	jsr do_bus_scan
+
+; BASIC for disk images: the cartridge keeps it (through RESET too)
+	lda #0
+	sta option_was		; OPTION held from the start isn't a tap
+	tax
+	lda #CART_CMD_BASIC
+	jsr wait_for_cart_p
+	mva $D501 basic_on
 	
 ; check for trigger pressed on startup to reset flash on cartridge
 	lda Trig0
@@ -327,22 +339,31 @@ dir_ok	jsr output_directory
 main_loop
 	jsr wait_for_vsync
 	jsr scroll_tick
+	jsr check_option
 	jsr GetKey
 	beq check_joystick
 	cmp #$1C ; cur up
-	beq up_pressed
+	beq _up
+	cmp #'-'
+	bne _nup
+_up	jmp up_pressed
+_nup
 
 	cmp #$1D ; cur down
 	beq down_pressed
 	cmp #'='
 	beq down_pressed
 
-	cmp #'+' ; the highlighted disk image is the next drive
+	cmp #'>' ; the highlighted disk image is the next drive
+	beq _add
+	cmp #$9D ; (INSERT: SHIFT and >)
 	bne _0
-	jmp add_drive_pressed
-_0	cmp #'-' ; the last drive goes
+_add	jmp add_drive_pressed
+_0	cmp #'<' ; the last drive goes
+	beq _rem
+	cmp #$7D ; (CLEAR: SHIFT and <)
 	bne _00
-	jmp remove_drive_pressed
+_rem	jmp remove_drive_pressed
 _00
 	cmp #'b'
 	bne _1
@@ -464,13 +485,23 @@ back_pressed
 exit_search_results
 	jmp read_current_directory
 	
+; X=Boot: no cartridge image and no drives (the real ones are used), but the
+; cartridge stays for the printer and BASIC, as for a disk image: it answers
+; 3 and starts ATR mode with no drives. (0: it goes off, as it always did)
 disable_pressed
 	lda #CART_CMD_NO_CART
 	jsr wait_for_cart
+	lda $D501
+	cmp #3
+	beq boot_atr
 	jmp reboot_to_selected_cart
+boot_atr
+	jsr disable_pmg
+	jmp atr_400_ok
 
-; the drive list (kept by the cartridge): '+' makes the highlighted ATR or
-; XFD the next drive (D1: to D4:), '-' removes the last one. $D501 = 1 if
+; the drive list (kept by the cartridge): '>' (or INSERT) makes the
+; highlighted ATR or XFD the next drive (D1: to D4:), '<' (or CLEAR) removes
+; the last one. $D501 = 1 if
 ; the list changed: the page is listed again, for the Dn: left of the names
 add_drive_pressed
 	lda num_dir_entries
@@ -585,14 +616,31 @@ done
 	rts
 	.endp
 
-; OPTION held: "BASIC" in inverse at the top centre (a gap in the logo's
-; first line), as a disk image chosen now boots with BASIC on; else blank
+; BASIC for disk images is a switch the cartridge keeps (off at power-on),
+; and a tap of OPTION switches it over: OPTION newly held, once a frame from
+; the main loop. (Not OPTION held through the start: an XL OS acts on that
+; itself.) The command uses the window, so the highlighted name starts again.
+.proc	check_option
+	lda CONSOL
+optkey	and #4			; 0 while OPTION is held
+	cmp option_was
+	sta option_was
+	bcs done		; as it was, or let go
+	ldx #1
+	lda #CART_CMD_BASIC
+	jsr wait_for_cart_p
+	mva $D501 basic_on
+	jmp scroll_restore
+done	rts
+	.endp
+
+; BASIC on (check_option): "BASIC" in inverse at the top centre (a gap in the
+; logo's first line), as a disk image chosen now boots with BASIC; else blank
 .proc	show_basic
 	ldx #4
 	ldy #17+4
-	lda CONSOL
-	and #4			; 0 while OPTION is held
-	bne off
+	lda basic_on
+	beq off
 @	lda basic_word,x
 	sta (sm_ptr),y
 	dey
@@ -1352,7 +1400,7 @@ Loop
 	.byte "                      Electrotrains 2023"
 	.endl
 	.local menu_text_bottom
-	.byte 'Ret=Sel +/-=Drive B=Back X=Boot Esc=Find'
+	.byte 'Ret=Sel </>=Drive B=Back X=Boot Esc=Find'
 	.endl
 	.local directory_text
 	.byte '[Directory contents]'
@@ -1755,12 +1803,17 @@ LoaderCodeSize	= EndLoaderCode-LoaderCode
  AtrReset in DOSINI (in front of the program's own) to hook it again.
  On an XL/XE the stub turns BASIC off first, so that RAM is there too: most
  boot disks are games, and with BASIC on they end in READY, ERROR 12 or
- "remove cartridge". Holding OPTION while choosing the ATR keeps BASIC on
- instead (the OS's own rule reversed), for BASIC disks: the OS then boots D1:
- and starts BASIC (TRAMSZ = 1), as it would without this cartridge. A
- 400/800's BASIC is a cartridge, so with OPTION held the cartridge shows
- the user's BASIC image (from /BASIC-ROM on it) at $A000 instead of this ROM,
- if it has one; the rest is as on the XL/XE.
+ "remove cartridge". For BASIC disks the menu has a switch, kept by the
+ cartridge: a tap of OPTION turns BASIC on or off ("BASIC" at the top of the
+ menu; off at power-on). The stub reads it from AW_SHOW (bit 2), not from
+ the OPTION key: an XL OS acts on OPTION held at the cold start itself. With
+ BASIC on, the XL/XE's own BASIC stays: the OS then boots D1: and starts
+ BASIC (TRAMSZ = 1), as it would without this cartridge. A 400/800's BASIC
+ is a cartridge, and a 1200XL has none, so there the cartridge shows the
+ user's BASIC image (from /BASIC-ROM on it; AW_SHOW bit 1) at $A000 instead
+ of this ROM, if it has one; the rest is as on the XL/XE.
+ X=Boot (CART_CMD_NO_CART) is the same start with no drives: the trap takes
+ only P: (D1:-D4: are the real SIO bus's), and BASIC follows the switch.
  See docs/atr-400-800.md.
 */
 
@@ -1789,39 +1842,35 @@ AtrStubStart
 	php			; XL/XE: with I set the OS skips its deferred VBI,
 	sei			; whose TRIG3 = GINTLK check would halt the machine
 				; until GINTLK is set again below
-	lda CONSOL		; BASIC off unless OPTION is held (the OS's rule
-optkey	and #4			; reversed: most boot disks are games)
-	tay			; Y = 0: OPTION held
+	lda AW_SHOW		; BASIC, as the menu's switch says (not the OPTION
+	and #6			; key): bit 2 = wanted (off: most boot disks are
+	tay			; games), bit 1 = the cartridge has a BASIC image
+				; (/BASIC-ROM). Y = 6: wanted, and there's an image
 	lda COLDSV+2		; an XL/XE OS? (its cold start is below $D800, where
 	cmp #$D8		; a 400/800's OS ROM starts)
-	bcs os800
+	bcs hide
 	tya			; XL/XE: its own BASIC. BASICF keeps it so through
-	lsr			; RESET (the XL OS's warm start sets PORTB from it)
+	and #4			; RESET (the XL OS's warm start sets PORTB from it)
+	eor #4
 	lsr
-	sta BASICF		; 1 = off (OPTION up), 0 = on (OPTION held)
-	asl
-	sta $04
+	sta $04			; 2 = off
+	lsr
+	sta BASICF		; 1 = off, 0 = on
 	lda PORTB
 	and #$FD
 	ora $04
 	sta PORTB		; bit 1 = 1: BASIC off
-	jmp hide
-os800	tya			; 400/800: OPTION held, and a BASIC image in the
-	bne hide		; cartridge's /BASIC-ROM (AW_SHOW reads 2)? Then the
-	lda AW_SHOW		; cartridge shows that at $A000 instead of this ROM:
-	cmp #2			; it's the BASIC cartridge as well, for disks that
-	bne hide		; need BASIC
-	sta AW_SHOW
-	jmp noram		; TRAMSZ = 1, BASIC's init
 hide	lda #0
 	sta AW_SHOW		; RD5 low
-	ldx #$A0		; RAM at $A000-$BFFF now (an 800 with 48K, an XL/XE
-				; with BASIC off)?
+	lda #$A0		; RAM at $A000-$BFFF now (an 800 with 48K, an XL/XE
+				; with BASIC off or with none: a 1200XL)?
 	jsr ramtest
 	bne noram
-	ldx #$BF
+	lda #$BF
 	jsr ramtest
 	bne noram
+	cpy #6			; RAM, and BASIC is wanted (so the machine has none
+	beq image		; of its own): the cartridge's image, if it has one
 	lda #0			; clear it, as the OS clears the RAM it finds
 	tay
 	sta $04
@@ -1843,12 +1892,17 @@ hide	lda #0
 	tax			; TRAMSZ = 0: no cartridge, the OS boots D1:, then
 	beq done		; runs DOSVEC
 noram	ldx #1
-	lda $BFFC		; a ROM there instead (BASIC: OPTION held)?
+	lda $BFFC		; a ROM there instead (BASIC)?
 	beq done		; $00, the OS's own cartridge test: keep this one
 				; hidden; TRAMSZ = 1: the OS boots D1:, then starts
 				; BASIC, as without this cartridge
-	stx AW_SHOW		; nothing there (open bus): stay visible, no RAM to
-	dex			; conflict with; TRAMSZ = 0
+	cpy #6			; nothing there (open bus: a 400/800 with under 48K)
+	bne show
+image	lda #2			; BASIC wanted, none in the machine: the cartridge
+	sta AW_SHOW		; shows its image at $A000 instead of this ROM (it's
+	bne noram		; the BASIC cartridge as well; its $BFFC is 0)
+show	stx AW_SHOW		; stay visible, no RAM to conflict with; TRAMSZ = 0
+	dex
 done	sta WSYNC		; XL/XE: TRIG3 follows RD5, and the OS's VBI halts if
 	sta WSYNC		; it no longer matches GINTLK (a 400/800 doesn't use
 	lda TRIG3		; $03FA)
@@ -1860,16 +1914,16 @@ done	sta WSYNC		; XL/XE: TRIG3 follows RD5, and the OS's VBI halts if
 	jmp ($BFFE)		; BASIC's init: the OS called this cartridge's instead
 basx	rts
 
-ramtest	stx $05			; Z = 1 if page X holds $55 and $AA
-	ldy #0
-	sty $04
+ramtest	sta $05			; Z = 1 if page A holds $55 and $AA (Y is kept)
+	ldx #0
+	stx $04
 	lda #$55
-	sta ($04),y
-	cmp ($04),y
+	sta ($04,x)
+	cmp ($04,x)
 	bne x
 	lda #$AA
-	sta ($04),y
-	cmp ($04),y
+	sta ($04,x)
+	cmp ($04,x)
 x	rts
 	.endp
 

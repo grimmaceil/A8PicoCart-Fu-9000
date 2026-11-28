@@ -83,3 +83,6 @@ uint8_t atr_prn_command(const uint8_t cfb[4], uint8_t *buf, size_t n, char *text
 		return SIO_NAK;
 	}
 }
+
+const char atr_prn_file_note[] =
+	"PRINTER.TXT: text that programs on disk images print (P:) is added below.\r\n";

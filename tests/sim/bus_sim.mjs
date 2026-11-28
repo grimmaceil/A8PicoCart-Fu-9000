@@ -273,7 +273,9 @@ if (dirOpt && !engine) {
  file system: GET_DIR_ENTRY's short name and margin ($D522), GET_LONG_NAME
  ($06), ADD_DRIVE ($07), REMOVE_DRIVE ($08), and MOUNT_ATR_400 ($24) with the
  drive list and without (num_drives and mountedATRs' paths, in the
- firmware's RAM).
+ firmware's RAM). Then the BASIC switch (BASIC, $09: $D500 = 1 switches it
+ over, 0 asks; kept through directory reads), and X=Boot (NO_CART, $FE):
+ the cart answers 3 (ATR mode follows) with no drive mounted.
 */
 const LONG_NAME = 'Long name test disk - a name over 31 characters - Disk 1.atr';
 if (opts.includes('drivetest') && !engine) {
@@ -346,6 +348,21 @@ if (opts.includes('drivetest') && !engine) {
 	entry(3, 'Long name test disk - a~k 1.atr', '', 'entry 3 removed');
 	// ... and with an empty list, that image as D1:
 	mount(4, ['/SHORT.ATR'], 'empty list');
+	// the BASIC switch: off at power-on, kept by the cart
+	const basic = (n, on, what) => { cmdN(0x09, n); rd(0x01, on, what); };
+	basic(0, 0, 'BASIC asked: off at power-on');
+	basic(1, 1, 'BASIC switched over: on');
+	basic(0, 1, 'BASIC asked: still on');
+	command(0x01);
+	rd(0x02, 5, 'READ_CUR_DIR entries');
+	basic(0, 1, 'BASIC asked after READ_CUR_DIR: on');
+	basic(1, 0, 'BASIC switched over: off');
+	basic(2, 0, 'BASIC with another parameter: left as it is');
+	basic(1, 1, 'BASIC switched over: on');
+	// X=Boot: ATR mode with no drives
+	command(0xfe, 40000);
+	rd(0x01, 3, 'NO_CART: ATR mode follows');
+	mounted([]);
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 }
 

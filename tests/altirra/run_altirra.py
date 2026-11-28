@@ -59,8 +59,9 @@ def status0(nsec, secsize):
 
 
 def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=False,
-                corrupt=0, wcorrupt=0, csec=0, disk2=None, swap_at_start=False):
-    """corrupt, wcorrupt (0 off, 1 once, 2 always) and csec: the model spoils
+                corrupt=0, wcorrupt=0, csec=0, disk2=None, swap_at_start=False, want=False):
+    """want: the BASIC switch is on at the start (the menu's OPTION toggle).
+    corrupt, wcorrupt (0 off, 1 once, 2 always) and csec: the model spoils
     byte 5 of D1: sector csec's data on its way to the 6502 (reads) or from it
     (writes), to test the trap's sums. disk2: (disksize, secsize, nsec) of a
     second image, D2: (the model then has two drives; else one).
@@ -71,7 +72,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
     disksize2, secsize2, nsec2 = disk2 or (128, 128, 1)	# (a placeholder the model never serves)
     text = open(os.path.join(HERE, 'a8pc400.atdevice.in')).read()
     subs = {'DISKSIZE': disksize, 'SECSIZE': secsize, 'NSEC': nsec, 'BUSY': busy, 'WBUSY': wbusy,
-            'STAT0': status0(nsec, secsize), 'MENU': int(menu), 'BASIC': int(basic),
+            'STAT0': status0(nsec, secsize), 'MENU': int(menu), 'BASIC': int(basic), 'WANT': int(want),
             'CORRUPT': int(corrupt), 'WCORRUPT': int(wcorrupt), 'CSEC': int(csec),
             'NDRIVES': ndrives, 'SELSTART': int(not swap_at_start), 'DISKSIZE2': disksize2, 'SECSIZE2': secsize2, 'NSEC2': nsec2,
             'STAT02': status0(nsec2, secsize2)}
@@ -106,9 +107,11 @@ def kill_ours(run_dir=None):
 def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, timeout=240,
         busy=2000, wbusy=20000, keep=None, trace=True, extra_cmds=(), shot=None, menu=False,
         hardware='800', basic=False, done_cond=None, basic_rom=None, corrupt=0, wcorrupt=0, csec=0,
-        atr2=None, swap_at_start=False):
+        atr2=None, swap_at_start=False, basic_want=False):
     """atr2: a second image, D2: (two drives; without it the model has one and
-    D2: goes to the real SIO bus). swap_at_start: see make_device."""
+    D2: goes to the real SIO bus). swap_at_start: see make_device. basic_want:
+    the cart's BASIC switch is on at the start (basic: Altirra's own BASIC
+    setting; basic_rom: the cart's /BASIC-ROM image)."""
     d = keep or tempfile.mkdtemp(prefix='a8pc400-')
     os.makedirs(d, exist_ok=True)
     hooked, trapdone = TRAP_HOOKED, TRAP_DONE
@@ -134,7 +137,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
     disksize, secsize, nsec = geometry(atr)
     make_device(os.path.join(d, 'a8pc.atdevice'), disksize, secsize, nsec, busy, wbusy, menu,
                 basic_rom is not None, corrupt, wcorrupt, csec, geometry(atr2) if atr2 else None,
-                swap_at_start)
+                swap_at_start, basic_want)
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA

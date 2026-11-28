@@ -4,8 +4,9 @@
  *
  * A 400/800 has no built-in BASIC: it's a cartridge, and this cart takes the
  * slot. So the user puts an 8K BASIC image in /BASIC-ROM on the cart, and
- * when an ATR is started with OPTION held, the cart shows that image at
- * $A000 in place of its own ROM. Picking and checking the file is here,
+ * when an ATR is started with BASIC switched on in the menu (a tap of
+ * OPTION), the cart shows that image at $A000 in place of its own ROM (on
+ * an XL/XE with its own BASIC, that is used). Picking and checking the file is here,
  * free of Pico SDK and FatFs headers, so it can be unit tested on a PC
  * (tests/test_basic_rom.c).
  */
@@ -33,7 +34,14 @@ int basic_rom_offset(const char *name, uint32_t size, const uint8_t *head);
 // The image is one the OS takes for a cartridge: $BFFC (offset $1FFC) = 0.
 bool basic_rom_image_ok(const uint8_t *image);
 
-// /BASIC-ROM/README.TXT, made with the folder (basic_rom_folder_init)
+// What the start-up stub reads from AW_SHOW: BASIC_SHOW_IMAGE if the cart
+// has a BASIC image, BASIC_SHOW_WANTED if BASIC is switched on in the menu.
+// (BASIC_SHOW_IMAGE is also what the stub writes to have the image shown.)
+#define BASIC_SHOW_IMAGE	2
+#define BASIC_SHOW_WANTED	4
+uint8_t basic_rom_show_bits(bool image, bool wanted);
+
+// /BASIC-ROM/README.TXT, made with the folder (cart_files_init)
 extern const char basic_rom_readme[];
 
 #endif

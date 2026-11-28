@@ -61,15 +61,16 @@ int main(void)
   // enter USB mass storage mode
   atari_cart_usb_mode();
 
-  // the 400/800's BASIC for disk images goes in /BASIC-ROM: make it (with a
-  // README) before the PC sees the drive, if it isn't there. USB off first:
+  // the 400/800's BASIC for disk images goes in /BASIC-ROM, and printed
+  // text in /PRINTER.TXT: make them (the folder with a README) before the PC
+  // sees the drive, if they aren't there. USB off first:
   // the SDK doesn't reset it at start-up, so after a reboot from the
   // bootloader (a new UF2) the PC still sees a device, which doesn't answer
   // while the flash is written, and Windows gives up on the port
   reset_block(RESETS_RESET_USBCTRL_BITS);
   if (!mount_fatfs_disk())
     create_fatfs_disk();
-  basic_rom_folder_init();
+  cart_files_init();
 
   stdio_init_all();   // for serial output, via printf()
   printf("Start up\n");  

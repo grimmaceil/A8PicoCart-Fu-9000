@@ -18,12 +18,16 @@
 // characters, else just the length. ADD_DRIVE ($07) makes the entry the
 // drive list's next drive if it isn't in the list, and REMOVE_DRIVE ($08)
 // takes the last drive out ($D501 = 1 if that changed the list, $D502 =
-// drives). As in the firmware (mount_drives), the drive list is what ATR
+// drives). BASIC ($09) is the BASIC switch: $D500 = 1 switches it over, 0
+// leaves it; $D501 = 1 if it's on (it starts as WANT = @WANT@). NO_CART ($FE,
+// X=Boot) answers 3: ACTIVATE then starts ATR mode with no drives (pdrv = 0:
+// the trap takes only the printer). As in the firmware (mount_drives), the drive list is what ATR
 // mode then serves: D1: is the list's first file, D2: its second, and the
 // trap's number of drives (pdrv) is the list's; with an empty list the one
 // drive has the file OPEN_ITEM chose. For the harness's breakpoint
 // conditions (the 6502 doesn't read them): $D5E0 = the number of
-// GET_LONG_NAME commands so far, $D5E1 = the number of drives. run_all.py's
+// GET_LONG_NAME commands so far, $D5E1 = the number of drives, $D5E2 = the
+// number of REMOVE_DRIVE commands so far. run_all.py's
 // names run gives entry 0 a long name: it replaces the three lines marked
 // NAMES in its copy of this file.
 //
@@ -47,8 +51,9 @@
 //                read = 0 for @BUSY@ cycles (@WBUSY@ for writes), as the
 //                firmware's core 0 is busy, then the SIO status
 //   $D5FA        AW_SHOW: 1 the boot ROM at $A000, 2 the BASIC image
-//                (basic.rom, with BASIC = @BASIC@), 0 neither; reads 2 if
-//                there's a BASIC image, else 0
+//                (basic.rom, with BASIC = @BASIC@), 0 neither; reads bit 1 =
+//                there's a BASIC image, bit 2 = BASIC is wanted (the menu's
+//                switch; started in ATR mode: WANT)
 //   $D5FB        AW_REWIND; $D5FC-$D5FF 'A8PC'
 //   Writes below $D5E8 and to the signature are ignored.
 //
@@ -130,6 +135,10 @@ int opened;	// the entry OPEN_ITEM chose
 int ndrives;	// the drives ATR mode serves, 1 or 2
 int first;	// the image D1: has when ATR mode starts
 int nlong;	// GET_LONG_NAME commands ($D5E0)
+int nrem;	// REMOVE_DRIVE commands ($D5E2)
+int want;	// the BASIC switch: 1 = BASIC is wanted
+int xboot;	// NO_CART (X=Boot) came: ATR mode with no drives
+int show;	// what AW_SHOW reads
 int longlen;	// the whole name's length
 int idx;
 int status;
@@ -183,10 +192,12 @@ function void atr_mode() {
 		win.write_byte(rom.read_byte($1D04), ndrives);	// pdrv: the number of drives
 	} else
 		win.fill(0, 0, 256);
+	show = 0;
 	if (@BASIC@)
-		win.write_byte($FA, 2);
-	else
-		win.write_byte($FA, 0);
+		show = 2;
+	if (want)
+		show = show + 4;
+	win.write_byte($FA, show);
 	cart.set_segment_and_offset(rom, 0);
 	cart.set_modes(1, 1);
 	idx = 0;
@@ -526,6 +537,9 @@ function void menu_command() {
 	} else if (c == $07 || c == $08) {	// the drive list: entry n is the next drive / the last drive goes
 		d5.write_byte(1, 0);
 		if (c == $08) {
+			if (nrem < 255)
+				nrem = nrem + 1;
+			d5.write_byte($E2, nrem);
 			if (drives > 0) {
 				drives = drives - 1;
 				d5.write_byte(1, 1);
@@ -541,6 +555,17 @@ function void menu_command() {
 		}
 		d5.write_byte(2, drives);
 		d5.write_byte($E1, drives);
+	} else if (c == $09) {			// the BASIC switch
+		if (n == 1)
+			want = 1 - want;
+		d5.write_byte(1, want);
+	} else if (c == $FE) {			// X=Boot: ATR mode with no drives, if the boot ROM has the window code
+		if (table_ok()) {
+			d5.write_byte(1, 3);
+			mounted = 1;
+			xboot = 1;
+		} else
+			d5.write_byte(1, 0);
 	} else if (c == $00) {			// open item: an ATR
 		opened = n;
 		d5.write_byte(1, 3);
@@ -557,8 +582,11 @@ function void menu_command() {
 		d5.write_byte(1, 0);
 		d5.write_byte($D0, $A5);
 	} else if (c == $FF) {
-		if (mounted) {			// the drive list, or the opened file as D1:
-			if (drives) {
+		if (mounted) {			// no drives (X=Boot); the drive list; or the opened file as D1:
+			if (xboot) {
+				ndrives = 0;
+				first = 0;
+			} else if (drives) {
 				ndrives = drives;
 				first = dl0;
 			} else {
@@ -668,6 +696,9 @@ function void power_on() {
 	ndrives = @NDRIVES@;
 	first = 0;
 	nlong = 0;
+	nrem = 0;
+	want = @WANT@;
+	xboot = 0;
 	longlen = 8;	// NAMES: length
 	retries = 0;
 	resends = 0;

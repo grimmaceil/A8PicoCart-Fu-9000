@@ -28,9 +28,20 @@ never). "SELECT held from the start" has a ROM whose trap always reads SELECT
 as held: the first disk must boot and nothing be swapped, as the key has to
 be seen up first.
 "menu two drives" starts from the menu with two files, the data disk first:
-'+' on the test disk, then on the data disk, and RETURN on the data disk. The
+'>' on the test disk, then on the data disk, and RETURN on the data disk. The
 drive list must be what ATR mode serves: the test disk boots as D1:, finds
-the data disk in D2:, and the trap passes two drives on.
+the data disk in D2:, and the trap passes two drives on. (The keys on the
+way: '+' must do nothing, '-' move the highlight up, '<' take the last drive
+out; the names run uses INSERT and CLEAR.)
+The BASIC runs: BASIC for disk images is a switch the cart keeps, which a tap
+of OPTION in the menu turns over; the start-up stub reads it from AW_SHOW.
+The model starts with it on or off; the "menu ... BASIC on" runs tap OPTION
+(a copy of the ROM whose menu reads a RAM byte for CONSOL). With it on, an
+800XL must keep and start its own BASIC; a 1200XL (no BASIC of its own) and
+an 800 must start the cart's /BASIC-ROM image if the model has one, else boot
+the test disk as with BASIC off. The "menu X" runs press X (boot with no
+cartridge image): ATR mode must start with no drives, so no D1: command
+comes through the trap, with BASIC as the switch says.
 The "corrupted" runs spoil a byte of one sector's data in the model, on its way to the 6502
 or from it, once or every time: the trap's sums must catch it, and the data
 be sent again or the command end with $8F. --games
@@ -86,19 +97,101 @@ def rom_labels(rom):
     return labels
 
 
-def option_held_rom(rom, d):
-    """A copy of the ROM whose start-up stub reads 0 for CONSOL (OPTION held;
-    a debugger breakpoint there runs its commands too late), with its labels."""
+OPTION_BYTE = 0x06FF	# option_key_rom: the menu's CONSOL (4 = OPTION up, 0 = held)
+STEP_BYTE = 0x06FE	# the harness's own count of the keys it has pressed
+
+
+def option_key_rom(rom, d):
+    """A copy of the ROM whose menu reads OPTION_BYTE instead of CONSOL for
+    the OPTION key (check_option), with its labels: the harness taps OPTION by
+    writing 4, then 0 there. (The byte is 0 after power-on: OPTION held from
+    the start, which must not count as a tap.)"""
     os.makedirs(d, exist_ok=True)
     lab = rom_labels(rom)
     data = bytearray(open(rom, 'rb').read())
-    at = lab['ATRSTUBSTART'] - 0xA000 + lab['ATRRAMSTUB.OPTKEY'] - 3 - lab['ATRRAMSTUB']
-    assert data[at:at + 3] == b'\xAD\x1F\xD0', 'lda CONSOL not before ATRRAMSTUB.OPTKEY'
-    data[at:at + 3] = b'\xA9\x00\xEA'	# lda #0, nop
-    out = os.path.join(d, 'option-held.rom')
+    at = lab['CHECK_OPTION.OPTKEY'] - 3 - 0xA000
+    assert data[at:at + 3] == b'\xAD\x1F\xD0', 'lda CONSOL not before CHECK_OPTION.OPTKEY'
+    data[at + 1:at + 3] = OPTION_BYTE.to_bytes(2, 'little')
+    out = os.path.join(d, 'option-key.rom')
     open(out, 'wb').write(data)
     shutil.copy(os.path.splitext(rom)[0] + '.lab', os.path.splitext(out)[0] + '.lab')
     return out
+
+
+def basic_menu_cmds(rom, d, key, tap=True, screen=None):
+    """A menu run with the BASIC switch: with tap, OPTION up, then held (for
+    option_key_rom's ROM), and once the menu has BASIC on, the screen is saved
+    (basic.bin) and key pressed (a keyboard code: $0C RETURN, $16 X); without
+    tap, the screen and the key at once. screen: the screen's address, if
+    not a 48K machine's."""
+    lab = rom_labels(rom)
+    main = lab['START.MAIN_LOOP']
+    step = lambda n, cond, cmd: 'bx -n "pc=$%04X and db($%04X)=%d%s" "%s; f %04X L1 %02X"' % (
+        main, STEP_BYTE, n, ' and ' + cond if cond else '', cmd, STEP_BYTE, n + 1)
+    press = '.writemem %s %04X L3C0; f 2fc L1 %02X' % (os.path.join(d, 'basic.bin'), screen or SCREEN, key)
+    cmds = ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO']]
+    if not tap:
+        return cmds + [step(0, '', press)]
+    # (the menu draws "BASIC" in the frame after the switch: one more round)
+    return cmds + [step(0, 'db($%02X)=0' % lab['BASIC_ON'], 'f %04X L1 04' % OPTION_BYTE),
+                   step(1, 'db($%02X)=4' % lab['OPTION_WAS'], 'f %04X L1 00' % OPTION_BYTE),
+                   step(2, 'db($%02X)=1' % lab['BASIC_ON'], '.echo A8PC_BASIC_ON'),
+                   step(3, '', press)]
+
+
+def check_basic_menu(r, d, on, key_cmd):
+    """The menu's side of a BASIC run: the switch asked for at the start and
+    (on) turned over once, "BASIC" in inverse at the top centre of the screen
+    when it's on and blank when it's off, then key_cmd ($00 open and $24 mount, or $FE X=Boot)."""
+    p = []
+    # (the trace's first line is the bus scan's command, $30, with whatever
+    # A holds when the debugger gets to its first breakpoint's command; and
+    # after key_cmd, in ATR mode, the start-up stub runs over the address)
+    cmds = menu_commands(r['log'])[1:]
+    if key_cmd in cmds:
+        cmds = cmds[:len(cmds) - cmds[::-1].index(key_cmd)]
+    if cmds.count(0x09) != (2 if on else 1):
+        p.append('menu commands %s: want $09 (BASIC) %s' % (' '.join('$%02X' % c for c in cmds),
+                                                           'twice: asked, switched over' if on else 'once: asked'))
+    if key_cmd not in cmds or (0x09 in cmds and cmds.index(key_cmd) < len(cmds) - 1 - cmds[::-1].index(0x09)):
+        p.append('menu commands %s: want $%02X after the BASIC commands' % (' '.join('$%02X' % c for c in cmds), key_cmd))
+    path = os.path.join(d, 'basic.bin')
+    if not os.path.exists(path):
+        p.append('basic.bin not written')
+    else:
+        got = open(path, 'rb').read()[17:22]
+        want = screen_codes('BASIC', True) if on else bytes(5)
+        if got != want:
+            p.append('top line, columns 17-21: %s, want %s' % (got.hex(' '), want.hex(' ')))
+    started = run_altirra.parse_reports(r['log'])['A8PC_ATRMODE']
+    if started != [0 if key_cmd == 0xFE else 1]:
+        p.append('the model started ATR mode with %s drives' % started)
+    return p
+
+
+def check_xboot(r, basic_on, xl, mem='48K'):
+    """X=Boot: ATR mode with no drives. Nothing came through the trap (the
+    OS's boot went to the real SIO bus, where no drive answers), the trap is
+    in VIMIRQ, and BASIC is as the switch says."""
+    p = []
+    if r['state'] != ('done' if basic_on else 'frames'):
+        p.append('ended with "%s"' % r['state'])
+    if r['all_commands']:
+        p.append('%d commands came through the trap' % len(r['all_commands']))
+    if r['drives'] != 0:
+        p.append('drives (the trap\'s "cmp #", as patched): %s, want 0' % r['drives'])
+    if not xl and not r['missed']:
+        p.append('no D1: command on the real SIO bus (the OS\'s boot)')
+    m = r['mem']
+    if m is None:
+        return p + ['no memory dump']
+    ramtop = {'16K': 0x40, '48K': 0xC0, '64K': 0xC0}[mem]
+    for what, got, exp in (('TRAMSZ', m[0x06], 1 if basic_on else 0),
+                           ('RAMTOP', m[0x6A], min(ramtop, 0xA0) if basic_on else ramtop),
+                           ('VIMIRQ high byte', m[0x217], 0xD5)) + ((('BASICF', m[0x3F8], 0 if basic_on else 1),) if xl else ()):
+        if got != exp:
+            p.append('%s: $%02X, want $%02X' % (what, got, exp))
+    return p
 
 
 def swap_key_rom(rom, d, keys=None):
@@ -134,12 +227,12 @@ def fake_basic(path):
     return path
 
 
-def check_basic_started(r):
+def check_basic_started(r, ramtop=0xA0):
     """A run that should end in BASIC after the boot (done_cond BASIC_STARTED)."""
     p = [] if r['state'] == 'done' else ['BASIC never started (%s)' % r['state']]
     m, res = r['mem'], r['res']
     if m is not None and res is not None:
-        for what, got, exp in (('TRAMSZ', m[0x06], 1), ('RAMTOP', m[0x6A], 0xA0),
+        for what, got, exp in (('TRAMSZ', m[0x06], 1), ('RAMTOP', m[0x6A], ramtop),
                                ('DOSINI calls', res[24], 1), ('test disk passes', res[3], 0)):
             if got != exp:
                 p.append('%s: $%02X, want $%02X' % (what, got, exp))
@@ -150,7 +243,11 @@ def check_basic_started(r):
 
 # in a cartridge's ROM once the boot's DOSINI has run (the boot clears page 6,
 # which held the start-up stub)
-BASIC_STARTED = 'pc>=$A000 and pc<$C000 and db($0600)=0 and db($0618)!=0'
+# (and in ATR mode: the menu runs there too)
+BASIC_STARTED = 'pc>=$A000 and pc<$C000 and db($0600)=0 and db($0618)!=0 and db($D5FC)=$41 and db($D5FD)=$38'
+# X=Boot (no disk boots): the OS starts what's at $A000 in ATR mode, and that
+# isn't the menu ROM (whose first byte is $AD, and whose init is at $A000 too)
+XBOOT_BASIC_STARTED = 'pc=$A000 and db($A000)!=$AD and db($D5FC)=$41 and db($D5FD)=$38'
 
 
 def menu_commands(log):
@@ -207,15 +304,19 @@ class menu_names:
 def names_cmds(rom, d):
     """The names and drives run: the menu is left alone until the highlighted
     name has scrolled to its end and gone back once (the model counts the
-    GET_LONG_NAME commands in $D5E0), then '+' (the model's $D5E1 = drives),
-    then RETURN. The screen is saved as the name's end shows, and after '+'."""
+    GET_LONG_NAME commands in $D5E0), then INSERT (SHIFT and >: the drive is
+    added; the model's $D5E1 = drives), CLEAR (SHIFT and <: removed; $D5E2 =
+    REMOVE_DRIVE commands), '>' (added again), then RETURN. The screen is
+    saved as the name's end shows, and after INSERT."""
     lab = rom_labels(rom)
     main = lab['START.MAIN_LOOP']
+    at = lambda drives, removes: 'pc=$%04X and db($D5E0)>=2 and db($D5E1)=%d and db($D5E2)=%d' % (main, drives, removes)
     return ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO'],
             'bp -n $%04X ".writemem %s %04X L3C0"' % (lab['SCROLL_RESTORE.REDRAW'], os.path.join(d, 'scroll.bin'), SCREEN),
-            'bx -n "pc=$%04X and db($D5E0)>=2 and db($D5E1)=0" "f 2fc L1 06"' % main,	# '+'
-            'bx -n "pc=$%04X and db($D5E0)>=2 and db($D5E1)=1" ".writemem %s %04X L3C0; f 2fc L1 0c"'	# RETURN
-            % (main, os.path.join(d, 'plus.bin'), SCREEN)]
+            'bx -n "%s" "f 2fc L1 77"' % at(0, 0),	# INSERT
+            'bx -n "%s" ".writemem %s %04X L3C0; f 2fc L1 76"' % (at(1, 0), os.path.join(d, 'plus.bin'), SCREEN),	# CLEAR
+            'bx -n "%s" "f 2fc L1 37"' % at(0, 1),	# '>'
+            'bx -n "%s" "f 2fc L1 0c"' % at(1, 1)]	# RETURN
 
 
 def screen_codes(text, inverse=False):
@@ -226,10 +327,11 @@ def check_names(r, d):
     p = []
     cmds = menu_commands(r['log'])
     # the whole name fetched, the line put back (GET_DIR_ENTRY) and fetched
-    # again; then the drive added, the page listed again, open and mount
-    want = [0x06, 0x02, 0x06, 0x07, 0x02, 0x00, 0x24]
+    # again; then the drive added, the page listed again, the drive removed,
+    # listed, added, listed, open and mount
+    want = [0x06, 0x02, 0x06, 0x07, 0x02, 0x08, 0x02, 0x07, 0x02, 0x00, 0x24]
     it = iter(cmds)
-    if not all(any(c == w for c in it) for w in want):
+    if not all(any(c == w for c in it) for w in want) or cmds.count(0x07) != 2 or cmds.count(0x08) != 1:
         p.append('menu commands %s: want, in this order, %s' % (' '.join('$%02X' % c for c in cmds),
                                                              ' '.join('$%02X' % c for c in want)))
     def row(name, y):
@@ -243,40 +345,47 @@ def check_names(r, d):
         p.append('scrolled line: %s, want the name\'s last 31 characters' % line.hex(' '))
     line = row('plus.bin', LIST_ROW)
     if line is not None and line[:35] != screen_codes('D1:', True) + bytes(1) + screen_codes(SHORT_NAME):
-        p.append('line after +: %s, want D1: (inverse) and the short name' % line.hex(' '))
+        p.append('line after INSERT: %s, want D1: (inverse) and the short name' % line.hex(' '))
     line = row('plus.bin', 23)
-    if line is not None and screen_codes('+/-=Drive', True) not in line:
-        p.append('help line: no +/-=Drive')
+    if line is not None and screen_codes('</>=Drive', True) not in line:
+        p.append('help line: no </>=Drive')
     return p
 
 
 def drives_cmds(rom, d):
     """The two drives run: the directory is the data disk (entry 0) and the
-    test disk (1). Down, '+' (the test disk is D1:), up, '+' (the data disk
-    is D2:), then RETURN on the data disk; each key when the menu's main loop
-    comes round with the highlight (cur_item) and the model's drive count
-    ($D5E1) where the last key should have left them. The screen is saved
-    before RETURN."""
+    test disk (1). '+' (nothing: it's no longer a drive key), down ('='), '>'
+    (the test disk is D1:), up ('-'), '>' (the data disk is D2:), '<' (D2:
+    goes), '>' (the data disk is D2: again), then RETURN on the data disk;
+    each key when the menu's main loop comes round with the highlight
+    (cur_item), the model's drive count ($D5E1) and the harness's step
+    (STEP_BYTE: 1 after '+', 2 after '<') where the last key should have left
+    them. The screen is saved before RETURN."""
     lab = rom_labels(rom)
     main = lab['START.MAIN_LOOP']
-    at = lambda drives, item: 'pc=$%04X and db($D5E1)=%d and db($%02X)=%d' % (main, drives, lab['CUR_ITEM'], item)
+    at = lambda drives, item, step: 'pc=$%04X and db($D5E1)=%d and db($%02X)=%d and db($%04X)=%d' % (
+        main, drives, lab['CUR_ITEM'], item, STEP_BYTE, step)
     return ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO'],
-            'bx -n "%s" "f 2fc L1 0f"' % at(0, 0),	# '=': down
-            'bx -n "%s" "f 2fc L1 06"' % at(0, 1),	# '+'
-            'bx -n "%s" "f 2fc L1 8e"' % at(1, 1),	# cursor up
-            'bx -n "%s" "f 2fc L1 06"' % at(1, 0),	# '+'
-            'bx -n "pc=$%04X and db($D5E1)=2" ".writemem %s %04X L3C0; f 2fc L1 0c"'	# RETURN
-            % (main, os.path.join(d, 'drives.bin'), SCREEN)]
+            'bx -n "%s" "f 2fc L1 06; f %04X L1 01"' % (at(0, 0, 0), STEP_BYTE),	# '+'
+            'bx -n "%s" "f 2fc L1 0f"' % at(0, 0, 1),	# '=': down
+            'bx -n "%s" "f 2fc L1 37"' % at(0, 1, 1),	# '>'
+            'bx -n "%s" "f 2fc L1 0e"' % at(1, 1, 1),	# '-': up
+            'bx -n "%s" "f 2fc L1 37"' % at(1, 0, 1),	# '>'
+            'bx -n "%s" "f 2fc L1 36; f %04X L1 02"' % (at(2, 0, 1), STEP_BYTE),	# '<'
+            'bx -n "%s" "f 2fc L1 37"' % at(1, 0, 2),	# '>'
+            'bx -n "%s" ".writemem %s %04X L3C0; f 2fc L1 0c"'	# RETURN
+            % (at(2, 0, 2), os.path.join(d, 'drives.bin'), SCREEN)]
 
 
 def check_drives(r, d):
     p = []
     cmds = menu_commands(r['log'])
-    # two drives added, then open and mount
-    want = [0x07, 0x07, 0x00, 0x24]
+    # two drives added ('+' adds none), the last removed and added again,
+    # then open and mount
+    want = [0x07, 0x07, 0x08, 0x07, 0x00, 0x24]
     it = iter(cmds)
-    if not all(any(c == w for c in it) for w in want) or cmds.count(0x07) != 2 or 0x08 in cmds:
-        p.append('menu commands %s: want $07 twice, then $00, $24' % ' '.join('$%02X' % c for c in cmds))
+    if not all(any(c == w for c in it) for w in want) or cmds.count(0x07) != 3 or cmds.count(0x08) != 1:
+        p.append('menu commands %s: want $07 twice, $08, $07, then $00, $24' % ' '.join('$%02X' % c for c in cmds))
     path = os.path.join(d, 'drives.bin')
     if not os.path.exists(path):
         p.append('drives.bin not written')
@@ -472,8 +581,8 @@ def main():
             print('    ' + x)
         fails += bool(p)
     # the menu's names and drives: a name longer than the line scrolls and
-    # goes back to its short form; '+' puts D1: next to it; RETURN then boots
-    # the drive list
+    # goes back to its short form; INSERT puts D1: next to it, CLEAR takes it
+    # away, '>' puts it back; RETURN then boots the drive list
     name = 'menu names drives OS-B'
     if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
         path, ostype = oses['OS-B NTSC']
@@ -488,7 +597,7 @@ def main():
             print('    ' + x)
         fails += bool(p)
     # the menu's drive list is what ATR mode serves: two files, the test disk
-    # the second; '+' on it, then on the first (the data disk), and RETURN on
+    # the second; '>' on it, then on the first (the data disk), and RETURN on
     # the data disk: the test disk must boot as D1: and find the data disk in D2:
     name = 'menu two drives OS-B'
     if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
@@ -526,44 +635,82 @@ def main():
             print('    ' + x)
         fails += bool(p)
 
-    # an XL/XE with OPTION held as the ATR starts: BASIC stays on, and the OS
-    # starts it after the boot (the test disk's DOSVEC never runs)
-    name = '800XL XL OS OPTION held'
-    if 'XL OS' in oses and not (a.only and a.only not in name):
-        path, ostype = oses['XL OS']
-        d = os.path.join(out, name.replace(' ', '_'))
-        r = run_altirra.run(option_held_rom(a.rom, d), path, 'xl', disks['sd'], mem='64K', frames=3000,
-                            timeout=200, keep=d, hardware='800xl', basic=True, done_cond=BASIC_STARTED)
-        p = check_basic_started(r)
-        if r['mem'] is not None and r['mem'][0x3F8] != 0:
-            p.append('BASICF: $%02X, want $00' % r['mem'][0x3F8])
-        print('%-28s %s  (%d D1: commands)' % (name, 'PASS' if not p else 'FAIL', len(r['commands'])))
+    # BASIC for disk images: the cart's switch (the model starts with it on or
+    # off; "menu": OPTION is tapped in the menu first, and RETURN pressed).
+    # On: an XL/XE keeps its own BASIC, and the OS starts it after the boot
+    # (the test disk's DOSVEC never runs); a machine without one (a 400/800;
+    # the 1200XL: Altirra's, with the XL OS) gets the cart's /BASIC-ROM image
+    # at $A000 if there is one, else boots as with the switch off. Off: the
+    # disk boots with RAM at $A000 (on the XL: the runs above and below)
+    for name, osname, hw, mem, menu, on, basic_img, starts in (
+            ('800XL XL OS BASIC on', 'XL OS', '800xl', '64K', False, True, False, True),
+            ('800XL XL OS BASIC on, BASIC-ROM', 'XL OS', '800xl', '64K', False, True, True, True),
+            ('menu 800XL XL OS BASIC on', 'XL OS', '800xl', '64K', True, True, False, True),
+            ('1200XL XL OS BASIC on, BASIC-ROM', 'XL OS', '1200xl', '64K', False, True, True, True),
+            ('1200XL XL OS BASIC on, no BASIC-ROM', 'XL OS', '1200xl', '64K', False, True, False, False),
+            ('1200XL XL OS BASIC off, BASIC-ROM', 'XL OS', '1200xl', '64K', False, False, True, False),
+            ('800 OS-B BASIC-ROM BASIC on', 'OS-B NTSC', '800', '48K', False, True, True, True),
+            ('800 OS-B 16K BASIC-ROM BASIC on', 'OS-B NTSC', '800', '16K', False, True, True, True),
+            ('menu 800 OS-B BASIC-ROM BASIC on', 'OS-B NTSC', '800', '48K', True, True, True, True),
+            ('800 OS-B BASIC-ROM BASIC off', 'OS-B NTSC', '800', '48K', False, False, True, False),
+            ('800 OS-B no BASIC-ROM BASIC on', 'OS-B NTSC', '800', '48K', False, True, False, False)):
+        if osname not in oses or (a.only and a.only not in name):
+            continue
+        path, ostype = oses[osname]
+        d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
+        os.makedirs(d, exist_ok=True)
+        xl = ostype == 'xl'
+        img = fake_basic(os.path.join(d, 'fake-basic.rom')) if basic_img else None
+        rom = option_key_rom(a.rom, d) if menu else a.rom
+        r = run_altirra.run(rom, path, ostype, disks['sd'], mem=mem, frames=6000 if xl else 3000,
+                            timeout=300 if xl else 150, keep=d, hardware=hw, basic=xl, basic_rom=img,
+                            basic_want=on and not menu, menu=menu,
+                            extra_cmds=basic_menu_cmds(rom, d, 0x0C) if menu else (),
+                            **(dict(done_cond=BASIC_STARTED) if starts else dict(done=done)))
+        if starts:
+            p = check_basic_started(r, ramtop=0x40 if mem == '16K' else 0xA0)
+            if xl and r['mem'] is not None and r['mem'][0x3F8] != 0:
+                p.append('BASICF: $%02X, want $00' % r['mem'][0x3F8])
+            # whose BASIC: the cart's image (the fake one's first byte) or the machine's own
+            if r['mem'] is not None and (r['mem'][0xA000] == 0x4C) != (hw != '800xl'):
+                p.append('$A000 holds $%02X: %s' % (r['mem'][0xA000], 'want the machine\'s own BASIC'
+                                                   if hw == '800xl' else 'want the cart\'s image ($4C)'))
+        else:
+            p = check_testdisk(r, 'sd', '48K')
+        if menu:
+            p += check_basic_menu(r, d, True, 0x00)
+        print('%-36s %s  (%d D1: commands%s)' % (name, 'PASS' if not p else 'FAIL', len(r['commands']),
+              '; menu commands ' + ' '.join('$%02X' % c for c in menu_commands(r['log'])) if menu else ''))
         for x in p:
             print('    ' + x)
         fails += bool(p)
 
-    # a 400/800 with a BASIC image in the cart's /BASIC-ROM: with OPTION held
-    # the cart shows it at $A000, and the OS starts it after the boot; with
-    # OPTION up, or OPTION held and no image, the disk boots as before
-    for name, held, basic_img in (('800 OS-B BASIC-ROM OPTION held', True, True),
-                                  ('800 OS-B BASIC-ROM OPTION up', False, True),
-                                  ('800 OS-B no BASIC-ROM OPTION held', True, False)):
-        if 'OS-B NTSC' not in oses or (a.only and a.only not in name):
+    # X=Boot: no cartridge image, no drives, but the cart stays (ATR mode with
+    # no drives) for the printer and BASIC. No disk is in Altirra's drive: the
+    # OS's boot must go to the real SIO bus, not through the trap. With BASIC
+    # on, the OS then starts BASIC (the XL's own; on the 800 the cart's image)
+    for name, osname, hw, mem, on, basic_img in (
+            ('menu X 800 OS-B BASIC off', 'OS-B NTSC', '800', '48K', False, True),
+            ('menu X 800 OS-B 16K BASIC off', 'OS-B NTSC', '800', '16K', False, False),
+            ('menu X 800 OS-B BASIC-ROM BASIC on', 'OS-B NTSC', '800', '48K', True, True),
+            ('menu X 800XL XL OS BASIC off', 'XL OS', '800xl', '64K', False, False),
+            ('menu X 800XL XL OS BASIC on', 'XL OS', '800xl', '64K', True, False)):
+        if osname not in oses or (a.only and a.only not in name):
             continue
-        path, ostype = oses['OS-B NTSC']
-        d = os.path.join(out, name.replace(' ', '_'))
+        path, ostype = oses[osname]
+        d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
         os.makedirs(d, exist_ok=True)
-        rom = option_held_rom(a.rom, d) if held else a.rom
+        xl = ostype == 'xl'
         img = fake_basic(os.path.join(d, 'fake-basic.rom')) if basic_img else None
-        if held and basic_img:
-            r = run_altirra.run(rom, path, ostype, disks['sd'], frames=3000, timeout=150, keep=d,
-                                basic_rom=img, done_cond=BASIC_STARTED)
-            p = check_basic_started(r)
-        else:
-            r = run_altirra.run(rom, path, ostype, disks['sd'], done=done, frames=3000, timeout=150, keep=d,
-                                basic_rom=img)
-            p = check_testdisk(r, 'sd', '48K')
-        print('%-28s %s  (%d D1: commands)' % (name, 'PASS' if not p else 'FAIL', len(r['commands'])))
+        rom = option_key_rom(a.rom, d)
+        r = run_altirra.run(rom, path, ostype, disks['sd'], mem=mem, frames=3000 if xl else 2000,
+                            timeout=200, keep=d, hardware=hw, basic=xl, basic_rom=img, menu=True,
+                            extra_cmds=basic_menu_cmds(rom, d, 0x16, tap=on, screen=0x3C40 if mem == '16K' else None),
+                            done_cond=XBOOT_BASIC_STARTED if on else None)
+        p = check_xboot(r, on, xl, mem) + check_basic_menu(r, d, on, 0xFE)
+        print('%-36s %s  (menu commands %s; %d commands through the trap, %d D1: on the real bus)'
+              % (name, 'PASS' if not p else 'FAIL', ' '.join('$%02X' % c for c in menu_commands(r['log'])),
+                 len(r['all_commands']), r['missed']))
         for x in p:
             print('    ' + x)
         fails += bool(p)

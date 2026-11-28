@@ -37,7 +37,8 @@ Date: 2026-11-28. From the user's requests in the session that built step 2.
    searches; cleared at power-on); entries are full paths.
 4. **Keys:** `-` no longer moves up (it removes a drive). Up/down stay on the
    arrow keys (CTRL), `=` (down) and the joystick. The help line on row 23
-   mentions `+/-=Drive`.
+   mentions `+/-=Drive`. **Changed 2026-11-28 (the user, after testing): the
+   drive keys are `>` and `<`, and `-` moves up again; see "As built".**
 5. **Mounting:** MOUNT_ATR_400 mounts every drive of the list (D1: first)
    into `mountedATRs[0..3]` with `num_drives`; ATR mode (`atr400_run`) still
    serves D1: only until the trap passes D2:-D4: on (a separate change: the
@@ -115,9 +116,15 @@ moves, the old line is drawn again in its short form first if it was
 scrolled. Every other command uses the window too, so each ends in
 `draw_cursor` or `scroll_restore`, which start the wait again.
 
-**Keys:** `+` and `-` list the page again if the drive list changed (for
-the `Dn:` left of the names), else nothing shows. Help line:
-`Ret=Sel +/-=Drive B=Back X=Boot Esc=Find`.
+**Keys** (as changed on main, 2026-11-28; the branch had `+` and `-`): `>`,
+or INSERT (SHIFT and `>`), adds the highlighted ATR/XFD as the next drive;
+`<`, or CLEAR (SHIFT and `<`), removes the last. They list the page again
+if the drive list changed (for the `Dn:` left of the names), else nothing
+shows. `-` is cursor up again (with `=` for down, as upstream), and `+`
+does nothing. Help line: `Ret=Sel </>=Drive B=Back X=Boot Esc=Find`.
+A tap of OPTION switches BASIC on or off for the disk image chosen next
+(command $09, "BASIC" at the top centre; docs/atr-400-800.md), and X=Boot
+keeps the cart for the printer and BASIC (ATR mode with no drives).
 
 **Cost:** 155 bytes of ROM, 3 bytes of zero page ($8D-$8F).
 
@@ -126,9 +133,9 @@ cut, the drive list; in `run_tests.sh`); the bus simulation's `drivetest`
 (the real firmware and FatFs on a flash image with a long-named ATR: the
 commands above, and `num_drives` and `mountedATRs` after mounting two
 drives, one, and an empty list); Altirra's "menu names drives" run (the
-real menu code: the name scrolls to its end and goes back, `+` shows `D1:`,
-RETURN boots the test disk; the model answers $06-$08 and gives the margin
-at $D522).
+real menu code: the name scrolls to its end and goes back, INSERT shows
+`D1:`, CLEAR takes it away, `>` puts it back, RETURN boots the test disk;
+the model answers $06-$08 and gives the margin at $D522).
 
 **Not done on the branch** (see Non-goals): there, ATR mode served
 `mountedATRs[0]` only.
@@ -141,6 +148,7 @@ patches the trap's number of drives (`pdrv`) to `num_drives`: D1: is the
 list's first file, and so on. `DRIVE_LIST_MAX` must equal `ATR_MAX_DRIVES`
 (a `_Static_assert` in `atari_cart.c`). In Altirra the model's menu
 directory is its images (one or two), its ATR mode has the list's drives in
-the list's order, and the "menu two drives" run checks it: `+` on the second
-file (the test disk), `+` on the first (a data disk), RETURN on the first;
+the list's order, and the "menu two drives" run checks it: `>` on the second
+file (the test disk), `>` on the first (a data disk), RETURN on the first
+(and on the way: `+` does nothing, `-` moves up, `<` removes a drive);
 the test disk must boot as D1: and find the data disk in D2:, with `pdrv` 2.

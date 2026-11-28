@@ -231,8 +231,21 @@ static void test_command(void)
 	CHECK(atr_prn_command(cfb, buf, 40, text, &len) == SIO_TIMEOUT && len == 0, "device $41 answered");
 }
 
+// the line the print file is made with: one short line, plain ASCII, a DOS
+// line end (the prints' text follows it)
+static void test_file_note(void)
+{
+	size_t n = strlen(atr_prn_file_note);
+	bool plain = true;
+	for (size_t i = 0; i + 2 < n; i++)
+		plain = plain && atr_prn_file_note[i] >= 32 && atr_prn_file_note[i] < 127;
+	CHECK(n > 2 && n <= 80 && plain && memcmp(&atr_prn_file_note[n - 2], "\r\n", 2) == 0, "the print file's first line: %u bytes", (unsigned)n);
+	CHECK(strcmp(ATR_PRN_FILE, "/PRINTER.TXT") == 0, "the print file is %s", ATR_PRN_FILE);
+}
+
 int main(void)
 {
+	test_file_note();
 	test_units();
 	test_swap();
 	test_disks();

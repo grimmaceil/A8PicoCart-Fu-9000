@@ -37,13 +37,15 @@ keeps its geometry and write protection when swapped. The printer: a 'W'
 record's text (EOL to CR LF, padding dropped, a record without EOL, 29-
 and 20-byte records, tab, inverse and control characters), the 'S' status
 block and refused commands (all printing goes to one file, `/PRINTER.TXT`,
-appended). And of `basic_rom.c`: which
+appended; the line the firmware makes the file with on USB). And of `basic_rom.c`: which
 file in `/BASIC-ROM` is the 400/800's BASIC (`*.rom`, then `*.bin`, then
-`*.car` without its header), and the README the firmware writes there.
+`*.car` without its header), the README the firmware writes there, and
+what the start-up stub reads from AW_SHOW (bit 1 the image, bit 2 the
+menu's BASIC switch).
 And of `menu_names.c` (`test_menu_names.c`): the menu's names in 31
 characters (longer ones shortened in the middle, the extension kept), the
 whole name cut to the $D5xx window's room, and the drive list behind the
-menu's `+` and `-` (disk images only, no duplicates, four at most).
+menu's `>` and `<` (disk images only, no duplicates, four at most).
 
 ## Bus simulation: `sim/run_all.sh`
 
@@ -78,7 +80,9 @@ writes, and answers the menu's `$D5DF` command handshake.
   (GET_LONG_NAME), ADD_DRIVE and REMOVE_DRIVE (a CAR, a duplicate and a
   missing entry refused; the list kept over READ_CUR_DIR), and
   MOUNT_ATR_400 with two drives, one, and an empty list (`num_drives` and
-  `mountedATRs`' paths, read from the firmware's RAM)
+  `mountedATRs`' paths, read from the firmware's RAM); the BASIC switch
+  (command $09: off at power-on, switched over with $D500 = 1, kept over
+  READ_CUR_DIR); and X=Boot (NO_CART answers 3, no drive mounted)
 - the 800's slower CCTL decode (`cctl=ns`) and an Atari clock that starts
   late or settles (`clockstart=ms`, `wobble=ms`), or never starts
 - power-up: RD5 rises first thing in `main()` (`rd5by=ms`) and stays high
@@ -158,23 +162,32 @@ again after a warm start:
 - from the menu with a file name of 50 characters ("menu names drives", on
   an 800): left alone, the menu must fetch the whole name, scroll the line
   to the name's end (the screen is saved then) and put the short form back;
-  then `+` must show `D1:` left of the name, and RETURN boot the disk. The
+  then INSERT must show `D1:` left of the name, CLEAR take it away, `>`
+  put it back, and RETURN boot the disk. The
   model's menu answers GET_LONG_NAME, ADD_DRIVE and REMOVE_DRIVE for this;
-- from the menu with two files ("menu two drives", on an 800): `+` on the
-  second (the test disk), `+` on the first (a data disk) and RETURN on the
-  first. The drive list must be what ATR mode serves, as in the firmware
+- from the menu with two files ("menu two drives", on an 800): `>` on the
+  second (the test disk), `>` on the first (a data disk) and RETURN on the
+  first; on the way `+` must do nothing, `-` move the highlight up, and `<`
+  remove the last drive. The drive list must be what ATR mode serves, as in the firmware
   (`mount_drives`, `atr400_run`): the model's menu directory is its images,
   and its ATR mode has the list's drives in the list's order, so the test
   disk must boot as D1:, find the data disk in D2:, and the trap pass two
   drives on (`pdrv` = 2);
-- on an 800XL with OPTION held as the ATR starts (a copy of the ROM whose
-  stub reads 0 for CONSOL: a debugger breakpoint runs its commands too
-  late): BASIC must stay on, and the OS must start it after the boot;
-- on an 800 with a BASIC image in the cart's `/BASIC-ROM` (a stand-in
-  cartridge, `fake_basic`: no BASIC is distributed with the tests): with
-  OPTION held the cart must show it at $A000 and the OS start it after the
-  boot; with OPTION up, or OPTION held and no image, the test disk must run
-  as before;
+- with BASIC switched on (the cart's switch: the model starts with it on,
+  or, in the "menu ... BASIC on" runs, OPTION is tapped in the menu, with a
+  copy of the ROM whose menu reads a RAM byte for CONSOL; "BASIC" must then
+  show at the top of the menu): an 800XL must keep its own BASIC, and the
+  OS start it after the boot, whether or not the cart has an image; a
+  1200XL (Altirra's, with the XL OS: no BASIC of its own) and an 800 (48K
+  and 16K) must start the image in the cart's `/BASIC-ROM` (a stand-in
+  cartridge, `fake_basic`: no BASIC is distributed with the tests); without
+  an image, or with the switch off, the test disk must run as before;
+- X=Boot from the menu ("menu X", on an 800 with 48K and 16K, and an
+  800XL): ATR mode must start with no drives (`pdrv` = 0), no command come
+  through the trap (on the 800 the OS's boot must be seen on the real SIO
+  bus), the trap be in VIMIRQ, and BASIC follow the switch: off, the OS
+  ends in its no-disk state with BASIC off; on, the OS starts BASIC (the
+  XL's own, or the cart's image on the 800);
 - with a byte of one sector's data spoiled in the model, on its way to the
   6502 (reads of sector 100) or from it (the test disk's write), once per
   command or every time: the trap's sums must catch it. Once: the test disk

@@ -163,6 +163,7 @@ char errorBuf[40];
 #define CART_CMD_GET_LONG_NAME		0x06	// the whole name of entry n, for the menu to scroll
 #define CART_CMD_ADD_DRIVE			0x07	// entry n (an ATR or XFD) is the next drive of the drive list
 #define CART_CMD_REMOVE_DRIVE		0x08	// the drive list loses its last drive
+#define CART_CMD_BASIC				0x09	// BASIC for disk images: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if on
 // $10, $11, $21-$23: upstream's XL/XE ATR path (a patched OS in the RAM under
 // the OS ROM), removed: every machine uses the SIO trap ("400/800 ATR mode")
 
@@ -228,6 +229,10 @@ int num_dir_entries = 0; // how many entries in the current directory
 // ('+' and '-' in the menu). Empty at power-on; kept over directory changes
 // and searches.
 static drive_list_t drive_list;
+
+// BASIC for disk images and X=Boot: the menu's switch (a tap of OPTION,
+// CART_CMD_BASIC). Off at power-on; the start-up stub reads it from AW_SHOW.
+static bool basic_wanted = false;
 
 // Path of a file entry: the search result's folder, or the current one, and
 // the 8.3 name
@@ -498,17 +503,23 @@ int mount_atr(int drive, const char *filename) {
 	return 0;
 }
 
+// No drive is mounted (after an earlier mount that wasn't started)
+static void unmount_drives(void)
+{
+	for (int i = 0; i < num_drives; i++) {
+		f_close(&mountedATRs[i].fil);
+		mountedATRs[i].path[0] = 0;
+	}
+	num_drives = 0;
+}
+
 // Mounts the drive list, D1: first, or with an empty list the one image as
 // D1:. Returns 0 and sets num_drives, or mount_atr's error code with
 // *failed = the drive (0 = D1:) that gave it, and then no drive is mounted.
 static int mount_drives(const drive_list_t *list, const char *single, int *failed)
 {
 	int n = list->count ? list->count : 1;
-	for (int i = 0; i < num_drives; i++) {	// (an earlier mount, not started)
-		f_close(&mountedATRs[i].fil);
-		mountedATRs[i].path[0] = 0;
-	}
-	num_drives = 0;
+	unmount_drives();
 	for (int i = 0; i < n; i++) {
 		int ret = mount_atr(i, list->count ? list->path[i] : single);
 		if (ret) {
@@ -529,7 +540,8 @@ static int mount_drives(const drive_list_t *list, const char *single, int *faile
  this cart has the slot, so the user puts an 8K image in /BASIC-ROM. Loaded
  when an ATR is mounted (the file system is mounted then) into the end of
  cart_ram, which ATR mode doesn't use; emulate_atr400 serves it at $A000
- when the start-up stub writes AW_SHOW = 2 (OPTION held, and a 400/800 OS).
+ when the start-up stub writes AW_SHOW = 2 (BASIC is wanted, basic_wanted,
+ and the machine has none: a 400/800, a 1200XL).
  NULL if there's none, or it isn't an 8K cartridge image.
 */
 static const uint8_t *load_basic_rom(void)
@@ -564,9 +576,27 @@ static const uint8_t *load_basic_rom(void)
 	return ok && basic_rom_image_ok(image) ? image : NULL;
 }
 
-// On USB: /BASIC-ROM and its README, whichever isn't there, so the user
-// knows where the 400/800's BASIC goes
-void basic_rom_folder_init(void)
+// A new file with this text, if there's no such file. Written from RAM:
+// FatFs writes whole sectors straight from the caller's buffer, and flash
+// can't be read while it's being programmed (a const in flash hung the Pico
+// here). cart_ram is free on USB.
+static void make_text_file(const char *path, const char *text)
+{
+	FILINFO fno;
+	FIL fil;
+	UINT bw;
+	if (f_stat(path, &fno) != FR_NO_FILE || f_open(&fil, path, FA_WRITE | FA_CREATE_NEW) != FR_OK)
+		return;
+	size_t n = strlen(text);
+	memcpy(cart_ram, text, n);
+	f_write(&fil, cart_ram, n, &bw);
+	f_close(&fil);
+}
+
+// On USB: /BASIC-ROM and its README, and the print file /PRINTER.TXT,
+// whichever isn't there, so the user knows where the 400/800's BASIC goes
+// and where printed text ends up
+void cart_files_init(void)
 {
 	FILINFO fno;
 	if (f_mount(&FatFs, "", 1) != FR_OK)
@@ -574,19 +604,9 @@ void basic_rom_folder_init(void)
 	FRESULT r = f_stat(BASIC_ROM_DIR, &fno);
 	if (r == FR_NO_FILE)
 		r = f_mkdir(BASIC_ROM_DIR);
-	if (r == FR_OK && f_stat(BASIC_ROM_DIR "/README.TXT", &fno) == FR_NO_FILE) {
-		FIL fil;
-		UINT bw;
-		if (f_open(&fil, BASIC_ROM_DIR "/README.TXT", FA_WRITE | FA_CREATE_NEW) == FR_OK) {
-			// from RAM: FatFs writes whole sectors straight from the caller's
-			// buffer, and flash can't be read while it's being programmed (a
-			// const in flash hung the Pico here). cart_ram is free on USB.
-			size_t n = strlen(basic_rom_readme);
-			memcpy(cart_ram, basic_rom_readme, n);
-			f_write(&fil, cart_ram, n, &bw);
-			f_close(&fil);
-		}
-	}
+	if (r == FR_OK)
+		make_text_file(BASIC_ROM_DIR "/README.TXT", basic_rom_readme);
+	make_text_file(ATR_PRN_FILE, atr_prn_file_note);
 	f_mount(0, "", 1);
 }
 
@@ -826,8 +846,9 @@ cleanup:
             for the device is in the buffer, followed by the 6502's sum of
             it. Reads give 0 until core 0 is done, then the SIO status
    $FA      AW_SHOW: write 1: the boot ROM visible at $A000 (RD5 high); 2:
-            the 400/800's BASIC there instead (load_basic_rom); 0: nothing.
-            Reads 2 if there is that BASIC, else 0
+            the BASIC image there instead (load_basic_rom); 0: nothing.
+            Reads (basic_rom_show_bits) bit 1 = there is that image, bit 2 =
+            BASIC is wanted (basic_wanted, the menu's switch)
    $FB      AW_REWIND: write: AW_DATA back to the first byte
    $FC-$FF  'A8PC'
 */
@@ -1241,7 +1262,8 @@ bool atr400_rom_ok(void)
 
 /*
  The printer: the text of P:'s records (atr_dev.c) is appended to one file,
- /PRINTER.TXT on the cart (the user's choice: not a file per print), a
+ /PRINTER.TXT on the cart (the user's choice: not a file per print; made
+ with a line of explanation when the cart starts on USB, cart_files_init), a
  blank line between ATR starts, opened on the first record. The text is
  kept in RAM (so the 6502 doesn't wait for the flash at every line, and
  FatFs writes whole sectors from RAM: flash can't be read while it's
@@ -1249,7 +1271,7 @@ bool atr400_rom_ok(void)
  or the printer has been idle for PRN_IDLE_US, so little is lost when the
  Atari is switched off.
 */
-#define PRN_FILE		"/PRINTER.TXT"
+#define PRN_FILE		ATR_PRN_FILE
 #define PRN_FLUSH_AT	4096
 #define PRN_IDLE_US		2000000
 static uint8_t prn_buf[PRN_FLUSH_AT + ATR_TPL_MAX_BYTES + 1];	// (and one more record's text)
@@ -1308,7 +1330,8 @@ static void __ram_deferred_func(atr400_core1)(void)
 }
 
 // core 0: start core 1 on the bus, then do the drives' and the printer's
-// commands. Never returns.
+// commands. Never returns. With num_drives = 0 (X=Boot) the trap takes no
+// drive, only the printer.
 void atr400_run(void)
 {
 	// the mounted images, and which drive each is in (the disk swap key
@@ -1334,10 +1357,10 @@ void atr400_run(void)
 	memcpy(atr_win, &boot_rom[ATR_WIN_ROM_OFFSET], sizeof(atr_win));
 	// the devices the trap takes: D1: to Dn:, and P: (before the 6502 can
 	// run the window: core 1 isn't serving it yet)
-	atr_win[ATR_TPL_DRIVES_AT(tpl)] = drives.n;
+	atr_win[ATR_TPL_DRIVES_AT(tpl)] = num_drives > 0 ? drives.n : 0;
 	atr_win[ATR_TPL_PRINTER_AT(tpl)] = SIO_DEVICE_PRINTER;
 	atr_win[AW_GO] = 0;
-	atr_win[AW_SHOW] = atr_basic_rom ? 2 : 0;	// (writes don't change it)
+	atr_win[AW_SHOW] = basic_rom_show_bits(atr_basic_rom != NULL, basic_wanted);	// (writes don't change it)
 	uint32_t done_seq = atr_go_seq;
 	uint8_t *work = &atr_win[ATR_TPL_WORK_OFFSET(tpl)];
 	// the command whose data for the drive the 6502 is sending (TplSend)
@@ -1384,7 +1407,7 @@ void atr400_run(void)
 			sending = false;
 			// the disk swap key, before the command sees D1:'s disk
 			atr_drives_command(&drives, cfb[0], arg);
-			if (atr_drives_unit(&drives, cfb[0]) < 0 && cfb[0] != SIO_DEVICE_PRINTER)
+			if ((num_drives == 0 || atr_drives_unit(&drives, cfb[0]) < 0) && cfb[0] != SIO_DEVICE_PRINTER)
 				status = SIO_TIMEOUT;	// no such device (the trap doesn't pass these on)
 			else if ((dstats & 0xC0) && (dbyt == 0 || dbyt > ATR_TPL_MAX_BYTES))
 				status = SIO_TIMEOUT;	// a real drive would leave SIO waiting for bytes
@@ -1430,7 +1453,7 @@ void atr400_run(void)
 		}
 		uint8_t sum = 0;
 		if (run) {
-			int unit = atr_drives_unit(&drives, cfb[0]);
+			int unit = num_drives > 0 ? atr_drives_unit(&drives, cfb[0]) : -1;
 			if (unit >= 0) {
 				atr_disk_t *disk = &disks[drives.image[unit]];
 				disk->unit = unit;	// (where the swap key has put it)
@@ -1897,6 +1920,14 @@ void __not_in_flash_func(atari_cart_main)()
 			cart_d5xx[0x01] = changed;
 			cart_d5xx[0x02] = drive_list.count;
 		}
+		// BASIC FOR DISK IMAGES: $D500 = 1 switches it over (a tap of OPTION),
+		// 0 leaves it (the menu asks when it starts). $D501 = 1 if it's on
+		else if (cmd == CART_CMD_BASIC)
+		{
+			if (cart_d5xx[0x00] == 1)
+				basic_wanted = !basic_wanted;
+			cart_d5xx[0x01] = basic_wanted;
+		}
 		// UP A DIRECTORY LEVEL
 		else if (cmd == CART_CMD_UP_DIR)
 		{
@@ -1966,9 +1997,24 @@ void __not_in_flash_func(atari_cart_main)()
 		// RESET FLASH FS (when boot with joystick 0 fire pressed)
 		else if (cmd == CART_CMD_RESET_FLASH)
 			create_fatfs_disk();
-		// NO CART
+		// NO CART (X=Boot): no cartridge image, but the printer and BASIC as
+		// for a disk image: ATR mode with no drives (D1:-D4: are the real SIO
+		// bus's). $D501 = 3: the menu reboots as for an ATR (ACTIVATE_CART
+		// then starts ATR mode); 0: the cart goes off, as it always did (no
+		// ATR code in the ROM, or no file system)
 		else if (cmd == CART_CMD_NO_CART)
-			cartType = 0;
+		{
+			cartType = CART_TYPE_NONE;
+			cart_d5xx[0x01] = 0;
+			unmount_drives();
+			doneFatFsInit = 0;	// the menu's directory reads unmount the volume
+			if (atr400_rom_ok() && f_mount(&FatFs, "", 1) == FR_OK) {
+				doneFatFsInit = 1;
+				atr_basic_rom = load_basic_rom();
+				cartType = CART_TYPE_ATR_400;
+				cart_d5xx[0x01] = 3;
+			}
+		}
 		// REBOOT TO CART
 		else if (cmd == CART_CMD_ACTIVATE_CART)
 		{
