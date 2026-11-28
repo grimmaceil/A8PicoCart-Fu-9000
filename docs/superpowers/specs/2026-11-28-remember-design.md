@@ -11,7 +11,31 @@ Status 2026-11-28: draft by a Fable agent, not yet approved. User decisions so f
   e.g. POKEY timer music; sector timings like a real drive), within the
   routines' expected space and time.
 - Principle: as transparent to the Atari as possible; work on the Pico's ARM.
-Open questions are at the end of the draft below.
+
+**Decisions, 2026-11-28 (later): the draft is approved with these answers.**
+- Approach **(a)**: the menu starts the remembered item. Don't break the
+  timing: the 6502 runs the menu ROM (and its RAM wait loop) on a stable
+  bus from the start, the bus timing scan runs as now, then the auto-start.
+- **The cart's button** is the way back: it already resets the Pico, and
+  with RESET the machine returns to the menu. The button doesn't turn
+  Remember off (R does); it just isn't a power-on, so there's no
+  auto-start after it. Users are to be taught the button. **Review the
+  button + RESET path and make it reliable** (it reaches the menu about 1 in
+  3 on the 800, depending on the last program run): e.g. a JMP the Pico
+  serves in the $D5xx window where a hooked DOSINI or the trap's code would
+  land, so a warm start after the button always gets back to the menu.
+- **No second escape key** at power-on (question 3): the button is enough.
+- **X=Boot is remembered** (question 4).
+- **Remember EVERYTHING** (question 6: yes, also a BASIC or drive-list
+  change without a start): BASIC, the drive list, the item, X=Boot.
+- **The printer stays always on** (it's a service). A printer toggle only
+  if a program needs it for compatibility, and then it's remembered too.
+- Questions 5, 7, 8, 9 take the draft's proposals unless the user says
+  otherwise: keep the record when a file is missing; `REMEMBER` in row 0
+  (or shorter if it doesn't fit beside the new name); the menu opens in
+  the remembered item's folder; BASIC applies to X=Boot as it does now.
+
+Open questions are at the end of the draft below (answered above).
 
 ---
 
