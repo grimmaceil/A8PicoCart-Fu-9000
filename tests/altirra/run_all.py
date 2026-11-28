@@ -11,7 +11,7 @@ Altirra comes from $ALTIRRA (default: see run_altirra.py), MADS from $MADS.
 The test disk (atrtest.asm) runs its checks twice, the second time after a
 warm start (RESET), and reports through page 6; see atrtest.asm. The "menu"
 runs start from the menu instead (the model answers its commands with a
-directory of one ATR) and press RETURN: on an 800 the menu must take the
+directory of its images: one ATR, or two) and press RETURN: on an 800 the menu must take the
 400/800 path and boot the test disk; so must an 800XL (if --osdir also holds
 the XL OS rev. 2 or 3), which also runs the test disks with the XL OS: every
 machine uses the SIO trap. Every test disk run has one drive unless it says
@@ -27,6 +27,10 @@ held, and D1:'s disk must change at each "up, then held" (with one drive:
 never). "SELECT held from the start" has a ROM whose trap always reads SELECT
 as held: the first disk must boot and nothing be swapped, as the key has to
 be seen up first.
+"menu two drives" starts from the menu with two files, the data disk first:
+'+' on the test disk, then on the data disk, and RETURN on the data disk. The
+drive list must be what ATR mode serves: the test disk boots as D1:, finds
+the data disk in D2:, and the trap passes two drives on.
 The "corrupted" runs spoil a byte of one sector's data in the model, on its way to the 6502
 or from it, once or every time: the trap's sums must catch it, and the data
 be sent again or the command end with $8F. --games
@@ -163,6 +167,129 @@ def menu_cmds(rom):
     return ['bp -n $%04X "f 2fc L1 0c"' % lab['START.MAIN_LOOP'],	# RETURN on the first item
             # every command, where wait_for_cart and wait_for_cart_p meet (A = command)
             'bp -n $%04X "? @a+$C0000"' % lab.get('WFC_GO', lab['WAIT_FOR_CART'])]
+
+
+# a name longer than the menu's line: as the list shows it (the firmware's
+# menu_short_name) and whole
+LONG_NAME = 'A8PicoCart test disk with a long name - Disk 1.atr'
+SHORT_NAME = 'A8PicoCart test disk wi~k 1.atr'
+SCREEN = 0x9C40	# graphics 0 on a 48K 800 with a cartridge at $A000
+LIST_ROW = 7	# the list's first row (DIR_START_ROW)
+
+
+class menu_names:
+    """While this is open, the model's one menu file has these names: short as
+    the list shows it, whole for GET_LONG_NAME (the lines marked NAMES in
+    a8pc400.atdevice.in)."""
+    def __init__(self, short, whole):
+        assert len(short) <= 31 and len(whole) <= 217
+        pattern = lambda text, size: ', '.join('$%02X' % b for b in text.encode('ascii').ljust(size, bytes(1)))
+        self.lines = {'NAMES: short': 'Segment sname: { size: 32, init_pattern: [ %s ] };' % pattern(short, 32),
+                      'NAMES: whole': 'Segment lname: { size: 224, init_pattern: [ %s ] };' % pattern(whole, 224),
+                      'NAMES: length': '\tlonglen = %d;' % len(whole)}
+
+    def __enter__(self):
+        self.make_device = make_device = run_altirra.make_device
+        def with_names(path, *args, **kwargs):
+            make_device(path, *args, **kwargs)
+            text = open(path).read().split('\n')
+            for mark, line in self.lines.items():
+                at = [i for i, l in enumerate(text) if l.endswith('// ' + mark)]
+                assert len(at) == 1, 'a8pc400.atdevice.in: one line marked ' + mark
+                text[at[0]] = line
+            open(path, 'w').write('\n'.join(text))
+        run_altirra.make_device = with_names
+
+    def __exit__(self, *exc):
+        run_altirra.make_device = self.make_device
+
+
+def names_cmds(rom, d):
+    """The names and drives run: the menu is left alone until the highlighted
+    name has scrolled to its end and gone back once (the model counts the
+    GET_LONG_NAME commands in $D5E0), then '+' (the model's $D5E1 = drives),
+    then RETURN. The screen is saved as the name's end shows, and after '+'."""
+    lab = rom_labels(rom)
+    main = lab['START.MAIN_LOOP']
+    return ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO'],
+            'bp -n $%04X ".writemem %s %04X L3C0"' % (lab['SCROLL_RESTORE.REDRAW'], os.path.join(d, 'scroll.bin'), SCREEN),
+            'bx -n "pc=$%04X and db($D5E0)>=2 and db($D5E1)=0" "f 2fc L1 06"' % main,	# '+'
+            'bx -n "pc=$%04X and db($D5E0)>=2 and db($D5E1)=1" ".writemem %s %04X L3C0; f 2fc L1 0c"'	# RETURN
+            % (main, os.path.join(d, 'plus.bin'), SCREEN)]
+
+
+def screen_codes(text, inverse=False):
+    return bytes((c - 32 if c < 96 else c) | (0x80 if inverse else 0) for c in text.encode('ascii'))
+
+
+def check_names(r, d):
+    p = []
+    cmds = menu_commands(r['log'])
+    # the whole name fetched, the line put back (GET_DIR_ENTRY) and fetched
+    # again; then the drive added, the page listed again, open and mount
+    want = [0x06, 0x02, 0x06, 0x07, 0x02, 0x00, 0x24]
+    it = iter(cmds)
+    if not all(any(c == w for c in it) for w in want):
+        p.append('menu commands %s: want, in this order, %s' % (' '.join('$%02X' % c for c in cmds),
+                                                             ' '.join('$%02X' % c for c in want)))
+    def row(name, y):
+        path = os.path.join(d, name)
+        if not os.path.exists(path):
+            p.append('%s not written' % name)
+            return None
+        return open(path, 'rb').read()[y * 40:y * 40 + 40]
+    line = row('scroll.bin', LIST_ROW)
+    if line is not None and (line[4:35] != screen_codes(LONG_NAME[-31:]) or line[:4] != bytes(4)):
+        p.append('scrolled line: %s, want the name\'s last 31 characters' % line.hex(' '))
+    line = row('plus.bin', LIST_ROW)
+    if line is not None and line[:35] != screen_codes('D1:', True) + bytes(1) + screen_codes(SHORT_NAME):
+        p.append('line after +: %s, want D1: (inverse) and the short name' % line.hex(' '))
+    line = row('plus.bin', 23)
+    if line is not None and screen_codes('+/-=Drive', True) not in line:
+        p.append('help line: no +/-=Drive')
+    return p
+
+
+def drives_cmds(rom, d):
+    """The two drives run: the directory is the data disk (entry 0) and the
+    test disk (1). Down, '+' (the test disk is D1:), up, '+' (the data disk
+    is D2:), then RETURN on the data disk; each key when the menu's main loop
+    comes round with the highlight (cur_item) and the model's drive count
+    ($D5E1) where the last key should have left them. The screen is saved
+    before RETURN."""
+    lab = rom_labels(rom)
+    main = lab['START.MAIN_LOOP']
+    at = lambda drives, item: 'pc=$%04X and db($D5E1)=%d and db($%02X)=%d' % (main, drives, lab['CUR_ITEM'], item)
+    return ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO'],
+            'bx -n "%s" "f 2fc L1 0f"' % at(0, 0),	# '=': down
+            'bx -n "%s" "f 2fc L1 06"' % at(0, 1),	# '+'
+            'bx -n "%s" "f 2fc L1 8e"' % at(1, 1),	# cursor up
+            'bx -n "%s" "f 2fc L1 06"' % at(1, 0),	# '+'
+            'bx -n "pc=$%04X and db($D5E1)=2" ".writemem %s %04X L3C0; f 2fc L1 0c"'	# RETURN
+            % (main, os.path.join(d, 'drives.bin'), SCREEN)]
+
+
+def check_drives(r, d):
+    p = []
+    cmds = menu_commands(r['log'])
+    # two drives added, then open and mount
+    want = [0x07, 0x07, 0x00, 0x24]
+    it = iter(cmds)
+    if not all(any(c == w for c in it) for w in want) or cmds.count(0x07) != 2 or 0x08 in cmds:
+        p.append('menu commands %s: want $07 twice, then $00, $24' % ' '.join('$%02X' % c for c in cmds))
+    path = os.path.join(d, 'drives.bin')
+    if not os.path.exists(path):
+        p.append('drives.bin not written')
+    else:
+        screen = open(path, 'rb').read()
+        for y, drive, name in ((LIST_ROW, 'D2:', 'DISK.ATR'), (LIST_ROW + 1, 'D1:', 'DISK2.ATR')):
+            line = screen[y * 40:y * 40 + 40]
+            if line[:4 + len(name) + 1] != screen_codes(drive, True) + bytes(1) + screen_codes(name) + bytes(1):
+                p.append('row %d: %s, want %s (inverse) and %s' % (y, line.hex(' '), drive, name))
+    started = run_altirra.parse_reports(r['log'])['A8PC_ATRMODE']
+    if started != [2]:
+        p.append('the model started ATR mode with %s drives, want [2]' % started)
+    return p
 
 
 def check_testdisk(r, fmt, mem, clean=True, d2=None, printed=False, disk_id=0, swaps=0, swap_ids=None):
@@ -341,6 +468,40 @@ def main():
                      % ' '.join('$%02X' % c for c in cmds))
         print('%-28s %s  (menu commands %s; %d D1: commands)' % (name, 'PASS' if not p else 'FAIL',
               ' '.join('$%02X' % c for c in cmds), len(r['commands'])))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
+    # the menu's names and drives: a name longer than the line scrolls and
+    # goes back to its short form; '+' puts D1: next to it; RETURN then boots
+    # the drive list
+    name = 'menu names drives OS-B'
+    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+        path, ostype = oses['OS-B NTSC']
+        d = os.path.join(out, name.replace(' ', '_'))
+        with menu_names(SHORT_NAME, LONG_NAME):
+            r = run_altirra.run(a.rom, path, ostype, disks['sd'], done=done, frames=5000, timeout=300, keep=d,
+                                menu=True, extra_cmds=names_cmds(a.rom, d))
+        p = check_testdisk(r, 'sd', '48K') + check_names(r, d)
+        print('%-28s %s  (menu commands %s; %d D1: commands)' % (name, 'PASS' if not p else 'FAIL',
+              ' '.join('$%02X' % c for c in menu_commands(r['log'])), len(r['commands'])))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
+    # the menu's drive list is what ATR mode serves: two files, the test disk
+    # the second; '+' on it, then on the first (the data disk), and RETURN on
+    # the data disk: the test disk must boot as D1: and find the data disk in D2:
+    name = 'menu two drives OS-B'
+    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+        path, ostype = oses['OS-B NTSC']
+        d = os.path.join(out, name.replace(' ', '_'))
+        two = mkatrtest.variant(disks['sd'], os.path.join(out, 'atrtest-sd-menu-two.atr'), labels,
+                                d2_size=256, d2_seed=mkatrtest.DATA_SEED, prn=1)
+        r = run_altirra.run(a.rom, path, ostype, disks['data'], done=done, frames=5000, timeout=300, keep=d,
+                            menu=True, extra_cmds=drives_cmds(a.rom, d), atr2=two)
+        p = check_testdisk(r, 'sd', '48K', d2='dd', printed=True) + check_drives(r, d)
+        print('%-28s %s  (menu commands %s; %d D1: commands, %d D2:; %s drives)'
+              % (name, 'PASS' if not p else 'FAIL', ' '.join('$%02X' % c for c in menu_commands(r['log'])),
+                 len(r['commands']), sum(c[0] == 0x32 for c in r['all_commands']), r['drives']))
         for x in p:
             print('    ' + x)
         fails += bool(p)

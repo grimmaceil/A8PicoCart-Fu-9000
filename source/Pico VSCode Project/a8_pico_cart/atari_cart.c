@@ -53,6 +53,7 @@
 #include "atr_dev.h"
 #include "atr_tpl.h"
 #include "basic_rom.h"
+#include "menu_names.h"
 
 #define ALL_GPIO_MASK   	0x3FFFFFFF
 #define ADDR_GPIO_MASK  	0x00001FFF
@@ -159,6 +160,9 @@ char errorBuf[40];
 #define CART_CMD_UP_DIR				0x03
 #define CART_CMD_ROOT_DIR			0x04
 #define CART_CMD_SEARCH				0x05
+#define CART_CMD_GET_LONG_NAME		0x06	// the whole name of entry n, for the menu to scroll
+#define CART_CMD_ADD_DRIVE			0x07	// entry n (an ATR or XFD) is the next drive of the drive list
+#define CART_CMD_REMOVE_DRIVE		0x08	// the drive list loses its last drive
 // $10, $11, $21-$23: upstream's XL/XE ATR path (a patched OS in the RAM under
 // the OS ROM), removed: every machine uses the SIO trap ("400/800 ATR mode")
 
@@ -214,11 +218,23 @@ int boot_rom_atr_mode;
 typedef struct {
 	char isDir;
 	char filename[13];
-	char long_filename[32];
+	char long_filename[32];	// as the menu lists it (menu_short_name)
 	char full_path[210];
 } DIR_ENTRY;	// 256 bytes = 256 entries in 64k
 
 int num_dir_entries = 0; // how many entries in the current directory
+
+// The menu's drive list: the disk images MOUNT_ATR_400 mounts as D1:-D4:
+// ('+' and '-' in the menu). Empty at power-on; kept over directory changes
+// and searches.
+static drive_list_t drive_list;
+
+// Path of a file entry: the search result's folder, or the current one, and
+// the 8.3 name
+static void entry_path(char *out, size_t size, const char *curPath, const DIR_ENTRY *entry)
+{
+	snprintf(out, size, "%s/%s", entry->full_path[0] ? entry->full_path : curPath, entry->filename);
+}
 
 int entry_compare(const void* p1, const void* p2)
 {
@@ -300,8 +316,7 @@ int scan_files(char *path, char *search)
 					dst += num_dir_entries;
 					// fill out a record
 					dst->isDir = (match == fno.fname) ? 1 : 0;	// use this for a "score"
-					strncpy(dst->long_filename, fno.fname, 31);
-					dst->long_filename[31] = 0;
+					menu_short_name(fno.fname, dst->long_filename);
 					// 8.3 name
 					if (fno.altname[0])
 						strcpy(dst->filename, fno.altname);
@@ -365,8 +380,7 @@ int read_directory(char *path) {
 					if (!is_valid_file(fno.fname)) continue;
 				// copy file record to first ram block
 				// long file name
-				strncpy(dst->long_filename, fno.fname, 31);
-				dst->long_filename[31] = 0;
+				menu_short_name(fno.fname, dst->long_filename);
 				// 8.3 name
 				if (fno.altname[0])
 		            strcpy(dst->filename, fno.altname);
@@ -391,6 +405,33 @@ int read_directory(char *path) {
 	return ret;
 }
 
+// The whole long name of a directory entry, for the menu's window: out gets
+// up to MENU_LONG_NAME_MAX characters and a NUL. Returns the length, 0 if
+// it can't be read. The entry is found in its folder by its 8.3 name, as
+// DIR_ENTRY keeps it (f_stat on the 8.3 path gives the 8.3 name back, not
+// the long one).
+static size_t read_long_name(const char *dirPath, const char *filename, char *out)
+{
+	size_t len = 0;
+	FATFS FatFs;
+	out[0] = 0;
+	if (f_mount(&FatFs, "", 1) == FR_OK) {
+		DIR dir;
+		if (f_opendir(&dir, dirPath) == FR_OK) {
+			while (f_readdir(&dir, &fno) == FR_OK && fno.fname[0]) {
+				// (as read_directory and scan_files make DIR_ENTRY's filename)
+				if (fno.altname[0] ? strcasecmp(fno.altname, filename) == 0 : strncasecmp(fno.fname, filename, 12) == 0) {
+					len = menu_long_name(fno.fname, out);
+					break;
+				}
+			}
+			f_closedir(&dir);
+		}
+		f_mount(0, "", 1);
+	}
+	return len;
+}
+
 /* ATR Handling */
 
 // ATR format: the header and where the sectors are, see atr_sio.h
@@ -402,13 +443,17 @@ typedef struct {
 	FIL fil;
 } MountedATR;
 
-MountedATR mountedATRs[ATR_MAX_DRIVES] = {0};	// D1: first
-int num_drives;	// of them mounted, 1-4
+// D1: = mountedATRs[0] ... D4:; num_drives of them are mounted (MOUNT_ATR_400:
+// the menu's drive list, or the one image), and atr400_run serves them
+_Static_assert(DRIVE_LIST_MAX == ATR_MAX_DRIVES, "the menu's drive list is ATR mode's drives");
+MountedATR mountedATRs[ATR_MAX_DRIVES] = {0};
+int num_drives = 0;	// of them mounted, 1-4
 
 FATFS FatFs;
 int doneFatFsInit = 0;
 
-int mount_atr(char *filename) {
+int mount_atr(int drive, const char *filename) {
+	// drive: 0 = D1: ... 3 = D4:
 	// returns 0 for success or error code
 	// 1 = no media, 2 = no file, 3 = bad atr
 	if (!doneFatFsInit) {
@@ -416,7 +461,8 @@ int mount_atr(char *filename) {
 			return 1;
 		doneFatFsInit = 1;
 	}
-	MountedATR *mountedATR = &mountedATRs[0];
+	MountedATR *mountedATR = &mountedATRs[drive];
+	mountedATR->path[0] = 0;
 	// a read-only file is a write-protected disk (and FatFs won't open it
 	// for writing)
 	if (f_stat(filename, &fno) != FR_OK)
@@ -429,7 +475,7 @@ int mount_atr(char *filename) {
 	static uint8_t pad[ATR_PAD_SIZE];	// (not on the stack)
 	atr_geometry_t *g = &mountedATR->geom;
 	bool ok;
-	if (strcasecmp(get_filename_ext(filename), "XFD") == 0)	// no header
+	if (strcasecmp(get_filename_ext((char *)filename), "XFD") == 0)	// no header
 		ok = atr_xfd_geometry(f_size(&mountedATR->fil), g);
 	else
 		ok = f_read(&mountedATR->fil, hdr, sizeof(hdr), &br) == FR_OK && br == sizeof(hdr) &&
@@ -449,6 +495,32 @@ int mount_atr(char *filename) {
 	// success
 	strcpy(mountedATR->path, filename);
 	mountedATR->filesize = f_size(&mountedATR->fil);
+	return 0;
+}
+
+// Mounts the drive list, D1: first, or with an empty list the one image as
+// D1:. Returns 0 and sets num_drives, or mount_atr's error code with
+// *failed = the drive (0 = D1:) that gave it, and then no drive is mounted.
+static int mount_drives(const drive_list_t *list, const char *single, int *failed)
+{
+	int n = list->count ? list->count : 1;
+	for (int i = 0; i < num_drives; i++) {	// (an earlier mount, not started)
+		f_close(&mountedATRs[i].fil);
+		mountedATRs[i].path[0] = 0;
+	}
+	num_drives = 0;
+	for (int i = 0; i < n; i++) {
+		int ret = mount_atr(i, list->count ? list->path[i] : single);
+		if (ret) {
+			*failed = i;
+			while (i-- > 0) {
+				f_close(&mountedATRs[i].fil);
+				mountedATRs[i].path[0] = 0;
+			}
+			return ret;
+		}
+	}
+	num_drives = n;
 	return 0;
 }
 
@@ -1689,6 +1761,7 @@ void __not_in_flash_func(atari_cart_main)()
 	int cartType = 0;
 	char curPath[256] = "";
 	char path[256];
+	static char namePath[DRIVE_PATH_MAX + 16];	// an entry's path, for its name or the drive list
 
 	/*
 	 The menu's command handshake (A8PicoCart.asm, WaitCode): with each
@@ -1757,7 +1830,8 @@ void __not_in_flash_func(atari_cart_main)()
 				strcat(path, entry[n].filename);
 				if (is_disk_file(entry[n].filename))
 				{	// ATR or XFD: the menu then sends CART_CMD_MOUNT_ATR_400 (the SIO
-					// trap, on every machine)
+					// trap, on every machine), which mounts the drive list, or
+					// with an empty list this file as D1:
 					cart_d5xx[0x01] = 3;	// ATR
 					cartType = CART_TYPE_ATR;
 				}
@@ -1795,6 +1869,45 @@ void __not_in_flash_func(atari_cart_main)()
 			DIR_ENTRY *entry = (DIR_ENTRY *)&cart_ram[0];
 			cart_d5xx[0x01] = entry[n].isDir;
 			strcpy((char*)&cart_d5xx[0x02], entry[n].long_filename);
+			// left of the name: DIR, or D1:-D4: for a file in the drive list
+			int drive = 0;
+			if (!entry[n].isDir && drive_list.count) {
+				entry_path(namePath, sizeof(namePath), curPath, &entry[n]);
+				drive = drive_list_find(&drive_list, namePath);
+			}
+			menu_margin(entry[n].isDir, drive, (char*)&cart_d5xx[MENU_MARGIN_OFFSET]);
+		}
+		// WHOLE NAME OF ENTRY n: $D501 = its length, and if that's more than
+		// the list shows (MENU_NAME_WIDTH), the name from $D502 (cut at
+		// MENU_LONG_NAME_MAX), for the menu to scroll
+		else if (cmd == CART_CMD_GET_LONG_NAME)
+		{
+			int n = cart_d5xx[0x00];
+			DIR_ENTRY *entry = (DIR_ENTRY *)&cart_ram[0];
+			size_t len = 0;
+			if (n < num_dir_entries) {
+				len = strlen(entry[n].long_filename);
+				if (len == MENU_NAME_WIDTH)	// the list's name may be a shortened one
+					len = read_long_name(entry[n].full_path[0] ? entry[n].full_path : curPath,
+						entry[n].filename, (char*)&cart_d5xx[0x02]);
+			}
+			cart_d5xx[0x01] = len;
+		}
+		// DRIVE LIST: entry n is the next drive / the last drive goes.
+		// $D501 = 1 if the list changed, $D502 = the number of drives
+		else if (cmd == CART_CMD_ADD_DRIVE || cmd == CART_CMD_REMOVE_DRIVE)
+		{
+			int n = cart_d5xx[0x00];
+			DIR_ENTRY *entry = (DIR_ENTRY *)&cart_ram[0];
+			bool changed = false;
+			if (cmd == CART_CMD_REMOVE_DRIVE)
+				changed = drive_list_remove_last(&drive_list);
+			else if (n < num_dir_entries && !entry[n].isDir) {
+				entry_path(namePath, sizeof(namePath), curPath, &entry[n]);
+				changed = drive_list_add(&drive_list, namePath);
+			}
+			cart_d5xx[0x01] = changed;
+			cart_d5xx[0x02] = drive_list.count;
 		}
 		// UP A DIRECTORY LEVEL
 		else if (cmd == CART_CMD_UP_DIR)
@@ -1825,20 +1938,25 @@ void __not_in_flash_func(atari_cart_main)()
 		// MOUNT ATR FOR THE 400/800 ATR MODE (activated by CART_CMD_ACTIVATE_CART)
 		else if (cmd == CART_CMD_MOUNT_ATR_400)
 		{
-			int ret = 4;
+			// the drive list (D1: first), or with an empty list the file
+			// OPEN_ITEM chose as D1:
+			int ret = 4, failed = 0;
 			if (cartType == CART_TYPE_ATR && atr400_rom_ok()) {
 				doneFatFsInit = 0;	// the menu's directory reads unmount the volume
-				ret = mount_atr(path);
+				ret = mount_drives(&drive_list, path, &failed);
 			}
 			if (ret == 0) {
-				num_drives = 1;
 				atr_basic_rom = load_basic_rom();
 				cartType = CART_TYPE_ATR_400;
 				cart_d5xx[0x01] = 0;
 			}
 			else {
 				cart_d5xx[0x01] = 1;	// error
-				strcpy((char*)&cart_d5xx[0x02], ret == 3 ? "Bad ATR file" : ret == 4 ? "No 400/800 ATR code in ROM" : "Can't open ATR file");
+				const char *msg = ret == 3 ? "Bad ATR file" : ret == 4 ? "No 400/800 ATR code in ROM" : "Can't open ATR file";
+				if (ret != 4 && drive_list.count)
+					snprintf((char*)&cart_d5xx[0x02], 31, "D%d: %s", failed + 1, msg);
+				else
+					strcpy((char*)&cart_d5xx[0x02], msg);
 			}
 		}
 		// BUS TIMING SCAN (400/800): the menu runs its echo loop meanwhile

@@ -17,9 +17,9 @@ Date: 2026-11-28. From the user's requests in the session that built step 2.
 ## Goals
 
 1. **Every line keeps its extension.** Names over 31 characters are shortened
-   in the middle by the Pico, e.g. `Alice in Wonderland - Di~1.atr`
-   (head + `~` + tail, the tail keeping at least the extension and the
-   characters before it that fit; 31 characters in all). The 6502's list
+   in the middle by the Pico, e.g. `Alice in Wonderland - D~k 1.atr`
+   (head + `~` + tail, the tail keeping the extension and the 3 characters
+   before it; 31 characters in all: see "As built"). The 6502's list
    code still prints 31 characters from $D502.
 2. **The highlighted line scrolls the whole name** when it's longer than 31
    characters: about a second still, then about 8 characters a second, a
@@ -62,8 +62,9 @@ Date: 2026-11-28. From the user's requests in the session that built step 2.
   sequence numbers, re-sends); a re-sent command must not be run twice
   (that logic exists).
 - `DIR_ENTRY` stays 256 bytes (255 entries in 64K of `cart_ram`); the whole
-  name is fetched from the file system when asked for (f_stat on the entry's
-  path and 8.3 name gives the long name), not stored.
+  name is fetched from the file system when asked for, not stored. (Not with
+  f_stat, as first planned: FatFs's f_stat on an 8.3 path gives the 8.3 name
+  back. The entry's folder is read until the entry with that 8.3 name.)
 
 ## Approaches considered
 
@@ -73,14 +74,73 @@ Date: 2026-11-28. From the user's requests in the session that built step 2.
 - Storing whole names in `DIR_ENTRY`: doubles the entry size; fetching on
   demand is cheap. Chosen: fetch on demand.
 
-## Left to the builder
+## As built (2026-11-28, branch `menu-names`)
 
-- Command numbers for "whole name of entry n", "add drive", "remove last
-  drive", and how the list/drive numbers reach the menu (e.g. GET_DIR_ENTRY
-  returns the drive number in a spare byte).
-- The exact shortening rule's edge cases (names with no extension, very long
-  extensions), the scroll timing in frames (NTSC/PAL), and how the menu
-  restores the line.
-- Tests: host tests for the shortening rule and the drive list (SDK-free C),
-  the bus simulation's menu tests, Altirra menu runs (the model's menu mode
-  answers commands: it needs the new ones).
+What was left to the builder, as decided:
+
+**Commands** (through the usual handshake; the entry number n in $D500):
+
+| Command | Answer |
+|---|---|
+| $02 GET_DIR_ENTRY n (changed) | $D501 = 1 for a folder; $D502: the name as listed, up to 31 characters and a NUL; **$D522: what goes left of the name**, up to 3 characters and a NUL: `DIR`, `D1:`-`D4:` for a file in the drive list, or nothing. The menu prints it in inverse in columns 0-2 (it no longer has a `DIR` text of its own). |
+| $06 GET_LONG_NAME n | $D501 = the whole name's length; if that's over 31, the name from $D502 with a NUL after it (cut at 217 characters: $D502-$D5DA). The file system is only read if the listed name is exactly 31 characters (it may be a shortened one). 0 if it can't be read. |
+| $07 ADD_DRIVE n | Entry n is the next drive if it's an ATR or XFD, not in the list yet, and the list has fewer than 4. $D501 = 1 if the list changed, $D502 = the number of drives. |
+| $08 REMOVE_DRIVE | The last drive goes. $D501, $D502 as for $07. |
+| $24 MOUNT_ATR_400 (changed) | After OPEN_ITEM on a disk image, as before. Mounts the drive list into `mountedATRs[0..3]` (D1: = index 0) and sets `num_drives`; with an empty list, the opened image as D1:. If a drive of the list can't be mounted none is, and the message names it (`D2: Can't open ATR file`). |
+
+A re-sent $07 or $08 isn't run twice (the handshake's sequence number).
+
+**The short name** (`menu_short_name`, `menu_names.c`): head + `~` + tail,
+31 characters. The tail is the extension (the last dot, if it isn't the
+name's first character and 1-4 characters follow it) and the 3 characters
+before it, which is where "Disk 1", "(Side B)" and the like differ; the head
+is the first 31 - 1 - tail characters (23 for a 3-letter extension). A name
+with no such extension (folders, mostly) keeps its last 7 characters. The
+directory is sorted by the listed names, as before.
+
+**The drive list** (`drive_list_t`, `menu_names.c`) holds full paths, as the
+firmware makes them (8.3 names), compared without case. Folders and files
+other than ATR/XFD are refused by name.
+
+**Scrolling** (`scroll_tick`, once a frame from the menu's main loop; 3 bytes
+of zero page: `scroll_timer`, `scroll_pos`, `scroll_len`; the name itself
+stays in the window): 56 frames after the highlight came to rest the menu
+sends $06. If the name is longer than the line it then moves one character
+every 7 frames (NTSC 8.6, PAL 7.1 characters a second; the rest is 0.93s
+and 1.1s: one pair of constants for both), rests 56 frames with the name's
+end on the line, then the line is drawn again in its short form
+(GET_DIR_ENTRY) and it all starts over. The line isn't touched until the
+first step, so a still name always shows its extension. When the highlight
+moves, the old line is drawn again in its short form first if it was
+scrolled. Every other command uses the window too, so each ends in
+`draw_cursor` or `scroll_restore`, which start the wait again.
+
+**Keys:** `+` and `-` list the page again if the drive list changed (for
+the `Dn:` left of the names), else nothing shows. Help line:
+`Ret=Sel +/-=Drive B=Back X=Boot Esc=Find`.
+
+**Cost:** 155 bytes of ROM, 3 bytes of zero page ($8D-$8F).
+
+**Tests:** `tests/test_menu_names.c` (the short name rule, the whole name's
+cut, the drive list; in `run_tests.sh`); the bus simulation's `drivetest`
+(the real firmware and FatFs on a flash image with a long-named ATR: the
+commands above, and `num_drives` and `mountedATRs` after mounting two
+drives, one, and an empty list); Altirra's "menu names drives" run (the
+real menu code: the name scrolls to its end and goes back, `+` shows `D1:`,
+RETURN boots the test disk; the model answers $06-$08 and gives the margin
+at $D522).
+
+**Not done on the branch** (see Non-goals): there, ATR mode served
+`mountedATRs[0]` only.
+
+**Merged into main** (2026-11-28, with the ATR trap window v2, `3b0bdaa`):
+the drive list is what ATR mode serves. MOUNT_ATR_400 mounts the list
+(`mount_drives`) into `mountedATRs[0..num_drives-1]`, and `atr400_run` makes
+one disk per mounted image (each reads and writes its own `MountedATR`) and
+patches the trap's number of drives (`pdrv`) to `num_drives`: D1: is the
+list's first file, and so on. `DRIVE_LIST_MAX` must equal `ATR_MAX_DRIVES`
+(a `_Static_assert` in `atari_cart.c`). In Altirra the model's menu
+directory is its images (one or two), its ATR mode has the list's drives in
+the list's order, and the "menu two drives" run checks it: `+` on the second
+file (the test disk), `+` on the first (a data disk), RETURN on the first;
+the test disk must boot as D1: and find the data disk in D2:, with `pdrv` 2.

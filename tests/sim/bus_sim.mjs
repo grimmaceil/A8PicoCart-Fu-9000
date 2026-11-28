@@ -267,8 +267,90 @@ if (dirOpt && !engine) {
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 }
 
+/*
+ drivetest — with fs= (run_tests.sh's image: LONG_NAME and SHORT.ATR are its
+ entries 3 and 4), the menu's commands for names and drives against the real
+ file system: GET_DIR_ENTRY's short name and margin ($D522), GET_LONG_NAME
+ ($06), ADD_DRIVE ($07), REMOVE_DRIVE ($08), and MOUNT_ATR_400 ($24) with the
+ drive list and without (num_drives and mountedATRs' paths, in the
+ firmware's RAM).
+*/
+const LONG_NAME = 'Long name test disk - a name over 31 characters - Disk 1.atr';
+if (opts.includes('drivetest') && !engine) {
+	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
+	const text = (a, str, what) => [...str].forEach((ch, i) => rd(a + i, ch.charCodeAt(0), `${what}[${i}]`));
+	const cmdN = (cmd, n, polls = 4000) => { add({ addr: 0xd500, region: 'cctl', rw: 0, data: n }); command(cmd, polls); };
+	const entry = (n, name, margin, what) => {
+		cmdN(0x02, n);
+		rd(0x01, 0, `${what}: a file`);
+		text(0x02, name + '\0', `${what}: name`);
+		text(0x22, margin + '\0', `${what}: margin`);
+	};
+	const drive = (cmd, n, changed, count, what) => {
+		cmdN(cmd, n);
+		rd(0x01, changed, `${what}: list changed`);
+		rd(0x02, count, `${what}: drives`);
+	};
+	const mounted = (paths) => add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
+		const n = readRam32(symbolAt('num_drives'));
+		if (n !== paths.length) return `num_drives ${n}, want ${paths.length}`;
+		// (the map's line before the symbol has the array's size: four drives)
+		const size = parseInt(readFileSync(mapPath, 'utf8').match(/0x[0-9a-f]+\s+0x([0-9a-f]+)\s+\S.*\r?\n\s+0x[0-9a-f]+\s+mountedATRs\s*$/m)[1], 16) / 4;
+		const at = symbolAt('mountedATRs') - 0x20000000;
+		for (let i = 0; i < paths.length; i++) {
+			let p = '';
+			for (let k = at + i * size; mcu.sram[k]; k++) p += String.fromCharCode(mcu.sram[k]);
+			if (p !== paths[i]) return `D${i + 1}: is "${p}", want "${paths[i]}"`;
+		}
+		return null;
+	} });
+	const mount = (n, paths, what) => {
+		cmdN(0x00, n, 4000);
+		rd(0x01, 3, `${what}: OPEN_ITEM says a disk image`);
+		command(0x24);
+		rd(0x01, 0, `${what}: MOUNT_ATR_400 status`);
+		mounted(paths);
+	};
+	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+	command(0x01);
+	rd(0x01, 0, 'READ_CUR_DIR status');
+	rd(0x02, 5, 'READ_CUR_DIR entries');
+	// names: 31 characters with the extension; the whole name on request
+	entry(3, 'Long name test disk - a~k 1.atr', '', 'entry 3');
+	entry(4, 'SHORT.ATR', '', 'entry 4');
+	cmdN(0x06, 3, 40000);
+	rd(0x01, LONG_NAME.length, 'GET_LONG_NAME 3: length');
+	text(0x02, LONG_NAME + '\0', 'GET_LONG_NAME 3: name');
+	cmdN(0x06, 4);
+	rd(0x01, 9, 'GET_LONG_NAME 4: length (nothing to scroll)');
+	// the drive list: disk images only, no duplicates
+	drive(0x07, 3, 1, 1, 'ADD_DRIVE 3');
+	drive(0x07, 3, 0, 1, 'ADD_DRIVE 3 again');
+	drive(0x07, 0, 0, 1, 'ADD_DRIVE 0 (a CAR)');
+	drive(0x07, 200, 0, 1, 'ADD_DRIVE 200 (no such entry)');
+	drive(0x07, 4, 1, 2, 'ADD_DRIVE 4');
+	entry(3, 'Long name test disk - a~k 1.atr', 'D1:', 'entry 3 in the list');
+	entry(4, 'SHORT.ATR', 'D2:', 'entry 4 in the list');
+	entry(0, 'ALPHA.CAR', '', 'entry 0');
+	// ... kept when the directory is read again
+	command(0x01);
+	rd(0x02, 5, 'READ_CUR_DIR entries');
+	entry(4, 'SHORT.ATR', 'D2:', 'entry 4 after READ_CUR_DIR');
+	// RETURN on any disk image mounts the list, D1: first
+	mount(4, ['/LONGNA~1.ATR', '/SHORT.ATR'], 'two drives');
+	drive(0x08, 0, 1, 1, 'REMOVE_DRIVE');
+	entry(4, 'SHORT.ATR', '', 'entry 4 removed');
+	mount(4, ['/LONGNA~1.ATR'], 'one drive, another highlighted');
+	drive(0x08, 0, 1, 0, 'REMOVE_DRIVE');
+	drive(0x08, 0, 0, 0, 'REMOVE_DRIVE, empty list');
+	entry(3, 'Long name test disk - a~k 1.atr', '', 'entry 3 removed');
+	// ... and with an empty list, that image as D1:
+	mount(4, ['/SHORT.ATR'], 'empty list');
+	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+}
+
 // 1. menu ROM reads in a 6502-like stream, with RAM reads and writes between
-if (!engine && !dirOpt) {
+if (!engine && !dirOpt && !opts.includes('drivetest')) {
 for (let i = 0; i < 64; i++) {
 	cartRead(rnd() & 0x1fff);
 	if (i % 3 === 0) add({ addr: 0x0600 + i, region: 'ram', rw: 0, data: rnd() & 0xff });	// CPU write to RAM

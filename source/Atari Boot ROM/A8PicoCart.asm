@@ -23,6 +23,9 @@ CART_CMD_GET_DIR_ENTRY = $2
 CART_CMD_UP_DIR = $3
 CART_CMD_ROOT_DIR = $4
 CART_CMD_SEARCH = $5
+CART_CMD_GET_LONG_NAME = $6	; the whole name of entry n ($D501 = length, $D502.. the name)
+CART_CMD_ADD_DRIVE = $7		; entry n is the next drive of the drive list ($D501 = 1: list changed)
+CART_CMD_REMOVE_DRIVE = $8	; the drive list's last drive goes ($D501 = 1: list changed)
 CART_CMD_MOUNT_ATR_400 = $24
 CART_CMD_BUS_SCAN = $30		; 400/800: the cartridge finds its bus sample point (do_bus_scan)
 CART_CMD_RESET_FLASH = $F0
@@ -32,6 +35,9 @@ CART_CMD_ACTIVATE_CART = $FF
 DIR_START_ROW = 7
 DIR_END_ROW = 21
 ITEMS_PER_PAGE = DIR_END_ROW-DIR_START_ROW+1
+NAME_WIDTH = 31				; characters of a name in the list
+SCROLL_REST = 56			; frames the highlighted name rests before it scrolls, and at its end (~1s)
+SCROLL_STEP = 7				; frames per character (NTSC 8.6, PAL 7.1 characters a second)
 
 ;@com.wudsn.ide.asm.outputfileextension=.rom
 
@@ -118,6 +124,9 @@ stick_state	= $89
 stick_timer	= $8a
 trigger_pressed	= $8b
 stick_input	= $8c
+scroll_timer	= $8d	// the highlighted name's scrolling (scroll_tick): frames to the next step
+scroll_pos	= $8e	// ... the name's first character on the line
+scroll_len	= $8f	// ... 0, or the whole name's length
 tmp_ptr		= $90	// word
 text_out_x	= $92	// word
 text_out_y	= $94	// word
@@ -317,18 +326,24 @@ dir_ok	jsr output_directory
 	
 main_loop
 	jsr wait_for_vsync
+	jsr scroll_tick
 	jsr GetKey
 	beq check_joystick
 	cmp #$1C ; cur up
 	beq up_pressed
-	cmp #'-'
-	beq up_pressed
-	
+
 	cmp #$1D ; cur down
 	beq down_pressed
 	cmp #'='
 	beq down_pressed
-	
+
+	cmp #'+' ; the highlighted disk image is the next drive
+	bne _0
+	jmp add_drive_pressed
+_0	cmp #'-' ; the last drive goes
+	bne _00
+	jmp remove_drive_pressed
+_00
 	cmp #'b'
 	bne _1
 	jmp back_pressed
@@ -362,6 +377,7 @@ check_joystick
 	and #$02
 	bne down_pressed
 	
+to_main_loop
 	jmp main_loop
 
 down_pressed
@@ -369,8 +385,9 @@ down_pressed
 	clc
 	adc #1
 	cmp num_dir_entries
-	bcs main_loop
+	bcs to_main_loop
 ; single row down
+	jsr scroll_restore
 	inc cur_item
 ; do we need to page down?
 	lda cur_item
@@ -391,8 +408,9 @@ page_down
 up_pressed
 	lda cur_item
 	cmp #0
-	beq main_loop
+	beq to_main_loop
 ; single row up
+	jsr scroll_restore
 	dec cur_item
 ; do we need to page up
 	lda cur_item
@@ -450,6 +468,27 @@ disable_pressed
 	lda #CART_CMD_NO_CART
 	jsr wait_for_cart
 	jmp reboot_to_selected_cart
+
+; the drive list (kept by the cartridge): '+' makes the highlighted ATR or
+; XFD the next drive (D1: to D4:), '-' removes the last one. $D501 = 1 if
+; the list changed: the page is listed again, for the Dn: left of the names
+add_drive_pressed
+	lda num_dir_entries
+	beq drive_same
+	ldx cur_item
+	lda #CART_CMD_ADD_DRIVE
+	jsr wait_for_cart_p
+	jmp drive_done
+remove_drive_pressed
+	lda #CART_CMD_REMOVE_DRIVE
+	jsr wait_for_cart
+drive_done
+	lda $D501
+	beq drive_same
+	jmp display_directory
+drive_same
+	jsr scroll_restore	; (the command used the window: the name goes back to its start)
+	jmp main_loop
 
 launch_xex
 	jsr disable_pmg
@@ -700,30 +739,100 @@ next_entry
 	lda dir_entry
 	cmp num_dir_entries
 	beq end_of_page
-	tax			; (the entry number goes to $D500)
-	lda #CART_CMD_GET_DIR_ENTRY ; request from mcu
-	jsr wait_for_cart_p
-	
-; output the directory entry
-	mva ypos text_out_y
-	mva #4 text_out_x
-	ldx $D501 ; 0 = file, 1 = folder
-	mwa #$D502 text_out_ptr
-;	mwa #test_text text_out_ptr
-	mva #31 text_out_len
-	cpx #1
-	beq folder
-file	jsr output_text
-	jmp next
-folder	jsr output_text
-	mva #0 text_out_x
-	mva #3 text_out_len
-	mwa #folder_text text_out_ptr
-	jsr output_text_inverted
-next	inc ypos
+	tax
+	jsr output_entry
+	inc ypos
 	inc dir_entry
 	jmp next_entry
 end_of_page
+	rts
+	.endp
+
+; one line of the list: entry X on row ypos. The cartridge gives the name in
+; 31 characters at $D502 (longer names shortened in the middle, so that the
+; extension shows) and, at $D522, what goes left of it: "DIR" for a folder,
+; "D1:"-"D4:" for a disk image in the drive list, or nothing
+.proc	output_entry
+	lda #CART_CMD_GET_DIR_ENTRY ; request from mcu (the entry number goes to $D500)
+	jsr wait_for_cart_p
+	mva ypos text_out_y
+	mva #4 text_out_x
+	mwa #$D502 text_out_ptr
+	mva #NAME_WIDTH text_out_len
+	jsr output_text
+	mva #0 text_out_x
+	mva #3 text_out_len
+	mwa #$D522 text_out_ptr
+	jmp output_text_inverted
+	.endp
+
+/*
+ The highlighted name, if it's longer than the line: after about a second
+ the whole name is fetched (CART_CMD_GET_LONG_NAME: its length in $D501, the
+ name at $D502, where it stays: the 6502 keeps no copy) and the line scrolls
+ through it, a character every SCROLL_STEP frames; it rests at the end, then
+ the line goes back to its short form and it all starts again. Once a frame,
+ from the main loop. Any other command uses the window, so whatever sends
+ one ends in draw_cursor or scroll_restore, which start this again.
+ scroll_len: 0 = not fetched yet, up to NAME_WIDTH = nothing to scroll,
+ more = scrolling, scroll_pos the first character on the line.
+*/
+.proc	scroll_tick
+	lda num_dir_entries
+	beq done
+	lda scroll_len
+	beq count
+	cmp #NAME_WIDTH+1
+	bcc done		; the whole name is on the line
+count	dec scroll_timer
+	bne done
+	lda scroll_len
+	bne step
+	ldx cur_item		; still for a second: get the whole name
+	lda #CART_CMD_GET_LONG_NAME
+	jsr wait_for_cart_p
+	lda $D501
+	cmp #NAME_WIDTH+1
+	bcs @+
+	lda #1			; (also if the cartridge couldn't get it: don't ask again)
+@	sta scroll_len
+	lda #SCROLL_STEP
+	sta scroll_timer
+done	rts
+step	inc scroll_pos
+	lda scroll_pos
+	clc
+	adc #NAME_WIDTH
+	cmp scroll_len
+	beq last
+	bcs scroll_restore.redraw	; rested at the end: the short form again
+	lda #SCROLL_STEP
+	bne draw		; (always)
+last	lda #SCROLL_REST	; the end of the name is on the line
+draw	sta scroll_timer
+	lda scroll_pos
+	clc
+	adc #<$D502		; (no carry: the name ends by $D5DB)
+	sta text_out_ptr
+	mva #>$D502 text_out_ptr+1
+	mva cur_ypos text_out_y
+	mva #4 text_out_x
+	mva #NAME_WIDTH text_out_len
+	jmp output_text
+	.endp
+
+; before the highlight moves, or after another command: the highlighted line
+; back to its short form, if it was scrolled, and the wait starts again
+.proc	scroll_restore
+	lda scroll_pos
+	beq reset
+redraw	mva cur_ypos ypos
+	ldx cur_item
+	jsr output_entry
+reset	lda #0
+	sta scroll_len
+	sta scroll_pos
+	mva #SCROLL_REST scroll_timer
 	rts
 	.endp
 
@@ -755,6 +864,7 @@ xloop	sta (tmp_ptr),y
 	clc
 	adc #DIR_START_ROW
 	sta cur_ypos
+	jsr scroll_restore.reset	; a new line is highlighted
 	jsr draw_pmg_cursor
 	rts
 	.endp
@@ -1242,7 +1352,7 @@ Loop
 	.byte "                      Electrotrains 2023"
 	.endl
 	.local menu_text_bottom
-	.byte 'CurUp/Dn/Retn=Sel B=Back X=Boot Esc=Find'
+	.byte 'Ret=Sel +/-=Drive B=Back X=Boot Esc=Find'
 	.endl
 	.local directory_text
 	.byte '[Directory contents]'
@@ -1281,10 +1391,6 @@ Loop
 	.byte 90,82,82,82,82,82,82,82,82,82,82,82,82,82,82,82,82,82,82,82,82,"P"+$80,"r"+$80,"e"+$80,"s"+$80,"s"+$80," "+$80,"R"+$80," "+$80,"t"+$80,"o"+$80," "+$80, "r"+$80, "e"+$80, "s"+$80, "e"+$80, "t"+$80,67
 	.endl
 
-	
-	.local folder_text
-	.byte 'DIR',0
-	.endl
 	
 	.local empty_dir_text
 	.byte 'No valid files to display'
