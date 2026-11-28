@@ -27,6 +27,10 @@ STATUS = $8F), sends deliver the bytes and then a sum equal to the
 firmware's `atr_sum6502()`. And of `basic_rom.c`: which
 file in `/BASIC-ROM` is the 400/800's BASIC (`*.rom`, then `*.bin`, then
 `*.car` without its header), and the README the firmware writes there.
+And of `menu_names.c` (`test_menu_names.c`): the menu's names in 31
+characters (longer ones shortened in the middle, the extension kept), the
+whole name cut to the $D5xx window's room, and the drive list behind the
+menu's `+` and `-` (disk images only, no duplicates, four at most).
 
 ## Bus simulation: `sim/run_all.sh`
 
@@ -55,6 +59,13 @@ writes, and answers the menu's `$D5DF` command handshake.
 - the menu's real first commands (READ_CUR_DIR, GET_DIR_ENTRY) against a
   real flash file system (`fs=sim/flashfs.img dirtest=N:NAME`; the image is
   built by `run_tests.sh` with `mkflashfs.c`, from the repo's own FatFs)
+- names and drives on that file system (`fs=sim/flashfs.img drivetest`; one
+  of the image's two ATRs has a name of 60 characters): the name as listed
+  and what goes left of it (GET_DIR_ENTRY's $D522), the whole name
+  (GET_LONG_NAME), ADD_DRIVE and REMOVE_DRIVE (a CAR, a duplicate and a
+  missing entry refused; the list kept over READ_CUR_DIR), and
+  MOUNT_ATR_400 with two drives, one, and an empty list (`num_drives` and
+  `mountedATRs`' paths, read from the firmware's RAM)
 - the 800's slower CCTL decode (`cctl=ns`) and an Atari clock that starts
   late or settles (`clockstart=ms`, `wobble=ms`), or never starts
 - power-up: RD5 rises first thing in `main()` (`rd5by=ms`) and stays high
@@ -131,6 +142,11 @@ again after a warm start:
   must turn BASIC off, also through the RESET pass;
 - from the menu, on an 800 and an 800XL (the menu must open the ATR and
   mount it for the trap, and the disk must then boot);
+- from the menu with a file name of 50 characters ("menu names drives", on
+  an 800): left alone, the menu must fetch the whole name, scroll the line
+  to the name's end (the screen is saved then) and put the short form back;
+  then `+` must show `D1:` left of the name, and RETURN boot the disk. The
+  model's menu answers GET_LONG_NAME, ADD_DRIVE and REMOVE_DRIVE for this;
 - on an 800XL with OPTION held as the ATR starts (a copy of the ROM whose
   stub reads 0 for CONSOL: a debugger breakpoint runs its commands too
   late): BASIC must stay on, and the OS must start it after the boot;

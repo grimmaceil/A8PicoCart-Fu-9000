@@ -80,7 +80,7 @@ def kill_ours(run_dir=None):
     other folders (other worktrees, at the same time) are left alone."""
     match = '*kernelref:a8pctestos*' if run_dir is None else '*%s*' % os.path.join(run_dir, 'Altirra.ini')
     subprocess.run(['powershell', '-NoProfile', '-Command',
-                    "Get-CimInstance Win32_Process -Filter \"Name like 'Altirra%'\" | "
+                    "Get-CimInstance Win32_Process -Filter \"Name like 'Altirra%%'\" | "
                     "Where-Object { $_.CommandLine -like '%s' } | " % match +
                     "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"], capture_output=True)
 

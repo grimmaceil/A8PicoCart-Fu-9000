@@ -41,9 +41,12 @@ run "$NEW" ras expect-pass "$NEWMAP" scan maxms=600 tads=200
 run "$NEW" xl expect-pass "$NEWMAP" scan maxms=600
 if [ -f flashfs.img ]; then
 	echo "### the menu's first commands against a real flash file system (tests/run_tests.sh builds flashfs.img)"
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img dirtest=3:ALPHA.CAR reset=por
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img dirtest=3:ALPHA.CAR cctl=120
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img dirtest=3:ALPHA.CAR
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img dirtest=5:ALPHA.CAR reset=por
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img dirtest=5:ALPHA.CAR cctl=120
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img dirtest=5:ALPHA.CAR
+	echo "### names and drives: short and whole names, the drive list, mounting it (flashfs.img)"
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img drivetest maxms=900
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img drivetest maxms=900
 fi
 echo "### cartridge emulation loops (white box: cart_ram filled with a pattern)"
 for e in emulate_standard_8k emulate_XEGS_32k:0 emulate_atarimax_128k emulate_megacart:64 feed_XEX_loader emulate_atr400; do

@@ -132,6 +132,87 @@ def menu_cmds(rom):
             'bp -n $%04X "? @a+$C0000"' % lab.get('WFC_GO', lab['WAIT_FOR_CART'])]
 
 
+# a name longer than the menu's line: as the list shows it (the firmware's
+# menu_short_name) and whole
+LONG_NAME = 'A8PicoCart test disk with a long name - Disk 1.atr'
+SHORT_NAME = 'A8PicoCart test disk wi~k 1.atr'
+SCREEN = 0x9C40	# graphics 0 on a 48K 800 with a cartridge at $A000
+LIST_ROW = 7	# the list's first row (DIR_START_ROW)
+
+
+class menu_names:
+    """While this is open, the model's one menu file has these names: short as
+    the list shows it, whole for GET_LONG_NAME (the lines marked NAMES in
+    a8pc400.atdevice.in)."""
+    def __init__(self, short, whole):
+        assert len(short) <= 31 and len(whole) <= 217
+        pattern = lambda text, size: ', '.join('$%02X' % b for b in text.encode('ascii').ljust(size, bytes(1)))
+        self.lines = {'NAMES: short': 'Segment sname: { size: 32, init_pattern: [ %s ] };' % pattern(short, 32),
+                      'NAMES: whole': 'Segment lname: { size: 224, init_pattern: [ %s ] };' % pattern(whole, 224),
+                      'NAMES: length': '\tlonglen = %d;' % len(whole)}
+
+    def __enter__(self):
+        self.make_device = make_device = run_altirra.make_device
+        def with_names(path, *args, **kwargs):
+            make_device(path, *args, **kwargs)
+            text = open(path).read().split('\n')
+            for mark, line in self.lines.items():
+                at = [i for i, l in enumerate(text) if l.endswith('// ' + mark)]
+                assert len(at) == 1, 'a8pc400.atdevice.in: one line marked ' + mark
+                text[at[0]] = line
+            open(path, 'w').write('\n'.join(text))
+        run_altirra.make_device = with_names
+
+    def __exit__(self, *exc):
+        run_altirra.make_device = self.make_device
+
+
+def names_cmds(rom, d):
+    """The names and drives run: the menu is left alone until the highlighted
+    name has scrolled to its end and gone back once (the model counts the
+    GET_LONG_NAME commands in $D5E0), then '+' (the model's $D5E1 = drives),
+    then RETURN. The screen is saved as the name's end shows, and after '+'."""
+    lab = rom_labels(rom)
+    main = lab['START.MAIN_LOOP']
+    return ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO'],
+            'bp -n $%04X ".writemem %s %04X L3C0"' % (lab['SCROLL_RESTORE.REDRAW'], os.path.join(d, 'scroll.bin'), SCREEN),
+            'bx -n "pc=$%04X and db($D5E0)>=2 and db($D5E1)=0" "f 2fc L1 06"' % main,	# '+'
+            'bx -n "pc=$%04X and db($D5E0)>=2 and db($D5E1)=1" ".writemem %s %04X L3C0; f 2fc L1 0c"'	# RETURN
+            % (main, os.path.join(d, 'plus.bin'), SCREEN)]
+
+
+def screen_codes(text, inverse=False):
+    return bytes((c - 32 if c < 96 else c) | (0x80 if inverse else 0) for c in text.encode('ascii'))
+
+
+def check_names(r, d):
+    p = []
+    cmds = menu_commands(r['log'])
+    # the whole name fetched, the line put back (GET_DIR_ENTRY) and fetched
+    # again; then the drive added, the page listed again, open and mount
+    want = [0x06, 0x02, 0x06, 0x07, 0x02, 0x00, 0x24]
+    it = iter(cmds)
+    if not all(any(c == w for c in it) for w in want):
+        p.append('menu commands %s: want, in this order, %s' % (' '.join('$%02X' % c for c in cmds),
+                                                             ' '.join('$%02X' % c for c in want)))
+    def row(name, y):
+        path = os.path.join(d, name)
+        if not os.path.exists(path):
+            p.append('%s not written' % name)
+            return None
+        return open(path, 'rb').read()[y * 40:y * 40 + 40]
+    line = row('scroll.bin', LIST_ROW)
+    if line is not None and (line[4:35] != screen_codes(LONG_NAME[-31:]) or line[:4] != bytes(4)):
+        p.append('scrolled line: %s, want the name\'s last 31 characters' % line.hex(' '))
+    line = row('plus.bin', LIST_ROW)
+    if line is not None and line[:35] != screen_codes('D1:', True) + bytes(1) + screen_codes(SHORT_NAME):
+        p.append('line after +: %s, want D1: (inverse) and the short name' % line.hex(' '))
+    line = row('plus.bin', 23)
+    if line is not None and screen_codes('+/-=Drive', True) not in line:
+        p.append('help line: no +/-=Drive')
+    return p
+
+
 def check_testdisk(r, fmt, mem, clean=True):
     """Problems with a test disk run, [] if none."""
     res = r['res']
@@ -272,6 +353,22 @@ def main():
                      % ' '.join('$%02X' % c for c in cmds))
         print('%-28s %s  (menu commands %s; %d D1: commands)' % (name, 'PASS' if not p else 'FAIL',
               ' '.join('$%02X' % c for c in cmds), len(r['commands'])))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
+    # the menu's names and drives: a name longer than the line scrolls and
+    # goes back to its short form; '+' puts D1: next to it; RETURN then boots
+    # the drive list
+    name = 'menu names drives OS-B'
+    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+        path, ostype = oses['OS-B NTSC']
+        d = os.path.join(out, name.replace(' ', '_'))
+        with menu_names(SHORT_NAME, LONG_NAME):
+            r = run_altirra.run(a.rom, path, ostype, disks['sd'], done=done, frames=5000, timeout=300, keep=d,
+                                menu=True, extra_cmds=names_cmds(a.rom, d))
+        p = check_testdisk(r, 'sd', '48K') + check_names(r, d)
+        print('%-28s %s  (menu commands %s; %d D1: commands)' % (name, 'PASS' if not p else 'FAIL',
+              ' '.join('$%02X' % c for c in menu_commands(r['log'])), len(r['commands'])))
         for x in p:
             print('    ' + x)
         fails += bool(p)
