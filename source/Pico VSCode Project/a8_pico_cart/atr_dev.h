@@ -65,15 +65,4 @@ size_t atr_prn_text(const uint8_t *rec, size_t n, char *out);
 // status.
 uint8_t atr_prn_command(const uint8_t cfb[4], uint8_t *buf, size_t n, char *text, size_t *text_len);
 
-// The print file's name for a number 1-999: "PRINTnnn.TXT" (out: 13 bytes)
-void atr_prn_name(unsigned number, char out[13]);
-
-// The number in such a name (any case), or 0 if it isn't one
-unsigned atr_prn_number(const char *name);
-
-// The numbers in use, for picking the next free one: a bit each
-typedef struct { uint8_t used[125]; } atr_prn_numbers_t;	// bits 1-999
-void atr_prn_numbers_add(atr_prn_numbers_t *s, const char *name);	// a file in the folder
-unsigned atr_prn_numbers_free(const atr_prn_numbers_t *s);		// the lowest free, 0 = none
-
 #endif

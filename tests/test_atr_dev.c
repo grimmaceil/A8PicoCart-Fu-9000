@@ -231,47 +231,6 @@ static void test_command(void)
 	CHECK(atr_prn_command(cfb, buf, 40, text, &len) == SIO_TIMEOUT && len == 0, "device $41 answered");
 }
 
-static void test_names(void)
-{
-	char name[13];
-	cases++;
-	atr_prn_name(1, name);
-	CHECK(strcmp(name, "PRINT001.TXT") == 0, "name 1: %s", name);
-	atr_prn_name(42, name);
-	CHECK(strcmp(name, "PRINT042.TXT") == 0, "name 42: %s", name);
-	atr_prn_name(999, name);
-	CHECK(strcmp(name, "PRINT999.TXT") == 0, "name 999: %s", name);
-	for (unsigned n = 1; n <= 999; n++) {
-		atr_prn_name(n, name);
-		CHECK(atr_prn_number(name) == n, "number of %s", name);
-	}
-	CHECK(atr_prn_number("print007.txt") == 7 && atr_prn_number("Print120.Txt") == 120, "lower case names");
-	static const char *const not[] = { "PRINT000.TXT", "PRINT01.TXT", "PRINT0001.TXT", "PRINT001.TXT2", "PRINT001.TX",
-		"PRINT001", "PRINTA01.TXT", "PRINT 01.TXT", "XPRINT001.TXT", "PRINT001.DOC", "", "README.TXT" };
-	for (unsigned i = 0; i < sizeof(not) / sizeof(not[0]); i++)
-		CHECK(atr_prn_number(not[i]) == 0, "\"%s\" taken for a print file", not[i]);
-
-	// the next free number: the lowest not in the folder
-	cases++;
-	atr_prn_numbers_t s;
-	memset(&s, 0, sizeof(s));
-	CHECK(atr_prn_numbers_free(&s) == 1, "an empty folder: %u", atr_prn_numbers_free(&s));
-	atr_prn_numbers_add(&s, "PRINT001.TXT");
-	atr_prn_numbers_add(&s, "print002.txt");
-	atr_prn_numbers_add(&s, "PRINT004.TXT");
-	atr_prn_numbers_add(&s, "NOTES.TXT");
-	CHECK(atr_prn_numbers_free(&s) == 3, "1, 2 and 4 used: %u", atr_prn_numbers_free(&s));
-	atr_prn_numbers_add(&s, "PRINT003.TXT");
-	CHECK(atr_prn_numbers_free(&s) == 5, "1 to 4 used: %u", atr_prn_numbers_free(&s));
-	for (unsigned n = 1; n <= 998; n++) {
-		atr_prn_name(n, name);
-		atr_prn_numbers_add(&s, name);
-	}
-	CHECK(atr_prn_numbers_free(&s) == 999, "1 to 998 used: %u", atr_prn_numbers_free(&s));
-	atr_prn_numbers_add(&s, "PRINT999.TXT");
-	CHECK(atr_prn_numbers_free(&s) == 0, "all used: %u", atr_prn_numbers_free(&s));
-}
-
 int main(void)
 {
 	test_units();
@@ -279,7 +238,6 @@ int main(void)
 	test_disks();
 	test_text();
 	test_command();
-	test_names();
 	printf("test_atr_dev: %s (%d cases, %d failure%s)\n", fails ? "FAIL" : "PASS", cases, fails, fails == 1 ? "" : "s");
 	return fails ? 1 : 0;
 }

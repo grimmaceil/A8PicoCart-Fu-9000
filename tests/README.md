@@ -36,8 +36,8 @@ drive change nothing; n swaps come back to the start); and, through
 keeps its geometry and write protection when swapped. The printer: a 'W'
 record's text (EOL to CR LF, padding dropped, a record without EOL, 29-
 and 20-byte records, tab, inverse and control characters), the 'S' status
-block, refused commands, and the print file's name and next free number
-(PRINT001-999.TXT). And of `basic_rom.c`: which
+block and refused commands (all printing goes to one file, `/PRINTER.TXT`,
+appended). And of `basic_rom.c`: which
 file in `/BASIC-ROM` is the 400/800's BASIC (`*.rom`, then `*.bin`, then
 `*.car` without its header), and the README the firmware writes there.
 And of `menu_names.c` (`test_menu_names.c`): the menu's names in 31

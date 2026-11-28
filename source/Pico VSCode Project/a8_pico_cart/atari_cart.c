@@ -1240,15 +1240,16 @@ bool atr400_rom_ok(void)
 }
 
 /*
- The printer: the text of P:'s records (atr_dev.c) goes to
- /PRINTER/PRINTnnn.TXT, nnn the lowest number not in the folder, one file
- per ATR start, made on the first record. The text is kept in RAM (so the
- 6502 doesn't wait for the flash at every line, and FatFs writes whole
- sectors from RAM: flash can't be read while it's programmed) and written
- and synced when PRN_FLUSH_AT bytes have gathered or the printer has been
- idle for PRN_IDLE_US, so little is lost when the Atari is switched off.
+ The printer: the text of P:'s records (atr_dev.c) is appended to one file,
+ /PRINTER.TXT on the cart (the user's choice: not a file per print), a
+ blank line between ATR starts, opened on the first record. The text is
+ kept in RAM (so the 6502 doesn't wait for the flash at every line, and
+ FatFs writes whole sectors from RAM: flash can't be read while it's
+ programmed) and written and synced when PRN_FLUSH_AT bytes have gathered
+ or the printer has been idle for PRN_IDLE_US, so little is lost when the
+ Atari is switched off.
 */
-#define PRN_DIR			"/PRINTER"
+#define PRN_FILE		"/PRINTER.TXT"
 #define PRN_FLUSH_AT	4096
 #define PRN_IDLE_US		2000000
 static uint8_t prn_buf[PRN_FLUSH_AT + ATR_TPL_MAX_BYTES + 1];	// (and one more record's text)
@@ -1259,27 +1260,14 @@ static FIL prn_fil;
 
 static void prn_open(void)
 {
-	// (not on the stack)
-	static DIR dir;
-	static atr_prn_numbers_t numbers;
-	static char path[sizeof(PRN_DIR) + 13];
 	prn_state = PRN_FAILED;
-	memset(&numbers, 0, sizeof(numbers));
-	FRESULT r = f_opendir(&dir, PRN_DIR);
-	if (r == FR_NO_PATH)
-		r = f_mkdir(PRN_DIR);
-	else if (r == FR_OK) {
-		while (f_readdir(&dir, &fno) == FR_OK && fno.fname[0])
-			atr_prn_numbers_add(&numbers, fno.fname);
-		f_closedir(&dir);
-	}
-	unsigned number = atr_prn_numbers_free(&numbers);
-	if (r != FR_OK || !number)
+	if (f_open(&prn_fil, PRN_FILE, FA_WRITE | FA_OPEN_APPEND) != FR_OK)
 		return;
-	strcpy(path, PRN_DIR "/");
-	atr_prn_name(number, path + sizeof(PRN_DIR));
-	if (f_open(&prn_fil, path, FA_WRITE | FA_CREATE_NEW) == FR_OK)
-		prn_state = PRN_OPEN;
+	prn_state = PRN_OPEN;
+	if (f_size(&prn_fil)) {	// an earlier print's text: a blank line between
+		prn_buf[prn_len++] = '\r';
+		prn_buf[prn_len++] = '\n';
+	}
 }
 
 static void prn_flush(void)
