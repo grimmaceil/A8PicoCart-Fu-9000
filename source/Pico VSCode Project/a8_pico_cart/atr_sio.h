@@ -33,9 +33,55 @@ typedef struct {
 	void *ctx;
 } atr_disk_t;
 
-// Sector count of an ATR, from its header's sector size and its image size
-// (the file size less the 16-byte header).
+// How a 256-byte-sector image stores sectors 1-3 (the Atari always sees 128
+// bytes of each). The names and the rules are the atari800 emulator's
+// (src/sio.c, SIO_Mount and SeekSector):
+// - logical: 3 x 128 bytes, then sector 4. The standard, 720 sectors =
+//   183936 bytes.
+// - physical: each in a 256-byte slot like any other sector, its data in the
+//   slot's first 128 bytes. 720 sectors = 184320 bytes.
+// - SIO2PC: 3 x 128 bytes, then 384 unused bytes, then sector 4. Also 184320.
+// An image is logical unless its size is a whole number of 256-byte sectors.
+// It's then physical if any of its bytes $180-$2FF isn't zero (physical has
+// sector 3 there, SIO2PC the unused bytes), else SIO2PC.
+enum { ATR_BOOT_LOGICAL, ATR_BOOT_PHYSICAL, ATR_BOOT_SIO2PC };
+
+// Where an image file's sectors are
+typedef struct {
+	uint32_t data_offset;	// of sector 1 in the file: 16 (ATR header) or 0 (XFD)
+	uint16_t sector_size;	// 128, 256 or 512
+	uint32_t num_sectors;
+	uint8_t boot_layout;	// ATR_BOOT_*
+	bool write_protected;	// by the ATR header
+} atr_geometry_t;
+
+#define ATR_HEADER_SIZE	16
+#define ATR_PAD_OFFSET	0x180	// in the image: the bytes that tell physical
+#define ATR_PAD_SIZE	0x180	// from SIO2PC (atr_set_boot_layout)
+
+// True if a 256-byte-sector image has 768 bytes for sectors 1-3 (physical or
+// SIO2PC), by its size (without the header).
+bool atr_padded_boot(uint16_t sector_size, uint32_t image_bytes);
+
+// Sector count of an image, from its sector size and its size without the
+// header.
 uint32_t atr_num_sectors(uint16_t sector_size, uint32_t image_bytes);
+
+// Geometry from an ATR file's 16-byte header and the file's size; false if
+// it isn't an ATR. If g->boot_layout isn't ATR_BOOT_LOGICAL on return, read
+// the image's bytes ATR_PAD_OFFSET.. and call atr_set_boot_layout.
+bool atr_header_geometry(const uint8_t hdr[ATR_HEADER_SIZE], uint32_t file_bytes, atr_geometry_t *g);
+
+// Geometry of an XFD file (a raw image: no header) from its size; false if
+// the size fits no disk.
+bool atr_xfd_geometry(uint32_t file_bytes, atr_geometry_t *g);
+
+// Physical or SIO2PC, for an image with padded boot sectors: pad is its
+// ATR_PAD_SIZE bytes at ATR_PAD_OFFSET.
+void atr_set_boot_layout(atr_geometry_t *g, const uint8_t *pad);
+
+// File offset of one 128-byte page of a sector (sector from 1).
+uint32_t atr_sector_offset(const atr_geometry_t *g, uint32_t sector, uint8_t page);
 
 // Bytes in one sector: 128 for sectors 1-3, else the image's sector size.
 uint16_t atr_sector_bytes(const atr_disk_t *d, uint32_t sector);
