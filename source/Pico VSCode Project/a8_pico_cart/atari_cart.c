@@ -1162,8 +1162,10 @@ void __not_in_flash_func(measure_bus_timing)(uint32_t settle_ms)
 }
 
 /*
- Test builds: a status line on the menu's credits line, in the 22 blank
- characters before "Electrotrains 2023". Until the first command, the bus
+ A status line for the menu, written into the boot ROM's 22 blank characters
+ before "Electrotrains 2023" (diag_text; the menu shows them, as they were
+ when it started, on row 4 while its '?' key has the diagnostics on). Until
+ the first command, the bus
  measurement, e.g.
      R37/35-43 139 e37 t200
  R = 400/800 (RASTIME) timing, X = XL/XE (PHI2) timing; then pin S low time
@@ -1195,7 +1197,7 @@ static uint8_t atascii_to_internal(char c)
 static void show_status_in_menu(void)
 {
 	static const char credit[] = "Electrotrains 2023";
-	static int at = -1;		// where the 22 blank characters start in boot_rom
+	static int at = -1;		// where the 22 blank characters (diag_text) start in boot_rom
 	const size_t gap = 22, len = sizeof(credit) - 1;
 	if (at < 0) {
 		for (size_t i = gap; at < 0 && i + len <= sizeof(boot_rom); i++) {

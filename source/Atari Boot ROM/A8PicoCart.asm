@@ -104,6 +104,8 @@ WFC_HASP = $6F2				; 1: write WFC_PARAM to $D500 with each send
 WFC_SEQ = $6F3				; this command's sequence number (never 0)
 WFC_TRY = $6F4				; 0 = first send, then re-sends
 WFC_RESENDS = $6F5			; re-sends since the menu started
+scan_map = $580				; the bus timing scan's map (do_bus_scan), 40 screen codes, for show_diag
+diag_banner = $5A8			; the cartridge's banner as it was when the menu started, 22 screen codes
 
 PMBuffer = $800
 Player0Data = $A00
@@ -135,6 +137,7 @@ text_out_ptr	= $96	// word
 text_out_len	= $98
 basic_on	= $99	// BASIC for disk images, as the cartridge keeps it (CART_CMD_BASIC): 1 = on
 option_was	= $9a	// CONSOL's OPTION bit a frame ago (check_option): 4 = up, 0 = held
+diag_on		= $9f	// the timing and diagnostic lines (key ?, show_diag): 1 = shown, 0 = hidden
 
 ; XEX loader stuff from Jon Halliday/FJC
 LoaderAddress	equ $700
@@ -342,6 +345,11 @@ main_loop
 	jsr check_option
 	jsr GetKey
 	beq check_joystick
+	cmp #'?' ; the timing and diagnostic lines, shown or hidden
+	bne _nq
+	jsr toggle_diag
+	jmp main_loop
+_nq
 	cmp #$1C ; cur up
 	beq _up
 	cmp #'-'
@@ -1029,9 +1037,18 @@ NoKey
 	mva #(.len menu_text4) text_out_len
 	jsr output_text_internal
 	inc text_out_y
-	mwa #menu_text5 text_out_ptr
-	mva #(.len menu_text5) text_out_len
+	mva #22 text_out_x
+	mwa #credit_text text_out_ptr
+	mva #(.len credit_text) text_out_len
 	jsr output_text_internal
+	ldx #21			; the cartridge's banner as it is now: the bus measurement
+@	lda diag_text,x		; at power-on, the command log after RESET (it changes
+	sta diag_banner,x	; with every command)
+	dex
+	bpl @-
+	mva #0 diag_on		; the menu starts quiet: row 4's left part is the name
+	jsr show_diag
+	mva #0 text_out_x
 	mva #23 text_out_y
 	mwa #menu_text_bottom text_out_ptr
 	mva #(.len menu_text_bottom) text_out_len
@@ -1186,7 +1203,9 @@ endoftext
  IRQs and NMIs off) reads a pattern from $D5A0-$D5AF and from $BF00-$BF0F
  and writes each byte back ($D5B0+i, $D5C0+i), so the cartridge sees what
  the 6502 got. It stops when $D5D0 reads $A5, and the cartridge's map of the
- scan ($D560, 40 characters) goes on row 22. On an XL/XE it ends at once.
+ scan ($D560, 40 characters) is kept in scan_map, as screen codes, for row 22
+ (show_diag: the menu's later commands use the window). On an XL/XE it ends
+ at once.
 */
 .proc	do_bus_scan
 	ldy #.len[ScanLoopCode]
@@ -1203,12 +1222,51 @@ endoftext
 	lda #$40		; the OS's VBI back on
 	sta NMIEN
 	cli
+	ldy #39
+@	lda $D560,y
+	beq keep		; (0: blank)
+	cmp #96			; ASCII to screen codes, as output_text
+	bcs keep
+	sec
+	sbc #32
+keep	sta scan_map,y
+	dey
+	bpl @-
+	jmp show_diag
+	.endp
+
+/*
+ The timing and diagnostic lines: the cartridge's banner (the bus measurement
+ or the command log: it writes the 22 characters of diag_text in this ROM;
+ diag_banner is what was there when the menu started) on row 4, left of the
+ credit, and the bus timing scan's map on row 22. They are hidden until '?'
+ is pressed, and '?' hides them again; hidden, row 4 has the fork's name
+ (menu_text5) and row 22 is blank. The menu starts with them hidden
+ (display_boot_screen), after RESET too.
+*/
+.proc	toggle_diag
+	lda diag_on
+	eor #1
+	sta diag_on
+	jmp show_diag
+	.endp
+
+.proc	show_diag
 	mva #0 text_out_x
-	mva #22 text_out_y
-	mwa #$D560 text_out_ptr
+	mva #4 text_out_y
+	mva #22 text_out_len
+	lda diag_on
+	bne shown
+	mwa #menu_text5 text_out_ptr
+	jsr output_text_internal
+	mwa #blank_text text_out_ptr
+	jmp row22
+shown	mwa #diag_banner text_out_ptr
+	jsr output_text_internal
+	mwa #scan_map text_out_ptr
+row22	mva #22 text_out_y
 	mva #40 text_out_len
-	jsr output_text
-	rts
+	jmp output_text_internal
 	.endp
 
 ; position independent: copied to RAM
@@ -1396,8 +1454,23 @@ Loop
 	.local menu_text4
 	.byte "/_/ \_\___/_| |_\__\_/\___\__,_|_|  \__|"
 	.endl
+; row 4: the fork's name in inverse on the left (22 characters), the credit
+; on the right. Between them in this ROM, not on the screen: the 22 blanks
+; the cartridge writes its diagnostic banner over (it looks for the 22
+; characters before the first "Electrotrains 2023"); show_diag puts the
+; banner as it was at the menu's start in the name's place while '?' has the
+; diagnostics on
 	.local menu_text5
-	.byte "                      Electrotrains 2023"
+	.byte " "+$80,"F"+$80,"u"+$80," "+$80,"9"+$80,"0"+$80,"0"+$80,"0"+$80," "+$80,"             "
+	.endl
+	.local diag_text
+	.byte "                      "
+	.endl
+	.local credit_text
+	.byte "Electrotrains 2023"
+	.endl
+	.local blank_text
+:40	.byte 0
 	.endl
 	.local menu_text_bottom
 	.byte 'Ret=Sel </>=Drive B=Back X=Boot Esc=Find'
