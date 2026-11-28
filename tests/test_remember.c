@@ -1,0 +1,397 @@
+// Host test for remember.c: the record Remember keeps in two flash sectors
+// (its bytes, its CRC, the newer of two, a write cut short, other versions,
+// paths that are too long), and what is written when (the other sector, the
+// next sequence number, nothing for a state that's already there).
+#include <stdio.h>
+#include <string.h>
+#include "remember.h"
+
+static int fails;
+#define CHECK(cond) do { if (!(cond)) { printf("FAIL line %d: %s\n", __LINE__, #cond); fails++; } } while (0)
+
+// the two flash sectors, erased
+static uint8_t flash[REMEMBER_SECTORS][REMEMBER_SECTOR_SIZE];
+static int erases[REMEMBER_SECTORS];
+
+static void flash_erase_all(void)
+{
+	memset(flash, 0xFF, sizeof(flash));
+	erases[0] = erases[1] = 0;
+}
+
+// as the firmware's write: erase the sector, program the record's pages;
+// cut: only the first cut bytes get programmed (power lost), -1 = all
+static void flash_write(int sector, const uint8_t *record, int cut)
+{
+	memset(flash[sector], 0xFF, REMEMBER_SECTOR_SIZE);
+	erases[sector]++;
+	memcpy(flash[sector], record, cut < 0 ? REMEMBER_PROGRAM_SIZE : (size_t)cut);
+}
+
+// the firmware's "remember this": plan, and write if there's something to
+static int store(const remember_state_t *want)
+{
+	uint8_t record[REMEMBER_PROGRAM_SIZE];
+	int sector = remember_plan(flash[0], flash[1], want, record);
+	if (sector >= 0)
+		flash_write(sector, record, -1);
+	return sector;
+}
+
+static remember_state_t state_of(bool remember, bool basic, int kind, const char *item, int drives, ...)
+{
+	remember_state_t s;
+	memset(&s, 0, sizeof(s));
+	s.remember = remember;
+	s.basic = basic;
+	s.kind = (uint8_t)kind;
+	strcpy(s.item, item);
+	const char *names[DRIVE_LIST_MAX] = { "/GAMES/DISK1.ATR", "/GAMES/DISK2.ATR", "/D3.XFD", "/A/B/C/DISK4.ATR" };
+	for (int i = 0; i < drives; i++)
+		strcpy(s.drives.path[i], names[i]);
+	s.drives.count = drives;
+	return s;
+}
+
+static bool same_state(const remember_state_t *a, const remember_state_t *b)
+{
+	if (a->remember != b->remember || a->basic != b->basic || a->kind != b->kind ||
+			strcmp(a->item, b->item) || a->drives.count != b->drives.count)
+		return false;
+	for (int i = 0; i < a->drives.count; i++)
+		if (strcmp(a->drives.path[i], b->drives.path[i]))
+			return false;
+	return true;
+}
+
+static uint32_t le32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+
+static void put_crc(uint8_t *rec)
+{
+	uint32_t c = remember_crc32(rec, REMEMBER_RECORD_SIZE - 4);
+	for (int i = 0; i < 4; i++)
+		rec[REMEMBER_RECORD_SIZE - 4 + i] = (uint8_t)(c >> (8 * i));
+}
+
+int main(void)
+{
+	uint8_t rec[REMEMBER_PROGRAM_SIZE], rec2[REMEMBER_PROGRAM_SIZE];
+	remember_state_t s, got;
+	uint32_t seq;
+
+	// the CRC is the usual CRC-32
+	CHECK(remember_crc32((const uint8_t *)"123456789", 9) == 0xCBF43926u);
+	CHECK(remember_crc32((const uint8_t *)"", 0) == 0);
+
+	// ---- the record's bytes ----
+	s = state_of(true, true, REMEMBER_DISKS, "/GAMES/DISK2.ATR", 2);
+	memset(rec, 0x55, sizeof(rec));
+	CHECK(remember_encode(&s, 0x01020304, rec));
+	CHECK(memcmp(rec, "A8RM", 4) == 0);
+	CHECK(rec[4] == REMEMBER_VERSION && rec[5] == 0);
+	CHECK(rec[6] == (REMEMBER_RECORD_SIZE & 0xFF) && rec[7] == REMEMBER_RECORD_SIZE >> 8);
+	CHECK(le32(rec + 8) == 0x01020304);
+	CHECK(rec[12] == 3);	// Remember, BASIC
+	CHECK(rec[13] == REMEMBER_DISKS);
+	CHECK(rec[14] == 2 && rec[15] == 0);
+	CHECK(strcmp((char *)rec + 16, "/GAMES/DISK2.ATR") == 0);
+	CHECK(strcmp((char *)rec + 272, "/GAMES/DISK1.ATR") == 0);
+	CHECK(strcmp((char *)rec + 272 + 256, "/GAMES/DISK2.ATR") == 0);
+	CHECK(le32(rec + 1296) == remember_crc32(rec, 1296));
+	// paths are padded with NULs, the drives not in the list are empty, and
+	// the rest of the last page is $FF (flash left as erased)
+	for (int i = 16 + 16; i < 272; i++)
+		if (rec[i]) { CHECK(!"item not NUL-padded"); break; }
+	for (int i = 272 + 2 * 256; i < 1296; i++)
+		if (rec[i]) { CHECK(!"unused drives not empty"); break; }
+	for (int i = REMEMBER_RECORD_SIZE; i < REMEMBER_PROGRAM_SIZE; i++)
+		if (rec[i] != 0xFF) { CHECK(!"not $FF after the record"); break; }
+	CHECK(REMEMBER_PROGRAM_SIZE % 256 == 0 && REMEMBER_PROGRAM_SIZE >= REMEMBER_RECORD_SIZE &&
+		REMEMBER_PROGRAM_SIZE <= REMEMBER_SECTOR_SIZE);
+	// and back
+	memset(&got, 0xEE, sizeof(got));
+	seq = 0;
+	CHECK(remember_decode(rec, &got, &seq));
+	CHECK(seq == 0x01020304 && same_state(&got, &s));
+	// what's left in the state's unused bytes doesn't change the record
+	remember_state_t dirty = s;
+	strcpy(dirty.item + 100, "old text");
+	strcpy(dirty.drives.path[1] + 200, "old");
+	strcpy(dirty.drives.path[3], "/GONE.ATR");	// (not in the list: count is 2)
+	CHECK(remember_encode(&dirty, 0x01020304, rec2) && memcmp(rec, rec2, sizeof(rec)) == 0);
+
+	// every kind, with and without BASIC and drives
+	for (int kind = REMEMBER_NOTHING; kind <= REMEMBER_DISKS; kind++)
+		for (int drives = 0; drives <= DRIVE_LIST_MAX; drives++)
+			for (int basic = 0; basic < 2; basic++) {
+				s = state_of(true, basic, kind, kind >= REMEMBER_CART ? "/A/GAME.XEX" : "", drives);
+				CHECK(remember_encode(&s, 7 + kind, rec));
+				memset(&got, 0xEE, sizeof(got));
+				CHECK(remember_decode(rec, &got, &seq) && seq == 7u + kind && same_state(&got, &s));
+			}
+
+	// Remember off: the record holds nothing else, whatever the state has
+	s = state_of(false, true, REMEMBER_CART, "/GAMES/PACMAN.CAR", 3);
+	CHECK(remember_encode(&s, 9, rec));
+	CHECK(rec[12] == 0 && rec[13] == REMEMBER_NOTHING && rec[14] == 0 && rec[16] == 0 && rec[272] == 0);
+	CHECK(remember_decode(rec, &got, &seq));
+	remember_state_t off = state_of(false, false, REMEMBER_NOTHING, "", 0);
+	CHECK(same_state(&got, &off));
+
+	// ---- what can't be a record ----
+	// the longest path fits; one without its NUL doesn't
+	s = state_of(true, false, REMEMBER_CART, "", 1);
+	memset(s.item, 'x', REMEMBER_PATH_MAX - 1);
+	s.item[0] = '/';
+	memset(s.drives.path[0], 'y', DRIVE_PATH_MAX - 1);
+	CHECK(remember_encode(&s, 1, rec) && remember_decode(rec, &got, &seq) && same_state(&got, &s));
+	CHECK(strlen(got.item) == REMEMBER_PATH_MAX - 1);
+	memset(rec2, 0x11, sizeof(rec2));
+	s.item[REMEMBER_PATH_MAX - 1] = 'x';
+	CHECK(!remember_encode(&s, 1, rec2) && rec2[0] == 0x11 && rec2[REMEMBER_PROGRAM_SIZE - 1] == 0x11);
+	s.item[REMEMBER_PATH_MAX - 1] = 0;
+	s.drives.path[0][DRIVE_PATH_MAX - 1] = 'y';
+	CHECK(!remember_encode(&s, 1, rec2));
+	s = state_of(true, false, REMEMBER_CART, "/A.CAR", 0);
+	s.drives.count = DRIVE_LIST_MAX + 1;
+	CHECK(!remember_encode(&s, 1, rec2));
+	s.drives.count = -1;
+	CHECK(!remember_encode(&s, 1, rec2));
+	s.drives.count = 0;
+	s.kind = REMEMBER_DISKS + 1;
+	CHECK(!remember_encode(&s, 1, rec2));
+	flash_erase_all();
+	CHECK(remember_plan(flash[0], flash[1], &s, rec2) == -1);
+
+	// ---- what isn't a record ----
+	s = state_of(true, true, REMEMBER_XEX, "/GAMES/SCRAMBLE.XEX", 2);
+	CHECK(remember_encode(&s, 5, rec));
+	uint8_t sector[REMEMBER_SECTOR_SIZE];
+	memset(&got, 0xEE, sizeof(got));
+	remember_state_t untouched = got;
+	// erased flash, zeros
+	memset(sector, 0xFF, sizeof(sector));
+	CHECK(!remember_decode(sector, &got, &seq));
+	memset(sector, 0, sizeof(sector));
+	CHECK(!remember_decode(sector, &got, &seq));
+	CHECK(memcmp(&got, &untouched, sizeof(got)) == 0);	// (left alone)
+	// any one bit wrong
+	int accepted = 0;
+	for (int i = 0; i < REMEMBER_RECORD_SIZE; i++)
+		for (int bit = 0; bit < 8; bit++) {
+			memcpy(sector, rec, REMEMBER_PROGRAM_SIZE);
+			sector[i] ^= (uint8_t)(1 << bit);
+			accepted += remember_decode(sector, &got, &seq);
+		}
+	CHECK(accepted == 0);
+	// a write cut short: the first n bytes programmed over erased flash
+	accepted = 0;
+	for (int n = 0; n < REMEMBER_RECORD_SIZE; n++) {
+		memset(sector, 0xFF, sizeof(sector));
+		memcpy(sector, rec, (size_t)n);
+		accepted += remember_decode(sector, &got, &seq);
+	}
+	CHECK(accepted == 0);
+	memcpy(sector, rec, REMEMBER_PROGRAM_SIZE);
+	CHECK(remember_decode(sector, &got, &seq));
+	// an erase cut short: some bytes already $FF
+	accepted = 0;
+	for (int n = 1; n <= REMEMBER_RECORD_SIZE; n++) {
+		memcpy(sector, rec, REMEMBER_PROGRAM_SIZE);
+		memset(sector + REMEMBER_RECORD_SIZE - n, 0xFF, (size_t)n);
+		accepted += remember_decode(sector, &got, &seq);
+	}
+	CHECK(accepted == 0);
+	// another version, another length, another magic: not ours even with a
+	// CRC that's right
+	memcpy(sector, rec, REMEMBER_PROGRAM_SIZE);
+	sector[4] = REMEMBER_VERSION + 1;
+	put_crc(sector);
+	CHECK(!remember_decode(sector, &got, &seq));
+	sector[4] = 0;
+	put_crc(sector);
+	CHECK(!remember_decode(sector, &got, &seq));
+	memcpy(sector, rec, REMEMBER_PROGRAM_SIZE);
+	sector[6]++;
+	put_crc(sector);
+	CHECK(!remember_decode(sector, &got, &seq));
+	memcpy(sector, rec, REMEMBER_PROGRAM_SIZE);
+	sector[0] = 'B';
+	put_crc(sector);
+	CHECK(!remember_decode(sector, &got, &seq));
+	// ... nor with contents that make no sense: a kind or a drive count we
+	// don't have, a path that fills its field
+	memcpy(sector, rec, REMEMBER_PROGRAM_SIZE);
+	sector[13] = REMEMBER_DISKS + 1;
+	put_crc(sector);
+	CHECK(!remember_decode(sector, &got, &seq));
+	memcpy(sector, rec, REMEMBER_PROGRAM_SIZE);
+	sector[14] = DRIVE_LIST_MAX + 1;
+	put_crc(sector);
+	CHECK(!remember_decode(sector, &got, &seq));
+	memcpy(sector, rec, REMEMBER_PROGRAM_SIZE);
+	memset(sector + 16, 'x', 256);
+	put_crc(sector);
+	CHECK(!remember_decode(sector, &got, &seq));
+	memcpy(sector, rec, REMEMBER_PROGRAM_SIZE);
+	memset(sector + 272 + 256, 'x', 256);	// D2:'s
+	put_crc(sector);
+	CHECK(!remember_decode(sector, &got, &seq));
+	// (flag bits we don't know are ignored: a later version 1 may add one)
+	memcpy(sector, rec, REMEMBER_PROGRAM_SIZE);
+	sector[12] |= 0x80;
+	put_crc(sector);
+	CHECK(remember_decode(sector, &got, &seq) && same_state(&got, &s));
+
+	// ---- the newer of two ----
+	remember_state_t a = state_of(true, false, REMEMBER_CART, "/OLD.CAR", 0);
+	remember_state_t b = state_of(true, true, REMEMBER_XEX, "/NEW.XEX", 1);
+	flash_erase_all();
+	memset(&got, 0xEE, sizeof(got));
+	seq = 99;
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == -1);
+	CHECK(seq == 0 && same_state(&got, &off));	// nothing there: Remember off, BASIC off
+	CHECK(remember_newest(flash[0], flash[1], NULL, NULL) == -1);
+	CHECK(remember_encode(&a, 10, rec) && remember_encode(&b, 11, rec2));
+	flash_write(0, rec, -1);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 0 && seq == 10 && same_state(&got, &a));
+	flash_write(1, rec2, -1);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 1 && seq == 11 && same_state(&got, &b));
+	CHECK(remember_newest(flash[1], flash[0], &got, &seq) == 0 && seq == 11 && same_state(&got, &b));
+	CHECK(remember_newest(flash[0], flash[1], NULL, NULL) == 1);
+	// only the second sector valid
+	memset(flash[0], 0xFF, REMEMBER_SECTOR_SIZE);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 1 && seq == 11);
+	// the newer one damaged: the older one counts
+	flash_write(0, rec, -1);
+	flash[1][700] ^= 1;
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 0 && seq == 10 && same_state(&got, &a));
+	// the sequence number wraps: 0 comes after $FFFFFFFF
+	CHECK(remember_encode(&a, 0xFFFFFFFFu, rec) && remember_encode(&b, 0, rec2));
+	flash_write(0, rec, -1);
+	flash_write(1, rec2, -1);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 1 && seq == 0 && same_state(&got, &b));
+	CHECK(remember_encode(&a, 1, rec));
+	flash_write(0, rec, -1);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 0 && seq == 1 && same_state(&got, &a));
+
+	// ---- what is written when ----
+	flash_erase_all();
+	// nothing remembered, and nothing to remember: no write
+	CHECK(store(&off) == -1);
+	s = state_of(false, true, REMEMBER_CART, "/A.CAR", 2);	// (off: the rest doesn't count)
+	CHECK(store(&s) == -1);
+	CHECK(erases[0] == 0 && erases[1] == 0);
+	// R: on, nothing started yet. The first record goes to the first sector
+	remember_state_t on = state_of(true, false, REMEMBER_NOTHING, "", 0);
+	CHECK(store(&on) == 0);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 0 && seq == 1 && same_state(&got, &on));
+	// the same again: nothing
+	CHECK(store(&on) == -1);
+	// each new state goes to the other sector with the next number
+	remember_state_t cart = state_of(true, false, REMEMBER_CART, "/GAMES/PACMAN.CAR", 0);
+	CHECK(store(&cart) == 1);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 1 && seq == 2 && same_state(&got, &cart));
+	CHECK(store(&cart) == -1);	// the same game every day: no erase
+	CHECK(store(&cart) == -1);
+	remember_state_t basic = cart;
+	basic.basic = true;	// OPTION tapped
+	CHECK(store(&basic) == 0);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 0 && seq == 3 && same_state(&got, &basic));
+	remember_state_t drv = basic;	// '>' pressed
+	strcpy(drv.drives.path[0], "/GAMES/ALICE1.ATR");
+	drv.drives.count = 1;
+	CHECK(store(&drv) == 1);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 1 && seq == 4 && same_state(&got, &drv));
+	remember_state_t drv2 = drv;	// the same list with another image in it
+	strcpy(drv2.drives.path[0], "/GAMES/ALICE2.ATR");
+	CHECK(store(&drv2) == 0);
+	// a path that differs only in case is another state (the file system
+	// doesn't care, but what's stored is what the menu had)
+	remember_state_t lower = drv2;
+	strcpy(lower.drives.path[0], "/GAMES/alice2.ATR");
+	CHECK(store(&lower) == 1);
+	CHECK(store(&lower) == -1);
+	CHECK(erases[0] == 3 && erases[1] == 3);
+	// R again: off. One more write, then none
+	CHECK(store(&off) == 0);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 0 && seq == 7 && same_state(&got, &off));
+	CHECK(store(&off) == -1);
+	CHECK(store(&s) == -1);
+
+	// a damaged newest record is written over, not the good one
+	flash_erase_all();
+	CHECK(store(&cart) == 0 && store(&basic) == 1);
+	flash[1][20] ^= 4;
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 0 && same_state(&got, &cart));
+	CHECK(store(&cart) == -1);	// (what's there is what's wanted)
+	CHECK(store(&drv) == 1);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 1 && seq == 2 && same_state(&got, &drv));
+	// only the second sector valid: the next record goes to the first
+	flash_erase_all();
+	CHECK(remember_encode(&cart, 40, rec));
+	flash_write(1, rec, -1);
+	CHECK(store(&basic) == 0);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 0 && seq == 41 && same_state(&got, &basic));
+	// a record of a version we don't know in both sectors: Remember is off,
+	// and switching it on writes over the first
+	for (int n = 0; n < 2; n++) {
+		CHECK(remember_encode(&cart, 50 + (uint32_t)n, rec));
+		rec[4] = REMEMBER_VERSION + 1;
+		put_crc(rec);
+		flash_write(n, rec, -1);
+	}
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == -1 && same_state(&got, &off));
+	CHECK(store(&off) == -1);
+	CHECK(store(&on) == 0);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 0 && seq == 1 && same_state(&got, &on));
+
+	// power lost at any point of a write: the state afterwards is the old
+	// one or the new one, never anything else, and the next write works
+	for (int cut = 0; cut <= REMEMBER_RECORD_SIZE; cut += 1) {
+		flash_erase_all();
+		CHECK(store(&cart) == 0 && store(&basic) == 1);	// old state: basic, in sector 1
+		int sector_n = remember_plan(flash[0], flash[1], &drv, rec);
+		if (sector_n != 0) { CHECK(!"plan: the other sector"); break; }
+		flash_write(0, rec, cut);
+		int newest = remember_newest(flash[0], flash[1], &got, &seq);
+		bool ok = cut < REMEMBER_RECORD_SIZE ? (newest == 1 && seq == 2 && same_state(&got, &basic))
+			: (newest == 0 && seq == 3 && same_state(&got, &drv));
+		if (!ok) { printf("FAIL: write cut at %d bytes: newest %d seq %u\n", cut, newest, (unsigned)seq); fails++; break; }
+		if (store(&drv) != (cut < REMEMBER_RECORD_SIZE ? 0 : -1) ||
+				remember_newest(flash[0], flash[1], &got, &seq) != 0 || seq != 3 || !same_state(&got, &drv)) {
+			printf("FAIL: the write after one cut at %d bytes\n", cut);
+			fails++;
+			break;
+		}
+	}
+
+	// ---- paths ----
+	char folder[REMEMBER_PATH_MAX];
+	CHECK(strcmp(remember_base("/GAMES/PACMAN.CAR"), "PACMAN.CAR") == 0);
+	CHECK(strcmp(remember_base("/PACMAN.CAR"), "PACMAN.CAR") == 0);
+	CHECK(strcmp(remember_base("PACMAN.CAR"), "PACMAN.CAR") == 0);
+	CHECK(strcmp(remember_base(""), "") == 0);
+	CHECK(strcmp(remember_base("/A/B/"), "") == 0);
+	remember_folder("/GAMES/PACMAN.CAR", folder);
+	CHECK(strcmp(folder, "/GAMES") == 0);
+	remember_folder("/A/B/C/DISK4.ATR", folder);
+	CHECK(strcmp(folder, "/A/B/C") == 0);
+	remember_folder("/PACMAN.CAR", folder);	// the root is "" (the menu's curPath)
+	CHECK(strcmp(folder, "") == 0);
+	remember_folder("PACMAN.CAR", folder);
+	CHECK(strcmp(folder, "") == 0);
+	remember_folder("", folder);
+	CHECK(strcmp(folder, "") == 0);
+	char longp[REMEMBER_PATH_MAX];
+	memset(longp, 'd', sizeof(longp));
+	longp[0] = '/';
+	longp[240] = '/';
+	longp[REMEMBER_PATH_MAX - 1] = 0;
+	memset(folder, '#', sizeof(folder));
+	remember_folder(longp, folder);
+	CHECK(strlen(folder) == 240 && folder[0] == '/' && folder[239] == 'd');
+
+	printf("test_remember: %s\n", fails ? "FAILED" : "all passed");
+	return fails != 0;
+}

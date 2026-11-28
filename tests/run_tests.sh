@@ -29,4 +29,7 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_basic_rom.c" "$FW/basic_r
 "$OUT/test_basic_rom"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_menu_names.c" "$FW/menu_names.c" -o "$OUT/test_menu_names"
 "$OUT/test_menu_names"
+# Remember's record in its two flash sectors
+gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_remember.c" "$FW/remember.c" -o "$OUT/test_remember"
+"$OUT/test_remember"
 rm -rf "$OUT"
