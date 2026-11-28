@@ -47,6 +47,17 @@ an 800 must start the cart's /BASIC-ROM image if the model has one, else boot
 the test disk as with BASIC off. The "menu X" runs press X (boot with no
 cartridge image): ATR mode must start with no drives, so no D1: command
 comes through the trap, with BASIC as the switch says.
+The "menu diagnostics key" run: the menu must start quiet (row 4 has the
+fork's name left of the credit, row 22 is blank), show the cartridge's banner
+on row 4 and the bus timing scan's map on row 22 at '?', and hide them again
+at the next '?'; the banner must be the one the ROM had when the menu
+started (the model blanks it at the first command, as the firmware changes
+it), and the map the one the scan left, though a whole name fetched since
+has gone over it in the window. Then RETURN boots the test disk.
+The "write-protected" runs: an image whose ATR header has the write-protect
+flag (byte 15 bit 0) must be read-only, as on the cart: its status has bit 3,
+its writes are answered $90 and their data isn't on the disk, and its reads
+work; the other drive's image, without the flag, is still written.
 The "corrupted" runs spoil a byte of one sector's data in the model, on its way to the 6502
 or from it, once or every time: the trap's sums must catch it, and the data
 be sent again or the command end with $8F. --games
@@ -326,6 +337,131 @@ def names_cmds(rom, d):
 
 def screen_codes(text, inverse=False):
     return bytes((c - 32 if c < 96 else c) | (0x80 if inverse else 0) for c in text.encode('ascii'))
+
+
+# the diagnostics run: the banner as the firmware writes it at power-on (22
+# characters), a name whose whole form reaches over the scan's map in the
+# window ($D560-$D587), and the '?' key (SHIFT and /)
+BANNER = 'R37/25-44 138 e37 t200'
+CREDIT = 'Electrotrains 2023'
+MAP_NAME = 'A name long enough to go over the map of the bus timing scan in the window, ' * 2 + 'Disk 1.atr'
+MAP_SHORT = 'A name long enough to g~k 1.atr'
+KEY_DIAG = 0x66
+
+
+def banner_rom(rom, d):
+    """A copy of the ROM with BANNER where the firmware writes its banner
+    (show_status_in_menu): the 22 characters before the first "Electrotrains
+    2023", which must be blank in the ROM as built. (The model blanks them
+    at the menu's first command: the menu must show the banner as it was
+    when it started, as the firmware changes it with every command.)"""
+    os.makedirs(d, exist_ok=True)
+    data = bytearray(open(rom, 'rb').read())
+    at = run_altirra.banner_offset(rom)
+    assert at >= 0 and data[at:at + 22] == bytes(22), 'no 22 blanks before the credit in the ROM'
+    data[at:at + 22] = screen_codes(BANNER.ljust(22))
+    out = os.path.join(d, 'banner.rom')
+    open(out, 'wb').write(data)
+    shutil.copy(os.path.splitext(rom)[0] + '.lab', os.path.splitext(out)[0] + '.lab')
+    return out
+
+
+def diag_cmds(rom, d):
+    """The diagnostics run: once the whole name has been fetched (the model's
+    $D5E0), the screen is saved (quiet.bin) and '?' pressed; with the
+    diagnostics on (diag_on), saved again (shown.bin) and '?' pressed; with
+    them off, saved (hidden.bin) and RETURN pressed. The harness's step is in
+    STEP_BYTE."""
+    lab = rom_labels(rom)
+    at = lambda step, cond: 'pc=$%04X and db($%04X)=%d and %s' % (lab['START.MAIN_LOOP'], STEP_BYTE, step, cond)
+    save = lambda name, key, step: '.writemem %s %04X L3C0; f 2fc L1 %02X; f %04X L1 %02X' % (
+        os.path.join(d, name), SCREEN, key, STEP_BYTE, step)
+    return ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO'],
+            'bx -n "%s" "%s"' % (at(0, 'db($D5E0)>=1'), save('quiet.bin', KEY_DIAG, 1)),
+            'bx -n "%s" "%s"' % (at(1, 'db($%02X)=1' % lab['DIAG_ON']), save('shown.bin', KEY_DIAG, 2)),
+            'bx -n "%s" "%s"' % (at(2, 'db($%02X)=0' % lab['DIAG_ON']), save('hidden.bin', 0x0C, 3))]
+
+
+def check_diag(r, d):
+    p = []
+    cmds = menu_commands(r['log'])
+    # a whole name fetched (after the scan: the trace's first line is its
+    # command, see check_basic_menu), then open and mount
+    want = [0x06, 0x00, 0x24]
+    it = iter(cmds[1:])
+    if not all(any(c == w for c in it) for w in want):
+        p.append('menu commands %s: want, in this order, %s' % (' '.join('$%02X' % c for c in cmds),
+                                                             ' '.join('$%02X' % c for c in want)))
+    credit = screen_codes(CREDIT)
+    quiet = (screen_codes(' Fu 9000 ', True) + bytes(13) + credit, bytes(40))
+    shown = (screen_codes(BANNER) + credit, screen_codes(run_altirra.SCAN_MAP))
+    first = None
+    for name, what, (row4, row22) in (('quiet.bin', 'at the start', quiet), ('shown.bin', 'after ?', shown),
+                                      ('hidden.bin', 'after ? again', quiet)):
+        path = os.path.join(d, name)
+        if not os.path.exists(path):
+            p.append('%s not written' % name)
+            continue
+        screen = open(path, 'rb').read()
+        for y, exp in ((4, row4), (22, row22)):
+            line = screen[y * 40:y * 40 + 40]
+            if line != exp:
+                p.append('row %d %s: %s, want %s' % (y, what, line.hex(' '), exp.hex(' ')))
+        # the logo and the help line are there, and stay as they are
+        first = first or screen
+        if screen[:160] != first[:160] or screen[920:] != first[920:] or not any(screen[:160]) or screen[920] < 0x80:
+            p.append('rows 0-3 or 23 %s: changed, or not the logo and the help line' % what)
+    return p
+
+
+def protected_copy(src, dst):
+    """A copy of an ATR with the header's write-protect flag set."""
+    data = bytearray(open(src, 'rb').read())
+    data[15] |= 1
+    open(dst, 'wb').write(data)
+    return dst
+
+
+def check_protected(r, d2):
+    """A test disk run with a write-protected image: D1:'s (one drive; d2
+    False) or D2:'s (two drives, D1:'s isn't; d2 True). The protected
+    drive's status byte 0 has bit 3 and its writes get $90; the test disk
+    reports each (code 3 or 13) and that the data isn't on the disk (5, 14;
+    D2:'s codes are $20 more), and nothing else: the reads work, and the
+    other drive is written."""
+    res = r['res']
+    if r['state'] != 'done' or res is None:
+        return ['did not finish (%s)' % r['state']]
+    p = []
+    codes = b'\x23\x25' if d2 else b'\x03\x05\x0d\x0e'
+    for n in (1, 2):
+        got = bytes(res[32 * n:32 * n + min(res[3 + n], 32)])
+        if res[3] != 2 or got != codes:
+            p.append('pass %d of %d: failure codes "%s", want "%s"' % (n, res[3], got.hex(' '), codes.hex(' ')))
+    if res[8] != (0 if d2 else 0x08):
+        p.append('D1: status byte 0: $%02X, want $%02X' % (res[8], 0 if d2 else 0x08))
+    if d2 and res[31] != 0x28:
+        p.append('D2: status byte 0: $%02X, want $28' % res[31])
+    prot = 0x32 if d2 else 0x31
+    count = mkatrtest.FORMATS['sd'][0]
+    refused = written = 0
+    for c in r['all_commands']:
+        if c[0] not in (0x31, 0x32):
+            continue
+        write = c[1] in (0x50, 0x57)
+        nak = c[0] == 0x31 and c[1] == 0x52 and c[2] in (0, count + 1)	# the disk tries these
+        want = 0x90 if write and c[0] == prot else (0x8B if nak else 1)
+        if c[3] != want:
+            p.append('device $%02X cmd $%02X sector %d -> $%02X, want $%02X' % (c + (want,)))
+        refused += write and c[0] == prot
+        written += write and c[0] != prot
+    # per pass: D1: is written twice, D2: once
+    if (refused, written) != ((2, 4) if d2 else (4, 0)):
+        p.append('%d writes to the protected drive, %d to the other: want %s' % (refused, written,
+                                                                                 '2, 4' if d2 else '4, 0'))
+    if r['missed']:
+        p.append('%d D1: commands went to the real SIO bus, past the trap' % r['missed'])
+    return p
 
 
 def check_names(r, d):
@@ -608,6 +744,22 @@ def main():
         for x in p:
             print('    ' + x)
         fails += bool(p)
+    # the menu's timing and diagnostic lines: hidden until '?', and hidden
+    # again at the next '?'
+    name = 'menu diagnostics key OS-B'
+    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+        path, ostype = oses['OS-B NTSC']
+        d = os.path.join(out, name.replace(' ', '_'))
+        rom = banner_rom(a.rom, d)
+        with menu_names(MAP_SHORT, MAP_NAME):
+            r = run_altirra.run(rom, path, ostype, disks['sd'], done=done, frames=5000, timeout=300, keep=d,
+                                menu=True, extra_cmds=diag_cmds(rom, d))
+        p = check_testdisk(r, 'sd', '48K') + check_diag(r, d)
+        print('%-28s %s  (menu commands %s; %d D1: commands)' % (name, 'PASS' if not p else 'FAIL',
+              ' '.join('$%02X' % c for c in menu_commands(r['log'])), len(r['commands'])))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
     # the menu's drive list is what ATR mode serves: two files, the test disk
     # the second; '>' on it, then on the first (the data disk), and RETURN on
     # the data disk: the test disk must boot as D1: and find the data disk in D2:
@@ -821,6 +973,32 @@ def main():
               % (name, 'PASS' if not p else 'FAIL', len(r['all_commands']), len(r['commands']),
                  sum(c[0] == 0x32 for c in r['all_commands']), sum(c[0] == 0x40 for c in r['all_commands']),
                  r['res'][30] if r['res'] else '?', r['swaps'], r['flips'], len(r['printer'])))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
+
+    # the ATR header's write-protect flag: on D1:'s image (one drive), and on
+    # D2:'s with D1:'s unprotected (the runs above: no flag, every write works)
+    wp_sd = protected_copy(sd, os.path.join(out, 'atrtest-sd-wp.atr'))
+    wp_two = v('wp-two', d2_size=256, d2_seed=mkatrtest.DATA_SEED)
+    wp_data = protected_copy(disks['data'], os.path.join(out, 'atrdata-dd-wp.atr'))
+    for name, osname, atr, atr2 in (
+            ('OS-B NTSC sd write-protected', 'OS-B NTSC', wp_sd, None),
+            ('OS-B NTSC sd two drives, D2: write-protected', 'OS-B NTSC', wp_two, wp_data),
+            ('800XL XL OS sd write-protected', 'XL OS', wp_sd, None)):
+        if osname not in oses or (a.only and a.only not in name):
+            continue
+        path, ostype = oses[osname]
+        d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
+        xl = ostype == 'xl'
+        r = run_altirra.run(a.rom, path, ostype, atr, mem='64K' if xl else '48K', done=done,
+                            frames=6000 if xl else 3000, timeout=300 if xl else 150, keep=d,
+                            hardware='800xl' if xl else '800', basic=xl, atr2=atr2)
+        p = check_protected(r, atr2 is not None)
+        print('%-48s %s  (%d commands through the trap; writes answered $90: %d; status byte 0: $%02X%s)'
+              % (name, 'PASS' if not p else 'FAIL', len(r['all_commands']),
+                 sum(c[1] in (0x50, 0x57) and c[3] == 0x90 for c in r['all_commands']),
+                 r['res'][8] if r['res'] else 0, ', D2: $%02X' % r['res'][31] if r['res'] and atr2 else ''))
         for x in p:
             print('    ' + x)
         fails += bool(p)

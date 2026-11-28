@@ -19,7 +19,13 @@
 // drive list's next drive if it isn't in the list, and REMOVE_DRIVE ($08)
 // takes the last drive out ($D501 = 1 if that changed the list, $D502 =
 // drives). BASIC ($09) is the BASIC switch: $D500 = 1 switches it over, 0
-// leaves it; $D501 = 1 if it's on (it starts as WANT = @WANT@). NO_CART ($FE,
+// leaves it; $D501 = 1 if it's on (it starts as WANT = @WANT@). BUS_SCAN
+// ($30) is done at once ($D5D0 = $A5), with a map of 40 characters at $D560
+// as a 400/800's firmware leaves it (scanmap; the model scans nothing). The
+// firmware's banner in the boot ROM (22 characters at ROM offset BANNERAT =
+// @BANNERAT@, if that isn't -1) is blanked at the menu's first command, as the
+// firmware replaces the bus measurement with the command log then.
+// NO_CART ($FE,
 // X=Boot) answers 3: ACTIVATE then starts ATR mode with no drives (pdrv = 0:
 // the trap takes only the printer). As in the firmware (mount_drives), the drive list is what ATR
 // mode then serves: D1: is the list's first file, D2: its second, and the
@@ -76,6 +82,11 @@
 //   - $31 (D1:) and, with two drives, $32 (D2:): the images disk.atr and
 //     disk2.atr (image 0 and 1; from the menu, in the drive list's order),
 //     commands as the firmware's atr_sio.c. The model has two drives at most.
+//     An image whose ATR header has the write-protect flag (byte 15 bit 0;
+//     disk.atr: @WPROT@, disk2.atr: @WPROT2@) is read-only, as in the firmware: its
+//     status byte 0 has bit 3, and a write ('P', 'W') to a sector it has, or
+//     a format, is answered $90 and changes nothing. The flag goes with the
+//     image when the drives are rotated.
 //   - the disk swap key (the firmware's atr_drives_command): a new D1:
 //     command with SELECT held (bit 1 of the AW_GO byte 0) when the last new
 //     D1: command didn't have it rotates the drives before the command is
@@ -134,6 +145,7 @@ Segment lname: { size: 224, init_pattern: [ 0 ] };	// NAMES: whole
 Segment sname2: { size: 32, init_pattern: [ $44, $49, $53, $4B, $32, $2E, $41, $54, $52, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] };
 Segment d1txt: { size: 4, init_pattern: [ $44, $31, $3A, 0 ] };
 Segment d2txt: { size: 4, init_pattern: [ $44, $32, $3A, 0 ] };
+Segment scanmap: { size: 40, init_pattern: [ @SCANMAP@ ] };
 Segment errtxt: { size: 16, init_pattern: [ $58, $4C, $20, $70, $61, $74, $68, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] };
 Segment disk: { size: @DISKSIZE@, source: "disk.atr", source_offset: 16 };
 Segment disk2: { size: @DISKSIZE2@, source: "disk2.atr", source_offset: 16 };
@@ -182,6 +194,7 @@ int fl_send;	// the sector it ends at
 int secsize;	// the image's geometry (select_image)
 int nsec;
 int stat0;
+int wprot;	// the image is write-protected (its ATR header's flag)
 int dstats;	// the command's DCB: DSTATS, DBYT, DBUF
 int nbytes;
 int dbuf;
@@ -367,10 +380,12 @@ function void select_image() {
 		secsize = @SECSIZE@;
 		nsec = @NSEC@;
 		stat0 = @STAT0@;
+		wprot = @WPROT@;
 	} else {
 		secsize = @SECSIZE2@;
 		nsec = @NSEC2@;
 		stat0 = @STAT02@;
+		wprot = @WPROT2@;
 	}
 }
 
@@ -480,6 +495,10 @@ function void do_command() {
 			status = $8B;
 			return;
 		}
+		if (wprot) {
+			status = $90;
+			return;
+		}
 		locate();
 		if (img == 0)
 			disk.copy(off, buf, 0, size);
@@ -488,7 +507,10 @@ function void do_command() {
 		busy = @WBUSY@;
 		status = 1;
 	} else if (cmd == $53) {
-		buf.write_byte(0, stat0);
+		if (wprot)
+			buf.write_byte(0, stat0 | 8);
+		else
+			buf.write_byte(0, stat0);
 		buf.write_byte(1, $FF);
 		buf.write_byte(2, $E0);
 		buf.write_byte(3, 0);
@@ -499,6 +521,10 @@ function void do_command() {
 	} else if (cmd == $4F) {
 		status = 1;
 	} else if (cmd == $21 || cmd == $22) {
+		if (wprot) {
+			status = $90;
+			return;
+		}
 		if (img == 0)
 			disk.fill(0, 0, @DISKSIZE@);
 		else
@@ -658,6 +684,8 @@ function void menu_command() {
 	int n;
 	c = d5.read_byte($DF);
 	n = d5.read_byte(0);			// the command's entry number
+	if (@BANNERAT@ >= 0)
+		rom.fill(@BANNERAT@, 0, 22);
 	if (c == $01 || c == $05) {		// read directory, search: the images
 		d5.write_byte(1, 0);
 		d5.write_byte(2, @NDRIVES@);
@@ -729,6 +757,7 @@ function void menu_command() {
 		d5.copy(2, errtxt, 0, 16);
 	} else if (c == $30) {			// bus timing scan: nothing to scan here, done at once
 		d5.write_byte(1, 0);
+		d5.copy($60, scanmap, 0, 40);
 		d5.write_byte($D0, $A5);
 	} else if (c == $FF) {
 		if (mounted) {			// no drives (X=Boot); the drive list; or the opened file as D1:

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Runs a disk image on an emulated 400/800 (Altirra) with a model of the
 A8PicoCart in 400/800 ATR mode (a8pc400.atdevice.in): the real boot ROM's
-6502 code against the real Atari OS ROMs, the cartridge side modelled.
+6502 code against the real Atari OS ROMs, the cartridge side modelled. An
+image with the ATR header's write-protect flag is read-only, as on the cart.
 
 Altirra runs in portable mode with a settings file of its own in a temporary
 directory, so the user's settings aren't touched. The run stops at a PC
@@ -46,6 +47,26 @@ def geometry(atr):
     return size, secsize, nsec
 
 
+def write_protected(atr):
+    """The ATR header's write-protect flag (byte 15 bit 0), which the firmware
+    honours (atr_sio.c)."""
+    return open(atr, 'rb').read(16)[15] & 1
+
+
+# the bus timing scan's map the model's menu gives (BUS_SCAN, $D560), as a
+# 400/800's firmware writes it: 40 characters
+SCAN_MAP = '44 ######*######.. 72'.ljust(40)
+
+
+def banner_offset(rom):
+    """Where the firmware writes its banner in the boot ROM
+    (show_status_in_menu): the 22 characters before the first "Electrotrains
+    2023" (in screen codes); -1 if the ROM hasn't got it."""
+    credit = bytes(c - 32 if c < 96 else c for c in b'Electrotrains 2023')
+    at = open(rom, 'rb').read().find(credit, 22)
+    return at - 22 if at >= 0 else -1
+
+
 def percom(nsec, secsize):
     dens = 4 if secsize != 128 or nsec == 1040 else 0
     if nsec in (720, 1040):
@@ -59,7 +80,8 @@ def status0(nsec, secsize):
 
 
 def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=False,
-                corrupt=0, wcorrupt=0, csec=0, disk2=None, swap_at_start=False, want=False, pal=False):
+                corrupt=0, wcorrupt=0, csec=0, disk2=None, swap_at_start=False, want=False, pal=False,
+                wprot=False, wprot2=False, banner_at=-1):
     """want: the BASIC switch is on at the start (the menu's OPTION toggle).
     corrupt, wcorrupt (0 off, 1 once, 2 always) and csec: the model spoils
     byte 5 of D1: sector csec's data on its way to the 6502 (reads) or from it
@@ -67,7 +89,10 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
     second image, D2: (the model then has two drives; else one).
     swap_at_start: SELECT held at the first D1: command swaps the drives (the
     firmware wants the key up at one D1: command first). pal: the machine's
-    clock, for auto-flip's 1.5 s without a D1: command in machine cycles. See
+    clock, for auto-flip's 1.5 s without a D1: command in machine cycles.
+    wprot, wprot2: the first and the second image are write-protected (their
+    ATR headers' flag). banner_at: the ROM offset of the firmware's banner
+    (banner_offset), which the model's menu blanks at the first command. See
     a8pc400.atdevice.in."""
     ndrives = 2 if disk2 else 1
     disksize2, secsize2, nsec2 = disk2 or (128, 128, 1)	# (a placeholder the model never serves)
@@ -76,7 +101,8 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'STAT0': status0(nsec, secsize), 'MENU': int(menu), 'BASIC': int(basic), 'WANT': int(want),
             'CORRUPT': int(corrupt), 'WCORRUPT': int(wcorrupt), 'CSEC': int(csec),
             'NDRIVES': ndrives, 'SELSTART': int(not swap_at_start), 'GAP': int(1.5 * (1773447 if pal else 1789772)), 'DISKSIZE2': disksize2, 'SECSIZE2': secsize2, 'NSEC2': nsec2,
-            'STAT02': status0(nsec2, secsize2)}
+            'STAT02': status0(nsec2, secsize2), 'WPROT': int(wprot), 'WPROT2': int(wprot2), 'BANNERAT': int(banner_at),
+            'SCANMAP': ', '.join('$%02X' % c for c in SCAN_MAP.encode('ascii'))}
     for i, v in enumerate(percom(nsec, secsize)):
         subs['PC%d' % i] = v
     for i, v in enumerate(percom(nsec2, secsize2)):
@@ -138,7 +164,8 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
     disksize, secsize, nsec = geometry(atr)
     make_device(os.path.join(d, 'a8pc.atdevice'), disksize, secsize, nsec, busy, wbusy, menu,
                 basic_rom is not None, corrupt, wcorrupt, csec, geometry(atr2) if atr2 else None,
-                swap_at_start, basic_want, pal)
+                swap_at_start, basic_want, pal, wprot=write_protected(atr),
+                wprot2=bool(atr2) and write_protected(atr2), banner_at=banner_offset(rom))
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA
