@@ -59,14 +59,15 @@ def status0(nsec, secsize):
 
 
 def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=False,
-                corrupt=0, wcorrupt=0, csec=0, disk2=None, swap_at_start=False, want=False):
+                corrupt=0, wcorrupt=0, csec=0, disk2=None, swap_at_start=False, want=False, pal=False):
     """want: the BASIC switch is on at the start (the menu's OPTION toggle).
     corrupt, wcorrupt (0 off, 1 once, 2 always) and csec: the model spoils
     byte 5 of D1: sector csec's data on its way to the 6502 (reads) or from it
     (writes), to test the trap's sums. disk2: (disksize, secsize, nsec) of a
     second image, D2: (the model then has two drives; else one).
     swap_at_start: SELECT held at the first D1: command swaps the drives (the
-    firmware wants the key up at one D1: command first). See
+    firmware wants the key up at one D1: command first). pal: the machine's
+    clock, for auto-flip's 1.5 s without a D1: command in machine cycles. See
     a8pc400.atdevice.in."""
     ndrives = 2 if disk2 else 1
     disksize2, secsize2, nsec2 = disk2 or (128, 128, 1)	# (a placeholder the model never serves)
@@ -74,7 +75,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
     subs = {'DISKSIZE': disksize, 'SECSIZE': secsize, 'NSEC': nsec, 'BUSY': busy, 'WBUSY': wbusy,
             'STAT0': status0(nsec, secsize), 'MENU': int(menu), 'BASIC': int(basic), 'WANT': int(want),
             'CORRUPT': int(corrupt), 'WCORRUPT': int(wcorrupt), 'CSEC': int(csec),
-            'NDRIVES': ndrives, 'SELSTART': int(not swap_at_start), 'DISKSIZE2': disksize2, 'SECSIZE2': secsize2, 'NSEC2': nsec2,
+            'NDRIVES': ndrives, 'SELSTART': int(not swap_at_start), 'GAP': int(1.5 * (1773447 if pal else 1789772)), 'DISKSIZE2': disksize2, 'SECSIZE2': secsize2, 'NSEC2': nsec2,
             'STAT02': status0(nsec2, secsize2)}
     for i, v in enumerate(percom(nsec, secsize)):
         subs['PC%d' % i] = v
@@ -137,7 +138,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
     disksize, secsize, nsec = geometry(atr)
     make_device(os.path.join(d, 'a8pc.atdevice'), disksize, secsize, nsec, busy, wbusy, menu,
                 basic_rom is not None, corrupt, wcorrupt, csec, geometry(atr2) if atr2 else None,
-                swap_at_start, basic_want)
+                swap_at_start, basic_want, pal)
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA
@@ -250,10 +251,11 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         'drives': win[pdrv] if win else None,
         # the model's reports: times the 6502 read a command's data again (a
         # wrong sum); times the model asked for a write's data again; times
-        # the swap key rotated the drives; the printer's text
+        # the swap key rotated the drives; times auto-flip did; the printer's text
         'retries': len(reports['A8PC_RETRY']) if win else None,
         'resends': len(reports['A8PC_RESEND']) if win else None,
         'swaps': len(reports['A8PC_SWAP']),
+        'flips': len(reports['A8PC_FLIP']),	# auto-flips
         'printer': bytes(reports['A8PC_PRN']),
         'missed': sum(line.strip() == 'A8PC_REAL_SIO_D1' for line in txt.splitlines()),	# D1: commands that went to the real SIO bus
     }
@@ -278,7 +280,7 @@ def parse_trace(txt):
     return cmds
 
 
-REPORTS = ('A8PC_ATRMODE', 'A8PC_PRN', 'A8PC_SWAP', 'A8PC_RETRY', 'A8PC_RESEND')
+REPORTS = ('A8PC_ATRMODE', 'A8PC_PRN', 'A8PC_SWAP', 'A8PC_FLIP', 'A8PC_RETRY', 'A8PC_RESEND')
 
 
 def parse_reports(txt):
@@ -307,7 +309,8 @@ if __name__ == '__main__':
     r = run(a.rom, a.os, a.ostype, a.atr, a.mem, a.pal, a.done, a.frames, timeout=a.timeout, keep=a.keep,
             atr2=a.atr2, hardware='800xl' if a.ostype == 'xl' else '800')
     print('state:', r['state'], ' dir:', r['dir'])
-    print('commands through the trap:', len(r['all_commands']), ' drives:', r['drives'], ' swaps:', r['swaps'])
+    print('commands through the trap:', len(r['all_commands']), ' drives:', r['drives'], ' swaps:', r['swaps'],
+          ' auto-flips:', r['flips'])
     for c in r['all_commands'][:40]:
         print('  device $%02X cmd $%02X aux %d -> $%02X' % c)
     if r['printer']:

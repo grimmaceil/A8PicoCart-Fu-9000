@@ -13,6 +13,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "atr_sio.h"
 
 #define ATR_MAX_DRIVES		4
 #define SIO_DEVICE_PRINTER	0x40
@@ -25,10 +26,25 @@
 
 // ---- the drive list ----
 
+// D1:'s commands with less than ATR_FLIP_GAP_MS between them (auto-flip)
+typedef struct {
+	uint16_t first;	// the first sector read
+	uint8_t reads;	// sector reads (255: or more)
+	bool other;		// a write, or anything else that isn't a read
+} atr_burst_t;
+
 typedef struct {
 	uint8_t image[ATR_MAX_DRIVES];	// the mounted image in each drive (D1: first)
 	uint8_t n;						// drives, 1-4
 	bool select_held;				// at the last D1: command
+	// auto-flip (atr_drives_search):
+	bool timed;						// last_ms is a D1: command's time
+	uint32_t last_ms;
+	atr_burst_t burst, prev_burst;	// the burst going on, and the one before it
+	uint16_t search;				// D1:'s directory search so far: the last of its sectors read in order from 361 (0: none)
+	uint16_t search_end;			// ... and the sector that search ends at (the directory's end on D1:'s disk)
+	uint16_t dir_end[ATR_MAX_DRIVES];	// each image's atr_dos2_dir_end, once asked for
+	bool dir_known[ATR_MAX_DRIVES];
 } atr_drives_t;
 
 // n images, image i in drive i
@@ -47,6 +63,61 @@ int atr_drives_unit(const atr_drives_t *d, uint8_t device);
 // D1: command after the start before it swaps: held while the disk boots,
 // it isn't a swap.)
 bool atr_drives_command(atr_drives_t *d, uint8_t device, uint8_t go);
+
+// ---- auto-flip: the next disk when a program asks for the same thing again ----
+
+#define ATR_FLIP_GAP_MS		1500	// without a D1: command: the end of a burst
+#define ATR_FLIP_MAX_READS	8		// in a burst that can be a probe
+
+#define DOS2_VTOC_SECTOR	360
+#define DOS2_DIR_FIRST		361
+#define DOS2_DIR_LAST		368
+
+// The sector a file search ends at on a disk with a DOS 2 directory (DOS
+// 2.0S/D, 2.5, MyDOS and the like): the first of sectors 361-368 with an
+// entry that was never used (flag byte $00; 8 entries of 16 bytes in a
+// sector's first 128 bytes, in double density too), 368 if there is none. 0
+// if the disk doesn't look like one: sectors of 128 or 256 bytes and at
+// least 368 of them; sector 360 a VTOC (byte 0, the DOS code, 1 to 34; its
+// sector count 1 to the image's, and no more free sectors than that); and no
+// entry before the end with bit 3 of its flag byte set (no DOS uses it).
+uint16_t atr_dos2_dir_end(const atr_disk_t *disk);
+
+// A new command (cfb, the command frame) for one of the drives at time
+// now_ms (milliseconds, from any start; it may wrap), after
+// atr_drives_command and before it is done; disks[i] is image i. Auto-flip:
+// when a program that didn't find what it wanted on D1:'s disk ("insert
+// disk 2") asks for the same again, the list moves on by one disk as with
+// the swap key, before the read is done. True if the list changed. Which of
+// two rules says so depends on the disk in D1: at that read:
+//
+// - A disk with a DOS 2 directory (atr_dos2_dir_end): a DOS that doesn't
+//   find a file reads the directory from sector 361 up to its end, and the
+//   next try starts with 361 again. So: D1: commands read 361, 362, ... up
+//   to the directory's end, one after the other, and the next D1: command
+//   reads 361 again: a flip, at that read (which then is the first of a
+//   search on the new disk), however long the program waited. Any other
+//   D1: command in between is no such search: another sector's read (a
+//   found file's sectors, the VTOC), a write, a format, a PERCOM write, an
+//   unknown command. A search that found its file never flips, whatever
+//   comes later.
+// - Any other disk: D1:'s commands are taken in bursts, a burst ending when
+//   no D1: command comes for ATR_FLIP_GAP_MS. The first command of a burst
+//   being a read of the sector the burst before began with, and that burst
+//   having been reads only, ATR_FLIP_MAX_READS at most (a probe: an ID
+//   sector, another DOS's directory), is a retry after a prompt: a flip.
+//   Not without the pause, and not after a longer burst or one with a write.
+//
+// For both: D1:'s status ('S') and PERCOM read ('N') commands are passed
+// over as if they hadn't come (a DOS may ask those at any time; they don't
+// keep a burst going either), and so are commands for other drives and
+// devices. A flip, and a swap by the SELECT key, start from nothing: no
+// search and no bursts so far, but for a flip's own read (so the same
+// command never does both, and the next disk can flip in turn). With one
+// drive nothing flips.
+// An image's directory end is worked out when first needed and kept until a
+// write to its sectors 360-368 or a format (in any drive).
+bool atr_drives_search(atr_drives_t *d, const uint8_t cfb[4], const atr_disk_t disks[], uint32_t now_ms);
 
 // ---- the printer ----
 

@@ -1407,6 +1407,9 @@ void atr400_run(void)
 			sending = false;
 			// the disk swap key, before the command sees D1:'s disk
 			atr_drives_command(&drives, cfb[0], arg);
+			// auto-flip: a search or a probe that starts again gets the next disk (X=Boot: no drives, nothing to flip)
+			if (num_drives > 0)
+				atr_drives_search(&drives, cfb, disks, (uint32_t)(time_us_64() / 1000));
 			if ((num_drives == 0 || atr_drives_unit(&drives, cfb[0]) < 0) && cfb[0] != SIO_DEVICE_PRINTER)
 				status = SIO_TIMEOUT;	// no such device (the trap doesn't pass these on)
 			else if ((dstats & 0xC0) && (dbyt == 0 || dbyt > ATR_TPL_MAX_BYTES))

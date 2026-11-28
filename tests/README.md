@@ -33,7 +33,19 @@ printer: which device is which drive for 1-4 drives; the disk swap key
 held longer, other keys, other devices' commands, AW_GO = 0 and a single
 drive change nothing; n swaps come back to the start); and, through
 `atr_sio_command`, that each disk answers only for the drive it is in and
-keeps its geometry and write protection when swapped. The printer: a 'W'
+keeps its geometry and write protection when swapped. Auto-flip
+(`atr_drives_search`, on disks kept in memory, the clock passed in): where
+a DOS 2 directory ends on SD, ED and DD images with 0-64 files, and what
+isn't one (the VTOC's bytes, an entry's flag, 512-byte sectors, too few
+sectors, a failed read); a whole search and the next one flip, a found
+file never does (not even as "the same again after a pause"), nor half a
+search, the VTOC or a write in between; status and PERCOM reads and other
+drives are passed over; without a directory, a probe of up to 8 reads, a
+pause of 1.5 s and the probe's first sector again flip, and without the
+pause, after 9 reads, after a write, or with another sector first, don't;
+the clock's wrap; one drive never; round robin over three and four drives;
+a directory written or a disk formatted is looked at again; and SELECT at
+a retry swaps without a flip as well. The printer: a 'W'
 record's text (EOL to CR LF, padding dropped, a record without EOL, 29-
 and 20-byte records, tab, inverse and control characters), the 'S' status
 block and refused commands (all printing goes to one file, `/PRINTER.TXT`,
@@ -188,6 +200,16 @@ again after a warm start:
   bus), the trap be in VIMIRQ, and BASIC follow the switch: off, the OS
   ends in its no-disk state with BASIC off; on, the OS starts BASIC (the
   XL's own, or the cart's image on the 800);
+- two test disks, the second in D2: ("two disks"), and the two ways to get
+  it into D1:. The swap key ("swap key", with a copy of the ROM whose trap
+  reads a byte of the test disk's for CONSOL): SELECT up, held, held, up,
+  held at five reads. Auto-flip ("auto-flip"): the test disk reads D1: as a
+  program that asks again for what it didn't find, on disks with DOS 2
+  directories (a file search that starts again) and without (a short read,
+  a pause of 110 frames, the same read), and as programs that don't (a
+  found file, a write in between, no pause, a long read). D1:'s disk must
+  change where the firmware's rules say (`atr_dev.h`), with one drive
+  never, and in every other run the model must not flip at all;
 - with a byte of one sector's data spoiled in the model, on its way to the
   6502 (reads of sector 100) or from it (the test disk's write), once per
   command or every time: the trap's sums must catch it. Once: the test disk

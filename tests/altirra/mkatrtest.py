@@ -12,7 +12,8 @@ Also atrdata-dd.atr, a disk for D2: with no program: 720 x 256, every sector
 that pattern plus DATA_SEED. variant() makes a copy of a test disk with other
 settings: D2: being the cartridge's (its sector size and pattern seed), a
 disk number for the harness to tell disks apart, printing through P:, the
-swap key check.
+swap key check, the auto-flip check (with a DOS 2 directory in sectors
+360-368, if asked for).
 """
 import os
 import subprocess
@@ -57,15 +58,35 @@ def data_disk(path, count=720, size=256, seed=DATA_SEED):
     return path
 
 
-def variant(src, dst, labels, d2_size=0, d2_seed=0, disk_id=0, prn=0, swap=0):
+def dos2_directory(data, files, disk_id):
+    """A DOS 2 VTOC and directory with `files` entries (0-64) in sectors
+    360-368 of a single density image (data: the ATR file's bytes), and the
+    disk's number in byte 127 of each directory sector (atrtest.asm finds the
+    disk by it; in a full sector that's the last character of a file's name).
+    A file search on it ends at sector 361 + files // 8 (368 at most)."""
+    at = lambda sec: 16 + (sec - 1) * 128
+    data[at(360):at(369)] = bytes(9 * 128)
+    data[at(360):at(360) + 5] = bytes([2, 707 & 0xFF, 707 >> 8, 600 & 0xFF, 600 >> 8])
+    for n in range(files):
+        e = at(361) + 16 * n
+        data[e:e + 16] = bytes([0x42, 5, 0, 4 + 5 * n, 0]) + b'FILE%02d  DAT' % n
+    for sec in range(361, 369):
+        data[at(sec) + 127] = disk_id
+
+
+def variant(src, dst, labels, d2_size=0, d2_seed=0, disk_id=0, prn=0, swap=0, flip=0, dos_files=None):
     """A copy of test disk src with these settings (atrtest.asm: d2_size,
-    d2_seed, disk_id, prn_on, swap_on; all in the first boot sector)."""
+    d2_seed, disk_id, prn_on, swap_on, flip_on; all in the first boot
+    sector). dos_files: give the disk (single density) a DOS 2 directory with
+    that many files."""
     data = bytearray(open(src, 'rb').read())
     for label, value, n in (('D2_SIZE', d2_size, 2), ('D2_SEED', d2_seed, 1), ('DISK_ID', disk_id, 1),
-                            ('PRN_ON', prn, 1), ('SWAP_ON', swap, 1)):
+                            ('PRN_ON', prn, 1), ('SWAP_ON', swap, 1), ('FLIP_ON', flip, 1)):
         off = labels[label] - BASE
         assert off + n <= 128, label
         data[16 + off:16 + off + n] = value.to_bytes(n, 'little')
+    if dos_files is not None:
+        dos2_directory(data, dos_files, disk_id)
     open(dst, 'wb').write(data)
     return dst
 

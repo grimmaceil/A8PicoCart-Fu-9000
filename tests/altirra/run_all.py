@@ -26,7 +26,12 @@ for CONSOL: the disk reads D1:'s sector 1 with SELECT up, held, held, up,
 held, and D1:'s disk must change at each "up, then held" (with one drive:
 never). "SELECT held from the start" has a ROM whose trap always reads SELECT
 as held: the first disk must boot and nothing be swapped, as the key has to
-be seen up first.
+be seen up first. The "auto-flip" runs have two numbered test disks that
+read D1: as a program does that asks for the same thing again, with DOS 2
+directories ("DOS 2 disks": a file search that starts again) and without (a
+short read, a pause, the same read): D1:'s disk must change exactly when the
+firmware's rule (atr_dev.h, atr_drives_search) says so (with one drive:
+never). Every other run must see no auto-flip at all.
 "menu two drives" starts from the menu with two files, the data disk first:
 '>' on the test disk, then on the data disk, and RETURN on the data disk. The
 drive list must be what ATR mode serves: the test disk boots as D1:, finds
@@ -401,12 +406,14 @@ def check_drives(r, d):
     return p
 
 
-def check_testdisk(r, fmt, mem, clean=True, d2=None, printed=False, disk_id=0, swaps=0, swap_ids=None):
+def check_testdisk(r, fmt, mem, clean=True, d2=None, printed=False, disk_id=0, swaps=0, swap_ids=None,
+                   flips=0, flip_ids=None):
     """Problems with a test disk run, [] if none. d2: the format of the
     second drive's image ('sd', 'dd'), None with one drive; printed: the disk
     prints; disk_id: the disk that must have booted; swaps: times the swap key
     must have rotated the drives; swap_ids: the disks the swap key check must
-    have found in D1: (each pass), None if the disk doesn't do that check."""
+    have found in D1: (each pass), None if the disk doesn't do that check;
+    flips, flip_ids: the same for auto-flip and its check."""
     res = r['res']
     if r['state'] != 'done' or res is None:
         return ['did not finish (%s)' % r['state']]
@@ -439,6 +446,11 @@ def check_testdisk(r, fmt, mem, clean=True, d2=None, printed=False, disk_id=0, s
         got = list(res[96 + 8 * n:96 + 8 * n + 5])
         if got != list(swap_ids or [0] * 5):
             p.append('swap key check, pass %d: D1: had disks %s, want %s' % (n + 1, got, swap_ids))
+    want('auto-flips', r['flips'], flips)
+    for n in (0, 1):
+        got = list(res[112 + 8 * n:112 + 8 * n + 5])
+        if got != list(flip_ids or [0] * 5):
+            p.append('auto-flip check, pass %d: D1: had disks %s, want %s' % (n + 1, got, flip_ids))
     others = [c for c in r['all_commands'] if c[0] != 0x31]
     d2cmds = [c for c in others if c[0] == 0x32]
     prn = [c for c in others if c[0] == 0x40]
@@ -755,6 +767,13 @@ def main():
     disk2 = v('disk2', d2_size=128, disk_id=2)
     swap1 = v('swap1', d2_size=128, disk_id=1, swap=1)
     swap0 = v('swap0', disk_id=1, swap=1)	# (one drive)
+    # auto-flip: two disks with DOS 2 directories (10 files: a search ends in
+    # sector 362; 3 files: in 361), and two without
+    dos1 = v('dos1', d2_size=128, disk_id=1, flip=1, dos_files=10)
+    dos2 = v('dos2', d2_size=128, disk_id=2, dos_files=3)
+    dos0 = v('dos0', disk_id=1, flip=1, dos_files=10)	# (one drive)
+    probe1 = v('probe1', d2_size=128, disk_id=1, flip=2)
+    probe0 = v('probe0', disk_id=1, flip=2)	# (one drive)
     for name, osname, mem, atr, atr2, keys, chk in (
             ('OS-B NTSC sd two drives, printer', 'OS-B NTSC', '48K', two, disks['data'], False,
              dict(d2='dd', printed=True)),
@@ -773,21 +792,35 @@ def main():
             ('800XL XL OS two disks, swap key', 'XL OS', '48K', swap1, disk2, labels['KEYS'],
              dict(d2='sd', disk_id=1, swaps=4, swap_ids=[1, 2, 2, 2, 1])),
             ('OS-B NTSC one disk, swap key', 'OS-B NTSC', '48K', swap0, None, labels['KEYS'],
-             dict(disk_id=1, swap_ids=[1, 1, 1, 1, 1]))):
+             dict(disk_id=1, swap_ids=[1, 1, 1, 1, 1])),
+            # (each pass flips twice, so the disks are back where they were)
+            ('OS-B NTSC two DOS 2 disks, auto-flip', 'OS-B NTSC', '48K', dos1, dos2, False,
+             dict(d2='sd', disk_id=1, flips=4, flip_ids=[1, 2, 1, 1, 1])),
+            ('800XL XL OS two DOS 2 disks, auto-flip', 'XL OS', '48K', dos1, dos2, False,
+             dict(d2='sd', disk_id=1, flips=4, flip_ids=[1, 2, 1, 1, 1])),
+            ('OS-B NTSC one DOS 2 disk, auto-flip', 'OS-B NTSC', '48K', dos0, None, False,
+             dict(disk_id=1, flip_ids=[1, 1, 1, 1, 1])),
+            ('OS-B NTSC two disks, auto-flip', 'OS-B NTSC', '48K', probe1, disk2, False,
+             dict(d2='sd', disk_id=1, flips=4, flip_ids=[1, 2, 1, 1, 1])),
+            ('800XL XL OS two disks, auto-flip', 'XL OS', '48K', probe1, disk2, False,
+             dict(d2='sd', disk_id=1, flips=4, flip_ids=[1, 2, 1, 1, 1])),
+            ('OS-B NTSC one disk, auto-flip', 'OS-B NTSC', '48K', probe0, None, False,
+             dict(disk_id=1, flip_ids=[1, 1, 1, 1, 1]))):
         if osname not in oses or (a.only and a.only not in name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
         xl = ostype == 'xl'
         r = run_altirra.run(a.rom if keys is False else swap_key_rom(a.rom, d, keys), path, ostype, atr,
-                            mem='64K' if xl else mem, done=done, frames=6000 if xl else 3000,
+                            mem='64K' if xl else mem, pal='PAL' in osname, done=done,
+                            frames=8000 if xl else 5000,	# (the auto-flip check's pauses: 1100 frames)
                             timeout=300 if xl else 150, keep=d, hardware='800xl' if xl else '800', basic=xl,
                             atr2=atr2)
         p = check_testdisk(r, 'sd', mem, **chk)
-        print('%-48s %s  (%d commands through the trap: %d D1:, %d D2:, %d P:; disk %s booted; %d swaps; %d bytes printed)'
+        print('%-48s %s  (%d commands through the trap: %d D1:, %d D2:, %d P:; disk %s booted; %d swaps; %d auto-flips; %d bytes printed)'
               % (name, 'PASS' if not p else 'FAIL', len(r['all_commands']), len(r['commands']),
                  sum(c[0] == 0x32 for c in r['all_commands']), sum(c[0] == 0x40 for c in r['all_commands']),
-                 r['res'][30] if r['res'] else '?', r['swaps'], len(r['printer'])))
+                 r['res'][30] if r['res'] else '?', r['swaps'], r['flips'], len(r['printer'])))
         for x in p:
             print('    ' + x)
         fails += bool(p)

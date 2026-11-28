@@ -1,6 +1,6 @@
 /*
  * Host unit tests for atr_dev.c, the 400/800 ATR mode's drive list (the
- * disk swap key) and printer (a record's text, the print file's name).
+ * disk swap key, auto-flip) and printer (a record's text, the print file's name).
  */
 #include <stdio.h>
 #include <string.h>
@@ -158,6 +158,474 @@ static void test_disks(void)
 	CHECK(atr_sio_command(&disks[1], wcfb, w) == SIO_OK && fill[1] == 0x5A, "a write to the disk in D1:");
 }
 
+// ---- auto-flip ----
+// disks in memory: 128 bytes of each sector (its first page)
+#define FD_SECTORS	1040
+typedef struct {
+	uint8_t page0[FD_SECTORS + 1][128];
+	uint32_t fail_sector;	// reads of it fail (0: none)
+	unsigned reads;
+} fdisk_t;
+
+static fdisk_t fd[4];
+static atr_disk_t fdisks[4];
+
+static int fd_read(void *ctx, uint32_t sector, uint8_t page, uint8_t *buf)
+{
+	fdisk_t *f = ctx;
+	f->reads++;
+	if (sector < 1 || sector > FD_SECTORS || sector == f->fail_sector)
+		return 1;
+	if (page == 0)
+		memcpy(buf, f->page0[sector], 128);
+	else
+		memset(buf, 0x4A, 128);	// (the directory is in the first 128 bytes only)
+	return 0;
+}
+
+// Disk i: a DOS 2 disk of `sectors` sectors of `size` bytes with `files`
+// directory entries
+static void fd_make(int i, uint16_t size, uint32_t sectors, unsigned files)
+{
+	fdisk_t *f = &fd[i];
+	memset(f, 0, sizeof(*f));
+	uint8_t *vtoc = f->page0[360];
+	unsigned total = sectors == 1040 ? 1010 : sectors - 13;
+	vtoc[0] = 2;
+	vtoc[1] = total & 0xFF;
+	vtoc[2] = total >> 8;
+	vtoc[3] = 100;
+	for (unsigned n = 0; n < files; n++) {
+		uint8_t *e = &f->page0[361 + n / 8][16 * (n % 8)];
+		e[0] = n % 5 == 3 ? 0x80 : n % 5 == 4 ? 0x62 : 0x42;	// deleted, locked, a file
+		e[1] = 10;
+		e[3] = (uint8_t)(4 + n);
+		memcpy(e + 5, "FILE    DAT", 11);
+	}
+	fdisks[i] = (atr_disk_t){ size, sectors, false, fd_read, NULL, NULL, f, 0 };
+}
+
+static void test_dir_end(void)
+{
+	cases++;
+	static const struct { uint16_t size; uint32_t sectors; } fmts[] = { { 128, 720 }, { 128, 1040 }, { 256, 720 } };
+	static const struct { unsigned files; uint16_t end; } ends[] = {
+		{ 0, 361 }, { 1, 361 }, { 7, 361 }, { 8, 362 }, { 9, 362 }, { 20, 363 }, { 56, 368 }, { 63, 368 }, { 64, 368 } };
+	for (unsigned k = 0; k < 3; k++)
+		for (unsigned j = 0; j < sizeof(ends) / sizeof(ends[0]); j++) {
+			fd_make(0, fmts[k].size, fmts[k].sectors, ends[j].files);
+			uint16_t end = atr_dos2_dir_end(&fdisks[0]);
+			CHECK(end == ends[j].end, "%u x %u, %u files: the directory ends at %u, want %u",
+				(unsigned)fmts[k].sectors, fmts[k].size, ends[j].files, end, ends[j].end);
+		}
+	// what's after the end doesn't matter (old entries, anything)
+	fd_make(0, 128, 720, 3);
+	memset(fd[0].page0[361] + 64, 0xFF, 64);
+	memset(fd[0].page0[362], 0xFF, 128);
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 361, "junk after the end");
+	// MyDOS: a subdirectory, 16-bit sector numbers; DOS 2.5: a file past sector 720; an open file
+	fd_make(0, 256, 720, 12);
+	fd[0].page0[361][0] = 0x10;
+	fd[0].page0[361][16] = 0x46;
+	fd[0].page0[361][32] = 0x03;
+	fd[0].page0[361][48] = 0x43;
+	fd[0].page0[360][0] = 3;
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 362, "MyDOS and DOS 2.5 entries");
+
+	// not DOS 2 disks
+	cases++;
+	fd_make(0, 128, 720, 3);
+	fd[0].page0[360][0] = 0;
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 0, "DOS code 0");
+	fd[0].page0[360][0] = 35;
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 0, "DOS code 35");
+	fd[0].page0[360][0] = 34;
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 361, "DOS code 34");
+	fd[0].page0[360][0] = 1;
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 361, "DOS code 1");
+	fd_make(0, 128, 720, 3);
+	fd[0].page0[360][1] = fd[0].page0[360][2] = 0;
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 0, "a VTOC for no sectors");
+	fd[0].page0[360][1] = 721 & 0xFF;
+	fd[0].page0[360][2] = 721 >> 8;
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 0, "a VTOC for more sectors than the disk has");
+	fd[0].page0[360][1] = 720 & 0xFF;
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 361, "a VTOC for all the disk's sectors");
+	fd[0].page0[360][3] = 721 & 0xFF;
+	fd[0].page0[360][4] = 721 >> 8;
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 0, "more free sectors than sectors");
+	fd_make(0, 128, 720, 20);
+	fd[0].page0[363][16] = 0x4A;
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 0, "an entry with flag $4A");
+	fd[0].page0[363][16] = 0x42;
+	fd[0].page0[363][80] = 0x08;	// (after the end)
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 363, "flag $08 after the end");
+	fd_make(0, 512, 720, 3);
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 0, "512-byte sectors");
+	fd_make(0, 128, 367, 3);
+	fd[0].page0[360][1] = 100;
+	fd[0].page0[360][2] = 0;
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 0, "367 sectors");
+	fdisks[0].num_sectors = 368;
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 361, "368 sectors");
+	// a sector that can't be read
+	fd_make(0, 128, 720, 20);
+	fd[0].fail_sector = 360;
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 0, "no VTOC read");
+	fd[0].fail_sector = 362;
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 0, "no read of sector 362");
+	fd[0].fail_sector = 364;	// (after the end: not read)
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 363, "no read of sector 364");
+	// a disk of zeros, of $FF
+	fd_make(0, 128, 720, 0);
+	memset(fd[0].page0, 0, sizeof(fd[0].page0));
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 0, "a disk of zeros");
+	memset(fd[0].page0, 0xFF, sizeof(fd[0].page0));
+	CHECK(atr_dos2_dir_end(&fdisks[0]) == 0, "a disk of $FF");
+}
+
+// A command for `device` as atr400_run does it: the swap key, then the
+// search. 1 if the swap key moved the list, 2 if the search did. Each
+// command comes 20 ms after the last, or after a pause()
+static uint32_t now_ms;
+
+static int cmd_go(atr_drives_t *d, uint8_t device, uint8_t cmd, uint16_t sector, uint8_t go)
+{
+	uint8_t cfb[4] = { device, cmd, (uint8_t)sector, (uint8_t)(sector >> 8) };
+	int r = atr_drives_command(d, device, go) ? 1 : 0;
+	now_ms += 20;
+	if (atr_drives_search(d, cfb, fdisks, now_ms))
+		r |= 2;
+	return r;
+}
+// the next command comes ms after the last (always 0, for use in a CHECK's chain)
+static int pause(uint32_t ms)
+{
+	now_ms += ms - 20;
+	return 0;
+}
+#define GAP	ATR_FLIP_GAP_MS
+static int rd(atr_drives_t *d, uint16_t sector) { return cmd_go(d, 0x31, 0x52, sector, GO_NONE); }
+
+// D1: reads sectors 361 to `to`: 0 if nothing moved the list
+static int search_to(atr_drives_t *d, uint16_t to)
+{
+	int r = 0;
+	for (uint16_t s = 361; s <= to; s++)
+		r |= rd(d, s);
+	return r;
+}
+
+static void test_search(void)
+{
+	atr_drives_t d;
+	// two disks, D1:'s directory ends in sector 362, D2:'s in 361
+	cases++;
+	fd_make(0, 128, 720, 10);
+	fd_make(1, 128, 720, 3);
+	atr_drives_init(&d, 2);
+	// the boot, then a file that is there: its sectors are read after the directory's
+	for (uint16_t s = 1; s <= 3; s++)
+		CHECK(rd(&d, s) == 0, "boot sector %u", s);
+	CHECK(search_to(&d, 361) == 0 && rd(&d, 40) == 0 && rd(&d, 41) == 0, "a file in the first directory sector");
+	CHECK(search_to(&d, 362) == 0 && rd(&d, 50) == 0, "a file in the last directory sector");
+	CHECK(rd(&d, 361) == 0 && order_is(&d, 0, 1, 2, 3), "found files flipped");
+	// a file that isn't: the whole directory, then the search again
+	CHECK(rd(&d, 362) == 0, "the end of the directory flipped");
+	CHECK(rd(&d, 361) == 2 && order_is(&d, 1, 0, 2, 3), "the second search didn't flip: %d %d", d.image[0], d.image[1]);
+	// ... which was the first of the new disk, whose directory is that one
+	// sector: found there
+	CHECK(rd(&d, 60) == 0 && rd(&d, 361) == 0 && rd(&d, 61) == 0 && order_is(&d, 1, 0, 2, 3), "the file on disk 2 flipped");
+	// not found there either: back to the first disk, and so on
+	CHECK(rd(&d, 361) == 0 && rd(&d, 361) == 2 && order_is(&d, 0, 1, 2, 3), "disk 2's second search");
+	CHECK(rd(&d, 362) == 0 && rd(&d, 361) == 2 && order_is(&d, 1, 0, 2, 3), "disk 1's second search, again");
+	CHECK(rd(&d, 361) == 2 && rd(&d, 362) == 0 && rd(&d, 361) == 2 && rd(&d, 361) == 2
+		&& order_is(&d, 0, 1, 2, 3), "four searches in a row");
+	// however long the program waits before it tries again, or inside a search
+	CHECK(rd(&d, 362) == 0 && pause(60000) == 0 && rd(&d, 361) == 2 && pause(GAP) == 0 && rd(&d, 361) == 2
+		&& rd(&d, 361) == 0 && pause(5000) == 0 && rd(&d, 362) == 0 && pause(5000) == 0 && rd(&d, 361) == 2
+		&& order_is(&d, 1, 0, 2, 3), "searches with pauses");
+	CHECK(rd(&d, 361) == 2 && order_is(&d, 0, 1, 2, 3), "back");
+
+	// a found file never flips: not at once, and not as the other disks'
+	// "the same again after a pause" (a file's open, then another's)
+	cases++;
+	atr_drives_init(&d, 2);
+	CHECK(pause(GAP) == 0 && rd(&d, 361) == 0 && rd(&d, 40) == 0 && pause(GAP) == 0 && rd(&d, 361) == 0
+		&& rd(&d, 41) == 0 && pause(GAP) == 0 && rd(&d, 361) == 0 && pause(GAP) == 0 && rd(&d, 361) == 0
+		&& pause(GAP) == 0 && rd(&d, 40) == 0 && pause(GAP) == 0 && rd(&d, 40) == 0
+		&& order_is(&d, 0, 1, 2, 3), "a DOS 2 disk flipped as a disk without a directory would");
+
+	// no whole search: no flip
+	cases++;
+	atr_drives_init(&d, 2);
+	CHECK(rd(&d, 361) == 0 && rd(&d, 361) == 0 && rd(&d, 361) == 0, "the first sector of two only, again and again");
+	CHECK(rd(&d, 362) == 0 && rd(&d, 362) == 0 && rd(&d, 361) == 0, "the last sector twice");
+	CHECK(rd(&d, 362) == 0 && rd(&d, 363) == 0 && rd(&d, 361) == 0, "past the end");
+	CHECK(rd(&d, 362) == 0 && rd(&d, 360) == 0 && rd(&d, 361) == 0, "the VTOC after the directory (a listing's free sectors)");
+	CHECK(rd(&d, 360) == 0 && rd(&d, 362) == 0 && rd(&d, 361) == 0, "the end without the start");
+	CHECK(rd(&d, 362) == 0 && rd(&d, 0) == 0 && rd(&d, 361) == 0, "sector 0 in between");
+	// other commands in between: a write, a format, a PERCOM write, an unknown one
+	static const uint8_t others[] = { 0x50, 0x57, 0x21, 0x22, 0x4F, 0x3F, 0x00 };
+	for (unsigned i = 0; i < sizeof(others); i++) {
+		CHECK(rd(&d, 362) == 0 && cmd_go(&d, 0x31, others[i], 700, GO_NONE) == 0 && rd(&d, 361) == 0,
+			"command $%02X in between: flipped", others[i]);
+	}
+	CHECK(order_is(&d, 0, 1, 2, 3), "no whole search: %d %d", d.image[0], d.image[1]);
+	// status and PERCOM read are passed over; other drives and devices don't count
+	CHECK(rd(&d, 362) == 0 && cmd_go(&d, 0x31, 0x53, 0, GO_NONE) == 0 && cmd_go(&d, 0x31, 0x4E, 0, GO_NONE) == 0
+		&& cmd_go(&d, 0x32, 0x52, 5, GO_NONE) == 0 && cmd_go(&d, 0x32, 0x57, 700, GO_NONE) == 0
+		&& cmd_go(&d, 0x40, 0x57, 'N', GO_NONE) == 0 && cmd_go(&d, 0x33, 0x52, 361, GO_NONE) == 0
+		&& rd(&d, 361) == 2 && order_is(&d, 1, 0, 2, 3), "status, PERCOM, D2: and P: in between: no flip");
+	// ... also inside the search
+	CHECK(cmd_go(&d, 0x31, 0x53, 0, GO_NONE) == 0 && cmd_go(&d, 0x32, 0x52, 361, GO_NONE) == 0
+		&& rd(&d, 361) == 2 && order_is(&d, 0, 1, 2, 3), "status before the second search: no flip");
+	CHECK(cmd_go(&d, 0x31, 0x53, 0, GO_NONE) == 0 && rd(&d, 362) == 0 && cmd_go(&d, 0x32, 0x52, 362, GO_NONE) == 0
+		&& rd(&d, 361) == 2 && order_is(&d, 1, 0, 2, 3), "status inside the search: no flip");
+	// D2:'s directory read twice is nothing
+	atr_drives_init(&d, 2);
+	CHECK(cmd_go(&d, 0x32, 0x52, 361, GO_NONE) == 0 && cmd_go(&d, 0x32, 0x52, 361, GO_NONE) == 0
+		&& order_is(&d, 0, 1, 2, 3), "D2:'s directory");
+
+	// one drive: never
+	cases++;
+	atr_drives_init(&d, 1);
+	CHECK(search_to(&d, 362) == 0 && rd(&d, 361) == 0 && rd(&d, 362) == 0 && rd(&d, 361) == 0
+		&& order_is(&d, 0, 1, 2, 3), "one drive flipped");
+
+	// a disk without a DOS 2 directory in D1: has no searches
+	cases++;
+	fd_make(0, 128, 720, 10);
+	fd[0].page0[360][0] = 0;
+	atr_drives_init(&d, 2);
+	CHECK(search_to(&d, 368) == 0 && rd(&d, 361) == 0 && rd(&d, 361) == 0 && rd(&d, 362) == 0 && rd(&d, 361) == 0
+		&& order_is(&d, 0, 1, 2, 3), "a disk without a DOS 2 directory flipped");
+	// ... and when a flip brings one to D1:, the other rule is that disk's
+	fd_make(0, 128, 720, 10);
+	fd_make(1, 128, 720, 3);
+	fd[1].page0[361][0] = 0x0F;
+	atr_drives_init(&d, 2);
+	CHECK(search_to(&d, 362) == 0 && rd(&d, 361) == 2 && rd(&d, 361) == 0 && search_to(&d, 368) == 0 && rd(&d, 361) == 0
+		&& order_is(&d, 1, 0, 2, 3), "from a DOS 2 disk to another kind: %d %d", d.image[0], d.image[1]);
+	// (the flip's read of 361 began that disk's bursts: 361 again after a pause is its retry)
+	atr_drives_init(&d, 2);
+	CHECK(search_to(&d, 362) == 0 && rd(&d, 361) == 2 && pause(GAP) == 0 && rd(&d, 361) == 2 && order_is(&d, 0, 1, 2, 3),
+		"... and back by its rule: %d %d", d.image[0], d.image[1]);
+	// (and that flip's read of 361 began a search)
+	CHECK(rd(&d, 362) == 0 && rd(&d, 361) == 2 && order_is(&d, 1, 0, 2, 3), "... and on by the DOS 2 disk's");
+
+	// round robin over three and four drives; directories that end in 361, 363, 368, 362
+	cases++;
+	fd_make(0, 128, 720, 0);
+	fd_make(1, 256, 720, 17);
+	fd_make(2, 128, 1040, 64);
+	fd_make(3, 128, 720, 8);
+	static const uint16_t end[4] = { 361, 363, 368, 362 };
+	for (unsigned n = 3; n <= 4; n++) {
+		atr_drives_init(&d, n);
+		for (unsigned k = 0; k < 2 * n; k++) {
+			// D1: has disk k: its whole directory (the first sector's read was the flip), then the next search
+			for (uint16_t s = k ? 362 : 361; s <= end[k % n]; s++)
+				CHECK(rd(&d, s) == 0, "%u drives, disk %u: sector %u flipped", n, k % n, s);
+			CHECK(rd(&d, 361) == 2 && d.image[0] == (k + 1) % n && d.image[n - 1] == k % n,
+				"%u drives: after disk %u D1: has %u", n, k % n, d.image[0]);
+		}
+		CHECK(order_is(&d, 0, 1, 2, 3), "%u drives, twice around: %d %d %d %d", n, d.image[0], d.image[1], d.image[2], d.image[3]);
+	}
+
+	// the directory's end is looked up once per disk, and again after a
+	// write to the directory or the VTOC, or a format, in whichever drive
+	cases++;
+	fd_make(0, 128, 720, 3);
+	fd_make(1, 128, 720, 3);
+	atr_drives_init(&d, 2);
+	CHECK(rd(&d, 361) == 0 && fd[0].reads == 2 && fd[1].reads == 0, "first search: %u reads", fd[0].reads);
+	CHECK(rd(&d, 361) == 2 && rd(&d, 361) == 2 && rd(&d, 361) == 2 && fd[0].reads == 2 && fd[1].reads == 2,
+		"later searches: %u and %u reads", fd[0].reads, fd[1].reads);
+	// (D1: has disk 1.) Four more files on disk 1, the directory sector written: the end is still 361
+	for (unsigned n = 3; n < 7; n++)
+		fd[1].page0[361][16 * n] = 0x42;
+	CHECK(cmd_go(&d, 0x31, 0x57, 361, GO_NONE) == 0 && rd(&d, 361) == 0 && rd(&d, 361) == 2, "7 files: no flip after 361");
+	// (D1: has disk 0, D2: disk 1.) An eighth through D2:: the end is 362
+	fd[1].page0[361][16 * 7] = 0x42;
+	CHECK(cmd_go(&d, 0x32, 0x50, 361, GO_NONE) == 0 && rd(&d, 361) == 2 && order_is(&d, 1, 0, 2, 3), "to disk 1");
+	CHECK(rd(&d, 361) == 0 && rd(&d, 362) == 0 && rd(&d, 361) == 2 && order_is(&d, 0, 1, 2, 3), "8 files: the end is 362");
+	// writes elsewhere change nothing
+	unsigned r0 = fd[0].reads, r1 = fd[1].reads;
+	CHECK(cmd_go(&d, 0x31, 0x57, 359, GO_NONE) == 0 && cmd_go(&d, 0x32, 0x57, 369, GO_NONE) == 0
+		&& rd(&d, 361) == 0 && rd(&d, 361) == 2 && rd(&d, 361) == 0 && fd[0].reads == r0 && fd[1].reads == r1,
+		"writes to 359 and 369: read again");
+	// (D1: has disk 1, D2: disk 0.) Disk 0 formatted in D2:: no directory
+	memset(fd[0].page0, 0, sizeof(fd[0].page0));
+	CHECK(cmd_go(&d, 0x32, 0x21, 0, GO_NONE) == 0 && rd(&d, 362) == 0 && rd(&d, 361) == 2 && rd(&d, 361) == 0
+		&& rd(&d, 361) == 0 && order_is(&d, 0, 1, 2, 3), "a formatted disk");
+	// ... and with DOS written to it (the VTOC), it has one again
+	fd_make(0, 128, 720, 1);
+	CHECK(cmd_go(&d, 0x31, 0x57, 360, GO_NONE) == 0 && rd(&d, 361) == 0 && rd(&d, 361) == 2 && order_is(&d, 1, 0, 2, 3),
+		"a new VTOC");
+}
+
+// disks without a DOS 2 directory: a probe, a pause, the same again
+static void test_probe(void)
+{
+	atr_drives_t d;
+	for (int i = 0; i < 4; i++) {
+		fd_make(i, 128, 720, 0);
+		fd[i].page0[360][0] = 0;
+	}
+	// the boot (a long burst), then a probe of sector 500 that is tried again
+	cases++;
+	atr_drives_init(&d, 2);
+	for (uint16_t s = 1; s <= 30; s++)
+		CHECK(rd(&d, s) == 0, "boot sector %u", s);
+	CHECK(pause(GAP) == 0 && rd(&d, 500) == 0 && order_is(&d, 0, 1, 2, 3), "the first probe flipped");
+	CHECK(pause(GAP) == 0 && rd(&d, 500) == 2 && order_is(&d, 1, 0, 2, 3), "the second probe didn't flip");
+	// found on that disk: the program reads on
+	for (uint16_t s = 501; s <= 520; s++)
+		CHECK(rd(&d, s) == 0, "sector %u", s);
+	// ... or not: the next disk, and so on
+	CHECK(pause(GAP) == 0 && rd(&d, 500) == 0 && order_is(&d, 1, 0, 2, 3), "a long burst, a pause, its first sector again");
+	CHECK(pause(GAP) == 0 && rd(&d, 500) == 2 && pause(GAP) == 0 && rd(&d, 500) == 2 && pause(GAP + 1) == 0 && rd(&d, 500) == 2
+		&& order_is(&d, 0, 1, 2, 3), "three retries: %d %d", d.image[0], d.image[1]);
+
+	// the pause: ATR_FLIP_GAP_MS at least
+	cases++;
+	atr_drives_init(&d, 2);
+	CHECK(rd(&d, 500) == 0 && rd(&d, 500) == 0 && pause(GAP - 1) == 0 && rd(&d, 500) == 0 && pause(GAP - 1) == 0 && rd(&d, 500) == 0
+		&& order_is(&d, 0, 1, 2, 3), "the same sector without a pause, and after too short a one");
+	CHECK(pause(GAP) == 0 && rd(&d, 500) == 2, "those four reads were one burst: a pause, and the first again");
+	atr_drives_init(&d, 2);
+	CHECK(rd(&d, 500) == 0 && pause(GAP) == 0 && rd(&d, 500) == 2, "exactly the gap");
+	CHECK(pause(100000) == 0 && rd(&d, 500) == 2, "a long pause");
+	// the clock wraps
+	atr_drives_init(&d, 2);
+	now_ms = 0xFFFFFF00u;
+	CHECK(rd(&d, 500) == 0 && pause(GAP) == 0 && rd(&d, 500) == 2 && now_ms < 0x10000 && pause(GAP - 1) == 0 && rd(&d, 500) == 0,
+		"the clock's wrap");
+
+	// the probe: 1 to ATR_FLIP_MAX_READS reads, the retry its first sector
+	cases++;
+	for (unsigned n = 1; n <= ATR_FLIP_MAX_READS + 2; n++) {
+		atr_drives_init(&d, 2);
+		pause(GAP);
+		for (unsigned k = 0; k < n; k++)
+			CHECK(rd(&d, (uint16_t)(600 + k)) == 0, "probe of %u, read %u", n, k);
+		pause(GAP);
+		int want = n <= ATR_FLIP_MAX_READS ? 2 : 0;
+		CHECK(rd(&d, 600) == want, "a probe of %u reads, a pause, the first again: %s", n, want ? "no flip" : "a flip");
+	}
+	atr_drives_init(&d, 2);
+	CHECK(rd(&d, 600) == 0 && rd(&d, 601) == 0 && pause(GAP) == 0 && rd(&d, 601) == 0 && pause(GAP) == 0 && rd(&d, 600) == 0
+		&& pause(GAP) == 0 && rd(&d, 600) == 2, "another sector after the pause: no retry");
+	// the retry is the burst's first command
+	atr_drives_init(&d, 2);
+	CHECK(rd(&d, 600) == 0 && pause(GAP) == 0 && rd(&d, 1) == 0 && rd(&d, 600) == 0 && pause(GAP) == 0
+		&& cmd_go(&d, 0x31, 0x50, 700, GO_NONE) == 0 && rd(&d, 1) == 0, "the probe's sector second in the next burst, or after a write");
+	// a write in the probe's burst (before, after), or any other command
+	static const uint8_t others[] = { 0x50, 0x57, 0x21, 0x4F, 0x3F };
+	for (unsigned i = 0; i < sizeof(others); i++) {
+		atr_drives_init(&d, 2);
+		CHECK(rd(&d, 600) == 0 && cmd_go(&d, 0x31, others[i], 700, GO_NONE) == 0 && pause(GAP) == 0 && rd(&d, 600) == 0
+			&& pause(GAP) == 0 && rd(&d, 600) == 2, "command $%02X after the probe", others[i]);
+		atr_drives_init(&d, 2);
+		CHECK(cmd_go(&d, 0x31, others[i], 700, GO_NONE) == 0 && rd(&d, 600) == 0 && pause(GAP) == 0 && rd(&d, 600) == 0,
+			"command $%02X before the probe", others[i]);
+	}
+	// status and PERCOM read are passed over, and other drives and
+	// devices: they're in no burst, and don't keep one going
+	atr_drives_init(&d, 3);
+	CHECK(rd(&d, 600) == 0 && cmd_go(&d, 0x31, 0x53, 0, GO_NONE) == 0 && cmd_go(&d, 0x32, 0x57, 5, GO_NONE) == 0
+		&& pause(GAP) == 0 && cmd_go(&d, 0x31, 0x53, 0, GO_NONE) == 0 && cmd_go(&d, 0x31, 0x4E, 0, GO_NONE) == 0
+		&& cmd_go(&d, 0x33, 0x52, 600, GO_NONE) == 0 && cmd_go(&d, 0x40, 0x57, 'N', GO_NONE) == 0
+		&& rd(&d, 600) == 2 && order_is(&d, 1, 2, 0, 3), "status, PERCOM, D2:, D3: and P: around the pause");
+	now_ms += 100;
+	uint32_t t0 = now_ms;
+	atr_drives_init(&d, 2);
+	rd(&d, 600);
+	while (now_ms - t0 < GAP)	// a status every 500 ms through the pause
+		pause(500), cmd_go(&d, 0x31, 0x53, 0, GO_NONE), cmd_go(&d, 0x32, 0x52, 600, GO_NONE);
+	CHECK(rd(&d, 600) == 2, "status commands through the pause");
+	// D2:'s sectors are nothing
+	atr_drives_init(&d, 2);
+	CHECK(cmd_go(&d, 0x32, 0x52, 600, GO_NONE) == 0 && pause(GAP) == 0 && cmd_go(&d, 0x32, 0x52, 600, GO_NONE) == 0
+		&& pause(GAP) == 0 && rd(&d, 600) == 0 && order_is(&d, 0, 1, 2, 3), "D2:'s probe");
+
+	// one drive: never
+	cases++;
+	atr_drives_init(&d, 1);
+	CHECK(rd(&d, 600) == 0 && pause(GAP) == 0 && rd(&d, 600) == 0 && pause(GAP) == 0 && rd(&d, 600) == 0
+		&& order_is(&d, 0, 1, 2, 3), "one drive flipped");
+
+	// round robin, three and four drives; a 512-byte-sector disk among them
+	cases++;
+	fdisks[2].sector_size = 512;
+	for (unsigned n = 3; n <= 4; n++) {
+		atr_drives_init(&d, n);
+		rd(&d, 4);
+		for (unsigned k = 0; k < 2 * n; k++)
+			CHECK(pause(GAP) == 0 && rd(&d, 4) == 2 && d.image[0] == (k + 1) % n && d.image[n - 1] == k % n,
+				"%u drives: after disk %u D1: has %u", n, k % n, d.image[0]);
+	}
+
+	// from such a disk to a DOS 2 disk: that disk's rule from then on
+	cases++;
+	fd_make(1, 128, 720, 10);
+	atr_drives_init(&d, 2);
+	CHECK(rd(&d, 361) == 0 && pause(GAP) == 0 && rd(&d, 361) == 2 && order_is(&d, 1, 0, 2, 3), "to the DOS 2 disk");
+	CHECK(pause(GAP) == 0 && rd(&d, 361) == 0 && pause(GAP) == 0 && rd(&d, 361) == 0, "... which has no retries");
+	CHECK(rd(&d, 362) == 0 && rd(&d, 361) == 2 && order_is(&d, 0, 1, 2, 3), "... but searches");
+}
+
+// the swap key and auto-flip
+static void test_search_select(void)
+{
+	atr_drives_t d;
+	cases++;
+	fd_make(0, 128, 720, 10);
+	fd_make(1, 128, 720, 10);
+	fd_make(2, 128, 720, 10);
+	atr_drives_init(&d, 3);
+	CHECK(rd(&d, 1) == 0, "the key up once");
+	// SELECT held at the second search: the key's swap, and no flip as well
+	CHECK(search_to(&d, 362) == 0 && cmd_go(&d, 0x31, 0x52, 361, GO_SELECT) == 1 && order_is(&d, 1, 2, 0, 3),
+		"SELECT at the second search: %d %d %d", d.image[0], d.image[1], d.image[2]);
+	// ... still held through the search of the new disk and the next: that one flips
+	CHECK(cmd_go(&d, 0x31, 0x52, 362, GO_SELECT) == 0 && cmd_go(&d, 0x31, 0x52, 361, GO_SELECT) == 2
+		&& order_is(&d, 2, 0, 1, 3), "SELECT held, the next disk's second search");
+	// the key in the middle of a search: the new disk's search starts at its 361
+	CHECK(cmd_go(&d, 0x31, 0x52, 362, GO_NONE) == 0, "release");
+	CHECK(rd(&d, 361) == 2 && cmd_go(&d, 0x31, 0x52, 362, GO_SELECT) == 1 && rd(&d, 361) == 0 && order_is(&d, 1, 2, 0, 3),
+		"SELECT at the directory's second sector, then 361");
+	CHECK(rd(&d, 362) == 0 && rd(&d, 361) == 2 && order_is(&d, 2, 0, 1, 3), "a search after that");
+	// the key at another command after a whole search
+	CHECK(rd(&d, 362) == 0 && cmd_go(&d, 0x31, 0x53, 0, GO_SELECT) == 1 && rd(&d, 361) == 0 && order_is(&d, 0, 1, 2, 3),
+		"SELECT at a status command after a search");
+	// auto-flip doesn't change what the key has seen: a flip, then a swap, held: no second swap
+	CHECK(rd(&d, 362) == 0, "release");
+	CHECK(cmd_go(&d, 0x31, 0x52, 361, GO_NONE) == 2 && cmd_go(&d, 0x31, 0x52, 362, GO_SELECT) == 1
+		&& cmd_go(&d, 0x31, 0x52, 361, GO_SELECT) == 0 && cmd_go(&d, 0x31, 0x52, 362, GO_SELECT) == 0
+		&& cmd_go(&d, 0x31, 0x52, 361, GO_SELECT) == 2 && cmd_go(&d, 0x31, 0x52, 362, GO_SELECT) == 0
+		&& order_is(&d, 0, 1, 2, 3), "flip, swap, flip: %d %d %d", d.image[0], d.image[1], d.image[2]);
+	// SELECT held from the start: no swap, and searches flip
+	atr_drives_init(&d, 3);
+	CHECK(cmd_go(&d, 0x31, 0x52, 361, GO_SELECT) == 0 && cmd_go(&d, 0x31, 0x52, 362, GO_SELECT) == 0
+		&& cmd_go(&d, 0x31, 0x52, 361, GO_SELECT) == 2 && order_is(&d, 1, 2, 0, 3), "SELECT held from the start");
+
+	// disks without a directory: SELECT held at the retry is the key's swap, and no flip as well
+	cases++;
+	for (int i = 0; i < 3; i++)
+		fd[i].page0[360][0] = 0;
+	atr_drives_init(&d, 3);
+	CHECK(rd(&d, 1) == 0 && pause(GAP) == 0 && rd(&d, 600) == 0 && pause(GAP) == 0
+		&& cmd_go(&d, 0x31, 0x52, 600, GO_SELECT) == 1 && order_is(&d, 1, 2, 0, 3),
+		"SELECT at the retry: %d %d %d", d.image[0], d.image[1], d.image[2]);
+	// ... and the swap's read began the new disk's bursts
+	CHECK(pause(GAP) == 0 && cmd_go(&d, 0x31, 0x52, 600, GO_SELECT) == 2 && order_is(&d, 2, 0, 1, 3), "the retry after the swap");
+	// the key at another command between probe and retry: the swap only
+	CHECK(cmd_go(&d, 0x31, 0x53, 0, GO_NONE) == 0 && pause(GAP) == 0 && cmd_go(&d, 0x31, 0x53, 0, GO_SELECT) == 1
+		&& rd(&d, 600) == 0 && order_is(&d, 0, 1, 2, 3), "SELECT at a status command before the retry");
+}
+
 // ---- the printer ----
 static void text_is(const char *what, const uint8_t *rec, size_t n, const char *want)
 {
@@ -249,6 +717,10 @@ int main(void)
 	test_units();
 	test_swap();
 	test_disks();
+	test_dir_end();
+	test_search();
+	test_probe();
+	test_search_select();
 	test_text();
 	test_command();
 	printf("test_atr_dev: %s (%d cases, %d failure%s)\n", fails ? "FAIL" : "PASS", cases, fails, fails == 1 ? "" : "s");
