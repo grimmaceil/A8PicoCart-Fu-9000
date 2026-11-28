@@ -6,6 +6,8 @@
 #include "atr_dev.h"
 #include "atr_sio.h"
 
+static void search_reset(atr_drives_t *d);
+
 void atr_drives_init(atr_drives_t *d, unsigned n)
 {
 	if (n < 1)
@@ -17,6 +19,20 @@ void atr_drives_init(atr_drives_t *d, unsigned n)
 		d->image[i] = (uint8_t)i;
 	// as if held: the key must be seen up once before it swaps
 	d->select_held = true;
+	search_reset(d);
+	for (unsigned i = 0; i < ATR_MAX_DRIVES; i++) {
+		d->dir_end[i] = 0;
+		d->dir_known[i] = false;
+	}
+}
+
+// every disk one drive down, D1:'s to the last drive
+static void drives_rotate(atr_drives_t *d)
+{
+	uint8_t first = d->image[0];
+	for (unsigned i = 0; i + 1 < d->n; i++)
+		d->image[i] = d->image[i + 1];
+	d->image[d->n - 1] = first;
 }
 
 int atr_drives_unit(const atr_drives_t *d, uint8_t device)
@@ -34,12 +50,104 @@ bool atr_drives_command(atr_drives_t *d, uint8_t device, uint8_t go)
 	bool swap = held && !d->select_held && d->n > 1;
 	d->select_held = held;
 	if (swap) {
-		uint8_t first = d->image[0];
-		for (unsigned i = 0; i + 1 < d->n; i++)
-			d->image[i] = d->image[i + 1];
-		d->image[d->n - 1] = first;
+		drives_rotate(d);
+		search_reset(d);	// another disk in D1:: nothing seen of it yet
 	}
 	return swap;
+}
+
+uint16_t atr_dos2_dir_end(const atr_disk_t *disk)
+{
+	uint8_t sec[128];
+	if ((disk->sector_size != 128 && disk->sector_size != 256) || disk->num_sectors < DOS2_DIR_LAST)
+		return 0;
+	if (!disk->read_page || disk->read_page(disk->ctx, DOS2_VTOC_SECTOR, 0, sec) != 0)
+		return 0;
+	uint32_t total = sec[1] | sec[2] << 8, unused = sec[3] | sec[4] << 8;
+	if (sec[0] < 1 || sec[0] > 34 || total < 1 || total > disk->num_sectors || unused > total)
+		return 0;
+	for (uint16_t s = DOS2_DIR_FIRST; s <= DOS2_DIR_LAST; s++) {
+		if (disk->read_page(disk->ctx, s, 0, sec) != 0)
+			return 0;
+		for (unsigned e = 0; e < 128; e += 16) {
+			if (sec[e] == 0)
+				return s;
+			if (sec[e] & 0x08)
+				return 0;
+		}
+	}
+	return DOS2_DIR_LAST;
+}
+
+// the directory's end on image i (0: no DOS 2 directory)
+static uint16_t drives_dir_end(atr_drives_t *d, unsigned i, const atr_disk_t disks[])
+{
+	if (!d->dir_known[i]) {
+		d->dir_end[i] = atr_dos2_dir_end(&disks[i]);
+		d->dir_known[i] = true;
+	}
+	return d->dir_end[i];
+}
+
+// nothing seen of D1: so far
+static void search_reset(atr_drives_t *d)
+{
+	d->timed = false;
+	d->burst = d->prev_burst = (atr_burst_t){ 0, 0, false };
+	d->search = d->search_end = 0;
+}
+
+bool atr_drives_search(atr_drives_t *d, const uint8_t cfb[4], const atr_disk_t disks[], uint32_t now_ms)
+{
+	int unit = atr_drives_unit(d, cfb[0]);
+	if (unit < 0)
+		return false;
+	uint8_t cmd = cfb[1];
+	uint16_t sector = cfb[2] | cfb[3] << 8;
+	// a changed directory: look at it again when it's next needed
+	if (cmd == 0x21 || cmd == 0x22
+		|| ((cmd == 0x50 || cmd == 0x57) && sector >= DOS2_VTOC_SECTOR && sector <= DOS2_DIR_LAST))
+		d->dir_known[d->image[unit]] = false;
+	if (unit != 0 || cmd == 0x53 || cmd == 0x4E || d->n < 2)
+		return false;
+	// the burst this command is in
+	if (!d->timed || (uint32_t)(now_ms - d->last_ms) >= ATR_FLIP_GAP_MS) {
+		d->prev_burst = d->burst;
+		d->burst = (atr_burst_t){ 0, 0, false };
+	}
+	d->timed = true;
+	d->last_ms = now_ms;
+	if (cmd != 0x52) {
+		d->burst.other = true;
+		d->search = 0;
+		return false;
+	}
+	uint16_t end = drives_dir_end(d, d->image[0], disks);
+	bool flip;
+	if (end)	// a whole search, and now the next
+		flip = sector == DOS2_DIR_FIRST && d->search != 0 && d->search == d->search_end;
+	else		// a probe, a pause, and the same again
+		flip = d->burst.reads == 0 && !d->burst.other && !d->prev_burst.other && d->prev_burst.reads >= 1
+			&& d->prev_burst.reads <= ATR_FLIP_MAX_READS && d->prev_burst.first == sector;
+	if (flip) {
+		drives_rotate(d);
+		search_reset(d);
+		d->timed = true;
+		end = drives_dir_end(d, d->image[0], disks);
+	}
+	if (end && sector == DOS2_DIR_FIRST) {
+		d->search = sector;
+		d->search_end = end;
+	}
+	else if (end && d->search != 0 && d->search < d->search_end && sector == d->search + 1)
+		d->search = sector;
+	else
+		d->search = 0;
+	if (d->burst.reads == 0)
+		d->burst.first = sector;
+	if (d->burst.reads < 255)
+		d->burst.reads++;
+	return flip;
 }
 
 size_t atr_prn_text(const uint8_t *rec, size_t n, char *out)

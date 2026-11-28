@@ -79,6 +79,17 @@
 //     seen up at one D1: command first: held while the disk boots, it isn't a
 //     swap. (With SELSTART = 0 it would be: the first D1: command with SELECT
 //     held swaps.) Commands for other devices change nothing.
+//   - auto-flip (the firmware's atr_drives_search, which has the rules in
+//     full; atr_dev.h): with two drives, a new D1: read rotates the drives
+//     before it is done when the program asks for the same thing again.
+//     On an image with a DOS 2 directory (dir_end: sector 360 a VTOC, the
+//     entries' flags in 361-368 without bit 3 up to the first $00): the
+//     reads were 361, 362, ... up to the sector with that $00, and this one
+//     is 361 again. On any other image: this read is the first D1: command
+//     after @GAP@ cycles (1.5 s) without one, of the sector that the burst
+//     of D1: commands before that pause began with, and that burst was 1 to
+//     8 reads and nothing else. D1:'s status and PERCOM read commands are
+//     passed over in both; a flip or a swap by the key starts from nothing.
 //   - $40 (P:; the firmware's atr_prn_command, atr_prn_text): 'W' takes a
 //     record of DBYT bytes and keeps its text: the bytes up to the EOL ($9B),
 //     the EOL as CR LF and nothing after it; the others without bit 7
@@ -101,6 +112,7 @@
 //     A8PC_ATRMODE n   ATR mode started with n drives
 //     A8PC_PRN b       a byte of the printer's text (after the conversion)
 //     A8PC_SWAP n      the swap key rotated the drives; n = the image now D1:
+//     A8PC_FLIP n      auto-flip rotated the drives; n = the image now D1:
 //     A8PC_RETRY n     the 6502 read a command's data again (AW_REWIND with
 //                      the data port not at byte 0); n = the count so far
 //     A8PC_RESEND n    the model asked for a write's data again; n = the count
@@ -145,6 +157,19 @@ int dev;	// the command's device: DDEVIC + DUNIT - 1
 int img;	// the image the command is for: 0 disk.atr, 1 disk2.atr
 int rot;	// drive rotation (the swap key): D1: has image rot
 int lastsel;	// the last new D1: command came with SELECT held
+int gimg;	// img_byte's image, sector and byte
+int gs;
+int gi;
+int fl_timed;	// auto-flip: fl_last is a D1: command's time
+int fl_last;
+int fl_first;	// the burst of D1: commands going on: the first sector read,
+int fl_reads;	// the reads, and if there was anything else
+int fl_other;
+int fl_pfirst;	// the burst before it
+int fl_preads;
+int fl_pother;
+int fl_search;	// the directory search so far: its last sector (0: none)
+int fl_send;	// the sector it ends at
 int secsize;	// the image's geometry (select_image)
 int nsec;
 int stat0;
@@ -175,6 +200,127 @@ function int table_ok() {
 	return rom.read_byte($1D00) == $54 && rom.read_byte($1D01) == 2;
 }
 
+// auto-flip: nothing seen of D1: so far
+function void flip_reset() {
+	fl_timed = 0;
+	fl_last = 0;
+	fl_first = 0;
+	fl_reads = 0;
+	fl_other = 0;
+	fl_pfirst = 0;
+	fl_preads = 0;
+	fl_pother = 0;
+	fl_search = 0;
+	fl_send = 0;
+}
+
+// byte gi of sector gs (4 or above) of image gimg
+function int img_byte() {
+	if (gimg == 0)
+		return disk.read_byte(384 + (gs - 4) * @SECSIZE@ + gi);
+	return disk2.read_byte(384 + (gs - 4) * @SECSIZE2@ + gi);
+}
+
+// the sector a file search ends at on image gimg, 0 if it has no DOS 2
+// directory (the firmware's atr_dos2_dir_end)
+function int dir_end() {
+	int ss;
+	int ns;
+	int v;
+	int t;
+	int f;
+	if (gimg == 0) {
+		ss = @SECSIZE@;
+		ns = @NSEC@;
+	} else {
+		ss = @SECSIZE2@;
+		ns = @NSEC2@;
+	}
+	if ((ss != 128 && ss != 256) || ns < 368)
+		return 0;
+	gs = 360;
+	gi = 0;
+	v = img_byte();
+	gi = 1;
+	t = img_byte();
+	gi = 2;
+	t = t + 256 * img_byte();
+	gi = 3;
+	f = img_byte();
+	gi = 4;
+	f = f + 256 * img_byte();
+	if (v < 1 || v > 34 || t < 1 || t > ns || f > t)
+		return 0;
+	gs = 361;
+	while (gs <= 368) {
+		gi = 0;
+		while (gi < 128) {
+			v = img_byte();
+			if (v == 0)
+				return gs;
+			if (v & 8)
+				return 0;
+			gi = gi + 16;
+		}
+		gs = gs + 1;
+	}
+	return 368;
+}
+
+// auto-flip, for a new command for D1: (the firmware's atr_drives_search)
+function void auto_flip() {
+	int cmd;
+	int s;
+	int end;
+	int flip;
+	cmd = win.read_byte($EE);
+	if (ndrives != 2 || cmd == $53 || cmd == $4E)
+		return;
+	s = win.read_byte($F6) + 256 * win.read_byte($F7);
+	if (!fl_timed || $timestamp - fl_last >= @GAP@) {
+		fl_pfirst = fl_first;
+		fl_preads = fl_reads;
+		fl_pother = fl_other;
+		fl_first = 0;
+		fl_reads = 0;
+		fl_other = 0;
+	}
+	fl_timed = 1;
+	fl_last = $timestamp;
+	if (cmd != $52) {
+		fl_other = 1;
+		fl_search = 0;
+		return;
+	}
+	gimg = rot;
+	end = dir_end();
+	flip = 0;
+	if (end) {
+		if (s == 361 && fl_search != 0 && fl_search == fl_send)
+			flip = 1;
+	} else if (fl_reads == 0 && !fl_other && !fl_pother && fl_preads >= 1 && fl_preads <= 8 && fl_pfirst == s)
+		flip = 1;
+	if (flip) {
+		rot = rot ^ 1;
+		flip_reset();
+		fl_timed = 1;
+		fl_last = $timestamp;
+		gimg = rot;
+		end = dir_end();
+		Debug.log_int("A8PC_FLIP ", rot);
+	}
+	if (end && s == 361) {
+		fl_search = s;
+		fl_send = end;
+	} else if (end && fl_search != 0 && fl_search < fl_send && s == fl_search + 1)
+		fl_search = s;
+	else
+		fl_search = 0;
+	if (fl_reads == 0)
+		fl_first = s;
+	fl_reads = fl_reads + 1;
+}
+
 function void atr_mode() {
 	menu = 0;
 	if (table_ok()) {
@@ -200,6 +346,7 @@ function void atr_mode() {
 	rpass = 0;
 	rot = first;
 	lastsel = @SELSTART@;
+	flip_reset();
 	Debug.log_int("A8PC_ATRMODE ", ndrives);
 }
 
@@ -446,9 +593,11 @@ function void go() {
 				sel = 1;
 			if (sel && !lastsel && ndrives == 2) {
 				rot = rot ^ 1;
+				flip_reset();
 				Debug.log_int("A8PC_SWAP ", rot);
 			}
 			lastsel = sel;
+			auto_flip();
 		}
 		if ((dstats & $C0) && (nbytes < 1 || nbytes > 512)) {
 			status = $8A;

@@ -21,6 +21,27 @@
      the disk_id found in each goes to RES_SWAP: with two drives (two test
      disks with different numbers) D1:'s disk must change at each "up, then
      held", and be back at the end
+   - on a disk built for it (flip_on): auto-flip, the cartridge's move to
+     the next disk when a program asks for the same thing again. The disk
+     in D1: is found by a byte of a sector read from it, five times, to
+     RES_FLIP. flip_on = 1, for disks mkatrtest.py gave a DOS 2 directory
+     (this one's ends in sector 362, the other's in 361; byte 127 of each
+     directory sector is the disk's number), as a DOS's file searches:
+       1. 361, 362, a file's sector, 361: a found file, the same disk
+       2. 362, 361: the whole directory and a new search, the next disk
+       3. a status command, 361: again (that disk's directory is one
+          sector), so the first disk
+       4. a pause, 361, a file's sector, a pause, 361: the same disk
+       5. 362, a write, 361: the same disk
+     flip_on = 2, for disks without a directory, with sector 1 as a
+     program's ID sector (the disk's number is in it):
+       1. a pause, sector 1 twice: the same disk
+       2. a pause, sector 1: the retry, the next disk
+       3. a pause, sector 1: again, the first disk
+       4. sector 1 nine times more, a pause, sector 1: the same disk
+       5. a write, a pause, sector 1: the same disk
+     With one drive the disk is the same every time. A pause is 110 frames
+     (the cartridge's is 1.5 s)
    - RESET: after the first pass it jumps to WARMSV; the second pass needs
      the trap hooked again through DOSINI
  Results go to $0600 for the test harness, and to the screen. A failure's
@@ -70,6 +91,8 @@ RES_D2STAT = RES+31	; D2:'s status byte 0 (two drives)
 RES_CODES1 = RES+32	; failure codes, pass 1
 RES_CODES2 = RES+64	; failure codes, pass 2
 RES_SWAP = RES+96	; the swap key check: 5 disk numbers, pass 1; at +8 pass 2
+RES_FLIP = RES+112	; the auto-flip check: 5 disk numbers, pass 1; at +8 pass 2
+RTCLOK	= $12
 
 ptr	= $80
 cnt	= $82
@@ -98,6 +121,7 @@ d2_seed	.byte 0		; patched: added to the pattern of D2:'s sectors
 disk_id	.byte 0		; patched: which disk this is (to RES_ID)
 prn_on	.byte 0		; patched: 1 = print through P:
 swap_on	.byte 0		; patched: 1 = check the disk swap key
+flip_on	.byte 0		; patched: check auto-flip, 1 = with DOS 2 directories, 2 = without
 keys	.byte 7		; what the harness's ROM for that check reads for CONSOL
 
 main	inc RES_PASS
@@ -379,6 +403,75 @@ swl	ldx cnt
 	lda #7
 	sta keys
 no_swap
+	; auto-flip
+	lda flip_on
+	jeq no_flip
+	lda RES_PASS
+	asl
+	asl
+	asl
+	clc
+	adc #<[RES_FLIP-8]
+	sta ptr
+	lda #>RES_FLIP
+	sta ptr+1
+	lda #0
+	sta cnt
+	lda flip_on
+	cmp #2
+	jeq flip_probe
+	lda #127		; DOS 2 directories: the disk's number in each sector
+	sta flip_at
+	jsr rd361		; 1. a file that is there
+	jsr rd362
+	jsr rd100
+	jsr rd361
+	jsr flip_id
+	jsr rd362		; 2. one that isn't: the whole directory, then the next search
+	jsr rd361
+	jsr flip_id
+	lda #'S'		; 3. and again, a status command before it
+	ldx #$40
+	jsr sio_d1_buf4
+	jsr rd361
+	jsr flip_id
+	jsr pause		; 4. a file's open, a pause, another's
+	jsr rd361
+	jsr rd100
+	jsr pause
+	jsr rd361
+	jsr flip_id
+	jsr rd362		; 5. a write after the directory
+	jsr flip_write
+	jsr rd361
+	jsr flip_id
+	jmp no_flip
+flip_probe
+	lda #disk_id-boot	; no directories: the disk's number in sector 1
+	sta flip_at
+	jsr pause		; 1. a probe, and again at once
+	jsr rd1
+	jsr rd1
+	jsr flip_id
+	jsr pause		; 2. after a pause: the retry
+	jsr rd1
+	jsr flip_id
+	jsr pause		; 3. again
+	jsr rd1
+	jsr flip_id
+	lda #9			; 4. more than a probe (10 reads with the last)
+	sta cnt2
+@	jsr rd1
+	dec cnt2
+	bne @-
+	jsr pause
+	jsr rd1
+	jsr flip_id
+	jsr flip_write		; 5. a write after the probe
+	jsr pause
+	jsr rd1
+	jsr flip_id
+no_flip
 
 	; report
 	ldx RES_PASS
@@ -438,6 +531,53 @@ prn_line			; PUT RECORD #1: the line at A/Y, up to its EOL
 	lda #19
 	jsr fail
 @	rts
+
+rd1	mwa #1 sec		; auto-flip: read a sector (128 bytes)
+	jmp flip_rd
+rd100	mwa #100 sec
+	jmp flip_rd
+rd361	mwa #361 sec
+	jmp flip_rd
+rd362	mwa #362 sec
+flip_rd	jsr read_sec128
+	cpy #1
+	beq @+
+	lda #22
+	jsr fail
+@	rts
+
+flip_id	ldx flip_at		; the disk that sector came from, to RES_FLIP
+	lda buf,x
+	ldy cnt
+	sta (ptr),y
+	inc cnt
+	rts
+
+flip_write			; write a sector no check reads
+	lda write_sector
+	clc
+	adc #4
+	sta sec
+	lda write_sector+1
+	adc #0
+	sta sec+1
+	mwa #buf DBUFLO
+	mwa sector_size DBYTLO
+	lda #'W'
+	ldx #$80
+	jsr sio_d1_sec
+	cpy #1
+	beq @+
+	lda #23
+	jsr fail
+@	rts
+
+pause	lda RTCLOK+2		; 110 frames: 1.8 s (NTSC), 2.2 s (PAL)
+	clc
+	adc #110
+@	cmp RTCLOK+2
+	bne @-
+	rts
 
 fail	ldy unit		; record failure code A (+ $20: a D2: command)
 	cpy #2
@@ -604,6 +744,8 @@ sec	.word 0
 unit	.byte 1		; the drive sio_go talks to
 seed	.byte 0		; of the pattern check_sector expects
 save_size .word 0
+flip_at	.byte 0		; where in the sector flip_id finds the disk's number
+cnt2	.byte 0
 tmp	.byte 0
 fails	.byte 0
 codes	.ds 32
