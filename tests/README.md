@@ -177,6 +177,20 @@ again after a warm start:
   then INSERT must show `D1:` left of the name, CLEAR take it away, `>`
   put it back, and RETURN boot the disk. The
   model's menu answers GET_LONG_NAME, ADD_DRIVE and REMOVE_DRIVE for this;
+- the menu's timing and diagnostic lines ("menu diagnostics key", on an
+  800). They are hidden until `?` (SHIFT and `/`) is pressed in the menu,
+  and `?` hides them again (how to read them:
+  [../docs/400-800-PORT.md](../docs/400-800-PORT.md#reading-the-diagnostics)).
+  The run has a copy of the ROM with a banner where the firmware writes
+  its own (the 22 characters before "Electrotrains 2023" in the ROM), and
+  the model's menu answers the bus timing scan with a map at $D560, blanks
+  the banner at the first command (the firmware changes it with every
+  command) and has a file name long enough for its whole form to go over
+  the map in the window. The screen is saved before `?`, after it and
+  after a second `?`: row 4 must have "Fu 9000" in inverse and the credit,
+  and row 22 nothing; then the banner as the ROM had it at the menu's
+  start, and the scan's map; then as at first. The logo and the help line
+  must not change, and RETURN must then boot the disk;
 - from the menu with two files ("menu two drives", on an 800): `>` on the
   second (the test disk), `>` on the first (a data disk) and RETURN on the
   first; on the way `+` must do nothing, `-` move the highlight up, and `<`
@@ -210,6 +224,16 @@ again after a warm start:
   found file, a write in between, no pause, a long read). D1:'s disk must
   change where the firmware's rules say (`atr_dev.h`), with one drive
   never, and in every other run the model must not flip at all;
+- with a write-protected image ("write-protected", on an 800 and an
+  800XL): the model takes the ATR header's write-protect flag (byte 15 bit
+  0) from each image, as the firmware does (`atr_sio.c`; `make_device`'s
+  `wprot`, `wprot2`). The protected drive's status byte 0 must have bit 3,
+  each write to it be answered $90 (SIO's device error; DOS's error 144)
+  and its data not be on the disk afterwards, while its reads work: the
+  test disk reports exactly those failures. With D2:'s image protected and
+  D1:'s not ("two drives, D2: write-protected"), D1: must still be
+  written. Every other run has unprotected images, and every write must
+  work there;
 - with a byte of one sector's data spoiled in the model, on its way to the
   6502 (reads of sector 100) or from it (the test disk's write), once per
   command or every time: the trap's sums must catch it. Once: the test disk
