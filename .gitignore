@@ -20,3 +20,5 @@ __pycache__/
 # video: source clips and preview renders stay local (copyrighted material)
 /previews/
 *.mp4
+*.A8V
+*-preview.*
