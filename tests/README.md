@@ -54,6 +54,15 @@ file in `/BASIC-ROM` is the 400/800's BASIC (`*.rom`, then `*.bin`, then
 `*.car` without its header), the README the firmware writes there, and
 what the start-up stub reads from AW_SHOW (bit 1 the image, bit 2 the
 menu's BASIC switch).
+Of `reset_sled.c` (`test_reset_sled.c`), what a 400/800 gets after the
+cart's reset button: the sled built from the real boot ROM is run in a small
+6502 from every address a 6502 can come to it at ($A000 up to its code,
+every byte of the JMPs included, and the $D5xx window), and must end at the
+OS's cold start each time with I set, NMIEN = 0, one write to $D5DF made
+from the stack page and no read of the cartridge after it (the test swaps
+the menu's ROM in at that write, as the firmware does); ROMs without the
+sled's code, with another version of it or with vectors the OS wouldn't call
+are refused.
 And of `menu_names.c` (`test_menu_names.c`): the menu's names in 31
 characters (longer ones shortened in the middle, the extension kept), the
 whole name cut to the $D5xx window's room, and the drive list behind the
@@ -104,6 +113,14 @@ writes, and answers the menu's `$D5DF` command handshake.
   looks like the RUN pin (rp2040js doesn't model CHIP_RESET)
 - `badcmd`: ACTIVATE_CART ($FF) with nothing chosen, as a misread command
   byte would be, must be refused with a message, not switch the cart off
+- the reset sled: after the RUN pin (the cart's reset button; `reset=run`,
+  the default) on a 400/800 bus, RD5 must stay low until the cart serves
+  (not before 1 ms), the sled's bytes must be read at $A000-$BFFF and
+  $D5xx, other CCTL writes change nothing, and after the write to $D5DF the
+  menu must be served within 20 bus cycles. Every 400/800 run without
+  `reset=por` starts that way; `sled` reads more of it (also at the timing
+  margins) and forces it, so `sled reset=por` must fail: after a power-on
+  the menu is served at once. An XL/XE bus gets the menu at once
 
 Each run's script starts once the menu loop has started (`cart_d5xx[0]` =
 $11, found through the map file); without a map file (the upstream
@@ -217,6 +234,27 @@ again after a warm start:
   commands end with $8F (SIO's checksum error) after three tries, and the
   test disk reports exactly those. On an 800 (OS rev. B, SD and DD) and an
   800XL.
+
+- the cart's reset button (`altirra/resetbutton.py`, "reset button" runs;
+  the game is `altirra/resettest.asm`, built as a boot disk, an XEX file
+  and a cartridge). The model's button (a write of $B7 to $D7FF, by the
+  game or the debugger) takes the cartridge away for 250 ms (RD5 low,
+  nothing at $A000 or $D5xx), 20 ms more for the Pico's boot, then serves
+  what the firmware serves: on an 800 the reset sled, until its code writes
+  $D5DF, then the menu; on an 800XL the menu. In most runs RESET follows 40
+  frames later. A run passes when the 6502 is in the menu's main loop with
+  the directory on the screen, and no jam opcode came up on the way. On an
+  800 (OS rev. A and B): a disk game (plain; running at $B000; with its VBI
+  routine at $B100; with timer IRQs that start after the button), an XEX
+  game (also one that fills page 6, where the menu's wait code was), a
+  cartridge game (in its ROM, with a VBI routine there, or running in RAM),
+  X=Boot and the menu itself; on an 800XL a disk game, an XEX game, a
+  cartridge game and X=Boot. Three controls have the model behave as the
+  firmware before the sled (RD5 high while it boots, then the menu's ROM at
+  once) and must fail: the XEX game with page 6 filled, the cartridge game,
+  and the disk game with the VBI routine at $B100. The model's `$D7FE`
+  (where the button's sequence has got to) and `$D7FD` (frames since the
+  cartridge served again) are for the harness's breakpoints.
 
 The test disk also reads and writes with DBYT = 300, for the trap's
 routines for 257-512 bytes. The model (`make_device`'s `corrupt`,
