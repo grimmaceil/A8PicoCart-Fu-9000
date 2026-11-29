@@ -17,7 +17,10 @@
  *        4      2  version (1)
  *        6      2  length (1300)
  *        8      4  sequence number: the higher valid one is the state
- *       12      1  flags: bit 0 Remember is on, bit 1 BASIC is on
+ *       12      1  flags: bit 0 Remember is on, bit 1 BASIC is on, bit 2 the
+ *                  cart's printer is OFF (the one switch whose bit means
+ *                  off: records from before the switch have 0 there, and
+ *                  the printer was always on then)
  *       13      1  kind: what was last started (REMEMBER_*)
  *       14      1  drives in the drive list, 0-4
  *       15      1  0
@@ -31,20 +34,19 @@
  * number: power lost on the way leaves a bad CRC there and the old state
  * in the other sector. A state equal to the newest one isn't written at
  * all, so starting the same game every day costs no erase. With Remember
- * off the record holds nothing else (no BASIC, no item, no drives), and
- * with no valid record at all Remember is off.
+ * off the record holds nothing else (no BASIC, no item, no drives, and the
+ * printer as on), and with no valid record at all Remember is off.
  *
  * The cart's button (the Pico's RUN pin) forgets: the Pico then starts with
  * Remember off and nothing remembered, whatever the record says
- * (remember_start), and the record is switched off at the menu's next
- * REMEMBER command (a flash write only in a menu command: atari_cart.c).
- * Switched off without an erase: the records there are struck out, each by
- * programming a zero over its first byte (flash bits only go from 1 to 0
- * without an erase, and one byte is enough: no "A8RM", no record), the
- * older one first. With no valid record Remember is off. A page program
- * takes about a millisecond, a sector erase 50 to 400: the menu sends this
- * command as it starts, with the cartridge off the bus for as long as the
- * write takes, and a RESET on a 400/800 in that time finds no cartridge.
+ * (remember_start; all but the printer switch, which the button keeps:
+ * printer_start below), and the record is switched off at once, first
+ * thing in main() after the button (atari_cart_button_forget in
+ * atari_cart.c). Switched off without an erase: the records there are
+ * struck out, each by programming a zero over its first byte (flash bits
+ * only go from 1 to 0 without an erase, and one byte is enough: no "A8RM",
+ * no record), the older one first. With no valid record Remember is off. A
+ * page program takes about a millisecond, a sector erase 50 to 400.
  */
 
 #ifndef __REMEMBER_H__
@@ -75,6 +77,7 @@ enum {
 typedef struct {
 	bool remember;		// Remember is on
 	bool basic;			// the menu's BASIC switch
+	bool printer;		// the menu's printer switch: P: is the cart's /PRINTER.TXT (on unless a record says off)
 	uint8_t kind;		// REMEMBER_*
 	char item[REMEMBER_PATH_MAX];
 	drive_list_t drives;
@@ -97,12 +100,14 @@ bool remember_decode(const uint8_t *sector, remember_state_t *state, uint32_t *s
 
 // The newer of the two sectors' valid records: returns its sector (0 or 1)
 // with its state and sequence number, or -1 if neither sector has one
-// (state is then "Remember off", *seq 0). state and seq may be NULL.
+// (state is then "Remember off", with the printer on; *seq 0). state and
+// seq may be NULL.
 int remember_newest(const uint8_t *s0, const uint8_t *s1, remember_state_t *state, uint32_t *seq);
 
 // What the Pico starts with: the newest record's state (as remember_newest;
 // "Remember off" if there is none), or, after the cart's button, nothing:
-// Remember off, BASIC off, no item, no drives. True if flash is still to be
+// Remember off, BASIC off, no item, no drives; only the printer switch is
+// as the record has it (the button keeps that switch). True if flash is still to be
 // told: the button came with Remember on in the record, so the state given
 // here is to be stored (remember_plan) once a menu command can write.
 bool remember_start(const uint8_t *s0, const uint8_t *s1, bool button, remember_state_t *state);
@@ -123,6 +128,45 @@ int remember_strike_plan(const uint8_t *s0, const uint8_t *s1, int sectors[REMEM
 // page, all $FF (which changes nothing) but a zero for the first byte.
 #define REMEMBER_STRIKE_SIZE	256
 void remember_strike_page(uint8_t *page);
+
+/*
+ * The printer switch (key P in the menu: P: to the cart's /PRINTER.TXT, or,
+ * off, to the real SIO bus) says what is plugged into the Atari, not what
+ * the next program needs, so it's kept through everything but a power-off:
+ * through RESET, a watchdog reboot and the cart's button, which puts every
+ * other switch back. Through a reset of the Pico it's kept in RAM that
+ * start-up leaves alone (printer_kept in atari_cart.c: __uninitialized_ram,
+ * neither copied nor cleared before main()), as two words that random RAM
+ * won't match. A power-on doesn't look at them (RAM may hold the last
+ * session's): the switch is then as Remember's record has it, and with
+ * Remember off it's on.
+ */
+#define PRINTER_KEEP_MAGIC	0x52503841u	// "A8PR"
+#define PRINTER_KEEP_ON		0x4E4F5F50u
+#define PRINTER_KEEP_OFF	0x46464F50u
+
+typedef struct {
+	uint32_t magic;
+	uint32_t value;		// PRINTER_KEEP_ON or _OFF
+} printer_keep_t;
+
+static inline void printer_keep_set(printer_keep_t *k, bool on)
+{
+	k->magic = PRINTER_KEEP_MAGIC;
+	k->value = on ? PRINTER_KEEP_ON : PRINTER_KEEP_OFF;
+}
+
+// The printer switch the Pico starts with (true: on). state is what
+// remember_start gave. After a power-on that's the record's (on, with
+// Remember off or no record); after any other reset what was kept in RAM,
+// and only if nothing whole is there the record's.
+static inline bool printer_start(const printer_keep_t *kept, bool power_on, const remember_state_t *state)
+{
+	if (!power_on && kept->magic == PRINTER_KEEP_MAGIC &&
+			(kept->value == PRINTER_KEEP_ON || kept->value == PRINTER_KEEP_OFF))
+		return kept->value == PRINTER_KEEP_ON;
+	return state->printer;
+}
 
 // Where the name starts in a path: after its last '/'.
 const char *remember_base(const char *path);

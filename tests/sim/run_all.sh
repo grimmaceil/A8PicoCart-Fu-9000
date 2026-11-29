@@ -88,6 +88,32 @@ if [ -f flashfs.img ] && [ -f flashfs-r.img ]; then
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img rtest=write reset=run maxms=1500
 	# a control: the same after the cart's button must fail (nothing pending)
 	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img rtest=cart reset=run maxms=900
+	echo "### the printer switch: on at power-on, kept in RAM through the button and a watchdog reboot, and in Remember's record"
+	# a power-on: on, whatever RAM holds (a quick off/on: the last session's)
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=printer want=on reset=por maxms=1500
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img rtest=printer want=on reset=por maxms=1500
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=printer want=on prnkeep=off reset=por maxms=1500
+	# the cart's button and a watchdog reboot: as RAM kept it; on if RAM
+	# holds nothing whole and there is no record
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=printer want=off prnkeep=off reset=run maxms=1500
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img rtest=printer want=off prnkeep=off reset=run maxms=1500
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=printer want=off prnkeep=off reset=wd maxms=1500
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=printer want=on prnkeep=on reset=run maxms=1500
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=printer want=on prnkeep=bad reset=run maxms=1500
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=printer want=on reset=run maxms=1500
+	# controls: the button doesn't put it back to on, and a power-on doesn't keep it
+	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img rtest=printer want=on prnkeep=off reset=run maxms=1500
+	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img rtest=printer want=off prnkeep=off reset=por maxms=1500
+	# Remember has it off: off after a power-on and a watchdog reboot
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=prnrec reset=por maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=prnrec reset=wd maxms=900
+	# the button with that record: Remember forgotten, the printer as RAM
+	# kept it (off; or on, if that's what RAM has), and off from the record
+	# if RAM kept nothing
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=prnbutton prnkeep=off reset=run maxms=1500
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img rtest=prnbutton prnkeep=off reset=run maxms=1500
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=prnbutton prnkeep=on reset=run maxms=1500
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=prnbutton reset=run maxms=1500
 fi
 echo "### cartridge emulation loops (white box: cart_ram filled with a pattern)"
 for e in emulate_standard_8k emulate_XEGS_32k:0 emulate_atarimax_128k emulate_megacart:64 feed_XEX_loader emulate_atr400; do
