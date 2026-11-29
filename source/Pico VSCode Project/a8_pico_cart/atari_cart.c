@@ -56,6 +56,7 @@
 #include "basic_rom.h"
 #include "menu_names.h"
 #include "remember.h"
+#include "reset_sled.h"
 
 #define ALL_GPIO_MASK   	0x3FFFFFFF
 #define ADDR_GPIO_MASK  	0x00001FFF
@@ -81,6 +82,14 @@
 
 #define RD_GPIO_MASK		((1u << RD4_PIN) | (1u << RD5_PIN))
 
+// Was the last reset the cart's reset button (the Pico's RUN pin), not a
+// power-on or a watchdog reboot (diag_reboot, cmd_watch; CHIP_RESET keeps
+// HAD_RUN through those)?
+bool atari_cart_button_reset(void)
+{
+	return !watchdog_caused_reboot() && (vreg_and_chip_reset_hw->chip_reset & VREG_AND_CHIP_RESET_CHIP_RESET_HAD_RUN_BITS);
+}
+
 /*
  Power-on, RD5 first. An 800's OS reads $A000 in its RAM test ~0.25ms after
  the 6502 starts (~35-40ms after power-on). If RD5 is still low then, the RAM
@@ -94,13 +103,21 @@
 
  The 800 pulls RD4/RD5 down with 680 ohms (R108/R109, into the 74LS32 RAM
  disable gates): 4.9mA at 3.3V, more than the default 4mA pad drive.
+
+ Not after the cart's reset button: then the Atari is running a program, and
+ RD5 was low while the button was down (the Pico's pins float, the 800 pulls
+ it down). It stays low until the cart serves $A000 again, some ms from now
+ (emulate_reset_sled or emulate_boot_rom raise it): RD5 high with nothing
+ driving the data bus would take the RAM at $A000 from under a 48K program
+ and give it, and the OS's RESET, a floating bus instead.
 */
 void atari_cart_power_on(void)
 {
 	gpio_init_mask(RD_GPIO_MASK);	// SIO, input, output latch 0
 	gpio_set_drive_strength(RD4_PIN, GPIO_DRIVE_STRENGTH_12MA);
 	gpio_set_drive_strength(RD5_PIN, GPIO_DRIVE_STRENGTH_12MA);
-	gpio_put(RD5_PIN, 1);			// RD4 low, RD5 high (the menu is an 8K cart)
+	if (!atari_cart_button_reset())
+		gpio_put(RD5_PIN, 1);		// RD4 low, RD5 high (the menu is an 8K cart)
 	gpio_set_dir_out_masked(RD_GPIO_MASK);
 }
 
@@ -988,6 +1005,11 @@ volatile uint32_t atr_go_seq;	// core 1 counts AW_GO writes; core 0 answers the 
 volatile uint8_t atr_go_arg;	// ... and keeps the byte written (stored before the count)
 const uint8_t *atr_basic_rom;	// the 400/800's BASIC from /BASIC-ROM, or NULL
 
+// The reset sled (reset_sled.h), served by emulate_reset_sled before the
+// menu: in the end of cart_ram, which the menu doesn't use (its directory is
+// at the start; what's left here is as good as what a directory leaves)
+#define reset_sled	(&cart_ram[sizeof(cart_ram) - RESET_SLED_SIZE])
+
 /* ---- Pass 1, XL/XE: pin S is PHI2. Exactly the original loops. ---- */
 #define ENGINE(name)				name
 #define BUS_CYCLE_VARS
@@ -1872,7 +1894,8 @@ void __not_in_flash_func(atari_cart_main)()
 		diag = 0;
 	// wait for the Atari's supplies to settle only after a power-on (not
 	// after the RUN pin, the cart's reset button, or a watchdog reboot)
-	bool power_on = !wd_reboot && !(vreg_and_chip_reset_hw->chip_reset & VREG_AND_CHIP_RESET_CHIP_RESET_HAD_RUN_BITS);
+	bool button = !wd_reboot && atari_cart_button_reset();
+	bool power_on = !wd_reboot && !button;
 
 	// XL/XE PHI2 or 400/800 RASTIME on cartridge pin S?
 	measure_bus_timing(power_on ? MEASURE_SETTLE_MS : 0);
@@ -1897,6 +1920,16 @@ void __not_in_flash_func(atari_cart_main)()
 	measured_at_ms = to_ms_since_boot(get_absolute_time());	// (the banner's tN: menu served)
 	if (SHOW_BUS_TIMING_IN_MENU)
 		show_status_in_menu();
+
+	// After the cart's reset button a 400/800 is still running its program,
+	// and its RESET key is only an interrupt: first the reset sled, which
+	// takes the 6502 to a cold start from wherever it meets the cart (its
+	// ROM's place, the SIO trap's hooks in $D5xx, or the OS's call of the
+	// cart's init after RESET), then the menu (reset_sled.h). An XL/XE's
+	// RESET is a real reset, and its OS cold starts when it finds the cart
+	// changed: the menu at once, as before.
+	if (button && ras_mode && reset_sled_build(boot_rom, reset_sled))
+		emulate_reset_sled_ras();
 
 	int cartType = 0;
 	char path[256];

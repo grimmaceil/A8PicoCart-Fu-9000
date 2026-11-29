@@ -2390,6 +2390,48 @@ ScanPatternROM
 	.byte $5A, $61, $2C, $EB, $B6, $7D, $38, $C7, $82, $49, $14, $D3, $9E, $A5, $60, $2F
 
 
+; ************************ THE RESET SLED ****************************
+/*
+ The cartridge's reset button resets only the cartridge (the Pico's RUN
+ pin): the Atari keeps running whatever it ran, and on a 400/800 its RESET
+ key is only an interrupt (an NMI to the OS's warm start), which doesn't
+ undo much: the OS then calls what the program left in CASINI and DOSINI,
+ and a 6502 that has run into a jam opcode doesn't take it at all. So after
+ its button the cartridge doesn't show this ROM on a 400/800. It shows the
+ "reset sled" (the firmware's reset_sled.c): every byte at $A000-$BFFF and
+ $D500-$D5FF a NOP, a JMP ResetSled at the end of each page, the code below
+ at its address here, and this ROM's vectors at $BFFA. Whatever brings the
+ 6502 there ends in ResetSled: a program or an interrupt routine that was in
+ a cartridge's ROM or in the RAM under it, the SIO trap's IRQ and RESET
+ hooks in the window (AtrIrq, AtrReset), or, after RESET, the OS's call of
+ the cartridge's init routine, which comes before its calls of CASINI and
+ DOSINI. ResetSled turns interrupts off and, from the stack page (the sled
+ goes away under it), tells the cartridge to show this ROM again (any write
+ to $D5DF; the menu sends its commands there, later) and cold starts the
+ Atari. The firmware takes the code from here: 'S', a version, the code's
+ length, then the code, which must be at $BFC0 and end before $BFF7.
+*/
+	org $BFBD
+	.byte 'S', 1, ResetSledEnd-ResetSled
+ResetSled
+	sei
+	ldx #$FF
+	txs
+	lda #0
+	sta NMIEN		; (the RESET key's interrupt can't be turned off)
+	ldx #ResetSledEnd-tramp-1
+@	lda tramp,x
+	sta $0100,x
+	dex
+	bpl @-
+	jmp $0100
+tramp	sta $D5DF		; (run at $0100) the menu's ROM again
+	jmp COLDSV
+ResetSledEnd
+	.if ResetSled <> $BFC0 || ResetSledEnd > $BFF7
+	.error "the reset sled's code must be at $BFC0-$BFF6"
+	.endif
+
 ; ************************ CARTRIDGE CONTROL BLOCK *****************
 
         org $bffa                 ;Cartridge control block

@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""The cart's reset button, in Altirra (run_all.py runs these; see its text
+and docs/400-800-PORT.md, "The reset button").
+
+The button resets only the cartridge (the Pico's RUN pin): the Atari goes on
+with its program. Each case starts a program (resettest.asm: from a disk
+image through the SIO trap, from an XEX file through the menu's loader, or as
+a cartridge; or X=Boot, or just the menu), has the model press the button
+(a8pc400.atdevice.in, press: the cartridge is gone for 250 ms, boots for 20
+ms more, then serves again), in most cases presses the Atari's RESET 40
+frames after the cartridge is back, and passes when the menu is up again: the
+6502 in the menu's main loop with the directory's first name on the screen,
+after the button, and not stopped by a jam opcode on the way (a 400/800's
+RESET is an interrupt, which a jammed 6502 doesn't take).
+
+"The firmware before" cases are controls with the model behaving as the
+firmware did before the reset sled (RD5 high while the Pico boots, then the
+menu's ROM at once): they must fail, each for the reason found then.
+"""
+import os
+import shutil
+import subprocess
+
+import mkatrtest
+import run_altirra
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LIST_ROW = 7	# the menu's first directory row
+NAME = 'DISK.ATR'	# the model's first directory entry
+
+# resettest.asm's mode bits
+IRQ, HIGH_LOOP, HIGH_VBI, PAGE6, RAM_LOOP, LATE_IRQ = 1, 2, 4, 8, 16, 32
+
+
+def build(mads, kind, mode, out):
+    """resettest.asm as a boot disk ('atr'), an XEX file ('xex') or an 8K
+    cartridge ('cart') with this mode byte; returns the file's path."""
+    obj, lab = os.path.join(out, kind + '.obj'), os.path.join(out, kind + '.lab')
+    args = [mads, os.path.join(HERE, 'resettest.asm'), '-o:' + obj, '-t:' + lab]
+    args += {'atr': [], 'xex': ['-d:XEX=1'], 'cart': ['-d:CART=1']}[kind]
+    subprocess.run(args, check=True, stdout=subprocess.DEVNULL)
+    labels = {p[2]: int(p[1], 16) for p in (line.split() for line in open(lab)) if len(p) == 3 and p[0] == '00'}
+    data = bytearray(open(obj, 'rb').read())
+    base = {'atr': 0x0700, 'xex': 0x2000, 'cart': 0xA000}[kind]
+    data[labels['MODE'] - base] = mode
+    if kind == 'atr':
+        assert data[1] * 128 >= len(data)
+        img = bytes(data).ljust(720 * 128, b'\xE5')
+        path = os.path.join(out, 'resettest.atr')
+        open(path, 'wb').write(mkatrtest.atr_header(len(img), 128) + img)
+    elif kind == 'xex':
+        end = base + len(data) - 1
+        path = os.path.join(out, 'resettest.xex')
+        open(path, 'wb').write(bytes([0xFF, 0xFF, base & 0xFF, base >> 8, end & 0xFF, end >> 8]) + bytes(data)
+                               + bytes([0xE0, 0x02, 0xE1, 0x02, labels['MAIN'] & 0xFF, labels['MAIN'] >> 8]))
+    else:
+        assert len(data) == 8192
+        path = os.path.join(out, 'resettest.rom')
+        open(path, 'wb').write(data)
+    return path
+
+
+def run_case(mads, rom, labels, osrom, ostype, d, kind, mode=0, reset=True, sled=True, wait=40, frames=1500):
+    """One run. kind: 'atr', 'xex', 'cart' (resettest.asm that way), 'xboot'
+    (X in the menu, the button 6 s later) or 'menu' (the button with the menu
+    up). reset: the RESET key, wait frames after the cartridge serves again.
+    sled: False is the firmware before the reset sled. Returns (problems,
+    the run)."""
+    if os.path.exists(d):
+        shutil.rmtree(d)	# (a used run folder's flag files would end the run at once)
+    os.makedirs(d)
+    main = labels['START.MAIN_LOOP']
+    xl = ostype == 'xl'
+    blank = os.path.join(d, 'blank.atr')
+    open(blank, 'wb').write(mkatrtest.atr_header(720 * 128, 128) + bytes(720 * 128))
+    atr, kw = blank, {}
+    # the model's $D7FE: 0 until the button, 1 down, 2 the sled is served, 3
+    # the menu (no sled), 4 the menu after the sled; $D7FD: frames since the
+    # cartridge served again. @t0: the debugger pressed the button; @t1: RESET
+    cmds = ['r @t0 0', 'r @t1 0',
+            # the menu's commands (A where wait_for_cart and wait_for_cart_p meet), once the cartridge is
+            # back (for the report only: the debugger's lines don't come in order)
+            'bx -n "pc=$%04X and db($D7FE)>=2" "? @a+$C0000"' % labels.get('WFC_GO', labels['WAIT_FOR_CART'])]
+    if kind == 'atr':
+        atr = build(mads, 'atr', mode, d)
+    elif kind == 'xex':
+        kw = dict(menu=True, xex=build(mads, 'xex', mode, d), xex_in_menu=True)
+        cmds.append('bx -n "pc=$%04X and db($D7FE)=0" "f 2fc L1 0c"' % main)	# RETURN on the file
+    elif kind == 'cart':
+        kw = dict(game_rom=build(mads, 'cart', mode, d), cart_runs=True)
+    elif kind == 'xboot':
+        kw = dict(menu=True)
+        cmds.append('bx -n "pc=$%04X and db($D7FE)=0 and @frame<300" "f 2fc L1 16"' % main)	# X
+        cmds.append('bx "@t0=0 and @frame>=700" "r @t0 1; e d7ff b7; g"')
+    elif kind == 'menu':
+        kw = dict(menu=True)
+        cmds.append('bx "@t0=0 and @frame>=400" "r @t0 1; e d7ff b7; g"')
+    else:
+        raise ValueError(kind)
+    if reset:
+        cmds.append('bx "@t1=0 and db($D7FE)>=2 and db($D7FD)>=%d" "r @t1 1; .echo A8PC_RESETKEY; .warmreset; g"' % wait)
+    # a jam opcode about to run: only a power cycle gets a 400/800 out of that
+    j = lambda n: os.path.join(d, n)
+    cmds.append('bx "db($D7FE)>=1 and (db(pc)&$0F)=2 and (db(pc)&$90)!=$80" ".echo A8PC_JAM; r; '
+                '.writemem %s 0600 L100; .writemem %s 0 LC000; .writemem %s D500 L100; .logclose; .writemem %s 0 L1"'
+                % (j('res.bin'), j('mem.bin'), j('win.bin'), j('done.flag')))
+    r = run_altirra.run(rom, osrom, ostype, atr, mem='64K' if xl else '48K', frames=frames, timeout=150, keep=d,
+                        hardware='800xl' if xl else '800', basic=xl, trace=False, extra_cmds=cmds,
+                        done_cond='pc=$%04X and db($D7FE)>=3 and @t1=%d' % (main, int(reset)), sled=sled, **kw)
+    p = []
+    log = r['log']
+    if 'A8PC_JAM' in log:
+        where = log.split('A8PC_JAM', 1)[1].strip().splitlines()[0]
+        p.append('the 6502 ran into a jam opcode: ' + ' '.join(where.split()))
+    elif r['state'] != 'done':
+        p.append('the menu never came back (%s; the button %s)' % (r['state'], r['button']))
+    else:
+        m = r['mem']
+        screen = m[0x58] | m[0x59] << 8
+        row = bytes(m[screen + LIST_ROW * 40:screen + LIST_ROW * 40 + 40])
+        if bytes(ord(c) - 0x20 for c in NAME) not in row:
+            p.append('the menu\'s list is not on the screen (row %d: %s)' % (LIST_ROW, row.hex()))
+        want = [1, 2, 4] if sled and not xl else [1, 3]
+        if r['button'] != want:
+            p.append('the button went %s, want %s' % (r['button'], want))
+        if reset != ('A8PC_RESETKEY' in log):
+            p.append('RESET was %spressed' % ('' if 'A8PC_RESETKEY' in log else 'not '))
+    return p, r
+
+
+# (name, machine, kind, mode, RESET pressed, the firmware's sled, must pass)
+CASES = [
+    # the 800 with this firmware: back in the menu every time
+    ('disk game, RESET', 'OS-B NTSC', 'atr', 0, True, True, True),
+    ('disk game, RESET', 'OS-A NTSC', 'atr', 0, True, True, True),
+    ('disk game, IRQs from after the button: no RESET needed', 'OS-B NTSC', 'atr', LATE_IRQ, False, True, True),
+    ('disk game running at $B000: no RESET needed', 'OS-B NTSC', 'atr', HIGH_LOOP, False, True, True),
+    ('disk game, VBI routine at $B100: no RESET needed', 'OS-B NTSC', 'atr', HIGH_VBI, False, True, True),
+    ('XEX game, RESET', 'OS-B NTSC', 'xex', 0, True, True, True),
+    ('XEX game that uses page 6, RESET', 'OS-B NTSC', 'xex', PAGE6, True, True, True),
+    ('XEX game that uses page 6, RESET', 'OS-A NTSC', 'xex', PAGE6, True, True, True),
+    ('cartridge game: no RESET needed', 'OS-B NTSC', 'cart', 0, False, True, True),
+    ('cartridge game: no RESET needed', 'OS-A NTSC', 'cart', 0, False, True, True),
+    ('cartridge game with a VBI routine: no RESET needed', 'OS-B NTSC', 'cart', HIGH_VBI, False, True, True),
+    ('cartridge game running in RAM, RESET', 'OS-B NTSC', 'cart', RAM_LOOP, True, True, True),
+    ('X=Boot, RESET', 'OS-B NTSC', 'xboot', 0, True, True, True),
+    ('the menu: no RESET needed', 'OS-B NTSC', 'menu', 0, False, True, True),
+    ('the menu, RESET', 'OS-B NTSC', 'menu', 0, True, True, True),
+    # controls, the firmware before: the menu's RESET routine (CASINI) calls
+    # its wait code in page 6; the menu's ROM appears under the running
+    # cartridge game; RD5 high with the bus undriven under a VBI routine
+    ('the firmware before: XEX game that uses page 6, RESET', 'OS-B NTSC', 'xex', PAGE6, True, False, False),
+    ('the firmware before: cartridge game, RESET', 'OS-B NTSC', 'cart', 0, True, False, False),
+    ('the firmware before: disk game, VBI routine at $B100, RESET', 'OS-B NTSC', 'atr', HIGH_VBI, True, False, False),
+    # an XL/XE (RESET is a real reset there; no sled, RD5 low until the menu is served)
+    ('disk game, RESET', 'XL OS', 'atr', 0, True, True, True),
+    ('XEX game that uses page 6, RESET', 'XL OS', 'xex', PAGE6, True, True, True),
+    ('cartridge game, RESET', 'XL OS', 'cart', 0, True, True, True),
+    ('X=Boot, RESET', 'XL OS', 'xboot', 0, True, True, True),
+]
+
+
+def run_cases(mads, rom, labels, oses, out, only=None):
+    """Runs the cases whose machine's OS is there (oses: run_all.find_os);
+    prints a line each; returns the number of unexpected results."""
+    fails = 0
+    for n, (what, osname, kind, mode, reset, sled, must_pass) in enumerate(CASES):
+        name = 'reset button %s: %s' % ('800XL' if osname == 'XL OS' else '800 ' + osname.split()[0], what)
+        if osname not in oses or (only and only not in name):
+            continue
+        path, ostype = oses[osname]
+        p, r = run_case(mads, rom, labels, path, ostype, os.path.join(out, 'reset_button_%02d' % n), kind, mode, reset, sled)
+        ok = (not p) == must_pass
+        cmds = [int(line.rsplit('($', 1)[1][:-1], 16) & 0xFF for line in r['log'].splitlines()
+                if line.startswith('@a+$C0000 = ') and '($' in line]
+        print('%-76s %s  (the button: %s; menu commands since: %s)' % (
+            name, 'PASS' if ok else 'FAIL', ' '.join(map(str, r['button'])), ' '.join('$%02X' % c for c in cmds) or 'none'))
+        if must_pass:
+            for x in p:
+                print('    ' + x)
+        elif p:
+            print('    as it must: ' + p[0])
+        else:
+            print('    the menu came back, but this control must fail')
+        if r.get('dialogs'):
+            print('    Altirra windows: ' + r['dialogs'].strip().replace('\n', ' | '))
+        fails += not ok
+    return fails

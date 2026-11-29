@@ -27,6 +27,16 @@
  * menu served later than that, rd5by=ms an RD5 raised later than that, and
  * readyonly stops once the menu is served (for runs with no Atari clock).
  *
+ * After the RUN pin (reset=run, the default: the cart's reset button) on a
+ * 400/800 bus the firmware first serves the reset sled (reset_sled.h), and
+ * the menu once the 6502 writes $D5DF. So those runs start with the sled:
+ * RD5 must stay low until the sled is served (not before 1ms), the sled's
+ * bytes are read at $A000-$BFFF and $D5xx, other CCTL writes change nothing,
+ * then $D5DF is written and the menu must be served within 20 bus cycles (the
+ * OS's cold start reads $BFFC 26 cycles on). "sled" makes that part long, and
+ * forces it: after a power-on (reset=por) it must then fail, as the firmware
+ * serves the menu at once.
+ *
  * Usage: node bus_sim.mjs <firmware.uf2> <xl|ras> [expect-pass|expect-fail] [map file]
  * The bootrom comes from rp2040js's demo/bootrom.ts (see README.md).
  */
@@ -105,8 +115,58 @@ const rom = [...romH.split('{')[1].split('}')[0].matchAll(/0x([0-9a-f]{2})/g)].m
 let seed = 12345;
 const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) >>> 8) & 0xffff;
 const idle = (i) => ({ addr: 0x0600 + (i & 0xff), region: 'ram', rw: 1 });
-const script = [];
+let script = [];
 const add = (c) => script.push(c);
+
+// ---- the reset sled, as the firmware builds it from the menu ROM
+// (reset_sled.c): NOPs, JMP $BFC0 at each page's end, the ROM's sled code at
+// $BFC0, JMP $BFC0 at $BFF7, the ROM's cartridge vectors ----
+const SLED = (() => {
+	const len = rom[0x1fbf];
+	if (rom[0x1fbd] !== 0x53 || rom[0x1fbe] !== 1 || !len || 0x1fc0 + len > 0x1ff7) return null;
+	const s = new Array(8192).fill(0xea);
+	const jmp = (at) => { s[at] = 0x4c; s[at + 1] = 0xc0; s[at + 2] = 0xbf; };
+	for (let p = 0; p + 256 < 8192; p += 256) jmp(p + 253);
+	for (let i = 0; i < len; i++) s[0x1fc0 + i] = rom[0x1fc0 + i];
+	jmp(0x1ff7);
+	for (let i = 0x1ffa; i < 0x2000; i++) s[i] = rom[i];
+	return s;
+})();
+const sledForced = opts.includes('sled');
+const hasSled = SLED !== null && mode === 'ras' && !!mapPath && (sledForced ||
+	(resetOpt === 'run' && /\semulate_reset_sled_ras\s*$/m.test(readFileSync(mapPath, 'utf8'))));
+const sledScript = [];
+if (hasSled) {
+	const sadd = (c) => sledScript.push(c);
+	const s5 = (off) => sadd({ addr: 0xa000 | off, region: 's5', rw: 1, expect: SLED[off], what: `sled read $${(0xa000 | off).toString(16)}` });
+	const win = (a) => sadd({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect: SLED[a], what: `sled read $d5${a.toString(16).padStart(2, '0')}` });
+	// the first read comes as soon as RD5 is high; then where the 6502 comes
+	// in: the SIO trap's hooks, the cartridge's init and start addresses
+	s5(0x0123);
+	win(0x00); win(0xc0);
+	s5((rom[0x1ffe] | rom[0x1fff] << 8) & 0x1fff); s5((rom[0x1ffa] | rom[0x1ffb] << 8) & 0x1fff);
+	// a page's end and its JMP, the sled's code, the last JMP and the vectors
+	for (let off = 0x00f8; off < 0x0104; off++) s5(off);
+	for (let off = 0x1fb8; off < 0x2000; off++) s5(off);
+	for (let a = 0xf8; a < 0x100; a++) win(a);
+	for (let i = 0; i < (sledForced ? 600 : 60); i++) {
+		const r = rnd() % 10, o = rnd() & 0x1fff;
+		if (r < 4) s5(o);
+		else if (r < 5) s5((o & 0x1f00) | (0xfd + (rnd() % 3)));	// the JMPs
+		else if (r < 7) win(o & 0xff);
+		else if (r < 8) {	// a write that isn't $D5DF: nothing changes
+			let a = rnd() & 0xff;
+			if (a === 0xdf) a = 0xde;
+			sadd({ addr: 0xd500 | a, region: 'cctl', rw: 0, data: rnd() & 0xff });
+			win(a);
+		}
+		else sadd({ addr: 0x0100 + (o & 0xff), region: 'ram', rw: r === 8 ? 0 : 1, data: rnd() & 0xff });
+	}
+	// the sled's code, from the stack page: STA $D5DF, then JMP COLDSV
+	for (let i = 0; i < 3; i++) sadd({ addr: 0x0100 + i, region: 'ram', rw: 1 });
+	sadd({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0x8d });
+}
+const SLED_TO_MENU = 20;	// bus cycles from that write to the menu being served, at most
 // the firmware writes its bus measurement into the menu's blank credits space
 // ($A802-$A817, before "Electrotrains 2023"), so those bytes differ from rom.h
 const BANNER_GAP = (() => {
@@ -735,6 +795,7 @@ const maxNanos = optNum('maxms', 400) * 1e6;	// 400ms of simulated time is plent
 // rtest: the firmware's flash_remember_write(sector, record), done here
 let rHook = null;
 if (rOpt && mapPath) rHook = symbolAt('flash_remember_write') & ~1;
+let sledState = 0, mainScript = null, sledEnd = null;	// 0 not yet, 1 the sled's script runs, 2 done
 
 while (sim.clock.nanos < maxNanos) {
 	if (rHook !== null && (mcu.core.PC & ~1) === rHook) {
@@ -760,7 +821,21 @@ while (sim.clock.nanos < maxNanos) {
 		fail(`RD5 ${mcu.gpio[RD5].outputEnable ? 'driven low' : 'not driven'} at ${(t / 1e6).toFixed(3)}ms, after rising at ${(rd5At / 1e6).toFixed(3)}ms and before the menu was served`);
 	}
 	rd5Up = rd5High;
-	if (kStart === Infinity && rd5High && (menuFlag === null || mcu.sram[menuFlag] === 0x11)) {
+	// the reset sled first: from RD5's rise to the write to $D5DF
+	if (hasSled && sledState === 0 && rd5High) {
+		sledState = 1;
+		mainScript = script;
+		script = sledScript;
+		kStart = Math.floor(t / T) + 2;
+		nextCheck = { k: kStart, stage: 0 };
+	}
+	if (sledState === 1 && Math.floor(t / T) >= kStart + script.length) {
+		sledState = 2;
+		sledEnd = (kStart + script.length) * T;
+		script = mainScript;
+		kStart = Infinity;
+	}
+	if (sledState !== 1 && kStart === Infinity && rd5High && (menuFlag === null || mcu.sram[menuFlag] === 0x11)) {
 		readyAt = t;
 		if (readyOnly) break;
 		kStart = Math.floor(t / T) + 20;
@@ -824,11 +899,20 @@ while (sim.clock.nanos < maxNanos) {
 	else sim.clock.tick(mcu.core.executeInstruction() * 1e9 / mcu.clkSys);
 }
 
-const reads = script.filter((c) => c.expect !== undefined).length;
+if (sledState === 1) script = mainScript;	// (the sled's script never ended)
+const all = hasSled ? [...sledScript, ...script] : script;
+const reads = all.filter((c) => c.expect !== undefined).length;
 const groups = new Set(script.filter((c) => c.poll !== undefined).map((c) => c.group ?? 0));
 if ([...groups].some((g) => !pollDone.has(g))) results.pollAnswered = false;
 const actions = script.filter((c) => c.action).length, actionsRun = script.filter((c) => c.done).length;
-const timingOk = readyAt !== null && readyAt <= READY_BY && rd5At !== null && rd5At <= RD5_BY && rd5Drops === 0;
+let sledOk = true;
+if (hasSled) {
+	const gap = readyAt !== null && sledEnd !== null ? (readyAt - sledEnd) / T : null;
+	if (sledState !== 2) { sledOk = false; fail('the reset sled was not served to its end'); }
+	else if (gap === null || gap > SLED_TO_MENU) { sledOk = false; fail(`menu served ${gap === null ? 'never' : gap.toFixed(1) + ' bus cycles'} after the sled's write to $D5DF, want within ${SLED_TO_MENU}`); }
+	if (rd5At !== null && rd5At < 1e6 && !sledForced) { sledOk = false; fail(`RD5 high at ${(rd5At / 1e6).toFixed(3)}ms after the RUN pin, before the cart could serve`); }
+}
+const timingOk = sledOk && readyAt !== null && readyAt <= READY_BY && rd5At !== null && rd5At <= RD5_BY && rd5Drops === 0;
 if (readyAt !== null && readyAt > READY_BY) fail(`menu served at ${(readyAt / 1e6).toFixed(2)}ms, want by ${READY_BY / 1e6}ms`);
 if (rd5At !== null && rd5At > RD5_BY) fail(`RD5 high at ${(rd5At / 1e6).toFixed(2)}ms, want by ${RD5_BY / 1e6}ms`);
 const ok = timingOk && (readyOnly || (results.readsBad === 0 && results.contention === 0 && results.actionsBad === 0 && actionsRun === actions && (engine || results.pollAnswered) && results.pollBad === 0 && results.readsOk === 2 * reads));
@@ -836,6 +920,7 @@ const g = (n) => (symbols[n] !== undefined ? readRam32(symbols[n]) : '?');
 const ms = (t) => (t === null ? 'never' : (t / 1e6).toFixed(2) + 'ms');
 console.log(`${uf2Path.split(/[\\/]/).pop()}${engine ? `  ${engine.fn}(${engine.arg})` : ''}  pin S = ${mode === 'xl' ? 'PHI2 (XL/XE)' : `RASTIME (400/800, low ${RAS_LOW}ns)`}  period ${T.toFixed(1)}ns  tADS ${T_ADS}ns${CLOCK_START ? `  clock from ${CLOCK_START / 1e6}ms` : ''}  ${resetOpt === 'por' ? 'power-on' : 'RUN pin'} reset`);
 console.log(`  RD5 high at ${ms(rd5At)}${rd5Drops ? `, dropped ${rd5Drops}x` : ''}; menu served at ${ms(readyAt)} simulated;  firmware: ras_mode=${g('ras_mode') === '?' ? '?' : g('ras_mode') & 0xff} measured low/period=${g('measured_s_low')}/${g('measured_s_period')} cycles, sample delay ${g('ras_sample_delay')}`);
+if (hasSled) console.log(`  reset sled: ${sledScript.filter((c) => c.expect !== undefined).length} reads checked, ${sledState === 2 ? `menu served ${readyAt === null ? 'never' : ((readyAt - sledEnd) / T).toFixed(1) + ' bus cycles'} after the write to $D5DF` : 'not left'}`);
 if (!readyOnly) {
 console.log(`  cart/CCTL reads correct: ${results.readsOk / 2}/${reads}  (wrong ${results.readsBad})`);
 console.log(`  bus driven during other cycles: ${results.contention}`);
