@@ -302,9 +302,9 @@ for (; steps < LIMIT; steps++) {
 	if (measuring && wd.reason === 2 && died === null) {
 		died = wd.scratchData[0] >>> 0;
 		measuring = false; desynced = false; stage = 9;
-		// ... as '?' reports it: flash_measure_last(buf, 200) with flash readable again
+		// ... as '?' reports it: flash_measure_last(buf, 300) (main.c's line) with flash readable again
 		ssi.ctrlr0 = normal.ctrlr0; ssi.ctrlr1 = normal.ctrlr1; ssi.baudr = normal.baudr; ssi.dly = normal.dly; ssi.spi = normal.spi; ssi.ssienr = 1;
-		mcu.core.registers[0] = 0x20030000; mcu.core.registers[1] = 200;
+		mcu.core.registers[0] = 0x20030000; mcu.core.registers[1] = 300;
 		mcu.core.LR = LAST_DONE | 1; mcu.core.PC = lastAt;
 		continue;
 	}
