@@ -85,6 +85,23 @@ mcu.core.PC = 0x10000000;
 const resetOpt = (opts.find((x) => x.startsWith('reset=')) || 'reset=run').slice(6);
 mcu.peripherals[0x40064].readUint32 = (offset) => (offset === 8 ? (resetOpt === 'run' ? 0x10000 : 0x100) : 0);
 if (resetOpt === 'wd') mcu.peripherals[0x40058].reason = 1;
+// prnkeep=on|off|bad: the printer switch as kept in RAM (remember.h,
+// printer_keep_t) before the firmware starts, as the firmware that ran
+// before this reset would have left it; bad: its magic and a value that is
+// neither (RAM that didn't survive: zeros, without the option, are that too)
+const PRN_MAGIC = 0x52503841, PRN_ON = 0x4e4f5f50, PRN_OFF = 0x46464f50;
+const prnKeepOpt = (opts.find((x) => x.startsWith('prnkeep=')) || '').slice(8);
+const prnKeptAt = () => {
+	const m = readFileSync(mapPath, 'utf8').match(/^\s+0x([0-9a-f]+)\s+printer_kept\s*$/m);
+	if (!m) throw new Error(`symbol printer_kept not in ${mapPath}`);
+	return parseInt(m[1], 16) - 0x20000000;
+};
+if (prnKeepOpt) {
+	const value = { on: PRN_ON, off: PRN_OFF, bad: 0x12345678 }[prnKeepOpt];
+	if (value === undefined) throw new Error(`no prnkeep=${prnKeepOpt}`);
+	mcu.sramView.setUint32(prnKeptAt(), PRN_MAGIC, true);
+	mcu.sramView.setUint32(prnKeptAt() + 4, value, true);
+}
 // fs=<image>: a flash file system (tests/mkflashfs.c) at HW_FLASH_STORAGE_BASE
 const fsOpt = opts.find((x) => x.startsWith('fs='));
 if (fsOpt) mcu.flash.set(readFileSync(fsOpt.slice(3)), 1024 * 1024);
@@ -339,8 +356,16 @@ if (dirOpt && !engine) {
  firmware's RAM). Then the BASIC switch (BASIC, $09: $D500 = 1 switches it
  over, 0 asks; kept through directory reads), and X=Boot (NO_CART, $FE):
  the cart answers 3 (ATR mode follows) with no drive mounted.
+ activate=on|off: then the printer switch so, RETURN on SHORT.ATR (the one
+ image as D1:) and ACTIVATE_CART ($FF): ATR mode, where the firmware
+ patches the trap's operands in atr_win before core 1 serves it
+ (atr400_run). pdrv must be 1, and pprn $40 with the printer on, $FF with
+ it off. rp2040js has no core 1, so this reads atr_win in the Pico's RAM
+ (the offsets from the boot ROM's routines' table, as the firmware takes
+ them), and nothing serves the bus after ACTIVATE.
 */
 const LONG_NAME = 'Long name test disk - a name over 31 characters - Disk 1.atr';
+let sioFifoReads = 0;	// (activate=: see there)
 if (opts.includes('drivetest') && !engine) {
 	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
 	const text = (a, str, what) => [...str].forEach((ch, i) => rd(a + i, ch.charCodeAt(0), `${what}[${i}]`));
@@ -422,11 +447,56 @@ if (opts.includes('drivetest') && !engine) {
 	basic(1, 0, 'BASIC switched over: off');
 	basic(2, 0, 'BASIC with another parameter: left as it is');
 	basic(1, 1, 'BASIC switched over: on');
+	// the printer switch: on at power-on, kept by the cart
+	const printer = (n, on, what) => { cmdN(0x0c, n); rd(0x01, on, what); };
+	printer(0, 1, 'PRINTER asked: on at power-on');
 	// X=Boot: ATR mode with no drives
 	command(0xfe, 40000);
 	rd(0x01, 3, 'NO_CART: ATR mode follows');
 	mounted([]);
+	printer(1, 0, 'PRINTER switched over: off');
+	printer(0, 0, 'PRINTER asked: still off');
+	printer(2, 0, 'PRINTER with another parameter: left as it is');
+	basic(0, 1, 'BASIC asked: the printer switch didn\'t change it');
+	// X=Boot with the printer off and no BASIC image (BASIC is on, but
+	// /BASIC-ROM is empty): nothing for the cart to do on a 400/800, so it
+	// goes off (answer 0); on an XL/XE it stays (its own BASIC)
+	command(0xfe, 40000);
+	rd(0x01, mode === 'xl' ? 3 : 0, mode === 'xl' ? 'NO_CART, printer off, XL/XE: ATR mode follows' : 'NO_CART, printer off, 400/800: the cart goes off');
+	printer(1, 1, 'PRINTER switched over: on');
+	command(0xfe, 40000);
+	rd(0x01, 3, 'NO_CART, printer on again: ATR mode follows');
+	mounted([]);
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+	const actOpt = (opts.find((x) => x.startsWith('activate=')) || '').slice(9);
+	if (actOpt) {
+		if (actOpt !== 'on' && actOpt !== 'off') throw new Error('activate=on|off');
+		// after ACTIVATE core 0 waits in multicore_launch_core1 for a core 1
+		// that rp2040js doesn't have, reading the SIO FIFO registers it
+		// doesn't model: rp2040js warns at each read (millions), so those
+		// warnings are counted, not printed
+		const warn = console.warn;
+		console.warn = (...a) => {
+			if (typeof a[0] === 'string' && a[0].startsWith('Read from invalid SIO address')) sioFifoReads++;
+			else warn(...a);
+		};
+		if (actOpt === 'off') printer(1, 0, 'PRINTER switched over: off, for ATR mode');
+		mount(4, ['/SHORT.ATR'], 'the image for ATR mode');
+		add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff });	// ACTIVATE_CART: the menu is gone
+		for (let i = 0; i < 20000; i++) add({ addr: 0x0600, region: 'ram', rw: 1 });
+		add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
+			const rom = symbolAt('boot_rom') - 0x20000000, win = symbolAt('atr_win') - 0x20000000;
+			const pdrv = mcu.sram[rom + 0x1d04], pprn = mcu.sram[rom + 0x1d05];	// (ATR_TPL_ROM_OFFSET; atr_tpl.h)
+			const h = (v) => '$' + v.toString(16).toUpperCase().padStart(2, '0');
+			// the ROM's own window: CMP #$40 at pprn, CMP #1 at pdrv (the offsets are right)
+			if (mcu.sram[rom + 0x1e00 + pprn - 1] !== 0xc9 || mcu.sram[rom + 0x1e00 + pprn] !== 0x40 || mcu.sram[rom + 0x1e00 + pdrv - 1] !== 0xc9)
+				return `the boot ROM's window has no CMP at pprn (${h(pprn)}) or pdrv (${h(pdrv)})`;
+			const want = actOpt === 'on' ? 0x40 : 0xff;
+			if (mcu.sram[win + pprn] !== want) return `ATR mode, printer ${actOpt}: pprn's operand ($D5${h(pprn).slice(1)}) is ${h(mcu.sram[win + pprn])}, want ${h(want)}`;
+			if (mcu.sram[win + pdrv] !== 1) return `ATR mode: pdrv's operand ($D5${h(pdrv).slice(1)}) is ${h(mcu.sram[win + pdrv])}, want $01`;
+			return null;
+		} });
+	}
 }
 
 /*
@@ -434,8 +504,8 @@ if (opts.includes('drivetest') && !engine) {
  its flash sectors at $0FE000 and $0FF000 before the firmware starts, then
  the menu's commands: REMEMBER ($0A: $D500 = 1 switches it over, 0 asks;
  $D501 bit 0 Remember, bit 1 BASIC, bit 2 auto-start pending with the item's
- name at $D502) and RESUME ($0B: starts it, answering as OPEN_ITEM, or 5 for
- X=Boot).
+ name at $D502, bit 3 the printer switch) and RESUME ($0B: starts it,
+ answering as OPEN_ITEM, or 5 for X=Boot).
    cart, xex, disks, xboot (with reset=por): the record's item must be
      pending, once, and RESUME start it: the cartridge's or the XEX loader's
      bytes on the bus after ACTIVATE_CART, the drive list mounted, NO_CART
@@ -463,6 +533,22 @@ if (opts.includes('drivetest') && !engine) {
      nothing in flash; each change with Remember on goes to the other sector
      with the next sequence number, an unchanged state and everything with
      Remember off to neither.
+   printer (flash erased): the printer switch (PRINTER, $0C: $D500 = 1
+     switches it over, 0 asks; $D501 = 1 if on). It starts as prnkeep= has
+     it in RAM (above) unless the reset is a power-on, else on; REMEMBER's
+     bit 3 follows it; nothing is written with Remember off; with Remember
+     on each change is written, off as the record's flags bit 2. X=Boot
+     with it off answers 0 on a 400/800 (the cart goes off: no BASIC image
+     here), 3 on an XL/XE. At the end the switch is in RAM for the next
+     start. want=on|off: what it must start as.
+   prnrec (reset=por or wd): Remember on in flash with the printer off: the
+     switch starts off, with nothing written.
+   prnbutton (reset=run): the cart's button with that record: Remember is
+     forgotten (the record struck out before the menu sends anything), the
+     printer switch isn't: it is what RAM kept (prnkeep=), and without that
+     what the record had (off: main() keeps it in RAM before it strikes the
+     record out).
+     R then writes a record with the printer as it is.
  rp2040js can't write flash, so the simulation stands in for the firmware's
  flash_remember_write(sector, record): it puts the record in the flash
  image, as erase and program would, and says it read back (the first time
@@ -481,13 +567,13 @@ const crc32 = (bytes) => {
 	return ~c >>> 0;
 };
 // the record, as remember.h has it
-const rRecord = ({ on = true, basic = false, kind = 0, item = '', drives = [] }, seq) => {
+const rRecord = ({ on = true, basic = false, printer = true, kind = 0, item = '', drives = [] }, seq) => {
 	const r = new Uint8Array(R_PROGRAM).fill(0xff);
 	r.fill(0, 0, R_SIZE);
 	const v = new DataView(r.buffer);
 	r.set([...'A8RM'].map((c) => c.charCodeAt(0)), 0);
 	v.setUint16(4, 1, true); v.setUint16(6, R_SIZE, true); v.setUint32(8, seq, true);
-	r[12] = (on ? 1 : 0) | (basic ? 2 : 0); r[13] = kind; r[14] = drives.length;
+	r[12] = (on ? 1 : 0) | (basic ? 2 : 0) | (printer ? 0 : 4); r[13] = kind; r[14] = drives.length;	// (bit 2: the printer is OFF)
 	r.set([...item].map((c) => c.charCodeAt(0)), 16);
 	drives.forEach((d, i) => r.set([...d].map((c) => c.charCodeAt(0)), 272 + 256 * i));
 	v.setUint32(1296, crc32(r.subarray(0, 1296)), true);
@@ -496,7 +582,7 @@ const rRecord = ({ on = true, basic = false, kind = 0, item = '', drives = [] },
 const rParse = (r) => {
 	const v = new DataView(r.buffer, r.byteOffset), str = (at) => { let t = ''; for (let k = at; r[k]; k++) t += String.fromCharCode(r[k]); return t; };
 	if (String.fromCharCode(...r.subarray(0, 4)) !== 'A8RM' || v.getUint32(1296, true) !== crc32(r.subarray(0, 1296))) return null;
-	return { seq: v.getUint32(8, true), on: !!(r[12] & 1), basic: !!(r[12] & 2), kind: r[13], item: str(16), drives: Array.from({ length: r[14] }, (_, i) => str(272 + 256 * i)) };
+	return { seq: v.getUint32(8, true), on: !!(r[12] & 1), basic: !!(r[12] & 2), printer: !(r[12] & 4), kind: r[13], item: str(16), drives: Array.from({ length: r[14] }, (_, i) => str(272 + 256 * i)) };
 };
 const K_NOTHING = 0, K_NO_CART = 1, K_CART = 2, K_XEX = 3, K_DISKS = 4;
 if (rOpt && !engine) {
@@ -507,10 +593,10 @@ if (rOpt && !engine) {
 	const cmdN = (cmd, n, polls = 4000) => { add({ addr: 0xd500, region: 'cctl', rw: 0, data: n }); command(cmd, polls); };
 	const act = (fn) => add({ addr: 0x0600, region: 'ram', rw: 1, action: fn });
 	const sramAt = (sym) => symbolAt(sym) - 0x20000000;
-	// REMEMBER: bits, and the name if pending
-	const remember = (n, bits, title, what) => {
+	// REMEMBER: bits (0-2; bit 3 is the printer switch: prn), and the name if pending
+	const remember = (n, bits, title, what, prn = true) => {
 		cmdN(0x0a, n, 40000);
-		rd(0x01, bits, `${what}: $D501`);
+		rd(0x01, bits | (prn ? 8 : 0), `${what}: $D501`);
 		if (title !== undefined) text(0x02, title + '\0', `${what}: name`);
 	};
 	const resume = (answer, what, message) => {
@@ -542,7 +628,7 @@ if (rOpt && !engine) {
 		if (sector === undefined) return null;
 		const [n, bytes] = rWrites[count - 1], got = rParse(bytes);
 		if (n !== sector) return `${what}: sector ${n} written, want ${sector}`;
-		const want = { seq: count, on: true, basic: false, kind: K_NOTHING, item: '', drives: [], ...state };
+		const want = { seq: count, on: true, basic: false, printer: true, kind: K_NOTHING, item: '', drives: [], ...state };
 		if (!got || !same(got, want)) return `${what}: wrote ${JSON.stringify(got)}, want ${JSON.stringify(want)}`;
 		for (let k = R_SIZE; k < R_PROGRAM; k++) if (bytes[k] !== 0xff) return `${what}: byte ${k} after the record isn't $FF`;
 		// ... and that is what the firmware now finds in flash
@@ -712,8 +798,70 @@ if (rOpt && !engine) {
 		writes(9, 0, { on: false }, 'Remember off');
 		remember(1, 3, '', 'R: on again');	// what the menu has now is kept from here
 		writes(10, 1, { basic: true, drives: [LONG_PATH] }, 'R: on again');
+	} else if (name === 'printer' || name === 'prnrec' || name === 'prnbutton') {
+		const printer = (n, on, what) => { cmdN(0x0c, n); rd(0x01, on ? 1 : 0, what); };
+		// the switch as it is in RAM now, for the next start
+		const keptIs = (on, what) => act(() => {
+			const at = prnKeptAt(), got = [mcu.sramView.getUint32(at, true), mcu.sramView.getUint32(at + 4, true)];
+			return got[0] === PRN_MAGIC && got[1] === (on ? PRN_ON : PRN_OFF) ? null
+				: `${what}: printer_kept is ${got.map((w) => w.toString(16)).join(' ')}, want "${on ? 'on' : 'off'}"`;
+		});
+		const wantOpt = (opts.find((x) => x.startsWith('want=')) || '').slice(5);
+		if (name === 'printer') {
+			if (wantOpt !== 'on' && wantOpt !== 'off') throw new Error('rtest=printer needs want=on|off');
+			let p = wantOpt === 'on';
+			keptIs(p, 'at the start');
+			remember(0, 0, '', 'asked: Remember off', p);
+			printer(0, p, `PRINTER asked: ${wantOpt} at the start`);
+			p = !p; printer(1, p, 'PRINTER switched over');
+			keptIs(p, 'switched over');
+			printer(0, p, 'PRINTER asked: as it was left');
+			printer(2, p, 'PRINTER with another parameter: left as it is');
+			remember(0, 0, '', 'asked: bit 3 follows the switch', p);
+			cmdN(0x09, 0); rd(0x01, 0, 'the BASIC switch is still off');
+			noWrites('the printer switch with Remember off');
+			remember(1, 1, '', 'R: on', p);
+			writes(1, 0, { printer: p }, 'R: on');
+			p = !p; printer(1, p, 'PRINTER switched over, Remember on');
+			writes(2, 1, { printer: p }, 'the printer switched over');
+			printer(0, p, 'PRINTER asked');
+			writes(2, 1, { printer: p }, 'the printer asked for');
+			if (p) { p = !p; printer(1, p, 'PRINTER switched off'); writes(3, 0, { printer: p }, 'the printer switched off'); }
+			keptIs(false, 'off at the end');
+			// X=Boot with the printer off and no BASIC image
+			command(0xfe, 40000);
+			rd(0x01, mode === 'xl' ? 3 : 0, mode === 'xl' ? 'NO_CART, printer off, XL/XE: ATR mode follows' : 'NO_CART, printer off, 400/800: the cart goes off');
+			act(() => (rWrites.length && rParse(rWrites[rWrites.length - 1][1]).kind === K_NO_CART && !rParse(rWrites[rWrites.length - 1][1]).printer
+				? null : 'X=Boot not remembered with the printer off'));
+		} else if (name === 'prnrec') {
+			place(0, { basic: true, printer: false }, 4);
+			place(1, { basic: true }, 3);	// older: the printer still on
+			remember(0, 3, '', 'asked', false);
+			printer(0, false, 'PRINTER asked: off, as Remember has it');
+			keptIs(false, 'from the record');
+			noWrites('the record\'s state');
+			printer(1, true, 'PRINTER switched over: on');
+			writes(1, 1, { seq: 5, basic: true }, 'the printer switched on');
+			keptIs(true, 'switched on');
+		} else {
+			// what the record has, and what RAM kept (which wins)
+			const p = prnKeepOpt === 'on' ? true : false;
+			place(0, { basic: true, printer: false, kind: K_CART, item: '/ALPHA.CAR' }, 3);
+			strikes([0], 'at the button, before any command');	// (main(): atari_cart_button_forget)
+			command(0x04);	// ROOT_DIR first, as RESET in the menu sends it
+			noWrites('before the menu asks');
+			remember(0, 0, '', 'asked after the button', p);
+			strikes([0], 'the button');
+			printer(0, p, 'PRINTER asked after the button');
+			keptIs(p, 'after the button');
+			cmdN(0x09, 0); rd(0x01, 0, 'the BASIC switch is off');
+			resume(4, 'RESUME after the button', 'Nothing remembered to start');
+			noWrites('the button');
+			remember(1, 1, '', 'R: on again', p);
+			writes(1, 0, { printer: p }, 'R: on again');
+		}
 	} else throw new Error(`no Remember test ${name}`);
-	if (name !== 'button') act(() => (rStrikes.length ? `records struck out (sectors ${rStrikes.join(' ')}) without the cart's button and Remember on` : null));
+	if (name !== 'button' && name !== 'prnbutton') act(() => (rStrikes.length ? `records struck out (sectors ${rStrikes.join(' ')}) without the cart's button and Remember on` : null));
 	if (name !== 'cart' && name !== 'xex') for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 }
 
@@ -992,6 +1140,7 @@ if (!readyOnly) {
 console.log(`  cart/CCTL reads correct: ${results.readsOk / 2}/${reads}  (wrong ${results.readsBad})`);
 console.log(`  bus driven during other cycles: ${results.contention}`);
 if (actions) console.log(`  firmware state checks: ${actionsRun - results.actionsBad}/${actions} passed`);
+if (sioFifoReads) console.log(`  after ACTIVATE: ${sioFifoReads} reads of the SIO FIFO (multicore_launch_core1; no core 1 in rp2040js)`);
 if (rOpt) console.log(`  Remember test "${rOpt.slice(6)}": ${rWrites.length} flash write(s)${rWrites.length ? ' to sectors ' + rWrites.map((w) => w[0]).join(' ') : ''}${rStrikes.length ? `, records struck out in sectors ${rStrikes.join(' ')}` : ''}`);
 if (rOpt && failures.length && menuFlag !== null) console.log(`  $D501 = ${mcu.sram[menuFlag + 1]}, $D502: "${[...mcu.sram.subarray(menuFlag + 2, menuFlag + 34)].map((c) => (c >= 32 && c < 127 ? String.fromCharCode(c) : '.')).join('')}"`);
 if (!engine) console.log(`  $D5DF command -> $D500 = $11 handshake: ${results.pollAnswered ? `answered after ${results.pollCycles} polls` : 'NO ANSWER'}${results.pollBad ? `, ${results.pollBad} bad polls` : ''}`);

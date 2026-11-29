@@ -11,7 +11,9 @@ trap handled (D1:, and D2: and P: when they are the cartridge's).
 
 --atr2 mounts a second image as D2: (the model then has two drives; without
 it D2: goes to the real SIO bus). The model's printer (P:) keeps its text,
-which run() returns as 'printer'.
+which run() returns as 'printer'; with the printer switch off (printer_on
+False) P: isn't the cartridge's, and 'real_p' counts the P: commands that
+went through the OS's own SIO.
 
   python run_altirra.py --rom A8PicoCart.rom --os ATARIOSB.ROM --ostype osb \
       --atr disk.atr [--atr2 disk2.atr] [--mem 48K] [--pal] [--done 0x08FF] [--frames 1500]
@@ -67,6 +69,56 @@ def banner_offset(rom):
     return at - 22 if at >= 0 else -1
 
 
+# the menu's fixed rows: row 0 is the logo's first line (nothing else is
+# there), row 22 the switch line, row 23 the help line (inverse)
+TOP_LINE = '   _   ___ ___ _       ___          _   '
+SWITCH_LINE = ' Option=BASIC   P=PRINTER   R=REMEMBER  '
+HELP_LINE = 'Ret=Run </>=Drive B=Back X=Boot Esc=Find'
+SWITCH_ROW, HELP_ROW = 22, 23
+
+
+def screen_codes(text, inverse=False):
+    return bytes((c - 32 if c < 96 else c) | (0x80 if inverse else 0) for c in text.encode('ascii'))
+
+
+def switch_line(basic, printer, remember):
+    """The screen's row 22: the three switches beside their keys, each
+    one's word in inverse while it's on (BASIC columns 8-12, PRINTER 18-24,
+    REMEMBER 30-37)."""
+    row = bytearray(screen_codes(SWITCH_LINE))
+    for on, word in ((basic, 'BASIC'), (printer, 'PRINTER'), (remember, 'REMEMBER')):
+        at = SWITCH_LINE.index(word)
+        if on:
+            row[at:at + len(word)] = screen_codes(word, True)
+    return bytes(row)
+
+
+def switch_names(row):
+    """A switch line as words, for a failure's text."""
+    for b in (0, 1):
+        for p in (0, 1):
+            for r in (0, 1):
+                if bytes(row) == switch_line(b, p, r):
+                    return ' '.join(w if on else w.lower() for w, on in (('BASIC', b), ('PRINTER', p), ('REMEMBER', r)))
+    return bytes(row).hex(' ')
+
+
+def fixed_rows(screen, basic, printer, remember):
+    """Problems with a saved screen's rows 0, 22 and 23: the plain logo
+    line, the switch line with these switches on, the help line."""
+    p = []
+    if screen[0:40] != screen_codes(TOP_LINE):
+        p.append('row 0: %s, want the logo\'s first line and nothing else' % screen[0:40].hex(' '))
+    row = screen[SWITCH_ROW * 40:SWITCH_ROW * 40 + 40]
+    if row != switch_line(basic, printer, remember):
+        p.append('row 22, the switch line: "%s", want "%s" (capitals: in inverse, on)'
+                 % (switch_names(row), switch_names(switch_line(basic, printer, remember))))
+    row = screen[HELP_ROW * 40:HELP_ROW * 40 + 40]
+    if row != screen_codes(HELP_LINE, True):
+        p.append('row 23, the help line: %s, want "%s" in inverse' % (row.hex(' '), HELP_LINE))
+    return p
+
+
 def percom(nsec, secsize):
     dens = 4 if secsize != 128 or nsec == 1040 else 0
     if nsec in (720, 1040):
@@ -83,8 +135,10 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
                 corrupt=0, wcorrupt=0, csec=0, disk2=None, swap_at_start=False, want=False, pal=False,
                 wprot=False, wprot2=False, banner_at=-1,
                 remember=False, pending=0, pdrives=0, xexsize=256,
-                cart=False, xex=False, sled=True, ras=True, hold_ms=250, boot_ms=20):
+                cart=False, xex=False, sled=True, ras=True, hold_ms=250, boot_ms=20, printer=True):
     """want: the BASIC switch is on at the start (the menu's OPTION toggle).
+    printer: the printer switch is on at the start (key P; off, P: isn't the
+    cartridge's).
     corrupt, wcorrupt (0 off, 1 once, 2 always) and csec: the model spoils
     byte 5 of D1: sector csec's data on its way to the 6502 (reads) or from it
     (writes), to test the trap's sums. disk2: (disksize, secsize, nsec) of a
@@ -118,7 +172,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'SCANMAP': ', '.join('$%02X' % c for c in SCAN_MAP.encode('ascii')),
             'REM': int(remember), 'PEND': int(pending), 'PDRIVES': int(pdrives), 'XEXSIZE': int(xexsize),
             'CART': int(cart), 'XEX': int(xex), 'SLED': int(sled),
-            'RAS': int(ras), 'HOLD': cycles(hold_ms), 'BOOTC': cycles(boot_ms)}
+            'RAS': int(ras), 'HOLD': cycles(hold_ms), 'BOOTC': cycles(boot_ms), 'PRN': int(printer)}
     for i, v in enumerate(percom(nsec, secsize)):
         subs['PC%d' % i] = v
     for i, v in enumerate(percom(nsec2, secsize2)):
@@ -152,8 +206,9 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         hardware='800', basic=False, done_cond=None, basic_rom=None, corrupt=0, wcorrupt=0, csec=0,
         atr2=None, swap_at_start=False, basic_want=False, remember=False, pending=0, pdrives=0,
         game_rom=None, xex=None, cart_runs=False, xex_in_menu=False, sled=True,
-        hold_ms=250, boot_ms=20):
-    """atr2: a second image, D2: (two drives; without it the model has one and
+        hold_ms=250, boot_ms=20, printer_on=True):
+    """printer_on: the cart's printer switch at the start (see make_device).
+    atr2: a second image, D2: (two drives; without it the model has one and
     D2: goes to the real SIO bus). swap_at_start: see make_device. basic_want:
     the cart's BASIC switch is on at the start (basic: Altirra's own BASIC
     setting; basic_rom: the cart's /BASIC-ROM image). game_rom: the model's
@@ -205,7 +260,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
                 wprot2=bool(atr2) and write_protected(atr2), banner_at=banner_offset(rom),
                 remember=remember, pending=pending, pdrives=pdrives, xexsize=len(xexdata),
                 cart=cart_runs, xex=xex_in_menu, sled=sled, ras=ostype != 'xl',
-                hold_ms=hold_ms, boot_ms=boot_ms)
+                hold_ms=hold_ms, boot_ms=boot_ms, printer=printer_on)
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA
@@ -244,6 +299,9 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         # SIO's own exit ($EA0D in OS rev. A and B; the trap leaves another
         # way) after a D1: command frame: the trap missed it
         f.write('bx -n "pc=$EA0D and db($23A)=$31" ".echo A8PC_REAL_SIO_D1"\n')
+        # ... and after a P: command frame: the printer went to the real SIO
+        # bus (as it must with the cart's printer switched off, and only then)
+        f.write('bx -n "pc=$EA0D and db($23A)=$40" ".echo A8PC_REAL_SIO_P"\n')
         if done is not None:
             f.write('bp $%04X "%s"\n' % (done, finish % flag_done))
         if done_cond is not None:	# a debugger condition instead of a PC
@@ -299,13 +357,14 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
             p.wait()
     txt = open(log, errors='replace').read() if os.path.exists(log) else ''
     pdrv = open(rom, 'rb').read()[0x1D04]	# the routines' table: pdrv's operand's window offset
+    pprn = open(rom, 'rb').read()[0x1D05]	# ... and pprn's
     trace = parse_trace(txt)
     reports = parse_reports(txt)
     win = open(win_dump, 'rb').read() if os.path.exists(win_dump) else None
     if win is not None and (len(win) != 256 or win[0xFC:] != b'A8PC'):
         win = None	# (not in ATR mode at the end)
     out = {
-        'dir': d, 'state': state, 'log': txt, 'dialogs': dialogs,
+        'dir': d, 'state': state, 'log': txt, 'dialogs': dialogs, 'ostype': ostype,
         'res': open(res, 'rb').read() if os.path.exists(res) else None,
         'mem': open(mem_dump, 'rb').read() if os.path.exists(mem_dump) else None,
         # the commands the trap handled: D1:'s as (command, aux, status), and
@@ -316,6 +375,9 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         # the number of drives the trap passes to the cartridge: the operand
         # of its "cmp #" in the window (pdrv), as the model patched it
         'drives': win[pdrv] if win else None,
+        # the device the trap takes as the printer: the operand of its first
+        # "cmp #" (pprn), $40, or $FF with the printer switch off
+        'pprn': win[pprn] if win else None,
         # the model's reports: times the 6502 read a command's data again (a
         # wrong sum); times the model asked for a write's data again; times
         # the swap key rotated the drives; times auto-flip did; the printer's text
@@ -326,6 +388,8 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         'printer': bytes(reports['A8PC_PRN']),
         'button': reports['A8PC_BUTTON'],	# the reset button: 1 down, 2 the sled served, 3 the menu (no sled), 4 the menu after the sled
         'missed': sum(line.strip() == 'A8PC_REAL_SIO_D1' for line in txt.splitlines()),	# D1: commands that went to the real SIO bus
+        'real_p': sum(line.strip() == 'A8PC_REAL_SIO_P' for line in txt.splitlines()),	# P: commands that did (OS rev. A and B)
+        'off': reports['A8PC_OFF'],	# the cartridge switched itself off (X=Boot)
     }
     return out
 
@@ -349,7 +413,7 @@ def parse_trace(txt):
 
 
 REPORTS = ('A8PC_ATRMODE', 'A8PC_PRN', 'A8PC_SWAP', 'A8PC_FLIP', 'A8PC_RETRY', 'A8PC_RESEND', 'A8PC_CART', 'A8PC_XEX',
-           'A8PC_BUTTON')
+           'A8PC_BUTTON', 'A8PC_OFF')
 
 
 def parse_reports(txt):

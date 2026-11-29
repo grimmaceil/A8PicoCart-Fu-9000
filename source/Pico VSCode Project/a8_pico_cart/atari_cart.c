@@ -185,6 +185,7 @@ char errorBuf[40];
 #define CART_CMD_BASIC				0x09	// BASIC for disk images: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if on
 #define CART_CMD_REMEMBER			0x0A	// Remember: $D500 = 1 switches it over, 0 leaves it; $D501 = REMEMBER_ANSWER_*
 #define CART_CMD_RESUME				0x0B	// start what was remembered: answers as OPEN_ITEM, or 5 for X=Boot
+#define CART_CMD_PRINTER			0x0C	// the cart's printer: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if on
 // $10, $11, $21-$23: upstream's XL/XE ATR path (a patched OS in the RAM under
 // the OS ROM), removed: every machine uses the SIO trap ("400/800 ATR mode")
 
@@ -255,6 +256,15 @@ static drive_list_t drive_list;
 // CART_CMD_BASIC). Off when the Pico starts, unless Remember has it (remember_restore);
 // the start-up stub reads it from AW_SHOW.
 static bool basic_wanted = false;
+
+// The printer switch (key P in the menu, CART_CMD_PRINTER). On: the SIO trap
+// takes P: and prints to /PRINTER.TXT. Off: the trap leaves P: alone, so it
+// goes to the real SIO bus (a real printer, or one behind an SIO2PC). On
+// after a power-on, unless Remember has it off; kept through every other
+// reset of the Pico, the cart's button too, in printer_kept (remember.h,
+// printer_start: RAM that start-up leaves alone)
+static bool printer_on = true;
+printer_keep_t __uninitialized_ram(printer_kept);	// (not static: the bus simulation finds it in the map file)
 
 // Path of a file entry: the search result's folder, or the current one, and
 // the 8.3 name
@@ -463,8 +473,9 @@ static size_t read_long_name(const char *dirPath, const char *filename, char *ou
  Remember (remember.h has the record). Key R in the menu switches it over
  (CART_CMD_REMEMBER). With it on, whatever is started (a CAR or ROM, an XEX,
  the drive list or one disk image, X=Boot), and every change of the drive
- list or the BASIC switch, goes to flash, and comes back whenever the Pico
- starts: the switch, the drive list, and the menu in the item's folder.
+ list, the BASIC switch or the printer switch, goes to flash, and comes back
+ whenever the Pico starts: the switches, the drive list, and the menu in the
+ item's folder.
  After a power-on the menu then starts the item again by itself: it asks
  (CART_CMD_REMEMBER answers "auto-start pending", once) and sends
  CART_CMD_RESUME, which does what RETURN on the item would. Not after a
@@ -474,11 +485,13 @@ static size_t read_long_name(const char *dirPath, const char *filename, char *ou
  The cart's button (the Pico's RUN pin) forgets, every time, whenever the
  cart is powered: the Pico starts with Remember off, the BASIC switch off,
  no drive list and the root folder, as after a power-on with Remember off,
- and never starts anything. The record in flash is switched off at once,
- first thing in main() (atari_cart_button_forget), before the Pico decides
- between the Atari and USB, so it holds whether or not the menu comes back
- (a program that never touches the cartridge, a 6502 that locked up while
- the button was down, the power switched off next): the next power-on
+ and never starts anything. Only the printer switch stays as it was
+ (printer_kept; with nothing whole there, as the record had it). The record
+ in flash is switched off at once, first thing in main()
+ (atari_cart_button_forget), before the Pico decides between the Atari and
+ USB, so it holds whether or not the menu comes back (a program that never
+ touches the cartridge, a 6502 that locked up while the button was down,
+ the power switched off next): the next power-on
  shows the plain menu, until R switches Remember on again. Switched off by
  striking the records out (remember_strike: a page program each, about a
  millisecond, no erase). Nothing serves the Atari's bus then anyway: after
@@ -487,6 +500,7 @@ static size_t read_long_name(const char *dirPath, const char *filename, char *ou
 #define REMEMBER_ANSWER_ON		1	// $D501 of CART_CMD_REMEMBER: Remember is on
 #define REMEMBER_ANSWER_BASIC	2	// ... the BASIC switch is on
 #define REMEMBER_ANSWER_PENDING	4	// ... this is a power-on with something to start: its name is at $D502
+#define REMEMBER_ANSWER_PRINTER	8	// ... the printer switch is on
 #define RESUME_NO_CART			5	// $D501 of CART_CMD_RESUME: X=Boot, the menu sends NO_CART
 
 static bool remember_on;
@@ -504,6 +518,7 @@ static void remember_store(void)
 {
 	remember_state.remember = remember_on;
 	remember_state.basic = basic_wanted;
+	remember_state.printer = printer_on;
 	remember_state.kind = remember_kind;
 	strcpy(remember_state.item, remember_item);
 	remember_state.drives = drive_list;
@@ -533,7 +548,12 @@ static void remember_strike(void)
 // serves anything (core 1 isn't running, nothing reads flash meanwhile)
 void atari_cart_button_forget(void)
 {
-	if (remember_start(flash_remember_sector(0), flash_remember_sector(1), true, &remember_state))
+	bool forget = remember_start(flash_remember_sector(0), flash_remember_sector(1), true, &remember_state);
+	// the printer switch outlives the button: as RAM kept it, and if RAM
+	// kept nothing whole, as the record has it, kept in RAM now, before the
+	// record is struck out (remember_restore then finds it there)
+	printer_keep_set(&printer_kept, printer_start(&printer_kept, false, &remember_state));
+	if (forget)
 		remember_strike();
 }
 
@@ -561,11 +581,15 @@ static void remember_clear(void)
 // what was last started. True if there is something to start. Not after the
 // cart's button: then nothing is as it was (Remember off, the BASIC switch
 // off, no drives, the root), and if the record has Remember on it's still
-// to be switched off (remember_forget: at CART_CMD_REMEMBER)
-static bool remember_restore(char *curPath, bool button)
+// to be switched off (remember_forget: at CART_CMD_REMEMBER). The printer
+// switch: from the record after a power-on, else as it was (printer_start;
+// after the button atari_cart_button_forget has kept it in RAM)
+static bool remember_restore(char *curPath, bool button, bool power_on)
 {
 	remember_clear();
 	remember_forget = remember_start(flash_remember_sector(0), flash_remember_sector(1), button, &remember_state);
+	printer_on = printer_start(&printer_kept, power_on, &remember_state);
+	printer_keep_set(&printer_kept, printer_on);
 	if (!remember_state.remember)
 		return false;
 	remember_on = true;
@@ -1536,9 +1560,13 @@ void atr400_run(void)
 	const uint8_t *tpl = &boot_rom[ATR_TPL_ROM_OFFSET];	// (checked: atr400_rom_ok)
 	memcpy(atr_win, &boot_rom[ATR_WIN_ROM_OFFSET], sizeof(atr_win));
 	// the devices the trap takes: D1: to Dn:, and P: (before the 6502 can
-	// run the window: core 1 isn't serving it yet)
+	// run the window: core 1 isn't serving it yet). With the printer
+	// switched off, P: isn't ours: the trap compares with $FF, which no SIO
+	// device is, and passes $40 on to the OS's SIO, the real bus. $FF and
+	// not 0: the compare must leave the carry clear for the drive test
+	// that follows it (AtrIrq: sbc #$30)
 	atr_win[ATR_TPL_DRIVES_AT(tpl)] = num_drives > 0 ? drives.n : 0;
-	atr_win[ATR_TPL_PRINTER_AT(tpl)] = SIO_DEVICE_PRINTER;
+	atr_win[ATR_TPL_PRINTER_AT(tpl)] = printer_on ? SIO_DEVICE_PRINTER : 0xFF;
 	atr_win[AW_GO] = 0;
 	atr_win[AW_SHOW] = basic_rom_show_bits(atr_basic_rom != NULL, basic_wanted);	// (writes don't change it)
 	uint32_t done_seq = atr_go_seq;
@@ -1590,7 +1618,7 @@ void atr400_run(void)
 			// auto-flip: a search or a probe that starts again gets the next disk (X=Boot: no drives, nothing to flip)
 			if (num_drives > 0)
 				atr_drives_search(&drives, cfb, disks, (uint32_t)(time_us_64() / 1000));
-			if ((num_drives == 0 || atr_drives_unit(&drives, cfb[0]) < 0) && cfb[0] != SIO_DEVICE_PRINTER)
+			if ((num_drives == 0 || atr_drives_unit(&drives, cfb[0]) < 0) && !(printer_on && cfb[0] == SIO_DEVICE_PRINTER))
 				status = SIO_TIMEOUT;	// no such device (the trap doesn't pass these on)
 			else if ((dstats & 0xC0) && (dbyt == 0 || dbyt > ATR_TPL_MAX_BYTES))
 				status = SIO_TIMEOUT;	// a real drive would leave SIO waiting for bytes
@@ -1642,7 +1670,7 @@ void atr400_run(void)
 				disk->unit = unit;	// (where the swap key has put it)
 				status = atr_sio_command(disk, cfb, atr_buf);
 			}
-			else if (cfb[0] == SIO_DEVICE_PRINTER)
+			else if (printer_on && cfb[0] == SIO_DEVICE_PRINTER)
 				status = prn_command(cfb, (dstats & 0x80) ? dbyt : 0);
 			else
 				status = SIO_TIMEOUT;
@@ -1955,7 +1983,7 @@ void __not_in_flash_func(atari_cart_main)()
 	// button none of that: Remember is off (and goes off in flash at the
 	// menu's CART_CMD_REMEMBER). Two CRCs either way: under 1ms
 	char curPath[256] = "";
-	bool autostart_pending = remember_restore(curPath, button) && power_on;
+	bool autostart_pending = remember_restore(curPath, button, power_on) && power_on;
 	bool resume_ok = false;		// CART_CMD_REMEMBER said "pending": RESUME may follow
 	bool path_restored = curPath[0] != 0;	// curPath is a remembered folder, not yet read
 	bool any_cmd = false;		// a command has come since this start
@@ -2145,9 +2173,23 @@ void __not_in_flash_func(atari_cart_main)()
 			}
 			cart_d5xx[0x01] = basic_wanted;
 		}
+		// THE CART'S PRINTER: $D500 = 1 switches it over (key P), 0 leaves it.
+		// $D501 = 1 if it's on: P: prints to /PRINTER.TXT; off, P: is the
+		// real SIO bus's (atr400_run). Kept in RAM for the Pico's next start
+		// (printer_kept), and in Remember's record
+		else if (cmd == CART_CMD_PRINTER)
+		{
+			if (cart_d5xx[0x00] == 1) {
+				printer_on = !printer_on;
+				printer_keep_set(&printer_kept, printer_on);
+				if (remember_on)
+					remember_store();
+			}
+			cart_d5xx[0x01] = printer_on;
+		}
 		// REMEMBER: $D500 = 1 switches it over (key R), 0 leaves it (the menu
 		// asks when it starts). $D501 = REMEMBER_ANSWER_*: Remember, the BASIC
-		// switch, and "auto-start pending" with the item's name at $D502: the
+		// switch, the printer switch, and "auto-start pending" with the item's name at $D502: the
 		// first time it's asked after a power-on with something to start.
 		// Switching it on keeps the BASIC switch and the drive list from now
 		// on; off, the record is cleared. The first one after the cart's
@@ -2169,7 +2211,7 @@ void __not_in_flash_func(atari_cart_main)()
 				remember_store();
 			}
 			cart_d5xx[0x01] = (remember_on ? REMEMBER_ANSWER_ON : 0) | (basic_wanted ? REMEMBER_ANSWER_BASIC : 0) |
-				(autostart_pending ? REMEMBER_ANSWER_PENDING : 0);
+				(autostart_pending ? REMEMBER_ANSWER_PENDING : 0) | (printer_on ? REMEMBER_ANSWER_PRINTER : 0);
 			cart_d5xx[0x02] = 0;
 			if (autostart_pending)
 				remember_title((char*)&cart_d5xx[0x02]);
@@ -2280,18 +2322,28 @@ void __not_in_flash_func(atari_cart_main)()
 			cart_d5xx[SCAN_DONE] = 0xA5;
 		}
 		// RESET FLASH FS (when boot with joystick 0 fire pressed)
-		// ... and nothing is remembered
+		// ... and nothing is remembered: the switches as a power-on with no
+		// record has them (BASIC off, the printer on). The menu asks for
+		// them again (CART_CMD_REMEMBER) to redraw its switch line
 		else if (cmd == CART_CMD_RESET_FLASH)
 		{
 			create_fatfs_disk();
 			flash_remember_erase();
 			remember_clear();
+			basic_wanted = false;
+			printer_on = true;
+			printer_keep_set(&printer_kept, printer_on);
 		}
 		// NO CART (X=Boot): no cartridge image, but the printer and BASIC as
 		// for a disk image: ATR mode with no drives (D1:-D4: are the real SIO
 		// bus's). $D501 = 3: the menu reboots as for an ATR (ACTIVATE_CART
 		// then starts ATR mode); 0: the cart goes off, as it always did (no
-		// ATR code in the ROM, or no file system)
+		// ATR code in the ROM, or no file system). Off as well on a 400/800
+		// with the printer switched off and no BASIC to show (the switch
+		// off, or no image in /BASIC-ROM): the trap would take nothing, and
+		// every IRQ would still run through the $D5xx window. Not on an
+		// XL/XE: there the cart going off brings the built-in BASIC in,
+		// whatever the switch says
 		else if (cmd == CART_CMD_NO_CART)
 		{
 			cartType = CART_TYPE_NONE;
@@ -2301,8 +2353,10 @@ void __not_in_flash_func(atari_cart_main)()
 			if (atr400_rom_ok() && f_mount(&FatFs, "", 1) == FR_OK) {
 				doneFatFsInit = 1;
 				atr_basic_rom = load_basic_rom();
-				cartType = CART_TYPE_ATR_400;
-				cart_d5xx[0x01] = 3;
+				if (!ras_mode || printer_on || (basic_wanted && atr_basic_rom)) {
+					cartType = CART_TYPE_ATR_400;
+					cart_d5xx[0x01] = 3;
+				}
 			}
 			remember_started(REMEMBER_NO_CART, "");
 		}

@@ -3,7 +3,9 @@
 // paths that are too long), and what is written when (the other sector, the
 // next sequence number, nothing for a state that's already there).
 // And what the Pico starts with: the record's state, or after the cart's
-// button nothing, with the record still to be switched off.
+// button nothing, with the record still to be switched off. The printer
+// switch: the record's flags bit 2 means off (so older records read as on),
+// and the switch is kept in RAM through every reset but a power-on.
 #include <stdio.h>
 #include <string.h>
 #include "remember.h"
@@ -71,6 +73,7 @@ static remember_state_t state_of(bool remember, bool basic, int kind, const char
 	memset(&s, 0, sizeof(s));
 	s.remember = remember;
 	s.basic = basic;
+	s.printer = true;	// (as it is unless P was pressed)
 	s.kind = (uint8_t)kind;
 	strcpy(s.item, item);
 	const char *names[DRIVE_LIST_MAX] = { "/GAMES/DISK1.ATR", "/GAMES/DISK2.ATR", "/D3.XFD", "/A/B/C/DISK4.ATR" };
@@ -82,7 +85,7 @@ static remember_state_t state_of(bool remember, bool basic, int kind, const char
 
 static bool same_state(const remember_state_t *a, const remember_state_t *b)
 {
-	if (a->remember != b->remember || a->basic != b->basic || a->kind != b->kind ||
+	if (a->remember != b->remember || a->basic != b->basic || a->printer != b->printer || a->kind != b->kind ||
 			strcmp(a->item, b->item) || a->drives.count != b->drives.count)
 		return false;
 	for (int i = 0; i < a->drives.count; i++)
@@ -157,8 +160,28 @@ int main(void)
 				CHECK(remember_decode(rec, &got, &seq) && seq == 7u + kind && same_state(&got, &s));
 			}
 
+	// the printer switch: off is flags bit 2, on is no bit (a record from
+	// before the switch, flags 1 or 3, reads as on), in every combination
+	// with the other switches
+	for (int basic = 0; basic < 2; basic++)
+		for (int printer = 0; printer < 2; printer++) {
+			s = state_of(true, basic, REMEMBER_DISKS, "/GAMES/DISK2.ATR", 2);
+			s.printer = printer;
+			CHECK(remember_encode(&s, 21, rec));
+			CHECK(rec[12] == (1 | (basic ? 2 : 0) | (printer ? 0 : 4)));
+			memset(&got, 0xEE, sizeof(got));
+			CHECK(remember_decode(rec, &got, &seq) && got.printer == (bool)printer && same_state(&got, &s));
+			// ... and flag bits we don't know don't change that
+			rec[12] |= 0xF8;
+			put_crc(rec);
+			memset(&got, 0xEE, sizeof(got));
+			CHECK(remember_decode(rec, &got, &seq) && got.printer == (bool)printer && same_state(&got, &s));
+		}
+
 	// Remember off: the record holds nothing else, whatever the state has
+	// (the printer off too: it reads back as on)
 	s = state_of(false, true, REMEMBER_CART, "/GAMES/PACMAN.CAR", 3);
+	s.printer = false;
 	CHECK(remember_encode(&s, 9, rec));
 	CHECK(rec[12] == 0 && rec[13] == REMEMBER_NOTHING && rec[14] == 0 && rec[16] == 0 && rec[272] == 0);
 	CHECK(remember_decode(rec, &got, &seq));
@@ -277,7 +300,7 @@ int main(void)
 	memset(&got, 0xEE, sizeof(got));
 	seq = 99;
 	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == -1);
-	CHECK(seq == 0 && same_state(&got, &off));	// nothing there: Remember off, BASIC off
+	CHECK(seq == 0 && same_state(&got, &off) && got.printer);	// nothing there: Remember off, BASIC off, the printer on
 	CHECK(remember_newest(flash[0], flash[1], NULL, NULL) == -1);
 	CHECK(remember_encode(&a, 10, rec) && remember_encode(&b, 11, rec2));
 	flash_write(0, rec, -1);
@@ -325,6 +348,16 @@ int main(void)
 	basic.basic = true;	// OPTION tapped
 	CHECK(store(&basic) == 0);
 	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 0 && seq == 3 && same_state(&got, &basic));
+	// P pressed: the printer off is a new state, and the same again is none
+	remember_state_t noprn = basic;
+	noprn.printer = false;
+	CHECK(store(&noprn) == 1);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 1 && seq == 4 && same_state(&got, &noprn) && !got.printer);
+	CHECK(store(&noprn) == -1);
+	CHECK(store(&basic) == 0);	// P again
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 0 && seq == 5 && same_state(&got, &basic) && got.printer);
+	flash_erase_all();
+	CHECK(store(&on) == 0 && store(&cart) == 1 && store(&basic) == 0);
 	remember_state_t drv = basic;	// '>' pressed
 	strcpy(drv.drives.path[0], "/GAMES/ALICE1.ATR");
 	drv.drives.count = 1;
@@ -457,6 +490,58 @@ int main(void)
 	CHECK(remember_start(flash[0], flash[1], true, &got) && same_state(&got, &off));
 	CHECK(store(&got) == 1);
 	CHECK(remember_newest(flash[0], flash[1], &s, &seq) == 1 && seq == 2 && same_state(&s, &off));
+
+	// ---- the printer switch through a reset ----
+	// the button keeps it: remember_start gives the record's (the fallback
+	// when RAM kept nothing), with everything else forgotten
+	flash_erase_all();
+	remember_state_t fullnp = full;
+	fullnp.printer = false;
+	remember_state_t offnp = off;
+	offnp.printer = false;
+	CHECK(store(&fullnp) == 0);
+	memset(&got, 0xEE, sizeof(got));
+	CHECK(remember_start(flash[0], flash[1], true, &got) && same_state(&got, &offnp) && !got.printer);
+	CHECK(!remember_start(flash[0], flash[1], false, &s) && same_state(&s, &fullnp));
+	// (stored like that it's the plain "off" record: Remember off keeps nothing)
+	CHECK(store(&got) == 1 && flash[1][12] == 0);
+	CHECK(!remember_start(flash[0], flash[1], true, &got) && same_state(&got, &off) && got.printer);
+	// what the Pico starts with: after a power-on the record's, whatever
+	// RAM holds; after another reset what RAM kept, if that's whole
+	printer_keep_t keep;
+	for (int rec_on = 0; rec_on < 2; rec_on++)
+		for (int kept_on = 0; kept_on < 2; kept_on++) {
+			s = rec_on ? full : fullnp;
+			printer_keep_set(&keep, kept_on);
+			CHECK(keep.magic == PRINTER_KEEP_MAGIC && keep.value == (kept_on ? PRINTER_KEEP_ON : PRINTER_KEEP_OFF));
+			CHECK(printer_start(&keep, true, &s) == (bool)rec_on);		// power-on
+			CHECK(printer_start(&keep, false, &s) == (bool)kept_on);	// the button, a watchdog reboot
+			// RAM that didn't survive: zeros, ones, a wrong magic, a value that is neither
+			printer_keep_t bad = { 0, 0 };
+			CHECK(printer_start(&bad, false, &s) == (bool)rec_on);
+			bad = (printer_keep_t){ 0xFFFFFFFFu, 0xFFFFFFFFu };
+			CHECK(printer_start(&bad, false, &s) == (bool)rec_on);
+			bad = keep;
+			bad.magic ^= 1;
+			CHECK(printer_start(&bad, false, &s) == (bool)rec_on);
+			bad = keep;
+			bad.value ^= 0x100;
+			CHECK(printer_start(&bad, false, &s) == (bool)rec_on);
+			bad = (printer_keep_t){ PRINTER_KEEP_MAGIC, 0 };
+			CHECK(printer_start(&bad, false, &s) == (bool)rec_on);
+			bad = (printer_keep_t){ PRINTER_KEEP_MAGIC, 1 };
+			CHECK(printer_start(&bad, false, &s) == (bool)rec_on);
+		}
+	CHECK(PRINTER_KEEP_ON != PRINTER_KEEP_OFF && PRINTER_KEEP_ON != 0 && PRINTER_KEEP_OFF != 0);
+	// no record at all: on after a power-on, and after the button with nothing kept
+	flash_erase_all();
+	remember_start(flash[0], flash[1], false, &s);
+	CHECK(printer_start(&keep, true, &s));
+	remember_start(flash[0], flash[1], true, &s);
+	printer_keep_t none = { 0, 0 };
+	CHECK(printer_start(&none, false, &s));
+	printer_keep_set(&keep, false);
+	CHECK(!printer_start(&keep, false, &s));	// the button, the switch off, Remember off
 
 	// ---- the forgetting itself: the records struck out, no erase ----
 	uint8_t page[REMEMBER_STRIKE_SIZE];

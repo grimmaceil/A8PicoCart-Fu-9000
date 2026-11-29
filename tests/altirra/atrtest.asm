@@ -14,7 +14,9 @@
      untouched
    - on a disk built to print (prn_on): three lines through CIO to P: (OPEN,
      PUT RECORD, CLOSE), which the cartridge's printer must keep (the harness
-     compares the text)
+     compares the text). CIO's status for the OPEN goes to RES_PRN: with the
+     cartridge's printer switched off it must be 138, the real SIO bus's
+     timeout
    - on a disk built for it (swap_on): the disk swap key. The harness runs
      it with a ROM whose trap reads the byte "keys" below for CONSOL. Sector
      1 of D1: is read five times, with SELECT up, held, held, up, held, and
@@ -103,6 +105,7 @@ RES_CODES1 = RES+32	; failure codes, pass 1
 RES_CODES2 = RES+64	; failure codes, pass 2
 RES_SWAP = RES+96	; the swap key check: 5 disk numbers, pass 1; at +8 pass 2
 RES_FLIP = RES+112	; the auto-flip check: 5 disk numbers, pass 1; at +8 pass 2
+RES_PRN	= RES+125	; CIO's status for P:'s OPEN (a disk that prints), pass 1; at +1 pass 2
 RTCLOK	= $12
 
 ptr	= $80
@@ -360,6 +363,11 @@ d2_done	mwa #100 sec		; and D1: still works after that
 	lda #0
 	sta ICAX2,x
 	jsr CIOV
+	php
+	ldx RES_PASS
+	tya
+	sta RES_PRN-1,x
+	plp
 	bpl @+
 	lda #18
 	jsr fail

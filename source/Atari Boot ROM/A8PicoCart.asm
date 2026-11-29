@@ -27,13 +27,14 @@ CART_CMD_GET_LONG_NAME = $6	; the whole name of entry n ($D501 = length, $D502..
 CART_CMD_ADD_DRIVE = $7		; entry n is the next drive of the drive list ($D501 = 1: list changed)
 CART_CMD_REMOVE_DRIVE = $8	; the drive list's last drive goes ($D501 = 1: list changed)
 CART_CMD_REMEMBER = $A		; Remember: $D500 = 1 switches it over, 0 asks; $D501 bit 0 = on, bit 1 = BASIC on,
-				; bit 2 = a power-on with something to start (its name at $D502)
+				; bit 2 = a power-on with something to start (its name at $D502), bit 3 = printer on
 CART_CMD_RESUME = $B		; start what was remembered: $D501 as OPEN_ITEM's, or 5 = X=Boot
+CART_CMD_PRINTER = $C		; the cartridge's printer: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if it's on
 CART_CMD_BASIC = $9		; BASIC for disk images: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if it's on
 CART_CMD_MOUNT_ATR_400 = $24
 CART_CMD_BUS_SCAN = $30		; 400/800: the cartridge finds its bus sample point (do_bus_scan)
 CART_CMD_RESET_FLASH = $F0
-CART_CMD_NO_CART = $FE		; X=Boot ($D501 = 3: the cartridge stays, in ATR mode with no drives)
+CART_CMD_NO_CART = $FE		; X=Boot ($D501 = 3: the cartridge stays, in ATR mode with no drives; 0: it goes off)
 CART_CMD_ACTIVATE_CART = $FF
 
 DIR_START_ROW = 7
@@ -141,6 +142,8 @@ text_out_len	= $98
 basic_on	= $99	// BASIC for disk images, as the cartridge keeps it (CART_CMD_BASIC): 1 = on
 option_was	= $9a	// CONSOL's OPTION bit a frame ago (check_option): 4 = up, 0 = held
 remember_on	= $9b	// Remember, as the cartridge keeps it: 1 = on (get_switches)
+printer_on	= $9c	// the cartridge's printer, as the cartridge keeps it (CART_CMD_PRINTER): 1 = on
+sw_ptr		= $9d	// word: row 22, the switch line (show_switches; not tmp_ptr, which the text routines use)
 diag_on		= $9f	// the timing and diagnostic lines (key ?, show_diag): 1 = shown, 0 = hidden
 
 ; XEX loader stuff from Jon Halliday/FJC
@@ -297,8 +300,9 @@ patch_boot
 	jsr init_joystick
 	jsr do_bus_scan
 
-; Remember and BASIC for disk images: the cartridge keeps them (through
-; RESET, and with Remember on through power-off too)
+; Remember, BASIC for disk images and the printer: the cartridge keeps them
+; (through RESET, and with Remember on through power-off too). Row 22, the
+; switch line, is drawn once they are known (get_switches)
 	lda #0
 	sta option_was		; OPTION held from the start isn't a tap
 	tax
@@ -307,6 +311,7 @@ patch_boot
 	jsr get_switches
 
 ; check for trigger pressed on startup to reset flash on cartridge
+check_trig
 	lda Trig0
 	bne @+
 	jsr reset_flash_prompt
@@ -319,7 +324,6 @@ patch_boot
 @	lda $D501
 	and #4
 	beq read_current_directory
-	jsr show_switches
 	mva #0 text_out_x
 	mva #DIR_START_ROW text_out_y
 	mwa #starting_text text_out_ptr
@@ -427,7 +431,10 @@ _4	cmp #$1B ; esc
 _5	cmp #'r' ; Remember on or off
 	bne _6
 	jmp remember_pressed
-_6
+_6	cmp #'p' ; the cartridge's printer on or off
+	bne _7
+	jmp printer_pressed
+_7
 check_joystick
 	jsr read_joystick
 	lda trigger_pressed
@@ -540,9 +547,23 @@ remember_pressed
 	jsr scroll_restore
 	jmp main_loop
 
+; P: the cartridge's printer on or off. The cartridge keeps it (through its
+; button too). On, P: prints to /PRINTER.TXT on the cartridge, for a disk
+; image or X=Boot started next; off, P: is the real SIO bus's.
+printer_pressed
+	ldx #1
+	lda #CART_CMD_PRINTER
+	jsr wait_for_cart_p
+	mva $D501 printer_on
+	jsr show_switches
+	jsr scroll_restore
+	jmp main_loop
+
 ; X=Boot: no cartridge image and no drives (the real ones are used), but the
 ; cartridge stays for the printer and BASIC, as for a disk image: it answers
-; 3 and starts ATR mode with no drives. (0: it goes off, as it always did)
+; 3 and starts ATR mode with no drives. (0: it goes off, as it always did:
+; on a 400/800 also when the printer is switched off and there is no BASIC
+; to show, as it would have nothing to do)
 disable_pressed
 	lda #CART_CMD_NO_CART
 	jsr wait_for_cart
@@ -685,63 +706,65 @@ optkey	and #4			; 0 while OPTION is held
 	lda #CART_CMD_BASIC
 	jsr wait_for_cart_p
 	mva $D501 basic_on
+	jsr show_switches
 	jmp scroll_restore
 done	rts
 	.endp
 
-; BASIC on (check_option): "BASIC" in inverse at the top centre (a gap in the
-; logo's first line), as a disk image chosen now boots with BASIC; else blank
-.proc	show_basic
-	ldx #4
-	ldy #17+4
-	lda basic_on
-	beq off
-@	lda basic_word,x
-	sta (sm_ptr),y
-	dey
-	dex
-	bpl @-
-	rts
-off	lda #0			; (blank)
-@	sta (sm_ptr),y
-	dey
-	dex
-	bpl @-
-	rts
-	.endp
-
-basic_word	.byte $A2,$A1,$B3,$A9,$A3	; B A S I C: screen codes, inverse
-
-; Remember on (key R): "REMEMBER" in inverse right of that, in the logo's
-; next gap; else blank
-.proc	show_remember
-	ldx #7
-	ldy #27+7
-	lda remember_on
-	beq off
-@	lda remember_word,x
-	sta (sm_ptr),y
-	dey
-	dex
-	bpl @-
-	rts
-off	lda #0			; (blank)
-@	sta (sm_ptr),y
-	dey
-	dex
-	bpl @-
-	rts
-	.endp
-
-remember_word	.byte $B2,$A5,$AD,$A5,$AD,$A2,$A5,$B2	; R E M E M B E R: screen codes, inverse
-
-; both switches on the top line
+; Row 22, the switch line: the three switches the cartridge keeps, each
+; beside its key, and each one's word in inverse while it is on: BASIC
+; (a tap of OPTION, check_option), PRINTER (key P) and REMEMBER (key R).
+; Drawn when the menu has asked the cartridge (get_switches) and again at
+; each change, not every frame; with its own pointer, so it can be called
+; whatever the text routines are doing with theirs.
 .proc	show_switches
-	jsr show_basic
-	jmp show_remember
+	clc
+	lda sm_ptr
+	adc #<[22*40]
+	sta sw_ptr
+	lda sm_ptr+1
+	adc #>[22*40]
+	sta sw_ptr+1
+	ldy #39
+@	lda switch_text,y
+	sta (sw_ptr),y
+	dey
+	bpl @-
+	lda basic_on
+	ldy #SW_BASIC+4
+	ldx #5
+	jsr mark
+	lda printer_on
+	ldy #SW_PRINTER+6
+	ldx #7
+	jsr mark
+	lda remember_on
+	ldy #SW_REMEMBER+7
+	ldx #8
+; A = 1: the X characters that end at column Y in inverse
+mark	lsr
+	bcc done
+@	lda (sw_ptr),y
+	ora #$80
+	sta (sw_ptr),y
+	dey
+	dex
+	bne @-
+done	rts
 	.endp
 
-; CART_CMD_REMEMBER's answer ($D501): bit 0 Remember, bit 1 BASIC
+SW_BASIC = 8			; the words' first columns on the switch line
+SW_PRINTER = 18
+SW_REMEMBER = 30
+; (double quotes: screen codes)
+switch_text
+	.byte " Option=BASIC   P=PRINTER   R=REMEMBER  "
+	.if * - switch_text <> 40
+	.error "the switch line is 40 characters"
+	.endif
+
+; CART_CMD_REMEMBER's answer ($D501): bit 0 Remember, bit 1 BASIC, bit 3 the
+; printer; and the switch line shows them
 .proc	get_switches
 	lda $D501
 	and #1
@@ -750,7 +773,12 @@ remember_word	.byte $B2,$A5,$AD,$A5,$AD,$A2,$A5,$B2	; R E M E M B E R: screen co
 	lsr
 	and #1
 	sta basic_on
-	rts
+	lda $D501
+	and #8
+	seq
+	lda #1
+	sta printer_on
+	jmp show_switches
 	.endp
 
 .proc wait_for_vsync		; (the menu's main loop, once a frame)
@@ -758,7 +786,7 @@ remember_word	.byte $B2,$A5,$AD,$A5,$AD,$A2,$A5,$B2	; R E M E M B E R: screen co
 	rne
 	lda VCount
 	req
-	jmp show_switches
+	rts
 	.endp
 
 .proc   get_search_string
@@ -868,7 +896,10 @@ done	rts
 
 reset	lda #CART_CMD_RESET_FLASH
 	jsr wait_for_cart
-	rts
+	ldx #0			; the switches as the reset left them (all off but
+	lda #CART_CMD_REMEMBER	; the printer), on the switch line
+	jsr wait_for_cart_p
+	jmp get_switches
 	.endp
 	
 .proc	output_directory
@@ -1134,8 +1165,8 @@ NoKey
 	sta diag_banner,x	; with every command)
 	dex
 	bpl @-
-	mva #0 diag_on		; the menu starts quiet: row 4's left part is the name
-	jsr show_diag
+	mva #0 diag_on		; the menu starts quiet: row 4's left part is the name,
+	jsr show_diag		; row 6 is blank
 	mva #0 text_out_x
 	mva #23 text_out_y
 	mwa #menu_text_bottom text_out_ptr
@@ -1291,7 +1322,7 @@ endoftext
  IRQs and NMIs off) reads a pattern from $D5A0-$D5AF and from $BF00-$BF0F
  and writes each byte back ($D5B0+i, $D5C0+i), so the cartridge sees what
  the 6502 got. It stops when $D5D0 reads $A5, and the cartridge's map of the
- scan ($D560, 40 characters) is kept in scan_map, as screen codes, for row 22
+ scan ($D560, 40 characters) is kept in scan_map, as screen codes, for row 6
  (show_diag: the menu's later commands use the window). On an XL/XE it ends
  at once.
 */
@@ -1327,10 +1358,11 @@ keep	sta scan_map,y
  The timing and diagnostic lines: the cartridge's banner (the bus measurement
  or the command log: it writes the 22 characters of diag_text in this ROM;
  diag_banner is what was there when the menu started) on row 4, left of the
- credit, and the bus timing scan's map on row 22. They are hidden until '?'
- is pressed, and '?' hides them again; hidden, row 4 has the fork's name
- and "M.Grimm 2026" (menu_text5) and row 22 is blank. The menu starts with them hidden
- (display_boot_screen), after RESET too.
+ credit, and the bus timing scan's map on row 6, the blank row between the
+ list's header and the list (row 22 is the switch line). They are hidden
+ until '?' is pressed, and '?' hides them again; hidden, row 4 has the
+ fork's name and "M.Grimm 2026" (menu_text5) and row 6 is blank. The menu
+ starts with them hidden (display_boot_screen), after RESET too.
 */
 .proc	toggle_diag
 	lda diag_on
@@ -1348,11 +1380,11 @@ keep	sta scan_map,y
 	mwa #menu_text5 text_out_ptr
 	jsr output_text_internal
 	mwa #blank_text text_out_ptr
-	jmp row22
+	jmp row6
 shown	mwa #diag_banner text_out_ptr
 	jsr output_text_internal
 	mwa #scan_map text_out_ptr
-row22	mva #22 text_out_y
+row6	mva #6 text_out_y
 	mva #40 text_out_len
 	jmp output_text_internal
 	.endp
@@ -1561,8 +1593,9 @@ Loop
 	.local blank_text
 :40	.byte 0
 	.endl
+; row 23, in inverse: the keys ('?', the diagnostics, isn't here: for developers)
 	.local menu_text_bottom
-	.byte 'Ret </>=Drv B=Back X=Boot Esc=Find R=Rem'
+	.byte 'Ret=Run </>=Drive B=Back X=Boot Esc=Find'
 	.endl
 	.local starting_text
 	.byte 'Starting '
@@ -2309,7 +2342,11 @@ AtrWinStart
 	lda CDEVIC		; ours? P: ($40), or D1: to Dn:, n the drives
 pprn	cmp #$40		; mounted (the firmware patches both operands
 	beq d1			; before the 6502 can run this)
-	sbc #$30		; (C = 0 here unless CDEVIC > $40)
+	sbc #$30		; (C = 0 here unless CDEVIC > pprn's operand)
+; With the cart's printer switched off the firmware puts $FF in pprn's
+; operand, not $40: no SIO device is $FF, so P: goes on to the OS's SIO (the
+; real bus), and the compare still leaves C = 0 for $31-$34 (0 would set it,
+; and D1: would be 1)
 pdrv	cmp #1			; D1: = 0 ... Dn: = n-1
 	bcc d1
 chain	pla

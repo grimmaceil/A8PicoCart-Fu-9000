@@ -20,6 +20,8 @@ enum {
 };
 #define FLAG_REMEMBER	1
 #define FLAG_BASIC		2
+#define FLAG_NO_PRINTER	4	// the cart's printer is OFF: the only place where the switch is kept as "off"
+							// (0 must be the default: older records; everywhere else it's "on")
 
 _Static_assert(R_CRC + 4 == REMEMBER_RECORD_SIZE, "the record's size");
 _Static_assert(REMEMBER_PROGRAM_SIZE >= REMEMBER_RECORD_SIZE && REMEMBER_PROGRAM_SIZE % 256 == 0 &&
@@ -67,7 +69,7 @@ bool remember_encode(const remember_state_t *state, uint32_t seq, uint8_t *out)
 	put16(out + R_LENGTH, REMEMBER_RECORD_SIZE);
 	put32(out + R_SEQ, seq);
 	if (on) {	// (off: nothing else is kept)
-		out[R_FLAGS] = FLAG_REMEMBER | (state->basic ? FLAG_BASIC : 0);
+		out[R_FLAGS] = FLAG_REMEMBER | (state->basic ? FLAG_BASIC : 0) | (state->printer ? 0 : FLAG_NO_PRINTER);
 		out[R_KIND] = state->kind;
 		out[R_DRIVE_COUNT] = (uint8_t)state->drives.count;
 		strcpy((char *)out + R_ITEM, state->item);
@@ -102,6 +104,7 @@ bool remember_decode(const uint8_t *sector, remember_state_t *state, uint32_t *s
 	memset(state, 0, sizeof(*state));
 	state->remember = sector[R_FLAGS] & FLAG_REMEMBER;
 	state->basic = sector[R_FLAGS] & FLAG_BASIC;
+	state->printer = !(sector[R_FLAGS] & FLAG_NO_PRINTER);
 	state->kind = sector[R_KIND];
 	strcpy(state->item, (const char *)sector + R_ITEM);
 	state->drives.count = count;
@@ -138,8 +141,10 @@ int remember_newest(const uint8_t *s0, const uint8_t *s1, remember_state_t *stat
 	if (seq)
 		*seq = q;
 	if (state) {
-		if (newest < 0)
+		if (newest < 0) {
 			memset(state, 0, sizeof(*state));	// Remember off, BASIC off, nothing
+			state->printer = true;
+		}
 		else
 			remember_decode(newest ? s1 : s0, state, NULL);
 	}
@@ -152,7 +157,9 @@ bool remember_start(const uint8_t *s0, const uint8_t *s1, bool button, remember_
 	if (!button)
 		return false;
 	bool forget = state->remember;
+	bool printer = state->printer;
 	memset(state, 0, sizeof(*state));	// Remember off, BASIC off, nothing
+	state->printer = printer;			// (the one switch the button keeps)
 	return forget;
 }
 
