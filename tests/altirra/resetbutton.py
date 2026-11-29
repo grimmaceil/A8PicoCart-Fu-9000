@@ -24,6 +24,17 @@ which start with it off.
 "The firmware before" cases are controls with the model behaving as the
 firmware did before the reset sled (RD5 high while the Pico boots, then the
 menu's ROM at once): they must fail, each for the reason found then.
+
+On a 400/800 every run also watches for the menu's ROM being run from
+where the program was (the 6502 in $A000-$BFFF after the menu's ROM came
+back, before RESET: not from the menu's start), which is how the firmware
+before the sled failed a cartridge game. Where the 6502 goes from there
+depends on the menu's bytes at that address: with the menu ROM of 16302bb
+(md5 7c1fd4f9) the cartridge game's run ends in a jam at $000B, with the
+ROM that has the switch line on row 22 (0e13b062) it comes through to the
+menu after RESET. So the control fails on the cause, not on what it
+happened to lead to with one ROM. With the sled the 6502 never meets the
+menu's ROM there.
 """
 import os
 import shutil
@@ -140,14 +151,23 @@ def run_case(mads, rom, labels, osrom, ostype, d, kind, mode=0, reset=True, sled
     cmds.append('bx "db($D7FE)>=1 and (db(pc)&$0F)=2 and (db(pc)&$90)!=$80" ".echo A8PC_JAM; r; '
                 '.writemem %s 0600 L100; .writemem %s 0 LC000; .writemem %s D500 L100; .logclose; .writemem %s 0 L1"'
                 % (j('res.bin'), j('mem.bin'), j('win.bin'), j('done.flag')))
+    if not xl:
+        # (400/800) the menu's ROM run from where the program was: the 6502
+        # in it after it came back without the sled (phase 3), before RESET.
+        # Once, with the registers
+        cmds += ['r @t3 0',
+                 'bx "@t3=0 and @t1=0 and db($D7FE)=3 and pc>=$A000 and pc<$C000" "r @t3 1; .echo A8PC_ROM_UNDER; r; g"']
     r = run_altirra.run(rom, osrom, ostype, atr, mem='64K' if xl else '48K', frames=frames, timeout=150, keep=d,
                         hardware='800xl' if xl else '800', basic=xl, trace=False, extra_cmds=cmds,
                         done_cond=done_cond, sled=sled, **kw)
     p = []
     log = r['log']
+    if 'A8PC_ROM_UNDER' in log:
+        where = log.split('A8PC_ROM_UNDER', 1)[1].strip().splitlines()[0]
+        p.append('the 6502 ran the menu\'s ROM from where the program was, before RESET: ' + ' '.join(where.split()))
     if 'A8PC_JAM' in log:
         where = log.split('A8PC_JAM', 1)[1].strip().splitlines()[0]
-        p.append('the 6502 ran into a jam opcode: ' + ' '.join(where.split()))
+        p.insert(0, 'the 6502 ran into a jam opcode: ' + ' '.join(where.split()))
     elif r['state'] != 'done':
         p.append('the menu never came back (%s; the button %s)' % (r['state'], r['button']))
     else:
