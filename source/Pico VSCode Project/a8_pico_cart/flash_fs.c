@@ -20,6 +20,7 @@
 #include <string.h>
 
 #include "flash_fs.h"
+#include "remember.h"
 
 // Implements 512 byte FAT sectors on 4096 byte flash sectors.
 // Doesn't really implement wear levelling (e.g. the fs_map) so not for heavy use but should be
@@ -249,4 +250,40 @@ void flash_erase_with_copy_sector(uint16_t sector, uint8_t preserve_bitmap)
         if (preserve_bitmap & (1 << i))
            flash_write_sector(sector, i, buf + (i * 512), 512);
     }
+}
+
+/*
+ Remember's two sectors (remember.h): raw flash just below the file system,
+ so the state is read without FatFs and a write can't be half done.
+*/
+_Static_assert(REMEMBER_FLASH_OFFSET + REMEMBER_SECTORS * REMEMBER_SECTOR_SIZE == HW_FLASH_STORAGE_BASE &&
+    REMEMBER_SECTOR_SIZE == FLASH_SECTOR_SIZE && REMEMBER_PROGRAM_SIZE % FLASH_PAGE_SIZE == 0,
+    "Remember's sectors end where the file system starts");
+
+// sector n (0 or 1) as it is in flash
+const uint8_t *flash_remember_sector(int n)
+{
+    return (const uint8_t *)(XIP_BASE + REMEMBER_FLASH_OFFSET + n * FLASH_SECTOR_SIZE);
+}
+
+// Erases sector n and programs record into it: REMEMBER_PROGRAM_SIZE bytes,
+// which must be in RAM (flash can't be read while it's programmed). True if
+// the sector then reads back as the record. Not inlined, and not static: the
+// bus simulation stands in for it (rp2040js can't write flash).
+bool __attribute__((noinline)) flash_remember_write(int n, const uint8_t *record)
+{
+    uint32_t offset = REMEMBER_FLASH_OFFSET + n * FLASH_SECTOR_SIZE;
+    uint32_t ints = save_and_disable_interrupts();
+    flash_range_erase(offset, FLASH_SECTOR_SIZE);
+    flash_range_program(offset, record, REMEMBER_PROGRAM_SIZE);
+    restore_interrupts(ints);
+    return memcmp(flash_remember_sector(n), record, REMEMBER_PROGRAM_SIZE) == 0;
+}
+
+// Both sectors erased: nothing is remembered (the menu's flash reset)
+void flash_remember_erase(void)
+{
+    uint32_t ints = save_and_disable_interrupts();
+    flash_range_erase(REMEMBER_FLASH_OFFSET, REMEMBER_SECTORS * FLASH_SECTOR_SIZE);
+    restore_interrupts(ints);
 }

@@ -65,6 +65,17 @@ adds boot disks of your own (*.atr in DIR): each runs for 25 seconds and
 passes if every D1: command the trap handled succeeded (a few programs read
 missing sectors on purpose) and leaves a picture of the screen in the run's
 directory.
+The "remember" runs: the model starts as the cart does after a power-on with
+Remember on and something remembered (the menu's REMEMBER command, $0A, says
+so once). The menu must show "Starting" and the item's name, send RESUME ($0B)
+and go the way RETURN on that item would, with no key pressed: a cartridge (a
+small test cartridge that must then run), an XEX (a small program the menu's
+loader must load and run), two drives (the test disk as D1: must find the
+data disk in D2:), one disk, X=Boot. With a file that is gone the menu must
+show the cart's message and, after a key, list the directory, Remember still
+on. With Remember on and nothing pending (after the cart's button) it must
+list the directory and start nothing; and R in the menu must switch Remember
+on and off ("REMEMBER" at the top, beside "BASIC").
 """
 import argparse
 import glob
@@ -166,9 +177,10 @@ def check_basic_menu(r, d, on, key_cmd):
     cmds = menu_commands(r['log'])[1:]
     if key_cmd in cmds:
         cmds = cmds[:len(cmds) - cmds[::-1].index(key_cmd)]
-    if cmds.count(0x09) != (2 if on else 1):
-        p.append('menu commands %s: want $09 (BASIC) %s' % (' '.join('$%02X' % c for c in cmds),
-                                                           'twice: asked, switched over' if on else 'once: asked'))
+    # (the switch is asked for with Remember's command, $0A, when the menu starts)
+    if cmds.count(0x0A) != 1 or cmds.count(0x09) != (1 if on else 0):
+        p.append('menu commands %s: want $0A (asked) once and $09 (BASIC) %s'
+                 % (' '.join('$%02X' % c for c in cmds), 'once: switched over' if on else 'never'))
     if key_cmd not in cmds or (0x09 in cmds and cmds.index(key_cmd) < len(cmds) - 1 - cmds[::-1].index(0x09)):
         p.append('menu commands %s: want $%02X after the BASIC commands' % (' '.join('$%02X' % c for c in cmds), key_cmd))
     path = os.path.join(d, 'basic.bin')
@@ -464,6 +476,97 @@ def check_protected(r, d2):
     return p
 
 
+# Remember: what the menu shows, and the two things the model can start
+REMEMBER_NAME = 'REMEMBERED ITEM'	# the model's name for what it remembers (rname)
+HELP_LINE = 'Ret </>=Drv B=Back X=Boot Esc=Find R=Rem'
+TOP_LINE = '   _   ___ ___ _       ___          _   '
+CART_STARTED = 'pc=$A014 and db($A000)=$A9 and db($0600)=$43 and db($0603)=$54'
+XEX_STARTED = 'pc=$3014 and db($0600)=$58 and db($0603)=$21'
+
+
+def top_line(basic, remember):
+    """The screen's row 0: the logo's first line, with the two switches."""
+    row = bytearray(screen_codes(TOP_LINE))
+    if basic:
+        row[17:22] = screen_codes('BASIC', True)
+    if remember:
+        row[27:35] = screen_codes('REMEMBER', True)
+    return bytes(row)
+
+
+def test_cart(path):
+    """An 8K cartridge that writes "CART" to $0600 and stays at $A014 (start
+    $A000, init an RTS at $A020, flags $04: start the cartridge, no disk
+    boot)."""
+    data = bytearray(b'\xFF' * 8192)
+    code = b''.join(b'\xA9' + bytes([c]) + b'\x8D' + bytes([i]) + b'\x06' for i, c in enumerate(b'CART')) + b'\x4C\x14\xA0'
+    data[0:len(code)] = code
+    data[0x20] = 0x60
+    data[0x1FFA:0x2000] = bytes([0x00, 0xA0, 0x00, 0x04, 0x20, 0xA0])
+    open(path, 'wb').write(data)
+    return path
+
+
+def test_xex(path):
+    """An XEX that writes "XEX!" to $0600 and stays at $3014 (one segment at
+    $3000, and the run address)."""
+    code = b''.join(b'\xA9' + bytes([c]) + b'\x8D' + bytes([i]) + b'\x06' for i, c in enumerate(b'XEX!')) + b'\x4C\x14\x30'
+    end = 0x3000 + len(code) - 1
+    open(path, 'wb').write(b'\xFF\xFF\x00\x30' + end.to_bytes(2, 'little') + code + b'\xE0\x02\xE1\x02\x00\x30')
+    return path
+
+
+def remember_cmds(rom, d):
+    """A Remember run: the menu's commands, and the screen as the menu sends
+    RESUME (auto.bin)."""
+    lab = rom_labels(rom)
+    return ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO'],
+            'bp -n $%04X ".writemem %s %04X L3C0"' % (lab['START.AUTO_START'], os.path.join(d, 'auto.bin'), SCREEN)]
+
+
+def screen_row(d, name, y, p):
+    path = os.path.join(d, name)
+    if not os.path.exists(path):
+        p.append('%s not written' % name)
+        return None
+    return open(path, 'rb').read()[y * 40:y * 40 + 40]
+
+
+def check_remember(r, d, want_cmds, started=True, **reports):
+    """A Remember run's menu side: the commands it sent (after the bus scan's)
+    start with want_cmds; started: "Starting" and the item's name were on the
+    screen, "REMEMBER" at the top, as RESUME went out; reports: what the
+    model must have reported, e.g. A8PC_CART=[1] (the others: nothing)."""
+    p = []
+    cmds = menu_commands(r['log'])[1:]
+    if cmds[:len(want_cmds)] != list(want_cmds):
+        p.append('menu commands %s: want %s first' % (' '.join('$%02X' % c for c in cmds[:8]),
+                                                      ' '.join('$%02X' % c for c in want_cmds)))
+    if started:
+        row = screen_row(d, 'auto.bin', LIST_ROW, p)
+        want = screen_codes('Starting ' + REMEMBER_NAME).ljust(40, bytes(1))
+        if row is not None and row != want:
+            p.append('row %d as RESUME went out: %s, want "Starting %s"' % (LIST_ROW, row.hex(' '), REMEMBER_NAME))
+        row = screen_row(d, 'auto.bin', 0, p)
+        if row is not None and row != top_line(False, True):
+            p.append('top line as RESUME went out: %s, want REMEMBER at columns 27-34' % row.hex(' '))
+    elif os.path.exists(os.path.join(d, 'auto.bin')):
+        p.append('the menu went to its auto-start (auto.bin written)')
+    got = run_altirra.parse_reports(r['log'])
+    for name in ('A8PC_CART', 'A8PC_XEX', 'A8PC_ATRMODE'):
+        if got[name] != reports.get(name, []):
+            p.append('the model reported %s %s, want %s' % (name, got[name], reports.get(name, [])))
+    return p
+
+
+def check_marker(r, text):
+    """The remembered cartridge or XEX ran: its marker is at $0600."""
+    p = [] if r['state'] == 'done' else ['never started (%s)' % r['state']]
+    if r['mem'] is not None and r['mem'][0x600:0x600 + len(text)] != text:
+        p.append('$0600: %s, want %r' % (r['mem'][0x600:0x600 + len(text)].hex(' '), text))
+    return p
+
+
 def check_names(r, d):
     p = []
     cmds = menu_commands(r['log'])
@@ -488,8 +591,8 @@ def check_names(r, d):
     if line is not None and line[:35] != screen_codes('D1:', True) + bytes(1) + screen_codes(SHORT_NAME):
         p.append('line after INSERT: %s, want D1: (inverse) and the short name' % line.hex(' '))
     line = row('plus.bin', 23)
-    if line is not None and screen_codes('</>=Drive', True) not in line:
-        p.append('help line: no </>=Drive')
+    if line is not None and line != screen_codes(HELP_LINE, True):
+        p.append('help line: %s, want "%s"' % (line.hex(' '), HELP_LINE))
     return p
 
 
@@ -845,6 +948,128 @@ def main():
             p += check_basic_menu(r, d, True, 0x00)
         print('%-36s %s  (%d D1: commands%s)' % (name, 'PASS' if not p else 'FAIL', len(r['commands']),
               '; menu commands ' + ' '.join('$%02X' % c for c in menu_commands(r['log'])) if menu else ''))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
+
+    # Remember: after a power-on with something remembered the menu starts it
+    # by itself (the model says "pending" once): a cartridge, an XEX, the
+    # drive list, on each OS; one disk, X=Boot and a file that is gone on OS-B
+    game = test_cart(os.path.join(out, 'remember-cart.rom'))
+    xexf = test_xex(os.path.join(out, 'remember.xex'))
+    rtwo = mkatrtest.variant(disks['sd'], os.path.join(out, 'atrtest-sd-remember-two.atr'), labels,
+                             d2_size=256, d2_seed=mkatrtest.DATA_SEED, prn=1)
+    for osname, hw in (('OS-B NTSC', '800'), ('OS-A NTSC', '800'), ('XL OS', '800xl')):
+        for kind in ('cart', 'xex', 'two drives', 'one disk', 'X=Boot', 'missing file'):
+            name = 'remember %s %s' % (kind, osname)
+            if osname not in oses or (a.only and a.only not in name) or (
+                    osname != 'OS-B NTSC' and kind in ('one disk', 'X=Boot', 'missing file')):
+                continue
+            path, ostype = oses[osname]
+            d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
+            os.makedirs(d, exist_ok=True)
+            xl = ostype == 'xl'
+            common = dict(mem='64K' if xl else '48K', keep=d, hardware=hw, basic=xl, menu=True, remember=True,
+                          extra_cmds=remember_cmds(a.rom, d))
+            if kind == 'cart':
+                r = run_altirra.run(a.rom, path, ostype, disks['sd'], frames=3000, timeout=150, pending=2,
+                                    game_rom=game, done_cond=CART_STARTED, **common)
+                p = check_marker(r, b'CART') + check_remember(r, d, [0x0A, 0x0B], A8PC_CART=[1])
+            elif kind == 'xex':
+                r = run_altirra.run(a.rom, path, ostype, disks['sd'], frames=3000, timeout=150, pending=3,
+                                    xex=xexf, done_cond=XEX_STARTED, **common)
+                p = check_marker(r, b'XEX!') + check_remember(r, d, [0x0A, 0x0B], A8PC_XEX=[1])
+            elif kind == 'two drives':
+                # the drive list: the second file (the test disk) is D1:, the data disk D2:
+                r = run_altirra.run(a.rom, path, ostype, disks['data'], done=done, frames=8000 if xl else 5000,
+                                    timeout=300, pending=4, pdrives=2, atr2=rtwo, **common)
+                p = check_testdisk(r, 'sd', '48K', d2='dd', printed=True) + \
+                    check_remember(r, d, [0x0A, 0x0B, 0x24], A8PC_ATRMODE=[2])
+            elif kind == 'one disk':
+                r = run_altirra.run(a.rom, path, ostype, disks['sd'], done=done, frames=4000, timeout=200,
+                                    pending=4, **common)
+                p = check_testdisk(r, 'sd', '48K') + check_remember(r, d, [0x0A, 0x0B, 0x24], A8PC_ATRMODE=[1])
+            elif kind == 'X=Boot':
+                r = run_altirra.run(a.rom, path, ostype, disks['sd'], frames=2000, timeout=200, pending=1, **common)
+                p = check_xboot(r, False, False) + check_remember(r, d, [0x0A, 0x0B, 0xFE], A8PC_ATRMODE=[0])
+            else:
+                # the file is gone: the cart's message, a key, then the menu's list
+                lab = rom_labels(a.rom)
+                common['extra_cmds'] = common['extra_cmds'] + [
+                    'bp -n $%04X ".writemem %s %04X L3C0; f 2fc L1 21"' % (lab['WAIT_KEY'] + 5, os.path.join(d, 'err.bin'), SCREEN)]
+                r = run_altirra.run(a.rom, path, ostype, disks['sd'], frames=3000, timeout=150, pending=9,
+                                    done=lab['GETKEY'], **common)
+                p = ([] if r['state'] == 'done' else ['the menu never listed the directory (%s)' % r['state']]) + \
+                    check_remember(r, d, [0x0A, 0x0B, 0x01, 0x02])
+                row = screen_row(d, 'err.bin', 9, p)
+                if row is not None and row[8:8 + 25] != screen_codes('Remembered file not found'):
+                    p.append('the message: %s' % row.hex(' '))
+                if r['mem'] is not None and r['mem'][SCREEN:SCREEN + 40] != top_line(False, True):
+                    p.append('top line in the menu: no REMEMBER (it must stay on)')
+            print('%-36s %s  (menu commands %s; %d D1: commands)' % (name, 'PASS' if not p else 'FAIL',
+                  ' '.join('$%02X' % c for c in menu_commands(r['log'])[1:6]), len(r['commands'])))
+            for x in p:
+                print('    ' + x)
+            fails += bool(p)
+    # Remember on, but not a power-on (the cart's button): the menu, nothing started
+    name = 'remember on, nothing pending OS-B'
+    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+        path, ostype = oses['OS-B NTSC']
+        d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
+        os.makedirs(d, exist_ok=True)
+        lab = rom_labels(a.rom)
+        r = run_altirra.run(a.rom, path, ostype, disks['sd'], frames=3000, timeout=150, keep=d, menu=True,
+                            remember=True, done=lab['GETKEY'], extra_cmds=remember_cmds(a.rom, d))
+        p = ([] if r['state'] == 'done' else ['the menu never listed the directory (%s)' % r['state']]) + \
+            check_remember(r, d, [0x0A, 0x01, 0x02], started=False)
+        if 0x0B in menu_commands(r['log']):
+            p.append('the menu sent RESUME ($0B)')
+        if r['mem'] is not None:
+            screen = r['mem'][SCREEN:SCREEN + 960]
+            if screen[0:40] != top_line(False, True):
+                p.append('top line: %s, want REMEMBER at columns 27-34' % screen[0:40].hex(' '))
+            if screen[23 * 40:24 * 40] != screen_codes(HELP_LINE, True):
+                p.append('help line: %s, want "%s"' % (screen[23 * 40:24 * 40].hex(' '), HELP_LINE))
+            if screen[LIST_ROW * 40 + 4:LIST_ROW * 40 + 12] != screen_codes('DISK.ATR'):
+                p.append('the list\'s first row: %s' % screen[LIST_ROW * 40:LIST_ROW * 40 + 40].hex(' '))
+        print('%-36s %s  (menu commands %s)' % (name, 'PASS' if not p else 'FAIL',
+              ' '.join('$%02X' % c for c in menu_commands(r['log'])[1:])))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
+    # R in the menu: Remember on, then off; BASIC is on beside it
+    name = 'remember R key OS-B'
+    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+        path, ostype = oses['OS-B NTSC']
+        d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
+        os.makedirs(d, exist_ok=True)
+        lab = rom_labels(a.rom)
+        main = lab['START.MAIN_LOOP']
+        step = lambda n, cond, cmd: 'bx -n "pc=$%04X and db($%04X)=%d%s" "%s; f %04X L1 %02X"' % (
+            main, STEP_BYTE, n, ' and ' + cond if cond else '', cmd, STEP_BYTE, n + 1)
+        shot = lambda f: '.writemem %s %04X L3C0' % (os.path.join(d, f), SCREEN)
+        on = 'db($%02X)=1' % lab['REMEMBER_ON']
+        off = 'db($%02X)=0' % lab['REMEMBER_ON']
+        # (the menu draws the top line in the frame after the switch: one more round each time)
+        cmds = remember_cmds(a.rom, d) + [
+            step(0, off, '.echo A8PC_MENU'),
+            step(1, off, shot('r0.bin') + '; f 2fc L1 28'),	# R
+            step(2, on, '.echo A8PC_R_ON'),
+            step(3, '', shot('r1.bin') + '; f 2fc L1 28'),	# R
+            step(4, off, '.echo A8PC_R_OFF'),
+            step(5, '', shot('r2.bin'))]
+        r = run_altirra.run(a.rom, path, ostype, disks['sd'], frames=3000, timeout=150, keep=d, menu=True,
+                            basic_want=True, done_cond='pc=$%04X and db($%04X)=6' % (main, STEP_BYTE), extra_cmds=cmds)
+        p = ([] if r['state'] == 'done' else ['R did not switch Remember on and off (%s)' % r['state']]) + \
+            check_remember(r, d, [0x0A, 0x01, 0x02], started=False)
+        mc = menu_commands(r['log'])[1:]
+        if mc.count(0x0A) != 3 or 0x0B in mc:
+            p.append('menu commands %s: want $0A three times (asked, on, off), no $0B' % ' '.join('$%02X' % c for c in mc))
+        for f, want in (('r0.bin', False), ('r1.bin', True), ('r2.bin', False)):
+            row = screen_row(d, f, 0, p)
+            if row is not None and row != top_line(True, want):
+                p.append('%s top line: %s, want BASIC and %s' % (f, row.hex(' '), 'REMEMBER' if want else 'no REMEMBER'))
+        print('%-36s %s  (menu commands %s)' % (name, 'PASS' if not p else 'FAIL', ' '.join('$%02X' % c for c in mc)))
         for x in p:
             print('    ' + x)
         fails += bool(p)

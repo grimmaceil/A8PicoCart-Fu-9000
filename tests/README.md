@@ -58,6 +58,15 @@ And of `menu_names.c` (`test_menu_names.c`): the menu's names in 31
 characters (longer ones shortened in the middle, the extension kept), the
 whole name cut to the $D5xx window's room, and the drive list behind the
 menu's `>` and `<` (disk images only, no duplicates, four at most).
+And of `remember.c` (`test_remember.c`): Remember's record for its two flash
+sectors: its bytes and CRC, every kind of item; what isn't a record (each
+single bit wrong, a write or an erase cut short at every byte, another
+version, length or magic, a kind or drive count we don't have, a path
+without its NUL); the newer of two, through the sequence number's wrap, and
+the older one if the newer is damaged; and what is written when: the other
+sector with the next number, nothing for a state that's already there or
+with Remember off, and after power lost at any byte of a write the state
+is the old one or the new one.
 
 ## Bus simulation: `sim/run_all.sh`
 
@@ -95,13 +104,34 @@ writes, and answers the menu's `$D5DF` command handshake.
   `mountedATRs`' paths, read from the firmware's RAM); the BASIC switch
   (command $09: off at power-on, switched over with $D500 = 1, kept over
   READ_CUR_DIR); and X=Boot (NO_CART answers 3, no drive mounted)
+- Remember (`fs=sim/flashfs.img rtest=NAME`, the names in `bus_sim.mjs`):
+  a record placed in the flash image at $0FE000/$0FF000 before the firmware
+  starts. After a power-on (`reset=por`) REMEMBER ($0A) must say "pending"
+  once, with the item's name, and RESUME ($0B) start it: a cartridge (its
+  bytes must then be on the bus at $A000 after ACTIVATE_CART), an XEX (the
+  loader's bytes in $D5xx), the drive list (mounted as D1:, D2:), X=Boot;
+  with RD5 and the menu as early as without a record (`rd5by=1
+  readyby=300`); a newer record cut short or an older valid one in the
+  other sector must lose; a file that is gone gives the message and the
+  root folder. After the RUN pin (`reset=run`) and a watchdog reboot
+  (`reset=wd`) nothing is pending and RESUME is refused, but BASIC and the
+  drive list are back, and the menu opens in the item's folder
+  (`flashfs-r.img`, which has one), also when ROOT_DIR comes first. And
+  what is written (`rtest=write`): each change with Remember on to the
+  other sector with the next sequence number, an unchanged state and
+  everything with Remember off to neither. rp2040js can't write flash, so
+  the script stands in for the firmware's `flash_remember_write` (it puts
+  the record in the flash image and says it read back; once that it
+  didn't, and the firmware must write again): the erase and program
+  themselves are only tested on hardware
 - the 800's slower CCTL decode (`cctl=ns`) and an Atari clock that starts
   late or settles (`clockstart=ms`, `wobble=ms`), or never starts
 - power-up: RD5 rises first thing in `main()` (`rd5by=ms`) and stays high
   until the menu is served (`readyby=ms`), even with no Atari clock
   (`readyonly`: stop there). `reset=por` makes it a power-on (the firmware
   then measures the bus until 200ms after boot); the default, `reset=run`,
-  looks like the RUN pin (rp2040js doesn't model CHIP_RESET)
+  looks like the RUN pin (rp2040js doesn't model CHIP_RESET); `reset=wd` a
+  watchdog reboot after a power-on
 - `badcmd`: ACTIVATE_CART ($FF) with nothing chosen, as a misread command
   byte would be, must be refused with a message, not switch the cart off
 
@@ -130,7 +160,9 @@ CCTL settled with the address passed here while a real 800 hung, until
 
 `mkflashfs out.img file...` builds the cart's flash file system (flash_fs's
 sector map at 1MB plus a FAT volume made by the repo's FatFs) on a PC, for
-`bus_sim.mjs fs=`. `run_tests.sh` builds it and makes `sim/flashfs.img`.
+`bus_sim.mjs fs=`. An argument ending in `/` makes a folder for the files
+after it. `run_tests.sh` builds it and makes `sim/flashfs.img` and, with a
+folder, `sim/flashfs-r.img`.
 
 The emulator is instruction-accurate, not cycle-exact, and doesn't model the
 analogue side (bus capacitance, buffer delays beyond the fixed setup
@@ -234,6 +266,20 @@ again after a warm start:
   D1:'s not ("two drives, D2: write-protected"), D1: must still be
   written. Every other run has unprotected images, and every write must
   work there;
+- Remember ("remember ..."): the model starts as the cart does after a
+  power-on with Remember on and something remembered. With no key pressed
+  the menu must show "REMEMBER" at the top and "Starting" with the item's
+  name on the list's first row, send RESUME, and go the way RETURN on the
+  item would: a small test cartridge must run, a small XEX be loaded by the
+  menu's loader and run, a two-drive list boot the test disk as D1: with
+  the data disk in D2: (each on OS-A, OS-B and the XL OS), one disk boot,
+  X=Boot start ATR mode with no drives. A file that is gone: the cart's
+  message, a key, then the directory, Remember still on. Remember on with
+  nothing pending (as after the cart's button): the directory, nothing
+  started, the new help line. And R in the menu: "REMEMBER" appears beside
+  "BASIC" and goes again. The model answers REMEMBER ($0A) and RESUME
+  ($0B) for this; the flash record is the firmware's (the unit tests and
+  the bus simulation);
 - with a byte of one sector's data spoiled in the model, on its way to the
   6502 (reads of sector 100) or from it (the test disk's write), once per
   command or every time: the trap's sums must catch it. Once: the test disk

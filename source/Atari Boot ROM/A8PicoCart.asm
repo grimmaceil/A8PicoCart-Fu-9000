@@ -26,6 +26,9 @@ CART_CMD_SEARCH = $5
 CART_CMD_GET_LONG_NAME = $6	; the whole name of entry n ($D501 = length, $D502.. the name)
 CART_CMD_ADD_DRIVE = $7		; entry n is the next drive of the drive list ($D501 = 1: list changed)
 CART_CMD_REMOVE_DRIVE = $8	; the drive list's last drive goes ($D501 = 1: list changed)
+CART_CMD_REMEMBER = $A		; Remember: $D500 = 1 switches it over, 0 asks; $D501 bit 0 = on, bit 1 = BASIC on,
+				; bit 2 = a power-on with something to start (its name at $D502)
+CART_CMD_RESUME = $B		; start what was remembered: $D501 as OPEN_ITEM's, or 5 = X=Boot
 CART_CMD_BASIC = $9		; BASIC for disk images: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if it's on
 CART_CMD_MOUNT_ATR_400 = $24
 CART_CMD_BUS_SCAN = $30		; 400/800: the cartridge finds its bus sample point (do_bus_scan)
@@ -137,6 +140,7 @@ text_out_ptr	= $96	// word
 text_out_len	= $98
 basic_on	= $99	// BASIC for disk images, as the cartridge keeps it (CART_CMD_BASIC): 1 = on
 option_was	= $9a	// CONSOL's OPTION bit a frame ago (check_option): 4 = up, 0 = held
+remember_on	= $9b	// Remember, as the cartridge keeps it: 1 = on (get_switches)
 diag_on		= $9f	// the timing and diagnostic lines (key ?, show_diag): 1 = shown, 0 = hidden
 
 ; XEX loader stuff from Jon Halliday/FJC
@@ -293,19 +297,47 @@ patch_boot
 	jsr init_joystick
 	jsr do_bus_scan
 
-; BASIC for disk images: the cartridge keeps it (through RESET too)
+; Remember and BASIC for disk images: the cartridge keeps them (through
+; RESET, and with Remember on through power-off too)
 	lda #0
 	sta option_was		; OPTION held from the start isn't a tap
 	tax
-	lda #CART_CMD_BASIC
+	lda #CART_CMD_REMEMBER
 	jsr wait_for_cart_p
-	mva $D501 basic_on
-	
+	jsr get_switches
+
 ; check for trigger pressed on startup to reset flash on cartridge
 	lda Trig0
-	bne read_current_directory
+	bne @+
 	jsr reset_flash_prompt
-	
+	jmp read_current_directory
+
+; Remember, after a power-on: the cartridge has something to start (bit 2;
+; it says so once, and never after its button or a crash, which is the way
+; back to the menu). Its name is at $D502. RESUME then answers as OPEN_ITEM
+; does for RETURN on that item, and the menu goes the same way
+@	lda $D501
+	and #4
+	beq read_current_directory
+	jsr show_switches
+	mva #0 text_out_x
+	mva #DIR_START_ROW text_out_y
+	mwa #starting_text text_out_ptr
+	mva #(.len starting_text) text_out_len
+	jsr output_text
+	mva #(.len starting_text) text_out_x
+	mwa #$D502 text_out_ptr
+	mva #NAME_WIDTH text_out_len
+	jsr output_text
+auto_start
+	lda #CART_CMD_RESUME
+	jsr wait_for_cart
+	lda $D501
+	cmp #5			; X=Boot
+	bne @+
+	jmp disable_pressed
+@	jmp opened
+
 ; read directory
 read_current_directory
 	mva #0 search_results_mode
@@ -391,7 +423,11 @@ _3	cmp #'x'
 _4	cmp #$1B ; esc
 	bne _5
 	jmp search_pressed
-_5
+
+_5	cmp #'r' ; Remember on or off
+	bne _6
+	jmp remember_pressed
+_6
 check_joystick
 	jsr read_joystick
 	lda trigger_pressed
@@ -463,7 +499,7 @@ return_pressed_ok
 	lda #CART_CMD_OPEN_ITEM
 	jsr wait_for_cart_p
 
-	lda $D501 ; look at return code from cart
+opened	lda $D501 ; look at return code from cart
 	cmp #0
 	beq directory_changed
 	cmp #1
@@ -493,6 +529,17 @@ back_pressed
 exit_search_results
 	jmp read_current_directory
 	
+; R: Remember on or off. The cartridge keeps it, in flash: on, a power-on
+; starts what was last started (see auto_start), with the drive list and
+; BASIC as they were. (The command uses the window: scroll_restore)
+remember_pressed
+	ldx #1
+	lda #CART_CMD_REMEMBER
+	jsr wait_for_cart_p
+	jsr get_switches
+	jsr scroll_restore
+	jmp main_loop
+
 ; X=Boot: no cartridge image and no drives (the real ones are used), but the
 ; cartridge stays for the printer and BASIC, as for a disk image: it answers
 ; 3 and starts ATR mode with no drives. (0: it goes off, as it always did)
@@ -665,12 +712,53 @@ off	lda #0			; (blank)
 
 basic_word	.byte $A2,$A1,$B3,$A9,$A3	; B A S I C: screen codes, inverse
 
+; Remember on (key R): "REMEMBER" in inverse right of that, in the logo's
+; next gap; else blank
+.proc	show_remember
+	ldx #7
+	ldy #27+7
+	lda remember_on
+	beq off
+@	lda remember_word,x
+	sta (sm_ptr),y
+	dey
+	dex
+	bpl @-
+	rts
+off	lda #0			; (blank)
+@	sta (sm_ptr),y
+	dey
+	dex
+	bpl @-
+	rts
+	.endp
+
+remember_word	.byte $B2,$A5,$AD,$A5,$AD,$A2,$A5,$B2	; R E M E M B E R: screen codes, inverse
+
+; both switches on the top line
+.proc	show_switches
+	jsr show_basic
+	jmp show_remember
+	.endp
+
+; CART_CMD_REMEMBER's answer ($D501): bit 0 Remember, bit 1 BASIC
+.proc	get_switches
+	lda $D501
+	and #1
+	sta remember_on
+	lda $D501
+	lsr
+	and #1
+	sta basic_on
+	rts
+	.endp
+
 .proc wait_for_vsync		; (the menu's main loop, once a frame)
 	lda VCount
 	rne
 	lda VCount
 	req
-	jmp show_basic
+	jmp show_switches
 	.endp
 
 .proc   get_search_string
@@ -1473,7 +1561,10 @@ Loop
 :40	.byte 0
 	.endl
 	.local menu_text_bottom
-	.byte 'Ret=Sel </>=Drive B=Back X=Boot Esc=Find'
+	.byte 'Ret </>=Drv B=Back X=Boot Esc=Find R=Rem'
+	.endl
+	.local starting_text
+	.byte 'Starting '
 	.endl
 	.local directory_text
 	.byte '[Directory contents]'
