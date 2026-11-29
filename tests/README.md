@@ -86,7 +86,16 @@ with Remember off, and after power lost at any byte of a write the state
 is the old one or the new one; and what the Pico starts with
 (`remember_start`): the record's state, or after the cart's button nothing
 (Remember off, no BASIC, no item, no drives), the record then switched
-off by one write, and none if it was off already.
+off by one write, and none if it was off already. The printer switch: the
+record's flags bit 2 is "off", with every combination of the other
+switches and with flag bits we don't know set beside it, and a record
+without it (any from before the switch) reads as on; with Remember off
+nothing of it is in the record; switching it is a new state, written once;
+`remember_start` after the button keeps it and nothing else; and what the
+Pico starts with (`printer_start`, `printer_keep_t`): after a power-on the
+record's (on, without one) whatever RAM holds, after any other reset what
+RAM kept, and the record's again if RAM holds zeros, ones, another magic or
+a value that is neither "on" nor "off".
 
 ## Bus simulation: `sim/run_all.sh`
 
@@ -123,7 +132,19 @@ writes, and answers the menu's `$D5DF` command handshake.
   MOUNT_ATR_400 with two drives, one, and an empty list (`num_drives` and
   `mountedATRs`' paths, read from the firmware's RAM); the BASIC switch
   (command $09: off at power-on, switched over with $D500 = 1, kept over
-  READ_CUR_DIR); and X=Boot (NO_CART answers 3, no drive mounted)
+  READ_CUR_DIR); X=Boot (NO_CART answers 3, no drive mounted); and the
+  printer switch (command $0C: on at power-on, switched over with $D500 =
+  1, left alone by another parameter and by the BASIC switch), with X=Boot
+  while it's off: the image has no `/BASIC-ROM`, so on a 400/800 bus
+  NO_CART must answer 0 (the cart goes off) and on an XL/XE bus 3, and 3
+  again on both once the printer is back on. With `activate=on|off` the
+  run then sets the printer so, mounts `SHORT.ATR` as D1: and sends
+  ACTIVATE_CART: in ATR mode the firmware's own patch of the trap
+  (`atr400_run`) must be in `atr_win`, read from the Pico's RAM (rp2040js
+  has no core 1 to serve it): `pprn`'s operand $FF with the printer off,
+  $40 with it on, `pdrv`'s 1 (the offsets from the boot ROM's routines'
+  table, checked against the two `CMP #` there). With the two values
+  swapped both runs fail
 - Remember (`fs=sim/flashfs.img rtest=NAME`, the names in `bus_sim.mjs`):
   a record placed in the flash image at $0FE000/$0FF000 before the firmware
   starts. After a power-on (`reset=por`) REMEMBER ($0A) must say "pending"
@@ -153,6 +174,26 @@ writes, and answers the menu's `$D5DF` command handshake.
   the record in the flash image and says it read back; once that it
   didn't, and the firmware must write again): the erase and program
   themselves are only tested on hardware
+- the printer switch over resets (`rtest=printer want=on|off`,
+  `rtest=prnrec`, `rtest=prnbutton`; `prnkeep=on|off|bad` puts the switch
+  in RAM before the firmware starts, as the firmware that ran before the
+  reset would have left it, in `printer_kept`, found through the map file).
+  After a power-on it must be on whatever RAM holds; after the RUN pin
+  (both buses) and a watchdog reboot what RAM kept, and on if RAM holds
+  nothing whole and there is no record. Each run then switches it over and
+  checks PRINTER's ($0C) and REMEMBER's (bit 3) answers, that nothing is
+  written with Remember off, that with Remember on each change is a
+  record with flags bit 2 for "off", that RAM has the new state, and that
+  X=Boot with it off answers 0 on a 400/800 bus and 3 on an XL/XE bus. Two
+  controls must fail: "on" after the button with "off" kept, and "off"
+  after a power-on with "off" in RAM. With Remember on and the printer off
+  in the record (`prnrec`) it starts off after a power-on and a watchdog
+  reboot, with nothing written. The button with such a record
+  (`prnbutton`): Remember is forgotten and the record struck out before the
+  menu sends anything, the printer is what RAM kept (off; or on, if RAM
+  says so), or what the record had if RAM kept nothing whole (no
+  `prnkeep=`, or `prnkeep=bad`: `main()` keeps the record's in RAM before
+  it strikes the record out), and R then writes it into the new record
 - the 800's slower CCTL decode (`cctl=ns`) and an Atari clock that starts
   late or settles (`clockstart=ms`, `wobble=ms`), or never starts
 - power-up: RD5 rises first thing in `main()` (`rd5by=ms`) and stays high
@@ -183,7 +224,7 @@ upstream control (checked against upstream's own `rom.h`, from git).
 `node sim/bus_sim.mjs <uf2> <xl|ras> <expect-pass|expect-fail> <map>` also
 takes `tads=` (address settle, ns), `td=` (RASTIME low, ns), `period=`,
 `setup=` (when data must be on the bus), `cctl=`, `clockstart=`, `wobble=`,
-`readyby=`, `rd5by=`, `readyonly`, `reset=`, `badcmd`, `maxms=` (simulated time limit), `rom=`
+`readyby=`, `rd5by=`, `readyonly`, `reset=`, `badcmd`, `prnkeep=`, `activate=`, `maxms=` (simulated time limit), `rom=`
 (another `rom.h`), `fs=`, `dirtest=`, `engine=NAME[:arg]` and `fn=` to probe
 margins and reproduce problems.
 
@@ -257,9 +298,35 @@ again after a warm start:
   command) and has a file name long enough for its whole form to go over
   the map in the window. The screen is saved before `?`, after it and
   after a second `?`: row 4 must have "Fu 9000" in inverse, "M.Grimm 2026"
-  and the credit, and row 22 nothing; then the banner as the ROM had it at the menu's
-  start, and the scan's map; then as at first. The logo and the help line
+  and the credit, and row 6 nothing; then the banner as the ROM had it at the menu's
+  start, and the scan's map on row 6; then as at first. The logo, the
+  list's header, the switch line (row 22) and the help line
   must not change, and RETURN must then boot the disk;
+- the menu's fixed rows, in every run that saves a screen
+  (`run_altirra.fixed_rows`): row 0 is the logo's first line and nothing
+  else, row 22 the switch line, ` Option=BASIC   P=PRINTER   R=REMEMBER  `,
+  with exactly the words of the switches that are on in inverse, row 23
+  the help line, `Ret=Run </>=Drive B=Back X=Boot Esc=Find`, in inverse;
+- the printer switch. "menu P key, printer off" (on an 800): P is pressed
+  three times, and the switch line must show PRINTER in inverse at the
+  start, in normal video after the first P, in inverse after the second
+  and in normal video after the third, with PRINTER ($0C) sent each time;
+  RETURN then boots a test disk that prints. The "printer off" test disk
+  runs start with the model's switch off (`run()`'s `printer_on=False`;
+  800 OS rev. A and B and 800XL with two drives, 800 with 16K, and a disk
+  that doesn't print). In all of them P: must reach the real SIO bus and
+  nothing else may change: the model prints nothing and sees no P: command
+  through the trap; the trap's printer compare, read from the window at
+  the end, is $FF (in every other test disk run it must be $40); CIO's
+  status for the disk's OPEN of P: (the test disk keeps it, `RES_PRN`) is
+  138 in both passes, the timeout of a bus with no printer, where it is 1
+  with the switch on; on OS rev. A and B a breakpoint at SIO's own exit
+  ($EA0D), which the trap never comes to, sees P: command frames
+  (`A8PC_REAL_SIO_P`; with the switch on it must see none); the test
+  disk's only failures are the printer's (codes 18, 19, 19, 19 per pass);
+  and D1: and D2: still come through the trap, with no D1: frame at SIO's
+  exit. Altirra has no printer on its bus here, so this shows where P:
+  goes, not that a printer prints: that needs the real thing;
 - from the menu with two files ("menu two drives", on an 800): `>` on the
   second (the test disk), `>` on the first (a data disk) and RETURN on the
   first; on the way `+` must do nothing, `-` move the highlight up, and `<`
@@ -271,7 +338,7 @@ again after a warm start:
 - with BASIC switched on (the cart's switch: the model starts with it on,
   or, in the "menu ... BASIC on" runs, OPTION is tapped in the menu, with a
   copy of the ROM whose menu reads a RAM byte for CONSOL; "BASIC" must then
-  show at the top of the menu): an 800XL must keep its own BASIC, and the
+  be in inverse on the switch line): an 800XL must keep its own BASIC, and the
   OS start it after the boot, whether or not the cart has an image; a
   1200XL (Altirra's, with the XL OS: no BASIC of its own) and an 800 (48K
   and 16K) must start the image in the cart's `/BASIC-ROM` (a stand-in
@@ -282,7 +349,16 @@ again after a warm start:
   through the trap (on the 800 the OS's boot must be seen on the real SIO
   bus), the trap be in VIMIRQ, and BASIC follow the switch: off, the OS
   ends in its no-disk state with BASIC off; on, the OS starts BASIC (the
-  XL's own, or the cart's image on the 800);
+  XL's own, or the cart's image on the 800). With "printer off" the
+  cartridge has only BASIC left to serve. "cart off" runs (800 OS rev. A
+  and B, 48K and 16K, with BASIC off, and with BASIC on but no image): the
+  model's NO_CART answers 0 and ACTIVATE takes the cartridge away, as the
+  firmware does (`A8PC_OFF`); no ATR mode may start, no window be at
+  $D5xx, nothing come through the trap, VIMIRQ and DOSINI not point into
+  $D5xx, RAMTOP be the machine's whole RAM, and the OS's boot be seen on
+  the real SIO bus. With BASIC on and an image on the 800, and on the
+  800XL with BASIC off and on, ATR mode must start as with the printer on,
+  the trap's printer compare $FF;
 - two test disks, the second in D2: ("two disks"), and the two ways to get
   it into D1:. The swap key ("swap key", with a copy of the ROM whose trap
   reads a byte of the test disk's for CONSOL): SELECT up, held, held, up,
@@ -310,7 +386,7 @@ again after a warm start:
   work there;
 - Remember ("remember ..."): the model starts as the cart does after a
   power-on with Remember on and something remembered. With no key pressed
-  the menu must show "REMEMBER" at the top and "Starting" with the item's
+  the menu must show "REMEMBER" in inverse on the switch line and "Starting" with the item's
   name on the list's first row, send RESUME, and go the way RETURN on the
   item would: a small test cartridge must run, a small XEX be loaded by the
   menu's loader and run, a two-drive list boot the test disk as D1: with
@@ -318,10 +394,20 @@ again after a warm start:
   X=Boot start ATR mode with no drives. A file that is gone: the cart's
   message, a key, then the directory, Remember still on. Remember on with
   nothing pending (as after a watchdog reboot): the directory, nothing
-  started, the new help line. And R in the menu: "REMEMBER" appears beside
-  "BASIC" and goes again. The model answers REMEMBER ($0A) and RESUME
-  ($0B) for this; the flash record is the firmware's (the unit tests and
-  the bus simulation);
+  started. And R in the menu: "REMEMBER" goes to inverse beside "BASIC"
+  and "PRINTER", and back. With "printer off" the model starts as with a
+  record that has the printer switch off: the switch line shows it
+  (nothing pending), a remembered disk that prints starts and prints to
+  the real SIO bus, and a remembered X=Boot switches the cartridge off.
+  The flash reset ("menu flash reset, remember on, printer off"): the model
+  starts with Remember and BASIC on and the printer off, and the menu is
+  sent to its flash reset prompt at the trigger test (`check_trig`: the
+  trigger isn't held in Altirra) with R waiting in CH. The switch line
+  must show BASIC and REMEMBER before, and PRINTER alone after; the menu
+  must send $0A, RESET_FLASH ($F0), $0A again, then read the directory.
+  The model answers REMEMBER ($0A), RESUME ($0B) and RESET_FLASH (Remember
+  and BASIC off, the printer on) for this; the flash record is the
+  firmware's (the unit tests and the bus simulation);
 - with a byte of one sector's data spoiled in the model, on its way to the
   6502 (reads of sector 100) or from it (the test disk's write), once per
   command or every time: the trap's sums must catch it. Once: the test disk
@@ -347,13 +433,23 @@ again after a warm start:
   cartridge game and X=Boot. Three controls have the model behave as the
   firmware before the sled (RD5 high while it boots, then the menu's ROM at
   once) and must fail: the XEX game with page 6 filled, the cartridge game,
-  and the disk game with the VBI routine at $B100. The button forgets
+  and the disk game with the VBI routine at $B100. On an 800 every run also
+  fails if the 6502 runs the menu's ROM from where the program was (in
+  $A000-$BFFF after the menu's ROM came back without the sled, before
+  RESET): that is the cartridge game control's cause, and where it leads
+  depends on the menu's bytes there (a jam at $000B with the menu ROM of
+  `16302bb`, through to the menu after RESET with `printer-keys`'s), so the
+  control fails on the cause, whatever the ROM. The button forgets
   Remember ("Remember on" runs, 800 OS rev. B and 800XL): the model starts
   with Remember and the BASIC switch on, the XEX game is started and
-  presses the button, RESET follows; the top line must show both before
-  the game, neither in the menu that comes back, and "REMEMBER" alone
-  after R is pressed there, and the menu must have asked ($0A) once when it
-  came back and once at R. The model's `$D7FE`
+  presses the button, RESET follows; the switch line must show both before
+  the game, neither in the menu that comes back, and "REMEMBER" alone of
+  the two after R is pressed there, and the menu must have asked ($0A) once
+  when it came back and once at R. The printer switch is the one the
+  button keeps: "PRINTER" must be in inverse on all three screens, and in
+  the "printer off" runs, where the model starts with it off, in normal
+  video on all three (the model's button leaves the switch alone, as the
+  firmware's RAM does: the bus simulation has the firmware's side). The model's `$D7FE`
   (where the button's sequence has got to) and `$D7FD` (frames since the
   cartridge served again) are for the harness's breakpoints.
 
