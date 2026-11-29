@@ -1142,6 +1142,38 @@ def main():
         for x in p:
             print('    ' + x)
         fails += bool(p)
+    # The flash reset (fire held at power-on, then R in the prompt) with
+    # Remember and BASIC on and the printer off: the switch line shows them
+    # before, and all off but the printer after (the menu asks again). The
+    # trigger isn't held in Altirra: the menu is sent to the prompt at its
+    # test (check_trig), with R already in CH
+    name = 'menu flash reset, remember on, printer off OS-B'
+    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+        path, ostype = oses['OS-B NTSC']
+        d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
+        os.makedirs(d, exist_ok=True)
+        lab = rom_labels(a.rom)
+        trig = lab['START.CHECK_TRIG']
+        cmds = remember_cmds(a.rom, d) + [
+            'bp -n $%04X ".writemem %s %04X L3C0; r pc $%04X; f 2fc L1 28"' % (	# lda Trig0, bne: 5 bytes
+                trig, os.path.join(d, 'before.bin'), SCREEN, trig + 5)]
+        r = run_altirra.run(a.rom, path, ostype, disks['sd'], frames=3000, timeout=150, keep=d, menu=True,
+                            remember=True, basic_want=True, printer_on=False, done=lab['START.MAIN_LOOP'],
+                            extra_cmds=cmds)
+        p = ([] if r['state'] == 'done' else ['the menu never got to its main loop (%s)' % r['state']]) +             check_remember(r, d, [0x0A, 0xF0, 0x0A, 0x01, 0x02], started=False)
+        if screen_row(d, 'before.bin', 0, p) is not None:
+            p += ['before the reset: ' + x for x in
+                  run_altirra.fixed_rows(open(os.path.join(d, 'before.bin'), 'rb').read(), True, False, True)]
+        if r['mem'] is not None:
+            screen = r['mem'][SCREEN:SCREEN + 960]
+            p += ['after the reset: ' + x for x in run_altirra.fixed_rows(screen, False, True, False)]
+            if screen[LIST_ROW * 40 + 4:LIST_ROW * 40 + 12] != screen_codes('DISK.ATR'):
+                p.append("the list's first row: %s" % screen[LIST_ROW * 40:LIST_ROW * 40 + 40].hex(' '))
+        print('%-36s %s  (menu commands %s)' % (name, 'PASS' if not p else 'FAIL',
+              ' '.join('$%02X' % c for c in menu_commands(r['log'])[1:])))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
     # R in the menu: Remember on, then off; BASIC is on beside it
     name = 'remember R key OS-B'
     if 'OS-B NTSC' in oses and not (a.only and a.only not in name):

@@ -311,6 +311,7 @@ patch_boot
 	jsr get_switches
 
 ; check for trigger pressed on startup to reset flash on cartridge
+check_trig
 	lda Trig0
 	bne @+
 	jsr reset_flash_prompt
@@ -895,7 +896,10 @@ done	rts
 
 reset	lda #CART_CMD_RESET_FLASH
 	jsr wait_for_cart
-	rts
+	ldx #0			; the switches as the reset left them (all off but
+	lda #CART_CMD_REMEMBER	; the printer), on the switch line
+	jsr wait_for_cart_p
+	jmp get_switches
 	.endp
 	
 .proc	output_directory

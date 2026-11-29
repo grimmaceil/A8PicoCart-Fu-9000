@@ -2322,12 +2322,17 @@ void __not_in_flash_func(atari_cart_main)()
 			cart_d5xx[SCAN_DONE] = 0xA5;
 		}
 		// RESET FLASH FS (when boot with joystick 0 fire pressed)
-		// ... and nothing is remembered
+		// ... and nothing is remembered: the switches as a power-on with no
+		// record has them (BASIC off, the printer on). The menu asks for
+		// them again (CART_CMD_REMEMBER) to redraw its switch line
 		else if (cmd == CART_CMD_RESET_FLASH)
 		{
 			create_fatfs_disk();
 			flash_remember_erase();
 			remember_clear();
+			basic_wanted = false;
+			printer_on = true;
+			printer_keep_set(&printer_kept, printer_on);
 		}
 		// NO CART (X=Boot): no cartridge image, but the printer and BASIC as
 		// for a disk image: ATR mode with no drives (D1:-D4: are the real SIO

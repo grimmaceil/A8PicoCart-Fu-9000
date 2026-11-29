@@ -70,6 +70,8 @@
 //                   drive list is the remembered one, PDRIVES = @PDRIVES@: 0 none,
 //                   the one image is entry 0; 2: entry 1 is D1:, entry 0
 //                   D2:), 5 X=Boot (NO_CART follows), or 4 and a message
+//   RESET_FLASH ($F0) (fire held at power-on, then R): nothing remembered,
+//                   Remember and the BASIC switch off, the printer switch on
 // ACTIVATE then starts what RESUME chose (the cartridge or the XEX, above).
 //
 // The cart's reset button (press, below): a write of $B7 to $D7FF, by the
@@ -954,6 +956,12 @@ function void menu_command() {
 			d5.copy(2, rerrtxt, 0, 32);
 		}
 		resumeok = 0;
+	} else if (c == $F0) {			// the flash reset: as a power-on with no record
+		rem = 0;
+		pend = 0;
+		resumeok = 0;
+		want = 0;
+		prn = 1;
 	} else if (c == $FE) {			// X=Boot: ATR mode with no drives, if the boot ROM has the window code
 		cartoff = 0;			// ... and, on a 400/800, the printer or BASIC for the cartridge to serve
 		sel = 0;			// (nothing chosen before it counts, as in the firmware)
