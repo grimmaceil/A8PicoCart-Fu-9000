@@ -1,6 +1,52 @@
-# Remember (R), turbo/accurate modes: DRAFT
+# Remember (R), turbo/accurate modes
 
-Status 2026-11-28: draft by a Fable agent, not yet approved. User decisions so far:
+**Status 2026-11-28: Remember is built** on branch `remember` (not yet
+merged, flashed or tried on hardware); the turbo and timing-accurate disk
+modes are not. The draft below is kept as written; where the build
+differs, this list counts:
+
+- **Commands:** $09 was taken by the BASIC switch (`CART_CMD_BASIC`), which
+  stays as it is. `CART_CMD_REMEMBER` is **$0A** ($D500 = 1 switches it
+  over, 0 asks; $D501 bit 0 Remember, bit 1 BASIC, bit 2 auto-start
+  pending, with the item's name at $D502). `CART_CMD_RESUME` is **$0B**;
+  it answers as OPEN_ITEM (1 cartridge, 2 XEX, 3 disks, 4 error and
+  message) and **5 for X=Boot**, after which the menu sends NO_CART as X
+  does. RESUME is refused unless REMEMBER has just said "pending" (a
+  misread command byte must not start anything). The menu asks with $0A
+  once at its start, in place of its $09 query.
+- **The record** is as drafted: 1300 bytes, the fields and offsets in
+  `remember.h`. Programmed as 1536 bytes (whole flash pages, $FF after the
+  record). With Remember off the record holds no BASIC flag, item or
+  drives. Sequence numbers compare with wrap-around.
+- **Written** inside these commands only, with Remember on: OPEN_ITEM after
+  a file loaded, MOUNT_ATR_400 after the mount, NO_CART, BASIC when it
+  switches, ADD_DRIVE and REMOVE_DRIVE when the list changed, and REMEMBER
+  when R switches it (on: the BASIC switch and the drive list as they are,
+  nothing to start yet; off: the cleared record). If a write doesn't read
+  back it's done once more. RESET_FLASH erases both sectors.
+- **No escape key** (the user's decision): no SELECT at power-on. Fire held
+  (the flash reset prompt) still skips the start.
+- **UI:** row 0 as drafted (BASIC at columns 17-21, REMEMBER at 27-34).
+  Help line: `Ret </>=Drv B=Back X=Boot Esc=Find R=Rem`. The "Starting"
+  line shows the item's long name as the list would (shortened to 31
+  characters; for a drive list D1:'s; for X=Boot "no cartridge (X=Boot)").
+  Errors: "Remembered file not found" for a CAR, ROM or XEX; the mount's
+  own text for disks.
+- **The item's folder** after the button: the Pico starts with the folder
+  as its current one. RESET after the button makes the menu send ROOT_DIR
+  first, so a ROOT_DIR that is the first command after the Pico started
+  with a remembered folder is ignored; a folder that is gone falls back to
+  the root.
+- **BASIC** needed nothing new: the switch, AW_SHOW bit 2 and the
+  `/BASIC-ROM` image were already there. Remember only keeps
+  `basic_wanted`. BASIC on without an image still boots without BASIC, as
+  before (the draft's proposed message isn't built).
+- **Tests** as the plan below, except: rp2040js can't write flash, so the
+  simulation stands in for the firmware's write routine; the Altirra runs
+  have no SELECT case; BASIC reaching READY is covered by the existing
+  BASIC runs, not repeated with Remember.
+
+The draft (2026-11-28), by a Fable agent. User decisions at that point:
 - Key R toggles Remember; remember everything: BASIC on/off, all disks and the
   drive list, cart/ROM, XEX, ATR, the works; the printer has no state (always on).
 - BASIC is a menu toggle (a tap of OPTION), off by default (being built).
@@ -41,7 +87,7 @@ Open questions are at the end of the draft below (answered above).
 
 # Remember: the cart starts what it last started (design draft)
 
-Draft, 2026-11-28, read against `main` at `6820416` (menu-names merged). Nothing here is built.
+Draft, 2026-11-28, read against `main` at `6820416` (menu-names merged). Nothing here was built then; see the top for what is now.
 Items marked **(proposal)** are my choices; the questions at the end are the user's to answer.
 
 ## Intent
