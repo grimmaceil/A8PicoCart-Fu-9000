@@ -50,7 +50,14 @@
  *   scan2  the scan twice, as after RESET in the menu: the second must
  *     start where the first did and choose the same delay;
  *   scanabort  the menu's echo loop stops part way (RESET during the scan):
- *     the sample point must stay as it was, and no record be left.
+ *     the sample point must stay as it was, and no record be left. Plain,
+ *     the 6502 is in RAM afterwards. scanabort=os: it reads the cartridge as
+ *     the OS's warm start does ($BFFC, $BFFD, ...) from the next bus cycle
+ *     on, and then the menu's ROM and the window: every read but the very
+ *     first must be right (the scan goes back to the old sample point at
+ *     the first one), with no gap up to the menu's next command, which must
+ *     be answered. scanabort=late: the same, leaving at a delay past the
+ *     late edge; scanabort=early: leaving in the scan's warm-up.
  *
  * Usage: node bus_sim.mjs <firmware.uf2> <xl|ras> [expect-pass|expect-fail] [map file]
  * The bootrom comes from rp2040js's demo/bootrom.ts (see README.md).
@@ -118,7 +125,8 @@ const pokeKeep = () => {
 };
 pokeKeep();
 const START_DELAY = optNum('startdelay', null);
-const scanTwice = opts.includes('scan2'), scanAbort = opts.includes('scanabort');
+const scanAbortOpt = opts.find((x) => x === 'scanabort' || x.startsWith('scanabort='));
+const scanTwice = opts.includes('scan2'), scanAbort = !!scanAbortOpt, scanAbortHow = scanAbort ? scanAbortOpt.slice(10) : '';
 // fs=<image>: a flash file system (tests/mkflashfs.c) at HW_FLASH_STORAGE_BASE
 const fsOpt = opts.find((x) => x.startsWith('fs='));
 if (fsOpt) mcu.flash.set(readFileSync(fsOpt.slice(3)), 1024 * 1024);
@@ -820,8 +828,34 @@ if (opts.includes('scan') || scanTwice || scanAbort) {
 		// 3.7 delays' worth of echoes, then the 6502 is elsewhere (in RAM
 		// here) while the cart goes on to the end of its scan: the counts
 		// are of a scan cut short, and the sample point must stay
-		scanRun(Math.floor((16384 * 4.7 - 400) / 377));
-		for (let i = 0; i < 4 * 16384; i++) add(idle(i));
+		// (the warm-up is 16384 bus cycles from the command, then 16384 per
+		// delay; the 13th delay is the first past the late edge here)
+		const upTo = { '': 4.7, os: 4.7, late: 14.5, early: 0.2 }[scanAbortHow];
+		if (upTo === undefined) throw new Error(`no scanabort=${scanAbortHow}`);
+		scanRun(Math.floor((16384 * upTo - 400) / 377));
+		if (scanAbortHow) {
+			// RESET: the OS's look for a diagnostic cartridge (LDA $BFFC, INC
+			// $BFFC, LDA $BFFC, LDA $BFFD), then more of the ROM and the
+			// window, with RAM cycles between as code in ROM has
+			const osRead = (off, checked) => add(checked ? { addr: 0xa000 | off, region: 's5', rw: 1, expect: rom[off], what: `OS read $${(0xa000 | off).toString(16)} after leaving the scan` }
+				: { addr: 0xa000 | off, region: 's5', rw: 1, cartread: true });
+			osRead(0x1ffc, false);	// (at the delay the scan had got to)
+			ramr(2);
+			osRead(0x1ffc, true); ramr(1);
+			osRead(0x1ffc, true); ramr(3);
+			osRead(0x1ffd, true); ramr(2);
+			osRead(0x1ffe, true); osRead(0x1fff, true);
+			for (let i = 0; i < 400; i++) {
+				const r = rnd() % 4;
+				if (r < 2) cartRead(rnd() & 0x1fff);
+				else if (r < 3) add({ addr: 0xd5dd, region: 'cctl', rw: 1, cartread: true });
+				else ramr(1 + (rnd() & 3));
+			}
+			for (let i = 0; i < 2000; i++) add(idle(i));
+			for (let i = 0; i < 64; i++) cartRead(rnd() & 0x1fff);
+		} else
+			for (let i = 0; i < 4 * 16384; i++) add(idle(i));
+		if (scanAbortHow) command(0x04);	// the menu, started again: its RESET routine's ROOT_DIR
 		act(() => {
 			const d = fw('ras_sample_delay'), map = scanMap();
 			if (d !== seen.delay0) return `after a scan cut short the sample delay is ${d}, was ${seen.delay0} (map "${map}")`;
@@ -830,7 +864,8 @@ if (opts.includes('scan') || scanTwice || scanAbort) {
 			return null;
 		});
 		// ... and the menu, started again, is served as before
-		command(0x04);
+		if (!scanAbortHow) command(0x04);
+		command(0x01);
 	} else {
 		scanRun(FULL);
 		add({ addr: 0xd5d0, region: 'cctl', rw: 1, expect: 0xa5, what: 'scan done ($D5D0 = $A5)' });

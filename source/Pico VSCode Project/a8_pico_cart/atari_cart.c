@@ -1821,12 +1821,52 @@ static uint8_t scan_pattern(int i) { return (uint8_t)(0x5A ^ (i * 0x3B)); }
 	SET_DATA_MODE_IN; \
 } while (0)
 
+/*
+ The menu can leave its loop while the scan runs: RESET on a 400/800 is an
+ interrupt that can't be turned off, and the OS's warm start then reads the
+ cartridge ($BFFC, 31 us after the key) at whatever delay the scan has got
+ to, the ones past the late edge too. The scan's loop knows the few
+ addresses ScanLoop uses. Any other cartridge access (SCAN_FOREIGN) takes it
+ back to the sample point in use before the scan at once, for
+ SCAN_SUSPECT_CYCLES; if SCAN_FOREIGN_GONE of them come in a row there, with
+ none of the scan's own between, the 6502 has left (not a misread address:
+ ScanLoop touches the cartridge at its own addresses every few cycles). The
+ scan is over then, and its counts are of a scan cut short. The loop goes on
+ serving the menu's ROM and the window as emulate_boot_rom does, at the old
+ sample point, with no gap, until the menu that starts again sends a
+ command: scan_left_cmd, which atari_cart_main runs next. $D5D0 reads $A5
+ from then on, so if the 6502 were in ScanLoop after all it would end there.
+ Not in the first SCAN_QUIET_CYCLES: the menu is still on its way from the
+ command's handshake into ScanLoop, through its ROM.
+*/
+#define SCAN_QUIET_CYCLES	1024
+#define SCAN_SUSPECT_CYCLES	256
+#define SCAN_FOREIGN_GONE	3
+enum { SCAN_STEPPING, SCAN_SUSPECT, SCAN_GONE };
+int scan_left_cmd = -1;		// the command that ended a scan the menu had left, or -1
+uint32_t scan_suspects;		// times the scan fell back for a foreign access (for debugging)
+
+#define SCAN_FOREIGN() do { \
+	if (step > -2) { \
+		if (mode == SCAN_STEPPING) { \
+			mode = SCAN_SUSPECT; kept_left = left; left = SCAN_SUSPECT_CYCLES; foreign = 1; \
+			delay = base; late = base_late; scan_suspects++; \
+		} \
+		else if (mode == SCAN_SUSPECT && ++foreign >= SCAN_FOREIGN_GONE) { \
+			mode = SCAN_GONE; left = ~0u; cart_d5xx[SCAN_DONE] = 0xA5; \
+		} \
+	} \
+} while (0)
+
 // returns the steps scanned: it stops SCAN_PAST_EDGE steps after the echoes
 // fall below half the best so far (past the eye's late edge, where the cart
 // can misframe cycles and drive RAM cycles: rp2040js, td=130, 12 steps past)
 #define SCAN_PAST_EDGE	2
-// ok: the good echoes per step (steps of them); warmup: bus cycles at base first
-static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int steps, uint32_t base, uint32_t limit, uint32_t *ok, uint32_t warmup)
+// ok: the good echoes per step (steps of them); warmup: bus cycles at base
+// first. *gone: the 6502 left the menu's loop (above); the loop then
+// returned at the menu's next command, which is in cart_d5xx as
+// emulate_boot_rom leaves one
+static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int steps, uint32_t base, uint32_t limit, uint32_t *ok, uint32_t warmup, bool *gone)
 {
 	uint32_t best_so_far = 0, past_edge = 0;
 	for (int i = 0; i < 16; i++)
@@ -1834,25 +1874,46 @@ static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int step
 	for (int i = 0; i < steps; i++)
 		ok[i] = 0;
 	uint32_t irq = save_and_disable_interrupts();
-	uint32_t delay = base, late = base + BUS_SAMPLE_LATE_CYCLES;
-	if (late > limit) late = limit > base ? limit : base;
-	uint32_t left = warmup, pins, t_fall = 0;
-	int step = -1;
+	uint32_t base_late = base + BUS_SAMPLE_LATE_CYCLES;
+	if (base_late > limit) base_late = limit > base ? limit : base;
+	uint32_t delay = base, late = base_late, step_delay = base, step_late = base_late;
+	// step -2: the quiet start of the warm-up; -1: the rest of it
+	uint32_t left = warmup < SCAN_QUIET_CYCLES ? warmup : SCAN_QUIET_CYCLES, rest = warmup - left;
+	uint32_t kept_left = 0, foreign = 0, pins, t_fall = 0;
+	int step = -2, mode = SCAN_STEPPING;
 	bool fell = false;
 	while (1) {
 		if (!fell) { while (gpio_get_all() & PHI2_GPIO_MASK) ; t_fall = systick_hw->cvr; }
 		fell = false;
 		if (--left == 0) {
-			if (step >= 0) {
-				if (ok[step] > best_so_far) best_so_far = ok[step];
-				else if (ok[step] * 2 < best_so_far && ++past_edge >= SCAN_PAST_EDGE) { step++; break; }
+			if (mode == SCAN_GONE)
+				left = ~0u;
+			else if (mode == SCAN_SUSPECT) {
+				// no more of them: a misread address. On with the step
+				mode = SCAN_STEPPING;
+				left = kept_left;
+				delay = step_delay;
+				late = step_late;
 			}
-			if (++step == steps)
-				break;
-			delay = first + step * SCAN_STEP;
-			late = delay + BUS_SAMPLE_LATE_CYCLES;
-			if (late > limit) late = limit;
-			left = SCAN_STEP_CYCLES;
+			else if (step == -2 && rest) {
+				step = -1;
+				left = rest;
+			}
+			else {
+				if (step < 0)
+					step = -1;
+				else {
+					if (ok[step] > best_so_far) best_so_far = ok[step];
+					else if (ok[step] * 2 < best_so_far && ++past_edge >= SCAN_PAST_EDGE) { step++; break; }
+				}
+				if (++step == steps)
+					break;
+				delay = step_delay = first + step * SCAN_STEP;
+				late = delay + BUS_SAMPLE_LATE_CYCLES;
+				if (late > limit) late = limit;
+				step_late = late;
+				left = SCAN_STEP_CYCLES;
+			}
 		}
 		// as WAIT_PHI2_HIGH in RAS mode, with this step's delay
 		while (((t_fall - systick_hw->cvr) & SYSTICK_MASK) < delay) ;
@@ -1866,34 +1927,54 @@ static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int step
 				SET_DATA_MODE_OUT;
 				gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)cart_d5xx[addr]) << 13);
 				SCAN_END_OF_READ();
+				// ScanLoop reads the pattern, the echo addresses (STA abs,X
+				// reads before it writes) and the done flag
+				if (mode != SCAN_GONE) {
+					if (addr < SCAN_PAT_CCTL || addr > SCAN_DONE) SCAN_FOREIGN();
+					else foreign = 0;
+				}
 			}
 			else {
 				uint32_t p1 = pins, p2 = pins;
 				while ((pins = gpio_get_all()) & PHI2_GPIO_MASK) { p2 = p1; p1 = pins; }
 				t_fall = systick_hw->cvr; fell = true;
 				uint8_t data = (p2 & DATA_GPIO_MASK) >> 13;
-				if (step >= 0) {
-					if ((addr & 0xF0) == SCAN_ECHO_CCTL) {
-						if (data == cart_d5xx[SCAN_PAT_CCTL + (addr & 15)]) ok[step]++;
-					}
-					else if ((addr & 0xF0) == SCAN_ECHO_ROM) {
-						if (data == boot_rom[SCAN_PAT_ROM + (addr & 15)]) ok[step]++;
-					}
+				if (mode == SCAN_GONE) {
+					// as emulate_boot_rom: the menu's next command ends it
+					cart_d5xx[addr] = data;
+					if (addr == 0xDF)
+						break;
 				}
+				else if ((addr & 0xF0) == SCAN_ECHO_CCTL) {
+					foreign = 0;
+					if (step >= 0 && mode == SCAN_STEPPING && data == cart_d5xx[SCAN_PAT_CCTL + (addr & 15)]) ok[step]++;
+				}
+				else if ((addr & 0xF0) == SCAN_ECHO_ROM) {
+					foreign = 0;
+					if (step >= 0 && mode == SCAN_STEPPING && data == boot_rom[SCAN_PAT_ROM + (addr & 15)]) ok[step]++;
+				}
+				else
+					SCAN_FOREIGN();
 			}
 		}
 		else if (!(pins & S5_GPIO_MASK)) {
+			uint32_t off = pins & ADDR_GPIO_MASK;
 			SET_DATA_MODE_OUT;
-			gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)boot_rom[pins & ADDR_GPIO_MASK]) << 13);
+			gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)boot_rom[off]) << 13);
 			SCAN_END_OF_READ();
+			if (mode != SCAN_GONE) {
+				if ((off & ~15u) != SCAN_PAT_ROM) SCAN_FOREIGN();
+				else foreign = 0;
+			}
 		}
 	}
 	restore_interrupts(irq);
-	return step;
+	*gone = mode == SCAN_GONE;
+	return step < 0 ? 0 : step;
 }
 
 // Returns the new sample delay (or the old one, if the menu didn't take
-// part, or left before the end)
+// part, or left before the end: then scan_left_cmd may hold its next command)
 static uint32_t bus_scan(void)
 {
 	uint32_t base = ras_sample_delay;
@@ -1909,7 +1990,8 @@ static uint32_t bus_scan(void)
 	uint32_t last = scan_last_delay();
 	int steps = (last - first) / SCAN_STEP + 1;
 	if (steps > SCAN_STEPS) steps = SCAN_STEPS;
-	steps = bus_scan_loop(first, steps, base, ras_late_limit(), scan_ok, SCAN_WARMUP_CYCLES);
+	bool gone = false;
+	steps = bus_scan_loop(first, steps, base, ras_late_limit(), scan_ok, SCAN_WARMUP_CYCLES, &gone);
 
 	uint32_t best = 0;
 	for (int i = 0; i < steps; i++)
@@ -1926,15 +2008,15 @@ static uint32_t bus_scan(void)
 	}
 	uint32_t chosen = base;
 	int chosen_step = -1;
-	if (best >= 64 && best_len > 0) {	// (64: the menu's loop ran)
+	if (!gone && best >= 64 && best_len > 0) {	// (64: the menu's loop ran)
 		chosen_step = best_start + best_len / 2;
 		chosen = first + chosen_step * SCAN_STEP;
 		// ... and is still running: the echoes at the chosen delay (straight
 		// on, with nothing between that would leave the bus unserved)
 		uint32_t still = 0;
-		bus_scan_loop(chosen, 1, chosen, ras_late_limit(), &still, SCAN_VERIFY_WARMUP);
+		bus_scan_loop(chosen, 1, chosen, ras_late_limit(), &still, SCAN_VERIFY_WARMUP, &gone);
 		scan_verify = still;
-		if (still * SCAN_VERIFY_PART < best) {
+		if (gone || still * SCAN_VERIFY_PART < best) {
 			chosen_step = -1;
 			chosen = base;
 		}
@@ -1948,11 +2030,16 @@ static uint32_t bus_scan(void)
 	map[steps] = 0;
 	memset(&cart_d5xx[SCAN_MAP], ' ', 40);
 	char line[48];
-	int n = snprintf(line, sizeof line, "%2lu %s %lu", (unsigned long)first, map,
-		(unsigned long)(first + (steps - 1) * SCAN_STEP));
+	// (the menu left: the delays it got to, and "left")
+	int n = gone ? snprintf(line, sizeof line, "%2lu %s left", (unsigned long)first, map) :
+		snprintf(line, sizeof line, "%2lu %s %lu", (unsigned long)first, map,
+			(unsigned long)(first + (steps - 1) * SCAN_STEP));
 	memcpy(&cart_d5xx[SCAN_MAP], line, n < 40 ? n : 40);
 	scan_first = first;
 	scan_chosen = chosen;
+	// the menu left, and has sent its next command since
+	if (gone)
+		scan_left_cmd = cart_d5xx[0xDF];
 	return chosen;
 }
 
@@ -2049,7 +2136,12 @@ void __not_in_flash_func(atari_cart_main)()
 		cart_d5xx[0xDD] = last_seq;
 		if (SHOW_BUS_TIMING_IN_MENU && cmd_count)
 			show_status_in_menu();
-        int cmd = CALL_ENGINE(emulate_boot_rom, boot_rom_atr_mode);
+		// (or the command that came while a bus timing scan the menu had
+		// left was still serving the bus: bus_scan_loop)
+		int cmd = scan_left_cmd;
+		scan_left_cmd = -1;
+		if (cmd < 0)
+			cmd = CALL_ENGINE(emulate_boot_rom, boot_rom_atr_mode);
 
 		uint8_t seq = cart_d5xx[0xDE];
 		if (cart_d5xx[0xDC])

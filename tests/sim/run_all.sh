@@ -58,6 +58,14 @@ run "$NEW" xl expect-pass "$NEWMAP" scan maxms=600
 run "$NEW" ras expect-pass "$NEWMAP" scan2 maxms=1200
 run "$NEW" ras expect-pass "$NEWMAP" scanabort maxms=600
 run "$NEW" ras expect-pass "$NEWMAP" scanabort maxms=600 keep=56:24:139 startdelay=56
+# ... and when the 6502 leaves for the OS's warm start (RESET), the scan
+# goes back to the old sample point at its first read of the cartridge and
+# serves the ROM from there with no gap, up to the menu's next command:
+# part way through, past the late edge, and in the warm-up
+run "$NEW" ras expect-pass "$NEWMAP" scanabort=os maxms=600
+run "$NEW" ras expect-pass "$NEWMAP" scanabort=late maxms=600
+run "$NEW" ras expect-pass "$NEWMAP" scanabort=early maxms=600
+run "$NEW" ras expect-pass "$NEWMAP" scanabort=late maxms=600 keep=56:24:139 startdelay=56
 # the scan's sample point is kept in RAM through the cart's button (and a
 # watchdog reboot): the sled and the menu's start are served at it. With an
 # address that settles 250ns into the cycle only the scanned point (56) reads
