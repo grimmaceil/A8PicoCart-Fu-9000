@@ -252,7 +252,7 @@ int num_dir_entries = 0; // how many entries in the current directory
 static drive_list_t drive_list;
 
 // BASIC for disk images and X=Boot: the menu's switch (a tap of OPTION,
-// CART_CMD_BASIC). Off at power-on, unless Remember has it (remember_restore);
+// CART_CMD_BASIC). Off when the Pico starts, unless Remember has it (remember_restore);
 // the start-up stub reads it from AW_SHOW.
 static bool basic_wanted = false;
 
@@ -467,9 +467,17 @@ static size_t read_long_name(const char *dirPath, const char *filename, char *ou
  starts: the switch, the drive list, and the menu in the item's folder.
  After a power-on the menu then starts the item again by itself: it asks
  (CART_CMD_REMEMBER answers "auto-start pending", once) and sends
- CART_CMD_RESUME, which does what RETURN on the item would. Not after the
- cart's button (the Pico's RUN pin) or a watchdog reboot (a crash, a UF2):
- those end in the menu, which is how the user gets out.
+ CART_CMD_RESUME, which does what RETURN on the item would. Not after a
+ watchdog reboot (a crash, a stalled command, a UF2): that ends in the menu,
+ with Remember as it was.
+
+ The cart's button (the Pico's RUN pin) forgets: the Pico starts with
+ Remember off, the BASIC switch off, no drive list and the root folder, as
+ after a power-on with Remember off, and never starts anything. The record
+ in flash is switched off at the menu's next CART_CMD_REMEMBER (it asks when
+ it starts): a flash write only in a menu command, so not before the reset
+ sled or while the Atari still runs its program. From then on a power-on
+ shows the plain menu, until R switches Remember on again.
 */
 #define REMEMBER_ANSWER_ON		1	// $D501 of CART_CMD_REMEMBER: Remember is on
 #define REMEMBER_ANSWER_BASIC	2	// ... the BASIC switch is on
@@ -477,6 +485,7 @@ static size_t read_long_name(const char *dirPath, const char *filename, char *ou
 #define RESUME_NO_CART			5	// $D501 of CART_CMD_RESUME: X=Boot, the menu sends NO_CART
 
 static bool remember_on;
+static bool remember_forget;	// the cart's button came with Remember on in flash: the record is still to be switched off
 static uint8_t remember_kind;	// REMEMBER_*: what was last started
 // (set by remember_restore, not zeroed before main(): see "Power-on" above)
 static char __uninitialized_ram(remember_item)[REMEMBER_PATH_MAX];	// its path
@@ -520,11 +529,14 @@ static void remember_clear(void)
 
 // When the Pico starts: with a valid record and Remember on, the BASIC
 // switch and the drive list are as they were, and curPath is the folder of
-// what was last started. True if there is something to start.
-static bool remember_restore(char *curPath)
+// what was last started. True if there is something to start. Not after the
+// cart's button: then nothing is as it was (Remember off, the BASIC switch
+// off, no drives, the root), and if the record has Remember on it's still
+// to be switched off (remember_forget: at CART_CMD_REMEMBER)
+static bool remember_restore(char *curPath, bool button)
 {
 	remember_clear();
-	remember_newest(flash_remember_sector(0), flash_remember_sector(1), &remember_state, NULL);
+	remember_forget = remember_start(flash_remember_sector(0), flash_remember_sector(1), button, &remember_state);
 	if (!remember_state.remember)
 		return false;
 	remember_on = true;
@@ -1910,9 +1922,11 @@ void __not_in_flash_func(atari_cart_main)()
 		mount_fatfs_disk();
 	// Remember: the BASIC switch, the drive list and the last item's folder
 	// as they were; after a power-on (only) the menu is told to start the
-	// item again (CART_CMD_REMEMBER, CART_CMD_RESUME). Two CRCs: under 1ms
+	// item again (CART_CMD_REMEMBER, CART_CMD_RESUME). After the cart's
+	// button none of that: Remember is off (and goes off in flash at the
+	// menu's CART_CMD_REMEMBER). Two CRCs either way: under 1ms
 	char curPath[256] = "";
-	bool autostart_pending = remember_restore(curPath) && power_on;
+	bool autostart_pending = remember_restore(curPath, button) && power_on;
 	bool resume_ok = false;		// CART_CMD_REMEMBER said "pending": RESUME may follow
 	bool path_restored = curPath[0] != 0;	// curPath is a remembered folder, not yet read
 	bool any_cmd = false;		// a command has come since this start
@@ -2107,16 +2121,24 @@ void __not_in_flash_func(atari_cart_main)()
 		// switch, and "auto-start pending" with the item's name at $D502: the
 		// first time it's asked after a power-on with something to start.
 		// Switching it on keeps the BASIC switch and the drive list from now
-		// on; off, the record is cleared
+		// on; off, the record is cleared. The first one after the cart's
+		// button, which the menu sends when it starts, also switches the
+		// record off if it was on (remember_forget; the erase and program
+		// can take longer than the menu waits before it sends the command
+		// again: the sequence number tells that it's the same one)
 		else if (cmd == CART_CMD_REMEMBER)
 		{
+			bool store = remember_forget;
 			if (cart_d5xx[0x00] == 1) {
 				remember_on = !remember_on;
 				if (!remember_on)
 					remember_clear();
-				remember_store();
+				store = true;
 				autostart_pending = resume_ok = false;
 			}
+			if (store)
+				remember_store();
+			remember_forget = false;
 			cart_d5xx[0x01] = (remember_on ? REMEMBER_ANSWER_ON : 0) | (basic_wanted ? REMEMBER_ANSWER_BASIC : 0) |
 				(autostart_pending ? REMEMBER_ANSWER_PENDING : 0);
 			cart_d5xx[0x02] = 0;
@@ -2163,8 +2185,9 @@ void __not_in_flash_func(atari_cart_main)()
 			curPath[len] = 0;
 		}
 		// ROOT DIR (when atari reset pressed). Not as the first command after
-		// the Pico started with a remembered folder: that's RESET after the
-		// cart's button, and the menu opens where the item is
+		// the Pico started with a remembered folder: that's RESET after a
+		// watchdog reboot, and the menu opens where the item is (after the
+		// cart's button there's no remembered folder: the root)
 		else if (cmd == CART_CMD_ROOT_DIR)
 		{
 			if (!(first_cmd && path_restored))

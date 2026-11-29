@@ -1329,7 +1329,7 @@ keep	sta scan_map,y
  diag_banner is what was there when the menu started) on row 4, left of the
  credit, and the bus timing scan's map on row 22. They are hidden until '?'
  is pressed, and '?' hides them again; hidden, row 4 has the fork's name
- (menu_text5) and row 22 is blank. The menu starts with them hidden
+ and "M.Grimm 2026" (menu_text5) and row 22 is blank. The menu starts with them hidden
  (display_boot_screen), after RESET too.
 */
 .proc	toggle_diag
@@ -1542,14 +1542,15 @@ Loop
 	.local menu_text4
 	.byte "/_/ \_\___/_| |_\__\_/\___\__,_|_|  \__|"
 	.endl
-; row 4: the fork's name in inverse on the left (22 characters), the credit
-; on the right. Between them in this ROM, not on the screen: the 22 blanks
+; row 4: the fork's name in inverse on the left (columns 0-8), "M.Grimm 2026"
+; beside it (9-20) and a blank: 22 characters; the credit on the right
+; (22-39). Between them in this ROM, not on the screen: the 22 blanks
 ; the cartridge writes its diagnostic banner over (it looks for the 22
 ; characters before the first "Electrotrains 2023"); show_diag puts the
-; banner as it was at the menu's start in the name's place while '?' has the
-; diagnostics on
+; banner as it was at the menu's start in the place of these 22 while '?' has
+; the diagnostics on
 	.local menu_text5
-	.byte " "+$80,"F"+$80,"u"+$80," "+$80,"9"+$80,"0"+$80,"0"+$80,"0"+$80," "+$80,"             "
+	.byte " "+$80,"F"+$80,"u"+$80," "+$80,"9"+$80,"0"+$80,"0"+$80,"0"+$80," "+$80,"M.Grimm 2026 "
 	.endl
 	.local diag_text
 	.byte "                      "

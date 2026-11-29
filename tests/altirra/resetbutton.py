@@ -13,6 +13,11 @@ frames after the cartridge is back, and passes when the menu is up again: the
 after the button, and not stopped by a jam opcode on the way (a 400/800's
 RESET is an interrupt, which a jammed 6502 doesn't take).
 
+The "Remember on" cases: the button forgets Remember. The model starts with
+Remember and the BASIC switch on (the menu shows both at the top), a game is
+started and the button pressed: the menu that comes back must show neither,
+and R must switch Remember on again (BASIC stays off).
+
 "The firmware before" cases are controls with the model behaving as the
 firmware did before the reset sled (RD5 high while the Pico boots, then the
 menu's ROM at once): they must fail, each for the reason found then.
@@ -27,6 +32,19 @@ import run_altirra
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIST_ROW = 7	# the menu's first directory row
 NAME = 'DISK.ATR'	# the model's first directory entry
+SCREEN = 0x9C40	# graphics 0 with a cartridge at $A000 (48K or more)
+TOP_LINE = '   _   ___ ___ _       ___          _   '
+KEY_R = 0x28
+
+
+def top_line(basic, remember):
+    """The screen's row 0: the logo's first line, with "BASIC" (columns
+    17-21) and "REMEMBER" (27-34) in inverse if they're on."""
+    row = bytearray(ord(c) - 0x20 for c in TOP_LINE)
+    for on, at, text in ((basic, 17, 'BASIC'), (remember, 27, 'REMEMBER')):
+        if on:
+            row[at:at + len(text)] = bytes((ord(c) - 0x20) | 0x80 for c in text)
+    return bytes(row)
 
 # resettest.asm's mode bits
 IRQ, HIGH_LOOP, HIGH_VBI, PAGE6, RAM_LOOP, LATE_IRQ = 1, 2, 4, 8, 16, 32
@@ -60,12 +78,17 @@ def build(mads, kind, mode, out):
     return path
 
 
-def run_case(mads, rom, labels, osrom, ostype, d, kind, mode=0, reset=True, sled=True, wait=40, frames=1500):
+def run_case(mads, rom, labels, osrom, ostype, d, kind, mode=0, reset=True, sled=True, wait=40, frames=1500,
+             remember=False):
     """One run. kind: 'atr', 'xex', 'cart' (resettest.asm that way), 'xboot'
     (X in the menu, the button 6 s later) or 'menu' (the button with the menu
     up). reset: the RESET key, wait frames after the cartridge serves again.
-    sled: False is the firmware before the reset sled. Returns (problems,
-    the run)."""
+    sled: False is the firmware before the reset sled. remember (with 'xex'):
+    Remember and the BASIC switch are on at the start; the screen is saved
+    before the game is started (before.bin), in the menu that comes back
+    (after.bin), where R is then pressed, and with Remember on again
+    (ron.bin), and all three top lines are checked. Returns (problems, the
+    run)."""
     if os.path.exists(d):
         shutil.rmtree(d)	# (a used run folder's flag files would end the run at once)
     os.makedirs(d)
@@ -83,6 +106,12 @@ def run_case(mads, rom, labels, osrom, ostype, d, kind, mode=0, reset=True, sled
             'bx -n "pc=$%04X and db($D7FE)>=2" "? @a+$C0000"' % labels.get('WFC_GO', labels['WAIT_FOR_CART'])]
     if kind == 'atr':
         atr = build(mads, 'atr', mode, d)
+    elif kind == 'xex' and remember:
+        # RETURN on the file once the menu has been up a while (the top line
+        # is drawn in the main loop), the screen saved first
+        kw = dict(menu=True, xex=build(mads, 'xex', mode, d), xex_in_menu=True, remember=True, basic_want=True)
+        cmds.append('bx -n "pc=$%04X and db($D7FE)=0 and @frame>=300" ".writemem %s %04X L3C0; f 2fc L1 0c"'
+                    % (main, os.path.join(d, 'before.bin'), SCREEN))
     elif kind == 'xex':
         kw = dict(menu=True, xex=build(mads, 'xex', mode, d), xex_in_menu=True)
         cmds.append('bx -n "pc=$%04X and db($D7FE)=0" "f 2fc L1 0c"' % main)	# RETURN on the file
@@ -99,6 +128,19 @@ def run_case(mads, rom, labels, osrom, ostype, d, kind, mode=0, reset=True, sled
         raise ValueError(kind)
     if reset:
         cmds.append('bx "@t1=0 and db($D7FE)>=2 and db($D7FD)>=%d" "r @t1 1; .echo A8PC_RESETKEY; .warmreset; g"' % wait)
+    done_cond = 'pc=$%04X and db($D7FE)>=3 and @t1=%d' % (main, int(reset))
+    if remember:
+        # back in the menu: a few rounds of its main loop (@t2 counts them;
+        # the top line is drawn there), the screen saved and R pressed; with
+        # Remember on (the menu's remember_on) a few rounds more, saved again
+        back = done_cond
+        step = lambda n, cond, cmd: 'bx "%s and @t2=%d%s" "r @t2 %d; %sg"' % (back, n, cond, n + 1, cmd)
+        ron = ' and db($%02X)=1' % labels['REMEMBER_ON']
+        cmds += ['r @t2 0', step(0, '', ''), step(1, '', ''),
+                 step(2, '', '.writemem %s %04X L3C0; f 2fc L1 %02X; ' % (os.path.join(d, 'after.bin'), SCREEN, KEY_R)),
+                 step(3, ron, ''), step(4, ron, ''),
+                 step(5, ron, '.writemem %s %04X L3C0; ' % (os.path.join(d, 'ron.bin'), SCREEN))]
+        done_cond = back + ' and @t2=6'
     # a jam opcode about to run: only a power cycle gets a 400/800 out of that
     j = lambda n: os.path.join(d, n)
     cmds.append('bx "db($D7FE)>=1 and (db(pc)&$0F)=2 and (db(pc)&$90)!=$80" ".echo A8PC_JAM; r; '
@@ -106,7 +148,7 @@ def run_case(mads, rom, labels, osrom, ostype, d, kind, mode=0, reset=True, sled
                 % (j('res.bin'), j('mem.bin'), j('win.bin'), j('done.flag')))
     r = run_altirra.run(rom, osrom, ostype, atr, mem='64K' if xl else '48K', frames=frames, timeout=150, keep=d,
                         hardware='800xl' if xl else '800', basic=xl, trace=False, extra_cmds=cmds,
-                        done_cond='pc=$%04X and db($D7FE)>=3 and @t1=%d' % (main, int(reset)), sled=sled, **kw)
+                        done_cond=done_cond, sled=sled, **kw)
     p = []
     log = r['log']
     if 'A8PC_JAM' in log:
@@ -125,10 +167,29 @@ def run_case(mads, rom, labels, osrom, ostype, d, kind, mode=0, reset=True, sled
             p.append('the button went %s, want %s' % (r['button'], want))
         if reset != ('A8PC_RESETKEY' in log):
             p.append('RESET was %spressed' % ('' if 'A8PC_RESETKEY' in log else 'not '))
+    if remember:
+        for name, what, basic, rem in (('before.bin', 'before the game', True, True),
+                                       ('after.bin', 'in the menu after the button', False, False),
+                                       ('ron.bin', 'after R', False, True)):
+            path = os.path.join(d, name)
+            if not os.path.exists(path):
+                p.append('%s: the screen was not saved (%s)' % (what, name))
+                continue
+            row = open(path, 'rb').read()[:40]
+            if row != top_line(basic, rem):
+                p.append('top line %s: %s, want %s and %s' % (what, row.hex(' '), 'BASIC' if basic else 'no BASIC',
+                                                           'REMEMBER' if rem else 'no REMEMBER'))
+        # the menu asked once when it came back ($0A), and once more at R
+        since = [int(line.rsplit('($', 1)[1][:-1], 16) & 0xFF for line in log.splitlines()
+                 if line.startswith('@a+$C0000 = ') and '($' in line]
+        if since.count(0x0A) != 2 or 0x0B in since or 0x09 in since:
+            p.append('menu commands since the button: %s, want $0A twice (asked, R), no $0B, no $09'
+                     % ' '.join('$%02X' % c for c in since))
     return p, r
 
 
-# (name, machine, kind, mode, RESET pressed, the firmware's sled, must pass)
+# (name, machine, kind, mode, RESET pressed, the firmware's sled, must pass);
+# a name that starts with "Remember on" is run with remember=True
 CASES = [
     # the 800 with this firmware: back in the menu every time
     ('disk game, RESET', 'OS-B NTSC', 'atr', 0, True, True, True),
@@ -146,6 +207,9 @@ CASES = [
     ('X=Boot, RESET', 'OS-B NTSC', 'xboot', 0, True, True, True),
     ('the menu: no RESET needed', 'OS-B NTSC', 'menu', 0, False, True, True),
     ('the menu, RESET', 'OS-B NTSC', 'menu', 0, True, True, True),
+    # the button forgets Remember (and the BASIC switch)
+    ('Remember on, XEX game, RESET: forgotten, R switches it on again', 'OS-B NTSC', 'xex', 0, True, True, True),
+    ('Remember on, XEX game, RESET: forgotten, R switches it on again', 'XL OS', 'xex', 0, True, True, True),
     # controls, the firmware before: the menu's RESET routine (CASINI) calls
     # its wait code in page 6; the menu's ROM appears under the running
     # cartridge game; RD5 high with the bus undriven under a VBI routine
@@ -169,7 +233,8 @@ def run_cases(mads, rom, labels, oses, out, only=None):
         if osname not in oses or (only and only not in name):
             continue
         path, ostype = oses[osname]
-        p, r = run_case(mads, rom, labels, path, ostype, os.path.join(out, 'reset_button_%02d' % n), kind, mode, reset, sled)
+        p, r = run_case(mads, rom, labels, path, ostype, os.path.join(out, 'reset_button_%02d' % n), kind, mode, reset, sled,
+                        remember=what.startswith('Remember on'))
         ok = (not p) == must_pass
         cmds = [int(line.rsplit('($', 1)[1][:-1], 16) & 0xFF for line in r['log'].splitlines()
                 if line.startswith('@a+$C0000 = ') and '($' in line]

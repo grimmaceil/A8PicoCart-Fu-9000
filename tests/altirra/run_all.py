@@ -48,7 +48,7 @@ the test disk as with BASIC off. The "menu X" runs press X (boot with no
 cartridge image): ATR mode must start with no drives, so no D1: command
 comes through the trap, with BASIC as the switch says.
 The "menu diagnostics key" run: the menu must start quiet (row 4 has the
-fork's name left of the credit, row 22 is blank), show the cartridge's banner
+fork's name, "M.Grimm 2026" and the credit, row 22 is blank), show the cartridge's banner
 on row 4 and the bus timing scan's map on row 22 at '?', and hide them again
 at the next '?'; the banner must be the one the ROM had when the menu
 started (the model blanks it at the first command, as the firmware changes
@@ -67,7 +67,9 @@ game, an XEX game and a cartridge game, with its code or its interrupt
 routines in different places; X=Boot; the menu itself), then in most runs the
 Atari's RESET: the menu must come back, on an 800 through the firmware's
 reset sled, on an 800XL as before. Three controls with the model as the
-firmware before the sled must fail. --games
+firmware before the sled must fail. Two runs start with Remember and the
+BASIC switch on: the button forgets both (the menu that comes back shows
+neither), and R switches Remember on again. --games
 adds boot disks of your own (*.atr in DIR): each runs for 25 seconds and
 passes if every D1: command the trap handled succeeded (a few programs read
 missing sectors on purpose) and leaves a picture of the screen in the run's
@@ -80,8 +82,8 @@ small test cartridge that must then run), an XEX (a small program the menu's
 loader must load and run), two drives (the test disk as D1: must find the
 data disk in D2:), one disk, X=Boot. With a file that is gone the menu must
 show the cart's message and, after a key, list the directory, Remember still
-on. With Remember on and nothing pending (after the cart's button) it must
-list the directory and start nothing; and R in the menu must switch Remember
+on. With Remember on and nothing pending (after a watchdog reboot: a crash, a
+UF2) it must list the directory and start nothing; and R in the menu must switch Remember
 on and off ("REMEMBER" at the top, beside "BASIC").
 """
 import argparse
@@ -413,7 +415,9 @@ def check_diag(r, d):
         p.append('menu commands %s: want, in this order, %s' % (' '.join('$%02X' % c for c in cmds),
                                                              ' '.join('$%02X' % c for c in want)))
     credit = screen_codes(CREDIT)
-    quiet = (screen_codes(' Fu 9000 ', True) + bytes(13) + credit, bytes(40))
+    # row 4: " Fu 9000 " in inverse (columns 0-8), "M.Grimm 2026" (9-20), a
+    # blank, the credit (22-39)
+    quiet = (screen_codes(' Fu 9000 ', True) + screen_codes('M.Grimm 2026 ') + credit, bytes(40))
     shown = (screen_codes(BANNER) + credit, screen_codes(run_altirra.SCAN_MAP))
     first = None
     for name, what, (row4, row22) in (('quiet.bin', 'at the start', quiet), ('shown.bin', 'after ?', shown),
@@ -1019,7 +1023,8 @@ def main():
             for x in p:
                 print('    ' + x)
             fails += bool(p)
-    # Remember on, but not a power-on (the cart's button): the menu, nothing started
+    # Remember on, but not a power-on (a watchdog reboot: a crash, a UF2): the
+    # menu, nothing started. (The cart's button forgets Remember: resetbutton.py)
     name = 'remember on, nothing pending OS-B'
     if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
         path, ostype = oses['OS-B NTSC']
