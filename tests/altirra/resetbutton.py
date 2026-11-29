@@ -31,10 +31,10 @@ back, before RESET: not from the menu's start), which is how the firmware
 before the sled failed a cartridge game. Where the 6502 goes from there
 depends on the menu's bytes at that address: with the menu ROM of 16302bb
 (md5 7c1fd4f9) the cartridge game's run ends in a jam at $000B, with the
-ROM that has the switch line on row 22 (0e13b062) it comes through to the
-menu after RESET. So the control fails on the cause, not on what it
-happened to lead to with one ROM. With the sled the 6502 never meets the
-menu's ROM there.
+ROMs that have the switch line on row 22 (0e13b062, 83946aba) it comes
+through to the menu after RESET. So the control fails on the cause, not on
+what it happened to lead to with one ROM. With the sled the 6502 never
+meets the menu's ROM there.
 """
 import os
 import shutil
