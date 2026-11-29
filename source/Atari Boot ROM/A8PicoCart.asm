@@ -508,6 +508,8 @@ opened	lda $D501 ; look at return code from cart
 	beq xex_loaded
 	cmp #3
 	beq atr_loaded
+	cmp #6
+	beq video_loaded
 	; if we get here, there was an error
 	jsr display_error_msg_from_cart
 	jmp read_current_directory
@@ -519,7 +521,14 @@ xex_loaded
 	jmp launch_xex
 atr_loaded
 	jmp launch_atr
-		
+; a video (.A8V, the video player): the cartridge has it open. ATR mode's
+; reboot stub sends ACTIVATE, waits for 'A8' at $D5FC (the player's core
+; serves it) and cold starts into the player
+video_loaded
+	jsr disable_pmg
+	jsr copy_reboot_to_atr400
+	jmp reboot_to_atr400
+
 back_pressed
 	lda search_results_mode
 	cmp #1

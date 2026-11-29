@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Assemble the cart's 6502 code with MADS and regenerate the firmware's
+headers from it (never edit those by hand):
+
+  source/Atari Boot ROM/A8PicoCart.asm -> build/rom/A8PicoCart.rom (what the
+      Altirra tests are given) and rom.h (xxd -i style, CRLF)
+  source/Atari Boot ROM/vplayer.asm    -> vplayer.h: the video player's
+      $BE10-$BFFF and its labels
+
+  python tools/mkrom.py [--check]   (--check: compare, write nothing)
+
+MADS: $MADS, else C:\\Users\\grimm\\atari-diag-cassettes\\tools\\bin\\mads.exe.
+"""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(REPO, 'source', 'Atari Boot ROM')
+FW = os.path.join(REPO, 'source', 'Pico VSCode Project', 'a8_pico_cart')
+MADS = os.environ.get('MADS', r'C:\Users\grimm\atari-diag-cassettes\tools\bin\mads.exe')
+VP_BASE = 0xBE10
+
+
+def mads(asm, out_dir, name):
+    binf = os.path.join(out_dir, name + '.bin')
+    lab = os.path.join(out_dir, name + '.lab')
+    r = subprocess.run([MADS, asm, '-o:' + binf, '-t:' + lab], cwd=SRC, capture_output=True, text=True)
+    if r.returncode:
+        print(r.stdout[-1500:], r.stderr[-500:])
+        sys.exit(r.returncode)
+    labels = {}
+    for line in open(lab):
+        m = re.match(r'\s*[0-9A-F]+\s+([0-9A-F]{4})\s+(\S+)', line)
+        if m:
+            labels[m.group(2).upper()] = int(m.group(1), 16)
+    return open(binf, 'rb').read(), labels
+
+
+def c_array(name, data):
+    lines = []
+    for i in range(0, len(data), 12):
+        chunk = data[i:i + 12]
+        lines.append('  ' + ', '.join('0x%02x' % b for b in chunk) + (',' if i + 12 < len(data) else ''))
+    return lines
+
+
+def write(path, text, check):
+    old = open(path, newline='').read() if os.path.exists(path) else None
+    name = os.path.basename(path)
+    if check:
+        print(f'{name} ' + ('matches' if old == text else 'DIFFERS'))
+        return old == text
+    open(path, 'w', newline='').write(text)
+    print(f'{name} written' + (' (unchanged)' if old == text else ''))
+    return True
+
+
+def main():
+    check = '--check' in sys.argv
+    tmp = tempfile.mkdtemp()
+    ok = True
+
+    out = tmp if check else os.path.join(REPO, 'build', 'rom')
+    os.makedirs(out, exist_ok=True)
+    rom, _ = mads('A8PicoCart.asm', out, 'A8PicoCart')
+    assert len(rom) == 8192, len(rom)
+    if not check:
+        os.replace(os.path.join(out, 'A8PicoCart.bin'), os.path.join(out, 'A8PicoCart.rom'))
+    lines = ['const unsigned char A8PicoCart_rom[] = {'] + c_array('A8PicoCart_rom', rom)
+    lines += ['};', 'unsigned int A8PicoCart_rom_len = 8192;', '']
+    ok &= write(os.path.join(FW, 'rom.h'), '\r\n'.join(lines), check)
+
+    vp, lab = mads('vplayer.asm', tmp, 'vplayer')
+    assert len(vp) == 0xC000 - VP_BASE, len(vp)
+    lines = ['// The video player\'s 6502 side at $BE10-$BFFF: made by tools/mkrom.py',
+             '// from source/Atari Boot ROM/vplayer.asm. Don\'t edit.',
+             '#ifndef VPLAYER_H', '#define VPLAYER_H',
+             '#define VP_BASE\t\t0x%04X' % VP_BASE,
+             '#define VP_LEN\t\t%d' % len(vp)]
+    for name in ('DLIST', 'START', 'FRAME_END', 'QUIT'):
+        lines.append('#define VP_%s\t0x%04X' % (name, lab[name]))
+    lines += ['static const unsigned char vplayer_bin[VP_LEN] = {'] + c_array('vplayer_bin', vp)
+    lines += ['};', '#endif', '']
+    ok &= write(os.path.join(FW, 'vplayer.h'), '\r\n'.join(lines), check)
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == '__main__':
+    main()

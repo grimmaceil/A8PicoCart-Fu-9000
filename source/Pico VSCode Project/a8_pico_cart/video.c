@@ -1,0 +1,156 @@
+/**
+ * The video player, core 0's side without the SDK: see video.h.
+ */
+#include <string.h>
+#include "video.h"
+#include "inflate.h"
+
+int vid_parse_header(const uint8_t b[VID_HDR_SIZE], vid_header_t *h)
+{
+	if (memcmp(b, "A8V1", 4) != 0)
+		return VID_ERR_MAGIC;
+	if (b[4] != 1)
+		return VID_ERR_VERSION;
+	if (b[5] != 0 || b[6] != 1)		// NTSC, APAC with a palette per line
+		return VID_ERR_FORMAT;
+	h->fields = b[8] | b[9] << 8 | b[10] << 16 | (uint32_t)b[11] << 24;
+	h->pictures = b[12] | b[13] << 8 | b[14] << 16 | (uint32_t)b[15] << 24;
+	if (h->fields == 0 || h->pictures == 0)
+		return VID_ERR_FORMAT;
+	return VID_OK;
+}
+
+void vid_audio_voices(uint8_t s, uint8_t audc[4])
+{
+	unsigned level = (s * 60u + 127) / 255;		// 0-60
+	for (unsigned i = 0; i < 4; i++)
+		audc[i] = 0x10 | (uint8_t)((level + i) / 4);
+}
+
+/*
+   $D500  A9 pp     LDA #prior
+   $D502  A2 cc     LDX #colbk
+   $D504  A0 a1     LDY #audc1
+   $D506  8D 0A D4  STA WSYNC
+   $D509  8D 1B D0  STA PRIOR
+   $D50C  8E 1A D0  STX COLBK
+   $D50F  8C 01 D2  STY AUDC1
+   $D512  A9 a2     LDA #audc2
+   $D514  8D 03 D2  STA AUDC2
+   $D517  A9 a3     LDA #audc3
+   $D519  8D 05 D2  STA AUDC3
+   $D51C  A9 a4     LDA #audc4
+   $D51E  8D 07 D2  STA AUDC4
+   $D521  8D F0 D5  STA VID_CLOCK   (the cart moves to the next line's block)
+   $D524  4C ll hh  JMP next        (so these bytes are the next line's)
+   ~47 cycles of the ~60 a mode F line leaves the 6502
+*/
+static const uint8_t block_tpl[VID_BLOCK] = {
+	0xA9, 0x00, 0xA2, 0x00, 0xA0, 0x00, 0x8D, 0x0A, 0xD4,
+	0x8D, 0x1B, 0xD0, 0x8E, 0x1A, 0xD0, 0x8C, 0x01, 0xD2,
+	0xA9, 0x00, 0x8D, 0x03, 0xD2, 0xA9, 0x00, 0x8D, 0x05, 0xD2,
+	0xA9, 0x00, 0x8D, 0x07, 0xD2, 0x8D, 0xF0, 0xD5, 0x4C, 0x00, 0xD5,
+	[0x3C] = 'A', '8', 'P', 'C'
+};
+#define B_PRIOR	0x01
+#define B_COLBK	0x03
+#define B_AUDC1	0x05
+#define B_AUDC2	0x13
+#define B_AUDC3	0x18
+#define B_AUDC4	0x1D
+#define B_JMP	0x25
+
+void vid_block(uint8_t blk[VID_BLOCK], uint8_t prior, uint8_t colbk, const uint8_t audc[4], uint16_t jmp)
+{
+	memcpy(blk, block_tpl, VID_BLOCK);
+	blk[B_PRIOR] = prior;
+	blk[B_COLBK] = colbk;
+	blk[B_AUDC1] = audc[0];
+	blk[B_AUDC2] = audc[1];
+	blk[B_AUDC3] = audc[2];
+	blk[B_AUDC4] = audc[3];
+	blk[B_JMP] = jmp & 0xFF;
+	blk[B_JMP + 1] = jmp >> 8;
+}
+
+void vid_sig_block(uint8_t blk[VID_BLOCK])
+{
+	memset(blk, 0, VID_BLOCK);
+	memcpy(&blk[0x3C], "A8PC", 4);
+}
+
+void vid_build_field(vid_field_t *f, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
+	bool new_pic, uint16_t frame_end)
+{
+	for (int k = 0; k < VID_LINES; k++) {
+		int j = k - VID_FIRST_LINE;
+		uint8_t prior = VID_PRIOR_LUM, cb = 0, audc[4];
+		if (j >= 0 && j < VID_ROWS) {
+			prior = (j & 1) ? VID_PRIOR_HUE : VID_PRIOR_LUM;
+			cb = colbk[j];
+		}
+		vid_audio_voices(audio[k], audc);
+		vid_block(f->code[k], prior, cb, audc, k == 0 ? frame_end : VID_LINE_CODE);
+	}
+	f->new_pic = new_pic;
+}
+
+void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from)
+{
+	for (int k = 0; k < VID_LINES; k++)
+		audio[k] = (uint8_t)(from * (VID_LINES - 1 - k) / (VID_LINES - 1));
+}
+
+void vid_build_quit_field(vid_field_t *f, uint16_t quit)
+{
+	static const uint8_t silent[4] = { 0x10, 0x10, 0x10, 0x10 };
+	for (int k = 0; k < VID_LINES; k++)
+		vid_block(f->code[k], VID_PRIOR_LUM, 0, silent, k == 0 ? quit : VID_LINE_CODE);
+	f->new_pic = 0;
+}
+
+void vid_fill_screen(uint8_t *win, const uint8_t payload[VID_PAYLOAD])
+{
+	memcpy(win, payload, 102 * VID_LINE_BYTES);
+	memcpy(win + 0x1000, payload + 102 * VID_LINE_BYTES, (VID_ROWS - 102) * VID_LINE_BYTES);
+}
+
+int vid_stream_open(vid_stream_t *s)
+{
+	uint8_t h[VID_HDR_SIZE];
+	if (s->seek(s->ctx, 0) != 0 || s->read(s->ctx, h, VID_HDR_SIZE) != VID_HDR_SIZE)
+		return VID_ERR_READ;
+	int e = vid_parse_header(h, &s->hdr);
+	if (e)
+		return e;
+	s->field = 0;
+	memset(s->payload, 0, VID_PAYLOAD);
+	return VID_OK;
+}
+
+int vid_stream_next(vid_stream_t *s, uint8_t audio[VID_LINES])
+{
+	if (s->field >= s->hdr.fields) {		// the end: from the start again
+		if (s->seek(s->ctx, VID_HDR_SIZE) != 0)
+			return VID_ERR_READ;
+		s->field = 0;
+		memset(s->payload, 0, VID_PAYLOAD);	// (the first picture is XORed with zeros)
+	}
+	uint8_t lenb[2];
+	if (s->read(s->ctx, lenb, 2) != 2 || s->read(s->ctx, audio, VID_LINES) != VID_LINES)
+		return VID_ERR_READ;
+	uint32_t n = lenb[0] | lenb[1] << 8;
+	if ((s->field == 0 && n == 0) || n > VID_PIC_MAX)
+		return VID_ERR_FORMAT;
+	s->field++;
+	if (n == 0)
+		return 0;
+	if (s->read(s->ctx, s->zbuf, n) != (int)n)
+		return VID_ERR_READ;
+	size_t got;
+	if (inflate_raw(s->zbuf, n, s->scratch, VID_PAYLOAD, &got, &s->iw) != INFLATE_OK || got != VID_PAYLOAD)
+		return VID_ERR_DATA;
+	for (size_t i = 0; i < VID_PAYLOAD; i++)
+		s->payload[i] ^= s->scratch[i];
+	return 1;
+}
