@@ -40,6 +40,17 @@
        3. a pause, sector 1: again, the first disk
        4. sector 1 nine times more, a pause, sector 1: the same disk
        5. a write, a pause, sector 1: the same disk
+     flip_on = 3, the empty sector: for disks mkatrtest.py gave sectors
+     500-503 that are all zeros or have the disk's number in their last
+     byte and zeros before it (this one: 500 and 502 empty; the other: 501
+     and 502 empty). What is read last goes to RES_FLIP:
+       1. a pause, 500: empty here, not on the other disk: that disk
+       2. 500 again at once: the same disk
+       3. a pause, 501: empty there, not here: the first disk again
+       4. 500 at once: no pause, so the same disk, and zeros (0)
+       5. a pause, 502 (empty on both), 503: the same disk
+     With an other disk whose 500 is empty too, with one drive, or with a
+     DOS 2 directory on this disk: this disk every time (0, 0, 1, 0, 1).
      With one drive the disk is the same every time. A pause is 110 frames
      (the cartridge's is 1.5 s)
    - RESET: after the first pass it jumps to WARMSV; the second pass needs
@@ -121,7 +132,7 @@ d2_seed	.byte 0		; patched: added to the pattern of D2:'s sectors
 disk_id	.byte 0		; patched: which disk this is (to RES_ID)
 prn_on	.byte 0		; patched: 1 = print through P:
 swap_on	.byte 0		; patched: 1 = check the disk swap key
-flip_on	.byte 0		; patched: check auto-flip, 1 = with DOS 2 directories, 2 = without
+flip_on	.byte 0		; patched: check auto-flip, 1 = with DOS 2 directories, 2 = without, 3 = the empty sector
 keys	.byte 7		; what the harness's ROM for that check reads for CONSOL
 
 main	inc RES_PASS
@@ -420,6 +431,8 @@ no_swap
 	lda flip_on
 	cmp #2
 	jeq flip_probe
+	cmp #3
+	jeq flip_empty
 	lda #127		; DOS 2 directories: the disk's number in each sector
 	sta flip_at
 	jsr rd361		; 1. a file that is there
@@ -470,6 +483,24 @@ flip_probe
 	jsr flip_write		; 5. a write after the probe
 	jsr pause
 	jsr rd1
+	jsr flip_id
+	jmp no_flip
+flip_empty
+	lda #127		; the empty sector: the disk's number ends a sector with data
+	sta flip_at
+	jsr pause		; 1. after a pause, a sector this disk has nothing in
+	jsr rd500
+	jsr flip_id
+	jsr rd500		; 2. and again at once
+	jsr flip_id
+	jsr pause		; 3. after a pause, one that disk has nothing in
+	jsr rd501
+	jsr flip_id
+	jsr rd500		; 4. the first one, without a pause
+	jsr flip_id
+	jsr pause		; 5. after a pause, one no disk has anything in, then one with data
+	jsr rd502
+	jsr rd503
 	jsr flip_id
 no_flip
 
@@ -537,6 +568,14 @@ rd1	mwa #1 sec		; auto-flip: read a sector (128 bytes)
 rd100	mwa #100 sec
 	jmp flip_rd
 rd361	mwa #361 sec
+	jmp flip_rd
+rd500	mwa #500 sec
+	jmp flip_rd
+rd501	mwa #501 sec
+	jmp flip_rd
+rd502	mwa #502 sec
+	jmp flip_rd
+rd503	mwa #503 sec
 	jmp flip_rd
 rd362	mwa #362 sec
 flip_rd	jsr read_sec128

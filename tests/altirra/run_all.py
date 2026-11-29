@@ -31,7 +31,13 @@ read D1: as a program does that asks for the same thing again, with DOS 2
 directories ("DOS 2 disks": a file search that starts again) and without (a
 short read, a pause, the same read): D1:'s disk must change exactly when the
 firmware's rule (atr_dev.h, atr_drives_search) says so (with one drive:
-never). Every other run must see no auto-flip at all.
+never). The "empty sector" runs: two numbered test disks without
+directories, each with sectors that are all zeros where the other has data;
+the test disk reads them after pauses and without, and D1:'s disk must
+change when a sector read after a pause is empty on it and not on the other
+disk, and only then (not with the sector empty on both, with one drive, or
+from a disk with a DOS 2 directory; with 256-byte sectors the data is in a
+sector's second half only). Every other run must see no auto-flip at all.
 "menu two drives" starts from the menu with two files, the data disk first:
 '>' on the test disk, then on the data disk, and RETURN on the data disk. The
 drive list must be what ATR mode serves: the test disk boots as D1:, finds
@@ -1159,6 +1165,20 @@ def main():
     dos0 = v('dos0', disk_id=1, flip=1, dos_files=10)	# (one drive)
     probe1 = v('probe1', d2_size=128, disk_id=1, flip=2)
     probe0 = v('probe0', disk_id=1, flip=2)	# (one drive)
+    # auto-flip's empty sector: of sectors 500-503, disk 1 has data in 501
+    # and 503, disk 2 in 500 and 503 (a sector with data: zeros and the
+    # disk's number in its last byte), the control's disk 2 in 503 only;
+    # disk 1 with a DOS 2 directory as well, alone, and both in double
+    # density (the data in the sectors' second half, which the test disk
+    # doesn't read: it finds zeros, the model must not)
+    empty1 = v('empty1', d2_size=128, disk_id=1, flip=3, empty=(501, 503))
+    empty2 = v('empty2', d2_size=128, disk_id=2, empty=(500, 503))
+    empty2c = v('empty2c', d2_size=128, disk_id=2, empty=(503,))
+    emptydos = v('emptydos', d2_size=128, disk_id=1, flip=3, empty=(501, 503), dos_files=10)
+    empty0 = v('empty0', disk_id=1, flip=3, empty=(501, 503))	# (one drive)
+    vdd = lambda name, **kw: mkatrtest.variant(disks['dd'], os.path.join(out, 'atrtest-dd-%s.atr' % name), labels, **kw)
+    empty1dd = vdd('empty1', d2_size=256, disk_id=1, flip=3, empty=(501, 503))
+    empty2dd = vdd('empty2', d2_size=256, disk_id=2, empty=(500, 503))
     for name, osname, mem, atr, atr2, keys, chk in (
             ('OS-B NTSC sd two drives, printer', 'OS-B NTSC', '48K', two, disks['data'], False,
              dict(d2='dd', printed=True)),
@@ -1190,7 +1210,20 @@ def main():
             ('800XL XL OS two disks, auto-flip', 'XL OS', '48K', probe1, disk2, False,
              dict(d2='sd', disk_id=1, flips=4, flip_ids=[1, 2, 1, 1, 1])),
             ('OS-B NTSC one disk, auto-flip', 'OS-B NTSC', '48K', probe0, None, False,
-             dict(disk_id=1, flip_ids=[1, 1, 1, 1, 1]))):
+             dict(disk_id=1, flip_ids=[1, 1, 1, 1, 1])),
+            # (each pass flips twice here too)
+            ('OS-B NTSC two disks, empty sector auto-flip', 'OS-B NTSC', '48K', empty1, empty2, False,
+             dict(d2='sd', disk_id=1, flips=4, flip_ids=[2, 2, 1, 0, 1])),
+            ('800XL XL OS two disks, empty sector auto-flip', 'XL OS', '48K', empty1, empty2, False,
+             dict(d2='sd', disk_id=1, flips=4, flip_ids=[2, 2, 1, 0, 1])),
+            ('OS-B NTSC two disks, sector empty on both, auto-flip', 'OS-B NTSC', '48K', empty1, empty2c, False,
+             dict(d2='sd', disk_id=1, flip_ids=[0, 0, 1, 0, 1])),
+            ('OS-B NTSC DOS 2 disk and another, empty sector auto-flip', 'OS-B NTSC', '48K', emptydos, empty2, False,
+             dict(d2='sd', disk_id=1, flip_ids=[0, 0, 1, 0, 1])),
+            ('OS-B NTSC one disk, empty sector auto-flip', 'OS-B NTSC', '48K', empty0, None, False,
+             dict(disk_id=1, flip_ids=[0, 0, 1, 0, 1])),
+            ('OS-B NTSC two dd disks, empty sector auto-flip', 'OS-B NTSC', '48K', empty1dd, empty2dd, False,
+             dict(fmt='dd', d2='dd', disk_id=1, flips=4, flip_ids=[0, 0, 0, 0, 0]))):
         if osname not in oses or (a.only and a.only not in name):
             continue
         path, ostype = oses[osname]
@@ -1201,7 +1234,7 @@ def main():
                             frames=8000 if xl else 5000,	# (the auto-flip check's pauses: 1100 frames)
                             timeout=300 if xl else 150, keep=d, hardware='800xl' if xl else '800', basic=xl,
                             atr2=atr2)
-        p = check_testdisk(r, 'sd', mem, **chk)
+        p = check_testdisk(r, chk.pop('fmt', 'sd'), mem, **chk)
         print('%-48s %s  (%d commands through the trap: %d D1:, %d D2:, %d P:; disk %s booted; %d swaps; %d auto-flips; %d bytes printed)'
               % (name, 'PASS' if not p else 'FAIL', len(r['all_commands']), len(r['commands']),
                  sum(c[0] == 0x32 for c in r['all_commands']), sum(c[0] == 0x40 for c in r['all_commands']),
