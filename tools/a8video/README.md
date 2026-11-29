@@ -8,9 +8,9 @@ bits a scan line (15.7 kHz), played on POKEY's four voices. NTSC only.
 Design: `docs/superpowers/specs/2026-11-29-video-player-design.md`; the
 file: `a8v.py`.
 
-    python tools/a8video/a8video.py CLIP.mp4 -o RICKROLL.A8V --preview
+    python tools/a8video/a8video.py CLIP.mp4 -o SAMPLE.A8V --preview
 
-- `--preview`: `RICKROLL-preview.avi` (what the Atari shows, raw scan
+- `--preview`: `SAMPLE-preview.avi` (what the Atari shows, raw scan
   lines, 59.92 fps), `-preview.wav` (what it plays), `-preview.png` (three
   pictures, the source beside the Atari's).
 - `--start S --end S`: a part of the clip (seconds).

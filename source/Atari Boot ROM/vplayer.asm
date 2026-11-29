@@ -3,7 +3,7 @@
 ; The cart serves this at $BE10-$BFFF while a video plays (vplayer.h, made
 ; by tools/mkrom.py), beside the picture at $A000-$BE0F (lines 0-101 at
 ; $A000, 102-191 at $B000, 40 bytes each). Each scan line's own code is in
-; $D5xx: the cart serves a 64-byte block a line there (video.c, vid_block):
+; $D5xx: the cart serves a 40-byte block a line there (video.c, vid_block):
 ;
 ;   $D500  LDA #prior / LDX #colbk / LDY #audc1 / STA WSYNC
 ;          STA PRIOR / STX COLBK / STY AUDC1
@@ -11,8 +11,13 @@
 ;          LDA #audc4 / STA AUDC4 / STA VID_CLOCK / JMP next
 ;
 ; The write to VID_CLOCK moves the cart to the next line's block, so JMP's
-; address is the next line's: $D500, or FRAME_END once a field (in the
-; vertical blank, before line 0), or QUIT after the sound has faded.
+; address is the next line's: $D500; FRAME_END once a field (line 261, in
+; the vertical blank), FRAME_TOP after it (line 0); QUIT after the fade.
+; Every other field the cart shows each row's two lines the other way round
+; (the luminance line where the colour line was and the other way round,
+; with PRIOR and COLBK to match): each scan line then shows its row's
+; luminance one field and its colour the next, so the eye mixes them in time
+; as well as in space. OPTION switches that on and off.
 ; No interrupts, no OS: everything is written to the chips directly.
 ; Design: docs/superpowers/specs/2026-11-29-video-player-design.md
 
@@ -49,8 +54,10 @@ VID_QUIT	= $D5DF	; write: back to the menu (the cart serves it from now)
 VID_CLOCK	= $D5F0	; write: the next line's block
 VID_STOP	= $D5F1	; write: a key: fade the sound, then QUIT
 VID_START	= $D5F2	; write: line 0's block
+VID_SWAP	= $D5F3	; write: OPTION pressed: the line swap on or off
 
 ARMED	= $80		; 1 once no key is down (the key that started us is up)
+OPTWAS	= $81		; CONSOL's OPTION bit at the last FRAME_TOP (0 = down)
 STUB	= $0600		; the way back runs from RAM
 
 ; ---- the display list: 24 blank lines, then 192 lines of ANTIC mode F
@@ -82,6 +89,9 @@ start
 	sta AUDCTL
 	sta GRAFM
 	sta ARMED
+	lda CONSOL
+	and #$04
+	sta OPTWAS
 	lda #$10		; volume only, level 0: silent
 	sta AUDC1
 	sta AUDC2
@@ -116,14 +126,14 @@ w2	lda VCOUNT		; ...line 260
 	sta VID_START	; horizontal blank, before line 0
 	jmp VID_LINE
 
-; ---- once a field, in line 261 (vertical blank): the keys
+; ---- once a field, in line 261 (vertical blank): the keys that stop it
 frame_end
 	lda SKSTAT		; bit 2 = 0: a key is down
 	and #$04
 	beq held
-	lda CONSOL		; bits 0-2 = 0: START, SELECT, OPTION
-	and #$07
-	cmp #$07
+	lda CONSOL		; bits 0-1 = 0: START, SELECT
+	and #$03
+	cmp #$03
 	bne held
 	lda TRIG0		; 0: fire
 	beq held
@@ -135,6 +145,17 @@ held
 	beq notyet
 	sta VID_STOP
 notyet
+	jmp VID_LINE
+
+; ---- once a field, in line 0: OPTION pressed (not held) switches the swap
+frame_top
+	lda CONSOL
+	and #$04
+	cmp OPTWAS		; C clear: down now, up before
+	sta OPTWAS
+	bcs ft_same
+	sta VID_SWAP
+ft_same
 	jmp VID_LINE
 
 ; ---- after the fade: screen and sound off, then from RAM: the menu

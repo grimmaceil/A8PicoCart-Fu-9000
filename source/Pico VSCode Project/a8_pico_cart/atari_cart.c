@@ -1065,7 +1065,7 @@ const uint8_t *atr_basic_rom;	// the 400/800's BASIC from /BASIC-ROM, or NULL
  directory again when it comes back): the two windows, the ring of fields,
  and core 0's stream (below the reset sled's 8K at the end).
 */
-uint8_t *vid_win[2];				// $A000-$BFFF: shown, and filled
+uint8_t *vid_win[4];				// $A000-$BFFF: two pictures, each as is and swapped
 vid_field_t *vid_ring;				// VID_RING fields, field n in n % VID_RING
 uint8_t vid_sig[VID_BLOCK];			// $D5xx before the player starts
 volatile uint32_t vid_seq;			// the field core 1 plays
@@ -1073,7 +1073,8 @@ volatile uint32_t vid_ready;		// fields core 0 has made (0 to vid_ready - 1)
 volatile uint32_t vid_underruns;	// fields core 1 played again, waiting for core 0
 volatile uint8_t vid_stop_req;		// the 6502 saw a key
 volatile uint8_t vid_quit_req;		// the 6502 went back to the menu
-#define VID_STREAM_AT	((2 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 3) & ~3u)
+volatile uint32_t vid_swap_req;		// OPTION presses (the line swap on or off)
+#define VID_STREAM_AT	((4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 3) & ~3u)
 
 /* ---- Pass 1, XL/XE: pin S is PHI2. Exactly the original loops. ---- */
 #define ENGINE(name)				name
@@ -1700,7 +1701,8 @@ void atr400_run(void)
 static vid_stream_t *vid_s;		// in cart_ram (VID_STREAM_AT)
 static FIL *vid_fil;			// in cart_ram, after it
 static uint32_t vid_pic_seq;	// the last field made with a new picture
-static int vid_back;			// the window the next picture goes into
+static int vid_back;			// the pair of windows the next picture goes into
+static bool vid_alternate;		// every other field swapped (OPTION switches it)
 static uint8_t vid_last_sample;
 
 static int vid_read(void *ctx, void *buf, uint32_t n)
@@ -1726,9 +1728,9 @@ static int video_open(const char *path, char *msg)
 		return -1;
 	}
 	doneFatFsInit = 1;
-	vid_win[0] = &cart_ram[0];
-	vid_win[1] = &cart_ram[VID_WIN_SIZE];
-	vid_ring = (vid_field_t *)&cart_ram[2 * VID_WIN_SIZE];
+	for (int w = 0; w < 4; w++)
+		vid_win[w] = &cart_ram[w * VID_WIN_SIZE];
+	vid_ring = (vid_field_t *)&cart_ram[4 * VID_WIN_SIZE];
 	vid_s = (vid_stream_t *)&cart_ram[VID_STREAM_AT];
 	vid_fil = (FIL *)&cart_ram[(VID_STREAM_AT + sizeof(vid_stream_t) + 7) & ~7u];
 	memset(vid_s, 0, sizeof(*vid_s));
@@ -1750,12 +1752,14 @@ static int video_open(const char *path, char *msg)
 			r == VID_ERR_FORMAT ? "A8V: not NTSC APAC" : "A8V: bad file");
 		return -1;
 	}
-	for (int w = 0; w < 2; w++) {
+	for (int w = 0; w < 4; w++) {
 		memset(vid_win[w], 0, VID_WIN_SIZE);
 		memcpy(vid_win[w] + (VP_BASE - 0xA000), vplayer_bin, VP_LEN);
 	}
-	vid_fill_screen(vid_win[0], vid_s->payload);
-	vid_build_field(&vid_ring[0], vid_s->payload + VID_SCREEN_BYTES, audio, false, VP_FRAME_END);
+	vid_fill_screen(vid_win[0], vid_s->payload, false);
+	vid_fill_screen(vid_win[1], vid_s->payload, true);
+	vid_build_field(&vid_ring[0], vid_s->payload + VID_SCREEN_BYTES, audio, false, false,
+		VP_FRAME_END, VP_FRAME_TOP);
 	vid_last_sample = audio[VID_LINES - 1];
 	vid_sig_block(vid_sig);
 	vid_seq = 0;
@@ -1763,8 +1767,10 @@ static int video_open(const char *path, char *msg)
 	vid_underruns = 0;
 	vid_stop_req = 0;
 	vid_quit_req = 0;
+	vid_swap_req = 0;
 	vid_pic_seq = 0;
 	vid_back = 1;
+	vid_alternate = true;
 	return 0;
 }
 
@@ -1787,10 +1793,16 @@ static void video_run(void)
 	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;	// core 1 first
 	multicore_launch_core1(video_core1);
 	int stopping = 0;	// 1: the fade next, 2: the quit field next, 3: made
+	uint32_t swaps_seen = 0;
 	uint8_t audio[VID_LINES];
 	while (!vid_quit_req) {
 		if (stopping == 0 && vid_stop_req)
 			stopping = 1;
+		if (vid_swap_req != swaps_seen) {
+			swaps_seen = vid_swap_req;
+			vid_alternate = !vid_alternate;
+		}
+		bool swap = vid_alternate && (vid_ready & 1);
 		if (vid_ready >= vid_seq + VID_RING || stopping == 3) {
 			__wfe();
 			continue;
@@ -1798,7 +1810,8 @@ static void video_run(void)
 		vid_field_t *f = &vid_ring[vid_ready & (VID_RING - 1)];
 		if (stopping == 1) {
 			vid_fade_audio(audio, vid_last_sample);
-			vid_build_field(f, vid_s->payload + VID_SCREEN_BYTES, audio, false, VP_FRAME_END);
+			vid_build_field(f, vid_s->payload + VID_SCREEN_BYTES, audio, false, swap,
+				VP_FRAME_END, VP_FRAME_TOP);
 			stopping = 2;
 		} else if (stopping == 2) {
 			vid_build_quit_field(f, VP_QUIT);
@@ -1813,11 +1826,13 @@ static void video_run(void)
 				// the back window is free once core 1 shows the last picture
 				while (vid_seq < vid_pic_seq && !vid_quit_req)
 					__wfe();
-				vid_fill_screen(vid_win[vid_back], vid_s->payload);
+				vid_fill_screen(vid_win[vid_back * 2], vid_s->payload, false);
+				vid_fill_screen(vid_win[vid_back * 2 + 1], vid_s->payload, true);
 				vid_pic_seq = vid_ready;
 				vid_back ^= 1;
 			}
-			vid_build_field(f, vid_s->payload + VID_SCREEN_BYTES, audio, r == 1, VP_FRAME_END);
+			vid_build_field(f, vid_s->payload + VID_SCREEN_BYTES, audio, r == 1, swap,
+				VP_FRAME_END, VP_FRAME_TOP);
 			vid_last_sample = audio[VID_LINES - 1];
 		}
 		__dmb();

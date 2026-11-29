@@ -975,19 +975,20 @@ void __ram_deferred_func(ENGINE(emulate_atr400))() {
  * shown window at $A000-$BFFF, and in $D5xx the current scan line's code
  * block. Nothing changes on a read (the 6502 repeats reads while RDY is
  * low): VID_REG_CLOCK moves to the next line's block, and after the last
- * line to the next field core 0 has ready (its new picture: the other
- * window), or the same field again if it has none (counted). The work for
- * a write is done after PHI2 falls, and is a few instructions.
+ * line to the next field core 0 has ready (its new picture: the other pair
+ * of windows; as is or swapped, as the field says), or the same field again
+ * if it has none (counted). The work for a write is done after PHI2 falls,
+ * and is a few instructions.
  */
 void __ram_deferred_func(ENGINE(emulate_video))() {
 	RD4_LOW;
 	RD5_HIGH;
 	uint32_t pins, last;
 	uint16_t addr;
-	uint32_t cur = 0, line = 0;
-	const uint8_t *win = vid_win[0];
-	const uint8_t *lp = vid_sig;		// until VID_REG_START: 'A8PC' at $D5FC
+	uint32_t pair = 0, line = 0;		// pair: the picture's two windows (as is, swapped)
 	const vid_field_t *f = &vid_ring[vid_seq & (VID_RING - 1)];
+	const uint8_t *win = vid_win[(pair << 1) | f->swap];
+	const uint8_t *lp = vid_sig;		// until VID_REG_START: 'A8PC' at $D5FC
 	BUS_CYCLE_VARS
 	while (1)
 	{
@@ -1009,26 +1010,30 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 				CAPTURE_WRITE(pins, last);
 				(void)last;
 				if (addr == VID_REG_CLOCK) {
+					lp += VID_STRIDE;
 					if (++line == VID_LINES) {
 						line = 0;
 						uint32_t seq = vid_seq;
 						if (seq + 1 < vid_ready) {
 							vid_seq = ++seq;
 							f = &vid_ring[seq & (VID_RING - 1)];
-							if (f->new_pic) {
-								cur ^= 1;
-								win = vid_win[cur];
-							}
+							if (f->new_pic)
+								pair ^= 1;
+							win = vid_win[(pair << 1) | f->swap];
 							__sev();
 						}
 						else
 							vid_underruns++;
+						lp = f->code;
 					}
-					lp = f->code[line];
 				}
 				else if (addr == VID_REG_START) {
 					line = 0;
-					lp = f->code[0];
+					lp = f->code;
+				}
+				else if (addr == VID_REG_SWAP) {
+					vid_swap_req++;
+					__sev();
 				}
 				else if (addr == VID_REG_STOP) {
 					vid_stop_req = 1;

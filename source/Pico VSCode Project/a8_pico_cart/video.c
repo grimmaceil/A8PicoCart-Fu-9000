@@ -43,7 +43,9 @@ void vid_audio_voices(uint8_t s, uint8_t audc[4])
    $D51E  8D 07 D2  STA AUDC4
    $D521  8D F0 D5  STA VID_CLOCK   (the cart moves to the next line's block)
    $D524  4C ll hh  JMP next        (so these bytes are the next line's)
-   ~47 cycles of the ~60 a mode F line leaves the 6502
+   ~47 cycles of the ~60 a mode F line leaves the 6502. Every block is
+   VID_STRIDE bytes; core 1 serves $D5xx from a block's start by the
+   address's low 6 bits (only the first 39 are ever run)
 */
 static const uint8_t block_tpl[VID_BLOCK] = {
 	0xA9, 0x00, 0xA2, 0x00, 0xA0, 0x00, 0x8D, 0x0A, 0xD4,
@@ -52,6 +54,7 @@ static const uint8_t block_tpl[VID_BLOCK] = {
 	0xA9, 0x00, 0x8D, 0x07, 0xD2, 0x8D, 0xF0, 0xD5, 0x4C, 0x00, 0xD5,
 	[0x3C] = 'A', '8', 'P', 'C'
 };
+_Static_assert(VID_STRIDE >= 39, "a block holds its 39 bytes of code");
 #define B_PRIOR	0x01
 #define B_COLBK	0x03
 #define B_AUDC1	0x05
@@ -60,9 +63,9 @@ static const uint8_t block_tpl[VID_BLOCK] = {
 #define B_AUDC4	0x1D
 #define B_JMP	0x25
 
-void vid_block(uint8_t blk[VID_BLOCK], uint8_t prior, uint8_t colbk, const uint8_t audc[4], uint16_t jmp)
+void vid_block(uint8_t *blk, uint8_t prior, uint8_t colbk, const uint8_t audc[4], uint16_t jmp)
 {
-	memcpy(blk, block_tpl, VID_BLOCK);
+	memcpy(blk, block_tpl, VID_STRIDE);
 	blk[B_PRIOR] = prior;
 	blk[B_COLBK] = colbk;
 	blk[B_AUDC1] = audc[0];
@@ -80,19 +83,22 @@ void vid_sig_block(uint8_t blk[VID_BLOCK])
 }
 
 void vid_build_field(vid_field_t *f, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
-	bool new_pic, uint16_t frame_end)
+	bool new_pic, bool swap, uint16_t frame_end, uint16_t frame_top)
 {
 	for (int k = 0; k < VID_LINES; k++) {
 		int j = k - VID_FIRST_LINE;
 		uint8_t prior = VID_PRIOR_LUM, cb = 0, audc[4];
 		if (j >= 0 && j < VID_ROWS) {
-			prior = (j & 1) ? VID_PRIOR_HUE : VID_PRIOR_LUM;
-			cb = colbk[j];
+			int src = swap ? j ^ 1 : j;		// the picture's line shown here
+			prior = (src & 1) ? VID_PRIOR_HUE : VID_PRIOR_LUM;
+			cb = colbk[src];
 		}
 		vid_audio_voices(audio[k], audc);
-		vid_block(f->code[k], prior, cb, audc, k == 0 ? frame_end : VID_LINE_CODE);
+		vid_block(&f->code[k * VID_STRIDE], prior, cb, audc,
+			k == 0 ? frame_end : k == 1 ? frame_top : VID_LINE_CODE);
 	}
 	f->new_pic = new_pic;
+	f->swap = swap;
 }
 
 void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from)
@@ -105,14 +111,17 @@ void vid_build_quit_field(vid_field_t *f, uint16_t quit)
 {
 	static const uint8_t silent[4] = { 0x10, 0x10, 0x10, 0x10 };
 	for (int k = 0; k < VID_LINES; k++)
-		vid_block(f->code[k], VID_PRIOR_LUM, 0, silent, k == 0 ? quit : VID_LINE_CODE);
+		vid_block(&f->code[k * VID_STRIDE], VID_PRIOR_LUM, 0, silent, k == 0 ? quit : VID_LINE_CODE);
 	f->new_pic = 0;
+	f->swap = 0;
 }
 
-void vid_fill_screen(uint8_t *win, const uint8_t payload[VID_PAYLOAD])
+void vid_fill_screen(uint8_t *win, const uint8_t payload[VID_PAYLOAD], bool swap)
 {
-	memcpy(win, payload, 102 * VID_LINE_BYTES);
-	memcpy(win + 0x1000, payload + 102 * VID_LINE_BYTES, (VID_ROWS - 102) * VID_LINE_BYTES);
+	for (int j = 0; j < VID_ROWS; j++) {
+		uint8_t *dst = win + (j < 102 ? j * VID_LINE_BYTES : 0x1000 + (j - 102) * VID_LINE_BYTES);
+		memcpy(dst, payload + (swap ? j ^ 1 : j) * VID_LINE_BYTES, VID_LINE_BYTES);
+	}
 }
 
 int vid_stream_open(vid_stream_t *s)
