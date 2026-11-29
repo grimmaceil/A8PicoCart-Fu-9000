@@ -87,6 +87,19 @@ is the old one or the new one; and what the Pico starts with
 (`remember_start`): the record's state, or after the cart's button nothing
 (Remember off, no BASIC, no item, no drives), the record then switched
 off by one write, and none if it was off already.
+And of `flash_verdict.h` (`test_flash_verdict.c`): the decision table the
+flash read measurement (USB serial `M`, big carts phase 0) ends with, on
+tables made by hand: engine A at the lowest clock with a good address
+sample point and the flash within its rating, B when direct reads don't
+work or A isn't good there, a clock over the rating only when none within
+is good, a marginal sample point only when nothing is good (then the
+latest one), stop when nothing is clean or the path leaves under 180ns;
+the margin is the next two clocks clean at the same RX delay (266 and 280
+MHz are never the operating point); a failed stress read counts only when
+it ran; the RX delay is the middle of the widest clean run (the lower of
+two as wide); divider 4 doesn't count. Changing any of these rules makes
+the test fail (checked by changing the header: the rating's order, the
+same-delay margin, the stress read, the latest sample point).
 
 ## Bus simulation: `sim/run_all.sh`
 
@@ -188,10 +201,64 @@ takes `tads=` (address settle, ns), `td=` (RASTIME low, ns), `period=`,
 margins and reproduce problems.
 
 What the simulation can't do: rp2040js isn't cycle-exact and models no
-analogue effects or flash timing; it can't emulate flash writes (so no
-USB-mode tests); and it only knows the bus timing you give it. A bus where
-CCTL settled with the address passed here while a real 800 hung, until
-`cctl=` existed.
+analogue effects or flash timing; it can't emulate flash writes (only
+`usb_sim.mjs` below does the firmware's writes itself); and it only knows
+the bus timing you give it. A bus where CCTL settled with the address
+passed here while a real 800 hung, until `cctl=` existed.
+
+## On USB: `sim/usb_sim.mjs` (in `sim/run_all.sh`)
+
+Runs the firmware on USB (no Atari clock) in rp2040js, sends it `M`, the
+flash read measurement (big carts phase 0, docs/400-800-PORT.md), or with
+`cmd=F` the flash read test, and checks the report. rp2040js's SSI is a
+stub, so the script has a small model of the flash interface: the SSI's
+registers, direct transfers (CTRLR1 + 1 frames of 8 or 32 bits, an answer
+after the transfer's clocks times the divider), memory-mapped reads through
+the uncached window (20 clocks times the divider), boot2's and the boot
+ROM's standard SPI, and the firmware's flash writes at its start on USB
+(the files it makes) done on the image. Every run checks: the report to
+its end; no flash code while the SSI is off its normal setup or the chip
+out of its continuous read mode; the SSI enabled and disabled only with
+interrupts off; the SSI (CTRLR0, CTRLR1, SPI_CTRLR0, divider, RX delay),
+`clk_sys`, the watchdog and the pins back afterwards and the main loop
+going on; D0-D7 the only pins driven, from the SIO and the PWM, and only
+with nothing plugged in; for a refused run, no SSI access at all; a flash
+set up again only when the model made it leave its mode; after a run to
+its end, no clock left out for the next.
+
+The 14 runs: all clean (engine A); direct 8-bit reads giving no answer or
+the wrong bytes (engine B); errors over a flash clock of 110 MHz (stop);
+errors only while D0-D7 switch, which only the stress read finds (stop);
+the chip leaving its continuous read mode over 130 MHz (set up again, the
+run goes on) and staying out (the watchdog reboots the Pico; `?` afterwards
+says where, and leaves the clock for the next run, watchdog scratch 2);
+a run after such a reboot at 266 MHz (266 and 280 left out, the summary
+reached); the bus with an Atari that is on (refused), one that is off (no
+stress read), and parts on the Pico's board on GPIO 24 and 25 (the stress
+read runs); a key (stopped, no summary) and a CR alone (the run goes on);
+and `F`, with its reference in `cart_ram`.
+
+`node sim/usb_sim.mjs <uf2> <map>` takes `cmd=M|F`,
+`bus=free|board|connected|powered`, `d8=ok|none|garbage`, `maxmhz=`,
+`dly2=A,B` (the RX delays that read right at divider 2), `noise=`,
+`desync=`, `stuck`, `skip=MHZ`, `key=N[:cr]`, `reads=` (stress reads each way per
+setting, 16384 by default), `xfer=` (cycles a transfer takes besides its
+clocks), and `want=REGEX` / `not=REGEX` on the report. What it can't show:
+anything about the real flash chip or SSI. Its times are the model's, and
+the verdicts it reaches (marginal, stop) come from them; every rank of the
+decision table is in `test_flash_verdict.c` instead. Each run takes about a
+minute.
+
+## RAM-only check: `ram_only.sh`
+
+WSL/Linux, after `./build.sh`. The flash read measurement changes the SSI's
+setup and reads flash at trial settings from RAM; a call or a literal into
+flash there would hang the Pico or run garbage (USB `F` once did,
+docs/400-800-PORT.md's test log, `370fd65`). In the build's disassembly,
+every `fm_*` function in RAM, and the 14 that must be there, may call only
+RAM (`bl`), call through a register only in `fm_leave` (the boot ROM and
+boot2's RAM copy), and hold no flash address but the uncached window's
+base. The control: `fm_sweep_line`, flash code, must fail the same check.
 
 ## Flash file system images: `mkflashfs.c`
 
