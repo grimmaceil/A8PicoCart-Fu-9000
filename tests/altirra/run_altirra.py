@@ -59,7 +59,8 @@ def status0(nsec, secsize):
 
 
 def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=False,
-                corrupt=0, wcorrupt=0, csec=0, disk2=None, swap_at_start=False, want=False, pal=False):
+                corrupt=0, wcorrupt=0, csec=0, disk2=None, swap_at_start=False, want=False, pal=False,
+                remember=False, pending=0, pdrives=0, xexsize=256):
     """want: the BASIC switch is on at the start (the menu's OPTION toggle).
     corrupt, wcorrupt (0 off, 1 once, 2 always) and csec: the model spoils
     byte 5 of D1: sector csec's data on its way to the 6502 (reads) or from it
@@ -67,7 +68,11 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
     second image, D2: (the model then has two drives; else one).
     swap_at_start: SELECT held at the first D1: command swaps the drives (the
     firmware wants the key up at one D1: command first). pal: the machine's
-    clock, for auto-flip's 1.5 s without a D1: command in machine cycles. See
+    clock, for auto-flip's 1.5 s without a D1: command in machine cycles.
+    remember: Remember is on at the start; pending: what a power-on would
+    start (0 nothing, 1 X=Boot, 2 a cartridge, 3 an XEX, 4 disks, 9 a file
+    that is gone); pdrives: the remembered drive list (0 none, 2: the second
+    image is D1:, the first D2:); xexsize: xex.bin's size. See
     a8pc400.atdevice.in."""
     ndrives = 2 if disk2 else 1
     disksize2, secsize2, nsec2 = disk2 or (128, 128, 1)	# (a placeholder the model never serves)
@@ -76,7 +81,8 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'STAT0': status0(nsec, secsize), 'MENU': int(menu), 'BASIC': int(basic), 'WANT': int(want),
             'CORRUPT': int(corrupt), 'WCORRUPT': int(wcorrupt), 'CSEC': int(csec),
             'NDRIVES': ndrives, 'SELSTART': int(not swap_at_start), 'GAP': int(1.5 * (1773447 if pal else 1789772)), 'DISKSIZE2': disksize2, 'SECSIZE2': secsize2, 'NSEC2': nsec2,
-            'STAT02': status0(nsec2, secsize2)}
+            'STAT02': status0(nsec2, secsize2),
+            'REM': int(remember), 'PEND': int(pending), 'PDRIVES': int(pdrives), 'XEXSIZE': int(xexsize)}
     for i, v in enumerate(percom(nsec, secsize)):
         subs['PC%d' % i] = v
     for i, v in enumerate(percom(nsec2, secsize2)):
@@ -108,11 +114,14 @@ def kill_ours(run_dir=None):
 def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, timeout=240,
         busy=2000, wbusy=20000, keep=None, trace=True, extra_cmds=(), shot=None, menu=False,
         hardware='800', basic=False, done_cond=None, basic_rom=None, corrupt=0, wcorrupt=0, csec=0,
-        atr2=None, swap_at_start=False, basic_want=False):
+        atr2=None, swap_at_start=False, basic_want=False, remember=False, pending=0, pdrives=0,
+        game_rom=None, xex=None):
     """atr2: a second image, D2: (two drives; without it the model has one and
     D2: goes to the real SIO bus). swap_at_start: see make_device. basic_want:
     the cart's BASIC switch is on at the start (basic: Altirra's own BASIC
-    setting; basic_rom: the cart's /BASIC-ROM image)."""
+    setting; basic_rom: the cart's /BASIC-ROM image). remember, pending,
+    pdrives: Remember, see make_device; game_rom: the remembered cartridge (8K);
+    xex: the remembered XEX file."""
     d = keep or tempfile.mkdtemp(prefix='a8pc400-')
     os.makedirs(d, exist_ok=True)
     hooked, trapdone = TRAP_HOOKED, TRAP_DONE
@@ -135,10 +144,20 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         shutil.copy(basic_rom, os.path.join(d, 'basic.rom'))
     else:
         open(os.path.join(d, 'basic.rom'), 'wb').write(bytes(8192))
+    # Remember's cartridge and XEX (the model's segments need the files); the
+    # XEX as the firmware has it in RAM: its length in 4 bytes, then the file
+    if game_rom:
+        shutil.copy(game_rom, os.path.join(d, 'game.rom'))
+    else:
+        open(os.path.join(d, 'game.rom'), 'wb').write(bytes(8192))
+    xexdata = open(xex, 'rb').read() if xex else b''
+    xexdata = len(xexdata).to_bytes(4, 'little') + xexdata
+    xexdata += bytes(-len(xexdata) % 256)
+    open(os.path.join(d, 'xex.bin'), 'wb').write(xexdata)
     disksize, secsize, nsec = geometry(atr)
     make_device(os.path.join(d, 'a8pc.atdevice'), disksize, secsize, nsec, busy, wbusy, menu,
                 basic_rom is not None, corrupt, wcorrupt, csec, geometry(atr2) if atr2 else None,
-                swap_at_start, basic_want, pal)
+                swap_at_start, basic_want, pal, remember, pending, pdrives, len(xexdata))
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA
@@ -280,7 +299,7 @@ def parse_trace(txt):
     return cmds
 
 
-REPORTS = ('A8PC_ATRMODE', 'A8PC_PRN', 'A8PC_SWAP', 'A8PC_FLIP', 'A8PC_RETRY', 'A8PC_RESEND')
+REPORTS = ('A8PC_ATRMODE', 'A8PC_PRN', 'A8PC_SWAP', 'A8PC_FLIP', 'A8PC_RETRY', 'A8PC_RESEND', 'A8PC_CART', 'A8PC_XEX')
 
 
 def parse_reports(txt):

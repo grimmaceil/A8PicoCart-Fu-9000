@@ -31,6 +31,27 @@
 // names run gives entry 0 a long name: it replaces the three lines marked
 // NAMES in its copy of this file.
 //
+// Remember (the firmware's CART_CMD_REMEMBER and CART_CMD_RESUME, as the
+// 6502 sees them; the flash record isn't modelled). The model starts with
+// Remember on or off (REM = @REM@) and, as after a power-on with something
+// remembered, with an item to start (PEND = @PEND@: 0 nothing, 1 X=Boot, 2 a
+// cartridge, 3 an XEX, 4 disks, 9 a file that is gone):
+//   REMEMBER ($0A)  $D500 = 1 switches Remember over, 0 leaves it; $D501 =
+//                   bit 0 Remember, bit 1 the BASIC switch, bit 2 an item is
+//                   pending, the first time only, with its name at $D502
+//                   (rname: "REMEMBERED ITEM")
+//   RESUME ($0B)    after a REMEMBER that said "pending": $D501 = 1 a
+//                   cartridge, 2 an XEX, 3 disks (MOUNT_ATR_400 follows: the
+//                   drive list is the remembered one, PDRIVES = @PDRIVES@: 0 none,
+//                   the one image is entry 0; 2: entry 1 is D1:, entry 0
+//                   D2:), 5 X=Boot (NO_CART follows), or 4 and a message
+// ACTIVATE then starts what RESUME chose. A cartridge: game.rom at $A000,
+// and $D5xx reads $FF (the model reports A8PC_CART). An XEX: nothing at
+// $A000, and $D5xx is the firmware's feed_XEX_loader: a 256-byte page of
+// xex.bin (the file's length in 4 bytes, then the file, as the firmware
+// loads it), the page number written to $D500 (low) and $D501 (bit 0:
+// high); the model reports A8PC_XEX.
+//
 // In 400/800 ATR mode:
 //
 //   $A000-$BFFF  the boot ROM while visible (AW_SHOW = 1: RD5 high)
@@ -121,6 +142,8 @@
 //     A8PC_RETRY n     the 6502 read a command's data again (AW_REWIND with
 //                      the data port not at byte 0); n = the count so far
 //     A8PC_RESEND n    the model asked for a write's data again; n = the count
+//     A8PC_CART 1      a remembered cartridge was started
+//     A8PC_XEX 1       a remembered XEX was started
 
 option "name": "A8PicoCart 400/800 ATR mode (test model)";
 
@@ -135,6 +158,11 @@ Segment sname2: { size: 32, init_pattern: [ $44, $49, $53, $4B, $32, $2E, $41, $
 Segment d1txt: { size: 4, init_pattern: [ $44, $31, $3A, 0 ] };
 Segment d2txt: { size: 4, init_pattern: [ $44, $32, $3A, 0 ] };
 Segment errtxt: { size: 16, init_pattern: [ $58, $4C, $20, $70, $61, $74, $68, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] };
+// "REMEMBERED ITEM", "Remembered file not found"
+Segment rname: { size: 32, init_pattern: [ $52, $45, $4D, $45, $4D, $42, $45, $52, $45, $44, $20, $49, $54, $45, $4D, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] };
+Segment rerrtxt: { size: 32, init_pattern: [ $52, $65, $6D, $65, $6D, $62, $65, $72, $65, $64, $20, $66, $69, $6C, $65, $20, $6E, $6F, $74, $20, $66, $6F, $75, $6E, $64, 0, 0, 0, 0, 0, 0, 0 ] };
+Segment game: { size: 8192, source: "game.rom" };
+Segment xex: { size: @XEXSIZE@, source: "xex.bin" };
 Segment disk: { size: @DISKSIZE@, source: "disk.atr", source_offset: 16 };
 Segment disk2: { size: @DISKSIZE2@, source: "disk2.atr", source_offset: 16 };
 
@@ -150,6 +178,12 @@ int nlong;	// GET_LONG_NAME commands ($D5E0)
 int nrem;	// REMOVE_DRIVE commands ($D5E2)
 int want;	// the BASIC switch: 1 = BASIC is wanted
 int xboot;	// NO_CART (X=Boot) came: ATR mode with no drives
+int rem;	// Remember is on
+int pend;	// the item a power-on would start (PEND), until REMEMBER has said so
+int resumeok;	// ... then here, until RESUME
+int sel;	// what RESUME chose for ACTIVATE: 1 the cartridge, 2 the XEX
+int cmode;	// 1 the cartridge runs, 2 the XEX loader is fed
+int xbank;	// feed_XEX_loader's page
 int show;	// what AW_SHOW reads
 int longlen;	// the whole name's length
 int idx;
@@ -653,9 +687,28 @@ function void go() {
 	run_command();
 }
 
+// a remembered cartridge: game.rom at $A000, nothing in $D5xx
+function void cart_mode() {
+	menu = 0;
+	cmode = 1;
+	cart.set_segment_and_offset(game, 0);
+	cart.set_modes(1, 1);
+	Debug.log_int("A8PC_CART ", 1);
+}
+
+// a remembered XEX: the cartridge off, the file's pages in $D5xx
+function void xex_mode() {
+	menu = 0;
+	cmode = 2;
+	xbank = 0;
+	cart.set_modes(0, 0);
+	Debug.log_int("A8PC_XEX ", 1);
+}
+
 function void menu_command() {
 	int c;
 	int n;
+	int v;
 	c = d5.read_byte($DF);
 	n = d5.read_byte(0);			// the command's entry number
 	if (c == $01 || c == $05) {		// read directory, search: the images
@@ -708,6 +761,38 @@ function void menu_command() {
 		if (n == 1)
 			want = 1 - want;
 		d5.write_byte(1, want);
+	} else if (c == $0A) {			// Remember: the switch, and what a power-on starts
+		if (n == 1) {
+			rem = 1 - rem;
+			pend = 0;
+			resumeok = 0;
+		}
+		v = rem + 2 * want;
+		d5.write_byte(2, 0);
+		if (pend) {
+			v = v + 4;
+			d5.copy(2, rname, 0, 32);
+			resumeok = pend;
+			pend = 0;
+		}
+		d5.write_byte(1, v);
+	} else if (c == $0B) {			// resume: as RETURN on the remembered item
+		if (resumeok == 2) {
+			sel = 1;
+			d5.write_byte(1, 1);
+		} else if (resumeok == 3) {
+			sel = 2;
+			d5.write_byte(1, 2);
+		} else if (resumeok == 4) {
+			opened = 0;
+			d5.write_byte(1, 3);
+		} else if (resumeok == 1)
+			d5.write_byte(1, 5);
+		else {
+			d5.write_byte(1, 4);
+			d5.copy(2, rerrtxt, 0, 32);
+		}
+		resumeok = 0;
 	} else if (c == $FE) {			// X=Boot: ATR mode with no drives, if the boot ROM has the window code
 		if (table_ok()) {
 			d5.write_byte(1, 3);
@@ -731,7 +816,11 @@ function void menu_command() {
 		d5.write_byte(1, 0);
 		d5.write_byte($D0, $A5);
 	} else if (c == $FF) {
-		if (mounted) {			// no drives (X=Boot); the drive list; or the opened file as D1:
+		if (sel == 1)
+			cart_mode();
+		else if (sel == 2)
+			xex_mode();
+		else if (mounted) {			// no drives (X=Boot); the drive list; or the opened file as D1:
 			if (xboot) {
 				ndrives = 0;
 				first = 0;
@@ -754,8 +843,17 @@ function void menu_command() {
 }
 
 function int cctl_read() {
+	int at;
 	if (menu)
 		return d5.read_byte(ra);
+	if (cmode == 1)
+		return $FF;
+	if (cmode == 2) {
+		at = 256 * xbank + ra;
+		if (at < @XEXSIZE@)
+			return xex.read_byte(at);
+		return 0;
+	}
 	if (ra == $F8) {
 		if (rdcor && (idx & 1023) == 5 && (@CORRUPT@ == 2 || rpass == 0))
 			return buf.read_byte(5) ^ 1;
@@ -781,6 +879,15 @@ function void cctl_write() {
 		d5.write_byte(ra, wv);
 		if (ra == $DF)
 			menu_command();
+		return;
+	}
+	if (cmode == 1)
+		return;
+	if (cmode == 2) {
+		if (ra == 0)
+			xbank = (xbank & $100) + wv;
+		else if (ra == 1)
+			xbank = (xbank & $FF) + (wv & 1) * 256;
 		return;
 	}
 	if (ra < $E8 || ra >= $FC)
@@ -848,6 +955,17 @@ function void power_on() {
 	nrem = 0;
 	want = @WANT@;
 	xboot = 0;
+	rem = @REM@;
+	pend = @PEND@;
+	resumeok = 0;
+	sel = 0;
+	cmode = 0;
+	xbank = 0;
+	if (@PDRIVES@ == 2) {	// the remembered drive list: the second file is D1:
+		drives = 2;
+		dl0 = 1;
+		dl1 = 0;
+	}
 	longlen = 8;	// NAMES: length
 	retries = 0;
 	resends = 0;
