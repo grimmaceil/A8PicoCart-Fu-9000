@@ -165,6 +165,8 @@ typedef struct {
 	uint8_t page0[FD_SECTORS + 1][128];
 	uint32_t fail_sector;	// reads of it fail (0: none)
 	unsigned reads;
+	bool hi_zero;			// a sector's pages after the first are zeros ($4A bytes if not)
+	uint32_t hi_data;		// ... but for this sector's: a 1 in each one's last byte
 } fdisk_t;
 
 static fdisk_t fd[4];
@@ -178,6 +180,10 @@ static int fd_read(void *ctx, uint32_t sector, uint8_t page, uint8_t *buf)
 		return 1;
 	if (page == 0)
 		memcpy(buf, f->page0[sector], 128);
+	else if (f->hi_zero) {
+		memset(buf, 0, 128);
+		buf[127] = sector == f->hi_data;
+	}
 	else
 		memset(buf, 0x4A, 128);	// (the directory is in the first 128 bytes only)
 	return 0;
@@ -576,6 +582,216 @@ static void test_probe(void)
 	CHECK(rd(&d, 362) == 0 && rd(&d, 361) == 2 && order_is(&d, 0, 1, 2, 3), "... but searches");
 }
 
+// Disk i: `sectors` sectors of `size` bytes, all zeros (no DOS 2 directory)
+static void fd_blank(int i, uint16_t size, uint32_t sectors)
+{
+	memset(&fd[i], 0, sizeof(fd[i]));
+	fd[i].hi_zero = true;
+	fdisks[i] = (atr_disk_t){ size, sectors, false, fd_read, NULL, NULL, &fd[i], 0 };
+}
+
+// disks without a DOS 2 directory: after a pause, a sector that is empty on
+// D1:'s disk and isn't on the next
+static void test_empty(void)
+{
+	atr_drives_t d;
+	// side A's boot, the prompt, then side B's sectors 504-507 (zeros on side A)
+	cases++;
+	fd_blank(0, 128, 720);
+	fd_blank(1, 128, 720);
+	for (uint16_t s = 1; s <= 283; s++)
+		fd[0].page0[s][5] = 0x60;
+	for (uint16_t s = 504; s <= 507; s++)
+		fd[1].page0[s][127] = 1;	// (one byte, the last, is data enough)
+	fd[0].page0[510][0] = 1;		// (and the first, on side A)
+	atr_drives_init(&d, 2);
+	for (uint16_t s = 1; s <= 283; s++)
+		CHECK(rd(&d, s) == 0, "boot sector %u", s);
+	unsigned r0 = fd[0].reads, r1 = fd[1].reads;
+	CHECK(pause(7000) == 0 && rd(&d, 504) == 2 && order_is(&d, 1, 0, 2, 3), "side B's sector after the prompt: %d %d", d.image[0], d.image[1]);
+	// (the cost: that sector on both disks, and the new disk's VTOC for its kind)
+	CHECK(fd[0].reads == r0 + 1 && fd[1].reads == r1 + 2, "the flip read %u and %u sectors", fd[0].reads - r0, fd[1].reads - r1);
+	r0 = fd[0].reads, r1 = fd[1].reads;
+	CHECK(rd(&d, 505) == 0 && rd(&d, 506) == 0 && rd(&d, 507) == 0 && rd(&d, 1004) == 0 && rd(&d, 510) == 0
+		&& order_is(&d, 1, 0, 2, 3), "the reads after it");
+	CHECK(fd[0].reads == r0 && fd[1].reads == r1, "reads inside a burst looked at %u and %u sectors", fd[0].reads - r0, fd[1].reads - r1);
+	// the flip started from nothing: its read began the new disk's burst
+	CHECK(pause(GAP) == 0 && rd(&d, 510) == 2 && order_is(&d, 0, 1, 2, 3), "side A's sector after a pause: %d %d", d.image[0], d.image[1]);
+	CHECK(rd(&d, 504) == 0 && rd(&d, 505) == 0 && order_is(&d, 0, 1, 2, 3), "an empty sector right after a flip");
+	// a sector with data on D1:'s disk is one read, and no flip
+	r0 = fd[0].reads, r1 = fd[1].reads;
+	CHECK(pause(GAP) == 0 && rd(&d, 283) == 0 && fd[0].reads == r0 + 1 && fd[1].reads == r1, "a sector with data: %u and %u sectors read",
+		fd[0].reads - r0, fd[1].reads - r1);
+
+	// the pause: ATR_FLIP_GAP_MS at least, and a D1: command before it
+	cases++;
+	atr_drives_init(&d, 2);
+	CHECK(rd(&d, 1) == 0 && rd(&d, 504) == 0 && pause(GAP - 1) == 0 && rd(&d, 504) == 0 && pause(GAP - 1) == 0 && rd(&d, 505) == 0
+		&& order_is(&d, 0, 1, 2, 3), "an empty sector without a pause, and after too short a one");
+	CHECK(pause(GAP) == 0 && rd(&d, 505) == 2 && order_is(&d, 1, 0, 2, 3), "exactly the gap");
+	atr_drives_init(&d, 2);
+	CHECK(pause(60000) == 0 && rd(&d, 504) == 0 && rd(&d, 1) == 0 && order_is(&d, 0, 1, 2, 3), "the first command of all");
+	CHECK(pause(100000) == 0 && rd(&d, 505) == 2 && order_is(&d, 1, 0, 2, 3), "a long pause");
+	// the clock wraps
+	atr_drives_init(&d, 2);
+	now_ms = 0xFFFFFF00u;
+	CHECK(rd(&d, 1) == 0 && pause(GAP) == 0 && rd(&d, 504) == 2 && now_ms < 0x10000 && pause(GAP - 1) == 0 && rd(&d, 510) == 0,
+		"the clock's wrap");
+
+	// the sector: empty on D1:'s disk, data on the next
+	cases++;
+	atr_drives_init(&d, 2);
+	CHECK(rd(&d, 1) == 0 && pause(GAP) == 0 && rd(&d, 510) == 0 && pause(GAP) == 0 && rd(&d, 1) == 0
+		&& order_is(&d, 0, 1, 2, 3), "a sector with data on D1:'s disk");
+	CHECK(pause(GAP) == 0 && rd(&d, 600) == 0 && pause(GAP) == 0 && rd(&d, 601) == 0 && order_is(&d, 0, 1, 2, 3), "a sector empty on both disks");
+	fd[0].page0[504][64] = 0x80;
+	CHECK(pause(GAP) == 0 && rd(&d, 504) == 0 && order_is(&d, 0, 1, 2, 3), "data on both disks");
+	fd[0].page0[504][64] = 0;
+	// beyond D1:'s disk, or the next's; sector 0
+	fd_blank(1, 128, 1040);
+	fd[1].page0[721][0] = fd[1].page0[504][0] = 1;
+	atr_drives_init(&d, 2);
+	CHECK(rd(&d, 1) == 0 && pause(GAP) == 0 && rd(&d, 721) == 0 && pause(GAP) == 0 && rd(&d, 0) == 0 && pause(GAP) == 0
+		&& rd(&d, 1004) == 0 && pause(GAP) == 0 && rd(&d, 65535) == 0 && order_is(&d, 0, 1, 2, 3), "sectors D1:'s disk doesn't have");
+	CHECK(pause(GAP) == 0 && rd(&d, 720) == 0 && pause(GAP) == 0 && rd(&d, 504) == 2 && order_is(&d, 1, 0, 2, 3), "the last sector, then one with data");
+	CHECK(pause(GAP) == 0 && rd(&d, 800) == 0 && pause(GAP) == 0 && rd(&d, 1040) == 0 && order_is(&d, 1, 0, 2, 3), "sectors the next disk doesn't have");
+	// a sector that can't be read is neither empty nor data
+	fd_blank(1, 128, 720);
+	fd[1].page0[504][0] = fd[1].page0[505][0] = 1;
+	atr_drives_init(&d, 2);
+	fd[0].fail_sector = 504;
+	fd[1].fail_sector = 505;
+	CHECK(rd(&d, 1) == 0 && pause(GAP) == 0 && rd(&d, 504) == 0 && pause(GAP) == 0 && rd(&d, 505) == 0
+		&& order_is(&d, 0, 1, 2, 3), "a sector that can't be read");
+	fd[0].fail_sector = fd[1].fail_sector = 0;
+	CHECK(pause(GAP) == 0 && rd(&d, 504) == 2, "... and can again");
+
+	// the read is the burst's first command; status, PERCOM read and other
+	// drives' commands are passed over
+	cases++;
+	static const uint8_t others[] = { 0x50, 0x57, 0x21, 0x4F, 0x3F };
+	for (unsigned i = 0; i < sizeof(others); i++) {
+		atr_drives_init(&d, 2);
+		CHECK(rd(&d, 1) == 0 && pause(GAP) == 0 && cmd_go(&d, 0x31, others[i], 700, GO_NONE) == 0 && rd(&d, 504) == 0
+			&& order_is(&d, 0, 1, 2, 3), "command $%02X first after the pause", others[i]);
+		CHECK(pause(GAP) == 0 && cmd_go(&d, 0x31, others[i], 504, GO_NONE) == 0 && order_is(&d, 0, 1, 2, 3),
+			"command $%02X for the empty sector flipped", others[i]);
+		// (a write before the pause doesn't matter)
+		CHECK(pause(GAP) == 0 && rd(&d, 504) == 2, "a read after command $%02X and a pause", others[i]);
+	}
+	atr_drives_init(&d, 2);
+	CHECK(rd(&d, 1) == 0 && pause(GAP) == 0 && cmd_go(&d, 0x31, 0x53, 0, GO_NONE) == 0 && cmd_go(&d, 0x31, 0x4E, 0, GO_NONE) == 0
+		&& cmd_go(&d, 0x32, 0x52, 504, GO_NONE) == 0 && cmd_go(&d, 0x32, 0x57, 5, GO_NONE) == 0
+		&& cmd_go(&d, 0x40, 0x57, 'N', GO_NONE) == 0 && rd(&d, 504) == 2 && order_is(&d, 1, 0, 2, 3),
+		"status, PERCOM, D2: and P: after the pause");
+	now_ms += 100;
+	uint32_t t0 = now_ms;
+	atr_drives_init(&d, 2);
+	rd(&d, 1);
+	while (now_ms - t0 < GAP)	// a status every 500 ms through the pause
+		pause(500), cmd_go(&d, 0x31, 0x53, 0, GO_NONE), cmd_go(&d, 0x32, 0x52, 504, GO_NONE);
+	CHECK(rd(&d, 504) == 2, "status commands through the pause");
+	// D2:'s empty sectors are nothing
+	atr_drives_init(&d, 2);
+	CHECK(rd(&d, 1) == 0 && cmd_go(&d, 0x32, 0x52, 1, GO_NONE) == 0 && pause(GAP) == 0 && cmd_go(&d, 0x32, 0x52, 510, GO_NONE) == 0
+		&& order_is(&d, 0, 1, 2, 3), "D2:'s empty sector");
+
+	// a DOS 2 disk in D1: has its own rule only; as the next disk it's a disk like any other
+	cases++;
+	fd_make(0, 128, 720, 10);
+	fd_blank(1, 128, 720);
+	fd[1].page0[504][0] = 1;
+	atr_drives_init(&d, 2);
+	CHECK(rd(&d, 1) == 0 && pause(GAP) == 0 && rd(&d, 504) == 0 && pause(GAP) == 0 && rd(&d, 504) == 0 && pause(GAP) == 0
+		&& rd(&d, 369) == 0 && order_is(&d, 0, 1, 2, 3), "a DOS 2 disk flipped at an empty sector");
+	// (by its rule to the other disk, whose sector 362 is empty; the DOS 2 disk's isn't)
+	CHECK(search_to(&d, 362) == 0 && rd(&d, 361) == 2 && pause(GAP) == 0 && rd(&d, 362) == 2 && order_is(&d, 0, 1, 2, 3),
+		"to a DOS 2 disk: %d %d", d.image[0], d.image[1]);
+
+	// one drive: never
+	cases++;
+	fd_blank(0, 128, 720);
+	atr_drives_init(&d, 1);
+	CHECK(rd(&d, 1) == 0 && pause(GAP) == 0 && rd(&d, 504) == 0 && pause(GAP) == 0 && rd(&d, 505) == 0
+		&& order_is(&d, 0, 1, 2, 3), "one drive flipped");
+
+	// more drives: on to the first disk with data in that sector, or not at all
+	cases++;
+	for (int i = 0; i < 4; i++)
+		fd_blank(i, 128, 720);
+	fd[2].page0[504][0] = fd[3].page0[504][0] = 1;
+	fd[3].page0[505][0] = 1;
+	fd[1].page0[506][0] = 1;
+	fdisks[1].num_sectors = 500;
+	atr_drives_init(&d, 3);
+	CHECK(rd(&d, 1) == 0 && pause(GAP) == 0 && rd(&d, 504) == 2 && order_is(&d, 2, 0, 1, 3), "three drives, data on the third: %d %d %d",
+		d.image[0], d.image[1], d.image[2]);
+	atr_drives_init(&d, 3);
+	CHECK(rd(&d, 1) == 0 && pause(GAP) == 0 && rd(&d, 505) == 0 && pause(GAP) == 0 && rd(&d, 600) == 0 && pause(GAP) == 0
+		&& rd(&d, 506) == 0 && order_is(&d, 0, 1, 2, 3), "three drives, data on none (506: the second disk ends before it, the third has none)");
+	fdisks[1].num_sectors = 720;
+	fd[2].page0[506][0] = 1;
+	CHECK(pause(GAP) == 0 && rd(&d, 507) == 0 && pause(GAP) == 0 && rd(&d, 506) == 2 && order_is(&d, 1, 2, 0, 3),
+		"three drives, data on the second and third: %d %d %d", d.image[0], d.image[1], d.image[2]);
+	// (D1: has disk 1, then 2, 0.) Disk 1's 504 is empty, disk 2's isn't
+	CHECK(pause(GAP) == 0 && rd(&d, 504) == 2 && order_is(&d, 2, 0, 1, 3), "... and on: %d %d %d", d.image[0], d.image[1], d.image[2]);
+	atr_drives_init(&d, 4);
+	CHECK(rd(&d, 1) == 0 && pause(GAP) == 0 && rd(&d, 505) == 2 && order_is(&d, 3, 0, 1, 2), "four drives, data on the fourth: %d %d %d %d",
+		d.image[0], d.image[1], d.image[2], d.image[3]);
+	CHECK(pause(GAP) == 0 && rd(&d, 600) == 0 && pause(GAP) == 0 && rd(&d, 1) == 0 && order_is(&d, 3, 0, 1, 2), "four drives, data on none");
+	// (D1: has disk 3, then 0, 1, 2.) Past disk 0 to disk 1
+	CHECK(pause(GAP) == 0 && rd(&d, 506) == 2 && order_is(&d, 1, 2, 3, 0), "four drives, two disks on: %d %d %d %d",
+		d.image[0], d.image[1], d.image[2], d.image[3]);
+
+	// the retry rule's flip on the same command is the one flip: one disk on
+	cases++;
+	atr_drives_init(&d, 3);
+	CHECK(rd(&d, 504) == 0 && pause(GAP) == 0 && rd(&d, 504) == 2 && order_is(&d, 1, 2, 0, 3), "a retry of an empty sector: %d %d %d",
+		d.image[0], d.image[1], d.image[2]);
+	fd[1].page0[504][0] = 1;
+	atr_drives_init(&d, 2);
+	CHECK(rd(&d, 504) == 0 && pause(GAP) == 0 && rd(&d, 504) == 2 && order_is(&d, 1, 0, 2, 3), "... with two drives");
+	fd[1].page0[504][0] = 0;
+	// the swap key at that read: the key's swap, and no flip as well
+	atr_drives_init(&d, 3);
+	CHECK(rd(&d, 1) == 0 && pause(GAP) == 0 && cmd_go(&d, 0x31, 0x52, 506, GO_SELECT) == 1 && order_is(&d, 1, 2, 0, 3),
+		"SELECT at an empty sector's read: %d %d %d", d.image[0], d.image[1], d.image[2]);
+
+	// 256-byte sectors: all of the sector counts (sectors 1-3: 128 bytes); 512 too
+	cases++;
+	fd_blank(0, 256, 720);
+	fd_blank(1, 256, 720);
+	fd[0].hi_data = 504;	// D1:'s 504: data in its second half only
+	fd[1].hi_data = 505;	// the next disk's 505 too
+	fd[1].page0[2][0] = 1;
+	atr_drives_init(&d, 2);
+	CHECK(rd(&d, 1) == 0, "sector 1");
+	r0 = fd[0].reads, r1 = fd[1].reads;
+	CHECK(pause(GAP) == 0 && rd(&d, 504) == 0 && order_is(&d, 0, 1, 2, 3), "data in the second half of D1:'s sector");
+	CHECK(fd[0].reads == r0 + 2 && fd[1].reads == r1, "... read %u and %u pages", fd[0].reads - r0, fd[1].reads - r1);
+	r0 = fd[0].reads, r1 = fd[1].reads;
+	CHECK(pause(GAP) == 0 && rd(&d, 505) == 2 && order_is(&d, 1, 0, 2, 3), "data in the second half of the next disk's sector");
+	CHECK(fd[0].reads == r0 + 2 && fd[1].reads == r1 + 2 + 1, "... read %u and %u pages", fd[0].reads - r0, fd[1].reads - r1);
+	fd[0].hi_zero = false;	// (pages after the first: $4A)
+	atr_drives_init(&d, 2);
+	CHECK(rd(&d, 1) == 0 && pause(GAP) == 0 && rd(&d, 4) == 0 && pause(GAP) == 0 && rd(&d, 2) == 2 && order_is(&d, 1, 0, 2, 3),
+		"sector 4 is 256 bytes, sector 2 is 128");
+	fd_blank(0, 512, 720);
+	fd[0].hi_zero = false;
+	fd_blank(1, 512, 720);
+	fd[1].hi_data = 505;
+	atr_drives_init(&d, 2);
+	CHECK(rd(&d, 1) == 0 && pause(GAP) == 0 && rd(&d, 504) == 0 && order_is(&d, 0, 1, 2, 3), "512-byte sectors, data after the first 128");
+	fd[0].hi_zero = true;
+	CHECK(pause(GAP) == 0 && rd(&d, 505) == 2 && order_is(&d, 1, 0, 2, 3), "512-byte sectors");
+	// disks of different sector sizes
+	fd_blank(0, 128, 720);
+	fd_blank(1, 256, 720);
+	fd[1].hi_data = 505;
+	atr_drives_init(&d, 2);
+	CHECK(rd(&d, 1) == 0 && pause(GAP) == 0 && rd(&d, 505) == 2 && order_is(&d, 1, 0, 2, 3), "a 128-byte disk, then a 256-byte one");
+}
+
 // the swap key and auto-flip
 static void test_search_select(void)
 {
@@ -720,6 +936,7 @@ int main(void)
 	test_dir_end();
 	test_search();
 	test_probe();
+	test_empty();
 	test_search_select();
 	test_text();
 	test_command();

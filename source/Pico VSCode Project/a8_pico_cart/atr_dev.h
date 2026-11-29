@@ -64,7 +64,8 @@ int atr_drives_unit(const atr_drives_t *d, uint8_t device);
 // it isn't a swap.)
 bool atr_drives_command(atr_drives_t *d, uint8_t device, uint8_t go);
 
-// ---- auto-flip: the next disk when a program asks for the same thing again ----
+// ---- auto-flip: the next disk when a program asks for the same thing again,
+// or for what only another disk has ----
 
 #define ATR_FLIP_GAP_MS		1500	// without a D1: command: the end of a burst
 #define ATR_FLIP_MAX_READS	8		// in a burst that can be a probe
@@ -88,8 +89,11 @@ uint16_t atr_dos2_dir_end(const atr_disk_t *disk);
 // atr_drives_command and before it is done; disks[i] is image i. Auto-flip:
 // when a program that didn't find what it wanted on D1:'s disk ("insert
 // disk 2") asks for the same again, the list moves on by one disk as with
-// the swap key, before the read is done. True if the list changed. Which of
-// two rules says so depends on the disk in D1: at that read:
+// the swap key, before the read is done; or when it reads, after a prompt,
+// a sector that D1:'s disk has nothing in and another disk has. True if the
+// list changed. Which of the rules say so depends on the disk in D1: at that
+// read: the first for a disk with a DOS 2 directory, the other two for any
+// other disk:
 //
 // - A disk with a DOS 2 directory (atr_dos2_dir_end): a DOS that doesn't
 //   find a file reads the directory from sector 361 up to its end, and the
@@ -107,6 +111,20 @@ uint16_t atr_dos2_dir_end(const atr_disk_t *disk);
 //   having been reads only, ATR_FLIP_MAX_READS at most (a probe: an ID
 //   sector, another DOS's directory), is a retry after a prompt: a flip.
 //   Not without the pause, and not after a longer burst or one with a write.
+// - Any other disk, too (the empty sector): a program that says "insert side
+//   B", waits for a key and then reads side B's sectors without a look at
+//   what's in the drive. The first command of a burst (so: after a pause of
+//   ATR_FLIP_GAP_MS, and after an earlier D1: command; not the first command
+//   of all, or the first after a flip or a swap) being a read of a sector
+//   that D1:'s disk has, with every byte of it zero (128 bytes of sectors
+//   1-3, else the image's sector size), while the same sector of another
+//   disk of the list has a byte that isn't: a flip, on by as many disks as
+//   it takes for D1: to get the first disk, in the list's order from D2:,
+//   that has data there (n - 1 at most); none has: no flip. A sector that a
+//   disk doesn't have, or that can't be read, is neither empty nor data. If
+//   the rule above flips at the same read, that is the flip: one disk on.
+//   Only a burst's first read looks at the disks' sectors: D1:'s, and if
+//   that's empty the others' until one has data.
 //
 // For both: D1:'s status ('S') and PERCOM read ('N') commands are passed
 // over as if they hadn't come (a DOS may ask those at any time; they don't
