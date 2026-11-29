@@ -116,11 +116,18 @@ if [ -f flashfs.img ]; then
 	runu desync=130 dly2=1 reads=4096 'want=FLASH SET UP AGAIN'
 	runu desync=130 stuck dly2=1 reads=4096
 	runu skip=266 dly2=1 reads=4096 'want=clk_sys 266 MHz: LEFT OUT' 'want=clk_sys 280 MHz: LEFT OUT' 'not=\n266/2' 'want=SUMMARY phase 1'
+	# ... the same in the direct SSI reads at the USB clock: the next run
+	# leaves them out; and a run stopped by a key keeps what it left out
+	runu d8=desync stuck
+	runu skip=direct dly2=1 reads=4096 'want=\(1\) direct SSI reads: LEFT OUT' 'not=\(1\) direct SSI read,' 'want=SUMMARY phase 1: engine B'
+	runu skip=266 key=60 'want=stopped by a key'
 	# the bus: an Atari that is on (refused, the SSI untouched), one that is
 	# off (no stress read), parts on the Pico's board (the stress read runs)
 	runu bus=powered 'want=NOT RUN'
 	runu bus=connected dly2=1 reads=4096 'want=LEFT OUT' 'want=WITHOUT THE STRESS READ' 'not=\nstress '
 	runu bus=board dly2=1 reads=4096 "want=Pins 3000000 don't" 'want=\nstress 250/2 d1 d8: sio'
+	# an Atari switched on during the run: pin S moves before the stress read
+	runu bus=later dly2=1 reads=4096 'want=\nstress 200/2 d1 d8: \(stopped because pin S moves' 'want=SUMMARY: none, the run was stopped because pin S moves'
 	# a key stops the run, with no summary; a CR alone doesn't
 	runu key=60 'want=stopped by a key'
 	runu key=60:cr dly2=1 reads=4096 'want=SUMMARY phase 1' 'not=stopped'

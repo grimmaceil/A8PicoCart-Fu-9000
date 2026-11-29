@@ -18,13 +18,16 @@
  *
  * Options:
  *   cmd=M|F          the measurement (default) or the flash read test
- *   bus=free|board|connected|powered   nothing on the bus pins (they follow
- *                    the Pico's pulls: the default), parts on the Pico's
- *                    board only (GPIO 24 pulled up, GPIO 25 held low by an
- *                    LED), something unpowered (all stay low), an Atari
- *                    that is on (pin S moves)
- *   d8=ok|none|garbage   direct SSI reads with 8-bit frames: work (default),
- *                    give no answer, or take only 8 address bits
+ *   bus=free|board|connected|powered|later   nothing on the bus pins (they
+ *                    follow the Pico's pulls: the default), parts on the
+ *                    Pico's board only (GPIO 24 pulled up, GPIO 25 held low
+ *                    by an LED), something unpowered (all stay low), an
+ *                    Atari that is on (pin S moves), nothing at the start
+ *                    and an Atari switched on at the first divider-2 setting
+ *                    (pin S moves from then on: D0-D7 must never be driven)
+ *   d8=ok|none|garbage|desync   direct SSI reads with 8-bit frames: work
+ *                    (default), give no answer, take only 8 address bits, or
+ *                    leave the flash chip out of its continuous read mode
  *   maxmhz=N         every read at a flash clock over N MHz: a wrong bit in
  *                    about 1 read in 50
  *   dly2=A,B         at divider 2 only these RX sample delays read right;
@@ -38,8 +41,9 @@
  *   stuck            ... and boot2 doesn't help (the watchdog reboots the
  *                    Pico; '?' must say where, and leave the clock for the
  *                    next run to leave out)
- *   skip=N           the last run was ended by a reboot at N MHz: this one
- *                    must leave N MHz and up out
+ *   skip=N|direct    the last run was ended by a reboot at N MHz: this one
+ *                    must leave N MHz and up out (direct: in the direct SSI
+ *                    reads at the USB clock: this one leaves them out)
  *   key=N[:cr]       a key ('x', or with :cr a CR, which must not stop the
  *                    run) on the USB serial port at the firmware's Nth look
  *   reads=N          stress reads each way per setting (default 16384)
@@ -63,8 +67,10 @@ const DLY2 = opt('dly2', null)?.split('/').map((part, i) => {
 }) ?? null;
 const dly2Clean = (dly) => DLY2.filter((d) => mcu.clkSys / 1e6 >= d.from - 0.5).pop().dlys.includes(dly);
 const STUCK = opts.includes('stuck'), KEY = Number(opt('key', '0').split(':')[0]);
-const KEYCHAR = opt('key', '').endsWith(':cr') ? 13 : 0x78, CMD = opt('cmd', 'M'), SKIP = Number(opt('skip', 0));
+const KEYCHAR = opt('key', '').endsWith(':cr') ? 13 : 0x78, CMD = opt('cmd', 'M');
+const SKIP = opt('skip', '0') === 'direct' ? 0x8000 : Number(opt('skip', 0));
 const FREE = BUS === 'free' || BUS === 'board';	// the stress read may drive D0-D7
+let atariOn = false;	// bus=later: the Atari has been switched on
 const READS = Number(opt('reads', 16384)), XFER = Number(opt('xfer', 10));
 const wants = opts.filter((x) => x.startsWith('want=')).map((x) => new RegExp(x.slice(5)));
 const nots = opts.filter((x) => x.startsWith('not=')).map((x) => new RegExp(x.slice(4)));
@@ -144,7 +150,7 @@ ssiDev.writeUint32 = (offset, value) => {
 		if (measuring && !mcu.core.PM) fail(`the SSI ${value ? 'enabled' : 'disabled'} with interrupts on (PC ${hex(mcu.core.PC)})`);
 		ssi.ssienr = value & 1; ssi.fifo = []; ssi.ready = 0;
 		break;
-	case 0x14: ssi.baudr = value; break;
+	case 0x14: ssi.baudr = value; if (BUS === 'later' && measuring && value === 2) atariOn = true; break;
 	case 0xf0: ssi.dly = value & 0xff; break;
 	case 0xf4: ssi.spi = value; break;
 	case 0xf8: ssi.edge = value & 0xff; break;
@@ -154,6 +160,7 @@ ssiDev.writeUint32 = (offset, value) => {
 			// a direct read: the address and mode word; CTRLR1 + 1 frames come back
 			const addr = value >>> 8, bits = frameBits(), frames = (ssi.ctrlr1 & 0xffff) + 1;
 			touch();
+			if (bits === 8 && D8 === 'desync' && measuring) desynced = true;
 			if (bits === 8 && D8 === 'none') break;
 			ssi.ready = cyc + (8 + 4 + frames * bits / 4) * ssi.baudr + XFER;
 			for (let f = 0, a = addr; f < frames; f++) {
@@ -196,7 +203,8 @@ for (let p = 0; p < BUS_PINS; p++) {
 		get() {
 			if (pin.outputEnable) return pin.outputValue;
 			if (BUS === 'board' && (p === 24 || p === 25)) return p === 24;
-			if (FREE) return pin.pullupEnabled;
+			if (BUS === 'later' && atariOn && p === 22) return Math.floor(sim.clock.nanos / 280) % 2 === 1;
+			if (FREE || BUS === 'later') return pin.pullupEnabled;
 			// (the Atari is switched on after the firmware has settled on USB)
 			if (BUS === 'powered' && measuring) return p === 22 ? Math.floor(sim.clock.nanos / 280) % 2 === 1 : p < 13;
 			return false;
@@ -246,6 +254,7 @@ for (; steps < LIMIT; steps++) {
 		startClk = mcu.clkSys;
 		mainLR = mcu.core.LR;
 		if (SKIP) mcu.peripherals[0x40058].scratchData[2] = (0xb16d0000 | SKIP) >>> 0;
+		if (BUS === 'later') atariOn = false;
 		mcu.core.registers[0] = PRINT_HOOK | 1;
 		mcu.core.registers[1] = READS;
 		mcu.core.LR = MEASURE_DONE | 1;
@@ -317,10 +326,14 @@ if (died !== null) {
 		if ((died & 0xffff0080) >>> 0 !== 0xb16c0080) fail(`after a flash chip that stays out of its mode: watchdog scratch 0 = ${hex(died)}, want b16c008x`);
 		if (!/flash no longer read at the normal setup/.test(lastText ?? '')) fail(`'?' after the reboot says "${lastText}"`);
 		else console.log('  | (after the reboot, "?" adds:) ' + lastText.trim());
-		// ... and leaves the clock for the next run to leave out
-		const sk = mcu.peripherals[0x40058].scratchData[2] >>> 0, mhz = sk & 0xffff;
-		if ((sk & 0xffff0000) >>> 0 !== 0xb16d0000 || !new RegExp(`the next M leaves out ${mhz} MHz and up`).test(lastText ?? ''))
+		// ... and leaves the clock (or, in the direct SSI reads at the USB
+		// clock, those reads) for the next run to leave out
+		const sk = mcu.peripherals[0x40058].scratchData[2] >>> 0, mhz = sk & 0x7fff, direct = (sk & 0x8000) !== 0;
+		const says = direct ? 'the next M leaves out the direct SSI reads' : `the next M leaves out ${mhz} MHz and up`;
+		if ((sk & 0xffff0000) >>> 0 !== 0xb16d0000 || (!mhz && !direct) || !new RegExp(says).test(lastText ?? ''))
 			fail(`after '?': watchdog scratch 2 = ${hex(sk)}, and '?' says "${lastText}"`);
+		if (D8 === 'desync' && (!direct || !/in the direct SSI reads \(1\)/.test(lastText ?? '')))
+			fail(`direct reads that desync the chip: watchdog scratch 2 = ${hex(sk)}, and '?' says "${lastText}"`);
 	}
 } else {
 	if (STUCK) fail('the flash chip stayed out of its continuous read mode, and the run went on');
@@ -330,17 +343,21 @@ if (died !== null) {
 	if (!(CMD === 'F' ? /flash read test done\r\n$/ : /flash measurement done in \d+ s\r\n$/).test(report) && !refused) fail('the report has no last line');
 	if (CMD === 'M' && !refused && !/restored: .*\(as before\); the reference reads as at the start/.test(report)) fail('the report does not say the setup and the reference are as before');
 	if (mcu.peripherals[0x40058].timer?.enable) fail('the watchdog is still on after the run');
-	if (CMD === 'M' && !refused && mcu.peripherals[0x40058].scratchData[2]) fail(`a run to its end left watchdog scratch 2 = ${hex(mcu.peripherals[0x40058].scratchData[2])}: the next run would leave clocks out`);
+	const stopped = /the run was stopped/.test(report), sk = mcu.peripherals[0x40058].scratchData[2] >>> 0;
+	if (CMD === 'M' && !refused && !stopped && sk) fail(`a run to its end left watchdog scratch 2 = ${hex(sk)}: the next run would leave clocks out`);
+	if (CMD === 'M' && stopped && SKIP && sk !== (0xb16d0000 | SKIP) >>> 0) fail(`a stopped run changed what the last run left out: watchdog scratch 2 = ${hex(sk)}`);
 	lookAtPins();
 	for (let p = 0; p < BUS_PINS; p++) if (mcu.gpio[p].outputEnable) fail(`GPIO ${p} is still driven after the run`);
 }
 if (driven & ~0x1fe000) fail(`bus pins other than D0-D7 were driven: ${hex(driven)}`);
 if (!FREE && driven) fail(`D0-D7 were driven with the bus ${BUS}: ${hex(driven)}`);
+if (BUS === 'later' && !atariOn) fail('the Atari was never switched on (no divider-2 setting)');
 if (refused && ssiWrites) fail(`the SSI was written ${ssiWrites} times in a run that was refused`);
 if (CMD === 'M' && FREE && READS && died === null && KEY === 0 && !(drivenSio && drivenPwm)) fail(`the stress read drove D0-D7 from the SIO: ${drivenSio}, from the PWM: ${drivenPwm}`);
 if (CMD === 'F' && driven) fail(`the flash read test drove bus pins: ${hex(driven)}`);
-if (DESYNC < 1e9 && !setups) fail('the flash chip left its continuous read mode and was never set up again');
-if (DESYNC === 1e9 && setups) fail(`the flash was set up again ${setups} times without a cause`);
+const desyncs = DESYNC < 1e9 || D8 === 'desync';
+if (desyncs && !setups) fail('the flash chip left its continuous read mode and was never set up again');
+if (!desyncs && setups) fail(`the flash was set up again ${setups} times without a cause`);
 for (const w of wants) if (!w.test(report)) fail(`the report does not match /${w.source}/`);
 for (const n of nots) if (n.test(report)) fail(`the report matches /${n.source}/`);
 

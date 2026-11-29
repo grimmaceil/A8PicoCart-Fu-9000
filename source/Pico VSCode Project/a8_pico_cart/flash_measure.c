@@ -16,12 +16,16 @@
  *   3. the engine-shaped path, from a sampled GPIO value (the address) through
  *      a page table lookup and the flash read to the GPIO write (the data);
  *   4. a stress read: the same path, millions of reads per setting, with the
- *      eight data GPIOs in output mode and switching, first as an engine
- *      would (each byte read, and its complement during the next read), then
- *      all eight together from the PWM at about 11 MHz. Only if A0-A12, D0-D7
- *      and pin S follow the Pico's pull-ups and pull-downs, that is, with
- *      nothing plugged into the cart's edge; if any bus pin moves (an Atari
- *      that is on) nothing runs at all;
+ *      eight data GPIOs in output mode and switching, first from the SIO
+ *      (each byte read, and its complement for the next read: written just
+ *      after a d8 read starts, during its address phase, and just before an
+ *      x8 read, which stalls the core), then all eight together from the PWM
+ *      at clk_sys/23 (8.7-12.2 MHz), the only pass that switches them while
+ *      the flash's data comes in. Only if A0-A12, D0-D7 and pin S follow the
+ *      Pico's pull-ups and pull-downs, that is, with nothing plugged into the
+ *      cart's edge; if any bus pin moves (an Atari that is on) nothing runs
+ *      at all, and if pin S moves before a stretch of the stress read (an
+ *      Atari switched on since) the run stops there;
  *   5. a summary: which setups are clean and with what margin, and the
  *      operating point for phase 1 by the decision table in the docs.
  *
@@ -33,7 +37,8 @@
  * flash write. If that doesn't help it reboots the Pico through the
  * watchdog; so does a hang (a core that doesn't run at 280 MHz). '?'
  * then says where the run stopped, and the next run leaves that clock and
- * those above it out.
+ * those above it out (or, after a reboot in the direct SSI reads at the USB
+ * clock, the direct SSI reads).
  *
  * The RAM code is in .ram_deferred, which crt0 doesn't copy (it would slow
  * the 400/800's power-on): the test copies it itself. cart_ram, free on USB,
@@ -65,6 +70,8 @@
 #define FM_SYNC_WORDS	16					// reference words read back after each trial setting
 #define FM_STRESS_PASSES 4					// passes over the reference per stretch with interrupts off (~10ms)
 #define FM_PWM_WRAP		22					// the PWM's period: 23 clk_sys cycles (92ns at 250MHz)
+#define FM_PIN_S_GPIO	22					// pin S (ATARI_PHI2_PIN)
+#define FM_PIN_S_US		50					// how long pin S is watched before a stretch of the stress read
 #define FM_WATCHDOG_MS	8000
 
 #define FM_ADDR_GPIO_MASK	0x00001FFFu		// as atari_cart.c
@@ -77,8 +84,10 @@ static const char *const fm_name[FM_METHODS] = { "x32", "x8", "d8", "d32" };
 
 #define FM_MAGIC		0xB16C0000u			// watchdog scratch 0 while a run is on (atari_cart.c's is 0xA8D1Axxx)
 #define FM_SKIP			0xB16D0000u			// scratch 2 after a run that a reboot ended: | the clock it was at, MHz
+#define FM_SKIP_CLK		0x00007FFFu			// ... the clock (the next run leaves it and those above it out)
+#define FM_SKIP_DIRECT	0x00008000u			// ... a reboot in the direct SSI reads at the USB clock: the next run leaves them out
 #define FM_MAGIC_MASK	0xFFFF0000u
-enum { FM_AT_START = 1, FM_AT_CLOCK, FM_AT_SWEEP, FM_AT_PATH, FM_AT_STRESS, FM_AT_END, FM_DIED_SYNC = 0x80 };
+enum { FM_AT_START = 1, FM_AT_CLOCK, FM_AT_SWEEP, FM_AT_PATH, FM_AT_STRESS, FM_AT_END, FM_AT_DIRECT, FM_DIED_SYNC = 0x80 };
 
 typedef struct { uint32_t addr, word; } fm_ref_t;	// a flash offset (a multiple of 4) and the word there
 
@@ -407,7 +416,8 @@ static uint32_t FM_RAM(fm_timer_cost)(void)
 
 static fm_env_t fm_env;
 static void (*fm_print)(const char *line);
-static bool fm_stop;				// a key came: end the run
+static bool fm_stop;				// a key came, or pin S moves: end the run
+static const char *fm_stop_why;		// ... which: "by a key", ...
 static char fm_line[320];
 
 static fm_table_t fm_tab;			// what was clean, for the summary (flash_verdict.h)
@@ -431,8 +441,22 @@ static void fm_service(void)
 		uint32_t n = tud_cdc_read(c, sizeof c);
 		if (!n) break;
 		for (uint32_t i = 0; i < n; i++)
-			if (c[i] != '\r' && c[i] != '\n') fm_stop = true;
+			if (c[i] != '\r' && c[i] != '\n' && !fm_stop) { fm_stop = true; fm_stop_why = "by a key"; }
 	}
+}
+
+// Before each stretch of the stress read, which drives D0-D7: does pin S
+// move (an Atari switched on since the bus was checked at the start)? Then
+// the run stops, and D0-D7 are not driven again.
+static bool fm_atari_came(void)
+{
+	uint32_t seen = 0;
+	for (absolute_time_t end = make_timeout_time_us(FM_PIN_S_US); !time_reached(end) && seen != 3; )
+		seen |= 1u << gpio_get(FM_PIN_S_GPIO);
+	if (seen != 3) return false;
+	fm_stop = true;
+	fm_stop_why = "because pin S moves (an Atari switched on?): D0-D7 are inputs again";
+	return true;
 }
 
 static uint32_t fm_ns(uint32_t cycles, uint32_t khz)
@@ -659,8 +683,10 @@ static void fm_stress_line(uint32_t ci, uint32_t khz, uint32_t dly, uint32_t m, 
 		uint32_t done = 0;
 		memset(&r, 0, sizeof r);
 		fm_at(FM_AT_STRESS, khz / 1000, 2, dly, m | (pwm ? 0x10 : 0));
+		if (fm_atari_came()) break;
 		if (pwm) fm_pwm(true);
 		for (uint32_t c = 0; c < chunks && !fm_stop && !r.timeouts; c++) {
+			if (c && fm_atari_came()) break;
 			if (m == FM_D8) fm_stress_d8(&fm_env, 2, dly, c, &r); else fm_stress_x8(&fm_env, 2, dly, c, &r);
 			done += FM_N * FM_STRESS_PASSES;
 			fm_service();
@@ -674,7 +700,8 @@ static void fm_stress_line(uint32_t ci, uint32_t khz, uint32_t dly, uint32_t m, 
 		if (r.errs) n = fm_first_bad(n, FM_X8, &r);
 		n = fm_addf(n, pwm ? "" : ";");
 	}
-	fm_addf(n, "%s\r\n", fm_stop ? " (stopped by a key)" : "");
+	if (fm_stop) clean = false;
+	fm_addf(n, "%s%s%s\r\n", fm_stop ? " (stopped " : "", fm_stop ? fm_stop_why : "", fm_stop ? ")" : "");
 	fm_out();
 	if (clean) fm_tab.stress_ok[ci][dly] |= 1u << m;
 }
@@ -737,19 +764,22 @@ static void fm_summary(void)
 // A run that a reboot ended (the watchdog: a hang, or fm_die) at one of the
 // trial clocks: the next run leaves that clock and those above it out
 // (FM_SKIP in scratch 2, until a run gets to its end), so that it can get to
-// its summary. Returns the clock, or 0.
+// its summary. At the USB clock, in the direct SSI reads ((1), or the "as
+// started" line's d8 or d32), it leaves the direct SSI reads out. Returns
+// what the next run leaves out (scratch 2), or 0.
 static uint32_t fm_note_reboot(void)
 {
-	uint32_t at = watchdog_hw->scratch[0], mhz = watchdog_hw->scratch[1] >> 16;
+	uint32_t at = watchdog_hw->scratch[0], what = watchdog_hw->scratch[1], mhz = what >> 16, st = at & 0x7f;
 	if ((at & FM_MAGIC_MASK) != FM_MAGIC) return 0;
 	watchdog_hw->scratch[0] = 0;
+	uint32_t sk = (watchdog_hw->scratch[2] & FM_MAGIC_MASK) == FM_SKIP ? watchdog_hw->scratch[2] : FM_SKIP;
 	for (uint32_t ci = 0; ci < FM_CLKS; ci++)
 		if (fm_clk[ci] == mhz) {
-			uint32_t old = watchdog_hw->scratch[2];
-			if ((old & FM_MAGIC_MASK) != FM_SKIP || (old & 0xffff) > mhz)
-				watchdog_hw->scratch[2] = FM_SKIP | mhz;
-			return mhz;
+			if (!(sk & FM_SKIP_CLK) || (sk & FM_SKIP_CLK) > mhz) sk = (sk & ~FM_SKIP_CLK) | mhz;
+			return watchdog_hw->scratch[2] = sk;
 		}
+	if (st == FM_AT_DIRECT || (st == FM_AT_SWEEP && ((what & 3) == FM_D8 || (what & 3) == FM_D32)))
+		return watchdog_hw->scratch[2] = sk | FM_SKIP_DIRECT;
 	return 0;
 }
 
@@ -758,16 +788,21 @@ bool flash_measure_last(char *s, size_t n)
 {
 	uint32_t at = watchdog_hw->scratch[0], what = watchdog_hw->scratch[1];
 	if ((at & FM_MAGIC_MASK) != FM_MAGIC) return false;
-	static const char *const stage[] = { "?", "the start", "a clock change", "the sweep", "the path", "the stress read", "the end" };
+	static const char *const stage[] = { "?", "the start", "a clock change", "the sweep", "the path", "the stress read", "the end",
+		"the direct SSI reads (1)" };
 	uint32_t skip = fm_note_reboot(), st = at & 0x7f;
-	bool reads = st >= FM_AT_SWEEP && st <= FM_AT_STRESS;
+	bool reads = (st >= FM_AT_SWEEP && st <= FM_AT_STRESS) || st == FM_AT_DIRECT;
 	int k = snprintf(s, n, "the last flash measurement ('M') was ended by a reboot: %s, in %s at clk_sys %lu MHz, divider %lu, RX delay %lu%s%s%s",
 		(at & FM_DIED_SYNC) ? "flash no longer read at the normal setup" : "the Pico hung (watchdog)",
 		stage[st < sizeof stage / sizeof stage[0] ? st : 0],
 		(unsigned long)(what >> 16), (unsigned long)(what >> 12 & 15), (unsigned long)(what >> 8 & 15),
 		reads ? ", " : "", reads ? fm_name[what & 3] : "", reads && (what & 0x10) ? " (pwm)" : "");
+	if (k > 0 && (size_t)k < n && (skip & FM_SKIP_CLK))
+		k += snprintf(s + k, n - (size_t)k, "; the next M leaves out %lu MHz and up", (unsigned long)(skip & FM_SKIP_CLK));
+	if (k > 0 && (size_t)k < n && (skip & FM_SKIP_DIRECT))
+		k += snprintf(s + k, n - (size_t)k, "; the next M leaves out the direct SSI reads");
 	if (k > 0 && (size_t)k < n)
-		snprintf(s + k, n - (size_t)k, skip ? "; the next M leaves out %lu MHz and up\r\n" : "\r\n", (unsigned long)skip);
+		snprintf(s + k, n - (size_t)k, "\r\n");
 	return true;
 }
 
@@ -784,9 +819,11 @@ void flash_measure(void (*print)(const char *line), uint32_t stress_reads)
 
 	fm_print = print;
 	fm_stop = false;
+	fm_stop_why = "";
 	memset(&fm_tab, 0, sizeof fm_tab);
 	fm_note_reboot();
-	uint32_t skip = (watchdog_hw->scratch[2] & FM_MAGIC_MASK) == FM_SKIP ? watchdog_hw->scratch[2] & 0xffff : 0;
+	uint32_t sk = (watchdog_hw->scratch[2] & FM_MAGIC_MASK) == FM_SKIP ? watchdog_hw->scratch[2] : 0;
+	uint32_t skip = sk & FM_SKIP_CLK;
 
 	snprintf(fm_line, sizeof fm_line, "A8PicoCart big carts, phase 0: flash read measurement, %lu stress reads each way per setting."
 		" clk_sys %lu MHz; SSI CTRLR0 %08lx, CTRLR1 %lu, SPI_CTRLR0 %08lx, clock divider %lu, RX sample delay %lu\r\n",
@@ -843,7 +880,13 @@ void flash_measure(void (*print)(const char *line), uint32_t stress_reads)
 
 	// (1) direct SSI reads, at the setup the test started in (the slowest)
 	works = 1u << FM_X32 | 1u << FM_X8;
-	for (uint32_t m = FM_D8; m <= FM_D32; m++) {
+	if (sk & FM_SKIP_DIRECT) {
+		snprintf(fm_line, sizeof fm_line, "(1) direct SSI reads: LEFT OUT, the last run ended in a reboot in them"
+			" (a run to its end tries them again)\r\n");
+		fm_out();
+	}
+	for (uint32_t m = FM_D8; m <= FM_D32 && !(sk & FM_SKIP_DIRECT); m++) {
+		fm_at(FM_AT_DIRECT, khz0 / 1000, div0, dly0, m);
 		fm_lat(m, div0, dly0, &r);
 		int n = snprintf(fm_line, sizeof fm_line, "(1) direct SSI read, %s frames, at %lu MHz/%lu, RX delay %lu: ", m == FM_D8 ? "8-bit" : "32-bit",
 			(unsigned long)(khz0 / 1000), (unsigned long)div0, (unsigned long)dly0);
@@ -910,15 +953,18 @@ void flash_measure(void (*print)(const char *line), uint32_t stress_reads)
 		(unsigned long)ssi_hw->baudr, (unsigned long)ssi_hw->rx_sample_dly, same ? "as before" : "NOT AS BEFORE",
 		diff ? "DIFFERENTLY NOW (was the drive written during the run? run it again)" : "as at the start");
 	fm_out();
-	if (fm_stop)
-		print("SUMMARY: none, the run was stopped by a key\r\n");
+	if (fm_stop) {
+		snprintf(fm_line, sizeof fm_line, "SUMMARY: none, the run was stopped %s\r\n", fm_stop_why);
+		fm_out();
+	}
 	else {
 		fm_tab.stress = !bus && stress_reads;
 		fm_summary();
 	}
 	hw_clear_bits(&watchdog_hw->ctrl, WATCHDOG_CTRL_ENABLE_BITS);	// (SDK 1.5.1 has no watchdog_disable)
 	watchdog_hw->scratch[0] = 0;
-	watchdog_hw->scratch[2] = 0;	// the next run tries every clock
+	if (!fm_stop)
+		watchdog_hw->scratch[2] = 0;	// a run to its end: the next run tries everything (a stopped one keeps what it left out)
 	while (tud_cdc_available()) {	// what came after the key that stopped it
 		char c[16];
 		if (!tud_cdc_read(c, sizeof c)) break;
