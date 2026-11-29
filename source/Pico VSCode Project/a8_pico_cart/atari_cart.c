@@ -486,12 +486,12 @@ static size_t read_long_name(const char *dirPath, const char *filename, char *ou
  cart is powered: the Pico starts with Remember off, the BASIC switch off,
  no drive list and the root folder, as after a power-on with Remember off,
  and never starts anything. Only the printer switch stays as it was
- (printer_kept). The record in flash is switched off at once, first thing
- in main()
+ (printer_kept; with nothing whole there, as the record had it). The record
+ in flash is switched off at once, first thing in main()
  (atari_cart_button_forget), before the Pico decides between the Atari and
- USB, so it holds whether or not the menu comes back
- (a program that never touches the cartridge, a 6502 that locked up while
- the button was down, the power switched off next): the next power-on
+ USB, so it holds whether or not the menu comes back (a program that never
+ touches the cartridge, a 6502 that locked up while the button was down,
+ the power switched off next): the next power-on
  shows the plain menu, until R switches Remember on again. Switched off by
  striking the records out (remember_strike: a page program each, about a
  millisecond, no erase). Nothing serves the Atari's bus then anyway: after
@@ -548,7 +548,12 @@ static void remember_strike(void)
 // serves anything (core 1 isn't running, nothing reads flash meanwhile)
 void atari_cart_button_forget(void)
 {
-	if (remember_start(flash_remember_sector(0), flash_remember_sector(1), true, &remember_state))
+	bool forget = remember_start(flash_remember_sector(0), flash_remember_sector(1), true, &remember_state);
+	// the printer switch outlives the button: as RAM kept it, and if RAM
+	// kept nothing whole, as the record has it, kept in RAM now, before the
+	// record is struck out (remember_restore then finds it there)
+	printer_keep_set(&printer_kept, printer_start(&printer_kept, false, &remember_state));
+	if (forget)
 		remember_strike();
 }
 
@@ -577,7 +582,8 @@ static void remember_clear(void)
 // cart's button: then nothing is as it was (Remember off, the BASIC switch
 // off, no drives, the root), and if the record has Remember on it's still
 // to be switched off (remember_forget: at CART_CMD_REMEMBER). The printer
-// switch: from the record after a power-on, else as it was (printer_start)
+// switch: from the record after a power-on, else as it was (printer_start;
+// after the button atari_cart_button_forget has kept it in RAM)
 static bool remember_restore(char *curPath, bool button, bool power_on)
 {
 	remember_clear();

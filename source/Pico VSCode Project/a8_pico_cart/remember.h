@@ -139,7 +139,10 @@ void remember_strike_page(uint8_t *page);
  * neither copied nor cleared before main()), as two words that random RAM
  * won't match. A power-on doesn't look at them (RAM may hold the last
  * session's): the switch is then as Remember's record has it, and with
- * Remember off it's on.
+ * Remember off it's on. After the cart's button with nothing whole in RAM
+ * it's what the record had: atari_cart_button_forget keeps that in RAM
+ * before it strikes the record out, so the start that follows finds it
+ * there.
  */
 #define PRINTER_KEEP_MAGIC	0x52503841u	// "A8PR"
 #define PRINTER_KEEP_ON		0x4E4F5F50u

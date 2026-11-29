@@ -509,7 +509,8 @@ if (opts.includes('drivetest') && !engine) {
    prnbutton (reset=run): the cart's button with that record: Remember is
      forgotten (the record struck out before the menu sends anything), the
      printer switch isn't: it is what RAM kept (prnkeep=), and without that
-     what the record had (off).
+     what the record had (off: main() keeps it in RAM before it strikes the
+     record out).
      R then writes a record with the printer as it is.
  rp2040js can't write flash, so the simulation stands in for the firmware's
  flash_remember_write(sector, record): it puts the record in the flash
