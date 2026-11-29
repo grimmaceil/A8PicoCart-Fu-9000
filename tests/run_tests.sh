@@ -31,9 +31,11 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_dev.c" "$FW/atr_dev.c
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_tpl.c" "$FW/atr_tpl.c" -o "$OUT/test_atr_tpl"
 "$OUT/test_atr_tpl"
 # the reset sled (what a 400/800 sees after the cart's reset button), run in a
-# small 6502 from every address of it, from the real boot ROM (rom.h)
+# small 6502 from every address of it, from the real boot ROM (rom.h): thousands
+# of cases, so only with SLED_TESTS=1 (the sled is done; run it when it or the
+# menu ROM's ResetSled changes)
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_reset_sled.c" "$FW/reset_sled.c" -o "$OUT/test_reset_sled"
-"$OUT/test_reset_sled"
+if [ "${SLED_TESTS:-0}" = 1 ]; then "$OUT/test_reset_sled"; else echo "test_reset_sled: skipped (SLED_TESTS=1 runs it)"; fi
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_basic_rom.c" "$FW/basic_rom.c" -o "$OUT/test_basic_rom"
 "$OUT/test_basic_rom"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_menu_names.c" "$FW/menu_names.c" -o "$OUT/test_menu_names"

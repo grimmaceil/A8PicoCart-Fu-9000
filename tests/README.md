@@ -62,7 +62,10 @@ file in `/BASIC-ROM` is the 400/800's BASIC (`*.rom`, then `*.bin`, then
 `*.car` without its header), the README the firmware writes there, and
 what the start-up stub reads from AW_SHOW (bit 1 the image, bit 2 the
 menu's BASIC switch).
-Of `reset_sled.c` (`test_reset_sled.c`), what a 400/800 gets after the
+Of `reset_sled.c` (`test_reset_sled.c`; built every time but run only with
+`SLED_TESTS=1 tests/run_tests.sh`, since its thousands of cases are slow and the
+sled is done: run it when `reset_sled.c` or the menu ROM's `ResetSled` changes),
+what a 400/800 gets after the
 cart's reset button: the sled built from the real boot ROM is run in a small
 6502 from every address a 6502 can come to it at ($A000 up to its code,
 every byte of the JMPs included, and the $D5xx window), and must end at the
