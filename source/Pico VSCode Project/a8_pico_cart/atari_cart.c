@@ -477,7 +477,11 @@ static size_t read_long_name(const char *dirPath, const char *filename, char *ou
  in flash is switched off at the menu's next CART_CMD_REMEMBER (it asks when
  it starts): a flash write only in a menu command, so not before the reset
  sled or while the Atari still runs its program. From then on a power-on
- shows the plain menu, until R switches Remember on again.
+ shows the plain menu, until R switches Remember on again. Switched off by
+ striking the records out (remember_strike: a page program each, about a
+ millisecond, no erase): the menu has only just started then, the cartridge
+ is off the bus while flash is written, and a 400/800's RESET in that time
+ (pressed after the button out of habit) finds no cartridge there.
 */
 #define REMEMBER_ANSWER_ON		1	// $D501 of CART_CMD_REMEMBER: Remember is on
 #define REMEMBER_ANSWER_BASIC	2	// ... the BASIC switch is on
@@ -506,6 +510,21 @@ static void remember_store(void)
 	// (if it doesn't read back, once more: the other sector has the old state)
 	if (sector >= 0 && !flash_remember_write(sector, remember_record))
 		flash_remember_write(sector, remember_record);
+}
+
+// The cart's button came with Remember on in flash: the records there are
+// struck out, the older first (remember.h). If one won't go (it still reads
+// as a record), the old way: the "off" record, with its erase
+static void remember_strike(void)
+{
+	int sectors[REMEMBER_SECTORS];
+	int n = remember_strike_plan(flash_remember_sector(0), flash_remember_sector(1), sectors);
+	remember_strike_page(remember_record);	// (in RAM: flash is programmed from it)
+	for (int i = 0; i < n; i++)
+		if (!flash_remember_strike(sectors[i], remember_record))
+			flash_remember_strike(sectors[i], remember_record);
+	if (remember_newest(flash_remember_sector(0), flash_remember_sector(1), NULL, NULL) >= 0)
+		remember_store();
 }
 
 // Something was started: with Remember on, that's what a power-on starts
@@ -2123,22 +2142,22 @@ void __not_in_flash_func(atari_cart_main)()
 		// Switching it on keeps the BASIC switch and the drive list from now
 		// on; off, the record is cleared. The first one after the cart's
 		// button, which the menu sends when it starts, also switches the
-		// record off if it was on (remember_forget; the erase and program
-		// can take longer than the menu waits before it sends the command
-		// again: the sequence number tells that it's the same one)
+		// record off if it was on (remember_forget: struck out, without an
+		// erase). R's own write, with its erase, can take longer than the
+		// menu waits before it sends the command again: the sequence number
+		// tells that it's the same one
 		else if (cmd == CART_CMD_REMEMBER)
 		{
-			bool store = remember_forget;
+			if (remember_forget)
+				remember_strike();
+			remember_forget = false;
 			if (cart_d5xx[0x00] == 1) {
 				remember_on = !remember_on;
 				if (!remember_on)
 					remember_clear();
-				store = true;
 				autostart_pending = resume_ok = false;
-			}
-			if (store)
 				remember_store();
-			remember_forget = false;
+			}
 			cart_d5xx[0x01] = (remember_on ? REMEMBER_ANSWER_ON : 0) | (basic_wanted ? REMEMBER_ANSWER_BASIC : 0) |
 				(autostart_pending ? REMEMBER_ANSWER_PENDING : 0);
 			cart_d5xx[0x02] = 0;

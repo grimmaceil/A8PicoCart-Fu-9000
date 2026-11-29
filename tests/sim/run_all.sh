@@ -74,7 +74,8 @@ if [ -f flashfs.img ] && [ -f flashfs-r.img ]; then
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=notpower reset=wd maxms=900
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-r.img rtest=folder reset=wd maxms=900
 	# the cart's button (RUN pin) forgets: Remember off, the menu's defaults,
-	# the record switched off when the menu asks (and no write if it is off)
+	# the records struck out when the menu asks, without an erase (and
+	# nothing written if it is off)
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-r.img rtest=button reset=run maxms=1500
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-r.img rtest=button reset=run maxms=1500
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=off reset=run maxms=900

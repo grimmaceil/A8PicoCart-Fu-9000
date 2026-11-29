@@ -176,6 +176,25 @@ int remember_plan(const uint8_t *s0, const uint8_t *s1, const remember_state_t *
 	return 1 - newest;
 }
 
+int remember_strike_plan(const uint8_t *s0, const uint8_t *s1, int sectors[REMEMBER_SECTORS])
+{
+	uint32_t seq;
+	int newest = newest_sector(s0, s1, &seq);
+	if (newest < 0)
+		return 0;
+	int n = 0;
+	if (record_ok(newest ? s0 : s1))
+		sectors[n++] = 1 - newest;
+	sectors[n++] = newest;
+	return n;
+}
+
+void remember_strike_page(uint8_t *page)
+{
+	memset(page, 0xFF, REMEMBER_STRIKE_SIZE);
+	page[R_MAGIC] = 0;
+}
+
 const char *remember_base(const char *path)
 {
 	const char *slash = strrchr(path, '/');

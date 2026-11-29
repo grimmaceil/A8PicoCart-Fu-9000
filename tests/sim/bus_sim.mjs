@@ -449,9 +449,11 @@ if (opts.includes('drivetest') && !engine) {
    button (reset=run, fs=flashfs-r.img): the cart's button forgets. With
      Remember on in flash (BASIC, two drives, an item in a folder) nothing
      is written before the menu asks; REMEMBER then answers off, no BASIC,
-     nothing pending, and the record written, once, is "off", in the other
-     sector with the next number; RESUME is refused, the menu is in the root
-     with no drives; R switches it on again (one more write).
+     nothing pending, and both records are struck out, the older first (a
+     page programmed over each one's first byte, no erase: neither sector
+     then holds a record); RESUME is refused, the menu is in the root with
+     no drives; R switches it on again (the one erase and write: a first
+     record, in sector 0).
    off (reset=run and reset=por): Remember off in flash: the plain menu,
      and nothing written (after the button too: it's off already).
    folder (reset=wd, fs=flashfs-r.img): the menu opens in the item's folder,
@@ -464,10 +466,13 @@ if (opts.includes('drivetest') && !engine) {
  rp2040js can't write flash, so the simulation stands in for the firmware's
  flash_remember_write(sector, record): it puts the record in the flash
  image, as erase and program would, and says it read back (the first time
- in "write": that it didn't, and the firmware must write it again).
+ in "write": that it didn't, and the firmware must write it again); and for
+ flash_remember_strike(sector, page): the page's zero bits are cleared in
+ the image, as a program without an erase would.
 */
 const rOpt = opts.find((x) => x.startsWith('rtest='));
 const rWrites = [];	// [sector, the 1536 bytes]
+const rStrikes = [];	// the sectors struck out, in order
 let rCalls = 0, rFailFirst = false;
 const R_BASE = 0xfe000, R_SECTOR = 4096, R_SIZE = 1300, R_PROGRAM = 1536;
 const crc32 = (bytes) => {
@@ -545,6 +550,14 @@ if (rOpt && !engine) {
 		return f && same(f, want) ? null : `${what}: the flash sector doesn't hold it`;
 	});
 	const noWrites = (what) => writes(0, undefined, undefined, what);
+	// the records struck out so far: these sectors, in this order, and none
+	// of them holds a record any more
+	const strikes = (sectors, what) => act(() => {
+		if (rStrikes.join(' ') !== sectors.join(' ')) return `${what}: sectors struck out: ${rStrikes.join(' ') || 'none'}, want ${sectors.join(' ') || 'none'}`;
+		for (const n of sectors)
+			if (rParse(mcu.flash.subarray(R_BASE + n * R_SECTOR, R_BASE + n * R_SECTOR + R_PROGRAM))) return `${what}: sector ${n} still holds a record`;
+		return null;
+	});
 	const activate = () => { add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff }); for (let i = 0; i < 64; i++) add(idle(i)); };
 	const LONG_SHORT = 'Long name test disk - a~k 1.atr', LONG_PATH = '/LONGNA~1.ATR';
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
@@ -610,22 +623,26 @@ if (rOpt && !engine) {
 		place(0, { basic: true, kind: K_DISKS, item: '/GAMES/DISK1.ATR', drives: ['/GAMES/DISK1.ATR', '/GAMES/DISK2.ATR'] }, 3);
 		command(0x04);	// ROOT_DIR first, as RESET in the menu sends it
 		noWrites('before the menu asks');
+		strikes([], 'before the menu asks');
 		remember(0, 0, '', 'asked after the button');
-		writes(1, 1, { seq: 4, on: false }, 'the button');
+		strikes([1, 0], 'the button');	// the older record (sector 1) first
+		noWrites('the button');
 		resume(4, 'RESUME after the button', 'Nothing remembered to start');
 		cmdN(0x09, 0); rd(0x01, 0, 'the BASIC switch is off');
 		readDir(2, 'the root');
 		entry(0, 'GAMES', 'DIR', 'entry 0');
 		remember(0, 0, '', 'asked again');
-		writes(1, 1, { seq: 4, on: false }, 'asked again');
+		strikes([1, 0], 'asked again');
+		noWrites('asked again');
 		cmdN(0x00, 0); rd(0x01, 0, 'OPEN_ITEM on the folder');
 		readDir(3, 'the folder');
 		entry(0, 'DISK1.ATR', '', 'entry 0: no drive');
 		entry(1, 'DISK2.ATR', '', 'entry 1: no drive');
 		cmdN(0x00, 2, 40000); rd(0x01, 1, 'OPEN_ITEM on a cartridge, Remember off');
-		writes(1, 1, { seq: 4, on: false }, 'a start with Remember off');
+		noWrites('a start with Remember off');
 		remember(1, 1, '', 'R: on again');
-		writes(2, 0, { seq: 5 }, 'R: on again');
+		writes(1, 0, {}, 'R: on again');	// a first record again: sector 0, number 1
+		act(() => (rStrikes.length === 2 ? null : `R: on again: ${rStrikes.length} records struck out by now, want 2`));
 	} else if (name === 'off') {
 		place(0, { on: false }, 7);
 		remember(0, 0, '', 'asked, Remember off in flash');
@@ -694,6 +711,7 @@ if (rOpt && !engine) {
 		remember(1, 3, '', 'R: on again');	// what the menu has now is kept from here
 		writes(10, 1, { basic: true, drives: [LONG_PATH] }, 'R: on again');
 	} else throw new Error(`no Remember test ${name}`);
+	if (name !== 'button') act(() => (rStrikes.length ? `records struck out (sectors ${rStrikes.join(' ')}) without the cart's button and Remember on` : null));
 	if (name !== 'cart' && name !== 'xex') for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 }
 
@@ -830,8 +848,11 @@ let menuFlag = null;
 if (mapPath) { try { menuFlag = symbolAt('cart_d5xx') - 0x20000000; } catch { menuFlag = null; } }
 const maxNanos = optNum('maxms', 400) * 1e6;	// 400ms of simulated time is plenty
 // rtest: the firmware's flash_remember_write(sector, record), done here
-let rHook = null;
-if (rOpt && mapPath) rHook = symbolAt('flash_remember_write') & ~1;
+let rHook = null, rStrikeHook = null;
+if (rOpt && mapPath) {
+	rHook = symbolAt('flash_remember_write') & ~1;
+	rStrikeHook = symbolAt('flash_remember_strike') & ~1;
+}
 let sledState = 0, mainScript = null, sledEnd = null;	// 0 not yet, 1 the sled's script runs, 2 done
 
 while (sim.clock.nanos < maxNanos) {
@@ -847,6 +868,13 @@ while (sim.clock.nanos < maxNanos) {
 			ok = 1;
 		}
 		mcu.core.registers[0] = ok;
+		mcu.core.PC = mcu.core.LR & ~1;
+	}
+	if (rStrikeHook !== null && (mcu.core.PC & ~1) === rStrikeHook) {
+		const n = mcu.core.registers[0], at = mcu.core.registers[1] - 0x20000000;
+		for (let i = 0; i < 256; i++) mcu.flash[R_BASE + n * R_SECTOR + i] &= mcu.sram[at + i];
+		rStrikes.push(n);
+		mcu.core.registers[0] = 1;
 		mcu.core.PC = mcu.core.LR & ~1;
 	}
 	const t = sim.clock.nanos;
@@ -962,7 +990,7 @@ if (!readyOnly) {
 console.log(`  cart/CCTL reads correct: ${results.readsOk / 2}/${reads}  (wrong ${results.readsBad})`);
 console.log(`  bus driven during other cycles: ${results.contention}`);
 if (actions) console.log(`  firmware state checks: ${actionsRun - results.actionsBad}/${actions} passed`);
-if (rOpt) console.log(`  Remember test "${rOpt.slice(6)}": ${rWrites.length} flash write(s)${rWrites.length ? ' to sectors ' + rWrites.map((w) => w[0]).join(' ') : ''}`);
+if (rOpt) console.log(`  Remember test "${rOpt.slice(6)}": ${rWrites.length} flash write(s)${rWrites.length ? ' to sectors ' + rWrites.map((w) => w[0]).join(' ') : ''}${rStrikes.length ? `, records struck out in sectors ${rStrikes.join(' ')}` : ''}`);
 if (rOpt && failures.length && menuFlag !== null) console.log(`  $D501 = ${mcu.sram[menuFlag + 1]}, $D502: "${[...mcu.sram.subarray(menuFlag + 2, menuFlag + 34)].map((c) => (c >= 32 && c < 127 ? String.fromCharCode(c) : '.')).join('')}"`);
 if (!engine) console.log(`  $D5DF command -> $D500 = $11 handshake: ${results.pollAnswered ? `answered after ${results.pollCycles} polls` : 'NO ANSWER'}${results.pollBad ? `, ${results.pollBad} bad polls` : ''}`);
 }
