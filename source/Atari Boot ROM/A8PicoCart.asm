@@ -287,15 +287,11 @@ pal_cols
 	mva #$42 COLOR2
 
 patch_boot	
-; the wait code goes to RAM before RESET is pointed at reset_routine, which
-; calls it: on a 400/800 RESET is an interrupt that can come at any time, and
-; after a cold start page 6 is still empty here (a RESET in the frame or two
-; that display_boot_screen takes ran reset_routine into BRKs)
-	jsr copy_wait_for_cart
 	mva #3 BOOT ; patch reset - from mapping the atari (revised) appendix 11
 	mwa #reset_routine CASINI
 	
         jsr display_boot_screen
+	jsr copy_wait_for_cart
 	jsr copy_reboot_to_selected_cart
 	jsr setup_pmg
 	jsr init_joystick
@@ -819,7 +815,6 @@ done	rts
 	.endp
 .proc	reset_routine
 	mva #3 BOOT
-	jsr copy_wait_for_cart	; (whatever is in page 6 by now)
 	lda #CART_CMD_ROOT_DIR ; tell the mcu we've done a reset
 	jsr wait_for_cart
 	rts
@@ -2413,37 +2408,25 @@ ScanPatternROM
  the cartridge's init routine, which comes before its calls of CASINI and
  DOSINI. ResetSled turns interrupts off and, from the stack page (the sled
  goes away under it), tells the cartridge to show this ROM again (any write
- to RESET_SLED_SIGNAL, $D5DB: an address nothing else writes. Not $D5DF,
- where the menu sends its commands: its wait code in RAM, if the button
- came while it waited, sends its command again every half second, and that
- isn't the sled's end) and cold starts the Atari. It copies its six bytes
- for the stack page, and copies again until they compare: a byte misread on
- the way would be run there. The firmware takes the code from here: 'S', a
- version, the code's length, then the code, which must be at $BFC0, end
- before $BFF7, and end with the six bytes.
+ to $D5DF; the menu sends its commands there, later) and cold starts the
+ Atari. The firmware takes the code from here: 'S', a version, the code's
+ length, then the code, which must be at $BFC0 and end before $BFF7.
 */
-RESET_SLED_SIGNAL = $D5DB
 	org $BFBD
-	.byte 'S', 2, ResetSledEnd-ResetSled
+	.byte 'S', 1, ResetSledEnd-ResetSled
 ResetSled
 	sei
 	ldx #$FF
 	txs
 	lda #0
 	sta NMIEN		; (the RESET key's interrupt can't be turned off)
-copy	ldx #ResetSledEnd-tramp-1
+	ldx #ResetSledEnd-tramp-1
 @	lda tramp,x
 	sta $0100,x
 	dex
 	bpl @-
-	ldx #ResetSledEnd-tramp-1
-@	lda tramp,x
-	cmp $0100,x
-	bne copy
-	dex
-	bpl @-
 	jmp $0100
-tramp	sta RESET_SLED_SIGNAL	; (run at $0100) the menu's ROM again
+tramp	sta $D5DF		; (run at $0100) the menu's ROM again
 	jmp COLDSV
 ResetSledEnd
 	.if ResetSled <> $BFC0 || ResetSledEnd > $BFF7

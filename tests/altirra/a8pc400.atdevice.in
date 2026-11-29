@@ -71,7 +71,7 @@
 // test program or the debugger. The cartridge is gone for HOLD cycles, the
 // Pico boots for BOOTC more, then the model serves what the firmware does
 // after its RUN pin: on a 400/800 the reset sled (sled_build) at $A000 and
-// $D5xx until a write to $D5DB, then the menu; on an XL/XE the menu. The
+// $D5xx until a write to $D5DF, then the menu; on an XL/XE the menu. The
 // menu is then as the firmware starts it after the button, which forgets
 // Remember: nothing chosen, no drive list, nothing to start by itself (no
 // PEND: that's only after a power-on), Remember off and the BASIC switch
@@ -1025,8 +1025,8 @@ function void cctl_read_done() {
 }
 
 function void cctl_write() {
-	if (sledon) {			// the sled's last step ($D5DB): the menu from here
-		if (ra == $DB) {
+	if (sledon) {			// the sled's last step: the menu from here
+		if (ra == $DF) {
 			menu_state();
 			phase = 4;
 			Debug.log_int("A8PC_BUTTON ", 4);
@@ -1114,9 +1114,7 @@ function int sled_build() {
 	int n;
 	int p;
 	n = rom.read_byte($1FBF);
-	if (rom.read_byte($1FBD) != $53 || rom.read_byte($1FBE) != 2 || n < 6 || n > $37)
-		return 0;
-	if (rom.read_byte($1FC0 + n - 6) != $8D || rom.read_byte($1FC0 + n - 5) != $DB || rom.read_byte($1FC0 + n - 4) != $D5)
+	if (rom.read_byte($1FBD) != $53 || rom.read_byte($1FBE) != 1 || n < 1 || n > $37)
 		return 0;
 	sled.fill(0, $EA, 8192);
 	p = $FD;
@@ -1130,11 +1128,7 @@ function int sled_build() {
 	sled.write_byte($1FF7, $4C);
 	sled.write_byte($1FF8, $C0);
 	sled.write_byte($1FF9, $BF);
-	sled.copy($1FFA, rom, $1FFA, 6);	// the ROM's flags, init and start at the code
-	sled.write_byte($1FFA, $C0);
-	sled.write_byte($1FFB, $BF);
-	sled.write_byte($1FFE, $C0);
-	sled.write_byte($1FFF, $BF);
+	sled.copy($1FFA, rom, $1FFA, 6);
 	return 1;
 }
 
@@ -1144,7 +1138,7 @@ function int sled_build() {
 // forgets everything, Remember too. SLED = @SLED@: 1, this firmware: RD5 stays low until
 // it serves, and on a 400/800 (RAS = @RAS@) with the sled's code in the boot
 // ROM it serves the reset sled at $A000 and $D5xx until the sled's code
-// writes $D5DB; else the menu. 0, the firmware before: RD5 high while it
+// writes $D5DF; else the menu. 0, the firmware before: RD5 high while it
 // boots, then the menu.
 // A8PC_BUTTON n: 1 down, 2 the sled is served, 3 the menu (no sled), 4 the
 // menu after the sled

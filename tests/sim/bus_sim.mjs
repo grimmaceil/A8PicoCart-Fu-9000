@@ -31,51 +31,11 @@
  * 400/800 bus the firmware first serves the reset sled (reset_sled.h), and
  * the menu once the 6502 writes $D5DF. So those runs start with the sled:
  * RD5 must stay low until the sled is served (not before 1ms), the sled's
- * bytes are read at $A000-$BFFF and $D5xx, other CCTL writes change nothing
- * (the menu's commands at $D5DF among them),
- * then $D5DB is written and the menu must be served within 20 bus cycles (the
+ * bytes are read at $A000-$BFFF and $D5xx, other CCTL writes change nothing,
+ * then $D5DF is written and the menu must be served within 20 bus cycles (the
  * OS's cold start reads $BFFC 26 cycles on). "sled" makes that part long, and
  * forces it: after a power-on (reset=por) it must then fail, as the firmware
  * serves the menu at once.
- *
- * The bus timing scan's sample point is kept in the Pico's RAM through a
- * reset that isn't a power-on (bus_timing.h, bus_keep_t), so the sled and
- * the menu's start are served at it, not at the starting point:
- *   keep=DELAY:LOW:PERIOD  puts such a record in RAM before the firmware
- *     starts, as an earlier scan on a machine with that pin S measurement
- *     would have left it (rp2040js starts with RAM zeroed);
- *   startdelay=N  the sample delay must be N when the sled is first served
- *     and when the menu is;
- *   scan  also checks the record the scan leaves;
- *   scan2  the scan twice, as after RESET in the menu: the second must
- *     start where the first did and choose the same delay;
- *   scanabort  the menu's echo loop stops part way (RESET during the scan):
- *     the sample point must stay as it was, and no record be left. Plain,
- *     the 6502 is in RAM afterwards. scanabort=os: it reads the cartridge as
- *     the OS's warm start does ($BFFC, $BFFD, ...) from the next bus cycle
- *     on, and then the menu's ROM and the window: every read but the very
- *     first must be right (the scan goes back to the old sample point at
- *     the first one), with no gap up to the menu's next command, which must
- *     be answered. scanabort=late: the same, leaving at a delay past the
- *     late edge; scanabort=early: leaving in the scan's warm-up.
- *   glitch=NS:PCT  a marginal sample point, as a real 800's starting point
- *     was before its first scan: in PCT% of the bus cycles the address and
- *     selects settle only NS into the cycle (tads= for the rest), so a
- *     sample point before that misreads them. Only RAM cycles and
- *     ScanLoop's own, not the cycles this script checks or its commands:
- *     the 6502 here doesn't run code, and can't send a command again.
- *     (tads= alone has such a band too, around 236 to 250 ns, but a few
- *     ns wide and elsewhere with every build: it depends on how the
- *     cart's polling of the pins happens to fall. One build's marginal
- *     tads is the next one's clean one.)
- *   marginal  (with scan and glitch=) the starting sample point misreads
- *     addresses: the cart drives some RAM cycles and misses some polls,
- *     which are counted but forgiven up to the scan's end. The scan must
- *     run to its end all the same (those misreads look like the 6502
- *     leaving for RESET), choose another point and leave its record, and
- *     from then on nothing may go wrong. With scanabort they are forgiven
- *     all through (the starting point stays): a scan really left must
- *     still be seen as left.
  *
  * Usage: node bus_sim.mjs <firmware.uf2> <xl|ras> [expect-pass|expect-fail] [map file]
  * The bootrom comes from rp2040js's demo/bootrom.ts (see README.md).
@@ -94,8 +54,6 @@ const T = optNum('period', 1e9 / 1789773);	// NTSC bus cycle, 558.7ns (PAL 564)
 const HALF = T / 2;
 const T_AH = 20;		// address hold after PHI2 falls
 const T_ADS = optNum('tads', 140);
-const GLITCH = (opts.find((x) => x.startsWith('glitch=')) || 'glitch=0:0').slice(7).split(':').map(Number);	// [ns, percent]
-const glitched = (k, c) => GLITCH[1] > 0 && (c.region === 'ram' || c.glitchy) && (Math.imul(k, 2246822519) >>> 16) % 100 < GLITCH[1];
 const CCTL_LATE = optNum('cctl', 0);	// extra ns before CCTL is valid	// address (and decoded S4/S5/CCTL) valid after PHI2 falls
 const T_MDS = 100;		// CPU write data valid after PHI2 rises
 const T_HW = 20;		// CPU write data hold after PHI2 falls
@@ -127,27 +85,6 @@ mcu.core.PC = 0x10000000;
 const resetOpt = (opts.find((x) => x.startsWith('reset=')) || 'reset=run').slice(6);
 mcu.peripherals[0x40064].readUint32 = (offset) => (offset === 8 ? (resetOpt === 'run' ? 0x10000 : 0x100) : 0);
 if (resetOpt === 'wd') mcu.peripherals[0x40058].reason = 1;
-// keep=DELAY:LOW:PERIOD: a kept scan result in RAM (bus_timing.h, bus_keep_t)
-const KEEP_MAGIC = 0x54533841;
-const keepCheck = (low, period, delay) => {
-	let c = 0x811c9dc5;
-	for (const w of [KEEP_MAGIC, low, period, delay]) c = Math.imul(c ^ w, 0x01000193) >>> 0;
-	return ~c >>> 0;
-};
-const keepOpt = opts.find((x) => x.startsWith('keep='));
-const pokeKeep = () => {
-	if (!keepOpt) return;
-	const [delay, low, period] = keepOpt.slice(5).split(':').map(Number);
-	const m = readFileSync(mapPath, 'utf8').match(/^\s+0x([0-9a-f]+)\s+bus_kept\s*$/m);
-	if (!m) throw new Error(`symbol bus_kept not in ${mapPath}`);
-	const at = parseInt(m[1], 16) - 0x20000000;
-	[KEEP_MAGIC, low, period, delay, keepCheck(low, period, delay)].forEach((w, i) => mcu.sramView.setUint32(at + 4 * i, w, true));
-};
-pokeKeep();
-const START_DELAY = optNum('startdelay', null);
-const scanAbortOpt = opts.find((x) => x === 'scanabort' || x.startsWith('scanabort='));
-const marginal = opts.includes('marginal');
-const scanTwice = opts.includes('scan2'), scanAbort = !!scanAbortOpt, scanAbortHow = scanAbort ? scanAbortOpt.slice(10) : '';
 // fs=<image>: a flash file system (tests/mkflashfs.c) at HW_FLASH_STORAGE_BASE
 const fsOpt = opts.find((x) => x.startsWith('fs='));
 if (fsOpt) mcu.flash.set(readFileSync(fsOpt.slice(3)), 1024 * 1024);
@@ -186,14 +123,13 @@ const add = (c) => script.push(c);
 // $BFC0, JMP $BFC0 at $BFF7, the ROM's cartridge vectors ----
 const SLED = (() => {
 	const len = rom[0x1fbf];
-	if (rom[0x1fbd] !== 0x53 || rom[0x1fbe] !== 2 || len < 6 || 0x1fc0 + len > 0x1ff7) return null;
+	if (rom[0x1fbd] !== 0x53 || rom[0x1fbe] !== 1 || !len || 0x1fc0 + len > 0x1ff7) return null;
 	const s = new Array(8192).fill(0xea);
 	const jmp = (at) => { s[at] = 0x4c; s[at + 1] = 0xc0; s[at + 2] = 0xbf; };
 	for (let p = 0; p + 256 < 8192; p += 256) jmp(p + 253);
 	for (let i = 0; i < len; i++) s[0x1fc0 + i] = rom[0x1fc0 + i];
 	jmp(0x1ff7);
 	for (let i = 0x1ffa; i < 0x2000; i++) s[i] = rom[i];
-	s[0x1ffa] = s[0x1ffe] = 0xc0; s[0x1ffb] = s[0x1fff] = 0xbf;	// start and init: the code
 	return s;
 })();
 const sledForced = opts.includes('sled');
@@ -218,18 +154,17 @@ if (hasSled) {
 		if (r < 4) s5(o);
 		else if (r < 5) s5((o & 0x1f00) | (0xfd + (rnd() % 3)));	// the JMPs
 		else if (r < 7) win(o & 0xff);
-		else if (r < 8) {	// a write that isn't the sled's ($D5DB): nothing changes,
-			// also at $D5DF, the menu's commands (every fourth one here)
+		else if (r < 8) {	// a write that isn't $D5DF: nothing changes
 			let a = rnd() & 0xff;
-			if (a === 0xdb || (rnd() & 3) === 0) a = 0xdf;
+			if (a === 0xdf) a = 0xde;
 			sadd({ addr: 0xd500 | a, region: 'cctl', rw: 0, data: rnd() & 0xff });
 			win(a);
 		}
 		else sadd({ addr: 0x0100 + (o & 0xff), region: 'ram', rw: r === 8 ? 0 : 1, data: rnd() & 0xff });
 	}
-	// the sled's code, from the stack page: STA $D5DB, then JMP COLDSV
+	// the sled's code, from the stack page: STA $D5DF, then JMP COLDSV
 	for (let i = 0; i < 3; i++) sadd({ addr: 0x0100 + i, region: 'ram', rw: 1 });
-	sadd({ addr: 0xd5db, region: 'cctl', rw: 0, data: 0x8d });
+	sadd({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0x8d });
 }
 const SLED_TO_MENU = 20;	// bus cycles from that write to the menu being served, at most
 // the firmware writes its bus measurement into the menu's blank credits space
@@ -514,11 +449,9 @@ if (opts.includes('drivetest') && !engine) {
    button (reset=run, fs=flashfs-r.img): the cart's button forgets. With
      Remember on in flash (BASIC, two drives, an item in a folder) nothing
      is written before the menu asks; REMEMBER then answers off, no BASIC,
-     nothing pending, and both records are struck out, the older first (a
-     page programmed over each one's first byte, no erase: neither sector
-     then holds a record); RESUME is refused, the menu is in the root with
-     no drives; R switches it on again (the one erase and write: a first
-     record, in sector 0).
+     nothing pending, and the record written, once, is "off", in the other
+     sector with the next number; RESUME is refused, the menu is in the root
+     with no drives; R switches it on again (one more write).
    off (reset=run and reset=por): Remember off in flash: the plain menu,
      and nothing written (after the button too: it's off already).
    folder (reset=wd, fs=flashfs-r.img): the menu opens in the item's folder,
@@ -531,13 +464,10 @@ if (opts.includes('drivetest') && !engine) {
  rp2040js can't write flash, so the simulation stands in for the firmware's
  flash_remember_write(sector, record): it puts the record in the flash
  image, as erase and program would, and says it read back (the first time
- in "write": that it didn't, and the firmware must write it again); and for
- flash_remember_strike(sector, page): the page's zero bits are cleared in
- the image, as a program without an erase would.
+ in "write": that it didn't, and the firmware must write it again).
 */
 const rOpt = opts.find((x) => x.startsWith('rtest='));
 const rWrites = [];	// [sector, the 1536 bytes]
-const rStrikes = [];	// the sectors struck out, in order
 let rCalls = 0, rFailFirst = false;
 const R_BASE = 0xfe000, R_SECTOR = 4096, R_SIZE = 1300, R_PROGRAM = 1536;
 const crc32 = (bytes) => {
@@ -615,14 +545,6 @@ if (rOpt && !engine) {
 		return f && same(f, want) ? null : `${what}: the flash sector doesn't hold it`;
 	});
 	const noWrites = (what) => writes(0, undefined, undefined, what);
-	// the records struck out so far: these sectors, in this order, and none
-	// of them holds a record any more
-	const strikes = (sectors, what) => act(() => {
-		if (rStrikes.join(' ') !== sectors.join(' ')) return `${what}: sectors struck out: ${rStrikes.join(' ') || 'none'}, want ${sectors.join(' ') || 'none'}`;
-		for (const n of sectors)
-			if (rParse(mcu.flash.subarray(R_BASE + n * R_SECTOR, R_BASE + n * R_SECTOR + R_PROGRAM))) return `${what}: sector ${n} still holds a record`;
-		return null;
-	});
 	const activate = () => { add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff }); for (let i = 0; i < 64; i++) add(idle(i)); };
 	const LONG_SHORT = 'Long name test disk - a~k 1.atr', LONG_PATH = '/LONGNA~1.ATR';
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
@@ -688,26 +610,22 @@ if (rOpt && !engine) {
 		place(0, { basic: true, kind: K_DISKS, item: '/GAMES/DISK1.ATR', drives: ['/GAMES/DISK1.ATR', '/GAMES/DISK2.ATR'] }, 3);
 		command(0x04);	// ROOT_DIR first, as RESET in the menu sends it
 		noWrites('before the menu asks');
-		strikes([], 'before the menu asks');
 		remember(0, 0, '', 'asked after the button');
-		strikes([1, 0], 'the button');	// the older record (sector 1) first
-		noWrites('the button');
+		writes(1, 1, { seq: 4, on: false }, 'the button');
 		resume(4, 'RESUME after the button', 'Nothing remembered to start');
 		cmdN(0x09, 0); rd(0x01, 0, 'the BASIC switch is off');
 		readDir(2, 'the root');
 		entry(0, 'GAMES', 'DIR', 'entry 0');
 		remember(0, 0, '', 'asked again');
-		strikes([1, 0], 'asked again');
-		noWrites('asked again');
+		writes(1, 1, { seq: 4, on: false }, 'asked again');
 		cmdN(0x00, 0); rd(0x01, 0, 'OPEN_ITEM on the folder');
 		readDir(3, 'the folder');
 		entry(0, 'DISK1.ATR', '', 'entry 0: no drive');
 		entry(1, 'DISK2.ATR', '', 'entry 1: no drive');
 		cmdN(0x00, 2, 40000); rd(0x01, 1, 'OPEN_ITEM on a cartridge, Remember off');
-		noWrites('a start with Remember off');
+		writes(1, 1, { seq: 4, on: false }, 'a start with Remember off');
 		remember(1, 1, '', 'R: on again');
-		writes(1, 0, {}, 'R: on again');	// a first record again: sector 0, number 1
-		act(() => (rStrikes.length === 2 ? null : `R: on again: ${rStrikes.length} records struck out by now, want 2`));
+		writes(2, 0, { seq: 5 }, 'R: on again');
 	} else if (name === 'off') {
 		place(0, { on: false }, 7);
 		remember(0, 0, '', 'asked, Remember off in flash');
@@ -776,7 +694,6 @@ if (rOpt && !engine) {
 		remember(1, 3, '', 'R: on again');	// what the menu has now is kept from here
 		writes(10, 1, { basic: true, drives: [LONG_PATH] }, 'R: on again');
 	} else throw new Error(`no Remember test ${name}`);
-	if (name !== 'button') act(() => (rStrikes.length ? `records struck out (sectors ${rStrikes.join(' ')}) without the cart's button and Remember on` : null));
 	if (name !== 'cart' && name !== 'xex') for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 }
 
@@ -808,110 +725,25 @@ for (let i = 0; i < 32; i++) cartRead(rnd() & 0x1fff);
 // scan: the menu's bus timing scan (CART_CMD_BUS_SCAN, then ScanLoop in RAM):
 // each echo write carries what the cart drove in the read before it, so a
 // bad sample point shows as a bad echo, as on the real machine
-if (opts.includes('scan') || scanTwice || scanAbort) {
-	const ramr = (n) => { for (let j = 0; j < n; j++) add({ addr: 0x0600 + (j & 0x1f), region: 'ram', rw: 1 }); };
-	const act = (fn) => add({ addr: 0x0600, region: 'ram', rw: 1, action: fn });
-	const fw = (name) => readRam32(symbolAt(name));
-	const scanMap = () => { const d5 = symbolAt('cart_d5xx') - 0x20000000; return String.fromCharCode(...mcu.sram.subarray(d5 + 0x60, d5 + 0x60 + 40)).trim(); };
-	const hasKept = /\sbus_kept\s*$/m.test(readFileSync(mapPath, 'utf8'));	// (firmware before the kept sample point has none)
-	const kept = () => { if (!hasKept) return [0, 0, 0, 0, 0]; const at = symbolAt('bus_kept') - 0x20000000; return Array.from({ length: 5 }, (_, i) => mcu.sramView.getUint32(at + 4 * i, true)); };
-	const hex = (a) => a.map((w) => w.toString(16)).join(' ');
-	const seen = {};
-	act(() => { seen.delay0 = fw('ras_sample_delay'); seen.kept0 = kept(); return null; });
-	const scanRun = (loops) => {
+if (opts.includes('scan')) {
 	command(0x30, 400);
+	const ramr = (n) => { for (let j = 0; j < n; j++) add({ addr: 0x0600 + (j & 0x1f), region: 'ram', rw: 1 }); };
 	const echo = (readAddr, region, writeAddr) => {
-		const w = { addr: writeAddr, region: 'cctl', rw: 0, data: 0, glitchy: true };
-		add({ addr: readAddr, region, rw: 1, cartread: true, capture: w, glitchy: true });
+		const w = { addr: writeAddr, region: 'cctl', rw: 0, data: 0 };
+		add({ addr: readAddr, region, rw: 1, cartread: true, capture: w });
 		ramr(3);
-		add({ addr: writeAddr, region: 'cctl', rw: 1, cartread: true, glitchy: true });	// STA abs,X's dummy read
+		add({ addr: writeAddr, region: 'cctl', rw: 1, cartread: true });	// STA abs,X's dummy read
 		add(w);
 	};
-	for (let loop = 0; loop < loops; loop++) {
+	for (let loop = 0; loop < 1460; loop++) {	// > (16384 + 32 * 16384) bus cycles
 		for (let i = 15; i >= 0; i--) {
 			ramr(3); echo(0xd5a0 + i, 'cctl', 0xd5b0 + i);
 			ramr(3); echo(0xbf00 + i, 's5', 0xd5c0 + i);
 			ramr(5);
 		}
-		ramr(3); add({ addr: 0xd5d0, region: 'cctl', rw: 1, cartread: true, glitchy: true }); ramr(5);
+		ramr(3); add({ addr: 0xd5d0, region: 'cctl', rw: 1, cartread: true }); ramr(5);
 	}
-	};
-	// the record the scan leaves in RAM for the next start after the cart's
-	// button: this measurement, the delay now in use
-	const keptNow = (what) => act(() => {
-		if (mode === 'xl') return hex(kept()) === hex(seen.kept0) ? null : `${what}: an XL/XE left a record: ${hex(kept())}`;
-		const low = fw('measured_s_low'), period = fw('measured_s_period'), delay = fw('ras_sample_delay');
-		const want = [KEEP_MAGIC, low, period, delay, keepCheck(low, period, delay)], got = kept();
-		return hex(got) === hex(want) ? null : `${what}: bus_kept is ${hex(got)}, want ${hex(want)}`;
-	});
-	const FULL = 1520;	// loops of 377 bus cycles: > (16384 + 33 * 16384 + 64), the warm-up, 32 delays, the chosen one again
-	if (scanAbort) {
-		// 3.7 delays' worth of echoes, then the 6502 is elsewhere (in RAM
-		// here) while the cart goes on to the end of its scan: the counts
-		// are of a scan cut short, and the sample point must stay
-		// (the warm-up is 16384 bus cycles from the command, then 16384 per
-		// delay; the 13th delay is the first past the late edge here)
-		const upTo = { '': 4.7, os: 4.7, late: 14.5, early: 0.2 }[scanAbortHow];
-		if (upTo === undefined) throw new Error(`no scanabort=${scanAbortHow}`);
-		scanRun(Math.floor((16384 * upTo - 400) / 377));
-		if (scanAbortHow) {
-			// RESET: the OS's look for a diagnostic cartridge (LDA $BFFC, INC
-			// $BFFC, LDA $BFFC, LDA $BFFD), then more of the ROM and the
-			// window, with RAM cycles between as code in ROM has
-			const osRead = (off, checked) => add(checked ? { addr: 0xa000 | off, region: 's5', rw: 1, expect: rom[off], what: `OS read $${(0xa000 | off).toString(16)} after leaving the scan` }
-				: { addr: 0xa000 | off, region: 's5', rw: 1, cartread: true });
-			osRead(0x1ffc, false);	// (at the delay the scan had got to)
-			ramr(2);
-			osRead(0x1ffc, true); ramr(1);
-			osRead(0x1ffc, true); ramr(3);
-			osRead(0x1ffd, true); ramr(2);
-			osRead(0x1ffe, true); osRead(0x1fff, true);
-			for (let i = 0; i < 400; i++) {
-				const r = rnd() % 4;
-				if (r < 2) cartRead(rnd() & 0x1fff);
-				else if (r < 3) add({ addr: 0xd5dd, region: 'cctl', rw: 1, cartread: true });
-				else ramr(1 + (rnd() & 3));
-			}
-			for (let i = 0; i < 2000; i++) add(idle(i));
-			for (let i = 0; i < 64; i++) cartRead(rnd() & 0x1fff);
-		} else
-			for (let i = 0; i < 4 * 16384; i++) add(idle(i));
-		if (scanAbortHow) command(0x04);	// the menu, started again: its RESET routine's ROOT_DIR
-		act(() => {
-			const d = fw('ras_sample_delay'), map = scanMap();
-			if (d !== seen.delay0) return `after a scan cut short the sample delay is ${d}, was ${seen.delay0} (map "${map}")`;
-			if (map.includes('*')) return `a scan cut short chose a delay: "${map}"`;
-			if (hex(kept()) !== hex(seen.kept0)) return `a scan cut short left a record: ${hex(kept())}`;
-			return null;
-		});
-		// ... and the menu, started again, is served as before
-		if (!scanAbortHow) command(0x04);
-		command(0x01);
-	} else {
-		scanRun(FULL);
-		add({ addr: 0xd5d0, region: 'cctl', rw: 1, expect: 0xa5, what: 'scan done ($D5D0 = $A5)' });
-		act(() => { seen.delay1 = fw('ras_sample_delay'); seen.map1 = scanMap(); return mode === 'xl' || seen.map1.includes('*') ? null : `the scan chose nothing: "${seen.map1}"`; });
-		if (marginal) act(() => {
-			forgive();
-			if (!forgiven.contention) return `not a marginal start: no RAM cycle driven before the scan's end`;
-			return seen.delay1 !== seen.delay0 ? null : `the scan left the marginal starting point (${seen.delay0}) in use: "${seen.map1}"`;
-		});
-		keptNow('after the scan');
-		if (scanTwice) {
-			// RESET in the menu: its RESET routine's ROOT_DIR, then the scan again
-			for (let i = 0; i < 32; i++) cartRead(rnd() & 0x1fff);
-			command(0x04);
-			scanRun(FULL);
-			add({ addr: 0xd5d0, region: 'cctl', rw: 1, expect: 0xa5, what: 'second scan done ($D5D0 = $A5)' });
-			act(() => {
-				const d = fw('ras_sample_delay'), map = scanMap();
-				if (d !== seen.delay1) return `the second scan chose ${d}, the first ${seen.delay1} ("${seen.map1}", then "${map}")`;
-				if (map.split(' ')[0] !== seen.map1.split(' ')[0]) return `the second scan started at ${map.split(' ')[0]}, the first at ${seen.map1.split(' ')[0]}`;
-				return null;
-			});
-			keptNow('after the second scan');
-		}
-	}
+	add({ addr: 0xd5d0, region: 'cctl', rw: 1, expect: 0xa5, what: 'scan done ($D5D0 = $A5)' });
 	for (let i = 0; i < 32; i++) cartRead(rnd() & 0x1fff);
 }
 // badcmd: ACTIVATE_CART ($FF) with no cart chosen and no NO_CART before it,
@@ -948,7 +780,7 @@ function busInputs(t) {
 	const cur = cycleAt(k), prev = cycleAt(k - 1);
 	let v;
 	if (ph < T_AH) v = (prev.addr & ADDR_MASK) | selects(prev);
-	else if (ph < (glitched(k, cur) ? GLITCH[0] : T_ADS)) v = garbage(k, ph) & (ADDR_MASK | SELECT_MASK);
+	else if (ph < T_ADS) v = garbage(k, ph) & (ADDR_MASK | SELECT_MASK);
 	else v = (cur.addr & ADDR_MASK) | selects(cur);
 	// cctl=ns: CCTL settles this much later than the address (on the 800 it
 	// comes through the personality board's 74LS138 after the 74LS42's S6);
@@ -985,13 +817,6 @@ const driven = () => {
 const results = { readsOk: 0, readsBad: 0, contention: 0, pollAnswered: false, pollBad: 0, pollCycles: 0, actionsBad: 0 };
 const failures = [];
 const fail = (msg) => { if (failures.length < 12) failures.push(msg); };
-// marginal: what a starting sample point that misreads addresses does
-const forgiven = { contention: 0, pollBad: 0 };
-const forgive = () => {
-	forgiven.contention += results.contention; forgiven.pollBad += results.pollBad;
-	results.contention = results.pollBad = 0;
-	for (let i = failures.length - 1; i >= 0; i--) if (/cart drives the bus|poll \$d500 after ready/.test(failures[i])) failures.splice(i, 1);
-};
 const pollDone = new Set();	// poll groups answered with $11
 
 const END_SLACK = 50;
@@ -1005,18 +830,9 @@ let menuFlag = null;
 if (mapPath) { try { menuFlag = symbolAt('cart_d5xx') - 0x20000000; } catch { menuFlag = null; } }
 const maxNanos = optNum('maxms', 400) * 1e6;	// 400ms of simulated time is plenty
 // rtest: the firmware's flash_remember_write(sector, record), done here
-let rHook = null, rStrikeHook = null;
-if (rOpt && mapPath) {
-	rHook = symbolAt('flash_remember_write') & ~1;
-	rStrikeHook = symbolAt('flash_remember_strike') & ~1;
-}
+let rHook = null;
+if (rOpt && mapPath) rHook = symbolAt('flash_remember_write') & ~1;
 let sledState = 0, mainScript = null, sledEnd = null;	// 0 not yet, 1 the sled's script runs, 2 done
-let startDelayOk = true;
-const checkStartDelay = (what) => {
-	if (START_DELAY === null) return;
-	const d = readRam32(symbolAt('ras_sample_delay'));
-	if (d !== START_DELAY) { startDelayOk = false; fail(`sample delay ${d} when ${what} is first served, want ${START_DELAY}`); }
-};
 
 while (sim.clock.nanos < maxNanos) {
 	if (rHook !== null && (mcu.core.PC & ~1) === rHook) {
@@ -1033,13 +849,6 @@ while (sim.clock.nanos < maxNanos) {
 		mcu.core.registers[0] = ok;
 		mcu.core.PC = mcu.core.LR & ~1;
 	}
-	if (rStrikeHook !== null && (mcu.core.PC & ~1) === rStrikeHook) {
-		const n = mcu.core.registers[0], at = mcu.core.registers[1] - 0x20000000;
-		for (let i = 0; i < 256; i++) mcu.flash[R_BASE + n * R_SECTOR + i] &= mcu.sram[at + i];
-		rStrikes.push(n);
-		mcu.core.registers[0] = 1;
-		mcu.core.PC = mcu.core.LR & ~1;
-	}
 	const t = sim.clock.nanos;
 	applyInputs(busInputs(t));
 	const rd5High = mcu.gpio[RD5].outputEnable && mcu.gpio[RD5].outputValue;
@@ -1052,7 +861,6 @@ while (sim.clock.nanos < maxNanos) {
 	// the reset sled first: from RD5's rise to the write to $D5DF
 	if (hasSled && sledState === 0 && rd5High) {
 		sledState = 1;
-		checkStartDelay('the sled');
 		mainScript = script;
 		script = sledScript;
 		kStart = Math.floor(t / T) + 2;
@@ -1066,7 +874,6 @@ while (sim.clock.nanos < maxNanos) {
 	}
 	if (sledState !== 1 && kStart === Infinity && rd5High && (menuFlag === null || mcu.sram[menuFlag] === 0x11)) {
 		readyAt = t;
-		checkStartDelay('the menu');
 		if (readyOnly) break;
 		kStart = Math.floor(t / T) + 20;
 		nextCheck = { k: kStart, stage: 0 };
@@ -1130,7 +937,6 @@ while (sim.clock.nanos < maxNanos) {
 }
 
 if (sledState === 1) script = mainScript;	// (the sled's script never ended)
-if (marginal && scanAbort) forgive();
 const all = hasSled ? [...sledScript, ...script] : script;
 const reads = all.filter((c) => c.expect !== undefined).length;
 const groups = new Set(script.filter((c) => c.poll !== undefined).map((c) => c.group ?? 0));
@@ -1143,7 +949,7 @@ if (hasSled) {
 	else if (gap === null || gap > SLED_TO_MENU) { sledOk = false; fail(`menu served ${gap === null ? 'never' : gap.toFixed(1) + ' bus cycles'} after the sled's write to $D5DF, want within ${SLED_TO_MENU}`); }
 	if (rd5At !== null && rd5At < 1e6 && !sledForced) { sledOk = false; fail(`RD5 high at ${(rd5At / 1e6).toFixed(3)}ms after the RUN pin, before the cart could serve`); }
 }
-const timingOk = sledOk && startDelayOk && readyAt !== null && readyAt <= READY_BY && rd5At !== null && rd5At <= RD5_BY && rd5Drops === 0;
+const timingOk = sledOk && readyAt !== null && readyAt <= READY_BY && rd5At !== null && rd5At <= RD5_BY && rd5Drops === 0;
 if (readyAt !== null && readyAt > READY_BY) fail(`menu served at ${(readyAt / 1e6).toFixed(2)}ms, want by ${READY_BY / 1e6}ms`);
 if (rd5At !== null && rd5At > RD5_BY) fail(`RD5 high at ${(rd5At / 1e6).toFixed(2)}ms, want by ${RD5_BY / 1e6}ms`);
 const ok = timingOk && (readyOnly || (results.readsBad === 0 && results.contention === 0 && results.actionsBad === 0 && actionsRun === actions && (engine || results.pollAnswered) && results.pollBad === 0 && results.readsOk === 2 * reads));
@@ -1155,9 +961,8 @@ if (hasSled) console.log(`  reset sled: ${sledScript.filter((c) => c.expect !== 
 if (!readyOnly) {
 console.log(`  cart/CCTL reads correct: ${results.readsOk / 2}/${reads}  (wrong ${results.readsBad})`);
 console.log(`  bus driven during other cycles: ${results.contention}`);
-if (marginal) console.log(`  marginal start, forgiven ${scanAbort ? 'all through' : "up to the scan's end"}: bus driven during ${forgiven.contention} other cycles, ${forgiven.pollBad} bad polls`);
 if (actions) console.log(`  firmware state checks: ${actionsRun - results.actionsBad}/${actions} passed`);
-if (rOpt) console.log(`  Remember test "${rOpt.slice(6)}": ${rWrites.length} flash write(s)${rWrites.length ? ' to sectors ' + rWrites.map((w) => w[0]).join(' ') : ''}${rStrikes.length ? `, records struck out in sectors ${rStrikes.join(' ')}` : ''}`);
+if (rOpt) console.log(`  Remember test "${rOpt.slice(6)}": ${rWrites.length} flash write(s)${rWrites.length ? ' to sectors ' + rWrites.map((w) => w[0]).join(' ') : ''}`);
 if (rOpt && failures.length && menuFlag !== null) console.log(`  $D501 = ${mcu.sram[menuFlag + 1]}, $D502: "${[...mcu.sram.subarray(menuFlag + 2, menuFlag + 34)].map((c) => (c >= 32 && c < 127 ? String.fromCharCode(c) : '.')).join('')}"`);
 if (!engine) console.log(`  $D5DF command -> $D500 = $11 handshake: ${results.pollAnswered ? `answered after ${results.pollCycles} polls` : 'NO ANSWER'}${results.pollBad ? `, ${results.pollBad} bad polls` : ''}`);
 }
@@ -1165,12 +970,10 @@ if (symbols.boot_rom !== undefined && !engine) {
 	const b = symbols.boot_rom - 0x20000000, toAscii = (c) => String.fromCharCode(c < 0x40 ? c + 0x20 : c < 0x60 ? c - 0x40 : c);
 	console.log(`  menu credits line: "${[...mcu.sram.subarray(b + BANNER_GAP[0], b + BANNER_GAP[1] + 18)].map(toAscii).join('')}"`);
 }
-if ((opts.includes('scan') || scanTwice || scanAbort) && mapPath) {
+if (opts.includes('scan') && mapPath) {
 	const d5 = symbolAt('cart_d5xx') - 0x20000000, ok = symbolAt('scan_ok') - 0x20000000;
 	console.log(`  scan map: "${String.fromCharCode(...mcu.sram.subarray(d5 + 0x60, d5 + 0x60 + 40))}"`);
 	console.log(`  good echoes per delay: ${Array.from({ length: 32 }, (_, i) => mcu.sramView.getUint32(ok + 4 * i, true)).join(' ')}`);
-	// (a count of the scan's own: how often an access that isn't ScanLoop's took it back to the old sample point)
-	if (/\sscan_suspects\s*$/m.test(readFileSync(mapPath, 'utf8'))) console.log(`  accesses that weren't the scan loop's: ${readRam32(symbolAt('scan_suspects'))}`);
 }
 for (const f of failures) console.log('    ' + f);
 console.log(`  => ${ok ? 'PASS' : 'FAIL'}`);

@@ -38,13 +38,6 @@
  * Remember off and nothing remembered, whatever the record says
  * (remember_start), and the record is switched off at the menu's next
  * REMEMBER command (a flash write only in a menu command: atari_cart.c).
- * Switched off without an erase: the records there are struck out, each by
- * programming a zero over its first byte (flash bits only go from 1 to 0
- * without an erase, and one byte is enough: no "A8RM", no record), the
- * older one first. With no valid record Remember is off. A page program
- * takes about a millisecond, a sector erase 50 to 400: the menu sends this
- * command as it starts, with the cartridge off the bus for as long as the
- * write takes, and a RESET on a 400/800 in that time finds no cartridge.
  */
 
 #ifndef __REMEMBER_H__
@@ -112,17 +105,6 @@ bool remember_start(const uint8_t *s0, const uint8_t *s1, bool button, remember_
 // or -1 if nothing is to be written: want is the state already there, or
 // can't be a record.
 int remember_plan(const uint8_t *s0, const uint8_t *s1, const remember_state_t *want, uint8_t *out);
-
-// Striking the records out (the cart's button, with Remember on in flash):
-// the sectors that hold a valid record, the older first, in sectors; returns
-// how many (0-2). Power lost between the two leaves the newest: still on, as
-// if the button hadn't been pressed.
-int remember_strike_plan(const uint8_t *s0, const uint8_t *s1, int sectors[REMEMBER_SECTORS]);
-
-// What to program at a sector's start to strike its record out: one flash
-// page, all $FF (which changes nothing) but a zero for the first byte.
-#define REMEMBER_STRIKE_SIZE	256
-void remember_strike_page(uint8_t *page);
 
 // Where the name starts in a path: after its last '/'.
 const char *remember_base(const char *path);

@@ -21,31 +21,6 @@ static void flash_erase_all(void)
 	erases[0] = erases[1] = 0;
 }
 
-// as the firmware's strike: program a page over the sector's start, no
-// erase (bits only go from 1 to 0)
-static void flash_strike(int sector, const uint8_t *page)
-{
-	for (int i = 0; i < REMEMBER_STRIKE_SIZE; i++)
-		flash[sector][i] &= page[i];
-}
-
-// the firmware's forgetting after the cart's button: the records struck out,
-// the older first; stop_after: power lost after that many (-1: none).
-// Returns the sectors struck, in order, as a number: 0 none, 1 "0", 2 "1",
-// 12 "0 then 1", 21 "1 then 0"
-static int strike(int stop_after)
-{
-	int sectors[REMEMBER_SECTORS], order = 0;
-	uint8_t page[REMEMBER_STRIKE_SIZE];
-	int n = remember_strike_plan(flash[0], flash[1], sectors);
-	remember_strike_page(page);
-	for (int i = 0; i < n && i != stop_after; i++) {
-		flash_strike(sectors[i], page);
-		order = order * 10 + sectors[i] + 1;
-	}
-	return order;
-}
-
 // as the firmware's write: erase the sector, program the record's pages;
 // cut: only the first cut bytes get programmed (power lost), -1 = all
 static void flash_write(int sector, const uint8_t *record, int cut)
@@ -457,55 +432,6 @@ int main(void)
 	CHECK(remember_start(flash[0], flash[1], true, &got) && same_state(&got, &off));
 	CHECK(store(&got) == 1);
 	CHECK(remember_newest(flash[0], flash[1], &s, &seq) == 1 && seq == 2 && same_state(&s, &off));
-
-	// ---- the forgetting itself: the records struck out, no erase ----
-	uint8_t page[REMEMBER_STRIKE_SIZE];
-	remember_strike_page(page);
-	int zeros = 0;
-	for (int i = 0; i < REMEMBER_STRIKE_SIZE; i++)
-		zeros += page[i] != 0xFF;
-	CHECK(zeros == 1 && page[0] == 0);	// one byte programmed, the rest left as it is
-	// two records, the newer in sector 1: the older struck first, then no
-	// record at all, which is "off"; nothing erased
-	flash_erase_all();
-	CHECK(store(&cart) == 0 && store(&full) == 1);
-	CHECK(strike(-1) == 12);
-	CHECK(remember_newest(flash[0], flash[1], &s, &seq) == -1 && same_state(&s, &off));
-	CHECK(erases[0] == 1 && erases[1] == 1);
-	CHECK(!remember_start(flash[0], flash[1], false, &got) && same_state(&got, &off));
-	CHECK(!remember_start(flash[0], flash[1], true, &got) && same_state(&got, &off));
-	CHECK(strike(-1) == 0);		// nothing left to strike
-	// the rest of each sector is as it was (only the first byte changed)
-	uint8_t record[REMEMBER_PROGRAM_SIZE];
-	CHECK(remember_encode(&full, 2, record));
-	CHECK(flash[1][0] == 0 && memcmp(flash[1] + 1, record + 1, REMEMBER_PROGRAM_SIZE - 1) == 0);
-	// R after that: a first record again, in sector 0 (erased for it)
-	CHECK(store(&on) == 0 && erases[0] == 2);
-	CHECK(remember_newest(flash[0], flash[1], &s, &seq) == 0 && seq == 1 && same_state(&s, &on));
-	// the newer in sector 0: sector 1's first
-	CHECK(store(&full) == 1 && store(&cart) == 0);
-	CHECK(strike(-1) == 21);
-	CHECK(remember_newest(flash[0], flash[1], NULL, NULL) == -1);
-	// power lost after the first strike: the newest record is still there
-	flash_erase_all();
-	CHECK(store(&cart) == 0 && store(&full) == 1);
-	CHECK(strike(1) == 1);
-	CHECK(remember_newest(flash[0], flash[1], &s, &seq) == 1 && seq == 2 && same_state(&s, &full));
-	// ... and the button again finishes it
-	CHECK(strike(-1) == 2);
-	CHECK(remember_newest(flash[0], flash[1], NULL, NULL) == -1);
-	// one record only; one record and a sector cut short
-	flash_erase_all();
-	CHECK(store(&on) == 0);
-	CHECK(strike(-1) == 1 && remember_newest(flash[0], flash[1], NULL, NULL) == -1);
-	flash_erase_all();
-	CHECK(store(&cart) == 0);
-	CHECK(remember_encode(&full, 2, record));
-	flash_write(1, record, 700);
-	CHECK(strike(-1) == 1 && remember_newest(flash[0], flash[1], NULL, NULL) == -1);
-	// nothing in flash: nothing to strike
-	flash_erase_all();
-	CHECK(strike(-1) == 0);
 
 	printf("test_remember: %s\n", fails ? "FAILED" : "all passed");
 	return fails != 0;
