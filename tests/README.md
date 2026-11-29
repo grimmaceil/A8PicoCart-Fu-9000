@@ -96,10 +96,15 @@ is good, a marginal sample point only when nothing is good (then the
 latest one), stop when nothing is clean or the path leaves under 180ns;
 the margin is the next two clocks clean at the same RX delay (266 and 280
 MHz are never the operating point); a failed stress read counts only when
-it ran; the RX delay is the middle of the widest clean run (the lower of
-two as wide); divider 4 doesn't count. Changing any of these rules makes
-the test fail (checked by changing the header: the rating's order, the
-same-delay margin, the stress read, the latest sample point).
+it ran; the RX delay at a clock is the clean one with the most clean clock
+steps above it, of several as good the middle one (the upper of two), a
+gap in the clean delays changing nothing, and a clean delay that moves up
+with the clock (200 and 216 MHz at 1-2, 232 and 250 at 2-3, 266 and 280
+at 3) gives rank 1 at 200 MHz, delay 2, three steps, where the middle of
+the widest run gave STOP; divider 4 doesn't count. Changing any of these
+rules makes the test fail (checked by changing the header: the rating's
+order, the same-delay margin, the stress read, the latest sample point,
+the steps above left out of the delay's choice, the lower of two).
 
 ## Bus simulation: `sim/run_all.sh`
 
@@ -224,24 +229,35 @@ interrupts off; the SSI (CTRLR0, CTRLR1, SPI_CTRLR0, divider, RX delay),
 going on; D0-D7 the only pins driven, from the SIO and the PWM, and only
 with nothing plugged in; for a refused run, no SSI access at all; a flash
 set up again only when the model made it leave its mode; after a run to
-its end, no clock left out for the next.
+its end, nothing left out for the next; after a stopped run, what the last
+one left out kept.
 
-The 14 runs: all clean (engine A); direct 8-bit reads giving no answer or
-the wrong bytes (engine B); errors over a flash clock of 110 MHz (stop);
-errors only while D0-D7 switch, which only the stress read finds (stop);
-the chip leaving its continuous read mode over 130 MHz (set up again, the
-run goes on) and staying out (the watchdog reboots the Pico; `?` afterwards
-says where, and leaves the clock for the next run, watchdog scratch 2);
-a run after such a reboot at 266 MHz (266 and 280 left out, the summary
-reached); the bus with an Atari that is on (refused), one that is off (no
-stress read), and parts on the Pico's board on GPIO 24 and 25 (the stress
-read runs); a key (stopped, no summary) and a CR alone (the run goes on);
-and `F`, with its reference in `cart_ram`.
+The 19 runs: all clean (engine A); a clean RX delay that moves up with the
+clock (1-2 below 232 MHz, 2-3 from 232, 3 from 266: the summary's `200 MHz
+d1-2: d2 ... +3`, and engine A at 250 MHz, RX delay 3, two steps, marginal
+by the model's times, where the middle of the widest run said STOP); direct
+8-bit reads giving no answer or the wrong bytes (engine B); errors over a
+flash clock of 110 MHz (stop); errors only while D0-D7 switch, which only
+the stress read finds (stop); the chip leaving its continuous read mode
+over 130 MHz (set up again, the run goes on) and staying out (the watchdog
+reboots the Pico; `?` afterwards says where, and leaves the clock for the
+next run, watchdog scratch 2); a run after such a reboot at 266 MHz (266
+and 280 left out, the summary reached); direct 8-bit reads that leave the
+chip out of its mode for good (a reboot in `(1)` at the USB clock: `?`
+names the direct reads, and the next run leaves them out, scratch 2 bit
+15), and a run after that (`(1)` left out, engine B); a run stopped by a
+key after a reboot at 266 MHz (the skip kept); the bus with an Atari that
+is on (refused), one that is off (no stress read), parts on the Pico's
+board on GPIO 24 and 25 (the stress read runs), and an Atari switched on at
+the first divider-2 setting (pin S moves before the stress read: the run
+stops, D0-D7 never driven); a key (stopped, no summary) and a CR alone (the
+run goes on); and `F`, with its reference in `cart_ram`.
 
 `node sim/usb_sim.mjs <uf2> <map>` takes `cmd=M|F`,
-`bus=free|board|connected|powered`, `d8=ok|none|garbage`, `maxmhz=`,
-`dly2=A,B` (the RX delays that read right at divider 2), `noise=`,
-`desync=`, `stuck`, `skip=MHZ`, `key=N[:cr]`, `reads=` (stress reads each way per
+`bus=free|board|connected|powered|later`, `d8=ok|none|garbage|desync`,
+`maxmhz=`, `dly2=A,B` (the RX delays that read right at divider 2) or
+`dly2=A,B/232:B,C/266:C` (from clk_sys 232 MHz B and C, from 266 MHz C),
+`noise=`, `desync=`, `stuck`, `skip=MHZ|direct`, `key=N[:cr]`, `reads=` (stress reads each way per
 setting, 16384 by default), `xfer=` (cycles a transfer takes besides its
 clocks), and `want=REGEX` / `not=REGEX` on the report. What it can't show:
 anything about the real flash chip or SSI. Its times are the model's, and
@@ -256,7 +272,8 @@ setup and reads flash at trial settings from RAM; a call or a literal into
 flash there would hang the Pico or run garbage (USB `F` once did,
 docs/400-800-PORT.md's test log, `370fd65`). In the build's disassembly,
 every `fm_*` function in RAM, and the 14 that must be there, may call only
-RAM (`bl`), call through a register only in `fm_leave` (the boot ROM and
+RAM (`bl`, and not through a linker veneer, which may jump on to flash),
+call through a register only in `fm_leave` (the boot ROM and
 boot2's RAM copy), and hold no flash address but the uncached window's
 base. The control: `fm_sweep_line`, flash code, must fail the same check.
 
