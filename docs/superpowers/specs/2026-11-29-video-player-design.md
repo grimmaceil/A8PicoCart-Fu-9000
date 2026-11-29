@@ -171,9 +171,12 @@ pixels a byte, high nibble first; the picture is the middle 75 pixels of
 80. Display list: 3 x $70, $4F $A000, 101 x $0F, $4F $B000, 89 x $0F, $41
 $BE10 (202 bytes).
 
-The four players, quad width, GRAFPx = $FF and PCOLRx = 0, cover the left
-and right borders: on hue lines COLBK holds a brightness, and the border
-(which shows COLBK) would stripe. To be checked in Altirra.
+Players, quad width, GRAFPx = $FF and PCOLRx = 0, over the playfield
+(PRIOR's low bits), cover the left and right borders and the picture's
+margin columns (0-1 and 77-79): on hue lines COLBK holds a brightness, so
+the border (which shows COLBK) and a hue-0 pixel would stripe. COLBK's
+brightness uses even luminances only (0-14), as colour registers do. To
+be checked in Altirra.
 
 ### The player (6502, `source/Atari Boot ROM/vplayer.asm`)
 
