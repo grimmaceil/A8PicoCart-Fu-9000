@@ -60,6 +60,11 @@ if [ -f flashfs.img ]; then
 	echo "### names and drives: short and whole names, the drive list, mounting it (flashfs.img)"
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img drivetest maxms=900
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img drivetest maxms=900
+	# ... then ATR mode: the firmware's patch of the trap, pprn $FF with the
+	# printer off, $40 with it on
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img drivetest activate=off maxms=900
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img drivetest activate=off maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img drivetest activate=on maxms=900
 fi
 if [ -f flashfs.img ] && [ -f flashfs-r.img ]; then
 	echo "### Remember: a record in flash; what a power-on starts; the button forgets; what is written (flashfs.img, flashfs-r.img)"

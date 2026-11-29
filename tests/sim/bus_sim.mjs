@@ -356,6 +356,13 @@ if (dirOpt && !engine) {
  firmware's RAM). Then the BASIC switch (BASIC, $09: $D500 = 1 switches it
  over, 0 asks; kept through directory reads), and X=Boot (NO_CART, $FE):
  the cart answers 3 (ATR mode follows) with no drive mounted.
+ activate=on|off: then the printer switch so, RETURN on SHORT.ATR (the one
+ image as D1:) and ACTIVATE_CART ($FF): ATR mode, where the firmware
+ patches the trap's operands in atr_win before core 1 serves it
+ (atr400_run). pdrv must be 1, and pprn $40 with the printer on, $FF with
+ it off. rp2040js has no core 1, so this reads atr_win in the Pico's RAM
+ (the offsets from the boot ROM's routines' table, as the firmware takes
+ them), and nothing serves the bus after ACTIVATE.
 */
 const LONG_NAME = 'Long name test disk - a name over 31 characters - Disk 1.atr';
 if (opts.includes('drivetest') && !engine) {
@@ -460,6 +467,26 @@ if (opts.includes('drivetest') && !engine) {
 	rd(0x01, 3, 'NO_CART, printer on again: ATR mode follows');
 	mounted([]);
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+	const actOpt = (opts.find((x) => x.startsWith('activate=')) || '').slice(9);
+	if (actOpt) {
+		if (actOpt !== 'on' && actOpt !== 'off') throw new Error('activate=on|off');
+		if (actOpt === 'off') printer(1, 0, 'PRINTER switched over: off, for ATR mode');
+		mount(4, ['/SHORT.ATR'], 'the image for ATR mode');
+		add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff });	// ACTIVATE_CART: the menu is gone
+		for (let i = 0; i < 20000; i++) add({ addr: 0x0600, region: 'ram', rw: 1 });
+		add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
+			const rom = symbolAt('boot_rom') - 0x20000000, win = symbolAt('atr_win') - 0x20000000;
+			const pdrv = mcu.sram[rom + 0x1d04], pprn = mcu.sram[rom + 0x1d05];	// (ATR_TPL_ROM_OFFSET; atr_tpl.h)
+			const h = (v) => '$' + v.toString(16).toUpperCase().padStart(2, '0');
+			// the ROM's own window: CMP #$40 at pprn, CMP #1 at pdrv (the offsets are right)
+			if (mcu.sram[rom + 0x1e00 + pprn - 1] !== 0xc9 || mcu.sram[rom + 0x1e00 + pprn] !== 0x40 || mcu.sram[rom + 0x1e00 + pdrv - 1] !== 0xc9)
+				return `the boot ROM's window has no CMP at pprn (${h(pprn)}) or pdrv (${h(pdrv)})`;
+			const want = actOpt === 'on' ? 0x40 : 0xff;
+			if (mcu.sram[win + pprn] !== want) return `ATR mode, printer ${actOpt}: pprn's operand ($D5${h(pprn).slice(1)}) is ${h(mcu.sram[win + pprn])}, want ${h(want)}`;
+			if (mcu.sram[win + pdrv] !== 1) return `ATR mode: pdrv's operand ($D5${h(pdrv).slice(1)}) is ${h(mcu.sram[win + pdrv])}, want $01`;
+			return null;
+		} });
+	}
 }
 
 /*
