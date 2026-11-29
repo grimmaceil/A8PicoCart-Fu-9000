@@ -4,8 +4,10 @@
  * in a small 6502 from every address a 6502 can come to it at, at $A000-$BFFF
  * and through the $D5xx window. Each run must end at the OS's cold start with
  * interrupts off, having told the cartridge to show the menu's ROM (a write
- * to $D5DF) from RAM, and not read the cartridge after that: the test swaps
- * the menu's ROM in at that write, as the firmware does.
+ * to $D5DB) from RAM, and not read the cartridge after that: the test swaps
+ * the menu's ROM in at that write, as the firmware does. And with one byte
+ * of the six it copies to RAM misread on the way, at each read of them in
+ * turn, it must still get there, with the right six bytes in RAM.
  */
 #include <stdio.h>
 #include <string.h>
@@ -18,13 +20,17 @@ static int fails = 0, cases = 0;
 
 #define COLDSV	0xE477
 #define NMIEN	0xD40E
-#define SIGNAL	0xD5DF
+#define SIGNAL	(0xD500 | RESET_SLED_SIGNAL)
 
 // ---- the machine: 64K of RAM, the cartridge at $A000-$BFFF and $D500-$D5FF ----
 static uint8_t mem[65536], sled[RESET_SLED_SIZE];
 static bool menu;		// the cartridge shows the menu's ROM (after the write to $D5DF)
 static int signals, nmien_writes, late_reads, stray_writes;
 static uint8_t nmien;
+// one misread: the fault_at-th read (from 1) of the address range
+// fault_from..fault_to gets a wrong byte (0: none); tail_reads counts them
+static uint16_t fault_from, fault_to;
+static int fault_at, tail_reads;
 
 static bool in_cart(uint16_t a) { return (a >= 0xA000 && a < 0xC000) || (a & 0xFF00) == 0xD500; }
 
@@ -35,7 +41,10 @@ static uint8_t rd(uint16_t a)
 			late_reads++;
 			return a >= 0xA000 && a < 0xC000 ? A8PicoCart_rom[a - 0xA000] : 0;
 		}
-		return a >= 0xA000 && a < 0xC000 ? sled[a - 0xA000] : sled[a & 0xFF];
+		uint8_t v = a >= 0xA000 && a < 0xC000 ? sled[a - 0xA000] : sled[a & 0xFF];
+		if (a >= fault_from && a <= fault_to && ++tail_reads == fault_at)
+			v ^= 0x41;
+		return v;
 	}
 	return mem[a];
 }
@@ -86,6 +95,8 @@ static int run6502(uint16_t pc)
 		case 0x10: OPERAND1; pc += 2; if (!N) pc = (uint16_t)(pc + (int8_t)lo); break;	// BPL
 		case 0x4C: OPERAND2; pc = ABS; break;						// JMP
 		case 0x8D: OPERAND2; wr(ABS, A); pc += 3; break;			// STA abs
+		case 0xD0: OPERAND1; pc += 2; if (!Z) pc = (uint16_t)(pc + (int8_t)lo); break;	// BNE
+		case 0xDD: OPERAND2; nz((uint8_t)(A - rd((uint16_t)(ABS + X)))); pc += 3; break;	// CMP abs,X
 		case 0x9D: OPERAND2; wr((uint16_t)(ABS + X), A); pc += 3; break;	// STA abs,X
 		case 0xBD: OPERAND2; A = rd((uint16_t)(ABS + X)); nz(A); pc += 3; break;	// LDA abs,X
 		case 0xBF: OPERAND2; A = X = rd((uint16_t)(ABS + Y)); nz(A); pc += 3; break;	// LAX abs,Y (a JMP's third byte)
@@ -109,15 +120,15 @@ static void run_from(uint16_t pc)
 	for (unsigned i = 0; i < 65536; i++)
 		mem[i] = rnd8();
 	menu = false;
-	signals = nmien_writes = late_reads = stray_writes = 0;
+	signals = nmien_writes = late_reads = stray_writes = tail_reads = 0;
 	nmien = 0xC0;
 	cases++;
 	int steps = run6502(pc);
 	CHECK(steps > 0, "from $%04X: lost", pc);
 	if (!steps)
 		return;
-	CHECK(signals == 1, "from $%04X: %d writes to $D5DF", pc, signals);
-	CHECK(late_reads == 0, "from $%04X: %d reads of the cartridge after the write to $D5DF", pc, late_reads);
+	CHECK(signals == 1, "from $%04X: %d writes to $D5DB", pc, signals);
+	CHECK(late_reads == 0, "from $%04X: %d reads of the cartridge after the write to $D5DB", pc, late_reads);
 	CHECK(nmien_writes >= 1 && nmien == 0, "from $%04X: NMIEN = $%02X", pc, nmien);
 	CHECK(I == 1, "from $%04X: interrupts on", pc);
 	CHECK(S == 0xFF, "from $%04X: S = $%02X", pc, S);
@@ -139,11 +150,20 @@ int main(void)
 		return 1;
 	}
 	unsigned len = rom[RESET_SLED_HEADER + 2];
-	CHECK(memcmp(&sled[RESET_SLED_VECTORS], &rom[RESET_SLED_VECTORS], 6) == 0, "vectors");
 	CHECK(memcmp(&sled[RESET_SLED_CODE], &rom[RESET_SLED_CODE], len) == 0, "code");
+	// the ROM's flags: a cartridge the OS starts; init and start are the code
+	CHECK(sled[0x1FFC] == rom[0x1FFC] && sled[0x1FFD] == rom[0x1FFD], "flags");
 	CHECK(sled[0x1FFC] == 0 && (sled[0x1FFD] & 0x84) == 4, "not a cartridge the OS starts");
 	uint16_t init = (uint16_t)(sled[0x1FFE] | sled[0x1FFF] << 8), start = (uint16_t)(sled[0x1FFA] | sled[0x1FFB] << 8);
-	CHECK(init >= 0xA000 && init < 0xBFC0 && start >= 0xA000 && start < 0xBFC0, "init $%04X, start $%04X", init, start);
+	CHECK(init == RESET_SLED_BASE + RESET_SLED_CODE && start == init, "init $%04X, start $%04X", init, start);
+	// the menu's own (what the OS calls with the menu's ROM in, and where
+	// reset_routine and the rest are): in the sled too, further up
+	uint16_t rom_init = (uint16_t)(rom[0x1FFE] | rom[0x1FFF] << 8), rom_start = (uint16_t)(rom[0x1FFA] | rom[0x1FFB] << 8);
+	CHECK(rom_init >= 0xA000 && rom_init < 0xBFC0 && rom_start >= 0xA000 && rom_start < 0xBFC0, "the ROM's init $%04X, start $%04X", rom_init, rom_start);
+	// the six bytes for the stack page: STA $D5DB, JMP COLDSV
+	const uint8_t *tail = &rom[RESET_SLED_CODE + len - RESET_SLED_TAIL];
+	CHECK(tail[0] == 0x8D && tail[1] == RESET_SLED_SIGNAL && tail[2] == 0xD5 && tail[3] == 0x4C &&
+		tail[4] == (COLDSV & 0xFF) && tail[5] == COLDSV >> 8, "the code's last six bytes");
 	// neither the window's signature (init looks for 'A8' at $D5FC) nor the
 	// menu's "the cartridge is back" ($11 at $D500)
 	CHECK(!(sled[0xFC] == 'A' && sled[0xFD] == '8') && sled[0] != 0x11, "the window looks like another mode's");
@@ -166,8 +186,33 @@ int main(void)
 	// $D5C0); the menu's RESET routine is somewhere in the ROM, covered above
 	run_from(init);
 	run_from(start);
+	run_from(rom_init);
+	run_from(rom_start);
 	run_from(0xD500);
 	run_from(0xD5C0);
+	// after RESET the OS's call of init reads little of the cartridge: no
+	// page of NOPs first
+	menu = false;
+	int direct = run6502(init);
+	CHECK(direct > 0 && direct < 80, "from init: %d instructions", direct);
+
+	// one of the six bytes misread, at each read of them in turn (the copy's
+	// and the compare's): copied again, and the right bytes run
+	fault_from = (uint16_t)(RESET_SLED_BASE + RESET_SLED_CODE + len - RESET_SLED_TAIL);
+	fault_to = (uint16_t)(fault_from + RESET_SLED_TAIL - 1);
+	fault_at = 0;
+	run_from(init);
+	int clean_reads = tail_reads;
+	CHECK(clean_reads == 2 * RESET_SLED_TAIL, "%d reads of the six bytes, want %d", clean_reads, 2 * RESET_SLED_TAIL);
+	for (fault_at = 1; fault_at <= clean_reads; fault_at++) {
+		int before = fails;
+		run_from(init);
+		CHECK(memcmp(&mem[0x0100], tail, RESET_SLED_TAIL) == 0, "misread %d: the stack page's six bytes are wrong", fault_at);
+		CHECK(tail_reads > clean_reads, "misread %d: not copied again (%d reads)", fault_at, tail_reads);
+		if (fails != before)
+			printf("  (with read %d of the six bytes misread)\n", fault_at);
+	}
+	fault_at = 0;
 
 	// ROMs the firmware must not make a sled from
 	static uint8_t bad[RESET_SLED_SIZE], out[RESET_SLED_SIZE];
@@ -175,6 +220,8 @@ int main(void)
 		{ RESET_SLED_HEADER, 'T', "no 'S'" },
 		{ RESET_SLED_HEADER + 1, RESET_SLED_VERSION + 1, "another version" },
 		{ RESET_SLED_HEADER + 2, 0, "no code" },
+		{ RESET_SLED_HEADER + 2, RESET_SLED_TAIL - 1, "code too short for its last six bytes" },
+		{ RESET_SLED_HEADER + 1, 1, "the version that wrote $D5DF" },
 		{ RESET_SLED_HEADER + 2, RESET_SLED_CODE_END - RESET_SLED_CODE + 1, "code too long" },
 		{ 0x1FFC, 0xFF, "no cartridge ($BFFC)" },
 		{ 0x1FFD, 0x00, "a cartridge the OS doesn't start" },
@@ -195,9 +242,15 @@ int main(void)
 	memset(bad, 0, sizeof(bad));
 	cases++;
 	CHECK(!reset_sled_build(bad, out), "an empty ROM: a sled was built");
+	// code that tells the firmware somewhere else ($D5DF, as version 1 did)
+	memcpy(bad, rom, sizeof(bad));
+	bad[RESET_SLED_CODE + len - RESET_SLED_TAIL + 1] = 0xDF;
+	cases++;
+	CHECK(!reset_sled_build(bad, out), "code that writes $D5DF: a sled was built");
 	// the longest code that fits is taken
 	memcpy(bad, rom, sizeof(bad));
 	bad[RESET_SLED_HEADER + 2] = RESET_SLED_CODE_END - RESET_SLED_CODE;
+	memcpy(&bad[RESET_SLED_CODE_END - RESET_SLED_TAIL], tail, RESET_SLED_TAIL);
 	cases++;
 	CHECK(reset_sled_build(bad, out), "code up to the last JMP: refused");
 

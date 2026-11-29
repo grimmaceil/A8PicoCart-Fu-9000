@@ -14,11 +14,18 @@
    bit 4  (cartridge) the loop runs in RAM, at $0500
    bit 5  the timer's IRQs start 25 frames after the button goes down (the
           harness's button is down for 15), as a key pressed then would
+   bit 6  the program takes RESET for itself: CASINI (with BOOT? = 3),
+          DOSINI and DOSVEC all point at a routine of its own that never
+          returns (not as a cartridge: the routine would be in its ROM)
 */
 
 SETVBV	= $E45C
 XITVBV	= $E462
+CASINI	= $02
+BOOTQ	= $09
 DOSVEC	= $0A
+DOSINI	= $0C
+CAUGHT	= $CE		; counts while the program's own RESET routine runs
 POKMSK	= $10
 RTCLOK	= $14		; the frame counter's low byte
 VTIMR1	= $0210
@@ -65,7 +72,19 @@ noirq	lda mode
 @	sta $0600,x
 	inx
 	bne @-
-nopage6	lda mode
+nopage6
+	.ifndef CART		; (the cartridge's code stays where it was: where the
+	lda mode		; "firmware before" control ends depends on it)
+	and #$40
+	beq novec
+	mwa #taken CASINI
+	mwa #taken DOSINI
+	mwa #taken DOSVEC
+	lda #3
+	sta BOOTQ
+novec
+	.endif
+	lda mode
 	and #4
 	beq novbi
 	.ifdef CART
@@ -150,5 +169,7 @@ init	rts
 hiloop	.byte $A9, $B7, $8D, <BUTTON, >BUTTON	; lda #$B7 / sta BUTTON
 	.byte $E6, ALIVE, $4C, $05, $B0		; inc ALIVE / jmp $B005
 vbi	.byte $E6, VBIS, $4C, <XITVBV, >XITVBV, $EA	; inc VBIS / jmp XITVBV
+taken	inc CAUGHT
+	jmp taken
 	.endif
 prog_end

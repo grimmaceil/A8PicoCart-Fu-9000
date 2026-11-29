@@ -257,7 +257,8 @@ void flash_erase_with_copy_sector(uint16_t sector, uint8_t preserve_bitmap)
  so the state is read without FatFs and a write can't be half done.
 */
 _Static_assert(REMEMBER_FLASH_OFFSET + REMEMBER_SECTORS * REMEMBER_SECTOR_SIZE == HW_FLASH_STORAGE_BASE &&
-    REMEMBER_SECTOR_SIZE == FLASH_SECTOR_SIZE && REMEMBER_PROGRAM_SIZE % FLASH_PAGE_SIZE == 0,
+    REMEMBER_SECTOR_SIZE == FLASH_SECTOR_SIZE && REMEMBER_PROGRAM_SIZE % FLASH_PAGE_SIZE == 0 &&
+    REMEMBER_STRIKE_SIZE == FLASH_PAGE_SIZE,
     "Remember's sectors end where the file system starts");
 
 // sector n (0 or 1) as it is in flash
@@ -278,6 +279,20 @@ bool __attribute__((noinline)) flash_remember_write(int n, const uint8_t *record
     flash_range_program(offset, record, REMEMBER_PROGRAM_SIZE);
     restore_interrupts(ints);
     return memcmp(flash_remember_sector(n), record, REMEMBER_PROGRAM_SIZE) == 0;
+}
+
+// Programs page (REMEMBER_STRIKE_SIZE bytes, in RAM) over the start of
+// sector n without erasing it: bits only go from 1 to 0 (remember.h, the
+// records struck out). One page program, about a millisecond. True if the
+// sector's first byte then reads as the page's. Not inlined, and not static:
+// the bus simulation stands in for it.
+bool __attribute__((noinline)) flash_remember_strike(int n, const uint8_t *page)
+{
+    uint32_t offset = REMEMBER_FLASH_OFFSET + n * FLASH_SECTOR_SIZE;
+    uint32_t ints = save_and_disable_interrupts();
+    flash_range_program(offset, page, REMEMBER_STRIKE_SIZE);
+    restore_interrupts(ints);
+    return flash_remember_sector(n)[0] == page[0];
 }
 
 // Both sectors erased: nothing is remembered (the menu's flash reset)

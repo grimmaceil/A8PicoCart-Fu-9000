@@ -80,4 +80,78 @@ static inline bus_timing_t bus_timing_classify(uint32_t low_cycles, uint32_t per
 	return t;
 }
 
+/*
+ * The bus timing scan's sample point, kept through a reset of the Pico that
+ * isn't a power-on (the cart's button on the RUN pin, a watchdog reboot).
+ *
+ * The scan (atari_cart.c, bus_scan) needs the menu's echo loop, so it runs
+ * only once the menu has started. After the cart's button the firmware has
+ * to serve the reset sled and the menu's own start before that, and would
+ * do it at the starting sample point above, which the scan exists to
+ * replace: on the 800 it was the scan that ended the corrupted reads. The
+ * Pico's RAM should keep its contents through such a reset (the chip stays
+ * powered, and neither the boot ROM nor crt0 writes this section: the
+ * simulation shows the latter, the banner's "k" on the real cart will show
+ * the rest), so the last scan's result is kept there with the measurement
+ * it belongs to, and used again if the new measurement agrees: the same
+ * machine, at the same timing. If RAM didn't survive, the magic and the
+ * check word fail and the start is as after a power-on.
+ *
+ * Not after a power-on: RAM may hold anything then (or, after a quick
+ * off/on, the last session's values), and the Atari's supplies are still
+ * coming up.
+ */
+#define BUS_KEEP_MAGIC			0x54533841u	// "A8ST"
+#define BUS_KEEP_PERIOD_SLACK	2	// cycles the new measurement may differ by
+#define BUS_KEEP_LOW_SLACK		3
+
+typedef struct {
+	uint32_t magic;
+	uint32_t low, period;	// pin S as measured when the scan ran
+	uint32_t delay;			// the sample point the scan chose
+	uint32_t check;			// bus_keep_check() of the four above
+} bus_keep_t;
+
+static inline uint32_t bus_keep_check(const bus_keep_t *k)
+{
+	uint32_t c = 0x811C9DC5u;
+	c = (c ^ k->magic) * 0x01000193u;
+	c = (c ^ k->low) * 0x01000193u;
+	c = (c ^ k->period) * 0x01000193u;
+	c = (c ^ k->delay) * 0x01000193u;
+	return ~c;
+}
+
+static inline void bus_keep_set(bus_keep_t *k, uint32_t low_cycles, uint32_t period_cycles, uint32_t delay)
+{
+	k->magic = BUS_KEEP_MAGIC;
+	k->low = low_cycles;
+	k->period = period_cycles;
+	k->delay = delay;
+	k->check = bus_keep_check(k);
+}
+
+static inline void bus_keep_clear(bus_keep_t *k)
+{
+	k->magic = k->low = k->period = k->delay = k->check = 0;
+}
+
+// The kept sample point, if it can be used with this measurement: a whole
+// record, made on a 400/800 whose pin S measured as it does now, with a
+// delay the scan could choose now (from the starting point, first, to the
+// last delay it tries, last). 0: nothing to use.
+static inline uint32_t bus_keep_get(const bus_keep_t *k, uint32_t low_cycles, uint32_t period_cycles, uint32_t first, uint32_t last)
+{
+	if (k->magic != BUS_KEEP_MAGIC || k->check != bus_keep_check(k))
+		return 0;
+	if (!bus_timing_classify(low_cycles, period_cycles).ras_mode)
+		return 0;
+	if (k->period + BUS_KEEP_PERIOD_SLACK < period_cycles || period_cycles + BUS_KEEP_PERIOD_SLACK < k->period ||
+			k->low + BUS_KEEP_LOW_SLACK < low_cycles || low_cycles + BUS_KEEP_LOW_SLACK < k->low)
+		return 0;
+	if (k->delay == 0 || k->delay < first || k->delay > last)
+		return 0;
+	return k->delay;
+}
+
 #endif

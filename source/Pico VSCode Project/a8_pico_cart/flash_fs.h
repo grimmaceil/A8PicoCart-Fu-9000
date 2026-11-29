@@ -28,6 +28,7 @@ bool flash_fs_verify_FAT_sector(uint16_t fat_sector, const void *buffer);
 // Remember's two flash sectors, just below the file system (remember.h)
 const uint8_t *flash_remember_sector(int n);
 bool flash_remember_write(int n, const uint8_t *record);
+bool flash_remember_strike(int n, const uint8_t *page);
 void flash_remember_erase(void);
 
 #endif
