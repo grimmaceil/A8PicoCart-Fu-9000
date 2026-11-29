@@ -48,7 +48,7 @@ the test disk as with BASIC off. The "menu X" runs press X (boot with no
 cartridge image): ATR mode must start with no drives, so no D1: command
 comes through the trap, with BASIC as the switch says.
 The "menu diagnostics key" run: the menu must start quiet (row 4 has the
-fork's name left of the credit, row 22 is blank), show the cartridge's banner
+fork's name, "M.Grimm 2026" and the credit, row 22 is blank), show the cartridge's banner
 on row 4 and the bus timing scan's map on row 22 at '?', and hide them again
 at the next '?'; the banner must be the one the ROM had when the menu
 started (the model blanks it at the first command, as the firmware changes
@@ -415,7 +415,9 @@ def check_diag(r, d):
         p.append('menu commands %s: want, in this order, %s' % (' '.join('$%02X' % c for c in cmds),
                                                              ' '.join('$%02X' % c for c in want)))
     credit = screen_codes(CREDIT)
-    quiet = (screen_codes(' Fu 9000 ', True) + bytes(13) + credit, bytes(40))
+    # row 4: " Fu 9000 " in inverse (columns 0-8), "M.Grimm 2026" (9-20), a
+    # blank, the credit (22-39)
+    quiet = (screen_codes(' Fu 9000 ', True) + screen_codes('M.Grimm 2026 ') + credit, bytes(40))
     shown = (screen_codes(BANNER) + credit, screen_codes(run_altirra.SCAN_MAP))
     first = None
     for name, what, (row4, row22) in (('quiet.bin', 'at the start', quiet), ('shown.bin', 'after ?', shown),
