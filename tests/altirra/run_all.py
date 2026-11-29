@@ -52,11 +52,28 @@ The model starts with it on or off; the "menu ... BASIC on" runs tap OPTION
 an 800 must start the cart's /BASIC-ROM image if the model has one, else boot
 the test disk as with BASIC off. The "menu X" runs press X (boot with no
 cartridge image): ATR mode must start with no drives, so no D1: command
-comes through the trap, with BASIC as the switch says.
+comes through the trap, with BASIC as the switch says. With "printer off"
+(the model's printer switch starts off) the cartridge has nothing to serve
+on an 800 unless BASIC is on and it has a /BASIC-ROM image: it must then go
+off altogether (NO_CART answers 0: no window, VIMIRQ the OS's own, the RAM
+at $A000 back); with that image and BASIC on, and on an 800XL, ATR mode
+starts as before, the trap taking nothing.
+The menu's fixed rows are checked wherever a screen is saved: row 0 is the
+logo's first line and nothing else, row 22 the switch line (" Option=BASIC
+P=PRINTER   R=REMEMBER  ", each word in inverse while its switch is on), row
+23 the help line in inverse.
+The printer switch: "menu P key" presses P three times (off, on, off: the
+switch line must follow, and PRINTER ($0C) go out each time), then RETURN on
+a test disk that prints. The "printer off" runs start with the switch off.
+In all of them P: must go to the real SIO bus: nothing printed by the
+model, no P: command through the trap, the trap's printer compare patched
+to $FF, CIO's OPEN of P: ending in error 138 (the bus's timeout: no printer
+is there), and on OS rev. A and B a P: command frame seen at SIO's own exit
+($EA0D). D1: and D2: must still come through the trap, none past it.
 The "menu diagnostics key" run: the menu must start quiet (row 4 has the
-fork's name, "M.Grimm 2026" and the credit, row 22 is blank), show the cartridge's banner
-on row 4 and the bus timing scan's map on row 22 at '?', and hide them again
-at the next '?'; the banner must be the one the ROM had when the menu
+fork's name, "M.Grimm 2026" and the credit, row 6 is blank), show the cartridge's banner
+on row 4 and the bus timing scan's map on row 6 at '?', and hide them again
+at the next '?'; row 22, the switch line, must stay as it is throughout; the banner must be the one the ROM had when the menu
 started (the model blanks it at the first command, as the firmware changes
 it), and the map the one the scan left, though a whole name fetched since
 has gone over it in the window. Then RETURN boots the test disk.
@@ -75,7 +92,8 @@ Atari's RESET: the menu must come back, on an 800 through the firmware's
 reset sled, on an 800XL as before. Three controls with the model as the
 firmware before the sled must fail. Two runs start with Remember and the
 BASIC switch on: the button forgets both (the menu that comes back shows
-neither), and R switches Remember on again. --games
+neither), and R switches Remember on again; the printer switch is as it was
+(two more start with it off). --games
 adds boot disks of your own (*.atr in DIR): each runs for 25 seconds and
 passes if every D1: command the trap handled succeeded (a few programs read
 missing sectors on purpose) and leaves a picture of the screen in the run's
@@ -90,7 +108,9 @@ data disk in D2:), one disk, X=Boot. With a file that is gone the menu must
 show the cart's message and, after a key, list the directory, Remember still
 on. With Remember on and nothing pending (after a watchdog reboot: a crash, a
 UF2) it must list the directory and start nothing; and R in the menu must switch Remember
-on and off ("REMEMBER" at the top, beside "BASIC").
+on and off ("REMEMBER" on the switch line). "printer off": Remember has the
+printer switch off, and the menu must show that, a remembered disk print to
+the real SIO bus, and a remembered X=Boot switch the cartridge off.
 """
 import argparse
 import glob
@@ -163,7 +183,8 @@ def option_key_rom(rom, d):
 
 def basic_menu_cmds(rom, d, key, tap=True, screen=None):
     """A menu run with the BASIC switch: with tap, OPTION up, then held (for
-    option_key_rom's ROM), and once the menu has BASIC on, the screen is saved
+    option_key_rom's ROM), and once the menu has BASIC on (and has drawn the
+    switch line again, before it comes back to the main loop), the screen is saved
     (basic.bin) and key pressed (a keyboard code: $0C RETURN, $16 X); without
     tap, the screen and the key at once. screen: the screen's address, if
     not a 48K machine's."""
@@ -175,17 +196,18 @@ def basic_menu_cmds(rom, d, key, tap=True, screen=None):
     cmds = ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO']]
     if not tap:
         return cmds + [step(0, '', press)]
-    # (the menu draws "BASIC" in the frame after the switch: one more round)
     return cmds + [step(0, 'db($%02X)=0' % lab['BASIC_ON'], 'f %04X L1 04' % OPTION_BYTE),
                    step(1, 'db($%02X)=4' % lab['OPTION_WAS'], 'f %04X L1 00' % OPTION_BYTE),
                    step(2, 'db($%02X)=1' % lab['BASIC_ON'], '.echo A8PC_BASIC_ON'),
                    step(3, '', press)]
 
 
-def check_basic_menu(r, d, on, key_cmd):
+def check_basic_menu(r, d, on, key_cmd, printer=True, started=None):
     """The menu's side of a BASIC run: the switch asked for at the start and
-    (on) turned over once, "BASIC" in inverse at the top centre of the screen
-    when it's on and blank when it's off, then key_cmd ($00 open and $24 mount, or $FE X=Boot)."""
+    (on) turned over once, "BASIC" on the switch line in inverse when it's on
+    and in normal video when it's off (PRINTER as printer says), then key_cmd
+    ($00 open and $24 mount, or $FE X=Boot). started: what the model must
+    have reported as ATR mode's drives ([1], or [0] for X=Boot, if not given)."""
     p = []
     # (the trace's first line is the bus scan's command, $30, with whatever
     # A holds when the debugger gets to its first breakpoint's command; and
@@ -203,21 +225,26 @@ def check_basic_menu(r, d, on, key_cmd):
     if not os.path.exists(path):
         p.append('basic.bin not written')
     else:
-        got = open(path, 'rb').read()[17:22]
-        want = screen_codes('BASIC', True) if on else bytes(5)
-        if got != want:
-            p.append('top line, columns 17-21: %s, want %s' % (got.hex(' '), want.hex(' ')))
-    started = run_altirra.parse_reports(r['log'])['A8PC_ATRMODE']
-    if started != [0 if key_cmd == 0xFE else 1]:
-        p.append('the model started ATR mode with %s drives' % started)
+        p += run_altirra.fixed_rows(open(path, 'rb').read(), on, printer, False)
+    got = run_altirra.parse_reports(r['log'])['A8PC_ATRMODE']
+    if started is None:
+        started = [0 if key_cmd == 0xFE else 1]
+    if got != started:
+        p.append('the model started ATR mode with %s drives, want %s' % (got, started))
     return p
 
 
-def check_xboot(r, basic_on, xl, mem='48K'):
+def check_xboot(r, basic_on, xl, mem='48K', printer=True):
     """X=Boot: ATR mode with no drives. Nothing came through the trap (the
     OS's boot went to the real SIO bus, where no drive answers), the trap is
-    in VIMIRQ, and BASIC is as the switch says."""
+    in VIMIRQ, and BASIC is as the switch says. printer: the printer switch
+    (the trap's printer compare is $40, or $FF with it off)."""
     p = []
+    if r['off']:
+        p.append('the model switched the cartridge off')
+    if r['pprn'] != (0x40 if printer else 0xFF):
+        p.append('the trap\'s printer compare (pprn, as patched): %s, want $%02X'
+                 % (r['pprn'], 0x40 if printer else 0xFF))
     if r['state'] != ('done' if basic_on else 'frames'):
         p.append('ended with "%s"' % r['state'])
     if r['all_commands']:
@@ -235,6 +262,39 @@ def check_xboot(r, basic_on, xl, mem='48K'):
                            ('VIMIRQ high byte', m[0x217], 0xD5)) + ((('BASICF', m[0x3F8], 0 if basic_on else 1),) if xl else ()):
         if got != exp:
             p.append('%s: $%02X, want $%02X' % (what, got, exp))
+    return p
+
+
+def check_xboot_off(r, mem='48K'):
+    """X=Boot on a 400/800 with the printer switched off and no BASIC to
+    show: the cartridge has nothing to do and goes off. No ATR mode, no
+    window; the OS cold started without a cartridge (all the RAM, its own
+    IRQ handler, DOSINI not the trap's) and tried to boot from the real SIO
+    bus."""
+    p = []
+    if r['state'] != 'frames':
+        p.append('ended with "%s"' % r['state'])
+    if r['off'] != [1]:
+        p.append('the model reported "cartridge off" %s, want [1]' % r['off'])
+    started = run_altirra.parse_reports(r['log'])['A8PC_ATRMODE']
+    if started:
+        p.append('the model started ATR mode (%s drives)' % started)
+    if r['all_commands']:
+        p.append('%d commands came through the trap' % len(r['all_commands']))
+    if r['win'] is not None:
+        p.append('the trap\'s window is at $D5xx')
+    if not r['missed']:
+        p.append('no D1: command on the real SIO bus (the OS\'s boot)')
+    m = r['mem']
+    if m is None:
+        return p + ['no memory dump']
+    ramtop = {'16K': 0x40, '48K': 0xC0}[mem]
+    for what, got, exp in (('TRAMSZ', m[0x06], 0), ('RAMTOP', m[0x6A], ramtop)):
+        if got != exp:
+            p.append('%s: $%02X, want $%02X' % (what, got, exp))
+    for what, got in (('VIMIRQ', m[0x217]), ('DOSINI', m[0x0D])):
+        if got == 0xD5:
+            p.append('%s points into $D5xx (the trap)' % what)
     return p
 
 
@@ -363,8 +423,7 @@ def names_cmds(rom, d):
             'bx -n "%s" "f 2fc L1 0c"' % at(1, 1)]	# RETURN
 
 
-def screen_codes(text, inverse=False):
-    return bytes((c - 32 if c < 96 else c) | (0x80 if inverse else 0) for c in text.encode('ascii'))
+screen_codes = run_altirra.screen_codes
 
 
 # the diagnostics run: the banner as the firmware writes it at power-on (22
@@ -422,25 +481,28 @@ def check_diag(r, d):
                                                              ' '.join('$%02X' % c for c in want)))
     credit = screen_codes(CREDIT)
     # row 4: " Fu 9000 " in inverse (columns 0-8), "M.Grimm 2026" (9-20), a
-    # blank, the credit (22-39)
+    # blank, the credit (22-39); row 6: blank, or the scan's map
     quiet = (screen_codes(' Fu 9000 ', True) + screen_codes('M.Grimm 2026 ') + credit, bytes(40))
     shown = (screen_codes(BANNER) + credit, screen_codes(run_altirra.SCAN_MAP))
     first = None
-    for name, what, (row4, row22) in (('quiet.bin', 'at the start', quiet), ('shown.bin', 'after ?', shown),
-                                      ('hidden.bin', 'after ? again', quiet)):
+    for name, what, (row4, row6) in (('quiet.bin', 'at the start', quiet), ('shown.bin', 'after ?', shown),
+                                     ('hidden.bin', 'after ? again', quiet)):
         path = os.path.join(d, name)
         if not os.path.exists(path):
             p.append('%s not written' % name)
             continue
         screen = open(path, 'rb').read()
-        for y, exp in ((4, row4), (22, row22)):
+        for y, exp in ((4, row4), (6, row6)):
             line = screen[y * 40:y * 40 + 40]
             if line != exp:
                 p.append('row %d %s: %s, want %s' % (y, what, line.hex(' '), exp.hex(' ')))
-        # the logo and the help line are there, and stay as they are
+        # the logo, the switch line (the printer on, as the model starts) and
+        # the help line are there, and stay as they are; so does the list's
+        # header (row 5)
+        p += ['%s: %s' % (what, x) for x in run_altirra.fixed_rows(screen, False, True, False)]
         first = first or screen
-        if screen[:160] != first[:160] or screen[920:] != first[920:] or not any(screen[:160]) or screen[920] < 0x80:
-            p.append('rows 0-3 or 23 %s: changed, or not the logo and the help line' % what)
+        if screen[:160] != first[:160] or screen[200:240] != first[200:240] or screen[880:] != first[880:]:
+            p.append('rows 0-3, 5, 22 or 23 %s: changed' % what)
     return p
 
 
@@ -496,20 +558,8 @@ def check_protected(r, d2):
 
 # Remember: what the menu shows, and the two things the model can start
 REMEMBER_NAME = 'REMEMBERED ITEM'	# the model's name for what it remembers (rname)
-HELP_LINE = 'Ret </>=Drv B=Back X=Boot Esc=Find R=Rem'
-TOP_LINE = '   _   ___ ___ _       ___          _   '
 CART_STARTED = 'pc=$A014 and db($A000)=$A9 and db($0600)=$43 and db($0603)=$54'
 XEX_STARTED = 'pc=$3014 and db($0600)=$58 and db($0603)=$21'
-
-
-def top_line(basic, remember):
-    """The screen's row 0: the logo's first line, with the two switches."""
-    row = bytearray(screen_codes(TOP_LINE))
-    if basic:
-        row[17:22] = screen_codes('BASIC', True)
-    if remember:
-        row[27:35] = screen_codes('REMEMBER', True)
-    return bytes(row)
 
 
 def test_cart(path):
@@ -550,11 +600,12 @@ def screen_row(d, name, y, p):
     return open(path, 'rb').read()[y * 40:y * 40 + 40]
 
 
-def check_remember(r, d, want_cmds, started=True, **reports):
+def check_remember(r, d, want_cmds, started=True, printer=True, **reports):
     """A Remember run's menu side: the commands it sent (after the bus scan's)
     start with want_cmds; started: "Starting" and the item's name were on the
-    screen, "REMEMBER" at the top, as RESUME went out; reports: what the
-    model must have reported, e.g. A8PC_CART=[1] (the others: nothing)."""
+    screen, REMEMBER on the switch line (and PRINTER, as printer says), as
+    RESUME went out; reports: what the model must have reported, e.g.
+    A8PC_CART=[1] (the others: nothing)."""
     p = []
     cmds = menu_commands(r['log'])[1:]
     if cmds[:len(want_cmds)] != list(want_cmds):
@@ -565,9 +616,9 @@ def check_remember(r, d, want_cmds, started=True, **reports):
         want = screen_codes('Starting ' + REMEMBER_NAME).ljust(40, bytes(1))
         if row is not None and row != want:
             p.append('row %d as RESUME went out: %s, want "Starting %s"' % (LIST_ROW, row.hex(' '), REMEMBER_NAME))
-        row = screen_row(d, 'auto.bin', 0, p)
-        if row is not None and row != top_line(False, True):
-            p.append('top line as RESUME went out: %s, want REMEMBER at columns 27-34' % row.hex(' '))
+        if os.path.exists(os.path.join(d, 'auto.bin')):
+            p += ['as RESUME went out: ' + x for x in
+                  run_altirra.fixed_rows(open(os.path.join(d, 'auto.bin'), 'rb').read(), False, printer, True)]
     elif os.path.exists(os.path.join(d, 'auto.bin')):
         p.append('the menu went to its auto-start (auto.bin written)')
     got = run_altirra.parse_reports(r['log'])
@@ -608,9 +659,8 @@ def check_names(r, d):
     line = row('plus.bin', LIST_ROW)
     if line is not None and line[:35] != screen_codes('D1:', True) + bytes(1) + screen_codes(SHORT_NAME):
         p.append('line after INSERT: %s, want D1: (inverse) and the short name' % line.hex(' '))
-    line = row('plus.bin', 23)
-    if line is not None and line != screen_codes(HELP_LINE, True):
-        p.append('help line: %s, want "%s"' % (line.hex(' '), HELP_LINE))
+    if os.path.exists(os.path.join(d, 'plus.bin')):
+        p += run_altirra.fixed_rows(open(os.path.join(d, 'plus.bin'), 'rb').read(), False, True, False)
     return p
 
 
@@ -663,11 +713,17 @@ def check_drives(r, d):
     return p
 
 
+PRINT_FAILS = b'\x12\x13\x13\x13'	# the test disk's codes when P: isn't there: the OPEN (18), three records (19)
+
+
 def check_testdisk(r, fmt, mem, clean=True, d2=None, printed=False, disk_id=0, swaps=0, swap_ids=None,
-                   flips=0, flip_ids=None):
+                   flips=0, flip_ids=None, printer_off=False):
     """Problems with a test disk run, [] if none. d2: the format of the
     second drive's image ('sd', 'dd'), None with one drive; printed: the disk
-    prints; disk_id: the disk that must have booted; swaps: times the swap key
+    prints; printer_off: the cart's printer is switched off, so what the disk
+    prints must go to the real SIO bus, where no printer is: its OPEN of P:
+    gets error 138 (the test disk's failure codes are then PRINT_FAILS, and
+    nothing else); disk_id: the disk that must have booted; swaps: times the swap key
     must have rotated the drives; swap_ids: the disks the swap key check must
     have found in D1: (each pass), None if the disk doesn't do that check;
     flips, flip_ids: the same for auto-flip and its check."""
@@ -681,10 +737,24 @@ def check_testdisk(r, fmt, mem, clean=True, d2=None, printed=False, disk_id=0, s
     if bytes(res[0:3]) != b'ATR':
         p.append('pass 1 did not finish')
     want('passes', res[3], 2)
-    want('pass 1 failures', res[4], 0)
-    want('pass 2 failures', res[5], 0)
-    if res[4] or res[5]:
-        p.append('failure codes %s / %s' % (res[32:32 + res[4]].hex(' '), res[64:64 + res[5]].hex(' ')))
+    lost = PRINT_FAILS if printed and printer_off else b''
+    want('pass 1 failures', res[4], len(lost))
+    want('pass 2 failures', res[5], len(lost))
+    if res[32:32 + min(res[4], 32)] != lost or res[64:64 + min(res[5], 32)] != lost:
+        p.append('failure codes %s / %s, want %s in each pass' % (res[32:32 + min(res[4], 32)].hex(' ') or 'none',
+                                                             res[64:64 + min(res[5], 32)].hex(' ') or 'none',
+                                                             lost.hex(' ') or 'none'))
+    # the printer switch, as the trap has it: P: ($40) is the cart's, or no device is ($FF)
+    want('the trap\'s printer compare (pprn, as patched)', r['pprn'] or 0, 0xFF if printer_off else 0x40)
+    if printed:
+        # CIO's status for the OPEN of P:, each pass: 1, or with the cart's
+        # printer off 138, the timeout of the real SIO bus (no printer there)
+        for n in (0, 1):
+            want('P: OPEN, pass %d: CIO status' % (n + 1), res[125 + n], 138 if printer_off else 1)
+    if printer_off and printed and r['ostype'] != 'xl' and r['real_p'] < 2:
+        p.append('%d P: commands at SIO\'s own exit ($EA0D): want one or more in each pass' % r['real_p'])
+    if not printer_off and r['real_p']:
+        p.append('%d P: commands went to the real SIO bus, past the trap' % r['real_p'])
     ramtop = {'16K': 0x40, '32K': 0x80, '40K': 0xA0, '48K': 0xC0}[mem]
     want('RAMTOP', res[6], ramtop)
     want('RAMSIZ', res[7], ramtop)
@@ -725,15 +795,16 @@ def check_testdisk(r, fmt, mem, clean=True, d2=None, printed=False, disk_id=0, s
         p.append('commands for other devices through the trap: %s'
                  % ' '.join(sorted(set('$%02X' % c[0] for c in others))))
     # the printer's text, once per pass; P: commands only if the disk prints
-    text = mkatrtest.PRINTED * 2 if printed else b''
+    text = mkatrtest.PRINTED * 2 if printed and not printer_off else b''
     if r['printer'] != text:
         p.append('printed %r, want %r' % (r['printer'], text))
-    if printed:
+    if printed and not printer_off:
         # per pass: OPEN asks the status; 4 records (the long line takes two)
         if sum(c[1] == 0x57 for c in prn) != 8 or sum(c[1] == 0x53 for c in prn) < 2 or [c for c in prn if c[3] != 1]:
             p.append('P: commands through the trap: %s' % ' '.join('$%02X>$%02X' % (c[1], c[3]) for c in prn))
     elif prn:
-        p.append('%d P: commands, and the disk does not print' % len(prn))
+        p.append('%d P: commands through the trap, and %s' % (len(prn), 'the cart\'s printer is off' if printer_off
+                                                             else 'the disk does not print'))
     want('sector 0', res[26], 0x8B)
     want('sector max+1', res[27], 0x8B)
     # no data was sent twice (the model counts; nothing is spoiled here)
@@ -972,16 +1043,21 @@ def main():
 
     # Remember: after a power-on with something remembered the menu starts it
     # by itself (the model says "pending" once): a cartridge, an XEX, the
-    # drive list, on each OS; one disk, X=Boot and a file that is gone on OS-B
+    # drive list, on each OS; one disk, X=Boot and a file that is gone on
+    # OS-B, and there also with the printer switch off, as Remember had it:
+    # a disk that prints (to the real SIO bus, then), and X=Boot (the
+    # cartridge goes off: it has nothing to serve)
     game = test_cart(os.path.join(out, 'remember-cart.rom'))
+    rprn = mkatrtest.variant(disks['sd'], os.path.join(out, 'atrtest-sd-remember-prn.atr'), labels, prn=1)
     xexf = test_xex(os.path.join(out, 'remember.xex'))
     rtwo = mkatrtest.variant(disks['sd'], os.path.join(out, 'atrtest-sd-remember-two.atr'), labels,
                              d2_size=256, d2_seed=mkatrtest.DATA_SEED, prn=1)
     for osname, hw in (('OS-B NTSC', '800'), ('OS-A NTSC', '800'), ('XL OS', '800xl')):
-        for kind in ('cart', 'xex', 'two drives', 'one disk', 'X=Boot', 'missing file'):
+        for kind in ('cart', 'xex', 'two drives', 'one disk', 'X=Boot', 'missing file',
+                     'one disk, printer off', 'X=Boot, printer off'):
             name = 'remember %s %s' % (kind, osname)
             if osname not in oses or (a.only and a.only not in name) or (
-                    osname != 'OS-B NTSC' and kind in ('one disk', 'X=Boot', 'missing file')):
+                    osname != 'OS-B NTSC' and kind not in ('cart', 'xex', 'two drives')):
                 continue
             path, ostype = oses[osname]
             d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
@@ -1010,6 +1086,15 @@ def main():
             elif kind == 'X=Boot':
                 r = run_altirra.run(a.rom, path, ostype, disks['sd'], frames=2000, timeout=200, pending=1, **common)
                 p = check_xboot(r, False, False) + check_remember(r, d, [0x0A, 0x0B, 0xFE], A8PC_ATRMODE=[0])
+            elif kind == 'one disk, printer off':
+                r = run_altirra.run(a.rom, path, ostype, rprn, done=done, frames=5000, timeout=250,
+                                    pending=4, printer_on=False, **common)
+                p = check_testdisk(r, 'sd', '48K', printed=True, printer_off=True) + \
+                    check_remember(r, d, [0x0A, 0x0B, 0x24], printer=False, A8PC_ATRMODE=[1])
+            elif kind == 'X=Boot, printer off':
+                r = run_altirra.run(a.rom, path, ostype, disks['sd'], frames=2000, timeout=200, pending=1,
+                                    printer_on=False, **common)
+                p = check_xboot_off(r) + check_remember(r, d, [0x0A, 0x0B, 0xFE], printer=False)
             else:
                 # the file is gone: the cart's message, a key, then the menu's list
                 lab = rom_labels(a.rom)
@@ -1022,8 +1107,9 @@ def main():
                 row = screen_row(d, 'err.bin', 9, p)
                 if row is not None and row[8:8 + 25] != screen_codes('Remembered file not found'):
                     p.append('the message: %s' % row.hex(' '))
-                if r['mem'] is not None and r['mem'][SCREEN:SCREEN + 40] != top_line(False, True):
-                    p.append('top line in the menu: no REMEMBER (it must stay on)')
+                if r['mem'] is not None:	# (Remember must stay on)
+                    p += ['in the menu: ' + x for x in
+                          run_altirra.fixed_rows(r['mem'][SCREEN:SCREEN + 960], False, True, True)]
             print('%-36s %s  (menu commands %s; %d D1: commands)' % (name, 'PASS' if not p else 'FAIL',
                   ' '.join('$%02X' % c for c in menu_commands(r['log'])[1:6]), len(r['commands'])))
             for x in p:
@@ -1031,24 +1117,24 @@ def main():
             fails += bool(p)
     # Remember on, but not a power-on (a watchdog reboot: a crash, a UF2): the
     # menu, nothing started. (The cart's button forgets Remember: resetbutton.py)
-    name = 'remember on, nothing pending OS-B'
-    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+    # The same with the printer switch off: the menu shows what Remember has
+    for name, printer in (('remember on, nothing pending OS-B', True),
+                          ('remember on, printer off, nothing pending OS-B', False)):
+        if 'OS-B NTSC' not in oses or (a.only and a.only not in name):
+            continue
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
         os.makedirs(d, exist_ok=True)
         lab = rom_labels(a.rom)
         r = run_altirra.run(a.rom, path, ostype, disks['sd'], frames=3000, timeout=150, keep=d, menu=True,
-                            remember=True, done=lab['GETKEY'], extra_cmds=remember_cmds(a.rom, d))
+                            remember=True, printer_on=printer, done=lab['GETKEY'], extra_cmds=remember_cmds(a.rom, d))
         p = ([] if r['state'] == 'done' else ['the menu never listed the directory (%s)' % r['state']]) + \
             check_remember(r, d, [0x0A, 0x01, 0x02], started=False)
         if 0x0B in menu_commands(r['log']):
             p.append('the menu sent RESUME ($0B)')
         if r['mem'] is not None:
             screen = r['mem'][SCREEN:SCREEN + 960]
-            if screen[0:40] != top_line(False, True):
-                p.append('top line: %s, want REMEMBER at columns 27-34' % screen[0:40].hex(' '))
-            if screen[23 * 40:24 * 40] != screen_codes(HELP_LINE, True):
-                p.append('help line: %s, want "%s"' % (screen[23 * 40:24 * 40].hex(' '), HELP_LINE))
+            p += run_altirra.fixed_rows(screen, False, printer, True)
             if screen[LIST_ROW * 40 + 4:LIST_ROW * 40 + 12] != screen_codes('DISK.ATR'):
                 p.append('the list\'s first row: %s' % screen[LIST_ROW * 40:LIST_ROW * 40 + 40].hex(' '))
         print('%-36s %s  (menu commands %s)' % (name, 'PASS' if not p else 'FAIL',
@@ -1069,7 +1155,6 @@ def main():
         shot = lambda f: '.writemem %s %04X L3C0' % (os.path.join(d, f), SCREEN)
         on = 'db($%02X)=1' % lab['REMEMBER_ON']
         off = 'db($%02X)=0' % lab['REMEMBER_ON']
-        # (the menu draws the top line in the frame after the switch: one more round each time)
         cmds = remember_cmds(a.rom, d) + [
             step(0, off, '.echo A8PC_MENU'),
             step(1, off, shot('r0.bin') + '; f 2fc L1 28'),	# R
@@ -1085,10 +1170,48 @@ def main():
         if mc.count(0x0A) != 3 or 0x0B in mc:
             p.append('menu commands %s: want $0A three times (asked, on, off), no $0B' % ' '.join('$%02X' % c for c in mc))
         for f, want in (('r0.bin', False), ('r1.bin', True), ('r2.bin', False)):
-            row = screen_row(d, f, 0, p)
-            if row is not None and row != top_line(True, want):
-                p.append('%s top line: %s, want BASIC and %s' % (f, row.hex(' '), 'REMEMBER' if want else 'no REMEMBER'))
+            if screen_row(d, f, 0, p) is not None:
+                p += ['%s: %s' % (f, x) for x in
+                      run_altirra.fixed_rows(open(os.path.join(d, f), 'rb').read(), True, True, want)]
         print('%-36s %s  (menu commands %s)' % (name, 'PASS' if not p else 'FAIL', ' '.join('$%02X' % c for c in mc)))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
+    # P in the menu: the cart's printer off, on, off (the switch line follows
+    # each time), then RETURN on a disk that prints: with the switch off, to
+    # the real SIO bus
+    name = 'menu P key, printer off OS-B'
+    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+        path, ostype = oses['OS-B NTSC']
+        d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
+        os.makedirs(d, exist_ok=True)
+        lab = rom_labels(a.rom)
+        main = lab['START.MAIN_LOOP']
+        step = lambda n, on, key: 'bx -n "pc=$%04X and db($%04X)=%d and db($%02X)=%d" ".writemem %s %04X L3C0; f 2fc L1 %02X; f %04X L1 %02X"' % (
+            main, STEP_BYTE, n, lab['PRINTER_ON'], on, os.path.join(d, 'p%d.bin' % n), SCREEN, key, STEP_BYTE, n + 1)
+        KEY_P = 0x0A
+        cmds = ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO'],
+                step(0, 1, KEY_P), step(1, 0, KEY_P), step(2, 1, KEY_P), step(3, 0, 0x0C)]	# RETURN
+        r = run_altirra.run(a.rom, path, ostype, rprn, done=done, frames=5000, timeout=250, keep=d, menu=True,
+                            extra_cmds=cmds)
+        p = check_testdisk(r, 'sd', '48K', printed=True, printer_off=True)
+        mc = menu_commands(r['log'])[1:]
+        if 0x00 in mc:
+            mc = mc[:mc.index(0x00) + 2]
+        if mc.count(0x0C) != 3 or mc.count(0x0A) != 1 or mc[-2:] != [0x00, 0x24] or 0x09 in mc:
+            p.append('menu commands %s: want $0A once (asked), $0C three times (P), then $00, $24'
+                     % ' '.join('$%02X' % c for c in mc))
+        for n, want in enumerate((True, False, True, False)):
+            f = 'p%d.bin' % n
+            if screen_row(d, f, 0, p) is not None:
+                p += ['%s: %s' % (f, x) for x in
+                      run_altirra.fixed_rows(open(os.path.join(d, f), 'rb').read(), False, want, False)]
+        started = run_altirra.parse_reports(r['log'])['A8PC_ATRMODE']
+        if started != [1]:
+            p.append('the model started ATR mode with %s drives, want [1]' % started)
+        print('%-36s %s  (menu commands %s; %d D1: commands, %d P: through the trap, %d P: on the real bus)'
+              % (name, 'PASS' if not p else 'FAIL', ' '.join('$%02X' % c for c in mc), len(r['commands']),
+                 sum(c[0] == 0x40 for c in r['all_commands']), r['real_p']))
         for x in p:
             print('    ' + x)
         fails += bool(p)
@@ -1096,13 +1219,23 @@ def main():
     # X=Boot: no cartridge image, no drives, but the cart stays (ATR mode with
     # no drives) for the printer and BASIC. No disk is in Altirra's drive: the
     # OS's boot must go to the real SIO bus, not through the trap. With BASIC
-    # on, the OS then starts BASIC (the XL's own; on the 800 the cart's image)
-    for name, osname, hw, mem, on, basic_img in (
-            ('menu X 800 OS-B BASIC off', 'OS-B NTSC', '800', '48K', False, True),
-            ('menu X 800 OS-B 16K BASIC off', 'OS-B NTSC', '800', '16K', False, False),
-            ('menu X 800 OS-B BASIC-ROM BASIC on', 'OS-B NTSC', '800', '48K', True, True),
-            ('menu X 800XL XL OS BASIC off', 'XL OS', '800xl', '64K', False, False),
-            ('menu X 800XL XL OS BASIC on', 'XL OS', '800xl', '64K', True, False)):
+    # on, the OS then starts BASIC (the XL's own; on the 800 the cart's image).
+    # With the printer switched off the cartridge stays only for BASIC: on an
+    # 800 without BASIC to show (the switch off, or no image) it goes off; on
+    # an 800XL it stays, as its going off would bring the built-in BASIC in
+    for name, osname, hw, mem, on, basic_img, printer in (
+            ('menu X 800 OS-B BASIC off', 'OS-B NTSC', '800', '48K', False, True, True),
+            ('menu X 800 OS-B 16K BASIC off', 'OS-B NTSC', '800', '16K', False, False, True),
+            ('menu X 800 OS-B BASIC-ROM BASIC on', 'OS-B NTSC', '800', '48K', True, True, True),
+            ('menu X 800XL XL OS BASIC off', 'XL OS', '800xl', '64K', False, False, True),
+            ('menu X 800XL XL OS BASIC on', 'XL OS', '800xl', '64K', True, False, True),
+            ('menu X 800 OS-B printer off, BASIC off: cart off', 'OS-B NTSC', '800', '48K', False, True, False),
+            ('menu X 800 OS-A printer off, BASIC off: cart off', 'OS-A NTSC', '800', '48K', False, True, False),
+            ('menu X 800 OS-B 16K printer off, BASIC off: cart off', 'OS-B NTSC', '800', '16K', False, False, False),
+            ('menu X 800 OS-B printer off, no BASIC-ROM BASIC on: cart off', 'OS-B NTSC', '800', '48K', True, False, False),
+            ('menu X 800 OS-B printer off, BASIC-ROM BASIC on', 'OS-B NTSC', '800', '48K', True, True, False),
+            ('menu X 800XL XL OS printer off, BASIC off', 'XL OS', '800xl', '64K', False, False, False),
+            ('menu X 800XL XL OS printer off, BASIC on', 'XL OS', '800xl', '64K', True, False, False)):
         if osname not in oses or (a.only and a.only not in name):
             continue
         path, ostype = oses[osname]
@@ -1111,14 +1244,18 @@ def main():
         xl = ostype == 'xl'
         img = fake_basic(os.path.join(d, 'fake-basic.rom')) if basic_img else None
         rom = option_key_rom(a.rom, d)
+        goes_off = not xl and not printer and not (on and basic_img)
         r = run_altirra.run(rom, path, ostype, disks['sd'], mem=mem, frames=3000 if xl else 2000,
-                            timeout=200, keep=d, hardware=hw, basic=xl, basic_rom=img, menu=True,
+                            timeout=200, keep=d, hardware=hw, basic=xl, basic_rom=img, menu=True, printer_on=printer,
                             extra_cmds=basic_menu_cmds(rom, d, 0x16, tap=on, screen=0x3C40 if mem == '16K' else None),
-                            done_cond=XBOOT_BASIC_STARTED if on else None)
-        p = check_xboot(r, on, xl, mem) + check_basic_menu(r, d, on, 0xFE)
-        print('%-36s %s  (menu commands %s; %d commands through the trap, %d D1: on the real bus)'
+                            done_cond=XBOOT_BASIC_STARTED if on and not goes_off else None)
+        if goes_off:
+            p = check_xboot_off(r, mem) + check_basic_menu(r, d, on, 0xFE, printer, started=[])
+        else:
+            p = check_xboot(r, on, xl, mem, printer) + check_basic_menu(r, d, on, 0xFE, printer)
+        print('%-36s %s  (menu commands %s; %d commands through the trap, %d D1: on the real bus; cart %s)'
               % (name, 'PASS' if not p else 'FAIL', ' '.join('$%02X' % c for c in menu_commands(r['log'])),
-                 len(r['all_commands']), r['missed']))
+                 len(r['all_commands']), r['missed'], 'off' if r['off'] else 'in ATR mode'))
         for x in p:
             print('    ' + x)
         fails += bool(p)
@@ -1192,6 +1329,19 @@ def main():
             ('800XL XL OS sd two drives, printer', 'XL OS', '48K', two, disks['data'], False,
              dict(d2='dd', printed=True)),
             ('OS-B NTSC sd 16K printer', 'OS-B NTSC', '16K', prn, None, False, dict(printed=True)),
+            # the cart's printer switched off: the same disks print to the
+            # real SIO bus (error 138: no printer there), the drives are
+            # still the cart's
+            ('OS-B NTSC sd two drives, printer off', 'OS-B NTSC', '48K', two, disks['data'], False,
+             dict(d2='dd', printed=True, printer_off=True)),
+            ('OS-A NTSC sd two drives, printer off', 'OS-A NTSC', '48K', two, disks['data'], False,
+             dict(d2='dd', printed=True, printer_off=True)),
+            ('800XL XL OS sd two drives, printer off', 'XL OS', '48K', two, disks['data'], False,
+             dict(d2='dd', printed=True, printer_off=True)),
+            ('OS-B NTSC sd 16K printer off', 'OS-B NTSC', '16K', prn, None, False,
+             dict(printed=True, printer_off=True)),
+            # (a disk that doesn't print: nothing changes for it)
+            ('OS-B NTSC sd one drive, printer off', 'OS-B NTSC', '48K', sd, None, False, dict(printer_off=True)),
             ('OS-B NTSC two disks', 'OS-B NTSC', '48K', disk1, disk2, False,
              dict(d2='sd', disk_id=1)),
             ('OS-B NTSC two disks, SELECT held from the start', 'OS-B NTSC', '48K', disk1, disk2, None,
@@ -1238,12 +1388,12 @@ def main():
                             mem='64K' if xl else mem, pal='PAL' in osname, done=done,
                             frames=8000 if xl else 5000,	# (the auto-flip check's pauses: 1100 frames)
                             timeout=300 if xl else 150, keep=d, hardware='800xl' if xl else '800', basic=xl,
-                            atr2=atr2)
+                            atr2=atr2, printer_on=not chk.get('printer_off'))
         p = check_testdisk(r, chk.pop('fmt', 'sd'), mem, **chk)
-        print('%-48s %s  (%d commands through the trap: %d D1:, %d D2:, %d P:; disk %s booted; %d swaps; %d auto-flips; %d bytes printed)'
+        print('%-48s %s  (%d commands through the trap: %d D1:, %d D2:, %d P:; disk %s booted; %d swaps; %d auto-flips; %d bytes printed; %d P: on the real bus)'
               % (name, 'PASS' if not p else 'FAIL', len(r['all_commands']), len(r['commands']),
                  sum(c[0] == 0x32 for c in r['all_commands']), sum(c[0] == 0x40 for c in r['all_commands']),
-                 r['res'][30] if r['res'] else '?', r['swaps'], r['flips'], len(r['printer'])))
+                 r['res'][30] if r['res'] else '?', r['swaps'], r['flips'], len(r['printer']), r['real_p']))
         for x in p:
             print('    ' + x)
         fails += bool(p)

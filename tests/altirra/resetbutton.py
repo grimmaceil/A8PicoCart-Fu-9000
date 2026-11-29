@@ -14,9 +14,12 @@ after the button, and not stopped by a jam opcode on the way (a 400/800's
 RESET is an interrupt, which a jammed 6502 doesn't take).
 
 The "Remember on" cases: the button forgets Remember. The model starts with
-Remember and the BASIC switch on (the menu shows both at the top), a game is
-started and the button pressed: the menu that comes back must show neither,
-and R must switch Remember on again (BASIC stays off).
+Remember and the BASIC switch on (the menu shows both on row 22, the switch
+line), a game is started and the button pressed: the menu that comes back
+must show neither, and R must switch Remember on again (BASIC stays off).
+The printer switch is the one the button keeps: PRINTER on the switch line
+must be as it was, on in these cases, and off in the "printer off" ones,
+which start with it off.
 
 "The firmware before" cases are controls with the model behaving as the
 firmware did before the reset sled (RD5 high while the Pico boots, then the
@@ -33,18 +36,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LIST_ROW = 7	# the menu's first directory row
 NAME = 'DISK.ATR'	# the model's first directory entry
 SCREEN = 0x9C40	# graphics 0 with a cartridge at $A000 (48K or more)
-TOP_LINE = '   _   ___ ___ _       ___          _   '
 KEY_R = 0x28
-
-
-def top_line(basic, remember):
-    """The screen's row 0: the logo's first line, with "BASIC" (columns
-    17-21) and "REMEMBER" (27-34) in inverse if they're on."""
-    row = bytearray(ord(c) - 0x20 for c in TOP_LINE)
-    for on, at, text in ((basic, 17, 'BASIC'), (remember, 27, 'REMEMBER')):
-        if on:
-            row[at:at + len(text)] = bytes((ord(c) - 0x20) | 0x80 for c in text)
-    return bytes(row)
 
 # resettest.asm's mode bits
 IRQ, HIGH_LOOP, HIGH_VBI, PAGE6, RAM_LOOP, LATE_IRQ = 1, 2, 4, 8, 16, 32
@@ -79,7 +71,7 @@ def build(mads, kind, mode, out):
 
 
 def run_case(mads, rom, labels, osrom, ostype, d, kind, mode=0, reset=True, sled=True, wait=40, frames=1500,
-             remember=False):
+             remember=False, printer=True):
     """One run. kind: 'atr', 'xex', 'cart' (resettest.asm that way), 'xboot'
     (X in the menu, the button 6 s later) or 'menu' (the button with the menu
     up). reset: the RESET key, wait frames after the cartridge serves again.
@@ -87,8 +79,9 @@ def run_case(mads, rom, labels, osrom, ostype, d, kind, mode=0, reset=True, sled
     Remember and the BASIC switch are on at the start; the screen is saved
     before the game is started (before.bin), in the menu that comes back
     (after.bin), where R is then pressed, and with Remember on again
-    (ron.bin), and all three top lines are checked. Returns (problems, the
-    run)."""
+    (ron.bin), and rows 0, 22 (the switch line) and 23 of all three are
+    checked. printer: the printer switch at the start, which must be the
+    same on all three. Returns (problems, the run)."""
     if os.path.exists(d):
         shutil.rmtree(d)	# (a used run folder's flag files would end the run at once)
     os.makedirs(d)
@@ -107,9 +100,10 @@ def run_case(mads, rom, labels, osrom, ostype, d, kind, mode=0, reset=True, sled
     if kind == 'atr':
         atr = build(mads, 'atr', mode, d)
     elif kind == 'xex' and remember:
-        # RETURN on the file once the menu has been up a while (the top line
-        # is drawn in the main loop), the screen saved first
-        kw = dict(menu=True, xex=build(mads, 'xex', mode, d), xex_in_menu=True, remember=True, basic_want=True)
+        # RETURN on the file once the menu has been up a while, the screen
+        # saved first
+        kw = dict(menu=True, xex=build(mads, 'xex', mode, d), xex_in_menu=True, remember=True, basic_want=True,
+                  printer_on=printer)
         cmds.append('bx -n "pc=$%04X and db($D7FE)=0 and @frame>=300" ".writemem %s %04X L3C0; f 2fc L1 0c"'
                     % (main, os.path.join(d, 'before.bin'), SCREEN))
     elif kind == 'xex':
@@ -130,9 +124,9 @@ def run_case(mads, rom, labels, osrom, ostype, d, kind, mode=0, reset=True, sled
         cmds.append('bx "@t1=0 and db($D7FE)>=2 and db($D7FD)>=%d" "r @t1 1; .echo A8PC_RESETKEY; .warmreset; g"' % wait)
     done_cond = 'pc=$%04X and db($D7FE)>=3 and @t1=%d' % (main, int(reset))
     if remember:
-        # back in the menu: a few rounds of its main loop (@t2 counts them;
-        # the top line is drawn there), the screen saved and R pressed; with
-        # Remember on (the menu's remember_on) a few rounds more, saved again
+        # back in the menu: a few rounds of its main loop (@t2 counts them),
+        # the screen saved and R pressed; with Remember on (the menu's
+        # remember_on) a few rounds more, saved again
         back = done_cond
         step = lambda n, cond, cmd: 'bx "%s and @t2=%d%s" "r @t2 %d; %sg"' % (back, n, cond, n + 1, cmd)
         ron = ' and db($%02X)=1' % labels['REMEMBER_ON']
@@ -175,10 +169,7 @@ def run_case(mads, rom, labels, osrom, ostype, d, kind, mode=0, reset=True, sled
             if not os.path.exists(path):
                 p.append('%s: the screen was not saved (%s)' % (what, name))
                 continue
-            row = open(path, 'rb').read()[:40]
-            if row != top_line(basic, rem):
-                p.append('top line %s: %s, want %s and %s' % (what, row.hex(' '), 'BASIC' if basic else 'no BASIC',
-                                                           'REMEMBER' if rem else 'no REMEMBER'))
+            p += ['%s: %s' % (what, x) for x in run_altirra.fixed_rows(open(path, 'rb').read(), basic, printer, rem)]
         # the menu asked once when it came back ($0A), and once more at R
         since = [int(line.rsplit('($', 1)[1][:-1], 16) & 0xFF for line in log.splitlines()
                  if line.startswith('@a+$C0000 = ') and '($' in line]
@@ -210,6 +201,9 @@ CASES = [
     # the button forgets Remember (and the BASIC switch)
     ('Remember on, XEX game, RESET: forgotten, R switches it on again', 'OS-B NTSC', 'xex', 0, True, True, True),
     ('Remember on, XEX game, RESET: forgotten, R switches it on again', 'XL OS', 'xex', 0, True, True, True),
+    # ... but keeps the printer switch
+    ('Remember on, printer off, XEX game, RESET: forgotten, the printer still off', 'OS-B NTSC', 'xex', 0, True, True, True),
+    ('Remember on, printer off, XEX game, RESET: forgotten, the printer still off', 'XL OS', 'xex', 0, True, True, True),
     # controls, the firmware before: the menu's RESET routine (CASINI) calls
     # its wait code in page 6; the menu's ROM appears under the running
     # cartridge game; RD5 high with the bus undriven under a VBI routine
@@ -234,7 +228,7 @@ def run_cases(mads, rom, labels, oses, out, only=None):
             continue
         path, ostype = oses[osname]
         p, r = run_case(mads, rom, labels, path, ostype, os.path.join(out, 'reset_button_%02d' % n), kind, mode, reset, sled,
-                        remember=what.startswith('Remember on'))
+                        remember=what.startswith('Remember on'), printer='printer off' not in what)
         ok = (not p) == must_pass
         cmds = [int(line.rsplit('($', 1)[1][:-1], 16) & 0xFF for line in r['log'].splitlines()
                 if line.startswith('@a+$C0000 = ') and '($' in line]
