@@ -33,6 +33,11 @@
  * all, so starting the same game every day costs no erase. With Remember
  * off the record holds nothing else (no BASIC, no item, no drives), and
  * with no valid record at all Remember is off.
+ *
+ * The cart's button (the Pico's RUN pin) forgets: the Pico then starts with
+ * Remember off and nothing remembered, whatever the record says
+ * (remember_start), and the record is switched off at the menu's next
+ * REMEMBER command (a flash write only in a menu command: atari_cart.c).
  */
 
 #ifndef __REMEMBER_H__
@@ -87,6 +92,13 @@ bool remember_decode(const uint8_t *sector, remember_state_t *state, uint32_t *s
 // with its state and sequence number, or -1 if neither sector has one
 // (state is then "Remember off", *seq 0). state and seq may be NULL.
 int remember_newest(const uint8_t *s0, const uint8_t *s1, remember_state_t *state, uint32_t *seq);
+
+// What the Pico starts with: the newest record's state (as remember_newest;
+// "Remember off" if there is none), or, after the cart's button, nothing:
+// Remember off, BASIC off, no item, no drives. True if flash is still to be
+// told: the button came with Remember on in the record, so the state given
+// here is to be stored (remember_plan) once a menu command can write.
+bool remember_start(const uint8_t *s0, const uint8_t *s1, bool button, remember_state_t *state);
 
 // What to write so that want is the remembered state: returns the sector
 // to erase and program (0 or 1) with its record in out (as remember_encode),

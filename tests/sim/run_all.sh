@@ -62,7 +62,7 @@ if [ -f flashfs.img ]; then
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img drivetest maxms=900
 fi
 if [ -f flashfs.img ] && [ -f flashfs-r.img ]; then
-	echo "### Remember: a record in flash; what a power-on starts, what the button doesn't; what is written (flashfs.img, flashfs-r.img)"
+	echo "### Remember: a record in flash; what a power-on starts; the button forgets; what is written (flashfs.img, flashfs-r.img)"
 	# after a power-on the item is pending and RESUME starts it; RD5 and the
 	# menu as early as without a record
 	for t in cart xex disks xboot missing; do
@@ -70,10 +70,19 @@ if [ -f flashfs.img ] && [ -f flashfs-r.img ]; then
 	done
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img rtest=cart reset=por rd5by=1 readyby=300 maxms=900
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img rtest=disks reset=por rd5by=1 readyby=300 maxms=900
-	# the cart's button (RUN pin) and a watchdog reboot: nothing starts
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=notpower reset=run maxms=900
+	# a watchdog reboot: nothing starts, Remember stays as it is
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=notpower reset=wd maxms=900
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-r.img rtest=folder reset=run maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-r.img rtest=folder reset=wd maxms=900
+	# the cart's button (RUN pin) forgets: Remember off, the menu's defaults,
+	# the record switched off when the menu asks (and no write if it is off)
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-r.img rtest=button reset=run maxms=1500
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-r.img rtest=button reset=run maxms=1500
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=off reset=run maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=off reset=por maxms=900
+	# controls: the button doesn't keep Remember (what a watchdog reboot
+	# keeps must fail after it), and a watchdog reboot doesn't forget
+	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img rtest=notpower reset=run maxms=900
+	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-r.img rtest=button reset=wd maxms=1500
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=write reset=run maxms=1500
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img rtest=write reset=run maxms=1500
 	# a control: the same after the cart's button must fail (nothing pending)

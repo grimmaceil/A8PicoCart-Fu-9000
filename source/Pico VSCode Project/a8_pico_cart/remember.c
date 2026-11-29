@@ -146,6 +146,16 @@ int remember_newest(const uint8_t *s0, const uint8_t *s1, remember_state_t *stat
 	return newest;
 }
 
+bool remember_start(const uint8_t *s0, const uint8_t *s1, bool button, remember_state_t *state)
+{
+	remember_newest(s0, s1, state, NULL);
+	if (!button)
+		return false;
+	bool forget = state->remember;
+	memset(state, 0, sizeof(*state));	// Remember off, BASIC off, nothing
+	return forget;
+}
+
 int remember_plan(const uint8_t *s0, const uint8_t *s1, const remember_state_t *want, uint8_t *out)
 {
 	uint32_t seq;

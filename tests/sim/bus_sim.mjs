@@ -444,14 +444,23 @@ if (opts.includes('drivetest') && !engine) {
      valid one: the right one must win.
    missing (reset=por): the item's file and folder aren't there: an error,
      Remember stays on, the menu opens in the root.
-   notpower (reset=run and reset=wd): the cart's button, a watchdog reboot:
-     nothing pending, RESUME refused, but BASIC and the drive list are back.
-   folder (reset=run, fs=flashfs-r.img): the menu opens in the item's folder,
-     also when ROOT_DIR comes first (RESET after the button); RETURN on the
+   notpower (reset=wd): a watchdog reboot: nothing pending, RESUME refused,
+     but Remember, BASIC and the drive list are back, and nothing is written.
+   button (reset=run, fs=flashfs-r.img): the cart's button forgets. With
+     Remember on in flash (BASIC, two drives, an item in a folder) nothing
+     is written before the menu asks; REMEMBER then answers off, no BASIC,
+     nothing pending, and the record written, once, is "off", in the other
+     sector with the next number; RESUME is refused, the menu is in the root
+     with no drives; R switches it on again (one more write).
+   off (reset=run and reset=por): Remember off in flash: the plain menu,
+     and nothing written (after the button too: it's off already).
+   folder (reset=wd, fs=flashfs-r.img): the menu opens in the item's folder,
+     also when ROOT_DIR comes first (RESET after the reboot); RETURN on the
      same item writes nothing.
-   write (reset=run, flash erased): each change with Remember on goes to
-     the other sector with the next sequence number, an unchanged state and
-     everything with Remember off to neither.
+   write (reset=run, flash erased): nothing is written for the button with
+     nothing in flash; each change with Remember on goes to the other sector
+     with the next sequence number, an unchanged state and everything with
+     Remember off to neither.
  rp2040js can't write flash, so the simulation stands in for the firmware's
  flash_remember_write(sector, record): it puts the record in the flash
  image, as erase and program would, and says it read back (the first time
@@ -589,16 +598,44 @@ if (rOpt && !engine) {
 		noWrites('a missing file');
 	} else if (name === 'notpower') {
 		place(0, { basic: true, kind: K_DISKS, item: '/SHORT.ATR', drives: [LONG_PATH, '/SHORT.ATR'] }, 3);
-		remember(0, 3, '', 'asked after a reset that is no power-on');
+		remember(0, 3, '', 'asked after a watchdog reboot');
 		resume(4, 'RESUME with nothing pending', 'Nothing remembered to start');
 		cmdN(0x09, 0); rd(0x01, 1, 'the BASIC switch is on again');
 		readDir(5, 'the root');
 		entry(3, LONG_SHORT, 'D1:', 'entry 3');
 		entry(4, 'SHORT.ATR', 'D2:', 'entry 4');
 		noWrites('no power-on');
+	} else if (name === 'button') {
+		place(1, { kind: K_CART, item: '/ALPHA.CAR' }, 2);	// older
+		place(0, { basic: true, kind: K_DISKS, item: '/GAMES/DISK1.ATR', drives: ['/GAMES/DISK1.ATR', '/GAMES/DISK2.ATR'] }, 3);
+		command(0x04);	// ROOT_DIR first, as RESET in the menu sends it
+		noWrites('before the menu asks');
+		remember(0, 0, '', 'asked after the button');
+		writes(1, 1, { seq: 4, on: false }, 'the button');
+		resume(4, 'RESUME after the button', 'Nothing remembered to start');
+		cmdN(0x09, 0); rd(0x01, 0, 'the BASIC switch is off');
+		readDir(2, 'the root');
+		entry(0, 'GAMES', 'DIR', 'entry 0');
+		remember(0, 0, '', 'asked again');
+		writes(1, 1, { seq: 4, on: false }, 'asked again');
+		cmdN(0x00, 0); rd(0x01, 0, 'OPEN_ITEM on the folder');
+		readDir(3, 'the folder');
+		entry(0, 'DISK1.ATR', '', 'entry 0: no drive');
+		entry(1, 'DISK2.ATR', '', 'entry 1: no drive');
+		cmdN(0x00, 2, 40000); rd(0x01, 1, 'OPEN_ITEM on a cartridge, Remember off');
+		writes(1, 1, { seq: 4, on: false }, 'a start with Remember off');
+		remember(1, 1, '', 'R: on again');
+		writes(2, 0, { seq: 5 }, 'R: on again');
+	} else if (name === 'off') {
+		place(0, { on: false }, 7);
+		remember(0, 0, '', 'asked, Remember off in flash');
+		resume(4, 'RESUME with Remember off', 'Nothing remembered to start');
+		readDir(5, 'the root');
+		entry(0, 'ALPHA.CAR', '', 'entry 0');
+		noWrites('Remember off already');
 	} else if (name === 'folder') {
 		place(0, { kind: K_CART, item: '/GAMES/PACMAN.CAR' }, 1);
-		command(0x04);	// ROOT_DIR first: RESET after the cart's button
+		command(0x04);	// ROOT_DIR first: RESET after the reboot
 		readDir(3, 'the item\'s folder');
 		entry(2, 'PACMAN.CAR', '', 'entry 2');
 		command(0x04);	// RESET in the menu: the root, as ever

@@ -72,12 +72,12 @@
 // Pico boots for BOOTC more, then the model serves what the firmware does
 // after its RUN pin: on a 400/800 the reset sled (sled_build) at $A000 and
 // $D5xx until a write to $D5DF, then the menu; on an XL/XE the menu. The
-// menu is then as the firmware starts it after the button: nothing chosen,
-// no drive list, nothing to start by itself (no PEND: that's only after a
-// power-on), the BASIC switch off unless Remember is on (the firmware has
-// it in flash then; the drive list it would bring back too isn't
-// modelled). $D7FE and $D7FD read how far that has got, for the harness
-// (see the harness layer).
+// menu is then as the firmware starts it after the button, which forgets
+// Remember: nothing chosen, no drive list, nothing to start by itself (no
+// PEND: that's only after a power-on), Remember off and the BASIC switch
+// off, whatever they were (the firmware switches its flash record off at
+// the menu's REMEMBER command; R switches Remember on again). $D7FE and
+// $D7FD read how far that has got, for the harness (see the harness layer).
 //
 // In 400/800 ATR mode:
 //
@@ -1087,7 +1087,7 @@ function int sled_build() {
 // the cart's reset button (the Pico's RUN pin). While it's down (@HOLD@
 // cycles) the Pico's pins float: RD5 is low (the 800's pull-down), nothing
 // answers at $A000 or $D5xx. Then the Pico boots (@BOOTC@ cycles) and
-// forgets everything. SLED = @SLED@: 1, this firmware: RD5 stays low until
+// forgets everything, Remember too. SLED = @SLED@: 1, this firmware: RD5 stays low until
 // it serves, and on a 400/800 (RAS = @RAS@) with the sled's code in the boot
 // ROM it serves the reset sled at $A000 and $D5xx until the sled's code
 // writes $D5DF; else the menu. 0, the firmware before: RD5 high while it
@@ -1107,8 +1107,8 @@ function void press() {
 	cctl.set_modes(0, 0);
 	Thread.sleep(@HOLD@);
 	pend = 0;		// (the menu starts something by itself only after a power-on)
-	if (!rem)
-		want = 0;
+	rem = 0;		// the button forgets Remember, and the menu is as new:
+	want = 0;		// the BASIC switch off (no drives: menu_state)
 	if (@SLED@) {
 		Thread.sleep(@BOOTC@);
 		if (@RAS@ && sled_build()) {

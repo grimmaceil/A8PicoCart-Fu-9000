@@ -2,6 +2,8 @@
 // (its bytes, its CRC, the newer of two, a write cut short, other versions,
 // paths that are too long), and what is written when (the other sector, the
 // next sequence number, nothing for a state that's already there).
+// And what the Pico starts with: the record's state, or after the cart's
+// button nothing, with the record still to be switched off.
 #include <stdio.h>
 #include <string.h>
 #include "remember.h"
@@ -391,6 +393,45 @@ int main(void)
 	memset(folder, '#', sizeof(folder));
 	remember_folder(longp, folder);
 	CHECK(strlen(folder) == 240 && folder[0] == '/' && folder[239] == 'd');
+
+	// ---- what the Pico starts with (the cart's button forgets) ----
+	// a power-on or a watchdog reboot: the newest record's state, nothing to write
+	flash_erase_all();
+	remember_state_t full = state_of(true, true, REMEMBER_DISKS, "/GAMES/DISK2.ATR", 2);
+	CHECK(store(&cart) == 0 && store(&full) == 1);
+	memset(&got, 0xEE, sizeof(got));
+	CHECK(!remember_start(flash[0], flash[1], false, &got) && same_state(&got, &full));
+	// the cart's button: Remember off, no BASIC, no item, no drives, and
+	// flash doesn't know yet
+	memset(&got, 0xEE, sizeof(got));
+	CHECK(remember_start(flash[0], flash[1], true, &got));
+	CHECK(same_state(&got, &off) && got.item[0] == 0 && got.drives.count == 0);
+	// (nothing was written by that: a power-on now would still start it)
+	CHECK(erases[0] == 1 && erases[1] == 1);
+	CHECK(!remember_start(flash[0], flash[1], false, &s) && same_state(&s, &full));
+	// stored (at the menu's next REMEMBER command): the off record, in the
+	// other sector, with the next number
+	CHECK(store(&got) == 0);
+	CHECK(remember_newest(flash[0], flash[1], &s, &seq) == 0 && seq == 3 && same_state(&s, &off));
+	CHECK(flash[0][12] == 0 && flash[0][13] == REMEMBER_NOTHING && flash[0][14] == 0 && flash[0][16] == 0);
+	// the next power-on: the plain menu
+	memset(&got, 0xEE, sizeof(got));
+	CHECK(!remember_start(flash[0], flash[1], false, &got) && same_state(&got, &off));
+	// the button again, with Remember off in flash: nothing to write
+	memset(&got, 0xEE, sizeof(got));
+	CHECK(!remember_start(flash[0], flash[1], true, &got) && same_state(&got, &off));
+	CHECK(store(&got) == -1);
+	CHECK(erases[0] == 2 && erases[1] == 1);
+	// the button with nothing in flash at all: off, nothing to write
+	flash_erase_all();
+	memset(&got, 0xEE, sizeof(got));
+	CHECK(!remember_start(flash[0], flash[1], true, &got) && same_state(&got, &off));
+	CHECK(store(&got) == -1 && erases[0] == 0 && erases[1] == 0);
+	// Remember on with nothing started yet (R, then the button): forgotten too
+	CHECK(store(&on) == 0);
+	CHECK(remember_start(flash[0], flash[1], true, &got) && same_state(&got, &off));
+	CHECK(store(&got) == 1);
+	CHECK(remember_newest(flash[0], flash[1], &s, &seq) == 1 && seq == 2 && same_state(&s, &off));
 
 	printf("test_remember: %s\n", fails ? "FAILED" : "all passed");
 	return fails != 0;
