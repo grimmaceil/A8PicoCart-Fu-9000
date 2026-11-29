@@ -18,9 +18,25 @@ Remember and the BASIC switch on (the menu shows both at the top), a game is
 started and the button pressed: the menu that comes back must show neither,
 and R must switch Remember on again (BASIC stays off).
 
+The "RESET again" cases: a program that gets to the sled by itself is cold
+started by the button alone, and the RESET that the user presses after the
+button out of habit then comes while the OS cold starts or the menu starts
+(here 28 to 32 frames after the cartridge is back: in the frame or two the
+menu takes to draw its screen, where RESET once ran the menu's RESET routine
+before its wait code was in page 6). The menu must be up after it.
+
+The "takes RESET for itself" cases: the program points CASINI (with BOOT? =
+3), DOSINI and DOSVEC at a routine of its own that never returns. After the
+button, RESET must still end in the menu: on a 400/800 the OS's warm start
+calls the cartridge's init before any of them, and that is the sled, which
+cold starts; an XL/XE's OS cold starts when it finds the cartridge changed.
+
 "The firmware before" cases are controls with the model behaving as the
 firmware did before the reset sled (RD5 high while the Pico boots, then the
-menu's ROM at once): they must fail, each for the reason found then.
+menu's ROM at once): they must fail, each for the reason found then. One of
+them now passes, and must: an XEX game that overwrote page 6, where the
+menu's RESET routine called its wait code. The routine now brings the wait
+code with it, so the menu's ROM gets there without the sled too.
 """
 import os
 import shutil
@@ -47,7 +63,7 @@ def top_line(basic, remember):
     return bytes(row)
 
 # resettest.asm's mode bits
-IRQ, HIGH_LOOP, HIGH_VBI, PAGE6, RAM_LOOP, LATE_IRQ = 1, 2, 4, 8, 16, 32
+IRQ, HIGH_LOOP, HIGH_VBI, PAGE6, RAM_LOOP, LATE_IRQ, TAKES_RESET = 1, 2, 4, 8, 16, 32, 64
 
 
 def build(mads, kind, mode, out):
@@ -188,7 +204,8 @@ def run_case(mads, rom, labels, osrom, ostype, d, kind, mode=0, reset=True, sled
     return p, r
 
 
-# (name, machine, kind, mode, RESET pressed, the firmware's sled, must pass);
+# (name, machine, kind, mode, RESET pressed, the firmware's sled, must pass,
+# and optionally the frames from the cartridge serving again to RESET: 40);
 # a name that starts with "Remember on" is run with remember=True
 CASES = [
     # the 800 with this firmware: back in the menu every time
@@ -207,13 +224,28 @@ CASES = [
     ('X=Boot, RESET', 'OS-B NTSC', 'xboot', 0, True, True, True),
     ('the menu: no RESET needed', 'OS-B NTSC', 'menu', 0, False, True, True),
     ('the menu, RESET', 'OS-B NTSC', 'menu', 0, True, True, True),
+    # whatever the program left in the OS's RESET vectors
+    ('disk game that takes RESET for itself, RESET', 'OS-B NTSC', 'atr', TAKES_RESET, True, True, True),
+    ('disk game that takes RESET for itself, RESET', 'OS-A NTSC', 'atr', TAKES_RESET, True, True, True),
+    ('XEX game that takes RESET for itself, RESET', 'OS-B NTSC', 'xex', TAKES_RESET, True, True, True),
+    ('XEX game that takes RESET for itself, RESET', 'OS-A NTSC', 'xex', TAKES_RESET, True, True, True),
+    # RESET again, while the menu that came by itself is starting
+    ('cartridge game, RESET again 28 frames on', 'OS-B NTSC', 'cart', 0, True, True, True, 28),
+    ('cartridge game, RESET again 29 frames on', 'OS-B NTSC', 'cart', 0, True, True, True, 29),
+    ('cartridge game, RESET again 30 frames on', 'OS-B NTSC', 'cart', 0, True, True, True, 30),
+    ('cartridge game, RESET again 31 frames on', 'OS-B NTSC', 'cart', 0, True, True, True, 31),
+    ('cartridge game, RESET again 32 frames on', 'OS-B NTSC', 'cart', 0, True, True, True, 32),
+    ('cartridge game, RESET again 30 frames on', 'OS-A NTSC', 'cart', 0, True, True, True, 30),
+    ('the menu, RESET again 30 frames on', 'OS-B NTSC', 'menu', 0, True, True, True, 30),
     # the button forgets Remember (and the BASIC switch)
     ('Remember on, XEX game, RESET: forgotten, R switches it on again', 'OS-B NTSC', 'xex', 0, True, True, True),
     ('Remember on, XEX game, RESET: forgotten, R switches it on again', 'XL OS', 'xex', 0, True, True, True),
-    # controls, the firmware before: the menu's RESET routine (CASINI) calls
-    # its wait code in page 6; the menu's ROM appears under the running
-    # cartridge game; RD5 high with the bus undriven under a VBI routine
-    ('the firmware before: XEX game that uses page 6, RESET', 'OS-B NTSC', 'xex', PAGE6, True, False, False),
+    # controls, the firmware before: the menu's RESET routine (CASINI) called
+    # its wait code in page 6 (it brings it along now: this one passes); the
+    # program's own RESET routine runs; the menu's ROM appears under the
+    # running cartridge game; RD5 high with the bus undriven under a VBI routine
+    ('the firmware before, with this ROM: XEX game that uses page 6, RESET', 'OS-B NTSC', 'xex', PAGE6, True, False, True),
+    ('the firmware before: XEX game that takes RESET for itself, RESET', 'OS-B NTSC', 'xex', TAKES_RESET, True, False, False),
     ('the firmware before: cartridge game, RESET', 'OS-B NTSC', 'cart', 0, True, False, False),
     ('the firmware before: disk game, VBI routine at $B100, RESET', 'OS-B NTSC', 'atr', HIGH_VBI, True, False, False),
     # an XL/XE (RESET is a real reset there; no sled, RD5 low until the menu is served)
@@ -221,6 +253,8 @@ CASES = [
     ('XEX game that uses page 6, RESET', 'XL OS', 'xex', PAGE6, True, True, True),
     ('cartridge game, RESET', 'XL OS', 'cart', 0, True, True, True),
     ('X=Boot, RESET', 'XL OS', 'xboot', 0, True, True, True),
+    ('disk game that takes RESET for itself, RESET', 'XL OS', 'atr', TAKES_RESET, True, True, True),
+    ('XEX game that takes RESET for itself, RESET', 'XL OS', 'xex', TAKES_RESET, True, True, True),
 ]
 
 
@@ -228,13 +262,13 @@ def run_cases(mads, rom, labels, oses, out, only=None):
     """Runs the cases whose machine's OS is there (oses: run_all.find_os);
     prints a line each; returns the number of unexpected results."""
     fails = 0
-    for n, (what, osname, kind, mode, reset, sled, must_pass) in enumerate(CASES):
+    for n, (what, osname, kind, mode, reset, sled, must_pass, *wait) in enumerate(CASES):
         name = 'reset button %s: %s' % ('800XL' if osname == 'XL OS' else '800 ' + osname.split()[0], what)
         if osname not in oses or (only and only not in name):
             continue
         path, ostype = oses[osname]
         p, r = run_case(mads, rom, labels, path, ostype, os.path.join(out, 'reset_button_%02d' % n), kind, mode, reset, sled,
-                        remember=what.startswith('Remember on'))
+                        remember=what.startswith('Remember on'), **({'wait': wait[0]} if wait else {}))
         ok = (not p) == must_pass
         cmds = [int(line.rsplit('($', 1)[1][:-1], 16) & 0xFF for line in r['log'].splitlines()
                 if line.startswith('@a+$C0000 = ') and '($' in line]

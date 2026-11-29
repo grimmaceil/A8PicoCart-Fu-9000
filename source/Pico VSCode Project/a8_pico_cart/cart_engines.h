@@ -972,9 +972,11 @@ void __ram_deferred_func(ENGINE(emulate_atr400))() {
 
 /*
  * The reset sled (reset_sled.h): after the cart's reset button on a 400/800,
- * instead of the boot ROM, until the 6502 writes $D5DF (the sled's code does,
- * from the Atari's RAM, and then cold starts: the caller has the next bus
- * cycles to start emulate_boot_rom). The sled at $A000-$BFFF (RD5 high), its
+ * instead of the boot ROM, until the 6502 writes $D5DB (RESET_SLED_SIGNAL:
+ * the sled's code does, from the Atari's RAM, and then cold starts: the
+ * caller has the next bus cycles to start emulate_boot_rom). Other writes,
+ * $D5DF too (a menu command from before the button, sent again by the
+ * menu's wait code), change nothing. The sled at $A000-$BFFF (RD5 high), its
  * first page at $D500-$D5FF. Shaped like emulate_boot_rom.
  */
 void __ram_deferred_func(ENGINE(emulate_reset_sled))() {
@@ -1003,7 +1005,7 @@ void __ram_deferred_func(ENGINE(emulate_reset_sled))() {
 				addr = pins & 0xFF;
 				CAPTURE_WRITE(pins, last);
 				(void)last;
-				if (addr == 0xDF)	// write to $D5DF: the menu from here
+				if (addr == RESET_SLED_SIGNAL)	// the sled's code: the menu from here
 					break;
 			}
 		}

@@ -31,8 +31,9 @@
  * 400/800 bus the firmware first serves the reset sled (reset_sled.h), and
  * the menu once the 6502 writes $D5DF. So those runs start with the sled:
  * RD5 must stay low until the sled is served (not before 1ms), the sled's
- * bytes are read at $A000-$BFFF and $D5xx, other CCTL writes change nothing,
- * then $D5DF is written and the menu must be served within 20 bus cycles (the
+ * bytes are read at $A000-$BFFF and $D5xx, other CCTL writes change nothing
+ * (the menu's commands at $D5DF among them),
+ * then $D5DB is written and the menu must be served within 20 bus cycles (the
  * OS's cold start reads $BFFC 26 cycles on). "sled" makes that part long, and
  * forces it: after a power-on (reset=por) it must then fail, as the firmware
  * serves the menu at once.
@@ -156,13 +157,14 @@ const add = (c) => script.push(c);
 // $BFC0, JMP $BFC0 at $BFF7, the ROM's cartridge vectors ----
 const SLED = (() => {
 	const len = rom[0x1fbf];
-	if (rom[0x1fbd] !== 0x53 || rom[0x1fbe] !== 1 || !len || 0x1fc0 + len > 0x1ff7) return null;
+	if (rom[0x1fbd] !== 0x53 || rom[0x1fbe] !== 2 || len < 6 || 0x1fc0 + len > 0x1ff7) return null;
 	const s = new Array(8192).fill(0xea);
 	const jmp = (at) => { s[at] = 0x4c; s[at + 1] = 0xc0; s[at + 2] = 0xbf; };
 	for (let p = 0; p + 256 < 8192; p += 256) jmp(p + 253);
 	for (let i = 0; i < len; i++) s[0x1fc0 + i] = rom[0x1fc0 + i];
 	jmp(0x1ff7);
 	for (let i = 0x1ffa; i < 0x2000; i++) s[i] = rom[i];
+	s[0x1ffa] = s[0x1ffe] = 0xc0; s[0x1ffb] = s[0x1fff] = 0xbf;	// start and init: the code
 	return s;
 })();
 const sledForced = opts.includes('sled');
@@ -187,17 +189,18 @@ if (hasSled) {
 		if (r < 4) s5(o);
 		else if (r < 5) s5((o & 0x1f00) | (0xfd + (rnd() % 3)));	// the JMPs
 		else if (r < 7) win(o & 0xff);
-		else if (r < 8) {	// a write that isn't $D5DF: nothing changes
+		else if (r < 8) {	// a write that isn't the sled's ($D5DB): nothing changes,
+			// also at $D5DF, the menu's commands (every fourth one here)
 			let a = rnd() & 0xff;
-			if (a === 0xdf) a = 0xde;
+			if (a === 0xdb || (rnd() & 3) === 0) a = 0xdf;
 			sadd({ addr: 0xd500 | a, region: 'cctl', rw: 0, data: rnd() & 0xff });
 			win(a);
 		}
 		else sadd({ addr: 0x0100 + (o & 0xff), region: 'ram', rw: r === 8 ? 0 : 1, data: rnd() & 0xff });
 	}
-	// the sled's code, from the stack page: STA $D5DF, then JMP COLDSV
+	// the sled's code, from the stack page: STA $D5DB, then JMP COLDSV
 	for (let i = 0; i < 3; i++) sadd({ addr: 0x0100 + i, region: 'ram', rw: 1 });
-	sadd({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0x8d });
+	sadd({ addr: 0xd5db, region: 'cctl', rw: 0, data: 0x8d });
 }
 const SLED_TO_MENU = 20;	// bus cycles from that write to the menu being served, at most
 // the firmware writes its bus measurement into the menu's blank credits space
