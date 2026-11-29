@@ -41,6 +41,7 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/fatfs_disk.c
     ${CMAKE_CURRENT_LIST_DIR}/flash_fs.c
     ${CMAKE_CURRENT_LIST_DIR}/flash_test.c
+    ${CMAKE_CURRENT_LIST_DIR}/flash_measure.c
     ${CMAKE_CURRENT_LIST_DIR}/fatfs/ff.c
     ${CMAKE_CURRENT_LIST_DIR}/fatfs/ffunicode.c
     ${CMAKE_CURRENT_LIST_DIR}/fatfs/diskio.c
@@ -53,7 +54,7 @@ target_include_directories(a8_pico_cart PUBLIC
 
 # In addition to pico_stdlib required for common PicoSDK functionality, add dependency on tinyusb_device
 # for TinyUSB device support
-target_link_libraries(a8_pico_cart PUBLIC pico_stdlib pico_multicore pico_bootrom hardware_flash tinyusb_device)
+target_link_libraries(a8_pico_cart PUBLIC pico_stdlib pico_multicore pico_bootrom hardware_flash hardware_pwm tinyusb_device)
 
 # create map/bin/hex/uf2 file in addition to ELF.
 pico_add_extra_outputs(a8_pico_cart)
