@@ -13,7 +13,7 @@ that pattern plus DATA_SEED. variant() makes a copy of a test disk with other
 settings: D2: being the cartridge's (its sector size and pattern seed), a
 disk number for the harness to tell disks apart, printing through P:, the
 swap key check, the auto-flip check (with a DOS 2 directory in sectors
-360-368, if asked for).
+360-368, or with empty sectors among 500-503, if asked for).
 """
 import os
 import subprocess
@@ -74,11 +74,28 @@ def dos2_directory(data, files, disk_id):
         data[at(sec) + 127] = disk_id
 
 
-def variant(src, dst, labels, d2_size=0, d2_seed=0, disk_id=0, prn=0, swap=0, flip=0, dos_files=None):
+EMPTY_SECTORS = range(500, 504)	# atrtest.asm's empty sector check (flip_on = 3)
+
+
+def empty_sectors(data, with_data, disk_id, at=None):
+    """Sectors 500-503 of an image (data: the ATR file's bytes) for the
+    empty sector check: all zeros, but for those in with_data, which get the
+    disk's number in byte `at` (None: the sector's last byte)."""
+    size = data[4] | data[5] << 8
+    for sec in EMPTY_SECTORS:
+        off = 16 + 384 + (sec - 4) * size
+        data[off:off + size] = bytes(size)
+        if sec in with_data:
+            data[off + (size - 1 if at is None else at)] = disk_id
+
+
+def variant(src, dst, labels, d2_size=0, d2_seed=0, disk_id=0, prn=0, swap=0, flip=0, dos_files=None,
+            empty=None, empty_at=None):
     """A copy of test disk src with these settings (atrtest.asm: d2_size,
     d2_seed, disk_id, prn_on, swap_on, flip_on; all in the first boot
     sector). dos_files: give the disk (single density) a DOS 2 directory with
-    that many files."""
+    that many files. empty: make sectors 500-503 empty but for these, which
+    get disk_id in byte empty_at (empty_sectors)."""
     data = bytearray(open(src, 'rb').read())
     for label, value, n in (('D2_SIZE', d2_size, 2), ('D2_SEED', d2_seed, 1), ('DISK_ID', disk_id, 1),
                             ('PRN_ON', prn, 1), ('SWAP_ON', swap, 1), ('FLIP_ON', flip, 1)):
@@ -87,6 +104,8 @@ def variant(src, dst, labels, d2_size=0, d2_seed=0, disk_id=0, prn=0, swap=0, fl
         data[16 + off:16 + off + n] = value.to_bytes(n, 'little')
     if dos_files is not None:
         dos2_directory(data, dos_files, disk_id)
+    if empty is not None:
+        empty_sectors(data, empty, disk_id, empty_at)
     open(dst, 'wb').write(data)
     return dst
 

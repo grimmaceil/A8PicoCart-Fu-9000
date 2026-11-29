@@ -89,6 +89,26 @@ static uint16_t drives_dir_end(atr_drives_t *d, unsigned i, const atr_disk_t dis
 	return d->dir_end[i];
 }
 
+// What a disk has in a sector (all of it: 128 bytes of sectors 1-3, else the
+// image's sector size)
+enum { SECTOR_NONE, SECTOR_EMPTY, SECTOR_DATA };	// not on the disk or not readable; every byte zero; anything else
+
+static int sector_state(const atr_disk_t *disk, uint16_t sector)
+{
+	uint8_t page[128];
+	if (sector < 1 || sector > disk->num_sectors || !disk->read_page)
+		return SECTOR_NONE;
+	unsigned pages = atr_sector_bytes(disk, sector) / 128;
+	for (unsigned p = 0; p < pages; p++) {
+		if (disk->read_page(disk->ctx, sector, (uint8_t)p, page) != 0)
+			return SECTOR_NONE;
+		for (unsigned i = 0; i < sizeof(page); i++)
+			if (page[i])
+				return SECTOR_DATA;
+	}
+	return SECTOR_EMPTY;
+}
+
 // nothing seen of D1: so far
 static void search_reset(atr_drives_t *d)
 {
@@ -111,7 +131,8 @@ bool atr_drives_search(atr_drives_t *d, const uint8_t cfb[4], const atr_disk_t d
 	if (unit != 0 || cmd == 0x53 || cmd == 0x4E || d->n < 2)
 		return false;
 	// the burst this command is in
-	if (!d->timed || (uint32_t)(now_ms - d->last_ms) >= ATR_FLIP_GAP_MS) {
+	bool after_pause = d->timed && (uint32_t)(now_ms - d->last_ms) >= ATR_FLIP_GAP_MS;
+	if (!d->timed || after_pause) {
 		d->prev_burst = d->burst;
 		d->burst = (atr_burst_t){ 0, 0, false };
 	}
@@ -123,14 +144,25 @@ bool atr_drives_search(atr_drives_t *d, const uint8_t cfb[4], const atr_disk_t d
 		return false;
 	}
 	uint16_t end = drives_dir_end(d, d->image[0], disks);
-	bool flip;
+	unsigned flip = 0;	// disks to move on by
 	if (end)	// a whole search, and now the next
 		flip = sector == DOS2_DIR_FIRST && d->search != 0 && d->search == d->search_end;
-	else		// a probe, a pause, and the same again
+	else {
+		// a probe, a pause, and the same again
 		flip = d->burst.reads == 0 && !d->burst.other && !d->prev_burst.other && d->prev_burst.reads >= 1
 			&& d->prev_burst.reads <= ATR_FLIP_MAX_READS && d->prev_burst.first == sector;
+		// or, after a pause, a sector this disk has nothing in: on to the
+		// first disk that has
+		if (!flip && after_pause && sector_state(&disks[d->image[0]], sector) == SECTOR_EMPTY)
+			for (unsigned k = 1; k < d->n; k++)
+				if (sector_state(&disks[d->image[k]], sector) == SECTOR_DATA) {
+					flip = k;
+					break;
+				}
+	}
 	if (flip) {
-		drives_rotate(d);
+		for (unsigned k = 0; k < flip; k++)
+			drives_rotate(d);
 		search_reset(d);
 		d->timed = true;
 		end = drives_dir_end(d, d->image[0], disks);
@@ -147,7 +179,7 @@ bool atr_drives_search(atr_drives_t *d, const uint8_t cfb[4], const atr_disk_t d
 		d->burst.first = sector;
 	if (d->burst.reads < 255)
 		d->burst.reads++;
-	return flip;
+	return flip != 0;
 }
 
 size_t atr_prn_text(const uint8_t *rec, size_t n, char *out)

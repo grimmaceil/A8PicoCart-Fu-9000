@@ -43,6 +43,14 @@ search, the VTOC or a write in between; status and PERCOM reads and other
 drives are passed over; without a directory, a probe of up to 8 reads, a
 pause of 1.5 s and the probe's first sector again flip, and without the
 pause, after 9 reads, after a write, or with another sector first, don't;
+the empty sector: a read after a pause of a sector that is all zeros on
+D1:'s disk and isn't on another flips to the first disk with data there
+(past disks without, over three and four drives), and doesn't without the
+pause, as the first command, after another command in the burst, with data
+on D1:'s disk, with none on the others, beyond a disk's end, on a failed
+read, or from a DOS 2 disk; with 256- and 512-byte sectors all of the
+sector counts; only a burst's first read looks at sectors; with the retry
+rule's flip at the same read it's one flip;
 the clock's wrap; one drive never; round robin over three and four drives;
 a directory written or a disk formatted is looked at again; and SELECT at
 a retry swaps without a flip as well. The printer: a 'W'
@@ -282,7 +290,12 @@ again after a warm start:
   program that asks again for what it didn't find, on disks with DOS 2
   directories (a file search that starts again) and without (a short read,
   a pause of 110 frames, the same read), and as programs that don't (a
-  found file, a write in between, no pause, a long read). D1:'s disk must
+  found file, a write in between, no pause, a long read). The empty
+  sector ("empty sector auto-flip"): two disks, each with sectors of zeros
+  where the other has data, read after a pause and without; controls with
+  the sector empty on both disks, with one drive, from a disk with a DOS 2
+  directory; and double density disks with the data in the second half of
+  the sectors. D1:'s disk must
   change where the firmware's rules say (`atr_dev.h`), with one drive
   never, and in every other run the model must not flip at all;
 - with a write-protected image ("write-protected", on an 800 and an
