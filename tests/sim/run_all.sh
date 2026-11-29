@@ -89,6 +89,40 @@ if [ -f flashfs.img ] && [ -f flashfs-r.img ]; then
 	# a control: the same after the cart's button must fail (nothing pending)
 	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img rtest=cart reset=run maxms=900
 fi
+if [ -f flashfs.img ]; then
+	echo "### on USB: the flash read measurement (USB serial M; big carts, phase 0) and the flash read test (F), usb_sim.mjs"
+	# usb_sim.mjs checks every run: the report to its end, no flash code with
+	# the SSI off its normal setup, the SSI, the clock, the watchdog and the
+	# pins back afterwards, the main loop going on, D0-D7 driven only with
+	# nothing plugged in. The flash is this script's model: errors and times
+	# are what it is told, not the chip's
+	runu() { node --max-old-space-size=4096 usb_sim.mjs "$NEW" "$NEWMAP" "$@" || { echo "  ^^^ UNEXPECTED RESULT"; fails=$((fails+1)); }; echo; }
+	runu dly2=1,2 'want=8-bit frames.*: WORKS' 'want=SUMMARY phase 1: engine A'
+	# direct reads with 8-bit frames give no answer, or the wrong bytes: engine B
+	runu d8=none dly2=1 reads=4096 'want=8-bit frames.*NO ANSWER' 'want=SUMMARY phase 1: engine B'
+	runu d8=garbage dly2=1 reads=4096 "want=8-bit frames.*DOESN'T WORK" 'want=SUMMARY phase 1: engine B'
+	# errors over a flash clock of 110 MHz: no two clean clocks above 200 MHz
+	runu maxmhz=110 dly2=1 reads=4096 'want=232/2 116.0MHz d1 \| x32 [1-9]' 'want=SUMMARY phase 1: STOP'
+	# ... only while D0-D7 switch: only the stress read finds them
+	runu noise=110 dly2=1 reads=4096 'want=\nstress 232/2 d1 d8: sio \d+ reads [1-9]' 'not=\n232/2 116.0MHz d1 \| x32 [1-9]' 'want=SUMMARY phase 1: STOP'
+	# the flash chip leaves its continuous read mode over 130 MHz: set up
+	# again and the run goes on; when that doesn't help, the watchdog reboots
+	# the Pico, '?' says where it stopped, and the next run leaves that clock
+	# and those above it out, so that it gets to its summary
+	runu desync=130 dly2=1 reads=4096 'want=FLASH SET UP AGAIN'
+	runu desync=130 stuck dly2=1 reads=4096
+	runu skip=266 dly2=1 reads=4096 'want=clk_sys 266 MHz: LEFT OUT' 'want=clk_sys 280 MHz: LEFT OUT' 'not=\n266/2' 'want=SUMMARY phase 1'
+	# the bus: an Atari that is on (refused, the SSI untouched), one that is
+	# off (no stress read), parts on the Pico's board (the stress read runs)
+	runu bus=powered 'want=NOT RUN'
+	runu bus=connected dly2=1 reads=4096 'want=LEFT OUT' 'want=WITHOUT THE STRESS READ' 'not=\nstress '
+	runu bus=board dly2=1 reads=4096 "want=Pins 3000000 don't" 'want=\nstress 250/2 d1 d8: sio'
+	# a key stops the run, with no summary; a CR alone doesn't
+	runu key=60 'want=stopped by a key'
+	runu key=60:cr dly2=1 reads=4096 'want=SUMMARY phase 1' 'not=stopped'
+	# F, the flash read test, with its reference in cart_ram
+	runu cmd=F 'want=second pass differs in 0 of 1024 blocks' 'want=delay 3: no bad blocks in 3 passes'
+fi
 echo "### cartridge emulation loops (white box: cart_ram filled with a pattern)"
 for e in emulate_standard_8k emulate_XEGS_32k:0 emulate_atarimax_128k emulate_megacart:64 feed_XEX_loader emulate_atr400; do
 	run "$NEW" ras expect-pass "$NEWMAP" engine=$e
