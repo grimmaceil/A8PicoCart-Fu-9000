@@ -2,8 +2,7 @@
 
   header, 64 bytes (little-endian):
     "A8V1", u8 version (1), u8 standard (0: NTSC), u8 mode (1: APAC with a
-    palette per line), u8 flags (bit 0: start with the line swap; bit 1:
-    OPTION switches it), u32 fields, u32 pictures, zeros
+    palette per line), u8 flags (0), u32 fields, u32 pictures, zeros
   then one chunk a field (1/59.923 s), in order:
     u16 pic_len
     262 bytes of sound: 8-bit unsigned, one a scan line, line 0 first
@@ -23,12 +22,8 @@ from consts import (HEADER, LINES, MAGIC, MODE_APAC, PAYLOAD, PIC_MAX,
                     STANDARD_NTSC, VERSION)
 
 
-FLAG_SWAP = 0x01      # start with each row's two lines swapping places every other field
-FLAG_OPTION = 0x02    # OPTION switches the swap while it plays
-
-
-def pack_header(fields, pictures, flags=0):
-    return (MAGIC + bytes([VERSION, STANDARD_NTSC, MODE_APAC, flags])
+def pack_header(fields, pictures):
+    return (MAGIC + bytes([VERSION, STANDARD_NTSC, MODE_APAC, 0])
             + struct.pack("<II", fields, pictures) + bytes(HEADER - 16))
 
 
@@ -40,7 +35,7 @@ def unpack_header(b):
     if b[5] != STANDARD_NTSC or b[6] != MODE_APAC:
         raise ValueError(f"A8V standard {b[5]} mode {b[6]}: not supported")
     fields, pictures = struct.unpack_from("<II", b, 8)
-    return {"fields": fields, "pictures": pictures, "flags": b[7]}
+    return {"fields": fields, "pictures": pictures}
 
 
 def _deflate(data):
@@ -48,7 +43,7 @@ def _deflate(data):
     return c.compress(data) + c.flush()
 
 
-def write_a8v(path, fields, flags=0):
+def write_a8v(path, fields):
     """fields: (audio, payload or None) for each field, in order. Returns
     {'fields', 'pictures', 'bytes'}."""
     prev = bytes(PAYLOAD)
@@ -72,7 +67,7 @@ def write_a8v(path, fields, flags=0):
         chunks.append(struct.pack("<H", len(z)) + bytes(audio) + z)
     if not chunks:
         raise ValueError("no fields")
-    data = pack_header(len(chunks), pictures, flags) + b"".join(chunks)
+    data = pack_header(len(chunks), pictures) + b"".join(chunks)
     with open(path, "wb") as f:
         f.write(data)
     return {"fields": len(chunks), "pictures": pictures, "bytes": len(data)}

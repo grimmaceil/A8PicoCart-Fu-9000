@@ -98,10 +98,6 @@ def main(argv=None):
     ap.add_argument("--palette", help="Altirra's exported palette (768 bytes)")
     ap.add_argument("--preview", action="store_true")
     ap.add_argument("--ffmpeg")
-    ap.add_argument("--swap", action="store_true",
-                    help="start with each row's two lines swapping every other field (OPTION switches it)")
-    ap.add_argument("--option", action="store_true",
-                    help="no swap at the start, but OPTION switches it")
     a = ap.parse_args(argv)
     t0 = time.time()
     out = a.output or os.path.splitext(os.path.basename(a.clip))[0].upper() + ".A8V"
@@ -155,8 +151,7 @@ def main(argv=None):
     for f, p in enumerate(sched):
         new = f == 0 or p != sched[f - 1]
         fields.append((snd[f * LINES:(f + 1) * LINES].tobytes(), payloads[p] if new else None))
-    flags = (a8v.FLAG_SWAP | a8v.FLAG_OPTION) if a.swap else a8v.FLAG_OPTION if a.option else 0
-    info = a8v.write_a8v(out, fields, flags)
+    info = a8v.write_a8v(out, fields)
     secs = len(sched) / FIELD_RATE
     print(f"{out}: {info['fields']} fields, {info['pictures']} pictures, "
           f"{info['bytes'] // 1024} KB ({info['bytes'] / 1024 / secs:.0f} KB/s), "

@@ -1065,7 +1065,7 @@ const uint8_t *atr_basic_rom;	// the 400/800's BASIC from /BASIC-ROM, or NULL
  directory again when it comes back): the two windows, the ring of fields,
  and core 0's stream (below the reset sled's 8K at the end).
 */
-uint8_t *vid_win[4];				// $A000-$BFFF: two pictures, each as is and swapped
+uint8_t *vid_win[2];				// $A000-$BFFF: shown, and filled
 vid_field_t *vid_ring;				// VID_RING fields, field n in n % VID_RING
 uint8_t vid_sig[VID_BLOCK];			// $D5xx before the player starts
 volatile uint32_t vid_seq;			// the field core 1 plays
@@ -1073,9 +1073,13 @@ volatile uint32_t vid_ready;		// fields core 0 has made (0 to vid_ready - 1)
 volatile uint32_t vid_underruns;	// fields core 1 played again, waiting for core 0
 volatile uint8_t vid_stop_req;		// the 6502 saw a key
 volatile uint8_t vid_quit_req;		// the 6502 went back to the menu
-volatile uint32_t vid_swap_req;		// OPTION presses (the line swap on or off)
 static volatile bool vid_active;	// a video plays: a fault paints the screen red (video_fault_paint)
-#define VID_STREAM_AT	((4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 3) & ~3u)
+// The menu after a video: the Pico hasn't restarted, so its bus timing scan
+// would start from the sample point it chose last time and move it later
+// each time (bus_scan starts at the one in use). The one from the power-on
+// scan is kept instead (CART_CMD_BUS_SCAN).
+static bool scan_keep;
+#define VID_STREAM_AT	((2 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 3) & ~3u)
 
 /* ---- Pass 1, XL/XE: pin S is PHI2. Exactly the original loops. ---- */
 #define ENGINE(name)				name
@@ -1702,8 +1706,7 @@ void atr400_run(void)
 static vid_stream_t *vid_s;		// in cart_ram (VID_STREAM_AT)
 static FIL *vid_fil;			// in cart_ram, after it
 static uint32_t vid_pic_seq;	// the last field made with a new picture
-static int vid_pair;			// the pair of windows the last field made shows
-static bool vid_alternate;		// every other field swapped (OPTION switches it)
+static int vid_cur;				// the window the last field made shows
 static vid_jumps_t vid_jumps;	// the 6502's jumps (vplayer.h)
 static uint8_t vid_last_sample;
 
@@ -1730,9 +1733,9 @@ static int video_open(const char *path, char *msg)
 		return -1;
 	}
 	doneFatFsInit = 1;
-	for (int w = 0; w < 4; w++)
+	for (int w = 0; w < 2; w++)
 		vid_win[w] = &cart_ram[w * VID_WIN_SIZE];
-	vid_ring = (vid_field_t *)&cart_ram[4 * VID_WIN_SIZE];
+	vid_ring = (vid_field_t *)&cart_ram[2 * VID_WIN_SIZE];
 	vid_s = (vid_stream_t *)&cart_ram[VID_STREAM_AT];
 	vid_fil = (FIL *)&cart_ram[(VID_STREAM_AT + sizeof(vid_stream_t) + 7) & ~7u];
 	memset(vid_s, 0, sizeof(*vid_s));
@@ -1754,21 +1757,19 @@ static int video_open(const char *path, char *msg)
 			r == VID_ERR_FORMAT ? "A8V: not NTSC APAC" : "A8V: bad file");
 		return -1;
 	}
-	for (int w = 0; w < 4; w++) {
+	for (int w = 0; w < 2; w++) {
 		memset(vid_win[w], 0, VID_WIN_SIZE);
 		memcpy(vid_win[w] + (VP_BASE - 0xA000), vplayer_bin, VP_LEN);
 	}
-	vid_fill_screen(vid_win[0], vid_s->payload, false);
-	vid_fill_screen(vid_win[1], vid_s->payload, true);
+	vid_fill_screen(vid_win[0], vid_s->payload);
 	vid_jumps = (vid_jumps_t){
 		.clock_stub = VP_CLOCK_STUB,
 		.frame_end = VP_FRAME_END,
-		.frame_top = (vid_s->hdr.flags & VID_FLAG_OPTION) ? VP_FRAME_TOP : VP_CLOCK_STUB,
 		.quit = VP_QUIT,
 	};
 	for (int i = 0; i < VID_RING; i++)
 		vid_ring[i].next = &vid_ring[(i + 1) % VID_RING];
-	vid_build_field(&vid_ring[0], vid_s->payload + VID_SCREEN_BYTES, audio, false, &vid_jumps, VP_FRAME_END);
+	vid_build_field(&vid_ring[0], vid_s->payload + VID_SCREEN_BYTES, audio, &vid_jumps, VP_FRAME_END);
 	vid_ring[0].win = vid_win[0];
 	vid_last_sample = audio[VID_LINES - 1];
 	vid_sig_block(vid_sig);
@@ -1777,10 +1778,8 @@ static int video_open(const char *path, char *msg)
 	vid_underruns = 0;
 	vid_stop_req = 0;
 	vid_quit_req = 0;
-	vid_swap_req = 0;
 	vid_pic_seq = 0;
-	vid_pair = 0;
-	vid_alternate = (vid_s->hdr.flags & VID_FLAG_SWAP) != 0;
+	vid_cur = 0;
 	return 0;
 }
 
@@ -1816,16 +1815,10 @@ static void video_run(void)
 	vid_active = true;
 	multicore_launch_core1(video_core1);
 	int stopping = 0;	// 1: the fade next (its last line jumps to QUIT), 2: made
-	uint32_t swaps_seen = 0;
 	uint8_t audio[VID_LINES];
 	while (!vid_quit_req) {
 		if (stopping == 0 && vid_stop_req)
 			stopping = 1;
-		if (vid_swap_req != swaps_seen) {
-			swaps_seen = vid_swap_req;
-			vid_alternate = !vid_alternate;
-		}
-		bool swap = vid_alternate && (vid_ready & 1);
 		if (vid_ready >= vid_seq + VID_RING || stopping == 2) {
 			__wfe();
 			continue;
@@ -1833,8 +1826,8 @@ static void video_run(void)
 		vid_field_t *f = &vid_ring[vid_ready % VID_RING];
 		if (stopping == 1) {
 			vid_fade_audio(audio, vid_last_sample);
-			vid_build_field(f, vid_s->payload + VID_SCREEN_BYTES, audio, swap, &vid_jumps, VP_QUIT);
-			f->win = vid_win[vid_pair * 2 + swap];
+			vid_build_field(f, vid_s->payload + VID_SCREEN_BYTES, audio, &vid_jumps, VP_QUIT);
+			f->win = vid_win[vid_cur];
 			stopping = 2;
 		} else {
 			int r = vid_stream_next(vid_s, audio);
@@ -1843,16 +1836,15 @@ static void video_run(void)
 				continue;
 			}
 			if (r == 1) {
-				// the other pair of windows is free once core 1 shows the last picture
+				// the other window is free once core 1 shows the last picture
 				while (vid_seq < vid_pic_seq && !vid_quit_req)
 					__wfe();
-				vid_pair ^= 1;
-				vid_fill_screen(vid_win[vid_pair * 2], vid_s->payload, false);
-				vid_fill_screen(vid_win[vid_pair * 2 + 1], vid_s->payload, true);
+				vid_cur ^= 1;
+				vid_fill_screen(vid_win[vid_cur], vid_s->payload);
 				vid_pic_seq = vid_ready;
 			}
-			vid_build_field(f, vid_s->payload + VID_SCREEN_BYTES, audio, swap, &vid_jumps, VP_FRAME_END);
-			f->win = vid_win[vid_pair * 2 + swap];
+			vid_build_field(f, vid_s->payload + VID_SCREEN_BYTES, audio, &vid_jumps, VP_FRAME_END);
+			f->win = vid_win[vid_cur];
 			vid_last_sample = audio[VID_LINES - 1];
 		}
 		__dmb();
@@ -1862,6 +1854,7 @@ static void video_run(void)
 	multicore_reset_core1();
 	bus_ctrl_hw->priority = 0;
 	f_close(vid_fil);
+	scan_keep = true;	// the menu that comes back: keep the sample point
 }
 
 /*
@@ -2476,7 +2469,13 @@ void __not_in_flash_func(atari_cart_main)()
 		else if (cmd == CART_CMD_BUS_SCAN)
 		{
 			memset(&cart_d5xx[SCAN_MAP], ' ', 40);
-			if (ras_mode) {
+			if (ras_mode && scan_keep) {
+				// back from a video, the Pico not restarted: the sample
+				// point stays (scanning again would move it later)
+				memcpy(&cart_d5xx[SCAN_MAP], "kept after a video", 18);
+				scan_keep = false;
+			}
+			else if (ras_mode) {
 				// the scan serves cart_d5xx: it answers the handshake itself
 				cart_d5xx[0x00] = 0x11;
 				cart_d5xx[0xDD] = last_seq;

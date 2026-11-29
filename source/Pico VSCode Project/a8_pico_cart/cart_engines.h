@@ -1026,10 +1026,6 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 				}
 				else if (addr == VID_REG_START)
 					lp = f->code;
-				else if (addr == VID_REG_SWAP) {
-					vid_swap_req++;
-					__sev();
-				}
 				else if (addr == VID_REG_STOP) {
 					vid_stop_req = 1;
 					__sev();
