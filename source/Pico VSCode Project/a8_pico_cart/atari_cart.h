@@ -21,6 +21,7 @@
 
 void atari_cart_power_on(void);	// first thing in main(): RD5 high, unless it was the reset button (see atari_cart.c)
 bool atari_cart_button_reset(void);	// the last reset was the cart's reset button (the RUN pin)
+void atari_cart_button_forget(void);	// after the button, before anything else: Remember is forgotten (see atari_cart.c)
 void atari_cart_usb_mode(void);		// not on an Atari after all: RD4/RD5 let go
 void cart_files_init(void);		// on USB: /BASIC-ROM, its README and /PRINTER.TXT, if missing
 void atari_cart_main();

@@ -471,17 +471,18 @@ static size_t read_long_name(const char *dirPath, const char *filename, char *ou
  watchdog reboot (a crash, a stalled command, a UF2): that ends in the menu,
  with Remember as it was.
 
- The cart's button (the Pico's RUN pin) forgets: the Pico starts with
- Remember off, the BASIC switch off, no drive list and the root folder, as
- after a power-on with Remember off, and never starts anything. The record
- in flash is switched off at the menu's next CART_CMD_REMEMBER (it asks when
- it starts): a flash write only in a menu command, so not before the reset
- sled or while the Atari still runs its program. From then on a power-on
+ The cart's button (the Pico's RUN pin) forgets, every time, whenever the
+ cart is powered: the Pico starts with Remember off, the BASIC switch off,
+ no drive list and the root folder, as after a power-on with Remember off,
+ and never starts anything. The record in flash is switched off at once,
+ first thing in main() (atari_cart_button_forget), before the Pico decides
+ between the Atari and USB, so it holds whether or not the menu comes back
+ (a program that never touches the cartridge, a 6502 that locked up while
+ the button was down, the power switched off next): the next power-on
  shows the plain menu, until R switches Remember on again. Switched off by
  striking the records out (remember_strike: a page program each, about a
- millisecond, no erase): the menu has only just started then, the cartridge
- is off the bus while flash is written, and a 400/800's RESET in that time
- (pressed after the button out of habit) finds no cartridge there.
+ millisecond, no erase). Nothing serves the Atari's bus then anyway: after
+ the button RD5 stays low until the cart serves again (atari_cart_power_on).
 */
 #define REMEMBER_ANSWER_ON		1	// $D501 of CART_CMD_REMEMBER: Remember is on
 #define REMEMBER_ANSWER_BASIC	2	// ... the BASIC switch is on
@@ -525,6 +526,15 @@ static void remember_strike(void)
 			flash_remember_strike(sectors[i], remember_record);
 	if (remember_newest(flash_remember_sector(0), flash_remember_sector(1), NULL, NULL) >= 0)
 		remember_store();
+}
+
+// The cart's button: Remember is forgotten now (see "Remember" above).
+// Called first thing in main() after a RUN-pin reset, before the cart
+// serves anything (core 1 isn't running, nothing reads flash meanwhile)
+void atari_cart_button_forget(void)
+{
+	if (remember_start(flash_remember_sector(0), flash_remember_sector(1), true, &remember_state))
+		remember_strike();
 }
 
 // Something was started: with Remember on, that's what a power-on starts

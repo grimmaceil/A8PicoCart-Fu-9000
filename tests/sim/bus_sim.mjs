@@ -621,11 +621,13 @@ if (rOpt && !engine) {
 	} else if (name === 'button') {
 		place(1, { kind: K_CART, item: '/ALPHA.CAR' }, 2);	// older
 		place(0, { basic: true, kind: K_DISKS, item: '/GAMES/DISK1.ATR', drives: ['/GAMES/DISK1.ATR', '/GAMES/DISK2.ATR'] }, 3);
+		// struck out at once, first thing after the button (main(): atari_cart_button_forget),
+		// before the menu sends anything: whether or not the menu ever comes back
+		strikes([1, 0], 'at the button, before any command');	// the older record (sector 1) first
 		command(0x04);	// ROOT_DIR first, as RESET in the menu sends it
 		noWrites('before the menu asks');
-		strikes([], 'before the menu asks');
 		remember(0, 0, '', 'asked after the button');
-		strikes([1, 0], 'the button');	// the older record (sector 1) first
+		strikes([1, 0], 'the button');	// nothing more to strike when the menu asks
 		noWrites('the button');
 		resume(4, 'RESUME after the button', 'Nothing remembered to start');
 		cmdN(0x09, 0); rd(0x01, 0, 'the BASIC switch is off');

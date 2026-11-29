@@ -48,6 +48,11 @@ int main(void)
     // the cart's reset button, with the Atari running: see atari_cart_power_on)
     atari_cart_power_on();
 
+    // the cart's button forgets Remember at once, whatever happens next: on
+    // the Atari (the menu may not come back by itself) and on USB alike
+    if (atari_cart_button_reset())
+      atari_cart_button_forget();
+
     // check to see if we are plugged into Atari 8-bit
     // by checking for high on PHI2 gpio for 100ms
     gpio_init(ATARI_PHI2_PIN);
