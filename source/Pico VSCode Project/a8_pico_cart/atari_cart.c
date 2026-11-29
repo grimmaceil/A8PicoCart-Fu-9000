@@ -1074,6 +1074,7 @@ volatile uint32_t vid_underruns;	// fields core 1 played again, waiting for core
 volatile uint8_t vid_stop_req;		// the 6502 saw a key
 volatile uint8_t vid_quit_req;		// the 6502 went back to the menu
 volatile uint32_t vid_swap_req;		// OPTION presses (the line swap on or off)
+static volatile bool vid_active;	// a video plays: a fault paints the screen red (video_fault_paint)
 #define VID_STREAM_AT	((4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 3) & ~3u)
 
 /* ---- Pass 1, XL/XE: pin S is PHI2. Exactly the original loops. ---- */
@@ -1770,8 +1771,20 @@ static int video_open(const char *path, char *msg)
 	vid_swap_req = 0;
 	vid_pic_seq = 0;
 	vid_back = 1;
-	vid_alternate = true;
+	vid_alternate = false;	// (diagnostic build: off until OPTION)
 	return 0;
+}
+
+// a fault while a video plays (hardfault_report): every line of every
+// field in mode 9 with a red COLBK, so a frozen picture says which core
+// stopped: red, core 0 (core 1 still serves the fields)
+static void __not_in_flash_func(video_fault_paint)(void)
+{
+	for (int i = 0; i < VID_RING; i++)
+		for (int k = 0; k < VID_LINES; k++) {
+			vid_ring[i].code[k * VID_STRIDE + 1] = VID_PRIOR_LUM;
+			vid_ring[i].code[k * VID_STRIDE + 3] = 0x44;
+		}
 }
 
 static void __ram_deferred_func(video_core1)(void)
@@ -1791,6 +1804,7 @@ static void __ram_deferred_func(video_core1)(void)
 static void video_run(void)
 {
 	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;	// core 1 first
+	vid_active = true;
 	multicore_launch_core1(video_core1);
 	int stopping = 0;	// 1: the fade next, 2: the quit field next, 3: made
 	uint32_t swaps_seen = 0;
@@ -1838,6 +1852,7 @@ static void video_run(void)
 		__dmb();
 		vid_ready++;
 	}
+	vid_active = false;
 	multicore_reset_core1();
 	bus_ctrl_hw->priority = 0;
 	f_close(vid_fil);
@@ -1876,10 +1891,14 @@ static void __no_inline_not_in_flash_func(diag_reboot)(uint32_t kind, uint32_t p
 // serving the bus even if core 0 faults)
 volatile bool diag_in_menu = true;
 
+static void video_fault_paint(void);
+
 void __no_inline_not_in_flash_func(hardfault_report)(const uint32_t *frame)
 {
 	if (diag_in_menu)
 		diag_reboot(DIAG_FAULT, frame[6]);	// the stacked PC
+	if (vid_active)
+		video_fault_paint();
 	while (1) ;		// as the SDK's handler: this core stops
 }
 
