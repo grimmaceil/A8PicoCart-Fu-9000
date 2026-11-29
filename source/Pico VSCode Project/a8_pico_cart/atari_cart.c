@@ -1702,8 +1702,9 @@ void atr400_run(void)
 static vid_stream_t *vid_s;		// in cart_ram (VID_STREAM_AT)
 static FIL *vid_fil;			// in cart_ram, after it
 static uint32_t vid_pic_seq;	// the last field made with a new picture
-static int vid_back;			// the pair of windows the next picture goes into
+static int vid_pair;			// the pair of windows the last field made shows
 static bool vid_alternate;		// every other field swapped (OPTION switches it)
+static vid_jumps_t vid_jumps;	// the 6502's jumps (vplayer.h)
 static uint8_t vid_last_sample;
 
 static int vid_read(void *ctx, void *buf, uint32_t n)
@@ -1759,8 +1760,16 @@ static int video_open(const char *path, char *msg)
 	}
 	vid_fill_screen(vid_win[0], vid_s->payload, false);
 	vid_fill_screen(vid_win[1], vid_s->payload, true);
-	vid_build_field(&vid_ring[0], vid_s->payload + VID_SCREEN_BYTES, audio, false, false,
-		VP_FRAME_END, VP_FRAME_TOP);
+	vid_jumps = (vid_jumps_t){
+		.clock_stub = VP_CLOCK_STUB,
+		.frame_end = VP_FRAME_END,
+		.frame_top = (vid_s->hdr.flags & VID_FLAG_OPTION) ? VP_FRAME_TOP : VP_CLOCK_STUB,
+		.quit = VP_QUIT,
+	};
+	for (int i = 0; i < VID_RING; i++)
+		vid_ring[i].next = &vid_ring[(i + 1) % VID_RING];
+	vid_build_field(&vid_ring[0], vid_s->payload + VID_SCREEN_BYTES, audio, false, &vid_jumps, VP_FRAME_END);
+	vid_ring[0].win = vid_win[0];
 	vid_last_sample = audio[VID_LINES - 1];
 	vid_sig_block(vid_sig);
 	vid_seq = 0;
@@ -1770,8 +1779,8 @@ static int video_open(const char *path, char *msg)
 	vid_quit_req = 0;
 	vid_swap_req = 0;
 	vid_pic_seq = 0;
-	vid_back = 1;
-	vid_alternate = false;	// (diagnostic build: off until OPTION)
+	vid_pair = 0;
+	vid_alternate = (vid_s->hdr.flags & VID_FLAG_SWAP) != 0;
 	return 0;
 }
 
@@ -1806,7 +1815,7 @@ static void video_run(void)
 	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;	// core 1 first
 	vid_active = true;
 	multicore_launch_core1(video_core1);
-	int stopping = 0;	// 1: the fade next, 2: the quit field next, 3: made
+	int stopping = 0;	// 1: the fade next (its last line jumps to QUIT), 2: made
 	uint32_t swaps_seen = 0;
 	uint8_t audio[VID_LINES];
 	while (!vid_quit_req) {
@@ -1817,19 +1826,16 @@ static void video_run(void)
 			vid_alternate = !vid_alternate;
 		}
 		bool swap = vid_alternate && (vid_ready & 1);
-		if (vid_ready >= vid_seq + VID_RING || stopping == 3) {
+		if (vid_ready >= vid_seq + VID_RING || stopping == 2) {
 			__wfe();
 			continue;
 		}
-		vid_field_t *f = &vid_ring[vid_ready & (VID_RING - 1)];
+		vid_field_t *f = &vid_ring[vid_ready % VID_RING];
 		if (stopping == 1) {
 			vid_fade_audio(audio, vid_last_sample);
-			vid_build_field(f, vid_s->payload + VID_SCREEN_BYTES, audio, false, swap,
-				VP_FRAME_END, VP_FRAME_TOP);
+			vid_build_field(f, vid_s->payload + VID_SCREEN_BYTES, audio, swap, &vid_jumps, VP_QUIT);
+			f->win = vid_win[vid_pair * 2 + swap];
 			stopping = 2;
-		} else if (stopping == 2) {
-			vid_build_quit_field(f, VP_QUIT);
-			stopping = 3;
 		} else {
 			int r = vid_stream_next(vid_s, audio);
 			if (r < 0) {		// a bad read: fade out, back to the menu
@@ -1837,16 +1843,16 @@ static void video_run(void)
 				continue;
 			}
 			if (r == 1) {
-				// the back window is free once core 1 shows the last picture
+				// the other pair of windows is free once core 1 shows the last picture
 				while (vid_seq < vid_pic_seq && !vid_quit_req)
 					__wfe();
-				vid_fill_screen(vid_win[vid_back * 2], vid_s->payload, false);
-				vid_fill_screen(vid_win[vid_back * 2 + 1], vid_s->payload, true);
+				vid_pair ^= 1;
+				vid_fill_screen(vid_win[vid_pair * 2], vid_s->payload, false);
+				vid_fill_screen(vid_win[vid_pair * 2 + 1], vid_s->payload, true);
 				vid_pic_seq = vid_ready;
-				vid_back ^= 1;
 			}
-			vid_build_field(f, vid_s->payload + VID_SCREEN_BYTES, audio, r == 1, swap,
-				VP_FRAME_END, VP_FRAME_TOP);
+			vid_build_field(f, vid_s->payload + VID_SCREEN_BYTES, audio, swap, &vid_jumps, VP_FRAME_END);
+			f->win = vid_win[vid_pair * 2 + swap];
 			vid_last_sample = audio[VID_LINES - 1];
 		}
 		__dmb();

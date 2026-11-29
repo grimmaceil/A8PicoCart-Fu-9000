@@ -972,22 +972,24 @@ void __ram_deferred_func(ENGINE(emulate_atr400))() {
 
 /*
  * The video player, core 1 (video.h; "Video player" in atari_cart.c): the
- * shown window at $A000-$BFFF, and in $D5xx the current scan line's code
+ * field's window at $A000-$BFFF, and in $D5xx the current scan line's code
  * block. Nothing changes on a read (the 6502 repeats reads while RDY is
- * low): VID_REG_CLOCK moves to the next line's block, and after the last
- * line to the next field core 0 has ready (its new picture: the other pair
- * of windows; as is or swapped, as the field says), or the same field again
- * if it has none (counted). The work for a write is done after PHI2 falls,
- * and is a few instructions.
+ * low). The 6502 makes its writes from RAM, so the next three bus cycles
+ * aren't the cart's, and core 1's work for a write can't make it late for
+ * the next one it answers (on a 400/800 it samples each cycle a fixed delay
+ * after RASTIME falls): VID_REG_CLOCK moves to the next line's block,
+ * VID_REG_FIELD to the next field core 0 has ready (its window and blocks
+ * picked by core 0: nothing to work out here), or the same field again if
+ * it has none (counted).
  */
 void __ram_deferred_func(ENGINE(emulate_video))() {
 	RD4_LOW;
 	RD5_HIGH;
 	uint32_t pins, last;
 	uint16_t addr;
-	uint32_t pair = 0, line = 0;		// pair: the picture's two windows (as is, swapped)
-	const vid_field_t *f = &vid_ring[vid_seq & (VID_RING - 1)];
-	const uint8_t *win = vid_win[(pair << 1) | f->swap];
+	uint32_t seq = vid_seq;
+	const vid_field_t *f = &vid_ring[seq % VID_RING];
+	const uint8_t *win = f->win;
 	const uint8_t *lp = vid_sig;		// until VID_REG_START: 'A8PC' at $D5FC
 	BUS_CYCLE_VARS
 	while (1)
@@ -1009,28 +1011,21 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 				addr = pins & 0xFF;
 				CAPTURE_WRITE(pins, last);
 				(void)last;
-				if (addr == VID_REG_CLOCK) {
+				if (addr == VID_REG_CLOCK)
 					lp += VID_STRIDE;
-					if (++line == VID_LINES) {
-						line = 0;
-						uint32_t seq = vid_seq;
-						if (seq + 1 < vid_ready) {
-							vid_seq = ++seq;
-							f = &vid_ring[seq & (VID_RING - 1)];
-							if (f->new_pic)
-								pair ^= 1;
-							win = vid_win[(pair << 1) | f->swap];
-							__sev();
-						}
-						else
-							vid_underruns++;
-						lp = f->code;
+				else if (addr == VID_REG_FIELD) {
+					if (seq + 1 < vid_ready) {
+						vid_seq = ++seq;
+						f = f->next;
+						win = f->win;
+						__sev();
 					}
-				}
-				else if (addr == VID_REG_START) {
-					line = 0;
+					else
+						vid_underruns++;
 					lp = f->code;
 				}
+				else if (addr == VID_REG_START)
+					lp = f->code;
 				else if (addr == VID_REG_SWAP) {
 					vid_swap_req++;
 					__sev();

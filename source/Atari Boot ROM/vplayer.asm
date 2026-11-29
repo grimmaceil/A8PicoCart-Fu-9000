@@ -8,16 +8,22 @@
 ;   $D500  LDA #prior / LDX #colbk / LDY #audc1 / STA WSYNC
 ;          STA PRIOR / STX COLBK / STY AUDC1
 ;          LDA #audc2 / STA AUDC2 / LDA #audc3 / STA AUDC3
-;          LDA #audc4 / STA AUDC4 / STA VID_CLOCK / JMP next
+;          LDA #audc4 / STA AUDC4 / JMP next
 ;
-; The write to VID_CLOCK moves the cart to the next line's block, so JMP's
-; address is the next line's: $D500; FRAME_END once a field (line 261, in
-; the vertical blank), FRAME_TOP after it (line 0); QUIT after the fade.
-; Every other field the cart shows each row's two lines the other way round
-; (the luminance line where the colour line was and the other way round,
-; with PRIOR and COLBK to match): each scan line then shows its row's
-; luminance one field and its colour the next, so the eye mixes them in time
-; as well as in space. OPTION switches that on and off.
+; next is CLOCK_STUB (RAM): STA VID_CLOCK / JMP $D500, the next line's
+; block; for the field's last line FRAME_END (the keys), which ends in
+; FIELD_STUB (RAM): STA VID_FIELD / JMP $D500, the next field's first
+; block; for line 0 FRAME_TOP (OPTION) if the video wants it; QUIT after
+; the fade. The writes to the cart are made from RAM so that the three bus
+; cycles after each are RAM reads, not the cart's: on a 400/800 the cart
+; samples every cycle a fixed delay after RASTIME falls (bus_timing.h),
+; and the cart's work for a write must not run into the next cycle it
+; answers ($D5xx is decoded late on an 800, too).
+;
+; Every other field the cart can show each row's two lines the other way
+; round (the luminance line where the colour line was, with PRIOR and COLBK
+; to match): each scan line then shows its row's luminance one field and its
+; colour the next. OPTION switches that, if the video says so.
 ; No interrupts, no OS: everything is written to the chips directly.
 ; Design: docs/superpowers/specs/2026-11-29-video-player-design.md
 
@@ -53,12 +59,15 @@ VID_LINE	= $D500	; this line's block
 VID_QUIT	= $D5DF	; write: back to the menu (the cart serves it from now)
 VID_CLOCK	= $D5F0	; write: the next line's block
 VID_STOP	= $D5F1	; write: a key: fade the sound, then QUIT
-VID_START	= $D5F2	; write: line 0's block
+VID_START	= $D5F2	; write: this field's first block
 VID_SWAP	= $D5F3	; write: OPTION pressed: the line swap on or off
+VID_FIELD	= $D5F4	; write: the next field's first block
 
 ARMED	= $80		; 1 once no key is down (the key that started us is up)
 OPTWAS	= $81		; CONSOL's OPTION bit at the last FRAME_TOP (0 = down)
-STUB	= $0600		; the way back runs from RAM
+CLOCK_STUB	= $0600	; STA VID_CLOCK / JMP VID_LINE
+FIELD_STUB	= $0606	; STA VID_FIELD / JMP VID_LINE
+QUIT_STUB	= $0610	; LDA #$FF / STA VID_QUIT / JMP COLDSV
 
 ; ---- the display list: 24 blank lines, then 192 lines of ANTIC mode F
 ; (GTIA modes 9 and 11, by PRIOR, line by line): the picture's first line
@@ -92,6 +101,11 @@ start
 	lda CONSOL
 	and #$04
 	sta OPTWAS
+	ldx #stubs_end-stubs-1	; the stubs to page 6
+cs	lda stubs,x
+	sta CLOCK_STUB,x
+	dex
+	bpl cs
 	lda #$10		; volume only, level 0: silent
 	sta AUDC1
 	sta AUDC2
@@ -139,13 +153,13 @@ frame_end
 	beq held
 	lda #1
 	sta ARMED
-	jmp VID_LINE
+	jmp FIELD_STUB
 held
 	lda ARMED
 	beq notyet
 	sta VID_STOP
 notyet
-	jmp VID_LINE
+	jmp FIELD_STUB
 
 ; ---- once a field, in line 0: OPTION pressed (not held) switches the swap
 frame_top
@@ -156,7 +170,7 @@ frame_top
 	bcs ft_same
 	sta VID_SWAP
 ft_same
-	jmp VID_LINE
+	jmp CLOCK_STUB
 
 ; ---- after the fade: screen and sound off, then from RAM: the menu
 quit
@@ -171,17 +185,22 @@ quit
 q1	sta GRAFP0,x
 	dex
 	bpl q1
-	ldx #stub_end-stub_code-1
-q2	lda stub_code,x
-	sta STUB,x
-	dex
-	bpl q2
-	jmp STUB
-stub_code
-	lda #$FF
-	sta VID_QUIT	; the cart serves the menu from the next cycle
+	jmp QUIT_STUB
+
+; copied to CLOCK_STUB at the start: the cart's writes, made from RAM
+stubs
+	sta VID_CLOCK		; CLOCK_STUB
+	jmp VID_LINE
+	sta VID_FIELD		; FIELD_STUB
+	jmp VID_LINE
+	.byte 0,0,0,0
+	lda #$FF		; QUIT_STUB: the cart serves the menu from the next cycle
+	sta VID_QUIT
 	jmp COLDSV
-stub_end
+stubs_end
+	.if stubs_end-stubs <> QUIT_STUB-CLOCK_STUB+8
+	.error "the stubs' layout"
+	.endif
 
 init	rts
 
