@@ -52,6 +52,26 @@ run "$NEW" ras expect-pass "$NEWMAP" scan maxms=600
 run "$NEW" ras expect-pass "$NEWMAP" scan maxms=600 td=130
 run "$NEW" ras expect-pass "$NEWMAP" scan maxms=600 tads=200
 run "$NEW" xl expect-pass "$NEWMAP" scan maxms=600
+# the scan again (RESET in the menu): from the starting point again, and the
+# same choice, not later each time; and a scan the menu leaves part way
+# (RESET during it) changes nothing
+run "$NEW" ras expect-pass "$NEWMAP" scan2 maxms=1200
+run "$NEW" ras expect-pass "$NEWMAP" scanabort maxms=600
+run "$NEW" ras expect-pass "$NEWMAP" scanabort maxms=600 keep=56:24:139 startdelay=56
+# the scan's sample point is kept in RAM through the cart's button (and a
+# watchdog reboot): the sled and the menu's start are served at it. With an
+# address that settles 250ns into the cycle only the scanned point (56) reads
+# right: the sled must work there with the kept point, and (the control)
+# fails without it, at the starting point (44)
+run "$NEW" ras expect-pass "$NEWMAP" sled tads=250 keep=56:24:139 startdelay=56
+run "$NEW" ras expect-fail "$NEWMAP" sled tads=250
+run "$NEW" ras expect-pass "$NEWMAP" keep=56:24:139 startdelay=56 reset=wd
+# ... not after a power-on, not with another machine's measurement (pin S low
+# 30 cycles, here 24), not a delay outside what the scan tries, not on an XL/XE
+run "$NEW" ras expect-pass "$NEWMAP" keep=56:24:139 startdelay=44 reset=por
+run "$NEW" ras expect-pass "$NEWMAP" keep=56:30:139 startdelay=44
+run "$NEW" ras expect-pass "$NEWMAP" keep=90:24:139 startdelay=44
+run "$NEW" xl expect-pass "$NEWMAP" keep=56:24:139 startdelay=0
 if [ -f flashfs.img ]; then
 	echo "### the menu's first commands against a real flash file system (tests/run_tests.sh builds flashfs.img)"
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img dirtest=5:ALPHA.CAR reset=por

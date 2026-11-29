@@ -94,6 +94,65 @@ static void test_implausible_period_falls_back_to_xl(void)
 	CHECK(!bus_timing_classify(100, 600).ras_mode);	// 2.4us
 }
 
+// ---- the scan's sample point, kept through the cart's button ----
+
+static void test_keep_round_trip(void)
+{
+	// the user's 800: low 37, period 138; the scan chose 56; it tries 45-83
+	bus_keep_t k;
+	bus_keep_set(&k, 37, 138, 56);
+	CHECK(bus_keep_get(&k, 37, 138, 45, 83) == 56);
+	// the measurement moves a little from one run to the next
+	CHECK(bus_keep_get(&k, 36, 139, 44, 84) == 56);
+	CHECK(bus_keep_get(&k, 40, 136, 48, 81) == 56);
+	// the ends of what the scan tries
+	CHECK(bus_keep_get(&k, 37, 138, 56, 83) == 56);
+	CHECK(bus_keep_get(&k, 37, 138, 45, 56) == 56);
+}
+
+static void test_keep_needs_the_same_machine(void)
+{
+	bus_keep_t k;
+	bus_keep_set(&k, 37, 138, 56);
+	CHECK(bus_keep_get(&k, 37, 141, 45, 86) == 0);	// another period (PAL)
+	CHECK(bus_keep_get(&k, 37, 135, 45, 80) == 0);
+	CHECK(bus_keep_get(&k, 25, 138, 44, 83) == 0);	// another delay line
+	CHECK(bus_keep_get(&k, 41, 138, 49, 83) == 0);
+	CHECK(bus_keep_get(&k, 69, 138, 45, 83) == 0);	// an XL/XE now (PHI2)
+	CHECK(bus_keep_get(&k, 0, 0, 45, 83) == 0);		// no clock
+	// a delay the scan couldn't choose now
+	CHECK(bus_keep_get(&k, 37, 138, 58, 83) == 0);
+	CHECK(bus_keep_get(&k, 37, 138, 45, 54) == 0);
+}
+
+static void test_keep_rejects_what_it_didnt_write(void)
+{
+	bus_keep_t k;
+	// RAM as a power-on may leave it
+	static const uint32_t fill[] = { 0, 0xFFFFFFFFu, 0x55555555u, 0xAAAAAAAAu, 0xDEADBEEFu };
+	for (unsigned i = 0; i < sizeof(fill) / sizeof(fill[0]); i++) {
+		k.magic = k.low = k.period = k.delay = k.check = fill[i];
+		CHECK(bus_keep_get(&k, 37, 138, 45, 83) == 0);
+	}
+	// each field changed by one bit
+	for (unsigned word = 0; word < 5; word++)
+		for (unsigned bit = 0; bit < 32; bit++) {
+			bus_keep_set(&k, 37, 138, 56);
+			((uint32_t *)&k)[word] ^= 1u << bit;
+			CHECK(bus_keep_get(&k, 37, 138, 45, 83) == 0);
+		}
+	// the magic alone isn't enough
+	bus_keep_clear(&k);
+	k.magic = BUS_KEEP_MAGIC; k.low = 37; k.period = 138; k.delay = 56;
+	CHECK(bus_keep_get(&k, 37, 138, 45, 83) == 0);
+	bus_keep_set(&k, 37, 138, 56);
+	bus_keep_clear(&k);
+	CHECK(bus_keep_get(&k, 37, 138, 45, 83) == 0);
+	// a delay of 0 is "nothing"
+	bus_keep_set(&k, 37, 138, 0);
+	CHECK(bus_keep_get(&k, 37, 138, 0, 83) == 0);
+}
+
 int main(void)
 {
 	test_xl_phi2_is_not_ras();
@@ -105,6 +164,9 @@ int main(void)
 	test_phi2_mod_machine_is_not_ras();
 	test_no_clock_falls_back_to_xl();
 	test_implausible_period_falls_back_to_xl();
+	test_keep_round_trip();
+	test_keep_needs_the_same_machine();
+	test_keep_rejects_what_it_didnt_write();
 	if (failures) {
 		printf("%d check(s) failed\n", failures);
 		return 1;

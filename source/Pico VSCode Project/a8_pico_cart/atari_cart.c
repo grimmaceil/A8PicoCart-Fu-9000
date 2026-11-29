@@ -148,6 +148,7 @@ void atari_cart_usb_mode(void)
 bool ras_mode = false;				// set once by measure_bus_timing()
 uint32_t ras_sample_delay = 0;		// core cycles from a pin S fall to the bus sample
 uint32_t ras_late_delay = 0;		// ... the latest a late select is still looked for (set_ras_delay)
+uint32_t ras_first_delay = 0;		// the starting sample point for this measurement (bus_timing_classify): the scan's first
 uint32_t measured_s_low = 0, measured_s_period = 0;	// raw measurement, for debugging
 
 #define CALL_ENGINE(name, ...)	(ras_mode ? name##_ras(__VA_ARGS__) : name(__VA_ARGS__))
@@ -1307,7 +1308,42 @@ void __not_in_flash_func(measure_bus_timing)(uint32_t settle_ms)
 	}
 	bus_timing_t t = bus_timing_classify(measured_s_low, measured_s_period);
 	ras_mode = t.ras_mode;
+	ras_first_delay = t.sample_delay;
 	set_ras_delay(t.sample_delay);
+}
+
+/*
+ The bus timing scan's sample point, kept in RAM through a reset that isn't
+ a power-on (bus_timing.h, bus_keep_t): bus_scan puts it there, and after
+ the cart's button or a watchdog reboot it's used again from the first bus
+ cycle served, for the reset sled and the menu's start, if pin S measures as
+ it did. After a power-on it's cleared: the menu starts at the starting
+ point, as ever, and the scan follows.
+*/
+bus_keep_t __uninitialized_ram(bus_kept);
+bool bus_kept_used;		// this start took its sample point from bus_kept (the banner's kN)
+
+#define SCAN_LAST_BEFORE_END	55	// the scan's last delay: this many cycles before the cycle ends.
+									// Later, a read can't be answered in time and the
+									// cart misframes cycles and drives RAM cycles (rp2040js)
+static uint32_t scan_last_delay(void)
+{
+	uint32_t last = measured_s_period > SCAN_LAST_BEFORE_END ? measured_s_period - SCAN_LAST_BEFORE_END : 0;
+	return last < ras_first_delay ? ras_first_delay : last;
+}
+
+static void use_kept_bus_timing(bool power_on)
+{
+	bus_kept_used = false;
+	if (power_on) {
+		bus_keep_clear(&bus_kept);
+		return;
+	}
+	uint32_t delay = ras_mode ? bus_keep_get(&bus_kept, measured_s_low, measured_s_period, ras_first_delay, scan_last_delay()) : 0;
+	if (delay) {
+		set_ras_delay(delay);
+		bus_kept_used = true;
+	}
 }
 
 /*
@@ -1320,8 +1356,10 @@ void __not_in_flash_func(measure_bus_timing)(uint32_t settle_ms)
  R = 400/800 (RASTIME) timing, X = XL/XE (PHI2) timing; then pin S low time
  average/min-max and period, in 4ns core clock cycles; eN = the low time of
  the first steady measurement, ~13ms after power-on (the one used before
- MEASURE_SETTLE_MS), or dN = none steady by MEASURE_DEADLINE_MS; tN = ms from
- the Pico's boot to the menu being served.
+ MEASURE_SETTLE_MS), or dN = none steady by MEASURE_DEADLINE_MS, or, after
+ the cart's button or a watchdog reboot, kN = the last scan's sample point
+ N was kept and is in use (use_kept_bus_timing); tN = ms from the Pico's
+ boot to the menu being served.
  Once commands have come, the command log, which the menu shows when it draws
  its title again (RESET), e.g.
      R37 n12 r1 d0 01 02
@@ -1360,8 +1398,8 @@ static void show_status_in_menu(void)
 	if (cmd_count == 0)
 		snprintf(text, sizeof text, "%c%lu/%lu-%lu %lu %c%lu t%lu", ras_mode ? 'R' : 'X',
 			(unsigned long)measured_s_low, (unsigned long)measured_s_low_min, (unsigned long)measured_s_low_max,
-			(unsigned long)measured_s_period, measured_stable ? 'e' : 'd',
-			(unsigned long)(measured_stable ? measured_early_low : (measured_tries < 99 ? measured_tries : 99)),
+			(unsigned long)measured_s_period, bus_kept_used ? 'k' : measured_stable ? 'e' : 'd',
+			(unsigned long)(bus_kept_used ? ras_sample_delay : measured_stable ? measured_early_low : (measured_tries < 99 ? measured_tries : 99)),
 			(unsigned long)measured_at_ms);
 	else
 		snprintf(text, sizeof text, "%c%lu s%lu n%lu r%lu d%lu %02lX", ras_mode ? 'R' : 'X',
@@ -1731,16 +1769,20 @@ static void cmd_done(void)
  10%, '.' the rest, '*' the chosen one.
  It starts with SCAN_WARMUP_CYCLES at the old sample point, for the menu to
  finish the command's handshake and start its loop. The delays scanned go
- from the sample point in use (never earlier: see bus_scan) to
- SCAN_LAST_BEFORE_END cycles before the cycle ends.
+ from the starting sample point for the measurement (ras_first_delay, never
+ earlier: see bus_scan; not from the point in use, which an earlier scan
+ chose) to SCAN_LAST_BEFORE_END cycles before the cycle ends.
+ Then one more step at the chosen delay (SCAN_VERIFY_*): the echoes must
+ still be coming there. If they aren't, the menu left its loop before the
+ scan was through (RESET on a 400/800 is an interrupt that can't be turned
+ off) and the counts are of a scan cut short: the old sample point stays.
 */
 #define SCAN_STEPS			32		// at most: from the old minimum to SCAN_LAST_BEFORE_END
 #define SCAN_STEP			2		// core cycles between delays
-#define SCAN_LAST_BEFORE_END	55	// the last delay: this many cycles before the cycle ends.
-									// Later, a read can't be answered in time and the
-									// cart misframes cycles and drives RAM cycles (rp2040js)
 #define SCAN_STEP_CYCLES	16384	// bus cycles per delay (~9ms)
 #define SCAN_WARMUP_CYCLES	16384
+#define SCAN_VERIFY_WARMUP	64		// the step at the chosen delay: bus cycles before it counts
+#define SCAN_VERIFY_PART	4		// ... and it must count at least 1/4 of the best step's echoes
 #define SCAN_PAT_CCTL		0xA0	// $D5A0-$D5AF: pattern; echoes to $D5B0+i
 #define SCAN_ECHO_CCTL		0xB0
 #define SCAN_PAT_ROM		0x1F00	// $BF00-$BF0F in the menu ROM: pattern; echoes to $D5C0+i
@@ -1749,6 +1791,7 @@ static void cmd_done(void)
 #define SCAN_MAP			0x60	// $D560: the map, 40 characters
 uint32_t scan_ok[SCAN_STEPS];
 uint32_t scan_first, scan_chosen;	// for the banner
+uint32_t scan_verify;				// the good echoes of the step at the chosen delay
 
 static uint8_t scan_pattern(int i) { return (uint8_t)(0x5A ^ (i * 0x3B)); }
 
@@ -1763,16 +1806,18 @@ static uint8_t scan_pattern(int i) { return (uint8_t)(0x5A ^ (i * 0x3B)); }
 // fall below half the best so far (past the eye's late edge, where the cart
 // can misframe cycles and drive RAM cycles: rp2040js, td=130, 12 steps past)
 #define SCAN_PAST_EDGE	2
-static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int steps, uint32_t base, uint32_t limit)
+// ok: the good echoes per step (steps of them); warmup: bus cycles at base first
+static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int steps, uint32_t base, uint32_t limit, uint32_t *ok, uint32_t warmup)
 {
 	uint32_t best_so_far = 0, past_edge = 0;
 	for (int i = 0; i < 16; i++)
 		cart_d5xx[SCAN_PAT_CCTL + i] = scan_pattern(i);
-	for (int i = 0; i < SCAN_STEPS; i++)
-		scan_ok[i] = 0;
+	for (int i = 0; i < steps; i++)
+		ok[i] = 0;
 	uint32_t irq = save_and_disable_interrupts();
 	uint32_t delay = base, late = base + BUS_SAMPLE_LATE_CYCLES;
-	uint32_t left = SCAN_WARMUP_CYCLES, pins, t_fall = 0;
+	if (late > limit) late = limit > base ? limit : base;
+	uint32_t left = warmup, pins, t_fall = 0;
 	int step = -1;
 	bool fell = false;
 	while (1) {
@@ -1780,8 +1825,8 @@ static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int step
 		fell = false;
 		if (--left == 0) {
 			if (step >= 0) {
-				if (scan_ok[step] > best_so_far) best_so_far = scan_ok[step];
-				else if (scan_ok[step] * 2 < best_so_far && ++past_edge >= SCAN_PAST_EDGE) { step++; break; }
+				if (ok[step] > best_so_far) best_so_far = ok[step];
+				else if (ok[step] * 2 < best_so_far && ++past_edge >= SCAN_PAST_EDGE) { step++; break; }
 			}
 			if (++step == steps)
 				break;
@@ -1810,10 +1855,10 @@ static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int step
 				uint8_t data = (p2 & DATA_GPIO_MASK) >> 13;
 				if (step >= 0) {
 					if ((addr & 0xF0) == SCAN_ECHO_CCTL) {
-						if (data == cart_d5xx[SCAN_PAT_CCTL + (addr & 15)]) scan_ok[step]++;
+						if (data == cart_d5xx[SCAN_PAT_CCTL + (addr & 15)]) ok[step]++;
 					}
 					else if ((addr & 0xF0) == SCAN_ECHO_ROM) {
-						if (data == boot_rom[SCAN_PAT_ROM + (addr & 15)]) scan_ok[step]++;
+						if (data == boot_rom[SCAN_PAT_ROM + (addr & 15)]) ok[step]++;
 					}
 				}
 			}
@@ -1828,19 +1873,24 @@ static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int step
 	return step;
 }
 
-// Returns the new sample delay (or the old one, if the menu didn't take part)
+// Returns the new sample delay (or the old one, if the menu didn't take
+// part, or left before the end)
 static uint32_t bus_scan(void)
 {
 	uint32_t base = ras_sample_delay;
-	// never earlier than the sample point in use: earlier, the address and
-	// selects may not have settled, and the cart would drive RAM cycles
-	// (rp2040js, tads=200), which could crash the 6502 running ScanLoop
-	uint32_t first = base;
-	uint32_t last = measured_s_period - SCAN_LAST_BEFORE_END;
-	if (last < first) last = first;
+	// never earlier than the starting point for this measurement: earlier,
+	// the address and selects may not have settled, and the cart would drive
+	// RAM cycles (rp2040js, tads=200), which could crash the 6502 running
+	// ScanLoop. From there every time, not from the point in use: that one
+	// is an earlier scan's choice (kept through RESET in the menu, and
+	// through the cart's button: bus_kept), and a scan starting from it
+	// would see only the later half of what works and choose later each
+	// time, up to the late edge
+	uint32_t first = ras_first_delay;
+	uint32_t last = scan_last_delay();
 	int steps = (last - first) / SCAN_STEP + 1;
 	if (steps > SCAN_STEPS) steps = SCAN_STEPS;
-	steps = bus_scan_loop(first, steps, base, ras_late_limit());
+	steps = bus_scan_loop(first, steps, base, ras_late_limit(), scan_ok, SCAN_WARMUP_CYCLES);
 
 	uint32_t best = 0;
 	for (int i = 0; i < steps; i++)
@@ -1860,6 +1910,17 @@ static uint32_t bus_scan(void)
 	if (best >= 64 && best_len > 0) {	// (64: the menu's loop ran)
 		chosen_step = best_start + best_len / 2;
 		chosen = first + chosen_step * SCAN_STEP;
+		// ... and is still running: the echoes at the chosen delay (straight
+		// on, with nothing between that would leave the bus unserved)
+		uint32_t still = 0;
+		bus_scan_loop(chosen, 1, chosen, ras_late_limit(), &still, SCAN_VERIFY_WARMUP);
+		scan_verify = still;
+		if (still * SCAN_VERIFY_PART < best) {
+			chosen_step = -1;
+			chosen = base;
+		}
+		else
+			bus_keep_set(&bus_kept, measured_s_low, measured_s_period, chosen);
 	}
 	char map[SCAN_STEPS + 1];
 	for (int i = 0; i < steps; i++)
@@ -1911,6 +1972,10 @@ void __not_in_flash_func(atari_cart_main)()
 
 	// XL/XE PHI2 or 400/800 RASTIME on cartridge pin S?
 	measure_bus_timing(power_on ? MEASURE_SETTLE_MS : 0);
+	// ... and after the cart's button or a watchdog reboot, the sample point
+	// the last scan chose on this machine, for the reset sled and the
+	// menu's start (the scan itself needs the menu)
+	use_kept_bus_timing(power_on);
 
 	// All of the cart's own set-up before the menu is served, so the menu's
 	// first command finds nothing heavy left to do: with RD5 high from
