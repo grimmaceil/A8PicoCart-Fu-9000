@@ -34,6 +34,7 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/atr_tpl.c
     ${CMAKE_CURRENT_LIST_DIR}/basic_rom.c
     ${CMAKE_CURRENT_LIST_DIR}/menu_names.c
+    ${CMAKE_CURRENT_LIST_DIR}/reset_sled.c
     ${CMAKE_CURRENT_LIST_DIR}/msc_disk.c
     ${CMAKE_CURRENT_LIST_DIR}/usb_descriptors.c
     ${CMAKE_CURRENT_LIST_DIR}/fatfs_disk.c

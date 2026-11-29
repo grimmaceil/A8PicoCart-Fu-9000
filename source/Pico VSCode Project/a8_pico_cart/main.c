@@ -44,7 +44,8 @@ int main(void)
     boot_xip_hit = xip_ctrl_hw->ctr_hit;
 
     // RD5 high before anything else: a 400/800 sizes its RAM (and so decides
-    // whether there's a cartridge) ~0.25ms after its 6502 starts
+    // whether there's a cartridge) ~0.25ms after its 6502 starts. (Not after
+    // the cart's reset button, with the Atari running: see atari_cart_power_on)
     atari_cart_power_on();
 
     // check to see if we are plugged into Atari 8-bit

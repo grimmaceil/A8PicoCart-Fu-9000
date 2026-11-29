@@ -969,3 +969,51 @@ void __ram_deferred_func(ENGINE(emulate_atr400))() {
 		}
 	}
 }
+
+/*
+ * The reset sled (reset_sled.h): after the cart's reset button on a 400/800,
+ * instead of the boot ROM, until the 6502 writes $D5DF (the sled's code does,
+ * from the Atari's RAM, and then cold starts: the caller has the next bus
+ * cycles to start emulate_boot_rom). The sled at $A000-$BFFF (RD5 high), its
+ * first page at $D500-$D5FF. Shaped like emulate_boot_rom.
+ */
+void __ram_deferred_func(ENGINE(emulate_reset_sled))() {
+	RD4_LOW;
+	RD5_HIGH;
+	const uint8_t *sled = reset_sled;
+	uint32_t pins, last;
+	uint16_t addr;
+	BUS_CYCLE_VARS
+	while (1)
+	{
+		WAIT_PHI2_HIGH(pins);
+
+		if (!(pins & CCTL_GPIO_MASK))
+		{	// CCTL low
+			if (pins & RW_GPIO_MASK)
+			{	// atari is reading
+				SET_DATA_MODE_OUT;
+				addr = pins & 0xFF;
+				gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)(sled[addr])) << 13);
+				WAIT_PHI2_LOW();
+				SET_DATA_MODE_IN;
+			}
+			else
+			{	// atari is writing
+				addr = pins & 0xFF;
+				CAPTURE_WRITE(pins, last);
+				(void)last;
+				if (addr == 0xDF)	// write to $D5DF: the menu from here
+					break;
+			}
+		}
+		else if (!(pins & S5_GPIO_MASK))
+		{	// sled read
+			SET_DATA_MODE_OUT;
+			addr = pins & ADDR_GPIO_MASK;
+			gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)(sled[addr])) << 13);
+			WAIT_PHI2_LOW();
+			SET_DATA_MODE_IN;
+		}
+	}
+}

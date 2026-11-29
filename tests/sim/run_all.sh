@@ -31,6 +31,19 @@ run "$NEW" ras expect-pass "$NEWMAP" wobble=20 reset=por
 # served by ~250ms after the Pico's boot whatever happens (RD5 high from 0)
 run "$NEW" ras expect-pass "$NEWMAP" clockstart=150 readyby=300 rd5by=1 reset=por
 run "$NEW" ras expect-pass "$NEWMAP" clockstart=2000 readyonly readyby=300 rd5by=1 reset=por
+# after the cart's reset button (the RUN pin; the default here) a 400/800 gets
+# the reset sled first: RD5 low until it's served, its bytes at $A000 and
+# $D5xx, then the menu within 20 bus cycles of the write to $D5DF. Every
+# 400/800 run without reset=por starts that way; these read more of it, at
+# the timing margins too. After a power-on there's no sled (must fail), and
+# an XL/XE gets the menu at once (the runs above)
+run "$NEW" ras expect-pass "$NEWMAP" sled
+run "$NEW" ras expect-pass "$NEWMAP" sled td=70
+run "$NEW" ras expect-pass "$NEWMAP" sled td=130
+run "$NEW" ras expect-pass "$NEWMAP" sled period="$PAL"
+run "$NEW" ras expect-pass "$NEWMAP" sled tads=200
+run "$NEW" ras expect-pass "$NEWMAP" sled cctl=120
+run "$NEW" ras expect-fail "$NEWMAP" sled reset=por
 # a misread command byte that would switch the cart off ($FF with nothing chosen)
 run "$NEW" ras expect-pass "$NEWMAP" badcmd
 # the menu's bus timing scan: the cart finds its sample point with the menu
