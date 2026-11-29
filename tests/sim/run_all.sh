@@ -61,11 +61,22 @@ run "$NEW" ras expect-pass "$NEWMAP" scanabort maxms=600 keep=56:24:139 startdel
 # ... and when the 6502 leaves for the OS's warm start (RESET), the scan
 # goes back to the old sample point at its first read of the cartridge and
 # serves the ROM from there with no gap, up to the menu's next command:
-# part way through, past the late edge, and in the warm-up
+# part way through, past the late edge, and in the warm-up (that last one
+# passes on firmware without any of this too: it shows only that nothing
+# breaks there)
 run "$NEW" ras expect-pass "$NEWMAP" scanabort=os maxms=600
 run "$NEW" ras expect-pass "$NEWMAP" scanabort=late maxms=600
 run "$NEW" ras expect-pass "$NEWMAP" scanabort=early maxms=600
 run "$NEW" ras expect-pass "$NEWMAP" scanabort=late maxms=600 keep=56:24:139 startdelay=56
+# a marginal starting point, as the real 800's (glitch=: in 30% of the bus
+# cycles the address settles only 250ns in, so the starting point, 44,
+# takes some RAM cycles for cartridge accesses, which look like the 6502
+# leaving the scan). The scan must run to its end, choose a point that
+# reads right and leave its record; and a scan really left (RESET) must
+# still be seen as left, with the menu served at the starting point after
+run "$NEW" ras expect-pass "$NEWMAP" scan marginal glitch=250:30 reset=por maxms=600
+run "$NEW" ras expect-pass "$NEWMAP" scan marginal glitch=300:30 reset=por maxms=600
+run "$NEW" ras expect-pass "$NEWMAP" scanabort=os marginal glitch=250:30 reset=por maxms=600
 # the scan's sample point is kept in RAM through the cart's button (and a
 # watchdog reboot): the sled and the menu's start are served at it. With an
 # address that settles 250ns into the cycle only the scanned point (56) reads

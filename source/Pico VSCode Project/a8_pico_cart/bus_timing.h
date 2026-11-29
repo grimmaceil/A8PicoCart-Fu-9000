@@ -89,10 +89,13 @@ static inline bus_timing_t bus_timing_classify(uint32_t low_cycles, uint32_t per
  * to serve the reset sled and the menu's own start before that, and would
  * do it at the starting sample point above, which the scan exists to
  * replace: on the 800 it was the scan that ended the corrupted reads. The
- * Pico's RAM keeps its contents through such a reset (the chip stays
- * powered; crt0 leaves this section alone), so the last scan's result is
- * kept there with the measurement it belongs to, and used again if the new
- * measurement agrees: the same machine, at the same timing.
+ * Pico's RAM should keep its contents through such a reset (the chip stays
+ * powered, and neither the boot ROM nor crt0 writes this section: the
+ * simulation shows the latter, the banner's "k" on the real cart will show
+ * the rest), so the last scan's result is kept there with the measurement
+ * it belongs to, and used again if the new measurement agrees: the same
+ * machine, at the same timing. If RAM didn't survive, the magic and the
+ * check word fail and the start is as after a power-on.
  *
  * Not after a power-on: RAM may hold anything then (or, after a quick
  * off/on, the last session's values), and the Atari's supplies are still

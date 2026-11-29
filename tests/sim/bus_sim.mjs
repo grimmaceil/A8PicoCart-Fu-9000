@@ -58,6 +58,24 @@
  *     the first one), with no gap up to the menu's next command, which must
  *     be answered. scanabort=late: the same, leaving at a delay past the
  *     late edge; scanabort=early: leaving in the scan's warm-up.
+ *   glitch=NS:PCT  a marginal sample point, as a real 800's starting point
+ *     was before its first scan: in PCT% of the bus cycles the address and
+ *     selects settle only NS into the cycle (tads= for the rest), so a
+ *     sample point before that misreads them. Only RAM cycles and
+ *     ScanLoop's own, not the cycles this script checks or its commands:
+ *     the 6502 here doesn't run code, and can't send a command again.
+ *     (tads= alone has such a band too, around 236 to 250 ns, but a few
+ *     ns wide and elsewhere with every build: it depends on how the
+ *     cart's polling of the pins happens to fall. One build's marginal
+ *     tads is the next one's clean one.)
+ *   marginal  (with scan and glitch=) the starting sample point misreads
+ *     addresses: the cart drives some RAM cycles and misses some polls,
+ *     which are counted but forgiven up to the scan's end. The scan must
+ *     run to its end all the same (those misreads look like the 6502
+ *     leaving for RESET), choose another point and leave its record, and
+ *     from then on nothing may go wrong. With scanabort they are forgiven
+ *     all through (the starting point stays): a scan really left must
+ *     still be seen as left.
  *
  * Usage: node bus_sim.mjs <firmware.uf2> <xl|ras> [expect-pass|expect-fail] [map file]
  * The bootrom comes from rp2040js's demo/bootrom.ts (see README.md).
@@ -76,6 +94,8 @@ const T = optNum('period', 1e9 / 1789773);	// NTSC bus cycle, 558.7ns (PAL 564)
 const HALF = T / 2;
 const T_AH = 20;		// address hold after PHI2 falls
 const T_ADS = optNum('tads', 140);
+const GLITCH = (opts.find((x) => x.startsWith('glitch=')) || 'glitch=0:0').slice(7).split(':').map(Number);	// [ns, percent]
+const glitched = (k, c) => GLITCH[1] > 0 && (c.region === 'ram' || c.glitchy) && (Math.imul(k, 2246822519) >>> 16) % 100 < GLITCH[1];
 const CCTL_LATE = optNum('cctl', 0);	// extra ns before CCTL is valid	// address (and decoded S4/S5/CCTL) valid after PHI2 falls
 const T_MDS = 100;		// CPU write data valid after PHI2 rises
 const T_HW = 20;		// CPU write data hold after PHI2 falls
@@ -126,6 +146,7 @@ const pokeKeep = () => {
 pokeKeep();
 const START_DELAY = optNum('startdelay', null);
 const scanAbortOpt = opts.find((x) => x === 'scanabort' || x.startsWith('scanabort='));
+const marginal = opts.includes('marginal');
 const scanTwice = opts.includes('scan2'), scanAbort = !!scanAbortOpt, scanAbortHow = scanAbort ? scanAbortOpt.slice(10) : '';
 // fs=<image>: a flash file system (tests/mkflashfs.c) at HW_FLASH_STORAGE_BASE
 const fsOpt = opts.find((x) => x.startsWith('fs='));
@@ -800,10 +821,10 @@ if (opts.includes('scan') || scanTwice || scanAbort) {
 	const scanRun = (loops) => {
 	command(0x30, 400);
 	const echo = (readAddr, region, writeAddr) => {
-		const w = { addr: writeAddr, region: 'cctl', rw: 0, data: 0 };
-		add({ addr: readAddr, region, rw: 1, cartread: true, capture: w });
+		const w = { addr: writeAddr, region: 'cctl', rw: 0, data: 0, glitchy: true };
+		add({ addr: readAddr, region, rw: 1, cartread: true, capture: w, glitchy: true });
 		ramr(3);
-		add({ addr: writeAddr, region: 'cctl', rw: 1, cartread: true });	// STA abs,X's dummy read
+		add({ addr: writeAddr, region: 'cctl', rw: 1, cartread: true, glitchy: true });	// STA abs,X's dummy read
 		add(w);
 	};
 	for (let loop = 0; loop < loops; loop++) {
@@ -812,7 +833,7 @@ if (opts.includes('scan') || scanTwice || scanAbort) {
 			ramr(3); echo(0xbf00 + i, 's5', 0xd5c0 + i);
 			ramr(5);
 		}
-		ramr(3); add({ addr: 0xd5d0, region: 'cctl', rw: 1, cartread: true }); ramr(5);
+		ramr(3); add({ addr: 0xd5d0, region: 'cctl', rw: 1, cartread: true, glitchy: true }); ramr(5);
 	}
 	};
 	// the record the scan leaves in RAM for the next start after the cart's
@@ -870,6 +891,11 @@ if (opts.includes('scan') || scanTwice || scanAbort) {
 		scanRun(FULL);
 		add({ addr: 0xd5d0, region: 'cctl', rw: 1, expect: 0xa5, what: 'scan done ($D5D0 = $A5)' });
 		act(() => { seen.delay1 = fw('ras_sample_delay'); seen.map1 = scanMap(); return mode === 'xl' || seen.map1.includes('*') ? null : `the scan chose nothing: "${seen.map1}"`; });
+		if (marginal) act(() => {
+			forgive();
+			if (!forgiven.contention) return `not a marginal start: no RAM cycle driven before the scan's end`;
+			return seen.delay1 !== seen.delay0 ? null : `the scan left the marginal starting point (${seen.delay0}) in use: "${seen.map1}"`;
+		});
 		keptNow('after the scan');
 		if (scanTwice) {
 			// RESET in the menu: its RESET routine's ROOT_DIR, then the scan again
@@ -922,7 +948,7 @@ function busInputs(t) {
 	const cur = cycleAt(k), prev = cycleAt(k - 1);
 	let v;
 	if (ph < T_AH) v = (prev.addr & ADDR_MASK) | selects(prev);
-	else if (ph < T_ADS) v = garbage(k, ph) & (ADDR_MASK | SELECT_MASK);
+	else if (ph < (glitched(k, cur) ? GLITCH[0] : T_ADS)) v = garbage(k, ph) & (ADDR_MASK | SELECT_MASK);
 	else v = (cur.addr & ADDR_MASK) | selects(cur);
 	// cctl=ns: CCTL settles this much later than the address (on the 800 it
 	// comes through the personality board's 74LS138 after the 74LS42's S6);
@@ -959,6 +985,13 @@ const driven = () => {
 const results = { readsOk: 0, readsBad: 0, contention: 0, pollAnswered: false, pollBad: 0, pollCycles: 0, actionsBad: 0 };
 const failures = [];
 const fail = (msg) => { if (failures.length < 12) failures.push(msg); };
+// marginal: what a starting sample point that misreads addresses does
+const forgiven = { contention: 0, pollBad: 0 };
+const forgive = () => {
+	forgiven.contention += results.contention; forgiven.pollBad += results.pollBad;
+	results.contention = results.pollBad = 0;
+	for (let i = failures.length - 1; i >= 0; i--) if (/cart drives the bus|poll \$d500 after ready/.test(failures[i])) failures.splice(i, 1);
+};
 const pollDone = new Set();	// poll groups answered with $11
 
 const END_SLACK = 50;
@@ -1097,6 +1130,7 @@ while (sim.clock.nanos < maxNanos) {
 }
 
 if (sledState === 1) script = mainScript;	// (the sled's script never ended)
+if (marginal && scanAbort) forgive();
 const all = hasSled ? [...sledScript, ...script] : script;
 const reads = all.filter((c) => c.expect !== undefined).length;
 const groups = new Set(script.filter((c) => c.poll !== undefined).map((c) => c.group ?? 0));
@@ -1121,6 +1155,7 @@ if (hasSled) console.log(`  reset sled: ${sledScript.filter((c) => c.expect !== 
 if (!readyOnly) {
 console.log(`  cart/CCTL reads correct: ${results.readsOk / 2}/${reads}  (wrong ${results.readsBad})`);
 console.log(`  bus driven during other cycles: ${results.contention}`);
+if (marginal) console.log(`  marginal start, forgiven ${scanAbort ? 'all through' : "up to the scan's end"}: bus driven during ${forgiven.contention} other cycles, ${forgiven.pollBad} bad polls`);
 if (actions) console.log(`  firmware state checks: ${actionsRun - results.actionsBad}/${actions} passed`);
 if (rOpt) console.log(`  Remember test "${rOpt.slice(6)}": ${rWrites.length} flash write(s)${rWrites.length ? ' to sectors ' + rWrites.map((w) => w[0]).join(' ') : ''}${rStrikes.length ? `, records struck out in sectors ${rStrikes.join(' ')}` : ''}`);
 if (rOpt && failures.length && menuFlag !== null) console.log(`  $D501 = ${mcu.sram[menuFlag + 1]}, $D502: "${[...mcu.sram.subarray(menuFlag + 2, menuFlag + 34)].map((c) => (c >= 32 && c < 127 ? String.fromCharCode(c) : '.')).join('')}"`);
@@ -1134,6 +1169,8 @@ if ((opts.includes('scan') || scanTwice || scanAbort) && mapPath) {
 	const d5 = symbolAt('cart_d5xx') - 0x20000000, ok = symbolAt('scan_ok') - 0x20000000;
 	console.log(`  scan map: "${String.fromCharCode(...mcu.sram.subarray(d5 + 0x60, d5 + 0x60 + 40))}"`);
 	console.log(`  good echoes per delay: ${Array.from({ length: 32 }, (_, i) => mcu.sramView.getUint32(ok + 4 * i, true)).join(' ')}`);
+	// (a count of the scan's own: how often an access that isn't ScanLoop's took it back to the old sample point)
+	if (/\sscan_suspects\s*$/m.test(readFileSync(mapPath, 'utf8'))) console.log(`  accesses that weren't the scan loop's: ${readRam32(symbolAt('scan_suspects'))}`);
 }
 for (const f of failures) console.log('    ' + f);
 console.log(`  => ${ok ? 'PASS' : 'FAIL'}`);
