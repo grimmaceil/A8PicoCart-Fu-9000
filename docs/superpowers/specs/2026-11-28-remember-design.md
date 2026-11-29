@@ -1,9 +1,38 @@
 # Remember (R), turbo/accurate modes
 
-**Status 2026-11-28: Remember is built** on branch `remember` (not yet
-merged, flashed or tried on hardware); the turbo and timing-accurate disk
-modes are not. The draft below is kept as written; where the build
+**Status 2026-11-28: Remember is built** and merged into `main`; R and the
+start at power-on work on the user's 800 (`a801ff0`). After that test the
+user decided that **the cart's button forgets Remember** (branch
+`button-forgets`, the first item below). The turbo and timing-accurate disk
+modes are not built. The draft below is kept as written; where the build
 differs, this list counts:
+
+- **The cart's button forgets Remember** (the user, 2026-11-28: "the
+  button ... reset to menu anytime it is pressed, like before. The button
+  forgets the 'remember' anytime and resets to menu default"; "only R
+  works in menu but cart button should always do the same"). This replaces
+  the decision below that the button doesn't turn Remember off. After
+  every press (the Pico's reset cause is the RUN pin, not a watchdog
+  reboot):
+  - the Pico starts with Remember off, the BASIC switch off, no drive
+    list and the root folder, as after a power-on with Remember off, and
+    never starts anything (`remember_start` in `remember.c`: the record is
+    read as at every start, its state dropped);
+  - the record in flash is switched off (the same record R-off writes) at
+    the menu's next `CART_CMD_REMEMBER`, which the menu sends once when it
+    starts, after the bus timing scan: inside a handshaked menu command, as
+    every other write, so never before the reset sled, never while the
+    Atari still runs its program, never with core 1 serving the bus. No
+    write if the record is off already (or there is none);
+  - the next power-on therefore shows the plain menu, until R switches
+    Remember on again (which stores the BASIC switch and the drive list as
+    they are then, nothing to start yet).
+  A watchdog reboot (a crash, a stalled command, a UF2) is not the button:
+  Remember, the switch, the drive list and the folder stay, nothing starts.
+  Power-on is unchanged. One limit: if the menu never comes back after the
+  button (a program that doesn't touch the cartridge's addresses, and no
+  RESET) and the power is switched off, nothing was written, and the
+  power-on starts the item again.
 
 - **Commands:** $09 was taken by the BASIC switch (`CART_CMD_BASIC`), which
   stays as it is. `CART_CMD_REMEMBER` is **$0A** ($D500 = 1 switches it
@@ -32,16 +61,19 @@ differs, this list counts:
   characters; for a drive list D1:'s; for X=Boot "no cartridge (X=Boot)").
   Errors: "Remembered file not found" for a CAR, ROM or XEX; the mount's
   own text for disks.
-- **The item's folder** after the button: the Pico starts with the folder
-  as its current one. RESET after the button makes the menu send ROOT_DIR
-  first, so a ROOT_DIR that is the first command after the Pico started
-  with a remembered folder is ignored; a folder that is gone falls back to
-  the root.
+- **The item's folder** when the Pico starts with Remember on (a power-on
+  whose start fails or is skipped, a watchdog reboot; not the button, which
+  gives the root): the Pico starts with the folder as its current one. A
+  ROOT_DIR that is the first command after the Pico started with a
+  remembered folder is ignored (RESET in the menu sends one); a folder that
+  is gone falls back to the root.
 - **BASIC** needed nothing new: the switch, AW_SHOW bit 2 and the
   `/BASIC-ROM` image were already there. Remember only keeps
   `basic_wanted`. BASIC on without an image still boots without BASIC, as
   before (the draft's proposed message isn't built).
-- **Tests** as the plan below, except: rp2040js can't write flash, so the
+- **Tests** as the plan below (and for the button: `test_remember.c`'s
+  "what the Pico starts with", the simulation's `rtest=button` and
+  `rtest=off`, Altirra's "reset button ... Remember on" runs), except: rp2040js can't write flash, so the
   simulation stands in for the firmware's write routine; the Altirra runs
   have no SELECT case; BASIC reaching READY is covered by the existing
   BASIC runs, not repeated with Remember.
@@ -65,7 +97,8 @@ The draft (2026-11-28), by a Fable agent. User decisions at that point:
 - **The cart's button** is the way back: it already resets the Pico, and
   with RESET the machine returns to the menu. The button doesn't turn
   Remember off (R does); it just isn't a power-on, so there's no
-  auto-start after it. Users are to be taught the button. **Review the
+  auto-start after it. (**Changed later the same day**, after the first
+  hardware test: the button forgets Remember. See the top.) Users are to be taught the button. **Review the
   button + RESET path and make it reliable** (it reaches the menu about 1 in
   3 on the 800, depending on the last program run): e.g. a JMP the Pico
   serves in the $D5xx window where a hooked DOSINI or the trap's code would

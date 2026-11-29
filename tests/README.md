@@ -75,7 +75,10 @@ without its NUL); the newer of two, through the sequence number's wrap, and
 the older one if the newer is damaged; and what is written when: the other
 sector with the next number, nothing for a state that's already there or
 with Remember off, and after power lost at any byte of a write the state
-is the old one or the new one.
+is the old one or the new one; and what the Pico starts with
+(`remember_start`): the record's state, or after the cart's button nothing
+(Remember off, no BASIC, no item, no drives), the record then switched
+off by one write, and none if it was off already.
 
 ## Bus simulation: `sim/run_all.sh`
 
@@ -122,11 +125,20 @@ writes, and answers the menu's `$D5DF` command handshake.
   with RD5 and the menu as early as without a record (`rd5by=1
   readyby=300`); a newer record cut short or an older valid one in the
   other sector must lose; a file that is gone gives the message and the
-  root folder. After the RUN pin (`reset=run`) and a watchdog reboot
-  (`reset=wd`) nothing is pending and RESUME is refused, but BASIC and the
-  drive list are back, and the menu opens in the item's folder
-  (`flashfs-r.img`, which has one), also when ROOT_DIR comes first. And
-  what is written (`rtest=write`): each change with Remember on to the
+  root folder. After a watchdog reboot (`reset=wd`) nothing is pending and
+  RESUME is refused, but Remember, BASIC and the drive list are back, and
+  the menu opens in the item's folder (`flashfs-r.img`, which has one),
+  also when ROOT_DIR comes first. The cart's button (the RUN pin,
+  `reset=run`) forgets (`rtest=button`, on both buses): with Remember, BASIC,
+  two drives and an item in a folder in the record, nothing is written
+  before the menu asks; REMEMBER then answers off, no BASIC, nothing
+  pending, and one record is written, "off", to the other sector with the
+  next number; RESUME is refused, the menu is in the root with no drives,
+  and R switches Remember on again. With Remember off in the record
+  (`rtest=off`) nothing is written, after the button or a power-on. Two
+  controls: what a watchdog reboot keeps must fail after the button, and
+  the button's test must fail after a watchdog reboot. And what is
+  written (`rtest=write`): each change with Remember on to the
   other sector with the next sequence number, an unchanged state and
   everything with Remember off to neither. rp2040js can't write flash, so
   the script stands in for the firmware's `flash_remember_write` (it puts
@@ -292,7 +304,7 @@ again after a warm start:
   the data disk in D2: (each on OS-A, OS-B and the XL OS), one disk boot,
   X=Boot start ATR mode with no drives. A file that is gone: the cart's
   message, a key, then the directory, Remember still on. Remember on with
-  nothing pending (as after the cart's button): the directory, nothing
+  nothing pending (as after a watchdog reboot): the directory, nothing
   started, the new help line. And R in the menu: "REMEMBER" appears beside
   "BASIC" and goes again. The model answers REMEMBER ($0A) and RESUME
   ($0B) for this; the flash record is the firmware's (the unit tests and
@@ -322,7 +334,13 @@ again after a warm start:
   cartridge game and X=Boot. Three controls have the model behave as the
   firmware before the sled (RD5 high while it boots, then the menu's ROM at
   once) and must fail: the XEX game with page 6 filled, the cartridge game,
-  and the disk game with the VBI routine at $B100. The model's `$D7FE`
+  and the disk game with the VBI routine at $B100. The button forgets
+  Remember ("Remember on" runs, 800 OS rev. B and 800XL): the model starts
+  with Remember and the BASIC switch on, the XEX game is started and
+  presses the button, RESET follows; the top line must show both before
+  the game, neither in the menu that comes back, and "REMEMBER" alone
+  after R is pressed there, and the menu must have asked ($0A) once when it
+  came back and once at R. The model's `$D7FE`
   (where the button's sequence has got to) and `$D7FD` (frames since the
   cartridge served again) are for the harness's breakpoints.
 
