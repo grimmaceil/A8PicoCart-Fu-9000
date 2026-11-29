@@ -5,7 +5,8 @@
 # hangs or runs garbage with the SSI off its normal setup (as USB 'F' did
 # once: docs/400-800-PORT.md, test log `370fd65`). In the build's
 # disassembly, for every fm_* function in RAM, and for the list below, which
-# must all be in RAM: every bl goes to RAM; a blx (a call through a register)
+# must all be in RAM: every bl goes to RAM, and not to a linker veneer (one
+# placed in RAM may jump on to flash); a blx (a call through a register)
 # only in fm_leave, which calls the boot ROM's routines and boot2's RAM copy;
 # no literal is a flash address (0x10000000-0x13ffffff), but the uncached
 # window's base (0x13000000), for the read under test.
@@ -29,7 +30,7 @@ check() {
 	local addr="$1" name="$2" bad="" body calls lits
 	case "$addr" in 20*) ;; *) bad="$bad at 0x$addr, not in RAM;" ;; esac
 	body="$(awk -v f="<$name>:" 'index($0, f) { on = 1; next } on && /^$/ { exit } on' "$DIS")"
-	calls="$(echo "$body" | awk '$2 == "bl" && $3 !~ /^20/ { print $3 " " $4 }')"
+	calls="$(echo "$body" | awk '$2 == "bl" && ($3 !~ /^20/ || $4 ~ /veneer/) { print $3 " " $4 }')"
 	[ -n "$calls" ] && bad="$bad calls outside RAM: $(echo $calls);"
 	case "$name" in fm_leave|fm_leave.*) ;; *)
 		echo "$body" | awk '$2 == "blx" { f = 1 } END { exit !f }' && bad="$bad a call through a register;" ;;
