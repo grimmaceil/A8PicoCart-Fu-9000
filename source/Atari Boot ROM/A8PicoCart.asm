@@ -2338,7 +2338,11 @@ AtrWinStart
 	lda CDEVIC		; ours? P: ($40), or D1: to Dn:, n the drives
 pprn	cmp #$40		; mounted (the firmware patches both operands
 	beq d1			; before the 6502 can run this)
-	sbc #$30		; (C = 0 here unless CDEVIC > $40)
+	sbc #$30		; (C = 0 here unless CDEVIC > pprn's operand)
+; With the cart's printer switched off the firmware puts $FF in pprn's
+; operand, not $40: no SIO device is $FF, so P: goes on to the OS's SIO (the
+; real bus), and the compare still leaves C = 0 for $31-$34 (0 would set it,
+; and D1: would be 1)
 pdrv	cmp #1			; D1: = 0 ... Dn: = n-1
 	bcc d1
 chain	pla
