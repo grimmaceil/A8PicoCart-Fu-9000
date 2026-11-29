@@ -48,6 +48,24 @@ if [ -f flashfs.img ]; then
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img drivetest maxms=900
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img drivetest maxms=900
 fi
+if [ -f flashfs.img ] && [ -f flashfs-r.img ]; then
+	echo "### Remember: a record in flash; what a power-on starts, what the button doesn't; what is written (flashfs.img, flashfs-r.img)"
+	# after a power-on the item is pending and RESUME starts it; RD5 and the
+	# menu as early as without a record
+	for t in cart xex disks xboot missing; do
+		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=$t reset=por rd5by=1 readyby=300 maxms=900
+	done
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img rtest=cart reset=por rd5by=1 readyby=300 maxms=900
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img rtest=disks reset=por rd5by=1 readyby=300 maxms=900
+	# the cart's button (RUN pin) and a watchdog reboot: nothing starts
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=notpower reset=run maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=notpower reset=wd maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-r.img rtest=folder reset=run maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=write reset=run maxms=1500
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img rtest=write reset=run maxms=1500
+	# a control: the same after the cart's button must fail (nothing pending)
+	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img rtest=cart reset=run maxms=900
+fi
 echo "### cartridge emulation loops (white box: cart_ram filled with a pattern)"
 for e in emulate_standard_8k emulate_XEGS_32k:0 emulate_atarimax_128k emulate_megacart:64 feed_XEX_loader emulate_atr400; do
 	run "$NEW" ras expect-pass "$NEWMAP" engine=$e

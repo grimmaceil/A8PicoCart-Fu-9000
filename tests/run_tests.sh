@@ -10,13 +10,18 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bus_timing.c" -o "$OUT/te
 "$OUT/test_bus_timing"
 # flash FS image: five files the menu lists, sorted ALPHA.CAR first (CAR, ROM,
 # XEX, and two blank single density ATRs, one with a name longer than the
-# menu's line: the simulation's drivetest)
+# menu's line: the simulation's drivetest). The CAR is an 8K cartridge of
+# "A8PC" lines and the XEX 300 bytes of "XEX" lines: the simulation's Remember
+# tests look for them on the bus. flashfs-r.img has a folder, for those tests.
 gcc -O1 -w -I"$FW/fatfs" -o "$OUT/mkflashfs" "$HERE/mkflashfs.c" "$FW/fatfs/ff.c" "$FW/fatfs/ffunicode.c"
-head -c 8208 /dev/zero > "$OUT/ALPHA.CAR"; head -c 8192 /dev/zero > "$OUT/beta.rom"; head -c 300 /dev/zero > "$OUT/GAMMA.XEX"
+{ printf 'CART\000\000\000\001\000\000\000\000\000\000\000\000'; yes A8PC | head -c 8192; } > "$OUT/ALPHA.CAR"
+head -c 8192 /dev/zero > "$OUT/beta.rom"; yes XEX | head -c 300 > "$OUT/GAMMA.XEX"
 LONG="$OUT/Long name test disk - a name over 31 characters - Disk 1.atr"
 { printf '\226\002\200\026\200\000'; head -c 92170 /dev/zero; } > "$LONG"; cp "$LONG" "$OUT/SHORT.ATR"
 "$OUT/mkflashfs" "$HERE/sim/flashfs.img" "$OUT/ALPHA.CAR" "$OUT/beta.rom" "$OUT/GAMMA.XEX" "$LONG" "$OUT/SHORT.ATR" > /dev/null
-echo "flash FS image for the bus simulation: tests/sim/flashfs.img"
+cp "$OUT/ALPHA.CAR" "$OUT/PACMAN.CAR"; cp "$OUT/SHORT.ATR" "$OUT/DISK1.ATR"; cp "$OUT/SHORT.ATR" "$OUT/DISK2.ATR"
+"$OUT/mkflashfs" "$HERE/sim/flashfs-r.img" "$OUT/ALPHA.CAR" GAMES/ "$OUT/PACMAN.CAR" "$OUT/DISK1.ATR" "$OUT/DISK2.ATR" > /dev/null
+echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_sio.c" "$FW/atr_sio.c" -o "$OUT/test_atr_sio"
 "$OUT/test_atr_sio"
 # the drive list (the disk swap key), and the printer's records as text

@@ -16,6 +16,7 @@
 #define __FLASH_FS_H__
 
 #include <stdbool.h>
+#include <stdint.h>
 
 int flash_fs_mount();
 void flash_fs_create();
@@ -23,5 +24,10 @@ void flash_fs_sync();
 void flash_fs_read_FAT_sector(uint16_t fat_sector, void *buffer);
 void flash_fs_write_FAT_sector(uint16_t fat_sector, const void *buffer);
 bool flash_fs_verify_FAT_sector(uint16_t fat_sector, const void *buffer);
+
+// Remember's two flash sectors, just below the file system (remember.h)
+const uint8_t *flash_remember_sector(int n);
+bool flash_remember_write(int n, const uint8_t *record);
+void flash_remember_erase(void);
 
 #endif

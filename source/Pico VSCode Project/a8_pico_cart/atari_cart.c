@@ -48,12 +48,14 @@
 
 #include "ff.h"
 #include "fatfs_disk.h"
+#include "flash_fs.h"
 #include "bus_timing.h"
 #include "atr_sio.h"
 #include "atr_dev.h"
 #include "atr_tpl.h"
 #include "basic_rom.h"
 #include "menu_names.h"
+#include "remember.h"
 
 #define ALL_GPIO_MASK   	0x3FFFFFFF
 #define ADDR_GPIO_MASK  	0x00001FFF
@@ -164,6 +166,8 @@ char errorBuf[40];
 #define CART_CMD_ADD_DRIVE			0x07	// entry n (an ATR or XFD) is the next drive of the drive list
 #define CART_CMD_REMOVE_DRIVE		0x08	// the drive list loses its last drive
 #define CART_CMD_BASIC				0x09	// BASIC for disk images: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if on
+#define CART_CMD_REMEMBER			0x0A	// Remember: $D500 = 1 switches it over, 0 leaves it; $D501 = REMEMBER_ANSWER_*
+#define CART_CMD_RESUME				0x0B	// start what was remembered: answers as OPEN_ITEM, or 5 for X=Boot
 // $10, $11, $21-$23: upstream's XL/XE ATR path (a patched OS in the RAM under
 // the OS ROM), removed: every machine uses the SIO trap ("400/800 ATR mode")
 
@@ -226,12 +230,13 @@ typedef struct {
 int num_dir_entries = 0; // how many entries in the current directory
 
 // The menu's drive list: the disk images MOUNT_ATR_400 mounts as D1:-D4:
-// ('+' and '-' in the menu). Empty at power-on; kept over directory changes
-// and searches.
+// ('>' and '<' in the menu). Empty at power-on, unless Remember has it; kept
+// over directory changes and searches.
 static drive_list_t drive_list;
 
 // BASIC for disk images and X=Boot: the menu's switch (a tap of OPTION,
-// CART_CMD_BASIC). Off at power-on; the start-up stub reads it from AW_SHOW.
+// CART_CMD_BASIC). Off at power-on, unless Remember has it (remember_restore);
+// the start-up stub reads it from AW_SHOW.
 static bool basic_wanted = false;
 
 // Path of a file entry: the search result's folder, or the current one, and
@@ -435,6 +440,116 @@ static size_t read_long_name(const char *dirPath, const char *filename, char *ou
 		f_mount(0, "", 1);
 	}
 	return len;
+}
+
+/*
+ Remember (remember.h has the record). Key R in the menu switches it over
+ (CART_CMD_REMEMBER). With it on, whatever is started (a CAR or ROM, an XEX,
+ the drive list or one disk image, X=Boot), and every change of the drive
+ list or the BASIC switch, goes to flash, and comes back whenever the Pico
+ starts: the switch, the drive list, and the menu in the item's folder.
+ After a power-on the menu then starts the item again by itself: it asks
+ (CART_CMD_REMEMBER answers "auto-start pending", once) and sends
+ CART_CMD_RESUME, which does what RETURN on the item would. Not after the
+ cart's button (the Pico's RUN pin) or a watchdog reboot (a crash, a UF2):
+ those end in the menu, which is how the user gets out.
+*/
+#define REMEMBER_ANSWER_ON		1	// $D501 of CART_CMD_REMEMBER: Remember is on
+#define REMEMBER_ANSWER_BASIC	2	// ... the BASIC switch is on
+#define REMEMBER_ANSWER_PENDING	4	// ... this is a power-on with something to start: its name is at $D502
+#define RESUME_NO_CART			5	// $D501 of CART_CMD_RESUME: X=Boot, the menu sends NO_CART
+
+static bool remember_on;
+static uint8_t remember_kind;	// REMEMBER_*: what was last started
+// (set by remember_restore, not zeroed before main(): see "Power-on" above)
+static char __uninitialized_ram(remember_item)[REMEMBER_PATH_MAX];	// its path
+static remember_state_t __uninitialized_ram(remember_state);		// (1.3K: not on the stack)
+static uint8_t __uninitialized_ram(remember_record)[REMEMBER_PROGRAM_SIZE];	// in RAM: flash is programmed from it
+
+// The state as it is now goes to flash, unless that's what is there already
+// (remember_plan). Only from a menu command: core 1 isn't serving the bus
+// then, and the 6502 waits in RAM
+static void remember_store(void)
+{
+	remember_state.remember = remember_on;
+	remember_state.basic = basic_wanted;
+	remember_state.kind = remember_kind;
+	strcpy(remember_state.item, remember_item);
+	remember_state.drives = drive_list;
+	int sector = remember_plan(flash_remember_sector(0), flash_remember_sector(1), &remember_state, remember_record);
+	// (if it doesn't read back, once more: the other sector has the old state)
+	if (sector >= 0 && !flash_remember_write(sector, remember_record))
+		flash_remember_write(sector, remember_record);
+}
+
+// Something was started: with Remember on, that's what a power-on starts
+static void remember_started(int kind, const char *item)
+{
+	if (!remember_on)
+		return;
+	remember_kind = kind;
+	strncpy(remember_item, item, REMEMBER_PATH_MAX - 1);
+	remember_item[REMEMBER_PATH_MAX - 1] = 0;
+	remember_store();
+}
+
+// Nothing is remembered and Remember is off (not written: RESET_FLASH erases)
+static void remember_clear(void)
+{
+	remember_on = false;
+	remember_kind = REMEMBER_NOTHING;
+	remember_item[0] = 0;
+}
+
+// When the Pico starts: with a valid record and Remember on, the BASIC
+// switch and the drive list are as they were, and curPath is the folder of
+// what was last started. True if there is something to start.
+static bool remember_restore(char *curPath)
+{
+	remember_clear();
+	remember_newest(flash_remember_sector(0), flash_remember_sector(1), &remember_state, NULL);
+	if (!remember_state.remember)
+		return false;
+	remember_on = true;
+	basic_wanted = remember_state.basic;
+	drive_list = remember_state.drives;
+	remember_kind = remember_state.kind;
+	strcpy(remember_item, remember_state.item);
+	remember_folder(remember_item, curPath);
+	return remember_kind != REMEMBER_NOTHING;
+}
+
+// What the menu shows after "Starting": the item's name as the list has it
+// (for a drive list, D1:'s). out: MENU_NAME_WIDTH + 1 bytes
+static void remember_title(char *out)
+{
+	static char __uninitialized_ram(folder)[REMEMBER_PATH_MAX];
+	static char __uninitialized_ram(whole)[MENU_LONG_NAME_MAX + 1];
+	if (remember_kind == REMEMBER_NO_CART) {
+		strcpy(out, "no cartridge (X=Boot)");
+		return;
+	}
+	const char *item = remember_kind == REMEMBER_DISKS && drive_list.count ? drive_list.path[0] : remember_item;
+	remember_folder(item, folder);
+	// the long name, if the file is there; else the path's 8.3 name
+	if (!read_long_name(folder, remember_base(item), whole))
+		menu_long_name(remember_base(item), whole);
+	menu_short_name(whole, out);
+}
+
+static bool dir_exists(const char *path)
+{
+	bool ok = false;
+	FATFS FatFs;
+	if (f_mount(&FatFs, "", 1) == FR_OK) {
+		DIR dir;
+		if (f_opendir(&dir, path) == FR_OK) {
+			ok = true;
+			f_closedir(&dir);
+		}
+		f_mount(0, "", 1);
+	}
+	return ok;
 }
 
 /* ATR Handling */
@@ -1768,12 +1883,20 @@ void __not_in_flash_func(atari_cart_main)()
 	memset(cart_ram, 0, sizeof(cart_ram));
 	if (!fatfs_is_mounted())
 		mount_fatfs_disk();
+	// Remember: the BASIC switch, the drive list and the last item's folder
+	// as they were; after a power-on (only) the menu is told to start the
+	// item again (CART_CMD_REMEMBER, CART_CMD_RESUME). Two CRCs: under 1ms
+	char curPath[256] = "";
+	bool autostart_pending = remember_restore(curPath) && power_on;
+	bool resume_ok = false;		// CART_CMD_REMEMBER said "pending": RESUME may follow
+	bool path_restored = curPath[0] != 0;	// curPath is a remembered folder, not yet read
+	bool any_cmd = false;		// a command has come since this start
+
 	measured_at_ms = to_ms_since_boot(get_absolute_time());	// (the banner's tN: menu served)
 	if (SHOW_BUS_TIMING_IN_MENU)
 		show_status_in_menu();
 
 	int cartType = 0;
-	char curPath[256] = "";
 	char path[256];
 	static char namePath[DRIVE_PATH_MAX + 16];	// an entry's path, for its name or the drive list
 
@@ -1819,6 +1942,8 @@ void __not_in_flash_func(atari_cart_main)()
 
 		cmd_count++;
 		cmd_last4 = cmd_last4 << 8 | (cmd & 0xFF);
+		bool first_cmd = !any_cmd;
+		any_cmd = true;
 		// formatting the flash takes minutes, and ACTIVATE_CART never comes back
 		if (cmd != CART_CMD_RESET_FLASH && cmd != CART_CMD_ACTIVATE_CART)
 			cmd_watch(cmd);
@@ -1852,8 +1977,10 @@ void __not_in_flash_func(atari_cart_main)()
 				else
 				{	// ROM,CAR or XEX
 					cartType = load_file(path);
-					if (cartType)
+					if (cartType) {
 						cart_d5xx[0x01] = (cartType != CART_TYPE_XEX ? 1 : 2);	// file was loaded
+						remember_started(cartType != CART_TYPE_XEX ? REMEMBER_CART : REMEMBER_XEX, path);
+					}
 					else
 					{
 						cart_d5xx[0x01] = 4;	// error
@@ -1865,6 +1992,10 @@ void __not_in_flash_func(atari_cart_main)()
 		// READ DIR
 		else if (cmd == CART_CMD_READ_CUR_DIR)
         {
+			// the remembered item's folder, if it's still there
+			if (path_restored && !dir_exists(curPath))
+				curPath[0] = 0;
+			path_restored = false;
  			int ret = read_directory(curPath);
 			if (ret) {
 				cart_d5xx[0x01] = 0;	// ok
@@ -1922,14 +2053,72 @@ void __not_in_flash_func(atari_cart_main)()
 			}
 			cart_d5xx[0x01] = changed;
 			cart_d5xx[0x02] = drive_list.count;
+			if (changed && remember_on)
+				remember_store();
 		}
 		// BASIC FOR DISK IMAGES: $D500 = 1 switches it over (a tap of OPTION),
 		// 0 leaves it (the menu asks when it starts). $D501 = 1 if it's on
 		else if (cmd == CART_CMD_BASIC)
 		{
-			if (cart_d5xx[0x00] == 1)
+			if (cart_d5xx[0x00] == 1) {
 				basic_wanted = !basic_wanted;
+				if (remember_on)
+					remember_store();
+			}
 			cart_d5xx[0x01] = basic_wanted;
+		}
+		// REMEMBER: $D500 = 1 switches it over (key R), 0 leaves it (the menu
+		// asks when it starts). $D501 = REMEMBER_ANSWER_*: Remember, the BASIC
+		// switch, and "auto-start pending" with the item's name at $D502: the
+		// first time it's asked after a power-on with something to start.
+		// Switching it on keeps the BASIC switch and the drive list from now
+		// on; off, the record is cleared
+		else if (cmd == CART_CMD_REMEMBER)
+		{
+			if (cart_d5xx[0x00] == 1) {
+				remember_on = !remember_on;
+				if (!remember_on)
+					remember_clear();
+				remember_store();
+				autostart_pending = resume_ok = false;
+			}
+			cart_d5xx[0x01] = (remember_on ? REMEMBER_ANSWER_ON : 0) | (basic_wanted ? REMEMBER_ANSWER_BASIC : 0) |
+				(autostart_pending ? REMEMBER_ANSWER_PENDING : 0);
+			cart_d5xx[0x02] = 0;
+			if (autostart_pending)
+				remember_title((char*)&cart_d5xx[0x02]);
+			if (autostart_pending)
+				resume_ok = true;
+			autostart_pending = false;
+		}
+		// RESUME: start what was remembered, as RETURN on it would (OPEN_ITEM's
+		// answers: 1 a cartridge, 2 an XEX, 3 a disk image: MOUNT_ATR_400
+		// follows and mounts the drive list; 4 an error and its text), or
+		// 5 for X=Boot (NO_CART follows). Only after CART_CMD_REMEMBER said
+		// "pending": anything else is a misread command byte
+		else if (cmd == CART_CMD_RESUME)
+		{
+			cart_d5xx[0x01] = 4;
+			if (!resume_ok || remember_kind == REMEMBER_NOTHING)
+				strcpy((char*)&cart_d5xx[0x02], "Nothing remembered to start");
+			else if (remember_kind == REMEMBER_NO_CART)
+				cart_d5xx[0x01] = RESUME_NO_CART;
+			else {
+				strcpy(path, remember_item);
+				if (remember_kind == REMEMBER_DISKS) {
+					cart_d5xx[0x01] = 3;
+					cartType = CART_TYPE_ATR;
+				}
+				else {
+					cartType = load_file(path);
+					if (cartType)
+						cart_d5xx[0x01] = (cartType != CART_TYPE_XEX ? 1 : 2);
+					else	// (Remember stays on: the file may be back after a USB session)
+						strcpy((char*)&cart_d5xx[0x02], strcmp(errorBuf, "Can't open file") == 0 ?
+							"Remembered file not found" : errorBuf);
+				}
+			}
+			resume_ok = false;
 		}
 		// UP A DIRECTORY LEVEL
 		else if (cmd == CART_CMD_UP_DIR)
@@ -1938,9 +2127,14 @@ void __not_in_flash_func(atari_cart_main)()
 			while (len && curPath[--len] != '/');
 			curPath[len] = 0;
 		}
-		// ROOT DIR (when atari reset pressed)
+		// ROOT DIR (when atari reset pressed). Not as the first command after
+		// the Pico started with a remembered folder: that's RESET after the
+		// cart's button, and the menu opens where the item is
 		else if (cmd == CART_CMD_ROOT_DIR)
-			curPath[0] = 0;
+		{
+			if (!(first_cmd && path_restored))
+				curPath[0] = 0;
+		}
 		// SEARCH str
 		else if (cmd == CART_CMD_SEARCH)
 		{
@@ -1971,6 +2165,7 @@ void __not_in_flash_func(atari_cart_main)()
 				atr_basic_rom = load_basic_rom();
 				cartType = CART_TYPE_ATR_400;
 				cart_d5xx[0x01] = 0;
+				remember_started(REMEMBER_DISKS, path);
 			}
 			else {
 				cart_d5xx[0x01] = 1;	// error
@@ -1998,8 +2193,13 @@ void __not_in_flash_func(atari_cart_main)()
 			cart_d5xx[SCAN_DONE] = 0xA5;
 		}
 		// RESET FLASH FS (when boot with joystick 0 fire pressed)
+		// ... and nothing is remembered
 		else if (cmd == CART_CMD_RESET_FLASH)
+		{
 			create_fatfs_disk();
+			flash_remember_erase();
+			remember_clear();
+		}
 		// NO CART (X=Boot): no cartridge image, but the printer and BASIC as
 		// for a disk image: ATR mode with no drives (D1:-D4: are the real SIO
 		// bus's). $D501 = 3: the menu reboots as for an ATR (ACTIVATE_CART
@@ -2017,6 +2217,7 @@ void __not_in_flash_func(atari_cart_main)()
 				cartType = CART_TYPE_ATR_400;
 				cart_d5xx[0x01] = 3;
 			}
+			remember_started(REMEMBER_NO_CART, "");
 		}
 		// REBOOT TO CART
 		else if (cmd == CART_CMD_ACTIVATE_CART)

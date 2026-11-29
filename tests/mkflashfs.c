@@ -3,7 +3,10 @@
  * can run the menu's real commands (directory reads, opening files) against
  * the firmware's own FatFs and flash_fs code.
  *
- *   mkflashfs <out.img> <file>...
+ *   mkflashfs <out.img> <file or FOLDER/>...
+ *
+ * An argument that ends in '/' makes that folder in the volume's root, and
+ * the files after it go into it ("/" alone: back to the root).
  *
  * The image is the cart's flash from HW_FLASH_STORAGE_BASE (1MB) on: flash
  * sectors 0-14 hold flash_fs's sector map ("RHE!FS30" header, then one entry
@@ -60,11 +63,26 @@ int main(int argc, char **argv)
 	if ((r = f_mkfs("", 0, work, sizeof work)) != FR_OK) die("f_mkfs", r);
 	if ((r = f_mount(&fs, "", 1)) != FR_OK) die("f_mount", r);
 	f_setlabel("A8-PICOCART");
+	char folder[64] = "";	// with its '/', or empty: the root
 	for (int i = 2; i < argc; i++) {
+		size_t len = strlen(argv[i]);
+		if (len && argv[i][len - 1] == '/') {
+			if (len >= sizeof folder) die("folder name too long", 0);
+			strcpy(folder, len > 1 ? argv[i] : "");
+			if (len > 1) {
+				char dir[64];
+				memcpy(dir, argv[i], len - 1);
+				dir[len - 1] = 0;
+				if ((r = f_mkdir(dir)) != FR_OK) die(dir, r);
+			}
+			continue;
+		}
 		FILE *in = fopen(argv[i], "rb");
 		if (!in) { perror(argv[i]); return 1; }
-		const char *name = strrchr(argv[i], '/');
-		name = name ? name + 1 : argv[i];
+		const char *base = strrchr(argv[i], '/');
+		base = base ? base + 1 : argv[i];
+		char name[512];
+		snprintf(name, sizeof name, "%s%s", folder, base);
 		FIL f;
 		if ((r = f_open(&f, name, FA_CREATE_ALWAYS | FA_WRITE)) != FR_OK) die(name, r);
 		static uint8_t buf[65536];
