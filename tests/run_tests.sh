@@ -43,4 +43,7 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_menu_names.c" "$FW/menu_n
 # Remember's record in its two flash sectors
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_remember.c" "$FW/remember.c" -o "$OUT/test_remember"
 "$OUT/test_remember"
+# big carts, phase 0: the decision table over the flash read measurement's results
+gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_flash_verdict.c" -o "$OUT/test_flash_verdict"
+"$OUT/test_flash_verdict"
 rm -rf "$OUT"
