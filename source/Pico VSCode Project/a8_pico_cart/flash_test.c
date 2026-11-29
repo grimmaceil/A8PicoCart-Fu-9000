@@ -39,7 +39,10 @@
 #define FT_PASSES		3
 #define FT_MAX_DLY		3
 
-static uint32_t ref[FT_BLOCKS];
+// the reference hashes (4K): in cart_ram, which nothing uses on USB, to keep
+// the firmware's RAM for the cart engines
+extern unsigned char cart_ram[128 * 1024];
+#define ref		((uint32_t *)(((uintptr_t)cart_ram + 3) & ~(uintptr_t)3))
 
 uint32_t flash_rx_sample_dly(void)
 {
