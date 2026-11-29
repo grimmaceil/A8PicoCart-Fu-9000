@@ -66,11 +66,17 @@ Of `reset_sled.c` (`test_reset_sled.c`), what a 400/800 gets after the
 cart's reset button: the sled built from the real boot ROM is run in a small
 6502 from every address a 6502 can come to it at ($A000 up to its code,
 every byte of the JMPs included, and the $D5xx window), and must end at the
-OS's cold start each time with I set, NMIEN = 0, one write to $D5DF made
+OS's cold start each time with I set, NMIEN = 0, one write to $D5DB made
 from the stack page and no read of the cartridge after it (the test swaps
-the menu's ROM in at that write, as the firmware does); ROMs without the
-sled's code, with another version of it or with vectors the OS wouldn't call
-are refused.
+the menu's ROM in at that write, as the firmware does); the sled's init and
+start vectors are its code; with one of the six bytes for the stack page
+misread, at each of the 12 reads of them in turn, the right bytes still
+get there; ROMs without the sled's code, with another version of it, with
+code that signals somewhere else, or with vectors the OS wouldn't call are
+refused. Of `bus_timing.h` also the scan's sample point kept through the
+cart's button (`bus_keep_*`): used again only with the same measurement
+and a delay the scan could choose, never from RAM it didn't write (each
+single bit wrong).
 And of `menu_names.c` (`test_menu_names.c`): the menu's names in 31
 characters (longer ones shortened in the middle, the extension kept), the
 whole name cut to the $D5xx window's room, and the drive list behind the
@@ -140,9 +146,10 @@ writes, and answers the menu's `$D5DF` command handshake.
   `reset=run`) forgets (`rtest=button`, on both buses): with Remember, BASIC,
   two drives and an item in a folder in the record, nothing is written
   before the menu asks; REMEMBER then answers off, no BASIC, nothing
-  pending, and one record is written, "off", to the other sector with the
-  next number; RESUME is refused, the menu is in the root with no drives,
-  and R switches Remember on again. With Remember off in the record
+  pending, and both records are struck out, the older first, with no
+  erase (the script stands in for `flash_remember_strike` too); RESUME is
+  refused, the menu is in the root with no drives, and R switches Remember
+  on again (a first record, in sector 0). With Remember off in the record
   (`rtest=off`) nothing is written, after the button or a power-on. Two
   controls: what a watchdog reboot keeps must fail after the button, and
   the button's test must fail after a watchdog reboot. And what is
@@ -166,11 +173,26 @@ writes, and answers the menu's `$D5DF` command handshake.
 - the reset sled: after the RUN pin (the cart's reset button; `reset=run`,
   the default) on a 400/800 bus, RD5 must stay low until the cart serves
   (not before 1 ms), the sled's bytes must be read at $A000-$BFFF and
-  $D5xx, other CCTL writes change nothing, and after the write to $D5DF the
+  $D5xx, other CCTL writes change nothing (the menu's commands at $D5DF
+  among them), and after the write to $D5DB the
   menu must be served within 20 bus cycles. Every 400/800 run without
   `reset=por` starts that way; `sled` reads more of it (also at the timing
   margins) and forces it, so `sled reset=por` must fail: after a power-on
   the menu is served at once. An XL/XE bus gets the menu at once
+- the bus timing scan's sample point over resets and RESET: `scan` checks
+  the record the scan leaves in RAM; `scan2` runs it twice (RESET in the
+  menu): the same start and the same choice; `scanabort` stops the menu's
+  echo loop part way: the sample point stays and no record is left, with
+  the 6502 in RAM afterwards, or (`scanabort=os`, `=late` at a delay past
+  the late edge, `=early` in the warm-up) reading the cartridge as the
+  OS's warm start does: every read after the first must be right and the
+  next command answered; `keep=DELAY:LOW:PERIOD` puts a kept record in RAM
+  before the start and `startdelay=N` checks the delay the sled and the
+  menu are first served at: used after the RUN pin and a watchdog reboot,
+  not after a power-on, with another measurement, a delay the scan
+  wouldn't try, or on an XL/XE; and with an address that settles 250 ns
+  into the cycle (`tads=250`) the sled works at the kept point and (a
+  control) fails without it
 
 Each run's script starts once the menu loop has started (`cart_d5xx[0]` =
 $11, found through the map file); without a map file (the upstream
@@ -336,7 +358,7 @@ again after a warm start:
   game or the debugger) takes the cartridge away for 250 ms (RD5 low,
   nothing at $A000 or $D5xx), 20 ms more for the Pico's boot, then serves
   what the firmware serves: on an 800 the reset sled, until its code writes
-  $D5DF, then the menu; on an 800XL the menu. In most runs RESET follows 40
+  $D5DB, then the menu; on an 800XL the menu. In most runs RESET follows 40
   frames later. A run passes when the 6502 is in the menu's main loop with
   the directory on the screen, and no jam opcode came up on the way. On an
   800 (OS rev. A and B): a disk game (plain; running at $B000; with its VBI
@@ -344,10 +366,18 @@ again after a warm start:
   game (also one that fills page 6, where the menu's wait code was), a
   cartridge game (in its ROM, with a VBI routine there, or running in RAM),
   X=Boot and the menu itself; on an 800XL a disk game, an XEX game, a
-  cartridge game and X=Boot. Three controls have the model behave as the
-  firmware before the sled (RD5 high while it boots, then the menu's ROM at
-  once) and must fail: the XEX game with page 6 filled, the cartridge game,
-  and the disk game with the VBI routine at $B100. The button forgets
+  cartridge game and X=Boot. "RESET again" runs press RESET 28 to 32
+  frames after the cartridge is back, while the menu that came by itself
+  is starting (30 frames once ran the menu's RESET routine before its
+  wait code was in page 6). "Takes RESET for itself" runs: the game points
+  CASINI (with BOOT? = 3), DOSINI and DOSVEC at a routine that never
+  returns; the menu must still come (800 OS rev. A and B, 800XL). Four
+  controls have the model behave as the firmware before the sled (RD5 high
+  while it boots, then the menu's ROM at once); three must fail: the
+  cartridge game, the disk game with the VBI routine at $B100, and the XEX
+  game that takes RESET for itself; the fourth, the XEX game with page 6
+  filled, failed until the menu's RESET routine brought its wait code
+  along, and must pass now. The button forgets
   Remember ("Remember on" runs, 800 OS rev. B and 800XL): the model starts
   with Remember and the BASIC switch on, the XEX game is started and
   presses the button, RESET follows; the top line must show both before
