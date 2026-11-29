@@ -60,7 +60,7 @@ static void test_good_everywhere_is_a_at_the_lowest_clock(void)
 	clean(&t, FM_X8, C200, C280, 1, 2, 250);
 	fm_verdict_t v = fm_decide(&t);
 	CHECK(v.method == FM_D8 && v.rank == 1);
-	CHECK(v.ci == C200 && v.dly == 1);		// the middle of delays 1-2: the lower
+	CHECK(v.ci == C200 && v.dly == 2);		// delays 1 and 2 as good: the upper
 	CHECK(v.sample_ns == 229);
 	CHECK(v.steps == 5);
 }
@@ -179,21 +179,63 @@ static void test_the_stress_read_counts_when_it_ran(void)
 	CHECK(v.method == FM_D8 && v.rank == 1 && v.ci == C200);
 }
 
-static void test_the_widest_run_of_delays(void)
+static void test_the_delay_clean_at_the_most_clocks_above(void)
 {
 	fm_table_t t;
-	int first = -1, last = -1;
+	fresh(&t);
+	// all clean at every clock: the middle one
+	clean(&t, FM_D8, C200, C280, 1, 3, 250);
+	CHECK(fm_pick_delay(&t, C200, FM_D8) == 2);
+	CHECK(fm_pick_delay(&t, C280, FM_D8) == 2);
+	// four as good: the upper middle one; a gap doesn't matter
 	fresh(&t);
 	clean(&t, FM_D8, C200, C280, 0, 0, 250);
 	clean(&t, FM_D8, C200, C280, 2, 4, 250);
-	CHECK(fm_clean_run(&t, C200, FM_D8, &first, &last) == 3 && first == 2 && last == 4);
-	// two as wide: the lower
+	CHECK(fm_pick_delay(&t, C200, FM_D8) == 3);
+	// the most steps above wins over the middle: 200 clean at 1-3, 216-250
+	// at 3 only (and 216 at 2): delay 1 has no step above, 2 one, 3 three
 	fresh(&t);
-	clean(&t, FM_D8, C200, C280, 0, 1, 250);
-	clean(&t, FM_D8, C200, C280, 3, 4, 250);
-	CHECK(fm_clean_run(&t, C200, FM_D8, &first, &last) == 0 && first == 0 && last == 1);
+	clean(&t, FM_D8, C200, C200, 1, 3, 250);
+	clean(&t, FM_D8, C216, C216, 2, 3, 250);
+	clean(&t, FM_D8, C232, C250, 3, 3, 250);
+	CHECK(fm_steps_above(&t, C200, FM_D8, 1) == 0);
+	CHECK(fm_steps_above(&t, C200, FM_D8, 2) == 1);
+	CHECK(fm_steps_above(&t, C200, FM_D8, 3) == 3);
+	CHECK(fm_pick_delay(&t, C200, FM_D8) == 3);
+	CHECK(fm_pick_delay(&t, C216, FM_D8) == 3);
 	// one method's results don't count for the other
-	CHECK(fm_clean_run(&t, C200, FM_X8, &first, &last) == -1);
+	CHECK(fm_pick_delay(&t, C200, FM_X8) == -1);
+	// nothing clean at that clock
+	CHECK(fm_pick_delay(&t, C266, FM_D8) == -1);
+}
+
+static void test_a_clean_delay_that_moves_up_with_the_clock(void)
+{
+	// the chip's output delay is fixed in ns, the RX delay counts clk_sys
+	// cycles: 200 and 216 MHz clean at delays 1-2, 232 and 250 at 2-3, 266
+	// and 280 at 3. Delay 2 is clean from 200 to 250: three steps above 200
+	// (the middle of 1-2, the lower, had one step and gave STOP)
+	fm_table_t t;
+	fresh(&t);
+	clean(&t, FM_D8, C200, C216, 1, 2, 250);
+	clean(&t, FM_D8, C232, C250, 2, 3, 250);
+	clean(&t, FM_D8, C266, C280, 3, 3, 250);
+	CHECK(fm_steps_above(&t, C200, FM_D8, 1) == 1);
+	CHECK(fm_pick_delay(&t, C200, FM_D8) == 2);
+	CHECK(fm_pick_delay(&t, C216, FM_D8) == 2);
+	CHECK(fm_pick_delay(&t, C232, FM_D8) == 3);
+	CHECK(fm_pick_delay(&t, C250, FM_D8) == 3);
+	fm_verdict_t v = fm_decide(&t);
+	CHECK(v.method == FM_D8 && v.rank == 1 && v.ci == C200 && v.dly == 2 && v.steps == 3);
+	// without 200 MHz: 216 at delay 2, two steps above
+	for (int d = 0; d <= FM_MAX_DLY; d++) t.scan_ok[C200][1][d] = 0;
+	v = fm_decide(&t);
+	CHECK(v.method == FM_D8 && v.rank == 1 && v.ci == C216 && v.dly == 2 && v.steps == 2);
+	// 216 MHz clean at delay 3 too: it takes 3, clean at all four clocks
+	// above it
+	clean(&t, FM_D8, C216, C216, 3, 3, 250);
+	v = fm_decide(&t);
+	CHECK(v.method == FM_D8 && v.ci == C216 && v.dly == 3 && v.steps == 4);
 }
 
 int main(void)
@@ -208,7 +250,8 @@ int main(void)
 	test_marginal_takes_the_latest_sample_point();
 	test_too_slow_stops();
 	test_the_stress_read_counts_when_it_ran();
-	test_the_widest_run_of_delays();
+	test_the_delay_clean_at_the_most_clocks_above();
+	test_a_clean_delay_that_moves_up_with_the_clock();
 	if (failures) {
 		printf("%d check(s) failed\n", failures);
 		return 1;

@@ -98,6 +98,10 @@ if [ -f flashfs.img ]; then
 	# are what it is told, not the chip's
 	runu() { node --max-old-space-size=4096 usb_sim.mjs "$NEW" "$NEWMAP" "$@" || { echo "  ^^^ UNEXPECTED RESULT"; fails=$((fails+1)); }; echo; }
 	runu dly2=1,2 'want=8-bit frames.*: WORKS' 'want=SUMMARY phase 1: engine A'
+	# the clean RX delay moves up with the clock (the chip's output delay is
+	# fixed in ns): delay 2 is clean from 200 to 250 MHz, so 200 MHz takes 2
+	# (three clean steps above), not 1, the middle of its clean 1-2 (one)
+	runu dly2=1,2/232:2,3/266:3 reads=4096 'want=200 MHz d1-2: d2 by \d+ns \+3' 'want=SUMMARY phase 1: engine A .*clk_sys 200 MHz.* RX delay 2: .*clean 3 clock steps above'
 	# direct reads with 8-bit frames give no answer, or the wrong bytes: engine B
 	runu d8=none dly2=1 reads=4096 'want=8-bit frames.*NO ANSWER' 'want=SUMMARY phase 1: engine B'
 	runu d8=garbage dly2=1 reads=4096 "want=8-bit frames.*DOESN'T WORK" 'want=SUMMARY phase 1: engine B'

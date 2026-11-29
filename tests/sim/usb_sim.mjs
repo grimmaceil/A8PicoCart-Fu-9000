@@ -27,7 +27,10 @@
  *                    give no answer, or take only 8 address bits
  *   maxmhz=N         every read at a flash clock over N MHz: a wrong bit in
  *                    about 1 read in 50
- *   dly2=A,B         at divider 2 only these RX sample delays read right
+ *   dly2=A,B         at divider 2 only these RX sample delays read right;
+ *                    dly2=A,B/232:B,C/266:C: from clk_sys 232 MHz B and C,
+ *                    from 266 MHz C (a chip whose clean delay moves up as
+ *                    the clock rises)
  *   noise=N          ... the same over N MHz, but only while D0-D7 are driven
  *   desync=N         a read at a flash clock over N MHz: the flash chip
  *                    leaves its continuous read mode, and everything reads
@@ -54,7 +57,11 @@ const opt = (name, def) => {
 };
 const BUS = opt('bus', 'free'), D8 = opt('d8', 'ok');
 const MAXMHZ = Number(opt('maxmhz', 1e9)), NOISE = Number(opt('noise', 1e9)), DESYNC = Number(opt('desync', 1e9));
-const DLY2 = opt('dly2', null)?.split(',').map(Number) ?? null;
+const DLY2 = opt('dly2', null)?.split('/').map((part, i) => {
+	const [from, list] = i ? part.split(':') : [0, part];
+	return { from: Number(from), dlys: list.split(',').map(Number) };
+}) ?? null;
+const dly2Clean = (dly) => DLY2.filter((d) => mcu.clkSys / 1e6 >= d.from - 0.5).pop().dlys.includes(dly);
 const STUCK = opts.includes('stuck'), KEY = Number(opt('key', '0').split(':')[0]);
 const KEYCHAR = opt('key', '').endsWith(':cr') ? 13 : 0x78, CMD = opt('cmd', 'M'), SKIP = Number(opt('skip', 0));
 const FREE = BUS === 'free' || BUS === 'board';	// the stress read may drive D0-D7
@@ -106,7 +113,7 @@ const dataDriven = () => { for (let p = 13; p <= 20; p++) if (mcu.gpio[p].output
 const wrongBit = () => {
 	reads++;
 	const mhz = flashMHz();
-	const bad = mhz > MAXMHZ || (ssi.baudr === 2 && DLY2 && !DLY2.includes(ssi.dly)) || (mhz > NOISE && dataDriven());
+	const bad = mhz > MAXMHZ || (ssi.baudr === 2 && DLY2 && !dly2Clean(ssi.dly)) || (mhz > NOISE && dataDriven());
 	return bad && (Math.imul(reads, 2654435761) >>> 24) < 5 ? 0x04 : 0;
 };
 const touch = () => { if (measuring && flashMHz() > DESYNC) desynced = true; };

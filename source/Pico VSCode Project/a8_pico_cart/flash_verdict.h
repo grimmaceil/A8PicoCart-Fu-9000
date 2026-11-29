@@ -9,9 +9,10 @@
  * engine-shaped path) and, if it ran, its stress read (both ways) had no
  * wrong byte, no read without an answer and no flash set up again.
  *
- * A candidate for phase 1 is a clock of 200-250 MHz whose RX delay (the
- * middle of its widest run of clean delays) is also clean at the next two
- * clocks (the margin: everything 7-16% faster, as a warm chip is slower).
+ * A candidate for phase 1 is a clock of 200-250 MHz whose RX delay (of its
+ * clean delays, the one clean at the most clock steps above: fm_pick_delay)
+ * is also clean at the next two clocks (the margin: everything 7-16% faster,
+ * as a warm chip is slower).
  * Its address sample point is the latest, in ns after PHI2 falls, from which
  * the slowest path seen there still has the byte on the bus 70ns before
  * PHI2 falls. In this order:
@@ -78,32 +79,33 @@ static inline bool fm_clean_at(const fm_table_t *t, uint32_t ci, uint32_t m, int
 		&& (t->path_ok[ci][dly] & bit) && (!t->stress || (t->stress_ok[ci][dly] & bit));
 }
 
-// The RX delay to use at clock ci: the middle of the widest run of clean
-// delays (*first to *last; the lower one of two as wide), or -1 if none
-static inline int fm_clean_run(const fm_table_t *t, uint32_t ci, uint32_t m, int *first, int *last)
-{
-	int f = 0, l = -1, run = -1;
-	for (int dly = 0; dly <= FM_MAX_DLY + 1; dly++) {
-		if (fm_clean_at(t, ci, m, dly)) {
-			if (run < 0) run = dly;
-		}
-		else if (run >= 0) {
-			if (dly - run > l - f + 1) { f = run; l = dly - 1; }
-			run = -1;
-		}
-	}
-	if (l < f) return -1;
-	if (first) *first = f;
-	if (last) *last = l;
-	return (f + l) / 2;
-}
-
 // the margin: how many clock steps above ci are clean at the same RX delay
 static inline uint32_t fm_steps_above(const fm_table_t *t, uint32_t ci, uint32_t m, int dly)
 {
 	uint32_t k = 0;
 	while (fm_clean_at(t, ci + k + 1, m, dly)) k++;
 	return k;
+}
+
+// The RX delay to use at clock ci: of the clean delays there, the one clean
+// at the most clock steps above ci; of several as good, the middle one (the
+// upper of two). -1 if none is clean. Not the middle of the clean delays:
+// the flash chip's output delay is fixed in ns while the RX delay counts
+// clk_sys cycles, so the clean delays move up as the clock rises, and of
+// two clean ones the lower is the one that fails first at the clocks above.
+static inline int fm_pick_delay(const fm_table_t *t, uint32_t ci, uint32_t m)
+{
+	int best[FM_MAX_DLY + 1], n = 0;
+	uint32_t most = 0;
+	for (int dly = 0; dly <= FM_MAX_DLY; dly++) {
+		if (!fm_clean_at(t, ci, m, dly)) continue;
+		uint32_t k = fm_steps_above(t, ci, m, dly);
+		if (n && k < most) continue;
+		if (n && k > most) n = 0;
+		most = k;
+		best[n++] = dly;
+	}
+	return n ? best[n / 2] : -1;
 }
 
 static inline uint32_t fm_cycles_ns(uint32_t cycles, uint32_t mhz)
@@ -125,7 +127,7 @@ static inline fm_verdict_t fm_decide(const fm_table_t *t)
 	for (int rank = 1; rank <= 3 && v.method < 0; rank++)
 		for (uint32_t m = FM_D8; m >= FM_X8 && v.method < 0; m--)
 			for (uint32_t ci = 0; ci + 2 < FM_CLKS; ci++) {
-				int dly = fm_clean_run(t, ci, m, 0, 0);
+				int dly = fm_pick_delay(t, ci, m);
 				if (dly < 0 || fm_steps_above(t, ci, m, dly) < 2) continue;
 				uint32_t ns = fm_sample_ns(t, ci, m, dly);
 				bool rated = fm_clk[ci] / 2 <= FM_RATED_MHZ;

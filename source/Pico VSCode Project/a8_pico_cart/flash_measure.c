@@ -679,10 +679,26 @@ static void fm_stress_line(uint32_t ci, uint32_t khz, uint32_t dly, uint32_t m, 
 	if (clean) fm_tab.stress_ok[ci][dly] |= 1u << m;
 }
 
-// The summary: per method, the clocks clean at divider 2 (the RX delays,
-// the latest address sample point at the middle one, the clean clock steps
-// above it at that delay); then the operating point for phase 1, by the
-// decision table (flash_verdict.h, docs/400-800-PORT.md)
+// the clean RX delays at clock ci for method m, as " d1-2" or " d0,2-4"
+static int fm_add_delays(int n, const fm_table_t *t, uint32_t ci, uint32_t m)
+{
+	const char *sep = " d";
+	for (int dly = 0; dly <= FM_MAX_DLY; dly++) {
+		if (!fm_clean_at(t, ci, m, dly)) continue;
+		int last = dly;
+		while (last < FM_MAX_DLY && fm_clean_at(t, ci, m, last + 1)) last++;
+		n = last > dly ? fm_addf(n, "%s%d-%d", sep, dly, last) : fm_addf(n, "%s%d", sep, dly);
+		sep = ",";
+		dly = last;
+	}
+	return n;
+}
+
+// The summary: per method, the clocks clean at divider 2 (the clean RX
+// delays; the one fm_pick_delay chooses, the latest address sample point
+// there and the clean clock steps above it at that delay); then the
+// operating point for phase 1, by the decision table (flash_verdict.h,
+// docs/400-800-PORT.md)
 static void fm_summary(void)
 {
 	const fm_table_t *t = &fm_tab;
@@ -691,10 +707,12 @@ static void fm_summary(void)
 			m == FM_D8 ? "direct SSI, 8-bit frames" : "uncached XIP, 8-bit", t->stress ? "" : " (NO STRESS READ)");
 		bool any = false;
 		for (uint32_t ci = 0; ci < FM_CLKS; ci++) {
-			int first = 0, last = 0, dly = fm_clean_run(t, ci, m, &first, &last);
+			int dly = fm_pick_delay(t, ci, m);
 			if (dly < 0) continue;
-			n = fm_addf(n, "%s %u MHz d%d-%d by %luns +%lu", any ? " |" : "", fm_clk[ci], first, last,
-				(unsigned long)fm_sample_ns(t, ci, m, dly), (unsigned long)fm_steps_above(t, ci, m, dly));
+			n = fm_addf(n, "%s %u MHz", any ? " |" : "", fm_clk[ci]);
+			n = fm_add_delays(n, t, ci, m);
+			n = fm_addf(n, ": d%d by %luns +%lu", dly, (unsigned long)fm_sample_ns(t, ci, m, dly),
+				(unsigned long)fm_steps_above(t, ci, m, dly));
 			any = true;
 		}
 		fm_addf(n, "%s\r\n", any ? "" : " none");
