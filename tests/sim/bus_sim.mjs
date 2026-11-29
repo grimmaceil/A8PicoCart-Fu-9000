@@ -365,6 +365,7 @@ if (dirOpt && !engine) {
  them), and nothing serves the bus after ACTIVATE.
 */
 const LONG_NAME = 'Long name test disk - a name over 31 characters - Disk 1.atr';
+let sioFifoReads = 0;	// (activate=: see there)
 if (opts.includes('drivetest') && !engine) {
 	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
 	const text = (a, str, what) => [...str].forEach((ch, i) => rd(a + i, ch.charCodeAt(0), `${what}[${i}]`));
@@ -470,6 +471,15 @@ if (opts.includes('drivetest') && !engine) {
 	const actOpt = (opts.find((x) => x.startsWith('activate=')) || '').slice(9);
 	if (actOpt) {
 		if (actOpt !== 'on' && actOpt !== 'off') throw new Error('activate=on|off');
+		// after ACTIVATE core 0 waits in multicore_launch_core1 for a core 1
+		// that rp2040js doesn't have, reading the SIO FIFO registers it
+		// doesn't model: rp2040js warns at each read (millions), so those
+		// warnings are counted, not printed
+		const warn = console.warn;
+		console.warn = (...a) => {
+			if (typeof a[0] === 'string' && a[0].startsWith('Read from invalid SIO address')) sioFifoReads++;
+			else warn(...a);
+		};
 		if (actOpt === 'off') printer(1, 0, 'PRINTER switched over: off, for ATR mode');
 		mount(4, ['/SHORT.ATR'], 'the image for ATR mode');
 		add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff });	// ACTIVATE_CART: the menu is gone
@@ -1130,6 +1140,7 @@ if (!readyOnly) {
 console.log(`  cart/CCTL reads correct: ${results.readsOk / 2}/${reads}  (wrong ${results.readsBad})`);
 console.log(`  bus driven during other cycles: ${results.contention}`);
 if (actions) console.log(`  firmware state checks: ${actionsRun - results.actionsBad}/${actions} passed`);
+if (sioFifoReads) console.log(`  after ACTIVATE: ${sioFifoReads} reads of the SIO FIFO (multicore_launch_core1; no core 1 in rp2040js)`);
 if (rOpt) console.log(`  Remember test "${rOpt.slice(6)}": ${rWrites.length} flash write(s)${rWrites.length ? ' to sectors ' + rWrites.map((w) => w[0]).join(' ') : ''}${rStrikes.length ? `, records struck out in sectors ${rStrikes.join(' ')}` : ''}`);
 if (rOpt && failures.length && menuFlag !== null) console.log(`  $D501 = ${mcu.sram[menuFlag + 1]}, $D502: "${[...mcu.sram.subarray(menuFlag + 2, menuFlag + 34)].map((c) => (c >= 32 && c < 127 ? String.fromCharCode(c) : '.')).join('')}"`);
 if (!engine) console.log(`  $D5DF command -> $D500 = $11 handshake: ${results.pollAnswered ? `answered after ${results.pollCycles} polls` : 'NO ANSWER'}${results.pollBad ? `, ${results.pollBad} bad polls` : ''}`);
