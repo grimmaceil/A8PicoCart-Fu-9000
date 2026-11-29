@@ -31,6 +31,21 @@
 // names run gives entry 0 a long name: it replaces the three lines marked
 // NAMES in its copy of this file.
 //
+// With XEX = @XEX@ = 1 the menu's file is an XEX (xex.bin: the file behind its
+// 4-byte length, as the firmware's cart_ram has it): OPEN_ITEM answers 2,
+// and ACTIVATE takes the cartridge out of $A000 and serves the file through
+// $D5xx, 256 bytes at the page written to $D500/$D501 (feed_XEX_loader).
+// With CART = @CART@ = 1 the model starts as a cartridge game instead (game.rom
+// at $A000, nothing of its own at $D5xx).
+//
+// The cart's reset button (press, below): a write of $B7 to $D7FF, by the
+// test program or the debugger. The cartridge is gone for HOLD cycles, the
+// Pico boots for BOOTC more, then the model serves what the firmware does
+// after its RUN pin: on a 400/800 the reset sled (sled_build) at $A000 and
+// $D5xx until a write to $D5DF, then the menu, with everything forgotten;
+// on an XL/XE the menu. $D7FE and $D7FD read how far that has got, for the
+// harness (see the harness layer).
+//
 // In 400/800 ATR mode:
 //
 //   $A000-$BFFF  the boot ROM while visible (AW_SHOW = 1: RD5 high)
@@ -135,6 +150,9 @@ Segment sname2: { size: 32, init_pattern: [ $44, $49, $53, $4B, $32, $2E, $41, $
 Segment d1txt: { size: 4, init_pattern: [ $44, $31, $3A, 0 ] };
 Segment d2txt: { size: 4, init_pattern: [ $44, $32, $3A, 0 ] };
 Segment errtxt: { size: 16, init_pattern: [ $58, $4C, $20, $70, $61, $74, $68, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] };
+Segment game: { size: 8192, source: "game.rom" };	// a cartridge game (CART)
+Segment xex: { size: 16384, source: "xex.bin" };	// an XEX file behind its length, as the firmware's cart_ram has it (XEX)
+Segment sled: { size: 8192 };				// the reset sled (sled_build)
 Segment disk: { size: @DISKSIZE@, source: "disk.atr", source_offset: 16 };
 Segment disk2: { size: @DISKSIZE2@, source: "disk2.atr", source_offset: 16 };
 
@@ -195,6 +213,14 @@ int moved;	// the data port was used since AW_GO or AW_REWIND
 int rpass;	// passes over the data since AW_GO, less one
 int retries;	// read again
 int resends;	// write data asked for again
+int sledon;	// the reset sled is served (after the reset button)
+int xexon;	// an XEX file is served through $D5xx
+int xexsel;	// OPEN_ITEM chose the XEX file
+int xbank;	// its page ($D500/$D501)
+Thread presser;	// the reset button's sequence (press)
+int phase;	// the reset button, for the harness ($D7FE): 0 not pressed, 1 down, 2 the sled is served, 3 the menu (no sled), 4 the menu after the sled
+int t_up;	// when the cartridge served again after it (phase 2 or 3)
+int hv;
 
 MemoryLayer cart: {
 	name: "A8PicoCart ROM",
@@ -202,6 +228,27 @@ MemoryLayer cart: {
 	size: $2000,
 	segment: { source: rom, offset: 0, mode: "ro" },
 	cart_mode: "left"
+};
+
+// a cartridge game (CART): its own layer, on from power-on to the reset button
+MemoryLayer gamecart: {
+	name: "A8PicoCart as a cartridge game",
+	address: $A000,
+	size: $2000,
+	segment: { source: game, offset: 0, mode: "ro" }
+};
+
+// RD5 high and nobody driving the data bus (the firmware before the reset
+// sled, while it boots): the 800's RAM at $A000 is off, and a read gets
+// roughly what the bus last held
+MemoryLayer cartfloat: {
+	name: "A8PicoCart not serving",
+	address: $A000,
+	size: $2000,
+	control: [
+		{ address: $A000, size: $2000, mode: "r", script: function { return $address >> 8; } },
+		{ address: $A000, size: $2000, mode: "w", script: function { } }
+	]
 };
 
 // the routines' table the model knows: 'T', version 2
@@ -653,6 +700,28 @@ function void go() {
 	run_command();
 }
 
+// the menu, as the firmware starts it (menu_mode, below, for the layers)
+function void menu_state() {
+	sledon = 0;
+	xexon = 0;
+	xexsel = 0;
+	mounted = 0;
+	drives = 0;
+	dl0 = 0;
+	dl1 = 0;
+	opened = 0;
+	ndrives = @NDRIVES@;
+	first = 0;
+	nlong = 0;
+	nrem = 0;
+	xboot = 0;
+	menu = 1;
+	d5.clear(0);
+	d5.write_byte(0, $11);
+	cart.set_segment_and_offset(rom, 0);
+	cart.set_modes(1, 1);
+}
+
 function void menu_command() {
 	int c;
 	int n;
@@ -715,9 +784,13 @@ function void menu_command() {
 			xboot = 1;
 		} else
 			d5.write_byte(1, 0);
-	} else if (c == $00) {			// open item: an ATR
+	} else if (c == $00) {			// open item: an ATR, or (XEX) the XEX file, loaded
 		opened = n;
-		d5.write_byte(1, 3);
+		if (@XEX@) {
+			xexsel = 1;
+			d5.write_byte(1, 2);
+		} else
+			d5.write_byte(1, 3);
 	} else if (c == $24) {			// mount for the 400/800 ATR mode
 		if (table_ok()) {
 			d5.write_byte(1, 0);
@@ -731,7 +804,12 @@ function void menu_command() {
 		d5.write_byte(1, 0);
 		d5.write_byte($D0, $A5);
 	} else if (c == $FF) {
-		if (mounted) {			// no drives (X=Boot); the drive list; or the opened file as D1:
+		if (xexsel) {			// the XEX loader's: the cart goes off, the file through $D5xx
+			menu = 0;
+			xexon = 1;
+			xbank = 0;
+			cart.set_modes(0, 0);
+		} else if (mounted) {			// no drives (X=Boot); the drive list; or the opened file as D1:
 			if (xboot) {
 				ndrives = 0;
 				first = 0;
@@ -754,6 +832,10 @@ function void menu_command() {
 }
 
 function int cctl_read() {
+	if (sledon)
+		return sled.read_byte(ra);
+	if (xexon)
+		return xex.read_byte(((xbank & 63) << 8) + ra);
 	if (menu)
 		return d5.read_byte(ra);
 	if (ra == $F8) {
@@ -777,6 +859,21 @@ function void cctl_read_done() {
 }
 
 function void cctl_write() {
+	if (sledon) {			// the sled's last step: the menu from here
+		if (ra == $DF) {
+			menu_state();
+			phase = 4;
+			Debug.log_int("A8PC_BUTTON ", 4);
+		}
+		return;
+	}
+	if (xexon) {
+		if (ra == 0)
+			xbank = (xbank & $FF00) | wv;
+		else if (ra == 1)
+			xbank = (xbank & $FF) | (wv << 8);
+		return;
+	}
 	if (menu) {
 		d5.write_byte(ra, wv);
 		if (ra == $DF)
@@ -836,28 +933,128 @@ MemoryLayer cctl: {
 	cart_mode: "cctl"
 };
 
+function void menu_mode() {
+	menu_state();
+	cartfloat.set_modes(0, 0);
+	cctl.set_modes(1, 1);
+}
+
+// the reset sled, as the firmware builds it from the boot ROM
+// (reset_sled_build): NOPs, a JMP to the sled's code at each page's end, the
+// code and the cartridge's vectors from the ROM. 0: the ROM has no sled code
+function int sled_build() {
+	int n;
+	int p;
+	n = rom.read_byte($1FBF);
+	if (rom.read_byte($1FBD) != $53 || rom.read_byte($1FBE) != 1 || n < 1 || n > $37)
+		return 0;
+	sled.fill(0, $EA, 8192);
+	p = $FD;
+	while (p < 8192) {
+		sled.write_byte(p, $4C);
+		sled.write_byte(p + 1, $C0);
+		sled.write_byte(p + 2, $BF);
+		p = p + 256;
+	}
+	sled.copy($1FC0, rom, $1FC0, n);
+	sled.write_byte($1FF7, $4C);
+	sled.write_byte($1FF8, $C0);
+	sled.write_byte($1FF9, $BF);
+	sled.copy($1FFA, rom, $1FFA, 6);
+	return 1;
+}
+
+// the cart's reset button (the Pico's RUN pin). While it's down (@HOLD@
+// cycles) the Pico's pins float: RD5 is low (the 800's pull-down), nothing
+// answers at $A000 or $D5xx. Then the Pico boots (@BOOTC@ cycles) and
+// forgets everything. SLED = @SLED@: 1, this firmware: RD5 stays low until
+// it serves, and on a 400/800 (RAS = @RAS@) with the sled's code in the boot
+// ROM it serves the reset sled at $A000 and $D5xx until the sled's code
+// writes $D5DF; else the menu. 0, the firmware before: RD5 high while it
+// boots, then the menu.
+// A8PC_BUTTON n: 1 down, 2 the sled is served, 3 the menu (no sled), 4 the
+// menu after the sled
+function void press() {
+	Debug.log_int("A8PC_BUTTON ", 1);
+	phase = 1;
+	menu = 0;
+	sledon = 0;
+	xexon = 0;
+	cart.set_modes(1, 1);	// (on first: off alone does nothing to a layer the
+	cart.set_modes(0, 0);	// script turned off before Altirra turned it on)
+	gamecart.set_modes(0, 0);
+	cctl.set_modes(1, 1);
+	cctl.set_modes(0, 0);
+	Thread.sleep(@HOLD@);
+	want = 0;
+	if (@SLED@) {
+		Thread.sleep(@BOOTC@);
+		if (@RAS@ && sled_build()) {
+			sledon = 1;
+			cart.set_segment_and_offset(sled, 0);
+			cart.set_modes(1, 1);
+			cctl.set_modes(1, 1);
+			t_up = $timestamp;
+			phase = 2;
+			Debug.log_int("A8PC_BUTTON ", 2);
+			return;
+		}
+	} else {
+		cartfloat.set_modes(1, 1);
+		Thread.sleep(@BOOTC@);
+	}
+	menu_mode();
+	t_up = $timestamp;
+	phase = 3;
+	Debug.log_int("A8PC_BUTTON ", 3);
+}
+
+// for the tests: a write of $B7 to $D7FF (by the test program, or the
+// debugger's "e d7ff b7") presses the reset button. $D7FE reads where that
+// has got to (phase), and $D7FD the frames (NTSC, 255 at most) since the
+// cartridge served again: the harness's breakpoints wait on these
+MemoryLayer harness: {
+	name: "A8PicoCart test harness",
+	address: $D700,
+	size: $100,
+	control: [
+		{ address: $D7FD, size: 2, mode: "r", script: function {
+			if ($address == $D7FE)
+				return phase;
+			if (phase < 2)
+				return 0;
+			hv = ($timestamp - t_up) / 29868;
+			if (hv > 255)
+				hv = 255;
+			return hv;
+		} },
+		{ address: $D7FF, size: 1, mode: "w", script: function {
+			if ($value == $B7 && phase == 0)
+				presser.run(press);
+		} }
+	]
+};
+
 function void power_on() {
-	mounted = 0;
-	drives = 0;
-	dl0 = 0;
-	dl1 = 0;
-	opened = 0;
-	ndrives = @NDRIVES@;
-	first = 0;
-	nlong = 0;
-	nrem = 0;
 	want = @WANT@;
-	xboot = 0;
 	longlen = 8;	// NAMES: length
 	retries = 0;
 	resends = 0;
-	if (@MENU@) {
-		menu = 1;
-		d5.clear(0);
-		d5.write_byte(0, $11);
-		cart.set_modes(1, 1);
-	} else
+	cartfloat.set_modes(0, 0);
+	gamecart.set_modes(0, 0);
+	harness.set_modes(1, 1);
+	phase = 0;
+	if (@CART@) {		// a cartridge game is running: its ROM at $A000, nothing at $D5xx
+		menu_mode();	// (the menu's layer stays on underneath: Altirra turns a
+		menu = 0;	// cartridge layer on at power-on whatever is set here)
+		gamecart.set_modes(1, 1);
+		cctl.set_modes(0, 0);
+	} else if (@MENU@)
+		menu_mode();
+	else {
+		menu_mode();
 		atr_mode();
+	}
 }
 
 event "init": function { power_on(); };

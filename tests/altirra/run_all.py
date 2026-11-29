@@ -50,6 +50,13 @@ comes through the trap, with BASIC as the switch says.
 The "corrupted" runs spoil a byte of one sector's data in the model, on its way to the 6502
 or from it, once or every time: the trap's sums must catch it, and the data
 be sent again or the command end with $8F. --games
+The "reset button" runs (resetbutton.py) press the cart's reset button, which
+resets only the cartridge, under a running program (resettest.asm as a disk
+game, an XEX game and a cartridge game, with its code or its interrupt
+routines in different places; X=Boot; the menu itself), then in most runs the
+Atari's RESET: the menu must come back, on an 800 through the firmware's
+reset sled, on an 800XL as before. Three controls with the model as the
+firmware before the sled must fail. --games
 adds boot disks of your own (*.atr in DIR): each runs for 25 seconds and
 passes if every D1: command the trap handled succeeded (a few programs read
 missing sectors on purpose) and leaves a picture of the screen in the run's
@@ -67,6 +74,7 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mkatrtest  # noqa: E402
+import resetbutton  # noqa: E402
 import run_altirra  # noqa: E402
 
 MADS = os.environ.get('MADS', 'mads')	# MADS 2.1.9: on PATH, or set MADS
@@ -859,6 +867,8 @@ def main():
             for x in p:
                 print('    ' + x)
             fails += bool(p)
+    # the cart's reset button (resetbutton.py)
+    fails += resetbutton.run_cases(MADS, a.rom, rom_labels(a.rom), oses, out, a.only)
     print('runs in', out)
     print('%d failure(s)' % fails)
     return 1 if fails else 0
