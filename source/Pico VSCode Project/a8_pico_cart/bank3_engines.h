@@ -209,7 +209,10 @@ void __ram_deferred_func(emulate_bank3)(int mode) {
 	uint8_t *const ram = bank3_mem;
 	// CCTL cycles are the cart's only with a feed or bank registers: else
 	// no pins match
-	const uint32_t cctl = mode == BANK3_ONLY || mode == BANK3_CART_8K ? ~0u : 0;
+	const uint32_t cctl = mode == BANK3_XEX ? 0 : ~0u;
+	// ... and Williams' bank register has its own test, after the feed's:
+	// nothing is driven for it, and the feed's reads have no time for it
+	const uint32_t wcctl = mode == BANK3_WILLIAMS ? 0 : ~0u;
 	// at $A000-$BFFF: the RAM's upper half, or the cartridge's ROM
 	const uint8_t *hi = mode >= BANK3_CART_8K ? &cart_ram[0] : ram + 0x2000;
 	bool hi_ram = mode < BANK3_CART_8K;
@@ -225,16 +228,9 @@ void __ram_deferred_func(emulate_bank3)(int mode) {
 		if ((pins & S4_S5_GPIO_MASK) != S4_S5_GPIO_MASK)
 			BANK3_CYCLE(hi, hi_ram);
 		else if ((pins & CCTL_GPIO_MASK) == cctl)
-		{	// CCTL low: the feed, or the cartridge's bank register
+		{	// CCTL low: the feed
 			addr = pins & 0xFF;
-			if (mode == BANK3_WILLIAMS)
-			{	// (read or write: nothing is driven)
-				if ((addr & 0xF0) == 0) {
-					hi_ram = (addr & 0x08) != 0;
-					hi = hi_ram ? ram + 0x2000 : &cart_ram[0] + 8192 * (addr & 0x07);
-				}
-			}
-			else if (pins & RW_GPIO_MASK)
+			if (pins & RW_GPIO_MASK)
 			{	// atari is reading
 				SET_DATA_MODE_OUT;
 				gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)page[addr]) << 13);
@@ -250,6 +246,14 @@ void __ram_deferred_func(emulate_bank3)(int mode) {
 				else if (addr == 1)
 					bank = (bank&0x00FF) | ((data<<8) & 0xFF00);
 				page = &cart_ram[0] + 256 * (bank & 0x01FF);
+			}
+		}
+		else if ((pins & CCTL_GPIO_MASK) == wcctl)
+		{	// CCTL low: Williams' bank register (read or write: nothing is driven)
+			addr = pins & 0xFF;
+			if ((addr & 0xF0) == 0) {
+				hi_ram = (addr & 0x08) != 0;
+				hi = hi_ram ? ram + 0x2000 : &cart_ram[0] + 8192 * (addr & 0x07);
 			}
 		}
 	}
