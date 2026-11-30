@@ -1945,6 +1945,7 @@ static void video_run(void)
 
 static void cmd_watch(int cmd);
 static void cmd_done(void);
+extern volatile bool diag_in_menu;
 
 /*
  The file and its rows (reader.c: the wrap at 40 columns, ASCII and ATASCII
@@ -2021,13 +2022,21 @@ static void __attribute__((noinline)) reader_close(void)
 	doneFatFsInit = 0;
 }
 
-static void __ram_deferred_func(reader_core1)(void)
+// (not static: the bus simulation finds it in the map file)
+void __ram_deferred_func(reader_core1)(void)
 {
 	systick_hw->csr = 0;	// (as atr400_core1)
 	systick_hw->rvr = SYSTICK_MASK;
 	systick_hw->cvr = 0;
 	systick_hw->csr = 0x5;
 	CALL_ENGINE(emulate_reader);
+	// A menu command ended the serving: the 6502 is in the menu's wait code
+	// in RAM from here on, so a reboot can no longer take the ROM from under
+	// it. If core 0 doesn't take the command (stopped by a fault, or stuck in
+	// a move), the watchdog reboots and the menu's re-sent command gets
+	// "Pico stalled", as for any command. Core 0, when it does take it,
+	// starts from a watchdog that is off (reader_run)
+	cmd_watch(rd_cmd);
 	while (1)
 		__wfe();			// (core 0 resets this core)
 }
@@ -2040,8 +2049,18 @@ static void __ram_deferred_func(reader_core1)(void)
 // ended it, with the window (cart_d5xx) as the 6502 left it, as
 // emulate_boot_rom does: core 1 is stopped, and the caller serves the bus
 // again once it has done the command.
+// No reboot while it serves: the 6502 runs the reader's loop from the
+// cart's ROM then (in a menu command it waits in RAM), and a reboot would
+// drop RD5 under it: on a 400/800 it would run the RAM under the cart, and
+// can jam, which only a power-off clears. So no command watchdog for the
+// moves, and a fault on core 0 just stops core 0 (diag_in_menu): core 1
+// goes on serving, the page stands still, and ESC or RESET, whose command
+// puts the 6502 in RAM, brings the watchdog's reboot and its message
+// (reader_core1).
 static int __attribute__((noinline)) reader_run(void)
 {
+	cmd_done();				// (the watchdog off: OPEN_ITEM's is done)
+	diag_in_menu = false;
 	rd_frames = 0;
 	rd_moves = 0;
 	rd_closed = 0;
@@ -2054,7 +2073,6 @@ static int __attribute__((noinline)) reader_run(void)
 			__wfe();
 			continue;
 		}
-		cmd_watch(CART_CMD_OPEN_ITEM);	// a stall here reboots, as in a menu command
 		int dir = want > 0 ? 1 : -1;
 		if (!reader_move(dir))
 			done += want;				// the end: these moves are dropped
@@ -2067,9 +2085,10 @@ static int __attribute__((noinline)) reader_run(void)
 			if (!rd_closed)
 				reader_draw(dir);
 		}
-		cmd_done();
 	}
 	multicore_reset_core1();
+	cmd_done();				// (core 1's watch for this hand-over; the caller sets the command's own)
+	diag_in_menu = true;
 	bus_ctrl_hw->priority = 0;
 	return rd_cmd;
 }
