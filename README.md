@@ -2,7 +2,8 @@
 
 > **A8PicoCart Fu 9000 is a fork of Robin Edwards'
 > [A8PicoCart](https://github.com/robinhedwards/A8PicoCart)** (repository
-> `robinhedwards/A8PicoCart`; this one is `A8PicoCart-400-800-xl-xe`). The
+> `robinhedwards/A8PicoCart`; this one is
+> [`grimmaceil/A8PicoCart-Fu-9000`](https://github.com/grimmaceil/A8PicoCart-Fu-9000)). The
 > hardware, the firmware it builds on and the menu are his; his README
 > follows below. The fork adds:
 > - **the Atari 400 and 800** (the original works on the XL/XE only);
