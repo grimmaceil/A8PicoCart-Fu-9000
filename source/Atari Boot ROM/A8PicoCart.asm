@@ -148,6 +148,7 @@ option_was	= $9a	// CONSOL's OPTION bit a frame ago (check_option): 4 = up, 0 = 
 remember_on	= $9b	// Remember, as the cartridge keeps it: 1 = on (get_switches)
 printer_on	= $9c	// the cartridge's printer, as the cartridge keeps it (CART_CMD_PRINTER): 1 = on
 sw_ptr		= $9d	// word: row 22, the switch line (show_switches; not tmp_ptr, which the text routines use)
+bank3_on	= $a0	// bank 3 RAM is switched on (key K): "48K" in the logo's top line
 diag_on		= $9f	// the timing and diagnostic lines (key ?, show_diag): 1 = shown, 0 = hidden
 
 ; XEX loader stuff from Jon Halliday/FJC
@@ -304,6 +305,7 @@ patch_boot
 	jsr init_joystick
 	jsr do_bus_scan
 	jsr do_ram_probe
+	mva #0 bank3_on		; (off whenever the menu starts; the logo is drawn without the mark)
 
 ; Remember, BASIC for disk images and the printer: the cartridge keeps them
 ; (through RESET, and with Remember on through power-off too). Row 22, the
@@ -616,8 +618,29 @@ bank3_pressed
 	jsr output_text_internal
 	mwa #$D502 text_out_ptr
 	jsr output_text
+	mva $D501 bank3_on
+	jsr show_bank3_mark
 	jsr scroll_restore
 	jmp main_loop
+
+; Bank 3's mark: "48K" in the gap of the logo's top line while bank 3 RAM is
+; switched on (bank3_on), blank otherwise. Three characters at row
+; BANK3_MARK_ROW, column BANK3_MARK_COL: the logo's art is untouched. (K's
+; message, and why it was refused, is on row 6; the RAM line behind '?'.)
+BANK3_MARK_ROW = 0
+BANK3_MARK_COL = 17
+.proc	show_bank3_mark
+	mva #BANK3_MARK_COL text_out_x
+	mva #BANK3_MARK_ROW text_out_y
+	mva #3 text_out_len
+	mwa #blank_text text_out_ptr
+	lda bank3_on
+	beq @+
+	mwa #bank3_mark_text text_out_ptr
+@	jmp output_text_internal
+	.endp
+bank3_mark_text
+	.byte "48K"		; (double quotes: screen codes)
 
 ; X=Boot: no cartridge image and no drives (the real ones are used), but the
 ; cartridge stays for the printer and BASIC, as for a disk image: it answers

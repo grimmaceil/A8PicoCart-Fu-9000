@@ -187,6 +187,14 @@ def check_launch(r, d, mem, line, launch, served, checks):
             exp = run_altirra.screen_codes(run_altirra.K_LINES[line]).ljust(40, b'\0')
             if row6 != exp:
                 p.append('row 6 after K: %s, want %s' % (row6.hex(' '), exp.hex(' ')))
+            # bank 3's mark: "48K" in the gap of the logo's top line (row 0,
+            # columns 17-19) while it is on, blank otherwise; the rest of the
+            # row is the logo's
+            row0 = open(path, 'rb').read()[0:40]
+            logo = run_altirra.screen_codes('   _   ___ ___ _       ___          _   ')
+            mark = run_altirra.screen_codes('48K') if line == 0 else bytes(3)
+            if row0 != logo[:17] + mark + logo[20:]:
+                p.append('row 0 after K: %s, want the logo with %s at columns 17-19' % (row0.hex(' '), 'its "48K"' if line == 0 else 'blanks'))
     if r['bank3'] != ([1] if served else []):
         p.append('launches with bank 3 RAM: %s, want %s' % (r['bank3'], [1] if served else []))
     # each time K switched it on, the menu's self-test of the cart's RAM ran
