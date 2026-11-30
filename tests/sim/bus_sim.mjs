@@ -85,6 +85,17 @@ mcu.core.PC = 0x10000000;
 const resetOpt = (opts.find((x) => x.startsWith('reset=')) || 'reset=run').slice(6);
 mcu.peripherals[0x40064].readUint32 = (offset) => (offset === 8 ? (resetOpt === 'run' ? 0x10000 : 0x100) : 0);
 if (resetOpt === 'wd') mcu.peripherals[0x40058].reason = 1;
+// diag=fault|hang (with reset=wd): the watchdog reboot came from the
+// firmware's own diagnosis (diag_reboot, cmd_watch), which it left in the
+// watchdog's scratch registers: the menu's re-sent command gets it as its
+// error instead of running
+const diagOpt = (opts.find((x) => x.startsWith('diag=')) || '').slice(5);
+if (diagOpt) {
+	const wd = mcu.peripherals[0x40058];
+	wd.scratchData[0] = (0xa8d1a000 | (diagOpt === 'fault' ? 1 : 2)) >>> 0;
+	wd.scratchData[1] = 0x10001234;
+	wd.scratchData[2] = 17;
+}
 // prnkeep=on|off|bad: the printer switch as kept in RAM (remember.h,
 // printer_keep_t) before the firmware starts, as the firmware that ran
 // before this reset would have left it; bad: its magic and a value that is
@@ -965,8 +976,11 @@ for (let a = 0x01; a <= 0x20; a++) {
 }
 for (const [a, v] of written) add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect: v, what: `read back $d5${a.toString(16).padStart(2, '0')}` });
 // 4. command handshake: write $D5DF (CART_CMD_ROOT_DIR), poll $D500 until $11
-add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0x04 });
-for (let i = 0; i < 4000; i++) add({ addr: 0xd500, region: 'cctl', rw: 1, poll: 0x11 });
+// (not with diag=: the menu's first command after the reboot is diagcmd's)
+if (!diagOpt) {
+	add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0x04 });
+	for (let i = 0; i < 4000; i++) add({ addr: 0xd500, region: 'cctl', rw: 1, poll: 0x11 });
+}
 // 5. and the menu ROM still reads correctly afterwards
 for (let i = 0; i < 32; i++) cartRead(rnd() & 0x1fff);
 // scan: the menu's bus timing scan (CART_CMD_BUS_SCAN, then ScanLoop in RAM):
@@ -1195,6 +1209,19 @@ if (probeOpt) {
 		}
 		rdPins(on);
 	}
+}
+// diagcmd=NN (with diag=): the menu's first command after the reboot is $NN
+// (re-sent): it must not run, and $D501 says how to take the error: 0 for
+// RAM_PROBE ($31: with 1 the menu would run the probe, its writes at $A000
+// too, against the menu loop, which drives every S5 cycle) and BANK3 ($33:
+// 1 would be "on"), 1 for the others; the text at $D502 either way
+const diagCmd = opts.find((x) => x.startsWith('diagcmd='));
+if (diagCmd && diagOpt) {
+	const c = parseInt(diagCmd.slice(8), 16);
+	const answer = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
+	command(c, 4000);
+	answer(0x01, c === 0x31 || c === 0x33 ? 0 : 1, `the re-sent $${c.toString(16)}'s answer after the watchdog reboot`);
+	[...(diagOpt === 'fault' ? 'Pico fault PC 10001234' : 'Pico stalled in cmd')].forEach((ch, i) => answer(2 + i, ch.charCodeAt(0), `the reboot's text[${i}]`));
 }
 // badcmd: ACTIVATE_CART ($FF) with no cart chosen and no NO_CART before it,
 // as a misread command byte would be: the cart must stay and say so

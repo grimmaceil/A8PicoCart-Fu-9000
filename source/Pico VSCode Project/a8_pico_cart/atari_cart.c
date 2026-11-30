@@ -2433,8 +2433,12 @@ void __not_in_flash_func(atari_cart_main)()
 
 		if (diag) {
 			// after a watchdog reboot: the menu's (re-sent) command gets what
-			// went wrong as its error, read at $D502, instead of running
-			cart_d5xx[0x01] = 1;
+			// went wrong as its error, read at $D502, instead of running.
+			// $D501 = 1 says so, but to two commands it means "go on": to
+			// RAM_PROBE (the menu would then run the probe, its writes at
+			// $A000-$BFFF too, against the menu loop, which drives every S5
+			// cycle) and to BANK3 (on). For those 0, with the same text
+			cart_d5xx[0x01] = cmd == CART_CMD_RAM_PROBE || cmd == CART_CMD_BANK3 ? 0 : 1;
 			if ((diag & ~DIAG_MAGIC_MASK) == DIAG_FAULT)
 				snprintf((char*)&cart_d5xx[0x02], 31, "Pico fault PC %08lX cmd %02lX", (unsigned long)diag_pc, (unsigned long)(cmd_last4 & 0xFF));
 			else

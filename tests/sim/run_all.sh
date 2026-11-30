@@ -46,6 +46,13 @@ run "$NEW" ras expect-pass "$NEWMAP" sled cctl=120
 run "$NEW" ras expect-fail "$NEWMAP" sled reset=por
 # a misread command byte that would switch the cart off ($FF with nothing chosen)
 run "$NEW" ras expect-pass "$NEWMAP" badcmd
+# after a watchdog reboot the menu's re-sent command gets the reason as its
+# error, and RAM_PROBE and BANK3 get $D501 = 0: the menu doesn't go on with
+# the probe (its writes at $A000 against the menu loop, which drives S5) or
+# take the switch as on; other commands keep 1
+run "$NEW" ras expect-pass "$NEWMAP" reset=wd diag=fault diagcmd=31
+run "$NEW" ras expect-pass "$NEWMAP" reset=wd diag=hang diagcmd=33
+run "$NEW" ras expect-pass "$NEWMAP" reset=wd diag=fault diagcmd=01
 # the menu's bus timing scan: the cart finds its sample point with the menu
 # echoing reads back; it must never drive RAM cycles, even past the eye's edge
 run "$NEW" ras expect-pass "$NEWMAP" scan maxms=600
