@@ -34,6 +34,7 @@ typedef struct {
 
 static uint8_t mem[0x10000];
 static uint32_t log_[BANK3_LOG_SIZE + 1], log_n;
+static uint32_t log2_[BANK3_LOG_SIZE + 1], log2_n;	// the pass with RD4 high
 static bool rd4, logging;
 
 static bool has_ram(const machine_t *m, uint16_t a)
@@ -45,10 +46,12 @@ static bool has_ram(const machine_t *m, uint16_t a)
 
 static void bus_log(uint16_t a, bool read, uint8_t on_pins)
 {
-	if (logging && a >= 0x8000 && a < 0x8000 + BANK3_LOG_BELOW) {
-		if (log_n < BANK3_LOG_SIZE)
-			log_[log_n] = (a & 0x1FFF) | (uint32_t)on_pins << 13 | (uint32_t)read << 23;
-		log_n++;
+	(void)logging;
+	if (a >= 0x8000 && a < 0x8000 + BANK3_LOG_BELOW) {
+		uint32_t *l = rd4 ? log2_ : log_, *n = rd4 ? &log2_n : &log_n;
+		if (*n < BANK3_LOG_SIZE)
+			l[*n] = (a & 0x1FFF) | (uint32_t)on_pins << 13 | (uint32_t)read << 23;
+		(*n)++;
 	}
 }
 
@@ -90,7 +93,7 @@ static void region(const machine_t *m, int r, uint8_t *pass, uint8_t *open)
 static bank3_report_t probe(const machine_t *m)
 {
 	uint8_t pass[3], open[3], pass_rd4, open_rd4;
-	log_n = 0;
+	log_n = log2_n = 0;
 	for (int i = 0; i < 0x10000; i++)
 		mem[i] = (uint8_t)(i * 7 + 3);
 	rd4 = false;
@@ -114,8 +117,13 @@ static bank3_verdict_t run(const machine_t *m, char *text)
 	bank3_view_t v;
 	bank3_view_from_log(log_, log_n, &v);
 	bank3_verdict_t verdict = bank3_decide(&r, &v);
-	if (text)
-		bank3_text(text, &r, &v, verdict, false);
+	if (text) {
+		// the line: from the pass with RD4 high (its writes as the cart's pins
+		// had them; here all right at the sample point too)
+		bank3_view_t high;
+		bank3_view_from_log(log2_, log2_n, &high);
+		bank3_text(text, &r, &high, high.w_ok, false);
+	}
 	return verdict;
 }
 
@@ -127,30 +135,30 @@ int main(void)
 	machine_t m32 = { true, true, false, false, 0, 0x80, false, false };
 	CHECK(run(&m32, text) == BANK3_FREE);
 	CHECK(log_n == BANK3_PROBE_EVENTS && log_n == 60);
-	CHECK(strcmp(text, "RAM 16+16+0 S80 b3:free w16 r0 o4 d0") == 0);
+	CHECK(strcmp(text, "RAM 16+16+0 S80 32K d0 W16/20 E16") == 0);
 
 	// 48K, the card's reads seen by the cart or not (the 800's data buffer).
 	// RD4 high switches the card off: d0
 	machine_t m48 = { true, true, true, true, 0, 0xA0, false, false };
 	CHECK(run(&m48, text) == BANK3_CARD);
-	CHECK(strcmp(text, "RAM 16+16+16 SA0 b3:card w16 r16 o0 d0") == 0);
+	CHECK(strcmp(text, "RAM 16+16+16 SA0 card d0 W16/20 E16") == 0);
 	m48.visible = false;
 	CHECK(run(&m48, text) == BANK3_CARD);
-	CHECK(strcmp(text, "RAM 16+16+16 SA0 b3:card w16 r0 o0 d0") == 0);
+	CHECK(strcmp(text, "RAM 16+16+16 SA0 card d0 W16/20 E16") == 0);
 	// ... a machine that doesn't (it must): the line shows it, d16
 	m48.rd4_ignored = true;
 	CHECK(run(&m48, text) == BANK3_CARD);
-	CHECK(strcmp(text, "RAM 16+16+16 SA0 b3:card w16 r0 o0 d16") == 0);
+	CHECK(strcmp(text, "RAM 16+16+16 SA0 card d16 W16/20 E16") == 0);
 
 	// 16K: a gap at $4000
 	machine_t m16 = { false, false, false, false, 0, 0x40, false, false };
 	CHECK(run(&m16, text) == BANK3_NO_BANK2);
-	CHECK(strcmp(text, "RAM 16+0+0 S40 b3:16K w16 r0 o4 d0") == 0);
+	CHECK(strcmp(text, "RAM 16+0+0 S40 16K d0 W16/20 E16") == 0);
 
 	// 24K (an 8K card in the second slot), 16K + a card in the third slot
 	machine_t m24 = { true, false, false, false, 0, 0x60, false, false };
 	CHECK(run(&m24, text) == BANK3_ODD);
-	CHECK(strncmp(text, "RAM 16+8+0 S60 b3:odd", 21) == 0);
+	CHECK(strncmp(text, "RAM 16+8+0 S60 odd d0", 21) == 0);
 	machine_t m16_3 = { false, false, true, false, 0, 0x40, false, false };
 	CHECK(run(&m16_3, text) == BANK3_CARD);
 
@@ -160,7 +168,7 @@ int main(void)
 	// aren't open bus
 	machine_t rom = { true, true, false, false, 0, 0x80, true, false };
 	CHECK(run(&rom, text) == BANK3_ROM);
-	CHECK(strcmp(text, "RAM 16+16+0 S80 b3:rom w16 r0 o0 d0") == 0);
+	CHECK(strcmp(text, "RAM 16+16+0 S80 32K d0 W16/20 E16") == 0);	// (the line can't tell: the OS counts 32K)
 	rom.ram3 = true;	// (the RAM under it: hidden)
 	CHECK(run(&rom, NULL) != BANK3_FREE);
 	// ... one address of the four that isn't open bus is enough
@@ -216,8 +224,8 @@ int main(void)
 		CHECK(bank3_view_whole(&v));
 		bank3_view_from_log(log_, 0, &v);
 		CHECK(bank3_decide(&r, &v) == BANK3_ODD);
-		bank3_text(text, &r, &v, BANK3_ODD, false);
-		CHECK(strcmp(text, "RAM 16+16+0 S80 b3:odd w0 r0 o4 d0!") == 0);
+		bank3_text(text, &r, &v, 0, false);	// (a pass it saw nothing of: W0/0, and the "!")
+		CHECK(strcmp(text, "RAM 16+16+0 S80 32K d0 W0/0 E0!") == 0);
 		bank3_view_from_log(log_, log_n - 1, &v);
 		CHECK(bank3_decide(&r, &v) == BANK3_ODD);
 		log_[log_n] = log_[log_n - 1];
@@ -243,8 +251,10 @@ int main(void)
 		bank3_report_t r = probe(&m32);
 		bank3_view_t v;
 		bank3_view_from_log(log_, log_n, &v);
-		bank3_text(text, &r, &v, BANK3_FREE, true);
-		CHECK(strcmp(text, "RAM 16+16+0 S80 b3:ON w16 r0 o4 d0") == 0);
+		bank3_view_t high;
+		bank3_view_from_log(log2_, log2_n, &high);
+		bank3_text(text, &r, &high, 3, true);
+		CHECK(strcmp(text, "RAM 16+16+0 S80 ON d0 W16/20 E3") == 0);
 		CHECK(strcmp(bank3_switch_text(BANK3_FREE, true, false), "48K: ON  cart RAM at $8000-$BFFF") == 0);
 		CHECK(strcmp(bank3_switch_text(BANK3_FREE, false, false), "48K: off") == 0);
 		CHECK(strcmp(bank3_switch_text(BANK3_FREE, false, true), "48K: no, bus rescanned: power off/on") == 0);
@@ -261,7 +271,7 @@ int main(void)
 	{
 		bank3_report_t r = { 9, 9, 9, 0xFF, 4, 16 };
 		bank3_view_t v = { 0xFFFF, 64, 64, 64, 64, 64, 64 };
-		bank3_text(text, &r, &v, BANK3_NOT_800, false);
+		bank3_text(text, &r, &v, 64, false);
 		CHECK(strlen(text) <= 40);
 	}
 

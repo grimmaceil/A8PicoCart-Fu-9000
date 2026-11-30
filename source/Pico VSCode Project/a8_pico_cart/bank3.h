@@ -164,25 +164,43 @@ static inline const char *bank3_verdict_name(bank3_verdict_t verdict)
 	}
 }
 
+// What the machine is by the OS's own count and the probe: the OS sized its
+// RAM with RD4 low, so a card in the third slot counted
+static inline const char *bank3_os_word(const bank3_report_t *r)
+{
+	if (r->pass3 == BANK3_PROBE_PASSES || r->ramsiz >= 0xA0)
+		return "card";
+	if (r->ramsiz == 0x80 && r->pass2a == BANK3_PROBE_PASSES && r->pass2b == BANK3_PROBE_PASSES && r->pass3 == 0)
+		return "32K";
+	if (r->ramsiz <= 0x40 && r->pass2a == 0 && r->pass2b == 0 && r->pass3 == 0)
+		return "16K";
+	return "odd";
+}
+
 // The diagnostics' RAM line, at most 40 characters and a 0:
-//   RAM 16+16+0 S80 b3:free w16 r0 o4 d0
+//   RAM 16+16+0 S80 32K d0 W16/20 E16
 // the three banks as the probe found them (16, 8 = only the first half, 0,
-// ? = some compares passed), S = RAMSIZ, the verdict; w = the pattern writes
-// the Pico logged right (16), r = the compare reads with the pattern on the
-// bus (0 where nothing drives it), o = bank 3's addresses that read as open
-// bus (4), d = compares passed there with RD4 high (0: its RAM is switched
-// off). A "!" at the end: the Pico's log isn't the whole probe
-// on: the menu's switch is on (then the verdict is "free"): "b3:ON"
-static inline void bank3_text(char out[41], const bank3_report_t *r, const bank3_view_t *v, bank3_verdict_t verdict, bool on)
+// ? = some compares passed), S = the OS's RAMSIZ, what that makes the
+// machine (bank3_os_word; "ON" with the switch on), d = bank 3's compares
+// passed with RD4 held high (0: its RAM is switched off for RD4), and from
+// that same pass, where $8000-$9FFF is a cartridge's and the cart only
+// watched: W = the 6502's 16 pattern writes the cart would have latched
+// right, of the writes it saw (20), E = how many of them were right at the
+// sample point already. A "!" at the end: it didn't see the pass's 60
+// cycles. (On the user's 800 the cart sees nothing of these cycles with RD4
+// low, and an empty bank doesn't read as its address's high byte: the
+// first builds' w and o are gone from the line.)
+// high: the log of the RD4 pass, as bank3_view_from_log has it
+static inline void bank3_text(char out[41], const bank3_report_t *r, const bank3_view_t *high, unsigned early, bool on)
 {
 	const char *b2 = r->pass2a == BANK3_PROBE_PASSES && r->pass2b == BANK3_PROBE_PASSES ? "16"
 		: r->pass2a == BANK3_PROBE_PASSES && r->pass2b == 0 ? "8"
 		: r->pass2a == 0 && r->pass2b == 0 ? "0" : "?";
 	const char *b3 = r->pass3 == BANK3_PROBE_PASSES ? "16" : r->pass3 == 0 ? "0" : "?";
-	char line[80];
-	snprintf(line, sizeof line, "RAM 16+%s+%s S%02X b3:%s w%u r%u o%u d%u%s", b2, b3, r->ramsiz,
-		on ? "ON" : bank3_verdict_name(verdict), v->w_ok, v->r_match, r->open3, r->pass3_rd4,
-		bank3_view_whole(v) ? "" : "!");
+	char line[96];
+	snprintf(line, sizeof line, "RAM 16+%s+%s S%02X %s d%u W%u/%u E%u%s", b2, b3, r->ramsiz,
+		on ? "ON" : bank3_os_word(r), r->pass3_rd4, high->w_ok, high->writes, early,
+		high->events == BANK3_PROBE_EVENTS ? "" : "!");
 	line[40] = 0;
 	strcpy(out, line);
 }

@@ -1006,20 +1006,22 @@ const probeOpt = (opts.find((x) => x.startsWith('ramprobe=')) || '').slice(9);
 if (probeOpt) {
 	// RAM at $4000, $6000, $8000; the card's reads on the cart's pins; RAMSIZ;
 	// the verdict (bank3_verdict_t); the line; a ROM at $8000
-	const MACHINES = { 48: [1, 1, 1, 0, 0xa0, 2, 'RAM 16+16+16 SA0 b3:card w16 r0 o0 d0'], '48v': [1, 1, 1, 1, 0xa0, 2, 'RAM 16+16+16 SA0 b3:card w16 r16 o0 d0'],
-		32: [1, 1, 0, 0, 0x80, 1, 'RAM 16+16+0 S80 b3:free w16 r0 o4 d0'], 24: [1, 0, 0, 0, 0x60, 4, 'RAM 16+8+0 S60 b3:odd w16 r0 o4 d0'],
-		16: [0, 0, 0, 0, 0x40, 3, 'RAM 16+0+0 S40 b3:16K w16 r0 o4 d0'], rom: [1, 1, 0, 0, 0x80, 6, 'RAM 16+16+0 S80 b3:rom w16 r0 o0 d0', 1] };
+	const MACHINES = { 48: [1, 1, 1, 0, 0xa0, 2, 'RAM 16+16+16 SA0 card d0 W16/20 E'], '48v': [1, 1, 1, 1, 0xa0, 2, 'RAM 16+16+16 SA0 card d0 W16/20 E'],
+		32: [1, 1, 0, 0, 0x80, 1, 'RAM 16+16+0 S80 32K d0 W16/20 E'], 24: [1, 0, 0, 0, 0x60, 4, 'RAM 16+8+0 S60 odd d0 W16/20 E'],
+		16: [0, 0, 0, 0, 0x40, 3, 'RAM 16+0+0 S40 16K d0 W16/20 E'], rom: [1, 1, 0, 0, 0x80, 6, 'RAM 16+16+0 S80 32K d0 W16/20 E', 1] };
 	if (!MACHINES[probeOpt]) throw new Error(`no ramprobe=${probeOpt}`);
 	// b3auto: the firmware's BANK3_AUTO is on: the switch is on by itself on a
 	// 32K machine, the RAM line says "b3:ON", and K switches it off
 	const b3auto = opts.includes('b3auto');
-	if (b3auto) MACHINES[32][6] = MACHINES[32][6].replace('b3:free', 'b3:ON');
+	if (b3auto) MACHINES[32][6] = MACHINES[32][6].replace('32K', 'ON');
 	const nodummy = opts.includes('nodummy');
-	if (nodummy) MACHINES[32] = [1, 1, 0, 0, 0x80, 4, 'RAM 16+16+0 S80 b3:odd w16 r0 o4 d0!'];
+	if (nodummy) MACHINES[32] = [1, 1, 0, 0, 0x80, 4, 'RAM 16+16+0 S80 32K d0 W16/20 E'];
 	// want=: a control, the answer of another machine expected (it must fail)
 	const M = MACHINES[probeOpt], E = MACHINES[(opts.find((x) => x.startsWith('want=')) || '').slice(5) || probeOpt];
 	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
-	const text = (str) => { [...str].forEach((ch, i) => rd(2 + i, ch.charCodeAt(0), `RAM line[${i}]`)); rd(2 + str.length, 0, 'RAM line ends'); };
+	// (a line that ends in " E": the count after it, the writes that were right
+	// at the sample point already, depends on this run's timing: not checked)
+	const text = (str) => { [...str].forEach((ch, i) => rd(2 + i, ch.charCodeAt(0), `RAM line[${i}]`)); if (!str.endsWith(' E')) rd(2 + str.length, 0, 'RAM line ends'); };
 	const pin = (g, want, what) => add({ addr: 0x0600, region: 'ram', rw: 1, action: () => (!!mcu.gpio[g].outputValue === want ? null : what) });
 	command(0x31, 4000);
 	rd(0x01, mode === 'xl' ? 0 : 1, 'RAM_PROBE: probe wanted (400/800 only)');
@@ -1038,7 +1040,7 @@ if (probeOpt) {
 			return v;
 		};
 		const rdc = (r, a) => { fetch(); return read(r, a); };
-		const wrc = (r, a, v) => { fetch(); if (!nodummy) read(r, a); if (ram(r)) mem.set(a, v); add({ addr: a, region: r === 2 ? 's4' : 'ram', rw: 0, data: v }); };
+		const wrc = (r, a, v) => { fetch(); if (!nodummy) read(r, a); if (ram(r)) mem.set(a, v); add({ addr: a, region: r === 2 ? 's4' : 'ram', rw: 0, data: rd4 && opts.includes('hidew') ? v ^ 0xff : v }); };	// (hidew: a control, the RD4 pass's writes don't reach the cart's pins: W0, the line must differ)
 		const region = (r) => {
 			let pass = 0, open = 0;
 			for (let i = 3; i >= 0; i--) {

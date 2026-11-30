@@ -76,6 +76,10 @@ run "$NEW" ras expect-fail "$NEWMAP" ramprobe=48 want=32 reset=por b3auto
 # bus: "rom", never "free"
 run "$NEW" ras expect-pass "$NEWMAP" ramprobe=rom reset=por b3auto
 run "$NEW" ras expect-fail "$NEWMAP" ramprobe=rom want=32 reset=por b3auto
+# W in the line: in the pass with RD4 high the cart latched the 6502's 16
+# pattern writes right (W16/20, in every line above). A control: the writes
+# not on its pins (as the user's 800 shows them with RD4 low) must fail
+run "$NEW" ras expect-fail "$NEWMAP" ramprobe=32 hidew reset=por b3auto
 # the probe as a real 6502 doesn't run it, without the read before each
 # write (40 cycles in bank 3, not 60): the log isn't whole, the verdict "odd"
 run "$NEW" ras expect-pass "$NEWMAP" ramprobe=32 nodummy reset=por b3auto

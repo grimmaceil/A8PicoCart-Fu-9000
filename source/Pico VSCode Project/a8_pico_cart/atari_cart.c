@@ -1166,6 +1166,10 @@ static unsigned int bank3_image_size(int cartType)
 // (below 64K), no RAM of its own
 #define bank3_log	((uint32_t *)&cart_ram[0x10000])
 uint32_t bank3_log_n;	// S4 cycles seen (all of them: the log keeps the first BANK3_LOG_SIZE)
+// ... and of the pass with RD4 held high: two words a cycle (at the sample
+// point, and one poll before pin S fell)
+#define bank3_log2	((uint32_t *)&cart_ram[0x10400])
+uint32_t bank3_log2_n;
 
 // (the bank 3 commands are functions of their own, in flash: the command loop
 // is in RAM, which is nearly full, and the menu waits for these anyway)
@@ -1207,7 +1211,19 @@ static void __attribute__((noinline)) bank3_cmd_report(bool probed)
 		// itself unless K has switched it off or the bus was scanned again
 		if (bank3_verdict == BANK3_FREE && BANK3_AUTO && !BANK3_DETECT_ONLY && !bank3_user_off && !bank3_rescanned())
 			bank3_wanted = true;
-		bank3_text(text, &report, &view, bank3_verdict, bank3_wanted);
+		// the pass with RD4 high: what the cart would have latched of the
+		// 6502's writes (W), and how many it had right at the sample point
+		// already (E)
+		static uint32_t words[BANK3_LOG_SIZE];
+		bank3_view_t high, early;
+		uint32_t n2 = bank3_log2_n < BANK3_LOG_SIZE ? bank3_log2_n : BANK3_LOG_SIZE;
+		for (uint32_t i = 0; i < n2; i++)
+			words[i] = bank3_log2[2 * i + 1];
+		bank3_view_from_log(words, bank3_log2_n, &high);
+		for (uint32_t i = 0; i < n2; i++)
+			words[i] = bank3_log2[2 * i];
+		bank3_view_from_log(words, bank3_log2_n, &early);
+		bank3_text(text, &report, &high, early.w_ok, bank3_wanted);
 	}
 	cart_d5xx[0x01] = bank3_verdict;
 	memset(&cart_d5xx[0x02], 0, 40);
