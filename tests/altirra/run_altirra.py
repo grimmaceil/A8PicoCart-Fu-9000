@@ -73,7 +73,7 @@ def banner_offset(rom):
 # there), row 22 the help line (inverse), row 23 the switch line
 TOP_LINE = '   _   ___ ___ _       ___          _   '
 SWITCH_LINE = ' Option=BASIC   P=PRINTER   R=REMEMBER  '
-HELP_LINE = 'Ret=Run </>=Drive B=Back X=Boot Esc=Find'
+HELP_LINE = 'Ret=Run < >=Drive B=Back X=Boot Esc=Find'
 SWITCH_ROW, HELP_ROW = 23, 22
 
 

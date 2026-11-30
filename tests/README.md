@@ -522,7 +522,7 @@ again after a warm start:
   (`run_altirra.fixed_rows`): row 0 is the logo's first line and nothing
   else, row 23 the switch line, ` Option=BASIC   P=PRINTER   R=REMEMBER  `,
   with exactly the words of the switches that are on in inverse, row 22
-  the help line, `Ret=Run </>=Drive B=Back X=Boot Esc=Find`, in inverse;
+  the help line, `Ret=Run < >=Drive B=Back X=Boot Esc=Find`, in inverse;
 - the printer switch. "menu P key, printer off" (on an 800): P is pressed
   three times, and the switch line must show PRINTER in inverse at the
   start, in normal video after the first P, in inverse after the second

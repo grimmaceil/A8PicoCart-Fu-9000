@@ -1617,7 +1617,10 @@ Loop
 	.endl
 ; row 22 (HELP_ROW), in inverse: the keys ('?', the diagnostics, isn't here: for developers)
 	.local menu_text_bottom
-	.byte 'Ret=Run </>=Drive B=Back X=Boot Esc=Find'
+	.byte 'Ret=Run < >=Drive B=Back X=Boot Esc=Find'
+	.if .len menu_text_bottom <> 40
+	.error "the help line is 40 characters"
+	.endif
 	.endl
 	.local starting_text
 	.byte 'Starting '
