@@ -128,7 +128,12 @@ void atari_cart_power_on(void)
 	gpio_set_drive_strength(RD5_PIN, GPIO_DRIVE_STRENGTH_12MA);
 	if (!atari_cart_button_reset())
 		gpio_put(RD5_PIN, 1);		// RD4 low, RD5 high (the menu is an 8K cart)
-	gpio_set_dir_out_masked(RD_GPIO_MASK);
+	// With a right slot cartridge RD4 stays an input: that cartridge holds it
+	// at +5V, and driving it low, as the cart otherwise does for an 8K
+	// cartridge and its menu, would be the Pico's pin against that tie. The
+	// line is the right slot's then, not this cart's (RD4_LOW and RD4_HIGH
+	// set the output latch only, and change nothing on the pin)
+	gpio_set_dir_out_masked(right_slot_seen ? 1u << RD5_PIN : RD_GPIO_MASK);
 }
 
 // main() found no Atari clock: we're on USB, so stop driving RD4/RD5

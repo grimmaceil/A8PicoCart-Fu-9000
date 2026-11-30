@@ -81,6 +81,11 @@ run "$NEW" ras expect-pass "$NEWMAP" ramprobe=rom rightslot reset=por
 run "$NEW" ras expect-pass "$NEWMAP" ramprobe=rom rightslot
 run "$NEW" ras expect-pass "$NEWMAP" ramprobe=48v rightslot reset=por
 run "$NEW" ras expect-pass "$NEWMAP" ramprobe=rom reset=por
+# ... and with such a cartridge the cart never drives RD4 at all (every
+# rightslot run checks it, from the Pico's first instruction); without one
+# it drives it as always (the probe's RD4 checks in every other run)
+run "$NEW" ras expect-pass "$NEWMAP" rightslot reset=por
+run "$NEW" ras expect-pass "$NEWMAP" rightslot sled
 run "$NEW" ras expect-fail "$NEWMAP" ramprobe=rom rightslot want=48 reset=por
 # W in the line: in the pass with RD4 high the cart latched the 6502's 16
 # pattern writes right (W16/20, in every line above). A control: the writes

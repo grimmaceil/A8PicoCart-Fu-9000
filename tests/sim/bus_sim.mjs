@@ -1258,6 +1258,7 @@ if (rOpt && mapPath) {
 	rHook = symbolAt('flash_remember_write') & ~1;
 	rStrikeHook = symbolAt('flash_remember_strike') & ~1;
 }
+let rd4Driven = false;
 let sledState = 0, mainScript = null, sledEnd = null;	// 0 not yet, 1 the sled's script runs, 2 done
 
 while (sim.clock.nanos < maxNanos) {
@@ -1291,6 +1292,13 @@ while (sim.clock.nanos < maxNanos) {
 		fail(`RD5 ${mcu.gpio[RD5].outputEnable ? 'driven low' : 'not driven'} at ${(t / 1e6).toFixed(3)}ms, after rising at ${(rd5At / 1e6).toFixed(3)}ms and before the menu was served`);
 	}
 	rd5Up = rd5High;
+	// rightslot: the cart must never drive RD4 (the right slot's cartridge
+	// holds it at +5V)
+	if (rightSlot && mcu.gpio[RD4].outputEnable && !rd4Driven) {
+		rd4Driven = true;
+		results.contention++;
+		fail(`RD4 driven at ${(t / 1e6).toFixed(3)}ms with a right slot cartridge holding it high`);
+	}
 	// the reset sled first: from RD5's rise to the write to $D5DF
 	if (hasSled && sledState === 0 && rd5High) {
 		sledState = 1;
