@@ -1221,19 +1221,42 @@ static void __attribute__((noinline)) bank3_cmd_report(bool probed)
 	strcpy((char*)&cart_d5xx[0x02], text);
 }
 
-// CART_CMD_BANK3 (key K)
-static void __attribute__((noinline)) bank3_cmd_switch(void)
+// CART_CMD_BANK3 (key K). $D500 = 1: the key; 0: only asks; 2: the menu's
+// self-test is done, its compares passed at $D510 (tested: the self-test's
+// loop ran just before this command). Before the switch goes on the cart
+// is the RAM at $8000-$9FFF for the menu to test (bank3_selftest_loop: the
+// first time the 6502 reads what the cart drives there): $D501 = 2 and
+// true ask for that; it is on only after all 16 compares. $D501 = 1 if on,
+// and the line for row 6 at $D502
+static bool __attribute__((noinline)) bank3_cmd_switch(bool tested)
 {
-	if (BANK3_DETECT_ONLY || bank3_rescanned())
+	char text[41];
+	bool test = false;
+	uint8_t what = cart_d5xx[0x00];
+	strcpy(text, BANK3_DETECT_ONLY ? "48K: not in this build (detection only)"
+		: bank3_switch_text(bank3_verdict, false, bank3_rescanned()));
+	if (BANK3_DETECT_ONLY || bank3_rescanned() || bank3_verdict != BANK3_FREE)
 		bank3_wanted = false;
-	else if (cart_d5xx[0x00] == 1 && bank3_verdict == BANK3_FREE) {
-		bank3_wanted = !bank3_wanted;
+	else if (what == 2) {
+		bank3_wanted = tested && cart_d5xx[0x10] == BANK3_PROBE_PASSES;
 		bank3_user_off = !bank3_wanted;
+		if (!bank3_wanted)
+			snprintf(text, sizeof text, "48K: no, self-test failed %u/16", tested ? cart_d5xx[0x10] : 0);
 	}
-	cart_d5xx[0x01] = bank3_wanted;
+	else if (what == 1 && bank3_wanted) {
+		bank3_wanted = false;
+		bank3_user_off = true;
+	}
+	else if (what == 1) {
+		memset(bank3_mem, 0, BANK3_SIZE);
+		test = true;
+	}
+	if (bank3_wanted)
+		strcpy(text, bank3_switch_text(bank3_verdict, true, false));
+	cart_d5xx[0x01] = test ? 2 : bank3_wanted;
 	memset(&cart_d5xx[0x02], 0, 40);
-	strcpy((char*)&cart_d5xx[0x02], BANK3_DETECT_ONLY ? "48K: not in this build (detection only)"
-		: bank3_switch_text(bank3_verdict, bank3_wanted, bank3_rescanned()));
+	strcpy((char*)&cart_d5xx[0x02], text);
+	return test;
 }
 #define VID_STREAM_AT	((4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 3) & ~3u)
 
@@ -2357,12 +2380,14 @@ void __not_in_flash_func(atari_cart_main)()
 	// the menu's RAM probe runs (CART_CMD_RAM_PROBE): the menu loop that
 	// also logs the cycles in bank 3, until the next command
 	bool probe_next = false;
+	// ... and its test of bank 3's RAM after key K (CART_CMD_BANK3)
+	bool test_next = false;
     while (1) {
 		cmd_done();
 		cart_d5xx[0xDD] = last_seq;
 		if (SHOW_BUS_TIMING_IN_MENU && cmd_count)
 			show_status_in_menu();
-        int cmd = probe_next ? ram_probe_loop() : CALL_ENGINE(emulate_boot_rom, boot_rom_atr_mode);
+        int cmd = probe_next ? ram_probe_loop() : test_next ? bank3_selftest_loop() : CALL_ENGINE(emulate_boot_rom, boot_rom_atr_mode);
 
 		uint8_t seq = cart_d5xx[0xDE];
 		if (cart_d5xx[0xDC])
@@ -2374,7 +2399,8 @@ void __not_in_flash_func(atari_cart_main)()
 		}
 		last_seq = seq;
 		bool probed = probe_next;	// this command ended the probe's loop
-		probe_next = false;
+		bool tested = test_next;	// ... or the self-test's
+		probe_next = test_next = false;
 
 		if (diag) {
 			// after a watchdog reboot: the menu's (re-sent) command gets what
@@ -2747,7 +2773,7 @@ void __not_in_flash_func(atari_cart_main)()
 		// over, if the RAM probe's verdict lets it; 0 leaves it. $D501 = 1 if
 		// it's on, and a line for the menu's row 6 at $D502
 		else if (cmd == CART_CMD_BANK3)
-			bank3_cmd_switch();
+			test_next = bank3_cmd_switch(tested);
 		// REBOOT TO CART
 		else if (cmd == CART_CMD_ACTIVATE_CART)
 		{

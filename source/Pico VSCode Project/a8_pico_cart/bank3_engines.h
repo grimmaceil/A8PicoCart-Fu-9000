@@ -81,6 +81,77 @@ int __ram_deferred_func(ram_probe_loop)(void) {
 }
 
 /*
+ * The menu while it tests bank 3's RAM, after key K and before the switch
+ * goes on (CART_CMD_BANK3; A8PicoCart.asm, bank3_pressed): emulate_boot_rom,
+ * and the cart is the RAM at $8000-$9FFF, RD4 high, read and written as the
+ * bank 3 loops do it (a read driven from the sample to the pin S fall, a
+ * write latched one poll before the fall, never driven). Only with the
+ * verdict "free". RD4 is low again when it returns, with the command
+ * written to $D5DF, as emulate_boot_rom does.
+ */
+int __ram_deferred_func(bank3_selftest_loop)(void) {
+	RD5_HIGH;
+	RD4_HIGH;
+	cart_d5xx[0x00] = 0x11;	// signal that we are here
+	uint8_t *const ram = bank3_mem;
+	uint32_t pins, last;
+	uint16_t addr;
+	uint8_t data;
+	BUS_CYCLE_VARS
+	while (1)
+	{
+		WAIT_PHI2_HIGH(pins);
+
+		if (!(pins & CCTL_GPIO_MASK))
+		{	// CCTL low
+			if (pins & RW_GPIO_MASK)
+			{	// atari is reading
+				SET_DATA_MODE_OUT;
+				addr = pins & ADDR_GPIO_MASK;
+				gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)(cart_d5xx[addr&0xFF])) << 13);
+				WAIT_PHI2_LOW();
+				SET_DATA_MODE_IN;
+			}
+			else
+			{	// atari is writing
+				addr = pins & 0xFF;
+				CAPTURE_WRITE(pins, last);
+				data = (last & DATA_GPIO_MASK) >> 13;
+				cart_d5xx[addr] = data;
+				if (addr == 0xDF)	// write to $D5DF
+					break;
+			}
+		}
+		else if (!(pins & S5_GPIO_MASK))
+		{	// normal cartridge read
+			SET_DATA_MODE_OUT;
+			addr = pins & ADDR_GPIO_MASK;
+			gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)(boot_rom[addr])) << 13);
+			WAIT_PHI2_LOW();
+			SET_DATA_MODE_IN;
+		}
+		else if (!(pins & S4_GPIO_MASK))
+		{	// the RAM's lower half
+			addr = pins & ADDR_GPIO_MASK;
+			if (pins & RW_GPIO_MASK)
+			{
+				SET_DATA_MODE_OUT;
+				gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)ram[addr]) << 13);
+				WAIT_PHI2_LOW();
+				SET_DATA_MODE_IN;
+			}
+			else
+			{
+				CAPTURE_WRITE(pins, last);
+				ram[addr] = (last & DATA_GPIO_MASK) >> 13;
+			}
+		}
+	}
+	RD4_LOW;
+	return data;
+}
+
+/*
  * Bank 3 served: the cart is the RAM at $8000-$BFFF (bank3_mem, 16K) of a
  * 32K machine, beside what the launch needs of it otherwise. Two loops:
  * ATR mode has its own (the cycle after the trap's AW_GO write is the

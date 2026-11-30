@@ -581,12 +581,35 @@ printer_pressed
 ; $8000-$BFFF for what is started next, a disk image, an XEX or X=Boot, so
 ; the machine has 48K. The cartridge switches it over if it may, and says
 ; what it did, or why not, in a line for row 6 ($D502; '?' takes the row
-; back). Off when the cartridge starts.
+; back). Off when the cartridge starts. Before it says ON the cartridge's RAM
+; is tested from here (below): the first time anything reads what it drives.
 bank3_pressed
 	ldx #1
 	lda #CART_CMD_BANK3
 	jsr wait_for_cart_p
-	mva #0 text_out_x
+; $D501 = 2: the cartridge would switch it on, and is the RAM at $8000-$9FFF
+; right now, for a self-test: the RAM probe's compares over bank 3 (four
+; addresses, four patterns each, do_ram_probe.region), this time of the
+; cartridge's own RAM, written and read back through the bus. The count
+; goes back with the command again ($D500 = 2, $D510 = the compares passed):
+; it stays on only with all 16
+	lda $D501
+	cmp #2
+	bne @+
+	sei
+	lda #0
+	sta NMIEN
+	ldx #2
+	jsr do_ram_probe.region
+	lda text_out_len
+	sta $D510
+	lda #$40		; the OS's VBI back on
+	sta NMIEN
+	cli
+	ldx #2
+	lda #CART_CMD_BANK3
+	jsr wait_for_cart_p
+@	mva #0 text_out_x
 	mva #6 text_out_y
 	mva #40 text_out_len
 	mwa #blank_text text_out_ptr

@@ -240,6 +240,9 @@ if [ -f flashfs.img ]; then
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 b3launch=on maxms=900 td=130
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 b3launch=on maxms=900 tads=200
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on maxms=900 reset=por
+	# the menu's self-test after K reports a failure (9/16): the switch stays
+	# off, the line says so, nothing is driven at the launch
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on selffail maxms=900
 	# the switch off: nothing driven at $8000-$BFFF
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=off maxms=900
 	# 48K (the card's bytes on the cart's pins or not), 24K and 16K: K is

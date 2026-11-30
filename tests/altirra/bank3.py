@@ -189,6 +189,12 @@ def check_launch(r, d, mem, line, launch, served, checks):
                 p.append('row 6 after K: %s, want %s' % (row6.hex(' '), exp.hex(' ')))
     if r['bank3'] != ([1] if served else []):
         p.append('launches with bank 3 RAM: %s, want %s' % (r['bank3'], [1] if served else []))
+    # each time K switched it on, the menu's self-test of the cart's RAM ran
+    # first and passed all 16 compares (the real code, through the model's RAM)
+    if any(v != 16 for v in r['selftest']):
+        p.append('the self-test after K reported %s compares: want 16 each time' % r['selftest'])
+    if served and not run_altirra.BANK3_AUTO and not r['selftest']:
+        p.append('bank 3 went on without the self-test')
     now = '48K' if served else mem	# what the machine is for the program
     if launch == 'disk':
         p += checks.check_testdisk(r, 'sd', now)

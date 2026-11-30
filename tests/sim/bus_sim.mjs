@@ -1094,13 +1094,46 @@ if (probeOpt) {
 	// card's or nobody's (bus:, checked at all three points).
 	const launchOpt = (opts.find((x) => x.startsWith('b3launch=')) || '').slice(9);
 	if (launchOpt && mode !== 'xl') {
-		const free = M[5] === 1 && !rescan, on = free && launchOpt === 'on';
+		// selffail: the menu's self-test of the cart's RAM after K reports 9 of
+		// its 16 compares: the switch must stay off, with the line saying so
+		const selffail = opts.includes('selffail');
+		const free = M[5] === 1 && !rescan, on = free && launchOpt === 'on' && !selffail;
 		const line = rescan && M[5] === 1 ? '48K: no, bus rescanned: power off/on' : free ? (on ? '48K: ON  cart RAM at $8000-$BFFF' : '48K: off')
 			: { 2: '48K: no, RAM card at $8000', 3: '48K: no, 16K machine', 4: '48K: no, RAM probe odd (see ? ?)', 6: '48K: no, ROM at $8000 (right slot?)' }[M[5]];
 		add({ addr: 0xd500, region: 'cctl', rw: 0, data: (launchOpt === 'on') !== b3auto ? 1 : 0 });
 		command(0x33, 4000);
-		rd(0x01, on ? 1 : 0, 'BANK3: the switch');
-		text(line);
+		if (free && launchOpt === 'on' && !b3auto) {
+			// K would switch it on: first the self-test. The cart is the RAM at
+			// $8000-$9FFF now (RD4 high): the probe's sixteen compares over its
+			// four addresses, as the 6502 runs them, each read answered by the
+			// cart with what was written (cleared at first), no write driven
+			rd(0x01, 2, 'BANK3: the self-test is asked for');
+			const pin4 = (want, what) => add({ addr: 0x0600, region: 'ram', rw: 1, action: () => (!!mcu.gpio[RD4].outputValue === want ? null : what) });
+			const fetch = () => {
+				for (let i = 0; i < 2; i++) add({ addr: 0xa000 | (rnd() & 0x1fff), region: 's5', rw: 1, cartread: true });
+				for (let i = 0; i < 2; i++) add({ addr: 0x0090 + i, region: 'ram', rw: 1 });
+			};
+			pin4(true, 'RD4 not high for the self-test');
+			const lo = [0x00, 0xa5, 0x5a, 0xff], hi = [0x00, 0x0a, 0x13, 0x1b], pat = [0x55, 0xaa, 0x0f, 0xf0];
+			for (let i = 3; i >= 0; i--) {
+				const a = ((0x80 | hi[i]) << 8) | lo[i];
+				let v = 0;
+				const r = () => { add({ addr: a, region: 's4', rw: 1, expect: v, what: `self-test read $${a.toString(16)}` }); };
+				const w = (d) => { fetch(); r(); add({ addr: a, region: 's4', rw: 0, data: d, nodrive: true }); v = d; };
+				fetch(); r();
+				for (let x = 3; x >= 0; x--) { w(pat[x]); fetch(); r(); }
+				w(0);
+			}
+			add({ addr: 0xd510, region: 'cctl', rw: 0, data: selffail ? 9 : 16 });
+			add({ addr: 0xd500, region: 'cctl', rw: 0, data: 2 });
+			command(0x33, 4000);
+			pin4(false, 'RD4 still high after the self-test');
+			rd(0x01, on ? 1 : 0, 'BANK3: the switch after the self-test');
+			text(selffail ? '48K: no, self-test failed 9/16' : line);
+		} else {
+			rd(0x01, on ? 1 : 0, 'BANK3: the switch');
+			text(line);
+		}
 		command(0x01, 20000);
 		rd(0x01, 0, 'READ_CUR_DIR status');
 		add({ addr: 0xd500, region: 'cctl', rw: 0, data: 2 });

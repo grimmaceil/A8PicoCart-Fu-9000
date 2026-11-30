@@ -414,6 +414,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         'off': reports['A8PC_OFF'],	# the cartridge switched itself off (X=Boot)
         # the menu's RAM probe, as the model got it: the compares passed at
         # $4000, $6000 and $8000 (a byte each, the first lowest), RAMSIZ, the verdict
+        'selftest': reports['A8PC_SELFTEST'],	# the menu's self-test after K: compares passed, as reported
         'bank3': reports['A8PC_BANKRAM'],	# launches with the cart as bank 3's RAM
         # ... bank 3's addresses that read as open bus, and its compares passed
         # in the pass with RD4 high
@@ -442,7 +443,7 @@ def parse_trace(txt):
 
 
 REPORTS = ('A8PC_ATRMODE', 'A8PC_PRN', 'A8PC_SWAP', 'A8PC_FLIP', 'A8PC_RETRY', 'A8PC_RESEND', 'A8PC_CART', 'A8PC_XEX',
-           'A8PC_BUTTON', 'A8PC_OFF', 'A8PC_RAM', 'A8PC_RAMSIZ', 'A8PC_VERDICT', 'A8PC_BANKRAM', 'A8PC_OPEN', 'A8PC_RDHIGH')
+           'A8PC_BUTTON', 'A8PC_OFF', 'A8PC_RAM', 'A8PC_RAMSIZ', 'A8PC_VERDICT', 'A8PC_BANKRAM', 'A8PC_OPEN', 'A8PC_RDHIGH', 'A8PC_SELFTEST')
 
 
 def parse_reports(txt):
