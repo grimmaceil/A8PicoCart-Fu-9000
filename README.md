@@ -81,7 +81,8 @@
 > "PHI2 on pin S" modification (or an Incognito/RAMROM board that provides
 > PHI2) is detected as an XL and works as before. Carts over 128K: on the
 > XL/XE only, and not tried on hardware yet (branch `bigcart1`: Atarimax
-> 1 MB, CAR types 42 and 75, and MegaCart 256K, type 30, served from flash
+> 1 MB, CAR types 42 and 75, MegaCart 256K to 2 MB, types 30, 31, 32 and
+> 64, and MegaMax 2 MB, type 61, served from flash
 > with the flash chip at 125 MHz while such a cart runs, which is above
 > the Boya chip's rated 108/120 MHz); a 400/800 gets an error in the menu
 > ([docs/400-800-PORT.md](docs/400-800-PORT.md), "Carts over 128K").

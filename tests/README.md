@@ -121,7 +121,10 @@ the steps above left out of the delay's choice, the lower of two).
 And of `bigcart.h` (`test_bigcart.c`): carts over 128K, phase 1
 ([the design](../docs/superpowers/specs/2026-11-29-bigcart1-design.md)).
 The cart types (CAR 42: Atarimax 1 MB old, starts in bank $7F; 75: new,
-bank 0; 30: MegaCart 256K; nothing else is one) and `cart_ram`'s layout;
+bank 0; 30, 31, 32, 64: MegaCart 256K, 512K, 1 MB, 2 MB; 61: MegaMax 2 MB,
+switched by address as the Atarimax; nothing else is one) and `cart_ram`'s
+layout (up to 1 MB as it was, 239 hot sectors; over 1 MB a table of 4097
+entries and 223, banks 0-5 and 15,856 bytes of 6);
 each bank's base; what an access to $D5xx does (Atarimax: any access, by
 its address, A7 for off; MegaCart: only a write, by its data, D7 for off;
 the bank kept while off); the hot sectors (each once, the start bank's
@@ -296,8 +299,8 @@ writes, and answers the menu's `$D5DF` command handshake.
   says so), or what the record had if RAM kept nothing whole (no
   `prnkeep=`, or `prnkeep=bad`: `main()` keeps the record's in RAM before
   it strikes the record out), and R then writes it into the new record
-- carts over 128K (`fs=sim/flashfs-big.img bigcart=30|42|75`; the image has
-  three made-up CARs of those types, made by `run_tests.sh`, each payload
+- carts over 128K (`fs=sim/flashfs-big.img bigcart=30|31|32|42|61|64|75`; the
+  image has seven made-up CARs of those types (8 MB), made by `run_tests.sh`, each payload
   byte a function of its place, so no cartridge of anyone's is needed). The
   simulation first scatters the file system's flash sectors (and rewrites
   the map), and puts a model of the flash interface in place of rp2040js's
@@ -341,6 +344,14 @@ writes, and answers the menu's `$D5DF` command handshake.
     menu answers again at its own divider; the control, the same flash
     with the cart expected to start (`bcwant=run`), must fail;
   - a 400/800 bus: 4 with `Carts over 128K: XL/XE only`, no SSI access.
+
+  The types on `bc_run_16k` (31, 32, 64 by the byte written, with 5, 6 and
+  7 bank bits and the unused bits of the byte set at random; 61 by the
+  address of a read or a write) run the same script: 31, 32, 64 and 61 on
+  the engine bus, 61 also at `tads=140`; controls at `tads=180` (31, 61);
+  the hot banks on the garbage bus (31); the counters' accounting at
+  `tads=260` (64) and its control (61). A 2 MB run takes some minutes: its
+  preflight is four passes of 1.98 million flash reads.
 
   The messages are read from `bigcart.h`. The bus for the engine runs:
   `s5clean` (the selects follow the address, as the XL/XE's MMU makes
@@ -480,7 +491,7 @@ at clk_sys/2: `bc_ssi`, `bc_leave` (the one that may call through a
 register) and `bc_preflight` for the check before a big cart starts,
 `bc_enter` and the engines `bc_run_s5` and `bc_run_s4s5` (assembly: their
 local labels aren't symbols, so each is one body in the disassembly) while
-it runs. 20 functions in all.
+it runs (and `bc_run_16k`). 21 functions in all.
 
 ## Flash file system images: `mkflashfs.c`
 

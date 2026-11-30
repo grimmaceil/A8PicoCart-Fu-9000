@@ -283,6 +283,22 @@ by the cart's button.
 What no test here can show: the chip, the bus timing, the 800XL. rp2040js
 isn't cycle-exact, and the flash model's times are the model's.
 
+## Added after the first builds: 2 MB (`423f76d`)
+
+MegaMax 2 MB (CAR 61) and MegaCart 512K, 1 MB and 2 MB (31, 32, 64), from
+atari800's `DOC/cart.txt`: all 16K banks at $8000-$BFFF, bank 0 at
+power-on; the MegaCarts by a byte written to $D5xx (5, 6, 7 bank bits, D7
+for off), the MegaMax by the address of any access to $D5xx (A0-A6, A7
+for off). One new engine, `bc_run_16k`, takes the bank mask and "by
+address" in registers; the read path is the same macro. The Atarimax's and
+the MegaCart 256K's engines were left as they were, because the user was
+about to try them.
+
+A 2 MB file has 4097 sectors: the table takes 16,388 bytes, the hot
+sectors start at 16,896 and 223 fit (banks 0-5 and most of 6). Images up
+to 1 MB keep the old layout. The preflight's work area moved from `.bss`
+into the 508 bytes between table and hot sectors, because RAM is short.
+
 ## Decisions for the user
 
 Each is one line to change.
