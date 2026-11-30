@@ -206,8 +206,24 @@ writes, and answers the menu's `$D5DF` command handshake.
   registers ($EA-$F7), the data port, and `AW_GO` (the sequence number and
   the byte written, `atr_go_arg`, as core 0 gets them), with the script
   playing core 0 through the firmware's RAM
+- the text reader's bus loop (`emulate_reader`, core 1's while a text
+  file is open), white box, on both buses and at the timing margins
+  (RASTIME low 70 and 130 ns, PAL, a slow address, the 800's late CCTL):
+  the menu's ROM and the page in it (filled with a pattern), `cart_d5xx`
+  at `$D5xx` and the menu's writes kept there, a read of the page's last
+  byte counted in `rd_frames` and no other read (the bytes around it, the
+  rest of the page), ANTIC's last row as 40 fetches in a row with the
+  6502's next cart cycle right behind, moves written to `$D5E0` added up
+  in `rd_moves` with their signs and not kept in the window, followed by
+  RAM cycles as the 6502 makes them or by a cart cycle at once, and at
+  the end a command as the menu's wait code writes it: `rd_cmd`,
+  `rd_closed`, the window as written, and from then on the bus left alone
+  (the loop returns to a parking loop here: rp2040js has no second core,
+  so `reader_run`, the two cores' hand-over, isn't run). Checked by
+  breaking the loop three ways (the frame's count one byte early, the end
+  at `$D5DE`, moves unsigned): each fails
 - controls that must fail: upstream firmware, and the XL/XE loops, on a
-  400/800 bus
+  400/800 bus (the reader's too)
 
 - the menu's real first commands (READ_CUR_DIR, GET_DIR_ENTRY) against a
   real flash file system (`fs=sim/flashfs.img dirtest=N:NAME`; the image is
@@ -573,6 +589,33 @@ again after a warm start:
   The model answers REMEMBER ($0A), RESUME ($0B) and RESET_FLASH (Remember
   and BASIC off, the printer on) for this; the flash record is the
   firmware's (the unit tests and the bus simulation);
+- the text reader ("text reader" runs, `altirra/reader.py`; an 800 with OS
+  rev. B and an 800XL). The model's first file is a text file
+  (`README.TXT`): OPEN_ITEM answers 7, and until the next command the
+  model keeps a page in the ROM as it serves it (`$B400`: 23 rows of a
+  made-up file of 60 rows from the top row on, and that row's status
+  row), which a write to `$D5E0` moves. Each run saves the menu's screen
+  and the start of the OS's display list (`$9C20`) in the menu, and the
+  page as ANTIC gets it (`$B400` in the cartridge's window) with the
+  display list each time the reader's loop comes round, a key put in
+  between. "open, keys, leave, again": RETURN; `=`, CTRL-`=`, `=`, `-`,
+  X, SPACE, CTRL-`-`, `-`, `-`, `=`; ESC; RETURN, `=`, ESC. The display
+  list's screen address must be the menu's (`$9C40`) in the menu and
+  `$B400` while the file is open; the page must show the rows each move
+  leads to (X and SPACE: none; up at the top stays); the model must have
+  got exactly the moves 1 1 1 -1 -1 -1 -1 1 and 1, two opens, READER_CLOSE
+  ($0D) twice and no write to `$D5E0` with no file open; and the menu's
+  screen after each ESC must be what it was before, to the byte. "RESET
+  while open": after three moves the debugger presses RESET; the reader
+  must be ended by the menu's ROOT_DIR ($04) and the menu's list be back.
+  "the stick and the trigger", with a copy of the ROM whose
+  `read_joystick` reads two RAM bytes for STICK0 and TRIG0: the trigger
+  opens; the stick held down for 30 frames gives 4 or 5 moves down (one
+  at once, then one every 8 frames), a push up one move up; the trigger
+  leaves. Checked by breaking the ROM (the address not put back on
+  leaving, up sending 1): the runs fail. What the page holds, and which
+  core serves it when, is the firmware's: the unit tests and the bus
+  simulation;
 - with a byte of one sector's data spoiled in the model, on its way to the
   6502 (reads of sector 100) or from it (the test disk's write), once per
   command or every time: the trap's sums must catch it. Once: the test disk
