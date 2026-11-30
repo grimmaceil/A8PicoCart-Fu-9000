@@ -22,7 +22,7 @@
 - File: header 64 bytes: `b"A8V1"`, u8 version 1, u8 standard 0 (NTSC), u8 mode 1, u8 flags 0, u32 fields, u32 pictures, zeros; little-endian. Then a chunk a field: u16 `pic_len`; 262 sound bytes; `pic_len` bytes of raw deflate (`zlib.compressobj(9, zlib.DEFLATED, -15)`) of (payload XOR previous payload; the first XOR zeros). `pic_len` 0 = picture unchanged. Field 0 has a picture. `pic_len` <= 8,192.
 - Sound: 8-bit unsigned, one sample a scan line; 0 = all voices off; the clip's sound starts at 0, ramps to 128 in 5 ms, and ends ramping from 128 to 0 in 5 ms. The Atari plays level L = round(s x 60 / 255) (0-60) on four voices.
 - Cadence: field f shows picture floor(f x fps / 59.923); fields = ceil(duration x 59.923).
-- The sound chain is atari-diag-cassettes' `tools/mkhello.py` (MIT, Michael Grimm, the user): copy `lowpass`, `resample`, `envelope` with a credit line; drop its word trimming and gate.
+- The sound chain is atari-diag-cassettes' `tools/mkhello.py` (MIT, grimmaceil, this project's author): copy `lowpass`, `resample`, `envelope` with a credit line; drop its word trimming and gate.
 - Clips and their outputs stay out of git (`.gitignore` has `*.mp4`, `/previews/`; add `*.A8V` and `*-preview.*`).
 - Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
@@ -211,7 +211,7 @@ def test_needs_ffmpeg(self):
 
 - [ ] **Step 2: Run to see them fail** — Expected: `No module named 'audio'`.
 
-- [ ] **Step 3: Implement `audio.py`.** Copy `lowpass`, `resample` and `envelope` from `C:\Users\grimm\atari-diag-cassettes\tools\mkhello.py` with a line crediting it (MIT, Michael Grimm). `clean`: mkhello's steps 1 (100 Hz high-pass), 3 (presence: `y + 0.8 * (y - lowpass(y, 1500, sr))`) and 4 without its gate (2:1 on a 10 ms envelope, at most 12 dB, i.e. gain `min(e ** -0.5, 4)` smoothed over 5 ms). `to_line_rate`: `resample(lowpass(x, 0.45 * LINE_RATE, sr), sr, LINE_RATE)`. `to_8bit`: peak-normalize, `tanh(1.3 y) / tanh(1.3)`, map -1..1 to 1..255 (`round(128 + 127 y)`), then the ramps of Global Constraints (first and last 78 samples).
+- [ ] **Step 3: Implement `audio.py`.** Copy `lowpass`, `resample` and `envelope` from the atari-diag-cassettes repository's `tools/mkhello.py` with a line crediting it (MIT, grimmaceil). `clean`: mkhello's steps 1 (100 Hz high-pass), 3 (presence: `y + 0.8 * (y - lowpass(y, 1500, sr))`) and 4 without its gate (2:1 on a 10 ms envelope, at most 12 dB, i.e. gain `min(e ** -0.5, 4)` smoothed over 5 ms). `to_line_rate`: `resample(lowpass(x, 0.45 * LINE_RATE, sr), sr, LINE_RATE)`. `to_8bit`: peak-normalize, `tanh(1.3 y) / tanh(1.3)`, map -1..1 to 1..255 (`round(128 + 127 y)`), then the ramps of Global Constraints (first and last 78 samples).
 
 - [ ] **Step 4: Run to see them pass** — Expected: 6 new tests OK.
 

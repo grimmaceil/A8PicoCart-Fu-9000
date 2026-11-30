@@ -28,7 +28,7 @@ minutes and makes 1,558 KB: 1-1.5 s a picture.
 Black bars are cropped; the picture keeps its shape inside the 4:3 screen.
 
 The sound clean-up comes from atari-diag-cassettes' `tools/mkhello.py`
-(MIT, Michael Grimm).
+(MIT, grimmaceil).
 
 Tests (no clip or ffmpeg needed; about a minute):
 

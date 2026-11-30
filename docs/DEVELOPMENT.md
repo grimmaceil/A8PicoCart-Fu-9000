@@ -54,6 +54,7 @@ that the commands ran, and each suite has controls that must fail.
 | Suite | Runs on | What it checks |
 |---|---|---|
 | `tests/run_tests.sh` | Linux/WSL, gcc | host unit tests of the firmware's portable parts: bus timing maths, the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), and more. `SLED_TESTS=1` adds the reset sled's 8000-case test |
+| `tests/check_private.py` | Python | no personal paths (home folders, network shares) or e-mail addresses in the tracked files; run by `run_tests.sh` |
 | `tests/xl_identity.sh` | Linux/WSL | every XL/XE bus loop compiles to the same instructions as upstream's (builds upstream once) |
 | `tests/ram_only.sh` | Linux/WSL | code that runs with the flash off calls and reads no flash |
 | `tests/sim/run_all.sh` | Node 18+ | the real UF2 in rp2040js against simulated XL/XE and 400/800 buses, and on USB; controls that must fail |

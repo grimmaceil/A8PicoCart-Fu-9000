@@ -1,7 +1,7 @@
 # A8PicoCart Fu 9000: the video player (design)
 
 Date: 2026-11-29. Branch `video` (from `main` 16302bb), worktree
-`C:\Users\grimm\source\a8-rickroll`. Status: design, not built.
+`..\a8-rickroll`. Status: design, not built.
 
 ## Intent
 
@@ -104,7 +104,7 @@ Anti-goals (failure even if it "works"):
 - **Tools on this PC.** Python 3.12 with numpy and opencv (cv2 reads the
   MP4's picture), no pytest (tests use `unittest`), no ffmpeg (needed for
   the sound: ask the user before installing it). MADS:
-  `C:\Users\grimm\atari-diag-cassettes\tools\bin\mads.exe`. Firmware build
+  `mads` (its path in `$MADS`). Firmware build
   and host C tests in WSL (`build.sh`, `tests/run_tests.sh`), bus
   simulation in Git Bash/node (`tests/sim/run_all.sh`), Altirra 4.40 with
   a scripted cart model (`tests/altirra/`).

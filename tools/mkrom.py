@@ -9,8 +9,7 @@ headers from it (never edit those by hand):
 
   python tools/mkrom.py [repo] [--check]   (--check: compare, write nothing)
 
-MADS: $MADS, else C:\\Users\\grimm\\atari-diag-cassettes\\tools\\bin\\mads.exe,
-else mads on PATH.
+MADS: $MADS, else mads on PATH.
 """
 import os
 import re
@@ -23,9 +22,7 @@ _ARGS = [a for a in sys.argv[1:] if not a.startswith('--')]
 REPO = os.path.abspath(_ARGS[0]) if _ARGS else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO, 'source', 'Atari Boot ROM')
 FW = os.path.join(REPO, 'source', 'Pico VSCode Project', 'a8_pico_cart')
-MADS = os.environ.get('MADS', r'C:\Users\grimm\atari-diag-cassettes\tools\bin\mads.exe')
-if 'MADS' not in os.environ and not os.path.exists(MADS):
-    MADS = 'mads'	# on PATH
+MADS = os.environ.get('MADS', 'mads')	# else on PATH
 VP_BASE = 0xBE10
 
 

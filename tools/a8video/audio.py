@@ -1,8 +1,8 @@
 """The sound: 8 bits a scan line (15,699.76 Hz), which the cart plays on
 POKEY's four voices in volume-only mode, added: level round(s x 60 / 255).
 
-The clean-up is atari-diag-cassettes' tools/mkhello.py (MIT, Michael
-Grimm): lowpass(), resample() and envelope() are copied from it; clean()
+The clean-up is atari-diag-cassettes' tools/mkhello.py (MIT,
+grimmaceil): lowpass(), resample() and envelope() are copied from it; clean()
 is its chain without the word trimming and the gate (this is music):
   1. a 100 Hz high-pass (low notes use up levels a TV speaker can't play)
   2. presence: 1.5 kHz and up lifted ~5 dB
@@ -26,7 +26,7 @@ from consts import LINE_RATE, MIDDLE
 PREV_SR = 44100
 
 
-# --- from atari-diag-cassettes tools/mkhello.py (MIT, Michael Grimm) ---
+# --- from atari-diag-cassettes tools/mkhello.py (MIT, grimmaceil) ---
 def lowpass(x, fc, sr, zeros=16):
     """Windowed-sinc low-pass at fc Hz."""
     f = fc / sr
