@@ -500,7 +500,7 @@ again after a warm start:
 - the list ("menu list 16 rows ten disks", on an 800; the model's directory
   has 20 files, the first with a name of 34 characters). Keys go in one at
   a time, each when the menu is where the last should have left it, and
-  thirteen screens are saved with the cursor's player/missile data: `>` on
+  seventeen screens are saved with the cursor's player/missile data: `>` on
   ten entries (tags `D1:` to `D4:`, ` 5:` to ` 9:`, ` 0:` in inverse left of
   rows 6-15, the names from column 4, the long one in columns 4-37), `>` on
   an eleventh (not taken); down to the page's sixteenth row (21), on to the
@@ -510,7 +510,12 @@ again after a warm start:
   `?` again; ESC, a letter and RETURN: the search box on rows 8-10, then
   the search's list with "[Search results]" in inverse on row 5 and no rest
   of the box; `?` there (the map, then the search line again); B: the
-  directory, row 5 blank. In each screen rows 0-4, 22 and 23 must be the
+  directory, row 5 blank. Then the page keys: `*` (the second page, the
+  highlight on the same row), `*` on the last page (the highlight to the
+  last entry), `+` (back a page, the same row), `+` on the first page (to
+  the first entry), CTRL and `*`, CTRL and `+`, and the stick right and
+  left (a copy of the ROM whose menu reads a RAM byte for the joystick).
+  In each screen rows 0-4, 22 and 23 must be the
   logo, the title, the help line and the switch line, and the cursor must
   be four scan lines of players 0-3 and missile 0 on the highlighted row
   and nothing else. The model's menu must have had 11 ADD_DRIVE, 1

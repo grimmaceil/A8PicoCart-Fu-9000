@@ -402,9 +402,11 @@ _up	jmp up_pressed
 _nup
 
 	cmp #$1D ; cur down
-	beq down_pressed
+	beq _down
 	cmp #'='
-	beq down_pressed
+	bne _ndown
+_down	jmp down_pressed
+_ndown
 
 	cmp #'>' ; the highlighted disk image is the next drive
 	beq _add
@@ -420,9 +422,7 @@ _00
 	cmp #'b'
 	bne _1
 	jmp back_pressed
-_1	cmp #$1E ; cur left
-	bne _2 
-	jmp back_pressed
+_1
 
 _2	cmp #$9B ; ret
 	bne _3
@@ -442,7 +442,19 @@ _5	cmp #'r' ; Remember on or off
 _6	cmp #'p' ; the cartridge's printer on or off
 	bne _7
 	jmp printer_pressed
-_7
+; a page on or back, as in the text reader: '*' and '+', with CTRL too (cursor
+; right and left; cursor left was a second key for "back" until now: B is)
+_7	cmp #'*'
+	beq _pgf
+	cmp #$1F ; cur right
+	bne _8
+_pgf	jmp page_fwd_pressed
+_8	cmp #'+'
+	beq _pgb
+	cmp #$1E ; cur left
+	bne _9
+_pgb	jmp page_back_pressed
+_9
 check_joystick
 	jsr read_joystick
 	lda trigger_pressed
@@ -456,6 +468,15 @@ check_joystick
 	lda stick_input
 	and #$02
 	bne down_pressed
+
+	lda stick_input		; left: a page back, right: a page on
+	and #$04
+	beq @+
+	jmp page_back_pressed
+@	lda stick_input
+	and #$08
+	beq to_main_loop
+	jmp page_fwd_pressed
 	
 to_main_loop
 	jmp main_loop
@@ -614,6 +635,55 @@ drive_done
 drive_same
 	jsr scroll_restore	; (the command used the window: the name goes back to its start)
 	jmp main_loop
+
+; a page on: the next ITEMS_PER_PAGE entries, the highlight on the same row
+; (or the list's last entry, if that page is shorter); on the last page the
+; highlight goes to the last entry
+page_fwd_pressed
+	lda num_dir_entries
+	beq pg_none
+	jsr scroll_restore
+	lda top_item
+	clc
+	adc #ITEMS_PER_PAGE
+	bcs pg_last
+	cmp num_dir_entries
+	bcs pg_last
+	sta top_item
+	lda cur_item
+	clc
+	adc #ITEMS_PER_PAGE
+	bcs pg_end
+	cmp num_dir_entries
+	bcc pg_set
+pg_end	ldx num_dir_entries
+	dex
+	txa
+pg_set	sta cur_item
+	jmp display_directory
+pg_last	ldx num_dir_entries
+	dex
+	stx cur_item
+pg_same	jsr draw_cursor
+pg_none	jmp main_loop
+; a page back, the highlight on the same row; on the first page the highlight
+; goes to the first entry
+page_back_pressed
+	lda num_dir_entries
+	beq pg_none
+	jsr scroll_restore
+	lda top_item
+	beq pg_first
+	sec
+	sbc #ITEMS_PER_PAGE
+	sta top_item
+	lda cur_item
+	sec
+	sbc #ITEMS_PER_PAGE
+	jmp pg_set
+pg_first
+	sta cur_item		; (0)
+	beq pg_same		; (always)
 
 launch_xex
 	jsr disable_pmg

@@ -517,7 +517,26 @@ LIST_NAME = 'A8PicoCart test disk, 34 chars.atr'	# entry 0: a name as wide as th
 TAGS = ['D1:', 'D2:', 'D3:', 'D4:', ' 5:', ' 6:', ' 7:', ' 8:', ' 9:', ' 0:']
 SEARCH_HEADER = '[Search results]'
 PM_AT, PM_SIZE = 0x0980, 0x280	# the missiles' and the four players' data (double-line resolution)
-KEY = {'>': 0x37, '<': 0x36, '=': 0x0F, '-': 0x0E, 'ret': 0x0C, 'esc': 0x1C, 'b': 0x15, 'a': 0x3F, '?': 0x66}
+KEY = {'>': 0x37, '<': 0x36, '=': 0x0F, '-': 0x0E, 'ret': 0x0C, 'esc': 0x1C, 'b': 0x15, 'a': 0x3F, '?': 0x66,
+       '*': 0x07, '+': 0x06, 'ctrl*': 0x87, 'ctrl+': 0x86}
+STICK_BYTE = 0x06FC	# stick_rom: the menu's joystick, as bits that are 1 for a direction (4 left, 8 right)
+
+
+def stick_rom(rom, d):
+    """A copy of the ROM whose menu reads STICK_BYTE for the joystick
+    (read_joystick's "lda STICK0 / and #$0F" becomes "lda STICK_BYTE / eor
+    #$0F": 0, as RAM is after power-on, is the stick at rest), with its
+    labels."""
+    os.makedirs(d, exist_ok=True)
+    data = bytearray(open(rom, 'rb').read())
+    code = bytes([0xAD, 0x78, 0x02, 0x29, 0x0F])
+    assert data.count(code) == 1, 'read_joystick\'s "lda STICK0 / and #$0F" not found once in the ROM'
+    at = data.index(code)
+    data[at:at + 5] = bytes([0xAD, STICK_BYTE & 0xFF, STICK_BYTE >> 8, 0x49, 0x0F])
+    out = os.path.join(d, 'stick.rom')
+    open(out, 'wb').write(data)
+    shutil.copy(os.path.splitext(rom)[0] + '.lab', os.path.splitext(out)[0] + '.lab')
+    return out
 
 
 def list_name(n):
@@ -601,7 +620,20 @@ def list_cmds(rom, d):
     steps.append((main, found + zp('DIAG_ON', 1), save('searchdiag') + '; ' + key('?')))
     steps.append((main, found + zp('DIAG_ON', 0), save('search2') + '; ' + key('b')))
     # B: the directory again, row 5 blank
-    steps.append((main, at(0, 9), save('after')))
+    steps.append((main, at(0, 9), save('after') + '; ' + key('*')))
+    # a page on and back: '*' (the highlight keeps its row), '*' on the last
+    # page (to the last entry), '+' (back, the same row), '+' on the first
+    # page (to the first entry); the same with CTRL (cursor right and left),
+    # and with the stick (stick_rom: right, left)
+    steps.append((main, at(16, 9, 16), save('pgfwd') + '; ' + key('*')))
+    steps.append((main, at(19, 9, 16), save('pglast') + '; ' + key('+')))
+    steps.append((main, at(3, 9, 0), save('pgback') + '; ' + key('+')))
+    steps.append((main, at(0, 9, 0), key('ctrl*')))
+    steps.append((main, at(16, 9, 16), key('ctrl+')))
+    stick = lambda v: 'f %04X L1 %02X' % (STICK_BYTE, v)
+    steps.append((main, at(0, 9, 0), stick(8)))
+    steps.append((main, at(16, 9, 16), stick(4)))
+    steps.append((main, at(0, 9, 0), stick(0) + '; ' + save('pgend')))
     cmds = ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO']]
     for i, (pc, cond, do) in enumerate(steps):
         cmds.append('bx -n "pc=$%04X and db($%04X)=%d and %s" "%s; f %04X L1 %02X"' % (pc, STEP_BYTE, i, cond, do, STEP_BYTE, i + 1))
@@ -631,7 +663,9 @@ def check_list(r, d):
             ('diag', scan, list_page(0, 9), 21), ('hidden', blank, list_page(0, 9), 21),
             ('box', blank, None, None),
             ('search', header, list_page(0, 9), 6), ('searchdiag', scan, list_page(0, 9), 6),
-            ('search2', header, list_page(0, 9), 6), ('after', blank, list_page(0, 9), 6))
+            ('search2', header, list_page(0, 9), 6), ('after', blank, list_page(0, 9), 6),
+            ('pgfwd', blank, list_page(16, 9), 6), ('pglast', blank, list_page(16, 9), 9),
+            ('pgback', blank, list_page(0, 9), 9), ('pgend', blank, list_page(0, 9), 6))
     for name, row5, rows, bar in want:
         path = os.path.join(d, name + '.bin')
         if not os.path.exists(path) or not os.path.exists(os.path.join(d, name + '.pm')):
@@ -1201,7 +1235,9 @@ def main():
             continue
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9]+', '_', name))
-        rom = tag_control_rom(a.rom, d) if control else a.rom
+        rom = stick_rom(a.rom, d)
+        if control:
+            rom = tag_control_rom(rom, d)
         cmds, cond = list_cmds(rom, d)
         with menu_names(LIST_NAME, LIST_NAME):
             r = run_altirra.run(rom, path, ostype, disks['sd'], frames=6000, timeout=300, keep=d,
