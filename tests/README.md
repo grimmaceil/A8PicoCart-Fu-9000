@@ -444,8 +444,8 @@ again after a warm start:
   the banner at the first command (the firmware changes it with every
   command) and has a file name long enough for its whole form to go over
   the map in the window. The screen is saved before `?`, after it and
-  after a second `?`: row 4 must have "Fu 9000" in inverse, "M.Grimm 2026"
-  and the credit, and row 6 nothing; then the banner as the ROM had it at the menu's
+  after a second `?`: row 4 must have " Fu 9000 M.Grimm 2026 " in
+  inverse and the credit, and row 6 nothing; then the banner as the ROM had it at the menu's
   start, and the scan's map on row 6; then as at first. The logo, the
   list's header, the switch line (row 22) and the help line
   must not change, and RETURN must then boot the disk;

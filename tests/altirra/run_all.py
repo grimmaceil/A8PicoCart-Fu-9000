@@ -480,9 +480,9 @@ def check_diag(r, d):
         p.append('menu commands %s: want, in this order, %s' % (' '.join('$%02X' % c for c in cmds),
                                                              ' '.join('$%02X' % c for c in want)))
     credit = screen_codes(CREDIT)
-    # row 4: " Fu 9000 " in inverse (columns 0-8), "M.Grimm 2026" (9-20), a
-    # blank, the credit (22-39); row 6: blank, or the scan's map
-    quiet = (screen_codes(' Fu 9000 ', True) + screen_codes('M.Grimm 2026 ') + credit, bytes(40))
+    # row 4: " Fu 9000 M.Grimm 2026 " in inverse (columns 0-21), the credit
+    # (22-39); row 6: blank, or the scan's map
+    quiet = (screen_codes(' Fu 9000 M.Grimm 2026 ', True) + credit, bytes(40))
     shown = (screen_codes(BANNER) + credit, screen_codes(run_altirra.SCAN_MAP))
     first = None
     for name, what, (row4, row6) in (('quiet.bin', 'at the start', quiet), ('shown.bin', 'after ?', shown),
