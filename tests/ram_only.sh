@@ -21,7 +21,7 @@ set -eo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -d "$HOME/opt/arm-gnu/bin" ] && export PATH="$HOME/opt/arm-gnu/bin:$PATH"
 ELF="${1:-$HERE/../build/a8_pico_cart.elf}"
-NEED="fm_die fm_set fm_leave fm_lat_x32 fm_lat_x8 fm_lat_d8 fm_lat_d32 fm_step_d8 fm_step_x8 fm_path_d8 fm_path_x8 fm_stress_d8 fm_stress_x8 fm_timer_cost bc_ssi bc_leave bc_preflight"
+NEED="fm_die fm_set fm_leave fm_lat_x32 fm_lat_x8 fm_lat_d8 fm_lat_d32 fm_step_d8 fm_step_x8 fm_path_d8 fm_path_x8 fm_stress_d8 fm_stress_x8 fm_timer_cost bc_ssi bc_leave bc_preflight bc_enter bc_run_s5 bc_run_s4s5"
 CONTROL="fm_sweep_line"
 
 DIS="$(mktemp)"

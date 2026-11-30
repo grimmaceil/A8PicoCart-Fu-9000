@@ -191,8 +191,13 @@ if [ -f flashfs-big.img ]; then
 	# engine starts its reads on S5: phase 0's STOP, docs/400-800-PORT.md)
 	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=180 settle=20 s5clean maxms=1200
 	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=100 maxms=1200
-	# MegaCart 256K (CAR 30): no engine in this build: checked and refused
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 maxms=900
+	# MegaCart 256K (CAR 30): 16K banks at $8000-$BFFF (S4 and S5), switched
+	# by a byte written to $D5xx; reads of $D5xx change nothing. The same
+	# buses, the same controls
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=100 settle=20 s5clean maxms=900
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=140 settle=20 s5clean maxms=900
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=140 bchot maxms=900
+	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=180 settle=20 s5clean maxms=900
 	# a flash that reads a wrong bit now and then at the fast divider: the
 	# preflight's error, and the menu goes on. The control: the same flash
 	# must not get through as a good one

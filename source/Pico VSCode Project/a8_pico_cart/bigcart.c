@@ -395,7 +395,108 @@ __asm__(
 "	.syntax	divided\n"
 );
 
+// ---- MegaCart 256K (CAR 30): 16K banks at $8000-$BFFF (S4: the first 8K,
+// S5: the second), a byte written to $D5xx sets the bank from D0-D3, or with
+// D7 set takes the cart off (RD4 and RD5 low). The byte is the last sample
+// before PHI2 falls, as the XL/XE loops' CAPTURE_WRITE takes it. A read of
+// $D5xx does nothing. void bc_run_s4s5(const uint32_t *tab, uint32_t base)
+__asm__(
+"	.syntax	unified\n"
+"	.cpu	cortex-m0plus\n"
+"	.thumb\n"
+"	.section	.ram_deferred.bc_run_s4s5, \"ax\", %progbits\n"
+"	.align	2\n"
+"	.global	bc_run_s4s5\n"
+"	.thumb_func\n"
+"	.type	bc_run_s4s5, %function\n"
+"bc_run_s4s5:\n"
+"	BC_START\n"
+"	movs	r2, #1\n"
+"	lsls	r2, r2, #13\n"
+"	adds	r1, r1, r2\n"
+"	mov	r9, r1\n"						// the second 8K's base
+"	movs	r0, #3\n"
+"	lsls	r0, r0, #26\n"
+"	mov	r10, r0\n"						// RD4 and RD5 are high
+"	b	.Lm_top\n"
+// not selected, PHI2 high: a write to $D5xx?
+".Lm_cc:\n"
+"	bmi	.Lm_top\n"						// CCTL high
+"	lsls	r1, r0, #9\n"				// C = R/W
+"	bcs	.Lm_top\n"						// a read of $D5xx: nothing
+"	ldr	r1, [r4, #4]\n"					// a second sample: CCTL, PHI2 and R/W the same
+"	eors	r1, r0\n"
+"	ldr	r2, =0x00e00000\n"
+"	tst	r1, r2\n"
+"	bne	.Lm_top\n"
+"	b	.Lm_cctl\n"
+".Lm_idle:\n"
+"	lsls	r1, r0, #10\n"				// C = PHI2, N = CCTL
+"	bcs	.Lm_cc\n"
+".Lm_top:\n"
+"	ldr	r0, [r4, #4]\n"					// GPIO_IN
+".Lm_chk:\n"
+"	lsls	r1, r0, #7\n"				// C = S5, N = S4, bit 30 = R/W
+"	bcc	.Lm_s5\n"
+"	bmi	.Lm_idle\n"
+"	lsls	r1, r1, #2\n"				// S4 low: C = R/W
+"	bcc	.Lm_top\n"						// a write to the cart's addresses: nothing
+"	BC_READ	r8, .Lm_top, .Lm_chk\n"
+".Lm_s5:\n"
+"	lsls	r1, r1, #2\n"
+"	bcs	1f\n"
+"	b	.Lm_top\n"
+"1:\n"
+"	BC_READ	r9, .Lm_top, .Lm_chk\n"
+".Lm_cctl:\n"							// r0: the write, PHI2 still high
+"	BC_FLUSH\n"
+"1:	movs	r3, r0\n"					// the last sample before PHI2 falls has the byte
+"	ldr	r0, [r4, #4]\n"
+"	lsls	r1, r0, #10\n"
+"	bcs	1b\n"
+"	lsls	r1, r3, #11\n"
+"	lsrs	r1, r1, #24\n"				// D0-D7
+"	cmp	r1, #0x80\n"
+"	bhs	.Lm_off\n"
+"	lsls	r1, r1, #28\n"
+"	lsrs	r1, r1, #14\n"				// D0-D3: the bank's 16K
+"	adds	r1, #16\n"					// the CAR header
+"	mov	r8, r1\n"
+"	movs	r2, #1\n"
+"	lsls	r2, r2, #13\n"
+"	adds	r1, r1, r2\n"
+"	mov	r9, r1\n"
+"	movs	r1, #3\n"
+"	lsls	r1, r1, #26\n"
+"	str	r1, [r4, #0x14]\n"				// GPIO_OUT_SET: RD4 and RD5 high
+"	mov	r10, r1\n"
+"	b	.Lm_top\n"
+".Lm_off:\n"
+"	movs	r1, #3\n"
+"	lsls	r1, r1, #26\n"
+"	str	r1, [r4, #0x18]\n"				// GPIO_OUT_CLR: RD4 and RD5 low
+// the cart is off: only writes to $D5xx are looked at
+".Lm_off_top:\n"
+"	ldr	r0, [r4, #4]\n"
+"	lsls	r1, r0, #10\n"
+"	bcc	.Lm_off_top\n"
+"	bmi	.Lm_off_top\n"
+"	lsls	r1, r0, #9\n"
+"	bcs	.Lm_off_top\n"
+"	ldr	r1, [r4, #4]\n"
+"	eors	r1, r0\n"
+"	ldr	r2, =0x00e00000\n"
+"	tst	r1, r2\n"
+"	bne	.Lm_off_top\n"
+"	b	.Lm_cctl\n"
+"	.pool\n"
+"	.size	bc_run_s4s5, . - bc_run_s4s5\n"
+"	.text\n"
+"	.syntax	divided\n"
+);
+
 void bc_run_s5(const uint32_t *tab, uint32_t base);
+void bc_run_s4s5(const uint32_t *tab, uint32_t base);
 
 // The flash to its fast divider, then the engine. RAM code from here on.
 static void BC_RAM(bc_enter)(uint32_t family, const uint32_t *tab, uint32_t base)
@@ -403,6 +504,8 @@ static void BC_RAM(bc_enter)(uint32_t family, const uint32_t *tab, uint32_t base
 	bc_ssi(BIGCART_FLASH_DIV, BIGCART_RX_DELAY);
 	if (family == BIGCART_S5)
 		bc_run_s5(tab, base);
+	else
+		bc_run_s4s5(tab, base);
 	while (1) ;
 }
 
@@ -412,7 +515,7 @@ static void BC_RAM(bc_enter)(uint32_t family, const uint32_t *tab, uint32_t base
 // Is there an engine for this type in the build?
 bool bigcart_engine(const bigcart_type_t *t)
 {
-	return t->family == BIGCART_S5;
+	return t->family == BIGCART_S5 || t->family == BIGCART_S4S5;
 }
 
 // Starts the cart bigcart_load made ready, at ACTIVATE_CART; never returns.
