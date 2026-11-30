@@ -52,6 +52,7 @@
 #include "bus_timing.h"
 #include "atr_sio.h"
 #include "atr_dev.h"
+#include "prn_files.h"
 #include "atr_tpl.h"
 #include "basic_rom.h"
 #include "menu_names.h"
@@ -261,7 +262,7 @@ static drive_list_t drive_list;
 static bool basic_wanted = false;
 
 // The printer switch (key P in the menu, CART_CMD_PRINTER). On: the SIO trap
-// takes P: and prints to /PRINTER.TXT. Off: the trap leaves P: alone, so it
+// takes P: and prints to a file in /PRINTER. Off: the trap leaves P: alone, so it
 // goes to the real SIO bus (a real printer, or one behind an SIO2PC). On
 // after a power-on, unless Remember has it off; kept through every other
 // reset of the Pico, the cart's button too, in printer_kept (remember.h,
@@ -798,9 +799,10 @@ static void make_text_file(const char *path, const char *text)
 	f_close(&fil);
 }
 
-// On USB: /BASIC-ROM and its README, and the print file /PRINTER.TXT,
-// whichever isn't there, so the user knows where the 400/800's BASIC goes
-// and where printed text ends up
+// On USB: /BASIC-ROM and its README, and the print files' folder /PRINTER
+// (atr_dev.h), whichever isn't there, so the user knows where the 400/800's
+// BASIC goes and where printed text ends up. (/PRINTER.TXT, the one print
+// file of earlier builds, is left as it is.)
 void cart_files_init(void)
 {
 	FILINFO fno;
@@ -811,7 +813,7 @@ void cart_files_init(void)
 		r = f_mkdir(BASIC_ROM_DIR);
 	if (r == FR_OK)
 		make_text_file(BASIC_ROM_DIR "/README.TXT", basic_rom_readme);
-	make_text_file(ATR_PRN_FILE, atr_prn_file_note);
+	prn_dir_make();
 	f_mount(0, "", 1);
 }
 
@@ -1495,36 +1497,31 @@ bool atr400_rom_ok(void)
 }
 
 /*
- The printer: the text of P:'s records (atr_dev.c) is appended to one file,
- /PRINTER.TXT on the cart (the user's choice: not a file per print; made
- with a line of explanation when the cart starts on USB, cart_files_init), a
- blank line between ATR starts, opened on the first record. The text is
- kept in RAM (so the 6502 doesn't wait for the flash at every line, and
- FatFs writes whole sectors from RAM: flash can't be read while it's
- programmed) and written and synced when PRN_FLUSH_AT bytes have gathered
- or the printer has been idle for PRN_IDLE_US, so little is lost when the
- Atari is switched off.
+ The printer: the text of P:'s records (atr_dev.c) goes to the cart, each
+ print to its own file, /PRINTER/TEXTFILE0001.TXT, TEXTFILE0002.TXT, ...
+ (atr_dev.h, "the print files": the user's choice, 2026-11-29; until then
+ one appended /PRINTER.TXT, which is left alone if it's there). A new file
+ starts at the first record after ATR mode starts, and at a record that
+ comes 10 s or more after the last one; its number is the highest in the
+ folder + 1. The folder is made when the cart starts on USB
+ (cart_files_init), or here if it's missing. The text is kept in RAM (so the
+ 6502 doesn't wait for the flash at every line, and FatFs writes whole
+ sectors from RAM: flash can't be read while it's programmed) and written
+ and synced when PRN_FLUSH_AT bytes have gathered or the printer has been
+ idle for PRN_IDLE_US, so little is lost when the Atari is switched off.
+ All of it on core 0, while core 1 serves the bus from RAM (emulate_atr400).
 */
-#define PRN_FILE		ATR_PRN_FILE
 #define PRN_FLUSH_AT	4096
 #define PRN_IDLE_US		2000000
 static uint8_t prn_buf[PRN_FLUSH_AT + ATR_TPL_MAX_BYTES + 1];	// (and one more record's text)
 static size_t prn_len;
 static uint64_t prn_last_us;	// the last record's time
+static bool prn_printed;		// a record came since ATR mode started
 static enum { PRN_NO_FILE, PRN_OPEN, PRN_FAILED } prn_state;
 static FIL prn_fil;
-
-static void prn_open(void)
-{
-	prn_state = PRN_FAILED;
-	if (f_open(&prn_fil, PRN_FILE, FA_WRITE | FA_OPEN_APPEND) != FR_OK)
-		return;
-	prn_state = PRN_OPEN;
-	if (f_size(&prn_fil)) {	// an earlier print's text: a blank line between
-		prn_buf[prn_len++] = '\r';
-		prn_buf[prn_len++] = '\n';
-	}
-}
+// the folder's numbers while a new file is made: below the BASIC image in
+// cart_ram (the menu's directory list was there: dead in ATR mode)
+#define prn_scan	((atr_prn_scan_t *)&cart_ram[sizeof(cart_ram) - BASIC_ROM_SIZE - ((sizeof(atr_prn_scan_t) + 3) & ~3u)])
 
 static void prn_flush(void)
 {
@@ -1535,15 +1532,30 @@ static void prn_flush(void)
 	prn_len = 0;
 }
 
+// The next print file (prn_files.c): the last one's text written and the
+// file closed first. PRN_FAILED if it can't be made (no number left, the
+// flash full): the records are then refused until the next file is due.
+static void prn_new_file(void)
+{
+	if (prn_state == PRN_OPEN) {
+		prn_flush();
+		f_close(&prn_fil);
+	}
+	prn_len = 0;
+	prn_state = prn_file_create(&prn_fil, prn_scan, &fno) ? PRN_OPEN : PRN_FAILED;
+}
+
 // One command for the printer, its data (n bytes, 0 = none) in atr_buf
 static uint8_t prn_command(const uint8_t cfb[4], size_t n)
 {
 	if (cfb[1] == 0x57) {	// 'W': a record
-		if (prn_state == PRN_NO_FILE)
-			prn_open();
+		uint64_t now = time_us_64();
+		if (atr_prn_new_file(prn_printed, (uint32_t)(prn_last_us / 1000), (uint32_t)(now / 1000)))
+			prn_new_file();
+		prn_printed = true;
+		prn_last_us = now;
 		if (prn_state != PRN_OPEN)
 			return SIO_DEVICE_ERROR;
-		prn_last_us = time_us_64();
 	}
 	// (prn_len is below PRN_FLUSH_AT here: there's room for the text)
 	size_t len;
@@ -1587,6 +1599,7 @@ void atr400_run(void)
 	}
 	prn_len = 0;
 	prn_state = PRN_NO_FILE;
+	prn_printed = false;
 	const uint8_t *tpl = &boot_rom[ATR_TPL_ROM_OFFSET];	// (checked: atr400_rom_ok)
 	memcpy(atr_win, &boot_rom[ATR_WIN_ROM_OFFSET], sizeof(atr_win));
 	// the devices the trap takes: D1: to Dn:, and P: (before the 6502 can
@@ -2381,7 +2394,7 @@ void __not_in_flash_func(atari_cart_main)()
 			cart_d5xx[0x01] = basic_wanted;
 		}
 		// THE CART'S PRINTER: $D500 = 1 switches it over (key P), 0 leaves it.
-		// $D501 = 1 if it's on: P: prints to /PRINTER.TXT; off, P: is the
+		// $D501 = 1 if it's on: P: prints to a file in /PRINTER; off, P: is the
 		// real SIO bus's (atr400_run). Kept in RAM for the Pico's next start
 		// (printer_kept), and in Remember's record
 		else if (cmd == CART_CMD_PRINTER)

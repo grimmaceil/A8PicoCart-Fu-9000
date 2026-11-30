@@ -77,7 +77,7 @@ enum {
 typedef struct {
 	bool remember;		// Remember is on
 	bool basic;			// the menu's BASIC switch
-	bool printer;		// the menu's printer switch: P: is the cart's /PRINTER.TXT (on unless a record says off)
+	bool printer;		// the menu's printer switch: P: is the cart's /PRINTER folder (on unless a record says off)
 	uint8_t kind;		// REMEMBER_*
 	char item[REMEMBER_PATH_MAX];
 	drive_list_t drives;
@@ -130,7 +130,7 @@ int remember_strike_plan(const uint8_t *s0, const uint8_t *s1, int sectors[REMEM
 void remember_strike_page(uint8_t *page);
 
 /*
- * The printer switch (key P in the menu: P: to the cart's /PRINTER.TXT, or,
+ * The printer switch (key P in the menu: P: to the cart's /PRINTER folder, or,
  * off, to the real SIO bus) says what is plugged into the Atari, not what
  * the next program needs, so it's kept through everything but a power-off:
  * through RESET, a watchdog reboot and the cart's button, which puts every

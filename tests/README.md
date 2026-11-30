@@ -56,8 +56,15 @@ a directory written or a disk formatted is looked at again; and SELECT at
 a retry swaps without a flip as well. The printer: a 'W'
 record's text (EOL to CR LF, padding dropped, a record without EOL, 29-
 and 20-byte records, tab, inverse and control characters), the 'S' status
-block and refused commands (all printing goes to one file, `/PRINTER.TXT`,
-appended; the line the firmware makes the file with on USB). And of `basic_rom.c`: which
+block and refused commands; the print files (`/PRINTER/TEXTFILEnnnn.TXT`,
+a file per print): a number's path and a name's number (any case; three
+or five digits, other names and extensions and FatFs's short names
+aren't print files), the next number (1 in an empty folder, the highest +
+1 whatever the gaps and the order, other files ignored), a full folder
+(with 9999 there the lowest free number, never 0; with every number
+taken none), and the rule for a new file (the first record after a start,
+then a record 10 s or more after the last one: not at 9.999 s, over the
+clock's wrap, and a status command in between isn't output). And of `basic_rom.c`: which
 file in `/BASIC-ROM` is the 400/800's BASIC (`*.rom`, then `*.bin`, then
 `*.car` without its header), the README the firmware writes there, and
 what the start-up stub reads from AW_SHOW (bit 1 the image, bit 2 the

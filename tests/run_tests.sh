@@ -27,6 +27,12 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_sio.c" "$FW/atr_sio.c
 # the drive list (the disk swap key), and the printer's records as text
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_dev.c" "$FW/atr_dev.c" "$FW/atr_sio.c" -o "$OUT/test_atr_dev"
 "$OUT/test_atr_dev"
+# the print files on a FAT volume in memory (the repo's FatFs, as on the cart)
+gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" -I"$FW/fatfs" -c "$HERE/test_prn_files.c" -o "$OUT/test_prn_files.o"
+gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" -I"$FW/fatfs" -c "$FW/prn_files.c" -o "$OUT/prn_files.o"
+gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" -c "$FW/atr_dev.c" -o "$OUT/atr_dev.o"
+gcc -O1 -w -I"$FW/fatfs" -o "$OUT/test_prn_files" "$OUT/test_prn_files.o" "$OUT/prn_files.o" "$OUT/atr_dev.o" "$FW/atr_sio.c" "$FW/fatfs/ff.c" "$FW/fatfs/ffunicode.c"
+"$OUT/test_prn_files"
 # the work area routines, run in a small 6502 from the real boot ROM (rom.h)
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_tpl.c" "$FW/atr_tpl.c" -o "$OUT/test_atr_tpl"
 "$OUT/test_atr_tpl"

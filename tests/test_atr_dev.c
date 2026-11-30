@@ -1,6 +1,7 @@
 /*
  * Host unit tests for atr_dev.c, the 400/800 ATR mode's drive list (the
- * disk swap key, auto-flip) and printer (a record's text, the print file's name).
+ * disk swap key, auto-flip) and printer (a record's text, the print files'
+ * names and numbers, the rule for a new file).
  */
 #include <stdio.h>
 #include <string.h>
@@ -915,21 +916,134 @@ static void test_command(void)
 	CHECK(atr_prn_command(cfb, buf, 40, text, &len) == SIO_TIMEOUT && len == 0, "device $41 answered");
 }
 
-// the line the print file is made with: one short line, plain ASCII, a DOS
-// line end (the prints' text follows it)
-static void test_file_note(void)
+// ---- the print files: /PRINTER/TEXTFILEnnnn.TXT ----
+static void test_file_names(void)
 {
-	size_t n = strlen(atr_prn_file_note);
-	bool plain = true;
-	for (size_t i = 0; i + 2 < n; i++)
-		plain = plain && atr_prn_file_note[i] >= 32 && atr_prn_file_note[i] < 127;
-	CHECK(n > 2 && n <= 80 && plain && memcmp(&atr_prn_file_note[n - 2], "\r\n", 2) == 0, "the print file's first line: %u bytes", (unsigned)n);
-	CHECK(strcmp(ATR_PRN_FILE, "/PRINTER.TXT") == 0, "the print file is %s", ATR_PRN_FILE);
+	char path[ATR_PRN_PATH_SIZE + 4];
+	cases++;
+	CHECK(strcmp(ATR_PRN_DIR, "/PRINTER") == 0, "the print files' folder is %s", ATR_PRN_DIR);
+	static const struct { unsigned n; const char *path; } paths[] = {
+		{ 1, "/PRINTER/TEXTFILE0001.TXT" }, { 2, "/PRINTER/TEXTFILE0002.TXT" }, { 10, "/PRINTER/TEXTFILE0010.TXT" },
+		{ 123, "/PRINTER/TEXTFILE0123.TXT" }, { 4321, "/PRINTER/TEXTFILE4321.TXT" }, { 9999, "/PRINTER/TEXTFILE9999.TXT" },
+	};
+	for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+		memset(path, '#', sizeof(path));
+		atr_prn_file_path(paths[i].n, path);
+		CHECK(strcmp(path, paths[i].path) == 0 && path[ATR_PRN_PATH_SIZE] == '#', "file %u is %.30s", paths[i].n, path);
+		// ... and its name gives the number back
+		CHECK(atr_prn_file_number(path + sizeof(ATR_PRN_DIR)) == (int)paths[i].n, "the number of %s", path);
+	}
+	static const struct { const char *name; int n; } names[] = {
+		{ "TEXTFILE0001.TXT", 1 }, { "textfile0042.txt", 42 }, { "TextFile9999.Txt", 9999 }, { "TEXTFILE0000.TXT", 0 },
+		// not print files: three and five digits, other names, no or another extension, more after it
+		{ "TEXTFILE001.TXT", -1 }, { "TEXTFILE00001.TXT", -1 }, { "TEXTFILE10000.TXT", -1 }, { "TEXTFILE.TXT", -1 },
+		{ "TEXTFILE12A4.TXT", -1 }, { "TEXTFILE-123.TXT", -1 }, { "TEXTFILE 123.TXT", -1 }, { "TEXTFILE+123.TXT", -1 },
+		{ "TEXTFIL0001.TXT", -1 }, { "XTEXTFILE0001.TXT", -1 }, { "TEXTFILE0001", -1 }, { "TEXTFILE0001.TX", -1 },
+		{ "TEXTFILE0001.TXT2", -1 }, { "TEXTFILE0001.TXT.BAK", -1 }, { "TEXTFILE0001.DOC", -1 }, { "TEXTFI~1.TXT", -1 },
+		{ "PRINTER.TXT", -1 }, { "README.TXT", -1 }, { "", -1 }, { "TEXTFILE", -1 }, { "TEXTFILE0001.", -1 },
+	};
+	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+		CHECK(atr_prn_file_number(names[i].name) == names[i].n, "\"%s\" is number %d, want %d", names[i].name,
+			atr_prn_file_number(names[i].name), names[i].n);
+}
+
+static atr_prn_scan_t scan;
+
+static unsigned next_of(const char *const names[], size_t n)
+{
+	atr_prn_scan_init(&scan);
+	for (size_t i = 0; i < n; i++)
+		atr_prn_scan_name(&scan, names[i]);
+	return atr_prn_scan_next(&scan);
+}
+#define NEXT_OF(...) next_of((const char *const[]){ __VA_ARGS__ }, sizeof((const char *const[]){ __VA_ARGS__ }) / sizeof(char *))
+
+static void test_file_numbers(void)
+{
+	char name[ATR_PRN_PATH_SIZE];
+	cases++;
+	atr_prn_scan_init(&scan);
+	CHECK(atr_prn_scan_next(&scan) == 1, "an empty folder: file %u", atr_prn_scan_next(&scan));
+	CHECK(NEXT_OF("README.TXT", "PRINTER.TXT", "TEXTFILE001.TXT", "NOTES") == 1, "a folder with other files only");
+	CHECK(NEXT_OF("TEXTFILE0001.TXT") == 2, "after 0001");
+	CHECK(NEXT_OF("TEXTFILE0001.TXT", "TEXTFILE0002.TXT", "TEXTFILE0003.TXT") == 4, "after 0001-0003");
+	// the highest + 1, not the first gap; in any order, any case
+	CHECK(NEXT_OF("TEXTFILE0001.TXT", "TEXTFILE0007.TXT") == 8, "after 0001 and 0007 (a gap)");
+	CHECK(NEXT_OF("textfile0007.txt", "TEXTFILE0003.TXT", "README.TXT", "TEXTFILE0005.TXT") == 8, "after 0007, 0003, 0005");
+	CHECK(NEXT_OF("TEXTFILE0500.TXT") == 501, "after 0500 alone");
+	CHECK(NEXT_OF("TEXTFILE0000.TXT") == 1, "after 0000");
+	CHECK(NEXT_OF("TEXTFILE9998.TXT") == 9999, "after 9998");
+	// names that aren't print files don't count, whatever their digits
+	CHECK(NEXT_OF("TEXTFILE0002.TXT", "TEXTFILE00009.TXT", "TEXTFILE0100.DOC", "XTEXTFILE0300.TXT") == 3, "others with digits");
+	// the same file twice changes nothing
+	CHECK(NEXT_OF("TEXTFILE0004.TXT", "TEXTFILE0004.TXT") == 5, "a file seen twice");
+	// 9999 is there: the lowest free number
+	CHECK(NEXT_OF("TEXTFILE9999.TXT") == 1, "9999 alone: file %u", atr_prn_scan_next(&scan));
+	CHECK(NEXT_OF("TEXTFILE9999.TXT", "TEXTFILE0001.TXT", "TEXTFILE0002.TXT", "TEXTFILE0004.TXT") == 3, "9999, 0001, 0002, 0004");
+	CHECK(NEXT_OF("TEXTFILE9999.TXT", "TEXTFILE0000.TXT") == 1, "9999 and 0000: never file 0");
+	// a full folder: every number from 1 taken
+	atr_prn_scan_init(&scan);
+	for (unsigned n = 1; n <= ATR_PRN_FILE_MAX; n++) {
+		atr_prn_file_path(n, name);
+		atr_prn_scan_name(&scan, name + sizeof(ATR_PRN_DIR));
+		if (n == 9998)
+			CHECK(atr_prn_scan_next(&scan) == 9999, "after 0001-9998");
+	}
+	CHECK(atr_prn_scan_next(&scan) == 0, "a full folder: file %u", atr_prn_scan_next(&scan));
+	// ... and with one number free again, that one
+	for (unsigned gap = 1; gap < ATR_PRN_FILE_MAX; gap += 617) {
+		atr_prn_scan_init(&scan);
+		for (unsigned n = 1; n <= ATR_PRN_FILE_MAX; n++)
+			if (n != gap) {
+				atr_prn_file_path(n, name);
+				atr_prn_scan_name(&scan, name + sizeof(ATR_PRN_DIR));
+			}
+		CHECK(atr_prn_scan_next(&scan) == gap, "all but %u: file %u", gap, atr_prn_scan_next(&scan));
+	}
+}
+
+// a new file: at the first record, and after 10 s or more without one
+static void test_new_file(void)
+{
+	cases++;
+	CHECK(ATR_PRN_NEW_FILE_MS == 10000, "the pause for a new file: %u ms", (unsigned)ATR_PRN_NEW_FILE_MS);
+	CHECK(atr_prn_new_file(false, 0, 0), "the first record");
+	CHECK(atr_prn_new_file(false, 0, 5), "the first record, whatever the time");
+	CHECK(atr_prn_new_file(false, 123456, 123457), "the first record after a start (the last time is stale)");
+	CHECK(!atr_prn_new_file(true, 1000, 1000), "the next record at once");
+	CHECK(!atr_prn_new_file(true, 1000, 3000), "2 s later");
+	CHECK(!atr_prn_new_file(true, 1000, 10999), "9.999 s later");
+	CHECK(atr_prn_new_file(true, 1000, 11000), "10 s later");
+	CHECK(atr_prn_new_file(true, 1000, 11001), "10.001 s later");
+	CHECK(atr_prn_new_file(true, 1000, 3600000), "an hour later");
+	// the clock's wrap (49.7 days)
+	CHECK(!atr_prn_new_file(true, 0xFFFFF000u, 0x00000010u), "4 s later, over the clock's wrap");
+	CHECK(!atr_prn_new_file(true, 0xFFFFF000u, 0xFFFFF000u + 9999u), "9.999 s later, over the wrap");
+	CHECK(atr_prn_new_file(true, 0xFFFFF000u, 0xFFFFF000u + 10000u), "10 s later, over the wrap");
+	// a print as the firmware sees it (prn_command): records with their
+	// times; a status command isn't output and changes nothing
+	static const struct { uint32_t ms; bool status, new_file; } run[] = {
+		{ 5000, false, true }, { 5020, false, false }, { 9000, true, false }, { 14999, false, false },
+		{ 20000, true, false }, { 24998, false, false },	// 9.999 s after the last record, whatever the status command
+		{ 34998, false, true }, { 35000, false, false }, { 60000, true, false }, { 60001, false, true },
+	};
+	bool printed = false;
+	uint32_t last = 0;
+	for (size_t i = 0; i < sizeof(run) / sizeof(run[0]); i++) {
+		if (run[i].status)
+			continue;
+		CHECK(atr_prn_new_file(printed, last, run[i].ms) == run[i].new_file, "the record at %u ms: %s", (unsigned)run[i].ms,
+			run[i].new_file ? "a new file" : "the same file");
+		printed = true;
+		last = run[i].ms;
+	}
 }
 
 int main(void)
 {
-	test_file_note();
+	test_file_names();
+	test_file_numbers();
+	test_new_file();
 	test_units();
 	test_swap();
 	test_disks();

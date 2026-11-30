@@ -224,5 +224,70 @@ uint8_t atr_prn_command(const uint8_t cfb[4], uint8_t *buf, size_t n, char *text
 	}
 }
 
-const char atr_prn_file_note[] =
-	"PRINTER.TXT: text that programs on disk images print (P:) is added below.\r\n";
+// ---- the print files ----
+
+static int upper(int c)
+{
+	return c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c;
+}
+
+int atr_prn_file_number(const char *name)
+{
+	static const char pre[] = "TEXTFILE", ext[] = ".TXT";
+	int n = 0;
+	for (size_t i = 0; i < sizeof(pre) - 1; i++)
+		if (upper((unsigned char)*name++) != pre[i])
+			return -1;
+	for (int i = 0; i < 4; i++, name++) {
+		if (*name < '0' || *name > '9')
+			return -1;
+		n = n * 10 + (*name - '0');
+	}
+	for (size_t i = 0; i < sizeof(ext) - 1; i++)
+		if (upper((unsigned char)*name++) != ext[i])
+			return -1;
+	return *name ? -1 : n;
+}
+
+void atr_prn_file_path(unsigned n, char *out)
+{
+	static const char pre[] = ATR_PRN_DIR "/TEXTFILE", ext[] = ".TXT";
+	memcpy(out, pre, sizeof(pre) - 1);
+	out += sizeof(pre) - 1;
+	for (unsigned d = 1000; d; d /= 10)
+		*out++ = (char)('0' + n / d % 10);
+	memcpy(out, ext, sizeof(ext));
+}
+
+void atr_prn_scan_init(atr_prn_scan_t *s)
+{
+	memset(s, 0, sizeof(*s));
+}
+
+void atr_prn_scan_name(atr_prn_scan_t *s, const char *name)
+{
+	int n = atr_prn_file_number(name);
+	if (n < 0)
+		return;
+	s->used[n >> 3] |= (uint8_t)(1u << (n & 7));
+	if (!s->any || n > s->highest)
+		s->highest = (uint16_t)n;
+	s->any = true;
+}
+
+unsigned atr_prn_scan_next(const atr_prn_scan_t *s)
+{
+	if (!s->any)
+		return 1;
+	if (s->highest < ATR_PRN_FILE_MAX)
+		return s->highest + 1u;
+	for (unsigned n = 1; n <= ATR_PRN_FILE_MAX; n++)
+		if (!(s->used[n >> 3] & (1u << (n & 7))))
+			return n;
+	return 0;
+}
+
+bool atr_prn_new_file(bool printed, uint32_t last_ms, uint32_t now_ms)
+{
+	return !printed || (uint32_t)(now_ms - last_ms) >= ATR_PRN_NEW_FILE_MS;
+}

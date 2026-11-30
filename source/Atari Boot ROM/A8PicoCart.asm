@@ -557,7 +557,7 @@ remember_pressed
 	jmp main_loop
 
 ; P: the cartridge's printer on or off. The cartridge keeps it (through its
-; button too). On, P: prints to /PRINTER.TXT on the cartridge, for a disk
+; button too). On, P: prints to a file in /PRINTER on the cartridge, for a disk
 ; image or X=Boot started next; off, P: is the real SIO bus's.
 printer_pressed
 	ldx #1
