@@ -218,6 +218,17 @@ for e in emulate_bank3:0 emulate_bank3:1 emulate_atr400_b3; do
 	run "$NEW" ras expect-pass "$NEWMAP" engine=$e period="$PAL"
 	run "$NEW" ras expect-pass "$NEWMAP" engine=$e tads=200
 done
+# step 4, under a cartridge: an 8K one (ROM at $A000, RAM at $8000), and
+# Williams (the bank register; the cartridge switched off: the RAM there)
+for e in emulate_bank3:2 emulate_bank3:3; do
+	run "$NEW" ras expect-pass "$NEWMAP" engine=$e
+	run "$NEW" ras expect-pass "$NEWMAP" engine=$e td=130
+	run "$NEW" ras expect-pass "$NEWMAP" engine=$e tads=200
+done
+# ... controls: the cartridge's own loop serves no RAM, and the Williams
+# script against the 8K mode (no bank register) reads the wrong bank
+run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_bank3:3 fn=emulate_williams_ras
+run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_bank3:3 fn=emulate_bank3 fnarg=2
 # controls: the loops without bank 3 against the same scripts must fail (they
 # serve no RAM), and so must a 48K machine's RAM card against a bank 3 loop
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_atr400_b3 fn=emulate_atr400_ras

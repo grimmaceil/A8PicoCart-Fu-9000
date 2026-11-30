@@ -275,4 +275,28 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
         else:
             print('    it passed, but this control must fail')
         fails += not ok
+    # Under a cartridge (step 4), with the firmware's BANK3_AUTO: Remember
+    # starts its 8K cartridge at power-on, with no key. On a 32K 800 the cart
+    # is then also the RAM at $8000-$9FFF: the OS counts 40K (RAMSIZ $A0), as
+    # on a 48K 800 with a cartridge. On a 16K 800 nothing changes ($40)
+    for n, (osname, mem, served, ramsiz) in enumerate((('OS-B NTSC', '32K', True, 0xA0), ('OS-A NTSC', '32K', True, 0xA0),
+                                                       ('OS-B NTSC', '16K', False, 0x40))):
+        name = 'bank 3 800 %s %s, Remember starts a cartridge: RAMSIZ $%02X' % (osname.split()[0], mem, ramsiz)
+        if not run_altirra.BANK3_AUTO or osname not in oses or (only and only not in name):
+            continue
+        path, ostype = oses[osname]
+        d = os.path.join(out, 'bank3_cart_%02d' % n)
+        os.makedirs(d, exist_ok=True)
+        r = run_altirra.run(rom, path, ostype, disk, mem=mem, frames=3000, timeout=200, keep=d, menu=True, remember=True, pending=2,
+                            game_rom=checks.test_cart(os.path.join(d, 'cart.rom')), done_cond=checks.CART_STARTED,
+                            extra_cmds=['bp -n $%04X "? @a+$C0000"' % labels['WFC_GO']])
+        p = checks.check_marker(r, b'CART')
+        if r['bank3'] != ([1] if served else []):
+            p.append('launches with bank 3 RAM: %s, want %s' % (r['bank3'], [1] if served else []))
+        if r['mem'] is not None and (r['mem'][0x2E4], r['mem'][0x6A]) != (ramsiz, ramsiz):
+            p.append('RAMSIZ $%02X, RAMTOP $%02X: want $%02X both' % (r['mem'][0x2E4], r['mem'][0x6A], ramsiz))
+        print('%-64s %s  (bank 3 launches: %s; ended "%s")' % (name, 'PASS' if not p else 'FAIL', r['bank3'] or 'none', r['state']))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
     return fails

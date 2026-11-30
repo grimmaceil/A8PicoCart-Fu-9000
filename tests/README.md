@@ -232,7 +232,10 @@ writes, and answers the menu's `$D5DF` command handshake.
     model's RAM, writes are latched (all 16K compared with the model at
     the end), a write cycle is never driven, RD4 and RD5 are high
     throughout; read-modify-write, a write read straight back, runs of
-    reads, the XEX feed's pages, the trap's window with a register written
+    reads, an 8K cartridge's ROM at $A000 (`:2`), Williams' bank register
+    with the cartridge switched off and on again (`:3`; the cartridge's
+    own loop and the 8K mode fail its script), the XEX feed's pages, the
+    trap's window with a register written
     and read straight back and `AW_GO` followed at once by a RAM read, the
     ROM shown and hidden. The loops without bank 3 fail the same scripts;
   - end to end (`b3launch=on|off`, with `fs=`): scan, probe, key K's
@@ -485,7 +488,10 @@ again after a warm start:
   power-on test counts 48K; an XEX whose only segment is at $9000 runs
   there and reads back what it writes. Controls: without K that XEX never
   starts, K twice is off, and on a 48K or 16K 800 K is refused with its
-  reason. The model's bank 3 is two RAM layers; it has no bus and no RD
+  reason. With the firmware's `BANK3_AUTO` (`run_altirra.BANK3_AUTO`) the
+cases press K as often as the state they want takes, and Remember starts
+its 8K cartridge at power-on with the cart as the RAM at $8000 (RAMSIZ
+$A0; $40 on a 16K 800). The model's bank 3 is two RAM layers; it has no bus and no RD
   lines, so it shows the 6502 side only;
 - on an 800XL with the XL OS (64K, BASIC on at power-on, as when a user
   switches on): every machine uses the trap, and the cart's start-up stub

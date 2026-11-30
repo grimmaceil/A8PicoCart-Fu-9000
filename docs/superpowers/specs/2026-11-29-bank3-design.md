@@ -294,5 +294,10 @@ starts to drive a read, so a RAM card's reads (`bus:`) and bank 3's writes
 - `BANK3_AUTO` stays 0 in step 2's build; `BANK3_DETECT_ONLY` 1 builds
   step 1 (the probe and its line; K answers that it isn't in the build).
 
+**Step 4:** two more modes of `emulate_bank3` instead of loops of their
+own: `hi`, the pointer for $A000-$BFFF, is the cartridge's bank or the
+RAM's upper half. 8K (2K, 4K) cartridges and Williams. OSS needs a pointer
+per 4K, so a different read path: left for later, with the rest.
+
 **Step 3:** `BANK3_AUTO` 1. K then switches it off for this run of the
 Pico (`bank3_user_off`).

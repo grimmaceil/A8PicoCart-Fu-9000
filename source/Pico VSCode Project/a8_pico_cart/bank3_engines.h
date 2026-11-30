@@ -191,13 +191,28 @@ void __ram_deferred_func(emulate_atr400_b3)(void) {
  *               ACTIVATE (upstream's code): the screen is in this RAM. It
  *               writes the feed's registers from RAM at $0700, so the cycle
  *               after such a write isn't the cart's
+ * Under a cartridge (the image at cart_ram's start), as on a 48K 800: the
+ * cartridge's ROM where it is switched in, the RAM where it isn't, and
+ * the RAM keeps what it holds across the switches. RD5 stays high when the
+ * cartridge switches itself off: the cart is then the RAM there.
+ *   BANK3_CART_8K   an 8K cartridge (also the 2K and 4K ones, which
+ *                   load_file lays out as 8K): its ROM at $A000-$BFFF,
+ *                   the RAM at $8000-$9FFF
+ *   BANK3_WILLIAMS  Williams 32K/64K (emulate_williams): any access to
+ *                   $D50x picks the 8K bank at $A000 (bits 0-2) or, with
+ *                   bit 3, switches the cartridge off: the RAM's upper
+ *                   half there
  */
 void __ram_deferred_func(emulate_bank3)(int mode) {
 	RD4_HIGH;
 	RD5_HIGH;
 	uint8_t *const ram = bank3_mem;
-	// CCTL cycles are the cart's only with a feed: else no pins match
-	const uint32_t cctl = mode == BANK3_ONLY ? ~0u : 0;
+	// CCTL cycles are the cart's only with a feed or bank registers: else
+	// no pins match
+	const uint32_t cctl = mode == BANK3_ONLY || mode == BANK3_CART_8K ? ~0u : 0;
+	// at $A000-$BFFF: the RAM's upper half, or the cartridge's ROM
+	const uint8_t *hi = mode >= BANK3_CART_8K ? &cart_ram[0] : ram + 0x2000;
+	bool hi_ram = mode < BANK3_CART_8K;
 	uint32_t bank = 0;
 	const uint8_t *page = &cart_ram[0];	// the file's page in $D5xx
 	uint32_t pins, last;
@@ -208,11 +223,18 @@ void __ram_deferred_func(emulate_bank3)(int mode) {
 		WAIT_PHI2_HIGH(pins);
 
 		if ((pins & S4_S5_GPIO_MASK) != S4_S5_GPIO_MASK)
-			BANK3_CYCLE(ram + 0x2000, true);
+			BANK3_CYCLE(hi, hi_ram);
 		else if ((pins & CCTL_GPIO_MASK) == cctl)
-		{	// CCTL low: the feed
+		{	// CCTL low: the feed, or the cartridge's bank register
 			addr = pins & 0xFF;
-			if (pins & RW_GPIO_MASK)
+			if (mode == BANK3_WILLIAMS)
+			{	// (read or write: nothing is driven)
+				if ((addr & 0xF0) == 0) {
+					hi_ram = (addr & 0x08) != 0;
+					hi = hi_ram ? ram + 0x2000 : &cart_ram[0] + 8192 * (addr & 0x07);
+				}
+			}
+			else if (pins & RW_GPIO_MASK)
 			{	// atari is reading
 				SET_DATA_MODE_OUT;
 				gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)page[addr]) << 13);

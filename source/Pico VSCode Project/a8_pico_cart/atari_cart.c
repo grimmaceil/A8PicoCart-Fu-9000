@@ -1145,6 +1145,23 @@ uint8_t *const bank3_mem = &cart_ram[BANK3_RAM_AT];
 // image_size bytes of cart_ram used from its start leaving the 16K free.
 // The RAM is cleared here, not at ACTIVATE: that takes longer than the
 // 6502 gives the cart then
+// The cartridge types that have a bank 3 loop (emulate_bank3's mode, or -1:
+// the cartridge runs without bank 3 RAM), and what a launch's image takes
+static int bank3_cart_mode(int cartType)
+{
+	if (cartType == CART_TYPE_8K || cartType == CART_TYPE_4K || cartType == CART_TYPE_2K)
+		return BANK3_CART_8K;
+	if (cartType == CART_TYPE_WILLIAMS_64K)
+		return BANK3_WILLIAMS;
+	return -1;
+}
+
+static unsigned int bank3_image_size(int cartType)
+{
+	return cartType == CART_TYPE_XEX ? loaded_size : bank3_cart_mode(cartType) == BANK3_CART_8K ? 8192
+		: bank3_cart_mode(cartType) == BANK3_WILLIAMS ? 65536 : BANK3_NOT_FOR_CARTS;
+}
+
 // The probe's log (ram_probe_loop): in cart_ram above the menu's directory
 // (below 64K), no RAM of its own
 #define bank3_log	((uint32_t *)&cart_ram[0x10000])
@@ -1329,6 +1346,9 @@ void __ram_deferred_func(emulate_standard_16k)() {
 }
 
 void emulate_cartridge(int cartType) {
+	// with bank 3 RAM (400/800 only; bank3_prepare): the cartridge's ROM where
+	// it is switched in, the RAM where it isn't
+	if (bank3_next && bank3_cart_mode(cartType) >= 0) emulate_bank3(bank3_cart_mode(cartType));
 	if (cartType == CART_TYPE_8K) emulate_standard_8k();
 	else if (cartType == CART_TYPE_16K) emulate_standard_16k();
 	else if (cartType == CART_TYPE_XEGS_32K) CALL_ENGINE(emulate_XEGS_32k, 0);
@@ -2413,7 +2433,7 @@ void __not_in_flash_func(atari_cart_main)()
 					if (cartType) {
 						cart_d5xx[0x01] = (cartType != CART_TYPE_XEX ? 1 : 2);	// file was loaded
 						remember_started(cartType != CART_TYPE_XEX ? REMEMBER_CART : REMEMBER_XEX, path);
-						bank3_prepare(cartType == CART_TYPE_XEX ? loaded_size : BANK3_NOT_FOR_CARTS);
+						bank3_prepare(bank3_image_size(cartType));
 					}
 					else
 					{
@@ -2569,7 +2589,7 @@ void __not_in_flash_func(atari_cart_main)()
 					cartType = load_file(path);
 					if (cartType) {
 						cart_d5xx[0x01] = (cartType != CART_TYPE_XEX ? 1 : 2);
-						bank3_prepare(cartType == CART_TYPE_XEX ? loaded_size : BANK3_NOT_FOR_CARTS);
+						bank3_prepare(bank3_image_size(cartType));
 					}
 					else	// (Remember stays on: the file may be back after a USB session)
 						strcpy((char*)&cart_d5xx[0x02], strcmp(errorBuf, "Can't open file") == 0 ?

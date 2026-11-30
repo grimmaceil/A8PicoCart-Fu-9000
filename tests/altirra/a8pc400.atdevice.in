@@ -1092,7 +1092,8 @@ function void menu_command() {
 		// bank 3 RAM for this launch (the firmware's bank3_prepare; not under
 		// a cartridge): cleared, and at $8000-$9FFF from now on
 		b3next = 0;
-		if (@RAS@ && b3v == 1 && b3w && sel != 1 && (sel == 2 || mounted || cartoff)) {
+		// (step 4: also under the model's cartridge, an 8K one: the RAM at $8000-$9FFF)
+		if (@RAS@ && b3v == 1 && b3w && (sel == 1 || sel == 2 || mounted || cartoff)) {
 			b3next = 1;
 			b3ram.fill(0, 0, 16384);
 			b3lo.set_modes(1, 1);

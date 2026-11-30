@@ -43,7 +43,7 @@ static const uint8_t bank3_probe_pattern[BANK3_PROBE_PATTERNS] = { 0xF0, 0x0F, 0
 
 #define BANK3_SIZE			16384	// $8000-$BFFF
 // what the cart is besides bank 3's RAM (emulate_bank3)
-enum { BANK3_ONLY, BANK3_XEX };
+enum { BANK3_ONLY, BANK3_XEX, BANK3_CART_8K, BANK3_WILLIAMS };
 #define BANK3_NOT_FOR_CARTS	0xFFFFFFFFu	// bank3_prepare: an image size that leaves no room
 
 // one logged S4 cycle: the cart's GPIO word one poll before pin S fell

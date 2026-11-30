@@ -333,10 +333,15 @@ if (engineOpt) {
 		const B3 = 104 * 1024, b3 = Array.from({ length: 16384 }, (_, i) => PAT(B3 + i));
 		const act = (fn) => add({ addr: 0x0600, region: 'ram', rw: 1, action: fn });
 		const rdHigh = () => act(() => ([RD4, RD5].every((g) => mcu.gpio[g].outputEnable && mcu.gpio[g].outputValue) ? null : 'RD4 and RD5 must be driven high while the cart is bank 3'));
-		const atr = name === 'emulate_atr400_b3', xex = !atr && engine.arg === 1;
-		let show = atr, bank = 0;
+		// emulate_bank3:2 and :3: under a cartridge (its image is cart_ram's start,
+		// PAT): an 8K one, ROM at $A000 always; Williams, whose $D50x accesses
+		// (read or write, never driven) pick the 8K bank or, with bit 3, switch
+		// the cartridge off: the RAM's upper half then, with what it held
+		const atr = name === 'emulate_atr400_b3', xex = !atr && engine.arg === 1, cart8k = !atr && engine.arg === 2, williams = !atr && engine.arg === 3;
+		let show = atr || cart8k || williams, bank = 0, wbank = 0;
+		const romByte = (o) => (atr ? rom[o] : PAT(wbank * 8192 + o));
 		const isRom = (off) => show && off >= 0x2000;
-		const b3r = (off) => add({ addr: 0x8000 | off, region: off < 0x2000 ? 's4' : 's5', rw: 1, expect: isRom(off) ? rom[off - 0x2000] : b3[off], what: `${isRom(off) ? 'ROM' : 'RAM'} read $${(0x8000 | off).toString(16)}` });
+		const b3r = (off) => add({ addr: 0x8000 | off, region: off < 0x2000 ? 's4' : 's5', rw: 1, expect: isRom(off) ? romByte(off - 0x2000) : b3[off], what: `${isRom(off) ? 'ROM' : 'RAM'} read $${(0x8000 | off).toString(16)}` });
 		const b3w = (off, d) => { add({ addr: 0x8000 | off, region: off < 0x2000 ? 's4' : 's5', rw: 0, data: d, nodrive: true }); if (!isRom(off)) b3[off] = d; };
 		const where = () => (rnd() % 4 ? rnd() & 0x3fff : [0x0000, 0x1fff, 0x2000, 0x3fff, 0x3c40, 0x1c20][rnd() % 6]);
 		rdHigh();
@@ -363,6 +368,10 @@ if (engineOpt) {
 				else if (r < 18) { const a = 0xe8 + (rnd() & 15); cctlW(a, d); cctlR(a, d); cctlW(a, d ^ 0xff); b3r(off); }
 				else if (r < 19) { cctlW(0xf9, 0x87); cctlR(0xf9, 0); b3r(off); }
 				else { const v = rnd() & 1; cctlW(0xfa, v); show = v !== 0; ram('r', 0x0601); rdHigh(); }
+			} else if (williams) {
+				const a = rnd() & (r < 18 ? 0x0f : 0xff);
+				add({ addr: 0xd500 | a, region: 'cctl', rw: rnd() & 1, data: d, nodrive: true });
+				if ((a & 0xf0) === 0) { wbank = a & 7; show = !(a & 8); }
 			} else {
 				// nothing but the RAM: $D5xx isn't the cart's
 				if (r < 18) add({ addr: 0xd500 | (rnd() & 0xff), region: 'cctl', rw: 1, nodrive: true });
@@ -1273,7 +1282,7 @@ while (sim.clock.nanos < maxNanos) {
 			const forced = opts.find((x) => x.startsWith('fn='));	// control runs: force a variant
 			const fn = forced ? forced.split('=')[1] : engine.name === 'emulate_standard_8k' || engine.name === 'emulate_bank3' || engine.name === 'emulate_atr400_b3' || !ras ? engine.name : engine.name + '_ras';
 			engine.fn = fn;
-			mcu.core.registers[0] = engine.arg;
+			mcu.core.registers[0] = optNum('fnarg', engine.arg);	// (fnarg=: a control, the loop given another argument)
 			mcu.core.PC = symbolAt(fn);
 		}
 	}
