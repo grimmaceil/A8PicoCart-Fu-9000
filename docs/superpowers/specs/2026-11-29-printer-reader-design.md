@@ -1,8 +1,8 @@
 # A8PicoCart Fu 9000: the printer's files and the text reader (design)
 
 Date: 2026-11-29. Branch `printer-reader` (from `main` e05d46e), worktree
-`C:\Users\grimm\source\A8PicoCart-printer-reader`. Status: design, written
-before the code. Track 2 of [../../400-800-PORT.md](../../400-800-PORT.md),
+`C:\Users\grimm\source\A8PicoCart-printer-reader`. Status: built (see "As built" at the end); written before the
+code. Not on hardware yet. Track 2 of [../../400-800-PORT.md](../../400-800-PORT.md),
 "Start here".
 
 ## Intent
@@ -261,3 +261,42 @@ while open, with the model's page checked through ANTIC's display list.
   as above.
 - `.TXT` files aren't remembered (Remember's record stays as it was), as
   videos.
+
+## As built (2026-11-29)
+
+Three builds, in the test log of [../../400-800-PORT.md](../../400-800-PORT.md)
+(the three `printer-reader` rows), each with what to try on the 800 and
+the 800XL. What differs from the design above, or was settled while
+building:
+
+- **Step 1.** The folder's FatFs side is its own file, `prn_files.c` (no
+  SDK headers), so it is tested on a PC against the repo's FatFs with a
+  volume in memory (`test_prn_files`), not only the names and numbers. The
+  numbers' bitmap is in `cart_ram` just below the BASIC image, not at its
+  start. A print that can't get a file is refused until the next file is
+  due (10 s without a record), then tried again.
+- **Step 2.** As designed. A re-sent OPEN_ITEM (the menu's wait code sends
+  a command again after half a second) with the reader already serving
+  ends `emulate_reader` like any command; the main loop sees the same
+  sequence number and starts the serving again, the file still open. The
+  frame's count costs five instructions on a read that isn't the page's
+  last byte, between the data going onto the bus and the wait for the
+  cycle's end. Compared with `e05d46e`, function by function: every bus
+  loop is the same instructions but `emulate_atr400`, whose two passes
+  differ in which stack slot holds which of three pointers, in step 1's
+  build already (no instruction changes: the compiler's choice moves with
+  unrelated code in the file).
+- **Step 3.** The status row's percent field says `MAX` at the last line
+  the kept line starts allow (over 450,000 lines) and `ERR` after a read
+  error. A line that fills the row and then has one blank before its end
+  gives an empty row after it (the blank is dropped, the line end is the
+  next row's): left so, as rare. No page keys.
+- **Tests added beyond the plan:** the bus simulation opens a text file on
+  a flash file system image and compares the page in the firmware's RAM
+  with the one `reader.c` gives on the PC (`readertest`): the ARM build,
+  FatFs and the flash layer in one run.
+- **Not testable here:** the two cores' hand-over (`reader_run`: rp2040js
+  has no second core), ANTIC's fetches from core 1 with real bus timing,
+  the frame signal on a real machine, and FatFs's writes for the print
+  files on the real flash. Step 2's test page is there to show the first
+  three on the 800.
