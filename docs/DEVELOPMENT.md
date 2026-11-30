@@ -1,0 +1,93 @@
+# A8PicoCart Fu 9000: development environment and tests
+
+How to build the firmware and the menu ROM, run the tests, and flash a
+cart. The detailed description of every test is in
+[../tests/README.md](../tests/README.md); the project's working record
+(hardware findings, test log, open work) is
+[400-800-PORT.md](400-800-PORT.md).
+
+## What you need
+
+| Tool | Version used | For |
+|---|---|---|
+| Linux, or Windows with WSL | Ubuntu (WSL 2) | building and the host tests |
+| [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) with TinyUSB | 1.5.1 | the firmware |
+| CMake | 3.29.6 (3.13 or later) | the firmware |
+| [Arm GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads) (`arm-none-eabi`) | 12.3.Rel1 | the firmware |
+| gcc, make, Python 3 | distribution's | host tests, tools |
+| [MADS](https://github.com/tebe6502/Mad-Assembler) (Mad Assembler) | 2.1.9 | the Atari menu ROM and the video player's 6502 code |
+| Node.js | 18 or later | the bus simulation (rp2040js, installed by npm) |
+| [Altirra](https://www.virtualdub.org/altirra.html) | 4.40 | the 6502-side tests (Windows) |
+| Your own Atari OS ROMs | | the Altirra tests (not in the repo: copyrighted) |
+| Python 3 with numpy and opencv-python, ffmpeg | | the video converter (`tools/a8video`) |
+
+`build.sh` finds the SDK in `$PICO_SDK_PATH` (default `~/opt/pico-sdk`) and
+adds `~/opt/cmake/bin` and `~/opt/arm-gnu/bin` to `PATH` if they exist.
+
+## Build
+
+    ./build.sh                       # build/a8_pico_cart.uf2 (+ .elf, .elf.map)
+    BUILD_DIR=~/my-build ./build.sh  # CMake build directory (default ~/a8picocart-build)
+
+Give every checkout (git worktree) its own `BUILD_DIR`: two checkouts
+sharing one build directory overwrite each other's builds.
+
+**The menu ROM is not built by `build.sh`.** The Atari side (the menu, the
+disk trap, the video player) is 6502 assembly in `source/Atari Boot ROM/`;
+the firmware includes it as `rom.h` and `vplayer.h`. After any change to
+the assembly, and after every merge (never merge `rom.h` by hand):
+
+    MADS=/path/to/mads python tools/mkrom.py          # writes build/rom/A8PicoCart.rom, rom.h, vplayer.h
+    MADS=/path/to/mads python tools/mkrom.py --check  # compares only
+
+The firmware embeds the build date, so two builds of the same commit on
+different days differ by one byte.
+
+## Tests
+
+Run all of these before a build goes on hardware. None of them can prove
+bus timing on a real machine (Altirra has no bus timing, and rp2040js isn't
+cycle-exact): changes to the bus loops or the reset path are tested on real
+hardware, one change at a time. A test must check the behaviour, not just
+that the commands ran, and each suite has controls that must fail.
+
+| Suite | Runs on | What it checks |
+|---|---|---|
+| `tests/run_tests.sh` | Linux/WSL, gcc | host unit tests of the firmware's portable parts: bus timing maths, the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), and more. `SLED_TESTS=1` adds the reset sled's 8000-case test |
+| `tests/xl_identity.sh` | Linux/WSL | every XL/XE bus loop compiles to the same instructions as upstream's (builds upstream once) |
+| `tests/ram_only.sh` | Linux/WSL | code that runs with the flash off calls and reads no flash |
+| `tests/sim/run_all.sh` | Node 18+ | the real UF2 in rp2040js against simulated XL/XE and 400/800 buses, and on USB; controls that must fail |
+| `tests/altirra/run_all.py` | Windows, Altirra 4.40 | the menu and the disk trap's 6502 code with the real OS ROMs and a model of the cart |
+| `tests/altirra/survey.py --atrs DIR` | Windows, Altirra | a folder of disk images through the trap and from a plain drive |
+| `python -m unittest discover -s tools/a8video/tests` | Python | the video converter |
+
+The Altirra tests need your own OS ROM dumps in `tests/altirra/roms/` (see
+its README for the CRCs) and environment variables:
+
+    ALTIRRA=C:\path\to\Altirra64.exe MADS=C:\path\to\mads.exe \
+        python tests/altirra/run_all.py --rom build/rom/A8PicoCart.rom --osdir tests/altirra/roms --out <new folder>
+
+Start every Altirra run in a new `--out` folder (old flag files end runs at
+once). `tests/sim/run_all.sh` compares with an upstream build in
+`build/baseline/` for its controls.
+
+## Flash and diagnose
+
+- **Flash:** hold BOOTSEL while plugging the Pico into USB (or, with the cart
+  on USB, eject its drive and send `B` over its USB serial port). Copy the
+  UF2 to the `RPI-RP2` drive; the cart comes back as the `A8-PICOCART`
+  drive. Eject it before unplugging.
+- **USB serial** (any terminal, any baud rate): `?` prints the boot
+  diagnostics and the flash chip's ID; `F` runs a flash read test; `M` and
+  `S` run the flash read measurement for big carts; `B` reboots into the
+  bootloader.
+- **On the Atari:** `?` in the menu (not shown on screen) shows the bus
+  timing banner and the bus scan's map.
+- Never have the cart plugged into USB and an Atari at the same time.
+
+## Conventions
+
+- Commits are small, one change each, with the reasoning in the message.
+- Credit the work a feature is based on (see the README's Credits); copy no
+  code under an incompatible licence.
+- Test images, OS ROMs and copyrighted media stay out of git.

@@ -98,9 +98,12 @@
 > [CITATION.cff](CITATION.cff); sources:
 > [docs/400-800-PORT.md#references](docs/400-800-PORT.md#references).
 >
-> **Building.** `./build.sh` (Linux/WSL) with Pico SDK 1.5.1, CMake and the
-> Arm GNU toolchain; tests: `tests/run_tests.sh` and `tests/sim/run_all.sh`
-> (and, with Altirra and the 400/800 OS ROMs, `tests/altirra/run_all.py`).
+> **Development and tests.** The development environment (Pico SDK 1.5.1,
+> CMake, the Arm GNU toolchain, MADS, Node, Altirra), how to build the
+> firmware and the menu ROM, every test suite and how to run it, and how to
+> flash and diagnose a cart: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+> What each test checks: [tests/README.md](tests/README.md). The full
+> attribution list is under [Credits](#credits) below.
 
 ## A8PicoCart (UnoCart on a Raspberry Pi Pico clone)
 
@@ -184,4 +187,13 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * Altirra LLE OS used with permision from Avery Lee (phaeron at atariage)
 * A8PicoCart Fu 9000 (this fork: Atari 400/800 support, disk drives, printer, tests, docs) by grimmaceil, developed with Claude (Anthropic)
 * Carts over 128K from flash (in progress): the method follows ziggystar12's flash-served carts in ascrnet's fork (https://github.com/ascrnet/A8PicoCart, PR #1), reimplemented from its description (that code is GPL-3.0; none of it is copied)
+
+**Attribution list** (this fork; the full list with sources is in [docs/400-800-PORT.md](docs/400-800-PORT.md#credits)):
+
+* Firmware libraries: [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) 1.5.1 (BSD-3-Clause), [TinyUSB](https://github.com/hathach/tinyusb) (MIT), [FatFs](http://elm-chan.org/fsw/ff/) R0.15 by ChaN (FatFs licence, BSD-style)
+* Tools: [MADS](https://github.com/tebe6502/Mad-Assembler) by Tomasz Biela (the 6502 code), [Altirra](https://www.virtualdub.org/altirra.html) by Avery Lee (test emulator), Arm GNU Toolchain, CMake
+* Test-only: [rp2040js](https://github.com/wokwi/rp2040js) by Uri Shaked / Wokwi (MIT, installed by npm); the RP2040 bootrom data (Raspberry Pi, BSD-3-Clause, downloaded at test time)
+* References (behaviour only, no code): Altirra Hardware Reference Manual (Avery Lee); the atari800 emulator's and the MiSTer Atari 800 core's cartridge notes; the Atari 400/800 Service Manual and Field Service Manual; Peter Dell's (WUDSN) Atari 800 notes
+* Test cartridges used on hardware (not in the repo): WUDSN's The!Cart Studio unit tests (Peter Dell), menu4car (GienekP), Time Wizard Deluxe (Krzysztof "Amarok" Piotrowski, Adam Gilmore), Space Harrier (Chris Hutt)
+* Video converter: its sound clean-up comes from the atari-diag-cassettes project's `tools/mkhello.py` (MIT, grimmaceil)
 
