@@ -56,7 +56,8 @@ bool drive_list_is_image(const char *path)
 	char c = path[len - 5];
 	if (c == '/' || c == '\\')
 		return false;
-	return same_nocase(path + len - 3, "ATR") || same_nocase(path + len - 3, "XFD");
+	return same_nocase(path + len - 3, "ATR") || same_nocase(path + len - 3, "XFD")
+		|| same_nocase(path + len - 3, "ATX");	// (as atari_cart.c's is_disk_file; a tape, .CAS, is no drive)
 }
 
 int drive_list_find(const drive_list_t *list, const char *path)
