@@ -28,12 +28,31 @@ firmware's `atr_sum6502()`; the table is version 2 (its 6-byte header and
 the trap's two operands the firmware patches, `pdrv` `CMP #1` and `pprn`
 `CMP #$40`; version 1, or an operand in the registers or the work area, is
 refused). Of `atr_dev.c` (`test_atr_dev.c`), the ATR mode's drive list and
-printer: which device is which drive for 1-4 drives; the disk swap key
-(SELECT held at a D1: command after one without it rotates the list once;
+printer: which device is which drive for 1-4 disks, and for 5-10 (four
+drives, D5: and up nobody's); the disk swap key
+(SELECT held at a D1: command after one without it puts the list's next
+disk in D1:, once;
 held longer, other keys, other devices' commands, AW_GO = 0 and a single
-drive change nothing; n swaps come back to the start); and, through
-`atr_sio_command`, that each disk answers only for the drive it is in and
-keeps its geometry and write protection when swapped. Auto-flip
+disk change nothing; n swaps come back to the start; D2:-D4: keep their
+disks: in every check of D1:'s disk the other three drives must have the
+list's disks 2-4); and, through
+`atr_sio_command`, that a disk answers for D1: when it's there, keeps its
+geometry and write protection, and that D2: reads what D1: wrote when both
+have one disk. **The ten-disk list** (`test_many`), each with 1, 2, 4, 5
+and 10 disks: SELECT takes D1: through every disk in the list's order and
+from the last to the first, while D1:-D4: answer with their disks' own
+bytes and D5:-D8: don't answer; the DOS 2 search does, each disk with its
+own directory end, looked up once per disk (ten kept); the retry rule
+does; the empty sector goes on to the first disk after D1:'s that has data
+(with ten: 8 on and round, 9 on, 1 on from the tenth to the first, past
+two empty disks, never back to an earlier one or to a disk the list
+doesn't have, and with data on none each disk is looked at once); and a
+save disk in D2: stays through 40 mixed steps of all four. Its controls
+(`atr_dev_controls.sh`, run by `run_tests.sh`): the test must fail for six
+wrong drive lists, each `atr_dev.c` with one line changed (D1: round the
+four drives only, D2: moving too, the empty sector's search from disk 2
+or over the drives only, directory ends kept for four disks, a single disk
+that swaps). Auto-flip
 (`atr_drives_search`, on disks kept in memory, the clock passed in): where
 a DOS 2 directory ends on SD, ED and DD images with 0-64 files, and what
 isn't one (the VTOC's bytes, an entry's flag, 512-byte sectors, too few
@@ -74,12 +93,24 @@ from the stack page and no read of the cartridge after it (the test swaps
 the menu's ROM in at that write, as the firmware does); ROMs without the
 sled's code, with another version of it or with vectors the OS wouldn't call
 are refused.
-And of `menu_names.c` (`test_menu_names.c`): the menu's names in 31
-characters (longer ones shortened in the middle, the extension kept), the
-whole name cut to the $D5xx window's room, and the drive list behind the
-menu's `>` and `<` (disk images only, no duplicates, four at most).
+And of `menu_names.c` (`test_menu_names.c`): the menu's names in 34
+characters (longer ones shortened in the middle, the extension kept; 31
+after "Starting "), the
+whole name cut to the $D5xx window's room, the margin's place after the
+name ($D526), and the drive list behind the
+menu's `>` and `<` (disk images only, no duplicates, ten at most) with its
+tags: `D1:` to `D4:`, ` 5:` to ` 9:`, ` 0:`.
 And of `remember.c` (`test_remember.c`): Remember's record for its two flash
-sectors: its bytes and CRC, every kind of item; what isn't a record (each
+sectors: its bytes and CRC (version 2: 2836 bytes, ten paths), every kind
+of item, a list of ten disks with every path as long as a path can be;
+**records of version 1** (1300 bytes, four paths, as the firmware before
+the ten-disk list wrote them; made by hand in the test): they read as the
+list they are, with every drive count and switch; they stay when the state
+is the same (no erase for the new layout) and a change is written as
+version 2 to the other sector with the next number; the newer of an old
+and a new record wins either way; the button strikes them out; what isn't
+one (five drives, the other version's length, any bit wrong, a write cut
+short); what isn't a record (each
 single bit wrong, a write or an erase cut short at every byte, another
 version, length or magic, a kind or drive count we don't have, a path
 without its NUL); the newer of two, through the sequence number's wrap, and
@@ -207,11 +238,12 @@ writes, and answers the menu's `$D5DF` command handshake.
   built by `run_tests.sh` with `mkflashfs.c`, from the repo's own FatFs)
 - names and drives on that file system (`fs=sim/flashfs.img drivetest`; one
   of the image's two ATRs has a name of 60 characters): the name as listed
-  and what goes left of it (GET_DIR_ENTRY's $D522), the whole name
+  and what goes left of it (GET_DIR_ENTRY's $D526), the whole name
   (GET_LONG_NAME), ADD_DRIVE and REMOVE_DRIVE (a CAR, a duplicate and a
   missing entry refused; the list kept over READ_CUR_DIR), and
   MOUNT_ATR_400 with two drives, one, and an empty list (`num_drives` and
-  `mountedATRs`' paths, read from the firmware's RAM); the BASIC switch
+  the paths `mountedATRs`' entries point at, read from the firmware's RAM);
+  the BASIC switch
   (command $09: off at power-on, switched over with $D500 = 1, kept over
   READ_CUR_DIR); X=Boot (NO_CART answers 3, no drive mounted); and the
   printer switch (command $0C: on at power-on, switched over with $D500 =
@@ -226,6 +258,22 @@ writes, and answers the menu's `$D5DF` command handshake.
   $40 with it on, `pdrv`'s 1 (the offsets from the boot ROM's routines'
   table, checked against the two `CMP #` there). With the two values
   swapped both runs fail
+- ten disks (`fs=sim/flashfs-m.img`: eleven small disk images, built by
+  `run_tests.sh`). `rtest=tenwrite`, on both buses: Remember on, then
+  ADD_DRIVE on ten entries (each is written to flash with the list so far,
+  as a version 2 record), an eleventh refused; GET_DIR_ENTRY's tags are
+  `D1:` to `D4:`, ` 5:` to ` 9:`, ` 0:`, and none for the eleventh; RETURN
+  mounts all ten (`num_drives` 10, ten files open, each `mountedATRs` entry
+  pointing at its path); REMOVE_DRIVE takes the tenth and its tag.
+  `rtest=ten` (`reset=por`): a ten-disk record in flash is pending,
+  "Starting" has disk 1's name, RESUME and MOUNT_ATR_400 mount the ten, and
+  nothing is written; after the cart's button it must fail. **Version 1
+  records** (`v1`: the records placed are as the older firmware wrote
+  them): `rtest=disks v1` and `rtest=cart v1` start what they started,
+  `rtest=button v1` strikes them out, and `rtest=oldrec v1`: an old
+  two-drive record reads, nothing is written until a drive is removed, and
+  that goes to the other sector as version 2 with the old record left
+  alone (without `v1` it must fail)
 - Remember (`fs=sim/flashfs.img rtest=NAME`, the names in `bus_sim.mjs`):
   a record placed in the flash image at $0FE000/$0FF000 before the firmware
   starts. After a power-on (`reset=por`) REMEMBER ($0A) must say "pending"
@@ -445,10 +493,31 @@ again after a warm start:
   command) and has a file name long enough for its whole form to go over
   the map in the window. The screen is saved before `?`, after it and
   after a second `?`: row 4 must have " Fu 9000 M.Grimm 2026 " in
-  inverse and the credit, and row 6 nothing; then the banner as the ROM had it at the menu's
-  start, and the scan's map on row 6; then as at first. The logo, the
-  list's header, the switch line (row 22) and the help line
+  inverse and the credit, and row 5 nothing; then the banner as the ROM had it at the menu's
+  start, and the scan's map on row 5; then as at first. The logo, the
+  list (rows 6-21: the file's name on row 6), the switch line (row 22) and the help line
   must not change, and RETURN must then boot the disk;
+- the list ("menu list 16 rows ten disks", on an 800; the model's directory
+  has 20 files, the first with a name of 34 characters). Keys go in one at
+  a time, each when the menu is where the last should have left it, and
+  thirteen screens are saved with the cursor's player/missile data: `>` on
+  ten entries (tags `D1:` to `D4:`, ` 5:` to ` 9:`, ` 0:` in inverse left of
+  rows 6-15, the names from column 4, the long one in columns 4-37), `>` on
+  an eleventh (not taken); down to the page's sixteenth row (21), on to the
+  second page (entries 17-20 on rows 6-9, the rest blank), to its end, and
+  back up to the first page with the highlight on row 21; `<` (the tenth
+  disk's tag goes); `?` (the scan's map on row 5, the list as it was) and
+  `?` again; ESC, a letter and RETURN: the search box on rows 8-10, then
+  the search's list with "[Search results]" in inverse on row 5 and no rest
+  of the box; `?` there (the map, then the search line again); B: the
+  directory, row 5 blank. In each screen rows 0-4, 22 and 23 must be the
+  logo, the title, the switch line and the help line, and the cursor must
+  be four scan lines of players 0-3 and missile 0 on the highlighted row
+  and nothing else. The model's menu must have had 11 ADD_DRIVE, 1
+  REMOVE_DRIVE and 1 SEARCH. **Its control:** the same with a copy of the
+  ROM that reads the tags from $D522, where they were: it must fail. (That
+  the bar reaches column 37 on the screen was looked at once in a picture:
+  the missile's position and width are write-only registers.);
 - the menu's fixed rows, in every run that saves a screen
   (`run_altirra.fixed_rows`): row 0 is the logo's first line and nothing
   else, row 22 the switch line, ` Option=BASIC   P=PRINTER   R=REMEMBER  `,
@@ -474,6 +543,24 @@ again after a warm start:
   and D1: and D2: still come through the trap, with no D1: frame at SIO's
   exit. Altirra has no printer on its bus here, so this shows where P:
   goes, not that a printer prints: that needs the real thing;
+- the quick test disks for the drive list ("test disks", on an 800 and an
+  800XL; `tests/mkdisktest.py` and `disktest.asm`, which are also what the
+  user runs on the real machines: `python tests/mkdisktest.py DIR --count
+  N` writes `DTnn-01.ATR` ... for a set of N = 2-10; 18 sectors each, no
+  DOS, never in git). A disk shows in GRAPHICS 2 which disk D1: has
+  (`D1: DISK 03 OF 10`) and which D2:-D4: have, from a marker sector read
+  through SIOV, `NO DRIVE` for a drive that doesn't answer, and reads again
+  at any key (each time a filler sector first, another one each time, so
+  that auto-flip never takes a key for a retry: `test_atr_dev` has that
+  read pattern too). The model has a list of five, ten or three of them
+  (`multi=`: one image, the disk's number put into the marker as the
+  drive's disk says), and the trap reads a RAM byte for CONSOL: for each
+  disk of the list a key with SELECT up (D1: as it was), then one with
+  SELECT held (the next disk, disk 1 after the last), and one more held
+  (no second swap). At every read the disk's results and its screen must
+  say D1:'s disk, D2:-D4: disks 2-4 (with three: D4: `NO DRIVE`, through
+  the real SIO bus), and the count; the trap passes min(disks, 4) drives
+  on. The control: a list of nine with the set of ten must fail;
 - from the menu with two files ("menu two drives", on an 800): `>` on the
   second (the test disk), `>` on the first (a data disk) and RETURN on the
   first; on the way `+` must do nothing, `-` move the highlight up, and `<`
@@ -481,7 +568,10 @@ again after a warm start:
   (`mount_drives`, `atr400_run`): the model's menu directory is its images,
   and its ATR mode has the list's drives in the list's order, so the test
   disk must boot as D1:, find the data disk in D2:, and the trap pass two
-  drives on (`pdrv` = 2);
+  drives on (`pdrv` = 2). (The model has two images: its swap key and
+  auto-flip give D1: the other one, and D2: keeps the list's second, as
+  the firmware does; lists of more than two are the firmware's own tests',
+  above.);
 - with BASIC switched on (the cart's switch: the model starts with it on,
   or, in the "menu ... BASIC on" runs, OPTION is tapped in the menu, with a
   copy of the ROM whose menu reads a RAM byte for CONSOL; "BASIC" must then
