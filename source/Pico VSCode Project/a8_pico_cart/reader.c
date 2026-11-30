@@ -231,6 +231,16 @@ bool rdr_move(rdr_t *r, int dir, uint8_t row[RDR_COLS], uint8_t status[RDR_COLS]
 	return true;
 }
 
+uint32_t rdr_jump(rdr_t *r, int lines)
+{
+	uint8_t row[RDR_COLS], status[RDR_COLS];
+	int dir = lines < 0 ? -1 : 1;
+	uint32_t n = 0;
+	for (uint32_t todo = (uint32_t)(lines < 0 ? -lines : lines); todo && rdr_move(r, dir, row, status); todo--)
+		n++;
+	return n;
+}
+
 void rdr_scroll(uint8_t *page, int dir, const uint8_t row[RDR_COLS], const uint8_t status[RDR_COLS])
 {
 	if (dir > 0) {

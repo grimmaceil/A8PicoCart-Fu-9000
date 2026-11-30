@@ -555,6 +555,80 @@ static void test_moves(void)
 	}
 }
 
+// several lines at once (a page is RDR_TEXT_ROWS): as far as there are
+// lines, never past either end, the page then as a fresh draw gives it
+static void test_jumps(void)
+{
+	static uint8_t page[RDR_PAGE_SIZE];
+	uint8_t row[RDR_COLS], status[RDR_COLS];
+	char s[RDR_COLS + 1];
+	uint32_t size;
+	cases++;
+	seed = 4242;
+	uint8_t *d = make_file(400, false, 0, &size);
+	ref_wrap(d, size, false);
+	open_mem(d, size, 20000, "PAGES.TXT");
+	uint32_t top = 0, last_top = ref_n - RDR_TEXT_ROWS;
+	CHECK(rdr_jump(&rd, -RDR_TEXT_ROWS) == 0 && rd.top == 0, "a page back from the top");
+	// pages on to the end: whole pages, then what is left, then nothing
+	bool ok = true;
+	for (int step = 0; ok && step < 1000; step++) {
+		uint32_t want = last_top - top < RDR_TEXT_ROWS ? last_top - top : RDR_TEXT_ROWS;
+		uint32_t got = rdr_jump(&rd, RDR_TEXT_ROWS);
+		CHECK(got == want, "a page on from line %u of %u moved %u lines, want %u", (unsigned)top, (unsigned)last_top, (unsigned)got, (unsigned)want);
+		top += got;
+		rdr_draw(&rd, page);
+		ok = got == want && page_is(page, top, "pages on", step);
+		if (!got)
+			break;
+	}
+	status_text(page + RDR_TEXT_ROWS * RDR_COLS, s);
+	CHECK(top == last_top && strncmp(s + 26, " 100% Esc=Back", 14) == 0, "pages on end at line %u of %u: \"%s\"", (unsigned)top, (unsigned)last_top, s);
+	// ... and back to the top the same way
+	for (int step = 0; ok && step < 1000; step++) {
+		uint32_t want = top < RDR_TEXT_ROWS ? top : RDR_TEXT_ROWS;
+		uint32_t got = rdr_jump(&rd, -RDR_TEXT_ROWS);
+		CHECK(got == want, "a page back from line %u moved %u lines, want %u", (unsigned)top, (unsigned)got, (unsigned)want);
+		top -= got;
+		rdr_draw(&rd, page);
+		ok = got == want && page_is(page, top, "pages back", step);
+		if (!got)
+			break;
+	}
+	CHECK(top == 0, "pages back end at line %u", (unsigned)top);
+	// pages and lines mixed, at random: the page kept by rdr_scroll for the
+	// lines and drawn again for the pages, as the firmware does
+	rdr_draw(&rd, page);
+	for (int step = 0; ok && step < 4000; step++) {
+		int r = rnd() % 8;
+		if (r < 2) {
+			int lines = r ? RDR_TEXT_ROWS : -RDR_TEXT_ROWS;
+			uint32_t room = lines > 0 ? last_top - top : top;
+			uint32_t want = room < RDR_TEXT_ROWS ? room : RDR_TEXT_ROWS;
+			uint32_t got = rdr_jump(&rd, lines);
+			if (got != want) {
+				CHECK(0, "step %d: a page %s from line %u moved %u lines, want %u", step, lines > 0 ? "on" : "back", (unsigned)top, (unsigned)got, (unsigned)want);
+				break;
+			}
+			top = lines > 0 ? top + got : top - got;
+			if (got)
+				rdr_draw(&rd, page);
+		}
+		else {
+			int dir = r & 1 ? 1 : -1;
+			if (rdr_move(&rd, dir, row, status)) {
+				rdr_scroll(page, dir, row, status);
+				top += dir;
+			}
+		}
+		ok = page_is(page, top, "pages and lines", step);
+	}
+	free(d);
+	// a file shorter than a page: no page to go to
+	open_mem("a\nb\nc\n", 6, 16, "S.TXT");
+	CHECK(rdr_jump(&rd, RDR_TEXT_ROWS) == 0 && rdr_jump(&rd, -RDR_TEXT_ROWS) == 0 && rd.top == 0, "pages in a file of three lines");
+}
+
 static void test_short_files(void)
 {
 	static uint8_t page[RDR_PAGE_SIZE];
@@ -820,6 +894,7 @@ int main(int argc, char **argv)
 	test_wrap();
 	test_against_reference();
 	test_moves();
+	test_jumps();
 	test_short_files();
 	test_status();
 	test_index_limit();

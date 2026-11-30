@@ -26,6 +26,9 @@
  * the row is wrapped: at its last blank or tab in the row if it has one
  * (which then isn't shown), else after RDR_COLS characters.
  *
+ * Moves are by a line, or by several at once (a page is RDR_TEXT_ROWS):
+ * never past the file's last line on the last row, nor above its first.
+ *
  * The status row, in inverse: a blank, the name (17 characters), "L" and
  * the first row's line number (6 digits), how far the last row is through
  * the file in percent, " Esc=Back". In the percent's place: "MAX" at the
@@ -88,6 +91,11 @@ void rdr_draw(rdr_t *r, uint8_t *page);
 // changed, if there is no such line: the file's last line is on the page
 // (or the last the index can keep track of), or its first is on top.
 bool rdr_move(rdr_t *r, int dir, uint8_t row[RDR_COLS], uint8_t status[RDR_COLS]);
+
+// Up to `lines` lines down (lines > 0) or up (< 0), as far as rdr_move
+// goes: the lines moved (0: none, nothing changed). For a move of more
+// than a line: the caller then draws the whole page (rdr_draw).
+uint32_t rdr_jump(rdr_t *r, int lines);
 
 // ... and the page changed for it: the text rows moved by one, row in, the
 // status row replaced. Memory only (what's done in the vertical blank).

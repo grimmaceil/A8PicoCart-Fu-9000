@@ -1035,15 +1035,17 @@ reset	lda #0
  ROM as it serves it (the firmware's copy; here there is only 'TXT1', by
  which the firmware knows that this ROM has a reader), and changes it after
  ANTIC's last screen fetch of a frame. Here the screen is pointed at the
- page, and then only the keys are read: cursor up and down (- and =, with
- or without CTRL, as in the list) or the stick move one line, ESC or fire
- leave.
+ page, and then only the keys are read: - and = (with or without CTRL: the
+ Atari's cursor up and down) or the stick up and down move one line; + and
+ * (with or without CTRL: cursor left and right) or the stick left and
+ right move a page back and on; ESC or fire leave.
  The screen: the address in the OS's display list (GRAPHICS 0: three
  blank-line instructions, then $42 and the screen's address, bytes 4 and 5)
  is changed to the page, in the vertical blank; the list itself stays the
  OS's, in RAM, and so does the menu's screen, which is back as it was when
  the address is put back (SAVMSC, sm_ptr).
- A move is one write, of the lines to go down (1, or $FF: one up), to
+ A move is one write, of the lines to go down (1, or $FF: one up; a page
+ is READER_LINES of them, or as many up), to
  $D5E0, made from RAM (ReaderMoveCode, copied to page 6): the 6502 is in
  RAM and on the stack for the next cycles, so the cartridge has time for
  its work after the write before it must answer again (as the video
@@ -1053,6 +1055,7 @@ reset	lda #0
  in RAM): the cartridge's first core takes over again while the menu waits.
 */
 READER_PAGE = $B400
+READER_LINES = 23			; a page: the rows of text on the screen
 
 .proc	reader
 	jsr hide_pmg_cursor
@@ -1078,16 +1081,32 @@ loop	jsr wait_for_vsync
 	beq down
 	cmp #'='
 	beq down
+	cmp #$1F ; cur right: a page on
+	beq pgdn
+	cmp #'*'
+	beq pgdn
+	cmp #$1E ; cur left: a page back
+	beq pgup
+	cmp #'+'
+	beq pgup
 stick	jsr read_joystick
 	lda trigger_pressed
 	bne leave
-	lda stick_input
+	lda stick_input		; bit 0 up, 1 down, 2 left, 3 right
 	lsr
 	bcs up
 	lsr
+	bcs down
+	lsr
+	bcs pgup
+	lsr
 	bcc loop
-down	lda #1
+pgdn	lda #READER_LINES
 	.byte $2C		; (bit abs: skips the next instruction)
+pgup	lda #[256-READER_LINES]
+	.byte $2C
+down	lda #1
+	.byte $2C
 up	lda #$FF
 	jsr reader_move
 	jmp loop

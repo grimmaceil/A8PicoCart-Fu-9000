@@ -6,7 +6,7 @@ What is tested here is the 6502's side, the menu ROM's `reader`, against the
 real OS ROMs: RETURN on a .TXT file opens it (OPEN_ITEM answers 7), the
 screen is pointed at the page in the cartridge's window ($B400: the address
 in the OS's own display list), the keys send the moves ($D5E0: 1 a line down,
-$FF a line up) from RAM and nothing else does, ESC leaves with READER_CLOSE
+$FF a line up, 23 a page on, $E9 a page back) from RAM and nothing else does, ESC leaves with READER_CLOSE
 and the menu is as it was, to the byte; RETURN opens it again; and RESET
 while it is open ends in the menu. The stick and the trigger are tested with
 a copy of the ROM whose menu reads two RAM bytes for them (Altirra's own
@@ -32,6 +32,7 @@ STICK_BYTE = 0x06FC	# joystick_rom: the menu's STICK0 ...
 TRIG_BYTE = 0x06FD	# ... and TRIG0
 ROWS, COLS, LINES = 23, 40, 60
 KEY_RETURN, KEY_ESC, KEY_DOWN, KEY_UP, KEY_CTRL_DOWN, KEY_CTRL_UP, KEY_X, KEY_SPACE = 0x0C, 0x1C, 0x0F, 0x0E, 0x8F, 0x8E, 0x16, 0x21
+KEY_STAR, KEY_PLUS, KEY_CTRL_STAR, KEY_CTRL_PLUS = 0x07, 0x06, 0x87, 0x86	# * and + (CTRL: cursor right and left): a page on, a page back
 NAME = 'README.TXT'
 
 
@@ -142,7 +143,14 @@ def run_case(rom, labels, osrom, ostype, d, atr, menu_names, kind, early_answer=
         step(loop, page('p1') + stick(0x0E) + 'r @t1 @frame; ', ' and @frame>=@t1+12')	# ... and up, for 4 frames
         step(loop, stick(0x0F), ' and @frame>=@t1+4')
         step(loop, 'r @t1 @frame; ')
-        step(loop, page('p2') + trig(0), ' and @frame>=@t1+12')	# the trigger: leave
+        # right for 4 frames: a page on; left for 4: a page back
+        step(loop, page('p2') + stick(0x07) + 'r @t1 @frame; ', ' and @frame>=@t1+12')
+        step(loop, stick(0x0F), ' and @frame>=@t1+4')
+        step(loop, 'r @t1 @frame; ')
+        step(loop, page('p3') + stick(0x0B) + 'r @t1 @frame; ', ' and @frame>=@t1+12')
+        step(loop, stick(0x0F), ' and @frame>=@t1+4')
+        step(loop, 'r @t1 @frame; ')
+        step(loop, page('p4') + trig(0), ' and @frame>=@t1+12')	# the trigger: leave
         want_close.append(0x0D)
         step(main, shot('m1') + trig(1))
         step(main, '')
@@ -150,7 +158,11 @@ def run_case(rom, labels, osrom, ostype, d, atr, menu_names, kind, early_answer=
         step(main, shot('m0') + key(KEY_RETURN), ' and @frame>=300')
         opens += 1
         seq = [(KEY_DOWN, 1), (KEY_CTRL_DOWN, 1), (KEY_DOWN, 1), (KEY_UP, -1), (KEY_X, 0), (KEY_SPACE, 0),
-               (KEY_CTRL_UP, -1), (KEY_UP, -1), (KEY_UP, -1), (KEY_DOWN, 1)]
+               (KEY_CTRL_UP, -1), (KEY_UP, -1), (KEY_UP, -1), (KEY_DOWN, 1),
+               # a page on, twice (the second stops at the file's end), a page
+               # back, twice (the second stops at its start), and on again
+               (KEY_STAR, ROWS), (KEY_CTRL_STAR, ROWS), (KEY_PLUS, -ROWS), (KEY_CTRL_PLUS, -ROWS), (KEY_STAR, ROWS),
+               (KEY_UP, -1)]
         if kind == 'reset':
             seq = seq[:3]
         f = 'p0'
@@ -220,8 +232,13 @@ def run_case(rom, labels, osrom, ostype, d, atr, menu_names, kind, early_answer=
         downs = [m for m in r['rd_moves'] if m == 1]
         ups = [m for m in r['rd_moves'] if m == 0xFF]
         p.pop() if p and p[-1].startswith('moves written') else None
-        if not (4 <= len(downs) <= 5) or len(ups) != 1 or r['rd_moves'] != downs + ups:
-            p.append('moves from the stick: %s, want 4 or 5 down (held 30 frames) and then one up' % r['rd_moves'])
+        if not (4 <= len(downs) <= 5) or len(ups) != 1 or r['rd_moves'] != downs + ups + [ROWS, 256 - ROWS]:
+            p.append('moves from the stick: %s, want 4 or 5 down (held 30 frames), one up, a page on (right), a page back (left)'
+                     % r['rd_moves'])
+        if rd('p3.page') is not None and rd('p3.page') != page_at(text, len(downs) - 1 + ROWS):
+            p.append('p3: the page after the stick was right doesn\'t show row %d on top' % (len(downs) - 1 + ROWS))
+        if rd('p4.page') is not None and rd('p4.page') != page_at(text, len(downs) - 1):
+            p.append('p4: the page after the stick was left doesn\'t show row %d on top' % (len(downs) - 1))
         if rd('p1.page') is not None and rd('p1.page') != page_at(text, len(downs)):
             p.append('p1: the page after the stick was down doesn\'t show row %d on top' % len(downs))
         if rd('p2.page') is not None and rd('p2.page') != page_at(text, len(downs) - 1):

@@ -1962,6 +1962,7 @@ typedef struct {
 	rdr_t rdr;
 	FIL fil;
 	uint8_t row[RDR_COLS], status[RDR_COLS];
+	uint8_t next[RDR_PAGE_SIZE];	// a move of more than a line: the page worked out here, copied in the vertical blank
 } reader_state_t;
 #define RD_STATE_AT		0x10000
 #define RD_INDEX_AT		((RD_STATE_AT + sizeof(reader_state_t) + 3) & ~3u)
@@ -2001,19 +2002,29 @@ static int __attribute__((noinline)) reader_open(const char *path, const char *n
 	return 0;
 }
 
-// one line down (dir 1) or up (-1): the row that comes in and the new
-// status row worked out, before the wait for the frame's last fetch. False:
+// `lines` down (or, negative, up), before the wait for the frame's last
+// fetch. One line: the row that comes in and the new status row are worked
+// out. More (a page: the 6502 sends RDR_TEXT_ROWS): as many as there are,
+// and the whole new page is worked out, beside the one on show. False:
 // there is no such line (the file's end, or its start)
-static bool reader_move(int dir)
+static bool reader_move(int lines)
 {
-	return rdr_move(&rd_state->rdr, dir, rd_state->row, rd_state->status);
+	if (lines == 1 || lines == -1)
+		return rdr_move(&rd_state->rdr, lines, rd_state->row, rd_state->status);
+	if (!rdr_jump(&rd_state->rdr, lines))
+		return false;
+	rdr_draw(&rd_state->rdr, rd_state->next);
+	return true;
 }
 
 // ... and the page changed for it, in the vertical blank: about 1000 bytes
-// moved
-static void reader_draw(int dir)
+// moved, or copied
+static void reader_draw(int lines)
 {
-	rdr_scroll(rd_page, dir, rd_state->row, rd_state->status);
+	if (lines == 1 || lines == -1)
+		rdr_scroll(rd_page, lines, rd_state->row, rd_state->status);
+	else
+		memcpy(rd_page, rd_state->next, RD_PAGE_SIZE);
 }
 
 static void __attribute__((noinline)) reader_close(void)
@@ -2043,7 +2054,7 @@ void __ram_deferred_func(reader_core1)(void)
 
 // The menu's loop while a text file is open, in emulate_boot_rom's place:
 // core 1 serves the menu's ROM with the page in it (emulate_reader), and
-// core 0 does the 6502's moves, a line a frame: it works out the new row,
+// core 0 does the 6502's moves, a line or a page a frame: it works out the new row,
 // waits for ANTIC's last screen fetch of the frame (core 1 counts them) and
 // changes the page in the vertical blank. Returns the menu command that
 // ended it, with the window (cart_d5xx) as the 6502 left it, as
@@ -2073,7 +2084,9 @@ static int __attribute__((noinline)) reader_run(void)
 			__wfe();
 			continue;
 		}
-		int dir = want > 0 ? 1 : -1;
+		// a line a frame; or, for a page (the 6502 sends RDR_TEXT_ROWS at
+		// once), the page in one go
+		int dir = want >= RDR_TEXT_ROWS ? RDR_TEXT_ROWS : want <= -RDR_TEXT_ROWS ? -RDR_TEXT_ROWS : want > 0 ? 1 : -1;
 		if (!reader_move(dir))
 			done += want;				// the end: these moves are dropped
 		else {
