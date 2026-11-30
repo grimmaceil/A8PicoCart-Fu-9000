@@ -135,7 +135,9 @@ found through `tab[q >> 9] + q` (the start bank's never from flash; a
 table entry one sector off shows as wrong bytes); the preflight's sums
 (the same in one piece or many, one wrong bit changes the first, two
 bytes that changed places only the second); and the counters' line for
-the menu (nothing without the magic, 40 characters at most).
+the menu (`Big42 m7 s1 l2 t3 r12 b5021`: missed, stale, late, tight,
+retries, $D5xx accesses; nothing without the magic; five digits each and
+40 characters at most, the worst counters first).
 
 And the video player's (`video.c`, `inflate.c`, `vplayer.h`; see
 [the design](../docs/superpowers/specs/2026-11-29-video-player-design.md)).
@@ -304,7 +306,8 @@ writes, and answers the menu's `$D5DF` command handshake.
   fast divider). Then the menu's READ_CUR_DIR and OPEN_ITEM on the CAR, as
   RETURN does:
   - the preflight must read exactly the image's bytes that aren't kept in
-    RAM at divider 2 (139,792 of 256K; 926,720 of 1 MB), with no flash code
+    RAM at divider 2 (139,792 of 256K; 926,720 of 1 MB), four times
+    (`BIGCART_PREFLIGHT_PASSES`), with no flash code
     running meanwhile and the SSI enabled and disabled only with interrupts
     off, and leave the SSI as it was;
   - on an XL/XE bus OPEN_ITEM then answers 1 and ACTIVATE starts the
@@ -322,7 +325,18 @@ writes, and answers the menu's `$D5DF` command handshake.
     driven (the new byte must be there in time); and five stale reads: the
     address leaves the cartridge while a flash byte is being read, nothing
     may be driven, and `bigcart_stats` in the Pico's RAM must then say
-    exactly 5 stale reads and the script's number of bank switches;
+    exactly 5 stale reads, the script's number of bank switches, and no
+    missed or late byte;
+  - `bcacct`, on a bus far too late for flash bytes (`tads=260`): the
+    reads are wrong, and the run passes if the counters account for every
+    cycle whose byte was wrong or not there in time (missed + stale, less
+    the script's five, + late + tight: 243 of 243 cycles for the MegaCart,
+    218 of 218 for the Atarimax). The control `bcacct=nomiss`, the same
+    without "missed", must fail (15 of 243): a byte that comes after PHI2
+    has fallen passes the stale check and was counted nowhere before;
+  - `bcreuse`: READ_CUR_DIR between OPEN_ITEM and ACTIVATE puts the
+    directory where the cart's table was; ACTIVATE must then be refused
+    (`Ignored cmd FF`) and the flash stay at its own divider;
   - `bcbad`: OPEN_ITEM answers 4 with `Big cart: flash check failed`, the
     menu answers again at its own divider; the control, the same flash
     with the cart expected to start (`bcwant=run`), must fail;
@@ -353,7 +367,7 @@ writes, and answers the menu's `$D5DF` command handshake.
 - the engine's counters on the menu's row 6 (`scan bigstats` on an XL/XE
   bus): placed in `bigcart_stats` before the firmware starts, they must be
   the bus timing scan's map after the cart's button (`Big42 s1 r22 l3 t4
-  b55`), and after a power-on the map must be the usual `XL/XE: PHI2
+  b55` as first built; now `Big42 m6 s1 l3 t4 r22 b55`), and after a power-on the map must be the usual `XL/XE: PHI2
   timing, no scan`
 - the 800's slower CCTL decode (`cctl=ns`) and an Atari clock that starts
   late or settles (`clockstart=ms`, `wobble=ms`), or never starts
@@ -387,7 +401,7 @@ takes `tads=` (address settle, ns), `td=` (RASTIME low, ns), `period=`,
 `setup=` (when data must be on the bus), `cctl=`, `clockstart=`, `wobble=`,
 `readyby=`, `rd5by=`, `readyonly`, `reset=`, `badcmd`, `prnkeep=`, `activate=`, `maxms=` (simulated time limit), `rom=`
 (another `rom.h`), `fs=`, `dirtest=`, `engine=NAME[:arg]` and `fn=`, and for
-big carts `bigcart=`, `bcbad`, `bchot`, `bcwant=`, `bigstats`, `s5clean` and
+big carts `bigcart=`, `bcbad`, `bchot`, `bcwant=`, `bcacct`, `bcreuse`, `bigstats`, `s5clean` and
 `settle=`, to probe margins and reproduce problems.
 
 What the simulation can't do: rp2040js isn't cycle-exact and models no

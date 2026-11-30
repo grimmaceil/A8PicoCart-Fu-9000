@@ -130,7 +130,8 @@ In `load_file`, so its error reaches the menu as any load error does
    bytes in order (`s1 += b; s2 += s1`, 32 bits each: any single wrong
    byte changes `s1`, a swap changes `s2`). The CAR header's checksum
    isn't trusted (an image with a wrong one still runs today).
-2. From RAM, interrupts off: BAUDR 2 and RX delay 2, then **every payload
+2. Four passes (`BIGCART_PREFLIGHT_PASSES`; one as first built), each from
+   RAM, interrupts off: BAUDR 2 and RX delay 2, then **every payload
    byte read as the engine reads it**, through the table (so the table,
    the hot copies and the flash at 125 MHz are all checked), and the same
    two sums. Then the normal setup again, and a few words of the firmware
@@ -138,7 +139,7 @@ In `load_file`, so its error reaches the menu as any load error does
    continuous read mode) the flash is set up again through the boot ROM
    and boot2, as the SDK does after a flash write and as `fm_leave` does.
 3. Sums differ: `Big cart: flash check failed`, no launch, the menu goes
-   on (at divider 4). About 0.25 s for 1 MB; the menu's re-sent command is
+   on (at divider 4). About 0.25 s a pass for 1 MB; the menu's re-sent command is
    told by its sequence number, as for Remember's writes.
 
 ### The engine
@@ -168,13 +169,18 @@ between the samples is these instructions and no others.
    byte is stale: **dropped, never driven** (counted: `stale`), and the
    new sample is looked at as a new cycle.
 6. The byte to GPIO_OUT (with the RD4/RD5 bits as they are), D0-D7 to
-   outputs.
+   outputs. Then, off the path: **PHI2 high at sample 2 and low at sample
+   3** means it fell while the byte was read; the address still holds, so
+   the stale check passed, but the 6502 has already taken something else
+   (counted: `missed`). Found by the review of `d275cf8`, which had no
+   counter for it.
 7. **Hold:** poll (7 cycles a round) until the address or a select
    changes, then D0-D7 to inputs, and the next sample is taken at once as
    a new sample 1 (sample 2 will tell whether it had settled). The first
    three polls also look at PHI2: a byte that went out with PHI2 high (at
-   sample 3) and finds it low at the first poll, 2 cycles on, is counted
-   `late`; at the second or third poll (32 and 64 ns on), `tight`.
+   sample 3) and finds it low at the first poll, 5 cycles on, is counted
+   `late`; at the second or third poll (9 cycles each: 36 and 72 ns
+   later), `tight`.
 
 As built, two things differ from the first plan. The hold loop no longer
 counts PHI2 in every round (that made it 11 cycles, and its length is what
@@ -210,12 +216,16 @@ Then the engine waits for PHI2 low before polling again: a switch is
 complete well before the next cycle's S5 (the simulation's "bank switch
 followed at once by a read").
 
-**The counters** live in registers and are written to RAM at each CCTL
-access and each stale read (never on the read path): `bigcart_stats`, in
-RAM that start-up leaves alone (as `printer_kept`). After the cart's
+**The counters** are in RAM, each counted where it happens
+(`bigcart_stats`, in RAM that start-up leaves alone, as `printer_kept`):
+missed, late and tight after the byte is driven, stale and retry where
+the read is lost or starts again anyway; nothing is counted between
+sample 1 and the drive of a read that goes through. (As first built,
+late, tight and retry lived in registers and reached RAM only at a $D5xx
+access, so a crash inside a flash bank lost them: the review's finding.) After the cart's
 button the menu's `?` shows them on row 6 in place of "XL/XE: PHI2 timing,
-no scan": `Big42 s0 r12 l0 t3 b5021` (the CAR type; stale, retries, late,
-tight, $D5xx accesses; each stops at its top). A power-on forgets them. USB can't show them: unplugging the cart
+no scan": `Big42 m0 s0 l0 t3 r12 b5021` (the CAR type; missed, stale,
+late, tight, retries, $D5xx accesses; each stops at its top). A power-on forgets them. USB can't show them: unplugging the cart
 loses RAM.
 
 ### What the 6502 sees
@@ -283,7 +293,7 @@ Each is one line to change.
   Driving first and letting the hold's first poll take it off again would
   put a flash byte on the bus 5 cycles (20 ns) sooner, at the price of a
   wrong byte on the bus for ~30 ns in a cycle that was stale anyway.
-- **The preflight reads the image once** (about 0.3 s for 1 MB) and
+- **The preflight reads the image four times** (about 1 s for 1 MB) and
   compares with the file as FatFs read it, not with the CAR header's
   checksum.
 - **Headerless files over 128K stay refused.**
