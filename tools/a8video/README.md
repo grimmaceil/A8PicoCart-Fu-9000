@@ -21,8 +21,10 @@ file: `a8v.py`.
   found on PATH, in `$A8V_FFMPEG` or in winget's install
   (`winget install Gyan.FFmpeg`). Without it the video is silent.
 
-Needs Python 3 with numpy and opencv-python. The 8.4 s Rick clip takes
-about 4 minutes and makes 747 KB (615 KB of picture, 132 KB of sound).
+Needs Python 3 with numpy and opencv-python. The 8.4 s Rick clip (25
+fps) takes about 4 minutes and makes 747 KB (615 KB of picture, 132 KB of
+sound); a 27.7 s clip at 30 fps (every frame a picture: 832) takes 20
+minutes and makes 1,558 KB: 1-1.5 s a picture.
 Black bars are cropped; the picture keeps its shape inside the 4:3 screen.
 
 The sound clean-up comes from atari-diag-cassettes' `tools/mkhello.py`

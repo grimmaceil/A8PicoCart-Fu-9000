@@ -304,10 +304,10 @@ this PC); names not fixed above.
 
 ## Open, for the user
 
-- Installing ffmpeg (needed to read the clip's sound).
 - Exporting Altirra's NTSC palette (Configure System > ... > Adjust
   Colors > Export) for truer colours than the model.
-- Merge order with `printer-keys` (both change the menu).
+- (Done: ffmpeg is installed with winget, and the converter finds it;
+  `video` was merged into main after `printer-keys`, on 2026-11-29.)
 
 ## As built (a70e0fe, 2026-11-29)
 
@@ -349,6 +349,20 @@ What changed from the design above, all found on the user's 800 and 800XL:
   free before the cartridge header).
 - **Sound:** 8-bit samples in the file, 61 levels heard (four 4-bit voices
   added; POKEY's sum isn't quite linear).
-- **Not done yet:** host tests (`tests/`), the Altirra model, PAL, the
-  review's two experiments (core voltage for 250 MHz; video samples ~6
-  cycles later than the scan measured).
+- **Tests** (`afa28bc`, `1eb48c9`; see `tests/README.md`): in
+  `tests/run_tests.sh`, the inflater against zlib's streams and hand-made
+  bad ones, `video.c` against a made-up clip (`tests/video/mkclip.py`,
+  written by the converter's `a8v.py`), and the player on a simulated
+  Atari (`tests/video/vsim.c`: the real 6502 player, ANTIC's display list
+  read from the cart, every line's bytes, PRIOR, COLBK and sound level
+  checked against the clip, slips at any line mended within a frame, every
+  key); the converter's `unittest`s in `tools/a8video/tests`. Each was
+  checked by breaking the code it tests. They found one bug: the
+  converter's `--end` took the frame that starts at the end.
+- **Clips played:** Rick (25 fps, 8.4 s, 747 KB) and a 30 fps clip
+  (27.7 s, 832 pictures, 1,558 KB): a new picture every two fields (once
+  a loop every field), decoded in time on the Pico.
+- **Not done yet:** the bus simulation of `emulate_video` and the Altirra
+  model (planned under Testing above), PAL, the review's two experiments
+  (core voltage for 250 MHz; video samples ~6 cycles later than the scan
+  measured).
