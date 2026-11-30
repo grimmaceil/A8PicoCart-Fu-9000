@@ -246,7 +246,9 @@ writes, and answers the menu's `$D5DF` command handshake.
     and read straight back and `AW_GO` followed at once by a RAM read, the
     boot ROM and the 400/800's BASIC image (`AW_SHOW` 1 and 2: its writes
     change nothing) shown and hidden (`nobasic`, no image: must fail). The
-    loops without bank 3 fail the same scripts;
+    loops without bank 3 fail the same scripts. Also at the user's 800's
+    timing (`td=148 delay=49|53|57`), where the trap's read after its
+    `AW_GO` write came too late on 54a2e4f (`lead` shows why);
   - end to end (`b3launch=on|off`, with `fs=`): scan, probe, key K's
     command, the directory, RETURN on the XEX, ACTIVATE: on a 32K machine
     with the switch on the cart is the RAM (written, read back, at the
@@ -370,7 +372,10 @@ upstream control (checked against upstream's own `rom.h`, from git).
 takes `tads=` (address settle, ns), `td=` (RASTIME low, ns), `period=`,
 `setup=` (when data must be on the bus), `cctl=`, `clockstart=`, `wobble=`,
 `readyby=`, `rd5by=`, `readyonly`, `reset=`, `badcmd`, `prnkeep=`, `activate=`, `maxms=` (simulated time limit), `rom=`
-(another `rom.h`), `fs=`, `dirtest=`, `engine=NAME[:arg]` and `fn=` to probe
+(another `rom.h`), `delay=` (an engine run's sample point, as a real
+machine's scan chose it), `lead` (an engine run: per kind of read, and the
+cycle before it, how early its byte was on the bus; relative, as
+rp2040js isn't cycle-exact), `nobasic`, `fs=`, `dirtest=`, `engine=NAME[:arg]` and `fn=` to probe
 margins and reproduce problems.
 
 What the simulation can't do: rp2040js isn't cycle-exact and models no

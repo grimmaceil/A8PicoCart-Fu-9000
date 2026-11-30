@@ -1249,6 +1249,7 @@ const driven = () => {
 
 const results = { readsOk: 0, readsBad: 0, contention: 0, pollAnswered: false, pollBad: 0, pollCycles: 0, actionsBad: 0 };
 const failures = [];
+const LEAD = opts.includes('lead');
 const fail = (msg) => { if (failures.length < 12) failures.push(msg); };
 const pollDone = new Set();	// poll groups answered with $11
 
@@ -1351,6 +1352,15 @@ while (sim.clock.nanos < maxNanos) {
 			const fn = forced ? forced.split('=')[1] : engine.name === 'emulate_standard_8k' || engine.name === 'emulate_bank3' || engine.name === 'emulate_atr400_b3' || !ras ? engine.name : engine.name + '_ras';
 			engine.fn = fn;
 			mcu.core.registers[0] = optNum('fnarg', engine.arg);	// (fnarg=: a control, the loop given another argument)
+			// delay=N: the sample point (core cycles after pin S falls) a real
+			// machine's bus timing scan chose, as set_ras_delay sets it, in place
+			// of the one the firmware's measurement gives here: the user's 800
+			// is td=148 delay=53 (docs/400-800-PORT.md, findings 8 and 10)
+			if (opts.find((x) => x.startsWith('delay='))) {
+				const dl = optNum('delay', 0), per = readRam32(symbolAt('measured_s_period'));
+				mcu.sramView.setUint32(symbolAt('ras_sample_delay') - 0x20000000, dl, true);
+				mcu.sramView.setUint32(symbolAt('ras_late_delay') - 0x20000000, Math.max(dl, Math.min(dl + 30, per - 45)), true);
+			}
 			mcu.core.PC = symbolAt(fn);
 		}
 	}
@@ -1361,6 +1371,16 @@ while (sim.clock.nanos < maxNanos) {
 			c.done = true;
 			const msg = c.action();
 			if (msg) { results.actionsBad++; fail(`cycle ${Math.floor(t / T) - kStart}: ${msg}`); }
+		}
+	}
+	// lead: for each read, the last time in PHI2's high half that the pins
+	// didn't show its byte (reported at the end)
+	if (LEAD && kStart !== Infinity) {
+		const k = Math.floor(t / T), c = cycleAt(k);
+		if (c && c.expect !== undefined && t >= k * T + HALF && t < k * T + T) {
+			const d = driven();
+			if (!(d.oe === 0xff && d.val === c.expect)) c.lastBad = t;
+			c.leadK = k;
 		}
 	}
 	// checks, in time order
@@ -1435,6 +1455,23 @@ if (opts.includes('scan') && mapPath) {
 	console.log(`  good echoes per delay: ${Array.from({ length: 32 }, (_, i) => mcu.sramView.getUint32(ok + 4 * i, true)).join(' ')}`);
 }
 for (const f of failures) console.log('    ' + f);
+// lead: per kind of read and the cycle before it, the least time its byte was
+// on the bus before PHI2 fell (the check wants setup=, 70ns), earliest first.
+// rp2040js isn't cycle-exact: compare loops and builds, not absolute ns
+if (LEAD) {
+	const kind = (c) => !c ? 'none' : (c.region === 'cctl' ? (c.rw ? 'cctlR' : 'cctlW') + ((c.addr & 0xff) >= 0xe8 ? '$' + (c.addr & 0xff).toString(16) : '') : c.region + (c.rw ? 'R' : 'W'));
+	const m = {};
+	for (let i = 0; i < script.length; i++) {
+		const c = script[i];
+		if (c.expect === undefined || c.leadK === undefined) continue;
+		const lead = c.lastBad === undefined ? HALF : (c.leadK * T + T) - c.lastBad;
+		const key = kind(script[i - 1]) + ' -> ' + kind(c);
+		if (!m[key]) m[key] = [lead, 0];
+		m[key][0] = Math.min(m[key][0], lead);
+		m[key][1]++;
+	}
+	for (const [k, [lead, n]] of Object.entries(m).sort((a, b) => a[1][0] - b[1][0])) console.log(`  lead ${lead.toFixed(0).padStart(4)}ns  n=${String(n).padStart(4)}  ${k}`);
+}
 console.log(`  => ${ok ? 'PASS' : 'FAIL'}`);
 const wantPass = expectation !== 'expect-fail';
 process.exit(ok === wantPass ? 0 : 1);

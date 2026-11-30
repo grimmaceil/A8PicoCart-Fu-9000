@@ -232,6 +232,16 @@ for e in emulate_bank3:0 emulate_bank3:1 emulate_atr400_b3; do
 	run "$NEW" ras expect-pass "$NEWMAP" engine=$e period="$PAL"
 	run "$NEW" ras expect-pass "$NEWMAP" engine=$e tads=200
 done
+# ... at the user's 800's timing (pin S low ~148ns, the first scan's sample
+# point 53, and 4 either side): the ATR loop's reads, the trap's ones after
+# its own writes too (AW_GO's: once per SIO command), in time (54a2e4f's
+# weren't: Alice in Wonderland crashed on load with bank 3 on)
+for d in 49 53 57; do
+	run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_atr400_b3 td=148 delay=$d
+done
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_bank3:0 td=148 delay=53
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_bank3:1 td=148 delay=53
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_atr400 td=148 delay=53
 # step 4, under a cartridge: an 8K one (ROM at $A000, RAM at $8000), and
 # Williams (the bank register; the cartridge switched off: the RAM there)
 for e in emulate_bank3:2 emulate_bank3:3; do
