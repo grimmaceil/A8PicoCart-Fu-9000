@@ -347,7 +347,8 @@ if (engineOpt) {
 		const isRom = (off) => show && off >= 0x2000;
 		const b3r = (off) => add({ addr: 0x8000 | off, region: off < 0x2000 ? 's4' : 's5', rw: 1, expect: isRom(off) ? romByte(off - 0x2000) : b3[off], what: `${isRom(off) ? 'ROM' : 'RAM'} read $${(0x8000 | off).toString(16)}` });
 		const b3w = (off, d) => { add({ addr: 0x8000 | off, region: off < 0x2000 ? 's4' : 's5', rw: 0, data: d, nodrive: true }); if (!isRom(off)) b3[off] = d; };
-		const where = () => (rnd() % 4 ? rnd() & 0x3fff : [0x0000, 0x1fff, 0x2000, 0x3fff, 0x3c40, 0x1c20][rnd() % 6]);
+		// (not the 22 bytes of the menu's ROM the firmware writes its banner over)
+		const where = () => { const w = rnd() % 4 ? rnd() & 0x3fff : [0x0000, 0x1fff, 0x2000, 0x3fff, 0x3c40, 0x1c20][rnd() % 6]; return w >= 0x2000 + BANNER_GAP[0] && w < 0x2000 + BANNER_GAP[1] ? 0x2000 + BANNER_GAP[1] : w; };
 		rdHigh();
 		for (let i = 0; i < 1500; i++) {
 			const r = rnd() % 20, off = where(), d = rnd() & 0xff;
