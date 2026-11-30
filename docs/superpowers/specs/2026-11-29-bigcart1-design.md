@@ -114,9 +114,9 @@ with the full margin of a normal cart. Chosen per type by
 the room is used (whole sectors; a bank's last sector is shared with the
 next bank because of the 16-byte header).
 
-- Atarimax old (42): bank $7F, then banks 0 to 13 and most of 14.
-- Atarimax new (75): banks 0 to 14, nearly all of it.
-- MegaCart 256K (30): banks 0 to 6 and nearly half of bank 7.
+- Atarimax old (42): bank $7F, banks 0 to 12 and 7152 bytes of bank 13.
+- Atarimax new (75): banks 0 to 13 and 7664 bytes of bank 14.
+- MegaCart 256K (30): banks 0 to 6 and 7664 bytes of bank 7.
 
 Every other byte is read from flash at each access.
 

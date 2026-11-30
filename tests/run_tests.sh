@@ -45,6 +45,10 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_remember.c" "$FW/remember
 "$OUT/test_remember"
 # big carts, phase 0: the decision table over the flash read measurement's results
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_flash_verdict.c" -o "$OUT/test_flash_verdict"
+# big carts, phase 1: the cart types, the banks, the table with one entry per
+# file sector, the hot sectors, the preflight's sums (bigcart.h)
+gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bigcart.c" -o "$OUT/test_bigcart"
+"$OUT/test_bigcart"
 "$OUT/test_flash_verdict"
 # the video player: its deflate decoder against zlib's own streams; its file
 # reader against a made-up clip (tests/video/mkclip.py, written by the
