@@ -356,11 +356,15 @@ XBOOT_BASIC_STARTED = 'pc=$A000 and db($A000)!=$AD and db($D5FC)=$41 and db($D5F
 
 
 def menu_commands(log):
-    """Commands the menu sent through wait_for_cart (the trace's "? @a+$C0000")."""
+    """Commands the menu sent through wait_for_cart (the trace's "? @a+$C0000"),
+    without the RAM probe's two ($31, $32: on a 400/800 the menu sends them
+    after the scan, every time it starts; bank3.py checks them)."""
     out = []
     for line in log.splitlines():
         if line.startswith('@a+$C0000 = ') and '($' in line:
-            out.append(int(line.rsplit('($', 1)[1][:-1], 16) & 0xFF)
+            cmd = int(line.rsplit('($', 1)[1][:-1], 16) & 0xFF
+            if cmd not in (0x31, 0x32):
+                out.append(cmd)
     return out
 
 
