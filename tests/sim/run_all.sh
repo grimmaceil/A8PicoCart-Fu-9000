@@ -52,6 +52,13 @@ run "$NEW" ras expect-pass "$NEWMAP" scan maxms=600
 run "$NEW" ras expect-pass "$NEWMAP" scan maxms=600 td=130
 run "$NEW" ras expect-pass "$NEWMAP" scan maxms=600 tads=200
 run "$NEW" xl expect-pass "$NEWMAP" scan maxms=600
+# RESET in the menu three times, the Pico not restarted: each scan again
+# from the measurement's starting point, choosing what the first chose, not
+# later each time (finding 11). The control must fail: each of those scans
+# starts from the point in use, as before the fix, and chooses later
+run "$NEW" ras expect-pass "$NEWMAP" scan rescans=3 maxms=1500
+run "$NEW" ras expect-pass "$NEWMAP" scan rescans=3 maxms=1500 td=130
+run "$NEW" ras expect-fail "$NEWMAP" scan rescans=3 drift maxms=1500
 if [ -f flashfs.img ]; then
 	echo "### the menu's first commands against a real flash file system (tests/run_tests.sh builds flashfs.img)"
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img dirtest=5:ALPHA.CAR reset=por
