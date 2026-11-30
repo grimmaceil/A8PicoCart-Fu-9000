@@ -252,6 +252,14 @@ writes, and answers the menu's `$D5DF` command handshake.
   layer, and wrapped by the ARM build. With another page it fails (a
   control). The answer and the moves need core 1, which rp2040js doesn't
   have: the page and the window are read from the Pico's RAM
+- no reboot while the reader serves (the 6502 runs from the cart's ROM
+  then): `readertest` also wants the watchdog off and `diag_in_menu`
+  clear with the file open, and `engine=emulate_reader fn=reader_core1
+  wdcheck` runs core 1's whole routine on both buses: the watchdog off at
+  every check while it serves, armed with "a command stalled" after the
+  `$D5DF` write. The loop alone arms nothing: that run is the control.
+  (The moves' own code is core 0's, past `multicore_launch_core1`, which
+  rp2040js can't run)
 - controls that must fail: upstream firmware, and the XL/XE loops, on a
   400/800 bus (the reader's too)
 
@@ -646,6 +654,15 @@ again after a warm start:
   leaving, up sending 1): the runs fail. What the page holds, and which
   core serves it when, is the firmware's: the unit tests and the bus
   simulation;
+- the hand-over after a menu command, in every run that starts in the
+  menu: the firmware serves nothing from a command's `$D5DF` write until
+  it has done it (for the text reader: until the other core has the bus),
+  so the 6502 must be in RAM. For 400 cycles after such a write the model
+  answers `$D5xx` as an undriven bus, and the run fails if the 6502's PC
+  is in `$A000-$BFFF` meanwhile (the model's `$D7FC`). Three reader
+  controls must fail (OS rev. B): the model answering at once, so the
+  menu is back in its ROM too soon; a ROM whose cursor up sends a line
+  down; a ROM that doesn't put the screen address back on leaving;
 - with a byte of one sector's data spoiled in the model, on its way to the
   6502 (reads of sector 100) or from it (the test disk's write), once per
   command or every time: the trap's sums must catch it. Once: the test disk
