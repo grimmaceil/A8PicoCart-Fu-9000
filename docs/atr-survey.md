@@ -98,7 +98,7 @@ runs ended in the same state.
 | 18 Mario Bros v1 | loads and works | loads, scrambles, crashes | same (title) |
 | 19 Mario Bros v2 | loads and plays | quick load noises, black, halt | same |
 | 20 Mario Bros v3 | loads and plays | short load, scrambles, blue with cursor | same |
-| 21 Mr. Robot | loads (two stages) and plays | "BOOT ERROR" repeating | same (title) |
+| 21 Mr. Robot | loads (two stages) and plays | "BOOT ERROR" repeating (BASIC was on: the game's own check). With BASIC off (2026-11-29): the first part loads, the second never starts (see below) | same (title) |
 | 22 Zaxxon's Station | starts to load, "Turbo-BASIC" | seems to work fine | same (Turbo-BASIC XL banner: an XL/XE program) |
 | 23 Zaxxon | loads and plays (multi-part) | first logo, pause, black, blue "READY" | same (in game) |
 | 24 Air Raid 2000 | "BASIC": blue screen and cursor | blue screen and cursor | needs BASIC |
@@ -139,9 +139,37 @@ BASIC occupies $A000-$BFFF. Holding OPTION is what turns BASIC off.
 **Confirmed** (the user, 2026-11-28): OPTION hadn't been held, and #26
 Amazing Maze plays on the 800XL only with OPTION held, as does one other
 disk. From `4ae6988` the cart turns BASIC off itself for ATRs on an XL/XE
-(hold OPTION to keep it); the 800XL column is to be redone with that. #21
-"BOOT ERROR" repeating looks different: as if no drive answered, that is,
-the trap wasn't installed; to check in the retest.
+(hold OPTION to keep it); the 800XL column is to be redone with that.
+(Superseded since: BASIC is a menu switch, a tap of OPTION in the menu,
+off unless switched on; OPTION held through the restart is no longer
+used. The 800XL column still waits to be redone with it.)
+
+**#21 Mr. Robot on the 800XL: two causes, neither the XL's trap** (branch
+`xl-robot`, not merged; Altirra with the XL OS rev. 2, 64K):
+- "BOOT ERROR" repeating was BASIC too. The game's boot code ($04A4 in its
+  boot sectors) refuses to go on when $BFFC is 0 and RAMSIZ is under $B0 (a
+  cartridge, or BASIC, at $A000), and returns to the OS with the carry
+  set: sectors 1-5 again and again. With the menu's BASIC switch on it
+  still does that, as it would from a drive with BASIC on.
+- With BASIC off the first part loads, and after START the second part
+  "never loads" (the user, 2026-11-29; on the 800 it plays). All 175
+  sectors of the second part are in fact read, each with status 1, and
+  then the game crashes on a black screen: its title's deferred VBI
+  routine is still hooked. It unhooks itself at the first deferred VBI
+  after the key, and the OS runs none during an SIO call; through the trap
+  the load is over in about 25 frames, with only the gaps between the reads
+  for a VBI to land in. Whether one does is the reads' phase against the
+  frame: in Altirra 2 of 24 timings fail with the XL OS and 5 of 24 with
+  OS rev. B, each one the same way every time. The trap's exit now waits
+  for the next VBI when one came during a command
+  ([atr-400-800.md](atr-400-800.md), "The wait for a VBI"): 48 of 48
+  timings load and start the game. The user's 800XL had loaded it once
+  without the wait, as luck of the phase allows. **On hardware with the
+  wait (`ef32447`, `8ac787fc…`, the user, 2026-11-30): Mr. Robot, Zaxxon,
+  Airwolf and Alice in Wonderland are fine, but Summer Games broke on the
+  800 and the 800XL**, so the branch isn't merged yet (being fixed).
+  Other disks whose later part failed on the 800XL (#09, #14, #17) were
+  seen with BASIC on; they may be this too, or BASIC.
 
 ## In Altirra: how to read it
 
@@ -168,7 +196,10 @@ games crash later.
 The window code (`AtrWin` in `A8PicoCart.asm`, at $D500) is 229 bytes plus
 the registers at $D5F0-$D5FF; a VSEROR hook needs ~12 bytes of code and 2
 for the saved vector, and 11 are free. The plan
-([400-800-PORT.md](400-800-PORT.md), next step 2): the Pico writes the
-routine for each command into the window while the 6502 waits, so only a
-small fixed part stays resident, and the copy loop (with a sector checksum)
-moves out of it. That makes room for the VSEROR hook.
+([400-800-PORT.md](400-800-PORT.md), "Disk images: the SIO trap and the
+drives"): the Pico writes the routine for each command into the window
+while the 6502 waits, so only a small fixed part stays resident, and the
+copy loop (with a sector checksum) moves out of it. That makes room for the
+VSEROR hook. (Done in `0126e20`; since then the window has 1 byte free,
+$E7, and the hook still needs savings first: [400-800-PORT.md](400-800-PORT.md),
+"Open work".)
