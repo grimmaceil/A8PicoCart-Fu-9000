@@ -910,9 +910,16 @@ if (bigStatsOpt) {
 }
 if (bigOpt && !engine) {
 	const type = Number(bigOpt.slice(8));
+	// (idx: the CAR's place in the image's directory, BIG30.CAR to BIG75.CAR by name; byAddr: the bank from the
+	// address of any $D5xx access, else from the byte written there)
 	const BT = { 30: { idx: 0, size: 262144, bank: 16384, banks: 16, start: 0, fam: 's4s5', fn: 'bc_run_s4s5' },
-		42: { idx: 1, size: 1048576, bank: 8192, banks: 128, start: 127, fam: 's5', fn: 'bc_run_s5' },
-		75: { idx: 2, size: 1048576, bank: 8192, banks: 128, start: 0, fam: 's5', fn: 'bc_run_s5' } }[type];
+		31: { idx: 1, size: 524288, bank: 16384, banks: 32, start: 0, fam: 's4s5', fn: 'bc_run_16k' },
+		32: { idx: 2, size: 1048576, bank: 16384, banks: 64, start: 0, fam: 's4s5', fn: 'bc_run_16k' },
+		42: { idx: 3, size: 1048576, bank: 8192, banks: 128, start: 127, fam: 's5', fn: 'bc_run_s5', byAddr: true },
+		61: { idx: 4, size: 2097152, bank: 16384, banks: 128, start: 0, fam: 's4s5', fn: 'bc_run_16k', byAddr: true },
+		64: { idx: 5, size: 2097152, bank: 16384, banks: 128, start: 0, fam: 's4s5', fn: 'bc_run_16k' },
+		75: { idx: 6, size: 1048576, bank: 8192, banks: 128, start: 0, fam: 's5', fn: 'bc_run_s5', byAddr: true } }[type];
+	const NFILES = 7;
 	if (!BT) throw new Error(`no big cart type ${type}`);
 	const hdr = readFileSync(new URL('../../source/Pico VSCode Project/a8_pico_cart/bigcart.h', import.meta.url), 'latin1');
 	const def = (name) => { const m = hdr.match(new RegExp(`#define\\s+${name}\\s+"?([^"\\r\\n\\t]+)"?`)); if (!m) throw new Error(`${name} not in bigcart.h`); return m[1]; };
@@ -931,7 +938,7 @@ if (bigOpt && !engine) {
 	if (bcFile) { BT.idx = optNum('bcidx', 0); if (bcFile[7] !== type || bcFile.length !== BT.size + 16) throw new Error(`${bcImg} isn't a CAR of type ${type}`); }
 	const BIGPAT = bcFile ? (p) => bcFile[16 + p] : (p) => (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff;
 	// which file sectors the firmware keeps in RAM (bigcart_hot_slot)
-	const HOT_ROOM = 239, nSect = (BT.size + 16 + 511) >> 9;
+	const HOT_ROOM = BT.size > 1048576 ? 223 : 239, nSect = (BT.size + 16 + 511) >> 9;
 	const hotA = (BT.start * BT.bank + 16) >> 9, hotB = (BT.start * BT.bank + 16 + BT.bank - 1) >> 9, hotLen = hotB - hotA + 1;
 	const isHot = (s) => s < nSect && (s >= hotA && s <= hotB ? s - hotA : hotLen + (s < hotA ? s : s - hotLen)) < HOT_ROOM;
 	let flashBytes = 0;
@@ -1018,10 +1025,17 @@ if (bigOpt && !engine) {
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 	command(0x01);
 	rd(0x01, 0, 'READ_CUR_DIR status');
-	rd(0x02, bcFile ? optNum('bcfiles', 1) : 3, 'READ_CUR_DIR entries');
+	rd(0x02, bcFile ? optNum('bcfiles', 1) : NFILES, 'READ_CUR_DIR entries');
 	act(() => { big.normal = { ...ssi }; return ssi.baudr === 4 && ssi.ssienr === 1 ? null : `the menu's flash clock divider is ${ssi.baudr}, want 4`; });
 	add({ addr: 0xd500, region: 'cctl', rw: 0, data: BT.idx });
-	command(0x00, want === 'xlonly' ? 4000 : want === 'check' ? Math.round(BT.size / 1048576 * 700000) + 80000 : Math.round(BT.size / 1048576 * 600000 * PASSES) + 80000);	// OPEN_ITEM: the table, the hot sectors, the preflight
+	// OPEN_ITEM: the table, the hot sectors, the preflight (as command(), but its polls are one object: millions of them for 2 MB)
+	add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0x00 });
+	pollGroup++;
+	{
+		const poll = { addr: 0xd500, region: 'cctl', rw: 1, poll: 0x11, group: pollGroup };
+		const polls = want === 'xlonly' ? 4000 : want === 'check' ? Math.round(BT.size / 1048576 * 700000) + 80000 : Math.round(BT.size / 1048576 * 600000 * PASSES) + 80000;
+		for (let i = 0; i < polls; i++) add(poll);
+	}	// OPEN_ITEM: the table, the hot sectors, the preflight
 	const msg = { noengine: 'BIGCART_MSG_NO_ENGINE', check: 'BIGCART_MSG_CHECK', xlonly: 'BIGCART_MSG_XL_ONLY' }[want];
 	if (want === 'run') rd(0x01, 1, 'OPEN_ITEM: a cartridge, ready to start');
 	else { rd(0x01, 4, `OPEN_ITEM: an error (${want})`); text(0x02, def(msg) + '\0', 'OPEN_ITEM: message'); }
@@ -1037,7 +1051,7 @@ if (bigOpt && !engine) {
 	if (want === 'run' && reuse) {
 		// the directory is read again before ACTIVATE: cart_ram no longer has the cart's table, so nothing may start
 		command(0x01);
-		rd(0x02, 3, 'READ_CUR_DIR entries, after OPEN_ITEM');
+		rd(0x02, NFILES, 'READ_CUR_DIR entries, after OPEN_ITEM');
 		command(0xff, 4000);
 		rd(0x01, 1, 'ACTIVATE after the directory was read again: refused');
 		text(0x02, 'Ignored cmd FF', 'ACTIVATE refused: message');
@@ -1047,7 +1061,7 @@ if (bigOpt && !engine) {
 		// the menu goes on, at its own divider
 		for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 		command(0x01);
-		rd(0x02, bcFile ? optNum('bcfiles', 1) : 3, 'READ_CUR_DIR entries, after the refusal');
+		rd(0x02, bcFile ? optNum('bcfiles', 1) : NFILES, 'READ_CUR_DIR entries, after the refusal');
 		act(() => (ssi.baudr === big.normal.baudr && !big.flashCode ? null : `the menu at divider ${ssi.baudr}`));
 	} else {
 		const fam = BT.fam, hotOnly = opts.includes('bchot');
@@ -1062,11 +1076,11 @@ if (bigOpt && !engine) {
 		const any = (o) => (fam === 's4s5' && (rnd() & 1) ? s4(o) : s5(o));
 		const ram = (w) => add({ addr: 0x0600 + (rnd() & 0xff), region: 'ram', rw: w ? 0 : 1, data: rnd() & 0xff });
 		const sw = (b, off = false) => {
-			if (fam === 's5') {	// any access to $D5xx, by its address
+			if (BT.byAddr) {	// any access to $D5xx, by its address
 				const a = off ? 0x80 | (rnd() & 0x7f) : b;
 				add({ addr: 0xd500 | a, region: 'cctl', rw: rnd() & 1, data: rnd() & 0xff, quiet: true });
 			} else	// a byte written to $D5xx
-				add({ addr: 0xd500 | (rnd() & 0xff), region: 'cctl', rw: 0, data: off ? 0x80 | (rnd() & 0x7f) : b | ((rnd() & 7) << 4) });
+				add({ addr: 0xd500 | (rnd() & 0xff), region: 'cctl', rw: 0, data: off ? 0x80 | (rnd() & 0x7f) : b | (rnd() & 0x7f & ~(BT.banks - 1)) });
 			switches++;
 			if (off) on = false; else { on = true; bank = b; }
 		};
@@ -1104,7 +1118,7 @@ if (bigOpt && !engine) {
 			sw(b); sw(tour[0]); sw(b); any(0x0000); any(0x1fff);
 		}
 		// MegaCart: a read of $D5xx changes nothing, and isn't answered
-		if (fam === 's4s5') { add({ addr: 0xd500 | 0x85, region: 'cctl', rw: 1, quiet: true }); s5(0x0123); s4(0x0123); }
+		if (fam === 's4s5' && !BT.byAddr) { add({ addr: 0xd500 | 0x85, region: 'cctl', rw: 1, quiet: true }); s5(0x0123); s4(0x0123); }
 		// off: nothing driven at the cart's addresses; on again in another bank
 		sw(0, true);
 		for (let i = 0; i < 8; i++) { any(rnd() & 0x1fff); if (i & 1) ram(0); }

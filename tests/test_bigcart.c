@@ -17,15 +17,16 @@ static int fails, checks;
 #define XIP		0x13000000u
 #define FS		(1024u * 1024u)
 #define RAM		0x20010000u
-#define FLASH_SECTORS	4096u
+#define FLASH_SECTORS	8192u
 static uint8_t flash[FLASH_SECTORS * 512], ram[BIGCART_RAM], image[BIGCART_MAX_IMAGE + 16];
 static uint32_t tab[BIGCART_MAX_SECTORS];
 static int flash_reads, ram_reads;
+static uint32_t hot_at = BIGCART_HOT_AT;	// of the type built last (build)
 
 static uint8_t mem(uint32_t addr)
 {
 	if (addr >= XIP + FS && addr < XIP + FS + sizeof flash) { flash_reads++; return flash[addr - XIP - FS]; }
-	if (addr >= RAM + BIGCART_HOT_AT && addr < RAM + BIGCART_RAM) { ram_reads++; return ram[addr - RAM]; }
+	if (addr >= RAM + hot_at && addr < RAM + BIGCART_RAM) { ram_reads++; return ram[addr - RAM]; }
 	printf("FAIL: a read at %08x, outside flash and the hot sectors\n", (unsigned)addr);
 	exit(1);
 }
@@ -39,6 +40,7 @@ static void build(const bigcart_type_t *t, uint32_t header, uint32_t room)
 {
 	static uint16_t where[FLASH_SECTORS];
 	uint32_t n = bigcart_sectors(t, header);
+	hot_at = bigcart_hot_at(t);
 	for (uint32_t i = 0; i < t->size + header; i++) image[i] = (uint8_t)(rnd() ^ (i * 7));
 	for (uint32_t i = 0; i < FLASH_SECTORS; i++) where[i] = (uint16_t)i;
 	for (uint32_t i = FLASH_SECTORS - 1; i > 0; i--) { uint32_t j = rnd() % (i + 1); uint16_t x = where[i]; where[i] = where[j]; where[j] = x; }
@@ -50,8 +52,8 @@ static void build(const bigcart_type_t *t, uint32_t header, uint32_t room)
 		tab[s] = bigcart_tab_entry(XIP + FS + where[s] * 512u, s);
 		int32_t slot = bigcart_hot_slot(t, header, room, s);
 		if (slot >= 0) {
-			memcpy(&ram[BIGCART_HOT_AT + (uint32_t)slot * 512], &flash[where[s] * 512u], 512);
-			tab[s] = bigcart_tab_entry(RAM + BIGCART_HOT_AT + (uint32_t)slot * 512, s);
+			memcpy(&ram[hot_at + (uint32_t)slot * 512], &flash[where[s] * 512u], 512);
+			tab[s] = bigcart_tab_entry(RAM + hot_at + (uint32_t)slot * 512, s);
 		}
 	}
 }
@@ -59,9 +61,23 @@ static void build(const bigcart_type_t *t, uint32_t header, uint32_t room)
 static void test_types(void)
 {
 	const bigcart_type_t *t;
-	CHECK(BIGCART_MAX_SECTORS == 2049 && BIGCART_HOT_AT == 8704 && BIGCART_HOT_SECTORS == 239, "cart_ram's layout: %u sectors, hot at %u, %u hot",
-		(unsigned)BIGCART_MAX_SECTORS, (unsigned)BIGCART_HOT_AT, (unsigned)BIGCART_HOT_SECTORS);
-	CHECK(BIGCART_HOT_AT + BIGCART_HOT_SECTORS * 512 <= BIGCART_RAM && BIGCART_TAB_BYTES <= BIGCART_HOT_AT, "the table and the hot sectors fit cart_ram");
+	CHECK(BIGCART_MAX_SECTORS == 4097 && BIGCART_HOT_AT == 8704 && BIGCART_HOT_SECTORS == 239, "cart_ram's layout up to 1 MB (as before 2 MB carts): hot at %u, %u hot",
+		(unsigned)BIGCART_HOT_AT, (unsigned)BIGCART_HOT_SECTORS);
+	CHECK(BIGCART_HOT_AT_2M == 16896 && BIGCART_HOT_SECTORS_2M == 223, "cart_ram's layout over 1 MB: hot at %u, %u hot", (unsigned)BIGCART_HOT_AT_2M, (unsigned)BIGCART_HOT_SECTORS_2M);
+	for (size_t i = 0; i < BIGCART_TYPES; i++) {
+		t = &bigcart_types[i];
+		CHECK(bigcart_sectors(t, 16) * 4 <= bigcart_hot_at(t) && bigcart_hot_at(t) + bigcart_hot_room(t) * 512 <= BIGCART_RAM,
+			"type %d: its table and its hot sectors fit cart_ram", t->car_type);
+		CHECK((t->size > 1048576) == (bigcart_hot_room(t) == 223) && (t->size <= 1048576) == (bigcart_hot_room(t) == 239), "type %d: hot room", t->car_type);
+	}
+	t = bigcart_find(31);
+	CHECK(t && t->family == BIGCART_16K_DATA && t->start_bank == 0 && t->bank_mask == 0x1F && t->bank_size == 16384 && t->size == 524288, "type 31: MegaCart 512K, 32 banks");
+	t = bigcart_find(32);
+	CHECK(t && t->family == BIGCART_16K_DATA && t->start_bank == 0 && t->bank_mask == 0x3F && t->bank_size == 16384 && t->size == 1048576, "type 32: MegaCart 1 MB, 64 banks");
+	t = bigcart_find(64);
+	CHECK(t && t->family == BIGCART_16K_DATA && t->start_bank == 0 && t->bank_mask == 0x7F && t->bank_size == 16384 && t->size == 2097152, "type 64: MegaCart 2 MB, 128 banks");
+	t = bigcart_find(61);
+	CHECK(t && t->family == BIGCART_16K_ADDR && t->start_bank == 0 && t->bank_mask == 0x7F && t->bank_size == 16384 && t->size == 2097152, "type 61: MegaMax 2 MB, 128 banks, switched by address");
 	t = bigcart_find(42);
 	CHECK(t && t->family == BIGCART_S5 && t->start_bank == 0x7F && t->bank_mask == 0x7F && t->bank_size == 8192 && t->size == 1048576, "type 42: Atarimax 1 MB old, 128 banks of 8K, starts in $7F");
 	t = bigcart_find(75);
@@ -69,7 +85,7 @@ static void test_types(void)
 	t = bigcart_find(30);
 	CHECK(t && t->family == BIGCART_S4S5 && t->start_bank == 0 && t->bank_mask == 0x0F && t->bank_size == 16384 && t->size == 262144, "type 30: MegaCart 256K, 16 banks of 16K, starts in bank 0");
 	// not ours: the carts up to 128K (load_file's own table), and big ones not built yet
-	static const int others[] = { 0, 1, 2, 12, 14, 26, 27, 28, 29, 31, 32, 41, 61, 63, 64, 74, 76, 110, 255 };
+	static const int others[] = { 0, 1, 2, 12, 14, 26, 27, 28, 29, 41, 60, 62, 63, 65, 74, 76, 110, 255 };
 	for (size_t i = 0; i < sizeof others / sizeof others[0]; i++)
 		CHECK(bigcart_find(others[i]) == NULL, "type %d is not a big cart type", others[i]);
 	for (size_t i = 0; i < BIGCART_TYPES; i++) {
@@ -91,6 +107,22 @@ static void test_banks(void)
 	for (uint32_t b = 0; b < 16; b++)
 		CHECK(bigcart_base(mc, 16, b) == b * 16384 + 16, "MegaCart bank %u", (unsigned)b);
 	CHECK(bigcart_base(mc, 16, 0x10) == 16 && bigcart_base(mc, 16, 0x7F) == 15 * 16384 + 16, "MegaCart 256K: four bank bits");
+	// the larger MegaCarts and the MegaMax: the type's bank bits, the same rules
+	static const int big16[] = { 31, 32, 64, 61 };
+	for (size_t i = 0; i < 4; i++) {
+		const bigcart_type_t *t = bigcart_find(big16[i]);
+		for (uint32_t v = 0; v < 256; v++)
+			for (int w = 0; w < 2; w++) {
+				bool on = (v & 1) != 0, was = on; uint32_t bank = 3;
+				bool by_addr = t->family == BIGCART_16K_ADDR;
+				bool did = bigcart_cctl(t, by_addr ? 0xD500 | v : 0xD500 | (v ^ 0x33), w, by_addr ? v ^ 0xFF : v, &on, &bank);
+				if (!by_addr && !w)
+					CHECK(!did && on == was && bank == 3, "type %d: a read of $D5xx changes nothing", t->car_type);
+				else
+					CHECK(did && on == (v < 0x80) && bank == (v < 0x80 ? (v & t->bank_mask) : 3), "type %d $%02X: on %d bank %u", t->car_type, (unsigned)v, on, (unsigned)bank);
+			}
+		CHECK(bigcart_base(t, 16, t->bank_mask) == (uint32_t)t->bank_mask * 16384 + 16 && bigcart_base(t, 16, (uint32_t)t->bank_mask + 1) == 16, "type %d: its bank bits", t->car_type);
+	}
 
 	// $D5xx. Atarimax: the address, reads and writes alike, the data ignored
 	for (uint32_t a = 0; a < 256; a++)
@@ -114,7 +146,7 @@ static void test_banks(void)
 static void test_hot(void)
 {
 	static uint8_t seen[BIGCART_MAX_SECTORS];
-	static const uint32_t rooms[] = { 0, 1, 16, 17, 18, 33, 100, BIGCART_HOT_SECTORS, 600, 5000 };
+	static const uint32_t rooms[] = { 0, 1, 16, 17, 18, 33, 100, BIGCART_HOT_SECTORS_2M, BIGCART_HOT_SECTORS, 600, 5000 };
 	for (size_t ti = 0; ti < BIGCART_TYPES; ti++)
 		for (uint32_t header = 0; header <= 16; header += 16)
 			for (size_t ri = 0; ri < sizeof rooms / sizeof rooms[0]; ri++) {
@@ -144,7 +176,7 @@ static void test_hot(void)
 		for (uint32_t bank = 0; bank <= t->bank_mask; bank++) {
 			in_bank[bank] = 0;
 			for (uint32_t o = 0; o < t->bank_size; o += 16)
-				if (bigcart_hot_slot(t, 16, BIGCART_HOT_SECTORS, (bigcart_base(t, 16, bank) + o) / 512) >= 0) in_bank[bank] += 16;
+				if (bigcart_hot_slot(t, 16, bigcart_hot_room(t), (bigcart_base(t, 16, bank) + o) / 512) >= 0) in_bank[bank] += 16;
 			if (in_bank[bank] == t->bank_size) whole++;
 		}
 		while (low <= t->bank_mask && in_bank[low] == t->bank_size) low++;	// banks 0 to low - 1 are whole
@@ -155,6 +187,8 @@ static void test_hot(void)
 		if (t->car_type == 42) CHECK(whole == 14 && low == 13 && part == 7152, "type 42: bank $7F, banks 0-12, 7152 bytes of 13 (%u %u %u)", (unsigned)whole, (unsigned)low, (unsigned)part);
 		if (t->car_type == 75) CHECK(whole == 14 && low == 14 && part == 7664, "type 75: banks 0-13 and 7664 bytes of 14 (%u %u %u)", (unsigned)whole, (unsigned)low, (unsigned)part);
 		if (t->car_type == 30) CHECK(whole == 7 && low == 7 && part == 7664, "type 30: banks 0-6 and 7664 bytes of 7 (%u %u %u)", (unsigned)whole, (unsigned)low, (unsigned)part);
+		if (t->car_type == 31 || t->car_type == 32) CHECK(whole == 7 && low == 7 && part == 7664, "type %d: as type 30 (%u %u %u)", t->car_type, (unsigned)whole, (unsigned)low, (unsigned)part);
+		if (t->car_type == 64 || t->car_type == 61) CHECK(whole == 6 && low == 6 && part == 223 * 512 - 16 - 6 * 16384, "type %d: banks 0-5 and 15856 bytes of 6 (%u %u %u)", t->car_type, (unsigned)whole, (unsigned)low, (unsigned)part);
 	}
 }
 
@@ -166,7 +200,7 @@ static void test_table(void)
 		for (uint32_t header = 0; header <= 16; header += 16) {
 			const bigcart_type_t *t = &bigcart_types[ti];
 			uint32_t bad = 0;
-			build(t, header, BIGCART_HOT_SECTORS);
+			build(t, header, bigcart_hot_room(t));
 			flash_reads = ram_reads = 0;
 			for (uint32_t bank = 0; bank <= t->bank_mask; bank++)
 				for (uint32_t half = 0; half < t->bank_size; half += 8192)
@@ -178,7 +212,7 @@ static void test_table(void)
 			// all that fits is in RAM, less the header's bytes in sector 0 and
 			// the file's bytes past the image in a last sector
 			CHECK(ram_reads + flash_reads == (int)t->size, "every byte read once");
-			CHECK((uint32_t)ram_reads > (BIGCART_HOT_SECTORS - 1) * 512 - 16 && (uint32_t)ram_reads <= BIGCART_HOT_SECTORS * 512,
+			CHECK((uint32_t)ram_reads > (bigcart_hot_room(t) - 1) * 512 - 16 && (uint32_t)ram_reads <= bigcart_hot_room(t) * 512,
 				"type %d: %d bytes from RAM, %d from flash", t->car_type, ram_reads, flash_reads);
 			// the start bank's bytes never come from flash
 			flash_reads = 0;

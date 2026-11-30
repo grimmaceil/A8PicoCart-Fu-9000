@@ -24,15 +24,20 @@
 
 #define BIGCART_SECTOR			512u
 #define BIGCART_CAR_HEADER		16u
-#define BIGCART_MAX_IMAGE		(1024u * 1024u)
-// file sectors of the largest image with its CAR header: 2049
+#define BIGCART_MAX_IMAGE		(2048u * 1024u)
+// file sectors of the largest image with its CAR header: 4097
 #define BIGCART_MAX_SECTORS		((BIGCART_MAX_IMAGE + BIGCART_CAR_HEADER + BIGCART_SECTOR - 1) / BIGCART_SECTOR)
 
-// cart_ram while a big cart is loaded: the table, then the hot sectors
+// cart_ram while a big cart is loaded: the table, then the hot sectors.
+// Images up to 1 MB: a table of 2049 entries, 239 hot sectors (as it was
+// when 1 MB was the largest: the Atarimax's and the MegaCart 256K's layout
+// is unchanged). Over 1 MB: 4097 entries, 223 hot sectors
 #define BIGCART_RAM				(128u * 1024u)
-#define BIGCART_TAB_BYTES		(BIGCART_MAX_SECTORS * 4u)
+#define BIGCART_TAB_BYTES		(((1024u * 1024u + BIGCART_CAR_HEADER + BIGCART_SECTOR - 1) / BIGCART_SECTOR) * 4u)
 #define BIGCART_HOT_AT			((BIGCART_TAB_BYTES + BIGCART_SECTOR - 1) & ~(BIGCART_SECTOR - 1))
 #define BIGCART_HOT_SECTORS		((BIGCART_RAM - BIGCART_HOT_AT) / BIGCART_SECTOR)	// 239
+#define BIGCART_HOT_AT_2M		((BIGCART_MAX_SECTORS * 4u + BIGCART_SECTOR - 1) & ~(BIGCART_SECTOR - 1))
+#define BIGCART_HOT_SECTORS_2M	((BIGCART_RAM - BIGCART_HOT_AT_2M) / BIGCART_SECTOR)	// 223
 
 // The menu's messages (30 characters at most: display_error_msg_from_cart)
 #define BIGCART_MSG_XL_ONLY		"Carts over 128K: XL/XE only"
@@ -42,7 +47,9 @@
 
 enum {
 	BIGCART_S5,		// 8K banks at $A000-$BFFF, switched by an access to $D5xx (Atarimax)
-	BIGCART_S4S5,	// 16K banks at $8000-$BFFF, switched by a byte written to $D5xx (MegaCart)
+	BIGCART_S4S5,	// 16K banks at $8000-$BFFF, switched by a byte written to $D5xx (MegaCart 256K: its own engine)
+	BIGCART_16K_DATA,	// the same, the bank's bits from the type (MegaCart 512K, 1 MB, 2 MB)
+	BIGCART_16K_ADDR,	// 16K banks at $8000-$BFFF, switched by an access to $D5xx (MegaMax 2 MB)
 };
 
 typedef struct {
@@ -60,6 +67,10 @@ static const bigcart_type_t bigcart_types[] = {
 	{ 42, BIGCART_S5,   0x7F, 0x7F, 8192,  1024u * 1024u },	// Atarimax 1 MB Flash (old)
 	{ 75, BIGCART_S5,   0x00, 0x7F, 8192,  1024u * 1024u },	// Atarimax 1 MB Flash (new)
 	{ 30, BIGCART_S4S5, 0x00, 0x0F, 16384, 256u * 1024u },	// MegaCart 256K
+	{ 31, BIGCART_16K_DATA, 0x00, 0x1F, 16384, 512u * 1024u },	// MegaCart 512K
+	{ 32, BIGCART_16K_DATA, 0x00, 0x3F, 16384, 1024u * 1024u },	// MegaCart 1 MB
+	{ 64, BIGCART_16K_DATA, 0x00, 0x7F, 16384, 2048u * 1024u },	// MegaCart 2 MB
+	{ 61, BIGCART_16K_ADDR, 0x00, 0x7F, 16384, 2048u * 1024u },	// MegaMax 2 MB
 };
 #define BIGCART_TYPES	(sizeof(bigcart_types) / sizeof(bigcart_types[0]))
 
@@ -78,15 +89,15 @@ static inline uint32_t bigcart_base(const bigcart_type_t *t, uint32_t header, ui
 	return (bank & t->bank_mask) * t->bank_size + header;
 }
 
-// What an access to $D5xx does. Atarimax: any access, by its address (A7
-// set: the cart goes off). MegaCart: a write only, by its data (D7 set:
-// off). False: nothing changes. *on = the cart is mapped, *bank = its bank
+// What an access to $D5xx does. Atarimax and MegaMax: any access, by its
+// address (A7 set: the cart goes off). MegaCart: a write only, by its data
+// (D7 set: off). False: nothing changes. *on = the cart is mapped, *bank = its bank
 // (kept as it was while off: the bank bits of the byte that switched it off
 // don't matter, the next byte that switches it on has its own).
 static inline bool bigcart_cctl(const bigcart_type_t *t, uint32_t addr, bool write, uint32_t data, bool *on, uint32_t *bank)
 {
 	uint32_t v;
-	if (t->family == BIGCART_S5)
+	if (t->family == BIGCART_S5 || t->family == BIGCART_16K_ADDR)
 		v = addr & 0xFF;
 	else if (write)
 		v = data & 0xFF;
@@ -99,6 +110,17 @@ static inline bool bigcart_cctl(const bigcart_type_t *t, uint32_t addr, bool wri
 		*bank = v & t->bank_mask;
 	}
 	return true;
+}
+
+// Where the hot sectors start in cart_ram for this type, and how many fit
+static inline uint32_t bigcart_hot_at(const bigcart_type_t *t)
+{
+	return t->size > 1024u * 1024u ? BIGCART_HOT_AT_2M : BIGCART_HOT_AT;
+}
+
+static inline uint32_t bigcart_hot_room(const bigcart_type_t *t)
+{
+	return t->size > 1024u * 1024u ? BIGCART_HOT_SECTORS_2M : BIGCART_HOT_SECTORS;
 }
 
 static inline uint32_t bigcart_sectors(const bigcart_type_t *t, uint32_t header)

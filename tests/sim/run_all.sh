@@ -198,6 +198,22 @@ if [ -f flashfs-big.img ]; then
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=140 settle=20 s5clean maxms=1500
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=140 bchot maxms=1500
 	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=180 settle=20 s5clean maxms=1500
+	# MegaCart 512K, 1 MB and 2 MB (CAR 31, 32, 64: the bank from the byte
+	# written, 5, 6 and 7 bits) and MegaMax 2 MB (61: the bank from the
+	# address of any $D5xx access), all on the engine bc_run_16k. Over 1 MB
+	# the table is twice as long and 223 sectors are kept in RAM. The same
+	# script, buses and controls; the counters must account for every wrong
+	# read on the bus that is too late
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=31 tads=100 settle=20 s5clean maxms=2000
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=31 tads=140 bchot maxms=2000
+	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=31 tads=180 settle=20 s5clean maxms=2000
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=32 tads=100 settle=20 s5clean maxms=2500
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=64 tads=100 settle=20 s5clean maxms=4000
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=64 tads=260 settle=20 s5clean bcacct maxms=4000
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=61 tads=100 settle=20 s5clean maxms=4000
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=61 tads=140 settle=20 s5clean maxms=4000
+	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=61 tads=180 settle=20 s5clean maxms=4000
+	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=61 tads=260 settle=20 s5clean bcacct=nomiss maxms=4000
 	# a flash that reads a wrong bit now and then at the fast divider: the
 	# preflight's error, and the menu goes on. The control: the same flash
 	# must not get through as a good one

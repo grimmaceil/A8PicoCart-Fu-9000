@@ -49,7 +49,12 @@ typedef struct {
 	void (*connect)(void), (*exit_xip)(void), (*flush)(void);	// boot ROM
 	uint32_t resync;				// times the flash had to be set up again
 } bc_env_t;
-static bc_env_t bc_env;
+// It lives in cart_ram, in the 508 bytes between the table's end and the
+// first hot sector (RAM is short: nothing of a big cart is in .bss but
+// bc_type and the counters)
+#define BC_ENV_SIZE	((sizeof(bc_env_t) + 3u) & ~3u)
+_Static_assert(BIGCART_TAB_BYTES + BC_ENV_SIZE <= BIGCART_HOT_AT && BIGCART_MAX_SECTORS * 4u + BC_ENV_SIZE <= BIGCART_HOT_AT_2M,
+	"bc_env_t fits between the table and the hot sectors");
 
 static const bigcart_type_t *bc_type;	// the cart bigcart_load checked last, or NULL
 
@@ -162,18 +167,19 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t)
 		uint32_t len = total - s * BIGCART_SECTOR < BIGCART_SECTOR ? total - s * BIGCART_SECTOR : BIGCART_SECTOR;
 		bigcart_sum_add(&want, fil->buf + from, len - from);
 		uint32_t where = XIP_NOCACHE_NOALLOC_BASE + at;
-		int32_t slot = bigcart_hot_slot(t, BIGCART_CAR_HEADER, BIGCART_HOT_SECTORS, s);
+		int32_t slot = bigcart_hot_slot(t, BIGCART_CAR_HEADER, bigcart_hot_room(t), s);
 		if (slot >= 0) {
-			where = (uint32_t)(uintptr_t)&cart_ram[BIGCART_HOT_AT + (uint32_t)slot * BIGCART_SECTOR];
+			where = (uint32_t)(uintptr_t)&cart_ram[bigcart_hot_at(t) + (uint32_t)slot * BIGCART_SECTOR];
 			memcpy((void *)(uintptr_t)where, fil->buf, BIGCART_SECTOR);
 		}
 		tab[s] = bigcart_tab_entry(where, s);
 	}
 
-	bc_env_init(&bc_env);
+	bc_env_t *env = (bc_env_t *)(void *)&cart_ram[bigcart_hot_at(t) - BC_ENV_SIZE];
+	bc_env_init(env);
 	// several passes, each from the normal setup to the fast one and back
 	for (int pass = 0; pass < BIGCART_PREFLIGHT_PASSES; pass++) {
-		bc_preflight(&bc_env, tab, BIGCART_CAR_HEADER, t->size, &got);
+		bc_preflight(env, tab, BIGCART_CAR_HEADER, t->size, &got);
 		if (got.s1 != want.s1 || got.s2 != want.s2) {
 			strcpy(errorBuf, BIGCART_MSG_CHECK);
 			return false;
@@ -493,17 +499,141 @@ __asm__(
 "	.syntax	divided\n"
 );
 
+// ---- MegaCart 512K, 1 MB and 2 MB (CAR 31, 32, 64) and MegaMax 2 MB (61):
+// 16K banks at $8000-$BFFF as the MegaCart 256K's, the bank's bits from the
+// type (r11). by_addr 0 (MegaCart): a byte written to $D5xx, D7 for off.
+// by_addr 1 (MegaMax): any access to $D5xx, by its address, A7 for off, as
+// the Atarimax. The MegaCart 256K keeps its own engine above, untouched.
+// void bc_run_16k(const uint32_t *tab, uint32_t base, uint32_t bank_mask, uint32_t by_addr)
+__asm__(
+"	.syntax	unified\n"
+"	.cpu	cortex-m0plus\n"
+"	.thumb\n"
+"	.section	.ram_deferred.bc_run_16k, \"ax\", %progbits\n"
+"	.align	2\n"
+"	.global	bc_run_16k\n"
+"	.thumb_func\n"
+"	.type	bc_run_16k, %function\n"
+"bc_run_16k:\n"
+"	BC_START\n"
+"	mov	r11, r2\n"						// the bank number's bits
+"	mov	r12, r3\n"						// by address?
+"	movs	r2, #1\n"
+"	lsls	r2, r2, #13\n"
+"	adds	r1, r1, r2\n"
+"	mov	r9, r1\n"						// the second 8K's base
+"	movs	r0, #3\n"
+"	lsls	r0, r0, #26\n"
+"	mov	r10, r0\n"						// RD4 and RD5 are high
+"	b	.Lg_top\n"
+// not selected, PHI2 high: an access to $D5xx that counts?
+".Lg_cc:\n"
+"	bmi	.Lg_top\n"						// CCTL high
+"	mov	r1, r12\n"
+"	cmp	r1, #0\n"
+"	bne	1f\n"							// by address: reads count too
+"	lsls	r1, r0, #9\n"				// C = R/W
+"	bcs	.Lg_top\n"						// a read of $D5xx: nothing
+"1:	ldr	r1, [r4, #4]\n"					// a second sample: CCTL, PHI2, R/W and A0-A7 the same
+"	eors	r1, r0\n"
+"	ldr	r2, =0x00e000ff\n"
+"	tst	r1, r2\n"
+"	bne	.Lg_top\n"
+"	b	.Lg_cctl\n"
+".Lg_idle:\n"
+"	lsls	r1, r0, #10\n"				// C = PHI2, N = CCTL
+"	bcs	.Lg_cc\n"
+".Lg_top:\n"
+"	ldr	r0, [r4, #4]\n"					// GPIO_IN
+".Lg_chk:\n"
+"	lsls	r1, r0, #7\n"				// C = S5, N = S4, bit 30 = R/W
+"	bcc	.Lg_s5\n"
+"	bmi	.Lg_idle\n"
+"	lsls	r1, r1, #2\n"				// S4 low: C = R/W
+"	bcc	.Lg_top\n"
+"	BC_READ	r8, .Lg_top, .Lg_chk\n"
+".Lg_s5:\n"
+"	lsls	r1, r1, #2\n"
+"	bcs	1f\n"
+"	b	.Lg_top\n"
+"1:\n"
+"	BC_READ	r9, .Lg_top, .Lg_chk\n"
+".Lg_cctl:\n"							// r0: the access, PHI2 still high
+"	BC_STAT	24\n"						// one more $D5xx access
+"	mov	r1, r12\n"
+"	cmp	r1, #0\n"
+"	beq	2f\n"
+"	uxtb	r3, r0\n"					// by address: A0-A7
+"	b	4f\n"
+"2:	movs	r3, r0\n"					// by data: the last sample before PHI2 falls has the byte
+"	ldr	r0, [r4, #4]\n"
+"	lsls	r1, r0, #10\n"
+"	bcs	2b\n"
+"	lsls	r3, r3, #11\n"
+"	lsrs	r3, r3, #24\n"				// D0-D7
+"4:	cmp	r3, #0x80\n"
+"	bhs	.Lg_off\n"
+"	mov	r1, r11\n"
+"	ands	r3, r1\n"					// the bank
+"	lsls	r3, r3, #14\n"				// its 16K
+"	adds	r3, #16\n"					// the CAR header
+"	mov	r8, r3\n"
+"	movs	r2, #1\n"
+"	lsls	r2, r2, #13\n"
+"	adds	r3, r3, r2\n"
+"	mov	r9, r3\n"
+"	movs	r1, #3\n"
+"	lsls	r1, r1, #26\n"
+"	str	r1, [r4, #0x14]\n"				// GPIO_OUT_SET: RD4 and RD5 high
+"	mov	r10, r1\n"
+"6:	ldr	r0, [r4, #4]\n"					// the rest of this cycle (by address; by data PHI2 is low already)
+"	lsls	r1, r0, #10\n"
+"	bcs	6b\n"
+"	b	.Lg_chk\n"
+".Lg_off:\n"
+"	movs	r1, #3\n"
+"	lsls	r1, r1, #26\n"
+"	str	r1, [r4, #0x18]\n"				// GPIO_OUT_CLR: RD4 and RD5 low
+"7:	ldr	r0, [r4, #4]\n"
+"	lsls	r1, r0, #10\n"
+"	bcs	7b\n"
+// the cart is off: only $D5xx is looked at
+".Lg_off_top:\n"
+"	ldr	r0, [r4, #4]\n"
+"	lsls	r1, r0, #10\n"
+"	bcc	.Lg_off_top\n"
+"	bmi	.Lg_off_top\n"
+"	mov	r1, r12\n"
+"	cmp	r1, #0\n"
+"	bne	5f\n"
+"	lsls	r1, r0, #9\n"
+"	bcs	.Lg_off_top\n"
+"5:	ldr	r1, [r4, #4]\n"
+"	eors	r1, r0\n"
+"	ldr	r2, =0x00e000ff\n"
+"	tst	r1, r2\n"
+"	bne	.Lg_off_top\n"
+"	b	.Lg_cctl\n"
+"	.pool\n"
+"	.size	bc_run_16k, . - bc_run_16k\n"
+"	.text\n"
+"	.syntax	divided\n"
+);
+
 void bc_run_s5(const uint32_t *tab, uint32_t base);
 void bc_run_s4s5(const uint32_t *tab, uint32_t base);
+void bc_run_16k(const uint32_t *tab, uint32_t base, uint32_t bank_mask, uint32_t by_addr);
 
 // The flash to its fast divider, then the engine. RAM code from here on.
-static void BC_RAM(bc_enter)(uint32_t family, const uint32_t *tab, uint32_t base)
+static void BC_RAM(bc_enter)(uint32_t family, const uint32_t *tab, uint32_t base, uint32_t bank_mask)
 {
 	bc_ssi(BIGCART_FLASH_DIV, BIGCART_RX_DELAY);
 	if (family == BIGCART_S5)
 		bc_run_s5(tab, base);
-	else
+	else if (family == BIGCART_S4S5)
 		bc_run_s4s5(tab, base);
+	else
+		bc_run_16k(tab, base, bank_mask, family == BIGCART_16K_ADDR);
 	while (1) ;
 }
 
@@ -513,7 +643,7 @@ static void BC_RAM(bc_enter)(uint32_t family, const uint32_t *tab, uint32_t base
 // Is there an engine for this type in the build?
 bool bigcart_engine(const bigcart_type_t *t)
 {
-	return t->family == BIGCART_S5 || t->family == BIGCART_S4S5;
+	return t->family == BIGCART_S5 || t->family == BIGCART_S4S5 || t->family == BIGCART_16K_DATA || t->family == BIGCART_16K_ADDR;
 }
 
 // cart_ram is being used for something else (a directory, another file):
@@ -537,7 +667,7 @@ void bigcart_run(void)
 	save_and_disable_interrupts();
 	bigcart_stats = (bigcart_stats_t){ .magic = BIGCART_STATS_MAGIC, .car_type = t->car_type };
 	gpio_set_dir_in_masked(0x001FE000u);			// D0-D7
-	gpio_put(26, t->family == BIGCART_S4S5);		// RD4: the MegaCart's $8000-$9FFF
+	gpio_put(26, t->family != BIGCART_S5);			// RD4: the 16K carts' $8000-$9FFF
 	gpio_put(27, 1);								// RD5
-	bc_enter(t->family, (const uint32_t *)(void *)cart_ram, bigcart_base(t, BIGCART_CAR_HEADER, t->start_bank));
+	bc_enter(t->family, (const uint32_t *)(void *)cart_ram, bigcart_base(t, BIGCART_CAR_HEADER, t->start_bank), t->bank_mask);
 }
