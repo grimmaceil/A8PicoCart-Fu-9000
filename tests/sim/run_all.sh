@@ -288,6 +288,10 @@ if [ -f flashfs.img ]; then
 	# the bus timing scan run again (RESET in the menu): K is refused, nothing
 	# is driven; without the second scan the same run serves the RAM (above)
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 rescan b3launch=on maxms=1400
+	# the scan chose a sample point later than BANK3_DELAY_MAX (57): K refuses,
+	# with the point in its line, and nothing is driven; 57 itself is served
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on late=58 maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on late=57 maxms=900
 fi
 echo "### control: the XL/XE (= upstream) loop on a 400/800 bus must fail"
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_XEGS_32k:0 fn=emulate_XEGS_32k

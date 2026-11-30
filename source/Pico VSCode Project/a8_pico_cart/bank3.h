@@ -42,6 +42,14 @@ static const uint8_t bank3_probe_pattern[BANK3_PROBE_PATTERNS] = { 0xF0, 0x0F, 0
 #define BANK3_LOG_SIZE		64		// events kept (the probe makes 40)
 
 #define BANK3_SIZE			16384	// $8000-$BFFF
+// The latest sample point (ras_sample_delay: core cycles after pin S falls,
+// as the menu's bus timing scan chose it) bank 3 is served at. ATR mode's
+// loop (emulate_atr400_b3) has the least time of all: in the bus
+// simulation at the user's 800's pin S (td=148) the trap's read after its
+// AW_GO write is on the bus 93ns before PHI2 falls up to delay 49, 85ns at
+// 57, and 64ns (reads wrong) from 61: its work for that write takes ~62
+// cycles. A later point: K says so, and nothing is served
+#define BANK3_DELAY_MAX		57
 // what the cart is besides bank 3's RAM (emulate_bank3)
 enum { BANK3_ONLY, BANK3_XEX, BANK3_CART_8K, BANK3_WILLIAMS };
 #define BANK3_NOT_FOR_CARTS	0xFFFFFFFFu	// bank3_prepare: an image size that leaves no room
@@ -222,6 +230,16 @@ static inline void bank3_text(char out[41], const bank3_report_t *r, const bank3
 // the Pico started (RESET in the menu): each scan moves the sample point
 // later (the scan drift), and bank 3's reads are the first to fall off the
 // late edge, so only the first scan's point is trusted
+// The sample point is late for bank 3 (delay > BANK3_DELAY_MAX): K's line
+static inline bool bank3_delay_ok(uint32_t delay) { return delay <= BANK3_DELAY_MAX; }
+static inline void bank3_late_text(char out[41], uint32_t delay)
+{
+	char line[64];
+	snprintf(line, sizeof line, "48K: no, bus sample point %lu > %u", (unsigned long)delay, BANK3_DELAY_MAX);
+	line[40] = 0;
+	strcpy(out, line);
+}
+
 static inline const char *bank3_switch_text(bank3_verdict_t verdict, bool on, bool rescanned)
 {
 	if (verdict == BANK3_FREE && rescanned)

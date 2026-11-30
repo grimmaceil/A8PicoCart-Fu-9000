@@ -252,6 +252,13 @@ int main(void)
 		CHECK(strcmp(bank3_switch_text(BANK3_FREE, true, false), "48K: ON  cart RAM at $8000-$BFFF") == 0);
 		CHECK(strcmp(bank3_switch_text(BANK3_FREE, false, false), "48K: off") == 0);
 		CHECK(strcmp(bank3_switch_text(BANK3_FREE, false, true), "48K: no, bus rescanned: power off/on") == 0);
+		// ... nor at a sample point later than ATR mode's loop keeps up with
+		// (BANK3_DELAY_MAX: 57, from the bus simulation at the 800's pin S)
+		CHECK(bank3_delay_ok(53) && bank3_delay_ok(57) && !bank3_delay_ok(58) && !bank3_delay_ok(1000));
+		bank3_late_text(text, 58);
+		CHECK(strcmp(text, "48K: no, bus sample point 58 > 57") == 0);
+		bank3_late_text(text, 0xFFFFFFFFu);
+		CHECK(strlen(text) <= 40 && strncmp(text, "48K: no", 7) == 0);
 		for (int verdict = BANK3_UNKNOWN; verdict <= BANK3_ROM; verdict++) {
 			CHECK(strlen(bank3_switch_text((bank3_verdict_t)verdict, false, true)) <= 40);
 			CHECK(strncmp(bank3_switch_text((bank3_verdict_t)verdict, false, true), "48K: no", 7) == 0);

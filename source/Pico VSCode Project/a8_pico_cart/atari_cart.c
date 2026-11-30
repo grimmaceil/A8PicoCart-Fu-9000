@@ -1191,7 +1191,7 @@ uint32_t bank3_log5_n;	// ... and the writes at $A000-$BFFF, in the log's second
 static void __attribute__((noinline)) bank3_prepare(unsigned int image_size)
 {
 	bank3_next = !BANK3_DETECT_ONLY && ras_mode && bank3_verdict == BANK3_FREE && !bank3_rescanned()
-		&& bank3_wanted && image_size <= BANK3_RAM_AT;
+		&& bank3_delay_ok(ras_sample_delay) && bank3_wanted && image_size <= BANK3_RAM_AT;
 	if (bank3_next)
 		memset(bank3_mem, 0, BANK3_SIZE);
 }
@@ -1231,7 +1231,8 @@ static void __attribute__((noinline)) bank3_cmd_report(bool probed)
 			bank3_verdict = BANK3_ROM;
 		// the switch: never on without "free"; with BANK3_AUTO, on by
 		// itself unless K has switched it off or the bus was scanned again
-		if (bank3_verdict == BANK3_FREE && BANK3_AUTO && !BANK3_DETECT_ONLY && !bank3_user_off && !bank3_rescanned())
+		if (bank3_verdict == BANK3_FREE && BANK3_AUTO && !BANK3_DETECT_ONLY && !bank3_user_off && !bank3_rescanned()
+				&& bank3_delay_ok(ras_sample_delay))
 			bank3_wanted = true;
 		bank3_text(text, &report, &high, &upper, bank3_verdict, bank3_wanted, right_slot_seen);
 	}
@@ -1254,7 +1255,12 @@ static bool __attribute__((noinline)) bank3_cmd_switch(bool tested)
 	uint8_t what = cart_d5xx[0x00];
 	strcpy(text, BANK3_DETECT_ONLY ? "48K: not in this build (detection only)"
 		: bank3_switch_text(bank3_verdict, false, bank3_rescanned()));
-	if (BANK3_DETECT_ONLY || bank3_rescanned() || bank3_verdict != BANK3_FREE)
+	// (the scan chose a sample point bank 3's loops can't keep up with:
+	// BANK3_DELAY_MAX)
+	bool late = !BANK3_DETECT_ONLY && !bank3_rescanned() && bank3_verdict == BANK3_FREE && !bank3_delay_ok(ras_sample_delay);
+	if (late)
+		bank3_late_text(text, ras_sample_delay);
+	if (BANK3_DETECT_ONLY || bank3_rescanned() || bank3_verdict != BANK3_FREE || late)
 		bank3_wanted = false;
 	else if (what == 2) {
 		bank3_wanted = tested && cart_d5xx[0x10] == BANK3_PROBE_PASSES;

@@ -1115,12 +1115,23 @@ if (probeOpt) {
 		// selffail: the menu's self-test of the cart's RAM after K reports 9 of
 		// its 16 compares: the switch must stay off, with the line saying so
 		const selffail = opts.includes('selffail');
-		const free = M[5] === 1 && !rescan, on = free && launchOpt === 'on' && !selffail;
-		const line = rescan && M[5] === 1 ? '48K: no, bus rescanned: power off/on' : free ? (on ? '48K: ON  cart RAM at $8000-$BFFF' : '48K: off')
+		// late=N: the sample point the scan chose is N, set just before K. Over
+		// BANK3_DELAY_MAX (57), later than bank 3's loops keep up with, K must
+		// refuse with the line saying so, and nothing is driven
+		const late = optNum('late', 0), refused = late > 57;
+		const free = M[5] === 1 && !rescan, on = free && launchOpt === 'on' && !selffail && !refused;
+		const line = rescan && M[5] === 1 ? '48K: no, bus rescanned: power off/on' : free && refused ? `48K: no, bus sample point ${late} > 57`
+			: free ? (on ? '48K: ON  cart RAM at $8000-$BFFF' : '48K: off')
 			: { 2: '48K: no, RAM card at $8000', 3: '48K: no, 16K machine', 4: '48K: no, RAM probe odd (see ? ?)', 6: '48K: no, right slot cartridge' }[M[5]];
+		if (late) add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
+			const per = readRam32(symbolAt('measured_s_period'));
+			mcu.sramView.setUint32(symbolAt('ras_sample_delay') - 0x20000000, late, true);
+			mcu.sramView.setUint32(symbolAt('ras_late_delay') - 0x20000000, Math.max(late, Math.min(late + 30, per - 45)), true);
+			return null;
+		} });
 		add({ addr: 0xd500, region: 'cctl', rw: 0, data: (launchOpt === 'on') !== b3auto ? 1 : 0 });
 		command(0x33, 4000);
-		if (free && launchOpt === 'on' && !b3auto) {
+		if (free && launchOpt === 'on' && !b3auto && !refused) {
 			// K would switch it on: first the self-test. The cart is the RAM at
 			// $8000-$9FFF now (RD4 high): the probe's sixteen compares over its
 			// four addresses, as the 6502 runs them, each read answered by the
