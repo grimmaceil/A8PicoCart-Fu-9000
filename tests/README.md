@@ -495,7 +495,7 @@ again after a warm start:
   after a second `?`: row 4 must have " Fu 9000 M.Grimm 2026 " in
   inverse and the credit, and row 5 nothing; then the banner as the ROM had it at the menu's
   start, and the scan's map on row 5; then as at first. The logo, the
-  list (rows 6-21: the file's name on row 6), the switch line (row 22) and the help line
+  list (rows 6-21: the file's name on row 6), the help line (row 22) and the switch line (row 23)
   must not change, and RETURN must then boot the disk;
 - the list ("menu list 16 rows ten disks", on an 800; the model's directory
   has 20 files, the first with a name of 34 characters). Keys go in one at
@@ -511,7 +511,7 @@ again after a warm start:
   the search's list with "[Search results]" in inverse on row 5 and no rest
   of the box; `?` there (the map, then the search line again); B: the
   directory, row 5 blank. In each screen rows 0-4, 22 and 23 must be the
-  logo, the title, the switch line and the help line, and the cursor must
+  logo, the title, the help line and the switch line, and the cursor must
   be four scan lines of players 0-3 and missile 0 on the highlighted row
   and nothing else. The model's menu must have had 11 ADD_DRIVE, 1
   REMOVE_DRIVE and 1 SEARCH. **Its control:** the same with a copy of the
@@ -520,8 +520,8 @@ again after a warm start:
   the missile's position and width are write-only registers.);
 - the menu's fixed rows, in every run that saves a screen
   (`run_altirra.fixed_rows`): row 0 is the logo's first line and nothing
-  else, row 22 the switch line, ` Option=BASIC   P=PRINTER   R=REMEMBER  `,
-  with exactly the words of the switches that are on in inverse, row 23
+  else, row 23 the switch line, ` Option=BASIC   P=PRINTER   R=REMEMBER  `,
+  with exactly the words of the switches that are on in inverse, row 22
   the help line, `Ret=Run </>=Drive B=Back X=Boot Esc=Find`, in inverse;
 - the printer switch. "menu P key, printer off" (on an 800): P is pressed
   three times, and the switch line must show PRINTER in inverse at the

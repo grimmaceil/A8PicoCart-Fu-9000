@@ -70,11 +70,11 @@ def banner_offset(rom):
 
 
 # the menu's fixed rows: row 0 is the logo's first line (nothing else is
-# there), row 22 the switch line, row 23 the help line (inverse)
+# there), row 22 the help line (inverse), row 23 the switch line
 TOP_LINE = '   _   ___ ___ _       ___          _   '
 SWITCH_LINE = ' Option=BASIC   P=PRINTER   R=REMEMBER  '
 HELP_LINE = 'Ret=Run </>=Drive B=Back X=Boot Esc=Find'
-SWITCH_ROW, HELP_ROW = 22, 23
+SWITCH_ROW, HELP_ROW = 23, 22
 
 
 def screen_codes(text, inverse=False):
@@ -82,7 +82,7 @@ def screen_codes(text, inverse=False):
 
 
 def switch_line(basic, printer, remember):
-    """The screen's row 22: the three switches beside their keys, each
+    """The screen's row 23: the three switches beside their keys, each
     one's word in inverse while it's on (BASIC columns 8-12, PRINTER 18-24,
     REMEMBER 30-37)."""
     row = bytearray(screen_codes(SWITCH_LINE))
@@ -105,17 +105,17 @@ def switch_names(row):
 
 def fixed_rows(screen, basic, printer, remember):
     """Problems with a saved screen's rows 0, 22 and 23: the plain logo
-    line, the switch line with these switches on, the help line."""
+    line, the help line, the switch line with these switches on."""
     p = []
     if screen[0:40] != screen_codes(TOP_LINE):
         p.append('row 0: %s, want the logo\'s first line and nothing else' % screen[0:40].hex(' '))
     row = screen[SWITCH_ROW * 40:SWITCH_ROW * 40 + 40]
     if row != switch_line(basic, printer, remember):
-        p.append('row 22, the switch line: "%s", want "%s" (capitals: in inverse, on)'
-                 % (switch_names(row), switch_names(switch_line(basic, printer, remember))))
+        p.append('row %d, the switch line: "%s", want "%s" (capitals: in inverse, on)'
+                 % (SWITCH_ROW, switch_names(row), switch_names(switch_line(basic, printer, remember))))
     row = screen[HELP_ROW * 40:HELP_ROW * 40 + 40]
     if row != screen_codes(HELP_LINE, True):
-        p.append('row 23, the help line: %s, want "%s" in inverse' % (row.hex(' '), HELP_LINE))
+        p.append('row %d, the help line: %s, want "%s" in inverse' % (HELP_ROW, row.hex(' '), HELP_LINE))
     return p
 
 

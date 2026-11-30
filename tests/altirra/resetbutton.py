@@ -14,7 +14,7 @@ after the button, and not stopped by a jam opcode on the way (a 400/800's
 RESET is an interrupt, which a jammed 6502 doesn't take).
 
 The "Remember on" cases: the button forgets Remember. The model starts with
-Remember and the BASIC switch on (the menu shows both on row 22, the switch
+Remember and the BASIC switch on (the menu shows both on row 23, the switch
 line), a game is started and the button pressed: the menu that comes back
 must show neither, and R must switch Remember on again (BASIC stays off).
 The printer switch is the one the button keeps: PRINTER on the switch line

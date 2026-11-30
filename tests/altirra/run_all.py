@@ -59,9 +59,9 @@ off altogether (NO_CART answers 0: no window, VIMIRQ the OS's own, the RAM
 at $A000 back); with that image and BASIC on, and on an 800XL, ATR mode
 starts as before, the trap taking nothing.
 The menu's fixed rows are checked wherever a screen is saved: row 0 is the
-logo's first line and nothing else, row 22 the switch line (" Option=BASIC
-P=PRINTER   R=REMEMBER  ", each word in inverse while its switch is on), row
-23 the help line in inverse.
+logo's first line and nothing else, row 22 the help line in inverse, row 23
+the switch line (" Option=BASIC   P=PRINTER   R=REMEMBER  ", each word in
+inverse while its switch is on).
 The printer switch: "menu P key" presses P three times (off, on, off: the
 switch line must follow, and PRINTER ($0C) go out each time), then RETURN on
 a test disk that prints. The "printer off" runs start with the switch off.
@@ -73,7 +73,7 @@ is there), and on OS rev. A and B a P: command frame seen at SIO's own exit
 The "menu diagnostics key" run: the menu must start quiet (row 4 has the
 fork's name, "M.Grimm 2026" and the credit, row 6 is blank), show the cartridge's banner
 on row 4 and the bus timing scan's map on row 6 at '?', and hide them again
-at the next '?'; row 22, the switch line, must stay as it is throughout; the banner must be the one the ROM had when the menu
+at the next '?'; row 23, the switch line, must stay as it is throughout; the banner must be the one the ROM had when the menu
 started (the model blanks it at the first command, as the firmware changes
 it), and the map the one the scan left, though a whole name fetched since
 has gone over it in the window. Then RETURN boots the test disk.

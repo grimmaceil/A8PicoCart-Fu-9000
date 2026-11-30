@@ -46,6 +46,8 @@ ENTRY_TAG = $D526			; ... and the 3 characters left of it (MENU_MARGIN_OFFSET in
 	.if ENTRY_NAME + NAME_WIDTH + 1 > ENTRY_TAG || 4 + NAME_WIDTH > 38
 	.error "the list's names: the window's room, and columns 4-37"
 	.endif
+HELP_ROW = 22				; the help line (inverse), and under it
+SWITCH_ROW = 23				; the switch line (show_switches): the user's order, swapped 2026-11-29
 SCROLL_REST = 56			; frames the highlighted name rests before it scrolls, and at its end (~1s)
 SCROLL_STEP = 7				; frames per character (NTSC 8.6, PAL 7.1 characters a second)
 
@@ -149,7 +151,7 @@ basic_on	= $99	// BASIC for disk images, as the cartridge keeps it (CART_CMD_BAS
 option_was	= $9a	// CONSOL's OPTION bit a frame ago (check_option): 4 = up, 0 = held
 remember_on	= $9b	// Remember, as the cartridge keeps it: 1 = on (get_switches)
 printer_on	= $9c	// the cartridge's printer, as the cartridge keeps it (CART_CMD_PRINTER): 1 = on
-sw_ptr		= $9d	// word: row 22, the switch line (show_switches; not tmp_ptr, which the text routines use)
+sw_ptr		= $9d	// word: row 23, the switch line (show_switches; not tmp_ptr, which the text routines use)
 diag_on		= $9f	// the timing and diagnostic lines (key ?, show_diag): 1 = shown, 0 = hidden
 
 ; XEX loader stuff from Jon Halliday/FJC
@@ -307,7 +309,7 @@ patch_boot
 	jsr do_bus_scan
 
 ; Remember, BASIC for disk images and the printer: the cartridge keeps them
-; (through RESET, and with Remember on through power-off too). Row 22, the
+; (through RESET, and with Remember on through power-off too). Row 23, the
 ; switch line, is drawn once they are known (get_switches)
 	lda #0
 	sta option_was		; OPTION held from the start isn't a tap
@@ -727,7 +729,7 @@ optkey	and #4			; 0 while OPTION is held
 done	rts
 	.endp
 
-; Row 22, the switch line: the three switches the cartridge keeps, each
+; Row 23 (SWITCH_ROW), the switch line: the three switches the cartridge keeps, each
 ; beside its key, and each one's word in inverse while it is on: BASIC
 ; (a tap of OPTION, check_option), PRINTER (key P) and REMEMBER (key R).
 ; Drawn when the menu has asked the cartridge (get_switches) and again at
@@ -736,10 +738,10 @@ done	rts
 .proc	show_switches
 	clc
 	lda sm_ptr
-	adc #<[22*40]
+	adc #<[SWITCH_ROW*40]
 	sta sw_ptr
 	lda sm_ptr+1
-	adc #>[22*40]
+	adc #>[SWITCH_ROW*40]
 	sta sw_ptr+1
 	ldy #39
 @	lda switch_text,y
@@ -1192,7 +1194,7 @@ NoKey
 	sta search_results_mode	; row 5 is blank (no search yet: page 0 may be a program's after RESET)
 	jsr show_diag
 	mva #0 text_out_x
-	mva #23 text_out_y
+	mva #HELP_ROW text_out_y
 	mwa #menu_text_bottom text_out_ptr
 	mva #(.len menu_text_bottom) text_out_len
 	jsr output_text_inverted
@@ -1369,7 +1371,7 @@ keep	sta scan_map,y
  or the command log: it writes the 22 characters of diag_text in this ROM;
  diag_banner is what was there when the menu started) on row 4, left of the
  credit, and the bus timing scan's map on row 5, the row between the title
- and the list (row 22 is the switch line). They are hidden
+ and the list (row 23 is the switch line). They are hidden
  until '?' is pressed, and '?' hides them again; hidden, row 4 has the
  fork's name and "M.Grimm 2026" (menu_text5) and row 5 is blank, or for a
  search's list it says "[Search results]" in inverse (the list has no header
@@ -1613,7 +1615,7 @@ Loop
 	.local blank_text
 :40	.byte 0
 	.endl
-; row 23, in inverse: the keys ('?', the diagnostics, isn't here: for developers)
+; row 22 (HELP_ROW), in inverse: the keys ('?', the diagnostics, isn't here: for developers)
 	.local menu_text_bottom
 	.byte 'Ret=Run </>=Drive B=Back X=Boot Esc=Find'
 	.endl
