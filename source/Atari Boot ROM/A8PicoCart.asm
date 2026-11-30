@@ -1444,8 +1444,9 @@ row6	mva #6 text_out_y
  (the top 1K of RAM), and their high bytes are none of the patterns: an
  address nothing answers reads as the last byte on the bus, its own high
  byte. The cartridge watches the bank 3 cycles go by (it drives none) and
- gets the compares passed per region (0-16) at $D510-$D512 and the OS's
- RAMSIZ at $D513; its line for the diagnostics ($D502, 40 characters) is
+ gets the compares passed per region (0-16) at $D510-$D512, the OS's
+ RAMSIZ at $D513, the addresses per region that read as open bus (0-4) at
+ $D514-$D516, and at $D517 bank 3's compares passed with RD4 held high; its line for the diagnostics ($D502, 40 characters) is
  kept in ram_map as screen codes ('?' twice shows it on row 6). On an XL/XE
  there is no probe, only the line. The patterns and their order are the
  firmware's too (bank3.h).
@@ -1459,37 +1460,29 @@ row6	mva #6 text_out_y
 	lda #0
 	sta NMIEN
 	ldx #2
-region	stx text_out_x		; (the text routines' variables are free here)
-	lda #0
-	sta text_out_len	; compares passed
-	ldy #3
-addr	sty text_out_y
-	lda probe_lo,y
-	sta tmp_ptr
-	lda probe_hi,y
-	ora probe_base,x
-	sta tmp_ptr+1
-	ldy #0
-	lda (tmp_ptr),y
-	pha
-	ldx #3
-pat	lda probe_pat,x
-	sta (tmp_ptr),y
-	cmp (tmp_ptr),y
-	bne @+
-	inc text_out_len
-@	dex
-	bpl pat
-	pla
-	sta (tmp_ptr),y
-	ldx text_out_x
-	ldy text_out_y
-	dey
-	bpl addr
+@	jsr region
 	lda text_out_len
-	sta $D510,x
+	sta $D510,x		; compares passed
+	lda text_out_ptr
+	sta $D514,x		; addresses that read as open bus
 	dex
-	bpl region
+	bpl @-
+; Bank 3 again with RD4 held high by the cartridge (a write of 1 to $D51E;
+; it drives nothing else, and doesn't log this pass): a machine that
+; switches its RAM at $8000-$9FFF off for RD4 now passes no compare, which
+; is what lets a cartridge answer there at all. In the vertical blank, as a
+; 48K machine's screen and display list are in that RAM (lines 248-252)
+@	lda VCOUNT
+	cmp #124
+	bne @-
+	lda #1
+	sta $D51E
+	ldx #2
+	jsr region
+	lda #0
+	sta $D51E
+	lda text_out_len
+	sta $D517
 	lda RAMSIZ
 	sta $D513
 	lda #$40		; the OS's VBI back on
@@ -1507,6 +1500,44 @@ text	ldy #39
 keep	sta ram_map,y
 	dey
 	bpl @-
+	rts
+
+; region X (kept): text_out_len = the compares passed at its four addresses,
+; text_out_ptr = how many of them read as their own high byte at first
+; (nothing answers: the last byte on the bus). Each STA (zp),Y also reads
+; the address, in the cycle before its write (the firmware's log expects
+; that: bank3.h)
+region	stx text_out_x		; (the text routines' variables are free here)
+	lda #0
+	sta text_out_len
+	sta text_out_ptr
+	ldy #3
+addr	sty text_out_y
+	lda probe_lo,y
+	sta tmp_ptr
+	lda probe_hi,y
+	ora probe_base,x
+	sta tmp_ptr+1
+	ldy #0
+	lda (tmp_ptr),y
+	pha
+	cmp tmp_ptr+1
+	bne @+
+	inc text_out_ptr
+@	ldx #3
+pat	lda probe_pat,x
+	sta (tmp_ptr),y
+	cmp (tmp_ptr),y
+	bne @+
+	inc text_out_len
+@	dex
+	bpl pat
+	pla
+	sta (tmp_ptr),y
+	ldx text_out_x
+	ldy text_out_y
+	dey
+	bpl addr
 	rts
 probe_base
 	.byte $40, $60, $80

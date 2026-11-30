@@ -80,14 +80,20 @@ SWITCH_ROW, HELP_ROW = 22, 23
 # the RAM probe's line per verdict (bank3.h: bank3_verdict_t, bank3_text), as
 # the firmware writes it for the usual machines; the model has one line for
 # "odd"
-RAM_LINES = ('RAM: no probe', 'RAM 16+16+0 S80 b3:free w16/20 r0/16', 'RAM 16+16+16 SA0 b3:card w16/20 r0/16',
-             'RAM 16+0+0 S40 b3:16K w16/20 r0/16', 'RAM b3:odd (the model has one line)', 'RAM: XL/XE, no bank 3 RAM')
+RAM_LINES = ('RAM: no probe', 'RAM 16+16+0 S80 b3:free w16 r0 o4 d0', 'RAM 16+16+16 SA0 b3:card w16 r0 o0 d16',
+             'RAM 16+0+0 S40 b3:16K w16 r0 o4 d0', 'RAM b3:odd (the model has one line)', 'RAM: XL/XE, no bank 3 RAM',
+             'RAM b3:rom (the model has one line)',
+             'RAM 16+16+0 S80 b3:ON w16 r0 o4 d0')	# (the last: "free" with the switch on)
+# the firmware's BANK3_AUTO (atari_cart.c): bank 3 RAM switches itself on
+# where the RAM probe's verdict is "free"; key K then switches it off
+BANK3_AUTO = False
 
 
 # key K's line (bank3_switch_text): on, off, then per verdict (card, 16K, odd,
 # XL/XE), and "not probed"
 K_LINES = ('48K: ON  cart RAM at $8000-$BFFF', '48K: off', '48K: no, RAM card at $8000', '48K: no, 16K machine',
-           '48K: no, RAM probe odd (see ? ?)', '48K: no, XL/XE', '48K: no, RAM not probed')
+           '48K: no, RAM probe odd (see ? ?)', '48K: no, XL/XE', '48K: no, RAM not probed',
+           '48K: no, ROM at $8000 (right slot?)')
 
 
 def screen_codes(text, inverse=False):
@@ -183,6 +189,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'NDRIVES': ndrives, 'SELSTART': int(not swap_at_start), 'GAP': int(1.5 * (1773447 if pal else 1789772)), 'DISKSIZE2': disksize2, 'SECSIZE2': secsize2, 'NSEC2': nsec2,
             'STAT02': status0(nsec2, secsize2), 'WPROT': int(wprot), 'WPROT2': int(wprot2), 'BANNERAT': int(banner_at),
             'SCANMAP': ', '.join('$%02X' % c for c in SCAN_MAP.encode('ascii')),
+            'B3AUTO': int(BANK3_AUTO),
             'SWTXT': ', '.join('$%02X' % c for line in K_LINES for c in line.encode('ascii').ljust(40, b'\0')),
             'RAMTXT': ', '.join('$%02X' % c for line in RAM_LINES for c in line.encode('ascii').ljust(40, b'\0')),
             'REM': int(remember), 'PEND': int(pending), 'PDRIVES': int(pdrives), 'XEXSIZE': int(xexsize),
@@ -408,6 +415,9 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         # the menu's RAM probe, as the model got it: the compares passed at
         # $4000, $6000 and $8000 (a byte each, the first lowest), RAMSIZ, the verdict
         'bank3': reports['A8PC_BANKRAM'],	# launches with the cart as bank 3's RAM
+        # ... bank 3's addresses that read as open bus, and its compares passed
+        # in the pass with RD4 high
+        'open3': reports['A8PC_OPEN'], 'rdhigh': reports['A8PC_RDHIGH'],
         'ram': reports['A8PC_RAM'], 'ramsiz': reports['A8PC_RAMSIZ'], 'verdict': reports['A8PC_VERDICT'],
     }
     return out
@@ -432,7 +442,7 @@ def parse_trace(txt):
 
 
 REPORTS = ('A8PC_ATRMODE', 'A8PC_PRN', 'A8PC_SWAP', 'A8PC_FLIP', 'A8PC_RETRY', 'A8PC_RESEND', 'A8PC_CART', 'A8PC_XEX',
-           'A8PC_BUTTON', 'A8PC_OFF', 'A8PC_RAM', 'A8PC_RAMSIZ', 'A8PC_VERDICT', 'A8PC_BANKRAM')
+           'A8PC_BUTTON', 'A8PC_OFF', 'A8PC_RAM', 'A8PC_RAMSIZ', 'A8PC_VERDICT', 'A8PC_BANKRAM', 'A8PC_OPEN', 'A8PC_RDHIGH')
 
 
 def parse_reports(txt):

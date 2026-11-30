@@ -1120,6 +1120,17 @@ bank3_verdict_t bank3_verdict;	// (not static: the bus simulation finds it in th
 #ifndef BANK3_AUTO
 #define BANK3_AUTO	0
 #endif
+// Detection only (step 1's build): the probe and its line, and K refuses
+#ifndef BANK3_DETECT_ONLY
+#define BANK3_DETECT_ONLY	0
+#endif
+// Bus timing scans since the Pico started. Bank 3 only with the first one's
+// sample point: each further scan (RESET in the menu) starts from the point
+// in use and moves it later (the scan drift, finding 11), and the RAM's
+// reads, ~30 ns later on the bus than the ROM reads the scan checks, are
+// the first to fall off the late edge
+static uint8_t bank3_scans;
+#define bank3_rescanned()	(bank3_scans > 1)
 static bool bank3_wanted, bank3_user_off;
 // ... and this launch has it (bank3_prepare): the loops are the *_b3 ones
 bool bank3_next;
@@ -1134,11 +1145,71 @@ uint8_t *const bank3_mem = &cart_ram[BANK3_RAM_AT];
 // image_size bytes of cart_ram used from its start leaving the 16K free.
 // The RAM is cleared here, not at ACTIVATE: that takes longer than the
 // 6502 gives the cart then
-static void bank3_prepare(unsigned int image_size)
+// The probe's log (ram_probe_loop): in cart_ram above the menu's directory
+// (below 64K), no RAM of its own
+#define bank3_log	((uint32_t *)&cart_ram[0x10000])
+uint32_t bank3_log_n;	// S4 cycles seen (all of them: the log keeps the first BANK3_LOG_SIZE)
+
+// (the bank 3 commands are functions of their own, in flash: the command loop
+// is in RAM, which is nearly full, and the menu waits for these anyway)
+static void __attribute__((noinline)) bank3_prepare(unsigned int image_size)
 {
-	bank3_next = ras_mode && bank3_verdict == BANK3_FREE && bank3_wanted && image_size <= BANK3_RAM_AT;
+	bank3_next = !BANK3_DETECT_ONLY && ras_mode && bank3_verdict == BANK3_FREE && !bank3_rescanned()
+		&& bank3_wanted && image_size <= BANK3_RAM_AT;
 	if (bank3_next)
 		memset(bank3_mem, 0, BANK3_SIZE);
+}
+
+// CART_CMD_RAM_PROBE. True: the probe follows (ram_probe_loop)
+static bool __attribute__((noinline)) bank3_cmd_probe(void)
+{
+	bank3_verdict = ras_mode ? BANK3_UNKNOWN : BANK3_NOT_800;
+	// (the menu has started again: the switch is off until this probe's
+	// verdict, and K after it; nothing is prepared)
+	bank3_wanted = bank3_next = false;
+	cart_d5xx[0x01] = ras_mode;
+	memset(&cart_d5xx[0x02], 0, 40);
+	if (!ras_mode)
+		strcpy((char*)&cart_d5xx[0x02], "RAM: XL/XE, no bank 3 RAM");
+	return ras_mode;
+}
+
+// CART_CMD_RAM_REPORT. probed: the probe's loop ran just before it
+static void __attribute__((noinline)) bank3_cmd_report(bool probed)
+{
+	char text[41] = "RAM: no probe";
+	bank3_verdict = BANK3_UNKNOWN;
+	bank3_wanted = false;
+	if (probed) {
+		bank3_report_t report = { cart_d5xx[0x10], cart_d5xx[0x11], cart_d5xx[0x12], cart_d5xx[0x13],
+			cart_d5xx[0x16], cart_d5xx[0x17] };	// ($D514-$D516: open bus reads per region; bank 3's)
+		bank3_view_t view;
+		bank3_view_from_log(bank3_log, bank3_log_n, &view);
+		bank3_verdict = bank3_decide(&report, &view);
+		// the switch: never on without "free"; with BANK3_AUTO, on by
+		// itself unless K has switched it off or the bus was scanned again
+		if (bank3_verdict == BANK3_FREE && BANK3_AUTO && !BANK3_DETECT_ONLY && !bank3_user_off && !bank3_rescanned())
+			bank3_wanted = true;
+		bank3_text(text, &report, &view, bank3_verdict, bank3_wanted);
+	}
+	cart_d5xx[0x01] = bank3_verdict;
+	memset(&cart_d5xx[0x02], 0, 40);
+	strcpy((char*)&cart_d5xx[0x02], text);
+}
+
+// CART_CMD_BANK3 (key K)
+static void __attribute__((noinline)) bank3_cmd_switch(void)
+{
+	if (BANK3_DETECT_ONLY || bank3_rescanned())
+		bank3_wanted = false;
+	else if (cart_d5xx[0x00] == 1 && bank3_verdict == BANK3_FREE) {
+		bank3_wanted = !bank3_wanted;
+		bank3_user_off = !bank3_wanted;
+	}
+	cart_d5xx[0x01] = bank3_wanted;
+	memset(&cart_d5xx[0x02], 0, 40);
+	strcpy((char*)&cart_d5xx[0x02], BANK3_DETECT_ONLY ? "48K: not in this build (detection only)"
+		: bank3_switch_text(bank3_verdict, bank3_wanted, bank3_rescanned()));
 }
 #define VID_STREAM_AT	((4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 3) & ~3u)
 
@@ -2582,6 +2653,8 @@ void __not_in_flash_func(atari_cart_main)()
 				cart_d5xx[SCAN_DONE] = 0;
 				cmd_done();
 				set_ras_delay(bus_scan());
+				if (bank3_scans < 255)
+					bank3_scans++;
 			}
 			else
 				memcpy(&cart_d5xx[SCAN_MAP], "XL/XE: PHI2 timing, no scan", 27);
@@ -2592,46 +2665,14 @@ void __not_in_flash_func(atari_cart_main)()
 		// command, which is the report; 0: not a 400/800, no probe, the
 		// diagnostics' line is at $D502
 		else if (cmd == CART_CMD_RAM_PROBE)
-		{
-			bank3_verdict = ras_mode ? BANK3_UNKNOWN : BANK3_NOT_800;
-			// (the menu has started again: the switch is off until this probe's
-			// verdict, and K after it; nothing is prepared)
-			bank3_wanted = bank3_next = false;
-			cart_d5xx[0x01] = ras_mode;
-			memset(&cart_d5xx[0x02], 0, 40);
-			if (ras_mode)
-				probe_next = true;
-			else
-				strcpy((char*)&cart_d5xx[0x02], "RAM: XL/XE, no bank 3 RAM");
-		}
-		// ... ITS REPORT: the compares passed at $4000, $6000 and $8000 and
-		// the OS's RAMSIZ at $D510-$D513. With the log, the verdict ($D501,
-		// bank3_verdict_t) and the diagnostics' line ($D502, 40 characters).
-		// Without the probe's loop just before it (a misread command byte):
-		// no verdict
+			probe_next = bank3_cmd_probe();
+		// ... ITS REPORT: the compares passed at $4000, $6000 and $8000, the
+		// OS's RAMSIZ, bank 3's open bus reads and its compares with RD4 high
+		// at $D510-$D517. With the log, the verdict ($D501, bank3_verdict_t)
+		// and the diagnostics' line ($D502, 40 characters). Without the
+		// probe's loop just before it (a misread command byte): no verdict
 		else if (cmd == CART_CMD_RAM_REPORT)
-		{
-			char text[41] = "RAM: no probe";
-			bank3_verdict = BANK3_UNKNOWN;
-			if (probed) {
-				bank3_report_t report = { cart_d5xx[0x10], cart_d5xx[0x11], cart_d5xx[0x12], cart_d5xx[0x13] };
-				bank3_view_t view;
-				bank3_view_from_log(bank3_log, bank3_log_n, &view);
-				bank3_verdict = bank3_decide(&report, &view);
-				// the switch: never on without "free"; with BANK3_AUTO, on by
-				// itself unless K has switched it off
-				if (bank3_verdict != BANK3_FREE)
-					bank3_wanted = false;
-				else if (BANK3_AUTO && !bank3_user_off)
-					bank3_wanted = true;
-				bank3_text(text, &report, &view, bank3_verdict, bank3_wanted);
-			}
-			else
-				bank3_wanted = false;
-			cart_d5xx[0x01] = bank3_verdict;
-			memset(&cart_d5xx[0x02], 0, 40);
-			strcpy((char*)&cart_d5xx[0x02], text);
-		}
+			bank3_cmd_report(probed);
 		// RESET FLASH FS (when boot with joystick 0 fire pressed)
 		// ... and nothing is remembered: the switches as a power-on with no
 		// record has them (BASIC off, the printer on). The menu asks for
@@ -2679,15 +2720,7 @@ void __not_in_flash_func(atari_cart_main)()
 		// over, if the RAM probe's verdict lets it; 0 leaves it. $D501 = 1 if
 		// it's on, and a line for the menu's row 6 at $D502
 		else if (cmd == CART_CMD_BANK3)
-		{
-			if (cart_d5xx[0x00] == 1 && bank3_verdict == BANK3_FREE) {
-				bank3_wanted = !bank3_wanted;
-				bank3_user_off = !bank3_wanted;
-			}
-			cart_d5xx[0x01] = bank3_wanted;
-			memset(&cart_d5xx[0x02], 0, 40);
-			strcpy((char*)&cart_d5xx[0x02], bank3_switch_text(bank3_verdict, bank3_wanted));
-		}
+			bank3_cmd_switch();
 		// REBOOT TO CART
 		else if (cmd == CART_CMD_ACTIVATE_CART)
 		{

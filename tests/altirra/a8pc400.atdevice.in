@@ -211,11 +211,11 @@ Segment d1txt: { size: 4, init_pattern: [ $44, $31, $3A, 0 ] };
 Segment d2txt: { size: 4, init_pattern: [ $44, $32, $3A, 0 ] };
 Segment scanmap: { size: 40, init_pattern: [ @SCANMAP@ ] };
 // the RAM probe's lines (bank3.h, bank3_text), 40 characters per verdict:
-// none, free, card, 16K, odd, XL/XE (run_altirra.RAM_LINES)
-Segment ramtxt: { size: 240, init_pattern: [ @RAMTXT@ ] };
+// none, free, card, 16K, odd, XL/XE, rom, and free with the switch on (run_altirra.RAM_LINES)
+Segment ramtxt: { size: 320, init_pattern: [ @RAMTXT@ ] };
 // key K's lines (bank3_switch_text): on, off, and why not per verdict
 // (run_altirra.K_LINES); and bank 3's RAM, $8000-$BFFF, while the cart is it
-Segment swtxt: { size: 280, init_pattern: [ @SWTXT@ ] };
+Segment swtxt: { size: 320, init_pattern: [ @SWTXT@ ] };
 Segment b3ram: { size: 16384 };
 Segment errtxt: { size: 16, init_pattern: [ $58, $4C, $20, $70, $61, $74, $68, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] };
 // "REMEMBERED ITEM", "Remembered file not found"
@@ -301,6 +301,7 @@ int hv;
 int b3v;	// bank 3 RAM: the verdict on the machine's RAM (bank3_verdict_t), from the menu's probe
 int b3w;	// ... the menu's switch (key K): bank 3 RAM at the next launch
 int b3next;	// ... this launch has it: the cart is the RAM at $8000-$BFFF
+int b3off;	// ... K has switched it off (the firmware's BANK3_AUTO: on by itself otherwise)
 
 MemoryLayer cart: {
 	name: "A8PicoCart ROM",
@@ -902,6 +903,8 @@ function void menu_command() {
 	int p2b;
 	int p3;
 	int rs;
+	int opn;
+	int rdh;
 	c = d5.read_byte($DF);
 	n = d5.read_byte(0);			// the command's entry number
 	if (@BANNERAT@ >= 0)
@@ -1032,6 +1035,7 @@ function void menu_command() {
 		d5.write_byte($D0, $A5);
 	} else if (c == $31) {			// the RAM probe starts (bank3.h): on a 400/800; else only the line
 		b3v = 0;
+		b3w = 0;
 		if (@RAS@)
 			d5.write_byte(1, 1);
 		else {
@@ -1044,27 +1048,44 @@ function void menu_command() {
 		p2b = d5.read_byte($11);
 		p3 = d5.read_byte($12);
 		rs = d5.read_byte($13);
+		opn = d5.read_byte($16);		// bank 3's addresses that read as open bus (4: nothing there)
+		rdh = d5.read_byte($17);		// its compares passed with RD4 high (the model has no RD4: as with it low)
 		if (p3 == 16)
 			b3v = 2;
 		else if (p3 == 0 && p2a == 0 && p2b == 0 && rs <= $40)
 			b3v = 3;
-		else if (p3 == 0 && p2a == 16 && p2b == 16 && rs == $80)
+		else if (p3 == 0 && p2a == 16 && p2b == 16 && rs == $80 && opn != 4)
+			b3v = 6;	// a ROM there (a right slot cartridge)
+		else if (p3 == 0 && p2a == 16 && p2b == 16 && rs == $80 && rdh == 0)
 			b3v = 1;
 		else
 			b3v = 4;
+		Debug.log_int("A8PC_OPEN ", opn);
+		Debug.log_int("A8PC_RDHIGH ", rdh);
+		// the switch: never on without "free"; with the firmware's BANK3_AUTO
+		// on by itself, unless K has switched it off
+		b3w = 0;
+		if (b3v == 1 && @B3AUTO@ && !b3off)
+			b3w = 1;
 		Debug.log_int("A8PC_RAM ", p2a + p2b * 256 + p3 * 65536);
 		Debug.log_int("A8PC_RAMSIZ ", rs);
 		Debug.log_int("A8PC_VERDICT ", b3v);
 		d5.write_byte(1, b3v);
 		d5.copy(2, ramtxt, b3v * 40, 40);
+		if (b3w)
+			d5.copy(2, ramtxt, 280, 40);	// "b3:ON"
 	} else if (c == $33) {			// key K: bank 3 RAM at the next launch, only with the verdict "free"
-		if (n == 1 && b3v == 1)
+		if (n == 1 && b3v == 1) {
 			b3w = 1 - b3w;
+			b3off = 1 - b3w;
+		}
 		d5.write_byte(1, b3w);
 		if (b3v == 1)
 			d5.copy(2, swtxt, 40 - b3w * 40, 40);
 		else if (b3v == 0)
 			d5.copy(2, swtxt, 240, 40);
+		else if (b3v == 6)
+			d5.copy(2, swtxt, 280, 40);
 		else
 			d5.copy(2, swtxt, b3v * 40, 40);
 	} else if (c == $FF) {
@@ -1333,6 +1354,7 @@ MemoryLayer harness: {
 function void power_on() {
 	b3v = 0;
 	b3w = 0;
+	b3off = 0;
 	want = @WANT@;
 	prn = @PRN@;
 	rem = @REM@;

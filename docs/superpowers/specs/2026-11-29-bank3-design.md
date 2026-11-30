@@ -62,7 +62,8 @@ exactly the 32K picture is "no"):
 
 | Verdict | When | Bank 3 RAM |
 |---|---|---|
-| free | RAMSIZ = $80, bank 2: 16 + 16 passes, bank 3: 0 passes, and the Pico's view: 20 writes logged, 16 right, 16 compare reads, none with the pattern on the bus | possible |
+| free | RAMSIZ = $80, bank 2: 16 + 16 passes, bank 3: 0 passes, its four addresses read as open bus, 0 passes with RD4 high, and the Pico's view: 60 cycles and 20 writes logged, 16 right, 16 compare reads, none with the pattern on the bus | possible |
+| rom | as "free", but one of bank 3's addresses doesn't read as open bus: a ROM there (a right slot cartridge) | never |
 | card | bank 3: 16 passes | never |
 | 16K | no pass anywhere, RAMSIZ at most $40 | never (a gap at $4000) |
 | odd | anything else: some passes, an 8K card, RAMSIZ and the probe disagree, the Pico's log incomplete, or the pattern seen on the bus where the 6502 read something else | never |
@@ -263,6 +264,35 @@ starts to drive a read, so a RAM card's reads (`bus:`) and bank 3's writes
   whenever the menu starts (RESET in the menu: the probe runs again), so
   by hand means each time. With step 3 the RAM line says `b3:ON` (`?`
   twice).
+
+**After the independent review (2026-11-29), on top of `fd28d2a`:**
+- **The probe makes 60 bus cycles in bank 3, not 40.** `STA (zp),Y` reads
+  the address in the cycle before it writes it. With 40 expected, the
+  verdict could never be "free" on a real 6502; the simulation's script
+  had no such reads and Altirra's model has no log, so neither test saw
+  it. The log's analysis already took only the read straight after a
+  write as a compare read; the count is 60 now, the simulation and
+  `test_bank3.c` make the reads, and a 40-cycle probe is a control
+  (`nodummy`: "odd").
+- **A ROM at $8000-$9FFF passed as "free"** (a cartridge in the 800's
+  right slot: no compare passes, RAMSIZ $80, and no pattern on the bus). K
+  would have made the cart drive against it. Now the menu also reports how
+  many of bank 3's four addresses read as open bus (their own high byte)
+  before anything is written; under four is `b3:rom`, never "free". This
+  rests on a 6502 reading the last byte on the bus where nothing answers;
+  if the user's 800 reads something else there, the verdict is `rom`
+  (safe, but no bank 3) and the line shows it.
+- **RD4 high, tried before anything is driven.** The probe's second pass
+  over bank 3 with RD4 held high: `d0` on a 48K machine shows that the RAM
+  card is switched off for RD4, the first barrier of the safety argument,
+  on the user's own machine. "free" needs 0 there as well.
+- **K only with the first scan's sample point** (`bank3_scans`): each
+  further scan moves the point later (the scan drift), and the RAM's reads
+  have ~30 ns less on the late side than the reads the scan checks.
+- **The commands moved to flash**: `atari_cart_main` is in RAM, and the
+  review's additions no longer fitted.
+- `BANK3_AUTO` stays 0 in step 2's build; `BANK3_DETECT_ONLY` 1 builds
+  step 1 (the probe and its line; K answers that it isn't in the build).
 
 **Step 3:** `BANK3_AUTO` 1. K then switches it off for this run of the
 Pico (`bank3_user_off`).

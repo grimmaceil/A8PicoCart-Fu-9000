@@ -71,6 +71,14 @@ run "$NEW" xl expect-pass "$NEWMAP" ramprobe=48
 # 32K answer would pass if the cart answered "free" whatever it saw: the
 # script's answer is fixed per machine, so a wrong one fails: want=)
 run "$NEW" ras expect-fail "$NEWMAP" ramprobe=48 want=32 reset=por
+# a cartridge in the 800's right slot (a ROM at $8000-$9FFF): no compare
+# passes and RAMSIZ is $80, as on a 32K machine, but its bytes aren't open
+# bus: "rom", never "free"
+run "$NEW" ras expect-pass "$NEWMAP" ramprobe=rom reset=por
+run "$NEW" ras expect-fail "$NEWMAP" ramprobe=rom want=32 reset=por
+# the probe as a real 6502 doesn't run it, without the read before each
+# write (40 cycles in bank 3, not 60): the log isn't whole, the verdict "odd"
+run "$NEW" ras expect-pass "$NEWMAP" ramprobe=32 nodummy reset=por
 # ... and the checker does catch a cart that drives where a RAM card answers:
 # a 32K cartridge loop (it serves $8000-$9FFF) with a card's reads there
 # fails; the 8K loop, which leaves them alone, passes
@@ -220,11 +228,15 @@ if [ -f flashfs.img ]; then
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on maxms=900 reset=por
 	# the switch off: nothing driven at $8000-$BFFF
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=off maxms=900
-	# 48K (the card's bytes on the cart's pins or not), 24K and 16K: K is
+	# 48K (the card's bytes on the cart's pins or not), 24K, 16K and a right
+	# slot cartridge: K is
 	# refused, and the cart never drives where the card answers
-	for m in 48 48v 24 16; do
+	for m in 48 48v 24 16 rom; do
 		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=$m b3launch=on maxms=900
 	done
+	# the bus timing scan run again (RESET in the menu): K is refused, nothing
+	# is driven; without the second scan the same run serves the RAM (above)
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 rescan b3launch=on maxms=1400
 fi
 echo "### control: the XL/XE (= upstream) loop on a 400/800 bus must fail"
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_XEGS_32k:0 fn=emulate_XEGS_32k

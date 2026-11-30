@@ -20,9 +20,12 @@ $8000-$BFFF (the model's two RAM layers; "A8PC_BANKRAM" in the log):
   cart is nothing but the RAM, and the OS's own power-on test counts 48K;
 - an XEX whose only segment is at $9000: it runs there, finds RAMTOP $C0
   and reads back what it writes at $8000, $A123 and $BB00.
-Controls: without K the same XEX never starts, and the test disk finds 32K
-(the probe's "free" run above); K twice is off again; on a 48K and on a 16K
-800 K is refused with its reason, and the machine is as it was.
+Controls: with the switch off the same XEX never starts and the test disk
+finds 32K; K twice leaves it as it started; on a 48K and on a 16K 800 K is
+refused with its reason, and the machine is as it was. How the switch
+starts on a 32K machine is the firmware's BANK3_AUTO (run_altirra.BANK3_AUTO:
+on by itself, K switches it off), so the cases say which state they want
+and K is pressed as often as that takes.
 
 Used by run_all.py (run_cases)."""
 import os
@@ -48,24 +51,40 @@ CASES = (
     ('800XL: no probe', 'XL OS', '800xl', '64K', None, None, 5, '48K'),
 )
 
-# (name, OS, memory, times K is pressed, K's line (run_altirra.K_LINES), the
-# launch, bank 3 served, must pass)
+# (name, OS, memory, the switch wanted: 'on', 'off', 'back' (switched over
+# twice: as it started) or 'refused' (K pressed once on a machine that can't
+# have it), the launch, must pass)
+# The firmware's BANK3_AUTO (run_altirra.BANK3_AUTO) decides how the switch
+# starts on a 32K machine, so how often K is pressed for 'on' and 'off'.
 # launches: 'disk' RETURN on the test disk; 'x' X=Boot; 'xoff' X=Boot with the
 # printer switched off (the cart has nothing to do but the RAM); 'xex' RETURN
 # on the bank 3 XEX
 LAUNCHES = (
-    ('800 OS-B 32K, K, the test disk: 48K', 'OS-B NTSC', '32K', 1, 0, 'disk', True, True),
-    ('800 OS-A 32K, K, the test disk: 48K', 'OS-A NTSC', '32K', 1, 0, 'disk', True, True),
-    ('800 OS-B 32K, K twice: off, 32K', 'OS-B NTSC', '32K', 2, 1, 'disk', False, True),
-    ('800 OS-B 48K, K: refused, a RAM card', 'OS-B NTSC', '48K', 1, 2, 'disk', False, True),
-    ('800 OS-B 16K, K: refused, 16K', 'OS-B NTSC', '16K', 1, 3, 'disk', False, True),
-    ('800 OS-B 32K, K, X=Boot: 48K', 'OS-B NTSC', '32K', 1, 0, 'x', True, True),
-    ('800 OS-B 32K, K, X=Boot, printer off: only the RAM, 48K', 'OS-B NTSC', '32K', 1, 0, 'xoff', True, True),
-    ('800 OS-A 32K, K, X=Boot, printer off: only the RAM, 48K', 'OS-A NTSC', '32K', 1, 0, 'xoff', True, True),
-    ('800 OS-B 32K, K, an XEX at $9000', 'OS-B NTSC', '32K', 1, 0, 'xex', True, True),
-    ('800 OS-A 32K, K, an XEX at $9000', 'OS-A NTSC', '32K', 1, 0, 'xex', True, True),
-    ('control: 800 OS-B 32K, no K, the XEX at $9000 must not start', 'OS-B NTSC', '32K', 0, None, 'xex', False, False),
+    ('800 OS-B 32K, on, the test disk: 48K', 'OS-B NTSC', '32K', 'on', 'disk', True),
+    ('800 OS-A 32K, on, the test disk: 48K', 'OS-A NTSC', '32K', 'on', 'disk', True),
+    ('800 OS-B 32K, off, the test disk: 32K', 'OS-B NTSC', '32K', 'off', 'disk', True),
+    ('800 OS-B 32K, K twice, the test disk', 'OS-B NTSC', '32K', 'back', 'disk', True),
+    ('800 OS-B 48K, K: refused, a RAM card', 'OS-B NTSC', '48K', 'refused', 'disk', True),
+    ('800 OS-B 16K, K: refused, 16K', 'OS-B NTSC', '16K', 'refused', 'disk', True),
+    ('800 OS-B 32K, on, X=Boot: 48K', 'OS-B NTSC', '32K', 'on', 'x', True),
+    ('800 OS-B 32K, on, X=Boot, printer off: only the RAM, 48K', 'OS-B NTSC', '32K', 'on', 'xoff', True),
+    ('800 OS-A 32K, on, X=Boot, printer off: only the RAM, 48K', 'OS-A NTSC', '32K', 'on', 'xoff', True),
+    ('800 OS-B 32K, on, an XEX at $9000', 'OS-B NTSC', '32K', 'on', 'xex', True),
+    ('800 OS-A 32K, on, an XEX at $9000', 'OS-A NTSC', '32K', 'on', 'xex', True),
+    ('control: 800 OS-B 32K, off, the XEX at $9000 must not start', 'OS-B NTSC', '32K', 'off', 'xex', False),
 )
+
+
+def switch_plan(want):
+    """(times K is pressed, the switch after each press, the switch at the
+    launch) for a 32K machine; 'refused': one press, never on."""
+    start = run_altirra.BANK3_AUTO
+    if want == 'refused':
+        return 1, [None], False
+    presses = {'on': 0 if start else 1, 'off': 1 if start else 0, 'back': 2}[want]
+    states = [start != (n % 2 == 0) for n in range(presses)]
+    return presses, states, states[-1] if states else start
+
 
 XEX_AT = 0x9000
 XEX_STARTED = 'pc=$%04X and db($0600)=$58 and db($0603)=$21' % (XEX_AT + 0x40)
@@ -104,27 +123,22 @@ def probe_cmds(labels, d, screen):
             'bx -n "%s" ".writemem %s %04X L3C0; %s"' % (at(2, diag(2)), os.path.join(d, 'ram.bin'), screen, press(KEY_RETURN, 3))]
 
 
-def launch_cmds(labels, d, screen, presses, launch_key):
-    """K pressed `presses` times (each once the last one's line is on row 6:
-    it starts with "48K:" and its 6th character is O or o for on and off, n
-    for a refusal), the screen kept, then the launch key."""
+def launch_cmds(labels, d, screen, states, launch_key):
+    """K pressed once per entry of states (each press once the one before
+    has its line on row 6: "48K: ON", "48K: off" or "48K: no, ..."), the
+    screen kept with the last line, then the launch key."""
     at, press = _steps(labels)
     row6 = screen + 240
-    drawn = 'db($%04X)=$14 and db($%04X)=$18' % (row6, row6 + 1)	# "48" in screen codes
+    # the line after a press: "48" in screen codes, and its 6th character
+    line = lambda on: 'db($%04X)=$14 and db($%04X)=$18 and db($%04X)=$%02X' % (
+        row6, row6 + 1, row6 + 5, {True: 0x2F, False: 0x6F, None: 0x6E}[on])
     cmds = ['bp -n $%04X "? @a+$C0000"' % labels['WFC_GO']]
-    step = 0
-    for n in range(presses):
-        # (the second press waits for the first one's line: row 6 is blank before)
-        cond = 'db($%04X)=0' % row6 if n == 0 else drawn + ' and db($%04X)=$2F' % (row6 + 5)	# "O" of "ON"
-        cmds.append('bx -n "%s" "%s"' % (at(step, cond), press(KEY_K, step + 1)))
-        step += 1
-    if presses:
-        last = drawn + ' and db($%04X)=$%02X' % (row6 + 5, 0x6F if presses == 2 else 0)	# "o" of "off"
-        if presses == 1:
-            last = drawn
-        cmds.append('bx -n "%s" ".writemem %s %04X L3C0; %s"' % (at(step, last), os.path.join(d, 'k.bin'), screen, press(launch_key, step + 1)))
-    else:
-        cmds.append('bx -n "%s" "%s"' % (at(step, 'db($%04X)=0' % row6), press(launch_key, step + 1)))
+    cond = 'db($%04X)=0' % row6	# (blank until K)
+    for n, on in enumerate(states):
+        cmds.append('bx -n "%s" "%s"' % (at(n, cond), press(KEY_K, n + 1)))
+        cond = line(on)
+    save = '.writemem %s %04X L3C0; ' % (os.path.join(d, 'k.bin'), screen) if states else ''
+    cmds.append('bx -n "%s" "%s%s"' % (at(len(states), cond), save, press(launch_key, len(states) + 1)))
     return cmds
 
 
@@ -142,13 +156,21 @@ def check_probe(r, d, passes, ramsiz, verdict):
             p.append('RAMSIZ reported: %s, want $%02X' % (' '.join('$%02X' % v for v in r['ramsiz']) or 'none', ramsiz))
         if r['verdict'] != [verdict]:
             p.append('verdict %s, want %d' % (r['verdict'], verdict))
-    if r['bank3']:
-        p.append('the model served bank 3 RAM, with the switch never pressed')
+        # bank 3's four addresses read as open bus (their own high bytes) where
+        # nothing is there, and as RAM's bytes where a card is; the pass with
+        # RD4 high finds what the first did (Altirra's 800 has no RD4 from
+        # this device: on the real machine a card must then pass nothing)
+        empty = passes[2] == 0
+        if r['open3'] != [4 if empty else 0]:
+            p.append('bank 3 addresses read as open bus: %s, want %d' % (r['open3'], 4 if empty else 0))
+        if r['rdhigh'] != [passes[2]]:
+            p.append('bank 3 compares passed in the RD4 pass: %s, want %d' % (r['rdhigh'], passes[2]))
     path = os.path.join(d, 'ram.bin')
     if not os.path.exists(path):
         return p + ['the screen with the RAM line was not saved (the second "?")']
     row6 = open(path, 'rb').read()[240:280]
-    exp = run_altirra.screen_codes(run_altirra.RAM_LINES[verdict]).ljust(40, b'\0')
+    # ("free" with BANK3_AUTO: the switch is on by itself, and the line says so)
+    exp = run_altirra.screen_codes(run_altirra.RAM_LINES[7 if verdict == 1 and run_altirra.BANK3_AUTO else verdict]).ljust(40, b'\0')
     if row6 != exp:
         p.append('row 6 after "?" twice: %s, want the RAM line %s' % (row6.hex(' '), exp.hex(' ')))
     return p
@@ -205,8 +227,12 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
         r = run_altirra.run(rom, path, ostype, disk, mem=mem, hardware=hardware, done=done, frames=5000, timeout=300,
                             keep=d, menu=True, extra_cmds=probe_cmds(labels, d, SCREENS[mem]))
         p = check_probe(r, d, passes, ramsiz, verdict)
+        # with BANK3_AUTO the 32K machine's disk gets bank 3 RAM unasked
+        auto = run_altirra.BANK3_AUTO and verdict == 1
+        if r['bank3'] != ([1] if auto else []):
+            p.append('launches with bank 3 RAM: %s, want %s' % (r['bank3'], [1] if auto else []))
         if disk_mem:
-            p += checks.check_testdisk(r, 'sd', disk_mem)
+            p += checks.check_testdisk(r, 'sd', '48K' if auto else disk_mem)
         elif r['state'] != 'done':
             p.append('the test disk did not finish (%s)' % r['state'])
         print('%-40s %s  (compares %s, RAMSIZ %s, verdict %s)' % (
@@ -216,7 +242,7 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
         for x in p:
             print('    ' + x)
         fails += bool(p)
-    for n, (what, osname, mem, presses, line, launch, served, must_pass) in enumerate(LAUNCHES):
+    for n, (what, osname, mem, want, launch, must_pass) in enumerate(LAUNCHES):
         name = 'bank 3 %s' % what
         if osname not in oses or (only and only not in name):
             continue
@@ -224,7 +250,10 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
         d = os.path.join(out, 'bank3_launch_%02d' % n)
         os.makedirs(d, exist_ok=True)
         key = {'disk': KEY_RETURN, 'x': KEY_X, 'xoff': KEY_X, 'xex': KEY_RETURN}[launch]
-        cmds = launch_cmds(labels, d, SCREENS[mem], presses, key)
+        presses, states, served = switch_plan(want)
+        # K's last line: on, off, or the machine's reason
+        line = None if not presses else {'48K': 2, '16K': 3}[mem] if want == 'refused' else 0 if served else 1
+        cmds = launch_cmds(labels, d, SCREENS[mem], states, key)
         if launch == 'xex':
             r = run_altirra.run(rom, path, ostype, disk, mem=mem, frames=3000, timeout=200, keep=d, menu=True,
                                 xex=bank3_xex(os.path.join(d, 'bank3.xex')), xex_in_menu=True, done_cond=XEX_STARTED,
@@ -237,7 +266,7 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
                                 printer_on=launch == 'x', extra_cmds=cmds)
         p = check_launch(r, d, mem, line, launch, served, checks)
         ok = (not p) == must_pass
-        print('%-64s %s  (bank 3 launches: %s; ended "%s")' % (name, 'PASS' if ok else 'FAIL', r['bank3'] or 'none', r['state']))
+        print('%-64s %s  (K pressed %d times; bank 3 launches: %s; ended "%s")' % (name, 'PASS' if ok else 'FAIL', presses, r['bank3'] or 'none', r['state']))
         if must_pass:
             for x in p:
                 print('    ' + x)

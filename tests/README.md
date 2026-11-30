@@ -155,7 +155,11 @@ disagreeing with the probe; the log of bus cycles the Pico keeps is built
 as its pins would show it. Only the 32K machine gets "free"; a log that
 isn't whole (a cycle missing or added, a write latched wrong, an address
 off by a bit, an overrun) or a pattern seen on the bus in a read never
-does. The diagnostics' line and key K's lines are checked as text.
+does. The diagnostics' line and key K's lines are checked as text. The
+model makes the read before each write that `STA (zp),Y` makes (60 bus
+cycles in bank 3), a ROM at $8000 (a right slot cartridge: "rom"), the
+pass with RD4 high (a card that isn't switched off shows as `d16`), and a
+40-cycle log is refused.
 
 ## The video player on a simulated Atari: `video/vsim.c`
 
@@ -207,8 +211,13 @@ writes, and answers the menu's `$D5DF` command handshake.
     pins); an address nothing answers shows its high byte. The cart's
     verdict and line must be that machine's (`want=` expects another
     machine's: a control), also after the bus timing scan (`scan
-    ramprobe=`), where `w16/20` in the line means the probe's writes were
-    latched right at the sample point the scan chose;
+    ramprobe=`), where `w16` in the line means the probe's writes were
+    latched right at the sample point the scan chose. Each write comes
+    after the read of its address that `STA (zp),Y` makes (`nodummy`
+    leaves those out: the verdict must then be "odd"); `ramprobe=rom` is a
+    32K machine with a right slot cartridge ("rom"); the script writes
+    $D51E for the pass with RD4 high and checks the pin before, during and
+    after;
   - **the contention check.** A read a RAM card answers (`bus:` in the
     script) and every write in $8000-$BFFF (`nodrive`) are checked at all
     three points of the cycle: the cart must not drive D0-D7 at any of
@@ -230,8 +239,9 @@ writes, and answers the menu's `$D5DF` command handshake.
     command, the directory, RETURN on the XEX, ACTIVATE: on a 32K machine
     with the switch on the cart is the RAM (written, read back, at the
     scan's sample point, RD4/RD5 high); with the switch off, or on a 48K,
-    24K or 16K machine (K refused, with its line), it never drives a cycle
-    there.
+    24K or 16K machine or with a right slot cartridge (K refused, with its
+    line), it never drives a cycle there; nor after a second bus timing
+    scan (`rescan`: K refused).
 - the cartridge loops (standard 8K, XEGS, Atarimax, MegaCart, XEX loader),
   white box: `cart_ram` is filled with a pattern and the CPU is pointed at
   the loop

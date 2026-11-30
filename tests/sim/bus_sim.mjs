@@ -974,59 +974,106 @@ if (opts.includes('scan')) {
 	add({ addr: 0xd5d0, region: 'cctl', rw: 1, expect: 0xa5, what: 'scan done ($D5D0 = $A5)' });
 	for (let i = 0; i < 32; i++) cartRead(rnd() & 0x1fff);
 }
-// ramprobe=48|48v|32|24|16: the menu's RAM probe (do_ram_probe; bank3.h) on a
-// machine with that much RAM: CART_CMD_RAM_PROBE, then at four addresses of
-// $8000, $6000 and $4000 a read, four patterns written and compared and the
-// old byte written back, as the 6502 does it (each access after an opcode and
-// an operand from the menu's ROM and two zero page reads), then the passes
-// and RAMSIZ at $D510 and CART_CMD_RAM_REPORT. The cart must give the verdict
-// and the diagnostics' line for that machine, and it must never drive a
-// cycle in bank 3: with 48K the RAM card answers those reads (the checker's
-// "bus driven during other cycles"). The card's byte is on the cart's pins
-// in its reads with 48v (an 800's data buffer passing it on) and isn't with
-// 48; an address nothing answers shows its high byte, the last byte on the
-// bus. On an XL/XE bus there is no probe, only the line.
+// ramprobe=48|48v|32|24|16|rom: the menu's RAM probe (do_ram_probe; bank3.h)
+// on a machine with that much RAM (rom: 32K and a cartridge in the 800's
+// right slot, a ROM at $8000-$9FFF): CART_CMD_RAM_PROBE, then at four
+// addresses of $8000, $6000 and $4000 a read, four patterns written and
+// compared and the old byte written back, as the 6502 does it: each access
+// after an opcode and an operand from the menu's ROM and two zero page
+// reads, and each write after the read of the same address that STA (zp),Y
+// makes (so 60 cycles in bank 3). Then bank 3 again with RD4 held high (a
+// write of 1 to $D51E, 0 after it: the pin is checked), where a RAM card is
+// switched off; then the passes, the open bus reads and RAMSIZ at $D510 and
+// CART_CMD_RAM_REPORT. The cart must give the verdict and the diagnostics'
+// line for that machine, and it must never drive a cycle in bank 3: with
+// 48K the RAM card answers those reads (bus:, checked at all three points of
+// the cycle). The card's byte is on the cart's pins in its reads with 48v
+// (an 800's data buffer passing it on) and isn't with 48; the right slot's
+// ROM always is; an address nothing answers shows its high byte, the last
+// byte on the bus. nodummy: the probe without the reads before its writes
+// (40 cycles: not a 6502's; a control, the verdict must be "odd"). On an
+// XL/XE bus there is no probe, only the line.
 const probeOpt = (opts.find((x) => x.startsWith('ramprobe=')) || '').slice(9);
 if (probeOpt) {
-	const MACHINES = { 48: [1, 1, 1, 0, 0xa0, 2, 'RAM 16+16+16 SA0 b3:card w16/20 r0/16'], '48v': [1, 1, 1, 1, 0xa0, 2, 'RAM 16+16+16 SA0 b3:card w16/20 r16/16'],
-		32: [1, 1, 0, 0, 0x80, 1, 'RAM 16+16+0 S80 b3:free w16/20 r0/16'], 24: [1, 0, 0, 0, 0x60, 4, 'RAM 16+8+0 S60 b3:odd w16/20 r0/16'],
-		16: [0, 0, 0, 0, 0x40, 3, 'RAM 16+0+0 S40 b3:16K w16/20 r0/16'] };
+	// RAM at $4000, $6000, $8000; the card's reads on the cart's pins; RAMSIZ;
+	// the verdict (bank3_verdict_t); the line; a ROM at $8000
+	const MACHINES = { 48: [1, 1, 1, 0, 0xa0, 2, 'RAM 16+16+16 SA0 b3:card w16 r0 o0 d0'], '48v': [1, 1, 1, 1, 0xa0, 2, 'RAM 16+16+16 SA0 b3:card w16 r16 o0 d0'],
+		32: [1, 1, 0, 0, 0x80, 1, 'RAM 16+16+0 S80 b3:free w16 r0 o4 d0'], 24: [1, 0, 0, 0, 0x60, 4, 'RAM 16+8+0 S60 b3:odd w16 r0 o4 d0'],
+		16: [0, 0, 0, 0, 0x40, 3, 'RAM 16+0+0 S40 b3:16K w16 r0 o4 d0'], rom: [1, 1, 0, 0, 0x80, 6, 'RAM 16+16+0 S80 b3:rom w16 r0 o0 d0', 1] };
+	if (!MACHINES[probeOpt]) throw new Error(`no ramprobe=${probeOpt}`);
+	// b3auto: the firmware's BANK3_AUTO is on: the switch is on by itself on a
+	// 32K machine, the RAM line says "b3:ON", and K switches it off
+	const b3auto = opts.includes('b3auto');
+	if (b3auto) MACHINES[32][6] = MACHINES[32][6].replace('b3:free', 'b3:ON');
+	const nodummy = opts.includes('nodummy');
+	if (nodummy) MACHINES[32] = [1, 1, 0, 0, 0x80, 4, 'RAM 16+16+0 S80 b3:odd w16 r0 o4 d0!'];
 	// want=: a control, the answer of another machine expected (it must fail)
 	const M = MACHINES[probeOpt], E = MACHINES[(opts.find((x) => x.startsWith('want=')) || '').slice(5) || probeOpt];
-	if (!M) throw new Error(`no ramprobe=${probeOpt}`);
 	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
 	const text = (str) => { [...str].forEach((ch, i) => rd(2 + i, ch.charCodeAt(0), `RAM line[${i}]`)); rd(2 + str.length, 0, 'RAM line ends'); };
+	const pin = (g, want, what) => add({ addr: 0x0600, region: 'ram', rw: 1, action: () => (!!mcu.gpio[g].outputValue === want ? null : what) });
 	command(0x31, 4000);
 	rd(0x01, mode === 'xl' ? 0 : 1, 'RAM_PROBE: probe wanted (400/800 only)');
 	if (mode === 'xl') text('RAM: XL/XE, no bank 3 RAM');
 	else {
 		const mem = new Map(), base = [0x40, 0x60, 0x80], lo = [0x00, 0xa5, 0x5a, 0xff], hi = [0x00, 0x0a, 0x13, 0x1b], pat = [0x55, 0xaa, 0x0f, 0xf0];
+		let rd4 = false;	// held high: a RAM card at $8000 is switched off
+		const ram = (r) => M[r] && !(r === 2 && rd4), rom = (r) => r === 2 && M[7];
 		const fetch = () => {
 			for (let i = 0; i < 2; i++) add({ addr: 0xa000 | (rnd() & 0x1fff), region: 's5', rw: 1, cartread: true });
 			for (let i = 0; i < 2; i++) add({ addr: 0x0090 + i, region: 'ram', rw: 1 });
 		};
-		const rdc = (r, a) => {
-			fetch();
-			const v = M[r] ? (mem.has(a) ? mem.get(a) : (a * 7 + 3) & 0xff) : a >> 8;
-			add(r === 2 ? { addr: a, region: 's4', rw: 1, bus: M[r] && M[3] ? v : a >> 8 } : { addr: a, region: 'ram', rw: 1 });
+		const read = (r, a) => {
+			const v = ram(r) || rom(r) ? (mem.has(a) ? mem.get(a) : (a * 7 + 3) & 0xff) : a >> 8;
+			add(r === 2 ? { addr: a, region: 's4', rw: 1, bus: rom(r) || (ram(r) && M[3]) ? v : a >> 8 } : { addr: a, region: 'ram', rw: 1 });
 			return v;
 		};
-		const wrc = (r, a, v) => { fetch(); if (M[r]) mem.set(a, v); add({ addr: a, region: r === 2 ? 's4' : 'ram', rw: 0, data: v }); };
-		const pass = [0, 0, 0];
-		for (let r = 2; r >= 0; r--) for (let i = 3; i >= 0; i--) {
-			const a = ((base[r] | hi[i]) << 8) | lo[i], old = rdc(r, a);
-			for (let x = 3; x >= 0; x--) { wrc(r, a, pat[x]); if (rdc(r, a) === pat[x]) pass[r]++; }
-			wrc(r, a, old);
-		}
-		for (let r = 0; r < 3; r++) add({ addr: 0xd510 + r, region: 'cctl', rw: 0, data: pass[r] });
+		const rdc = (r, a) => { fetch(); return read(r, a); };
+		const wrc = (r, a, v) => { fetch(); if (!nodummy) read(r, a); if (ram(r)) mem.set(a, v); add({ addr: a, region: r === 2 ? 's4' : 'ram', rw: 0, data: v }); };
+		const region = (r) => {
+			let pass = 0, open = 0;
+			for (let i = 3; i >= 0; i--) {
+				const a = ((base[r] | hi[i]) << 8) | lo[i], old = rdc(r, a);
+				if (old === a >> 8) open++;
+				for (let x = 3; x >= 0; x--) { wrc(r, a, pat[x]); if (rdc(r, a) === pat[x]) pass++; }
+				wrc(r, a, old);
+			}
+			return [pass, open];
+		};
+		const res = [0, 0, 0];
+		for (let r = 2; r >= 0; r--) res[r] = region(r);
+		// bank 3 again with RD4 high
+		pin(RD4, false, 'RD4 high in the menu before the probe asks for it');
+		add({ addr: 0xd51e, region: 'cctl', rw: 0, data: 1 });
+		for (let i = 0; i < 3; i++) add(idle(i));
+		pin(RD4, true, 'RD4 not high for the probe\'s second pass over bank 3');
+		rd4 = true;
+		const high = region(2);
+		rd4 = false;
+		add({ addr: 0xd51e, region: 'cctl', rw: 0, data: 0 });
+		for (let i = 0; i < 3; i++) add(idle(i));
+		pin(RD4, false, 'RD4 still high after the probe\'s second pass');
+		for (let r = 0; r < 3; r++) { add({ addr: 0xd510 + r, region: 'cctl', rw: 0, data: res[r][0] }); add({ addr: 0xd514 + r, region: 'cctl', rw: 0, data: res[r][1] }); }
 		add({ addr: 0xd513, region: 'cctl', rw: 0, data: M[4] });
+		add({ addr: 0xd517, region: 'cctl', rw: 0, data: high[0] });
 		command(0x32, 4000);
-		rd(0x01, E[5], `RAM_REPORT: verdict for ${probeOpt}K`);
+		rd(0x01, E[5], `RAM_REPORT: verdict for ${probeOpt}`);
 		text(E[6]);
 	}
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
-	// b3launch=on|off (with fs=flashfs.img): then key K's command (on: $D500
-	// = 1, it switches bank 3 RAM over; off: 0, it only asks), the directory,
+	// rescan: the bus timing scan's command again, as after RESET in the menu
+	// (here without the menu's echo loop: the cart scans, hears nothing and
+	// keeps its sample point). Key K must then refuse: only the first scan's
+	// sample point is trusted for bank 3 (the scan drift)
+	const rescan = opts.includes('rescan') && mode !== 'xl';
+	if (rescan) {
+		command(0x30, 400);
+		for (let i = 0; i < 24 * 16384; i++) add(idle(i));
+		rd(0xd0, 0xa5, 'the second scan is done ($D5D0 = $A5)');
+	}
+	// b3launch=on|off (with fs=flashfs.img): then key K's command (it switches
+	// bank 3 RAM over with $D500 = 1 and only asks with 0: whichever leaves
+	// the switch on, or off, given the firmware's BANK3_AUTO), the directory,
 	// RETURN on GAMMA.XEX and ACTIVATE, as the menu does. With the switch on
 	// and a 32K machine the cart must then be the RAM at $8000-$BFFF, RD4 and
 	// RD5 high, with the loader's feed in $D5xx: reads, writes latched (read
@@ -1036,9 +1083,10 @@ if (probeOpt) {
 	// card's or nobody's (bus:, checked at all three points).
 	const launchOpt = (opts.find((x) => x.startsWith('b3launch=')) || '').slice(9);
 	if (launchOpt && mode !== 'xl') {
-		const free = M[5] === 1, on = free && launchOpt === 'on';
-		const line = free ? (on ? '48K: ON  cart RAM at $8000-$BFFF' : '48K: off') : { 2: '48K: no, RAM card at $8000', 3: '48K: no, 16K machine', 4: '48K: no, RAM probe odd (see ? ?)' }[M[5]];
-		add({ addr: 0xd500, region: 'cctl', rw: 0, data: launchOpt === 'on' ? 1 : 0 });
+		const free = M[5] === 1 && !rescan, on = free && launchOpt === 'on';
+		const line = rescan && M[5] === 1 ? '48K: no, bus rescanned: power off/on' : free ? (on ? '48K: ON  cart RAM at $8000-$BFFF' : '48K: off')
+			: { 2: '48K: no, RAM card at $8000', 3: '48K: no, 16K machine', 4: '48K: no, RAM probe odd (see ? ?)', 6: '48K: no, ROM at $8000 (right slot?)' }[M[5]];
+		add({ addr: 0xd500, region: 'cctl', rw: 0, data: (launchOpt === 'on') !== b3auto ? 1 : 0 });
 		command(0x33, 4000);
 		rd(0x01, on ? 1 : 0, 'BANK3: the switch');
 		text(line);
@@ -1055,7 +1103,7 @@ if (probeOpt) {
 		const b3 = new Uint8Array(16384);	// cleared when the launch was prepared
 		for (let i = 0; i < 400; i++) {
 			const off = rnd() % 4 ? rnd() & 0x3fff : [0x0000, 0x1fff, 0x2000, 0x3fff][rnd() & 3], region = off < 0x2000 ? 's4' : 's5', a = 0x8000 | off, d = rnd() & 0xff;
-			if (!on) add(rnd() & 1 ? { addr: a, region, rw: 1, bus: M[2] ? d : a >> 8 } : { addr: a, region, rw: 0, data: d, nodrive: true });
+			if (!on) add(rnd() & 1 ? { addr: a, region, rw: 1, bus: M[2] || M[7] ? d : a >> 8 } : { addr: a, region, rw: 0, data: d, nodrive: true });
 			else if (rnd() % 3) add({ addr: a, region, rw: 1, expect: b3[off], what: `RAM read $${a.toString(16)}` });
 			else { add({ addr: a, region, rw: 0, data: d, nodrive: true }); b3[off] = d; add({ addr: 0x0600, region: 'ram', rw: 1 }); add({ addr: a, region, rw: 1, expect: d, what: `RAM read back $${a.toString(16)}` }); }
 			if (i % 5 === 0) add(idle(i));

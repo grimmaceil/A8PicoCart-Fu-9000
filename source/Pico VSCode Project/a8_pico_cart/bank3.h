@@ -22,12 +22,17 @@
 // The probe (keep in step with A8PicoCart.asm, do_ram_probe): at each of
 // BANK3_PROBE_ADDRS addresses of a region: a read (the byte is kept), then
 // each pattern written and compared, in this order, then the byte written
-// back
+// back. On the bus each write is two cycles: the 6502's STA (zp),Y reads
+// the address in the cycle before it writes it. So per address: R, then
+// four times (R, W, R), then (R, W): 15 cycles
 #define BANK3_PROBE_ADDRS		4
 #define BANK3_PROBE_PATTERNS	4
 #define BANK3_PROBE_PASSES		(BANK3_PROBE_ADDRS * BANK3_PROBE_PATTERNS)			// 16: every compare passed
 #define BANK3_PROBE_WRITES		(BANK3_PROBE_ADDRS * (BANK3_PROBE_PATTERNS + 1))	// 20, with the bytes put back
-#define BANK3_PROBE_EVENTS		(BANK3_PROBE_ADDRS * (2 * BANK3_PROBE_PATTERNS + 2))	// 40 bus cycles in bank 3
+#define BANK3_PROBE_EVENTS		(BANK3_PROBE_ADDRS * (3 * BANK3_PROBE_PATTERNS + 3))	// 60 bus cycles in bank 3
+// The menu writes 1 here ($D51E) for a second pass over bank 3 with RD4
+// held high, and 0 after it (ram_probe_loop: no log meanwhile)
+#define BANK3_REG_RD4			0x1E
 static const uint8_t bank3_probe_pattern[BANK3_PROBE_PATTERNS] = { 0xF0, 0x0F, 0xAA, 0x55 };
 
 // The log looks only below this offset in $8000-$9FFF: above it a 48K
@@ -46,12 +51,22 @@ enum { BANK3_ONLY, BANK3_XEX };
 #define BANK3_EV_DATA(e)	(((e) >> 13) & 0xFF)
 #define BANK3_EV_READ(e)	(((e) >> 23) & 1)
 
-// What the menu reports ($D510-$D513, CART_CMD_RAM_REPORT)
+// What the menu reports ($D510-$D517, CART_CMD_RAM_REPORT)
 typedef struct {
 	uint8_t pass2a;		// compares passed at $4000-$5FFF (0-16)
 	uint8_t pass2b;		// ... $6000-$7FFF
 	uint8_t pass3;		// ... $8000-$9BFF
 	uint8_t ramsiz;		// the OS's RAMSIZ ($02E4): pages of RAM its power-on test found
+	// Of bank 3's four addresses, how many read as their own high byte
+	// before anything was written: what a 6502 reads where nothing answers
+	// (the last byte on the bus). A ROM there (a cartridge in the 800's
+	// right slot) reads as its own bytes, fails every compare like an empty
+	// slot, and leaves RAMSIZ at $80: only this tells them apart
+	uint8_t open3;
+	// compares passed in bank 3 with RD4 held high by the cart (nothing
+	// driven): 0 shows the machine switches its RAM there off for RD4, the
+	// guarantee the cart's driving rests on (a 48K machine shows it)
+	uint8_t pass3_rd4;
 } bank3_report_t;
 
 // What the Pico saw of the probe's cycles in bank 3
@@ -72,6 +87,7 @@ typedef enum {
 	BANK3_NO_BANK2,		// 16K: bank 3 RAM would leave a gap at $4000-$7FFF
 	BANK3_ODD,			// anything else: no
 	BANK3_NOT_800,		// an XL/XE: never
+	BANK3_ROM,			// something that isn't RAM answers in bank 3 (a right slot cartridge): never
 } bank3_verdict_t;
 
 static inline void bank3_view_from_log(const uint32_t *log, uint32_t events, bank3_view_t *v)
@@ -126,9 +142,12 @@ static inline bank3_verdict_t bank3_decide(const bank3_report_t *r, const bank3_
 		return BANK3_CARD;
 	if (r->pass3 == 0 && r->pass2a == 0 && r->pass2b == 0 && r->ramsiz <= 0x40)
 		return BANK3_NO_BANK2;
-	if (r->pass3 == 0 && r->pass2a == BANK3_PROBE_PASSES && r->pass2b == BANK3_PROBE_PASSES && r->ramsiz == 0x80
-		&& bank3_view_whole(v) && v->r_match == 0)
-		return BANK3_FREE;
+	if (r->pass3 == 0 && r->pass2a == BANK3_PROBE_PASSES && r->pass2b == BANK3_PROBE_PASSES && r->ramsiz == 0x80) {
+		if (r->open3 != BANK3_PROBE_ADDRS)
+			return BANK3_ROM;
+		if (r->pass3_rd4 == 0 && bank3_view_whole(v) && v->r_match == 0)
+			return BANK3_FREE;
+	}
 	return BANK3_ODD;
 }
 
@@ -140,16 +159,19 @@ static inline const char *bank3_verdict_name(bank3_verdict_t verdict)
 	case BANK3_NO_BANK2:	return "16K";
 	case BANK3_ODD:			return "odd";
 	case BANK3_NOT_800:		return "XL/XE";
+	case BANK3_ROM:			return "rom";
 	default:				return "?";
 	}
 }
 
 // The diagnostics' RAM line, at most 40 characters and a 0:
-//   RAM 16+16+0 S80 b3:free w16/20 r0/16
+//   RAM 16+16+0 S80 b3:free w16 r0 o4 d0
 // the three banks as the probe found them (16, 8 = only the first half, 0,
-// ? = some compares passed), S = RAMSIZ, the verdict, the pattern writes the
-// Pico logged right of the writes it logged, and the compare reads with the
-// pattern on the bus of those it logged
+// ? = some compares passed), S = RAMSIZ, the verdict; w = the pattern writes
+// the Pico logged right (16), r = the compare reads with the pattern on the
+// bus (0 where nothing drives it), o = bank 3's addresses that read as open
+// bus (4), d = compares passed there with RD4 high (0: its RAM is switched
+// off). A "!" at the end: the Pico's log isn't the whole probe
 // on: the menu's switch is on (then the verdict is "free"): "b3:ON"
 static inline void bank3_text(char out[41], const bank3_report_t *r, const bank3_view_t *v, bank3_verdict_t verdict, bool on)
 {
@@ -158,17 +180,24 @@ static inline void bank3_text(char out[41], const bank3_report_t *r, const bank3
 		: r->pass2a == 0 && r->pass2b == 0 ? "0" : "?";
 	const char *b3 = r->pass3 == BANK3_PROBE_PASSES ? "16" : r->pass3 == 0 ? "0" : "?";
 	char line[80];
-	snprintf(line, sizeof line, "RAM 16+%s+%s S%02X b3:%s w%u/%u r%u/%u", b2, b3, r->ramsiz,
-		on ? "ON" : bank3_verdict_name(verdict), v->w_ok, v->writes, v->r_match, v->r_cmp);
+	snprintf(line, sizeof line, "RAM 16+%s+%s S%02X b3:%s w%u r%u o%u d%u%s", b2, b3, r->ramsiz,
+		on ? "ON" : bank3_verdict_name(verdict), v->w_ok, v->r_match, r->open3, r->pass3_rd4,
+		bank3_view_whole(v) ? "" : "!");
 	line[40] = 0;
 	strcpy(out, line);
 }
 
 // The menu's line for key K (CART_CMD_BANK3): the switch as it is now, or
-// why it can't be on
-static inline const char *bank3_switch_text(bank3_verdict_t verdict, bool on)
+// why it can't be on. rescanned: the bus timing scan has run again since
+// the Pico started (RESET in the menu): each scan moves the sample point
+// later (the scan drift), and bank 3's reads are the first to fall off the
+// late edge, so only the first scan's point is trusted
+static inline const char *bank3_switch_text(bank3_verdict_t verdict, bool on, bool rescanned)
 {
+	if (verdict == BANK3_FREE && rescanned)
+		return "48K: no, bus rescanned: power off/on";
 	switch (verdict) {
+	case BANK3_ROM:			return "48K: no, ROM at $8000 (right slot?)";
 	case BANK3_FREE:		return on ? "48K: ON  cart RAM at $8000-$BFFF" : "48K: off";
 	case BANK3_CARD:		return "48K: no, RAM card at $8000";
 	case BANK3_NO_BANK2:	return "48K: no, 16K machine";

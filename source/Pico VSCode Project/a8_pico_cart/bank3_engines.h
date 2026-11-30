@@ -16,8 +16,6 @@
  * cycle is the 6502's next opcode, from the menu's ROM. Returns the
  * command written to $D5DF, as emulate_boot_rom does.
  */
-#define bank3_log	((uint32_t *)&cart_ram[0x10000])	// (the menu's directory is below 64K; no RAM of its own)
-uint32_t bank3_log_n;	// S4 cycles seen (all of them: the log keeps the first BANK3_LOG_SIZE)
 
 int __ram_deferred_func(ram_probe_loop)(void) {
 	RD5_HIGH;
@@ -26,6 +24,7 @@ int __ram_deferred_func(ram_probe_loop)(void) {
 	uint32_t pins, last, n = 0;
 	uint16_t addr;
 	uint8_t data;
+	bool watch = true;	// false while the menu has RD4 held high (BANK3_REG_RD4)
 	BUS_CYCLE_VARS
 	while (1)
 	{
@@ -49,6 +48,12 @@ int __ram_deferred_func(ram_probe_loop)(void) {
 				cart_d5xx[addr] = data;
 				if (addr == 0xDF)	// write to $D5DF
 					break;
+				if (addr == BANK3_REG_RD4) {
+					// the probe's pass with RD4 high: the machine must switch
+					// its RAM at $8000-$9FFF off for it. D0-D7 stay inputs
+					watch = !(data & 1);
+					if (watch) RD4_LOW; else RD4_HIGH;
+				}
 			}
 		}
 		else if (!(pins & S5_GPIO_MASK))
@@ -59,7 +64,7 @@ int __ram_deferred_func(ram_probe_loop)(void) {
 			WAIT_PHI2_LOW();
 			SET_DATA_MODE_IN;
 		}
-		else if (!(pins & S4_GPIO_MASK) && (pins & ADDR_GPIO_MASK) < BANK3_LOG_BELOW)
+		else if (!(pins & S4_GPIO_MASK) && watch && (pins & ADDR_GPIO_MASK) < BANK3_LOG_BELOW)
 		{	// bank 3, read or write: only watched
 			CAPTURE_WRITE(pins, last);
 			if (n < BANK3_LOG_SIZE)
@@ -67,6 +72,7 @@ int __ram_deferred_func(ram_probe_loop)(void) {
 			n++;
 		}
 	}
+	RD4_LOW;
 	bank3_log_n = n;
 	return data;
 }
