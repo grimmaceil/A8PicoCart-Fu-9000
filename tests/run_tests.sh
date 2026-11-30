@@ -41,4 +41,38 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_menu_names.c" "$FW/menu_n
 # Remember's record in its two flash sectors
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_remember.c" "$FW/remember.c" -o "$OUT/test_remember"
 "$OUT/test_remember"
+# the video player: its deflate decoder against zlib's own streams; its file
+# reader against a made-up clip (tests/video/mkclip.py, written by the
+# converter's a8v.py: no clip of anyone's in git); the player on a simulated
+# Atari playing that clip, with each fault it must mend and each key that
+# stops it; and the converter's file format (its other tests need numpy and
+# OpenCV: tools/a8video/README.md)
+python3 "$HERE/video/mkinflate.py" "$OUT/inflate.bin"
+gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_inflate.c" "$FW/inflate.c" -o "$OUT/test_inflate"
+"$OUT/test_inflate" "$OUT/inflate.bin"
+python3 "$HERE/video/mkclip.py" "$OUT/clip"
+gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_video.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_video"
+"$OUT/test_video" "$OUT/clip"
+gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/video/vsim.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/vsim"
+runs=0
+while read -r args; do
+	"$OUT/vsim" "$OUT/clip.A8V" $args > "$OUT/vsim.log" || { echo "vsim $args: FAIL"; cat "$OUT/vsim.log"; exit 1; }
+	runs=$((runs + 1))
+done <<'RUNS'
+600
+200 fault=missstart
+200 fault=dropclock
+200 fault=dupclock
+200 fault=dropclock@60:100
+200 fault=dupclock@61:150
+150 key=start held
+150 key=select held
+150 key=option held
+150 key=key held
+150 key=shift held
+150 key=fire held
+RUNS
+echo "vsim: PASS ($runs runs: the clip checked line by line, three faults mended, six keys)"
+log=$(python3 -m unittest discover -s "$HERE/../tools/a8video/tests" -p test_a8v.py 2>&1) || { echo "$log"; exit 1; }
+echo "test_a8v.py (the converter's file format): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
 rm -rf "$OUT"

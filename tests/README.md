@@ -87,6 +87,65 @@ is the old one or the new one; and what the Pico starts with
 (`remember_start`): the record's state, or after the cart's button nothing
 (Remember off, no BASIC, no item, no drives), the record then switched
 off by one write, and none if it was off already.
+And the video player's (`video.c`, `inflate.c`, `vplayer.h`; see
+[the design](../docs/superpowers/specs/2026-11-29-video-player-design.md)).
+`test_inflate.c`: the deflate decoder against zlib's own streams
+(`video/mkinflate.py`: stored, fixed and dynamic blocks, every level and
+strategy, many blocks, matches 32K back, the longest length, empty and
+one-byte inputs, a picture's), each decoded with the tables kept from the
+last and with new ones; every stream cut short (`INFLATE_ERR_INPUT`); a
+byte too little room (`INFLATE_ERR_OUTPUT`, and nothing written past it);
+and streams made bit by bit: a distance of 32,768, a stored block padded
+with ones, and what zlib never makes (a distance before the start, length
+symbols 286-287, distance symbols 30-31, block type 3, a stored block's
+NLEN wrong, a code length code too full, a repeat with nothing before it).
+`test_video.c`: the file's header (magic, version, NTSC, APAC, no fields,
+no pictures, too short); a made-up clip (`video/mkclip.py`, written by the
+converter's own `a8v.py`, so no clip of anyone's is in git: 47 fields, a
+new picture two fields then three, one picture the same as the one
+before) read field by field twice round, each field's sound, its picture
+and whether it's new as `mkclip.py` says (`STEM.expect`, made without the
+`.A8V`); the clip cut in a length, a sound or a stream (`VID_ERR_READ`), a
+damaged stream and pictures that inflate to 5, 7,871 and 7,873 bytes
+(`VID_ERR_DATA`), field 0 without a picture and a stream of 8,193 bytes
+(`VID_ERR_FORMAT`; 8,192 plays), the way back to the start failing; the
+four voices for every sample (volume only, adding up to round(s x 60 /
+255), at most 1 apart); the fade; and the block the 6502 runs before
+VID_START (JMP resync, 'A8PC' at $D5FC for the menu's reboot stub).
+`video/vsim.c`, the player on a simulated Atari (below), plays the clip 12
+times. And `tools/a8video/tests/test_a8v.py`, the converter's file format
+(standard library only; the converter's other tests need numpy and OpenCV,
+see [its README](../tools/a8video/README.md)).
+
+## The video player on a simulated Atari: `video/vsim.c`
+
+The real 6502 player (`vplayer.h`) runs on a small 6502 with the scan
+line's timing (WSYNC; mode F's DMA: the display list, 40 playfield bytes,
+refresh), against core 1's engine and core 0's loop (copies of
+`cart_engines.h`'s `emulate_video` and `atari_cart.c`'s `video_run`, which
+need the Pico) with the real `video.c` and `inflate.c`. `run_tests.sh`
+plays the made-up clip: 600 frames; a lost VID_START, a VID_CLOCK write
+lost and one counted twice, at line 0 and in the middle of a picture, each
+mended within the frame after it (nothing wrong before it or after); and
+each key that stops it (START, SELECT, OPTION, a key, SHIFT, fire), held
+from the start as well, which mustn't stop it. Every run must go back to
+the menu (the OS's cold start) with every key up and the sound faded to 0.
+Each line's block must write PRIOR and COLBK in the horizontal blank before
+its line, and no block run past its line; no cart read may come in the
+three bus cycles after a VID_CLOCK or VID_FIELD write (core 1's time for
+its work, as on a 400/800); no underruns. And what the Atari gets is the
+clip's, field by field and in order: each display line's 40 bytes where
+the display list (read from the cart as ANTIC reads it, at line 8 of each
+frame) points, PRIOR (mode 9 or 11) and COLBK for each line, every other
+field with each row's two lines the other way round, and the sound's level
+on each line.
+
+`video/run_vsim.sh FILE.A8V [FRAMES] [fault=NAME[@FRAME[:LINE]]] [key=NAME]
+[held]` runs it by hand on any `.A8V` (with `FILE.expect` beside it, the
+pictures and sound are checked too). What it can't do: core 0 and core 1
+are copies of the firmware's loops, not the loops themselves (the bus
+simulation runs the real UF2, but not a video), and the Pico's timing
+isn't modelled, only the Atari's.
 
 ## Bus simulation: `sim/run_all.sh`
 

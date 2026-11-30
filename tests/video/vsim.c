@@ -1,7 +1,33 @@
-// Video player simulation: the real 6502 player (vplayer.h) on a small 6502
-// with scan-line timing (WSYNC, mode F DMA), core 1's engine logic (copied
-// from cart_engines.h emulate_video), core 0's loop (copied from
-// atari_cart.c video_run) with the real video.c, playing an .A8V.
+// The video player on a simulated Atari: the real 6502 player (vplayer.h)
+// on a small 6502 with the scan line's timing (WSYNC, mode F DMA, refresh),
+// core 1's engine (as cart_engines.h emulate_video) and core 0's loop (as
+// atari_cart.c video_run) with the real video.c and inflate.c, playing an
+// .A8V until a key stops it and the player goes back to the menu.
+//
+//   vsim FILE.A8V [FRAMES] [fault=missstart|dropclock|dupclock[@FRAME[:LINE]]]
+//        [key=option|start|select|key|shift|fire] [held]
+//
+// FRAMES (default 2000): the key goes down then, for 10 frames. A fault
+// (missstart: the first VID_START lost; dropclock, dupclock: a VID_CLOCK
+// write lost or counted twice, at the first after scan line LINE of frame
+// FRAME, default 100:0) must be mended by the player within the frame after
+// it. held: the key is also down from the
+// start until frame 60, as when the menu's RETURN is still held: it mustn't
+// stop the video.
+//
+// Checked: each line's block writes PRIOR and COLBK in the horizontal blank
+// before its line; no cart read in the three bus cycles after a VID_CLOCK or
+// VID_FIELD write (core 1's time for its work, as on a 400/800); no block
+// runs past its line; no underruns; the stop only after the key, the menu
+// only when every key is up, with the sound faded to 0 first. With
+// FILE.expect beside the .A8V (tests/video/mkclip.py makes both): what the
+// Atari gets is the file's, field by field and in order: each display line's
+// 40 bytes where the display list (read from the cart as ANTIC reads it)
+// points, PRIOR (mode 9 or 11) and COLBK for each line, every other field
+// with each row's two lines the other way round, and the sound's level
+// (AUDC1-4) for each line. Exit 0 if all of it holds.
+#include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,60 +35,108 @@
 #include "video.h"
 #include "vplayer.h"
 
+static long frames, line = 200, cyc = 0;	// the beam: scan line 0-261, cycle 0-113
+static long errors, first_err = -1, last_err = -1;
+static void err(const char *fmt, ...)
+{
+	if (first_err < 0)
+		first_err = frames;
+	last_err = frames;
+	if (errors++ < 12) {
+		va_list a;
+		va_start(a, fmt);
+		printf("frame %ld: ", frames);
+		vprintf(fmt, a);
+		printf("\n");
+		va_end(a);
+	}
+}
+
+// ---------------- what the file must give (FILE.expect) ----------------
+#define REC (1 + VID_LINES + VID_PAYLOAD)
+static uint8_t *expect;
+static uint32_t exp_fields;
+static uint32_t fade_seq = UINT32_MAX;		// the fade's field, once core 0 makes it
+
+static const uint8_t *exp_rec(uint32_t seq)	// the file's field that field `seq` plays
+{
+	return expect + ((seq == fade_seq ? seq - 1 : seq) % exp_fields) * REC;
+}
+
 // ---------------- the cart's side ----------------
 static uint8_t cart_ram[128 * 1024];
 static uint8_t *vid_win[4];
 static vid_field_t *vid_ring;
 static uint8_t vid_sig[VID_BLOCK];
-static uint32_t vid_seq, vid_ready, vid_underruns, vid_swap_req = 0;
+static uint32_t vid_seq, vid_ready, vid_underruns;
 static uint8_t vid_stop_req, vid_quit_req;
 
 // core 1 (emulate_video)
 static uint32_t seq1;
 static const vid_field_t *f1;
 static const uint8_t *win, *lp, *lp_last;
-static long starts, frames;
+static long starts;
 static const char *fault = "";
-static int fault_done;
+static long fault_at = 100, fault_line = 0, fault_frame = -1, fault_frame_line;
 static long since_write = 99;	// CPU bus cycles since the last clock or field write
+static bool fault_now(const char *name)
+{
+	if (fault_frame >= 0 || strcmp(fault, name) || (strcmp(name, "missstart") && (frames < fault_at || line < fault_line)))
+		return false;
+	fault_frame = frames;
+	fault_frame_line = line;
+	return true;
+}
 static void core1_start(void)
 {
 	seq1 = vid_seq;
 	f1 = &vid_ring[seq1 % VID_RING];
 	win = f1->win;
 	lp = vid_sig;
+	lp_last = lp;
 }
 static void core1_write(uint8_t addr)
 {
 	if (addr == VID_REG_CLOCK) {
 		since_write = 0;
-		if (!fault_done && frames >= 500 && !strcmp(fault, "dropclock")) { fault_done = 1; return; }
-		if (lp != lp_last) lp += VID_STRIDE;
-		if (!fault_done && frames >= 500 && !strcmp(fault, "dupclock")) { fault_done = 1; if (lp != lp_last) lp += VID_STRIDE; }
-	}
-	else if (addr == VID_REG_FIELD) {
-		if (seq1 + 1 < vid_ready) { vid_seq = ++seq1; f1 = f1->next; win = f1->win; }
-		else vid_underruns++;
-		lp = f1->code; lp_last = lp + (VID_LINES - 1) * VID_STRIDE;
+		if (fault_now("dropclock"))
+			return;
+		if (lp != lp_last)
+			lp += VID_STRIDE;
+		if (fault_now("dupclock") && lp != lp_last)
+			lp += VID_STRIDE;
+	} else if (addr == VID_REG_FIELD) {
+		if (seq1 + 1 < vid_ready) {
+			vid_seq = ++seq1;
+			f1 = f1->next;
+			win = f1->win;
+		} else
+			vid_underruns++;
+		lp = f1->code;
+		lp_last = lp + (VID_LINES - 1) * VID_STRIDE;
 		since_write = 0;
-	}
-	else if (addr == VID_REG_START) { if (!fault_done && !strcmp(fault, "missstart")) { fault_done = 1; return; } lp = f1->code; lp_last = lp + (VID_LINES - 1) * VID_STRIDE; starts++; }
-	else if (addr == VID_REG_STOP) vid_stop_req = 1;
-	else if (addr == VID_REG_QUIT) vid_quit_req = 1;
+	} else if (addr == VID_REG_START) {
+		if (fault_now("missstart"))
+			return;
+		lp = f1->code;
+		lp_last = lp + (VID_LINES - 1) * VID_STRIDE;
+		starts++;
+	} else if (addr == VID_REG_STOP)
+		vid_stop_req = 1;
+	else if (addr == VID_REG_QUIT)
+		vid_quit_req = 1;
 }
 
-// core 0 (video_open + video_run), as steps: returns where the real one would __wfe()
+// core 0 (video_open + video_run), as steps: it returns where the real one
+// would __wfe()
 static FILE *fp;
 static vid_stream_t *vs;
 static uint32_t pic_seq;
 static int pair0, stopping;
 static vid_jumps_t jumps;
-static bool alternate = true;
 static uint8_t last_sample;
-static uint32_t swaps_seen;
 static int waiting_pic;		// a new picture decoded, waiting for its windows
 static uint8_t wait_audio[VID_LINES];
-static bool wait_swap;
 static int rd(void *c, void *b, uint32_t n) { return (int)fread(b, 1, n, (FILE *)c); }
 static int sk(void *c, uint32_t o) { return fseek((FILE *)c, o, SEEK_SET); }
 
@@ -110,6 +184,7 @@ static void core0_step(int budget)
 			vid_fade_audio(audio, last_sample);
 			vid_build_field(f, vs->payload + VID_SCREEN_BYTES, audio, swap, &jumps, VP_QUIT);
 			f->win = vid_win[pair0 * 2 + swap];
+			fade_seq = vid_ready;
 			stopping = 2;
 		} else {
 			int r;
@@ -118,7 +193,7 @@ static void core0_step(int budget)
 				memcpy(audio, wait_audio, VID_LINES);
 			} else
 				r = vid_stream_next(vs, audio);
-			if (r < 0) { printf("stream error %d\n", r); stopping = 1; continue; }
+			if (r < 0) { err("stream error %d", r); stopping = 1; continue; }
 			if (r == 1) {
 				if (vid_seq < pic_seq) {		// the real one: __wfe() until core 1 gets there
 					waiting_pic = 1;
@@ -141,16 +216,79 @@ static void core0_step(int budget)
 
 // ---------------- the Atari's side ----------------
 static uint8_t ram[0x10000];
-static long line = 200, cyc = 0;	// beam: scan line 0-261, cycle 0-113
-static int consol = 7, skstat_key = 0, trig0 = 1;
-static long errors;
-static uint8_t prior_reg, colbk_reg;
+static int consol = 7, skstat = 0xFF, trig0 = 1;
+static uint8_t dmactl;
+static uint16_t dlist;
 static long prior_writes, late_wsync;
+static long line_addr[VID_LINES];	// each scan line's screen address (ANTIC), -1 none
+static bool dl_ok;
 
-static bool display_line(long l) { return l >= VID_FIRST_LINE && l < VID_FIRST_LINE + VID_ROWS; }
+static uint8_t cart_byte(uint16_t a) { return win[a - 0xA000]; }
+
+// ANTIC: the display list from the cart, at line 8 of each frame: 3 x 8
+// blank lines, then 192 lines of mode F (with LMS), then JVB
+static void antic_frame(void)
+{
+	dl_ok = false;
+	for (int l = 0; l < VID_LINES; l++)
+		line_addr[l] = -1;
+	if (!expect || dmactl != 0x22 || vid_quit_req)
+		return;
+	if (dlist < 0xA000 || dlist >= 0xC000) { err("display list at $%04X, not the cart's", dlist); return; }
+	uint16_t pc = dlist, ctr = 0;
+	long l = 8;
+	for (int n = 0; n < 300; n++) {
+		uint8_t ins = cart_byte(pc++);
+		if ((ins & 0x0F) == 0) {
+			l += ((ins >> 4) & 7) + 1;
+		} else if ((ins & 0x0F) == 0x01) {
+			if (ins != 0x41) { err("display list: $%02X", ins); return; }
+			break;
+		} else if ((ins & 0x0F) == 0x0F) {
+			if (ins & 0x40) { ctr = cart_byte(pc) | cart_byte(pc + 1) << 8; pc += 2; }
+			if (l < VID_LINES)
+				line_addr[l] = ctr;
+			l++;
+			ctr = (ctr & 0xF000) | ((ctr + VID_LINE_BYTES) & 0x0FFF);	// (4K counter)
+		} else { err("display list: $%02X", ins); return; }
+	}
+	for (l = 0; l < VID_LINES; l++)
+		if ((line_addr[l] >= 0) != (l >= VID_FIRST_LINE && l < VID_FIRST_LINE + VID_ROWS)) {
+			err("display list: scan line %ld %s", l, line_addr[l] >= 0 ? "shown" : "not shown");
+			return;
+		}
+	dl_ok = true;
+}
+
+// ANTIC's DMA for a display line: its 40 bytes must be the field's
+static void antic_line(long l)
+{
+	if (!dl_ok || line_addr[l] < 0)
+		return;
+	const uint8_t *e = exp_rec(seq1) + 1 + VID_LINES;
+	int j = (int)(l - VID_FIRST_LINE), src = j ^ (int)(seq1 & 1);
+	for (int i = 0; i < VID_LINE_BYTES; i++) {
+		long a = (line_addr[l] & 0xF000) | ((line_addr[l] + i) & 0x0FFF);
+		if (a < 0xA000 || a >= 0xC000 || cart_byte((uint16_t)a) != e[src * VID_LINE_BYTES + i]) {
+			err("field %u, scan line %ld: byte %d at $%04lX isn't the picture's line %d", seq1, l, i, a, src);
+			return;
+		}
+	}
+}
+
+static void next_cycle(void)
+{
+	if (++cyc == 114) {
+		cyc = 0;
+		if (++line == VID_LINES) { line = 0; frames++; }
+		if (line == 8)
+			antic_frame();
+		antic_line(line);
+	}
+}
 static bool dma(long l, long c)
 {
-	if (display_line(l)) {
+	if (l >= VID_FIRST_LINE && l < VID_FIRST_LINE + VID_ROWS) {
 		if (c == 1) return true;					// display list
 		if (c >= 26 && c < 106 && !(c & 1)) return true;	// 40 playfield bytes
 	}
@@ -161,7 +299,7 @@ static void tick(void)		// one CPU cycle
 {
 	for (;;) {
 		bool d = dma(line, cyc);
-		if (++cyc == 114) { cyc = 0; if (++line == 262) { line = 0; frames++; } }
+		next_cycle();
 		if (!d) break;
 	}
 }
@@ -169,21 +307,79 @@ static void wsync(void)		// the CPU waits for cycle 105 of this line (of the nex
 {
 	if (cyc >= 105) {
 		late_wsync++;
-		do { if (++cyc == 114) { cyc = 0; if (++line == 262) { line = 0; frames++; } } } while (cyc != 0);
+		err("a block ran past its line (WSYNC at line %ld cycle %ld)", line, cyc);
+		do next_cycle(); while (cyc != 0);
 	}
 	while (cyc != 105)
-		if (++cyc == 114) { cyc = 0; if (++line == 262) { line = 0; frames++; } }
+		next_cycle();
 }
+
+// the block the 6502 runs: which line's, and its writes
+static uint16_t op_pc;		// the instruction's address
+static uint8_t audc[4];
+static int fade_level = 99;
+static bool fade_done;
+static long block_of(void) { return lp >= f1->code && lp <= lp_last ? (lp - f1->code) / VID_STRIDE : -1; }
+static void block_write(uint16_t a, uint8_t v)
+{
+	long k = block_of();
+	if (k < 0) { err("a write to $%04X from $D5xx outside a field's blocks", a); return; }
+	if (a == 0xD01B || a == 0xD01A) {
+		// the line it lands before: horizontal blank is cycles 105-113 and 0-~20
+		long l = cyc >= 100 ? (line + 1) % VID_LINES : line;
+		const char *reg = a == 0xD01B ? "PRIOR" : "COLBK";
+		if (!(cyc >= 100 || cyc <= 20))
+			err("%s written mid-line %ld at cycle %ld", reg, line, cyc);
+		if (k != l)
+			err("block %ld's %s lands before line %ld (cycle %ld)", k, reg, l, cyc);
+		if (a == 0xD01B)
+			prior_writes++;
+		if (!expect)
+			return;
+		int j = (int)(k - VID_FIRST_LINE), src = j ^ (int)(seq1 & 1);
+		bool shown = j >= 0 && j < VID_ROWS;
+		uint8_t want = a == 0xD01B ? (shown && (src & 1) ? 0xC1 : 0x41)		// GTIA mode 11 or 9
+			: shown ? exp_rec(seq1)[1 + VID_LINES + VID_SCREEN_BYTES + src] : 0;
+		if (v != want)
+			err("field %u, line %ld: %s $%02X, the picture's line %d wants $%02X", seq1, k, reg, v, src, want);
+		return;
+	}
+	int voice = a == 0xD201 ? 0 : a == 0xD203 ? 1 : a == 0xD205 ? 2 : a == 0xD207 ? 3 : -1;
+	if (voice < 0) { err("a block writes $%04X", a); return; }
+	audc[voice] = v;
+	if (voice != 3 || !expect)
+		return;
+	int level = 0;
+	for (int i = 0; i < 4; i++) {
+		if ((audc[i] & 0xF0) != 0x10)
+			err("field %u, line %ld: AUDC%d $%02X isn't volume only", seq1, k, i + 1, audc[i]);
+		level += audc[i] & 15;
+	}
+	if (seq1 == fade_seq) {			// the fade: down to 0 by its last line
+		if (level > fade_level)
+			err("the fade's level goes up at line %ld", k);
+		fade_level = level;
+		if (k == VID_LINES - 1)
+			fade_done = level == 0;
+	} else {
+		int s = exp_rec(seq1)[1 + k];
+		int want = (int)floor(s * 60.0 / 255.0 + 0.5);
+		if (level != want)
+			err("field %u, line %ld: sound level %d, the file's sample %d wants %d", seq1, k, level, s, want);
+	}
+}
+
 static uint8_t rd8(uint16_t a)
 {
 	tick();
 	bool cart = (a >= 0xA000 && a < 0xC000) || (a & 0xFF00) == 0xD500;
-	if (cart && since_write < 3) { if (errors++ < 10) printf("frame %ld: cart read $%04X %ld bus cycles after a clock/field write\n", frames, a, since_write); }
+	if (cart && since_write < 3)
+		err("cart read $%04X %ld bus cycles after a clock/field write", a, since_write);
 	since_write++;
-	if (a >= 0xA000 && a < 0xC000) return win[a - 0xA000];
+	if (a >= 0xA000 && a < 0xC000) return cart_byte(a);
 	if ((a & 0xFF00) == 0xD500) return vid_quit_req ? (a == 0xD500 ? 0x11 : 0) : lp[a & (VID_BLOCK - 1)];	// (after quit: the menu's engine)
 	if (a == 0xD40B) return (uint8_t)(line >> 1);
-	if (a == 0xD20F) return skstat_key ? 0xFB : 0xFF;
+	if (a == 0xD20F) return (uint8_t)skstat;
 	if (a == 0xD01F) return (uint8_t)consol;
 	if (a == 0xD010) return (uint8_t)trig0;
 	return ram[a];
@@ -194,16 +390,10 @@ static void wr8(uint16_t a, uint8_t v)
 	since_write++;
 	if ((a & 0xFF00) == 0xD500) { core1_write(a & 0xFF); return; }
 	if (a == 0xD40A) { wsync(); return; }
-	if (a == 0xD01B || a == 0xD01A) {
-		// the line this lands before: horizontal blank is cycles 105-113 and 0-~20
-		long l = cyc >= 100 ? (line + 1) % 262 : line;
-		if (!(cyc >= 100 || cyc <= 20)) { if (errors++ < 10) printf("frame %ld: %s written mid-line %ld at cycle %ld\n", frames, a == 0xD01B ? "PRIOR" : "COLBK", line, cyc); }
-		// which block wrote it: where core 1's block pointer is
-		long blk = (lp - f1->code) / VID_STRIDE;
-		if (blk != l && v != 0) { if (errors++ < 10 || frames > 498) printf("frame %ld: block %ld's %s lands before line %ld (cycle %ld)\n", frames, blk, a == 0xD01B ? "PRIOR" : "COLBK", l, cyc); }
-		if (a == 0xD01B) { prior_reg = v; prior_writes++; } else colbk_reg = v;
-		return;
-	}
+	if (op_pc >= 0xD500 && op_pc < 0xD500 + VID_STRIDE) { block_write(a, v); return; }
+	if (a == 0xD400) dmactl = v;
+	if (a == 0xD402) dlist = (dlist & 0xFF00) | v;
+	if (a == 0xD403) dlist = (dlist & 0x00FF) | v << 8;
 	if (a < 0xC000) ram[a] = v;
 }
 
@@ -215,9 +405,9 @@ static uint16_t abs16(void) { uint16_t l = rd8(pc++); return l | rd8(pc++) << 8;
 static void branch(bool t) { int8_t o = (int8_t)rd8(pc++); if (t) { tick(); pc += o; } }
 static int step(void)
 {
-	uint16_t at = pc;
-	if (!((pc >= 0xBEDA && pc < 0xBFF5) || (pc >= 0xD500 && pc < 0xD524) || (pc >= 0x0600 && pc < 0x0627))) {
-		printf("frame %ld line %ld: PC $%04X out of the player\n", frames, line, pc);
+	op_pc = pc;
+	if (!((pc >= VP_START && pc < VP_BASE + VP_LEN) || (pc >= 0xD500 && pc < 0xD500 + VID_STRIDE) || (pc >= 0x0600 && pc < 0x0627))) {
+		err("line %ld: PC $%04X out of the player", line, pc);
 		return -1;
 	}
 	uint8_t op = rd8(pc++), v;
@@ -244,36 +434,102 @@ static int step(void)
 	case 0x10: branch(!P_N); break;
 	case 0xCA: tick(); X--; nz(X); break;
 	case 0x4C: pc = abs16(); if (pc == 0xE477) return 1; break;	// COLDSV: back to the menu
-	default: printf("frame %ld: opcode $%02X at $%04X\n", frames, op, at); return -1;
+	default: err("opcode $%02X at $%04X", op, op_pc); return -1;
 	}
 	return 0;
 }
 
+// ---------------- the run ----------------
+static const char *key = "option";
+static bool keys_down(void) { return consol != 7 || (skstat & 0x0C) != 0x0C || trig0 == 0; }
+static void set_keys(bool down)
+{
+	consol = 7; skstat = 0xFF; trig0 = 1;
+	if (!down) return;
+	if (!strcmp(key, "option")) consol = 3;
+	else if (!strcmp(key, "select")) consol = 5;
+	else if (!strcmp(key, "start")) consol = 6;
+	else if (!strcmp(key, "key")) skstat = 0xFB;		// SKSTAT bit 2: a key
+	else if (!strcmp(key, "shift")) skstat = 0xF7;		// bit 3: SHIFT
+	else if (!strcmp(key, "fire")) trig0 = 0;
+	else { printf("key=%s?\n", key); exit(2); }
+}
+
+static uint8_t *slurp_expect(const char *a8v)
+{
+	char path[1024];
+	snprintf(path, sizeof path, "%.*s.expect", (int)(strlen(a8v) > 4 ? strlen(a8v) - 4 : 0), a8v);
+	FILE *f = fopen(path, "rb");
+	if (!f)
+		return NULL;
+	fseek(f, 0, SEEK_END);
+	long n = ftell(f);
+	fseek(f, 0, SEEK_SET);
+	uint8_t *b = malloc(n);
+	if (n <= 0 || n % REC || fread(b, 1, n, f) != (size_t)n) { printf("%s: not an expect file\n", path); exit(2); }
+	fclose(f);
+	exp_fields = (uint32_t)(n / REC);
+	return b;
+}
+
 int main(int argc, char **argv)
 {
-	if (argc > 3) fault = argv[3];
-	core0_open(argc > 1 ? argv[1] : "SAMPLE.A8V");
+	const char *file = argc > 1 ? argv[1] : "SAMPLE.A8V";
+	long key_at = argc > 2 ? atol(argv[2]) : 2000;
+	bool held = false;
+	for (int i = 3; i < argc; i++) {
+		if (!strncmp(argv[i], "fault=", 6)) {
+			static char f[32];
+			snprintf(f, sizeof f, "%s", argv[i] + 6);
+			char *at = strchr(f, '@');
+			if (at) { *at = 0; fault_at = atol(at + 1); char *c = strchr(at + 1, ':'); if (c) fault_line = atol(c + 1); }
+			fault = f;
+		} else if (!strncmp(argv[i], "key=", 4))
+			key = argv[i] + 4;
+		else if (!strcmp(argv[i], "held"))
+			held = true;
+		else { printf("%s?\n", argv[i]); return 2; }
+	}
+	set_keys(false);
+	expect = slurp_expect(file);
+	core0_open(file);
 	core0_step(10);
 	core1_start();
 	pc = VP_START;
-	long last_line = -1, seen_seq = 0, pics = 0, run_frames = argc > 2 ? atol(argv[2]) : 2000;
-	int r = 0;
+	long stop_frame = -1, quit_frame = -1, release = key_at + 10;
+	int r;
 	while ((r = step()) == 0) {
+		static long last_line = -1;
 		if (line != last_line) {			// core 0 gets time every scan line
 			last_line = line;
 			core0_step(1);
-			if (vid_seq != (uint32_t)seen_seq) {
-				seen_seq = vid_seq;
-				pics++;
-			}
 		}
-		// keys: OPTION pressed at frame 300 for 10 frames, a key at frame run_frames
-		consol = (frames >= run_frames && frames < run_frames + 5) ? 3 : 7;	// OPTION stops it
-		skstat_key = 0;
-		if (frames > run_frames + 200) { printf("didn't quit\n"); r = -1; break; }
+		set_keys((frames >= key_at && frames < release) || (held && frames < 60));
+		if (vid_stop_req && stop_frame < 0) {
+			stop_frame = frames;
+			if (frames < key_at)
+				err("stopped before the key");
+		}
+		if (vid_quit_req && quit_frame < 0) {
+			quit_frame = frames;
+			if (keys_down())
+				err("back to the menu with a key down");
+		}
+		if (frames > release + 200) { err("didn't go back to the menu"); r = -1; break; }
 	}
-	printf("fault '%s' done %d; VID_START written %ld times\n", fault, fault_done, starts);
-	printf("%s after %ld frames: fields played %u, pictures %ld, underruns %u, swaps %u, PRIOR writes %ld, late WSYNC %ld, errors %ld\n",
-		r == 1 ? "quit to the menu" : "STOPPED", frames, vid_seq, pics, vid_underruns, vid_swap_req, prior_writes, late_wsync, errors);
-	return r == 1 && !errors ? 0 : 1;
+	if (r == 1 && keys_down())
+		err("the OS's cold start with a key down");
+	bool fault_ok = !*fault || (fault_frame >= 0 && (errors == 0 || (first_err >= fault_frame && last_err <= fault_frame + 1)));
+	long errs_outside = *fault ? (fault_ok ? 0 : errors) : errors;
+	bool ok = r == 1 && fault_ok && errs_outside == 0 && vid_underruns == 0 && stop_frame >= key_at
+		&& (long)vid_seq >= key_at - 3 && (!expect || fade_done);
+	printf("%s: %s, %u fields played (%ld frames)%s; VID_START %ld time%s, underruns %u, PRIOR writes %ld, late WSYNC %ld, errors %ld",
+		file, r == 1 ? "back to the menu" : "STOPPED", vid_seq, frames, expect ? ", checked against the file" : "",
+		starts, starts == 1 ? "" : "s", vid_underruns, prior_writes, late_wsync, errors);
+	if (*fault)
+		printf(" (%s at frame %ld line %ld%s)", fault, fault_frame, fault_frame_line, fault_frame < 0 ? ": never happened" : !fault_ok ? ", not mended within a frame" : errors ? ", mended" : "");
+	if (expect && !fade_done)
+		printf(" (the fade didn't end at 0)");
+	printf("\n%s\n", ok ? "PASS" : "FAIL");
+	return ok ? 0 : 1;
 }
