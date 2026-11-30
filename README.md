@@ -137,6 +137,23 @@ cartridge is inserted in an Atari.
 <img src="./images/pcbs2.jpg" alt="Purple Pico mounted on the PCBs" width="600">
 <img src="./images/USB_mode.png" alt="USB Mass Storage mode" width="600">
 
+## Videos
+
+The cart plays short video clips with sound on an Atari with an NTSC picture. Copy an `.A8V` file to the cart's drive like any other file: the menu lists it, RETURN plays it, and any key, START, SELECT, OPTION or the fire button goes back to the menu. (PAL machines aren't supported.)
+
+- **Try it:** [firmware/SAMPLE.A8V](firmware/SAMPLE.A8V), a 10 second demo made for this project (a title card, a bouncing ball, a fade, a tune). [firmware/RICKROLL.A8V](firmware/RICKROLL.A8V) is a second, short one (see [firmware/README.md](firmware/README.md)).
+- **Make your own** from any clip your PC can open (mp4, avi, mov ...): the scripts in [tools/a8video](tools/a8video/) set up what they need on the first run (Python 3 is the only thing to install; ffmpeg, for the sound, is optional).
+
+  Windows (PowerShell, from this folder; or drag the clip onto `tools\a8video\convert.bat`):
+
+      .\tools\a8video\convert.ps1 MYCLIP.mp4 -Start 5 -End 20
+
+  Linux / macOS:
+
+      tools/a8video/convert.sh MYCLIP.mp4 --start 5 --end 20
+
+  It writes `MYCLIP.A8V`; copy it to the cart's drive. A picture takes about a second to make, so a minute of video takes about 20 minutes: try a short part first, and keep clips under a minute or so (a file is about 30 to 100 KB a second, and the drive is about 15 MB). Options (`-Preview`/`--preview`, `-Grey`/`--grey` for black and white) and details are in [tools/a8video/README.md](tools/a8video/README.md).
+
 ## Inserting the cartridge
 
 Depending on which PCB you choose the Pico clone may be mounted on the front or back of the PCB. When you insert
@@ -182,5 +199,6 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * XEX loader and OS modifications by Jonathan Halliday (flashjazzcat at atariage)
 * Altirra LLE OS used with permision from Avery Lee (phaeron at atariage)
 * A8PicoCart Fu 9000 (this fork: Atari 400/800 support, disk drives, printer, tests, docs) by grimmaceil, developed with Claude (Anthropic)
+* Video player and its converter (tools/a8video) by grimmaceil, developed with Claude (Anthropic); the converter's sound clean-up comes from the author's own atari-diag-cassettes tools/mkhello.py (MIT). firmware/SAMPLE.A8V is original work of this project; firmware/RICKROLL.A8V is a short clip of Rick Astley's "Never Gonna Give You Up" video, credited to him and the rights holders, included as a demo and removed on request
 * Carts over 128K from flash (in progress): the method follows ziggystar12's flash-served carts in ascrnet's fork (https://github.com/ascrnet/A8PicoCart, PR #1), reimplemented from its description (that code is GPL-3.0; none of it is copied)
 
