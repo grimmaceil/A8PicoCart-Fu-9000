@@ -128,12 +128,12 @@ void atari_cart_power_on(void)
 	gpio_set_drive_strength(RD5_PIN, GPIO_DRIVE_STRENGTH_12MA);
 	if (!atari_cart_button_reset())
 		gpio_put(RD5_PIN, 1);		// RD4 low, RD5 high (the menu is an 8K cart)
-	// With a right slot cartridge RD4 stays an input: that cartridge holds it
-	// at +5V, and driving it low, as the cart otherwise does for an 8K
-	// cartridge and its menu, would be the Pico's pin against that tie. The
-	// line is the right slot's then, not this cart's (RD4_LOW and RD4_HIGH
-	// set the output latch only, and change nothing on the pin)
-	gpio_set_dir_out_masked(right_slot_seen ? 1u << RD5_PIN : RD_GPIO_MASK);
+	// Both outputs, as upstream, whatever RD4 read: whether this is a
+	// 400/800, the only machine with a right slot, isn't known yet. An XL/XE
+	// drives RD4 exactly as upstream does from here on (16K cartridges map
+	// with it); on a 400/800 with a right slot cartridge atari_cart_main lets
+	// RD4 go once measure_bus_timing has said so (right_slot_release)
+	gpio_set_dir_out_masked(RD_GPIO_MASK);
 }
 
 // main() found no Atari clock: we're on USB, so stop driving RD4/RD5
@@ -2342,6 +2342,21 @@ static uint32_t bus_scan(void)
 	return chosen;
 }
 
+// A 400/800 (ras_mode, measured) with a cartridge in its right slot
+// (right_slot_seen): RD4 becomes an input again, the right slot's line, not
+// this cart's: that cartridge holds it at +5V, and the cart would drive it
+// low for an 8K cartridge and its menu. RD4_LOW and RD4_HIGH set the output
+// latch only from here on, and change nothing on the pin. Never on an
+// XL/XE: no right slot there, and RD4 maps 16K cartridges. (It doesn't make
+// a right slot cartridge safe: the reviewer's finding, the rule is still
+// "right slot empty". Until the measurement, up to 200ms after a power-on,
+// the cart drives RD4 as before 0dc04b3)
+static void right_slot_release(void)
+{
+	if (ras_mode && right_slot_seen)
+		gpio_set_dir_in_masked(1u << RD4_PIN);
+}
+
 void __not_in_flash_func(atari_cart_main)()
 {
 	// RD4/RD5 are already outputs (atari_cart_power_on): re-initialising them
@@ -2377,6 +2392,7 @@ void __not_in_flash_func(atari_cart_main)()
 
 	// XL/XE PHI2 or 400/800 RASTIME on cartridge pin S?
 	measure_bus_timing(power_on ? MEASURE_SETTLE_MS : 0);
+	right_slot_release();
 
 	// All of the cart's own set-up before the menu is served, so the menu's
 	// first command finds nothing heavy left to do: with RD5 high from

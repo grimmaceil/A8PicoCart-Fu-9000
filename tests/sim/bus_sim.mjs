@@ -1240,6 +1240,19 @@ if (opts.includes('cart16')) {
 		answer(0x01, ok ? 1 : 4, `OPEN_ITEM ${what}: ${ok ? 'opened' : 'refused'}`);
 		if (!ok) [...'16K carts need the right slot empty'].forEach((ch, i) => answer(2 + i, ch.charCodeAt(0), `the refusal's text[${i}]`));
 	}
+	// launch16 (where the 16K one opened): ACTIVATE, and the 16K cartridge
+	// maps: RD4 and RD5 driven high, its bytes ($FF) at $8000-$9FFF and
+	// $A000-$BFFF. On an XL/XE whatever RD4 read at the cart's start
+	if (opts.includes('launch16') && !refuse) {
+		add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff });	// ACTIVATE_CART
+		for (let i = 0; i < 64; i++) add(idle(i));
+		add({ addr: 0x0600, region: 'ram', rw: 1, action: () => ([RD4, RD5].every((g) => mcu.gpio[g].outputEnable && mcu.gpio[g].outputValue) ? null : `the 16K cartridge: RD4 ${mcu.gpio[RD4].outputEnable ? (mcu.gpio[RD4].outputValue ? 'high' : 'low') : 'not driven'}, RD5 ${mcu.gpio[RD5].outputEnable ? (mcu.gpio[RD5].outputValue ? 'high' : 'low') : 'not driven'}: want both driven high`) });
+		for (let i = 0; i < 64; i++) {
+			const off = rnd() & 0x3fff;
+			add({ addr: 0x8000 | off, region: off < 0x2000 ? 's4' : 's5', rw: 1, expect: 0xff, what: `the 16K cartridge's byte at $${(0x8000 | off).toString(16)}` });
+			add(idle(i));
+		}
+	}
 }
 // badcmd: ACTIVATE_CART ($FF) with no cart chosen and no NO_CART before it,
 // as a misread command byte would be: the cart must stay and say so
@@ -1369,9 +1382,12 @@ while (sim.clock.nanos < maxNanos) {
 		fail(`RD5 ${mcu.gpio[RD5].outputEnable ? 'driven low' : 'not driven'} at ${(t / 1e6).toFixed(3)}ms, after rising at ${(rd5At / 1e6).toFixed(3)}ms and before the menu was served`);
 	}
 	rd5Up = rd5High;
-	// rightslot: the cart must never drive RD4 (the right slot's cartridge
-	// holds it at +5V)
-	if (rightSlot && mcu.gpio[RD4].outputEnable && !rd4Driven) {
+	// rightslot: on a 400/800 the cart must leave RD4 to the right slot's
+	// cartridge (it holds it at +5V) once it knows the machine is one: from
+	// the reset sled or the menu on. Before that (its bus measurement) it
+	// drives RD4 as upstream does, as it must on an XL/XE, which has no right
+	// slot and maps 16K cartridges with RD4: there it must be driven
+	if (rightSlot && mode !== 'xl' && (readyAt !== null || sledState >= 1) && mcu.gpio[RD4].outputEnable && !rd4Driven) {
 		rd4Driven = true;
 		results.contention++;
 		fail(`RD4 driven at ${(t / 1e6).toFixed(3)}ms with a right slot cartridge holding it high`);

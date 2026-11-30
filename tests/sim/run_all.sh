@@ -60,6 +60,12 @@ if [ -f flashfs-16.img ]; then
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-16.img cart16 rightslot
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-16.img cart16
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-16.img cart16 rightslot
+	# ... and it runs there: an XL/XE drives RD4 as upstream does, whatever
+	# RD4 read at the cart's start (no right slot), so the 16K cartridge maps;
+	# so it does on a 400/800 without a right slot cartridge
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-16.img cart16 rightslot launch16
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-16.img cart16 rightslot launch16 reset=por
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-16.img cart16 launch16
 fi
 # the menu's bus timing scan: the cart finds its sample point with the menu
 # echoing reads back; it must never drive RAM cycles, even past the eye's edge
