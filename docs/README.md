@@ -1,0 +1,51 @@
+# A8PicoCart Fu 9000: the docs
+
+What each document is for. **Start a new session with
+[400-800-PORT.md](400-800-PORT.md), "Start here".**
+
+## The project's record (current state first)
+
+| Doc | For |
+|---|---|
+| [400-800-PORT.md](400-800-PORT.md) | **The current record.** Where things stand, the branch map with each branch's latest tested build, the status of every feature (the newest hardware result wins), the hardware findings, how each feature works, the user's standing decisions, lessons, and the open work in order. Credits and references. |
+| [TEST-LOG.md](TEST-LOG.md) | Every build that went (or was made to go) on real hardware, newest first, with its commit, UF2 md5 and what the user saw; superseded builds marked. |
+| [atr-400-800.md](atr-400-800.md) | The design of the SIO trap: disk images on every machine, the drives and the ten-disk list, the printer, the swap key, auto-flip, BASIC and X=Boot, RESET, the $D5xx window's layout, the image formats (ATR, XFD, ATX, tapes), and the OS's deadlines for a cartridge. |
+| [atr-survey.md](atr-survey.md) | The survey of 29 disk images on the 800, the 800XL and in Altirra: what plays, what doesn't, and why. |
+| [measurements/2026-11-29-flash-M.txt](measurements/2026-11-29-flash-M.txt) | The full report of the flash read measurement (USB `M`) on the user's Pico. |
+
+## Building and testing
+
+| Doc | For |
+|---|---|
+| [DEVELOPMENT.md](DEVELOPMENT.md) | The development environment, building the firmware and the menu ROM, every test suite and how to run it, flashing and diagnostics. |
+| [../tests/README.md](../tests/README.md) | What each test checks, suite by suite, with the branches' tests marked. |
+| [../tests/altirra/roms/README.md](../tests/altirra/roms/README.md) | The OS ROM dumps the Altirra tests need (not in the repo). |
+| [../tools/a8video/README.md](../tools/a8video/README.md) | The video converter (`.A8V` files). |
+
+## For users
+
+| Doc | For |
+|---|---|
+| [../README.md](../README.md) | The fork in short, then Robin Edwards' original README; the attribution list. |
+| [../firmware/README.md](../firmware/README.md) | The released UF2: its build and md5, how to flash it, usage notes (out of date until the next release). |
+| [../CITATION.cff](../CITATION.cff) | How to cite the fork. |
+
+## Design notes (history)
+
+The designs as they were written, each with an "as built" or a pointer to
+what changed. They are not the place for current facts: when they disagree
+with [400-800-PORT.md](400-800-PORT.md), that file wins.
+
+| Note | Feature | Where |
+|---|---|---|
+| [superpowers/specs/2026-11-28-menu-names-drives-design.md](superpowers/specs/2026-11-28-menu-names-drives-design.md) | whole names and the drive list in the menu | `main` |
+| [superpowers/specs/2026-11-28-name-lookup-findings.md](superpowers/specs/2026-11-28-name-lookup-findings.md) | name-based disk choice (verified in Altirra, not built) | `main` |
+| [superpowers/specs/2026-11-28-remember-design.md](superpowers/specs/2026-11-28-remember-design.md) | Remember | `main` |
+| [superpowers/specs/2026-11-29-video-player-design.md](superpowers/specs/2026-11-29-video-player-design.md) | the video player, with "As built" | `main` |
+| [superpowers/plans/2026-11-29-video-converter.md](superpowers/plans/2026-11-29-video-converter.md) | the video converter's plan | `main` |
+| `superpowers/specs/2026-11-29-bigcart1-design.md` | carts over 128K, phase 1 | branch `bigcart1` |
+| `superpowers/specs/2026-11-29-printer-reader-design.md` | print files and the text reader | branch `printer-reader` |
+| `superpowers/specs/2026-11-29-formats-design.md` | ATX and tapes | branch `formats` |
+| `superpowers/specs/2026-11-29-bank3-design.md` | bank 3 RAM | branch `bank3` |
+
+The four branch notes come with their branches when they are merged.
