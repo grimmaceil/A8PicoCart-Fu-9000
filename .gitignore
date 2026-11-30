@@ -9,6 +9,8 @@
 /.claude/
 /tests/sim/flashfs.img
 /tests/sim/flashfs-r.img
+/tests/sim/flashfs-t.img
+/tests/sim/reader-page.bin
 
 # python (tests/altirra, tests/critical_path.py)
 __pycache__/

@@ -38,6 +38,7 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/remember.c
     ${CMAKE_CURRENT_LIST_DIR}/reset_sled.c
     ${CMAKE_CURRENT_LIST_DIR}/video.c
+    ${CMAKE_CURRENT_LIST_DIR}/reader.c
     ${CMAKE_CURRENT_LIST_DIR}/inflate.c
     ${CMAKE_CURRENT_LIST_DIR}/msc_disk.c
     ${CMAKE_CURRENT_LIST_DIR}/usb_descriptors.c

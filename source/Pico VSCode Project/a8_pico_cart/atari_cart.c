@@ -60,6 +60,7 @@
 #include "reset_sled.h"
 #include "video.h"
 #include "vplayer.h"
+#include "reader.h"
 
 #define ALL_GPIO_MASK   	0x3FFFFFFF
 #define ADDR_GPIO_MASK  	0x00001FFF
@@ -1944,63 +1945,80 @@ static void video_run(void)
 
 static void cmd_watch(int cmd);
 static void cmd_done(void);
-static uint8_t atascii_to_internal(char c);
-
-// text on the page, as screen codes (inv: $80 for inverse)
-static void rd_text(int row, int col, const char *s, uint8_t inv)
-{
-	for (; *s && col < RD_COLS; s++, col++)
-		rd_page[row * RD_COLS + col] = atascii_to_internal(*s) | inv;
-}
 
 /*
- Step 2 of the reader: the serving alone. The page is a test page, not the
- file's text: the file's name, what core 1 has seen (ANTIC's last screen
- fetches, the 6502's moves) and every screen code on rows 8 to 22, so a
- wrong byte on the bus shows. reader_open, reader_move and reader_close are
- what step 3 replaces.
+ The file and its rows (reader.c: the wrap at 40 columns, ASCII and ATASCII
+ to screen codes, the status row). What the reader keeps while a file is
+ open is in cart_ram, above the menu's directory list (its first 64K: the
+ list is still there when the reader is left) and below the reset sled's
+ place: the reader's state with its 512 bytes of the file, the open file,
+ the row and the status row that a move brings in, and the rest for the
+ line starts kept on the way down (one in RDR_INDEX_STEP: over 400,000
+ lines). Nothing of it is in the Pico's other RAM, and the file is only
+ ever read (flash reads on core 0, while core 1 serves the bus from RAM).
 */
-static void reader_show_counts(int32_t moves, uint32_t frames, bool synced)
+typedef struct {
+	rdr_t rdr;
+	FIL fil;
+	uint8_t row[RDR_COLS], status[RDR_COLS];
+} reader_state_t;
+#define RD_STATE_AT		0x10000
+#define RD_INDEX_AT		((RD_STATE_AT + sizeof(reader_state_t) + 3) & ~3u)
+#define RD_INDEX_MAX	((sizeof(cart_ram) - RESET_SLED_SIZE - RD_INDEX_AT) / sizeof(uint32_t))
+#define rd_state		((reader_state_t *)&cart_ram[RD_STATE_AT])
+_Static_assert(RDR_PAGE_SIZE == RD_PAGE_SIZE && RDR_COLS == RD_COLS, "reader.h's page is the page in the menu's ROM");
+_Static_assert(sizeof(DIR_ENTRY) * 256 <= RD_STATE_AT, "the reader's state is above the menu's directory list");
+
+static int rd_file_read(void *ctx, uint32_t off, uint8_t *buf, uint32_t n)
 {
-	char line[RD_COLS + 1];
-	snprintf(line, sizeof(line), "Frames seen: %-10lu", (unsigned long)frames);
-	rd_text(4, 1, line, 0);
-	snprintf(line, sizeof(line), "Moves: %-+6ld (up, down, the stick)", (long)moves);
-	rd_text(5, 1, line, 0);
-	rd_text(6, 1, synced ? "Frame signal: yes         " : "Frame signal: NO (50 ms)  ", 0);
+	FIL *fil = ctx;
+	UINT br;
+	if (f_tell(fil) != off && f_lseek(fil, off) != FR_OK)
+		return -1;
+	return f_read(fil, buf, n, &br) == FR_OK ? (int)br : -1;
 }
 
-// OPEN_ITEM on a .TXT: the page drawn, before core 1 serves it. (The
+// OPEN_ITEM on a .TXT: the file open and its first page drawn, before core
+// 1 serves it. 0, or -1 with a message in msg (31 characters). (The
 // reader's core 0 side isn't inlined into atari_cart_main, which is in RAM:
 // it runs from flash, like the menu's other commands)
-static void __attribute__((noinline)) reader_open(const char *name)
+static int __attribute__((noinline)) reader_open(const char *path, const char *name, char *msg)
 {
-	memset(rd_page, 0, RD_PAGE_SIZE);
-	rd_text(0, 0, " Reader serving test                    ", 0x80);
-	rd_text(2, 1, "File:", 0);
-	rd_text(2, 7, name, 0);
-	reader_show_counts(0, 0, true);
-	for (int i = 8 * RD_COLS; i < (RD_ROWS - 1) * RD_COLS; i++)
-		rd_page[i] = (uint8_t)(i - 8 * RD_COLS);
-	rd_text(RD_ROWS - 1, 0, " Up/Down=Count            Esc/Fire=Back ", 0x80);
+	doneFatFsInit = 0;	// the menu's directory reads unmount the volume
+	if (f_mount(&FatFs, "", 1) != FR_OK) {
+		strcpy(msg, "Can't read flash memory");
+		return -1;
+	}
+	doneFatFsInit = 1;
+	if (f_open(&rd_state->fil, path, FA_READ) != FR_OK) {
+		strcpy(msg, "Can't open file");
+		return -1;
+	}
+	rdr_open(&rd_state->rdr, rd_file_read, &rd_state->fil, f_size(&rd_state->fil),
+		(uint32_t *)&cart_ram[RD_INDEX_AT], RD_INDEX_MAX, name);
+	rdr_draw(&rd_state->rdr, rd_page);
+	return 0;
 }
 
-// one line down (dir 1) or up (-1): what there is to prepare, before the
-// wait for the frame's last fetch. False: it can't be done (the file's end)
+// one line down (dir 1) or up (-1): the row that comes in and the new
+// status row worked out, before the wait for the frame's last fetch. False:
+// there is no such line (the file's end, or its start)
 static bool reader_move(int dir)
 {
-	(void)dir;
-	return true;
+	return rdr_move(&rd_state->rdr, dir, rd_state->row, rd_state->status);
 }
 
-// ... and the page changed, in the vertical blank (synced: the fetch was seen)
-static void reader_draw(int32_t moves, bool synced)
+// ... and the page changed for it, in the vertical blank: about 1000 bytes
+// moved
+static void reader_draw(int dir)
 {
-	reader_show_counts(moves, rd_frames, synced);
+	rdr_scroll(rd_page, dir, rd_state->row, rd_state->status);
 }
 
 static void __attribute__((noinline)) reader_close(void)
 {
+	f_close(&rd_state->fil);
+	doneFatFsInit = 0;
 }
 
 static void __ram_deferred_func(reader_core1)(void)
@@ -2047,7 +2065,7 @@ static int __attribute__((noinline)) reader_run(void)
 				;
 			done += dir;
 			if (!rd_closed)
-				reader_draw(done, rd_frames != frame);
+				reader_draw(dir);
 		}
 		cmd_done();
 	}
@@ -2447,13 +2465,17 @@ void __not_in_flash_func(atari_cart_main)()
 					cartType = CART_TYPE_ATR;
 				}
 				else if (is_text_file(entry[n].filename))
-				{	// a text file: the reader. Its page is drawn here; core 1
-					// then serves it and the menu's ROM (reader_run, the
-					// loop's next round), and that answers the menu. Not
-					// remembered, and what ACTIVATE would start stays
-					reader_open(entry[n].long_filename);
-					cart_d5xx[0x01] = 7;
-					reader_on = true;
+				{	// a text file: the reader. The file is opened and its
+					// first page drawn here; core 1 then serves it and the
+					// menu's ROM (reader_run, the loop's next round), and
+					// that answers the menu. Not remembered, and what
+					// ACTIVATE would start stays
+					if (reader_open(path, entry[n].long_filename, (char *)&cart_d5xx[0x02]) == 0) {
+						cart_d5xx[0x01] = 7;
+						reader_on = true;
+					}
+					else
+						cart_d5xx[0x01] = 4;	// error, its message at $D502
 				}
 				else if (is_video_file(entry[n].filename))
 				{	// a video: the menu then sends ACTIVATE (from its ATR

@@ -591,6 +591,58 @@ if (opts.includes('drivetest') && !engine) {
 }
 
 /*
+ readertest - with fs=flashfs-t.img (run_tests.sh: ALPHA.CAR and NOTES.TXT)
+ and page=reader-page.bin (the page reader.c gives for that file, made on
+ the PC by tests/test_reader): the menu lists the text file, and OPEN_ITEM
+ on it must leave that page, byte for byte, in the firmware's copy of the
+ menu's ROM ($B400: boot_rom + $1400), with the answer 7 in the window:
+ the file read through FatFs and the flash layer and wrapped by the ARM
+ build. The answer itself comes from core 1 (emulate_reader), which
+ rp2040js doesn't have: nothing serves the bus after the command, as after
+ ACTIVATE above, and the page and the window are read from the Pico's RAM.
+ The directory list must still be in cart_ram (the reader keeps its state
+ above it).
+*/
+const pageOpt = opts.find((x) => x.startsWith('page='));
+if (opts.includes('readertest') && !engine) {
+	if (!pageOpt || !fsOpt) throw new Error('readertest needs fs= and page=');
+	const page = readFileSync(pageOpt.slice(5));
+	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
+	const text = (a, str, what) => [...str].forEach((ch, i) => rd(a + i, ch.charCodeAt(0), `${what}[${i}]`));
+	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+	command(0x01);	// READ_CUR_DIR
+	rd(0x01, 0, 'READ_CUR_DIR status');
+	rd(0x02, 2, 'READ_CUR_DIR entries: the cartridge and the text file');
+	add({ addr: 0xd500, region: 'cctl', rw: 0, data: 1 });
+	command(0x02, 4000);	// GET_DIR_ENTRY 1
+	rd(0x01, 0, 'entry 1 is a file');
+	text(0x02, 'NOTES.TXT\0', 'entry 1 name');
+	const warn = console.warn;	// (as for activate=: core 0 waits for a core 1 that isn't there)
+	console.warn = (...a) => {
+		if (typeof a[0] === 'string' && a[0].startsWith('Read from invalid SIO address')) sioFifoReads++;
+		else warn(...a);
+	};
+	add({ addr: 0xd500, region: 'cctl', rw: 0, data: 1 });
+	add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0x00 });	// OPEN_ITEM 1
+	for (let i = 0; i < 40000; i++) add({ addr: 0x0600, region: 'ram', rw: 1 });
+	add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
+		const romAt = symbolAt('boot_rom') - 0x20000000, win = symbolAt('cart_d5xx') - 0x20000000, cram = symbolAt('cart_ram') - 0x20000000;
+		const h = (v) => '$' + v.toString(16).toUpperCase().padStart(2, '0');
+		if (mcu.sram[win + 1] !== 7) return `OPEN_ITEM on the text file answered ${h(mcu.sram[win + 1])} in $D501, want $07`;
+		for (let i = 0; i < page.length; i++)
+			if (mcu.sram[romAt + 0x1400 + i] !== page[i])
+				return `the page at row ${Math.floor(i / 40)}, column ${i % 40} has ${h(mcu.sram[romAt + 0x1400 + i])}, want ${h(page[i])}`;
+		// the menu's ROM around the page is as it was
+		for (const o of [0x13ff, 0x17c0, 0x17c1, 0x1cff])
+			if (mcu.sram[romAt + o] !== rom[o]) return `the menu's ROM at ${h(o >> 8)}${h(o & 0xff).slice(1)} changed`;
+		// the directory list is still there: entry 1's 8.3 name
+		const name = String.fromCharCode(...mcu.sram.subarray(cram + 256 + 1, cram + 256 + 10));
+		if (name !== 'NOTES.TXT') return `the directory list's entry 1 is "${name}" after the file was opened`;
+		return null;
+	} });
+}
+
+/*
  rtest=NAME — Remember (remember.h), with fs=: a record (or two) placed in
  its flash sectors at $0FE000 and $0FF000 before the firmware starts, then
  the menu's commands: REMEMBER ($0A: $D500 = 1 switches it over, 0 asks;
@@ -957,7 +1009,7 @@ if (rOpt && !engine) {
 }
 
 // 1. menu ROM reads in a 6502-like stream, with RAM reads and writes between
-if (!engine && !dirOpt && !opts.includes('drivetest') && !rOpt) {
+if (!engine && !dirOpt && !opts.includes('drivetest') && !opts.includes('readertest') && !rOpt) {
 for (let i = 0; i < 64; i++) {
 	cartRead(rnd() & 0x1fff);
 	if (i % 3 === 0) add({ addr: 0x0600 + i, region: 'ram', rw: 0, data: rnd() & 0xff });	// CPU write to RAM
