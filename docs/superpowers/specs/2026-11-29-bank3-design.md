@@ -294,6 +294,29 @@ starts to drive a read, so a RAM card's reads (`bus:`) and bank 3's writes
 - `BANK3_AUTO` stays 0 in step 2's build; `BANK3_DETECT_ONLY` 1 builds
   step 1 (the probe and its line; K answers that it isn't in the build).
 
+**After the user's 800 was measured (2026-11-30): step 2 redesigned.**
+The detection-only build showed `w0` (with RD4 low the cart sees nothing
+of the RAM's cycles: the 74LS243 leaves the cartridge side out, as Fig
+4-10 reads), `o1` (an empty bank doesn't read as its address's high byte)
+and `d0` (RD4 high switches the slot 3 card off). The W build then showed
+`W16/20 E0` with and without the card: with RD4 high every write reaches
+the cart and latches right one poll before pin S falls, and no write's
+data is valid at the scan's sample point. So:
+- **The verdict** is the OS's RAMSIZ $80, the 6502's probe (bank 2 whole,
+  bank 3 nothing), `d0` and `W16` from the pass with RD4 high. The "three
+  witnesses" above became these four; the Pico's passive view with RD4 low
+  and the open bus test are gone (the first can't see, the second isn't
+  true on the machine).
+- **The safety argument** stands on its first barrier, now measured on the
+  user's machine (`d0` with all three cards in), plus this verdict. What
+  it can't cover is a cartridge in the 800's right slot: a rule in the
+  port notes, and the simulation's contention control.
+- **Serving** is unchanged: RD4/RD5 high, reads as a cartridge's, writes
+  latched by `CAPTURE_WRITE` at the cycle's end, which is the point `W`
+  measured.
+- `BANK3_AUTO` is 0 again and `BANK3_CARTS` 0 keeps cartridges without
+  bank 3 until steps 3 and 4 are taken up again on this.
+
 **Step 4:** two more modes of `emulate_bank3` instead of loops of their
 own: `hi`, the pointer for $A000-$BFFF, is the cartridge's bank or the
 RAM's upper half. 8K (2K, 4K) cartridges and Williams. OSS needs a pointer

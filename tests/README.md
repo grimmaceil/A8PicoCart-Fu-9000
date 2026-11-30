@@ -157,9 +157,12 @@ isn't whole (a cycle missing or added, a write latched wrong, an address
 off by a bit, an overrun) or a pattern seen on the bus in a read never
 does. The diagnostics' line and key K's lines are checked as text. The
 model makes the read before each write that `STA (zp),Y` makes (60 bus
-cycles in bank 3), a ROM at $8000 (a right slot cartridge: "rom"), the
-pass with RD4 high (a card that isn't switched off shows as `d16`), and a
-40-cycle log is refused.
+cycles in bank 3) and the pass with RD4 high, the one the Pico logs (a
+card that isn't switched off shows as `d16`, writes that don't reach the
+cart as `W0/20`, and a 40-cycle log is refused). As redesigned after the
+user's 800 was measured: "free" is RAMSIZ $80, bank 2 whole, bank 3
+nothing, `d0` and `W16`; a right slot ROM is "free" too, which the test
+states (the rule: that slot empty).
 
 ## The video player on a simulated Atari: `video/vsim.c`
 
@@ -214,8 +217,12 @@ writes, and answers the menu's `$D5DF` command handshake.
     ramprobe=`), where `w16` in the line means the probe's writes were
     latched right at the sample point the scan chose. Each write comes
     after the read of its address that `STA (zp),Y` makes (`nodummy`
-    leaves those out: the verdict must then be "odd"); `ramprobe=rom` is a
-    32K machine with a right slot cartridge ("rom"); the script writes
+    leaves those out: the verdict must then be "odd"; `hidew` keeps the
+    RD4 pass's writes off the cart's pins: not "free"); `ramprobe=rom` is
+    a 32K machine with a right slot cartridge, which the verdict can't
+    tell from an empty bank ("free"), and K on it is **the contention
+    control**: the cart then drives reads the ROM answers and the run must
+    fail; the script writes
     $D51E for the pass with RD4 high and checks the pin before, during and
     after;
   - **the contention check.** A read a RAM card answers (`bus:` in the

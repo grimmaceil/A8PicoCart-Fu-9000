@@ -56,37 +56,32 @@ echo "### bank 3 RAM, step 1: the menu's RAM probe (bank3.h): the verdict for ea
 # 48K: a RAM card answers the probe's reads at $8000 (48v: and the cart's pins
 # show its bytes); 32K: the only "free"; 24K (an 8K card) and 16K: never
 for m in 48 48v 32 24 16; do
-	run "$NEW" ras expect-pass "$NEWMAP" ramprobe=$m reset=por b3auto
+	run "$NEW" ras expect-pass "$NEWMAP" ramprobe=$m reset=por
 done
 # after the bus timing scan, so with the sample point it chose, at the
 # timing margins: the probe's writes are latched right there (w16/20)
-run "$NEW" ras expect-pass "$NEWMAP" scan ramprobe=32 maxms=700 b3auto
-run "$NEW" ras expect-pass "$NEWMAP" scan ramprobe=48v maxms=700 td=130 b3auto
-run "$NEW" ras expect-pass "$NEWMAP" scan ramprobe=32 maxms=700 tads=200 b3auto
-run "$NEW" ras expect-pass "$NEWMAP" ramprobe=32 cctl=120 b3auto
-run "$NEW" ras expect-pass "$NEWMAP" ramprobe=48 period="$PAL" b3auto
+run "$NEW" ras expect-pass "$NEWMAP" scan ramprobe=32 maxms=700
+run "$NEW" ras expect-pass "$NEWMAP" scan ramprobe=48v maxms=700 td=130
+run "$NEW" ras expect-pass "$NEWMAP" scan ramprobe=32 maxms=700 tads=200
+run "$NEW" ras expect-pass "$NEWMAP" ramprobe=32 cctl=120
+run "$NEW" ras expect-pass "$NEWMAP" ramprobe=48 period="$PAL"
 # an XL/XE: no probe, only the line
 run "$NEW" xl expect-pass "$NEWMAP" ramprobe=48
 # controls: the verdict is the machine's (a 48K machine's script against the
 # 32K answer would pass if the cart answered "free" whatever it saw: the
 # script's answer is fixed per machine, so a wrong one fails: want=)
-run "$NEW" ras expect-fail "$NEWMAP" ramprobe=48 want=32 reset=por b3auto
-# a cartridge in the 800's right slot (a ROM at $8000-$9FFF): no compare
-# passes and RAMSIZ is $80, as on a 32K machine, but its bytes aren't open
-# bus: "rom", never "free"
-run "$NEW" ras expect-pass "$NEWMAP" ramprobe=rom reset=por b3auto
-run "$NEW" ras expect-fail "$NEWMAP" ramprobe=rom want=32 reset=por b3auto
+run "$NEW" ras expect-fail "$NEWMAP" ramprobe=48 want=32 reset=por
+# What the verdict can't see: a cartridge in the 800's right slot (a ROM at
+# $8000-$9FFF) looks like an empty bank: no compare passes, RAMSIZ is $80,
+# the cart has the writes. "free": the right slot must be empty, by rule
+run "$NEW" ras expect-pass "$NEWMAP" ramprobe=rom reset=por
 # W in the line: in the pass with RD4 high the cart latched the 6502's 16
 # pattern writes right (W16/20, in every line above). A control: the writes
 # not on its pins (as the user's 800 shows them with RD4 low) must fail
-run "$NEW" ras expect-fail "$NEWMAP" ramprobe=32 hidew reset=por b3auto
+run "$NEW" ras expect-fail "$NEWMAP" ramprobe=32 hidew reset=por
 # the probe as a real 6502 doesn't run it, without the read before each
 # write (40 cycles in bank 3, not 60): the log isn't whole, the verdict "odd"
-run "$NEW" ras expect-pass "$NEWMAP" ramprobe=32 nodummy reset=por b3auto
-# (step 3: the firmware's BANK3_AUTO is on, hence b3auto on these runs: the
-# 32K line says "b3:ON" and key K's command switches bank 3 off. A control:
-# without it the run expects a by-hand build's "b3:free" and must fail)
-run "$NEW" ras expect-fail "$NEWMAP" ramprobe=32 reset=por
+run "$NEW" ras expect-pass "$NEWMAP" ramprobe=32 nodummy reset=por
 # ... and the checker does catch a cart that drives where a RAM card answers:
 # a 32K cartridge loop (it serves $8000-$9FFF) with a card's reads there
 # fails; the 8K loop, which leaves them alone, passes
@@ -241,21 +236,24 @@ run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_bank3:0 cardreads
 if [ -f flashfs.img ]; then
 	echo "### bank 3 RAM, step 2, end to end: the probe, key K's command, an XEX launched (flashfs.img)"
 	# 32K with the switch on: the cart is the RAM, at the scan's sample point
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 b3launch=on maxms=900 b3auto
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 b3launch=on maxms=900 td=130 b3auto
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 b3launch=on maxms=900 tads=200 b3auto
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on maxms=900 reset=por b3auto
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 b3launch=on maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 b3launch=on maxms=900 td=130
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 b3launch=on maxms=900 tads=200
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on maxms=900 reset=por
 	# the switch off: nothing driven at $8000-$BFFF
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=off maxms=900 b3auto
-	# 48K (the card's bytes on the cart's pins or not), 24K, 16K and a right
-	# slot cartridge: K is
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=off maxms=900
+	# 48K (the card's bytes on the cart's pins or not), 24K and 16K: K is
 	# refused, and the cart never drives where the card answers
-	for m in 48 48v 24 16 rom; do
-		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=$m b3launch=on maxms=900 b3auto
+	for m in 48 48v 24 16; do
+		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=$m b3launch=on maxms=900
 	done
+	# The contention control: a right slot cartridge isn't seen (above), so K
+	# switches bank 3 on, and the cart then drives reads the ROM answers: the
+	# checker must fail the run. (On the machine: the right slot empty)
+	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img ramprobe=rom b3launch=on maxms=900
 	# the bus timing scan run again (RESET in the menu): K is refused, nothing
 	# is driven; without the second scan the same run serves the RAM (above)
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 rescan b3launch=on maxms=1400 b3auto
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 rescan b3launch=on maxms=1400
 fi
 echo "### control: the XL/XE (= upstream) loop on a 400/800 bus must fail"
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_XEGS_32k:0 fn=emulate_XEGS_32k

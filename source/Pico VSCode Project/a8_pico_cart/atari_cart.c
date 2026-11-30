@@ -1118,7 +1118,7 @@ bank3_verdict_t bank3_verdict;	// (not static: the bus simulation finds it in th
 // RAM. Only ever on with the verdict BANK3_FREE. BANK3_AUTO: on by itself
 // with that verdict, until K switches it off (bank3_user_off)
 #ifndef BANK3_AUTO
-#define BANK3_AUTO	1
+#define BANK3_AUTO	0
 #endif
 // Detection only (step 1's build): the probe and its line, and K refuses
 #ifndef BANK3_DETECT_ONLY
@@ -1147,8 +1147,14 @@ uint8_t *const bank3_mem = &cart_ram[BANK3_RAM_AT];
 // 6502 gives the cart then
 // The cartridge types that have a bank 3 loop (emulate_bank3's mode, or -1:
 // the cartridge runs without bank 3 RAM), and what a launch's image takes
+// (BANK3_CARTS 0: no cartridge gets bank 3 RAM: step 2's build)
+#ifndef BANK3_CARTS
+#define BANK3_CARTS	0
+#endif
 static int bank3_cart_mode(int cartType)
 {
+	if (!BANK3_CARTS)
+		return -1;
 	if (cartType == CART_TYPE_8K || cartType == CART_TYPE_4K || cartType == CART_TYPE_2K)
 		return BANK3_CART_8K;
 	if (cartType == CART_TYPE_WILLIAMS_64K)
@@ -1166,10 +1172,6 @@ static unsigned int bank3_image_size(int cartType)
 // (below 64K), no RAM of its own
 #define bank3_log	((uint32_t *)&cart_ram[0x10000])
 uint32_t bank3_log_n;	// S4 cycles seen (all of them: the log keeps the first BANK3_LOG_SIZE)
-// ... and of the pass with RD4 held high: two words a cycle (at the sample
-// point, and one poll before pin S fell)
-#define bank3_log2	((uint32_t *)&cart_ram[0x10400])
-uint32_t bank3_log2_n;
 
 // (the bank 3 commands are functions of their own, in flash: the command loop
 // is in RAM, which is nearly full, and the menu waits for these anyway)
@@ -1204,26 +1206,15 @@ static void __attribute__((noinline)) bank3_cmd_report(bool probed)
 	if (probed) {
 		bank3_report_t report = { cart_d5xx[0x10], cart_d5xx[0x11], cart_d5xx[0x12], cart_d5xx[0x13],
 			cart_d5xx[0x16], cart_d5xx[0x17] };	// ($D514-$D516: open bus reads per region; bank 3's)
-		bank3_view_t view;
-		bank3_view_from_log(bank3_log, bank3_log_n, &view);
-		bank3_verdict = bank3_decide(&report, &view);
+		// the log is of the probe's pass with RD4 high
+		bank3_view_t high;
+		bank3_view_from_log(bank3_log, bank3_log_n, &high);
+		bank3_verdict = bank3_decide(&report, &high);
 		// the switch: never on without "free"; with BANK3_AUTO, on by
 		// itself unless K has switched it off or the bus was scanned again
 		if (bank3_verdict == BANK3_FREE && BANK3_AUTO && !BANK3_DETECT_ONLY && !bank3_user_off && !bank3_rescanned())
 			bank3_wanted = true;
-		// the pass with RD4 high: what the cart would have latched of the
-		// 6502's writes (W), and how many it had right at the sample point
-		// already (E)
-		static uint32_t words[BANK3_LOG_SIZE];
-		bank3_view_t high, early;
-		uint32_t n2 = bank3_log2_n < BANK3_LOG_SIZE ? bank3_log2_n : BANK3_LOG_SIZE;
-		for (uint32_t i = 0; i < n2; i++)
-			words[i] = bank3_log2[2 * i + 1];
-		bank3_view_from_log(words, bank3_log2_n, &high);
-		for (uint32_t i = 0; i < n2; i++)
-			words[i] = bank3_log2[2 * i];
-		bank3_view_from_log(words, bank3_log2_n, &early);
-		bank3_text(text, &report, &high, early.w_ok, bank3_wanted);
+		bank3_text(text, &report, &high, bank3_verdict, bank3_wanted);
 	}
 	cart_d5xx[0x01] = bank3_verdict;
 	memset(&cart_d5xx[0x02], 0, 40);

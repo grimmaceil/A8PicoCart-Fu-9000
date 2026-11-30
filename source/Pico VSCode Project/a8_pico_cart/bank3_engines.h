@@ -21,7 +21,7 @@ int __ram_deferred_func(ram_probe_loop)(void) {
 	RD5_HIGH;
 	RD4_LOW;
 	cart_d5xx[0x00] = 0x11;	// signal that we are here
-	uint32_t pins, last, n = 0, n2 = 0;
+	uint32_t pins, last, n = 0;
 	uint16_t addr;
 	uint8_t data;
 	bool watch = true;	// false while the menu has RD4 held high (BANK3_REG_RD4)
@@ -64,28 +64,18 @@ int __ram_deferred_func(ram_probe_loop)(void) {
 			WAIT_PHI2_LOW();
 			SET_DATA_MODE_IN;
 		}
-		else if (!(pins & S4_GPIO_MASK) && watch && (pins & ADDR_GPIO_MASK) < BANK3_LOG_BELOW)
-		{	// bank 3, read or write: only watched
+		else if (!(pins & S4_GPIO_MASK) && !watch && (pins & ADDR_GPIO_MASK) < BANK3_LOG_BELOW)
+		{	// bank 3 with RD4 high, read or write: a cartridge's cycle, only
+			// watched: the bus one poll before pin S fell, where the bank 3
+			// loops latch a write. (With RD4 low the cart sees nothing of
+			// these cycles on an 800: not logged)
 			CAPTURE_WRITE(pins, last);
 			if (n < BANK3_LOG_SIZE)
 				bank3_log[n] = last;
 			n++;
 		}
-		else if (!(pins & S4_GPIO_MASK) && (pins & ADDR_GPIO_MASK) < BANK3_LOG_BELOW)
-		{	// ... with RD4 high: a cartridge's cycle now, still only watched.
-			// Kept twice: as the bus was at the sample point, and one poll
-			// before pin S fell (where a write would be latched)
-			uint32_t first = pins;
-			CAPTURE_WRITE(pins, last);
-			if (n2 < BANK3_LOG_SIZE) {
-				bank3_log2[2 * n2] = first;
-				bank3_log2[2 * n2 + 1] = last;
-			}
-			n2++;
-		}
 	}
 	RD4_LOW;
-	bank3_log2_n = n2;
 	bank3_log_n = n;
 	return data;
 }
