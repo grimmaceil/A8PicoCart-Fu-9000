@@ -13,7 +13,8 @@ import sys
 
 REPO = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), '..'))
 SKIP = re.compile(r'\.(uf2|png|jpg|jpeg|gif|bin|rom|car|atr|xfd|atx|cas|a8v|img|svg|pdf|zip|stl|step|gbr|drl|kicad_\w+)$'
-                  r'|(^|/)(rom|vplayer)\.h$|package-lock\.json$|(^|/)fatfs/', re.I)
+                  r'|(^|/)(rom|vplayer)\.h$|package-lock\.json$|(^|/)fatfs/'
+                  r'|(^|/)tests/check_private\.py$', re.I)	# (its own patterns)
 PATTERNS = [
     (re.compile(r'\b[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s`\'"]+', re.I), 'a Windows home folder'),
     (re.compile(r'/mnt/[a-z]/Users/[^/\s`\'"]+', re.I), 'a Windows home folder seen from WSL'),
