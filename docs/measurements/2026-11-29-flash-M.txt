@@ -1,0 +1,128 @@
+USB serial M (big carts phase 0) on the user's Pico (Boya flash 684018), firmware main a19bc2f
+(UF2 6043a67c), cart on USB alone, 2026-11-29 19:06. Verbatim report:
+
+A8PicoCart big carts, phase 0: flash read measurement, 4194304 stress reads each way per setting. clk_sys 125 MHz; SSI CTRLR0 005f0300, CTRLR1 0, SPI_CTRLR0 00002022, clock divider 4, RX sample delay 1
+bus: nothing plugged in (all 26 pins follow the Pico's pulls): the stress read drives D0-D7
+reference: flash JEDEC id 684018; 4096 words at scattered addresses (half in the firmware's image, half in the file system's area), 0 of them blank (00 or FF); a second read differs in 0
+times are clk_sys cycles (c) and ns, least-most over 4096 reads, each with 2 cycles of the timer's own; x32/x8: uncached XIP, 32-bit and 8-bit; d8/d32: direct SSI, 8-bit and 32-bit frames; lines are clk_sys/divider, flash clock, RX delay
+(1) direct SSI read, 8-bit frames, at 125 MHz/4, RX delay 1: 4096 of 4096 right: WORKS
+(1) direct SSI read, 32-bit frames, at 125 MHz/4, RX delay 1: 4096 of 4096 right: WORKS
+(2) read times and errors; (3) path; (4) stress, 4194304 reads or more each way per setting
+125/4  31.2MHz d1 | x32 0 err 95-95c 760-760ns | x8 0 err 94-94c 752-752ns | d8 0 err 84-84c 672-672ns | d32 0 err 106-116c 848-928ns  <- as started (USB)
+200/4  50.0MHz d0 | x32 0 err 94-95c 470-475ns | x8 0 err 93-94c 465-470ns | d8 0 err 84-84c 420-420ns | d32 0 err 106-116c 530-580ns
+200/4  50.0MHz d1 | x32 0 err 95-95c 475-475ns | x8 0 err 94-94c 470-470ns | d8 0 err 84-84c 420-420ns | d32 0 err 106-116c 530-580ns
+200/4  50.0MHz d2 | x32 0 err 95-96c 475-480ns | x8 0 err 94-95c 470-475ns | d8 0 err 84-84c 420-420ns | d32 0 err 106-116c 530-580ns
+200/4  50.0MHz d3 | x32 0 err 95-97c 475-485ns | x8 0 err 96-98c 480-490ns | d8 0 err 84-84c 420-420ns | d32 0 err 116-116c 580-580ns
+200/4  50.0MHz d4 | x32 4091 err 96-99c 480-495ns | x8 3981 err 97-99c 485-495ns | d8 3981 err 84-94c 420-470ns | d32 4091 err 116-116c 580-580ns
+200/2 100.0MHz d0 | x32 4096 err 51-52c 255-260ns | x8 3907 err 51-53c 255-265ns | d8 3737 err 54-54c 270-270ns | d32 4096 err 66-66c 330-330ns
+200/2 100.0MHz d1 | x32 0 err 53-53c 265-265ns | x8 0 err 52-54c 260-270ns | d8 0 err 54-54c 270-270ns | d32 0 err 66-66c 330-330ns
+200/2 100.0MHz d2 | x32 0 err 53-54c 265-270ns | x8 0 err 54-55c 270-275ns | d8 0 err 54-54c 270-270ns | d32 0 err 66-66c 330-330ns
+200/2 100.0MHz d3 | x32 4091 err 54-55c 270-275ns | x8 3981 err 54-56c 270-280ns | d8 3981 err 54-54c 270-270ns | d32 4091 err 66-76c 330-380ns
+200/2 100.0MHz d4 | x32 4091 err 55-56c 275-280ns | x8 3981 err 55-57c 275-285ns | d8 3981 err 54-64c 270-320ns | d32 4091 err 76-76c 380-380ns
+path 200/4 d1 d8: 0 err, 104-104c = 520-520ns from the address sample to the data write; over the cycle's 479ns
+path 200/2 d1 d8: 0 err, 77-77c = 385-385ns from the address sample to the data write; address sample by 94ns
+path 200/2 d2 d8: 0 err, 77-77c = 385-385ns from the address sample to the data write; address sample by 94ns
+path 200/4 d1 x8: 0 err, 114-114c = 570-570ns from the address sample to the data write; over the cycle's 479ns
+path 200/2 d1 x8: 0 err, 72-74c = 360-370ns from the address sample to the data write; address sample by 109ns
+path 200/2 d2 x8: 0 err, 74-75c = 370-375ns from the address sample to the data write; address sample by 104ns
+stress 200/2 d1 d8: sio 4194304 reads 0 err; pwm 4194304 reads 0 err
+stress 200/2 d2 d8: sio 4194304 reads 0 err; pwm 4194304 reads 0 err
+stress 200/2 d1 x8: sio 4194304 reads 0 err; pwm 4194304 reads 0 err
+stress 200/2 d2 x8: sio 4194304 reads 0 err; pwm 4194304 reads 0 err
+216/4  54.0MHz d0 | x32 0 err 94-95c 435-440ns | x8 0 err 93-94c 431-435ns | d8 0 err 84-84c 389-389ns | d32 0 err 106-116c 491-537ns
+216/4  54.0MHz d1 | x32 0 err 95-95c 440-440ns | x8 0 err 94-94c 435-435ns | d8 0 err 84-84c 389-389ns | d32 0 err 106-116c 491-537ns
+216/4  54.0MHz d2 | x32 0 err 95-96c 440-444ns | x8 0 err 94-95c 435-440ns | d8 0 err 84-84c 389-389ns | d32 0 err 106-116c 491-537ns
+216/4  54.0MHz d3 | x32 0 err 95-97c 440-449ns | x8 0 err 96-98c 444-454ns | d8 0 err 84-84c 389-389ns | d32 0 err 116-116c 537-537ns
+216/4  54.0MHz d4 | x32 4091 err 96-99c 444-458ns | x8 3981 err 97-99c 449-458ns | d8 3981 err 84-94c 389-435ns | d32 4091 err 116-116c 537-537ns
+216/2 108.0MHz d0 | x32 4096 err 51-52c 236-241ns | x8 3907 err 51-53c 236-245ns | d8 3737 err 54-54c 250-250ns | d32 4096 err 66-66c 306-306ns
+216/2 108.0MHz d1 | x32 0 err 53-53c 245-245ns | x8 0 err 52-54c 241-250ns | d8 0 err 54-54c 250-250ns | d32 0 err 66-66c 306-306ns
+216/2 108.0MHz d2 | x32 0 err 53-54c 245-250ns | x8 0 err 54-55c 250-255ns | d8 0 err 54-54c 250-250ns | d32 0 err 66-66c 306-306ns
+216/2 108.0MHz d3 | x32 4091 err 54-55c 250-255ns | x8 3981 err 54-56c 250-259ns | d8 3981 err 54-54c 250-250ns | d32 4091 err 66-76c 306-352ns
+216/2 108.0MHz d4 | x32 4091 err 55-56c 255-259ns | x8 3981 err 55-57c 255-264ns | d8 3981 err 54-64c 250-296ns | d32 4091 err 76-76c 352-352ns
+path 216/4 d1 d8: 0 err, 104-104c = 481-481ns from the address sample to the data write; over the cycle's 479ns
+path 216/2 d1 d8: 0 err, 77-77c = 356-356ns from the address sample to the data write; address sample by 123ns
+path 216/2 d2 d8: 0 err, 77-77c = 356-356ns from the address sample to the data write; address sample by 123ns
+path 216/4 d1 x8: 0 err, 114-114c = 528-528ns from the address sample to the data write; over the cycle's 479ns
+path 216/2 d1 x8: 0 err, 72-74c = 333-343ns from the address sample to the data write; address sample by 136ns
+path 216/2 d2 x8: 0 err, 74-75c = 343-347ns from the address sample to the data write; address sample by 132ns
+stress 216/2 d1 d8: sio 4194304 reads 0 err; pwm 4194304 reads 0 err
+stress 216/2 d2 d8: sio 4194304 reads 0 err; pwm 4194304 reads 0 err
+stress 216/2 d1 x8: sio 4194304 reads 0 err; pwm 4194304 reads 0 err
+stress 216/2 d2 x8: sio 4194304 reads 0 err; pwm 4194304 reads 0 err
+232/4  58.0MHz d0 | x32 0 err 94-95c 405-409ns | x8 0 err 93-94c 401-405ns | d8 0 err 84-84c 362-362ns | d32 0 err 106-116c 457-500ns
+232/4  58.0MHz d1 | x32 0 err 95-95c 409-409ns | x8 0 err 94-94c 405-405ns | d8 0 err 84-84c 362-362ns | d32 0 err 106-116c 457-500ns
+232/4  58.0MHz d2 | x32 0 err 95-96c 409-414ns | x8 0 err 94-95c 405-409ns | d8 0 err 84-84c 362-362ns | d32 0 err 106-116c 457-500ns
+232/4  58.0MHz d3 | x32 0 err 95-97c 409-418ns | x8 0 err 96-98c 414-422ns | d8 0 err 84-84c 362-362ns | d32 0 err 116-116c 500-500ns
+232/4  58.0MHz d4 | x32 4091 err 96-99c 414-427ns | x8 3981 err 97-99c 418-427ns | d8 3981 err 84-94c 362-405ns | d32 4091 err 116-116c 500-500ns
+232/2 116.0MHz d0 | x32 4096 err 51-52c 220-224ns | x8 3907 err 51-53c 220-228ns | d8 3737 err 54-54c 233-233ns | d32 4096 err 66-66c 284-284ns
+232/2 116.0MHz d1 | x32 0 err 53-53c 228-228ns | x8 0 err 52-54c 224-233ns | d8 0 err 54-54c 233-233ns | d32 0 err 66-66c 284-284ns
+232/2 116.0MHz d2 | x32 0 err 53-54c 228-233ns | x8 0 err 54-55c 233-237ns | d8 0 err 54-54c 233-233ns | d32 0 err 66-66c 284-284ns
+232/2 116.0MHz d3 | x32 4091 err 54-55c 233-237ns | x8 3981 err 54-56c 233-241ns | d8 3981 err 54-54c 233-233ns | d32 4091 err 66-76c 284-328ns
+232/2 116.0MHz d4 | x32 4091 err 55-56c 237-241ns | x8 3981 err 55-57c 237-246ns | d8 3981 err 54-64c 233-276ns | d32 4091 err 76-76c 328-328ns
+path 232/4 d1 d8: 0 err, 104-104c = 448-448ns from the address sample to the data write; address sample by 31ns
+path 232/2 d1 d8: 0 err, 77-77c = 332-332ns from the address sample to the data write; address sample by 147ns
+path 232/2 d2 d8: 0 err, 77-77c = 332-332ns from the address sample to the data write; address sample by 147ns
+path 232/4 d1 x8: 0 err, 114-114c = 491-491ns from the address sample to the data write; over the cycle's 479ns
+path 232/2 d1 x8: 0 err, 72-74c = 310-319ns from the address sample to the data write; address sample by 160ns
+path 232/2 d2 x8: 0 err, 74-75c = 319-323ns from the address sample to the data write; address sample by 156ns
+stress 232/2 d1 d8: sio 4194304 reads 0 err; pwm 4194304 reads 0 err
+stress 232/2 d2 d8: sio 4194304 reads 0 err; pwm 4194304 reads 0 err
+stress 232/2 d1 x8: sio 4194304 reads 0 err; pwm 4194304 reads 0 err
+stress 232/2 d2 x8: sio 4194304 reads 0 err; pwm 4194304 reads 0 err
+250/4  62.5MHz d0 | x32 0 err 94-95c 376-380ns | x8 0 err 93-94c 372-376ns | d8 0 err 84-84c 336-336ns | d32 0 err 106-116c 424-464ns
+250/4  62.5MHz d1 | x32 0 err 95-95c 380-380ns | x8 0 err 94-94c 376-376ns | d8 0 err 84-84c 336-336ns | d32 0 err 106-116c 424-464ns  <- the cart's setup on the Atari
+250/4  62.5MHz d2 | x32 0 err 95-96c 380-384ns | x8 0 err 94-95c 376-380ns | d8 0 err 84-84c 336-336ns | d32 0 err 106-116c 424-464ns
+250/4  62.5MHz d3 | x32 0 err 95-97c 380-388ns | x8 0 err 96-98c 384-392ns | d8 0 err 84-84c 336-336ns | d32 0 err 116-116c 464-464ns
+250/4  62.5MHz d4 | x32 4091 err 96-99c 384-396ns | x8 3981 err 97-99c 388-396ns | d8 3981 err 84-94c 336-376ns | d32 4091 err 116-116c 464-464ns
+250/2 125.0MHz d0 | x32 4096 err 51-52c 204-208ns | x8 3907 err 51-53c 204-212ns | d8 3737 err 54-54c 216-216ns | d32 4096 err 66-66c 264-264ns
+250/2 125.0MHz d1 | x32 0 err 53-53c 212-212ns | x8 0 err 52-54c 208-216ns | d8 0 err 54-54c 216-216ns | d32 0 err 66-66c 264-264ns
+250/2 125.0MHz d2 | x32 0 err 53-54c 212-216ns | x8 0 err 54-55c 216-220ns | d8 0 err 54-54c 216-216ns | d32 0 err 66-66c 264-264ns
+250/2 125.0MHz d3 | x32 4091 err 54-55c 216-220ns | x8 3981 err 54-56c 216-224ns | d8 3981 err 54-54c 216-216ns | d32 4091 err 66-76c 264-304ns
+250/2 125.0MHz d4 | x32 4091 err 55-56c 220-224ns | x8 3981 err 55-57c 220-228ns | d8 3981 err 54-64c 216-256ns | d32 4091 err 76-76c 304-304ns
+path 250/4 d1 d8: 0 err, 104-104c = 416-416ns from the address sample to the data write; address sample by 63ns
+path 250/2 d1 d8: 0 err, 77-77c = 308-308ns from the address sample to the data write; address sample by 171ns
+path 250/2 d2 d8: 0 err, 77-77c = 308-308ns from the address sample to the data write; address sample by 171ns
+path 250/4 d1 x8: 0 err, 114-114c = 456-456ns from the address sample to the data write; address sample by 23ns
+path 250/2 d1 x8: 0 err, 72-74c = 288-296ns from the address sample to the data write; address sample by 183ns
+path 250/2 d2 x8: 0 err, 74-75c = 296-300ns from the address sample to the data write; address sample by 179ns
+stress 250/2 d1 d8: sio 4194304 reads 0 err; pwm 4194304 reads 0 err
+stress 250/2 d2 d8: sio 4194304 reads 0 err; pwm 4194304 reads 0 err
+stress 250/2 d1 x8: sio 4194304 reads 0 err; pwm 4194304 reads 0 err
+stress 250/2 d2 x8: sio 4194304 reads 0 err; pwm 4194304 reads 0 err
+266/4  66.5MHz d0 | x32 0 err 94-95c 353-357ns | x8 0 err 93-94c 350-353ns | d8 0 err 84-84c 316-316ns | d32 0 err 106-116c 398-436ns
+266/4  66.5MHz d1 | x32 0 err 95-95c 357-357ns | x8 0 err 94-94c 353-353ns | d8 0 err 84-84c 316-316ns | d32 0 err 106-116c 398-436ns
+266/4  66.5MHz d2 | x32 0 err 95-96c 357-361ns | x8 0 err 94-95c 353-357ns | d8 0 err 84-84c 316-316ns | d32 0 err 106-116c 398-436ns
+266/4  66.5MHz d3 | x32 0 err 95-97c 357-365ns | x8 0 err 96-98c 361-368ns | d8 0 err 84-84c 316-316ns | d32 0 err 116-116c 436-436ns
+266/4  66.5MHz d4 | x32 4091 err 96-99c 361-372ns | x8 3981 err 97-99c 365-372ns | d8 3981 err 84-94c 316-353ns | d32 4091 err 116-116c 436-436ns
+266/2 133.0MHz d0 | x32 4096 err 51-52c 192-195ns | x8 3907 err 51-53c 192-199ns | d8 3737 err 54-54c 203-203ns | d32 4096 err 66-66c 248-248ns
+266/2 133.0MHz d1 | x32 0 err 53-53c 199-199ns | x8 0 err 52-54c 195-203ns | d8 0 err 54-54c 203-203ns | d32 991 err 66-66c 248-248ns | FLASH SET UP AGAIN
+266/2 133.0MHz d2 | x32 0 err 53-54c 199-203ns | x8 0 err 54-55c 203-207ns | d8 0 err 54-54c 203-203ns | d32 2883 err 66-66c 248-248ns | FLASH SET UP AGAIN
+266/2 133.0MHz d3 | x32 4091 err 54-55c 203-207ns | x8 3981 err 54-56c 203-211ns | d8 3981 err 54-54c 203-203ns | d32 4091 err 66-76c 248-286ns
+266/2 133.0MHz d4 | x32 4091 err 55-56c 207-211ns | x8 3981 err 55-57c 207-214ns | d8 3981 err 54-64c 203-241ns | d32 4091 err 76-76c 286-286ns
+path 266/4 d1 d8: 0 err, 104-104c = 391-391ns from the address sample to the data write; address sample by 88ns
+path 266/2 d1 d8: 0 err, 77-77c = 289-289ns from the address sample to the data write; address sample by 190ns
+path 266/2 d2 d8: 0 err, 77-77c = 289-289ns from the address sample to the data write; address sample by 190ns
+path 266/4 d1 x8: 0 err, 114-114c = 429-429ns from the address sample to the data write; address sample by 50ns
+path 266/2 d1 x8: 0 err, 72-74c = 271-278ns from the address sample to the data write; address sample by 201ns
+path 266/2 d2 x8: 0 err, 74-75c = 278-282ns from the address sample to the data write; address sample by 197ns
+stress 266/2 d1 d8: sio 4194304 reads 1119354 err FLASH SET UP AGAIN; first at flash +0xbf2ebd: got 0f, want 8d; pwm 4194304 reads 3579335 err FLASH SET UP AGAIN; first at flash +0xb57b75: got 00, want e1
+stress 266/2 d2 d8: sio 4194304 reads 886861 err FLASH SET UP AGAIN; first at flash +0xb3e7e4: got 06, want e5; pwm 4194304 reads 3491157 err FLASH SET UP AGAIN; first at flash +0x327149: got 0d, want e1
+stress 266/2 d1 x8: sio 4194304 reads 0 err; pwm 4194304 reads 3873778 err FLASH SET UP AGAIN; first at flash +0x014cd8: got 06, want 4a
+stress 266/2 d2 x8: sio 4194304 reads 0 err; pwm 4194304 reads 3886754 err FLASH SET UP AGAIN; first at flash +0x2f2224: got 0f, want 15
+280/4  70.0MHz d0 | x32 0 err 94-95c 336-339ns | x8 0 err 93-94c 332-336ns | d8 0 err 84-84c 300-300ns | d32 0 err 106-116c 379-414ns
+280/4  70.0MHz d1 | x32 0 err 95-95c 339-339ns | x8 0 err 94-94c 336-336ns | d8 0 err 84-84c 300-300ns | d32 0 err 106-116c 379-414ns
+280/4  70.0MHz d2 | x32 0 err 95-96c 339-343ns | x8 0 err 94-95c 336-339ns | d8 0 err 84-84c 300-300ns | d32 0 err 106-116c 379-414ns
+280/4  70.0MHz d3 | x32 0 err 95-97c 339-346ns | x8 0 err 96-98c 343-350ns | d8 0 err 84-84c 300-300ns | d32 0 err 116-116c 414-414ns
+280/4  70.0MHz d4 | x32 4091 err 96-99c 343-354ns | x8 3981 err 97-99c 346-354ns | d8 3981 err 84-94c 300-336ns | d32 4091 err 116-116c 414-414ns
+280/2 140.0MHz d0 | x32 4096 err 51-52c 182-186ns | x8 3737 err 51-53c 182-189ns | d8 3737 err 54-54c 193-193ns | d32 4096 err 66-66c 236-236ns | FLASH SET UP AGAIN
+280/2 140.0MHz d1 | x32 4096 err 52-53c 186-189ns | x8 3738 err 52-54c 186-193ns | d8 3738 err 54-54c 193-193ns | d32 4096 err 66-66c 236-236ns | FLASH SET UP AGAIN
+280/2 140.0MHz d2 | x32 4096 err 53-54c 189-193ns | x8 3738 err 53-55c 189-196ns | d8 3738 err 54-54c 193-193ns | d32 4096 err 66-66c 236-236ns | FLASH SET UP AGAIN
+280/2 140.0MHz d3 | x32 4096 err 54-55c 193-196ns | x8 3738 err 54-56c 193-200ns | d8 3738 err 54-54c 193-193ns | d32 4096 err 66-76c 236-271ns | FLASH SET UP AGAIN
+280/2 140.0MHz d4 | x32 4096 err 55-56c 196-200ns | x8 3738 err 55-57c 196-204ns | d8 3738 err 54-64c 193-229ns | d32 4096 err 76-76c 271-271ns | FLASH SET UP AGAIN
+path 280/4 d1 d8: 0 err, 104-104c = 371-371ns from the address sample to the data write; address sample by 108ns
+path 280/4 d1 x8: 0 err, 114-114c = 407-407ns from the address sample to the data write; address sample by 72ns
+restored: clk_sys 125 MHz, SSI CTRLR0 005f0300, CTRLR1 0, SPI_CTRLR0 00002022, clock divider 4, RX sample delay 1 (as before); the reference reads as at the start
+SUMMARY x8 (uncached XIP, 8-bit), divider 2, clean: 200 MHz d1-2: d2 by 104ns +3 | 216 MHz d1-2: d2 by 132ns +2 | 232 MHz d1-2: d2 by 156ns +1 | 250 MHz d1-2: d2 by 179ns +0
+SUMMARY d8 (direct SSI, 8-bit frames), divider 2, clean: 200 MHz d1-2: d2 by 94ns +3 | 216 MHz d1-2: d2 by 123ns +2 | 232 MHz d1-2: d2 by 147ns +1 | 250 MHz d1-2: d2 by 171ns +0
+SUMMARY phase 1: STOP: no clock of 200-250 MHz is clean at divider 2 with the next two clean at the same RX delay and an address sample point of 180ns or later
+flash measurement done in 86 s
