@@ -1223,6 +1223,24 @@ if (diagCmd && diagOpt) {
 	answer(0x01, c === 0x31 || c === 0x33 ? 0 : 1, `the re-sent $${c.toString(16)}'s answer after the watchdog reboot`);
 	[...(diagOpt === 'fault' ? 'Pico fault PC 10001234' : 'Pico stalled in cmd')].forEach((ch, i) => answer(2 + i, ch.charCodeAt(0), `the reboot's text[${i}]`));
 }
+// cart16 (with fs=flashfs-16.img: ALPHA.CAR, 8K, then BIG16K.ROM, 16K):
+// OPEN_ITEM on each. With rightslot on a 400/800 (a cartridge in the 800's
+// right slot, RD4 high at the cart's start) the 16K one is refused with its
+// message, its loop would drive reads at $8000-$9FFF; the 8K one opens.
+// Without rightslot, or on an XL/XE bus, both open
+if (opts.includes('cart16')) {
+	const answer = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
+	const refuse = rightSlot && mode !== 'xl';
+	for (const [n, what, ok] of [[0, 'ALPHA.CAR (8K)', true], [1, 'BIG16K.ROM (16K)', !refuse]]) {
+		// (the directory again each time: a loaded image overwrites it)
+		command(0x01, 20000);
+		answer(0x01, 0, 'READ_CUR_DIR status');
+		add({ addr: 0xd500, region: 'cctl', rw: 0, data: n });
+		command(0x00, 20000);
+		answer(0x01, ok ? 1 : 4, `OPEN_ITEM ${what}: ${ok ? 'opened' : 'refused'}`);
+		if (!ok) [...'16K carts need the right slot empty'].forEach((ch, i) => answer(2 + i, ch.charCodeAt(0), `the refusal's text[${i}]`));
+	}
+}
 // badcmd: ACTIVATE_CART ($FF) with no cart chosen and no NO_CART before it,
 // as a misread command byte would be: the cart must stay and say so
 if (opts.includes('badcmd')) {

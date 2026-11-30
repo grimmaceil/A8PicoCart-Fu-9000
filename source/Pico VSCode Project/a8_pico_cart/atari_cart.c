@@ -257,6 +257,20 @@ int boot_rom_atr_mode;
 #define CART_TYPE_ATR				254
 #define CART_TYPE_XEX				255
 
+// The cartridge types whose loops drive reads at $8000-$9FFF (RD4 high: a
+// 16K cartridge's lower half): emulate_standard_16k, the XEGS loops (also
+// the switchable ones), Bounty Bob, MegaCart, SIC! and Blizzard 16K. On an
+// 800 with a cartridge in the right slot (right_slot_seen), which answers
+// there itself, they would drive against it: load_file refuses them, and
+// emulate_cartridge won't run them. Not the loops themselves (the XL/XE
+// path is upstream's, instruction for instruction: xl_identity)
+static bool cart_type_drives_8000(int t)
+{
+	return t == CART_TYPE_16K || (t >= CART_TYPE_XEGS_32K && t <= CART_TYPE_BOUNTY_BOB)
+		|| t == CART_TYPE_SIC_128K || t == CART_TYPE_BLIZZARD_16K;
+}
+#define RIGHT_SLOT_16K_TEXT	"16K carts need the right slot empty"
+
 typedef struct {
 	char isDir;
 	char filename[13];
@@ -1011,6 +1025,12 @@ int load_file(char *filename) {
 		memcpy(&cart_ram[4096], &cart_ram[0], 4096);
 	}
 
+	// an 800 with a cartridge in the right slot: none that drives $8000-$9FFF
+	if (ras_mode && right_slot_seen && cart_type_drives_8000(cart_type)) {
+		strcpy(errorBuf, RIGHT_SLOT_16K_TEXT);
+		cart_type = CART_TYPE_NONE;
+	}
+
 closefile:
 	f_close(&fil);
 cleanup:
@@ -1401,6 +1421,10 @@ void __ram_deferred_func(emulate_standard_16k)() {
 }
 
 void emulate_cartridge(int cartType) {
+	// (load_file has refused these already: a right slot cartridge answers
+	// $8000-$9FFF, and they would drive there. Nothing is served instead)
+	if (ras_mode && right_slot_seen && cart_type_drives_8000(cartType))
+		cartType = CART_TYPE_NONE;
 	// with bank 3 RAM (400/800 only; bank3_prepare): the cartridge's ROM where
 	// it is switched in, the RAM where it isn't
 	if (bank3_next && bank3_cart_mode(cartType) >= 0) emulate_bank3(bank3_cart_mode(cartType));
