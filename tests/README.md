@@ -118,6 +118,25 @@ rules makes the test fail (checked by changing the header: the rating's
 order, the same-delay margin, the stress read, the latest sample point,
 the steps above left out of the delay's choice, the lower of two).
 
+And of `bigcart.h` (`test_bigcart.c`): carts over 128K, phase 1
+([the design](../docs/superpowers/specs/2026-11-29-bigcart1-design.md)).
+The cart types (CAR 42: Atarimax 1 MB old, starts in bank $7F; 75: new,
+bank 0; 30: MegaCart 256K; nothing else is one) and `cart_ram`'s layout;
+each bank's base; what an access to $D5xx does (Atarimax: any access, by
+its address, A7 for off; MegaCart: only a write, by its data, D7 for off;
+the bank kept while off); the hot sectors (each once, the start bank's
+first and all of them, then from the image's start, exactly the room, the
+two functions that give them agreeing; with `cart_ram`'s 239: type 42 has
+bank $7F, banks 0-12 and 7152 bytes of 13, type 75 banks 0-13 and 7664
+bytes of 14, type 30 banks 0-6 and 7664 bytes of 7); the table: a made-up
+image in a file with and without a header, its sectors scattered over a
+made-up flash, the hot ones copied to RAM, and every byte of every bank
+found through `tab[q >> 9] + q` (the start bank's never from flash; a
+table entry one sector off shows as wrong bytes); the preflight's sums
+(the same in one piece or many, one wrong bit changes the first, two
+bytes that changed places only the second); and the counters' line for
+the menu (nothing without the magic, 40 characters at most).
+
 And the video player's (`video.c`, `inflate.c`, `vplayer.h`; see
 [the design](../docs/superpowers/specs/2026-11-29-video-player-design.md)).
 `test_inflate.c`: the deflate decoder against zlib's own streams
@@ -275,6 +294,67 @@ writes, and answers the menu's `$D5DF` command handshake.
   says so), or what the record had if RAM kept nothing whole (no
   `prnkeep=`, or `prnkeep=bad`: `main()` keeps the record's in RAM before
   it strikes the record out), and R then writes it into the new record
+- carts over 128K (`fs=sim/flashfs-big.img bigcart=30|42|75`; the image has
+  three made-up CARs of those types, made by `run_tests.sh`, each payload
+  byte a function of its place, so no cartridge of anyone's is needed). The
+  simulation first scatters the file system's flash sectors (and rewrites
+  the map), and puts a model of the flash interface in place of rp2040js's
+  stub (the SSI's registers; an uncached XIP read takes 20 flash clocks
+  times the divider and 13 cycles; `bcbad`: a wrong bit now and then at the
+  fast divider). Then the menu's READ_CUR_DIR and OPEN_ITEM on the CAR, as
+  RETURN does:
+  - the preflight must read exactly the image's bytes that aren't kept in
+    RAM at divider 2 (139,792 of 256K; 926,720 of 1 MB), with no flash code
+    running meanwhile and the SSI enabled and disabled only with interrupts
+    off, and leave the SSI as it was;
+  - on an XL/XE bus OPEN_ITEM then answers 1 and ACTIVATE starts the
+    engine: divider 2 and RX delay 2 from then on, never a flash read at
+    another divider, never flash code. The script is the cartridge's user:
+    the start bank's vectors and bytes (type 42 from bank $7F, 75 and 30
+    from bank 0), then a tour of banks kept in RAM and banks read from
+    flash, each with a read in the cycle right after the switch, random
+    reads (the MegaCart's both halves), reads back to back over a file
+    sector's end (and from $9FFF on to $A000), a write to the cart's
+    addresses (never driven), the same bank set again and two switches in
+    a row; a MegaCart read of $D5xx (nothing changes); the cart off (its
+    addresses never driven, though the script's S5 goes low as a 400/800's
+    would) and on again; an address that changes while a byte from RAM is
+    driven (the new byte must be there in time); and five stale reads: the
+    address leaves the cartridge while a flash byte is being read, nothing
+    may be driven, and `bigcart_stats` in the Pico's RAM must then say
+    exactly 5 stale reads and the script's number of bank switches;
+  - `bcbad`: OPEN_ITEM answers 4 with `Big cart: flash check failed`, the
+    menu answers again at its own divider; the control, the same flash
+    with the cart expected to start (`bcwant=run`), must fail;
+  - a 400/800 bus: 4 with `Carts over 128K: XL/XE only`, no SSI access.
+
+  The messages are read from `bigcart.h`. The bus for the engine runs:
+  `s5clean` (the selects follow the address, as the XL/XE's MMU makes
+  them: none is active while the address changes, or the same one stays
+  if this cycle and the last select the same thing) and `settle=20` (the
+  address keeps the last cycle's value until 20 ns before it is valid:
+  a 6502's address lines change together), with `tads=100`, NTSC and PAL,
+  and `tads=140`, the latest that passes. Two controls must fail, with
+  flash bytes late: `tads=180`, and the simulation's usual bus, where
+  address and selects are garbage from 20 ns to `tads`; on that bus only
+  the banks kept in RAM are asked for (`bchot`, at `tads=140`), and pass.
+  So what these runs show is the engine's logic, and that a flash byte
+  needs the select early: not that an 800XL's is early enough.
+  `bcimg=FILE` (with `bcidx=`, `bcfiles=`) runs a CAR of your own instead:
+  the bus must then show that file's bytes, and `fs=` must be a file
+  system with it. `mkflashfs` leaves all-zero sectors out of the map
+  (they read as zeros), which the firmware refuses for a big cart
+  (`Big cart: file not in flash`: on the cart every sector a PC wrote is
+  mapped), so an image with such sectors needs them mapped. Done by hand
+  on 2026-11-29 with three of the user's images (Prince of Persia as
+  MegaCart 256K and as Atarimax 1 MB, WUDSN's Atarimax unit test): the
+  same script, every byte right; not in `run_all.sh`, the images aren't
+  ours to commit
+- the engine's counters on the menu's row 6 (`scan bigstats` on an XL/XE
+  bus): placed in `bigcart_stats` before the firmware starts, they must be
+  the bus timing scan's map after the cart's button (`Big42 s1 r22 l3 t4
+  b55`), and after a power-on the map must be the usual `XL/XE: PHI2
+  timing, no scan`
 - the 800's slower CCTL decode (`cctl=ns`) and an Atari clock that starts
   late or settles (`clockstart=ms`, `wobble=ms`), or never starts
 - power-up: RD5 rises first thing in `main()` (`rd5by=ms`) and stays high
@@ -306,8 +386,9 @@ upstream control (checked against upstream's own `rom.h`, from git).
 takes `tads=` (address settle, ns), `td=` (RASTIME low, ns), `period=`,
 `setup=` (when data must be on the bus), `cctl=`, `clockstart=`, `wobble=`,
 `readyby=`, `rd5by=`, `readyonly`, `reset=`, `badcmd`, `prnkeep=`, `activate=`, `maxms=` (simulated time limit), `rom=`
-(another `rom.h`), `fs=`, `dirtest=`, `engine=NAME[:arg]` and `fn=` to probe
-margins and reproduce problems.
+(another `rom.h`), `fs=`, `dirtest=`, `engine=NAME[:arg]` and `fn=`, and for
+big carts `bigcart=`, `bcbad`, `bchot`, `bcwant=`, `bigstats`, `s5clean` and
+`settle=`, to probe margins and reproduce problems.
 
 What the simulation can't do: rp2040js isn't cycle-exact and models no
 analogue effects or flash timing; it can't emulate flash writes (only
@@ -380,6 +461,12 @@ RAM (`bl`, and not through a linker veneer, which may jump on to flash),
 call through a register only in `fm_leave` (the boot ROM and
 boot2's RAM copy), and hold no flash address but the uncached window's
 base. The control: `fm_sweep_line`, flash code, must fail the same check.
+The same rules for `bigcart.c`'s `bc_*` functions, which run with the flash
+at clk_sys/2: `bc_ssi`, `bc_leave` (the one that may call through a
+register) and `bc_preflight` for the check before a big cart starts,
+`bc_enter` and the engines `bc_run_s5` and `bc_run_s4s5` (assembly: their
+local labels aren't symbols, so each is one body in the disassembly) while
+it runs. 20 functions in all.
 
 ## Flash file system images: `mkflashfs.c`
 
@@ -555,6 +642,22 @@ again after a warm start:
   The model answers REMEMBER ($0A), RESUME ($0B) and RESET_FLASH (Remember
   and BASIC off, the printer on) for this; the flash record is the
   firmware's (the unit tests and the bus simulation);
+- cartridges over 128K ("big cart" runs; the model's `BIG`: the menu's one
+  file is such a cartridge, and OPEN_ITEM answers as the firmware's
+  `load_file` does). On an 800XL RETURN must load it and the cartridge
+  run: a test cartridge of four 8K banks (`test_big_cart`; the model banks
+  it as an Atarimax, by any access to $D5xx, and starts in the last bank)
+  that copies a routine to page 6, maps banks 0 to 3 and reads each one's
+  first byte, takes the cartridge off with a write to $D580, reads $A000
+  again, maps bank 3 once more and writes "BIG!": the four bytes must be
+  the banks', the byte read while off none of them, and no error on the
+  screen. With the preflight failing (`BIG` = 2) on the 800XL, and on an
+  800 with OS rev. A and B, the firmware's message (`Big cart: flash check
+  failed`, `Carts over 128K: XL/XE only`: both read from `bigcart.h`) must
+  be on the screen's row 9, a key must bring the list back with the menu's
+  fixed rows whole, OPEN_ITEM must have been sent once and the directory
+  read again, and no cartridge may have started. This is the menu's 6502
+  side; the firmware's own choice of answer is in the bus simulation;
 - with a byte of one sector's data spoiled in the model, on its way to the
   6502 (reads of sector 100) or from it (the test disk's write), once per
   command or every time: the trap's sums must catch it. Once: the test disk

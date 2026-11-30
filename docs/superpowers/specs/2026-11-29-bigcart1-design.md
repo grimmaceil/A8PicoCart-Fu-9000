@@ -169,13 +169,22 @@ between the samples is these instructions and no others.
    new sample is looked at as a new cycle.
 6. The byte to GPIO_OUT (with the RD4/RD5 bits as they are), D0-D7 to
    outputs.
-7. **Hold:** poll until the address or a select changes, then D0-D7 to
-   inputs and back to the idle loop. While holding, the polls that see
-   PHI2 high are counted: a read that saw none (`late`) or one (`tight`)
-   had its byte on the bus less than about 40 or 80 ns before PHI2 fell.
+7. **Hold:** poll (7 cycles a round) until the address or a select
+   changes, then D0-D7 to inputs, and the next sample is taken at once as
+   a new sample 1 (sample 2 will tell whether it had settled). The first
+   three polls also look at PHI2: a byte that went out with PHI2 high (at
+   sample 3) and finds it low at the first poll, 2 cycles on, is counted
+   `late`; at the second or third poll (32 and 64 ns on), `tight`.
+
+As built, two things differ from the first plan. The hold loop no longer
+counts PHI2 in every round (that made it 11 cycles, and its length is what
+a read that follows another waits for: with the count the simulation's
+flash reads back to back were late from 120 ns of address settle, without
+it from 150). And the sample after the hold is taken straight away instead
+of going back to the idle loop.
 
 From sample 1 to the byte on the pins: about 30 cycles (120 ns) from RAM,
-about 82 cycles (330 ns) from flash, plus up to one idle round (40 ns)
+about 82 cycles (330 ns) from flash, plus up to one idle round (32-36 ns)
 before sample 1 sees S5. So a flash byte is on the bus about 350-390 ns
 after S5 falls: with S5 low by 120 ns into the cycle (the XL's MMU a gate
 after a 6502C's address) that is 470-510 ns of the 559, against the 6502's
@@ -205,8 +214,8 @@ followed at once by a read").
 access and each stale read (never on the read path): `bigcart_stats`, in
 RAM that start-up leaves alone (as `printer_kept`). After the cart's
 button the menu's `?` shows them on row 6 in place of "XL/XE: PHI2 timing,
-no scan": `Big s0 r12 l0 t3 b5021` (stale, retries, late, tight, bank
-switches; each saturates). USB can't show them: unplugging the cart
+no scan": `Big42 s0 r12 l0 t3 b5021` (the CAR type; stale, retries, late,
+tight, $D5xx accesses; each stops at its top). A power-on forgets them. USB can't show them: unplugging the cart
 loses RAM.
 
 ### What the 6502 sees
@@ -246,6 +255,16 @@ by the cart's button.
   worst case (the phase 0 STOP), and a flash model that reads wrong at
   divider 2 must end in the preflight's error with the menu served at
   divider 4. A 400/800 bus must get the XL/XE-only error.
+
+  As built: the simulation's usual bus has the address **and the selects**
+  as garbage from 20 ns until the address is valid, which no engine that
+  starts on S5 can serve from flash (every false S5 costs a retry). So the
+  engine runs have two new bus options: `s5clean` (the selects follow the
+  address, as the XL/XE's MMU makes them) and `settle=20` (the address
+  lines change together, over 20 ns). On that bus the runs pass with the
+  address valid at 100 ns (NTSC and PAL) and up to 140 ns, and fail from
+  150 ns; on the usual bus only the banks kept in RAM pass (at 140 ns).
+  Both failures are in `run_all.sh` as controls.
 - **Altirra** (the menu's 6502 side): a big cart loads and runs (a test
   cartridge that switches banks), the preflight error and the XL/XE-only
   message are shown and the menu goes on.
@@ -253,6 +272,26 @@ by the cart's button.
 
 What no test here can show: the chip, the bus timing, the 800XL. rp2040js
 isn't cycle-exact, and the flash model's times are the model's.
+
+## Decisions for the user
+
+Each is one line to change.
+
+- **RX sample delay 2** while a big cart runs (`BIGCART_RX_DELAY`; boot2's
+  1 was clean as well).
+- **A stale byte is dropped before it is driven** (the user's words).
+  Driving first and letting the hold's first poll take it off again would
+  put a flash byte on the bus 5 cycles (20 ns) sooner, at the price of a
+  wrong byte on the bus for ~30 ns in a cycle that was stale anyway.
+- **The preflight reads the image once** (about 0.3 s for 1 MB) and
+  compares with the file as FatFs read it, not with the CAR header's
+  checksum.
+- **Headerless files over 128K stay refused.**
+- **Counters only after the cart's button**, on the `?` line: nothing new
+  on the menu's screen, no Atari RAM, no menu ROM change.
+- **Three builds for the 800XL** (the preflight alone, the Atarimax, the
+  MegaCart) rather than one: the first tells whether 125 MHz reads clean
+  inside the Atari at all, before anything depends on it.
 
 ## The 400/800: the plan, not built
 
