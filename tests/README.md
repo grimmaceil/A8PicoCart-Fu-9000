@@ -1,6 +1,14 @@
 # Tests
 
-None of these need an Atari. They check the firmware's bus timing, which is
+None of these need an Atari.
+
+**Branches.** This file describes the tests on `main` and on the branches
+not merged yet. A part that exists only on a branch is marked
+**(branch `name`)**; where a branch changes what a `main` test checks,
+`main`'s is said beside it. The branches and their state:
+[../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Start here". How to
+run every suite: [../docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md).
+ They check the firmware's bus timing, which is
 what differs between the XL/XE and the 400/800 (see
 `source/Pico VSCode Project/a8_pico_cart/bus_timing.h`).
 
@@ -27,13 +35,51 @@ STATUS = $8F), sends deliver the bytes and then a sum equal to the
 firmware's `atr_sum6502()`; the table is version 2 (its 6-byte header and
 the trap's two operands the firmware patches, `pdrv` `CMP #1` and `pprn`
 `CMP #$40`; version 1, or an operand in the registers or the work area, is
-refused). Of `atr_dev.c` (`test_atr_dev.c`), the ATR mode's drive list and
-printer: which device is which drive for 1-4 drives; the disk swap key
-(SELECT held at a D1: command after one without it rotates the list once;
+refused). **(Branch `formats`.)** Of `atx.c` (`test_atx.c`), ATX (VAPI) images: on the made-up
+protected disk `mkatx.py` writes (no program of anyone's: a single density
+disk whose track 5 has a sector twice, half a turn apart, and one with a
+CRC error, track 6 a sector that isn't there and one without data, track 7
+a weak, a long and a deleted sector), the parser, and the turning disk with
+the clock passed in, against times worked out by hand: a plain sector just
+missed and just caught, the seek, which copy of the duplicate comes when
+(back to back the two take turns), the four tries at a bad sector, two
+turns for a missing one, weak bytes new at every read, the status
+command's bytes after each, writes and format refused, files cut short or
+full of rubbish, and double and enhanced density. `atx_replay.c` then gives
+`atx.c` the reads the Altirra test program made of that disk through the
+model of the cart (`atx_altirra.trace`, written by `altirra/formats.py`:
+copy its `atxtest.trace` there when the model or the test program
+changes): the firmware must read the same copy of every sector with the
+same status, and answer no later than the model did. That ties the model
+the 6502 side is tested with to the firmware's own code. Of `atr_dev.c`
+(`test_atr_dev.c`), the ATR mode's drive list and
+printer (as on branch `menu-disks`, where the list has ten disks and D1:
+alone changes its disk; on `main` four drives, the whole list rotating at
+a swap): which device is which drive for 1-4 disks, and for 5-10 (four
+drives, D5: and up nobody's); the disk swap key
+(SELECT held at a D1: command after one without it puts the list's next
+disk in D1:, once;
 held longer, other keys, other devices' commands, AW_GO = 0 and a single
-drive change nothing; n swaps come back to the start); and, through
-`atr_sio_command`, that each disk answers only for the drive it is in and
-keeps its geometry and write protection when swapped. Auto-flip
+disk change nothing; n swaps come back to the start; D2:-D4: keep their
+disks: in every check of D1:'s disk the other three drives must have the
+list's disks 2-4); and, through
+`atr_sio_command`, that a disk answers for D1: when it's there, keeps its
+geometry and write protection, and that D2: reads what D1: wrote when both
+have one disk. **The ten-disk list** (branch `menu-disks`; `test_many`), each with 1, 2, 4, 5
+and 10 disks: SELECT takes D1: through every disk in the list's order and
+from the last to the first, while D1:-D4: answer with their disks' own
+bytes and D5:-D8: don't answer; the DOS 2 search does, each disk with its
+own directory end, looked up once per disk (ten kept); the retry rule
+does; the empty sector goes on to the first disk after D1:'s that has data
+(with ten: 8 on and round, 9 on, 1 on from the tenth to the first, past
+two empty disks, never back to an earlier one or to a disk the list
+doesn't have, and with data on none each disk is looked at once); and a
+save disk in D2: stays through 40 mixed steps of all four. Its controls
+(`atr_dev_controls.sh`, run by `run_tests.sh`): the test must fail for six
+wrong drive lists, each `atr_dev.c` with one line changed (D1: round the
+four drives only, D2: moving too, the empty sector's search from disk 2
+or over the drives only, directory ends kept for four disks, a single disk
+that swaps). Auto-flip
 (`atr_drives_search`, on disks kept in memory, the clock passed in): where
 a DOS 2 directory ends on SD, ED and DD images with 0-64 files, and what
 isn't one (the VTOC's bytes, an entry's flag, 512-byte sectors, too few
@@ -56,8 +102,36 @@ a directory written or a disk formatted is looked at again; and SELECT at
 a retry swaps without a flip as well. The printer: a 'W'
 record's text (EOL to CR LF, padding dropped, a record without EOL, 29-
 and 20-byte records, tab, inverse and control characters), the 'S' status
-block and refused commands (all printing goes to one file, `/PRINTER.TXT`,
-appended; the line the firmware makes the file with on USB). And of `basic_rom.c`: which
+block and refused commands (on `main` all printing goes to one file,
+`/PRINTER.TXT`, appended); **(branch `printer-reader`)** the print files (`/PRINTER/TEXTFILEnnnn.TXT`,
+a file per print): a number's path and a name's number (any case; three
+or five digits, other names and extensions and FatFs's short names
+aren't print files), the next number (1 in an empty folder, the highest +
+1 whatever the gaps and the order, other files ignored), a full folder
+(with 9999 there the lowest free number, never 0; with every number
+taken none), and the rule for a new file (the first record after a start,
+then a record 10 s or more after the last one: not at 9.999 s, over the
+clock's wrap, and a status command in between isn't output). And of `prn_files.c`
+(`test_prn_files`, branch `printer-reader`): the print files made on a FAT volume in memory with
+the repo's own FatFs, as on the cart: the folder made when it is missing,
+0001, 0002, 0003 with their text, the names as a directory read gives
+them, gaps, other files and a folder with a print file's name, 9999
+there, a file in the folder's place, a full volume, and `/PRINTER.TXT` and
+existing files untouched. And of `reader.c` (`test_reader`, branch `printer-reader`), the text
+reader's rows: the line ends (LF, CR, CR LF, `$9B`, mixed, blank lines,
+none at the end), every byte's screen code in ASCII and in ATASCII, how
+the kind is decided, UTF-8 and the byte order mark, tabs, the wrap (at a
+blank, at a tab, a word as long as the row, blanks at the wrap, 40
+characters and a line end), 24 made-up files row by row against a
+reference that wraps the whole file in one go (written apart from
+`reader.c`: lines, then cells, then rows), moving down to the end and
+back, and thousands of moves at random, with the page compared after
+each one, pages (`rdr_jump`: whole pages on to the end, what is left, then nothing, and back the same way; pages and lines mixed at random; a file shorter than a page), files of 0 to 25 lines, the status row (name, line, percent),
+the index's limit (MAX, and every line found on the way back), read
+errors (ERR, the text ends there, nothing loops), and that a megabyte
+file is opened with a few blocks read and a line up costs a few more.
+Checked by breaking `reader.c` 21 ways: 20 fail, and one changes nothing
+(the file's end is caught a second time). And of `basic_rom.c`: which
 file in `/BASIC-ROM` is the 400/800's BASIC (`*.rom`, then `*.bin`, then
 `*.car` without its header), the README the firmware writes there, and
 what the start-up stub reads from AW_SHOW (bit 1 the image, bit 2 the
@@ -74,12 +148,25 @@ from the stack page and no read of the cartridge after it (the test swaps
 the menu's ROM in at that write, as the firmware does); ROMs without the
 sled's code, with another version of it or with vectors the OS wouldn't call
 are refused.
-And of `menu_names.c` (`test_menu_names.c`): the menu's names in 31
-characters (longer ones shortened in the middle, the extension kept), the
-whole name cut to the $D5xx window's room, and the drive list behind the
-menu's `>` and `<` (disk images only, no duplicates, four at most).
+And of `menu_names.c` (`test_menu_names.c`): the menu's names in 34
+characters (branch `menu-disks`; 31 on `main`, with four drives and the
+margin at $D522) (longer ones shortened in the middle, the extension kept; 31
+after "Starting "), the
+whole name cut to the $D5xx window's room, the margin's place after the
+name ($D526), and the drive list behind the
+menu's `>` and `<` (disk images only, no duplicates, ten at most) with its
+tags: `D1:` to `D4:`, ` 5:` to ` 9:`, ` 0:`.
 And of `remember.c` (`test_remember.c`): Remember's record for its two flash
-sectors: its bytes and CRC, every kind of item; what isn't a record (each
+sectors: its bytes and CRC (version 2, branch `menu-disks`: 2836 bytes, ten paths; `main` writes version 1), every kind
+of item, a list of ten disks with every path as long as a path can be;
+**records of version 1** (1300 bytes, four paths, as the firmware before
+the ten-disk list wrote them; made by hand in the test): they read as the
+list they are, with every drive count and switch; they stay when the state
+is the same (no erase for the new layout) and a change is written as
+version 2 to the other sector with the next number; the newer of an old
+and a new record wins either way; the button strikes them out; what isn't
+one (five drives, the other version's length, any bit wrong, a write cut
+short); what isn't a record (each
 single bit wrong, a write or an erase cut short at every byte, another
 version, length or magic, a kind or drive count we don't have, a path
 without its NUL); the newer of two, through the sequence number's wrap, and
@@ -118,6 +205,30 @@ rules makes the test fail (checked by changing the header: the rating's
 order, the same-delay margin, the stress read, the latest sample point,
 the steps above left out of the delay's choice, the lower of two).
 
+**(Branch `bigcart1`.)** And of `bigcart.h` (`test_bigcart.c`): carts over 128K, phase 1
+(the design: `docs/superpowers/specs/2026-11-29-bigcart1-design.md`, on branch `bigcart1`).
+The cart types (CAR 42: Atarimax 1 MB old, starts in bank $7F; 75: new,
+bank 0; 30, 31, 32, 64: MegaCart 256K, 512K, 1 MB, 2 MB; 61: MegaMax 2 MB,
+switched by address as the Atarimax; nothing else is one) and `cart_ram`'s
+layout (up to 1 MB as it was, 239 hot sectors; over 1 MB a table of 4097
+entries and 223, banks 0-5 and 15,856 bytes of 6);
+each bank's base; what an access to $D5xx does (Atarimax: any access, by
+its address, A7 for off; MegaCart: only a write, by its data, D7 for off;
+the bank kept while off); the hot sectors (each once, the start bank's
+first and all of them, then from the image's start, exactly the room, the
+two functions that give them agreeing; with `cart_ram`'s 239: type 42 has
+bank $7F, banks 0-12 and 7152 bytes of 13, type 75 banks 0-13 and 7664
+bytes of 14, type 30 banks 0-6 and 7664 bytes of 7); the table: a made-up
+image in a file with and without a header, its sectors scattered over a
+made-up flash, the hot ones copied to RAM, and every byte of every bank
+found through `tab[q >> 9] + q` (the start bank's never from flash; a
+table entry one sector off shows as wrong bytes); the preflight's sums
+(the same in one piece or many, one wrong bit changes the first, two
+bytes that changed places only the second); and the counters' line for
+the menu (`Big42 m7 s1 l2 t3 r12 b5021`: missed, stale, late, tight,
+retried (bytes driven after their read was started again), $D5xx accesses; nothing without the magic; five digits each and
+40 characters at most, the worst counters first).
+
 And the video player's (`video.c`, `inflate.c`, `vplayer.h`; see
 [the design](../docs/superpowers/specs/2026-11-29-video-player-design.md)).
 `test_inflate.c`: the deflate decoder against zlib's own streams
@@ -146,7 +257,28 @@ VID_START (JMP resync, 'A8PC' at $D5FC for the menu's reboot stub).
 `video/vsim.c`, the player on a simulated Atari (below), plays the clip 12
 times. And `tools/a8video/tests/test_a8v.py`, the converter's file format
 (standard library only; the converter's other tests need numpy and OpenCV,
-see [its README](../tools/a8video/README.md)).
+see [its README](../tools/a8video/README.md)). **(Branch `video-tools`.)**
+The converter's tests also cover `--smooth` and `--grey`, and
+`tools/a8video/tests/test_mksample.py` makes a short run of `mksample.py`
+(the demo clip, drawn and synthesized in code); the converter scripts
+(`convert.ps1`, `convert.sh`, `convert.bat`) set up a Python environment
+and call `a8video.py` (no test of their own).
+
+**(Branch `bank3`.)** And of `bank3.h` (`test_bank3.c`), bank 3 RAM's detection: the menu's RAM
+probe is modelled on machines with 16K, 24K (an 8K card), 32K and 48K (the
+RAM card's bytes seen on the cart's pins or not), a bad card, and RAMSIZ
+disagreeing with the probe; the log of bus cycles the Pico keeps is built
+as its pins would show it. Only the 32K machine gets "free"; a log that
+isn't whole (a cycle missing or added, a write latched wrong, an address
+off by a bit, an overrun) or a pattern seen on the bus in a read never
+does. The diagnostics' line and key K's lines are checked as text. The
+model makes the read before each write that `STA (zp),Y` makes (60 bus
+cycles in bank 3) and the pass with RD4 high, the one the Pico logs (a
+card that isn't switched off shows as `d16`, writes that don't reach the
+cart as `W0/20`, and a 40-cycle log is refused). As redesigned after the
+user's 800 was measured: "free" is RAMSIZ $80, bank 2 whole, bank 3
+nothing, `d0` and `W16`; a right slot ROM is "free" too, which the test
+states (the rule: that slot empty).
 
 ## The video player on a simulated Atari: `video/vsim.c`
 
@@ -190,6 +322,56 @@ writes, and answers the menu's `$D5DF` command handshake.
 
 - the menu loop on a 400/800 bus (RASTIME low 70/100/130ns, NTSC and PAL,
   slow address) and on an XL/XE bus
+- **bank 3 RAM** (branch `bank3`; `docs/superpowers/specs/2026-11-29-bank3-design.md`):
+  - `ramprobe=48|48v|32|24|16`: the menu's RAM probe as the 6502 runs it
+    (each access after an opcode and operand from the menu's ROM and two
+    zero page reads) on a machine with that much RAM. With 48K a RAM card
+    answers the reads at $8000 (`48v`: and its bytes are on the cart's
+    pins); an address nothing answers shows its high byte. The cart's
+    verdict and line must be that machine's (`want=` expects another
+    machine's: a control), also after the bus timing scan (`scan
+    ramprobe=`), where `w16` in the line means the probe's writes were
+    latched right at the sample point the scan chose. Each write comes
+    after the read of its address that `STA (zp),Y` makes (`nodummy`
+    leaves those out: the verdict must then be "odd"; `hidew` keeps the
+    RD4 pass's writes off the cart's pins: not "free"); `ramprobe=rom` is
+    a 32K machine with a right slot cartridge, which the verdict can't
+    tell from an empty bank ("free"), and K on it is **the contention
+    control**: the cart then drives reads the ROM answers and the run must
+    fail; the script writes
+    $D51E for the pass with RD4 high and checks the pin before, during and
+    after;
+  - **the contention check.** A read a RAM card answers (`bus:` in the
+    script) and every write in $8000-$BFFF (`nodrive`) are checked at all
+    three points of the cycle: the cart must not drive D0-D7 at any of
+    them. (The older "never drives the bus on other cycles" check looks
+    only 40ns into PHI2, before a 400/800 loop starts to drive a read: it
+    catches a cart that is still driving, not one that starts to.)
+    `cardreads` appends RAM card reads at $8000 to a loop's script: the
+    32K cartridge loop and the bank 3 loop, which serve them, must fail,
+    the 8K loop passes;
+  - the loops that serve bank 3, white box (`engine=emulate_bank3:0`,
+    `:1`, `emulate_atr400_b3`), at the timing margins: reads give the
+    model's RAM, writes are latched (all 16K compared with the model at
+    the end), a write cycle is never driven, RD4 and RD5 are high
+    throughout; read-modify-write, a write read straight back, runs of
+    reads, an 8K cartridge's ROM at $A000 (`:2`), Williams' bank register
+    with the cartridge switched off and on again (`:3`; the cartridge's
+    own loop and the 8K mode fail its script), the XEX feed's pages, the
+    trap's window with a register written
+    and read straight back and `AW_GO` followed at once by a RAM read, the
+    boot ROM and the 400/800's BASIC image (`AW_SHOW` 1 and 2: its writes
+    change nothing) shown and hidden (`nobasic`, no image: must fail). The
+    loops without bank 3 fail the same scripts. Also at the user's 800's
+    timing (`td=148 delay=49|53|57`), where the trap's read after its
+    `AW_GO` write came too late on 54a2e4f (`lead` shows why);
+  - end to end (`b3launch=on|off`, with `fs=`): scan, probe, key K's
+    command, the directory, RETURN on the XEX, ACTIVATE: on a 32K machine
+    with the switch on the cart is the RAM (written, read back, at the
+    scan's sample point, RD4/RD5 high); with the switch off, or on a 48K,
+    24K or 16K machine or with a right slot cartridge (K refused, with its
+    line), it never drives a cycle there; nor after a second bus timing
+    scan (`rescan`: K refused).
 - the cartridge loops (standard 8K, XEGS, Atarimax, MegaCart, XEX loader),
   white box: `cart_ram` is filled with a pattern and the CPU is pointed at
   the loop
@@ -199,19 +381,54 @@ writes, and answers the menu's `$D5DF` command handshake.
   registers ($EA-$F7), the data port, and `AW_GO` (the sequence number and
   the byte written, `atr_go_arg`, as core 0 gets them), with the script
   playing core 0 through the firmware's RAM
+- (branch `printer-reader`) the text reader's bus loop (`emulate_reader`, core 1's while a text
+  file is open), white box, on both buses and at the timing margins
+  (RASTIME low 70 and 130 ns, PAL, a slow address, the 800's late CCTL):
+  the menu's ROM and the page in it (filled with a pattern), `cart_d5xx`
+  at `$D5xx` and the menu's writes kept there, a read of the page's last
+  byte counted in `rd_frames` and no other read (the bytes around it, the
+  rest of the page), ANTIC's last row as 40 fetches in a row with the
+  6502's next cart cycle right behind, moves written to `$D5E0` added up
+  in `rd_moves` with their signs and not kept in the window, followed by
+  RAM cycles as the 6502 makes them or by a cart cycle at once, and at
+  the end a command as the menu's wait code writes it: `rd_cmd`,
+  `rd_closed`, the window as written, and from then on the bus left alone
+  (the loop returns to a parking loop here: rp2040js has no second core,
+  so `reader_run`, the two cores' hand-over, isn't run). Checked by
+  breaking the loop three ways (the frame's count one byte early, the end
+  at `$D5DE`, moves unsigned): each fails
+- (branch `printer-reader`) the text reader opening a file (`fs=sim/flashfs-t.img readertest
+  page=sim/reader-page.bin`, both made by `run_tests.sh`: a text file of
+  40 CR LF lines with a blank line, a line that wraps and tabs, and the
+  page `reader.c` gives for it on the PC): the menu must list it, and
+  OPEN_ITEM on it must answer 7 and leave exactly that page at `$B400` in
+  the firmware's copy of the menu's ROM, the ROM around it and the menu's
+  directory list as they were: the file read through FatFs and the flash
+  layer, and wrapped by the ARM build. With another page it fails (a
+  control). The answer and the moves need core 1, which rp2040js doesn't
+  have: the page and the window are read from the Pico's RAM
+- (branch `printer-reader`) no reboot while the reader serves (the 6502 runs from the cart's ROM
+  then): `readertest` also wants the watchdog off and `diag_in_menu`
+  clear with the file open, and `engine=emulate_reader fn=reader_core1
+  wdcheck` runs core 1's whole routine on both buses: the watchdog off at
+  every check while it serves, armed with "a command stalled" after the
+  `$D5DF` write. The loop alone arms nothing: that run is the control.
+  (The moves' own code is core 0's, past `multicore_launch_core1`, which
+  rp2040js can't run)
 - controls that must fail: upstream firmware, and the XL/XE loops, on a
-  400/800 bus
+  400/800 bus (the reader's too, branch `printer-reader`)
 
 - the menu's real first commands (READ_CUR_DIR, GET_DIR_ENTRY) against a
   real flash file system (`fs=sim/flashfs.img dirtest=N:NAME`; the image is
   built by `run_tests.sh` with `mkflashfs.c`, from the repo's own FatFs)
 - names and drives on that file system (`fs=sim/flashfs.img drivetest`; one
   of the image's two ATRs has a name of 60 characters): the name as listed
-  and what goes left of it (GET_DIR_ENTRY's $D522), the whole name
+  and what goes left of it (GET_DIR_ENTRY's $D526; $D522 on `main`), the whole name
   (GET_LONG_NAME), ADD_DRIVE and REMOVE_DRIVE (a CAR, a duplicate and a
   missing entry refused; the list kept over READ_CUR_DIR), and
   MOUNT_ATR_400 with two drives, one, and an empty list (`num_drives` and
-  `mountedATRs`' paths, read from the firmware's RAM); the BASIC switch
+  the paths `mountedATRs`' entries point at, read from the firmware's RAM);
+  the BASIC switch
   (command $09: off at power-on, switched over with $D500 = 1, kept over
   READ_CUR_DIR); X=Boot (NO_CART answers 3, no drive mounted); and the
   printer switch (command $0C: on at power-on, switched over with $D500 =
@@ -226,6 +443,22 @@ writes, and answers the menu's `$D5DF` command handshake.
   $40 with it on, `pdrv`'s 1 (the offsets from the boot ROM's routines'
   table, checked against the two `CMP #` there). With the two values
   swapped both runs fail
+- (branch `menu-disks`) ten disks (`fs=sim/flashfs-m.img`: eleven small disk images, built by
+  `run_tests.sh`). `rtest=tenwrite`, on both buses: Remember on, then
+  ADD_DRIVE on ten entries (each is written to flash with the list so far,
+  as a version 2 record), an eleventh refused; GET_DIR_ENTRY's tags are
+  `D1:` to `D4:`, ` 5:` to ` 9:`, ` 0:`, and none for the eleventh; RETURN
+  mounts all ten (`num_drives` 10, ten files open, each `mountedATRs` entry
+  pointing at its path); REMOVE_DRIVE takes the tenth and its tag.
+  `rtest=ten` (`reset=por`): a ten-disk record in flash is pending,
+  "Starting" has disk 1's name, RESUME and MOUNT_ATR_400 mount the ten, and
+  nothing is written; after the cart's button it must fail. **Version 1
+  records** (`v1`: the records placed are as the older firmware wrote
+  them): `rtest=disks v1` and `rtest=cart v1` start what they started,
+  `rtest=button v1` strikes them out, and `rtest=oldrec v1`: an old
+  two-drive record reads, nothing is written until a drive is removed, and
+  that goes to the other sector as version 2 with the old record left
+  alone (without `v1` it must fail)
 - Remember (`fs=sim/flashfs.img rtest=NAME`, the names in `bus_sim.mjs`):
   a record placed in the flash image at $0FE000/$0FF000 before the firmware
   starts. After a power-on (`reset=por`) REMEMBER ($0A) must say "pending"
@@ -275,6 +508,87 @@ writes, and answers the menu's `$D5DF` command handshake.
   says so), or what the record had if RAM kept nothing whole (no
   `prnkeep=`, or `prnkeep=bad`: `main()` keeps the record's in RAM before
   it strikes the record out), and R then writes it into the new record
+- (branch `bigcart1`) carts over 128K (`fs=sim/flashfs-big.img bigcart=30|31|32|42|61|64|75`; the
+  image has seven made-up CARs of those types (8 MB), made by `run_tests.sh`, each payload
+  byte a function of its place, so no cartridge of anyone's is needed). The
+  simulation first scatters the file system's flash sectors (and rewrites
+  the map), and puts a model of the flash interface in place of rp2040js's
+  stub (the SSI's registers; an uncached XIP read takes 20 flash clocks
+  times the divider and 13 cycles; `bcbad`: a wrong bit now and then at the
+  fast divider). Then the menu's READ_CUR_DIR and OPEN_ITEM on the CAR, as
+  RETURN does:
+  - the preflight must read exactly the image's bytes that aren't kept in
+    RAM at divider 2 (139,792 of 256K; 926,720 of 1 MB), four times
+    (`BIGCART_PREFLIGHT_PASSES`), with no flash code
+    running meanwhile and the SSI enabled and disabled only with interrupts
+    off, and leave the SSI as it was;
+  - on an XL/XE bus OPEN_ITEM then answers 1 and ACTIVATE starts the
+    engine: divider 2 and RX delay 2 from then on, never a flash read at
+    another divider, never flash code. The script is the cartridge's user:
+    the start bank's vectors and bytes (type 42 from bank $7F, 75 and 30
+    from bank 0), then a tour of banks kept in RAM and banks read from
+    flash, each with a read in the cycle right after the switch, random
+    reads (the MegaCart's both halves), reads back to back over a file
+    sector's end (and from $9FFF on to $A000), a write to the cart's
+    addresses (never driven), the same bank set again and two switches in
+    a row; a MegaCart read of $D5xx (nothing changes); the cart off (its
+    addresses never driven, though the script's S5 goes low as a 400/800's
+    would) and on again; an address that changes while a byte from RAM is
+    driven (the new byte must be there in time); and five stale reads: the
+    address leaves the cartridge while a flash byte is being read, nothing
+    may be driven, and `bigcart_stats` in the Pico's RAM must then say
+    exactly 5 stale reads, the script's number of bank switches, and no
+    missed or late byte;
+  - `bcacct`, on a bus far too late for flash bytes (`tads=260`): the
+    reads are wrong, and the run passes if the counters account for every
+    cycle whose byte was wrong or not there in time (missed + stale, less
+    the script's five, + late + tight: 243 of 243 cycles for the MegaCart,
+    218 of 218 for the Atarimax). The control `bcacct=nomiss`, the same
+    without "missed", must fail (15 of 243): a byte that comes after PHI2
+    has fallen passes the stale check and was counted nowhere before;
+  - `bcreuse`: READ_CUR_DIR between OPEN_ITEM and ACTIVATE puts the
+    directory where the cart's table was; ACTIVATE must then be refused
+    (`Ignored cmd FF`) and the flash stay at its own divider;
+  - `bcbad`: OPEN_ITEM answers 4 with `Big cart: flash check failed`, the
+    menu answers again at its own divider; the control, the same flash
+    with the cart expected to start (`bcwant=run`), must fail;
+  - a 400/800 bus: 4 with `Carts over 128K: XL/XE only`, no SSI access.
+
+  The types on `bc_run_16k` (31, 32, 64 by the byte written, with 5, 6 and
+  7 bank bits and the unused bits of the byte set at random; 61 by the
+  address of a read or a write) run the same script: 31, 32, 64 and 61 on
+  the engine bus, 61 also at `tads=140`; controls at `tads=180` (31, 61);
+  the hot banks on the garbage bus (31); the counters' accounting at
+  `tads=260` (64) and its control (61). A 2 MB run takes some minutes: its
+  preflight is four passes of 1.98 million flash reads.
+
+  The messages are read from `bigcart.h`. The bus for the engine runs:
+  `s5clean` (the selects follow the address, as the XL/XE's MMU makes
+  them: none is active while the address changes, or the same one stays
+  if this cycle and the last select the same thing) and `settle=20` (the
+  address keeps the last cycle's value until 20 ns before it is valid:
+  a 6502's address lines change together), with `tads=100`, NTSC and PAL,
+  and `tads=140`, the latest that passes. Two controls must fail, with
+  flash bytes late: `tads=180`, and the simulation's usual bus, where
+  address and selects are garbage from 20 ns to `tads`; on that bus only
+  the banks kept in RAM are asked for (`bchot`, at `tads=140`), and pass.
+  So what these runs show is the engine's logic, and that a flash byte
+  needs the select early: not that an 800XL's is early enough.
+  `bcimg=FILE` (with `bcidx=`, `bcfiles=`) runs a CAR of your own instead:
+  the bus must then show that file's bytes, and `fs=` must be a file
+  system with it. `mkflashfs` leaves all-zero sectors out of the map
+  (they read as zeros), which the firmware refuses for a big cart
+  (`Big cart: file not in flash`: on the cart every sector a PC wrote is
+  mapped), so an image with such sectors needs them mapped. Done by hand
+  on 2026-11-29 with three of the user's images (Prince of Persia as
+  MegaCart 256K and as Atarimax 1 MB, WUDSN's Atarimax unit test): the
+  same script, every byte right; not in `run_all.sh`, the images aren't
+  ours to commit
+- (branch `bigcart1`) the engine's counters on the menu's row 6 (`scan bigstats` on an XL/XE
+  bus): placed in `bigcart_stats` before the firmware starts, they must be
+  the bus timing scan's map after the cart's button (`Big42 s1 r22 l3 t4
+  b55` as first built; now `Big42 m6 s1 l3 t4 r22 b55`), and after a power-on the map must be the usual `XL/XE: PHI2
+  timing, no scan`
 - the 800's slower CCTL decode (`cctl=ns`) and an Atari clock that starts
   late or settles (`clockstart=ms`, `wobble=ms`), or never starts
 - power-up: RD5 rises first thing in `main()` (`rd5by=ms`) and stays high
@@ -306,8 +620,12 @@ upstream control (checked against upstream's own `rom.h`, from git).
 takes `tads=` (address settle, ns), `td=` (RASTIME low, ns), `period=`,
 `setup=` (when data must be on the bus), `cctl=`, `clockstart=`, `wobble=`,
 `readyby=`, `rd5by=`, `readyonly`, `reset=`, `badcmd`, `prnkeep=`, `activate=`, `maxms=` (simulated time limit), `rom=`
-(another `rom.h`), `fs=`, `dirtest=`, `engine=NAME[:arg]` and `fn=` to probe
-margins and reproduce problems.
+(another `rom.h`), and on branch `bank3` `delay=` (an engine run's sample point, as a real
+machine's scan chose it), `lead` (an engine run: per kind of read, and the
+cycle before it, how early its byte was on the bus; relative, as
+rp2040js isn't cycle-exact) and `nobasic`; `fs=`, `dirtest=`, `engine=NAME[:arg]` and `fn=`; and for
+big carts (branch `bigcart1`) `bigcart=`, `bcbad`, `bchot`, `bcwant=`, `bcacct`, `bcreuse`, `bigstats`, `s5clean` and
+`settle=`, to probe margins and reproduce problems.
 
 What the simulation can't do: rp2040js isn't cycle-exact and models no
 analogue effects or flash timing; it can't emulate flash writes (only
@@ -369,17 +687,96 @@ the verdicts it reaches (marginal, stop) come from them; every rank of the
 decision table is in `test_flash_verdict.c` instead. Each run takes about a
 minute.
 
+## The bus timing scan after RESET (branch `scan-drift`)
+
+In `sim/run_all.sh` on branches `scan-drift` and `reader-scan-drift`
+(finding 11): `scan rescans=N` presses RESET in the menu N times after the
+first scan, the Pico not restarted (the menu's RESET routine's ROOT_DIR,
+then the scan again); each scan must start where the first did, at the
+measurement's starting point (`ras_first_delay`), and choose what the
+first chose. Run with N = 3, also at `td=130`. The control `drift` sets
+`ras_first_delay` to the point in use before each scan, as before the fix,
+and must fail (`main`'s firmware chooses 56, 62, 66, 68 and misreads at 68).
+
+## Test cartridges over 128K: `mkbigtest.py` (branch `bigcart1`)
+
+    python tests/mkbigtest.py [--out DIR] [--types 42,61] [--spoil TYPE:BANK:ADDR]
+
+Windows or Linux with MADS (`$MADS`). Writes `BIGTEST<type>.CAR` for each
+big cart type (42, 75, 30, 31, 32, 64, 61) into `build/bigtest` (not
+committed). `bigtest/bigtest.asm` is the 6502 program, assembled once per
+type (the bank from an address or from a byte written; 8K or 16K banks;
+the number of banks): it runs from RAM with interrupts off and walks every
+bank for ever, checking each as the script's header says: the switch made
+by code in the cartridge with the next opcode from the new bank, a call
+into the bank, every pattern byte ((low address byte EOR bank) + high
+address byte), the code area's sum; ANTIC shows eight lines of the current
+bank's pattern. docs/400-800-PORT.md, "Our own test cartridges", has the
+screen. `--spoil 31:1b:9234` flips one bit, for a control.
+
+`--rand` makes the random-access test instead, `BIGRAND<type>.CAR`
+(`bigtest/bigrand.asm`): 256 rounds a pass from a seed shown on the
+screen, each a random bank, that bank's own generated routine (about 1700
+instructions of straight-line code, worked through by the script as it
+writes it so that it ends with A = bank EOR $5A), 256 checked reads at
+random addresses, and hops between banks by code in the cartridge;
+`--start-pass N` to repeat a seed. Checked as the other: every type in
+Altirra's own cartridge emulation with all counts 0, a spoilt pattern byte
+caught at its bank and address, every byte of each image right through
+the firmware's engines in the bus simulation, and that run failing with
+`tads=180`.
+
+Checked by hand on 2026-11-30, not in a suite (Altirra with its own
+cartridge emulation is not part of `run_all.py`, which models our cart):
+every type in Altirra 4.40 on a 64K 800XL ran its passes with all three
+error counts 0, and the spoilt image counted one error a pass at bank $1B,
+$9234; and each image through the firmware's engines in the bus simulation
+(`bus_sim.mjs bigcart=T bcimg=build/bigtest/BIGTESTT.CAR fs=` an image
+made by `mkflashfs` from that CAR): every byte right.
+
+## Quick test disks for the drive list: `mkdisktest.py` (branch `menu-disks`)
+
+    python tests/mkdisktest.py DIR --count N
+
+Writes `DTnn-01.ATR` ... `DTnn-NN.ATR` (a set of N = 2-10; 18 sectors each,
+no DOS; never in git) from `tests/disktest.asm` (MADS). Put a set in the
+drive list in order (01 first) and boot any of them: the screen shows in
+big letters which disk D1: has (`D1: DISK 03 OF 05`), which disks D2:-D4:
+have, and a read count; any key reads again, and SELECT held at a key
+gives D1: the next disk. `NO DRIVE` for a drive past the list, `OTHER
+DISK` for a drive with a disk of another set. The Altirra "test disks"
+runs above use the same program; on the real machines it is the quick way
+to try the drive list instead of a long game.
+
 ## RAM-only check: `ram_only.sh`
 
 WSL/Linux, after `./build.sh`. The flash read measurement changes the SSI's
 setup and reads flash at trial settings from RAM; a call or a literal into
 flash there would hang the Pico or run garbage (USB `F` once did,
-docs/400-800-PORT.md's test log, `370fd65`). In the build's disassembly,
+docs/TEST-LOG.md, `370fd65`). In the build's disassembly,
 every `fm_*` function in RAM, and the 14 that must be there, may call only
 RAM (`bl`, and not through a linker veneer, which may jump on to flash),
 call through a register only in `fm_leave` (the boot ROM and
 boot2's RAM copy), and hold no flash address but the uncached window's
 base. The control: `fm_sweep_line`, flash code, must fail the same check.
+The same rules (branch `bigcart1`) for `bigcart.c`'s `bc_*` functions, which run with the flash
+at clk_sys/2: `bc_ssi`, `bc_leave` (the one that may call through a
+register) and `bc_preflight` for the check before a big cart starts,
+`bc_enter` and the engines `bc_run_s5` and `bc_run_s4s5` (assembly: their
+local labels aren't symbols, so each is one body in the disassembly) while
+it runs (and `bc_run_16k`). 21 functions in all.
+
+## No personal paths: `check_private.py`
+
+    python3 tests/check_private.py [repo]
+
+Run by `run_tests.sh`. Every tracked text file is checked for a home folder
+(as Windows, WSL, Git Bash or Linux write it), a network share, and e-mail
+addresses other than GitHub's noreply ones; it lists the lines and exits 1
+if it finds any. Binary files, the generated ROM headers and FatFs are
+skipped, and so are its own patterns. The rule (the user's): no personal
+paths or details in the repository; the docs say "a backup on the user's
+PC", not its path.
 
 ## Flash file system images: `mkflashfs.c`
 
@@ -423,6 +820,21 @@ test disk (`altirra/atrtest.asm`, built by `altirra/mkatrtest.py` as SD, ED
 and DD images) boots through the SIO trap and checks SIO through it, then
 again after a warm start:
 - on an 800 at 16K to 48K, with each 400/800 OS;
+- **bank 3 RAM** (branch `bank3`; `altirra/bank3.py`): the menu's real RAM probe under OS
+  rev. A and B on an 800 with 16K, 24K, 32K, 40K and 48K and on the 800XL
+  (the compares passed per region, RAMSIZ, the verdict, the line on row 6
+  after `?` twice; the test disk then boots as before: the probe changes
+  no RAM). Then key K and the launches on a 32K 800: the test disk finds a
+  48K machine (RAMTOP and RAMSIZ $C0, RAM at $A000); X=Boot; X=Boot with
+  the printer off, where the cart is nothing but the RAM and the OS's own
+  power-on test counts 48K; an XEX whose only segment is at $9000 runs
+  there and reads back what it writes. Controls: without K that XEX never
+  starts, K twice is off, and on a 48K or 16K 800 K is refused with its
+  reason. With the firmware's `BANK3_AUTO` (`run_altirra.BANK3_AUTO`) the
+cases press K as often as the state they want takes, and Remember starts
+its 8K cartridge at power-on with the cart as the RAM at $8000 (RAMSIZ
+$A0; $40 on a 16K 800). The model's bank 3 is two RAM layers; it has no bus and no RD
+  lines, so it shows the 6502 side only;
 - on an 800XL with the XL OS (64K, BASIC on at power-on, as when a user
   switches on): every machine uses the trap, and the cart's start-up stub
   must turn BASIC off, also through the RESET pass;
@@ -445,15 +857,46 @@ again after a warm start:
   command) and has a file name long enough for its whole form to go over
   the map in the window. The screen is saved before `?`, after it and
   after a second `?`: row 4 must have " Fu 9000 M.Grimm 2026 " in
-  inverse and the credit, and row 6 nothing; then the banner as the ROM had it at the menu's
-  start, and the scan's map on row 6; then as at first. The logo, the
-  list's header, the switch line (row 22) and the help line
+  inverse and the credit, and row 5 nothing; then the banner as the ROM had it at the menu's
+  start, and the scan's map on row 5; then as at first. The logo, the
+  list (rows 6-21: the file's name on row 6), the help line (row 22) and the switch line (row 23)
+  (rows as on branch `menu-disks`; on `main` the map is on row 6, the
+  list's header on row 5, the switch line on row 22 and the help line on
+  row 23)
   must not change, and RETURN must then boot the disk;
+- (branch `menu-disks`) the list ("menu list 16 rows ten disks", on an 800; the model's directory
+  has 20 files, the first with a name of 34 characters). Keys go in one at
+  a time, each when the menu is where the last should have left it, and
+  seventeen screens are saved with the cursor's player/missile data: `>` on
+  ten entries (tags `D1:` to `D4:`, ` 5:` to ` 9:`, ` 0:` in inverse left of
+  rows 6-15, the names from column 4, the long one in columns 4-37), `>` on
+  an eleventh (not taken); down to the page's sixteenth row (21), on to the
+  second page (entries 17-20 on rows 6-9, the rest blank), to its end, and
+  back up to the first page with the highlight on row 21; `<` (the tenth
+  disk's tag goes); `?` (the scan's map on row 5, the list as it was) and
+  `?` again; ESC, a letter and RETURN: the search box on rows 8-10, then
+  the search's list with "[Search results]" in inverse on row 5 and no rest
+  of the box; `?` there (the map, then the search line again); B: the
+  directory, row 5 blank. Then the page keys: `*` (the second page, the
+  highlight on the same row), `*` on the last page (the highlight to the
+  last entry), `+` (back a page, the same row), `+` on the first page (to
+  the first entry), CTRL and `*`, CTRL and `+`, and the stick right and
+  left (a copy of the ROM whose menu reads a RAM byte for the joystick).
+  In each screen rows 0-4, 22 and 23 must be the
+  logo, the title, the help line and the switch line, and the cursor must
+  be four scan lines of players 0-3 and missile 0 on the highlighted row
+  and nothing else. The model's menu must have had 11 ADD_DRIVE, 1
+  REMOVE_DRIVE and 1 SEARCH. **Its control:** the same with a copy of the
+  ROM that reads the tags from $D522, where they were: it must fail. (That
+  the bar reaches column 37 on the screen was looked at once in a picture:
+  the missile's position and width are write-only registers.);
 - the menu's fixed rows, in every run that saves a screen
   (`run_altirra.fixed_rows`): row 0 is the logo's first line and nothing
-  else, row 22 the switch line, ` Option=BASIC   P=PRINTER   R=REMEMBER  `,
-  with exactly the words of the switches that are on in inverse, row 23
-  the help line, `Ret=Run </>=Drive B=Back X=Boot Esc=Find`, in inverse;
+  else, row 23 the switch line, ` Option=BASIC   P=PRINTER   R=REMEMBER  `,
+  with exactly the words of the switches that are on in inverse, row 22
+  the help line, `Ret=Run < >=Drive B=Back X=Boot Esc=Find`, in inverse
+  (as on branch `menu-disks`; on `main` the switch line is row 22 and the
+  help line row 23, `Ret=Run </>=Drive B=Back X=Boot Esc=Find`);
 - the printer switch. "menu P key, printer off" (on an 800): P is pressed
   three times, and the switch line must show PRINTER in inverse at the
   start, in normal video after the first P, in inverse after the second
@@ -474,6 +917,35 @@ again after a warm start:
   and D1: and D2: still come through the trap, with no D1: frame at SIO's
   exit. Altirra has no printer on its bus here, so this shows where P:
   goes, not that a printer prints: that needs the real thing;
+- (branch `printer-reader`) a file per print. The model has the firmware's rule (a record starts a
+  new print file if it's the first since ATR mode started, or comes 10 s
+  or more after the last one) and reports where each file starts in the
+  text and the pauses between records. Every run that prints must have
+  the files the pauses call for, none empty, together the whole text. The
+  test disk's two passes print about half a second apart: one file. Two
+  runs ("a new file after 0.3 s", OS rev. B and the XL OS) set the
+  model's pause to 0.3 s, and each pass's text must then be a file of its
+  own. The firmware's side (the numbers, the 10 s, the files on a FAT
+  volume) is in the unit tests: Altirra has no clock that runs 10 s for
+  nothing;
+- (branch `menu-disks`) the quick test disks for the drive list ("test disks", on an 800 and an
+  800XL; `tests/mkdisktest.py` and `disktest.asm`, which are also what the
+  user runs on the real machines: `python tests/mkdisktest.py DIR --count
+  N` writes `DTnn-01.ATR` ... for a set of N = 2-10; 18 sectors each, no
+  DOS, never in git). A disk shows in GRAPHICS 2 which disk D1: has
+  (`D1: DISK 03 OF 10`) and which D2:-D4: have, from a marker sector read
+  through SIOV, `NO DRIVE` for a drive that doesn't answer, and reads again
+  at any key (each time a filler sector first, another one each time, so
+  that auto-flip never takes a key for a retry: `test_atr_dev` has that
+  read pattern too). The model has a list of five, ten or three of them
+  (`multi=`: one image, the disk's number put into the marker as the
+  drive's disk says), and the trap reads a RAM byte for CONSOL: for each
+  disk of the list a key with SELECT up (D1: as it was), then one with
+  SELECT held (the next disk, disk 1 after the last), and one more held
+  (no second swap). At every read the disk's results and its screen must
+  say D1:'s disk, D2:-D4: disks 2-4 (with three: D4: `NO DRIVE`, through
+  the real SIO bus), and the count; the trap passes min(disks, 4) drives
+  on. The control: a list of nine with the set of ten must fail;
 - from the menu with two files ("menu two drives", on an 800): `>` on the
   second (the test disk), `>` on the first (a data disk) and RETURN on the
   first; on the way `+` must do nothing, `-` move the highlight up, and `<`
@@ -481,7 +953,10 @@ again after a warm start:
   (`mount_drives`, `atr400_run`): the model's menu directory is its images,
   and its ATR mode has the list's drives in the list's order, so the test
   disk must boot as D1:, find the data disk in D2:, and the trap pass two
-  drives on (`pdrv` = 2);
+  drives on (`pdrv` = 2). (Branch `menu-disks`: the model has two images: its swap key and
+  auto-flip give D1: the other one, and D2: keeps the list's second, as
+  the firmware does; lists of more than two are the firmware's own tests',
+  above.);
 - with BASIC switched on (the cart's switch: the model starts with it on,
   or, in the "menu ... BASIC on" runs, OPTION is tapped in the menu, with a
   copy of the ROM whose menu reads a RAM byte for CONSOL; "BASIC" must then
@@ -555,6 +1030,62 @@ again after a warm start:
   The model answers REMEMBER ($0A), RESUME ($0B) and RESET_FLASH (Remember
   and BASIC off, the printer on) for this; the flash record is the
   firmware's (the unit tests and the bus simulation);
+- (branch `bigcart1`) cartridges over 128K ("big cart" runs; the model's `BIG`: the menu's one
+  file is such a cartridge, and OPEN_ITEM answers as the firmware's
+  `load_file` does). On an 800XL RETURN must load it and the cartridge
+  run: a test cartridge of four 8K banks (`test_big_cart`; the model banks
+  it as an Atarimax, by any access to $D5xx, and starts in the last bank)
+  that copies a routine to page 6, maps banks 0 to 3 and reads each one's
+  first byte, takes the cartridge off with a write to $D580, reads $A000
+  again, maps bank 3 once more and writes "BIG!": the four bytes must be
+  the banks', the byte read while off none of them, and no error on the
+  screen. With the preflight failing (`BIG` = 2) on the 800XL, and on an
+  800 with OS rev. A and B, the firmware's message (`Big cart: flash check
+  failed`, `Carts over 128K: XL/XE only`: both read from `bigcart.h`) must
+  be on the screen's row 9, a key must bring the list back with the menu's
+  fixed rows whole, OPEN_ITEM must have been sent once and the directory
+  read again, and no cartridge may have started. This is the menu's 6502
+  side; the firmware's own choice of answer is in the bus simulation;
+- (branch `printer-reader`) the text reader ("text reader" runs, `altirra/reader.py`; an 800 with OS
+  rev. B and an 800XL). The model's first file is a text file
+  (`README.TXT`): OPEN_ITEM answers 7, and until the next command the
+  model keeps a page in the ROM as it serves it (`$B400`: 23 rows of a
+  made-up file of 60 rows from the top row on, and that row's status
+  row), which a write to `$D5E0` moves. Each run saves the menu's screen
+  and the start of the OS's display list (`$9C20`) in the menu, and the
+  page as ANTIC gets it (`$B400` in the cartridge's window) with the
+  display list each time the reader's loop comes round, a key put in
+  between. "open, keys, leave, again": RETURN; `=`, CTRL-`=`, `=`, `-`,
+  X, SPACE, CTRL-`-`, `-`, `-`, `=`; then the pages: `*`, CTRL-`*` (it
+  stops at the file's end), `+`, CTRL-`+` (it stops at the start), `*`,
+  `-`; ESC; RETURN, `=`, ESC (the moves the model must get: 1 1 1 -1 -1 -1
+  -1 1 23 23 -23 -23 23 -1, then 1; the stick run adds right and left: 23,
+  -23). The display
+  list's screen address must be the menu's (`$9C40`) in the menu and
+  `$B400` while the file is open; the page must show the rows each move
+  leads to (X and SPACE: none; up at the top stays); the model must have
+  got exactly the moves 1 1 1 -1 -1 -1 -1 1 and 1, two opens, READER_CLOSE
+  ($0D) twice and no write to `$D5E0` with no file open; and the menu's
+  screen after each ESC must be what it was before, to the byte. "RESET
+  while open": after three moves the debugger presses RESET; the reader
+  must be ended by the menu's ROOT_DIR ($04) and the menu's list be back.
+  "the stick and the trigger", with a copy of the ROM whose
+  `read_joystick` reads two RAM bytes for STICK0 and TRIG0: the trigger
+  opens; the stick held down for 30 frames gives 4 or 5 moves down (one
+  at once, then one every 8 frames), a push up one move up; the trigger
+  leaves. Checked by breaking the ROM (the address not put back on
+  leaving, up sending 1): the runs fail. What the page holds, and which
+  core serves it when, is the firmware's: the unit tests and the bus
+  simulation;
+- (branch `printer-reader`) the hand-over after a menu command, in every run that starts in the
+  menu: the firmware serves nothing from a command's `$D5DF` write until
+  it has done it (for the text reader: until the other core has the bus),
+  so the 6502 must be in RAM. For 400 cycles after such a write the model
+  answers `$D5xx` as an undriven bus, and the run fails if the 6502's PC
+  is in `$A000-$BFFF` meanwhile (the model's `$D7FC`). Three reader
+  controls must fail (OS rev. B): the model answering at once, so the
+  menu is back in its ROM too soon; a ROM whose cursor up sends a line
+  down; a ROM that doesn't put the screen address back on leaving;
 - with a byte of one sector's data spoiled in the model, on its way to the
   6502 (reads of sector 100) or from it (the test disk's write), once per
   command or every time: the trap's sums must catch it. Once: the test disk
@@ -562,6 +1093,18 @@ again after a warm start:
   commands end with $8F (SIO's checksum error) after three tries, and the
   test disk reports exactly those. On an 800 (OS rev. B, SD and DD) and an
   800XL.
+
+- (branch `xl-robot`) the deferred VBI during a fast load (`altirra/vbitest.asm`, "deferred
+  VBI" runs): 160 reads of one sector back to back, with a deferred VBI
+  routine that counts. The OS skips a VBI's deferred part for the whole of
+  an SIO call, so through the trap such a load got it in 0 to 2 of its 41
+  to 50 frames (Mr. Robot's title needs one while its second part loads,
+  and the game crashed without it). The trap's exit waits for the next VBI
+  when one came during a command: the routine must have run in an eighth
+  of the frames or more (it's every second to fourth). Then 8 reads with
+  the VBI off, and 8 with a VBI routine of the program's own that leaves
+  RTCLOK alone: the trap must not wait for a VBI there. On an 800 (OS rev.
+  A and B) and an 800XL, each with three answer times of the model's.
 
 - the cart's reset button (`altirra/resetbutton.py`, "reset button" runs;
   the game is `altirra/resettest.asm`, built as a boot disk, an XEX file
@@ -630,6 +1173,78 @@ runs have the debugger on). `altirra/shotsheet.ps1` then puts each pair of
 screenshots side by side, 8 disks per sheet. A disk that stops from the
 plain drive too is the image or the game. Results:
 [../docs/atr-survey.md](../docs/atr-survey.md).
+
+**Image formats: `altirra/formats.py`** (branch `formats`; its made-up cases run in
+`run_all.py`). CAS: the made-up tape of `mkcas.py` (no program of
+anyone's) with `altirra/castest.asm` as its boot file. The model (`TAPE`)
+lays the boot ROM's `CasPatch` pieces over the window as the firmware
+does and serves the file's records; the OS's cassette boot must load the
+program through the VBI trap (the harness presses the key the OS waits
+for after its beep: SPACE into `CH` while the OS's cassette boot flag is
+set), and the program then reads through SIOV a full record, one with a
+wrong checksum (`$8F`, the bytes delivered) and one of 40 bytes; opens
+"C:" through CIO and reads a file of two and a half records to its end
+(136); jumps to WARMSV as RESET does, and must find the trap hooked again
+(through CASINI) for one more record; and gets `$8A` at the tape's end.
+On OS rev. A, rev. B and the XL OS. A control must fail, and does: a cart
+without the tape's trap (no record is ever served). `test_cas.c`
+(`run_tests.sh`) covers `cas.c` on tapes made in the test: SIO's
+checksum, records in order past `baud` and unknown chunks, a wrong
+checksum, a program's own record lengths up to 512, the tape's end, a
+rewind at the mount, and the refusals (no `FUJI`, a chunk cut short, no
+record, `fsk ` and the four `pwm` chunks, a file that can't be read).
+The reset button's cases (`altirra/resetbutton.py`) have the same program
+as a tape's boot file ("tape game, RESET", on OS-A, OS-B and the XL OS):
+with a tape the VBI is the trap's, so the cart's button must not find its
+routine in the window; with `838eb7a`'s ROM, where it was, all three jam
+within a frame. The bus simulation's `tapetest` (`sim/run_all.sh`, with
+`flashfs-t.img`: a CAR, `mkatx.py`'s ATX, an ATR, `mkcas.py`'s tape and
+that tape with an `fsk ` chunk) runs the firmware's own tape path, which
+Altirra's model only imitates: the drive list takes the ATX and not the
+tape, the ATX mounts as D1:, the `fsk ` tape is refused with "Tape needs a
+turbo loader", the tape mounts with no drives, and after ACTIVATE the
+firmware's copy of the window is the ROM's with the `CasPatch` pieces over
+it, and `$D5FA` reads bit 3. Then core 0's own command loop runs (rp2040js
+has no core 1, so the test echoes the inter-core FIFO, which is what
+`multicore_launch_core1` waits for, and plays core 1's part of a write to
+AW_GO in the Pico's RAM): two cassette reads as the trap hands them over
+must be answered with status 1, the records in `atr_buf` and TplRead in
+the work area.
+Each `.cas` in `--images` runs through the trap and in Altirra's own
+recorder (`/casautoboot`, at the tape's real speed: `--tapesecs`); a
+pass: the records served (all but two at most), the run not stopped, at most 2% of the RAM
+differing. Not automated: BASIC's CLOAD (it would need a BASIC and typed
+keys; CIO's "C:" is what CLOAD uses). ATX: the made-up protected disk (`mkatx.py`) with
+`altirra/atxtest.asm` in its boot sectors boots through the trap on OS
+rev. A, rev. B and the XL OS, and the program must get what a protected
+disk's loader asks for: `$90` with the data and the FDC status for the CRC
+error, the missing, the long and the deleted sector; the two copies of the
+duplicate taking turns over eight reads back to back; weak bytes that
+change; eight reads of one sector in 100 frames (a turn of the disk each);
+a write refused. The model (`a8pc400.atdevice.in`, `ATX`) serves the file
+as the firmware's `atx.c` does, with Altirra's cycle count for the clock.
+Two controls must fail, and do: the same ATX answered without the drive's
+timing (one copy of the duplicate eight times), and the disk as a plain
+ATR (no error status).
+
+With real images, which aren't in git:
+
+    python tests/altirra/formats.py --rom build/rom/A8PicoCart.rom --images DIR [--secs 90]
+
+Each `.atx` in DIR runs on an 800 (OS rev. B) and an 800XL three times:
+through the trap; in Altirra's own drive without the cartridge (`/diskemu:810
+/accuratedisk`: without the second switch Altirra answers as fast as it
+can, and a timing check fails there too); and through the trap without the
+timing. A pass: the trap run and the reference asked for the same sectors
+in the same order and got the same statuses, nothing went past the trap,
+the run didn't stop, and at most 2% of the RAM at $0700-$BFFF differs at
+the end. The run without timing is reported, not judged. Each trap run's
+reads are saved as `.trace` for `atx_replay` (above). 2026-11-29, the
+user's `Necromancer.atx`: 147 sector reads, one of them the CRC error,
+identical to Altirra's 810 on both machines; RAM 0.19% and 0.20% apart
+(the title's animation); the title on screen; without the timing the
+loader jams (a KIL at $09B6, its "copy" branch). Replayed through `atx.c`:
+all 147 the same.
 
 Altirra runs minimised, in portable mode with its own settings file, and is
 stopped if an error box appears. `build/rom/A8PicoCart.rom` and `.lab` come
