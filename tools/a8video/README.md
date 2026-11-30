@@ -27,3 +27,14 @@ Black bars are cropped; the picture keeps its shape inside the 4:3 screen.
 
 The sound clean-up comes from atari-diag-cassettes' `tools/mkhello.py`
 (MIT, Michael Grimm).
+
+Tests (no clip or ffmpeg needed; about a minute):
+
+    python -m unittest discover -s tools/a8video/tests -v
+
+The file format (`test_a8v.py`, also run by `tests/run_tests.sh`), the
+palette, the picture (bars found, the fit keeping the shape, a flat colour
+getting the best mix there is, a tint and brightness a row, colours kept
+between pictures, the bytes), the sound (levels, ramps, filters, WAV
+files) and whole runs on a small made-up clip (the cadence never shows a
+picture early or late, previews, `--start`, `--end`, no sound).

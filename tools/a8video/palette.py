@@ -27,7 +27,8 @@ def ntsc_model():
 
 
 def load_pal(path):
-    raw = np.frombuffer(open(path, "rb").read(), np.uint8)
+    with open(path, "rb") as f:
+        raw = np.frombuffer(f.read(), np.uint8)
     if raw.size != 768:
         raise ValueError(f"{path}: {raw.size} bytes, a palette is 768")
     return (raw.reshape(16, 16, 3) / 255.0).astype(np.float32)

@@ -56,7 +56,8 @@ def open_clip(path):
 
 
 def frames_of(path, start, end):
-    """(index, BGR frame) from start to end seconds."""
+    """(index, BGR frame) of the frames that start from start up to (not at)
+    end seconds."""
     cap, _ = open_clip(path)
     if start:
         cap.set(cv2.CAP_PROP_POS_MSEC, start * 1000)
@@ -65,7 +66,7 @@ def frames_of(path, start, end):
         ok, f = cap.read()
         if not ok:
             break
-        if end is not None and cap.get(cv2.CAP_PROP_POS_MSEC) / 1000 > end + 1e-6:
+        if end is not None and cap.get(cv2.CAP_PROP_POS_MSEC) / 1000 >= end - 1e-6:
             break
         yield i, f
         i += 1
