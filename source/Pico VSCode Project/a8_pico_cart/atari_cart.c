@@ -1766,14 +1766,16 @@ static int video_open(const char *path, char *msg)
 	vid_jumps = (vid_jumps_t){
 		.clock_stub = VP_CLOCK_STUB,
 		.frame_end = VP_FRAME_END,
+		.frame_top = VP_FRAME_TOP,
 		.quit = VP_QUIT,
 	};
+	memset(vid_ring, 0, VID_RING * sizeof(vid_field_t));
 	for (int i = 0; i < VID_RING; i++)
 		vid_ring[i].next = &vid_ring[(i + 1) % VID_RING];
 	vid_build_field(&vid_ring[0], vid_s->payload + VID_SCREEN_BYTES, audio, false, &vid_jumps, VP_FRAME_END);
 	vid_ring[0].win = vid_win[0];
 	vid_last_sample = audio[VID_LINES - 1];
-	vid_sig_block(vid_sig);
+	vid_sig_block(vid_sig, VP_RESYNC);
 	vid_seq = 0;
 	vid_ready = 1;
 	vid_underruns = 0;

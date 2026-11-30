@@ -80,7 +80,7 @@ def main():
              '#ifndef VPLAYER_H', '#define VPLAYER_H',
              '#define VP_BASE\t\t0x%04X' % VP_BASE,
              '#define VP_LEN\t\t%d' % len(vp)]
-    for name in ('DLIST', 'START', 'FRAME_END', 'QUIT', 'CLOCK_STUB', 'FIELD_STUB'):
+    for name in ('DLIST', 'START', 'FRAME_END', 'FRAME_TOP', 'RESYNC', 'QUIT', 'CLOCK_STUB', 'FIELD_STUB'):
         lines.append('#define VP_%s\t0x%04X' % (name, lab[name]))
     lines += ['static const unsigned char vplayer_bin[VP_LEN] = {'] + c_array('vplayer_bin', vp)
     lines += ['};', '#endif', '']

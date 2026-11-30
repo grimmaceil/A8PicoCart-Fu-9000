@@ -980,7 +980,9 @@ void __ram_deferred_func(ENGINE(emulate_atr400))() {
  * after RASTIME falls): VID_REG_CLOCK moves to the next line's block,
  * VID_REG_FIELD to the next field core 0 has ready (its window and blocks
  * picked by core 0: nothing to work out here), or the same field again if
- * it has none (counted).
+ * it has none (counted). A clock never moves past the field's last block
+ * (a spurious one would run the 6502 into what follows it); the 6502 mends
+ * a slip itself (vplayer.asm: a VCOUNT check, then VID_REG_START).
  */
 void __ram_deferred_func(ENGINE(emulate_video))() {
 	RD4_LOW;
@@ -990,7 +992,8 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 	uint32_t seq = vid_seq;
 	const vid_field_t *f = &vid_ring[seq % VID_RING];
 	const uint8_t *win = f->win;
-	const uint8_t *lp = vid_sig;		// until VID_REG_START: 'A8PC' at $D5FC
+	const uint8_t *lp = vid_sig;		// until VID_REG_START: JMP resync; 'A8PC' at $D5FC
+	const uint8_t *lp_last = lp;		// the field's last block
 	BUS_CYCLE_VARS
 	while (1)
 	{
@@ -1011,8 +1014,10 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 				addr = pins & 0xFF;
 				CAPTURE_WRITE(pins, last);
 				(void)last;
-				if (addr == VID_REG_CLOCK)
-					lp += VID_STRIDE;
+				if (addr == VID_REG_CLOCK) {
+					if (lp != lp_last)
+						lp += VID_STRIDE;
+				}
 				else if (addr == VID_REG_FIELD) {
 					if (seq + 1 < vid_ready) {
 						vid_seq = ++seq;
@@ -1023,9 +1028,12 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 					else
 						vid_underruns++;
 					lp = f->code;
+					lp_last = lp + (VID_LINES - 1) * VID_STRIDE;
 				}
-				else if (addr == VID_REG_START)
+				else if (addr == VID_REG_START) {
 					lp = f->code;
+					lp_last = lp + (VID_LINES - 1) * VID_STRIDE;
+				}
 				else if (addr == VID_REG_STOP) {
 					vid_stop_req = 1;
 					__sev();

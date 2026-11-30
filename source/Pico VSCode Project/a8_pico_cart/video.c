@@ -73,9 +73,12 @@ void vid_block(uint8_t *blk, uint8_t prior, uint8_t colbk, const uint8_t audc[4]
 	blk[B_JMP + 1] = jmp >> 8;
 }
 
-void vid_sig_block(uint8_t blk[VID_BLOCK])
+void vid_sig_block(uint8_t blk[VID_BLOCK], uint16_t resync)
 {
 	memset(blk, 0, VID_BLOCK);
+	blk[0] = 0x4C;			// JMP resync
+	blk[1] = resync & 0xFF;
+	blk[2] = resync >> 8;
 	memcpy(&blk[0x3C], "A8PC", 4);
 }
 
@@ -91,7 +94,8 @@ void vid_build_field(vid_field_t *f, const uint8_t colbk[VID_ROWS], const uint8_
 			cb = colbk[src];
 		}
 		vid_audio_voices(audio[k], audc);
-		vid_block(&f->code[k * VID_STRIDE], prior, cb, audc, k == VID_LINES - 1 ? last : jp->clock_stub);
+		vid_block(&f->code[k * VID_STRIDE], prior, cb, audc,
+			k == VID_LINES - 1 ? last : k == 0 ? jp->frame_top : jp->clock_stub);
 	}
 }
 

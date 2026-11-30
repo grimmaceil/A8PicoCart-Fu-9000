@@ -74,7 +74,8 @@ typedef struct {
 // The 6502's jumps: the stubs in its RAM and the player's routines (vplayer.h)
 typedef struct {
 	uint16_t clock_stub;	// STA VID_CLOCK / JMP $D500
-	uint16_t frame_end;		// after the last line: the keys, then the field stub
+	uint16_t frame_end;		// after the last line: a sync check, the keys, then the field stub
+	uint16_t frame_top;		// after line 0: a sync check, the display list again
 	uint16_t quit;			// after the fade field's last line
 } vid_jumps_t;
 
@@ -93,9 +94,10 @@ void vid_audio_voices(uint8_t s, uint8_t audc[4]);
 
 // one scan line's block (VID_STRIDE bytes)
 void vid_block(uint8_t *blk, uint8_t prior, uint8_t colbk, const uint8_t audc[4], uint16_t jmp);
-// before the 6502 starts the player: nothing but 'A8PC' at $D5FC (the
-// menu's reboot stub waits for 'A8' there, as for ATR mode)
-void vid_sig_block(uint8_t blk[VID_BLOCK]);
+// before VID_START reaches the cart: JMP resync at $D500 (the 6502 tries
+// the start again), and 'A8PC' at $D5FC (the menu's reboot stub waits for
+// 'A8' there, as for ATR mode)
+void vid_sig_block(uint8_t blk[VID_BLOCK], uint16_t resync);
 
 // a field: COLBK from the picture (its 192 values), the field's 262
 // samples; swap: each row's two lines the other way round; last: the jump

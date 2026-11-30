@@ -11,13 +11,19 @@
 ;          LDA #audc4 / STA AUDC4 / JMP next
 ;
 ; next is CLOCK_STUB (RAM): STA VID_CLOCK / JMP $D500, the next line's
-; block; for the field's last line FRAME_END (the keys), which ends in
+; block; for line 0 FRAME_TOP (a sync check, the display list again); for
+; the field's last line FRAME_END (a sync check, the keys), which ends in
 ; FIELD_STUB (RAM): STA VID_FIELD / JMP $D500, the next field's first
-; block; QUIT after the fade. The writes to the cart are made from RAM so that the three bus
-; cycles after each are RAM reads, not the cart's: on a 400/800 the cart
+; block; QUIT after the fade. The writes to the cart (all of them) are
+; made from RAM so that the three bus cycles after each are RAM reads, not the cart's: on a 400/800 the cart
 ; samples every cycle a fixed delay after RASTIME falls (bus_timing.h),
 ; and the cart's work for a write must not run into the next cycle it
 ; answers ($D5xx is decoded late on an 800, too).
+;
+; It mends itself: VCOUNT is checked once a field in two lines (a slip of a
+; line either way shows in one of them), and before VID_START has reached
+; the cart its $D5xx block is JMP RESYNC: either way the 6502 waits for the
+; frame's end again and restarts the field (VID_START).
 ;
 ; No interrupts, no OS: everything is written to the chips directly.
 ; Design: docs/superpowers/specs/2026-11-29-video-player-design.md
@@ -60,7 +66,9 @@ VID_FIELD	= $D5F4	; write: the next field's first block
 ARMED	= $80		; 1 once no key is down (the key that started us is up)
 CLOCK_STUB	= $0600	; STA VID_CLOCK / JMP VID_LINE
 FIELD_STUB	= $0606	; STA VID_FIELD / JMP VID_LINE
-QUIT_STUB	= $0610	; LDA #$FF / STA VID_QUIT / JMP COLDSV
+START_STUB	= $060C	; STA VID_START / JMP VID_LINE
+STOP_STUB	= $0612	; STA VID_STOP / JMP FIELD_STUB
+QUIT_STUB	= $0618	; STA VID_QUIT, wait for the menu's ROM, JMP COLDSV
 
 ; ---- the display list: 24 blank lines, then 192 lines of ANTIC mode F
 ; (GTIA modes 9 and 11, by PRIOR, line by line): the picture's first line
@@ -78,7 +86,7 @@ dlist
 	.endr
 	.byte $41,<dlist,>dlist
 
-	org $BF00
+; (the code follows the display list)
 ; ---- the OS starts us (CARTCS), after a cold start and after RESET
 start
 	sei
@@ -91,6 +99,8 @@ start
 	sta AUDCTL
 	sta GRAFM
 	sta ARMED
+	lda #8			; the console keys readable (speaker bit as the OS keeps it)
+	sta CONSOL
 	ldx #stubs_end-stubs-1	; the stubs to page 6
 cs	lda stubs,x
 	sta CLOCK_STUB,x
@@ -120,6 +130,7 @@ pl	lda #$FF		; borders and the picture's margin columns
 	sta DMACTL
 	lda #3			; keyboard scanning on (as the OS leaves it)
 	sta SKCTL
+resync
 w1	lda VCOUNT		; line 258 or 259...
 	cmp #129
 	bne w1
@@ -127,14 +138,17 @@ w2	lda VCOUNT		; ...line 260
 	cmp #130
 	bne w2
 	sta WSYNC		; line 261: line 0's block writes in its
-	sta VID_START	; horizontal blank, before line 0
-	jmp VID_LINE
+	jmp START_STUB	; horizontal blank, before line 0
 
-; ---- once a field, in line 261 (vertical blank): the keys that stop it
+; ---- once a field, in line 261 (vertical blank): in step? the keys
 frame_end
-	lda SKSTAT		; bit 2 = 0: a key is down
-	and #$04
-	beq held
+	lda VCOUNT		; line 261: 130 (a line late shows here)
+	cmp #130
+	bne resync
+	lda SKSTAT		; bit 2 = 0: a key is down; bit 3 = 0: SHIFT
+	and #$0C
+	cmp #$0C
+	bne held
 	lda CONSOL		; bits 0-2 = 0: START, SELECT, OPTION
 	and #$07
 	cmp #$07
@@ -147,9 +161,20 @@ frame_end
 held
 	lda ARMED
 	beq notyet
-	sta VID_STOP
+	jmp STOP_STUB
 notyet
 	jmp FIELD_STUB
+
+; ---- once a field, in line 0: in step? (a line early shows here), and
+; the display list again (should ANTIC ever have lost it)
+frame_top
+	lda VCOUNT
+	bne resync
+	lda #<dlist
+	sta DLISTL
+	lda #>dlist
+	sta DLISTH
+	jmp CLOCK_STUB
 
 ; ---- after the fade: screen and sound off, then from RAM: the menu
 quit
@@ -164,6 +189,16 @@ quit
 q1	sta GRAFP0,x
 	dex
 	bpl q1
+qk	lda SKSTAT		; every key up first: the menu mustn't see it
+	and #$0C		; (fire held at its start asks to reset the flash)
+	cmp #$0C
+	bne qk
+	lda CONSOL
+	and #$07
+	cmp #$07
+	bne qk
+	lda TRIG0
+	beq qk
 	jmp QUIT_STUB
 
 ; copied to CLOCK_STUB at the start: the cart's writes, made from RAM
@@ -172,12 +207,18 @@ stubs
 	jmp VID_LINE
 	sta VID_FIELD		; FIELD_STUB
 	jmp VID_LINE
-	.byte 0,0,0,0
-	lda #$FF		; QUIT_STUB: the cart serves the menu from the next cycle
+	sta VID_START		; START_STUB
+	jmp VID_LINE
+	sta VID_STOP		; STOP_STUB
+	jmp FIELD_STUB
+	lda #$FF		; QUIT_STUB: the cart goes back to the menu's ROM...
 	sta VID_QUIT
+qw	lda VID_LINE		; ...which answers $11 at $D500 when it's served:
+	cmp #$11		; the OS's cold start reads the cartridge's bytes
+	bne qw			; at once
 	jmp COLDSV
 stubs_end
-	.if stubs_end-stubs <> QUIT_STUB-CLOCK_STUB+8
+	.if stubs_end-stubs <> QUIT_STUB-CLOCK_STUB+15
 	.error "the stubs' layout"
 	.endif
 
