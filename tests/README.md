@@ -678,7 +678,12 @@ Altirra's model only imitates: the drive list takes the ATX and not the
 tape, the ATX mounts as D1:, the `fsk ` tape is refused with "Tape needs a
 turbo loader", the tape mounts with no drives, and after ACTIVATE the
 firmware's copy of the window is the ROM's with the `CasPatch` pieces over
-it, and `$D5FA` reads bit 3.
+it, and `$D5FA` reads bit 3. Then core 0's own command loop runs (rp2040js
+has no core 1, so the test echoes the inter-core FIFO, which is what
+`multicore_launch_core1` waits for, and plays core 1's part of a write to
+AW_GO in the Pico's RAM): two cassette reads as the trap hands them over
+must be answered with status 1, the records in `atr_buf` and TplRead in
+the work area.
 Each `.cas` in `--images` runs through the trap and in Altirra's own
 recorder (`/casautoboot`, at the tape's real speed: `--tapesecs`); a
 pass: the records served (all but two at most), the run not stopped, at most 2% of the RAM
