@@ -722,7 +722,7 @@ if (rOpt && !engine) {
 		if (sector === undefined) return null;
 		const [n, bytes] = rWrites[count - 1], got = rParse(bytes);
 		if (n !== sector) return `${what}: sector ${n} written, want ${sector}`;
-		const want = { seq: count, on: true, basic: false, printer: true, kind: K_NOTHING, item: '', drives: [], ...state };
+		const want = { seq: count, on: true, basic: false, printer: true, bank3: false, kind: K_NOTHING, item: '', drives: [], ...state };
 		if (!got || !same(got, want)) return `${what}: wrote ${JSON.stringify(got)}, want ${JSON.stringify(want)}`;
 		for (let k = R_SIZE; k < R_PROGRAM; k++) if (bytes[k] !== 0xff) return `${what}: byte ${k} after the record isn't $FF`;
 		// ... and that is what the firmware now finds in flash
