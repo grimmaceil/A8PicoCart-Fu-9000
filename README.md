@@ -20,9 +20,10 @@
 >
 > **Work in progress:** on a real 800 the menu and 8K carts start every
 > time, and 19 of the 29 ATR disks tested play, multi-part loads included;
-> the 800XL needs work on ATRs. Status, hardware findings, test log, next
-> steps and credits:
-> **[docs/400-800-PORT.md](docs/400-800-PORT.md)**.
+> the 800XL needs work on ATRs. Status, hardware findings, next steps and
+> credits: **[docs/400-800-PORT.md](docs/400-800-PORT.md)**; every build's
+> results on hardware: [docs/TEST-LOG.md](docs/TEST-LOG.md); all the docs:
+> [docs/README.md](docs/README.md).
 >
 > Same PCB and Pico clone as the original; only the firmware changes.
 > **To flash:** cart out of the Atari, hold the Pico's BOOTSEL button while
@@ -88,7 +89,7 @@
 > emulator against simulated XL/XE and 400/800 buses
 > ([tests/README.md](tests/README.md)); the ATR mode also in Altirra with the
 > real 400/800 OS ROMs; and on a real 800 and 800XL (test log in
-> [docs/400-800-PORT.md](docs/400-800-PORT.md)).
+> [docs/TEST-LOG.md](docs/TEST-LOG.md)).
 >
 > **Credits.** A8PicoCart by Robin Edwards (electrotrains); XEX loader and
 > OS modifications by Jonathan Halliday; Altirra LLE OS by Avery Lee, used

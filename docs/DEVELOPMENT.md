@@ -3,8 +3,10 @@
 How to build the firmware and the menu ROM, run the tests, and flash a
 cart. The detailed description of every test is in
 [../tests/README.md](../tests/README.md); the project's working record
-(hardware findings, test log, open work) is
-[400-800-PORT.md](400-800-PORT.md).
+(status, hardware findings, open work) is
+[400-800-PORT.md](400-800-PORT.md), every build's hardware result
+[TEST-LOG.md](TEST-LOG.md), and the list of all docs [README.md](README.md).
+Some suites and tools below are on branches not merged yet: they say which.
 
 ## What you need
 
@@ -53,14 +55,30 @@ that the commands ran, and each suite has controls that must fail.
 
 | Suite | Runs on | What it checks |
 |---|---|---|
-| `tests/run_tests.sh` | Linux/WSL, gcc | host unit tests of the firmware's portable parts: bus timing maths, the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), and more. `SLED_TESTS=1` adds the reset sled's 8000-case test |
+| `tests/run_tests.sh` | Linux/WSL, gcc | host unit tests of the firmware's portable parts: bus timing maths, the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), and more. `SLED_TESTS=1` adds the reset sled's 8000-case test. On branches: `test_bigcart` (`bigcart1`), `test_bank3` (`bank3`), `test_prn_files` and `test_reader` (`printer-reader`), `test_atx`, `atx_replay` and `test_cas` (`formats`), `test_many` and `atr_dev_controls.sh`, the drive list's controls (`menu-disks`) |
 | `tests/check_private.py` | Python | no personal paths (home folders, network shares) or e-mail addresses in the tracked files; run by `run_tests.sh` |
 | `tests/xl_identity.sh` | Linux/WSL | every XL/XE bus loop compiles to the same instructions as upstream's (builds upstream once) |
 | `tests/ram_only.sh` | Linux/WSL | code that runs with the flash off calls and reads no flash |
 | `tests/sim/run_all.sh` | Node 18+ | the real UF2 in rp2040js against simulated XL/XE and 400/800 buses, and on USB; controls that must fail |
 | `tests/altirra/run_all.py` | Windows, Altirra 4.40 | the menu and the disk trap's 6502 code with the real OS ROMs and a model of the cart |
 | `tests/altirra/survey.py --atrs DIR` | Windows, Altirra | a folder of disk images through the trap and from a plain drive |
-| `python -m unittest discover -s tools/a8video/tests` | Python | the video converter |
+| `python -m unittest discover -s tools/a8video/tests` | Python | the video converter (branch `video-tools`: also `--smooth`, `--grey` and `mksample.py`) |
+| `python tests/altirra/formats.py --rom ... --images DIR` | Windows, Altirra | branch `formats`: real ATX and CAS images through the trap against Altirra's own 810 and recorder (the made-up ones run in `run_all.py`) |
+
+**Test media to try on the real machines** (made by scripts, never in
+git):
+
+| Tool | Branch | Makes |
+|---|---|---|
+| `python tests/mkbigtest.py [--out DIR] [--rand]` (MADS) | `bigcart1` | `BIGTEST<type>.CAR`, bank-walking test cartridges for every big cart type, and with `--rand` `BIGRAND<type>.CAR`, random-access tests that run code from the banks: [400-800-PORT.md](400-800-PORT.md), "Our own test cartridges" |
+| `python tests/mkdisktest.py DIR --count N` (MADS) | `menu-disks` | `DTnn-01.ATR` ...: a set of N quick test disks for the drive list, each showing which disk each drive has |
+| `python tests/mkatx.py OUT.atx`, `python tests/mkcas.py OUT.cas` | `formats` | a made-up protected ATX and a made-up tape (no program of anyone's), used by the tests |
+
+**Tools** beside the firmware: `tools/mkrom.py` (the menu ROM and `rom.h`,
+above), `tools/dis6502.py` (a small 6502 disassembler), `tools/a8video`
+(the video converter; on branch `video-tools` also `convert.ps1`,
+`convert.sh` and `convert.bat`, which set up a Python environment on first
+use, and `mksample.py`, which makes `firmware/DEMO.A8V`).
 
 The Altirra tests need your own OS ROM dumps in `tests/altirra/roms/` (see
 its README for the CRCs) and environment variables:
@@ -83,7 +101,10 @@ once). `tests/sim/run_all.sh` compares with an upstream build in
   `S` run the flash read measurement for big carts; `B` reboots into the
   bootloader.
 - **On the Atari:** `?` in the menu (not shown on screen) shows the bus
-  timing banner and the bus scan's map.
+  timing banner and the bus scan's map; after a cart over 128K and the
+  cart's button, its counters (branch `bigcart1`); `?` twice the RAM probe's
+  line and K the bank 3 switch (branch `bank3`). How to read them:
+  [400-800-PORT.md](400-800-PORT.md#reading-the-diagnostics).
 - Never have the cart plugged into USB and an Atari at the same time.
 
 ## Conventions
