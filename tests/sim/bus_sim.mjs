@@ -1010,9 +1010,9 @@ const probeOpt = (opts.find((x) => x.startsWith('ramprobe=')) || '').slice(9);
 if (probeOpt) {
 	// RAM at $4000, $6000, $8000; the card's reads on the cart's pins; RAMSIZ;
 	// the verdict (bank3_verdict_t); the line; a ROM at $8000
-	const MACHINES = { 48: [1, 1, 1, 0, 0xa0, 2, 'RAM 16+16+16 SA0 card d0 W16/20 r0'], '48v': [1, 1, 1, 1, 0xa0, 2, 'RAM 16+16+16 SA0 card d0 W16/20 r0'],
-		32: [1, 1, 0, 0, 0x80, 1, 'RAM 16+16+0 S80 free d0 W16/20 r0'], 24: [1, 0, 0, 0, 0x60, 4, 'RAM 16+8+0 S60 odd d0 W16/20 r0'],
-		16: [0, 0, 0, 0, 0x40, 3, 'RAM 16+0+0 S40 16K d0 W16/20 r0'], rom: [1, 1, 0, 0, 0x80, 1, 'RAM 16+16+0 S80 free d0 W16/20 r0', 1] };
+	const MACHINES = { 48: [1, 1, 1, 0, 0xa0, 2, 'RAM 16+16+16 SA0 card d0 W16+16 r0'], '48v': [1, 1, 1, 1, 0xa0, 2, 'RAM 16+16+16 SA0 card d0 W16+16 r0'],
+		32: [1, 1, 0, 0, 0x80, 1, 'RAM 16+16+0 S80 free d0 W16+16 r0'], 24: [1, 0, 0, 0, 0x60, 4, 'RAM 16+8+0 S60 odd d0 W16+16 r0'],
+		16: [0, 0, 0, 0, 0x40, 3, 'RAM 16+0+0 S40 16K d0 W16+16 r0'], rom: [1, 1, 0, 0, 0x80, 1, 'RAM 16+16+0 S80 free d0 W16+16 r0', 1] };
 	if (!MACHINES[probeOpt]) throw new Error(`no ramprobe=${probeOpt}`);
 	// rightslot: RD4 is held high from outside (a cartridge in the 800's right
 	// slot ties it to +5V): the cart reads it at its start, before driving it.
@@ -1023,7 +1023,7 @@ if (probeOpt) {
 	const b3auto = opts.includes('b3auto');
 	if (b3auto) MACHINES[32][6] = MACHINES[32][6].replace('free', 'ON');
 	const nodummy = opts.includes('nodummy');
-	if (nodummy) MACHINES[32] = [1, 1, 0, 0, 0x80, 4, 'RAM 16+16+0 S80 odd d0 W16/20! r0'];
+	if (nodummy) MACHINES[32] = [1, 1, 0, 0, 0x80, 4, 'RAM 16+16+0 S80 odd d0 W16+16! r0'];
 	// want=: a control, the answer of another machine expected (it must fail)
 	const M = MACHINES[probeOpt], E = MACHINES[(opts.find((x) => x.startsWith('want=')) || '').slice(5) || probeOpt];
 	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
@@ -1035,7 +1035,7 @@ if (probeOpt) {
 	rd(0x01, mode === 'xl' ? 0 : 1, 'RAM_PROBE: probe wanted (400/800 only)');
 	if (mode === 'xl') text('RAM: XL/XE, no bank 3 RAM');
 	else {
-		const mem = new Map(), base = [0x40, 0x60, 0x80], lo = [0x00, 0xa5, 0x5a, 0xff], hi = [0x00, 0x0a, 0x13, 0x1b], pat = [0x55, 0xaa, 0x0f, 0xf0];
+		const mem = new Map(), base = [0x40, 0x60, 0x80, 0xa0], lo = [0x00, 0xa5, 0x5a, 0xff], hi = [0x00, 0x0a, 0x13, 0x1b], pat = [0x55, 0xaa, 0x0f, 0xf0];
 		let rd4 = false;	// held high: a RAM card at $8000 is switched off
 		const ram = (r) => M[r] && !(r === 2 && rd4), rom = (r) => r === 2 && M[7];
 		const fetch = () => {
@@ -1044,11 +1044,12 @@ if (probeOpt) {
 		};
 		const read = (r, a) => {
 			const v = ram(r) || rom(r) ? (mem.has(a) ? mem.get(a) : (a * 7 + 3) & 0xff) : a >> 8;
-			add(r === 2 ? { addr: a, region: 's4', rw: 1, bus: rom(r) || (ram(r) && M[3]) ? v : a >> 8 } : { addr: a, region: 'ram', rw: 1 });
+			// (r = 3: $A000-$BFFF, the menu's ROM: the cart answers the reads)
+			add(r === 3 ? { addr: a, region: 's5', rw: 1, cartread: true } : r === 2 ? { addr: a, region: 's4', rw: 1, bus: rom(r) || (ram(r) && M[3]) ? v : a >> 8 } : { addr: a, region: 'ram', rw: 1 });
 			return v;
 		};
 		const rdc = (r, a) => { fetch(); return read(r, a); };
-		const wrc = (r, a, v) => { fetch(); if (!nodummy) read(r, a); if (ram(r)) mem.set(a, v); add({ addr: a, region: r === 2 ? 's4' : 'ram', rw: 0, data: rd4 && opts.includes('hidew') ? v ^ 0xff : v }); };	// (hidew: a control, the RD4 pass's writes don't reach the cart's pins: W0, the line must differ)
+		const wrc = (r, a, v) => { fetch(); if (!nodummy) read(r, a); if (ram(r)) mem.set(a, v); add(r === 3 ? { addr: a, region: 's5', rw: 0, data: opts.includes('hidew5') ? v ^ 0xff : v, nodrive: true } : { addr: a, region: r === 2 ? 's4' : 'ram', rw: 0, data: rd4 && opts.includes('hidew') ? v ^ 0xff : v }); };	// (hidew5: the same for the writes at $A000)	// (hidew: a control, the RD4 pass's writes don't reach the cart's pins: W0, the line must differ)
 		const region = (r) => {
 			let pass = 0, open = 0;
 			for (let i = 3; i >= 0; i--) {
@@ -1072,6 +1073,9 @@ if (probeOpt) {
 		add({ addr: 0xd51e, region: 'cctl', rw: 0, data: 0 });
 		for (let i = 0; i < 3; i++) add(idle(i));
 		pin(RD4, false, 'RD4 still high after the probe\'s second pass');
+		// the writes once more at $A000-$BFFF (the menu's ROM, RD5 high): the
+		// cart must not drive one of them (nodrive), and logs them: "+16/20"
+		region(3);
 		for (let r = 0; r < 3; r++) { add({ addr: 0xd510 + r, region: 'cctl', rw: 0, data: res[r][0] }); add({ addr: 0xd514 + r, region: 'cctl', rw: 0, data: res[r][1] }); }
 		add({ addr: 0xd513, region: 'cctl', rw: 0, data: M[4] });
 		add({ addr: 0xd517, region: 'cctl', rw: 0, data: high[0] });

@@ -21,7 +21,7 @@ int __ram_deferred_func(ram_probe_loop)(void) {
 	RD5_HIGH;
 	RD4_LOW;
 	cart_d5xx[0x00] = 0x11;	// signal that we are here
-	uint32_t pins, last, n = 0;
+	uint32_t pins, last, n = 0, n5 = 0;
 	uint16_t addr;
 	uint8_t data;
 	bool watch = true;	// false while the menu has RD4 held high (BANK3_REG_RD4)
@@ -57,12 +57,24 @@ int __ram_deferred_func(ram_probe_loop)(void) {
 			}
 		}
 		else if (!(pins & S5_GPIO_MASK))
-		{	// normal cartridge read
-			SET_DATA_MODE_OUT;
-			addr = pins & ADDR_GPIO_MASK;
-			gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)(boot_rom[addr])) << 13);
-			WAIT_PHI2_LOW();
-			SET_DATA_MODE_IN;
+		{
+			if (pins & RW_GPIO_MASK)
+			{	// normal cartridge read
+				SET_DATA_MODE_OUT;
+				addr = pins & ADDR_GPIO_MASK;
+				gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)(boot_rom[addr])) << 13);
+				WAIT_PHI2_LOW();
+				SET_DATA_MODE_IN;
+			}
+			else
+			{	// a write to the ROM's addresses: the probe's, for the cart to
+				// see what it would latch there (RD5 is high). Not driven (the
+				// menu's own loop drives any S5 cycle: this one doesn't)
+				CAPTURE_WRITE(pins, last);
+				if (n5 < BANK3_LOG_SIZE)
+					bank3_log[BANK3_LOG_SIZE + n5] = last;
+				n5++;
+			}
 		}
 		else if (!(pins & S4_GPIO_MASK) && !watch && (pins & ADDR_GPIO_MASK) < BANK3_LOG_BELOW)
 		{	// bank 3 with RD4 high, read or write: a cartridge's cycle, only
@@ -77,6 +89,7 @@ int __ram_deferred_func(ram_probe_loop)(void) {
 	}
 	RD4_LOW;
 	bank3_log_n = n;
+	bank3_log5_n = n5;
 	return data;
 }
 

@@ -30,17 +30,19 @@ typedef struct {
 	bool rom3;					// a ROM at $8000-$9FFF (a right slot cartridge)
 	bool rd4_ignored;			// the RAM at $8000 is not switched off by RD4 (it must be)
 	bool writes_hidden;			// the cart's pins don't show the 6502's writes (they must, with RD4 high)
+	bool upper_deaf;			// the cart sees no writes at $A000-$BFFF
 } machine_t;
 
 static uint8_t mem[0x10000];
 static uint32_t log_[BANK3_LOG_SIZE + 1], log_n;	// the pass with RD4 high
+static uint32_t log5_[BANK3_LOG_SIZE + 1], log5_n;	// the writes at $A000-$BFFF
 static bool rd4;
 
 static bool has_ram(const machine_t *m, uint16_t a)
 {
 	if (a >= 0x8000 && a < 0xA000)
 		return m->ram3 && (!rd4 || m->rd4_ignored);
-	return a < 0x4000 || (a < 0x6000 ? m->ram2a : a < 0x8000 ? m->ram2b : false);
+	return a < 0x4000 || (a < 0x6000 ? m->ram2a : a < 0x8000 ? m->ram2b : false);	// ($A000 up: the menu's ROM)
 }
 
 static void bus_log(uint16_t a, bool read, uint8_t on_pins)
@@ -67,11 +69,16 @@ static void wr(const machine_t *m, uint16_t a, uint8_t v)
 	if (has_ram(m, a))
 		mem[a] = a >= 0x8000 ? v | m->stuck3 : v;
 	bus_log(a, false, m->writes_hidden ? (uint8_t)~v : v);
+	if (a >= 0xA000 && a < 0xC000 && !m->upper_deaf) {
+		if (log5_n < BANK3_LOG_SIZE)
+			log5_[log5_n] = (a & 0x1FFF) | (uint32_t)v << 13;
+		log5_n++;
+	}
 }
 
 static uint8_t region(const machine_t *m, int r)
 {
-	static const uint8_t base[3] = { 0x40, 0x60, 0x80 }, lo[4] = { 0x00, 0xA5, 0x5A, 0xFF }, hi[4] = { 0x00, 0x0A, 0x13, 0x1B };
+	static const uint8_t base[4] = { 0x40, 0x60, 0x80, 0xA0 }, lo[4] = { 0x00, 0xA5, 0x5A, 0xFF }, hi[4] = { 0x00, 0x0A, 0x13, 0x1B };
 	uint8_t pass = 0;
 	for (int a = 3; a >= 0; a--) {
 		uint16_t addr = (uint16_t)((base[r] | hi[a]) << 8 | lo[a]);
@@ -89,7 +96,7 @@ static uint8_t region(const machine_t *m, int r)
 static bank3_report_t probe(const machine_t *m)
 {
 	uint8_t pass[3], pass_rd4;
-	log_n = 0;
+	log_n = log5_n = 0;
 	for (int i = 0; i < 0x10000; i++)
 		mem[i] = (uint8_t)(i * 7 + 3);
 	rd4 = false;
@@ -98,6 +105,7 @@ static bank3_report_t probe(const machine_t *m)
 	rd4 = true;
 	pass_rd4 = region(m, 2);
 	rd4 = false;
+	region(m, 3);	// the menu's ROM is there: the writes change nothing
 	// the probe changes nothing
 	for (int i = 0; i < 0x10000; i++)
 		if ((has_ram(m, (uint16_t)i) || m->rom3) && !(i >= 0x8000 && m->stuck3))
@@ -105,14 +113,21 @@ static bank3_report_t probe(const machine_t *m)
 	return (bank3_report_t){ pass[0], pass[1], pass[2], m->ramsiz, 0, pass_rd4 };
 }
 
+static const bank3_view_t *upper_view(void)
+{
+	static bank3_view_t v;
+	bank3_view_from_log(log5_, log5_n, &v);
+	return &v;
+}
+
 static bank3_verdict_t run(const machine_t *m, char *text)
 {
 	bank3_report_t r = probe(m);
 	bank3_view_t high;
 	bank3_view_from_log(log_, log_n, &high);
-	bank3_verdict_t verdict = bank3_decide(&r, &high);
+	bank3_verdict_t verdict = bank3_decide(&r, &high, upper_view());
 	if (text)
-		bank3_text(text, &r, &high, verdict, false, false);
+		bank3_text(text, &r, &high, upper_view(), verdict, false, false);
 	return verdict;
 }
 
@@ -124,27 +139,27 @@ int main(void)
 	machine_t m32 = { .ram2a = true, .ram2b = true, .ramsiz = 0x80 };
 	CHECK(run(&m32, text) == BANK3_FREE);
 	CHECK(log_n == BANK3_PROBE_EVENTS && log_n == 60);
-	CHECK(strcmp(text, "RAM 16+16+0 S80 free d0 W16/20 r0") == 0);
+	CHECK(strcmp(text, "RAM 16+16+0 S80 free d0 W16+16 r0") == 0);
 
 	// 48K: its three cards in. RD4 high switches the card off (d0), and the
 	// cart has the writes (W16)
 	machine_t m48 = { .ram2a = true, .ram2b = true, .ram3 = true, .ramsiz = 0xA0 };
 	CHECK(run(&m48, text) == BANK3_CARD);
-	CHECK(strcmp(text, "RAM 16+16+16 SA0 card d0 W16/20 r0") == 0);
+	CHECK(strcmp(text, "RAM 16+16+16 SA0 card d0 W16+16 r0") == 0);
 	// ... a machine that doesn't switch it off: the line shows it, d16
 	m48.rd4_ignored = true;
 	CHECK(run(&m48, text) == BANK3_CARD);
-	CHECK(strcmp(text, "RAM 16+16+16 SA0 card d16 W16/20 r0") == 0);
+	CHECK(strcmp(text, "RAM 16+16+16 SA0 card d16 W16+16 r0") == 0);
 
 	// 16K: a gap at $4000
 	machine_t m16 = { .ramsiz = 0x40 };
 	CHECK(run(&m16, text) == BANK3_NO_BANK2);
-	CHECK(strcmp(text, "RAM 16+0+0 S40 16K d0 W16/20 r0") == 0);
+	CHECK(strcmp(text, "RAM 16+0+0 S40 16K d0 W16+16 r0") == 0);
 
 	// 24K (an 8K card in the second slot), 16K + a card in the third slot
 	machine_t m24 = { .ram2a = true, .ramsiz = 0x60 };
 	CHECK(run(&m24, text) == BANK3_ODD);
-	CHECK(strcmp(text, "RAM 16+8+0 S60 odd d0 W16/20 r0") == 0);
+	CHECK(strcmp(text, "RAM 16+8+0 S60 odd d0 W16+16 r0") == 0);
 	machine_t m16_3 = { .ram3 = true, .ramsiz = 0x40 };
 	CHECK(run(&m16_3, text) == BANK3_CARD);
 
@@ -152,7 +167,7 @@ int main(void)
 	machine_t os = m32;
 	os.ramsiz = 0xA0;
 	CHECK(run(&os, text) == BANK3_ODD);
-	CHECK(strcmp(text, "RAM 16+16+0 SA0 odd d0 W16/20 r0") == 0);
+	CHECK(strcmp(text, "RAM 16+16+0 SA0 odd d0 W16+16 r0") == 0);
 	os.ramsiz = 0x40;
 	CHECK(run(&os, NULL) == BANK3_ODD);
 	// a bad card in bank 3 (a bit stuck): some compares pass
@@ -164,15 +179,20 @@ int main(void)
 		bank3_view_t high;
 		bank3_view_from_log(log_, log_n, &high);
 		r.pass3_rd4 = 1;
-		CHECK(bank3_decide(&r, &high) == BANK3_ODD);
-		bank3_text(text, &r, &high, BANK3_ODD, false, false);
-		CHECK(strcmp(text, "RAM 16+16+0 S80 odd d1 W16/20 r0") == 0);
+		CHECK(bank3_decide(&r, &high, upper_view()) == BANK3_ODD);
+		bank3_text(text, &r, &high, upper_view(), BANK3_ODD, false, false);
+		CHECK(strcmp(text, "RAM 16+16+0 S80 odd d1 W16+16 r0") == 0);
 	}
 	// the cart doesn't get the 6502's writes with RD4 high (it must: W16)
 	machine_t deaf = m32;
 	deaf.writes_hidden = true;
 	CHECK(run(&deaf, text) == BANK3_ODD);
-	CHECK(strcmp(text, "RAM 16+16+0 S80 odd d0 W0/20 r0") == 0);
+	CHECK(strcmp(text, "RAM 16+16+0 S80 odd d0 W0+16 r0") == 0);
+	// ... or not its writes at $A000-$BFFF
+	deaf = m32;
+	deaf.upper_deaf = true;
+	CHECK(run(&deaf, text) == BANK3_ODD);
+	CHECK(strcmp(text, "RAM 16+16+0 S80 odd d0 W16+0! r0") == 0);
 	// ... or not all of the pass: nothing logged, a cycle missed, one too
 	// many, the pass without the reads before its writes (40 cycles), a
 	// write latched wrong, an address wrong, the log overrun. "!" in the line
@@ -182,26 +202,26 @@ int main(void)
 		bank3_view_from_log(log_, log_n, &v);
 		CHECK(bank3_view_whole(&v));
 		bank3_view_from_log(log_, 0, &v);
-		CHECK(bank3_decide(&r, &v) == BANK3_ODD);
-		bank3_text(text, &r, &v, BANK3_ODD, false, false);
-		CHECK(strcmp(text, "RAM 16+16+0 S80 odd d0 W0/0! r0") == 0);
+		CHECK(bank3_decide(&r, &v, upper_view()) == BANK3_ODD);
+		bank3_text(text, &r, &v, upper_view(), BANK3_ODD, false, false);
+		CHECK(strcmp(text, "RAM 16+16+0 S80 odd d0 W0+16! r0") == 0);
 		bank3_view_from_log(log_, log_n - 1, &v);
-		CHECK(bank3_decide(&r, &v) == BANK3_ODD);
+		CHECK(bank3_decide(&r, &v, upper_view()) == BANK3_ODD);
 		log_[log_n] = log_[log_n - 1];
 		bank3_view_from_log(log_, log_n + 1, &v);
-		CHECK(bank3_decide(&r, &v) == BANK3_ODD);
+		CHECK(bank3_decide(&r, &v, upper_view()) == BANK3_ODD);
 		bank3_view_from_log(log_, 40, &v);
-		CHECK(bank3_decide(&r, &v) == BANK3_ODD);
+		CHECK(bank3_decide(&r, &v, upper_view()) == BANK3_ODD);
 		bank3_view_from_log(log_, 5000, &v);
-		CHECK(bank3_decide(&r, &v) == BANK3_ODD);
+		CHECK(bank3_decide(&r, &v, upper_view()) == BANK3_ODD);
 		log_[2] ^= 1u << 13;	// the first pattern write's bit 0 (the log: R, R W R, ...)
 		bank3_view_from_log(log_, log_n, &v);
 		CHECK(v.w_ok == 15 && v.w_bad == 1);
-		CHECK(bank3_decide(&r, &v) == BANK3_ODD);
+		CHECK(bank3_decide(&r, &v, upper_view()) == BANK3_ODD);
 		probe(&m32);
 		log_[2] ^= 1;			// ... its address
 		bank3_view_from_log(log_, log_n, &v);
-		CHECK(bank3_decide(&r, &v) == BANK3_ODD);
+		CHECK(bank3_decide(&r, &v, upper_view()) == BANK3_ODD);
 	}
 
 	// What the verdict can't see: a cartridge in the 800's right slot, a ROM
@@ -216,8 +236,8 @@ int main(void)
 		bank3_report_t r = probe(&rom);
 		bank3_view_t high;
 		bank3_view_from_log(log_, log_n, &high);
-		bank3_text(text, &r, &high, BANK3_ROM, false, true);
-		CHECK(strcmp(text, "RAM 16+16+0 S80 right d0 W16/20 r1") == 0);
+		bank3_text(text, &r, &high, upper_view(), BANK3_ROM, false, true);
+		CHECK(strcmp(text, "RAM 16+16+0 S80 right d0 W16+16 r1") == 0);
 		CHECK(strcmp(bank3_switch_text(BANK3_ROM, false, false), "48K: no, right slot cartridge") == 0);
 	}
 
@@ -227,8 +247,8 @@ int main(void)
 		bank3_report_t r = probe(&m32);
 		bank3_view_t high;
 		bank3_view_from_log(log_, log_n, &high);
-		bank3_text(text, &r, &high, BANK3_FREE, true, false);
-		CHECK(strcmp(text, "RAM 16+16+0 S80 ON d0 W16/20 r0") == 0);
+		bank3_text(text, &r, &high, upper_view(), BANK3_FREE, true, false);
+		CHECK(strcmp(text, "RAM 16+16+0 S80 ON d0 W16+16 r0") == 0);
 		CHECK(strcmp(bank3_switch_text(BANK3_FREE, true, false), "48K: ON  cart RAM at $8000-$BFFF") == 0);
 		CHECK(strcmp(bank3_switch_text(BANK3_FREE, false, false), "48K: off") == 0);
 		CHECK(strcmp(bank3_switch_text(BANK3_FREE, false, true), "48K: no, bus rescanned: power off/on") == 0);
@@ -244,7 +264,7 @@ int main(void)
 	{
 		bank3_report_t r = { 9, 9, 9, 0xFF, 4, 16 };
 		bank3_view_t v = { 0xFFFF, 64, 64, 64, 64, 64, 64 };
-		bank3_text(text, &r, &v, BANK3_NOT_800, false, true);
+		bank3_text(text, &r, &v, upper_view(), BANK3_NOT_800, false, true);
 		CHECK(strlen(text) <= 40);
 	}
 

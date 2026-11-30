@@ -91,6 +91,9 @@ run "$NEW" ras expect-fail "$NEWMAP" ramprobe=rom rightslot want=48 reset=por
 # pattern writes right (W16/20, in every line above). A control: the writes
 # not on its pins (as the user's 800 shows them with RD4 low) must fail
 run "$NEW" ras expect-fail "$NEWMAP" ramprobe=32 hidew reset=por
+# ... and the same for the writes at $A000-$BFFF ("+16/20"; the cart must not
+# drive one of them, as the menu's own loop would): hidden, not "free"
+run "$NEW" ras expect-fail "$NEWMAP" ramprobe=32 hidew5 reset=por
 # the probe as a real 6502 doesn't run it, without the read before each
 # write (40 cycles in bank 3, not 60): the log isn't whole, the verdict "odd"
 run "$NEW" ras expect-pass "$NEWMAP" ramprobe=32 nodummy reset=por

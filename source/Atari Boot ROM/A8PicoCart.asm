@@ -1506,6 +1506,11 @@ row6	mva #6 text_out_y
 	sta $D51E
 	lda text_out_len
 	sta $D517
+; ... and the same writes at $A000-$BFFF, where this ROM is (RD5 is high, as
+; always in the menu): they change nothing, and the cartridge, which doesn't
+; drive a write while the probe runs, logs them as it would latch them
+	ldx #3
+	jsr region
 	lda RAMSIZ
 	sta $D513
 	lda #$40		; the OS's VBI back on
@@ -1563,7 +1568,7 @@ pat	lda probe_pat,x
 	bpl addr
 	rts
 probe_base
-	.byte $40, $60, $80
+	.byte $40, $60, $80, $A0
 probe_lo
 	.byte $00, $A5, $5A, $FF
 probe_hi

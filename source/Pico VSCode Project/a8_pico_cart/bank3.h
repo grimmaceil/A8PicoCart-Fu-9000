@@ -154,14 +154,23 @@ static inline bool bank3_view_whole(const bank3_view_t *v)
 // A cartridge in the 800's right slot looks the same as an empty bank to
 // all of this (a ROM at $8000-$9FFF: RAMSIZ $80, no compare passes): the
 // right slot must be empty, by rule. high: the RD4 pass's log
-static inline bank3_verdict_t bank3_decide(const bank3_report_t *r, const bank3_view_t *high)
+// upper: the probe's writes at $A000-$BFFF as the cart logged them (writes
+// only): the same 16 patterns right, of 20 writes. RD5 is to that half what
+// RD4 is to the lower one
+static inline bool bank3_upper_whole(const bank3_view_t *v)
+{
+	return v->writes == BANK3_PROBE_WRITES && v->events == BANK3_PROBE_WRITES && v->addrs == BANK3_PROBE_ADDRS
+		&& v->w_ok == BANK3_PROBE_PASSES && v->w_bad == 0;
+}
+
+static inline bank3_verdict_t bank3_decide(const bank3_report_t *r, const bank3_view_t *high, const bank3_view_t *upper)
 {
 	if (r->pass3 == BANK3_PROBE_PASSES)
 		return BANK3_CARD;
 	if (r->pass3 == 0 && r->pass2a == 0 && r->pass2b == 0 && r->ramsiz <= 0x40)
 		return BANK3_NO_BANK2;
 	if (r->pass3 == 0 && r->pass2a == BANK3_PROBE_PASSES && r->pass2b == BANK3_PROBE_PASSES && r->ramsiz == 0x80
-		&& r->pass3_rd4 == 0 && bank3_view_whole(high))
+		&& r->pass3_rd4 == 0 && bank3_view_whole(high) && bank3_upper_whole(upper))
 		return BANK3_FREE;
 	return BANK3_ODD;
 }
@@ -180,7 +189,7 @@ static inline const char *bank3_verdict_name(bank3_verdict_t verdict)
 }
 
 // The diagnostics' RAM line, at most 40 characters and a 0:
-//   RAM 16+16+0 S80 free d0 W16/20
+//   RAM 16+16+0 S80 free d0 W16+16 r0
 // the three banks as the 6502's probe found them (16, 8 = only the first
 // half, 0, ? = some compares passed), S = the OS's RAMSIZ, the verdict ("ON"
 // with the switch on), d = bank 3's compares passed with RD4 held high (0:
@@ -190,16 +199,20 @@ static inline const char *bank3_verdict_name(bank3_verdict_t verdict)
 // its start, before driving it (1: a right slot cartridge; the verdict is
 // then "right"). Anything but S80, 16+16+0, d0, W16/20 and r0 is not
 // "free", and the line shows which
-static inline void bank3_text(char out[41], const bank3_report_t *r, const bank3_view_t *high, bank3_verdict_t verdict, bool on, bool right)
+// W16+16: the pattern writes latched right at $8000 (RD4 high) and at $A000
+// (RD5 high), 16 each; "!" after them: the cart didn't see the RD4 pass's 60
+// cycles and 20 writes, or the 20 writes at $A000
+static inline void bank3_text(char out[41], const bank3_report_t *r, const bank3_view_t *high, const bank3_view_t *upper,
+	bank3_verdict_t verdict, bool on, bool right)
 {
 	const char *b2 = r->pass2a == BANK3_PROBE_PASSES && r->pass2b == BANK3_PROBE_PASSES ? "16"
 		: r->pass2a == BANK3_PROBE_PASSES && r->pass2b == 0 ? "8"
 		: r->pass2a == 0 && r->pass2b == 0 ? "0" : "?";
 	const char *b3 = r->pass3 == BANK3_PROBE_PASSES ? "16" : r->pass3 == 0 ? "0" : "?";
 	char line[96];
-	snprintf(line, sizeof line, "RAM 16+%s+%s S%02X %s d%u W%u/%u%s r%u", b2, b3, r->ramsiz,
-		on ? "ON" : bank3_verdict_name(verdict), r->pass3_rd4, high->w_ok, high->writes,
-		high->events == BANK3_PROBE_EVENTS ? "" : "!", right);
+	snprintf(line, sizeof line, "RAM 16+%s+%s S%02X %s d%u W%u+%u%s r%u", b2, b3, r->ramsiz,
+		on ? "ON" : bank3_verdict_name(verdict), r->pass3_rd4, high->w_ok, upper->w_ok,
+		high->events == BANK3_PROBE_EVENTS && high->writes == BANK3_PROBE_WRITES && upper->writes == BANK3_PROBE_WRITES ? "" : "!", right);
 	line[40] = 0;
 	strcpy(out, line);
 }

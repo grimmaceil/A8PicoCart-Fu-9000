@@ -1184,6 +1184,7 @@ static unsigned int bank3_image_size(int cartType)
 // (below 64K), no RAM of its own
 #define bank3_log	((uint32_t *)&cart_ram[0x10000])
 uint32_t bank3_log_n;	// S4 cycles seen (all of them: the log keeps the first BANK3_LOG_SIZE)
+uint32_t bank3_log5_n;	// ... and the writes at $A000-$BFFF, in the log's second BANK3_LOG_SIZE words
 
 // (the bank 3 commands are functions of their own, in flash: the command loop
 // is in RAM, which is nearly full, and the menu waits for these anyway)
@@ -1221,7 +1222,9 @@ static void __attribute__((noinline)) bank3_cmd_report(bool probed)
 		// the log is of the probe's pass with RD4 high
 		bank3_view_t high;
 		bank3_view_from_log(bank3_log, bank3_log_n, &high);
-		bank3_verdict = bank3_decide(&report, &high);
+		bank3_view_t upper;
+		bank3_view_from_log(bank3_log + BANK3_LOG_SIZE, bank3_log5_n, &upper);
+		bank3_verdict = bank3_decide(&report, &high, &upper);
 		// a cartridge in the right slot (RD4 read high at the Pico's start):
 		// to the probe its ROM is an empty bank. Never "free"
 		if (right_slot_seen && bank3_verdict == BANK3_FREE)
@@ -1230,7 +1233,7 @@ static void __attribute__((noinline)) bank3_cmd_report(bool probed)
 		// itself unless K has switched it off or the bus was scanned again
 		if (bank3_verdict == BANK3_FREE && BANK3_AUTO && !BANK3_DETECT_ONLY && !bank3_user_off && !bank3_rescanned())
 			bank3_wanted = true;
-		bank3_text(text, &report, &high, bank3_verdict, bank3_wanted, right_slot_seen);
+		bank3_text(text, &report, &high, &upper, bank3_verdict, bank3_wanted, right_slot_seen);
 	}
 	cart_d5xx[0x01] = bank3_verdict;
 	memset(&cart_d5xx[0x02], 0, 40);
