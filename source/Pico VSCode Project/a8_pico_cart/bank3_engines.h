@@ -202,8 +202,25 @@ int __ram_deferred_func(bank3_selftest_loop)(void) {
  * registers, the data port), with the RAM at $8000-$9FFF, and at
  * $A000-$BFFF the boot ROM (or BASIC) while AW_SHOW says so, the RAM
  * otherwise. RD5 stays high when the ROM is hidden.
+ *
+ * Compiled at -O1, not the build's -O3 (the only loop that is). At -O3
+ * this loop, which has more to keep than the registers hold, came out
+ * with pin S's fall read from SysTick 5-7 instructions after it was seen,
+ * the trap's pointers on the stack, and the AW_GO write's work (the
+ * pointers, dmb, atr_go_seq, sev) running past the next cycle's sample
+ * point: the trap's opcode fetch right after `sta AW_GO`, once per SIO
+ * command, had its byte on the bus ~70ns before PHI2 fell at the user's
+ * 800's sample point (the bus simulation, td=148 delay=53), the 6502's
+ * limit there, and disks with many SIO commands crashed (Alice in
+ * Wonderland on load; the memory test booted 58 sectors and survived).
+ * At -O1 the fall is read at once after each wait, and in the simulation
+ * the trap's reads are on the bus 85ns or more before PHI2 falls for
+ * sample delays up to 60 (that one at 93ns), the RAM's reads after
+ * another cycle 30-40ns earlier than at -O3, reads back to back within a
+ * Pico cycle of where they were. The write latch (one poll before pin S
+ * falls) is up to two Pico cycles nearer the fall for the RAM's writes.
  */
-void __ram_deferred_func(emulate_atr400_b3)(void) {
+void __attribute__((optimize("O1"))) __ram_deferred_func(emulate_atr400_b3)(void) {
 	RD4_HIGH;
 	RD5_HIGH;
 	uint8_t *const ram = bank3_mem;
