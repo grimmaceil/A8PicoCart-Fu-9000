@@ -125,6 +125,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mkatrtest  # noqa: E402
 import resetbutton  # noqa: E402
+import reader  # noqa: E402
 import run_altirra  # noqa: E402
 
 MADS = os.environ.get('MADS', 'mads')	# MADS 2.1.9: on PATH, or set MADS
@@ -1518,6 +1519,8 @@ def main():
             fails += bool(p)
     # the cart's reset button (resetbutton.py)
     fails += resetbutton.run_cases(MADS, a.rom, rom_labels(a.rom), oses, out, a.only)
+    # the text reader (reader.py)
+    fails += reader.run_cases(a.rom, rom_labels(a.rom), oses, out, disks['sd'], menu_names, a.only)
     print('runs in', out)
     print('%d failure(s)' % fails)
     return 1 if fails else 0

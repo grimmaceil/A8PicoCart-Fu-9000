@@ -177,6 +177,17 @@ done
 echo "### control: the XL/XE (= upstream) loop on a 400/800 bus must fail"
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_XEGS_32k:0 fn=emulate_XEGS_32k
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_atr400 fn=emulate_atr400
+echo "### the text reader's bus loop (emulate_reader, core 1's while a text file is open), also at the timing margins"
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_reader
+run "$NEW" xl expect-pass "$NEWMAP" engine=emulate_reader
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_reader td=70
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_reader td=130
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_reader period="$PAL"
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_reader tads=200
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_reader cctl=120
+run "$NEW" xl expect-pass "$NEWMAP" engine=emulate_reader period="$PAL"
+echo "### control: its XL/XE loop on a 400/800 bus must fail"
+run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_reader fn=emulate_reader
 echo "### 400/800 ATR mode bus loop at the timing margins"
 run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_atr400 td=70
 run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_atr400 td=130

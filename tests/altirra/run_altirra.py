@@ -136,8 +136,10 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
                 wprot=False, wprot2=False, banner_at=-1,
                 remember=False, pending=0, pdrives=0, xexsize=256,
                 cart=False, xex=False, sled=True, ras=True, hold_ms=250, boot_ms=20, printer=True,
-                prn_gap_ms=10000):
-    """prn_gap_ms: the pause without printer output after which a record starts
+                prn_gap_ms=10000, txt_lines=0):
+    """txt_lines: the rows of the text reader's file (text.bin; 0: the menu
+    has no text file).
+    prn_gap_ms: the pause without printer output after which a record starts
     a new print file (the firmware's is 10 s).
     want: the BASIC switch is on at the start (the menu's OPTION toggle).
     printer: the printer switch is on at the start (key P; off, P: isn't the
@@ -176,7 +178,8 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'REM': int(remember), 'PEND': int(pending), 'PDRIVES': int(pdrives), 'XEXSIZE': int(xexsize),
             'CART': int(cart), 'XEX': int(xex), 'SLED': int(sled),
             'RAS': int(ras), 'HOLD': cycles(hold_ms), 'BOOTC': cycles(boot_ms), 'PRN': int(printer),
-            'PRNGAP': cycles(prn_gap_ms), 'CYCLES_MS': cycles(1)}
+            'PRNGAP': cycles(prn_gap_ms), 'CYCLES_MS': cycles(1),
+            'TXT': int(txt_lines > 0), 'TXTLINES': max(txt_lines, 23), 'TXTSIZE': max(txt_lines, 23) * 40}
     for i, v in enumerate(percom(nsec, secsize)):
         subs['PC%d' % i] = v
     for i, v in enumerate(percom(nsec2, secsize2)):
@@ -210,9 +213,12 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         hardware='800', basic=False, done_cond=None, basic_rom=None, corrupt=0, wcorrupt=0, csec=0,
         atr2=None, swap_at_start=False, basic_want=False, remember=False, pending=0, pdrives=0,
         game_rom=None, xex=None, cart_runs=False, xex_in_menu=False, sled=True,
-        hold_ms=250, boot_ms=20, printer_on=True, prn_gap_ms=10000):
+        hold_ms=250, boot_ms=20, printer_on=True, prn_gap_ms=10000, text=None):
     """printer_on: the cart's printer switch at the start; prn_gap_ms: the
-    pause that starts a new print file (see make_device).
+    pause that starts a new print file (see make_device). text: the menu's
+    first file is a text file for the reader: (rows, status), each 40 bytes
+    of screen codes a row, 23 rows or more: the text's rows, and for each
+    of them the status row when it is the page's top row.
     atr2: a second image, D2: (two drives; without it the model has one and
     D2: goes to the real SIO bus). swap_at_start: see make_device. basic_want:
     the cart's BASIC switch is on at the start (basic: Altirra's own BASIC
@@ -258,6 +264,11 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
     xexdata += bytes(-len(xexdata) % 256)
     assert len(xexdata) <= 512 * 256, 'XEX file too long for the loader\'s 512 pages'
     open(os.path.join(d, 'xex.bin'), 'wb').write(xexdata)
+    # the text reader's file, as the model shows it (its segments need the files)
+    rows, stat = text or (bytes(23 * 40), bytes(23 * 40))
+    assert len(rows) == len(stat) and len(rows) % 40 == 0 and len(rows) >= 23 * 40, 'text: whole rows, 23 or more'
+    open(os.path.join(d, 'text.bin'), 'wb').write(rows)
+    open(os.path.join(d, 'textstat.bin'), 'wb').write(stat)
     disksize, secsize, nsec = geometry(atr)
     make_device(os.path.join(d, 'a8pc.atdevice'), disksize, secsize, nsec, busy, wbusy, menu,
                 basic_rom is not None, corrupt, wcorrupt, csec, geometry(atr2) if atr2 else None,
@@ -265,7 +276,8 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
                 wprot2=bool(atr2) and write_protected(atr2), banner_at=banner_offset(rom),
                 remember=remember, pending=pending, pdrives=pdrives, xexsize=len(xexdata),
                 cart=cart_runs, xex=xex_in_menu, sled=sled, ras=ostype != 'xl',
-                hold_ms=hold_ms, boot_ms=boot_ms, printer=printer_on, prn_gap_ms=prn_gap_ms)
+                hold_ms=hold_ms, boot_ms=boot_ms, printer=printer_on, prn_gap_ms=prn_gap_ms,
+                txt_lines=len(rows) // 40 if text else 0)
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA
@@ -399,7 +411,10 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         'button': reports['A8PC_BUTTON'],	# the reset button: 1 down, 2 the sled served, 3 the menu (no sled), 4 the menu after the sled
         'missed': sum(line.strip() == 'A8PC_REAL_SIO_D1' for line in txt.splitlines()),	# D1: commands that went to the real SIO bus
         'real_p': sum(line.strip() == 'A8PC_REAL_SIO_P' for line in txt.splitlines()),	# P: commands that did (OS rev. A and B)
-        'off': reports['A8PC_OFF'],	# the cartridge switched itself off (X=Boot)
+        'off': reports['A8PC_OFF'],
+        # the text reader: opened; the bytes written to $D5E0; the commands that ended it; moves with no file open
+        'rd_open': reports['A8PC_RDOPEN'], 'rd_moves': reports['A8PC_RDMOVE'], 'rd_close': reports['A8PC_RDCLOSE'],
+        'rd_stray': reports['A8PC_RDSTRAY'],	# the cartridge switched itself off (X=Boot)
     }
     return out
 
@@ -423,7 +438,7 @@ def parse_trace(txt):
 
 
 REPORTS = ('A8PC_ATRMODE', 'A8PC_PRN', 'A8PC_PRNFILE', 'A8PC_PRNGAP', 'A8PC_SWAP', 'A8PC_FLIP', 'A8PC_RETRY', 'A8PC_RESEND', 'A8PC_CART', 'A8PC_XEX',
-           'A8PC_BUTTON', 'A8PC_OFF')
+           'A8PC_BUTTON', 'A8PC_OFF', 'A8PC_RDOPEN', 'A8PC_RDMOVE', 'A8PC_RDCLOSE', 'A8PC_RDSTRAY')
 
 
 def parse_reports(txt):
