@@ -196,7 +196,7 @@ typedef struct {
 	uint32_t magic;
 	uint32_t car_type;
 	uint32_t stale;		// bytes read and dropped: the address or a select changed during the read
-	uint32_t retry;		// reads started again before the load: the address wasn't settled
+	uint32_t retry;		// bytes driven after their read was started again (its first sample wasn't settled): each came up to ~60ns later
 	uint32_t late;		// bytes driven with PHI2 high that found it low 5 cycles later: on the bus ~20ns or less before PHI2 fell
 	uint32_t tight;		// ... at one of the two polls after that: ~55 or ~90ns or less
 	uint32_t switches;	// $D5xx accesses that set the bank or switched the cart off

@@ -217,11 +217,12 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t)
 // Registers: r4 SIO, r5 D0-D7's mask, r6 the table, r7 what a read's
 // samples are compared in (A0-A12, R/W, S4, S5), r8 the bank's base (r9: the
 // MegaCart's second 8K), r10 RD4/RD5 as they are (GPIO_OUT's other bits
-// while a byte is driven). The counters are in RAM (bigcart_stats), each
-// counted where it happens (BC_STAT), so a crash loses none: after the byte
-// is driven (missed, late, tight), or where the read is lost or starts again
-// anyway (stale, retry); nothing is counted between sample 1 and the drive
-// of a read that goes through.
+// while a byte is driven), lr the sample a retry took up (for "retried").
+// The counters are in RAM (bigcart_stats), each counted where it happens
+// (BC_STAT), so a crash loses none: after the byte is driven (missed, late,
+// tight, retried), or where the read is lost (stale); nothing is counted
+// between sample 1 and the drive of a read that goes through, nor on the
+// way back from a sample 2 that differed.
 // GPIO_IN's bits: A0-A12 0-12, D0-D7 13-20, CCTL 21, PHI2 22, R/W 23, S4 24,
 // S5 25; RD4 26 and RD5 27 are outputs.
 _Static_assert(BIGCART_CAR_HEADER == 16 && BIGCART_SECTOR == 512, "the engines have these in their code");
@@ -292,6 +293,10 @@ __asm__(
 "	BC_POLL	5f\n"						// PHI2 low already: late
 "	BC_POLL	6f\n"						// ... 9 or 18 cycles on: tight
 "	BC_POLL	6f\n"
+"10:	mov	r1, lr\n"						// was this read started again? (lr: the sample its retry took up)
+"	eors	r1, r0\n"
+"	tst	r1, r7\n"
+"	beq	11f\n"
 "7:	ldr	r1, [r4, #4]\n"					// hold
 "	eors	r1, r0\n"
 "	tst	r1, r7\n"
@@ -300,12 +305,21 @@ __asm__(
 "	ldr	r0, [r4, #4]\n"					// the next read's sample 1, if the cart is selected again (sample 2 tells whether it had settled)
 "	b	\\chk\n"
 "2:	BC_STAT	28\n"						// missed: PHI2 fell during the read
-"	b	7b\n"
+"	b	10b\n"
 "5:	BC_STAT	16\n"						// late
-"	b	7b\n"
+"	b	10b\n"
 "6:	BC_STAT	20\n"						// tight
+"	b	10b\n"
+"11:	BC_STAT	12\n"						// retried: a read that went through after its first sample was turned away
+"	movs	r1, #0\n"
+"	mov	lr, r1\n"
 "	b	7b\n"
-"8:	BC_STAT	12\n"						// retry: not settled before the load
+// not settled before the load: sample 2 is looked at as a new sample 1.
+// Nothing is counted here (on a real 800XL S5 is low for a moment at many
+// address changes, and after every read: tens of thousands a second, and a
+// count here cost the read that follows 32 ns); lr keeps the sample, and a
+// read that then goes through with that address is counted after its drive
+"8:	mov	lr, r3\n"
 "	movs	r0, r3\n"
 "	b	\\chk\n"
 "9:	BC_STAT	8\n"						// stale: dropped
@@ -321,6 +335,8 @@ __asm__(
 "	movs	r5, #0xff\n"
 "	lsls	r5, r5, #13\n"				// D0-D7
 "	ldr	r7, =0x03801fff\n"				// A0-A12, R/W, S4, S5
+"	movs	r0, #0\n"
+"	mov	lr, r0\n"						// no retried sample yet (no read's sample is 0: R/W is high)
 "	.endm\n"
 
 // ---- Atarimax 1 MB (CAR 42, 75): 8K banks at $A000-$BFFF (S5), any
