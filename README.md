@@ -117,6 +117,7 @@ This page contains everything you need to build the project - firmware to flash 
 If you build an A8PicoCart consider donating to help fund this and my future projects:
 
 <a href="https://www.paypal.com/donate/?hosted_button_id=L92YLK2PJH4Z2" target="_blank"><img src="./images/githubbutton_pp.svg" height="30px"/></a>
+(Robin Edwards' own donation link, from his original A8PicoCart README: it goes to him, for the A8PicoCart hardware and original firmware.)
 
 <img src="./images/800xl.jpg" alt="Cased A8PicoCart in a 800xl" width="600">
 <img src="./images/menu.jpg" alt="A8PicoCart Menu" width="600">
