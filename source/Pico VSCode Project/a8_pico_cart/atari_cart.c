@@ -237,6 +237,7 @@ int boot_rom_atr_mode;
 #define CART_TYPE_2K				31  // 2k
 #define CART_TYPE_PHOENIX_8K		32	// 8k
 #define CART_TYPE_BLIZZARD_4K		33	// 4k
+#define CART_TYPE_BIG				34	// over 128k: served from flash (bigcart.h)
 #define CART_TYPE_VIDEO				252	// an .A8V opened for the video player
 #define CART_TYPE_ATR_400			253	// ATR mounted for the 400/800 ATR mode
 #define CART_TYPE_ATR				254
@@ -921,8 +922,12 @@ int load_file(char *filename) {
 			// its reads on S5, which a 400/800 decodes otherwise
 			if (ras_mode)
 				strcpy(errorBuf, BIGCART_MSG_XL_ONLY);
-			else if (bigcart_load(&fil, bigcart_find(car_type)))
-				strcpy(errorBuf, BIGCART_MSG_NO_ENGINE);	// (checked; the engine is the next step)
+			else if (bigcart_load(&fil, bigcart_find(car_type))) {
+				if (bigcart_engine(bigcart_find(car_type)))
+					cart_type = CART_TYPE_BIG;
+				else
+					strcpy(errorBuf, BIGCART_MSG_NO_ENGINE);	// (checked; its engine isn't built yet)
+			}
 			goto closefile;
 		}
 		else {
@@ -1265,6 +1270,7 @@ void emulate_cartridge(int cartType) {
 	else if (cartType == CART_TYPE_PHOENIX_8K) CALL_ENGINE(emulate_phoenix_8k);
 	else if (cartType == CART_TYPE_BLIZZARD_4K) CALL_ENGINE(emulate_phoenix_8k);
 	else if (cartType == CART_TYPE_XEX) CALL_ENGINE(feed_XEX_loader);
+	else if (cartType == CART_TYPE_BIG) bigcart_run();	// (XL/XE only: load_file)
 	else
 	{	// no cartridge (cartType = 0)
 		RD4_LOW;
@@ -2171,6 +2177,10 @@ void __not_in_flash_func(atari_cart_main)()
 	// after the RUN pin, the cart's reset button, or a watchdog reboot)
 	bool button = !wd_reboot && atari_cart_button_reset();
 	bool power_on = !wd_reboot && !button;
+	// a big cart's counters are for the menu after the cart's button; what
+	// RAM kept through a quick power-off is nobody's
+	if (power_on)
+		bigcart_stats.magic = 0;
 
 	// XL/XE PHI2 or 400/800 RASTIME on cartridge pin S?
 	measure_bus_timing(power_on ? MEASURE_SETTLE_MS : 0);
@@ -2541,8 +2551,17 @@ void __not_in_flash_func(atari_cart_main)()
 				cmd_done();
 				set_ras_delay(bus_scan());
 			}
-			else
-				memcpy(&cart_d5xx[SCAN_MAP], "XL/XE: PHI2 timing, no scan", 27);
+			else {
+				// ... or, after a big cart and the cart's button, that cart's
+				// counters (bigcart.h): stale and retried reads, late and
+				// tight ones, $D5xx accesses
+				char line[41];
+				size_t n = bigcart_stats_text(&bigcart_stats, line, sizeof line);
+				if (n)
+					memcpy(&cart_d5xx[SCAN_MAP], line, n);
+				else
+					memcpy(&cart_d5xx[SCAN_MAP], "XL/XE: PHI2 timing, no scan", 27);
+			}
 			cart_d5xx[SCAN_DONE] = 0xA5;
 		}
 		// RESET FLASH FS (when boot with joystick 0 fire pressed)

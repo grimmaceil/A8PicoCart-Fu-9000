@@ -8,12 +8,14 @@
  * at clk_sys/2 (125 MHz, ABOVE the Boya chip's rated 108/120 MHz: the
  * user's choice, only while a big cart runs or is checked), as the engine
  * will read it, and its sums compared with the file's as FatFs reads it at
- * the normal setup.
+ * the normal setup. bigcart_run (at ACTIVATE_CART) sets the flash to that
+ * clock for good and enters the engine.
  *
  * The functions named bc_* run with the SSI off its normal setup: RAM only,
  * no call or literal into flash (tests/ram_only.sh checks the build).
  */
 
+#include <stddef.h>
 #include <string.h>
 #include "pico/stdlib.h"
 #include "pico/bootrom.h"
@@ -49,6 +51,10 @@ typedef struct {
 static bc_env_t bc_env;
 
 static const bigcart_type_t *bc_type;	// the cart bigcart_load checked last, or NULL
+
+// the engine's counters: in RAM that start-up leaves alone, for the menu
+// after the cart's button (atari_cart.c shows them with the bus timing scan's map)
+bigcart_stats_t __uninitialized_ram(bigcart_stats);
 
 // ---------------------------------------------------------------------------
 // RAM code
@@ -171,4 +177,257 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t)
 	}
 	bc_type = t;
 	return true;
+}
+
+// ---------------------------------------------------------------------------
+// The engines: RAM code, entered once and never left (the cart's button
+// resets the Pico). Hand-written Thumb, so that what runs between the bus
+// samples is these instructions and no others.
+//
+// A read (the design note, "The engine"):
+//   sample 1  the poll that sees the cart selected (S5, or S4, low) with
+//             R/W high, whatever PHI2 does: A0-A12
+//             q = base + A0-A12; tab[q >> 9]
+//   sample 2  just before the load: A0-A12, R/W, S4 or S5 changed: the
+//             address wasn't settled; it becomes sample 1 (retry)
+//             the byte: tab[q >> 9] + q, from a hot sector in RAM or from
+//             the uncached XIP window (the core waits ~53 cycles)
+//   sample 3  changed: the byte is stale and is dropped (stale)
+//             the byte to GPIO_OUT, D0-D7 to outputs
+//   hold      until the address or a select changes. A byte that went out
+//             with PHI2 high (at sample 3) and finds it low at the first
+//             poll after (2 cycles on) is counted late; at the second or
+//             third poll (8 cycles each: 32 and 64 ns on), tight
+// A $D5xx access is taken only from a sample with PHI2 high and CCTL low,
+// confirmed by a second one.
+//
+// Registers: r4 SIO, r5 D0-D7's mask, r6 the table, r7 what a read's
+// samples are compared in (A0-A12, R/W, S4, S5), r8 the bank's base (r9: the
+// MegaCart's second 8K), r10 RD4/RD5 as they are (GPIO_OUT's other bits
+// while a byte is driven), r11 late, r12 tight, lr retry: counters, written
+// to bigcart_stats at each $D5xx access (BC_FLUSH), never on the read path.
+// GPIO_IN's bits: A0-A12 0-12, D0-D7 13-20, CCTL 21, PHI2 22, R/W 23, S4 24,
+// S5 25; RD4 26 and RD5 27 are outputs.
+_Static_assert(BIGCART_CAR_HEADER == 16 && BIGCART_SECTOR == 512, "the engines have these in their code");
+_Static_assert(offsetof(bigcart_stats_t, stale) == 8 && offsetof(bigcart_stats_t, retry) == 12 && offsetof(bigcart_stats_t, late) == 16 &&
+	offsetof(bigcart_stats_t, tight) == 20 && offsetof(bigcart_stats_t, switches) == 24, "the engines have bigcart_stats' offsets in their code");
+
+__asm__(
+"	.syntax	unified\n"
+"	.cpu	cortex-m0plus\n"
+"	.thumb\n"
+
+// \reg += 1, stopping at its top (r1)
+"	.macro	BC_COUNT reg\n"
+"	mov	r1, \\reg\n"
+"	adds	r1, #1\n"
+"	beq	1f\n"
+"	mov	\\reg, r1\n"
+"1:\n"
+"	.endm\n"
+
+// the counters to RAM, and one more $D5xx access counted (r1, r2)
+"	.macro	BC_FLUSH\n"
+"	ldr	r1, =bigcart_stats\n"
+"	mov	r2, lr\n"
+"	str	r2, [r1, #12]\n"
+"	mov	r2, r11\n"
+"	str	r2, [r1, #16]\n"
+"	mov	r2, r12\n"
+"	str	r2, [r1, #20]\n"
+"	ldr	r2, [r1, #24]\n"
+"	adds	r2, #1\n"
+"	beq	1f\n"
+"	str	r2, [r1, #24]\n"
+"1:\n"
+"	.endm\n"
+
+// A poll while a byte is driven, r0 = that read's sample 3. PHI2 was high
+// then and is low now: to \\hit (the byte came too close to PHI2's fall).
+// The address or a select changed: to 3 (the read is over).
+"	.macro	BC_POLL hit\n"
+"	ldr	r1, [r4, #4]\n"
+"	movs	r2, r0\n"
+"	bics	r2, r1\n"
+"	lsls	r2, r2, #9\n"				// N = PHI2 high at sample 3 and low now
+"	bmi	\\hit\n"
+"	eors	r1, r0\n"
+"	tst	r1, r7\n"
+"	bne	3f\n"
+"	.endm\n"
+
+// A read: r0 = sample 1 (the cart selected, R/W high), \\base = the file
+// offset of the 8K at this select. Leaves to \\top (a new poll) or, with a
+// newer sample in r0, to \\chk.
+"	.macro	BC_READ base, top, chk\n"
+"	lsls	r1, r0, #19\n"
+"	lsrs	r1, r1, #19\n"				// A0-A12
+"	add	r1, \\base\n"					// q: the byte's offset in the file
+"	lsrs	r2, r1, #9\n"
+"	lsls	r2, r2, #2\n"
+"	ldr	r2, [r6, r2]\n"					// tab[q >> 9]
+"	ldr	r3, [r4, #4]\n"					// sample 2
+"	eors	r0, r3\n"
+"	tst	r0, r7\n"
+"	bne	8f\n"
+"	ldrb	r2, [r2, r1]\n"				// the byte: RAM, or flash (the core waits)
+"	ldr	r0, [r4, #4]\n"					// sample 3
+"	eors	r3, r0\n"
+"	tst	r3, r7\n"
+"	bne	9f\n"
+"	lsls	r2, r2, #13\n"
+"	add	r2, r10\n"
+"	str	r2, [r4, #0x10]\n"				// GPIO_OUT: the byte, RD4/RD5 as they are
+"	str	r5, [r4, #0x24]\n"				// GPIO_OE_SET: D0-D7 driven
+"	BC_POLL	5f\n"						// PHI2 low already: late
+"	BC_POLL	6f\n"						// ... 8 or 16 cycles on: tight
+"	BC_POLL	6f\n"
+"7:	ldr	r1, [r4, #4]\n"					// hold
+"	eors	r1, r0\n"
+"	tst	r1, r7\n"
+"	beq	7b\n"
+"3:	str	r5, [r4, #0x28]\n"				// GPIO_OE_CLR: D0-D7 inputs
+"	ldr	r0, [r4, #4]\n"					// the next read's sample 1, if the cart is selected again (sample 2 tells whether it had settled)
+"	b	\\chk\n"
+"5:	BC_COUNT r11\n"
+"	b	7b\n"
+"6:	BC_COUNT r12\n"
+"	b	7b\n"
+"8:	BC_COUNT lr\n"						// retry: not settled before the load
+"	movs	r0, r3\n"
+"	b	\\chk\n"
+"9:	ldr	r1, =bigcart_stats\n"			// stale: dropped
+"	ldr	r2, [r1, #8]\n"
+"	adds	r2, #1\n"
+"	beq	4f\n"
+"	str	r2, [r1, #8]\n"
+"4:	b	\\top\n"
+"	.endm\n"
+
+// what every engine starts with
+"	.macro	BC_START\n"
+"	mov	r6, r0\n"
+"	mov	r8, r1\n"
+"	movs	r4, #0xd0\n"
+"	lsls	r4, r4, #24\n"				// SIO
+"	movs	r5, #0xff\n"
+"	lsls	r5, r5, #13\n"				// D0-D7
+"	ldr	r7, =0x03801fff\n"				// A0-A12, R/W, S4, S5
+"	movs	r0, #0\n"
+"	mov	r11, r0\n"
+"	mov	r12, r0\n"
+"	mov	lr, r0\n"
+"	.endm\n"
+
+// ---- Atarimax 1 MB (CAR 42, 75): 8K banks at $A000-$BFFF (S5), any
+// access to $D5xx sets the bank from A0-A6, or with A7 set takes the cart
+// off (RD5 low). void bc_run_s5(const uint32_t *tab, uint32_t base)
+"	.section	.ram_deferred.bc_run_s5, \"ax\", %progbits\n"
+"	.align	2\n"
+"	.global	bc_run_s5\n"
+"	.thumb_func\n"
+"	.type	bc_run_s5, %function\n"
+"bc_run_s5:\n"
+"	BC_START\n"
+"	movs	r0, #1\n"
+"	lsls	r0, r0, #27\n"
+"	mov	r10, r0\n"						// RD5 is high
+"	b	.La_top\n"
+// not selected, PHI2 high: an access to $D5xx?
+".La_cc:\n"
+"	bmi	.La_top\n"						// CCTL high
+"	ldr	r1, [r4, #4]\n"					// a second sample: CCTL, PHI2 and A0-A7 the same
+"	eors	r1, r0\n"
+"	ldr	r2, =0x006000ff\n"
+"	tst	r1, r2\n"
+"	bne	.La_top\n"
+"	b	.La_cctl\n"
+".La_idle:\n"
+"	lsls	r1, r0, #10\n"				// C = PHI2, N = CCTL
+"	bcs	.La_cc\n"
+".La_top:\n"
+"	ldr	r0, [r4, #4]\n"					// GPIO_IN
+".La_chk:\n"
+"	lsls	r1, r0, #7\n"				// C = S5, bit 30 = R/W
+"	bcs	.La_idle\n"
+"	lsls	r1, r1, #2\n"				// C = R/W
+"	bcc	.La_top\n"						// a write to the cart's addresses: nothing
+"	BC_READ	r8, .La_top, .La_chk\n"
+".La_cctl:\n"							// r0: the access, PHI2 still high
+"	BC_FLUSH\n"
+"	uxtb	r1, r0\n"					// A0-A7
+"	cmp	r1, #0x80\n"
+"	bhs	.La_off\n"
+"	lsls	r1, r1, #13\n"				// the bank's 8K
+"	adds	r1, #16\n"					// the CAR header
+"	mov	r8, r1\n"
+"	movs	r1, #1\n"
+"	lsls	r1, r1, #27\n"
+"	str	r1, [r4, #0x14]\n"				// GPIO_OUT_SET: RD5 high
+"	mov	r10, r1\n"
+"1:	ldr	r0, [r4, #4]\n"					// the rest of this cycle
+"	lsls	r1, r0, #10\n"
+"	bcs	1b\n"
+"	b	.La_chk\n"
+".La_off:\n"
+"	movs	r1, #1\n"
+"	lsls	r1, r1, #27\n"
+"	str	r1, [r4, #0x18]\n"				// GPIO_OUT_CLR: RD5 low
+"2:	ldr	r0, [r4, #4]\n"
+"	lsls	r1, r0, #10\n"
+"	bcs	2b\n"
+// the cart is off: S5 is not looked at (a 400/800 pulls it low for any
+// access to $A000-$BFFF), only $D5xx
+".La_off_top:\n"
+"	ldr	r0, [r4, #4]\n"
+"	lsls	r1, r0, #10\n"
+"	bcc	.La_off_top\n"
+"	bmi	.La_off_top\n"
+"	ldr	r1, [r4, #4]\n"
+"	eors	r1, r0\n"
+"	ldr	r2, =0x006000ff\n"
+"	tst	r1, r2\n"
+"	bne	.La_off_top\n"
+"	b	.La_cctl\n"
+"	.pool\n"
+"	.size	bc_run_s5, . - bc_run_s5\n"
+"	.text\n"
+"	.syntax	divided\n"
+);
+
+void bc_run_s5(const uint32_t *tab, uint32_t base);
+
+// The flash to its fast divider, then the engine. RAM code from here on.
+static void BC_RAM(bc_enter)(uint32_t family, const uint32_t *tab, uint32_t base)
+{
+	bc_ssi(BIGCART_FLASH_DIV, BIGCART_RX_DELAY);
+	if (family == BIGCART_S5)
+		bc_run_s5(tab, base);
+	while (1) ;
+}
+
+// ---------------------------------------------------------------------------
+// flash code again
+
+// Is there an engine for this type in the build?
+bool bigcart_engine(const bigcart_type_t *t)
+{
+	return t->family == BIGCART_S5;
+}
+
+// Starts the cart bigcart_load made ready, at ACTIVATE_CART; never returns.
+// Core 1 isn't running: nothing starts it before a cartridge is launched
+// (the ATR mode never comes back, and the video player resets it when it
+// ends). Interrupts off for good.
+void bigcart_run(void)
+{
+	const bigcart_type_t *t = bc_type;
+	if (!t || !bigcart_engine(t))
+		return;
+	save_and_disable_interrupts();
+	bigcart_stats = (bigcart_stats_t){ .magic = BIGCART_STATS_MAGIC, .car_type = t->car_type };
+	gpio_set_dir_in_masked(0x001FE000u);			// D0-D7
+	gpio_put(26, t->family == BIGCART_S4S5);		// RD4: the MegaCart's $8000-$9FFF
+	gpio_put(27, 1);								// RD5
+	bc_enter(t->family, (const uint32_t *)(void *)cart_ram, bigcart_base(t, BIGCART_CAR_HEADER, t->start_bank));
 }

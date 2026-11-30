@@ -175,8 +175,8 @@ typedef struct {
 	uint32_t car_type;
 	uint32_t stale;		// bytes read and dropped: the address or a select changed during the read
 	uint32_t retry;		// reads started again before the load: the address wasn't settled
-	uint32_t late;		// bytes driven with no poll seeing PHI2 high after: on the bus under ~40ns before PHI2 fell
-	uint32_t tight;		// ... with one such poll: under ~80ns
+	uint32_t late;		// bytes driven with PHI2 high that found it low at the next poll: on the bus ~10ns or less before PHI2 fell
+	uint32_t tight;		// ... at one of the two polls after that: ~40 or ~70ns or less
 	uint32_t switches;	// $D5xx accesses that set the bank or switched the cart off
 } bigcart_stats_t;
 
@@ -215,5 +215,8 @@ static inline size_t bigcart_stats_text(const bigcart_stats_t *st, char *out, si
 // type t, in cart_ram. False: errorBuf says why
 bool bigcart_load(FIL *fil, const bigcart_type_t *t);
 #endif
+bool bigcart_engine(const bigcart_type_t *t);	// this build can run that type
+void bigcart_run(void);							// starts the cart bigcart_load made ready; never returns
+extern bigcart_stats_t bigcart_stats;
 
 #endif

@@ -1011,7 +1011,7 @@ if (bigOpt && !engine) {
 	rd(0x02, 3, 'READ_CUR_DIR entries');
 	act(() => { big.normal = { ...ssi }; return ssi.baudr === 4 && ssi.ssienr === 1 ? null : `the menu's flash clock divider is ${ssi.baudr}, want 4`; });
 	add({ addr: 0xd500, region: 'cctl', rw: 0, data: BT.idx });
-	command(0x00, Math.round(BT.size / 1048576 * 700000) + 80000);	// OPEN_ITEM: the table, the hot sectors, the preflight
+	command(0x00, want === 'xlonly' ? 4000 : Math.round(BT.size / 1048576 * 700000) + 80000);	// OPEN_ITEM: the table, the hot sectors, the preflight
 	const msg = { noengine: 'BIGCART_MSG_NO_ENGINE', check: 'BIGCART_MSG_CHECK', xlonly: 'BIGCART_MSG_XL_ONLY' }[want];
 	if (want === 'run') rd(0x01, 1, 'OPEN_ITEM: a cartridge, ready to start');
 	else { rd(0x01, 4, `OPEN_ITEM: an error (${want})`); text(0x02, def(msg) + '\0', 'OPEN_ITEM: message'); }
@@ -1090,8 +1090,10 @@ if (bigOpt && !engine) {
 		add({ addr: 0xa000, region: 's5', rw: 0, data: 0x55, quiet: true });
 		sw(hot[1]);
 		for (let i = 0; i < 6; i++) any(rnd() & 0x1fff);
-		// the address changes while a byte from RAM is driven: the new byte follows
-		for (let i = 0; i < 6; i++) {
+		// the address changes while a byte from RAM is driven: the new byte follows (only on a bus
+		// whose selects follow the address, s5clean: with garbage selects the first
+		// read may start too late for the change to come while it is driven)
+		for (let i = 0; i < 6 && opts.includes('s5clean'); i++) {
 			const o1 = rnd() & 0x1fff, o2 = rnd() & 0x1fff;
 			add({ addr: 0xa000 | o2, region: 's5', rw: 1, pre: { addr: 0xa000 | o1, region: 's5', until: 270 }, expect: img((fam === 's4s5' ? 8192 : 0) + o2), what: `bank ${bank} read $${h4(0xa000 | o2)} after $${h4(0xa000 | o1)} in the same cycle` });
 			ram(0);
@@ -1194,6 +1196,11 @@ const SELECT_MASK = (1 << CCTL) | (1 << S4) | (1 << S5) | (1 << RW);
 // clockstart=ms: pin S held high (Atari clock not running yet) until then;
 // wobble=ms: then that long at 1.6x the bus period (oscillator settling)
 const CLOCK_START = optNum('clockstart', 0) * 1e6, WOBBLE = optNum('wobble', 0) * 1e6;
+// settle=ns: the address (and the selects) keep the last cycle's values until
+// this long before they are valid, and are garbage only for that long (a
+// 6502's address lines change together); without it, garbage from T_AH on
+const SETTLE = optNum('settle', 0), G_START = SETTLE ? Math.max(T_AH, T_ADS - SETTLE) : T_AH;
+const S5CLEAN = opts.includes('s5clean');
 function busInputs(t) {
 	if (t < CLOCK_START) return ((0x0600 & ADDR_MASK) | selects(idle(0)) | (1 << PIN_S)) >>> 0;
 	if (t < CLOCK_START + WOBBLE) {
@@ -1203,8 +1210,14 @@ function busInputs(t) {
 	const k = Math.floor(t / T), ph = t - k * T;
 	const cur = cycleAt(k), prev = cycleAt(k - 1);
 	let v;
-	if (ph < T_AH) v = (prev.addr & ADDR_MASK) | selects(prev);
-	else if (ph < T_ADS) v = garbage(k, ph) & (ADDR_MASK | SELECT_MASK);
+	if (ph < G_START) v = (prev.addr & ADDR_MASK) | selects(prev);
+	else if (ph < T_ADS) {
+		v = garbage(k, ph) & (ADDR_MASK | SELECT_MASK);
+		// s5clean: the selects follow the address (the XL/XE's MMU): none
+		// active while it changes, or the same one all through if this cycle
+		// and the last have the same
+		if (S5CLEAN) v = (v & ADDR_MASK) | (prev.region === cur.region && prev.rw === cur.rw ? selects(cur) : (selects(idle(0)) & ~(1 << RW)) | (v & (1 << RW)));
+	}
 	else if (cur.pre && ph < cur.pre.until) v = (cur.pre.addr & ADDR_MASK) | selects({ ...cur.pre, rw: cur.pre.rw ?? 1 });
 	else v = (cur.addr & ADDR_MASK) | selects(cur);
 	// cctl=ns: CCTL settles this much later than the address (on the 800 it

@@ -171,18 +171,39 @@ if [ -f flashfs.img ]; then
 fi
 if [ -f flashfs-big.img ]; then
 	echo "### carts over 128K (bigcart.h; flashfs-big.img, its flash sectors scattered; a model of the flash interface)"
-	# the menu's OPEN_ITEM on a big CAR: the table, the hot sectors, and the
-	# preflight, every image byte that isn't kept in RAM read at the fast
-	# divider, the SSI then as before; no engine in this build: refused
+	# Atarimax 1 MB, old (CAR 42: starts in bank $7F) and new (75: bank 0),
+	# from the menu's OPEN_ITEM (the table, the hot sectors, the preflight at
+	# the fast divider) and ACTIVATE on. The bus: an XL/XE whose selects
+	# follow the address (s5clean) and whose address lines change together
+	# (settle=20), valid 100 ns into the cycle; NTSC and PAL; and as late as
+	# the simulation still passes (140 ns). Bytes from RAM and from flash,
+	# bank switches with a read in the next cycle, the cart off and on,
+	# stale reads dropped and counted, never flash code at the fast divider
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=100 settle=20 s5clean maxms=1200
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=75 tads=100 settle=20 s5clean maxms=1200
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=100 settle=20 s5clean period="$PAL" maxms=1200
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=140 settle=20 s5clean maxms=1200
+	# the banks kept in RAM have a normal cart's margin: the bus simulation's
+	# own worst case (address and selects garbage until 140 ns)
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=140 bchot maxms=1200
+	# controls, flash bytes that must be late: the address valid only at
+	# 180 ns, and selects that are garbage while the address settles (the
+	# engine starts its reads on S5: phase 0's STOP, docs/400-800-PORT.md)
+	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=180 settle=20 s5clean maxms=1200
+	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=100 maxms=1200
+	# MegaCart 256K (CAR 30): no engine in this build: checked and refused
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 maxms=900
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 maxms=1200
 	# a flash that reads a wrong bit now and then at the fast divider: the
 	# preflight's error, and the menu goes on. The control: the same flash
 	# must not get through as a good one
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 bcbad maxms=900
-	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=30 bcbad bcwant=noengine maxms=900
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 bcbad maxms=1200
+	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 bcbad bcwant=run tads=100 settle=20 s5clean maxms=1200
 	# a 400/800: XL/XE only, the SSI untouched
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 reset=por maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 reset=por maxms=900
+	# the engine's counters on the menu's row 6 after the cart's button, and
+	# not after a power-on
+	run "$NEW" xl expect-pass "$NEWMAP" scan bigstats maxms=600
+	run "$NEW" xl expect-pass "$NEWMAP" scan bigstats reset=por maxms=600
 fi
 echo "### cartridge emulation loops (white box: cart_ram filled with a pattern)"
 for e in emulate_standard_8k emulate_XEGS_32k:0 emulate_atarimax_128k emulate_megacart:64 feed_XEX_loader emulate_atr400; do
