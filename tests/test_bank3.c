@@ -112,7 +112,7 @@ static bank3_verdict_t run(const machine_t *m, char *text)
 	bank3_view_from_log(log_, log_n, &high);
 	bank3_verdict_t verdict = bank3_decide(&r, &high);
 	if (text)
-		bank3_text(text, &r, &high, verdict, false);
+		bank3_text(text, &r, &high, verdict, false, false);
 	return verdict;
 }
 
@@ -124,27 +124,27 @@ int main(void)
 	machine_t m32 = { .ram2a = true, .ram2b = true, .ramsiz = 0x80 };
 	CHECK(run(&m32, text) == BANK3_FREE);
 	CHECK(log_n == BANK3_PROBE_EVENTS && log_n == 60);
-	CHECK(strcmp(text, "RAM 16+16+0 S80 free d0 W16/20") == 0);
+	CHECK(strcmp(text, "RAM 16+16+0 S80 free d0 W16/20 r0") == 0);
 
 	// 48K: its three cards in. RD4 high switches the card off (d0), and the
 	// cart has the writes (W16)
 	machine_t m48 = { .ram2a = true, .ram2b = true, .ram3 = true, .ramsiz = 0xA0 };
 	CHECK(run(&m48, text) == BANK3_CARD);
-	CHECK(strcmp(text, "RAM 16+16+16 SA0 card d0 W16/20") == 0);
+	CHECK(strcmp(text, "RAM 16+16+16 SA0 card d0 W16/20 r0") == 0);
 	// ... a machine that doesn't switch it off: the line shows it, d16
 	m48.rd4_ignored = true;
 	CHECK(run(&m48, text) == BANK3_CARD);
-	CHECK(strcmp(text, "RAM 16+16+16 SA0 card d16 W16/20") == 0);
+	CHECK(strcmp(text, "RAM 16+16+16 SA0 card d16 W16/20 r0") == 0);
 
 	// 16K: a gap at $4000
 	machine_t m16 = { .ramsiz = 0x40 };
 	CHECK(run(&m16, text) == BANK3_NO_BANK2);
-	CHECK(strcmp(text, "RAM 16+0+0 S40 16K d0 W16/20") == 0);
+	CHECK(strcmp(text, "RAM 16+0+0 S40 16K d0 W16/20 r0") == 0);
 
 	// 24K (an 8K card in the second slot), 16K + a card in the third slot
 	machine_t m24 = { .ram2a = true, .ramsiz = 0x60 };
 	CHECK(run(&m24, text) == BANK3_ODD);
-	CHECK(strcmp(text, "RAM 16+8+0 S60 odd d0 W16/20") == 0);
+	CHECK(strcmp(text, "RAM 16+8+0 S60 odd d0 W16/20 r0") == 0);
 	machine_t m16_3 = { .ram3 = true, .ramsiz = 0x40 };
 	CHECK(run(&m16_3, text) == BANK3_CARD);
 
@@ -152,7 +152,7 @@ int main(void)
 	machine_t os = m32;
 	os.ramsiz = 0xA0;
 	CHECK(run(&os, text) == BANK3_ODD);
-	CHECK(strcmp(text, "RAM 16+16+0 SA0 odd d0 W16/20") == 0);
+	CHECK(strcmp(text, "RAM 16+16+0 SA0 odd d0 W16/20 r0") == 0);
 	os.ramsiz = 0x40;
 	CHECK(run(&os, NULL) == BANK3_ODD);
 	// a bad card in bank 3 (a bit stuck): some compares pass
@@ -165,14 +165,14 @@ int main(void)
 		bank3_view_from_log(log_, log_n, &high);
 		r.pass3_rd4 = 1;
 		CHECK(bank3_decide(&r, &high) == BANK3_ODD);
-		bank3_text(text, &r, &high, BANK3_ODD, false);
-		CHECK(strcmp(text, "RAM 16+16+0 S80 odd d1 W16/20") == 0);
+		bank3_text(text, &r, &high, BANK3_ODD, false, false);
+		CHECK(strcmp(text, "RAM 16+16+0 S80 odd d1 W16/20 r0") == 0);
 	}
 	// the cart doesn't get the 6502's writes with RD4 high (it must: W16)
 	machine_t deaf = m32;
 	deaf.writes_hidden = true;
 	CHECK(run(&deaf, text) == BANK3_ODD);
-	CHECK(strcmp(text, "RAM 16+16+0 S80 odd d0 W0/20") == 0);
+	CHECK(strcmp(text, "RAM 16+16+0 S80 odd d0 W0/20 r0") == 0);
 	// ... or not all of the pass: nothing logged, a cycle missed, one too
 	// many, the pass without the reads before its writes (40 cycles), a
 	// write latched wrong, an address wrong, the log overrun. "!" in the line
@@ -183,8 +183,8 @@ int main(void)
 		CHECK(bank3_view_whole(&v));
 		bank3_view_from_log(log_, 0, &v);
 		CHECK(bank3_decide(&r, &v) == BANK3_ODD);
-		bank3_text(text, &r, &v, BANK3_ODD, false);
-		CHECK(strcmp(text, "RAM 16+16+0 S80 odd d0 W0/0!") == 0);
+		bank3_text(text, &r, &v, BANK3_ODD, false, false);
+		CHECK(strcmp(text, "RAM 16+16+0 S80 odd d0 W0/0! r0") == 0);
 		bank3_view_from_log(log_, log_n - 1, &v);
 		CHECK(bank3_decide(&r, &v) == BANK3_ODD);
 		log_[log_n] = log_[log_n - 1];
@@ -210,14 +210,25 @@ int main(void)
 	machine_t rom = { .ram2a = true, .ram2b = true, .ramsiz = 0x80, .rom3 = true };
 	CHECK(run(&rom, NULL) == BANK3_FREE);
 
+	// ... unless the Pico read RD4 high at its start (a cartridge there ties
+	// it to +5V): the firmware then makes "free" the verdict BANK3_ROM
+	{
+		bank3_report_t r = probe(&rom);
+		bank3_view_t high;
+		bank3_view_from_log(log_, log_n, &high);
+		bank3_text(text, &r, &high, BANK3_ROM, false, true);
+		CHECK(strcmp(text, "RAM 16+16+0 S80 right d0 W16/20 r1") == 0);
+		CHECK(strcmp(bank3_switch_text(BANK3_ROM, false, false), "48K: no, right slot cartridge") == 0);
+	}
+
 	// the switch (key K): only "free" can be on, and the lines say so; not
 	// after the bus timing scan has run again
 	{
 		bank3_report_t r = probe(&m32);
 		bank3_view_t high;
 		bank3_view_from_log(log_, log_n, &high);
-		bank3_text(text, &r, &high, BANK3_FREE, true);
-		CHECK(strcmp(text, "RAM 16+16+0 S80 ON d0 W16/20") == 0);
+		bank3_text(text, &r, &high, BANK3_FREE, true, false);
+		CHECK(strcmp(text, "RAM 16+16+0 S80 ON d0 W16/20 r0") == 0);
 		CHECK(strcmp(bank3_switch_text(BANK3_FREE, true, false), "48K: ON  cart RAM at $8000-$BFFF") == 0);
 		CHECK(strcmp(bank3_switch_text(BANK3_FREE, false, false), "48K: off") == 0);
 		CHECK(strcmp(bank3_switch_text(BANK3_FREE, false, true), "48K: no, bus rescanned: power off/on") == 0);
@@ -233,7 +244,7 @@ int main(void)
 	{
 		bank3_report_t r = { 9, 9, 9, 0xFF, 4, 16 };
 		bank3_view_t v = { 0xFFFF, 64, 64, 64, 64, 64, 64 };
-		bank3_text(text, &r, &v, BANK3_NOT_800, false);
+		bank3_text(text, &r, &v, BANK3_NOT_800, false, true);
 		CHECK(strlen(text) <= 40);
 	}
 

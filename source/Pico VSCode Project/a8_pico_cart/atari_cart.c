@@ -114,9 +114,16 @@ bool atari_cart_button_reset(void)
  driving the data bus would take the RAM at $A000 from under a 48K program
  and give it, and the OS's RESET, a floating bus instead.
 */
+// RD4 as the machine holds it, read once before the cart drives it: an 800
+// pulls it low (R108, 680 ohms); a cartridge in the 800's right slot ties
+// it to +5V. High: a right slot cartridge is there, a ROM at $8000-$9FFF,
+// and the cart must never be the RAM there (bank3.h: no verdict "free")
+bool right_slot_seen;
+
 void atari_cart_power_on(void)
 {
 	gpio_init_mask(RD_GPIO_MASK);	// SIO, input, output latch 0
+	right_slot_seen = gpio_get(RD4_PIN);	// (the one read: before the pins become outputs, below)
 	gpio_set_drive_strength(RD4_PIN, GPIO_DRIVE_STRENGTH_12MA);
 	gpio_set_drive_strength(RD5_PIN, GPIO_DRIVE_STRENGTH_12MA);
 	if (!atari_cart_button_reset())
@@ -1210,11 +1217,15 @@ static void __attribute__((noinline)) bank3_cmd_report(bool probed)
 		bank3_view_t high;
 		bank3_view_from_log(bank3_log, bank3_log_n, &high);
 		bank3_verdict = bank3_decide(&report, &high);
+		// a cartridge in the right slot (RD4 read high at the Pico's start):
+		// to the probe its ROM is an empty bank. Never "free"
+		if (right_slot_seen && bank3_verdict == BANK3_FREE)
+			bank3_verdict = BANK3_ROM;
 		// the switch: never on without "free"; with BANK3_AUTO, on by
 		// itself unless K has switched it off or the bus was scanned again
 		if (bank3_verdict == BANK3_FREE && BANK3_AUTO && !BANK3_DETECT_ONLY && !bank3_user_off && !bank3_rescanned())
 			bank3_wanted = true;
-		bank3_text(text, &report, &high, bank3_verdict, bank3_wanted);
+		bank3_text(text, &report, &high, bank3_verdict, bank3_wanted, right_slot_seen);
 	}
 	cart_d5xx[0x01] = bank3_verdict;
 	memset(&cart_d5xx[0x02], 0, 40);

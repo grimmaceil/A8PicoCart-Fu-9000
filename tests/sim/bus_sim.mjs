@@ -122,6 +122,10 @@ const symbolAt = (name) => {
 	return parseInt(m[1], 16);
 };
 
+// rightslot: RD4 (the cart reads it once at its start, as an input) is high
+const rightSlot = opts.includes('rightslot');
+mcu.gpio[RD4].setInputValue(rightSlot);
+
 // ---- the menu ROM, for expected cartridge read data ----
 // rom=<rom.h>: the firmware's own menu ROM, when it isn't this tree's (upstream)
 const romOpt = opts.find((x) => x.startsWith('rom='));
@@ -1006,16 +1010,20 @@ const probeOpt = (opts.find((x) => x.startsWith('ramprobe=')) || '').slice(9);
 if (probeOpt) {
 	// RAM at $4000, $6000, $8000; the card's reads on the cart's pins; RAMSIZ;
 	// the verdict (bank3_verdict_t); the line; a ROM at $8000
-	const MACHINES = { 48: [1, 1, 1, 0, 0xa0, 2, 'RAM 16+16+16 SA0 card d0 W16/20'], '48v': [1, 1, 1, 1, 0xa0, 2, 'RAM 16+16+16 SA0 card d0 W16/20'],
-		32: [1, 1, 0, 0, 0x80, 1, 'RAM 16+16+0 S80 free d0 W16/20'], 24: [1, 0, 0, 0, 0x60, 4, 'RAM 16+8+0 S60 odd d0 W16/20'],
-		16: [0, 0, 0, 0, 0x40, 3, 'RAM 16+0+0 S40 16K d0 W16/20'], rom: [1, 1, 0, 0, 0x80, 1, 'RAM 16+16+0 S80 free d0 W16/20', 1] };
+	const MACHINES = { 48: [1, 1, 1, 0, 0xa0, 2, 'RAM 16+16+16 SA0 card d0 W16/20 r0'], '48v': [1, 1, 1, 1, 0xa0, 2, 'RAM 16+16+16 SA0 card d0 W16/20 r0'],
+		32: [1, 1, 0, 0, 0x80, 1, 'RAM 16+16+0 S80 free d0 W16/20 r0'], 24: [1, 0, 0, 0, 0x60, 4, 'RAM 16+8+0 S60 odd d0 W16/20 r0'],
+		16: [0, 0, 0, 0, 0x40, 3, 'RAM 16+0+0 S40 16K d0 W16/20 r0'], rom: [1, 1, 0, 0, 0x80, 1, 'RAM 16+16+0 S80 free d0 W16/20 r0', 1] };
 	if (!MACHINES[probeOpt]) throw new Error(`no ramprobe=${probeOpt}`);
+	// rightslot: RD4 is held high from outside (a cartridge in the 800's right
+	// slot ties it to +5V): the cart reads it at its start, before driving it.
+	// What would be "free" is then "right", K is refused, and r1 is in the line
+	if (rightSlot) for (const k in MACHINES) { MACHINES[k][6] = MACHINES[k][6].replace(' r0', ' r1').replace(' free ', ' right '); if (MACHINES[k][5] === 1) MACHINES[k][5] = 6; }
 	// b3auto: the firmware's BANK3_AUTO is on: the switch is on by itself on a
 	// 32K machine, the RAM line says "b3:ON", and K switches it off
 	const b3auto = opts.includes('b3auto');
 	if (b3auto) MACHINES[32][6] = MACHINES[32][6].replace('free', 'ON');
 	const nodummy = opts.includes('nodummy');
-	if (nodummy) MACHINES[32] = [1, 1, 0, 0, 0x80, 4, 'RAM 16+16+0 S80 odd d0 W16/20!'];
+	if (nodummy) MACHINES[32] = [1, 1, 0, 0, 0x80, 4, 'RAM 16+16+0 S80 odd d0 W16/20! r0'];
 	// want=: a control, the answer of another machine expected (it must fail)
 	const M = MACHINES[probeOpt], E = MACHINES[(opts.find((x) => x.startsWith('want=')) || '').slice(5) || probeOpt];
 	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
@@ -1099,7 +1107,7 @@ if (probeOpt) {
 		const selffail = opts.includes('selffail');
 		const free = M[5] === 1 && !rescan, on = free && launchOpt === 'on' && !selffail;
 		const line = rescan && M[5] === 1 ? '48K: no, bus rescanned: power off/on' : free ? (on ? '48K: ON  cart RAM at $8000-$BFFF' : '48K: off')
-			: { 2: '48K: no, RAM card at $8000', 3: '48K: no, 16K machine', 4: '48K: no, RAM probe odd (see ? ?)', 6: '48K: no, ROM at $8000 (right slot?)' }[M[5]];
+			: { 2: '48K: no, RAM card at $8000', 3: '48K: no, 16K machine', 4: '48K: no, RAM probe odd (see ? ?)', 6: '48K: no, right slot cartridge' }[M[5]];
 		add({ addr: 0xd500, region: 'cctl', rw: 0, data: (launchOpt === 'on') !== b3auto ? 1 : 0 });
 		command(0x33, 4000);
 		if (free && launchOpt === 'on' && !b3auto) {

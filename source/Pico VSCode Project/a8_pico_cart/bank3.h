@@ -87,7 +87,7 @@ typedef enum {
 	BANK3_NO_BANK2,		// 16K: bank 3 RAM would leave a gap at $4000-$7FFF
 	BANK3_ODD,			// anything else: no
 	BANK3_NOT_800,		// an XL/XE: never
-	BANK3_ROM,			// (not given any more: a right slot cartridge can't be told from an empty bank)
+	BANK3_ROM,			// a cartridge in the 800's right slot (RD4 read high at the Pico's start): never
 } bank3_verdict_t;
 
 static inline void bank3_view_from_log(const uint32_t *log, uint32_t events, bank3_view_t *v)
@@ -174,6 +174,7 @@ static inline const char *bank3_verdict_name(bank3_verdict_t verdict)
 	case BANK3_NO_BANK2:	return "16K";
 	case BANK3_ODD:			return "odd";
 	case BANK3_NOT_800:		return "XL/XE";
+	case BANK3_ROM:			return "right";
 	default:				return "?";
 	}
 }
@@ -185,18 +186,20 @@ static inline const char *bank3_verdict_name(bank3_verdict_t verdict)
 // with the switch on), d = bank 3's compares passed with RD4 held high (0:
 // its RAM is switched off for RD4), W = the 6502's 16 pattern writes the
 // cart latched right in that pass, of the writes it saw (20). A "!" at the
-// end: it didn't see the pass's 60 cycles. Anything but S80, 16+16+0, d0
-// and W16/20 is not "free", and the line shows which
-static inline void bank3_text(char out[41], const bank3_report_t *r, const bank3_view_t *high, bank3_verdict_t verdict, bool on)
+// end: it didn't see the pass's 60 cycles. r = RD4 as the Pico read it at
+// its start, before driving it (1: a right slot cartridge; the verdict is
+// then "right"). Anything but S80, 16+16+0, d0, W16/20 and r0 is not
+// "free", and the line shows which
+static inline void bank3_text(char out[41], const bank3_report_t *r, const bank3_view_t *high, bank3_verdict_t verdict, bool on, bool right)
 {
 	const char *b2 = r->pass2a == BANK3_PROBE_PASSES && r->pass2b == BANK3_PROBE_PASSES ? "16"
 		: r->pass2a == BANK3_PROBE_PASSES && r->pass2b == 0 ? "8"
 		: r->pass2a == 0 && r->pass2b == 0 ? "0" : "?";
 	const char *b3 = r->pass3 == BANK3_PROBE_PASSES ? "16" : r->pass3 == 0 ? "0" : "?";
 	char line[96];
-	snprintf(line, sizeof line, "RAM 16+%s+%s S%02X %s d%u W%u/%u%s", b2, b3, r->ramsiz,
+	snprintf(line, sizeof line, "RAM 16+%s+%s S%02X %s d%u W%u/%u%s r%u", b2, b3, r->ramsiz,
 		on ? "ON" : bank3_verdict_name(verdict), r->pass3_rd4, high->w_ok, high->writes,
-		high->events == BANK3_PROBE_EVENTS ? "" : "!");
+		high->events == BANK3_PROBE_EVENTS ? "" : "!", right);
 	line[40] = 0;
 	strcpy(out, line);
 }
@@ -211,6 +214,7 @@ static inline const char *bank3_switch_text(bank3_verdict_t verdict, bool on, bo
 	if (verdict == BANK3_FREE && rescanned)
 		return "48K: no, bus rescanned: power off/on";
 	switch (verdict) {
+	case BANK3_ROM:			return "48K: no, right slot cartridge";
 	case BANK3_FREE:		return on ? "48K: ON  cart RAM at $8000-$BFFF" : "48K: off";
 	case BANK3_CARD:		return "48K: no, RAM card at $8000";
 	case BANK3_NO_BANK2:	return "48K: no, 16K machine";

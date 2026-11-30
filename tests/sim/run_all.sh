@@ -71,10 +71,17 @@ run "$NEW" xl expect-pass "$NEWMAP" ramprobe=48
 # 32K answer would pass if the cart answered "free" whatever it saw: the
 # script's answer is fixed per machine, so a wrong one fails: want=)
 run "$NEW" ras expect-fail "$NEWMAP" ramprobe=48 want=32 reset=por
-# What the verdict can't see: a cartridge in the 800's right slot (a ROM at
-# $8000-$9FFF) looks like an empty bank: no compare passes, RAMSIZ is $80,
-# the cart has the writes. "free": the right slot must be empty, by rule
+# A cartridge in the 800's right slot (a ROM at $8000-$9FFF) looks like an
+# empty bank to the probe: no compare passes, RAMSIZ is $80, the cart has
+# the writes. But it ties RD4 to +5V, and the cart reads RD4 at its start
+# (rightslot): "right", never "free", r1 in the line. A control: such a
+# cartridge that doesn't show on RD4 is "free" (the rule stays: that slot
+# empty), and with rightslot another machine's line must fail
+run "$NEW" ras expect-pass "$NEWMAP" ramprobe=rom rightslot reset=por
+run "$NEW" ras expect-pass "$NEWMAP" ramprobe=rom rightslot
+run "$NEW" ras expect-pass "$NEWMAP" ramprobe=48v rightslot reset=por
 run "$NEW" ras expect-pass "$NEWMAP" ramprobe=rom reset=por
+run "$NEW" ras expect-fail "$NEWMAP" ramprobe=rom rightslot want=48 reset=por
 # W in the line: in the pass with RD4 high the cart latched the 6502's 16
 # pattern writes right (W16/20, in every line above). A control: the writes
 # not on its pins (as the user's 800 shows them with RD4 low) must fail
@@ -250,9 +257,12 @@ if [ -f flashfs.img ]; then
 	for m in 48 48v 24 16; do
 		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=$m b3launch=on maxms=900
 	done
-	# The contention control: a right slot cartridge isn't seen (above), so K
-	# switches bank 3 on, and the cart then drives reads the ROM answers: the
-	# checker must fail the run. (On the machine: the right slot empty)
+	# a right slot cartridge, seen on RD4: K is refused, and the cart never
+	# drives a read its ROM answers
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=rom rightslot b3launch=on maxms=900
+	# The contention control: the same cartridge not seen on RD4: K switches
+	# bank 3 on, the cart drives reads the ROM answers, and the checker must
+	# fail the run
 	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img ramprobe=rom b3launch=on maxms=900
 	# the bus timing scan run again (RESET in the menu): K is refused, nothing
 	# is driven; without the second scan the same run serves the RAM (above)
