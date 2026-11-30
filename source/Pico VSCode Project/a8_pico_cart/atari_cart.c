@@ -57,6 +57,8 @@
 #include "menu_names.h"
 #include "remember.h"
 #include "reset_sled.h"
+#include "video.h"
+#include "vplayer.h"
 
 #define ALL_GPIO_MASK   	0x3FFFFFFF
 #define ADDR_GPIO_MASK  	0x00001FFF
@@ -234,6 +236,7 @@ int boot_rom_atr_mode;
 #define CART_TYPE_2K				31  // 2k
 #define CART_TYPE_PHOENIX_8K		32	// 8k
 #define CART_TYPE_BLIZZARD_4K		33	// 4k
+#define CART_TYPE_VIDEO				252	// an .A8V opened for the video player
 #define CART_TYPE_ATR_400			253	// ATR mounted for the 400/800 ATR mode
 #define CART_TYPE_ATR				254
 #define CART_TYPE_XEX				255
@@ -294,10 +297,15 @@ int is_disk_file(char *filename) {
 	return strcasecmp(ext, "ATR") == 0 || strcasecmp(ext, "XFD") == 0;
 }
 
+// a video for the video player (tools/a8video)
+int is_video_file(char *filename) {
+	return strcasecmp(get_filename_ext(filename), "A8V") == 0;
+}
+
 int is_valid_file(char *filename) {
 	char *ext = get_filename_ext(filename);
 	if (strcasecmp(ext, "CAR") == 0 || strcasecmp(ext, "ROM") == 0
-			|| strcasecmp(ext, "XEX") == 0 || is_disk_file(filename))
+			|| strcasecmp(ext, "XEX") == 0 || is_disk_file(filename) || is_video_file(filename))
 		return 1;
 	return 0;
 }
@@ -1075,6 +1083,28 @@ const uint8_t *atr_basic_rom;	// the 400/800's BASIC from /BASIC-ROM, or NULL
 // at the start; what's left here is as good as what a directory leaves)
 #define reset_sled	(&cart_ram[sizeof(cart_ram) - RESET_SLED_SIZE])
 
+/*
+ Video player (video.h): core 1 serves emulate_video from what core 0 keeps
+ ready, in cart_ram (no cartridge is loaded, and the menu lists its
+ directory again when it comes back): the two windows, the ring of fields,
+ and core 0's stream (below the reset sled's 8K at the end).
+*/
+uint8_t *vid_win[4];				// $A000-$BFFF: two pictures (shown, filled), each as is and swapped
+vid_field_t *vid_ring;				// VID_RING fields, field n in n % VID_RING
+uint8_t vid_sig[VID_BLOCK];			// $D5xx before the player starts
+volatile uint32_t vid_seq;			// the field core 1 plays
+volatile uint32_t vid_ready;		// fields core 0 has made (0 to vid_ready - 1)
+volatile uint32_t vid_underruns;	// fields core 1 played again, waiting for core 0
+volatile uint8_t vid_stop_req;		// the 6502 saw a key
+volatile uint8_t vid_quit_req;		// the 6502 went back to the menu
+static volatile bool vid_active;	// a video plays: a fault paints the screen red (video_fault_paint)
+// The menu after a video: the Pico hasn't restarted, so its bus timing scan
+// would start from the sample point it chose last time and move it later
+// each time (bus_scan starts at the one in use). The one from the power-on
+// scan is kept instead (CART_CMD_BUS_SCAN).
+static bool scan_keep;
+#define VID_STREAM_AT	((4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 3) & ~3u)
+
 /* ---- Pass 1, XL/XE: pin S is PHI2. Exactly the original loops. ---- */
 #define ENGINE(name)				name
 #define BUS_CYCLE_VARS
@@ -1699,6 +1729,167 @@ void atr400_run(void)
 	}
 }
 
+/* ---- Video player (video.h): core 0's side ---- */
+
+static vid_stream_t *vid_s;		// in cart_ram (VID_STREAM_AT)
+static FIL *vid_fil;			// in cart_ram, after it
+static uint32_t vid_pic_seq;	// the last field made with a new picture
+static int vid_cur;				// the picture (pair of windows) the last field made shows
+static vid_jumps_t vid_jumps;	// the 6502's jumps (vplayer.h)
+static uint8_t vid_last_sample;
+
+static int vid_read(void *ctx, void *buf, uint32_t n)
+{
+	UINT br;
+	return f_read((FIL *)ctx, buf, n, &br) == FR_OK ? (int)br : -1;
+}
+
+static int vid_seek(void *ctx, uint32_t off)
+{
+	return f_lseek((FIL *)ctx, off) == FR_OK ? 0 : -1;
+}
+
+// OPEN_ITEM on an .A8V: the file open, its first picture in window 0 and
+// its first field made. 0, or -1 with a message in msg (31 characters)
+static int video_open(const char *path, char *msg)
+{
+	_Static_assert(VID_STREAM_AT + sizeof(vid_stream_t) + sizeof(FIL) + 8 <= sizeof(cart_ram) - RESET_SLED_SIZE,
+		"the video player's buffers fit below the reset sled");
+	doneFatFsInit = 0;	// the menu's directory reads unmount the volume
+	if (f_mount(&FatFs, "", 1) != FR_OK) {
+		strcpy(msg, "Can't read flash memory");
+		return -1;
+	}
+	doneFatFsInit = 1;
+	for (int w = 0; w < 4; w++)
+		vid_win[w] = &cart_ram[w * VID_WIN_SIZE];
+	vid_ring = (vid_field_t *)&cart_ram[4 * VID_WIN_SIZE];
+	vid_s = (vid_stream_t *)&cart_ram[VID_STREAM_AT];
+	vid_fil = (FIL *)&cart_ram[(VID_STREAM_AT + sizeof(vid_stream_t) + 7) & ~7u];
+	memset(vid_s, 0, sizeof(*vid_s));
+	if (f_open(vid_fil, path, FA_READ) != FR_OK) {
+		strcpy(msg, "Can't open file");
+		return -1;
+	}
+	vid_s->read = vid_read;
+	vid_s->seek = vid_seek;
+	vid_s->ctx = vid_fil;
+	uint8_t audio[VID_LINES];
+	int r = vid_stream_open(vid_s);
+	if (r == VID_OK)
+		r = vid_stream_next(vid_s, audio);
+	if (r != 1) {
+		f_close(vid_fil);
+		strcpy(msg, r == VID_ERR_MAGIC ? "Not an A8V video" :
+			r == VID_ERR_VERSION ? "A8V: a newer version" :
+			r == VID_ERR_FORMAT ? "A8V: not NTSC APAC" : "A8V: bad file");
+		return -1;
+	}
+	for (int w = 0; w < 4; w++) {
+		memset(vid_win[w], 0, VID_WIN_SIZE);
+		memcpy(vid_win[w] + (VP_BASE - 0xA000), vplayer_bin, VP_LEN);
+	}
+	vid_fill_screen(vid_win[0], vid_s->payload, false);
+	vid_fill_screen(vid_win[1], vid_s->payload, true);
+	vid_jumps = (vid_jumps_t){
+		.clock_stub = VP_CLOCK_STUB,
+		.frame_end = VP_FRAME_END,
+		.frame_top = VP_FRAME_TOP,
+		.quit = VP_QUIT,
+	};
+	memset(vid_ring, 0, VID_RING * sizeof(vid_field_t));
+	for (int i = 0; i < VID_RING; i++)
+		vid_ring[i].next = &vid_ring[(i + 1) % VID_RING];
+	vid_build_field(&vid_ring[0], vid_s->payload + VID_SCREEN_BYTES, audio, false, &vid_jumps, VP_FRAME_END);
+	vid_ring[0].win = vid_win[0];
+	vid_last_sample = audio[VID_LINES - 1];
+	vid_sig_block(vid_sig, VP_RESYNC);
+	vid_seq = 0;
+	vid_ready = 1;
+	vid_underruns = 0;
+	vid_stop_req = 0;
+	vid_quit_req = 0;
+	vid_pic_seq = 0;
+	vid_cur = 0;
+	return 0;
+}
+
+// a fault while a video plays (hardfault_report): every line of every
+// field in mode 9 with a red COLBK, so a frozen picture says which core
+// stopped: red, core 0 (core 1 still serves the fields)
+static void __not_in_flash_func(video_fault_paint)(void)
+{
+	for (int i = 0; i < VID_RING; i++)
+		for (int k = 0; k < VID_LINES; k++) {
+			vid_ring[i].code[k * VID_STRIDE + 1] = VID_PRIOR_LUM;
+			vid_ring[i].code[k * VID_STRIDE + 3] = 0x44;
+		}
+}
+
+static void __ram_deferred_func(video_core1)(void)
+{
+	systick_hw->csr = 0;	// (as atr400_core1)
+	systick_hw->rvr = SYSTICK_MASK;
+	systick_hw->cvr = 0;
+	systick_hw->csr = 0x5;
+	CALL_ENGINE(emulate_video);
+	while (1)
+		__wfe();			// (core 0 resets this core)
+}
+
+// ACTIVATE after video_open: core 1 serves the player; core 0 keeps the
+// fields coming (the file over and over) until the 6502 quits, after a key
+// and a fade. Then back to the command loop: the menu is served at once.
+static void video_run(void)
+{
+	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;	// core 1 first
+	vid_active = true;
+	multicore_launch_core1(video_core1);
+	int stopping = 0;	// 1: the fade next (its last line jumps to QUIT), 2: made
+	uint8_t audio[VID_LINES];
+	while (!vid_quit_req) {
+		if (stopping == 0 && vid_stop_req)
+			stopping = 1;
+		bool swap = vid_ready & 1;		// every other field swapped
+		if (vid_ready >= vid_seq + VID_RING || stopping == 2) {
+			__wfe();
+			continue;
+		}
+		vid_field_t *f = &vid_ring[vid_ready % VID_RING];
+		if (stopping == 1) {
+			vid_fade_audio(audio, vid_last_sample);
+			vid_build_field(f, vid_s->payload + VID_SCREEN_BYTES, audio, swap, &vid_jumps, VP_QUIT);
+			f->win = vid_win[vid_cur * 2 + swap];
+			stopping = 2;
+		} else {
+			int r = vid_stream_next(vid_s, audio);
+			if (r < 0) {		// a bad read: fade out, back to the menu
+				stopping = 1;
+				continue;
+			}
+			if (r == 1) {
+				// the other pair of windows is free once core 1 shows the last picture
+				while (vid_seq < vid_pic_seq && !vid_quit_req)
+					__wfe();
+				vid_cur ^= 1;
+				vid_fill_screen(vid_win[vid_cur * 2], vid_s->payload, false);
+				vid_fill_screen(vid_win[vid_cur * 2 + 1], vid_s->payload, true);
+				vid_pic_seq = vid_ready;
+			}
+			vid_build_field(f, vid_s->payload + VID_SCREEN_BYTES, audio, swap, &vid_jumps, VP_FRAME_END);
+			f->win = vid_win[vid_cur * 2 + swap];
+			vid_last_sample = audio[VID_LINES - 1];
+		}
+		__dmb();
+		vid_ready++;
+	}
+	vid_active = false;
+	multicore_reset_core1();
+	bus_ctrl_hw->priority = 0;
+	f_close(vid_fil);
+	scan_keep = true;	// the menu that comes back: keep the sample point
+}
+
 /*
  Diagnostics for the 400/800 hang after the menu's title: a firmware crash or
  stall while it works on a command looks, from the Atari, like a lost command
@@ -1732,10 +1923,14 @@ static void __no_inline_not_in_flash_func(diag_reboot)(uint32_t kind, uint32_t p
 // serving the bus even if core 0 faults)
 volatile bool diag_in_menu = true;
 
+static void video_fault_paint(void);
+
 void __no_inline_not_in_flash_func(hardfault_report)(const uint32_t *frame)
 {
 	if (diag_in_menu)
 		diag_reboot(DIAG_FAULT, frame[6]);	// the stacked PC
+	if (vid_active)
+		video_fault_paint();
 	while (1) ;		// as the SDK's handler: this core stops
 }
 
@@ -2080,6 +2275,18 @@ void __not_in_flash_func(atari_cart_main)()
 					cart_d5xx[0x01] = 3;	// ATR
 					cartType = CART_TYPE_ATR;
 				}
+				else if (is_video_file(entry[n].filename))
+				{	// a video: the menu then sends ACTIVATE (from its ATR
+					// mode's reboot stub, which waits for 'A8' at $D5FC).
+					// Not remembered: Remember's record stays as it was
+					if (video_open(path, (char *)&cart_d5xx[0x02]) == 0) {
+						cart_d5xx[0x01] = 6;
+						cartType = CART_TYPE_VIDEO;
+					} else {
+						cart_d5xx[0x01] = 4;	// error, its message at $D502
+						cartType = CART_TYPE_NONE;
+					}
+				}
 				else
 				{	// ROM,CAR or XEX
 					cartType = load_file(path);
@@ -2309,7 +2516,13 @@ void __not_in_flash_func(atari_cart_main)()
 		else if (cmd == CART_CMD_BUS_SCAN)
 		{
 			memset(&cart_d5xx[SCAN_MAP], ' ', 40);
-			if (ras_mode) {
+			if (ras_mode && scan_keep) {
+				// back from a video, the Pico not restarted: the sample
+				// point stays (scanning again would move it later)
+				memcpy(&cart_d5xx[SCAN_MAP], "kept after a video", 18);
+				scan_keep = false;
+			}
+			else if (ras_mode) {
 				// the scan serves cart_d5xx: it answers the handshake itself
 				cart_d5xx[0x00] = 0x11;
 				cart_d5xx[0xDD] = last_seq;
@@ -2374,6 +2587,12 @@ void __not_in_flash_func(atari_cart_main)()
 			else if (cartType == CART_TYPE_ATR_400) {
 				diag_in_menu = false;
 				atr400_run();
+			}
+			else if (cartType == CART_TYPE_VIDEO) {
+				diag_in_menu = false;
+				video_run();		// (comes back: the menu next)
+				diag_in_menu = true;
+				cartType = CART_TYPE_NONE;
 			}
 			else {
 				diag_in_menu = false;

@@ -971,6 +971,92 @@ void __ram_deferred_func(ENGINE(emulate_atr400))() {
 }
 
 /*
+ * The video player, core 1 (video.h; "Video player" in atari_cart.c): the
+ * field's window at $A000-$BFFF, and in $D5xx the current scan line's code
+ * block. Nothing changes on a read (the 6502 repeats reads while RDY is
+ * low). The 6502 makes its writes from RAM, so the next three bus cycles
+ * aren't the cart's, and core 1's work for a write can't make it late for
+ * the next one it answers (on a 400/800 it samples each cycle a fixed delay
+ * after RASTIME falls): VID_REG_CLOCK moves to the next line's block,
+ * VID_REG_FIELD to the next field core 0 has ready (its window and blocks
+ * picked by core 0: nothing to work out here), or the same field again if
+ * it has none (counted). A clock never moves past the field's last block
+ * (a spurious one would run the 6502 into what follows it); the 6502 mends
+ * a slip itself (vplayer.asm: a VCOUNT check, then VID_REG_START).
+ */
+void __ram_deferred_func(ENGINE(emulate_video))() {
+	RD4_LOW;
+	RD5_HIGH;
+	uint32_t pins, last;
+	uint16_t addr;
+	uint32_t seq = vid_seq;
+	const vid_field_t *f = &vid_ring[seq % VID_RING];
+	const uint8_t *win = f->win;
+	const uint8_t *lp = vid_sig;		// until VID_REG_START: JMP resync; 'A8PC' at $D5FC
+	const uint8_t *lp_last = lp;		// the field's last block
+	BUS_CYCLE_VARS
+	while (1)
+	{
+		WAIT_PHI2_HIGH(pins);
+
+		if (!(pins & CCTL_GPIO_MASK))
+		{	// CCTL low
+			if (pins & RW_GPIO_MASK)
+			{	// atari is reading: the line's block
+				SET_DATA_MODE_OUT;
+				addr = pins & (VID_BLOCK - 1);
+				gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)(lp[addr])) << 13);
+				WAIT_PHI2_LOW();
+				SET_DATA_MODE_IN;
+			}
+			else
+			{	// atari is writing
+				addr = pins & 0xFF;
+				CAPTURE_WRITE(pins, last);
+				(void)last;
+				if (addr == VID_REG_CLOCK) {
+					if (lp != lp_last)
+						lp += VID_STRIDE;
+				}
+				else if (addr == VID_REG_FIELD) {
+					if (seq + 1 < vid_ready) {
+						vid_seq = ++seq;
+						f = f->next;
+						win = f->win;
+						__sev();
+					}
+					else
+						vid_underruns++;
+					lp = f->code;
+					lp_last = lp + (VID_LINES - 1) * VID_STRIDE;
+				}
+				else if (addr == VID_REG_START) {
+					lp = f->code;
+					lp_last = lp + (VID_LINES - 1) * VID_STRIDE;
+				}
+				else if (addr == VID_REG_STOP) {
+					vid_stop_req = 1;
+					__sev();
+				}
+				else if (addr == VID_REG_QUIT) {
+					vid_quit_req = 1;
+					__sev();
+					break;
+				}
+			}
+		}
+		else if (!(pins & S5_GPIO_MASK))
+		{	// the window
+			SET_DATA_MODE_OUT;
+			addr = pins & ADDR_GPIO_MASK;
+			gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)(win[addr])) << 13);
+			WAIT_PHI2_LOW();
+			SET_DATA_MODE_IN;
+		}
+	}
+}
+
+/*
  * The reset sled (reset_sled.h): after the cart's reset button on a 400/800,
  * instead of the boot ROM, until the 6502 writes $D5DF (the sled's code does,
  * from the Atari's RAM, and then cold starts: the caller has the next bus

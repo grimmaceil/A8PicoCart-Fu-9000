@@ -16,3 +16,9 @@ __pycache__/
 # Atari OS ROMs for the Altirra tests: your own copies, never committed
 /tests/altirra/roms/*
 !/tests/altirra/roms/README.md
+
+# video: source clips and preview renders stay local (copyrighted material)
+/previews/
+*.mp4
+*.A8V
+*-preview.*
