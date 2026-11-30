@@ -176,6 +176,36 @@ unsigned char __uninitialized_ram(cart_ram)[128*1024];
 unsigned char cart_d5xx[256] = {0};
 char errorBuf[40];
 
+/*
+ The text reader (docs/superpowers/specs/2026-11-29-printer-reader-design.md):
+ .TXT files in the menu's list; RETURN or fire opens one, ESC or fire leaves.
+ The page ANTIC shows is 24 rows of 40 screen codes in the menu's ROM as the
+ cart serves it: RD_PAGE_SIZE bytes of boot_rom at RD_PAGE_OFFSET ($B400-
+ $B7BF, in the ROM's free space; READER_PAGE in A8PicoCart.asm, which has
+ 'TXT1' there: a ROM without it has no reader, and then .TXT files aren't
+ listed). While a file is open core 1 serves the bus (emulate_reader in
+ cart_engines.h) and core 0 works on the page (reader_run); the menu's own
+ loop, emulate_boot_rom on core 0, is as it was.
+*/
+#define RD_PAGE_OFFSET	0x1400
+#define RD_COLS			40
+#define RD_ROWS			24
+#define RD_PAGE_SIZE	(RD_ROWS * RD_COLS)
+#define RD_PAGE_LAST	(RD_PAGE_OFFSET + RD_PAGE_SIZE - 1)	// ANTIC's last screen fetch of a frame
+#define RD_REG_MOVE		0xE0	// $D5E0, written: lines to move down, signed
+#define RD_FRAME_WAIT_US	50000	// for that fetch, before the page is changed anyway
+#define rd_page			(&boot_rom[RD_PAGE_OFFSET])
+// core 1's, for core 0 (not static: the bus simulation finds them in the map file)
+volatile uint32_t rd_frames;	// last screen fetches seen
+volatile int32_t rd_moves;		// the 6502's moves, added up
+volatile uint8_t rd_cmd;		// the menu command that ended the serving ...
+volatile uint8_t rd_closed;		// ... once this is 1
+
+static bool reader_rom_ok(void)
+{
+	return memcmp(&A8PicoCart_rom[RD_PAGE_OFFSET], "TXT1", 4) == 0;
+}
+
 #define CART_CMD_OPEN_ITEM			0x00
 #define CART_CMD_READ_CUR_DIR		0x01
 #define CART_CMD_GET_DIR_ENTRY		0x02
@@ -189,6 +219,7 @@ char errorBuf[40];
 #define CART_CMD_REMEMBER			0x0A	// Remember: $D500 = 1 switches it over, 0 leaves it; $D501 = REMEMBER_ANSWER_*
 #define CART_CMD_RESUME				0x0B	// start what was remembered: answers as OPEN_ITEM, or 5 for X=Boot
 #define CART_CMD_PRINTER			0x0C	// the cart's printer: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if on
+#define CART_CMD_READER_CLOSE		0x0D	// the text reader is left (any command ends it: this one does nothing more)
 // $10, $11, $21-$23: upstream's XL/XE ATR path (a patched OS in the RAM under
 // the OS ROM), removed: every machine uses the SIO trap ("400/800 ATR mode")
 
@@ -303,10 +334,16 @@ int is_video_file(char *filename) {
 	return strcasecmp(get_filename_ext(filename), "A8V") == 0;
 }
 
+// a text file for the reader, if the menu's ROM has the reader
+int is_text_file(char *filename) {
+	return strcasecmp(get_filename_ext(filename), "TXT") == 0 && reader_rom_ok();
+}
+
 int is_valid_file(char *filename) {
 	char *ext = get_filename_ext(filename);
 	if (strcasecmp(ext, "CAR") == 0 || strcasecmp(ext, "ROM") == 0
-			|| strcasecmp(ext, "XEX") == 0 || is_disk_file(filename) || is_video_file(filename))
+			|| strcasecmp(ext, "XEX") == 0 || is_disk_file(filename) || is_video_file(filename)
+			|| is_text_file(filename))
 		return 1;
 	return 0;
 }
@@ -1903,6 +1940,122 @@ static void video_run(void)
 	scan_keep = true;	// the menu that comes back: keep the sample point
 }
 
+/* ---- The text reader: core 0's side ---- */
+
+static void cmd_watch(int cmd);
+static void cmd_done(void);
+static uint8_t atascii_to_internal(char c);
+
+// text on the page, as screen codes (inv: $80 for inverse)
+static void rd_text(int row, int col, const char *s, uint8_t inv)
+{
+	for (; *s && col < RD_COLS; s++, col++)
+		rd_page[row * RD_COLS + col] = atascii_to_internal(*s) | inv;
+}
+
+/*
+ Step 2 of the reader: the serving alone. The page is a test page, not the
+ file's text: the file's name, what core 1 has seen (ANTIC's last screen
+ fetches, the 6502's moves) and every screen code on rows 8 to 22, so a
+ wrong byte on the bus shows. reader_open, reader_move and reader_close are
+ what step 3 replaces.
+*/
+static void reader_show_counts(int32_t moves, uint32_t frames, bool synced)
+{
+	char line[RD_COLS + 1];
+	snprintf(line, sizeof(line), "Frames seen: %-10lu", (unsigned long)frames);
+	rd_text(4, 1, line, 0);
+	snprintf(line, sizeof(line), "Moves: %-+6ld (up, down, the stick)", (long)moves);
+	rd_text(5, 1, line, 0);
+	rd_text(6, 1, synced ? "Frame signal: yes         " : "Frame signal: NO (50 ms)  ", 0);
+}
+
+// OPEN_ITEM on a .TXT: the page drawn, before core 1 serves it. (The
+// reader's core 0 side isn't inlined into atari_cart_main, which is in RAM:
+// it runs from flash, like the menu's other commands)
+static void __attribute__((noinline)) reader_open(const char *name)
+{
+	memset(rd_page, 0, RD_PAGE_SIZE);
+	rd_text(0, 0, " Reader serving test                    ", 0x80);
+	rd_text(2, 1, "File:", 0);
+	rd_text(2, 7, name, 0);
+	reader_show_counts(0, 0, true);
+	for (int i = 8 * RD_COLS; i < (RD_ROWS - 1) * RD_COLS; i++)
+		rd_page[i] = (uint8_t)(i - 8 * RD_COLS);
+	rd_text(RD_ROWS - 1, 0, " Up/Down=Count            Esc/Fire=Back ", 0x80);
+}
+
+// one line down (dir 1) or up (-1): what there is to prepare, before the
+// wait for the frame's last fetch. False: it can't be done (the file's end)
+static bool reader_move(int dir)
+{
+	(void)dir;
+	return true;
+}
+
+// ... and the page changed, in the vertical blank (synced: the fetch was seen)
+static void reader_draw(int32_t moves, bool synced)
+{
+	reader_show_counts(moves, rd_frames, synced);
+}
+
+static void __attribute__((noinline)) reader_close(void)
+{
+}
+
+static void __ram_deferred_func(reader_core1)(void)
+{
+	systick_hw->csr = 0;	// (as atr400_core1)
+	systick_hw->rvr = SYSTICK_MASK;
+	systick_hw->cvr = 0;
+	systick_hw->csr = 0x5;
+	CALL_ENGINE(emulate_reader);
+	while (1)
+		__wfe();			// (core 0 resets this core)
+}
+
+// The menu's loop while a text file is open, in emulate_boot_rom's place:
+// core 1 serves the menu's ROM with the page in it (emulate_reader), and
+// core 0 does the 6502's moves, a line a frame: it works out the new row,
+// waits for ANTIC's last screen fetch of the frame (core 1 counts them) and
+// changes the page in the vertical blank. Returns the menu command that
+// ended it, with the window (cart_d5xx) as the 6502 left it, as
+// emulate_boot_rom does: core 1 is stopped, and the caller serves the bus
+// again once it has done the command.
+static int __attribute__((noinline)) reader_run(void)
+{
+	rd_frames = 0;
+	rd_moves = 0;
+	rd_closed = 0;
+	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;	// core 1 first
+	multicore_launch_core1(reader_core1);
+	int32_t done = 0;	// of rd_moves
+	while (!rd_closed) {
+		int32_t want = rd_moves - done;
+		if (want == 0) {
+			__wfe();
+			continue;
+		}
+		cmd_watch(CART_CMD_OPEN_ITEM);	// a stall here reboots, as in a menu command
+		int dir = want > 0 ? 1 : -1;
+		if (!reader_move(dir))
+			done += want;				// the end: these moves are dropped
+		else {
+			uint32_t frame = rd_frames;
+			uint64_t t0 = time_us_64();
+			while (rd_frames == frame && !rd_closed && time_us_64() - t0 < RD_FRAME_WAIT_US)
+				;
+			done += dir;
+			if (!rd_closed)
+				reader_draw(done, rd_frames != frame);
+		}
+		cmd_done();
+	}
+	multicore_reset_core1();
+	bus_ctrl_hw->priority = 0;
+	return rd_cmd;
+}
+
 /*
  Diagnostics for the 400/800 hang after the menu's title: a firmware crash or
  stall while it works on a command looks, from the Atari, like a lost command
@@ -2225,12 +2378,13 @@ void __not_in_flash_func(atari_cart_main)()
 	 for them it's 0: no sequence, as before.
 	*/
 	uint8_t last_seq = 0;
+	bool reader_on = false;		// a text file is open: core 1 serves until the next command (reader_run)
     while (1) {
 		cmd_done();
 		cart_d5xx[0xDD] = last_seq;
 		if (SHOW_BUS_TIMING_IN_MENU && cmd_count)
 			show_status_in_menu();
-        int cmd = CALL_ENGINE(emulate_boot_rom, boot_rom_atr_mode);
+        int cmd = reader_on ? reader_run() : CALL_ENGINE(emulate_boot_rom, boot_rom_atr_mode);
 
 		uint8_t seq = cart_d5xx[0xDE];
 		if (cart_d5xx[0xDC])
@@ -2238,9 +2392,13 @@ void __not_in_flash_func(atari_cart_main)()
 		cart_d5xx[0xDE] = cart_d5xx[0xDC] = 0;
 		if (seq && seq == last_seq) {
 			cmd_dups++;
-			continue;
+			continue;	// (a re-sent OPEN_ITEM of a text file: the reader again)
 		}
 		last_seq = seq;
+		if (reader_on) {	// any new command ends the reader
+			reader_close();
+			reader_on = false;
+		}
 
 		if (diag) {
 			// after a watchdog reboot: the menu's (re-sent) command gets what
@@ -2287,6 +2445,15 @@ void __not_in_flash_func(atari_cart_main)()
 					// with an empty list this file as D1:
 					cart_d5xx[0x01] = 3;	// ATR
 					cartType = CART_TYPE_ATR;
+				}
+				else if (is_text_file(entry[n].filename))
+				{	// a text file: the reader. Its page is drawn here; core 1
+					// then serves it and the menu's ROM (reader_run, the
+					// loop's next round), and that answers the menu. Not
+					// remembered, and what ACTIVATE would start stays
+					reader_open(entry[n].long_filename);
+					cart_d5xx[0x01] = 7;
+					reader_on = true;
 				}
 				else if (is_video_file(entry[n].filename))
 				{	// a video: the menu then sends ACTIVATE (from its ATR

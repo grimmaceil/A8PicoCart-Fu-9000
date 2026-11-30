@@ -30,6 +30,7 @@ CART_CMD_REMEMBER = $A		; Remember: $D500 = 1 switches it over, 0 asks; $D501 bi
 				; bit 2 = a power-on with something to start (its name at $D502), bit 3 = printer on
 CART_CMD_RESUME = $B		; start what was remembered: $D501 as OPEN_ITEM's, or 5 = X=Boot
 CART_CMD_PRINTER = $C		; the cartridge's printer: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if it's on
+CART_CMD_READER_CLOSE = $D	; the text reader is left (reader)
 CART_CMD_BASIC = $9		; BASIC for disk images: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if it's on
 CART_CMD_MOUNT_ATR_400 = $24
 CART_CMD_BUS_SCAN = $30		; 400/800: the cartridge finds its bus sample point (do_bus_scan)
@@ -101,6 +102,7 @@ sm_ptr = $58				; screen memory
 search_string = $600
 reboot_to_selected_cart = $630		; routine copied here
 reboot_to_atr400 = $640			; routine copied here
+reader_move = $660			; routine copied here (ReaderMoveCode) while a text file is open
 WaitCodeAddress = $680			; wait_for_cart and wait_for_cart_p (WaitCode) copied here
 WFC_CMD = $6F0				; wait_for_cart's state (page 6 survives RESET)
 WFC_PARAM = $6F1
@@ -517,6 +519,8 @@ opened	lda $D501 ; look at return code from cart
 	beq atr_loaded
 	cmp #6
 	beq video_loaded
+	cmp #7
+	beq text_loaded
 	; if we get here, there was an error
 	jsr display_error_msg_from_cart
 	jmp read_current_directory
@@ -528,6 +532,10 @@ xex_loaded
 	jmp launch_xex
 atr_loaded
 	jmp launch_atr
+; a text file (.TXT): the cartridge has its first page ready, and its other
+; core serves this ROM from now until the next command
+text_loaded
+	jmp reader
 ; a video (.A8V, the video player): the cartridge has it open. ATR mode's
 ; reboot stub sends ACTIVATE, waits for 'A8' at $D5FC (the player's core
 ; serves it) and cold starts into the player
@@ -1017,6 +1025,98 @@ reset	lda #0
 	sta scroll_len
 	sta scroll_pos
 	mva #SCROLL_REST scroll_timer
+	rts
+	.endp
+
+; ************************ THE TEXT READER ****************************
+/*
+ RETURN or fire on a .TXT file: OPEN_ITEM answers 7. The cartridge does the
+ work: it keeps the page, 24 rows of 40 screen codes, at READER_PAGE in this
+ ROM as it serves it (the firmware's copy; here there is only 'TXT1', by
+ which the firmware knows that this ROM has a reader), and changes it after
+ ANTIC's last screen fetch of a frame. Here the screen is pointed at the
+ page, and then only the keys are read: cursor up and down (- and =, with
+ or without CTRL, as in the list) or the stick move one line, ESC or fire
+ leave.
+ The screen: the address in the OS's display list (GRAPHICS 0: three
+ blank-line instructions, then $42 and the screen's address, bytes 4 and 5)
+ is changed to the page, in the vertical blank; the list itself stays the
+ OS's, in RAM, and so does the menu's screen, which is back as it was when
+ the address is put back (SAVMSC, sm_ptr).
+ A move is one write, of the lines to go down (1, or $FF: one up), to
+ $D5E0, made from RAM (ReaderMoveCode, copied to page 6): the 6502 is in
+ RAM and on the stack for the next cycles, so the cartridge has time for
+ its work after the write before it must answer again (as the video
+ player's writes; on a 400/800 it samples each cycle a fixed delay after
+ the last one's end).
+ Leaving is a command like any other (READER_CLOSE, through wait_for_cart
+ in RAM): the cartridge's first core takes over again while the menu waits.
+*/
+READER_PAGE = $B400
+
+.proc	reader
+	jsr hide_pmg_cursor
+	ldy #.len[ReaderMoveCode]
+@	lda ReaderMoveCode-1,y
+	sta reader_move-1,y
+	dey
+	bne @-
+	jsr wait_for_vsync
+	lda #<READER_PAGE
+	ldx #>READER_PAGE
+	jsr set_screen
+loop	jsr wait_for_vsync
+	jsr GetKey
+	beq stick
+	cmp #$1B ; esc
+	beq leave
+	cmp #$1C ; cur up
+	beq up
+	cmp #'-'
+	beq up
+	cmp #$1D ; cur down
+	beq down
+	cmp #'='
+	beq down
+stick	jsr read_joystick
+	lda trigger_pressed
+	bne leave
+	lda stick_input
+	lsr
+	bcs up
+	lsr
+	bcc loop
+down	lda #1
+	.byte $2C		; (bit abs: skips the next instruction)
+up	lda #$FF
+	jsr reader_move
+	jmp loop
+leave	jsr wait_for_vsync
+	lda sm_ptr
+	ldx sm_ptr+1
+	jsr set_screen
+	lda #CART_CMD_READER_CLOSE
+	jsr wait_for_cart
+	jsr scroll_restore	; (the commands used the window: the name starts again)
+	jsr draw_pmg_cursor
+	jmp start.main_loop
+; the screen's address in the display list: A low, X high
+set_screen
+	ldy SDLSTL
+	sty tmp_ptr
+	ldy SDLSTL+1
+	sty tmp_ptr+1
+	ldy #4
+	sta (tmp_ptr),y
+	iny
+	txa
+	sta (tmp_ptr),y
+	rts
+	.endp
+
+; position independent: copied to RAM (reader_move)
+.proc	ReaderMoveCode
+	sta $D5E0
 	rts
 	.endp
 
@@ -2170,6 +2270,18 @@ x	rts
  sum's cmp #; and a 0.
 */
 AW_WORKSIZE	= 62
+
+; ---- the text reader's page, $B400-$B7BF (reader) ----
+; The cartridge keeps the page here in its copy of this ROM. 'TXT1' tells
+; the firmware that this ROM has a reader, and where
+	.if * > READER_PAGE
+	.error "the code runs into the text reader's page"
+	.endif
+	org READER_PAGE
+	.byte 'TXT1'
+	.if READER_PAGE + 24*40 > $BCFF || [READER_PAGE & $F000] <> [[READER_PAGE + 24*40 - 1] & $F000]
+	.error "the text reader's page must lie below $BCFF, inside one 4K block"
+	.endif
 
 	org $BCFF		; (a byte here makes MADS fill up to it)
 	.byte $FF
