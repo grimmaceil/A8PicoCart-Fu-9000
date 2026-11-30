@@ -181,4 +181,5 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * XEX loader and OS modifications by Jonathan Halliday (flashjazzcat at atariage)
 * Altirra LLE OS used with permision from Avery Lee (phaeron at atariage)
 * A8PicoCart Fu 9000 (this fork: Atari 400/800 support, disk drives, printer, tests, docs) by grimmaceil, developed with Claude (Anthropic)
+* Carts over 128K from flash (in progress): the method follows ziggystar12's flash-served carts in ascrnet's fork (https://github.com/ascrnet/A8PicoCart, PR #1), reimplemented from its description (that code is GPL-3.0; none of it is copied)
 
