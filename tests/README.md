@@ -244,7 +244,9 @@ writes, and answers the menu's `$D5DF` command handshake.
     own loop and the 8K mode fail its script), the XEX feed's pages, the
     trap's window with a register written
     and read straight back and `AW_GO` followed at once by a RAM read, the
-    ROM shown and hidden. The loops without bank 3 fail the same scripts;
+    boot ROM and the 400/800's BASIC image (`AW_SHOW` 1 and 2: its writes
+    change nothing) shown and hidden (`nobasic`, no image: must fail). The
+    loops without bank 3 fail the same scripts;
   - end to end (`b3launch=on|off`, with `fs=`): scan, probe, key K's
     command, the directory, RETURN on the XEX, ACTIVATE: on a 32K machine
     with the switch on the cart is the RAM (written, read back, at the

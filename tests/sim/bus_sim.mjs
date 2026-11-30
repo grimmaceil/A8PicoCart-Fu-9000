@@ -1340,8 +1340,11 @@ while (sim.clock.nanos < maxNanos) {
 				for (let a = 0; a < 256; a++) mcu.sram[win + a] = a === 0xf9 ? 0 : WIN(a);
 				for (let i = 0; i < 1024; i++) mcu.sram[buf + i] = BUF(i);
 				mcu.sramView.setUint32(symbolAt('atr_go_seq') - 0x20000000, 0, true);
-				// (the bank 3 script shows the BASIC image too; emulate_atr400's has none, as before)
-				if (engine.name === 'emulate_atr400_b3') mcu.sramView.setUint32(symbolAt('atr_basic_rom') - 0x20000000, symbolAt('cart_ram') + 131072 - 8192, true);
+				// (the bank 3 script shows the 400/800's BASIC image too, where
+				// load_basic_rom leaves it; emulate_atr400's has none, as before.
+				// nobasic: a control, no image, so AW_SHOW = 2 shows the boot ROM
+				// and the script's BASIC reads must fail)
+				if (engine.name === 'emulate_atr400_b3' && !opts.includes('nobasic')) mcu.sramView.setUint32(symbolAt('atr_basic_rom') - 0x20000000, symbolAt('cart_ram') + 131072 - 8192, true);
 			}
 			const ras = readRam32(symbolAt('ras_mode')) & 0xff;
 			const forced = opts.find((x) => x.startsWith('fn='));	// control runs: force a variant

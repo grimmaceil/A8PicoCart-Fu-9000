@@ -246,6 +246,9 @@ run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_bank3:3 fn=emulate_bank3 fna
 # controls: the loops without bank 3 against the same scripts must fail (they
 # serve no RAM), and so must a 48K machine's RAM card against a bank 3 loop
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_atr400_b3 fn=emulate_atr400_ras
+# ... and the ATR script's BASIC (AW_SHOW = 2) without an image: the loop then
+# shows the boot ROM, so its BASIC reads must fail
+run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_atr400_b3 nobasic
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_bank3:1 fn=feed_XEX_loader_ras
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_bank3:0 cardreads
 if [ -f flashfs.img ]; then
