@@ -79,6 +79,13 @@
 >   those). On an XL/XE hold OPTION for games that need BASIC off. See
 >   [docs/atr-400-800.md](docs/atr-400-800.md).
 >
+> **Atari 800: keep the right cartridge slot empty.** With A8PicoCart in
+> the left slot, never put a cartridge in the 800's right slot at the same
+> time: a right-slot cartridge ties RD4 to +5V, and the Pico's pin on that
+> line is a 3.3V input/output wired straight to the cartridge edge, so it
+> can be damaged. (On upstream's board as well: no part of the PCB
+> protects that pin.)
+>
 > **Limits.** ATR only through the OS's SIO (above). A 400 or 800 with the
 > "PHI2 on pin S" modification (or an Incognito/RAMROM board that provides
 > PHI2) is detected as an XL and works as before. Carts over 128K are
