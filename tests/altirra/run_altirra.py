@@ -77,6 +77,13 @@ HELP_LINE = 'Ret=Run </>=Drive B=Back X=Boot Esc=Find'
 SWITCH_ROW, HELP_ROW = 22, 23
 
 
+# the RAM probe's line per verdict (bank3.h: bank3_verdict_t, bank3_text), as
+# the firmware writes it for the usual machines; the model has one line for
+# "odd"
+RAM_LINES = ('RAM: no probe', 'RAM 16+16+0 S80 b3:free w16/20 r0/16', 'RAM 16+16+16 SA0 b3:card w16/20 r0/16',
+             'RAM 16+0+0 S40 b3:16K w16/20 r0/16', 'RAM b3:odd (the model has one line)', 'RAM: XL/XE, no bank 3 RAM')
+
+
 def screen_codes(text, inverse=False):
     return bytes((c - 32 if c < 96 else c) | (0x80 if inverse else 0) for c in text.encode('ascii'))
 
@@ -170,6 +177,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'NDRIVES': ndrives, 'SELSTART': int(not swap_at_start), 'GAP': int(1.5 * (1773447 if pal else 1789772)), 'DISKSIZE2': disksize2, 'SECSIZE2': secsize2, 'NSEC2': nsec2,
             'STAT02': status0(nsec2, secsize2), 'WPROT': int(wprot), 'WPROT2': int(wprot2), 'BANNERAT': int(banner_at),
             'SCANMAP': ', '.join('$%02X' % c for c in SCAN_MAP.encode('ascii')),
+            'RAMTXT': ', '.join('$%02X' % c for line in RAM_LINES for c in line.encode('ascii').ljust(40, b'\0')),
             'REM': int(remember), 'PEND': int(pending), 'PDRIVES': int(pdrives), 'XEXSIZE': int(xexsize),
             'CART': int(cart), 'XEX': int(xex), 'SLED': int(sled),
             'RAS': int(ras), 'HOLD': cycles(hold_ms), 'BOOTC': cycles(boot_ms), 'PRN': int(printer)}
@@ -390,6 +398,9 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         'missed': sum(line.strip() == 'A8PC_REAL_SIO_D1' for line in txt.splitlines()),	# D1: commands that went to the real SIO bus
         'real_p': sum(line.strip() == 'A8PC_REAL_SIO_P' for line in txt.splitlines()),	# P: commands that did (OS rev. A and B)
         'off': reports['A8PC_OFF'],	# the cartridge switched itself off (X=Boot)
+        # the menu's RAM probe, as the model got it: the compares passed at
+        # $4000, $6000 and $8000 (a byte each, the first lowest), RAMSIZ, the verdict
+        'ram': reports['A8PC_RAM'], 'ramsiz': reports['A8PC_RAMSIZ'], 'verdict': reports['A8PC_VERDICT'],
     }
     return out
 
@@ -413,7 +424,7 @@ def parse_trace(txt):
 
 
 REPORTS = ('A8PC_ATRMODE', 'A8PC_PRN', 'A8PC_SWAP', 'A8PC_FLIP', 'A8PC_RETRY', 'A8PC_RESEND', 'A8PC_CART', 'A8PC_XEX',
-           'A8PC_BUTTON', 'A8PC_OFF')
+           'A8PC_BUTTON', 'A8PC_OFF', 'A8PC_RAM', 'A8PC_RAMSIZ', 'A8PC_VERDICT')
 
 
 def parse_reports(txt):

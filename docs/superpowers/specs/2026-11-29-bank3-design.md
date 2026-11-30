@@ -70,7 +70,7 @@ exactly the 32K picture is "no"):
 
 Shown on row 6 while `?` has the diagnostics on their second page (`?`
 steps: off, banner and scan map, banner and RAM line, off), e.g.
-`RAM 16+16+0 S80 bank3:free w16/20 r0/16`.
+`RAM 16+16+0 S80 b3:free w16/20 r0/16`.
 
 The probe changes no RAM (each byte is put back), uses the menu's own zero
 page temporaries, and 40 bytes of page 5 ($05C0, beside the scan's map) for

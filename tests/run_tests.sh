@@ -46,6 +46,11 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_remember.c" "$FW/remember
 # big carts, phase 0: the decision table over the flash read measurement's results
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_flash_verdict.c" -o "$OUT/test_flash_verdict"
 "$OUT/test_flash_verdict"
+# bank 3 RAM: the verdict on the machine's RAM from the menu's probe and the
+# cart's log of its bus cycles (16K, 24K, 32K, 48K, a bad card, a log that
+# isn't whole)
+gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bank3.c" -o "$OUT/test_bank3"
+"$OUT/test_bank3"
 # the video player: its deflate decoder against zlib's own streams; its file
 # reader against a made-up clip (tests/video/mkclip.py, written by the
 # converter's a8v.py: no clip of anyone's in git); the player on a simulated

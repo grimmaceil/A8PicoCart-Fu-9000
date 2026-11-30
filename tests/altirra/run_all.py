@@ -125,6 +125,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mkatrtest  # noqa: E402
 import resetbutton  # noqa: E402
+import bank3  # noqa: E402
 import run_altirra  # noqa: E402
 
 MADS = os.environ.get('MADS', 'mads')	# MADS 2.1.9: on PATH, or set MADS
@@ -466,7 +467,10 @@ def diag_cmds(rom, d):
     return ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO'],
             'bx -n "%s" "%s"' % (at(0, 'db($D5E0)>=1'), save('quiet.bin', KEY_DIAG, 1)),
             'bx -n "%s" "%s"' % (at(1, 'db($%02X)=1' % lab['DIAG_ON']), save('shown.bin', KEY_DIAG, 2)),
-            'bx -n "%s" "%s"' % (at(2, 'db($%02X)=0' % lab['DIAG_ON']), save('hidden.bin', 0x0C, 3))]
+            # (the second '?' shows the RAM probe's line instead of the scan's map:
+            # bank3.py checks that page; the third hides them)
+            'bx -n "%s" "f 2fc L1 %02X; f %04X L1 03"' % (at(2, 'db($%02X)=2' % lab['DIAG_ON']), KEY_DIAG, STEP_BYTE),
+            'bx -n "%s" "%s"' % (at(3, 'db($%02X)=0' % lab['DIAG_ON']), save('hidden.bin', 0x0C, 4))]
 
 
 def check_diag(r, d):
@@ -1492,6 +1496,8 @@ def main():
             fails += bool(p)
     # the cart's reset button (resetbutton.py)
     fails += resetbutton.run_cases(MADS, a.rom, rom_labels(a.rom), oses, out, a.only)
+    # bank 3 RAM: the menu's RAM probe on 16K to 48K machines (bank3.py)
+    fails += bank3.run_cases(a.rom, rom_labels(a.rom), oses, out, disks['sd'], done, check_testdisk, a.only)
     print('runs in', out)
     print('%d failure(s)' % fails)
     return 1 if fails else 0

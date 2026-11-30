@@ -52,6 +52,30 @@ run "$NEW" ras expect-pass "$NEWMAP" scan maxms=600
 run "$NEW" ras expect-pass "$NEWMAP" scan maxms=600 td=130
 run "$NEW" ras expect-pass "$NEWMAP" scan maxms=600 tads=200
 run "$NEW" xl expect-pass "$NEWMAP" scan maxms=600
+echo "### bank 3 RAM, step 1: the menu's RAM probe (bank3.h): the verdict for each machine, and the cart never drives a cycle in bank 3"
+# 48K: a RAM card answers the probe's reads at $8000 (48v: and the cart's pins
+# show its bytes); 32K: the only "free"; 24K (an 8K card) and 16K: never
+for m in 48 48v 32 24 16; do
+	run "$NEW" ras expect-pass "$NEWMAP" ramprobe=$m reset=por
+done
+# after the bus timing scan, so with the sample point it chose, at the
+# timing margins: the probe's writes are latched right there (w16/20)
+run "$NEW" ras expect-pass "$NEWMAP" scan ramprobe=32 maxms=700
+run "$NEW" ras expect-pass "$NEWMAP" scan ramprobe=48v maxms=700 td=130
+run "$NEW" ras expect-pass "$NEWMAP" scan ramprobe=32 maxms=700 tads=200
+run "$NEW" ras expect-pass "$NEWMAP" ramprobe=32 cctl=120
+run "$NEW" ras expect-pass "$NEWMAP" ramprobe=48 period="$PAL"
+# an XL/XE: no probe, only the line
+run "$NEW" xl expect-pass "$NEWMAP" ramprobe=48
+# controls: the verdict is the machine's (a 48K machine's script against the
+# 32K answer would pass if the cart answered "free" whatever it saw: the
+# script's answer is fixed per machine, so a wrong one fails: want=)
+run "$NEW" ras expect-fail "$NEWMAP" ramprobe=48 want=32 reset=por
+# ... and the checker does catch a cart that drives where a RAM card answers:
+# a 32K cartridge loop (it serves $8000-$9FFF) with a card's reads there
+# fails; the 8K loop, which leaves them alone, passes
+run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_XEGS_32k:0 cardreads
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_standard_8k cardreads
 if [ -f flashfs.img ]; then
 	echo "### the menu's first commands against a real flash file system (tests/run_tests.sh builds flashfs.img)"
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img dirtest=5:ALPHA.CAR reset=por

@@ -59,6 +59,7 @@
 #include "reset_sled.h"
 #include "video.h"
 #include "vplayer.h"
+#include "bank3.h"
 
 #define ALL_GPIO_MASK   	0x3FFFFFFF
 #define ADDR_GPIO_MASK  	0x00001FFF
@@ -198,6 +199,8 @@ char errorBuf[40];
 int boot_rom_atr_mode;
 #define CART_CMD_MOUNT_ATR_400		0x24	// 400/800: mount the selected ATR for the SIO trap
 #define CART_CMD_BUS_SCAN			0x30	// 400/800: find the bus sample point with the menu's help (bus_scan)
+#define CART_CMD_RAM_PROBE			0x31	// 400/800: the menu's RAM probe starts (bank3.h): $D501 = 1; 0: not a 400/800
+#define CART_CMD_RAM_REPORT			0x32	// ... and its results are at $D510: $D501 = the verdict, the diagnostics' line at $D502
 #define CART_CMD_RESET_FLASH		0xF0
 #define CART_CMD_NO_CART			0xFE
 #define CART_CMD_ACTIVATE_CART  	0xFF
@@ -1103,6 +1106,11 @@ static volatile bool vid_active;	// a video plays: a fault paints the screen red
 // each time (bus_scan starts at the one in use). The one from the power-on
 // scan is kept instead (CART_CMD_BUS_SCAN).
 static bool scan_keep;
+
+// Bank 3 RAM (bank3.h): what the menu's RAM probe found in this run of the
+// Pico. Only BANK3_FREE (a 32K 400/800) lets the cart serve $8000-$BFFF as
+// RAM; a restart of the Pico forgets it
+bank3_verdict_t bank3_verdict;	// (not static: the bus simulation finds it in the map file)
 #define VID_STREAM_AT	((4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 3) & ~3u)
 
 /* ---- Pass 1, XL/XE: pin S is PHI2. Exactly the original loops. ---- */
@@ -1162,6 +1170,7 @@ static bool scan_keep;
 } while (0)
 
 #include "cart_engines.h"
+#include "bank3_engines.h"	// 400/800 only: no XL/XE versions
 #undef ENGINE
 #undef BUS_CYCLE_VARS
 #undef WAIT_PHI2_HIGH
@@ -2212,12 +2221,15 @@ void __not_in_flash_func(atari_cart_main)()
 	 for them it's 0: no sequence, as before.
 	*/
 	uint8_t last_seq = 0;
+	// the menu's RAM probe runs (CART_CMD_RAM_PROBE): the menu loop that
+	// also logs the cycles in bank 3, until the next command
+	bool probe_next = false;
     while (1) {
 		cmd_done();
 		cart_d5xx[0xDD] = last_seq;
 		if (SHOW_BUS_TIMING_IN_MENU && cmd_count)
 			show_status_in_menu();
-        int cmd = CALL_ENGINE(emulate_boot_rom, boot_rom_atr_mode);
+        int cmd = probe_next ? ram_probe_loop() : CALL_ENGINE(emulate_boot_rom, boot_rom_atr_mode);
 
 		uint8_t seq = cart_d5xx[0xDE];
 		if (cart_d5xx[0xDC])
@@ -2228,6 +2240,8 @@ void __not_in_flash_func(atari_cart_main)()
 			continue;
 		}
 		last_seq = seq;
+		bool probed = probe_next;	// this command ended the probe's loop
+		probe_next = false;
 
 		if (diag) {
 			// after a watchdog reboot: the menu's (re-sent) command gets what
@@ -2533,6 +2547,40 @@ void __not_in_flash_func(atari_cart_main)()
 			else
 				memcpy(&cart_d5xx[SCAN_MAP], "XL/XE: PHI2 timing, no scan", 27);
 			cart_d5xx[SCAN_DONE] = 0xA5;
+		}
+		// THE RAM PROBE (400/800; bank3.h): the menu is about to probe its RAM.
+		// $D501 = 1: go on, the cart logs bank 3's cycles until the next
+		// command, which is the report; 0: not a 400/800, no probe, the
+		// diagnostics' line is at $D502
+		else if (cmd == CART_CMD_RAM_PROBE)
+		{
+			bank3_verdict = ras_mode ? BANK3_UNKNOWN : BANK3_NOT_800;
+			cart_d5xx[0x01] = ras_mode;
+			memset(&cart_d5xx[0x02], 0, 40);
+			if (ras_mode)
+				probe_next = true;
+			else
+				strcpy((char*)&cart_d5xx[0x02], "RAM: XL/XE, no bank 3 RAM");
+		}
+		// ... ITS REPORT: the compares passed at $4000, $6000 and $8000 and
+		// the OS's RAMSIZ at $D510-$D513. With the log, the verdict ($D501,
+		// bank3_verdict_t) and the diagnostics' line ($D502, 40 characters).
+		// Without the probe's loop just before it (a misread command byte):
+		// no verdict
+		else if (cmd == CART_CMD_RAM_REPORT)
+		{
+			char text[41] = "RAM: no probe";
+			bank3_verdict = BANK3_UNKNOWN;
+			if (probed) {
+				bank3_report_t report = { cart_d5xx[0x10], cart_d5xx[0x11], cart_d5xx[0x12], cart_d5xx[0x13] };
+				bank3_view_t view;
+				bank3_view_from_log(bank3_log, bank3_log_n, &view);
+				bank3_verdict = bank3_decide(&report, &view);
+				bank3_text(text, &report, &view, bank3_verdict);
+			}
+			cart_d5xx[0x01] = bank3_verdict;
+			memset(&cart_d5xx[0x02], 0, 40);
+			strcpy((char*)&cart_d5xx[0x02], text);
 		}
 		// RESET FLASH FS (when boot with joystick 0 fire pressed)
 		// ... and nothing is remembered: the switches as a power-on with no

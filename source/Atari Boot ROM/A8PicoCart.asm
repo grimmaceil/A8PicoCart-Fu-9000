@@ -33,6 +33,8 @@ CART_CMD_PRINTER = $C		; the cartridge's printer: $D500 = 1 switches it over, 0 
 CART_CMD_BASIC = $9		; BASIC for disk images: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if it's on
 CART_CMD_MOUNT_ATR_400 = $24
 CART_CMD_BUS_SCAN = $30		; 400/800: the cartridge finds its bus sample point (do_bus_scan)
+CART_CMD_RAM_PROBE = $31	; 400/800: the RAM probe starts ($D501 = 1; 0: not a 400/800, its line at $D502)
+CART_CMD_RAM_REPORT = $32	; ... its results are at $D510-$D513; the diagnostics' RAM line comes back at $D502
 CART_CMD_RESET_FLASH = $F0
 CART_CMD_NO_CART = $FE		; X=Boot ($D501 = 3: the cartridge stays, in ATR mode with no drives; 0: it goes off)
 CART_CMD_ACTIVATE_CART = $FF
@@ -109,6 +111,7 @@ WFC_SEQ = $6F3				; this command's sequence number (never 0)
 WFC_TRY = $6F4				; 0 = first send, then re-sends
 WFC_RESENDS = $6F5			; re-sends since the menu started
 scan_map = $580				; the bus timing scan's map (do_bus_scan), 40 screen codes, for show_diag
+ram_map = $5C0				; the RAM probe's line (do_ram_probe), 40 screen codes, for show_diag
 diag_banner = $5A8			; the cartridge's banner as it was when the menu started, 22 screen codes
 
 PMBuffer = $800
@@ -299,6 +302,7 @@ patch_boot
 	jsr setup_pmg
 	jsr init_joystick
 	jsr do_bus_scan
+	jsr do_ram_probe
 
 ; Remember, BASIC for disk images and the printer: the cartridge keeps them
 ; (through RESET, and with Remember on through power-off too). Row 22, the
@@ -1374,9 +1378,12 @@ keep	sta scan_map,y
  starts with them hidden (display_boot_screen), after RESET too.
 */
 .proc	toggle_diag
-	lda diag_on
-	eor #1
-	sta diag_on
+	ldx diag_on		; 0 hidden, 1 the banner and the scan's map, 2 the
+	inx			; banner and the RAM probe's line
+	cpx #3
+	bcc @+
+	ldx #0
+@	stx diag_on
 	jmp show_diag
 	.endp
 
@@ -1393,9 +1400,98 @@ keep	sta scan_map,y
 shown	mwa #diag_banner text_out_ptr
 	jsr output_text_internal
 	mwa #scan_map text_out_ptr
+	lda diag_on
+	cmp #2
+	bne row6
+	mwa #ram_map text_out_ptr
 row6	mva #6 text_out_y
 	mva #40 text_out_len
 	jmp output_text_internal
+	.endp
+
+/*
+ The RAM probe (400/800; docs/superpowers/specs/2026-11-29-bank3-design.md):
+ what RAM is at $4000-$5FFF, $6000-$7FFF (bank 2's halves) and $8000-$9BFF
+ (bank 3: RD4 is low here, so a RAM card in the third slot answers), for the
+ cartridge to know whether it may be bank 3's RAM itself (only on a 32K
+ machine). At four addresses of each: the byte is read and kept, four
+ patterns are written and compared, the byte is put back; IRQs and NMIs are
+ off meanwhile. The addresses are below the OS's display list and screen
+ (the top 1K of RAM), and their high bytes are none of the patterns: an
+ address nothing answers reads as the last byte on the bus, its own high
+ byte. The cartridge watches the bank 3 cycles go by (it drives none) and
+ gets the compares passed per region (0-16) at $D510-$D512 and the OS's
+ RAMSIZ at $D513; its line for the diagnostics ($D502, 40 characters) is
+ kept in ram_map as screen codes ('?' twice shows it on row 6). On an XL/XE
+ there is no probe, only the line. The patterns and their order are the
+ firmware's too (bank3.h).
+*/
+.proc	do_ram_probe
+	lda #CART_CMD_RAM_PROBE
+	jsr wait_for_cart
+	lda $D501
+	beq text
+	sei
+	lda #0
+	sta NMIEN
+	ldx #2
+region	stx text_out_x		; (the text routines' variables are free here)
+	lda #0
+	sta text_out_len	; compares passed
+	ldy #3
+addr	sty text_out_y
+	lda probe_lo,y
+	sta tmp_ptr
+	lda probe_hi,y
+	ora probe_base,x
+	sta tmp_ptr+1
+	ldy #0
+	lda (tmp_ptr),y
+	pha
+	ldx #3
+pat	lda probe_pat,x
+	sta (tmp_ptr),y
+	cmp (tmp_ptr),y
+	bne @+
+	inc text_out_len
+@	dex
+	bpl pat
+	pla
+	sta (tmp_ptr),y
+	ldx text_out_x
+	ldy text_out_y
+	dey
+	bpl addr
+	lda text_out_len
+	sta $D510,x
+	dex
+	bpl region
+	lda RAMSIZ
+	sta $D513
+	lda #$40		; the OS's VBI back on
+	sta NMIEN
+	cli
+	lda #CART_CMD_RAM_REPORT
+	jsr wait_for_cart
+text	ldy #39
+@	lda $D502,y
+	beq keep		; (0: blank)
+	cmp #96			; ASCII to screen codes, as output_text
+	bcs keep
+	sec
+	sbc #32
+keep	sta ram_map,y
+	dey
+	bpl @-
+	rts
+probe_base
+	.byte $40, $60, $80
+probe_lo
+	.byte $00, $A5, $5A, $FF
+probe_hi
+	.byte $00, $0A, $13, $1B
+probe_pat
+	.byte $55, $AA, $0F, $F0	; (written from the last to the first)
 	.endp
 
 ; position independent: copied to RAM

@@ -1,0 +1,161 @@
+/**
+ * Bank 3 RAM: the cart as the third 16K ($8000-$BFFF) of a 32K 400/800.
+ * Design: docs/superpowers/specs/2026-11-29-bank3-design.md.
+ *
+ * This file is the detection's logic: what the menu's probe reports
+ * (A8PicoCart.asm, do_ram_probe), what the Pico saw on the bus meanwhile
+ * (ram_probe_loop's log), and the verdict. Fail safe: bank 3 RAM is
+ * possible only when everything says "32K: bank 2 there, bank 3 empty".
+ *
+ * Kept free of Pico SDK headers so it can be unit tested on a PC
+ * (tests/test_bank3.c).
+ */
+
+#ifndef __BANK3_H__
+#define __BANK3_H__
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+// The probe (keep in step with A8PicoCart.asm, do_ram_probe): at each of
+// BANK3_PROBE_ADDRS addresses of a region: a read (the byte is kept), then
+// each pattern written and compared, in this order, then the byte written
+// back
+#define BANK3_PROBE_ADDRS		4
+#define BANK3_PROBE_PATTERNS	4
+#define BANK3_PROBE_PASSES		(BANK3_PROBE_ADDRS * BANK3_PROBE_PATTERNS)			// 16: every compare passed
+#define BANK3_PROBE_WRITES		(BANK3_PROBE_ADDRS * (BANK3_PROBE_PATTERNS + 1))	// 20, with the bytes put back
+#define BANK3_PROBE_EVENTS		(BANK3_PROBE_ADDRS * (2 * BANK3_PROBE_PATTERNS + 2))	// 40 bus cycles in bank 3
+static const uint8_t bank3_probe_pattern[BANK3_PROBE_PATTERNS] = { 0xF0, 0x0F, 0xAA, 0x55 };
+
+// The log looks only below this offset in $8000-$9FFF: above it a 48K
+// machine's display list and screen ($9C20 up, with the menu's ROM at
+// $A000) are read by ANTIC all the time
+#define BANK3_LOG_BELOW		0x1C00
+#define BANK3_LOG_SIZE		64		// events kept (the probe makes 40)
+
+// one logged S4 cycle: the cart's GPIO word one poll before pin S fell
+#define BANK3_EV_ADDR(e)	((e) & 0x1FFF)
+#define BANK3_EV_DATA(e)	(((e) >> 13) & 0xFF)
+#define BANK3_EV_READ(e)	(((e) >> 23) & 1)
+
+// What the menu reports ($D510-$D513, CART_CMD_RAM_REPORT)
+typedef struct {
+	uint8_t pass2a;		// compares passed at $4000-$5FFF (0-16)
+	uint8_t pass2b;		// ... $6000-$7FFF
+	uint8_t pass3;		// ... $8000-$9BFF
+	uint8_t ramsiz;		// the OS's RAMSIZ ($02E4): pages of RAM its power-on test found
+} bank3_report_t;
+
+// What the Pico saw of the probe's cycles in bank 3
+typedef struct {
+	uint16_t events;	// S4 cycles below BANK3_LOG_BELOW (all of them, also past the log's size)
+	uint16_t writes;	// ... writes among those logged
+	uint16_t w_ok;		// pattern writes with the right byte, in order
+	uint16_t w_bad;		// ... with another byte, or more writes to an address than the probe makes
+	uint16_t r_cmp;		// compare reads (the read straight after a pattern write, same address)
+	uint16_t r_match;	// ... on which the bus had the pattern, though the cart didn't drive
+	uint16_t addrs;		// addresses (runs of cycles at one address)
+} bank3_view_t;
+
+typedef enum {
+	BANK3_UNKNOWN,		// no probe yet in this run of the Pico
+	BANK3_FREE,			// 32K: bank 2 there, bank 3 empty. The only one the cart may fill
+	BANK3_CARD,			// a RAM card answers in bank 3 (48K)
+	BANK3_NO_BANK2,		// 16K: bank 3 RAM would leave a gap at $4000-$7FFF
+	BANK3_ODD,			// anything else: no
+	BANK3_NOT_800,		// an XL/XE: never
+} bank3_verdict_t;
+
+static inline void bank3_view_from_log(const uint32_t *log, uint32_t events, bank3_view_t *v)
+{
+	memset(v, 0, sizeof(*v));
+	v->events = events > 0xFFFF ? 0xFFFF : (uint16_t)events;
+	uint32_t n = events < BANK3_LOG_SIZE ? events : BANK3_LOG_SIZE;
+	uint32_t cur = ~0u, wr = 0;
+	uint8_t last = 0;
+	bool after_write = false;
+	for (uint32_t i = 0; i < n; i++) {
+		uint32_t e = log[i], addr = BANK3_EV_ADDR(e);
+		uint8_t data = BANK3_EV_DATA(e);
+		if (addr != cur) {
+			cur = addr;
+			wr = 0;
+			after_write = false;
+			v->addrs++;
+		}
+		if (BANK3_EV_READ(e)) {
+			if (after_write && wr <= BANK3_PROBE_PATTERNS) {
+				v->r_cmp++;
+				if (data == last)
+					v->r_match++;
+			}
+			after_write = false;
+		}
+		else {
+			v->writes++;
+			if (wr < BANK3_PROBE_PATTERNS) {
+				if (data == bank3_probe_pattern[wr]) v->w_ok++; else v->w_bad++;
+			}
+			else if (wr > BANK3_PROBE_PATTERNS)
+				v->w_bad++;		// (wr == BANK3_PROBE_PATTERNS: the old byte put back)
+			wr++;
+			last = data;
+			after_write = true;
+		}
+	}
+}
+
+// the Pico saw the whole probe, every write right
+static inline bool bank3_view_whole(const bank3_view_t *v)
+{
+	return v->events == BANK3_PROBE_EVENTS && v->writes == BANK3_PROBE_WRITES && v->addrs == BANK3_PROBE_ADDRS
+		&& v->w_ok == BANK3_PROBE_PASSES && v->w_bad == 0 && v->r_cmp == BANK3_PROBE_PASSES;
+}
+
+static inline bank3_verdict_t bank3_decide(const bank3_report_t *r, const bank3_view_t *v)
+{
+	if (r->pass3 == BANK3_PROBE_PASSES)
+		return BANK3_CARD;
+	if (r->pass3 == 0 && r->pass2a == 0 && r->pass2b == 0 && r->ramsiz <= 0x40)
+		return BANK3_NO_BANK2;
+	if (r->pass3 == 0 && r->pass2a == BANK3_PROBE_PASSES && r->pass2b == BANK3_PROBE_PASSES && r->ramsiz == 0x80
+		&& bank3_view_whole(v) && v->r_match == 0)
+		return BANK3_FREE;
+	return BANK3_ODD;
+}
+
+static inline const char *bank3_verdict_name(bank3_verdict_t verdict)
+{
+	switch (verdict) {
+	case BANK3_FREE:		return "free";
+	case BANK3_CARD:		return "card";
+	case BANK3_NO_BANK2:	return "16K";
+	case BANK3_ODD:			return "odd";
+	case BANK3_NOT_800:		return "XL/XE";
+	default:				return "?";
+	}
+}
+
+// The diagnostics' RAM line, at most 40 characters and a 0:
+//   RAM 16+16+0 S80 b3:free w16/20 r0/16
+// the three banks as the probe found them (16, 8 = only the first half, 0,
+// ? = some compares passed), S = RAMSIZ, the verdict, the pattern writes the
+// Pico logged right of the writes it logged, and the compare reads with the
+// pattern on the bus of those it logged
+static inline void bank3_text(char out[41], const bank3_report_t *r, const bank3_view_t *v, bank3_verdict_t verdict)
+{
+	const char *b2 = r->pass2a == BANK3_PROBE_PASSES && r->pass2b == BANK3_PROBE_PASSES ? "16"
+		: r->pass2a == BANK3_PROBE_PASSES && r->pass2b == 0 ? "8"
+		: r->pass2a == 0 && r->pass2b == 0 ? "0" : "?";
+	const char *b3 = r->pass3 == BANK3_PROBE_PASSES ? "16" : r->pass3 == 0 ? "0" : "?";
+	char line[80];
+	snprintf(line, sizeof line, "RAM 16+%s+%s S%02X b3:%s w%u/%u r%u/%u", b2, b3, r->ramsiz,
+		bank3_verdict_name(verdict), v->w_ok, v->writes, v->r_match, v->r_cmp);
+	line[40] = 0;
+	strcpy(out, line);
+}
+
+#endif

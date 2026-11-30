@@ -320,6 +320,10 @@ if (engineOpt) {
 			return null;
 		});
 	} else throw new Error(`no model for ${name}`);
+	// cardreads: then reads at $8000-$9FFF that a RAM card answers (a 48K
+	// machine): a loop that drives them fails the run. The control for the
+	// "never drive where a RAM card answers" check
+	if (opts.includes('cardreads')) for (let i = 0; i < 8; i++) { ram('r', 0x0600 + i); add({ addr: 0x8000 | (rnd() & 0x1fff), region: 's4', rw: 1, bus: rnd() & 0xff }); }
 }
 
 /*
@@ -914,6 +918,58 @@ if (opts.includes('scan')) {
 	add({ addr: 0xd5d0, region: 'cctl', rw: 1, expect: 0xa5, what: 'scan done ($D5D0 = $A5)' });
 	for (let i = 0; i < 32; i++) cartRead(rnd() & 0x1fff);
 }
+// ramprobe=48|48v|32|24|16: the menu's RAM probe (do_ram_probe; bank3.h) on a
+// machine with that much RAM: CART_CMD_RAM_PROBE, then at four addresses of
+// $8000, $6000 and $4000 a read, four patterns written and compared and the
+// old byte written back, as the 6502 does it (each access after an opcode and
+// an operand from the menu's ROM and two zero page reads), then the passes
+// and RAMSIZ at $D510 and CART_CMD_RAM_REPORT. The cart must give the verdict
+// and the diagnostics' line for that machine, and it must never drive a
+// cycle in bank 3: with 48K the RAM card answers those reads (the checker's
+// "bus driven during other cycles"). The card's byte is on the cart's pins
+// in its reads with 48v (an 800's data buffer passing it on) and isn't with
+// 48; an address nothing answers shows its high byte, the last byte on the
+// bus. On an XL/XE bus there is no probe, only the line.
+const probeOpt = (opts.find((x) => x.startsWith('ramprobe=')) || '').slice(9);
+if (probeOpt) {
+	const MACHINES = { 48: [1, 1, 1, 0, 0xa0, 2, 'RAM 16+16+16 SA0 b3:card w16/20 r0/16'], '48v': [1, 1, 1, 1, 0xa0, 2, 'RAM 16+16+16 SA0 b3:card w16/20 r16/16'],
+		32: [1, 1, 0, 0, 0x80, 1, 'RAM 16+16+0 S80 b3:free w16/20 r0/16'], 24: [1, 0, 0, 0, 0x60, 4, 'RAM 16+8+0 S60 b3:odd w16/20 r0/16'],
+		16: [0, 0, 0, 0, 0x40, 3, 'RAM 16+0+0 S40 b3:16K w16/20 r0/16'] };
+	// want=: a control, the answer of another machine expected (it must fail)
+	const M = MACHINES[probeOpt], E = MACHINES[(opts.find((x) => x.startsWith('want=')) || '').slice(5) || probeOpt];
+	if (!M) throw new Error(`no ramprobe=${probeOpt}`);
+	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
+	const text = (str) => { [...str].forEach((ch, i) => rd(2 + i, ch.charCodeAt(0), `RAM line[${i}]`)); rd(2 + str.length, 0, 'RAM line ends'); };
+	command(0x31, 4000);
+	rd(0x01, mode === 'xl' ? 0 : 1, 'RAM_PROBE: probe wanted (400/800 only)');
+	if (mode === 'xl') text('RAM: XL/XE, no bank 3 RAM');
+	else {
+		const mem = new Map(), base = [0x40, 0x60, 0x80], lo = [0x00, 0xa5, 0x5a, 0xff], hi = [0x00, 0x0a, 0x13, 0x1b], pat = [0x55, 0xaa, 0x0f, 0xf0];
+		const fetch = () => {
+			for (let i = 0; i < 2; i++) add({ addr: 0xa000 | (rnd() & 0x1fff), region: 's5', rw: 1, cartread: true });
+			for (let i = 0; i < 2; i++) add({ addr: 0x0090 + i, region: 'ram', rw: 1 });
+		};
+		const rdc = (r, a) => {
+			fetch();
+			const v = M[r] ? (mem.has(a) ? mem.get(a) : (a * 7 + 3) & 0xff) : a >> 8;
+			add(r === 2 ? { addr: a, region: 's4', rw: 1, bus: M[r] && M[3] ? v : a >> 8 } : { addr: a, region: 'ram', rw: 1 });
+			return v;
+		};
+		const wrc = (r, a, v) => { fetch(); if (M[r]) mem.set(a, v); add({ addr: a, region: r === 2 ? 's4' : 'ram', rw: 0, data: v }); };
+		const pass = [0, 0, 0];
+		for (let r = 2; r >= 0; r--) for (let i = 3; i >= 0; i--) {
+			const a = ((base[r] | hi[i]) << 8) | lo[i], old = rdc(r, a);
+			for (let x = 3; x >= 0; x--) { wrc(r, a, pat[x]); if (rdc(r, a) === pat[x]) pass[r]++; }
+			wrc(r, a, old);
+		}
+		for (let r = 0; r < 3; r++) add({ addr: 0xd510 + r, region: 'cctl', rw: 0, data: pass[r] });
+		add({ addr: 0xd513, region: 'cctl', rw: 0, data: M[4] });
+		command(0x32, 4000);
+		rd(0x01, E[5], `RAM_REPORT: verdict for ${probeOpt}K`);
+		text(E[6]);
+	}
+	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+}
 // badcmd: ACTIVATE_CART ($FF) with no cart chosen and no NO_CART before it,
 // as a misread command byte would be: the cart must stay and say so
 if (opts.includes('badcmd')) {
@@ -957,6 +1013,10 @@ function busInputs(t) {
 	let data;
 	if (prev.rw === 0 && ph < T_HW) data = prev.data;
 	else if (cur.rw === 0 && ph >= HALF + T_MDS) data = cur.data;
+	// a read something else answers (a RAM card), or an undriven bus that
+	// keeps a byte: what the cart's pins show, if the script says (bus:)
+	else if (prev.bus !== undefined && ph < T_HW) data = prev.bus;
+	else if (cur.bus !== undefined && ph >= HALF + T_MDS) data = cur.bus;
 	else data = garbage(k + 7, ph) & 0xff;
 	v |= data << DATA_SHIFT;
 	const pinS = mode === 'xl' ? ph >= HALF : !(ph >= RAS_GATE && ph < RAS_GATE + RAS_LOW);
@@ -1103,7 +1163,9 @@ while (sim.clock.nanos < maxNanos) {
 				results.pollCycles++;
 				if (d.oe === 0xff && d.val === c.poll) { pollDone.add(g); results.pollAnswered = true; }
 			} else if (!(d.oe === 0xff && d.val === c.poll)) { results.pollBad++; fail(`cycle ${k - kStart} poll $d500 after ready: oe ${d.oe.toString(2)} val $${d.val.toString(16)}`); }
-		} else if (c.expect === undefined && c.poll === undefined && !c.cartread && stage === 0 && d.oe !== 0) {
+		// (stage 0 is before the 400/800 loops drive a read: a cycle a RAM card
+		// answers, bus:, is checked at all three points)
+		} else if (c.expect === undefined && c.poll === undefined && !c.cartread && (stage === 0 || c.bus !== undefined) && d.oe !== 0) {
 			results.contention++;
 			fail(`cycle ${k - kStart} ${c.rw ? 'read' : 'write'} $${c.addr.toString(16)} (${c.region}): cart drives the bus (oe ${d.oe.toString(2)})`);
 		}
