@@ -343,7 +343,12 @@ if (engineOpt) {
 		// the cartridge off: the RAM's upper half then, with what it held
 		const atr = name === 'emulate_atr400_b3', xex = !atr && engine.arg === 1, cart8k = !atr && engine.arg === 2, williams = !atr && engine.arg === 3;
 		let show = atr || cart8k || williams, bank = 0, wbank = 0;
-		const romByte = (o) => (atr ? rom[o] : PAT(wbank * 8192 + o));
+		// (ATR mode with the 400/800's BASIC image, as load_basic_rom leaves it in
+		// cart_ram's last 8K: AW_SHOW = 2 shows it at $A000-$BFFF instead of the
+		// menu's ROM: basicShown)
+		let basicShown = false;
+		const BASIC_AT = 131072 - 8192;
+		const romByte = (o) => (atr ? (basicShown ? PAT(BASIC_AT + o) : rom[o]) : PAT(wbank * 8192 + o));
 		const isRom = (off) => show && off >= 0x2000;
 		const b3r = (off) => add({ addr: 0x8000 | off, region: off < 0x2000 ? 's4' : 's5', rw: 1, expect: isRom(off) ? romByte(off - 0x2000) : b3[off], what: `${isRom(off) ? 'ROM' : 'RAM'} read $${(0x8000 | off).toString(16)}` });
 		const b3w = (off, d) => { add({ addr: 0x8000 | off, region: off < 0x2000 ? 's4' : 's5', rw: 0, data: d, nodrive: true }); if (!isRom(off)) b3[off] = d; };
@@ -372,7 +377,7 @@ if (engineOpt) {
 				if (r < 17) { const a = rnd() % 0xe8; cctlR(a, WIN(a)); }
 				else if (r < 18) { const a = 0xe8 + (rnd() & 15); cctlW(a, d); cctlR(a, d); cctlW(a, d ^ 0xff); b3r(off); }
 				else if (r < 19) { cctlW(0xf9, 0x87); cctlR(0xf9, 0); b3r(off); }
-				else { const v = rnd() & 1; cctlW(0xfa, v); show = v !== 0; ram('r', 0x0601); rdHigh(); }
+				else { const v = rnd() % 3; cctlW(0xfa, v); show = v !== 0; basicShown = v === 2; ram('r', 0x0601); rdHigh(); }
 			} else if (williams) {
 				const a = rnd() & (r < 18 ? 0x0f : 0xff);
 				add({ addr: 0xd500 | a, region: 'cctl', rw: rnd() & 1, data: d, nodrive: true });
@@ -1335,6 +1340,8 @@ while (sim.clock.nanos < maxNanos) {
 				for (let a = 0; a < 256; a++) mcu.sram[win + a] = a === 0xf9 ? 0 : WIN(a);
 				for (let i = 0; i < 1024; i++) mcu.sram[buf + i] = BUF(i);
 				mcu.sramView.setUint32(symbolAt('atr_go_seq') - 0x20000000, 0, true);
+				// (the bank 3 script shows the BASIC image too; emulate_atr400's has none, as before)
+				if (engine.name === 'emulate_atr400_b3') mcu.sramView.setUint32(symbolAt('atr_basic_rom') - 0x20000000, symbolAt('cart_ram') + 131072 - 8192, true);
 			}
 			const ras = readRam32(symbolAt('ras_mode')) & 0xff;
 			const forced = opts.find((x) => x.startsWith('fn='));	// control runs: force a variant
