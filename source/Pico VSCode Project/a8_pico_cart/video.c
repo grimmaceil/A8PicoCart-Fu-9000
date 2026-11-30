@@ -80,14 +80,15 @@ void vid_sig_block(uint8_t blk[VID_BLOCK])
 }
 
 void vid_build_field(vid_field_t *f, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
-	const vid_jumps_t *jp, uint16_t last)
+	bool swap, const vid_jumps_t *jp, uint16_t last)
 {
 	for (int k = 0; k < VID_LINES; k++) {
 		int j = k - VID_FIRST_LINE;
 		uint8_t prior = VID_PRIOR_LUM, cb = 0, audc[4];
 		if (j >= 0 && j < VID_ROWS) {
-			prior = (j & 1) ? VID_PRIOR_HUE : VID_PRIOR_LUM;
-			cb = colbk[j];
+			int src = swap ? j ^ 1 : j;		// the picture's line shown here
+			prior = (src & 1) ? VID_PRIOR_HUE : VID_PRIOR_LUM;
+			cb = colbk[src];
 		}
 		vid_audio_voices(audio[k], audc);
 		vid_block(&f->code[k * VID_STRIDE], prior, cb, audc, k == VID_LINES - 1 ? last : jp->clock_stub);
@@ -100,10 +101,12 @@ void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from)
 		audio[k] = (uint8_t)(from * (VID_LINES - 1 - k) / (VID_LINES - 1));
 }
 
-void vid_fill_screen(uint8_t *win, const uint8_t payload[VID_PAYLOAD])
+void vid_fill_screen(uint8_t *win, const uint8_t payload[VID_PAYLOAD], bool swap)
 {
-	memcpy(win, payload, 102 * VID_LINE_BYTES);
-	memcpy(win + 0x1000, payload + 102 * VID_LINE_BYTES, (VID_ROWS - 102) * VID_LINE_BYTES);
+	for (int j = 0; j < VID_ROWS; j++) {
+		uint8_t *dst = win + (j < 102 ? j * VID_LINE_BYTES : 0x1000 + (j - 102) * VID_LINE_BYTES);
+		memcpy(dst, payload + (swap ? j ^ 1 : j) * VID_LINE_BYTES, VID_LINE_BYTES);
+	}
 }
 
 int vid_stream_open(vid_stream_t *s)

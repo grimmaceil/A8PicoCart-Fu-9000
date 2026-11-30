@@ -5,10 +5,10 @@
  * streaming loop (video_run).
  *
  * What the Atari sees while a video plays (RD5 high, RD4 low):
- *   $A000-$AFEF  screen lines 0-101, 40 bytes each   } a window (two of
- *   $B000-$BE0F  screen lines 102-191                } them: one is filled
- *   $BE10-$BFFF  the player (vplayer.h): display     } while the other is
- *                list, code, cartridge header        } shown)
+ *   $A000-$AFEF  screen lines 0-101, 40 bytes each   } a window (four of
+ *   $B000-$BE0F  screen lines 102-191                } them: two pictures,
+ *   $BE10-$BFFF  the player (vplayer.h): display     } each as is and
+ *                list, code, cartridge header        } swapped)
  *   $D5xx        the current scan line's code block (VID_STRIDE bytes;
  *                $D5xx's low 6 bits index it); writes: VID_REG_*
  * A field is VID_LINES blocks, one a scan line; block k writes PRIOR and
@@ -18,7 +18,11 @@
  * (the next field). Those writes are made from RAM so that core 1 has three
  * bus cycles for its work before the 6502 reads the cart again.
  * Screen line j (0-191) is scan line VID_FIRST_LINE + j; line 2r is row
- * r's luminance line (GTIA mode 9), 2r+1 its hue line (mode 11).
+ * r's luminance line (GTIA mode 9), 2r+1 its hue line (mode 11). Every
+ * other field they're the other way round (the window's swapped copy, and
+ * PRIOR and COLBK to match): each scan line shows its row's luminance one
+ * field and its colour the next, so the eye mixes them in time as well as
+ * in space, and the colour rows' dark lines don't show as bands.
  *
  * Design: docs/superpowers/specs/2026-11-29-video-player-design.md; the
  * file: tools/a8video/a8v.py.
@@ -94,15 +98,16 @@ void vid_block(uint8_t *blk, uint8_t prior, uint8_t colbk, const uint8_t audc[4]
 void vid_sig_block(uint8_t blk[VID_BLOCK]);
 
 // a field: COLBK from the picture (its 192 values), the field's 262
-// samples; last: the jump after the last line (jp->frame_end, or jp->quit
-// for the fade)
+// samples; swap: each row's two lines the other way round; last: the jump
+// after the last line (jp->frame_end, or jp->quit for the fade)
 void vid_build_field(vid_field_t *f, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
-	const vid_jumps_t *jp, uint16_t last);
+	bool swap, const vid_jumps_t *jp, uint16_t last);
 // the sound from sample `from` down to 0 over a field
 void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from);
 
-// a picture's screen bytes into a window (lines 0-101 at $A000, 102-191 at $B000)
-void vid_fill_screen(uint8_t *win, const uint8_t payload[VID_PAYLOAD]);
+// a picture's screen bytes into a window (lines 0-101 at $A000, 102-191 at
+// $B000); swap: lines 2r and 2r+1 exchanged
+void vid_fill_screen(uint8_t *win, const uint8_t payload[VID_PAYLOAD], bool swap);
 
 typedef struct {
 	int (*read)(void *ctx, void *buf, uint32_t n);	// bytes read, < 0 on error
