@@ -717,8 +717,11 @@ PRINT_FAILS = b'\x12\x13\x13\x13'	# the test disk's codes when P: isn't there: t
 
 
 def check_testdisk(r, fmt, mem, clean=True, d2=None, printed=False, disk_id=0, swaps=0, swap_ids=None,
-                   flips=0, flip_ids=None, printer_off=False):
-    """Problems with a test disk run, [] if none. d2: the format of the
+                   flips=0, flip_ids=None, printer_off=False, prn_gap_ms=10000, files=None):
+    """Problems with a test disk run, [] if none. prn_gap_ms: the pause
+    after which a record starts a new print file in this run's model (the
+    firmware's 10 s unless the run asked for another); files: the number of
+    print files there must be, None for "as the pauses say". d2: the format of the
     second drive's image ('sd', 'dd'), None with one drive; printed: the disk
     prints; printer_off: the cart's printer is switched off, so what the disk
     prints must go to the real SIO bus, where no printer is: its OPEN of P:
@@ -798,6 +801,20 @@ def check_testdisk(r, fmt, mem, clean=True, d2=None, printed=False, disk_id=0, s
     text = mkatrtest.PRINTED * 2 if printed and not printer_off else b''
     if r['printer'] != text:
         p.append('printed %r, want %r' % (r['printer'], text))
+    # a file per print: the first record starts one, and so does each record
+    # that comes prn_gap_ms or more after the one before it; together they
+    # hold the text, and none is empty
+    got = r['printer_files']
+    new = [g >= prn_gap_ms for g in r['printer_gaps']]
+    if b''.join(got) != r['printer'] or any(not f for f in got):
+        p.append('the print files %r do not add up to the text' % got)
+    if len(got) != (1 + sum(new) if text else 0):
+        p.append('%d print files, want %d: the pauses between records were %s ms, a new file from %d ms'
+                 % (len(got), 1 + sum(new) if text else 0, r['printer_gaps'], prn_gap_ms))
+    if files is not None and len(got) != files:
+        p.append('%d print files, want %d (pauses between records: %s ms)' % (len(got), files, r['printer_gaps']))
+    if files == 2 and got != [mkatrtest.PRINTED] * 2:
+        p.append('the print files: %r, want each pass\'s text in its own' % got)
     if printed and not printer_off:
         # per pass: OPEN asks the status; 4 records (the long line takes two)
         if sum(c[1] == 0x57 for c in prn) != 8 or sum(c[1] == 0x53 for c in prn) < 2 or [c for c in prn if c[3] != 1]:
@@ -1355,12 +1372,19 @@ def main():
     empty2dd = vdd('empty2', d2_size=256, disk_id=2, empty=(500, 503))
     for name, osname, mem, atr, atr2, keys, chk in (
             ('OS-B NTSC sd two drives, printer', 'OS-B NTSC', '48K', two, disks['data'], False,
-             dict(d2='dd', printed=True)),
+             dict(d2='dd', printed=True, files=1)),
             ('OS-A NTSC sd two drives, printer', 'OS-A NTSC', '48K', two, disks['data'], False,
-             dict(d2='dd', printed=True)),
+             dict(d2='dd', printed=True, files=1)),
             ('800XL XL OS sd two drives, printer', 'XL OS', '48K', two, disks['data'], False,
-             dict(d2='dd', printed=True)),
-            ('OS-B NTSC sd 16K printer', 'OS-B NTSC', '16K', prn, None, False, dict(printed=True)),
+             dict(d2='dd', printed=True, files=1)),
+            ('OS-B NTSC sd 16K printer', 'OS-B NTSC', '16K', prn, None, False, dict(printed=True, files=1)),
+            # a file per print: the test disk's two passes print about half
+            # a second apart (one file, above: the firmware starts a new one
+            # after 10 s); with the model's pause at 0.3 s, a file each
+            ('OS-B NTSC sd 16K printer, a new file after 0.3 s', 'OS-B NTSC', '16K', prn, None, False,
+             dict(printed=True, prn_gap_ms=300, files=2)),
+            ('800XL XL OS sd two drives, printer, a new file after 0.3 s', 'XL OS', '48K', two, disks['data'], False,
+             dict(d2='dd', printed=True, prn_gap_ms=300, files=2)),
             # the cart's printer switched off: the same disks print to the
             # real SIO bus (error 138: no printer there), the drives are
             # still the cart's
@@ -1420,12 +1444,14 @@ def main():
                             mem='64K' if xl else mem, pal='PAL' in osname, done=done,
                             frames=8000 if xl else 5000,	# (the auto-flip check's pauses: 1100 frames)
                             timeout=300 if xl else 150, keep=d, hardware='800xl' if xl else '800', basic=xl,
-                            atr2=atr2, printer_on=not chk.get('printer_off'))
+                            atr2=atr2, printer_on=not chk.get('printer_off'), prn_gap_ms=chk.get('prn_gap_ms', 10000))
         p = check_testdisk(r, chk.pop('fmt', 'sd'), mem, **chk)
-        print('%-48s %s  (%d commands through the trap: %d D1:, %d D2:, %d P:; disk %s booted; %d swaps; %d auto-flips; %d bytes printed; %d P: on the real bus)'
+        print('%-48s %s  (%d commands through the trap: %d D1:, %d D2:, %d P:; disk %s booted; %d swaps; %d auto-flips; %d bytes printed in %d files; %d P: on the real bus)'
               % (name, 'PASS' if not p else 'FAIL', len(r['all_commands']), len(r['commands']),
                  sum(c[0] == 0x32 for c in r['all_commands']), sum(c[0] == 0x40 for c in r['all_commands']),
-                 r['res'][30] if r['res'] else '?', r['swaps'], r['flips'], len(r['printer']), r['real_p']))
+                 r['res'][30] if r['res'] else '?', r['swaps'], r['flips'], len(r['printer']), len(r['printer_files']), r['real_p']))
+        if os.environ.get('A8PC_GAPS'):
+            print('    pauses between records, ms:', r['printer_gaps'])
         for x in p:
             print('    ' + x)
         fails += bool(p)

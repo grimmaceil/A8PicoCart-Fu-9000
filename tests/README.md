@@ -481,6 +481,17 @@ again after a warm start:
   and D1: and D2: still come through the trap, with no D1: frame at SIO's
   exit. Altirra has no printer on its bus here, so this shows where P:
   goes, not that a printer prints: that needs the real thing;
+- a file per print. The model has the firmware's rule (a record starts a
+  new print file if it's the first since ATR mode started, or comes 10 s
+  or more after the last one) and reports where each file starts in the
+  text and the pauses between records. Every run that prints must have
+  the files the pauses call for, none empty, together the whole text. The
+  test disk's two passes print about half a second apart: one file. Two
+  runs ("a new file after 0.3 s", OS rev. B and the XL OS) set the
+  model's pause to 0.3 s, and each pass's text must then be a file of its
+  own. The firmware's side (the numbers, the 10 s, the files on a FAT
+  volume) is in the unit tests: Altirra has no clock that runs 10 s for
+  nothing;
 - from the menu with two files ("menu two drives", on an 800): `>` on the
   second (the test disk), `>` on the first (a data disk) and RETURN on the
   first; on the way `+` must do nothing, `-` move the highlight up, and `<`

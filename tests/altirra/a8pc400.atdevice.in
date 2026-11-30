@@ -168,7 +168,10 @@
 //     (inverse), then $7F (TAB) as a tab and $00-$1F as '.'; a record without
 //     EOL is kept whole, with no line end. 'S' answers {0, 0, 30, 0}.
 //     Anything else: $8B. With the printer switch off it's "any other
-//     device".
+//     device". The print files (the firmware's atr_prn_new_file): a 'W'
+//     record starts a new file if it's the first since ATR mode started, or
+//     comes PRNGAP = @PRNGAP@ machine cycles (the firmware's 10 s, unless a
+//     run asks for another pause) or more after the last one.
 //   - any other device: $8A (the trap's head lets none through)
 //
 // For the tests (not in the firmware):
@@ -184,6 +187,8 @@
 //   the name:
 //     A8PC_ATRMODE n   ATR mode started with n drives
 //     A8PC_PRN b       a byte of the printer's text (after the conversion)
+//     A8PC_PRNFILE n   a new print file starts, after n bytes of text in all
+//     A8PC_PRNGAP ms   a 'W' record came ms milliseconds after the last one
 //     A8PC_SWAP n      the swap key rotated the drives; n = the image now D1:
 //     A8PC_FLIP n      auto-flip rotated the drives; n = the image now D1:
 //     A8PC_RETRY n     the 6502 read a command's data again (AW_REWIND with
@@ -232,6 +237,9 @@ int nlong;	// GET_LONG_NAME commands ($D5E0)
 int nrem;	// REMOVE_DRIVE commands ($D5E2)
 int want;	// the BASIC switch: 1 = BASIC is wanted
 int prn;	// the printer switch: 1 = P: is the cartridge's
+int prnany;	// a record was printed since ATR mode started
+int prnlast;	// ... its time
+int prnbytes;	// bytes of text printed so far
 int cartoff;	// NO_CART answered 0: ACTIVATE switches the cartridge off
 int xboot;	// NO_CART (X=Boot) came: ATR mode with no drives
 int rem;	// Remember is on
@@ -500,6 +508,7 @@ function void atr_mode() {
 	win.write_byte($FA, show);
 	cart.set_segment_and_offset(rom, 0);
 	cart.set_modes(1, 1);
+	prnany = 0;
 	idx = 0;
 	status = 0;
 	t_go = 0;
@@ -576,6 +585,7 @@ function void print_record() {
 		if (c == $9B) {
 			Debug.log_int("A8PC_PRN ", 13);
 			Debug.log_int("A8PC_PRN ", 10);
+			prnbytes = prnbytes + 2;
 			return;
 		}
 		c = c & $7F;
@@ -584,6 +594,7 @@ function void print_record() {
 		else if (c < $20)
 			c = $2E;
 		Debug.log_int("A8PC_PRN ", c);
+		prnbytes = prnbytes + 1;
 		i = i + 1;
 	}
 }
@@ -593,6 +604,13 @@ function void printer_command() {
 	cmd = win.read_byte($EE);
 	busy = @BUSY@;
 	if (cmd == $57) {
+		// a file per print: the first record, or one after the pause
+		if (prnany)
+			Debug.log_int("A8PC_PRNGAP ", ($timestamp - prnlast) / @CYCLES_MS@);
+		if (!prnany || $timestamp - prnlast >= @PRNGAP@)
+			Debug.log_int("A8PC_PRNFILE ", prnbytes);
+		prnany = 1;
+		prnlast = $timestamp;
 		print_record();
 		status = 1;
 	} else if (cmd == $53) {
