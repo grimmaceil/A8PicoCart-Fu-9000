@@ -210,17 +210,33 @@ C: loses the trap too (most use the deferred vector, `VVBLKD`, or
 
 ## Tests
 
-- Host: `test_atx.c` (the parser on made-up images from
-  `tests/mkatx.py`'s layout written in C: duplicates, a missing sector, a
-  CRC error, weak data, a long sector; the rotation model's times against
-  hand-worked values; the status command; write protection),
+- Host: `test_atx.c` (the parser and the turning disk on the made-up
+  image `tests/mkatx.py` writes: duplicates, a missing sector, a CRC
+  error, weak data, a long sector; times against hand-worked values; the
+  status command; write protection), `atx_replay.c` (the reads of an
+  Altirra run given to `atx.c`: the same copy and status for each),
   `test_cas.c` (chunks, records, checksums, the refusals).
-- Altirra: the model learns both (`atx`/`cas` in `run_altirra.py`); a test
-  program on a made-up ATX checks statuses, the duplicate's alternation
-  and the time between reads against the real OS ROMs; the user's
-  Necromancer images (from a folder given on the command line, never
-  committed) must reach the game on OS-B and the XL OS; a control (the
-  same ATX served without timing) must fail.
+- Altirra: the model learns both (`run_altirra.py`, `formats.py`); test
+  programs on a made-up ATX and a made-up tape against the real OS ROMs;
+  the user's Necromancer images (from a folder given on the command line,
+  never committed) against Altirra's own 810 and recorder on OS-B and the
+  XL OS; controls that must fail (the ATX without timing and as a plain
+  ATR; the tape without its trap).
+
+## As built (2026-11-29)
+
+- ATX: one track cache shared by all drives (the Pico's RAM is nearly
+  full). Altirra's own drive is only a reference with `/accuratedisk`.
+  Necromancer's check, read from its boot sectors: sector 108 must read
+  and 98 fail, then ten reads of sector 94, which is on track 5 eight
+  times, must take 48 to 100 frames; the model gives about 57.
+- CAS: `CasVbi` is 54 bytes of the head's 61 and `CasInstall` 34 of 34.
+  The stub's tape check runs at every ATR start (four instructions, from
+  RAM). A boot program must return from its first entry (load address +
+  6) for RESET to be a warm start: the OS's rule, found with the test
+  program, nothing of the cart's. Necromancer's tape is read through
+  SIOV from start to end (133 of its 134 records; the last end-of-file
+  record isn't asked for), with one key press, the boot's.
 
 ## Later
 

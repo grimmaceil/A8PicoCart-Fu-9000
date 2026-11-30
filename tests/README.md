@@ -649,7 +649,29 @@ plain drive too is the image or the game. Results:
 [../docs/atr-survey.md](../docs/atr-survey.md).
 
 **Image formats: `altirra/formats.py`** (its made-up cases run in
-`run_all.py`). ATX: the made-up protected disk (`mkatx.py`) with
+`run_all.py`). CAS: the made-up tape of `mkcas.py` (no program of
+anyone's) with `altirra/castest.asm` as its boot file. The model (`TAPE`)
+lays the boot ROM's `CasPatch` pieces over the window as the firmware
+does and serves the file's records; the OS's cassette boot must load the
+program through the VBI trap (the harness presses the key the OS waits
+for after its beep: SPACE into `CH` while the OS's cassette boot flag is
+set), and the program then reads through SIOV a full record, one with a
+wrong checksum (`$8F`, the bytes delivered) and one of 40 bytes; opens
+"C:" through CIO and reads a file of two and a half records to its end
+(136); jumps to WARMSV as RESET does, and must find the trap hooked again
+(through CASINI) for one more record; and gets `$8A` at the tape's end.
+On OS rev. A, rev. B and the XL OS. A control must fail, and does: a cart
+without the tape's trap (no record is ever served). `test_cas.c`
+(`run_tests.sh`) covers `cas.c` on tapes made in the test: SIO's
+checksum, records in order past `baud` and unknown chunks, a wrong
+checksum, a program's own record lengths up to 512, the tape's end, a
+rewind at the mount, and the refusals (no `FUJI`, a chunk cut short, no
+record, `fsk ` and the four `pwm` chunks, a file that can't be read).
+Each `.cas` in `--images` runs through the trap and in Altirra's own
+recorder (`/casautoboot`, at the tape's real speed: `--tapesecs`); a
+pass: the records served (all but two at most), the run not stopped, at most 2% of the RAM
+differing. Not automated: BASIC's CLOAD (it would need a BASIC and typed
+keys; CIO's "C:" is what CLOAD uses). ATX: the made-up protected disk (`mkatx.py`) with
 `altirra/atxtest.asm` in its boot sectors boots through the trap on OS
 rev. A, rev. B and the XL OS, and the program must get what a protected
 disk's loader asks for: `$90` with the data and the FDC status for the CRC

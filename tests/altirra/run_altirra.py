@@ -202,7 +202,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
                 wprot=False, wprot2=False, banner_at=-1,
                 remember=False, pending=0, pdrives=0, xexsize=256,
                 cart=False, xex=False, sled=True, ras=True, hold_ms=250, boot_ms=20, printer=True,
-                atx=False, atx_timed=True):
+                atx=False, atx_timed=True, tape=0, cas_trap=True):
     """want: the BASIC switch is on at the start (the menu's OPTION toggle).
     printer: the printer switch is on at the start (key P; off, P: isn't the
     cartridge's).
@@ -226,12 +226,14 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
     write of $B7 to $D7FF): it's down for hold_ms, the Pico then boots for
     boot_ms; sled: the firmware serves the reset sled afterwards (on a
     400/800: ras), False: the firmware before it (RD5 high while it boots,
-    then the menu). atx: the first image is an ATX file (atx.tab beside it);
+    then the menu). tape: the model's file is a tape (tape.cas, this many
+    bytes) and there are no drives; cas_trap False: without the tape's trap
+    in the window (a control). atx: the first image is an ATX file (atx.tab beside it);
     atx_timed False: served without the drive's timing (a control). See
     a8pc400.atdevice.in."""
     cycles = lambda ms: int(ms * (1773447 if pal else 1789772) / 1000)
     us = lambda n: round(n * (1773447 if pal else 1789772) / 1e6)
-    ndrives = 2 if disk2 else 1
+    ndrives = 0 if tape else 2 if disk2 else 1
     disksize2, secsize2, nsec2 = disk2 or (128, 128, 1)	# (a placeholder the model never serves)
     text = open(os.path.join(HERE, 'a8pc400.atdevice.in')).read()
     subs = {'DISKSIZE': disksize, 'SECSIZE': secsize, 'NSEC': nsec, 'BUSY': busy, 'WBUSY': wbusy,
@@ -243,6 +245,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'REM': int(remember), 'PEND': int(pending), 'PDRIVES': int(pdrives), 'XEXSIZE': int(xexsize),
             'CART': int(cart), 'XEX': int(xex), 'SLED': int(sled),
             'RAS': int(ras), 'HOLD': cycles(hold_ms), 'BOOTC': cycles(boot_ms), 'PRN': int(printer),
+            'TAPE': int(bool(tape)), 'TAPESIZE': tape or 16, 'CASTRAP': int(cas_trap),
             'ATX': int(atx), 'ATXTIME': int(atx_timed), 'DISKOFF': 0 if atx else 16, 'ASPT': 26 if nsec == 1040 else 18,
             'AREV': us(ATX_REV_US), 'ACMD': us(ATX_CMD_US), 'ASTEP': us(ATX_STEP_US), 'ASETTLE': us(ATX_SETTLE_US),
             'ASEC': us(ATX_SECTOR_MFM_US if nsec == 1040 else ATX_SECTOR_FM_US), 'AXFER': us(ATX_XFER_US)}
@@ -279,8 +282,11 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         hardware='800', basic=False, done_cond=None, basic_rom=None, corrupt=0, wcorrupt=0, csec=0,
         atr2=None, swap_at_start=False, basic_want=False, remember=False, pending=0, pdrives=0,
         game_rom=None, xex=None, cart_runs=False, xex_in_menu=False, sled=True,
-        hold_ms=250, boot_ms=20, printer_on=True, atx_timed=True, stop_ends=False):
-    """stop_ends: a CPU that stops (a jam, a BRK: the debugger's window says
+        hold_ms=250, boot_ms=20, printer_on=True, atx_timed=True, stop_ends=False,
+        cas=None, cas_trap=True):
+    """cas: a CAS file: the model then has a tape and no drives (atr may be
+    None); cas_trap False: without the tape's trap (a control).
+    stop_ends: a CPU that stops (a jam, a BRK: the debugger's window says
     "stopped") ends the run as 'stopped' at once; else it waits out the
     timeout. atr may be an ATX file (.atx; one drive only): the model then serves
     it with the drive's timing; atx_timed False: without (a control).
@@ -306,6 +312,14 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
             if len(parts) == 3 and parts[2] in ('ATRIRQ.DONE', 'ATRTRAP.DONE'):
                 trapdone = int(parts[1], 16)
     shutil.copy(rom, os.path.join(d, 'a8pc.rom'))
+    if cas:
+        shutil.copy(cas, os.path.join(d, 'tape.cas'))
+        os.chmod(os.path.join(d, 'tape.cas'), 0o666)
+    else:	# (the model's segment needs a file)
+        open(os.path.join(d, 'tape.cas'), 'wb').write(bytes(16))
+    if atr is None:	# (a tape alone: a blank disk the model never serves)
+        atr = os.path.join(d, 'blank.atr')
+        open(atr, 'wb').write(bytes([0x96, 0x02, 0x08, 0, 0x80, 0]) + bytes(10 + 128))
     shutil.copy(atr, os.path.join(d, 'disk.atr'))
     assert not (is_atx(atr) and atr2) and not (atr2 and is_atx(atr2)), 'the model serves an ATX as its one drive'
     open(os.path.join(d, 'atx.tab'), 'wb').write(
@@ -340,7 +354,8 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
                 wprot2=bool(atr2) and write_protected(atr2), banner_at=banner_offset(rom),
                 remember=remember, pending=pending, pdrives=pdrives, xexsize=len(xexdata),
                 cart=cart_runs, xex=xex_in_menu, sled=sled, ras=ostype != 'xl',
-                hold_ms=hold_ms, boot_ms=boot_ms, printer=printer_on, atx=is_atx(atr), atx_timed=atx_timed)
+                hold_ms=hold_ms, boot_ms=boot_ms, printer=printer_on, atx=is_atx(atr), atx_timed=atx_timed,
+                tape=os.path.getsize(cas) if cas else 0, cas_trap=cas_trap)
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA
@@ -475,6 +490,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         'missed': sum(line.strip() == 'A8PC_REAL_SIO_D1' for line in txt.splitlines()),	# D1: commands that went to the real SIO bus
         'real_p': sum(line.strip() == 'A8PC_REAL_SIO_P' for line in txt.splitlines()),	# P: commands that did (OS rev. A and B)
         'off': reports['A8PC_OFF'],	# the cartridge switched itself off (X=Boot)
+        'tape_records': len(reports['A8PC_TAPE']),	# the tape's records served
         # an ATX's reads: (the cycle count when it came, sector, the slot read last (99: none), FDC status)
         'atx_reads': [(t, v >> 16, v >> 8 & 0xFF, v & 0xFF) for t, v in zip(reports['A8PC_ATXT'], reports['A8PC_ATXR'])],
     }
@@ -500,7 +516,7 @@ def parse_trace(txt):
 
 
 REPORTS = ('A8PC_ATRMODE', 'A8PC_PRN', 'A8PC_SWAP', 'A8PC_FLIP', 'A8PC_RETRY', 'A8PC_RESEND', 'A8PC_CART', 'A8PC_XEX',
-           'A8PC_BUTTON', 'A8PC_OFF', 'A8PC_ATXT', 'A8PC_ATXR')
+           'A8PC_BUTTON', 'A8PC_OFF', 'A8PC_ATXT', 'A8PC_ATXR', 'A8PC_TAPE')
 
 
 def parse_reports(txt):

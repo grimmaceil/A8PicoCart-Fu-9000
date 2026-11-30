@@ -10,6 +10,14 @@ data, the time a turn of the disk takes, a write). Run on OS rev. A, rev. B
 and the XL OS. Two controls must fail: the same ATX served without the
 drive's timing, and the disk as a plain ATR (a copy without the protection).
 
+CAS (tapes). The made-up tape of tests/mkcas.py with castest.asm as its
+boot file: the OS's cassette boot loads it through the cartridge's VBI
+trap (the harness presses the key the OS waits for after its beep), and
+the program reads the rest of the tape through SIOV and through CIO's C:,
+then again after a warm start. Run on OS rev. A, rev. B and the XL OS. A
+control must fail: the same tape in a cart without the tape's trap (the
+OS then waits for a real recorder).
+
 run_all.py runs these cases (run_cases). With real images, which aren't in
 git:
 
@@ -24,7 +32,12 @@ end, nothing went past the trap, the CPU still runs, and the RAM it loaded
 is the same. A third run serves the image without the timing: for a disk
 whose protection needs the timing that must come out different (it is
 reported, not judged: not every ATX has such a check). Screenshots of all
-three are kept in the run folder.
+three are kept in the run folder. Each .cas in DIR is run through the trap
+and in Altirra's own recorder (at the tape's real speed, so the reference
+runs for --tapesecs, 420 by default: give a tape its playing time and a
+minute); a pass: the tape's records were served (all but two at most: a
+program needn't read its last end-of-file record), the run didn't stop,
+and the RAM at the end is the reference's.
 Environment: ALTIRRA, MADS.
 """
 import argparse
@@ -41,6 +54,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..'))
 import mkatx  # noqa: E402
+import mkcas  # noqa: E402
 import run_altirra  # noqa: E402
 
 
@@ -152,12 +166,178 @@ def run_cases(mads, rom, oses, out, only=None):
         if r.get('dialogs'):
             print('    Altirra windows: ' + r['dialogs'].strip().replace('\n', ' | '))
         fails += not ok
+    return fails + run_cas_cases(mads, rom, oses, out, only)
+
+
+# ---- tapes ----
+
+def build_castest(mads, out):
+    """(the made-up tape with castest.asm as its boot file, the program's
+    FINISHED address)"""
+    os.makedirs(out, exist_ok=True)
+    obj, lab = os.path.join(out, 'castest.obj'), os.path.join(out, 'castest.lab')
+    subprocess.run([mads, os.path.join(HERE, 'castest.asm'), '-o:' + obj, '-t:' + lab],
+                   check=True, stdout=subprocess.DEVNULL)
+    finished = None
+    for line in open(lab):
+        parts = line.split()
+        if len(parts) == 3 and parts[2] == 'FINISHED':
+            finished = int(parts[1], 16)
+    boot = open(obj, 'rb').read()
+    assert boot[1] * 128 >= len(boot)
+    cas = os.path.join(out, 'castest.cas')
+    open(cas, 'wb').write(mkcas.image(boot))
+    return cas, finished, boot[1]
+
+
+def key_cmds(osrom, xl, marker=None, every=None):
+    """Debugger commands that press a key (SPACE into CH, $02FC, as the
+    keyboard's IRQ would) where a tape's user must: while the OS's cassette
+    boot waits after its beep (its flag CASSBT, $4B, on the XL OS $03EA),
+    and while the byte at `marker` is 1 (castest.asm sets it around its
+    OPEN of C:). every: also whenever CH is empty at a frame whose number's
+    low bits (this mask) are 0, for a program's own OPEN of C:."""
+    osdata = open(osrom, 'rb').read()
+    nmi = osdata[-6] | osdata[-5] << 8
+    cmds = ['bx -n "pc=$%04X and db($2fc)=$ff and db($%04X)>0" "e 2fc 21"' % (nmi, 0x03EA if xl else 0x4B)]
+    if marker is not None:
+        cmds.append('bx -n "pc=$%04X and db($2fc)=$ff and db($%04X)=1" "e 2fc 21"' % (nmi, marker))
+    if every is not None:
+        cmds.append('bx -n "pc=$%04X and db($2fc)=$ff and (@frame&$%X)=0" "e 2fc 21"' % (nmi, every))
+    return cmds
+
+
+def check_castest(r, records):
+    """Problems with a run of castest.asm (its header says what is where).
+    records: the tape's records the run must have been served."""
+    p = []
+    res = r['res']
+    if r['state'] != 'done' or res is None:
+        return ['the test program didn\'t finish: %s (%d of the tape\'s records served)' % (r['state'], r['tape_records'])]
+    want = [(0x00, 1, 'the boot file started'), (0x01, 1, 'T1 through SIOV'), (0x02, 1, 'T1\'s data'), (0x03, 1, 'T1 starts $55 $55 $FC'),
+            (0x04, 0x8F, 'T2 (a wrong checksum)'), (0x05, 1, 'T2\'s data came all the same'), (0x06, 1, 'T3 (40 bytes)'),
+            (0x07, 1, 'T3\'s data'), (0x08, 0, 'CASFLG after the trap'), (0x09, 0, 'CRITIC after the trap'),
+            (0x0A, 1, 'OPEN "C:"'), (0x0C, 1, 'the C: file\'s 306 bytes'), (0x0D, 136, 'a byte past the file\'s end'),
+            (0x0E, 1, 'CLOSE'), (0x10, 1, 'the first pass ended'), (0x11, 1, 'the second pass, after the warm start'),
+            (0x12, 1, 'T4 after the warm start'), (0x13, 1, 'T4\'s data'), (0x14, 0x8A, 'a read at the tape\'s end'),
+            (0x1F, 0xA5, 'the end marker')]
+    for at, value, what in want:
+        if res[at] != value:
+            p.append('%s: $%02X, want $%02X' % (what, res[at], value))
+    if res[0x0B] not in (1, 3):
+        p.append('reading the C: file: status $%02X, want 1' % res[0x0B])
+    if r['tape_records'] != records:
+        p.append('%d records served, the tape has %d' % (r['tape_records'], records))
+    return p
+
+
+# (what, the OS, with the tape's trap, must pass)
+CAS_CASES = [
+    ('800 OS-B', 'OS-B NTSC', True, True),
+    ('800 OS-A', 'OS-A NTSC', True, True),
+    ('800XL', 'XL OS', True, True),
+    ('800 OS-B, control: no tape trap', 'OS-B NTSC', False, False),
+]
+
+
+def run_cas_cases(mads, rom, oses, out, only=None):
+    fails = 0
+    cas, finished, nboot = build_castest(mads, out)
+    for n, (what, osname, trap, must_pass) in enumerate(CAS_CASES):
+        name = 'CAS made-up tape, %s' % what
+        if osname not in oses or (only and only not in name):
+            continue
+        path, ostype = oses[osname]
+        xl = ostype == 'xl'
+        r = run_altirra.run(rom, path, ostype, None, mem='64K' if xl else '48K', done=finished, frames=6000,
+                            timeout=300, keep=os.path.join(out, 'cas_%02d' % n), hardware='800xl' if xl else '800',
+                            basic=xl, cas=cas, cas_trap=trap, extra_cmds=key_cmds(path, xl, marker=0x061E))
+        p = check_castest(r, nboot + 1 + 8)
+        ok = (not p) == must_pass
+        print('%-52s %s  (%d records served)' % (name, 'PASS' if ok else 'FAIL', r['tape_records']))
+        if must_pass:
+            for x in p:
+                print('    ' + x)
+        elif p:
+            print('    as it must: ' + p[0])
+        else:
+            print('    every check passed, but this control must fail')
+        if r.get('dialogs'):
+            print('    Altirra windows: ' + r['dialogs'].strip().replace('\n', ' | '))
+        fails += not ok
+    # the BASIC switch on: the tape isn't booted (BASIC's CLOAD reads it)
+    name = 'CAS made-up tape, 800XL, BASIC on: no boot'
+    if 'XL OS' in oses and not (only and only not in name):
+        path, ostype = oses['XL OS']
+        r = run_altirra.run(rom, path, ostype, None, mem='64K', frames=900, timeout=120, keep=os.path.join(out, 'cas_basic'),
+                            hardware='800xl', basic=True, basic_want=True, cas=cas, extra_cmds=key_cmds(path, True))
+        p = []
+        if r['state'] != 'frames' or r['mem'] is None:
+            p.append('the run ended as "%s"' % r['state'])
+        else:
+            if r['tape_records']:
+                p.append('%d records were read: the tape was booted' % r['tape_records'])
+            if r['mem'][0x03E9]:
+                p.append("the OS's cassette boot flag ($03E9) is set")
+            if r['mem'][0x6A] != 0xA0:
+                p.append('RAMTOP is $%02X, want $A0 (BASIC in)' % r['mem'][0x6A])
+            if r['win'] is None or r['win'][0xFA] & 0x0C != 0x0C:
+                p.append("AW_SHOW doesn't read 'a tape' and 'BASIC wanted'")
+        print('%-52s %s' % (name, 'PASS' if not p else 'FAIL'))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
+    return fails
+
+
+def tape_records(cas):
+    d = open(cas, 'rb').read()
+    n, off = 0, 0
+    while off + 8 <= len(d):
+        length = d[off + 4] | d[off + 5] << 8
+        n += d[off:off + 4] == b'data' and length > 0
+        off += 8 + length
+    return n
+
+
+def real_tapes(rom, oses, images, out, secs, tapesecs, only=None):
+    fails = 0
+    for image in sorted(glob.glob(os.path.join(images, '*.cas'))):
+        for osname, hardware in (('OS-B NTSC', '800'), ('XL OS', '800xl')):
+            name = '%s, %s' % (os.path.basename(image), '800XL' if osname == 'XL OS' else '800 OS-B')
+            if osname not in oses or (only and only not in name):
+                continue
+            path, ostype = oses[osname]
+            xl = ostype == 'xl'
+            tag = re.sub(r'[^A-Za-z0-9]', '_', name)
+            keys = key_cmds(path, xl, every=0x7F)
+            trap = run_altirra.run(rom, path, ostype, None, mem='64K' if xl else '48K', frames=secs * 60, timeout=secs * 4,
+                                   keep=os.path.join(out, tag + '_trap'), hardware=hardware, basic=xl, cas=image,
+                                   stop_ends=True, extra_cmds=keys, shot=os.path.join(out, tag + '_trap.png'))
+            ref = plain_run(image, path, ostype, tapesecs * 60, os.path.join(out, tag + '_ref'), tapesecs * 3, hardware,
+                            shot=os.path.join(out, tag + '_ref.png'), extra_args=('/casautoboot',), extra_cmds=keys)
+            p = []
+            if trap['state'] != 'frames':
+                p.append('through the trap the run ended as "%s"' % trap['state'])
+            if ref['state'] != 'frames':
+                p.append('the reference run ended as "%s"' % ref['state'])
+            # (a program needn't read its last end-of-file record)
+            if trap['tape_records'] < tape_records(image) - 2:
+                p.append('%d records served, the tape has %d' % (trap['tape_records'], tape_records(image)))
+            diff = ram_difference(trap['mem'], ref['mem'])
+            if diff > 0.02:
+                p.append('%.1f%% of the RAM at $0700-$BFFF differs from the reference run\'s' % (100 * diff))
+            print('%-36s %s  (%d of %d records served; RAM differs %.2f%%)'
+                  % (name, 'PASS' if not p else 'FAIL', trap['tape_records'], tape_records(image), 100 * diff))
+            for x in p:
+                print('    ' + x)
+            fails += bool(p)
     return fails
 
 
 # ---- real images against Altirra's own drive ----
 
-def plain_run(image, osrom, ostype, frames, d, timeout, hardware, shot=None, extra_args=(), mem=None):
+def plain_run(image, osrom, ostype, frames, d, timeout, hardware, shot=None, extra_args=(), mem=None, extra_cmds=()):
     """Runs image in Altirra's own drive (or recorder: extra_args) with no
     cartridge, the debugger tracing each SIO call's command frame and
     status as run_altirra.run's trace does. Returns {'state', 'commands':
@@ -188,6 +368,8 @@ def plain_run(image, osrom, ostype, frames, d, timeout, hardware, shot=None, ext
         f.write('.logopen "%s"\n' % log)
         f.write('bp -n $%04X "? db($23a)*16777216+db($23b)*65536+dw($23c); ? db($30)+$A8000"\n' % sio_exit)
         f.write('bx "pc=$%04X and @frame>=%d" ".writemem %s 0 LC000; .logclose; .writemem %s 0 L1"\n' % (nmi, frames, memf, flag))
+        for c in extra_cmds:
+            f.write(c + '\n')
         f.write('g\n')
     q = lambda s: '"%s"' % s
     line = ' '.join([q(run_altirra.ALTIRRA), '/portablealt:' + q(ini), '/hardware:' + hardware, '/kernelref:a8pctestos',
@@ -301,7 +483,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--rom', required=True)
     ap.add_argument('--osdir', default=os.path.join(HERE, 'roms'))
-    ap.add_argument('--images', help='a folder of real .atx images (not in git)')
+    ap.add_argument('--images', help='a folder of real .atx and .cas images (not in git)')
+    ap.add_argument('--tapesecs', type=int, default=420, help='how long a tape\'s reference run plays')
     ap.add_argument('--out', default=None)
     ap.add_argument('--secs', type=int, default=90)
     ap.add_argument('--only')
@@ -312,6 +495,7 @@ def main():
     fails = 0
     if a.images:
         fails += real_images(a.rom, oses, a.images, out, a.secs, a.only)
+        fails += real_tapes(a.rom, oses, a.images, out, a.secs, a.tapesecs, a.only)
     else:
         fails += run_cases(MADS, a.rom, oses, out, a.only)
     print('runs in', out)

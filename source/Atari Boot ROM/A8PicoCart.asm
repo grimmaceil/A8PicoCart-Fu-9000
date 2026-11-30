@@ -189,6 +189,14 @@ DSTATS		equ $0303	; DCB: bit 7 data to device, bit 6 data from device
 DBUFLO		equ $0304
 DBYTLO		equ $0308
 STACKP		equ $0318	; SIO: stack pointer at entry
+; tapes (CAS files; "TAPES" below)
+CKEY		equ $4A		; OS rev. A/B: not 0 at power-up = boot the cassette (START was held)
+CKEYXL		equ $03E9	; ... the XL/XE OS's
+VVBLKI		equ $0222	; the VBI's first vector
+DAUX2		equ $030B
+CASFLG		equ $030F	; SIO: $FF while it reads a cassette record (never cleared on its way out)
+PACTL		equ $D302	; PIA CA2 = the cassette motor ($3C off, $34 on)
+SETVBV		equ $E45C
 AUDC1		equ $D201
 IRQEN		equ $D20E
 IRQST		equ $D20E
@@ -2115,6 +2123,19 @@ done	sta WSYNC		; XL/XE: TRIG3 follows RD5, and the OS's VBI halts if
 	lda TRIG3		; $03FA)
 	sta GINTLK
 	stx TRAMSZ
+	txa			; a tape (AW_SHOW reads bit 3), and no BASIC stays:
+	bne nocas		; the OS boots the cassette next, as with START held
+	lda AW_SHOW		; at power-on. (With BASIC: CLOAD, RUN "C:" ...)
+	and #8
+	beq nocas
+	lda COLDSV+2		; the flag START sets: the XL/XE OS's is elsewhere
+	cmp #$D8
+	lda #1
+	bcs oldos
+	sta CKEYXL
+	bcc nocas
+oldos	sta CKEY
+nocas
 	plp
 	txa
 	beq basx
@@ -2140,6 +2161,109 @@ x	rts
 	opt f-
 	org AtrStubStart + .len[AtrRamStub]
 	opt f+
+
+; ************************ TAPES (CAS FILES) ****************************
+/*
+ The OS's cassette handler (C:) and its cassette boot ask SIO for one
+ record at a time (DDEVIC = $60). For those SIO sends no command frame, so
+ the IRQ AtrIrq waits for never comes: SIO sets CASFLG, starts a timer for
+ the gap before the record, and listens to POKEY. But the VBI comes, through
+ VVBLKI. So for a tape the firmware lays the two pieces below over its copy
+ of the window (from CasPatch, at ROM offset $1C00: 'C', a version, then
+ for each piece its window offset, its length and its bytes; a length of 0
+ ends the list):
+   - CasVbi, in AtrIrq's place: with CASFLG and CRITIC both set the 6502 is
+     inside SIO's cassette read (SIO sets STACKP, then CRITIC, then CASFLG;
+     the XL/XE OS's wrapper sets CRITIC before STACKP, which is why CASFLG
+     is the one that counts). CasVbi clears CASFLG (SIO never does, and the
+     next VBI must pass), leaves the motor as SIO would, keeps AtrReset in
+     DOSINI, and goes on in AtrIrq.hooked: the DCB to the cartridge, the
+     record back through the work area's routine (TplRead for DBYT bytes),
+     SIO's exit, to SIO's caller. That leaves the NMI without an RTI, so
+     the OS's VBI isn't run for that one frame.
+   - CasInstall, in AtrInstall's place: VVBLKI instead of VIMIRQ, set with
+     the OS's SETVBV (an NMI can't be kept out while the two bytes change).
+ So a tape has no IRQ trap: D1:-D4: and P: are the real SIO bus's then.
+ Writes to C: aren't taken (CASFLG stays 0): they go to a real recorder.
+ The start-up stub (AtrRamStub) makes the OS boot the tape, unless BASIC
+ stays. After the boot the OS copies DOSINI to CASINI and calls that at
+ every RESET, which is AtrReset: the trap is hooked again. In BASIC nothing
+ was booted, the OS calls neither, and after RESET C: is a real recorder's
+ again until the tape is chosen in the menu once more. CAS_RESET_BOOT = 1
+ would have CasVbi set the OS's "a disk was booted" flag (BOOT? bit 0)
+ while nothing was booted, so that RESET calls DOSINI: off, because it
+ changes a flag of the OS that a program can read (the user's decision).
+ See docs/atr-400-800.md, "Tapes".
+*/
+CAS_RESET_BOOT	= 0
+BOOTQ		= $09		; BOOT?: bit 0 a disk was booted, bit 1 a cassette
+
+	org $BBFF		; (a byte here makes MADS fill up to it)
+	.byte $FF
+CasPatch
+	.byte 'C', 1
+	.byte <AtrIrq, .len[CasVbi]
+CasVbiAt
+	opt f-
+	org AtrIrq
+	opt f+
+.local	CasVbi			; VVBLKI: every VBI
+	lda CASFLG
+	beq pass
+	lda Critic
+	bne take
+pass	jmp (AW_SAVEIRQ)	; the OS's VBI (the vector CasInstall found)
+take	lda #0
+	sta CASFLG
+	bit DAUX2		; the motor, as SIO leaves it: off, unless the
+	bmi motor		; handler asked for short gaps (bit 7)
+	lda #$3C
+	sta PACTL
+motor
+	.if CAS_RESET_BOOT
+	lda BOOTQ
+	bne booted
+	inc BOOTQ
+booted
+	.endif
+	lda DOSINI+1		; keep AtrReset first in line for RESET
+	cmp #>AtrReset
+	beq hk
+	mwa DOSINI AW_SAVEINI
+	mwa #AtrReset DOSINI
+hk	jmp AtrIrq.hooked
+.endl
+	opt f-
+	org CasVbiAt + .len[CasVbi]
+	opt f+
+	.byte <AtrInstall, .len[CasInstall]
+CasInstallAt
+	opt f-
+	org AtrInstall
+	opt f+
+.local	CasInstall		; VVBLKI -> CasVbi, once
+	lda #0			; (a record SIO read by itself, while the trap was
+	sta CASFLG		; unhooked, has left it set)
+	lda VVBLKI+1
+	cmp #>AtrIrq
+	beq x
+	mwa VVBLKI AW_SAVEIRQ
+	ldy #<AtrIrq
+	ldx #>AtrIrq
+	lda #6
+	jsr SETVBV
+x	rts
+.endl
+	opt f-
+	org CasInstallAt + .len[CasInstall]
+	opt f+
+	.byte 0, 0
+	.if .len[CasVbi] > AtrIrq.hooked - AtrIrq
+	.error "CasVbi is longer than AtrIrq's head"
+	.endif
+	.if AtrInstall + .len[CasInstall] > AW_SAVEIRQ
+	.error "CasInstall overlaps the window's registers"
+	.endif
 
 ; ---- the work area's routines (stored at $BD00) ----
 /*

@@ -36,6 +36,9 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atx.c" "$FW/atx.c" -o "$O
 # model of the cart (tests/altirra/formats.py): atx.c must answer them alike
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/atx_replay.c" "$FW/atx.c" -o "$OUT/atx_replay"
 "$OUT/atx_replay" "$OUT/prot.atx" "$HERE/atx_altirra.trace"
+# CAS (cassette) images: chunks, records, SIO's checksum, what is refused
+gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_cas.c" "$FW/cas.c" -o "$OUT/test_cas"
+"$OUT/test_cas"
 # the work area routines, run in a small 6502 from the real boot ROM (rom.h)
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_tpl.c" "$FW/atr_tpl.c" -o "$OUT/test_atr_tpl"
 "$OUT/test_atr_tpl"

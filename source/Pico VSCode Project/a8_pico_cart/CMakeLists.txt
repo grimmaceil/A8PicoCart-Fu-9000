@@ -33,6 +33,7 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/atr_dev.c
     ${CMAKE_CURRENT_LIST_DIR}/atr_tpl.c
     ${CMAKE_CURRENT_LIST_DIR}/atx.c
+    ${CMAKE_CURRENT_LIST_DIR}/cas.c
     ${CMAKE_CURRENT_LIST_DIR}/basic_rom.c
     ${CMAKE_CURRENT_LIST_DIR}/menu_names.c
     ${CMAKE_CURRENT_LIST_DIR}/remember.c
