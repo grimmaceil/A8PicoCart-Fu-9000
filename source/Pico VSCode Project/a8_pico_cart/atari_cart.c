@@ -201,6 +201,7 @@ int boot_rom_atr_mode;
 #define CART_CMD_BUS_SCAN			0x30	// 400/800: find the bus sample point with the menu's help (bus_scan)
 #define CART_CMD_RAM_PROBE			0x31	// 400/800: the menu's RAM probe starts (bank3.h): $D501 = 1; 0: not a 400/800
 #define CART_CMD_RAM_REPORT			0x32	// ... and its results are at $D510: $D501 = the verdict, the diagnostics' line at $D502
+#define CART_CMD_BANK3				0x33	// 400/800: bank 3 RAM at the next launch: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if on, its line at $D502
 #define CART_CMD_RESET_FLASH		0xF0
 #define CART_CMD_NO_CART			0xFE
 #define CART_CMD_ACTIVATE_CART  	0xFF
@@ -269,6 +270,7 @@ static bool basic_wanted = false;
 // after a power-on, unless Remember has it off; kept through every other
 // reset of the Pico, the cart's button too, in printer_kept (remember.h,
 // printer_start: RAM that start-up leaves alone)
+static unsigned int loaded_size;	// load_file: the bytes of cart_ram the image takes
 static bool printer_on = true;
 printer_keep_t __uninitialized_ram(printer_kept);	// (not static: the bus simulation finds it in the map file)
 
@@ -938,6 +940,7 @@ int load_file(char *filename) {
 		goto closefile;
 	}
 	size += br;
+	loaded_size = size + 4;	// (an XEX: after its length)
 	if (br == bytes_to_read) {
 		// that's 128k read, is there any more?
 		if (f_read(&fil, carFileHeader, 1, &br) != FR_OK) {
@@ -1111,6 +1114,32 @@ static bool scan_keep;
 // Pico. Only BANK3_FREE (a 32K 400/800) lets the cart serve $8000-$BFFF as
 // RAM; a restart of the Pico forgets it
 bank3_verdict_t bank3_verdict;	// (not static: the bus simulation finds it in the map file)
+// The menu's switch (key K, CART_CMD_BANK3): what is started next gets bank 3
+// RAM. Only ever on with the verdict BANK3_FREE. BANK3_AUTO: on by itself
+// with that verdict, until K switches it off (bank3_user_off)
+#ifndef BANK3_AUTO
+#define BANK3_AUTO	0
+#endif
+static bool bank3_wanted, bank3_user_off;
+// ... and this launch has it (bank3_prepare): the loops are the *_b3 ones
+bool bank3_next;
+// Its 16K: in cart_ram below ATR mode's BASIC image (the last 8K), above a
+// cartridge or XEX image of up to 104K
+#define BANK3_RAM_AT	(sizeof(cart_ram) - BASIC_ROM_SIZE - BANK3_SIZE)
+uint8_t *const bank3_mem = &cart_ram[BANK3_RAM_AT];
+
+// A launch is decided (the menu waits for this command's answer; ACTIVATE
+// follows): does it get bank 3 RAM? Only on a 400/800 whose RAM probe, in
+// this run of the Pico, said 32K (BANK3_FREE), with the switch on, and with
+// image_size bytes of cart_ram used from its start leaving the 16K free.
+// The RAM is cleared here, not at ACTIVATE: that takes longer than the
+// 6502 gives the cart then
+static void bank3_prepare(unsigned int image_size)
+{
+	bank3_next = ras_mode && bank3_verdict == BANK3_FREE && bank3_wanted && image_size <= BANK3_RAM_AT;
+	if (bank3_next)
+		memset(bank3_mem, 0, BANK3_SIZE);
+}
 #define VID_STREAM_AT	((4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 3) & ~3u)
 
 /* ---- Pass 1, XL/XE: pin S is PHI2. Exactly the original loops. ---- */
@@ -1262,9 +1291,12 @@ void emulate_cartridge(int cartType) {
 	else if (cartType == CART_TYPE_2K) emulate_standard_8k();
 	else if (cartType == CART_TYPE_PHOENIX_8K) CALL_ENGINE(emulate_phoenix_8k);
 	else if (cartType == CART_TYPE_BLIZZARD_4K) CALL_ENGINE(emulate_phoenix_8k);
+	else if (cartType == CART_TYPE_XEX && bank3_next) emulate_bank3(BANK3_XEX);
 	else if (cartType == CART_TYPE_XEX) CALL_ENGINE(feed_XEX_loader);
 	else
 	{	// no cartridge (cartType = 0)
+		if (bank3_next)
+			emulate_bank3(BANK3_ONLY);	// ... but the RAM at $8000-$BFFF (never returns)
 		RD4_LOW;
 		RD5_LOW;
 		while (1) ;
@@ -1569,7 +1601,10 @@ static void __ram_deferred_func(atr400_core1)(void)
 	systick_hw->rvr = SYSTICK_MASK;
 	systick_hw->cvr = 0;
 	systick_hw->csr = 0x5;	// ENABLE | CLKSOURCE=processor
-	CALL_ENGINE(emulate_atr400);
+	if (bank3_next)
+		emulate_atr400_b3();	// (400/800 only) with the RAM at $8000-$BFFF
+	else
+		CALL_ENGINE(emulate_atr400);
 }
 
 // core 0: start core 1 on the bus, then do the drives' and the printer's
@@ -2307,6 +2342,7 @@ void __not_in_flash_func(atari_cart_main)()
 					if (cartType) {
 						cart_d5xx[0x01] = (cartType != CART_TYPE_XEX ? 1 : 2);	// file was loaded
 						remember_started(cartType != CART_TYPE_XEX ? REMEMBER_CART : REMEMBER_XEX, path);
+						bank3_prepare(cartType == CART_TYPE_XEX ? loaded_size : BANK3_NOT_FOR_CARTS);
 					}
 					else
 					{
@@ -2460,8 +2496,10 @@ void __not_in_flash_func(atari_cart_main)()
 				}
 				else {
 					cartType = load_file(path);
-					if (cartType)
+					if (cartType) {
 						cart_d5xx[0x01] = (cartType != CART_TYPE_XEX ? 1 : 2);
+						bank3_prepare(cartType == CART_TYPE_XEX ? loaded_size : BANK3_NOT_FOR_CARTS);
+					}
 					else	// (Remember stays on: the file may be back after a USB session)
 						strcpy((char*)&cart_d5xx[0x02], strcmp(errorBuf, "Can't open file") == 0 ?
 							"Remembered file not found" : errorBuf);
@@ -2516,6 +2554,7 @@ void __not_in_flash_func(atari_cart_main)()
 				cartType = CART_TYPE_ATR_400;
 				cart_d5xx[0x01] = 0;
 				remember_started(REMEMBER_DISKS, path);
+				bank3_prepare(0);	// (ATR mode's BASIC image is above bank 3's RAM)
 			}
 			else {
 				cart_d5xx[0x01] = 1;	// error
@@ -2555,6 +2594,9 @@ void __not_in_flash_func(atari_cart_main)()
 		else if (cmd == CART_CMD_RAM_PROBE)
 		{
 			bank3_verdict = ras_mode ? BANK3_UNKNOWN : BANK3_NOT_800;
+			// (the menu has started again: the switch is off until this probe's
+			// verdict, and K after it; nothing is prepared)
+			bank3_wanted = bank3_next = false;
 			cart_d5xx[0x01] = ras_mode;
 			memset(&cart_d5xx[0x02], 0, 40);
 			if (ras_mode)
@@ -2576,8 +2618,16 @@ void __not_in_flash_func(atari_cart_main)()
 				bank3_view_t view;
 				bank3_view_from_log(bank3_log, bank3_log_n, &view);
 				bank3_verdict = bank3_decide(&report, &view);
-				bank3_text(text, &report, &view, bank3_verdict);
+				// the switch: never on without "free"; with BANK3_AUTO, on by
+				// itself unless K has switched it off
+				if (bank3_verdict != BANK3_FREE)
+					bank3_wanted = false;
+				else if (BANK3_AUTO && !bank3_user_off)
+					bank3_wanted = true;
+				bank3_text(text, &report, &view, bank3_verdict, bank3_wanted);
 			}
+			else
+				bank3_wanted = false;
 			cart_d5xx[0x01] = bank3_verdict;
 			memset(&cart_d5xx[0x02], 0, 40);
 			strcpy((char*)&cart_d5xx[0x02], text);
@@ -2620,6 +2670,23 @@ void __not_in_flash_func(atari_cart_main)()
 				}
 			}
 			remember_started(REMEMBER_NO_CART, "");
+			bank3_prepare(0);
+			// with bank 3 RAM the menu must cold start and not look at the
+			// cart again, whether the cart stays in ATR mode (3) or only its
+			// RAM does (0): both as before
+		}
+		// BANK 3 RAM AT THE NEXT LAUNCH (key K; bank3.h): $D500 = 1 switches it
+		// over, if the RAM probe's verdict lets it; 0 leaves it. $D501 = 1 if
+		// it's on, and a line for the menu's row 6 at $D502
+		else if (cmd == CART_CMD_BANK3)
+		{
+			if (cart_d5xx[0x00] == 1 && bank3_verdict == BANK3_FREE) {
+				bank3_wanted = !bank3_wanted;
+				bank3_user_off = !bank3_wanted;
+			}
+			cart_d5xx[0x01] = bank3_wanted;
+			memset(&cart_d5xx[0x02], 0, 40);
+			strcpy((char*)&cart_d5xx[0x02], bank3_switch_text(bank3_verdict, bank3_wanted));
 		}
 		// REBOOT TO CART
 		else if (cmd == CART_CMD_ACTIVATE_CART)

@@ -36,6 +36,11 @@ static const uint8_t bank3_probe_pattern[BANK3_PROBE_PATTERNS] = { 0xF0, 0x0F, 0
 #define BANK3_LOG_BELOW		0x1C00
 #define BANK3_LOG_SIZE		64		// events kept (the probe makes 40)
 
+#define BANK3_SIZE			16384	// $8000-$BFFF
+// what the cart is besides bank 3's RAM (emulate_bank3)
+enum { BANK3_ONLY, BANK3_XEX };
+#define BANK3_NOT_FOR_CARTS	0xFFFFFFFFu	// bank3_prepare: an image size that leaves no room
+
 // one logged S4 cycle: the cart's GPIO word one poll before pin S fell
 #define BANK3_EV_ADDR(e)	((e) & 0x1FFF)
 #define BANK3_EV_DATA(e)	(((e) >> 13) & 0xFF)
@@ -145,7 +150,8 @@ static inline const char *bank3_verdict_name(bank3_verdict_t verdict)
 // ? = some compares passed), S = RAMSIZ, the verdict, the pattern writes the
 // Pico logged right of the writes it logged, and the compare reads with the
 // pattern on the bus of those it logged
-static inline void bank3_text(char out[41], const bank3_report_t *r, const bank3_view_t *v, bank3_verdict_t verdict)
+// on: the menu's switch is on (then the verdict is "free"): "b3:ON"
+static inline void bank3_text(char out[41], const bank3_report_t *r, const bank3_view_t *v, bank3_verdict_t verdict, bool on)
 {
 	const char *b2 = r->pass2a == BANK3_PROBE_PASSES && r->pass2b == BANK3_PROBE_PASSES ? "16"
 		: r->pass2a == BANK3_PROBE_PASSES && r->pass2b == 0 ? "8"
@@ -153,9 +159,23 @@ static inline void bank3_text(char out[41], const bank3_report_t *r, const bank3
 	const char *b3 = r->pass3 == BANK3_PROBE_PASSES ? "16" : r->pass3 == 0 ? "0" : "?";
 	char line[80];
 	snprintf(line, sizeof line, "RAM 16+%s+%s S%02X b3:%s w%u/%u r%u/%u", b2, b3, r->ramsiz,
-		bank3_verdict_name(verdict), v->w_ok, v->writes, v->r_match, v->r_cmp);
+		on ? "ON" : bank3_verdict_name(verdict), v->w_ok, v->writes, v->r_match, v->r_cmp);
 	line[40] = 0;
 	strcpy(out, line);
+}
+
+// The menu's line for key K (CART_CMD_BANK3): the switch as it is now, or
+// why it can't be on
+static inline const char *bank3_switch_text(bank3_verdict_t verdict, bool on)
+{
+	switch (verdict) {
+	case BANK3_FREE:		return on ? "48K: ON  cart RAM at $8000-$BFFF" : "48K: off";
+	case BANK3_CARD:		return "48K: no, RAM card at $8000";
+	case BANK3_NO_BANK2:	return "48K: no, 16K machine";
+	case BANK3_ODD:			return "48K: no, RAM probe odd (see ? ?)";
+	case BANK3_NOT_800:		return "48K: no, XL/XE";
+	default:				return "48K: no, RAM not probed";
+	}
 }
 
 #endif

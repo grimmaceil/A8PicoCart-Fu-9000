@@ -35,6 +35,7 @@ CART_CMD_MOUNT_ATR_400 = $24
 CART_CMD_BUS_SCAN = $30		; 400/800: the cartridge finds its bus sample point (do_bus_scan)
 CART_CMD_RAM_PROBE = $31	; 400/800: the RAM probe starts ($D501 = 1; 0: not a 400/800, its line at $D502)
 CART_CMD_RAM_REPORT = $32	; ... its results are at $D510-$D513; the diagnostics' RAM line comes back at $D502
+CART_CMD_BANK3 = $33		; 400/800: bank 3 RAM at the next launch: $D500 = 1 switches it over; its line at $D502
 CART_CMD_RESET_FLASH = $F0
 CART_CMD_NO_CART = $FE		; X=Boot ($D501 = 3: the cartridge stays, in ATR mode with no drives; 0: it goes off)
 CART_CMD_ACTIVATE_CART = $FF
@@ -438,7 +439,10 @@ _5	cmp #'r' ; Remember on or off
 _6	cmp #'p' ; the cartridge's printer on or off
 	bne _7
 	jmp printer_pressed
-_7
+_7	cmp #'k' ; bank 3 RAM (48K on a 32K 400/800) at the next launch, on or off
+	bne _8
+	jmp bank3_pressed
+_8
 check_joystick
 	jsr read_joystick
 	lda trigger_pressed
@@ -569,6 +573,26 @@ printer_pressed
 	jsr wait_for_cart_p
 	mva $D501 printer_on
 	jsr show_switches
+	jsr scroll_restore
+	jmp main_loop
+
+; K (a developer key, not on the switch line): bank 3 RAM. On a 400/800
+; with 32K (the RAM probe: do_ram_probe) the cartridge can be the RAM at
+; $8000-$BFFF for what is started next, a disk image, an XEX or X=Boot, so
+; the machine has 48K. The cartridge switches it over if it may, and says
+; what it did, or why not, in a line for row 6 ($D502; '?' takes the row
+; back). Off when the cartridge starts.
+bank3_pressed
+	ldx #1
+	lda #CART_CMD_BANK3
+	jsr wait_for_cart_p
+	mva #0 text_out_x
+	mva #6 text_out_y
+	mva #40 text_out_len
+	mwa #blank_text text_out_ptr
+	jsr output_text_internal
+	mwa #$D502 text_out_ptr
+	jsr output_text
 	jsr scroll_restore
 	jmp main_loop
 

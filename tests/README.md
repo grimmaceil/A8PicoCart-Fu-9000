@@ -148,6 +148,15 @@ times. And `tools/a8video/tests/test_a8v.py`, the converter's file format
 (standard library only; the converter's other tests need numpy and OpenCV,
 see [its README](../tools/a8video/README.md)).
 
+And of `bank3.h` (`test_bank3.c`), bank 3 RAM's detection: the menu's RAM
+probe is modelled on machines with 16K, 24K (an 8K card), 32K and 48K (the
+RAM card's bytes seen on the cart's pins or not), a bad card, and RAMSIZ
+disagreeing with the probe; the log of bus cycles the Pico keeps is built
+as its pins would show it. Only the 32K machine gets "free"; a log that
+isn't whole (a cycle missing or added, a write latched wrong, an address
+off by a bit, an overrun) or a pattern seen on the bus in a read never
+does. The diagnostics' line and key K's lines are checked as text.
+
 ## The video player on a simulated Atari: `video/vsim.c`
 
 The real 6502 player (`vplayer.h`) runs on a small 6502 with the scan
@@ -190,6 +199,39 @@ writes, and answers the menu's `$D5DF` command handshake.
 
 - the menu loop on a 400/800 bus (RASTIME low 70/100/130ns, NTSC and PAL,
   slow address) and on an XL/XE bus
+- **bank 3 RAM** (`docs/superpowers/specs/2026-11-29-bank3-design.md`):
+  - `ramprobe=48|48v|32|24|16`: the menu's RAM probe as the 6502 runs it
+    (each access after an opcode and operand from the menu's ROM and two
+    zero page reads) on a machine with that much RAM. With 48K a RAM card
+    answers the reads at $8000 (`48v`: and its bytes are on the cart's
+    pins); an address nothing answers shows its high byte. The cart's
+    verdict and line must be that machine's (`want=` expects another
+    machine's: a control), also after the bus timing scan (`scan
+    ramprobe=`), where `w16/20` in the line means the probe's writes were
+    latched right at the sample point the scan chose;
+  - **the contention check.** A read a RAM card answers (`bus:` in the
+    script) and every write in $8000-$BFFF (`nodrive`) are checked at all
+    three points of the cycle: the cart must not drive D0-D7 at any of
+    them. (The older "never drives the bus on other cycles" check looks
+    only 40ns into PHI2, before a 400/800 loop starts to drive a read: it
+    catches a cart that is still driving, not one that starts to.)
+    `cardreads` appends RAM card reads at $8000 to a loop's script: the
+    32K cartridge loop and the bank 3 loop, which serve them, must fail,
+    the 8K loop passes;
+  - the loops that serve bank 3, white box (`engine=emulate_bank3:0`,
+    `:1`, `emulate_atr400_b3`), at the timing margins: reads give the
+    model's RAM, writes are latched (all 16K compared with the model at
+    the end), a write cycle is never driven, RD4 and RD5 are high
+    throughout; read-modify-write, a write read straight back, runs of
+    reads, the XEX feed's pages, the trap's window with a register written
+    and read straight back and `AW_GO` followed at once by a RAM read, the
+    ROM shown and hidden. The loops without bank 3 fail the same scripts;
+  - end to end (`b3launch=on|off`, with `fs=`): scan, probe, key K's
+    command, the directory, RETURN on the XEX, ACTIVATE: on a 32K machine
+    with the switch on the cart is the RAM (written, read back, at the
+    scan's sample point, RD4/RD5 high); with the switch off, or on a 48K,
+    24K or 16K machine (K refused, with its line), it never drives a cycle
+    there.
 - the cartridge loops (standard 8K, XEGS, Atarimax, MegaCart, XEX loader),
   white box: `cart_ram` is filled with a pattern and the CPU is pointed at
   the loop
@@ -423,6 +465,18 @@ test disk (`altirra/atrtest.asm`, built by `altirra/mkatrtest.py` as SD, ED
 and DD images) boots through the SIO trap and checks SIO through it, then
 again after a warm start:
 - on an 800 at 16K to 48K, with each 400/800 OS;
+- **bank 3 RAM** (`altirra/bank3.py`): the menu's real RAM probe under OS
+  rev. A and B on an 800 with 16K, 24K, 32K, 40K and 48K and on the 800XL
+  (the compares passed per region, RAMSIZ, the verdict, the line on row 6
+  after `?` twice; the test disk then boots as before: the probe changes
+  no RAM). Then key K and the launches on a 32K 800: the test disk finds a
+  48K machine (RAMTOP and RAMSIZ $C0, RAM at $A000); X=Boot; X=Boot with
+  the printer off, where the cart is nothing but the RAM and the OS's own
+  power-on test counts 48K; an XEX whose only segment is at $9000 runs
+  there and reads back what it writes. Controls: without K that XEX never
+  starts, K twice is off, and on a 48K or 16K 800 K is refused with its
+  reason. The model's bank 3 is two RAM layers; it has no bus and no RD
+  lines, so it shows the 6502 side only;
 - on an 800XL with the XL OS (64K, BASIC on at power-on, as when a user
   switches on): every machine uses the trap, and the cart's start-up stub
   must turn BASIC off, also through the RESET pass;

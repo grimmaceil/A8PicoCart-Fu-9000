@@ -169,7 +169,8 @@ cleared when the launch is prepared, while the 6502 waits in the menu.
 
 ### The launches
 
-- **A disk image and X=Boot** (ATR mode): `emulate_atr400_b3` on core 1:
+- **A disk image and X=Boot** (ATR mode): `emulate_atr400_b3` on core 1
+  (as built: see the end):
   the trap's window as before, RAM at $8000-$9FFF from the start, at
   $A000-$BFFF the menu's ROM (or BASIC) while AW_SHOW says so, RAM
   otherwise; RD4 and RD5 high throughout. The OS's power-on test at the
@@ -179,8 +180,8 @@ cleared when the launch is prepared, while the 6502 waits in the menu.
   the stub.
 - **X=Boot with nothing for the cart to do** (the printer off, no BASIC):
   the cart used to go off; with bank 3 it serves only the RAM
-  (`emulate_bank3_only`), and the OS's test counts 48K.
-- **An XEX**: `feed_XEX_loader_b3`. The loader doesn't cold start; it
+  (`emulate_bank3`, mode `BANK3_ONLY`), and the OS's test counts 48K.
+- **An XEX**: `emulate_bank3`, mode `BANK3_XEX`. The loader doesn't cold start; it
   already sets RAMTOP to $C0 and opens E: again (upstream's code, written
   for 64K machines), which is right once the RAM is there. RAMSIZ keeps
   the menu's $80 (as it keeps $A0 on a 48K 800 today).
@@ -229,4 +230,39 @@ RAM where the cartridge isn't, as on a 48K 800:
 
 ## As built
 
-(filled in per step)
+**Step 1** (`439b8a1`, `4e85343`): as designed. The log is 64 words; from
+step 2 on it lives in `cart_ram` at 64K (above the menu's directory), not
+in RAM of its own. The simulation's old "bus driven during other cycles"
+check turned out to look only 40 ns into PHI2, before a 400/800 loop
+starts to drive a read, so a RAM card's reads (`bus:`) and bank 3's writes
+(`nodrive`) are checked at all three points of the cycle.
+
+**Step 2:**
+- **Two loops, not one per launch.** The Pico had 1596 bytes of RAM left;
+  three loops didn't fit. `emulate_atr400_b3` is ATR mode's (its own: the
+  cycle after the trap's `AW_GO` write is the cart's again, and a loop
+  that also tests for other modes was late there in the simulation);
+  `emulate_bank3(mode)` is the XEX feed's and the RAM-only one. 304 bytes
+  are left.
+- **The read path.** The first version worked out each cycle's offset with
+  a branch per half and was too late for $A000-$BFFF in the simulation
+  (the byte on the bus under 70 ns before PHI2 falls). Now one pointer per
+  half (`ram`, and `hi`: the RAM's upper half or the ROM shown there) is
+  chosen by S5, and the RAM is tested before CCTL: ~115 ns before the fall
+  in the simulation, ~30 ns later than a ROM read.
+- **The cycle after a `$D5xx` write.** The XEX feed's bank registers are
+  written by the loader at $0700, so the next cycle isn't the cart's; the
+  simulation models that. A program in bank 3 that wrote $D500/$D501
+  itself while the feed is still there would get its next opcode late.
+- **RAMSIZ after an XEX** stays $80 (the loader sets only RAMTOP, as it
+  leaves $A0 on a 48K 800).
+- **The clear** is at the command that prepares the launch (OPEN_ITEM,
+  RESUME, MOUNT_ATR_400, NO_CART), not at ACTIVATE: 16K take longer to
+  clear than the 6502 gives the cart there.
+- **Key K's state** shows on row 6 when K is pressed. It is off again
+  whenever the menu starts (RESET in the menu: the probe runs again), so
+  by hand means each time. With step 3 the RAM line says `b3:ON` (`?`
+  twice).
+
+**Step 3:** `BANK3_AUTO` 1. K then switches it off for this run of the
+Pico (`bank3_user_off`).

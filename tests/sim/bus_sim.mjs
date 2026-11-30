@@ -319,6 +319,62 @@ if (engineOpt) {
 			}
 			return null;
 		});
+	} else if (name === 'emulate_bank3' || name === 'emulate_atr400_b3') {
+		// Bank 3 RAM served (bank3_engines.h; 400/800 only): emulate_bank3:MODE (0
+		// nothing else, 1 the XEX feed) and emulate_atr400_b3. The cart is the RAM at
+		// $8000-$BFFF. Its 16K is in cart_ram at 104K, so it starts as PAT there.
+		// Reads must give the model's byte, writes must be latched (the RAM is
+		// compared with the model at the end, all 16K), a write cycle is never
+		// driven (nodrive: checked at all three points of the cycle), and RD4 and
+		// RD5 are high throughout. Read-modify-write (three cycles in a row), a
+		// write read straight back, and runs of reads as ANTIC makes them are in
+		// the mix. With the menu's ROM shown (ATR mode) $A000-$BFFF is the ROM:
+		// reads give it, writes change nothing and aren't driven.
+		const B3 = 104 * 1024, b3 = Array.from({ length: 16384 }, (_, i) => PAT(B3 + i));
+		const act = (fn) => add({ addr: 0x0600, region: 'ram', rw: 1, action: fn });
+		const rdHigh = () => act(() => ([RD4, RD5].every((g) => mcu.gpio[g].outputEnable && mcu.gpio[g].outputValue) ? null : 'RD4 and RD5 must be driven high while the cart is bank 3'));
+		const atr = name === 'emulate_atr400_b3', xex = !atr && engine.arg === 1;
+		let show = atr, bank = 0;
+		const isRom = (off) => show && off >= 0x2000;
+		const b3r = (off) => add({ addr: 0x8000 | off, region: off < 0x2000 ? 's4' : 's5', rw: 1, expect: isRom(off) ? rom[off - 0x2000] : b3[off], what: `${isRom(off) ? 'ROM' : 'RAM'} read $${(0x8000 | off).toString(16)}` });
+		const b3w = (off, d) => { add({ addr: 0x8000 | off, region: off < 0x2000 ? 's4' : 's5', rw: 0, data: d, nodrive: true }); if (!isRom(off)) b3[off] = d; };
+		const where = () => (rnd() % 4 ? rnd() & 0x3fff : [0x0000, 0x1fff, 0x2000, 0x3fff, 0x3c40, 0x1c20][rnd() % 6]);
+		rdHigh();
+		for (let i = 0; i < 1500; i++) {
+			const r = rnd() % 20, off = where(), d = rnd() & 0xff;
+			if (r < 5) b3r(off);
+			else if (r < 9) b3w(off, d);
+			else if (r < 11) { b3r(off); b3w(off, isRom(off) ? d : b3[off]); b3w(off, d); }	// INC, ASL...: read, the old byte, the new one
+			else if (r < 12) { for (let j = 0; j < 8; j++) b3r((off + j) & 0x3fff); }
+			else if (r < 13) { b3w(off, d); b3r(off); }
+			else if (r < 15) ram(r === 13 ? 'w' : 'r', 0x0600 + (off & 0xff));
+			else if (r < 16) rdHigh();
+			else if (xex) {
+				// the loader's feed: the bank registers, and the file's page in $D5xx
+				if (r < 18) { const a = rnd() & 0xff, at = 256 * (bank & 0x1ff) + a; cctlR(a, at >= B3 && at < B3 + 16384 ? b3[at - B3] : PAT(at)); }
+				// (the loader, in RAM at $0700, writes them: its next cycle isn't the cart's)
+				else { const a = rnd() & 1, v = rnd() & 0xff; cctlW(a, v); bank = a ? (bank & 0xff) | (v << 8) : (bank & 0xff00) | v; ram('r', 0x0700); }
+			} else if (atr) {
+				// the trap's window is still served; AW_SHOW shows and hides the ROM
+				// The trap runs in the window, so the cycle after one of its writes
+				// is the cart's again: a register written and read straight back,
+				// AW_GO (busy at once), then the RAM
+				if (r < 17) { const a = rnd() % 0xe8; cctlR(a, WIN(a)); }
+				else if (r < 18) { const a = 0xe8 + (rnd() & 15); cctlW(a, d); cctlR(a, d); cctlW(a, d ^ 0xff); b3r(off); }
+				else if (r < 19) { cctlW(0xf9, 0x87); cctlR(0xf9, 0); b3r(off); }
+				else { const v = rnd() & 1; cctlW(0xfa, v); show = v !== 0; ram('r', 0x0601); rdHigh(); }
+			} else {
+				// nothing but the RAM: $D5xx isn't the cart's
+				if (r < 18) add({ addr: 0xd500 | (rnd() & 0xff), region: 'cctl', rw: 1, nodrive: true });
+				else add({ addr: 0xd500 | (rnd() & 0xff), region: 'cctl', rw: 0, data: d, nodrive: true });
+			}
+		}
+		for (let i = 0; i < 4; i++) ram('r', 0x0600 + i);
+		act(() => {
+			const base = symbolAt('cart_ram') - 0x20000000 + B3;
+			for (let i = 0; i < 16384; i++) if (mcu.sram[base + i] !== b3[i]) return `bank 3 RAM at $${(0x8000 + i).toString(16)} is $${mcu.sram[base + i].toString(16)}, the 6502 wrote $${b3[i].toString(16)}`;
+			return null;
+		});
 	} else throw new Error(`no model for ${name}`);
 	// cardreads: then reads at $8000-$9FFF that a RAM card answers (a 48K
 	// machine): a loop that drives them fails the run. The control for the
@@ -969,6 +1025,43 @@ if (probeOpt) {
 		text(E[6]);
 	}
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+	// b3launch=on|off (with fs=flashfs.img): then key K's command (on: $D500
+	// = 1, it switches bank 3 RAM over; off: 0, it only asks), the directory,
+	// RETURN on GAMMA.XEX and ACTIVATE, as the menu does. With the switch on
+	// and a 32K machine the cart must then be the RAM at $8000-$BFFF, RD4 and
+	// RD5 high, with the loader's feed in $D5xx: reads, writes latched (read
+	// back), at whatever sample point the run has (after scan: the scan's).
+	// In every other case (the switch off; a 48K machine, where the switch
+	// can't be on) it must never drive a cycle there: the reads are the RAM
+	// card's or nobody's (bus:, checked at all three points).
+	const launchOpt = (opts.find((x) => x.startsWith('b3launch=')) || '').slice(9);
+	if (launchOpt && mode !== 'xl') {
+		const free = M[5] === 1, on = free && launchOpt === 'on';
+		const line = free ? (on ? '48K: ON  cart RAM at $8000-$BFFF' : '48K: off') : { 2: '48K: no, RAM card at $8000', 3: '48K: no, 16K machine', 4: '48K: no, RAM probe odd (see ? ?)' }[M[5]];
+		add({ addr: 0xd500, region: 'cctl', rw: 0, data: launchOpt === 'on' ? 1 : 0 });
+		command(0x33, 4000);
+		rd(0x01, on ? 1 : 0, 'BANK3: the switch');
+		text(line);
+		command(0x01, 20000);
+		rd(0x01, 0, 'READ_CUR_DIR status');
+		add({ addr: 0xd500, region: 'cctl', rw: 0, data: 2 });
+		command(0x00, 20000);
+		rd(0x01, 2, 'OPEN_ITEM 2: an XEX');
+		add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff });	// ACTIVATE_CART
+		for (let i = 0; i < 64; i++) add(idle(i));
+		const rdPins = (want) => add({ addr: 0x0600, region: 'ram', rw: 1, action: () => ([RD4, RD5].every((g) => !!mcu.gpio[g].outputValue === want) ? null : `RD4/RD5 must be ${want ? 'high (the cart is bank 3)' : 'low (no cartridge, no bank 3)'}`) });
+		rdPins(on);
+		[0x2c, 0x01, 0x00, 0x00].forEach((v, i) => rd(i, v, `the XEX's length[${i}]`));
+		const b3 = new Uint8Array(16384);	// cleared when the launch was prepared
+		for (let i = 0; i < 400; i++) {
+			const off = rnd() % 4 ? rnd() & 0x3fff : [0x0000, 0x1fff, 0x2000, 0x3fff][rnd() & 3], region = off < 0x2000 ? 's4' : 's5', a = 0x8000 | off, d = rnd() & 0xff;
+			if (!on) add(rnd() & 1 ? { addr: a, region, rw: 1, bus: M[2] ? d : a >> 8 } : { addr: a, region, rw: 0, data: d, nodrive: true });
+			else if (rnd() % 3) add({ addr: a, region, rw: 1, expect: b3[off], what: `RAM read $${a.toString(16)}` });
+			else { add({ addr: a, region, rw: 0, data: d, nodrive: true }); b3[off] = d; add({ addr: 0x0600, region: 'ram', rw: 1 }); add({ addr: a, region, rw: 1, expect: d, what: `RAM read back $${a.toString(16)}` }); }
+			if (i % 5 === 0) add(idle(i));
+		}
+		rdPins(on);
+	}
 }
 // badcmd: ACTIVATE_CART ($FF) with no cart chosen and no NO_CART before it,
 // as a misread command byte would be: the cart must stay and say so
@@ -1122,7 +1215,7 @@ while (sim.clock.nanos < maxNanos) {
 			mcu.sram.set(mcu.flash.subarray(dSrc - 0x10000000, dSrc - 0x10000000 + (dEnd - dStart)), dStart - 0x20000000);
 			const base = symbolAt('cart_ram') - 0x20000000;
 			for (let i = 0; i < 131072; i++) mcu.sram[base + i] = PAT(i);
-			if (engine.name === 'emulate_atr400') {
+			if (engine.name.startsWith('emulate_atr400')) {
 				const win = symbolAt('atr_win') - 0x20000000, buf = symbolAt('atr_buf') - 0x20000000;
 				for (let a = 0; a < 256; a++) mcu.sram[win + a] = a === 0xf9 ? 0 : WIN(a);
 				for (let i = 0; i < 1024; i++) mcu.sram[buf + i] = BUF(i);
@@ -1130,7 +1223,7 @@ while (sim.clock.nanos < maxNanos) {
 			}
 			const ras = readRam32(symbolAt('ras_mode')) & 0xff;
 			const forced = opts.find((x) => x.startsWith('fn='));	// control runs: force a variant
-			const fn = forced ? forced.split('=')[1] : engine.name === 'emulate_standard_8k' || !ras ? engine.name : engine.name + '_ras';
+			const fn = forced ? forced.split('=')[1] : engine.name === 'emulate_standard_8k' || engine.name === 'emulate_bank3' || engine.name === 'emulate_atr400_b3' || !ras ? engine.name : engine.name + '_ras';
 			engine.fn = fn;
 			mcu.core.registers[0] = engine.arg;
 			mcu.core.PC = symbolAt(fn);
@@ -1165,7 +1258,7 @@ while (sim.clock.nanos < maxNanos) {
 			} else if (!(d.oe === 0xff && d.val === c.poll)) { results.pollBad++; fail(`cycle ${k - kStart} poll $d500 after ready: oe ${d.oe.toString(2)} val $${d.val.toString(16)}`); }
 		// (stage 0 is before the 400/800 loops drive a read: a cycle a RAM card
 		// answers, bus:, is checked at all three points)
-		} else if (c.expect === undefined && c.poll === undefined && !c.cartread && (stage === 0 || c.bus !== undefined) && d.oe !== 0) {
+		} else if (c.expect === undefined && c.poll === undefined && !c.cartread && (stage === 0 || c.bus !== undefined || c.nodrive) && d.oe !== 0) {
 			results.contention++;
 			fail(`cycle ${k - kStart} ${c.rw ? 'read' : 'write'} $${c.addr.toString(16)} (${c.region}): cart drives the bus (oe ${d.oe.toString(2)})`);
 		}

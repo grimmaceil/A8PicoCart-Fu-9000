@@ -1502,8 +1502,9 @@ def main():
             fails += bool(p)
     # the cart's reset button (resetbutton.py)
     fails += resetbutton.run_cases(MADS, a.rom, rom_labels(a.rom), oses, out, a.only)
-    # bank 3 RAM: the menu's RAM probe on 16K to 48K machines (bank3.py)
-    fails += bank3.run_cases(a.rom, rom_labels(a.rom), oses, out, disks['sd'], done, check_testdisk, a.only)
+    # bank 3 RAM: the menu's RAM probe on 16K to 48K machines, key K and the
+    # launches with the cart as the RAM at $8000-$BFFF (bank3.py)
+    fails += bank3.run_cases(a.rom, rom_labels(a.rom), oses, out, disks['sd'], done, sys.modules[__name__], a.only)
     print('runs in', out)
     print('%d failure(s)' % fails)
     return 1 if fails else 0

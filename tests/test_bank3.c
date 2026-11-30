@@ -92,7 +92,7 @@ static bank3_verdict_t run(const machine_t *m, char *text)
 	bank3_view_from_log(log_, log_n, &v);
 	bank3_verdict_t verdict = bank3_decide(&r, &v);
 	if (text)
-		bank3_text(text, &r, &v, verdict);
+		bank3_text(text, &r, &v, verdict, false);
 	return verdict;
 }
 
@@ -188,11 +188,27 @@ int main(void)
 		CHECK(bank3_decide(&r, &v) == BANK3_ODD);
 	}
 
+	// the switch (key K): only "free" can be on, and the lines say so
+	{
+		bank3_report_t r = probe(&m32);
+		bank3_view_t v;
+		bank3_view_from_log(log_, log_n, &v);
+		bank3_text(text, &r, &v, BANK3_FREE, true);
+		CHECK(strcmp(text, "RAM 16+16+0 S80 b3:ON w16/20 r0/16") == 0);
+		CHECK(strcmp(bank3_switch_text(BANK3_FREE, true), "48K: ON  cart RAM at $8000-$BFFF") == 0);
+		CHECK(strcmp(bank3_switch_text(BANK3_FREE, false), "48K: off") == 0);
+		for (int verdict = BANK3_UNKNOWN; verdict <= BANK3_NOT_800; verdict++) {
+			CHECK(strlen(bank3_switch_text((bank3_verdict_t)verdict, false)) <= 40);
+			if (verdict != BANK3_FREE)
+				CHECK(strncmp(bank3_switch_text((bank3_verdict_t)verdict, false), "48K: no", 7) == 0);
+		}
+	}
+
 	// the line fits the menu's row whatever the numbers
 	{
 		bank3_report_t r = { 9, 9, 9, 0xFF };
 		bank3_view_t v = { 0xFFFF, 64, 64, 64, 64, 64, 64 };
-		bank3_text(text, &r, &v, BANK3_NOT_800);
+		bank3_text(text, &r, &v, BANK3_NOT_800, false);
 		CHECK(strlen(text) <= 40);
 	}
 

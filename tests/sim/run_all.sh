@@ -198,6 +198,34 @@ for e in emulate_standard_8k emulate_XEGS_32k:0 emulate_atarimax_128k emulate_me
 	run "$NEW" ras expect-pass "$NEWMAP" engine=$e
 	run "$NEW" xl expect-pass "$NEWMAP" engine=$e
 done
+echo "### bank 3 RAM, step 2: the loops that serve it (white box: emulate_bank3 with nothing else and with the XEX feed, emulate_atr400_b3): reads, writes latched, a write never driven, RD4/RD5 high"
+for e in emulate_bank3:0 emulate_bank3:1 emulate_atr400_b3; do
+	run "$NEW" ras expect-pass "$NEWMAP" engine=$e
+	run "$NEW" ras expect-pass "$NEWMAP" engine=$e td=70
+	run "$NEW" ras expect-pass "$NEWMAP" engine=$e td=130
+	run "$NEW" ras expect-pass "$NEWMAP" engine=$e period="$PAL"
+	run "$NEW" ras expect-pass "$NEWMAP" engine=$e tads=200
+done
+# controls: the loops without bank 3 against the same scripts must fail (they
+# serve no RAM), and so must a 48K machine's RAM card against a bank 3 loop
+run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_atr400_b3 fn=emulate_atr400_ras
+run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_bank3:1 fn=feed_XEX_loader_ras
+run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_bank3:0 cardreads
+if [ -f flashfs.img ]; then
+	echo "### bank 3 RAM, step 2, end to end: the probe, key K's command, an XEX launched (flashfs.img)"
+	# 32K with the switch on: the cart is the RAM, at the scan's sample point
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 b3launch=on maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 b3launch=on maxms=900 td=130
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 b3launch=on maxms=900 tads=200
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on maxms=900 reset=por
+	# the switch off: nothing driven at $8000-$BFFF
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=off maxms=900
+	# 48K (the card's bytes on the cart's pins or not), 24K and 16K: K is
+	# refused, and the cart never drives where the card answers
+	for m in 48 48v 24 16; do
+		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=$m b3launch=on maxms=900
+	done
+fi
 echo "### control: the XL/XE (= upstream) loop on a 400/800 bus must fail"
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_XEGS_32k:0 fn=emulate_XEGS_32k
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_atr400 fn=emulate_atr400

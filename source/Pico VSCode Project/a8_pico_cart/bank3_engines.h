@@ -16,7 +16,7 @@
  * cycle is the 6502's next opcode, from the menu's ROM. Returns the
  * command written to $D5DF, as emulate_boot_rom does.
  */
-uint32_t bank3_log[BANK3_LOG_SIZE];
+#define bank3_log	((uint32_t *)&cart_ram[0x10000])	// (the menu's directory is below 64K; no RAM of its own)
 uint32_t bank3_log_n;	// S4 cycles seen (all of them: the log keeps the first BANK3_LOG_SIZE)
 
 int __ram_deferred_func(ram_probe_loop)(void) {
@@ -69,4 +69,160 @@ int __ram_deferred_func(ram_probe_loop)(void) {
 	}
 	bank3_log_n = n;
 	return data;
+}
+
+/*
+ * Bank 3 served: the cart is the RAM at $8000-$BFFF (bank3_mem, 16K) of a
+ * 32K machine, beside what the launch needs of it otherwise. Two loops:
+ * ATR mode has its own (the cycle after the trap's AW_GO write is the
+ * cart's again, so that path has no time for another mode's tests); the
+ * rest share one (the Pico's RAM has no room for one each).
+ *
+ * The rules of both:
+ * - RD4 and RD5 are HIGH from before the first cycle and for as long as
+ *   the loop runs (it never returns): when the ROM at $A000 is hidden the
+ *   cart is the RAM there, not nothing. RD4/RD5 high is when a 400/800
+ *   deselects its own RAM in that half (the 800: Z102), so no RAM card can
+ *   answer a cycle the cart drives; and on the 800 it is the only way the
+ *   data buffer passes the cart's byte to the 6502 (the design note's
+ *   safety argument).
+ * - D0-D7 are driven only in a cycle that is a read (R/W high at the
+ *   sample) with S4, S5 or CCTL low, from the sample to the pin S fall, as
+ *   the other loops' reads are. A write is never driven: the RAM's byte is
+ *   latched as the $D5xx writes are (CAPTURE_WRITE: the poll before pin S
+ *   falls), at the address sampled with the selects; a write to a ROM
+ *   changes nothing.
+ * - After the fall a RAM cycle does one byte store (a write) or nothing (a
+ *   read): the next cycle's sample is ras_sample_delay away, and every
+ *   cycle in $8000-$BFFF is the cart's now.
+ *
+ * BANK3_CYCLE: the cycle sampled in pins has S4 or S5 low. An S4 cycle is
+ * the RAM's lower half (ram); an S5 cycle is hi's: the RAM's upper half
+ * (hi_ram), or an 8K ROM shown at $A000-$BFFF. The read is kept as short
+ * as the ROM loops' (one pointer chosen, one byte fetched): the 6502 needs
+ * the byte as early as it needs theirs.
+ */
+#define BANK3_CYCLE(hi, hi_ram) do { 	const uint8_t *_b = (pins & S5_GPIO_MASK) ? ram : (hi); 	if (pins & RW_GPIO_MASK) { 		SET_DATA_MODE_OUT; 		gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)_b[pins & ADDR_GPIO_MASK]) << 13); 		WAIT_PHI2_LOW(); 		SET_DATA_MODE_IN; 	} 	else if ((pins & S5_GPIO_MASK) || (hi_ram)) { 		uint8_t *_at = (uint8_t *)_b + (pins & ADDR_GPIO_MASK); 		CAPTURE_WRITE(pins, last); 		*_at = (last & DATA_GPIO_MASK) >> 13; 	} } while (0)
+
+/*
+ * ATR mode and the RAM, core 1: emulate_atr400 (the trap's window, its
+ * registers, the data port), with the RAM at $8000-$9FFF, and at
+ * $A000-$BFFF the boot ROM (or BASIC) while AW_SHOW says so, the RAM
+ * otherwise. RD5 stays high when the ROM is hidden.
+ */
+void __ram_deferred_func(emulate_atr400_b3)(void) {
+	RD4_HIGH;
+	RD5_HIGH;
+	uint8_t *const ram = bank3_mem;
+	// at $A000-$BFFF: this ROM (or the 400/800's BASIC) while shown, else
+	// the RAM's upper half
+	const uint8_t *hi = boot_rom;
+	bool hi_ram = false;
+	uint32_t idx = 0;
+	uint32_t pins, last;
+	uint16_t addr;
+	uint8_t data;
+	BUS_CYCLE_VARS
+	while (1)
+	{
+		WAIT_PHI2_HIGH(pins);
+
+		// (the RAM first: most cycles are its, and its reads are the ones
+		// with the least time)
+		if ((pins & S4_S5_GPIO_MASK) != S4_S5_GPIO_MASK)
+			BANK3_CYCLE(hi, hi_ram);
+		else if (!(pins & CCTL_GPIO_MASK))
+		{	// CCTL low
+			if (pins & RW_GPIO_MASK)
+			{	// atari is reading
+				SET_DATA_MODE_OUT;
+				addr = pins & 0xFF;
+				gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)(atr_win[addr])) << 13);
+				WAIT_PHI2_LOW();
+				SET_DATA_MODE_IN;
+				if (addr == AW_DATA)
+					idx++;
+			}
+			else
+			{	// atari is writing
+				addr = pins & 0xFF;
+				CAPTURE_WRITE(pins, last);
+				data = (last & DATA_GPIO_MASK) >> 13;
+				if (addr >= AW_REGS) {
+					if (addr == AW_DATA)
+						atr_buf[idx++ & (ATR_BUF_SIZE - 1)] = data;
+					else if (addr == AW_GO) {
+						atr_win[AW_GO] = 0;	// busy
+						idx = 0;
+						atr_go_arg = data;	// a new command, or its data is in
+						__dmb();
+						atr_go_seq++;
+						__sev();			// wake core 0
+					}
+					else if (addr == AW_SHOW) {	// 1: this ROM, 2: BASIC, 0: the RAM
+						hi_ram = (data & 3) == 0;
+						hi = hi_ram ? ram + 0x2000 : (data & 2) && atr_basic_rom ? atr_basic_rom : boot_rom;
+					}
+					else if (addr == AW_REWIND)
+						idx = 0;
+					else if (addr < AW_SIG)
+						atr_win[addr] = data;
+				}
+			}
+			// the data port's byte for the next read
+			atr_win[AW_DATA] = atr_buf[idx & (ATR_BUF_SIZE - 1)];
+		}
+	}
+}
+
+/*
+ * The RAM, and (mode):
+ *   BANK3_ONLY  nothing else: X=Boot where the cart would have gone off
+ *               (the printer switched off, no BASIC to show). $D5xx isn't
+ *               the cart's
+ *   BANK3_XEX   the XEX loader's feed in $D5xx (feed_XEX_loader). The
+ *               loader sets RAMTOP to $C0 and opens E: again right after
+ *               ACTIVATE (upstream's code): the screen is in this RAM. It
+ *               writes the feed's registers from RAM at $0700, so the cycle
+ *               after such a write isn't the cart's
+ */
+void __ram_deferred_func(emulate_bank3)(int mode) {
+	RD4_HIGH;
+	RD5_HIGH;
+	uint8_t *const ram = bank3_mem;
+	// CCTL cycles are the cart's only with a feed: else no pins match
+	const uint32_t cctl = mode == BANK3_ONLY ? ~0u : 0;
+	uint32_t bank = 0;
+	const uint8_t *page = &cart_ram[0];	// the file's page in $D5xx
+	uint32_t pins, last;
+	uint32_t addr;
+	BUS_CYCLE_VARS
+	while (1)
+	{
+		WAIT_PHI2_HIGH(pins);
+
+		if ((pins & S4_S5_GPIO_MASK) != S4_S5_GPIO_MASK)
+			BANK3_CYCLE(ram + 0x2000, true);
+		else if ((pins & CCTL_GPIO_MASK) == cctl)
+		{	// CCTL low: the feed
+			addr = pins & 0xFF;
+			if (pins & RW_GPIO_MASK)
+			{	// atari is reading
+				SET_DATA_MODE_OUT;
+				gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)page[addr]) << 13);
+				WAIT_PHI2_LOW();
+				SET_DATA_MODE_IN;
+			}
+			else
+			{	// atari is writing
+				CAPTURE_WRITE(pins, last);
+				uint32_t data = (last & DATA_GPIO_MASK) >> 13;
+				if (addr == 0)
+					bank = (bank&0xFF00) | data;
+				else if (addr == 1)
+					bank = (bank&0x00FF) | ((data<<8) & 0xFF00);
+				page = &cart_ram[0] + 256 * (bank & 0x01FF);
+			}
+		}
+	}
 }
