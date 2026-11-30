@@ -920,6 +920,12 @@ if (opts.includes('tapetest') && !engine) {
 	command(0x24);
 	rd(0x01, 0, 'MOUNT_ATR_400 with the tape');
 	drives(0, 'the tape mounted: no drives');
+	// (the tape diagnostic build: the menu's `?` map line then shows the tape
+	// session; nothing has run yet. On an XL/XE bus, where BUS_SCAN scans nothing)
+	if (mode === 'xl') {
+		command(0x30);
+		text(0x60, 'M0P0 I00 S00 C00 T00 R00 E00 D0000000000', 'the tape diagnostic line');
+	}
 	const warn = console.warn;
 	console.warn = (...a) => {
 		if (typeof a[0] === 'string' && a[0].startsWith('Read from invalid SIO address')) sioFifoReads++;

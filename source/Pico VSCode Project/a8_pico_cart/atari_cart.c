@@ -754,6 +754,52 @@ int mount_atr(int drive, const char *filename) {
 */
 static bool tape_mounted;
 static cas_t tape;
+
+/*
+ The tape diagnostic (a diagnostic build: the first tape build did nothing
+ on the user's 800 and 800XL where Altirra loaded it). What the firmware
+ sees of a tape session is kept through the cart's button (RAM the start-up
+ code doesn't clear) and shown in the menu's `?` map line (BUS_SCAN) until
+ a disk is started or the power goes:
+   M  the mount: 0 mounted, else mount_tape's error
+   P  1: the boot ROM's tape pieces were laid over the window
+   I  $D5E8 as the 6502 left it: CasInstall's mark, VVBLKI's high byte
+      after SETVBV (01: the VBI goes to the routine at $0100; 00: CasInstall
+      never ran)
+   S  $D5E9: the start-up stub's mark (88: the OS was told to boot the tape;
+      C8: BASIC stays, no boot; 00: the stub didn't see "a tape")
+   C  commands the trap handed over (AW_GO), T of them the tape's
+      (DDEVIC = $60), R records served with status 1 (hex, FF: or more)
+   E  the last command's status
+   D  its DCB: DDEVIC, DCOMND, DSTATS, DBYTLO, DAUX2
+ E.g. "M0P1 I01 S88 C85 T85 R85 E01 D6052408380".
+*/
+#define TAPE_DIAG_MAGIC	0x54415045	// 'TAPE'
+static struct {
+	uint32_t magic;
+	uint8_t mount, patched, cmds, tape_cmds, served, status;
+	uint8_t dcb[5], reg[2];
+} __uninitialized_ram(tape_diag);
+
+static void tape_diag_count(uint8_t *n)
+{
+	if (*n != 0xFF)
+		(*n)++;
+}
+
+// The map line, 40 characters (no NUL), if there is a tape session to show
+static bool tape_diag_line(char *out)
+{
+	char line[48];
+	if (tape_diag.magic != TAPE_DIAG_MAGIC)
+		return false;
+	snprintf(line, sizeof(line), "M%XP%X I%02X S%02X C%02X T%02X R%02X E%02X D%02X%02X%02X%02X%02X",
+		tape_diag.mount & 15, tape_diag.patched & 15, tape_diag.reg[0], tape_diag.reg[1],
+		tape_diag.cmds, tape_diag.tape_cmds, tape_diag.served, tape_diag.status,
+		tape_diag.dcb[0], tape_diag.dcb[1], tape_diag.dcb[2], tape_diag.dcb[3], tape_diag.dcb[4]);
+	memcpy(out, line, 40);
+	return true;
+}
 // its file: D1:'s FIL (a tape is mounted with no drives, and a FIL is over
 // half a kilobyte of the little RAM that is left)
 #define tape_fil	(mountedATRs[0].fil)
@@ -1726,7 +1772,7 @@ void atr400_run(void)
 	// a tape: the VBI trap in the IRQ trap's place (so no drives and no
 	// printer through the cart: the two operands above are gone with it)
 	if (tape_mounted)
-		cas_patch(atr_win);	// (checked at the mount: cas_patch_ok)
+		tape_diag.patched = cas_patch(atr_win);	// (checked at the mount: cas_patch_ok)
 	atr_win[AW_GO] = 0;
 	// (writes don't change it.) Bit 3: a tape, which the start-up stub has
 	// the OS boot unless BASIC stays
@@ -1753,7 +1799,9 @@ void atr400_run(void)
 			// nothing to do: sleep until core 1's SEV. With text waiting
 			// for the print file, watch the clock instead (no interrupt
 			// needed), for 2 s at most
-			if (!prn_len)
+			if (tape_mounted)	// (the diagnostic: the 6502's two marks, kept as they come; no sleep)
+				memcpy(tape_diag.reg, &atr_win[AW_SAVEIRQ], sizeof(tape_diag.reg));
+			else if (!prn_len)
 				__wfe();
 			else if (time_us_64() - prn_last_us >= PRN_IDLE_US)
 				prn_flush();
@@ -1786,6 +1834,16 @@ void atr400_run(void)
 			if (num_drives > 0)
 				atr_drives_search(&drives, cfb, disks, (uint32_t)(time_us_64() / 1000));
 			tape_cmd = tape_mounted && dcb[DCB_DDEVIC] == SIO_DEVICE_CASSETTE;
+			if (tape_mounted) {	// (the diagnostic)
+				tape_diag_count(&tape_diag.cmds);
+				if (tape_cmd)
+					tape_diag_count(&tape_diag.tape_cmds);
+				tape_diag.dcb[0] = dcb[DCB_DDEVIC];
+				tape_diag.dcb[1] = dcb[DCB_DCOMND];
+				tape_diag.dcb[2] = dcb[DCB_DSTATS];
+				tape_diag.dcb[3] = dcb[DCB_DBYTLO];
+				tape_diag.dcb[4] = dcb[DCB_DAUX2];
+			}
 			if (tape_cmd && (dstats & 0xC0) == 0x40 && dbyt >= 1 && dbyt <= ATR_TPL_MAX_BYTES)
 				run = true;		// SIO's read of the next record
 			else if (tape_cmd)
@@ -1863,6 +1921,11 @@ void atr400_run(void)
 		// the routine before the status: the 6502 runs it once it has read
 		// the status (twice), and never while it's being written
 		atr_tpl_build(tpl, routine, dbuf, dbyt, sum, work);
+		if (tape_mounted) {	// (the diagnostic)
+			tape_diag.status = status;
+			if (tape_cmd && status == SIO_OK)
+				tape_diag_count(&tape_diag.served);
+		}
 		done_seq = seq;
 		// the 6502 waits in the window meanwhile, as for any command; a
 		// newer command (after a RESET) ends the wait
@@ -2656,9 +2719,14 @@ void __not_in_flash_func(atari_cart_main)()
 					// a tape: no drives (D1:-D4: are the real SIO bus's)
 					unmount_drives();
 					ret = cas_patch_ok() ? mount_tape(path) : 4;
+					memset(&tape_diag, 0, sizeof(tape_diag));	// (the diagnostic: a new session)
+					tape_diag.magic = TAPE_DIAG_MAGIC;
+					tape_diag.mount = ret;
 				}
-				else
+				else {
 					ret = mount_drives(&drive_list, path, &failed);
+					tape_diag.magic = 0;
+				}
 			}
 			if (ret == 0) {
 				atr_basic_rom = load_basic_rom();
@@ -2697,6 +2765,8 @@ void __not_in_flash_func(atari_cart_main)()
 			}
 			else
 				memcpy(&cart_d5xx[SCAN_MAP], "XL/XE: PHI2 timing, no scan", 27);
+			// the tape diagnostic: the last tape session instead of the map
+			tape_diag_line((char *)&cart_d5xx[SCAN_MAP]);
 			cart_d5xx[SCAN_DONE] = 0xA5;
 		}
 		// RESET FLASH FS (when boot with joystick 0 fire pressed)

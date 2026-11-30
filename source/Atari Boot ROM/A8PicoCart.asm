@@ -2136,6 +2136,17 @@ done	sta WSYNC		; XL/XE: TRIG3 follows RD5, and the OS's VBI halts if
 	bcc nocas
 oldos	sta CKEY
 nocas
+	.if CAS_DIAG		; (the tape diagnostic: see CAS_DIAG)
+	lda AW_SHOW
+	and #8
+	beq nomark
+	txa
+	beq @+
+	lda #$40
+@	ora #$88
+	sta AW_SAVEIRQ+1
+nomark
+	.endif
 	plp
 	txa
 	beq basx
@@ -2211,6 +2222,14 @@ x	rts
  See docs/atr-400-800.md, "Tapes".
 */
 CAS_RESET_BOOT	= 0
+; CAS_DIAG = 1: the tape diagnostic build. With a tape (only then) two
+; marks go into the window's AW_SAVEIRQ, which a tape doesn't use, for the
+; firmware to keep and show on the menu's `?` map line after the cart's
+; button (atari_cart.c, tape_diag): the start-up stub writes $88 (the OS was
+; told to boot the tape) or $C8 (BASIC stays: no boot) to $D5E9, and
+; CasInstall writes VVBLKI's high byte as it is after SETVBV to $D5E8 (1:
+; the VBI goes to the routine at $0100). Nothing else changes.
+CAS_DIAG	= 1
 BOOTQ		= $09		; BOOT?: bit 0 a disk was booted, bit 1 a cassette
 CasRam		= $0100		; the VBI routine's place in RAM (CasStub)
 SYSVBV		= $E45F		; the OS's VBI
@@ -2286,6 +2305,10 @@ CasInstallAt
 	ldx #>CasRam
 	lda #6
 	jsr SETVBV
+	.if CAS_DIAG
+	lda VVBLKI+1
+	sta AW_SAVEIRQ
+	.endif
 	rts
 .endl
 	opt f-
