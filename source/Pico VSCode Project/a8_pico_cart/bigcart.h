@@ -210,4 +210,10 @@ static inline size_t bigcart_stats_text(const bigcart_stats_t *st, char *out, si
 #define BIGCART_FLASH_DIV	2	// the flash clock divider while a big cart runs: clk_sys 250 MHz / 2 = 125 MHz
 #define BIGCART_RX_DELAY	2	// ... and the SSI's RX sample delay then (boot2's is 1; phase 0: 1 and 2 clean, 2 by fm_pick_delay's rule)
 
+#ifdef FF_DEFINED	// (ff.h)
+// The table, the hot sectors and the preflight for the open CAR file fil of
+// type t, in cart_ram. False: errorBuf says why
+bool bigcart_load(FIL *fil, const bigcart_type_t *t);
+#endif
+
 #endif

@@ -24,6 +24,9 @@ void flash_fs_sync();
 void flash_fs_read_FAT_sector(uint16_t fat_sector, void *buffer);
 void flash_fs_write_FAT_sector(uint16_t fat_sector, const void *buffer);
 bool flash_fs_verify_FAT_sector(uint16_t fat_sector, const void *buffer);
+// where FAT sector fat_sector's 512 bytes lie in flash (an offset from the
+// flash's start), or 0 if the map has no place for it (never written)
+uint32_t flash_fs_sector_offset(uint32_t fat_sector);
 
 // Remember's two flash sectors, just below the file system (remember.h)
 const uint8_t *flash_remember_sector(int n);

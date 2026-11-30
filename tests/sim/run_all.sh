@@ -169,6 +169,21 @@ if [ -f flashfs.img ]; then
 	# F, the flash read test, with its reference in cart_ram
 	runu cmd=F 'want=second pass differs in 0 of 1024 blocks' 'want=delay 3: no bad blocks in 3 passes'
 fi
+if [ -f flashfs-big.img ]; then
+	echo "### carts over 128K (bigcart.h; flashfs-big.img, its flash sectors scattered; a model of the flash interface)"
+	# the menu's OPEN_ITEM on a big CAR: the table, the hot sectors, and the
+	# preflight, every image byte that isn't kept in RAM read at the fast
+	# divider, the SSI then as before; no engine in this build: refused
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 maxms=900
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 maxms=1200
+	# a flash that reads a wrong bit now and then at the fast divider: the
+	# preflight's error, and the menu goes on. The control: the same flash
+	# must not get through as a good one
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 bcbad maxms=900
+	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=30 bcbad bcwant=noengine maxms=900
+	# a 400/800: XL/XE only, the SSI untouched
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 reset=por maxms=900
+fi
 echo "### cartridge emulation loops (white box: cart_ram filled with a pattern)"
 for e in emulate_standard_8k emulate_XEGS_32k:0 emulate_atarimax_128k emulate_megacart:64 feed_XEX_loader emulate_atr400; do
 	run "$NEW" ras expect-pass "$NEWMAP" engine=$e

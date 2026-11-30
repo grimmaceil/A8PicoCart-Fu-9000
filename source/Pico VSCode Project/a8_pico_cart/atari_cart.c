@@ -59,6 +59,7 @@
 #include "reset_sled.h"
 #include "video.h"
 #include "vplayer.h"
+#include "bigcart.h"
 
 #define ALL_GPIO_MASK   	0x3FFFFFFF
 #define ADDR_GPIO_MASK  	0x00001FFF
@@ -914,6 +915,16 @@ int load_file(char *filename) {
 		else if (car_type == 54)	{ cart_type = CART_TYPE_SIC_128K; expectedSize = 131072; }
 		else if (car_type == 57)	{ cart_type = CART_TYPE_2K; expectedSize = 2048; }
 		else if (car_type == 58)	{ cart_type = CART_TYPE_4K; expectedSize = 4096; }
+		else if (bigcart_find(car_type)) {
+			// over 128K: served from flash, the banks used most from
+			// cart_ram (bigcart.h). XL/XE only so far: the engine starts
+			// its reads on S5, which a 400/800 decodes otherwise
+			if (ras_mode)
+				strcpy(errorBuf, BIGCART_MSG_XL_ONLY);
+			else if (bigcart_load(&fil, bigcart_find(car_type)))
+				strcpy(errorBuf, BIGCART_MSG_NO_ENGINE);	// (checked; the engine is the next step)
+			goto closefile;
+		}
 		else {
 			strcpy(errorBuf, "Unsupported CAR type");
 			goto closefile;

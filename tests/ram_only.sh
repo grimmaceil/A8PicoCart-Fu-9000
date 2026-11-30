@@ -12,13 +12,16 @@
 # window's base (0x13000000), for the read under test.
 # The control: fm_sweep_line, which runs from flash and calls flash, must
 # fail the same check, or the check proves nothing.
+# The same for bigcart.c's bc_* functions (big carts, phase 1): they run with
+# the flash at clk_sys/2, the preflight's and the engine's; bc_leave calls the
+# boot ROM and boot2's copy as fm_leave does.
 # Run ./build.sh first.
 # Usage (Linux/WSL):  tests/ram_only.sh [this-build.elf]
 set -eo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -d "$HOME/opt/arm-gnu/bin" ] && export PATH="$HOME/opt/arm-gnu/bin:$PATH"
 ELF="${1:-$HERE/../build/a8_pico_cart.elf}"
-NEED="fm_die fm_set fm_leave fm_lat_x32 fm_lat_x8 fm_lat_d8 fm_lat_d32 fm_step_d8 fm_step_x8 fm_path_d8 fm_path_x8 fm_stress_d8 fm_stress_x8 fm_timer_cost"
+NEED="fm_die fm_set fm_leave fm_lat_x32 fm_lat_x8 fm_lat_d8 fm_lat_d32 fm_step_d8 fm_step_x8 fm_path_d8 fm_path_x8 fm_stress_d8 fm_stress_x8 fm_timer_cost bc_ssi bc_leave bc_preflight"
 CONTROL="fm_sweep_line"
 
 DIS="$(mktemp)"
@@ -32,7 +35,7 @@ check() {
 	body="$(awk -v f="<$name>:" 'index($0, f) { on = 1; next } on && /^$/ { exit } on' "$DIS")"
 	calls="$(echo "$body" | awk '$2 == "bl" && ($3 !~ /^20/ || $4 ~ /veneer/) { print $3 " " $4 }')"
 	[ -n "$calls" ] && bad="$bad calls outside RAM: $(echo $calls);"
-	case "$name" in fm_leave|fm_leave.*) ;; *)
+	case "$name" in fm_leave|fm_leave.*|bc_leave|bc_leave.*) ;; *)
 		echo "$body" | awk '$2 == "blx" { f = 1 } END { exit !f }' && bad="$bad a call through a register;" ;;
 	esac
 	lits="$(echo "$body" | awk '$2 == ".word" && $3 ~ /^0x1[0-3][0-9a-f]{6}$/ && $3 != "0x13000000" { print $3 }')"
@@ -41,8 +44,8 @@ check() {
 }
 
 fails=0 checked=0
-# every fm_ function (the compiler may make clones: fm_set.constprop.0)
-ALL="$(grep -oE '^[0-9a-f]+ <fm_[A-Za-z0-9_.]+>:' "$DIS" | sed -E 's/ <(.*)>:$/ \1/')"
+# every fm_ and bc_ function (the compiler may make clones: fm_set.constprop.0)
+ALL="$(grep -oE '^[0-9a-f]+ <(fm|bc)_[A-Za-z0-9_.]+>:' "$DIS" | sed -E 's/ <(.*)>:$/ \1/')"
 for f in $NEED; do
 	grep -qE "^20[0-9a-f]{6} $f(\.[a-z0-9.]+)?$" <<< "$ALL" || { echo "FAIL $f: not in RAM, or not in the build"; fails=$((fails+1)); }
 done
@@ -58,7 +61,7 @@ if [ -z "$caddr" ] || [ -z "$(check "$caddr" "$CONTROL")" ]; then
 	echo "FAIL the control: $CONTROL (flash code) passes the check, or isn't in the build"; fails=$((fails+1))
 fi
 if [ "$fails" -eq 0 ]; then
-	echo "ram_only: PASS ($checked fm_ functions in RAM call and read no flash; the control, $CONTROL, fails the check as it must)"
+	echo "ram_only: PASS ($checked fm_ and bc_ functions in RAM call and read no flash; the control, $CONTROL, fails the check as it must)"
 else
 	echo "ram_only: FAIL ($fails)"; exit 1
 fi

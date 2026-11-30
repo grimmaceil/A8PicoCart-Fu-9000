@@ -183,6 +183,18 @@ void flash_fs_read_FAT_sector(uint16_t fat_sector, void *buffer)
     return;
 }
 
+// Where a FAT sector lies in flash: a map entry times 512 from the file
+// system's base (bigcart.c reads big cartridges from there, byte by byte)
+uint32_t flash_fs_sector_offset(uint32_t fat_sector)
+{
+    if (fat_sector >= NUM_FAT_SECTORS)
+        return 0;
+    uint16_t mapEntry = fs_map.sectors[fat_sector];
+    if (!mapEntry)
+        return 0;
+    return HW_FLASH_STORAGE_BASE + getMapSector(mapEntry) * FLASH_SECTOR_SIZE + getMapOffset(mapEntry) * 512;
+}
+
 void flash_fs_write_FAT_sector(uint16_t fat_sector, const void *buffer)
 {
     uint16_t mapEntry = fs_map.sectors[fat_sector];
