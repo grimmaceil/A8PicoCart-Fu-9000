@@ -136,7 +136,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
                 wprot=False, wprot2=False, banner_at=-1,
                 remember=False, pending=0, pdrives=0, xexsize=256,
                 cart=False, xex=False, sled=True, ras=True, hold_ms=250, boot_ms=20, printer=True,
-                prn_gap_ms=10000, txt_lines=0):
+                prn_gap_ms=10000, txt_lines=0, early_answer=False):
     """txt_lines: the rows of the text reader's file (text.bin; 0: the menu
     has no text file).
     prn_gap_ms: the pause without printer output after which a record starts
@@ -179,6 +179,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'CART': int(cart), 'XEX': int(xex), 'SLED': int(sled),
             'RAS': int(ras), 'HOLD': cycles(hold_ms), 'BOOTC': cycles(boot_ms), 'PRN': int(printer),
             'PRNGAP': cycles(prn_gap_ms), 'CYCLES_MS': cycles(1),
+            'HANDOVER': 400, 'EARLY': int(early_answer),
             'TXT': int(txt_lines > 0), 'TXTLINES': max(txt_lines, 23), 'TXTSIZE': max(txt_lines, 23) * 40}
     for i, v in enumerate(percom(nsec, secsize)):
         subs['PC%d' % i] = v
@@ -213,7 +214,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         hardware='800', basic=False, done_cond=None, basic_rom=None, corrupt=0, wcorrupt=0, csec=0,
         atr2=None, swap_at_start=False, basic_want=False, remember=False, pending=0, pdrives=0,
         game_rom=None, xex=None, cart_runs=False, xex_in_menu=False, sled=True,
-        hold_ms=250, boot_ms=20, printer_on=True, prn_gap_ms=10000, text=None):
+        hold_ms=250, boot_ms=20, printer_on=True, prn_gap_ms=10000, text=None, early_answer=False):
     """printer_on: the cart's printer switch at the start; prn_gap_ms: the
     pause that starts a new print file (see make_device). text: the menu's
     first file is a text file for the reader: (rows, status), each 40 bytes
@@ -277,7 +278,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
                 remember=remember, pending=pending, pdrives=pdrives, xexsize=len(xexdata),
                 cart=cart_runs, xex=xex_in_menu, sled=sled, ras=ostype != 'xl',
                 hold_ms=hold_ms, boot_ms=boot_ms, printer=printer_on, prn_gap_ms=prn_gap_ms,
-                txt_lines=len(rows) // 40 if text else 0)
+                txt_lines=len(rows) // 40 if text else 0, early_answer=early_answer)
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA
@@ -324,6 +325,12 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         if done_cond is not None:	# a debugger condition instead of a PC
             f.write('bx "%s" "%s"\n' % (done_cond, finish % flag_done))
         f.write('bx "pc=$%04X and @frame>=%d" "%s"\n' % (nmi, frames, finish % flag_frames))
+        if menu:
+            # a menu command's hand-over (the model's $D7FC): nothing serves
+            # the bus, so the 6502 must not be in the cartridge. Once, with
+            # the registers
+            f.write('r @t9 0\n')
+            f.write('bx "@t9=0 and pc>=$A000 and pc<$C000 and db($D7FC)=1" "r @t9 1; .echo A8PC_HANDOVER_EXEC; r; g"\n')
         for c in extra_cmds:
             f.write(c + '\n')
         f.write('g\n')
@@ -380,6 +387,10 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
     win = open(win_dump, 'rb').read() if os.path.exists(win_dump) else None
     if win is not None and (len(win) != 256 or win[0xFC:] != b'A8PC'):
         win = None	# (not in ATR mode at the end)
+    if 'A8PC_HANDOVER_EXEC' in txt:
+        # (every check of a run wants it 'done' or 'frames': this fails them all)
+        state = 'the 6502 ran the cartridge during a hand-over: ' + ' '.join(
+            txt.split('A8PC_HANDOVER_EXEC', 1)[1].strip().splitlines()[0].split())
     out = {
         'dir': d, 'state': state, 'log': txt, 'dialogs': dialogs, 'ostype': ostype,
         'res': open(res, 'rb').read() if os.path.exists(res) else None,

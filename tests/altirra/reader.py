@@ -77,9 +77,30 @@ def joystick_rom(rom, d):
     return out
 
 
-def run_case(rom, labels, osrom, ostype, d, atr, menu_names, kind):
+def broken_rom(rom, labels, d, how):
+    """Controls: a copy of the ROM with the reader broken. 'up': cursor up
+    sends 1, a line down; 'screen': leaving doesn't put the screen's address
+    back in the display list."""
+    data = bytearray(open(rom, 'rb').read())
+    if how == 'up':
+        at = labels['READER.UP'] - 0xA000
+        assert data[at:at + 2] == bytes([0xA9, 0xFF]), 'reader.up: lda #$FF'
+        data[at + 1] = 1
+    else:
+        at = labels['READER.LEAVE'] - 0xA000	# jsr wait_for_vsync / lda sm_ptr / ldx sm_ptr+1 / jsr set_screen
+        assert data[at] == 0x20 and data[at + 3:at + 8] == bytes([0xA5, 0x58, 0xA6, 0x59, 0x20]), 'reader.leave'
+        data[at + 7:at + 10] = bytes([0xEA] * 3)
+    os.makedirs(d, exist_ok=True)
+    out = os.path.join(d, 'broken.rom')
+    open(out, 'wb').write(data)
+    open(os.path.join(d, 'broken.lab'), 'w').write(open(os.path.splitext(rom)[0] + '.lab').read())
+    return out
+
+
+def run_case(rom, labels, osrom, ostype, d, atr, menu_names, kind, early_answer=False):
     """kind: 'keys' (open, the keys, leave, open again, leave), 'reset'
-    (RESET while open), 'stick' (the stick and the trigger). Returns
+    (RESET while open), 'stick' (the stick and the trigger). early_answer:
+    the model answers before the hand-over is over (a control). Returns
     (problems, run)."""
     os.makedirs(d, exist_ok=True)
     xl = ostype == 'xl'
@@ -165,7 +186,7 @@ def run_case(rom, labels, osrom, ostype, d, atr, menu_names, kind):
     with menu_names(NAME, NAME):
         r = run_altirra.run(use_rom, osrom, ostype, atr, mem='64K' if xl else '48K', frames=4000, timeout=200, keep=d,
                             hardware='800xl' if xl else '800', basic=xl, trace=False, menu=True, extra_cmds=cmds,
-                            done_cond=done_cond, text=text)
+                            done_cond=done_cond, text=text, early_answer=early_answer)
     p = []
     if r['state'] != 'done':
         p.append('the run did not finish (%s): the harness got to step %s of %d'
@@ -232,10 +253,14 @@ def run_case(rom, labels, osrom, ostype, d, atr, menu_names, kind):
     return p, r
 
 
+# (name, kind, control or None): the controls must fail
 CASES = [
-    ('open, keys, leave, again', 'keys'),
-    ('RESET while open', 'reset'),
-    ('the stick and the trigger', 'stick'),
+    ('open, keys, leave, again', 'keys', None),
+    ('RESET while open', 'reset', None),
+    ('the stick and the trigger', 'stick', None),
+    ('control: cursor up sends a line down', 'keys', 'up'),
+    ('control: the screen address not put back on leaving', 'keys', 'screen'),
+    ('control: the cart answers before the hand-over is over', 'keys', 'early'),
 ]
 
 
@@ -247,13 +272,18 @@ def run_cases(rom, labels, oses, out, atr, menu_names, only=None):
         print('text reader: the ROM has no reader (no READER.LOOP label): FAIL')
         return 1
     for osname in ('OS-B NTSC', 'XL OS'):
-        for what, kind in CASES:
+        for what, kind, control in CASES:
             name = 'text reader %s: %s' % ('800XL' if osname == 'XL OS' else '800 ' + osname.split()[0], what)
-            if osname not in oses or (only and only not in name):
+            if osname not in oses or (only and only not in name) or (control and osname != 'OS-B NTSC'):
                 continue
             path, ostype = oses[osname]
             d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
-            p, r = run_case(rom, labels, path, ostype, d, atr, menu_names, kind)
+            use = broken_rom(rom, labels, d, control) if control in ('up', 'screen') else rom
+            p, r = run_case(use, labels, path, ostype, d, atr, menu_names, kind, early_answer=control == 'early')
+            if control:
+                p = [] if p else ['this control must fail, and it passed']
+                if not p and r['state'] != 'done':
+                    print('    as it must: ' + r['state'][:120])
             cmds = [int(line.rsplit('($', 1)[1][:-1], 16) & 0xFF for line in r['log'].splitlines()
                     if line.startswith('@a+$C0000 = ') and '($' in line]
             print('%-52s %s  (opened %d times; moves %s; ended by %s; menu commands %s)' % (

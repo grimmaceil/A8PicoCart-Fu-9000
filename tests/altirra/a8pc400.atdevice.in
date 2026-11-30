@@ -72,6 +72,18 @@
 //     A8PC_RDCLOSE c   command c ended the reader
 // A write to $D5E0 with no text file open is reported too (A8PC_RDSTRAY b).
 //
+// The hand-over after a menu command: the firmware serves nothing from the
+// command's $D5DF write until it has done the command (and, for the text
+// reader, until the other core has taken the bus over), so the 6502 must
+// be in RAM then (the menu's wait code). Here, for HANDOVER = @HANDOVER@ machine
+// cycles after such a write, $D5xx reads $D5 (an undriven bus) and $D7FC
+// reads 1: the harness fails a run in which the 6502's PC is in
+// $A000-$BFFF while it does. (The ROM itself stays readable: the model
+// answers a command at once, and only where the 6502 is gets checked.)
+// With EARLY = @EARLY@ = 1 $D5xx is answered at once, as if the cart's answer
+// came before it served its ROM: the menu comes back from its wait into
+// the ROM too soon, a control that must fail.
+//
 // Remember (the firmware's CART_CMD_REMEMBER and CART_CMD_RESUME, as the
 // 6502 sees them; the flash record isn't modelled). The model starts with
 // Remember on or off (REM = @REM@) and, as after a power-on with something
@@ -312,6 +324,8 @@ int moved;	// the data port was used since AW_GO or AW_REWIND
 int rpass;	// passes over the data since AW_GO, less one
 int retries;	// read again
 int resends;	// write data asked for again
+int hand;	// a menu command came: t_cmd is its time (the hand-over)
+int t_cmd;
 int rdopen;	// the text reader: a file is open
 int rdtop;	// ... the row of it on the page's first row
 int sledon;	// the reset sled is served (after the reset button)
@@ -894,6 +908,7 @@ function void menu_state() {
 	xboot = 0;
 	cartoff = 0;
 	rdopen = 0;
+	hand = 0;
 	menu = 1;
 	d5.clear(0);
 	d5.write_byte(0, $11);
@@ -1102,8 +1117,11 @@ function int cctl_read() {
 	int at;
 	if (sledon)
 		return sled.read_byte(ra);
-	if (menu)
+	if (menu) {
+		if (hand && !@EARLY@ && $timestamp - t_cmd < @HANDOVER@)
+			return $D5;		// nothing serves the bus yet
 		return d5.read_byte(ra);
+	}
 	if (cmode == 1)
 		return $FF;
 	if (cmode == 2) {
@@ -1150,8 +1168,11 @@ function void cctl_write() {
 			return;
 		}
 		d5.write_byte(ra, wv);
-		if (ra == $DF)
+		if (ra == $DF) {
+			hand = 1;
+			t_cmd = $timestamp;
 			menu_command();
+		}
 		return;
 	}
 	if (cmode == 1)
@@ -1303,7 +1324,12 @@ MemoryLayer harness: {
 	address: $D700,
 	size: $100,
 	control: [
-		{ address: $D7FD, size: 2, mode: "r", script: function {
+		{ address: $D7FC, size: 3, mode: "r", script: function {
+			if ($address == $D7FC) {	// a menu command's hand-over is going on
+				if (menu && hand && $timestamp - t_cmd < @HANDOVER@)
+					return 1;
+				return 0;
+			}
 			if ($address == $D7FE)
 				return phase;
 			if (phase < 2)

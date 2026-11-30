@@ -339,7 +339,15 @@ if (engineOpt) {
 		const sym = (n) => symbolAt(n) - 0x20000000;
 		const act = (fn) => add({ addr: 0x0600, region: 'ram', rw: 1, action: fn });
 		let frames = 0, moves = 0;
+		// wdcheck (with fn=reader_core1, core 1's whole routine): while it
+		// serves, the 6502 runs from the cart's ROM, and a reboot would take
+		// the ROM away: the watchdog must be off. After the $D5DF write the
+		// 6502 is in RAM: core 1 must have armed the watchdog with "a
+		// command stalled" (DIAG_MAGIC | DIAG_HANG), for a core 0 that
+		// doesn't take the command
+		const wdcheck = opts.includes('wdcheck'), wd = mcu.peripherals[0x40058];
 		const counts = () => act(((f, m) => () => {
+			if (wdcheck && wd.timer.enable) return 'the watchdog is armed while the reader serves';
 			const gf = mcu.sramView.getUint32(sym('rd_frames'), true), gm = mcu.sramView.getInt32(sym('rd_moves'), true);
 			if (gf !== f) return `rd_frames ${gf}, want ${f}`;
 			if (gm !== m) return `rd_moves ${gm}, want ${m}`;
@@ -394,6 +402,8 @@ if (engineOpt) {
 		for (let i = 0; i < 4; i++) ram('r', 0x0680 + i);
 		act(() => {
 			if (mcu.sram[sym('rd_closed')] !== 1) return 'rd_closed not set after the $D5DF write';
+			if (wdcheck && (!wd.timer.enable || wd.scratchData[0] !== 0xa8d1a002))
+				return `after the $D5DF write the watchdog is ${wd.timer.enable ? 'armed' : 'off'}, scratch 0 = $${wd.scratchData[0].toString(16)}: want armed, $a8d1a002`;
 			if (mcu.sram[sym('rd_cmd')] !== cmd) return `rd_cmd $${mcu.sram[sym('rd_cmd')].toString(16)}, want $${cmd.toString(16)}`;
 			for (let a = 0; a < 256; a++) {
 				const v = mcu.sram[sym('cart_d5xx') + a];
@@ -601,7 +611,8 @@ if (opts.includes('drivetest') && !engine) {
  rp2040js doesn't have: nothing serves the bus after the command, as after
  ACTIVATE above, and the page and the window are read from the Pico's RAM.
  The directory list must still be in cart_ram (the reader keeps its state
- above it).
+ above it). And with the file open nothing may reboot the Pico: the
+ watchdog must be off and diag_in_menu clear.
 */
 const pageOpt = opts.find((x) => x.startsWith('page='));
 if (opts.includes('readertest') && !engine) {
@@ -629,6 +640,11 @@ if (opts.includes('readertest') && !engine) {
 		const romAt = symbolAt('boot_rom') - 0x20000000, win = symbolAt('cart_d5xx') - 0x20000000, cram = symbolAt('cart_ram') - 0x20000000;
 		const h = (v) => '$' + v.toString(16).toUpperCase().padStart(2, '0');
 		if (mcu.sram[win + 1] !== 7) return `OPEN_ITEM on the text file answered ${h(mcu.sram[win + 1])} in $D501, want $07`;
+		// with the file open the 6502 runs from the cart's ROM: nothing may
+		// reboot the Pico (it would take the ROM away): the command watchdog
+		// off, and a fault not a reboot (diag_in_menu)
+		if (mcu.peripherals[0x40058].timer.enable) return 'the watchdog is armed with the text file open';
+		if (mcu.sram[symbolAt('diag_in_menu') - 0x20000000] !== 0) return 'diag_in_menu is set with the text file open: a fault would reboot the Pico';
 		for (let i = 0; i < page.length; i++)
 			if (mcu.sram[romAt + 0x1400 + i] !== page[i])
 				return `the page at row ${Math.floor(i / 40)}, column ${i % 40} has ${h(mcu.sram[romAt + 0x1400 + i])}, want ${h(page[i])}`;

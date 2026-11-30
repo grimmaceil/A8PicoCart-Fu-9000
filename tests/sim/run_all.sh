@@ -195,6 +195,12 @@ run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_reader period="$PAL"
 run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_reader tads=200
 run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_reader cctl=120
 run "$NEW" xl expect-pass "$NEWMAP" engine=emulate_reader period="$PAL"
+# core 1's whole routine: no watchdog while it serves (a reboot would take the
+# ROM from under the 6502), one armed after the $D5DF write (the 6502 is in RAM)
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_reader fn=reader_core1 wdcheck
+run "$NEW" xl expect-pass "$NEWMAP" engine=emulate_reader fn=reader_core1 wdcheck
+# control: the loop alone arms nothing, so the same check must fail
+run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_reader wdcheck
 echo "### control: its XL/XE loop on a 400/800 bus must fail"
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_reader fn=emulate_reader
 echo "### 400/800 ATR mode bus loop at the timing margins"
