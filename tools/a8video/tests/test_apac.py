@@ -141,6 +141,47 @@ class TestConvert(unittest.TestCase):
         self.assertGreater(kept[0], kept[1])
 
 
+class TestSmoothGrey(unittest.TestCase):
+    def banded(self):
+        """Rows alternating between two nearly-the-same colours: alone each
+        row may pick its own tint; with smooth the choices stay together."""
+        img = np.zeros((96, 75, 3), np.float32)
+        img[0::2] = (.60, .50, .50)
+        img[1::2] = (.50, .55, .50)
+        return img
+
+    def steps(self, pic):
+        return int((np.diff(pic.tint.astype(int)) != 0).sum() + np.abs(np.diff(pic.bright.astype(int))).sum())
+
+    def test_smooth_makes_no_more_jumps(self):
+        img = self.banded()
+        alone = self.steps(apac.Apac(PAL).convert(img))
+        smoothed = self.steps(apac.Apac(PAL, smooth=3.0).convert(img))
+        self.assertLessEqual(smoothed, alone)
+
+    def test_smooth_zero_is_the_old_choice(self):
+        img = smooth()
+        a, b = apac.Apac(PAL).convert(img), apac.Apac(PAL, smooth=0.0).convert(img)
+        self.assertTrue((a.tint == b.tint).all() and (a.lum == b.lum).all())
+
+    def test_smooth_costs_little_on_a_flat_colour(self):
+        c = (0.7, 0.3, 0.2)
+        want = palette.to_lab(np.asarray(c, np.float32))
+        d = np.linalg.norm(shown(apac.Apac(PAL, smooth=1.0).convert(flat(c))) - want, axis=-1).mean()
+        self.assertLess(d, best_possible([c])[0] + 0.5)
+
+    def test_grey_is_neutral(self):
+        pic = apac.Apac(PAL, grey=True).convert(smooth())
+        self.assertFalse(pic.tint.any())
+        self.assertFalse(pic.hue.any())
+        self.assertLess(float(np.abs(shown(pic)[..., 1:]).max()), 3.0)     # a*, b* near 0
+
+    def test_grey_ramp_gets_lighter(self):
+        ramp = np.tile(np.linspace(0.05, 0.95, 75, dtype=np.float32)[None, :, None], (96, 1, 3))
+        L = shown(apac.Apac(PAL, grey=True).convert(ramp))[48, :, 0]
+        self.assertGreater(L[-1] - L[0], 50)
+
+
 class TestBytes(unittest.TestCase):
     def pic(self):
         z = np.zeros((96, 80), np.uint8)
