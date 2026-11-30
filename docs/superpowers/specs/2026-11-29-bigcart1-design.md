@@ -283,6 +283,18 @@ by the cart's button.
 What no test here can show: the chip, the bus timing, the 800XL. rp2040js
 isn't cycle-exact, and the flash model's times are the model's.
 
+## After the first hardware runs: the retry path (`1ac1aa1`)
+
+On the 800XL the retry counter ran to its top in a cartridge's own menu
+loop: the sample taken straight after a read still sees S5 low, and when
+the next cycle isn't a cart read the second sample differs. So "retry" was
+counted for nearly every read, and its count (8 cycles) stood on the path
+of whatever read came next. Now nothing is counted there: the sample that
+becomes sample 1 is kept in `lr`, and a byte that is driven for that
+address is counted as "retried" after its drive (after the first three
+polls, 4 cycles once per read). Everything from sample 1 to the drive is
+as it was.
+
 ## Added after the first builds: 2 MB (`423f76d`)
 
 MegaMax 2 MB (CAR 61) and MegaCart 512K, 1 MB and 2 MB (31, 32, 64), from

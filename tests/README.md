@@ -139,7 +139,7 @@ table entry one sector off shows as wrong bytes); the preflight's sums
 (the same in one piece or many, one wrong bit changes the first, two
 bytes that changed places only the second); and the counters' line for
 the menu (`Big42 m7 s1 l2 t3 r12 b5021`: missed, stale, late, tight,
-retries, $D5xx accesses; nothing without the magic; five digits each and
+retried (bytes driven after their read was started again), $D5xx accesses; nothing without the magic; five digits each and
 40 characters at most, the worst counters first).
 
 And the video player's (`video.c`, `inflate.c`, `vplayer.h`; see
@@ -474,6 +474,30 @@ anything about the real flash chip or SSI. Its times are the model's, and
 the verdicts it reaches (marginal, stop) come from them; every rank of the
 decision table is in `test_flash_verdict.c` instead. Each run takes about a
 minute.
+
+## Test cartridges over 128K: `mkbigtest.py`
+
+    python tests/mkbigtest.py [--out DIR] [--types 42,61] [--spoil TYPE:BANK:ADDR]
+
+Windows or Linux with MADS (`$MADS`). Writes `BIGTEST<type>.CAR` for each
+big cart type (42, 75, 30, 31, 32, 64, 61) into `build/bigtest` (not
+committed). `bigtest/bigtest.asm` is the 6502 program, assembled once per
+type (the bank from an address or from a byte written; 8K or 16K banks;
+the number of banks): it runs from RAM with interrupts off and walks every
+bank for ever, checking each as the script's header says: the switch made
+by code in the cartridge with the next opcode from the new bank, a call
+into the bank, every pattern byte ((low address byte EOR bank) + high
+address byte), the code area's sum; ANTIC shows eight lines of the current
+bank's pattern. docs/400-800-PORT.md, "Our own test cartridges", has the
+screen. `--spoil 31:1b:9234` flips one bit, for a control.
+
+Checked by hand on 2026-11-30, not in a suite (Altirra with its own
+cartridge emulation is not part of `run_all.py`, which models our cart):
+every type in Altirra 4.40 on a 64K 800XL ran its passes with all three
+error counts 0, and the spoilt image counted one error a pass at bank $1B,
+$9234; and each image through the firmware's engines in the bus simulation
+(`bus_sim.mjs bigcart=T bcimg=build/bigtest/BIGTESTT.CAR fs=` an image
+made by `mkflashfs` from that CAR): every byte right.
 
 ## RAM-only check: `ram_only.sh`
 
