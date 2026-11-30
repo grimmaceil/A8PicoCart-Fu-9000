@@ -100,8 +100,13 @@ int __ram_deferred_func(ram_probe_loop)(void) {
  * bank 3 loops do it (a read driven from the sample to the pin S fall, a
  * write latched one poll before the fall, never driven). Only with the
  * verdict "free". RD4 is low again when it returns, with the command
- * written to $D5DF, as emulate_boot_rom does.
+ * written to $D5DF, as emulate_boot_rom does; or with BANK3_SELFTEST_GONE
+ * after BANK3_SELFTEST_CYCLES bus cycles without one (the menu crashed, or
+ * RESET came in the middle of the test): the cart then stops being the RAM
+ * and the menu loop goes on (a late K command finds the test not done).
  */
+#define BANK3_SELFTEST_CYCLES	65536	// ~37ms; the test takes ~1000 (~0.6ms)
+#define BANK3_SELFTEST_GONE		(-1)
 int __ram_deferred_func(bank3_selftest_loop)(void) {
 	RD5_HIGH;
 	RD4_HIGH;
@@ -110,9 +115,14 @@ int __ram_deferred_func(bank3_selftest_loop)(void) {
 	uint32_t pins, last;
 	uint16_t addr;
 	uint8_t data;
+	uint32_t cycles = 0;
 	BUS_CYCLE_VARS
 	while (1)
 	{
+		if (++cycles > BANK3_SELFTEST_CYCLES) {
+			RD4_LOW;
+			return BANK3_SELFTEST_GONE;
+		}
 		WAIT_PHI2_HIGH(pins);
 
 		if (!(pins & CCTL_GPIO_MASK))

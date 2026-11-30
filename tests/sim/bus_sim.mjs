@@ -1119,7 +1119,7 @@ if (probeOpt) {
 		// BANK3_DELAY_MAX (57), later than bank 3's loops keep up with, K must
 		// refuse with the line saying so, and nothing is driven
 		const late = optNum('late', 0), refused = late > 57;
-		const free = M[5] === 1 && !rescan, on = free && launchOpt === 'on' && !selffail && !refused;
+		const free = M[5] === 1 && !rescan, on = free && launchOpt === 'on' && !selffail && !refused && !opts.includes('selfgone');
 		const line = rescan && M[5] === 1 ? '48K: no, bus rescanned: power off/on' : free && refused ? `48K: no, bus sample point ${late} > 57`
 			: free ? (on ? '48K: ON  cart RAM at $8000-$BFFF' : '48K: off')
 			: { 2: '48K: no, RAM card at $8000', 3: '48K: no, 16K machine', 4: '48K: no, RAM probe odd (see ? ?)', 6: '48K: no, right slot cartridge' }[M[5]];
@@ -1153,12 +1153,22 @@ if (probeOpt) {
 				for (let x = 3; x >= 0; x--) { w(pat[x]); fetch(); r(); }
 				w(0);
 			}
+			// selfgone: the menu never sends K's second command (it crashed, or
+			// RESET came): after BANK3_SELFTEST_CYCLES (65536) bus cycles the
+			// cart must stop being the RAM, RD4 low, nothing driven at $8000;
+			// the command when it comes late finds the test not done
+			const selfgone = opts.includes('selfgone');
+			if (selfgone) {
+				for (let i = 0; i < 66000; i++) add(idle(i));
+				pin4(false, 'RD4 still high long after the self-test');
+				for (let i = 0; i < 64; i++) { add(idle(i)); const a = 0x8000 | (rnd() & 0x1fff); add({ addr: a, region: 's4', rw: 1, bus: a >> 8 }); }
+			}
 			add({ addr: 0xd510, region: 'cctl', rw: 0, data: selffail ? 9 : 16 });
 			add({ addr: 0xd500, region: 'cctl', rw: 0, data: 2 });
 			command(0x33, 4000);
 			pin4(false, 'RD4 still high after the self-test');
 			rd(0x01, on ? 1 : 0, 'BANK3: the switch after the self-test');
-			text(selffail ? '48K: no, self-test failed 9/16' : line);
+			text(selffail ? '48K: no, self-test failed 9/16' : selfgone ? '48K: no, self-test failed 0/16' : line);
 		} else {
 			rd(0x01, on ? 1 : 0, 'BANK3: the switch');
 			text(line);

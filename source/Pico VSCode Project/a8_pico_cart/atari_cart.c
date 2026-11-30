@@ -2413,6 +2413,10 @@ void __not_in_flash_func(atari_cart_main)()
 		if (SHOW_BUS_TIMING_IN_MENU && cmd_count)
 			show_status_in_menu();
         int cmd = probe_next ? ram_probe_loop() : test_next ? bank3_selftest_loop() : CALL_ENGINE(emulate_boot_rom, boot_rom_atr_mode);
+		if (cmd == BANK3_SELFTEST_GONE) {	// (no command: the self-test's menu didn't come back)
+			test_next = false;
+			continue;
+		}
 
 		uint8_t seq = cart_d5xx[0xDE];
 		if (cart_d5xx[0xDC])
