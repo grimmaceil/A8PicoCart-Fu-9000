@@ -146,7 +146,8 @@ table at ROM offset `$1C00`: 'C', version, then {window offset, length,
 bytes} pieces, a length of 0 at the end; the firmware lays them over its
 copy of the window, and the Altirra model does the same):
 
-- **the head** (`$D500`): `CasVbi`, in `VVBLKI`. `CASFLG` = 0 or `CRITIC`
+- **the head** (`$D500`; as first designed: the VBI routine has since
+  moved to RAM, see "As built"): `CasVbi`, in `VVBLKI`. `CASFLG` = 0 or `CRITIC`
   = 0: `JMP (saved VVBLKI)`, 12 cycles a frame. Else it's a cassette read
   inside SIO: `CASFLG` = 0 (so the next VBI, and any later one outside SIO,
   passes), the motor off as SIO leaves it (`PACTL` = `$3C` unless `DAUX2`
@@ -230,7 +231,15 @@ C: loses the trap too (most use the deferred vector, `VVBLKD`, or
   Necromancer's check, read from its boot sectors: sector 108 must read
   and 98 fail, then ten reads of sector 94, which is on track 5 eight
   times, must take 48 to 100 frames; the model gives about 57.
-- CAS: `CasVbi` is 54 bytes of the head's 61 and `CasInstall` 34 of 34.
+- CAS, after the review of its first build (`838eb7a`): the VBI routine
+  can't be in the window. Every VBI ran it there, and the cart's reset
+  button then jammed the 6502 within a frame. It is now 22 bytes in RAM
+  (`CasStub` at `$0100`, the bottom of the stack page: the one use of
+  Atari RAM, the user's decision), which enters the window (`CasTake`)
+  only inside a cassette read and otherwise goes on to `SYSVBV`. It also
+  wants `DDEVIC` = `$60`. Stub and take fill the head's 61 bytes exactly;
+  `CasInstall` is 26 of 34.
+- CAS: the tape's file is D1:'s `FIL` (a tape has no drives; RAM is short).
   The stub's tape check runs at every ATR start (four instructions, from
   RAM). A boot program must return from its first entry (load address +
   6) for RESET to be a warm start: the OS's rule, found with the test

@@ -21,7 +21,13 @@ LONG="$OUT/Long name test disk - a name over 31 characters - Disk 1.atr"
 "$OUT/mkflashfs" "$HERE/sim/flashfs.img" "$OUT/ALPHA.CAR" "$OUT/beta.rom" "$OUT/GAMMA.XEX" "$LONG" "$OUT/SHORT.ATR" > /dev/null
 cp "$OUT/ALPHA.CAR" "$OUT/PACMAN.CAR"; cp "$OUT/SHORT.ATR" "$OUT/DISK1.ATR"; cp "$OUT/SHORT.ATR" "$OUT/DISK2.ATR"
 "$OUT/mkflashfs" "$HERE/sim/flashfs-r.img" "$OUT/ALPHA.CAR" GAMES/ "$OUT/PACMAN.CAR" "$OUT/DISK1.ATR" "$OUT/DISK2.ATR" > /dev/null
-echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img"
+# flashfs-t.img, for the simulation's tapetest: an ATX (tests/mkatx.py's), an
+# ATR, a tape (tests/mkcas.py's) and a tape with an 'fsk ' chunk
+python3 "$HERE/mkatx.py" "$OUT/PROT.ATX"
+python3 "$HERE/mkcas.py" "$OUT/TAPE.CAS"
+{ cat "$OUT/TAPE.CAS"; printf 'fsk \004\000\000\000\001\002\003\004'; } > "$OUT/TURBO.CAS"
+"$OUT/mkflashfs" "$HERE/sim/flashfs-t.img" "$OUT/ALPHA.CAR" "$OUT/PROT.ATX" "$OUT/SHORT.ATR" "$OUT/TAPE.CAS" "$OUT/TURBO.CAS" > /dev/null
+echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-t.img"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_sio.c" "$FW/atr_sio.c" -o "$OUT/test_atr_sio"
 "$OUT/test_atr_sio"
 # the drive list (the disk swap key), and the printer's records as text

@@ -865,8 +865,88 @@ if (rOpt && !engine) {
 	if (name !== 'cart' && name !== 'xex') for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 }
 
+/*
+ tapetest - with fs=flashfs-t.img (run_tests.sh: ALPHA.CAR, PROT.ATX,
+ SHORT.ATR, TAPE.CAS, TURBO.CAS, entries 0 to 4): the image formats beyond
+ ATR against the real file system. The drive list takes the ATX and not
+ the tape; a tape with an 'fsk ' chunk is refused at the mount with its
+ message; RETURN on TAPE.CAS mounts it with no drive, and after
+ ACTIVATE_CART the firmware's copy of the window (atr_win, in the Pico's
+ RAM: rp2040js has no core 1 to serve it) has the boot ROM's CasPatch
+ pieces laid over it and the rest as the ROM's window, and AW_SHOW ($D5FA)
+ reads bit 3, "a tape". Then the ATX alone mounts as D1:.
+*/
+if (opts.includes('tapetest') && !engine) {
+	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
+	const text = (a, str, what) => [...str].forEach((ch, i) => rd(a + i, ch.charCodeAt(0), `${what}[${i}]`));
+	const cmdN = (cmd, n, polls = 4000) => { add({ addr: 0xd500, region: 'cctl', rw: 0, data: n }); command(cmd, polls); };
+	const drive = (cmd, n, changed, count, what) => {
+		cmdN(cmd, n);
+		rd(0x01, changed, `${what}: list changed`);
+		rd(0x02, count, `${what}: drives`);
+	};
+	const drives = (n, what) => add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
+		const got = readRam32(symbolAt('num_drives'));
+		return got === n ? null : `${what}: num_drives ${got}, want ${n}`;
+	} });
+	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+	command(0x01);
+	rd(0x01, 0, 'READ_CUR_DIR status');
+	rd(0x02, 5, 'READ_CUR_DIR entries');
+	cmdN(0x02, 1); text(0x02, 'PROT.ATX\0', 'entry 1: name');
+	cmdN(0x02, 3); text(0x02, 'TAPE.CAS\0', 'entry 3: name');
+	// the drive list: an ATX is a disk, a tape isn't
+	drive(0x07, 3, 0, 0, 'ADD_DRIVE 3 (a tape)');
+	drive(0x07, 1, 1, 1, 'ADD_DRIVE 1 (an ATX)');
+	cmdN(0x02, 1); text(0x22, 'D1:\0', 'entry 1 in the list: margin');
+	drive(0x08, 0, 1, 0, 'REMOVE_DRIVE');
+	// the ATX alone, as D1:
+	cmdN(0x00, 1, 4000);
+	rd(0x01, 3, 'OPEN_ITEM on the ATX: a disk image');
+	command(0x24);
+	rd(0x01, 0, 'MOUNT_ATR_400 with the ATX');
+	drives(1, 'the ATX mounted');
+	// a tape the OS can't read
+	cmdN(0x00, 4, 4000);
+	rd(0x01, 3, 'OPEN_ITEM on TURBO.CAS');
+	command(0x24);
+	rd(0x01, 1, 'MOUNT_ATR_400 with a turbo tape: refused');
+	text(0x02, 'Tape needs a turbo loader\0', 'its message');
+	drives(0, 'after the refused tape');
+	// the tape: mounted alone, the drive list or not
+	drive(0x07, 2, 1, 1, 'ADD_DRIVE 2 (an ATR)');
+	cmdN(0x00, 3, 4000);
+	rd(0x01, 3, 'OPEN_ITEM on TAPE.CAS');
+	command(0x24);
+	rd(0x01, 0, 'MOUNT_ATR_400 with the tape');
+	drives(0, 'the tape mounted: no drives');
+	const warn = console.warn;
+	console.warn = (...a) => {
+		if (typeof a[0] === 'string' && a[0].startsWith('Read from invalid SIO address')) sioFifoReads++;
+		else warn(...a);
+	};
+	add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff });	// ACTIVATE_CART: the menu is gone
+	for (let i = 0; i < 20000; i++) add({ addr: 0x0600, region: 'ram', rw: 1 });
+	add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
+		const rom = symbolAt('boot_rom') - 0x20000000, win = symbolAt('atr_win') - 0x20000000;
+		const h = (v) => '$' + v.toString(16).toUpperCase().padStart(2, '0');
+		if (mcu.sram[rom + 0x1c00] !== 0x43 || mcu.sram[rom + 0x1c01] !== 1) return 'the boot ROM has no CasPatch table at $1C00';
+		const want = Array.from(mcu.sram.subarray(rom + 0x1e00, rom + 0x1f00));	// the ROM's window,
+		let pieces = 0;
+		for (let p = rom + 0x1c02; mcu.sram[p + 1]; p += 2 + mcu.sram[p + 1], pieces++)	// the pieces over it
+			for (let i = 0; i < mcu.sram[p + 1]; i++) want[mcu.sram[p] + i] = mcu.sram[p + 2 + i];
+		if (pieces !== 2) return `CasPatch has ${pieces} pieces, want 2`;
+		if (want[0] === mcu.sram[rom + 0x1e00] && want[1] === mcu.sram[rom + 0x1e01]) return "CasPatch changes nothing at the window's start";
+		for (let i = 0; i < 0xe8; i++)	// (the code: the registers come after it)
+			if (mcu.sram[win + i] !== want[i]) return `the tape's window: $D5${h(i).slice(1)} is ${h(mcu.sram[win + i])}, want ${h(want[i])}`;
+		if ((mcu.sram[win + 0xfa] & 0x08) === 0) return `AW_SHOW ($D5FA) reads ${h(mcu.sram[win + 0xfa])}: no bit 3 for a tape`;
+		for (let i = 0; i < 4; i++) if (mcu.sram[win + 0xfc + i] !== 'A8PC'.charCodeAt(i)) return 'the window has no A8PC signature';
+		return null;
+	} });
+}
+
 // 1. menu ROM reads in a 6502-like stream, with RAM reads and writes between
-if (!engine && !dirOpt && !opts.includes('drivetest') && !rOpt) {
+if (!engine && !dirOpt && !opts.includes('drivetest') && !opts.includes('tapetest') && !rOpt) {
 for (let i = 0; i < 64; i++) {
 	cartRead(rnd() & 0x1fff);
 	if (i % 3 === 0) add({ addr: 0x0600 + i, region: 'ram', rw: 0, data: rnd() & 0xff });	// CPU write to RAM

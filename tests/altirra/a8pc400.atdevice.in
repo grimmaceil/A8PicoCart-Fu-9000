@@ -1109,7 +1109,7 @@ function void menu_command() {
 		rom.fill(@BANNERAT@, 0, 22);
 	if (c == $01 || c == $05) {		// read directory, search: the images
 		d5.write_byte(1, 0);
-		d5.write_byte(2, @NDRIVES@);
+		d5.write_byte(2, @NFILES@);	// (a tape is a file too: one entry with no drives)
 	} else if (c == $02) {			// directory entry: a file, and D1: or D2: if it's in the drive list
 		d5.write_byte(1, 0);
 		if (n == 0)

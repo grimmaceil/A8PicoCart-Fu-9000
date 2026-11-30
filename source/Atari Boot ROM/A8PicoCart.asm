@@ -2172,17 +2172,31 @@ x	rts
  of the window (from CasPatch, at ROM offset $1C00: 'C', a version, then
  for each piece its window offset, its length and its bytes; a length of 0
  ends the list):
-   - CasVbi, in AtrIrq's place: with CASFLG and CRITIC both set the 6502 is
-     inside SIO's cassette read (SIO sets STACKP, then CRITIC, then CASFLG;
-     the XL/XE OS's wrapper sets CRITIC before STACKP, which is why CASFLG
-     is the one that counts). CasVbi clears CASFLG (SIO never does, and the
-     next VBI must pass), leaves the motor as SIO would, keeps AtrReset in
-     DOSINI, and goes on in AtrIrq.hooked: the DCB to the cartridge, the
-     record back through the work area's routine (TplRead for DBYT bytes),
-     SIO's exit, to SIO's caller. That leaves the NMI without an RTI, so
-     the OS's VBI isn't run for that one frame.
-   - CasInstall, in AtrInstall's place: VVBLKI instead of VIMIRQ, set with
-     the OS's SETVBV (an NMI can't be kept out while the two bytes change).
+   - in AtrIrq's place, CasStub and CasTake. CasStub is not run there: it
+     is the VBI routine, which CasInstall copies to RAM (CasRam). Every
+     VBI runs it: with CASFLG and CRITIC both set and DDEVIC = $60 the 6502
+     is inside SIO's cassette read (SIO sets STACKP, then CRITIC, then
+     CASFLG; the XL/XE OS's wrapper sets CRITIC before STACKP, which is why
+     CASFLG is the one that counts), and it jumps to CasTake in the window;
+     else to the OS's VBI (SYSVBV). So the window is run only inside a
+     cassette read, as it is only inside a disk command for disks: a VBI
+     routine in the window itself would run an undriven bus at the first
+     VBI after the cart's reset button goes down, 1/60 s later at most.
+     CasTake clears CASFLG (SIO never does, and the next VBI must pass),
+     leaves the motor as SIO would, keeps AtrReset in DOSINI, and goes on
+     in AtrIrq.hooked: the DCB to the cartridge, the record back through
+     the work area's routine (TplRead for DBYT bytes), SIO's exit, to SIO's
+     caller. That leaves the NMI without an RTI, so the OS's VBI isn't run
+     for that one frame.
+   - CasInstall, in AtrInstall's place: CasStub to CasRam, and VVBLKI to
+     it with the OS's SETVBV (an NMI can't be kept out while the two bytes
+     change). It can run twice in a row (init and AtrReset at one RESET):
+     the stub goes on to SYSVBV, not to a saved vector, so nothing loops.
+ CasRam is the bottom of the stack page, $0100-$0115: 22 bytes of the
+ Atari's RAM, for as long as a tape is mounted (the user's decision: the
+ only RAM the trap takes; the stack would have to be 234 bytes deep to
+ reach it, and the OS's warm start leaves page 1 alone). A RESET puts the
+ OS's own VVBLKI back, and the stub then lies unused until AtrReset.
  So a tape has no IRQ trap: D1:-D4: and P: are the real SIO bus's then.
  Writes to C: aren't taken (CASFLG stays 0): they go to a real recorder.
  The start-up stub (AtrRamStub) makes the OS boot the tape, unless BASIC
@@ -2190,76 +2204,96 @@ x	rts
  every RESET, which is AtrReset: the trap is hooked again. In BASIC nothing
  was booted, the OS calls neither, and after RESET C: is a real recorder's
  again until the tape is chosen in the menu once more. CAS_RESET_BOOT = 1
- would have CasVbi set the OS's "a disk was booted" flag (BOOT? bit 0)
+ would have CasTake set the OS's "a disk was booted" flag (BOOT? bit 0)
  while nothing was booted, so that RESET calls DOSINI: off, because it
- changes a flag of the OS that a program can read (the user's decision).
+ changes a flag of the OS that a program can read (the user's decision;
+ it needs 6 bytes the head doesn't have: the motor's lines would go).
  See docs/atr-400-800.md, "Tapes".
 */
 CAS_RESET_BOOT	= 0
 BOOTQ		= $09		; BOOT?: bit 0 a disk was booted, bit 1 a cassette
+CasRam		= $0100		; the VBI routine's place in RAM (CasStub)
+SYSVBV		= $E45F		; the OS's VBI
 
 	org $BBFF		; (a byte here makes MADS fill up to it)
 	.byte $FF
 CasPatch
 	.byte 'C', 1
-	.byte <AtrIrq, .len[CasVbi]
-CasVbiAt
+	.byte <AtrIrq, .len[CasStub] + .len[CasTake]
+CasStubAt
 	opt f-
-	org AtrIrq
+	org CasRam
 	opt f+
-.local	CasVbi			; VVBLKI: every VBI
+.local	CasStub			; VVBLKI: every VBI (run at CasRam, stored in the window)
 	lda CASFLG
 	beq pass
 	lda Critic
-	bne take
-pass	jmp (AW_SAVEIRQ)	; the OS's VBI (the vector CasInstall found)
-take	lda #0
+	beq pass
+	lda DDEVIC
+	cmp #$60
+	bne pass
+	jmp CasTakeWin		; SIO is reading a cassette record: the cartridge's
+pass	jmp SYSVBV
+.endl
+	opt f-
+	org CasStubAt + .len[CasStub]
+	opt f+
+CasTakeAt
+	opt f-
+	org AtrIrq + .len[CasStub]
+	opt f+
+.local	CasTake
+	lda #0
 	sta CASFLG
+	.if CAS_RESET_BOOT
+	lda BOOTQ
+	bne booted
+	inc BOOTQ
+booted	lda #$3C
+	sta PACTL
+	.else
 	bit DAUX2		; the motor, as SIO leaves it: off, unless the
 	bmi motor		; handler asked for short gaps (bit 7)
 	lda #$3C
 	sta PACTL
 motor
-	.if CAS_RESET_BOOT
-	lda BOOTQ
-	bne booted
-	inc BOOTQ
-booted
 	.endif
 	lda DOSINI+1		; keep AtrReset first in line for RESET
 	cmp #>AtrReset
 	beq hk
 	mwa DOSINI AW_SAVEINI
 	mwa #AtrReset DOSINI
-hk	jmp AtrIrq.hooked
+hk				; (AtrIrq.hooked follows)
 .endl
+CasTakeWin	= AtrIrq + .len[CasStub]
 	opt f-
-	org CasVbiAt + .len[CasVbi]
+	org CasTakeAt + .len[CasTake]
 	opt f+
 	.byte <AtrInstall, .len[CasInstall]
 CasInstallAt
 	opt f-
 	org AtrInstall
 	opt f+
-.local	CasInstall		; VVBLKI -> CasVbi, once
+.local	CasInstall		; the VBI routine to RAM, VVBLKI -> it
 	lda #0			; (a record SIO read by itself, while the trap was
 	sta CASFLG		; unhooked, has left it set)
-	lda VVBLKI+1
-	cmp #>AtrIrq
-	beq x
-	mwa VVBLKI AW_SAVEIRQ
-	ldy #<AtrIrq
-	ldx #>AtrIrq
+	ldx #.len[CasStub]-1
+@	lda AtrIrq,x
+	sta CasRam,x
+	dex
+	bpl @-
+	ldy #<CasRam
+	ldx #>CasRam
 	lda #6
 	jsr SETVBV
-x	rts
+	rts
 .endl
 	opt f-
 	org CasInstallAt + .len[CasInstall]
 	opt f+
 	.byte 0, 0
-	.if .len[CasVbi] > AtrIrq.hooked - AtrIrq
-	.error "CasVbi is longer than AtrIrq's head"
+	.if .len[CasStub] + .len[CasTake] <> AtrIrq.hooked - AtrIrq
+	.error "CasStub and CasTake must end where AtrIrq.hooked starts"
 	.endif
 	.if AtrInstall + .len[CasInstall] > AW_SAVEIRQ
 	.error "CasInstall overlaps the window's registers"

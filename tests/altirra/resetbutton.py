@@ -39,9 +39,13 @@ meets the menu's ROM there.
 import os
 import shutil
 import subprocess
+import sys
 
 import mkatrtest
 import run_altirra
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import mkcas  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIST_ROW = 7	# the menu's first directory row
@@ -83,7 +87,8 @@ def build(mads, kind, mode, out):
 
 def run_case(mads, rom, labels, osrom, ostype, d, kind, mode=0, reset=True, sled=True, wait=40, frames=1500,
              remember=False, printer=True):
-    """One run. kind: 'atr', 'xex', 'cart' (resettest.asm that way), 'xboot'
+    """One run. kind: 'atr', 'xex', 'cart' (resettest.asm that way), 'cas' (it
+    as a tape's boot file: every VBI then goes through the tape's trap), 'xboot'
     (X in the menu, the button 6 s later) or 'menu' (the button with the menu
     up). reset: the RESET key, wait frames after the cartridge serves again.
     sled: False is the firmware before the reset sled. remember (with 'xex'):
@@ -110,6 +115,18 @@ def run_case(mads, rom, labels, osrom, ostype, d, kind, mode=0, reset=True, sled
             'bx -n "pc=$%04X and db($D7FE)>=2" "? @a+$C0000"' % labels.get('WFC_GO', labels['WAIT_FOR_CART'])]
     if kind == 'atr':
         atr = build(mads, 'atr', mode, d)
+    elif kind == 'cas':
+        # the same program as a tape's boot file (the cassette boot's header
+        # is the disk boot's), loaded through the tape's VBI trap; a key for
+        # the OS's wait after its beep: SPACE into CH while its cassette boot
+        # flag (CASSBT) is set
+        boot = open(build(mads, 'atr', mode, d), 'rb').read()[16:]
+        kw = dict(cas=os.path.join(d, 'resettest.cas'))
+        frames = max(frames, 3000)	# (the OS's leader wait before the first record: ~10 s)
+        open(kw['cas'], 'wb').write(mkcas.boot_tape(boot[:boot[1] * 128]))
+        osdata = open(osrom, 'rb').read()
+        cmds.append('bx -n "pc=$%04X and db($2fc)=$ff and db($%04X)>0" "e 2fc 21"'
+                    % (osdata[-6] | osdata[-5] << 8, 0x03EA if xl else 0x4B))
     elif kind == 'xex' and remember:
         # RETURN on the file once the menu has been up a while, the screen
         # saved first
@@ -230,6 +247,13 @@ CASES = [
     ('the firmware before: XEX game that uses page 6, RESET', 'OS-B NTSC', 'xex', PAGE6, True, False, False),
     ('the firmware before: cartridge game, RESET', 'OS-B NTSC', 'cart', 0, True, False, False),
     ('the firmware before: disk game, VBI routine at $B100, RESET', 'OS-B NTSC', 'atr', HIGH_VBI, True, False, False),
+    # a tape: the program booted from a CAS file. With a tape the VBI is the
+    # trap's, 60 times a second: its routine must not be in the cartridge's
+    # window, which nobody drives while the button is down (in 838eb7a it
+    # was: a jam within a frame, every time)
+    ('tape game, RESET', 'OS-B NTSC', 'cas', 0, True, True, True),
+    ('tape game, RESET', 'OS-A NTSC', 'cas', 0, True, True, True),
+    ('tape game, RESET', 'XL OS', 'cas', 0, True, True, True),
     # an XL/XE (RESET is a real reset there; no sled, RD5 low until the menu is served)
     ('disk game, RESET', 'XL OS', 'atr', 0, True, True, True),
     ('XEX game that uses page 6, RESET', 'XL OS', 'xex', PAGE6, True, True, True),

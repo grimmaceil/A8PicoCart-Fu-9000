@@ -310,8 +310,8 @@ int is_video_file(char *filename) {
 }
 
 // a tape: a CAS file (cas.h), served to the OS's C: through ATR mode
-int is_tape_file(char *filename) {
-	return strcasecmp(get_filename_ext(filename), "CAS") == 0;
+int is_tape_file(const char *filename) {
+	return strcasecmp(get_filename_ext((char *)filename), "CAS") == 0;
 }
 
 int is_valid_file(char *filename) {
@@ -631,7 +631,9 @@ static void remember_title(char *out)
 		strcpy(out, "no cartridge (X=Boot)");
 		return;
 	}
-	const char *item = remember_kind == REMEMBER_DISKS && drive_list.count ? drive_list.path[0] : remember_item;
+	// (a tape is started alone, whatever the drive list holds)
+	const char *item = remember_kind == REMEMBER_DISKS && drive_list.count && !is_tape_file(remember_item)
+		? drive_list.path[0] : remember_item;
 	remember_folder(item, folder);
 	// the long name, if the file is there; else the path's 8.3 name
 	if (!read_long_name(folder, remember_base(item), whole))
@@ -751,8 +753,10 @@ int mount_atr(int drive, const char *filename) {
  trap (A8PicoCart.asm, "TAPES"; docs/atr-400-800.md, "Tapes").
 */
 static bool tape_mounted;
-static FIL tape_fil;
 static cas_t tape;
+// its file: D1:'s FIL (a tape is mounted with no drives, and a FIL is over
+// half a kilobyte of the little RAM that is left)
+#define tape_fil	(mountedATRs[0].fil)
 
 static int tape_file_read(void *ctx, uint32_t off, void *buf, uint32_t n)
 {
@@ -769,7 +773,8 @@ static void unmount_tape(void)
 }
 
 // Returns 0, or 1 = no media, 2 = no file, 5 = not a CAS file, 6 = a tape
-// the OS's SIO can't read (turbo, FSK), 7 = no record on it
+// the OS's SIO can't read (turbo, FSK), 7 = no record on it. No drive may
+// be mounted (unmount_drives first): the tape has D1:'s FIL.
 static int mount_tape(const char *filename)
 {
 	unmount_tape();

@@ -66,6 +66,11 @@ if [ -f flashfs.img ]; then
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img drivetest activate=off maxms=900
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img drivetest activate=on maxms=900
 fi
+if [ -f flashfs-t.img ]; then
+	echo "### ATX and CAS: the drive list, a tape's mount, its window (flashfs-t.img)"
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-t.img tapetest maxms=900
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-t.img tapetest maxms=900
+fi
 if [ -f flashfs.img ] && [ -f flashfs-r.img ]; then
 	echo "### Remember: a record in flash; what a power-on starts; the button forgets; what is written (flashfs.img, flashfs-r.img)"
 	# after a power-on the item is pending and RESUME starts it; RD5 and the

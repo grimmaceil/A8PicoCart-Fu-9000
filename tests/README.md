@@ -667,6 +667,18 @@ checksum, records in order past `baud` and unknown chunks, a wrong
 checksum, a program's own record lengths up to 512, the tape's end, a
 rewind at the mount, and the refusals (no `FUJI`, a chunk cut short, no
 record, `fsk ` and the four `pwm` chunks, a file that can't be read).
+The reset button's cases (`altirra/resetbutton.py`) have the same program
+as a tape's boot file ("tape game, RESET", on OS-A, OS-B and the XL OS):
+with a tape the VBI is the trap's, so the cart's button must not find its
+routine in the window; with `838eb7a`'s ROM, where it was, all three jam
+within a frame. The bus simulation's `tapetest` (`sim/run_all.sh`, with
+`flashfs-t.img`: a CAR, `mkatx.py`'s ATX, an ATR, `mkcas.py`'s tape and
+that tape with an `fsk ` chunk) runs the firmware's own tape path, which
+Altirra's model only imitates: the drive list takes the ATX and not the
+tape, the ATX mounts as D1:, the `fsk ` tape is refused with "Tape needs a
+turbo loader", the tape mounts with no drives, and after ACTIVATE the
+firmware's copy of the window is the ROM's with the `CasPatch` pieces over
+it, and `$D5FA` reads bit 3.
 Each `.cas` in `--images` runs through the trap and in Altirra's own
 recorder (`/casautoboot`, at the tape's real speed: `--tapesecs`); a
 pass: the records served (all but two at most), the run not stopped, at most 2% of the RAM

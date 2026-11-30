@@ -52,6 +52,16 @@ def record(control, data, gap=250, spoil=False):
     return chunk(b'data', gap, r + bytes([checksum(r) ^ (1 if spoil else 0)]))
 
 
+def boot_tape(boot):
+    """A tape with just a boot file: the program in full records, then the
+    end-of-file record."""
+    out = chunk(b'FUJI', 0, b'A8PicoCart test tape') + chunk(b'baud', 600)
+    boot = boot + bytes(-len(boot) % 128)
+    for i in range(0, len(boot), 128):
+        out += record(0xFC, boot[i:i + 128], gap=20000 if i == 0 else 250)
+    return out + record(0xFE, bytes(128))
+
+
 def image(boot=b''):
     out = chunk(b'FUJI', 0, b'A8PicoCart test tape') + chunk(b'baud', 600)
     boot = boot + bytes(-len(boot) % 128)
