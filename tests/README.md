@@ -491,6 +491,18 @@ address byte), the code area's sum; ANTIC shows eight lines of the current
 bank's pattern. docs/400-800-PORT.md, "Our own test cartridges", has the
 screen. `--spoil 31:1b:9234` flips one bit, for a control.
 
+`--rand` makes the random-access test instead, `BIGRAND<type>.CAR`
+(`bigtest/bigrand.asm`): 256 rounds a pass from a seed shown on the
+screen, each a random bank, that bank's own generated routine (about 1700
+instructions of straight-line code, worked through by the script as it
+writes it so that it ends with A = bank EOR $5A), 256 checked reads at
+random addresses, and hops between banks by code in the cartridge;
+`--start-pass N` to repeat a seed. Checked as the other: every type in
+Altirra's own cartridge emulation with all counts 0, a spoilt pattern byte
+caught at its bank and address, every byte of each image right through
+the firmware's engines in the bus simulation, and that run failing with
+`tads=180`.
+
 Checked by hand on 2026-11-30, not in a suite (Altirra with its own
 cartridge emulation is not part of `run_all.py`, which models our cart):
 every type in Altirra 4.40 on a 64K 800XL ran its passes with all three
