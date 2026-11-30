@@ -363,7 +363,9 @@ def menu_commands(log):
     for line in log.splitlines():
         if line.startswith('@a+$C0000 = ') and '($' in line:
             cmd = int(line.rsplit('($', 1)[1][:-1], 16) & 0xFF
-            if cmd not in (0x31, 0x32):
+            # (the first line is the scan's, with whatever A holds by then: kept,
+            # the callers drop it)
+            if not out or cmd not in (0x31, 0x32):
                 out.append(cmd)
     return out
 
