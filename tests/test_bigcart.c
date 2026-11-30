@@ -227,13 +227,13 @@ static void test_sums(void)
 static void test_stats(void)
 {
 	char s[48];
-	bigcart_stats_t st = { BIGCART_STATS_MAGIC, 42, 0, 12, 0, 3, 5021 };
-	CHECK(bigcart_stats_text(&st, s, sizeof s) == 24 && strcmp(s, "Big42 s0 r12 l0 t3 b5021") == 0, "the counters' line: \"%s\"", s);
+	bigcart_stats_t st = { .magic = BIGCART_STATS_MAGIC, .car_type = 42, .stale = 1, .retry = 12, .late = 2, .tight = 3, .switches = 5021, .missed = 7 };
+	CHECK(bigcart_stats_text(&st, s, sizeof s) == 27 && strcmp(s, "Big42 m7 s1 l2 t3 r12 b5021") == 0, "the counters' line: \"%s\"", s);
 	st.magic = 0;
 	CHECK(bigcart_stats_text(&st, s, sizeof s) == 0, "nothing without the magic (RAM after a power-on)");
-	bigcart_stats_t top = { BIGCART_STATS_MAGIC, 30, ~0u, ~0u, ~0u, ~0u, ~0u };
+	bigcart_stats_t top = { BIGCART_STATS_MAGIC, 30, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u };
 	size_t n = bigcart_stats_text(&top, s, sizeof s);
-	CHECK(n <= 40 && n == strlen(s) && strncmp(s, "Big30 s999999 r999999 l999999 t999999", 37) == 0, "full counters stay within the row: \"%s\"", s);
+	CHECK(n <= 40 && n == strlen(s) && strcmp(s, "Big30 m99999 s99999 l99999 t99999 r99999") == 0, "full counters stay within the row, the worst first: \"%s\"", s);
 	CHECK(bigcart_stats_text(&top, s, 40) == 0, "no room: nothing");
 }
 

@@ -175,27 +175,29 @@ typedef struct {
 	uint32_t car_type;
 	uint32_t stale;		// bytes read and dropped: the address or a select changed during the read
 	uint32_t retry;		// reads started again before the load: the address wasn't settled
-	uint32_t late;		// bytes driven with PHI2 high that found it low at the next poll: on the bus ~10ns or less before PHI2 fell
-	uint32_t tight;		// ... at one of the two polls after that: ~40 or ~70ns or less
+	uint32_t late;		// bytes driven with PHI2 high that found it low 5 cycles later: on the bus ~20ns or less before PHI2 fell
+	uint32_t tight;		// ... at one of the two polls after that: ~55 or ~90ns or less
 	uint32_t switches;	// $D5xx accesses that set the bank or switched the cart off
+	uint32_t missed;	// bytes that came after PHI2 had fallen (high before the load, low after it): the 6502 got something else
 } bigcart_stats_t;
 
 // The counters as the menu's row 6 shows them (40 characters at most):
-// "Big42 s0 r12 l0 t3 b5021". Returns the length; nothing if the magic is wrong
+// "Big42 m0 s0 l0 t3 r12 b5021": missed, stale, late, tight, retries, $D5xx
+// accesses. Returns the length; nothing if the magic is wrong
 static inline size_t bigcart_stats_text(const bigcart_stats_t *st, char *out, size_t size)
 {
-	static const char tag[] = "srltb";
-	uint32_t v[5];
+	static const char tag[] = "msltrb";
+	uint32_t v[6];
 	size_t n = 0;
 	if (st->magic != BIGCART_STATS_MAGIC || size < 41)
 		return 0;
-	v[0] = st->stale; v[1] = st->retry; v[2] = st->late; v[3] = st->tight; v[4] = st->switches;
+	v[0] = st->missed; v[1] = st->stale; v[2] = st->late; v[3] = st->tight; v[4] = st->retry; v[5] = st->switches;
 	out[n++] = 'B'; out[n++] = 'i'; out[n++] = 'g';
 	out[n++] = (char)('0' + st->car_type / 10 % 10); out[n++] = (char)('0' + st->car_type % 10);
-	for (int i = 0; i < 5; i++) {
+	for (int i = 0; i < 6; i++) {
 		char d[10];
 		int k = 0;
-		uint32_t x = v[i] > 999999u ? 999999u : v[i];	// six digits each: 5 + 5 * 8 = 45 at most, so cut below
+		uint32_t x = v[i] > 99999u ? 99999u : v[i];	// five digits each: 5 + 6 * 7 = 47 at most, so cut below
 		do { d[k++] = (char)('0' + x % 10); x /= 10; } while (x);
 		if (n + 2 + (size_t)k > 40)
 			break;
@@ -208,6 +210,7 @@ static inline size_t bigcart_stats_text(const bigcart_stats_t *st, char *out, si
 
 // ---- the Pico side (bigcart.c) ----
 #define BIGCART_FLASH_DIV	2	// the flash clock divider while a big cart runs: clk_sys 250 MHz / 2 = 125 MHz
+#define BIGCART_PREFLIGHT_PASSES	4	// times the whole image is read at that setup before a launch (~0.25 s each for 1 MB; the command's watchdog is 4 s)
 #define BIGCART_RX_DELAY	2	// ... and the SSI's RX sample delay then (boot2's is 1; phase 0: 1 and 2 clean, 2 by fm_pick_delay's rule)
 
 #ifdef FF_DEFINED	// (ff.h)
@@ -217,6 +220,7 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t);
 #endif
 bool bigcart_engine(const bigcart_type_t *t);	// this build can run that type
 void bigcart_run(void);							// starts the cart bigcart_load made ready; never returns
+void bigcart_forget(void);						// cart_ram is used for something else: nothing is ready
 extern bigcart_stats_t bigcart_stats;
 
 #endif

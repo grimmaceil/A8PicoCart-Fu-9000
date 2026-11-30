@@ -179,30 +179,40 @@ if [ -f flashfs-big.img ]; then
 	# the simulation still passes (140 ns). Bytes from RAM and from flash,
 	# bank switches with a read in the next cycle, the cart off and on,
 	# stale reads dropped and counted, never flash code at the fast divider
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=100 settle=20 s5clean maxms=1200
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=75 tads=100 settle=20 s5clean maxms=1200
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=100 settle=20 s5clean period="$PAL" maxms=1200
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=140 settle=20 s5clean maxms=1200
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=100 settle=20 s5clean maxms=2500
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=75 tads=100 settle=20 s5clean maxms=2500
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=100 settle=20 s5clean period="$PAL" maxms=2500
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=140 settle=20 s5clean maxms=2500
 	# the banks kept in RAM have a normal cart's margin: the bus simulation's
 	# own worst case (address and selects garbage until 140 ns)
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=140 bchot maxms=1200
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=140 bchot maxms=2500
 	# controls, flash bytes that must be late: the address valid only at
 	# 180 ns, and selects that are garbage while the address settles (the
 	# engine starts its reads on S5: phase 0's STOP, docs/400-800-PORT.md)
-	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=180 settle=20 s5clean maxms=1200
-	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=100 maxms=1200
+	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=180 settle=20 s5clean maxms=2500
+	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=100 maxms=2500
 	# MegaCart 256K (CAR 30): 16K banks at $8000-$BFFF (S4 and S5), switched
 	# by a byte written to $D5xx; reads of $D5xx change nothing. The same
 	# buses, the same controls
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=100 settle=20 s5clean maxms=900
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=140 settle=20 s5clean maxms=900
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=140 bchot maxms=900
-	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=180 settle=20 s5clean maxms=900
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=100 settle=20 s5clean maxms=1500
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=140 settle=20 s5clean maxms=1500
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=140 bchot maxms=1500
+	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=180 settle=20 s5clean maxms=1500
 	# a flash that reads a wrong bit now and then at the fast divider: the
 	# preflight's error, and the menu goes on. The control: the same flash
 	# must not get through as a good one
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 bcbad maxms=1200
-	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 bcbad bcwant=run tads=100 settle=20 s5clean maxms=1200
+	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 bcbad bcwant=run tads=100 settle=20 s5clean maxms=2500
+	# a bus far too late for flash bytes (the address valid at 260 ns): the
+	# reads are wrong, and the engine's counters must account for every one
+	# of them (missed, stale, late or tight). The control: without "missed"
+	# they don't
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=260 settle=20 s5clean bcacct maxms=1500
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=260 settle=20 s5clean bcacct maxms=2500
+	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=260 settle=20 s5clean bcacct=nomiss maxms=1500
+	# the directory read again between OPEN_ITEM and ACTIVATE (cart_ram no
+	# longer has the cart's table): nothing may start
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 bcreuse maxms=1500
 	# a 400/800: XL/XE only, the SSI untouched
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 reset=por maxms=900
 	# the engine's counters on the menu's row 6 after the cart's button, and

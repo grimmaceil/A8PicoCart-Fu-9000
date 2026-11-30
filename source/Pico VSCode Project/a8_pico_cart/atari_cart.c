@@ -860,6 +860,7 @@ int load_file(char *filename) {
 	unsigned char carFileHeader[16];
 	UINT br, size = 0;
 
+	bigcart_forget();	// (cart_ram gets this file)
 	if (strncasecmp(filename+strlen(filename)-4, ".CAR", 4) == 0)
 		car_file = 1;
 	if (strncasecmp(filename+strlen(filename)-4, ".XEX", 4) == 0)
@@ -2300,6 +2301,7 @@ void __not_in_flash_func(atari_cart_main)()
 				{	// a video: the menu then sends ACTIVATE (from its ATR
 					// mode's reboot stub, which waits for 'A8' at $D5FC).
 					// Not remembered: Remember's record stays as it was
+					bigcart_forget();	// (the player uses cart_ram)
 					if (video_open(path, (char *)&cart_d5xx[0x02]) == 0) {
 						cart_d5xx[0x01] = 6;
 						cartType = CART_TYPE_VIDEO;
@@ -2326,6 +2328,10 @@ void __not_in_flash_func(atari_cart_main)()
 		// READ DIR
 		else if (cmd == CART_CMD_READ_CUR_DIR)
         {
+			// (the directory goes into cart_ram: a big cart made ready
+			// there, bigcart.h, is gone)
+			if (cartType == CART_TYPE_BIG) cartType = CART_TYPE_NONE;
+			bigcart_forget();
 			// the remembered item's folder, if it's still there
 			if (path_restored && !dir_exists(curPath))
 				curPath[0] = 0;
@@ -2496,6 +2502,8 @@ void __not_in_flash_func(atari_cart_main)()
 		else if (cmd == CART_CMD_SEARCH)
 		{
 			char searchStr[32];
+			if (cartType == CART_TYPE_BIG) cartType = CART_TYPE_NONE;	// (cart_ram, as READ_CUR_DIR)
+			bigcart_forget();
 			strcpy(searchStr, (char*)&cart_d5xx[0x00]);
 			int	ret = search_directory(curPath, searchStr);
 			if (ret) {
