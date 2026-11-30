@@ -1118,7 +1118,7 @@ bank3_verdict_t bank3_verdict;	// (not static: the bus simulation finds it in th
 // RAM. Only ever on with the verdict BANK3_FREE. BANK3_AUTO: on by itself
 // with that verdict, until K switches it off (bank3_user_off)
 #ifndef BANK3_AUTO
-#define BANK3_AUTO	0
+#define BANK3_AUTO	1
 #endif
 // Detection only (step 1's build): the probe and its line, and K refuses
 #ifndef BANK3_DETECT_ONLY

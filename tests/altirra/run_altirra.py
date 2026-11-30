@@ -86,7 +86,7 @@ RAM_LINES = ('RAM: no probe', 'RAM 16+16+0 S80 b3:free w16 r0 o4 d0', 'RAM 16+16
              'RAM 16+16+0 S80 b3:ON w16 r0 o4 d0')	# (the last: "free" with the switch on)
 # the firmware's BANK3_AUTO (atari_cart.c): bank 3 RAM switches itself on
 # where the RAM probe's verdict is "free"; key K then switches it off
-BANK3_AUTO = False
+BANK3_AUTO = True
 
 
 # key K's line (bank3_switch_text): on, off, then per verdict (card, 16K, odd,
