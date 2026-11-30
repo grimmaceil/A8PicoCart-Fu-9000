@@ -21,12 +21,17 @@ LONG="$OUT/Long name test disk - a name over 31 characters - Disk 1.atr"
 "$OUT/mkflashfs" "$HERE/sim/flashfs.img" "$OUT/ALPHA.CAR" "$OUT/beta.rom" "$OUT/GAMMA.XEX" "$LONG" "$OUT/SHORT.ATR" > /dev/null
 cp "$OUT/ALPHA.CAR" "$OUT/PACMAN.CAR"; cp "$OUT/SHORT.ATR" "$OUT/DISK1.ATR"; cp "$OUT/SHORT.ATR" "$OUT/DISK2.ATR"
 "$OUT/mkflashfs" "$HERE/sim/flashfs-r.img" "$OUT/ALPHA.CAR" GAMES/ "$OUT/PACMAN.CAR" "$OUT/DISK1.ATR" "$OUT/DISK2.ATR" > /dev/null
-echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img"
+# flashfs-m.img: eleven small disk images (40 sectors), for the ten-disk drive list
+M=(); for i in 01 02 03 04 05 06 07 08 09 10 11; do { printf '\226\002\100\001\200\000'; head -c 5130 /dev/zero; } > "$OUT/DISK$i.ATR"; M+=("$OUT/DISK$i.ATR"); done
+"$OUT/mkflashfs" "$HERE/sim/flashfs-m.img" "${M[@]}" > /dev/null
+echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-m.img"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_sio.c" "$FW/atr_sio.c" -o "$OUT/test_atr_sio"
 "$OUT/test_atr_sio"
-# the drive list (the disk swap key), and the printer's records as text
+# the drive list (ten disks; the disk swap key and auto-flip move D1:'s), and the printer's records as text
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_dev.c" "$FW/atr_dev.c" "$FW/atr_sio.c" -o "$OUT/test_atr_dev"
 "$OUT/test_atr_dev"
+# ... and its controls: the test must fail for each of six wrong drive lists
+"$HERE/atr_dev_controls.sh" "$OUT"
 # the work area routines, run in a small 6502 from the real boot ROM (rom.h)
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_tpl.c" "$FW/atr_tpl.c" -o "$OUT/test_atr_tpl"
 "$OUT/test_atr_tpl"

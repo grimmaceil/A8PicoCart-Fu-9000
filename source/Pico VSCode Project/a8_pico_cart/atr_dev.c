@@ -8,31 +8,29 @@
 
 static void search_reset(atr_drives_t *d);
 
-void atr_drives_init(atr_drives_t *d, unsigned n)
+void atr_drives_init(atr_drives_t *d, unsigned disks)
 {
-	if (n < 1)
-		n = 1;
-	if (n > ATR_MAX_DRIVES)
-		n = ATR_MAX_DRIVES;
-	d->n = (uint8_t)n;
+	if (disks < 1)
+		disks = 1;
+	if (disks > ATR_MAX_DISKS)
+		disks = ATR_MAX_DISKS;
+	d->disks = (uint8_t)disks;
+	d->n = (uint8_t)(disks < ATR_MAX_DRIVES ? disks : ATR_MAX_DRIVES);
 	for (unsigned i = 0; i < ATR_MAX_DRIVES; i++)
 		d->image[i] = (uint8_t)i;
 	// as if held: the key must be seen up once before it swaps
 	d->select_held = true;
 	search_reset(d);
-	for (unsigned i = 0; i < ATR_MAX_DRIVES; i++) {
+	for (unsigned i = 0; i < ATR_MAX_DISKS; i++) {
 		d->dir_end[i] = 0;
 		d->dir_known[i] = false;
 	}
 }
 
-// every disk one drive down, D1:'s to the last drive
+// D1: gets the list's next disk, the first after the last; D2:-D4: keep theirs
 static void drives_rotate(atr_drives_t *d)
 {
-	uint8_t first = d->image[0];
-	for (unsigned i = 0; i + 1 < d->n; i++)
-		d->image[i] = d->image[i + 1];
-	d->image[d->n - 1] = first;
+	d->image[0] = (uint8_t)((d->image[0] + 1) % d->disks);
 }
 
 int atr_drives_unit(const atr_drives_t *d, uint8_t device)
@@ -47,7 +45,7 @@ bool atr_drives_command(atr_drives_t *d, uint8_t device, uint8_t go)
 	if (device != SIO_DEVICE_D1 || !(go & ATR_GO_NEW))
 		return false;
 	bool held = !(go & ATR_GO_SELECT);
-	bool swap = held && !d->select_held && d->n > 1;
+	bool swap = held && !d->select_held && d->disks > 1;
 	d->select_held = held;
 	if (swap) {
 		drives_rotate(d);
@@ -128,7 +126,7 @@ bool atr_drives_search(atr_drives_t *d, const uint8_t cfb[4], const atr_disk_t d
 	if (cmd == 0x21 || cmd == 0x22
 		|| ((cmd == 0x50 || cmd == 0x57) && sector >= DOS2_VTOC_SECTOR && sector <= DOS2_DIR_LAST))
 		d->dir_known[d->image[unit]] = false;
-	if (unit != 0 || cmd == 0x53 || cmd == 0x4E || d->n < 2)
+	if (unit != 0 || cmd == 0x53 || cmd == 0x4E || d->disks < 2)
 		return false;
 	// the burst this command is in
 	bool after_pause = d->timed && (uint32_t)(now_ms - d->last_ms) >= ATR_FLIP_GAP_MS;
@@ -152,10 +150,10 @@ bool atr_drives_search(atr_drives_t *d, const uint8_t cfb[4], const atr_disk_t d
 		flip = d->burst.reads == 0 && !d->burst.other && !d->prev_burst.other && d->prev_burst.reads >= 1
 			&& d->prev_burst.reads <= ATR_FLIP_MAX_READS && d->prev_burst.first == sector;
 		// or, after a pause, a sector this disk has nothing in: on to the
-		// first disk that has
+		// first disk that has, in D1:'s order
 		if (!flip && after_pause && sector_state(&disks[d->image[0]], sector) == SECTOR_EMPTY)
-			for (unsigned k = 1; k < d->n; k++)
-				if (sector_state(&disks[d->image[k]], sector) == SECTOR_DATA) {
+			for (unsigned k = 1; k < d->disks; k++)
+				if (sector_state(&disks[(d->image[0] + k) % d->disks], sector) == SECTOR_DATA) {
 					flip = k;
 					break;
 				}

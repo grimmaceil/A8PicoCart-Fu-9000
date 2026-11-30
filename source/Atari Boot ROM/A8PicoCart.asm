@@ -24,8 +24,8 @@ CART_CMD_UP_DIR = $3
 CART_CMD_ROOT_DIR = $4
 CART_CMD_SEARCH = $5
 CART_CMD_GET_LONG_NAME = $6	; the whole name of entry n ($D501 = length, $D502.. the name)
-CART_CMD_ADD_DRIVE = $7		; entry n is the next drive of the drive list ($D501 = 1: list changed)
-CART_CMD_REMOVE_DRIVE = $8	; the drive list's last drive goes ($D501 = 1: list changed)
+CART_CMD_ADD_DRIVE = $7		; entry n is the next disk of the drive list ($D501 = 1: list changed)
+CART_CMD_REMOVE_DRIVE = $8	; the drive list's last disk goes ($D501 = 1: list changed)
 CART_CMD_REMEMBER = $A		; Remember: $D500 = 1 switches it over, 0 asks; $D501 bit 0 = on, bit 1 = BASIC on,
 				; bit 2 = a power-on with something to start (its name at $D502), bit 3 = printer on
 CART_CMD_RESUME = $B		; start what was remembered: $D501 as OPEN_ITEM's, or 5 = X=Boot
@@ -37,10 +37,15 @@ CART_CMD_RESET_FLASH = $F0
 CART_CMD_NO_CART = $FE		; X=Boot ($D501 = 3: the cartridge stays, in ATR mode with no drives; 0: it goes off)
 CART_CMD_ACTIVATE_CART = $FF
 
-DIR_START_ROW = 7
+DIR_START_ROW = 6			; the list: rows 6-21, 16 entries a page (row 5 above it is show_diag's)
 DIR_END_ROW = 21
 ITEMS_PER_PAGE = DIR_END_ROW-DIR_START_ROW+1
-NAME_WIDTH = 31				; characters of a name in the list
+NAME_WIDTH = 34				; characters of a name in the list: columns 4-37 (MENU_NAME_WIDTH in the firmware)
+ENTRY_NAME = $D502			; GET_DIR_ENTRY: the name, NAME_WIDTH characters at most and a 0 ...
+ENTRY_TAG = $D526			; ... and the 3 characters left of it (MENU_MARGIN_OFFSET in the firmware)
+	.if ENTRY_NAME + NAME_WIDTH + 1 > ENTRY_TAG || 4 + NAME_WIDTH > 38
+	.error "the list's names: the window's room, and columns 4-37"
+	.endif
 SCROLL_REST = 56			; frames the highlighted name rests before it scrolls, and at its end (~1s)
 SCROLL_STEP = 7				; frames per character (NTSC 8.6, PAL 7.1 characters a second)
 
@@ -116,6 +121,7 @@ Player0Data = $A00
 Player1Data = $A80
 Player2Data = $B00
 Player3Data = $B80
+MissileData = $980			; (double-line resolution: missiles at PMBASE + $180)
 
 ; ************************ VARIABLES ****************************
 num_dir_entries = $80
@@ -331,7 +337,7 @@ check_trig
 	jsr output_text
 	mva #(.len starting_text) text_out_x
 	mwa #$D502 text_out_ptr
-	mva #NAME_WIDTH text_out_len
+	mva #(40 - .len starting_text) text_out_len	; (the rest of the row: MENU_TITLE_WIDTH in the firmware)
 	jsr output_text
 auto_start
 	lda #CART_CMD_RESUME
@@ -362,7 +368,7 @@ read_dir_ok
 	
 ; display_directory
 display_directory
-	jsr output_header_text
+	jsr show_diag		; (row 5: "[Search results]" for a search's list)
 	jsr clear_screen
 	
 	lda num_dir_entries
@@ -585,9 +591,10 @@ boot_atr
 	jmp atr_400_ok
 
 ; the drive list (kept by the cartridge): '>' (or INSERT) makes the
-; highlighted ATR or XFD the next drive (D1: to D4:), '<' (or CLEAR) removes
-; the last one. $D501 = 1 if
-; the list changed: the page is listed again, for the Dn: left of the names
+; highlighted ATR or XFD the next disk (D1: to D4:, then disks 5 to 9 and 0,
+; ten in all: those aren't drives, D1: gets them in turn), '<' (or CLEAR)
+; removes the last one. $D501 = 1 if
+; the list changed: the page is listed again, for the tags left of the names
 add_drive_pressed
 	lda num_dir_entries
 	beq drive_same
@@ -933,20 +940,21 @@ end_of_page
 	.endp
 
 ; one line of the list: entry X on row ypos. The cartridge gives the name in
-; 31 characters at $D502 (longer names shortened in the middle, so that the
-; extension shows) and, at $D522, what goes left of it: "DIR" for a folder,
-; "D1:"-"D4:" for a disk image in the drive list, or nothing
+; 34 characters at $D502 (longer names shortened in the middle, so that the
+; extension shows) and, at $D526, what goes left of it: "DIR" for a folder,
+; "D1:"-"D4:", " 5:"-" 9:" or " 0:" for a disk image in the drive list, or
+; nothing
 .proc	output_entry
 	lda #CART_CMD_GET_DIR_ENTRY ; request from mcu (the entry number goes to $D500)
 	jsr wait_for_cart_p
 	mva ypos text_out_y
 	mva #4 text_out_x
-	mwa #$D502 text_out_ptr
+	mwa #ENTRY_NAME text_out_ptr
 	mva #NAME_WIDTH text_out_len
 	jsr output_text
 	mva #0 text_out_x
 	mva #3 text_out_len
-	mwa #$D522 text_out_ptr
+	mwa #ENTRY_TAG text_out_ptr
 	jmp output_text_inverted
 	.endp
 
@@ -1084,6 +1092,9 @@ NoKey
 	mva #$3 SizeP3
 	mva #$48 PCOLR3
 	mva #$A0 HPosP3
+
+	mva #$3 SizeM		; missile 0, quad width, in player 0's colour: the bar's
+	mva #$C0 HPosM0		; last two columns (36-37), after the players' 4-35
 	
 	mva #$1 GPRIOR
 	rts
@@ -1123,6 +1134,7 @@ NoKey
 	sta Player1Data,y
 	sta Player2Data,y
 	sta Player3Data,y
+	sta MissileData,y
 	dey
 	bpl @-
 
@@ -1134,12 +1146,14 @@ NoKey
 	bpl @-
 	tay
 	
-	lda #$FF ; draw
 	ldx #3
-@	sta Player0Data,y
+@	lda #$FF ; draw
+	sta Player0Data,y
 	sta Player1Data,y
 	sta Player2Data,y
 	sta Player3Data,y
+	lda #$03 ; (missile 0 only)
+	sta MissileData,y
 	iny
 	dex
 	bpl @-
@@ -1175,26 +1189,13 @@ NoKey
 	dex
 	bpl @-
 	mva #0 diag_on		; the menu starts quiet: row 4's left part is the name,
-	jsr show_diag		; row 6 is blank
+	sta search_results_mode	; row 5 is blank (no search yet: page 0 may be a program's after RESET)
+	jsr show_diag
 	mva #0 text_out_x
 	mva #23 text_out_y
 	mwa #menu_text_bottom text_out_ptr
 	mva #(.len menu_text_bottom) text_out_len
 	jsr output_text_inverted
-	rts
-	.endp
-
-.proc	output_header_text
-	mva #9 text_out_x
-	mva #DIR_START_ROW-2 text_out_y
-	lda search_results_mode
-	bne _2
-_1	mwa #directory_text text_out_ptr
-	mva #(.len directory_text) text_out_len
-	jmp out
-_2	mwa #search_results_text text_out_ptr
-	mva #(.len search_results_text) text_out_len
-out	jsr output_text_inverted
 	rts
 	.endp
 
@@ -1331,7 +1332,7 @@ endoftext
  IRQs and NMIs off) reads a pattern from $D5A0-$D5AF and from $BF00-$BF0F
  and writes each byte back ($D5B0+i, $D5C0+i), so the cartridge sees what
  the 6502 got. It stops when $D5D0 reads $A5, and the cartridge's map of the
- scan ($D560, 40 characters) is kept in scan_map, as screen codes, for row 6
+ scan ($D560, 40 characters) is kept in scan_map, as screen codes, for row 5
  (show_diag: the menu's later commands use the window). On an XL/XE it ends
  at once.
 */
@@ -1367,10 +1368,12 @@ keep	sta scan_map,y
  The timing and diagnostic lines: the cartridge's banner (the bus measurement
  or the command log: it writes the 22 characters of diag_text in this ROM;
  diag_banner is what was there when the menu started) on row 4, left of the
- credit, and the bus timing scan's map on row 6, the blank row between the
- list's header and the list (row 22 is the switch line). They are hidden
+ credit, and the bus timing scan's map on row 5, the row between the title
+ and the list (row 22 is the switch line). They are hidden
  until '?' is pressed, and '?' hides them again; hidden, row 4 has the
- fork's name and "M.Grimm 2026" (menu_text5) and row 6 is blank. The menu
+ fork's name and "M.Grimm 2026" (menu_text5) and row 5 is blank, or for a
+ search's list it says "[Search results]" in inverse (the list has no header
+ line of its own: display_directory calls this for row 5). The menu
  starts with them hidden (display_boot_screen), after RESET too.
 */
 .proc	toggle_diag
@@ -1389,13 +1392,21 @@ keep	sta scan_map,y
 	mwa #menu_text5 text_out_ptr
 	jsr output_text_internal
 	mwa #blank_text text_out_ptr
-	jmp row6
+	jsr row5
+	lda search_results_mode
+	beq done
+	mva #12 text_out_x	; (16 characters, in the middle)
+	mwa #search_results_text text_out_ptr
+	mva #(.len search_results_text) text_out_len
+	jmp output_text_inverted
 shown	mwa #diag_banner text_out_ptr
 	jsr output_text_internal
 	mwa #scan_map text_out_ptr
-row6	mva #6 text_out_y
+row5	mva #0 text_out_x
+	mva #DIR_START_ROW-1 text_out_y
 	mva #40 text_out_len
 	jmp output_text_internal
+done	rts
 	.endp
 
 ; position independent: copied to RAM
@@ -1609,11 +1620,8 @@ Loop
 	.local starting_text
 	.byte 'Starting '
 	.endl
-	.local directory_text
-	.byte '[Directory contents]'
-	.endl
-	.local search_results_text
-	.byte '[  Search results  ]'
+	.local search_results_text	; row 5, for a search's list (show_diag)
+	.byte '[Search results]'
 	.endl
 	
 	.local error_text1
