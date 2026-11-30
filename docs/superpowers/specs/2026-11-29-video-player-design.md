@@ -7,7 +7,7 @@ Date: 2026-11-29. Branch `video` (from `main` 16302bb), worktree
 
 A fun one: a short video clip, with its sound, played on a real Atari 800
 from the cartridge. The first clip is the 8.4 s "Rick rolled" clip the
-user supplied (`vlipsy-rick-astley-rick-rolled-hElgqOJl.mp4`: 854x480,
+user supplied (854x480,
 25 fps, H.264 + AAC 44.1 kHz; the picture is 4:3 inside black side bars).
 
 The user's principles from the Fu 9000 work hold: do the work on the
