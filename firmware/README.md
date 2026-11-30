@@ -19,15 +19,22 @@ Copy these to the cart's drive with your games; the menu lists them and
 RETURN plays them (NTSC Ataris; any key, START, SELECT, OPTION or fire goes
 back to the menu).
 
-- `SAMPLE.A8V` (md5 `8040d5c8e5eb0c910d30e57110ff94c3`, 271 KB, 10 s): made for this project
+- `SAMPLE.A8V` (md5 `d56ad89e8493b74f8b951ec45cfcf4fb`, 734 KB, 8 s): a short sample
+  clip. Credit below.
+- `DEMO.A8V` (md5 `8040d5c8e5eb0c910d30e57110ff94c3`, 271 KB, 10 s): made for this project
   by `tools/a8video/mksample.py`: a title card, a bouncing ball and a
   fade, with a tune. Original work, drawn and synthesized in code.
-- `RICKROLL.A8V` (md5 `d56ad89e8493b74f8b951ec45cfcf4fb`, 734 KB, 8 s): a short demo clip from Rick
-  Astley's "Never Gonna Give You Up" music video, credited to him and the
-  rights holders. It's here only as a short demonstration of the player,
-  and will be removed on request.
 
 To make your own: [../tools/a8video/README.md](../tools/a8video/README.md).
+
+<details><summary>Credit for SAMPLE.A8V (spoiler)</summary>
+
+A short excerpt of Rick Astley's "Never Gonna Give You Up" music video
+(1987), credited to him and the rights holders. It is here only as a
+short demonstration of the player (and as a Rickroll), and will be
+removed on request.
+
+</details>
 
 ## Flashing
 

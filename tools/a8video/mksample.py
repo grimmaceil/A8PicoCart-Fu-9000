@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Make firmware/SAMPLE.A8V: an original demo clip for the video player.
+"""Make firmware/DEMO.A8V: an original demo clip for the video player.
 
-  python tools/a8video/mksample.py [-o SAMPLE.A8V] [--preview] [--keep DIR]
+  python tools/a8video/mksample.py [-o DEMO.A8V] [--preview] [--keep DIR]
                                    [--seconds S]
 
 Everything is drawn and synthesized here, from nothing (OpenCV shapes and
@@ -207,7 +207,7 @@ def write_wav(path, pcm):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("-o", "--output", default=os.path.join(HERE, "..", "..", "firmware", "SAMPLE.A8V"))
+    ap.add_argument("-o", "--output", default=os.path.join(HERE, "..", "..", "firmware", "DEMO.A8V"))
     ap.add_argument("--preview", action="store_true", help="also write the converter's previews")
     ap.add_argument("--keep", metavar="DIR", help="keep the source clip and WAV in DIR")
     ap.add_argument("--seconds", type=float, default=SECONDS, help="a shorter clip (for tests)")

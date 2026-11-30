@@ -30,9 +30,9 @@ ffmpeg` (and `python3-venv`); macOS `brew install ffmpeg`.
 
 Or run the converter itself (needs Python 3 with numpy and opencv-python):
 
-    python tools/a8video/a8video.py CLIP.mp4 -o SAMPLE.A8V --preview
+    python tools/a8video/a8video.py CLIP.mp4 -o CLIP.A8V --preview
 
-- `--preview`: `SAMPLE-preview.avi` (what the Atari shows, raw scan
+- `--preview`: `CLIP-preview.avi` (what the Atari shows, raw scan
   lines, 59.92 fps), `-preview.wav` (what it plays), `-preview.png` (three
   pictures, the source beside the Atari's).
 - `--start S --end S`: a part of the clip (seconds).
@@ -65,16 +65,16 @@ Black bars are cropped; the picture keeps its shape inside the 4:3 screen.
 The sound clean-up comes from atari-diag-cassettes' `tools/mkhello.py`
 (MIT, Michael Grimm).
 
-## The sample
+## The demo
 
-`firmware/SAMPLE.A8V` is made by `mksample.py`, from nothing: it draws a
+`firmware/DEMO.A8V` is made by `mksample.py`, from nothing: it draws a
 10 second clip (640 x 480, 25 fps: a title card with a colour sweep, a
 bouncing ball, big text, a fade) with OpenCV and makes the sound (a rising
 tone, a short tune, a blip at each bounce: sine waves with smooth
 envelopes, no noise) with numpy, then runs a8video.py on both. It's original
 work of this project, so it can ship with the repo.
 
-    python tools/a8video/mksample.py [-o firmware/SAMPLE.A8V] [--preview] [--keep DIR]
+    python tools/a8video/mksample.py [-o firmware/DEMO.A8V] [--preview] [--keep DIR]
 
 (about 6 minutes). The same OpenCV build gives the same bytes; another
 build's JPEG coder may change a few picture bytes. The clip and the sound
