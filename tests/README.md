@@ -79,7 +79,7 @@ characters and a line end), 24 made-up files row by row against a
 reference that wraps the whole file in one go (written apart from
 `reader.c`: lines, then cells, then rows), moving down to the end and
 back, and thousands of moves at random, with the page compared after
-each one, files of 0 to 25 lines, the status row (name, line, percent),
+each one, pages (`rdr_jump`: whole pages on to the end, what is left, then nothing, and back the same way; pages and lines mixed at random; a file shorter than a page), files of 0 to 25 lines, the status row (name, line, percent),
 the index's limit (MAX, and every line found on the way back), read
 errors (ERR, the text ends there, nothing loops), and that a megabyte
 file is opened with a few blocks read and a line up costs a few more.
@@ -637,7 +637,11 @@ again after a warm start:
   page as ANTIC gets it (`$B400` in the cartridge's window) with the
   display list each time the reader's loop comes round, a key put in
   between. "open, keys, leave, again": RETURN; `=`, CTRL-`=`, `=`, `-`,
-  X, SPACE, CTRL-`-`, `-`, `-`, `=`; ESC; RETURN, `=`, ESC. The display
+  X, SPACE, CTRL-`-`, `-`, `-`, `=`; then the pages: `*`, CTRL-`*` (it
+  stops at the file's end), `+`, CTRL-`+` (it stops at the start), `*`,
+  `-`; ESC; RETURN, `=`, ESC (the moves the model must get: 1 1 1 -1 -1 -1
+  -1 1 23 23 -23 -23 23 -1, then 1; the stick run adds right and left: 23,
+  -23). The display
   list's screen address must be the menu's (`$9C40`) in the menu and
   `$B400` while the file is open; the page must show the rows each move
   leads to (X and SPACE: none; up at the top stays); the model must have

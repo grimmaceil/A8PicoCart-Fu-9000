@@ -300,3 +300,16 @@ building:
   the frame signal on a real machine, and FatFs's writes for the print
   files on the real flash. Step 2's test page is there to show the first
   three on the 800.
+
+## After the 800 (2026-11-30)
+
+The reader works well on the user's 800 (the fixed step 3). The review
+before it found that a reboot with a file open took the ROM from under the
+6502: nothing reboots the Pico while core 1 serves now, and core 1 arms
+the watchdog itself once a command has put the 6502 back in RAM. The
+user's keys then: `-` and `=` (and CTRL: cursor up, down) and the stick
+up/down a line; `+` and `*` (and CTRL: cursor left, right) and the stick
+left/right a page back and on. A page is the 23 rows of text: the 6502
+writes 23 or $E9 to `$D5E0`; core 0 moves as many lines as there are,
+works the whole new page out beside the one on show (960 bytes in the
+reader's state in `cart_ram`), and copies it in after ANTIC's last fetch.
