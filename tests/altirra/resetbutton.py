@@ -44,7 +44,7 @@ import mkatrtest
 import run_altirra
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LIST_ROW = 7	# the menu's first directory row
+LIST_ROW = 6	# the menu's first directory row
 NAME = 'DISK.ATR'	# the model's first directory entry
 SCREEN = 0x9C40	# graphics 0 with a cartridge at $A000 (48K or more)
 KEY_R = 0x28

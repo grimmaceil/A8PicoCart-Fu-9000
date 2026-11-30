@@ -135,7 +135,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
                 corrupt=0, wcorrupt=0, csec=0, disk2=None, swap_at_start=False, want=False, pal=False,
                 wprot=False, wprot2=False, banner_at=-1,
                 remember=False, pending=0, pdrives=0, xexsize=256,
-                cart=False, xex=False, sled=True, ras=True, hold_ms=250, boot_ms=20, printer=True):
+                cart=False, xex=False, sled=True, ras=True, hold_ms=250, boot_ms=20, printer=True, nfiles=None, multi=0):
     """want: the BASIC switch is on at the start (the menu's OPTION toggle).
     printer: the printer switch is on at the start (key P; off, P: isn't the
     cartridge's).
@@ -159,7 +159,10 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
     write of $B7 to $D7FF): it's down for hold_ms, the Pico then boots for
     boot_ms; sled: the firmware serves the reset sled afterwards (on a
     400/800: ras), False: the firmware before it (RD5 high while it boots,
-    then the menu). See a8pc400.atdevice.in."""
+    then the menu). nfiles: the menu's directory has that many entries (the
+    images, then FILE02.ATR, ...; default: the images only). multi: a
+    drive list of that many of mkdisktest.py's test disks (2-10), the image
+    being one of them. See a8pc400.atdevice.in."""
     cycles = lambda ms: int(ms * (1773447 if pal else 1789772) / 1000)
     ndrives = 2 if disk2 else 1
     disksize2, secsize2, nsec2 = disk2 or (128, 128, 1)	# (a placeholder the model never serves)
@@ -167,7 +170,8 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
     subs = {'DISKSIZE': disksize, 'SECSIZE': secsize, 'NSEC': nsec, 'BUSY': busy, 'WBUSY': wbusy,
             'STAT0': status0(nsec, secsize), 'MENU': int(menu), 'BASIC': int(basic), 'WANT': int(want),
             'CORRUPT': int(corrupt), 'WCORRUPT': int(wcorrupt), 'CSEC': int(csec),
-            'NDRIVES': ndrives, 'SELSTART': int(not swap_at_start), 'GAP': int(1.5 * (1773447 if pal else 1789772)), 'DISKSIZE2': disksize2, 'SECSIZE2': secsize2, 'NSEC2': nsec2,
+            'NDRIVES': ndrives, 'NFILES': max(int(nfiles or 0), ndrives),
+            'MULTI': int(multi), 'MULTIDRIVES': min(int(multi), 4), 'SELSTART': int(not swap_at_start), 'GAP': int(1.5 * (1773447 if pal else 1789772)), 'DISKSIZE2': disksize2, 'SECSIZE2': secsize2, 'NSEC2': nsec2,
             'STAT02': status0(nsec2, secsize2), 'WPROT': int(wprot), 'WPROT2': int(wprot2), 'BANNERAT': int(banner_at),
             'SCANMAP': ', '.join('$%02X' % c for c in SCAN_MAP.encode('ascii')),
             'REM': int(remember), 'PEND': int(pending), 'PDRIVES': int(pdrives), 'XEXSIZE': int(xexsize),
@@ -206,8 +210,10 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         hardware='800', basic=False, done_cond=None, basic_rom=None, corrupt=0, wcorrupt=0, csec=0,
         atr2=None, swap_at_start=False, basic_want=False, remember=False, pending=0, pdrives=0,
         game_rom=None, xex=None, cart_runs=False, xex_in_menu=False, sled=True,
-        hold_ms=250, boot_ms=20, printer_on=True):
+        hold_ms=250, boot_ms=20, printer_on=True, nfiles=None, multi=0):
     """printer_on: the cart's printer switch at the start (see make_device).
+    nfiles: the menu's directory has that many entries; multi: a drive list
+    of that many quick test disks (see make_device).
     atr2: a second image, D2: (two drives; without it the model has one and
     D2: goes to the real SIO bus). swap_at_start: see make_device. basic_want:
     the cart's BASIC switch is on at the start (basic: Altirra's own BASIC
@@ -260,7 +266,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
                 wprot2=bool(atr2) and write_protected(atr2), banner_at=banner_offset(rom),
                 remember=remember, pending=pending, pdrives=pdrives, xexsize=len(xexdata),
                 cart=cart_runs, xex=xex_in_menu, sled=sled, ras=ostype != 'xl',
-                hold_ms=hold_ms, boot_ms=boot_ms, printer=printer_on)
+                hold_ms=hold_ms, boot_ms=boot_ms, printer=printer_on, nfiles=nfiles, multi=multi)
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA

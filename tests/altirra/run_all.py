@@ -123,6 +123,7 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))	# tests/: mkdisktest.py
 import mkatrtest  # noqa: E402
 import resetbutton  # noqa: E402
 import run_altirra  # noqa: E402
@@ -373,9 +374,10 @@ def menu_cmds(rom):
 # a name longer than the menu's line: as the list shows it (the firmware's
 # menu_short_name) and whole
 LONG_NAME = 'A8PicoCart test disk with a long name - Disk 1.atr'
-SHORT_NAME = 'A8PicoCart test disk wi~k 1.atr'
+SHORT_NAME = 'A8PicoCart test disk with ~k 1.atr'	# 34 characters (NAME_WIDTH)
+NAME_WIDTH = 34
 SCREEN = 0x9C40	# graphics 0 on a 48K 800 with a cartridge at $A000
-LIST_ROW = 7	# the list's first row (DIR_START_ROW)
+LIST_ROW = 6	# the list's first row (DIR_START_ROW): rows 6-21, 16 entries
 
 
 class menu_names:
@@ -383,9 +385,9 @@ class menu_names:
     the list shows it, whole for GET_LONG_NAME (the lines marked NAMES in
     a8pc400.atdevice.in)."""
     def __init__(self, short, whole):
-        assert len(short) <= 31 and len(whole) <= 217
+        assert len(short) <= NAME_WIDTH and len(whole) <= 217
         pattern = lambda text, size: ', '.join('$%02X' % b for b in text.encode('ascii').ljust(size, bytes(1)))
-        self.lines = {'NAMES: short': 'Segment sname: { size: 32, init_pattern: [ %s ] };' % pattern(short, 32),
+        self.lines = {'NAMES: short': 'Segment sname: { size: 36, init_pattern: [ %s ] };' % pattern(short, 36),
                       'NAMES: whole': 'Segment lname: { size: 224, init_pattern: [ %s ] };' % pattern(whole, 224),
                       'NAMES: length': '\tlonglen = %d;' % len(whole)}
 
@@ -432,7 +434,7 @@ screen_codes = run_altirra.screen_codes
 BANNER = 'R37/25-44 138 e37 t200'
 CREDIT = 'Electrotrains 2023'
 MAP_NAME = 'A name long enough to go over the map of the bus timing scan in the window, ' * 2 + 'Disk 1.atr'
-MAP_SHORT = 'A name long enough to g~k 1.atr'
+MAP_SHORT = 'A name long enough to go o~k 1.atr'
 KEY_DIAG = 0x66
 
 
@@ -481,28 +483,264 @@ def check_diag(r, d):
                                                              ' '.join('$%02X' % c for c in want)))
     credit = screen_codes(CREDIT)
     # row 4: " Fu 9000 M.Grimm 2026 " in inverse (columns 0-21), the credit
-    # (22-39); row 6: blank, or the scan's map
+    # (22-39); row 5: blank, or the scan's map
     quiet = (screen_codes(' Fu 9000 M.Grimm 2026 ', True) + credit, bytes(40))
     shown = (screen_codes(BANNER) + credit, screen_codes(run_altirra.SCAN_MAP))
     first = None
-    for name, what, (row4, row6) in (('quiet.bin', 'at the start', quiet), ('shown.bin', 'after ?', shown),
+    for name, what, (row4, row5) in (('quiet.bin', 'at the start', quiet), ('shown.bin', 'after ?', shown),
                                      ('hidden.bin', 'after ? again', quiet)):
         path = os.path.join(d, name)
         if not os.path.exists(path):
             p.append('%s not written' % name)
             continue
         screen = open(path, 'rb').read()
-        for y, exp in ((4, row4), (6, row6)):
+        for y, exp in ((4, row4), (5, row5)):
             line = screen[y * 40:y * 40 + 40]
             if line != exp:
                 p.append('row %d %s: %s, want %s' % (y, what, line.hex(' '), exp.hex(' ')))
         # the logo, the switch line (the printer on, as the model starts) and
-        # the help line are there, and stay as they are; so does the list's
-        # header (row 5)
+        # the help line are there, and stay as they are; so does the list,
+        # whose first row (6) has the file's name
         p += ['%s: %s' % (what, x) for x in run_altirra.fixed_rows(screen, False, True, False)]
         first = first or screen
-        if screen[:160] != first[:160] or screen[200:240] != first[200:240] or screen[880:] != first[880:]:
-            p.append('rows 0-3, 5, 22 or 23 %s: changed' % what)
+        if screen[:160] != first[:160] or screen[240:880] != first[240:880] or screen[880:] != first[880:]:
+            p.append('rows 0-3, 6-21, 22 or 23 %s: changed' % what)
+        if screen[240:280] != (bytes(4) + screen_codes(MAP_SHORT)).ljust(40, bytes(1)):
+            p.append('row 6 %s: %s, want the file\'s name from column 4' % (what, screen[240:280].hex(' ')))
+    return p
+
+
+# ---- the list: 16 entries a page on rows 6-21, names of 34 characters, the
+# drive list's ten disks, row 5 (blank, the scan's map, "[Search results]") ----
+LIST_FILES = 20		# the model's directory in the list run: two pages
+LIST_NAME = 'A8PicoCart test disk, 34 chars.atr'	# entry 0: a name as wide as the list
+TAGS = ['D1:', 'D2:', 'D3:', 'D4:', ' 5:', ' 6:', ' 7:', ' 8:', ' 9:', ' 0:']
+SEARCH_HEADER = '[Search results]'
+PM_AT, PM_SIZE = 0x0980, 0x280	# the missiles' and the four players' data (double-line resolution)
+KEY = {'>': 0x37, '<': 0x36, '=': 0x0F, '-': 0x0E, 'ret': 0x0C, 'esc': 0x1C, 'b': 0x15, 'a': 0x3F, '?': 0x66}
+
+
+def list_name(n):
+    return LIST_NAME if n == 0 else 'DISK2.ATR' if n == 1 else 'FILE%02d.ATR' % n
+
+
+def list_row(n, tag=''):
+    """A row of the list as the screen has it: the tag in inverse in columns
+    0-2 (or nothing), the name from column 4."""
+    return ((screen_codes(tag, True) if tag else bytes(3)) + bytes(1) + screen_codes(list_name(n))).ljust(40, bytes(1))
+
+
+def list_page(top, disks):
+    """Rows 6-21 with entries top.. of the model's directory, the first
+    `disks` entries being the drive list's."""
+    rows = b''
+    for n in range(top, top + 16):
+        rows += list_row(n, TAGS[n] if n < disks else '') if n < LIST_FILES else bytes(40)
+    return rows
+
+
+def tag_control_rom(rom, d):
+    """A copy of the ROM whose list reads its tags from $D522, where they were
+    before the names grew to 34 characters: the control for the list run."""
+    os.makedirs(d, exist_ok=True)
+    data = bytearray(open(rom, 'rb').read())
+    code = bytes([0xA9, 0x26, 0x85, 0x96, 0xA9, 0xD5, 0x85, 0x97])	# mwa #ENTRY_TAG text_out_ptr
+    assert data.count(code) == 1, 'output_entry\'s "mwa #$D526 text_out_ptr" not found once in the ROM'
+    data[data.index(code) + 1] = 0x22
+    out = os.path.join(d, 'tagcontrol.rom')
+    open(out, 'wb').write(data)
+    shutil.copy(os.path.splitext(rom)[0] + '.lab', os.path.splitext(out)[0] + '.lab')
+    return out
+
+
+def list_cmds(rom, d):
+    """The list run's keys, one step each time the menu's main loop (or the
+    search box's key loop) comes round with the menu where the last key
+    should have left it; STEP_BYTE counts the steps, and the run is done at
+    the last. Screens (and the cursor's player/missile data) are saved on the
+    way. Returns the debugger commands and the condition for "done"."""
+    lab = rom_labels(rom)
+    main, box = lab['START.MAIN_LOOP'], lab['GET_SEARCH_STRING.LOOP']
+    zp = lambda name, v: 'db($%02X)=%d' % (lab[name], v)
+    steps = []	# (pc, condition, commands)
+    key = lambda k: 'f 2fc L1 %02X' % KEY[k]
+    save = lambda name: '.writemem %s %04X L3C0; .writemem %s %04X L%X' % (
+        os.path.join(d, name + '.bin'), SCREEN, os.path.join(d, name + '.pm'), PM_AT, PM_SIZE)
+    at = lambda item, drives, top=0: '%s and %s and %s and db($D5E1)=%d' % (
+        zp('CUR_ITEM', item), zp('TOP_ITEM', top), zp('SEARCH_RESULTS_MODE', 0), drives)
+    # '>' on each of the first ten entries, going down: D1: to D4:, 5 to 9, 0
+    for n in range(10):
+        steps.append((main, at(n, n), key('>')))
+        steps.append((main, at(n, n + 1), key('=')))
+    # an eleventh isn't taken
+    steps.append((main, at(10, 10), key('>')))
+    steps.append((main, at(10, 10), save('tags') + '; ' + key('=')))
+    # down to the page's last row, and on to the second page; its end; back up
+    for n in range(11, 15):
+        steps.append((main, at(n, 10), key('=')))
+    steps.append((main, at(15, 10), save('last') + '; ' + key('=')))
+    steps.append((main, at(16, 10, 16), save('page2') + '; ' + key('=')))
+    steps.append((main, at(17, 10, 16), key('=')))
+    steps.append((main, at(18, 10, 16), key('=')))
+    steps.append((main, at(19, 10, 16), key('=')))	# (the last entry: down does nothing)
+    steps.append((main, at(19, 10, 16), save('end') + '; ' + key('-')))
+    steps.append((main, at(18, 10, 16), key('-')))
+    steps.append((main, at(17, 10, 16), key('-')))
+    steps.append((main, at(16, 10, 16), key('-')))
+    # '<': the tenth disk goes
+    steps.append((main, at(15, 10), save('back') + '; ' + key('<')))
+    # '?': the scan's map on row 5, and off again
+    steps.append((main, at(15, 9), save('removed') + '; ' + key('?')))
+    steps.append((main, at(15, 9) + ' and ' + zp('DIAG_ON', 1), save('diag') + '; ' + key('?')))
+    # ESC, "a", RETURN: a search's list, with its line on row 5; '?' there too
+    steps.append((main, at(15, 9) + ' and ' + zp('DIAG_ON', 0), save('hidden') + '; ' + key('esc')))
+    steps.append((box, zp('SEARCH_TEXT_LEN', 0), save('box') + '; ' + key('a')))
+    steps.append((box, zp('SEARCH_TEXT_LEN', 1), key('ret')))
+    found = '%s and %s and ' % (zp('SEARCH_RESULTS_MODE', 1), zp('CUR_ITEM', 0))
+    steps.append((main, found + zp('DIAG_ON', 0), save('search') + '; ' + key('?')))
+    steps.append((main, found + zp('DIAG_ON', 1), save('searchdiag') + '; ' + key('?')))
+    steps.append((main, found + zp('DIAG_ON', 0), save('search2') + '; ' + key('b')))
+    # B: the directory again, row 5 blank
+    steps.append((main, at(0, 9), save('after')))
+    cmds = ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO']]
+    for i, (pc, cond, do) in enumerate(steps):
+        cmds.append('bx -n "pc=$%04X and db($%04X)=%d and %s" "%s; f %04X L1 %02X"' % (pc, STEP_BYTE, i, cond, do, STEP_BYTE, i + 1))
+    return cmds, 'pc=$%04X and db($%04X)=%d' % (main, STEP_BYTE, len(steps))
+
+
+def check_list(r, d):
+    """Problems with the list run: each saved screen's rows 4 to 21, the fixed
+    rows, the cursor's bar, and the commands sent."""
+    p = []
+    if r['state'] != 'done':
+        p.append('the keys didn\'t get to their end (%s): step %s' % (r['state'], r['mem'][STEP_BYTE] if r['mem'] else '?'))
+    cmds = menu_commands(r['log'])
+    if cmds.count(0x07) != 11 or cmds.count(0x08) != 1 or cmds.count(0x05) != 1:
+        p.append('menu commands: %d ADD_DRIVE, %d REMOVE_DRIVE, %d SEARCH; want 11, 1, 1'
+                 % (cmds.count(0x07), cmds.count(0x08), cmds.count(0x05)))
+    title = screen_codes(' Fu 9000 M.Grimm 2026 ', True) + screen_codes(CREDIT)
+    blank = bytes(40)
+    scan = screen_codes(run_altirra.SCAN_MAP)
+    header = screen_codes(SEARCH_HEADER, True).center(40, bytes(1))
+    assert header[12:28] == screen_codes(SEARCH_HEADER, True)
+    first = None
+    # what, row 5, rows 6-21, the highlighted row (None: no cursor), rows 6-21 checked whole
+    want = (('tags', blank, list_page(0, 10), 16), ('last', blank, list_page(0, 10), 21),
+            ('page2', blank, list_page(16, 10), 6), ('end', blank, list_page(16, 10), 9),
+            ('back', blank, list_page(0, 10), 21), ('removed', blank, list_page(0, 9), 21),
+            ('diag', scan, list_page(0, 9), 21), ('hidden', blank, list_page(0, 9), 21),
+            ('box', blank, None, None),
+            ('search', header, list_page(0, 9), 6), ('searchdiag', scan, list_page(0, 9), 6),
+            ('search2', header, list_page(0, 9), 6), ('after', blank, list_page(0, 9), 6))
+    for name, row5, rows, bar in want:
+        path = os.path.join(d, name + '.bin')
+        if not os.path.exists(path) or not os.path.exists(os.path.join(d, name + '.pm')):
+            p.append('%s.bin or %s.pm not written' % (name, name))
+            continue
+        screen = open(path, 'rb').read()
+        p += ['%s: %s' % (name, x) for x in run_altirra.fixed_rows(screen, False, True, False)]
+        first = first or screen
+        if screen[40:160] != first[40:160] or not any(first[40:160]):
+            p.append('%s: rows 1-3 (the logo): changed' % name)
+        if name not in ('diag', 'searchdiag') and screen[160:200] != title:
+            p.append('%s: row 4: %s, want the title and the credit' % (name, screen[160:200].hex(' ')))
+        if name in ('diag', 'searchdiag') and screen[182:200] != screen_codes(CREDIT):
+            p.append('%s: row 4: %s, want the credit on the right' % (name, screen[160:200].hex(' ')))
+        if screen[200:240] != row5:
+            p.append('%s: row 5: %s, want %s' % (name, screen[200:240].hex(' '),
+                     'nothing' if row5 == blank else 'the scan\'s map' if row5 == scan else '"%s" in inverse, columns 12-27' % SEARCH_HEADER))
+        if rows is None:	# the search box: "Search:" on row 9, the list's other rows as they were
+            if screen_codes('Search:') not in screen[9 * 40:10 * 40]:
+                p.append('%s: row 9: %s, want the search box' % (name, screen[360:400].hex(' ')))
+            got, exp = screen[240:320] + screen[440:880], list_page(0, 9)[:80] + list_page(0, 9)[200:]
+            if got != exp:
+                p.append('%s: rows 6-7 and 11-21 aren\'t the list' % name)
+        else:
+            for y in range(16):
+                got, exp = screen[(6 + y) * 40:(7 + y) * 40], rows[y * 40:(y + 1) * 40]
+                if got != exp:
+                    p.append('%s: row %d: %s, want %s' % (name, 6 + y, got.hex(' '), exp.hex(' ')))
+                    break
+        # the cursor: four scan lines of player 0-3 and missile 0 at the highlighted row
+        pm = open(os.path.join(d, name + '.pm'), 'rb').read()
+        exp = bytearray(PM_SIZE)
+        if bar is not None:
+            y = 0x0C + 4 * (bar + 1)
+            exp[y:y + 4] = b'\x03' * 4
+            for player in range(4):
+                exp[128 * (player + 1) + y:128 * (player + 1) + y + 4] = b'\xFF' * 4
+            if pm != bytes(exp):
+                p.append('%s: the cursor\'s players and missile aren\'t a bar on row %d alone' % (name, bar))
+    return p
+
+
+# ---- the quick test disks (tests/mkdisktest.py): a drive list of five and of
+# ten, the swap key taking D1: through all of them, D2:-D4: as they are ----
+DT_KEYS = 0x06FD	# the trap's CONSOL in these runs (swap_key_rom): 7 no key, 5 SELECT held
+DT_RES = 0x0600	# the test disk's results (disktest.asm): the disks in D1:-D4:, ..., the set's size at +8
+
+
+def disktest_cmds(lab_path, d, count):
+    """Keys for the test disk, one each time it waits for a key (WAITKEY):
+    for each disk of the list, a key with SELECT up (D1: must not change),
+    then one with SELECT held (D1: must have the next disk), and at the end
+    one more with SELECT still held (no second swap). Before each key the
+    results and the screen are saved (dtNN.res, dtNN.scr). Returns the
+    commands, the "done" condition and the disk D1: must have at each save."""
+    lab = {}
+    for line in open(lab_path):
+        parts = line.split()
+        if len(parts) == 3 and parts[0] == '00':
+            lab[parts[2]] = int(parts[1], 16)
+    wait = lab['WAITKEY']
+    want, keys = [1], []
+    for n in range(1, count + 1):
+        keys.append(7)			# SELECT up: as it was
+        want.append(n)
+        keys.append(5)			# SELECT held: the next disk, disk 1 after the last
+        want.append(n % count + 1)
+    keys.append(5)				# still held: no second swap
+    want.append(1)
+    cmds = ['f %04X L1 07' % DT_KEYS]
+    for i in range(len(want)):
+        save = '.writemem %s %04X L10; .writemem %s (dw($58)) LF0' % (
+            os.path.join(d, 'dt%02d.res' % i), DT_RES, os.path.join(d, 'dt%02d.scr' % i))
+        press = '; f %04X L1 %02X; f 2fc L1 21' % (DT_KEYS, keys[i]) if i < len(keys) else ''	# (the space bar)
+        cmds.append('bx -n "pc=$%04X and db($%04X)=%d" "%s%s; f %04X L1 %02X"' % (wait, STEP_BYTE, i, save, press, STEP_BYTE, i + 1))
+    return cmds, 'pc=$%04X and db($%04X)=%d' % (wait, STEP_BYTE, len(want)), want
+
+
+def check_disktest(r, d, count, want):
+    p = []
+    if r['state'] != 'done':
+        p.append('the keys didn\'t get to their end (%s)' % r['state'])
+    if r['drives'] != min(count, 4):
+        p.append('the trap passes %s drives on, want %d' % (r['drives'], min(count, 4)))
+    if r['swaps'] != count:
+        p.append('the model swapped %d times, want %d' % (r['swaps'], count))
+    if r['missed']:
+        p.append('%d D1: commands went to the real SIO bus, past the trap' % r['missed'])
+    gr2 = lambda text, colour: bytes(((c - 32) & 63) | colour for c in text.encode('ascii'))
+    for i, disk in enumerate(want):
+        res, scr = os.path.join(d, 'dt%02d.res' % i), os.path.join(d, 'dt%02d.scr' % i)
+        if not os.path.exists(res) or not os.path.exists(scr):
+            p.append('dt%02d.res or .scr not written' % i)
+            break
+        res, scr = open(res, 'rb').read(), open(scr, 'rb').read()
+        ids = [disk] + [n if n <= count else 0 for n in (2, 3, 4)]
+        if list(res[0:4]) != ids or res[8] != count or res[9] != i:
+            p.append('read %d: D1:-D4: have disks %s of %d (read %d), want %s of %d'
+                     % (i, list(res[0:4]), res[8], res[9], ids, count))
+        # the screen says so: rows 2, 4, 5, 6 from column 4, the count on row 8
+        rows = {2: gr2('D1:', 0x40) + bytes(1) + gr2('DISK %02d OF %02d' % (disk, count), 0x40),
+                8: gr2('READS', 0x80) + bytes(1) + gr2('%03d' % i, 0x80)}
+        for n, row in ((2, 4), (3, 5), (4, 6)):
+            rows[row] = gr2('D%d:' % n, 0) + bytes(1) + (gr2('DISK %02d' % n, 0) if n <= count else gr2('NO DRIVE', 0xC0))
+        for row, exp in rows.items():
+            got = scr[row * 20:row * 20 + 20]
+            if got != exp.ljust(20, bytes(1)):
+                p.append('read %d: screen row %d: %s, want %s' % (i, row, got.hex(' '), exp.ljust(20, bytes(1)).hex(' ')))
+                break
     return p
 
 
@@ -654,11 +892,11 @@ def check_names(r, d):
             return None
         return open(path, 'rb').read()[y * 40:y * 40 + 40]
     line = row('scroll.bin', LIST_ROW)
-    if line is not None and (line[4:35] != screen_codes(LONG_NAME[-31:]) or line[:4] != bytes(4)):
-        p.append('scrolled line: %s, want the name\'s last 31 characters' % line.hex(' '))
+    if line is not None and (line[4:38] != screen_codes(LONG_NAME[-NAME_WIDTH:]) or line[:4] != bytes(4) or line[38:] != bytes(2)):
+        p.append('scrolled line: %s, want the name\'s last 34 characters in columns 4-37' % line.hex(' '))
     line = row('plus.bin', LIST_ROW)
-    if line is not None and line[:35] != screen_codes('D1:', True) + bytes(1) + screen_codes(SHORT_NAME):
-        p.append('line after INSERT: %s, want D1: (inverse) and the short name' % line.hex(' '))
+    if line is not None and line != screen_codes('D1:', True) + bytes(1) + screen_codes(SHORT_NAME) + bytes(2):
+        p.append('line after INSERT: %s, want D1: (inverse) and the short name in columns 4-37' % line.hex(' '))
     if os.path.exists(os.path.join(d, 'plus.bin')):
         p += run_altirra.fixed_rows(open(os.path.join(d, 'plus.bin'), 'rb').read(), False, True, False)
     return p
@@ -952,6 +1190,67 @@ def main():
         for x in p:
             print('    ' + x)
         fails += bool(p)
+    # the list itself: 16 entries a page on rows 6-21 (20 files: two pages, and
+    # back), a 34-character name, the drive list's ten disks with their tags
+    # (D1: to D4:, 5: to 9:, 0:; an eleventh not taken; '<' takes the tenth
+    # off), row 5 blank, with the scan's map at '?', and "[Search results]" for
+    # a search's list; the cursor's bar on the highlighted row. The control: a
+    # ROM that reads the tags from where they were ($D522) must fail
+    for name, control in (('menu list 16 rows ten disks OS-B', False), ('menu list, control: tags from $D522', True)):
+        if 'OS-B NTSC' not in oses or (a.only and a.only not in name):
+            continue
+        path, ostype = oses['OS-B NTSC']
+        d = os.path.join(out, re.sub(r'[^A-Za-z0-9]+', '_', name))
+        rom = tag_control_rom(a.rom, d) if control else a.rom
+        cmds, cond = list_cmds(rom, d)
+        with menu_names(LIST_NAME, LIST_NAME):
+            r = run_altirra.run(rom, path, ostype, disks['sd'], frames=6000, timeout=300, keep=d,
+                                menu=True, extra_cmds=cmds, done_cond=cond, nfiles=LIST_FILES)
+        p = check_list(r, d)
+        ok = bool(p) if control else not p
+        print('%-36s %s  (%s)' % (name, 'PASS' if ok else 'FAIL',
+              ('fails as it must: %d problems, first: %s' % (len(p), p[0])) if control and p else
+              'the control passes the checks' if control else
+              '%d menu commands, %d screens checked' % (len(menu_commands(r['log'])), len(glob.glob(os.path.join(d, '*.pm'))))))
+        if not control:
+            for x in p:
+                print('    ' + x)
+        fails += not ok
+    # the quick test disks for the drive list (mkdisktest.py; the user's set
+    # for the real machines): lists of five and of ten, on an 800 and an
+    # 800XL. The disk must show each drive's disk, the swap key take D1:
+    # through the whole list and round, and D2:-D4: keep disks 2-4. A list
+    # of three: D4: isn't the cart's (NO DRIVE). The control: a model whose
+    # list is one disk shorter than the set must fail
+    import mkdisktest as mkdt
+    for name, osname, count, listed in (('test disks, 5 in the list, OS-B', 'OS-B NTSC', 5, 5),
+                                        ('test disks, 10 in the list, OS-B', 'OS-B NTSC', 10, 10),
+                                        ('test disks, 3 in the list, OS-B', 'OS-B NTSC', 3, 3),
+                                        ('test disks, 5 in the list, 800XL', 'XL OS', 5, 5),
+                                        ('test disks, 10 in the list, 800XL', 'XL OS', 10, 10),
+                                        ('test disks, control: 9 of 10 listed', 'OS-B NTSC', 10, 9)):
+        if osname not in oses or (a.only and a.only not in name):
+            continue
+        path, ostype = oses[osname]
+        d = os.path.join(out, re.sub(r'[^A-Za-z0-9]+', '_', name))
+        os.makedirs(d, exist_ok=True)
+        lab_path = os.path.join(d, 'disktest.lab')
+        set_paths = mkdt.write_set(os.path.join(d, 'set'), count, lab=lab_path)
+        rom = swap_key_rom(a.rom, d, DT_KEYS)
+        cmds, cond, want = disktest_cmds(lab_path, d, count)
+        xl = osname == 'XL OS'
+        r = run_altirra.run(rom, path, ostype, set_paths[0], mem='64K' if xl else '48K', frames=9000, timeout=300,
+                            keep=d, extra_cmds=cmds, done_cond=cond, multi=listed, hardware='800xl' if xl else '800')
+        p = check_disktest(r, d, count, want)
+        control = listed != count
+        ok = bool(p) if control else not p
+        print('%-36s %s  (%s)' % (name, 'PASS' if ok else 'FAIL',
+              ('fails as it must: %s' % p[0]) if control and p else 'the control passes the checks' if control else
+              '%d reads checked, %d swaps, %d D1: commands' % (len(want), r['swaps'], len(r['commands']))))
+        if not control:
+            for x in p:
+                print('    ' + x)
+        fails += not ok
     # the menu's drive list is what ATR mode serves: two files, the test disk
     # the second; '>' on it, then on the first (the data disk), and RETURN on
     # the data disk: the test disk must boot as D1: and find the data disk in D2:

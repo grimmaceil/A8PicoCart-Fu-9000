@@ -960,6 +960,31 @@ static void test_many(void)
 	atr_drives_init(&d, 4);
 	CHECK(rd(&d, 1) == 0 && pause(GAP) == 0 && rd(&d, 611) == 2 && d1_is(&d, 3), "four disks, data on the fourth: D1: has %d", d.image[0]);
 
+	// the quick test disks (tests/mkdisktest.py, disktest.asm): the boot, then
+	// at each key, seconds apart, a filler sector (17 and 18 in turn) and the
+	// marker (16), all with data on every disk: auto-flip must never take a
+	// key for a retry, so D1: only moves with SELECT, and then one disk
+	cases++;
+	for (unsigned i = 0; i < ATR_MAX_DISKS; i++) {
+		fd_blank((int)i, 128, 18);
+		for (uint16_t s = 1; s <= 6; s++)
+			fd[i].page0[s][0] = 0x60;
+		fd[i].page0[16][4] = (uint8_t)(i + 1);
+		fd[i].page0[17][0] = 0x55;
+		fd[i].page0[18][0] = 0xAA;
+	}
+	atr_drives_init(&d, 10);
+	for (uint16_t s = 1; s <= 6; s++)
+		CHECK(rd(&d, s) == 0, "test disk: boot sector %u", s);
+	for (unsigned k = 0, at = 0; k < 45; k++) {
+		int select = k % 3 == 2;
+		int r = (k ? pause(k % 2 ? 2000 : 30000) : 0) | cmd_go(&d, 0x31, 0x52, (uint16_t)(17 + k % 2), select ? GO_SELECT : GO_NONE);
+		r |= rd(&d, 16) << 4 | cmd_go(&d, 0x32, 0x52, 16, GO_NONE) << 8 | cmd_go(&d, 0x34, 0x52, 16, GO_NONE) << 12;
+		if (select)
+			at = (at + 1) % 10;
+		CHECK(r == (select ? 1 : 0) && d1_is(&d, (int)at), "test disk, key %u%s: $%X, D1: has disk %d, want %u", k, select ? " with SELECT" : "", r, d.image[0], at);
+	}
+
 	// a save disk in D2: stays there, whatever moves D1: (the key, a
 	// search, a retry, an empty sector), with ten disks and with two
 	for (unsigned n = 2; n <= 10; n += 8) {
