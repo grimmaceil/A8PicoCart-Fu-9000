@@ -919,7 +919,12 @@ if (bigOpt && !engine) {
 	const hasSym = (name) => new RegExp(`\\s${name}\\s*$`, 'm').test(readFileSync(mapPath, 'utf8'));
 	const want = (opts.find((x) => x.startsWith('bcwant=')) || '').slice(7) || (mode !== 'xl' ? 'xlonly' : opts.includes('bcbad') ? 'check' : hasSym(BT.fn) ? 'run' : 'noengine');
 	const RX_DELAY = Number(def('BIGCART_RX_DELAY'));
-	const BIGPAT = (p) => (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff;
+	// bcimg=FILE: the CAR in the file system is this file (your own image, with fs= an image of your own made by
+	// mkflashfs from it alone): its bytes are what the bus must show, and it is the directory's entry bcidx= (0)
+	const bcImg = (opts.find((x) => x.startsWith('bcimg=')) || '').slice(6);
+	const bcFile = bcImg ? readFileSync(bcImg) : null;
+	if (bcFile) { BT.idx = optNum('bcidx', 0); if (bcFile[7] !== type || bcFile.length !== BT.size + 16) throw new Error(`${bcImg} isn't a CAR of type ${type}`); }
+	const BIGPAT = bcFile ? (p) => bcFile[16 + p] : (p) => (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff;
 	// which file sectors the firmware keeps in RAM (bigcart_hot_slot)
 	const HOT_ROOM = 239, nSect = (BT.size + 16 + 511) >> 9;
 	const hotA = (BT.start * BT.bank + 16) >> 9, hotB = (BT.start * BT.bank + 16 + BT.bank - 1) >> 9, hotLen = hotB - hotA + 1;
@@ -1008,7 +1013,7 @@ if (bigOpt && !engine) {
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 	command(0x01);
 	rd(0x01, 0, 'READ_CUR_DIR status');
-	rd(0x02, 3, 'READ_CUR_DIR entries');
+	rd(0x02, bcFile ? optNum('bcfiles', 1) : 3, 'READ_CUR_DIR entries');
 	act(() => { big.normal = { ...ssi }; return ssi.baudr === 4 && ssi.ssienr === 1 ? null : `the menu's flash clock divider is ${ssi.baudr}, want 4`; });
 	add({ addr: 0xd500, region: 'cctl', rw: 0, data: BT.idx });
 	command(0x00, want === 'xlonly' ? 4000 : Math.round(BT.size / 1048576 * 700000) + 80000);	// OPEN_ITEM: the table, the hot sectors, the preflight
@@ -1027,7 +1032,7 @@ if (bigOpt && !engine) {
 		// the menu goes on, at its own divider
 		for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 		command(0x01);
-		rd(0x02, 3, 'READ_CUR_DIR entries, after the refusal');
+		rd(0x02, bcFile ? optNum('bcfiles', 1) : 3, 'READ_CUR_DIR entries, after the refusal');
 		act(() => (ssi.baudr === big.normal.baudr && !big.flashCode ? null : `the menu at divider ${ssi.baudr}`));
 	} else {
 		const fam = BT.fam, hotOnly = opts.includes('bchot');
