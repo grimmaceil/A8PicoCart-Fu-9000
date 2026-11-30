@@ -64,7 +64,27 @@ aren't print files), the next number (1 in an empty folder, the highest +
 (with 9999 there the lowest free number, never 0; with every number
 taken none), and the rule for a new file (the first record after a start,
 then a record 10 s or more after the last one: not at 9.999 s, over the
-clock's wrap, and a status command in between isn't output). And of `basic_rom.c`: which
+clock's wrap, and a status command in between isn't output). And of `prn_files.c`
+(`test_prn_files`): the print files made on a FAT volume in memory with
+the repo's own FatFs, as on the cart: the folder made when it is missing,
+0001, 0002, 0003 with their text, the names as a directory read gives
+them, gaps, other files and a folder with a print file's name, 9999
+there, a file in the folder's place, a full volume, and `/PRINTER.TXT` and
+existing files untouched. And of `reader.c` (`test_reader`), the text
+reader's rows: the line ends (LF, CR, CR LF, `$9B`, mixed, blank lines,
+none at the end), every byte's screen code in ASCII and in ATASCII, how
+the kind is decided, UTF-8 and the byte order mark, tabs, the wrap (at a
+blank, at a tab, a word as long as the row, blanks at the wrap, 40
+characters and a line end), 24 made-up files row by row against a
+reference that wraps the whole file in one go (written apart from
+`reader.c`: lines, then cells, then rows), moving down to the end and
+back, and thousands of moves at random, with the page compared after
+each one, files of 0 to 25 lines, the status row (name, line, percent),
+the index's limit (MAX, and every line found on the way back), read
+errors (ERR, the text ends there, nothing loops), and that a megabyte
+file is opened with a few blocks read and a line up costs a few more.
+Checked by breaking `reader.c` 21 ways: 20 fail, and one changes nothing
+(the file's end is caught a second time). And of `basic_rom.c`: which
 file in `/BASIC-ROM` is the 400/800's BASIC (`*.rom`, then `*.bin`, then
 `*.car` without its header), the README the firmware writes there, and
 what the start-up stub reads from AW_SHOW (bit 1 the image, bit 2 the
@@ -222,6 +242,16 @@ writes, and answers the menu's `$D5DF` command handshake.
   so `reader_run`, the two cores' hand-over, isn't run). Checked by
   breaking the loop three ways (the frame's count one byte early, the end
   at `$D5DE`, moves unsigned): each fails
+- the text reader opening a file (`fs=sim/flashfs-t.img readertest
+  page=sim/reader-page.bin`, both made by `run_tests.sh`: a text file of
+  40 CR LF lines with a blank line, a line that wraps and tabs, and the
+  page `reader.c` gives for it on the PC): the menu must list it, and
+  OPEN_ITEM on it must answer 7 and leave exactly that page at `$B400` in
+  the firmware's copy of the menu's ROM, the ROM around it and the menu's
+  directory list as they were: the file read through FatFs and the flash
+  layer, and wrapped by the ARM build. With another page it fails (a
+  control). The answer and the moves need core 1, which rp2040js doesn't
+  have: the page and the window are read from the Pico's RAM
 - controls that must fail: upstream firmware, and the XL/XE loops, on a
   400/800 bus (the reader's too)
 
