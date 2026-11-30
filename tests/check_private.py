@@ -32,18 +32,25 @@ PROSE = re.compile(r'\.(md|txt|py|sh|ps1|bat|cff|ya?ml|json|in)$', re.I)
 
 
 def tracked():
-    r = subprocess.run(['git', '-C', REPO, 'ls-files'], capture_output=True, text=True)
-    if r.returncode == 0:
-        return [f for f in r.stdout.split('\n') if f]
-    out = []
-    for d, dirs, files in os.walk(REPO):
-        dirs[:] = [x for x in dirs if x not in ('.git', 'build', 'node_modules')]
-        out += [os.path.relpath(os.path.join(d, f), REPO).replace(os.sep, '/') for f in files]
-    return out
+    try:
+        r = subprocess.run(['git', '-C', REPO, 'ls-files'], capture_output=True, text=True)
+    except OSError:
+        return None
+    if r.returncode != 0:
+        return None
+    return [f for f in r.stdout.split('\n') if f]
 
+
+files = tracked()
+if files is None:
+    # e.g. WSL's git in a worktree made by Windows' git: it can't read the
+    # worktree's .git file. Untracked scratch would give false alarms, so
+    # the check is left to a git that can list the tracked files
+    print('check_private: SKIPPED (git can\'t list the tracked files here; run it with the git that made this checkout)')
+    sys.exit(0)
 
 found = []
-for f in tracked():
+for f in files:
     if SKIP.search(f):
         continue
     try:
