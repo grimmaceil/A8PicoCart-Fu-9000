@@ -56,7 +56,7 @@ Or run the converter itself (needs Python 3 with numpy and opencv-python):
 
 Needs Python 3 with numpy and opencv-python. Conversion takes about 1-1.5
 s a picture (about 20 minutes a minute of 30 fps video), less for sample.
-The 8.4 s Rick clip (25
+An 8.4 s clip (25
 fps) takes about 4 minutes and makes 747 KB (615 KB of picture, 132 KB of
 sound); a 27.7 s clip at 30 fps (every frame a picture: 832) takes 20
 minutes and makes 1,558 KB: 1-1.5 s a picture.
