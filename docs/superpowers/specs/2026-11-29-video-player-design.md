@@ -308,3 +308,47 @@ this PC); names not fixed above.
 - Exporting Altirra's NTSC palette (Configure System > ... > Adjust
   Colors > Export) for truer colours than the model.
 - Merge order with `printer-keys` (both change the menu).
+
+## As built (a70e0fe, 2026-11-29)
+
+What changed from the design above, all found on the user's 800 and 800XL:
+
+- **The line swap is the one format.** Every other field each row's two
+  lines trade places (the window's swapped copy, PRIOR and COLBK to
+  match), so each scan line shows its row's luminance one field and its
+  colour the next: no dark bands, a slight 30 Hz shimmer (the user: "SWAP
+  ... plays better"). Four 8K windows: two pictures, each as is and
+  swapped; core 0 picks each field's window. The header's flags byte stays
+  0; there's no switch.
+- **The 6502 makes every cart write from page 6 RAM** (`CLOCK_STUB`
+  `$0600`, `FIELD_STUB` `$0606`, `START_STUB` `$060C`, `STOP_STUB`
+  `$0612`, `QUIT_STUB` `$0618`), so the three bus cycles after each are
+  RAM reads, not the cart's: core 1's work for a write can't make it late
+  for the next `$D5xx` read (on a 400/800 the cart samples each cycle a
+  fixed delay after RASTIME falls, and CCTL is decoded late on an 800).
+  Doing that work right after the write froze the 800.
+- **Blocks are 40 bytes** (`VID_STRIDE`) and end `JMP next` (the clock
+  stub, FRAME_TOP after line 0, FRAME_END after line 261, QUIT after the
+  fade). Core 1 doesn't count lines: the 6502 says when a field ends
+  (`VID_REG_FIELD`, `$D5F4`), and core 0 gives each field its window and a
+  link to the next.
+- **It mends itself.** VCOUNT is checked in line 261 (130) and line 0 (0);
+  a slip either way restarts the field (`resync`, then `VID_START`). Until
+  `VID_START` reaches the cart, its `$D5xx` block is `JMP resync`. A clock
+  never moves past a field's last block. Line 0 rewrites the display list
+  pointer. (The 800XL needed RESET to start before this.)
+- **Keys:** any key (SHIFT too), START, SELECT, OPTION or fire fade out and
+  go back to the menu; the quit waits until they're all up (fire held as
+  the menu starts would ask to reset the flash) and until the menu's ROM
+  answers `$11` at `$D500` (the OS's cold start reads the cartridge at
+  once).
+- **The menu after a video keeps the bus sample point** (the Pico hasn't
+  restarted, and its scan only moves the point later): `scan_keep`, "kept
+  after a video" in the scan map.
+- **The player's code** follows the display list from `$BEDA` (5 bytes
+  free before the cartridge header).
+- **Sound:** 8-bit samples in the file, 61 levels heard (four 4-bit voices
+  added; POKEY's sum isn't quite linear).
+- **Not done yet:** host tests (`tests/`), the Altirra model, PAL, the
+  review's two experiments (core voltage for 250 MHz; video samples ~6
+  cycles later than the scan measured).
