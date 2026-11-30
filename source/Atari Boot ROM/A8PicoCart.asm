@@ -149,6 +149,7 @@ remember_on	= $9b	// Remember, as the cartridge keeps it: 1 = on (get_switches)
 printer_on	= $9c	// the cartridge's printer, as the cartridge keeps it (CART_CMD_PRINTER): 1 = on
 sw_ptr		= $9d	// word: row 22, the switch line (show_switches; not tmp_ptr, which the text routines use)
 bank3_on	= $a0	// bank 3 RAM is switched on (key K): "48K" in the logo's top line
+bank3_rem	= $a1	// at the menu's start: Remember has bank 3 on, and K could switch it on (bank3_remembered)
 diag_on		= $9f	// the timing and diagnostic lines (key ?, show_diag): 1 = shown, 0 = hidden
 
 ; XEX loader stuff from Jon Halliday/FJC
@@ -316,6 +317,9 @@ patch_boot
 	lda #CART_CMD_REMEMBER
 	jsr wait_for_cart_p
 	jsr get_switches
+	lda $D501		; bit 4: Remember has bank 3 RAM on, and the cartridge
+	and #$10		; could switch it on now: K's self-test first, before
+	sta bank3_rem		; anything starts (bank3_remembered)
 
 ; check for trigger pressed on startup to reset flash on cartridge
 check_trig
@@ -330,7 +334,7 @@ check_trig
 ; does for RETURN on that item, and the menu goes the same way
 @	lda $D501
 	and #4
-	beq read_current_directory
+	beq no_start
 	mva #0 text_out_x
 	mva #DIR_START_ROW text_out_y
 	mwa #starting_text text_out_ptr
@@ -340,6 +344,8 @@ check_trig
 	mwa #$D502 text_out_ptr
 	mva #NAME_WIDTH text_out_len
 	jsr output_text
+	jsr bank3_remembered	; (C set: its self-test failed: no start, the
+	bcs read_current_directory	; menu, with why on row 6)
 auto_start
 	lda #CART_CMD_RESUME
 	jsr wait_for_cart
@@ -349,6 +355,8 @@ auto_start
 	jmp disable_pressed
 @	jmp opened
 
+no_start
+	jsr bank3_remembered
 ; read directory
 read_current_directory
 	mva #0 search_results_mode
@@ -589,12 +597,39 @@ bank3_pressed
 	ldx #1
 	lda #CART_CMD_BANK3
 	jsr wait_for_cart_p
-; $D501 = 2: the cartridge would switch it on, and is the RAM at $8000-$9FFF
-; right now, for a self-test: the RAM probe's compares over bank 3 (four
-; addresses, four patterns each, do_ram_probe.region), this time of the
-; cartridge's own RAM, written and read back through the bus. The count
-; goes back with the command again ($D500 = 2, $D510 = the compares passed):
-; it stays on only with all 16
+	jsr bank3_answer
+	jsr scroll_restore
+	jmp main_loop
+
+; Remember's bank 3 RAM at the menu's start (bank3_rem: REMEMBER's bit 4,
+; only where K could switch it on now): switched on as K does, after the
+; same self-test, with its line on row 6 and the mark. C set if that
+; failed (bank 3 is off for this run; Remember keeps it on); clear
+; otherwise, and when there is nothing to do
+.proc	bank3_remembered
+	lda bank3_rem
+	beq ok
+	mva #0 bank3_rem
+	ldx #3			; $D500 = 3: Remember's
+	lda #CART_CMD_BANK3
+	jsr wait_for_cart_p
+	jsr bank3_answer
+	lda bank3_on
+	bne ok
+	sec
+	rts
+ok	clc
+	rts
+	.endp
+
+; K's answer, and Remember's: $D501 = 2: the cartridge would switch it on,
+; and is the RAM at $8000-$9FFF right now, for a self-test: the RAM probe's
+; compares over bank 3 (four addresses, four patterns each,
+; do_ram_probe.region), this time of the cartridge's own RAM, written and
+; read back through the bus. The count goes back with the command again
+; ($D500 = 2, $D510 = the compares passed): it stays on only with all 16.
+; Then the line on row 6 and the mark
+.proc	bank3_answer
 	lda $D501
 	cmp #2
 	bne @+
@@ -619,9 +654,8 @@ bank3_pressed
 	mwa #$D502 text_out_ptr
 	jsr output_text
 	mva $D501 bank3_on
-	jsr show_bank3_mark
-	jsr scroll_restore
-	jmp main_loop
+	jmp show_bank3_mark
+	.endp
 
 ; Bank 3's mark: "48K" in the gap of the logo's top line while bank 3 RAM is
 ; switched on (bank3_on), blank otherwise. Three characters at row

@@ -317,6 +317,20 @@ if [ -f flashfs.img ]; then
 	# with the point in its line, and nothing is driven; 57 itself is served
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on late=58 maxms=900
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on late=57 maxms=900
+	# Remember keeps bank 3's switch (the record's flags bit 3, off unless K
+	# put it on): a power-on with it on offers it in REMEMBER's answer where K
+	# could switch it on (bit 4), the menu runs K's self-test (BANK3 with
+	# $D500 = 3), and RESUME starts the remembered XEX with bank 3; a failed
+	# self-test leaves it off for this run and the record as it was; a 48K
+	# machine gets no offer; with it off the commands and the launch are as
+	# before. K with Remember on writes the switch to the record (once, after
+	# the self-test passed; a failed one writes nothing)
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on b3rem=on reset=por maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on b3rem=on selffail reset=por maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=48 b3launch=on b3rem=on reset=por maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on b3rem=off reset=por maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on b3rem=k reset=por maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on b3rem=k selffail reset=por maxms=900
 fi
 echo "### control: the XL/XE (= upstream) loop on a 400/800 bus must fail"
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_XEGS_32k:0 fn=emulate_XEGS_32k

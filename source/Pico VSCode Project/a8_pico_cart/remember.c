@@ -21,6 +21,7 @@ enum {
 #define FLAG_REMEMBER	1
 #define FLAG_BASIC		2
 #define FLAG_NO_PRINTER	4	// the cart's printer is OFF: the only place where the switch is kept as "off"
+#define FLAG_BANK3		8	// bank 3 RAM is switched on (0 in older records: off)
 							// (0 must be the default: older records; everywhere else it's "on")
 
 _Static_assert(R_CRC + 4 == REMEMBER_RECORD_SIZE, "the record's size");
@@ -69,7 +70,8 @@ bool remember_encode(const remember_state_t *state, uint32_t seq, uint8_t *out)
 	put16(out + R_LENGTH, REMEMBER_RECORD_SIZE);
 	put32(out + R_SEQ, seq);
 	if (on) {	// (off: nothing else is kept)
-		out[R_FLAGS] = FLAG_REMEMBER | (state->basic ? FLAG_BASIC : 0) | (state->printer ? 0 : FLAG_NO_PRINTER);
+		out[R_FLAGS] = FLAG_REMEMBER | (state->basic ? FLAG_BASIC : 0) | (state->printer ? 0 : FLAG_NO_PRINTER)
+			| (state->bank3 ? FLAG_BANK3 : 0);
 		out[R_KIND] = state->kind;
 		out[R_DRIVE_COUNT] = (uint8_t)state->drives.count;
 		strcpy((char *)out + R_ITEM, state->item);
@@ -105,6 +107,7 @@ bool remember_decode(const uint8_t *sector, remember_state_t *state, uint32_t *s
 	state->remember = sector[R_FLAGS] & FLAG_REMEMBER;
 	state->basic = sector[R_FLAGS] & FLAG_BASIC;
 	state->printer = !(sector[R_FLAGS] & FLAG_NO_PRINTER);
+	state->bank3 = sector[R_FLAGS] & FLAG_BANK3;
 	state->kind = sector[R_KIND];
 	strcpy(state->item, (const char *)sector + R_ITEM);
 	state->drives.count = count;

@@ -313,4 +313,86 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
         for x in p:
             print('    ' + x)
         fails += bool(p)
+    # Remember with bank 3's switch (the record's flags bit 3), a power-on
+    # with a disk to start: on a 32K 800 with it on, the menu's REMEMBER
+    # offers it, the menu runs K's self-test (BANK3, $D500 = 3), the "48K"
+    # mark and K's line are on the screen as RESUME goes out, and the disk
+    # gets 48K. With it off the commands are as before (REMEMBER, RESUME,
+    # MOUNT), and the disk gets 32K; on a 48K 800 (a RAM card) no offer. A
+    # failed self-test (bad: the model's RAM takes no writes) starts nothing:
+    # the menu lists its folder, with why on row 6 and no mark
+    for n, (what, osname, mem, b3rem, served) in enumerate((
+            ('Remember with bank 3 on: the self-test, then 48K', 'OS-B NTSC', '32K', True, True),
+            ('Remember with bank 3 off: as before', 'OS-B NTSC', '32K', False, False),
+            ('Remember with bank 3 on, a RAM card: no offer', 'OS-B NTSC', '48K', True, False),
+            ('Remember with bank 3 on, the self-test fails: no start', 'OS-B NTSC', '32K', True, 'bad'))):
+        name = 'bank 3 800 %s, %s' % (mem, what)
+        if osname not in oses or (only and only not in name):
+            continue
+        path, ostype = oses[osname]
+        d = os.path.join(out, 'bank3_remember_%02d' % n)
+        os.makedirs(d, exist_ok=True)
+        screen = SCREENS[mem]
+        cmds = ['bp -n $%04X "? @a+$C0000"' % labels['WFC_GO'],
+                'bp -n $%04X ".writemem %s %04X L3C0"' % (labels['START.AUTO_START'], os.path.join(d, 'auto.bin'), screen)]
+        if served == 'bad':
+            # (the menu then lists the folder and waits for a key: GETKEY)
+            r = run_altirra.run(rom, path, ostype, disk, mem=mem, done=labels['GETKEY'], frames=3000, timeout=200, keep=d,
+                                menu=True, remember=True, pending=4, bank3_rem=True, bank3_bad=True,
+                                extra_cmds=cmds + ['bp -n $%04X ".writemem %s %04X L3C0"' % (labels['GETKEY'], os.path.join(d, 'menu.bin'), screen)])
+            p = [] if r['state'] == 'done' else ['the menu never listed its folder (%s)' % r['state']]
+            cmd = checks.menu_commands(r['log'])[1:]
+            if cmd[:4] != [0x0A, 0x33, 0x33, 0x01] or 0x0B in cmd:
+                p.append('menu commands %s: want $0A $33 $33 $01, and no RESUME' % ' '.join('$%02X' % c for c in cmd[:8]))
+            if r['selftest'] != [0] or r['bank3']:
+                p.append('self-tests %s, bank 3 launches %s: want [0] and none' % (r['selftest'], r['bank3']))
+            if os.path.exists(os.path.join(d, 'auto.bin')):
+                p.append('the menu went to its auto-start (auto.bin written)')
+            path_menu = os.path.join(d, 'menu.bin')
+            if not os.path.exists(path_menu):
+                p.append('the menu\'s screen was not saved')
+            else:
+                scr = open(path_menu, 'rb').read()
+                logo = run_altirra.screen_codes('   _   ___ ___ _       ___          _   ')
+                if scr[0:40] != logo:
+                    p.append('row 0: %s, want the logo without the mark' % scr[0:40].hex(' '))
+                if scr[240:245] != run_altirra.screen_codes('48K: '):
+                    p.append('row 6: %s, want the switch\'s line' % scr[240:280].hex(' '))
+            print('%-64s %s  (menu commands %s; self-tests %s; ended "%s")' % (
+                name, 'PASS' if not p else 'FAIL', ' '.join('$%02X' % c for c in cmd[:6]), r['selftest'] or 'none', r['state']))
+            for x in p:
+                print('    ' + x)
+            fails += bool(p)
+            continue
+        r = run_altirra.run(rom, path, ostype, disk, mem=mem, done=done, frames=5000, timeout=300, keep=d, menu=True,
+                            remember=True, pending=4, bank3_rem=b3rem, extra_cmds=cmds)
+        p = []
+        cmd = checks.menu_commands(r['log'])[1:]
+        want = [0x0A, 0x33, 0x33, 0x0B, 0x24] if served else [0x0A, 0x0B, 0x24]
+        if cmd[:len(want)] != want:
+            p.append('menu commands %s: want %s first' % (' '.join('$%02X' % c for c in cmd[:8]), ' '.join('$%02X' % c for c in want)))
+        if r['selftest'] != ([16] if served else []):
+            p.append('self-tests reported %s, want %s' % (r['selftest'], [16] if served else []))
+        if r['bank3'] != ([1] if served else []):
+            p.append('launches with bank 3 RAM: %s, want %s' % (r['bank3'], [1] if served else []))
+        p += checks.check_testdisk(r, 'sd', '48K' if served or mem == '48K' else mem)
+        path_auto = os.path.join(d, 'auto.bin')
+        if not os.path.exists(path_auto):
+            p.append('the screen as RESUME went out was not saved')
+        else:
+            scr = open(path_auto, 'rb').read()
+            logo = run_altirra.screen_codes('   _   ___ ___ _       ___          _   ')
+            mark = run_altirra.screen_codes('48K') if served else bytes(3)
+            if scr[0:40] != logo[:17] + mark + logo[20:]:
+                p.append('row 0 as RESUME went out: %s, want the logo with %s' % (scr[0:40].hex(' '), '"48K"' if served else 'no mark'))
+            row6 = scr[240:280]
+            want6 = run_altirra.screen_codes(run_altirra.K_LINES[0]).ljust(40, bytes(1)) if served else bytes(40)
+            if row6 != want6:
+                p.append('row 6 as RESUME went out: %s, want %s' % (row6.hex(' '), 'the "ON" line' if served else 'blank'))
+        print('%-64s %s  (menu commands %s; self-tests %s; bank 3 launches %s; ended "%s")' % (
+            name, 'PASS' if not p else 'FAIL', ' '.join('$%02X' % c for c in cmd[:6]), r['selftest'] or 'none',
+            r['bank3'] or 'none', r['state']))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
     return fails

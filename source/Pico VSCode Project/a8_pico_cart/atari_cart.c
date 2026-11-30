@@ -540,9 +540,15 @@ static size_t read_long_name(const char *dirPath, const char *filename, char *ou
 #define REMEMBER_ANSWER_BASIC	2	// ... the BASIC switch is on
 #define REMEMBER_ANSWER_PENDING	4	// ... this is a power-on with something to start: its name is at $D502
 #define REMEMBER_ANSWER_PRINTER	8	// ... the printer switch is on
+#define REMEMBER_ANSWER_BANK3	16	// ... bank 3 RAM is remembered on and may be now: the menu runs K's self-test (bank3_offer)
 #define RESUME_NO_CART			5	// $D501 of CART_CMD_RESUME: X=Boot, the menu sends NO_CART
 
 static bool remember_on;
+// Bank 3 RAM's switch (key K) as Remember keeps it: on after K's self-test
+// has passed, off when K switches it off (a refusal or a failed self-test
+// leaves it as it was); from the record when the Pico starts. Only what
+// Remember stores: this run's switch is bank3_wanted
+static bool bank3_keep;
 static bool remember_forget;	// the cart's button came with Remember on in flash: the record is still to be switched off
 static uint8_t remember_kind;	// REMEMBER_*: what was last started
 // (set by remember_restore, not zeroed before main(): see "Power-on" above)
@@ -558,6 +564,7 @@ static void remember_store(void)
 	remember_state.remember = remember_on;
 	remember_state.basic = basic_wanted;
 	remember_state.printer = printer_on;
+	remember_state.bank3 = bank3_keep;
 	remember_state.kind = remember_kind;
 	strcpy(remember_state.item, remember_item);
 	remember_state.drives = drive_list;
@@ -629,6 +636,7 @@ static bool remember_restore(char *curPath, bool button, bool power_on)
 	remember_forget = remember_start(flash_remember_sector(0), flash_remember_sector(1), button, &remember_state);
 	printer_on = printer_start(&printer_kept, power_on, &remember_state);
 	printer_keep_set(&printer_kept, printer_on);
+	bank3_keep = remember_state.remember && remember_state.bank3;
 	if (!remember_state.remember)
 		return false;
 	remember_on = true;
@@ -1164,6 +1172,11 @@ bank3_verdict_t bank3_verdict;	// (not static: the bus simulation finds it in th
 static uint8_t bank3_scans;
 #define bank3_rescanned()	(bank3_scans > 1)
 static bool bank3_wanted, bank3_user_off;
+// Remember has bank 3 on (bank3_keep), and K could switch it on now: the
+// menu's first REMEMBER after the RAM probe says so (REMEMBER_ANSWER_BANK3),
+// and the menu then runs K's self-test before it starts anything
+// (CART_CMD_BANK3 with $D500 = 3)
+static bool bank3_offer;
 // ... and this launch has it (bank3_prepare): the loops are the *_b3 ones
 bool bank3_next;
 // Its 16K: in cart_ram below ATR mode's BASIC image (the last 8K), above a
@@ -1222,7 +1235,7 @@ static bool __attribute__((noinline)) bank3_cmd_probe(void)
 	bank3_verdict = ras_mode ? BANK3_UNKNOWN : BANK3_NOT_800;
 	// (the menu has started again: the switch is off until this probe's
 	// verdict, and K after it; nothing is prepared)
-	bank3_wanted = bank3_next = false;
+	bank3_wanted = bank3_next = bank3_offer = false;
 	cart_d5xx[0x01] = ras_mode;
 	memset(&cart_d5xx[0x02], 0, 40);
 	if (!ras_mode)
@@ -1254,6 +1267,10 @@ static void __attribute__((noinline)) bank3_cmd_report(bool probed)
 		if (bank3_verdict == BANK3_FREE && BANK3_AUTO && !BANK3_DETECT_ONLY && !bank3_user_off && !bank3_rescanned()
 				&& bank3_delay_ok(ras_sample_delay))
 			bank3_wanted = true;
+		// Remember's bank 3 on: offered to the menu where K could switch it
+		// on (its self-test still to pass)
+		bank3_offer = bank3_keep && remember_on && bank3_verdict == BANK3_FREE && !BANK3_DETECT_ONLY
+			&& !bank3_rescanned() && bank3_delay_ok(ras_sample_delay) && !bank3_wanted;
 		bank3_text(text, &report, &high, &upper, bank3_verdict, bank3_wanted, right_slot_seen);
 	}
 	cart_d5xx[0x01] = bank3_verdict;
@@ -1261,7 +1278,18 @@ static void __attribute__((noinline)) bank3_cmd_report(bool probed)
 	strcpy((char*)&cart_d5xx[0x02], text);
 }
 
-// CART_CMD_BANK3 (key K). $D500 = 1: the key; 0: only asks; 2: the menu's
+// Remember's bank 3 switch: stored with Remember on, when it changes
+static void bank3_keep_set(bool on)
+{
+	if (bank3_keep == on)
+		return;
+	bank3_keep = on;
+	if (remember_on)
+		remember_store();
+}
+
+// CART_CMD_BANK3 (key K). $D500 = 1: the key; 0: only asks; 3: Remember's
+// bank 3 on, at the menu's start (as 1, but only to switch it on); 2: the menu's
 // self-test is done, its compares passed at $D510 (tested: the self-test's
 // loop ran just before this command). Before the switch goes on the cart
 // is the RAM at $8000-$9FFF for the menu to test (bank3_selftest_loop: the
@@ -1287,12 +1315,17 @@ static bool __attribute__((noinline)) bank3_cmd_switch(bool tested)
 		bank3_user_off = !bank3_wanted;
 		if (!bank3_wanted)
 			snprintf(text, sizeof text, "48K: no, self-test failed %u/16", tested ? cart_d5xx[0x10] : 0);
+		else
+			bank3_keep_set(true);
 	}
 	else if (what == 1 && bank3_wanted) {
 		bank3_wanted = false;
 		bank3_user_off = true;
+		bank3_keep_set(false);
 	}
-	else if (what == 1) {
+	// K (1), or Remember's bank 3 on at the menu's start (3: offered with
+	// REMEMBER_ANSWER_BANK3): first the self-test
+	else if (what == 1 || (what == 3 && bank3_keep && !bank3_wanted)) {
 		memset(bank3_mem, 0, BANK3_SIZE);
 		test = true;
 	}
@@ -2665,7 +2698,9 @@ void __not_in_flash_func(atari_cart_main)()
 				remember_store();
 			}
 			cart_d5xx[0x01] = (remember_on ? REMEMBER_ANSWER_ON : 0) | (basic_wanted ? REMEMBER_ANSWER_BASIC : 0) |
-				(autostart_pending ? REMEMBER_ANSWER_PENDING : 0) | (printer_on ? REMEMBER_ANSWER_PRINTER : 0);
+				(autostart_pending ? REMEMBER_ANSWER_PENDING : 0) | (printer_on ? REMEMBER_ANSWER_PRINTER : 0) |
+				(bank3_offer && remember_on && cart_d5xx[0x00] == 0 ? REMEMBER_ANSWER_BANK3 : 0);
+			bank3_offer = false;
 			cart_d5xx[0x02] = 0;
 			if (autostart_pending)
 				remember_title((char*)&cart_d5xx[0x02]);
