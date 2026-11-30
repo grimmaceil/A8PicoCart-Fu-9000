@@ -123,6 +123,7 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import formats  # noqa: E402
 import mkatrtest  # noqa: E402
 import resetbutton  # noqa: E402
 import run_altirra  # noqa: E402
@@ -1492,6 +1493,8 @@ def main():
             fails += bool(p)
     # the cart's reset button (resetbutton.py)
     fails += resetbutton.run_cases(MADS, a.rom, rom_labels(a.rom), oses, out, a.only)
+    # the image formats beyond ATR and XFD: ATX (formats.py)
+    fails += formats.run_cases(MADS, a.rom, oses, out, a.only)
     print('runs in', out)
     print('%d failure(s)' % fails)
     return 1 if fails else 0

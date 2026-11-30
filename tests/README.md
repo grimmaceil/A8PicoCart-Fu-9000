@@ -27,7 +27,24 @@ STATUS = $8F), sends deliver the bytes and then a sum equal to the
 firmware's `atr_sum6502()`; the table is version 2 (its 6-byte header and
 the trap's two operands the firmware patches, `pdrv` `CMP #1` and `pprn`
 `CMP #$40`; version 1, or an operand in the registers or the work area, is
-refused). Of `atr_dev.c` (`test_atr_dev.c`), the ATR mode's drive list and
+refused). Of `atx.c` (`test_atx.c`), ATX (VAPI) images: on the made-up
+protected disk `mkatx.py` writes (no program of anyone's: a single density
+disk whose track 5 has a sector twice, half a turn apart, and one with a
+CRC error, track 6 a sector that isn't there and one without data, track 7
+a weak, a long and a deleted sector), the parser, and the turning disk with
+the clock passed in, against times worked out by hand: a plain sector just
+missed and just caught, the seek, which copy of the duplicate comes when
+(back to back the two take turns), the four tries at a bad sector, two
+turns for a missing one, weak bytes new at every read, the status
+command's bytes after each, writes and format refused, files cut short or
+full of rubbish, and double and enhanced density. `atx_replay.c` then gives
+`atx.c` the reads the Altirra test program made of that disk through the
+model of the cart (`atx_altirra.trace`, written by `altirra/formats.py`:
+copy its `atxtest.trace` there when the model or the test program
+changes): the firmware must read the same copy of every sector with the
+same status, and answer no later than the model did. That ties the model
+the 6502 side is tested with to the firmware's own code. Of `atr_dev.c`
+(`test_atr_dev.c`), the ATR mode's drive list and
 printer: which device is which drive for 1-4 drives; the disk swap key
 (SELECT held at a D1: command after one without it rotates the list once;
 held longer, other keys, other devices' commands, AW_GO = 0 and a single
@@ -630,6 +647,39 @@ runs have the debugger on). `altirra/shotsheet.ps1` then puts each pair of
 screenshots side by side, 8 disks per sheet. A disk that stops from the
 plain drive too is the image or the game. Results:
 [../docs/atr-survey.md](../docs/atr-survey.md).
+
+**Image formats: `altirra/formats.py`** (its made-up cases run in
+`run_all.py`). ATX: the made-up protected disk (`mkatx.py`) with
+`altirra/atxtest.asm` in its boot sectors boots through the trap on OS
+rev. A, rev. B and the XL OS, and the program must get what a protected
+disk's loader asks for: `$90` with the data and the FDC status for the CRC
+error, the missing, the long and the deleted sector; the two copies of the
+duplicate taking turns over eight reads back to back; weak bytes that
+change; eight reads of one sector in 100 frames (a turn of the disk each);
+a write refused. The model (`a8pc400.atdevice.in`, `ATX`) serves the file
+as the firmware's `atx.c` does, with Altirra's cycle count for the clock.
+Two controls must fail, and do: the same ATX answered without the drive's
+timing (one copy of the duplicate eight times), and the disk as a plain
+ATR (no error status).
+
+With real images, which aren't in git:
+
+    python tests/altirra/formats.py --rom build/rom/A8PicoCart.rom --images DIR [--secs 90]
+
+Each `.atx` in DIR runs on an 800 (OS rev. B) and an 800XL three times:
+through the trap; in Altirra's own drive without the cartridge (`/diskemu:810
+/accuratedisk`: without the second switch Altirra answers as fast as it
+can, and a timing check fails there too); and through the trap without the
+timing. A pass: the trap run and the reference asked for the same sectors
+in the same order and got the same statuses, nothing went past the trap,
+the run didn't stop, and at most 2% of the RAM at $0700-$BFFF differs at
+the end. The run without timing is reported, not judged. Each trap run's
+reads are saved as `.trace` for `atx_replay` (above). 2026-11-29, the
+user's `Necromancer.atx`: 147 sector reads, one of them the CRC error,
+identical to Altirra's 810 on both machines; RAM 0.19% and 0.20% apart
+(the title's animation); the title on screen; without the timing the
+loader jams (a KIL at $09B6, its "copy" branch). Replayed through `atx.c`:
+all 147 the same.
 
 Altirra runs minimised, in portable mode with its own settings file, and is
 stopped if an error box appears. `build/rom/A8PicoCart.rom` and `.lab` come

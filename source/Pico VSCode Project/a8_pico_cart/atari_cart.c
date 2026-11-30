@@ -53,6 +53,7 @@
 #include "atr_sio.h"
 #include "atr_dev.h"
 #include "atr_tpl.h"
+#include "atx.h"
 #include "basic_rom.h"
 #include "menu_names.h"
 #include "remember.h"
@@ -291,10 +292,15 @@ char *get_filename_ext(char *filename) {
     return dot + 1;
 }
 
-// a disk image: ATR, or XFD (the same without the 16-byte header)
+// an ATX (VAPI) image: a protected disk with its sectors' places and status (atx.h)
+static int is_atx_file(const char *filename) {
+	return strcasecmp(get_filename_ext((char *)filename), "ATX") == 0;
+}
+
+// a disk image: ATR, XFD (the same without the 16-byte header), or ATX
 int is_disk_file(char *filename) {
 	char *ext = get_filename_ext(filename);
-	return strcasecmp(ext, "ATR") == 0 || strcasecmp(ext, "XFD") == 0;
+	return strcasecmp(ext, "ATR") == 0 || strcasecmp(ext, "XFD") == 0 || is_atx_file(filename);
 }
 
 // a video for the video player (tools/a8video)
@@ -651,6 +657,8 @@ typedef struct {
 	bool readOnly;	// the header's write-protect flag, or the file is read-only
 	int	filesize;
 	FIL fil;
+	bool is_atx;	// an ATX image: atx serves it, with the drive's timing
+	atx_t atx;
 } MountedATR;
 
 // D1: = mountedATRs[0] ... D4:; num_drives of them are mounted (MOUNT_ATR_400:
@@ -661,6 +669,16 @@ int num_drives = 0;	// of them mounted, 1-4
 
 FATFS FatFs;
 int doneFatFsInit = 0;
+
+static atx_cache_t atx_cache;	// the one ATX track in RAM, whichever drive read last
+
+// An ATX image's bytes (atx_read_fn; ctx: its MountedATR)
+static int atx_file_read(void *ctx, uint32_t off, void *buf, uint32_t n)
+{
+	MountedATR *m = ctx;
+	UINT br;
+	return f_lseek(&m->fil, off) != FR_OK || f_read(&m->fil, buf, n, &br) != FR_OK || br != n;
+}
 
 int mount_atr(int drive, const char *filename) {
 	// drive: 0 = D1: ... 3 = D4:
@@ -678,6 +696,9 @@ int mount_atr(int drive, const char *filename) {
 	if (f_stat(filename, &fno) != FR_OK)
 		return 2;
 	bool readOnly = fno.fattrib & AM_RDO;
+	mountedATR->is_atx = is_atx_file(filename);
+	if (mountedATR->is_atx)
+		readOnly = true;	// the cart doesn't write ATX images
 	if (f_open(&mountedATR->fil, filename, readOnly ? FA_READ : FA_READ|FA_WRITE) != FR_OK)
 		return 2;
 	UINT br;
@@ -685,7 +706,17 @@ int mount_atr(int drive, const char *filename) {
 	static uint8_t pad[ATR_PAD_SIZE];	// (not on the stack)
 	atr_geometry_t *g = &mountedATR->geom;
 	bool ok;
-	if (strcasecmp(get_filename_ext((char *)filename), "XFD") == 0)	// no header
+	if (mountedATR->is_atx) {
+		// the track records' places; the geometry by the density (for the
+		// drive list: the sectors themselves come from atx_command)
+		ok = atx_mount(&mountedATR->atx, &atx_cache, atx_file_read, mountedATR, f_size(&mountedATR->fil));
+		g->data_offset = 0;
+		g->sector_size = mountedATR->atx.sector_size;
+		g->num_sectors = ok ? atx_num_sectors(&mountedATR->atx) : 0;
+		g->boot_layout = ATR_BOOT_LOGICAL;
+		g->write_protected = true;
+	}
+	else if (strcasecmp(get_filename_ext((char *)filename), "XFD") == 0)	// no header
 		ok = atr_xfd_geometry(f_size(&mountedATR->fil), g);
 	else
 		ok = f_read(&mountedATR->fil, hdr, sizeof(hdr), &br) == FR_OK && br == sizeof(hdr) &&
@@ -1460,6 +1491,16 @@ static void show_status_in_menu(void)
 // (ctx: the disk's MountedATR)
 static int atr400_read_page(void *ctx, uint32_t sector, uint8_t page, uint8_t *buf)
 {
+	MountedATR *m = ctx;
+	if (m->is_atx) {
+		// (only the drive list's auto-flip reads an ATX this way: a
+		// sector's first good copy, no timing)
+		static uint8_t sec[256];
+		if (page > 1 || atx_plain_read(&m->atx, sector, sec))
+			return 2;
+		memcpy(buf, &sec[page * 128], 128);
+		return 0;
+	}
 	return read_atr_sector(ctx, sector, page, buf);
 }
 
@@ -1613,6 +1654,10 @@ void atr400_run(void)
 
 	while (1) {
 		uint32_t seq = atr_go_seq;
+		// an ATX's answer isn't due before the drive would have given it
+		// (hold_us: when the OS's SIO would have returned)
+		uint64_t now_us = time_us_64(), hold_us = 0;
+		bool err_data = false;	// a failed read whose data the Atari gets all the same
 		if (seq == done_seq) {
 			// nothing to do: sleep until core 1's SEV. With text waiting
 			// for the print file, watch the clock instead (no interrupt
@@ -1697,15 +1742,21 @@ void atr400_run(void)
 			int unit = num_drives > 0 ? atr_drives_unit(&drives, cfb[0]) : -1;
 			if (unit >= 0) {
 				atr_disk_t *disk = &disks[drives.image[unit]];
+				MountedATR *m = &mountedATRs[drives.image[unit]];
 				disk->unit = unit;	// (where the swap key has put it)
-				status = atr_sio_command(disk, cfb, atr_buf);
+				if (m->is_atx)
+					status = atx_command(&m->atx, unit, cfb, atr_buf, now_us, &hold_us, &err_data);
+				else
+					status = atr_sio_command(disk, cfb, atr_buf);
 			}
 			else if (printer_on && cfb[0] == SIO_DEVICE_PRINTER)
 				status = prn_command(cfb, (dstats & 0x80) ? dbyt : 0);
 			else
 				status = SIO_TIMEOUT;
-			if (status == SIO_OK && (dstats & 0x40)) {
+			if ((status == SIO_OK || err_data) && (dstats & 0x40)) {
 				// data from the drive: the 6502 fetches it, and checks its sum
+				// (an ATX's bad sector too: a drive sends the data after its
+				// 'E', and SIO stores it; the status stays the error)
 				routine = atr_tpl_read_for(dbyt);
 				sum = atr_sum6502(atr_buf, dbyt);
 			}
@@ -1714,6 +1765,10 @@ void atr400_run(void)
 		// the status (twice), and never while it's being written
 		atr_tpl_build(tpl, routine, dbuf, dbyt, sum, work);
 		done_seq = seq;
+		// the 6502 waits in the window meanwhile, as for any command; a
+		// newer command (after a RESET) ends the wait
+		while (time_us_64() < hold_us && atr_go_seq == seq)
+			;
 		__dmb();	// the buffer and the routine before the status
 		if (atr_go_seq == seq) {	// (else a newer command, after a RESET: answer that)
 			atr_win[AW_GO] = status;

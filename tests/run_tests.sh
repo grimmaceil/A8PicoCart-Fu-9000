@@ -27,6 +27,15 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_sio.c" "$FW/atr_sio.c
 # the drive list (the disk swap key), and the printer's records as text
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_dev.c" "$FW/atr_dev.c" "$FW/atr_sio.c" -o "$OUT/test_atr_dev"
 "$OUT/test_atr_dev"
+# ATX (VAPI) images: the parser and the turning disk, on a made-up protected
+# disk (tests/mkatx.py: duplicates, a missing sector, a CRC error, weak data)
+python3 "$HERE/mkatx.py" "$OUT/prot.atx"
+gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atx.c" "$FW/atx.c" -o "$OUT/test_atx"
+"$OUT/test_atx" "$OUT/prot.atx"
+# ... and the reads the test program made of that disk in Altirra, through the
+# model of the cart (tests/altirra/formats.py): atx.c must answer them alike
+gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/atx_replay.c" "$FW/atx.c" -o "$OUT/atx_replay"
+"$OUT/atx_replay" "$OUT/prot.atx" "$HERE/atx_altirra.trace"
 # the work area routines, run in a small 6502 from the real boot ROM (rom.h)
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_tpl.c" "$FW/atr_tpl.c" -o "$OUT/test_atr_tpl"
 "$OUT/test_atr_tpl"

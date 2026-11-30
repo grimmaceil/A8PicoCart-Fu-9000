@@ -162,6 +162,28 @@
 //     which the other image has a byte that isn't. D1:'s status and PERCOM
 //     read commands are passed over in all three; a flip or a swap by the
 //     key starts from nothing.
+//   - an ATX image (ATX = @ATX@; the firmware's atx.c, single and enhanced
+//     density; the model's one drive only): disk.atr is then the ATX file
+//     itself, and atx.tab (run_altirra.py makes it from the file) has its
+//     tracks' sector lists: 40 tracks of 32 slots of 16 bytes: the sector's
+//     number (0: no more), its status, its weak offset + 1 (0: none), a 0,
+//     its header's place on the track in machine cycles after the index
+//     (4 bytes), its data's offset in the file (4 bytes), 4 unused. A read
+//     takes the drive's time: the command (@ACMD@ cycles), the seek (@ASTEP@ a
+//     track and @ASETTLE@), the wait for the next header with the sector's
+//     number as the disk turns (once in @AREV@ cycles; its angle is
+//     Altirra's cycle count), the sector (@ASEC@), up to four tries while
+//     the status isn't 0 (two turns for a sector that isn't there), then
+//     the answer and the data frame (@AXFER@): AW_GO reads 0 until then
+//     (busy). A read that ends with a status other than 0 is answered $90
+//     with TplRead: the data comes all the same. Weak bytes are new at
+//     every read. The status command: byte 0 = $18, + 4 after a failed
+//     command, byte 1 = the last read's FDC status inverted. Writes and
+//     format: $90. PERCOM and anything else: $8B. With ATXTIME = @ATXTIME@ = 0
+//     (a control: a drive without the timing) AW_GO is busy for @BUSY@
+//     cycles as for an ATR, whatever the read. Reports: A8PC_ATXT, the
+//     cycle count when a read came, then A8PC_ATXR, its sector * 65536 +
+//     the slot read last * 256 + the FDC status (slot 99: none)
 //   - $40 (P:; the firmware's atr_prn_command, atr_prn_text): 'W' takes a
 //     record of DBYT bytes and keeps its text: the bytes up to the EOL ($9B),
 //     the EOL as CR LF and nothing after it; the others without bit 7
@@ -217,7 +239,8 @@ Segment rerrtxt: { size: 32, init_pattern: [ $52, $65, $6D, $65, $6D, $62, $65, 
 Segment game: { size: 8192, source: "game.rom" };	// the cartridge (remembered, or CART: running from power-on)
 Segment xex: { size: @XEXSIZE@, source: "xex.bin" };	// the XEX file behind its length, as the firmware's cart_ram has it (remembered, or XEX: the menu's file)
 Segment sled: { size: 8192 };				// the reset sled (sled_build)
-Segment disk: { size: @DISKSIZE@, source: "disk.atr", source_offset: 16 };
+Segment disk: { size: @DISKSIZE@, source: "disk.atr", source_offset: @DISKOFF@ };
+Segment atxtab: { size: 20480, source: "atx.tab" };
 Segment disk2: { size: @DISKSIZE2@, source: "disk2.atr", source_offset: 16 };
 
 int menu;
@@ -286,6 +309,16 @@ int moved;	// the data port was used since AW_GO or AW_REWIND
 int rpass;	// passes over the data since AW_GO, less one
 int retries;	// read again
 int resends;	// write data asked for again
+int ahead;	// an ATX's drive: the track its head is on,
+int afdc;	// the FDC's status after the last read,
+int afail;	// the last command failed
+int aerr;	// the command failed and has data for the Atari all the same
+int arnd;	// (weak bytes)
+int atrk;	// the read's track and sector number,
+int anum;
+int at;		// its time so far (cycles),
+int aslot;	// and the slot of the header that comes next (99: none), await cycles on
+int await;
 int sledon;	// the reset sled is served (after the reset button)
 Thread presser;	// the reset button's sequence (press)
 int phase;	// the reset button, for the harness ($D7FE): 0 not pressed, 1 down, 2 the sled is served, 3 the menu (no sled), 4 the menu after the sled
@@ -510,6 +543,11 @@ function void atr_mode() {
 	moved = 0;
 	rpass = 0;
 	rot = first;
+	ahead = 0;
+	afdc = 0;
+	afail = 0;
+	aerr = 0;
+	arnd = 12345;
 	lastsel = @SELSTART@;
 	flip_reset();
 	Debug.log_int("A8PC_ATRMODE ", ndrives);
@@ -605,11 +643,124 @@ function void printer_command() {
 		status = $8B;
 }
 
+// ATX: the header with number anum on track atrk that comes under the head
+// next from time at
+function void atx_next() {
+	int i;
+	int e;
+	int here;
+	int p;
+	int w;
+	here = at - (at / @AREV@) * @AREV@;
+	if (here < 0)
+		here = here + @AREV@;
+	aslot = 99;
+	i = 0;
+	while (i < 32) {
+		e = atrk * 512 + i * 16;
+		if (atxtab.read_byte(e) == anum && (atxtab.read_byte(e + 1) & $10) == 0) {
+			p = atxtab.read_byte(e + 4) + 256 * atxtab.read_byte(e + 5) + 65536 * atxtab.read_byte(e + 6);
+			if (p >= here)
+				w = p - here;
+			else
+				w = p + @AREV@ - here;
+			if (aslot == 99 || w < await) {
+				aslot = i;
+				await = w;
+			}
+		}
+		i = i + 1;
+	}
+}
+
+// ATX: a read of sector sec, as the firmware's atx.c (read_sector)
+function void atx_read() {
+	int tries;
+	int e;
+	int i;
+	int o;
+	int w;
+	atrk = (sec - 1) / @ASPT@;
+	anum = sec - atrk * @ASPT@;
+	at = $timestamp + @ACMD@;
+	if (atrk > ahead)
+		at = at + (atrk - ahead) * @ASTEP@ + @ASETTLE@;
+	if (atrk < ahead)
+		at = at + (ahead - atrk) * @ASTEP@ + @ASETTLE@;
+	ahead = atrk;
+	afdc = $10;
+	tries = 0;
+	while (tries < 4) {
+		atx_next();
+		if (aslot == 99) {
+			afdc = $10;
+			at = at + 2 * @AREV@;
+		} else {
+			e = atrk * 512 + aslot * 16;
+			at = at + await + @ASEC@;
+			o = atxtab.read_byte(e + 8) + 256 * atxtab.read_byte(e + 9) + 65536 * atxtab.read_byte(e + 10);
+			buf.copy(0, disk, o, 128);
+			w = atxtab.read_byte(e + 2);
+			if (w) {
+				i = w - 1;
+				while (i < 128) {
+					arnd = arnd * 75 + 74 + ($timestamp & 7);
+					arnd = arnd - (arnd / 65537) * 65537;
+					buf.write_byte(i, arnd & $FF);
+					i = i + 1;
+				}
+			}
+			afdc = atxtab.read_byte(e + 1) & $3E;
+			if (afdc == 0)
+				tries = 4;
+		}
+		tries = tries + 1;
+	}
+	Debug.log_int("A8PC_ATXT ", $timestamp);
+	Debug.log_int("A8PC_ATXR ", sec * 65536 + aslot * 256 + afdc);
+	afail = 0;
+	status = 1;
+	if (afdc) {
+		afail = 1;
+		aerr = 1;
+		status = $90;
+	}
+	if (@ATXTIME@)
+		busy = at + @AXFER@ - $timestamp;
+}
+
+function void atx_command() {
+	int cmd;
+	cmd = win.read_byte($EE);
+	if (cmd == $52) {
+		if (sec < 1 || sec > @NSEC@) {
+			status = $8B;
+			return;
+		}
+		atx_read();
+	} else if (cmd == $50 || cmd == $57 || cmd == $21 || cmd == $22) {
+		if ((cmd == $50 || cmd == $57) && (sec < 1 || sec > @NSEC@)) {
+			status = $8B;
+			return;
+		}
+		afail = 1;
+		status = $90;
+	} else if (cmd == $53) {
+		buf.write_byte(0, $18 + 4 * afail + @STAT0@);
+		buf.write_byte(1, $FF - afdc);
+		buf.write_byte(2, $E0);
+		buf.write_byte(3, 0);
+		status = 1;
+	} else
+		status = $8B;
+}
+
 function void do_command() {
 	int cmd;
 	cmd = win.read_byte($EE);
 	sec = win.read_byte($F6) + 256 * win.read_byte($F7);
 	busy = @BUSY@;
+	aerr = 0;
 	if (dev == $40 && prn) {
 		printer_command();
 		return;
@@ -619,6 +770,10 @@ function void do_command() {
 		return;
 	}
 	img = (dev - $31) ^ rot;	// (one drive: the image it started with)
+	if (@ATX@) {
+		atx_command();
+		return;
+	}
 	select_image();
 	if (cmd == $52) {
 		if (sec < 1 || sec > nsec) {
@@ -738,7 +893,7 @@ function void put_routine() {
 function void run_command() {
 	do_command();
 	tpl = 0;
-	if (status == 1 && (dstats & $40)) {
+	if ((status == 1 || aerr) && (dstats & $40)) {
 		calc_sum();
 		tpl = 1;
 		if (@CORRUPT@ && dev == $31 && win.read_byte($EE) == $52 && sec == @CSEC@)
