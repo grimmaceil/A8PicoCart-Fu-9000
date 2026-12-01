@@ -756,8 +756,7 @@ typedef struct {
 	atr_geometry_t geom;
 	FIL fil;		// (its size is the image file's: f_size)
 	bool readOnly;	// the header's write-protect flag, or the file is read-only
-	bool is_atx;	// an ATX image: atx serves it, with the drive's timing
-	atx_t atx;
+	bool is_atx;	// an ATX image: atx serves it, with the drive's timing (its state: mounted_atx)
 } MountedATR;
 
 // The drive list's disks, mountedATRs[0] first: num_drives of them are
@@ -771,7 +770,24 @@ int num_drives = 0;	// of them mounted, 1-10 (0: X=Boot)
 FATFS FatFs;
 int doneFatFsInit = 0;
 
-static atx_cache_t atx_cache;	// the one ATX track in RAM, whichever drive read last
+/*
+ ATX images' state is in cart_ram, not in RAM of its own (RAM is short, and
+ most disks aren't ATX): for each of the ten disks an atx_t (184 bytes: its
+ 40 tracks' places in the file), the one track kept in memory (atx_cache,
+ whichever drive read last) and a sector for atx_plain_read. From 64K up:
+ above the menu's directory list, which a failed mount must leave whole,
+ and below bank 3's RAM. The menu uses that part only before a mount (the
+ RAM probe's log at its start, the text reader while a file is open), and
+ ATR mode uses nothing there.
+*/
+#define ATX_AT			0x10000
+#define mounted_atx(m)	(&((atx_t *)(void *)&cart_ram[ATX_AT])[(m) - mountedATRs])
+#define ATX_CACHE_AT	(ATX_AT + ATR_MAX_DISKS * sizeof(atx_t))
+#define atx_cache		(*(atx_cache_t *)(void *)&cart_ram[ATX_CACHE_AT])
+#define ATX_SEC_AT		(ATX_CACHE_AT + sizeof(atx_cache_t))
+#define atx_sec			(&cart_ram[ATX_SEC_AT])	// 256 bytes
+_Static_assert(ATX_AT % 4 == 0 && sizeof(atx_t) % 4 == 0 && sizeof(DIR_ENTRY) * 256 <= ATX_AT,
+	"ATX state: aligned, above the menu's directory list");
 
 // An ATX image's bytes (atx_read_fn; ctx: its MountedATR)
 static int atx_file_read(void *ctx, uint32_t off, void *buf, uint32_t n)
@@ -813,10 +829,11 @@ int mount_atr(int drive, const char *filename) {
 	if (mountedATR->is_atx) {
 		// the track records' places; the geometry by the density (for the
 		// drive list: the sectors themselves come from atx_command)
-		ok = atx_mount(&mountedATR->atx, &atx_cache, atx_file_read, mountedATR, f_size(&mountedATR->fil));
+		atx_t *atx = mounted_atx(mountedATR);
+		ok = atx_mount(atx, &atx_cache, atx_file_read, mountedATR, f_size(&mountedATR->fil));
 		g->data_offset = 0;
-		g->sector_size = mountedATR->atx.sector_size;
-		g->num_sectors = ok ? atx_num_sectors(&mountedATR->atx) : 0;
+		g->sector_size = atx->sector_size;
+		g->num_sectors = ok ? atx_num_sectors(atx) : 0;
 		g->boot_layout = ATR_BOOT_LOGICAL;
 		g->write_protected = true;
 	}
@@ -953,6 +970,7 @@ static int mount_drives(const drive_list_t *list, const char *single, int *faile
 {
 	int n = list->count ? list->count : 1;
 	unmount_drives();
+	atx_cache.owner = NULL;	// (no track yet: cart_ram there may hold anything)
 	for (int i = 0; i < n; i++) {
 		int ret = mount_atr(i, list->count ? list->path[i] : single);
 		if (ret) {
@@ -1943,8 +1961,8 @@ static int atr400_read_page(void *ctx, uint32_t sector, uint8_t page, uint8_t *b
 	if (m->is_atx) {
 		// (only the drive list's auto-flip reads an ATX this way: a
 		// sector's first good copy, no timing)
-		static uint8_t sec[256];
-		if (page > 1 || atx_plain_read(&m->atx, sector, sec))
+		uint8_t *sec = atx_sec;
+		if (page > 1 || atx_plain_read(mounted_atx(m), sector, sec))
 			return 2;
 		memcpy(buf, &sec[page * 128], 128);
 		return 0;
@@ -2301,7 +2319,7 @@ void atr400_run(void)
 				MountedATR *m = &mountedATRs[drives.image[unit]];
 				disk->unit = unit;	// (where the swap key has put it)
 				if (m->is_atx)
-					status = atx_command(&m->atx, unit, cfb, atr_buf, now_us, &hold_us, &err_data);
+					status = atx_command(mounted_atx(m), unit, cfb, atr_buf, now_us, &hold_us, &err_data);
 				else
 					status = atr_sio_command(disk, cfb, atr_buf);
 			}
