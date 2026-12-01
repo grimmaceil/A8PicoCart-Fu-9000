@@ -25,7 +25,9 @@ The project has grown; this file pins down where it is going.
    ... all carts read from flash in a tight loop ... One path. Simple.").
    Every cart, every read, straight from flash in one tight loop (assembly
    if needed). No 128K cart buffer, no second path: the flash is fast
-   enough or it isn't. Bank 3 RAM comes from the Pico's RAM (it is RAM).
+   enough or it isn't. **Bank 3 RAM is served by the same loop** (the
+   user: "the two share address space and delicate timing"), from the
+   Pico's RAM.
 3. **The two cores split by job:** core 1 serves the bus (ROM, RAM, the
    trap's window) and nothing else; core 0 does bank loads, SIO and disk
    files, USB, the menu's commands.
@@ -55,10 +57,17 @@ The project has grown; this file pins down where it is going.
   changes which pieces the loop reads, at once.
 - **Worst case:** every read must be in time when it is a cold read at any
   address right after a bank switch.
-- **Bank 3** shares the same 16K of address space: an 8K cart at $A000
-  with 8K of bank 3 RAM at $8000, or a 16K cart and no bank 3. Its 16K is
-  the Pico RAM the cart side still needs.
-- **It works or it doesn't:** the timing test runs this loop on both
+- **Bank 3 in the same loop.** Cart ROM and bank 3 RAM share $8000-$BFFF
+  and one timing budget, so one loop serves both: each 8K half of that
+  space is either cart ROM (read from flash) or bank 3 RAM (read and
+  written in the Pico's RAM), set at launch: an 8K cart at $A000 with 8K
+  of bank 3 RAM at $8000, a 16K cart and no bank 3, or no cart and all
+  16K RAM (disks, XEX, X=Boot). The same loop answers $D5xx (a cart's bank
+  register, the disk trap's window). Today's separate loops for bank 3
+  (`emulate_bank3`, `emulate_atr400_b3`) and for each cart type fold into
+  it. Bank 3's 16K is the Pico RAM the bus side still needs.
+- **It works or it doesn't:** the timing test runs this loop (flash reads,
+  RAM reads and writes, $D5xx) on both
   machines. If flash is too slow on one, the work stops there and the
   numbers decide what next; no second path is built in advance. The way
   back meanwhile is the previous release in `firmware/`.
