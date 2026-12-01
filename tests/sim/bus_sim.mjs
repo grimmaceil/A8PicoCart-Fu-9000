@@ -85,6 +85,17 @@ mcu.core.PC = 0x10000000;
 const resetOpt = (opts.find((x) => x.startsWith('reset=')) || 'reset=run').slice(6);
 mcu.peripherals[0x40064].readUint32 = (offset) => (offset === 8 ? (resetOpt === 'run' ? 0x10000 : 0x100) : 0);
 if (resetOpt === 'wd') mcu.peripherals[0x40058].reason = 1;
+// diag=fault|hang (with reset=wd): the watchdog reboot came from the
+// firmware's own diagnosis (diag_reboot, cmd_watch), which it left in the
+// watchdog's scratch registers: the menu's re-sent command gets it as its
+// error instead of running
+const diagOpt = (opts.find((x) => x.startsWith('diag=')) || '').slice(5);
+if (diagOpt) {
+	const wd = mcu.peripherals[0x40058];
+	wd.scratchData[0] = (0xa8d1a000 | (diagOpt === 'fault' ? 1 : 2)) >>> 0;
+	wd.scratchData[1] = 0x10001234;
+	wd.scratchData[2] = 17;
+}
 // prnkeep=on|off|bad: the printer switch as kept in RAM (remember.h,
 // printer_keep_t) before the firmware starts, as the firmware that ran
 // before this reset would have left it; bad: its magic and a value that is
@@ -121,6 +132,10 @@ const symbolAt = (name) => {
 	if (!m) throw new Error(`symbol ${name} not in ${mapPath}`);
 	return parseInt(m[1], 16);
 };
+
+// rightslot: RD4 (the cart reads it once at its start, as an input) is high
+const rightSlot = opts.includes('rightslot');
+mcu.gpio[RD4].setInputValue(rightSlot);
 
 // ---- the menu ROM, for expected cartridge read data ----
 // rom=<rom.h>: the firmware's own menu ROM, when it isn't this tree's (upstream)
@@ -320,7 +335,82 @@ if (engineOpt) {
 			}
 			return null;
 		});
+	} else if (name === 'emulate_bank3' || name === 'emulate_atr400_b3') {
+		// Bank 3 RAM served (bank3_engines.h; 400/800 only): emulate_bank3:MODE (0
+		// nothing else, 1 the XEX feed) and emulate_atr400_b3. The cart is the RAM at
+		// $8000-$BFFF. Its 16K is in cart_ram at 104K, so it starts as PAT there.
+		// Reads must give the model's byte, writes must be latched (the RAM is
+		// compared with the model at the end, all 16K), a write cycle is never
+		// driven (nodrive: checked at all three points of the cycle), and RD4 and
+		// RD5 are high throughout. Read-modify-write (three cycles in a row), a
+		// write read straight back, and runs of reads as ANTIC makes them are in
+		// the mix. With the menu's ROM shown (ATR mode) $A000-$BFFF is the ROM:
+		// reads give it, writes change nothing and aren't driven.
+		const B3 = 104 * 1024, b3 = Array.from({ length: 16384 }, (_, i) => PAT(B3 + i));
+		const act = (fn) => add({ addr: 0x0600, region: 'ram', rw: 1, action: fn });
+		const rdHigh = () => act(() => ([RD4, RD5].every((g) => mcu.gpio[g].outputEnable && mcu.gpio[g].outputValue) ? null : 'RD4 and RD5 must be driven high while the cart is bank 3'));
+		// emulate_bank3:2 and :3: under a cartridge (its image is cart_ram's start,
+		// PAT): an 8K one, ROM at $A000 always; Williams, whose $D50x accesses
+		// (read or write, never driven) pick the 8K bank or, with bit 3, switch
+		// the cartridge off: the RAM's upper half then, with what it held
+		const atr = name === 'emulate_atr400_b3', xex = !atr && engine.arg === 1, cart8k = !atr && engine.arg === 2, williams = !atr && engine.arg === 3;
+		let show = atr || cart8k || williams, bank = 0, wbank = 0;
+		// (ATR mode with the 400/800's BASIC image, as load_basic_rom leaves it in
+		// cart_ram's last 8K: AW_SHOW = 2 shows it at $A000-$BFFF instead of the
+		// menu's ROM: basicShown)
+		let basicShown = false;
+		const BASIC_AT = 131072 - 8192;
+		const romByte = (o) => (atr ? (basicShown ? PAT(BASIC_AT + o) : rom[o]) : PAT(wbank * 8192 + o));
+		const isRom = (off) => show && off >= 0x2000;
+		const b3r = (off) => add({ addr: 0x8000 | off, region: off < 0x2000 ? 's4' : 's5', rw: 1, expect: isRom(off) ? romByte(off - 0x2000) : b3[off], what: `${isRom(off) ? 'ROM' : 'RAM'} read $${(0x8000 | off).toString(16)}` });
+		const b3w = (off, d) => { add({ addr: 0x8000 | off, region: off < 0x2000 ? 's4' : 's5', rw: 0, data: d, nodrive: true }); if (!isRom(off)) b3[off] = d; };
+		// (not the 22 bytes of the menu's ROM the firmware writes its banner over)
+		const where = () => { const w = rnd() % 4 ? rnd() & 0x3fff : [0x0000, 0x1fff, 0x2000, 0x3fff, 0x3c40, 0x1c20][rnd() % 6]; return w >= 0x2000 + BANNER_GAP[0] && w < 0x2000 + BANNER_GAP[1] ? 0x2000 + BANNER_GAP[1] : w; };
+		rdHigh();
+		for (let i = 0; i < 1500; i++) {
+			const r = rnd() % 20, off = where(), d = rnd() & 0xff;
+			if (r < 5) b3r(off);
+			else if (r < 9) b3w(off, d);
+			else if (r < 11) { b3r(off); b3w(off, isRom(off) ? d : b3[off]); b3w(off, d); }	// INC, ASL...: read, the old byte, the new one
+			else if (r < 12) { for (let j = 0; j < 8; j++) b3r((off + j) & 0x3fff); }
+			else if (r < 13) { b3w(off, d); b3r(off); }
+			else if (r < 15) ram(r === 13 ? 'w' : 'r', 0x0600 + (off & 0xff));
+			else if (r < 16) rdHigh();
+			else if (xex) {
+				// the loader's feed: the bank registers, and the file's page in $D5xx
+				if (r < 18) { const a = rnd() & 0xff, at = 256 * (bank & 0x1ff) + a; cctlR(a, at >= B3 && at < B3 + 16384 ? b3[at - B3] : PAT(at)); }
+				// (the loader, in RAM at $0700, writes them: its next cycle isn't the cart's)
+				else { const a = rnd() & 1, v = rnd() & 0xff; cctlW(a, v); bank = a ? (bank & 0xff) | (v << 8) : (bank & 0xff00) | v; ram('r', 0x0700); }
+			} else if (atr) {
+				// the trap's window is still served; AW_SHOW shows and hides the ROM
+				// The trap runs in the window, so the cycle after one of its writes
+				// is the cart's again: a register written and read straight back,
+				// AW_GO (busy at once), then the RAM
+				if (r < 17) { const a = rnd() % 0xe8; cctlR(a, WIN(a)); }
+				else if (r < 18) { const a = 0xe8 + (rnd() & 15); cctlW(a, d); cctlR(a, d); cctlW(a, d ^ 0xff); b3r(off); }
+				else if (r < 19) { cctlW(0xf9, 0x87); cctlR(0xf9, 0); b3r(off); }
+				else { const v = rnd() % 3; cctlW(0xfa, v); show = v !== 0; basicShown = v === 2; ram('r', 0x0601); rdHigh(); }
+			} else if (williams) {
+				const a = rnd() & (r < 18 ? 0x0f : 0xff);
+				add({ addr: 0xd500 | a, region: 'cctl', rw: rnd() & 1, data: d, nodrive: true });
+				if ((a & 0xf0) === 0) { wbank = a & 7; show = !(a & 8); }
+			} else {
+				// nothing but the RAM: $D5xx isn't the cart's
+				if (r < 18) add({ addr: 0xd500 | (rnd() & 0xff), region: 'cctl', rw: 1, nodrive: true });
+				else add({ addr: 0xd500 | (rnd() & 0xff), region: 'cctl', rw: 0, data: d, nodrive: true });
+			}
+		}
+		for (let i = 0; i < 4; i++) ram('r', 0x0600 + i);
+		act(() => {
+			const base = symbolAt('cart_ram') - 0x20000000 + B3;
+			for (let i = 0; i < 16384; i++) if (mcu.sram[base + i] !== b3[i]) return `bank 3 RAM at $${(0x8000 + i).toString(16)} is $${mcu.sram[base + i].toString(16)}, the 6502 wrote $${b3[i].toString(16)}`;
+			return null;
+		});
 	} else throw new Error(`no model for ${name}`);
+	// cardreads: then reads at $8000-$9FFF that a RAM card answers (a 48K
+	// machine): a loop that drives them fails the run. The control for the
+	// "never drive where a RAM card answers" check
+	if (opts.includes('cardreads')) for (let i = 0; i < 8; i++) { ram('r', 0x0600 + i); add({ addr: 0x8000 | (rnd() & 0x1fff), region: 's4', rw: 1, bus: rnd() & 0xff }); }
 }
 
 /*
@@ -568,13 +658,13 @@ const crc32 = (bytes) => {
 	return ~c >>> 0;
 };
 // the record, as remember.h has it
-const rRecord = ({ on = true, basic = false, printer = true, kind = 0, item = '', drives = [] }, seq) => {
+const rRecord = ({ on = true, basic = false, printer = true, bank3 = false, kind = 0, item = '', drives = [] }, seq) => {
 	const r = new Uint8Array(R_PROGRAM).fill(0xff);
 	r.fill(0, 0, R_SIZE);
 	const v = new DataView(r.buffer);
 	r.set([...'A8RM'].map((c) => c.charCodeAt(0)), 0);
 	v.setUint16(4, 1, true); v.setUint16(6, R_SIZE, true); v.setUint32(8, seq, true);
-	r[12] = (on ? 1 : 0) | (basic ? 2 : 0) | (printer ? 0 : 4); r[13] = kind; r[14] = drives.length;	// (bit 2: the printer is OFF)
+	r[12] = (on ? 1 : 0) | (basic ? 2 : 0) | (printer ? 0 : 4) | (bank3 ? 8 : 0); r[13] = kind; r[14] = drives.length;	// (bit 2: the printer is OFF; bit 3 bank 3 on)
 	r.set([...item].map((c) => c.charCodeAt(0)), 16);
 	drives.forEach((d, i) => r.set([...d].map((c) => c.charCodeAt(0)), 272 + 256 * i));
 	v.setUint32(1296, crc32(r.subarray(0, 1296)), true);
@@ -583,9 +673,13 @@ const rRecord = ({ on = true, basic = false, printer = true, kind = 0, item = ''
 const rParse = (r) => {
 	const v = new DataView(r.buffer, r.byteOffset), str = (at) => { let t = ''; for (let k = at; r[k]; k++) t += String.fromCharCode(r[k]); return t; };
 	if (String.fromCharCode(...r.subarray(0, 4)) !== 'A8RM' || v.getUint32(1296, true) !== crc32(r.subarray(0, 1296))) return null;
-	return { seq: v.getUint32(8, true), on: !!(r[12] & 1), basic: !!(r[12] & 2), printer: !(r[12] & 4), kind: r[13], item: str(16), drives: Array.from({ length: r[14] }, (_, i) => str(272 + 256 * i)) };
+	return { seq: v.getUint32(8, true), on: !!(r[12] & 1), basic: !!(r[12] & 2), printer: !(r[12] & 4), bank3: !!(r[12] & 8), kind: r[13], item: str(16), drives: Array.from({ length: r[14] }, (_, i) => str(272 + 256 * i)) };
 };
 const K_NOTHING = 0, K_NO_CART = 1, K_CART = 2, K_XEX = 3, K_DISKS = 4;
+// b3rem=on|off|k (b3launch, below): Remember's record, in place before the
+// cart starts: on, the XEX to start, bank 3 on (on) or off (off, k)
+const b3remOpt = opts.find((x) => x.startsWith('b3rem='));
+if (b3remOpt && !engine) mcu.flash.set(rRecord({ on: true, bank3: b3remOpt === 'b3rem=on', kind: K_XEX, item: '/GAMMA.XEX' }, 1), R_BASE);
 if (rOpt && !engine) {
 	const name = rOpt.slice(6);
 	const place = (n, state, seq, cut = R_PROGRAM) => mcu.flash.set(rRecord(state, seq).subarray(0, cut), R_BASE + n * R_SECTOR);
@@ -629,7 +723,7 @@ if (rOpt && !engine) {
 		if (sector === undefined) return null;
 		const [n, bytes] = rWrites[count - 1], got = rParse(bytes);
 		if (n !== sector) return `${what}: sector ${n} written, want ${sector}`;
-		const want = { seq: count, on: true, basic: false, printer: true, kind: K_NOTHING, item: '', drives: [], ...state };
+		const want = { seq: count, on: true, basic: false, printer: true, bank3: false, kind: K_NOTHING, item: '', drives: [], ...state };
 		if (!got || !same(got, want)) return `${what}: wrote ${JSON.stringify(got)}, want ${JSON.stringify(want)}`;
 		for (let k = R_SIZE; k < R_PROGRAM; k++) if (bytes[k] !== 0xff) return `${what}: byte ${k} after the record isn't $FF`;
 		// ... and that is what the firmware now finds in flash
@@ -1181,8 +1275,11 @@ for (let a = 0x01; a <= 0x20; a++) {
 }
 for (const [a, v] of written) add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect: v, what: `read back $d5${a.toString(16).padStart(2, '0')}` });
 // 4. command handshake: write $D5DF (CART_CMD_ROOT_DIR), poll $D500 until $11
-add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0x04 });
-for (let i = 0; i < 4000; i++) add({ addr: 0xd500, region: 'cctl', rw: 1, poll: 0x11 });
+// (not with diag=: the menu's first command after the reboot is diagcmd's)
+if (!diagOpt) {
+	add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0x04 });
+	for (let i = 0; i < 4000; i++) add({ addr: 0xd500, region: 'cctl', rw: 1, poll: 0x11 });
+}
 // 5. and the menu ROM still reads correctly afterwards
 for (let i = 0; i < 32; i++) cartRead(rnd() & 0x1fff);
 // scan: the menu's bus timing scan (CART_CMD_BUS_SCAN, then ScanLoop in RAM):
@@ -1246,6 +1343,291 @@ if (opts.includes('scan')) {
 	}
 	for (let i = 0; i < 32; i++) cartRead(rnd() & 0x1fff);
 }
+// ramprobe=48|48v|32|24|16|rom: the menu's RAM probe (do_ram_probe; bank3.h)
+// on a machine with that much RAM (rom: 32K and a cartridge in the 800's
+// right slot, a ROM at $8000-$9FFF): CART_CMD_RAM_PROBE, then at four
+// addresses of $8000, $6000 and $4000 a read, four patterns written and
+// compared and the old byte written back, as the 6502 does it: each access
+// after an opcode and an operand from the menu's ROM and two zero page
+// reads, and each write after the read of the same address that STA (zp),Y
+// makes (so 60 cycles in bank 3). Then bank 3 again with RD4 held high (a
+// write of 1 to $D51E, 0 after it: the pin is checked), where a RAM card is
+// switched off; then the passes, the open bus reads and RAMSIZ at $D510 and
+// CART_CMD_RAM_REPORT. The cart must give the verdict and the diagnostics'
+// line for that machine, and it must never drive a cycle in bank 3: with
+// 48K the RAM card answers those reads (bus:, checked at all three points of
+// the cycle). The card's byte is on the cart's pins in its reads with 48v
+// (an 800's data buffer passing it on) and isn't with 48; the right slot's
+// ROM always is; an address nothing answers shows its high byte, the last
+// byte on the bus. nodummy: the probe without the reads before its writes
+// (40 cycles: not a 6502's; a control, the verdict must be "odd"). On an
+// XL/XE bus there is no probe, only the line.
+const probeOpt = (opts.find((x) => x.startsWith('ramprobe=')) || '').slice(9);
+if (probeOpt) {
+	// RAM at $4000, $6000, $8000; the card's reads on the cart's pins; RAMSIZ;
+	// the verdict (bank3_verdict_t); the line; a ROM at $8000
+	const MACHINES = { 48: [1, 1, 1, 0, 0xa0, 2, 'RAM 16+16+16 SA0 card d0 W16+16 r0'], '48v': [1, 1, 1, 1, 0xa0, 2, 'RAM 16+16+16 SA0 card d0 W16+16 r0'],
+		32: [1, 1, 0, 0, 0x80, 1, 'RAM 16+16+0 S80 free d0 W16+16 r0'], 24: [1, 0, 0, 0, 0x60, 4, 'RAM 16+8+0 S60 odd d0 W16+16 r0'],
+		16: [0, 0, 0, 0, 0x40, 3, 'RAM 16+0+0 S40 16K d0 W16+16 r0'], rom: [1, 1, 0, 0, 0x80, 1, 'RAM 16+16+0 S80 free d0 W16+16 r0', 1] };
+	if (!MACHINES[probeOpt]) throw new Error(`no ramprobe=${probeOpt}`);
+	// rightslot: RD4 is held high from outside (a cartridge in the 800's right
+	// slot ties it to +5V): the cart reads it at its start, before driving it.
+	// What would be "free" is then "right", K is refused, and r1 is in the line
+	if (rightSlot) for (const k in MACHINES) { MACHINES[k][6] = MACHINES[k][6].replace(' r0', ' r1').replace(' free ', ' right '); if (MACHINES[k][5] === 1) MACHINES[k][5] = 6; }
+	// b3auto: the firmware's BANK3_AUTO is on: the switch is on by itself on a
+	// 32K machine, the RAM line says "b3:ON", and K switches it off
+	const b3auto = opts.includes('b3auto');
+	if (b3auto) MACHINES[32][6] = MACHINES[32][6].replace('free', 'ON');
+	const nodummy = opts.includes('nodummy');
+	if (nodummy) MACHINES[32] = [1, 1, 0, 0, 0x80, 4, 'RAM 16+16+0 S80 odd d0 W16+16! r0'];
+	// want=: a control, the answer of another machine expected (it must fail)
+	const M = MACHINES[probeOpt], E = MACHINES[(opts.find((x) => x.startsWith('want=')) || '').slice(5) || probeOpt];
+	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
+	// (a line that ends in " E": the count after it, the writes that were right
+	// at the sample point already, depends on this run's timing: not checked)
+	const text = (str) => { [...str].forEach((ch, i) => rd(2 + i, ch.charCodeAt(0), `RAM line[${i}]`)); rd(2 + str.length, 0, 'RAM line ends'); };
+	const pin = (g, want, what) => add({ addr: 0x0600, region: 'ram', rw: 1, action: () => (!!mcu.gpio[g].outputValue === want ? null : what) });
+	command(0x31, 4000);
+	rd(0x01, mode === 'xl' ? 0 : 1, 'RAM_PROBE: probe wanted (400/800 only)');
+	if (mode === 'xl') text('RAM: XL/XE, no bank 3 RAM');
+	else {
+		const mem = new Map(), base = [0x40, 0x60, 0x80, 0xa0], lo = [0x00, 0xa5, 0x5a, 0xff], hi = [0x00, 0x0a, 0x13, 0x1b], pat = [0x55, 0xaa, 0x0f, 0xf0];
+		let rd4 = false;	// held high: a RAM card at $8000 is switched off
+		const ram = (r) => M[r] && !(r === 2 && rd4), rom = (r) => r === 2 && M[7];
+		const fetch = () => {
+			for (let i = 0; i < 2; i++) add({ addr: 0xa000 | (rnd() & 0x1fff), region: 's5', rw: 1, cartread: true });
+			for (let i = 0; i < 2; i++) add({ addr: 0x0090 + i, region: 'ram', rw: 1 });
+		};
+		const read = (r, a) => {
+			const v = ram(r) || rom(r) ? (mem.has(a) ? mem.get(a) : (a * 7 + 3) & 0xff) : a >> 8;
+			// (r = 3: $A000-$BFFF, the menu's ROM: the cart answers the reads)
+			add(r === 3 ? { addr: a, region: 's5', rw: 1, cartread: true } : r === 2 ? { addr: a, region: 's4', rw: 1, bus: rom(r) || (ram(r) && M[3]) ? v : a >> 8 } : { addr: a, region: 'ram', rw: 1 });
+			return v;
+		};
+		const rdc = (r, a) => { fetch(); return read(r, a); };
+		const wrc = (r, a, v) => { fetch(); if (!nodummy) read(r, a); if (ram(r)) mem.set(a, v); add(r === 3 ? { addr: a, region: 's5', rw: 0, data: opts.includes('hidew5') ? v ^ 0xff : v, nodrive: true } : { addr: a, region: r === 2 ? 's4' : 'ram', rw: 0, data: rd4 && opts.includes('hidew') ? v ^ 0xff : v }); };	// (hidew5: the same for the writes at $A000)	// (hidew: a control, the RD4 pass's writes don't reach the cart's pins: W0, the line must differ)
+		const region = (r) => {
+			let pass = 0, open = 0;
+			for (let i = 3; i >= 0; i--) {
+				const a = ((base[r] | hi[i]) << 8) | lo[i], old = rdc(r, a);
+				if (old === a >> 8) open++;
+				for (let x = 3; x >= 0; x--) { wrc(r, a, pat[x]); if (rdc(r, a) === pat[x]) pass++; }
+				wrc(r, a, old);
+			}
+			return [pass, open];
+		};
+		const res = [0, 0, 0];
+		for (let r = 2; r >= 0; r--) res[r] = region(r);
+		// bank 3 again with RD4 high
+		pin(RD4, false, 'RD4 high in the menu before the probe asks for it');
+		add({ addr: 0xd51e, region: 'cctl', rw: 0, data: 1 });
+		for (let i = 0; i < 3; i++) add(idle(i));
+		pin(RD4, true, 'RD4 not high for the probe\'s second pass over bank 3');
+		rd4 = true;
+		const high = region(2);
+		rd4 = false;
+		add({ addr: 0xd51e, region: 'cctl', rw: 0, data: 0 });
+		for (let i = 0; i < 3; i++) add(idle(i));
+		pin(RD4, false, 'RD4 still high after the probe\'s second pass');
+		// the writes once more at $A000-$BFFF (the menu's ROM, RD5 high): the
+		// cart must not drive one of them (nodrive), and logs them: "+16/20"
+		region(3);
+		for (let r = 0; r < 3; r++) { add({ addr: 0xd510 + r, region: 'cctl', rw: 0, data: res[r][0] }); add({ addr: 0xd514 + r, region: 'cctl', rw: 0, data: res[r][1] }); }
+		add({ addr: 0xd513, region: 'cctl', rw: 0, data: M[4] });
+		add({ addr: 0xd517, region: 'cctl', rw: 0, data: high[0] });
+		command(0x32, 4000);
+		rd(0x01, E[5], `RAM_REPORT: verdict for ${probeOpt}`);
+		text(E[6]);
+	}
+	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+	// rescan: the bus timing scan's command again, as after RESET in the menu
+	// (here without the menu's echo loop: the cart scans, hears nothing and
+	// keeps its sample point). Key K must then refuse: only the first scan's
+	// sample point is trusted for bank 3 (the scan drift)
+	const rescan = opts.includes('rescan') && mode !== 'xl';
+	if (rescan) {
+		command(0x30, 400);
+		for (let i = 0; i < 24 * 16384; i++) add(idle(i));
+		rd(0xd0, 0xa5, 'the second scan is done ($D5D0 = $A5)');
+	}
+	// b3launch=on|off (with fs=flashfs.img): then key K's command (it switches
+	// bank 3 RAM over with $D500 = 1 and only asks with 0: whichever leaves
+	// the switch on, or off, given the firmware's BANK3_AUTO), the directory,
+	// RETURN on GAMMA.XEX and ACTIVATE, as the menu does. With the switch on
+	// and a 32K machine the cart must then be the RAM at $8000-$BFFF, RD4 and
+	// RD5 high, with the loader's feed in $D5xx: reads, writes latched (read
+	// back), at whatever sample point the run has (after scan: the scan's).
+	// In every other case (the switch off; a 48K machine, where the switch
+	// can't be on) it must never drive a cycle there: the reads are the RAM
+	// card's or nobody's (bus:, checked at all three points).
+	const launchOpt = (opts.find((x) => x.startsWith('b3launch=')) || '').slice(9);
+	if (launchOpt && mode !== 'xl') {
+		// selffail: the menu's self-test of the cart's RAM after K reports 9 of
+		// its 16 compares: the switch must stay off, with the line saying so
+		const selffail = opts.includes('selffail');
+		// late=N: the sample point the scan chose is N, set just before K. Over
+		// BANK3_DELAY_MAX (57), later than bank 3's loops keep up with, K must
+		// refuse with the line saying so, and nothing is driven
+		const late = optNum('late', 0), refused = late > 57;
+		// b3rem=on|off (with reset=por): Remember's record has the XEX to start
+		// (it is pending) and bank 3 on or off. With "on", where K could switch
+		// it on, the menu's REMEMBER offers it (bit 4), the menu runs K's
+		// self-test (BANK3, $D500 = 3) and RESUME starts the XEX with bank 3;
+		// a failed self-test leaves it off. Nothing is written to flash either
+		// way (the record keeps what it has). Without the offer the commands
+		// are as before: REMEMBER, RESUME
+		// b3rem=k: that record with bank 3 off, and K as without Remember: K's
+		// switch is then written to it (once, bank 3 on after the self-test;
+		// a failed self-test writes nothing)
+		const b3remRaw = (opts.find((x) => x.startsWith('b3rem=')) || '').slice(6), b3rem = b3remRaw === 'k' ? '' : b3remRaw;
+		const free = M[5] === 1 && !rescan, offer = b3rem === 'on' && free && !refused;
+		const on = free && (b3rem ? offer : launchOpt === 'on') && !selffail && !refused && !opts.includes('selfgone');
+		const line = rescan && M[5] === 1 ? '48K: no, bus rescanned: power off/on' : free && refused ? `48K: no, bus sample point ${late} > 57`
+			: free ? (on ? '48K: ON  cart RAM at $8000-$BFFF' : '48K: off')
+			: { 2: '48K: no, RAM card at $8000', 3: '48K: no, 16K machine', 4: '48K: no, RAM probe odd (see ? ?)', 6: '48K: no, right slot cartridge' }[M[5]];
+		if (late) add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
+			const per = readRam32(symbolAt('measured_s_period'));
+			mcu.sramView.setUint32(symbolAt('ras_sample_delay') - 0x20000000, late, true);
+			mcu.sramView.setUint32(symbolAt('ras_late_delay') - 0x20000000, Math.max(late, Math.min(late + 30, per - 45)), true);
+			return null;
+		} });
+		// K's self-test (and Remember's): the cart is the RAM at $8000-$9FFF now
+		// (RD4 high): the probe's sixteen compares over its four addresses, as
+		// the 6502 runs them, each read answered by the cart with what was
+		// written (cleared at first), no write driven; then the command again
+		const selfTest = () => {
+		rd(0x01, 2, 'BANK3: the self-test is asked for');
+		const pin4 = (want, what) => add({ addr: 0x0600, region: 'ram', rw: 1, action: () => (!!mcu.gpio[RD4].outputValue === want ? null : what) });
+		const fetch = () => {
+			for (let i = 0; i < 2; i++) add({ addr: 0xa000 | (rnd() & 0x1fff), region: 's5', rw: 1, cartread: true });
+			for (let i = 0; i < 2; i++) add({ addr: 0x0090 + i, region: 'ram', rw: 1 });
+		};
+		pin4(true, 'RD4 not high for the self-test');
+		const lo = [0x00, 0xa5, 0x5a, 0xff], hi = [0x00, 0x0a, 0x13, 0x1b], pat = [0x55, 0xaa, 0x0f, 0xf0];
+		for (let i = 3; i >= 0; i--) {
+			const a = ((0x80 | hi[i]) << 8) | lo[i];
+			let v = 0;
+			const r = () => { add({ addr: a, region: 's4', rw: 1, expect: v, what: `self-test read $${a.toString(16)}` }); };
+			const w = (d) => { fetch(); r(); add({ addr: a, region: 's4', rw: 0, data: d, nodrive: true }); v = d; };
+			fetch(); r();
+			for (let x = 3; x >= 0; x--) { w(pat[x]); fetch(); r(); }
+			w(0);
+		}
+		// selfgone: the menu never sends K's second command (it crashed, or
+		// RESET came): after BANK3_SELFTEST_CYCLES (65536) bus cycles the
+		// cart must stop being the RAM, RD4 low, nothing driven at $8000;
+		// the command when it comes late finds the test not done
+		const selfgone = opts.includes('selfgone');
+		if (selfgone) {
+			for (let i = 0; i < 66000; i++) add(idle(i));
+			pin4(false, 'RD4 still high long after the self-test');
+			for (let i = 0; i < 64; i++) { add(idle(i)); const a = 0x8000 | (rnd() & 0x1fff); add({ addr: a, region: 's4', rw: 1, bus: a >> 8 }); }
+		}
+		add({ addr: 0xd510, region: 'cctl', rw: 0, data: selffail ? 9 : 16 });
+		add({ addr: 0xd500, region: 'cctl', rw: 0, data: 2 });
+		command(0x33, 4000);
+		pin4(false, 'RD4 still high after the self-test');
+		rd(0x01, on ? 1 : 0, 'BANK3: the switch after the self-test');
+		text(selffail ? '48K: no, self-test failed 9/16' : selfgone ? '48K: no, self-test failed 0/16' : line);
+		};
+		if (b3rem) {
+			// Remember: REMEMBER (asked: $D500 = 0) answers on (1), pending (4)
+			// and the printer (8), and bank 3 (16) only where offered; the
+			// menu then switches it on as K would (BANK3, $D500 = 3)
+			add({ addr: 0xd500, region: 'cctl', rw: 0, data: 0 });
+			command(0x0a, 40000);
+			rd(0x01, 1 | 4 | 8 | (offer ? 16 : 0), 'REMEMBER: on, pending, the printer' + (offer ? ', bank 3 offered' : ''));
+			if (offer) {
+				add({ addr: 0xd500, region: 'cctl', rw: 0, data: 3 });
+				command(0x33, 4000);
+				selfTest();
+			}
+		} else {
+			add({ addr: 0xd500, region: 'cctl', rw: 0, data: (launchOpt === 'on') !== b3auto ? 1 : 0 });
+			command(0x33, 4000);
+			if (free && launchOpt === 'on' && !b3auto && !refused) selfTest();
+			else {
+				rd(0x01, on ? 1 : 0, 'BANK3: the switch');
+				text(line);
+			}
+		}
+		if (b3rem) {
+			command(0x0b, 40000);
+			rd(0x01, 2, 'RESUME: the remembered XEX');
+		} else {
+			command(0x01, 20000);
+			rd(0x01, 0, 'READ_CUR_DIR status');
+			add({ addr: 0xd500, region: 'cctl', rw: 0, data: 2 });
+			command(0x00, 20000);
+			rd(0x01, 2, 'OPEN_ITEM 2: an XEX');
+		}
+		add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff });	// ACTIVATE_CART
+		for (let i = 0; i < 64; i++) add(idle(i));
+		const rdPins = (want) => add({ addr: 0x0600, region: 'ram', rw: 1, action: () => ([RD4, RD5].every((g) => !!mcu.gpio[g].outputValue === want) ? null : `RD4/RD5 must be ${want ? 'high (the cart is bank 3)' : 'low (no cartridge, no bank 3)'}`) });
+		rdPins(on);
+		[0x2c, 0x01, 0x00, 0x00].forEach((v, i) => rd(i, v, `the XEX's length[${i}]`));
+		const b3 = new Uint8Array(16384);	// cleared when the launch was prepared
+		for (let i = 0; i < 400; i++) {
+			const off = rnd() % 4 ? rnd() & 0x3fff : [0x0000, 0x1fff, 0x2000, 0x3fff][rnd() & 3], region = off < 0x2000 ? 's4' : 's5', a = 0x8000 | off, d = rnd() & 0xff;
+			// (rom: the right slot's ROM answers the reads at $8000-$9FFF whatever the
+			// cart does; if the cart serves them too, the run fails: the control)
+			if (!on || (M[7] && off < 0x2000)) add(rnd() & 1 ? { addr: a, region, rw: 1, bus: M[2] || M[7] ? d : a >> 8 } : { addr: a, region, rw: 0, data: d, nodrive: true });
+			else if (rnd() % 3) add({ addr: a, region, rw: 1, expect: b3[off], what: `RAM read $${a.toString(16)}` });
+			else { add({ addr: a, region, rw: 0, data: d, nodrive: true }); b3[off] = d; add({ addr: 0x0600, region: 'ram', rw: 1 }); add({ addr: a, region, rw: 1, expect: d, what: `RAM read back $${a.toString(16)}` }); }
+			if (i % 5 === 0) add(idle(i));
+		}
+		rdPins(on);
+		if (b3rem) add({ addr: 0x0600, region: 'ram', rw: 1, action: () => (rWrites.length ? `Remember's record written (sector ${rWrites[0][0]}): it must keep bank 3 as it was` : null) });
+		if (b3remRaw === 'k') add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
+			const n = on ? 1 : 0, got = rWrites.map((w) => rParse(w[1]));
+			return got.length === n && got.every((r) => r && r.on && r.bank3 && r.kind === K_XEX) ? null : `Remember's record: ${got.length} write(s) ${JSON.stringify(got.map((r) => r && r.bank3))}, want ${n} with bank 3 on`;
+		} });
+	}
+}
+// diagcmd=NN (with diag=): the menu's first command after the reboot is $NN
+// (re-sent): it must not run, and $D501 says how to take the error: 0 for
+// RAM_PROBE ($31: with 1 the menu would run the probe, its writes at $A000
+// too, against the menu loop, which drives every S5 cycle) and BANK3 ($33:
+// 1 would be "on"), 1 for the others; the text at $D502 either way
+const diagCmd = opts.find((x) => x.startsWith('diagcmd='));
+if (diagCmd && diagOpt) {
+	const c = parseInt(diagCmd.slice(8), 16);
+	const answer = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
+	command(c, 4000);
+	answer(0x01, c === 0x31 || c === 0x33 ? 0 : 1, `the re-sent $${c.toString(16)}'s answer after the watchdog reboot`);
+	[...(diagOpt === 'fault' ? 'Pico fault PC 10001234' : 'Pico stalled in cmd')].forEach((ch, i) => answer(2 + i, ch.charCodeAt(0), `the reboot's text[${i}]`));
+}
+// cart16 (with fs=flashfs-16.img: ALPHA.CAR, 8K, then BIG16K.ROM, 16K):
+// OPEN_ITEM on each. With rightslot on a 400/800 (a cartridge in the 800's
+// right slot, RD4 high at the cart's start) the 16K one is refused with its
+// message, its loop would drive reads at $8000-$9FFF; the 8K one opens.
+// Without rightslot, or on an XL/XE bus, both open
+if (opts.includes('cart16')) {
+	const answer = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
+	const refuse = rightSlot && mode !== 'xl';
+	for (const [n, what, ok] of [[0, 'ALPHA.CAR (8K)', true], [1, 'BIG16K.ROM (16K)', !refuse]]) {
+		// (the directory again each time: a loaded image overwrites it)
+		command(0x01, 20000);
+		answer(0x01, 0, 'READ_CUR_DIR status');
+		add({ addr: 0xd500, region: 'cctl', rw: 0, data: n });
+		command(0x00, 20000);
+		answer(0x01, ok ? 1 : 4, `OPEN_ITEM ${what}: ${ok ? 'opened' : 'refused'}`);
+		if (!ok) [...'16K carts need the right slot empty'].forEach((ch, i) => answer(2 + i, ch.charCodeAt(0), `the refusal's text[${i}]`));
+	}
+	// launch16 (where the 16K one opened): ACTIVATE, and the 16K cartridge
+	// maps: RD4 and RD5 driven high, its bytes ($FF) at $8000-$9FFF and
+	// $A000-$BFFF. On an XL/XE whatever RD4 read at the cart's start
+	if (opts.includes('launch16') && !refuse) {
+		add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff });	// ACTIVATE_CART
+		for (let i = 0; i < 64; i++) add(idle(i));
+		add({ addr: 0x0600, region: 'ram', rw: 1, action: () => ([RD4, RD5].every((g) => mcu.gpio[g].outputEnable && mcu.gpio[g].outputValue) ? null : `the 16K cartridge: RD4 ${mcu.gpio[RD4].outputEnable ? (mcu.gpio[RD4].outputValue ? 'high' : 'low') : 'not driven'}, RD5 ${mcu.gpio[RD5].outputEnable ? (mcu.gpio[RD5].outputValue ? 'high' : 'low') : 'not driven'}: want both driven high`) });
+		for (let i = 0; i < 64; i++) {
+			const off = rnd() & 0x3fff;
+			add({ addr: 0x8000 | off, region: off < 0x2000 ? 's4' : 's5', rw: 1, expect: 0xff, what: `the 16K cartridge's byte at $${(0x8000 | off).toString(16)}` });
+			add(idle(i));
+		}
+	}
+}
 // badcmd: ACTIVATE_CART ($FF) with no cart chosen and no NO_CART before it,
 // as a misread command byte would be: the cart must stay and say so
 if (opts.includes('badcmd')) {
@@ -1301,6 +1683,10 @@ function busInputs(t) {
 	let data;
 	if (prev.rw === 0 && ph < T_HW) data = prev.data;
 	else if (cur.rw === 0 && ph >= HALF + T_MDS) data = cur.data;
+	// a read something else answers (a RAM card), or an undriven bus that
+	// keeps a byte: what the cart's pins show, if the script says (bus:)
+	else if (prev.bus !== undefined && ph < T_HW) data = prev.bus;
+	else if (cur.bus !== undefined && ph >= HALF + T_MDS) data = cur.bus;
 	else data = garbage(k + 7, ph) & 0xff;
 	v |= data << DATA_SHIFT;
 	const pinS = mode === 'xl' ? ph >= HALF : !(ph >= RAS_GATE && ph < RAS_GATE + RAS_LOW);
@@ -1329,6 +1715,7 @@ const driven = () => {
 const badCycles = new Set();	// cycles whose read was wrong or not there in time
 const results = { readsOk: 0, readsBad: 0, contention: 0, pollAnswered: false, pollBad: 0, pollCycles: 0, actionsBad: 0 };
 const failures = [];
+const LEAD = opts.includes('lead');
 const fail = (msg) => { if (failures.length < 12) failures.push(msg); };
 const pollDone = new Set();	// poll groups answered with $11
 
@@ -1344,10 +1731,11 @@ if (mapPath) { try { menuFlag = symbolAt('cart_d5xx') - 0x20000000; } catch { me
 const maxNanos = optNum('maxms', 400) * 1e6;	// 400ms of simulated time is plenty
 // rtest: the firmware's flash_remember_write(sector, record), done here
 let rHook = null, rStrikeHook = null;
-if (rOpt && mapPath) {
+if ((rOpt || opts.find((x) => x.startsWith('b3rem='))) && mapPath) {
 	rHook = symbolAt('flash_remember_write') & ~1;
 	rStrikeHook = symbolAt('flash_remember_strike') & ~1;
 }
+let rd4Driven = false;
 let sledState = 0, mainScript = null, sledEnd = null;	// 0 not yet, 1 the sled's script runs, 2 done
 
 while (sim.clock.nanos < maxNanos) {
@@ -1381,6 +1769,16 @@ while (sim.clock.nanos < maxNanos) {
 		fail(`RD5 ${mcu.gpio[RD5].outputEnable ? 'driven low' : 'not driven'} at ${(t / 1e6).toFixed(3)}ms, after rising at ${(rd5At / 1e6).toFixed(3)}ms and before the menu was served`);
 	}
 	rd5Up = rd5High;
+	// rightslot: on a 400/800 the cart must leave RD4 to the right slot's
+	// cartridge (it holds it at +5V) once it knows the machine is one: from
+	// the reset sled or the menu on. Before that (its bus measurement) it
+	// drives RD4 as upstream does, as it must on an XL/XE, which has no right
+	// slot and maps 16K cartridges with RD4: there it must be driven
+	if (rightSlot && mode !== 'xl' && (readyAt !== null || sledState >= 1) && mcu.gpio[RD4].outputEnable && !rd4Driven) {
+		rd4Driven = true;
+		results.contention++;
+		fail(`RD4 driven at ${(t / 1e6).toFixed(3)}ms with a right slot cartridge holding it high`);
+	}
 	// the reset sled first: from RD5's rise to the write to $D5DF
 	if (hasSled && sledState === 0 && rd5High) {
 		sledState = 1;
@@ -1407,17 +1805,31 @@ while (sim.clock.nanos < maxNanos) {
 			mcu.sram.set(mcu.flash.subarray(dSrc - 0x10000000, dSrc - 0x10000000 + (dEnd - dStart)), dStart - 0x20000000);
 			const base = symbolAt('cart_ram') - 0x20000000;
 			for (let i = 0; i < 131072; i++) mcu.sram[base + i] = PAT(i);
-			if (engine.name === 'emulate_atr400') {
+			if (engine.name.startsWith('emulate_atr400')) {
 				const win = symbolAt('atr_win') - 0x20000000, buf = symbolAt('atr_buf') - 0x20000000;
 				for (let a = 0; a < 256; a++) mcu.sram[win + a] = a === 0xf9 ? 0 : WIN(a);
 				for (let i = 0; i < 1024; i++) mcu.sram[buf + i] = BUF(i);
 				mcu.sramView.setUint32(symbolAt('atr_go_seq') - 0x20000000, 0, true);
+				// (the bank 3 script shows the 400/800's BASIC image too, where
+				// load_basic_rom leaves it; emulate_atr400's has none, as before.
+				// nobasic: a control, no image, so AW_SHOW = 2 shows the boot ROM
+				// and the script's BASIC reads must fail)
+				if (engine.name === 'emulate_atr400_b3' && !opts.includes('nobasic')) mcu.sramView.setUint32(symbolAt('atr_basic_rom') - 0x20000000, symbolAt('cart_ram') + 131072 - 8192, true);
 			}
 			const ras = readRam32(symbolAt('ras_mode')) & 0xff;
 			const forced = opts.find((x) => x.startsWith('fn='));	// control runs: force a variant
-			const fn = forced ? forced.split('=')[1] : engine.name === 'emulate_standard_8k' || !ras ? engine.name : engine.name + '_ras';
+			const fn = forced ? forced.split('=')[1] : engine.name === 'emulate_standard_8k' || engine.name === 'emulate_bank3' || engine.name === 'emulate_atr400_b3' || !ras ? engine.name : engine.name + '_ras';
 			engine.fn = fn;
-			mcu.core.registers[0] = engine.arg;
+			mcu.core.registers[0] = optNum('fnarg', engine.arg);	// (fnarg=: a control, the loop given another argument)
+			// delay=N: the sample point (core cycles after pin S falls) a real
+			// machine's bus timing scan chose, as set_ras_delay sets it, in place
+			// of the one the firmware's measurement gives here: the user's 800
+			// is td=148 delay=53 (docs/400-800-PORT.md, findings 8 and 10)
+			if (opts.find((x) => x.startsWith('delay='))) {
+				const dl = optNum('delay', 0), per = readRam32(symbolAt('measured_s_period'));
+				mcu.sramView.setUint32(symbolAt('ras_sample_delay') - 0x20000000, dl, true);
+				mcu.sramView.setUint32(symbolAt('ras_late_delay') - 0x20000000, Math.max(dl, Math.min(dl + 30, per - 45)), true);
+			}
 			mcu.core.PC = symbolAt(fn);
 		}
 	}
@@ -1428,6 +1840,16 @@ while (sim.clock.nanos < maxNanos) {
 			c.done = true;
 			const msg = c.action();
 			if (msg) { results.actionsBad++; fail(`cycle ${Math.floor(t / T) - kStart}: ${msg}`); }
+		}
+	}
+	// lead: for each read, the last time in PHI2's high half that the pins
+	// didn't show its byte (reported at the end)
+	if (LEAD && kStart !== Infinity) {
+		const k = Math.floor(t / T), c = cycleAt(k);
+		if (c && c.expect !== undefined && t >= k * T + HALF && t < k * T + T) {
+			const d = driven();
+			if (!(d.oe === 0xff && d.val === c.expect)) c.lastBad = t;
+			c.leadK = k;
 		}
 	}
 	// checks, in time order
@@ -1448,7 +1870,9 @@ while (sim.clock.nanos < maxNanos) {
 				results.pollCycles++;
 				if (d.oe === 0xff && d.val === c.poll) { pollDone.add(g); results.pollAnswered = true; }
 			} else if (!(d.oe === 0xff && d.val === c.poll)) { results.pollBad++; fail(`cycle ${k - kStart} poll $d500 after ready: oe ${d.oe.toString(2)} val $${d.val.toString(16)}`); }
-		} else if (c.expect === undefined && c.poll === undefined && !c.cartread && (stage === 0 || c.quiet) && d.oe !== 0) {
+		// (stage 0 is before the 400/800 loops drive a read: a cycle a RAM card
+		// answers, bus:, is checked at all three points)
+		} else if (c.expect === undefined && c.poll === undefined && !c.cartread && (stage === 0 || c.quiet || c.bus !== undefined || c.nodrive) && d.oe !== 0) {
 			results.contention++;
 			fail(`cycle ${k - kStart} ${c.rw ? 'read' : 'write'} $${c.addr.toString(16)} (${c.region}): cart drives the bus (oe ${d.oe.toString(2)})`);
 		}
@@ -1510,6 +1934,23 @@ if (opts.includes('scan') && mapPath) {
 	scanChoices.forEach(([d, map], i) => console.log(`  ${i ? `scan after RESET ${i}` : 'first scan'}: chose ${d}, "${map}"`));
 }
 for (const f of failures) console.log('    ' + f);
+// lead: per kind of read and the cycle before it, the least time its byte was
+// on the bus before PHI2 fell (the check wants setup=, 70ns), earliest first.
+// rp2040js isn't cycle-exact: compare loops and builds, not absolute ns
+if (LEAD) {
+	const kind = (c) => !c ? 'none' : (c.region === 'cctl' ? (c.rw ? 'cctlR' : 'cctlW') + ((c.addr & 0xff) >= 0xe8 ? '$' + (c.addr & 0xff).toString(16) : '') : c.region + (c.rw ? 'R' : 'W'));
+	const m = {};
+	for (let i = 0; i < script.length; i++) {
+		const c = script[i];
+		if (c.expect === undefined || c.leadK === undefined) continue;
+		const lead = c.lastBad === undefined ? HALF : (c.leadK * T + T) - c.lastBad;
+		const key = kind(script[i - 1]) + ' -> ' + kind(c);
+		if (!m[key]) m[key] = [lead, 0];
+		m[key][0] = Math.min(m[key][0], lead);
+		m[key][1]++;
+	}
+	for (const [k, [lead, n]] of Object.entries(m).sort((a, b) => a[1][0] - b[1][0])) console.log(`  lead ${lead.toFixed(0).padStart(4)}ns  n=${String(n).padStart(4)}  ${k}`);
+}
 console.log(`  => ${ok ? 'PASS' : 'FAIL'}`);
 const wantPass = expectation !== 'expect-fail';
 process.exit(ok === wantPass ? 0 : 1);

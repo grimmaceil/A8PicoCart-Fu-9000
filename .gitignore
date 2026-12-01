@@ -10,6 +10,7 @@
 /tests/sim/flashfs.img
 /tests/sim/flashfs-r.img
 /tests/sim/flashfs-big.img
+/tests/sim/flashfs-16.img
 
 # python (tests/altirra, tests/critical_path.py)
 __pycache__/

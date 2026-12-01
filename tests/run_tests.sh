@@ -33,7 +33,12 @@ for t, size in ((30, 262144), (31, 524288), (32, 1048576), (42, 1048576), (61, 2
     open('%s/BIG%d.CAR' % (sys.argv[1], t), 'wb').write(head + body)
 PY
 "$OUT/mkflashfs" "$HERE/sim/flashfs-big.img" "$OUT/BIG30.CAR" "$OUT/BIG31.CAR" "$OUT/BIG32.CAR" "$OUT/BIG42.CAR" "$OUT/BIG61.CAR" "$OUT/BIG64.CAR" "$OUT/BIG75.CAR" > /dev/null
-echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-big.img"
+# flashfs-16.img: the 8K CAR and a 16K ROM (all $FF: an 8K cartridge's
+# header isn't in it), for the right slot test: on an 800 with a cartridge
+# there, the 16K one must be refused
+head -c 16384 /dev/zero | tr '\000' '\377' > "$OUT/BIG16K.ROM"
+"$OUT/mkflashfs" "$HERE/sim/flashfs-16.img" "$OUT/ALPHA.CAR" "$OUT/BIG16K.ROM" > /dev/null
+echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-big.img, flashfs-16.img"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_sio.c" "$FW/atr_sio.c" -o "$OUT/test_atr_sio"
 "$OUT/test_atr_sio"
 # the drive list (the disk swap key), and the printer's records as text
@@ -62,6 +67,11 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_flash_verdict.c" -o "$OUT
 gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bigcart.c" -o "$OUT/test_bigcart"
 "$OUT/test_bigcart"
 "$OUT/test_flash_verdict"
+# bank 3 RAM: the verdict on the machine's RAM from the menu's probe and the
+# cart's log of its bus cycles (16K, 24K, 32K, 48K, a bad card, a log that
+# isn't whole)
+gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bank3.c" -o "$OUT/test_bank3"
+"$OUT/test_bank3"
 # the video player: its deflate decoder against zlib's own streams; its file
 # reader against a made-up clip (tests/video/mkclip.py, written by the
 # converter's a8v.py: no clip of anyone's in git); the player on a simulated

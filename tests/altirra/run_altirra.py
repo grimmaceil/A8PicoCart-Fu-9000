@@ -77,6 +77,25 @@ HELP_LINE = 'Ret=Run </>=Drive B=Back X=Boot Esc=Find'
 SWITCH_ROW, HELP_ROW = 22, 23
 
 
+# the RAM probe's line per verdict (bank3.h: bank3_verdict_t, bank3_text), as
+# the firmware writes it for the usual machines; the model has one line for
+# "odd"
+RAM_LINES = ('RAM: no probe', 'RAM 16+16+0 S80 b3:free w16 r0 o4 d0', 'RAM 16+16+16 SA0 b3:card w16 r0 o0 d16',
+             'RAM 16+0+0 S40 b3:16K w16 r0 o4 d0', 'RAM b3:odd (the model has one line)', 'RAM: XL/XE, no bank 3 RAM',
+             'RAM b3:rom (the model has one line)',
+             'RAM 16+16+0 S80 b3:ON w16 r0 o4 d0')	# (the last: "free" with the switch on)
+# the firmware's BANK3_AUTO (atari_cart.c): bank 3 RAM switches itself on
+# where the RAM probe's verdict is "free"; key K then switches it off
+BANK3_AUTO = False
+
+
+# key K's line (bank3_switch_text): on, off, then per verdict (card, 16K, odd,
+# XL/XE), and "not probed"
+K_LINES = ('48K: ON  cart RAM at $8000-$BFFF', '48K: off', '48K: no, RAM card at $8000', '48K: no, 16K machine',
+           '48K: no, RAM probe odd (see ? ?)', '48K: no, XL/XE', '48K: no, RAM not probed',
+           '48K: no, ROM at $8000 (right slot?)')
+
+
 def screen_codes(text, inverse=False):
     return bytes((c - 32 if c < 96 else c) | (0x80 if inverse else 0) for c in text.encode('ascii'))
 
@@ -147,7 +166,8 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
                 corrupt=0, wcorrupt=0, csec=0, disk2=None, swap_at_start=False, want=False, pal=False,
                 wprot=False, wprot2=False, banner_at=-1,
                 remember=False, pending=0, pdrives=0, xexsize=256,
-                cart=False, xex=False, sled=True, ras=True, hold_ms=250, boot_ms=20, printer=True, big=0):
+                cart=False, xex=False, sled=True, ras=True, hold_ms=250, boot_ms=20, printer=True, big=0,
+                bank3_rem=False, bank3_bad=False):
     """want: the BASIC switch is on at the start (the menu's OPTION toggle).
     printer: the printer switch is on at the start (key P; off, P: isn't the
     cartridge's).
@@ -184,11 +204,15 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'NDRIVES': ndrives, 'SELSTART': int(not swap_at_start), 'GAP': int(1.5 * (1773447 if pal else 1789772)), 'DISKSIZE2': disksize2, 'SECSIZE2': secsize2, 'NSEC2': nsec2,
             'STAT02': status0(nsec2, secsize2), 'WPROT': int(wprot), 'WPROT2': int(wprot2), 'BANNERAT': int(banner_at),
             'SCANMAP': ', '.join('$%02X' % c for c in SCAN_MAP.encode('ascii')),
+            'B3AUTO': int(BANK3_AUTO),
+            'SWTXT': ', '.join('$%02X' % c for line in K_LINES for c in line.encode('ascii').ljust(40, b'\0')),
+            'RAMTXT': ', '.join('$%02X' % c for line in RAM_LINES for c in line.encode('ascii').ljust(40, b'\0')),
             'REM': int(remember), 'PEND': int(pending), 'PDRIVES': int(pdrives), 'XEXSIZE': int(xexsize),
             'CART': int(cart), 'XEX': int(xex), 'SLED': int(sled),
             'RAS': int(ras), 'HOLD': cycles(hold_ms), 'BOOTC': cycles(boot_ms), 'PRN': int(printer),
             'BIG': int(big), 'BIGXL': pattern32(bigcart_msg('BIGCART_MSG_XL_ONLY')),
-            'BIGCHK': pattern32(bigcart_msg('BIGCART_MSG_CHECK'))}
+            'BIGCHK': pattern32(bigcart_msg('BIGCART_MSG_CHECK')),
+            'B3REM': int(bank3_rem), 'B3BAD': int(bank3_bad)}
     for i, v in enumerate(percom(nsec, secsize)):
         subs['PC%d' % i] = v
     for i, v in enumerate(percom(nsec2, secsize2)):
@@ -222,7 +246,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         hardware='800', basic=False, done_cond=None, basic_rom=None, corrupt=0, wcorrupt=0, csec=0,
         atr2=None, swap_at_start=False, basic_want=False, remember=False, pending=0, pdrives=0,
         game_rom=None, xex=None, cart_runs=False, xex_in_menu=False, sled=True, big=0, big_rom=None,
-        hold_ms=250, boot_ms=20, printer_on=True):
+        hold_ms=250, boot_ms=20, printer_on=True, bank3_rem=False, bank3_bad=False):
     """printer_on: the cart's printer switch at the start (see make_device).
     atr2: a second image, D2: (two drives; without it the model has one and
     D2: goes to the real SIO bus). swap_at_start: see make_device. basic_want:
@@ -282,7 +306,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
                 wprot2=bool(atr2) and write_protected(atr2), banner_at=banner_offset(rom),
                 remember=remember, pending=pending, pdrives=pdrives, xexsize=len(xexdata),
                 cart=cart_runs, xex=xex_in_menu, sled=sled, ras=ostype != 'xl',
-                hold_ms=hold_ms, boot_ms=boot_ms, printer=printer_on, big=big)
+                hold_ms=hold_ms, boot_ms=boot_ms, printer=printer_on, big=big, bank3_rem=bank3_rem, bank3_bad=bank3_bad)
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA
@@ -412,6 +436,14 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         'missed': sum(line.strip() == 'A8PC_REAL_SIO_D1' for line in txt.splitlines()),	# D1: commands that went to the real SIO bus
         'real_p': sum(line.strip() == 'A8PC_REAL_SIO_P' for line in txt.splitlines()),	# P: commands that did (OS rev. A and B)
         'off': reports['A8PC_OFF'],	# the cartridge switched itself off (X=Boot)
+        # the menu's RAM probe, as the model got it: the compares passed at
+        # $4000, $6000 and $8000 (a byte each, the first lowest), RAMSIZ, the verdict
+        'selftest': reports['A8PC_SELFTEST'],	# the menu's self-test after K: compares passed, as reported
+        'bank3': reports['A8PC_BANKRAM'],	# launches with the cart as bank 3's RAM
+        # ... bank 3's addresses that read as open bus, and its compares passed
+        # in the pass with RD4 high
+        'open3': reports['A8PC_OPEN'], 'rdhigh': reports['A8PC_RDHIGH'],
+        'ram': reports['A8PC_RAM'], 'ramsiz': reports['A8PC_RAMSIZ'], 'verdict': reports['A8PC_VERDICT'],
     }
     return out
 
@@ -435,7 +467,8 @@ def parse_trace(txt):
 
 
 REPORTS = ('A8PC_ATRMODE', 'A8PC_PRN', 'A8PC_SWAP', 'A8PC_FLIP', 'A8PC_RETRY', 'A8PC_RESEND', 'A8PC_CART', 'A8PC_XEX',
-           'A8PC_BUTTON', 'A8PC_OFF', 'A8PC_BIG')
+           'A8PC_BUTTON', 'A8PC_OFF', 'A8PC_BIG', 'A8PC_RAM', 'A8PC_RAMSIZ', 'A8PC_VERDICT', 'A8PC_BANKRAM', 'A8PC_OPEN',
+           'A8PC_RDHIGH', 'A8PC_SELFTEST')
 
 
 def parse_reports(txt):
