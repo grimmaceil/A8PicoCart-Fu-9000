@@ -48,10 +48,10 @@ typedef struct {
 enum { ATR_BOOT_LOGICAL, ATR_BOOT_PHYSICAL, ATR_BOOT_SIO2PC };
 
 // Where an image file's sectors are
-typedef struct {
+typedef struct {	// (12 bytes: the 32-bit fields first, no padding)
 	uint32_t data_offset;	// of sector 1 in the file: 16 (ATR header) or 0 (XFD)
-	uint16_t sector_size;	// 128, 256 or 512
 	uint32_t num_sectors;
+	uint16_t sector_size;	// 128, 256 or 512
 	uint8_t boot_layout;	// ATR_BOOT_*
 	bool write_protected;	// by the ATR header
 } atr_geometry_t;

@@ -701,9 +701,8 @@ static bool dir_exists(const char *path)
 typedef struct {
 	const char *path;	// the file (the drive list's entry, or OPEN_ITEM's path: not a copy), NULL: not mounted
 	atr_geometry_t geom;
+	FIL fil;		// (its size is the image file's: f_size)
 	bool readOnly;	// the header's write-protect flag, or the file is read-only
-	int	filesize;
-	FIL fil;
 } MountedATR;
 
 // The drive list's disks, mountedATRs[0] first: num_drives of them are
@@ -762,7 +761,6 @@ int mount_atr(int drive, const char *filename) {
 	mountedATR->readOnly = readOnly || g->write_protected;
 	// success
 	mountedATR->path = filename;
-	mountedATR->filesize = f_size(&mountedATR->fil);
 	return 0;
 }
 
@@ -884,7 +882,7 @@ int read_atr_sector(MountedATR *mountedATR, uint16_t sector, uint8_t page, uint8
 
 	int offset = atr_sector_offset(&mountedATR->geom, sector, page);
 	// check we're not reading beyond the end of the file..
-	if (offset > (mountedATR->filesize - 128)) {
+	if (offset > ((int)f_size(&mountedATR->fil) - 128)) {
 		memset(buf, 0 , 128);	// return blank sector?
 		return 0;
 	}
@@ -902,7 +900,7 @@ int write_atr_sector(MountedATR *mountedATR, uint16_t sector, uint8_t page, uint
 
 	int offset = atr_sector_offset(&mountedATR->geom, sector, page);
 	// check we're not writing beyond the end of the file..
-	if (offset > (mountedATR->filesize - 128))
+	if (offset > ((int)f_size(&mountedATR->fil) - 128))
 		return 2;
 	UINT bw;
 	if (f_lseek(&mountedATR->fil, offset) != FR_OK || f_write(&mountedATR->fil, buf, 128, &bw) != FR_OK || f_sync(&mountedATR->fil) != FR_OK  || bw != 128)
@@ -1789,7 +1787,7 @@ static int atr400_format(void *ctx)
 	memset(zero, 0, ZERO_SIZE);
 	if (f_lseek(&m->fil, m->geom.data_offset) != FR_OK)
 		return 1;
-	for (int left = m->filesize - m->geom.data_offset; left > 0; left -= ZERO_SIZE) {
+	for (int left = (int)f_size(&m->fil) - m->geom.data_offset; left > 0; left -= ZERO_SIZE) {
 		UINT n = left < ZERO_SIZE ? (UINT)left : ZERO_SIZE;
 		if (f_write(&m->fil, zero, n, &bw) != FR_OK || bw != n)
 			return 1;

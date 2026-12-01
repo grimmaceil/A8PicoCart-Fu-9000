@@ -89,10 +89,10 @@ enum {
 };
 
 typedef struct {
-	bool remember;		// Remember is on
-	bool basic;			// the menu's BASIC switch
-	bool printer;		// the menu's printer switch: P: is the cart's /PRINTER.TXT (on unless a record says off)
-	bool bank3_off;		// bank 3 RAM switched off with key K (the default: on)
+	bool remember : 1;	// Remember is on (the four switches: bits of one byte)
+	bool basic : 1;		// the menu's BASIC switch
+	bool printer : 1;	// the menu's printer switch: P: is the cart's /PRINTER.TXT (on unless a record says off)
+	bool bank3_off : 1;	// bank 3 RAM switched off with key K (the default: on)
 	uint8_t kind;		// REMEMBER_*
 	char item[REMEMBER_PATH_MAX];
 	drive_list_t drives;
