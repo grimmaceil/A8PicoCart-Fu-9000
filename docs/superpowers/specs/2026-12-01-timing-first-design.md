@@ -65,7 +65,12 @@ The project has grown; this file pins down where it is going.
   access goes by the current map: ROM where the cart is switched in, RAM
   where it isn't. A cart's $D5xx bank register changes the map at run
   time (a cart that switches itself out leaves the RAM under it visible,
-  as on a 48K machine); a write where ROM is mapped goes nowhere. With no
+  as on a 48K machine); a write where ROM is mapped goes nowhere. This is
+  how the 800 itself works (findings 2, 18, 20, 21): each 8K half is RAM
+  (RD4/RD5 low: the RAM card answers reads and writes, the 74LS243s cut
+  the cartridge off) or cartridge (RD high: the RAM card is off for reads
+  and writes, both go to the cartridge, a ROM ignores the write, the RAM
+  keeps its contents), never ROM for reads and RAM for writes. With no
   cart (disks, XEX, X=Boot) all 16K is RAM. The same loop answers $D5xx
   (a cart's bank register, the disk trap's window). Today's separate loops for bank 3
   (`emulate_bank3`, `emulate_atr400_b3`) and for each cart type fold into
