@@ -40,7 +40,10 @@ The project has grown; this file pins down where it is going.
    be ("eliminating any setup saves time").
 6. **Lean RAM, shared code.** RAM code only where timing needs it;
    diagnostics compiled out of the normal build but kept (a diagnostic
-   build) for the timing work; code reused rather than copied per feature.
+   build) for the timing work; code reused rather than copied per feature;
+   the smallest object necessary (the user): the smallest types that hold
+   the range, flags as bits, structs without padding, constants in flash,
+   no second copy of a buffer or table.
 7. **Every cart the same** (the user, 2026-12-01: "all carts should be
    basically treated the same with a small abstraction for the file
    differences"): one engine over a page map instead of a loop per type
@@ -111,6 +114,21 @@ says flash is too slow on a machine, those pages point into RAM.
   code in RAM 31K (the command loop `atari_cart_main` 6.3K of it, most of
   which needn't be); the menu ROM's copy 8K; buffers ~20K (printer 4.6K,
   drives 3.3K, Remember 2.8K, ...); stacks and heap 8K.
+
+## The RAM it should free (estimates, 2026-12-01)
+
+| Pico RAM (264K) | `merge-bank3-bigcart` (measured) | The plan done, flash fast enough on both machines | The plan done, flash too slow on the 800 |
+|---|---|---|---|
+| Cart buffer | 128K | 16K (bank 3, and any cart page flash can't serve) | 128K (bigger carts must stay in RAM for the 800; up to 16K in the XIP cache's memory) |
+| The drive's sector map | 64K | 64K | 64K |
+| Code in RAM | 31K | ~15K (one engine for the ~38 per-type loops; the command loop to flash) | ~15K |
+| The menu ROM's copy | 8K | 0-8K (it could sit in the XIP cache's memory while the menu runs) | 8K |
+| Buffers and state | ~20K | ~10K (one file window, buffers at their natural size, the smallest objects) | ~10K |
+| Stacks and heap | 8K | 8K | 8K |
+| **Free** | **1.9K** | **~130-150K** | **~30K** |
+
+Freed RAM can go back into timing: more hot banks for big carts, or a
+400/800 big cart engine without a bigger board.
 
 ## Approaches for carts without the buffer
 
