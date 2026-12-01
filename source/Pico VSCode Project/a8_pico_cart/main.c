@@ -147,13 +147,6 @@ static void cdc_puts(const char *s)
 // USB serial commands:
 //   ?  boot diagnostics, flash chip and RX sample delay
 //   F  flash read test at the cart's 250MHz clock (flash_test.c, ~10s)
-//   M  big carts, phase 0: flash read times and errors by method, clock
-//      and RX sample delay, the engine-shaped path, a stress read with
-//      D0-D7 switching, and a summary (flash_measure.c, minutes; a key
-//      other than CR or LF stops it). With the cart on USB alone: it
-//      doesn't run with an Atari that is on, and leaves the stress read
-//      out with anything plugged in
-//   S  the same with 64M stress reads each way per setting instead of 4M
 //   B  reboot into the RP2040's USB bootloader (RPI-RP2), as if BOOTSEL
 //      were held, to flash a new UF2 without opening the case
 void cdc_task(void)
@@ -184,18 +177,11 @@ void cdc_task(void)
           (unsigned long)(rosc_khz && div ? misses * 128 * (16 / div) / rosc_khz : 0),
           (unsigned long)flash_jedec_id(), (unsigned long)flash_rx_sample_dly());
         cdc_puts(line);
-        if (flash_measure_last(line, sizeof line))
-          cdc_puts(line);
         return;
       }
       if (memchr(buf, 'F', count))
       {
         flash_read_test(cdc_puts);
-        return;
-      }
-      if (memchr(buf, 'M', count) || memchr(buf, 'S', count))
-      {
-        flash_measure(cdc_puts, memchr(buf, 'S', count) ? FLASH_MEASURE_SOAK : FLASH_MEASURE_READS);
         return;
       }
       if (memchr(buf, 'B', count))

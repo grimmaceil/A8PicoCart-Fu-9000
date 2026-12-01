@@ -635,57 +635,20 @@ passed here while a real 800 hung, until `cctl=` existed.
 
 ## On USB: `sim/usb_sim.mjs` (in `sim/run_all.sh`)
 
-Runs the firmware on USB (no Atari clock) in rp2040js, sends it `M`, the
-flash read measurement (big carts phase 0, docs/400-800-PORT.md), or with
-`cmd=F` the flash read test, and checks the report. rp2040js's SSI is a
-stub, so the script has a small model of the flash interface: the SSI's
-registers, direct transfers (CTRLR1 + 1 frames of 8 or 32 bits, an answer
-after the transfer's clocks times the divider), memory-mapped reads through
-the uncached window (20 clocks times the divider), boot2's and the boot
-ROM's standard SPI, and the firmware's flash writes at its start on USB
-(the files it makes) done on the image. Every run checks: the report to
-its end; no flash code while the SSI is off its normal setup or the chip
-out of its continuous read mode; the SSI enabled and disabled only with
-interrupts off; the SSI (CTRLR0, CTRLR1, SPI_CTRLR0, divider, RX delay),
-`clk_sys`, the watchdog and the pins back afterwards and the main loop
-going on; D0-D7 the only pins driven, from the SIO and the PWM, and only
-with nothing plugged in; for a refused run, no SSI access at all; a flash
-set up again only when the model made it leave its mode; after a run to
-its end, nothing left out for the next; after a stopped run, what the last
-one left out kept.
-
-The 19 runs: all clean (engine A); a clean RX delay that moves up with the
-clock (1-2 below 232 MHz, 2-3 from 232, 3 from 266: the summary's `200 MHz
-d1-2: d2 ... +3`, and engine A at 250 MHz, RX delay 3, two steps, marginal
-by the model's times, where the middle of the widest run said STOP); direct
-8-bit reads giving no answer or the wrong bytes (engine B); errors over a
-flash clock of 110 MHz (stop); errors only while D0-D7 switch, which only
-the stress read finds (stop); the chip leaving its continuous read mode
-over 130 MHz (set up again, the run goes on) and staying out (the watchdog
-reboots the Pico; `?` afterwards says where, and leaves the clock for the
-next run, watchdog scratch 2); a run after such a reboot at 266 MHz (266
-and 280 left out, the summary reached); direct 8-bit reads that leave the
-chip out of its mode for good (a reboot in `(1)` at the USB clock: `?`
-names the direct reads, and the next run leaves them out, scratch 2 bit
-15), and a run after that (`(1)` left out, engine B); a run stopped by a
-key after a reboot at 266 MHz (the skip kept); the bus with an Atari that
-is on (refused), one that is off (no stress read), parts on the Pico's
-board on GPIO 24 and 25 (the stress read runs), and an Atari switched on at
-the first divider-2 setting (pin S moves before the stress read: the run
-stops, D0-D7 never driven); a key (stopped, no summary) and a CR alone (the
-run goes on); and `F`, with its reference in `cart_ram`.
-
-`node sim/usb_sim.mjs <uf2> <map>` takes `cmd=M|F`,
-`bus=free|board|connected|powered|later`, `d8=ok|none|garbage|desync`,
-`maxmhz=`, `dly2=A,B` (the RX delays that read right at divider 2) or
-`dly2=A,B/232:B,C/266:C` (from clk_sys 232 MHz B and C, from 266 MHz C),
-`noise=`, `desync=`, `stuck`, `skip=MHZ|direct`, `key=N[:cr]`, `reads=` (stress reads each way per
-setting, 16384 by default), `xfer=` (cycles a transfer takes besides its
-clocks), and `want=REGEX` / `not=REGEX` on the report. What it can't show:
-anything about the real flash chip or SSI. Its times are the model's, and
-the verdicts it reaches (marginal, stop) come from them; every rank of the
-decision table is in `test_flash_verdict.c` instead. Each run takes about a
-minute.
+Runs the firmware on USB (no Atari clock) in rp2040js, sends it `F`, the
+flash read test, and checks the report. rp2040js's SSI is a stub, so the
+script has a small model of the flash interface (the SSI's registers,
+direct transfers, memory-mapped reads through the uncached window, boot2's
+and the boot ROM's standard SPI, the firmware's flash writes at its start
+on USB). The run checks: the report to its end; no flash code while the
+SSI is off its normal setup; the SSI, `clk_sys`, the watchdog and the pins
+back afterwards and the main loop going on; no bus pin driven; and the
+test's own lines (`second pass differs in 0 of 1024 blocks`, `delay 3: no
+bad blocks in 3 passes`). Until the merge of `bank3` and `bigcart1` it also
+ran `M`, the flash read measurement (big carts phase 0), in 18 runs with
+their controls: the measurement was removed then for RAM, and `cmd=M` is
+refused now. What it can't show: anything about the real flash chip or
+SSI.
 
 ## The bus timing scan after RESET (branch `scan-drift`)
 
@@ -750,21 +713,21 @@ to try the drive list instead of a long game.
 
 ## RAM-only check: `ram_only.sh`
 
-WSL/Linux, after `./build.sh`. The flash read measurement changes the SSI's
-setup and reads flash at trial settings from RAM; a call or a literal into
-flash there would hang the Pico or run garbage (USB `F` once did,
-docs/TEST-LOG.md, `370fd65`). In the build's disassembly,
-every `fm_*` function in RAM, and the 14 that must be there, may call only
-RAM (`bl`, and not through a linker veneer, which may jump on to flash),
-call through a register only in `fm_leave` (the boot ROM and
-boot2's RAM copy), and hold no flash address but the uncached window's
-base. The control: `fm_sweep_line`, flash code, must fail the same check.
-The same rules (branch `bigcart1`) for `bigcart.c`'s `bc_*` functions, which run with the flash
-at clk_sys/2: `bc_ssi`, `bc_leave` (the one that may call through a
-register) and `bc_preflight` for the check before a big cart starts,
-`bc_enter` and the engines `bc_run_s5` and `bc_run_s4s5` (assembly: their
-local labels aren't symbols, so each is one body in the disassembly) while
-it runs (and `bc_run_16k`). 21 functions in all.
+WSL/Linux, after `./build.sh`. The big carts' code changes the SSI's setup
+and reads flash at clk_sys/2 from RAM; a call or a literal into flash there
+would hang the Pico or run garbage (USB `F` once did, docs/TEST-LOG.md,
+`370fd65`). In the build's disassembly every `bc_*` function in RAM, and
+the 7 that must be there, may call only RAM (`bl`, and not through a linker
+veneer, which may jump on to flash), call through a register only in
+`bc_leave` (the boot ROM and boot2's RAM copy), and hold no flash address
+but the uncached window's base: `bc_ssi`, `bc_leave` and `bc_preflight` for
+the check before a big cart starts, `bc_enter` and the engines `bc_run_s5`,
+`bc_run_s4s5` and `bc_run_16k` (assembly: their local labels aren't
+symbols, so each is one body in the disassembly) while it runs. The
+control: `bigcart_load`, flash code, must fail the same check. (Until the
+merge of `bank3` and `bigcart1` the flash read measurement's 14 `fm_*`
+functions were checked too, with `fm_sweep_line` as the control: removed
+then, for RAM.)
 
 ## No personal paths: `check_private.py`
 

@@ -97,9 +97,9 @@ once). `tests/sim/run_all.sh` compares with an upstream build in
   UF2 to the `RPI-RP2` drive; the cart comes back as the `A8-PICOCART`
   drive. Eject it before unplugging.
 - **USB serial** (any terminal, any baud rate): `?` prints the boot
-  diagnostics and the flash chip's ID; `F` runs a flash read test; `M` and
-  `S` run the flash read measurement for big carts; `B` reboots into the
-  bootloader.
+  diagnostics and the flash chip's ID; `F` runs a flash read test; `B`
+  reboots into the bootloader. (`M` and `S`, the flash read measurement for
+  big carts, were removed at the merge of `bank3` and `bigcart1`, for RAM.)
 - **On the Atari:** `?` in the menu (not shown on screen) shows the bus
   timing banner and the bus scan's map; after a cart over 128K and the
   cart's button, its counters (branch `bigcart1`); `?` twice the RAM probe's
