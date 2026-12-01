@@ -21,7 +21,19 @@ LONG="$OUT/Long name test disk - a name over 31 characters - Disk 1.atr"
 "$OUT/mkflashfs" "$HERE/sim/flashfs.img" "$OUT/ALPHA.CAR" "$OUT/beta.rom" "$OUT/GAMMA.XEX" "$LONG" "$OUT/SHORT.ATR" > /dev/null
 cp "$OUT/ALPHA.CAR" "$OUT/PACMAN.CAR"; cp "$OUT/SHORT.ATR" "$OUT/DISK1.ATR"; cp "$OUT/SHORT.ATR" "$OUT/DISK2.ATR"
 "$OUT/mkflashfs" "$HERE/sim/flashfs-r.img" "$OUT/ALPHA.CAR" GAMES/ "$OUT/PACMAN.CAR" "$OUT/DISK1.ATR" "$OUT/DISK2.ATR" > /dev/null
-echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img"
+# flashfs-big.img: seven made-up cartridges over 128K (CAR types 30, 31, 32, 42, 61, 64, 75:
+# bigcart.h), each payload byte BIGPAT of its place (bus_sim.mjs has the same
+# rule, so no file of anyone's is needed)
+python3 - "$OUT" <<'PY'
+import sys
+pat = lambda p: (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff
+for t, size in ((30, 262144), (31, 524288), (32, 1048576), (42, 1048576), (61, 2097152), (64, 2097152), (75, 1048576)):
+    body = bytes(pat(p) for p in range(size))
+    head = b'CART' + t.to_bytes(4, 'big') + (sum(body) & 0xffffffff).to_bytes(4, 'big') + bytes(4)
+    open('%s/BIG%d.CAR' % (sys.argv[1], t), 'wb').write(head + body)
+PY
+"$OUT/mkflashfs" "$HERE/sim/flashfs-big.img" "$OUT/BIG30.CAR" "$OUT/BIG31.CAR" "$OUT/BIG32.CAR" "$OUT/BIG42.CAR" "$OUT/BIG61.CAR" "$OUT/BIG64.CAR" "$OUT/BIG75.CAR" > /dev/null
+echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-big.img"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_sio.c" "$FW/atr_sio.c" -o "$OUT/test_atr_sio"
 "$OUT/test_atr_sio"
 # the drive list (the disk swap key), and the printer's records as text
@@ -45,6 +57,10 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_remember.c" "$FW/remember
 "$OUT/test_remember"
 # big carts, phase 0: the decision table over the flash read measurement's results
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_flash_verdict.c" -o "$OUT/test_flash_verdict"
+# big carts, phase 1: the cart types, the banks, the table with one entry per
+# file sector, the hot sectors, the preflight's sums (bigcart.h)
+gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bigcart.c" -o "$OUT/test_bigcart"
+"$OUT/test_bigcart"
 "$OUT/test_flash_verdict"
 # the video player: its deflate decoder against zlib's own streams; its file
 # reader against a made-up clip (tests/video/mkclip.py, written by the

@@ -88,8 +88,13 @@
 >
 > **Limits.** ATR only through the OS's SIO (above). A 400 or 800 with the
 > "PHI2 on pin S" modification (or an Incognito/RAMROM board that provides
-> PHI2) is detected as an XL and works as before. Carts over 128K are
-> unsupported, as upstream.
+> PHI2) is detected as an XL and works as before. Carts over 128K: on the
+> XL/XE only, and not tried on hardware yet (branch `bigcart1`: Atarimax
+> 1 MB, CAR types 42 and 75, MegaCart 256K to 2 MB, types 30, 31, 32 and
+> 64, and MegaMax 2 MB, type 61, served from flash
+> with the flash chip at 125 MHz while such a cart runs, which is above
+> the Boya chip's rated 108/120 MHz); a 400/800 gets an error in the menu
+> ([docs/400-800-PORT.md](docs/400-800-PORT.md), "Carts over 128K").
 >
 > **Testing.** By building; by comparing the XL/XE code instruction by
 > instruction with the original; by running the firmware in an RP2040
@@ -194,7 +199,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * XEX loader and OS modifications by Jonathan Halliday (flashjazzcat at atariage)
 * Altirra LLE OS used with permision from Avery Lee (phaeron at atariage)
 * A8PicoCart Fu 9000 (this fork: Atari 400/800 support, disk drives, printer, tests, docs) by grimmaceil, developed with Claude (Anthropic)
-* Carts over 128K from flash (in progress): the method follows ziggystar12's flash-served carts in ascrnet's fork (https://github.com/ascrnet/A8PicoCart, PR #1), reimplemented from its description (that code is GPL-3.0; none of it is copied)
+* Carts over 128K from flash (XL/XE; not tried on hardware yet): the method follows ziggystar12's flash-served carts in ascrnet's fork (https://github.com/ascrnet/A8PicoCart, PR #1), reimplemented from its description (that code is GPL-3.0; none of it is copied). How the cart types bank: the Atari800 emulator's `DOC/cart.txt` and Altirra's Hardware Reference Manual (behaviour only)
 
 **Attribution list** (this fork; the full list with sources is in [docs/400-800-PORT.md](docs/400-800-PORT.md#credits)):
 

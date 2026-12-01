@@ -584,6 +584,49 @@ def test_xex(path):
     return path
 
 
+BIG_STARTED = 'pc=$0667 and db($0600)=$42 and db($0603)=$21'
+
+
+def test_big_cart(path):
+    """A banked cartridge for the model's big cart (four 8K banks, switched as
+    an Atarimax's: an access to $D500+n maps bank n, to $D580 takes the
+    cartridge off; it starts in the last). Each bank has its number + $B0 at
+    $A000. The start code, in bank 3, copies a routine to $0620 and runs it
+    there: it maps banks 0 to 3 and keeps each one's first byte ($0610-$0613),
+    takes the cartridge off and reads $A000 ($0614), maps bank 3 again
+    ($0615), writes "BIG!" to $0600 and stays at $0667."""
+    routine = bytes([
+        0xA2, 0x00,              # 0620 LDX #0
+        0xBD, 0x00, 0xD5,        # 0622 LDA $D500,X
+        0xAD, 0x00, 0xA0,        # 0625 LDA $A000
+        0x9D, 0x10, 0x06,        # 0628 STA $0610,X
+        0xE8, 0xE0, 0x04,        # 062B INX; CPX #4
+        0xD0, 0xF2,              # 062E BNE $0622
+        0x8D, 0x80, 0xD5,        # 0630 STA $D580 (a write this time)
+        0xAD, 0x00, 0xA0, 0x8D, 0x14, 0x06,   # 0633 LDA $A000; STA $0614
+        0xAD, 0x03, 0xD5,        # 0639 LDA $D503
+        0xAD, 0x00, 0xA0, 0x8D, 0x15, 0x06,   # 063C LDA $A000; STA $0615
+    ]) + b''.join(b'\xA9' + bytes([c]) + b'\x8D' + bytes([i]) + b'\x06' for i, c in enumerate(b'BIG!'))
+    stay = 0x0620 + len(routine)
+    routine += bytes([0xEA] * (0x0667 - stay)) + b'\x4C\x67\x06'
+    data = bytearray(b'\xFF' * 32768)
+    for bank in range(4):
+        data[bank * 8192] = 0xB0 + bank
+    b3 = 3 * 8192
+    start = bytes([0xA2, 0x00,                    # A010 LDX #0
+                   0xBD, 0x40, 0xA0,              # A012 LDA $A040,X
+                   0x9D, 0x20, 0x06,              # A015 STA $0620,X
+                   0xE8, 0xE0, len(routine),      # A018 INX; CPX #len
+                   0xD0, 0xF5,                    # A01B BNE $A012
+                   0x4C, 0x20, 0x06])             # A01D JMP $0620
+    data[b3 + 0x10:b3 + 0x10 + len(start)] = start
+    data[b3 + 0x30] = 0x60                        # A030 the init: RTS
+    data[b3 + 0x40:b3 + 0x40 + len(routine)] = routine
+    data[b3 + 0x1FFA:b3 + 0x2000] = bytes([0x10, 0xA0, 0x00, 0x04, 0x30, 0xA0])
+    open(path, 'wb').write(data)
+    return path
+
+
 def remember_cmds(rom, d):
     """A Remember run: the menu's commands, and the screen as the menu sends
     RESUME (auto.bin)."""
@@ -1139,6 +1182,78 @@ def main():
                 p.append('the list\'s first row: %s' % screen[LIST_ROW * 40:LIST_ROW * 40 + 40].hex(' '))
         print('%-36s %s  (menu commands %s)' % (name, 'PASS' if not p else 'FAIL',
               ' '.join('$%02X' % c for c in menu_commands(r['log'])[1:])))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
+    # Cartridges over 128K (bigcart.h): the menu's file is one (the model's
+    # BIG). On an XL/XE RETURN loads it and the cartridge runs: a test
+    # cartridge of four banks that maps each, takes itself off and comes back
+    # (the model banks as an Atarimax, as the firmware's engine does). With
+    # the preflight failing, and on a 400/800 (OS rev. A and B), the
+    # firmware's message must be on the screen (its text from bigcart.h), a
+    # key must bring the list back, and no cartridge may start
+    bigrom = test_big_cart(os.path.join(out, 'big-cart.rom'))
+    for name, osname, big in (('big cart loads and runs XL OS', 'XL OS', 1),
+                              ('big cart, flash check failed XL OS', 'XL OS', 2),
+                              ('big cart, XL/XE only OS-B', 'OS-B NTSC', 1),
+                              ('big cart, XL/XE only OS-A', 'OS-A NTSC', 1)):
+        if osname not in oses or (a.only and a.only not in name):
+            continue
+        path, ostype = oses[osname]
+        d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
+        os.makedirs(d, exist_ok=True)
+        xl = ostype == 'xl'
+        lab = rom_labels(a.rom)
+        main = lab['START.MAIN_LOOP']
+        loads = xl and big == 1
+        # RETURN once, at the menu's first wait for a key; at the error's
+        # wait for a key the screen is saved and a key pressed; the run is
+        # over when the cartridge has run, or the menu waits again
+        cmds = ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO'],
+                'bx -n "pc=$%04X and db($%04X)=0" "f 2fc L1 0c; f %04X L1 01"' % (main, STEP_BYTE, STEP_BYTE),
+                'bp -n $%04X ".writemem %s %04X L3C0; f 2fc L1 21; f %04X L1 02"' % (
+                    lab['WAIT_KEY'] + 5, os.path.join(d, 'err.bin'), SCREEN, STEP_BYTE)]
+        r = run_altirra.run(a.rom, path, ostype, disks['sd'], frames=3000, timeout=150, keep=d, menu=True,
+                            mem='64K' if xl else '48K', hardware='800xl' if xl else '800', basic=xl,
+                            big=big, big_rom=bigrom, extra_cmds=cmds,
+                            done_cond=BIG_STARTED if loads else 'pc=$%04X and db($%04X)=2' % (main, STEP_BYTE))
+        got = run_altirra.parse_reports(r['log'])
+        sent = menu_commands(r['log'])[1:]
+        p = []
+        if loads:
+            p += check_marker(r, b'BIG!')
+            if r['mem'] is not None:
+                m = r['mem']
+                if bytes(m[0x610:0x614]) != bytes([0xB0, 0xB1, 0xB2, 0xB3]):
+                    p.append('banks 0-3 read %s at $A000, want b0 b1 b2 b3' % bytes(m[0x610:0x614]).hex(' '))
+                if m[0x614] in (0xB0, 0xB1, 0xB2, 0xB3):
+                    p.append('with the cartridge off $A000 still read $%02X' % m[0x614])
+                if m[0x615] != 0xB3:
+                    p.append('bank 3 again read $%02X' % m[0x615])
+            if got['A8PC_BIG'] != [1]:
+                p.append('the model reported A8PC_BIG %s, want [1]' % got['A8PC_BIG'])
+            if os.path.exists(os.path.join(d, 'err.bin')):
+                p.append('an error was shown')
+            if 0x00 not in sent:
+                p.append('the menu never sent OPEN_ITEM')
+        else:
+            want = run_altirra.bigcart_msg('BIGCART_MSG_CHECK' if xl else 'BIGCART_MSG_XL_ONLY')
+            if r['state'] != 'done':
+                p.append('the menu never came back to its list (%s)' % r['state'])
+            row = screen_row(d, 'err.bin', 9, p)
+            if row is not None and row[8:8 + len(want)] != screen_codes(want):
+                p.append('the message: %s, want "%s"' % (row.hex(' '), want))
+            if got['A8PC_BIG'] or got['A8PC_CART']:
+                p.append('a cartridge started')
+            if sent.count(0x00) != 1 or 0x01 not in sent[sent.index(0x00):] if 0x00 in sent else True:
+                p.append('menu commands %s: want OPEN_ITEM once, then the directory again' % ' '.join('$%02X' % c for c in sent))
+            if r['mem'] is not None:
+                screen = r['mem'][SCREEN:SCREEN + 960]
+                p += ['in the menu again: ' + x for x in run_altirra.fixed_rows(screen, False, True, False)]
+                if screen[LIST_ROW * 40 + 4:LIST_ROW * 40 + 12] != screen_codes('DISK.ATR'):
+                    p.append('the list\'s first row: %s' % screen[LIST_ROW * 40:LIST_ROW * 40 + 40].hex(' '))
+        print('%-36s %s  (menu commands %s)' % (name, 'PASS' if not p else 'FAIL',
+              ' '.join('$%02X' % c for c in sent[:8])))
         for x in p:
             print('    ' + x)
         fails += bool(p)

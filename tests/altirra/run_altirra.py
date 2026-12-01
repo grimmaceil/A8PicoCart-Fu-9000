@@ -131,11 +131,23 @@ def status0(nsec, secsize):
     return 0x20 if secsize == 256 else (0x80 if nsec == 1040 else 0)
 
 
+def bigcart_msg(name):
+    """A message of the firmware's for cartridges over 128K, from bigcart.h."""
+    h = open(os.path.join(HERE, '..', '..', 'source', 'Pico VSCode Project', 'a8_pico_cart', 'bigcart.h')).read()
+    return re.search(r'#define\s+%s\s+"([^"]*)"' % name, h).group(1)
+
+
+def pattern32(text):
+    """text as a 32-byte segment's init_pattern, NUL-padded."""
+    assert len(text) < 32
+    return ', '.join('$%02X' % c for c in text.encode('ascii').ljust(32, b'\0'))
+
+
 def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=False,
                 corrupt=0, wcorrupt=0, csec=0, disk2=None, swap_at_start=False, want=False, pal=False,
                 wprot=False, wprot2=False, banner_at=-1,
                 remember=False, pending=0, pdrives=0, xexsize=256,
-                cart=False, xex=False, sled=True, ras=True, hold_ms=250, boot_ms=20, printer=True):
+                cart=False, xex=False, sled=True, ras=True, hold_ms=250, boot_ms=20, printer=True, big=0):
     """want: the BASIC switch is on at the start (the menu's OPTION toggle).
     printer: the printer switch is on at the start (key P; off, P: isn't the
     cartridge's).
@@ -159,7 +171,9 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
     write of $B7 to $D7FF): it's down for hold_ms, the Pico then boots for
     boot_ms; sled: the firmware serves the reset sled afterwards (on a
     400/800: ras), False: the firmware before it (RD5 high while it boots,
-    then the menu). See a8pc400.atdevice.in."""
+    then the menu). big: the menu's file is a cartridge over 128K: 1 it
+    loads (on an XL/XE; a 400/800 gets the XL/XE-only refusal), 2 its
+    preflight fails. See a8pc400.atdevice.in."""
     cycles = lambda ms: int(ms * (1773447 if pal else 1789772) / 1000)
     ndrives = 2 if disk2 else 1
     disksize2, secsize2, nsec2 = disk2 or (128, 128, 1)	# (a placeholder the model never serves)
@@ -172,7 +186,9 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'SCANMAP': ', '.join('$%02X' % c for c in SCAN_MAP.encode('ascii')),
             'REM': int(remember), 'PEND': int(pending), 'PDRIVES': int(pdrives), 'XEXSIZE': int(xexsize),
             'CART': int(cart), 'XEX': int(xex), 'SLED': int(sled),
-            'RAS': int(ras), 'HOLD': cycles(hold_ms), 'BOOTC': cycles(boot_ms), 'PRN': int(printer)}
+            'RAS': int(ras), 'HOLD': cycles(hold_ms), 'BOOTC': cycles(boot_ms), 'PRN': int(printer),
+            'BIG': int(big), 'BIGXL': pattern32(bigcart_msg('BIGCART_MSG_XL_ONLY')),
+            'BIGCHK': pattern32(bigcart_msg('BIGCART_MSG_CHECK'))}
     for i, v in enumerate(percom(nsec, secsize)):
         subs['PC%d' % i] = v
     for i, v in enumerate(percom(nsec2, secsize2)):
@@ -205,7 +221,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         busy=2000, wbusy=20000, keep=None, trace=True, extra_cmds=(), shot=None, menu=False,
         hardware='800', basic=False, done_cond=None, basic_rom=None, corrupt=0, wcorrupt=0, csec=0,
         atr2=None, swap_at_start=False, basic_want=False, remember=False, pending=0, pdrives=0,
-        game_rom=None, xex=None, cart_runs=False, xex_in_menu=False, sled=True,
+        game_rom=None, xex=None, cart_runs=False, xex_in_menu=False, sled=True, big=0, big_rom=None,
         hold_ms=250, boot_ms=20, printer_on=True):
     """printer_on: the cart's printer switch at the start (see make_device).
     atr2: a second image, D2: (two drives; without it the model has one and
@@ -244,6 +260,12 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
     # filled up to whole 256-byte pages (the model serves it in pages)
     assert not cart_runs or game_rom, 'cart_runs needs game_rom'
     assert not xex_in_menu or xex, 'xex_in_menu needs xex'
+    # big: the menu's file is a cartridge over 128K (make_device); big_rom:
+    # its image for the model, 32K
+    if big_rom:
+        shutil.copy(big_rom, os.path.join(d, 'big.rom'))
+    else:
+        open(os.path.join(d, 'big.rom'), 'wb').write(bytes(32768))
     if game_rom:
         shutil.copy(game_rom, os.path.join(d, 'game.rom'))
     else:
@@ -260,7 +282,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
                 wprot2=bool(atr2) and write_protected(atr2), banner_at=banner_offset(rom),
                 remember=remember, pending=pending, pdrives=pdrives, xexsize=len(xexdata),
                 cart=cart_runs, xex=xex_in_menu, sled=sled, ras=ostype != 'xl',
-                hold_ms=hold_ms, boot_ms=boot_ms, printer=printer_on)
+                hold_ms=hold_ms, boot_ms=boot_ms, printer=printer_on, big=big)
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA
@@ -413,7 +435,7 @@ def parse_trace(txt):
 
 
 REPORTS = ('A8PC_ATRMODE', 'A8PC_PRN', 'A8PC_SWAP', 'A8PC_FLIP', 'A8PC_RETRY', 'A8PC_RESEND', 'A8PC_CART', 'A8PC_XEX',
-           'A8PC_BUTTON', 'A8PC_OFF')
+           'A8PC_BUTTON', 'A8PC_OFF', 'A8PC_BIG')
 
 
 def parse_reports(txt):
