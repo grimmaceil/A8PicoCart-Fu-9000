@@ -466,7 +466,7 @@ const mountedProblem = (paths) => {
 	const n = readRam32(symbolAt('num_drives'));
 	if (n !== paths.length) return `num_drives ${n}, want ${paths.length}`;
 	const size = parseInt(readFileSync(mapPath, 'utf8').match(/0x[0-9a-f]+\s+0x([0-9a-f]+)\s+\S.*\r?\n\s+0x[0-9a-f]+\s+mountedATRs\s*$/m)[1], 16) / 10;
-	if (!Number.isInteger(size) || size < 500) return `mountedATRs: ${size} bytes a disk?`;
+	if (!Number.isInteger(size) || size < 44) return `mountedATRs: ${size} bytes a disk?`;	// (a path's pointer and an open file, 40 bytes with FF_FS_TINY, at least)
 	for (let i = 0; i < paths.length; i++) {
 		const ptr = readRam32(symbolAt('mountedATRs') + i * size);
 		if (ptr < 0x20000000 || ptr >= 0x20042000) return `disk ${i + 1}: its path is at $${ptr.toString(16)}, not in RAM`;
