@@ -34,6 +34,7 @@ ROWS, COLS, LINES = 23, 40, 60
 KEY_RETURN, KEY_ESC, KEY_DOWN, KEY_UP, KEY_CTRL_DOWN, KEY_CTRL_UP, KEY_X, KEY_SPACE = 0x0C, 0x1C, 0x0F, 0x0E, 0x8F, 0x8E, 0x16, 0x21
 KEY_STAR, KEY_PLUS, KEY_CTRL_STAR, KEY_CTRL_PLUS = 0x07, 0x06, 0x87, 0x86	# * and + (CTRL: cursor right and left): a page on, a page back
 NAME = 'README.TXT'
+LIST_ROW = 6	# the list's first row (DIR_START_ROW; 7 until the ten-disk menu's 16 rows)
 
 
 def codes(text, inverse=False):
@@ -253,7 +254,7 @@ def run_case(rom, labels, osrom, ostype, d, atr, menu_names, kind, early_answer=
     m0, m1 = rd('m0.scr'), rd('m1.scr')
     if m0 is not None:
         p += ['m0: ' + x for x in run_altirra.fixed_rows(m0, False, True, False)]
-        if codes(NAME)[:len(NAME)] not in m0[7 * COLS:8 * COLS]:
+        if codes(NAME)[:len(NAME)] not in m0[LIST_ROW * COLS:(LIST_ROW + 1) * COLS]:
             p.append('m0: the list\'s first row doesn\'t show %s' % NAME)
     if kind != 'reset' and m0 is not None and m1 is not None and m0 != m1:
         rows = [y for y in range(24) if m0[y * COLS:(y + 1) * COLS] != m1[y * COLS:(y + 1) * COLS]]
@@ -265,7 +266,7 @@ def run_case(rom, labels, osrom, ostype, d, atr, menu_names, kind, early_answer=
             p.append('RESET was not pressed')
         if m1 is not None:
             p += ['after RESET: ' + x for x in run_altirra.fixed_rows(m1, False, True, False)]
-            if codes(NAME)[:len(NAME)] not in m1[7 * COLS:8 * COLS]:
+            if codes(NAME)[:len(NAME)] not in m1[LIST_ROW * COLS:(LIST_ROW + 1) * COLS]:
                 p.append('after RESET: the list\'s first row doesn\'t show %s' % NAME)
     return p, r
 
