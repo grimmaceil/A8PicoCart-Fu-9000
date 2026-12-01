@@ -365,13 +365,19 @@ writes, and answers the menu's `$D5DF` command handshake.
     loops without bank 3 fail the same scripts. Also at the user's 800's
     timing (`td=148 delay=49|53|57`), where the trap's read after its
     `AW_GO` write came too late on 54a2e4f (`lead` shows why);
-  - end to end (`b3launch=on|off`, with `fs=`): scan, probe, key K's
-    command, the directory, RETURN on the XEX, ACTIVATE: on a 32K machine
-    with the switch on the cart is the RAM (written, read back, at the
-    scan's sample point, RD4/RD5 high); with the switch off, or on a 48K,
-    24K or 16K machine or with a right slot cartridge (K refused, with its
-    line), it never drives a cycle there; nor after a second bus timing
-    scan (`rescan`: K refused).
+  - end to end (`b3launch=on|off|start`, with `fs=`): scan, probe, key
+    K's command (`on`) or the menu's start-up step (`start`: REMEMBER's
+    bit 4, BANK3 with $D500 = 3), the directory, RETURN on the XEX,
+    ACTIVATE: on a 32K machine with the switch on the cart is the RAM
+    (written, read back, at the scan's sample point, RD4/RD5 high), also
+    after a second bus timing scan (`rescan`; on `bank3` K was refused
+    there); with the switch off, or on a 48K, 24K or 16K machine, with a
+    right slot cartridge, at a point over 57 (`late=58`) or after a failed
+    self-test (each with its line), it never drives a cycle there. `koff`:
+    K switches it off after the start-up, then RESET in the menu (the
+    probe and the step again): it stays off. `b3rem=on|old|off|k`:
+    Remember's record (K's off in flags bit 4; `old`, bank3's bit 3) and
+    RESUME. Controls: `b3want=on` (K's off taken as not there) must fail.
 - the cartridge loops (standard 8K, XEGS, Atarimax, MegaCart, XEX loader),
   white box: `cart_ram` is filled with a pattern and the CPU is pointed at
   the loop
@@ -793,10 +799,16 @@ again after a warm start:
   power-on test counts 48K; an XEX whose only segment is at $9000 runs
   there and reads back what it writes. Controls: without K that XEX never
   starts, K twice is off, and on a 48K or 16K 800 K is refused with its
-  reason. With the firmware's `BANK3_AUTO` (`run_altirra.BANK3_AUTO`) the
-cases press K as often as the state they want takes, and Remember starts
-its 8K cartridge at power-on with the cart as the RAM at $8000 (RAMSIZ
-$A0; $40 on a 16K 800). The model's bank 3 is two RAM layers; it has no bus and no RD
+  reason. With the firmware's `BANK3_AUTO` (`run_altirra.BANK3_AUTO`, on
+from `merge-bank3-bigcart`'s build 2) the cases press K as often as the
+state they want takes, the start-up's line on row 6 is checked, and: with
+Remember (the default, K's off in the record, a 48K 800, a failed
+self-test, which still starts the disk with 32K); RESET in the menu
+(`.warmreset`) with bank 3 on (on again, a second self-test) and after K's
+off (still off); the flash reset on a 32K 800 (the start-up step runs
+after its prompt, on). With `BANK3_CARTS` Remember starts its 8K cartridge
+at power-on with the cart as the RAM at $8000 (RAMSIZ $A0; $40 on a 16K
+800). The model's bank 3 is two RAM layers; it has no bus and no RD
   lines, so it shows the 6502 side only;
 - on an 800XL with the XL OS (64K, BASIC on at power-on, as when a user
   switches on): every machine uses the trap, and the cart's start-up stub
