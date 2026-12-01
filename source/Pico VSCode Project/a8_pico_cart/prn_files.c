@@ -33,7 +33,7 @@ unsigned prn_file_create(FIL *fil, atr_prn_scan_t *scan, FILINFO *fno)
 	return f_open(fil, path, FA_WRITE | FA_CREATE_NEW) == FR_OK ? n : 0;
 }
 
-bool prn_text_write(FIL *fil, uint8_t *buf, prn_text_t *t, bool all, bool sync)
+bool prn_text_write(FIL *fil, uint8_t *buf, prn_text_t *t, bool all)
 {
 	UINT n = all ? t->len : t->len - t->len % PRN_PIECE, bw;
 	bool ok = true;
@@ -41,7 +41,7 @@ bool prn_text_write(FIL *fil, uint8_t *buf, prn_text_t *t, bool all, bool sync)
 		ok = f_write(fil, buf, n, &bw) == FR_OK && bw == n;
 		t->unsynced += n;
 	}
-	if (sync || t->unsynced >= PRN_SYNC_AT || !fil || !ok) {
+	if (all || t->unsynced >= PRN_SYNC_AT || !fil || !ok) {
 		if (fil && ok && t->unsynced)
 			ok = f_sync(fil) == FR_OK;
 		t->unsynced = 0;

@@ -614,11 +614,10 @@ static bool bank3_user_off;
 static bool remember_forget;	// the cart's button came with Remember on in flash: the record is still to be switched off
 static uint8_t remember_kind;	// REMEMBER_*: what was last started
 #define remember_item	(remember_state.item)	// its path (in the state, as the drive list is)
-// The record is made in RAM (flash is programmed from it): 3K, in ATR
-// mode's work area, which is only used in ATR mode, where nothing stores a
-// record (remember_scratch, after atr_buf)
-static uint8_t *remember_scratch(void);
-#define remember_record	(remember_scratch())
+// The record is made in RAM (flash is programmed from RAM): in atr_buf,
+// which ATR mode alone uses otherwise, and ATR mode stores no record
+extern uint8_t atr_buf[];
+#define remember_record	atr_buf
 
 // The state as it is now goes to flash, unless that's what is there already
 // (remember_plan). Only from a menu command: core 1 isn't serving the bus
@@ -718,7 +717,7 @@ static void remember_title(char *out)
 {
 	// (scratch: the record's, which no one is making now)
 	_Static_assert(REMEMBER_PROGRAM_SIZE >= REMEMBER_PATH_MAX + MENU_LONG_NAME_MAX + 1, "the scratch has room");
-	char *folder = (char *)remember_scratch(), *whole = folder + REMEMBER_PATH_MAX;
+	char *folder = (char *)atr_buf, *whole = folder + REMEMBER_PATH_MAX;
 	if (remember_kind == REMEMBER_NO_CART) {
 		strcpy(out, "no cartridge (X=Boot)");
 		return;
@@ -770,16 +769,9 @@ int num_drives = 0;	// of them mounted, 1-10 (0: X=Boot)
 FATFS FatFs;
 int doneFatFsInit = 0;
 
-/*
- ATX images' state is in cart_ram, not in RAM of its own (RAM is short, and
- most disks aren't ATX): for each of the ten disks an atx_t (184 bytes: its
- 40 tracks' places in the file), the one track kept in memory (atx_cache,
- whichever drive read last) and a sector for atx_plain_read. From 64K up:
- above the menu's directory list, which a failed mount must leave whole,
- and below bank 3's RAM. The menu uses that part only before a mount (the
- RAM probe's log at its start, the text reader while a file is open), and
- ATR mode uses nothing there.
-*/
+// ATX state in cart_ram from 64K: an atx_t a disk, the one track kept
+// (atx_cache), a sector for atx_plain_read. Above the menu's directory list
+// (a failed mount leaves it whole), below bank 3's RAM; free from a mount on
 #define ATX_AT			0x10000
 #define mounted_atx(m)	(&((atx_t *)(void *)&cart_ram[ATX_AT])[(m) - mountedATRs])
 #define ATX_CACHE_AT	(ATX_AT + ATR_MAX_DISKS * sizeof(atx_t))
@@ -820,10 +812,8 @@ int mount_atr(int drive, const char *filename) {
 		return 2;
 	UINT br;
 	uint8_t hdr[ATR_HEADER_SIZE];
-	// (not on the stack: in the work area, which the menu's commands share;
-	// no record is made during a mount)
-	_Static_assert(ATR_PAD_SIZE <= REMEMBER_PROGRAM_SIZE, "the pad fits the work area");
-	uint8_t *pad = remember_scratch();
+	_Static_assert(ATR_PAD_SIZE <= REMEMBER_PROGRAM_SIZE, "the pad fits atr_buf");
+	uint8_t *pad = atr_buf;
 	atr_geometry_t *g = &mountedATR->geom;
 	bool ok;
 	if (mountedATR->is_atx) {
@@ -892,10 +882,7 @@ typedef struct {
 	uint8_t mount, patched, cmds, tape_cmds, served, status;
 	uint8_t dcb[5], reg[2];
 } tape_diag_t;
-// (the section goes with the variable: written after the struct's brace it
-// was taken for the type's, ignored with a warning, and the diagnostic was
-// in .bss, which every start clears)
-static tape_diag_t __uninitialized_ram(tape_diag);
+static tape_diag_t __uninitialized_ram(tape_diag);	// (on the variable: after a struct's brace gcc ignores the section)
 
 static void tape_diag_count(uint8_t *n)
 {
@@ -1001,10 +988,9 @@ static int mount_drives(const drive_list_t *list, const char *single, int *faile
 */
 static const uint8_t *load_basic_rom(void)
 {
-	// (the file's path: in the work area, as the mount's pad was)
 	enum { BEST_SIZE = sizeof(BASIC_ROM_DIR) + 1 + FF_MAX_LFN + 1 };
-	_Static_assert(BEST_SIZE <= REMEMBER_PROGRAM_SIZE, "the path fits the work area");
-	char *best = (char *)remember_scratch();
+	_Static_assert(BEST_SIZE <= REMEMBER_PROGRAM_SIZE, "the path fits atr_buf");
+	char *best = (char *)atr_buf;
 	uint8_t *image = &cart_ram[sizeof(cart_ram) - BASIC_ROM_SIZE];
 	int best_rank = 3;
 	DIR dir;
@@ -1349,26 +1335,16 @@ enum { DCB_DDEVIC, DCB_DUNIT, DCB_DCOMND, DCB_DSTATS, DCB_DBUFLO, DCB_DBUFHI,
 #define ATR_BUF_SIZE	1024	// a power of two, >= 512 (atr_sio_command)
 
 /*
- atr_buf: one work area for things that never happen at the same time (RAM
- is short, and nothing here needs a buffer of its own):
- - in ATR mode its first ATR_BUF_SIZE bytes are the sector the trap's data
-   port reads and writes (the bus loops' atr_buf[idx & (ATR_BUF_SIZE - 1)]:
-   a 512-byte sector and the sum after it), after them comes the
-   printer's text (prn_buf), and after that the sector of zeros a format
-   writes (atr400_format);
- - while the menu runs, core 1 isn't serving ATR mode and nothing prints:
-   Remember's record is made here (remember_scratch: flash is programmed
-   from RAM), and at other moments remember_title's two names, the bytes
-   a mount reads to tell an image's boot sector layout (mount_atr), and
-   the path of the BASIC image (load_basic_rom).
+ atr_buf, one work area for uses that never meet. ATR mode: [0, 1024) the
+ sector the trap's data port reads and writes (the bus loops mask their
+ index with ATR_BUF_SIZE - 1; a 512-byte sector and its sum need 513), then
+ the printer's text (prn_buf), then a format's sector of zeros. The menu
+ (core 1 isn't in ATR mode): Remember's record, remember_title's names, a
+ mount's boot layout bytes, the BASIC image's path.
 */
-#define PRN_BUF_SIZE	(PRN_PIECE + ATR_TPL_MAX_BYTES + 1)	// the printer's text: a piece (prn_files.h) and one more record's text
+#define PRN_BUF_SIZE	(PRN_PIECE + ATR_TPL_MAX_BYTES + 1)	// a piece and one more record's text
 uint8_t atr_win[256];
 uint8_t atr_buf[REMEMBER_PROGRAM_SIZE];
-static uint8_t *remember_scratch(void)
-{
-	return atr_buf;
-}
 volatile uint32_t atr_go_seq;	// core 1 counts AW_GO writes; core 0 answers the latest
 volatile uint8_t atr_go_arg;	// ... and keeps the byte written (stored before the count)
 const uint8_t *atr_basic_rom;	// the 400/800's BASIC from /BASIC-ROM, or NULL
@@ -1980,11 +1956,10 @@ static int atr400_write_page(void *ctx, uint32_t sector, uint8_t page, const uin
 
 static int atr400_format(void *ctx)
 {
-	// a sector of zeros in RAM, not const: FatFs writes whole sectors
-	// straight from it, and flash can't be read while it's being programmed.
-	// In the work area, after the printer's text (which may be waiting)
+	// zeros in RAM, not const: flash can't be read while it's programmed.
+	// After the printer's text, which may be waiting
 	enum { ZERO_SIZE = 512 };
-	_Static_assert(ATR_BUF_SIZE + PRN_BUF_SIZE + ZERO_SIZE <= sizeof(atr_buf), "the zeros fit the work area");
+	_Static_assert(ATR_BUF_SIZE + PRN_BUF_SIZE + ZERO_SIZE <= sizeof(atr_buf), "the zeros fit atr_buf");
 	uint8_t *zero = &atr_buf[ATR_BUF_SIZE + PRN_BUF_SIZE];
 	MountedATR *m = ctx;
 	UINT bw;
@@ -2066,31 +2041,17 @@ static uint64_t prn_last_us;	// the last record's time
 static bool prn_printed;		// a record came since ATR mode started
 static enum { PRN_NO_FILE, PRN_OPEN, PRN_FAILED } prn_state;
 static FIL prn_fil;
-// the folder's numbers while a new file is made: at the start of cart_ram
-// (the menu's directory list is there: dead in ATR mode). Not below the
-// BASIC image, where it was on branch printer-reader: that is bank 3's RAM
-// (BANK3_RAM_AT, $8000-$BFFF of a 32K 400/800), the program's own while
-// ATR mode runs
+// the folder's numbers while a new file is made: at cart_ram's start (the
+// menu's directory list, dead in ATR mode), clear of bank 3's RAM
 #define prn_scan	((atr_prn_scan_t *)&cart_ram[0])
 _Static_assert(sizeof(atr_prn_scan_t) <= BANK3_RAM_AT, "the print files' numbers are below bank 3's RAM");
 
-// The text goes to the file (prn_text_write): all of it, synced (the file
-// is then whole on the cart), or the whole pieces that have gathered
+// The text to the file: the whole pieces, or all of it and synced
 static void prn_write(bool all)
 {
-	if (!prn_text_write(prn_state == PRN_OPEN ? &prn_fil : NULL, prn_buf, &prn_text, all, all)
+	if (!prn_text_write(prn_state == PRN_OPEN ? &prn_fil : NULL, prn_buf, &prn_text, all)
 			&& prn_state == PRN_OPEN)
 		prn_state = PRN_FAILED;	// (full, most likely)
-}
-
-static void prn_flush(void)
-{
-	prn_write(true);
-}
-
-static void prn_pieces(void)
-{
-	prn_write(false);
 }
 
 // The next print file (prn_files.c): the last one's text written and the
@@ -2099,7 +2060,7 @@ static void prn_pieces(void)
 static void prn_new_file(void)
 {
 	if (prn_state == PRN_OPEN) {
-		prn_flush();
+		prn_write(true);
 		f_close(&prn_fil);
 	}
 	prn_len = 0;
@@ -2212,7 +2173,7 @@ void atr400_run(void)
 			else if (!prn_len && !prn_unsynced)
 				__wfe();
 			else if (time_us_64() - prn_last_us >= PRN_IDLE_US)
-				prn_flush();
+				prn_write(true);
 			continue;
 		}
 		// (core 1 stores the byte before it counts: if this is a newer
@@ -2350,7 +2311,7 @@ void atr400_run(void)
 		}
 		// the print file, after the status: the 6502 goes on meanwhile
 		if (prn_len >= PRN_PIECE)
-			prn_pieces();
+			prn_write(false);
 	}
 }
 

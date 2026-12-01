@@ -243,7 +243,7 @@ int main(void)
 			total += n;
 			if (t.len >= PRN_PIECE) {
 				unsigned whole = t.len - t.len % PRN_PIECE;
-				CHECK(prn_text_write(&f, buf, &t, false, false), "a piece's write");
+				CHECK(prn_text_write(&f, buf, &t, false), "a piece's write");
 				written += whole;
 				CHECK(t.len == total - written && t.len < PRN_PIECE, "%u bytes left in the buffer, want %u", t.len, total - written);
 				CHECK(t.unsynced < PRN_SYNC_AT, "%u bytes unsynced after a write", t.unsynced);
@@ -253,7 +253,7 @@ int main(void)
 			}
 		}
 		CHECK(synced_checks >= 5, "the file was synced %u times on the way", synced_checks);
-		CHECK(prn_text_write(&f, buf, &t, true, true) && t.len == 0 && t.unsynced == 0, "the rest, synced");
+		CHECK(prn_text_write(&f, buf, &t, true) && t.len == 0 && t.unsynced == 0, "the rest, synced");
 		CHECK(f_stat("/PRINTER/TEXTFILE0001.TXT", &st) == FR_OK && st.fsize == total, "the file has %lu bytes, want %u", (unsigned long)st.fsize, total);
 		f_close(&f);
 		UINT br = 0;
@@ -264,8 +264,8 @@ int main(void)
 		// no file open: the text is dropped, nothing is written
 		t.len = 700;
 		t.unsynced = 0;
-		CHECK(prn_text_write(NULL, buf, &t, false, false) && t.len == 700 - PRN_PIECE, "no file: a piece dropped, %u left", t.len);
-		CHECK(prn_text_write(NULL, buf, &t, true, true) && t.len == 0, "no file: the rest dropped");
+		CHECK(prn_text_write(NULL, buf, &t, false) && t.len == 700 - PRN_PIECE, "no file: a piece dropped, %u left", t.len);
+		CHECK(prn_text_write(NULL, buf, &t, true) && t.len == 0, "no file: the rest dropped");
 	}
 
 	printf("test_prn_files: %s (%d cases, %d failure%s)\n", fails ? "FAIL" : "PASS", cases, fails, fails == 1 ? "" : "s");
