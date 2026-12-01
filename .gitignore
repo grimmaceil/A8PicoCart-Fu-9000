@@ -27,3 +27,8 @@ __pycache__/
 *.mp4
 *.A8V
 *-preview.*
+!firmware/SAMPLE.A8V
+!firmware/DEMO.A8V
+
+# a8video: the converter scripts' Python environment
+/tools/a8video/.venv/

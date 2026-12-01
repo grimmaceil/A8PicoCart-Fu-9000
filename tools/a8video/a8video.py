@@ -3,7 +3,7 @@
 
   python tools/a8video/a8video.py CLIP [-o OUT.A8V] [--preview]
          [--audio SOUND.wav] [--start S] [--end S] [--palette ALTIRRA.pal]
-         [--ffmpeg PATH]
+         [--ffmpeg PATH] [--smooth N] [--grey]
 
 The picture is APAC with a palette per line (75 x 96 colour pixels), the
 sound 8 bits a scan line; see a8v.py for the file and the design in
@@ -97,6 +97,9 @@ def main(argv=None):
     ap.add_argument("--start", type=float, default=0.0)
     ap.add_argument("--end", type=float)
     ap.add_argument("--palette", help="Altirra's exported palette (768 bytes)")
+    ap.add_argument("--smooth", type=float, default=1.0, metavar="N",
+                    help="limit how far a row's tint and brightness may stray from its neighbours' (default 1; 0 = off, 3 = flatter)")
+    ap.add_argument("--grey", "--gray", action="store_true", help="black and white: every hue line neutral")
     ap.add_argument("--preview", action="store_true")
     ap.add_argument("--ffmpeg")
     a = ap.parse_args(argv)
@@ -119,7 +122,7 @@ def main(argv=None):
     sample = None
     sched = schedule(n, fps, n / fps)
     wanted = set(sched)
-    conv = apac.Apac(pal)
+    conv = apac.Apac(pal, smooth=a.smooth, grey=a.grey)
     pics, payloads, fitted = {}, {}, {}
     for i, f in frames_of(a.clip, a.start, a.end):
         if i in wanted:
