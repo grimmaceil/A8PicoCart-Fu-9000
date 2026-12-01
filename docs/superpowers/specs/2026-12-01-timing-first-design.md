@@ -58,12 +58,16 @@ The project has grown; this file pins down where it is going.
 - **Worst case:** every read must be in time when it is a cold read at any
   address right after a bank switch.
 - **Bank 3 in the same loop.** Cart ROM and bank 3 RAM share $8000-$BFFF
-  and one timing budget, so one loop serves both: each 8K half of that
-  space is either cart ROM (read from flash) or bank 3 RAM (read and
-  written in the Pico's RAM), set at launch: an 8K cart at $A000 with 8K
-  of bank 3 RAM at $8000, a 16K cart and no bank 3, or no cart and all
-  16K RAM (disks, XEX, X=Boot). The same loop answers $D5xx (a cart's bank
-  register, the disk trap's window). Today's separate loops for bank 3
+  and one timing budget, so one loop serves both, and **both are kept at
+  all times** (the user: "RAM in RAM, ROM from flash"): bank 3's 16K
+  always lives in the Pico's RAM and keeps its contents while a cart's ROM
+  is switched in over it; the cart's ROM is always read from flash. Each
+  access goes by the current map: ROM where the cart is switched in, RAM
+  where it isn't. A cart's $D5xx bank register changes the map at run
+  time (a cart that switches itself out leaves the RAM under it visible,
+  as on a 48K machine); a write where ROM is mapped goes nowhere. With no
+  cart (disks, XEX, X=Boot) all 16K is RAM. The same loop answers $D5xx
+  (a cart's bank register, the disk trap's window). Today's separate loops for bank 3
   (`emulate_bank3`, `emulate_atr400_b3`) and for each cart type fold into
   it. Bank 3's 16K is the Pico RAM the bus side still needs.
 - **It works or it doesn't:** the timing test runs this loop (flash reads,
