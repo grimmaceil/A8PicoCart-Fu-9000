@@ -139,6 +139,14 @@ Freed RAM can go back into timing: more hot banks for big carts, or a
 | C. A 16K bank window in RAM, refilled on a bank switch | Core 0 copies the new bank from flash | A copy takes a few hundred µs, but a cart's next read of the new bank can come within µs: only safe with A's path as the fallback for bytes not yet copied (which is the big carts' "hot sectors") |
 | **D. The XIP cache's 16K as plain RAM** | With the cache switched off, the RP2040's 16K of cache memory is ordinary RAM (`XIP_SRAM_BASE`, 0x15000000). A cart up to 16K is copied there at launch and served as today's RAM loops serve it | No flash write, no misses, today's timing if its reads are as fast as main RAM (phase 4 measures it). While the cart runs every flash read is uncached, so core 0 runs slowly from flash; it has nothing to do then. 16K at most |
 
+| E. Read-ahead into a small RAM ring | Once a flash read is open the chip streams a byte every 16 ns (2 clocks at 125 MHz), ~35 times what the 6502 can take (one per ~560 ns); core 0 keeps the next bytes of the current bank in a small ring ahead of the 6502 | Sequential code becomes RAM hits; a jump pays the cold read (~112 ns of flash clocks plus the Pico's own work, ~250 ns all in), so it still needs A's path to be fast enough, or a jump's first byte from RAM (the hot sectors) |
+
+**Clocks** (checked 2026-12-01): clk_sys is 250 MHz (`set_sys_clock_khz`
+in `atari_cart.c`), confirmed by the 800 itself: its cycle counts 139
+core cycles, 556 ns, the NTSC 558.7 ns. The flash clock is clk_sys over an
+even divider, 2 at least on the RP2040 (1 only on the RP2350): 62.5 MHz
+normally, 125 MHz while a big cart runs.
+
 **B needs the image in one piece of flash.** On the drive a file is
 512-byte pieces wherever they were written. The cache maps addresses 8K
 apart onto the same set, so a 16K image fits its two ways only if its
@@ -191,7 +199,8 @@ through $D5xx; core 0 logs.
    where write data is valid.
 4. **Flash:** the Pico times its own reads under the same conditions: main
    RAM, the XIP cache's memory used as RAM (approach D), XIP cache hit, XIP
-   miss, direct SSI byte at 62.5 and 125 MHz; worst cases. Verdict per
+   miss, direct SSI byte at 62.5 and 125 MHz, a burst (sequential bytes
+   once a read is open: approach E); worst cases. Verdict per
    machine and approach: address-valid time (1) + read (4) against the
    deadline (2): **yes** with a margin of 40 ns or more, **tight** from 0 to
    40, **no** below (the user wants to be aggressive; bank 3's loop runs
