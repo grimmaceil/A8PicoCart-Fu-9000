@@ -1103,3 +1103,80 @@ void __ram_deferred_func(ENGINE(emulate_reset_sled))() {
 		}
 	}
 }
+
+/*
+ * The text reader, core 1 ("The text reader" in atari_cart.c): the menu's
+ * loop, emulate_boot_rom, for as long as a text file is open, while core 0
+ * works on the page. The menu's ROM at $A000-$BFFF with the page in it
+ * (boot_rom: RD_PAGE_OFFSET), cart_d5xx at $D5xx, the 6502's writes kept
+ * there, and a write to $D5DF ends it (any menu command: the reader's own
+ * READER_CLOSE, or what the menu sends after RESET); the command is left in
+ * rd_cmd for core 0. Two things more:
+ * - A read of the page's last byte is ANTIC's last screen fetch of the
+ *   frame (the 6502 never reads the page): counted in rd_frames, and core 0
+ *   woken, which then has the vertical blank to change the page. Done while
+ *   the cycle runs, after the data is on the bus and before the wait for
+ *   the cycle's end, so nothing is added after a cycle, where a 400/800
+ *   has the least time (it samples the next cycle a fixed delay after pin S
+ *   falls).
+ * - A write to RD_REG_MOVE ($D5E0) is a move: the byte, signed, is added
+ *   to rd_moves (lines down). The 6502 makes this write from RAM
+ *   (A8PicoCart.asm, ReaderMoveCode), so the bus cycles after it aren't the
+ *   cart's, as the video player's writes.
+ */
+void __ram_deferred_func(ENGINE(emulate_reader))() {
+	RD4_LOW;
+	RD5_HIGH;
+	cart_d5xx[0x00] = 0x11;	// signal that we are here (the menu's command is answered)
+	uint32_t pins, last;
+	uint16_t addr;
+	uint8_t data;
+	BUS_CYCLE_VARS
+	while (1)
+	{
+		WAIT_PHI2_HIGH(pins);
+
+		if (!(pins & CCTL_GPIO_MASK))
+		{	// CCTL low
+			if (pins & RW_GPIO_MASK)
+			{	// atari is reading
+				SET_DATA_MODE_OUT;
+				addr = pins & ADDR_GPIO_MASK;
+				gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)(cart_d5xx[addr&0xFF])) << 13);
+				WAIT_PHI2_LOW();
+				SET_DATA_MODE_IN;
+			}
+			else
+			{	// atari is writing
+				addr = pins & 0xFF;
+				CAPTURE_WRITE(pins, last);
+				data = (last & DATA_GPIO_MASK) >> 13;
+				if (addr == RD_REG_MOVE) {
+					rd_moves += (int8_t)data;
+					__sev();			// wake core 0
+				}
+				else {
+					cart_d5xx[addr] = data;
+					if (addr == 0xDF)	// write to $D5DF: a menu command
+						break;
+				}
+			}
+		}
+		else if (!(pins & S5_GPIO_MASK))
+		{	// the menu's ROM, and the page in it
+			SET_DATA_MODE_OUT;
+			addr = pins & ADDR_GPIO_MASK;
+			gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)(boot_rom[addr])) << 13);
+			if (addr == RD_PAGE_LAST) {	// the frame's last screen fetch
+				rd_frames++;
+				__sev();
+			}
+			WAIT_PHI2_LOW();
+			SET_DATA_MODE_IN;
+		}
+	}
+	rd_cmd = data;
+	__dmb();
+	rd_closed = 1;
+	__sev();
+}

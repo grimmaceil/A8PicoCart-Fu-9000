@@ -68,6 +68,34 @@
 // loaded). With CART = @CART@ = 1 the model starts as the cartridge instead of
 // the menu (cart_mode from power-on: a cartridge game is running).
 //
+// The text reader (the firmware's reader_run and emulate_reader, as the 6502
+// and ANTIC see them). With TXT = @TXT@ = 1 the menu's first file is a text
+// file: OPEN_ITEM on it answers 7, and until the next command the page is in
+// the ROM as served, 24 rows of 40 screen codes at $B400 (ROM offset $1400):
+// 23 rows of text.bin (TXTLINES = @TXTLINES@ rows of 40 screen codes, as the
+// harness made them) from the top row on, and that top row's status row from
+// textstat.bin. A write to $D5E0 moves the top row by the byte written,
+// signed (not above the first row, nor past the last 23), and the page
+// changes at once (the 6502 writes it early in a frame; the firmware waits
+// for ANTIC's last fetch). Any command ends it; READER_CLOSE ($0D) does
+// nothing more. The model reports
+//     A8PC_RDOPEN 1    a text file was opened
+//     A8PC_RDMOVE b    a move: the byte written to $D5E0 (255 = one up)
+//     A8PC_RDCLOSE c   command c ended the reader
+// A write to $D5E0 with no text file open is reported too (A8PC_RDSTRAY b).
+//
+// The hand-over after a menu command: the firmware serves nothing from the
+// command's $D5DF write until it has done the command (and, for the text
+// reader, until the other core has taken the bus over), so the 6502 must
+// be in RAM then (the menu's wait code). Here, for HANDOVER = @HANDOVER@ machine
+// cycles after such a write, $D5xx reads $D5 (an undriven bus) and $D7FC
+// reads 1: the harness fails a run in which the 6502's PC is in
+// $A000-$BFFF while it does. (The ROM itself stays readable: the model
+// answers a command at once, and only where the 6502 is gets checked.)
+// With EARLY = @EARLY@ = 1 $D5xx is answered at once, as if the cart's answer
+// came before it served its ROM: the menu comes back from its wait into
+// the ROM too soon, a control that must fail.
+//
 // Remember (the firmware's CART_CMD_REMEMBER and CART_CMD_RESUME, as the
 // 6502 sees them; the flash record isn't modelled). The model starts with
 // Remember on or off (REM = @REM@) and, as after a power-on with something
@@ -189,7 +217,10 @@
 //     (inverse), then $7F (TAB) as a tab and $00-$1F as '.'; a record without
 //     EOL is kept whole, with no line end. 'S' answers {0, 0, 30, 0}.
 //     Anything else: $8B. With the printer switch off it's "any other
-//     device".
+//     device". The print files (the firmware's atr_prn_new_file): a 'W'
+//     record starts a new file if it's the first since ATR mode started, or
+//     comes PRNGAP = @PRNGAP@ machine cycles (the firmware's 10 s, unless a
+//     run asks for another pause) or more after the last one.
 //   - any other device: $8A (the trap's head lets none through)
 //
 // For the tests (not in the firmware):
@@ -205,6 +236,8 @@
 //   the name:
 //     A8PC_ATRMODE n   ATR mode started with n drives
 //     A8PC_PRN b       a byte of the printer's text (after the conversion)
+//     A8PC_PRNFILE n   a new print file starts, after n bytes of text in all
+//     A8PC_PRNGAP ms   a 'W' record came ms milliseconds after the last one
 //     A8PC_SWAP n      the swap key rotated the drives; n = the image now D1:
 //     A8PC_FLIP n      auto-flip rotated the drives; n = the image now D1:
 //     A8PC_RETRY n     the 6502 read a command's data again (AW_REWIND with
@@ -244,6 +277,8 @@ Segment errtxt: { size: 16, init_pattern: [ $58, $4C, $20, $70, $61, $74, $68, 0
 // "REMEMBERED ITEM", "Remembered file not found"
 Segment rname: { size: 32, init_pattern: [ $52, $45, $4D, $45, $4D, $42, $45, $52, $45, $44, $20, $49, $54, $45, $4D, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] };
 Segment rerrtxt: { size: 32, init_pattern: [ $52, $65, $6D, $65, $6D, $62, $65, $72, $65, $64, $20, $66, $69, $6C, $65, $20, $6E, $6F, $74, $20, $66, $6F, $75, $6E, $64, 0, 0, 0, 0, 0, 0, 0 ] };
+Segment txt: { size: @TXTSIZE@, source: "text.bin" };		// the text reader's file, as rows of screen codes
+Segment txtstat: { size: @TXTSIZE@, source: "textstat.bin" };	// ... and the status row for each top row
 Segment game: { size: 8192, source: "game.rom" };	// the cartridge (remembered, or CART: running from power-on)
 Segment big: { size: 32768, source: "big.rom" };	// a cartridge over 128K (BIG): here four 8K banks, switched as an Atarimax's
 Segment bigxl: { size: 32, init_pattern: [ @BIGXL@ ] };	// the firmware's refusals (bigcart.h): on a 400/800,
@@ -263,6 +298,9 @@ int nlong;	// GET_LONG_NAME commands ($D5E0)
 int nrem;	// REMOVE_DRIVE commands ($D5E2)
 int want;	// the BASIC switch: 1 = BASIC is wanted
 int prn;	// the printer switch: 1 = P: is the cartridge's
+int prnany;	// a record was printed since ATR mode started
+int prnlast;	// ... its time
+int prnbytes;	// bytes of text printed so far
 int cartoff;	// NO_CART answered 0: ACTIVATE switches the cartridge off
 int xboot;	// NO_CART (X=Boot) came: ATR mode with no drives
 int rem;	// Remember is on
@@ -318,6 +356,10 @@ int moved;	// the data port was used since AW_GO or AW_REWIND
 int rpass;	// passes over the data since AW_GO, less one
 int retries;	// read again
 int resends;	// write data asked for again
+int hand;	// a menu command came: t_cmd is its time (the hand-over)
+int t_cmd;
+int rdopen;	// the text reader: a file is open
+int rdtop;	// ... the row of it on the page's first row
 int sledon;	// the reset sled is served (after the reset button)
 Thread presser;	// the reset button's sequence (press)
 int phase;	// the reset button, for the harness ($D7FE): 0 not pressed, 1 down, 2 the sled is served, 3 the menu (no sled), 4 the menu after the sled
@@ -558,6 +600,7 @@ function void atr_mode() {
 	win.write_byte($FA, show);
 	cart.set_segment_and_offset(rom, 0);
 	cart.set_modes(1, 1);
+	prnany = 0;
 	idx = 0;
 	status = 0;
 	t_go = 0;
@@ -634,6 +677,7 @@ function void print_record() {
 		if (c == $9B) {
 			Debug.log_int("A8PC_PRN ", 13);
 			Debug.log_int("A8PC_PRN ", 10);
+			prnbytes = prnbytes + 2;
 			return;
 		}
 		c = c & $7F;
@@ -642,6 +686,7 @@ function void print_record() {
 		else if (c < $20)
 			c = $2E;
 		Debug.log_int("A8PC_PRN ", c);
+		prnbytes = prnbytes + 1;
 		i = i + 1;
 	}
 }
@@ -651,6 +696,13 @@ function void printer_command() {
 	cmd = win.read_byte($EE);
 	busy = @BUSY@;
 	if (cmd == $57) {
+		// a file per print: the first record, or one after the pause
+		if (prnany)
+			Debug.log_int("A8PC_PRNGAP ", ($timestamp - prnlast) / @CYCLES_MS@);
+		if (!prnany || $timestamp - prnlast >= @PRNGAP@)
+			Debug.log_int("A8PC_PRNFILE ", prnbytes);
+		prnany = 1;
+		prnlast = $timestamp;
 		print_record();
 		status = 1;
 	} else if (cmd == $53) {
@@ -955,11 +1007,33 @@ function void menu_state() {
 	b3next = 0;
 	b3lo.set_modes(0, 0);
 	b3hi.set_modes(0, 0);
+	rdopen = 0;
+	hand = 0;
 	menu = 1;
 	d5.clear(0);
 	d5.write_byte(0, $11);
 	cart.set_segment_and_offset(rom, 0);
 	cart.set_modes(1, 1);
+}
+
+// the text reader's page, in the ROM as served
+function void reader_page() {
+	rom.copy($1400, txt, rdtop * 40, 23 * 40);
+	rom.copy($1400 + 23 * 40, txtstat, rdtop * 40, 40);
+}
+
+// a move: wv, the byte written to $D5E0
+function void reader_moved() {
+	Debug.log_int("A8PC_RDMOVE ", wv);
+	if (wv >= 128)
+		rdtop = rdtop + wv - 256;
+	else
+		rdtop = rdtop + wv;
+	if (rdtop > @TXTLINES@ - 23)
+		rdtop = @TXTLINES@ - 23;
+	if (rdtop < 0)
+		rdtop = 0;
+	reader_page();
 }
 
 function void menu_command() {
@@ -976,6 +1050,10 @@ function void menu_command() {
 	int k;
 	c = d5.read_byte($DF);
 	n = d5.read_byte(0);			// the command's entry number
+	if (rdopen) {				// any command ends the text reader
+		rdopen = 0;
+		Debug.log_int("A8PC_RDCLOSE ", c);
+	}
 	if (@BANNERAT@ >= 0)
 		rom.fill(@BANNERAT@, 0, 22);
 	if (c == $01 || c == $05) {		// read directory, search: the images
@@ -1105,6 +1183,14 @@ function void menu_command() {
 			mounted = 0;
 			cartoff = 1;
 		}
+	} else if (c == $0D) {			// the text reader is left: nothing more to do
+		d5.write_byte(1, 0);
+	} else if (c == $00 && @TXT@ && n == 0) {	// open item: the text file
+		rdopen = 1;
+		rdtop = 0;
+		reader_page();
+		d5.write_byte(1, 7);
+		Debug.log_int("A8PC_RDOPEN ", 1);
 	} else if (c == $00) {			// open item: an ATR, or (XEX) the XEX file, loaded
 		opened = n;
 		if (@BIG@ && @RAS@) {		// a cartridge over 128K on a 400/800: refused
@@ -1264,8 +1350,11 @@ function int cctl_read() {
 	int at;
 	if (sledon)
 		return sled.read_byte(ra);
-	if (menu)
+	if (menu) {
+		if (hand && !@EARLY@ && $timestamp - t_cmd < @HANDOVER@)
+			return $D5;		// nothing serves the bus yet
 		return d5.read_byte(ra);
+	}
 	if (cmode == 1 || cmode == 3)
 		return $FF;
 	if (cmode == 2) {
@@ -1308,9 +1397,19 @@ function void cctl_write() {
 		return;
 	}
 	if (menu) {
+		if (ra == $E0) {		// the text reader's moves
+			if (rdopen)
+				reader_moved();
+			else
+				Debug.log_int("A8PC_RDSTRAY ", wv);
+			return;
+		}
 		d5.write_byte(ra, wv);
-		if (ra == $DF)
+		if (ra == $DF) {
+			hand = 1;
+			t_cmd = $timestamp;
 			menu_command();
+		}
 		return;
 	}
 	if (cmode == 1)
@@ -1471,7 +1570,12 @@ MemoryLayer harness: {
 	address: $D700,
 	size: $100,
 	control: [
-		{ address: $D7FD, size: 2, mode: "r", script: function {
+		{ address: $D7FC, size: 3, mode: "r", script: function {
+			if ($address == $D7FC) {	// a menu command's hand-over is going on
+				if (menu && hand && $timestamp - t_cmd < @HANDOVER@)
+					return 1;
+				return 0;
+			}
 			if ($address == $D7FE)
 				return phase;
 			if (phase < 2)

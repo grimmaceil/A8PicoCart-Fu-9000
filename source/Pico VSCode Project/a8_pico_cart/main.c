@@ -68,7 +68,7 @@ int main(void)
   atari_cart_usb_mode();
 
   // the 400/800's BASIC for disk images goes in /BASIC-ROM, and printed
-  // text in /PRINTER.TXT: make them (the folder with a README) before the PC
+  // text in /PRINTER: make them (the first with a README) before the PC
   // sees the drive, if they aren't there. USB off first:
   // the SDK doesn't reset it at start-up, so after a reboot from the
   // bootloader (a new UF2) the PC still sees a device, which doesn't answer

@@ -49,6 +49,12 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_dev.c" "$FW/atr_dev.c
 "$OUT/test_atr_dev"
 # ... and its controls: the test must fail for each of six wrong drive lists
 "$HERE/atr_dev_controls.sh" "$OUT"
+# the print files on a FAT volume in memory (the repo's FatFs, as on the cart)
+gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" -I"$FW/fatfs" -c "$HERE/test_prn_files.c" -o "$OUT/test_prn_files.o"
+gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" -I"$FW/fatfs" -c "$FW/prn_files.c" -o "$OUT/prn_files.o"
+gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" -c "$FW/atr_dev.c" -o "$OUT/atr_dev.o"
+gcc -O1 -w -I"$FW/fatfs" -o "$OUT/test_prn_files" "$OUT/test_prn_files.o" "$OUT/prn_files.o" "$OUT/atr_dev.o" "$FW/atr_sio.c" "$FW/fatfs/ff.c" "$FW/fatfs/ffunicode.c"
+"$OUT/test_prn_files"
 # the work area routines, run in a small 6502 from the real boot ROM (rom.h)
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_tpl.c" "$FW/atr_tpl.c" -o "$OUT/test_atr_tpl"
 "$OUT/test_atr_tpl"
@@ -62,6 +68,17 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_basic_rom.c" "$FW/basic_r
 "$OUT/test_basic_rom"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_menu_names.c" "$FW/menu_names.c" -o "$OUT/test_menu_names"
 "$OUT/test_menu_names"
+# the text reader's rows: the wrap, the character sets, the moves through a file
+gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_reader.c" "$FW/reader.c" -o "$OUT/test_reader"
+"$OUT/test_reader"
+# ... and for the bus simulation's readertest: a flash FS image with a text
+# file (CR LF lines, a blank line, a line that wraps, a tab, 40 lines in
+# all), and the page the reader must open it with, made by the code just
+# tested (tests/sim/flashfs-t.img, reader-page.bin)
+{ printf 'A8PicoCart Fu 9000: the text reader\r\n\r\nA line that is longer than forty columns, so it is wrapped at a blank.\r\n\tTab\tstops\r\n'
+  for i in $(seq 5 40); do printf 'Line %d of NOTES.TXT\r\n' "$i"; done; } > "$OUT/NOTES.TXT"
+"$OUT/mkflashfs" "$HERE/sim/flashfs-t.img" "$OUT/ALPHA.CAR" "$OUT/NOTES.TXT" > /dev/null
+"$OUT/test_reader" --page "$OUT/NOTES.TXT" NOTES.TXT "$HERE/sim/reader-page.bin"
 # Remember's record in its two flash sectors
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_remember.c" "$FW/remember.c" -o "$OUT/test_remember"
 "$OUT/test_remember"

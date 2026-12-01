@@ -166,9 +166,43 @@ size_t atr_prn_text(const uint8_t *rec, size_t n, char *out);
 // status.
 uint8_t atr_prn_command(const uint8_t cfb[4], uint8_t *buf, size_t n, char *text, size_t *text_len);
 
-// The print file, on the cart, and the line it's made with when the cart
-// starts on USB (so the user finds it; the text of prints is appended)
-#define ATR_PRN_FILE	"/PRINTER.TXT"
-extern const char atr_prn_file_note[];
+// ---- the print files ----
+//
+// Each print goes to its own file on the cart, ATR_PRN_DIR "/TEXTFILEnnnn.TXT",
+// four digits from 0001: TEXTFILE0001.TXT, TEXTFILE0002.TXT, ... A new file
+// starts at a record ('W') when nothing was printed yet since ATR mode
+// started, or when the last record came ATR_PRN_NEW_FILE_MS or more before.
+// Its number is the highest in the folder + 1; with 9999 there, the lowest
+// that is free.
+#define ATR_PRN_DIR				"/PRINTER"
+#define ATR_PRN_FILE_MAX		9999
+#define ATR_PRN_NEW_FILE_MS		10000
+#define ATR_PRN_PATH_SIZE		sizeof(ATR_PRN_DIR "/TEXTFILE0000.TXT")
+
+// The number of a print file's name (without its folder): "TEXTFILE", four
+// digits, ".TXT", in any case and nothing else: 0-9999. -1 for other names.
+int atr_prn_file_number(const char *name);
+
+// Print file n's path (ATR_PRN_PATH_SIZE bytes with the NUL)
+void atr_prn_file_path(unsigned n, char *out);
+
+// The folder's numbers: give it every file name in the folder, then ask for
+// the next file's number.
+typedef struct {
+	bool any;			// a print file was seen
+	uint16_t highest;	// ... the highest number
+	uint8_t used[(ATR_PRN_FILE_MAX + 8) / 8];	// bit n: file n is there
+} atr_prn_scan_t;
+
+void atr_prn_scan_init(atr_prn_scan_t *s);
+void atr_prn_scan_name(atr_prn_scan_t *s, const char *name);
+// 1 for an empty folder; the highest number + 1; with ATR_PRN_FILE_MAX
+// there, the lowest free number from 1; 0 if every number is taken.
+unsigned atr_prn_scan_next(const atr_prn_scan_t *s);
+
+// The time rule. printed: a record came before (since ATR mode started), at
+// last_ms; now_ms: this record's time (milliseconds from any start; it may
+// wrap). True if this record starts a new file.
+bool atr_prn_new_file(bool printed, uint32_t last_ms, uint32_t now_ms);
 
 #endif

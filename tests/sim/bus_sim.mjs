@@ -222,6 +222,9 @@ const engineOpt = opts.find((x) => x.startsWith('engine='));
 const PAT = (i) => (i * 37 + (i >> 8) * 11 + 5) & 0xff;
 const WIN = (a) => (a * 13 + 0x5a) & 0xff;	// emulate_atr400: atr_win
 const BUF = (i) => (i * 29 + 0x33) & 0xff;	// emulate_atr400: atr_buf
+const RD_PAGE = 0x1400, RD_PAGE_SIZE = 960, RD_REG_MOVE = 0xe0;	// emulate_reader: the page in boot_rom, the move register
+const PG = (i) => (i * 7 + 0x83) & 0xff;	// emulate_reader: the page
+const D5 = (a) => (a * 5 + 0x21) & 0xff;	// emulate_reader: cart_d5xx
 let engine = null;
 if (engineOpt) {
 	const [name, arg] = engineOpt.split('=')[1].split(':');
@@ -406,6 +409,104 @@ if (engineOpt) {
 			for (let i = 0; i < 16384; i++) if (mcu.sram[base + i] !== b3[i]) return `bank 3 RAM at $${(0x8000 + i).toString(16)} is $${mcu.sram[base + i].toString(16)}, the 6502 wrote $${b3[i].toString(16)}`;
 			return null;
 		});
+	} else if (name === 'emulate_reader') {
+		// The text reader, core 1's loop (atari_cart.c, "The text reader"):
+		// the menu's ROM at $A000 with the page in it (filled with PG() when
+		// the loop starts), cart_d5xx at $D5xx (D5()), the 6502's writes kept
+		// there but for the move register's, which add up in rd_moves; a read
+		// of the page's last byte counts in rd_frames, and no other read
+		// does; a write to $D5DF ends the loop with the command in rd_cmd and
+		// rd_closed set, and from then on nothing is driven (the loop's
+		// return address is a parking loop here: no core 0 to go back to).
+		// 'tail': the cart read or write right after the cycle in question,
+		// which the 6502 doesn't do after a move (it writes from RAM) but
+		// ANTIC and the menu's code do after reads.
+		const d5 = Array.from({ length: 256 }, (_, a) => D5(a));
+		d5[0] = 0x11;
+		const sym = (n) => symbolAt(n) - 0x20000000;
+		const act = (fn) => add({ addr: 0x0600, region: 'ram', rw: 1, action: fn });
+		let frames = 0, moves = 0;
+		// wdcheck (with fn=reader_core1, core 1's whole routine): while it
+		// serves, the 6502 runs from the cart's ROM, and a reboot would take
+		// the ROM away: the watchdog must be off. After the $D5DF write the
+		// 6502 is in RAM: core 1 must have armed the watchdog with "a
+		// command stalled" (DIAG_MAGIC | DIAG_HANG), for a core 0 that
+		// doesn't take the command
+		const wdcheck = opts.includes('wdcheck'), wd = mcu.peripherals[0x40058];
+		const counts = () => act(((f, m) => () => {
+			if (wdcheck && wd.timer.enable) return 'the watchdog is armed while the reader serves';
+			const gf = mcu.sramView.getUint32(sym('rd_frames'), true), gm = mcu.sramView.getInt32(sym('rd_moves'), true);
+			if (gf !== f) return `rd_frames ${gf}, want ${f}`;
+			if (gm !== m) return `rd_moves ${gm}, want ${m}`;
+			if (mcu.sram[sym('rd_closed')] !== 0) return 'rd_closed set before any $D5DF write';
+			return null;
+		})(frames, moves));
+		const inPage = (o) => o >= RD_PAGE && o < RD_PAGE + RD_PAGE_SIZE;
+		const rd = (o) => { if (o >= BANNER_GAP[0] && o < BANNER_GAP[1]) o = BANNER_GAP[1]; s5(o, inPage(o) ? PG(o - RD_PAGE) : rom[o]); if (o === RD_PAGE + RD_PAGE_SIZE - 1) frames++; };
+		const win = (a) => cctlR(a, d5[a]);
+		const tail = () => { if (rnd() & 1) rd(rnd() & 0x1fff); else win(rnd() & 0xff); };
+		win(0);		// "we are here", as emulate_boot_rom
+		for (let i = 0; i < 700; i++) {
+			const r = rnd() % 24, o = rnd() & 0x1fff;
+			if (r < 5) rd(o);
+			else if (r < 8) rd(RD_PAGE + rnd() % RD_PAGE_SIZE);	// the page, anywhere
+			else if (r < 9) { rd(RD_PAGE + RD_PAGE_SIZE - 2 + (rnd() & 1) * 2 - (rnd() & 1)); }	// around its last byte
+			else if (r < 10) {
+				// ANTIC's last row: 40 fetches in a row, the last one the frame's
+				// signal, then the 6502 again at once; then the counts
+				for (let c = 0; c < 40; c++) rd(RD_PAGE + RD_PAGE_SIZE - 40 + c);
+				tail();
+				ram('r', 0x0600); counts();
+			}
+			else if (r < 13) win(rnd() & 0xff);
+			else if (r < 15) {	// a write the menu makes (a parameter, a sequence number): kept
+				let a = rnd() & 0xff;
+				if (a === 0xdf || a === RD_REG_MOVE) a = 0xde;
+				const d = rnd() & 0xff;
+				cctlW(a, d); d5[a] = d;
+				if (rnd() & 1) win(a);
+			}
+			else if (r < 18) {
+				// a move, as the 6502 makes it (from RAM: RAM cycles follow), or
+				// with the cart's next cycle right behind it
+				const d = [0x01, 0xff, 0x01, 0xff, 0x17, 0xe9, 0x7f, 0x80][rnd() & 7];
+				cctlW(RD_REG_MOVE, d);
+				moves += d < 128 ? d : d - 256;
+				if (rnd() & 3) { ram('r', 0x0664); ram('r', 0x0665); ram('r', 0x01f0); } else tail();
+				ram('r', 0x0600); counts();
+				win(RD_REG_MOVE);	// (the register isn't kept in the window)
+			}
+			else if (r < 19) { ram('r', 0x0600); counts(); }
+			else ram(r < 22 ? 'r' : 'w', 0x0600 + (o & 0xff));
+		}
+		// the end: a menu command (its parameter, sequence number and the
+		// command byte, as wait_for_cart writes them)
+		cctlW(0x00, 0x05); d5[0] = 0x05;
+		cctlW(0xdc, 0x00); d5[0xdc] = 0;
+		cctlW(0xde, 0x4e); d5[0xde] = 0x4e;
+		const cmd = 0x0d;
+		cctlW(0xdf, cmd); d5[0xdf] = cmd;
+		for (let i = 0; i < 4; i++) ram('r', 0x0680 + i);
+		act(() => {
+			if (mcu.sram[sym('rd_closed')] !== 1) return 'rd_closed not set after the $D5DF write';
+			if (wdcheck && (!wd.timer.enable || wd.scratchData[0] !== 0xa8d1a002))
+				return `after the $D5DF write the watchdog is ${wd.timer.enable ? 'armed' : 'off'}, scratch 0 = $${wd.scratchData[0].toString(16)}: want armed, $a8d1a002`;
+			if (mcu.sram[sym('rd_cmd')] !== cmd) return `rd_cmd $${mcu.sram[sym('rd_cmd')].toString(16)}, want $${cmd.toString(16)}`;
+			for (let a = 0; a < 256; a++) {
+				const v = mcu.sram[sym('cart_d5xx') + a];
+				if (v !== d5[a]) return `cart_d5xx[$${a.toString(16)}] $${v.toString(16)}, want $${d5[a].toString(16)}`;
+			}
+			return null;
+		});
+		// ... and core 1 has left the bus: nothing is answered any more
+		for (let i = 0; i < 60; i++) {
+			const r = rnd() % 3, o = rnd() & 0x1fff;
+			if (r === 0) s5(o, null); else if (r === 1) cctlR(o & 0xff); else cctlW(o & 0xff, rnd() & 0xff);
+		}
+		act(((f, m) => () => {
+			const gf = mcu.sramView.getUint32(sym('rd_frames'), true), gm = mcu.sramView.getInt32(sym('rd_moves'), true);
+			return gf === f && gm === m ? null : `after the end: rd_frames ${gf}, rd_moves ${gm}, want ${f}, ${m}`;
+		})(frames, moves));
 	} else throw new Error(`no model for ${name}`);
 	// cardreads: then reads at $8000-$9FFF that a RAM card answers (a 48K
 	// machine): a loop that drives them fails the run. The control for the
@@ -596,6 +697,64 @@ if (opts.includes('drivetest') && !engine) {
 			return null;
 		} });
 	}
+}
+
+/*
+ readertest - with fs=flashfs-t.img (run_tests.sh: ALPHA.CAR and NOTES.TXT)
+ and page=reader-page.bin (the page reader.c gives for that file, made on
+ the PC by tests/test_reader): the menu lists the text file, and OPEN_ITEM
+ on it must leave that page, byte for byte, in the firmware's copy of the
+ menu's ROM ($B400: boot_rom + $1400), with the answer 7 in the window:
+ the file read through FatFs and the flash layer and wrapped by the ARM
+ build. The answer itself comes from core 1 (emulate_reader), which
+ rp2040js doesn't have: nothing serves the bus after the command, as after
+ ACTIVATE above, and the page and the window are read from the Pico's RAM.
+ The directory list must still be in cart_ram (the reader keeps its state
+ above it). And with the file open nothing may reboot the Pico: the
+ watchdog must be off and diag_in_menu clear.
+*/
+const pageOpt = opts.find((x) => x.startsWith('page='));
+if (opts.includes('readertest') && !engine) {
+	if (!pageOpt || !fsOpt) throw new Error('readertest needs fs= and page=');
+	const page = readFileSync(pageOpt.slice(5));
+	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
+	const text = (a, str, what) => [...str].forEach((ch, i) => rd(a + i, ch.charCodeAt(0), `${what}[${i}]`));
+	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+	command(0x01);	// READ_CUR_DIR
+	rd(0x01, 0, 'READ_CUR_DIR status');
+	rd(0x02, 2, 'READ_CUR_DIR entries: the cartridge and the text file');
+	add({ addr: 0xd500, region: 'cctl', rw: 0, data: 1 });
+	command(0x02, 4000);	// GET_DIR_ENTRY 1
+	rd(0x01, 0, 'entry 1 is a file');
+	text(0x02, 'NOTES.TXT\0', 'entry 1 name');
+	const warn = console.warn;	// (as for activate=: core 0 waits for a core 1 that isn't there)
+	console.warn = (...a) => {
+		if (typeof a[0] === 'string' && a[0].startsWith('Read from invalid SIO address')) sioFifoReads++;
+		else warn(...a);
+	};
+	add({ addr: 0xd500, region: 'cctl', rw: 0, data: 1 });
+	add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0x00 });	// OPEN_ITEM 1
+	for (let i = 0; i < 40000; i++) add({ addr: 0x0600, region: 'ram', rw: 1 });
+	add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
+		const romAt = symbolAt('boot_rom') - 0x20000000, win = symbolAt('cart_d5xx') - 0x20000000, cram = symbolAt('cart_ram') - 0x20000000;
+		const h = (v) => '$' + v.toString(16).toUpperCase().padStart(2, '0');
+		if (mcu.sram[win + 1] !== 7) return `OPEN_ITEM on the text file answered ${h(mcu.sram[win + 1])} in $D501, want $07`;
+		// with the file open the 6502 runs from the cart's ROM: nothing may
+		// reboot the Pico (it would take the ROM away): the command watchdog
+		// off, and a fault not a reboot (diag_in_menu)
+		if (mcu.peripherals[0x40058].timer.enable) return 'the watchdog is armed with the text file open';
+		if (mcu.sram[symbolAt('diag_in_menu') - 0x20000000] !== 0) return 'diag_in_menu is set with the text file open: a fault would reboot the Pico';
+		for (let i = 0; i < page.length; i++)
+			if (mcu.sram[romAt + 0x1400 + i] !== page[i])
+				return `the page at row ${Math.floor(i / 40)}, column ${i % 40} has ${h(mcu.sram[romAt + 0x1400 + i])}, want ${h(page[i])}`;
+		// the menu's ROM around the page is as it was
+		for (const o of [0x13ff, 0x17c0, 0x17c1, 0x1cff])
+			if (mcu.sram[romAt + o] !== rom[o]) return `the menu's ROM at ${h(o >> 8)}${h(o & 0xff).slice(1)} changed`;
+		// the directory list is still there: entry 1's 8.3 name
+		const name = String.fromCharCode(...mcu.sram.subarray(cram + 256 + 1, cram + 256 + 10));
+		if (name !== 'NOTES.TXT') return `the directory list's entry 1 is "${name}" after the file was opened`;
+		return null;
+	} });
 }
 
 /*
@@ -1316,7 +1475,7 @@ if (bigOpt && !engine) {
 }
 
 // 1. menu ROM reads in a 6502-like stream, with RAM reads and writes between
-if (!engine && !dirOpt && !opts.includes('drivetest') && !rOpt && !bigOpt) {
+if (!engine && !dirOpt && !opts.includes('drivetest') && !opts.includes('readertest') && !rOpt && !bigOpt) {
 for (let i = 0; i < 64; i++) {
 	cartRead(rnd() & 0x1fff);
 	if (i % 3 === 0) add({ addr: 0x0600 + i, region: 'ram', rw: 0, data: rnd() & 0xff });	// CPU write to RAM
@@ -1920,6 +2079,19 @@ while (sim.clock.nanos < maxNanos) {
 				// nobasic: a control, no image, so AW_SHOW = 2 shows the boot ROM
 				// and the script's BASIC reads must fail)
 				if (engine.name === 'emulate_atr400_b3' && !opts.includes('nobasic')) mcu.sramView.setUint32(symbolAt('atr_basic_rom') - 0x20000000, symbolAt('cart_ram') + 131072 - 8192, true);
+			}
+			if (engine.name === 'emulate_reader') {
+				const page = symbolAt('boot_rom') - 0x20000000 + RD_PAGE, win = symbolAt('cart_d5xx') - 0x20000000;
+				for (let i = 0; i < RD_PAGE_SIZE; i++) mcu.sram[page + i] = PG(i);
+				for (let a = 0; a < 256; a++) mcu.sram[win + a] = D5(a);
+				mcu.sramView.setUint32(symbolAt('rd_frames') - 0x20000000, 0, true);
+				mcu.sramView.setUint32(symbolAt('rd_moves') - 0x20000000, 0, true);
+				mcu.sram[symbolAt('rd_closed') - 0x20000000] = 0;
+				// the loop returns after a $D5DF write: to a parking loop
+				// ("b ." in the end of cart_ram), as there is no caller here
+				const park = symbolAt('cart_ram') + 131072 - 4;
+				mcu.sramView.setUint16(park - 0x20000000, 0xe7fe, true);
+				mcu.core.registers[14] = park | 1;
 			}
 			const ras = readRam32(symbolAt('ras_mode')) & 0xff;
 			const forced = opts.find((x) => x.startsWith('fn='));	// control runs: force a variant

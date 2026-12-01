@@ -423,6 +423,32 @@ fi
 echo "### control: the XL/XE (= upstream) loop on a 400/800 bus must fail"
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_XEGS_32k:0 fn=emulate_XEGS_32k
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_atr400 fn=emulate_atr400
+if [ -f flashfs-t.img ] && [ -f reader-page.bin ]; then
+	echo "### the text reader opens a file on a real flash file system: its page as reader.c gives it on a PC (run_tests.sh: flashfs-t.img, reader-page.bin)"
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-t.img readertest page=reader-page.bin maxms=900
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-t.img readertest page=reader-page.bin maxms=900
+	# control: another page (the same one, a row down) must fail
+	node -e 'const fs=require("fs");const p=fs.readFileSync("reader-page.bin");fs.writeFileSync("reader-page-bad.bin",Buffer.concat([p.subarray(40),p.subarray(0,40)]))'
+	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-t.img readertest page=reader-page-bad.bin maxms=900
+	rm -f reader-page-bad.bin
+fi
+echo "### the text reader's bus loop (emulate_reader, core 1's while a text file is open), also at the timing margins"
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_reader
+run "$NEW" xl expect-pass "$NEWMAP" engine=emulate_reader
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_reader td=70
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_reader td=130
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_reader period="$PAL"
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_reader tads=200
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_reader cctl=120
+run "$NEW" xl expect-pass "$NEWMAP" engine=emulate_reader period="$PAL"
+# core 1's whole routine: no watchdog while it serves (a reboot would take the
+# ROM from under the 6502), one armed after the $D5DF write (the 6502 is in RAM)
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_reader fn=reader_core1 wdcheck
+run "$NEW" xl expect-pass "$NEWMAP" engine=emulate_reader fn=reader_core1 wdcheck
+# control: the loop alone arms nothing, so the same check must fail
+run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_reader wdcheck
+echo "### control: its XL/XE loop on a 400/800 bus must fail"
+run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_reader fn=emulate_reader
 echo "### 400/800 ATR mode bus loop at the timing margins"
 run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_atr400 td=70
 run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_atr400 td=130

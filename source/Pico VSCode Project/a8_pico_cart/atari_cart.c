@@ -52,6 +52,7 @@
 #include "bus_timing.h"
 #include "atr_sio.h"
 #include "atr_dev.h"
+#include "prn_files.h"
 #include "atr_tpl.h"
 #include "basic_rom.h"
 #include "menu_names.h"
@@ -61,6 +62,7 @@
 #include "vplayer.h"
 #include "bigcart.h"
 #include "bank3.h"
+#include "reader.h"
 
 #define ALL_GPIO_MASK   	0x3FFFFFFF
 #define ADDR_GPIO_MASK  	0x00001FFF
@@ -190,6 +192,36 @@ unsigned char __uninitialized_ram(cart_ram)[128*1024];
 unsigned char cart_d5xx[256] = {0};
 char errorBuf[40];
 
+/*
+ The text reader (docs/superpowers/specs/2026-11-29-printer-reader-design.md):
+ .TXT files in the menu's list; RETURN or fire opens one, ESC or fire leaves.
+ The page ANTIC shows is 24 rows of 40 screen codes in the menu's ROM as the
+ cart serves it: RD_PAGE_SIZE bytes of boot_rom at RD_PAGE_OFFSET ($B400-
+ $B7BF, in the ROM's free space; READER_PAGE in A8PicoCart.asm, which has
+ 'TXT1' there: a ROM without it has no reader, and then .TXT files aren't
+ listed). While a file is open core 1 serves the bus (emulate_reader in
+ cart_engines.h) and core 0 works on the page (reader_run); the menu's own
+ loop, emulate_boot_rom on core 0, is as it was.
+*/
+#define RD_PAGE_OFFSET	0x1400
+#define RD_COLS			40
+#define RD_ROWS			24
+#define RD_PAGE_SIZE	(RD_ROWS * RD_COLS)
+#define RD_PAGE_LAST	(RD_PAGE_OFFSET + RD_PAGE_SIZE - 1)	// ANTIC's last screen fetch of a frame
+#define RD_REG_MOVE		0xE0	// $D5E0, written: lines to move down, signed
+#define RD_FRAME_WAIT_US	50000	// for that fetch, before the page is changed anyway
+#define rd_page			(&boot_rom[RD_PAGE_OFFSET])
+// core 1's, for core 0 (not static: the bus simulation finds them in the map file)
+volatile uint32_t rd_frames;	// last screen fetches seen
+volatile int32_t rd_moves;		// the 6502's moves, added up
+volatile uint8_t rd_cmd;		// the menu command that ended the serving ...
+volatile uint8_t rd_closed;		// ... once this is 1
+
+static bool reader_rom_ok(void)
+{
+	return memcmp(&A8PicoCart_rom[RD_PAGE_OFFSET], "TXT1", 4) == 0;
+}
+
 #define CART_CMD_OPEN_ITEM			0x00
 #define CART_CMD_READ_CUR_DIR		0x01
 #define CART_CMD_GET_DIR_ENTRY		0x02
@@ -203,6 +235,7 @@ char errorBuf[40];
 #define CART_CMD_REMEMBER			0x0A	// Remember: $D500 = 1 switches it over, 0 leaves it; $D501 = REMEMBER_ANSWER_*
 #define CART_CMD_RESUME				0x0B	// start what was remembered: answers as OPEN_ITEM, or 5 for X=Boot
 #define CART_CMD_PRINTER			0x0C	// the cart's printer: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if on
+#define CART_CMD_READER_CLOSE		0x0D	// the text reader is left (any command ends it: this one does nothing more)
 // $10, $11, $21-$23: upstream's XL/XE ATR path (a patched OS in the RAM under
 // the OS ROM), removed: every machine uses the SIO trap ("400/800 ATR mode")
 
@@ -299,7 +332,7 @@ static remember_state_t remember_state;
 static bool basic_wanted = false;
 
 // The printer switch (key P in the menu, CART_CMD_PRINTER). On: the SIO trap
-// takes P: and prints to /PRINTER.TXT. Off: the trap leaves P: alone, so it
+// takes P: and prints to a file in /PRINTER. Off: the trap leaves P: alone, so it
 // goes to the real SIO bus (a real printer, or one behind an SIO2PC). On
 // after a power-on, unless Remember has it off; kept through every other
 // reset of the Pico, the cart's button too, in printer_kept (remember.h,
@@ -341,10 +374,16 @@ int is_video_file(char *filename) {
 	return strcasecmp(get_filename_ext(filename), "A8V") == 0;
 }
 
+// a text file for the reader, if the menu's ROM has the reader
+int is_text_file(char *filename) {
+	return strcasecmp(get_filename_ext(filename), "TXT") == 0 && reader_rom_ok();
+}
+
 int is_valid_file(char *filename) {
 	char *ext = get_filename_ext(filename);
 	if (strcasecmp(ext, "CAR") == 0 || strcasecmp(ext, "ROM") == 0
-			|| strcasecmp(ext, "XEX") == 0 || is_disk_file(filename) || is_video_file(filename))
+			|| strcasecmp(ext, "XEX") == 0 || is_disk_file(filename) || is_video_file(filename)
+			|| is_text_file(filename))
 		return 1;
 	return 0;
 }
@@ -857,9 +896,10 @@ static void make_text_file(const char *path, const char *text)
 	f_close(&fil);
 }
 
-// On USB: /BASIC-ROM and its README, and the print file /PRINTER.TXT,
-// whichever isn't there, so the user knows where the 400/800's BASIC goes
-// and where printed text ends up
+// On USB: /BASIC-ROM and its README, and the print files' folder /PRINTER
+// (atr_dev.h), whichever isn't there, so the user knows where the 400/800's
+// BASIC goes and where printed text ends up. (/PRINTER.TXT, the one print
+// file of earlier builds, is left as it is.)
 void cart_files_init(void)
 {
 	FILINFO fno;
@@ -870,7 +910,7 @@ void cart_files_init(void)
 		r = f_mkdir(BASIC_ROM_DIR);
 	if (r == FR_OK)
 		make_text_file(BASIC_ROM_DIR "/README.TXT", basic_rom_readme);
-	make_text_file(ATR_PRN_FILE, atr_prn_file_note);
+	prn_dir_make();
 	f_mount(0, "", 1);
 }
 
@@ -1805,20 +1845,24 @@ bool atr400_rom_ok(void)
 }
 
 /*
- The printer: the text of P:'s records (atr_dev.c) is appended to one file,
- /PRINTER.TXT on the cart (the user's choice: not a file per print; made
- with a line of explanation when the cart starts on USB, cart_files_init), a
- blank line between ATR starts, opened on the first record. The text
- gathers in RAM (so the 6502 doesn't wait for the flash at every line, and
- FatFs writes whole sectors from RAM: flash can't be read while it's
- programmed) one 512-byte piece at a time: a whole piece is written when
- it has gathered (PRN_FLUSH_AT), the file is synced when PRN_SYNC_AT bytes
- have been written since the last sync, and what is left is written and
- synced when the printer has been idle for PRN_IDLE_US, so little is lost
- when the Atari is switched off. (The buffer held 4K until the file
- buffers were cut: nothing needs more than a piece.)
+ The printer: the text of P:'s records (atr_dev.c) goes to the cart, each
+ print to its own file, /PRINTER/TEXTFILE0001.TXT, TEXTFILE0002.TXT, ...
+ (atr_dev.h, "the print files": the user's choice, 2026-11-29; until then
+ one appended /PRINTER.TXT, which is left alone if it's there). A new file
+ starts at the first record after ATR mode starts, and at a record that
+ comes 10 s or more after the last one; its number is the highest in the
+ folder + 1. The folder is made when the cart starts on USB
+ (cart_files_init), or here if it's missing. The text gathers in RAM (so the
+ 6502 doesn't wait for the flash at every line, and FatFs writes whole
+ sectors from RAM: flash can't be read while it's programmed) one 512-byte
+ piece at a time: a whole piece is written when it has gathered
+ (PRN_FLUSH_AT), the file is synced when PRN_SYNC_AT bytes have been
+ written since the last sync, and what is left is written and synced when
+ the printer has been idle for PRN_IDLE_US, so little is lost when the
+ Atari is switched off. (The buffer held 4K until the file buffers were
+ cut: nothing needs more than a piece.)
+ All of it on core 0, while core 1 serves the bus from RAM (emulate_atr400).
 */
-#define PRN_FILE		ATR_PRN_FILE
 #define PRN_SYNC_AT		4096
 #define PRN_IDLE_US		2000000
 #define prn_buf			(&atr_buf[ATR_BUF_SIZE])	// in ATR mode's work area, after the sector
@@ -1826,20 +1870,16 @@ _Static_assert(ATR_BUF_SIZE + PRN_BUF_SIZE <= sizeof(atr_buf), "the printer's te
 static size_t prn_len;
 static size_t prn_unsynced;		// written to the file since its last sync
 static uint64_t prn_last_us;	// the last record's time
+static bool prn_printed;		// a record came since ATR mode started
 static enum { PRN_NO_FILE, PRN_OPEN, PRN_FAILED } prn_state;
 static FIL prn_fil;
-
-static void prn_open(void)
-{
-	prn_state = PRN_FAILED;
-	if (f_open(&prn_fil, PRN_FILE, FA_WRITE | FA_OPEN_APPEND) != FR_OK)
-		return;
-	prn_state = PRN_OPEN;
-	if (f_size(&prn_fil)) {	// an earlier print's text: a blank line between
-		prn_buf[prn_len++] = '\r';
-		prn_buf[prn_len++] = '\n';
-	}
-}
+// the folder's numbers while a new file is made: at the start of cart_ram
+// (the menu's directory list is there: dead in ATR mode). Not below the
+// BASIC image, where it was on branch printer-reader: that is bank 3's RAM
+// (BANK3_RAM_AT, $8000-$BFFF of a 32K 400/800), the program's own while
+// ATR mode runs
+#define prn_scan	((atr_prn_scan_t *)&cart_ram[0])
+_Static_assert(sizeof(atr_prn_scan_t) <= BANK3_RAM_AT, "the print files' numbers are below bank 3's RAM");
 
 // The first n bytes of the text go to the file, and the file is synced if
 // sync, or if PRN_SYNC_AT bytes have gone since the last sync
@@ -1872,15 +1912,31 @@ static void prn_pieces(void)
 	prn_write(prn_len - prn_len % PRN_FLUSH_AT, false);
 }
 
+// The next print file (prn_files.c): the last one's text written and the
+// file closed first. PRN_FAILED if it can't be made (no number left, the
+// flash full): the records are then refused until the next file is due.
+static void prn_new_file(void)
+{
+	if (prn_state == PRN_OPEN) {
+		prn_flush();
+		f_close(&prn_fil);
+	}
+	prn_len = 0;
+	prn_unsynced = 0;
+	prn_state = prn_file_create(&prn_fil, prn_scan, &fno) ? PRN_OPEN : PRN_FAILED;
+}
+
 // One command for the printer, its data (n bytes, 0 = none) in atr_buf
 static uint8_t prn_command(const uint8_t cfb[4], size_t n)
 {
 	if (cfb[1] == 0x57) {	// 'W': a record
-		if (prn_state == PRN_NO_FILE)
-			prn_open();
+		uint64_t now = time_us_64();
+		if (atr_prn_new_file(prn_printed, (uint32_t)(prn_last_us / 1000), (uint32_t)(now / 1000)))
+			prn_new_file();
+		prn_printed = true;
+		prn_last_us = now;
 		if (prn_state != PRN_OPEN)
 			return SIO_DEVICE_ERROR;
-		prn_last_us = time_us_64();
 	}
 	// (prn_len is below PRN_FLUSH_AT here: there's room for the text)
 	size_t len;
@@ -1928,6 +1984,7 @@ void atr400_run(void)
 	prn_len = 0;
 	prn_unsynced = 0;
 	prn_state = PRN_NO_FILE;
+	prn_printed = false;
 	const uint8_t *tpl = &boot_rom[ATR_TPL_ROM_OFFSET];	// (checked: atr400_rom_ok)
 	memcpy(atr_win, &boot_rom[ATR_WIN_ROM_OFFSET], sizeof(atr_win));
 	// the devices the trap takes: D1: to Dn: (n = 4 at most, however many
@@ -2230,6 +2287,171 @@ static void video_run(void)
 	bus_ctrl_hw->priority = 0;
 	f_close(vid_fil);
 	scan_keep = true;	// the menu that comes back: keep the sample point
+}
+
+/* ---- The text reader: core 0's side ---- */
+
+static void cmd_watch(int cmd);
+static void cmd_done(void);
+extern volatile bool diag_in_menu;
+
+/*
+ The file and its rows (reader.c: the wrap at 40 columns, ASCII and ATASCII
+ to screen codes, the status row). What the reader keeps while a file is
+ open is in cart_ram, above the menu's directory list (its first 64K: the
+ list is still there when the reader is left) and below the reset sled's
+ place: the reader's state with its 512 bytes of the file, the open file,
+ the row and the status row that a move brings in, and the rest for the
+ line starts kept on the way down (one in RDR_INDEX_STEP: over 400,000
+ lines). Nothing of it is in the Pico's other RAM, and the file is only
+ ever read (flash reads on core 0, while core 1 serves the bus from RAM).
+*/
+typedef struct {
+	rdr_t rdr;
+	FIL fil;
+	uint8_t row[RDR_COLS], status[RDR_COLS];
+	uint8_t next[RDR_PAGE_SIZE];	// a move of more than a line: the page worked out here, copied in the vertical blank
+} reader_state_t;
+#define RD_STATE_AT		0x10000
+#define RD_INDEX_AT		((RD_STATE_AT + sizeof(reader_state_t) + 3) & ~3u)
+#define RD_INDEX_MAX	((sizeof(cart_ram) - RESET_SLED_SIZE - RD_INDEX_AT) / sizeof(uint32_t))
+#define rd_state		((reader_state_t *)&cart_ram[RD_STATE_AT])
+_Static_assert(RDR_PAGE_SIZE == RD_PAGE_SIZE && RDR_COLS == RD_COLS, "reader.h's page is the page in the menu's ROM");
+_Static_assert(sizeof(DIR_ENTRY) * 256 <= RD_STATE_AT, "the reader's state is above the menu's directory list");
+
+static int rd_file_read(void *ctx, uint32_t off, uint8_t *buf, uint32_t n)
+{
+	FIL *fil = ctx;
+	UINT br;
+	if (f_tell(fil) != off && f_lseek(fil, off) != FR_OK)
+		return -1;
+	return f_read(fil, buf, n, &br) == FR_OK ? (int)br : -1;
+}
+
+// OPEN_ITEM on a .TXT: the file open and its first page drawn, before core
+// 1 serves it. 0, or -1 with a message in msg (31 characters). (The
+// reader's core 0 side isn't inlined into atari_cart_main, which is in RAM:
+// it runs from flash, like the menu's other commands)
+static int __attribute__((noinline)) reader_open(const char *path, const char *name, char *msg)
+{
+	doneFatFsInit = 0;	// the menu's directory reads unmount the volume
+	if (f_mount(&FatFs, "", 1) != FR_OK) {
+		strcpy(msg, "Can't read flash memory");
+		return -1;
+	}
+	doneFatFsInit = 1;
+	if (f_open(&rd_state->fil, path, FA_READ) != FR_OK) {
+		strcpy(msg, "Can't open file");
+		return -1;
+	}
+	rdr_open(&rd_state->rdr, rd_file_read, &rd_state->fil, f_size(&rd_state->fil),
+		(uint32_t *)&cart_ram[RD_INDEX_AT], RD_INDEX_MAX, name);
+	rdr_draw(&rd_state->rdr, rd_page);
+	return 0;
+}
+
+// `lines` down (or, negative, up), before the wait for the frame's last
+// fetch. One line: the row that comes in and the new status row are worked
+// out. More (a page: the 6502 sends RDR_TEXT_ROWS): as many as there are,
+// and the whole new page is worked out, beside the one on show. False:
+// there is no such line (the file's end, or its start)
+static bool reader_move(int lines)
+{
+	if (lines == 1 || lines == -1)
+		return rdr_move(&rd_state->rdr, lines, rd_state->row, rd_state->status);
+	if (!rdr_jump(&rd_state->rdr, lines))
+		return false;
+	rdr_draw(&rd_state->rdr, rd_state->next);
+	return true;
+}
+
+// ... and the page changed for it, in the vertical blank: about 1000 bytes
+// moved, or copied
+static void reader_draw(int lines)
+{
+	if (lines == 1 || lines == -1)
+		rdr_scroll(rd_page, lines, rd_state->row, rd_state->status);
+	else
+		memcpy(rd_page, rd_state->next, RD_PAGE_SIZE);
+}
+
+static void __attribute__((noinline)) reader_close(void)
+{
+	f_close(&rd_state->fil);
+	doneFatFsInit = 0;
+}
+
+// (not static: the bus simulation finds it in the map file)
+void __ram_deferred_func(reader_core1)(void)
+{
+	systick_hw->csr = 0;	// (as atr400_core1)
+	systick_hw->rvr = SYSTICK_MASK;
+	systick_hw->cvr = 0;
+	systick_hw->csr = 0x5;
+	CALL_ENGINE(emulate_reader);
+	// A menu command ended the serving: the 6502 is in the menu's wait code
+	// in RAM from here on, so a reboot can no longer take the ROM from under
+	// it. If core 0 doesn't take the command (stopped by a fault, or stuck in
+	// a move), the watchdog reboots and the menu's re-sent command gets
+	// "Pico stalled", as for any command. Core 0, when it does take it,
+	// starts from a watchdog that is off (reader_run)
+	cmd_watch(rd_cmd);
+	while (1)
+		__wfe();			// (core 0 resets this core)
+}
+
+// The menu's loop while a text file is open, in emulate_boot_rom's place:
+// core 1 serves the menu's ROM with the page in it (emulate_reader), and
+// core 0 does the 6502's moves, a line or a page a frame: it works out the new row,
+// waits for ANTIC's last screen fetch of the frame (core 1 counts them) and
+// changes the page in the vertical blank. Returns the menu command that
+// ended it, with the window (cart_d5xx) as the 6502 left it, as
+// emulate_boot_rom does: core 1 is stopped, and the caller serves the bus
+// again once it has done the command.
+// No reboot while it serves: the 6502 runs the reader's loop from the
+// cart's ROM then (in a menu command it waits in RAM), and a reboot would
+// drop RD5 under it: on a 400/800 it would run the RAM under the cart, and
+// can jam, which only a power-off clears. So no command watchdog for the
+// moves, and a fault on core 0 just stops core 0 (diag_in_menu): core 1
+// goes on serving, the page stands still, and ESC or RESET, whose command
+// puts the 6502 in RAM, brings the watchdog's reboot and its message
+// (reader_core1).
+static int __attribute__((noinline)) reader_run(void)
+{
+	cmd_done();				// (the watchdog off: OPEN_ITEM's is done)
+	diag_in_menu = false;
+	rd_frames = 0;
+	rd_moves = 0;
+	rd_closed = 0;
+	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;	// core 1 first
+	multicore_launch_core1(reader_core1);
+	int32_t done = 0;	// of rd_moves
+	while (!rd_closed) {
+		int32_t want = rd_moves - done;
+		if (want == 0) {
+			__wfe();
+			continue;
+		}
+		// a line a frame; or, for a page (the 6502 sends RDR_TEXT_ROWS at
+		// once), the page in one go
+		int dir = want >= RDR_TEXT_ROWS ? RDR_TEXT_ROWS : want <= -RDR_TEXT_ROWS ? -RDR_TEXT_ROWS : want > 0 ? 1 : -1;
+		if (!reader_move(dir))
+			done += want;				// the end: these moves are dropped
+		else {
+			uint32_t frame = rd_frames;
+			uint64_t t0 = time_us_64();
+			while (rd_frames == frame && !rd_closed && time_us_64() - t0 < RD_FRAME_WAIT_US)
+				;
+			done += dir;
+			if (!rd_closed)
+				reader_draw(dir);
+		}
+	}
+	multicore_reset_core1();
+	cmd_done();				// (core 1's watch for this hand-over; the caller sets the command's own)
+	diag_in_menu = true;
+	bus_ctrl_hw->priority = 0;
+	return rd_cmd;
 }
 
 /*
@@ -2584,12 +2806,13 @@ void __not_in_flash_func(atari_cart_main)()
 	bool probe_next = false;
 	// ... and its test of bank 3's RAM after key K (CART_CMD_BANK3)
 	bool test_next = false;
+	bool reader_on = false;		// a text file is open: core 1 serves until the next command (reader_run)
     while (1) {
 		cmd_done();
 		cart_d5xx[0xDD] = last_seq;
 		if (SHOW_BUS_TIMING_IN_MENU && cmd_count)
 			show_status_in_menu();
-        int cmd = probe_next ? ram_probe_loop() : test_next ? bank3_selftest_loop() : CALL_ENGINE(emulate_boot_rom, boot_rom_atr_mode);
+        int cmd = reader_on ? reader_run() : probe_next ? ram_probe_loop() : test_next ? bank3_selftest_loop() : CALL_ENGINE(emulate_boot_rom, boot_rom_atr_mode);
 		if (cmd == BANK3_SELFTEST_GONE) {	// (no command: the self-test's menu didn't come back)
 			test_next = false;
 			continue;
@@ -2601,12 +2824,16 @@ void __not_in_flash_func(atari_cart_main)()
 		cart_d5xx[0xDE] = cart_d5xx[0xDC] = 0;
 		if (seq && seq == last_seq) {
 			cmd_dups++;
-			continue;
+			continue;	// (a re-sent OPEN_ITEM of a text file: the reader again)
 		}
 		last_seq = seq;
 		bool probed = probe_next;	// this command ended the probe's loop
 		bool tested = test_next;	// ... or the self-test's
 		probe_next = test_next = false;
+		if (reader_on) {	// any new command ends the reader
+			reader_close();
+			reader_on = false;
+		}
 
 		if (diag) {
 			// after a watchdog reboot: the menu's (re-sent) command gets what
@@ -2657,6 +2884,19 @@ void __not_in_flash_func(atari_cart_main)()
 					// with an empty list this file as D1:
 					cart_d5xx[0x01] = 3;	// ATR
 					cartType = CART_TYPE_ATR;
+				}
+				else if (is_text_file(entry[n].filename))
+				{	// a text file: the reader. The file is opened and its
+					// first page drawn here; core 1 then serves it and the
+					// menu's ROM (reader_run, the loop's next round), and
+					// that answers the menu. Not remembered, and what
+					// ACTIVATE would start stays
+					if (reader_open(path, entry[n].long_filename, (char *)&cart_d5xx[0x02]) == 0) {
+						cart_d5xx[0x01] = 7;
+						reader_on = true;
+					}
+					else
+						cart_d5xx[0x01] = 4;	// error, its message at $D502
 				}
 				else if (is_video_file(entry[n].filename))
 				{	// a video: the menu then sends ACTIVATE (from its ATR
@@ -2771,7 +3011,7 @@ void __not_in_flash_func(atari_cart_main)()
 			cart_d5xx[0x01] = basic_wanted;
 		}
 		// THE CART'S PRINTER: $D500 = 1 switches it over (key P), 0 leaves it.
-		// $D501 = 1 if it's on: P: prints to /PRINTER.TXT; off, P: is the
+		// $D501 = 1 if it's on: P: prints to a file in /PRINTER; off, P: is the
 		// real SIO bus's (atr400_run). Kept in RAM for the Pico's next start
 		// (printer_kept), and in Remember's record
 		else if (cmd == CART_CMD_PRINTER)
