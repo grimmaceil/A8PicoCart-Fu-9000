@@ -887,11 +887,15 @@ static cas_t tape;
  E.g. "M0P1 I01 S88 C85 T85 R85 E01 D6052408380".
 */
 #define TAPE_DIAG_MAGIC	0x54415045	// 'TAPE'
-static struct {
+typedef struct {
 	uint32_t magic;
 	uint8_t mount, patched, cmds, tape_cmds, served, status;
 	uint8_t dcb[5], reg[2];
-} __uninitialized_ram(tape_diag);
+} tape_diag_t;
+// (the section goes with the variable: written after the struct's brace it
+// was taken for the type's, ignored with a warning, and the diagnostic was
+// in .bss, which every start clears)
+static tape_diag_t __uninitialized_ram(tape_diag);
 
 static void tape_diag_count(uint8_t *n)
 {
