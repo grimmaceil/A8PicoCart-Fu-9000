@@ -27,8 +27,8 @@
 #include "flash_fs.h"
 #include "bigcart.h"
 
-#if FF_FS_TINY
-#error "bigcart_load reads each sector from the file object's own buffer"
+#if !FF_FS_TINY
+#error "bigcart_load reads each sector from the volume's window (FF_FS_TINY)"
 #endif
 
 extern unsigned char cart_ram[128 * 1024];
@@ -151,7 +151,8 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t)
 	}
 	for (uint32_t s = 0; s < n; s++) {
 		// one byte read at the sector's start: the whole sector is then in
-		// the file object's buffer, and fil->sect is its place in the volume
+		// the volume's window (FF_FS_TINY: a file has no buffer of its own),
+		// and fil->sect is its place in the volume
 		UINT br;
 		uint8_t b;
 		if (f_lseek(fil, s * BIGCART_SECTOR) != FR_OK || f_read(fil, &b, 1, &br) != FR_OK || br != 1) {
@@ -163,14 +164,15 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t)
 			strcpy(errorBuf, BIGCART_MSG_LAYOUT);
 			return false;
 		}
+		const uint8_t *win = fil->obj.fs->win;
 		uint32_t from = s ? 0 : BIGCART_CAR_HEADER;
 		uint32_t len = total - s * BIGCART_SECTOR < BIGCART_SECTOR ? total - s * BIGCART_SECTOR : BIGCART_SECTOR;
-		bigcart_sum_add(&want, fil->buf + from, len - from);
+		bigcart_sum_add(&want, win + from, len - from);
 		uint32_t where = XIP_NOCACHE_NOALLOC_BASE + at;
 		int32_t slot = bigcart_hot_slot(t, BIGCART_CAR_HEADER, bigcart_hot_room(t), s);
 		if (slot >= 0) {
 			where = (uint32_t)(uintptr_t)&cart_ram[bigcart_hot_at(t) + (uint32_t)slot * BIGCART_SECTOR];
-			memcpy((void *)(uintptr_t)where, fil->buf, BIGCART_SECTOR);
+			memcpy((void *)(uintptr_t)where, win, BIGCART_SECTOR);
 		}
 		tab[s] = bigcart_tab_entry(where, s);
 	}
