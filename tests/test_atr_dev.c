@@ -145,7 +145,7 @@ static void test_disks(void)
 	uint8_t got = 0;
 	cases++;
 	for (int i = 0; i < 3; i++)
-		disks[i] = (atr_disk_t){ 128 << (i & 1), 720, i == 2, fake_read, fake_write, fake_format, &fill[i], 0 };
+		disks[i] = (atr_disk_t){ .sector_size = 128 << (i & 1), .num_sectors = 720, .read_only = i == 2, .read_page = fake_read, .write_page = fake_write, .format = fake_format, .ctx = &fill[i], .unit = 0 };
 	atr_drives_init(&d, 3);
 	CHECK(read_dev(&d, 0x31, GO_NONE, &got) == SIO_OK && got == 0xA1, "D1: $%02X", got);
 	CHECK(read_dev(&d, 0x32, GO_NONE, &got) == SIO_OK && got == 0xB2, "D2: $%02X", got);
@@ -236,7 +236,7 @@ static void fd_make(int i, uint16_t size, uint32_t sectors, unsigned files)
 		e[3] = (uint8_t)(4 + n);
 		memcpy(e + 5, "FILE    DAT", 11);
 	}
-	fdisks[i] = (atr_disk_t){ size, sectors, false, fd_read, NULL, NULL, f, 0 };
+	fdisks[i] = (atr_disk_t){ .sector_size = size, .num_sectors = sectors, .read_only = false, .read_page = fd_read, .write_page = NULL, .format = NULL, .ctx = f, .unit = 0 };
 }
 
 static void test_dir_end(void)
@@ -623,7 +623,7 @@ static void fd_blank(int i, uint16_t size, uint32_t sectors)
 {
 	memset(&fd[i], 0, sizeof(fd[i]));
 	fd[i].hi_zero = true;
-	fdisks[i] = (atr_disk_t){ size, sectors, false, fd_read, NULL, NULL, &fd[i], 0 };
+	fdisks[i] = (atr_disk_t){ .sector_size = size, .num_sectors = sectors, .read_only = false, .read_page = fd_read, .write_page = NULL, .format = NULL, .ctx = &fd[i], .unit = 0 };
 }
 
 // disks without a DOS 2 directory: after a pause, a sector that is empty on

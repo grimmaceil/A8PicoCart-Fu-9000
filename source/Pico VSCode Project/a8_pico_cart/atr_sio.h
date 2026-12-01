@@ -22,16 +22,16 @@
 
 #define SIO_DEVICE_D1	0x31
 
-typedef struct {
+typedef struct {	// (24 bytes: the small fields together, no padding)
 	uint16_t sector_size;	// 128, 256 or 512; sectors 1-3 are 128 bytes in any case
-	uint32_t num_sectors;
 	bool read_only;
+	uint8_t unit;	// the drive it's in: 0 = D1: ... 3 = D4:
+	uint32_t num_sectors;
 	// one 128-byte page of a sector (page 0 = its first 128 bytes); 0 = OK
 	int (*read_page)(void *ctx, uint32_t sector, uint8_t page, uint8_t *buf);
 	int (*write_page)(void *ctx, uint32_t sector, uint8_t page, const uint8_t *buf);
 	int (*format)(void *ctx);	// every sector to zero; 0 = OK
 	void *ctx;
-	uint8_t unit;	// the drive it's in: 0 = D1: ... 3 = D4:
 } atr_disk_t;
 
 // How a 256-byte-sector image stores sectors 1-3 (the Atari always sees 128
