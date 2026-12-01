@@ -115,6 +115,28 @@ says flash is too slow on a machine, those pages point into RAM.
   which needn't be); the menu ROM's copy 8K; buffers ~20K (printer 4.6K,
   drives 3.3K, Remember 2.8K, ...); stacks and heap 8K.
 
+## Keeping in step with the Atari's clock
+
+The user asked (2026-12-01) whether the Pico's clock could be an exact
+ratio of the Atari's, or re-synchronised to it periodically.
+
+- **An exact ratio isn't possible, and wouldn't hold.** The Pico's clock
+  comes from the board's own 12 MHz crystal through the chip's PLL; the
+  800's from its 3.579545 MHz crystal (a cycle of 315/176 MHz, ~558.7 ns).
+  No PLL setting makes one an exact multiple of the other (the factor 11),
+  the PLL can't take the Atari's clock as its reference, and two crystals
+  differ by tens of ppm, so even a perfect ratio would slip a whole Atari
+  cycle every few milliseconds.
+- **The cart already re-synchronises every cycle:** every bus loop waits
+  for the Atari's own edge (pin S falling on the 800, PHI2 on the XL/XE)
+  and times its sample from it, so nothing builds up between cycles. The
+  power-on measurement and the menu's scan set where in the cycle.
+- **What is left is noticing the edge:** a polling loop sees it 1-3 core
+  cycles late, and not the same each time. A PIO state machine can wait
+  on the pin and act exactly N cycles after it, identically every cycle.
+  If phase 1 shows the noticing jitter matters, the bus core's sampling
+  moves to PIO timing (its own step, tried by the user).
+
 ## The RAM it should free (estimates, 2026-12-01)
 
 | Pico RAM (264K) | `merge-bank3-bigcart` (measured) | The plan done, flash fast enough on both machines | The plan done, flash too slow on the 800 |
@@ -140,6 +162,13 @@ Freed RAM can go back into timing: more hot banks for big carts, or a
 | **D. The XIP cache's 16K as plain RAM** | With the cache switched off, the RP2040's 16K of cache memory is ordinary RAM (`XIP_SRAM_BASE`, 0x15000000). A cart up to 16K is copied there at launch and served as today's RAM loops serve it | No flash write, no misses, today's timing if its reads are as fast as main RAM (phase 4 measures it). While the cart runs every flash read is uncached, so core 0 runs slowly from flash; it has nothing to do then. 16K at most |
 
 | E. Read-ahead into a small RAM ring | Once a flash read is open the chip streams a byte every 16 ns (2 clocks at 125 MHz), ~35 times what the 6502 can take (one per ~560 ns); core 0 keeps the next bytes of the current bank in a small ring ahead of the 6502 | Sequential code becomes RAM hits; a jump pays the cold read (~112 ns of flash clocks plus the Pico's own work, ~250 ns all in), so it still needs A's path to be fast enough, or a jump's first byte from RAM (the hot sectors) |
+
+**The board:** the purple Pico clone the project is built for (USB-C, 16
+MB flash, more usable GPIO than the official Pico, which can't be used);
+its chip reports itself as an RP2040 ("Model: Raspberry Pi RP2"). The
+user's flash chip is a Boya (JEDEC `684018`); these clones also come with
+Winbond or slower Z-bit flash (upstream's README), so a flash timing is
+this chip's, measured on this cart, never a datasheet's.
 
 **Clocks** (checked 2026-12-01): clk_sys is 250 MHz (`set_sys_clock_khz`
 in `atari_cart.c`), confirmed by the 800 itself: its cycle counts 139
@@ -189,7 +218,12 @@ through $D5xx; core 0 logs.
 1. **Passive:** core 1 samples the GPIOs at 4 ns steps and records, from
    the pin S fall, when S4, S5 and CCTL go low and when the address lines
    last change (min, typical, max over many cycles). On the XL/XE, the
-   same from the PHI2 rise.
+   same from the PHI2 rise. **Edge jitter:** the same edges timed twice,
+   by the CPU's polling (as the bus loops see them) and by a PIO state
+   machine (which reacts in the same core cycle, every time). The
+   difference is how late and how unevenly the loops notice the Atari's
+   clock; the 800's banner shows pin S low 32-43 cycles with the 6502
+   running, and this says how much of that spread is the noticing.
 2. **Read deadline:** the cart drives the expected byte N cycles after the
    fall, N swept from early to too late, at $A000 (S5), $8000 (S4, RD4 high
    only where bank 3 may be used) and $D5xx (CCTL). Result: the latest N
