@@ -1507,7 +1507,7 @@ if (opts.includes('tapetest') && !engine) {
 	// the drive list: an ATX is a disk, a tape isn't
 	drive(0x07, 3, 0, 0, 'ADD_DRIVE 3 (a tape)');
 	drive(0x07, 1, 1, 1, 'ADD_DRIVE 1 (an ATX)');
-	cmdN(0x02, 1); text(0x22, 'D1:\0', 'entry 1 in the list: margin');
+	cmdN(0x02, 1); text(MARGIN, 'D1:\0', 'entry 1 in the list: margin');
 	drive(0x08, 0, 1, 0, 'REMOVE_DRIVE');
 	// the ATX alone, as D1:
 	cmdN(0x00, 1, 4000);
