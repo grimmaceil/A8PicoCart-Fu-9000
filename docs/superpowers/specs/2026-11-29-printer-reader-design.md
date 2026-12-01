@@ -1,7 +1,7 @@
 # A8PicoCart Fu 9000: the printer's files and the text reader (design)
 
-Date: 2026-11-29. Branch `printer-reader` (from `main` e05d46e), worktree
-`C:\Users\grimm\source\A8PicoCart-printer-reader`. Status: built (see "As built" at the end); written before the
+Date: 2026-11-29. Branch `printer-reader` (from `main` e05d46e), in its
+own worktree beside the main checkout. Status: built (see "As built" at the end); written before the
 code. Not on hardware yet. Track 2 of [../../400-800-PORT.md](../../400-800-PORT.md),
 "Start here".
 
