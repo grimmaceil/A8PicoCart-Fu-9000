@@ -21,11 +21,11 @@ The project has grown; this file pins down where it is going.
    cart's drive; Remember restarts it after each power cycle; run on the
    800, then the 800XL, until it says it is done. It measures what the
    cart's timing decisions rest on (below).
-2. **No 128K cart buffer.** Cartridges served from the Pico's flash; bank 3
-   RAM from the Pico's RAM. Best: both at once. If the 800's timing can't
-   carry both, one or the other per launch ("most carts don't depend on as
-   much ram"). Fallback for a bank-switched cart: a 16K bank window in RAM
-   that core 0 refills on a bank switch.
+2. **Carts: one path** (the user: "Do it one way. It works or doesn't.
+   ... all carts read from flash in a tight loop ... One path. Simple.").
+   Every cart, every read, straight from flash in one tight loop (assembly
+   if needed). No 128K cart buffer, no second path: the flash is fast
+   enough or it isn't. Bank 3 RAM comes from the Pico's RAM (it is RAM).
 3. **The two cores split by job:** core 1 serves the bus (ROM, RAM, the
    trap's window) and nothing else; core 0 does bank loads, SIO and disk
    files, USB, the menu's commands.
@@ -44,35 +44,24 @@ The project has grown; this file pins down where it is going.
    the smallest object necessary (the user): the smallest types that hold
    the range, flags as bits, structs without padding, constants in flash,
    no second copy of a buffer or table.
-7. **Every cart the same** (the user, 2026-12-01: "all carts should be
-   basically treated the same with a small abstraction for the file
-   differences"): one engine over a page map instead of a loop per type
-   (below).
 
-## One engine: the page map
+## Carts: one path
 
-The Atari sees at most 16K of cartridge space at a time ($8000-$BFFF),
-plus the $D5xx page. The engine splits it into small pages, each a pointer
-to where its bytes are: flash (raw addresses, found once at launch, so the
-bus path never goes through the file system: with an image in one piece
-of flash only its first address is needed), RAM, or bank 3's writable RAM.
-A cart type is a small description: bank size, which pages switch, how a
-$D5xx read or write picks a bank, RD4/RD5. A bank switch rewrites a few
-pointers, at once, so fast switching costs nothing. Where the timing test
-says flash is too slow on a machine, those pages point into RAM.
-
-- **16K of RAM covers every case.** Bank 3 needs real RAM (the Atari
-  writes it); cart ROM needs none if flash is fast enough. Both share the
-  same 16K of address space: an 8K cart at $A000 with 8K of bank 3 RAM at
-  $8000, or a 16K cart and no bank 3.
-- **A ROM copy buys nothing for a cart that switches banks fast:** a bank
-  copy takes hundreds of µs, the 6502 can read the new bank within µs. A
-  copy only buys timing for bytes that stay put, where flash is too slow.
-- **The cost:** a page lookup is 2-4 core cycles (8-16 ns) more per read,
-  and the engine replaces upstream's XL/XE loops, which have been the
-  safety net (`xl_identity`). So it is proven on hardware type by type, as
-  the big carts were, with today's loops kept in the build as the fallback
-  until each type has passed the user's test.
+- **At launch** the cart finds where each 512-byte piece of the file is in
+  flash, once. After that the bus path never touches the file system.
+- **One tight loop** serves every read of every cart from flash: the
+  address picks the piece, the piece gives the byte. A cart type is only a
+  small description of how a $D5xx access picks a bank; a bank switch
+  changes which pieces the loop reads, at once.
+- **Worst case:** every read must be in time when it is a cold read at any
+  address right after a bank switch.
+- **Bank 3** shares the same 16K of address space: an 8K cart at $A000
+  with 8K of bank 3 RAM at $8000, or a 16K cart and no bank 3. Its 16K is
+  the Pico RAM the cart side still needs.
+- **It works or it doesn't:** the timing test runs this loop on both
+  machines. If flash is too slow on one, the work stops there and the
+  numbers decide what next; no second path is built in advance. The way
+  back meanwhile is the previous release in `firmware/`.
 
 ## Non-goals and anti-goals
 
@@ -139,53 +128,17 @@ ratio of the Atari's, or re-synchronised to it periodically.
 
 ## The RAM it should free (estimates, 2026-12-01)
 
-| Pico RAM (264K) | `merge-bank3-bigcart` (measured) | The plan done, flash fast enough on both machines | The plan done, flash too slow on the 800 |
-|---|---|---|---|
-| Cart buffer | 128K | 16K (bank 3, and any cart page flash can't serve) | 128K (bigger carts must stay in RAM for the 800; up to 16K in the XIP cache's memory) |
-| The drive's sector map | 64K | 64K | 64K |
-| Code in RAM | 31K | ~15K (one engine for the ~38 per-type loops; the command loop to flash) | ~15K |
-| The menu ROM's copy | 8K | 0-8K (it could sit in the XIP cache's memory while the menu runs) | 8K |
-| Buffers and state | ~20K | ~10K (one file window, buffers at their natural size, the smallest objects) | ~10K |
-| Stacks and heap | 8K | 8K | 8K |
-| **Free** | **1.9K** | **~130-150K** | **~30K** |
-
-Freed RAM can go back into timing: more hot banks for big carts, or a
-400/800 big cart engine without a bigger board.
-
-## Approaches for carts without the buffer
-
-**The rule (the user, 2026-12-01): every read must be in time in the worst
-case**, a cold read at any address right after a bank switch ("if a cart
-bank is switched it could be anywhere"). A scheme that is fast on average
-but can miss is a wrong byte waiting to happen, and adds work to every
-read. Only three ways meet the rule:
-
-| | How | Guaranteed because |
+| Pico RAM (264K) | `merge-bank3-bigcart` (measured) | Carts from flash, done |
 |---|---|---|
-| **RAM** (today) | the image in the Pico's main RAM | every byte is at RAM speed |
-| **D. The XIP cache's 16K as plain RAM** | with the cache switched off, its 16K of memory is ordinary RAM (`XIP_SRAM_BASE`, 0x15000000); a cart up to 16K is copied there at launch and served as today's RAM loops serve it | every byte is there (phase 4 checks its reads are as fast as main RAM); no flash write. While the cart runs, flash reads are uncached and core 0 runs slowly from flash; it has nothing to do then. 16K at most |
-| **A. Straight from flash** (the big-cart engines) | sample the address early, start the read, check the selects at the usual point, retry on a change | only on a machine where the timing test shows a cold read at any address fits the deadline with margin; then a bank switch can land anywhere. Works on the 800XL; on the 800 the address may settle too late for a ~250 ns read |
+| Cart buffer | 128K | 16K (bank 3) |
+| The drive's sector map | 64K | 64K |
+| Code in RAM | 31K | ~15K (one cart loop for the ~38 per-type loops; the command loop to flash) |
+| The menu ROM's copy | 8K | 8K |
+| Buffers and state | ~20K | ~10K (one file window, buffers at their natural size, the smallest objects) |
+| Stacks and heap | 8K | 8K |
+| **Free** | **1.9K** | **~140K** |
 
-**Recommended:** D for carts up to 16K on both machines (if phase 4 shows
-its reads at RAM speed); A for bank-switched carts only where the test's
-cold-read number fits; otherwise RAM, as today (on the 800, bank-switched
-carts over 16K would stay in RAM). Today's RAM loops stay as the fallback
-until the user has run each step. The menu ROM's 8K copy and ATR mode's
-BASIC image can move the same way. Bank 3 stays in main RAM: it is RAM,
-and it must work while core 0 serves disks from flash at full speed.
-
-**Considered and dropped, because they help only on average:**
-- **B, the cache over a contiguous image** (a "launch slot" in flash): for
-  16K or less D does the same without a flash write; for more, the cache
-  can't hold it all and a miss is a cold read.
-- **C, a bank window refilled on a switch:** a copy takes hundreds of µs,
-  the 6502 reads the new bank within µs.
-- **E, reading ahead into a RAM ring** (the chip streams a byte every 16
-  ns once a read is open): straight code becomes RAM hits, but the first
-  read after a jump or a switch is a cold read; if that fits, E isn't
-  needed, and if it doesn't, E can't save it.
-- Hot banks in RAM for big carts stay where A already fits (the 800XL),
-  as an extra, not as what makes the timing safe.
+## The board and its clocks
 
 **The board:** the purple Pico clone the project is built for (USB-C, 16
 MB flash, more usable GPIO than the official Pico, which can't be used);
@@ -200,10 +153,9 @@ core cycles, 556 ns, the NTSC 558.7 ns. The flash clock is clk_sys over an
 even divider, 2 at least on the RP2040 chip: 62.5 MHz normally, 125 MHz
 while a big cart runs.
 
-What then still needs the cart buffer: bank 3's 16K, the trap's window, and
-the XEX loader, which can stream from flash through core 0 (the 6502 waits
-in the loader anyway). Goal: `cart_ram` from 128K to bank 3's 16K plus
-small windows.
+What still needs the Pico's RAM on the cart side: bank 3's 16K and the
+trap's window. The XEX loader streams from flash through core 0 (the 6502
+waits in the loader anyway).
 
 ## The timing test (goal 1): the next build after `merge-all`
 
@@ -231,16 +183,15 @@ through $D5xx; core 0 logs.
 3. **Write window:** the 6502 writes patterns to $D5xx (and to $8000/$A000
    where bank 3 may be used); the cart latches at several points; result:
    where write data is valid.
-4. **Flash:** the Pico times its own reads under the same conditions: main
-   RAM, the XIP cache's memory used as RAM (approach D), XIP cache hit, XIP
-   miss, direct SSI byte at 62.5 and 125 MHz; the worst case of each.
-   Verdict per machine and approach: address-valid time (1) + a cold read
-   at any address (4) against the deadline (2): **yes** with a margin of 40 ns or more, **tight** from 0 to
-   40, **no** below (the user wants to be aggressive; bank 3's loop runs
-   at 85 ns on the 800; every step still goes to the user's test).
-5. **Soak (optional):** a 16K test image served through approach D, then A,
-   for a few minutes, every read checked (as BIGRAND does), random banks
-   and addresses included.
+4. **Flash:** the one cart loop's own cold read at random addresses, timed
+   under the same conditions; its worst case. Verdict per machine:
+   address-valid time (1) + that read against the deadline (2): **works**
+   with a margin of 40 ns or more, **tight** from 0 to 40, **doesn't**
+   below (the user wants to be aggressive; bank 3's loop runs at 85 ns on
+   the 800; every step still goes to the user's test).
+5. **Soak:** the one cart loop serving a test image from flash for a few
+   minutes, random banks and addresses, every read checked (as BIGRAND
+   does).
 
 **Times** are given from PHI2's fall, the start of a cycle (on the 800
 pin S falls with it; on the XL/XE pin S is PHI2), and deadlines as ns
@@ -280,13 +231,9 @@ machine and run; Claude reads them over USB.
 2. **The timing test** (goal 1), in a diagnostic build, built on
    `merge-all`'s final head (its menu, Remember and RAM layout). The user
    runs it on both machines.
-3. **Carts without the buffer** (goal 2), by the numbers: approach D on the
-   800XL first (its timing is known good), then the 800 if the
-   deadline allows; then the page-map engine (goal 7), one cart type at a
-   time with today's loop as the fallback, bank-switched carts from flash
-   with it; then the menu ROM, BASIC and the XEX loader; `cart_ram`
-   shrinks last, to bank 3's 16K and small windows. One change at a time,
-   each tried by the user.
+3. **Carts from flash, one loop** (goal 2): an 8K cart on the 800XL
+   first, then the 800, then every cart type through the same loop, each
+   step tried by the user; the cart buffer shrinks to bank 3's 16K.
 4. **Tapes like an XEX** (goal 5): boot tapes first; CLOAD tapes after
    (BASIC's `C:` needs a separate answer).
 5. **RAM and code clean-up** (goal 6): the command loop's non-timing parts
