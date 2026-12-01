@@ -620,9 +620,11 @@ def list_cmds(rom, d):
     steps.append((main, at(16, 10, 16), key('-')))
     # '<': the tenth disk goes
     steps.append((main, at(15, 10), save('back') + '; ' + key('<')))
-    # '?': the scan's map on row 5, and off again
+    # '?': the scan's map on row 5, then the RAM probe's line (bank 3 RAM: '?'
+    # has three steps since its merge), and off again
     steps.append((main, at(15, 9), save('removed') + '; ' + key('?')))
     steps.append((main, at(15, 9) + ' and ' + zp('DIAG_ON', 1), save('diag') + '; ' + key('?')))
+    steps.append((main, at(15, 9) + ' and ' + zp('DIAG_ON', 2), key('?')))
     # ESC, "a", RETURN: a search's list, with its line on row 5; '?' there too
     steps.append((main, at(15, 9) + ' and ' + zp('DIAG_ON', 0), save('hidden') + '; ' + key('esc')))
     steps.append((box, zp('SEARCH_TEXT_LEN', 0), save('box') + '; ' + key('a')))
@@ -630,6 +632,7 @@ def list_cmds(rom, d):
     found = '%s and %s and ' % (zp('SEARCH_RESULTS_MODE', 1), zp('CUR_ITEM', 0))
     steps.append((main, found + zp('DIAG_ON', 0), save('search') + '; ' + key('?')))
     steps.append((main, found + zp('DIAG_ON', 1), save('searchdiag') + '; ' + key('?')))
+    steps.append((main, found + zp('DIAG_ON', 2), key('?')))
     steps.append((main, found + zp('DIAG_ON', 0), save('search2') + '; ' + key('b')))
     # B: the directory again, row 5 blank
     steps.append((main, at(0, 9), save('after') + '; ' + key('*')))
