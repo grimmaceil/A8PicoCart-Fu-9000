@@ -737,7 +737,10 @@ int mount_atr(int drive, const char *filename) {
 		return 2;
 	UINT br;
 	uint8_t hdr[ATR_HEADER_SIZE];
-	static uint8_t pad[ATR_PAD_SIZE];	// (not on the stack)
+	// (not on the stack: in the work area, which the menu's commands share;
+	// no record is made during a mount)
+	_Static_assert(ATR_PAD_SIZE <= REMEMBER_PROGRAM_SIZE, "the pad fits the work area");
+	uint8_t *pad = remember_scratch();
 	atr_geometry_t *g = &mountedATR->geom;
 	bool ok;
 	if (strcasecmp(get_filename_ext((char *)filename), "XFD") == 0)	// no header
@@ -748,7 +751,7 @@ int mount_atr(int drive, const char *filename) {
 	// 256-byte boot sector slots: which of the two layouts
 	if (ok && g->boot_layout != ATR_BOOT_LOGICAL) {
 		ok = f_lseek(&mountedATR->fil, g->data_offset + ATR_PAD_OFFSET) == FR_OK &&
-			f_read(&mountedATR->fil, pad, sizeof(pad), &br) == FR_OK && br == sizeof(pad);
+			f_read(&mountedATR->fil, pad, ATR_PAD_SIZE, &br) == FR_OK && br == ATR_PAD_SIZE;
 		if (ok)
 			atr_set_boot_layout(g, pad);
 	}
@@ -806,7 +809,10 @@ static int mount_drives(const drive_list_t *list, const char *single, int *faile
 */
 static const uint8_t *load_basic_rom(void)
 {
-	static char best[sizeof(BASIC_ROM_DIR) + 1 + FF_MAX_LFN + 1];
+	// (the file's path: in the work area, as the mount's pad was)
+	enum { BEST_SIZE = sizeof(BASIC_ROM_DIR) + 1 + FF_MAX_LFN + 1 };
+	_Static_assert(BEST_SIZE <= REMEMBER_PROGRAM_SIZE, "the path fits the work area");
+	char *best = (char *)remember_scratch();
 	uint8_t *image = &cart_ram[sizeof(cart_ram) - BASIC_ROM_SIZE];
 	int best_rank = 3;
 	DIR dir;
@@ -817,7 +823,7 @@ static const uint8_t *load_basic_rom(void)
 		int rank = basic_rom_rank(fno.fname);
 		if (!(fno.fattrib & (AM_DIR | AM_HID | AM_SYS)) && rank >= 0 && rank < best_rank) {
 			best_rank = rank;
-			snprintf(best, sizeof(best), "%s/%s", BASIC_ROM_DIR, fno.fname);
+			snprintf(best, BEST_SIZE, "%s/%s", BASIC_ROM_DIR, fno.fname);
 		}
 	}
 	f_closedir(&dir);
@@ -1154,12 +1160,17 @@ enum { DCB_DDEVIC, DCB_DUNIT, DCB_DCOMND, DCB_DSTATS, DCB_DBUFLO, DCB_DBUFHI,
  is short, and nothing here needs a buffer of its own):
  - in ATR mode its first ATR_BUF_SIZE bytes are the sector the trap's data
    port reads and writes (the bus loops' atr_buf[idx & (ATR_BUF_SIZE - 1)]:
-   a 512-byte sector and the sum after it), and after them comes the
-   printer's text (prn_buf);
+   a 512-byte sector and the sum after it), after them comes the
+   printer's text (prn_buf), and after that the sector of zeros a format
+   writes (atr400_format);
  - while the menu runs, core 1 isn't serving ATR mode and nothing prints:
    Remember's record is made here (remember_scratch: flash is programmed
-   from RAM), and remember_title's two names.
+   from RAM), and at other moments remember_title's two names, the bytes
+   a mount reads to tell an image's boot sector layout (mount_atr), and
+   the path of the BASIC image (load_basic_rom).
 */
+#define PRN_FLUSH_AT	512		// the printer's text: a piece is a FAT sector
+#define PRN_BUF_SIZE	(PRN_FLUSH_AT + ATR_TPL_MAX_BYTES + 1)	// (and one more record's text)
 uint8_t atr_win[256];
 uint8_t atr_buf[REMEMBER_PROGRAM_SIZE];
 static uint8_t *remember_scratch(void)
@@ -1767,15 +1778,19 @@ static int atr400_write_page(void *ctx, uint32_t sector, uint8_t page, const uin
 
 static int atr400_format(void *ctx)
 {
-	// in RAM, not const: FatFs writes whole sectors straight from it, and
-	// flash can't be read while it's being programmed
-	static uint8_t zero[512];
+	// a sector of zeros in RAM, not const: FatFs writes whole sectors
+	// straight from it, and flash can't be read while it's being programmed.
+	// In the work area, after the printer's text (which may be waiting)
+	enum { ZERO_SIZE = 512 };
+	_Static_assert(ATR_BUF_SIZE + PRN_BUF_SIZE + ZERO_SIZE <= sizeof(atr_buf), "the zeros fit the work area");
+	uint8_t *zero = &atr_buf[ATR_BUF_SIZE + PRN_BUF_SIZE];
 	MountedATR *m = ctx;
 	UINT bw;
+	memset(zero, 0, ZERO_SIZE);
 	if (f_lseek(&m->fil, m->geom.data_offset) != FR_OK)
 		return 1;
-	for (int left = m->filesize - m->geom.data_offset; left > 0; left -= sizeof(zero)) {
-		UINT n = left < (int)sizeof(zero) ? (UINT)left : sizeof(zero);
+	for (int left = m->filesize - m->geom.data_offset; left > 0; left -= ZERO_SIZE) {
+		UINT n = left < ZERO_SIZE ? (UINT)left : ZERO_SIZE;
 		if (f_write(&m->fil, zero, n, &bw) != FR_OK || bw != n)
 			return 1;
 	}
@@ -1806,10 +1821,8 @@ bool atr400_rom_ok(void)
  buffers were cut: nothing needs more than a piece.)
 */
 #define PRN_FILE		ATR_PRN_FILE
-#define PRN_FLUSH_AT	512		// a FAT sector
 #define PRN_SYNC_AT		4096
 #define PRN_IDLE_US		2000000
-#define PRN_BUF_SIZE	(PRN_FLUSH_AT + ATR_TPL_MAX_BYTES + 1)	// (and one more record's text)
 #define prn_buf			(&atr_buf[ATR_BUF_SIZE])	// in ATR mode's work area, after the sector
 _Static_assert(ATR_BUF_SIZE + PRN_BUF_SIZE <= sizeof(atr_buf), "the printer's text fits the work area");
 static size_t prn_len;
