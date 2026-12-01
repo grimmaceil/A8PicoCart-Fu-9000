@@ -1770,18 +1770,23 @@ bool atr400_rom_ok(void)
  The printer: the text of P:'s records (atr_dev.c) is appended to one file,
  /PRINTER.TXT on the cart (the user's choice: not a file per print; made
  with a line of explanation when the cart starts on USB, cart_files_init), a
- blank line between ATR starts, opened on the first record. The text is
- kept in RAM (so the 6502 doesn't wait for the flash at every line, and
+ blank line between ATR starts, opened on the first record. The text
+ gathers in RAM (so the 6502 doesn't wait for the flash at every line, and
  FatFs writes whole sectors from RAM: flash can't be read while it's
- programmed) and written and synced when PRN_FLUSH_AT bytes have gathered
- or the printer has been idle for PRN_IDLE_US, so little is lost when the
- Atari is switched off.
+ programmed) one 512-byte piece at a time: a whole piece is written when
+ it has gathered (PRN_FLUSH_AT), the file is synced when PRN_SYNC_AT bytes
+ have been written since the last sync, and what is left is written and
+ synced when the printer has been idle for PRN_IDLE_US, so little is lost
+ when the Atari is switched off. (The buffer held 4K until the file
+ buffers were cut: nothing needs more than a piece.)
 */
 #define PRN_FILE		ATR_PRN_FILE
-#define PRN_FLUSH_AT	4096
+#define PRN_FLUSH_AT	512		// a FAT sector
+#define PRN_SYNC_AT		4096
 #define PRN_IDLE_US		2000000
 static uint8_t prn_buf[PRN_FLUSH_AT + ATR_TPL_MAX_BYTES + 1];	// (and one more record's text)
 static size_t prn_len;
+static size_t prn_unsynced;		// written to the file since its last sync
 static uint64_t prn_last_us;	// the last record's time
 static enum { PRN_NO_FILE, PRN_OPEN, PRN_FAILED } prn_state;
 static FIL prn_fil;
@@ -1798,13 +1803,35 @@ static void prn_open(void)
 	}
 }
 
-static void prn_flush(void)
+// The first n bytes of the text go to the file, and the file is synced if
+// sync, or if PRN_SYNC_AT bytes have gone since the last sync
+static void prn_write(size_t n, bool sync)
 {
 	UINT bw;
-	if (prn_state == PRN_OPEN && prn_len
-		&& (f_write(&prn_fil, prn_buf, prn_len, &bw) != FR_OK || bw != prn_len || f_sync(&prn_fil) != FR_OK))
-		prn_state = PRN_FAILED;	// (full, most likely)
-	prn_len = 0;
+	if (prn_state == PRN_OPEN && n) {
+		if (f_write(&prn_fil, prn_buf, n, &bw) != FR_OK || bw != n)
+			prn_state = PRN_FAILED;	// (full, most likely)
+		prn_unsynced += n;
+	}
+	if (prn_state == PRN_OPEN && prn_unsynced && (sync || prn_unsynced >= PRN_SYNC_AT)
+		&& f_sync(&prn_fil) != FR_OK)
+		prn_state = PRN_FAILED;
+	if (sync || prn_unsynced >= PRN_SYNC_AT || prn_state != PRN_OPEN)
+		prn_unsynced = 0;
+	memmove(prn_buf, prn_buf + n, prn_len - n);
+	prn_len -= n;
+}
+
+// All the text is in the file, and the file is whole on the cart
+static void prn_flush(void)
+{
+	prn_write(prn_len, true);
+}
+
+// The whole pieces that have gathered go to the file; the rest stays
+static void prn_pieces(void)
+{
+	prn_write(prn_len - prn_len % PRN_FLUSH_AT, false);
 }
 
 // One command for the printer, its data (n bytes, 0 = none) in atr_buf
@@ -1861,6 +1888,7 @@ void atr400_run(void)
 		};
 	}
 	prn_len = 0;
+	prn_unsynced = 0;
 	prn_state = PRN_NO_FILE;
 	const uint8_t *tpl = &boot_rom[ATR_TPL_ROM_OFFSET];	// (checked: atr400_rom_ok)
 	memcpy(atr_win, &boot_rom[ATR_WIN_ROM_OFFSET], sizeof(atr_win));
@@ -1892,7 +1920,7 @@ void atr400_run(void)
 			// nothing to do: sleep until core 1's SEV. With text waiting
 			// for the print file, watch the clock instead (no interrupt
 			// needed), for 2 s at most
-			if (!prn_len)
+			if (!prn_len && !prn_unsynced)
 				__wfe();
 			else if (time_us_64() - prn_last_us >= PRN_IDLE_US)
 				prn_flush();
@@ -2000,7 +2028,7 @@ void atr400_run(void)
 		}
 		// the print file, after the status: the 6502 goes on meanwhile
 		if (prn_len >= PRN_FLUSH_AT)
-			prn_flush();
+			prn_pieces();
 	}
 }
 
