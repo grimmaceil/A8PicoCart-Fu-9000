@@ -87,6 +87,15 @@ int main(void)
 	CHECK(drive_list_is_image("/GAMES/DISK.ATR"));
 	CHECK(drive_list_is_image("/a.xfd"));
 	CHECK(drive_list_is_image("b.Atr"));
+	CHECK(drive_list_is_image("/GAMES/Necromancer.atx"));	// an ATX (VAPI) image is a disk
+	CHECK(drive_list_is_image("c.ATX"));
+	CHECK(!drive_list_is_image("/GAMES/Necromancer.cas"));	// a tape isn't
+	{
+		drive_list_t dl = { 0 };
+		CHECK(drive_list_add(&dl, "/GAMES/A.ATR") && drive_list_add(&dl, "/GAMES/B.ATX") && dl.count == 2);
+		CHECK(drive_list_find(&dl, "/games/b.atx") == 2);
+		CHECK(!drive_list_add(&dl, "/GAMES/C.CAS") && dl.count == 2);
+	}
 	CHECK(!drive_list_is_image("/GAMES/GAME.XEX"));
 	CHECK(!drive_list_is_image("/GAMES/ATR"));
 	CHECK(!drive_list_is_image("/GAMES/.ATR"));

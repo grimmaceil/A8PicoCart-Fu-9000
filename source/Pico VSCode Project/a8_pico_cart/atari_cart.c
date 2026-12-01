@@ -54,6 +54,8 @@
 #include "atr_dev.h"
 #include "prn_files.h"
 #include "atr_tpl.h"
+#include "atx.h"
+#include "cas.h"
 #include "basic_rom.h"
 #include "menu_names.h"
 #include "remember.h"
@@ -363,10 +365,15 @@ char *get_filename_ext(char *filename) {
     return dot + 1;
 }
 
-// a disk image: ATR, or XFD (the same without the 16-byte header)
+// an ATX (VAPI) image: a protected disk with its sectors' places and status (atx.h)
+static int is_atx_file(const char *filename) {
+	return strcasecmp(get_filename_ext((char *)filename), "ATX") == 0;
+}
+
+// a disk image: ATR, XFD (the same without the 16-byte header), or ATX
 int is_disk_file(char *filename) {
 	char *ext = get_filename_ext(filename);
-	return strcasecmp(ext, "ATR") == 0 || strcasecmp(ext, "XFD") == 0;
+	return strcasecmp(ext, "ATR") == 0 || strcasecmp(ext, "XFD") == 0 || is_atx_file(filename);
 }
 
 // a video for the video player (tools/a8video)
@@ -379,10 +386,15 @@ int is_text_file(char *filename) {
 	return strcasecmp(get_filename_ext(filename), "TXT") == 0 && reader_rom_ok();
 }
 
+// a tape: a CAS file (cas.h), served to the OS's C: through ATR mode
+int is_tape_file(const char *filename) {
+	return strcasecmp(get_filename_ext((char *)filename), "CAS") == 0;
+}
+
 int is_valid_file(char *filename) {
 	char *ext = get_filename_ext(filename);
 	if (strcasecmp(ext, "CAR") == 0 || strcasecmp(ext, "ROM") == 0
-			|| strcasecmp(ext, "XEX") == 0 || is_disk_file(filename) || is_video_file(filename)
+			|| strcasecmp(ext, "XEX") == 0 || is_disk_file(filename) || is_tape_file(filename) || is_video_file(filename)
 			|| is_text_file(filename))
 		return 1;
 	return 0;
@@ -711,7 +723,9 @@ static void remember_title(char *out)
 		strcpy(out, "no cartridge (X=Boot)");
 		return;
 	}
-	const char *item = remember_kind == REMEMBER_DISKS && drive_list.count ? drive_list.path[0] : remember_item;
+	// (a tape is started alone, whatever the drive list holds)
+	const char *item = remember_kind == REMEMBER_DISKS && drive_list.count && !is_tape_file(remember_item)
+		? drive_list.path[0] : remember_item;
 	remember_folder(item, folder);
 	// the long name, if the file is there; else the path's 8.3 name
 	if (!read_long_name(folder, remember_base(item), whole))
@@ -742,6 +756,8 @@ typedef struct {
 	atr_geometry_t geom;
 	FIL fil;		// (its size is the image file's: f_size)
 	bool readOnly;	// the header's write-protect flag, or the file is read-only
+	bool is_atx;	// an ATX image: atx serves it, with the drive's timing
+	atx_t atx;
 } MountedATR;
 
 // The drive list's disks, mountedATRs[0] first: num_drives of them are
@@ -754,6 +770,16 @@ int num_drives = 0;	// of them mounted, 1-10 (0: X=Boot)
 
 FATFS FatFs;
 int doneFatFsInit = 0;
+
+static atx_cache_t atx_cache;	// the one ATX track in RAM, whichever drive read last
+
+// An ATX image's bytes (atx_read_fn; ctx: its MountedATR)
+static int atx_file_read(void *ctx, uint32_t off, void *buf, uint32_t n)
+{
+	MountedATR *m = ctx;
+	UINT br;
+	return f_lseek(&m->fil, off) != FR_OK || f_read(&m->fil, buf, n, &br) != FR_OK || br != n;
+}
 
 int mount_atr(int drive, const char *filename) {
 	// drive: the disk's place in the list, 0 = D1: ... 3 = D4:, 4-9 = disks 5-10
@@ -771,6 +797,9 @@ int mount_atr(int drive, const char *filename) {
 	if (f_stat(filename, &fno) != FR_OK)
 		return 2;
 	bool readOnly = fno.fattrib & AM_RDO;
+	mountedATR->is_atx = is_atx_file(filename);
+	if (mountedATR->is_atx)
+		readOnly = true;	// the cart doesn't write ATX images
 	if (f_open(&mountedATR->fil, filename, readOnly ? FA_READ : FA_READ|FA_WRITE) != FR_OK)
 		return 2;
 	UINT br;
@@ -781,7 +810,17 @@ int mount_atr(int drive, const char *filename) {
 	uint8_t *pad = remember_scratch();
 	atr_geometry_t *g = &mountedATR->geom;
 	bool ok;
-	if (strcasecmp(get_filename_ext((char *)filename), "XFD") == 0)	// no header
+	if (mountedATR->is_atx) {
+		// the track records' places; the geometry by the density (for the
+		// drive list: the sectors themselves come from atx_command)
+		ok = atx_mount(&mountedATR->atx, &atx_cache, atx_file_read, mountedATR, f_size(&mountedATR->fil));
+		g->data_offset = 0;
+		g->sector_size = mountedATR->atx.sector_size;
+		g->num_sectors = ok ? atx_num_sectors(&mountedATR->atx) : 0;
+		g->boot_layout = ATR_BOOT_LOGICAL;
+		g->write_protected = true;
+	}
+	else if (strcasecmp(get_filename_ext((char *)filename), "XFD") == 0)	// no header
 		ok = atr_xfd_geometry(f_size(&mountedATR->fil), g);
 	else
 		ok = f_read(&mountedATR->fil, hdr, sizeof(hdr), &br) == FR_OK && br == sizeof(hdr) &&
@@ -803,9 +842,103 @@ int mount_atr(int drive, const char *filename) {
 	return 0;
 }
 
+/*
+ The tape (a CAS file, cas.h): mounted instead of drives, and served to the
+ OS's cassette SIO (device $60) by atr400_run, through the boot ROM's VBI
+ trap (A8PicoCart.asm, "TAPES"; docs/atr-400-800.md, "Tapes").
+*/
+static bool tape_mounted;
+static cas_t tape;
+
+/*
+ The tape diagnostic (a diagnostic build: the first tape build did nothing
+ on the user's 800 and 800XL where Altirra loaded it). What the firmware
+ sees of a tape session is kept through the cart's button (RAM the start-up
+ code doesn't clear) and shown in the menu's `?` map line (BUS_SCAN) until
+ a disk is started or the power goes:
+   M  the mount: 0 mounted, else mount_tape's error
+   P  1: the boot ROM's tape pieces were laid over the window
+   I  $D5E8 as the 6502 left it: CasInstall's mark, VVBLKI's high byte
+      after SETVBV (01: the VBI goes to the routine at $0100; 00: CasInstall
+      never ran)
+   S  $D5E9: the start-up stub's mark (88: the OS was told to boot the tape;
+      C8: BASIC stays, no boot; 00: the stub didn't see "a tape")
+   C  commands the trap handed over (AW_GO), T of them the tape's
+      (DDEVIC = $60), R records served with status 1 (hex, FF: or more)
+   E  the last command's status
+   D  its DCB: DDEVIC, DCOMND, DSTATS, DBYTLO, DAUX2
+ E.g. "M0P1 I01 S88 C85 T85 R85 E01 D6052408380".
+*/
+#define TAPE_DIAG_MAGIC	0x54415045	// 'TAPE'
+static struct {
+	uint32_t magic;
+	uint8_t mount, patched, cmds, tape_cmds, served, status;
+	uint8_t dcb[5], reg[2];
+} __uninitialized_ram(tape_diag);
+
+static void tape_diag_count(uint8_t *n)
+{
+	if (*n != 0xFF)
+		(*n)++;
+}
+
+// The map line, 40 characters (no NUL), if there is a tape session to show
+static bool tape_diag_line(char *out)
+{
+	char line[48];
+	if (tape_diag.magic != TAPE_DIAG_MAGIC)
+		return false;
+	snprintf(line, sizeof(line), "M%XP%X I%02X S%02X C%02X T%02X R%02X E%02X D%02X%02X%02X%02X%02X",
+		tape_diag.mount & 15, tape_diag.patched & 15, tape_diag.reg[0], tape_diag.reg[1],
+		tape_diag.cmds, tape_diag.tape_cmds, tape_diag.served, tape_diag.status,
+		tape_diag.dcb[0], tape_diag.dcb[1], tape_diag.dcb[2], tape_diag.dcb[3], tape_diag.dcb[4]);
+	memcpy(out, line, 40);
+	return true;
+}
+// its file: D1:'s FIL (a tape is mounted with no drives, and a FIL is over
+// half a kilobyte of the little RAM that is left)
+#define tape_fil	(mountedATRs[0].fil)
+
+static int tape_file_read(void *ctx, uint32_t off, void *buf, uint32_t n)
+{
+	(void)ctx;
+	UINT br;
+	return f_lseek(&tape_fil, off) != FR_OK || f_read(&tape_fil, buf, n, &br) != FR_OK || br != n;
+}
+
+static void unmount_tape(void)
+{
+	if (tape_mounted)
+		f_close(&tape_fil);
+	tape_mounted = false;
+}
+
+// Returns 0, or 1 = no media, 2 = no file, 5 = not a CAS file, 6 = a tape
+// the OS's SIO can't read (turbo, FSK), 7 = no record on it. No drive may
+// be mounted (unmount_drives first): the tape has D1:'s FIL.
+static int mount_tape(const char *filename)
+{
+	unmount_tape();
+	if (!doneFatFsInit) {
+		if (f_mount(&FatFs, "", 1) != FR_OK)
+			return 1;
+		doneFatFsInit = 1;
+	}
+	if (f_open(&tape_fil, filename, FA_READ) != FR_OK)
+		return 2;
+	int ret = cas_mount(&tape, tape_file_read, NULL, f_size(&tape_fil));
+	if (ret != CAS_OK) {
+		f_close(&tape_fil);
+		return ret == CAS_TURBO ? 6 : ret == CAS_NO_DATA ? 7 : 5;
+	}
+	tape_mounted = true;
+	return 0;
+}
+
 // No drive is mounted (after an earlier mount that wasn't started)
 static void unmount_drives(void)
 {
+	unmount_tape();
 	for (int i = 0; i < num_drives; i++) {
 		f_close(&mountedATRs[i].fil);
 		mountedATRs[i].path = NULL;
@@ -1806,6 +1939,16 @@ static void show_status_in_menu(void)
 // (ctx: the disk's MountedATR)
 static int atr400_read_page(void *ctx, uint32_t sector, uint8_t page, uint8_t *buf)
 {
+	MountedATR *m = ctx;
+	if (m->is_atx) {
+		// (only the drive list's auto-flip reads an ATX this way: a
+		// sector's first good copy, no timing)
+		static uint8_t sec[256];
+		if (page > 1 || atx_plain_read(&m->atx, sector, sec))
+			return 2;
+		memcpy(buf, &sec[page * 128], 128);
+		return 0;
+	}
 	return read_atr_sector(ctx, sector, page, buf);
 }
 
@@ -1842,6 +1985,35 @@ bool atr400_rom_ok(void)
 {
 	return memcmp(&boot_rom[ATR_WIN_ROM_OFFSET + AW_SIG], "A8PC", 4) == 0
 		&& atr_tpl_ok(boot_rom, sizeof(boot_rom), ATR_TPL_ROM_OFFSET, AW_REGS);
+}
+
+// The boot ROM's pieces for a tape (A8PicoCart.asm, CasPatch, at
+// CAS_PATCH_ROM_OFFSET): 'C', version 1, then for each piece its offset in
+// the window, its length and its bytes, a length of 0 at the end. They go
+// over the window's code only (below AW_REGS).
+#define CAS_PATCH_ROM_OFFSET	0x1C00
+#define CAS_PATCH_ROM_END		ATR_TPL_ROM_OFFSET
+
+// Lays the pieces over win (NULL: only checks them). False if the ROM has
+// none, or they don't fit.
+static bool cas_patch(uint8_t *win)
+{
+	const uint8_t *p = &boot_rom[CAS_PATCH_ROM_OFFSET], *end = &boot_rom[CAS_PATCH_ROM_END];
+	int pieces = 0;
+	if (p[0] != 'C' || p[1] != 1)
+		return false;
+	for (p += 2; p + 2 <= end && p[1]; p += 2 + p[1], pieces++) {
+		if (p[0] + p[1] > AW_REGS || p + 2 + p[1] > end)
+			return false;
+		if (win)
+			memcpy(&win[p[0]], p + 2, p[1]);
+	}
+	return pieces > 0 && p + 2 <= end;
+}
+
+bool cas_patch_ok(void)
+{
+	return cas_patch(NULL);
 }
 
 /*
@@ -1996,8 +2168,14 @@ void atr400_run(void)
 	// that follows it (AtrIrq: sbc #$30)
 	atr_win[ATR_TPL_DRIVES_AT(tpl)] = num_drives > 0 ? drives.n : 0;
 	atr_win[ATR_TPL_PRINTER_AT(tpl)] = printer_on ? SIO_DEVICE_PRINTER : 0xFF;
+	// a tape: the VBI trap in the IRQ trap's place (so no drives and no
+	// printer through the cart: the two operands above are gone with it)
+	if (tape_mounted)
+		tape_diag.patched = cas_patch(atr_win);	// (checked at the mount: cas_patch_ok)
 	atr_win[AW_GO] = 0;
-	atr_win[AW_SHOW] = basic_rom_show_bits(atr_basic_rom != NULL, basic_wanted);	// (writes don't change it)
+	// (writes don't change it.) Bit 3: a tape, which the start-up stub has
+	// the OS boot unless BASIC stays
+	atr_win[AW_SHOW] = basic_rom_show_bits(atr_basic_rom != NULL, basic_wanted) | (tape_mounted ? 0x08 : 0);
 	uint32_t done_seq = atr_go_seq;
 	uint8_t *work = &atr_win[ATR_TPL_WORK_OFFSET(tpl)];
 	// the command whose data for the drive the 6502 is sending (TplSend)
@@ -2012,11 +2190,17 @@ void atr400_run(void)
 
 	while (1) {
 		uint32_t seq = atr_go_seq;
+		// an ATX's answer isn't due before the drive would have given it
+		// (hold_us: when the OS's SIO would have returned)
+		uint64_t now_us = time_us_64(), hold_us = 0;
+		bool err_data = false;	// a failed read whose data the Atari gets all the same
 		if (seq == done_seq) {
 			// nothing to do: sleep until core 1's SEV. With text waiting
 			// for the print file, watch the clock instead (no interrupt
 			// needed), for 2 s at most
-			if (!prn_len && !prn_unsynced)
+			if (tape_mounted)	// (the diagnostic: the 6502's two marks, kept as they come; no sleep)
+				memcpy(tape_diag.reg, &atr_win[AW_SAVEIRQ], sizeof(tape_diag.reg));
+			else if (!prn_len && !prn_unsynced)
 				__wfe();
 			else if (time_us_64() - prn_last_us >= PRN_IDLE_US)
 				prn_flush();
@@ -2029,6 +2213,7 @@ void atr400_run(void)
 		uint8_t cfb[4], dstats, status;
 		uint16_t dbuf, dbyt;
 		bool run = false;	// do the command now
+		bool tape_cmd = false;	// ... and it's the tape's
 		int routine = ATR_TPL_NODATA;
 		if (arg & 0x80) {
 			// a new command: its DCB (the 6502 waits, so it's not changing),
@@ -2047,7 +2232,22 @@ void atr400_run(void)
 			// auto-flip: a search or a probe that starts again gets the next disk (X=Boot: no drives, nothing to flip)
 			if (num_drives > 0)
 				atr_drives_search(&drives, cfb, disks, (uint32_t)(time_us_64() / 1000));
-			if ((num_drives == 0 || atr_drives_unit(&drives, cfb[0]) < 0) && !(printer_on && cfb[0] == SIO_DEVICE_PRINTER))
+			tape_cmd = tape_mounted && dcb[DCB_DDEVIC] == SIO_DEVICE_CASSETTE;
+			if (tape_mounted) {	// (the diagnostic)
+				tape_diag_count(&tape_diag.cmds);
+				if (tape_cmd)
+					tape_diag_count(&tape_diag.tape_cmds);
+				tape_diag.dcb[0] = dcb[DCB_DDEVIC];
+				tape_diag.dcb[1] = dcb[DCB_DCOMND];
+				tape_diag.dcb[2] = dcb[DCB_DSTATS];
+				tape_diag.dcb[3] = dcb[DCB_DBYTLO];
+				tape_diag.dcb[4] = dcb[DCB_DAUX2];
+			}
+			if (tape_cmd && (dstats & 0xC0) == 0x40 && dbyt >= 1 && dbyt <= ATR_TPL_MAX_BYTES)
+				run = true;		// SIO's read of the next record
+			else if (tape_cmd)
+				status = SIO_TIMEOUT;	// (the trap takes only reads)
+			else if ((num_drives == 0 || atr_drives_unit(&drives, cfb[0]) < 0) && !(printer_on && cfb[0] == SIO_DEVICE_PRINTER))
 				status = SIO_TIMEOUT;	// no such device (the trap doesn't pass these on)
 			else if ((dstats & 0xC0) && (dbyt == 0 || dbyt > ATR_TPL_MAX_BYTES))
 				status = SIO_TIMEOUT;	// a real drive would leave SIO waiting for bytes
@@ -2094,17 +2294,25 @@ void atr400_run(void)
 		uint8_t sum = 0;
 		if (run) {
 			int unit = num_drives > 0 ? atr_drives_unit(&drives, cfb[0]) : -1;
-			if (unit >= 0) {
+			if (tape_cmd)	// (a wrong checksum: SIO has the record's bytes all the same)
+				status = cas_read_record(&tape, dbyt, atr_buf, &err_data);
+			else if (unit >= 0) {
 				atr_disk_t *disk = &disks[drives.image[unit]];
+				MountedATR *m = &mountedATRs[drives.image[unit]];
 				disk->unit = unit;	// (where the swap key has put it)
-				status = atr_sio_command(disk, cfb, atr_buf);
+				if (m->is_atx)
+					status = atx_command(&m->atx, unit, cfb, atr_buf, now_us, &hold_us, &err_data);
+				else
+					status = atr_sio_command(disk, cfb, atr_buf);
 			}
 			else if (printer_on && cfb[0] == SIO_DEVICE_PRINTER)
 				status = prn_command(cfb, (dstats & 0x80) ? dbyt : 0);
 			else
 				status = SIO_TIMEOUT;
-			if (status == SIO_OK && (dstats & 0x40)) {
+			if ((status == SIO_OK || err_data) && (dstats & 0x40)) {
 				// data from the drive: the 6502 fetches it, and checks its sum
+				// (an ATX's bad sector too: a drive sends the data after its
+				// 'E', and SIO stores it; the status stays the error)
 				routine = atr_tpl_read_for(dbyt);
 				sum = atr_sum6502(atr_buf, dbyt);
 			}
@@ -2112,7 +2320,16 @@ void atr400_run(void)
 		// the routine before the status: the 6502 runs it once it has read
 		// the status (twice), and never while it's being written
 		atr_tpl_build(tpl, routine, dbuf, dbyt, sum, work);
+		if (tape_mounted) {	// (the diagnostic)
+			tape_diag.status = status;
+			if (tape_cmd && status == SIO_OK)
+				tape_diag_count(&tape_diag.served);
+		}
 		done_seq = seq;
+		// the 6502 waits in the window meanwhile, as for any command; a
+		// newer command (after a RESET) ends the wait
+		while (time_us_64() < hold_us && atr_go_seq == seq)
+			;
 		__dmb();	// the buffer and the routine before the status
 		if (atr_go_seq == seq) {	// (else a newer command, after a RESET: answer that)
 			atr_win[AW_GO] = status;
@@ -2878,8 +3095,10 @@ void __not_in_flash_func(atari_cart_main)()
 					strcpy(path, curPath); // file in current directory
 				strcat(path, "/");
 				strcat(path, entry[n].filename);
-				if (is_disk_file(entry[n].filename))
-				{	// ATR or XFD: the menu then sends CART_CMD_MOUNT_ATR_400 (the SIO
+				if (is_disk_file(entry[n].filename) || is_tape_file(entry[n].filename))
+				{	// a disk image, or a tape (a CAS file: mounted alone, whatever
+					// the drive list holds):
+					// ATR or XFD: the menu then sends CART_CMD_MOUNT_ATR_400 (the SIO
 					// trap, on every machine), which mounts the drive list, or
 					// with an empty list this file as D1:
 					cart_d5xx[0x01] = 3;	// ATR
@@ -3129,9 +3348,21 @@ void __not_in_flash_func(atari_cart_main)()
 			// the drive list (D1: first), or with an empty list the file
 			// OPEN_ITEM chose as D1:
 			int ret = 4, failed = 0;
+			bool is_tape = is_tape_file(path);
 			if (cartType == CART_TYPE_ATR && atr400_rom_ok()) {
 				doneFatFsInit = 0;	// the menu's directory reads unmount the volume
-				ret = mount_drives(&drive_list, path, &failed);
+				if (is_tape) {
+					// a tape: no drives (D1:-D4: are the real SIO bus's)
+					unmount_drives();
+					ret = cas_patch_ok() ? mount_tape(path) : 4;
+					memset(&tape_diag, 0, sizeof(tape_diag));	// (the diagnostic: a new session)
+					tape_diag.magic = TAPE_DIAG_MAGIC;
+					tape_diag.mount = ret;
+				}
+				else {
+					ret = mount_drives(&drive_list, path, &failed);
+					tape_diag.magic = 0;
+				}
 			}
 			if (ret == 0) {
 				atr_basic_rom = load_basic_rom();
@@ -3142,8 +3373,10 @@ void __not_in_flash_func(atari_cart_main)()
 			}
 			else {
 				cart_d5xx[0x01] = 1;	// error
-				const char *msg = ret == 3 ? "Bad ATR file" : ret == 4 ? "No 400/800 ATR code in ROM" : "Can't open ATR file";
-				if (ret != 4 && drive_list.count) {	// the disk as the list shows it: "D2:", " 7:"
+				const char *msg = ret == 3 ? "Bad ATR file" : ret == 4 ? "No 400/800 ATR code in ROM"
+					: ret == 5 ? "Bad CAS file" : ret == 6 ? "Tape needs a turbo loader"
+					: ret == 7 ? "No records on the tape" : is_tape ? "Can't open CAS file" : "Can't open ATR file";
+				if (ret != 4 && drive_list.count && !is_tape) {	// the disk as the list shows it: "D2:", " 7:"
 					char tag[4];
 					menu_margin(false, failed + 1, tag);
 					snprintf((char*)&cart_d5xx[0x02], 31, "%s %s", tag[0] == ' ' ? tag + 1 : tag, msg);
@@ -3181,6 +3414,8 @@ void __not_in_flash_func(atari_cart_main)()
 				else
 					memcpy(&cart_d5xx[SCAN_MAP], "XL/XE: PHI2 timing, no scan", 27);
 			}
+			// the tape diagnostic: the last tape session instead of the map
+			tape_diag_line((char *)&cart_d5xx[SCAN_MAP]);
 			cart_d5xx[SCAN_DONE] = 0xA5;
 		}
 		// THE RAM PROBE (400/800; bank3.h): the menu is about to probe its RAM.

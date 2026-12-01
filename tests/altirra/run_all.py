@@ -124,6 +124,7 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))	# tests/: mkdisktest.py
+import formats  # noqa: E402
 import mkatrtest  # noqa: E402
 import resetbutton  # noqa: E402
 import bank3  # noqa: E402
@@ -1984,6 +1985,8 @@ def main():
     fails += bank3.run_cases(a.rom, rom_labels(a.rom), oses, out, disks['sd'], done, sys.modules[__name__], a.only)
     # the text reader (reader.py)
     fails += reader.run_cases(a.rom, rom_labels(a.rom), oses, out, disks['sd'], menu_names, a.only)
+    # the image formats beyond ATR and XFD: ATX (formats.py)
+    fails += formats.run_cases(MADS, a.rom, oses, out, a.only)
     print('runs in', out)
     print('%d failure(s)' % fails)
     return 1 if fails else 0

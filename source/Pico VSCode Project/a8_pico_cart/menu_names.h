@@ -50,7 +50,7 @@ typedef struct {
 	char path[DRIVE_LIST_MAX][DRIVE_PATH_MAX];
 } drive_list_t;
 
-// True for a disk image by its name: .ATR or .XFD, any case.
+// True for a disk image by its name: .ATR, .XFD or .ATX, any case.
 bool drive_list_is_image(const char *path);
 
 // The disk number (1-10) of path in the list, 0 if it isn't there. Paths

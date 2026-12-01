@@ -211,6 +211,41 @@
 //     which the other image has a byte that isn't. D1:'s status and PERCOM
 //     read commands are passed over in all three; a flip or a swap by the
 //     key starts from nothing.
+//   - an ATX image (ATX = @ATX@; the firmware's atx.c, single and enhanced
+//     density; the model's one drive only): disk.atr is then the ATX file
+//     itself, and atx.tab (run_altirra.py makes it from the file) has its
+//     tracks' sector lists: 40 tracks of 32 slots of 16 bytes: the sector's
+//     number (0: no more), its status, its weak offset + 1 (0: none), a 0,
+//     its header's place on the track in machine cycles after the index
+//     (4 bytes), its data's offset in the file (4 bytes), 4 unused. A read
+//     takes the drive's time: the command (@ACMD@ cycles), the seek (@ASTEP@ a
+//     track and @ASETTLE@), the wait for the next header with the sector's
+//     number as the disk turns (once in @AREV@ cycles; its angle is
+//     Altirra's cycle count), the sector (@ASEC@), up to four tries while
+//     the status isn't 0 (two turns for a sector that isn't there), then
+//     the answer and the data frame (@AXFER@): AW_GO reads 0 until then
+//     (busy). A read that ends with a status other than 0 is answered $90
+//     with TplRead: the data comes all the same. Weak bytes are new at
+//     every read. The status command: byte 0 = $18, + 4 after a failed
+//     command, byte 1 = the last read's FDC status inverted. Writes and
+//     format: $90. PERCOM and anything else: $8B. With ATXTIME = @ATXTIME@ = 0
+//     (a control: a drive without the timing) AW_GO is busy for @BUSY@
+//     cycles as for an ATR, whatever the read. Reports: A8PC_ATXT, the
+//     cycle count when a read came, then A8PC_ATXR, its sector * 65536 +
+//     the slot read last * 256 + the FDC status (slot 99: none)
+//   - a tape (TAPE = @TAPE@: the model's file is tape.cas, a CAS file, and
+//     there are no drives; the firmware's cas.c): at the start of ATR mode
+//     the model lays the boot ROM's CasPatch pieces (ROM offset $1C00: 'C',
+//     1, then window offset, length and bytes for each, a length of 0 at
+//     the end) over the window, as the firmware does: the VBI trap in the
+//     IRQ trap's place (not with CASTRAP = @CASTRAP@ = 0, a control: a cart
+//     without the tape's trap), and AW_SHOW reads bit 3 too. A new command
+//     whose DDEVIC is $60, a read (DSTATS bit 6 only) of 1-512 bytes, gets
+//     the file's next 'data' chunk: its length must be DBYT + 1 and its
+//     last byte SIO's checksum of the others (each added with the carry
+//     brought round): status 1 with TplRead; a wrong checksum $8F, with
+//     TplRead all the same; another length, or the tape's end, $8A. Report:
+//     A8PC_TAPE n, the records served so far
 //   - $40 (P:; the firmware's atr_prn_command, atr_prn_text): 'W' takes a
 //     record of DBYT bytes and keeps its text: the bytes up to the EOL ($9B),
 //     the EOL as CR LF and nothing after it; the others without bit 7
@@ -285,7 +320,9 @@ Segment bigxl: { size: 32, init_pattern: [ @BIGXL@ ] };	// the firmware's refusa
 Segment bigchk: { size: 32, init_pattern: [ @BIGCHK@ ] };	// and when the preflight's sums differ
 Segment xex: { size: @XEXSIZE@, source: "xex.bin" };	// the XEX file behind its length, as the firmware's cart_ram has it (remembered, or XEX: the menu's file)
 Segment sled: { size: 8192 };				// the reset sled (sled_build)
-Segment disk: { size: @DISKSIZE@, source: "disk.atr", source_offset: 16 };
+Segment disk: { size: @DISKSIZE@, source: "disk.atr", source_offset: @DISKOFF@ };
+Segment atxtab: { size: 20480, source: "atx.tab" };
+Segment tape: { size: @TAPESIZE@, source: "tape.cas" };
 Segment disk2: { size: @DISKSIZE2@, source: "disk2.atr", source_offset: 16 };
 
 int menu;
@@ -360,6 +397,18 @@ int hand;	// a menu command came: t_cmd is its time (the hand-over)
 int t_cmd;
 int rdopen;	// the text reader: a file is open
 int rdtop;	// ... the row of it on the page's first row
+int ahead;	// an ATX's drive: the track its head is on,
+int afdc;	// the FDC's status after the last read,
+int afail;	// the last command failed
+int aerr;	// the command failed and has data for the Atari all the same
+int arnd;	// (weak bytes)
+int atrk;	// the read's track and sector number,
+int anum;
+int at;		// its time so far (cycles),
+int aslot;	// and the slot of the header that comes next (99: none), await cycles on
+int await;
+int tpos;	// the tape: the file offset of its next chunk,
+int trecs;	// and the records served
 int sledon;	// the reset sled is served (after the reset button)
 Thread presser;	// the reset button's sequence (press)
 int phase;	// the reset button, for the harness ($D7FE): 0 not pressed, 1 down, 2 the sled is served, 3 the menu (no sled), 4 the menu after the sled
@@ -578,6 +627,22 @@ function void auto_flip() {
 	fl_reads = fl_reads + 1;
 }
 
+// a tape: the boot ROM's pieces for it over the window
+function void cas_patch() {
+	int p;
+	int o;
+	int n;
+	if (rom.read_byte($1C00) != $43 || rom.read_byte($1C01) != 1)
+		return;
+	p = $1C02;
+	while (rom.read_byte(p + 1) != 0) {
+		o = rom.read_byte(p);
+		n = rom.read_byte(p + 1);
+		win.copy(o, rom, p + 2, n);
+		p = p + 2 + n;
+	}
+}
+
 function void atr_mode() {
 	menu = 0;
 	if (@MULTI@) {
@@ -590,6 +655,8 @@ function void atr_mode() {
 		win.write_byte(rom.read_byte($1D04), ndrives);	// pdrv: the number of drives
 		if (!prn)
 			win.write_byte(rom.read_byte($1D05), $FF);	// pprn: no device
+		if (@TAPE@ && @CASTRAP@)
+			cas_patch();
 	} else
 		win.fill(0, 0, 256);
 	show = 0;
@@ -597,6 +664,10 @@ function void atr_mode() {
 		show = 2;
 	if (want)
 		show = show + 4;
+	if (@TAPE@)
+		show = show + 8;
+	tpos = 0;
+	trecs = 0;
 	win.write_byte($FA, show);
 	cart.set_segment_and_offset(rom, 0);
 	cart.set_modes(1, 1);
@@ -611,6 +682,11 @@ function void atr_mode() {
 	moved = 0;
 	rpass = 0;
 	rot = first;
+	ahead = 0;
+	afdc = 0;
+	afail = 0;
+	aerr = 0;
+	arnd = 12345;
 	lastsel = @SELSTART@;
 	flip_reset();
 	Debug.log_int("A8PC_ATRMODE ", ndrives);
@@ -715,11 +791,124 @@ function void printer_command() {
 		status = $8B;
 }
 
+// ATX: the header with number anum on track atrk that comes under the head
+// next from time at
+function void atx_next() {
+	int i;
+	int e;
+	int here;
+	int p;
+	int w;
+	here = at - (at / @AREV@) * @AREV@;
+	if (here < 0)
+		here = here + @AREV@;
+	aslot = 99;
+	i = 0;
+	while (i < 32) {
+		e = atrk * 512 + i * 16;
+		if (atxtab.read_byte(e) == anum && (atxtab.read_byte(e + 1) & $10) == 0) {
+			p = atxtab.read_byte(e + 4) + 256 * atxtab.read_byte(e + 5) + 65536 * atxtab.read_byte(e + 6);
+			if (p >= here)
+				w = p - here;
+			else
+				w = p + @AREV@ - here;
+			if (aslot == 99 || w < await) {
+				aslot = i;
+				await = w;
+			}
+		}
+		i = i + 1;
+	}
+}
+
+// ATX: a read of sector sec, as the firmware's atx.c (read_sector)
+function void atx_read() {
+	int tries;
+	int e;
+	int i;
+	int o;
+	int w;
+	atrk = (sec - 1) / @ASPT@;
+	anum = sec - atrk * @ASPT@;
+	at = $timestamp + @ACMD@;
+	if (atrk > ahead)
+		at = at + (atrk - ahead) * @ASTEP@ + @ASETTLE@;
+	if (atrk < ahead)
+		at = at + (ahead - atrk) * @ASTEP@ + @ASETTLE@;
+	ahead = atrk;
+	afdc = $10;
+	tries = 0;
+	while (tries < 4) {
+		atx_next();
+		if (aslot == 99) {
+			afdc = $10;
+			at = at + 2 * @AREV@;
+		} else {
+			e = atrk * 512 + aslot * 16;
+			at = at + await + @ASEC@;
+			o = atxtab.read_byte(e + 8) + 256 * atxtab.read_byte(e + 9) + 65536 * atxtab.read_byte(e + 10);
+			buf.copy(0, disk, o, 128);
+			w = atxtab.read_byte(e + 2);
+			if (w) {
+				i = w - 1;
+				while (i < 128) {
+					arnd = arnd * 75 + 74 + ($timestamp & 7);
+					arnd = arnd - (arnd / 65537) * 65537;
+					buf.write_byte(i, arnd & $FF);
+					i = i + 1;
+				}
+			}
+			afdc = atxtab.read_byte(e + 1) & $3E;
+			if (afdc == 0)
+				tries = 4;
+		}
+		tries = tries + 1;
+	}
+	Debug.log_int("A8PC_ATXT ", $timestamp);
+	Debug.log_int("A8PC_ATXR ", sec * 65536 + aslot * 256 + afdc);
+	afail = 0;
+	status = 1;
+	if (afdc) {
+		afail = 1;
+		aerr = 1;
+		status = $90;
+	}
+	if (@ATXTIME@)
+		busy = at + @AXFER@ - $timestamp;
+}
+
+function void atx_command() {
+	int cmd;
+	cmd = win.read_byte($EE);
+	if (cmd == $52) {
+		if (sec < 1 || sec > @NSEC@) {
+			status = $8B;
+			return;
+		}
+		atx_read();
+	} else if (cmd == $50 || cmd == $57 || cmd == $21 || cmd == $22) {
+		if ((cmd == $50 || cmd == $57) && (sec < 1 || sec > @NSEC@)) {
+			status = $8B;
+			return;
+		}
+		afail = 1;
+		status = $90;
+	} else if (cmd == $53) {
+		buf.write_byte(0, $18 + 4 * afail + @STAT0@);
+		buf.write_byte(1, $FF - afdc);
+		buf.write_byte(2, $E0);
+		buf.write_byte(3, 0);
+		status = 1;
+	} else
+		status = $8B;
+}
+
 function void do_command() {
 	int cmd;
 	cmd = win.read_byte($EE);
 	sec = win.read_byte($F6) + 256 * win.read_byte($F7);
 	busy = @BUSY@;
+	aerr = 0;
 	if (dev == $40 && prn) {
 		printer_command();
 		return;
@@ -739,6 +928,10 @@ function void do_command() {
 		img = rot;		// D1:'s disk is the one that changes (one drive: the image it started with)
 	else
 		img = first ^ 1;	// D2: keeps the list's second disk
+	if (@ATX@) {
+		atx_command();
+		return;
+	}
 	select_image();
 	if (cmd == $52) {
 		if (sec < 1 || sec > nsec) {
@@ -860,12 +1053,52 @@ function void put_routine() {
 function void run_command() {
 	do_command();
 	tpl = 0;
-	if (status == 1 && (dstats & $40)) {
+	if ((status == 1 || aerr) && (dstats & $40)) {
 		calc_sum();
 		tpl = 1;
 		if (@CORRUPT@ && dev == $31 && win.read_byte($EE) == $52 && sec == @CSEC@)
 			rdcor = 1;
 	}
+	put_routine();
+}
+
+// a tape: SIO's read of the next record (the firmware's cas_read_record)
+function void tape_read() {
+	int len;
+	int i;
+	int v;
+	int found;
+	status = $8A;
+	tpl = 0;
+	found = 0;
+	if ((dstats & $C0) == $40 && nbytes >= 1 && nbytes <= 512) {
+		while (found == 0 && tpos + 8 <= @TAPESIZE@) {
+			len = tape.read_byte(tpos + 4) + 256 * tape.read_byte(tpos + 5);
+			if (tape.read_byte(tpos) == $64 && tape.read_byte(tpos + 1) == $61 && tape.read_byte(tpos + 2) == $74
+				&& tape.read_byte(tpos + 3) == $61 && len > 0) {
+				found = 1;
+				trecs = trecs + 1;
+				Debug.log_int("A8PC_TAPE ", trecs);
+				if (len == nbytes + 1) {
+					buf.copy(0, tape, tpos + 8, len);
+					i = 0;
+					v = 0;
+					while (i < nbytes) {
+						v = v + buf.read_byte(i);
+						v = (v & $FF) + (v >> 8);
+						i = i + 1;
+					}
+					tpl = 1;
+					status = $8F;
+					if (v == buf.read_byte(nbytes))
+						status = 1;
+				}
+			}
+			tpos = tpos + 8 + len;
+		}
+	}
+	if (tpl)
+		calc_sum();
 	put_routine();
 }
 
@@ -887,6 +1120,10 @@ function void go() {
 		dstats = win.read_byte($EF);
 		nbytes = win.read_byte($F4) + 256 * win.read_byte($F5);
 		dbuf = win.read_byte($F0) + 256 * win.read_byte($F1);
+		if (@TAPE@ && win.read_byte($EC) == $60) {
+			tape_read();
+			return;
+		}
 		if (dev == $31) {	// the disk swap key: SELECT newly held
 			sel = 0;
 			if ((wv & 2) == 0)
@@ -1058,7 +1295,7 @@ function void menu_command() {
 		rom.fill(@BANNERAT@, 0, 22);
 	if (c == $01 || c == $05) {		// read directory, search: the images
 		d5.write_byte(1, 0);
-		d5.write_byte(2, @NFILES@);
+		d5.write_byte(2, @NFILES@);	// (a tape is a file too: one entry with no drives)
 	} else if (c == $02) {			// directory entry: a file, and its tag if it's in the drive list
 		d5.write_byte(1, 0);
 		if (n == 0)

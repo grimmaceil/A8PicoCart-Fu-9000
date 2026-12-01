@@ -37,7 +37,71 @@ TRAP_HOOKED = 0xD53D	# AtrIrq.hooked: a command of ours, before it goes to the c
 TRAP_DONE = 0xD59A	# AtrIrq.done: STATUS set
 
 
+def is_atx(path):
+    return path.lower().endswith('.atx')
+
+
+# the firmware's drive for an ATX (atx.h), in microseconds
+ATX_REV_US, ATX_REV_UNITS = 208333, 26042
+ATX_CMD_US, ATX_STEP_US, ATX_SETTLE_US = 3200, 5300, 10000
+ATX_SECTOR_FM_US, ATX_SECTOR_MFM_US = 9600, 6000
+ATX_XFER_US = 1000 + 130 * 521
+
+
+def atx_tracks(path):
+    """An ATX file's tracks: (density, {track: [(number, status, position,
+    data's file offset, weak offset or None)]})."""
+    d = open(path, 'rb').read()
+    assert d[:4] == b'AT8X', 'not an ATX'
+    le = lambda off, n: int.from_bytes(d[off:off + n], 'little')
+    tracks = {}
+    off = le(28, 4)
+    while 48 <= off <= len(d) - 32:
+        size = le(off, 4)
+        if size < 32 or off + size > len(d):
+            break
+        if le(off + 4, 2) == 0 and d[off + 8] not in tracks:
+            secs = []
+            at = off + max(le(off + 20, 4), 32)
+            while at <= off + size - 8:
+                clen = le(at, 4)
+                if clen < 8 or at + clen > off + size:
+                    break
+                if d[at + 4] == 1 and not secs:
+                    for i in range(min(le(off + 10, 2), (clen - 8) // 8)):
+                        e = at + 8 + 8 * i
+                        secs.append([d[e], d[e + 1], le(e + 2, 2) % ATX_REV_UNITS, off + le(e + 4, 4), None])
+                elif d[at + 4] == 0x10 and d[at + 5] < len(secs):
+                    secs[d[at + 5]][4] = le(at + 6, 2)
+                at += clen
+            tracks[d[off + 8]] = [tuple(x) for x in secs]
+        off += size
+    return d[18], tracks
+
+
+def atx_table(path, clock):
+    """The model's atx.tab (a8pc400.atdevice.in): 40 tracks of 32 slots of
+    16 bytes. clock: the machine's cycles a second."""
+    density, tracks = atx_tracks(path)
+    assert density in (0, 1), 'the model serves single and enhanced density ATX images'
+    tab = bytearray(40 * 32 * 16)
+    for t, secs in tracks.items():
+        assert len(secs) <= 32, 'track %d has more sectors than the model has slots (32)' % t
+        if t >= 40:
+            continue
+        for i, (number, status, pos, data, weak) in enumerate(secs):
+            cycles = round((pos * ATX_REV_US // ATX_REV_UNITS) * clock / 1e6)
+            e = (t * 32 + i) * 16
+            tab[e:e + 4] = bytes([number, status, 0 if weak is None or weak > 127 else weak + 1, 0])
+            tab[e + 4:e + 8] = cycles.to_bytes(4, 'little')
+            tab[e + 8:e + 12] = data.to_bytes(4, 'little')
+    return bytes(tab)
+
+
 def geometry(atr):
+    if is_atx(atr):	# (the model's "disk" is the whole file: atx.tab has the offsets)
+        density = open(atr, 'rb').read(19)[18]
+        return os.path.getsize(atr), 128, 1040 if density == 1 else 720
     hdr = open(atr, 'rb').read(16)
     assert hdr[0] == 0x96 and hdr[1] == 0x02, 'not an ATR'
     size = (hdr[2] | hdr[3] << 8 | hdr[6] << 16) * 16
@@ -52,6 +116,8 @@ def geometry(atr):
 def write_protected(atr):
     """The ATR header's write-protect flag (byte 15 bit 0), which the firmware
     honours (atr_sio.c)."""
+    if is_atx(atr):	# (the model answers an ATX's writes itself)
+        return 0
     return open(atr, 'rb').read(16)[15] & 1
 
 
@@ -171,7 +237,8 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
                 remember=False, pending=0, pdrives=0, xexsize=256,
                 cart=False, xex=False, sled=True, ras=True, hold_ms=250, boot_ms=20, printer=True, big=0,
                 bank3_off=False, bank3_bad=False, nfiles=None, multi=0,
-                prn_gap_ms=10000, txt_lines=0, early_answer=False):
+                prn_gap_ms=10000, txt_lines=0, early_answer=False,
+                atx=False, atx_timed=True, tape=0, cas_trap=True):
     """txt_lines: the rows of the text reader's file (text.bin; 0: the menu
     has no text file).
     prn_gap_ms: the pause without printer output after which a record starts
@@ -204,15 +271,20 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
     preflight fails. nfiles: the menu's directory has that many entries (the
     images, then FILE02.ATR, ...; default: the images only). multi: a
     drive list of that many of mkdisktest.py's test disks (2-10), the image
-    being one of them. See a8pc400.atdevice.in."""
+    being one of them. tape: the model's file is a tape (tape.cas, this many
+    bytes) and there are no drives; cas_trap False: without the tape's trap
+    in the window (a control). atx: the first image is an ATX file (atx.tab beside it);
+    atx_timed False: served without the drive's timing (a control). See
+    a8pc400.atdevice.in."""
     cycles = lambda ms: int(ms * (1773447 if pal else 1789772) / 1000)
-    ndrives = 2 if disk2 else 1
+    us = lambda n: round(n * (1773447 if pal else 1789772) / 1e6)
+    ndrives = 0 if tape else 2 if disk2 else 1
     disksize2, secsize2, nsec2 = disk2 or (128, 128, 1)	# (a placeholder the model never serves)
     text = open(os.path.join(HERE, 'a8pc400.atdevice.in')).read()
     subs = {'DISKSIZE': disksize, 'SECSIZE': secsize, 'NSEC': nsec, 'BUSY': busy, 'WBUSY': wbusy,
             'STAT0': status0(nsec, secsize), 'MENU': int(menu), 'BASIC': int(basic), 'WANT': int(want),
             'CORRUPT': int(corrupt), 'WCORRUPT': int(wcorrupt), 'CSEC': int(csec),
-            'NDRIVES': ndrives, 'NFILES': max(int(nfiles or 0), ndrives),
+            'NDRIVES': ndrives, 'NFILES': max(int(nfiles or 0), ndrives, 1),
             'MULTI': int(multi), 'MULTIDRIVES': min(int(multi), 4), 'SELSTART': int(not swap_at_start), 'GAP': int(1.5 * (1773447 if pal else 1789772)), 'DISKSIZE2': disksize2, 'SECSIZE2': secsize2, 'NSEC2': nsec2,
             'STAT02': status0(nsec2, secsize2), 'WPROT': int(wprot), 'WPROT2': int(wprot2), 'BANNERAT': int(banner_at),
             'SCANMAP': ', '.join('$%02X' % c for c in SCAN_MAP.encode('ascii')),
@@ -227,7 +299,11 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'B3OFF': int(bank3_off), 'B3BAD': int(bank3_bad),
             'PRNGAP': cycles(prn_gap_ms), 'CYCLES_MS': cycles(1),
             'HANDOVER': 400, 'EARLY': int(early_answer),
-            'TXT': int(txt_lines > 0), 'TXTLINES': max(txt_lines, 23), 'TXTSIZE': max(txt_lines, 23) * 40}
+            'TXT': int(txt_lines > 0), 'TXTLINES': max(txt_lines, 23), 'TXTSIZE': max(txt_lines, 23) * 40,
+            'TAPE': int(bool(tape)), 'TAPESIZE': tape or 16, 'CASTRAP': int(cas_trap),
+            'ATX': int(atx), 'ATXTIME': int(atx_timed), 'DISKOFF': 0 if atx else 16, 'ASPT': 26 if nsec == 1040 else 18,
+            'AREV': us(ATX_REV_US), 'ACMD': us(ATX_CMD_US), 'ASTEP': us(ATX_STEP_US), 'ASETTLE': us(ATX_SETTLE_US),
+            'ASEC': us(ATX_SECTOR_MFM_US if nsec == 1040 else ATX_SECTOR_FM_US), 'AXFER': us(ATX_XFER_US)}
     for i, v in enumerate(percom(nsec, secsize)):
         subs['PC%d' % i] = v
     for i, v in enumerate(percom(nsec2, secsize2)):
@@ -262,8 +338,15 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         atr2=None, swap_at_start=False, basic_want=False, remember=False, pending=0, pdrives=0,
         game_rom=None, xex=None, cart_runs=False, xex_in_menu=False, sled=True, big=0, big_rom=None,
         hold_ms=250, boot_ms=20, printer_on=True, bank3_off=False, bank3_bad=False, nfiles=None, multi=0,
-        prn_gap_ms=10000, text=None, early_answer=False):
-    """printer_on: the cart's printer switch at the start; prn_gap_ms: the
+        prn_gap_ms=10000, text=None, early_answer=False, atx_timed=True, stop_ends=False,
+        cas=None, cas_trap=True):
+    """cas: a CAS file: the model then has a tape and no drives (atr may be
+    None); cas_trap False: without the tape's trap (a control).
+    stop_ends: a CPU that stops (a jam, a BRK: the debugger's window says
+    "stopped") ends the run as 'stopped' at once; else it waits out the
+    timeout. atr may be an ATX file (.atx; one drive only): the model then serves
+    it with the drive's timing; atx_timed False: without (a control).
+    printer_on: the cart's printer switch at the start; prn_gap_ms: the
     pause that starts a new print file (see make_device). text: the menu's
     first file is a text file for the reader: (rows, status), each 40 bytes
     of screen codes a row, 23 rows or more: the text's rows, and for each
@@ -291,7 +374,18 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
             if len(parts) == 3 and parts[2] in ('ATRIRQ.DONE', 'ATRTRAP.DONE'):
                 trapdone = int(parts[1], 16)
     shutil.copy(rom, os.path.join(d, 'a8pc.rom'))
+    if cas:
+        shutil.copy(cas, os.path.join(d, 'tape.cas'))
+        os.chmod(os.path.join(d, 'tape.cas'), 0o666)
+    else:	# (the model's segment needs a file)
+        open(os.path.join(d, 'tape.cas'), 'wb').write(bytes(16))
+    if atr is None:	# (a tape alone: a blank disk the model never serves)
+        atr = os.path.join(d, 'blank.atr')
+        open(atr, 'wb').write(bytes([0x96, 0x02, 0x08, 0, 0x80, 0]) + bytes(10 + 128))
     shutil.copy(atr, os.path.join(d, 'disk.atr'))
+    assert not (is_atx(atr) and atr2) and not (atr2 and is_atx(atr2)), 'the model serves an ATX as its one drive'
+    open(os.path.join(d, 'atx.tab'), 'wb').write(
+        atx_table(atr, 1773447 if pal else 1789772) if is_atx(atr) else bytes(40 * 32 * 16))
     if atr2:
         shutil.copy(atr2, os.path.join(d, 'disk2.atr'))
     else:	# (the model's segment needs a file)
@@ -335,7 +429,9 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
                 cart=cart_runs, xex=xex_in_menu, sled=sled, ras=ostype != 'xl',
                 hold_ms=hold_ms, boot_ms=boot_ms, printer=printer_on, big=big, bank3_off=bank3_off, bank3_bad=bank3_bad,
                 nfiles=nfiles, multi=multi, prn_gap_ms=prn_gap_ms,
-                txt_lines=len(rows) // 40 if text else 0, early_answer=early_answer)
+                txt_lines=len(rows) // 40 if text else 0, early_answer=early_answer,
+                atx=is_atx(atr), atx_timed=atx_timed,
+                tape=os.path.getsize(cas) if cas else 0, cas_trap=cas_trap)
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA
@@ -429,10 +525,15 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
                 if '[#32770]' in w:
                     state, dialogs = 'error dialog', w
                     break
+                if stop_ends and '[stopped]' in w:
+                    time.sleep(1)	# (the run's own end stops it too, and writes its flag)
+                    if not os.path.exists(flag_done) and not os.path.exists(flag_frames):
+                        state = 'stopped (the CPU hit a jam or a BRK)'
+                        break
     finally:
         time.sleep(0.5)
         if p.poll() is None:
-            if shot and state in ('done', 'frames', 'timeout (wall clock)'):
+            if shot and (state in ('done', 'frames', 'timeout (wall clock)') or state.startswith('stopped')):
                 powershell('altirra_shot.ps1', '-ProcessId', str(p.pid), '-Out', shot)
             p.kill()
             p.wait()
@@ -491,6 +592,9 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         # in the pass with RD4 high
         'open3': reports['A8PC_OPEN'], 'rdhigh': reports['A8PC_RDHIGH'],
         'ram': reports['A8PC_RAM'], 'ramsiz': reports['A8PC_RAMSIZ'], 'verdict': reports['A8PC_VERDICT'],
+        'tape_records': len(reports['A8PC_TAPE']),	# the tape's records served
+        # an ATX's reads: (the cycle count when it came, sector, the slot read last (99: none), FDC status)
+        'atx_reads': [(t, v >> 16, v >> 8 & 0xFF, v & 0xFF) for t, v in zip(reports['A8PC_ATXT'], reports['A8PC_ATXR'])],
     }
     return out
 
@@ -515,7 +619,8 @@ def parse_trace(txt):
 
 REPORTS = ('A8PC_ATRMODE', 'A8PC_PRN', 'A8PC_PRNFILE', 'A8PC_PRNGAP', 'A8PC_SWAP', 'A8PC_FLIP', 'A8PC_RETRY', 'A8PC_RESEND', 'A8PC_CART', 'A8PC_XEX',
            'A8PC_BUTTON', 'A8PC_OFF', 'A8PC_BIG', 'A8PC_RAM', 'A8PC_RAMSIZ', 'A8PC_VERDICT', 'A8PC_BANKRAM', 'A8PC_OPEN',
-           'A8PC_RDHIGH', 'A8PC_SELFTEST', 'A8PC_RDOPEN', 'A8PC_RDMOVE', 'A8PC_RDCLOSE', 'A8PC_RDSTRAY')
+           'A8PC_RDHIGH', 'A8PC_SELFTEST', 'A8PC_RDOPEN', 'A8PC_RDMOVE', 'A8PC_RDCLOSE', 'A8PC_RDSTRAY',
+           'A8PC_ATXT', 'A8PC_ATXR', 'A8PC_TAPE')
 
 
 def parse_reports(txt):

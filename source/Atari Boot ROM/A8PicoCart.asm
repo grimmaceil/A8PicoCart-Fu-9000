@@ -206,6 +206,14 @@ DSTATS		equ $0303	; DCB: bit 7 data to device, bit 6 data from device
 DBUFLO		equ $0304
 DBYTLO		equ $0308
 STACKP		equ $0318	; SIO: stack pointer at entry
+; tapes (CAS files; "TAPES" below)
+CKEY		equ $4A		; OS rev. A/B: not 0 at power-up = boot the cassette (START was held)
+CKEYXL		equ $03E9	; ... the XL/XE OS's
+VVBLKI		equ $0222	; the VBI's first vector
+DAUX2		equ $030B
+CASFLG		equ $030F	; SIO: $FF while it reads a cassette record (never cleared on its way out)
+PACTL		equ $D302	; PIA CA2 = the cassette motor ($3C off, $34 on)
+SETVBV		equ $E45C
 AUDC1		equ $D201
 IRQEN		equ $D20E
 IRQST		equ $D20E
@@ -2575,6 +2583,30 @@ done	sta WSYNC		; XL/XE: TRIG3 follows RD5, and the OS's VBI halts if
 	lda TRIG3		; $03FA)
 	sta GINTLK
 	stx TRAMSZ
+	txa			; a tape (AW_SHOW reads bit 3), and no BASIC stays:
+	bne nocas		; the OS boots the cassette next, as with START held
+	lda AW_SHOW		; at power-on. (With BASIC: CLOAD, RUN "C:" ...)
+	and #8
+	beq nocas
+	lda COLDSV+2		; the flag START sets: the XL/XE OS's is elsewhere
+	cmp #$D8
+	lda #1
+	bcs oldos
+	sta CKEYXL
+	bcc nocas
+oldos	sta CKEY
+nocas
+	.if CAS_DIAG		; (the tape diagnostic: see CAS_DIAG)
+	lda AW_SHOW
+	and #8
+	beq nomark
+	txa
+	beq @+
+	lda #$40
+@	ora #$88
+	sta AW_SAVEIRQ+1
+nomark
+	.endif
 	plp
 	txa
 	beq basx
@@ -2600,6 +2632,169 @@ x	rts
 	opt f-
 	org AtrStubStart + .len[AtrRamStub]
 	opt f+
+
+; ************************ TAPES (CAS FILES) ****************************
+/*
+ The OS's cassette handler (C:) and its cassette boot ask SIO for one
+ record at a time (DDEVIC = $60). For those SIO sends no command frame, so
+ the IRQ AtrIrq waits for never comes: SIO sets CASFLG, starts a timer for
+ the gap before the record, and listens to POKEY. But the VBI comes, through
+ VVBLKI. So for a tape the firmware lays the two pieces below over its copy
+ of the window (from CasPatch, at ROM offset $1C00: 'C', a version, then
+ for each piece its window offset, its length and its bytes; a length of 0
+ ends the list):
+   - in AtrIrq's place, CasStub and CasTake. CasStub is not run there: it
+     is the VBI routine, which CasInstall copies to RAM (CasRam). Every
+     VBI runs it: with CASFLG and CRITIC both set and DDEVIC = $60 the 6502
+     is inside SIO's cassette read (SIO sets STACKP, then CRITIC, then
+     CASFLG; the XL/XE OS's wrapper sets CRITIC before STACKP, which is why
+     CASFLG is the one that counts), and it jumps to CasTake in the window;
+     else to the OS's VBI (SYSVBV). So the window is run only inside a
+     cassette read, as it is only inside a disk command for disks: a VBI
+     routine in the window itself would run an undriven bus at the first
+     VBI after the cart's reset button goes down, 1/60 s later at most.
+     CasTake clears CASFLG (SIO never does, and the next VBI must pass),
+     leaves the motor as SIO would, keeps AtrReset in DOSINI, and goes on
+     in AtrIrq.hooked: the DCB to the cartridge, the record back through
+     the work area's routine (TplRead for DBYT bytes), SIO's exit, to SIO's
+     caller. That leaves the NMI without an RTI, so the OS's VBI isn't run
+     for that one frame.
+   - CasInstall, in AtrInstall's place: CasStub to CasRam, and VVBLKI to
+     it with the OS's SETVBV (an NMI can't be kept out while the two bytes
+     change). It can run twice in a row (init and AtrReset at one RESET):
+     the stub goes on to SYSVBV, not to a saved vector, so nothing loops.
+ CasRam is the bottom of the stack page, $0100-$0115: 22 bytes of the
+ Atari's RAM, for as long as a tape is mounted (the user's decision: the
+ only RAM the trap takes; the stack would have to be 234 bytes deep to
+ reach it, and the OS's warm start leaves page 1 alone). A RESET puts the
+ OS's own VVBLKI back, and the stub then lies unused until AtrReset.
+ So a tape has no IRQ trap: D1:-D4: and P: are the real SIO bus's then.
+ Writes to C: aren't taken (CASFLG stays 0): they go to a real recorder.
+ The start-up stub (AtrRamStub) makes the OS boot the tape, unless BASIC
+ stays. After the boot the OS copies DOSINI to CASINI and calls that at
+ every RESET, which is AtrReset: the trap is hooked again. In BASIC nothing
+ was booted, the OS calls neither, and after RESET C: is a real recorder's
+ again until the tape is chosen in the menu once more. CAS_RESET_BOOT = 1
+ would have CasTake set the OS's "a disk was booted" flag (BOOT? bit 0)
+ while nothing was booted, so that RESET calls DOSINI: off, because it
+ changes a flag of the OS that a program can read (the user's decision;
+ it needs 6 bytes the head doesn't have: the motor's lines would go).
+ See docs/atr-400-800.md, "Tapes".
+*/
+CAS_RESET_BOOT	= 0
+; CAS_DIAG = 1: the tape diagnostic build. With a tape (only then) two
+; marks go into the window's AW_SAVEIRQ, which a tape doesn't use, for the
+; firmware to keep and show on the menu's `?` map line after the cart's
+; button (atari_cart.c, tape_diag): the start-up stub writes $88 (the OS was
+; told to boot the tape) or $C8 (BASIC stays: no boot) to $D5E9, and
+; CasInstall writes VVBLKI's high byte as it is after SETVBV to $D5E8 (1:
+; the VBI goes to the routine at $0100). Nothing else changes.
+CAS_DIAG	= 1
+BOOTQ		= $09		; BOOT?: bit 0 a disk was booted, bit 1 a cassette
+CasRam		= $0100		; the VBI routine's place in RAM (CasStub)
+SYSVBV		= $E45F		; the OS's VBI
+
+; ---- the text reader's page, $B400-$B7BF (reader) ----
+; The cartridge keeps the page here in its copy of this ROM. 'TXT1' tells
+; the firmware that this ROM has a reader, and where. It comes before the
+; tape's pieces at $BC00 (CasPatch): the ROM is laid out in the order of
+; its addresses
+	.if * > READER_PAGE
+	.error "the code runs into the text reader's page"
+	.endif
+	org READER_PAGE
+	.byte 'TXT1'
+	.if READER_PAGE + 24*40 > $BBFF || [READER_PAGE & $F000] <> [[READER_PAGE + 24*40 - 1] & $F000]
+	.error "the text reader's page must lie below $BBFF (the tape's pieces), inside one 4K block"
+	.endif
+
+	org $BBFF		; (a byte here makes MADS fill up to it)
+	.byte $FF
+CasPatch
+	.byte 'C', 1
+	.byte <AtrIrq, .len[CasStub] + .len[CasTake]
+CasStubAt
+	opt f-
+	org CasRam
+	opt f+
+.local	CasStub			; VVBLKI: every VBI (run at CasRam, stored in the window)
+	lda CASFLG
+	beq pass
+	lda Critic
+	beq pass
+	lda DDEVIC
+	cmp #$60
+	bne pass
+	jmp CasTakeWin		; SIO is reading a cassette record: the cartridge's
+pass	jmp SYSVBV
+.endl
+	opt f-
+	org CasStubAt + .len[CasStub]
+	opt f+
+CasTakeAt
+	opt f-
+	org AtrIrq + .len[CasStub]
+	opt f+
+.local	CasTake
+	lda #0
+	sta CASFLG
+	.if CAS_RESET_BOOT
+	lda BOOTQ
+	bne booted
+	inc BOOTQ
+booted	lda #$3C
+	sta PACTL
+	.else
+	bit DAUX2		; the motor, as SIO leaves it: off, unless the
+	bmi motor		; handler asked for short gaps (bit 7)
+	lda #$3C
+	sta PACTL
+motor
+	.endif
+	lda DOSINI+1		; keep AtrReset first in line for RESET
+	cmp #>AtrReset
+	beq hk
+	mwa DOSINI AW_SAVEINI
+	mwa #AtrReset DOSINI
+hk				; (AtrIrq.hooked follows)
+.endl
+CasTakeWin	= AtrIrq + .len[CasStub]
+	opt f-
+	org CasTakeAt + .len[CasTake]
+	opt f+
+	.byte <AtrInstall, .len[CasInstall]
+CasInstallAt
+	opt f-
+	org AtrInstall
+	opt f+
+.local	CasInstall		; the VBI routine to RAM, VVBLKI -> it
+	lda #0			; (a record SIO read by itself, while the trap was
+	sta CASFLG		; unhooked, has left it set)
+	ldx #.len[CasStub]-1
+@	lda AtrIrq,x
+	sta CasRam,x
+	dex
+	bpl @-
+	ldy #<CasRam
+	ldx #>CasRam
+	lda #6
+	jsr SETVBV
+	.if CAS_DIAG
+	lda VVBLKI+1
+	sta AW_SAVEIRQ
+	.endif
+	rts
+.endl
+	opt f-
+	org CasInstallAt + .len[CasInstall]
+	opt f+
+	.byte 0, 0
+	.if .len[CasStub] + .len[CasTake] <> AtrIrq.hooked - AtrIrq
+	.error "CasStub and CasTake must end where AtrIrq.hooked starts"
+	.endif
+	.if AtrInstall + .len[CasInstall] > AW_SAVEIRQ
+	.error "CasInstall overlaps the window's registers"
+	.endif
 
 ; ---- the work area's routines (stored at $BD00) ----
 /*
@@ -2630,18 +2825,6 @@ x	rts
  sum's cmp #; and a 0.
 */
 AW_WORKSIZE	= 62
-
-; ---- the text reader's page, $B400-$B7BF (reader) ----
-; The cartridge keeps the page here in its copy of this ROM. 'TXT1' tells
-; the firmware that this ROM has a reader, and where
-	.if * > READER_PAGE
-	.error "the code runs into the text reader's page"
-	.endif
-	org READER_PAGE
-	.byte 'TXT1'
-	.if READER_PAGE + 24*40 > $BCFF || [READER_PAGE & $F000] <> [[READER_PAGE + 24*40 - 1] & $F000]
-	.error "the text reader's page must lie below $BCFF, inside one 4K block"
-	.endif
 
 	org $BCFF		; (a byte here makes MADS fill up to it)
 	.byte $FF

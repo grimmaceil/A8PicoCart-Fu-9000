@@ -41,7 +41,13 @@ head -c 16384 /dev/zero | tr '\000' '\377' > "$OUT/BIG16K.ROM"
 # flashfs-m.img: eleven small disk images (40 sectors), for the ten-disk drive list
 M=(); for i in 01 02 03 04 05 06 07 08 09 10 11; do { printf '\226\002\100\001\200\000'; head -c 5130 /dev/zero; } > "$OUT/DISK$i.ATR"; M+=("$OUT/DISK$i.ATR"); done
 "$OUT/mkflashfs" "$HERE/sim/flashfs-m.img" "${M[@]}" > /dev/null
-echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-big.img, flashfs-16.img, flashfs-m.img"
+# flashfs-f.img (the formats: flashfs-t.img is the text reader's), for the simulation's tapetest: an ATX (tests/mkatx.py's), an
+# ATR, a tape (tests/mkcas.py's) and a tape with an 'fsk ' chunk
+python3 "$HERE/mkatx.py" "$OUT/PROT.ATX"
+python3 "$HERE/mkcas.py" "$OUT/TAPE.CAS"
+{ cat "$OUT/TAPE.CAS"; printf 'fsk \004\000\000\000\001\002\003\004'; } > "$OUT/TURBO.CAS"
+"$OUT/mkflashfs" "$HERE/sim/flashfs-f.img" "$OUT/ALPHA.CAR" "$OUT/PROT.ATX" "$OUT/SHORT.ATR" "$OUT/TAPE.CAS" "$OUT/TURBO.CAS" > /dev/null
+echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-big.img, flashfs-16.img, flashfs-m.img, flashfs-f.img"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_sio.c" "$FW/atr_sio.c" -o "$OUT/test_atr_sio"
 "$OUT/test_atr_sio"
 # the drive list (ten disks; the disk swap key and auto-flip move D1:'s), and the printer's records as text
@@ -55,6 +61,18 @@ gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" -I"$FW/fatfs" -c "$FW/prn_files.c
 gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" -c "$FW/atr_dev.c" -o "$OUT/atr_dev.o"
 gcc -O1 -w -I"$FW/fatfs" -o "$OUT/test_prn_files" "$OUT/test_prn_files.o" "$OUT/prn_files.o" "$OUT/atr_dev.o" "$FW/atr_sio.c" "$FW/fatfs/ff.c" "$FW/fatfs/ffunicode.c"
 "$OUT/test_prn_files"
+# ATX (VAPI) images: the parser and the turning disk, on a made-up protected
+# disk (tests/mkatx.py: duplicates, a missing sector, a CRC error, weak data)
+python3 "$HERE/mkatx.py" "$OUT/prot.atx"
+gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atx.c" "$FW/atx.c" -o "$OUT/test_atx"
+"$OUT/test_atx" "$OUT/prot.atx"
+# ... and the reads the test program made of that disk in Altirra, through the
+# model of the cart (tests/altirra/formats.py): atx.c must answer them alike
+gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/atx_replay.c" "$FW/atx.c" -o "$OUT/atx_replay"
+"$OUT/atx_replay" "$OUT/prot.atx" "$HERE/atx_altirra.trace"
+# CAS (cassette) images: chunks, records, SIO's checksum, what is refused
+gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_cas.c" "$FW/cas.c" -o "$OUT/test_cas"
+"$OUT/test_cas"
 # the work area routines, run in a small 6502 from the real boot ROM (rom.h)
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_tpl.c" "$FW/atr_tpl.c" -o "$OUT/test_atr_tpl"
 "$OUT/test_atr_tpl"
