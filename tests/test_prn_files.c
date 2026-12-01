@@ -217,6 +217,57 @@ int main(void)
 		CHECK(print("after") == made + 2, "the print once there's room");
 	}
 
+	// the text on its way to the file (prn_text_write): records of every
+	// size gather in a buffer of a piece and a record, as atr400_run has
+	// it; the whole pieces go to the file when one has gathered, the rest
+	// at the end. The file must have every byte in order; the buffer never
+	// holds a whole piece after a call; the file's size on the volume (its
+	// directory entry: what a power-off leaves) is never more than
+	// PRN_SYNC_AT + a piece behind, and is the whole text after the last call
+	cases++;
+	fresh_volume();
+	{
+		static uint8_t buf[PRN_PIECE + 513], want[40000], got[40000];
+		static const unsigned sizes[] = { 1, 40, 41, 513, 200, 512, 7, 511, 2, 300, 513, 513, 39, 128 };
+		FIL f;
+		FILINFO st;
+		prn_text_t t = { 0, 0 };
+		unsigned total = 0, k = 0, written = 0, synced_checks = 0;
+		CHECK(prn_file_create(&f, &scan, &fno) == 1, "the print file for the pieces");
+		while (total + 513 <= 30000) {
+			unsigned n = sizes[k++ % (sizeof(sizes) / sizeof(sizes[0]))];
+			CHECK(t.len < PRN_PIECE, "the buffer has %u bytes before a record", t.len);
+			for (unsigned i = 0; i < n; i++)
+				buf[t.len + i] = want[total + i] = (uint8_t)(total + i + ((total + i) >> 8) * 5);
+			t.len += n;
+			total += n;
+			if (t.len >= PRN_PIECE) {
+				unsigned whole = t.len - t.len % PRN_PIECE;
+				CHECK(prn_text_write(&f, buf, &t, false, false), "a piece's write");
+				written += whole;
+				CHECK(t.len == total - written && t.len < PRN_PIECE, "%u bytes left in the buffer, want %u", t.len, total - written);
+				CHECK(t.unsynced < PRN_SYNC_AT, "%u bytes unsynced after a write", t.unsynced);
+				CHECK(f_stat("/PRINTER/TEXTFILE0001.TXT", &st) == FR_OK && st.fsize + t.unsynced == written,
+					"the volume has %lu bytes of the file, %u written, %u unsynced", (unsigned long)st.fsize, written, t.unsynced);
+				synced_checks += t.unsynced == 0;
+			}
+		}
+		CHECK(synced_checks >= 5, "the file was synced %u times on the way", synced_checks);
+		CHECK(prn_text_write(&f, buf, &t, true, true) && t.len == 0 && t.unsynced == 0, "the rest, synced");
+		CHECK(f_stat("/PRINTER/TEXTFILE0001.TXT", &st) == FR_OK && st.fsize == total, "the file has %lu bytes, want %u", (unsigned long)st.fsize, total);
+		f_close(&f);
+		UINT br = 0;
+		CHECK(f_open(&f, "/PRINTER/TEXTFILE0001.TXT", FA_READ) == FR_OK && f_read(&f, got, sizeof(got), &br) == FR_OK && br == total,
+			"the file read back: %u bytes, want %u", br, total);
+		f_close(&f);
+		CHECK(memcmp(got, want, total) == 0, "the file's bytes are the text's, in order");
+		// no file open: the text is dropped, nothing is written
+		t.len = 700;
+		t.unsynced = 0;
+		CHECK(prn_text_write(NULL, buf, &t, false, false) && t.len == 700 - PRN_PIECE, "no file: a piece dropped, %u left", t.len);
+		CHECK(prn_text_write(NULL, buf, &t, true, true) && t.len == 0, "no file: the rest dropped");
+	}
+
 	printf("test_prn_files: %s (%d cases, %d failure%s)\n", fails ? "FAIL" : "PASS", cases, fails, fails == 1 ? "" : "s");
 	return fails ? 1 : 0;
 }

@@ -1362,8 +1362,7 @@ enum { DCB_DDEVIC, DCB_DUNIT, DCB_DCOMND, DCB_DSTATS, DCB_DBUFLO, DCB_DBUFHI,
    a mount reads to tell an image's boot sector layout (mount_atr), and
    the path of the BASIC image (load_basic_rom).
 */
-#define PRN_FLUSH_AT	512		// the printer's text: a piece is a FAT sector
-#define PRN_BUF_SIZE	(PRN_FLUSH_AT + ATR_TPL_MAX_BYTES + 1)	// (and one more record's text)
+#define PRN_BUF_SIZE	(PRN_PIECE + ATR_TPL_MAX_BYTES + 1)	// the printer's text: a piece (prn_files.h) and one more record's text
 uint8_t atr_win[256];
 uint8_t atr_buf[REMEMBER_PROGRAM_SIZE];
 static uint8_t *remember_scratch(void)
@@ -2049,20 +2048,20 @@ bool cas_patch_ok(void)
  (cart_files_init), or here if it's missing. The text gathers in RAM (so the
  6502 doesn't wait for the flash at every line, and FatFs writes whole
  sectors from RAM: flash can't be read while it's programmed) one 512-byte
- piece at a time: a whole piece is written when it has gathered
- (PRN_FLUSH_AT), the file is synced when PRN_SYNC_AT bytes have been
- written since the last sync, and what is left is written and synced when
- the printer has been idle for PRN_IDLE_US, so little is lost when the
- Atari is switched off. (The buffer held 4K until the file buffers were
- cut: nothing needs more than a piece.)
+ piece at a time (prn_text_write, prn_files.c): a whole piece is written
+ when it has gathered (PRN_PIECE), the file is synced when PRN_SYNC_AT
+ bytes have been written since the last sync, and what is left is written
+ and synced when the printer has been idle for PRN_IDLE_US, so little is
+ lost when the Atari is switched off. (The buffer held 4K until the file
+ buffers were cut: nothing needs more than a piece.)
  All of it on core 0, while core 1 serves the bus from RAM (emulate_atr400).
 */
-#define PRN_SYNC_AT		4096
 #define PRN_IDLE_US		2000000
 #define prn_buf			(&atr_buf[ATR_BUF_SIZE])	// in ATR mode's work area, after the sector
 _Static_assert(ATR_BUF_SIZE + PRN_BUF_SIZE <= sizeof(atr_buf), "the printer's text fits the work area");
-static size_t prn_len;
-static size_t prn_unsynced;		// written to the file since its last sync
+static prn_text_t prn_text;		// the text gathered, and how much of the file isn't synced
+#define prn_len			(prn_text.len)
+#define prn_unsynced	(prn_text.unsynced)
 static uint64_t prn_last_us;	// the last record's time
 static bool prn_printed;		// a record came since ATR mode started
 static enum { PRN_NO_FILE, PRN_OPEN, PRN_FAILED } prn_state;
@@ -2075,35 +2074,23 @@ static FIL prn_fil;
 #define prn_scan	((atr_prn_scan_t *)&cart_ram[0])
 _Static_assert(sizeof(atr_prn_scan_t) <= BANK3_RAM_AT, "the print files' numbers are below bank 3's RAM");
 
-// The first n bytes of the text go to the file, and the file is synced if
-// sync, or if PRN_SYNC_AT bytes have gone since the last sync
-static void prn_write(size_t n, bool sync)
+// The text goes to the file (prn_text_write): all of it, synced (the file
+// is then whole on the cart), or the whole pieces that have gathered
+static void prn_write(bool all)
 {
-	UINT bw;
-	if (prn_state == PRN_OPEN && n) {
-		if (f_write(&prn_fil, prn_buf, n, &bw) != FR_OK || bw != n)
-			prn_state = PRN_FAILED;	// (full, most likely)
-		prn_unsynced += n;
-	}
-	if (prn_state == PRN_OPEN && prn_unsynced && (sync || prn_unsynced >= PRN_SYNC_AT)
-		&& f_sync(&prn_fil) != FR_OK)
-		prn_state = PRN_FAILED;
-	if (sync || prn_unsynced >= PRN_SYNC_AT || prn_state != PRN_OPEN)
-		prn_unsynced = 0;
-	memmove(prn_buf, prn_buf + n, prn_len - n);
-	prn_len -= n;
+	if (!prn_text_write(prn_state == PRN_OPEN ? &prn_fil : NULL, prn_buf, &prn_text, all, all)
+			&& prn_state == PRN_OPEN)
+		prn_state = PRN_FAILED;	// (full, most likely)
 }
 
-// All the text is in the file, and the file is whole on the cart
 static void prn_flush(void)
 {
-	prn_write(prn_len, true);
+	prn_write(true);
 }
 
-// The whole pieces that have gathered go to the file; the rest stays
 static void prn_pieces(void)
 {
-	prn_write(prn_len - prn_len % PRN_FLUSH_AT, false);
+	prn_write(false);
 }
 
 // The next print file (prn_files.c): the last one's text written and the
@@ -2132,7 +2119,7 @@ static uint8_t prn_command(const uint8_t cfb[4], size_t n)
 		if (prn_state != PRN_OPEN)
 			return SIO_DEVICE_ERROR;
 	}
-	// (prn_len is below PRN_FLUSH_AT here: there's room for the text)
+	// (prn_len is below PRN_PIECE here: there's room for the text)
 	size_t len;
 	uint8_t status = atr_prn_command(cfb, atr_buf, n, (char *)&prn_buf[prn_len], &len);
 	prn_len += len;
@@ -2362,7 +2349,7 @@ void atr400_run(void)
 				atr_win[AW_GO] = 0;
 		}
 		// the print file, after the status: the 6502 goes on meanwhile
-		if (prn_len >= PRN_FLUSH_AT)
+		if (prn_len >= PRN_PIECE)
 			prn_pieces();
 	}
 }
