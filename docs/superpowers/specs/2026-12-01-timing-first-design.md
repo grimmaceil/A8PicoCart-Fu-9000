@@ -41,6 +41,35 @@ The project has grown; this file pins down where it is going.
 6. **Lean RAM, shared code.** RAM code only where timing needs it;
    diagnostics compiled out of the normal build but kept (a diagnostic
    build) for the timing work; code reused rather than copied per feature.
+7. **Every cart the same** (the user, 2026-12-01: "all carts should be
+   basically treated the same with a small abstraction for the file
+   differences"): one engine over a page map instead of a loop per type
+   (below).
+
+## One engine: the page map
+
+The Atari sees at most 16K of cartridge space at a time ($8000-$BFFF),
+plus the $D5xx page. The engine splits it into small pages, each a pointer
+to where its bytes are: flash (raw addresses, found once at launch, so the
+bus path never goes through the file system: with an image in one piece
+of flash only its first address is needed), RAM, or bank 3's writable RAM.
+A cart type is a small description: bank size, which pages switch, how a
+$D5xx read or write picks a bank, RD4/RD5. A bank switch rewrites a few
+pointers, at once, so fast switching costs nothing. Where the timing test
+says flash is too slow on a machine, those pages point into RAM.
+
+- **16K of RAM covers every case.** Bank 3 needs real RAM (the Atari
+  writes it); cart ROM needs none if flash is fast enough. Both share the
+  same 16K of address space: an 8K cart at $A000 with 8K of bank 3 RAM at
+  $8000, or a 16K cart and no bank 3.
+- **A ROM copy buys nothing for a cart that switches banks fast:** a bank
+  copy takes hundreds of µs, the 6502 can read the new bank within µs. A
+  copy only buys timing for bytes that stay put, where flash is too slow.
+- **The cost:** a page lookup is 2-4 core cycles (8-16 ns) more per read,
+  and the engine replaces upstream's XL/XE loops, which have been the
+  safety net (`xl_identity`). So it is proven on hardware type by type, as
+  the big carts were, with today's loops kept in the build as the fallback
+  until each type has passed the user's test.
 
 ## Non-goals and anti-goals
 
@@ -193,9 +222,11 @@ machine and run; Claude reads them over USB.
    runs it on both machines.
 3. **Carts without the buffer** (goal 2), by the numbers: approach D (or
    B) on the 800XL first (its timing is known good), then the 800 if the
-   deadline allows; then bank-switched carts; then the menu ROM, BASIC and the XEX
-   loader; `cart_ram` shrinks last. One change at a time, each tried by the
-   user.
+   deadline allows; then the page-map engine (goal 7), one cart type at a
+   time with today's loop as the fallback, bank-switched carts from flash
+   with it; then the menu ROM, BASIC and the XEX loader; `cart_ram`
+   shrinks last, to bank 3's 16K and small windows. One change at a time,
+   each tried by the user.
 4. **Tapes like an XEX** (goal 5): boot tapes first; CLOAD tapes after
    (BASIC's `C:` needs a separate answer).
 5. **RAM and code clean-up** (goal 6): the command loop's non-timing parts
