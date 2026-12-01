@@ -76,7 +76,8 @@ static remember_state_t state_of(bool remember, bool basic, int kind, const char
 	s.printer = true;	// (as it is unless P was pressed)
 	s.kind = (uint8_t)kind;
 	strcpy(s.item, item);
-	const char *names[DRIVE_LIST_MAX] = { "/GAMES/DISK1.ATR", "/GAMES/DISK2.ATR", "/D3.XFD", "/A/B/C/DISK4.ATR" };
+	const char *names[DRIVE_LIST_MAX] = { "/GAMES/DISK1.ATR", "/GAMES/DISK2.ATR", "/D3.XFD", "/A/B/C/DISK4.ATR",
+		"/GAMES/DISK5.ATR", "/GAMES/DISK6.ATR", "/D7.XFD", "/A/B/C/DISK8.ATR", "/GAMES/DISK9.ATR", "/GAMES/DISK10.ATR" };
 	for (int i = 0; i < drives; i++)
 		strcpy(s.drives.path[i], names[i]);
 	s.drives.count = drives;
@@ -103,6 +104,165 @@ static void put_crc(uint8_t *rec)
 		rec[REMEMBER_RECORD_SIZE - 4 + i] = (uint8_t)(c >> (8 * i));
 }
 
+// A version 1 record, as the firmware before the ten-disk list wrote it
+// (remember.h: 1300 bytes, 4 paths, the CRC at 1296), made here by hand:
+// REMEMBER_V1_PROGRAM bytes, $FF after the record
+#define REMEMBER_V1_PROGRAM	1536
+static void make_v1(uint8_t *rec, uint32_t seq, uint8_t flags, uint8_t kind, const char *item, int drives, const char *const *paths)
+{
+	memset(rec, 0xFF, REMEMBER_V1_PROGRAM);
+	memset(rec, 0, 1300);
+	memcpy(rec, "A8RM", 4);
+	rec[4] = 1;
+	rec[6] = 1300 & 0xFF;
+	rec[7] = 1300 >> 8;
+	for (int i = 0; i < 4; i++)
+		rec[8 + i] = (uint8_t)(seq >> (8 * i));
+	rec[12] = flags;
+	rec[13] = kind;
+	rec[14] = (uint8_t)drives;
+	strcpy((char *)rec + 16, item);
+	for (int i = 0; i < drives && i < 4; i++)
+		strcpy((char *)rec + 272 + 256 * i, paths[i]);
+	uint32_t c = remember_crc32(rec, 1296);
+	for (int i = 0; i < 4; i++)
+		rec[1296 + i] = (uint8_t)(c >> (8 * i));
+}
+
+static void put_v1_crc(uint8_t *rec)
+{
+	uint32_t c = remember_crc32(rec, 1296);
+	for (int i = 0; i < 4; i++)
+		rec[1296 + i] = (uint8_t)(c >> (8 * i));
+}
+
+// records of version 1 must still read, and stay until the state changes
+static void test_v1(void)
+{
+	static const char *const paths[4] = { "/GAMES/DISK1.ATR", "/GAMES/DISK2.ATR", "/D3.XFD", "/A/B/C/DISK4.ATR" };
+	uint8_t v1[REMEMBER_V1_PROGRAM], rec[REMEMBER_PROGRAM_SIZE];
+	static uint8_t sector[REMEMBER_SECTOR_SIZE];
+	remember_state_t got, s;
+	uint32_t seq;
+	CHECK(REMEMBER_V1_RECORD_SIZE == 1300 && REMEMBER_V1_DRIVES == 4);
+	// every drive count it could have, every kind, the switches
+	for (int drives = 0; drives <= 4; drives++)
+		for (int kind = REMEMBER_NOTHING; kind <= REMEMBER_DISKS; kind++)
+			for (int flags = 1; flags < 8; flags += 2) {
+				make_v1(v1, 100 + (uint32_t)drives, (uint8_t)flags, (uint8_t)kind, "/GAMES/DISK2.ATR", drives, paths);
+				memset(sector, 0xFF, sizeof(sector));
+				memcpy(sector, v1, sizeof(v1));
+				memset(&got, 0xEE, sizeof(got));
+				seq = 0;
+				CHECK(remember_decode(sector, &got, &seq) && seq == 100u + (uint32_t)drives);
+				s = state_of(true, flags & 2, kind, "/GAMES/DISK2.ATR", drives);
+				s.printer = !(flags & 4);
+				CHECK(same_state(&got, &s));
+				// (the list as it was: the same disks, D1: first)
+				for (int i = 0; i < drives; i++)
+					CHECK(strcmp(got.drives.path[i], paths[i]) == 0);
+				for (int i = drives; i < DRIVE_LIST_MAX; i++)
+					CHECK(got.drives.path[i][0] == 0);
+			}
+	// Remember off
+	make_v1(v1, 3, 0, REMEMBER_NOTHING, "", 0, paths);
+	memset(sector, 0xFF, sizeof(sector));
+	memcpy(sector, v1, sizeof(v1));
+	s = state_of(false, false, REMEMBER_NOTHING, "", 0);
+	CHECK(remember_decode(sector, &got, &seq) && seq == 3 && same_state(&got, &s));
+	// what isn't one: more drives than it holds, the new length or the new
+	// version with the old one's, any bit wrong, a write cut short
+	make_v1(v1, 5, 3, REMEMBER_DISKS, "/GAMES/DISK2.ATR", 4, paths);
+	memcpy(sector, v1, sizeof(v1));
+	CHECK(remember_decode(sector, &got, &seq));
+	sector[14] = 5;
+	put_v1_crc(sector);
+	CHECK(!remember_decode(sector, &got, &seq));
+	memcpy(sector, v1, sizeof(v1));
+	sector[4] = REMEMBER_VERSION;	// version 2 with length 1300
+	put_v1_crc(sector);
+	CHECK(!remember_decode(sector, &got, &seq));
+	memcpy(sector, v1, sizeof(v1));
+	sector[6] = REMEMBER_RECORD_SIZE & 0xFF;	// version 1 with length 2836
+	sector[7] = REMEMBER_RECORD_SIZE >> 8;
+	put_v1_crc(sector);
+	CHECK(!remember_decode(sector, &got, &seq));
+	s = state_of(true, true, REMEMBER_DISKS, "/GAMES/DISK2.ATR", 4);
+	CHECK(remember_encode(&s, 5, rec));
+	memcpy(sector, rec, sizeof(rec));
+	sector[4] = 1;				// version 1 with length 2836, the CRC right
+	put_crc(sector);
+	CHECK(!remember_decode(sector, &got, &seq));
+	int accepted = 0;
+	for (int i = 0; i < 1300; i++)
+		for (int bit = 0; bit < 8; bit++) {
+			memcpy(sector, v1, sizeof(v1));
+			sector[i] ^= (uint8_t)(1 << bit);
+			accepted += remember_decode(sector, &got, &seq);
+		}
+	CHECK(accepted == 0);
+	for (int n = 0; n < 1300; n++) {
+		memset(sector, 0xFF, sizeof(sector));
+		memcpy(sector, v1, (size_t)n);
+		accepted += remember_decode(sector, &got, &seq);
+	}
+	CHECK(accepted == 0);
+
+	// in flash: the newest record may be the old kind, and what the Pico starts with is its state
+	s = state_of(true, true, REMEMBER_DISKS, "/GAMES/DISK2.ATR", 4);
+	flash_erase_all();
+	memcpy(flash[1], v1, sizeof(v1));
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 1 && seq == 5 && same_state(&got, &s));
+	CHECK(!remember_start(flash[0], flash[1], false, &got) && same_state(&got, &s));
+	// the same state: nothing is written (no erase just for the new layout)
+	CHECK(store(&s) == -1 && erases[0] == 0 && erases[1] == 0);
+	// a change: the new record, in the other sector, the next number; the old one stays as the fallback
+	remember_state_t five = state_of(true, true, REMEMBER_DISKS, "/GAMES/DISK2.ATR", 5);
+	CHECK(store(&five) == 0 && flash[0][4] == REMEMBER_VERSION && memcmp(flash[1], v1, sizeof(v1)) == 0);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 0 && seq == 6 && same_state(&got, &five));
+	CHECK(store(&five) == -1);
+	// ... and back to four disks: a new record again (the newest is the new kind), over the old one
+	CHECK(store(&s) == 1 && flash[1][4] == REMEMBER_VERSION);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 1 && seq == 7 && same_state(&got, &s));
+	// an old record and a newer new one, an old one newer than a new one, two old ones
+	flash_erase_all();
+	make_v1(v1, 9, 1, REMEMBER_CART, "/OLD.CAR", 0, paths);
+	memcpy(flash[0], v1, sizeof(v1));
+	CHECK(remember_encode(&five, 10, rec));
+	flash_write(1, rec, -1);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 1 && seq == 10 && same_state(&got, &five));
+	CHECK(remember_encode(&five, 8, rec));
+	flash_write(1, rec, -1);
+	remember_state_t old = state_of(true, false, REMEMBER_CART, "/OLD.CAR", 0);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 0 && seq == 9 && same_state(&got, &old));
+	CHECK(store(&old) == -1);
+	make_v1(v1, 12, 1, REMEMBER_XEX, "/NEWER.XEX", 1, paths);
+	flash_erase_all();
+	memcpy(flash[0], v1, sizeof(v1));
+	make_v1(v1, 11, 1, REMEMBER_CART, "/OLD.CAR", 0, paths);
+	memcpy(flash[1], v1, sizeof(v1));
+	remember_state_t newer = state_of(true, false, REMEMBER_XEX, "/NEWER.XEX", 1);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 0 && seq == 12 && same_state(&got, &newer));
+	// Remember off over an old record: written, as a change
+	remember_state_t off = state_of(false, false, REMEMBER_NOTHING, "", 0);
+	CHECK(store(&off) == 1 && remember_newest(flash[0], flash[1], &got, &seq) == 1 && seq == 13 && same_state(&got, &off));
+	// the cart's button: old records are struck out like any, the older first
+	flash_erase_all();
+	make_v1(v1, 20, 3, REMEMBER_DISKS, "/GAMES/DISK2.ATR", 4, paths);
+	memcpy(flash[0], v1, sizeof(v1));
+	make_v1(v1, 21, 3, REMEMBER_DISKS, "/GAMES/DISK1.ATR", 2, paths);
+	memcpy(flash[1], v1, sizeof(v1));
+	int sectors[REMEMBER_SECTORS] = { -1, -1 };
+	CHECK(remember_start(flash[0], flash[1], true, &got) && same_state(&got, &off));
+	CHECK(remember_strike_plan(flash[0], flash[1], sectors) == 2 && sectors[0] == 0 && sectors[1] == 1);
+	uint8_t page[REMEMBER_STRIKE_SIZE];
+	remember_strike_page(page);
+	flash_strike(0, page);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 1 && seq == 21);
+	flash_strike(1, page);
+	CHECK(remember_newest(flash[0], flash[1], &got, &seq) == -1 && same_state(&got, &off));
+}
+
 int main(void)
 {
 	uint8_t rec[REMEMBER_PROGRAM_SIZE], rec2[REMEMBER_PROGRAM_SIZE];
@@ -127,12 +287,13 @@ int main(void)
 	CHECK(strcmp((char *)rec + 16, "/GAMES/DISK2.ATR") == 0);
 	CHECK(strcmp((char *)rec + 272, "/GAMES/DISK1.ATR") == 0);
 	CHECK(strcmp((char *)rec + 272 + 256, "/GAMES/DISK2.ATR") == 0);
-	CHECK(le32(rec + 1296) == remember_crc32(rec, 1296));
+	CHECK(REMEMBER_RECORD_SIZE == 16 + 256 + DRIVE_LIST_MAX * 256 + 4 && REMEMBER_RECORD_SIZE == 2836 && REMEMBER_VERSION == 2);
+	CHECK(le32(rec + 2832) == remember_crc32(rec, 2832));
 	// paths are padded with NULs, the drives not in the list are empty, and
 	// the rest of the last page is $FF (flash left as erased)
 	for (int i = 16 + 16; i < 272; i++)
 		if (rec[i]) { CHECK(!"item not NUL-padded"); break; }
-	for (int i = 272 + 2 * 256; i < 1296; i++)
+	for (int i = 272 + 2 * 256; i < 2832; i++)
 		if (rec[i]) { CHECK(!"unused drives not empty"); break; }
 	for (int i = REMEMBER_RECORD_SIZE; i < REMEMBER_PROGRAM_SIZE; i++)
 		if (rec[i] != 0xFF) { CHECK(!"not $FF after the record"); break; }
@@ -149,6 +310,26 @@ int main(void)
 	strcpy(dirty.drives.path[1] + 200, "old");
 	strcpy(dirty.drives.path[3], "/GONE.ATR");	// (not in the list: count is 2)
 	CHECK(remember_encode(&dirty, 0x01020304, rec2) && memcmp(rec, rec2, sizeof(rec)) == 0);
+
+	// the whole list: ten disks, each path in its place, and back
+	s = state_of(true, false, REMEMBER_DISKS, "/GAMES/DISK5.ATR", 10);
+	CHECK(remember_encode(&s, 77, rec) && rec[14] == 10);
+	CHECK(strcmp((char *)rec + 272, "/GAMES/DISK1.ATR") == 0 && strcmp((char *)rec + 272 + 3 * 256, "/A/B/C/DISK4.ATR") == 0);
+	CHECK(strcmp((char *)rec + 272 + 4 * 256, "/GAMES/DISK5.ATR") == 0 && strcmp((char *)rec + 272 + 9 * 256, "/GAMES/DISK10.ATR") == 0);
+	CHECK(le32(rec + 2832) == remember_crc32(rec, 2832));
+	memset(&got, 0xEE, sizeof(got));
+	CHECK(remember_decode(rec, &got, &seq) && seq == 77 && same_state(&got, &s) && got.drives.count == 10);
+	// ... with every path as long as a path can be: it still fits a sector
+	for (int i = 0; i < DRIVE_LIST_MAX; i++) {
+		memset(s.drives.path[i], 'a' + i, DRIVE_PATH_MAX - 1);
+		s.drives.path[i][DRIVE_PATH_MAX - 1] = 0;
+	}
+	memset(s.item, 'z', REMEMBER_PATH_MAX - 1);
+	s.item[REMEMBER_PATH_MAX - 1] = 0;
+	CHECK(remember_encode(&s, 78, rec));
+	memset(&got, 0xEE, sizeof(got));
+	CHECK(remember_decode(rec, &got, &seq) && seq == 78 && same_state(&got, &s));
+	CHECK(strlen(got.drives.path[9]) == DRIVE_PATH_MAX - 1 && got.drives.path[9][0] == 'j');
 
 	// every kind, with and without BASIC and drives
 	for (int kind = REMEMBER_NOTHING; kind <= REMEMBER_DISKS; kind++)
@@ -330,7 +511,7 @@ int main(void)
 	memset(sector + 272 + 256, 'x', 256);	// D2:'s
 	put_crc(sector);
 	CHECK(!remember_decode(sector, &got, &seq));
-	// (flag bits we don't know are ignored: a later version 1 may add one)
+	// (flag bits we don't know are ignored: a later firmware may add one)
 	memcpy(sector, rec, REMEMBER_PROGRAM_SIZE);
 	sector[12] |= 0x80;
 	put_crc(sector);
@@ -634,6 +815,8 @@ int main(void)
 	// nothing in flash: nothing to strike
 	flash_erase_all();
 	CHECK(strike(-1) == 0);
+
+	test_v1();
 
 	printf("test_remember: %s\n", fails ? "FAILED" : "all passed");
 	return fails != 0;

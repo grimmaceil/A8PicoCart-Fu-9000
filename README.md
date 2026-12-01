@@ -8,7 +8,8 @@
 > follows below. The fork adds:
 > - **the Atari 400 and 800** (the original works on the XL/XE only);
 > - **disk images (ATR, XFD) on every machine**, through the computer's own
->   disk routine: up to four drives (D1:-D4:) chosen in the menu, and disk
+>   disk routine: up to four drives (D1:-D4:) chosen in the menu, up to ten
+>   disks in the list for drive 1 to go through, and disk
 >   changes for multi-disk programs (a key, or by the cart itself);
 > - **a printer**: what a program prints to P: goes to a text file on the
 >   cart;

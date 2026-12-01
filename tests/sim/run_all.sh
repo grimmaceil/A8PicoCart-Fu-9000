@@ -144,6 +144,22 @@ if [ -f flashfs.img ]; then
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img drivetest activate=off maxms=900
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img drivetest activate=on maxms=900
 fi
+if [ -f flashfs.img ] && [ -f flashfs-m.img ]; then
+	echo "### ten disks: the drive list to its end, their tags, all ten mounted, in Remember's record (flashfs-m.img); a record of the older firmware (flashfs.img)"
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-m.img rtest=tenwrite reset=run maxms=2500
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-m.img rtest=tenwrite reset=run maxms=2500
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-m.img rtest=ten reset=por rd5by=1 readyby=300 maxms=1500
+	# version 1 records (4 drives) still read, start what they started, and
+	# stay until something changes
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=disks v1 reset=por rd5by=1 readyby=300 maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=cart v1 reset=por rd5by=1 readyby=300 maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=oldrec v1 reset=wd maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-r.img rtest=button v1 reset=run maxms=1500
+	# controls: the ten-disk record isn't there after the cart's button, and
+	# "oldrec" needs its old record
+	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-m.img rtest=ten reset=run maxms=1500
+	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img rtest=oldrec reset=wd maxms=900
+fi
 if [ -f flashfs.img ] && [ -f flashfs-r.img ]; then
 	echo "### Remember: a record in flash; what a power-on starts; the button forgets; what is written (flashfs.img, flashfs-r.img)"
 	# after a power-on the item is pending and RESUME starts it; RD5 and the

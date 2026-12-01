@@ -24,8 +24,8 @@ CART_CMD_UP_DIR = $3
 CART_CMD_ROOT_DIR = $4
 CART_CMD_SEARCH = $5
 CART_CMD_GET_LONG_NAME = $6	; the whole name of entry n ($D501 = length, $D502.. the name)
-CART_CMD_ADD_DRIVE = $7		; entry n is the next drive of the drive list ($D501 = 1: list changed)
-CART_CMD_REMOVE_DRIVE = $8	; the drive list's last drive goes ($D501 = 1: list changed)
+CART_CMD_ADD_DRIVE = $7		; entry n is the next disk of the drive list ($D501 = 1: list changed)
+CART_CMD_REMOVE_DRIVE = $8	; the drive list's last disk goes ($D501 = 1: list changed)
 CART_CMD_REMEMBER = $A		; Remember: $D500 = 1 switches it over, 0 asks; $D501 bit 0 = on, bit 1 = BASIC on,
 				; bit 2 = a power-on with something to start (its name at $D502), bit 3 = printer on
 CART_CMD_RESUME = $B		; start what was remembered: $D501 as OPEN_ITEM's, or 5 = X=Boot
@@ -40,10 +40,17 @@ CART_CMD_RESET_FLASH = $F0
 CART_CMD_NO_CART = $FE		; X=Boot ($D501 = 3: the cartridge stays, in ATR mode with no drives; 0: it goes off)
 CART_CMD_ACTIVATE_CART = $FF
 
-DIR_START_ROW = 7
+DIR_START_ROW = 6			; the list: rows 6-21, 16 entries a page (row 5 above it is show_diag's)
 DIR_END_ROW = 21
 ITEMS_PER_PAGE = DIR_END_ROW-DIR_START_ROW+1
-NAME_WIDTH = 31				; characters of a name in the list
+NAME_WIDTH = 34				; characters of a name in the list: columns 4-37 (MENU_NAME_WIDTH in the firmware)
+ENTRY_NAME = $D502			; GET_DIR_ENTRY: the name, NAME_WIDTH characters at most and a 0 ...
+ENTRY_TAG = $D526			; ... and the 3 characters left of it (MENU_MARGIN_OFFSET in the firmware)
+	.if ENTRY_NAME + NAME_WIDTH + 1 > ENTRY_TAG || 4 + NAME_WIDTH > 38
+	.error "the list's names: the window's room, and columns 4-37"
+	.endif
+HELP_ROW = 22				; the help line (inverse), and under it
+SWITCH_ROW = 23				; the switch line (show_switches): the user's order, swapped 2026-11-29
 SCROLL_REST = 56			; frames the highlighted name rests before it scrolls, and at its end (~1s)
 SCROLL_STEP = 7				; frames per character (NTSC 8.6, PAL 7.1 characters a second)
 
@@ -114,12 +121,14 @@ WFC_RESENDS = $6F5			; re-sends since the menu started
 scan_map = $580				; the bus timing scan's map (do_bus_scan), 40 screen codes, for show_diag
 ram_map = $5C0				; the RAM probe's line (do_ram_probe), 40 screen codes, for show_diag
 diag_banner = $5A8			; the cartridge's banner as it was when the menu started, 22 screen codes
+bank3_line = $550			; bank 3 RAM's line (bank3_answer), 40 screen codes, for show_diag's row
 
 PMBuffer = $800
 Player0Data = $A00
 Player1Data = $A80
 Player2Data = $B00
 Player3Data = $B80
+MissileData = $980			; (double-line resolution: missiles at PMBASE + $180)
 
 ; ************************ VARIABLES ****************************
 num_dir_entries = $80
@@ -147,7 +156,7 @@ basic_on	= $99	// BASIC for disk images, as the cartridge keeps it (CART_CMD_BAS
 option_was	= $9a	// CONSOL's OPTION bit a frame ago (check_option): 4 = up, 0 = held
 remember_on	= $9b	// Remember, as the cartridge keeps it: 1 = on (get_switches)
 printer_on	= $9c	// the cartridge's printer, as the cartridge keeps it (CART_CMD_PRINTER): 1 = on
-sw_ptr		= $9d	// word: row 22, the switch line (show_switches; not tmp_ptr, which the text routines use)
+sw_ptr		= $9d	// word: row 23, the switch line (show_switches; not tmp_ptr, which the text routines use)
 bank3_on	= $a0	// bank 3 RAM is switched on (key K): "48K" in the logo's top line
 bank3_rem	= $a1	// at the menu's start: a 400/800 that isn't a 48K machine: bank 3's start-up step follows (bank3_remembered)
 diag_on		= $9f	// the timing and diagnostic lines (key ?, show_diag): 1 = shown, 0 = hidden
@@ -309,7 +318,7 @@ patch_boot
 	mva #0 bank3_on		; (off whenever the menu starts; the logo is drawn without the mark)
 
 ; Remember, BASIC for disk images and the printer: the cartridge keeps them
-; (through RESET, and with Remember on through power-off too). Row 22, the
+; (through RESET, and with Remember on through power-off too). Row 23, the
 ; switch line, is drawn once they are known (get_switches)
 	lda #0
 	sta option_was		; OPTION held from the start isn't a tap
@@ -319,7 +328,7 @@ patch_boot
 	jsr get_switches
 	lda $D501		; bit 4: a 400/800 that isn't a 48K machine: bank 3
 	and #$10		; RAM on by itself, after K's self-test, or why not on
-	sta bank3_rem		; row 6, before anything starts (bank3_remembered)
+	sta bank3_rem		; row 5, before anything starts (bank3_remembered)
 
 ; check for trigger pressed on startup to reset flash on cartridge
 check_trig
@@ -342,7 +351,7 @@ check_trig
 	jsr output_text
 	mva #(.len starting_text) text_out_x
 	mwa #$D502 text_out_ptr
-	mva #NAME_WIDTH text_out_len
+	mva #(40 - .len starting_text) text_out_len	; (the rest of the row: MENU_TITLE_WIDTH in the firmware)
 	jsr output_text
 	jsr bank3_remembered	; (bank 3 as the start-up decides: the item starts either way)
 auto_start
@@ -376,7 +385,7 @@ read_dir_ok
 	
 ; display_directory
 display_directory
-	jsr output_header_text
+	jsr show_diag		; (row 5: "[Search results]" for a search's list)
 	jsr clear_screen
 	
 	lda num_dir_entries
@@ -408,9 +417,11 @@ _up	jmp up_pressed
 _nup
 
 	cmp #$1D ; cur down
-	beq down_pressed
+	beq _down
 	cmp #'='
-	beq down_pressed
+	bne _ndown
+_down	jmp down_pressed
+_ndown
 
 	cmp #'>' ; the highlighted disk image is the next drive
 	beq _add
@@ -426,9 +437,7 @@ _00
 	cmp #'b'
 	bne _1
 	jmp back_pressed
-_1	cmp #$1E ; cur left
-	bne _2 
-	jmp back_pressed
+_1
 
 _2	cmp #$9B ; ret
 	bne _3
@@ -449,9 +458,21 @@ _6	cmp #'p' ; the cartridge's printer on or off
 	bne _7
 	jmp printer_pressed
 _7	cmp #'k' ; bank 3 RAM (48K on a 32K 400/800) at the next launch, on or off
-	bne _8
+	bne _7p
 	jmp bank3_pressed
-_8
+; a page on or back, as in the text reader: '*' and '+', with CTRL too (cursor
+; right and left; cursor left was a second key for "back" until now: B is)
+_7p	cmp #'*'
+	beq _pgf
+	cmp #$1F ; cur right
+	bne _8
+_pgf	jmp page_fwd_pressed
+_8	cmp #'+'
+	beq _pgb
+	cmp #$1E ; cur left
+	bne _9
+_pgb	jmp page_back_pressed
+_9
 check_joystick
 	jsr read_joystick
 	lda trigger_pressed
@@ -465,6 +486,15 @@ check_joystick
 	lda stick_input
 	and #$02
 	bne down_pressed
+
+	lda stick_input		; left: a page back, right: a page on
+	and #$04
+	beq @+
+	jmp page_back_pressed
+@	lda stick_input
+	and #$08
+	beq to_main_loop
+	jmp page_fwd_pressed
 	
 to_main_loop
 	jmp main_loop
@@ -589,8 +619,8 @@ printer_pressed
 ; with 32K (the RAM probe: do_ram_probe) the cartridge can be the RAM at
 ; $8000-$BFFF for what is started next, a disk image, an XEX or X=Boot, so
 ; the machine has 48K. The cartridge switches it over if it may, and says
-; what it did, or why not, in a line for row 6 ($D502; '?' takes the row
-; back). On by itself at every start of the menu (bank3_remembered) unless
+; what it did, or why not, in a line for row 5, the diagnostics row ($D502;
+; '?' takes the row, and gives it back). On by itself at every start of the menu (bank3_remembered) unless
 ; K has switched it off. Before it says ON the cartridge's RAM is tested
 ; from here (below): the first time anything reads what it drives.
 bank3_pressed
@@ -603,7 +633,7 @@ bank3_pressed
 
 ; Bank 3 RAM at the menu's start (bank3_rem: REMEMBER's bit 4, on a 400/800
 ; that isn't a 48K machine): switched on as K does, after the same
-; self-test, with its line on row 6 and the mark, unless K has switched it
+; self-test, with its line on row 5 and the mark, unless K has switched it
 ; off; or the line saying why not ("48K: off", "48K: no, ..."), so that it
 ; is known that a program will get 32K. Nothing waits for it: a remembered
 ; item starts with bank 3 as this decided
@@ -624,7 +654,7 @@ ok	rts
 ; do_ram_probe.region), this time of the cartridge's own RAM, written and
 ; read back through the bus. The count goes back with the command again
 ; ($D500 = 2, $D510 = the compares passed): it stays on only with all 16.
-; Then the line on row 6 and the mark
+; Then the line on row 5 (kept in bank3_line) and the mark
 .proc	bank3_answer
 	lda $D501
 	cmp #2
@@ -642,13 +672,28 @@ ok	rts
 	ldx #2
 	lda #CART_CMD_BANK3
 	jsr wait_for_cart_p
-@	mva #0 text_out_x
-	mva #6 text_out_y
+@	ldy #0			; the line, as screen codes, blanks after its end:
+line	lda $D502,y		; kept in bank3_line, as the directory's redraws
+	beq pad			; draw the row again (show_diag)
+	cmp #96
+	bcs @+
+	sec
+	sbc #32
+@	sta bank3_line,y
+	iny
+	cpy #40
+	bne line
+	beq show
+pad	lda #0
+@	sta bank3_line,y
+	iny
+	cpy #40
+	bne @-
+show	mva #0 text_out_x
+	mva #DIR_START_ROW-1 text_out_y
 	mva #40 text_out_len
-	mwa #blank_text text_out_ptr
+	mwa #bank3_line text_out_ptr
 	jsr output_text_internal
-	mwa #$D502 text_out_ptr
-	jsr output_text
 	mva $D501 bank3_on
 	jmp show_bank3_mark
 	.endp
@@ -656,7 +701,7 @@ ok	rts
 ; Bank 3's mark: "48K" in the gap of the logo's top line while bank 3 RAM is
 ; switched on (bank3_on), blank otherwise. Three characters at row
 ; BANK3_MARK_ROW, column BANK3_MARK_COL: the logo's art is untouched. (K's
-; message, and why it was refused, is on row 6; the RAM line behind '?'.)
+; message, and why it was refused, is on row 5; the RAM line behind '?'.)
 BANK3_MARK_ROW = 0
 BANK3_MARK_COL = 17
 .proc	show_bank3_mark
@@ -689,9 +734,10 @@ boot_atr
 	jmp atr_400_ok
 
 ; the drive list (kept by the cartridge): '>' (or INSERT) makes the
-; highlighted ATR or XFD the next drive (D1: to D4:), '<' (or CLEAR) removes
-; the last one. $D501 = 1 if
-; the list changed: the page is listed again, for the Dn: left of the names
+; highlighted ATR or XFD the next disk (D1: to D4:, then disks 5 to 9 and 0,
+; ten in all: those aren't drives, D1: gets them in turn), '<' (or CLEAR)
+; removes the last one. $D501 = 1 if
+; the list changed: the page is listed again, for the tags left of the names
 add_drive_pressed
 	lda num_dir_entries
 	beq drive_same
@@ -709,6 +755,55 @@ drive_done
 drive_same
 	jsr scroll_restore	; (the command used the window: the name goes back to its start)
 	jmp main_loop
+
+; a page on: the next ITEMS_PER_PAGE entries, the highlight on the same row
+; (or the list's last entry, if that page is shorter); on the last page the
+; highlight goes to the last entry
+page_fwd_pressed
+	lda num_dir_entries
+	beq pg_none
+	jsr scroll_restore
+	lda top_item
+	clc
+	adc #ITEMS_PER_PAGE
+	bcs pg_last
+	cmp num_dir_entries
+	bcs pg_last
+	sta top_item
+	lda cur_item
+	clc
+	adc #ITEMS_PER_PAGE
+	bcs pg_end
+	cmp num_dir_entries
+	bcc pg_set
+pg_end	ldx num_dir_entries
+	dex
+	txa
+pg_set	sta cur_item
+	jmp display_directory
+pg_last	ldx num_dir_entries
+	dex
+	stx cur_item
+pg_same	jsr draw_cursor
+pg_none	jmp main_loop
+; a page back, the highlight on the same row; on the first page the highlight
+; goes to the first entry
+page_back_pressed
+	lda num_dir_entries
+	beq pg_none
+	jsr scroll_restore
+	lda top_item
+	beq pg_first
+	sec
+	sbc #ITEMS_PER_PAGE
+	sta top_item
+	lda cur_item
+	sec
+	sbc #ITEMS_PER_PAGE
+	jmp pg_set
+pg_first
+	sta cur_item		; (0)
+	beq pg_same		; (always)
 
 launch_xex
 	jsr disable_pmg
@@ -824,7 +919,7 @@ optkey	and #4			; 0 while OPTION is held
 done	rts
 	.endp
 
-; Row 22, the switch line: the three switches the cartridge keeps, each
+; Row 23 (SWITCH_ROW), the switch line: the three switches the cartridge keeps, each
 ; beside its key, and each one's word in inverse while it is on: BASIC
 ; (a tap of OPTION, check_option), PRINTER (key P) and REMEMBER (key R).
 ; Drawn when the menu has asked the cartridge (get_switches) and again at
@@ -833,10 +928,10 @@ done	rts
 .proc	show_switches
 	clc
 	lda sm_ptr
-	adc #<[22*40]
+	adc #<[SWITCH_ROW*40]
 	sta sw_ptr
 	lda sm_ptr+1
-	adc #>[22*40]
+	adc #>[SWITCH_ROW*40]
 	sta sw_ptr+1
 	ldy #39
 @	lda switch_text,y
@@ -1037,20 +1132,21 @@ end_of_page
 	.endp
 
 ; one line of the list: entry X on row ypos. The cartridge gives the name in
-; 31 characters at $D502 (longer names shortened in the middle, so that the
-; extension shows) and, at $D522, what goes left of it: "DIR" for a folder,
-; "D1:"-"D4:" for a disk image in the drive list, or nothing
+; 34 characters at $D502 (longer names shortened in the middle, so that the
+; extension shows) and, at $D526, what goes left of it: "DIR" for a folder,
+; "D1:"-"D4:", " 5:"-" 9:" or " 0:" for a disk image in the drive list, or
+; nothing
 .proc	output_entry
 	lda #CART_CMD_GET_DIR_ENTRY ; request from mcu (the entry number goes to $D500)
 	jsr wait_for_cart_p
 	mva ypos text_out_y
 	mva #4 text_out_x
-	mwa #$D502 text_out_ptr
+	mwa #ENTRY_NAME text_out_ptr
 	mva #NAME_WIDTH text_out_len
 	jsr output_text
 	mva #0 text_out_x
 	mva #3 text_out_len
-	mwa #$D522 text_out_ptr
+	mwa #ENTRY_TAG text_out_ptr
 	jmp output_text_inverted
 	.endp
 
@@ -1188,6 +1284,9 @@ NoKey
 	mva #$3 SizeP3
 	mva #$48 PCOLR3
 	mva #$A0 HPosP3
+
+	mva #$3 SizeM		; missile 0, quad width, in player 0's colour: the bar's
+	mva #$C0 HPosM0		; last two columns (36-37), after the players' 4-35
 	
 	mva #$1 GPRIOR
 	rts
@@ -1227,6 +1326,7 @@ NoKey
 	sta Player1Data,y
 	sta Player2Data,y
 	sta Player3Data,y
+	sta MissileData,y
 	dey
 	bpl @-
 
@@ -1238,12 +1338,14 @@ NoKey
 	bpl @-
 	tay
 	
-	lda #$FF ; draw
 	ldx #3
-@	sta Player0Data,y
+@	lda #$FF ; draw
+	sta Player0Data,y
 	sta Player1Data,y
 	sta Player2Data,y
 	sta Player3Data,y
+	lda #$03 ; (missile 0 only)
+	sta MissileData,y
 	iny
 	dex
 	bpl @-
@@ -1278,27 +1380,19 @@ NoKey
 	sta diag_banner,x	; with every command)
 	dex
 	bpl @-
+	lda #0			; bank 3 RAM has said nothing yet
+	ldx #39
+@	sta bank3_line,x
+	dex
+	bpl @-
 	mva #0 diag_on		; the menu starts quiet: row 4's left part is the name,
-	jsr show_diag		; row 6 is blank
+	sta search_results_mode	; row 5 is blank (no search yet: page 0 may be a program's after RESET)
+	jsr show_diag
 	mva #0 text_out_x
-	mva #23 text_out_y
+	mva #HELP_ROW text_out_y
 	mwa #menu_text_bottom text_out_ptr
 	mva #(.len menu_text_bottom) text_out_len
 	jsr output_text_inverted
-	rts
-	.endp
-
-.proc	output_header_text
-	mva #9 text_out_x
-	mva #DIR_START_ROW-2 text_out_y
-	lda search_results_mode
-	bne _2
-_1	mwa #directory_text text_out_ptr
-	mva #(.len directory_text) text_out_len
-	jmp out
-_2	mwa #search_results_text text_out_ptr
-	mva #(.len search_results_text) text_out_len
-out	jsr output_text_inverted
 	rts
 	.endp
 
@@ -1435,7 +1529,7 @@ endoftext
  IRQs and NMIs off) reads a pattern from $D5A0-$D5AF and from $BF00-$BF0F
  and writes each byte back ($D5B0+i, $D5C0+i), so the cartridge sees what
  the 6502 got. It stops when $D5D0 reads $A5, and the cartridge's map of the
- scan ($D560, 40 characters) is kept in scan_map, as screen codes, for row 6
+ scan ($D560, 40 characters) is kept in scan_map, as screen codes, for row 5
  (show_diag: the menu's later commands use the window). On an XL/XE it ends
  at once.
 */
@@ -1471,10 +1565,14 @@ keep	sta scan_map,y
  The timing and diagnostic lines: the cartridge's banner (the bus measurement
  or the command log: it writes the 22 characters of diag_text in this ROM;
  diag_banner is what was there when the menu started) on row 4, left of the
- credit, and the bus timing scan's map on row 6, the blank row between the
- list's header and the list (row 22 is the switch line). They are hidden
+ credit, and the bus timing scan's map on row 5, the row between the title
+ and the list (row 23 is the switch line). They are hidden
  until '?' is pressed, and '?' hides them again; hidden, row 4 has the
- fork's name and "M.Grimm 2026" (menu_text5) and row 6 is blank. The menu
+ fork's name and "M.Grimm 2026" (menu_text5) and row 5 is blank, or has
+ bank 3 RAM's line (bank3_line: what the start-up's step or K said; blank
+ on a 48K machine and an XL/XE), or for a
+ search's list it says "[Search results]" in inverse (the list has no header
+ line of its own: display_directory calls this for row 5). The menu
  starts with them hidden (display_boot_screen), after RESET too.
 */
 .proc	toggle_diag
@@ -1495,18 +1593,29 @@ keep	sta scan_map,y
 	bne shown
 	mwa #menu_text5 text_out_ptr
 	jsr output_text_internal
+	mwa #bank3_line text_out_ptr	; (blank, unless bank 3 RAM has said something)
+	lda search_results_mode
+	beq @+
 	mwa #blank_text text_out_ptr
-	jmp row6
+@	jsr row5
+	lda search_results_mode
+	beq done
+	mva #12 text_out_x	; (16 characters, in the middle)
+	mwa #search_results_text text_out_ptr
+	mva #(.len search_results_text) text_out_len
+	jmp output_text_inverted
 shown	mwa #diag_banner text_out_ptr
 	jsr output_text_internal
 	mwa #scan_map text_out_ptr
 	lda diag_on
 	cmp #2
-	bne row6
+	bne row5
 	mwa #ram_map text_out_ptr
-row6	mva #6 text_out_y
+row5	mva #0 text_out_x
+	mva #DIR_START_ROW-1 text_out_y
 	mva #40 text_out_len
 	jmp output_text_internal
+done	rts
 	.endp
 
 /*
@@ -1523,7 +1632,7 @@ row6	mva #6 text_out_y
  gets the compares passed per region (0-16) at $D510-$D512, the OS's
  RAMSIZ at $D513, the addresses per region that read as open bus (0-4) at
  $D514-$D516, and at $D517 bank 3's compares passed with RD4 held high; its line for the diagnostics ($D502, 40 characters) is
- kept in ram_map as screen codes ('?' twice shows it on row 6). On an XL/XE
+ kept in ram_map as screen codes ('?' twice shows it on row 5). On an XL/XE
  there is no probe, only the line. The patterns and their order are the
  firmware's too (bank3.h).
 */
@@ -1834,18 +1943,18 @@ Loop
 	.local blank_text
 :40	.byte 0
 	.endl
-; row 23, in inverse: the keys ('?', the diagnostics, isn't here: for developers)
+; row 22 (HELP_ROW), in inverse: the keys ('?', the diagnostics, isn't here: for developers)
 	.local menu_text_bottom
-	.byte 'Ret=Run </>=Drive B=Back X=Boot Esc=Find'
+	.byte 'Ret=Run < >=Drive B=Back X=Boot Esc=Find'
+	.if .len menu_text_bottom <> 40
+	.error "the help line is 40 characters"
+	.endif
 	.endl
 	.local starting_text
 	.byte 'Starting '
 	.endl
-	.local directory_text
-	.byte '[Directory contents]'
-	.endl
-	.local search_results_text
-	.byte '[  Search results  ]'
+	.local search_results_text	; row 5, for a search's list (show_diag)
+	.byte '[Search results]'
 	.endl
 	
 	.local error_text1

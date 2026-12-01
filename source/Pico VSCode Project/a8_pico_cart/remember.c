@@ -16,7 +16,8 @@ enum {
 	R_DRIVE_COUNT = 14,
 	R_ITEM = 16,
 	R_DRIVES = R_ITEM + REMEMBER_PATH_MAX,
-	R_CRC = R_DRIVES + DRIVE_LIST_MAX * DRIVE_PATH_MAX
+	R_CRC = R_DRIVES + DRIVE_LIST_MAX * DRIVE_PATH_MAX,
+	R_V1_CRC = R_DRIVES + REMEMBER_V1_DRIVES * DRIVE_PATH_MAX	// version 1: 4 paths
 };
 #define FLAG_REMEMBER	1
 #define FLAG_BASIC		2
@@ -26,6 +27,7 @@ enum {
 #define FLAG_BANK3_OFF	16	// bank 3 RAM switched off with key K (0 in older records: the default, on)
 
 _Static_assert(R_CRC + 4 == REMEMBER_RECORD_SIZE, "the record's size");
+_Static_assert(R_V1_CRC + 4 == REMEMBER_V1_RECORD_SIZE && REMEMBER_V1_DRIVES <= DRIVE_LIST_MAX, "version 1's size");
 _Static_assert(REMEMBER_PROGRAM_SIZE >= REMEMBER_RECORD_SIZE && REMEMBER_PROGRAM_SIZE % 256 == 0 &&
 	REMEMBER_PROGRAM_SIZE <= REMEMBER_SECTOR_SIZE, "whole flash pages, in one sector");
 
@@ -38,11 +40,15 @@ static uint32_t get32(const uint8_t *p) { return get16(p) | get16(p + 2) << 16; 
 
 uint32_t remember_crc32(const uint8_t *data, size_t n)
 {
+	// four bits at a time: a record is 2.8K now, and a store sums five
+	static const uint32_t nibble[16] = {
+		0x00000000u, 0x1DB71064u, 0x3B6E20C8u, 0x26D930ACu, 0x76DC4190u, 0x6B6B51F4u, 0x4DB26158u, 0x5005713Cu,
+		0xEDB88320u, 0xF00F9344u, 0xD6D6A3E8u, 0xCB61B38Cu, 0x9B64C2B0u, 0x86D3D2D4u, 0xA00AE278u, 0xBDBDF21Cu };
 	uint32_t crc = 0xFFFFFFFFu;
 	while (n--) {
 		crc ^= *data++;
-		for (int i = 0; i < 8; i++)
-			crc = crc >> 1 ^ (crc & 1 ? 0xEDB88320u : 0);
+		crc = crc >> 4 ^ nibble[crc & 15];
+		crc = crc >> 4 ^ nibble[crc & 15];
 	}
 	return ~crc;
 }
@@ -53,22 +59,26 @@ static bool path_ok(const char *path)
 	return memchr(path, 0, REMEMBER_PATH_MAX) != NULL;
 }
 
-bool remember_encode(const remember_state_t *state, uint32_t seq, uint8_t *out)
+// The record in a version's layout (1: only to compare with one that's
+// there; false if the list has more disks than it holds)
+static bool encode(const remember_state_t *state, uint32_t seq, uint8_t *out, int version)
 {
 	bool on = state->remember;
+	int max_drives = version == 1 ? REMEMBER_V1_DRIVES : DRIVE_LIST_MAX;
+	size_t crc_at = version == 1 ? R_V1_CRC : R_CRC;
 	if (on) {
-		if (state->kind > REMEMBER_DISKS || state->drives.count < 0 || state->drives.count > DRIVE_LIST_MAX ||
+		if (state->kind > REMEMBER_DISKS || state->drives.count < 0 || state->drives.count > max_drives ||
 				!path_ok(state->item))
 			return false;
 		for (int i = 0; i < state->drives.count; i++)
 			if (!path_ok(state->drives.path[i]))
 				return false;
 	}
-	memset(out, 0, REMEMBER_RECORD_SIZE);
-	memset(out + REMEMBER_RECORD_SIZE, 0xFF, REMEMBER_PROGRAM_SIZE - REMEMBER_RECORD_SIZE);
+	memset(out, 0, crc_at + 4);
+	memset(out + crc_at + 4, 0xFF, REMEMBER_PROGRAM_SIZE - (crc_at + 4));
 	memcpy(out + R_MAGIC, magic, sizeof(magic));
-	put16(out + R_VERSION, REMEMBER_VERSION);
-	put16(out + R_LENGTH, REMEMBER_RECORD_SIZE);
+	put16(out + R_VERSION, (uint32_t)version);
+	put16(out + R_LENGTH, crc_at + 4);
 	put32(out + R_SEQ, seq);
 	if (on) {	// (off: nothing else is kept)
 		out[R_FLAGS] = FLAG_REMEMBER | (state->basic ? FLAG_BASIC : 0) | (state->printer ? 0 : FLAG_NO_PRINTER)
@@ -79,19 +89,29 @@ bool remember_encode(const remember_state_t *state, uint32_t seq, uint8_t *out)
 		for (int i = 0; i < state->drives.count; i++)
 			strcpy((char *)out + R_DRIVES + i * DRIVE_PATH_MAX, state->drives.path[i]);
 	}
-	put32(out + R_CRC, remember_crc32(out, R_CRC));
+	put32(out + crc_at, remember_crc32(out, crc_at));
 	return true;
 }
 
-// a whole record of this version, with the right CRC and contents we know
+bool remember_encode(const remember_state_t *state, uint32_t seq, uint8_t *out)
+{
+	return encode(state, seq, out, REMEMBER_VERSION);
+}
+
+// a whole record of this version or of version 1, with the right CRC and
+// contents we know
 static bool record_ok(const uint8_t *s)
 {
-	if (memcmp(s + R_MAGIC, magic, sizeof(magic)) != 0 ||
-			get16(s + R_VERSION) != REMEMBER_VERSION ||
-			get16(s + R_LENGTH) != REMEMBER_RECORD_SIZE ||
-			get32(s + R_CRC) != remember_crc32(s, R_CRC))
+	if (memcmp(s + R_MAGIC, magic, sizeof(magic)) != 0)
 		return false;
-	if (s[R_KIND] > REMEMBER_DISKS || s[R_DRIVE_COUNT] > DRIVE_LIST_MAX || !path_ok((const char *)s + R_ITEM))
+	uint32_t version = get16(s + R_VERSION);
+	if (version != REMEMBER_VERSION && version != 1)
+		return false;
+	int max_drives = version == 1 ? REMEMBER_V1_DRIVES : DRIVE_LIST_MAX;
+	size_t crc_at = version == 1 ? R_V1_CRC : R_CRC;
+	if (get16(s + R_LENGTH) != crc_at + 4 || get32(s + crc_at) != remember_crc32(s, crc_at))
+		return false;
+	if (s[R_KIND] > REMEMBER_DISKS || s[R_DRIVE_COUNT] > max_drives || !path_ok((const char *)s + R_ITEM))
 		return false;
 	for (int i = 0; i < s[R_DRIVE_COUNT]; i++)
 		if (!path_ok((const char *)s + R_DRIVES + i * DRIVE_PATH_MAX))
@@ -171,8 +191,6 @@ int remember_plan(const uint8_t *s0, const uint8_t *s1, const remember_state_t *
 {
 	uint32_t seq;
 	int newest = newest_sector(s0, s1, &seq);
-	// the record it would be with the number of the one that's there: the
-	// same bytes, then, if it's the same state
 	if (!remember_encode(want, seq, out))
 		return -1;
 	if (newest < 0) {
@@ -181,7 +199,11 @@ int remember_plan(const uint8_t *s0, const uint8_t *s1, const remember_state_t *
 		remember_encode(want, 1, out);
 		return 0;
 	}
-	if (memcmp(out, newest ? s1 : s0, REMEMBER_RECORD_SIZE) == 0)
+	// the record it would be with the number, and in the version, of the one
+	// that's there: the same bytes, then, if it's the same state
+	const uint8_t *there = newest ? s1 : s0;
+	int version = (int)get16(there + R_VERSION);
+	if (encode(want, seq, out, version) && memcmp(out, there, get16(there + R_LENGTH)) == 0)
 		return -1;
 	remember_encode(want, seq + 1, out);
 	return 1 - newest;

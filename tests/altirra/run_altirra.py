@@ -70,11 +70,11 @@ def banner_offset(rom):
 
 
 # the menu's fixed rows: row 0 is the logo's first line (nothing else is
-# there), row 22 the switch line, row 23 the help line (inverse)
+# there), row 22 the help line (inverse), row 23 the switch line
 TOP_LINE = '   _   ___ ___ _       ___          _   '
 SWITCH_LINE = ' Option=BASIC   P=PRINTER   R=REMEMBER  '
-HELP_LINE = 'Ret=Run </>=Drive B=Back X=Boot Esc=Find'
-SWITCH_ROW, HELP_ROW = 22, 23
+HELP_LINE = 'Ret=Run < >=Drive B=Back X=Boot Esc=Find'
+SWITCH_ROW, HELP_ROW = 23, 22
 
 
 # the RAM probe's line per verdict (bank3.h: bank3_verdict_t, bank3_text), as
@@ -104,7 +104,7 @@ def screen_codes(text, inverse=False):
 
 
 def switch_line(basic, printer, remember):
-    """The screen's row 22: the three switches beside their keys, each
+    """The screen's row 23: the three switches beside their keys, each
     one's word in inverse while it's on (BASIC columns 8-12, PRINTER 18-24,
     REMEMBER 30-37)."""
     row = bytearray(screen_codes(SWITCH_LINE))
@@ -127,17 +127,17 @@ def switch_names(row):
 
 def fixed_rows(screen, basic, printer, remember):
     """Problems with a saved screen's rows 0, 22 and 23: the plain logo
-    line, the switch line with these switches on, the help line."""
+    line, the help line, the switch line with these switches on."""
     p = []
     if screen[0:40] != screen_codes(TOP_LINE):
         p.append('row 0: %s, want the logo\'s first line and nothing else' % screen[0:40].hex(' '))
     row = screen[SWITCH_ROW * 40:SWITCH_ROW * 40 + 40]
     if row != switch_line(basic, printer, remember):
-        p.append('row 22, the switch line: "%s", want "%s" (capitals: in inverse, on)'
-                 % (switch_names(row), switch_names(switch_line(basic, printer, remember))))
+        p.append('row %d, the switch line: "%s", want "%s" (capitals: in inverse, on)'
+                 % (SWITCH_ROW, switch_names(row), switch_names(switch_line(basic, printer, remember))))
     row = screen[HELP_ROW * 40:HELP_ROW * 40 + 40]
     if row != screen_codes(HELP_LINE, True):
-        p.append('row 23, the help line: %s, want "%s" in inverse' % (row.hex(' '), HELP_LINE))
+        p.append('row %d, the help line: %s, want "%s" in inverse' % (HELP_ROW, row.hex(' '), HELP_LINE))
     return p
 
 
@@ -170,7 +170,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
                 wprot=False, wprot2=False, banner_at=-1,
                 remember=False, pending=0, pdrives=0, xexsize=256,
                 cart=False, xex=False, sled=True, ras=True, hold_ms=250, boot_ms=20, printer=True, big=0,
-                bank3_off=False, bank3_bad=False):
+                bank3_off=False, bank3_bad=False, nfiles=None, multi=0):
     """want: the BASIC switch is on at the start (the menu's OPTION toggle).
     printer: the printer switch is on at the start (key P; off, P: isn't the
     cartridge's).
@@ -196,7 +196,10 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
     400/800: ras), False: the firmware before it (RD5 high while it boots,
     then the menu). big: the menu's file is a cartridge over 128K: 1 it
     loads (on an XL/XE; a 400/800 gets the XL/XE-only refusal), 2 its
-    preflight fails. See a8pc400.atdevice.in."""
+    preflight fails. nfiles: the menu's directory has that many entries (the
+    images, then FILE02.ATR, ...; default: the images only). multi: a
+    drive list of that many of mkdisktest.py's test disks (2-10), the image
+    being one of them. See a8pc400.atdevice.in."""
     cycles = lambda ms: int(ms * (1773447 if pal else 1789772) / 1000)
     ndrives = 2 if disk2 else 1
     disksize2, secsize2, nsec2 = disk2 or (128, 128, 1)	# (a placeholder the model never serves)
@@ -204,7 +207,8 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
     subs = {'DISKSIZE': disksize, 'SECSIZE': secsize, 'NSEC': nsec, 'BUSY': busy, 'WBUSY': wbusy,
             'STAT0': status0(nsec, secsize), 'MENU': int(menu), 'BASIC': int(basic), 'WANT': int(want),
             'CORRUPT': int(corrupt), 'WCORRUPT': int(wcorrupt), 'CSEC': int(csec),
-            'NDRIVES': ndrives, 'SELSTART': int(not swap_at_start), 'GAP': int(1.5 * (1773447 if pal else 1789772)), 'DISKSIZE2': disksize2, 'SECSIZE2': secsize2, 'NSEC2': nsec2,
+            'NDRIVES': ndrives, 'NFILES': max(int(nfiles or 0), ndrives),
+            'MULTI': int(multi), 'MULTIDRIVES': min(int(multi), 4), 'SELSTART': int(not swap_at_start), 'GAP': int(1.5 * (1773447 if pal else 1789772)), 'DISKSIZE2': disksize2, 'SECSIZE2': secsize2, 'NSEC2': nsec2,
             'STAT02': status0(nsec2, secsize2), 'WPROT': int(wprot), 'WPROT2': int(wprot2), 'BANNERAT': int(banner_at),
             'SCANMAP': ', '.join('$%02X' % c for c in SCAN_MAP.encode('ascii')),
             'B3AUTO': int(BANK3_AUTO), 'B3CARTS': int(BANK3_CARTS),
@@ -249,8 +253,10 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         hardware='800', basic=False, done_cond=None, basic_rom=None, corrupt=0, wcorrupt=0, csec=0,
         atr2=None, swap_at_start=False, basic_want=False, remember=False, pending=0, pdrives=0,
         game_rom=None, xex=None, cart_runs=False, xex_in_menu=False, sled=True, big=0, big_rom=None,
-        hold_ms=250, boot_ms=20, printer_on=True, bank3_off=False, bank3_bad=False):
+        hold_ms=250, boot_ms=20, printer_on=True, bank3_off=False, bank3_bad=False, nfiles=None, multi=0):
     """printer_on: the cart's printer switch at the start (see make_device).
+    nfiles: the menu's directory has that many entries; multi: a drive list
+    of that many quick test disks (see make_device).
     atr2: a second image, D2: (two drives; without it the model has one and
     D2: goes to the real SIO bus). swap_at_start: see make_device. basic_want:
     the cart's BASIC switch is on at the start (basic: Altirra's own BASIC
@@ -309,7 +315,8 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
                 wprot2=bool(atr2) and write_protected(atr2), banner_at=banner_offset(rom),
                 remember=remember, pending=pending, pdrives=pdrives, xexsize=len(xexdata),
                 cart=cart_runs, xex=xex_in_menu, sled=sled, ras=ostype != 'xl',
-                hold_ms=hold_ms, boot_ms=boot_ms, printer=printer_on, big=big, bank3_off=bank3_off, bank3_bad=bank3_bad)
+                hold_ms=hold_ms, boot_ms=boot_ms, printer=printer_on, big=big, bank3_off=bank3_off, bank3_bad=bank3_bad,
+                nfiles=nfiles, multi=multi)
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA

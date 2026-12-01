@@ -14,8 +14,8 @@
  *
  *   offset  bytes
  *        0      4  "A8RM"
- *        4      2  version (1)
- *        6      2  length (1300)
+ *        4      2  version (2)
+ *        6      2  length (2836)
  *        8      4  sequence number: the higher valid one is the state
  *       12      1  flags: bit 0 Remember is on, bit 1 BASIC is on, bit 2 the
  *                  cart's printer is OFF (the one switch whose bit means
@@ -28,12 +28,18 @@
  *                  where the menu's start-up can switch it on: atari_cart.c,
  *                  BANK3_AUTO)
  *       13      1  kind: what was last started (REMEMBER_*)
- *       14      1  drives in the drive list, 0-4
+ *       14      1  disks in the drive list, 0-10
  *       15      1  0
  *       16    256  the item's path (CAR/ROM, XEX, or the disk image RETURN
  *                  was pressed on), NUL-padded
- *      272 4 x 256  the drive list's paths, D1: first, NUL-padded
- *     1296      4  CRC-32 of the 1296 bytes before it
+ *      272 10 x 256  the drive list's paths, D1: first, NUL-padded
+ *     2832      4  CRC-32 of the 2832 bytes before it
+ *
+ * Version 1 (firmware before the ten-disk list) is the same with 4 paths:
+ * length 1300, the CRC at 1296. It still reads, as the list of up to four
+ * disks it is; nothing writes it any more. (Ten paths of DRIVE_PATH_MAX
+ * don't fit in 1300 bytes, and a sector has room: one record is still one
+ * sector, written whole.)
  *
  * all little-endian. A new state goes to the sector that doesn't hold the
  * newest valid record (erase, program, read back), with the next sequence
@@ -66,9 +72,11 @@
 #define REMEMBER_FLASH_OFFSET	0x0FE000	// the first of the two sectors, from the start of the flash
 #define REMEMBER_SECTOR_SIZE	4096
 #define REMEMBER_SECTORS		2
-#define REMEMBER_RECORD_SIZE	1300
-#define REMEMBER_PROGRAM_SIZE	1536	// the record in whole 256-byte flash pages, $FF after it
-#define REMEMBER_VERSION		1
+#define REMEMBER_RECORD_SIZE	2836
+#define REMEMBER_PROGRAM_SIZE	3072	// the record in whole 256-byte flash pages, $FF after it
+#define REMEMBER_VERSION		2
+#define REMEMBER_V1_RECORD_SIZE	1300	// version 1: 4 paths in the drive list
+#define REMEMBER_V1_DRIVES		4
 #define REMEMBER_PATH_MAX		DRIVE_PATH_MAX
 
 // what was last started
@@ -102,7 +110,7 @@ bool remember_encode(const remember_state_t *state, uint32_t seq, uint8_t *out);
 
 // The state in a sector (its first REMEMBER_RECORD_SIZE bytes are read).
 // False, and state untouched, unless it holds a whole record of this
-// version with the right CRC.
+// version, or of version 1, with the right CRC.
 bool remember_decode(const uint8_t *sector, remember_state_t *state, uint32_t *seq);
 
 // The newer of the two sectors' valid records: returns its sector (0 or 1)
@@ -121,8 +129,9 @@ bool remember_start(const uint8_t *s0, const uint8_t *s1, bool button, remember_
 
 // What to write so that want is the remembered state: returns the sector
 // to erase and program (0 or 1) with its record in out (as remember_encode),
-// or -1 if nothing is to be written: want is the state already there, or
-// can't be a record.
+// or -1 if nothing is to be written: want is the state already there (in a
+// version 1 record too: that stays until the state changes), or can't be a
+// record.
 int remember_plan(const uint8_t *s0, const uint8_t *s1, const remember_state_t *want, uint8_t *out);
 
 // Striking the records out (the cart's button, with Remember on in flash):

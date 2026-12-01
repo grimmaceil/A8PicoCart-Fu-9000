@@ -441,7 +441,7 @@ if (dirOpt && !engine) {
 /*
  drivetest — with fs= (run_tests.sh's image: LONG_NAME and SHORT.ATR are its
  entries 3 and 4), the menu's commands for names and drives against the real
- file system: GET_DIR_ENTRY's short name and margin ($D522), GET_LONG_NAME
+ file system: GET_DIR_ENTRY's short name and margin ($D526), GET_LONG_NAME
  ($06), ADD_DRIVE ($07), REMOVE_DRIVE ($08), and MOUNT_ATR_400 ($24) with the
  drive list and without (num_drives and mountedATRs' paths, in the
  firmware's RAM). Then the BASIC switch (BASIC, $09: $D500 = 1 switches it
@@ -456,6 +456,26 @@ if (dirOpt && !engine) {
  them), and nothing serves the bus after ACTIVATE.
 */
 const LONG_NAME = 'Long name test disk - a name over 31 characters - Disk 1.atr';
+const LONG_LISTED = 'Long name test disk - a na~k 1.atr';	// as the list has it: 34 characters (menu_short_name)
+const MARGIN = 0x26;	// GET_DIR_ENTRY: the 3 characters left of the name (MENU_MARGIN_OFFSET)
+// MOUNT_ATR_400's work, in the firmware's RAM: num_drives, and each
+// mountedATRs entry's file (its first field: a pointer to the path, which is
+// the drive list's or OPEN_ITEM's). The map's line before the symbol has the
+// array's size: ten disks
+const mountedProblem = (paths) => {
+	const n = readRam32(symbolAt('num_drives'));
+	if (n !== paths.length) return `num_drives ${n}, want ${paths.length}`;
+	const size = parseInt(readFileSync(mapPath, 'utf8').match(/0x[0-9a-f]+\s+0x([0-9a-f]+)\s+\S.*\r?\n\s+0x[0-9a-f]+\s+mountedATRs\s*$/m)[1], 16) / 10;
+	if (!Number.isInteger(size) || size < 500) return `mountedATRs: ${size} bytes a disk?`;
+	for (let i = 0; i < paths.length; i++) {
+		const ptr = readRam32(symbolAt('mountedATRs') + i * size);
+		if (ptr < 0x20000000 || ptr >= 0x20042000) return `disk ${i + 1}: its path is at $${ptr.toString(16)}, not in RAM`;
+		let p = '';
+		for (let k = ptr - 0x20000000; mcu.sram[k]; k++) p += String.fromCharCode(mcu.sram[k]);
+		if (p !== paths[i]) return `disk ${i + 1} is "${p}", want "${paths[i]}"`;
+	}
+	return null;
+};
 let sioFifoReads = 0;	// (activate=: see there)
 if (opts.includes('drivetest') && !engine) {
 	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
@@ -465,26 +485,14 @@ if (opts.includes('drivetest') && !engine) {
 		cmdN(0x02, n);
 		rd(0x01, 0, `${what}: a file`);
 		text(0x02, name + '\0', `${what}: name`);
-		text(0x22, margin + '\0', `${what}: margin`);
+		text(MARGIN, margin + '\0', `${what}: margin`);
 	};
 	const drive = (cmd, n, changed, count, what) => {
 		cmdN(cmd, n);
 		rd(0x01, changed, `${what}: list changed`);
 		rd(0x02, count, `${what}: drives`);
 	};
-	const mounted = (paths) => add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
-		const n = readRam32(symbolAt('num_drives'));
-		if (n !== paths.length) return `num_drives ${n}, want ${paths.length}`;
-		// (the map's line before the symbol has the array's size: four drives)
-		const size = parseInt(readFileSync(mapPath, 'utf8').match(/0x[0-9a-f]+\s+0x([0-9a-f]+)\s+\S.*\r?\n\s+0x[0-9a-f]+\s+mountedATRs\s*$/m)[1], 16) / 4;
-		const at = symbolAt('mountedATRs') - 0x20000000;
-		for (let i = 0; i < paths.length; i++) {
-			let p = '';
-			for (let k = at + i * size; mcu.sram[k]; k++) p += String.fromCharCode(mcu.sram[k]);
-			if (p !== paths[i]) return `D${i + 1}: is "${p}", want "${paths[i]}"`;
-		}
-		return null;
-	} });
+	const mounted = (paths) => add({ addr: 0x0600, region: 'ram', rw: 1, action: () => mountedProblem(paths) });
 	const mount = (n, paths, what) => {
 		cmdN(0x00, n, 4000);
 		rd(0x01, 3, `${what}: OPEN_ITEM says a disk image`);
@@ -496,8 +504,8 @@ if (opts.includes('drivetest') && !engine) {
 	command(0x01);
 	rd(0x01, 0, 'READ_CUR_DIR status');
 	rd(0x02, 5, 'READ_CUR_DIR entries');
-	// names: 31 characters with the extension; the whole name on request
-	entry(3, 'Long name test disk - a~k 1.atr', '', 'entry 3');
+	// names: 34 characters with the extension; the whole name on request
+	entry(3, LONG_LISTED, '', 'entry 3');
 	entry(4, 'SHORT.ATR', '', 'entry 4');
 	cmdN(0x06, 3, 40000);
 	rd(0x01, LONG_NAME.length, 'GET_LONG_NAME 3: length');
@@ -510,7 +518,7 @@ if (opts.includes('drivetest') && !engine) {
 	drive(0x07, 0, 0, 1, 'ADD_DRIVE 0 (a CAR)');
 	drive(0x07, 200, 0, 1, 'ADD_DRIVE 200 (no such entry)');
 	drive(0x07, 4, 1, 2, 'ADD_DRIVE 4');
-	entry(3, 'Long name test disk - a~k 1.atr', 'D1:', 'entry 3 in the list');
+	entry(3, LONG_LISTED, 'D1:', 'entry 3 in the list');
 	entry(4, 'SHORT.ATR', 'D2:', 'entry 4 in the list');
 	entry(0, 'ALPHA.CAR', '', 'entry 0');
 	// ... kept when the directory is read again
@@ -524,7 +532,7 @@ if (opts.includes('drivetest') && !engine) {
 	mount(4, ['/LONGNA~1.ATR'], 'one drive, another highlighted');
 	drive(0x08, 0, 1, 0, 'REMOVE_DRIVE');
 	drive(0x08, 0, 0, 0, 'REMOVE_DRIVE, empty list');
-	entry(3, 'Long name test disk - a~k 1.atr', '', 'entry 3 removed');
+	entry(3, LONG_LISTED, '', 'entry 3 removed');
 	// ... and with an empty list, that image as D1:
 	mount(4, ['/SHORT.ATR'], 'empty list');
 	// the BASIC switch: off at power-on, kept by the cart
@@ -648,31 +656,36 @@ if (opts.includes('drivetest') && !engine) {
  the image, as a program without an erase would.
 */
 const rOpt = opts.find((x) => x.startsWith('rtest='));
-const rWrites = [];	// [sector, the 1536 bytes]
+const rWrites = [];	// [sector, the 3072 bytes]
 const rStrikes = [];	// the sectors struck out, in order
 let rCalls = 0, rFailFirst = false;
-const R_BASE = 0xfe000, R_SECTOR = 4096, R_SIZE = 1300, R_PROGRAM = 1536;
+const R_BASE = 0xfe000, R_SECTOR = 4096, R_SIZE = 2836, R_PROGRAM = 3072;
+const R_V1_SIZE = 1300;	// version 1, from before the ten-disk list: 4 paths
+const rOld = opts.includes('v1');	// the records placed in flash are version 1
 const crc32 = (bytes) => {
 	let c = 0xffffffff;
 	for (const b of bytes) { c ^= b; for (let i = 0; i < 8; i++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); }
 	return ~c >>> 0;
 };
-// the record, as remember.h has it
-const rRecord = ({ on = true, basic = false, printer = true, bank3Off = false, bank3Old = false, kind = 0, item = '', drives = [] }, seq) => {
-	const r = new Uint8Array(R_PROGRAM).fill(0xff);
-	r.fill(0, 0, R_SIZE);
+// the record, as remember.h has it (version 2; or 1)
+const rRecord = ({ on = true, basic = false, printer = true, bank3Off = false, bank3Old = false, kind = 0, item = '', drives = [] }, seq, version = 2) => {
+	const r = new Uint8Array(R_PROGRAM).fill(0xff), size = version === 1 ? R_V1_SIZE : R_SIZE;
+	if (drives.length > (version === 1 ? 4 : 10)) throw new Error('too many drives for a version ' + version + ' record');
+	r.fill(0, 0, size);
 	const v = new DataView(r.buffer);
 	r.set([...'A8RM'].map((c) => c.charCodeAt(0)), 0);
-	v.setUint16(4, 1, true); v.setUint16(6, R_SIZE, true); v.setUint32(8, seq, true);
+	v.setUint16(4, version, true); v.setUint16(6, size, true); v.setUint32(8, seq, true);
 	r[12] = (on ? 1 : 0) | (basic ? 2 : 0) | (printer ? 0 : 4) | (bank3Old ? 8 : 0) | (bank3Off ? 16 : 0); r[13] = kind; r[14] = drives.length;	// (bit 2: the printer is OFF; bit 3 bank 3 on in the bank3 builds up to 1c9f8aa, ignored now; bit 4 bank 3 switched off with K)
 	r.set([...item].map((c) => c.charCodeAt(0)), 16);
 	drives.forEach((d, i) => r.set([...d].map((c) => c.charCodeAt(0)), 272 + 256 * i));
-	v.setUint32(1296, crc32(r.subarray(0, 1296)), true);
+	v.setUint32(size - 4, crc32(r.subarray(0, size - 4)), true);
 	return r;
 };
 const rParse = (r) => {
 	const v = new DataView(r.buffer, r.byteOffset), str = (at) => { let t = ''; for (let k = at; r[k]; k++) t += String.fromCharCode(r[k]); return t; };
-	if (String.fromCharCode(...r.subarray(0, 4)) !== 'A8RM' || v.getUint32(1296, true) !== crc32(r.subarray(0, 1296))) return null;
+	const version = v.getUint16(4, true), size = version === 1 ? R_V1_SIZE : R_SIZE;
+	if (String.fromCharCode(...r.subarray(0, 4)) !== 'A8RM' || (version !== 1 && version !== 2) || v.getUint16(6, true) !== size
+		|| v.getUint32(size - 4, true) !== crc32(r.subarray(0, size - 4))) return null;
 	return { seq: v.getUint32(8, true), on: !!(r[12] & 1), basic: !!(r[12] & 2), printer: !(r[12] & 4), bank3Off: !!(r[12] & 16), kind: r[13], item: str(16), drives: Array.from({ length: r[14] }, (_, i) => str(272 + 256 * i)) };
 };
 const K_NOTHING = 0, K_NO_CART = 1, K_CART = 2, K_XEX = 3, K_DISKS = 4;
@@ -684,7 +697,7 @@ const b3remOpt = opts.find((x) => x.startsWith('b3rem='));
 if (b3remOpt && !engine) mcu.flash.set(rRecord({ on: true, bank3Off: b3remOpt === 'b3rem=off', bank3Old: b3remOpt === 'b3rem=old', kind: K_XEX, item: '/GAMMA.XEX' }, 1), R_BASE);
 if (rOpt && !engine) {
 	const name = rOpt.slice(6);
-	const place = (n, state, seq, cut = R_PROGRAM) => mcu.flash.set(rRecord(state, seq).subarray(0, cut), R_BASE + n * R_SECTOR);
+	const place = (n, state, seq, cut = R_PROGRAM) => mcu.flash.set(rRecord(state, seq, rOld ? 1 : 2).subarray(0, cut), R_BASE + n * R_SECTOR);
 	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
 	const text = (a, str, what) => [...str].forEach((ch, i) => rd(a + i, ch.charCodeAt(0), `${what}[${i}]`));
 	const cmdN = (cmd, n, polls = 4000) => { add({ addr: 0xd500, region: 'cctl', rw: 0, data: n }); command(cmd, polls); };
@@ -704,20 +717,10 @@ if (rOpt && !engine) {
 	const entry = (n, shown, margin, what) => {
 		cmdN(0x02, n);
 		text(0x02, shown + '\0', `${what}: name`);
-		text(0x22, margin + '\0', `${what}: margin`);
+		text(MARGIN, margin + '\0', `${what}: margin`);
 	};
 	const readDir = (count, what) => { command(0x01); rd(0x01, 0, `${what}: READ_CUR_DIR status`); rd(0x02, count, `${what}: entries`); };
-	const mounted = (paths) => act(() => {
-		const n = readRam32(symbolAt('num_drives'));
-		if (n !== paths.length) return `num_drives ${n}, want ${paths.length}`;
-		const size = parseInt(readFileSync(mapPath, 'utf8').match(/0x[0-9a-f]+\s+0x([0-9a-f]+)\s+\S.*\r?\n\s+0x[0-9a-f]+\s+mountedATRs\s*$/m)[1], 16) / 4;
-		for (let i = 0; i < paths.length; i++) {
-			let p = '';
-			for (let k = sramAt('mountedATRs') + i * size; mcu.sram[k]; k++) p += String.fromCharCode(mcu.sram[k]);
-			if (p !== paths[i]) return `D${i + 1}: is "${p}", want "${paths[i]}"`;
-		}
-		return null;
-	});
+	const mounted = (paths) => act(() => mountedProblem(paths));
 	// the writes so far: their number, and the last one's sector and state
 	const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 	const writes = (count, sector, state, what) => act(() => {
@@ -727,6 +730,7 @@ if (rOpt && !engine) {
 		if (n !== sector) return `${what}: sector ${n} written, want ${sector}`;
 		const want = { seq: count, on: true, basic: false, printer: true, bank3Off: false, kind: K_NOTHING, item: '', drives: [], ...state };
 		if (!got || !same(got, want)) return `${what}: wrote ${JSON.stringify(got)}, want ${JSON.stringify(want)}`;
+		if (bytes[4] !== 2 || (bytes[6] | bytes[7] << 8) !== R_SIZE) return `${what}: wrote a version ${bytes[4]} record of ${bytes[6] | bytes[7] << 8} bytes, want version 2, ${R_SIZE}`;
 		for (let k = R_SIZE; k < R_PROGRAM; k++) if (bytes[k] !== 0xff) return `${what}: byte ${k} after the record isn't $FF`;
 		// ... and that is what the firmware now finds in flash
 		const f = rParse(mcu.flash.subarray(R_BASE + n * R_SECTOR, R_BASE + n * R_SECTOR + R_PROGRAM));
@@ -742,7 +746,10 @@ if (rOpt && !engine) {
 		return null;
 	});
 	const activate = () => { add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff }); for (let i = 0; i < 64; i++) add(idle(i)); };
-	const LONG_SHORT = 'Long name test disk - a~k 1.atr', LONG_PATH = '/LONGNA~1.ATR';
+	// (after "Starting " the name has 31 characters; in the list 34)
+	const LONG_TITLE = 'Long name test disk - a~k 1.atr', LONG_SHORT = LONG_LISTED, LONG_PATH = '/LONGNA~1.ATR';
+	const TEN = Array.from({ length: 10 }, (_, i) => `/DISK${String(i + 1).padStart(2, '0')}.ATR`);
+	const TAGS = ['D1:', 'D2:', 'D3:', 'D4:', ' 5:', ' 6:', ' 7:', ' 8:', ' 9:', ' 0:'];
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 	if (name === 'cart') {
 		place(0, { kind: K_CART, item: '/ALPHA.CAR' }, 5);
@@ -766,7 +773,7 @@ if (rOpt && !engine) {
 		[300 & 0xff, 300 >> 8, 0, 0, ...[...'XEX\nXEX\n'].map((c) => c.charCodeAt(0))].forEach((b, i) => rd(i, b, `XEX loader byte ${i}`));
 	} else if (name === 'disks') {
 		place(0, { kind: K_DISKS, item: '/SHORT.ATR', drives: [LONG_PATH, '/SHORT.ATR'] }, 3);
-		remember(0, 5, LONG_SHORT, 'asked after a power-on');	// D1:'s name, as the list shows it
+		remember(0, 5, LONG_TITLE, 'asked after a power-on');	// D1:'s name, shortened to the row's rest
 		resume(3, 'the drive list');
 		command(0x24, 40000);
 		rd(0x01, 0, 'MOUNT_ATR_400 status');
@@ -775,6 +782,58 @@ if (rOpt && !engine) {
 		readDir(5, 'after the mount');
 		entry(3, LONG_SHORT, 'D1:', 'entry 3');
 		entry(4, 'SHORT.ATR', 'D2:', 'entry 4');
+	} else if (name === 'ten') {
+		// (fs=flashfs-m.img: DISK01.ATR to DISK11.ATR) the whole list, ten
+		// disks, back after a power-on and mounted: ten files open
+		place(0, { kind: K_DISKS, item: TEN[6], drives: TEN }, 3);
+		remember(0, 5, 'DISK01.ATR', 'asked after a power-on');
+		resume(3, 'the drive list');
+		command(0x24, 40000);
+		rd(0x01, 0, 'MOUNT_ATR_400 status');
+		mounted(TEN);
+		noWrites('the drive list started again');
+		readDir(11, 'after the mount');
+		TAGS.forEach((tag, i) => entry(i, TEN[i].slice(1), tag, `entry ${i}`));
+		entry(10, 'DISK11.ATR', '', 'entry 10: not in the list');
+	} else if (name === 'tenwrite') {
+		// (fs=flashfs-m.img, flash erased) Remember on, then '>' ten times:
+		// each disk is written with the list so far, an eleventh isn't taken
+		const add1 = (n, changed, count, what) => { cmdN(0x07, n, 40000); rd(0x01, changed, `${what}: list changed`); rd(0x02, count, `${what}: disks`); };
+		remember(1, 1, '', 'R: on');
+		writes(1, 0, {}, 'R: on');
+		readDir(11, 'the root');
+		for (let i = 0; i < 10; i++) {
+			add1(i, 1, i + 1, `ADD_DRIVE ${i}`);
+			if (i === 4 || i === 9) writes(i + 2, (i + 1) % 2, { drives: TEN.slice(0, i + 1) }, `disk ${i + 1} added`);
+		}
+		add1(10, 0, 10, 'ADD_DRIVE for an eleventh');
+		writes(11, 0, { drives: TEN }, 'no eleventh disk');
+		TAGS.forEach((tag, i) => entry(i, TEN[i].slice(1), tag, `entry ${i}`));
+		entry(10, 'DISK11.ATR', '', 'entry 10: not in the list');
+		// RETURN on any of them mounts all ten
+		cmdN(0x00, 10, 4000); rd(0x01, 3, 'OPEN_ITEM says a disk image');
+		command(0x24, 40000); rd(0x01, 0, 'MOUNT_ATR_400 status');
+		mounted(TEN);
+		writes(12, 1, { kind: K_DISKS, item: '/DISK11.ATR', drives: TEN }, 'the list started');
+		// '<': the last one goes, and its tag
+		cmdN(0x08, 0, 40000); rd(0x01, 1, 'REMOVE_DRIVE'); rd(0x02, 9, 'REMOVE_DRIVE: disks');
+		writes(13, 0, { kind: K_DISKS, item: '/DISK11.ATR', drives: TEN.slice(0, 9) }, 'the tenth removed');
+		entry(9, 'DISK10.ATR', '', 'entry 9 removed');
+		entry(8, 'DISK09.ATR', ' 9:', 'entry 8 still the ninth');
+	} else if (name === 'oldrec') {
+		// (v1, reset=wd) a record of the older firmware, two drives: it reads
+		// and stays as it is; a change is written as a version 2 record, in
+		// the other sector, with the next number
+		place(0, { basic: true, kind: K_DISKS, item: '/SHORT.ATR', drives: [LONG_PATH, '/SHORT.ATR'] }, 3);
+		act(() => (mcu.flash[R_BASE + 4] === 1 && (mcu.flash[R_BASE + 6] | mcu.flash[R_BASE + 7] << 8) === R_V1_SIZE ? null : 'the record placed isn\'t version 1 (run this with v1)'));
+		remember(0, 3, '', 'asked');
+		readDir(5, 'the root');
+		entry(3, LONG_SHORT, 'D1:', 'entry 3');
+		entry(4, 'SHORT.ATR', 'D2:', 'entry 4');
+		noWrites('an old record, nothing changed');
+		cmdN(0x08, 0, 40000); rd(0x01, 1, 'REMOVE_DRIVE'); rd(0x02, 1, 'REMOVE_DRIVE: disks');
+		writes(1, 1, { seq: 4, basic: true, kind: K_DISKS, item: '/SHORT.ATR', drives: [LONG_PATH] }, 'a change after an old record');
+		act(() => (mcu.flash[R_BASE + 4] === 1 ? null : 'the old record in sector 0 was touched'));
 	} else if (name === 'xboot') {
 		place(1, { basic: true, kind: K_NO_CART }, 2);
 		remember(0, 7, 'no cartridge (X=Boot)', 'asked after a power-on');

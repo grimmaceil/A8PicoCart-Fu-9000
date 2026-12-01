@@ -3,15 +3,15 @@ with the real OS ROMs and the cart's model (a8pc400.atdevice.in).
 
 The RAM probe (do_ram_probe) on an 800 with 16K to 48K, and on an 800XL,
 which has no probe. Each run starts the menu, presses '?' twice (the
-diagnostics' second page: the RAM line on row 6), keeps the screen, and
+diagnostics' second page: the RAM line on row 5), keeps the screen, and
 presses RETURN on the test disk, which must then boot and pass as it does
 without the probe: the probe changes no RAM. Checked: the compares the
 probe passed at $4000, $6000 and $8000 and the OS's RAMSIZ, as the model
 got them (CART_CMD_RAM_REPORT); the model's verdict (the firmware's
 bank3_decide, with the Pico's view of the bus taken as whole: the model has
-no bus); the line on row 6.
+no bus); the line on row 5.
 
-The switch (key K) and the launches. K is pressed, its line on row 6 is
+The switch (key K) and the launches. K is pressed, its line on row 5 is
 kept, then a launch key. On a 32K 800 the cart must then be the RAM at
 $8000-$BFFF (the model's two RAM layers; "A8PC_BANKRAM" in the log):
 - the test disk (RETURN) boots and finds what a 48K 800 has: RAMTOP and
@@ -131,10 +131,10 @@ def probe_cmds(labels, d, screen):
 
 
 def row6_line(screen, on):
-    """A condition: row 6 has a bank 3 line, "48" in screen codes, and its 6th
+    """A condition: row 5 has a bank 3 line, "48" in screen codes, and its 6th
     character: on ("48K: ON"), off ("48K: off") or None ("48K: no, ..."); or
     with on = 'blank', nothing there."""
-    row6 = screen + 240
+    row6 = screen + 200
     if on == 'blank':
         return 'db($%04X)=0' % row6
     return 'db($%04X)=$14 and db($%04X)=$18 and db($%04X)=$%02X' % (
@@ -143,8 +143,8 @@ def row6_line(screen, on):
 
 def launch_cmds(labels, d, screen, states, launch_key, first='blank'):
     """K pressed once per entry of states (each press once the one before
-    has its line on row 6: "48K: ON", "48K: off" or "48K: no, ..."), the
-    screen kept with the last line, then the launch key. first: row 6 as the
+    has its line on row 5: "48K: ON", "48K: off" or "48K: no, ..."), the
+    screen kept with the last line, then the launch key. first: row 5 as the
     menu's start leaves it (the start-up's bank 3 line, row6_line)."""
     at, press = _steps(labels)
     line = lambda on: row6_line(screen, on)
@@ -184,12 +184,12 @@ def check_probe(r, d, passes, ramsiz, verdict):
     path = os.path.join(d, 'ram.bin')
     if not os.path.exists(path):
         return p + ['the screen with the RAM line was not saved (the second "?")']
-    row6 = open(path, 'rb').read()[240:280]
+    row6 = open(path, 'rb').read()[200:240]
     # (the probe's verdict: with BANK3_AUTO bank 3 goes on after it, by the
     # start-up's step, so a 32K machine's line says "free" too)
     exp = run_altirra.screen_codes(run_altirra.RAM_LINES[verdict]).ljust(40, b'\0')
     if row6 != exp:
-        p.append('row 6 after "?" twice: %s, want the RAM line %s' % (row6.hex(' '), exp.hex(' ')))
+        p.append('row 5 after "?" twice: %s, want the RAM line %s' % (row6.hex(' '), exp.hex(' ')))
     return p
 
 
@@ -200,10 +200,10 @@ def check_launch(r, d, mem, line, launch, served, checks):
         if not os.path.exists(path):
             p.append('the screen with K\'s line was not saved')
         else:
-            row6 = open(path, 'rb').read()[240:280]
+            row6 = open(path, 'rb').read()[200:240]
             exp = run_altirra.screen_codes(run_altirra.K_LINES[line]).ljust(40, b'\0')
             if row6 != exp:
-                p.append('row 6 after K: %s, want %s' % (row6.hex(' '), exp.hex(' ')))
+                p.append('row 5 after K: %s, want %s' % (row6.hex(' '), exp.hex(' ')))
             # bank 3's mark: "48K" in the gap of the logo's top line (row 0,
             # columns 17-19) while it is on, blank otherwise; the rest of the
             # row is the logo's
@@ -282,7 +282,7 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
         os.makedirs(d, exist_ok=True)
         key = {'disk': KEY_RETURN, 'x': KEY_X, 'xoff': KEY_X, 'xex': KEY_RETURN}[launch]
         presses, states, served = switch_plan(want)
-        # row 6 at the menu's start (the start-up's bank 3 step): on by
+        # row 5 at the menu's start (the start-up's bank 3 step): on by
         # itself on the 32K machine, the reason on a 16K one, nothing on a 48K
         first = 'blank' if mem == '48K' else None if mem == '16K' else True if run_altirra.BANK3_AUTO else 'blank'
         # K's last line: on, off, or the machine's reason (none pressed: the
@@ -340,7 +340,7 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
 
     def check_screen(p, path, what, on, line):
         """The saved screen: the mark ("48K" in the logo's top line) as on
-        says, and row 6 K_LINES[line] (None: blank)."""
+        says, and row 5 K_LINES[line] (None: blank)."""
         if not os.path.exists(path):
             p.append('the screen %s was not saved' % what)
             return
@@ -349,17 +349,17 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
         if scr[0:40] != logo[:17] + mark + logo[20:]:
             p.append('row 0 %s: %s, want the logo with %s' % (what, scr[0:40].hex(' '), '"48K"' if on else 'no mark'))
         want6 = run_altirra.screen_codes(run_altirra.K_LINES[line]).ljust(40, bytes(1)) if line is not None else bytes(40)
-        if scr[240:280] != want6:
-            p.append('row 6 %s: %s, want %s' % (what, scr[240:280].hex(' '), run_altirra.K_LINES[line] if line is not None else 'blank'))
+        if scr[200:240] != want6:
+            p.append('row 5 %s: %s, want %s' % (what, scr[200:240].hex(' '), run_altirra.K_LINES[line] if line is not None else 'blank'))
 
     # Remember keeps K's choice (the record's flags bit 4: switched off with
     # K; the default, no bit, is on), a power-on with a disk to start: on a
     # 32K 800 the start-up's step (REMEMBER's bit 4, BANK3 with $D500 = 3)
     # runs K's self-test, the "48K" mark and K's line are on the screen as
     # RESUME goes out, and the disk gets 48K. With K's off in the record:
-    # "48K: off" on row 6, no self-test, the disk gets 32K. On a 48K 800 (a
+    # "48K: off" on row 5, no self-test, the disk gets 32K. On a 48K 800 (a
     # RAM card) no step: the commands as before. A failed self-test (bad: the
-    # model's RAM takes no writes): its line on row 6, no mark, and the disk
+    # model's RAM takes no writes): its line on row 5, no mark, and the disk
     # starts all the same, with 32K (the start-up decided)
     for n, (what, osname, mem, b3off, bad, served, cmds_want, line) in enumerate((
             ('Remember, bank 3 by default: the self-test, then 48K', 'OS-B NTSC', '32K', False, False, True, [0x0A, 0x33, 0x33, 0x0B, 0x24], 0),

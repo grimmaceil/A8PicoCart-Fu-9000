@@ -277,16 +277,21 @@ static bool cart_type_drives_8000(int t)
 typedef struct {
 	char isDir;
 	char filename[13];
-	char long_filename[32];	// as the menu lists it (menu_short_name)
-	char full_path[210];
+	char long_filename[MENU_NAME_WIDTH + 1];	// as the menu lists it (menu_short_name)
+	char full_path[256 - 14 - (MENU_NAME_WIDTH + 1)];
 } DIR_ENTRY;	// 256 bytes = 256 entries in 64k
+_Static_assert(sizeof(DIR_ENTRY) == 256, "a directory entry is 256 bytes");
 
 int num_dir_entries = 0; // how many entries in the current directory
 
-// The menu's drive list: the disk images MOUNT_ATR_400 mounts as D1:-D4:
-// ('>' and '<' in the menu). Empty at power-on, unless Remember has it; kept
-// over directory changes and searches.
-static drive_list_t drive_list;
+// The menu's drive list: the disk images MOUNT_ATR_400 mounts ('>' and '<'
+// in the menu), up to ten: the first four are D1:-D4:, and D1: gets every
+// one of them in turn (the SELECT key, auto-flip: atr_dev.h). Empty at power-on, unless Remember has it; kept
+// over directory changes and searches. With ten paths it's 2.5K, and RAM is
+// short, so there is one copy of it: the one in Remember's state
+// (remember_state, set by remember_restore before any menu command).
+static remember_state_t remember_state;
+#define drive_list	(remember_state.drives)
 
 // BASIC for disk images and X=Boot: the menu's switch (a tap of OPTION,
 // CART_CMD_BASIC). Off when the Pico starts, unless Remember has it (remember_restore);
@@ -382,7 +387,7 @@ int scan_files(char *path, char *search)
 					strcat(path, fno.altname);
 				else
 					strcat(path, fno.fname);
-				if (strlen(path) >= 210) continue;	// no more room for path in DIR_ENTRY
+				if (strlen(path) >= sizeof(((DIR_ENTRY *)0)->full_path)) continue;	// no more room for path in DIR_ENTRY
 				res = scan_files(path, search);
 				if (res != FR_OK) break;
 				path[i] = 0;
@@ -557,10 +562,12 @@ static bool remember_on;
 static bool bank3_user_off;
 static bool remember_forget;	// the cart's button came with Remember on in flash: the record is still to be switched off
 static uint8_t remember_kind;	// REMEMBER_*: what was last started
-// (set by remember_restore, not zeroed before main(): see "Power-on" above)
-static char __uninitialized_ram(remember_item)[REMEMBER_PATH_MAX];	// its path
-static remember_state_t __uninitialized_ram(remember_state);		// (1.3K: not on the stack)
-static uint8_t __uninitialized_ram(remember_record)[REMEMBER_PROGRAM_SIZE];	// in RAM: flash is programmed from it
+#define remember_item	(remember_state.item)	// its path (in the state, as the drive list is)
+// The record is made in RAM (flash is programmed from it): 3K, in ATR
+// mode's work area, which is only used in ATR mode, where nothing stores a
+// record (remember_scratch, after atr_buf)
+static uint8_t *remember_scratch(void);
+#define remember_record	(remember_scratch())
 
 // The state as it is now goes to flash, unless that's what is there already
 // (remember_plan). Only from a menu command: core 1 isn't serving the bus
@@ -571,9 +578,7 @@ static void remember_store(void)
 	remember_state.basic = basic_wanted;
 	remember_state.printer = printer_on;
 	remember_state.bank3_off = bank3_user_off;
-	remember_state.kind = remember_kind;
-	strcpy(remember_state.item, remember_item);
-	remember_state.drives = drive_list;
+	remember_state.kind = remember_kind;	// (the item and the drive list are in it already)
 	int sector = remember_plan(flash_remember_sector(0), flash_remember_sector(1), &remember_state, remember_record);
 	// (if it doesn't read back, once more: the other sector has the old state)
 	if (sector >= 0 && !flash_remember_write(sector, remember_record))
@@ -643,23 +648,26 @@ static bool remember_restore(char *curPath, bool button, bool power_on)
 	printer_on = printer_start(&printer_kept, power_on, &remember_state);
 	printer_keep_set(&printer_kept, printer_on);
 	bank3_user_off = remember_state.remember && remember_state.bank3_off;
-	if (!remember_state.remember)
+	if (!remember_state.remember) {
+		drive_list.count = 0;	// (a record with Remember off holds nothing else: to be sure)
+		remember_item[0] = 0;
 		return false;
+	}
 	remember_on = true;
 	basic_wanted = remember_state.basic;
-	drive_list = remember_state.drives;
-	remember_kind = remember_state.kind;
-	strcpy(remember_item, remember_state.item);
+	remember_kind = remember_state.kind;	// (the item and the drive list are in the state)
 	remember_folder(remember_item, curPath);
 	return remember_kind != REMEMBER_NOTHING;
 }
 
-// What the menu shows after "Starting": the item's name as the list has it
-// (for a drive list, D1:'s). out: MENU_NAME_WIDTH + 1 bytes
+// What the menu shows after "Starting": the item's name, shortened as the
+// list's are but to the rest of that row (for a drive list, D1:'s).
+// out: MENU_TITLE_WIDTH + 1 bytes
 static void remember_title(char *out)
 {
-	static char __uninitialized_ram(folder)[REMEMBER_PATH_MAX];
-	static char __uninitialized_ram(whole)[MENU_LONG_NAME_MAX + 1];
+	// (scratch: the record's, which no one is making now)
+	_Static_assert(REMEMBER_PROGRAM_SIZE >= REMEMBER_PATH_MAX + MENU_LONG_NAME_MAX + 1, "the scratch has room");
+	char *folder = (char *)remember_scratch(), *whole = folder + REMEMBER_PATH_MAX;
 	if (remember_kind == REMEMBER_NO_CART) {
 		strcpy(out, "no cartridge (X=Boot)");
 		return;
@@ -669,7 +677,7 @@ static void remember_title(char *out)
 	// the long name, if the file is there; else the path's 8.3 name
 	if (!read_long_name(folder, remember_base(item), whole))
 		menu_long_name(remember_base(item), whole);
-	menu_short_name(whole, out);
+	menu_shorten(whole, MENU_TITLE_WIDTH, out);
 }
 
 static bool dir_exists(const char *path)
@@ -691,24 +699,26 @@ static bool dir_exists(const char *path)
 
 // ATR format: the header and where the sectors are, see atr_sio.h
 typedef struct {
-	char path[256];
+	const char *path;	// the file (the drive list's entry, or OPEN_ITEM's path: not a copy), NULL: not mounted
 	atr_geometry_t geom;
 	bool readOnly;	// the header's write-protect flag, or the file is read-only
 	int	filesize;
 	FIL fil;
 } MountedATR;
 
-// D1: = mountedATRs[0] ... D4:; num_drives of them are mounted (MOUNT_ATR_400:
-// the menu's drive list, or the one image), and atr400_run serves them
-_Static_assert(DRIVE_LIST_MAX == ATR_MAX_DRIVES, "the menu's drive list is ATR mode's drives");
-MountedATR mountedATRs[ATR_MAX_DRIVES] = {0};
-int num_drives = 0;	// of them mounted, 1-4
+// The drive list's disks, mountedATRs[0] first: num_drives of them are
+// mounted (MOUNT_ATR_400: the menu's drive list, or the one image), and
+// atr400_run serves them: the first four as D1:-D4:, and all of them to D1:
+// in turn (atr_dev.h). (The name is from when every disk was a drive.)
+_Static_assert(DRIVE_LIST_MAX == ATR_MAX_DISKS && DRIVE_LIST_DRIVES == ATR_MAX_DRIVES, "the menu's drive list is ATR mode's disks");
+MountedATR __uninitialized_ram(mountedATRs)[ATR_MAX_DISKS];	// (only the first num_drives are ever used)
+int num_drives = 0;	// of them mounted, 1-10 (0: X=Boot)
 
 FATFS FatFs;
 int doneFatFsInit = 0;
 
 int mount_atr(int drive, const char *filename) {
-	// drive: 0 = D1: ... 3 = D4:
+	// drive: the disk's place in the list, 0 = D1: ... 3 = D4:, 4-9 = disks 5-10
 	// returns 0 for success or error code
 	// 1 = no media, 2 = no file, 3 = bad atr
 	if (!doneFatFsInit) {
@@ -717,7 +727,7 @@ int mount_atr(int drive, const char *filename) {
 		doneFatFsInit = 1;
 	}
 	MountedATR *mountedATR = &mountedATRs[drive];
-	mountedATR->path[0] = 0;
+	mountedATR->path = NULL;
 	// a read-only file is a write-protected disk (and FatFs won't open it
 	// for writing)
 	if (f_stat(filename, &fno) != FR_OK)
@@ -748,7 +758,7 @@ int mount_atr(int drive, const char *filename) {
 	}
 	mountedATR->readOnly = readOnly || g->write_protected;
 	// success
-	strcpy(mountedATR->path, filename);
+	mountedATR->path = filename;
 	mountedATR->filesize = f_size(&mountedATR->fil);
 	return 0;
 }
@@ -758,14 +768,14 @@ static void unmount_drives(void)
 {
 	for (int i = 0; i < num_drives; i++) {
 		f_close(&mountedATRs[i].fil);
-		mountedATRs[i].path[0] = 0;
+		mountedATRs[i].path = NULL;
 	}
 	num_drives = 0;
 }
 
 // Mounts the drive list, D1: first, or with an empty list the one image as
 // D1:. Returns 0 and sets num_drives, or mount_atr's error code with
-// *failed = the drive (0 = D1:) that gave it, and then no drive is mounted.
+// *failed = the disk (0 = D1:) that gave it, and then no disk is mounted.
 static int mount_drives(const drive_list_t *list, const char *single, int *failed)
 {
 	int n = list->count ? list->count : 1;
@@ -776,7 +786,7 @@ static int mount_drives(const drive_list_t *list, const char *single, int *faile
 			*failed = i;
 			while (i-- > 0) {
 				f_close(&mountedATRs[i].fil);
-				mountedATRs[i].path[0] = 0;
+				mountedATRs[i].path = NULL;
 			}
 			return ret;
 		}
@@ -863,7 +873,7 @@ void cart_files_init(void)
 int read_atr_sector(MountedATR *mountedATR, uint16_t sector, uint8_t page, uint8_t *buf) {
 	// returns 0 for success or error code
 	// 1 = no ATR mounted, 2 = invalid sector
-	if (!mountedATR->path[0]) return 1;
+	if (!mountedATR->path) return 1;
 	if (sector == 0) return 2;
 
 	int offset = atr_sector_offset(&mountedATR->geom, sector, page);
@@ -881,7 +891,7 @@ int read_atr_sector(MountedATR *mountedATR, uint16_t sector, uint8_t page, uint8
 int write_atr_sector(MountedATR *mountedATR, uint16_t sector, uint8_t page, uint8_t *buf) {
 	// returns 0 for success or error code
 	// 1 = no ATR mounted, 2 = write error
-	if (!mountedATR->path[0]) return 1;
+	if (!mountedATR->path) return 1;
 	if (sector == 0) return 2;
 
 	int offset = atr_sector_offset(&mountedATR->geom, sector, page);
@@ -1139,8 +1149,23 @@ enum { DCB_DDEVIC, DCB_DUNIT, DCB_DCOMND, DCB_DSTATS, DCB_DBUFLO, DCB_DBUFHI,
 #define AW_SIG			0xFC
 #define ATR_BUF_SIZE	1024	// a power of two, >= 512 (atr_sio_command)
 
+/*
+ atr_buf: one work area for things that never happen at the same time (RAM
+ is short, and nothing here needs a buffer of its own):
+ - in ATR mode its first ATR_BUF_SIZE bytes are the sector the trap's data
+   port reads and writes (the bus loops' atr_buf[idx & (ATR_BUF_SIZE - 1)]:
+   a 512-byte sector and the sum after it), and after them comes the
+   printer's text (prn_buf);
+ - while the menu runs, core 1 isn't serving ATR mode and nothing prints:
+   Remember's record is made here (remember_scratch: flash is programmed
+   from RAM), and remember_title's two names.
+*/
 uint8_t atr_win[256];
-uint8_t atr_buf[ATR_BUF_SIZE];
+uint8_t atr_buf[REMEMBER_PROGRAM_SIZE];
+static uint8_t *remember_scratch(void)
+{
+	return atr_buf;
+}
 volatile uint32_t atr_go_seq;	// core 1 counts AW_GO writes; core 0 answers the latest
 volatile uint8_t atr_go_arg;	// ... and keeps the byte written (stored before the count)
 const uint8_t *atr_basic_rom;	// the 400/800's BASIC from /BASIC-ROM, or NULL
@@ -1784,7 +1809,9 @@ bool atr400_rom_ok(void)
 #define PRN_FLUSH_AT	512		// a FAT sector
 #define PRN_SYNC_AT		4096
 #define PRN_IDLE_US		2000000
-static uint8_t prn_buf[PRN_FLUSH_AT + ATR_TPL_MAX_BYTES + 1];	// (and one more record's text)
+#define PRN_BUF_SIZE	(PRN_FLUSH_AT + ATR_TPL_MAX_BYTES + 1)	// (and one more record's text)
+#define prn_buf			(&atr_buf[ATR_BUF_SIZE])	// in ATR mode's work area, after the sector
+_Static_assert(ATR_BUF_SIZE + PRN_BUF_SIZE <= sizeof(atr_buf), "the printer's text fits the work area");
 static size_t prn_len;
 static size_t prn_unsynced;		// written to the file since its last sync
 static uint64_t prn_last_us;	// the last record's time
@@ -1870,12 +1897,12 @@ static void __ram_deferred_func(atr400_core1)(void)
 // drive, only the printer.
 void atr400_run(void)
 {
-	// the mounted images, and which drive each is in (the disk swap key
-	// moves them)
-	static atr_disk_t disks[ATR_MAX_DRIVES];
+	// the mounted images (up to ten), and which is in each drive (four at
+	// most; the disk swap key and auto-flip change D1:'s)
+	static atr_disk_t disks[ATR_MAX_DISKS];
 	atr_drives_t drives;
 	atr_drives_init(&drives, num_drives);
-	for (int i = 0; i < drives.n; i++) {
+	for (int i = 0; i < drives.disks; i++) {
 		MountedATR *m = &mountedATRs[i];
 		disks[i] = (atr_disk_t){
 			.sector_size = m->geom.sector_size,
@@ -1892,7 +1919,8 @@ void atr400_run(void)
 	prn_state = PRN_NO_FILE;
 	const uint8_t *tpl = &boot_rom[ATR_TPL_ROM_OFFSET];	// (checked: atr400_rom_ok)
 	memcpy(atr_win, &boot_rom[ATR_WIN_ROM_OFFSET], sizeof(atr_win));
-	// the devices the trap takes: D1: to Dn:, and P: (before the 6502 can
+	// the devices the trap takes: D1: to Dn: (n = 4 at most, however many
+	// disks the list has), and P: (before the 6502 can
 	// run the window: core 1 isn't serving it yet). With the printer
 	// switched off, P: isn't ours: the trap compares with $FF, which no SIO
 	// device is, and passes $40 on to the OS's SIO, the real bus. $FF and
@@ -2677,7 +2705,8 @@ void __not_in_flash_func(atari_cart_main)()
 			DIR_ENTRY *entry = (DIR_ENTRY *)&cart_ram[0];
 			cart_d5xx[0x01] = entry[n].isDir;
 			strcpy((char*)&cart_d5xx[0x02], entry[n].long_filename);
-			// left of the name: DIR, or D1:-D4: for a file in the drive list
+			// left of the name: DIR, or for a file in the drive list D1:-D4:,
+			// then 5: to 9: and 0: (menu_margin)
 			int drive = 0;
 			if (!entry[n].isDir && drive_list.count) {
 				entry_path(namePath, sizeof(namePath), curPath, &entry[n]);
@@ -2701,8 +2730,8 @@ void __not_in_flash_func(atari_cart_main)()
 			}
 			cart_d5xx[0x01] = len;
 		}
-		// DRIVE LIST: entry n is the next drive / the last drive goes.
-		// $D501 = 1 if the list changed, $D502 = the number of drives
+		// DRIVE LIST: entry n is the next disk / the last disk goes.
+		// $D501 = 1 if the list changed, $D502 = the number of disks
 		else if (cmd == CART_CMD_ADD_DRIVE || cmd == CART_CMD_REMOVE_DRIVE)
 		{
 			int n = cart_d5xx[0x00];
@@ -2863,8 +2892,11 @@ void __not_in_flash_func(atari_cart_main)()
 			else {
 				cart_d5xx[0x01] = 1;	// error
 				const char *msg = ret == 3 ? "Bad ATR file" : ret == 4 ? "No 400/800 ATR code in ROM" : "Can't open ATR file";
-				if (ret != 4 && drive_list.count)
-					snprintf((char*)&cart_d5xx[0x02], 31, "D%d: %s", failed + 1, msg);
+				if (ret != 4 && drive_list.count) {	// the disk as the list shows it: "D2:", " 7:"
+					char tag[4];
+					menu_margin(false, failed + 1, tag);
+					snprintf((char*)&cart_d5xx[0x02], 31, "%s %s", tag[0] == ' ' ? tag + 1 : tag, msg);
+				}
 				else
 					strcpy((char*)&cart_d5xx[0x02], msg);
 			}
