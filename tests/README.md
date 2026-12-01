@@ -2,12 +2,23 @@
 
 None of these need an Atari.
 
-**Branches.** This file describes the tests on `main` and on the branches
-not merged yet. A part that exists only on a branch is marked
-**(branch `name`)**; where a branch changes what a `main` test checks,
-`main`'s is said beside it. The branches and their state:
-[../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Start here". How to
-run every suite: [../docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md).
+**Branches.** This file describes the tests on `main` and on the branches.
+A part marked **(branch `name`)** came from that branch; **on branch
+`merge-all` (2026-12-01) `scan-drift`, `bigcart1`, `bank3`, `menu-disks`,
+`printer-reader`, `video-tools` and `formats` are all merged**, so every
+such part is there (only `xl-robot`'s isn't). Where a branch changed what a
+`main` test checks, `main`'s is said beside it. The branches and their
+state: [../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Start here".
+How to run every suite: [../docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md).
+
+What the merge changed in the tests: bank 3's line and the diagnostics are
+on **row 5** (the ten-disk menu's list starts on row 6), so where this
+file says row 6 for them, `merge-all` has row 5; the formats' flash image
+is **`flashfs-f.img`** (`flashfs-t.img` is the text reader's); `drivetest`
+expects a mounted disk's entry to be small (an open file has no sector
+buffer: `FF_FS_TINY`); `tapetest` reads the list's tag at $D526; and
+`check_private.py` must be run with the git that made the checkout (under
+WSL `run_tests.sh` skips it for a Windows worktree).
  They check the firmware's bus timing, which is
 what differs between the XL/XE and the 400/800 (see
 `source/Pico VSCode Project/a8_pico_cart/bus_timing.h`).
@@ -1173,7 +1184,7 @@ as a tape's boot file ("tape game, RESET", on OS-A, OS-B and the XL OS):
 with a tape the VBI is the trap's, so the cart's button must not find its
 routine in the window; with `838eb7a`'s ROM, where it was, all three jam
 within a frame. The bus simulation's `tapetest` (`sim/run_all.sh`, with
-`flashfs-t.img`: a CAR, `mkatx.py`'s ATX, an ATR, `mkcas.py`'s tape and
+`flashfs-f.img` (`flashfs-t.img` on branch `formats`): a CAR, `mkatx.py`'s ATX, an ATR, `mkcas.py`'s tape and
 that tape with an `fsk ` chunk) runs the firmware's own tape path, which
 Altirra's model only imitates: the drive list takes the ATX and not the
 tape, the ATX mounts as D1:, the `fsk ` tape is refused with "Tape needs a

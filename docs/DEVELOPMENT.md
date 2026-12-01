@@ -6,7 +6,9 @@ cart. The detailed description of every test is in
 (status, hardware findings, open work) is
 [400-800-PORT.md](400-800-PORT.md), every build's hardware result
 [TEST-LOG.md](TEST-LOG.md), and the list of all docs [README.md](README.md).
-Some suites and tools below are on branches not merged yet: they say which.
+Some suites and tools below say which branch they came from: on branch
+`merge-all` (2026-12-01) all of those branches are merged (`xl-robot`
+alone is not).
 
 ## What you need
 
@@ -56,7 +58,7 @@ that the commands ran, and each suite has controls that must fail.
 | Suite | Runs on | What it checks |
 |---|---|---|
 | `tests/run_tests.sh` | Linux/WSL, gcc | host unit tests of the firmware's portable parts: bus timing maths, the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), and more. `SLED_TESTS=1` adds the reset sled's 8000-case test. On branches: `test_bigcart` (`bigcart1`), `test_bank3` (`bank3`), `test_prn_files` and `test_reader` (`printer-reader`), `test_atx`, `atx_replay` and `test_cas` (`formats`), `test_many` and `atr_dev_controls.sh`, the drive list's controls (`menu-disks`) |
-| `tests/check_private.py` | Python | no personal paths (home folders, network shares) or e-mail addresses in the tracked files; run by `run_tests.sh` |
+| `tests/check_private.py` | Python | no personal paths (home folders, network shares) or e-mail addresses in the tracked files; run by `run_tests.sh`, which skips it where git can't list the checkout's files (a Windows worktree under WSL): run `python tests/check_private.py .` with the Windows git then |
 | `tests/xl_identity.sh` | Linux/WSL | every XL/XE bus loop compiles to the same instructions as upstream's (builds upstream once) |
 | `tests/ram_only.sh` | Linux/WSL | code that runs with the flash off calls and reads no flash |
 | `tests/sim/run_all.sh` | Node 18+ | the real UF2 in rp2040js against simulated XL/XE and 400/800 buses, and on USB; controls that must fail |
