@@ -220,7 +220,7 @@ Segment scanmap: { size: 40, init_pattern: [ @SCANMAP@ ] };
 Segment ramtxt: { size: 320, init_pattern: [ @RAMTXT@ ] };
 // key K's lines (bank3_switch_text): on, off, and why not per verdict
 // (run_altirra.K_LINES); and bank 3's RAM, $8000-$BFFF, while the cart is it
-Segment swtxt: { size: 320, init_pattern: [ @SWTXT@ ] };
+Segment swtxt: { size: 360, init_pattern: [ @SWTXT@ ] };
 Segment b3ram: { size: 16384 };
 Segment errtxt: { size: 16, init_pattern: [ $58, $4C, $20, $70, $61, $74, $68, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] };
 // "REMEMBERED ITEM", "Remembered file not found"
@@ -309,9 +309,8 @@ int hv;
 int b3v;	// bank 3 RAM: the verdict on the machine's RAM (bank3_verdict_t), from the menu's probe
 int b3w;	// ... the menu's switch (key K): bank 3 RAM at the next launch
 int b3next;	// ... this launch has it: the cart is the RAM at $8000-$BFFF
-int b3off;	// ... K has switched it off (the firmware's BANK3_AUTO: on by itself otherwise)
-int b3keep;	// ... K's switch as Remember keeps it (the record's flags bit 3: B3REM = @B3REM@ at power-on, with Remember on)
-int b3offer;	// ... the menu's first REMEMBER after the probe offers it (bit 4): K's self-test, then on
+int b3off;	// ... K has switched it off (the firmware's bank3_user_off; BANK3_AUTO: on by itself otherwise): through RESET in the menu, and with Remember on from the record (flags bit 4: B3OFF = @B3OFF@ at power-on); the button and the flash reset clear it
+int b3offer;	// ... the menu's first REMEMBER after the probe says so (bit 4): the start-up's bank 3 step (BANK3 with $D500 = 3)
 
 MemoryLayer cart: {
 	name: "A8PicoCart ROM",
@@ -936,6 +935,7 @@ function void menu_command() {
 	int rs;
 	int opn;
 	int rdh;
+	int b3fail;
 	c = d5.read_byte($DF);
 	n = d5.read_byte(0);			// the command's entry number
 	if (@BANNERAT@ >= 0)
@@ -1001,7 +1001,7 @@ function void menu_command() {
 			resumeok = 0;
 		}
 		v = rem + 2 * want + 8 * prn;
-		if (n == 0 && b3offer && rem)
+		if (n == 0 && b3offer)
 			v = v + 16;
 		b3offer = 0;
 		d5.write_byte(2, 0);
@@ -1035,6 +1035,7 @@ function void menu_command() {
 		resumeok = 0;
 		want = 0;
 		prn = 1;
+		b3off = 0;			// (bank 3 on by itself again: the default)
 	} else if (c == $FE) {			// X=Boot: ATR mode with no drives, if the boot ROM has the window code
 		cartoff = 0;			// ... and, on a 400/800, the printer or BASIC for the cartridge to serve
 		sel = 0;			// (nothing chosen before it counts, as in the firmware)
@@ -1105,48 +1106,45 @@ function void menu_command() {
 			b3v = 4;
 		Debug.log_int("A8PC_OPEN ", opn);
 		Debug.log_int("A8PC_RDHIGH ", rdh);
-		// the switch: never on without "free"; with the firmware's BANK3_AUTO
-		// on by itself, unless K has switched it off
+		// the switch: never on here (the firmware's CART_CMD_BANK3 decides,
+		// after its self-test). The start-up's bank 3 step (BANK3_AUTO,
+		// bank3_offer): on a 400/800 that isn't a 48K machine
 		b3w = 0;
-		if (b3v == 1 && @B3AUTO@ && !b3off)
-			b3w = 1;
-		// Remember's bank 3 on: offered where K could switch it on (the
-		// firmware's bank3_offer)
 		b3offer = 0;
-		if (b3v == 1 && rem && b3keep && !b3w)
+		if (@RAS@ && @B3AUTO@ && b3v != 2 && b3v != 5)
 			b3offer = 1;
 		Debug.log_int("A8PC_RAM ", p2a + p2b * 256 + p3 * 65536);
 		Debug.log_int("A8PC_RAMSIZ ", rs);
 		Debug.log_int("A8PC_VERDICT ", b3v);
 		d5.write_byte(1, b3v);
 		d5.copy(2, ramtxt, b3v * 40, 40);
-		if (b3w)
-			d5.copy(2, ramtxt, 280, 40);	// "b3:ON"
 	} else if (c == $33) {			// key K: bank 3 RAM at the next launch, only with the verdict "free"
 		// (the firmware's bank3_cmd_switch: before it goes on the cart is the RAM
 		// at $8000-$9FFF for the menu's self-test, $D501 = 2; then n = 2 with
 		// the compares passed at $D510: on only with all 16)
 		v = 0;
+		b3fail = 0;
 		if (n == 2 && b3v == 1) {
 			b3lo.set_modes(0, 0);
 			b3w = 0;
 			if (d5.read_byte($10) == 16)
 				b3w = 1;
 			if (b3w)
-				b3keep = 1;	// (a failed self-test leaves it as it was)
-			b3off = 1 - b3w;
+				b3off = 0;	// (a failed self-test leaves K's choice as it was)
+			b3fail = 1 - b3w;
 			Debug.log_int("A8PC_SELFTEST ", d5.read_byte($10));
 		} else if (n == 1 && b3v == 1 && b3w) {
 			b3w = 0;
 			b3off = 1;
-			b3keep = 0;
-		} else if ((n == 1 || (n == 3 && b3keep)) && b3v == 1) {	// (3: Remember's, as K's)
+		} else if ((n == 1 || (n == 3 && !b3off && !b3w)) && b3v == 1) {	// (3: the start-up's, as K's)
 			b3ram.fill(0, 0, 16384);
 			b3lo.set_modes(1, 1 - @B3BAD@);	// (B3BAD: the RAM takes no writes, the self-test fails)
 			v = 2;
 		}
 		d5.write_byte(1, b3w + v);
-		if (b3v == 1)
+		if (b3v == 1 && b3fail)
+			d5.copy(2, swtxt, 320, 40);	// (the model's RAM with B3BAD: 0 of 16)
+		else if (b3v == 1)
 			d5.copy(2, swtxt, 40 - b3w * 40, 40);
 		else if (b3v == 0)
 			d5.copy(2, swtxt, 240, 40);
@@ -1159,7 +1157,7 @@ function void menu_command() {
 		// a cartridge): cleared, and at $8000-$9FFF from now on
 		b3next = 0;
 		// (step 4: also under the model's cartridge, an 8K one: the RAM at $8000-$9FFF)
-		if (@RAS@ && b3v == 1 && b3w && (sel == 1 || sel == 2 || mounted || cartoff)) {
+		if (@RAS@ && b3v == 1 && b3w && ((sel == 1 && @B3CARTS@) || sel == 2 || mounted || cartoff)) {
 			b3next = 1;
 			b3ram.fill(0, 0, 16384);
 			b3lo.set_modes(1, 1);
@@ -1378,7 +1376,7 @@ function void press() {
 	cctl.set_modes(0, 0);
 	Thread.sleep(@HOLD@);
 	pend = 0;		// (the menu starts something by itself only after a power-on)
-	b3keep = 0;
+	b3off = 0;		// (the button: bank 3 on by itself again, the default)
 	rem = 0;		// the button forgets Remember, and the menu is as new:
 	want = 0;		// the BASIC switch off (no drives: menu_state); prn stays
 	if (@SLED@) {
@@ -1433,9 +1431,8 @@ function void power_on() {
 	b3v = 0;
 	b3w = 0;
 	b3off = 0;
-	b3keep = 0;
 	if (@REM@)
-		b3keep = @B3REM@;
+		b3off = @B3OFF@;
 	b3offer = 0;
 	want = @WANT@;
 	prn = @PRN@;

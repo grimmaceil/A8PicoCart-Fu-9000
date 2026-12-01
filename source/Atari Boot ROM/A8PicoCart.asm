@@ -149,7 +149,7 @@ remember_on	= $9b	// Remember, as the cartridge keeps it: 1 = on (get_switches)
 printer_on	= $9c	// the cartridge's printer, as the cartridge keeps it (CART_CMD_PRINTER): 1 = on
 sw_ptr		= $9d	// word: row 22, the switch line (show_switches; not tmp_ptr, which the text routines use)
 bank3_on	= $a0	// bank 3 RAM is switched on (key K): "48K" in the logo's top line
-bank3_rem	= $a1	// at the menu's start: Remember has bank 3 on, and K could switch it on (bank3_remembered)
+bank3_rem	= $a1	// at the menu's start: a 400/800 that isn't a 48K machine: bank 3's start-up step follows (bank3_remembered)
 diag_on		= $9f	// the timing and diagnostic lines (key ?, show_diag): 1 = shown, 0 = hidden
 
 ; XEX loader stuff from Jon Halliday/FJC
@@ -317,16 +317,16 @@ patch_boot
 	lda #CART_CMD_REMEMBER
 	jsr wait_for_cart_p
 	jsr get_switches
-	lda $D501		; bit 4: Remember has bank 3 RAM on, and the cartridge
-	and #$10		; could switch it on now: K's self-test first, before
-	sta bank3_rem		; anything starts (bank3_remembered)
+	lda $D501		; bit 4: a 400/800 that isn't a 48K machine: bank 3
+	and #$10		; RAM on by itself, after K's self-test, or why not on
+	sta bank3_rem		; row 6, before anything starts (bank3_remembered)
 
 ; check for trigger pressed on startup to reset flash on cartridge
 check_trig
 	lda Trig0
 	bne @+
 	jsr reset_flash_prompt
-	jmp read_current_directory
+	jmp no_start		; (bank 3's start-up step too: the reset brings back its default)
 
 ; Remember, after a power-on: the cartridge has something to start (bit 2;
 ; it says so once, and never after its button or a crash, which is the way
@@ -344,8 +344,7 @@ check_trig
 	mwa #$D502 text_out_ptr
 	mva #NAME_WIDTH text_out_len
 	jsr output_text
-	jsr bank3_remembered	; (C set: its self-test failed: no start, the
-	bcs read_current_directory	; menu, with why on row 6)
+	jsr bank3_remembered	; (bank 3 as the start-up decides: the item starts either way)
 auto_start
 	lda #CART_CMD_RESUME
 	jsr wait_for_cart
@@ -591,8 +590,9 @@ printer_pressed
 ; $8000-$BFFF for what is started next, a disk image, an XEX or X=Boot, so
 ; the machine has 48K. The cartridge switches it over if it may, and says
 ; what it did, or why not, in a line for row 6 ($D502; '?' takes the row
-; back). Off when the cartridge starts. Before it says ON the cartridge's RAM
-; is tested from here (below): the first time anything reads what it drives.
+; back). On by itself at every start of the menu (bank3_remembered) unless
+; K has switched it off. Before it says ON the cartridge's RAM is tested
+; from here (below): the first time anything reads what it drives.
 bank3_pressed
 	ldx #1
 	lda #CART_CMD_BANK3
@@ -601,28 +601,24 @@ bank3_pressed
 	jsr scroll_restore
 	jmp main_loop
 
-; Remember's bank 3 RAM at the menu's start (bank3_rem: REMEMBER's bit 4,
-; only where K could switch it on now): switched on as K does, after the
-; same self-test, with its line on row 6 and the mark. C set if that
-; failed (bank 3 is off for this run; Remember keeps it on); clear
-; otherwise, and when there is nothing to do
+; Bank 3 RAM at the menu's start (bank3_rem: REMEMBER's bit 4, on a 400/800
+; that isn't a 48K machine): switched on as K does, after the same
+; self-test, with its line on row 6 and the mark, unless K has switched it
+; off; or the line saying why not ("48K: off", "48K: no, ..."), so that it
+; is known that a program will get 32K. Nothing waits for it: a remembered
+; item starts with bank 3 as this decided
 .proc	bank3_remembered
 	lda bank3_rem
 	beq ok
 	mva #0 bank3_rem
-	ldx #3			; $D500 = 3: Remember's
+	ldx #3			; $D500 = 3: the start-up's
 	lda #CART_CMD_BANK3
 	jsr wait_for_cart_p
-	jsr bank3_answer
-	lda bank3_on
-	bne ok
-	sec
-	rts
-ok	clc
-	rts
+	jmp bank3_answer
+ok	rts
 	.endp
 
-; K's answer, and Remember's: $D501 = 2: the cartridge would switch it on,
+; K's answer, and the start-up's: $D501 = 2: the cartridge would switch it on,
 ; and is the RAM at $8000-$9FFF right now, for a self-test: the RAM probe's
 ; compares over bank 3 (four addresses, four patterns each,
 ; do_ram_probe.region), this time of the cartridge's own RAM, written and

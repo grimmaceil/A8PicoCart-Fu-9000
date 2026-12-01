@@ -225,11 +225,6 @@ static inline void bank3_text(char out[41], const bank3_report_t *r, const bank3
 	strcpy(out, line);
 }
 
-// The menu's line for key K (CART_CMD_BANK3): the switch as it is now, or
-// why it can't be on. rescanned: the bus timing scan has run again since
-// the Pico started (RESET in the menu): each scan moves the sample point
-// later (the scan drift), and bank 3's reads are the first to fall off the
-// late edge, so only the first scan's point is trusted
 // The sample point is late for bank 3 (delay > BANK3_DELAY_MAX): K's line
 static inline bool bank3_delay_ok(uint32_t delay) { return delay <= BANK3_DELAY_MAX; }
 static inline void bank3_late_text(char out[41], uint32_t delay)
@@ -240,10 +235,12 @@ static inline void bank3_late_text(char out[41], uint32_t delay)
 	strcpy(out, line);
 }
 
-static inline const char *bank3_switch_text(bank3_verdict_t verdict, bool on, bool rescanned)
+// The menu's line for key K (CART_CMD_BANK3) and for its start-up's bank 3
+// step: the switch as it is now, or why it can't be on. (Until the scan
+// drift's fix, finding 11, also "48K: no, bus rescanned: power off/on"
+// after RESET in the menu)
+static inline const char *bank3_switch_text(bank3_verdict_t verdict, bool on)
 {
-	if (verdict == BANK3_FREE && rescanned)
-		return "48K: no, bus rescanned: power off/on";
 	switch (verdict) {
 	case BANK3_ROM:			return "48K: no, right slot cartridge";
 	case BANK3_FREE:		return on ? "48K: ON  cart RAM at $8000-$BFFF" : "48K: off";

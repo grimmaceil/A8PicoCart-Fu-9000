@@ -238,20 +238,20 @@ int main(void)
 		bank3_view_from_log(log_, log_n, &high);
 		bank3_text(text, &r, &high, upper_view(), BANK3_ROM, false, true);
 		CHECK(strcmp(text, "RAM 16+16+0 S80 right d0 W16+16 r1") == 0);
-		CHECK(strcmp(bank3_switch_text(BANK3_ROM, false, false), "48K: no, right slot cartridge") == 0);
+		CHECK(strcmp(bank3_switch_text(BANK3_ROM, false), "48K: no, right slot cartridge") == 0);
 	}
 
-	// the switch (key K): only "free" can be on, and the lines say so; not
-	// after the bus timing scan has run again
+	// the switch (key K, and the menu's start-up): only "free" can be on,
+	// and the lines say so (from the merge with the scan drift's fix also
+	// after the bus timing scan has run again: no "rescanned" line)
 	{
 		bank3_report_t r = probe(&m32);
 		bank3_view_t high;
 		bank3_view_from_log(log_, log_n, &high);
 		bank3_text(text, &r, &high, upper_view(), BANK3_FREE, true, false);
 		CHECK(strcmp(text, "RAM 16+16+0 S80 ON d0 W16+16 r0") == 0);
-		CHECK(strcmp(bank3_switch_text(BANK3_FREE, true, false), "48K: ON  cart RAM at $8000-$BFFF") == 0);
-		CHECK(strcmp(bank3_switch_text(BANK3_FREE, false, false), "48K: off") == 0);
-		CHECK(strcmp(bank3_switch_text(BANK3_FREE, false, true), "48K: no, bus rescanned: power off/on") == 0);
+		CHECK(strcmp(bank3_switch_text(BANK3_FREE, true), "48K: ON  cart RAM at $8000-$BFFF") == 0);
+		CHECK(strcmp(bank3_switch_text(BANK3_FREE, false), "48K: off") == 0);
 		// ... nor at a sample point later than ATR mode's loop keeps up with
 		// (BANK3_DELAY_MAX: 57, from the bus simulation at the 800's pin S)
 		CHECK(bank3_delay_ok(53) && bank3_delay_ok(57) && !bank3_delay_ok(58) && !bank3_delay_ok(1000));
@@ -260,10 +260,9 @@ int main(void)
 		bank3_late_text(text, 0xFFFFFFFFu);
 		CHECK(strlen(text) <= 40 && strncmp(text, "48K: no", 7) == 0);
 		for (int verdict = BANK3_UNKNOWN; verdict <= BANK3_ROM; verdict++) {
-			CHECK(strlen(bank3_switch_text((bank3_verdict_t)verdict, false, true)) <= 40);
-			CHECK(strncmp(bank3_switch_text((bank3_verdict_t)verdict, false, true), "48K: no", 7) == 0);
+			CHECK(strlen(bank3_switch_text((bank3_verdict_t)verdict, false)) <= 40);
 			if (verdict != BANK3_FREE)
-				CHECK(strncmp(bank3_switch_text((bank3_verdict_t)verdict, false, false), "48K: no", 7) == 0);
+				CHECK(strncmp(bank3_switch_text((bank3_verdict_t)verdict, false), "48K: no", 7) == 0);
 		}
 	}
 

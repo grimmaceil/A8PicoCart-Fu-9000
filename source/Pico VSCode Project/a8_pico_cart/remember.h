@@ -20,12 +20,13 @@
  *       12      1  flags: bit 0 Remember is on, bit 1 BASIC is on, bit 2 the
  *                  cart's printer is OFF (the one switch whose bit means
  *                  off: records from before the switch have 0 there, and
- *                  the printer was always on then), bit 3 bank 3 RAM is
- *                  switched on (key K; off in older records). A power-on
- *                  switches it on again only where K could: the RAM probe
- *                  says "free", the bus timing scan is this run's first,
- *                  its sample point is early enough, and the menu's
- *                  self-test of the RAM passes (atari_cart.c, bank3.h)
+ *                  the printer was always on then); bit 3 not used (0:
+ *                  "bank 3 RAM on" in the bank3 builds up to 1c9f8aa, when
+ *                  it was off by default; ignored); bit 4 bank 3 RAM
+ *                  switched OFF with key K (the user's choice: 0, in any
+ *                  older record too, is the default, bank 3 on by itself
+ *                  where the menu's start-up can switch it on: atari_cart.c,
+ *                  BANK3_AUTO)
  *       13      1  kind: what was last started (REMEMBER_*)
  *       14      1  drives in the drive list, 0-4
  *       15      1  0
@@ -83,7 +84,7 @@ typedef struct {
 	bool remember;		// Remember is on
 	bool basic;			// the menu's BASIC switch
 	bool printer;		// the menu's printer switch: P: is the cart's /PRINTER.TXT (on unless a record says off)
-	bool bank3;			// bank 3 RAM (key K) is switched on
+	bool bank3_off;		// bank 3 RAM switched off with key K (the default: on)
 	uint8_t kind;		// REMEMBER_*
 	char item[REMEMBER_PATH_MAX];
 	drive_list_t drives;

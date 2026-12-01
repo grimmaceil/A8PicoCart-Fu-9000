@@ -84,16 +84,19 @@ RAM_LINES = ('RAM: no probe', 'RAM 16+16+0 S80 b3:free w16 r0 o4 d0', 'RAM 16+16
              'RAM 16+0+0 S40 b3:16K w16 r0 o4 d0', 'RAM b3:odd (the model has one line)', 'RAM: XL/XE, no bank 3 RAM',
              'RAM b3:rom (the model has one line)',
              'RAM 16+16+0 S80 b3:ON w16 r0 o4 d0')	# (the last: "free" with the switch on)
-# the firmware's BANK3_AUTO (atari_cart.c): bank 3 RAM switches itself on
-# where the RAM probe's verdict is "free"; key K then switches it off
-BANK3_AUTO = False
+# the firmware's BANK3_AUTO (atari_cart.c; on from the merge of bank3): bank 3
+# RAM on by itself at every start of the menu on a 32K 400/800, after K's
+# self-test (the start-up's step: REMEMBER's bit 4, then BANK3 with $D500 =
+# 3), unless K has switched it off; and BANK3_CARTS (0): no cartridge gets it
+BANK3_AUTO = True
+BANK3_CARTS = False
 
 
 # key K's line (bank3_switch_text): on, off, then per verdict (card, 16K, odd,
-# XL/XE), and "not probed"
+# XL/XE), "not probed", a ROM there, and a failed self-test (the model's: 0)
 K_LINES = ('48K: ON  cart RAM at $8000-$BFFF', '48K: off', '48K: no, RAM card at $8000', '48K: no, 16K machine',
            '48K: no, RAM probe odd (see ? ?)', '48K: no, XL/XE', '48K: no, RAM not probed',
-           '48K: no, ROM at $8000 (right slot?)')
+           '48K: no, ROM at $8000 (right slot?)', '48K: no, self-test failed 0/16')
 
 
 def screen_codes(text, inverse=False):
@@ -167,7 +170,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
                 wprot=False, wprot2=False, banner_at=-1,
                 remember=False, pending=0, pdrives=0, xexsize=256,
                 cart=False, xex=False, sled=True, ras=True, hold_ms=250, boot_ms=20, printer=True, big=0,
-                bank3_rem=False, bank3_bad=False):
+                bank3_off=False, bank3_bad=False):
     """want: the BASIC switch is on at the start (the menu's OPTION toggle).
     printer: the printer switch is on at the start (key P; off, P: isn't the
     cartridge's).
@@ -204,7 +207,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'NDRIVES': ndrives, 'SELSTART': int(not swap_at_start), 'GAP': int(1.5 * (1773447 if pal else 1789772)), 'DISKSIZE2': disksize2, 'SECSIZE2': secsize2, 'NSEC2': nsec2,
             'STAT02': status0(nsec2, secsize2), 'WPROT': int(wprot), 'WPROT2': int(wprot2), 'BANNERAT': int(banner_at),
             'SCANMAP': ', '.join('$%02X' % c for c in SCAN_MAP.encode('ascii')),
-            'B3AUTO': int(BANK3_AUTO),
+            'B3AUTO': int(BANK3_AUTO), 'B3CARTS': int(BANK3_CARTS),
             'SWTXT': ', '.join('$%02X' % c for line in K_LINES for c in line.encode('ascii').ljust(40, b'\0')),
             'RAMTXT': ', '.join('$%02X' % c for line in RAM_LINES for c in line.encode('ascii').ljust(40, b'\0')),
             'REM': int(remember), 'PEND': int(pending), 'PDRIVES': int(pdrives), 'XEXSIZE': int(xexsize),
@@ -212,7 +215,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'RAS': int(ras), 'HOLD': cycles(hold_ms), 'BOOTC': cycles(boot_ms), 'PRN': int(printer),
             'BIG': int(big), 'BIGXL': pattern32(bigcart_msg('BIGCART_MSG_XL_ONLY')),
             'BIGCHK': pattern32(bigcart_msg('BIGCART_MSG_CHECK')),
-            'B3REM': int(bank3_rem), 'B3BAD': int(bank3_bad)}
+            'B3OFF': int(bank3_off), 'B3BAD': int(bank3_bad)}
     for i, v in enumerate(percom(nsec, secsize)):
         subs['PC%d' % i] = v
     for i, v in enumerate(percom(nsec2, secsize2)):
@@ -246,7 +249,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         hardware='800', basic=False, done_cond=None, basic_rom=None, corrupt=0, wcorrupt=0, csec=0,
         atr2=None, swap_at_start=False, basic_want=False, remember=False, pending=0, pdrives=0,
         game_rom=None, xex=None, cart_runs=False, xex_in_menu=False, sled=True, big=0, big_rom=None,
-        hold_ms=250, boot_ms=20, printer_on=True, bank3_rem=False, bank3_bad=False):
+        hold_ms=250, boot_ms=20, printer_on=True, bank3_off=False, bank3_bad=False):
     """printer_on: the cart's printer switch at the start (see make_device).
     atr2: a second image, D2: (two drives; without it the model has one and
     D2: goes to the real SIO bus). swap_at_start: see make_device. basic_want:
@@ -306,7 +309,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
                 wprot2=bool(atr2) and write_protected(atr2), banner_at=banner_offset(rom),
                 remember=remember, pending=pending, pdrives=pdrives, xexsize=len(xexdata),
                 cart=cart_runs, xex=xex_in_menu, sled=sled, ras=ostype != 'xl',
-                hold_ms=hold_ms, boot_ms=boot_ms, printer=printer_on, big=big, bank3_rem=bank3_rem, bank3_bad=bank3_bad)
+                hold_ms=hold_ms, boot_ms=boot_ms, printer=printer_on, big=big, bank3_off=bank3_off, bank3_bad=bank3_bad)
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA

@@ -348,27 +348,61 @@ if [ -f flashfs.img ]; then
 	# bank 3 on, the cart drives reads the ROM answers, and the checker must
 	# fail the run
 	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img ramprobe=rom b3launch=on maxms=900
-	# the bus timing scan run again (RESET in the menu): K is refused, nothing
-	# is driven; without the second scan the same run serves the RAM (above)
+	# the bus timing scan run again (RESET in the menu): K switches bank 3 on
+	# as after the first scan, and the RAM is served (until the merge with the
+	# scan drift's fix K was refused there: "bus rescanned")
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 rescan b3launch=on maxms=1400
 	# the scan chose a sample point later than BANK3_DELAY_MAX (57): K refuses,
 	# with the point in its line, and nothing is driven; 57 itself is served
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on late=58 maxms=900
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on late=57 maxms=900
-	# Remember keeps bank 3's switch (the record's flags bit 3, off unless K
-	# put it on): a power-on with it on offers it in REMEMBER's answer where K
-	# could switch it on (bit 4), the menu runs K's self-test (BANK3 with
-	# $D500 = 3), and RESUME starts the remembered XEX with bank 3; a failed
-	# self-test leaves it off for this run and the record as it was; a 48K
-	# machine gets no offer; with it off the commands and the launch are as
-	# before. K with Remember on writes the switch to the record (once, after
-	# the self-test passed; a failed one writes nothing)
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on b3rem=on reset=por maxms=900
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on b3rem=on selffail reset=por maxms=900
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=48 b3launch=on b3rem=on reset=por maxms=900
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on b3rem=off reset=por maxms=900
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on b3rem=k reset=por maxms=900
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on b3rem=k selffail reset=por maxms=900
+	# Bank 3 on by itself (BANK3_AUTO, from the merge): the menu's start-up
+	# step. Its first REMEMBER answers bit 4 on a 400/800 that isn't a 48K
+	# machine, and the menu sends BANK3 with $D500 = 3: on a 32K machine K's
+	# self-test, bank 3 on, the XEX gets the RAM; after a second bus timing
+	# scan too; where it can't come on, the line that says why and nothing
+	# served: 16K, 24K (odd), a right slot cartridge on RD4, a sample point
+	# over 57 (57 itself is served), a failed self-test; a 48K machine gets
+	# no step at all
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start reset=por maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 b3launch=start maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 b3launch=start maxms=900 td=130
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 rescan b3launch=start maxms=1400
+	for m in 16 24 48 48v; do
+		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=$m b3launch=start maxms=900
+	done
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=rom rightslot b3launch=start maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start late=58 maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start late=57 maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start selffail maxms=900
+	# K switches it off after the start-up step; then RESET in the menu (the
+	# probe and the step again): the off lasts ("48K: off", no self-test) and
+	# nothing is served
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start koff maxms=1400
+	# The contention control: a right slot cartridge not seen on RD4: the
+	# start-up switches bank 3 on, the cart drives reads the ROM answers, and
+	# the checker must fail the run
+	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img ramprobe=rom b3launch=start maxms=900
+	# Remember keeps K's choice (the record's flags bit 4: switched off with
+	# K; bit 3, "on" in the bank3 builds up to 1c9f8aa, is ignored). A
+	# power-on with an XEX to start: the start-up step as above, then RESUME.
+	# The default (on, and an old record with bit 3): the self-test, the XEX
+	# gets bank 3; a failed self-test: it starts with 32K; a 48K machine: no
+	# step; K's off in the record: "48K: off", no self-test, 32K. Nothing is
+	# written to flash by the start-up. k: K switches it off after the step:
+	# written once with K's off, which lasts through RESET in the menu
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start b3rem=on reset=por maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start b3rem=old reset=por maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start b3rem=on selffail reset=por maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=48 b3launch=start b3rem=on reset=por maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start b3rem=off reset=por maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start b3rem=k reset=por maxms=1400
+	# controls: a record with K's off read as on (the script expects the
+	# default where the record says off) must fail; so must K's off that
+	# doesn't last through RESET in the menu (the script's start-up step
+	# expects the self-test after koff's RESET)
+	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start b3rem=off b3want=on reset=por maxms=900
+	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start koff b3want=on maxms=1400
 fi
 echo "### control: the XL/XE (= upstream) loop on a 400/800 bus must fail"
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_XEGS_32k:0 fn=emulate_XEGS_32k

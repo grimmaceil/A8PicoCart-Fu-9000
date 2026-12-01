@@ -658,13 +658,13 @@ const crc32 = (bytes) => {
 	return ~c >>> 0;
 };
 // the record, as remember.h has it
-const rRecord = ({ on = true, basic = false, printer = true, bank3 = false, kind = 0, item = '', drives = [] }, seq) => {
+const rRecord = ({ on = true, basic = false, printer = true, bank3Off = false, bank3Old = false, kind = 0, item = '', drives = [] }, seq) => {
 	const r = new Uint8Array(R_PROGRAM).fill(0xff);
 	r.fill(0, 0, R_SIZE);
 	const v = new DataView(r.buffer);
 	r.set([...'A8RM'].map((c) => c.charCodeAt(0)), 0);
 	v.setUint16(4, 1, true); v.setUint16(6, R_SIZE, true); v.setUint32(8, seq, true);
-	r[12] = (on ? 1 : 0) | (basic ? 2 : 0) | (printer ? 0 : 4) | (bank3 ? 8 : 0); r[13] = kind; r[14] = drives.length;	// (bit 2: the printer is OFF; bit 3 bank 3 on)
+	r[12] = (on ? 1 : 0) | (basic ? 2 : 0) | (printer ? 0 : 4) | (bank3Old ? 8 : 0) | (bank3Off ? 16 : 0); r[13] = kind; r[14] = drives.length;	// (bit 2: the printer is OFF; bit 3 bank 3 on in the bank3 builds up to 1c9f8aa, ignored now; bit 4 bank 3 switched off with K)
 	r.set([...item].map((c) => c.charCodeAt(0)), 16);
 	drives.forEach((d, i) => r.set([...d].map((c) => c.charCodeAt(0)), 272 + 256 * i));
 	v.setUint32(1296, crc32(r.subarray(0, 1296)), true);
@@ -673,13 +673,15 @@ const rRecord = ({ on = true, basic = false, printer = true, bank3 = false, kind
 const rParse = (r) => {
 	const v = new DataView(r.buffer, r.byteOffset), str = (at) => { let t = ''; for (let k = at; r[k]; k++) t += String.fromCharCode(r[k]); return t; };
 	if (String.fromCharCode(...r.subarray(0, 4)) !== 'A8RM' || v.getUint32(1296, true) !== crc32(r.subarray(0, 1296))) return null;
-	return { seq: v.getUint32(8, true), on: !!(r[12] & 1), basic: !!(r[12] & 2), printer: !(r[12] & 4), bank3: !!(r[12] & 8), kind: r[13], item: str(16), drives: Array.from({ length: r[14] }, (_, i) => str(272 + 256 * i)) };
+	return { seq: v.getUint32(8, true), on: !!(r[12] & 1), basic: !!(r[12] & 2), printer: !(r[12] & 4), bank3Off: !!(r[12] & 16), kind: r[13], item: str(16), drives: Array.from({ length: r[14] }, (_, i) => str(272 + 256 * i)) };
 };
 const K_NOTHING = 0, K_NO_CART = 1, K_CART = 2, K_XEX = 3, K_DISKS = 4;
-// b3rem=on|off|k (b3launch, below): Remember's record, in place before the
-// cart starts: on, the XEX to start, bank 3 on (on) or off (off, k)
+// b3rem=on|off|old|k (b3launch, below): Remember's record, in place before
+// the cart starts: on, the XEX to start; bank 3 switched off with K in it
+// (off), or not (on, k: the default), or a record of the bank3 builds up to
+// 1c9f8aa with their bank 3 "on" bit 3 (old: ignored now, so the default)
 const b3remOpt = opts.find((x) => x.startsWith('b3rem='));
-if (b3remOpt && !engine) mcu.flash.set(rRecord({ on: true, bank3: b3remOpt === 'b3rem=on', kind: K_XEX, item: '/GAMMA.XEX' }, 1), R_BASE);
+if (b3remOpt && !engine) mcu.flash.set(rRecord({ on: true, bank3Off: b3remOpt === 'b3rem=off', bank3Old: b3remOpt === 'b3rem=old', kind: K_XEX, item: '/GAMMA.XEX' }, 1), R_BASE);
 if (rOpt && !engine) {
 	const name = rOpt.slice(6);
 	const place = (n, state, seq, cut = R_PROGRAM) => mcu.flash.set(rRecord(state, seq).subarray(0, cut), R_BASE + n * R_SECTOR);
@@ -723,7 +725,7 @@ if (rOpt && !engine) {
 		if (sector === undefined) return null;
 		const [n, bytes] = rWrites[count - 1], got = rParse(bytes);
 		if (n !== sector) return `${what}: sector ${n} written, want ${sector}`;
-		const want = { seq: count, on: true, basic: false, printer: true, bank3: false, kind: K_NOTHING, item: '', drives: [], ...state };
+		const want = { seq: count, on: true, basic: false, printer: true, bank3Off: false, kind: K_NOTHING, item: '', drives: [], ...state };
 		if (!got || !same(got, want)) return `${what}: wrote ${JSON.stringify(got)}, want ${JSON.stringify(want)}`;
 		for (let k = R_SIZE; k < R_PROGRAM; k++) if (bytes[k] !== 0xff) return `${what}: byte ${k} after the record isn't $FF`;
 		// ... and that is what the firmware now finds in flash
@@ -1374,10 +1376,9 @@ if (probeOpt) {
 	// slot ties it to +5V): the cart reads it at its start, before driving it.
 	// What would be "free" is then "right", K is refused, and r1 is in the line
 	if (rightSlot) for (const k in MACHINES) { MACHINES[k][6] = MACHINES[k][6].replace(' r0', ' r1').replace(' free ', ' right '); if (MACHINES[k][5] === 1) MACHINES[k][5] = 6; }
-	// b3auto: the firmware's BANK3_AUTO is on: the switch is on by itself on a
-	// 32K machine, the RAM line says "b3:ON", and K switches it off
-	const b3auto = opts.includes('b3auto');
-	if (b3auto) MACHINES[32][6] = MACHINES[32][6].replace('free', 'ON');
+	// (the RAM line says "free" on a 32K machine: from the merge with bank 3
+	// on by itself, the switch goes on after the report, by the menu's
+	// start-up step: b3launch=start below)
 	const nodummy = opts.includes('nodummy');
 	if (nodummy) MACHINES[32] = [1, 1, 0, 0, 0x80, 4, 'RAM 16+16+0 S80 odd d0 W16+16! r0'];
 	// want=: a control, the answer of another machine expected (it must fail)
@@ -1387,6 +1388,7 @@ if (probeOpt) {
 	// at the sample point already, depends on this run's timing: not checked)
 	const text = (str) => { [...str].forEach((ch, i) => rd(2 + i, ch.charCodeAt(0), `RAM line[${i}]`)); rd(2 + str.length, 0, 'RAM line ends'); };
 	const pin = (g, want, what) => add({ addr: 0x0600, region: 'ram', rw: 1, action: () => (!!mcu.gpio[g].outputValue === want ? null : what) });
+	const probeRun = () => {
 	command(0x31, 4000);
 	rd(0x01, mode === 'xl' ? 0 : 1, 'RAM_PROBE: probe wanted (400/800 only)');
 	if (mode === 'xl') text('RAM: XL/XE, no bank 3 RAM');
@@ -1439,63 +1441,82 @@ if (probeOpt) {
 		rd(0x01, E[5], `RAM_REPORT: verdict for ${probeOpt}`);
 		text(E[6]);
 	}
+	};
+	probeRun();
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 	// rescan: the bus timing scan's command again, as after RESET in the menu
 	// (here without the menu's echo loop: the cart scans, hears nothing and
-	// keeps its sample point). Key K must then refuse: only the first scan's
-	// sample point is trusted for bank 3 (the scan drift)
+	// keeps its sample point). Bank 3 must then come on as after the first
+	// (until the merge with the scan drift's fix K refused: "bus rescanned")
 	const rescan = opts.includes('rescan') && mode !== 'xl';
 	if (rescan) {
 		command(0x30, 400);
 		for (let i = 0; i < 24 * 16384; i++) add(idle(i));
 		rd(0xd0, 0xa5, 'the second scan is done ($D5D0 = $A5)');
 	}
-	// b3launch=on|off (with fs=flashfs.img): then key K's command (it switches
-	// bank 3 RAM over with $D500 = 1 and only asks with 0: whichever leaves
-	// the switch on, or off, given the firmware's BANK3_AUTO), the directory,
-	// RETURN on GAMMA.XEX and ACTIVATE, as the menu does. With the switch on
-	// and a 32K machine the cart must then be the RAM at $8000-$BFFF, RD4 and
-	// RD5 high, with the loader's feed in $D5xx: reads, writes latched (read
-	// back), at whatever sample point the run has (after scan: the scan's).
-	// In every other case (the switch off; a 48K machine, where the switch
-	// can't be on) it must never drive a cycle there: the reads are the RAM
-	// card's or nobody's (bus:, checked at all three points).
+	// b3launch=on|off|start (with fs=flashfs.img): how bank 3 is switched
+	// before the launch. on: key K's command ($D500 = 1: the self-test, then
+	// on). off: BANK3 with $D500 = 0 (only asks: the switch stays off, with
+	// no start-up step in this script). start: the menu's start-up step
+	// (BANK3_AUTO, from the merge with bank 3 on by itself): its first
+	// REMEMBER ($D500 = 0) answers bit 4 on a 400/800 that isn't a 48K
+	// machine, and the menu then sends BANK3 with $D500 = 3: K's self-test
+	// and on where it can be, or the line that says why not. Then the
+	// directory, RETURN on GAMMA.XEX and ACTIVATE, as the menu does (with
+	// b3rem: RESUME, Remember's start). With bank 3 on and a 32K machine the
+	// cart must then be the RAM at $8000-$BFFF, RD4 and RD5 high, with the
+	// loader's feed in $D5xx: reads, writes latched (read back), at whatever
+	// sample point the run has (after scan: the scan's). In every other case
+	// (off; a 48K machine, where it can't be on) it must never drive a cycle
+	// there: the reads are the RAM card's or nobody's (bus:, checked at all
+	// three points).
 	const launchOpt = (opts.find((x) => x.startsWith('b3launch=')) || '').slice(9);
 	if (launchOpt && mode !== 'xl') {
-		// selffail: the menu's self-test of the cart's RAM after K reports 9 of
-		// its 16 compares: the switch must stay off, with the line saying so
-		const selffail = opts.includes('selffail');
-		// late=N: the sample point the scan chose is N, set just before K. Over
-		// BANK3_DELAY_MAX (57), later than bank 3's loops keep up with, K must
-		// refuse with the line saying so, and nothing is driven
+		// selffail: the menu's self-test of the cart's RAM reports 9 of its
+		// 16 compares: the switch must stay off, with the line saying so
+		const selffail = opts.includes('selffail'), selfgone = opts.includes('selfgone');
+		// late=N: the sample point the scan chose is N, set just before the
+		// switch. Over BANK3_DELAY_MAX (57), later than bank 3's loops keep up
+		// with, it must stay off with the line saying so, and nothing is driven
 		const late = optNum('late', 0), refused = late > 57;
-		// b3rem=on|off (with reset=por): Remember's record has the XEX to start
-		// (it is pending) and bank 3 on or off. With "on", where K could switch
-		// it on, the menu's REMEMBER offers it (bit 4), the menu runs K's
-		// self-test (BANK3, $D500 = 3) and RESUME starts the XEX with bank 3;
-		// a failed self-test leaves it off. Nothing is written to flash either
-		// way (the record keeps what it has). Without the offer the commands
-		// are as before: REMEMBER, RESUME
-		// b3rem=k: that record with bank 3 off, and K as without Remember: K's
-		// switch is then written to it (once, bank 3 on after the self-test;
-		// a failed self-test writes nothing)
-		const b3remRaw = (opts.find((x) => x.startsWith('b3rem=')) || '').slice(6), b3rem = b3remRaw === 'k' ? '' : b3remRaw;
-		const free = M[5] === 1 && !rescan, offer = b3rem === 'on' && free && !refused;
-		const on = free && (b3rem ? offer : launchOpt === 'on') && !selffail && !refused && !opts.includes('selfgone');
-		const line = rescan && M[5] === 1 ? '48K: no, bus rescanned: power off/on' : free && refused ? `48K: no, bus sample point ${late} > 57`
-			: free ? (on ? '48K: ON  cart RAM at $8000-$BFFF' : '48K: off')
+		// b3rem=on|off|old|k (with reset=por): Remember's record has the XEX
+		// to start (pending): the menu's REMEMBER answers on, pending and the
+		// start-up step, the step follows, then RESUME. on: the default in
+		// the record, bank 3 on after the self-test; off: K's off in the
+		// record, "48K: off" and no self-test; old: a record from before with
+		// bank 3 "on" in its bit 3: as on. Nothing is written to flash. k: as
+		// on, and then K switches it off: the record is written once, with
+		// K's off (and RESET in the menu, as koff)
+		const b3rem = (opts.find((x) => x.startsWith('b3rem=')) || '').slice(6);
+		// koff (with b3launch=start): after the start-up step K switches bank
+		// 3 off ("48K: off"); then RESET in the menu: ROOT_DIR, the RAM probe
+		// again, REMEMBER, the start-up step: K's off must last ("48K: off",
+		// no self-test), and nothing is served at the launch
+		const koff = opts.includes('koff') || b3rem === 'k';
+		const startStep = launchOpt === 'start' || !!b3rem;
+		const free = M[5] === 1, offer = startStep && M[5] !== 2;	// (2: a RAM card, a 48K machine: no step)
+		const passes = !selffail && !selfgone;
+		const lineFor = (isOn) => free && refused ? `48K: no, bus sample point ${late} > 57`
+			: free ? (isOn ? '48K: ON  cart RAM at $8000-$BFFF' : '48K: off')
 			: { 2: '48K: no, RAM card at $8000', 3: '48K: no, 16K machine', 4: '48K: no, RAM probe odd (see ? ?)', 6: '48K: no, right slot cartridge' }[M[5]];
+		// b3want=on: a control: the script takes K's off (in the record, or K's
+		// before RESET in the menu) as not there, expecting the self-test: it must fail
+		const b3want = (opts.find((x) => x.startsWith('b3want=')) || '').slice(7);
+		const userOff0 = b3rem === 'off' && b3want !== 'on';
+		const onAfterStep = free && !refused && passes && (startStep ? !userOff0 : launchOpt === 'on');
+		const on = onAfterStep && !koff;
 		if (late) add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
 			const per = readRam32(symbolAt('measured_s_period'));
 			mcu.sramView.setUint32(symbolAt('ras_sample_delay') - 0x20000000, late, true);
 			mcu.sramView.setUint32(symbolAt('ras_late_delay') - 0x20000000, Math.max(late, Math.min(late + 30, per - 45)), true);
 			return null;
 		} });
-		// K's self-test (and Remember's): the cart is the RAM at $8000-$9FFF now
-		// (RD4 high): the probe's sixteen compares over its four addresses, as
-		// the 6502 runs them, each read answered by the cart with what was
-		// written (cleared at first), no write driven; then the command again
-		const selfTest = () => {
+		// K's self-test (and the start-up's): the cart is the RAM at
+		// $8000-$9FFF now (RD4 high): the probe's sixteen compares over its
+		// four addresses, as the 6502 runs them, each read answered by the cart
+		// with what was written (cleared at first), no write driven; then the
+		// command again
+		const selfTest = (isOn) => {
 		rd(0x01, 2, 'BANK3: the self-test is asked for');
 		const pin4 = (want, what) => add({ addr: 0x0600, region: 'ram', rw: 1, action: () => (!!mcu.gpio[RD4].outputValue === want ? null : what) });
 		const fetch = () => {
@@ -1513,11 +1534,10 @@ if (probeOpt) {
 			for (let x = 3; x >= 0; x--) { w(pat[x]); fetch(); r(); }
 			w(0);
 		}
-		// selfgone: the menu never sends K's second command (it crashed, or
+		// selfgone: the menu never sends the second command (it crashed, or
 		// RESET came): after BANK3_SELFTEST_CYCLES (65536) bus cycles the
 		// cart must stop being the RAM, RD4 low, nothing driven at $8000;
 		// the command when it comes late finds the test not done
-		const selfgone = opts.includes('selfgone');
 		if (selfgone) {
 			for (let i = 0; i < 66000; i++) add(idle(i));
 			pin4(false, 'RD4 still high long after the self-test');
@@ -1527,31 +1547,55 @@ if (probeOpt) {
 		add({ addr: 0xd500, region: 'cctl', rw: 0, data: 2 });
 		command(0x33, 4000);
 		pin4(false, 'RD4 still high after the self-test');
-		rd(0x01, on ? 1 : 0, 'BANK3: the switch after the self-test');
-		text(selffail ? '48K: no, self-test failed 9/16' : selfgone ? '48K: no, self-test failed 0/16' : line);
+		rd(0x01, isOn ? 1 : 0, 'BANK3: the switch after the self-test');
+		text(selffail ? '48K: no, self-test failed 9/16' : selfgone ? '48K: no, self-test failed 0/16' : lineFor(isOn));
 		};
-		if (b3rem) {
-			// Remember: REMEMBER (asked: $D500 = 0) answers on (1), pending (4)
-			// and the printer (8), and bank 3 (16) only where offered; the
-			// menu then switches it on as K would (BANK3, $D500 = 3)
+		// the menu's start-up step: REMEMBER (asked: $D500 = 0) answers Remember
+		// (1), pending (4), the printer (8, on unless a record says off) and
+		// the step (16, on a 400/800 that isn't a 48K machine); then BANK3
+		// with $D500 = 3: the self-test where bank 3 can come on and K hasn't
+		// switched it off, else the line, $D501 = 0
+		const startUp = (pending, userOff, isOn) => {
 			add({ addr: 0xd500, region: 'cctl', rw: 0, data: 0 });
 			command(0x0a, 40000);
-			rd(0x01, 1 | 4 | 8 | (offer ? 16 : 0), 'REMEMBER: on, pending, the printer' + (offer ? ', bank 3 offered' : ''));
-			if (offer) {
-				add({ addr: 0xd500, region: 'cctl', rw: 0, data: 3 });
-				command(0x33, 4000);
-				selfTest();
-			}
-		} else {
-			add({ addr: 0xd500, region: 'cctl', rw: 0, data: (launchOpt === 'on') !== b3auto ? 1 : 0 });
+			rd(0x01, (b3rem ? 1 : 0) | (pending ? 4 : 0) | 8 | (offer ? 16 : 0), 'REMEMBER: ' + (b3rem ? 'on, ' : '') + (pending ? 'pending, ' : '') + 'the printer' + (offer ? ', the start-up\'s bank 3 step' : ''));
+			if (!offer) return;
+			add({ addr: 0xd500, region: 'cctl', rw: 0, data: 3 });
 			command(0x33, 4000);
-			if (free && launchOpt === 'on' && !b3auto && !refused) selfTest();
+			if (free && !refused && !userOff) selfTest(isOn);
 			else {
-				rd(0x01, on ? 1 : 0, 'BANK3: the switch');
-				text(line);
+				rd(0x01, 0, 'BANK3 at the start-up: not on');
+				text(lineFor(false));
+			}
+		};
+		if (startStep) startUp(!!b3rem, userOff0, onAfterStep);
+		else {
+			add({ addr: 0xd500, region: 'cctl', rw: 0, data: launchOpt === 'on' ? 1 : 0 });
+			command(0x33, 4000);
+			if (free && launchOpt === 'on' && !refused) selfTest(onAfterStep);
+			else {
+				rd(0x01, 0, 'BANK3: the switch');
+				text(lineFor(false));
 			}
 		}
-		if (b3rem) {
+		if (koff) {
+			// K: bank 3 off (with Remember on: written to the record), then
+			// RESET in the menu: the probe again and the start-up step, which
+			// must keep it off
+			if (onAfterStep) {
+				add({ addr: 0xd500, region: 'cctl', rw: 0, data: 1 });
+				command(0x33, 4000);
+				rd(0x01, 0, 'BANK3: K switches it off');
+				text('48K: off');
+			}
+			for (let i = 0; i < 32; i++) cartRead(rnd() & 0x1fff);
+			command(0x04);	// RESET in the menu: its RESET routine's ROOT_DIR
+			for (let i = 0; i < 32; i++) cartRead(rnd() & 0x1fff);
+			probeRun();
+			for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+			startUp(false, (onAfterStep || userOff0) && b3want !== 'on', false);
+		}
+		if (b3rem && !koff) {
 			command(0x0b, 40000);
 			rd(0x01, 2, 'RESUME: the remembered XEX');
 		} else {
@@ -1577,10 +1621,12 @@ if (probeOpt) {
 			if (i % 5 === 0) add(idle(i));
 		}
 		rdPins(on);
-		if (b3rem) add({ addr: 0x0600, region: 'ram', rw: 1, action: () => (rWrites.length ? `Remember's record written (sector ${rWrites[0][0]}): it must keep bank 3 as it was` : null) });
-		if (b3remRaw === 'k') add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
-			const n = on ? 1 : 0, got = rWrites.map((w) => rParse(w[1]));
-			return got.length === n && got.every((r) => r && r.on && r.bank3 && r.kind === K_XEX) ? null : `Remember's record: ${got.length} write(s) ${JSON.stringify(got.map((r) => r && r.bank3))}, want ${n} with bank 3 on`;
+		// the record: nothing written at the start-up, whatever it decided
+		// (bank 3 kept as the record had it); with K's off (k) one write, with it
+		if (b3rem && b3rem !== 'k') add({ addr: 0x0600, region: 'ram', rw: 1, action: () => (rWrites.length ? `Remember's record written (sector ${rWrites[0][0]}): it must keep bank 3 as it was` : null) });
+		if (b3rem === 'k') add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
+			const n = onAfterStep ? 1 : 0, got = rWrites.map((w) => rParse(w[1]));
+			return got.length === n && got.every((r) => r && r.on && r.bank3Off && r.kind === K_XEX) ? null : `Remember's record: ${got.length} write(s) ${JSON.stringify(got.map((r) => r && r.bank3Off))}, want ${n} with bank 3 switched off`;
 		} });
 	}
 }

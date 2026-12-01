@@ -85,7 +85,7 @@ static remember_state_t state_of(bool remember, bool basic, int kind, const char
 
 static bool same_state(const remember_state_t *a, const remember_state_t *b)
 {
-	if (a->remember != b->remember || a->basic != b->basic || a->printer != b->printer || a->bank3 != b->bank3 || a->kind != b->kind ||
+	if (a->remember != b->remember || a->basic != b->basic || a->printer != b->printer || a->bank3_off != b->bank3_off || a->kind != b->kind ||
 			strcmp(a->item, b->item) || a->drives.count != b->drives.count)
 		return false;
 	for (int i = 0; i < a->drives.count; i++)
@@ -171,26 +171,34 @@ int main(void)
 			CHECK(rec[12] == (1 | (basic ? 2 : 0) | (printer ? 0 : 4)));
 			memset(&got, 0xEE, sizeof(got));
 			CHECK(remember_decode(rec, &got, &seq) && got.printer == (bool)printer && same_state(&got, &s));
-			// ... and flag bits we don't know don't change that
-			rec[12] |= 0xF0;
+			// ... and flag bits we don't know (or no longer use: bit 3)
+			// don't change that
+			rec[12] |= 0xE8;
 			put_crc(rec);
 			memset(&got, 0xEE, sizeof(got));
 			CHECK(remember_decode(rec, &got, &seq) && got.printer == (bool)printer && same_state(&got, &s));
 		}
 
-	// bank 3 RAM (key K): flags bit 3, kept with the rest; a record from
-	// before it (bit 3 clear) reads as off
-	for (int bank3 = 0; bank3 < 2; bank3++) {
+	// bank 3 RAM switched off with key K: flags bit 4, kept with the rest
+	for (int off = 0; off < 2; off++) {
 		s = state_of(true, true, REMEMBER_DISKS, "/GAMES/DISK2.ATR", 1);
-		s.bank3 = bank3;
+		s.bank3_off = off;
 		CHECK(remember_encode(&s, 22, rec));
-		CHECK(rec[12] == (1 | 2 | (bank3 ? 8 : 0)));
+		CHECK(rec[12] == (1 | 2 | (off ? 16 : 0)));
 		memset(&got, 0xEE, sizeof(got));
-		CHECK(remember_decode(rec, &got, &seq) && got.bank3 == (bool)bank3 && same_state(&got, &s));
+		CHECK(remember_decode(rec, &got, &seq) && got.bank3_off == (bool)off && same_state(&got, &s));
 	}
-	s = state_of(true, false, REMEMBER_XEX, "/GAMES/BIG.XEX", 0);
-	CHECK(remember_encode(&s, 23, rec) && rec[12] == 1);
-	CHECK(remember_decode(rec, &got, &seq) && !got.bank3);
+	// ... a record from before it reads as the default, not switched off:
+	// bit 3 clear, or set (bank 3 "on" in the bank3 builds up to 1c9f8aa:
+	// ignored), bit 4 clear
+	for (int old_on = 0; old_on < 2; old_on++) {
+		s = state_of(true, false, REMEMBER_XEX, "/GAMES/BIG.XEX", 0);
+		CHECK(remember_encode(&s, 23, rec) && rec[12] == 1);
+		rec[12] |= old_on ? 8 : 0;
+		put_crc(rec);
+		memset(&got, 0xEE, sizeof(got));
+		CHECK(remember_decode(rec, &got, &seq) && !got.bank3_off && same_state(&got, &s));
+	}
 	// ... a new state when it changes, none when it doesn't; and the cart's
 	// button forgets it, as the rest but the printer (the flash as it was
 	// afterwards)
@@ -202,20 +210,21 @@ int main(void)
 		flash_erase_all();
 		s = state_of(true, false, REMEMBER_XEX, "/GAMES/BIG.XEX", 0);
 		CHECK(store(&s) >= 0);
-		s.bank3 = true;
+		s.bank3_off = true;
 		CHECK(store(&s) >= 0);
-		CHECK(remember_newest(flash[0], flash[1], &got, &seq) >= 0 && got.bank3 && same_state(&got, &s));
+		CHECK(remember_newest(flash[0], flash[1], &got, &seq) >= 0 && got.bank3_off && same_state(&got, &s));
 		CHECK(store(&s) < 0);
-		CHECK(remember_start(flash[0], flash[1], true, &got) && !got.bank3 && !got.remember);
+		CHECK(remember_start(flash[0], flash[1], true, &got) && !got.bank3_off && !got.remember);
 		memcpy(flash, saved, sizeof(flash));
 		memcpy(erases, saved_erases, sizeof(erases));
 	}
 
 	// Remember off: the record holds nothing else, whatever the state has
-	// (the printer off too: it reads back as on; bank 3 off)
+	// (the printer off too: it reads back as on; K's bank 3 off: back to
+	// the default)
 	s = state_of(false, true, REMEMBER_CART, "/GAMES/PACMAN.CAR", 3);
 	s.printer = false;
-	s.bank3 = true;
+	s.bank3_off = true;
 	CHECK(remember_encode(&s, 9, rec));
 	CHECK(rec[12] == 0 && rec[13] == REMEMBER_NOTHING && rec[14] == 0 && rec[16] == 0 && rec[272] == 0);
 	CHECK(remember_decode(rec, &got, &seq));
