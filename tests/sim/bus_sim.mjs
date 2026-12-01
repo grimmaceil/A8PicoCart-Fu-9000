@@ -130,6 +130,7 @@ const rom = [...romH.split('{')[1].split('}')[0].matchAll(/0x([0-9a-f]{2})/g)].m
 
 // ---- bus script ----
 let seed = 12345;
+const scanChoices = [];	// scan with rescans=N: [sample delay, map] after each scan
 const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) >>> 8) & 0xffff;
 const idle = (i) => ({ addr: 0x0600 + (i & 0xff), region: 'ram', rw: 1 });
 let script = [];
@@ -892,10 +893,18 @@ for (let i = 0; i < 4000; i++) add({ addr: 0xd500, region: 'cctl', rw: 1, poll: 
 for (let i = 0; i < 32; i++) cartRead(rnd() & 0x1fff);
 // scan: the menu's bus timing scan (CART_CMD_BUS_SCAN, then ScanLoop in RAM):
 // each echo write carries what the cart drove in the read before it, so a
-// bad sample point shows as a bad echo, as on the real machine
+// bad sample point shows as a bad echo, as on the real machine.
+// rescans=N: then RESET in the menu N times (its RESET routine's ROOT_DIR,
+// then the scan again, the Pico not restarted): each scan must start where
+// the first did, at the measurement's starting point, and choose what the
+// first chose, not later each time (finding 11: the scan drifted when it
+// started from the point in use). drift, a control that must fail: before
+// each of those scans the firmware's ras_first_delay is set to the point in
+// use, so the scan starts from there, as it did before the fix
 if (opts.includes('scan')) {
-	command(0x30, 400);
+	const rescans = optNum('rescans', 0), drift = opts.includes('drift');
 	const ramr = (n) => { for (let j = 0; j < n; j++) add({ addr: 0x0600 + (j & 0x1f), region: 'ram', rw: 1 }); };
+	const act = (fn) => add({ addr: 0x0600, region: 'ram', rw: 1, action: fn });
 	const echo = (readAddr, region, writeAddr) => {
 		const w = { addr: writeAddr, region: 'cctl', rw: 0, data: 0 };
 		add({ addr: readAddr, region, rw: 1, cartread: true, capture: w });
@@ -903,15 +912,43 @@ if (opts.includes('scan')) {
 		add({ addr: writeAddr, region: 'cctl', rw: 1, cartread: true });	// STA abs,X's dummy read
 		add(w);
 	};
-	for (let loop = 0; loop < 1460; loop++) {	// > (16384 + 32 * 16384) bus cycles
-		for (let i = 15; i >= 0; i--) {
-			ramr(3); echo(0xd5a0 + i, 'cctl', 0xd5b0 + i);
-			ramr(3); echo(0xbf00 + i, 's5', 0xd5c0 + i);
-			ramr(5);
+	const scanRun = (what) => {
+		command(0x30, 400);
+		for (let loop = 0; loop < 1460; loop++) {	// > (16384 + 32 * 16384) bus cycles
+			for (let i = 15; i >= 0; i--) {
+				ramr(3); echo(0xd5a0 + i, 'cctl', 0xd5b0 + i);
+				ramr(3); echo(0xbf00 + i, 's5', 0xd5c0 + i);
+				ramr(5);
+			}
+			ramr(3); add({ addr: 0xd5d0, region: 'cctl', rw: 1, cartread: true }); ramr(5);
 		}
-		ramr(3); add({ addr: 0xd5d0, region: 'cctl', rw: 1, cartread: true }); ramr(5);
+		add({ addr: 0xd5d0, region: 'cctl', rw: 1, expect: 0xa5, what: `${what} done ($D5D0 = $A5)` });
+	};
+	// the sample point in use and the scan's map ($D560) after each scan
+	const delayNow = () => readRam32(symbolAt('ras_sample_delay'));
+	const mapNow = () => { const d5 = symbolAt('cart_d5xx') - 0x20000000; return String.fromCharCode(...mcu.sram.subarray(d5 + 0x60, d5 + 0x60 + 40)).trim(); };
+	scanRun('scan');
+	if (rescans) {
+		act(() => {
+			scanChoices.push([delayNow(), mapNow()]);
+			return mode === 'xl' || mapNow().includes('*') ? null : `the scan chose nothing: "${mapNow()}"`;
+		});
+		for (let n = 1; n <= rescans; n++) {
+			for (let i = 0; i < 32; i++) cartRead(rnd() & 0x1fff);
+			command(0x04);	// RESET in the menu: its RESET routine's ROOT_DIR
+			if (drift) act(() => { mcu.sramView.setUint32(symbolAt('ras_first_delay') - 0x20000000, delayNow(), true); return null; });
+			for (let i = 0; i < 32; i++) cartRead(rnd() & 0x1fff);
+			scanRun(`scan after RESET ${n}`);
+			act(() => {
+				const [d0, map0] = scanChoices[0], d = delayNow(), map = mapNow(), from0 = map0.split(' ')[0], from = map.split(' ')[0];
+				scanChoices.push([d, map]);
+				const bad = [];
+				if (from !== from0) bad.push(`started at ${from}, the first at ${from0}`);
+				if (d !== d0) bad.push(`chose ${d}, the first ${d0}`);
+				return bad.length ? `the scan after RESET ${n} ${bad.join(' and ')} ("${map0}", now "${map}")` : null;
+			});
+		}
 	}
-	add({ addr: 0xd5d0, region: 'cctl', rw: 1, expect: 0xa5, what: 'scan done ($D5D0 = $A5)' });
 	for (let i = 0; i < 32; i++) cartRead(rnd() & 0x1fff);
 }
 // badcmd: ACTIVATE_CART ($FF) with no cart chosen and no NO_CART before it,
@@ -1153,6 +1190,7 @@ if (opts.includes('scan') && mapPath) {
 	const d5 = symbolAt('cart_d5xx') - 0x20000000, ok = symbolAt('scan_ok') - 0x20000000;
 	console.log(`  scan map: "${String.fromCharCode(...mcu.sram.subarray(d5 + 0x60, d5 + 0x60 + 40))}"`);
 	console.log(`  good echoes per delay: ${Array.from({ length: 32 }, (_, i) => mcu.sramView.getUint32(ok + 4 * i, true)).join(' ')}`);
+	scanChoices.forEach(([d, map], i) => console.log(`  ${i ? `scan after RESET ${i}` : 'first scan'}: chose ${d}, "${map}"`));
 }
 for (const f of failures) console.log('    ' + f);
 console.log(`  => ${ok ? 'PASS' : 'FAIL'}`);

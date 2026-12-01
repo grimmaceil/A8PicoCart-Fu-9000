@@ -150,6 +150,7 @@ void atari_cart_usb_mode(void)
 bool ras_mode = false;				// set once by measure_bus_timing()
 uint32_t ras_sample_delay = 0;		// core cycles from a pin S fall to the bus sample
 uint32_t ras_late_delay = 0;		// ... the latest a late select is still looked for (set_ras_delay)
+uint32_t ras_first_delay = 0;		// the starting sample point for this measurement (bus_timing_classify): the scan's first
 uint32_t measured_s_low = 0, measured_s_period = 0;	// raw measurement, for debugging
 
 #define CALL_ENGINE(name, ...)	(ras_mode ? name##_ras(__VA_ARGS__) : name(__VA_ARGS__))
@@ -1098,10 +1099,11 @@ volatile uint32_t vid_underruns;	// fields core 1 played again, waiting for core
 volatile uint8_t vid_stop_req;		// the 6502 saw a key
 volatile uint8_t vid_quit_req;		// the 6502 went back to the menu
 static volatile bool vid_active;	// a video plays: a fault paints the screen red (video_fault_paint)
-// The menu after a video: the Pico hasn't restarted, so its bus timing scan
-// would start from the sample point it chose last time and move it later
-// each time (bus_scan starts at the one in use). The one from the power-on
-// scan is kept instead (CART_CMD_BUS_SCAN).
+// The menu after a video: the Pico hasn't restarted, and the sample point
+// the last scan chose is kept, with no scan (CART_CMD_BUS_SCAN). It was
+// kept because the scan then started from the point in use and moved it
+// later each time; bus_scan starts from the measured start now, but the
+// video stays as it was tested on the 800.
 static bool scan_keep;
 #define VID_STREAM_AT	((4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 3) & ~3u)
 
@@ -1390,6 +1392,7 @@ void __not_in_flash_func(measure_bus_timing)(uint32_t settle_ms)
 	}
 	bus_timing_t t = bus_timing_classify(measured_s_low, measured_s_period);
 	ras_mode = t.ras_mode;
+	ras_first_delay = t.sample_delay;
 	set_ras_delay(t.sample_delay);
 }
 
@@ -1983,8 +1986,9 @@ static void cmd_done(void)
  10%, '.' the rest, '*' the chosen one.
  It starts with SCAN_WARMUP_CYCLES at the old sample point, for the menu to
  finish the command's handshake and start its loop. The delays scanned go
- from the sample point in use (never earlier: see bus_scan) to
- SCAN_LAST_BEFORE_END cycles before the cycle ends.
+ from the starting sample point for the measurement (ras_first_delay, never
+ earlier: see bus_scan; not from the point in use, which an earlier scan
+ chose) to SCAN_LAST_BEFORE_END cycles before the cycle ends.
 */
 #define SCAN_STEPS			32		// at most: from the old minimum to SCAN_LAST_BEFORE_END
 #define SCAN_STEP			2		// core cycles between delays
@@ -2084,10 +2088,14 @@ static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int step
 static uint32_t bus_scan(void)
 {
 	uint32_t base = ras_sample_delay;
-	// never earlier than the sample point in use: earlier, the address and
-	// selects may not have settled, and the cart would drive RAM cycles
-	// (rp2040js, tads=200), which could crash the 6502 running ScanLoop
-	uint32_t first = base;
+	// never earlier than the starting point for this measurement: earlier,
+	// the address and selects may not have settled, and the cart would drive
+	// RAM cycles (rp2040js, tads=200), which could crash the 6502 running
+	// ScanLoop. From there every time, not from the point in use: that one
+	// is an earlier scan's choice (RESET in the menu scans again), and a scan
+	// starting from it would see only the later half of what works and
+	// choose later each time, up to the late edge (finding 11)
+	uint32_t first = ras_first_delay;
 	uint32_t last = measured_s_period - SCAN_LAST_BEFORE_END;
 	if (last < first) last = first;
 	int steps = (last - first) / SCAN_STEP + 1;
@@ -2518,7 +2526,7 @@ void __not_in_flash_func(atari_cart_main)()
 			memset(&cart_d5xx[SCAN_MAP], ' ', 40);
 			if (ras_mode && scan_keep) {
 				// back from a video, the Pico not restarted: the sample
-				// point stays (scanning again would move it later)
+				// point stays (scan_keep)
 				memcpy(&cart_d5xx[SCAN_MAP], "kept after a video", 18);
 				scan_keep = false;
 			}
