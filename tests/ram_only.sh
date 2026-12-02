@@ -14,27 +14,31 @@
 # fail the same check, or the check proves nothing.
 # (Until the merge of bank3 and bigcart1 this checked the flash read
 # measurement's fm_* functions too, USB 'M': removed then, for RAM.)
-# The 400/800 engines (bc800.S: bc_run_s5_ras, bc_run_16k_ras) run with
-# nothing beside them from the menu's start of a cart to the cart's button,
-# so they are held to more: no call or return of any kind, no stack, no
-# change of the interrupt state; every branch stays inside the function;
-# every load is GPIO_IN (r4 + 4), the table (r6 + r2), the byte itself
-# (r2 + r1: a hot sector in RAM or the uncached XIP window), SysTick's value
-# (a register + 8 through itself), the log's variables (sp), a table bin
-# (r2) or a literal; every store is GPIO_OUT, GPIO_OE_SET or GPIO_OE_CLR
-# (r4 + 16, 36, 40), SysTick's value or reload value, RD4's and RD5's pad
-# control (r1 + 0, 8), the log's variables (sp + 0 to 8), the ring's slot (stmia r0) or a
-# table bin (strh r0, [r2]); and the literals are the two masks, SysTick's
-# and the pad control's addresses, nothing else: no flash address, no SSI, no
-# other peripheral. Their control: the XL/XE engine bc_run_16k, which counts
-# through a literal's pointer, must fail it.
+# The 400/800 engines (bc800.S) run with nothing beside them from the menu's
+# start of a cart to the cart's button: the read loop on core 0 (bc_read8,
+# bc_read16) and the bank side on core 1 (bc8_bank). They are held to more:
+# no call or return of any kind, no stack (sp is a pointer, set once), no
+# change of the interrupt state but core 1's one cpsid; every branch stays
+# inside the function. The read loop: every load is GPIO_IN (r4 + 4), the
+# shared pointer (sp), the row's word (r6 + r2), its word 17 (r6 + 68 or
+# r0), the byte (r2 + r1: the uncached XIP window, or RAM a row names) or
+# the one literal, the polls' mask; every store is GPIO_OUT (r4 + 16) or a
+# written byte to the RAM a row names (strb r5, [r2]). The bank side: loads
+# GPIO_IN, its parameters (sp), SysTick's value, literals (the build with a
+# buffer: the shared pointer, a row's words, four bytes of flash through
+# them); stores GPIO_OE_SET and _CLR, the shared pointer (r5), the bank's
+# number (sp + 12), SysTick's registers, RD4's and RD5's pad control (the
+# build with a buffer: the buffer, its own row, sp + 48 to 60). No literal is
+# a flash address, the SSI or any other peripheral. Their control: the
+# XL/XE engine bc_run_16k, which counts through a literal's pointer, must
+# fail both.
 # Run ./build.sh first.
 # Usage (Linux/WSL):  tests/ram_only.sh [this-build.elf]
 set -eo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -d "$HOME/opt/arm-gnu/bin" ] && export PATH="$HOME/opt/arm-gnu/bin:$PATH"
 ELF="${1:-$HERE/../build/a8_pico_cart.elf}"
-NEED="bc_ssi bc_leave bc_preflight bc_enter bc_run_s5 bc_run_s4s5 bc_run_16k bc_enter_ras bc_run_s5_ras bc_run_16k_ras bc_xmeasure bc_xtime"
+NEED="bc_ssi bc_leave bc_preflight bc_enter bc_run_s5 bc_run_s4s5 bc_run_16k bc8_preflight bc8_enter bc_read8 bc_read16 bc8_bank"
 CONTROL="bigcart_load"
 
 DIS="$(mktemp)"
@@ -57,8 +61,8 @@ check() {
 }
 
 fails=0 checked=0
-# every bc_ function (the compiler may make clones: bc_ssi.constprop.0)
-ALL="$(grep -oE '^[0-9a-f]+ <bc_[A-Za-z0-9_.]+>:' "$DIS" | sed -E 's/ <(.*)>:$/ \1/')"
+# every bc_ and bc8_ function (the compiler may make clones: bc_ssi.constprop.0)
+ALL="$(grep -oE '^[0-9a-f]+ <bc8?_[A-Za-z0-9_.]+>:' "$DIS" | grep -v '<bc8_bank_' | sed -E 's/ <(.*)>:$/ \1/')"
 for f in $NEED; do
 	grep -qE "^20[0-9a-f]{6} $f(\.[a-z0-9.]+)?$" <<< "$ALL" || { echo "FAIL $f: not in RAM, or not in the build"; fails=$((fails+1)); }
 done
@@ -83,39 +87,53 @@ for l in open(sys.argv[1]):
         cur = m.group(1); body[cur] = []
     elif cur and (m := re.match(r'^\s*[0-9a-f]+:\t(.*)$', l)):
         body[cur].append(re.sub(r'\s*@.*', '', m.group(1)).strip())
-LOAD = [r'ldr\tr[0-3], \[r4, #4\]', r'ldr\tr2, \[r6, r2\]', r'ldrb\tr[03], \[r2, r1\]', r'ldr\t(r[0-3]), \[\1, #8\]',
-    r'ldr\tr[0-3], \[sp, #(0|4|8|12|16|20|24|28|32)\]', r'ldrh\tr0, \[r2(, #0)?\]', r'ldr\tr[0-7], \[pc, #\d+\]']
-STORE = [r'str\tr[0-5], \[r4, #(16|36|40)\]', r'str\tr0, \[r0, #8\]', r'str\tr1, \[r0, #4\]', r'str\tr2, \[r1, #(0|8)\]', r'str\tr[01], \[sp, #(0|4|8)\]',
-    r'strh\tr0, \[r2(, #0)?\]', r'stmia\tr0!, \{r1\}']
-WORDS = {0x03801fff, 0x00e000ff, 0xe000e010, 0x400140d4}
-OTHER = r'(lsls|lsrs|adds|subs|ands|eors|tst|cmp|movs|mov|add|uxtb|nop|b\.n|b|b[a-z]{2}\.n)$'
-def check(f):
-    bad = []
+OTHER = r'(lsls|lsrs|adds|subs|ands|eors|bics|mvns|negs|tst|cmp|movs|mov|add|uxtb|nop|b\.n|b|b[a-z]{2}\.n)$'
+RULES = {
+    'read': dict(
+        load=[r'ldr\tr[0-3], \[r4, #4\]', r'ldr\tr6, \[sp, #0\]', r'ldr\tr2, \[r6, r2\]', r'ldr\tr0, \[r6, (#68|r0)\]', r'ldrb\tr[03], \[r2, r1\]', r'ldr\tr7, \[pc, #\d+\]'],
+        store=[r'str\tr[03], \[r4, #16\]', r'strb\tr5, \[r2(, #0)?\]'],
+        words={0x03801fff}, once=[]),
+    'bank': dict(
+        load=[r'ldr\tr[01], \[r4, #4\]', r'ldr\tr[0-7], \[sp, #(0|4|8|12|16|20|24|28|32|36|40|44|48|52|56|60|64)]', r'ldr\tr1, \[r1, #8\]', r'ldr\tr[0-3], \[pc, #\d+\]',
+            r'ldr\tr2, \[r5(, #0)?\]', r'ldmia\tr2!, \{r0, r1\}', r'ldr\tr2, \[r3, (r0|#0|#68)\]', r'ldr\tr3, \[r2, r1\]'],
+        store=[r'str\tr2, \[r4, #(36|40)\]', r'str\tr[23], \[r5(, #0)?\]', r'str\tr[0-3], \[sp, #(12|48|52|56|60)]', r'str\tr0, \[r1, #(0|4|8)\]', r'str\tr1, \[r1, #8\]', r'str\tr2, \[r2, #8\]',
+            r'str\tr0, \[r2, #(0|8)\]', r'stmia\tr3!, \{r0, r1\}', r'str\tr3, \[r2, r1\]', r'str\tr2, \[r3, r0\]'],
+        words={0x400140d4, 0xe000e010, 0x00ffffff, 0x00e000ff, 0x00002010}, once=[r'cpsid\ti', r'add\tr0, pc, #\d+'])}
+def check(f, kind):
+    R, bad, sp, once = RULES[kind], [], 0, set()
     for i in body.get(f, []):
         op = i.split('\t')[0]
         if i in ('.short	0x0000', 'nop'):
-            continue	# (the literal pool's alignment)
-        if op == '.word':
-            if int(i.split('\t')[1], 16) not in WORDS: bad.append(i)
+            continue	# (the literal pool's alignment, the read loop's one nop)
+        o = [p for p in R['once'] if re.fullmatch(p, i)]
+        if o:
+            if o[0] in once: bad.append(i)
+            once.add(o[0])
+        elif op == '.word':
+            if int(i.split('\t')[1], 16) not in R['words']: bad.append(i)
         elif op in ('ldr', 'ldrb', 'ldrh', 'ldrsb', 'ldrsh', 'ldmia', 'pop'):
-            if not any(re.fullmatch(p, i) for p in LOAD): bad.append(i)
+            if not any(re.fullmatch(p, i) for p in R['load']): bad.append(i)
         elif op in ('str', 'strb', 'strh', 'stmia', 'push'):
-            if not any(re.fullmatch(p, i) for p in STORE): bad.append(i)
+            if not any(re.fullmatch(p, i) for p in R['store']): bad.append(i)
         elif op in ('b.n', 'b') or re.fullmatch(r'b[a-z]{2}\.n', op):
             if not re.search(r'<%s(\+0x[0-9a-f]+)?>$' % re.escape(f), i): bad.append(i)
-        elif not re.fullmatch(OTHER, op) or re.search(r'\bpc\b', i) or (op == 'mov' and i.split('\t')[1].startswith('sp') and f + ':sp' in seen):
+        elif not re.fullmatch(OTHER, op) or re.search(r'\bpc\b', i):
             bad.append(i)
-        if op == 'mov' and i.split('\t')[1].startswith('sp'): seen.add(f + ':sp')
+        elif re.match(r'(mov|add|subs?)\tsp\b', i):
+            sp += 1
+            if i != 'mov\tsp, r0' or sp > 1: bad.append(i)
     return bad
-seen, fails = set(), 0
-for f in ('bc_run_s5_ras', 'bc_run_16k_ras'):
-    bad = check(f)
+fails = 0
+for f, kind, what in (('bc_read8', 'read', 'GPIO, the shared pointer, the row and the byte'), ('bc_read16', 'read', 'GPIO, the shared pointer, the row and the byte'),
+        ('bc8_bank', 'bank', 'GPIO, its SysTick, its parameters and the shared pointer')):
+    bad = check(f, kind)
     if not body.get(f) or bad:
         fails += 1; print('FAIL %s: %s' % (f, '; '.join(dict.fromkeys(bad)) or 'not in the build'))
     else:
-        print('ok %s: %d instructions, alone with GPIO, SysTick, its table, the byte and its log' % (f, sum(1 for i in body[f] if not i.startswith('.word'))))
-if not check('bc_run_16k'):
-    fails += 1; print("FAIL the engines' control: bc_run_16k passes the 400/800 engines' check")
+        print('ok %s: %d instructions, alone with %s' % (f, sum(1 for i in body[f] if not i.startswith('.')), what))
+for kind in RULES:
+    if not check('bc_run_16k', kind):
+        fails += 1; print("FAIL the engines' control: bc_run_16k passes the 400/800 %s loop's check" % kind)
 sys.exit(fails)
 PY
 )" || fails=$((fails+1))
