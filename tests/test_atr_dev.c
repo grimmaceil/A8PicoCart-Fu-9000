@@ -862,6 +862,56 @@ static int drives_have(atr_drives_t *d, unsigned n, unsigned first)
 	return d1_is(d, (int)first);
 }
 
+// The user's rule (2026-12-01, after "it swaps out disk 2 from drive 2 but
+// doesn't return it" on merge-all): D1: moves alone, D2:-D4: never change, a
+// disk may be in two drives at once. Both drives then have the one image
+// (atr400_run: mountedATRs[image], one FIL): what either writes, the other
+// reads. SELECT and auto-flip in any order, with D2: and D3: used between
+static int wr_dev(atr_drives_t *d, uint8_t device, uint8_t v)
+{
+	uint8_t w[128] = { v }, cfb[4] = { device, 0x50, 1, 0 };
+	int unit = atr_drives_unit(d, device);
+	atr_disk_t *disk = &disks[d->image[unit]];
+	disk->unit = (uint8_t)unit;
+	return atr_sio_command(disk, cfb, w);
+}
+
+static void test_two_places(void)
+{
+	atr_drives_t d;
+	uint8_t got;
+	for (unsigned n = 2; n <= 3; n++) {
+		cases++;
+		for (int i = 0; i < 3; i++)
+			disks[i] = (atr_disk_t){ .sector_size = 128, .num_sectors = 720, .read_page = fake_read, .write_page = fake_write, .format = fake_format, .ctx = &fill[i] };
+		atr_drives_init(&d, n);
+		for (unsigned k = 1; k <= 3 * n; k++) {
+			CHECK(read_dev(&d, 0x31, GO_NONE, &got) == SIO_OK && read_dev(&d, 0x31, GO_SELECT, &got) == SIO_OK
+				&& got == fill[k % n] && d.image[0] == k % n, "%u disks, SELECT %u: D1: $%02X", n, k, got);
+			CHECK(read_dev(&d, 0x32, GO_SELECT, &got) == SIO_OK && got == fill[1] && d.image[1] == 1, "%u disks, SELECT %u: D2: $%02X", n, k, got);
+			CHECK(n < 3 || (read_dev(&d, 0x33, GO_NONE, &got) == SIO_OK && got == fill[2]), "%u disks, SELECT %u: D3: $%02X", n, k, got);
+			if (d.image[0] == 1) {	// disk 2 in D1: and D2:: a write through each, read through the other
+				uint8_t v = (uint8_t)(0x10 + k);
+				CHECK(wr_dev(&d, 0x31, v) == SIO_OK && read_dev(&d, 0x32, GO_NONE, &got) == SIO_OK && got == v, "D1:'s write, D2: reads $%02X", got);
+				CHECK(wr_dev(&d, 0x32, v + 1) == SIO_OK && read_dev(&d, 0x31, GO_NONE, &got) == SIO_OK && got == v + 1, "D2:'s write, D1: reads $%02X", got);
+			}
+		}
+		fill[1] = 0xB2;
+	}
+	// auto-flip (a probe, a pause, the same again) between SELECTs: D1: alone
+	cases++;
+	for (int i = 0; i < 3; i++) {
+		fd_blank(i, 128, 720);
+		fd[i].page0[1][0] = (uint8_t)(0xD0 + i);
+	}
+	atr_drives_init(&d, 3);
+	CHECK(select_swap(&d) && drives_have(&d, 3, 1), "SELECT: D1: %d, D2: %d, D3: %d", d.image[0], d.image[1], d.image[2]);
+	CHECK(pause(GAP) == 0 && rd(&d, 500) == 0 && id_of(&d, 0x32) == 0xD1 && pause(GAP) == 0 && rd(&d, 500) == 2
+		&& drives_have(&d, 3, 2), "a flip: D1: %d, D2: %d, D3: %d", d.image[0], d.image[1], d.image[2]);
+	CHECK(select_swap(&d) && drives_have(&d, 3, 0) && select_swap(&d) && drives_have(&d, 3, 1),
+		"SELECT after the flip: D1: %d, D2: %d, D3: %d", d.image[0], d.image[1], d.image[2]);
+}
+
 static void test_many(void)
 {
 	atr_drives_t d;
@@ -1285,6 +1335,7 @@ int main(void)
 	test_empty();
 	test_many();
 	test_search_select();
+	test_two_places();
 	test_text();
 	test_command();
 	printf("test_atr_dev: %s (%d cases, %d failure%s)\n", fails ? "FAIL" : "PASS", cases, fails, fails == 1 ? "" : "s");
