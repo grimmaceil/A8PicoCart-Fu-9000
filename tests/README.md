@@ -631,10 +631,12 @@ writes, and answers the menu's `$D5DF` command handshake.
     cycle's end, right or wrong, and each read is checked against the
     image and the bank the program has set. The run ends when the
     program's pass count reaches N: its three error counts must be 0 and
-    no read wrong. About 10.5 million bus cycles a pass, ten minutes of
-    simulation; `bcmax=N` stops after N cycles. Run by hand: 10 passes of
-    BIGRAND30, 31, 32, 64 and 75 at 140 and 180 ns on both builds
-    (2026-12-02, [docs/TEST-LOG.md](../docs/TEST-LOG.md)).
+    no read wrong. 13.2 million bus cycles a pass: a quarter of an hour
+    of simulation for one run alone, and its memory grows (400 MB after
+    three passes); `bcmax=N` stops after N cycles. Run by hand, not in a
+    suite: BIGRAND30, 31, 32, 64 and 75 at 140 and 180 ns on both builds,
+    3 passes each so far, of the 10 wanted (2026-12-02,
+    [docs/TEST-LOG.md](../docs/TEST-LOG.md)).
 
   The types on `bc_run_16k` (31, 32, 64 by the byte written, with 5, 6 and
   7 bank bits and the unused bits of the byte set at random; 61 by the
