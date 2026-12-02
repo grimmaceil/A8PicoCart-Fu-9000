@@ -300,6 +300,21 @@ def tape_records(cas):
     return n
 
 
+def tape_secs(cas):
+    # the tape's own playing time: each data chunk's gap (aux, ms) + its
+    # bytes at the baud of the last 'baud' chunk (10 bits a byte)
+    d = open(cas, 'rb').read()
+    t, baud, off = 0.0, 600, 0
+    while off + 8 <= len(d):
+        length, aux = d[off + 4] | d[off + 5] << 8, d[off + 6] | d[off + 7] << 8
+        if d[off:off + 4] == b'baud' and aux:
+            baud = aux
+        elif d[off:off + 4] == b'data':
+            t += aux / 1000 + length * 10 / baud
+        off += 8 + length
+    return t
+
+
 def real_tapes(rom, oses, images, out, secs, tapesecs, only=None):
     fails = 0
     for image in sorted(glob.glob(os.path.join(images, '*.cas'))):
@@ -314,7 +329,10 @@ def real_tapes(rom, oses, images, out, secs, tapesecs, only=None):
             trap = run_altirra.run(rom, path, ostype, None, mem='64K' if xl else '48K', frames=secs * 60, timeout=secs * 4,
                                    keep=os.path.join(out, tag + '_trap'), hardware=hardware, basic=xl, cas=image,
                                    stop_ends=True, extra_cmds=keys, shot=os.path.join(out, tag + '_trap.png'))
-            ref = plain_run(image, path, ostype, tapesecs * 60, os.path.join(out, tag + '_ref'), tapesecs * 3, hardware,
+            # the recorder plays in real time: the tape's length and a minute
+            # for the program, not --tapesecs for every tape
+            rs = min(tapesecs, int(tape_secs(image)) + 60)
+            ref = plain_run(image, path, ostype, rs * 60, os.path.join(out, tag + '_ref'), rs * 3, hardware,
                             shot=os.path.join(out, tag + '_ref.png'), extra_args=('/casautoboot',), extra_cmds=keys)
             p = []
             if trap['state'] != 'frames':
