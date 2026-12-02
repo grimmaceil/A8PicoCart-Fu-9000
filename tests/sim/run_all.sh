@@ -159,6 +159,11 @@ if [ -f flashfs.img ] && [ -f flashfs-m.img ]; then
 	# "oldrec" needs its old record
 	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-m.img rtest=ten reset=run maxms=1500
 	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img rtest=oldrec reset=wd maxms=900
+	echo "### the ten disks served (flashfs-m.img): SELECT takes D1: through them, D2:-D4: keep theirs (core 0's command path)"
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-m.img disktest maxms=3000
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-m.img disktest maxms=3000
+	# control: D2: expected to move with D1: must fail
+	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-m.img disktest d2moves maxms=3000
 fi
 if [ -f flashfs-f.img ]; then
 	echo "### ATX and CAS: the drive list, a tape's mount, its window (flashfs-f.img)"

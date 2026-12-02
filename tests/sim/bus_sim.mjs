@@ -1603,8 +1603,78 @@ if (opts.includes('tapetest') && !engine) {
 	tapeRead(2, 0xfc, 37);		// then T1, pattern 1: tests/mkcas.py)
 }
 
+// disktest (fs=flashfs-m.img: DISK01.ATR to DISK11.ATR, each sector's bytes
+// its number): the drive list's ten disks mounted and served by the
+// firmware's own command path (atr400_run on core 0, atr_dev.c, atr_sio.c,
+// FatFs), as mkdisktest.py's set is read on an 800: each pass reads a
+// filler sector and the marker of D1:, then D2:, D3:, D4:; every other pass
+// with SELECT held at D1:'s first read. D1: must go through the ten disks,
+// D2:-D4: keep disks 2-4 (the user's 800, merge-all, bank 3 on: after the
+// first SELECT the set's D2: said NO DRIVE; here, core 0 alone, it
+// doesn't). d2moves: a control, D2: expected to move with D1:: must fail
+if (opts.includes('disktest') && !engine) {
+	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
+	const cmdN = (cmd, n, polls = 4000) => { add({ addr: 0xd500, region: 'cctl', rw: 0, data: n }); command(cmd, polls); };
+	const sramAt = (name) => symbolAt(name) - 0x20000000;
+	const wr32 = (at, v) => { for (let k = 0; k < 4; k++) mcu.sram[at + k] = (v >>> (8 * k)) & 0xff; };
+	const h2 = (v) => '$' + v.toString(16).toUpperCase().padStart(2, '0');
+	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+	command(0x01);
+	rd(0x01, 0, 'READ_CUR_DIR status');
+	rd(0x02, 11, 'READ_CUR_DIR entries');
+	for (let i = 0; i < 10; i++) { cmdN(0x07, i, 40000); rd(0x01, 1, `ADD_DRIVE ${i}`); }
+	cmdN(0x00, 0, 4000);
+	rd(0x01, 3, 'OPEN_ITEM: a disk image');
+	command(0x24, 40000);
+	rd(0x01, 0, 'MOUNT_ATR_400 status');
+	add({ addr: 0x0600, region: 'ram', rw: 1, action: () => (readRam32(symbolAt('num_drives')) === 10 ? null : `num_drives ${readRam32(symbolAt('num_drives'))}, want 10`) });
+	const warn = console.warn;
+	console.warn = (...a) => { if (!(typeof a[0] === 'string' && a[0].startsWith('Read from invalid SIO address'))) warn(...a); };
+	// (core 0 past multicore_launch_core1: no core 1 in rp2040js, as tapetest)
+	add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
+		const sio = mcu.sio, r = sio.readUint32.bind(sio), w = sio.writeUint32.bind(sio);
+		const echo = [];
+		sio.readUint32 = (off) => (off === 0x50 ? (echo.length ? 1 : 0) | 2 : off === 0x58 ? (echo.length ? echo.shift() : 0) : r(off));
+		sio.writeUint32 = (off, v) => { if (off === 0x54) echo.push(v >>> 0); else if (off !== 0x50) w(off, v); };
+		return null;
+	} });
+	add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff });	// ACTIVATE_CART
+	for (let i = 0; i < 20000; i++) add({ addr: 0x0600, region: 'ram', rw: 1 });
+	// one SIO command through the trap, as core 1 hands it over: the DCB in
+	// AW_DCB, AW_GO's byte (CONSOL | $80), the count, and its SEV (core 0
+	// sleeps in __wfe with no print text waiting). Then the status and, for
+	// a read, the sector's first byte (its disk's number)
+	const sev = () => { mcu.core.eventRegistered = true; mcu.core.waiting = false; };
+	const sio = (unit, cmd, sector, go, want, what) => {
+		add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
+			const win = sramAt('atr_win');
+			[0x31, unit, cmd, cmd === 0x52 ? 0x40 : 0x80, 0x00, 0x04, 0x03, 0x00, 0x80, 0x00, sector, 0].forEach((b, i) => { mcu.sram[win + 0xec + i] = b; });
+			mcu.sram[win + 0xf9] = 0;
+			mcu.sram[sramAt('atr_go_arg')] = go;
+			wr32(sramAt('atr_go_seq'), readRam32(symbolAt('atr_go_seq')) + 1);
+			sev();
+			return null;
+		} });
+		for (let i = 0; i < 6000; i++) add({ addr: 0x0600, region: 'ram', rw: 1 });
+		add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
+			const st = mcu.sram[sramAt('atr_win') + 0xf9], got = mcu.sram[sramAt('atr_buf')];
+			if (st !== 1) return `${what}: status ${h2(st)}, want $01`;
+			return got === want ? null : `${what}: disk ${got}, want disk ${want}`;
+		} });
+	};
+	const GO = 0x87, SELECT = 0x85;
+	let d1 = 1;
+	for (let pass = 0; pass < 22; pass++) {
+		const sel = pass % 2 === 1;
+		if (sel) d1 = d1 % 10 + 1;
+		sio(1, 0x52, 17 + (pass & 1), sel ? SELECT : GO, d1, `pass ${pass}: D1:'s filler${sel ? ' (SELECT)' : ''}`);
+		sio(1, 0x52, 16, GO, d1, `pass ${pass}: D1:`);
+		for (let u = 2; u <= 4; u++) sio(u, 0x52, 16, GO, opts.includes('d2moves') ? (d1 + u - 2) % 10 + 1 : u, `pass ${pass}: D${u}:`);
+	}
+}
+
 // 1. menu ROM reads in a 6502-like stream, with RAM reads and writes between
-if (!engine && !dirOpt && !opts.includes('drivetest') && !opts.includes('readertest') && !opts.includes('tapetest') && !rOpt && !bigOpt) {
+if (!engine && !dirOpt && !opts.includes('drivetest') && !opts.includes('readertest') && !opts.includes('tapetest') && !opts.includes('disktest') && !rOpt && !bigOpt) {
 for (let i = 0; i < 64; i++) {
 	cartRead(rnd() & 0x1fff);
 	if (i % 3 === 0) add({ addr: 0x0600 + i, region: 'ram', rw: 0, data: rnd() & 0xff });	// CPU write to RAM

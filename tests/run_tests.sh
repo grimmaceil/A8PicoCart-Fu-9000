@@ -39,7 +39,8 @@ PY
 head -c 16384 /dev/zero | tr '\000' '\377' > "$OUT/BIG16K.ROM"
 "$OUT/mkflashfs" "$HERE/sim/flashfs-16.img" "$OUT/ALPHA.CAR" "$OUT/BIG16K.ROM" > /dev/null
 # flashfs-m.img: eleven small disk images (40 sectors), for the ten-disk drive list
-M=(); for i in 01 02 03 04 05 06 07 08 09 10 11; do { printf '\226\002\100\001\200\000'; head -c 5130 /dev/zero; } > "$OUT/DISK$i.ATR"; M+=("$OUT/DISK$i.ATR"); done
+# (every byte of disk n's sectors is n: the simulation's disktest tells the disks apart)
+M=(); for i in 01 02 03 04 05 06 07 08 09 10 11; do { printf '\226\002\100\001\200\000'; head -c 10 /dev/zero; head -c 5120 /dev/zero | tr '\000' "\\$(printf '%03o' $((10#$i)))"; } > "$OUT/DISK$i.ATR"; M+=("$OUT/DISK$i.ATR"); done
 "$OUT/mkflashfs" "$HERE/sim/flashfs-m.img" "${M[@]}" > /dev/null
 # flashfs-f.img (the formats: flashfs-t.img is the text reader's), for the simulation's tapetest: an ATX (tests/mkatx.py's), an
 # ATR, a tape (tests/mkcas.py's) and a tape with an 'fsk ' chunk
