@@ -33,6 +33,7 @@ void cart_files_init(void);		// on USB: /BASIC-ROM, its README and /PRINTER, if 
 #define CART_CLK_DIV1		5
 #define CART_CLK_DIV2		1
 void atari_cart_clock(void);	// ... set (atari_cart_main; USB 'F' for its test)
+void timing_log(const char *map, const char *ram);	// timing_log.c: this menu start's line to /TIMING.TXT
 void atari_cart_main();
 
 #endif

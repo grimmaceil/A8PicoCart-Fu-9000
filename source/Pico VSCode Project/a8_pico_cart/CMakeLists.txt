@@ -49,6 +49,7 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/usb_descriptors.c
     ${CMAKE_CURRENT_LIST_DIR}/fatfs_disk.c
     ${CMAKE_CURRENT_LIST_DIR}/flash_fs.c
+    ${CMAKE_CURRENT_LIST_DIR}/timing_log.c
     ${CMAKE_CURRENT_LIST_DIR}/flash_test.c
     ${CMAKE_CURRENT_LIST_DIR}/bigcart.c
     ${CMAKE_CURRENT_LIST_DIR}/bc800.S

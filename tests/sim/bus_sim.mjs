@@ -1561,9 +1561,15 @@ if (bigOpt && !engine) {
  flash_range_program are done here (flash writes are checked on hardware).
  After a power-on (reset=por) the log must be forgotten: no error, no file.
 */
+const probeOptEarly = opts.some((x) => x.startsWith('ramprobe='));
 const bigLogIn = (opts.find((x) => x.startsWith('biglogin=')) || '').slice(9);
 const bigLogOut = (opts.find((x) => x.startsWith('biglogout=')) || '').slice(10);
 let flashHooks = null;
+// ramprobe= with fs=: the RAM probe's last command writes the menu start's
+// line to /TIMING.TXT (timing_log): the flash writes are done here as well,
+// and the line is printed
+const timingLines = [];
+if (probeOptEarly && fsOpt && mapPath && !bigLogIn) flashHooks = { erase: symbolAt('flash_range_erase') & ~1, program: symbolAt('flash_range_program') & ~1, fwrite: symbolAt('f_write') & ~1, erased: 0, programmed: 0 };
 if (bigLogIn && !engine) {
 	const bytes = readFileSync(bigLogIn);
 	if (bytes.length !== 856) throw new Error(`${bigLogIn} isn't a biglog_t`);
@@ -1956,7 +1962,7 @@ if (probeOpt) {
 	const text = (str) => { [...str].forEach((ch, i) => rd(2 + i, ch.charCodeAt(0), `RAM line[${i}]`)); rd(2 + str.length, 0, 'RAM line ends'); };
 	const pin = (g, want, what) => add({ addr: 0x0600, region: 'ram', rw: 1, action: () => (!!mcu.gpio[g].outputValue === want ? null : what) });
 	const probeRun = () => {
-	command(0x31, 4000);
+	command(0x31, fsOpt ? 60000 : 4000);	// (an XL/XE's line in /TIMING.TXT is written here)
 	rd(0x01, mode === 'xl' ? 0 : 1, 'RAM_PROBE: probe wanted (400/800 only)');
 	if (mode === 'xl') text('RAM: XL/XE, no bank 3 RAM');
 	else {
@@ -2004,7 +2010,7 @@ if (probeOpt) {
 		for (let r = 0; r < 3; r++) { add({ addr: 0xd510 + r, region: 'cctl', rw: 0, data: res[r][0] }); add({ addr: 0xd514 + r, region: 'cctl', rw: 0, data: res[r][1] }); }
 		add({ addr: 0xd513, region: 'cctl', rw: 0, data: M[4] });
 		add({ addr: 0xd517, region: 'cctl', rw: 0, data: high[0] });
-		command(0x32, 4000);
+		command(0x32, fsOpt ? 60000 : 4000);	// (... a 400/800's here)
 		rd(0x01, E[5], `RAM_REPORT: verdict for ${probeOpt}`);
 		text(E[6]);
 	}
@@ -2387,6 +2393,7 @@ while (sim.clock.nanos < maxNanos) {
 			if (from >= 0 && from + r[2] <= mcu.sram.length) {
 				const text = Buffer.from(mcu.sram.buffer, mcu.sram.byteOffset + from, r[2]).toString('latin1');
 				if (text.startsWith('A8PicoCart Fu 9000 big cart log')) bigLogText = text;
+				if (text.includes('MHz | ')) timingLines.push(text.trim());
 			}
 		} else if (pc === flashHooks.program) {
 			const from = r[1] - 0x20000000;
@@ -2577,6 +2584,7 @@ if (actions) console.log(`  firmware state checks: ${actionsRun - results.action
 if (sioFifoReads) console.log(`  after ACTIVATE: ${sioFifoReads} reads of the SIO FIFO (multicore_launch_core1; no core 1 in rp2040js)`);
 if (big) console.log(`  big cart (CAR ${big.type}, ${big.want}): ${big.fast} flash reads at divider ${BIG_DIV}, ${big.slowDuring} at another divider after ACTIVATE; SSI now divider ${big.ssi.baudr}, RX delay ${big.ssi.dly}; counters ${big.statsText()}`);
 if (bigLogOut && mapPath) { const at = symbolAt('biglog') - 0x20000000; writeFileSync(bigLogOut, mcu.sram.slice(at, at + 856)); console.log(`  the engine's log: ${bigLogOut}`); }
+for (const l of timingLines) console.log(`  /TIMING.TXT: "${l}"`);
 if (flashHooks) console.log(`  flash written here for the firmware: ${flashHooks.erased} bytes erased, ${flashHooks.programmed} programmed`);
 if (bigLogText) console.log('  ---- the log file ----\n' + bigLogText.replace(/\r/g, '') + '\n  ----');
 if (big && big.guard && big.guard.hi) console.log(`  the 400/800 engine ${big.guard.on ? `ran alone: ${big.guard.reads} reads and ${big.guard.writes} writes, ${big.guard.bad} outside GPIO, SysTick, RAM, the flash window and its log` : 'never ran'}`);

@@ -3258,15 +3258,20 @@ void __not_in_flash_func(atari_cart_main)()
 		// $D501 = 1: go on, the cart logs bank 3's cycles until the next
 		// command, which is the report; 0: not a 400/800, no probe, the
 		// diagnostics' line is at $D502
-		else if (cmd == CART_CMD_RAM_PROBE)
+		else if (cmd == CART_CMD_RAM_PROBE) {
 			probe_next = bank3_cmd_probe();
+			if (!probe_next)
+				timing_log((const char *)&cart_d5xx[SCAN_MAP], (const char *)&cart_d5xx[0x02]);	// (an XL/XE: no report follows)
+		}
 		// ... ITS REPORT: the compares passed at $4000, $6000 and $8000, the
 		// OS's RAMSIZ, bank 3's open bus reads and its compares with RD4 high
 		// at $D510-$D517. With the log, the verdict ($D501, bank3_verdict_t)
 		// and the diagnostics' line ($D502, 40 characters). Without the
 		// probe's loop just before it (a misread command byte): no verdict
-		else if (cmd == CART_CMD_RAM_REPORT)
+		else if (cmd == CART_CMD_RAM_REPORT) {
 			bank3_cmd_report(probed);
+			timing_log((const char *)&cart_d5xx[SCAN_MAP], (const char *)&cart_d5xx[0x02]);	// this menu start's line in /TIMING.TXT
+		}
 		// RESET FLASH FS (when boot with joystick 0 fire pressed)
 		// ... and nothing is remembered: the switches as a power-on with no
 		// record has them (BASIC off, the printer on). The menu asks for
