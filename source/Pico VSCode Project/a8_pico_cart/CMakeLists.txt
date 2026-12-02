@@ -14,9 +14,12 @@ pico_sdk_init()
 
 add_executable(a8_pico_cart)
 
-# 16megs of flash on purple pico clones
+# 16megs of flash on purple pico clones. Core 1 runs only a bus loop (~150
+# bytes of stack with a HardFault): its 256 at SCRATCH_X's bottom leave core
+# 0 the rest (memmap_custom.ld, tests/stack_room.sh)
 target_compile_definitions(a8_pico_cart PRIVATE
     PICO_FLASH_SIZE_BYTES=16777216
+    PICO_CORE1_STACK_SIZE=0x100
 )
 
 # boot2_a8picocart.S = SDK boot2_w25q080 + ring oscillator /2 for a faster power-on

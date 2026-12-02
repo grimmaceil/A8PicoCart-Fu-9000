@@ -764,6 +764,21 @@ merge of `bank3` and `bigcart1` the flash read measurement's 14 `fm_*`
 functions were checked too, with `fm_sweep_line` as the control: removed
 then, for RAM.)
 
+## Stack room: `stack_room.sh`
+
+WSL/Linux, after `./build.sh`. Core 0's stack starts at the top of
+SCRATCH_Y and grows down into SCRATCH_X, where core 1's stack is; deeper
+than the room between them, it overwrites core 1's frames (the bus loop's
+pointers: the Atari crashed after a print file's sync, docs/400-800-PORT.md,
+"Lessons"). From the build's disassembly: each function's frame (its
+prologue's `push`, `sub sp` and `add sp` of a literal) and calls (`bl`, a
+veneer to its target; not through a pointer); the deepest path from `main`
+must fit between `__StackTop` and core 1's stack (`__StackOneBottom` plus
+`core1_stack`'s size), and core 1's deepest (its entries, a HardFault's
+frame and report) in its own. The control: `flash_erase_with_copy_sector`
+must show its 4K buffer. Fails on `main` `e59962e` (7432 bytes deep, 4096
+of room).
+
 ## No personal paths: `check_private.py`
 
     python3 tests/check_private.py [repo]

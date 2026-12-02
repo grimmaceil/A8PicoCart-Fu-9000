@@ -1,0 +1,80 @@
+#!/bin/bash
+# Stack room: core 0's deepest call path must fit above core 1's stack, and
+# core 1's in its own. Core 0's stack starts at the top of SCRATCH_Y and
+# grows down through it into SCRATCH_X, where core 1's stack is (the SDK
+# launches core 1 at __StackOneBottom with sizeof(core1_stack)); a deeper
+# core 0 overwrites core 1's live frames: the bus loop's pointers kept on
+# its stack (docs/400-800-PORT.md, "Lessons"). Each function's frame comes
+# from its prologue in the build's disassembly (push, sub sp, add sp of a
+# literal), the calls from its bl's (a veneer to its target); calls through
+# a pointer aren't followed, recursion is counted once.
+# The control: flash_fs.c's flash_erase_with_copy_sector must show its 4K
+# buffer, or the frames aren't being read.
+# Run ./build.sh first.
+# Usage (Linux/WSL):  tests/stack_room.sh [this-build.elf]
+set -eo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+[ -d "$HOME/opt/arm-gnu/bin" ] && export PATH="$HOME/opt/arm-gnu/bin:$PATH"
+ELF="${1:-$HERE/../build/a8_pico_cart.elf}"
+python3 - "$ELF" <<'PY'
+import re, subprocess, sys
+elf = sys.argv[1]
+run = lambda *a: subprocess.run(a, capture_output=True, text=True, check=True).stdout
+sym = {}
+for l in run('arm-none-eabi-nm', '-S', elf).splitlines():
+    p = l.split()
+    sym[p[-1]] = (int(p[0], 16), int(p[1], 16) if len(p) == 4 else 0)
+body, words, cur = {}, {}, None
+for l in run('arm-none-eabi-objdump', '-d', '--no-show-raw-insn', elf).splitlines():
+    m = re.match(r'^[0-9a-f]+ <(.+)>:$', l)
+    if m:
+        cur = m.group(1); body[cur] = []
+    elif cur and (m := re.match(r'^\s*([0-9a-f]+):\t(.*)$', l)):
+        body[cur].append(m.group(2))
+        if (w := re.match(r'\.word\t0x([0-9a-f]+)', m.group(2))):
+            words[int(m.group(1), 16)] = int(w.group(1), 16)
+frame, calls = {}, {}
+for f, ins in body.items():
+    n, lit = 0, {}
+    for i in ins:
+        if (m := re.match(r'push\t\{(.*)\}', i)):
+            n += 4 * len(m.group(1).split(','))
+        elif (m := re.match(r'sub\tsp, #(\d+)', i)):
+            n += int(m.group(1))
+        elif (m := re.match(r'ldr\t(r\d), \[pc, #\d+\]\t@ \(([0-9a-f]+)', i)):
+            lit[m.group(1)] = words.get(int(m.group(2), 16), 0)
+        elif (m := re.match(r'add\tsp, (r\d)$', i)) and lit.get(m.group(1), 0) >= 0x80000000:
+            n += 0x100000000 - lit[m.group(1)]
+    frame[f] = n
+    calls[f] = {m.group(1) for i in ins if (m := re.match(r'bl\t[0-9a-f]+ <([^+>]+)>$', i))}
+    if (m := re.match(r'__(.+)_veneer$', f)):
+        calls[f].add(m.group(1))
+memo = {}
+def depth(f, path=()):
+    if f in memo:
+        return memo[f]
+    best = (0, [])
+    for g in calls.get(f, ()):
+        if g not in path and g in body:
+            best = max(best, depth(g, path + (f,)), key=lambda x: x[0])
+    memo[f] = (frame.get(f, 0) + best[0], [f] + best[1])
+    return memo[f]
+fails = 0
+def check(ok, what):
+    global fails
+    print(('ok   ' if ok else 'FAIL ') + what)
+    fails += not ok
+check(frame.get('flash_erase_with_copy_sector', 0) >= 4096,
+    'the control: flash_erase_with_copy_sector\'s frame %d bytes (its 4K buffer)' % frame.get('flash_erase_with_copy_sector', 0))
+top0 = sym['__StackTop'][0]
+c1 = sym['__StackOneBottom'][0]
+c1top = c1 + sym['core1_stack'][1]
+d0, p0 = depth('main')
+check(d0 <= top0 - c1top, 'core 0: %d bytes deep, %d of room above core 1\'s stack (%08x-%08x): %s'
+    % (d0, top0 - c1top, c1, c1top, ' '.join('%s %d' % (f, frame[f]) for f in p0 if frame[f] >= 64)))
+# core 1: SDK's wrapper, the entries, and a HardFault's frame and report on top
+d1 = frame['core1_wrapper'] + max(depth(f)[0] for f in ('atr400_core1', 'video_core1', 'reader_core1'))
+d1 += 32 + depth('hardfault_report')[0]
+check(d1 <= c1top - c1, 'core 1: %d bytes deep (a HardFault included), its stack %d' % (d1, c1top - c1))
+sys.exit(fails)
+PY

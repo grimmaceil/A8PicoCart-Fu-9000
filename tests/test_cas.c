@@ -1,6 +1,8 @@
 /*
- * Host unit tests for cas.c: CAS cassette images' chunks and records, on
- * tapes made here (no file of anyone's).
+ * Host unit tests for cas.c: CAS files' chunks, records and boot file, on
+ * files made here (no file of anyone's). Given CAS files as arguments
+ * (`test_cas A.cas B.cas`), it also checks the boot file cas_boot takes out
+ * of each against the file's own records, and prints its header.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,7 +14,7 @@ static int fails = 0;
 #define CHECK(cond, ...) do { if (!(cond)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
 typedef struct {
-	uint8_t data[8192];
+	uint8_t data[65536];
 	uint32_t bytes;
 	int fail;
 } tape_t;
@@ -67,12 +69,99 @@ static bool is_record(const uint8_t *buf, uint8_t control, uint8_t seed)
 	return true;
 }
 
-int main(void)
+// one of the OS's records with these 128 data bytes
+static void record_of(tape_t *t, uint8_t control, const uint8_t *data, int spoil)
+{
+	uint8_t r[132];
+	r[0] = r[1] = 0x55;
+	r[2] = control;
+	memcpy(r + 3, data, 128);
+	r[131] = cas_checksum(r, 131) ^ (spoil ? 1 : 0);
+	chunk(t, "data", 250, r, 132);
+}
+
+// a boot file of n records (NREC in the header: nrec) loading at $0800
+// with its init at $0D7E: record i's data bytes are 3i + k, but the first
+// record's first six are the header; record spoil_at has a wrong sum,
+// eof_at is the end-of-file record (1 = the first, 0 = none)
+static void boot_tape(tape_t *t, int n, uint8_t nrec, int spoil_at, int eof_at)
+{
+	start(t);
+	for (int i = 0; i < n; i++) {
+		uint8_t d[128];
+		for (int k = 0; k < 128; k++)
+			d[k] = (uint8_t)(3 * i + k);
+		if (i == 0) {
+			const uint8_t h[6] = { 0, nrec, 0x00, 0x08, 0x7E, 0x0D };
+			memcpy(d, h, 6);
+		}
+		record_of(t, i + 1 == eof_at ? CAS_EOF : 0xFC, d, i + 1 == spoil_at);
+	}
+}
+
+static bool boot_ok(const uint8_t *out, int n)
+{
+	if (out[0] != 0 || out[2] != 0x00 || out[3] != 0x08 || out[4] != 0x7E || out[5] != 0x0D)
+		return false;
+	for (int i = 0; i < n; i++)
+		for (int k = i ? 0 : 6; k < 128; k++)
+			if (out[128 * i + k] != (uint8_t)(3 * i + k))
+				return false;
+	return true;
+}
+
+// A real CAS file: cas_boot's copy against the file's own 'data' chunks
+static int real_file(const char *path, tape_t *t, uint8_t *out)
+{
+	FILE *f = fopen(path, "rb");
+	if (!f) {
+		printf("FAIL %s: can't open\n", path);
+		return 1;
+	}
+	memset(t, 0, sizeof(*t));
+	t->bytes = (uint32_t)fread(t->data, 1, sizeof(t->data), f);
+	fclose(f);
+	cas_t c;
+	int bad = 0;
+	if (cas_mount(&c, tape_read, t, t->bytes) != CAS_OK) {
+		printf("FAIL %s: doesn't mount\n", path);
+		return 1;
+	}
+	uint32_t got = cas_boot(&c, out, &bad);
+	// the records as the file has them
+	const uint8_t *rec[257];
+	int nrec = 0;
+	for (uint32_t pos = 0; pos + 8 <= t->bytes && nrec < 257; ) {
+		const uint8_t *p = t->data + pos;
+		uint32_t len = p[4] | p[5] << 8;
+		if (memcmp(p, "data", 4) == 0 && len)
+			rec[nrec++] = p + 8;
+		pos += 8 + len;
+	}
+	int want = rec[0][4] ? rec[0][4] : 256;
+	int ok = got == (uint32_t)want * 128;
+	for (int i = 0; ok && i < want; i++)
+		ok = memcmp(out + 128 * i, rec[i] + 3, 128) == 0;
+	printf("%s %s: NREC %d, LOAD $%02X%02X, INIT $%02X%02X: %u bytes copied (%u records in the file)\n",
+		ok ? "ok  " : "FAIL", path, rec[0][4], rec[0][6], rec[0][5], rec[0][8], rec[0][7], got, c.records);
+	return !ok;
+}
+
+int main(int argc, char **argv)
 {
 	static tape_t t;
 	static uint8_t buf[CAS_MAX_RECORD + 1];
+	static uint8_t out[256 * 128 + 128];
 	cas_t c;
 	bool has_data;
+	int bad;
+
+	if (argc > 1) {
+		int f = 0;
+		for (int i = 1; i < argc; i++)
+			f += real_file(argv[i], &t, out);
+		return f != 0;
+	}
 
 	// SIO's checksum: the carry comes round
 	uint8_t s1[] = { 0xFF, 0x01 }, s2[] = { 0x55, 0x55 }, s3[] = { 0xFF, 0xFF, 0xFF };
@@ -165,6 +254,35 @@ int main(void)
 	CHECK(cas_read_record(&c, 131, buf, &has_data) == SIO_DEVICE_ERROR, "a read while the file can't be read");
 	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_NOT_CAS, "a mount while it can't");
 	t.fail = 0;
+
+	// the boot file: NREC records' data bytes, header included, as stored;
+	// the file is then at the record after them
+	boot_tape(&t, 5, 5, 0, 0);
+	record(&t, CAS_EOF, 0, 0);
+	record(&t, 0xFC, 77, 0);
+	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK, "a boot file mounts");
+	memset(out, 0xEE, sizeof(out));
+	CHECK(cas_boot(&c, out, &bad) == 5 * 128 && boot_ok(out, 5), "five records to out, header first");
+	CHECK(out[5 * 128] == 0xEE, "nothing after them");
+	CHECK(cas_read_record(&c, 131, buf, &has_data) == SIO_OK && is_record(buf, CAS_EOF, 0), "next: the end-of-file record");
+	CHECK(cas_read_record(&c, 131, buf, &has_data) == SIO_OK && is_record(buf, 0xFC, 77), "... then the record after it");
+	// NREC fewer than the records: only NREC
+	boot_tape(&t, 6, 2, 0, 0);
+	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && cas_boot(&c, out, &bad) == 2 * 128 && boot_ok(out, 2), "NREC 2 of six records");
+	// NREC 0: 256 records, as the OS counts
+	boot_tape(&t, 256, 0, 0, 0);
+	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && cas_boot(&c, out, &bad) == 256 * 128 && boot_ok(out, 256), "NREC 0: 256 records");
+	// a file with fewer than NREC: the first one missing
+	boot_tape(&t, 3, 4, 0, 0);
+	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && cas_boot(&c, out, &bad) == 0 && bad == 4, "NREC 4 of three records: record 4, got %d", bad);
+	// a wrong sum, an end-of-file record, a record of another length: refused
+	boot_tape(&t, 4, 4, 2, 0);
+	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && cas_boot(&c, out, &bad) == 0 && bad == 2, "a wrong sum in record 2, got %d", bad);
+	boot_tape(&t, 4, 4, 0, 3);
+	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && cas_boot(&c, out, &bad) == 0 && bad == 3, "the end-of-file record as record 3, got %d", bad);
+	boot_tape(&t, 1, 2, 0, 0);
+	chunk(&t, "data", 100, own, 41);
+	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && cas_boot(&c, out, &bad) == 0 && bad == 2, "a record of 40 bytes as record 2, got %d", bad);
 
 	if (fails) {
 		printf("test_cas: %d FAILED\n", fails);
