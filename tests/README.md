@@ -398,6 +398,15 @@ writes, and answers the menu's `$D5DF` command handshake.
     Remember's record (K's off in flags bit 4; `old`, bank3's bit 3) and
     RESUME. Controls: `b3want=on` (K's off taken as not there) and
     `oldmark` (`merge-all`'s answer, 1 on and 0 off) must fail.
+- the ten-disk drive list served (`disktest`, `fs=flashfs-m.img`, whose
+  disks hold their numbers in every sector; `menu-48k`): the menu's list
+  of ten mounted, then core 0's own command path (`atr400_run`,
+  `atr_dev.c`, `atr_sio.c`, FatFs) given 22 passes as mkdisktest.py's set
+  reads them, core 1's part played in the Pico's RAM (the DCB, AW_GO's
+  byte, the count, the SEV): D1:'s filler and marker, SELECT held at every
+  other pass, then D2:-D4:; D1: must go through the ten disks, D2:-D4:
+  keep disks 2-4. Control: `d2moves` (D2: expected to move with D1:) must
+  fail.
 - the cartridge loops (standard 8K, XEGS, Atarimax, MegaCart, XEX loader),
   white box: `cart_ram` is filled with a pattern and the CPU is pointed at
   the loop
