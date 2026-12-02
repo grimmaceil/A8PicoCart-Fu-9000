@@ -587,7 +587,11 @@ writes, and answers the menu's `$D5DF` command handshake.
   - `bcbad`: OPEN_ITEM answers 4 with `Big cart: flash check failed`, the
     menu answers again at its own divider; the control, the same flash
     with the cart expected to start (`bcwant=run`), must fail;
-  - a 400/800 bus: 4 with `Carts over 128K: XL/XE only`, no SSI access.
+  - a 400/800 bus (branch `bigcart-800`): the same run on `bc_run_s5_ras`
+    and `bc_run_16k_ras` at the user's 800's timing (`td=148 delay=53`,
+    `s5clean settle=20`): types 42, 30, 61, 64 at 100 ns, 42 and 30 at
+    140 ns, the control at 180 ns; with `rightslot` 4 with `Big carts:
+    right slot empty` and no SSI access.
 
   The types on `bc_run_16k` (31, 32, 64 by the byte written, with 5, 6 and
   7 bank bits and the unused bits of the byte set at random; 61 by the

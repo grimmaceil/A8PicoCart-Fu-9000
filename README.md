@@ -177,8 +177,9 @@ hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
   a power-on, what was started last, with the same drive list and
   switches. The cart's button forgets it.
 - **Cartridges over 128K** (Atarimax 1 MB, MegaCart 256K to 2 MB, MegaMax
-  2 MB; CAR types 30, 31, 32, 42, 61, 64, 75) run **on the XL/XE only**; a
-  400 or 800 says "Carts over 128K: XL/XE only" and stays in the menu.
+  2 MB; CAR types 30, 31, 32, 42, 61, 64, 75) run on the XL/XE; **on a
+  400 or 800 from this branch's build, not tried on hardware yet** (right
+  slot empty; the released build says "Carts over 128K: XL/XE only").
 - **A 400/800 with 32K gets 48K by itself.** If the menu finds no RAM at
   $8000-$BFFF (an 800 with two 16K cards, for example), the cart is that
   RAM for disk images, XEX files and `X`: "K=48K" shows in the logo's top
