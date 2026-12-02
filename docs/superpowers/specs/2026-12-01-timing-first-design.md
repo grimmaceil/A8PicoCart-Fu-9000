@@ -81,6 +81,25 @@ The project has grown; this file pins down where it is going.
   numbers decide what next; no second path is built in advance. The way
   back meanwhile is the previous release in `firmware/`.
 
+## Our 6502 code lives in the cart's space (the user, 2026-12-02)
+
+"Loaders should be in ROM space. The majority of our program should be
+until a turn over to cart emulation." The 6502 side of the cart (the
+loaders, the disk trap, the CAS loader, the menu) runs from the cart's own
+addresses, the $D5xx window and the menu ROM, until the hand-over to the
+program or the cartridge image. Atari RAM only where it can't be avoided,
+and never the stack page. The cassette buffer is no free spot for CAS
+files: every multi-part loader of the user's (Necromancer, Blue Max,
+Boulder Dash, diag-400-01-ram) reads its records through it.
+
+- **CAS files** (next after the big carts): the routine that answers a
+  loader's requests for more records runs in the $D5xx window; the
+  vertical-blank vector points there only while the file is loading and
+  is put back after the last record. `CasBoot` (today at $0100-$016F for
+  the boot's copy) moves into the window too.
+- **Later:** the XEX loader's copy code (today at $0700-$083A) the same
+  way, where the program being loaded allows it.
+
 ## Non-goals and anti-goals
 
 - Not a soft OS on the 400/800 (impossible: finding 9 and "Considered and
