@@ -22,8 +22,8 @@
 # (r2 + r1: a hot sector in RAM or the uncached XIP window), SysTick's value
 # (a register + 8 through itself), the log's variables (sp), a table bin
 # (r2) or a literal; every store is GPIO_OUT, GPIO_OE_SET or GPIO_OE_CLR
-# (r4 + 16, 36, 40), SysTick's value, RD4's and RD5's pad control (r1 + 0,
-# 8), the log's variables (sp + 0 to 8), the ring's slot (stmia r0) or a
+# (r4 + 16, 36, 40), SysTick's value or reload value, RD4's and RD5's pad
+# control (r1 + 0, 8), the log's variables (sp + 0 to 8), the ring's slot (stmia r0) or a
 # table bin (strh r0, [r2]); and the literals are the two masks, SysTick's
 # and the pad control's addresses, nothing else: no flash address, no SSI, no
 # other peripheral. Their control: the XL/XE engine bc_run_16k, which counts
@@ -84,8 +84,8 @@ for l in open(sys.argv[1]):
     elif cur and (m := re.match(r'^\s*[0-9a-f]+:\t(.*)$', l)):
         body[cur].append(re.sub(r'\s*@.*', '', m.group(1)).strip())
 LOAD = [r'ldr\tr[0-3], \[r4, #4\]', r'ldr\tr2, \[r6, r2\]', r'ldrb\tr[03], \[r2, r1\]', r'ldr\t(r[0-3]), \[\1, #8\]',
-    r'ldr\tr[0-3], \[sp, #(0|4|8|12|16|20|24)\]', r'ldrh\tr0, \[r2(, #0)?\]', r'ldr\tr[0-7], \[pc, #\d+\]']
-STORE = [r'str\tr[0-5], \[r4, #(16|36|40)\]', r'str\tr0, \[r0, #8\]', r'str\tr2, \[r1, #(0|8)\]', r'str\tr[01], \[sp, #(0|4|8)\]',
+    r'ldr\tr[0-3], \[sp, #(0|4|8|12|16|20|24|28|32)\]', r'ldrh\tr0, \[r2(, #0)?\]', r'ldr\tr[0-7], \[pc, #\d+\]']
+STORE = [r'str\tr[0-5], \[r4, #(16|36|40)\]', r'str\tr0, \[r0, #8\]', r'str\tr1, \[r0, #4\]', r'str\tr2, \[r1, #(0|8)\]', r'str\tr[01], \[sp, #(0|4|8)\]',
     r'strh\tr0, \[r2(, #0)?\]', r'stmia\tr0!, \{r1\}']
 WORDS = {0x03801fff, 0x00e000ff, 0xe000e010, 0x400140d4}
 OTHER = r'(lsls|lsrs|adds|subs|ands|eors|tst|cmp|movs|mov|add|uxtb|nop|b\.n|b|b[a-z]{2}\.n)$'

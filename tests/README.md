@@ -597,13 +597,17 @@ writes, and answers the menu's `$D5DF` command handshake.
     drive a byte whose address left the cart during its load for 8 cycles
     before they let it go (the stale cycles are checked after the fall
     only), and keep their counters in a log (`biglog.h`): the script
-    takes them from there, as the menu will. From the engine's first
+    takes them from there, as the menu will. Every bank of the tour has
+    three pairs of cycles on one address (the 6502's one-byte
+    instructions): the byte must stay, and the counters at the end must
+    show nothing missed or late (a fall the engine doesn't see would time
+    the next read from the fall before). From the engine's first
     instruction on the simulation checks that it **runs alone**: its PC
     stays in its code, interrupts stay off, every read is GPIO_IN,
     SysTick, RAM or the uncached XIP window and every write GPIO_OUT,
     GPIO_OE_SET/CLR, SysTick's value, RD4's and RD5's pad control or the
     log (the report's "the 400/800 engine ran alone" line);
-  - the log's way to the drive: `biglogout=FILE` keeps a run's log (848
+  - the log's way to the drive: `biglogout=FILE` keeps a run's log (856
     bytes of RAM), `biglogin=FILE` puts it in RAM before the firmware
     starts after the cart's button: `main()` must write
     `/LOGS/BIG0001.TXT` (the SDK's flash erase and program are done by the
@@ -791,9 +795,9 @@ from a cart's start to the cart's button: no call or return of any kind,
 no stack, every branch inside the function; every load one of GPIO_IN,
 the table, the byte itself (a hot sector or the uncached XIP window),
 SysTick's value, the log's variables, a table bin or a literal; every
-store one of GPIO_OUT, GPIO_OE_SET, GPIO_OE_CLR, SysTick's value, RD4's
-and RD5's pad control, the log's variables, the ring's slot or a table
-bin; the literals the two masks and SysTick's and the pad control's
+store one of GPIO_OUT, GPIO_OE_SET, GPIO_OE_CLR, SysTick's value or reload
+value, RD4's and RD5's pad control, the log's variables, the ring's slot
+or a table bin; the literals the two masks and SysTick's and the pad control's
 addresses, nothing else. Their control: the XL/XE engine `bc_run_16k`,
 which counts through a literal's pointer, must fail it. (The bus
 simulation checks the same while the engine runs: above.) (Until the

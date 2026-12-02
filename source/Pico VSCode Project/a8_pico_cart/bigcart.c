@@ -683,7 +683,9 @@ __asm__(
 _Static_assert(offsetof(biglog_t, hist) == 256 && offsetof(biglog_t, v) == 800 && offsetof(biglog_t, v.ring_at) == 800 &&
 	offsetof(biglog_t, v.stale) == 804 && offsetof(biglog_t, v.switches) == 808 && offsetof(biglog_t, v.cc_hi) == 812 &&
 	offsetof(biglog_t, v.cc_lo) == 816 && offsetof(biglog_t, v.bank_mask) == 820 && offsetof(biglog_t, v.by_addr) == 824 &&
+	offsetof(biglog_t, v.padj) == 828 && offsetof(biglog_t, v.rvr) == 832 &&
 	sizeof(((biglog_t *)0)->hist[0]) == 128, "bc800.S has biglog_t's offsets in its code");
+_Static_assert(BIGLOG_NEXT == 0 && BIGLOG_IDLE == 1 && BIGLOG_RETRY == 2 && BIGLOG_RETRY2 == 3, "... and the classes");
 biglog_t __uninitialized_ram(biglog);
 
 void bc_run_s5(const uint32_t *tab, uint32_t base);
@@ -861,6 +863,8 @@ static void bc800_setup(const bigcart_type_t *t)
 	biglog.v.cc_lo = rvr + 1 - (measured_s_period - BIGCART_RAS_END);
 	biglog.v.bank_mask = t->bank_mask;
 	biglog.v.by_addr = t->family == BIGCART_16K_ADDR;
+	biglog.v.padj = measured_s_period - 9;
+	biglog.v.rvr = rvr;
 	biglog.magic = BIGLOG_MAGIC;
 
 	systick_hw->csr = 0;

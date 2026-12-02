@@ -300,18 +300,19 @@ static void log_new(biglog_t *log, int car_type, uint32_t period)
 	log->xip_min = 49; log->xip_max = 51;
 }
 
+#define T_OF(from_fall)	((from_fall) + BIGLOG_BYTE - BIGLOG_CLEAR)	// SysTick's time for a byte that many cycles after the fall
 static void test_log(int show)
 {
 	static biglog_t log;
 	static char text[BIGLOG_TEXT_MAX + 64];
 	bigcart_stats_t st = { 0 };
 	const uint32_t P = 139;
-	CHECK(sizeof(biglog_t) == 848 && offsetof(biglog_t, hist) == 256 && offsetof(biglog_t, v) == 800, "biglog_t's layout is bc800.S's (%u bytes)", (unsigned)sizeof(biglog_t));
-	CHECK(biglog_rvr8(139) == 229 && biglog_rvr8(141) == 231, "SysTick's reload byte: the tail starts BIGLOG_TAIL cycles before the cycle's length");
-	CHECK(biglog_rvr8(170) == 255 && biglog_rvr8(40) == 146, "... within a byte, whatever the cycle");
+	CHECK(sizeof(biglog_t) == 856 && offsetof(biglog_t, hist) == 256 && offsetof(biglog_t, v) == 800, "biglog_t's layout is bc800.S's (%u bytes)", (unsigned)sizeof(biglog_t));
+	CHECK(biglog_rvr8(139) == 230 && biglog_rvr8(141) == 232, "SysTick's reload byte: the tail starts BIGLOG_TAIL cycles before the cycle's length");
+	CHECK(biglog_rvr8(175) == 255 && biglog_rvr8(40) == 146 && biglog_from_fall(1) == 0 && biglog_from_fall(100) == 98, "... within a byte, whatever the cycle");
 	log_new(&log, 30, P);
 	// the tail is where the engine's bit test says: c < 128 from P - BIGLOG_TAIL on
-	for (uint32_t t = 1; t <= 230; t++) {
+	for (uint32_t t = 1; t <= log.rvr8 + 1u; t++) {
 		uint32_t c = (log.rvr8 + 1u - t) & 255u;
 		CHECK(biglog_t_of(&log, c) == t, "t %u back from its byte", (unsigned)t);
 		CHECK(!(c & 0x80) == (t >= P - BIGLOG_TAIL), "t %u: %s the tail", (unsigned)t, c & 0x80 ? "before" : "in");
@@ -323,15 +324,15 @@ static void test_log(int show)
 	const bigcart_type_t *ty = bigcart_find(30);
 	uint32_t hot_q = 16 + 0x123, cold_q = 16 + 13 * 16384 + 0x2F00;	// bank 0 $8123 (RAM), bank 13 $AF00 (flash)
 	CHECK(bigcart_hot_slot(ty, 16, bigcart_hot_room(ty), hot_q / 512) >= 0 && bigcart_hot_slot(ty, 16, bigcart_hot_room(ty), cold_q / 512) < 0, "the test's two bytes: one kept in RAM, one not");
-	for (int i = 0; i < 1000; i++) log_read(&log, 45 - BIGLOG_FALL, hot_q, BIGLOG_NEXT);
-	for (int i = 0; i < 70000; i++) log_read(&log, 96 - BIGLOG_FALL, cold_q, BIGLOG_NEXT);	// (a bin stops at 65535)
-	for (int i = 0; i < 7; i++) log_read(&log, 60 - BIGLOG_FALL, hot_q + 1, BIGLOG_IDLE);
-	for (int i = 0; i < 5; i++) log_read(&log, 99 - BIGLOG_FALL, cold_q + 2, BIGLOG_RETRY);
+	for (int i = 0; i < 1000; i++) log_read(&log, T_OF(45), hot_q, BIGLOG_NEXT);
+	for (int i = 0; i < 70000; i++) log_read(&log, T_OF(96), cold_q, BIGLOG_NEXT);	// (a bin stops at 65535)
+	for (int i = 0; i < 7; i++) log_read(&log, T_OF(60), hot_q + 1, BIGLOG_IDLE);
+	for (int i = 0; i < 5; i++) log_read(&log, T_OF(99), cold_q + 2, BIGLOG_RETRY);
 	for (int i = 0; i < 2; i++) log_read(&log, P - BIGLOG_TAIL, cold_q + 3, BIGLOG_RETRY2);	// the tail's first cycle: not tight yet
-	for (int i = 0; i < 4; i++) log_read(&log, P - 20 - BIGLOG_FALL, cold_q + 4, BIGLOG_NEXT);		// tight
-	for (int i = 0; i < 3; i++) log_read(&log, P - 5 - BIGLOG_FALL, cold_q + 5, BIGLOG_NEXT);		// late
-	log_read(&log, P + 30 - BIGLOG_FALL, cold_q + 6, BIGLOG_IDLE);									// missed
-	log_read(&log, 50 - BIGLOG_FALL, hot_q + 7, BIGLOG_NEXT);										// the last read in the ring
+	for (int i = 0; i < 4; i++) log_read(&log, T_OF(P - 20), cold_q + 4, BIGLOG_NEXT);		// tight
+	for (int i = 0; i < 3; i++) log_read(&log, T_OF(P - 5), cold_q + 5, BIGLOG_NEXT);		// late
+	log_read(&log, T_OF(P + 30), cold_q + 6, BIGLOG_IDLE);									// missed
+	log_read(&log, T_OF(50), hot_q + 7, BIGLOG_NEXT);										// the last read in the ring
 	log.v.stale = 2; log.v.switches = 5021;
 	biglog_counters(&log, &st);
 	CHECK(st.missed == 1 && st.late == 3 && st.tight == 4 && st.retry == 7 && st.stale == 2 && st.switches == 5021,
@@ -342,8 +343,8 @@ static void test_log(int show)
 	CHECK(strstr(text, "CAR type 30, 256K, banks of 16K") && strstr(text, "pin S low 37 (25-44), cycle 139, sample point 53") && strstr(text, "one byte's load 49-51 cycles"), "its head: the cart, the machine, the flash");
 	CHECK(strstr(text, "counters: Big30 m1 s2 l3 t4 r7 b5021\r\n") != NULL, "the counters' line, as the menu's row has it");
 	CHECK(strstr(text, " 42- 45     1000        0        0        0\r\n") != NULL, "a bin of the table: 1000 reads at 45");
-	CHECK(strstr(text, " 94- 97    65535        0        0        0\r\n") && strstr(text, " 98-101        0        5        0        0\r\n"), "a full bin stops at 65535; the retried reads in the next");
-	CHECK(strstr(text, "        4        0        0        0  tight\r\n") && strstr(text, "        3        0        0        0  late\r\n") && strstr(text, "        0        0        0        1  missed\r\n"), "tight, late and missed bins are marked");
+	CHECK(strstr(text, " 94- 97    65535        0        0        0\r\n") && strstr(text, " 98-101        0        0        5        0\r\n"), "a full bin stops at 65535; the retried reads in the next");
+	CHECK(strstr(text, "        4        0        0        0  tight\r\n") && strstr(text, "        3        0        0        0  late\r\n") && strstr(text, "        0        1        0        0  missed\r\n"), "tight, late and missed bins are marked");
 	// the ring: 64 entries, the newest last; tail reads aren't in it
 	const char *last = strstr(text, "     50 next  ");
 	CHECK(last && strstr(last, "    0 $812A RAM\r\n") == last + 14 && last[14 + 17] == 0, "the last line is the last read: bank 0 $812A from RAM");

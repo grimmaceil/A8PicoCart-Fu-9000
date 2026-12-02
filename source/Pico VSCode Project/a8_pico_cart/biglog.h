@@ -10,14 +10,18 @@
  *
  * The time: SysTick is cleared where the engine sees pin S fall and then
  * counts down from its reload value, whose low byte is rvr8; the engine
- * reads it 3 cycles after the byte is on D0-D7 and keeps the low byte, c.
+ * reads it 8 cycles after the byte is on D0-D7 and keeps the low byte, c.
  * t = (rvr8 + 1 - c) & 255 is the time from the clear to that read. The
  * clear is 6 cycles after the sample that saw the fall (8 or 9 from the idle
  * poll), which is itself 2 to 10 after the edge on the pin. So
- * t + BIGLOG_FALL is the time from the fall as seen to the byte.
+ * biglog_from_fall(t) is the time from the fall as seen to the byte.
  * rvr8 is set so that c < 128 from BIGLOG_TAIL cycles before the next fall
- * on: such a read ("the tail") goes into its table only: the ring's store
- * would make the engine see the fall late.
+ * on: such a read ("the tail") can't be logged before the fall. The engine
+ * looks for the fall at once and counts the read in its table after it; it
+ * isn't in the ring. If the fall is past at that first look, SysTick is set
+ * to what it would read had the fall been seen in time (v.padj: the cycle's
+ * length is a whole number there, so a run of such reads drifts by up to
+ * 0.7 cycles a read, until a fall is seen in time again).
  */
 
 #ifndef __BIGLOG_H__
@@ -32,12 +36,19 @@
 #define BIGLOG_ROWS		4				// a read's class:
 enum {
 	BIGLOG_NEXT,	// the read after a read (D0-D7 driven all through), its samples 1 and 2 alike at once
+	BIGLOG_IDLE,	// the first read after the cart wasn't selected (S4/S5 seen low by the idle poll), the same
 	BIGLOG_RETRY,	// a read whose sample 2 differed once: 16 cycles later
 	BIGLOG_RETRY2,	// ... more than once
-	BIGLOG_IDLE,	// the first read after the cart wasn't selected (S4/S5 seen low by the idle poll)
 };
-#define BIGLOG_TAIL		36				// SysTick read this many cycles before the bus cycle's length, or later: the tail
-#define BIGLOG_FALL		3				// t + this = cycles from the sample that saw the fall to the byte (6 - 3; idle poll: ~3 more)
+#define BIGLOG_TAIL		35				// SysTick read this many cycles before the bus cycle's length, or later: the tail
+#define BIGLOG_CLEAR	6				// SysTick's clear: cycles after the sample that saw the fall (the idle poll: ~3 more)
+#define BIGLOG_BYTE		8				// SysTick's read: cycles after the byte
+
+// t (the clear to the read) as the time from the fall, as seen, to the byte
+static inline uint32_t biglog_from_fall(uint32_t t)
+{
+	return t + BIGLOG_CLEAR > BIGLOG_BYTE ? t + BIGLOG_CLEAR - BIGLOG_BYTE : 0;
+}
 
 typedef struct {
 	uint32_t ring[BIGLOG_RING];			// the last reads, but the tail's: c << 24 | the byte's file offset << 2 | class
@@ -49,6 +60,8 @@ typedef struct {
 		uint32_t switches;				// $D5xx accesses that set the bank or switched the cart off
 		uint32_t cc_hi, cc_lo;			// $D5xx is taken while cc_lo < SysTick <= cc_hi
 		uint32_t bank_mask, by_addr;
+		uint32_t padj;					// the bus cycle's length - 9: a fall seen late (the tail)
+		uint32_t rvr;					// SysTick's reload value
 	} v;
 	uint32_t magic;
 	uint8_t car_type, rvr8;
@@ -59,7 +72,7 @@ typedef struct {
 } biglog_t;
 
 // SysTick's reload value's low byte for a bus cycle of `period` (139 on the
-// user's 800: 229), 255 at most
+// user's 800: 230), 255 at most
 static inline uint32_t biglog_rvr8(uint32_t period)
 {
 	uint32_t tail = period > BIGLOG_TAIL + 20 ? period - BIGLOG_TAIL : 20;
@@ -82,7 +95,7 @@ static inline uint32_t biglog_count(const biglog_t *log, uint32_t row, uint32_t 
 // after it), 2 late (in the 5 cycles before it), 1 tight (in the 23), 0
 static inline int biglog_bin_kind(const biglog_t *log, uint32_t bin)
 {
-	uint32_t at = biglog_t_of(log, bin * 4u) + BIGLOG_FALL;		// (the bin's least c: its last cycle)
+	uint32_t at = biglog_from_fall(biglog_t_of(log, bin * 4u));	// (the bin's least c: its last cycle)
 	return at >= log->period ? 3 : at + 5 >= log->period ? 2 : at + 23 >= log->period ? 1 : 0;
 }
 
@@ -138,7 +151,7 @@ static __attribute__((noinline, noclone, unused, optimize("Os"))) char *biglog_x
 // its length, 0 with no log. `build`: the firmware's name, for its first line
 static inline size_t biglog_text(const biglog_t *log, const char *build, char *out)
 {
-	static const char cls[BIGLOG_ROWS][8] = { "next  ", "retry ", "retry2", "idle  " };
+	static const char cls[BIGLOG_ROWS][8] = { "next  ", "idle  ", "retry ", "retry2" };
 	const bigcart_type_t *t = log->magic == BIGLOG_MAGIC ? bigcart_find(log->car_type) : NULL;
 	bigcart_stats_t st = { 0 };
 	char *p = out, line[41];
@@ -169,11 +182,11 @@ static inline size_t biglog_text(const biglog_t *log, const char *build, char *o
 	p = biglog_u(p, log->period, 0);
 	p = biglog_s(p, ".\r\n  next    the read after a read of the cart: its address sample comes 7 cycles\r\n"
 		"          after the poll that saw the address change\r\n"
-		"  retry   a read whose second sample differed once (16 cycles more), retry2: more\r\n"
 		"  idle    the first read after the cart wasn't selected: from S4/S5 seen low\r\n"
 		"          (add 3: the idle poll takes 3 cycles longer from the fall to SysTick)\r\n"
+		"  retry   a read whose second sample differed once (16 cycles more), retry2: more\r\n"
 		"65535 = that many or more.\r\n"
-		" cycles      next    retry   retry2     idle\r\n");
+		" cycles      next     idle    retry   retry2\r\n");
 	// the bins by time: c falls as t grows, and wraps at rvr8 + 1
 	for (uint32_t i = 0; i < BIGLOG_BINS; i++) {
 		uint32_t bin = ((log->rvr8 >> 2) + BIGLOG_BINS - i) % BIGLOG_BINS, any = 0;
@@ -183,14 +196,14 @@ static inline size_t biglog_text(const biglog_t *log, const char *build, char *o
 		if (!any)
 			continue;
 		if (t0 > t1) t0 = 0;	// (the bin SysTick's reload value is in)
-		p = biglog_u(p, t0 + BIGLOG_FALL, 3); *p++ = '-';
-		p = biglog_u(p, t1 + BIGLOG_FALL, 3);
+		p = biglog_u(p, biglog_from_fall(t0), 3); *p++ = '-';
+		p = biglog_u(p, biglog_from_fall(t1), 3);
 		for (uint32_t row = 0; row < BIGLOG_ROWS; row++) p = biglog_u(p, biglog_count(log, row, bin), 9);
 		p = biglog_s(p, kind == 3 ? "  missed\r\n" : kind == 2 ? "  late\r\n" : kind == 1 ? "  tight\r\n" : "\r\n");
 	}
 	p = biglog_s(p, "\r\nThe last reads, oldest first (not those from ");
-	p = biglog_u(p, (log->period > BIGLOG_TAIL ? log->period - BIGLOG_TAIL : 0) + BIGLOG_FALL, 0);
-	p = biglog_s(p, " cycles on: the table has them).\r\nThe last line's bank is the last one read.\r\n cycles class  bank addr  from\r\n");
+	p = biglog_u(p, biglog_from_fall(log->period > BIGLOG_TAIL ? log->period - BIGLOG_TAIL : 0), 0);
+	p = biglog_s(p, " cycles on: the table has them).\r\n cycles class  bank addr  from\r\n");
 	{
 		uint32_t at = (log->v.ring_at - (uint32_t)(uintptr_t)log->ring) / 4u;
 		if (at >= BIGLOG_RING) at = 0;		// (not an address in the ring: the log isn't whole)
@@ -199,7 +212,7 @@ static inline size_t biglog_text(const biglog_t *log, const char *build, char *o
 			uint32_t q = (w >> 2) & 0x3FFFFFu, tt = biglog_t_of(log, w >> 24);
 			if (!w || q < BIGCART_CAR_HEADER || q >= t->size + BIGCART_CAR_HEADER)
 				continue;
-			p = biglog_u(p, tt + BIGLOG_FALL, 7); *p++ = ' ';
+			p = biglog_u(p, biglog_from_fall(tt), 7); *p++ = ' ';
 			p = biglog_s(p, cls[w & 3]);
 			p = biglog_u(p, (q - BIGCART_CAR_HEADER) / t->bank_size, 5); p = biglog_s(p, " $");
 			p = biglog_x(p, (t->bank_size == 8192 ? 0xA000u : 0x8000u) + (q - BIGCART_CAR_HEADER) % t->bank_size, 4);
