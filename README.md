@@ -194,6 +194,18 @@ hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
   back from a running program: press it, and if the menu doesn't come by
   itself, press RESET on the Atari. It also switches Remember, BASIC and
   the drive list back to their defaults; the printer switch stays.
+  **On a 400/800 with less than 48K** (an 800 with its third RAM card out,
+  which is how bank 3 RAM is used, or a 16K 400/800) **a cartridge game,
+  and a disk program that uses bank 3's RAM, usually lock up at the button
+  and need a power cycle.** The button switches the whole Pico off until
+  ~20 ms after it is let go: for that time nothing answers at $8000-$BFFF,
+  where the cartridge (or bank 3's RAM) was, and the 6502 runs whatever the
+  empty bus gives it until it meets an opcode that stops it. With 48K the
+  RAM there keeps it going until the menu is back. Keep the press short; on
+  a 32K 800, prefer power off/on to the button for cartridge games. The
+  cartridge slot has no reset line, and the button is on the Pico's RUN
+  pin, so the firmware can't change this (only a button on a spare pin
+  could: GPIO 28 and 29 are free).
 
 What these build on: the cartridge, its menu and the XEX loader are Robin
 Edwards' and Jonathan Halliday's (below); the big carts follow
@@ -278,6 +290,11 @@ The button used is a 6x6mm thru-hole tactile momentary switch. If you are going 
 When you solder the button to the PCB - make sure the lower two holes in the PCB are bridged only when the button is pressed.
 
 It works simply by pulling the RUN pin on the pico clone to ground to reset.
+
+On an Atari 400/800 with less than 48K (an 800 with its third RAM card out,
+as for bank 3 RAM) a cartridge game usually locks up at the button and needs
+a power cycle: while the Pico is reset, nothing answers in the cartridge's
+addresses. See "The cart's button" above.
 
 ## 3D print files
 
