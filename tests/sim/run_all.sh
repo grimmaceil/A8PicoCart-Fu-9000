@@ -297,33 +297,35 @@ if [ -f flashfs-big.img ]; then
 	# the directory read again between OPEN_ITEM and ACTIVATE (cart_ram no
 	# longer has the cart's table): nothing may start
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 bcreuse maxms=1500
-	# a 400/800 (bc800.S: bc_run_s5_ras, bc_run_16k_ras): the user's 800 (pin
-	# S low 148 ns, the scan's sample point 56: 53 at 250 MHz), selects that follow the
-	# address, the address valid at 100 and 140 ns; by address 8K and 16K, by
-	# data. Every run checks that the engine runs alone: its PC in its own
-	# code, interrupts off, no access but GPIO, SysTick, RAM, the flash
-	# window and its log. At 180 ns the margin is the simulation's 70 ns give
-	# or take a poll (type 30 passes, 42 misses one read by 6 ns: not run).
-	# The control: 220 ns, flash bytes late; and at 200 ns the log's counters
-	# must account for every read that came late (bcacct). With a cartridge
-	# in the right slot: refused on the 800, the SSI untouched; an XL/XE runs
-	# it whatever RD4 read
-	B8="td=148 delay=56 settle=20 s5clean reset=por"
+	# a 400/800 (bc800.S: the read loop bc_read8 / bc_read16 on core 0, the
+	# bank side bc8_bank on core 1): the user's 800 (pin S low 148 ns, the
+	# scan's sample point 56: 53 at 250 MHz), selects that follow the address, the address
+	# valid at 100, 140 and 180 ns; by address 8K and 16K, by data. xip=7:
+	# the flash byte's time as phase 0 measured it on the user's board (48-49
+	# cycles; the default, 13, is the measurement loop's 55). Every run
+	# checks the preflight and the loops at 266 MHz and 1.15 V and the menu
+	# back at 250 MHz, the launch line, and that both loops run alone: each
+	# PC in its own code, interrupts off, core 0 writing GPIO_OUT only, core
+	# 1 never reading flash (the build with a buffer: never while core 0
+	# does), every byte from the flash window. b3rows: the read loop's RAM
+	# path (a row the simulation makes RAM's: read, written, never driven
+	# in a write). The control: 260 ns, flash bytes late. With a cartridge in
+	# the right slot: refused on the 800, the SSI untouched; an XL/XE runs it
+	# whatever RD4 read.
+	# The build with a buffer (BIGCART_BUF16=1 ./build.sh): the same runs
+	# with its UF2 and map and the option buf16.
+	# bcrun=N with bcimg=BIGRANDnn.CAR (tests/mkbigtest.py --rand) runs the
+	# cartridge's own program on this bus for N passes: hours each, not here
+	B8="td=148 delay=56 settle=20 s5clean reset=por xip=7"
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 $B8 tads=100 maxms=3000
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 $B8 tads=140 maxms=3000
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=75 $B8 tads=180 maxms=4500
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=100 maxms=2000
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=140 maxms=2000
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=140 b3rows maxms=2000
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=180 b3rows maxms=2000
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=61 $B8 tads=100 maxms=4500
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=64 $B8 tads=100 maxms=4500
-	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 $B8 tads=220 maxms=3000
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=200 bcacct maxms=2000
-	# the engine's log: kept from a run (biglogout), then in RAM at the next
-	# start after the cart's button (biglogin): the menu's first READ_CUR_DIR
-	# names the file written to /LOGS, the counters are the log's, the text is
-	# in flash and is printed; after a power-on the log is forgotten
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=140 maxms=2000 biglogout=biglog-30.bin
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img td=148 biglogin=biglog-30.bin maxms=1500
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img td=148 biglogin=biglog-30.bin reset=por maxms=1500
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=64 $B8 tads=140 maxms=4500
+	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 $B8 tads=260 maxms=3000
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 rightslot reset=por maxms=900
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 rightslot tads=100 settle=20 s5clean maxms=1500
 	# the engine's counters on the menu's row 6 after the cart's button, and
