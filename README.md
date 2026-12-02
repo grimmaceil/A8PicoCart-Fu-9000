@@ -194,6 +194,18 @@ hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
   back from a running program: press it, and if the menu doesn't come by
   itself, press RESET on the Atari. It also switches Remember, BASIC and
   the drive list back to their defaults; the printer switch stays.
+  **On a 400/800 with less than 48K** (an 800 with its third RAM card out,
+  which is how bank 3 RAM is used, or a 16K 400/800) **a cartridge game,
+  and a disk program that uses bank 3's RAM, usually lock up at the button
+  and need a power cycle.** The button switches the whole Pico off until
+  ~20 ms after it is let go: for that time nothing answers at $8000-$BFFF,
+  where the cartridge (or bank 3's RAM) was, and the 6502 runs whatever the
+  empty bus gives it until it meets an opcode that stops it. With 48K the
+  RAM there keeps it going until the menu is back. Keep the press short; on
+  a 32K 800, prefer power off/on to the button for cartridge games. The
+  cartridge slot has no reset line, and the button is on the Pico's RUN
+  pin, so the firmware can't change this (only a button on a spare pin
+  could: GPIO 28 and 29 are free).
 
 What these build on: the cartridge, its menu and the XEX loader are Robin
 Edwards' and Jonathan Halliday's (below); the big carts follow
@@ -242,7 +254,7 @@ cartridge is inserted in an Atari.
 
 The cart plays short video clips with sound on an Atari with an NTSC picture. Copy an `.A8V` file to the cart's drive like any other file: the menu lists it, RETURN plays it, and any key, START, SELECT, OPTION or the fire button goes back to the menu. (PAL machines aren't supported.)
 
-- **Try it:** [firmware/SAMPLE.A8V](firmware/SAMPLE.A8V), a short sample clip, and [firmware/DEMO.A8V](firmware/DEMO.A8V), a 10 second demo made for this project (a title card, a bouncing ball, a fade, a tune).
+- **Try it:** [video/SAMPLE.A8V](video/SAMPLE.A8V), a short sample clip, and [firmware/DEMO.A8V](firmware/DEMO.A8V), a 10 second demo made for this project (a title card, a bouncing ball, a fade, a tune).
 - **Make your own** from any clip your PC can open (mp4, avi, mov ...): the scripts in [tools/a8video](tools/a8video/) set up what they need on the first run (Python 3 is the only thing to install; ffmpeg, for the sound, is optional).
 
   Windows (PowerShell, from this folder; or drag the clip onto `tools\a8video\convert.bat`):
@@ -279,6 +291,11 @@ When you solder the button to the PCB - make sure the lower two holes in the PCB
 
 It works simply by pulling the RUN pin on the pico clone to ground to reset.
 
+On an Atari 400/800 with less than 48K (an 800 with its third RAM card out,
+as for bank 3 RAM) a cartridge game usually locks up at the button and needs
+a power cycle: while the Pico is reset, nothing answers in the cartridge's
+addresses. See "The cart's button" above.
+
 ## 3D print files
 
 The STL files can be used to print a 3 part (front, back and logo) cartridge shell. The 2-tone logo is achieved by
@@ -301,7 +318,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * XEX loader and OS modifications by Jonathan Halliday (flashjazzcat at atariage)
 * Altirra LLE OS used with permision from Avery Lee (phaeron at atariage)
 * A8PicoCart Fu 9000 (this fork: Atari 400/800 support, disk drives, printer, tests, docs) by grimmaceil, developed with Claude (Anthropic)
-* Video player and its converter (tools/a8video) by grimmaceil, developed with Claude (Anthropic); the converter's sound clean-up comes from the author's own atari-diag-cassettes tools/mkhello.py (MIT). firmware/DEMO.A8V is original work of this project; firmware/SAMPLE.A8V is a short excerpt of a music video, credited in firmware/README.md (behind a spoiler) and removed on request
+* Video player and its converter (tools/a8video) by grimmaceil, developed with Claude (Anthropic); the converter's sound clean-up comes from the author's own atari-diag-cassettes tools/mkhello.py (MIT). firmware/DEMO.A8V is original work of this project; video/SAMPLE.A8V is a short excerpt of a music video, credited in video/README.md (behind a spoiler) and removed on request
 * Carts over 128K from flash (XL/XE): the method follows ziggystar12's flash-served carts in ascrnet's fork (https://github.com/ascrnet/A8PicoCart, PR #1), reimplemented from its description (that code is GPL-3.0; none of it is copied). How the cart types bank: the Atari800 emulator's `DOC/cart.txt` and Altirra's Hardware Reference Manual (behaviour only)
 
 **Attribution list** (this fork; the full list with sources is in [docs/400-800-PORT.md](docs/400-800-PORT.md#credits)):
