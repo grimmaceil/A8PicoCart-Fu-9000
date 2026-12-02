@@ -98,6 +98,11 @@ def switch_plan(want):
     return presses, states, states[-1] if states else start
 
 
+# row 5, the list's first row (DIR_START_ROW): the model's first file; as
+# RESUME goes out (Remember), "Starting" and the remembered name
+FIRST_NAME = run_altirra.screen_codes('DISK.ATR')	# (columns 4-11; 0-2 may have a drive's tag)
+STARTING = (run_altirra.screen_codes('Starting REMEMBERED ITEM')).ljust(40, bytes(1))
+
 XEX_AT = 0x9000
 XEX_STARTED = 'pc=$%04X and db($0600)=$58 and db($0603)=$21' % (XEX_AT + 0x40)
 
@@ -209,12 +214,12 @@ def check_launch(r, d, mem, mark, launch, served, checks):
         # bank 3's mark: "K=48K" in the gap of the logo's top line (row 0,
         # columns 17-21), inverse while it is on, normal while off, none on a
         # machine that can't have it; the rest of the row is the logo's. Row
-        # 5 blank: bank 3 has no line there
+        # 5, where bank 3's line was, is the list's first row
         scr = open(path, 'rb').read()
         if scr[0:40] != run_altirra.top_line(mark):
             p.append('row 0 after K: %s, want the logo with %s' % (scr[0:40].hex(' '), {True: '"K=48K" inverse', False: '"K=48K"', None: 'no mark'}[mark]))
-        if scr[200:240] != bytes(40):
-            p.append('row 5 after K: %s, want it blank' % scr[200:240].hex(' '))
+        if scr[204:212] != FIRST_NAME:
+            p.append('row 5 after K: %s, want the list\'s first row' % scr[200:240].hex(' '))
     if r['bank3'] != ([1] if served else []):
         p.append('launches with bank 3 RAM: %s, want %s' % (r['bank3'], [1] if served else []))
     # each time K switched it on, the menu's self-test of the cart's RAM ran
@@ -337,17 +342,18 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
         for x in p:
             print('    ' + x)
         fails += bool(p)
-    def check_screen(p, path, what, mark):
+    def check_screen(p, path, what, mark, row5=None):
         """The saved screen: bank 3's mark ("K=48K" in the logo's top line:
-        True inverse, False normal, None none), and row 5 blank."""
+        True inverse, False normal, None none), and row 5 the list's first
+        row (or row5)."""
         if not os.path.exists(path):
             p.append('the screen %s was not saved' % what)
             return
         scr = open(path, 'rb').read()
         if scr[0:40] != run_altirra.top_line(mark):
             p.append('row 0 %s: %s, want the logo with %s' % (what, scr[0:40].hex(' '), {True: '"K=48K" inverse', False: '"K=48K"', None: 'no mark'}[mark]))
-        if scr[200:240] != bytes(40):
-            p.append('row 5 %s: %s, want it blank' % (what, scr[200:240].hex(' ')))
+        if (scr[200:240] != row5) if row5 else (scr[204:212] != FIRST_NAME):
+            p.append('row 5 %s: %s, want %s' % (what, scr[200:240].hex(' '), row5.hex(' ') if row5 else 'the list\'s first row'))
 
     # Remember keeps K's choice (the record's flags bit 4: switched off with
     # K; the default, no bit, is on), a power-on with a disk to start: on a
@@ -384,7 +390,7 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
         if r['bank3'] != ([1] if served else []):
             p.append('launches with bank 3 RAM: %s, want %s' % (r['bank3'], [1] if served else []))
         p += checks.check_testdisk(r, 'sd', '48K' if served or mem == '48K' else mem)
-        check_screen(p, os.path.join(d, 'auto.bin'), 'as RESUME went out', mark)
+        check_screen(p, os.path.join(d, 'auto.bin'), 'as RESUME went out', mark, STARTING)
         print('%-64s %s  (menu commands %s; self-tests %s; bank 3 launches %s; ended "%s")' % (
             name, 'PASS' if not p else 'FAIL', ' '.join('$%02X' % c for c in cmd[:6]), r['selftest'] or 'none',
             r['bank3'] or 'none', r['state']))

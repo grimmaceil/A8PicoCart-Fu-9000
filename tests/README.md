@@ -13,9 +13,11 @@ How to run every suite: [../docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md).
 
 What the merge changed in the tests: the diagnostics are on **row 5**
 (the ten-disk menu's list starts on row 6), so where this file says row 6
-for them, `merge-all` has row 5 (bank 3's line there is gone from
-`menu-48k`: its mark, "K=48K" in the logo's top line, and the RAM line's
-tail are checked instead); the formats' flash image
+for them, `merge-all` has row 5. On `menu-48k` bank 3's line there is gone
+(its mark, "K=48K" in the logo's top line, and the RAM line's tail are
+checked instead) and **the list starts on row 5, 17 rows a page**: `?`
+draws over its first row, "[Search results]" is on row 4 in the credit's
+place, and the list run pages at 17 (`LIST_ROW` 5); the formats' flash image
 is **`flashfs-f.img`** (`flashfs-t.img` is the text reader's); `drivetest`
 expects a mounted disk's entry to be small (an open file has no sector
 buffer: `FF_FS_TINY`); `tapetest` reads the list's tag at $D526; and

@@ -48,7 +48,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import mkcas  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LIST_ROW = 6	# the menu's first directory row
+LIST_ROW = 5	# the menu's first directory row (DIR_START_ROW)
 NAME = 'DISK.ATR'	# the model's first directory entry
 SCREEN = 0x9C40	# graphics 0 with a cartridge at $A000 (48K or more)
 KEY_R = 0x28

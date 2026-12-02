@@ -71,9 +71,9 @@ to $FF, CIO's OPEN of P: ending in error 138 (the bus's timeout: no printer
 is there), and on OS rev. A and B a P: command frame seen at SIO's own exit
 ($EA0D). D1: and D2: must still come through the trap, none past it.
 The "menu diagnostics key" run: the menu must start quiet (row 4 has the
-fork's name, "M.Grimm 2026" and the credit, row 6 is blank), show the cartridge's banner
-on row 4 and the bus timing scan's map on row 6 at '?', and hide them again
-at the next '?'; row 23, the switch line, must stay as it is throughout; the banner must be the one the ROM had when the menu
+fork's name, "M.Grimm 2026" and the credit, row 5 the list's first row), show the cartridge's banner
+on row 4 and the bus timing scan's map over the list's first row (row 5) at '?', and hide them again
+at the third '?', the list's first row back; row 23, the switch line, must stay as it is throughout; the banner must be the one the ROM had when the menu
 started (the model blanks it at the first command, as the firmware changes
 it), and the map the one the scan left, though a whole name fetched since
 has gone over it in the window. Then RETURN boots the test disk.
@@ -386,7 +386,7 @@ LONG_NAME = 'A8PicoCart test disk with a long name - Disk 1.atr'
 SHORT_NAME = 'A8PicoCart test disk with ~k 1.atr'	# 34 characters (NAME_WIDTH)
 NAME_WIDTH = 34
 SCREEN = 0x9C40	# graphics 0 on a 48K 800 with a cartridge at $A000
-LIST_ROW = 6	# the list's first row (DIR_START_ROW): rows 6-21, 16 entries
+LIST_ROW = 5	# the list's first row (DIR_START_ROW): rows 5-21, 17 entries
 
 
 class menu_names:
@@ -495,8 +495,10 @@ def check_diag(r, d):
                                                              ' '.join('$%02X' % c for c in want)))
     credit = screen_codes(CREDIT)
     # row 4: " Fu 9000 M.Grimm 2026 " in inverse (columns 0-21), the credit
-    # (22-39); row 5: blank, or the scan's map
-    quiet = (screen_codes(' Fu 9000 M.Grimm 2026 ', True) + credit, bytes(40))
+    # (22-39); row 5: the list's first row (the file's name from column 4),
+    # or the scan's map over it
+    name = (bytes(4) + screen_codes(MAP_SHORT)).ljust(40, bytes(1))
+    quiet = (screen_codes(' Fu 9000 M.Grimm 2026 ', True) + credit, name)
     shown = (screen_codes(BANNER) + credit, screen_codes(run_altirra.SCAN_MAP))
     first = None
     for name, what, (row4, row5) in (('quiet.bin', 'at the start', quiet), ('shown.bin', 'after ?', shown),
@@ -511,19 +513,18 @@ def check_diag(r, d):
             if line != exp:
                 p.append('row %d %s: %s, want %s' % (y, what, line.hex(' '), exp.hex(' ')))
         # the logo, the switch line (the printer on, as the model starts) and
-        # the help line are there, and stay as they are; so does the list,
-        # whose first row (6) has the file's name
+        # the help line are there, and stay as they are; so do the list's
+        # other rows (6-21: the model has one file)
         p += ['%s: %s' % (what, x) for x in run_altirra.fixed_rows(screen, False, True, False)]
         first = first or screen
-        if screen[:160] != first[:160] or screen[240:880] != first[240:880] or screen[880:] != first[880:]:
+        if screen[:160] != first[:160] or screen[240:] != first[240:] or any(screen[240:880]):
             p.append('rows 0-3, 6-21, 22 or 23 %s: changed' % what)
-        if screen[240:280] != (bytes(4) + screen_codes(MAP_SHORT)).ljust(40, bytes(1)):
-            p.append('row 6 %s: %s, want the file\'s name from column 4' % (what, screen[240:280].hex(' ')))
     return p
 
 
-# ---- the list: 16 entries a page on rows 6-21, names of 34 characters, the
-# drive list's ten disks, row 5 (blank, the scan's map, "[Search results]") ----
+# ---- the list: 17 entries a page on rows 5-21, names of 34 characters, the
+# drive list's ten disks, row 5 under '?' (the scan's map), row 4's right
+# ("[Search results]" in the credit's place for a search's list) ----
 LIST_FILES = 20		# the model's directory in the list run: two pages
 LIST_NAME = 'A8PicoCart test disk, 34 chars.atr'	# entry 0: a name as wide as the list
 TAGS = ['D1:', 'D2:', 'D3:', 'D4:', ' 5:', ' 6:', ' 7:', ' 8:', ' 9:', ' 0:']
@@ -562,10 +563,10 @@ def list_row(n, tag=''):
 
 
 def list_page(top, disks):
-    """Rows 6-21 with entries top.. of the model's directory, the first
+    """Rows 5-21 with entries top.. of the model's directory, the first
     `disks` entries being the drive list's."""
     rows = b''
-    for n in range(top, top + 16):
+    for n in range(top, top + 17):
         rows += list_row(n, TAGS[n] if n < disks else '') if n < LIST_FILES else bytes(40)
     return rows
 
@@ -607,26 +608,25 @@ def list_cmds(rom, d):
     steps.append((main, at(10, 10), key('>')))
     steps.append((main, at(10, 10), save('tags') + '; ' + key('=')))
     # down to the page's last row, and on to the second page; its end; back up
-    for n in range(11, 15):
+    for n in range(11, 16):
         steps.append((main, at(n, 10), key('=')))
-    steps.append((main, at(15, 10), save('last') + '; ' + key('=')))
-    steps.append((main, at(16, 10, 16), save('page2') + '; ' + key('=')))
-    steps.append((main, at(17, 10, 16), key('=')))
-    steps.append((main, at(18, 10, 16), key('=')))
-    steps.append((main, at(19, 10, 16), key('=')))	# (the last entry: down does nothing)
-    steps.append((main, at(19, 10, 16), save('end') + '; ' + key('-')))
-    steps.append((main, at(18, 10, 16), key('-')))
-    steps.append((main, at(17, 10, 16), key('-')))
-    steps.append((main, at(16, 10, 16), key('-')))
+    steps.append((main, at(16, 10), save('last') + '; ' + key('=')))
+    steps.append((main, at(17, 10, 17), save('page2') + '; ' + key('=')))
+    steps.append((main, at(18, 10, 17), key('=')))
+    steps.append((main, at(19, 10, 17), key('=')))	# (the last entry: down does nothing)
+    steps.append((main, at(19, 10, 17), save('end') + '; ' + key('-')))
+    steps.append((main, at(18, 10, 17), key('-')))
+    steps.append((main, at(17, 10, 17), key('-')))
     # '<': the tenth disk goes
-    steps.append((main, at(15, 10), save('back') + '; ' + key('<')))
-    # '?': the scan's map on row 5, then the RAM probe's line (bank 3 RAM: '?'
-    # has three steps since its merge), and off again
-    steps.append((main, at(15, 9), save('removed') + '; ' + key('?')))
-    steps.append((main, at(15, 9) + ' and ' + zp('DIAG_ON', 1), save('diag') + '; ' + key('?')))
-    steps.append((main, at(15, 9) + ' and ' + zp('DIAG_ON', 2), key('?')))
-    # ESC, "a", RETURN: a search's list, with its line on row 5; '?' there too
-    steps.append((main, at(15, 9) + ' and ' + zp('DIAG_ON', 0), save('hidden') + '; ' + key('esc')))
+    steps.append((main, at(16, 10), save('back') + '; ' + key('<')))
+    # '?': the scan's map over the list's first row, then the RAM probe's
+    # line (bank 3 RAM: '?' has three steps since its merge), and off again:
+    # the list's first row back
+    steps.append((main, at(16, 9), save('removed') + '; ' + key('?')))
+    steps.append((main, at(16, 9) + ' and ' + zp('DIAG_ON', 1), save('diag') + '; ' + key('?')))
+    steps.append((main, at(16, 9) + ' and ' + zp('DIAG_ON', 2), key('?')))
+    # ESC, "a", RETURN: a search's list, "[Search results]" on row 4; '?' there too
+    steps.append((main, at(16, 9) + ' and ' + zp('DIAG_ON', 0), save('hidden') + '; ' + key('esc')))
     steps.append((box, zp('SEARCH_TEXT_LEN', 0), save('box') + '; ' + key('a')))
     steps.append((box, zp('SEARCH_TEXT_LEN', 1), key('ret')))
     found = '%s and %s and ' % (zp('SEARCH_RESULTS_MODE', 1), zp('CUR_ITEM', 0))
@@ -634,20 +634,20 @@ def list_cmds(rom, d):
     steps.append((main, found + zp('DIAG_ON', 1), save('searchdiag') + '; ' + key('?')))
     steps.append((main, found + zp('DIAG_ON', 2), key('?')))
     steps.append((main, found + zp('DIAG_ON', 0), save('search2') + '; ' + key('b')))
-    # B: the directory again, row 5 blank
+    # B: the directory again, the credit back
     steps.append((main, at(0, 9), save('after') + '; ' + key('*')))
     # a page on and back: '*' (the highlight keeps its row), '*' on the last
     # page (to the last entry), '+' (back, the same row), '+' on the first
     # page (to the first entry); the same with CTRL (cursor right and left),
     # and with the stick (stick_rom: right, left)
-    steps.append((main, at(16, 9, 16), save('pgfwd') + '; ' + key('*')))
-    steps.append((main, at(19, 9, 16), save('pglast') + '; ' + key('+')))
-    steps.append((main, at(3, 9, 0), save('pgback') + '; ' + key('+')))
+    steps.append((main, at(17, 9, 17), save('pgfwd') + '; ' + key('*')))
+    steps.append((main, at(19, 9, 17), save('pglast') + '; ' + key('+')))
+    steps.append((main, at(2, 9, 0), save('pgback') + '; ' + key('+')))
     steps.append((main, at(0, 9, 0), key('ctrl*')))
-    steps.append((main, at(16, 9, 16), key('ctrl+')))
+    steps.append((main, at(17, 9, 17), key('ctrl+')))
     stick = lambda v: 'f %04X L1 %02X' % (STICK_BYTE, v)
     steps.append((main, at(0, 9, 0), stick(8)))
-    steps.append((main, at(16, 9, 16), stick(4)))
+    steps.append((main, at(17, 9, 17), stick(4)))
     steps.append((main, at(0, 9, 0), stick(0) + '; ' + save('pgend')))
     cmds = ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO']]
     for i, (pc, cond, do) in enumerate(steps):
@@ -665,23 +665,23 @@ def check_list(r, d):
     if cmds.count(0x07) != 11 or cmds.count(0x08) != 1 or cmds.count(0x05) != 1:
         p.append('menu commands: %d ADD_DRIVE, %d REMOVE_DRIVE, %d SEARCH; want 11, 1, 1'
                  % (cmds.count(0x07), cmds.count(0x08), cmds.count(0x05)))
-    title = screen_codes(' Fu 9000 M.Grimm 2026 ', True) + screen_codes(CREDIT)
-    blank = bytes(40)
+    name5 = ' Fu 9000 M.Grimm 2026 '
+    credit, header = screen_codes(CREDIT), bytes(1) + screen_codes(SEARCH_HEADER, True) + bytes(1)
     scan = screen_codes(run_altirra.SCAN_MAP)
-    header = screen_codes(SEARCH_HEADER, True).center(40, bytes(1))
-    assert header[12:28] == screen_codes(SEARCH_HEADER, True)
     first = None
-    # what, row 5, rows 6-21, the highlighted row (None: no cursor), rows 6-21 checked whole
-    want = (('tags', blank, list_page(0, 10), 16), ('last', blank, list_page(0, 10), 21),
-            ('page2', blank, list_page(16, 10), 6), ('end', blank, list_page(16, 10), 9),
-            ('back', blank, list_page(0, 10), 21), ('removed', blank, list_page(0, 9), 21),
-            ('diag', scan, list_page(0, 9), 21), ('hidden', blank, list_page(0, 9), 21),
-            ('box', blank, None, None),
-            ('search', header, list_page(0, 9), 6), ('searchdiag', scan, list_page(0, 9), 6),
-            ('search2', header, list_page(0, 9), 6), ('after', blank, list_page(0, 9), 6),
-            ('pgfwd', blank, list_page(16, 9), 6), ('pglast', blank, list_page(16, 9), 9),
-            ('pgback', blank, list_page(0, 9), 9), ('pgend', blank, list_page(0, 9), 6))
-    for name, row5, rows, bar in want:
+    # what, row 4's right (the credit, or "[Search results]" in inverse at
+    # columns 23-38), the scan's map over row 5 ('?'), rows 5-21, the
+    # highlighted row (None: no cursor)
+    want = (('tags', credit, False, list_page(0, 10), 15), ('last', credit, False, list_page(0, 10), 21),
+            ('page2', credit, False, list_page(17, 10), 5), ('end', credit, False, list_page(17, 10), 7),
+            ('back', credit, False, list_page(0, 10), 21), ('removed', credit, False, list_page(0, 9), 21),
+            ('diag', credit, True, list_page(0, 9), 21), ('hidden', credit, False, list_page(0, 9), 21),
+            ('box', credit, False, None, None),
+            ('search', header, False, list_page(0, 9), 5), ('searchdiag', header, True, list_page(0, 9), 5),
+            ('search2', header, False, list_page(0, 9), 5), ('after', credit, False, list_page(0, 9), 5),
+            ('pgfwd', credit, False, list_page(17, 9), 5), ('pglast', credit, False, list_page(17, 9), 7),
+            ('pgback', credit, False, list_page(0, 9), 7), ('pgend', credit, False, list_page(0, 9), 5))
+    for name, right4, diag, rows, bar in want:
         path = os.path.join(d, name + '.bin')
         if not os.path.exists(path) or not os.path.exists(os.path.join(d, name + '.pm')):
             p.append('%s.bin or %s.pm not written' % (name, name))
@@ -691,24 +691,24 @@ def check_list(r, d):
         first = first or screen
         if screen[40:160] != first[40:160] or not any(first[40:160]):
             p.append('%s: rows 1-3 (the logo): changed' % name)
-        if name not in ('diag', 'searchdiag') and screen[160:200] != title:
-            p.append('%s: row 4: %s, want the title and the credit' % (name, screen[160:200].hex(' ')))
-        if name in ('diag', 'searchdiag') and screen[182:200] != screen_codes(CREDIT):
-            p.append('%s: row 4: %s, want the credit on the right' % (name, screen[160:200].hex(' ')))
-        if screen[200:240] != row5:
-            p.append('%s: row 5: %s, want %s' % (name, screen[200:240].hex(' '),
-                     'nothing' if row5 == blank else 'the scan\'s map' if row5 == scan else '"%s" in inverse, columns 12-27' % SEARCH_HEADER))
+        if not diag and screen[160:182] != screen_codes(name5, True):
+            p.append('%s: row 4: %s, want the title on the left' % (name, screen[160:200].hex(' ')))
+        if screen[182:200] != right4:
+            p.append('%s: row 4: %s, want %s on the right' % (name, screen[160:200].hex(' '),
+                     'the credit' if right4 == credit else '"%s" in inverse' % SEARCH_HEADER))
+        if diag and screen[200:240] != scan:
+            p.append('%s: row 5: %s, want the scan\'s map' % (name, screen[200:240].hex(' ')))
         if rows is None:	# the search box: "Search:" on row 9, the list's other rows as they were
             if screen_codes('Search:') not in screen[9 * 40:10 * 40]:
                 p.append('%s: row 9: %s, want the search box' % (name, screen[360:400].hex(' ')))
-            got, exp = screen[240:320] + screen[440:880], list_page(0, 9)[:80] + list_page(0, 9)[200:]
+            got, exp = screen[200:320] + screen[440:880], list_page(0, 9)[:120] + list_page(0, 9)[240:]
             if got != exp:
-                p.append('%s: rows 6-7 and 11-21 aren\'t the list' % name)
+                p.append('%s: rows 5-7 and 11-21 aren\'t the list' % name)
         else:
-            for y in range(16):
-                got, exp = screen[(6 + y) * 40:(7 + y) * 40], rows[y * 40:(y + 1) * 40]
+            for y in range(1 if diag else 0, 17):
+                got, exp = screen[(5 + y) * 40:(6 + y) * 40], rows[y * 40:(y + 1) * 40]
                 if got != exp:
-                    p.append('%s: row %d: %s, want %s' % (name, 6 + y, got.hex(' '), exp.hex(' ')))
+                    p.append('%s: row %d: %s, want %s' % (name, 5 + y, got.hex(' '), exp.hex(' ')))
                     break
         # the cursor: four scan lines of player 0-3 and missile 0 at the highlighted row
         pm = open(os.path.join(d, name + '.pm'), 'rb').read()
@@ -1299,13 +1299,14 @@ def main():
         for x in p:
             print('    ' + x)
         fails += bool(p)
-    # the list itself: 16 entries a page on rows 6-21 (20 files: two pages, and
+    # the list itself: 17 entries a page on rows 5-21 (20 files: two pages, and
     # back), a 34-character name, the drive list's ten disks with their tags
     # (D1: to D4:, 5: to 9:, 0:; an eleventh not taken; '<' takes the tenth
-    # off), row 5 blank, with the scan's map at '?', and "[Search results]" for
-    # a search's list; the cursor's bar on the highlighted row. The control: a
-    # ROM that reads the tags from where they were ($D522) must fail
-    for name, control in (('menu list 16 rows ten disks OS-B', False), ('menu list, control: tags from $D522', True)):
+    # off), the scan's map over the list's first row at '?', and "[Search
+    # results]" on row 4 for a search's list; the cursor's bar on the
+    # highlighted row. The control: a ROM that reads the tags from where they
+    # were ($D522) must fail
+    for name, control in (('menu list 17 rows ten disks OS-B', False), ('menu list, control: tags from $D522', True)):
         if 'OS-B NTSC' not in oses or (a.only and a.only not in name):
             continue
         path, ostype = oses['OS-B NTSC']

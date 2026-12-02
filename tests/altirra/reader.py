@@ -34,7 +34,7 @@ ROWS, COLS, LINES = 23, 40, 60
 KEY_RETURN, KEY_ESC, KEY_DOWN, KEY_UP, KEY_CTRL_DOWN, KEY_CTRL_UP, KEY_X, KEY_SPACE = 0x0C, 0x1C, 0x0F, 0x0E, 0x8F, 0x8E, 0x16, 0x21
 KEY_STAR, KEY_PLUS, KEY_CTRL_STAR, KEY_CTRL_PLUS = 0x07, 0x06, 0x87, 0x86	# * and + (CTRL: cursor right and left): a page on, a page back
 NAME = 'README.TXT'
-LIST_ROW = 6	# the list's first row (DIR_START_ROW; 7 until the ten-disk menu's 16 rows)
+LIST_ROW = 5	# the list's first row (DIR_START_ROW; 6 until menu-48k's 17 rows, 7 until the ten-disk menu's 16)
 
 
 def codes(text, inverse=False):

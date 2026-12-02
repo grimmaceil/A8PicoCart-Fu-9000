@@ -41,7 +41,7 @@ CART_CMD_RESET_FLASH = $F0
 CART_CMD_NO_CART = $FE		; X=Boot ($D501 = 3: the cartridge stays, in ATR mode with no drives; 0: it goes off)
 CART_CMD_ACTIVATE_CART = $FF
 
-DIR_START_ROW = 6			; the list: rows 6-21, 16 entries a page (row 5 above it is show_diag's)
+DIR_START_ROW = 5			; the list: rows 5-21, 17 entries a page ('?' draws over row 5: show_diag)
 DIR_END_ROW = 21
 ITEMS_PER_PAGE = DIR_END_ROW-DIR_START_ROW+1
 NAME_WIDTH = 34				; characters of a name in the list: columns 4-37 (MENU_NAME_WIDTH in the firmware)
@@ -392,19 +392,16 @@ read_dir_ok
 	
 ; display_directory
 display_directory
-	jsr show_diag		; (row 5: "[Search results]" for a search's list)
 	jsr clear_screen
-	
 	lda num_dir_entries
 	bne dir_ok
-	
-no_dir	jsr output_empty_dir_msg
+	jsr output_empty_dir_msg
 	jsr hide_pmg_cursor
-	jmp main_loop
-	
+	jmp diag
 dir_ok	jsr output_directory
 	jsr draw_cursor
-	
+diag	jsr show_diag		; (row 4; over the list's first row while '?' has it on)
+
 main_loop
 	jsr wait_for_vsync
 	jsr scroll_tick
@@ -413,8 +410,7 @@ main_loop
 	beq check_joystick
 	cmp #'?' ; the timing and diagnostic lines, shown or hidden
 	bne _nq
-	jsr toggle_diag
-	jmp main_loop
+	jmp diag_pressed
 _nq
 	cmp #$1C ; cur up
 	beq _up
@@ -628,6 +624,24 @@ printer_pressed
 	jsr scroll_restore
 	jmp main_loop
 
+; '?': the diagnostics: 0 hidden, 1 the banner and the scan's map, 2 the
+; banner and the RAM line (over the list's first row: show_diag), 0 again:
+; the list again. The highlighted name goes short first: no scrolling while
+; '?' is on (scroll_tick)
+diag_pressed
+	jsr scroll_restore
+	ldx diag_on
+	inx
+	cpx #3
+	bcc @+
+	ldx #0
+@	stx diag_on
+	txa
+	bne @+
+	jmp display_directory
+@	jsr show_diag
+	jmp main_loop
+
 ; K (a developer key; "K=48K" in the logo's top line says it on a 32K
 ; machine): bank 3 RAM. On a 400/800 with 32K (the RAM probe: do_ram_probe)
 ; the cartridge can be the RAM at $8000-$BFFF for what is started next, a
@@ -710,7 +724,7 @@ mark	ldy #BANK3_MARK_COL+4
 @	rts
 	.endp
 bank3_mark_text
-	.byte "K"+$80,"="+$80,"4"+$80,"8"+$80,"K"+$80	; (screen codes, inverse: $7F takes it off)
+	.byte "K=48K"*		; (screen codes, inverse: $7F takes it off)
 
 ; X=Boot: no cartridge image and no drives (the real ones are used), but the
 ; cartridge stays for the printer and BASIC, as for a disk image: it answers
@@ -1157,6 +1171,8 @@ end_of_page
  more = scrolling, scroll_pos the first character on the line.
 */
 .proc	scroll_tick
+	lda diag_on		; (not while '?' has the list's first row)
+	bne done
 	lda num_dir_entries
 	beq done
 	lda scroll_len
@@ -1476,18 +1492,13 @@ NoKey
 	mwa #menu_text4 text_out_ptr
 	mva #(.len menu_text4) text_out_len
 	jsr output_text_internal
-	inc text_out_y
-	mva #22 text_out_x
-	mwa #credit_text text_out_ptr
-	mva #(.len credit_text) text_out_len
-	jsr output_text_internal
 	ldx #21			; the cartridge's banner as it is now: the bus measurement
 @	lda diag_text,x		; at power-on, the command log after RESET (it changes
 	sta diag_banner,x	; with every command)
 	dex
 	bpl @-
-	mva #0 diag_on		; the menu starts quiet: row 4's left part is the name,
-	sta search_results_mode	; row 5 is blank (no search yet: page 0 may be a program's after RESET)
+	mva #0 diag_on		; the menu starts quiet: row 4 the name and the credit
+	sta search_results_mode	; (no search yet: page 0 may be a program's after RESET)
 	jsr show_diag
 	mva #0 text_out_x
 	mva #HELP_ROW text_out_y
@@ -1663,55 +1674,40 @@ keep	sta scan_map,y
 	.endp
 
 /*
- The timing and diagnostic lines: the cartridge's banner (the bus measurement
- or the command log: it writes the 22 characters of diag_text in this ROM;
- diag_banner is what was there when the menu started) on row 4, left of the
- credit, and the bus timing scan's map on row 5, the row between the title
- and the list (row 23 is the switch line). They are hidden
- until '?' is pressed, and '?' hides them again; hidden, row 4 has the
- fork's name and "M.Grimm 2026" (menu_text5) and row 5 is blank, or for a
- search's list it says "[Search results]" in inverse (the list has no header
- line of its own: display_directory calls this for row 5). The menu
+ Row 4, and the diagnostics: hidden, row 4 has the fork's name and
+ "M.Grimm 2026" (menu_text5); with '?' (diag_on 1 and 2, the main loop)
+ the cartridge's banner instead (the bus measurement or the command log: it
+ writes the 22 characters of diag_text in this ROM; diag_banner is what was
+ there when the menu started), and over the list's first row (row 5) the
+ bus timing scan's map, then the RAM probe's line; the list is drawn again
+ when '?' hides them. Right of it the credit, or for a search's list
+ "[Search results]". Every listing calls this after the list. The menu
  starts with them hidden (display_boot_screen), after RESET too.
 */
-.proc	toggle_diag
-	ldx diag_on		; 0 hidden, 1 the banner and the scan's map, 2 the
-	inx			; banner and the RAM probe's line
-	cpx #3
-	bcc @+
-	ldx #0
-@	stx diag_on
-	jmp show_diag
-	.endp
-
 .proc	show_diag
-	mva #0 text_out_x
 	mva #4 text_out_y
-	mva #22 text_out_len
-	lda diag_on
-	bne shown
-	mwa #menu_text5 text_out_ptr
-	jsr output_text_internal
-	mwa #blank_text text_out_ptr
-	jsr row5
+	mva #22 text_out_x
+	mva #18 text_out_len
+	mwa #credit_text text_out_ptr
 	lda search_results_mode
-	beq done
-	mva #12 text_out_x	; (16 characters, in the middle)
+	beq @+
 	mwa #search_results_text text_out_ptr
-	mva #(.len search_results_text) text_out_len
-	jmp output_text_inverted
-shown	mwa #diag_banner text_out_ptr
+@	jsr output_text_internal
+	mva #0 text_out_x
+	mva #22 text_out_len
+	mwa #menu_text5 text_out_ptr
+	lda diag_on
+	beq out
+	mwa #diag_banner text_out_ptr
 	jsr output_text_internal
 	mwa #scan_map text_out_ptr
 	lda diag_on
-	cmp #2
-	bne row5
+	lsr
+	beq @+
 	mwa #ram_map text_out_ptr
-row5	mva #0 text_out_x
-	mva #DIR_START_ROW-1 text_out_y
+@	mva #DIR_START_ROW text_out_y
 	mva #40 text_out_len
-	jmp output_text_internal
-done	rts
+out	jmp output_text_internal
 	.endp
 
 /*
@@ -2041,9 +2037,6 @@ Loop
 	.local credit_text
 	.byte "Electrotrains 2023"
 	.endl
-	.local blank_text
-:40	.byte 0
-	.endl
 ; row 22 (HELP_ROW), in inverse: the keys ('?', the diagnostics, isn't here: for developers)
 	.local menu_text_bottom
 	.byte 'Ret=Run < >=Drive B=Back X=Boot Esc=Find'
@@ -2054,8 +2047,8 @@ Loop
 	.local starting_text
 	.byte 'Starting '
 	.endl
-	.local search_results_text	; row 5, for a search's list (show_diag)
-	.byte '[Search results]'
+	.local search_results_text	; row 4 in the credit's place, for a search's list (show_diag)
+	.byte 0,"[Search results]"*,0
 	.endl
 	
 	.local error_text1

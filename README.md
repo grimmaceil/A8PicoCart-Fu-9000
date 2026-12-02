@@ -133,7 +133,7 @@ hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
 
 - **The menu.** RETURN or the fire button starts the highlighted file. Up
   and down: the arrow keys, `-` and `=`, or the stick. A page on and back
-  (16 files): `*` and `+`, the cursor right and left keys, or the stick
+  (17 files): `*` and `+`, the cursor right and left keys, or the stick
   right and left. `B` goes up a folder, `Esc` searches, `X` boots the
   Atari with no cartridge image (the printer and BASIC below still work).
   The three switches on the bottom line show their word in inverse while
