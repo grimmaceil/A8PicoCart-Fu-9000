@@ -256,9 +256,18 @@ SECTIONS
 
     /* stack limit is poorly named, but historically is maximum heap ptr */
     __StackLimit = ORIGIN(RAM) + LENGTH(RAM);
-    __StackOneTop = ORIGIN(SCRATCH_X) + LENGTH(SCRATCH_X);
     __StackTop = ORIGIN(SCRATCH_Y) + LENGTH(SCRATCH_Y);
-    __StackOneBottom = __StackOneTop - SIZEOF(.stack1_dummy);
+    /* A8PicoCart: core 1's stack is the bottom of SCRATCH_X (.stack1_dummy,
+       PICO_CORE1_STACK_SIZE in CMakeLists.txt), not its top: core 0's
+       stack grows down from SCRATCH_Y's top through the rest of SCRATCH_X,
+       ~7.9K, without reaching core 1's frames. With core 1's stack at the
+       top, core 0 had 4K, and a flash write that copies a sector
+       (flash_fs.c's 4K buffer, ~6.4K deep in ATR mode) overwrote the bus
+       loop's pointers on core 1's stack: the Atari crashed after a print
+       file's sync (docs/400-800-PORT.md, "Lessons"; tests/stack_room.sh) */
+    __StackOneBottom = ADDR(.stack1_dummy);
+    __StackOneTop = __StackOneBottom + SIZEOF(.stack1_dummy);
+    ASSERT(__StackOneBottom == ORIGIN(SCRATCH_X), "core 1's stack must be at the bottom of SCRATCH_X")
     __StackBottom = __StackTop - SIZEOF(.stack_dummy);
     PROVIDE(__stack = __StackTop);
 
