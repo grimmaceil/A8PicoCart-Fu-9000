@@ -20,7 +20,7 @@ set -eo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -d "$HOME/opt/arm-gnu/bin" ] && export PATH="$HOME/opt/arm-gnu/bin:$PATH"
 ELF="${1:-$HERE/../build/a8_pico_cart.elf}"
-NEED="bc_ssi bc_leave bc_preflight bc_enter bc_run_s5 bc_run_s4s5 bc_run_16k"
+NEED="bc_ssi bc_leave bc_preflight bc_enter bc_run_s5 bc_run_s4s5 bc_run_16k bc_enter_ras bc_run_s5_ras bc_run_16k_ras bc_ras_stat"
 CONTROL="bigcart_load"
 
 DIS="$(mktemp)"

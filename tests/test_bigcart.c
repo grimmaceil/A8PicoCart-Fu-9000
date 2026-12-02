@@ -94,7 +94,7 @@ static void test_types(void)
 		CHECK(t->size > 128u * 1024 && t->size <= BIGCART_MAX_IMAGE, "type %d: over 128K, at most 1 MB", t->car_type);
 		CHECK(bigcart_sectors(t, 16) <= BIGCART_MAX_SECTORS && bigcart_sectors(t, 16) == t->size / 512 + 1 && bigcart_sectors(t, 0) == t->size / 512, "type %d: file sectors", t->car_type);
 	}
-	CHECK(strlen(BIGCART_MSG_XL_ONLY) <= 30 && strlen(BIGCART_MSG_CHECK) <= 30 && strlen(BIGCART_MSG_LAYOUT) <= 30 && strlen(BIGCART_MSG_NO_ENGINE) <= 30,
+	CHECK(strlen(BIGCART_MSG_SLOT) <= 30 && strlen(BIGCART_MSG_CHECK) <= 30 && strlen(BIGCART_MSG_LAYOUT) <= 30 && strlen(BIGCART_MSG_NO_ENGINE) <= 30,
 		"the menu shows 30 characters of a message");
 }
 

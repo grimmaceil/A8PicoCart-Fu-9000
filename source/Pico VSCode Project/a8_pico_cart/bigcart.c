@@ -1,5 +1,5 @@
 /**
- * Carts over 128K, phase 1 (XL/XE): the Pico side. bigcart.h has the rules
+ * Carts over 128K, phase 1: the Pico side. bigcart.h has the rules
  * and the design's place; docs/400-800-PORT.md, "Carts over 128K".
  *
  * bigcart_load (flash code, the normal SSI setup): the table with one entry
@@ -33,6 +33,8 @@
 
 extern unsigned char cart_ram[128 * 1024];
 extern char errorBuf[40];
+extern bool ras_mode;									// atari_cart.c: a 400/800 (pin S is RASTIME)
+extern uint32_t ras_sample_delay, measured_s_period;	// ... its sample point and its bus cycle, in core cycles
 
 _Static_assert(BIGCART_RAM == 128 * 1024, "cart_ram's size");
 
@@ -638,9 +640,412 @@ __asm__(
 "	.syntax	divided\n"
 );
 
+// ---------------------------------------------------------------------------
+// The 400/800: the same read (BC_READ's samples, load and drive, instruction
+// for instruction up to the drive), under the RAS framing. Pin S (bit 22) is
+// RASTIME there: it falls with PHI2, is low ~37 cycles, high for the rest
+// (findings 1, 8), so "PHI2 high" says nothing about the address. What PHI2
+// did for the XL/XE engines comes from the pin S fall:
+//   the fall   seen where the engine polls (idle with pin S high, while a
+//              byte is driven, in the polls after the drive): SysTick then
+//              is r11 (BC_FALL). A fall the engine doesn't see (a read
+//              started in a cycle's last cycles, a write to the cart's
+//              addresses, an address read twice) costs only the next
+//              cycle's $D5xx window: its time is then past the window's end
+//   a read     starts as on the XL/XE when S5 (S4) is low with R/W high: the
+//              74LS42 pulls them low for any access to the range (finding
+//              2), so the cart being switched on is the engine's own state
+//              (the off loops look at $D5xx only). The byte is held through
+//              the fall until the address or a select changes, as on the
+//              XL/XE (the 6502 reads an address twice in a row, and right
+//              after the fall the old address is still there: a read
+//              started on it would cost the next one its time)
+//   $D5xx      taken from a sample at least `delay` cycles after the fall
+//              (the bus timing scan's sample point, ras_sample_delay) and
+//              before `end` (the cycle's last cycles: an address is valid
+//              to its cycle's end, and CCTL comes late, finding 4), pin S
+//              high, confirmed by a second sample
+//   a write's  byte: the sample one poll before the last with pin S high
+//              (the RAS loops' CAPTURE_WRITE; finding 21)
+//   missed, late, tight: as on the XL/XE, pin S for PHI2: both fall
+//              together (RASTIME a gate later, and the 800's data buffer
+//              costs the byte ~20 ns more: finding 5)
+// Registers as the XL/XE engines', but r11 SysTick at the fall, r12 the
+// sample a retry took up (lr is bc_ras_stat's). On the stack: delay, end
+// (and for the 16K engine the bank's bits and "by address"). MegaCart 256K
+// runs on the 16K engine here.
+__asm__(
+"	.syntax	unified\n"
+"	.cpu	cortex-m0plus\n"
+"	.thumb\n"
+
+// r11 = SysTick now: pin S has just been seen low after high (r1)
+"	.macro	BC_FALL\n"
+"	ldr	r1, =0xe000e018\n"				// SYST_CVR
+"	ldr	r1, [r1]\n"
+"	mov	r11, r1\n"
+"	.endm\n"
+
+// bigcart_stats' counter at r3 += 1, stopping at its top (r1, r2): a call,
+// where there is time for one
+"	.section	.ram_deferred.bc_ras_stat, \"ax\", %progbits\n"
+"	.align	2\n"
+"	.thumb_func\n"
+"	.type	bc_ras_stat, %function\n"
+"bc_ras_stat:\n"
+"	ldr	r1, =bigcart_stats\n"
+"	ldr	r2, [r1, r3]\n"
+"	adds	r2, #1\n"
+"	beq	1f\n"
+"	str	r2, [r1, r3]\n"
+"1:	bx	lr\n"
+"	.pool\n"
+"	.size	bc_ras_stat, . - bc_ras_stat\n"
+
+// Not selected, pin S high, CCTL low. Too soon after the fall, or past the
+// window: to \\back. Else two samples, r0 the access: pin S high, CCTL low,
+// and CCTL, pin S, R/W and A0-A7 the same in both, or to \\back
+"	.macro	BC_CC back\n"
+"	ldr	r1, =0xe000e018\n"
+"	ldr	r1, [r1]\n"
+"	mov	r2, r11\n"
+"	subs	r2, r2, r1\n"				// (SysTick counts down)
+"	lsls	r2, r2, #8\n"
+"	lsrs	r2, r2, #8\n"				// cycles since the fall
+"	ldr	r1, [sp, #0]\n"
+"	cmp	r2, r1\n"
+"	blo	\\back\n"
+"	ldr	r1, [sp, #4]\n"
+"	cmp	r2, r1\n"
+"	bhs	\\back\n"
+"	ldr	r0, [r4, #4]\n"
+"	ldr	r1, [r4, #4]\n"
+"	lsls	r2, r0, #10\n"				// C = pin S, N = CCTL
+"	bcc	\\back\n"
+"	bmi	\\back\n"
+"	eors	r1, r0\n"
+"	ldr	r2, =0x00e000ff\n"
+"	tst	r1, r2\n"
+"	bne	\\back\n"
+"	.endm\n"
+
+// A read, as BC_READ to the drive. Then the byte is held: with pin S in
+// the compare (r3) until it has fallen, r0 following it; after the fall
+// until the address or a select changes, as the XL/XE's hold
+"	.macro	BC_RREAD base, top, chk\n"
+"	lsls	r1, r0, #19\n"
+"	lsrs	r1, r1, #19\n"				// A0-A12
+"	add	r1, \\base\n"					// q: the byte's offset in the file
+"	lsrs	r2, r1, #9\n"
+"	lsls	r2, r2, #2\n"
+"	ldr	r2, [r6, r2]\n"					// tab[q >> 9]
+"	ldr	r3, [r4, #4]\n"					// sample 2
+"	eors	r0, r3\n"
+"	tst	r0, r7\n"
+"	bne	8f\n"
+"	ldrb	r2, [r2, r1]\n"				// the byte: RAM, or flash (the core waits)
+"	ldr	r0, [r4, #4]\n"					// sample 3
+"	eors	r3, r0\n"
+"	tst	r3, r7\n"
+"	bne	9f\n"
+"	lsls	r2, r2, #13\n"
+"	add	r2, r10\n"
+"	str	r2, [r4, #0x10]\n"				// GPIO_OUT: the byte, RD4/RD5 as they are
+"	str	r5, [r4, #0x24]\n"				// GPIO_OE_SET: D0-D7 driven
+"	bics	r3, r0\n"
+"	lsls	r3, r3, #9\n"				// N = pin S high at sample 2 and low at sample 3
+"	bmi	2f\n"
+"	BC_POLL	5f\n"						// pin S low already: late
+"	BC_POLL	6f\n"						// ... 9 or 18 cycles on: tight
+"	BC_POLL	6f\n"
+"10:	mov	r1, r12\n"						// was this read started again?
+"	eors	r1, r0\n"
+"	tst	r1, r7\n"
+"	beq	11f\n"
+"12:	movs	r3, #1\n"
+"	lsls	r3, r3, #22\n"				// pin S
+"15:	orrs	r3, r7\n"
+"7:	ldr	r1, [r4, #4]\n"					// hold, the fall not yet seen
+"	eors	r1, r0\n"
+"	tst	r1, r3\n"
+"	beq	7b\n"
+"	tst	r1, r7\n"
+"	bne	3f\n"
+"	bics	r3, r7\n"					// pin S changed: r0 follows
+"	eors	r0, r3\n"
+"	tst	r0, r3\n"
+"	bne	15b\n"							// it rose (the byte came while it was low)
+"	BC_FALL\n"
+"13:	ldr	r1, [r4, #4]\n"					// hold, after the fall
+"	eors	r1, r0\n"
+"	tst	r1, r7\n"
+"	beq	13b\n"
+"3:	str	r5, [r4, #0x28]\n"				// GPIO_OE_CLR: D0-D7 inputs
+"	ldr	r0, [r4, #4]\n"					// the next read's sample 1, if the cart is selected again
+"	b	\\chk\n"
+// pin S fell during the read or with the byte just out: counted, and to the
+// hold after the fall at once: the next address is on its way, and what is
+// done here is time its read hasn't (a retried read that ends here is
+// counted retried at the next read of its address that doesn't)
+"2:	movs	r3, #28\n"					// missed (the fall's time: up to the read late)
+"	b	14f\n"
+"5:	movs	r3, #16\n"					// late
+"	b	14f\n"
+"6:	movs	r3, #20\n"					// tight
+"14:	ldr	r1, =bigcart_stats\n"
+"	ldr	r2, [r1, r3]\n"
+"	adds	r2, #1\n"
+"	beq	16f\n"
+"	str	r2, [r1, r3]\n"
+"16:	BC_FALL\n"
+"	b	13b\n"
+"11:	movs	r3, #12\n"					// retried
+"	bl	bc_ras_stat\n"
+"	movs	r1, #0\n"
+"	mov	r12, r1\n"
+"	b	12b\n"
+"8:	mov	r12, r3\n"						// not settled before the load: sample 2 as a new sample 1
+"	movs	r0, r3\n"
+"	b	\\chk\n"
+"9:	movs	r3, #8\n"					// stale: dropped
+"	bl	bc_ras_stat\n"
+"	b	\\top\n"
+"	.endm\n"
+
+// ---- Atarimax 1 MB (CAR 42, 75) on a 400/800
+// void bc_run_s5_ras(const uint32_t *tab, uint32_t base, uint32_t delay, uint32_t end)
+"	.section	.ram_deferred.bc_run_s5_ras, \"ax\", %progbits\n"
+"	.align	2\n"
+"	.global	bc_run_s5_ras\n"
+"	.thumb_func\n"
+"	.type	bc_run_s5_ras, %function\n"
+"bc_run_s5_ras:\n"
+"	push	{r2, r3}\n"					// [sp] delay, [sp, #4] end
+"	BC_START\n"
+"	mov	r12, r0\n"						// no retried sample yet
+"	movs	r0, #1\n"
+"	lsls	r0, r0, #27\n"
+"	mov	r10, r0\n"						// RD5 is high
+".Lb_fall:\n"
+"	BC_FALL\n"
+"	b	.Lb_top\n"
+// not selected, pin S high at the sample before
+".Lb_high:\n"
+"	ldr	r0, [r4, #4]\n"
+"	lsls	r1, r0, #7\n"				// C = S5
+"	bcc	.Lb_rd\n"
+"	lsls	r1, r0, #10\n"				// C = pin S, N = CCTL
+"	bcc	.Lb_fall\n"
+"	bmi	.Lb_high\n"
+"	b	.Lb_cc\n"
+".Lb_idleh:\n"
+"	bmi	.Lb_high\n"
+"	b	.Lb_cc\n"
+".Lb_idle:\n"
+"	lsls	r1, r0, #10\n"
+"	bcs	.Lb_idleh\n"					// pin S low: on
+// any sample
+".Lb_top:\n"
+"	ldr	r0, [r4, #4]\n"					// GPIO_IN
+".Lb_chk:\n"
+"	lsls	r1, r0, #7\n"				// C = S5, bit 30 = R/W
+"	bcs	.Lb_idle\n"
+".Lb_rd:\n"
+"	lsls	r1, r1, #2\n"				// C = R/W
+"	bcc	.Lb_top\n"						// a write to the cart's addresses: nothing
+"	BC_RREAD	r8, .Lb_top, .Lb_chk\n"
+".Lb_ccn:\n"
+"	b	.Lb_high\n"
+".Lb_cc:\n"
+"	BC_CC	.Lb_ccn\n"
+".Lb_cctl:\n"							// r0: the access
+"	movs	r3, #24\n"
+"	bl	bc_ras_stat\n"					// one more $D5xx access
+"	uxtb	r1, r0\n"					// A0-A7
+"	cmp	r1, #0x80\n"
+"	bhs	.Lb_off\n"
+"	lsls	r1, r1, #13\n"				// the bank's 8K
+"	adds	r1, #16\n"					// the CAR header
+"	mov	r8, r1\n"
+"	movs	r1, #1\n"
+"	lsls	r1, r1, #27\n"
+"	str	r1, [r4, #0x14]\n"				// GPIO_OUT_SET: RD5 high
+"	mov	r10, r1\n"
+".Lb_rest:\n"
+"	ldr	r0, [r4, #4]\n"					// the rest of this cycle
+"	lsls	r1, r0, #10\n"
+"	bcs	.Lb_rest\n"
+"	b	.Lb_fall\n"
+".Lb_off:\n"
+"	movs	r1, #1\n"
+"	lsls	r1, r1, #27\n"
+"	str	r1, [r4, #0x18]\n"				// GPIO_OUT_CLR: RD5 low
+".Lb_offw:\n"
+"	ldr	r0, [r4, #4]\n"					// the rest of this cycle
+"	lsls	r1, r0, #10\n"
+"	bcs	.Lb_offw\n"
+// the cart is off: only $D5xx
+".Lb_offf:\n"
+"	BC_FALL\n"
+".Lb_offl:\n"
+"	ldr	r0, [r4, #4]\n"
+"	lsls	r1, r0, #10\n"
+"	bcc	.Lb_offl\n"
+".Lb_offh:\n"
+"	ldr	r0, [r4, #4]\n"
+"	lsls	r1, r0, #10\n"
+"	bcc	.Lb_offf\n"
+"	bmi	.Lb_offh\n"
+"	BC_CC	.Lb_offh\n"
+"	b	.Lb_cctl\n"
+"	.pool\n"
+"	.size	bc_run_s5_ras, . - bc_run_s5_ras\n"
+
+// ---- MegaCart 256K to 2 MB (CAR 30, 31, 32, 64) and MegaMax 2 MB (61) on a 400/800
+// void bc_run_16k_ras(const uint32_t *tab, uint32_t base, uint32_t delay, uint32_t end, uint32_t bank_mask, uint32_t by_addr)
+"	.section	.ram_deferred.bc_run_16k_ras, \"ax\", %progbits\n"
+"	.align	2\n"
+"	.global	bc_run_16k_ras\n"
+"	.thumb_func\n"
+"	.type	bc_run_16k_ras, %function\n"
+"bc_run_16k_ras:\n"
+"	push	{r2, r3}\n"					// [sp] delay, [sp, #4] end, [sp, #8] the bank's bits, [sp, #12] by address?
+"	BC_START\n"
+"	mov	r12, r0\n"						// no retried sample yet
+"	movs	r2, #1\n"
+"	lsls	r2, r2, #13\n"
+"	adds	r1, r1, r2\n"
+"	mov	r9, r1\n"						// the second 8K's base
+"	movs	r0, #3\n"
+"	lsls	r0, r0, #26\n"
+"	mov	r10, r0\n"						// RD4 and RD5 are high
+".Lh_fall:\n"
+"	BC_FALL\n"
+"	b	.Lh_top\n"
+// $D5xx as BC_CC, and for the MegaCart a read: nothing, to \\back. r0 the access
+"	.macro	BC_CCD back\n"
+"	BC_CC	\\back\n"
+"	ldr	r1, [sp, #12]\n"
+"	cmp	r1, #0\n"
+"	bne	.Lh_cctl\n"
+"	lsls	r1, r0, #9\n"				// C = R/W
+"	bcs	\\back\n"
+"	b	.Lh_cctl\n"
+"	.endm\n"
+// not selected, pin S high at the sample before
+".Lh_high:\n"
+"	ldr	r0, [r4, #4]\n"
+"	lsls	r1, r0, #7\n"				// C = S5, N = S4
+"	bcc	.Lh_s5\n"
+"	bpl	.Lh_s4\n"
+"	lsls	r1, r0, #10\n"				// C = pin S, N = CCTL
+"	bcc	.Lh_fall\n"
+"	bmi	.Lh_high\n"
+"	b	.Lh_cc\n"
+".Lh_idleh:\n"
+"	bmi	.Lh_high\n"
+"	b	.Lh_cc\n"
+".Lh_idle:\n"
+"	lsls	r1, r0, #10\n"
+"	bcs	.Lh_idleh\n"					// pin S low: on
+// any sample
+".Lh_top:\n"
+"	ldr	r0, [r4, #4]\n"					// GPIO_IN
+".Lh_chk:\n"
+"	lsls	r1, r0, #7\n"				// C = S5, N = S4, bit 30 = R/W
+"	bcc	.Lh_s5\n"
+"	bmi	.Lh_idle\n"
+".Lh_s4:\n"
+"	lsls	r1, r1, #2\n"				// C = R/W
+"	bcc	.Lh_top\n"
+"	BC_RREAD	r8, .Lh_top, .Lh_chk\n"
+".Lh_s5:\n"
+"	lsls	r1, r1, #2\n"
+"	bcs	1f\n"
+"	b	.Lh_top\n"
+"1:\n"
+"	BC_RREAD	r9, .Lh_top, .Lh_chk\n"
+".Lh_ccn:\n"
+"	b	.Lh_high\n"
+".Lh_cc:\n"
+"	BC_CCD	.Lh_ccn\n"
+// r3: the byte or A0-A7 that sets the bank, or with bit 7 takes the cart off (to \\off)
+"	.macro	BC_SET16 off\n"
+"	cmp	r3, #0x80\n"
+"	bhs	\\off\n"
+"	ldr	r1, [sp, #8]\n"
+"	ands	r3, r1\n"					// the bank
+"	lsls	r3, r3, #14\n"				// its 16K
+"	adds	r3, #16\n"					// the CAR header
+"	mov	r8, r3\n"
+"	movs	r2, #1\n"
+"	lsls	r2, r2, #13\n"
+"	adds	r3, r3, r2\n"
+"	mov	r9, r3\n"
+"	mov	r1, r10\n"
+"	str	r1, [r4, #0x14]\n"				// GPIO_OUT_SET: RD4 and RD5 high
+"	.endm\n"
+".Lh_cctl:\n"							// r0: the access, pin S still high
+"	movs	r3, #24\n"
+"	bl	bc_ras_stat\n"					// one more $D5xx access
+"	ldr	r1, [sp, #12]\n"
+"	cmp	r1, #0\n"
+"	beq	.Lh_data\n"
+"	uxtb	r3, r0\n"					// by address: A0-A7
+"	BC_SET16	.Lh_offa\n"
+".Lh_rest:\n"
+"	ldr	r0, [r4, #4]\n"					// the rest of this cycle
+"	lsls	r1, r0, #10\n"
+"	bcs	.Lh_rest\n"
+"	b	.Lh_fall\n"
+".Lh_data:\n"
+"	movs	r2, r0\n"					// by data: the byte is in the sample one poll before the last with pin S high
+".Lh_wr:\n"
+"	movs	r3, r2\n"
+"	movs	r2, r0\n"
+"	ldr	r0, [r4, #4]\n"
+"	lsls	r1, r0, #10\n"
+"	bcs	.Lh_wr\n"
+"	BC_FALL\n"
+"	lsls	r3, r3, #11\n"
+"	lsrs	r3, r3, #24\n"				// D0-D7
+"	BC_SET16	.Lh_offd\n"
+"	b	.Lh_top\n"
+".Lh_offd:\n"
+"	mov	r1, r10\n"
+"	str	r1, [r4, #0x18]\n"				// GPIO_OUT_CLR: RD4 and RD5 low
+"	b	.Lh_offl\n"
+".Lh_offa:\n"
+"	mov	r1, r10\n"
+"	str	r1, [r4, #0x18]\n"
+".Lh_offw:\n"
+"	ldr	r0, [r4, #4]\n"					// the rest of this cycle
+"	lsls	r1, r0, #10\n"
+"	bcs	.Lh_offw\n"
+// the cart is off: only $D5xx
+".Lh_offf:\n"
+"	BC_FALL\n"
+".Lh_offl:\n"
+"	ldr	r0, [r4, #4]\n"
+"	lsls	r1, r0, #10\n"
+"	bcc	.Lh_offl\n"
+".Lh_offh:\n"
+"	ldr	r0, [r4, #4]\n"
+"	lsls	r1, r0, #10\n"
+"	bcc	.Lh_offf\n"
+"	bmi	.Lh_offh\n"
+"	BC_CCD	.Lh_offh\n"
+"	.pool\n"
+"	.size	bc_run_16k_ras, . - bc_run_16k_ras\n"
+"	.text\n"
+"	.syntax	divided\n"
+);
+
 void bc_run_s5(const uint32_t *tab, uint32_t base);
 void bc_run_s4s5(const uint32_t *tab, uint32_t base);
 void bc_run_16k(const uint32_t *tab, uint32_t base, uint32_t bank_mask, uint32_t by_addr);
+void bc_run_s5_ras(const uint32_t *tab, uint32_t base, uint32_t delay, uint32_t end);
+void bc_run_16k_ras(const uint32_t *tab, uint32_t base, uint32_t delay, uint32_t end, uint32_t bank_mask, uint32_t by_addr);
 
 // The flash to its fast divider, then the engine. RAM code from here on.
 static void BC_RAM(bc_enter)(uint32_t family, const uint32_t *tab, uint32_t base, uint32_t bank_mask)
@@ -652,6 +1057,18 @@ static void BC_RAM(bc_enter)(uint32_t family, const uint32_t *tab, uint32_t base
 		bc_run_s4s5(tab, base);
 	else
 		bc_run_16k(tab, base, bank_mask, family == BIGCART_16K_ADDR);
+	while (1) ;
+}
+
+// ... on a 400/800: the scan's sample point and the $D5xx window's end with it
+static void BC_RAM(bc_enter_ras)(uint32_t family, const uint32_t *tab, uint32_t base, uint32_t bank_mask)
+{
+	uint32_t delay = ras_sample_delay, end = measured_s_period - BIGCART_RAS_END;
+	bc_ssi(BIGCART_FLASH_DIV, BIGCART_RX_DELAY);
+	if (family == BIGCART_S5)
+		bc_run_s5_ras(tab, base, delay, end);
+	else
+		bc_run_16k_ras(tab, base, delay, end, bank_mask, family == BIGCART_16K_ADDR);
 	while (1) ;
 }
 
@@ -687,5 +1104,7 @@ void bigcart_run(void)
 	gpio_set_dir_in_masked(0x001FE000u);			// D0-D7
 	gpio_put(26, t->family != BIGCART_S5);			// RD4: the 16K carts' $8000-$9FFF
 	gpio_put(27, 1);								// RD5
+	if (ras_mode)
+		bc_enter_ras(t->family, (const uint32_t *)(void *)cart_ram, bigcart_base(t, BIGCART_CAR_HEADER, t->start_bank), t->bank_mask);
 	bc_enter(t->family, (const uint32_t *)(void *)cart_ram, bigcart_base(t, BIGCART_CAR_HEADER, t->start_bank), t->bank_mask);
 }

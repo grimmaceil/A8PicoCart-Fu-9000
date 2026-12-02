@@ -1157,10 +1157,12 @@ int load_file(char *filename) {
 		else if (car_type == 58)	{ cart_type = CART_TYPE_4K; expectedSize = 4096; }
 		else if (bigcart_find(car_type)) {
 			// over 128K: served from flash, the banks used most from
-			// cart_ram (bigcart.h). XL/XE only so far: the engine starts
-			// its reads on S5, which a 400/800 decodes otherwise
-			if (ras_mode)
-				strcpy(errorBuf, BIGCART_MSG_XL_ONLY);
+			// cart_ram (bigcart.h). Not beside a cartridge in an 800's right
+			// slot (right_slot_release: never set on an XL/XE): most drive
+			// $8000-$9FFF. (This statement keeps its shape: what is compiled
+			// before the bus loops moves emulate_atr400_ras's stack slots)
+			if (right_slot_seen)
+				strcpy(errorBuf, BIGCART_MSG_SLOT);
 			else if (bigcart_load(&fil, bigcart_find(car_type))) {
 				if (bigcart_engine(bigcart_find(car_type)))
 					cart_type = CART_TYPE_BIG;
@@ -1718,7 +1720,7 @@ void emulate_cartridge(int cartType) {
 	else if (cartType == CART_TYPE_BLIZZARD_4K) CALL_ENGINE(emulate_phoenix_8k);
 	else if (cartType == CART_TYPE_XEX && bank3_next) emulate_bank3(BANK3_XEX);
 	else if (cartType == CART_TYPE_XEX) CALL_ENGINE(feed_XEX_loader);
-	else if (cartType == CART_TYPE_BIG) bigcart_run();	// (XL/XE only: load_file)
+	else if (cartType == CART_TYPE_BIG) bigcart_run();	// (never with bank 3 RAM: bank3_image_size)
 	else
 	{	// no cartridge (cartType = 0)
 		if (bank3_next)
@@ -2887,7 +2889,9 @@ static uint32_t bus_scan(void)
 // the cart drives RD4 as before 0dc04b3)
 static void right_slot_release(void)
 {
-	if (ras_mode && right_slot_seen)
+	if (!ras_mode)
+		right_slot_seen = false;	// (an XL/XE has no right slot, whatever RD4 read)
+	if (right_slot_seen)
 		gpio_set_dir_in_masked(1u << RD4_PIN);
 }
 
@@ -3365,16 +3369,18 @@ void __not_in_flash_func(atari_cart_main)()
 				cmd_done();
 				set_ras_delay(bus_scan());
 			}
-			else {
+			else
+				memcpy(&cart_d5xx[SCAN_MAP], "XL/XE: PHI2 timing, no scan", 27);
+			{
 				// ... or, after a big cart and the cart's button, that cart's
-				// counters (bigcart.h): stale and retried reads, late and
-				// tight ones, $D5xx accesses
+				// counters in its place (bigcart.h): stale and retried reads,
+				// late and tight ones, $D5xx accesses
 				char line[41];
 				size_t n = bigcart_stats_text(&bigcart_stats, line, sizeof line);
-				if (n)
+				if (n) {
+					memset(&cart_d5xx[SCAN_MAP], ' ', 40);
 					memcpy(&cart_d5xx[SCAN_MAP], line, n);
-				else
-					memcpy(&cart_d5xx[SCAN_MAP], "XL/XE: PHI2 timing, no scan", 27);
+				}
 			}
 			// the tape diagnostic: the last tape session instead of the map
 			tape_diag_line((char *)&cart_d5xx[SCAN_MAP]);

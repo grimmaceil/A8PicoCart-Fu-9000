@@ -1,5 +1,5 @@
 /**
- * Carts over 128K, phase 1 (XL/XE): cartridges served from flash a byte at
+ * Carts over 128K, phase 1: cartridges served from flash a byte at
  * a time, with the banks used most kept in cart_ram.
  * docs/superpowers/specs/2026-11-29-bigcart1-design.md; docs/400-800-PORT.md,
  * "Carts over 128K".
@@ -40,7 +40,7 @@
 #define BIGCART_HOT_SECTORS_2M	((BIGCART_RAM - BIGCART_HOT_AT_2M) / BIGCART_SECTOR)	// 223
 
 // The menu's messages (30 characters at most: display_error_msg_from_cart)
-#define BIGCART_MSG_XL_ONLY		"Carts over 128K: XL/XE only"
+#define BIGCART_MSG_SLOT		"Big carts: right slot empty"
 #define BIGCART_MSG_CHECK		"Big cart: flash check failed"
 #define BIGCART_MSG_LAYOUT		"Big cart: file not in flash"
 #define BIGCART_MSG_NO_ENGINE	"Big cart OK: no engine yet"
@@ -233,6 +233,7 @@ static inline size_t bigcart_stats_text(const bigcart_stats_t *st, char *out, si
 // ---- the Pico side (bigcart.c) ----
 #define BIGCART_FLASH_DIV	2	// the flash clock divider while a big cart runs: clk_sys 250 MHz / 2 = 125 MHz
 #define BIGCART_PREFLIGHT_PASSES	4	// times the whole image is read at that setup before a launch (~0.25 s each for 1 MB; the command's watchdog is 4 s)
+#define BIGCART_RAS_END		8	// 400/800: a $D5xx access is looked for until this many cycles before the bus cycle's end
 #define BIGCART_RX_DELAY	2	// ... and the SSI's RX sample delay then (boot2's is 1; phase 0: 1 and 2 clean, 2 by fm_pick_delay's rule)
 
 #ifdef FF_DEFINED	// (ff.h)
