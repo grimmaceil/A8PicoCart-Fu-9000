@@ -181,10 +181,11 @@ hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
   400 or 800 says "Carts over 128K: XL/XE only" and stays in the menu.
 - **A 400/800 with 32K gets 48K by itself.** If the menu finds no RAM at
   $8000-$BFFF (an 800 with two 16K cards, for example), the cart is that
-  RAM for disk images, XEX files and `X`: "48K" shows in the logo's top
-  line and a line under the title says so. **K** switches it off (and on
-  again); the line says why if it can't be done. A 48K machine and the
-  XL/XE show nothing and are not changed.
+  RAM for disk images, XEX files and `X`: "K=48K" shows in the logo's top
+  line, in inverse while it is on. **K** switches it off (the mark in
+  normal video) and on again; if it can't come on the mark stays normal,
+  and `?` twice shows why. A 48K machine and the XL/XE show nothing and are
+  not changed.
 - **Atari 800: the right cartridge slot must stay empty** while this cart
   is in the left one (see the note above: the cart's pin on RD4 can be
   damaged).

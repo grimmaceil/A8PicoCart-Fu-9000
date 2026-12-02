@@ -49,7 +49,7 @@ run "$NEW" ras expect-pass "$NEWMAP" badcmd
 # after a watchdog reboot the menu's re-sent command gets the reason as its
 # error, and RAM_PROBE and BANK3 get $D501 = 0: the menu doesn't go on with
 # the probe (its writes at $A000 against the menu loop, which drives S5) or
-# take the switch as on; other commands keep 1
+# show a mark (it shows BANK3's reason in its error box); other commands keep 1
 run "$NEW" ras expect-pass "$NEWMAP" reset=wd diag=fault diagcmd=31
 run "$NEW" ras expect-pass "$NEWMAP" reset=wd diag=hang diagcmd=33
 run "$NEW" ras expect-pass "$NEWMAP" reset=wd diag=fault diagcmd=01
@@ -349,16 +349,17 @@ if [ -f flashfs.img ]; then
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 b3launch=on maxms=900 tads=200
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on maxms=900 reset=por
 	# the menu's self-test after K reports a failure (9/16): the switch stays
-	# off, the line says so, nothing is driven at the launch
+	# off ("K=48K" normal), the RAM line's tail says " t9/16", nothing is
+	# driven at the launch
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on selffail maxms=900
 	# ... never comes back from it (crashed, or RESET): the cart stops being
 	# the RAM after 65536 bus cycles, RD4 low; K's late command finds the test
-	# not done (0/16), and nothing is driven at the launch
+	# not done (" t0/16"), and nothing is driven at the launch
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on selfgone maxms=900
 	# the switch off: nothing driven at $8000-$BFFF
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=off maxms=900
 	# 48K (the card's bytes on the cart's pins or not), 24K and 16K: K is
-	# refused, and the cart never drives where the card answers
+	# refused (no mark, no tail), and the cart never drives where the card answers
 	for m in 48 48v 24 16; do
 		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=$m b3launch=on maxms=900
 	done
@@ -374,17 +375,18 @@ if [ -f flashfs.img ]; then
 	# scan drift's fix K was refused there: "bus rescanned")
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 rescan b3launch=on maxms=1400
 	# the scan chose a sample point later than BANK3_DELAY_MAX (57): K refuses,
-	# with the point in its line, and nothing is driven; 57 itself is served
+	# the mark normal, the point in the RAM line's tail (" s58>57"), and
+	# nothing is driven; 57 itself is served
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on late=58 maxms=900
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on late=57 maxms=900
 	# Bank 3 on by itself (BANK3_AUTO, from the merge): the menu's start-up
-	# step. Its first REMEMBER answers bit 4 on a 400/800 that isn't a 48K
-	# machine, and the menu sends BANK3 with $D500 = 3: on a 32K machine K's
-	# self-test, bank 3 on, the XEX gets the RAM; after a second bus timing
-	# scan too; where it can't come on, the line that says why and nothing
-	# served: 16K, 24K (odd), a right slot cartridge on RD4, a sample point
-	# over 57 (57 itself is served), a failed self-test; a 48K machine gets
-	# no step at all
+	# step. Its first REMEMBER answers bit 4 on a 32K machine (the verdict
+	# "free"), and the menu sends BANK3 with $D500 = 3: K's self-test, bank 3
+	# on ("K=48K" inverse), the XEX gets the RAM; after a second bus timing
+	# scan too; where it can't come on, the mark normal, the RAM line's tail
+	# says why and nothing is served: a sample point over 57 (57 itself is
+	# served), a failed self-test. 16K, 24K (odd), a right slot cartridge on
+	# RD4 and a 48K machine get no step and no mark
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start reset=por maxms=900
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 b3launch=start maxms=900
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 b3launch=start maxms=900 td=130
@@ -397,9 +399,12 @@ if [ -f flashfs.img ]; then
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start late=57 maxms=900
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start selffail maxms=900
 	# K switches it off after the start-up step; then RESET in the menu (the
-	# probe and the step again): the off lasts ("48K: off", no self-test) and
-	# nothing is served
+	# probe and the step again): the off lasts (the mark normal, no
+	# self-test) and nothing is served
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start koff maxms=1400
+	# The answer's control: merge-all's BANK3 answer (1 on, 0 off, not the
+	# mark's mask) expected: must fail
+	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start oldmark maxms=900
 	# The contention control: a right slot cartridge not seen on RD4: the
 	# start-up switches bank 3 on, the cart drives reads the ROM answers, and
 	# the checker must fail the run
@@ -409,7 +414,7 @@ if [ -f flashfs.img ]; then
 	# power-on with an XEX to start: the start-up step as above, then RESUME.
 	# The default (on, and an old record with bit 3): the self-test, the XEX
 	# gets bank 3; a failed self-test: it starts with 32K; a 48K machine: no
-	# step; K's off in the record: "48K: off", no self-test, 32K. Nothing is
+	# step; K's off in the record: the mark normal, no self-test, 32K. Nothing is
 	# written to flash by the start-up. k: K switches it off after the step:
 	# written once with K's off, which lasts through RESET in the menu
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start b3rem=on reset=por maxms=900

@@ -1806,9 +1806,11 @@ if (probeOpt) {
 	// on). off: BANK3 with $D500 = 0 (only asks: the switch stays off, with
 	// no start-up step in this script). start: the menu's start-up step
 	// (BANK3_AUTO, from the merge with bank 3 on by itself): its first
-	// REMEMBER ($D500 = 0) answers bit 4 on a 400/800 that isn't a 48K
-	// machine, and the menu then sends BANK3 with $D500 = 3: K's self-test
-	// and on where it can be, or the line that says why not. Then the
+	// REMEMBER ($D500 = 0) answers bit 4 on a 32K machine (the verdict
+	// "free"), and the menu then sends BANK3 with $D500 = 3: K's self-test
+	// and on, unless it can't be or K switched it off. Each BANK3 answers
+	// the menu's mark ($D501: 0 none, $7F "K=48K" normal, $FF inverse) and
+	// on "free" the RAM line's tail at $D502+33. Then the
 	// directory, RETURN on GAMMA.XEX and ACTIVATE, as the menu does (with
 	// b3rem: RESUME, Remember's start). With bank 3 on and a 32K machine the
 	// cart must then be the RAM at $8000-$BFFF, RD4 and RD5 high, with the
@@ -1820,32 +1822,38 @@ if (probeOpt) {
 	const launchOpt = (opts.find((x) => x.startsWith('b3launch=')) || '').slice(9);
 	if (launchOpt && mode !== 'xl') {
 		// selffail: the menu's self-test of the cart's RAM reports 9 of its
-		// 16 compares: the switch must stay off, with the line saying so
+		// 16 compares: the switch must stay off, the RAM line's tail " t9/16"
 		const selffail = opts.includes('selffail'), selfgone = opts.includes('selfgone');
 		// late=N: the sample point the scan chose is N, set just before the
 		// switch. Over BANK3_DELAY_MAX (57), later than bank 3's loops keep up
-		// with, it must stay off with the line saying so, and nothing is driven
+		// with, it must stay off with the tail " sN>57", and nothing is driven
 		const late = optNum('late', 0), refused = late > 57;
 		// b3rem=on|off|old|k (with reset=por): Remember's record has the XEX
 		// to start (pending): the menu's REMEMBER answers on, pending and the
 		// start-up step, the step follows, then RESUME. on: the default in
 		// the record, bank 3 on after the self-test; off: K's off in the
-		// record, "48K: off" and no self-test; old: a record from before with
+		// record, the mark normal and no self-test; old: a record from before with
 		// bank 3 "on" in its bit 3: as on. Nothing is written to flash. k: as
 		// on, and then K switches it off: the record is written once, with
 		// K's off (and RESET in the menu, as koff)
 		const b3rem = (opts.find((x) => x.startsWith('b3rem=')) || '').slice(6);
 		// koff (with b3launch=start): after the start-up step K switches bank
-		// 3 off ("48K: off"); then RESET in the menu: ROOT_DIR, the RAM probe
-		// again, REMEMBER, the start-up step: K's off must last ("48K: off",
-		// no self-test), and nothing is served at the launch
+		// 3 off (the mark normal); then RESET in the menu: ROOT_DIR, the RAM
+		// probe again, REMEMBER, the start-up step: K's off must last (the
+		// mark normal, no self-test), and nothing is served at the launch
 		const koff = opts.includes('koff') || b3rem === 'k';
 		const startStep = launchOpt === 'start' || !!b3rem;
-		const free = M[5] === 1, offer = startStep && M[5] !== 2;	// (2: a RAM card, a 48K machine: no step)
+		const free = M[5] === 1, offer = startStep && free;	// (the step only where bank 3 can come on)
 		const passes = !selffail && !selfgone;
-		const lineFor = (isOn) => free && refused ? `48K: no, bus sample point ${late} > 57`
-			: free ? (isOn ? '48K: ON  cart RAM at $8000-$BFFF' : '48K: off')
-			: { 2: '48K: no, RAM card at $8000', 3: '48K: no, 16K machine', 4: '48K: no, RAM probe odd (see ? ?)', 6: '48K: no, right slot cartridge' }[M[5]];
+		// BANK3's answer: the mark (none where it isn't "free") and the RAM
+		// line's tail, the rest of the 40 blank. oldmark: a control, merge-all's
+		// answer (1 on, 0 off) expected: it must fail
+		const oldMark = opts.includes('oldmark');
+		const answer = (isOn, tl, what) => {
+			rd(0x01, !free ? 0 : isOn ? (oldMark ? 1 : 0xff) : (oldMark ? 0 : 0x7f), `BANK3: ${what}`);
+			for (let i = 0; i < 40; i++) rd(2 + i, i >= 33 && i - 33 < tl.length ? tl.charCodeAt(i - 33) : 0, `BANK3: the RAM line's tail[${i - 33}]`);
+		};
+		const lateTail = free && refused ? ` s${late}>57` : '';
 		// b3want=on: a control: the script takes K's off (in the record, or K's
 		// before RESET in the menu) as not there, expecting the self-test: it must fail
 		const b3want = (opts.find((x) => x.startsWith('b3want=')) || '').slice(7);
@@ -1894,14 +1902,13 @@ if (probeOpt) {
 		add({ addr: 0xd500, region: 'cctl', rw: 0, data: 2 });
 		command(0x33, 4000);
 		pin4(false, 'RD4 still high after the self-test');
-		rd(0x01, isOn ? 1 : 0, 'BANK3: the switch after the self-test');
-		text(selffail ? '48K: no, self-test failed 9/16' : selfgone ? '48K: no, self-test failed 0/16' : lineFor(isOn));
+		answer(isOn, selffail ? ' t9/16' : selfgone ? ' t0/16' : ' t16/16', 'the switch after the self-test');
 		};
 		// the menu's start-up step: REMEMBER (asked: $D500 = 0) answers Remember
 		// (1), pending (4), the printer (8, on unless a record says off) and
-		// the step (16, on a 400/800 that isn't a 48K machine); then BANK3
-		// with $D500 = 3: the self-test where bank 3 can come on and K hasn't
-		// switched it off, else the line, $D501 = 0
+		// the step (16, on a 32K machine); then BANK3 with $D500 = 3: the
+		// self-test where bank 3 can come on and K hasn't switched it off,
+		// else the mark normal, and a late sample point in the tail
 		const startUp = (pending, userOff, isOn) => {
 			add({ addr: 0xd500, region: 'cctl', rw: 0, data: 0 });
 			command(0x0a, 40000);
@@ -1910,20 +1917,14 @@ if (probeOpt) {
 			add({ addr: 0xd500, region: 'cctl', rw: 0, data: 3 });
 			command(0x33, 4000);
 			if (free && !refused && !userOff) selfTest(isOn);
-			else {
-				rd(0x01, 0, 'BANK3 at the start-up: not on');
-				text(lineFor(false));
-			}
+			else answer(false, lateTail, 'at the start-up: not on');
 		};
 		if (startStep) startUp(!!b3rem, userOff0, onAfterStep);
 		else {
 			add({ addr: 0xd500, region: 'cctl', rw: 0, data: launchOpt === 'on' ? 1 : 0 });
 			command(0x33, 4000);
 			if (free && launchOpt === 'on' && !refused) selfTest(onAfterStep);
-			else {
-				rd(0x01, 0, 'BANK3: the switch');
-				text(lineFor(false));
-			}
+			else answer(false, lateTail, 'the switch');
 		}
 		if (koff) {
 			// K: bank 3 off (with Remember on: written to the record), then
@@ -1932,8 +1933,7 @@ if (probeOpt) {
 			if (onAfterStep) {
 				add({ addr: 0xd500, region: 'cctl', rw: 0, data: 1 });
 				command(0x33, 4000);
-				rd(0x01, 0, 'BANK3: K switches it off');
-				text('48K: off');
+				answer(false, '', 'K switches it off');
 			}
 			for (let i = 0; i < 32; i++) cartRead(rnd() & 0x1fff);
 			command(0x04);	// RESET in the menu: its RESET routine's ROOT_DIR
@@ -1981,7 +1981,8 @@ if (probeOpt) {
 // (re-sent): it must not run, and $D501 says how to take the error: 0 for
 // RAM_PROBE ($31: with 1 the menu would run the probe, its writes at $A000
 // too, against the menu loop, which drives every S5 cycle) and BANK3 ($33:
-// 1 would be "on"), 1 for the others; the text at $D502 either way
+// no mark; the menu shows the text in its error box), 1 for the others; the
+// text at $D502 either way
 const diagCmd = opts.find((x) => x.startsWith('diagcmd='));
 if (diagCmd && diagOpt) {
 	const c = parseInt(diagCmd.slice(8), 16);

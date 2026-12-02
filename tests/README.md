@@ -11,9 +11,11 @@ such part is there (only `xl-robot`'s isn't). Where a branch changed what a
 state: [../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Start here".
 How to run every suite: [../docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md).
 
-What the merge changed in the tests: bank 3's line and the diagnostics are
-on **row 5** (the ten-disk menu's list starts on row 6), so where this
-file says row 6 for them, `merge-all` has row 5; the formats' flash image
+What the merge changed in the tests: the diagnostics are on **row 5**
+(the ten-disk menu's list starts on row 6), so where this file says row 6
+for them, `merge-all` has row 5 (bank 3's line there is gone from
+`menu-48k`: its mark, "K=48K" in the logo's top line, and the RAM line's
+tail are checked instead); the formats' flash image
 is **`flashfs-f.img`** (`flashfs-t.img` is the text reader's); `drivetest`
 expects a mounted disk's entry to be small (an open file has no sector
 buffer: `FF_FS_TINY`); `tapetest` reads the list's tag at $D526; and
@@ -384,11 +386,16 @@ writes, and answers the menu's `$D5DF` command handshake.
     after a second bus timing scan (`rescan`; on `bank3` K was refused
     there); with the switch off, or on a 48K, 24K or 16K machine, with a
     right slot cartridge, at a point over 57 (`late=58`) or after a failed
-    self-test (each with its line), it never drives a cycle there. `koff`:
+    self-test, it never drives a cycle there. Each BANK3 answer is checked
+    whole (`menu-48k`): the mark's mask at $D501 (0 none where it isn't
+    "free", $7F normal, $FF inverse) and the RAM line's tail at $D502+33
+    (` t16/16`, ` t9/16`, ` t0/16`, ` s58>57`; blank otherwise), the rest
+    of the 40 blank; the start-up step only on "free". `koff`:
     K switches it off after the start-up, then RESET in the menu (the
     probe and the step again): it stays off. `b3rem=on|old|off|k`:
     Remember's record (K's off in flags bit 4; `old`, bank3's bit 3) and
-    RESUME. Controls: `b3want=on` (K's off taken as not there) must fail.
+    RESUME. Controls: `b3want=on` (K's off taken as not there) and
+    `oldmark` (`merge-all`'s answer, 1 on and 0 off) must fail.
 - the cartridge loops (standard 8K, XEGS, Atarimax, MegaCart, XEX loader),
   white box: `cart_ram` is filled with a pattern and the CPU is pointed at
   the loop
@@ -804,15 +811,20 @@ again after a warm start:
   rev. A and B on an 800 with 16K, 24K, 32K, 40K and 48K and on the 800XL
   (the compares passed per region, RAMSIZ, the verdict, the line on row 6
   after `?` twice; the test disk then boots as before: the probe changes
-  no RAM). Then key K and the launches on a 32K 800: the test disk finds a
+  no RAM). From `menu-48k` the line is on row 5 with, on a 32K 800, the
+  start-up self-test's tail (` t16/16`; a 32K case whose self-test fails,
+  the model's RAM taking no writes: ` t0/16`), and row 0 has bank 3's mark:
+  "K=48K" in inverse on a 32K 800, normal after the failed self-test, none
+  on the 16K, 24K, 40K and 48K 800 and the 800XL. Then key K and the launches on a 32K 800: the test disk finds a
   48K machine (RAMTOP and RAMSIZ $C0, RAM at $A000); X=Boot; X=Boot with
   the printer off, where the cart is nothing but the RAM and the OS's own
   power-on test counts 48K; an XEX whose only segment is at $9000 runs
   there and reads back what it writes. Controls: without K that XEX never
-  starts, K twice is off, and on a 48K or 16K 800 K is refused with its
-  reason. With the firmware's `BANK3_AUTO` (`run_altirra.BANK3_AUTO`, on
+  starts, K twice is off, and on a 48K or 16K 800 K is refused (no mark).
+  After K, row 0's mark (inverse on, normal off, none where refused) and
+  row 5 blank are checked. With the firmware's `BANK3_AUTO` (`run_altirra.BANK3_AUTO`, on
 from `merge-bank3-bigcart`'s build 2) the cases press K as often as the
-state they want takes, the start-up's line on row 6 is checked, and: with
+state they want takes, the start-up's mark is checked, and: with
 Remember (the default, K's off in the record, a 48K 800, a failed
 self-test, which still starts the disk with 32K); RESET in the menu
 (`.warmreset`) with bank 3 on (on again, a second self-test) and after K's

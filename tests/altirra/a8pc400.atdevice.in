@@ -302,11 +302,9 @@ Segment tags: { size: 40, init_pattern: [ $44, $31, $3A, 0, $44, $32, $3A, 0, $4
 Segment dl: { size: 16 };	// the menu's drive list: its files (directory entries), D1:'s first
 Segment scanmap: { size: 40, init_pattern: [ @SCANMAP@ ] };
 // the RAM probe's lines (bank3.h, bank3_text), 40 characters per verdict:
-// none, free, card, 16K, odd, XL/XE, rom, and free with the switch on (run_altirra.RAM_LINES)
-Segment ramtxt: { size: 320, init_pattern: [ @RAMTXT@ ] };
-// key K's lines (bank3_switch_text): on, off, and why not per verdict
-// (run_altirra.K_LINES); and bank 3's RAM, $8000-$BFFF, while the cart is it
-Segment swtxt: { size: 360, init_pattern: [ @SWTXT@ ] };
+// none, free, card, 16K, odd, XL/XE, rom (run_altirra.RAM_LINES)
+Segment ramtxt: { size: 280, init_pattern: [ @RAMTXT@ ] };
+// bank 3's RAM, $8000-$BFFF, while the cart is it
 Segment b3ram: { size: 16384 };
 Segment errtxt: { size: 16, init_pattern: [ $58, $4C, $20, $70, $61, $74, $68, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] };
 // "REMEMBERED ITEM", "Remembered file not found"
@@ -1283,7 +1281,6 @@ function void menu_command() {
 	int rs;
 	int opn;
 	int rdh;
-	int b3fail;
 	int k;
 	c = d5.read_byte($DF);
 	n = d5.read_byte(0);			// the command's entry number
@@ -1488,10 +1485,10 @@ function void menu_command() {
 		Debug.log_int("A8PC_RDHIGH ", rdh);
 		// the switch: never on here (the firmware's CART_CMD_BANK3 decides,
 		// after its self-test). The start-up's bank 3 step (BANK3_AUTO,
-		// bank3_offer): on a 400/800 that isn't a 48K machine
+		// bank3_offer): only "free", where it can come on
 		b3w = 0;
 		b3offer = 0;
-		if (@RAS@ && @B3AUTO@ && b3v != 2 && b3v != 5)
+		if (@RAS@ && @B3AUTO@ && b3v == 1)
 			b3offer = 1;
 		Debug.log_int("A8PC_RAM ", p2a + p2b * 256 + p3 * 65536);
 		Debug.log_int("A8PC_RAMSIZ ", rs);
@@ -1501,18 +1498,21 @@ function void menu_command() {
 	} else if (c == $33) {			// key K: bank 3 RAM at the next launch, only with the verdict "free"
 		// (the firmware's bank3_cmd_switch: before it goes on the cart is the RAM
 		// at $8000-$9FFF for the menu's self-test, $D501 = 2; then n = 2 with
-		// the compares passed at $D510: on only with all 16)
-		v = 0;
-		b3fail = 0;
+		// the compares passed at $D510: on only with all 16). Else $D501 is the
+		// menu's mark (0 none: not "free"; $7F "K=48K" normal; $FF inverse) and
+		// after the self-test the RAM line's tail at $D502+33, " tN/16"
+		// (bank3_tail; the model has no sample point: never late)
+		v = $7F;
+		k = -1;
 		if (n == 2 && b3v == 1) {
+			k = d5.read_byte($10);
 			b3lo.set_modes(0, 0);
 			b3w = 0;
-			if (d5.read_byte($10) == 16)
+			if (k == 16)
 				b3w = 1;
 			if (b3w)
 				b3off = 0;	// (a failed self-test leaves K's choice as it was)
-			b3fail = 1 - b3w;
-			Debug.log_int("A8PC_SELFTEST ", d5.read_byte($10));
+			Debug.log_int("A8PC_SELFTEST ", k);
 		} else if (n == 1 && b3v == 1 && b3w) {
 			b3w = 0;
 			b3off = 1;
@@ -1521,17 +1521,25 @@ function void menu_command() {
 			b3lo.set_modes(1, 1 - @B3BAD@);	// (B3BAD: the RAM takes no writes, the self-test fails)
 			v = 2;
 		}
-		d5.write_byte(1, b3w + v);
-		if (b3v == 1 && b3fail)
-			d5.copy(2, swtxt, 320, 40);	// (the model's RAM with B3BAD: 0 of 16)
-		else if (b3v == 1)
-			d5.copy(2, swtxt, 40 - b3w * 40, 40);
-		else if (b3v == 0)
-			d5.copy(2, swtxt, 240, 40);
-		else if (b3v == 6)
-			d5.copy(2, swtxt, 280, 40);
-		else
-			d5.copy(2, swtxt, b3v * 40, 40);
+		if (b3w)
+			v = $FF;
+		if (b3v != 1)
+			v = 0;
+		d5.write_byte(1, v);
+		d5.fill(2, 0, 40);
+		if (k >= 0) {
+			d5.write_byte(35, $20);
+			d5.write_byte(36, $74);
+			p3 = 37;
+			if (k >= 10) {
+				d5.write_byte(37, $30 + k / 10);
+				p3 = 38;
+			}
+			d5.write_byte(p3, $30 + k - (k / 10) * 10);
+			d5.write_byte(p3 + 1, $2F);
+			d5.write_byte(p3 + 2, $31);
+			d5.write_byte(p3 + 3, $36);
+		}
 	} else if (c == $FF) {
 		// bank 3 RAM for this launch (the firmware's bank3_prepare; not under
 		// a cartridge): cleared, and at $8000-$9FFF from now on

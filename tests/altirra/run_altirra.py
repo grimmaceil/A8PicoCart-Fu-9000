@@ -144,12 +144,13 @@ SWITCH_ROW, HELP_ROW = 23, 22
 
 
 # the RAM probe's line per verdict (bank3.h: bank3_verdict_t, bank3_text), as
-# the firmware writes it for the usual machines; the model has one line for
-# "odd"
-RAM_LINES = ('RAM: no probe', 'RAM 16+16+0 S80 b3:free w16 r0 o4 d0', 'RAM 16+16+16 SA0 b3:card w16 r0 o0 d16',
-             'RAM 16+0+0 S40 b3:16K w16 r0 o4 d0', 'RAM b3:odd (the model has one line)', 'RAM: XL/XE, no bank 3 RAM',
-             'RAM b3:rom (the model has one line)',
-             'RAM 16+16+0 S80 b3:ON w16 r0 o4 d0')	# (the last: "free" with the switch on)
+# the firmware writes it for the usual machines (a card: d16, the model has no
+# RD4); the model has one line for "odd" and "rom". "free" is 33 characters:
+# BANK3's answer puts its tail after it (bank3_tail, BANK3_TAIL_COL)
+RAM_LINES = ('RAM: no probe', 'RAM 16+16+0 S80 free d0 W16+16 r0', 'RAM 16+16+16 SA0 card d16 W16+16 r0',
+             'RAM 16+0+0 S40 16K d0 W16+16 r0', 'RAM b3:odd (the model has one line)', 'RAM: XL/XE, no bank 3 RAM',
+             'RAM b3:rom (the model has one line)')
+assert len(RAM_LINES[1]) == 33
 # the firmware's BANK3_AUTO (atari_cart.c; on from the merge of bank3): bank 3
 # RAM on by itself at every start of the menu on a 32K 400/800, after K's
 # self-test (the start-up's step: REMEMBER's bit 4, then BANK3 with $D500 =
@@ -158,15 +159,21 @@ BANK3_AUTO = True
 BANK3_CARTS = False
 
 
-# key K's line (bank3_switch_text): on, off, then per verdict (card, 16K, odd,
-# XL/XE), "not probed", a ROM there, and a failed self-test (the model's: 0)
-K_LINES = ('48K: ON  cart RAM at $8000-$BFFF', '48K: off', '48K: no, RAM card at $8000', '48K: no, 16K machine',
-           '48K: no, RAM probe odd (see ? ?)', '48K: no, XL/XE', '48K: no, RAM not probed',
-           '48K: no, ROM at $8000 (right slot?)', '48K: no, self-test failed 0/16')
-
-
 def screen_codes(text, inverse=False):
     return bytes((c - 32 if c < 96 else c) | (0x80 if inverse else 0) for c in text.encode('ascii'))
+
+
+# bank 3's mark (bank3_answer): "K=48K" in the gap of the logo's top line, columns
+# 17-21, on a 32K 400/800 only: inverse while bank 3 RAM is on, normal while off
+MARK, MARK_COL = 'K=48K', 17
+
+
+def top_line(on):
+    """Row 0 with the mark: on True inverse, False normal, None none."""
+    logo = screen_codes(TOP_LINE)
+    if on is None:
+        return logo
+    return logo[:MARK_COL] + screen_codes(MARK, on) + logo[MARK_COL + len(MARK):]
 
 
 def switch_line(basic, printer, remember):
@@ -289,7 +296,6 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'STAT02': status0(nsec2, secsize2), 'WPROT': int(wprot), 'WPROT2': int(wprot2), 'BANNERAT': int(banner_at),
             'SCANMAP': ', '.join('$%02X' % c for c in SCAN_MAP.encode('ascii')),
             'B3AUTO': int(BANK3_AUTO), 'B3CARTS': int(BANK3_CARTS),
-            'SWTXT': ', '.join('$%02X' % c for line in K_LINES for c in line.encode('ascii').ljust(40, b'\0')),
             'RAMTXT': ', '.join('$%02X' % c for line in RAM_LINES for c in line.encode('ascii').ljust(40, b'\0')),
             'REM': int(remember), 'PEND': int(pending), 'PDRIVES': int(pdrives), 'XEXSIZE': int(xexsize),
             'CART': int(cart), 'XEX': int(xex), 'SLED': int(sled),
