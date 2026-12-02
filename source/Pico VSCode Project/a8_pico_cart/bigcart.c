@@ -11,6 +11,11 @@
  * the normal setup. bigcart_run (at ACTIVATE_CART) sets the flash to that
  * clock for good and enters the engine.
  *
+ * On a 400/800 (bc8_*; bc800.S has the engines): no hot sectors, every byte
+ * from flash through a table in cart order, the check and the run at
+ * clk_sys 266 MHz with the flash at 133 MHz, the read loop on core 0 and
+ * the bank side on core 1.
+ *
  * The functions named bc_* run with the SSI off its normal setup: RAM only,
  * no call or literal into flash (tests/ram_only.sh checks the build).
  */
@@ -21,6 +26,12 @@
 #include "pico/bootrom.h"
 #include "pico/multicore.h"
 #include "hardware/sync.h"
+#include "hardware/clocks.h"
+#include "hardware/pll.h"
+#include "hardware/structs/bus_ctrl.h"
+#include "hardware/structs/scb.h"
+#include "hardware/structs/sio.h"
+#include "hardware/structs/vreg_and_chip_reset.h"
 #include "hardware/structs/ssi.h"
 #include "hardware/structs/psm.h"
 #include "hardware/structs/systick.h"
@@ -41,8 +52,8 @@
 extern unsigned char cart_ram[128 * 1024];
 extern char errorBuf[40];
 extern bool ras_mode;									// atari_cart.c: a 400/800 (pin S is RASTIME)
-extern uint32_t ras_sample_delay, measured_s_period;	// ... its sample point and its bus cycle, in core cycles
-extern uint32_t measured_s_low, measured_s_low_min, measured_s_low_max;	// ... and pin S's low time, as the menu's banner has it
+extern uint32_t ras_sample_delay, measured_s_period;	// ... its sample point and its bus cycle, in core cycles at 250 MHz
+extern unsigned char cart_d5xx[256];					// the menu's $D5xx window
 
 _Static_assert(BIGCART_RAM == 128 * 1024, "cart_ram's size");
 
@@ -61,14 +72,14 @@ typedef struct {
 } bc_env_t;
 // It lives in cart_ram, in the 508 bytes between the table's end and the
 // first hot sector (RAM is short: nothing of a big cart is in .bss but
-// bc_type and the counters)
+// bc_type and the XL/XE engines' counters)
 #define BC_ENV_SIZE	((sizeof(bc_env_t) + 3u) & ~3u)
 _Static_assert(BIGCART_TAB_BYTES + BC_ENV_SIZE <= BIGCART_HOT_AT && BIGCART_MAX_SECTORS * 4u + BC_ENV_SIZE <= BIGCART_HOT_AT_2M,
 	"bc_env_t fits between the table and the hot sectors");
 
 static const bigcart_type_t *bc_type;	// the cart bigcart_load checked last, or NULL
 
-// the engine's counters: in RAM that start-up leaves alone, for the menu
+// the XL/XE engines' counters: in RAM that start-up leaves alone, for the menu
 // after the cart's button (atari_cart.c shows them with the bus timing scan's map)
 bigcart_stats_t __uninitialized_ram(bigcart_stats);
 
@@ -128,18 +139,23 @@ static void BC_RAM(bc_preflight)(bc_env_t *e, const uint32_t *tab, uint32_t q, u
 	sum->s2 = s2;
 }
 
-uint32_t bc_xtime(const volatile uint8_t *p, uint32_t n);	// (bc800.S)
-
-// The time of one byte's load at the engine's setup, for the log: the 512
-// bytes of one sector in the uncached XIP window: least | most << 8 (bc_xtime)
-static uint32_t BC_RAM(bc_xmeasure)(bc_env_t *e, const volatile uint8_t *p)
+// The 400/800's preflight: the image's n bytes in order, each through the
+// table as bc800.S's read loop finds it (the 8K's row, the piece's word, the
+// byte), with the flash at the engines' setup
+static void BC_RAM(bc8_preflight)(bc_env_t *e, const uint32_t *tab, uint32_t n, bigcart_sum_t *sum)
 {
+	uint32_t s1 = 0, s2 = 0;
 	uint32_t irq = save_and_disable_interrupts();
 	bc_ssi(BIGCART_FLASH_DIV, BIGCART_RX_DELAY);
-	uint32_t r = bc_xtime(p, BIGCART_SECTOR);
+	for (uint32_t p = 0; p != n; p++) {
+		uint32_t a = (p & 8191u) + BIGCART_CAR_HEADER;
+		s1 += *(const volatile uint8_t *)(uintptr_t)(tab[(p >> 13) * BC8_ROW_WORDS + (a >> 9)] + a);
+		s2 += s1;
+	}
 	bc_leave(e);
 	restore_interrupts(irq);
-	return r;
+	sum->s1 = s1;
+	sum->s2 = s2;
 }
 
 // ---------------------------------------------------------------------------
@@ -158,6 +174,75 @@ static void bc_env_init(bc_env_t *e)
 	e->flush = (void (*)(void))rom_func_lookup(ROM_FUNC_FLASH_FLUSH_CACHE);
 }
 
+// The 400/800's run clock, on and off: clk_sys from the second PLL (the
+// USB's: nothing uses it in an Atari; bc8_load has set it), so that the
+// switch is the clock mux alone, some microseconds: the OS's cold start
+// reads the cart again within 0.25 ms of the menu's ACTIVATE. The core's
+// voltage first on the way up, the clock first on the way down
+static void bc8_clock(bool run)
+{
+	if (run)
+		hw_write_masked(&vreg_and_chip_reset_hw->vreg, BC8_VSEL << VREG_AND_CHIP_RESET_VREG_VSEL_LSB, VREG_AND_CHIP_RESET_VREG_VSEL_BITS);
+	clock_configure(clk_sys, CLOCKS_CLK_SYS_CTRL_SRC_VALUE_CLKSRC_CLK_SYS_AUX,
+		run ? CLOCKS_CLK_SYS_CTRL_AUXSRC_VALUE_CLKSRC_PLL_USB : CLOCKS_CLK_SYS_CTRL_AUXSRC_VALUE_CLKSRC_PLL_SYS,
+		(run ? BC8_MHZ : 250u) * MHZ, (run ? BC8_MHZ : 250u) * MHZ);
+	if (!run)
+		hw_write_masked(&vreg_and_chip_reset_hw->vreg, VREG_AND_CHIP_RESET_VREG_VSEL_RESET << VREG_AND_CHIP_RESET_VREG_VSEL_LSB, VREG_AND_CHIP_RESET_VREG_VSEL_BITS);
+}
+
+// ... on a 400/800: the table (bigcart.h: a row for each 8K, in cart order),
+// and the preflight at the run clock: every byte of the image, as the read
+// loop will find it. Nothing of the image is kept in RAM
+static bool bc8_load(FIL *fil, const bigcart_type_t *t)
+{
+	uint32_t *tab = (uint32_t *)(void *)&cart_ram[BC8_TAB_AT];
+	uint32_t total = t->size + BIGCART_CAR_HEADER, n = bigcart_sectors(t, BIGCART_CAR_HEADER);
+	bigcart_sum_t want = { 0, 0 }, got;
+	bool clean = true;
+
+	for (uint32_t s = 0; s < n; s++) {
+		UINT br;
+		uint8_t b;
+		if (f_lseek(fil, s * BIGCART_SECTOR) != FR_OK || f_read(fil, &b, 1, &br) != FR_OK || br != 1) {
+			strcpy(errorBuf, "Can't read file");
+			return false;
+		}
+		uint32_t at = flash_fs_sector_offset(fil->sect);
+		if (!at) {
+			strcpy(errorBuf, BIGCART_MSG_LAYOUT);
+			return false;
+		}
+		uint32_t from = s ? 0 : BIGCART_CAR_HEADER;
+		uint32_t len = total - s * BIGCART_SECTOR < BIGCART_SECTOR ? total - s * BIGCART_SECTOR : BIGCART_SECTOR;
+		bigcart_sum_add(&want, fil->obj.fs->win + from, len - from);
+		bc8_tab_put(tab, t->size / 8192u, s, XIP_NOCACHE_NOALLOC_BASE + at);
+	}
+
+	bc_env_t *env = (bc_env_t *)(void *)&cart_ram[BC8_ENV_AT];
+	bc_env_init(env);
+	// the second PLL to the run clock (a PLL that has these settings is left
+	// alone), the clocks it fed off: nothing uses them in an Atari
+	clock_stop(clk_usb);
+	clock_stop(clk_adc);
+	clock_stop(clk_rtc);
+	clock_stop(clk_peri);
+	pll_init(pll_usb, 1, BC8_VCO_MHZ * MHZ, 6, 1);
+	bc8_clock(true);
+	busy_wait_us(1000);		// (the regulator settles)
+	for (int pass = 0; pass < BIGCART_PREFLIGHT_PASSES && clean; pass++) {
+		bc8_preflight(env, tab, t->size, &got);
+		clean = got.s1 == want.s1 && got.s2 == want.s2;
+	}
+	bc8_clock(false);
+	if (!clean) {
+		strcpy(errorBuf, BIGCART_MSG_CHECK);
+		return false;
+	}
+	memcpy(&cart_d5xx[BC8_LINE_AT], BC8_MSG_RUN, sizeof BC8_MSG_RUN);	// the menu's line before the start
+	bc_type = t;
+	return true;
+}
+
 // Makes cart_ram ready for the big cart in fil (an open CAR file of type
 // t): the table, the hot sectors, and the preflight. True if it can be
 // launched; else errorBuf says why. cart_ram is overwritten either way (the
@@ -173,6 +258,8 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t)
 		strcpy(errorBuf, "CAR file is wrong size");
 		return false;
 	}
+	if (ras_mode)
+		return bc8_load(fil, t);
 	for (uint32_t s = 0; s < n; s++) {
 		// one byte read at the sector's start: the whole sector is then in
 		// the volume's window (FF_FS_TINY: a file has no buffer of its own),
@@ -209,20 +296,6 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t)
 		if (got.s1 != want.s1 || got.s2 != want.s2) {
 			strcpy(errorBuf, BIGCART_MSG_CHECK);
 			return false;
-		}
-	}
-	if (ras_mode) {
-		// a 400/800: how long one byte's load takes, for the engine's log
-		// (the image's last sector that is read from flash)
-		biglog.xip_min = biglog.xip_max = 0;
-		for (uint32_t s = n; s--; ) {
-			uint32_t at = tab[s] + s * BIGCART_SECTOR;
-			if (at >> 24 == XIP_NOCACHE_NOALLOC_BASE >> 24) {
-				uint32_t r = bc_xmeasure(env, (const volatile uint8_t *)(uintptr_t)at);
-				biglog.xip_min = (uint8_t)r;
-				biglog.xip_max = (uint8_t)(r >> 8);
-				break;
-			}
 		}
 	}
 	bc_type = t;
@@ -676,23 +749,9 @@ __asm__(
 "	.syntax	divided\n"
 );
 
-// ---------------------------------------------------------------------------
-// The 400/800: bc800.S has the engines (bc_run_s5_ras for the Atarimax 1 MB,
-// bc_run_16k_ras for the rest: the MegaCart 256K runs on the 16K engine
-// there) and bc_xtime; biglog.h the log they keep.
-_Static_assert(offsetof(biglog_t, hist) == 256 && offsetof(biglog_t, v) == 800 && offsetof(biglog_t, v.ring_at) == 800 &&
-	offsetof(biglog_t, v.stale) == 804 && offsetof(biglog_t, v.switches) == 808 && offsetof(biglog_t, v.cc_hi) == 812 &&
-	offsetof(biglog_t, v.cc_lo) == 816 && offsetof(biglog_t, v.bank_mask) == 820 && offsetof(biglog_t, v.by_addr) == 824 &&
-	offsetof(biglog_t, v.padj) == 828 && offsetof(biglog_t, v.rvr) == 832 &&
-	sizeof(((biglog_t *)0)->hist[0]) == 128, "bc800.S has biglog_t's offsets in its code");
-_Static_assert(BIGLOG_NEXT == 0 && BIGLOG_IDLE == 1 && BIGLOG_RETRY == 2 && BIGLOG_RETRY2 == 3, "... and the classes");
-biglog_t __uninitialized_ram(biglog);
-
 void bc_run_s5(const uint32_t *tab, uint32_t base);
 void bc_run_s4s5(const uint32_t *tab, uint32_t base);
 void bc_run_16k(const uint32_t *tab, uint32_t base, uint32_t bank_mask, uint32_t by_addr);
-void bc_run_s5_ras(const uint32_t *tab, uint32_t base, biglog_t *log);
-void bc_run_16k_ras(const uint32_t *tab, uint32_t base, biglog_t *log);
 
 // The flash to its fast divider, then the engine. RAM code from here on.
 static void BC_RAM(bc_enter)(uint32_t family, const uint32_t *tab, uint32_t base, uint32_t bank_mask)
@@ -707,111 +766,126 @@ static void BC_RAM(bc_enter)(uint32_t family, const uint32_t *tab, uint32_t base
 	while (1) ;
 }
 
-// ... on a 400/800. SysTick, the log and RD4/RD5 are set up already (bc800_setup)
-static void BC_RAM(bc_enter_ras)(uint32_t family, const uint32_t *tab, uint32_t base)
+// ---------------------------------------------------------------------------
+// The 400/800: bc800.S has the engines: the read loop on core 0 (bc_read8:
+// 8K banks, the Atarimax 1 MB; bc_read16: 16K banks, the rest) and the bank
+// side on core 1 (bc8_bank), which bc8_run copies, with its parameters, to
+// the 4K RAM bank at 0x20040000. The shared pointer, the one word between
+// them (the row of the bank in sight: core 1 writes it, core 0 reads it), is
+// in the 4K bank above, at 0x20041000. Core 0's code, the table and the
+// buffer are in the main RAM's banks: neither core's code is where the
+// other's data is, and core 0 has the bus's priority besides.
+#define BC8_BANK_AT		0x20040000u
+#define BC8_SHARED_AT	0x20041000u
+
+typedef struct {				// bc8_bank's parameters (bc800.S: P_*)
+	const uint32_t *table;
+	uint32_t **shared;
+	uint32_t bank_mask, bank;	// the bank number's bits; THE BANK'S NUMBER: only a bank write changes it
+	uint32_t shift;				// 7: a bank's row is 128 bytes (8K banks); 8: 256
+	uint32_t by_addr;			// the bank from a $D5xx access's address, not its byte
+	uint32_t sel;				// the selects that count: S5's bit in GPIO_IN, with 16K banks S4's too
+	uint32_t cc_hi, cc_lo;		// a $D5xx access counts while cc_lo < core 1's SysTick <= cc_hi
+#if BC8_BUF
+	uint32_t end;				// core 1's SysTick at the cycle's end
+	uint8_t *buf;				// the buffer
+	uint32_t *live;				// core 1's own row
+	uint32_t half;				// (its own: the 8K being filled,
+	uint32_t *row;				// ... that 8K's row,
+	int32_t copy;				// ... the bank's row's words still to copy,
+	uint32_t word;				// ... four bytes on their way to the buffer)
+	uint32_t smp;				// cycles from the fall to the scan's sample point
+#endif
+} bc8_bank_t;
+_Static_assert(offsetof(bc8_bank_t, shared) == 4 && offsetof(bc8_bank_t, bank_mask) == 8 && offsetof(bc8_bank_t, bank) == 12 &&
+	offsetof(bc8_bank_t, shift) == 16 && offsetof(bc8_bank_t, by_addr) == 20 && offsetof(bc8_bank_t, sel) == 24 &&
+	offsetof(bc8_bank_t, cc_hi) == 28 && offsetof(bc8_bank_t, cc_lo) == 32 &&
+#if BC8_BUF
+	offsetof(bc8_bank_t, end) == 36 && offsetof(bc8_bank_t, buf) == 40 && offsetof(bc8_bank_t, live) == 44 && offsetof(bc8_bank_t, half) == 48 &&
+	offsetof(bc8_bank_t, row) == 52 && offsetof(bc8_bank_t, copy) == 56 && offsetof(bc8_bank_t, word) == 60 && offsetof(bc8_bank_t, smp) == 64 && sizeof(bc8_bank_t) == 68,
+#else
+	sizeof(bc8_bank_t) == 36,
+#endif
+	"bc800.S has bc8_bank_t's offsets in its code");
+_Static_assert(BC8_ENV_AT + BC_ENV_SIZE <= BIGCART_RAM, "the 400/800's table and work area fit cart_ram");
+_Static_assert(BC8_ROW_RAM * 4 == 68 && BC8_ROW_WORDS * 4 == 128, "bc800.S has a row's size and its word 17 in its code");
+
+void bc_read8(uint32_t **shared);
+void bc_read16(uint32_t **shared);
+extern const uint8_t bc8_bank_start[], bc8_bank_par[], bc8_bank_end[];
+
+// One word of the boot ROM's start sequence for core 1: sent, and its echo
+// awaited (no wfe: nothing may interrupt here)
+static inline __attribute__((always_inline)) bool bc8_word(uint32_t w)
+{
+	while (!(sio_hw->fifo_st & SIO_FIFO_ST_RDY_BITS)) ;
+	sio_hw->fifo_wr = w;
+	__asm volatile ("sev");
+	while (!(sio_hw->fifo_st & SIO_FIFO_ST_VLD_BITS)) ;
+	return sio_hw->fifo_rd == w;
+}
+
+// The flash to its fast divider, core 1 into bc8_bank, core 0 into the read
+// loop. RAM code from here on, on both cores. Core 1 is in the boot ROM's
+// wait (bigcart_run has reset it): it gets what the SDK's
+// multicore_launch_core1_raw sends, a vector table, a stack and the entry
+static void BC_RAM(bc8_enter)(uint32_t two, uint32_t **shared)
 {
 	bc_ssi(BIGCART_FLASH_DIV, BIGCART_RX_DELAY);
-	if (family == BIGCART_S5)
-		bc_run_s5_ras(tab, base, &biglog);
+	uint32_t vtor = scb_hw->vtor;
+	while (1) {
+		while (sio_hw->fifo_st & SIO_FIFO_ST_VLD_BITS) (void)sio_hw->fifo_rd;
+		__asm volatile ("sev");
+		if (!bc8_word(0)) continue;
+		while (sio_hw->fifo_st & SIO_FIFO_ST_VLD_BITS) (void)sio_hw->fifo_rd;
+		__asm volatile ("sev");
+		if (bc8_word(0) && bc8_word(1) && bc8_word(vtor) && bc8_word(BC8_BANK_AT + 0x1000u) && bc8_word(BC8_BANK_AT | 1u))
+			break;
+	}
+	if (two)
+		bc_read16(shared);
 	else
-		bc_run_16k_ras(tab, base, &biglog);
+		bc_read8(shared);
 	while (1) ;
 }
 
-// ---------------------------------------------------------------------------
-// flash code again
-
-// ... the file itself (the volume mounted): the folder made if it isn't
-// there, the highest BIGnnnn.TXT in it + 1
-static int biglog_file(const char *text, size_t len, FILINFO *fno)
+// A 400/800, at ACTIVATE: nothing but the two loops may run or touch the
+// flash from here to the cart's button: every interrupt source off besides
+// PRIMASK, the timer's alarms and the watchdog too. The run clock; core 0
+// first at every RAM bank; RD4/RD5 held by their pads' output override, so
+// that the read loop can write a byte to GPIO_OUT alone (D0-D7's direction
+// is core 1's: outputs while the cart is selected); the shared pointer at
+// the start bank's row; core 1's code and parameters in their bank
+static void bc8_run(const bigcart_type_t *t)
 {
-	static const char dir_name[] = BIGLOG_DIR;
-	char path[sizeof(BIGLOG_DIR "/BIG0000.TXT")];
-	DIR dir;
-	FIL fil;
-	UINT bw;
-	unsigned next = 1;
-	FRESULT r = f_opendir(&dir, dir_name);
-	if (r == FR_NO_PATH)
-		r = f_mkdir(dir_name);
-	else if (r == FR_OK) {
-		while ((r = f_readdir(&dir, fno)) == FR_OK && fno->fname[0]) {
-			const char *n = fno->fname;
-			if ((n[0] | 32) == 'b' && (n[1] | 32) == 'i' && (n[2] | 32) == 'g' && n[7] == '.') {
-				unsigned v = 0, k;
-				for (k = 3; k < 7 && n[k] >= '0' && n[k] <= '9'; k++) v = v * 10 + (unsigned)(n[k] - '0');
-				if (k == 7 && v >= next) next = v + 1;
-			}
-		}
-		f_closedir(&dir);
-	}
-	if (r != FR_OK || next > 9999)
-		return -1;
-	memcpy(path, BIGLOG_DIR "/BIG0000.TXT", sizeof path);
-	for (unsigned v = next, k = sizeof(BIGLOG_DIR "/BIG") + 2; v; v /= 10, k--) path[k] = (char)('0' + v % 10);
-	if (f_open(&fil, path, FA_WRITE | FA_CREATE_NEW) != FR_OK)
-		return -1;
-	r = f_write(&fil, text, len, &bw);
-	if (f_close(&fil) != FR_OK || r != FR_OK || bw != len)
-		return -1;
-	return (int)next;
-}
+	uint32_t two = t->family != BIGCART_S5, shift = two ? 8 : 7;
+	uint32_t *tab = (uint32_t *)(void *)&cart_ram[BC8_TAB_AT];
+	uint32_t **shared = (uint32_t **)BC8_SHARED_AT;
+	bc8_bank_t *par = (bc8_bank_t *)(BC8_BANK_AT + (uint32_t)(bc8_bank_par - bc8_bank_start));
+	uint32_t rvr = 0x00FFFFFFu;		// core 1's SysTick: it counts down from here after the fall
 
-// The 400/800 engine's log, if RAM has one, to the next /LOGS/BIGnnnn.TXT
-// (the highest number there + 1). work: the text, and FatFs's file
-// information behind it. The log is forgotten either way: once per run.
-__attribute__((optimize("Os"))) int biglog_save(char *work, const char *build)
-{
-	FILINFO *fno = (FILINFO *)(void *)(work + BIGLOG_TEXT_MAX);
-	FATFS *fs = (FATFS *)(void *)(work + BIGLOG_TEXT_MAX + ((sizeof(FILINFO) + 3u) & ~3u));
-	size_t len = biglog_text(&biglog, build, work);
-	biglog.magic = 0;
-	if (!len)
-		return 0;
-	if (f_mount(fs, "", 1) != FR_OK)
-		return -1;
-	int n = biglog_file(work, len, fno);
-	f_mount(0, "", 1);
-	return n;
-}
+	*(io_rw_32 *)(PPB_BASE + M0PLUS_NVIC_ICER_OFFSET) = ~0u;
+	timer_hw->inte = 0;
+	hw_clear_bits(&watchdog_hw->ctrl, WATCHDOG_CTRL_ENABLE_BITS);
+	bc8_clock(true);
+	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC0_BITS;
+	while (!bus_ctrl_hw->priority_ack) ;
+	// RD4 and RD5 as bigcart_run has put them: 3 = driven high, 2 = low
+	hw_write_masked(&iobank0_hw->io[26].ctrl, (two ? 3u : 2u) << IO_BANK0_GPIO0_CTRL_OUTOVER_LSB, IO_BANK0_GPIO0_CTRL_OUTOVER_BITS);
+	hw_write_masked(&iobank0_hw->io[27].ctrl, 3u << IO_BANK0_GPIO0_CTRL_OUTOVER_LSB, IO_BANK0_GPIO0_CTRL_OUTOVER_BITS);
 
-// The Pico starts (main, before it looks for the Atari). After a power-on a
-// log in RAM is nobody's. After the cart's button a 400/800 engine's log
-// has the counters for the menu's row, and goes to the drive at once: it is
-// there whether or not the menu comes back (a 6502 that has crashed into a
-// halt needs the power switch, and RAM doesn't keep the log through that).
-// Nothing serves the Atari's bus meanwhile, as while the button was down:
-// RD5 stays low until the cart serves again (atari_cart_power_on). The text
-// is made in cart_ram, which nothing uses yet.
-void bigcart_start(bool power_on)
-{
-	if (power_on)
-		biglog.magic = 0;
-	else if (biglog.magic == BIGLOG_MAGIC) {
-		biglog_counters(&biglog, &bigcart_stats);
-		if (!fatfs_is_mounted())
-			mount_fatfs_disk();
-		int n = biglog_save((char *)(((uintptr_t)cart_ram + 16384 + 3) & ~(uintptr_t)3), BIGLOG_BUILD);
-		biglog.free = n > 0 ? (uint16_t)n : 0;
-		biglog.magic = BIGLOG_SAVED;
-	}
-}
-
-// The log went to the drive at this start: what the menu's message box
-// says, once (31 bytes)
-bool biglog_notice(char *msg)
-{
-	if (biglog.magic != BIGLOG_SAVED)
-		return false;
-	biglog.magic = 0;
-	unsigned n = biglog.free;
-	if (!n)
-		strcpy(msg, "Big cart log: not written");
-	else {
-		strcpy(msg, "Big cart log: LOGS/BIG0000.TXT");
-		for (int k = 25; n; n /= 10, k--) msg[k] = (char)('0' + n % 10);
-	}
-	return true;
+	*shared = tab + (t->start_bank << shift) / 4;
+	memcpy((void *)BC8_BANK_AT, bc8_bank_start, (size_t)(bc8_bank_end - bc8_bank_start));
+	*par = (bc8_bank_t){ .table = tab, .shared = shared, .bank_mask = t->bank_mask, .bank = t->start_bank, .shift = shift,
+		.by_addr = t->family == BIGCART_S5 || t->family == BIGCART_16K_ADDR, .sel = two ? 0x03000000u : 0x02000000u,
+		// $D5xx: from the scan's sample point to BIGCART_RAS_END before the cycle's end, at the run clock
+		.cc_hi = rvr + 1 - bc8_scale(ras_sample_delay), .cc_lo = rvr + 1 - bc8_scale(measured_s_period - BIGCART_RAS_END),
+#if BC8_BUF
+		.end = rvr + 1 - bc8_scale(measured_s_period), .buf = cart_ram, .live = (uint32_t *)(void *)&cart_ram[BC8_BUF_BYTES],
+		.smp = bc8_scale(ras_sample_delay),
+#endif
+	};
+	bc8_enter(two, shared);
 }
 
 // Is there an engine for this type in the build?
@@ -821,59 +895,12 @@ bool bigcart_engine(const bigcart_type_t *t)
 }
 
 // cart_ram is being used for something else (a directory, another file):
-// the table bigcart_load made is gone, nothing is ready to start
+// the table bigcart_load made is gone, nothing is ready to start (and the
+// menu has no line to show before a start)
 void bigcart_forget(void)
 {
 	bc_type = NULL;
-}
-
-// A 400/800, just before its engine: nothing but the engine may run or touch
-// the flash from here to the cart's button. Core 1 is held in reset (not
-// left in the boot ROM's wait, where multicore_reset_core1 puts it), every
-// interrupt source is off besides PRIMASK, the watchdog too. SysTick: no
-// interrupt, the reload value the log's times count from. RD4/RD5 are held
-// by their pads' output override, so the engine can write a byte to
-// GPIO_OUT alone. The log: empty, with what the menu will need to read it.
-static void bc800_setup(const bigcart_type_t *t)
-{
-	uint8_t lo = biglog.xip_min, hi = biglog.xip_max;	// (bigcart_load's)
-	hw_set_bits(&psm_hw->frce_off, PSM_FRCE_OFF_PROC1_BITS);
-	while (!(psm_hw->frce_off & PSM_FRCE_OFF_PROC1_BITS)) ;
-	*(io_rw_32 *)(PPB_BASE + M0PLUS_NVIC_ICER_OFFSET) = ~0u;
-	timer_hw->inte = 0;
-	hw_clear_bits(&watchdog_hw->ctrl, WATCHDOG_CTRL_ENABLE_BITS);
-
-	memset(&biglog, 0, sizeof biglog);
-	memset(biglog.hist, 0xFF, sizeof biglog.hist);
-	biglog.v.ring_at = (uint32_t)(uintptr_t)biglog.ring;
-	biglog.car_type = t->car_type;
-	biglog.xip_min = lo;
-	biglog.xip_max = hi;
-	biglog.period = (uint16_t)measured_s_period;
-	biglog.delay = (uint16_t)ras_sample_delay;
-	biglog.s_low = (uint16_t)measured_s_low;
-	biglog.s_min = (uint16_t)measured_s_low_min;
-	biglog.s_max = (uint16_t)measured_s_low_max;
-	biglog.rvr8 = (uint8_t)biglog_rvr8(measured_s_period);
-	// $D5xx: from the scan's sample point to BIGCART_RAS_END before the
-	// cycle's end, as SysTick will read then (it counts down from its reload
-	// value, a cycle after the engine clears it at the fall)
-	uint32_t rvr = 0xFFFF00u | biglog.rvr8;
-	biglog.v.cc_hi = rvr + 1 - ras_sample_delay;
-	biglog.v.cc_lo = rvr + 1 - (measured_s_period - BIGCART_RAS_END);
-	biglog.v.bank_mask = t->bank_mask;
-	biglog.v.by_addr = t->family == BIGCART_16K_ADDR;
-	biglog.v.padj = measured_s_period - 9;
-	biglog.v.rvr = rvr;
-	biglog.magic = BIGLOG_MAGIC;
-
-	systick_hw->csr = 0;
-	systick_hw->rvr = rvr;
-	systick_hw->cvr = 0;
-	systick_hw->csr = 0x5;		// ENABLE | CLKSOURCE: the core's clock, no interrupt
-	// RD4 and RD5 as bigcart_run has put them: 3 = driven high, 2 = low
-	hw_write_masked(&iobank0_hw->io[26].ctrl, (t->family != BIGCART_S5 ? 3u : 2u) << IO_BANK0_GPIO0_CTRL_OUTOVER_LSB, IO_BANK0_GPIO0_CTRL_OUTOVER_BITS);
-	hw_write_masked(&iobank0_hw->io[27].ctrl, 3u << IO_BANK0_GPIO0_CTRL_OUTOVER_LSB, IO_BANK0_GPIO0_CTRL_OUTOVER_BITS);
+	cart_d5xx[BC8_LINE_AT] = 0;
 }
 
 // Starts the cart bigcart_load made ready, at ACTIVATE_CART; never returns
@@ -888,13 +915,11 @@ void bigcart_run(void)
 		return;
 	multicore_reset_core1();
 	save_and_disable_interrupts();
-	bigcart_stats = (bigcart_stats_t){ .magic = BIGCART_STATS_MAGIC, .car_type = t->car_type };
+	bigcart_stats = (bigcart_stats_t){ .magic = ras_mode ? 0 : BIGCART_STATS_MAGIC, .car_type = t->car_type };	// (the 400/800's loops count nothing)
 	gpio_set_dir_in_masked(0x001FE000u);			// D0-D7
 	gpio_put(26, t->family != BIGCART_S5);			// RD4: the 16K carts' $8000-$9FFF
 	gpio_put(27, 1);								// RD5
-	if (ras_mode) {
-		bc800_setup(t);
-		bc_enter_ras(t->family, (const uint32_t *)(void *)cart_ram, bigcart_base(t, BIGCART_CAR_HEADER, t->start_bank));
-	}
+	if (ras_mode)
+		bc8_run(t);
 	bc_enter(t->family, (const uint32_t *)(void *)cart_ram, bigcart_base(t, BIGCART_CAR_HEADER, t->start_bank), t->bank_mask);
 }

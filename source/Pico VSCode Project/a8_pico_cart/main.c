@@ -22,14 +22,12 @@
 #include "pico/time.h"
 #include "tusb.h"
 #include "hardware/clocks.h"
-#include "hardware/watchdog.h"
 #include "hardware/resets.h"
 #include "hardware/structs/rosc.h"
 #include "hardware/structs/xip_ctrl.h"
 #include "pico/bootrom.h"
 
 #include "atari_cart.h"
-#include "bigcart.h"
 #include "fatfs_disk.h"
 #include "flash_test.h"
 
@@ -52,15 +50,8 @@ int main(void)
 
     // the cart's button forgets Remember at once, whatever happens next: on
     // the Atari (the menu may not come back by itself) and on USB alike
-    // ... and a big cart's log from a 400/800 goes to the drive, for the
-    // same reason (bigcart_start); after a power-on what RAM kept is nobody's
     if (atari_cart_button_reset())
-    {
       atari_cart_button_forget();
-      bigcart_start(false);
-    }
-    else if (!watchdog_caused_reboot())
-      bigcart_start(true);
 
     // check to see if we are plugged into Atari 8-bit
     // by checking for high on PHI2 gpio for 100ms

@@ -189,8 +189,9 @@ static inline void bigcart_sum_add(bigcart_sum_t *sum, const uint8_t *p, uint32_
 	sum->s2 = s2;
 }
 
-// The engine's counters (bigcart.c), kept in RAM that start-up leaves alone
-// so the menu can show them after the cart's button. Each stops at its top.
+// The XL/XE engines' counters (bigcart.c), kept in RAM that start-up leaves
+// alone so the menu can show them after the cart's button. Each stops at its
+// top. (The 400/800 engines count nothing.)
 #define BIGCART_STATS_MAGIC		0x42435331u		// "1SCB"
 typedef struct {
 	uint32_t magic;
@@ -230,13 +231,72 @@ static inline size_t bigcart_stats_text(const bigcart_stats_t *st, char *out, si
 	return n;
 }
 
-#include "biglog.h"	// the 400/800 engines' log
+// ---- the 400/800 (bc800.S): every byte straight from flash, through a table in cart order ----
+// The table: a row for each 8K of the image, in cart order; a bank's row is
+// table + bank * 128 bytes (16K banks: * 256: the row of $8000-$9FFF, then
+// that of $A000-$BFFF). Word i of a row: where the file's 512-byte piece
+// that has the 8K's offsets i * 512 - 16 on is in flash, less i * 512. The
+// byte at offset o of the 8K: a = o + 16; row[a >> 9] + a. (16: the CAR
+// header. An 8K starts 16 bytes into its first piece and ends 16 bytes into
+// a 17th; 32 words a row make a bank's row one shift.)
+#define BC8_ROW_WORDS	32u
+#define BC8_ROWS_MAX	(BIGCART_MAX_IMAGE / 8192u)
+// A row's word 17: 0: its 8K is a ROM. Not 0: RAM (bank 3), its 17 words =
+// the RAM's address - 16: the read loop reads it through the same lookup,
+// and stores the 6502's writes there. No cart over 128K has bank 3 in this
+// build: every row the table gets is a ROM's
+#define BC8_ROW_RAM		17u
+
+// File sector s's place in flash, to the one or two words that are its: of
+// its own 8K, and as the 17th piece of the 8K before
+static inline void bc8_tab_put(uint32_t *tab, uint32_t rows, uint32_t s, uint32_t where)
+{
+	if (s / 16 < rows) {
+		tab[s / 16 * BC8_ROW_WORDS + s % 16] = where - s % 16 * BIGCART_SECTOR;
+		if (s % 16 == 0)
+			tab[s / 16 * BC8_ROW_WORDS + BC8_ROW_RAM] = 0;
+	}
+	if (s % 16 == 0 && s)
+		tab[(s / 16 - 1) * BC8_ROW_WORDS + 16] = where - 16 * BIGCART_SECTOR;
+}
+
+// Where the image's byte p is read: the engines' lookup
+static inline uint32_t bc8_addr(const uint32_t *tab, uint32_t p)
+{
+	uint32_t a = (p & 8191u) + BIGCART_CAR_HEADER;
+	return tab[(p >> 13) * BC8_ROW_WORDS + (a >> 9)] + a;
+}
+
+// The clocks while a big cart is checked or runs on a 400/800 (the purple
+// Pico clone, its Boya BY25Q128 flash): clk_sys 266 MHz at a core voltage of
+// 1.15 V, the flash at clk_sys / 2 = 133 MHz (the chip's SSI divides by 2 at
+// least). Every other loop and the menu keep 250 MHz and 62.5 MHz
+#define BC8_MHZ			266u
+#define BC8_VCO_MHZ		1596u	// the second PLL: 12 MHz * 133, / 6
+#define BC8_VSEL		0x0Cu	// VREG's VSEL: 1.15 V (its default, 0x0B: 1.10 V)
+#define BC8_MSG_RUN		"   Big cart: 266 MHz, flash 133 MHz     "	// the menu's line before the start (40 characters)
+// a number of core cycles at the menu's 250 MHz, in cycles at BC8_MHZ
+static inline uint32_t bc8_scale(uint32_t cycles) { return (cycles * BC8_MHZ + 125u) / 250u; }
+// BC8_BUF (the build "buf16"): one buffer in RAM for the bank in sight, and
+// a row of core 1's own whose words go to it (bc800.S)
+#define BC8_BUF_BYTES	16384u	// the buffer for the bank in sight
+#define BC8_LIVE_WORDS	64u		// core 1's own row
+#ifndef BC8_BUF
+#define BC8_BUF			0
+#endif
+// cart_ram on a 400/800: (the buffer, core 1's row,) the table, the preflight's work area
+#define BC8_TAB_AT		(BC8_BUF ? BC8_BUF_BYTES + BC8_LIVE_WORDS * 4u : 0u)
+#define BC8_TAB_BYTES	(BC8_ROWS_MAX * BC8_ROW_WORDS * 4u)
+#define BC8_ENV_AT		(BC8_TAB_AT + BC8_TAB_BYTES)
+// The menu's line: the firmware writes it to the $D5xx window here when a
+// big cart is ready on a 400/800 (0: none); the menu shows it before the start
+#define BC8_LINE_AT		0xA0
 
 // ---- the Pico side (bigcart.c) ----
-#define BIGCART_FLASH_DIV	2	// the flash clock divider while a big cart runs: clk_sys 266.4 MHz / 2 = 133.2 MHz
+#define BIGCART_FLASH_DIV	2	// the flash clock divider while a big cart runs: clk_sys / 2
 #define BIGCART_PREFLIGHT_PASSES	4	// times the whole image is read at that setup before a launch (~0.25 s each for 1 MB; the command's watchdog is 4 s)
-#define BIGCART_RAS_END		9	// (8 at 250 MHz) 400/800: a $D5xx access is looked for until this many cycles before the bus cycle's end
-#define BIGCART_RX_DELAY	2	// ... and the SSI's RX sample delay then (boot2's is 1; phase 0: 1 and 2 clean, 2 by fm_pick_delay's rule)
+#define BIGCART_RAS_END		8	// 400/800: a $D5xx access is looked for until this many cycles (at 250 MHz) before the bus cycle's end
+#define BIGCART_RX_DELAY	2	// ... and the SSI's RX sample delay then (boot2's is 1; phase 0: 1 and 2 clean, 2 by fm_pick_delay's rule; the Boya's data comes up to 7 ns after the clock's fall: at 133 MHz delay 1 samples at 7.5 ns, 2 at 11.3)
 
 #ifdef FF_DEFINED	// (ff.h)
 // The table, the hot sectors and the preflight for the open CAR file fil of
@@ -247,15 +307,5 @@ bool bigcart_engine(const bigcart_type_t *t);	// this build can run that type
 void bigcart_run(void);							// starts the cart bigcart_load made ready; never returns
 void bigcart_forget(void);						// cart_ram is used for something else: nothing is ready
 extern bigcart_stats_t bigcart_stats;
-void bigcart_start(bool power_on);				// the Pico starts: a power-on forgets a 400/800 engine's log; the cart's button writes it to the drive
-bool biglog_notice(char *msg);					// ... and the menu's message box then says where (msg: 31 bytes), once; false: nothing to say
-extern biglog_t biglog;
-#ifdef FF_DEFINED
-// After the cart's button: a 400/800 engine's log (if RAM has one) to the
-// next /LOGS/BIGnnnn.TXT; work: BIGLOG_WORK bytes, 4-aligned.
-// The file's number, 0: no log; -1: there was one and it couldn't be written
-#define BIGLOG_WORK		(BIGLOG_TEXT_MAX + sizeof(FILINFO) + sizeof(FATFS) + 8)
-int biglog_save(char *work, const char *build);
-#endif
 
 #endif

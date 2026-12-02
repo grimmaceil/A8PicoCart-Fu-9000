@@ -22,6 +22,12 @@ target_compile_definitions(a8_pico_cart PRIVATE
     PICO_CORE1_STACK_SIZE=0x100
 )
 
+# -DBIGCART_BUF16=1: the build "buf16": carts over 128K on a 400/800 with a 16K
+# buffer in RAM for the bank in sight (bc800.S, BC8_BUF); without it, "nobuf"
+if (BIGCART_BUF16)
+    target_compile_definitions(a8_pico_cart PRIVATE BC8_BUF=1)
+endif()
+
 # boot2_a8picocart.S = SDK boot2_w25q080 + ring oscillator /2 for a faster power-on
 pico_define_boot_stage2(a8_boot2 ${CMAKE_CURRENT_SOURCE_DIR}/boot2_a8picocart.S)
 pico_set_boot_stage2(a8_pico_cart a8_boot2)
