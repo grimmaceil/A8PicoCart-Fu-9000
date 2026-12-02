@@ -137,7 +137,8 @@ def banner_offset(rom):
 
 # the menu's fixed rows: row 0 is the logo's first line (nothing else is
 # there), row 22 the help line (inverse), row 23 the switch line
-TOP_LINE = '   _   ___ ___ _       ___          _   '
+# the logo's top line, with the version from the menu source's version.inc
+TOP_LINE = '   _   ___ ___ _       ___    ' + re.search(r'\.byte "(.{5})"', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'source', 'Atari Boot ROM', 'version.inc')).read()).group(1) + ' _   '
 SWITCH_LINE = ' Option=BASIC   P=PRINTER   R=REMEMBER  '
 HELP_LINE = 'Ret=Run < >=Drive B=Back X=Boot Esc=Find'
 SWITCH_ROW, HELP_ROW = 23, 22

@@ -47,6 +47,14 @@ the assembly, and after every merge (never merge `rom.h` by hand):
 The firmware embeds the build date, so two builds of the same commit on
 different days differ by one byte.
 
+**The version** is set in one place, `source/Atari Boot ROM/version.inc`
+(five characters, e.g. ` v0.2`). The menu shows it right-aligned in the
+logo's top line (columns 30-34, in the gap before the last stroke), and
+`build.sh` also writes the UF2 as `build/a8_pico_cart-v0.2.uf2`; a release
+in `firmware/` takes that name. It goes up by 0.1 with each push to GitHub,
+and a push happens only on the user's explicit OK after a test (or for docs
+only). v0.2 is the first.
+
 ## Tests
 
 Run all of these before a build goes on hardware. None of them can prove

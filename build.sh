@@ -18,4 +18,8 @@ grep -E "warning" "$BUILD.build.log" || true
 test -f "$BUILD/a8_pico_cart.uf2"
 mkdir -p "$HERE/build"
 cp "$BUILD/a8_pico_cart.uf2" "$BUILD/a8_pico_cart.elf" "$BUILD/a8_pico_cart.elf.map" "$HERE/build/"
+# the version (source/Atari Boot ROM/version.inc) in the flash file's name
+V=$(sed -n 's/^[[:space:]]*\.byte "[[:space:]]*\(v[^"]*\)".*/\1/p' "$HERE/source/Atari Boot ROM/version.inc")
+cp "$BUILD/a8_pico_cart.uf2" "$HERE/build/a8_pico_cart-$V.uf2"
+echo "build/a8_pico_cart-$V.uf2"
 arm-none-eabi-size "$BUILD/a8_pico_cart.elf"
