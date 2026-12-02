@@ -3,7 +3,8 @@
 // one entry per 512-byte file sector (every byte of a made-up image found
 // through it, the file's sectors scattered over a made-up flash, the hot
 // ones in RAM), which sectors are hot, the preflight's sums, the counters'
-// line. Changing a rule in the header makes this fail.
+// line; and biglog.h: the 400/800 engines' log, its times, tables, counters
+// and text. Changing a rule in the headers makes this fail.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -271,14 +272,106 @@ static void test_stats(void)
 	CHECK(bigcart_stats_text(&top, s, 40) == 0, "no room: nothing");
 }
 
-int main(void)
+// The 400/800 engines' log (biglog.h). A read as bc800.S notes it: SysTick's
+// low byte at t cycles after the fall's clear; into the ring and its class's
+// table, or from BIGLOG_TAIL before the bus cycle's end into the table alone
+static void log_read(biglog_t *log, uint32_t t, uint32_t q, uint32_t cls)
 {
+	uint32_t c = (log->rvr8 + 1u - t) & 255u;
+	if (c & 0x80) {
+		uint32_t at = (log->v.ring_at - (uint32_t)(uintptr_t)log->ring) / 4u;
+		log->ring[at] = c << 24 | q << 2 | cls;
+		log->v.ring_at = (uint32_t)(uintptr_t)log->ring + ((at + 1) % BIGLOG_RING) * 4u;
+	}
+	if (log->hist[cls][c >> 2])
+		log->hist[cls][c >> 2]--;
+}
+
+static void log_new(biglog_t *log, int car_type, uint32_t period)
+{
+	memset(log, 0, sizeof *log);
+	memset(log->hist, 0xFF, sizeof log->hist);
+	log->v.ring_at = (uint32_t)(uintptr_t)log->ring;
+	log->magic = BIGLOG_MAGIC;
+	log->car_type = (uint8_t)car_type;
+	log->rvr8 = (uint8_t)biglog_rvr8(period);
+	log->period = (uint16_t)period;
+	log->delay = 53; log->s_low = 37; log->s_min = 25; log->s_max = 44;
+	log->xip_min = 49; log->xip_max = 51;
+}
+
+static void test_log(int show)
+{
+	static biglog_t log;
+	static char text[BIGLOG_TEXT_MAX + 64];
+	bigcart_stats_t st = { 0 };
+	const uint32_t P = 139;
+	CHECK(sizeof(biglog_t) == 848 && offsetof(biglog_t, hist) == 256 && offsetof(biglog_t, v) == 800, "biglog_t's layout is bc800.S's (%u bytes)", (unsigned)sizeof(biglog_t));
+	CHECK(biglog_rvr8(139) == 229 && biglog_rvr8(141) == 231, "SysTick's reload byte: the tail starts BIGLOG_TAIL cycles before the cycle's length");
+	CHECK(biglog_rvr8(170) == 255 && biglog_rvr8(40) == 146, "... within a byte, whatever the cycle");
+	log_new(&log, 30, P);
+	// the tail is where the engine's bit test says: c < 128 from P - BIGLOG_TAIL on
+	for (uint32_t t = 1; t <= 230; t++) {
+		uint32_t c = (log.rvr8 + 1u - t) & 255u;
+		CHECK(biglog_t_of(&log, c) == t, "t %u back from its byte", (unsigned)t);
+		CHECK(!(c & 0x80) == (t >= P - BIGLOG_TAIL), "t %u: %s the tail", (unsigned)t, c & 0x80 ? "before" : "in");
+	}
+	CHECK(biglog_text(&log, "test", text) > 0 && !strstr(text, " flash\r\n") && !strstr(text, " RAM\r\n"), "an empty log: a text, no reads");
+	biglog_counters(&log, &st);
+	CHECK(st.magic == BIGCART_STATS_MAGIC && st.car_type == 30 && !st.missed && !st.late && !st.tight && !st.retry && !st.stale && !st.switches, "... and no counts");
+	// reads: hot ones from RAM early, flash ones later, a retried one, tight, late and missed ones
+	const bigcart_type_t *ty = bigcart_find(30);
+	uint32_t hot_q = 16 + 0x123, cold_q = 16 + 13 * 16384 + 0x2F00;	// bank 0 $8123 (RAM), bank 13 $AF00 (flash)
+	CHECK(bigcart_hot_slot(ty, 16, bigcart_hot_room(ty), hot_q / 512) >= 0 && bigcart_hot_slot(ty, 16, bigcart_hot_room(ty), cold_q / 512) < 0, "the test's two bytes: one kept in RAM, one not");
+	for (int i = 0; i < 1000; i++) log_read(&log, 45 - BIGLOG_FALL, hot_q, BIGLOG_NEXT);
+	for (int i = 0; i < 70000; i++) log_read(&log, 96 - BIGLOG_FALL, cold_q, BIGLOG_NEXT);	// (a bin stops at 65535)
+	for (int i = 0; i < 7; i++) log_read(&log, 60 - BIGLOG_FALL, hot_q + 1, BIGLOG_IDLE);
+	for (int i = 0; i < 5; i++) log_read(&log, 99 - BIGLOG_FALL, cold_q + 2, BIGLOG_RETRY);
+	for (int i = 0; i < 2; i++) log_read(&log, P - BIGLOG_TAIL, cold_q + 3, BIGLOG_RETRY2);	// the tail's first cycle: not tight yet
+	for (int i = 0; i < 4; i++) log_read(&log, P - 20 - BIGLOG_FALL, cold_q + 4, BIGLOG_NEXT);		// tight
+	for (int i = 0; i < 3; i++) log_read(&log, P - 5 - BIGLOG_FALL, cold_q + 5, BIGLOG_NEXT);		// late
+	log_read(&log, P + 30 - BIGLOG_FALL, cold_q + 6, BIGLOG_IDLE);									// missed
+	log_read(&log, 50 - BIGLOG_FALL, hot_q + 7, BIGLOG_NEXT);										// the last read in the ring
+	log.v.stale = 2; log.v.switches = 5021;
+	biglog_counters(&log, &st);
+	CHECK(st.missed == 1 && st.late == 3 && st.tight == 4 && st.retry == 7 && st.stale == 2 && st.switches == 5021,
+		"the counters from the tables: m%u l%u t%u r%u s%u b%u", (unsigned)st.missed, (unsigned)st.late, (unsigned)st.tight, (unsigned)st.retry, (unsigned)st.stale, (unsigned)st.switches);
+	size_t len = biglog_text(&log, "test", text);
+	if (show) { fwrite(text, 1, len, stdout); return; }
+	CHECK(len > 0 && len < BIGLOG_TEXT_MAX && len == strlen(text), "the text: %u bytes", (unsigned)len);
+	CHECK(strstr(text, "CAR type 30, 256K, banks of 16K") && strstr(text, "pin S low 37 (25-44), cycle 139, sample point 53") && strstr(text, "one byte's load 49-51 cycles"), "its head: the cart, the machine, the flash");
+	CHECK(strstr(text, "counters: Big30 m1 s2 l3 t4 r7 b5021\r\n") != NULL, "the counters' line, as the menu's row has it");
+	CHECK(strstr(text, " 42- 45     1000        0        0        0\r\n") != NULL, "a bin of the table: 1000 reads at 45");
+	CHECK(strstr(text, " 94- 97    65535        0        0        0\r\n") && strstr(text, " 98-101        0        5        0        0\r\n"), "a full bin stops at 65535; the retried reads in the next");
+	CHECK(strstr(text, "        4        0        0        0  tight\r\n") && strstr(text, "        3        0        0        0  late\r\n") && strstr(text, "        0        0        0        1  missed\r\n"), "tight, late and missed bins are marked");
+	// the ring: 64 entries, the newest last; tail reads aren't in it
+	const char *last = strstr(text, "     50 next  ");
+	CHECK(last && strstr(last, "    0 $812A RAM\r\n") == last + 14 && last[14 + 17] == 0, "the last line is the last read: bank 0 $812A from RAM");
+	CHECK(strstr(text, "   13 $AF02 flash\r\n") && strstr(text, "retry    13 $AF02"), "a retried flash read of bank 13 in the ring");
+	CHECK(!strstr(text, "$AF03") && !strstr(text, "$AF04") && !strstr(text, "$AF05") && !strstr(text, "$AF06"), "the tail's reads are in the table only");
+	int lines = 0;
+	for (const char *p = strstr(text, " cycles class"); p && (p = strstr(p + 1, "\r\n")) != NULL; ) lines++;
+	CHECK(lines == 1 + BIGLOG_RING, "the ring's lines: the last 64 reads (%d)", lines - 1);
+	// no log, or a type that isn't one: nothing
+	log.magic = 0;
+	CHECK(biglog_text(&log, "test", text) == 0, "no text without the magic");
+	log.magic = BIGLOG_MAGIC; log.car_type = 1;
+	CHECK(biglog_text(&log, "test", text) == 0, "... or for a type that isn't a big cart's");
+	// a ring pointer that isn't in the ring (RAM that isn't whole): still a text
+	log.car_type = 30; log.v.ring_at = 12345;
+	CHECK(biglog_text(&log, "test", text) > 0, "a bad ring pointer: the text all the same");
+}
+
+int main(int argc, char **argv)
+{
+	if (argc > 1 && strcmp(argv[1], "--log") == 0) { test_log(1); return 0; }	// an example of the log's text
 	test_types();
 	test_banks();
 	test_hot();
 	test_table();
 	test_sums();
 	test_stats();
+	test_log(0);
 	if (fails) { printf("test_bigcart: %d of %d checks FAILED\n", fails, checks); return 1; }
 	printf("test_bigcart: PASS (%d checks)\n", checks);
 	return 0;

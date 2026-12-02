@@ -40,7 +40,7 @@
  * Usage: node bus_sim.mjs <firmware.uf2> <xl|ras> [expect-pass|expect-fail] [map file]
  * The bootrom comes from rp2040js's demo/bootrom.ts (see README.md).
  */
-import { readFileSync } from 'fs';
+import { readFileSync, writeFileSync } from 'fs';
 import { Simulator, ConsoleLogger, LogLevel } from 'rp2040js';
 
 const [, , uf2Path, mode = 'ras', expectation = 'expect-pass', mapPath, ...opts] = process.argv;
@@ -1203,10 +1203,18 @@ if (rOpt && !engine) {
              fast divider): OPEN_ITEM answers 4 with BIGCART_MSG_CHECK.
    slot      (a 400/800 bus with rightslot, a cartridge in the 800's right
              slot): 4 with BIGCART_MSG_SLOT, the SSI untouched.
-   On a 400/800 bus (ras) the same run, on the 400/800 engines
-   (bc_run_s5_ras, bc_run_16k_ras); delay=N: the sample point a real
+   On a 400/800 bus (ras) the same run, on the 400/800 engines (bc800.S:
+   bc_run_s5_ras, bc_run_16k_ras); delay=N: the sample point a real
    machine's bus timing scan chose, set before ACTIVATE (the user's 800:
-   td=148 delay=53).
+   td=148 delay=53). What differs there: the engines answer S4/S5 low as a
+   ROM does, a write too; a byte whose address left the cart during its
+   load is on the bus for 8 cycles before it is let go (checked after the
+   fall only), and counted; the address that changes in a read changes
+   before the second sample (a retry); the counters come from the engine's
+   log (biglog.h), as the menu's will; and from its first instruction on
+   the engine must run alone: PC in its code, interrupts off, every read
+   from GPIO_IN, SysTick, RAM or the flash window, every write to GPIO_OUT,
+   GPIO_OE_SET/CLR, SysTick, RD4's and RD5's pad control or its own log.
  bcwant=NAME asks for another of these than the run would bring (a control).
  Whenever the cart isn't started the menu must go on, the SSI as before.
  The file's flash sectors are scattered first (the map rewritten), so the
@@ -1336,8 +1344,26 @@ if (bigOpt && !engine) {
 		} else if (big.active) big.slowDuring++;
 		return v >>> 0;
 	};
-	mcu.readUint8 = (address) => ((address >>> 24) === 0x13 ? xip(address, 1) : read8(address));
-	mcu.readUint32 = (address) => ((address >>> 24) === 0x13 ? xip(address, 4) : read32(address));
+	// A 400/800 engine (bc800.S), once the core is in it: it may read GPIO_IN, SysTick, RAM and the
+	// uncached XIP window, and write GPIO_OUT, GPIO_OE_SET and _CLR, SysTick's value, RD4's and RD5's
+	// pad control and its own log; its PC stays in its code, interrupts stay off (the loop checks)
+	const guard = { on: false, lo: 0, hi: 0, log: 0, bad: 0, reads: 0, writes: 0 };
+	big.guard = guard;
+	const guardFail = (what, address) => { if (!guard.bad++) fail(`the engine ${what} 0x${(address >>> 0).toString(16)} (PC 0x${mcu.core.PC.toString(16)})`); };
+	const okRead = (a) => a === 0xd0000004 || a === 0xe000e018 || (a >>> 24) === 0x13 || (a >= 0x20000000 && a < 0x20042000);
+	const okWrite = (a) => a === 0xd0000010 || a === 0xd0000024 || a === 0xd0000028 || a === 0xe000e018 || a === 0x400140d4 || a === 0x400140dc || (a >= guard.log && a < guard.log + 848);
+	const read16 = mcu.readUint16.bind(mcu), write8 = mcu.writeUint8.bind(mcu), write16 = mcu.writeUint16.bind(mcu), write32 = mcu.writeUint32.bind(mcu);
+	mcu.readUint8 = (address) => { address >>>= 0; if (guard.on) { guard.reads++; if (!okRead(address)) guardFail('reads', address); } return (address >>> 24) === 0x13 ? xip(address, 1) : read8(address); };
+	mcu.readUint16 = (address) => { address >>>= 0; if (guard.on && !okRead(address)) guardFail('reads', address); return read16(address); };
+	mcu.readUint32 = (address) => { address >>>= 0; if (guard.on) { guard.reads++; if (!okRead(address)) guardFail('reads', address); } return (address >>> 24) === 0x13 ? xip(address, 4) : read32(address); };
+	mcu.writeUint8 = (address, value) => { address >>>= 0; if (guard.on) guardFail('writes a byte to', address); write8(address, value); };
+	mcu.writeUint16 = (address, value) => { address >>>= 0; if (guard.on) { guard.writes++; if (!okWrite(address)) guardFail('writes to', address); } write16(address, value); };
+	mcu.writeUint32 = (address, value) => { address >>>= 0; if (guard.on) { guard.writes++; if (!okWrite(address)) guardFail('writes to', address); } write32(address, value); };
+	if (mode !== 'xl' && hasSym(BT.fn) && hasSym('biglog')) {
+		const m = readFileSync(mapPath, 'utf8').match(new RegExp(`\\.ram_deferred\\.${BT.fn}\\s+0x([0-9a-f]+)\\s+0x([0-9a-f]+)`));
+		if (!m) throw new Error(`${BT.fn}'s section not in ${mapPath}`);
+		guard.lo = parseInt(m[1], 16); guard.hi = guard.lo + parseInt(m[2], 16); guard.log = symbolAt('biglog');
+	}
 
 	// ---- the script ----
 	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
@@ -1364,8 +1390,11 @@ if (bigOpt && !engine) {
 		if (ssi.baudr !== big.normal.baudr || ssi.dly !== big.normal.dly || ssi.ssienr !== 1 || ssi.ctrlr0 !== big.normal.ctrlr0 || ssi.spi !== big.normal.spi)
 			return `after OPEN_ITEM the SSI isn't as before: divider ${ssi.baudr}, RX delay ${ssi.dly}`;
 		if (want === 'slot') return big.fast || big.writes ? `a right slot cartridge: ${big.fast} fast flash reads, ${big.writes} SSI writes, want none` : null;
-		const passes = big.fast / flashBytes;
-		if (want === 'check' ? !(passes >= 1 && passes <= PASSES && Number.isInteger(passes)) : passes !== PASSES) return `the preflight read ${big.fast} bytes from flash at divider ${BIG_DIV}, want ${PASSES} passes of ${flashBytes} (the image's bytes that aren't kept in RAM)`;
+		let flashSectors = 0;
+		for (let q = 0; q < nSect; q++) if (!isHot(q)) flashSectors++;
+		const timed = mode !== 'xl' && want === 'run' && flashSectors ? 512 : 0;	// (a 400/800: one byte's load, timed over a sector for the log)
+		const passes = (big.fast - timed) / flashBytes;
+		if (want === 'check' ? !(passes >= 1 && passes <= PASSES && Number.isInteger(passes)) : passes !== PASSES) return `the preflight read ${big.fast} bytes from flash at divider ${BIG_DIV}, want ${PASSES} passes of ${flashBytes} (the image's bytes that aren't kept in RAM)${timed ? ` and ${timed} timed` : ''}`;
 		if (want === 'check' && !big.bad) return 'bcbad: no read was spoiled';
 		return null;
 	});
@@ -1386,7 +1415,24 @@ if (bigOpt && !engine) {
 		act(() => (ssi.baudr === big.normal.baudr && !big.flashCode ? null : `the menu at divider ${ssi.baudr}`));
 	} else {
 		const fam = BT.fam, hotOnly = opts.includes('bchot');
-		const stats = () => { const at = symbolAt('bigcart_stats') - 0x20000000; return Array.from({ length: 8 }, (_, i) => mcu.sramView.getUint32(at + 4 * i, true)); };
+		const xlStats = () => { const at = symbolAt('bigcart_stats') - 0x20000000; return Array.from({ length: 8 }, (_, i) => mcu.sramView.getUint32(at + 4 * i, true)); };
+		// a 400/800: the engine keeps a log (biglog_t: the ring 0, the tables 256, its variables 800: stale +4,
+		// switches +8; magic 828, rvr8 833, the bus cycle 836), and the menu's counters are made from it at the
+		// next start (biglog_counters): the same sums here
+		const rasStats = () => {
+			const st = xlStats(), at = symbolAt('biglog') - 0x20000000, u32 = (o) => mcu.sramView.getUint32(at + o, true);
+			if (u32(828) !== 0x32474c42) return [0, 0, 0, 0, 0, 0, 0, 0];
+			const rvr8 = mcu.sram[at + 833], period = mcu.sramView.getUint16(at + 836, true);
+			let missed = 0, late = 0, tight = 0, retry = 0;
+			for (let row = 0; row < 4; row++) for (let bin = 0; bin < 64; bin++) {
+				const n = 0xffff - mcu.sramView.getUint16(at + 256 + 2 * (64 * row + bin), true);
+				const from = ((rvr8 + 1 - 4 * bin) & 255) + 3;	// (BIGLOG_FALL)
+				if (from >= period) missed += n; else if (from + 5 >= period) late += n; else if (from + 23 >= period) tight += n;
+				if (row === 1 || row === 2) retry += n;
+			}
+			return [st[0], st[1], u32(804), retry, late, tight, u32(808), missed];
+		};
+		const stats = mode === 'xl' ? xlStats : rasStats;
 		big.statsText = () => { const v = stats(); return v[0] === 0x42435331 ? `missed ${v[7]} stale ${v[2]} late ${v[4]} tight ${v[5]} retry ${v[3]} switches ${v[6]}` : 'none'; };
 		if (acct) big.acct = () => { const v = stats(); return (acct.endsWith('nomiss') ? 0 : v[7]) + v[2] - stale + v[4] + v[5]; };
 		let bank = BT.start, on = true, switches = 0, stale = 0;
@@ -1439,8 +1485,9 @@ if (bigOpt && !engine) {
 			// back to back, over a file sector's end (16 bytes of header: at $x1F0)
 			for (let o = 0x01e6; o < 0x01fa; o++) s5(o);
 			if (fam === 's4s5') { for (let o = 0x1ffc; o < 0x2000; o++) s4(o); for (let o = 0; o < 4; o++) s5(o); }
-			// a write to the cart's addresses: never driven
-			add({ addr: 0xa000 | (rnd() & 0x1fff), region: 's5', rw: 0, data: rnd() & 0xff, quiet: true });
+			// a write to the cart's addresses: never driven (XL/XE). The 400/800 engines don't look at R/W:
+			// S4/S5 low is answered as a ROM answers it (as every other cart loop here does)
+			add({ addr: 0xa000 | (rnd() & 0x1fff), region: 's5', rw: 0, data: rnd() & 0xff, quiet: mode === 'xl', cartread: mode !== 'xl' });
 			s5(rnd() & 0x1fff);
 			// a switch to the same bank again, and one at once to another
 			sw(b); sw(tour[0]); sw(b); any(0x0000); any(0x1fff);
@@ -1458,14 +1505,14 @@ if (bigOpt && !engine) {
 		// read may start too late for the change to come while it is driven)
 		for (let i = 0; i < 6 && opts.includes('s5clean'); i++) {
 			const o1 = rnd() & 0x1fff, o2 = rnd() & 0x1fff;
-			add({ addr: 0xa000 | o2, region: 's5', rw: 1, pre: { addr: 0xa000 | o1, region: 's5', until: 270 }, expect: img((fam === 's4s5' ? 8192 : 0) + o2), what: `bank ${bank} read $${h4(0xa000 | o2)} after $${h4(0xa000 | o1)} in the same cycle` });
+			add({ addr: 0xa000 | o2, region: 's5', rw: 1, pre: { addr: 0xa000 | o1, region: 's5', until: mode === 'xl' ? 270 : T_ADS + 40 }, expect: img((fam === 's4s5' ? 8192 : 0) + o2), what: `bank ${bank} read $${h4(0xa000 | o2)} after $${h4(0xa000 | o1)} in the same cycle` });
 			ram(0);
 		}
 		if (!hotOnly) {
 			// stale: the address leaves the cartridge while a flash byte is being read
 			sw(cold[0]);
 			for (let i = 0; i < 5; i++) {
-				add({ addr: 0x0600 + i, region: 'ram', rw: 1, quiet: true, pre: { addr: 0xa000 | (rnd() & 0x1fff), region: 's5', until: T_ADS + 130 } });
+				add({ addr: 0x0600 + i, region: 'ram', rw: 1, quiet: true, staleOk: mode !== 'xl', pre: { addr: 0xa000 | (rnd() & 0x1fff), region: 's5', until: T_ADS + 130 } });
 				stale++;
 				ram(0); ram(1);
 				s5(rnd() & 0x1fff);
@@ -1486,6 +1533,83 @@ if (bigOpt && !engine) {
 		});
 	}
 }
+
+/*
+ biglogout=FILE (with bigcart= on a 400/800 bus) - when the run ends, the
+ engine's log (biglog_t, 848 bytes of RAM) goes to FILE.
+ biglogin=FILE (a 400/800 bus, the default reset=run: the cart's button;
+ fs=flashfs-big.img) - that log is in RAM as the engine left it when the
+ firmware starts: it writes it to the drive in main(), before it looks for
+ the Atari. The menu's first READ_CUR_DIR must come back as an error
+ whose text names the file (BIGLOG_DIR's BIG0001.TXT), the next one must
+ list the directory with a folder more, the counters the menu's row shows
+ (bigcart_stats) must be the log's, and the file's text must be in flash:
+ it is printed. rp2040js can't write flash: the SDK's flash_range_erase and
+ flash_range_program are done here (flash writes are checked on hardware).
+ After a power-on (reset=por) the log must be forgotten: no error, no file.
+*/
+const bigLogIn = (opts.find((x) => x.startsWith('biglogin=')) || '').slice(9);
+const bigLogOut = (opts.find((x) => x.startsWith('biglogout=')) || '').slice(10);
+let flashHooks = null;
+if (bigLogIn && !engine) {
+	const bytes = readFileSync(bigLogIn);
+	if (bytes.length !== 848) throw new Error(`${bigLogIn} isn't a biglog_t`);
+	const at = symbolAt('biglog') - 0x20000000, st = symbolAt('bigcart_stats') - 0x20000000;
+	mcu.sram.set(bytes, at);
+	const type = bytes[832];
+	[0x42435331, type, 0, 0, 0, 0, 0, 0].forEach((v, i) => mcu.sramView.setUint32(st + 4 * i, v, true));	// (as bigcart_run leaves bigcart_stats)
+	// the counters as biglog_counters makes them
+	const u32 = (o) => bytes.readUInt32LE(o), rvr8 = bytes[833], period = bytes.readUInt16LE(836);
+	const want = { missed: 0, late: 0, tight: 0, retry: 0, stale: u32(804), switches: u32(808) };
+	for (let row = 0; row < 4; row++) for (let bin = 0; bin < 64; bin++) {
+		const n = 0xffff - bytes.readUInt16LE(256 + 2 * (64 * row + bin));
+		const from = ((rvr8 + 1 - 4 * bin) & 255) + 3;	// (BIGLOG_FALL)
+		if (from >= period) want.missed += n; else if (from + 5 >= period) want.late += n; else if (from + 23 >= period) want.tight += n;
+		if (row === 1 || row === 2) want.retry += n;
+	}
+	flashHooks = { erase: symbolAt('flash_range_erase') & ~1, program: symbolAt('flash_range_program') & ~1, fwrite: symbolAt('f_write') & ~1, erased: 0, programmed: 0 };
+	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
+	const text = (a, str, what) => [...str].forEach((ch, i) => rd(a + i, ch.charCodeAt(0), `${what}[${i}]`));
+	const act = (fn) => add({ addr: 0x0600, region: 'ram', rw: 1, action: fn });
+	const por = resetOpt === 'por';
+	const find = (str) => { const b = Buffer.from(mcu.flash.buffer, mcu.flash.byteOffset, mcu.flash.length); return b.indexOf(str, 1024 * 1024, 'latin1'); };
+	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+	act(() => {
+		const v = Array.from({ length: 8 }, (_, i) => mcu.sramView.getUint32(st + 4 * i, true));
+		if (por) return mcu.sramView.getUint32(at + 828, true) === 0 ? null : 'a power-on: the log is still in RAM';
+		const got = { missed: v[7], late: v[4], tight: v[5], retry: v[3], stale: v[2], switches: v[6] };
+		return JSON.stringify(got) === JSON.stringify(want) && v[0] === 0x42435331 && v[1] === type ? null : `the menu's counters ${JSON.stringify(got)}, want the log's ${JSON.stringify(want)}`;
+	});
+	command(0x01, 400000);
+	if (por) {
+		rd(0x01, 0, 'READ_CUR_DIR after a power-on: no notice');
+		rd(0x02, 7, 'READ_CUR_DIR entries');
+		act(() => (find('A8PicoCart Fu 9000 big cart log') < 0 && !flashHooks.programmed ? null : 'a power-on: a log was written'));
+	} else {
+		rd(0x01, 1, 'the first READ_CUR_DIR: the notice, as an error');
+		text(0x02, 'Big cart log: LOGS/BIG0001.TXT\0', 'the notice');
+		command(0x01, 400000);
+		rd(0x01, 0, 'READ_CUR_DIR again: the directory');
+		rd(0x02, 8, 'READ_CUR_DIR entries: the seven files and /LOGS');
+		act(() => {
+			const from = find('A8PicoCart Fu 9000 big cart log');
+			if (from < 0) return 'the log\'s text isn\'t in flash';
+			const b = Buffer.from(mcu.flash.buffer, mcu.flash.byteOffset, mcu.flash.length);
+			// (the file's 512-byte sectors may lie anywhere in flash: its first one must be the start of the
+			// text the firmware handed to f_write, which the main loop kept)
+			const first = b.subarray(from, from + 512).toString('latin1');
+			const whole = bigLogText || '';
+			if (whole.slice(0, 512) !== first) return 'the log in flash is not the text the firmware made';
+			if (!/counters: Big[0-9][0-9] m[0-9]+ s[0-9]+ l[0-9]+ t[0-9]+ r[0-9]+ b[0-9]+/.test(first)) return 'the first sector of the log has no counters line';
+			if (mcu.sramView.getUint32(at + 828, true) !== 0) return 'the log is still in RAM after the menu was told';
+			return null;
+		});
+		// a third READ_CUR_DIR: nothing more to say
+		command(0x01, 400000);
+		rd(0x01, 0, 'READ_CUR_DIR a third time: no notice');
+	}
+}
+let bigLogText = null;
 
 /*
  tapetest - with fs=flashfs-f.img (run_tests.sh: ALPHA.CAR, PROT.ATX,
@@ -2237,6 +2361,27 @@ while (sim.clock.nanos < maxNanos) {
 		mcu.core.registers[0] = 1;
 		mcu.core.PC = mcu.core.LR & ~1;
 	}
+	if (flashHooks) {
+		const pc = mcu.core.PC & ~1, r = mcu.core.registers;
+		if (pc === flashHooks.erase) {
+			mcu.flash.fill(0xff, r[0], r[0] + r[1]);
+			flashHooks.erased += r[1];
+			mcu.core.PC = mcu.core.LR & ~1;
+		} else if (pc === flashHooks.fwrite) {
+			// (the log's text, as the firmware writes it: f_write(file, text, length, written))
+			const from = r[1] - 0x20000000;
+			if (from >= 0 && from + r[2] <= mcu.sram.length) {
+				const text = Buffer.from(mcu.sram.buffer, mcu.sram.byteOffset + from, r[2]).toString('latin1');
+				if (text.startsWith('A8PicoCart Fu 9000 big cart log')) bigLogText = text;
+			}
+		} else if (pc === flashHooks.program) {
+			const from = r[1] - 0x20000000;
+			if (from < 0 || from + r[2] > mcu.sram.length) fail(`flash programmed from 0x${r[1].toString(16)}: not RAM`);
+			else for (let i = 0; i < r[2]; i++) mcu.flash[r[0] + i] &= mcu.sram[from + i];
+			flashHooks.programmed += r[2];
+			mcu.core.PC = mcu.core.LR & ~1;
+		}
+	}
 	const t = sim.clock.nanos;
 	applyInputs(busInputs(t));
 	const rd5High = mcu.gpio[RD5].outputEnable && mcu.gpio[RD5].outputValue;
@@ -2362,7 +2507,9 @@ while (sim.clock.nanos < maxNanos) {
 			} else if (!(d.oe === 0xff && d.val === c.poll)) { results.pollBad++; fail(`cycle ${k - kStart} poll $d500 after ready: oe ${d.oe.toString(2)} val $${d.val.toString(16)}`); }
 		// (stage 0 is before the 400/800 loops drive a read: a cycle a RAM card
 		// answers, bus:, is checked at all three points)
-		} else if (c.expect === undefined && c.poll === undefined && !c.cartread && (stage === 0 || c.quiet || c.bus !== undefined || c.nodrive) && d.oe !== 0) {
+		// (staleOk: the 400/800 big-cart engines drive a byte whose address left the cart during its load for 8
+		// cycles before they let it go, and keep the byte before it until then: checked after the fall only)
+		} else if (c.expect === undefined && c.poll === undefined && !c.cartread && (stage === 0 || c.quiet || c.bus !== undefined || c.nodrive) && !(c.staleOk && stage < 2) && d.oe !== 0) {
 			results.contention++;
 			fail(`cycle ${k - kStart} ${c.rw ? 'read' : 'write'} $${c.addr.toString(16)} (${c.region}): cart drives the bus (oe ${d.oe.toString(2)})`);
 		}
@@ -2372,6 +2519,12 @@ while (sim.clock.nanos < maxNanos) {
 	if (mcu.core.waiting) sim.clock.tick(Math.max(1, Math.min(sim.clock.nanosToNextAlarm, 10)));
 	else {
 		if (big && big.normal && big.ssi.baudr !== big.normal.baudr && big.ssi.baudr && (mcu.core.PC >>> 24) === 0x10) { big.flashCode++; if (big.flashCode === 1) fail(`flash code runs (PC 0x${mcu.core.PC.toString(16)}) with the flash clock divider ${big.ssi.baudr}`); }
+		if (big && big.guard && big.guard.hi) {
+			const g = big.guard, pc = mcu.core.PC;
+			if (!g.on && big.active && pc >= g.lo && pc < g.hi) g.on = true;
+			else if (g.on && !(pc >= g.lo && pc < g.hi)) { if (!g.bad++) fail(`the engine left its code: PC 0x${pc.toString(16)}`); }
+			if (g.on && !mcu.core.PM && !g.bad++) fail(`interrupts on in the engine (PC 0x${pc.toString(16)})`);
+		}
 		const n = mcu.core.executeInstruction() + bigExtra;
 		bigExtra = 0; bigCyc += n;
 		sim.clock.tick(n * 1e9 / mcu.clkSys);
@@ -2409,6 +2562,10 @@ console.log(`  bus driven during other cycles: ${results.contention}`);
 if (actions) console.log(`  firmware state checks: ${actionsRun - results.actionsBad}/${actions} passed`);
 if (sioFifoReads) console.log(`  after ACTIVATE: ${sioFifoReads} reads of the SIO FIFO (multicore_launch_core1; no core 1 in rp2040js)`);
 if (big) console.log(`  big cart (CAR ${big.type}, ${big.want}): ${big.fast} flash reads at divider ${BIG_DIV}, ${big.slowDuring} at another divider after ACTIVATE; SSI now divider ${big.ssi.baudr}, RX delay ${big.ssi.dly}; counters ${big.statsText()}`);
+if (bigLogOut && mapPath) { const at = symbolAt('biglog') - 0x20000000; writeFileSync(bigLogOut, mcu.sram.slice(at, at + 848)); console.log(`  the engine's log: ${bigLogOut}`); }
+if (flashHooks) console.log(`  flash written here for the firmware: ${flashHooks.erased} bytes erased, ${flashHooks.programmed} programmed`);
+if (bigLogText) console.log('  ---- the log file ----\n' + bigLogText.replace(/\r/g, '') + '\n  ----');
+if (big && big.guard && big.guard.hi) console.log(`  the 400/800 engine ${big.guard.on ? `ran alone: ${big.guard.reads} reads and ${big.guard.writes} writes, ${big.guard.bad} outside GPIO, SysTick, RAM, the flash window and its log` : 'never ran'}`);
 if (rOpt) console.log(`  Remember test "${rOpt.slice(6)}": ${rWrites.length} flash write(s)${rWrites.length ? ' to sectors ' + rWrites.map((w) => w[0]).join(' ') : ''}${rStrikes.length ? `, records struck out in sectors ${rStrikes.join(' ')}` : ''}`);
 if (rOpt && failures.length && menuFlag !== null) console.log(`  $D501 = ${mcu.sram[menuFlag + 1]}, $D502: "${[...mcu.sram.subarray(menuFlag + 2, menuFlag + 34)].map((c) => (c >= 32 && c < 127 ? String.fromCharCode(c) : '.')).join('')}"`);
 if (!engine) console.log(`  $D5DF command -> $D500 = $11 handshake: ${results.pollAnswered ? `answered after ${results.pollCycles} polls` : 'NO ANSWER'}${results.pollBad ? `, ${results.pollBad} bad polls` : ''}`);

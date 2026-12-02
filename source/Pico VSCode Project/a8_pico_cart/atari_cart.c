@@ -494,7 +494,7 @@ int search_directory(char *path, char *search) {
 	return 0;
 }
 
-int read_directory(char *path) {
+static int __attribute__((noinline)) read_directory_now(char *path) {
 	int ret = 0;
 	num_dir_entries = 0;
 	DIR_ENTRY *dst = (DIR_ENTRY *)&cart_ram[0];
@@ -539,6 +539,16 @@ int read_directory(char *path) {
 	else
 		strcpy(errorBuf, "Can't read flash memory");
 	return ret;
+}
+
+// The menu's directory. First, after a big cart on a 400/800 and the cart's
+// button: that run's log went to /LOGS on the drive when the Pico started
+// (bigcart_start), and the menu gets the file's name as an error: it shows
+// it in its message box, waits for a key and asks again.
+int __attribute__((noinline)) read_directory(char *path) {
+	if (biglog_notice(errorBuf))
+		return 0;
+	return read_directory_now(path);
 }
 
 // The whole long name of a directory entry, for the menu's window: out gets

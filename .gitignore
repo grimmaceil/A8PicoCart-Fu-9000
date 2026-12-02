@@ -15,6 +15,7 @@
 /tests/sim/flashfs-t.img
 /tests/sim/reader-page.bin
 /tests/sim/flashfs-f.img
+/tests/sim/biglog-30.bin
 
 # python (tests/altirra, tests/critical_path.py)
 __pycache__/

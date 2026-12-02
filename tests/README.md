@@ -220,7 +220,7 @@ rules makes the test fail (checked by changing the header: the rating's
 order, the same-delay margin, the stress read, the latest sample point,
 the steps above left out of the delay's choice, the lower of two).
 
-**(Branch `bigcart1`.)** And of `bigcart.h` (`test_bigcart.c`): carts over 128K, phase 1
+**(Branch `bigcart1`.)** And of `bigcart.h` and `biglog.h` (`test_bigcart.c`; `--log` prints an example of a 400/800 engine's log file): carts over 128K, phase 1
 (the design: `docs/superpowers/specs/2026-11-29-bigcart1-design.md`, on branch `bigcart1`).
 The cart types (CAR 42: Atarimax 1 MB old, starts in bank $7F; 75: new,
 bank 0; 30, 31, 32, 64: MegaCart 256K, 512K, 1 MB, 2 MB; 61: MegaMax 2 MB,
@@ -587,11 +587,31 @@ writes, and answers the menu's `$D5DF` command handshake.
   - `bcbad`: OPEN_ITEM answers 4 with `Big cart: flash check failed`, the
     menu answers again at its own divider; the control, the same flash
     with the cart expected to start (`bcwant=run`), must fail;
-  - a 400/800 bus (branch `bigcart-800`): the same run on `bc_run_s5_ras`
-    and `bc_run_16k_ras` at the user's 800's timing (`td=148 delay=53`,
-    `s5clean settle=20`): types 42, 30, 61, 64 at 100 ns, 42 and 30 at
-    140 ns, the control at 180 ns; with `rightslot` 4 with `Big carts:
-    right slot empty` and no SSI access.
+  - a 400/800 bus (branch `bigcart-800b`: the engines of `bc800.S`): the
+    same run on `bc_run_s5_ras` and `bc_run_16k_ras` at the user's 800's
+    timing (`td=148 delay=53`, `s5clean settle=20`): types 42, 30, 61, 64
+    at 100 ns, 42 and 30 at 140 ns, the control at 220 ns; at 200 ns
+    (`bcacct`) the counters must account for every read that came late;
+    with `rightslot` 4 with `Big carts: right slot empty` and no SSI
+    access. These engines answer S4/S5 low as a ROM does (a write too),
+    drive a byte whose address left the cart during its load for 8 cycles
+    before they let it go (the stale cycles are checked after the fall
+    only), and keep their counters in a log (`biglog.h`): the script
+    takes them from there, as the menu will. From the engine's first
+    instruction on the simulation checks that it **runs alone**: its PC
+    stays in its code, interrupts stay off, every read is GPIO_IN,
+    SysTick, RAM or the uncached XIP window and every write GPIO_OUT,
+    GPIO_OE_SET/CLR, SysTick's value, RD4's and RD5's pad control or the
+    log (the report's "the 400/800 engine ran alone" line);
+  - the log's way to the drive: `biglogout=FILE` keeps a run's log (848
+    bytes of RAM), `biglogin=FILE` puts it in RAM before the firmware
+    starts after the cart's button: `main()` must write
+    `/LOGS/BIG0001.TXT` (the SDK's flash erase and program are done by the
+    simulation), the counters must be the log's, the menu's first
+    READ_CUR_DIR must come back as the error `Big cart log:
+    LOGS/BIG0001.TXT`, the next must list the directory with the new
+    folder, and the text is printed; after a power-on (`reset=por`) the
+    log must be forgotten and nothing written.
 
   The types on `bc_run_16k` (31, 32, 64 by the byte written, with 5, 6 and
   7 bank bits and the unused bits of the byte set at random; 61 by the
@@ -664,7 +684,7 @@ machine's scan chose it), `lead` (an engine run: per kind of read, and the
 cycle before it, how early its byte was on the bus; relative, as
 rp2040js isn't cycle-exact) and `nobasic`; `fs=`, `dirtest=`, `engine=NAME[:arg]` and `fn=`; and for
 big carts (branch `bigcart1`) `bigcart=`, `bcbad`, `bchot`, `bcwant=`, `bcacct`, `bcreuse`, `bigstats`, `s5clean` and
-`settle=`, to probe margins and reproduce problems.
+`settle=` (and `biglogout=`, `biglogin=`: a 400/800 engine's log), to probe margins and reproduce problems.
 
 What the simulation can't do: rp2040js isn't cycle-exact and models no
 analogue effects or flash timing; it can't emulate flash writes (only
@@ -763,7 +783,20 @@ but the uncached window's base: `bc_ssi`, `bc_leave` and `bc_preflight` for
 the check before a big cart starts, `bc_enter` and the engines `bc_run_s5`,
 `bc_run_s4s5` and `bc_run_16k` (assembly: their local labels aren't
 symbols, so each is one body in the disassembly) while it runs. The
-control: `bigcart_load`, flash code, must fail the same check. (Until the
+control: `bigcart_load`, flash code, must fail the same check.
+
+**The 400/800 engines** (`bc800.S`: `bc_run_s5_ras`, `bc_run_16k_ras`)
+are held to more, since nothing may run or touch the flash beside them
+from a cart's start to the cart's button: no call or return of any kind,
+no stack, every branch inside the function; every load one of GPIO_IN,
+the table, the byte itself (a hot sector or the uncached XIP window),
+SysTick's value, the log's variables, a table bin or a literal; every
+store one of GPIO_OUT, GPIO_OE_SET, GPIO_OE_CLR, SysTick's value, RD4's
+and RD5's pad control, the log's variables, the ring's slot or a table
+bin; the literals the two masks and SysTick's and the pad control's
+addresses, nothing else. Their control: the XL/XE engine `bc_run_16k`,
+which counts through a literal's pointer, must fail it. (The bus
+simulation checks the same while the engine runs: above.) (Until the
 merge of `bank3` and `bigcart1` the flash read measurement's 14 `fm_*`
 functions were checked too, with `fm_sweep_line` as the control: removed
 then, for RAM.)

@@ -230,6 +230,8 @@ static inline size_t bigcart_stats_text(const bigcart_stats_t *st, char *out, si
 	return n;
 }
 
+#include "biglog.h"	// the 400/800 engines' log
+
 // ---- the Pico side (bigcart.c) ----
 #define BIGCART_FLASH_DIV	2	// the flash clock divider while a big cart runs: clk_sys 250 MHz / 2 = 125 MHz
 #define BIGCART_PREFLIGHT_PASSES	4	// times the whole image is read at that setup before a launch (~0.25 s each for 1 MB; the command's watchdog is 4 s)
@@ -245,5 +247,15 @@ bool bigcart_engine(const bigcart_type_t *t);	// this build can run that type
 void bigcart_run(void);							// starts the cart bigcart_load made ready; never returns
 void bigcart_forget(void);						// cart_ram is used for something else: nothing is ready
 extern bigcart_stats_t bigcart_stats;
+void bigcart_start(bool power_on);				// the Pico starts: a power-on forgets a 400/800 engine's log; the cart's button writes it to the drive
+bool biglog_notice(char *msg);					// ... and the menu's message box then says where (msg: 31 bytes), once; false: nothing to say
+extern biglog_t biglog;
+#ifdef FF_DEFINED
+// After the cart's button: a 400/800 engine's log (if RAM has one) to the
+// next /LOGS/BIGnnnn.TXT; work: BIGLOG_WORK bytes, 4-aligned.
+// The file's number, 0: no log; -1: there was one and it couldn't be written
+#define BIGLOG_WORK		(BIGLOG_TEXT_MAX + sizeof(FILINFO) + sizeof(FATFS) + 8)
+int biglog_save(char *work, const char *build);
+#endif
 
 #endif
