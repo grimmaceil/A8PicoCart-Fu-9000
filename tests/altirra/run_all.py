@@ -1563,8 +1563,8 @@ def main():
     bigrom = test_big_cart(os.path.join(out, 'big-cart.rom'))
     for name, osname, big in (('big cart loads and runs XL OS', 'XL OS', 1),
                               ('big cart, flash check failed XL OS', 'XL OS', 2),
-                              ('big cart, XL/XE only OS-B', 'OS-B NTSC', 1),
-                              ('big cart, XL/XE only OS-A', 'OS-A NTSC', 1)):
+                              ('big cart loads and runs OS-B', 'OS-B NTSC', 1),
+                              ('big cart loads and runs OS-A', 'OS-A NTSC', 1)):
         if osname not in oses or (a.only and a.only not in name):
             continue
         path, ostype = oses[osname]
@@ -1573,7 +1573,7 @@ def main():
         xl = ostype == 'xl'
         lab = rom_labels(a.rom)
         main = lab['START.MAIN_LOOP']
-        loads = xl and big == 1
+        loads = big == 1
         # RETURN once, at the menu's first wait for a key; at the error's
         # wait for a key the screen is saved and a key pressed; the run is
         # over when the cartridge has run, or the menu waits again
@@ -1605,7 +1605,7 @@ def main():
             if 0x00 not in sent:
                 p.append('the menu never sent OPEN_ITEM')
         else:
-            want = run_altirra.bigcart_msg('BIGCART_MSG_CHECK' if xl else 'BIGCART_MSG_XL_ONLY')
+            want = run_altirra.bigcart_msg('BIGCART_MSG_CHECK')
             if r['state'] != 'done':
                 p.append('the menu never came back to its list (%s)' % r['state'])
             row = screen_row(d, 'err.bin', 9, p)

@@ -59,10 +59,9 @@
 //     feed_XEX_loader: a 256-byte page of xex.bin, the page number written
 //     to $D500 (low) and $D501 (bit 0: high); the model reports A8PC_XEX
 // BIG = @BIG@: the menu's file is a cartridge over 128K (bigcart.h). OPEN_ITEM
-// then answers as the firmware's load_file: on a 400/800 (RAS) 4 and
-// "Carts over 128K: XL/XE only"; on an XL/XE 1 (BIG = 1: checked, ACTIVATE
+// then answers as the firmware's load_file: 1 (BIG = 1: checked, ACTIVATE
 // starts it: big_mode) or 4 and "Big cart: flash check failed" (BIG = 2: the
-// preflight's sums differ). The texts are bigcart.h's (run_altirra.py).
+// preflight's sums differ). The text is bigcart.h's (run_altirra.py).
 // They are chosen by RESUME (Remember, next), or the XEX by OPEN_ITEM: with
 // XEX = @XEX@ = 1 the menu's file is the XEX, and OPEN_ITEM answers 2 (an XEX,
 // loaded). With CART = @CART@ = 1 the model starts as the cartridge instead of
@@ -314,7 +313,6 @@ Segment txt: { size: @TXTSIZE@, source: "text.bin" };		// the text reader's file
 Segment txtstat: { size: @TXTSIZE@, source: "textstat.bin" };	// ... and the status row for each top row
 Segment game: { size: 8192, source: "game.rom" };	// the cartridge (remembered, or CART: running from power-on)
 Segment big: { size: 32768, source: "big.rom" };	// a cartridge over 128K (BIG): here four 8K banks, switched as an Atarimax's
-Segment bigxl: { size: 32, init_pattern: [ @BIGXL@ ] };	// the firmware's refusals (bigcart.h): on a 400/800,
 Segment bigchk: { size: 32, init_pattern: [ @BIGCHK@ ] };	// and when the preflight's sums differ
 Segment xex: { size: @XEXSIZE@, source: "xex.bin" };	// the XEX file behind its length, as the firmware's cart_ram has it (remembered, or XEX: the menu's file)
 Segment sled: { size: 8192 };				// the reset sled (sled_build)
@@ -1427,10 +1425,7 @@ function void menu_command() {
 		Debug.log_int("A8PC_RDOPEN ", 1);
 	} else if (c == $00) {			// open item: an ATR, or (XEX) the XEX file, loaded
 		opened = n;
-		if (@BIG@ && @RAS@) {		// a cartridge over 128K on a 400/800: refused
-			d5.write_byte(1, 4);
-			d5.copy(2, bigxl, 0, 32);
-		} else if (@BIG@ == 2) {	// ... its preflight failed
+		if (@BIG@ == 2) {		// a cartridge over 128K: its preflight failed
 			d5.write_byte(1, 4);
 			d5.copy(2, bigchk, 0, 32);
 		} else if (@BIG@) {		// ... checked: a cartridge, ACTIVATE starts it

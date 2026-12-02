@@ -300,7 +300,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'REM': int(remember), 'PEND': int(pending), 'PDRIVES': int(pdrives), 'XEXSIZE': int(xexsize),
             'CART': int(cart), 'XEX': int(xex), 'SLED': int(sled),
             'RAS': int(ras), 'HOLD': cycles(hold_ms), 'BOOTC': cycles(boot_ms), 'PRN': int(printer),
-            'BIG': int(big), 'BIGXL': pattern32(bigcart_msg('BIGCART_MSG_XL_ONLY')),
+            'BIG': int(big),
             'BIGCHK': pattern32(bigcart_msg('BIGCART_MSG_CHECK')),
             'B3OFF': int(bank3_off), 'B3BAD': int(bank3_bad),
             'PRNGAP': cycles(prn_gap_ms), 'CYCLES_MS': cycles(1),

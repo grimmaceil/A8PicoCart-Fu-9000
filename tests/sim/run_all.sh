@@ -297,11 +297,26 @@ if [ -f flashfs-big.img ]; then
 	# the directory read again between OPEN_ITEM and ACTIVATE (cart_ram no
 	# longer has the cart's table): nothing may start
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 bcreuse maxms=1500
-	# a 400/800: XL/XE only, the SSI untouched
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 reset=por maxms=900
+	# a 400/800 (bc_run_s5_ras, bc_run_16k_ras): the user's 800 (pin S low
+	# 148 ns, the scan's sample point 53), selects that follow the address,
+	# the address valid at 100 and 140 ns; by address 8K and 16K, by data.
+	# The control: 180 ns, flash bytes late. With a cartridge in the right
+	# slot: refused on the 800, the SSI untouched; an XL/XE runs it whatever
+	# RD4 read
+	B8="td=148 delay=53 settle=20 s5clean reset=por"
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 $B8 tads=100 maxms=3000
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 $B8 tads=140 maxms=3000
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=100 maxms=2000
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=140 maxms=2000
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=61 $B8 tads=100 maxms=4500
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=64 $B8 tads=100 maxms=4500
+	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 $B8 tads=180 maxms=3000
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 rightslot reset=por maxms=900
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 rightslot tads=100 settle=20 s5clean maxms=1500
 	# the engine's counters on the menu's row 6 after the cart's button, and
 	# not after a power-on
 	run "$NEW" xl expect-pass "$NEWMAP" scan bigstats maxms=600
+	run "$NEW" ras expect-pass "$NEWMAP" scan bigstats maxms=600
 	run "$NEW" xl expect-pass "$NEWMAP" scan bigstats reset=por maxms=600
 fi
 echo "### cartridge emulation loops (white box: cart_ram filled with a pattern)"

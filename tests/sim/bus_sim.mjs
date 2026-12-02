@@ -1201,7 +1201,12 @@ if (rOpt && !engine) {
              answers 4 with BIGCART_MSG_NO_ENGINE.
    check     (bcbad: the flash model reads a wrong bit now and then at the
              fast divider): OPEN_ITEM answers 4 with BIGCART_MSG_CHECK.
-   xlonly    (a 400/800 bus): 4 with BIGCART_MSG_XL_ONLY, the SSI untouched.
+   slot      (a 400/800 bus with rightslot, a cartridge in the 800's right
+             slot): 4 with BIGCART_MSG_SLOT, the SSI untouched.
+   On a 400/800 bus (ras) the same run, on the 400/800 engines
+   (bc_run_s5_ras, bc_run_16k_ras); delay=N: the sample point a real
+   machine's bus timing scan chose, set before ACTIVATE (the user's 800:
+   td=148 delay=53).
  bcwant=NAME asks for another of these than the run would bring (a control).
  Whenever the cart isn't started the menu must go on, the SSI as before.
  The file's flash sectors are scattered first (the map rewritten), so the
@@ -1239,7 +1244,8 @@ if (bigOpt && !engine) {
 	const hdr = readFileSync(new URL('../../source/Pico VSCode Project/a8_pico_cart/bigcart.h', import.meta.url), 'latin1');
 	const def = (name) => { const m = hdr.match(new RegExp(`#define\\s+${name}\\s+"?([^"\\r\\n\\t]+)"?`)); if (!m) throw new Error(`${name} not in bigcart.h`); return m[1]; };
 	const hasSym = (name) => new RegExp(`\\s${name}\\s*$`, 'm').test(readFileSync(mapPath, 'utf8'));
-	const want = (opts.find((x) => x.startsWith('bcwant=')) || '').slice(7) || (mode !== 'xl' ? 'xlonly' : opts.includes('bcbad') ? 'check' : hasSym(BT.fn) ? 'run' : 'noengine');
+	if (mode !== 'xl') BT.fn = BT.fam === 's5' ? 'bc_run_s5_ras' : 'bc_run_16k_ras';
+	const want = (opts.find((x) => x.startsWith('bcwant=')) || '').slice(7) || (mode !== 'xl' && opts.includes('rightslot') ? 'slot' : opts.includes('bcbad') ? 'check' : hasSym(BT.fn) ? 'run' : 'noengine');
 	const RX_DELAY = Number(def('BIGCART_RX_DELAY')), PASSES = Number(def('BIGCART_PREFLIGHT_PASSES'));
 	// bcacct[=nomiss]: a bus on which bytes come late (tads=260): the run passes if the engine's counters
 	// account for every read the 6502 would have got wrong (stale, missed, late or tight; nomiss: without
@@ -1348,16 +1354,16 @@ if (bigOpt && !engine) {
 	pollGroup++;
 	{
 		const poll = { addr: 0xd500, region: 'cctl', rw: 1, poll: 0x11, group: pollGroup };
-		const polls = want === 'xlonly' ? 4000 : want === 'check' ? Math.round(BT.size / 1048576 * 700000) + 80000 : Math.round(BT.size / 1048576 * 600000 * PASSES) + 80000;
+		const polls = want === 'slot' ? 4000 : want === 'check' ? Math.round(BT.size / 1048576 * 700000) + 80000 : Math.round(BT.size / 1048576 * 600000 * PASSES) + 80000;
 		for (let i = 0; i < polls; i++) add(poll);
 	}	// OPEN_ITEM: the table, the hot sectors, the preflight
-	const msg = { noengine: 'BIGCART_MSG_NO_ENGINE', check: 'BIGCART_MSG_CHECK', xlonly: 'BIGCART_MSG_XL_ONLY' }[want];
+	const msg = { noengine: 'BIGCART_MSG_NO_ENGINE', check: 'BIGCART_MSG_CHECK', slot: 'BIGCART_MSG_SLOT' }[want];
 	if (want === 'run') rd(0x01, 1, 'OPEN_ITEM: a cartridge, ready to start');
 	else { rd(0x01, 4, `OPEN_ITEM: an error (${want})`); text(0x02, def(msg) + '\0', 'OPEN_ITEM: message'); }
 	act(() => {
 		if (ssi.baudr !== big.normal.baudr || ssi.dly !== big.normal.dly || ssi.ssienr !== 1 || ssi.ctrlr0 !== big.normal.ctrlr0 || ssi.spi !== big.normal.spi)
 			return `after OPEN_ITEM the SSI isn't as before: divider ${ssi.baudr}, RX delay ${ssi.dly}`;
-		if (want === 'xlonly') return big.fast || big.writes ? `a 400/800: ${big.fast} fast flash reads, ${big.writes} SSI writes, want none` : null;
+		if (want === 'slot') return big.fast || big.writes ? `a right slot cartridge: ${big.fast} fast flash reads, ${big.writes} SSI writes, want none` : null;
 		const passes = big.fast / flashBytes;
 		if (want === 'check' ? !(passes >= 1 && passes <= PASSES && Number.isInteger(passes)) : passes !== PASSES) return `the preflight read ${big.fast} bytes from flash at divider ${BIG_DIV}, want ${PASSES} passes of ${flashBytes} (the image's bytes that aren't kept in RAM)`;
 		if (want === 'check' && !big.bad) return 'bcbad: no read was spoiled';
@@ -1400,6 +1406,13 @@ if (bigOpt && !engine) {
 			if (off) on = false; else { on = true; bank = b; }
 		};
 		activate: {
+			// delay=N: the scan's sample point, as set_ras_delay sets it (the engine takes it at its start)
+			if (mode !== 'xl' && opts.find((x) => x.startsWith('delay='))) act(() => {
+				const dl = optNum('delay', 0), per = readRam32(symbolAt('measured_s_period'));
+				mcu.sramView.setUint32(symbolAt('ras_sample_delay') - 0x20000000, dl, true);
+				mcu.sramView.setUint32(symbolAt('ras_late_delay') - 0x20000000, Math.max(dl, Math.min(dl + 30, per - 45)), true);
+				return null;
+			});
 			add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff });
 			act(() => { big.active = true; return null; });
 			for (let i = 0; i < 400; i++) add(idle(i));	// the menu's reboot: the cart's bytes aren't read at once
