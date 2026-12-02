@@ -1,5 +1,5 @@
 /**
- * CAS cassette images: the chunks and the records (cas.h).
+ * CAS files: the chunks, the records and the boot file (cas.h).
  */
 
 #include <string.h>
@@ -84,4 +84,20 @@ uint8_t cas_read_record(cas_t *c, uint32_t n, uint8_t *buf, bool *has_data)
 		return SIO_OK;
 	}
 	return err ? SIO_DEVICE_ERROR : SIO_TIMEOUT;
+}
+
+uint32_t cas_boot(cas_t *c, uint8_t *out, int *bad)
+{
+	uint8_t r[CAS_BOOT_RECORD + 1];
+	bool data;
+	uint32_t n = 1;
+	for (uint32_t i = 0; i < n; i++) {
+		*bad = (int)i + 1;
+		if (cas_read_record(c, CAS_BOOT_RECORD, r, &data) != SIO_OK || r[2] == CAS_EOF)
+			return 0;
+		if (i == 0)
+			n = r[4] ? r[4] : 256;
+		memcpy(out + 128 * i, r + 3, 128);
+	}
+	return n * 128;
 }

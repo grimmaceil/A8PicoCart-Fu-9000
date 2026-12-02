@@ -1,9 +1,8 @@
 /**
- * CAS cassette images for the 400/800 ATR mode's tape
- * (docs/superpowers/specs/2026-11-29-formats-design.md; docs/atr-400-800.md,
- * "Tapes"): the OS's cassette handler asks SIO for one record at a time
- * (device $60), the boot ROM's VBI trap hands that to the cartridge, and
- * this gives it the file's next record.
+ * CAS files: a program for the OS's cassette boot in a container. The cart
+ * loads it like an XEX (atari_cart.c, load_file; A8PicoCart.asm, "CAS
+ * FILES"; docs/400-800-PORT.md, "CAS files"): cas_boot takes out the boot
+ * file, the data bytes of its first records.
  *
  * The format, from the atari800 emulator's and A8CAS's descriptions of it
  * (behaviour only): chunks of a 4-byte type, a length (2 bytes) and an aux
@@ -57,6 +56,19 @@ int cas_mount(cas_t *c, cas_read_fn read, void *ctx, uint32_t file_bytes);
 // rest), or for n over CAS_MAX_RECORD; SIO_DEVICE_ERROR if the file can't
 // be read.
 uint8_t cas_read_record(cas_t *c, uint32_t n, uint8_t *buf, bool *has_data);
+
+#define CAS_BOOT_RECORD		131		// an OS record without its sum: $55 $55, the control byte, 128 bytes
+#define CAS_EOF				0xFE	// the control byte of the OS's end-of-file record
+
+// The boot file into out (32K of room): the first record's data starts
+// with the boot header (flags, NREC, LOAD, INIT: OS rev. B $F30E, XL OS
+// $C5C9), and the data bytes (128) of the first NREC records (0: 256, as
+// the OS counts), header included, go to out one after another, as the OS
+// moves them to LOAD ($F32D / $C5E8). Each must be an OS record whose sum
+// is right and which isn't the end-of-file record (the OS: BOOT ERROR).
+// Returns NREC * 128, or 0 with *bad = the record (1 = the first) that
+// isn't, and the file is past it.
+uint32_t cas_boot(cas_t *c, uint8_t *out, int *bad);
 
 // SIO's checksum of n bytes: each added with the carry of the addition
 // brought round.
