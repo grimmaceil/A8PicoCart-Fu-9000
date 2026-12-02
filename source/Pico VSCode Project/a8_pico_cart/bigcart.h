@@ -1,0 +1,248 @@
+/**
+ * Carts over 128K, phase 1 (XL/XE): cartridges served from flash a byte at
+ * a time, with the banks used most kept in cart_ram.
+ * docs/superpowers/specs/2026-11-29-bigcart1-design.md; docs/400-800-PORT.md,
+ * "Carts over 128K".
+ *
+ * This header is the part that needs no Pico (tests/test_bigcart.c): the
+ * cart types, the bank arithmetic, the table with one entry per 512-byte
+ * file sector, which sectors are kept in RAM, and the preflight's sums.
+ * bigcart.c has the Pico side.
+ *
+ * The method follows ziggystar12's flash-served carts in ascrnet's
+ * A8PicoCart fork (GPL-3.0), from its description only: no code of it is
+ * here. Banking: atari800's DOC/cart.txt and Altirra's Hardware Reference
+ * Manual, behaviour only.
+ */
+
+#ifndef __BIGCART_H__
+#define __BIGCART_H__
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define BIGCART_SECTOR			512u
+#define BIGCART_CAR_HEADER		16u
+#define BIGCART_MAX_IMAGE		(2048u * 1024u)
+// file sectors of the largest image with its CAR header: 4097
+#define BIGCART_MAX_SECTORS		((BIGCART_MAX_IMAGE + BIGCART_CAR_HEADER + BIGCART_SECTOR - 1) / BIGCART_SECTOR)
+
+// cart_ram while a big cart is loaded: the table, then the hot sectors.
+// Images up to 1 MB: a table of 2049 entries, 239 hot sectors (as it was
+// when 1 MB was the largest: the Atarimax's and the MegaCart 256K's layout
+// is unchanged). Over 1 MB: 4097 entries, 223 hot sectors
+#define BIGCART_RAM				(128u * 1024u)
+#define BIGCART_TAB_BYTES		(((1024u * 1024u + BIGCART_CAR_HEADER + BIGCART_SECTOR - 1) / BIGCART_SECTOR) * 4u)
+#define BIGCART_HOT_AT			((BIGCART_TAB_BYTES + BIGCART_SECTOR - 1) & ~(BIGCART_SECTOR - 1))
+#define BIGCART_HOT_SECTORS		((BIGCART_RAM - BIGCART_HOT_AT) / BIGCART_SECTOR)	// 239
+#define BIGCART_HOT_AT_2M		((BIGCART_MAX_SECTORS * 4u + BIGCART_SECTOR - 1) & ~(BIGCART_SECTOR - 1))
+#define BIGCART_HOT_SECTORS_2M	((BIGCART_RAM - BIGCART_HOT_AT_2M) / BIGCART_SECTOR)	// 223
+
+// The menu's messages (30 characters at most: display_error_msg_from_cart)
+#define BIGCART_MSG_XL_ONLY		"Carts over 128K: XL/XE only"
+#define BIGCART_MSG_CHECK		"Big cart: flash check failed"
+#define BIGCART_MSG_LAYOUT		"Big cart: file not in flash"
+#define BIGCART_MSG_NO_ENGINE	"Big cart OK: no engine yet"
+
+enum {
+	BIGCART_S5,		// 8K banks at $A000-$BFFF, switched by an access to $D5xx (Atarimax)
+	BIGCART_S4S5,	// 16K banks at $8000-$BFFF, switched by a byte written to $D5xx (MegaCart 256K: its own engine)
+	BIGCART_16K_DATA,	// the same, the bank's bits from the type (MegaCart 512K, 1 MB, 2 MB)
+	BIGCART_16K_ADDR,	// 16K banks at $8000-$BFFF, switched by an access to $D5xx (MegaMax 2 MB)
+};
+
+typedef struct {
+	uint8_t car_type;		// the CAR header's type
+	uint8_t family;			// BIGCART_S5 or BIGCART_S4S5
+	uint8_t start_bank;		// the bank at power-on
+	uint8_t bank_mask;		// banks - 1: the bank number's bits
+	uint32_t bank_size;
+	uint32_t size;			// the image without its header
+} bigcart_type_t;
+
+// The types (docs: "Banking"). The OLD Atarimax 1 MB starts in bank $7F,
+// the new one in bank 0 (atari800 DOC/cart.txt, types 42 and 75).
+static const bigcart_type_t bigcart_types[] = {
+	{ 42, BIGCART_S5,   0x7F, 0x7F, 8192,  1024u * 1024u },	// Atarimax 1 MB Flash (old)
+	{ 75, BIGCART_S5,   0x00, 0x7F, 8192,  1024u * 1024u },	// Atarimax 1 MB Flash (new)
+	{ 30, BIGCART_S4S5, 0x00, 0x0F, 16384, 256u * 1024u },	// MegaCart 256K
+	{ 31, BIGCART_16K_DATA, 0x00, 0x1F, 16384, 512u * 1024u },	// MegaCart 512K
+	{ 32, BIGCART_16K_DATA, 0x00, 0x3F, 16384, 1024u * 1024u },	// MegaCart 1 MB
+	{ 64, BIGCART_16K_DATA, 0x00, 0x7F, 16384, 2048u * 1024u },	// MegaCart 2 MB
+	{ 61, BIGCART_16K_ADDR, 0x00, 0x7F, 16384, 2048u * 1024u },	// MegaMax 2 MB
+};
+#define BIGCART_TYPES	(sizeof(bigcart_types) / sizeof(bigcart_types[0]))
+
+static inline const bigcart_type_t *bigcart_find(int car_type)
+{
+	for (size_t i = 0; i < BIGCART_TYPES; i++)
+		if (bigcart_types[i].car_type == car_type)
+			return &bigcart_types[i];
+	return NULL;
+}
+
+// The file offset of a bank's first byte: what the engine adds A0-A12 to
+// (and, for the MegaCart's second 8K at $A000, 8192 more)
+static inline uint32_t bigcart_base(const bigcart_type_t *t, uint32_t header, uint32_t bank)
+{
+	return (bank & t->bank_mask) * t->bank_size + header;
+}
+
+// What an access to $D5xx does. Atarimax and MegaMax: any access, by its
+// address (A7 set: the cart goes off). MegaCart: a write only, by its data
+// (D7 set: off). False: nothing changes. *on = the cart is mapped, *bank = its bank
+// (kept as it was while off: the bank bits of the byte that switched it off
+// don't matter, the next byte that switches it on has its own).
+static inline bool bigcart_cctl(const bigcart_type_t *t, uint32_t addr, bool write, uint32_t data, bool *on, uint32_t *bank)
+{
+	uint32_t v;
+	if (t->family == BIGCART_S5 || t->family == BIGCART_16K_ADDR)
+		v = addr & 0xFF;
+	else if (write)
+		v = data & 0xFF;
+	else
+		return false;
+	if (v & 0x80)
+		*on = false;
+	else {
+		*on = true;
+		*bank = v & t->bank_mask;
+	}
+	return true;
+}
+
+// Where the hot sectors start in cart_ram for this type, and how many fit
+static inline uint32_t bigcart_hot_at(const bigcart_type_t *t)
+{
+	return t->size > 1024u * 1024u ? BIGCART_HOT_AT_2M : BIGCART_HOT_AT;
+}
+
+static inline uint32_t bigcart_hot_room(const bigcart_type_t *t)
+{
+	return t->size > 1024u * 1024u ? BIGCART_HOT_SECTORS_2M : BIGCART_HOT_SECTORS;
+}
+
+static inline uint32_t bigcart_sectors(const bigcart_type_t *t, uint32_t header)
+{
+	return (t->size + header + BIGCART_SECTOR - 1) / BIGCART_SECTOR;
+}
+
+// The table: for file sector s, where its 512 bytes can be read (a pointer
+// into the uncached XIP window, or into the hot sectors in RAM) less
+// s * 512, so that the byte at file offset q is at tab[q >> 9] + q
+static inline uint32_t bigcart_tab_entry(uint32_t where, uint32_t s)
+{
+	return where - s * BIGCART_SECTOR;
+}
+
+static inline uint32_t bigcart_addr(const uint32_t *tab, uint32_t q)
+{
+	return tab[q / BIGCART_SECTOR] + q;
+}
+
+// The hot sectors, in order of choice: the start bank's, then the image's
+// from its first sector up. The k-th one's file sector, or -1 after the
+// last. (A bank's last sector is the next bank's first when there is a
+// header: each sector comes once.)
+static inline int32_t bigcart_hot_sector(const bigcart_type_t *t, uint32_t header, uint32_t k)
+{
+	uint32_t n = bigcart_sectors(t, header);
+	uint32_t a = bigcart_base(t, header, t->start_bank) / BIGCART_SECTOR;
+	uint32_t b = (bigcart_base(t, header, t->start_bank) + t->bank_size - 1) / BIGCART_SECTOR;
+	uint32_t len = b - a + 1, s;
+	if (k < len)
+		return (int32_t)(a + k);
+	k -= len;
+	s = k < a ? k : k + len;
+	return s < n ? (int32_t)s : -1;
+}
+
+// ... and the other way: which of `room` hot slots file sector s has, or -1
+// if it is read from flash
+static inline int32_t bigcart_hot_slot(const bigcart_type_t *t, uint32_t header, uint32_t room, uint32_t s)
+{
+	uint32_t a = bigcart_base(t, header, t->start_bank) / BIGCART_SECTOR;
+	uint32_t b = (bigcart_base(t, header, t->start_bank) + t->bank_size - 1) / BIGCART_SECTOR;
+	uint32_t len = b - a + 1, slot;
+	if (s >= bigcart_sectors(t, header))
+		return -1;
+	if (s >= a && s <= b)
+		slot = s - a;
+	else
+		slot = len + (s < a ? s : s - len);
+	return slot < room ? (int32_t)slot : -1;
+}
+
+// The preflight's sums over the image's bytes in order: any one wrong byte
+// changes s1, bytes that changed places change s2
+typedef struct { uint32_t s1, s2; } bigcart_sum_t;
+
+static inline void bigcart_sum_add(bigcart_sum_t *sum, const uint8_t *p, uint32_t n)
+{
+	uint32_t s1 = sum->s1, s2 = sum->s2;
+	while (n--) {
+		s1 += *p++;
+		s2 += s1;
+	}
+	sum->s1 = s1;
+	sum->s2 = s2;
+}
+
+// The engine's counters (bigcart.c), kept in RAM that start-up leaves alone
+// so the menu can show them after the cart's button. Each stops at its top.
+#define BIGCART_STATS_MAGIC		0x42435331u		// "1SCB"
+typedef struct {
+	uint32_t magic;
+	uint32_t car_type;
+	uint32_t stale;		// bytes read and dropped: the address or a select changed during the read
+	uint32_t retry;		// bytes driven after their read was started again (its first sample wasn't settled): each came up to ~90ns later
+	uint32_t late;		// bytes driven with PHI2 high that found it low 5 cycles later: on the bus ~20ns or less before PHI2 fell
+	uint32_t tight;		// ... at one of the two polls after that: ~55 or ~90ns or less
+	uint32_t switches;	// $D5xx accesses that set the bank or switched the cart off
+	uint32_t missed;	// bytes that came after PHI2 had fallen (high before the load, low after it): the 6502 got something else
+} bigcart_stats_t;
+
+// The counters as the menu's row 6 shows them (40 characters at most):
+// "Big42 m0 s0 l0 t3 r12 b5021": missed, stale, late, tight, retries, $D5xx
+// accesses. Returns the length; nothing if the magic is wrong
+static inline size_t bigcart_stats_text(const bigcart_stats_t *st, char *out, size_t size)
+{
+	static const char tag[] = "msltrb";
+	uint32_t v[6];
+	size_t n = 0;
+	if (st->magic != BIGCART_STATS_MAGIC || size < 41)
+		return 0;
+	v[0] = st->missed; v[1] = st->stale; v[2] = st->late; v[3] = st->tight; v[4] = st->retry; v[5] = st->switches;
+	out[n++] = 'B'; out[n++] = 'i'; out[n++] = 'g';
+	out[n++] = (char)('0' + st->car_type / 10 % 10); out[n++] = (char)('0' + st->car_type % 10);
+	for (int i = 0; i < 6; i++) {
+		char d[10];
+		int k = 0;
+		uint32_t x = v[i] > 99999u ? 99999u : v[i];	// five digits each: 5 + 6 * 7 = 47 at most, so cut below
+		do { d[k++] = (char)('0' + x % 10); x /= 10; } while (x);
+		if (n + 2 + (size_t)k > 40)
+			break;
+		out[n++] = ' '; out[n++] = tag[i];
+		while (k) out[n++] = d[--k];
+	}
+	out[n] = 0;
+	return n;
+}
+
+// ---- the Pico side (bigcart.c) ----
+#define BIGCART_FLASH_DIV	2	// the flash clock divider while a big cart runs: clk_sys 250 MHz / 2 = 125 MHz
+#define BIGCART_PREFLIGHT_PASSES	4	// times the whole image is read at that setup before a launch (~0.25 s each for 1 MB; the command's watchdog is 4 s)
+#define BIGCART_RX_DELAY	2	// ... and the SSI's RX sample delay then (boot2's is 1; phase 0: 1 and 2 clean, 2 by fm_pick_delay's rule)
+
+#ifdef FF_DEFINED	// (ff.h)
+// The table, the hot sectors and the preflight for the open CAR file fil of
+// type t, in cart_ram. False: errorBuf says why
+bool bigcart_load(FIL *fil, const bigcart_type_t *t);
+#endif
+bool bigcart_engine(const bigcart_type_t *t);	// this build can run that type
+void bigcart_run(void);							// starts the cart bigcart_load made ready; never returns
+void bigcart_forget(void);						// cart_ram is used for something else: nothing is ready
+extern bigcart_stats_t bigcart_stats;
+
+#endif

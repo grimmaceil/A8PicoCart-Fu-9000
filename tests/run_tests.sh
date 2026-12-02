@@ -21,12 +21,59 @@ LONG="$OUT/Long name test disk - a name over 31 characters - Disk 1.atr"
 "$OUT/mkflashfs" "$HERE/sim/flashfs.img" "$OUT/ALPHA.CAR" "$OUT/beta.rom" "$OUT/GAMMA.XEX" "$LONG" "$OUT/SHORT.ATR" > /dev/null
 cp "$OUT/ALPHA.CAR" "$OUT/PACMAN.CAR"; cp "$OUT/SHORT.ATR" "$OUT/DISK1.ATR"; cp "$OUT/SHORT.ATR" "$OUT/DISK2.ATR"
 "$OUT/mkflashfs" "$HERE/sim/flashfs-r.img" "$OUT/ALPHA.CAR" GAMES/ "$OUT/PACMAN.CAR" "$OUT/DISK1.ATR" "$OUT/DISK2.ATR" > /dev/null
-echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img"
+# flashfs-big.img: seven made-up cartridges over 128K (CAR types 30, 31, 32, 42, 61, 64, 75:
+# bigcart.h), each payload byte BIGPAT of its place (bus_sim.mjs has the same
+# rule, so no file of anyone's is needed)
+python3 - "$OUT" <<'PY'
+import sys
+pat = lambda p: (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff
+for t, size in ((30, 262144), (31, 524288), (32, 1048576), (42, 1048576), (61, 2097152), (64, 2097152), (75, 1048576)):
+    body = bytes(pat(p) for p in range(size))
+    head = b'CART' + t.to_bytes(4, 'big') + (sum(body) & 0xffffffff).to_bytes(4, 'big') + bytes(4)
+    open('%s/BIG%d.CAR' % (sys.argv[1], t), 'wb').write(head + body)
+PY
+"$OUT/mkflashfs" "$HERE/sim/flashfs-big.img" "$OUT/BIG30.CAR" "$OUT/BIG31.CAR" "$OUT/BIG32.CAR" "$OUT/BIG42.CAR" "$OUT/BIG61.CAR" "$OUT/BIG64.CAR" "$OUT/BIG75.CAR" > /dev/null
+# flashfs-16.img: the 8K CAR and a 16K ROM (all $FF: an 8K cartridge's
+# header isn't in it), for the right slot test: on an 800 with a cartridge
+# there, the 16K one must be refused
+head -c 16384 /dev/zero | tr '\000' '\377' > "$OUT/BIG16K.ROM"
+"$OUT/mkflashfs" "$HERE/sim/flashfs-16.img" "$OUT/ALPHA.CAR" "$OUT/BIG16K.ROM" > /dev/null
+# flashfs-m.img: eleven small disk images (40 sectors), for the ten-disk drive list
+# (every byte of disk n's sectors is n: the simulation's disktest tells the disks apart)
+M=(); for i in 01 02 03 04 05 06 07 08 09 10 11; do { printf '\226\002\100\001\200\000'; head -c 10 /dev/zero; head -c 5120 /dev/zero | tr '\000' "\\$(printf '%03o' $((10#$i)))"; } > "$OUT/DISK$i.ATR"; M+=("$OUT/DISK$i.ATR"); done
+"$OUT/mkflashfs" "$HERE/sim/flashfs-m.img" "${M[@]}" > /dev/null
+# flashfs-f.img (the formats: flashfs-t.img is the text reader's), for the simulation's tapetest: an ATX (tests/mkatx.py's), an
+# ATR, a tape (tests/mkcas.py's) and a tape with an 'fsk ' chunk
+python3 "$HERE/mkatx.py" "$OUT/PROT.ATX"
+python3 "$HERE/mkcas.py" "$OUT/TAPE.CAS"
+{ cat "$OUT/TAPE.CAS"; printf 'fsk \004\000\000\000\001\002\003\004'; } > "$OUT/TURBO.CAS"
+"$OUT/mkflashfs" "$HERE/sim/flashfs-f.img" "$OUT/ALPHA.CAR" "$OUT/PROT.ATX" "$OUT/SHORT.ATR" "$OUT/TAPE.CAS" "$OUT/TURBO.CAS" > /dev/null
+echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-big.img, flashfs-16.img, flashfs-m.img, flashfs-f.img"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_sio.c" "$FW/atr_sio.c" -o "$OUT/test_atr_sio"
 "$OUT/test_atr_sio"
-# the drive list (the disk swap key), and the printer's records as text
+# the drive list (ten disks; the disk swap key and auto-flip move D1:'s), and the printer's records as text
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_dev.c" "$FW/atr_dev.c" "$FW/atr_sio.c" -o "$OUT/test_atr_dev"
 "$OUT/test_atr_dev"
+# ... and its controls: the test must fail for each of six wrong drive lists
+"$HERE/atr_dev_controls.sh" "$OUT"
+# the print files on a FAT volume in memory (the repo's FatFs, as on the cart)
+gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" -I"$FW/fatfs" -c "$HERE/test_prn_files.c" -o "$OUT/test_prn_files.o"
+gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" -I"$FW/fatfs" -c "$FW/prn_files.c" -o "$OUT/prn_files.o"
+gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" -c "$FW/atr_dev.c" -o "$OUT/atr_dev.o"
+gcc -O1 -w -I"$FW/fatfs" -o "$OUT/test_prn_files" "$OUT/test_prn_files.o" "$OUT/prn_files.o" "$OUT/atr_dev.o" "$FW/atr_sio.c" "$FW/fatfs/ff.c" "$FW/fatfs/ffunicode.c"
+"$OUT/test_prn_files"
+# ATX (VAPI) images: the parser and the turning disk, on a made-up protected
+# disk (tests/mkatx.py: duplicates, a missing sector, a CRC error, weak data)
+python3 "$HERE/mkatx.py" "$OUT/prot.atx"
+gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atx.c" "$FW/atx.c" -o "$OUT/test_atx"
+"$OUT/test_atx" "$OUT/prot.atx"
+# ... and the reads the test program made of that disk in Altirra, through the
+# model of the cart (tests/altirra/formats.py): atx.c must answer them alike
+gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/atx_replay.c" "$FW/atx.c" -o "$OUT/atx_replay"
+"$OUT/atx_replay" "$OUT/prot.atx" "$HERE/atx_altirra.trace"
+# CAS (cassette) images: chunks, records, SIO's checksum, what is refused
+gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_cas.c" "$FW/cas.c" -o "$OUT/test_cas"
+"$OUT/test_cas"
 # the work area routines, run in a small 6502 from the real boot ROM (rom.h)
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_tpl.c" "$FW/atr_tpl.c" -o "$OUT/test_atr_tpl"
 "$OUT/test_atr_tpl"
@@ -40,12 +87,32 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_basic_rom.c" "$FW/basic_r
 "$OUT/test_basic_rom"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_menu_names.c" "$FW/menu_names.c" -o "$OUT/test_menu_names"
 "$OUT/test_menu_names"
+# the text reader's rows: the wrap, the character sets, the moves through a file
+gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_reader.c" "$FW/reader.c" -o "$OUT/test_reader"
+"$OUT/test_reader"
+# ... and for the bus simulation's readertest: a flash FS image with a text
+# file (CR LF lines, a blank line, a line that wraps, a tab, 40 lines in
+# all), and the page the reader must open it with, made by the code just
+# tested (tests/sim/flashfs-t.img, reader-page.bin)
+{ printf 'A8PicoCart Fu 9000: the text reader\r\n\r\nA line that is longer than forty columns, so it is wrapped at a blank.\r\n\tTab\tstops\r\n'
+  for i in $(seq 5 40); do printf 'Line %d of NOTES.TXT\r\n' "$i"; done; } > "$OUT/NOTES.TXT"
+"$OUT/mkflashfs" "$HERE/sim/flashfs-t.img" "$OUT/ALPHA.CAR" "$OUT/NOTES.TXT" > /dev/null
+"$OUT/test_reader" --page "$OUT/NOTES.TXT" NOTES.TXT "$HERE/sim/reader-page.bin"
 # Remember's record in its two flash sectors
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_remember.c" "$FW/remember.c" -o "$OUT/test_remember"
 "$OUT/test_remember"
 # big carts, phase 0: the decision table over the flash read measurement's results
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_flash_verdict.c" -o "$OUT/test_flash_verdict"
+# big carts, phase 1: the cart types, the banks, the table with one entry per
+# file sector, the hot sectors, the preflight's sums (bigcart.h)
+gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bigcart.c" -o "$OUT/test_bigcart"
+"$OUT/test_bigcart"
 "$OUT/test_flash_verdict"
+# bank 3 RAM: the verdict on the machine's RAM from the menu's probe and the
+# cart's log of its bus cycles (16K, 24K, 32K, 48K, a bad card, a log that
+# isn't whole)
+gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bank3.c" -o "$OUT/test_bank3"
+"$OUT/test_bank3"
 # the video player: its deflate decoder against zlib's own streams; its file
 # reader against a made-up clip (tests/video/mkclip.py, written by the
 # converter's a8v.py: no clip of anyone's in git); the player on a simulated

@@ -2,12 +2,27 @@
 
 None of these need an Atari.
 
-**Branches.** This file describes the tests on `main` and on the branches
-not merged yet. A part that exists only on a branch is marked
-**(branch `name`)**; where a branch changes what a `main` test checks,
-`main`'s is said beside it. The branches and their state:
-[../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Start here". How to
-run every suite: [../docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md).
+**Branches.** This file describes the tests on `main` and on the branches.
+A part marked **(branch `name`)** came from that branch; **on branch
+`merge-all` (2026-12-01) `scan-drift`, `bigcart1`, `bank3`, `menu-disks`,
+`printer-reader`, `video-tools` and `formats` are all merged**, so every
+such part is there (only `xl-robot`'s isn't). Where a branch changed what a
+`main` test checks, `main`'s is said beside it. The branches and their
+state: [../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Start here".
+How to run every suite: [../docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md).
+
+What the merge changed in the tests: the diagnostics are on **row 5**
+(the ten-disk menu's list starts on row 6), so where this file says row 6
+for them, `merge-all` has row 5. On `menu-48k` bank 3's line there is gone
+(its mark, "K=48K" in the logo's top line, and the RAM line's tail are
+checked instead) and **the list starts on row 5, 17 rows a page**: `?`
+draws over its first row, "[Search results]" is on row 4 in the credit's
+place, and the list run pages at 17 (`LIST_ROW` 5); the formats' flash image
+is **`flashfs-f.img`** (`flashfs-t.img` is the text reader's); `drivetest`
+expects a mounted disk's entry to be small (an open file has no sector
+buffer: `FF_FS_TINY`); `tapetest` reads the list's tag at $D526; and
+`check_private.py` must be run with the git that made the checkout (under
+WSL `run_tests.sh` skips it for a Windows worktree).
  They check the firmware's bus timing, which is
 what differs between the XL/XE and the 400/800 (see
 `source/Pico VSCode Project/a8_pico_cart/bus_timing.h`).
@@ -365,13 +380,33 @@ writes, and answers the menu's `$D5DF` command handshake.
     loops without bank 3 fail the same scripts. Also at the user's 800's
     timing (`td=148 delay=49|53|57`), where the trap's read after its
     `AW_GO` write came too late on 54a2e4f (`lead` shows why);
-  - end to end (`b3launch=on|off`, with `fs=`): scan, probe, key K's
-    command, the directory, RETURN on the XEX, ACTIVATE: on a 32K machine
-    with the switch on the cart is the RAM (written, read back, at the
-    scan's sample point, RD4/RD5 high); with the switch off, or on a 48K,
-    24K or 16K machine or with a right slot cartridge (K refused, with its
-    line), it never drives a cycle there; nor after a second bus timing
-    scan (`rescan`: K refused).
+  - end to end (`b3launch=on|off|start`, with `fs=`): scan, probe, key
+    K's command (`on`) or the menu's start-up step (`start`: REMEMBER's
+    bit 4, BANK3 with $D500 = 3), the directory, RETURN on the XEX,
+    ACTIVATE: on a 32K machine with the switch on the cart is the RAM
+    (written, read back, at the scan's sample point, RD4/RD5 high), also
+    after a second bus timing scan (`rescan`; on `bank3` K was refused
+    there); with the switch off, or on a 48K, 24K or 16K machine, with a
+    right slot cartridge, at a point over 57 (`late=58`) or after a failed
+    self-test, it never drives a cycle there. Each BANK3 answer is checked
+    whole (`menu-48k`): the mark's mask at $D501 (0 none where it isn't
+    "free", $7F normal, $FF inverse) and the RAM line's tail at $D502+33
+    (` t16/16`, ` t9/16`, ` t0/16`, ` s58>57`; blank otherwise), the rest
+    of the 40 blank; the start-up step only on "free". `koff`:
+    K switches it off after the start-up, then RESET in the menu (the
+    probe and the step again): it stays off. `b3rem=on|old|off|k`:
+    Remember's record (K's off in flags bit 4; `old`, bank3's bit 3) and
+    RESUME. Controls: `b3want=on` (K's off taken as not there) and
+    `oldmark` (`merge-all`'s answer, 1 on and 0 off) must fail.
+- the ten-disk drive list served (`disktest`, `fs=flashfs-m.img`, whose
+  disks hold their numbers in every sector; `menu-48k`): the menu's list
+  of ten mounted, then core 0's own command path (`atr400_run`,
+  `atr_dev.c`, `atr_sio.c`, FatFs) given 22 passes as mkdisktest.py's set
+  reads them, core 1's part played in the Pico's RAM (the DCB, AW_GO's
+  byte, the count, the SEV): D1:'s filler and marker, SELECT held at every
+  other pass, then D2:-D4:; D1: must go through the ten disks, D2:-D4:
+  keep disks 2-4. Control: `d2moves` (D2: expected to move with D1:) must
+  fail.
 - the cartridge loops (standard 8K, XEGS, Atarimax, MegaCart, XEX loader),
   white box: `cart_ram` is filled with a pattern and the CPU is pointed at
   the loop
@@ -635,57 +670,20 @@ passed here while a real 800 hung, until `cctl=` existed.
 
 ## On USB: `sim/usb_sim.mjs` (in `sim/run_all.sh`)
 
-Runs the firmware on USB (no Atari clock) in rp2040js, sends it `M`, the
-flash read measurement (big carts phase 0, docs/400-800-PORT.md), or with
-`cmd=F` the flash read test, and checks the report. rp2040js's SSI is a
-stub, so the script has a small model of the flash interface: the SSI's
-registers, direct transfers (CTRLR1 + 1 frames of 8 or 32 bits, an answer
-after the transfer's clocks times the divider), memory-mapped reads through
-the uncached window (20 clocks times the divider), boot2's and the boot
-ROM's standard SPI, and the firmware's flash writes at its start on USB
-(the files it makes) done on the image. Every run checks: the report to
-its end; no flash code while the SSI is off its normal setup or the chip
-out of its continuous read mode; the SSI enabled and disabled only with
-interrupts off; the SSI (CTRLR0, CTRLR1, SPI_CTRLR0, divider, RX delay),
-`clk_sys`, the watchdog and the pins back afterwards and the main loop
-going on; D0-D7 the only pins driven, from the SIO and the PWM, and only
-with nothing plugged in; for a refused run, no SSI access at all; a flash
-set up again only when the model made it leave its mode; after a run to
-its end, nothing left out for the next; after a stopped run, what the last
-one left out kept.
-
-The 19 runs: all clean (engine A); a clean RX delay that moves up with the
-clock (1-2 below 232 MHz, 2-3 from 232, 3 from 266: the summary's `200 MHz
-d1-2: d2 ... +3`, and engine A at 250 MHz, RX delay 3, two steps, marginal
-by the model's times, where the middle of the widest run said STOP); direct
-8-bit reads giving no answer or the wrong bytes (engine B); errors over a
-flash clock of 110 MHz (stop); errors only while D0-D7 switch, which only
-the stress read finds (stop); the chip leaving its continuous read mode
-over 130 MHz (set up again, the run goes on) and staying out (the watchdog
-reboots the Pico; `?` afterwards says where, and leaves the clock for the
-next run, watchdog scratch 2); a run after such a reboot at 266 MHz (266
-and 280 left out, the summary reached); direct 8-bit reads that leave the
-chip out of its mode for good (a reboot in `(1)` at the USB clock: `?`
-names the direct reads, and the next run leaves them out, scratch 2 bit
-15), and a run after that (`(1)` left out, engine B); a run stopped by a
-key after a reboot at 266 MHz (the skip kept); the bus with an Atari that
-is on (refused), one that is off (no stress read), parts on the Pico's
-board on GPIO 24 and 25 (the stress read runs), and an Atari switched on at
-the first divider-2 setting (pin S moves before the stress read: the run
-stops, D0-D7 never driven); a key (stopped, no summary) and a CR alone (the
-run goes on); and `F`, with its reference in `cart_ram`.
-
-`node sim/usb_sim.mjs <uf2> <map>` takes `cmd=M|F`,
-`bus=free|board|connected|powered|later`, `d8=ok|none|garbage|desync`,
-`maxmhz=`, `dly2=A,B` (the RX delays that read right at divider 2) or
-`dly2=A,B/232:B,C/266:C` (from clk_sys 232 MHz B and C, from 266 MHz C),
-`noise=`, `desync=`, `stuck`, `skip=MHZ|direct`, `key=N[:cr]`, `reads=` (stress reads each way per
-setting, 16384 by default), `xfer=` (cycles a transfer takes besides its
-clocks), and `want=REGEX` / `not=REGEX` on the report. What it can't show:
-anything about the real flash chip or SSI. Its times are the model's, and
-the verdicts it reaches (marginal, stop) come from them; every rank of the
-decision table is in `test_flash_verdict.c` instead. Each run takes about a
-minute.
+Runs the firmware on USB (no Atari clock) in rp2040js, sends it `F`, the
+flash read test, and checks the report. rp2040js's SSI is a stub, so the
+script has a small model of the flash interface (the SSI's registers,
+direct transfers, memory-mapped reads through the uncached window, boot2's
+and the boot ROM's standard SPI, the firmware's flash writes at its start
+on USB). The run checks: the report to its end; no flash code while the
+SSI is off its normal setup; the SSI, `clk_sys`, the watchdog and the pins
+back afterwards and the main loop going on; no bus pin driven; and the
+test's own lines (`second pass differs in 0 of 1024 blocks`, `delay 3: no
+bad blocks in 3 passes`). Until the merge of `bank3` and `bigcart1` it also
+ran `M`, the flash read measurement (big carts phase 0), in 18 runs with
+their controls: the measurement was removed then for RAM, and `cmd=M` is
+refused now. What it can't show: anything about the real flash chip or
+SSI.
 
 ## The bus timing scan after RESET (branch `scan-drift`)
 
@@ -750,21 +748,21 @@ to try the drive list instead of a long game.
 
 ## RAM-only check: `ram_only.sh`
 
-WSL/Linux, after `./build.sh`. The flash read measurement changes the SSI's
-setup and reads flash at trial settings from RAM; a call or a literal into
-flash there would hang the Pico or run garbage (USB `F` once did,
-docs/TEST-LOG.md, `370fd65`). In the build's disassembly,
-every `fm_*` function in RAM, and the 14 that must be there, may call only
-RAM (`bl`, and not through a linker veneer, which may jump on to flash),
-call through a register only in `fm_leave` (the boot ROM and
-boot2's RAM copy), and hold no flash address but the uncached window's
-base. The control: `fm_sweep_line`, flash code, must fail the same check.
-The same rules (branch `bigcart1`) for `bigcart.c`'s `bc_*` functions, which run with the flash
-at clk_sys/2: `bc_ssi`, `bc_leave` (the one that may call through a
-register) and `bc_preflight` for the check before a big cart starts,
-`bc_enter` and the engines `bc_run_s5` and `bc_run_s4s5` (assembly: their
-local labels aren't symbols, so each is one body in the disassembly) while
-it runs (and `bc_run_16k`). 21 functions in all.
+WSL/Linux, after `./build.sh`. The big carts' code changes the SSI's setup
+and reads flash at clk_sys/2 from RAM; a call or a literal into flash there
+would hang the Pico or run garbage (USB `F` once did, docs/TEST-LOG.md,
+`370fd65`). In the build's disassembly every `bc_*` function in RAM, and
+the 7 that must be there, may call only RAM (`bl`, and not through a linker
+veneer, which may jump on to flash), call through a register only in
+`bc_leave` (the boot ROM and boot2's RAM copy), and hold no flash address
+but the uncached window's base: `bc_ssi`, `bc_leave` and `bc_preflight` for
+the check before a big cart starts, `bc_enter` and the engines `bc_run_s5`,
+`bc_run_s4s5` and `bc_run_16k` (assembly: their local labels aren't
+symbols, so each is one body in the disassembly) while it runs. The
+control: `bigcart_load`, flash code, must fail the same check. (Until the
+merge of `bank3` and `bigcart1` the flash read measurement's 14 `fm_*`
+functions were checked too, with `fm_sweep_line` as the control: removed
+then, for RAM.)
 
 ## No personal paths: `check_private.py`
 
@@ -824,16 +822,27 @@ again after a warm start:
   rev. A and B on an 800 with 16K, 24K, 32K, 40K and 48K and on the 800XL
   (the compares passed per region, RAMSIZ, the verdict, the line on row 6
   after `?` twice; the test disk then boots as before: the probe changes
-  no RAM). Then key K and the launches on a 32K 800: the test disk finds a
+  no RAM). From `menu-48k` the line is on row 5 with, on a 32K 800, the
+  start-up self-test's tail (` t16/16`; a 32K case whose self-test fails,
+  the model's RAM taking no writes: ` t0/16`), and row 0 has bank 3's mark:
+  "K=48K" in inverse on a 32K 800, normal after the failed self-test, none
+  on the 16K, 24K, 40K and 48K 800 and the 800XL. Then key K and the launches on a 32K 800: the test disk finds a
   48K machine (RAMTOP and RAMSIZ $C0, RAM at $A000); X=Boot; X=Boot with
   the printer off, where the cart is nothing but the RAM and the OS's own
   power-on test counts 48K; an XEX whose only segment is at $9000 runs
   there and reads back what it writes. Controls: without K that XEX never
-  starts, K twice is off, and on a 48K or 16K 800 K is refused with its
-  reason. With the firmware's `BANK3_AUTO` (`run_altirra.BANK3_AUTO`) the
-cases press K as often as the state they want takes, and Remember starts
-its 8K cartridge at power-on with the cart as the RAM at $8000 (RAMSIZ
-$A0; $40 on a 16K 800). The model's bank 3 is two RAM layers; it has no bus and no RD
+  starts, K twice is off, and on a 48K or 16K 800 K is refused (no mark).
+  After K, row 0's mark (inverse on, normal off, none where refused) and
+  row 5 blank are checked. With the firmware's `BANK3_AUTO` (`run_altirra.BANK3_AUTO`, on
+from `merge-bank3-bigcart`'s build 2) the cases press K as often as the
+state they want takes, the start-up's mark is checked, and: with
+Remember (the default, K's off in the record, a 48K 800, a failed
+self-test, which still starts the disk with 32K); RESET in the menu
+(`.warmreset`) with bank 3 on (on again, a second self-test) and after K's
+off (still off); the flash reset on a 32K 800 (the start-up step runs
+after its prompt, on). With `BANK3_CARTS` Remember starts its 8K cartridge
+at power-on with the cart as the RAM at $8000 (RAMSIZ $A0; $40 on a 16K
+800). The model's bank 3 is two RAM layers; it has no bus and no RD
   lines, so it shows the 6502 side only;
 - on an 800XL with the XL OS (64K, BASIC on at power-on, as when a user
   switches on): every machine uses the trap, and the cart's start-up stub
@@ -1198,7 +1207,7 @@ as a tape's boot file ("tape game, RESET", on OS-A, OS-B and the XL OS):
 with a tape the VBI is the trap's, so the cart's button must not find its
 routine in the window; with `838eb7a`'s ROM, where it was, all three jam
 within a frame. The bus simulation's `tapetest` (`sim/run_all.sh`, with
-`flashfs-t.img`: a CAR, `mkatx.py`'s ATX, an ATR, `mkcas.py`'s tape and
+`flashfs-f.img` (`flashfs-t.img` on branch `formats`): a CAR, `mkatx.py`'s ATX, an ATR, `mkcas.py`'s tape and
 that tape with an `fsk ` chunk) runs the firmware's own tape path, which
 Altirra's model only imitates: the drive list takes the ATX and not the
 tape, the ATX mounts as D1:, the `fsk ` tape is refused with "Tape needs a

@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""
+Makes the bank-walking test cartridges for carts over 128K: one CAR per
+type the firmware serves (bigcart.h), each with every bank filled with a
+pattern of its own and a small program (tests/bigtest/bigtest.asm) that
+runs from RAM, walks all the banks for ever and counts what it finds wrong.
+
+    python tests/mkbigtest.py [--out DIR] [--types 42,75,...] [--spoil TYPE:BANK:ADDR]
+    python tests/mkbigtest.py --rand [--start-pass N] [...]      (BIGRAND<type>.CAR)
+
+Needs MADS (the MADS environment variable, or mads on PATH). The images
+are made for testing only and aren't committed.
+
+What the program checks in every bank, every pass:
+  - the switch is made by code IN the cartridge (JSR $A004: the same code
+    in every bank), so the opcode after it is fetched from the new bank in
+    the very next bus cycle; that code returns the bank's number from
+    $A001. Then JSR $A000 (LDA #bank, RTS);
+  - every pattern byte: (low address byte EOR bank) + high address byte,
+    at $A800-$BEFF, and for the 16K types at $8000-$9FFF as well;
+  - the sum of the bank's code area ($A000-$A7FF and $BF00-$BFFF) against
+    the sum the image has at $A7FC, plus the bank's number.
+So every byte of the image is read once a pass. And ANTIC fetches eight
+screen lines from $B000 of the bank being checked, all the time.
+
+On the screen (the first four lines; the rest is the cartridge's pattern):
+    BIG CART BANK TEST    CAR TYPE 42
+    PASS 0003   BANK 5A            passes done, the bank being checked (hex)
+    ERRORS 0000  FIRST BANK -- AT ----    wrong pattern bytes; the first error's place
+    WRONG BANK 0000   BAD SUM 0000
+
+--spoil TYPE:BANK:ADDR flips a bit of one pattern byte, for a control: the
+program must then count one error a pass and show that bank and address.
+
+--rand makes the random-access test instead (tests/bigtest/bigrand.asm):
+BIGRAND<type>.CAR. Random banks, a routine of about 1700 instructions of
+straight-line code in every bank (made here, different in each, run from
+the bank itself: on a cart served from flash every cycle of it is a flash
+fetch), 256 reads at random addresses of the bank's pattern, and hops from
+bank to bank by code in the cartridge. Its screen has the pass's seed as
+well; --start-pass N (hex) starts at that pass, to repeat one. "BAD SUM"
+there counts routines that came back with the wrong result. With --rand,
+--spoil of an address in $A800-$B7FF spoils that bank's routine.
+"""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+# CAR type: (name, bank size, banks, the bank from the address of a $D5xx access?)
+TYPES = {
+    42: ('Atarimax 1 MB (old)', 8192, 128, True),
+    75: ('Atarimax 1 MB (new)', 8192, 128, True),
+    30: ('MegaCart 256K', 16384, 16, False),
+    31: ('MegaCart 512K', 16384, 32, False),
+    32: ('MegaCart 1 MB', 16384, 64, False),
+    64: ('MegaCart 2 MB', 16384, 128, False),
+    61: ('MegaMax 2 MB', 16384, 128, True),
+}
+PROGRAM_AT = 0x2000		# where the program runs
+PROGRAM_IN_CART = 0xA040	# where the cartridge has it
+PROGRAM_ROOM = 0xA7FA - PROGRAM_IN_CART
+
+
+def pattern(bank, addr):
+    return (((addr & 0xFF) ^ bank) + (addr >> 8)) & 0xFF
+
+
+def assemble(car_type, tmp, source='bigtest.asm', room=PROGRAM_ROOM, defines=()):
+    name, bank_size, banks, by_addr = TYPES[car_type]
+    mads = os.environ.get('MADS') or shutil.which('mads')
+    if not mads:
+        sys.exit('MADS not found: set the MADS environment variable')
+    out = os.path.join(tmp, 'bigtest%d.bin' % car_type)
+    r = subprocess.run([mads, os.path.join(HERE, 'bigtest', source), '-o:' + out,
+                        '-d:BYADDR=%d' % by_addr, '-d:TWOHALF=%d' % (bank_size == 16384),
+                        '-d:NBANKS=%d' % banks, '-d:TT=%d' % (car_type // 10), '-d:TU=%d' % (car_type % 10)] + list(defines),
+                       capture_output=True, text=True)
+    if r.returncode or not os.path.exists(out):
+        sys.exit('MADS failed:\n' + r.stdout + r.stderr)
+    prog = open(out, 'rb').read()
+    assert len(prog) <= room, 'the program is %d bytes, room for %d' % (len(prog), room)
+    return prog
+
+
+# ---- the random-access test (bigrand.asm) ----
+RAND_PROGRAM_IN_CART = 0xA050
+RAND_ROUTINE_AT, RAND_ROUTINE_END = 0xA800, 0xB800	# each bank's own code
+RAND_PATTERN_AT, RAND_PATTERN_END = 0xB800, 0xBF00	# what it and the program read
+
+
+def routine(bank):
+    """A bank's routine: straight-line 6502 code that fills $A800-$B7FF,
+    worked through here as it is made (A and the carry), so that its last
+    EOR leaves A = bank EOR $5A. Entered with A = 0, the carry clear and
+    $F0/$F1 = $B800. Every memory operand reads the bank's own pattern."""
+    seed = [(bank * 2654435761 + 12345) & 0xFFFFFFFF]
+
+    def rnd(n):
+        seed[0] = (seed[0] * 1103515245 + 12345) & 0xFFFFFFFF
+        return (seed[0] >> 16) % n
+
+    out = bytearray()
+    a, c, x, y = 0, 0, 0, 0
+    room = RAND_ROUTINE_END - RAND_ROUTINE_AT
+
+    def adc(m):
+        nonlocal a, c
+        t = a + m + c
+        a, c = t & 0xFF, t >> 8
+
+    out += bytes([0xA2, 0x00, 0xA0, 0x00])		# LDX #0 / LDY #0
+    while len(out) < room - 24:
+        k = rnd(13)
+        if k == 0:
+            m = rnd(256); out += bytes([0x49, m]); a ^= m			# EOR #
+        elif k == 1:
+            m = rnd(256); out += bytes([0x69, m]); adc(m)			# ADC #
+        elif k == 2:
+            out += bytes([0x18]); c = 0						# CLC
+        elif k == 3:
+            out += bytes([0x2A]); a, c = ((a << 1) | c) & 0xFF, a >> 7		# ROL A
+        elif k == 4:
+            x = rnd(256); out += bytes([0xA2, x])				# LDX #
+        elif k == 5:
+            y = rnd(256); out += bytes([0xA0, y])				# LDY #
+        elif k in (6, 7):							# EOR abs / ADC abs
+            ad = RAND_PATTERN_AT + rnd(RAND_PATTERN_END - RAND_PATTERN_AT)
+            m = pattern(bank, ad)
+            if k == 6:
+                out += bytes([0x4D, ad & 0xFF, ad >> 8]); a ^= m
+            else:
+                out += bytes([0x6D, ad & 0xFF, ad >> 8]); adc(m)
+        elif k == 8:								# EOR abs,X
+            ad = RAND_PATTERN_AT + rnd(RAND_PATTERN_END - RAND_PATTERN_AT - 256)
+            out += bytes([0x5D, ad & 0xFF, ad >> 8]); a ^= pattern(bank, ad + x)
+        elif k == 9:								# ADC (zp),Y
+            out += bytes([0x71, 0xF0]); adc(pattern(bank, RAND_PATTERN_AT + y))
+        elif k == 10:								# BCC or BCS over an EOR #
+            m = rnd(256)
+            op = 0x90 if rnd(2) else 0xB0
+            out += bytes([op, 0x02, 0x49, m])
+            if (op == 0x90) != (c == 0):
+                a ^= m
+        elif k == 11:								# JMP over a few bytes
+            n = 1 + rnd(4)
+            to = RAND_ROUTINE_AT + len(out) + 3 + n
+            out += bytes([0x4C, to & 0xFF, to >> 8]) + bytes([0x02] * n)	# (a jam, if the 6502 ever lands there)
+        else:
+            m = rnd(256); out += bytes([0x38, 0x69, m]); c = 1; adc(m)		# SEC / ADC #
+    out += bytes([0x49, a ^ bank ^ 0x5A, 0x60])					# EOR # / RTS
+    assert len(out) <= room
+    return bytes(out) + bytes([0x02] * (room - len(out)))
+
+
+def rand_image(car_type, prog):
+    name, bank_size, banks, by_addr = TYPES[car_type]
+    base = 0xC000 - bank_size
+    area = bytearray(b'\xFF' * 0x800)
+    area[0:3] = bytes([0xA9, 0x00, 0x60])					# A000 LDA #bank / RTS
+    area[4:11] = bytes([0x9D if by_addr else 0x8D, 0x00, 0xD5,			# A004 the switch
+                        0xAD, 0x01, 0xA0, 0x60])				# ... LDA $A001 / RTS, from the new bank
+    area[0x0C] = 0x60								# A00C the cartridge's init
+    pages = (len(prog) + 255) // 256
+    start = bytes([0xA9, RAND_PROGRAM_IN_CART & 0xFF, 0x85, 0x80, 0xA9, RAND_PROGRAM_IN_CART >> 8, 0x85, 0x81,
+                   0xA9, PROGRAM_AT & 0xFF, 0x85, 0x82, 0xA9, PROGRAM_AT >> 8, 0x85, 0x83,
+                   0xA2, pages, 0xA0, 0x00,
+                   0xB1, 0x80, 0x91, 0x82, 0xC8, 0xD0, 0xF9,			# LDA ($80),Y / STA ($82),Y / INY / BNE
+                   0xE6, 0x81, 0xE6, 0x83, 0xCA, 0xD0, 0xF2,			# INC $81 / INC $83 / DEX / BNE
+                   0x4C, PROGRAM_AT & 0xFF, PROGRAM_AT >> 8])
+    assert 0x10 + len(start) <= 0x38
+    area[0x10:0x10 + len(start)] = start
+    if by_addr:		# A038 the hop: to bank X, its number, to bank Y, EOR its number
+        hop = bytes([0x9D, 0x00, 0xD5, 0xAD, 0x01, 0xA0, 0x99, 0x00, 0xD5, 0x4D, 0x01, 0xA0, 0x60])
+    else:
+        hop = bytes([0x8E, 0x00, 0xD5, 0xAD, 0x01, 0xA0, 0x8C, 0x00, 0xD5, 0x4D, 0x01, 0xA0, 0x60])
+    area[0x38:0x38 + len(hop)] = hop
+    off = RAND_PROGRAM_IN_CART - 0xA000
+    assert 0x38 + len(hop) <= off and off + len(prog) <= 0x800
+    area[off:off + len(prog)] = prog
+    top = bytearray(b'\xFF' * 0x100)
+    top[0xFA:0x100] = bytes([0x10, 0xA0, 0x00, 0x04, 0x0C, 0xA0])
+    body = bytearray()
+    lo = bytes(range(256))
+    for bank in range(banks):
+        b = bytearray(bank_size)
+        for page in range(base >> 8, 0xC0):
+            o = (page << 8) - base
+            b[o:o + 256] = bytes(((v ^ bank) + page) & 0xFF for v in lo)
+        o = 0xA000 - base
+        b[o:o + 0x800] = area
+        b[o + 1] = bank
+        b[RAND_ROUTINE_AT - base:RAND_ROUTINE_END - base] = routine(bank)
+        b[0xBF00 - base:0xC000 - base] = top
+        body += b
+    return body
+
+
+def code_area(car_type, prog):
+    """The 2K at $A000 and the page at $BF00, as bank 0 has them (the other
+    banks differ in the byte at $A001, their number)."""
+    by_addr = TYPES[car_type][3]
+    a = bytearray(b'\xFF' * 0x800)
+    a[0:3] = bytes([0xA9, 0x00, 0x60])				# A000 LDA #bank / RTS
+    a[4:11] = bytes([0x9D if by_addr else 0x8D, 0x00, 0xD5,	# A004 STA $D500,X or STA $D500
+                     0xAD, 0x01, 0xA0, 0x60])			# A007 LDA $A001 / RTS: fetched from the new bank
+    a[0x0C] = 0x60							# A00C the cartridge's init: RTS
+    pages = (len(prog) + 255) // 256
+    # The cartridge is ROM, so a copy loop can't step its own addresses: one loop
+    # per page instead, generated here
+    code = bytearray()
+    for p in range(pages):
+        src = PROGRAM_IN_CART + 256 * p
+        dst = PROGRAM_AT + 256 * p
+        code += bytes([0xA2, 0x00, 0xBD, src & 0xFF, src >> 8, 0x9D, dst & 0xFF, dst >> 8, 0xE8, 0xD0, 0xF7])
+    code += bytes([0x4C, PROGRAM_AT & 0xFF, PROGRAM_AT >> 8])		# JMP $2000
+    assert 0x10 + len(code) <= 0x40, 'the start code is %d bytes' % len(code)
+    a[0x10:0x10 + len(code)] = code
+    a[0x40:0x40 + len(prog)] = prog
+    top = bytearray(b'\xFF' * 0x100)
+    top[0xFA:0x100] = bytes([0x10, 0xA0, 0x00, 0x04, 0x0C, 0xA0])	# start $A010, a cartridge, start it, init $A00C
+    # The area's sum for bank 0 is kept in the area itself, at $A7FC: a word
+    # W = 256h + l that is the sum of everything with it in place, so
+    # rest = W - h - l = 255h. Two spare bytes before it bring rest to a
+    # multiple of 255 (below 255 * 256)
+    for s1 in range(256):
+        a[0x7FA], a[0x7FB], a[0x7FC], a[0x7FD] = s1, s1, 0, 0
+        rest = (sum(a) + sum(top)) & 0xFFFF
+        if rest % 255 == 0 and rest // 255 < 256:
+            a[0x7FD] = rest // 255
+            break
+    else:
+        raise SystemExit('no sum word found for the code area')
+    assert (sum(a) + sum(top)) & 0xFFFF == a[0x7FC] | a[0x7FD] << 8
+    return a, top
+
+
+def image(car_type, prog):
+    name, bank_size, banks, by_addr = TYPES[car_type]
+    area, top = code_area(car_type, prog)
+    base = 0xC000 - bank_size		# the bank's first address: $A000 or $8000
+    body = bytearray()
+    lo = bytes(range(256))
+    for bank in range(banks):
+        b = bytearray(bank_size)
+        for page in range(base >> 8, 0xC0):
+            off = (page << 8) - base
+            b[off:off + 256] = bytes(((x ^ bank) + page) & 0xFF for x in lo)
+        off = 0xA000 - base
+        b[off:off + 0x800] = area
+        b[off + 1] = bank
+        b[0xBF00 - base:0xC000 - base] = top
+        body += b
+    return body
+
+
+def car(car_type, body):
+    return b'CART' + car_type.to_bytes(4, 'big') + (sum(body) & 0xFFFFFFFF).to_bytes(4, 'big') + bytes(4) + bytes(body)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--out', default=os.path.join(HERE, '..', 'build', 'bigtest'))
+    ap.add_argument('--types', default=','.join(str(t) for t in TYPES))
+    ap.add_argument('--spoil', help='TYPE:BANK:ADDR (hex bank and address): one bit of that byte flipped')
+    ap.add_argument('--rand', action='store_true', help='the random-access test (BIGRAND<type>.CAR)')
+    ap.add_argument('--start-pass', default='0', help='--rand: the first pass (hex), to repeat a seed')
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    spoil = None
+    if a.spoil:
+        t, b, ad = a.spoil.split(':')
+        spoil = (int(t), int(b, 16), int(ad, 16))
+    with tempfile.TemporaryDirectory() as tmp:
+        for t in (int(x) for x in a.types.split(',')):
+            name, bank_size, banks, by_addr = TYPES[t]
+            if a.rand:
+                body = rand_image(t, assemble(t, tmp, 'bigrand.asm', 0xA800 - RAND_PROGRAM_IN_CART,
+                                              ['-d:STARTPASS=%d' % int(a.start_pass, 16)]))
+                stem = 'BIGRAND%d' % t
+            else:
+                body = image(t, assemble(t, tmp))
+                stem = 'BIGTEST%d' % t
+            fn = stem + '.CAR'
+            if spoil and spoil[0] == t:
+                base = 0xC000 - bank_size
+                body[spoil[1] * bank_size + spoil[2] - base] ^= 0x10
+                fn = stem + '-SPOILT.CAR'
+            path = os.path.join(a.out, fn)
+            open(path, 'wb').write(car(t, body))
+            print('%s: CAR type %d, %s, %d banks of %dK' % (path, t, name, banks, bank_size // 1024))
+
+
+if __name__ == '__main__':
+    main()

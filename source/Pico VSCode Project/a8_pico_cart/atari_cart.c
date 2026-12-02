@@ -52,13 +52,19 @@
 #include "bus_timing.h"
 #include "atr_sio.h"
 #include "atr_dev.h"
+#include "prn_files.h"
 #include "atr_tpl.h"
+#include "atx.h"
+#include "cas.h"
 #include "basic_rom.h"
 #include "menu_names.h"
 #include "remember.h"
 #include "reset_sled.h"
 #include "video.h"
 #include "vplayer.h"
+#include "bigcart.h"
+#include "bank3.h"
+#include "reader.h"
 
 #define ALL_GPIO_MASK   	0x3FFFFFFF
 #define ADDR_GPIO_MASK  	0x00001FFF
@@ -113,13 +119,25 @@ bool atari_cart_button_reset(void)
  driving the data bus would take the RAM at $A000 from under a 48K program
  and give it, and the OS's RESET, a floating bus instead.
 */
+// RD4 as the machine holds it, read once before the cart drives it: an 800
+// pulls it low (R108, 680 ohms); a cartridge in the 800's right slot ties
+// it to +5V. High: a right slot cartridge is there, a ROM at $8000-$9FFF,
+// and the cart must never be the RAM there (bank3.h: no verdict "free")
+bool right_slot_seen;
+
 void atari_cart_power_on(void)
 {
 	gpio_init_mask(RD_GPIO_MASK);	// SIO, input, output latch 0
+	right_slot_seen = gpio_get(RD4_PIN);	// (the one read: before the pins become outputs, below)
 	gpio_set_drive_strength(RD4_PIN, GPIO_DRIVE_STRENGTH_12MA);
 	gpio_set_drive_strength(RD5_PIN, GPIO_DRIVE_STRENGTH_12MA);
 	if (!atari_cart_button_reset())
 		gpio_put(RD5_PIN, 1);		// RD4 low, RD5 high (the menu is an 8K cart)
+	// Both outputs, as upstream, whatever RD4 read: whether this is a
+	// 400/800, the only machine with a right slot, isn't known yet. An XL/XE
+	// drives RD4 exactly as upstream does from here on (16K cartridges map
+	// with it); on a 400/800 with a right slot cartridge atari_cart_main lets
+	// RD4 go once measure_bus_timing has said so (right_slot_release)
 	gpio_set_dir_out_masked(RD_GPIO_MASK);
 }
 
@@ -150,6 +168,7 @@ void atari_cart_usb_mode(void)
 bool ras_mode = false;				// set once by measure_bus_timing()
 uint32_t ras_sample_delay = 0;		// core cycles from a pin S fall to the bus sample
 uint32_t ras_late_delay = 0;		// ... the latest a late select is still looked for (set_ras_delay)
+uint32_t ras_first_delay = 0;		// the starting sample point for this measurement (bus_timing_classify): the scan's first
 uint32_t measured_s_low = 0, measured_s_period = 0;	// raw measurement, for debugging
 
 #define CALL_ENGINE(name, ...)	(ras_mode ? name##_ras(__VA_ARGS__) : name(__VA_ARGS__))
@@ -175,6 +194,36 @@ unsigned char __uninitialized_ram(cart_ram)[128*1024];
 unsigned char cart_d5xx[256] = {0};
 char errorBuf[40];
 
+/*
+ The text reader (docs/superpowers/specs/2026-11-29-printer-reader-design.md):
+ .TXT files in the menu's list; RETURN or fire opens one, ESC or fire leaves.
+ The page ANTIC shows is 24 rows of 40 screen codes in the menu's ROM as the
+ cart serves it: RD_PAGE_SIZE bytes of boot_rom at RD_PAGE_OFFSET ($B400-
+ $B7BF, in the ROM's free space; READER_PAGE in A8PicoCart.asm, which has
+ 'TXT1' there: a ROM without it has no reader, and then .TXT files aren't
+ listed). While a file is open core 1 serves the bus (emulate_reader in
+ cart_engines.h) and core 0 works on the page (reader_run); the menu's own
+ loop, emulate_boot_rom on core 0, is as it was.
+*/
+#define RD_PAGE_OFFSET	0x1400
+#define RD_COLS			40
+#define RD_ROWS			24
+#define RD_PAGE_SIZE	(RD_ROWS * RD_COLS)
+#define RD_PAGE_LAST	(RD_PAGE_OFFSET + RD_PAGE_SIZE - 1)	// ANTIC's last screen fetch of a frame
+#define RD_REG_MOVE		0xE0	// $D5E0, written: lines to move down, signed
+#define RD_FRAME_WAIT_US	50000	// for that fetch, before the page is changed anyway
+#define rd_page			(&boot_rom[RD_PAGE_OFFSET])
+// core 1's, for core 0 (not static: the bus simulation finds them in the map file)
+volatile uint32_t rd_frames;	// last screen fetches seen
+volatile int32_t rd_moves;		// the 6502's moves, added up
+volatile uint8_t rd_cmd;		// the menu command that ended the serving ...
+volatile uint8_t rd_closed;		// ... once this is 1
+
+static bool reader_rom_ok(void)
+{
+	return memcmp(&A8PicoCart_rom[RD_PAGE_OFFSET], "TXT1", 4) == 0;
+}
+
 #define CART_CMD_OPEN_ITEM			0x00
 #define CART_CMD_READ_CUR_DIR		0x01
 #define CART_CMD_GET_DIR_ENTRY		0x02
@@ -188,6 +237,7 @@ char errorBuf[40];
 #define CART_CMD_REMEMBER			0x0A	// Remember: $D500 = 1 switches it over, 0 leaves it; $D501 = REMEMBER_ANSWER_*
 #define CART_CMD_RESUME				0x0B	// start what was remembered: answers as OPEN_ITEM, or 5 for X=Boot
 #define CART_CMD_PRINTER			0x0C	// the cart's printer: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if on
+#define CART_CMD_READER_CLOSE		0x0D	// the text reader is left (any command ends it: this one does nothing more)
 // $10, $11, $21-$23: upstream's XL/XE ATR path (a patched OS in the RAM under
 // the OS ROM), removed: every machine uses the SIO trap ("400/800 ATR mode")
 
@@ -198,6 +248,9 @@ char errorBuf[40];
 int boot_rom_atr_mode;
 #define CART_CMD_MOUNT_ATR_400		0x24	// 400/800: mount the selected ATR for the SIO trap
 #define CART_CMD_BUS_SCAN			0x30	// 400/800: find the bus sample point with the menu's help (bus_scan)
+#define CART_CMD_RAM_PROBE			0x31	// 400/800: the menu's RAM probe starts (bank3.h): $D501 = 1; 0: not a 400/800
+#define CART_CMD_RAM_REPORT			0x32	// ... and its results are at $D510: $D501 = the verdict, the diagnostics' line at $D502
+#define CART_CMD_BANK3				0x33	// 400/800: bank 3 RAM at the next launch: $D500 = 1 switches it over, 0 leaves it; $D501 the menu's mark (bank3_tail)
 #define CART_CMD_RESET_FLASH		0xF0
 #define CART_CMD_NO_CART			0xFE
 #define CART_CMD_ACTIVATE_CART  	0xFF
@@ -236,24 +289,44 @@ int boot_rom_atr_mode;
 #define CART_TYPE_2K				31  // 2k
 #define CART_TYPE_PHOENIX_8K		32	// 8k
 #define CART_TYPE_BLIZZARD_4K		33	// 4k
+#define CART_TYPE_BIG				34	// over 128k: served from flash (bigcart.h)
 #define CART_TYPE_VIDEO				252	// an .A8V opened for the video player
 #define CART_TYPE_ATR_400			253	// ATR mounted for the 400/800 ATR mode
 #define CART_TYPE_ATR				254
 #define CART_TYPE_XEX				255
 
+// The cartridge types whose loops drive reads at $8000-$9FFF (RD4 high: a
+// 16K cartridge's lower half): emulate_standard_16k, the XEGS loops (also
+// the switchable ones), Bounty Bob, MegaCart, SIC! and Blizzard 16K. On an
+// 800 with a cartridge in the right slot (right_slot_seen), which answers
+// there itself, they would drive against it: load_file refuses them, and
+// emulate_cartridge won't run them. Not the loops themselves (the XL/XE
+// path is upstream's, instruction for instruction: xl_identity)
+static bool cart_type_drives_8000(int t)
+{
+	return t == CART_TYPE_16K || (t >= CART_TYPE_XEGS_32K && t <= CART_TYPE_BOUNTY_BOB)
+		|| t == CART_TYPE_SIC_128K || t == CART_TYPE_BLIZZARD_16K;
+}
+#define RIGHT_SLOT_16K_TEXT	"16K carts need the right slot empty"
+
 typedef struct {
 	char isDir;
 	char filename[13];
-	char long_filename[32];	// as the menu lists it (menu_short_name)
-	char full_path[210];
+	char long_filename[MENU_NAME_WIDTH + 1];	// as the menu lists it (menu_short_name)
+	char full_path[256 - 14 - (MENU_NAME_WIDTH + 1)];
 } DIR_ENTRY;	// 256 bytes = 256 entries in 64k
+_Static_assert(sizeof(DIR_ENTRY) == 256, "a directory entry is 256 bytes");
 
 int num_dir_entries = 0; // how many entries in the current directory
 
-// The menu's drive list: the disk images MOUNT_ATR_400 mounts as D1:-D4:
-// ('>' and '<' in the menu). Empty at power-on, unless Remember has it; kept
-// over directory changes and searches.
-static drive_list_t drive_list;
+// The menu's drive list: the disk images MOUNT_ATR_400 mounts ('>' and '<'
+// in the menu), up to ten: the first four are D1:-D4:, and D1: gets every
+// one of them in turn (the SELECT key, auto-flip: atr_dev.h). Empty at power-on, unless Remember has it; kept
+// over directory changes and searches. With ten paths it's 2.5K, and RAM is
+// short, so there is one copy of it: the one in Remember's state
+// (remember_state, set by remember_restore before any menu command).
+static remember_state_t remember_state;
+#define drive_list	(remember_state.drives)
 
 // BASIC for disk images and X=Boot: the menu's switch (a tap of OPTION,
 // CART_CMD_BASIC). Off when the Pico starts, unless Remember has it (remember_restore);
@@ -261,11 +334,12 @@ static drive_list_t drive_list;
 static bool basic_wanted = false;
 
 // The printer switch (key P in the menu, CART_CMD_PRINTER). On: the SIO trap
-// takes P: and prints to /PRINTER.TXT. Off: the trap leaves P: alone, so it
+// takes P: and prints to a file in /PRINTER. Off: the trap leaves P: alone, so it
 // goes to the real SIO bus (a real printer, or one behind an SIO2PC). On
 // after a power-on, unless Remember has it off; kept through every other
 // reset of the Pico, the cart's button too, in printer_kept (remember.h,
 // printer_start: RAM that start-up leaves alone)
+static unsigned int loaded_size;	// load_file: the bytes of cart_ram the image takes
 static bool printer_on = true;
 printer_keep_t __uninitialized_ram(printer_kept);	// (not static: the bus simulation finds it in the map file)
 
@@ -291,10 +365,15 @@ char *get_filename_ext(char *filename) {
     return dot + 1;
 }
 
-// a disk image: ATR, or XFD (the same without the 16-byte header)
+// an ATX (VAPI) image: a protected disk with its sectors' places and status (atx.h)
+static int is_atx_file(const char *filename) {
+	return strcasecmp(get_filename_ext((char *)filename), "ATX") == 0;
+}
+
+// a disk image: ATR, XFD (the same without the 16-byte header), or ATX
 int is_disk_file(char *filename) {
 	char *ext = get_filename_ext(filename);
-	return strcasecmp(ext, "ATR") == 0 || strcasecmp(ext, "XFD") == 0;
+	return strcasecmp(ext, "ATR") == 0 || strcasecmp(ext, "XFD") == 0 || is_atx_file(filename);
 }
 
 // a video for the video player (tools/a8video)
@@ -302,10 +381,21 @@ int is_video_file(char *filename) {
 	return strcasecmp(get_filename_ext(filename), "A8V") == 0;
 }
 
+// a text file for the reader, if the menu's ROM has the reader
+int is_text_file(char *filename) {
+	return strcasecmp(get_filename_ext(filename), "TXT") == 0 && reader_rom_ok();
+}
+
+// a tape: a CAS file (cas.h), served to the OS's C: through ATR mode
+int is_tape_file(const char *filename) {
+	return strcasecmp(get_filename_ext((char *)filename), "CAS") == 0;
+}
+
 int is_valid_file(char *filename) {
 	char *ext = get_filename_ext(filename);
 	if (strcasecmp(ext, "CAR") == 0 || strcasecmp(ext, "ROM") == 0
-			|| strcasecmp(ext, "XEX") == 0 || is_disk_file(filename) || is_video_file(filename))
+			|| strcasecmp(ext, "XEX") == 0 || is_disk_file(filename) || is_tape_file(filename) || is_video_file(filename)
+			|| is_text_file(filename))
 		return 1;
 	return 0;
 }
@@ -348,7 +438,7 @@ int scan_files(char *path, char *search)
 					strcat(path, fno.altname);
 				else
 					strcat(path, fno.fname);
-				if (strlen(path) >= 210) continue;	// no more room for path in DIR_ENTRY
+				if (strlen(path) >= sizeof(((DIR_ENTRY *)0)->full_path)) continue;	// no more room for path in DIR_ENTRY
 				res = scan_files(path, search);
 				if (res != FR_OK) break;
 				path[i] = 0;
@@ -509,15 +599,25 @@ static size_t read_long_name(const char *dirPath, const char *filename, char *ou
 #define REMEMBER_ANSWER_BASIC	2	// ... the BASIC switch is on
 #define REMEMBER_ANSWER_PENDING	4	// ... this is a power-on with something to start: its name is at $D502
 #define REMEMBER_ANSWER_PRINTER	8	// ... the printer switch is on
+#define REMEMBER_ANSWER_BANK3	16	// ... a 32K 400/800 (the probe's "free"): the menu sends BANK3 with $D500 = 3 (bank3_offer)
 #define RESUME_NO_CART			5	// $D501 of CART_CMD_RESUME: X=Boot, the menu sends NO_CART
 
 static bool remember_on;
+// Bank 3 RAM switched off with key K: the user's choice, which the menu's
+// start-up then keeps (bank 3 on by itself otherwise: BANK3_AUTO). Set by
+// K's off, cleared by K's on (its self-test passed); a refusal or a failed
+// self-test leaves it. Through RESET in the menu (the Pico's RAM stays);
+// with Remember on also through a power-off (the record's flags bit 4).
+// A power-on without Remember, the cart's button (it forgets Remember) and
+// the flash reset bring back the default: on
+static bool bank3_user_off;
 static bool remember_forget;	// the cart's button came with Remember on in flash: the record is still to be switched off
 static uint8_t remember_kind;	// REMEMBER_*: what was last started
-// (set by remember_restore, not zeroed before main(): see "Power-on" above)
-static char __uninitialized_ram(remember_item)[REMEMBER_PATH_MAX];	// its path
-static remember_state_t __uninitialized_ram(remember_state);		// (1.3K: not on the stack)
-static uint8_t __uninitialized_ram(remember_record)[REMEMBER_PROGRAM_SIZE];	// in RAM: flash is programmed from it
+#define remember_item	(remember_state.item)	// its path (in the state, as the drive list is)
+// The record is made in RAM (flash is programmed from RAM): in atr_buf,
+// which ATR mode alone uses otherwise, and ATR mode stores no record
+extern uint8_t atr_buf[];
+#define remember_record	atr_buf
 
 // The state as it is now goes to flash, unless that's what is there already
 // (remember_plan). Only from a menu command: core 1 isn't serving the bus
@@ -527,9 +627,8 @@ static void remember_store(void)
 	remember_state.remember = remember_on;
 	remember_state.basic = basic_wanted;
 	remember_state.printer = printer_on;
-	remember_state.kind = remember_kind;
-	strcpy(remember_state.item, remember_item);
-	remember_state.drives = drive_list;
+	remember_state.bank3_off = bank3_user_off;
+	remember_state.kind = remember_kind;	// (the item and the drive list are in it already)
 	int sector = remember_plan(flash_remember_sector(0), flash_remember_sector(1), &remember_state, remember_record);
 	// (if it doesn't read back, once more: the other sector has the old state)
 	if (sector >= 0 && !flash_remember_write(sector, remember_record))
@@ -598,33 +697,39 @@ static bool remember_restore(char *curPath, bool button, bool power_on)
 	remember_forget = remember_start(flash_remember_sector(0), flash_remember_sector(1), button, &remember_state);
 	printer_on = printer_start(&printer_kept, power_on, &remember_state);
 	printer_keep_set(&printer_kept, printer_on);
-	if (!remember_state.remember)
+	bank3_user_off = remember_state.remember && remember_state.bank3_off;
+	if (!remember_state.remember) {
+		drive_list.count = 0;	// (a record with Remember off holds nothing else: to be sure)
+		remember_item[0] = 0;
 		return false;
+	}
 	remember_on = true;
 	basic_wanted = remember_state.basic;
-	drive_list = remember_state.drives;
-	remember_kind = remember_state.kind;
-	strcpy(remember_item, remember_state.item);
+	remember_kind = remember_state.kind;	// (the item and the drive list are in the state)
 	remember_folder(remember_item, curPath);
 	return remember_kind != REMEMBER_NOTHING;
 }
 
-// What the menu shows after "Starting": the item's name as the list has it
-// (for a drive list, D1:'s). out: MENU_NAME_WIDTH + 1 bytes
+// What the menu shows after "Starting": the item's name, shortened as the
+// list's are but to the rest of that row (for a drive list, D1:'s).
+// out: MENU_TITLE_WIDTH + 1 bytes
 static void remember_title(char *out)
 {
-	static char __uninitialized_ram(folder)[REMEMBER_PATH_MAX];
-	static char __uninitialized_ram(whole)[MENU_LONG_NAME_MAX + 1];
+	// (scratch: the record's, which no one is making now)
+	_Static_assert(REMEMBER_PROGRAM_SIZE >= REMEMBER_PATH_MAX + MENU_LONG_NAME_MAX + 1, "the scratch has room");
+	char *folder = (char *)atr_buf, *whole = folder + REMEMBER_PATH_MAX;
 	if (remember_kind == REMEMBER_NO_CART) {
 		strcpy(out, "no cartridge (X=Boot)");
 		return;
 	}
-	const char *item = remember_kind == REMEMBER_DISKS && drive_list.count ? drive_list.path[0] : remember_item;
+	// (a tape is started alone, whatever the drive list holds)
+	const char *item = remember_kind == REMEMBER_DISKS && drive_list.count && !is_tape_file(remember_item)
+		? drive_list.path[0] : remember_item;
 	remember_folder(item, folder);
 	// the long name, if the file is there; else the path's 8.3 name
 	if (!read_long_name(folder, remember_base(item), whole))
 		menu_long_name(remember_base(item), whole);
-	menu_short_name(whole, out);
+	menu_shorten(whole, MENU_TITLE_WIDTH, out);
 }
 
 static bool dir_exists(const char *path)
@@ -646,24 +751,46 @@ static bool dir_exists(const char *path)
 
 // ATR format: the header and where the sectors are, see atr_sio.h
 typedef struct {
-	char path[256];
+	const char *path;	// the file (the drive list's entry, or OPEN_ITEM's path: not a copy), NULL: not mounted
 	atr_geometry_t geom;
+	FIL fil;		// (its size is the image file's: f_size)
 	bool readOnly;	// the header's write-protect flag, or the file is read-only
-	int	filesize;
-	FIL fil;
+	bool is_atx;	// an ATX image: atx serves it, with the drive's timing (its state: mounted_atx)
 } MountedATR;
 
-// D1: = mountedATRs[0] ... D4:; num_drives of them are mounted (MOUNT_ATR_400:
-// the menu's drive list, or the one image), and atr400_run serves them
-_Static_assert(DRIVE_LIST_MAX == ATR_MAX_DRIVES, "the menu's drive list is ATR mode's drives");
-MountedATR mountedATRs[ATR_MAX_DRIVES] = {0};
-int num_drives = 0;	// of them mounted, 1-4
+// The drive list's disks, mountedATRs[0] first: num_drives of them are
+// mounted (MOUNT_ATR_400: the menu's drive list, or the one image), and
+// atr400_run serves them: the first four as D1:-D4:, and all of them to D1:
+// in turn (atr_dev.h). (The name is from when every disk was a drive.)
+_Static_assert(DRIVE_LIST_MAX == ATR_MAX_DISKS && DRIVE_LIST_DRIVES == ATR_MAX_DRIVES, "the menu's drive list is ATR mode's disks");
+MountedATR __uninitialized_ram(mountedATRs)[ATR_MAX_DISKS];	// (only the first num_drives are ever used)
+int num_drives = 0;	// of them mounted, 1-10 (0: X=Boot)
 
 FATFS FatFs;
 int doneFatFsInit = 0;
 
+// ATX state in cart_ram from 64K: an atx_t a disk, the one track kept
+// (atx_cache), a sector for atx_plain_read. Above the menu's directory list
+// (a failed mount leaves it whole), below bank 3's RAM; free from a mount on
+#define ATX_AT			0x10000
+#define mounted_atx(m)	(&((atx_t *)(void *)&cart_ram[ATX_AT])[(m) - mountedATRs])
+#define ATX_CACHE_AT	(ATX_AT + ATR_MAX_DISKS * sizeof(atx_t))
+#define atx_cache		(*(atx_cache_t *)(void *)&cart_ram[ATX_CACHE_AT])
+#define ATX_SEC_AT		(ATX_CACHE_AT + sizeof(atx_cache_t))
+#define atx_sec			(&cart_ram[ATX_SEC_AT])	// 256 bytes
+_Static_assert(ATX_AT % 4 == 0 && sizeof(atx_t) % 4 == 0 && sizeof(DIR_ENTRY) * 256 <= ATX_AT,
+	"ATX state: aligned, above the menu's directory list");
+
+// An ATX image's bytes (atx_read_fn; ctx: its MountedATR)
+static int atx_file_read(void *ctx, uint32_t off, void *buf, uint32_t n)
+{
+	MountedATR *m = ctx;
+	UINT br;
+	return f_lseek(&m->fil, off) != FR_OK || f_read(&m->fil, buf, n, &br) != FR_OK || br != n;
+}
+
 int mount_atr(int drive, const char *filename) {
-	// drive: 0 = D1: ... 3 = D4:
+	// drive: the disk's place in the list, 0 = D1: ... 3 = D4:, 4-9 = disks 5-10
 	// returns 0 for success or error code
 	// 1 = no media, 2 = no file, 3 = bad atr
 	if (!doneFatFsInit) {
@@ -672,20 +799,35 @@ int mount_atr(int drive, const char *filename) {
 		doneFatFsInit = 1;
 	}
 	MountedATR *mountedATR = &mountedATRs[drive];
-	mountedATR->path[0] = 0;
+	mountedATR->path = NULL;
 	// a read-only file is a write-protected disk (and FatFs won't open it
 	// for writing)
 	if (f_stat(filename, &fno) != FR_OK)
 		return 2;
 	bool readOnly = fno.fattrib & AM_RDO;
+	mountedATR->is_atx = is_atx_file(filename);
+	if (mountedATR->is_atx)
+		readOnly = true;	// the cart doesn't write ATX images
 	if (f_open(&mountedATR->fil, filename, readOnly ? FA_READ : FA_READ|FA_WRITE) != FR_OK)
 		return 2;
 	UINT br;
 	uint8_t hdr[ATR_HEADER_SIZE];
-	static uint8_t pad[ATR_PAD_SIZE];	// (not on the stack)
+	_Static_assert(ATR_PAD_SIZE <= REMEMBER_PROGRAM_SIZE, "the pad fits atr_buf");
+	uint8_t *pad = atr_buf;
 	atr_geometry_t *g = &mountedATR->geom;
 	bool ok;
-	if (strcasecmp(get_filename_ext((char *)filename), "XFD") == 0)	// no header
+	if (mountedATR->is_atx) {
+		// the track records' places; the geometry by the density (for the
+		// drive list: the sectors themselves come from atx_command)
+		atx_t *atx = mounted_atx(mountedATR);
+		ok = atx_mount(atx, &atx_cache, atx_file_read, mountedATR, f_size(&mountedATR->fil));
+		g->data_offset = 0;
+		g->sector_size = atx->sector_size;
+		g->num_sectors = ok ? atx_num_sectors(atx) : 0;
+		g->boot_layout = ATR_BOOT_LOGICAL;
+		g->write_protected = true;
+	}
+	else if (strcasecmp(get_filename_ext((char *)filename), "XFD") == 0)	// no header
 		ok = atr_xfd_geometry(f_size(&mountedATR->fil), g);
 	else
 		ok = f_read(&mountedATR->fil, hdr, sizeof(hdr), &br) == FR_OK && br == sizeof(hdr) &&
@@ -693,7 +835,7 @@ int mount_atr(int drive, const char *filename) {
 	// 256-byte boot sector slots: which of the two layouts
 	if (ok && g->boot_layout != ATR_BOOT_LOGICAL) {
 		ok = f_lseek(&mountedATR->fil, g->data_offset + ATR_PAD_OFFSET) == FR_OK &&
-			f_read(&mountedATR->fil, pad, sizeof(pad), &br) == FR_OK && br == sizeof(pad);
+			f_read(&mountedATR->fil, pad, ATR_PAD_SIZE, &br) == FR_OK && br == ATR_PAD_SIZE;
 		if (ok)
 			atr_set_boot_layout(g, pad);
 	}
@@ -703,35 +845,130 @@ int mount_atr(int drive, const char *filename) {
 	}
 	mountedATR->readOnly = readOnly || g->write_protected;
 	// success
-	strcpy(mountedATR->path, filename);
-	mountedATR->filesize = f_size(&mountedATR->fil);
+	mountedATR->path = filename;
+	return 0;
+}
+
+/*
+ The tape (a CAS file, cas.h): mounted instead of drives, and served to the
+ OS's cassette SIO (device $60) by atr400_run, through the boot ROM's VBI
+ trap (A8PicoCart.asm, "TAPES"; docs/atr-400-800.md, "Tapes").
+*/
+static bool tape_mounted;
+static cas_t tape;
+
+/*
+ The tape diagnostic (a diagnostic build: the first tape build did nothing
+ on the user's 800 and 800XL where Altirra loaded it). What the firmware
+ sees of a tape session is kept through the cart's button (RAM the start-up
+ code doesn't clear) and shown in the menu's `?` map line (BUS_SCAN) until
+ a disk is started or the power goes:
+   M  the mount: 0 mounted, else mount_tape's error
+   P  1: the boot ROM's tape pieces were laid over the window
+   I  $D5E8 as the 6502 left it: CasInstall's mark, VVBLKI's high byte
+      after SETVBV (01: the VBI goes to the routine at $0100; 00: CasInstall
+      never ran)
+   S  $D5E9: the start-up stub's mark (88: the OS was told to boot the tape;
+      C8: BASIC stays, no boot; 00: the stub didn't see "a tape")
+   C  commands the trap handed over (AW_GO), T of them the tape's
+      (DDEVIC = $60), R records served with status 1 (hex, FF: or more)
+   E  the last command's status
+   D  its DCB: DDEVIC, DCOMND, DSTATS, DBYTLO, DAUX2
+ E.g. "M0P1 I01 S88 C85 T85 R85 E01 D6052408380".
+*/
+#define TAPE_DIAG_MAGIC	0x54415045	// 'TAPE'
+typedef struct {
+	uint32_t magic;
+	uint8_t mount, patched, cmds, tape_cmds, served, status;
+	uint8_t dcb[5], reg[2];
+} tape_diag_t;
+static tape_diag_t __uninitialized_ram(tape_diag);	// (on the variable: after a struct's brace gcc ignores the section)
+
+static void tape_diag_count(uint8_t *n)
+{
+	if (*n != 0xFF)
+		(*n)++;
+}
+
+// The map line, 40 characters (no NUL), if there is a tape session to show
+static bool tape_diag_line(char *out)
+{
+	char line[48];
+	if (tape_diag.magic != TAPE_DIAG_MAGIC)
+		return false;
+	snprintf(line, sizeof(line), "M%XP%X I%02X S%02X C%02X T%02X R%02X E%02X D%02X%02X%02X%02X%02X",
+		tape_diag.mount & 15, tape_diag.patched & 15, tape_diag.reg[0], tape_diag.reg[1],
+		tape_diag.cmds, tape_diag.tape_cmds, tape_diag.served, tape_diag.status,
+		tape_diag.dcb[0], tape_diag.dcb[1], tape_diag.dcb[2], tape_diag.dcb[3], tape_diag.dcb[4]);
+	memcpy(out, line, 40);
+	return true;
+}
+// its file: D1:'s FIL (a tape is mounted with no drives, and a FIL is over
+// half a kilobyte of the little RAM that is left)
+#define tape_fil	(mountedATRs[0].fil)
+
+static int tape_file_read(void *ctx, uint32_t off, void *buf, uint32_t n)
+{
+	(void)ctx;
+	UINT br;
+	return f_lseek(&tape_fil, off) != FR_OK || f_read(&tape_fil, buf, n, &br) != FR_OK || br != n;
+}
+
+static void unmount_tape(void)
+{
+	if (tape_mounted)
+		f_close(&tape_fil);
+	tape_mounted = false;
+}
+
+// Returns 0, or 1 = no media, 2 = no file, 5 = not a CAS file, 6 = a tape
+// the OS's SIO can't read (turbo, FSK), 7 = no record on it. No drive may
+// be mounted (unmount_drives first): the tape has D1:'s FIL.
+static int mount_tape(const char *filename)
+{
+	unmount_tape();
+	if (!doneFatFsInit) {
+		if (f_mount(&FatFs, "", 1) != FR_OK)
+			return 1;
+		doneFatFsInit = 1;
+	}
+	if (f_open(&tape_fil, filename, FA_READ) != FR_OK)
+		return 2;
+	int ret = cas_mount(&tape, tape_file_read, NULL, f_size(&tape_fil));
+	if (ret != CAS_OK) {
+		f_close(&tape_fil);
+		return ret == CAS_TURBO ? 6 : ret == CAS_NO_DATA ? 7 : 5;
+	}
+	tape_mounted = true;
 	return 0;
 }
 
 // No drive is mounted (after an earlier mount that wasn't started)
 static void unmount_drives(void)
 {
+	unmount_tape();
 	for (int i = 0; i < num_drives; i++) {
 		f_close(&mountedATRs[i].fil);
-		mountedATRs[i].path[0] = 0;
+		mountedATRs[i].path = NULL;
 	}
 	num_drives = 0;
 }
 
 // Mounts the drive list, D1: first, or with an empty list the one image as
 // D1:. Returns 0 and sets num_drives, or mount_atr's error code with
-// *failed = the drive (0 = D1:) that gave it, and then no drive is mounted.
+// *failed = the disk (0 = D1:) that gave it, and then no disk is mounted.
 static int mount_drives(const drive_list_t *list, const char *single, int *failed)
 {
 	int n = list->count ? list->count : 1;
 	unmount_drives();
+	atx_cache.owner = NULL;	// (no track yet: cart_ram there may hold anything)
 	for (int i = 0; i < n; i++) {
 		int ret = mount_atr(i, list->count ? list->path[i] : single);
 		if (ret) {
 			*failed = i;
 			while (i-- > 0) {
 				f_close(&mountedATRs[i].fil);
-				mountedATRs[i].path[0] = 0;
+				mountedATRs[i].path = NULL;
 			}
 			return ret;
 		}
@@ -751,7 +988,9 @@ static int mount_drives(const drive_list_t *list, const char *single, int *faile
 */
 static const uint8_t *load_basic_rom(void)
 {
-	static char best[sizeof(BASIC_ROM_DIR) + 1 + FF_MAX_LFN + 1];
+	enum { BEST_SIZE = sizeof(BASIC_ROM_DIR) + 1 + FF_MAX_LFN + 1 };
+	_Static_assert(BEST_SIZE <= REMEMBER_PROGRAM_SIZE, "the path fits atr_buf");
+	char *best = (char *)atr_buf;
 	uint8_t *image = &cart_ram[sizeof(cart_ram) - BASIC_ROM_SIZE];
 	int best_rank = 3;
 	DIR dir;
@@ -762,7 +1001,7 @@ static const uint8_t *load_basic_rom(void)
 		int rank = basic_rom_rank(fno.fname);
 		if (!(fno.fattrib & (AM_DIR | AM_HID | AM_SYS)) && rank >= 0 && rank < best_rank) {
 			best_rank = rank;
-			snprintf(best, sizeof(best), "%s/%s", BASIC_ROM_DIR, fno.fname);
+			snprintf(best, BEST_SIZE, "%s/%s", BASIC_ROM_DIR, fno.fname);
 		}
 	}
 	f_closedir(&dir);
@@ -798,9 +1037,10 @@ static void make_text_file(const char *path, const char *text)
 	f_close(&fil);
 }
 
-// On USB: /BASIC-ROM and its README, and the print file /PRINTER.TXT,
-// whichever isn't there, so the user knows where the 400/800's BASIC goes
-// and where printed text ends up
+// On USB: /BASIC-ROM and its README, and the print files' folder /PRINTER
+// (atr_dev.h), whichever isn't there, so the user knows where the 400/800's
+// BASIC goes and where printed text ends up. (/PRINTER.TXT, the one print
+// file of earlier builds, is left as it is.)
 void cart_files_init(void)
 {
 	FILINFO fno;
@@ -811,19 +1051,19 @@ void cart_files_init(void)
 		r = f_mkdir(BASIC_ROM_DIR);
 	if (r == FR_OK)
 		make_text_file(BASIC_ROM_DIR "/README.TXT", basic_rom_readme);
-	make_text_file(ATR_PRN_FILE, atr_prn_file_note);
+	prn_dir_make();
 	f_mount(0, "", 1);
 }
 
 int read_atr_sector(MountedATR *mountedATR, uint16_t sector, uint8_t page, uint8_t *buf) {
 	// returns 0 for success or error code
 	// 1 = no ATR mounted, 2 = invalid sector
-	if (!mountedATR->path[0]) return 1;
+	if (!mountedATR->path) return 1;
 	if (sector == 0) return 2;
 
 	int offset = atr_sector_offset(&mountedATR->geom, sector, page);
 	// check we're not reading beyond the end of the file..
-	if (offset > (mountedATR->filesize - 128)) {
+	if (offset > ((int)f_size(&mountedATR->fil) - 128)) {
 		memset(buf, 0 , 128);	// return blank sector?
 		return 0;
 	}
@@ -836,12 +1076,12 @@ int read_atr_sector(MountedATR *mountedATR, uint16_t sector, uint8_t page, uint8
 int write_atr_sector(MountedATR *mountedATR, uint16_t sector, uint8_t page, uint8_t *buf) {
 	// returns 0 for success or error code
 	// 1 = no ATR mounted, 2 = write error
-	if (!mountedATR->path[0]) return 1;
+	if (!mountedATR->path) return 1;
 	if (sector == 0) return 2;
 
 	int offset = atr_sector_offset(&mountedATR->geom, sector, page);
 	// check we're not writing beyond the end of the file..
-	if (offset > (mountedATR->filesize - 128))
+	if (offset > ((int)f_size(&mountedATR->fil) - 128))
 		return 2;
 	UINT bw;
 	if (f_lseek(&mountedATR->fil, offset) != FR_OK || f_write(&mountedATR->fil, buf, 128, &bw) != FR_OK || f_sync(&mountedATR->fil) != FR_OK  || bw != 128)
@@ -858,6 +1098,7 @@ int load_file(char *filename) {
 	unsigned char carFileHeader[16];
 	UINT br, size = 0;
 
+	bigcart_forget();	// (cart_ram gets this file)
 	if (strncasecmp(filename+strlen(filename)-4, ".CAR", 4) == 0)
 		car_file = 1;
 	if (strncasecmp(filename+strlen(filename)-4, ".XEX", 4) == 0)
@@ -914,6 +1155,20 @@ int load_file(char *filename) {
 		else if (car_type == 54)	{ cart_type = CART_TYPE_SIC_128K; expectedSize = 131072; }
 		else if (car_type == 57)	{ cart_type = CART_TYPE_2K; expectedSize = 2048; }
 		else if (car_type == 58)	{ cart_type = CART_TYPE_4K; expectedSize = 4096; }
+		else if (bigcart_find(car_type)) {
+			// over 128K: served from flash, the banks used most from
+			// cart_ram (bigcart.h). XL/XE only so far: the engine starts
+			// its reads on S5, which a 400/800 decodes otherwise
+			if (ras_mode)
+				strcpy(errorBuf, BIGCART_MSG_XL_ONLY);
+			else if (bigcart_load(&fil, bigcart_find(car_type))) {
+				if (bigcart_engine(bigcart_find(car_type)))
+					cart_type = CART_TYPE_BIG;
+				else
+					strcpy(errorBuf, BIGCART_MSG_NO_ENGINE);	// (checked; its engine isn't built yet)
+			}
+			goto closefile;
+		}
 		else {
 			strcpy(errorBuf, "Unsupported CAR type");
 			goto closefile;
@@ -935,6 +1190,7 @@ int load_file(char *filename) {
 		goto closefile;
 	}
 	size += br;
+	loaded_size = size + 4;	// (an XEX: after its length)
 	if (br == bytes_to_read) {
 		// that's 128k read, is there any more?
 		if (f_read(&fil, carFileHeader, 1, &br) != FR_OK) {
@@ -991,6 +1247,12 @@ int load_file(char *filename) {
 	// special case for 4K carts to allow the phoenix 8k emulation to be used
 	if (cart_type == CART_TYPE_BLIZZARD_4K) {
 		memcpy(&cart_ram[4096], &cart_ram[0], 4096);
+	}
+
+	// an 800 with a cartridge in the right slot: none that drives $8000-$9FFF
+	if (ras_mode && right_slot_seen && cart_type_drives_8000(cart_type)) {
+		strcpy(errorBuf, RIGHT_SLOT_16K_TEXT);
+		cart_type = CART_TYPE_NONE;
 	}
 
 closefile:
@@ -1072,8 +1334,17 @@ enum { DCB_DDEVIC, DCB_DUNIT, DCB_DCOMND, DCB_DSTATS, DCB_DBUFLO, DCB_DBUFHI,
 #define AW_SIG			0xFC
 #define ATR_BUF_SIZE	1024	// a power of two, >= 512 (atr_sio_command)
 
+/*
+ atr_buf, one work area for uses that never meet. ATR mode: [0, 1024) the
+ sector the trap's data port reads and writes (the bus loops mask their
+ index with ATR_BUF_SIZE - 1; a 512-byte sector and its sum need 513), then
+ the printer's text (prn_buf), then a format's sector of zeros. The menu
+ (core 1 isn't in ATR mode): Remember's record, remember_title's names, a
+ mount's boot layout bytes, the BASIC image's path.
+*/
+#define PRN_BUF_SIZE	(PRN_PIECE + ATR_TPL_MAX_BYTES + 1)	// a piece and one more record's text
 uint8_t atr_win[256];
-uint8_t atr_buf[ATR_BUF_SIZE];
+uint8_t atr_buf[REMEMBER_PROGRAM_SIZE];
 volatile uint32_t atr_go_seq;	// core 1 counts AW_GO writes; core 0 answers the latest
 volatile uint8_t atr_go_arg;	// ... and keeps the byte written (stored before the count)
 const uint8_t *atr_basic_rom;	// the 400/800's BASIC from /BASIC-ROM, or NULL
@@ -1098,11 +1369,195 @@ volatile uint32_t vid_underruns;	// fields core 1 played again, waiting for core
 volatile uint8_t vid_stop_req;		// the 6502 saw a key
 volatile uint8_t vid_quit_req;		// the 6502 went back to the menu
 static volatile bool vid_active;	// a video plays: a fault paints the screen red (video_fault_paint)
-// The menu after a video: the Pico hasn't restarted, so its bus timing scan
-// would start from the sample point it chose last time and move it later
-// each time (bus_scan starts at the one in use). The one from the power-on
-// scan is kept instead (CART_CMD_BUS_SCAN).
+// The menu after a video: the Pico hasn't restarted, and the sample point
+// the last scan chose is kept, with no scan (CART_CMD_BUS_SCAN). It was
+// kept because the scan then started from the point in use and moved it
+// later each time; bus_scan starts from the measured start now, but the
+// video stays as it was tested on the 800.
 static bool scan_keep;
+
+// Bank 3 RAM (bank3.h): what the menu's RAM probe found in this run of the
+// Pico. Only BANK3_FREE (a 32K 400/800) lets the cart serve $8000-$BFFF as
+// RAM; a restart of the Pico forgets it
+bank3_verdict_t bank3_verdict;	// (not static: the bus simulation finds it in the map file)
+// The menu's switch (CART_CMD_BANK3): what is started next gets bank 3 RAM.
+// Only ever on with the verdict BANK3_FREE, at a sample point of
+// BANK3_DELAY_MAX or earlier, and after the menu's self-test of the RAM.
+// BANK3_AUTO (1, the user's decision of 2026-11-30): on by itself at every
+// start of the menu (a power-on, RESET in the menu, the cart's button) on a
+// 32K 400/800, unless K has switched it off (bank3_user_off): the RAM
+// probe's report offers it (bank3_offer), the menu's first REMEMBER says
+// so, and the menu sends BANK3 with $D500 = 3, which runs K's self-test.
+// Where it can't come on (a late sample point, a failed self-test) the
+// mark is in normal video and the RAM line's tail says why. 0: K alone
+// switches it on
+#ifndef BANK3_AUTO
+#define BANK3_AUTO	1
+#endif
+// Detection only (step 1's build): the probe and its line, and K refuses
+#ifndef BANK3_DETECT_ONLY
+#define BANK3_DETECT_ONLY	0
+#endif
+// (Until the scan drift's fix, finding 11, bank 3 came only with the first
+// bus timing scan's sample point, as each scan after RESET in the menu moved
+// it later. Every scan starts from the same point now, and bank 3 takes
+// whatever point this start's scan chose, if it is BANK3_DELAY_MAX or
+// earlier: checked at each command and at the launch)
+static bool bank3_wanted;
+// The start-up's bank 3 step (BANK3_AUTO): on a 32K 400/800 (the verdict
+// "free") the menu's first REMEMBER after the RAM probe says so
+// (REMEMBER_ANSWER_BANK3), and the menu then sends CART_CMD_BANK3 with
+// $D500 = 3 before it starts anything: K's self-test and bank 3 on, unless
+// K switched it off
+static bool bank3_offer;
+// ... and this launch has it (bank3_prepare): the loops are the *_b3 ones
+bool bank3_next;
+// Its 16K: in cart_ram below ATR mode's BASIC image (the last 8K), above a
+// cartridge or XEX image of up to 104K
+#define BANK3_RAM_AT	(sizeof(cart_ram) - BASIC_ROM_SIZE - BANK3_SIZE)
+uint8_t *const bank3_mem = &cart_ram[BANK3_RAM_AT];
+
+// A launch is decided (the menu waits for this command's answer; ACTIVATE
+// follows): does it get bank 3 RAM? Only on a 400/800 whose RAM probe, in
+// this run of the Pico, said 32K (BANK3_FREE), with the switch on, and with
+// image_size bytes of cart_ram used from its start leaving the 16K free.
+// The RAM is cleared here, not at ACTIVATE: that takes longer than the
+// 6502 gives the cart then
+// The cartridge types that have a bank 3 loop (emulate_bank3's mode, or -1:
+// the cartridge runs without bank 3 RAM), and what a launch's image takes
+// (BANK3_CARTS 0: no cartridge gets bank 3 RAM: step 2's build)
+#ifndef BANK3_CARTS
+#define BANK3_CARTS	0
+#endif
+static int bank3_cart_mode(int cartType)
+{
+	if (!BANK3_CARTS)
+		return -1;
+	if (cartType == CART_TYPE_8K || cartType == CART_TYPE_4K || cartType == CART_TYPE_2K)
+		return BANK3_CART_8K;
+	if (cartType == CART_TYPE_WILLIAMS_64K)
+		return BANK3_WILLIAMS;
+	return -1;
+}
+
+static unsigned int bank3_image_size(int cartType)
+{
+	return cartType == CART_TYPE_XEX ? loaded_size : bank3_cart_mode(cartType) == BANK3_CART_8K ? 8192
+		: bank3_cart_mode(cartType) == BANK3_WILLIAMS ? 65536 : BANK3_NOT_FOR_CARTS;
+}
+
+// The probe's log (ram_probe_loop): in cart_ram above the menu's directory
+// (below 64K), no RAM of its own
+#define bank3_log	((uint32_t *)&cart_ram[0x10000])
+uint32_t bank3_log_n;	// S4 cycles seen (all of them: the log keeps the first BANK3_LOG_SIZE)
+uint32_t bank3_log5_n;	// ... and the writes at $A000-$BFFF, in the log's second BANK3_LOG_SIZE words
+
+// (the bank 3 commands are functions of their own, in flash: the command loop
+// is in RAM, which is nearly full, and the menu waits for these anyway)
+static void __attribute__((noinline)) bank3_prepare(unsigned int image_size)
+{
+	bank3_next = !BANK3_DETECT_ONLY && ras_mode && bank3_verdict == BANK3_FREE
+		&& bank3_delay_ok(ras_sample_delay) && bank3_wanted && image_size <= BANK3_RAM_AT;
+	if (bank3_next)
+		memset(bank3_mem, 0, BANK3_SIZE);
+}
+
+// CART_CMD_RAM_PROBE. True: the probe follows (ram_probe_loop)
+static bool __attribute__((noinline)) bank3_cmd_probe(void)
+{
+	bank3_verdict = ras_mode ? BANK3_UNKNOWN : BANK3_NOT_800;
+	// (the menu has started again: the switch is off until this probe's
+	// verdict, and K after it; nothing is prepared)
+	bank3_wanted = bank3_next = bank3_offer = false;
+	cart_d5xx[0x01] = ras_mode;
+	memset(&cart_d5xx[0x02], 0, 40);
+	if (!ras_mode)
+		strcpy((char*)&cart_d5xx[0x02], "RAM: XL/XE, no bank 3 RAM");
+	return ras_mode;
+}
+
+// CART_CMD_RAM_REPORT. probed: the probe's loop ran just before it
+static void __attribute__((noinline)) bank3_cmd_report(bool probed)
+{
+	char text[41] = "RAM: no probe";
+	bank3_verdict = BANK3_UNKNOWN;
+	bank3_wanted = false;
+	if (probed) {
+		bank3_report_t report = { cart_d5xx[0x10], cart_d5xx[0x11], cart_d5xx[0x12], cart_d5xx[0x13],
+			cart_d5xx[0x16], cart_d5xx[0x17] };	// ($D514-$D516: open bus reads per region; bank 3's)
+		// the log is of the probe's pass with RD4 high
+		bank3_view_t high;
+		bank3_view_from_log(bank3_log, bank3_log_n, &high);
+		bank3_view_t upper;
+		bank3_view_from_log(bank3_log + BANK3_LOG_SIZE, bank3_log5_n, &upper);
+		bank3_verdict = bank3_decide(&report, &high, &upper);
+		// a cartridge in the right slot (RD4 read high at the Pico's start):
+		// to the probe its ROM is an empty bank. Never "free"
+		if (right_slot_seen && bank3_verdict == BANK3_FREE)
+			bank3_verdict = BANK3_ROM;
+		// the start-up's bank 3 step (BANK3_AUTO): only where it can come on.
+		// Never on here: CART_CMD_BANK3 decides, after its self-test
+		bank3_offer = BANK3_AUTO && !BANK3_DETECT_ONLY && bank3_verdict == BANK3_FREE;
+		bank3_text(text, &report, &high, &upper, bank3_verdict, right_slot_seen);
+	}
+	cart_d5xx[0x01] = bank3_verdict;
+	memset(&cart_d5xx[0x02], 0, 40);
+	strcpy((char*)&cart_d5xx[0x02], text);
+}
+
+// K's choice (bank3_user_off): Remember stores it with Remember on, when it
+// changes
+static void bank3_off_set(bool off)
+{
+	if (bank3_user_off == off)
+		return;
+	bank3_user_off = off;
+	if (remember_on)
+		remember_store();
+}
+
+// CART_CMD_BANK3 (key K). $D500 = 1: the key; 0: only asks; 3: the menu's
+// start-up (BANK3_AUTO: as 1, but only to switch it on, and not if K has
+// switched it off); 2: the menu's self-test is done, its compares passed at
+// $D510 (tested: the self-test's loop ran just before this command). Before
+// the switch goes on the cart is the RAM at $8000-$9FFF for the menu to
+// test (bank3_selftest_loop: the first time the 6502 reads what the cart
+// drives there): $D501 = 2 and true ask for that; it is on only after all
+// 16 compares. Else $D501 is the menu's mark and $D502 the RAM line's tail
+// (bank3_tail)
+static bool __attribute__((noinline)) bank3_cmd_switch(bool tested)
+{
+	uint8_t what = cart_d5xx[0x00], n = tested ? cart_d5xx[0x10] : 0, answer = BANK3_MARK_OFF;
+	char *tail = (char *)&cart_d5xx[0x02 + BANK3_TAIL_COL];
+	memset(&cart_d5xx[0x02], 0, 40);
+	if (BANK3_DETECT_ONLY || bank3_verdict != BANK3_FREE)
+		bank3_wanted = false, answer = 0;
+	// (the scan chose a sample point bank 3's loops can't keep up with:
+	// BANK3_DELAY_MAX; this start's scan, whichever it is)
+	else if (!bank3_delay_ok(ras_sample_delay)) {
+		bank3_wanted = false;
+		bank3_tail(tail, true, ras_sample_delay);
+	}
+	else if (what == 2) {
+		// (a failed self-test leaves K's choice as it was)
+		bank3_wanted = n == BANK3_PROBE_PASSES;
+		bank3_tail(tail, false, n);
+		if (bank3_wanted)
+			bank3_off_set(false);
+	}
+	else if (what == 1 && bank3_wanted) {
+		bank3_wanted = false;
+		bank3_off_set(true);
+	}
+	// K (1), or the menu's start-up (3: offered with REMEMBER_ANSWER_BANK3)
+	// unless K has switched it off: first the self-test
+	else if (what == 1 || (what == 3 && !bank3_user_off && !bank3_wanted)) {
+		memset(bank3_mem, 0, BANK3_SIZE);
+		answer = 2;
+	}
+	cart_d5xx[0x01] = bank3_wanted ? BANK3_MARK_ON : answer;
+	return answer == 2;
+}
 #define VID_STREAM_AT	((4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 3) & ~3u)
 
 /* ---- Pass 1, XL/XE: pin S is PHI2. Exactly the original loops. ---- */
@@ -1162,6 +1617,7 @@ static bool scan_keep;
 } while (0)
 
 #include "cart_engines.h"
+#include "bank3_engines.h"	// 400/800 only: no XL/XE versions
 #undef ENGINE
 #undef BUS_CYCLE_VARS
 #undef WAIT_PHI2_HIGH
@@ -1220,6 +1676,13 @@ void __ram_deferred_func(emulate_standard_16k)() {
 }
 
 void emulate_cartridge(int cartType) {
+	// (load_file has refused these already: a right slot cartridge answers
+	// $8000-$9FFF, and they would drive there. Nothing is served instead)
+	if (ras_mode && right_slot_seen && cart_type_drives_8000(cartType))
+		cartType = CART_TYPE_NONE;
+	// with bank 3 RAM (400/800 only; bank3_prepare): the cartridge's ROM where
+	// it is switched in, the RAM where it isn't
+	if (bank3_next && bank3_cart_mode(cartType) >= 0) emulate_bank3(bank3_cart_mode(cartType));
 	if (cartType == CART_TYPE_8K) emulate_standard_8k();
 	else if (cartType == CART_TYPE_16K) emulate_standard_16k();
 	else if (cartType == CART_TYPE_XEGS_32K) CALL_ENGINE(emulate_XEGS_32k, 0);
@@ -1253,9 +1716,13 @@ void emulate_cartridge(int cartType) {
 	else if (cartType == CART_TYPE_2K) emulate_standard_8k();
 	else if (cartType == CART_TYPE_PHOENIX_8K) CALL_ENGINE(emulate_phoenix_8k);
 	else if (cartType == CART_TYPE_BLIZZARD_4K) CALL_ENGINE(emulate_phoenix_8k);
+	else if (cartType == CART_TYPE_XEX && bank3_next) emulate_bank3(BANK3_XEX);
 	else if (cartType == CART_TYPE_XEX) CALL_ENGINE(feed_XEX_loader);
+	else if (cartType == CART_TYPE_BIG) bigcart_run();	// (XL/XE only: load_file)
 	else
 	{	// no cartridge (cartType = 0)
+		if (bank3_next)
+			emulate_bank3(BANK3_ONLY);	// ... but the RAM at $8000-$BFFF (never returns)
 		RD4_LOW;
 		RD5_LOW;
 		while (1) ;
@@ -1390,6 +1857,7 @@ void __not_in_flash_func(measure_bus_timing)(uint32_t settle_ms)
 	}
 	bus_timing_t t = bus_timing_classify(measured_s_low, measured_s_period);
 	ras_mode = t.ras_mode;
+	ras_first_delay = t.sample_delay;
 	set_ras_delay(t.sample_delay);
 }
 
@@ -1460,6 +1928,16 @@ static void show_status_in_menu(void)
 // (ctx: the disk's MountedATR)
 static int atr400_read_page(void *ctx, uint32_t sector, uint8_t page, uint8_t *buf)
 {
+	MountedATR *m = ctx;
+	if (m->is_atx) {
+		// (only the drive list's auto-flip reads an ATX this way: a
+		// sector's first good copy, no timing)
+		uint8_t *sec = atx_sec;
+		if (page > 1 || atx_plain_read(mounted_atx(m), sector, sec))
+			return 2;
+		memcpy(buf, &sec[page * 128], 128);
+		return 0;
+	}
 	return read_atr_sector(ctx, sector, page, buf);
 }
 
@@ -1470,15 +1948,18 @@ static int atr400_write_page(void *ctx, uint32_t sector, uint8_t page, const uin
 
 static int atr400_format(void *ctx)
 {
-	// in RAM, not const: FatFs writes whole sectors straight from it, and
-	// flash can't be read while it's being programmed
-	static uint8_t zero[512];
+	// zeros in RAM, not const: flash can't be read while it's programmed.
+	// After the printer's text, which may be waiting
+	enum { ZERO_SIZE = 512 };
+	_Static_assert(ATR_BUF_SIZE + PRN_BUF_SIZE + ZERO_SIZE <= sizeof(atr_buf), "the zeros fit atr_buf");
+	uint8_t *zero = &atr_buf[ATR_BUF_SIZE + PRN_BUF_SIZE];
 	MountedATR *m = ctx;
 	UINT bw;
+	memset(zero, 0, ZERO_SIZE);
 	if (f_lseek(&m->fil, m->geom.data_offset) != FR_OK)
 		return 1;
-	for (int left = m->filesize - m->geom.data_offset; left > 0; left -= sizeof(zero)) {
-		UINT n = left < (int)sizeof(zero) ? (UINT)left : sizeof(zero);
+	for (int left = (int)f_size(&m->fil) - m->geom.data_offset; left > 0; left -= ZERO_SIZE) {
+		UINT n = left < ZERO_SIZE ? (UINT)left : ZERO_SIZE;
 		if (f_write(&m->fil, zero, n, &bw) != FR_OK || bw != n)
 			return 1;
 	}
@@ -1494,58 +1975,104 @@ bool atr400_rom_ok(void)
 		&& atr_tpl_ok(boot_rom, sizeof(boot_rom), ATR_TPL_ROM_OFFSET, AW_REGS);
 }
 
-/*
- The printer: the text of P:'s records (atr_dev.c) is appended to one file,
- /PRINTER.TXT on the cart (the user's choice: not a file per print; made
- with a line of explanation when the cart starts on USB, cart_files_init), a
- blank line between ATR starts, opened on the first record. The text is
- kept in RAM (so the 6502 doesn't wait for the flash at every line, and
- FatFs writes whole sectors from RAM: flash can't be read while it's
- programmed) and written and synced when PRN_FLUSH_AT bytes have gathered
- or the printer has been idle for PRN_IDLE_US, so little is lost when the
- Atari is switched off.
-*/
-#define PRN_FILE		ATR_PRN_FILE
-#define PRN_FLUSH_AT	4096
-#define PRN_IDLE_US		2000000
-static uint8_t prn_buf[PRN_FLUSH_AT + ATR_TPL_MAX_BYTES + 1];	// (and one more record's text)
-static size_t prn_len;
-static uint64_t prn_last_us;	// the last record's time
-static enum { PRN_NO_FILE, PRN_OPEN, PRN_FAILED } prn_state;
-static FIL prn_fil;
+// The boot ROM's pieces for a tape (A8PicoCart.asm, CasPatch, at
+// CAS_PATCH_ROM_OFFSET): 'C', version 1, then for each piece its offset in
+// the window, its length and its bytes, a length of 0 at the end. They go
+// over the window's code only (below AW_REGS).
+#define CAS_PATCH_ROM_OFFSET	0x1C00
+#define CAS_PATCH_ROM_END		ATR_TPL_ROM_OFFSET
 
-static void prn_open(void)
+// Lays the pieces over win (NULL: only checks them). False if the ROM has
+// none, or they don't fit.
+static bool cas_patch(uint8_t *win)
 {
-	prn_state = PRN_FAILED;
-	if (f_open(&prn_fil, PRN_FILE, FA_WRITE | FA_OPEN_APPEND) != FR_OK)
-		return;
-	prn_state = PRN_OPEN;
-	if (f_size(&prn_fil)) {	// an earlier print's text: a blank line between
-		prn_buf[prn_len++] = '\r';
-		prn_buf[prn_len++] = '\n';
+	const uint8_t *p = &boot_rom[CAS_PATCH_ROM_OFFSET], *end = &boot_rom[CAS_PATCH_ROM_END];
+	int pieces = 0;
+	if (p[0] != 'C' || p[1] != 1)
+		return false;
+	for (p += 2; p + 2 <= end && p[1]; p += 2 + p[1], pieces++) {
+		if (p[0] + p[1] > AW_REGS || p + 2 + p[1] > end)
+			return false;
+		if (win)
+			memcpy(&win[p[0]], p + 2, p[1]);
 	}
+	return pieces > 0 && p + 2 <= end;
 }
 
-static void prn_flush(void)
+bool cas_patch_ok(void)
 {
-	UINT bw;
-	if (prn_state == PRN_OPEN && prn_len
-		&& (f_write(&prn_fil, prn_buf, prn_len, &bw) != FR_OK || bw != prn_len || f_sync(&prn_fil) != FR_OK))
+	return cas_patch(NULL);
+}
+
+/*
+ The printer: the text of P:'s records (atr_dev.c) goes to the cart, each
+ print to its own file, /PRINTER/TEXTFILE0001.TXT, TEXTFILE0002.TXT, ...
+ (atr_dev.h, "the print files": the user's choice, 2026-11-29; until then
+ one appended /PRINTER.TXT, which is left alone if it's there). A new file
+ starts at the first record after ATR mode starts, and at a record that
+ comes 10 s or more after the last one; its number is the highest in the
+ folder + 1. The folder is made when the cart starts on USB
+ (cart_files_init), or here if it's missing. The text gathers in RAM (so the
+ 6502 doesn't wait for the flash at every line, and FatFs writes whole
+ sectors from RAM: flash can't be read while it's programmed) one 512-byte
+ piece at a time (prn_text_write, prn_files.c): a whole piece is written
+ when it has gathered (PRN_PIECE), the file is synced when PRN_SYNC_AT
+ bytes have been written since the last sync, and what is left is written
+ and synced when the printer has been idle for PRN_IDLE_US, so little is
+ lost when the Atari is switched off. (The buffer held 4K until the file
+ buffers were cut: nothing needs more than a piece.)
+ All of it on core 0, while core 1 serves the bus from RAM (emulate_atr400).
+*/
+#define PRN_IDLE_US		2000000
+#define prn_buf			(&atr_buf[ATR_BUF_SIZE])	// in ATR mode's work area, after the sector
+_Static_assert(ATR_BUF_SIZE + PRN_BUF_SIZE <= sizeof(atr_buf), "the printer's text fits the work area");
+static prn_text_t prn_text;		// the text gathered, and how much of the file isn't synced
+#define prn_len			(prn_text.len)
+#define prn_unsynced	(prn_text.unsynced)
+static uint64_t prn_last_us;	// the last record's time
+static bool prn_printed;		// a record came since ATR mode started
+static enum { PRN_NO_FILE, PRN_OPEN, PRN_FAILED } prn_state;
+static FIL prn_fil;
+// the folder's numbers while a new file is made: at cart_ram's start (the
+// menu's directory list, dead in ATR mode), clear of bank 3's RAM
+#define prn_scan	((atr_prn_scan_t *)&cart_ram[0])
+_Static_assert(sizeof(atr_prn_scan_t) <= BANK3_RAM_AT, "the print files' numbers are below bank 3's RAM");
+
+// The text to the file: the whole pieces, or all of it and synced
+static void prn_write(bool all)
+{
+	if (!prn_text_write(prn_state == PRN_OPEN ? &prn_fil : NULL, prn_buf, &prn_text, all)
+			&& prn_state == PRN_OPEN)
 		prn_state = PRN_FAILED;	// (full, most likely)
+}
+
+// The next print file (prn_files.c): the last one's text written and the
+// file closed first. PRN_FAILED if it can't be made (no number left, the
+// flash full): the records are then refused until the next file is due.
+static void prn_new_file(void)
+{
+	if (prn_state == PRN_OPEN) {
+		prn_write(true);
+		f_close(&prn_fil);
+	}
 	prn_len = 0;
+	prn_unsynced = 0;
+	prn_state = prn_file_create(&prn_fil, prn_scan, &fno) ? PRN_OPEN : PRN_FAILED;
 }
 
 // One command for the printer, its data (n bytes, 0 = none) in atr_buf
 static uint8_t prn_command(const uint8_t cfb[4], size_t n)
 {
 	if (cfb[1] == 0x57) {	// 'W': a record
-		if (prn_state == PRN_NO_FILE)
-			prn_open();
+		uint64_t now = time_us_64();
+		if (atr_prn_new_file(prn_printed, (uint32_t)(prn_last_us / 1000), (uint32_t)(now / 1000)))
+			prn_new_file();
+		prn_printed = true;
+		prn_last_us = now;
 		if (prn_state != PRN_OPEN)
 			return SIO_DEVICE_ERROR;
-		prn_last_us = time_us_64();
 	}
-	// (prn_len is below PRN_FLUSH_AT here: there's room for the text)
+	// (prn_len is below PRN_PIECE here: there's room for the text)
 	size_t len;
 	uint8_t status = atr_prn_command(cfb, atr_buf, n, (char *)&prn_buf[prn_len], &len);
 	prn_len += len;
@@ -1560,7 +2087,10 @@ static void __ram_deferred_func(atr400_core1)(void)
 	systick_hw->rvr = SYSTICK_MASK;
 	systick_hw->cvr = 0;
 	systick_hw->csr = 0x5;	// ENABLE | CLKSOURCE=processor
-	CALL_ENGINE(emulate_atr400);
+	if (bank3_next)
+		emulate_atr400_b3();	// (400/800 only) with the RAM at $8000-$BFFF
+	else
+		CALL_ENGINE(emulate_atr400);
 }
 
 // core 0: start core 1 on the bus, then do the drives' and the printer's
@@ -1568,12 +2098,12 @@ static void __ram_deferred_func(atr400_core1)(void)
 // drive, only the printer.
 void atr400_run(void)
 {
-	// the mounted images, and which drive each is in (the disk swap key
-	// moves them)
-	static atr_disk_t disks[ATR_MAX_DRIVES];
+	// the mounted images (up to ten), and which is in each drive (four at
+	// most; the disk swap key and auto-flip change D1:'s)
+	static atr_disk_t disks[ATR_MAX_DISKS];
 	atr_drives_t drives;
 	atr_drives_init(&drives, num_drives);
-	for (int i = 0; i < drives.n; i++) {
+	for (int i = 0; i < drives.disks; i++) {
 		MountedATR *m = &mountedATRs[i];
 		disks[i] = (atr_disk_t){
 			.sector_size = m->geom.sector_size,
@@ -1586,10 +2116,13 @@ void atr400_run(void)
 		};
 	}
 	prn_len = 0;
+	prn_unsynced = 0;
 	prn_state = PRN_NO_FILE;
+	prn_printed = false;
 	const uint8_t *tpl = &boot_rom[ATR_TPL_ROM_OFFSET];	// (checked: atr400_rom_ok)
 	memcpy(atr_win, &boot_rom[ATR_WIN_ROM_OFFSET], sizeof(atr_win));
-	// the devices the trap takes: D1: to Dn:, and P: (before the 6502 can
+	// the devices the trap takes: D1: to Dn: (n = 4 at most, however many
+	// disks the list has), and P: (before the 6502 can
 	// run the window: core 1 isn't serving it yet). With the printer
 	// switched off, P: isn't ours: the trap compares with $FF, which no SIO
 	// device is, and passes $40 on to the OS's SIO, the real bus. $FF and
@@ -1597,8 +2130,14 @@ void atr400_run(void)
 	// that follows it (AtrIrq: sbc #$30)
 	atr_win[ATR_TPL_DRIVES_AT(tpl)] = num_drives > 0 ? drives.n : 0;
 	atr_win[ATR_TPL_PRINTER_AT(tpl)] = printer_on ? SIO_DEVICE_PRINTER : 0xFF;
+	// a tape: the VBI trap in the IRQ trap's place (so no drives and no
+	// printer through the cart: the two operands above are gone with it)
+	if (tape_mounted)
+		tape_diag.patched = cas_patch(atr_win);	// (checked at the mount: cas_patch_ok)
 	atr_win[AW_GO] = 0;
-	atr_win[AW_SHOW] = basic_rom_show_bits(atr_basic_rom != NULL, basic_wanted);	// (writes don't change it)
+	// (writes don't change it.) Bit 3: a tape, which the start-up stub has
+	// the OS boot unless BASIC stays
+	atr_win[AW_SHOW] = basic_rom_show_bits(atr_basic_rom != NULL, basic_wanted) | (tape_mounted ? 0x08 : 0);
 	uint32_t done_seq = atr_go_seq;
 	uint8_t *work = &atr_win[ATR_TPL_WORK_OFFSET(tpl)];
 	// the command whose data for the drive the 6502 is sending (TplSend)
@@ -1613,14 +2152,20 @@ void atr400_run(void)
 
 	while (1) {
 		uint32_t seq = atr_go_seq;
+		// an ATX's answer isn't due before the drive would have given it
+		// (hold_us: when the OS's SIO would have returned)
+		uint64_t now_us = time_us_64(), hold_us = 0;
+		bool err_data = false;	// a failed read whose data the Atari gets all the same
 		if (seq == done_seq) {
 			// nothing to do: sleep until core 1's SEV. With text waiting
 			// for the print file, watch the clock instead (no interrupt
 			// needed), for 2 s at most
-			if (!prn_len)
+			if (tape_mounted)	// (the diagnostic: the 6502's two marks, kept as they come; no sleep)
+				memcpy(tape_diag.reg, &atr_win[AW_SAVEIRQ], sizeof(tape_diag.reg));
+			else if (!prn_len && !prn_unsynced)
 				__wfe();
 			else if (time_us_64() - prn_last_us >= PRN_IDLE_US)
-				prn_flush();
+				prn_write(true);
 			continue;
 		}
 		// (core 1 stores the byte before it counts: if this is a newer
@@ -1630,6 +2175,7 @@ void atr400_run(void)
 		uint8_t cfb[4], dstats, status;
 		uint16_t dbuf, dbyt;
 		bool run = false;	// do the command now
+		bool tape_cmd = false;	// ... and it's the tape's
 		int routine = ATR_TPL_NODATA;
 		if (arg & 0x80) {
 			// a new command: its DCB (the 6502 waits, so it's not changing),
@@ -1648,7 +2194,22 @@ void atr400_run(void)
 			// auto-flip: a search or a probe that starts again gets the next disk (X=Boot: no drives, nothing to flip)
 			if (num_drives > 0)
 				atr_drives_search(&drives, cfb, disks, (uint32_t)(time_us_64() / 1000));
-			if ((num_drives == 0 || atr_drives_unit(&drives, cfb[0]) < 0) && !(printer_on && cfb[0] == SIO_DEVICE_PRINTER))
+			tape_cmd = tape_mounted && dcb[DCB_DDEVIC] == SIO_DEVICE_CASSETTE;
+			if (tape_mounted) {	// (the diagnostic)
+				tape_diag_count(&tape_diag.cmds);
+				if (tape_cmd)
+					tape_diag_count(&tape_diag.tape_cmds);
+				tape_diag.dcb[0] = dcb[DCB_DDEVIC];
+				tape_diag.dcb[1] = dcb[DCB_DCOMND];
+				tape_diag.dcb[2] = dcb[DCB_DSTATS];
+				tape_diag.dcb[3] = dcb[DCB_DBYTLO];
+				tape_diag.dcb[4] = dcb[DCB_DAUX2];
+			}
+			if (tape_cmd && (dstats & 0xC0) == 0x40 && dbyt >= 1 && dbyt <= ATR_TPL_MAX_BYTES)
+				run = true;		// SIO's read of the next record
+			else if (tape_cmd)
+				status = SIO_TIMEOUT;	// (the trap takes only reads)
+			else if ((num_drives == 0 || atr_drives_unit(&drives, cfb[0]) < 0) && !(printer_on && cfb[0] == SIO_DEVICE_PRINTER))
 				status = SIO_TIMEOUT;	// no such device (the trap doesn't pass these on)
 			else if ((dstats & 0xC0) && (dbyt == 0 || dbyt > ATR_TPL_MAX_BYTES))
 				status = SIO_TIMEOUT;	// a real drive would leave SIO waiting for bytes
@@ -1695,17 +2256,25 @@ void atr400_run(void)
 		uint8_t sum = 0;
 		if (run) {
 			int unit = num_drives > 0 ? atr_drives_unit(&drives, cfb[0]) : -1;
-			if (unit >= 0) {
+			if (tape_cmd)	// (a wrong checksum: SIO has the record's bytes all the same)
+				status = cas_read_record(&tape, dbyt, atr_buf, &err_data);
+			else if (unit >= 0) {
 				atr_disk_t *disk = &disks[drives.image[unit]];
+				MountedATR *m = &mountedATRs[drives.image[unit]];
 				disk->unit = unit;	// (where the swap key has put it)
-				status = atr_sio_command(disk, cfb, atr_buf);
+				if (m->is_atx)
+					status = atx_command(mounted_atx(m), unit, cfb, atr_buf, now_us, &hold_us, &err_data);
+				else
+					status = atr_sio_command(disk, cfb, atr_buf);
 			}
 			else if (printer_on && cfb[0] == SIO_DEVICE_PRINTER)
 				status = prn_command(cfb, (dstats & 0x80) ? dbyt : 0);
 			else
 				status = SIO_TIMEOUT;
-			if (status == SIO_OK && (dstats & 0x40)) {
+			if ((status == SIO_OK || err_data) && (dstats & 0x40)) {
 				// data from the drive: the 6502 fetches it, and checks its sum
+				// (an ATX's bad sector too: a drive sends the data after its
+				// 'E', and SIO stores it; the status stays the error)
 				routine = atr_tpl_read_for(dbyt);
 				sum = atr_sum6502(atr_buf, dbyt);
 			}
@@ -1713,7 +2282,16 @@ void atr400_run(void)
 		// the routine before the status: the 6502 runs it once it has read
 		// the status (twice), and never while it's being written
 		atr_tpl_build(tpl, routine, dbuf, dbyt, sum, work);
+		if (tape_mounted) {	// (the diagnostic)
+			tape_diag.status = status;
+			if (tape_cmd && status == SIO_OK)
+				tape_diag_count(&tape_diag.served);
+		}
 		done_seq = seq;
+		// the 6502 waits in the window meanwhile, as for any command; a
+		// newer command (after a RESET) ends the wait
+		while (time_us_64() < hold_us && atr_go_seq == seq)
+			;
 		__dmb();	// the buffer and the routine before the status
 		if (atr_go_seq == seq) {	// (else a newer command, after a RESET: answer that)
 			atr_win[AW_GO] = status;
@@ -1724,8 +2302,8 @@ void atr400_run(void)
 				atr_win[AW_GO] = 0;
 		}
 		// the print file, after the status: the 6502 goes on meanwhile
-		if (prn_len >= PRN_FLUSH_AT)
-			prn_flush();
+		if (prn_len >= PRN_PIECE)
+			prn_write(false);
 	}
 }
 
@@ -1890,6 +2468,171 @@ static void video_run(void)
 	scan_keep = true;	// the menu that comes back: keep the sample point
 }
 
+/* ---- The text reader: core 0's side ---- */
+
+static void cmd_watch(int cmd);
+static void cmd_done(void);
+extern volatile bool diag_in_menu;
+
+/*
+ The file and its rows (reader.c: the wrap at 40 columns, ASCII and ATASCII
+ to screen codes, the status row). What the reader keeps while a file is
+ open is in cart_ram, above the menu's directory list (its first 64K: the
+ list is still there when the reader is left) and below the reset sled's
+ place: the reader's state with its 512 bytes of the file, the open file,
+ the row and the status row that a move brings in, and the rest for the
+ line starts kept on the way down (one in RDR_INDEX_STEP: over 400,000
+ lines). Nothing of it is in the Pico's other RAM, and the file is only
+ ever read (flash reads on core 0, while core 1 serves the bus from RAM).
+*/
+typedef struct {
+	rdr_t rdr;
+	FIL fil;
+	uint8_t row[RDR_COLS], status[RDR_COLS];
+	uint8_t next[RDR_PAGE_SIZE];	// a move of more than a line: the page worked out here, copied in the vertical blank
+} reader_state_t;
+#define RD_STATE_AT		0x10000
+#define RD_INDEX_AT		((RD_STATE_AT + sizeof(reader_state_t) + 3) & ~3u)
+#define RD_INDEX_MAX	((sizeof(cart_ram) - RESET_SLED_SIZE - RD_INDEX_AT) / sizeof(uint32_t))
+#define rd_state		((reader_state_t *)&cart_ram[RD_STATE_AT])
+_Static_assert(RDR_PAGE_SIZE == RD_PAGE_SIZE && RDR_COLS == RD_COLS, "reader.h's page is the page in the menu's ROM");
+_Static_assert(sizeof(DIR_ENTRY) * 256 <= RD_STATE_AT, "the reader's state is above the menu's directory list");
+
+static int rd_file_read(void *ctx, uint32_t off, uint8_t *buf, uint32_t n)
+{
+	FIL *fil = ctx;
+	UINT br;
+	if (f_tell(fil) != off && f_lseek(fil, off) != FR_OK)
+		return -1;
+	return f_read(fil, buf, n, &br) == FR_OK ? (int)br : -1;
+}
+
+// OPEN_ITEM on a .TXT: the file open and its first page drawn, before core
+// 1 serves it. 0, or -1 with a message in msg (31 characters). (The
+// reader's core 0 side isn't inlined into atari_cart_main, which is in RAM:
+// it runs from flash, like the menu's other commands)
+static int __attribute__((noinline)) reader_open(const char *path, const char *name, char *msg)
+{
+	doneFatFsInit = 0;	// the menu's directory reads unmount the volume
+	if (f_mount(&FatFs, "", 1) != FR_OK) {
+		strcpy(msg, "Can't read flash memory");
+		return -1;
+	}
+	doneFatFsInit = 1;
+	if (f_open(&rd_state->fil, path, FA_READ) != FR_OK) {
+		strcpy(msg, "Can't open file");
+		return -1;
+	}
+	rdr_open(&rd_state->rdr, rd_file_read, &rd_state->fil, f_size(&rd_state->fil),
+		(uint32_t *)&cart_ram[RD_INDEX_AT], RD_INDEX_MAX, name);
+	rdr_draw(&rd_state->rdr, rd_page);
+	return 0;
+}
+
+// `lines` down (or, negative, up), before the wait for the frame's last
+// fetch. One line: the row that comes in and the new status row are worked
+// out. More (a page: the 6502 sends RDR_TEXT_ROWS): as many as there are,
+// and the whole new page is worked out, beside the one on show. False:
+// there is no such line (the file's end, or its start)
+static bool reader_move(int lines)
+{
+	if (lines == 1 || lines == -1)
+		return rdr_move(&rd_state->rdr, lines, rd_state->row, rd_state->status);
+	if (!rdr_jump(&rd_state->rdr, lines))
+		return false;
+	rdr_draw(&rd_state->rdr, rd_state->next);
+	return true;
+}
+
+// ... and the page changed for it, in the vertical blank: about 1000 bytes
+// moved, or copied
+static void reader_draw(int lines)
+{
+	if (lines == 1 || lines == -1)
+		rdr_scroll(rd_page, lines, rd_state->row, rd_state->status);
+	else
+		memcpy(rd_page, rd_state->next, RD_PAGE_SIZE);
+}
+
+static void __attribute__((noinline)) reader_close(void)
+{
+	f_close(&rd_state->fil);
+	doneFatFsInit = 0;
+}
+
+// (not static: the bus simulation finds it in the map file)
+void __ram_deferred_func(reader_core1)(void)
+{
+	systick_hw->csr = 0;	// (as atr400_core1)
+	systick_hw->rvr = SYSTICK_MASK;
+	systick_hw->cvr = 0;
+	systick_hw->csr = 0x5;
+	CALL_ENGINE(emulate_reader);
+	// A menu command ended the serving: the 6502 is in the menu's wait code
+	// in RAM from here on, so a reboot can no longer take the ROM from under
+	// it. If core 0 doesn't take the command (stopped by a fault, or stuck in
+	// a move), the watchdog reboots and the menu's re-sent command gets
+	// "Pico stalled", as for any command. Core 0, when it does take it,
+	// starts from a watchdog that is off (reader_run)
+	cmd_watch(rd_cmd);
+	while (1)
+		__wfe();			// (core 0 resets this core)
+}
+
+// The menu's loop while a text file is open, in emulate_boot_rom's place:
+// core 1 serves the menu's ROM with the page in it (emulate_reader), and
+// core 0 does the 6502's moves, a line or a page a frame: it works out the new row,
+// waits for ANTIC's last screen fetch of the frame (core 1 counts them) and
+// changes the page in the vertical blank. Returns the menu command that
+// ended it, with the window (cart_d5xx) as the 6502 left it, as
+// emulate_boot_rom does: core 1 is stopped, and the caller serves the bus
+// again once it has done the command.
+// No reboot while it serves: the 6502 runs the reader's loop from the
+// cart's ROM then (in a menu command it waits in RAM), and a reboot would
+// drop RD5 under it: on a 400/800 it would run the RAM under the cart, and
+// can jam, which only a power-off clears. So no command watchdog for the
+// moves, and a fault on core 0 just stops core 0 (diag_in_menu): core 1
+// goes on serving, the page stands still, and ESC or RESET, whose command
+// puts the 6502 in RAM, brings the watchdog's reboot and its message
+// (reader_core1).
+static int __attribute__((noinline)) reader_run(void)
+{
+	cmd_done();				// (the watchdog off: OPEN_ITEM's is done)
+	diag_in_menu = false;
+	rd_frames = 0;
+	rd_moves = 0;
+	rd_closed = 0;
+	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;	// core 1 first
+	multicore_launch_core1(reader_core1);
+	int32_t done = 0;	// of rd_moves
+	while (!rd_closed) {
+		int32_t want = rd_moves - done;
+		if (want == 0) {
+			__wfe();
+			continue;
+		}
+		// a line a frame; or, for a page (the 6502 sends RDR_TEXT_ROWS at
+		// once), the page in one go
+		int dir = want >= RDR_TEXT_ROWS ? RDR_TEXT_ROWS : want <= -RDR_TEXT_ROWS ? -RDR_TEXT_ROWS : want > 0 ? 1 : -1;
+		if (!reader_move(dir))
+			done += want;				// the end: these moves are dropped
+		else {
+			uint32_t frame = rd_frames;
+			uint64_t t0 = time_us_64();
+			while (rd_frames == frame && !rd_closed && time_us_64() - t0 < RD_FRAME_WAIT_US)
+				;
+			done += dir;
+			if (!rd_closed)
+				reader_draw(dir);
+		}
+	}
+	multicore_reset_core1();
+	cmd_done();				// (core 1's watch for this hand-over; the caller sets the command's own)
+	diag_in_menu = true;
+	bus_ctrl_hw->priority = 0;
+	return rd_cmd;
+}
+
 /*
  Diagnostics for the 400/800 hang after the menu's title: a firmware crash or
  stall while it works on a command looks, from the Atari, like a lost command
@@ -1983,8 +2726,9 @@ static void cmd_done(void)
  10%, '.' the rest, '*' the chosen one.
  It starts with SCAN_WARMUP_CYCLES at the old sample point, for the menu to
  finish the command's handshake and start its loop. The delays scanned go
- from the sample point in use (never earlier: see bus_scan) to
- SCAN_LAST_BEFORE_END cycles before the cycle ends.
+ from the starting sample point for the measurement (ras_first_delay, never
+ earlier: see bus_scan; not from the point in use, which an earlier scan
+ chose) to SCAN_LAST_BEFORE_END cycles before the cycle ends.
 */
 #define SCAN_STEPS			32		// at most: from the old minimum to SCAN_LAST_BEFORE_END
 #define SCAN_STEP			2		// core cycles between delays
@@ -2084,10 +2828,14 @@ static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int step
 static uint32_t bus_scan(void)
 {
 	uint32_t base = ras_sample_delay;
-	// never earlier than the sample point in use: earlier, the address and
-	// selects may not have settled, and the cart would drive RAM cycles
-	// (rp2040js, tads=200), which could crash the 6502 running ScanLoop
-	uint32_t first = base;
+	// never earlier than the starting point for this measurement: earlier,
+	// the address and selects may not have settled, and the cart would drive
+	// RAM cycles (rp2040js, tads=200), which could crash the 6502 running
+	// ScanLoop. From there every time, not from the point in use: that one
+	// is an earlier scan's choice (RESET in the menu scans again), and a scan
+	// starting from it would see only the later half of what works and
+	// choose later each time, up to the late edge (finding 11)
+	uint32_t first = ras_first_delay;
 	uint32_t last = measured_s_period - SCAN_LAST_BEFORE_END;
 	if (last < first) last = first;
 	int steps = (last - first) / SCAN_STEP + 1;
@@ -2128,6 +2876,21 @@ static uint32_t bus_scan(void)
 	return chosen;
 }
 
+// A 400/800 (ras_mode, measured) with a cartridge in its right slot
+// (right_slot_seen): RD4 becomes an input again, the right slot's line, not
+// this cart's: that cartridge holds it at +5V, and the cart would drive it
+// low for an 8K cartridge and its menu. RD4_LOW and RD4_HIGH set the output
+// latch only from here on, and change nothing on the pin. Never on an
+// XL/XE: no right slot there, and RD4 maps 16K cartridges. (It doesn't make
+// a right slot cartridge safe: the reviewer's finding, the rule is still
+// "right slot empty". Until the measurement, up to 200ms after a power-on,
+// the cart drives RD4 as before 0dc04b3)
+static void right_slot_release(void)
+{
+	if (ras_mode && right_slot_seen)
+		gpio_set_dir_in_masked(1u << RD4_PIN);
+}
+
 void __not_in_flash_func(atari_cart_main)()
 {
 	// RD4/RD5 are already outputs (atari_cart_power_on): re-initialising them
@@ -2160,9 +2923,14 @@ void __not_in_flash_func(atari_cart_main)()
 	// after the RUN pin, the cart's reset button, or a watchdog reboot)
 	bool button = !wd_reboot && atari_cart_button_reset();
 	bool power_on = !wd_reboot && !button;
+	// a big cart's counters are for the menu after the cart's button; what
+	// RAM kept through a quick power-off is nobody's
+	if (power_on)
+		bigcart_stats.magic = 0;
 
 	// XL/XE PHI2 or 400/800 RASTIME on cartridge pin S?
 	measure_bus_timing(power_on ? MEASURE_SETTLE_MS : 0);
+	right_slot_release();
 
 	// All of the cart's own set-up before the menu is served, so the menu's
 	// first command finds nothing heavy left to do: with RD5 high from
@@ -2212,12 +2980,22 @@ void __not_in_flash_func(atari_cart_main)()
 	 for them it's 0: no sequence, as before.
 	*/
 	uint8_t last_seq = 0;
+	// the menu's RAM probe runs (CART_CMD_RAM_PROBE): the menu loop that
+	// also logs the cycles in bank 3, until the next command
+	bool probe_next = false;
+	// ... and its test of bank 3's RAM after key K (CART_CMD_BANK3)
+	bool test_next = false;
+	bool reader_on = false;		// a text file is open: core 1 serves until the next command (reader_run)
     while (1) {
 		cmd_done();
 		cart_d5xx[0xDD] = last_seq;
 		if (SHOW_BUS_TIMING_IN_MENU && cmd_count)
 			show_status_in_menu();
-        int cmd = CALL_ENGINE(emulate_boot_rom, boot_rom_atr_mode);
+        int cmd = reader_on ? reader_run() : probe_next ? ram_probe_loop() : test_next ? bank3_selftest_loop() : CALL_ENGINE(emulate_boot_rom, boot_rom_atr_mode);
+		if (cmd == BANK3_SELFTEST_GONE) {	// (no command: the self-test's menu didn't come back)
+			test_next = false;
+			continue;
+		}
 
 		uint8_t seq = cart_d5xx[0xDE];
 		if (cart_d5xx[0xDC])
@@ -2225,14 +3003,25 @@ void __not_in_flash_func(atari_cart_main)()
 		cart_d5xx[0xDE] = cart_d5xx[0xDC] = 0;
 		if (seq && seq == last_seq) {
 			cmd_dups++;
-			continue;
+			continue;	// (a re-sent OPEN_ITEM of a text file: the reader again)
 		}
 		last_seq = seq;
+		bool probed = probe_next;	// this command ended the probe's loop
+		bool tested = test_next;	// ... or the self-test's
+		probe_next = test_next = false;
+		if (reader_on) {	// any new command ends the reader
+			reader_close();
+			reader_on = false;
+		}
 
 		if (diag) {
 			// after a watchdog reboot: the menu's (re-sent) command gets what
-			// went wrong as its error, read at $D502, instead of running
-			cart_d5xx[0x01] = 1;
+			// went wrong as its error, read at $D502, instead of running.
+			// $D501 = 1 says so, but to two commands it means "go on": to
+			// RAM_PROBE (the menu would then run the probe, its writes at
+			// $A000-$BFFF too, against the menu loop, which drives every S5
+			// cycle) and to BANK3 (on). For those 0, with the same text
+			cart_d5xx[0x01] = cmd == CART_CMD_RAM_PROBE || cmd == CART_CMD_BANK3 ? 0 : 1;
 			if ((diag & ~DIAG_MAGIC_MASK) == DIAG_FAULT)
 				snprintf((char*)&cart_d5xx[0x02], 31, "Pico fault PC %08lX cmd %02lX", (unsigned long)diag_pc, (unsigned long)(cmd_last4 & 0xFF));
 			else
@@ -2268,17 +3057,33 @@ void __not_in_flash_func(atari_cart_main)()
 					strcpy(path, curPath); // file in current directory
 				strcat(path, "/");
 				strcat(path, entry[n].filename);
-				if (is_disk_file(entry[n].filename))
-				{	// ATR or XFD: the menu then sends CART_CMD_MOUNT_ATR_400 (the SIO
+				if (is_disk_file(entry[n].filename) || is_tape_file(entry[n].filename))
+				{	// a disk image, or a tape (a CAS file: mounted alone, whatever
+					// the drive list holds):
+					// ATR or XFD: the menu then sends CART_CMD_MOUNT_ATR_400 (the SIO
 					// trap, on every machine), which mounts the drive list, or
 					// with an empty list this file as D1:
 					cart_d5xx[0x01] = 3;	// ATR
 					cartType = CART_TYPE_ATR;
 				}
+				else if (is_text_file(entry[n].filename))
+				{	// a text file: the reader. The file is opened and its
+					// first page drawn here; core 1 then serves it and the
+					// menu's ROM (reader_run, the loop's next round), and
+					// that answers the menu. Not remembered, and what
+					// ACTIVATE would start stays
+					if (reader_open(path, entry[n].long_filename, (char *)&cart_d5xx[0x02]) == 0) {
+						cart_d5xx[0x01] = 7;
+						reader_on = true;
+					}
+					else
+						cart_d5xx[0x01] = 4;	// error, its message at $D502
+				}
 				else if (is_video_file(entry[n].filename))
 				{	// a video: the menu then sends ACTIVATE (from its ATR
 					// mode's reboot stub, which waits for 'A8' at $D5FC).
 					// Not remembered: Remember's record stays as it was
+					bigcart_forget();	// (the player uses cart_ram)
 					if (video_open(path, (char *)&cart_d5xx[0x02]) == 0) {
 						cart_d5xx[0x01] = 6;
 						cartType = CART_TYPE_VIDEO;
@@ -2293,6 +3098,7 @@ void __not_in_flash_func(atari_cart_main)()
 					if (cartType) {
 						cart_d5xx[0x01] = (cartType != CART_TYPE_XEX ? 1 : 2);	// file was loaded
 						remember_started(cartType != CART_TYPE_XEX ? REMEMBER_CART : REMEMBER_XEX, path);
+						bank3_prepare(bank3_image_size(cartType));
 					}
 					else
 					{
@@ -2305,6 +3111,10 @@ void __not_in_flash_func(atari_cart_main)()
 		// READ DIR
 		else if (cmd == CART_CMD_READ_CUR_DIR)
         {
+			// (the directory goes into cart_ram: a big cart made ready
+			// there, bigcart.h, is gone)
+			if (cartType == CART_TYPE_BIG) cartType = CART_TYPE_NONE;
+			bigcart_forget();
 			// the remembered item's folder, if it's still there
 			if (path_restored && !dir_exists(curPath))
 				curPath[0] = 0;
@@ -2327,7 +3137,8 @@ void __not_in_flash_func(atari_cart_main)()
 			DIR_ENTRY *entry = (DIR_ENTRY *)&cart_ram[0];
 			cart_d5xx[0x01] = entry[n].isDir;
 			strcpy((char*)&cart_d5xx[0x02], entry[n].long_filename);
-			// left of the name: DIR, or D1:-D4: for a file in the drive list
+			// left of the name: DIR, or for a file in the drive list D1:-D4:,
+			// then 5: to 9: and 0: (menu_margin)
 			int drive = 0;
 			if (!entry[n].isDir && drive_list.count) {
 				entry_path(namePath, sizeof(namePath), curPath, &entry[n]);
@@ -2351,8 +3162,8 @@ void __not_in_flash_func(atari_cart_main)()
 			}
 			cart_d5xx[0x01] = len;
 		}
-		// DRIVE LIST: entry n is the next drive / the last drive goes.
-		// $D501 = 1 if the list changed, $D502 = the number of drives
+		// DRIVE LIST: entry n is the next disk / the last disk goes.
+		// $D501 = 1 if the list changed, $D502 = the number of disks
 		else if (cmd == CART_CMD_ADD_DRIVE || cmd == CART_CMD_REMOVE_DRIVE)
 		{
 			int n = cart_d5xx[0x00];
@@ -2381,7 +3192,7 @@ void __not_in_flash_func(atari_cart_main)()
 			cart_d5xx[0x01] = basic_wanted;
 		}
 		// THE CART'S PRINTER: $D500 = 1 switches it over (key P), 0 leaves it.
-		// $D501 = 1 if it's on: P: prints to /PRINTER.TXT; off, P: is the
+		// $D501 = 1 if it's on: P: prints to a file in /PRINTER; off, P: is the
 		// real SIO bus's (atr400_run). Kept in RAM for the Pico's next start
 		// (printer_kept), and in Remember's record
 		else if (cmd == CART_CMD_PRINTER)
@@ -2418,7 +3229,9 @@ void __not_in_flash_func(atari_cart_main)()
 				remember_store();
 			}
 			cart_d5xx[0x01] = (remember_on ? REMEMBER_ANSWER_ON : 0) | (basic_wanted ? REMEMBER_ANSWER_BASIC : 0) |
-				(autostart_pending ? REMEMBER_ANSWER_PENDING : 0) | (printer_on ? REMEMBER_ANSWER_PRINTER : 0);
+				(autostart_pending ? REMEMBER_ANSWER_PENDING : 0) | (printer_on ? REMEMBER_ANSWER_PRINTER : 0) |
+				(bank3_offer && cart_d5xx[0x00] == 0 ? REMEMBER_ANSWER_BANK3 : 0);
+			bank3_offer = false;
 			cart_d5xx[0x02] = 0;
 			if (autostart_pending)
 				remember_title((char*)&cart_d5xx[0x02]);
@@ -2446,8 +3259,10 @@ void __not_in_flash_func(atari_cart_main)()
 				}
 				else {
 					cartType = load_file(path);
-					if (cartType)
+					if (cartType) {
 						cart_d5xx[0x01] = (cartType != CART_TYPE_XEX ? 1 : 2);
+						bank3_prepare(bank3_image_size(cartType));
+					}
 					else	// (Remember stays on: the file may be back after a USB session)
 						strcpy((char*)&cart_d5xx[0x02], strcmp(errorBuf, "Can't open file") == 0 ?
 							"Remembered file not found" : errorBuf);
@@ -2475,6 +3290,8 @@ void __not_in_flash_func(atari_cart_main)()
 		else if (cmd == CART_CMD_SEARCH)
 		{
 			char searchStr[32];
+			if (cartType == CART_TYPE_BIG) cartType = CART_TYPE_NONE;	// (cart_ram, as READ_CUR_DIR)
+			bigcart_forget();
 			strcpy(searchStr, (char*)&cart_d5xx[0x00]);
 			int	ret = search_directory(curPath, searchStr);
 			if (ret) {
@@ -2493,21 +3310,39 @@ void __not_in_flash_func(atari_cart_main)()
 			// the drive list (D1: first), or with an empty list the file
 			// OPEN_ITEM chose as D1:
 			int ret = 4, failed = 0;
+			bool is_tape = is_tape_file(path);
 			if (cartType == CART_TYPE_ATR && atr400_rom_ok()) {
 				doneFatFsInit = 0;	// the menu's directory reads unmount the volume
-				ret = mount_drives(&drive_list, path, &failed);
+				if (is_tape) {
+					// a tape: no drives (D1:-D4: are the real SIO bus's)
+					unmount_drives();
+					ret = cas_patch_ok() ? mount_tape(path) : 4;
+					memset(&tape_diag, 0, sizeof(tape_diag));	// (the diagnostic: a new session)
+					tape_diag.magic = TAPE_DIAG_MAGIC;
+					tape_diag.mount = ret;
+				}
+				else {
+					ret = mount_drives(&drive_list, path, &failed);
+					tape_diag.magic = 0;
+				}
 			}
 			if (ret == 0) {
 				atr_basic_rom = load_basic_rom();
 				cartType = CART_TYPE_ATR_400;
 				cart_d5xx[0x01] = 0;
 				remember_started(REMEMBER_DISKS, path);
+				bank3_prepare(0);	// (ATR mode's BASIC image is above bank 3's RAM)
 			}
 			else {
 				cart_d5xx[0x01] = 1;	// error
-				const char *msg = ret == 3 ? "Bad ATR file" : ret == 4 ? "No 400/800 ATR code in ROM" : "Can't open ATR file";
-				if (ret != 4 && drive_list.count)
-					snprintf((char*)&cart_d5xx[0x02], 31, "D%d: %s", failed + 1, msg);
+				const char *msg = ret == 3 ? "Bad ATR file" : ret == 4 ? "No 400/800 ATR code in ROM"
+					: ret == 5 ? "Bad CAS file" : ret == 6 ? "Tape needs a turbo loader"
+					: ret == 7 ? "No records on the tape" : is_tape ? "Can't open CAS file" : "Can't open ATR file";
+				if (ret != 4 && drive_list.count && !is_tape) {	// the disk as the list shows it: "D2:", " 7:"
+					char tag[4];
+					menu_margin(false, failed + 1, tag);
+					snprintf((char*)&cart_d5xx[0x02], 31, "%s %s", tag[0] == ' ' ? tag + 1 : tag, msg);
+				}
 				else
 					strcpy((char*)&cart_d5xx[0x02], msg);
 			}
@@ -2518,7 +3353,7 @@ void __not_in_flash_func(atari_cart_main)()
 			memset(&cart_d5xx[SCAN_MAP], ' ', 40);
 			if (ras_mode && scan_keep) {
 				// back from a video, the Pico not restarted: the sample
-				// point stays (scanning again would move it later)
+				// point stays (scan_keep)
 				memcpy(&cart_d5xx[SCAN_MAP], "kept after a video", 18);
 				scan_keep = false;
 			}
@@ -2530,10 +3365,34 @@ void __not_in_flash_func(atari_cart_main)()
 				cmd_done();
 				set_ras_delay(bus_scan());
 			}
-			else
-				memcpy(&cart_d5xx[SCAN_MAP], "XL/XE: PHI2 timing, no scan", 27);
+			else {
+				// ... or, after a big cart and the cart's button, that cart's
+				// counters (bigcart.h): stale and retried reads, late and
+				// tight ones, $D5xx accesses
+				char line[41];
+				size_t n = bigcart_stats_text(&bigcart_stats, line, sizeof line);
+				if (n)
+					memcpy(&cart_d5xx[SCAN_MAP], line, n);
+				else
+					memcpy(&cart_d5xx[SCAN_MAP], "XL/XE: PHI2 timing, no scan", 27);
+			}
+			// the tape diagnostic: the last tape session instead of the map
+			tape_diag_line((char *)&cart_d5xx[SCAN_MAP]);
 			cart_d5xx[SCAN_DONE] = 0xA5;
 		}
+		// THE RAM PROBE (400/800; bank3.h): the menu is about to probe its RAM.
+		// $D501 = 1: go on, the cart logs bank 3's cycles until the next
+		// command, which is the report; 0: not a 400/800, no probe, the
+		// diagnostics' line is at $D502
+		else if (cmd == CART_CMD_RAM_PROBE)
+			probe_next = bank3_cmd_probe();
+		// ... ITS REPORT: the compares passed at $4000, $6000 and $8000, the
+		// OS's RAMSIZ, bank 3's open bus reads and its compares with RD4 high
+		// at $D510-$D517. With the log, the verdict ($D501, bank3_verdict_t)
+		// and the diagnostics' line ($D502, 40 characters). Without the
+		// probe's loop just before it (a misread command byte): no verdict
+		else if (cmd == CART_CMD_RAM_REPORT)
+			bank3_cmd_report(probed);
 		// RESET FLASH FS (when boot with joystick 0 fire pressed)
 		// ... and nothing is remembered: the switches as a power-on with no
 		// record has them (BASIC off, the printer on). The menu asks for
@@ -2546,6 +3405,7 @@ void __not_in_flash_func(atari_cart_main)()
 			basic_wanted = false;
 			printer_on = true;
 			printer_keep_set(&printer_kept, printer_on);
+			bank3_user_off = false;	// (bank 3 on by itself again: the default)
 		}
 		// NO CART (X=Boot): no cartridge image, but the printer and BASIC as
 		// for a disk image: ATR mode with no drives (D1:-D4: are the real SIO
@@ -2572,7 +3432,16 @@ void __not_in_flash_func(atari_cart_main)()
 				}
 			}
 			remember_started(REMEMBER_NO_CART, "");
+			bank3_prepare(0);
+			// with bank 3 RAM the menu must cold start and not look at the
+			// cart again, whether the cart stays in ATR mode (3) or only its
+			// RAM does (0): both as before
 		}
+		// BANK 3 RAM AT THE NEXT LAUNCH (key K; bank3.h): $D500 = 1 switches it
+		// over, if the RAM probe's verdict lets it; 0 leaves it. $D501 the
+		// menu's mark, $D502 the RAM line's tail (bank3_tail)
+		else if (cmd == CART_CMD_BANK3)
+			test_next = bank3_cmd_switch(tested);
 		// REBOOT TO CART
 		else if (cmd == CART_CMD_ACTIVATE_CART)
 		{

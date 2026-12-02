@@ -7,16 +7,20 @@
 > hardware, the firmware it builds on and the menu are his; his README
 > follows below. The fork adds:
 > - **the Atari 400 and 800** (the original works on the XL/XE only);
-> - **disk images (ATR, XFD) on every machine**, through the computer's own
->   disk routine: up to four drives (D1:-D4:) chosen in the menu, and disk
+> - **disk images (ATR, XFD, protected ATX) on every machine**, through the
+>   computer's own disk routine: up to four drives (D1:-D4:) chosen in the
+>   menu, up to ten disks in the list for drive 1 to go through, and disk
 >   changes for multi-disk programs (a key, or by the cart itself);
-> - **a printer**: what a program prints to P: goes to a text file on the
->   cart;
+> - **a printer**: what a program prints to P: goes to text files on the
+>   cart, and **a reader** for text files in the menu;
 > - **BASIC as a switch in the menu** for disk images, on a 400/800 from a
->   BASIC image on the cart.
+>   BASIC image on the cart;
+> - **48K for a 32K 400/800**: the cart is the missing RAM;
+> - **cartridges over 128K** on the XL/XE, and **video clips**.
 >
-> The disk drives, the printer and the BASIC switch are in the source but
-> not yet in the released UF2 ([firmware/README.md](firmware/README.md)).
+> How to use them: [Using the Fu 9000 firmware](#using-the-fu-9000-firmware).
+> They are in the source (branch `merge-all`) but not yet in the released
+> UF2 ([firmware/README.md](firmware/README.md)).
 >
 > **Work in progress:** on a real 800 the menu and 8K carts start every
 > time, and 19 of the 29 ATR disks tested play, multi-part loads included;
@@ -76,7 +80,8 @@
 >   uses the OS's SIO routine (the OS boot, most boot disks, DOS 2.x and
 >   MyDOS); custom SIO loaders, fast loaders and copy protection can't be
 >   reached from the cartridge port on any Atari (use an SIO device for
->   those). On an XL/XE hold OPTION for games that need BASIC off. See
+>   those). BASIC is off for disk images unless it is switched on in the
+>   menu (tap OPTION). See
 >   [docs/atr-400-800.md](docs/atr-400-800.md).
 >
 > **Atari 800: keep the right cartridge slot empty.** With A8PicoCart in
@@ -88,8 +93,14 @@
 >
 > **Limits.** ATR only through the OS's SIO (above). A 400 or 800 with the
 > "PHI2 on pin S" modification (or an Incognito/RAMROM board that provides
-> PHI2) is detected as an XL and works as before. Carts over 128K are
-> unsupported, as upstream.
+> PHI2) is detected as an XL and works as before. Carts over 128K: on the
+> XL/XE only (our own test cartridges of every type ran clean on the
+> 800XL: Atarimax
+> 1 MB, CAR types 42 and 75, MegaCart 256K to 2 MB, types 30, 31, 32 and
+> 64, and MegaMax 2 MB, type 61, served from flash
+> with the flash chip at 125 MHz while such a cart runs, which is above
+> the Boya chip's rated 108/120 MHz); a 400/800 gets an error in the menu
+> ([docs/400-800-PORT.md](docs/400-800-PORT.md), "Carts over 128K").
 >
 > **Testing.** By building; by comparing the XL/XE code instruction by
 > instruction with the original; by running the firmware in an RP2040
@@ -112,6 +123,83 @@
 > flash and diagnose a cart: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 > What each test checks: [tests/README.md](tests/README.md). The full
 > attribution list is under [Credits](#credits) below.
+
+## Using the Fu 9000 firmware
+
+What the fork's firmware adds to the menu and the cartridge. This is the
+state of branch `merge-all` (2026-12-01), which is newer than the released
+UF2 in [firmware/](firmware/README.md); what has been tried on real
+hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
+
+- **The menu.** RETURN or the fire button starts the highlighted file. Up
+  and down: the arrow keys, `-` and `=`, or the stick. A page on and back
+  (17 files): `*` and `+`, the cursor right and left keys, or the stick
+  right and left. `B` goes up a folder, `Esc` searches, `X` boots the
+  Atari with no cartridge image (the printer and BASIC below still work).
+  The three switches on the bottom line show their word in inverse while
+  they are on.
+- **BASIC: tap OPTION in the menu.** For disk images and `X`. Off when the
+  cart starts, so games that need BASIC off just run (no need to hold
+  OPTION). On an XL/XE it is the built-in BASIC. On a 400/800, whose BASIC
+  was a cartridge, put an 8K BASIC image in the folder `/BASIC-ROM` on the
+  cart's drive (the first `*.rom`, else `*.bin`, else `*.car`; the folder
+  is made when the cart is on USB) and the cart shows it to the Atari.
+- **Disks: `>` and `<` make the drive list.** `>` (or INSERT) adds the
+  highlighted `.ATR`, `.XFD` or `.ATX` image to the list, `<` (or CLEAR)
+  takes the last one off; the list's place shows left of each name. Up to
+  ten disks: the first four are D1: to D4:, and **D1: goes through all of
+  them in turn** (the others, ` 5:` to ` 0:`, are D1:'s later disks).
+  RETURN boots D1:; with an empty list, the highlighted image alone.
+  To change the disk in D1: for a program that asks for the next one,
+  **hold SELECT** while it reads the disk again. For many programs the
+  cart **flips by itself** when the program looks for something that isn't
+  on the disk (a DOS 2 file search that reaches the directory's end, a
+  read that is repeated after a pause, an empty sector that another disk
+  has). A save disk in D2: stays where it is. Disk images work through the
+  computer's own disk routine (SIO): programs with their own disk loader
+  can't be reached from the cartridge port.
+- **Protected disks (`.ATX`)** are listed and started like ATRs, read-only,
+  and load at a real drive's speed, because the timing is the protection.
+- **Tapes (`.CAS`)** are listed, but **don't load on real machines yet**
+  (they do in the emulator); this part is being redesigned.
+- **Printer: key P.** With PRINTER on (the default) what a program prints
+  to P: goes to the cart, **a file per print**: `/PRINTER/TEXTFILE0001.TXT`,
+  `TEXTFILE0002.TXT`, ... A new file starts with the first print after a
+  program is started, and after 10 seconds without printing. With PRINTER
+  off, P: goes to the Atari's own SIO bus (a real printer). The switch is
+  kept until the power goes off.
+- **Text files (`.TXT`)** open in the menu: RETURN or fire opens, `-` and
+  `=` or the stick move a line, `+` and `*` or the stick left and right a
+  page, `Esc` or fire goes back to the list. The print files are text
+  files, so a print can be read on the Atari.
+- **Videos (`.A8V`)**: see [Videos](#videos) below.
+- **Remember: key R.** With REMEMBER on, the cart starts by itself, after
+  a power-on, what was started last, with the same drive list and
+  switches. The cart's button forgets it.
+- **Cartridges over 128K** (Atarimax 1 MB, MegaCart 256K to 2 MB, MegaMax
+  2 MB; CAR types 30, 31, 32, 42, 61, 64, 75) run **on the XL/XE only**; a
+  400 or 800 says "Carts over 128K: XL/XE only" and stays in the menu.
+- **A 400/800 with 32K gets 48K by itself.** If the menu finds no RAM at
+  $8000-$BFFF (an 800 with two 16K cards, for example), the cart is that
+  RAM for disk images, XEX files and `X`: "K=48K" shows in the logo's top
+  line, in inverse while it is on. **K** switches it off (the mark in
+  normal video) and on again; if it can't come on the mark stays normal,
+  and `?` twice shows why. A 48K machine and the XL/XE show nothing and are
+  not changed.
+- **Atari 800: the right cartridge slot must stay empty** while this cart
+  is in the left one (see the note above: the cart's pin on RD4 can be
+  damaged).
+- **The cart's button** (see [Reset button](#reset-button)) brings the menu
+  back from a running program: press it, and if the menu doesn't come by
+  itself, press RESET on the Atari. It also switches Remember, BASIC and
+  the drive list back to their defaults; the printer switch stays.
+
+What these build on: the cartridge, its menu and the XEX loader are Robin
+Edwards' and Jonathan Halliday's (below); the big carts follow
+ziggystar12's method in ascrnet's fork; ATX is Jorge Cwik's VAPI format
+and CAS is Ernest R. Schreurs' cassette format, both read from their
+public descriptions, with Altirra (Avery Lee) as the reference our tests
+compare with. The full list is under [Credits](#credits).
 
 ## A8PicoCart (UnoCart on a Raspberry Pi Pico clone)
 
@@ -148,6 +236,23 @@ cartridge is inserted in an Atari.
 
 <img src="./images/pcbs2.jpg" alt="Purple Pico mounted on the PCBs" width="600">
 <img src="./images/USB_mode.png" alt="USB Mass Storage mode" width="600">
+
+## Videos
+
+The cart plays short video clips with sound on an Atari with an NTSC picture. Copy an `.A8V` file to the cart's drive like any other file: the menu lists it, RETURN plays it, and any key, START, SELECT, OPTION or the fire button goes back to the menu. (PAL machines aren't supported.)
+
+- **Try it:** [firmware/SAMPLE.A8V](firmware/SAMPLE.A8V), a short sample clip, and [firmware/DEMO.A8V](firmware/DEMO.A8V), a 10 second demo made for this project (a title card, a bouncing ball, a fade, a tune).
+- **Make your own** from any clip your PC can open (mp4, avi, mov ...): the scripts in [tools/a8video](tools/a8video/) set up what they need on the first run (Python 3 is the only thing to install; ffmpeg, for the sound, is optional).
+
+  Windows (PowerShell, from this folder; or drag the clip onto `tools\a8video\convert.bat`):
+
+      .\tools\a8video\convert.ps1 MYCLIP.mp4 -Start 5 -End 20
+
+  Linux / macOS:
+
+      tools/a8video/convert.sh MYCLIP.mp4 --start 5 --end 20
+
+  It writes `MYCLIP.A8V`; copy it to the cart's drive. A picture takes about a second to make, so a minute of video takes about 20 minutes: try a short part first, and keep clips under a minute or so (a file is about 30 to 100 KB a second, and the drive is about 15 MB). Options (`-Preview`/`--preview`, `-Grey`/`--grey` for black and white) and details are in [tools/a8video/README.md](tools/a8video/README.md).
 
 ## Inserting the cartridge
 
@@ -187,6 +292,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * 29 Oct 2023 - Adds 3 new cartridge types (thanks to ascrnet)
 * 27 Nov 2026 - (A8PicoCart-400-800 fork) Atari 400/800 work in progress: RASTIME bus timing, faster power-on, stronger RD4/RD5, late-CCTL sampling, ATR prototype for the 400/800, on-screen and USB diagnostics, emulator-based tests. See docs/400-800-PORT.md.
 * 28 Nov 2026 - The fork is named A8PicoCart Fu 9000.
+* 1 Dec 2026 - (Fu 9000, branch `merge-all`) The tested branches in one build: the ten-disk menu, print files and the text reader, the video tools, ATX images, carts over 128K on the XL/XE, 48K on a 32K 400/800. See "Using the Fu 9000 firmware" above.
 
 ## Credits
 
@@ -194,7 +300,8 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * XEX loader and OS modifications by Jonathan Halliday (flashjazzcat at atariage)
 * Altirra LLE OS used with permision from Avery Lee (phaeron at atariage)
 * A8PicoCart Fu 9000 (this fork: Atari 400/800 support, disk drives, printer, tests, docs) by grimmaceil, developed with Claude (Anthropic)
-* Carts over 128K from flash (in progress): the method follows ziggystar12's flash-served carts in ascrnet's fork (https://github.com/ascrnet/A8PicoCart, PR #1), reimplemented from its description (that code is GPL-3.0; none of it is copied)
+* Video player and its converter (tools/a8video) by grimmaceil, developed with Claude (Anthropic); the converter's sound clean-up comes from the author's own atari-diag-cassettes tools/mkhello.py (MIT). firmware/DEMO.A8V is original work of this project; firmware/SAMPLE.A8V is a short excerpt of a music video, credited in firmware/README.md (behind a spoiler) and removed on request
+* Carts over 128K from flash (XL/XE): the method follows ziggystar12's flash-served carts in ascrnet's fork (https://github.com/ascrnet/A8PicoCart, PR #1), reimplemented from its description (that code is GPL-3.0; none of it is copied). How the cart types bank: the Atari800 emulator's `DOC/cart.txt` and Altirra's Hardware Reference Manual (behaviour only)
 
 **Attribution list** (this fork; the full list with sources is in [docs/400-800-PORT.md](docs/400-800-PORT.md#credits)):
 
@@ -202,6 +309,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * Tools: [MADS](https://github.com/tebe6502/Mad-Assembler) by Tomasz Biela (the 6502 code), [Altirra](https://www.virtualdub.org/altirra.html) by Avery Lee (test emulator), Arm GNU Toolchain, CMake
 * Test-only: [rp2040js](https://github.com/wokwi/rp2040js) by Uri Shaked / Wokwi (MIT, installed by npm); the RP2040 bootrom data (Raspberry Pi, BSD-3-Clause, downloaded at test time)
 * References (behaviour only, no code): Altirra Hardware Reference Manual (Avery Lee); the atari800 emulator's and the MiSTer Atari 800 core's cartridge notes; the Atari 400/800 Service Manual and Field Service Manual; Peter Dell's (WUDSN) Atari 800 notes
+* Disk and tape image formats (behaviour only, no code): ATX is Jorge Cwik's (ijor) VAPI format, read from its public description and Altirra's Hardware Reference Manual on how an 810 reads, steps and retries; CAS is Ernest R. Schreurs' cassette format, read from its description in the atari800 emulator's documentation and A8CAS (Tomasz Krasuski). Altirra's own 810 and recorder are what our tests compare with
 * Test cartridges used on hardware (not in the repo): WUDSN's The!Cart Studio unit tests (Peter Dell), menu4car (GienekP), Time Wizard Deluxe (Krzysztof "Amarok" Piotrowski, Adam Gilmore), Space Harrier (Chris Hutt)
 * Video converter: its sound clean-up comes from the atari-diag-cassettes project's `tools/mkhello.py` (MIT, grimmaceil)
 

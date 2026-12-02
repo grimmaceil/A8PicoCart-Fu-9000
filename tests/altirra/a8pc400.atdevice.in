@@ -6,19 +6,26 @@
 // With MENU = 1 it starts as the menu: $D500-$D5FF is the command area, a
 // write to $D5DF does the command at once and $D500 reads $11. The directory
 // holds the model's images as files: entry 0 is disk.atr and, with a second
-// image (NDRIVES = 2), entry 1 is disk2.atr. OPEN_ITEM calls either an ATR
+// image (NDRIVES = 2), entry 1 is disk2.atr. With NFILES = @NFILES@ more than
+// that, the directory has NFILES entries (the menu's own tests: pages of 16,
+// the drive list's ten disks): the others are "FILE02.ATR", "FILE03.ATR",
+// ..., files for the list only (ATR mode still has the two images: a list
+// with other entries isn't to be started). OPEN_ITEM calls either an ATR
 // (3); MOUNT_ATR_400 ($24) succeeds; LOAD_SOFT_OS ($10, the XL/XE path)
 // fails (not modelled); ACTIVATE ($FF) after MOUNT_ATR_400 switches to
 // 400/800 ATR mode, which MENU = 0 starts in. Entry 0's name in the list
-// (GET_DIR_ENTRY, $02) is the 32 bytes of sname ("DISK.ATR", or a long
-// name's short form, as the firmware's menu_short_name makes it), entry 1's
-// "DISK2.ATR", with the margin's 3 characters at $D522: "D1:" or "D2:" while
-// the file is in the drive list, else none. GET_LONG_NAME ($06) gives entry
-// 0's whole name (longlen characters, lname) if that's longer than 31
+// (GET_DIR_ENTRY, $02) is the 36 bytes of sname ("DISK.ATR", or a long
+// name's short form, 34 characters, as the firmware's menu_short_name makes
+// it), entry 1's "DISK2.ATR", with the margin's 3 characters at $D526 while
+// the file is in the drive list (dl: up to ten entries): "D1:" to "D4:" for
+// the list's first four, " 5:" to " 9:" and " 0:" for the others (tags),
+// else none. GET_LONG_NAME ($06) gives entry
+// 0's whole name (longlen characters, lname) if that's longer than 34
 // characters, else just the length. ADD_DRIVE ($07) makes the entry the
-// drive list's next drive if it isn't in the list, and REMOVE_DRIVE ($08)
-// takes the last drive out ($D501 = 1 if that changed the list, $D502 =
-// drives). BASIC ($09) is the BASIC switch: $D500 = 1 switches it over, 0
+// drive list's next disk if it isn't in the list and the list hasn't ten,
+// and REMOVE_DRIVE ($08)
+// takes the last one out ($D501 = 1 if that changed the list, $D502 =
+// disks). BASIC ($09) is the BASIC switch: $D500 = 1 switches it over, 0
 // leaves it; $D501 = 1 if it's on (it starts as WANT = @WANT@). PRINTER ($0C)
 // is the printer switch, the same way (it starts as PRN = @PRN@: 1 = on, the
 // cart's printer; the reset button doesn't change it). BUS_SCAN
@@ -51,10 +58,43 @@
 //   - the XEX (xex_mode): nothing at $A000, and $D5xx is the firmware's
 //     feed_XEX_loader: a 256-byte page of xex.bin, the page number written
 //     to $D500 (low) and $D501 (bit 0: high); the model reports A8PC_XEX
+// BIG = @BIG@: the menu's file is a cartridge over 128K (bigcart.h). OPEN_ITEM
+// then answers as the firmware's load_file: on a 400/800 (RAS) 4 and
+// "Carts over 128K: XL/XE only"; on an XL/XE 1 (BIG = 1: checked, ACTIVATE
+// starts it: big_mode) or 4 and "Big cart: flash check failed" (BIG = 2: the
+// preflight's sums differ). The texts are bigcart.h's (run_altirra.py).
 // They are chosen by RESUME (Remember, next), or the XEX by OPEN_ITEM: with
 // XEX = @XEX@ = 1 the menu's file is the XEX, and OPEN_ITEM answers 2 (an XEX,
 // loaded). With CART = @CART@ = 1 the model starts as the cartridge instead of
 // the menu (cart_mode from power-on: a cartridge game is running).
+//
+// The text reader (the firmware's reader_run and emulate_reader, as the 6502
+// and ANTIC see them). With TXT = @TXT@ = 1 the menu's first file is a text
+// file: OPEN_ITEM on it answers 7, and until the next command the page is in
+// the ROM as served, 24 rows of 40 screen codes at $B400 (ROM offset $1400):
+// 23 rows of text.bin (TXTLINES = @TXTLINES@ rows of 40 screen codes, as the
+// harness made them) from the top row on, and that top row's status row from
+// textstat.bin. A write to $D5E0 moves the top row by the byte written,
+// signed (not above the first row, nor past the last 23), and the page
+// changes at once (the 6502 writes it early in a frame; the firmware waits
+// for ANTIC's last fetch). Any command ends it; READER_CLOSE ($0D) does
+// nothing more. The model reports
+//     A8PC_RDOPEN 1    a text file was opened
+//     A8PC_RDMOVE b    a move: the byte written to $D5E0 (255 = one up)
+//     A8PC_RDCLOSE c   command c ended the reader
+// A write to $D5E0 with no text file open is reported too (A8PC_RDSTRAY b).
+//
+// The hand-over after a menu command: the firmware serves nothing from the
+// command's $D5DF write until it has done the command (and, for the text
+// reader, until the other core has taken the bus over), so the 6502 must
+// be in RAM then (the menu's wait code). Here, for HANDOVER = @HANDOVER@ machine
+// cycles after such a write, $D5xx reads $D5 (an undriven bus) and $D7FC
+// reads 1: the harness fails a run in which the 6502's PC is in
+// $A000-$BFFF while it does. (The ROM itself stays readable: the model
+// answers a command at once, and only where the 6502 is gets checked.)
+// With EARLY = @EARLY@ = 1 $D5xx is answered at once, as if the cart's answer
+// came before it served its ROM: the menu comes back from its wait into
+// the ROM too soon, a control that must fail.
 //
 // Remember (the firmware's CART_CMD_REMEMBER and CART_CMD_RESUME, as the
 // 6502 sees them; the flash record isn't modelled). The model starts with
@@ -137,18 +177,27 @@
 //     disk.atr: @WPROT@, disk2.atr: @WPROT2@) is read-only, as in the firmware: its
 //     status byte 0 has bit 3, and a write ('P', 'W') to a sector it has, or
 //     a format, is answered $90 and changes nothing. The flag goes with the
-//     image when the drives are rotated.
+//     image when D1:'s disk changes.
+//   - MULTI = @MULTI@, if not 0: a drive list of that many disks (2-10), for
+//     the quick test disks (tests/mkdisktest.py), which are all disk.atr
+//     but for the disk's number in byte 4 of sector 16: the model gives
+//     that byte as the number of the disk the drive has. As in the
+//     firmware, the first four disks are D1:-D4: (the trap's pdrv is
+//     @MULTIDRIVES@), D2:-D4: keep disks 2-4, and the swap key puts the
+//     list's next disk in D1:, the first after the last. No auto-flip here
+//     (the test disks never ask for the same thing again).
 //   - the disk swap key (the firmware's atr_drives_command): a new D1:
 //     command with SELECT held (bit 1 of the AW_GO byte 0) when the last new
-//     D1: command didn't have it rotates the drives before the command is
-//     done (D1: gets D2:'s image, D2: D1:'s; with one drive nothing happens).
+//     D1: command didn't have it puts the list's next disk in D1: before the
+//     command is done (the other image; D2: keeps the list's second, so both
+//     drives then have that one; with one drive nothing happens).
 //     At the start the key counts as held (SELSTART = @SELSTART@), so it must be
 //     seen up at one D1: command first: held while the disk boots, it isn't a
 //     swap. (With SELSTART = 0 it would be: the first D1: command with SELECT
 //     held swaps.) Commands for other devices change nothing.
 //   - auto-flip (the firmware's atr_drives_search, which has the rules in
-//     full; atr_dev.h): with two drives, a new D1: read rotates the drives
-//     before it is done when the program asks for the same thing again.
+//     full; atr_dev.h): with two drives, a new D1: read gets D1: the other
+//     image before it is done when the program asks for the same thing again.
 //     On an image with a DOS 2 directory (dir_end: sector 360 a VTOC, the
 //     entries' flags in 361-368 without bit 3 up to the first $00): the
 //     reads were 361, 362, ... up to the sector with that $00, and this one
@@ -162,13 +211,51 @@
 //     which the other image has a byte that isn't. D1:'s status and PERCOM
 //     read commands are passed over in all three; a flip or a swap by the
 //     key starts from nothing.
+//   - an ATX image (ATX = @ATX@; the firmware's atx.c, single and enhanced
+//     density; the model's one drive only): disk.atr is then the ATX file
+//     itself, and atx.tab (run_altirra.py makes it from the file) has its
+//     tracks' sector lists: 40 tracks of 32 slots of 16 bytes: the sector's
+//     number (0: no more), its status, its weak offset + 1 (0: none), a 0,
+//     its header's place on the track in machine cycles after the index
+//     (4 bytes), its data's offset in the file (4 bytes), 4 unused. A read
+//     takes the drive's time: the command (@ACMD@ cycles), the seek (@ASTEP@ a
+//     track and @ASETTLE@), the wait for the next header with the sector's
+//     number as the disk turns (once in @AREV@ cycles; its angle is
+//     Altirra's cycle count), the sector (@ASEC@), up to four tries while
+//     the status isn't 0 (two turns for a sector that isn't there), then
+//     the answer and the data frame (@AXFER@): AW_GO reads 0 until then
+//     (busy). A read that ends with a status other than 0 is answered $90
+//     with TplRead: the data comes all the same. Weak bytes are new at
+//     every read. The status command: byte 0 = $18, + 4 after a failed
+//     command, byte 1 = the last read's FDC status inverted. Writes and
+//     format: $90. PERCOM and anything else: $8B. With ATXTIME = @ATXTIME@ = 0
+//     (a control: a drive without the timing) AW_GO is busy for @BUSY@
+//     cycles as for an ATR, whatever the read. Reports: A8PC_ATXT, the
+//     cycle count when a read came, then A8PC_ATXR, its sector * 65536 +
+//     the slot read last * 256 + the FDC status (slot 99: none)
+//   - a tape (TAPE = @TAPE@: the model's file is tape.cas, a CAS file, and
+//     there are no drives; the firmware's cas.c): at the start of ATR mode
+//     the model lays the boot ROM's CasPatch pieces (ROM offset $1C00: 'C',
+//     1, then window offset, length and bytes for each, a length of 0 at
+//     the end) over the window, as the firmware does: the VBI trap in the
+//     IRQ trap's place (not with CASTRAP = @CASTRAP@ = 0, a control: a cart
+//     without the tape's trap), and AW_SHOW reads bit 3 too. A new command
+//     whose DDEVIC is $60, a read (DSTATS bit 6 only) of 1-512 bytes, gets
+//     the file's next 'data' chunk: its length must be DBYT + 1 and its
+//     last byte SIO's checksum of the others (each added with the carry
+//     brought round): status 1 with TplRead; a wrong checksum $8F, with
+//     TplRead all the same; another length, or the tape's end, $8A. Report:
+//     A8PC_TAPE n, the records served so far
 //   - $40 (P:; the firmware's atr_prn_command, atr_prn_text): 'W' takes a
 //     record of DBYT bytes and keeps its text: the bytes up to the EOL ($9B),
 //     the EOL as CR LF and nothing after it; the others without bit 7
 //     (inverse), then $7F (TAB) as a tab and $00-$1F as '.'; a record without
 //     EOL is kept whole, with no line end. 'S' answers {0, 0, 30, 0}.
 //     Anything else: $8B. With the printer switch off it's "any other
-//     device".
+//     device". The print files (the firmware's atr_prn_new_file): a 'W'
+//     record starts a new file if it's the first since ATR mode started, or
+//     comes PRNGAP = @PRNGAP@ machine cycles (the firmware's 10 s, unless a
+//     run asks for another pause) or more after the last one.
 //   - any other device: $8A (the trap's head lets none through)
 //
 // For the tests (not in the firmware):
@@ -184,6 +271,8 @@
 //   the name:
 //     A8PC_ATRMODE n   ATR mode started with n drives
 //     A8PC_PRN b       a byte of the printer's text (after the conversion)
+//     A8PC_PRNFILE n   a new print file starts, after n bytes of text in all
+//     A8PC_PRNGAP ms   a 'W' record came ms milliseconds after the last one
 //     A8PC_SWAP n      the swap key rotated the drives; n = the image now D1:
 //     A8PC_FLIP n      auto-flip rotated the drives; n = the image now D1:
 //     A8PC_RETRY n     the 6502 read a command's data again (AW_REWIND with
@@ -204,27 +293,39 @@ Segment basic: { size: 8192, source: "basic.rom" };
 Segment win: { size: 256 };
 Segment d5: { size: 256 };
 Segment buf: { size: 1024 };
-Segment sname: { size: 32, init_pattern: [ $44, $49, $53, $4B, $2E, $41, $54, $52, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] };	// NAMES: short
+Segment sname: { size: 36, init_pattern: [ $44, $49, $53, $4B, $2E, $41, $54, $52, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00 ] };	// NAMES: short
 Segment lname: { size: 224, init_pattern: [ 0 ] };	// NAMES: whole
-Segment sname2: { size: 32, init_pattern: [ $44, $49, $53, $4B, $32, $2E, $41, $54, $52, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] };
-Segment d1txt: { size: 4, init_pattern: [ $44, $31, $3A, 0 ] };
-Segment d2txt: { size: 4, init_pattern: [ $44, $32, $3A, 0 ] };
+Segment sname2: { size: 36, init_pattern: [ $44, $49, $53, $4B, $32, $2E, $41, $54, $52, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00 ] };
+Segment fname: { size: 12, init_pattern: [ $46, $49, $4C, $45, $30, $30, $2E, $41, $54, $52, $00, $00 ] };	// "FILE00.ATR": entries 2 and up, with their numbers
+// what goes left of the names of the drive list's ten disks: "D1:" to "D4:", " 5:" to " 9:", " 0:"
+Segment tags: { size: 40, init_pattern: [ $44, $31, $3A, 0, $44, $32, $3A, 0, $44, $33, $3A, 0, $44, $34, $3A, 0, $20, $35, $3A, 0, $20, $36, $3A, 0, $20, $37, $3A, 0, $20, $38, $3A, 0, $20, $39, $3A, 0, $20, $30, $3A, 0 ] };
+Segment dl: { size: 16 };	// the menu's drive list: its files (directory entries), D1:'s first
 Segment scanmap: { size: 40, init_pattern: [ @SCANMAP@ ] };
+// the RAM probe's lines (bank3.h, bank3_text), 40 characters per verdict:
+// none, free, card, 16K, odd, XL/XE, rom (run_altirra.RAM_LINES)
+Segment ramtxt: { size: 280, init_pattern: [ @RAMTXT@ ] };
+// bank 3's RAM, $8000-$BFFF, while the cart is it
+Segment b3ram: { size: 16384 };
 Segment errtxt: { size: 16, init_pattern: [ $58, $4C, $20, $70, $61, $74, $68, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] };
 // "REMEMBERED ITEM", "Remembered file not found"
 Segment rname: { size: 32, init_pattern: [ $52, $45, $4D, $45, $4D, $42, $45, $52, $45, $44, $20, $49, $54, $45, $4D, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] };
 Segment rerrtxt: { size: 32, init_pattern: [ $52, $65, $6D, $65, $6D, $62, $65, $72, $65, $64, $20, $66, $69, $6C, $65, $20, $6E, $6F, $74, $20, $66, $6F, $75, $6E, $64, 0, 0, 0, 0, 0, 0, 0 ] };
+Segment txt: { size: @TXTSIZE@, source: "text.bin" };		// the text reader's file, as rows of screen codes
+Segment txtstat: { size: @TXTSIZE@, source: "textstat.bin" };	// ... and the status row for each top row
 Segment game: { size: 8192, source: "game.rom" };	// the cartridge (remembered, or CART: running from power-on)
+Segment big: { size: 32768, source: "big.rom" };	// a cartridge over 128K (BIG): here four 8K banks, switched as an Atarimax's
+Segment bigxl: { size: 32, init_pattern: [ @BIGXL@ ] };	// the firmware's refusals (bigcart.h): on a 400/800,
+Segment bigchk: { size: 32, init_pattern: [ @BIGCHK@ ] };	// and when the preflight's sums differ
 Segment xex: { size: @XEXSIZE@, source: "xex.bin" };	// the XEX file behind its length, as the firmware's cart_ram has it (remembered, or XEX: the menu's file)
 Segment sled: { size: 8192 };				// the reset sled (sled_build)
-Segment disk: { size: @DISKSIZE@, source: "disk.atr", source_offset: 16 };
+Segment disk: { size: @DISKSIZE@, source: "disk.atr", source_offset: @DISKOFF@ };
+Segment atxtab: { size: 20480, source: "atx.tab" };
+Segment tape: { size: @TAPESIZE@, source: "tape.cas" };
 Segment disk2: { size: @DISKSIZE2@, source: "disk2.atr", source_offset: 16 };
 
 int menu;
 int mounted;
-int drives;	// the menu's drive list: the number of drives, 0-2
-int dl0;	// its files (directory entries): D1:'s
-int dl1;	// D2:'s
+int drives;	// the menu's drive list (dl): the number of disks, 0-10
 int opened;	// the entry OPEN_ITEM chose
 int ndrives;	// the drives ATR mode serves, 1 or 2
 int first;	// the image D1: has when ATR mode starts
@@ -232,6 +333,9 @@ int nlong;	// GET_LONG_NAME commands ($D5E0)
 int nrem;	// REMOVE_DRIVE commands ($D5E2)
 int want;	// the BASIC switch: 1 = BASIC is wanted
 int prn;	// the printer switch: 1 = P: is the cartridge's
+int prnany;	// a record was printed since ATR mode started
+int prnlast;	// ... its time
+int prnbytes;	// bytes of text printed so far
 int cartoff;	// NO_CART answered 0: ACTIVATE switches the cartridge off
 int xboot;	// NO_CART (X=Boot) came: ATR mode with no drives
 int rem;	// Remember is on
@@ -254,7 +358,8 @@ int wv;
 int wk;		// the work area's offset in the window (from the table)
 int dev;	// the command's device: DDEVIC + DUNIT - 1
 int img;	// the image the command is for: 0 disk.atr, 1 disk2.atr
-int rot;	// drive rotation (the swap key): D1: has image rot
+int rot;	// D1: has image rot (the swap key and auto-flip change it; D2: keeps image first ^ 1)
+int mdisk;	// MULTI: the list's disk (0 = the first) that the command's drive has
 int lastsel;	// the last new D1: command came with SELECT held
 int gimg;	// img_byte's image, sector and byte
 int gs;
@@ -286,11 +391,32 @@ int moved;	// the data port was used since AW_GO or AW_REWIND
 int rpass;	// passes over the data since AW_GO, less one
 int retries;	// read again
 int resends;	// write data asked for again
+int hand;	// a menu command came: t_cmd is its time (the hand-over)
+int t_cmd;
+int rdopen;	// the text reader: a file is open
+int rdtop;	// ... the row of it on the page's first row
+int ahead;	// an ATX's drive: the track its head is on,
+int afdc;	// the FDC's status after the last read,
+int afail;	// the last command failed
+int aerr;	// the command failed and has data for the Atari all the same
+int arnd;	// (weak bytes)
+int atrk;	// the read's track and sector number,
+int anum;
+int at;		// its time so far (cycles),
+int aslot;	// and the slot of the header that comes next (99: none), await cycles on
+int await;
+int tpos;	// the tape: the file offset of its next chunk,
+int trecs;	// and the records served
 int sledon;	// the reset sled is served (after the reset button)
 Thread presser;	// the reset button's sequence (press)
 int phase;	// the reset button, for the harness ($D7FE): 0 not pressed, 1 down, 2 the sled is served, 3 the menu (no sled), 4 the menu after the sled
 int t_up;	// when the cartridge served again after it (phase 2 or 3)
 int hv;
+int b3v;	// bank 3 RAM: the verdict on the machine's RAM (bank3_verdict_t), from the menu's probe
+int b3w;	// ... the menu's switch (key K): bank 3 RAM at the next launch
+int b3next;	// ... this launch has it: the cart is the RAM at $8000-$BFFF
+int b3off;	// ... K has switched it off (the firmware's bank3_user_off; BANK3_AUTO: on by itself otherwise): through RESET in the menu, and with Remember on from the record (flags bit 4: B3OFF = @B3OFF@ at power-on); the button and the flash reset clear it
+int b3offer;	// ... the menu's first REMEMBER after the probe says so (bit 4): the start-up's bank 3 step (BANK3 with $D500 = 3)
 
 MemoryLayer cart: {
 	name: "A8PicoCart ROM",
@@ -311,6 +437,23 @@ MemoryLayer cartfloat: {
 		{ address: $A000, size: $2000, mode: "r", script: function { return $address >> 8; } },
 		{ address: $A000, size: $2000, mode: "w", script: function { } }
 	]
+};
+
+// Bank 3 RAM (the firmware's emulate_bank3, emulate_atr400_b3): the cart is
+// the RAM at $8000-$9FFF, and at $A000-$BFFF whenever its ROM isn't shown
+// there (the firmware holds RD4 and RD5 high meanwhile: an 800's OS can't
+// see those, and the machines here have no RAM there to switch off)
+MemoryLayer b3lo: {
+	name: "A8PicoCart bank 3 RAM, $8000",
+	address: $8000,
+	size: $2000,
+	segment: { source: b3ram, offset: 0, mode: "rw" }
+};
+MemoryLayer b3hi: {
+	name: "A8PicoCart bank 3 RAM, $A000",
+	address: $A000,
+	size: $2000,
+	segment: { source: b3ram, offset: $2000, mode: "rw" }
 };
 
 // the routines' table the model knows: 'T', version 2
@@ -423,7 +566,7 @@ function void auto_flip() {
 	int flip;
 	int gap;	// the first D1: command after a pause
 	cmd = win.read_byte($EE);
-	if (ndrives != 2 || cmd == $53 || cmd == $4E)
+	if (@MULTI@ || ndrives != 2 || cmd == $53 || cmd == $4E)
 		return;
 	s = win.read_byte($F6) + 256 * win.read_byte($F7);
 	gap = 0;
@@ -482,14 +625,36 @@ function void auto_flip() {
 	fl_reads = fl_reads + 1;
 }
 
+// a tape: the boot ROM's pieces for it over the window
+function void cas_patch() {
+	int p;
+	int o;
+	int n;
+	if (rom.read_byte($1C00) != $43 || rom.read_byte($1C01) != 1)
+		return;
+	p = $1C02;
+	while (rom.read_byte(p + 1) != 0) {
+		o = rom.read_byte(p);
+		n = rom.read_byte(p + 1);
+		win.copy(o, rom, p + 2, n);
+		p = p + 2 + n;
+	}
+}
+
 function void atr_mode() {
 	menu = 0;
+	if (@MULTI@) {
+		ndrives = @MULTIDRIVES@;
+		first = 0;
+	}
 	if (table_ok()) {
 		win.copy(0, rom, $1E00, 256);
 		wk = rom.read_byte($1D02);
 		win.write_byte(rom.read_byte($1D04), ndrives);	// pdrv: the number of drives
 		if (!prn)
 			win.write_byte(rom.read_byte($1D05), $FF);	// pprn: no device
+		if (@TAPE@ && @CASTRAP@)
+			cas_patch();
 	} else
 		win.fill(0, 0, 256);
 	show = 0;
@@ -497,9 +662,14 @@ function void atr_mode() {
 		show = 2;
 	if (want)
 		show = show + 4;
+	if (@TAPE@)
+		show = show + 8;
+	tpos = 0;
+	trecs = 0;
 	win.write_byte($FA, show);
 	cart.set_segment_and_offset(rom, 0);
 	cart.set_modes(1, 1);
+	prnany = 0;
 	idx = 0;
 	status = 0;
 	t_go = 0;
@@ -510,6 +680,11 @@ function void atr_mode() {
 	moved = 0;
 	rpass = 0;
 	rot = first;
+	ahead = 0;
+	afdc = 0;
+	afail = 0;
+	aerr = 0;
+	arnd = 12345;
 	lastsel = @SELSTART@;
 	flip_reset();
 	Debug.log_int("A8PC_ATRMODE ", ndrives);
@@ -576,6 +751,7 @@ function void print_record() {
 		if (c == $9B) {
 			Debug.log_int("A8PC_PRN ", 13);
 			Debug.log_int("A8PC_PRN ", 10);
+			prnbytes = prnbytes + 2;
 			return;
 		}
 		c = c & $7F;
@@ -584,6 +760,7 @@ function void print_record() {
 		else if (c < $20)
 			c = $2E;
 		Debug.log_int("A8PC_PRN ", c);
+		prnbytes = prnbytes + 1;
 		i = i + 1;
 	}
 }
@@ -593,6 +770,13 @@ function void printer_command() {
 	cmd = win.read_byte($EE);
 	busy = @BUSY@;
 	if (cmd == $57) {
+		// a file per print: the first record, or one after the pause
+		if (prnany)
+			Debug.log_int("A8PC_PRNGAP ", ($timestamp - prnlast) / @CYCLES_MS@);
+		if (!prnany || $timestamp - prnlast >= @PRNGAP@)
+			Debug.log_int("A8PC_PRNFILE ", prnbytes);
+		prnany = 1;
+		prnlast = $timestamp;
 		print_record();
 		status = 1;
 	} else if (cmd == $53) {
@@ -605,11 +789,124 @@ function void printer_command() {
 		status = $8B;
 }
 
+// ATX: the header with number anum on track atrk that comes under the head
+// next from time at
+function void atx_next() {
+	int i;
+	int e;
+	int here;
+	int p;
+	int w;
+	here = at - (at / @AREV@) * @AREV@;
+	if (here < 0)
+		here = here + @AREV@;
+	aslot = 99;
+	i = 0;
+	while (i < 32) {
+		e = atrk * 512 + i * 16;
+		if (atxtab.read_byte(e) == anum && (atxtab.read_byte(e + 1) & $10) == 0) {
+			p = atxtab.read_byte(e + 4) + 256 * atxtab.read_byte(e + 5) + 65536 * atxtab.read_byte(e + 6);
+			if (p >= here)
+				w = p - here;
+			else
+				w = p + @AREV@ - here;
+			if (aslot == 99 || w < await) {
+				aslot = i;
+				await = w;
+			}
+		}
+		i = i + 1;
+	}
+}
+
+// ATX: a read of sector sec, as the firmware's atx.c (read_sector)
+function void atx_read() {
+	int tries;
+	int e;
+	int i;
+	int o;
+	int w;
+	atrk = (sec - 1) / @ASPT@;
+	anum = sec - atrk * @ASPT@;
+	at = $timestamp + @ACMD@;
+	if (atrk > ahead)
+		at = at + (atrk - ahead) * @ASTEP@ + @ASETTLE@;
+	if (atrk < ahead)
+		at = at + (ahead - atrk) * @ASTEP@ + @ASETTLE@;
+	ahead = atrk;
+	afdc = $10;
+	tries = 0;
+	while (tries < 4) {
+		atx_next();
+		if (aslot == 99) {
+			afdc = $10;
+			at = at + 2 * @AREV@;
+		} else {
+			e = atrk * 512 + aslot * 16;
+			at = at + await + @ASEC@;
+			o = atxtab.read_byte(e + 8) + 256 * atxtab.read_byte(e + 9) + 65536 * atxtab.read_byte(e + 10);
+			buf.copy(0, disk, o, 128);
+			w = atxtab.read_byte(e + 2);
+			if (w) {
+				i = w - 1;
+				while (i < 128) {
+					arnd = arnd * 75 + 74 + ($timestamp & 7);
+					arnd = arnd - (arnd / 65537) * 65537;
+					buf.write_byte(i, arnd & $FF);
+					i = i + 1;
+				}
+			}
+			afdc = atxtab.read_byte(e + 1) & $3E;
+			if (afdc == 0)
+				tries = 4;
+		}
+		tries = tries + 1;
+	}
+	Debug.log_int("A8PC_ATXT ", $timestamp);
+	Debug.log_int("A8PC_ATXR ", sec * 65536 + aslot * 256 + afdc);
+	afail = 0;
+	status = 1;
+	if (afdc) {
+		afail = 1;
+		aerr = 1;
+		status = $90;
+	}
+	if (@ATXTIME@)
+		busy = at + @AXFER@ - $timestamp;
+}
+
+function void atx_command() {
+	int cmd;
+	cmd = win.read_byte($EE);
+	if (cmd == $52) {
+		if (sec < 1 || sec > @NSEC@) {
+			status = $8B;
+			return;
+		}
+		atx_read();
+	} else if (cmd == $50 || cmd == $57 || cmd == $21 || cmd == $22) {
+		if ((cmd == $50 || cmd == $57) && (sec < 1 || sec > @NSEC@)) {
+			status = $8B;
+			return;
+		}
+		afail = 1;
+		status = $90;
+	} else if (cmd == $53) {
+		buf.write_byte(0, $18 + 4 * afail + @STAT0@);
+		buf.write_byte(1, $FF - afdc);
+		buf.write_byte(2, $E0);
+		buf.write_byte(3, 0);
+		status = 1;
+	} else
+		status = $8B;
+}
+
 function void do_command() {
 	int cmd;
 	cmd = win.read_byte($EE);
 	sec = win.read_byte($F6) + 256 * win.read_byte($F7);
 	busy = @BUSY@;
+	aerr = 0;
 	if (dev == $40 && prn) {
 		printer_command();
 		return;
@@ -618,7 +915,21 @@ function void do_command() {
 		status = $8A;
 		return;
 	}
-	img = (dev - $31) ^ rot;	// (one drive: the image it started with)
+	mdisk = 0;
+	if (@MULTI@) {			// the list's disks are all disk.atr, but for their numbers
+		img = 0;
+		if (dev == $31)
+			mdisk = rot;
+		else
+			mdisk = dev - $31;
+	} else if (dev == $31)
+		img = rot;		// D1:'s disk is the one that changes (one drive: the image it started with)
+	else
+		img = first ^ 1;	// D2: keeps the list's second disk
+	if (@ATX@) {
+		atx_command();
+		return;
+	}
 	select_image();
 	if (cmd == $52) {
 		if (sec < 1 || sec > nsec) {
@@ -630,6 +941,8 @@ function void do_command() {
 			buf.copy(0, disk, off, size);
 		else
 			buf.copy(0, disk2, off, size);
+		if (@MULTI@ && sec == 16)
+			buf.write_byte(4, mdisk + 1);
 		status = 1;
 	} else if (cmd == $50 || cmd == $57) {
 		if (sec < 1 || sec > nsec) {
@@ -738,12 +1051,52 @@ function void put_routine() {
 function void run_command() {
 	do_command();
 	tpl = 0;
-	if (status == 1 && (dstats & $40)) {
+	if ((status == 1 || aerr) && (dstats & $40)) {
 		calc_sum();
 		tpl = 1;
 		if (@CORRUPT@ && dev == $31 && win.read_byte($EE) == $52 && sec == @CSEC@)
 			rdcor = 1;
 	}
+	put_routine();
+}
+
+// a tape: SIO's read of the next record (the firmware's cas_read_record)
+function void tape_read() {
+	int len;
+	int i;
+	int v;
+	int found;
+	status = $8A;
+	tpl = 0;
+	found = 0;
+	if ((dstats & $C0) == $40 && nbytes >= 1 && nbytes <= 512) {
+		while (found == 0 && tpos + 8 <= @TAPESIZE@) {
+			len = tape.read_byte(tpos + 4) + 256 * tape.read_byte(tpos + 5);
+			if (tape.read_byte(tpos) == $64 && tape.read_byte(tpos + 1) == $61 && tape.read_byte(tpos + 2) == $74
+				&& tape.read_byte(tpos + 3) == $61 && len > 0) {
+				found = 1;
+				trecs = trecs + 1;
+				Debug.log_int("A8PC_TAPE ", trecs);
+				if (len == nbytes + 1) {
+					buf.copy(0, tape, tpos + 8, len);
+					i = 0;
+					v = 0;
+					while (i < nbytes) {
+						v = v + buf.read_byte(i);
+						v = (v & $FF) + (v >> 8);
+						i = i + 1;
+					}
+					tpl = 1;
+					status = $8F;
+					if (v == buf.read_byte(nbytes))
+						status = 1;
+				}
+			}
+			tpos = tpos + 8 + len;
+		}
+	}
+	if (tpl)
+		calc_sum();
 	put_routine();
 }
 
@@ -765,11 +1118,21 @@ function void go() {
 		dstats = win.read_byte($EF);
 		nbytes = win.read_byte($F4) + 256 * win.read_byte($F5);
 		dbuf = win.read_byte($F0) + 256 * win.read_byte($F1);
+		if (@TAPE@ && win.read_byte($EC) == $60) {
+			tape_read();
+			return;
+		}
 		if (dev == $31) {	// the disk swap key: SELECT newly held
 			sel = 0;
 			if ((wv & 2) == 0)
 				sel = 1;
-			if (sel && !lastsel && ndrives == 2) {
+			if (sel && !lastsel && @MULTI@) {
+				rot = rot + 1;
+				if (rot >= @MULTI@)
+					rot = 0;
+				flip_reset();
+				Debug.log_int("A8PC_SWAP ", rot);
+			} else if (sel && !lastsel && ndrives == 2) {
 				rot = rot ^ 1;
 				flip_reset();
 				Debug.log_int("A8PC_SWAP ", rot);
@@ -828,12 +1191,35 @@ function void cart_mode() {
 	cart.set_modes(1, 1);
 }
 
+// a cartridge over 128K runs (BIG): big.rom's last 8K at $A000 at first;
+// any access to $D5xx, a read or a write, sets the bank from its address
+// (four banks here) or, with A7 set, takes the cartridge off: as an Atarimax
+// 1 MB (old) does, and the firmware's bc_run_s5
+function void big_mode() {
+	menu = 0;
+	cmode = 3;
+	cart.set_segment_and_offset(big, 3 * 8192);
+	cart.set_modes(1, 1);
+	Debug.log_int("A8PC_BIG ", 1);
+}
+
+function void big_access() {
+	if (ra & $80)
+		cart.set_modes(0, 0);
+	else {
+		cart.set_segment_and_offset(big, (ra & 3) * 8192);
+		cart.set_modes(1, 1);
+	}
+}
+
 // the XEX loader is fed: the cartridge off, the file's pages in $D5xx
 function void xex_mode() {
 	menu = 0;
 	cmode = 2;
 	xbank = 0;
 	cart.set_modes(0, 0);
+	if (b3next)
+		b3hi.set_modes(1, 1);
 	Debug.log_int("A8PC_XEX ", 1);
 }
 
@@ -846,8 +1232,6 @@ function void menu_state() {
 	resumeok = 0;
 	mounted = 0;
 	drives = 0;
-	dl0 = 0;
-	dl1 = 0;
 	opened = 0;
 	ndrives = @NDRIVES@;
 	first = 0;
@@ -855,6 +1239,11 @@ function void menu_state() {
 	nrem = 0;
 	xboot = 0;
 	cartoff = 0;
+	b3next = 0;
+	b3lo.set_modes(0, 0);
+	b3hi.set_modes(0, 0);
+	rdopen = 0;
+	hand = 0;
 	menu = 1;
 	d5.clear(0);
 	d5.write_byte(0, $11);
@@ -862,36 +1251,81 @@ function void menu_state() {
 	cart.set_modes(1, 1);
 }
 
+// the text reader's page, in the ROM as served
+function void reader_page() {
+	rom.copy($1400, txt, rdtop * 40, 23 * 40);
+	rom.copy($1400 + 23 * 40, txtstat, rdtop * 40, 40);
+}
+
+// a move: wv, the byte written to $D5E0
+function void reader_moved() {
+	Debug.log_int("A8PC_RDMOVE ", wv);
+	if (wv >= 128)
+		rdtop = rdtop + wv - 256;
+	else
+		rdtop = rdtop + wv;
+	if (rdtop > @TXTLINES@ - 23)
+		rdtop = @TXTLINES@ - 23;
+	if (rdtop < 0)
+		rdtop = 0;
+	reader_page();
+}
+
 function void menu_command() {
 	int c;
 	int n;
 	int v;
+	int p2a;
+	int p2b;
+	int p3;
+	int rs;
+	int opn;
+	int rdh;
+	int k;
 	c = d5.read_byte($DF);
 	n = d5.read_byte(0);			// the command's entry number
+	if (rdopen) {				// any command ends the text reader
+		rdopen = 0;
+		Debug.log_int("A8PC_RDCLOSE ", c);
+	}
 	if (@BANNERAT@ >= 0)
 		rom.fill(@BANNERAT@, 0, 22);
 	if (c == $01 || c == $05) {		// read directory, search: the images
 		d5.write_byte(1, 0);
-		d5.write_byte(2, @NDRIVES@);
-	} else if (c == $02) {			// directory entry: a file, and D1: or D2: if it's in the drive list
+		d5.write_byte(2, @NFILES@);	// (a tape is a file too: one entry with no drives)
+	} else if (c == $02) {			// directory entry: a file, and its tag if it's in the drive list
 		d5.write_byte(1, 0);
 		if (n == 0)
-			d5.copy(2, sname, 0, 32);
-		else
-			d5.copy(2, sname2, 0, 32);
-		if (drives >= 1 && dl0 == n)
-			d5.copy($22, d1txt, 0, 4);
-		else if (drives == 2 && dl1 == n)
-			d5.copy($22, d2txt, 0, 4);
-		else
-			d5.write_byte($22, 0);
-	} else if (c == $06) {			// the whole name, if it's longer than the list's 31 characters
+			d5.copy(2, sname, 0, 36);
+		else if (n == 1)
+			d5.copy(2, sname2, 0, 36);
+		else {				// "FILEnn.ATR"
+			d5.copy(2, fname, 0, 12);
+			v = n;
+			k = 0;
+			while (v >= 10) {
+				v = v - 10;
+				k = k + 1;
+			}
+			d5.write_byte(6, $30 + k);
+			d5.write_byte(7, $30 + v);
+		}
+		d5.write_byte($26, 0);
+		v = 0;
+		while (v < drives) {
+			if (dl.read_byte(v) == n)
+				d5.copy($26, tags, 4 * v, 4);
+			v = v + 1;
+		}
+	} else if (c == $06) {			// the whole name, if it's longer than the list's 34 characters
 		if (n == 0) {
 			d5.write_byte(1, longlen);
-			if (longlen > 31)
+			if (longlen > 34)
 				d5.copy(2, lname, 0, longlen + 1);
-		} else
+		} else if (n == 1)
 			d5.write_byte(1, 9);
+		else
+			d5.write_byte(1, 10);
 		if (nlong < 255)
 			nlong = nlong + 1;
 		d5.write_byte($E0, nlong);
@@ -905,14 +1339,19 @@ function void menu_command() {
 				drives = drives - 1;
 				d5.write_byte(1, 1);
 			}
-		} else if (n < @NDRIVES@ && drives == 0) {
-			dl0 = n;
-			drives = 1;
-			d5.write_byte(1, 1);
-		} else if (n < @NDRIVES@ && drives == 1 && dl0 != n) {
-			dl1 = n;
-			drives = 2;
-			d5.write_byte(1, 1);
+		} else if (n < @NFILES@ && drives < 10) {	// (not twice, and ten at most)
+			v = 0;
+			k = 0;
+			while (v < drives) {
+				if (dl.read_byte(v) == n)
+					k = 1;
+				v = v + 1;
+			}
+			if (!k) {
+				dl.write_byte(drives, n);
+				drives = drives + 1;
+				d5.write_byte(1, 1);
+			}
 		}
 		d5.write_byte(2, drives);
 		d5.write_byte($E1, drives);
@@ -931,6 +1370,9 @@ function void menu_command() {
 			resumeok = 0;
 		}
 		v = rem + 2 * want + 8 * prn;
+		if (n == 0 && b3offer)
+			v = v + 16;
+		b3offer = 0;
 		d5.write_byte(2, 0);
 		if (pend) {
 			v = v + 4;
@@ -962,6 +1404,7 @@ function void menu_command() {
 		resumeok = 0;
 		want = 0;
 		prn = 1;
+		b3off = 0;			// (bank 3 on by itself again: the default)
 	} else if (c == $FE) {			// X=Boot: ATR mode with no drives, if the boot ROM has the window code
 		cartoff = 0;			// ... and, on a 400/800, the printer or BASIC for the cartridge to serve
 		sel = 0;			// (nothing chosen before it counts, as in the firmware)
@@ -974,9 +1417,26 @@ function void menu_command() {
 			mounted = 0;
 			cartoff = 1;
 		}
+	} else if (c == $0D) {			// the text reader is left: nothing more to do
+		d5.write_byte(1, 0);
+	} else if (c == $00 && @TXT@ && n == 0) {	// open item: the text file
+		rdopen = 1;
+		rdtop = 0;
+		reader_page();
+		d5.write_byte(1, 7);
+		Debug.log_int("A8PC_RDOPEN ", 1);
 	} else if (c == $00) {			// open item: an ATR, or (XEX) the XEX file, loaded
 		opened = n;
-		if (@XEX@) {
+		if (@BIG@ && @RAS@) {		// a cartridge over 128K on a 400/800: refused
+			d5.write_byte(1, 4);
+			d5.copy(2, bigxl, 0, 32);
+		} else if (@BIG@ == 2) {	// ... its preflight failed
+			d5.write_byte(1, 4);
+			d5.copy(2, bigchk, 0, 32);
+		} else if (@BIG@) {		// ... checked: a cartridge, ACTIVATE starts it
+			sel = 3;
+			d5.write_byte(1, 1);
+		} else if (@XEX@) {
 			sel = 2;
 			d5.write_byte(1, 2);
 		} else
@@ -994,19 +1454,121 @@ function void menu_command() {
 		d5.write_byte(1, 0);
 		d5.copy($60, scanmap, 0, 40);
 		d5.write_byte($D0, $A5);
+	} else if (c == $31) {			// the RAM probe starts (bank3.h): on a 400/800; else only the line
+		b3v = 0;
+		b3w = 0;
+		if (@RAS@)
+			d5.write_byte(1, 1);
+		else {
+			b3v = 5;
+			d5.write_byte(1, 0);
+			d5.copy(2, ramtxt, 200, 40);
+		}
+	} else if (c == $32) {			// ... its report: the verdict as the firmware's bank3_decide, the
+		p2a = d5.read_byte($10);	// Pico's view of the bus taken as whole, with nothing seen on it
+		p2b = d5.read_byte($11);
+		p3 = d5.read_byte($12);
+		rs = d5.read_byte($13);
+		opn = d5.read_byte($16);		// bank 3's addresses that read as open bus (4: nothing there)
+		rdh = d5.read_byte($17);		// its compares passed with RD4 high (the model has no RD4: as with it low)
+		if (p3 == 16)
+			b3v = 2;
+		else if (p3 == 0 && p2a == 0 && p2b == 0 && rs <= $40)
+			b3v = 3;
+		else if (p3 == 0 && p2a == 16 && p2b == 16 && rs == $80 && opn != 4)
+			b3v = 6;	// a ROM there (a right slot cartridge)
+		else if (p3 == 0 && p2a == 16 && p2b == 16 && rs == $80 && rdh == 0)
+			b3v = 1;
+		else
+			b3v = 4;
+		Debug.log_int("A8PC_OPEN ", opn);
+		Debug.log_int("A8PC_RDHIGH ", rdh);
+		// the switch: never on here (the firmware's CART_CMD_BANK3 decides,
+		// after its self-test). The start-up's bank 3 step (BANK3_AUTO,
+		// bank3_offer): only "free", where it can come on
+		b3w = 0;
+		b3offer = 0;
+		if (@RAS@ && @B3AUTO@ && b3v == 1)
+			b3offer = 1;
+		Debug.log_int("A8PC_RAM ", p2a + p2b * 256 + p3 * 65536);
+		Debug.log_int("A8PC_RAMSIZ ", rs);
+		Debug.log_int("A8PC_VERDICT ", b3v);
+		d5.write_byte(1, b3v);
+		d5.copy(2, ramtxt, b3v * 40, 40);
+	} else if (c == $33) {			// key K: bank 3 RAM at the next launch, only with the verdict "free"
+		// (the firmware's bank3_cmd_switch: before it goes on the cart is the RAM
+		// at $8000-$9FFF for the menu's self-test, $D501 = 2; then n = 2 with
+		// the compares passed at $D510: on only with all 16). Else $D501 is the
+		// menu's mark (0 none: not "free"; $7F "K=48K" normal; $FF inverse) and
+		// after the self-test the RAM line's tail at $D502+33, " tN/16"
+		// (bank3_tail; the model has no sample point: never late)
+		v = $7F;
+		k = -1;
+		if (n == 2 && b3v == 1) {
+			k = d5.read_byte($10);
+			b3lo.set_modes(0, 0);
+			b3w = 0;
+			if (k == 16)
+				b3w = 1;
+			if (b3w)
+				b3off = 0;	// (a failed self-test leaves K's choice as it was)
+			Debug.log_int("A8PC_SELFTEST ", k);
+		} else if (n == 1 && b3v == 1 && b3w) {
+			b3w = 0;
+			b3off = 1;
+		} else if ((n == 1 || (n == 3 && !b3off && !b3w)) && b3v == 1) {	// (3: the start-up's, as K's)
+			b3ram.fill(0, 0, 16384);
+			b3lo.set_modes(1, 1 - @B3BAD@);	// (B3BAD: the RAM takes no writes, the self-test fails)
+			v = 2;
+		}
+		if (b3w)
+			v = $FF;
+		if (b3v != 1)
+			v = 0;
+		d5.write_byte(1, v);
+		d5.fill(2, 0, 40);
+		if (k >= 0) {
+			d5.write_byte(35, $20);
+			d5.write_byte(36, $74);
+			p3 = 37;
+			if (k >= 10) {
+				d5.write_byte(37, $30 + k / 10);
+				p3 = 38;
+			}
+			d5.write_byte(p3, $30 + k - (k / 10) * 10);
+			d5.write_byte(p3 + 1, $2F);
+			d5.write_byte(p3 + 2, $31);
+			d5.write_byte(p3 + 3, $36);
+		}
 	} else if (c == $FF) {
+		// bank 3 RAM for this launch (the firmware's bank3_prepare; not under
+		// a cartridge): cleared, and at $8000-$9FFF from now on
+		b3next = 0;
+		// (step 4: also under the model's cartridge, an 8K one: the RAM at $8000-$9FFF)
+		if (@RAS@ && b3v == 1 && b3w && ((sel == 1 && @B3CARTS@) || sel == 2 || mounted || cartoff)) {
+			b3next = 1;
+			b3ram.fill(0, 0, 16384);
+			b3lo.set_modes(1, 1);
+			Debug.log_int("A8PC_BANKRAM ", 1);
+		}
 		if (sel == 1) {
 			cart_mode();
 			Debug.log_int("A8PC_CART ", 1);
 		} else if (sel == 2)
 			xex_mode();
+		else if (sel == 3)
+			big_mode();
 		else if (mounted) {			// no drives (X=Boot); the drive list; or the opened file as D1:
 			if (xboot) {
 				ndrives = 0;
 				first = 0;
-			} else if (drives) {
+			} else if (drives) {		// (the two images: entries 0 and 1)
 				ndrives = drives;
-				first = dl0;
+				if (ndrives > 2)
+					ndrives = 2;
+				first = dl.read_byte(0);
+				if (first > 1)
+					first = 1;
 			} else {
 				ndrives = 1;
 				first = opened;
@@ -1016,6 +1578,8 @@ function void menu_command() {
 			menu = 0;
 			cmode = 1;
 			cart.set_modes(0, 0);
+			if (b3next)
+				b3hi.set_modes(1, 1);
 			Debug.log_int("A8PC_OFF ", 1);
 		}
 	} else
@@ -1031,9 +1595,12 @@ function int cctl_read() {
 	int at;
 	if (sledon)
 		return sled.read_byte(ra);
-	if (menu)
+	if (menu) {
+		if (hand && !@EARLY@ && $timestamp - t_cmd < @HANDOVER@)
+			return $D5;		// nothing serves the bus yet
 		return d5.read_byte(ra);
-	if (cmode == 1)
+	}
+	if (cmode == 1 || cmode == 3)
 		return $FF;
 	if (cmode == 2) {
 		at = 256 * xbank + ra;
@@ -1055,6 +1622,10 @@ function int cctl_read() {
 }
 
 function void cctl_read_done() {
+	if (cmode == 3 && !menu && !sledon) {
+		big_access();
+		return;
+	}
 	if (!menu && ra == $F8) {
 		idx = idx + 1;
 		moved = 1;
@@ -1071,13 +1642,27 @@ function void cctl_write() {
 		return;
 	}
 	if (menu) {
+		if (ra == $E0) {		// the text reader's moves
+			if (rdopen)
+				reader_moved();
+			else
+				Debug.log_int("A8PC_RDSTRAY ", wv);
+			return;
+		}
 		d5.write_byte(ra, wv);
-		if (ra == $DF)
+		if (ra == $DF) {
+			hand = 1;
+			t_cmd = $timestamp;
 			menu_command();
+		}
 		return;
 	}
 	if (cmode == 1)
 		return;
+	if (cmode == 3) {
+		big_access();
+		return;
+	}
 	if (cmode == 2) {
 		if (ra == 0)
 			xbank = (xbank & $100) + wv;
@@ -1102,9 +1687,13 @@ function void cctl_write() {
 				cart.set_segment_and_offset(basic, 0);
 			else
 				cart.set_segment_and_offset(rom, 0);
+			b3hi.set_modes(0, 0);
 			cart.set_modes(1, 1);
-		} else
+		} else {
 			cart.set_modes(0, 0);
+			if (b3next)
+				b3hi.set_modes(1, 1);	// the ROM hidden: the RAM's upper half
+		}
 	} else if (ra == $FB) {
 		if (moved) {		// the 6502 reads the data again
 			rpass = rpass + 1;
@@ -1192,6 +1781,7 @@ function void press() {
 	cctl.set_modes(0, 0);
 	Thread.sleep(@HOLD@);
 	pend = 0;		// (the menu starts something by itself only after a power-on)
+	b3off = 0;		// (the button: bank 3 on by itself again, the default)
 	rem = 0;		// the button forgets Remember, and the menu is as new:
 	want = 0;		// the BASIC switch off (no drives: menu_state); prn stays
 	if (@SLED@) {
@@ -1225,7 +1815,12 @@ MemoryLayer harness: {
 	address: $D700,
 	size: $100,
 	control: [
-		{ address: $D7FD, size: 2, mode: "r", script: function {
+		{ address: $D7FC, size: 3, mode: "r", script: function {
+			if ($address == $D7FC) {	// a menu command's hand-over is going on
+				if (menu && hand && $timestamp - t_cmd < @HANDOVER@)
+					return 1;
+				return 0;
+			}
 			if ($address == $D7FE)
 				return phase;
 			if (phase < 2)
@@ -1243,6 +1838,12 @@ MemoryLayer harness: {
 };
 
 function void power_on() {
+	b3v = 0;
+	b3w = 0;
+	b3off = 0;
+	if (@REM@)
+		b3off = @B3OFF@;
+	b3offer = 0;
 	want = @WANT@;
 	prn = @PRN@;
 	rem = @REM@;
@@ -1260,8 +1861,8 @@ function void power_on() {
 		menu_mode();
 		if (@PDRIVES@ == 2) {	// the remembered drive list: the second file is D1:
 			drives = 2;
-			dl0 = 1;
-			dl1 = 0;
+			dl.write_byte(0, 1);
+			dl.write_byte(1, 0);
 		}
 	} else {
 		menu_mode();

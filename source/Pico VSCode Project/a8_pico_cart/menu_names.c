@@ -23,19 +23,24 @@ static bool same_nocase(const char *a, const char *b)
 
 void menu_short_name(const char *name, char *out)
 {
+	menu_shorten(name, MENU_NAME_WIDTH, out);
+}
+
+void menu_shorten(const char *name, size_t width, char *out)
+{
 	size_t len = strlen(name);
-	if (len <= MENU_NAME_WIDTH) {
+	if (len <= width) {
 		memcpy(out, name, len + 1);
 		return;
 	}
 	const char *dot = strrchr(name, '.');
 	size_t ext = dot && dot != name ? len - (size_t)(dot - name) : 0;	// with the dot
 	size_t tail = ext >= 2 && ext <= EXT_MAX + 1 ? TAIL_STEM + ext : TAIL_PLAIN;
-	size_t head = MENU_NAME_WIDTH - 1 - tail;
+	size_t head = width - 1 - tail;
 	memcpy(out, name, head);
 	out[head] = '~';
 	memcpy(out + head + 1, name + len - tail, tail);
-	out[MENU_NAME_WIDTH] = 0;
+	out[width] = 0;
 }
 
 size_t menu_long_name(const char *name, char *out)
@@ -56,7 +61,8 @@ bool drive_list_is_image(const char *path)
 	char c = path[len - 5];
 	if (c == '/' || c == '\\')
 		return false;
-	return same_nocase(path + len - 3, "ATR") || same_nocase(path + len - 3, "XFD");
+	return same_nocase(path + len - 3, "ATR") || same_nocase(path + len - 3, "XFD")
+		|| same_nocase(path + len - 3, "ATX");	// (as atari_cart.c's is_disk_file; a tape, .CAS, is no drive)
 }
 
 int drive_list_find(const drive_list_t *list, const char *path)
@@ -89,8 +95,8 @@ void menu_margin(bool is_dir, int drive, char *out)
 	if (is_dir)
 		strcpy(out, "DIR");
 	else if (drive >= 1 && drive <= DRIVE_LIST_MAX) {
-		out[0] = 'D';
-		out[1] = (char)('0' + drive);
+		out[0] = drive <= DRIVE_LIST_DRIVES ? 'D' : ' ';
+		out[1] = (char)('0' + drive % 10);
 		out[2] = ':';
 		out[3] = 0;
 	}

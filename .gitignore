@@ -9,6 +9,12 @@
 /.claude/
 /tests/sim/flashfs.img
 /tests/sim/flashfs-r.img
+/tests/sim/flashfs-big.img
+/tests/sim/flashfs-16.img
+/tests/sim/flashfs-m.img
+/tests/sim/flashfs-t.img
+/tests/sim/reader-page.bin
+/tests/sim/flashfs-f.img
 
 # python (tests/altirra, tests/critical_path.py)
 __pycache__/
@@ -22,3 +28,8 @@ __pycache__/
 *.mp4
 *.A8V
 *-preview.*
+!firmware/SAMPLE.A8V
+!firmware/DEMO.A8V
+
+# a8video: the converter scripts' Python environment
+/tools/a8video/.venv/

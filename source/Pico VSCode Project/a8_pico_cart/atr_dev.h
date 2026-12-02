@@ -1,8 +1,16 @@
 /**
  * The 400/800 ATR mode's drive list and printer (docs/atr-400-800.md,
  * "Drives D1:-D4:, the printer, the disk swap key"): which mounted image is
- * in which drive, the SELECT key that moves the list on by one disk, and
+ * in which drive, the SELECT key that puts the list's next disk in D1:, and
  * the P: device's commands, with a record's text for the print file.
+ *
+ * The list has up to ATR_MAX_DISKS disks. The first four are drives D1:-D4:
+ * (never more: the 6502's trap answers D1:-Dn:, n <= 4). D2:-D4: keep the
+ * list's disks 2-4, always. D1: alone moves: it starts with disk 1 and gets
+ * every disk of the list in turn, in the list's order, disk 1 again after
+ * the last (the SELECT key and auto-flip). Disks 5-10 are only ever in D1:.
+ * With 2-4 disks D1: so gets the disks that D2:-D4: have, too: after one
+ * step with two disks, D1: and D2: both have disk 2.
  * Kept free of Pico SDK and FatFs headers so it can be unit tested on a PC
  * (tests/test_atr_dev.c).
  */
@@ -15,7 +23,8 @@
 #include <stdint.h>
 #include "atr_sio.h"
 
-#define ATR_MAX_DRIVES		4
+#define ATR_MAX_DRIVES		4	// D1:-D4:
+#define ATR_MAX_DISKS		10	// the list: disks that D1: can have
 #define SIO_DEVICE_PRINTER	0x40
 
 // AW_GO's byte for a new command: bit 7, and CONSOL (0 = held)
@@ -34,8 +43,9 @@ typedef struct {
 } atr_burst_t;
 
 typedef struct {
-	uint8_t image[ATR_MAX_DRIVES];	// the mounted image in each drive (D1: first)
-	uint8_t n;						// drives, 1-4
+	uint8_t image[ATR_MAX_DRIVES];	// the mounted image in each drive (D1: first): D1:'s moves, drive k + 1 keeps image k
+	uint8_t n;						// drives, 1-4: min(disks, 4)
+	uint8_t disks;					// mounted images, 1-10
 	bool select_held;				// at the last D1: command
 	// auto-flip (atr_drives_search):
 	bool timed;						// last_ms is a D1: command's time
@@ -43,12 +53,12 @@ typedef struct {
 	atr_burst_t burst, prev_burst;	// the burst going on, and the one before it
 	uint16_t search;				// D1:'s directory search so far: the last of its sectors read in order from 361 (0: none)
 	uint16_t search_end;			// ... and the sector that search ends at (the directory's end on D1:'s disk)
-	uint16_t dir_end[ATR_MAX_DRIVES];	// each image's atr_dos2_dir_end, once asked for
-	bool dir_known[ATR_MAX_DRIVES];
+	uint16_t dir_end[ATR_MAX_DISKS];	// each image's atr_dos2_dir_end, once asked for
+	bool dir_known[ATR_MAX_DISKS];
 } atr_drives_t;
 
-// n images, image i in drive i
-void atr_drives_init(atr_drives_t *d, unsigned n);
+// disks images (1 to ATR_MAX_DISKS): image i in drive i for the first four
+void atr_drives_init(atr_drives_t *d, unsigned disks);
 
 // The drive a command frame's device is for (0 = D1:), or -1 if it isn't
 // one of the list's drives.
@@ -56,8 +66,9 @@ int atr_drives_unit(const atr_drives_t *d, uint8_t device);
 
 // A new command for `device`, `go` the byte the trap wrote to AW_GO. The
 // disk swap key: a D1: command with SELECT held, after a D1: command
-// without it, moves every disk one drive down before the command is done:
-// D1: gets D2:'s, ... the last drive D1:'s. True if the list changed.
+// without it, puts the list's next disk in D1: before the command is done
+// (after the last disk the first again; the other drives keep theirs). True
+// if D1:'s disk changed.
 // (Commands for other devices change nothing, so SELECT held through a
 // program's D2: accesses still swaps once. And the key must be up at one
 // D1: command after the start before it swaps: held while the disk boots,
@@ -88,10 +99,10 @@ uint16_t atr_dos2_dir_end(const atr_disk_t *disk);
 // now_ms (milliseconds, from any start; it may wrap), after
 // atr_drives_command and before it is done; disks[i] is image i. Auto-flip:
 // when a program that didn't find what it wanted on D1:'s disk ("insert
-// disk 2") asks for the same again, the list moves on by one disk as with
+// disk 2") asks for the same again, D1: gets the list's next disk as with
 // the swap key, before the read is done; or when it reads, after a prompt,
-// a sector that D1:'s disk has nothing in and another disk has. True if the
-// list changed. Which of the rules say so depends on the disk in D1: at that
+// a sector that D1:'s disk has nothing in and another disk has. True if
+// D1:'s disk changed. Which of the rules say so depends on the disk in D1: at that
 // read: the first for a disk with a DOS 2 directory, the other two for any
 // other disk:
 //
@@ -119,8 +130,9 @@ uint16_t atr_dos2_dir_end(const atr_disk_t *disk);
 //   that D1:'s disk has, with every byte of it zero (128 bytes of sectors
 //   1-3, else the image's sector size), while the same sector of another
 //   disk of the list has a byte that isn't: a flip, on by as many disks as
-//   it takes for D1: to get the first disk, in the list's order from D2:,
-//   that has data there (n - 1 at most); none has: no flip. A sector that a
+//   it takes for D1: to get the first disk, in the list's order after
+//   D1:'s own (and round to the first), that has data there (disks - 1 at
+//   most); none has: no flip. A sector that a
 //   disk doesn't have, or that can't be read, is neither empty nor data. If
 //   the rule above flips at the same read, that is the flip: one disk on.
 //   Only a burst's first read looks at the disks' sectors: D1:'s, and if
@@ -132,7 +144,7 @@ uint16_t atr_dos2_dir_end(const atr_disk_t *disk);
 // devices. A flip, and a swap by the SELECT key, start from nothing: no
 // search and no bursts so far, but for a flip's own read (so the same
 // command never does both, and the next disk can flip in turn). With one
-// drive nothing flips.
+// disk nothing flips.
 // An image's directory end is worked out when first needed and kept until a
 // write to its sectors 360-368 or a format (in any drive).
 bool atr_drives_search(atr_drives_t *d, const uint8_t cfb[4], const atr_disk_t disks[], uint32_t now_ms);
@@ -154,9 +166,43 @@ size_t atr_prn_text(const uint8_t *rec, size_t n, char *out);
 // status.
 uint8_t atr_prn_command(const uint8_t cfb[4], uint8_t *buf, size_t n, char *text, size_t *text_len);
 
-// The print file, on the cart, and the line it's made with when the cart
-// starts on USB (so the user finds it; the text of prints is appended)
-#define ATR_PRN_FILE	"/PRINTER.TXT"
-extern const char atr_prn_file_note[];
+// ---- the print files ----
+//
+// Each print goes to its own file on the cart, ATR_PRN_DIR "/TEXTFILEnnnn.TXT",
+// four digits from 0001: TEXTFILE0001.TXT, TEXTFILE0002.TXT, ... A new file
+// starts at a record ('W') when nothing was printed yet since ATR mode
+// started, or when the last record came ATR_PRN_NEW_FILE_MS or more before.
+// Its number is the highest in the folder + 1; with 9999 there, the lowest
+// that is free.
+#define ATR_PRN_DIR				"/PRINTER"
+#define ATR_PRN_FILE_MAX		9999
+#define ATR_PRN_NEW_FILE_MS		10000
+#define ATR_PRN_PATH_SIZE		sizeof(ATR_PRN_DIR "/TEXTFILE0000.TXT")
+
+// The number of a print file's name (without its folder): "TEXTFILE", four
+// digits, ".TXT", in any case and nothing else: 0-9999. -1 for other names.
+int atr_prn_file_number(const char *name);
+
+// Print file n's path (ATR_PRN_PATH_SIZE bytes with the NUL)
+void atr_prn_file_path(unsigned n, char *out);
+
+// The folder's numbers: give it every file name in the folder, then ask for
+// the next file's number.
+typedef struct {
+	bool any;			// a print file was seen
+	uint16_t highest;	// ... the highest number
+	uint8_t used[(ATR_PRN_FILE_MAX + 8) / 8];	// bit n: file n is there
+} atr_prn_scan_t;
+
+void atr_prn_scan_init(atr_prn_scan_t *s);
+void atr_prn_scan_name(atr_prn_scan_t *s, const char *name);
+// 1 for an empty folder; the highest number + 1; with ATR_PRN_FILE_MAX
+// there, the lowest free number from 1; 0 if every number is taken.
+unsigned atr_prn_scan_next(const atr_prn_scan_t *s);
+
+// The time rule. printed: a record came before (since ATR mode started), at
+// last_ms; now_ms: this record's time (milliseconds from any start; it may
+// wrap). True if this record starts a new file.
+bool atr_prn_new_file(bool printed, uint32_t last_ms, uint32_t now_ms);
 
 #endif

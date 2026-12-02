@@ -1,8 +1,10 @@
 /**
- * The flash read measurement (flash_measure.c: USB serial 'M', big carts
- * phase 0), or the flash read test ('F', flash_test.c), run in rp2040js,
- * with the firmware on USB (no Atari clock) and a small model of the flash
- * interface in place of rp2040js's stub.
+ * The flash read test ('F', flash_test.c), run in rp2040js, with the
+ * firmware on USB (no Atari clock) and a small model of the flash interface
+ * in place of rp2040js's stub. (It also ran the flash read measurement,
+ * USB serial 'M', big carts phase 0, until the merge of bank3 and bigcart1
+ * removed it for RAM: cmd=F is the default now, and cmd=M is refused; the
+ * measurement's options below stay for its record.)
  *
  *   node usb_sim.mjs firmware.uf2 firmware.elf.map [options] [want=REGEX ...] [not=REGEX ...]
  *
@@ -17,7 +19,7 @@
  * (clocks per transfer times the divider, plus xfer= cycles), not the chip's.
  *
  * Options:
- *   cmd=M|F          the measurement (default) or the flash read test
+ *   cmd=F            the flash read test (the default; M, the measurement, is gone)
  *   bus=free|board|connected|powered|later   nothing on the bus pins (they
  *                    follow the Pico's pulls: the default), parts on the
  *                    Pico's board only (GPIO 24 pulled up, GPIO 25 held low
@@ -67,7 +69,8 @@ const DLY2 = opt('dly2', null)?.split('/').map((part, i) => {
 }) ?? null;
 const dly2Clean = (dly) => DLY2.filter((d) => mcu.clkSys / 1e6 >= d.from - 0.5).pop().dlys.includes(dly);
 const STUCK = opts.includes('stuck'), KEY = Number(opt('key', '0').split(':')[0]);
-const KEYCHAR = opt('key', '').endsWith(':cr') ? 13 : 0x78, CMD = opt('cmd', 'M');
+const KEYCHAR = opt('key', '').endsWith(':cr') ? 13 : 0x78, CMD = opt('cmd', 'F');
+if (CMD !== 'F') { console.log(`usb_sim.mjs: cmd=${CMD}: only F is in the firmware now`); process.exit(1); }
 const SKIP = opt('skip', '0') === 'direct' ? 0x8000 : Number(opt('skip', 0));
 const FREE = BUS === 'free' || BUS === 'board';	// the stress read may drive D0-D7
 let atariOn = false;	// bus=later: the Atari has been switched on
@@ -224,7 +227,7 @@ const lookAtPins = () => {
 // flash writes (the files the firmware makes on USB at its start): rp2040js
 // can't, so do them here
 const eraseAt = symbolAt('flash_range_erase'), programAt = symbolAt('flash_range_program');
-const measureAt = symbolAt(CMD === 'F' ? 'flash_read_test' : 'flash_measure'), lastAt = symbolAt('flash_measure_last');
+const measureAt = symbolAt('flash_read_test'), lastAt = 0;	// (flash_measure_last: gone with M)
 const availAt = symbolAt('tud_cdc_n_available'), readAt = symbolAt('tud_cdc_n_read');
 const PRINT_HOOK = 0x20041f00, LAST_DONE = 0x20041f10, MEASURE_DONE = 0x20041f20;	// (in the stack's page, never run)
 let report = '', stage = 0, looks = 0, after = 0, mainLR = 0, died = null, startClk = 0, lastText = null, keyPending = false;
@@ -302,6 +305,7 @@ for (; steps < LIMIT; steps++) {
 	if (measuring && wd.reason === 2 && died === null) {
 		died = wd.scratchData[0] >>> 0;
 		measuring = false; desynced = false; stage = 9;
+		if (!lastAt) break;	// (F: no '?' line to read after a reboot)
 		// ... as '?' reports it: flash_measure_last(buf, 300) (main.c's line) with flash readable again
 		ssi.ctrlr0 = normal.ctrlr0; ssi.ctrlr1 = normal.ctrlr1; ssi.baudr = normal.baudr; ssi.dly = normal.dly; ssi.spi = normal.spi; ssi.ssienr = 1;
 		mcu.core.registers[0] = 0x20030000; mcu.core.registers[1] = 300;
