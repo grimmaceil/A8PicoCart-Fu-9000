@@ -127,7 +127,7 @@ static bank3_verdict_t run(const machine_t *m, char *text)
 	bank3_view_from_log(log_, log_n, &high);
 	bank3_verdict_t verdict = bank3_decide(&r, &high, upper_view());
 	if (text)
-		bank3_text(text, &r, &high, upper_view(), verdict, false, false);
+		bank3_text(text, &r, &high, upper_view(), verdict, false);
 	return verdict;
 }
 
@@ -180,7 +180,7 @@ int main(void)
 		bank3_view_from_log(log_, log_n, &high);
 		r.pass3_rd4 = 1;
 		CHECK(bank3_decide(&r, &high, upper_view()) == BANK3_ODD);
-		bank3_text(text, &r, &high, upper_view(), BANK3_ODD, false, false);
+		bank3_text(text, &r, &high, upper_view(), BANK3_ODD, false);
 		CHECK(strcmp(text, "RAM 16+16+0 S80 odd d1 W16+16 r0") == 0);
 	}
 	// the cart doesn't get the 6502's writes with RD4 high (it must: W16)
@@ -203,7 +203,7 @@ int main(void)
 		CHECK(bank3_view_whole(&v));
 		bank3_view_from_log(log_, 0, &v);
 		CHECK(bank3_decide(&r, &v, upper_view()) == BANK3_ODD);
-		bank3_text(text, &r, &v, upper_view(), BANK3_ODD, false, false);
+		bank3_text(text, &r, &v, upper_view(), BANK3_ODD, false);
 		CHECK(strcmp(text, "RAM 16+16+0 S80 odd d0 W0+16! r0") == 0);
 		bank3_view_from_log(log_, log_n - 1, &v);
 		CHECK(bank3_decide(&r, &v, upper_view()) == BANK3_ODD);
@@ -236,41 +236,39 @@ int main(void)
 		bank3_report_t r = probe(&rom);
 		bank3_view_t high;
 		bank3_view_from_log(log_, log_n, &high);
-		bank3_text(text, &r, &high, upper_view(), BANK3_ROM, false, true);
+		bank3_text(text, &r, &high, upper_view(), BANK3_ROM, true);
 		CHECK(strcmp(text, "RAM 16+16+0 S80 right d0 W16+16 r1") == 0);
-		CHECK(strcmp(bank3_switch_text(BANK3_ROM, false), "48K: no, right slot cartridge") == 0);
 	}
 
 	// the switch (key K, and the menu's start-up): only "free" can be on,
-	// and the lines say so (from the merge with the scan drift's fix also
-	// after the bus timing scan has run again: no "rescanned" line)
+	// not at a sample point later than ATR mode's loop keeps up with
+	// (BANK3_DELAY_MAX: 57, from the bus simulation at the 800's pin S).
+	// Its answer: the menu's mark (never 2, the self-test's answer; off
+	// takes the inverse off) and on "free" the RAM line's tail, right after
+	// the "free" line's end, the two within the row's 40 characters
 	{
-		bank3_report_t r = probe(&m32);
-		bank3_view_t high;
-		bank3_view_from_log(log_, log_n, &high);
-		bank3_text(text, &r, &high, upper_view(), BANK3_FREE, true, false);
-		CHECK(strcmp(text, "RAM 16+16+0 S80 ON d0 W16+16 r0") == 0);
-		CHECK(strcmp(bank3_switch_text(BANK3_FREE, true), "48K: ON  cart RAM at $8000-$BFFF") == 0);
-		CHECK(strcmp(bank3_switch_text(BANK3_FREE, false), "48K: off") == 0);
-		// ... nor at a sample point later than ATR mode's loop keeps up with
-		// (BANK3_DELAY_MAX: 57, from the bus simulation at the 800's pin S)
 		CHECK(bank3_delay_ok(53) && bank3_delay_ok(57) && !bank3_delay_ok(58) && !bank3_delay_ok(1000));
-		bank3_late_text(text, 58);
-		CHECK(strcmp(text, "48K: no, bus sample point 58 > 57") == 0);
-		bank3_late_text(text, 0xFFFFFFFFu);
-		CHECK(strlen(text) <= 40 && strncmp(text, "48K: no", 7) == 0);
-		for (int verdict = BANK3_UNKNOWN; verdict <= BANK3_ROM; verdict++) {
-			CHECK(strlen(bank3_switch_text((bank3_verdict_t)verdict, false)) <= 40);
-			if (verdict != BANK3_FREE)
-				CHECK(strncmp(bank3_switch_text((bank3_verdict_t)verdict, false), "48K: no", 7) == 0);
-		}
+		CHECK(BANK3_MARK_ON == 0xFF && BANK3_MARK_OFF == 0x7F);
+		run(&m32, text);
+		CHECK(strlen(text) == BANK3_TAIL_COL);
+		char tail[8];
+		bank3_tail(tail, false, 16);
+		CHECK(strcmp(tail, " t16/16") == 0);
+		bank3_tail(tail, false, 9);
+		CHECK(strcmp(tail, " t9/16") == 0);
+		bank3_tail(tail, false, 0);
+		CHECK(strcmp(tail, " t0/16") == 0);
+		bank3_tail(tail, true, 58);
+		CHECK(strcmp(tail, " s58>57") == 0);
+		bank3_tail(tail, true, 0xFFFFFFFFu);
+		CHECK(strlen(tail) == 40 - BANK3_TAIL_COL);
 	}
 
 	// the line fits the menu's row whatever the numbers
 	{
 		bank3_report_t r = { 9, 9, 9, 0xFF, 4, 16 };
 		bank3_view_t v = { 0xFFFF, 64, 64, 64, 64, 64, 64 };
-		bank3_text(text, &r, &v, upper_view(), BANK3_NOT_800, false, true);
+		bank3_text(text, &r, &v, upper_view(), BANK3_NOT_800, true);
 		CHECK(strlen(text) <= 40);
 	}
 

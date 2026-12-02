@@ -250,7 +250,7 @@ int boot_rom_atr_mode;
 #define CART_CMD_BUS_SCAN			0x30	// 400/800: find the bus sample point with the menu's help (bus_scan)
 #define CART_CMD_RAM_PROBE			0x31	// 400/800: the menu's RAM probe starts (bank3.h): $D501 = 1; 0: not a 400/800
 #define CART_CMD_RAM_REPORT			0x32	// ... and its results are at $D510: $D501 = the verdict, the diagnostics' line at $D502
-#define CART_CMD_BANK3				0x33	// 400/800: bank 3 RAM at the next launch: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if on, its line at $D502
+#define CART_CMD_BANK3				0x33	// 400/800: bank 3 RAM at the next launch: $D500 = 1 switches it over, 0 leaves it; $D501 the menu's mark (bank3_tail)
 #define CART_CMD_RESET_FLASH		0xF0
 #define CART_CMD_NO_CART			0xFE
 #define CART_CMD_ACTIVATE_CART  	0xFF
@@ -599,7 +599,7 @@ static size_t read_long_name(const char *dirPath, const char *filename, char *ou
 #define REMEMBER_ANSWER_BASIC	2	// ... the BASIC switch is on
 #define REMEMBER_ANSWER_PENDING	4	// ... this is a power-on with something to start: its name is at $D502
 #define REMEMBER_ANSWER_PRINTER	8	// ... the printer switch is on
-#define REMEMBER_ANSWER_BANK3	16	// ... a 400/800 that isn't a 48K machine: the menu sends BANK3 with $D500 = 3 (bank3_offer)
+#define REMEMBER_ANSWER_BANK3	16	// ... a 32K 400/800 (the probe's "free"): the menu sends BANK3 with $D500 = 3 (bank3_offer)
 #define RESUME_NO_CART			5	// $D501 of CART_CMD_RESUME: X=Boot, the menu sends NO_CART
 
 static bool remember_on;
@@ -1388,9 +1388,9 @@ bank3_verdict_t bank3_verdict;	// (not static: the bus simulation finds it in th
 // 32K 400/800, unless K has switched it off (bank3_user_off): the RAM
 // probe's report offers it (bank3_offer), the menu's first REMEMBER says
 // so, and the menu sends BANK3 with $D500 = 3, which runs K's self-test.
-// Where it can't come on (a 16K machine, the probe odd, a right slot
-// cartridge, a late sample point) the same command gives the menu the line
-// that says why, for its row 6. 0: K alone switches it on
+// Where it can't come on (a late sample point, a failed self-test) the
+// mark is in normal video and the RAM line's tail says why. 0: K alone
+// switches it on
 #ifndef BANK3_AUTO
 #define BANK3_AUTO	1
 #endif
@@ -1404,11 +1404,11 @@ bank3_verdict_t bank3_verdict;	// (not static: the bus simulation finds it in th
 // whatever point this start's scan chose, if it is BANK3_DELAY_MAX or
 // earlier: checked at each command and at the launch)
 static bool bank3_wanted;
-// The start-up's bank 3 step (BANK3_AUTO): on a 400/800 that isn't a 48K
-// machine the menu's first REMEMBER after the RAM probe says so
+// The start-up's bank 3 step (BANK3_AUTO): on a 32K 400/800 (the verdict
+// "free") the menu's first REMEMBER after the RAM probe says so
 // (REMEMBER_ANSWER_BANK3), and the menu then sends CART_CMD_BANK3 with
-// $D500 = 3 before it starts anything: K's self-test and bank 3 on, or the
-// line that says why not ("48K: off" if K switched it off)
+// $D500 = 3 before it starts anything: K's self-test and bank 3 on, unless
+// K switched it off
 static bool bank3_offer;
 // ... and this launch has it (bank3_prepare): the loops are the *_b3 ones
 bool bank3_next;
@@ -1495,12 +1495,10 @@ static void __attribute__((noinline)) bank3_cmd_report(bool probed)
 		// to the probe its ROM is an empty bank. Never "free"
 		if (right_slot_seen && bank3_verdict == BANK3_FREE)
 			bank3_verdict = BANK3_ROM;
-		// the start-up's bank 3 step (BANK3_AUTO): on every 400/800 but a
-		// 48K one (a RAM card answers in bank 3: nothing to say). Never on
-		// here: CART_CMD_BANK3 decides, after its self-test
-		bank3_offer = BANK3_AUTO && !BANK3_DETECT_ONLY && ras_mode && bank3_verdict != BANK3_CARD
-			&& bank3_verdict != BANK3_NOT_800;
-		bank3_text(text, &report, &high, &upper, bank3_verdict, bank3_wanted, right_slot_seen);
+		// the start-up's bank 3 step (BANK3_AUTO): only where it can come on.
+		// Never on here: CART_CMD_BANK3 decides, after its self-test
+		bank3_offer = BANK3_AUTO && !BANK3_DETECT_ONLY && bank3_verdict == BANK3_FREE;
+		bank3_text(text, &report, &high, &upper, bank3_verdict, right_slot_seen);
 	}
 	cart_d5xx[0x01] = bank3_verdict;
 	memset(&cart_d5xx[0x02], 0, 40);
@@ -1525,28 +1523,26 @@ static void bank3_off_set(bool off)
 // the switch goes on the cart is the RAM at $8000-$9FFF for the menu to
 // test (bank3_selftest_loop: the first time the 6502 reads what the cart
 // drives there): $D501 = 2 and true ask for that; it is on only after all
-// 16 compares. $D501 = 1 if on, and the line for row 6 at $D502 (on, off,
-// or why not)
+// 16 compares. Else $D501 is the menu's mark and $D502 the RAM line's tail
+// (bank3_tail)
 static bool __attribute__((noinline)) bank3_cmd_switch(bool tested)
 {
-	char text[41];
-	bool test = false;
-	uint8_t what = cart_d5xx[0x00];
-	strcpy(text, BANK3_DETECT_ONLY ? "48K: not in this build (detection only)"
-		: bank3_switch_text(bank3_verdict, false));
+	uint8_t what = cart_d5xx[0x00], n = tested ? cart_d5xx[0x10] : 0, answer = BANK3_MARK_OFF;
+	char *tail = (char *)&cart_d5xx[0x02 + BANK3_TAIL_COL];
+	memset(&cart_d5xx[0x02], 0, 40);
+	if (BANK3_DETECT_ONLY || bank3_verdict != BANK3_FREE)
+		bank3_wanted = false, answer = 0;
 	// (the scan chose a sample point bank 3's loops can't keep up with:
 	// BANK3_DELAY_MAX; this start's scan, whichever it is)
-	bool late = !BANK3_DETECT_ONLY && bank3_verdict == BANK3_FREE && !bank3_delay_ok(ras_sample_delay);
-	if (late)
-		bank3_late_text(text, ras_sample_delay);
-	if (BANK3_DETECT_ONLY || bank3_verdict != BANK3_FREE || late)
+	else if (!bank3_delay_ok(ras_sample_delay)) {
 		bank3_wanted = false;
+		bank3_tail(tail, true, ras_sample_delay);
+	}
 	else if (what == 2) {
 		// (a failed self-test leaves K's choice as it was)
-		bank3_wanted = tested && cart_d5xx[0x10] == BANK3_PROBE_PASSES;
-		if (!bank3_wanted)
-			snprintf(text, sizeof text, "48K: no, self-test failed %u/16", tested ? cart_d5xx[0x10] : 0);
-		else
+		bank3_wanted = n == BANK3_PROBE_PASSES;
+		bank3_tail(tail, false, n);
+		if (bank3_wanted)
 			bank3_off_set(false);
 	}
 	else if (what == 1 && bank3_wanted) {
@@ -1557,14 +1553,10 @@ static bool __attribute__((noinline)) bank3_cmd_switch(bool tested)
 	// unless K has switched it off: first the self-test
 	else if (what == 1 || (what == 3 && !bank3_user_off && !bank3_wanted)) {
 		memset(bank3_mem, 0, BANK3_SIZE);
-		test = true;
+		answer = 2;
 	}
-	if (bank3_wanted)
-		strcpy(text, bank3_switch_text(bank3_verdict, true));
-	cart_d5xx[0x01] = test ? 2 : bank3_wanted;
-	memset(&cart_d5xx[0x02], 0, 40);
-	strcpy((char*)&cart_d5xx[0x02], text);
-	return test;
+	cart_d5xx[0x01] = bank3_wanted ? BANK3_MARK_ON : answer;
+	return answer == 2;
 }
 #define VID_STREAM_AT	((4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 3) & ~3u)
 
@@ -3446,8 +3438,8 @@ void __not_in_flash_func(atari_cart_main)()
 			// RAM does (0): both as before
 		}
 		// BANK 3 RAM AT THE NEXT LAUNCH (key K; bank3.h): $D500 = 1 switches it
-		// over, if the RAM probe's verdict lets it; 0 leaves it. $D501 = 1 if
-		// it's on, and a line for the menu's row 6 at $D502
+		// over, if the RAM probe's verdict lets it; 0 leaves it. $D501 the
+		// menu's mark, $D502 the RAM line's tail (bank3_tail)
 		else if (cmd == CART_CMD_BANK3)
 			test_next = bank3_cmd_switch(tested);
 		// REBOOT TO CART

@@ -123,7 +123,6 @@ WFC_RESENDS = $6F5			; re-sends since the menu started
 scan_map = $580				; the bus timing scan's map (do_bus_scan), 40 screen codes, for show_diag
 ram_map = $5C0				; the RAM probe's line (do_ram_probe), 40 screen codes, for show_diag
 diag_banner = $5A8			; the cartridge's banner as it was when the menu started, 22 screen codes
-bank3_line = $550			; bank 3 RAM's line (bank3_answer), 40 screen codes, for show_diag's row
 
 PMBuffer = $800
 Player0Data = $A00
@@ -159,8 +158,7 @@ option_was	= $9a	// CONSOL's OPTION bit a frame ago (check_option): 4 = up, 0 = 
 remember_on	= $9b	// Remember, as the cartridge keeps it: 1 = on (get_switches)
 printer_on	= $9c	// the cartridge's printer, as the cartridge keeps it (CART_CMD_PRINTER): 1 = on
 sw_ptr		= $9d	// word: row 23, the switch line (show_switches; not tmp_ptr, which the text routines use)
-bank3_on	= $a0	// bank 3 RAM is switched on (key K): "48K" in the logo's top line
-bank3_rem	= $a1	// at the menu's start: a 400/800 that isn't a 48K machine: bank 3's start-up step follows (bank3_remembered)
+bank3_rem	= $a1	// at the menu's start: a 32K 400/800 (the probe said "free"): bank 3's start-up step follows (bank3_remembered)
 diag_on		= $9f	// the timing and diagnostic lines (key ?, show_diag): 1 = shown, 0 = hidden
 
 ; XEX loader stuff from Jon Halliday/FJC
@@ -325,7 +323,6 @@ patch_boot
 	jsr init_joystick
 	jsr do_bus_scan
 	jsr do_ram_probe
-	mva #0 bank3_on		; (off whenever the menu starts; the logo is drawn without the mark)
 
 ; Remember, BASIC for disk images and the printer: the cartridge keeps them
 ; (through RESET, and with Remember on through power-off too). Row 23, the
@@ -336,9 +333,9 @@ patch_boot
 	lda #CART_CMD_REMEMBER
 	jsr wait_for_cart_p
 	jsr get_switches
-	lda $D501		; bit 4: a 400/800 that isn't a 48K machine: bank 3
-	and #$10		; RAM on by itself, after K's self-test, or why not on
-	sta bank3_rem		; row 5, before anything starts (bank3_remembered)
+	lda $D501		; bit 4: a 32K 400/800: bank 3 RAM on by itself, after
+	and #$10		; K's self-test, before anything starts (bank3_remembered)
+	sta bank3_rem
 
 ; check for trigger pressed on startup to reset flash on cartridge
 check_trig
@@ -631,28 +628,28 @@ printer_pressed
 	jsr scroll_restore
 	jmp main_loop
 
-; K (a developer key, not on the switch line): bank 3 RAM. On a 400/800
-; with 32K (the RAM probe: do_ram_probe) the cartridge can be the RAM at
-; $8000-$BFFF for what is started next, a disk image, an XEX or X=Boot, so
-; the machine has 48K. The cartridge switches it over if it may, and says
-; what it did, or why not, in a line for row 5, the diagnostics row ($D502;
-; '?' takes the row, and gives it back). On by itself at every start of the menu (bank3_remembered) unless
-; K has switched it off. Before it says ON the cartridge's RAM is tested
-; from here (below): the first time anything reads what it drives.
+; K (a developer key; "K=48K" in the logo's top line says it on a 32K
+; machine): bank 3 RAM. On a 400/800 with 32K (the RAM probe: do_ram_probe)
+; the cartridge can be the RAM at $8000-$BFFF for what is started next, a
+; disk image, an XEX or X=Boot, so the machine has 48K. The cartridge
+; switches it over if it may; the mark shows it (bank3_answer), the RAM line
+; ('?' twice) why not. On by itself at every start of the menu
+; (bank3_remembered) unless K has switched it off. Before it is on the
+; cartridge's RAM is tested from here (below): the first time anything
+; reads what it drives.
 bank3_pressed
 	ldx #1
 	lda #CART_CMD_BANK3
 	jsr wait_for_cart_p
 	jsr bank3_answer
+	jsr show_diag		; (the RAM line, while '?' shows it)
 	jsr scroll_restore
 	jmp main_loop
 
-; Bank 3 RAM at the menu's start (bank3_rem: REMEMBER's bit 4, on a 400/800
-; that isn't a 48K machine): switched on as K does, after the same
-; self-test, with its line on row 5 and the mark, unless K has switched it
-; off; or the line saying why not ("48K: off", "48K: no, ..."), so that it
-; is known that a program will get 32K. Nothing waits for it: a remembered
-; item starts with bank 3 as this decided
+; Bank 3 RAM at the menu's start (bank3_rem: REMEMBER's bit 4, on a 32K
+; 400/800): switched on as K does, after the same self-test, unless K has
+; switched it off. Nothing waits for it: a remembered item starts with bank
+; 3 as this decided
 .proc	bank3_remembered
 	lda bank3_rem
 	beq ok
@@ -670,11 +667,18 @@ ok	rts
 ; do_ram_probe.region), this time of the cartridge's own RAM, written and
 ; read back through the bus. The count goes back with the command again
 ; ($D500 = 2, $D510 = the compares passed): it stays on only with all 16.
-; Then the line on row 5 (kept in bank3_line) and the mark
+; Then $D501 is the mark's mask: "K=48K" in inverse, ANDed with it, in the
+; gap of the logo's top line (row 0, columns 16-22): 0 blank (not a 32K
+; 400/800 whose probe said "free"), $7F normal video (off), $FF inverse (on).
+; With a mark the RAM line's columns RAM_TAIL-39 come at $D502+RAM_TAIL: the
+; self-test's result or the sample point over 57 (ram_map, '?' twice).
+; Without one $D502 is 0, or after a watchdog reboot what went wrong
+BANK3_MARK_COL = 17
+RAM_TAIL = 33				; (a "free" RAM line is 33 characters: the firmware's BANK3_TAIL_COL)
 .proc	bank3_answer
 	lda $D501
 	cmp #2
-	bne @+
+	bne mark
 	sei
 	lda #0
 	sta NMIEN
@@ -688,50 +692,25 @@ ok	rts
 	ldx #2
 	lda #CART_CMD_BANK3
 	jsr wait_for_cart_p
-@	ldy #0			; the line, as screen codes, blanks after its end:
-line	lda $D502,y		; kept in bank3_line, as the directory's redraws
-	beq pad			; draw the row again (show_diag)
-	cmp #96
-	bcs @+
-	sec
-	sbc #32
-@	sta bank3_line,y
-	iny
-	cpy #40
-	bne line
-	beq show
-pad	lda #0
-@	sta bank3_line,y
-	iny
-	cpy #40
-	bne @-
-show	mva #0 text_out_x
-	mva #DIR_START_ROW-1 text_out_y
-	mva #40 text_out_len
-	mwa #bank3_line text_out_ptr
-	jsr output_text_internal
-	mva $D501 bank3_on
-	jmp show_bank3_mark
-	.endp
-
-; Bank 3's mark: "48K" in the gap of the logo's top line while bank 3 RAM is
-; switched on (bank3_on), blank otherwise. Three characters at row
-; BANK3_MARK_ROW, column BANK3_MARK_COL: the logo's art is untouched. (K's
-; message, and why it was refused, is on row 5; the RAM line behind '?'.)
-BANK3_MARK_ROW = 0
-BANK3_MARK_COL = 17
-.proc	show_bank3_mark
-	mva #BANK3_MARK_COL text_out_x
-	mva #BANK3_MARK_ROW text_out_y
-	mva #3 text_out_len
-	mwa #blank_text text_out_ptr
-	lda bank3_on
+	jmp bank3_answer	; (its answer: never 2 again)
+mark	ldy #BANK3_MARK_COL+4
+@	lda bank3_mark_text-BANK3_MARK_COL,y
+	and $D501
+	sta (sm_ptr),y
+	dey
+	cpy #BANK3_MARK_COL
+	bcs @-
+	ldx #RAM_TAIL
+	lda $D501
 	beq @+
-	mwa #bank3_mark_text text_out_ptr
-@	jmp output_text_internal
+	jmp do_ram_probe.ram_text
+@	lda $D502
+	beq @+
+	jmp display_error_msg_from_cart
+@	rts
 	.endp
 bank3_mark_text
-	.byte "48K"		; (double quotes: screen codes)
+	.byte "K"+$80,"="+$80,"4"+$80,"8"+$80,"K"+$80	; (screen codes, inverse: $7F takes it off)
 
 ; X=Boot: no cartridge image and no drives (the real ones are used), but the
 ; cartridge stays for the printer and BASIC, as for a disk image: it answers
@@ -1507,11 +1486,6 @@ NoKey
 	sta diag_banner,x	; with every command)
 	dex
 	bpl @-
-	lda #0			; bank 3 RAM has said nothing yet
-	ldx #39
-@	sta bank3_line,x
-	dex
-	bpl @-
 	mva #0 diag_on		; the menu starts quiet: row 4's left part is the name,
 	sta search_results_mode	; row 5 is blank (no search yet: page 0 may be a program's after RESET)
 	jsr show_diag
@@ -1695,9 +1669,7 @@ keep	sta scan_map,y
  credit, and the bus timing scan's map on row 5, the row between the title
  and the list (row 23 is the switch line). They are hidden
  until '?' is pressed, and '?' hides them again; hidden, row 4 has the
- fork's name and "M.Grimm 2026" (menu_text5) and row 5 is blank, or has
- bank 3 RAM's line (bank3_line: what the start-up's step or K said; blank
- on a 48K machine and an XL/XE), or for a
+ fork's name and "M.Grimm 2026" (menu_text5) and row 5 is blank, or for a
  search's list it says "[Search results]" in inverse (the list has no header
  line of its own: display_directory calls this for row 5). The menu
  starts with them hidden (display_boot_screen), after RESET too.
@@ -1720,11 +1692,8 @@ keep	sta scan_map,y
 	bne shown
 	mwa #menu_text5 text_out_ptr
 	jsr output_text_internal
-	mwa #bank3_line text_out_ptr	; (blank, unless bank 3 RAM has said something)
-	lda search_results_mode
-	beq @+
 	mwa #blank_text text_out_ptr
-@	jsr row5
+	jsr row5
 	lda search_results_mode
 	beq done
 	mva #12 text_out_x	; (16 characters, in the middle)
@@ -1759,7 +1728,8 @@ done	rts
  gets the compares passed per region (0-16) at $D510-$D512, the OS's
  RAMSIZ at $D513, the addresses per region that read as open bus (0-4) at
  $D514-$D516, and at $D517 bank 3's compares passed with RD4 held high; its line for the diagnostics ($D502, 40 characters) is
- kept in ram_map as screen codes ('?' twice shows it on row 5). On an XL/XE
+ kept in ram_map as screen codes ('?' twice shows it on row 5; bank3_answer
+ adds its tail on a 32K machine). On an XL/XE
  there is no probe, only the line. The patterns and their order are the
  firmware's too (bank3.h).
 */
@@ -1807,16 +1777,20 @@ done	rts
 	cli
 	lda #CART_CMD_RAM_REPORT
 	jsr wait_for_cart
-text	ldy #39
-@	lda $D502,y
-	beq keep		; (0: blank)
+text	ldx #0
+; the line at $D502, columns X-39, into ram_map as screen codes (0: blank;
+; bank3_answer: the tail from RAM_TAIL)
+ram_text
+@	lda $D502,x
+	beq keep
 	cmp #96			; ASCII to screen codes, as output_text
 	bcs keep
 	sec
 	sbc #32
-keep	sta ram_map,y
-	dey
-	bpl @-
+keep	sta ram_map,x
+	inx
+	cpx #40
+	bne @-
 	rts
 
 ; region X (kept): text_out_len = the compares passed at its four addresses,

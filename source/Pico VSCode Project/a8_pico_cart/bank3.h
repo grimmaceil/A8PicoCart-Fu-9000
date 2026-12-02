@@ -199,8 +199,8 @@ static inline const char *bank3_verdict_name(bank3_verdict_t verdict)
 // The diagnostics' RAM line, at most 40 characters and a 0:
 //   RAM 16+16+0 S80 free d0 W16+16 r0
 // the three banks as the 6502's probe found them (16, 8 = only the first
-// half, 0, ? = some compares passed), S = the OS's RAMSIZ, the verdict ("ON"
-// with the switch on), d = bank 3's compares passed with RD4 held high (0:
+// half, 0, ? = some compares passed), S = the OS's RAMSIZ, the verdict, d =
+// bank 3's compares passed with RD4 held high (0:
 // its RAM is switched off for RD4), W = the 6502's 16 pattern writes the
 // cart latched right in that pass, of the writes it saw (20). A "!" at the
 // end: it didn't see the pass's 60 cycles. r = RD4 as the Pico read it at
@@ -211,7 +211,7 @@ static inline const char *bank3_verdict_name(bank3_verdict_t verdict)
 // (RD5 high), 16 each; "!" after them: the cart didn't see the RD4 pass's 60
 // cycles and 20 writes, or the 20 writes at $A000
 static inline void bank3_text(char out[41], const bank3_report_t *r, const bank3_view_t *high, const bank3_view_t *upper,
-	bank3_verdict_t verdict, bool on, bool right)
+	bank3_verdict_t verdict, bool right)
 {
 	const char *b2 = r->pass2a == BANK3_PROBE_PASSES && r->pass2b == BANK3_PROBE_PASSES ? "16"
 		: r->pass2a == BANK3_PROBE_PASSES && r->pass2b == 0 ? "8"
@@ -219,37 +219,28 @@ static inline void bank3_text(char out[41], const bank3_report_t *r, const bank3
 	const char *b3 = r->pass3 == BANK3_PROBE_PASSES ? "16" : r->pass3 == 0 ? "0" : "?";
 	char line[96];
 	snprintf(line, sizeof line, "RAM 16+%s+%s S%02X %s d%u W%u+%u%s r%u", b2, b3, r->ramsiz,
-		on ? "ON" : bank3_verdict_name(verdict), r->pass3_rd4, high->w_ok, upper->w_ok,
+		bank3_verdict_name(verdict), r->pass3_rd4, high->w_ok, upper->w_ok,
 		high->events == BANK3_PROBE_EVENTS && high->writes == BANK3_PROBE_WRITES && upper->writes == BANK3_PROBE_WRITES ? "" : "!", right);
 	line[40] = 0;
 	strcpy(out, line);
 }
 
-// The sample point is late for bank 3 (delay > BANK3_DELAY_MAX): K's line
 static inline bool bank3_delay_ok(uint32_t delay) { return delay <= BANK3_DELAY_MAX; }
-static inline void bank3_late_text(char out[41], uint32_t delay)
-{
-	char line[64];
-	snprintf(line, sizeof line, "48K: no, bus sample point %lu > %u", (unsigned long)delay, BANK3_DELAY_MAX);
-	line[40] = 0;
-	strcpy(out, line);
-}
 
-// The menu's line for key K (CART_CMD_BANK3) and for its start-up's bank 3
-// step: the switch as it is now, or why it can't be on. (Until the scan
-// drift's fix, finding 11, also "48K: no, bus rescanned: power off/on"
-// after RESET in the menu)
-static inline const char *bank3_switch_text(bank3_verdict_t verdict, bool on)
+// K's answer (CART_CMD_BANK3) and the start-up's: $D501 is the mask of the
+// menu's mark, "K=48K" in inverse in the logo's top line ANDed with it: 0
+// none (any verdict but "free"), BANK3_MARK_OFF normal video, BANK3_MARK_ON
+// inverse. With "free" the RAM line's tail, its columns BANK3_TAIL_COL-39
+// (a "free" line is 33 characters: bank3_text), why bank 3 isn't on or how
+// it came on: the sample point over BANK3_DELAY_MAX (" s61>57"), or the
+// self-test's compares passed (" t16/16"; " t0/16": it never finished);
+// blank after K's off
+#define BANK3_MARK_OFF	0x7F
+#define BANK3_MARK_ON	0xFF
+#define BANK3_TAIL_COL	33
+static inline void bank3_tail(char out[8], bool late, unsigned long n)
 {
-	switch (verdict) {
-	case BANK3_ROM:			return "48K: no, right slot cartridge";
-	case BANK3_FREE:		return on ? "48K: ON  cart RAM at $8000-$BFFF" : "48K: off";
-	case BANK3_CARD:		return "48K: no, RAM card at $8000";
-	case BANK3_NO_BANK2:	return "48K: no, 16K machine";
-	case BANK3_ODD:			return "48K: no, RAM probe odd (see ? ?)";
-	case BANK3_NOT_800:		return "48K: no, XL/XE";
-	default:				return "48K: no, RAM not probed";
-	}
+	snprintf(out, 8, late ? " s%lu>%u" : " t%lu/%u", n, late ? BANK3_DELAY_MAX : BANK3_PROBE_PASSES);
 }
 
 #endif
