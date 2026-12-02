@@ -233,9 +233,9 @@ static inline size_t bigcart_stats_text(const bigcart_stats_t *st, char *out, si
 #include "biglog.h"	// the 400/800 engines' log
 
 // ---- the Pico side (bigcart.c) ----
-#define BIGCART_FLASH_DIV	2	// the flash clock divider while a big cart runs: clk_sys 250 MHz / 2 = 125 MHz
+#define BIGCART_FLASH_DIV	2	// the flash clock divider while a big cart runs: clk_sys 266.4 MHz / 2 = 133.2 MHz
 #define BIGCART_PREFLIGHT_PASSES	4	// times the whole image is read at that setup before a launch (~0.25 s each for 1 MB; the command's watchdog is 4 s)
-#define BIGCART_RAS_END		8	// 400/800: a $D5xx access is looked for until this many cycles before the bus cycle's end
+#define BIGCART_RAS_END		9	// (8 at 250 MHz) 400/800: a $D5xx access is looked for until this many cycles before the bus cycle's end
 #define BIGCART_RX_DELAY	2	// ... and the SSI's RX sample delay then (boot2's is 1; phase 0: 1 and 2 clean, 2 by fm_pick_delay's rule)
 
 #ifdef FF_DEFINED	// (ff.h)

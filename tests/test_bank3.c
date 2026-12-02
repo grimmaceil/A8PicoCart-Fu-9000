@@ -242,12 +242,12 @@ int main(void)
 
 	// the switch (key K, and the menu's start-up): only "free" can be on,
 	// not at a sample point later than ATR mode's loop keeps up with
-	// (BANK3_DELAY_MAX: 57, from the bus simulation at the 800's pin S).
+	// (BANK3_DELAY_MAX: 64, from the bus simulation at the 800's pin S).
 	// Its answer: the menu's mark (never 2, the self-test's answer; off
 	// takes the inverse off) and on "free" the RAM line's tail, right after
 	// the "free" line's end, the two within the row's 40 characters
 	{
-		CHECK(bank3_delay_ok(53) && bank3_delay_ok(57) && !bank3_delay_ok(58) && !bank3_delay_ok(1000));
+		CHECK(bank3_delay_ok(56) && bank3_delay_ok(64) && !bank3_delay_ok(65) && !bank3_delay_ok(1000));
 		CHECK(BANK3_MARK_ON == 0xFF && BANK3_MARK_OFF == 0x7F);
 		run(&m32, text);
 		CHECK(strlen(text) == BANK3_TAIL_COL);
@@ -258,8 +258,8 @@ int main(void)
 		CHECK(strcmp(tail, " t9/16") == 0);
 		bank3_tail(tail, false, 0);
 		CHECK(strcmp(tail, " t0/16") == 0);
-		bank3_tail(tail, true, 58);
-		CHECK(strcmp(tail, " s58>57") == 0);
+		bank3_tail(tail, true, 65);
+		CHECK(strcmp(tail, " s65>64") == 0);
 		bank3_tail(tail, true, 0xFFFFFFFFu);
 		CHECK(strlen(tail) == 40 - BANK3_TAIL_COL);
 	}

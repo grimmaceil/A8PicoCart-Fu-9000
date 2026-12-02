@@ -24,6 +24,15 @@ bool atari_cart_button_reset(void);	// the last reset was the cart's reset butto
 void atari_cart_button_forget(void);	// after the button, before anything else: Remember is forgotten (see atari_cart.c)
 void atari_cart_usb_mode(void);		// not on an Atari after all: RD4/RD5 let go
 void cart_files_init(void);		// on USB: /BASIC-ROM, its README and /PRINTER, if missing
+// The cart's one system clock: 12 MHz * 111 = 1332 MHz (VCO) / 5 / 1 = 266.4 MHz,
+// the core at 1.15 V. The nearest the crystal gives to 149 times the Atari's
+// 1.7897725 MHz (266.676 MHz): a bus cycle is 148.85 core cycles of 3.754 ns.
+// clk_usb stays 48 MHz; the flash at clk_sys/4 = 66.6 MHz (big carts: /2 =
+// 133.2 MHz). Every cycle-counted time in the firmware is in these cycles
+#define CART_CLK_VCO_MHZ	1332
+#define CART_CLK_DIV1		5
+#define CART_CLK_DIV2		1
+void atari_cart_clock(void);	// ... set (atari_cart_main; USB 'F' for its test)
 void atari_cart_main();
 
 #endif

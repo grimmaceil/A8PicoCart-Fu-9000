@@ -6,7 +6,7 @@
  * What the engine notes of every read, after its byte is out, in RAM that
  * start-up leaves alone: after the cart's button the menu's start writes it
  * to /LOGS/BIGnnnn.TXT (biglog_text) and fills the menu's counters from it
- * (biglog_counters). All times are core cycles of 4 ns.
+ * (biglog_counters). All times are core cycles of 3.75 ns (266.4 MHz).
  *
  * The time: SysTick is cleared where the engine sees pin S fall and then
  * counts down from its reload value, whose low byte is rvr8; the engine
@@ -168,9 +168,9 @@ static inline size_t biglog_text(const biglog_t *log, const char *build, char *o
 	*p++ = '-'; p = biglog_u(p, log->s_max, 0);
 	p = biglog_s(p, "), cycle "); p = biglog_u(p, log->period, 0);
 	p = biglog_s(p, ", sample point "); p = biglog_u(p, log->delay, 0);
-	p = biglog_s(p, " (core cycles of 4 ns, as all times here)\r\nflash: one byte's load "); p = biglog_u(p, log->xip_min, 0);
+	p = biglog_s(p, " (core cycles of 3.75 ns, as all times here)\r\nflash: one byte's load "); p = biglog_u(p, log->xip_min, 0);
 	*p++ = '-'; p = biglog_u(p, log->xip_max, 0);
-	p = biglog_s(p, " cycles (uncached XIP, flash clock 125 MHz). A byte is out 20\r\n"
+	p = biglog_s(p, " cycles (uncached XIP, flash clock 133 MHz). A byte is out 20\r\n"
 		"cycles after its address sample from RAM, 18 + the load from flash (idle: 2 more).\r\n");
 	bigcart_stats_text(&st, line, sizeof line);
 	p = biglog_s(p, "counters: "); p = biglog_s(p, line);

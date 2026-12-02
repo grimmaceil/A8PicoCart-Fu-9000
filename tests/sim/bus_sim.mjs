@@ -1206,7 +1206,7 @@ if (rOpt && !engine) {
    On a 400/800 bus (ras) the same run, on the 400/800 engines (bc800.S:
    bc_run_s5_ras, bc_run_16k_ras); delay=N: the sample point a real
    machine's bus timing scan chose, set before ACTIVATE (the user's 800:
-   td=148 delay=53). What differs there: the engines answer S4/S5 low as a
+   td=148 delay=56). What differs there: the engines answer S4/S5 low as a
    ROM does, a write too; a byte whose address left the cart during its
    load is on the bus for 8 cycles before it is let go (checked after the
    fall only), and counted; the address that changes in a read changes
@@ -2045,9 +2045,9 @@ if (probeOpt) {
 		// 16 compares: the switch must stay off, the RAM line's tail " t9/16"
 		const selffail = opts.includes('selffail'), selfgone = opts.includes('selfgone');
 		// late=N: the sample point the scan chose is N, set just before the
-		// switch. Over BANK3_DELAY_MAX (57), later than bank 3's loops keep up
-		// with, it must stay off with the tail " sN>57", and nothing is driven
-		const late = optNum('late', 0), refused = late > 57;
+		// switch. Over BANK3_DELAY_MAX (64), later than bank 3's loops keep up
+		// with, it must stay off with the tail " sN>64", and nothing is driven
+		const late = optNum('late', 0), refused = late > 64;
 		// b3rem=on|off|old|k (with reset=por): Remember's record has the XEX
 		// to start (pending): the menu's REMEMBER answers on, pending and the
 		// start-up step, the step follows, then RESUME. on: the default in
@@ -2073,7 +2073,7 @@ if (probeOpt) {
 			rd(0x01, !free ? 0 : isOn ? (oldMark ? 1 : 0xff) : (oldMark ? 0 : 0x7f), `BANK3: ${what}`);
 			for (let i = 0; i < 40; i++) rd(2 + i, i >= 33 && i - 33 < tl.length ? tl.charCodeAt(i - 33) : 0, `BANK3: the RAM line's tail[${i - 33}]`);
 		};
-		const lateTail = free && refused ? ` s${late}>57` : '';
+		const lateTail = free && refused ? ` s${late}>64` : '';
 		// b3want=on: a control: the script takes K's off (in the record, or K's
 		// before RESET in the menu) as not there, expecting the self-test: it must fail
 		const b3want = (opts.find((x) => x.startsWith('b3want=')) || '').slice(7);
@@ -2473,7 +2473,7 @@ while (sim.clock.nanos < maxNanos) {
 			// delay=N: the sample point (core cycles after pin S falls) a real
 			// machine's bus timing scan chose, as set_ras_delay sets it, in place
 			// of the one the firmware's measurement gives here: the user's 800
-			// is td=148 delay=53 (docs/400-800-PORT.md, findings 8 and 10)
+			// is td=148 delay=56 (docs/400-800-PORT.md, findings 8 and 10)
 			if (opts.find((x) => x.startsWith('delay='))) {
 				const dl = optNum('delay', 0), per = readRam32(symbolAt('measured_s_period'));
 				mcu.sramView.setUint32(symbolAt('ras_sample_delay') - 0x20000000, dl, true);

@@ -5,7 +5,7 @@
  * bigcart_load (flash code, the normal SSI setup): the table with one entry
  * per 512-byte sector of the file, the hot sectors copied to cart_ram, and
  * the preflight: every byte of the image read from RAM code with the flash
- * at clk_sys/2 (125 MHz, ABOVE the Boya chip's rated 108/120 MHz: the
+ * at clk_sys/2 (133.2 MHz, ABOVE the Boya chip's rated 108/120 MHz: the
  * user's choice, only while a big cart runs or is checked), as the engine
  * will read it, and its sums compared with the file's as FatFs reads it at
  * the normal setup. bigcart_run (at ACTIVATE_CART) sets the flash to that

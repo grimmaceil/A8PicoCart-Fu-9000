@@ -298,7 +298,7 @@ if [ -f flashfs-big.img ]; then
 	# longer has the cart's table): nothing may start
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 bcreuse maxms=1500
 	# a 400/800 (bc800.S: bc_run_s5_ras, bc_run_16k_ras): the user's 800 (pin
-	# S low 148 ns, the scan's sample point 53), selects that follow the
+	# S low 148 ns, the scan's sample point 56: 53 at 250 MHz), selects that follow the
 	# address, the address valid at 100 and 140 ns; by address 8K and 16K, by
 	# data. Every run checks that the engine runs alone: its PC in its own
 	# code, interrupts off, no access but GPIO, SysTick, RAM, the flash
@@ -308,7 +308,7 @@ if [ -f flashfs-big.img ]; then
 	# must account for every read that came late (bcacct). With a cartridge
 	# in the right slot: refused on the 800, the SSI untouched; an XL/XE runs
 	# it whatever RD4 read
-	B8="td=148 delay=53 settle=20 s5clean reset=por"
+	B8="td=148 delay=56 settle=20 s5clean reset=por"
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 $B8 tads=100 maxms=3000
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 $B8 tads=140 maxms=3000
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=100 maxms=2000
@@ -346,15 +346,15 @@ for e in emulate_bank3:0 emulate_bank3:1 emulate_atr400_b3; do
 	run "$NEW" ras expect-pass "$NEWMAP" engine=$e tads=200
 done
 # ... at the user's 800's timing (pin S low ~148ns, the first scan's sample
-# point 53, and 4 either side): the ATR loop's reads, the trap's ones after
+# point 56, and up to BANK3_DELAY_MAX): the ATR loop's reads, the trap's ones after
 # its own writes too (AW_GO's: once per SIO command), in time (54a2e4f's
 # weren't: Alice in Wonderland crashed on load with bank 3 on)
-for d in 49 53 57; do
+for d in 56 60 64; do
 	run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_atr400_b3 td=148 delay=$d
 done
-run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_bank3:0 td=148 delay=53
-run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_bank3:1 td=148 delay=53
-run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_atr400 td=148 delay=53
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_bank3:0 td=148 delay=56
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_bank3:1 td=148 delay=56
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_atr400 td=148 delay=56
 # step 4, under a cartridge: an 8K one (ROM at $A000, RAM at $8000), and
 # Williams (the bank register; the cartridge switched off: the RAM there)
 for e in emulate_bank3:2 emulate_bank3:3; do
@@ -407,17 +407,17 @@ if [ -f flashfs.img ]; then
 	# as after the first scan, and the RAM is served (until the merge with the
 	# scan drift's fix K was refused there: "bus rescanned")
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 rescan b3launch=on maxms=1400
-	# the scan chose a sample point later than BANK3_DELAY_MAX (57): K refuses,
-	# the mark normal, the point in the RAM line's tail (" s58>57"), and
-	# nothing is driven; 57 itself is served
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on late=58 maxms=900
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on late=57 maxms=900
+	# the scan chose a sample point later than BANK3_DELAY_MAX (64): K refuses,
+	# the mark normal, the point in the RAM line's tail (" s65>64"), and
+	# nothing is driven; 64 itself is served
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on late=65 maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=on late=64 maxms=900
 	# Bank 3 on by itself (BANK3_AUTO, from the merge): the menu's start-up
 	# step. Its first REMEMBER answers bit 4 on a 32K machine (the verdict
 	# "free"), and the menu sends BANK3 with $D500 = 3: K's self-test, bank 3
 	# on ("K=48K" inverse), the XEX gets the RAM; after a second bus timing
 	# scan too; where it can't come on, the mark normal, the RAM line's tail
-	# says why and nothing is served: a sample point over 57 (57 itself is
+	# says why and nothing is served: a sample point over 64 (64 itself is
 	# served), a failed self-test. 16K, 24K (odd), a right slot cartridge on
 	# RD4 and a 48K machine get no step and no mark
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start reset=por maxms=900
@@ -428,8 +428,8 @@ if [ -f flashfs.img ]; then
 		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=$m b3launch=start maxms=900
 	done
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=rom rightslot b3launch=start maxms=900
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start late=58 maxms=900
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start late=57 maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start late=65 maxms=900
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start late=64 maxms=900
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start selffail maxms=900
 	# K switches it off after the start-up step; then RESET in the menu (the
 	# probe and the step again): the off lasts (the mark normal, no
