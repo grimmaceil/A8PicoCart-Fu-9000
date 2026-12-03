@@ -147,6 +147,7 @@ static void cdc_puts(const char *s)
 // USB serial commands:
 //   ?  boot diagnostics, flash chip and RX sample delay
 //   F  flash read test at the cart's 250MHz clock (flash_test.c, ~10s)
+//   T  flash byte test: one byte's time, today's read and 8-bit frames (flash_test.c, ~10s)
 //   B  reboot into the RP2040's USB bootloader (RPI-RP2), as if BOOTSEL
 //      were held, to flash a new UF2 without opening the case
 void cdc_task(void)
@@ -182,6 +183,11 @@ void cdc_task(void)
       if (memchr(buf, 'F', count))
       {
         flash_read_test(cdc_puts);
+        return;
+      }
+      if (memchr(buf, 'T', count))
+      {
+        flash_byte_test(cdc_puts);
         return;
       }
       if (memchr(buf, 'B', count))

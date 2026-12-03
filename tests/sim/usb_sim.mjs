@@ -20,6 +20,10 @@
  *
  * Options:
  *   cmd=F            the flash read test (the default; M, the measurement, is gone)
+ *   cmd=T            the flash byte test (flash_byte_test): its logic only. The model
+ *                    answers a memory-mapped read in 8-bit frames with the right byte
+ *                    after 14 flash clocks: what the chip does there is what T is to
+ *                    measure, not what this shows
  *   bus=free|board|connected|powered|later   nothing on the bus pins (they
  *                    follow the Pico's pulls: the default), parts on the
  *                    Pico's board only (GPIO 24 pulled up, GPIO 25 held low
@@ -70,7 +74,7 @@ const DLY2 = opt('dly2', null)?.split('/').map((part, i) => {
 const dly2Clean = (dly) => DLY2.filter((d) => mcu.clkSys / 1e6 >= d.from - 0.5).pop().dlys.includes(dly);
 const STUCK = opts.includes('stuck'), KEY = Number(opt('key', '0').split(':')[0]);
 const KEYCHAR = opt('key', '').endsWith(':cr') ? 13 : 0x78, CMD = opt('cmd', 'F');
-if (CMD !== 'F') { console.log(`usb_sim.mjs: cmd=${CMD}: only F is in the firmware now`); process.exit(1); }
+if (CMD !== 'F' && CMD !== 'T') { console.log(`usb_sim.mjs: cmd=${CMD}: only F and T are in the firmware now`); process.exit(1); }
 const SKIP = opt('skip', '0') === 'direct' ? 0x8000 : Number(opt('skip', 0));
 const FREE = BUS === 'free' || BUS === 'board';	// the stress read may drive D0-D7
 let atariOn = false;	// bus=later: the Atari has been switched on
@@ -187,9 +191,9 @@ const isNormal = () => !normal || (ssi.ssienr === 1 && ssi.ctrlr0 === normal.ctr
 const read32 = mcu.readUint32.bind(mcu), read8 = mcu.readUint8.bind(mcu);
 const xip = (address, bytes) => {
 	if (!measuring) return null;
-	if (ssi.ssienr !== 1 || frameBits() !== 32) fail(`a memory-mapped flash read at ${hex(address)} with the SSI ${ssi.ssienr ? 'in ' + frameBits() + '-bit frames' : 'off'} (PC ${hex(mcu.core.PC)})`);
+	if (ssi.ssienr !== 1 || (frameBits() !== 32 && !(CMD === 'T' && frameBits() === 8))) fail(`a memory-mapped flash read at ${hex(address)} with the SSI ${ssi.ssienr ? 'in ' + frameBits() + '-bit frames' : 'off'} (PC ${hex(mcu.core.PC)})`);
 	touch();
-	extra += 20 * ssi.baudr + XFER;
+	extra += (12 + frameBits() / 4) * ssi.baudr + XFER;
 	let v = bytes === 4 ? mcu.flashView.getUint32(address & 0xffffff, true) : mcu.flash[address & 0xffffff];
 	if (desynced) v = bytes === 4 ? 0x5a5a5a5a : 0x5a;
 	return (v ^ wrongBit()) >>> 0;
@@ -227,7 +231,7 @@ const lookAtPins = () => {
 // flash writes (the files the firmware makes on USB at its start): rp2040js
 // can't, so do them here
 const eraseAt = symbolAt('flash_range_erase'), programAt = symbolAt('flash_range_program');
-const measureAt = symbolAt('flash_read_test'), lastAt = 0;	// (flash_measure_last: gone with M)
+const measureAt = symbolAt(CMD === 'T' ? 'flash_byte_test' : 'flash_read_test'), lastAt = 0;	// (flash_measure_last: gone with M)
 const availAt = symbolAt('tud_cdc_n_available'), readAt = symbolAt('tud_cdc_n_read');
 const PRINT_HOOK = 0x20041f00, LAST_DONE = 0x20041f10, MEASURE_DONE = 0x20041f20;	// (in the stack's page, never run)
 let report = '', stage = 0, looks = 0, after = 0, mainLR = 0, died = null, startClk = 0, lastText = null, keyPending = false;
@@ -344,7 +348,7 @@ if (died !== null) {
 	if (stage !== 3) fail('the main loop did not go on after the measurement');
 	if (!isNormal()) fail(`the SSI's setup after the run: CTRLR0 ${hex(ssi.ctrlr0)}, SPI_CTRLR0 ${hex(ssi.spi)}, divider ${ssi.baudr}, RX delay ${ssi.dly}; before: ${JSON.stringify(normal)}`);
 	if (mcu.clkSys !== startClk) fail(`clk_sys after the run ${mcu.clkSys / 1e6} MHz, before ${startClk / 1e6}`);
-	if (!(CMD === 'F' ? /flash read test done\r\n$/ : /flash measurement done in \d+ s\r\n$/).test(report) && !refused) fail('the report has no last line');
+	if (!(CMD === 'F' ? /flash read test done\r\n$/ : CMD === 'T' ? /flash byte test done\r\n$/ : /flash measurement done in \d+ s\r\n$/).test(report) && !refused) fail('the report has no last line');
 	if (CMD === 'M' && !refused && !/restored: .*\(as before\); the reference reads as at the start/.test(report)) fail('the report does not say the setup and the reference are as before');
 	if (mcu.peripherals[0x40058].timer?.enable) fail('the watchdog is still on after the run');
 	const stopped = /the run was stopped/.test(report), sk = mcu.peripherals[0x40058].scratchData[2] >>> 0;
@@ -358,14 +362,14 @@ if (!FREE && driven) fail(`D0-D7 were driven with the bus ${BUS}: ${hex(driven)}
 if (BUS === 'later' && !atariOn) fail('the Atari was never switched on (no divider-2 setting)');
 if (refused && ssiWrites) fail(`the SSI was written ${ssiWrites} times in a run that was refused`);
 if (CMD === 'M' && FREE && READS && died === null && KEY === 0 && !(drivenSio && drivenPwm)) fail(`the stress read drove D0-D7 from the SIO: ${drivenSio}, from the PWM: ${drivenPwm}`);
-if (CMD === 'F' && driven) fail(`the flash read test drove bus pins: ${hex(driven)}`);
+if (CMD !== 'M' && driven) fail(`the flash read test drove bus pins: ${hex(driven)}`);
 const desyncs = DESYNC < 1e9 || D8 === 'desync';
 if (desyncs && !setups) fail('the flash chip left its continuous read mode and was never set up again');
 if (!desyncs && setups) fail(`the flash was set up again ${setups} times without a cause`);
 for (const w of wants) if (!w.test(report)) fail(`the report does not match /${w.source}/`);
 for (const n of nots) if (n.test(report)) fail(`the report matches /${n.source}/`);
 
-console.log(`${uf2Path.split(/[\\/]/).pop()}  ${CMD === 'F' ? 'flash read test' : 'flash measurement'} on USB: ${opts.filter((x) => !/^(want|not)=/.test(x)).join(' ') || 'defaults'}`);
+console.log(`${uf2Path.split(/[\\/]/).pop()}  ${CMD === 'F' ? 'flash read test' : CMD === 'T' ? 'flash byte test' : 'flash measurement'} on USB: ${opts.filter((x) => !/^(want|not)=/.test(x)).join(' ') || 'defaults'}`);
 console.log(`  ${report.split('\r\n').length - 1} report lines, ${reads} flash reads modelled, ${(steps / 1e6).toFixed(0)}M instructions; D0-D7 driven: ${driven ? `yes (SIO ${drivenSio}, PWM ${drivenPwm})` : 'never'}; flash set up again ${setups}x`);
 for (const f of failures) console.log('    ' + f);
 console.log(`  => ${failures.length ? 'FAIL' : 'PASS'}`);
