@@ -1814,13 +1814,15 @@ if (bigOpt && !engine) {
 		// 0. That bank then has RAM at $8000-$9FFF beside its ROM at $A000-$BFFF: read through the read's own
 		// lookup, written as emulate_atr400_b3 latches a write (the 6502's byte is on D0-D7 only in the cycle's
 		// second half), never driven in a write; a write to the ROM stores nothing; the other banks keep their
-		// ROM at $8000, and the RAM keeps its bytes while they are in sight
+		// ROM at $8000, and the RAM keeps its bytes while they are in sight; the row is put back after
+		// (the tour reads that bank's ROM again when B is one it comes back to: bank 0, the start bank)
 		if (opts.includes('b3rows')) {
 			if (!ras || fam !== 's4s5') throw new Error('b3rows: a 400/800 bus and a type with 16K banks');
 			const B = tour[1], other = tour[2], ramAt = cartRam + 0x18000, model = new Uint8Array(8192), touched = new Set();
-			const tabAt = cartRam + (buf16 ? 16384 + 256 : 0) + B * 256;
+			const tabAt = cartRam + (buf16 ? 16384 + 256 : 0) + B * 256, row = [];
 			sw(other);
 			act(() => {
+				for (let i = 0; i < 18; i++) row.push(mcu.sramView.getUint32(tabAt + i * 4 - 0x20000000, true));
 				for (let i = 0; i < 17; i++) mcu.sramView.setUint32(tabAt + i * 4 - 0x20000000, ramAt - 16, true);
 				mcu.sramView.setUint32(tabAt + 68 - 0x20000000, 1, true);
 				for (let i = 0; i < 8192; i++) mcu.sramView.setUint8(ramAt + i - 0x20000000, 0);
@@ -1858,6 +1860,7 @@ if (bigOpt && !engine) {
 				return bad ? `the RAM a row names: ${bad} bytes aren't what the 6502 wrote` : null;
 			});
 			sw(other);
+			act(() => { row.forEach((w, i) => mcu.sramView.setUint32(tabAt + i * 4 - 0x20000000, w, true)); return null; });
 		}
 		// off: nothing driven at the cart's addresses; on again in another bank
 		sw(0, true);
