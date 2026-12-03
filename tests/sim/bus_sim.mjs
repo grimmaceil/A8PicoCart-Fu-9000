@@ -1810,7 +1810,7 @@ if (bigOpt && !engine) {
 		// MegaCart: a read of $D5xx changes nothing, and isn't answered
 		if (fam === 's4s5' && !BT.byAddr) { add({ addr: 0xd500 | 0x85, region: 'cctl', rw: 1, quiet: true }); s5(0x0123); s4(0x0123); }
 		// b3rows: the read loop's RAM path (no cart over 128K has bank 3 RAM in this build: the simulation makes
-		// the row). One bank's row of $8000-$9FFF becomes RAM's: its 17 words an 8K of cart_ram - 16, word 17 not
+		// the row). One bank's row of $8000-$9FFF becomes RAM's: its 17 words and word 17 an 8K of cart_ram: not
 		// 0. That bank then has RAM at $8000-$9FFF beside its ROM at $A000-$BFFF: read through the read's own
 		// lookup, written as emulate_atr400_b3 latches a write (the 6502's byte is on D0-D7 only in the cycle's
 		// second half), never driven in a write; a write to the ROM stores nothing; the other banks keep their
@@ -1823,8 +1823,8 @@ if (bigOpt && !engine) {
 			sw(other);
 			act(() => {
 				for (let i = 0; i < 18; i++) row.push(mcu.sramView.getUint32(tabAt + i * 4 - 0x20000000, true));
-				for (let i = 0; i < 17; i++) mcu.sramView.setUint32(tabAt + i * 4 - 0x20000000, ramAt - 16, true);
-				mcu.sramView.setUint32(tabAt + 68 - 0x20000000, 1, true);
+				for (let i = 0; i < 17; i++) mcu.sramView.setUint32(tabAt + i * 4 - 0x20000000, ramAt, true);
+				mcu.sramView.setUint32(tabAt + 68 - 0x20000000, ramAt, true);
 				for (let i = 0; i < 8192; i++) mcu.sramView.setUint8(ramAt + i - 0x20000000, 0);
 				big.b3 = { lo: ramAt, hi: ramAt + 8192 };
 				return null;

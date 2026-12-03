@@ -136,8 +136,7 @@ static void BC_RAM(bc8_preflight)(bc_env_t *e, const uint32_t *tab, uint32_t n, 
 	uint32_t irq = save_and_disable_interrupts();
 	bc_ssi(BIGCART_FLASH_DIV, BIGCART_RX_DELAY);
 	for (uint32_t p = 0; p != n; p++) {
-		uint32_t a = (p & 8191u) + BIGCART_CAR_HEADER;
-		s1 += *(const volatile uint8_t *)(uintptr_t)(tab[(p >> 13) * BC8_ROW_WORDS + (a >> 9)] + a);
+		s1 += *(const volatile uint8_t *)(uintptr_t)bc8_addr(tab, p);
 		s2 += s1;
 	}
 	bc_leave(e);
@@ -163,56 +162,17 @@ void bc_env_init(bc_env_t *e)
 	e->flush = (void (*)(void))rom_func_lookup(ROM_FUNC_FLASH_FLUSH_CACHE);
 }
 
-// ... on a 400/800: the table (bigcart.h: a row for each 8K, in cart order),
-// and the preflight at the run's flash clock: every byte of the image, as the read
-// loop will find it. Nothing of the image is kept in RAM
-static bool bc8_load(FIL *fil, const bigcart_type_t *t)
-{
-	uint32_t *tab = (uint32_t *)(void *)&cart_ram[BC8_TAB_AT];
-	uint32_t total = t->size + BIGCART_CAR_HEADER, n = bigcart_sectors(t, BIGCART_CAR_HEADER);
-	bigcart_sum_t want = { 0, 0 }, got;
-	bool clean = true;
-
-	for (uint32_t s = 0; s < n; s++) {
-		UINT br;
-		uint8_t b;
-		if (f_lseek(fil, s * BIGCART_SECTOR) != FR_OK || f_read(fil, &b, 1, &br) != FR_OK || br != 1) {
-			strcpy(errorBuf, "Can't read file");
-			return false;
-		}
-		uint32_t at = flash_fs_sector_offset(fil->sect);
-		if (!at) {
-			strcpy(errorBuf, BIGCART_MSG_LAYOUT);
-			return false;
-		}
-		uint32_t from = s ? 0 : BIGCART_CAR_HEADER;
-		uint32_t len = total - s * BIGCART_SECTOR < BIGCART_SECTOR ? total - s * BIGCART_SECTOR : BIGCART_SECTOR;
-		bigcart_sum_add(&want, fil->obj.fs->win + from, len - from);
-		bc8_tab_put(tab, t->size / 8192u, s, XIP_NOCACHE_NOALLOC_BASE + at);
-	}
-
-	bc_env_t *env = (bc_env_t *)(void *)&cart_ram[BC8_ENV_AT];
-	bc_env_init(env);
-	for (int pass = 0; pass < BIGCART_PREFLIGHT_PASSES && clean; pass++) {
-		bc8_preflight(env, tab, t->size, &got);
-		clean = got.s1 == want.s1 && got.s2 == want.s2;
-	}
-	if (!clean) {
-		strcpy(errorBuf, BIGCART_MSG_CHECK);
-		return false;
-	}
-	memcpy(&cart_d5xx[BC8_LINE_AT], BC8_MSG_RUN, sizeof BC8_MSG_RUN);	// the menu's line before the start
-	bc_type = t;
-	return true;
-}
-
 // Makes cart_ram ready for the big cart in fil (an open CAR file of type
 // t): the table, the hot sectors, and the preflight. True if it can be
 // launched; else errorBuf says why. cart_ram is overwritten either way (the
 // menu reads its directory again after an error).
+// On a 400/800: the table in cart order (bigcart.h: a row for each 8K), no
+// hot sectors (nothing of the image is kept in RAM), the preflight as the
+// read loop will find each byte, and the menu's line before the start
 bool bigcart_load(FIL *fil, const bigcart_type_t *t)
 {
-	uint32_t *tab = (uint32_t *)(void *)cart_ram;
+	uint32_t *tab = (uint32_t *)(void *)&cart_ram[ras_mode ? BC8_TAB_AT : 0];
+	bc_env_t *env = (bc_env_t *)(void *)&cart_ram[ras_mode ? BC8_ENV_AT : bigcart_hot_at(t) - BC_ENV_SIZE];
 	uint32_t total = t->size + BIGCART_CAR_HEADER, n = bigcart_sectors(t, BIGCART_CAR_HEADER);
 	bigcart_sum_t want = { 0, 0 }, got;
 
@@ -221,8 +181,6 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t)
 		strcpy(errorBuf, "CAR file is wrong size");
 		return false;
 	}
-	if (ras_mode)
-		return bc8_load(fil, t);
 	for (uint32_t s = 0; s < n; s++) {
 		// one byte read at the sector's start: the whole sector is then in
 		// the volume's window (FF_FS_TINY: a file has no buffer of its own),
@@ -243,6 +201,10 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t)
 		uint32_t len = total - s * BIGCART_SECTOR < BIGCART_SECTOR ? total - s * BIGCART_SECTOR : BIGCART_SECTOR;
 		bigcart_sum_add(&want, win + from, len - from);
 		uint32_t where = XIP_NOCACHE_NOALLOC_BASE + at;
+		if (ras_mode) {
+			bc8_tab_put(tab, t->size / 8192u, s, where);
+			continue;
+		}
 		int32_t slot = bigcart_hot_slot(t, BIGCART_CAR_HEADER, bigcart_hot_room(t), s);
 		if (slot >= 0) {
 			where = (uint32_t)(uintptr_t)&cart_ram[bigcart_hot_at(t) + (uint32_t)slot * BIGCART_SECTOR];
@@ -251,16 +213,20 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t)
 		tab[s] = bigcart_tab_entry(where, s);
 	}
 
-	bc_env_t *env = (bc_env_t *)(void *)&cart_ram[bigcart_hot_at(t) - BC_ENV_SIZE];
 	bc_env_init(env);
 	// several passes, each from the normal setup to the fast one and back
 	for (int pass = 0; pass < BIGCART_PREFLIGHT_PASSES; pass++) {
-		bc_preflight(env, tab, BIGCART_CAR_HEADER, t->size, &got);
+		if (ras_mode)
+			bc8_preflight(env, tab, t->size, &got);
+		else
+			bc_preflight(env, tab, BIGCART_CAR_HEADER, t->size, &got);
 		if (got.s1 != want.s1 || got.s2 != want.s2) {
 			strcpy(errorBuf, BIGCART_MSG_CHECK);
 			return false;
 		}
 	}
+	if (ras_mode)
+		memcpy(&cart_d5xx[BC8_LINE_AT], BC8_MSG_RUN, sizeof BC8_MSG_RUN);
 	bc_type = t;
 	return true;
 }
@@ -744,9 +710,8 @@ static void BC_RAM(bc_enter)(uint32_t family, const uint32_t *tab, uint32_t base
 typedef struct {				// bc8_bank's parameters (bc800.S: P_*)
 	const uint32_t *table;
 	uint32_t **shared;
-	uint32_t bank_mask, bank;	// the bank number's bits; THE BANK'S NUMBER: only a bank write changes it
-	uint32_t shift;				// 7: a bank's row is 128 bytes (8K banks); 8: 256
-	uint32_t by_addr;			// the bank from a $D5xx access's address, not its byte
+	uint32_t bank_mask;			// the bank number's bits: in a $D5xx access's address (A0-A6, and bit 31), or in the byte written (D0-D6: bits 13-19)
+	uint32_t row_size;			// a bank's row: 128 bytes (8K banks) or 256
 	uint32_t sel;				// the selects that count: S5's bit in GPIO_IN, with 16K banks S4's too
 	uint32_t cc_hi, cc_lo;		// a $D5xx access counts while cc_lo < core 1's SysTick <= cc_hi
 #if BC8_BUF
@@ -758,23 +723,24 @@ typedef struct {				// bc8_bank's parameters (bc800.S: P_*)
 	int32_t copy;				// ... the bank's row's words still to copy,
 	uint32_t word;				// ... four bytes on their way to the buffer)
 	uint32_t smp;				// cycles from the fall to the scan's sample point
+	const uint32_t *bank;		// the row of the bank the buffer is for
 #endif
 } bc8_bank_t;
-_Static_assert(offsetof(bc8_bank_t, shared) == 4 && offsetof(bc8_bank_t, bank_mask) == 8 && offsetof(bc8_bank_t, bank) == 12 &&
-	offsetof(bc8_bank_t, shift) == 16 && offsetof(bc8_bank_t, by_addr) == 20 && offsetof(bc8_bank_t, sel) == 24 &&
-	offsetof(bc8_bank_t, cc_hi) == 28 && offsetof(bc8_bank_t, cc_lo) == 32 &&
+_Static_assert(offsetof(bc8_bank_t, shared) == 4 && offsetof(bc8_bank_t, bank_mask) == 8 && offsetof(bc8_bank_t, row_size) == 12 &&
+	offsetof(bc8_bank_t, sel) == 16 && offsetof(bc8_bank_t, cc_hi) == 20 && offsetof(bc8_bank_t, cc_lo) == 24 &&
 #if BC8_BUF
-	offsetof(bc8_bank_t, end) == 36 && offsetof(bc8_bank_t, buf) == 40 && offsetof(bc8_bank_t, live) == 44 && offsetof(bc8_bank_t, half) == 48 &&
-	offsetof(bc8_bank_t, row) == 52 && offsetof(bc8_bank_t, copy) == 56 && offsetof(bc8_bank_t, word) == 60 && offsetof(bc8_bank_t, smp) == 64 && sizeof(bc8_bank_t) == 68,
+	offsetof(bc8_bank_t, end) == 28 && offsetof(bc8_bank_t, buf) == 32 && offsetof(bc8_bank_t, live) == 36 && offsetof(bc8_bank_t, half) == 40 &&
+	offsetof(bc8_bank_t, row) == 44 && offsetof(bc8_bank_t, copy) == 48 && offsetof(bc8_bank_t, word) == 52 && offsetof(bc8_bank_t, smp) == 56 &&
+	offsetof(bc8_bank_t, bank) == 60 && sizeof(bc8_bank_t) == 64,
 #else
-	sizeof(bc8_bank_t) == 36,
+	sizeof(bc8_bank_t) == 28,
 #endif
 	"bc800.S has bc8_bank_t's offsets in its code");
 _Static_assert(BC8_ENV_AT + BC_ENV_SIZE <= BIGCART_RAM, "the 400/800's table and work area fit cart_ram");
 _Static_assert(BC8_ROW_RAM * 4 == 68 && BC8_ROW_WORDS * 4 == 128, "bc800.S has a row's size and its word 17 in its code");
 
-void bc_read8(uint32_t **shared);
-void bc_read16(uint32_t **shared);
+void bc_read8(uint32_t **shared) __attribute__((noreturn));
+void bc_read16(uint32_t **shared) __attribute__((noreturn));
 extern const uint8_t bc8_bank_start[], bc8_bank_par[], bc8_bank_end[];
 
 // One word of the boot ROM's start sequence for core 1: sent, and its echo
@@ -807,9 +773,7 @@ static void BC_RAM(bc8_enter)(uint32_t two, uint32_t **shared)
 	}
 	if (two)
 		bc_read16(shared);
-	else
-		bc_read8(shared);
-	while (1) ;
+	bc_read8(shared);
 }
 
 // A 400/800, at ACTIVATE: nothing but the two loops may run or touch the
@@ -821,7 +785,7 @@ static void BC_RAM(bc8_enter)(uint32_t two, uint32_t **shared)
 // the start bank's row; core 1's code and parameters in their bank
 static void bc8_run(const bigcart_type_t *t)
 {
-	uint32_t two = t->family != BIGCART_S5, shift = two ? 8 : 7;
+	uint32_t two = t->family != BIGCART_S5, row_size = two ? 256 : 128;
 	uint32_t *tab = (uint32_t *)(void *)&cart_ram[BC8_TAB_AT];
 	uint32_t **shared = (uint32_t **)BC8_SHARED_AT;
 	bc8_bank_t *par = (bc8_bank_t *)(BC8_BANK_AT + (uint32_t)(bc8_bank_par - bc8_bank_start));
@@ -836,15 +800,15 @@ static void bc8_run(const bigcart_type_t *t)
 	hw_write_masked(&iobank0_hw->io[26].ctrl, (two ? 3u : 2u) << IO_BANK0_GPIO0_CTRL_OUTOVER_LSB, IO_BANK0_GPIO0_CTRL_OUTOVER_BITS);
 	hw_write_masked(&iobank0_hw->io[27].ctrl, 3u << IO_BANK0_GPIO0_CTRL_OUTOVER_LSB, IO_BANK0_GPIO0_CTRL_OUTOVER_BITS);
 
-	*shared = tab + (t->start_bank << shift) / 4;
+	*shared = tab + t->start_bank * row_size / 4;
 	memcpy((void *)BC8_BANK_AT, bc8_bank_start, (size_t)(bc8_bank_end - bc8_bank_start));
-	*par = (bc8_bank_t){ .table = tab, .shared = shared, .bank_mask = t->bank_mask, .bank = t->start_bank, .shift = shift,
-		.by_addr = t->family == BIGCART_S5 || t->family == BIGCART_16K_ADDR, .sel = two ? 0x03000000u : 0x02000000u,
+	*par = (bc8_bank_t){ .table = tab, .shared = shared, .row_size = row_size, .sel = two ? 0x03000000u : 0x02000000u,
+		.bank_mask = t->family == BIGCART_S5 || t->family == BIGCART_16K_ADDR ? t->bank_mask | 0x80000000u : (uint32_t)t->bank_mask << 13,
 		// $D5xx: from the scan's sample point to BIGCART_RAS_END before the cycle's end
 		.cc_hi = rvr + 1 - ras_sample_delay, .cc_lo = rvr + 1 - (measured_s_period - BIGCART_RAS_END),
 #if BC8_BUF
 		.end = rvr + 1 - measured_s_period, .buf = cart_ram, .live = (uint32_t *)(void *)&cart_ram[BC8_BUF_BYTES],
-		.smp = ras_sample_delay,
+		.smp = ras_sample_delay, .bank = *shared,
 #endif
 	};
 	bc8_enter(two, shared);

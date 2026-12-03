@@ -3,8 +3,8 @@
  * Pico clone's two cores. Every byte the 6502 reads comes straight from the
  * board's Boya BY25Q128 flash (the uncached XIP window), found through one
  * table in cart order. bigcart.c makes the table, checks the image through
- * it at the run's flash clock (clk_sys 266.4 MHz, the flash at 133.2 MHz) and starts
- * both loops; docs/400-800-PORT.md, "Carts over 128K".
+ * it at the run's flash clock (clk_sys 295.2 MHz, the flash at 147.6 MHz) and
+ * starts both loops; docs/400-800-PORT.md, "Carts over 128K".
  *
  * The read loop is the one loop for $8000-$BFFF, 8K at a time by what the
  * bank's row says: a ROM in flash, a ROM in RAM (BC8_BUF's buffer), or RAM
@@ -23,87 +23,100 @@
  * $8000-$9FFF, then the row of $A000-$BFFF). One word, the shared pointer,
  * names the row of the bank in sight. Core 1 alone writes it, at a $D5xx
  * bank write and never else; core 0 reads it. A read is
- *     a = A0-A12 + 16; piece = row[a >> 9]; byte = piece[a]
+ *     A = A0-A12; piece = row[(A + 16) >> 9]; byte = piece[A]
  * (16: the CAR file's header puts the 8K's byte 0 at offset 16 of its first
  * piece, so an 8K touches 17 pieces and that one add can't be saved; a row
- * is 32 words, 17 of them used, so that a bank's row is one shift.)
+ * is 32 words, 17 of them used, so that a bank's row is one shift. The
+ * words have the 16 in them, so the byte's place is the word + A0-A12.)
  *
  * CORE 0: THE READ LOOP (bc_read8: 8K banks at $A000-$BFFF, S5; bc_read16:
  * 16K banks at $8000-$BFFF, S4 and S5). It writes one register, GPIO_OUT
  * (and a written byte to RAM that a row names): D0-D7's direction is core
- * 1's. Cycles of clk_sys, 3.75 ns; X: the flash
- * load, 48-49 on the user's board (phase 0: 20 flash clocks and the SSI's
- * own 8-9).
+ * 1's. Cycles of clk_sys, 3.388 ns; X: the flash load, 48-49 on the user's
+ * board (phase 0: 20 flash clocks and the SSI's own 8-9): 163-166 ns. In
+ * brackets the loops before 2026-12-02's tightening (at 3.754 ns).
+ *
+ * A read is two samples: sample 1's A0-A12 (ands: one instruction, and the
+ * sample is gone) for the lookup, then sample 2 less that A0-A12: where the
+ * two have the same address the result's A0-A12 are 0 and its other bits
+ * are sample 2's, so one tst with A0-A12 | the select says "the same
+ * address, and selected" (a borrow, where they differ, leaves a bit set in
+ * A0-A12).
  *
  * The first read after the cart wasn't selected (the poll that sees S4/S5
  * low has sample 1):
- *   the poll            ldr lsls bcc(taken)                  5   16K, S4: ldr lsls bcc bpl(taken) 6
- *   the lookup          lsls lsrs adds lsrs lsls             5   16K, S5: adds 6 (its row)
+ *   the poll            ldr lsls bcc(taken)                  5   16K, S4: ldr lsls bcc bpl(taken) 6, mov (its mask) 1
+ *   the lookup          ands adds lsrs lsls                  4   16K, S5: adds 5 (its row)                       [5]
  *   the bank's row      ldr [sp]                             2   the shared pointer
- *   row[a >> 9]         ldr                                  2
+ *   row[(A + 16) >> 9]  ldr                                  2
  *   sample 2            ldr                                  2
- *   the same, selects too  eors tst bne                      3
+ *   the same, selected  subs tst bne                         3
  *   the byte            ldrb                                 X
  *   on D0-D7            lsls str                             3
- * from that poll's sample: 8K 20 + X, 16K 21 + X (the poll adds 0-4, 16K 0-5).
+ * from that poll's sample: 8K 19 + X [20], 16K S5 20 + X, S4 21 + X [21].
+ * The poll adds 0-4 (16K 0-5), its last of eight 0-5 (0-6) [0-6, 0-7].
  * Only this read loads the shared pointer: a bank write is a cycle that
  * isn't the cart's, so the read after it is always a first read.
  *
  * A read after a read (the old byte stays on D0-D7 until the new one's store):
  *   the poll            ldr eors tst bne(taken)              6   5 a poll while nothing moves
- *   let the lines cross nop                                  1
+ *   let the lines cross mov                                  1   (r7: the mask sample 2 is tested with; 16K: $A000's row)
  *   sample 1            ldr                                  2   A0-A12
- *   the lookup          lsls lsrs adds lsrs lsls ldr         7   row[a >> 9]
+ *   the lookup          ands adds lsrs lsls                  4                                                   [5]
+ *   row[..]             ldr                                  2   16K: ldr ldr 4: both halves' (r6: $8000's row, r7: $A000's)
+ *   8K: a cycle more    nop                                  1   between the samples
  *   sample 2            ldr                                  2
- *   A0-A12 the same?    eors lsls bne                        3
- *   the cart's? 8K:     lsls bcs                             2   S5 of sample 2
- *     16K: $8000: lsls bpl(taken) 3;  $A000: lsls bpl bcs adds 4 (its row)
+ *   8K: the same, selected   subs tst bne                    3                                                   [5]
+ *   16K: which 8K       subs lsls, bcc(taken) or bcc bmi     4   S5 of sample 2: $A000; S4: $8000; neither: not the cart's
+ *        the same       lsls bne                             2
  *   the byte            ldrb                                 X
  *   on D0-D7            lsls str                             3
- * from the sample of the poll that saw the address move: 8K 24 + X, 16K
- * $8000-$9FFF 25 + X, $A000-$BFFF 26 + X (the poll adds 0-5).
+ * from the sample of the poll that saw the address move: 8K 22 + X [24],
+ * 16K 26 + X, both halves [25, 26]. The poll adds 0-5, its last of fourteen
+ * 0-6 [0-7]. At the worst: 8K 77 cycles, 261 ns [80: 300 ns]; 16K 81
+ * cycles, 274 ns [82: 308 ns]; a first read 73, 247 ns (16K 76, 257 ns)
+ * [75: 282 ns, 77: 289 ns].
  *
  * What is between the address and the load, and why it stays:
- * - the nop: sample 1 comes 7 cycles (26 ns) after the poll, so that the
- *   lines that move after the first have crossed;
- * - sample 2 and its compare: the 800's lines don't cross together, and a
- *   flash load started on a half-changed address costs the whole cycle. A
- *   sample 2 with another address is the next try's sample 1: 13-16 cycles;
+ * - the mov's cycle: sample 1 comes 7 cycles (24 ns) after the poll, so
+ *   that the lines that move after the first have crossed;
+ * - sample 2 and its test: the 800's lines don't cross together, and a
+ *   flash load started on a half-changed address costs the whole cycle.
+ *   Sample 2 comes 9 cycles (30 ns; 16K: 10, 34 ns) after sample 1 [9 and
+ *   7 cycles: 34 and 26 ns]: an address that stays that long is taken for
+ *   the read's (the bus simulation holds a wrong one for 25 ns, and its
+ *   polls come 4 cycles apart where the count is 5: the 8K loop's cycle
+ *   between the samples and the 16K loop's two row loads before sample 2
+ *   are for that; 16K banks gain no cycle by it). A sample 2 with another
+ *   address: a new sample 1, and S4/S5 looked at (high: the polls for a
+ *   select): 16 cycles to the next test;
  * - the selects come from sample 2, the later one: S4/S5 are the 74LS42's
- *   outputs, 15-30 ns behind the address. (The engines before this took
- *   them from sample 1 and started again when they moved after it: a read
- *   of $8000-$9FFF after one of $A000-$BFFF, or the other way, then came
- *   64 ns later.) The cart has no A13: the branch that tells $8000 from
- *   $A000 also tells that the cycle isn't the cart's, and that it must know.
- * After the byte: sample 3 (the address left the cart during the load: to
- * the polls for a select), R/W (2 cycles, after the store: nothing a read
- * waits for), then polls 5 cycles apart for the next address, for ever.
+ *   outputs, 15-30 ns behind the address. The cart has no A13: the test
+ *   that tells $8000 from $A000 also tells that the cycle isn't the
+ *   cart's, and that it must know.
+ * After the byte: sample 3 (the address left, or the select: to the polls
+ * for a select), R/W (after the store: nothing a read waits for), then
+ * polls 5 cycles apart for the next address, for ever.
  *
  * RAM AND ROM FROM RAM: THE SAME READ. An 8K's row can name RAM: all its 17
- * words = the RAM's address - 16. Nothing in the read tells them apart: the
- * same instructions, and the load takes 2 cycles instead of X: first read
- * 22 (16K 23), after a read 26-28. That is emulate_atr400_b3's read (the
- * loop proven on the user's 800 with bank 3's RAM and BASIC's ROM from
- * RAM: one pointer chosen, one byte fetched), started when the select
- * comes instead of at the scan's sample point: 4-10 cycles from its
- * sample to the byte there, and here the byte is on D0-D7 no later.
+ * words and word 17 = the RAM's address. Nothing in the read tells them
+ * apart: the same instructions, and the load takes 2 cycles instead of X:
+ * first read 21 (16K 22-23), after a read 24 (28). That is
+ * emulate_atr400_b3's read (the loop proven on the user's 800 with bank 3's
+ * RAM and BASIC's ROM from RAM: one pointer chosen, one byte fetched),
+ * started when the select comes instead of at the scan's sample point.
  *
- * A WRITE (R/W low in the read's sample; D0-D7 stay inputs: core 1). The
- * row's word 17 says whether its 8K is RAM. A ROM: nothing. RAM: as
- * emulate_atr400_b3 latches it (finding 21):
- *   the row's word 17      ldr cmp beq                       4   16K: movs lsls bpl adds ldr cmp beq 8-9
- *   the byte's place       adds mov b                        4
- *   the address stays      ldr eors tst bne                  5   a poll, twice (as the hold's)
- *   the polls' first samples  ldr movs                       3
- *   polls until pin S falls   movs movs ldr lsls bcs         7   a poll (26 ns; the loop it copies: 28-32)
- *   the sample two polls before the one with pin S low: its address still
- *   the read's?            mov movs eors tst bne             5
- *   its D0-D7 to the RAM   lsrs strb                         3
- * 9 cycles from the poll that saw the fall to the store's end. Then eleven
- * polls 5 cycles apart: to the scan's sample point, where the next cycle's
- * address is on the bus. A line moved: a read like any other, 1 cycle more
- * than after a read (27 + the load at most). None moved: the same place is
- * written again (INC's second write), and the polls for pin S take it.
+ * A WRITE (R/W low in sample 3; D0-D7 stay inputs: core 1). The row's word
+ * 17 says whether its 8K is RAM. A ROM: nothing. RAM: as emulate_atr400_b3
+ * latches it (finding 21): two polls for the address (as the hold's), then
+ * polls 7 cycles apart until pin S falls (24 ns; the loop it copies: 28-32);
+ * the sample two polls before the one with pin S low has the 6502's byte:
+ * stored if its address is still the read's, 9 cycles from the poll that
+ * saw the fall. Then twelve polls 5 cycles apart (203 ns): past pin S's low
+ * time, to where the next cycle's address is on the bus. A line moved: a
+ * read like any other, 4 cycles more than after a read. None moved: the
+ * same place is written again (INC's second write), and the polls for pin S
+ * take it.
  *
  * CORE 1: THE BANK SIDE (bc8_bank, with its parameters behind it, copied to
  * the 4K RAM bank at 0x20040000 where nothing of core 0's is; the shared
@@ -116,18 +129,22 @@
  *   after it, for a later one at the scan's sample point: before core 0's
  *   byte from flash in both cases (a byte from RAM is in GPIO_OUT by then
  *   and shows when they go on); and off as soon after the select goes.
- * - A $D5xx access counts from the scan's sample point to 8 cycles before
+ * - A $D5xx access counts from the scan's sample point to 10 cycles before
  *   the cycle's end (its own SysTick, cleared at the fall), pin S high,
  *   confirmed by a second sample (finding 4: CCTL comes late on a 400/800).
  * - By address (Atarimax, MegaMax): A0-A6 the bank, A7 the cart off: the
- *   row to the shared pointer at once, in the middle of the cycle.
- * - By data (MegaCart): the sample one poll before the last with pin S
- *   high has the byte (finding 21). From the pin S fall to the pointer's
- *   store: 0-7 cycles to the poll that sees it, 9 to the store: 60 ns at
- *   most. Core 0 loads the pointer 10 cycles after the poll that sees S4/S5
- *   low again; the 6502 keeps its address 30 ns and more after PHI2 (pin S
- *   falls ~10 ns after it) and the 74LS42 comes after that: that load is
- *   at 70 ns at the very earliest, 110-160 ns on the user's 800.
+ *   row to the shared pointer at once, in the middle of the cycle: 38
+ *   cycles from the poll that has CCTL low [41].
+ * - By data (MegaCart): polls 4 cycles apart, three registers in turn (the
+ *   third to the first: 5); the sample two before the one with pin S low
+ *   has the byte (finding 21: 14-34 ns before it; the menu's loops take the
+ *   one before, 0-32 ns). From the pin S fall to the pointer's store: 0-5
+ *   cycles to the poll that sees it, 8-9 to the store: 14 cycles, 47 ns at
+ *   most [0-7 and 9: 60 ns]. Core 0 loads the pointer 7 cycles after the
+ *   poll that sees S4/S5 low again; the 6502 keeps its address 30 ns and
+ *   more after PHI2 (pin S falls ~10 ns after it) and the 74LS42 comes
+ *   after that: that load is at 70 ns at the very earliest, 110-160 ns on
+ *   the user's 800.
  * - The cart off: RD4/RD5 low, and no select counts: D0-D7 stay inputs,
  *   whatever core 0 writes to GPIO_OUT; on again at the next bank write.
  * It reads GPIO and RAM, never flash (BC8_BUF apart).
@@ -138,24 +155,22 @@
  * cycle's selects), with S4, S5 and CCTL high, so core 0 has no byte to
  * load in that cycle. One such cycle reads four bytes of flash, the next
  * stores them. From the pin S fall: core 1 has it 13 cycles later at most,
- * the sample 66 after that, the read starts 19 on and takes X: it ends at
- * the next fall (148) at the latest, and core 0's next load can't start
- * before the next cycle's select and 17 cycles more (29 cycles after that
- * fall on any 6502 bus, 58 on the user's 800). No flag passes between the
- * cores, so core 0 gives no cycle to it: its loop is the same in both
- * builds. After the read core 1 asks the time: within the cycle, it polls
- * pin S as ever (16 cycles after the fall at the latest; pin S is low for
- * 26 and more); past its end (the read had to wait: core 0 loading for an
- * address that then left the cart), the fall has been, and it waits what
- * is left to the scan's sample point of the cycle it is in. The steps that
- * read no flash end before the fall. It first copies the bank's row to a
- * row of its own and points the shared pointer there; when a piece is
- * whole in the buffer, its word in that row becomes the buffer's address:
- * core 0's same lookup then loads the byte from RAM in 2 cycles instead of
- * X, with no compare. A bank write: the shared pointer to the new bank's
- * row in the table, and the fill starts again (the same bank written
- * again: back to core 1's row). An 8K that is RAM (its row's word 17) is
- * left alone.
+ * the sample 66 after that (the user's 800), the read starts 19 on and
+ * takes X: it ends before the next fall (165), and core 0's next load
+ * can't start before the next cycle's select and 16 cycles more. No flag
+ * passes between the cores, so core 0 gives no cycle to it: its loop is
+ * the same in both builds. After the read core 1 asks the time: within the
+ * cycle, it polls pin S as ever; past its end (the read had to wait: core
+ * 0 loading for an address that then left the cart), the fall has been,
+ * and it waits what is left to the scan's sample point of the cycle it is
+ * in. The steps that read no flash end before the fall. It first copies
+ * the bank's row to a row of its own and points the shared pointer there;
+ * when a piece is whole in the buffer, its word in that row becomes the
+ * buffer's place: core 0's same lookup then loads the byte from RAM in 2
+ * cycles instead of X, with no compare. A bank write: the shared pointer
+ * to the new bank's row in the table, and the fill starts again (the same
+ * bank written again: back to core 1's row). An 8K that is RAM (its row's
+ * word 17) is left alone.
  *
  * GPIO_IN: A0-A12 0-12, D0-D7 13-20, CCTL 21, pin S 22, R/W 23, S4 24, S5 25.
  */
@@ -172,86 +187,55 @@
 #define GPIO_OUT	0x10
 #define OE_SET		0x24
 #define OE_CLR		0x28
-#define ROW_RAM		68		/* a row's word 17 (bigcart.h, BC8_ROW_RAM): not 0: its 8K is RAM, and written */
+#define ROW_RAM		68		/* a row's word 17 (bigcart.h, BC8_ROW_RAM): not 0: its 8K is RAM, at that address, and written */
 
 @ =========================================================================
 @ core 0: the read loop
-@ r4 SIO, r6 the bank's row, r7 what the polls compare (A0-A12, R/W, S4,
-@ S5), sp the shared pointer's address
+@ r0 sample 1, then its A0-A12; r1 0x1fff (A0-A12; lr has it too; 16K, a
+@ read after a read: sample 2 less r0); r2 the piece's word, then the byte;
+@ r3 sample 2 less r0 (16K, a read after a read: $8000-$9FFF's word), in
+@ the hold the read's sample 3; r4 SIO; r5 16 (the CAR header); r6 the bank's row; r7 the mask
+@ in use: outside the hold A0-A12 | the select a sample 2 or 3 is tested
+@ with (16K, a read after a read: $A000's row instead), in the hold r10; r8
+@ A0-A12 | S5; r9 A0-A12 | S4; r10 A0-A12, R/W, S4, S5: what the hold's
+@ polls compare; r11 (16K) r6 + 128: $A000-$BFFF's row; sp the shared
+@ pointer's address
 
-@ r1 = A0-A12 of sample \s + 16: the byte's offset from its 8K's first piece
-	.macro	BC8_ADDR s
-	lsls	r1, \s, #19
-	lsrs	r1, r1, #19
-	adds	r1, #16					@ (the CAR file's header)
-	.endm
-
-@ r2 = where the row has r1's piece
+@ r2 = where the row has the piece of the byte at r0
 	.macro	BC8_PIECE
-	lsrs	r2, r1, #9
+	adds	r2, r0, r5				@ (the CAR file's header)
+	lsrs	r2, r2, #9
 	lsls	r2, r2, #2
 	.endm
 
-@ the byte in \b to D0-D7, and on to the hold, the read's sample 2 (\s) in r3
-	.macro	BC8_OUT name, b, s
-	lsls	\b, \b, #13
-	str	\b, [r4, #GPIO_OUT]
-	.ifc	\s, r0
-	movs	r3, r0
+@ the byte at r0 of the piece \w to D0-D7, and on (\m: the mask for sample 3)
+	.macro	BC8_OUT name, w=r2, m
+	ldrb	r2, [\w, r0]			@ the byte (the core waits for the flash)
+	lsls	r2, r2, #13
+	str	r2, [r4, #GPIO_OUT]
+	.ifnb	\m
+	mov	r7, \m
 	.endif
 	b	.L\name\()_post
 	.endm
 
-@ A read after a read. \s1: sample 1, \s2: the register for sample 2; \fail:
-@ where a sample 2 with another address goes, as sample 1 in \s2. \two 0: 8K
-@ banks; 1: 16K, the half from sample 2 ($8000-$9FFF: S4, the row's first
-@ 32 words; $A000-$BFFF: S5, the next 32)
-	.macro	BC8_NEXT name, two, s1, s2, fail
-	BC8_ADDR	\s1
-	BC8_PIECE
-	.if	!\two
-	ldr	r2, [r6, r2]			@ row[a >> 9]
-	.endif
-	ldr	\s2, [r4, #GPIO_IN]		@ sample 2
-	eors	\s1, \s2
-	lsls	\s1, \s1, #19			@ A0-A12 the same in both?
-	bne	\fail
-	lsls	\s1, \s2, #7			@ C = S5, N = S4
-	.if	\two
-	bpl	4f						@ $8000-$9FFF
-	bcs	9f						@ neither: not the cart's
-	adds	r2, #128				@ $A000-$BFFF's row
-	ldr	r2, [r6, r2]
-	ldrb	\s1, [r2, r1]			@ the byte (the core waits for the flash)
-	BC8_OUT	\name, \s1, \s2
-4:	ldr	r2, [r6, r2]
-	.else
-	bcs	9f						@ not the cart's
-	.endif
-	ldrb	\s1, [r2, r1]			@ the byte
-	BC8_OUT	\name, \s1, \s2
-9:	b	.L\name\()_idle
-	.endm
-
 @ The first read after the cart wasn't selected: r0 = the poll's sample with
-@ this select low (sample 1); \half: 128 for $A000-$BFFF's row of a 16K
-@ bank. Sample 2 must have the same address and selects (a select can be
-@ low for a moment: not a read); else it is sample 1 of a read like any other
+@ this select low (sample 1), r7 = A0-A12 | this select; \half: 128 for
+@ $A000-$BFFF's row of a 16K bank. Sample 2 must have the same address and
+@ the select (a select can be low for a moment: not a read)
 	.macro	BC8_FIRST name, half
-	BC8_ADDR	r0
+	ands	r0, r1					@ A0-A12
 	BC8_PIECE
 	.if	\half
 	adds	r2, #\half
 	.endif
 	ldr	r6, [sp]				@ the bank's row: the shared pointer
-	ldr	r2, [r6, r2]			@ row[a >> 9]
+	ldr	r2, [r6, r2]			@ row[(A + 16) >> 9]
 	ldr	r3, [r4, #GPIO_IN]		@ sample 2
-	eors	r0, r3
-	tst	r0, r7
-	bne	8f
-	ldrb	r0, [r2, r1]			@ the byte
-	BC8_OUT	\name, r0, r3
-8:	b	.L\name\()_t1
+	subs	r3, r3, r0
+	tst	r3, r7
+	bne	.L\name\()_again
+	BC8_OUT	\name
 	.endm
 
 @ void \name(uint32_t **shared)
@@ -263,86 +247,162 @@
 	.type	\name, %function
 \name:
 	mov	sp, r0						@ the shared pointer
-	ldr	r6, [sp]
 	movs	r4, #0xd0
 	lsls	r4, r4, #24				@ SIO
-	ldr	r7, =0x03801fff				@ A0-A12, R/W, S4, S5
+	movs	r5, #16
+	ldr	r1, =0x00001fff				@ A0-A12
+	mov	lr, r1
+	ldr	r0, =0x02001fff				@ ... | S5
+	mov	r8, r0
+	.if	\two
+	ldr	r0, =0x01001fff				@ ... | S4
+	mov	r9, r0
+	.endif
+	ldr	r0, =0x03801fff				@ A0-A12, R/W, S4, S5
+	mov	r10, r0
 @ ---- not selected: polls for a select, 4 cycles apart (two selects: 5) ----
+.L\name\()_idle0:
+	mov	r7, r8
 .L\name\()_idle:
-	.rept	8
+	.rept	7
 	ldr	r0, [r4, #GPIO_IN]
-	lsls	r1, r0, #7				@ C = S5, N = S4
+	lsls	r2, r0, #7				@ C = S5, N = S4
 	bcc	.L\name\()_s5i
 	.if	\two
 	bpl	.L\name\()_s4i
 	.endif
 	.endr
-	b	.L\name\()_idle
+	ldr	r0, [r4, #GPIO_IN]
+	lsls	r2, r0, #7
 	.if	\two
+	bcc	.L\name\()_s5i
+	bmi	.L\name\()_idle
 .L\name\()_s4i:
+	mov	r7, r9
 	BC8_FIRST	\name, 0
 .L\name\()_s5i:
 	BC8_FIRST	\name, 128
 	.else
+	bcs	.L\name\()_idle
 .L\name\()_s5i:
 	BC8_FIRST	\name, 0
 	.endif
 @ ---- the byte is out ----
-@ r3 = the read's sample 2, r1 and r2 its lookup. Sample 3: the address or
-@ the select gone during the load: not this cycle's byte. R/W low: a write
+@ r0 = its A0-A12, r7 = A0-A12 | its select. Sample 3 (it stays in r3): the
+@ address or the select gone during the load: not this cycle's byte. R/W
+@ low: a write
 .L\name\()_post:
-	ldr	r0, [r4, #GPIO_IN]
-	eors	r0, r3
-	tst	r0, r7
-	bne	.L\name\()_idle
-	lsls	r0, r3, #9				@ C = R/W
+	.if	\two
+	mov	r1, lr						@ (a read after a read has sample 2 there)
+	movs	r2, r6
+	adds	r2, #128
+	mov	r11, r2						@ $A000-$BFFF's row
+	.endif
+	ldr	r3, [r4, #GPIO_IN]
+	subs	r2, r3, r0
+	tst	r2, r7
+	bne	.L\name\()_idle0
+	mov	r7, r10
+	lsls	r2, r3, #9				@ C = R/W
 	bcc	.L\name\()_wr
-@ the hold: polls 5 cycles apart, until the address or a select moves
+@ the hold: polls 5 cycles apart, until the address, R/W or a select moves
 .L\name\()_hold:
-	.rept	14
-	ldr	r1, [r4, #GPIO_IN]
-	eors	r1, r3
-	tst	r1, r7
+	.rept	13
+	ldr	r2, [r4, #GPIO_IN]
+	eors	r2, r3
+	tst	r2, r7
 	bne	.L\name\()_s1x
 	.endr
-	b	.L\name\()_hold
+	ldr	r2, [r4, #GPIO_IN]
+	eors	r2, r3
+	tst	r2, r7
+	beq	.L\name\()_hold
+	nop								@ (as the branch the other polls take)
 @ ---- a read after a read ----
 .L\name\()_s1x:
-	nop								@ (the lines cross)
+	.if	\two
+	mov	r7, r11						@ (the lines cross meanwhile)
+	.else
+	mov	r7, r8
+	.endif
 .L\name\()_s1w:
 	ldr	r0, [r4, #GPIO_IN]			@ sample 1
 .L\name\()_t0:
-	BC8_NEXT	\name, \two, r0, r3, .L\name\()_t1
-.L\name\()_t1:							@ sample 1 again: in r3; then in r0
-	BC8_NEXT	\name, \two, r3, r0, .L\name\()_t0
+	ands	r0, r1					@ A0-A12
+	BC8_PIECE
+	.if	\two
+	ldr	r3, [r6, r2]			@ row[(A + 16) >> 9] of $8000-$9FFF
+	ldr	r2, [r7, r2]			@ ... and of $A000-$BFFF
+	ldr	r1, [r4, #GPIO_IN]			@ sample 2, 10 cycles (34 ns) after sample 1
+	subs	r1, r1, r0
+	lsls	r1, r1, #7				@ C = S5, N = S4
+	bcc	5f						@ $A000-$BFFF
+	bmi	.L\name\()_none			@ neither: not the cart's
+	lsls	r1, r1, #12				@ A0-A12 the same in both?
+	bne	.L\name\()_again
+	BC8_OUT	\name, r3, r9
+5:	lsls	r1, r1, #12
+	bne	.L\name\()_again
+	BC8_OUT	\name, r2, r8
+	.else
+	ldr	r2, [r6, r2]			@ row[(A + 16) >> 9]
+	nop							@ (sample 2 comes 9 cycles, 30 ns, after sample 1)
+	ldr	r3, [r4, #GPIO_IN]			@ sample 2
+	subs	r3, r3, r0
+	tst	r3, r7					@ the same A0-A12, and S5 low?
+	bne	.L\name\()_again
+	BC8_OUT	\name
+	.endif
+@ sample 2 had another address, or the select was gone: a new sample 1, if
+@ the cart is selected
+.L\name\()_again:
+	.if	\two
+	mov	r1, lr
+	movs	r7, r6
+	adds	r7, #128
+	.endif
+	ldr	r0, [r4, #GPIO_IN]
+	lsls	r2, r0, #7				@ C = S5, N = S4
+	bcc	.L\name\()_t0
+	.if	\two
+	bpl	.L\name\()_t0
+	.endif
+.L\name\()_none:
+	.if	\two
+	mov	r1, lr
+	.endif
+	b	.L\name\()_idle0
 @ ---- a write ----
-@ r3 = the sample (R/W low), r1 and r2 its lookup. A ROM's 8K: nothing, the
-@ hold. The RAM's: r2 + r1 is the byte's place. Polls 5 cycles apart, as in
-@ the hold: another address, or a read: a read like any other (through 7:,
-@ a cycle more than from the hold). Two of them; then polls 7 cycles apart
-@ until pin S falls (it has been high for 100 ns and more by then): the
-@ sample two polls before the one that sees it low has the 6502's byte
-@ (finding 21; emulate_atr400_b3's CAPTURE_WRITE), stored if its address is
-@ still the read's. Then eleven polls, to where the scan samples a cycle's
-@ address: if no line has moved the 6502 writes the same place again (INC's
-@ two writes), and the polls for pin S take that byte too
+@ r3 = the sample (R/W low), r0 its A0-A12, r7 = r10. A ROM's 8K: nothing,
+@ the hold. The RAM's: r2 = the byte's place. Polls 5 cycles apart, as in
+@ the hold: another address, or a read: a read like any other (through 7:).
+@ Two of them; then polls 7 cycles apart until pin S falls (it has been high
+@ for 100 ns and more by then): the sample two polls before the one that
+@ sees it low has the 6502's byte (finding 21; emulate_atr400_b3's
+@ CAPTURE_WRITE), stored if its address is still the read's. Then twelve
+@ polls, to where the scan samples a cycle's address: if no line has moved
+@ the 6502 writes the same place again (INC's two writes), and the polls
+@ for pin S take that byte too. (r1, r5 and r6 are the polls' here: r6 from
+@ r12 after them, r1 and r5 at 7:)
 .L\name\()_wr:
 	.if	\two
-	movs	r0, #ROW_RAM
-	lsls	r5, r3, #7				@ N = S4
+	lsls	r2, r3, #7				@ N = S4
 	bpl	1f						@ $8000-$9FFF: the first row
-	adds	r0, #128
-1:	ldr	r0, [r6, r0]
+	movs	r2, #ROW_RAM + 128
+	b	2f
+1:	movs	r2, #ROW_RAM
+2:	ldr	r2, [r6, r2]
 	.else
-	ldr	r0, [r6, #ROW_RAM]
+	ldr	r2, [r6, #ROW_RAM]
 	.endif
-	cmp	r0, #0
-	beq	.L\name\()_hold
-	adds	r2, r2, r1
-	mov	r8, r6
+	cmp	r2, #0
+	bne	1f
+	b	.L\name\()_hold
+1:	adds	r2, r2, r0
+	mov	r12, r6
 	b	.L\name\()_ww2
 .L\name\()_ww:
-	.rept	9
+	.rept	10
 	ldr	r1, [r4, #GPIO_IN]
 	eors	r1, r3
 	tst	r1, r7
@@ -362,7 +422,7 @@
 	ldr	r0, [r4, #GPIO_IN]
 	lsls	r6, r0, #10				@ C = pin S
 	bcs	3b
-	mov	r6, r8
+	mov	r6, r12
 	movs	r1, r5
 	eors	r1, r3
 	tst	r1, r7
@@ -370,7 +430,9 @@
 	lsrs	r5, r5, #13				@ D0-D7
 	strb	r5, [r2]
 	b	.L\name\()_ww
-7:	b	.L\name\()_s1w
+7:	movs	r5, #16
+	mov	r1, lr
+	b	.L\name\()_s1x
 	.pool
 	.size	\name, . - \name
 	.endm
@@ -382,36 +444,36 @@
 @ core 1: the bank side. Position-independent: bigcart.c copies
 @ bc8_bank_start..bc8_bank_end to the RAM bank at 0x20040000, fills in the
 @ parameters at its end (bc8_bank_par) and starts core 1 at its start.
-@ r4 SIO, r5 the shared pointer's address, r6 the bank number's bits, r7
+@ r4 SIO, r5 the shared pointer's address, r6 the bank number's bits (by
+@ address: in A0-A6, and bit 31; by data: in D0-D6, bits 13-19), r7
 @ the selects that count (S5, with 16K banks S4 too; 0: the cart is off),
 @ r8 D0-D7's mask, r9 the table, r10 this core's SysTick, sp the parameters
 @ (bigcart.c's bc8_bank_t). BC8_BUF: r11 the fill's state: a, 16 to 8204:
 @ the next four bytes' place, as the read loop counts it; a + 1: they are
 @ read, and go to the buffer in the next step; 1: this 8K is done; 3: all
 @ is; 5: the bank's row is being copied; 7: it is copied. r12 the piece a is
-@ in (the row's word: the flash), lr the 8K's place in the buffer, less 16
+@ in (the row's word less 16: the flash), lr the 8K's place in the buffer, less 16
 #define CVR			8		/* SYST_CVR, from r10 */
 #define P_TABLE		0
 #define P_SHARED	4
 #define P_MASK		8
-#define P_BANK		12		/* THE BANK'S NUMBER: its one place. Only a bank write changes it */
-#define P_SHIFT		16		/* 7: a bank's row is 128 bytes (8K banks); 8: 256 */
-#define P_BY_ADDR	20		/* the bank from a $D5xx access's address; 0: from the byte written */
-#define P_SEL		24		/* the selects: S5's bit, with 16K banks S4's too (RD4 then goes with RD5) */
-#define P_CC_HI		28		/* a $D5xx access counts while P_CC_LO < CVR <= P_CC_HI */
-#define P_CC_LO		32
+#define P_ROWSZ		12		/* a bank's row: 128 bytes (8K banks) or 256 */
+#define P_SEL		16		/* the selects: S5's bit, with 16K banks S4's too (RD4 then goes with RD5) */
+#define P_CC_HI		20		/* a $D5xx access counts while P_CC_LO < CVR <= P_CC_HI */
+#define P_CC_LO		24
 #if BC8_BUF
-#define P_END		36		/* SysTick's value at the cycle's end */
-#define P_BUF		40		/* the buffer */
-#define P_LIVE		44		/* core 1's own row: 64 words */
-#define P_HALF		48		/* the 8K being filled: 0, with 16K banks then 1 */
-#define P_ROW		52		/* ... its row, in core 1's own */
-#define P_COPY		56		/* words of the bank's row still to copy, negative */
-#define P_WORD		60		/* four bytes read, on their way to the buffer */
-#define P_SMP		64		/* cycles from the fall, as core 1 has it, to the scan's sample point */
-#define P_SIZE		68
+#define P_END		28		/* SysTick's value at the cycle's end */
+#define P_BUF		32		/* the buffer */
+#define P_LIVE		36		/* core 1's own row: 64 words */
+#define P_HALF		40		/* the 8K being filled: 0, with 16K banks then 1 */
+#define P_ROW		44		/* ... its row, in core 1's own */
+#define P_COPY		48		/* words of the bank's row still to copy, negative */
+#define P_WORD		52		/* four bytes read, on their way to the buffer */
+#define P_SMP		56		/* cycles from the fall, as core 1 has it, to the scan's sample point */
+#define P_BANK		60		/* the row (in the table) of the bank the buffer is for */
+#define P_SIZE		64
 #else
-#define P_SIZE		36
+#define P_SIZE		28
 #endif
 
 @ D0-D7's direction, from the sample r0: outputs while a select that counts
@@ -453,9 +515,7 @@
 @ BC8_BUF: the fill starts again: the bank's row to copy first (r2, r3)
 	.macro	BC8_REFILL
 #if BC8_BUF
-	ldr	r2, [sp, #P_SHIFT]
-	movs	r3, #1
-	lsls	r3, r2
+	ldr	r3, [sp, #P_ROWSZ]
 	lsrs	r3, r3, #2				@ the row's words: 32 or 64
 	rsbs	r3, r3, #0
 	str	r3, [sp, #P_COPY]
@@ -465,12 +525,12 @@
 	.endm
 
 @ After a bank write (the shared pointer has the row already), r1 = the
-@ bank: its number to its one place; BC8_BUF: another bank than before: the
-@ fill from its start; the cart on, if it was off. Then to \done
+@ bank's row; BC8_BUF: another bank than before: the fill from its start;
+@ the cart on, if it was off. Then to \done
 	.macro	BC8_ON done
-	ldr	r2, [sp, #P_BANK]
-	str	r1, [sp, #P_BANK]			@ the bank's number
 #if BC8_BUF
+	ldr	r2, [sp, #P_BANK]
+	str	r1, [sp, #P_BANK]
 	cmp	r1, r2
 	bne	3f
 	mov	r2, r11						@ the same bank again: back to core 1's row, if that is copied
@@ -623,19 +683,17 @@ bc8_bank:
 	ldr	r2, =0x00e000ff
 	tst	r1, r2
 	bne	.Lb_high
-	ldr	r1, [sp, #P_BY_ADDR]
-	cmp	r1, #0
-	beq	.Lb_data
+	cmp	r6, #0
+	bpl	.Lb_data
 @ by address: A0-A6 the bank, A7 the cart off
 	uxtb	r1, r0
 	cmp	r1, #0x80
 	bhs	.Lb_offa
 	ands	r1, r6
-	ldr	r2, [sp, #P_SHIFT]
-	movs	r3, r1
-	lsls	r3, r2
-	add	r3, r9
-	str	r3, [r5]					@ THE BANK WRITE: the bank's row to the shared pointer
+	ldr	r3, [sp, #P_ROWSZ]
+	muls	r1, r3, r1
+	add	r1, r9
+	str	r1, [r5]					@ THE BANK WRITE: the bank's row to the shared pointer
 	BC8_ON	.Lb_rest
 .Lb_offa:
 	BC8_OFF	.Lb_rest
@@ -646,24 +704,38 @@ bc8_bank:
 	bcs	.Lb_rest
 	b	.Lb_fell
 	.pool
-@ by data: a write; the sample one poll before the last with pin S high has
-@ the byte. D0-D6 the bank (16K banks: 256 bytes a row), D7 the cart off
+@ by data: a write. Polls 4 cycles apart, r0, r2 and r3 in turn (r3 to r0:
+@ 5): the sample two before the one with pin S low has the byte. D0-D6 the
+@ bank (16K banks: 256 bytes a row), D7 the cart off
+	.macro	BC8_PUT s
+	movs	r1, \s
+	ands	r1, r6					@ D6-D0
+	lsrs	r1, r1, #5
+	add	r1, r9
+	str	r1, [r5]					@ THE BANK WRITE: 8-9 cycles after the sample that saw the fall
+	.endm
 .Lb_data:
 	lsls	r1, r0, #9				@ C = R/W
 	bcs	.Lb_rest					@ a read of a MegaCart's $D5xx: nothing
 	movs	r2, r0
-1:	movs	r3, r2
-	movs	r2, r0
-	ldr	r0, [r4, #GPIO_IN]
-	lsls	r1, r0, #10
+	movs	r3, r0
+1:	ldr	r0, [r4, #GPIO_IN]
+	lsls	r1, r0, #10				@ C = pin S
+	bcc	5f
+	ldr	r2, [r4, #GPIO_IN]
+	lsls	r1, r2, #10
+	bcc	6f
+	ldr	r3, [r4, #GPIO_IN]
+	lsls	r1, r3, #10
 	bcs	1b
-	lsls	r1, r3, #12
-	lsrs	r1, r1, #25				@ D6-D0
-	ands	r1, r6
-	lsls	r2, r1, #8
-	add	r2, r9
-	str	r2, [r5]					@ THE BANK WRITE: 9 cycles after the sample that saw the fall
-	mov	r2, r10
+	BC8_PUT	r0
+	movs	r3, r0
+	b	7f
+5:	BC8_PUT	r2
+	movs	r3, r2
+	b	7f
+6:	BC8_PUT	r3
+7:	mov	r2, r10
 	str	r2, [r2, #CVR]				@ SysTick counts from the fall
 	lsls	r3, r3, #12				@ C = D7
 	bcs	.Lb_offd
@@ -694,6 +766,7 @@ bc8_bank:
 	lsrs	r0, r0, #9
 	lsls	r0, r0, #2
 	ldr	r3, [sp, #P_ROW]
+	adds	r2, #16						@ (a row's words have the 16 in them)
 	str	r2, [r3, r0]
 	ldr	r2, =8208
 	cmp	r1, r2
@@ -701,6 +774,7 @@ bc8_bank:
 	lsrs	r0, r1, #9
 	lsls	r0, r0, #2
 	ldr	r2, [r3, r0]
+	subs	r2, #16
 	mov	r12, r2						@ the next piece
 .Lb_fh:
 	b	.Lb_high
@@ -734,6 +808,7 @@ bc8_bank:
 .Lb_half:
 	str	r3, [sp, #P_ROW]
 	ldr	r2, [r3, #0]
+	subs	r2, #16
 	mov	r12, r2
 	movs	r1, #16
 	ldr	r2, [r3, #ROW_RAM]

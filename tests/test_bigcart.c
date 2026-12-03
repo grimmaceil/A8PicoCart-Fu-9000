@@ -274,8 +274,8 @@ static void test_stats(void)
 }
 
 // The 400/800's table (bc800.S): a row of BC8_ROW_WORDS words for each 8K of
-// the image, in cart order; a = the byte's offset in its 8K + 16, row[a >> 9]
-// + a is where it is read. The read loop's lookup, as the firmware's
+// the image, in cart order; A = the byte's offset in its 8K, row[(A + 16) >> 9]
+// + A is where it is read. The read loop's lookup, as the firmware's
 // preflight does it too: every byte of every type's image, the file's
 // sectors anywhere in flash, and none of them from RAM
 static uint32_t tab8[BC8_ROWS_MAX * BC8_ROW_WORDS];
@@ -306,14 +306,14 @@ static void test_bc8(void)
 			if (mem(bc8_addr(tab8, p)) != image[16 + p]) bad++;
 		CHECK(bad == 0 && flash_reads == (int)t->size && ram_reads == 0, "type %d: every byte through the table, from flash (%u wrong, %d from RAM)", t->car_type, (unsigned)bad, ram_reads);
 		// as the engines read: the bank's row (table + bank << shift bytes; with 16K banks $8000-$9FFF's
-		// row, then $A000-$BFFF's 128 bytes on), a = A0-A12 + 16, row[a >> 9] + a
+		// row, then $A000-$BFFF's 128 bytes on), row[(A0-A12 + 16) >> 9] + A0-A12
 		bad = 0;
 		for (uint32_t bank = 0; bank <= t->bank_mask; bank++) {
 			const uint32_t *row = tab8 + (bank << shift) / 4;
 			for (uint32_t half = 0; half < t->bank_size; half += 8192)
 				for (uint32_t A = 0; A < 8192; A += (A & 511) >= 480 || (A & 511) < 32 ? 1 : 37) {
 					uint32_t a = A + 16;
-					if (mem(row[half / 8192 * BC8_ROW_WORDS + (a >> 9)] + a) != image[16 + bank * t->bank_size + half + A]) bad++;
+					if (mem(row[half / 8192 * BC8_ROW_WORDS + (a >> 9)] + A) != image[16 + bank * t->bank_size + half + A]) bad++;
 				}
 		}
 		CHECK(bad == 0, "type %d: every bank's row, both 8K of a 16K bank, the bytes at the pieces' ends (%u wrong)", t->car_type, (unsigned)bad);

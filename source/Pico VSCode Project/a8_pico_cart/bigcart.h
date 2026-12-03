@@ -235,15 +235,15 @@ static inline size_t bigcart_stats_text(const bigcart_stats_t *st, char *out, si
 // The table: a row for each 8K of the image, in cart order; a bank's row is
 // table + bank * 128 bytes (16K banks: * 256: the row of $8000-$9FFF, then
 // that of $A000-$BFFF). Word i of a row: where the file's 512-byte piece
-// that has the 8K's offsets i * 512 - 16 on is in flash, less i * 512. The
-// byte at offset o of the 8K: a = o + 16; row[a >> 9] + a. (16: the CAR
+// that has the 8K's offsets i * 512 - 16 on is in flash, less i * 512 - 16.
+// The byte at offset o of the 8K: row[(o + 16) >> 9] + o. (16: the CAR
 // header. An 8K starts 16 bytes into its first piece and ends 16 bytes into
 // a 17th; 32 words a row make a bank's row one shift.)
 #define BC8_ROW_WORDS	32u
 #define BC8_ROWS_MAX	(BIGCART_MAX_IMAGE / 8192u)
-// A row's word 17: 0: its 8K is a ROM. Not 0: RAM (bank 3), its 17 words =
-// the RAM's address - 16: the read loop reads it through the same lookup,
-// and stores the 6502's writes there. No cart over 128K has bank 3 in this
+// A row's word 17: 0: its 8K is a ROM. Not 0: RAM (bank 3), it and the
+// row's 17 words = the RAM's address: the read loop reads it through the
+// same lookup, and stores the 6502's writes there. No cart over 128K has bank 3 in this
 // build: every row the table gets is a ROM's
 #define BC8_ROW_RAM		17u
 
@@ -252,19 +252,19 @@ static inline size_t bigcart_stats_text(const bigcart_stats_t *st, char *out, si
 static inline void bc8_tab_put(uint32_t *tab, uint32_t rows, uint32_t s, uint32_t where)
 {
 	if (s / 16 < rows) {
-		tab[s / 16 * BC8_ROW_WORDS + s % 16] = where - s % 16 * BIGCART_SECTOR;
+		tab[s / 16 * BC8_ROW_WORDS + s % 16] = where - s % 16 * BIGCART_SECTOR + BIGCART_CAR_HEADER;
 		if (s % 16 == 0)
 			tab[s / 16 * BC8_ROW_WORDS + BC8_ROW_RAM] = 0;
 	}
 	if (s % 16 == 0 && s)
-		tab[(s / 16 - 1) * BC8_ROW_WORDS + 16] = where - 16 * BIGCART_SECTOR;
+		tab[(s / 16 - 1) * BC8_ROW_WORDS + 16] = where - 16 * BIGCART_SECTOR + BIGCART_CAR_HEADER;
 }
 
 // Where the image's byte p is read: the engines' lookup
 static inline uint32_t bc8_addr(const uint32_t *tab, uint32_t p)
 {
-	uint32_t a = (p & 8191u) + BIGCART_CAR_HEADER;
-	return tab[(p >> 13) * BC8_ROW_WORDS + (a >> 9)] + a;
+	uint32_t o = p & 8191u;
+	return tab[(p >> 13) * BC8_ROW_WORDS + ((o + BIGCART_CAR_HEADER) >> 9)] + o;
 }
 
 // A big cart on a 400/800 is checked and runs at the cart's one clock
