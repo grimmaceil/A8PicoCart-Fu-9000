@@ -2032,11 +2032,11 @@ Loop
 
 ; ************************ DATA ****************************
 	.local menu_text1
-	.byte "   _   ___ ___ _       ___    "		; columns 0-29
-	icl 'version.inc'				; 30-34: the version, right-aligned in the gap
+	.byte "   _   ___ ___ _       ___   "		; columns 0-28
+	icl 'version.inc'				; 29-34: the version, right-aligned in the gap
 	.byte " _   "					; 35-39
 	.if .len menu_text1 <> 40
-	.error "the logo's top line is 40 characters (version.inc: 5)"
+	.error "the logo's top line is 40 characters (version.inc: 6)"
 	.endif
 	.endl
 	.local menu_text2

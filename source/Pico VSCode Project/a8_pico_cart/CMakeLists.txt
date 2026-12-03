@@ -22,6 +22,12 @@ target_compile_definitions(a8_pico_cart PRIVATE
     PICO_CORE1_STACK_SIZE=0x100
 )
 
+# -DA8_VERSION=v0.2: the firmware's version, in /TIMING.TXT's lines (timing_log.c).
+# build.sh passes what source/Atari Boot ROM/version.inc has: the one place it is set
+if (NOT A8_VERSION)
+    set(A8_VERSION "v?")
+endif()
+target_compile_definitions(a8_pico_cart PRIVATE A8_VERSION="${A8_VERSION}")
 # -DBIGCART_BUF16=1: the build "buf16": carts over 128K on a 400/800 with a 16K
 # buffer in RAM for the bank in sight (bc800.S, BC8_BUF); without it, "nobuf"
 if (BIGCART_BUF16)
