@@ -5,4 +5,4 @@
 ; sub versions (v0.2.1: the user, 2026-12-03). The user's rule (2026-12-01): +0.1
 ; with each push to GitHub, and a push only on the user's explicit OK after
 ; a test (or docs only).
-	.byte "  v0.2"
+	.byte "v0.2.2"
