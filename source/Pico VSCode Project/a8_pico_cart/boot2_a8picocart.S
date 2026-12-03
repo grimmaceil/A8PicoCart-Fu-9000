@@ -13,7 +13,7 @@
 //   enabled, reusing r1 = 1 there, to make room (4 bytes instead of 6). It
 //   matters here: the SDK comment says it has no effect unless
 //   PICO_FLASH_SPI_CLKDIV == 2, but that assumes a 125MHz clk_sys. The cart
-//   runs clk_sys at 295.2MHz, so the flash clock is 73.8MHz, above
+//   runs clk_sys at 250MHz, so the flash clock is 62.5MHz, the same as
 //   125MHz / 2. This code also runs again after every flash write (the
 //   SDK's flash_enable_xip_via_boot2), which restores it after those too.
 // Second stage boot code

@@ -146,9 +146,6 @@ void atari_cart_power_on(void)
 // main() found no Atari clock: we're on USB, so stop driving RD4/RD5
 __attribute__((noinline)) void atari_cart_clock(void)	// (flash code; not inlined: atari_cart_main stays as it was but for the call)
 {
-	// the voltage first (VSEL 0x0D: 1.20 V; reset 0x0B: 1.10 V): the PLL's
-	// restart and lock come between it and the faster clock
-	hw_write_masked(&vreg_and_chip_reset_hw->vreg, 0x0Du << VREG_AND_CHIP_RESET_VREG_VSEL_LSB, VREG_AND_CHIP_RESET_VREG_VSEL_BITS);
 	set_sys_clock_pll(CART_CLK_VCO_MHZ * MHZ, CART_CLK_DIV1, CART_CLK_DIV2);
 }
 
@@ -1672,7 +1669,7 @@ void emulate_cartridge(int cartType) {
  looked for: a read found later than this can't be answered before PHI2
  falls (~30 cycles to the data, plus the 6502's setup time).
 */
-#define BUS_LATE_BEFORE_END	53	// (45 at 250MHz, 48 at 266.4)
+#define BUS_LATE_BEFORE_END	45
 static uint32_t ras_late_limit(void) { return measured_s_period > BUS_LATE_BEFORE_END ? measured_s_period - BUS_LATE_BEFORE_END : 0; }
 
 static void set_ras_delay(uint32_t delay)
@@ -1710,7 +1707,7 @@ static void set_ras_delay(uint32_t delay)
  clock: nothing to serve yet anyway).
 */
 #define MEASURE_CYCLES		128		// ~72us per attempt
-#define MEASURE_TIMEOUT		236000	// polls, ~6ms (200000 at 250MHz, 213000 at 266.4); pin S toggles every ~0.56us
+#define MEASURE_TIMEOUT		200000	// polls, ~6ms at 250MHz; pin S toggles every ~0.56us
 #define MEASURE_SETTLE_MS	200		// after a power-on: measure until then
 #define MEASURE_DEADLINE_MS	250		// ms since the Pico's boot: the menu is served by then
 uint32_t measured_s_low_min, measured_s_low_max, measured_tries, measured_at_ms;
@@ -1807,7 +1804,7 @@ void __not_in_flash_func(measure_bus_timing)(uint32_t settle_ms)
  measurement, e.g.
      R37/35-43 139 e37 t200
  R = 400/800 (RASTIME) timing, X = XL/XE (PHI2) timing; then pin S low time
- average/min-max and period, in 3.39ns core clock cycles; eN = the low time of
+ average/min-max and period, in 4ns core clock cycles; eN = the low time of
  the first steady measurement, ~13ms after power-on (the one used before
  MEASURE_SETTLE_MS), or dN = none steady by MEASURE_DEADLINE_MS; tN = ms from
  the Pico's boot to the menu being served.
@@ -2609,8 +2606,8 @@ static void cmd_done(void)
  chose) to SCAN_LAST_BEFORE_END cycles before the cycle ends.
 */
 #define SCAN_STEPS			32		// at most: from the old minimum to SCAN_LAST_BEFORE_END
-#define SCAN_STEP			2		// core cycles between delays (6.8ns; 2 at 250MHz: 8ns, at 266.4: 7.5)
-#define SCAN_LAST_BEFORE_END	65	// the last delay: this many cycles before the cycle ends (55 at 250MHz, 59 at 266.4).
+#define SCAN_STEP			2		// core cycles between delays
+#define SCAN_LAST_BEFORE_END	55	// the last delay: this many cycles before the cycle ends.
 									// Later, a read can't be answered in time and the
 									// cart misframes cycles and drives RAM cycles (rp2040js)
 #define SCAN_STEP_CYCLES	16384	// bus cycles per delay (~9ms)
@@ -2782,7 +2779,7 @@ void __not_in_flash_func(atari_cart_main)()
 
 	// overclocking isn't necessary for most functions - but XEGS carts weren't working without it
 	// I guess we might as well have it on all the time.
-	atari_cart_clock();	// 295.2 MHz, the one clock from here on
+	atari_cart_clock();	// 250 MHz, the one clock from here on
 
 	// RAM that crt0 left alone to get here sooner (see "Power-on" above)
 	_Static_assert(sizeof(A8PicoCart_rom) == sizeof(boot_rom), "rom.h must be an 8K ROM");

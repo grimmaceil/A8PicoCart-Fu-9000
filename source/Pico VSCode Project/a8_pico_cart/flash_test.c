@@ -1,8 +1,8 @@
 /**
  * Flash read test (USB serial 'F'), for the 400/800 hangs.
  *
- * On the Atari the cart runs clk_sys at 295.2MHz (atari_cart_clock), and the
- * flash clock is clk_sys/4 = 73.8MHz: above the clock the SDK runs at 125MHz with
+ * On the Atari the cart runs clk_sys at 250MHz, and the flash clock is
+ * clk_sys/4 = 62.5MHz: the clock the SDK runs at 125MHz with
  * PICO_FLASH_SPI_CLKDIV 2, which is when its boot2 says the 1-cycle RX sample
  * delay matters. Before 2026-11-28 this fork's boot2 left that delay out.
  * The menu's first command (FatFs from flash) and ATR sector reads both read
@@ -16,7 +16,7 @@
  *     reference, which must agree with itself;
  *   - FT_PASSES times at the cart's clock for each RX sample delay 0-3, at
  *     the menu's divider (4) and at the big carts' (BIGCART_FLASH_DIV, 2:
- *     147.6MHz, over the Boya's 108MHz rating; BIGCART_RX_DELAY is its delay).
+ *     125MHz, over the Boya's 108MHz rating; BIGCART_RX_DELAY is its delay).
  * It reports the blocks that differ from the reference. The test code runs
  * from RAM with interrupts off while it reads, so a bad sample point can't
  * corrupt instruction fetches; between chunks it goes back to the normal
@@ -125,7 +125,7 @@ void flash_read_test(void (*print)(const char *line))
 		(unsigned long)dly0, (unsigned long)diff, FT_BLOCKS, diff ? " (UNRELIABLE REFERENCE)" : "");
 	print(line);
 
-	atari_cart_clock();
+	set_sys_clock_khz(250000, true);
 	uint32_t fast = clock_get_hz(clk_sys) / 1000;
 	// the menu's divider, then the big carts' (if the cart stops answering
 	// in those lines the flash didn't come back: unplug it)

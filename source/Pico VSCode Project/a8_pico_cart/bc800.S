@@ -3,7 +3,7 @@
  * Pico clone's two cores. Every byte the 6502 reads comes straight from the
  * board's Boya BY25Q128 flash (the uncached XIP window), found through one
  * table in cart order. bigcart.c makes the table, checks the image through
- * it at the run's flash clock (clk_sys 295.2 MHz, the flash at 147.6 MHz) and
+ * it at the run's flash clock (clk_sys 250 MHz, the flash at 125 MHz) and
  * starts both loops; docs/400-800-PORT.md, "Carts over 128K".
  *
  * The read loop is the one loop for $8000-$BFFF, 8K at a time by what the
@@ -32,9 +32,9 @@
  * CORE 0: THE READ LOOP (bc_read8: 8K banks at $A000-$BFFF, S5; bc_read16:
  * 16K banks at $8000-$BFFF, S4 and S5). It writes one register, GPIO_OUT
  * (and a written byte to RAM that a row names): D0-D7's direction is core
- * 1's. Cycles of clk_sys, 3.388 ns; X: the flash load, 48-49 on the user's
- * board (phase 0: 20 flash clocks and the SSI's own 8-9): 163-166 ns. In
- * brackets the loops before 2026-12-02's tightening (at 3.754 ns).
+ * 1's. Cycles of clk_sys, 4 ns; X: the flash load, 48-49 on the user's
+ * board (phase 0: 20 flash clocks and the SSI's own 8-9): 192-196 ns. In
+ * brackets the loops before 2026-12-02's tightening.
  *
  * A read is two samples: sample 1's A0-A12 (ands: one instruction, and the
  * sample is gone) for the lookup, then sample 2 less that A0-A12: where the
@@ -73,17 +73,16 @@
  *   on D0-D7            lsls str                             3
  * from the sample of the poll that saw the address move: 8K 22 + X [24],
  * 16K 26 + X, both halves [25, 26]. The poll adds 0-5, its last of fourteen
- * 0-6 [0-7]. At the worst: 8K 77 cycles, 261 ns [80: 300 ns]; 16K 81
- * cycles, 274 ns [82: 308 ns]; a first read 73, 247 ns (16K 76, 257 ns)
- * [75: 282 ns, 77: 289 ns].
+ * 0-6 [0-7]. At the worst: 8K 77 cycles, 308 ns [80]; 16K 81 cycles,
+ * 324 ns [82]; a first read 73, 292 ns (16K 76, 304 ns) [75, 77].
  *
  * What is between the address and the load, and why it stays:
- * - the mov's cycle: sample 1 comes 7 cycles (24 ns) after the poll, so
+ * - the mov's cycle: sample 1 comes 7 cycles (28 ns) after the poll, so
  *   that the lines that move after the first have crossed;
  * - sample 2 and its test: the 800's lines don't cross together, and a
  *   flash load started on a half-changed address costs the whole cycle.
- *   Sample 2 comes 9 cycles (30 ns; 16K: 10, 34 ns) after sample 1 [9 and
- *   7 cycles: 34 and 26 ns]: an address that stays that long is taken for
+ *   Sample 2 comes 9 cycles (36 ns; 16K: 10, 40 ns) after sample 1 [9 and
+ *   7 cycles]: an address that stays that long is taken for
  *   the read's (the bus simulation holds a wrong one for 25 ns, and its
  *   polls come 4 cycles apart where the count is 5: the 8K loop's cycle
  *   between the samples and the 16K loop's two row loads before sample 2
@@ -109,10 +108,10 @@
  * A WRITE (R/W low in sample 3; D0-D7 stay inputs: core 1). The row's word
  * 17 says whether its 8K is RAM. A ROM: nothing. RAM: as emulate_atr400_b3
  * latches it (finding 21): two polls for the address (as the hold's), then
- * polls 7 cycles apart until pin S falls (24 ns; the loop it copies: 28-32);
+ * polls 7 cycles apart until pin S falls (28 ns; the loop it copies: 28-32);
  * the sample two polls before the one with pin S low has the 6502's byte:
  * stored if its address is still the read's, 9 cycles from the poll that
- * saw the fall. Then twelve polls 5 cycles apart (203 ns): past pin S's low
+ * saw the fall. Then twelve polls 5 cycles apart (240 ns): past pin S's low
  * time, to where the next cycle's address is on the bus. A line moved: a
  * read like any other, 4 cycles more than after a read. None moved: the
  * same place is written again (INC's second write), and the polls for pin S
@@ -137,10 +136,10 @@
  *   cycles from the poll that has CCTL low [41].
  * - By data (MegaCart): polls 4 cycles apart, three registers in turn (the
  *   third to the first: 5); the sample two before the one with pin S low
- *   has the byte (finding 21: 14-34 ns before it; the menu's loops take the
+ *   has the byte (finding 21: 16-40 ns before it; the menu's loops take the
  *   one before, 0-32 ns). From the pin S fall to the pointer's store: 0-5
- *   cycles to the poll that sees it, 8-9 to the store: 14 cycles, 47 ns at
- *   most [0-7 and 9: 60 ns]. Core 0 loads the pointer 7 cycles after the
+ *   cycles to the poll that sees it, 8-9 to the store: 14 cycles, 56 ns at
+ *   most [0-7 and 9: 16 cycles]. Core 0 loads the pointer 7 cycles after the
  *   poll that sees S4/S5 low again; the 6502 keeps its address 30 ns and
  *   more after PHI2 (pin S falls ~10 ns after it) and the 74LS42 comes
  *   after that: that load is at 70 ns at the very earliest, 110-160 ns on
@@ -333,7 +332,7 @@
 	.if	\two
 	ldr	r3, [r6, r2]			@ row[(A + 16) >> 9] of $8000-$9FFF
 	ldr	r2, [r7, r2]			@ ... and of $A000-$BFFF
-	ldr	r1, [r4, #GPIO_IN]			@ sample 2, 10 cycles (34 ns) after sample 1
+	ldr	r1, [r4, #GPIO_IN]			@ sample 2, 10 cycles (40 ns) after sample 1
 	subs	r1, r1, r0
 	lsls	r1, r1, #7				@ C = S5, N = S4
 	bcc	5f						@ $A000-$BFFF
@@ -346,7 +345,7 @@
 	BC8_OUT	\name, r2, r8
 	.else
 	ldr	r2, [r6, r2]			@ row[(A + 16) >> 9]
-	nop							@ (sample 2 comes 9 cycles, 30 ns, after sample 1)
+	nop							@ (sample 2 comes 9 cycles, 36 ns, after sample 1)
 	ldr	r3, [r4, #GPIO_IN]			@ sample 2
 	subs	r3, r3, r0
 	tst	r3, r7					@ the same A0-A12, and S5 low?

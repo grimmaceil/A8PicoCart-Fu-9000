@@ -5,7 +5,7 @@
  * bigcart_load (flash code, the normal SSI setup): the table with one entry
  * per 512-byte sector of the file, the hot sectors copied to cart_ram, and
  * the preflight: every byte of the image read from RAM code with the flash
- * at clk_sys/2 (147.6 MHz, ABOVE the Boya chip's rated 108/120 MHz: the
+ * at clk_sys/2 (125 MHz, ABOVE the Boya chip's rated 108/120 MHz: the
  * user's choice, only while a big cart runs or is checked), as the engine
  * will read it, and its sums compared with the file's as FatFs reads it at
  * the normal setup. bigcart_run (at ACTIVATE_CART) sets the flash to that
@@ -13,7 +13,7 @@
  *
  * On a 400/800 (bc8_*; bc800.S has the engines): no hot sectors, every byte
  * from flash through a table in cart order, the check and the run at the
- * cart's one clock (295.2 MHz) with the flash at clk_sys/2 = 147.6 MHz, the
+ * cart's one clock (250 MHz) with the flash at clk_sys/2 = 125 MHz, the
  * read loop on core 0 and the bank side on core 1.
  *
  * The functions named bc_* run with the SSI off its normal setup: RAM only,
@@ -49,7 +49,7 @@
 extern unsigned char cart_ram[128 * 1024];
 extern char errorBuf[40];
 extern bool ras_mode;									// atari_cart.c: a 400/800 (pin S is RASTIME)
-extern uint32_t ras_sample_delay, measured_s_period;	// ... its sample point and its bus cycle, in core cycles (295.2 MHz)
+extern uint32_t ras_sample_delay, measured_s_period;	// ... its sample point and its bus cycle, in core cycles (250 MHz)
 extern unsigned char cart_d5xx[256];					// the menu's $D5xx window
 
 _Static_assert(BIGCART_RAM == 128 * 1024, "cart_ram's size");
