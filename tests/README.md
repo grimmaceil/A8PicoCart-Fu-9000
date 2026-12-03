@@ -597,8 +597,8 @@ writes, and answers the menu's `$D5DF` command handshake.
     user's board (48-49 cycles); the default, 13, is that measurement
     loop's 55, and the runs at 140 and 180 ns pass with it too. `buf16`
     with the build that has the buffer (`BIGCART_BUF16=1 ./build.sh`).
-    Checked in every run: the preflight and the loops at 266 MHz and 1.15 V
-    (the regulator's register), the menu back at 250 MHz, the launch line
+    Checked in every run: the preflight, the menu after it and the loops at
+    the one clock, 266.4 MHz and 1.15 V (the regulator's register), the launch line
     at $D5A0; that both loops **run alone**: each PC in its own code,
     interrupts off, core 0 reading GPIO_IN, RAM and the uncached XIP
     window and writing GPIO_OUT only, core 1 reading GPIO_IN, its SysTick

@@ -12,9 +12,9 @@
  * clock for good and enters the engine.
  *
  * On a 400/800 (bc8_*; bc800.S has the engines): no hot sectors, every byte
- * from flash through a table in cart order, the check and the run at
- * clk_sys 266 MHz with the flash at 133 MHz, the read loop on core 0 and
- * the bank side on core 1.
+ * from flash through a table in cart order, the check and the run at the
+ * cart's one clock (266.4 MHz) with the flash at clk_sys/2 = 133.2 MHz, the
+ * read loop on core 0 and the bank side on core 1.
  *
  * The functions named bc_* run with the SSI off its normal setup: RAM only,
  * no call or literal into flash (tests/ram_only.sh checks the build).
@@ -26,12 +26,9 @@
 #include "pico/bootrom.h"
 #include "pico/multicore.h"
 #include "hardware/sync.h"
-#include "hardware/clocks.h"
-#include "hardware/pll.h"
 #include "hardware/structs/bus_ctrl.h"
 #include "hardware/structs/scb.h"
 #include "hardware/structs/sio.h"
-#include "hardware/structs/vreg_and_chip_reset.h"
 #include "hardware/structs/ssi.h"
 #include "hardware/structs/psm.h"
 #include "hardware/structs/systick.h"
@@ -52,7 +49,7 @@
 extern unsigned char cart_ram[128 * 1024];
 extern char errorBuf[40];
 extern bool ras_mode;									// atari_cart.c: a 400/800 (pin S is RASTIME)
-extern uint32_t ras_sample_delay, measured_s_period;	// ... its sample point and its bus cycle, in core cycles at 250 MHz
+extern uint32_t ras_sample_delay, measured_s_period;	// ... its sample point and its bus cycle, in core cycles (266.4 MHz)
 extern unsigned char cart_d5xx[256];					// the menu's $D5xx window
 
 _Static_assert(BIGCART_RAM == 128 * 1024, "cart_ram's size");
@@ -174,24 +171,8 @@ static void bc_env_init(bc_env_t *e)
 	e->flush = (void (*)(void))rom_func_lookup(ROM_FUNC_FLASH_FLUSH_CACHE);
 }
 
-// The 400/800's run clock, on and off: clk_sys from the second PLL (the
-// USB's: nothing uses it in an Atari; bc8_load has set it), so that the
-// switch is the clock mux alone, some microseconds: the OS's cold start
-// reads the cart again within 0.25 ms of the menu's ACTIVATE. The core's
-// voltage first on the way up, the clock first on the way down
-static void bc8_clock(bool run)
-{
-	if (run)
-		hw_write_masked(&vreg_and_chip_reset_hw->vreg, BC8_VSEL << VREG_AND_CHIP_RESET_VREG_VSEL_LSB, VREG_AND_CHIP_RESET_VREG_VSEL_BITS);
-	clock_configure(clk_sys, CLOCKS_CLK_SYS_CTRL_SRC_VALUE_CLKSRC_CLK_SYS_AUX,
-		run ? CLOCKS_CLK_SYS_CTRL_AUXSRC_VALUE_CLKSRC_PLL_USB : CLOCKS_CLK_SYS_CTRL_AUXSRC_VALUE_CLKSRC_PLL_SYS,
-		(run ? BC8_MHZ : 250u) * MHZ, (run ? BC8_MHZ : 250u) * MHZ);
-	if (!run)
-		hw_write_masked(&vreg_and_chip_reset_hw->vreg, VREG_AND_CHIP_RESET_VREG_VSEL_RESET << VREG_AND_CHIP_RESET_VREG_VSEL_LSB, VREG_AND_CHIP_RESET_VREG_VSEL_BITS);
-}
-
 // ... on a 400/800: the table (bigcart.h: a row for each 8K, in cart order),
-// and the preflight at the run clock: every byte of the image, as the read
+// and the preflight at the run's flash clock: every byte of the image, as the read
 // loop will find it. Nothing of the image is kept in RAM
 static bool bc8_load(FIL *fil, const bigcart_type_t *t)
 {
@@ -220,20 +201,10 @@ static bool bc8_load(FIL *fil, const bigcart_type_t *t)
 
 	bc_env_t *env = (bc_env_t *)(void *)&cart_ram[BC8_ENV_AT];
 	bc_env_init(env);
-	// the second PLL to the run clock (a PLL that has these settings is left
-	// alone), the clocks it fed off: nothing uses them in an Atari
-	clock_stop(clk_usb);
-	clock_stop(clk_adc);
-	clock_stop(clk_rtc);
-	clock_stop(clk_peri);
-	pll_init(pll_usb, 1, BC8_VCO_MHZ * MHZ, 6, 1);
-	bc8_clock(true);
-	busy_wait_us(1000);		// (the regulator settles)
 	for (int pass = 0; pass < BIGCART_PREFLIGHT_PASSES && clean; pass++) {
 		bc8_preflight(env, tab, t->size, &got);
 		clean = got.s1 == want.s1 && got.s2 == want.s2;
 	}
-	bc8_clock(false);
 	if (!clean) {
 		strcpy(errorBuf, BIGCART_MSG_CHECK);
 		return false;
@@ -851,7 +822,7 @@ static void BC_RAM(bc8_enter)(uint32_t two, uint32_t **shared)
 
 // A 400/800, at ACTIVATE: nothing but the two loops may run or touch the
 // flash from here to the cart's button: every interrupt source off besides
-// PRIMASK, the timer's alarms and the watchdog too. The run clock; core 0
+// PRIMASK, the timer's alarms and the watchdog too. Core 0
 // first at every RAM bank; RD4/RD5 held by their pads' output override, so
 // that the read loop can write a byte to GPIO_OUT alone (D0-D7's direction
 // is core 1's: outputs while the cart is selected); the shared pointer at
@@ -867,7 +838,6 @@ static void bc8_run(const bigcart_type_t *t)
 	*(io_rw_32 *)(PPB_BASE + M0PLUS_NVIC_ICER_OFFSET) = ~0u;
 	timer_hw->inte = 0;
 	hw_clear_bits(&watchdog_hw->ctrl, WATCHDOG_CTRL_ENABLE_BITS);
-	bc8_clock(true);
 	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC0_BITS;
 	while (!bus_ctrl_hw->priority_ack) ;
 	// RD4 and RD5 as bigcart_run has put them: 3 = driven high, 2 = low
@@ -878,11 +848,11 @@ static void bc8_run(const bigcart_type_t *t)
 	memcpy((void *)BC8_BANK_AT, bc8_bank_start, (size_t)(bc8_bank_end - bc8_bank_start));
 	*par = (bc8_bank_t){ .table = tab, .shared = shared, .bank_mask = t->bank_mask, .bank = t->start_bank, .shift = shift,
 		.by_addr = t->family == BIGCART_S5 || t->family == BIGCART_16K_ADDR, .sel = two ? 0x03000000u : 0x02000000u,
-		// $D5xx: from the scan's sample point to BIGCART_RAS_END before the cycle's end, at the run clock
-		.cc_hi = rvr + 1 - bc8_scale(ras_sample_delay), .cc_lo = rvr + 1 - bc8_scale(measured_s_period - BIGCART_RAS_END),
+		// $D5xx: from the scan's sample point to BIGCART_RAS_END before the cycle's end
+		.cc_hi = rvr + 1 - ras_sample_delay, .cc_lo = rvr + 1 - (measured_s_period - BIGCART_RAS_END),
 #if BC8_BUF
-		.end = rvr + 1 - bc8_scale(measured_s_period), .buf = cart_ram, .live = (uint32_t *)(void *)&cart_ram[BC8_BUF_BYTES],
-		.smp = bc8_scale(ras_sample_delay),
+		.end = rvr + 1 - measured_s_period, .buf = cart_ram, .live = (uint32_t *)(void *)&cart_ram[BC8_BUF_BYTES],
+		.smp = ras_sample_delay,
 #endif
 	};
 	bc8_enter(two, shared);

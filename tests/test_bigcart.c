@@ -285,8 +285,6 @@ static void test_bc8(void)
 	CHECK(BC8_ROWS_MAX == 256 && BC8_TAB_BYTES == 32768 && BC8_ENV_AT + 1024 <= BIGCART_RAM, "the table of the largest image (256 rows of 128 bytes) and the work area fit cart_ram");
 	CHECK(BC8_TAB_AT == (BC8_BUF ? 16384 + 256 : 0), "the table's place: after the buffer and core 1's row in the build with a buffer");
 	CHECK(sizeof BC8_MSG_RUN == 41, "the menu's line is 40 characters");
-	CHECK(bc8_scale(250) == 266 && bc8_scale(139) == 148 && bc8_scale(53) == 56 && bc8_scale(8) == 9 && BC8_VCO_MHZ == 12 * 133 && BC8_VCO_MHZ / 6 == BC8_MHZ,
-		"the run clock: 266 MHz from the PLL's 1596 MHz; 139 cycles of the menu's clock are 148, 53 are 56");
 	for (size_t ti = 0; ti < BIGCART_TYPES; ti++) {
 		const bigcart_type_t *t = &bigcart_types[ti];
 		static uint16_t where[FLASH_SECTORS];

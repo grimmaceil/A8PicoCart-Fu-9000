@@ -267,16 +267,10 @@ static inline uint32_t bc8_addr(const uint32_t *tab, uint32_t p)
 	return tab[(p >> 13) * BC8_ROW_WORDS + (a >> 9)] + a;
 }
 
-// The clocks while a big cart is checked or runs on a 400/800 (the purple
-// Pico clone, its Boya BY25Q128 flash): clk_sys 266 MHz at a core voltage of
-// 1.15 V, the flash at clk_sys / 2 = 133 MHz (the chip's SSI divides by 2 at
-// least). Every other loop and the menu keep 250 MHz and 62.5 MHz
-#define BC8_MHZ			266u
-#define BC8_VCO_MHZ		1596u	// the second PLL: 12 MHz * 133, / 6
-#define BC8_VSEL		0x0Cu	// VREG's VSEL: 1.15 V (its default, 0x0B: 1.10 V)
+// A big cart on a 400/800 is checked and runs at the cart's one clock
+// (atari_cart.h: 266.4 MHz at 1.15 V) with the Boya flash at clk_sys / 2 =
+// 133.2 MHz (BIGCART_FLASH_DIV); the menu's is clk_sys / 4
 #define BC8_MSG_RUN		"   Big cart: 266 MHz, flash 133 MHz     "	// the menu's line before the start (40 characters)
-// a number of core cycles at the menu's 250 MHz, in cycles at BC8_MHZ
-static inline uint32_t bc8_scale(uint32_t cycles) { return (cycles * BC8_MHZ + 125u) / 250u; }
 // BC8_BUF (the build "buf16"): one buffer in RAM for the bank in sight, and
 // a row of core 1's own whose words go to it (bc800.S)
 #define BC8_BUF_BYTES	16384u	// the buffer for the bank in sight
@@ -293,9 +287,9 @@ static inline uint32_t bc8_scale(uint32_t cycles) { return (cycles * BC8_MHZ + 1
 #define BC8_LINE_AT		0xA0
 
 // ---- the Pico side (bigcart.c) ----
-#define BIGCART_FLASH_DIV	2	// the flash clock divider while a big cart runs: clk_sys / 2
+#define BIGCART_FLASH_DIV	2	// the flash clock divider while a big cart runs: clk_sys 266.4 MHz / 2 = 133.2 MHz
 #define BIGCART_PREFLIGHT_PASSES	4	// times the whole image is read at that setup before a launch (~0.25 s each for 1 MB; the command's watchdog is 4 s)
-#define BIGCART_RAS_END		8	// 400/800: a $D5xx access is looked for until this many cycles (at 250 MHz) before the bus cycle's end
+#define BIGCART_RAS_END		9	// (8 at 250 MHz) 400/800: a $D5xx access is looked for until this many cycles before the bus cycle's end
 #define BIGCART_RX_DELAY	2	// ... and the SSI's RX sample delay then (boot2's is 1; phase 0: 1 and 2 clean, 2 by fm_pick_delay's rule; the Boya's data comes up to 7 ns after the clock's fall: at 133 MHz delay 1 samples at 7.5 ns, 2 at 11.3)
 
 #ifdef FF_DEFINED	// (ff.h)

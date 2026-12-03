@@ -3,7 +3,7 @@
  * Pico clone's two cores. Every byte the 6502 reads comes straight from the
  * board's Boya BY25Q128 flash (the uncached XIP window), found through one
  * table in cart order. bigcart.c makes the table, checks the image through
- * it at the run clock (clk_sys 266 MHz, the flash at 133 MHz) and starts
+ * it at the run's flash clock (clk_sys 266.4 MHz, the flash at 133.2 MHz) and starts
  * both loops; docs/400-800-PORT.md, "Carts over 128K".
  *
  * The read loop is the one loop for $8000-$BFFF, 8K at a time by what the
@@ -31,7 +31,7 @@
  * CORE 0: THE READ LOOP (bc_read8: 8K banks at $A000-$BFFF, S5; bc_read16:
  * 16K banks at $8000-$BFFF, S4 and S5). It writes one register, GPIO_OUT
  * (and a written byte to RAM that a row names): D0-D7's direction is core
- * 1's. Cycles of clk_sys, 3.76 ns; X: the flash
+ * 1's. Cycles of clk_sys, 3.75 ns; X: the flash
  * load, 48-49 on the user's board (phase 0: 20 flash clocks and the SSI's
  * own 8-9).
  *

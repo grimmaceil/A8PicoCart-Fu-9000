@@ -303,8 +303,8 @@ if [ -f flashfs-big.img ]; then
 	# valid at 100, 140 and 180 ns; by address 8K and 16K, by data. xip=7:
 	# the flash byte's time as phase 0 measured it on the user's board (48-49
 	# cycles; the default, 13, is the measurement loop's 55). Every run
-	# checks the preflight and the loops at 266 MHz and 1.15 V and the menu
-	# back at 250 MHz, the launch line, and that both loops run alone: each
+	# checks the preflight and the loops at the one clock (266.4 MHz, 1.15
+	# V, nothing switches it), the launch line, and that both loops run alone: each
 	# PC in its own code, interrupts off, core 0 writing GPIO_OUT only, core
 	# 1 never reading flash (the build with a buffer: never while core 0
 	# does), every byte from the flash window. b3rows: the read loop's RAM

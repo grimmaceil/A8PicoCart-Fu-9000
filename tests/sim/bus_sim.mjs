@@ -1212,8 +1212,8 @@ if (rOpt && !engine) {
    chose, set before ACTIVATE (the user's 800: td=148 delay=56). What
    differs there: nothing of the image is kept in RAM (every byte is a
    flash read: the preflight reads the whole image), the check and the run
-   are at clk_sys 266 MHz with the core at 1.15 V (the menu between them
-   at 250 MHz and 1.10 V again), OPEN_ITEM leaves the menu a line at $D5A0;
+   are at the menu's clk_sys, 266.4 MHz, with the core at 1.15 V (one
+   clock: nothing switches it), OPEN_ITEM leaves the menu a line at $D5A0;
    the engines answer S4/S5 low as a ROM does, a write too; a byte whose
    address left the cart during its load is on the bus for some cycles
    before it is let go (checked after the fall only); every bank of the
@@ -1701,8 +1701,8 @@ if (bigOpt && !engine) {
 		const timed = 0;
 		const passes = (big.fast - timed) / flashBytes;
 		// a 400/800: the check ran at the run clock and voltage, and the menu has its own again
-		if (ras && want !== 'slot' && (big.fastClk !== 266e6 || big.fastVreg !== 0xc)) return `the preflight's reads at clk_sys ${big.fastClk / 1e6} MHz, VREG's VSEL ${big.fastVreg}: want 266 MHz and 12 (1.15 V)`;
-		if (ras && (mcu.clkSys !== big.clk0 || ((big.vreg >> 4) & 15) !== 0xb)) return `after OPEN_ITEM clk_sys ${mcu.clkSys / 1e6} MHz, VSEL ${(big.vreg >> 4) & 15}: want the menu's ${big.clk0 / 1e6} MHz and 11 (1.10 V)`;
+		if (ras && want !== 'slot' && (big.fastClk !== 266.4e6 || big.fastVreg !== 0xc)) return `the preflight's reads at clk_sys ${big.fastClk / 1e6} MHz, VREG's VSEL ${big.fastVreg}: want 266.4 MHz and 12 (1.15 V)`;
+		if (ras && (mcu.clkSys !== 266.4e6 || big.clk0 !== 266.4e6 || ((big.vreg >> 4) & 15) !== 0xc)) return `after OPEN_ITEM clk_sys ${mcu.clkSys / 1e6} MHz (the menu's ${big.clk0 / 1e6}), VSEL ${(big.vreg >> 4) & 15}: want 266.4 MHz and 12 (1.15 V)`;
 		if (want === 'check' ? !(passes >= 1 && passes <= PASSES && Number.isInteger(passes)) : passes !== PASSES) return `the preflight read ${big.fast} bytes from flash at divider ${BIG_DIV}, want ${PASSES} passes of ${flashBytes} (the image's bytes that aren't kept in RAM)${timed ? ` and ${timed} timed` : ''}`;
 		if (want === 'check' && !big.bad) return 'bcbad: no read was spoiled';
 		return null;
@@ -1762,7 +1762,7 @@ if (bigOpt && !engine) {
 			if (ssi.baudr !== BIG_DIV || ssi.dly !== RX_DELAY || ssi.ssienr !== 1) return `the engine's SSI: divider ${ssi.baudr}, RX delay ${ssi.dly}, want ${BIG_DIV} and ${RX_DELAY}`;
 			if (ras) {
 				if (st[0] === 0x42435331) return 'bigcart_stats has its magic: the 400/800 engines count nothing, and the menu must show no counters after them';
-				if (mcu.clkSys !== 266e6 || ((big.vreg >> 4) & 15) !== 0xc) return `the engines' clk_sys ${mcu.clkSys / 1e6} MHz, VSEL ${(big.vreg >> 4) & 15}: want 266 MHz and 12 (1.15 V)`;
+				if (mcu.clkSys !== 266.4e6 || ((big.vreg >> 4) & 15) !== 0xc) return `the engines' clk_sys ${mcu.clkSys / 1e6} MHz, VSEL ${(big.vreg >> 4) & 15}: want 266.4 MHz and 12 (1.15 V)`;
 				if (!c1.on || !guard.on) return `the loops aren't running: core 0 ${guard.on ? 'in' : 'not in'} ${BT.fn}, core 1 ${c1.on ? 'started' : 'not started'}`;
 			}
 			else if (st[0] !== 0x42435331 || st[1] !== type) return `bigcart_stats: magic ${st[0].toString(16)}, type ${st[1]}`;
