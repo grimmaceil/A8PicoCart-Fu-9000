@@ -590,7 +590,7 @@ writes, and answers the menu's `$D5DF` command handshake.
   - a 400/800 bus (branch `bigcart-800c`: `bc800.S`, the read loop
     `bc_read8` / `bc_read16` on core 0 and the bank side `bc8_bank` on a
     second simulated core): the same run at the user's 800's timing
-    (`td=148 delay=66` at the cart's 295.2 MHz, `s5clean settle=20`): types 42, 30, 61 at 100 and
+    (`td=148 delay=53` at the cart's 250 MHz, `s5clean settle=20`): types 42, 30, 61 at 100 and
     140 ns, 30, 31, 32, 64 and 75 at 140 and 180 ns, the control at 260 ns;
     with `rightslot` 4 with `Big carts: right slot empty` and no SSI
     access. `xip=7`: the flash byte's time as phase 0 measured it on the
@@ -598,7 +598,7 @@ writes, and answers the menu's `$D5DF` command handshake.
     loop's 55, and the runs at 140 and 180 ns pass with it too. `buf16`
     with the build that has the buffer (`BIGCART_BUF16=1 ./build.sh`).
     Checked in every run: the preflight, the menu after it and the loops at
-    the one clock, 295.2 MHz and 1.20 V (the regulator's register), the launch line
+    the one clock, 250 MHz and 1.10 V (the regulator's register), the launch line
     at $D5A0; that both loops **run alone**: each PC in its own code,
     interrupts off, core 0 reading GPIO_IN, RAM and the uncached XIP
     window and writing GPIO_OUT only, core 1 reading GPIO_IN, its SysTick
