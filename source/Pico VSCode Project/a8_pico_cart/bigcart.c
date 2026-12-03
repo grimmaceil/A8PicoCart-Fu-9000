@@ -55,19 +55,10 @@ extern unsigned char cart_d5xx[256];					// the menu's $D5xx window
 _Static_assert(BIGCART_RAM == 128 * 1024, "cart_ram's size");
 
 #define BC_RAM(name)	__attribute__((noinline, section(".ram_deferred." #name))) name
-#define BC_SYNC_WORDS	16
 #define BC_SYNC_AT		0x100	// words of the firmware's own image (its vector table), read back after the fast reads
 
-// what the RAM code needs to get back to the normal setup
-typedef struct {
-	uint32_t div0, dly0;			// the normal flash clock divider and RX sample delay
-	const volatile uint32_t *sync;	// BC_SYNC_WORDS words in the uncached XIP window ...
-	uint32_t ref[BC_SYNC_WORDS];	// ... as they read at the normal setup
-	uint32_t boot2[64];				// boot2, to run from RAM
-	void (*connect)(void), (*exit_xip)(void), (*flush)(void);	// boot ROM
-	uint32_t resync;				// times the flash had to be set up again
-} bc_env_t;
-// It lives in cart_ram, in the 508 bytes between the table's end and the
+// bc_env_t (bigcart.h: what the RAM code needs to get back to the normal
+// setup) lives in cart_ram, in the 508 bytes between the table's end and the
 // first hot sector (RAM is short: nothing of a big cart is in .bss but
 // bc_type and the XL/XE engines' counters)
 #define BC_ENV_SIZE	((sizeof(bc_env_t) + 3u) & ~3u)
@@ -86,7 +77,7 @@ bigcart_stats_t __uninitialized_ram(bigcart_stats);
 // The flash clock divider and RX sample delay; the SSI's mode stays as
 // boot2 left it (memory-mapped reads go on working). The SSI must be idle
 // and disabled for the change, and nothing may read flash meanwhile.
-static void BC_RAM(bc_ssi)(uint32_t div, uint32_t dly)
+void BC_RAM(bc_ssi)(uint32_t div, uint32_t dly)
 {
 	for (uint32_t n = 100000; n && (ssi_hw->sr & SSI_SR_BUSY_BITS); n--) ;
 	ssi_hw->ssienr = 0;
@@ -100,7 +91,7 @@ static void BC_RAM(bc_ssi)(uint32_t div, uint32_t dly)
 // it up again as the SDK does after a flash write. If that doesn't help
 // there is no flash code to go back to: wait for the command watchdog
 // (cmd_watch), which reboots the Pico and tells the menu.
-static void BC_RAM(bc_leave)(bc_env_t *e)
+void BC_RAM(bc_leave)(bc_env_t *e)
 {
 	for (uint32_t try = 0; ; try++) {
 		uint32_t bad = 0;
@@ -158,8 +149,9 @@ static void BC_RAM(bc8_preflight)(bc_env_t *e, const uint32_t *tab, uint32_t n, 
 // ---------------------------------------------------------------------------
 // flash code, at the normal setup
 
-static void bc_env_init(bc_env_t *e)
+void bc_env_init(bc_env_t *e)
 {
+	e->resync = 0;
 	e->div0 = ssi_hw->baudr;
 	e->dly0 = ssi_hw->rx_sample_dly;
 	e->sync = (const volatile uint32_t *)(XIP_NOCACHE_NOALLOC_BASE + BC_SYNC_AT);

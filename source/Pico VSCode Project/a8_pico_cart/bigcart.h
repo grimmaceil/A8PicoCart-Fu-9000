@@ -292,6 +292,21 @@ static inline uint32_t bc8_addr(const uint32_t *tab, uint32_t p)
 #define BIGCART_RAS_END		10	// (8 at 250 MHz, 9 at 266.4) 400/800: a $D5xx access is looked for until this many cycles before the bus cycle's end
 #define BIGCART_RX_DELAY	2	// ... and the SSI's RX sample delay then (boot2's is 1). The sample is 1 + delay cycles after the flash clock's fall. Phase 0 on this board, divider 2, 200-250 MHz: delays 1 and 2 clean, 0 and 3 not: at 200 MHz 5 ns fails and 10 reads, at 250 MHz 8 and 12 read and 16 fails, so the data starts 5-8 ns after the fall and lasts a flash clock. At 147.6 MHz (6.8 ns): delay 1 samples at 6.8 ns (clean only if the data starts before that), 2 at 10.2 ns (inside for every start phase 0 allows: 2.2 ns after the latest start, 1.6 before the earliest end), 3 at 13.6 ns (past the end if it starts before 6.8). So 2; USB 'F' measures it on the board
 
+// The flash at another clock divider and RX sample delay, and back (RAM code,
+// .ram_deferred: bigcart.c; USB 'F' copies that section itself and uses them)
+#define BC_SYNC_WORDS	16
+typedef struct {					// what the RAM code needs to get back to the normal setup
+	uint32_t div0, dly0;			// the normal flash clock divider and RX sample delay
+	const volatile uint32_t *sync;	// BC_SYNC_WORDS words in the uncached XIP window ...
+	uint32_t ref[BC_SYNC_WORDS];	// ... as they read at the normal setup
+	uint32_t boot2[64];				// boot2, to run from RAM
+	void (*connect)(void), (*exit_xip)(void), (*flush)(void);	// boot ROM
+	uint32_t resync;				// times the flash had to be set up again
+} bc_env_t;
+void bc_env_init(bc_env_t *e);			// (flash code, at the normal setup)
+void bc_ssi(uint32_t div, uint32_t dly);	// the SSI's divider and delay; nothing may read flash but RAM code until bc_leave
+void bc_leave(bc_env_t *e);				// the normal setup again; the flash set up again if it no longer reads (e->resync)
+
 #ifdef FF_DEFINED	// (ff.h)
 // The table, the hot sectors and the preflight for the open CAR file fil of
 // type t, in cart_ram. False: errorBuf says why
