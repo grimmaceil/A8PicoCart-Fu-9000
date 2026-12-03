@@ -16,8 +16,10 @@ extern uint32_t measured_early_low, measured_tries, measured_at_ms;
 // /TIMING.TXT on the cart's drive (the user: "save timing on the pico flash
 // when I run it"): one line a menu start, what '?' shows without reading
 // the screen:
-//   12 R39/37-45 148 e39 t210 250.0MHz | 48 #####*#####.. 72 | s58 217ns | RAM 16+16+0 S80 free d0 W16+16 r0
-// the run's number (the last line's + 1: there is no clock), the banner's
+//   12 v0.2 R39/37-45 148 e39 t210 250.0MHz | 48 #####*#####.. 72 | s58 217ns | RAM 16+16+0 S80 free d0 W16+16 r0
+// the run's number (the last line's + 1: there is no clock), the firmware's
+// version (A8_VERSION: build.sh passes version.inc's; the menu's start is
+// the place for it: nothing is written once a cart runs), the banner's
 // measurement (R: 400/800, X: XL/XE), the clock, the scan's map, the sample
 // point in use in core cycles and ns, the RAM probe's line (ram: $D502).
 // map: the scan's, 40 characters ($D560).
@@ -48,7 +50,7 @@ void timing_log(const char *map, const char *ram)
 			goto out;
 		int ml = 40;
 		while (ml && map[ml - 1] == ' ') ml--;
-		n = snprintf(b, sizeof b, "%lu %c%lu/%lu-%lu %lu %c%lu t%lu %u.%uMHz | %.*s | s%lu %luns | %.40s\r\n", run, ras_mode ? 'R' : 'X',
+		n = snprintf(b, sizeof b, "%lu " A8_VERSION " %c%lu/%lu-%lu %lu %c%lu t%lu %u.%uMHz | %.*s | s%lu %luns | %.40s\r\n", run, ras_mode ? 'R' : 'X',
 			(unsigned long)measured_s_low, (unsigned long)measured_s_low_min, (unsigned long)measured_s_low_max,
 			(unsigned long)measured_s_period, measured_stable ? 'e' : 'd',
 			(unsigned long)(measured_stable ? measured_early_low : (measured_tries < 99 ? measured_tries : 99)),
