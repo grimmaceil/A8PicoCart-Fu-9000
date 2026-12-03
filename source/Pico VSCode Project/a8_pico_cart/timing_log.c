@@ -16,7 +16,7 @@ extern uint32_t measured_early_low, measured_tries, measured_at_ms;
 // /TIMING.TXT on the cart's drive (the user: "save timing on the pico flash
 // when I run it"): one line a menu start, what '?' shows without reading
 // the screen:
-//   12 R39/37-45 148 e39 t210 266.4MHz | 48 #####*#####.. 72 | s58 217ns | RAM 16+16+0 S80 free d0 W16+16 r0
+//   12 R43/41-50 165 e43 t210 295.2MHz | 53 #####*#####.. 79 | s66 223ns | RAM 16+16+0 S80 free d0 W16+16 r0
 // the run's number (the last line's + 1: there is no clock), the banner's
 // measurement (R: 400/800, X: XL/XE), the clock, the scan's map, the sample
 // point in use in core cycles and ns, the RAM probe's line (ram: $D502).

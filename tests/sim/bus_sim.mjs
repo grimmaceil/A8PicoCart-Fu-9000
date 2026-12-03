@@ -1209,10 +1209,10 @@ if (rOpt && !engine) {
    from the boot ROM's start sequence on (rp2040js has one core: the two
    share its memory and pins, each has its time, and the earlier one
    steps). delay=N: the sample point a real machine's bus timing scan
-   chose, set before ACTIVATE (the user's 800: td=148 delay=56). What
+   chose, set before ACTIVATE (the user's 800: td=148 delay=66). What
    differs there: nothing of the image is kept in RAM (every byte is a
    flash read: the preflight reads the whole image), the check and the run
-   are at the menu's clk_sys, 266.4 MHz, with the core at 1.15 V (one
+   are at the menu's clk_sys, 295.2 MHz, with the core at 1.20 V (one
    clock: nothing switches it), OPEN_ITEM leaves the menu a line at $D5A0;
    the engines answer S4/S5 low as a ROM does, a write too; a byte whose
    address left the cart during its load is on the bus for some cycles
@@ -1701,8 +1701,8 @@ if (bigOpt && !engine) {
 		const timed = 0;
 		const passes = (big.fast - timed) / flashBytes;
 		// a 400/800: the check ran at the run clock and voltage, and the menu has its own again
-		if (ras && want !== 'slot' && (big.fastClk !== 266.4e6 || big.fastVreg !== 0xc)) return `the preflight's reads at clk_sys ${big.fastClk / 1e6} MHz, VREG's VSEL ${big.fastVreg}: want 266.4 MHz and 12 (1.15 V)`;
-		if (ras && (mcu.clkSys !== 266.4e6 || big.clk0 !== 266.4e6 || ((big.vreg >> 4) & 15) !== 0xc)) return `after OPEN_ITEM clk_sys ${mcu.clkSys / 1e6} MHz (the menu's ${big.clk0 / 1e6}), VSEL ${(big.vreg >> 4) & 15}: want 266.4 MHz and 12 (1.15 V)`;
+		if (ras && want !== 'slot' && (big.fastClk !== 295.2e6 || big.fastVreg !== 0xd)) return `the preflight's reads at clk_sys ${big.fastClk / 1e6} MHz, VREG's VSEL ${big.fastVreg}: want 295.2 MHz and 13 (1.20 V)`;
+		if (ras && (mcu.clkSys !== 295.2e6 || big.clk0 !== 295.2e6 || ((big.vreg >> 4) & 15) !== 0xd)) return `after OPEN_ITEM clk_sys ${mcu.clkSys / 1e6} MHz (the menu's ${big.clk0 / 1e6}), VSEL ${(big.vreg >> 4) & 15}: want 295.2 MHz and 13 (1.20 V)`;
 		if (want === 'check' ? !(passes >= 1 && passes <= PASSES && Number.isInteger(passes)) : passes !== PASSES) return `the preflight read ${big.fast} bytes from flash at divider ${BIG_DIV}, want ${PASSES} passes of ${flashBytes} (the image's bytes that aren't kept in RAM)${timed ? ` and ${timed} timed` : ''}`;
 		if (want === 'check' && !big.bad) return 'bcbad: no read was spoiled';
 		return null;
@@ -1762,7 +1762,7 @@ if (bigOpt && !engine) {
 			if (ssi.baudr !== BIG_DIV || ssi.dly !== RX_DELAY || ssi.ssienr !== 1) return `the engine's SSI: divider ${ssi.baudr}, RX delay ${ssi.dly}, want ${BIG_DIV} and ${RX_DELAY}`;
 			if (ras) {
 				if (st[0] === 0x42435331) return 'bigcart_stats has its magic: the 400/800 engines count nothing, and the menu must show no counters after them';
-				if (mcu.clkSys !== 266.4e6 || ((big.vreg >> 4) & 15) !== 0xc) return `the engines' clk_sys ${mcu.clkSys / 1e6} MHz, VSEL ${(big.vreg >> 4) & 15}: want 266.4 MHz and 12 (1.15 V)`;
+				if (mcu.clkSys !== 295.2e6 || ((big.vreg >> 4) & 15) !== 0xd) return `the engines' clk_sys ${mcu.clkSys / 1e6} MHz, VSEL ${(big.vreg >> 4) & 15}: want 295.2 MHz and 13 (1.20 V)`;
 				if (!c1.on || !guard.on) return `the loops aren't running: core 0 ${guard.on ? 'in' : 'not in'} ${BT.fn}, core 1 ${c1.on ? 'started' : 'not started'}`;
 			}
 			else if (st[0] !== 0x42435331 || st[1] !== type) return `bigcart_stats: magic ${st[0].toString(16)}, type ${st[1]}`;
@@ -2344,9 +2344,9 @@ if (probeOpt) {
 		// 16 compares: the switch must stay off, the RAM line's tail " t9/16"
 		const selffail = opts.includes('selffail'), selfgone = opts.includes('selfgone');
 		// late=N: the sample point the scan chose is N, set just before the
-		// switch. Over BANK3_DELAY_MAX (64), later than bank 3's loops keep up
-		// with, it must stay off with the tail " sN>64", and nothing is driven
-		const late = optNum('late', 0), refused = late > 64;
+		// switch. Over BANK3_DELAY_MAX (71), later than bank 3's loops keep up
+		// with, it must stay off with the tail " sN>71", and nothing is driven
+		const late = optNum('late', 0), refused = late > 71;
 		// b3rem=on|off|old|k (with reset=por): Remember's record has the XEX
 		// to start (pending): the menu's REMEMBER answers on, pending and the
 		// start-up step, the step follows, then RESUME. on: the default in
@@ -2372,7 +2372,7 @@ if (probeOpt) {
 			rd(0x01, !free ? 0 : isOn ? (oldMark ? 1 : 0xff) : (oldMark ? 0 : 0x7f), `BANK3: ${what}`);
 			for (let i = 0; i < 40; i++) rd(2 + i, i >= 33 && i - 33 < tl.length ? tl.charCodeAt(i - 33) : 0, `BANK3: the RAM line's tail[${i - 33}]`);
 		};
-		const lateTail = free && refused ? ` s${late}>64` : '';
+		const lateTail = free && refused ? ` s${late}>71` : '';
 		// b3want=on: a control: the script takes K's off (in the record, or K's
 		// before RESET in the menu) as not there, expecting the self-test: it must fail
 		const b3want = (opts.find((x) => x.startsWith('b3want=')) || '').slice(7);
@@ -2841,7 +2841,7 @@ while (sim.clock.nanos < maxNanos) {
 			// delay=N: the sample point (core cycles after pin S falls) a real
 			// machine's bus timing scan chose, as set_ras_delay sets it, in place
 			// of the one the firmware's measurement gives here: the user's 800
-			// is td=148 delay=56 (docs/400-800-PORT.md, findings 8 and 10)
+			// is td=148 delay=66 (docs/400-800-PORT.md, findings 8 and 10)
 			if (opts.find((x) => x.startsWith('delay='))) {
 				const dl = optNum('delay', 0), per = readRam32(symbolAt('measured_s_period'));
 				mcu.sramView.setUint32(symbolAt('ras_sample_delay') - 0x20000000, dl, true);

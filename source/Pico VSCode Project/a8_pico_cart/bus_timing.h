@@ -31,12 +31,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// The cart runs its core at 266.4MHz (3.754ns per cycle: atari_cart.h). An
-// Atari bus cycle is ~559ns NTSC / ~564ns PAL = ~149 / ~150 cycles. Anything
+// The cart runs its core at 295.2MHz (3.388ns per cycle: atari_cart.h). An
+// Atari bus cycle is ~559ns NTSC / ~564ns PAL = ~165 / ~166 cycles. Anything
 // far outside that is noise. Every constant here was set at 250MHz (4ns) and
-// scaled by 266.4/250 to keep its nanoseconds; the value at 250MHz in brackets.
-#define BUS_PERIOD_MIN_CYCLES	119		// (112)
-#define BUS_PERIOD_MAX_CYCLES	181		// (170)
+// scaled to keep its nanoseconds; in brackets the values at 250MHz and 266.4MHz.
+#define BUS_PERIOD_MIN_CYCLES	132		// (112, 119)
+#define BUS_PERIOD_MAX_CYCLES	201		// (170, 181)
 
 // RAS mode samples the bus this many cycles before half a bus cycle after the
 // pin S fall. The firmware sees the fall ~30ns late (the RASTIME gate, the
@@ -48,18 +48,18 @@
 // 74LS243 data buffers. Checked in tests/sim with rp2040js: the address may
 // settle up to ~240ns into PHI1, and data is on the bus 180ns before PHI2
 // falls, the same as the XL/XE code.
-#define BUS_SAMPLE_LEAD_CYCLES	27		// (25)
+#define BUS_SAMPLE_LEAD_CYCLES	30		// (25, 27)
 
 // If no select line (S4, S5, CCTL) is active at the sample, RAS mode keeps
 // sampling for up to this many more cycles (to ~70ns after PHI2 rises) for
 // one that settles late: on the 800, CCTL passes through one more decoder
 // than S4/S5. A read found that late is still answered within the 6502's
 // data setup time.
-#define BUS_SAMPLE_LATE_CYCLES	32		// (30)
+#define BUS_SAMPLE_LATE_CYCLES	35		// (30, 32)
 
 // ...but never sooner than this after pin S rises again: the emulation loops
 // need pin S high at the sample to find the end of the bus cycle
-#define BUS_SAMPLE_AFTER_RISE_CYCLES	9	// (8)
+#define BUS_SAMPLE_AFTER_RISE_CYCLES	10	// (8, 9)
 
 typedef struct {
 	bool ras_mode;			// true: pin S is RASTIME (stock 400/800)

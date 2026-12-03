@@ -51,8 +51,12 @@ static const uint8_t bank3_probe_pattern[BANK3_PROBE_PATTERNS] = { 0xF0, 0x0F, 0
 // cycles. A later point: K says so, and nothing is served. (Those at
 // 250MHz, where the limit was 57. Measured again in the simulation at the
 // cart's 266.4MHz, where the 62 cycles are 15ns shorter: 95ns or more up to
-// delay 64, 76ns at 65-67, reads wrong at 69; 57 scaled alone would be 61)
-#define BANK3_DELAY_MAX		64
+// delay 64, 76ns at 65-67, reads wrong at 69; 57 scaled alone would be 61.
+// At 295.2MHz: 64 scaled, 71 (240ns as before). Measured there: this loop
+// 90ns or more up to delay 76, 80-90ns at 77-80, reads wrong at 81; but K's
+// self-test (bank3_selftest_loop: a read straight after a write) reads right
+// up to 74 and wrong at 75, so the edge is not this loop's any more)
+#define BANK3_DELAY_MAX		71
 // what the cart is besides bank 3's RAM (emulate_bank3)
 enum { BANK3_ONLY, BANK3_XEX, BANK3_CART_8K, BANK3_WILLIAMS };
 #define BANK3_NOT_FOR_CARTS	0xFFFFFFFFu	// bank3_prepare: an image size that leaves no room

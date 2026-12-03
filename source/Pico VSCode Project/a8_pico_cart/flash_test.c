@@ -1,8 +1,8 @@
 /**
  * Flash read test (USB serial 'F'), for the 400/800 hangs.
  *
- * On the Atari the cart runs clk_sys at 266.4MHz (atari_cart_clock), and the
- * flash clock is clk_sys/4 = 66.6MHz: about the clock the SDK runs at 125MHz with
+ * On the Atari the cart runs clk_sys at 295.2MHz (atari_cart_clock), and the
+ * flash clock is clk_sys/4 = 73.8MHz: above the clock the SDK runs at 125MHz with
  * PICO_FLASH_SPI_CLKDIV 2, which is when its boot2 says the 1-cycle RX sample
  * delay matters. Before 2026-11-28 this fork's boot2 left that delay out.
  * The menu's first command (FatFs from flash) and ATR sector reads both read
