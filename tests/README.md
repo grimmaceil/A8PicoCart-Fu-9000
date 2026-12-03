@@ -590,7 +590,7 @@ writes, and answers the menu's `$D5DF` command handshake.
   - a 400/800 bus (branch `bigcart-800c`: `bc800.S`, the read loop
     `bc_read8` / `bc_read16` on core 0 and the bank side `bc8_bank` on a
     second simulated core): the same run at the user's 800's timing
-    (`td=148 delay=53`, `s5clean settle=20`): types 42, 30, 61 at 100 and
+    (`td=148 delay=66` at the cart's 295.2 MHz, `s5clean settle=20`): types 42, 30, 61 at 100 and
     140 ns, 30, 31, 32, 64 and 75 at 140 and 180 ns, the control at 260 ns;
     with `rightslot` 4 with `Big carts: right slot empty` and no SSI
     access. `xip=7`: the flash byte's time as phase 0 measured it on the
@@ -598,7 +598,7 @@ writes, and answers the menu's `$D5DF` command handshake.
     loop's 55, and the runs at 140 and 180 ns pass with it too. `buf16`
     with the build that has the buffer (`BIGCART_BUF16=1 ./build.sh`).
     Checked in every run: the preflight, the menu after it and the loops at
-    the one clock, 266.4 MHz and 1.15 V (the regulator's register), the launch line
+    the one clock, 295.2 MHz and 1.20 V (the regulator's register), the launch line
     at $D5A0; that both loops **run alone**: each PC in its own code,
     interrupts off, core 0 reading GPIO_IN, RAM and the uncached XIP
     window and writing GPIO_OUT only, core 1 reading GPIO_IN, its SysTick
@@ -614,8 +614,8 @@ writes, and answers the menu's `$D5DF` command handshake.
     the cycle's end: those cycles aren't checked, the cycle after them is;
   - `b3rows` (a type with 16K banks): the read loop's RAM path, which no
     cart over 128K has in this build: the simulation makes one bank's row
-    of $8000-$9FFF RAM's (17 words at an 8K of `cart_ram`, word 17 not
-    0). That bank must then have RAM there beside its ROM at $A000: read
+    of $8000-$9FFF RAM's (its 17 words and word 17 an 8K of `cart_ram`'s
+    address). That bank must then have RAM there beside its ROM at $A000: read
     through the same lookup, written with the 6502's byte (back to back,
     INC's two writes to one place, over a row word's end), never driven
     in a write; a write to the ROM stores nothing, the other banks keep
