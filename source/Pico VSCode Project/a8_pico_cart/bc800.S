@@ -121,13 +121,18 @@
  * the 4K RAM bank at 0x20040000 where nothing of core 0's is; the shared
  * pointer is in the 4K bank at 0x20041000). It watches pin S, the selects
  * and CCTL:
- * - D0-D7 are outputs while the cart is selected in a read (R/W high), and
- *   inputs else: set at every poll while pin S is low (15 cycles apart:
- *   the address moves then), at its rise and at the scan's sample point.
- *   For a select that comes while pin S is low they are on 10-25 cycles
- *   after it, for a later one at the scan's sample point: before core 0's
- *   byte from flash in both cases (a byte from RAM is in GPIO_OUT by then
- *   and shows when they go on); and off as soon after the select goes.
+ * - D0-D7 are outputs from the scan's sample point, if the cart is selected
+ *   in a read there (R/W high), to the pin S fall: on 8 cycles after that
+ *   sample, before core 0's byte from flash (a byte from RAM is in GPIO_OUT
+ *   by then and shows when they go on); inputs again 9 cycles after the
+ *   sample that sees pin S low (the 6502 has taken the byte at PHI2's
+ *   fall, a gate before pin S's), whatever the bus has then: the last
+ *   cycle's address, select and R/W stay on it until the next address
+ *   comes. (Until 2026-12-03 they followed the select at every poll while
+ *   pin S was low and at the sample point: after a read they stayed on,
+ *   on the last cycle's select, until the next cycle's sample point, 53
+ *   cycles and core 1's own delay after the fall: at 4 ns a cycle up to
+ *   330 ns into a cycle that wasn't the cart's, past PHI2's rise.)
  * - A $D5xx access counts from the scan's sample point to 10 cycles before
  *   the cycle's end (its own SysTick, cleared at the fall), pin S high,
  *   confirmed by a second sample (finding 4: CCTL comes late on a 400/800).
@@ -475,19 +480,17 @@
 #define P_SIZE		28
 #endif
 
-@ D0-D7's direction, from the sample r0: outputs while a select that counts
-@ is low and R/W high (r1, r2)
+@ D0-D7 outputs, if in the sample r0 a select that counts is low and R/W
+@ high (r1, r2)
 	.macro	BC8_OE
 	mvns	r1, r0
-	mov	r2, r8
 	tst	r1, r7
 	beq	1f
 	lsls	r1, r0, #9				@ C = R/W
 	bcc	1f
+	mov	r2, r8
 	str	r2, [r4, #OE_SET]
-	b	2f
-1:	str	r2, [r4, #OE_CLR]
-2:
+1:
 	.endm
 
 @ SysTick counts from the fall (r1)
@@ -593,25 +596,16 @@ bc8_bank:
 	str	r0, [r1, #CVR]
 	movs	r0, #5
 	str	r0, [r1, #0]
-@ ---- the cycle: the fall, pin S low, its rise, the sample point, the fall ----
-@ at the start, and after a bank write by data (pin S is low, or high again)
-.Lb_rise:
-	ldr	r0, [r4, #GPIO_IN]
-	BC8_OE
-	lsls	r1, r0, #10				@ C = pin S
-	bcc	.Lb_rise
-	b	.Lb_wait
+@ ---- the cycle: the fall, the sample point, the fall ----
+@ at the start: the first fall
+	b	.Lb_high
 .Lb_fell:
 	BC8_FELL
-@ pin S low: the address moves, the selects with it: D0-D7's direction at
-@ every poll, and once more with the sample that has pin S high
-.Lb_low:
-	ldr	r0, [r4, #GPIO_IN]
-	BC8_OE
-	lsls	r1, r0, #10
-	bcc	.Lb_low
-@ to the scan's sample point, where the selects are surely in: D0-D7's
-@ direction for the rest of the cycle
+	mov	r2, r8
+	str	r2, [r4, #OE_CLR]			@ the cycle is over: D0-D7 inputs
+@ to the scan's sample point, where the selects are surely in: D0-D7
+@ outputs for the rest of the cycle, if it is a read of the cart (after a
+@ bank write by data: from here)
 .Lb_wait:
 	mov	r1, r10
 	ldr	r1, [r1, #CVR]
@@ -738,9 +732,9 @@ bc8_bank:
 	str	r2, [r2, #CVR]				@ SysTick counts from the fall
 	lsls	r3, r3, #12				@ C = D7
 	bcs	.Lb_offd
-	BC8_ON	.Lb_rise
+	BC8_ON	.Lb_wait
 .Lb_offd:
-	BC8_OFF	.Lb_rise
+	BC8_OFF	.Lb_wait
 	.pool
 #if BC8_BUF
 @ ---- the steps that read no flash (r1 = the state) ----
