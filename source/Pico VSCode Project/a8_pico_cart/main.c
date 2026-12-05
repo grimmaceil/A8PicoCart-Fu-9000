@@ -22,14 +22,12 @@
 #include "pico/time.h"
 #include "tusb.h"
 #include "hardware/clocks.h"
-#include "hardware/watchdog.h"
 #include "hardware/resets.h"
 #include "hardware/structs/rosc.h"
 #include "hardware/structs/xip_ctrl.h"
 #include "pico/bootrom.h"
 
 #include "atari_cart.h"
-#include "bigcart.h"
 #include "fatfs_disk.h"
 #include "flash_test.h"
 
@@ -52,15 +50,8 @@ int main(void)
 
     // the cart's button forgets Remember at once, whatever happens next: on
     // the Atari (the menu may not come back by itself) and on USB alike
-    // ... and a big cart's log from a 400/800 goes to the drive, for the
-    // same reason (bigcart_start); after a power-on what RAM kept is nobody's
     if (atari_cart_button_reset())
-    {
       atari_cart_button_forget();
-      bigcart_start(false);
-    }
-    else if (!watchdog_caused_reboot())
-      bigcart_start(true);
 
     // check to see if we are plugged into Atari 8-bit
     // by checking for high on PHI2 gpio for 100ms
@@ -156,6 +147,7 @@ static void cdc_puts(const char *s)
 // USB serial commands:
 //   ?  boot diagnostics, flash chip and RX sample delay
 //   F  flash read test at the cart's 250MHz clock (flash_test.c, ~10s)
+//   T  flash byte test: one byte's time, today's read and 8-bit frames (flash_test.c, ~10s)
 //   B  reboot into the RP2040's USB bootloader (RPI-RP2), as if BOOTSEL
 //      were held, to flash a new UF2 without opening the case
 void cdc_task(void)
@@ -191,6 +183,11 @@ void cdc_task(void)
       if (memchr(buf, 'F', count))
       {
         flash_read_test(cdc_puts);
+        return;
+      }
+      if (memchr(buf, 'T', count))
+      {
+        flash_byte_test(cdc_puts);
         return;
       }
       if (memchr(buf, 'B', count))

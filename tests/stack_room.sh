@@ -8,6 +8,10 @@
 # from its prologue in the build's disassembly (push, sub sp, add sp of a
 # literal), the calls from its bl's (a veneer to its target); calls through
 # a pointer aren't followed, recursion is counted once.
+# The 400/800's loops for carts over 128K (bc800.S): bc8_run puts core 1's
+# code and parameters at 0x20040000 (SCRATCH_X: core 1 is in reset then) and
+# the shared pointer at 0x20041000, SCRATCH_Y's first word: core 0's stack,
+# where bc8_run and what it calls run, must stay above that word.
 # The control: flash_fs.c's flash_erase_with_copy_sector must show its 4K
 # buffer, or the frames aren't being read.
 # Run ./build.sh first.
@@ -76,5 +80,25 @@ check(d0 <= top0 - c1top, 'core 0: %d bytes deep, %d of room above core 1\'s sta
 d1 = frame['core1_wrapper'] + max(depth(f)[0] for f in ('atr400_core1', 'video_core1', 'reader_core1'))
 d1 += 32 + depth('hardfault_report')[0]
 check(d1 <= c1top - c1, 'core 1: %d bytes deep (a HardFault included), its stack %d' % (d1, c1top - c1))
+# the deepest stack at x's entry on a call path from f (None: no path)
+rmemo = {}
+def reach(f, x, path=()):
+    if f == x:
+        return 0
+    if f in rmemo:
+        return rmemo[f]
+    best = None
+    for g in calls.get(f, ()):
+        if g not in path and g in body:
+            d = reach(g, x, path + (f,))
+            if d is not None:
+                best = max(best or 0, frame.get(f, 0) + d)
+    rmemo[f] = best
+    return best
+x = 'bc8_run' if 'bc8_run' in body else 'bigcart_run'
+r = reach('main', x)
+check(r is not None and r + depth(x)[0] <= top0 - 0x20041004,
+    'the 400/800 big-cart loops: core 0 is %s bytes deep at %s and %d in it, %d of room above the shared pointer (0x20041000)'
+    % (r, x, depth(x)[0], top0 - 0x20041004))
 sys.exit(fails)
 PY

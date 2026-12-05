@@ -220,7 +220,7 @@ rules makes the test fail (checked by changing the header: the rating's
 order, the same-delay margin, the stress read, the latest sample point,
 the steps above left out of the delay's choice, the lower of two).
 
-**(Branch `bigcart1`.)** And of `bigcart.h` and `biglog.h` (`test_bigcart.c`; `--log` prints an example of a 400/800 engine's log file): carts over 128K, phase 1
+**(Branch `bigcart1`.)** And of `bigcart.h` (`test_bigcart.c`): carts over 128K, phase 1; and the 400/800's table (`bc800.S`'s lookup: a row for each 8K in cart order, every byte of every type found through it, none from RAM, word 17 of every row 0: a ROM's)
 (the design: `docs/superpowers/specs/2026-11-29-bigcart1-design.md`, on branch `bigcart1`).
 The cart types (CAR 42: Atarimax 1 MB old, starts in bank $7F; 75: new,
 bank 0; 30, 31, 32, 64: MegaCart 256K, 512K, 1 MB, 2 MB; 61: MegaMax 2 MB,
@@ -587,35 +587,56 @@ writes, and answers the menu's `$D5DF` command handshake.
   - `bcbad`: OPEN_ITEM answers 4 with `Big cart: flash check failed`, the
     menu answers again at its own divider; the control, the same flash
     with the cart expected to start (`bcwant=run`), must fail;
-  - a 400/800 bus (branch `bigcart-800b`: the engines of `bc800.S`): the
-    same run on `bc_run_s5_ras` and `bc_run_16k_ras` at the user's 800's
-    timing (`td=148 delay=53`, `s5clean settle=20`): types 42, 30, 61, 64
-    at 100 ns, 42 and 30 at 140 ns, the control at 220 ns; at 200 ns
-    (`bcacct`) the counters must account for every read that came late;
+  - a 400/800 bus (branch `bigcart-800c`: `bc800.S`, the read loop
+    `bc_read8` / `bc_read16` on core 0 and the bank side `bc8_bank` on a
+    second simulated core): the same run at the user's 800's timing
+    (`td=148 delay=53` at the cart's 250 MHz, `s5clean settle=20`): types 42, 30, 61 at 100 and
+    140 ns, 30, 31, 32, 64 and 75 at 140 and 180 ns, the control at 260 ns;
     with `rightslot` 4 with `Big carts: right slot empty` and no SSI
-    access. These engines answer S4/S5 low as a ROM does (a write too),
-    drive a byte whose address left the cart during its load for 8 cycles
-    before they let it go (the stale cycles are checked after the fall
-    only), and keep their counters in a log (`biglog.h`): the script
-    takes them from there, as the menu will. Every bank of the tour has
-    three pairs of cycles on one address (the 6502's one-byte
-    instructions): the byte must stay, and the counters at the end must
-    show nothing missed or late (a fall the engine doesn't see would time
-    the next read from the fall before). From the engine's first
-    instruction on the simulation checks that it **runs alone**: its PC
-    stays in its code, interrupts stay off, every read is GPIO_IN,
-    SysTick, RAM or the uncached XIP window and every write GPIO_OUT,
-    GPIO_OE_SET/CLR, SysTick's value, RD4's and RD5's pad control or the
-    log (the report's "the 400/800 engine ran alone" line);
-  - the log's way to the drive: `biglogout=FILE` keeps a run's log (856
-    bytes of RAM), `biglogin=FILE` puts it in RAM before the firmware
-    starts after the cart's button: `main()` must write
-    `/LOGS/BIG0001.TXT` (the SDK's flash erase and program are done by the
-    simulation), the counters must be the log's, the menu's first
-    READ_CUR_DIR must come back as the error `Big cart log:
-    LOGS/BIG0001.TXT`, the next must list the directory with the new
-    folder, and the text is printed; after a power-on (`reset=por`) the
-    log must be forgotten and nothing written.
+    access. `xip=7`: the flash byte's time as phase 0 measured it on the
+    user's board (48-49 cycles); the default, 13, is that measurement
+    loop's 55, and the runs at 140 and 180 ns pass with it too. `buf16`
+    with the build that has the buffer (`BIGCART_BUF16=1 ./build.sh`).
+    Checked in every run: the preflight, the menu after it and the loops at
+    the one clock, 250 MHz and 1.10 V (the regulator's register), the launch line
+    at $D5A0; that both loops **run alone**: each PC in its own code,
+    interrupts off, core 0 reading GPIO_IN, RAM and the uncached XIP
+    window and writing GPIO_OUT only, core 1 reading GPIO_IN, its SysTick
+    and RAM and writing GPIO_OE_SET/CLR, the shared pointer, its SysTick,
+    its own bank and RD4's and RD5's pad control (`buf16`: the flash
+    window read too, the buffer and its row written); that the flash is
+    one interface: a read that finds the other core's in progress waits,
+    and core 0 must never wait; that a write to the cart's addresses is
+    never driven; when core 1 takes each pin S fall. Every bank of the
+    tour has three pairs of cycles on one address (the 6502's one-byte
+    instructions): the byte must stay. An address that leaves the cart
+    after the scan's sample point (no 6502 does it) keeps D0-D7 driven to
+    the cycle's end: those cycles aren't checked, the cycle after them is;
+  - `b3rows` (a type with 16K banks): the read loop's RAM path, which no
+    cart over 128K has in this build: the simulation makes one bank's row
+    of $8000-$9FFF RAM's (its 17 words and word 17 an 8K of `cart_ram`'s
+    address). That bank must then have RAM there beside its ROM at $A000: read
+    through the same lookup, written with the 6502's byte (back to back,
+    INC's two writes to one place, over a row word's end), never driven
+    in a write; a write to the ROM stores nothing, the other banks keep
+    their ROM, the RAM keeps its bytes over bank switches; the report has
+    the RAM reads' leads from the cycle's start;
+  - `bcrun=N bcimg=BIGRANDnn.CAR` (with `bigcart=nn` and `fs=` an image
+    with that file): after ACTIVATE the cartridge's own program runs on
+    the bus: a 6502 (documented opcodes, every bus cycle as the chip
+    makes it, the dummy ones too) started at the cartridge's start
+    vector, 64K of RAM around the cart, ANTIC's fetches of BIGRAND's
+    eight lines from $B800 and its refresh cycles in the 6502's way. The
+    6502 and ANTIC get what the firmware has on D0-D7 70 ns before each
+    cycle's end, right or wrong, and each read is checked against the
+    image and the bank the program has set. The run ends when the
+    program's pass count reaches N: its three error counts must be 0 and
+    no read wrong. 13.2 million bus cycles a pass: a quarter of an hour
+    of simulation for one run alone, and its memory grows (400 MB after
+    three passes); `bcmax=N` stops after N cycles. Run by hand, not in a
+    suite: BIGRAND30, 31, 32, 64 and 75 at 140 and 180 ns on both builds,
+    3 passes each so far, of the 10 wanted (2026-12-02,
+    [docs/TEST-LOG.md](../docs/TEST-LOG.md)).
 
   The types on `bc_run_16k` (31, 32, 64 by the byte written, with 5, 6 and
   7 bank bits and the unused bits of the byte set at random; 61 by the
@@ -688,7 +709,7 @@ machine's scan chose it), `lead` (an engine run: per kind of read, and the
 cycle before it, how early its byte was on the bus; relative, as
 rp2040js isn't cycle-exact) and `nobasic`; `fs=`, `dirtest=`, `engine=NAME[:arg]` and `fn=`; and for
 big carts (branch `bigcart1`) `bigcart=`, `bcbad`, `bchot`, `bcwant=`, `bcacct`, `bcreuse`, `bigstats`, `s5clean` and
-`settle=` (and `biglogout=`, `biglogin=`: a 400/800 engine's log), to probe margins and reproduce problems.
+`settle=` (and for the 400/800's loops `xip=`, `buf16`, `b3rows`, `bcrun=`, `bcimg=`, `bcmax=`, `nodma`), to probe margins and reproduce problems.
 
 What the simulation can't do: rp2040js isn't cycle-exact and models no
 analogue effects or flash timing; it can't emulate flash writes (only
@@ -750,7 +771,10 @@ random addresses, and hops between banks by code in the cartridge;
 Altirra's own cartridge emulation with all counts 0, a spoilt pattern byte
 caught at its bank and address, every byte of each image right through
 the firmware's engines in the bus simulation, and that run failing with
-`tads=180`.
+`tads=180`. `altirra/bigrand.py` runs the BIGRAND cartridges in Altirra's
+own cartridge emulation until each has done 10 passes with its three
+error counts 0: a check of the test (the images, the routines, what the
+program expects) on an emulated 800, with nothing of the firmware in it.
 
 Checked by hand on 2026-11-30, not in a suite (Altirra with its own
 cartridge emulation is not part of `run_all.py`, which models our cart):
@@ -789,17 +813,21 @@ the check before a big cart starts, `bc_enter` and the engines `bc_run_s5`,
 symbols, so each is one body in the disassembly) while it runs. The
 control: `bigcart_load`, flash code, must fail the same check.
 
-**The 400/800 engines** (`bc800.S`: `bc_run_s5_ras`, `bc_run_16k_ras`)
-are held to more, since nothing may run or touch the flash beside them
-from a cart's start to the cart's button: no call or return of any kind,
-no stack, every branch inside the function; every load one of GPIO_IN,
-the table, the byte itself (a hot sector or the uncached XIP window),
-SysTick's value, the log's variables, a table bin or a literal; every
-store one of GPIO_OUT, GPIO_OE_SET, GPIO_OE_CLR, SysTick's value or reload
-value, RD4's and RD5's pad control, the log's variables, the ring's slot
-or a table bin; the literals the two masks and SysTick's and the pad control's
-addresses, nothing else. Their control: the XL/XE engine `bc_run_16k`,
-which counts through a literal's pointer, must fail it. (The bus
+**The 400/800 engines** (`bc800.S`: the read loop `bc_read8` and
+`bc_read16` on core 0, the bank side `bc8_bank` on core 1) are held to
+more, since nothing may run or touch the flash beside them from a cart's
+start to the cart's button: no call or return of any kind, no stack (sp
+is a pointer, set once), every branch inside the function. The read
+loop: every load one of GPIO_IN, the shared pointer, the row's word, its
+word 17, the byte itself (the uncached XIP window, or RAM a row names)
+or its one literal; every store GPIO_OUT, or a written byte to the RAM a
+row names. The bank side: loads GPIO_IN, its parameters, SysTick's value
+and literals, stores GPIO_OE_SET and _CLR, the shared pointer, the
+bank's number, SysTick's registers and RD4's and RD5's pad control (the
+build with a buffer: the row's words and four bytes of flash through
+them read, the buffer and its own row written). Their control: the XL/XE
+engine `bc_run_16k`, which counts through a literal's pointer, must fail
+both. (The bus
 simulation checks the same while the engine runs: above.) (Until the
 merge of `bank3` and `bigcart1` the flash read measurement's 14 `fm_*`
 functions were checked too, with `fm_sweep_line` as the control: removed

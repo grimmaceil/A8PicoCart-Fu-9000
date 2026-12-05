@@ -40,6 +40,7 @@
 #include "pico/multicore.h"
 #include "hardware/sync.h"
 #include "hardware/structs/systick.h"
+#include "hardware/clocks.h"
 #include "hardware/structs/bus_ctrl.h"
 #include "hardware/watchdog.h"
 #include "hardware/structs/watchdog.h"
@@ -49,6 +50,7 @@
 #include "ff.h"
 #include "fatfs_disk.h"
 #include "flash_fs.h"
+#include "atari_cart.h"
 #include "bus_timing.h"
 #include "atr_sio.h"
 #include "atr_dev.h"
@@ -142,6 +144,11 @@ void atari_cart_power_on(void)
 }
 
 // main() found no Atari clock: we're on USB, so stop driving RD4/RD5
+__attribute__((noinline)) void atari_cart_clock(void)	// (flash code; not inlined: atari_cart_main stays as it was but for the call)
+{
+	set_sys_clock_pll(CART_CLK_VCO_MHZ * MHZ, CART_CLK_DIV1, CART_CLK_DIV2);
+}
+
 void atari_cart_usb_mode(void)
 {
 	gpio_set_dir_in_masked(RD_GPIO_MASK);
@@ -494,7 +501,7 @@ int search_directory(char *path, char *search) {
 	return 0;
 }
 
-static int __attribute__((noinline)) read_directory_now(char *path) {
+int read_directory(char *path) {
 	int ret = 0;
 	num_dir_entries = 0;
 	DIR_ENTRY *dst = (DIR_ENTRY *)&cart_ram[0];
@@ -539,16 +546,6 @@ static int __attribute__((noinline)) read_directory_now(char *path) {
 	else
 		strcpy(errorBuf, "Can't read flash memory");
 	return ret;
-}
-
-// The menu's directory. First, after a big cart on a 400/800 and the cart's
-// button: that run's log went to /LOGS on the drive when the Pico started
-// (bigcart_start), and the menu gets the file's name as an error: it shows
-// it in its message box, waits for a key and asks again.
-int __attribute__((noinline)) read_directory(char *path) {
-	if (biglog_notice(errorBuf))
-		return 0;
-	return read_directory_now(path);
 }
 
 // The whole long name of a directory entry, for the menu's window: out gets
@@ -2782,7 +2779,7 @@ void __not_in_flash_func(atari_cart_main)()
 
 	// overclocking isn't necessary for most functions - but XEGS carts weren't working without it
 	// I guess we might as well have it on all the time.
-	set_sys_clock_khz(250000, true);
+	atari_cart_clock();	// 250 MHz, the one clock from here on
 
 	// RAM that crt0 left alone to get here sooner (see "Power-on" above)
 	_Static_assert(sizeof(A8PicoCart_rom) == sizeof(boot_rom), "rom.h must be an 8K ROM");
@@ -3248,15 +3245,20 @@ void __not_in_flash_func(atari_cart_main)()
 		// $D501 = 1: go on, the cart logs bank 3's cycles until the next
 		// command, which is the report; 0: not a 400/800, no probe, the
 		// diagnostics' line is at $D502
-		else if (cmd == CART_CMD_RAM_PROBE)
+		else if (cmd == CART_CMD_RAM_PROBE) {
 			probe_next = bank3_cmd_probe();
+			if (!probe_next)
+				timing_log((const char *)&cart_d5xx[SCAN_MAP], (const char *)&cart_d5xx[0x02]);	// (an XL/XE: no report follows)
+		}
 		// ... ITS REPORT: the compares passed at $4000, $6000 and $8000, the
 		// OS's RAMSIZ, bank 3's open bus reads and its compares with RD4 high
 		// at $D510-$D517. With the log, the verdict ($D501, bank3_verdict_t)
 		// and the diagnostics' line ($D502, 40 characters). Without the
 		// probe's loop just before it (a misread command byte): no verdict
-		else if (cmd == CART_CMD_RAM_REPORT)
+		else if (cmd == CART_CMD_RAM_REPORT) {
 			bank3_cmd_report(probed);
+			timing_log((const char *)&cart_d5xx[SCAN_MAP], (const char *)&cart_d5xx[0x02]);	// this menu start's line in /TIMING.TXT
+		}
 		// RESET FLASH FS (when boot with joystick 0 fire pressed)
 		// ... and nothing is remembered: the switches as a power-on with no
 		// record has them (BASIC off, the printer on). The menu asks for

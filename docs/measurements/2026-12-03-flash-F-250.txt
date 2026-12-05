@@ -1,0 +1,15 @@
+USB serial F on the user's Pico (Boya flash 684018), firmware bigcart-800c d3773a9
+(a8_pico_cart-v0.2-bc800c-nobuf-7cf0f0be.uf2: the one clock 250 MHz, 1.10 V), cart on USB
+alone, 2026-12-03. D0-D7 quiet (nothing plugged in). Verbatim report:
+
+flash read test: 4MB of the file system area (from 1MB), 4KB blocks, uncached; flash JEDEC id 684018, SSI clock divider 4, RX sample delay 1
+reference at 125 MHz (flash 31.25 MHz), delay 1: second pass differs in 0 of 1024 blocks
+250.0 MHz / 4 (flash 62.50 MHz), delay 0: no bad blocks in 3 passes
+250.0 MHz / 4 (flash 62.50 MHz), delay 1 (the menu's): no bad blocks in 3 passes
+250.0 MHz / 4 (flash 62.50 MHz), delay 2: no bad blocks in 3 passes
+250.0 MHz / 4 (flash 62.50 MHz), delay 3: no bad blocks in 3 passes
+250.0 MHz / 2 (flash 125.00 MHz), delay 0: 2820 bad blocks in 3 passes (worst pass 940 of 1024), first at flash +0x100000
+250.0 MHz / 2 (flash 125.00 MHz), delay 1: no bad blocks in 3 passes
+250.0 MHz / 2 (flash 125.00 MHz), delay 2 (big carts'): no bad blocks in 3 passes
+250.0 MHz / 2 (flash 125.00 MHz), delay 3: 2838 bad blocks in 3 passes (worst pass 946 of 1024), first at flash +0x100000
+flash read test done

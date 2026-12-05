@@ -22,6 +22,18 @@ target_compile_definitions(a8_pico_cart PRIVATE
     PICO_CORE1_STACK_SIZE=0x100
 )
 
+# -DA8_VERSION=v0.2: the firmware's version, in /TIMING.TXT's lines (timing_log.c).
+# build.sh passes what source/Atari Boot ROM/version.inc has: the one place it is set
+if (NOT A8_VERSION)
+    set(A8_VERSION "v?")
+endif()
+target_compile_definitions(a8_pico_cart PRIVATE A8_VERSION="${A8_VERSION}")
+# -DBIGCART_BUF16=1: the build "buf16": carts over 128K on a 400/800 with a 16K
+# buffer in RAM for the bank in sight (bc800.S, BC8_BUF); without it, "nobuf"
+if (BIGCART_BUF16)
+    target_compile_definitions(a8_pico_cart PRIVATE BC8_BUF=1)
+endif()
+
 # boot2_a8picocart.S = SDK boot2_w25q080 + ring oscillator /2 for a faster power-on
 pico_define_boot_stage2(a8_boot2 ${CMAKE_CURRENT_SOURCE_DIR}/boot2_a8picocart.S)
 pico_set_boot_stage2(a8_pico_cart a8_boot2)
@@ -49,6 +61,7 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/usb_descriptors.c
     ${CMAKE_CURRENT_LIST_DIR}/fatfs_disk.c
     ${CMAKE_CURRENT_LIST_DIR}/flash_fs.c
+    ${CMAKE_CURRENT_LIST_DIR}/timing_log.c
     ${CMAKE_CURRENT_LIST_DIR}/flash_test.c
     ${CMAKE_CURRENT_LIST_DIR}/bigcart.c
     ${CMAKE_CURRENT_LIST_DIR}/bc800.S

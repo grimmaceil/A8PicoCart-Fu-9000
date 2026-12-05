@@ -24,6 +24,17 @@ bool atari_cart_button_reset(void);	// the last reset was the cart's reset butto
 void atari_cart_button_forget(void);	// after the button, before anything else: Remember is forgotten (see atari_cart.c)
 void atari_cart_usb_mode(void);		// not on an Atari after all: RD4/RD5 let go
 void cart_files_init(void);		// on USB: /BASIC-ROM, its README and /PRINTER, if missing
+// The cart's one system clock: 12 MHz * 125 = 1500 MHz (VCO) / 6 / 1 = 250 MHz,
+// the core at the regulator's own 1.10 V: a bus cycle is 139.68 core cycles of
+// 4 ns. clk_usb stays 48 MHz; the flash at clk_sys/4 = 62.5 MHz, big carts /2 =
+// 125 MHz: the fastest this board's Boya flash read clean with D0-D7 switching
+// (docs/measurements/2026-11-29-flash-M.txt: 133 and 140 MHz failed). Every
+// cycle-counted time in the firmware is in these cycles
+#define CART_CLK_VCO_MHZ	1500
+#define CART_CLK_DIV1		6
+#define CART_CLK_DIV2		1
+void atari_cart_clock(void);	// ... set (atari_cart_main; USB 'F' for its test)
+void timing_log(const char *map, const char *ram);	// timing_log.c: this menu start's line to /TIMING.TXT
 void atari_cart_main();
 
 #endif
