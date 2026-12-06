@@ -320,6 +320,7 @@ Segment disk: { size: @DISKSIZE@, source: "disk.atr", source_offset: @DISKOFF@ }
 Segment atxtab: { size: 20480, source: "atx.tab" };
 Segment tape: { size: @TAPESIZE@, source: "tape.cas" };
 Segment disk2: { size: @DISKSIZE2@, source: "disk2.atr", source_offset: 16 };
+Segment banner: { size: @BANNERSIZE@, source: "banner.bin" };	// the menu's banner as the cart sends it (banner.c), for $1000
 
 int menu;
 int mounted;
@@ -1417,6 +1418,18 @@ function void menu_command() {
 		}
 	} else if (c == $0D) {			// the text reader is left: nothing more to do
 		d5.write_byte(1, 0);
+	} else if (c == $0E) {			// the menu's banner: chunk n, 216 bytes of it (banner.c)
+		k = n * 216;
+		v = 0;
+		if (k < @BANNERSIZE@)
+			v = @BANNERSIZE@ - k;
+		if (v > 216)
+			v = 216;
+		d5.write_byte(1, v);
+		d5.write_byte(2, ($1000 + k - 1) & $FF);
+		d5.write_byte(3, (($1000 + k - 1) >> 8) & $FF);
+		if (v > 0)
+			d5.copy(4, banner, k, v);
 	} else if (c == $00 && @TXT@ && n == 0) {	// open item: the text file
 		rdopen = 1;
 		rdtop = 0;
@@ -1464,14 +1477,14 @@ function void menu_command() {
 		p2b = d5.read_byte($11);
 		p3 = d5.read_byte($12);
 		rs = d5.read_byte($13);
-		opn = d5.read_byte($16);		// bank 3's addresses that read as open bus (4: nothing there)
+		opn = d5.read_byte($16);		// bank 3's addresses that read as open bus (logged only: the
+						// firmware's verdict doesn't use them, finding 19, and ANTIC's
+						// DMA can take the bus between the probe's pointer and its read)
 		rdh = d5.read_byte($17);		// its compares passed with RD4 high (the model has no RD4: as with it low)
 		if (p3 == 16)
 			b3v = 2;
 		else if (p3 == 0 && p2a == 0 && p2b == 0 && rs <= $40)
 			b3v = 3;
-		else if (p3 == 0 && p2a == 16 && p2b == 16 && rs == $80 && opn != 4)
-			b3v = 6;	// a ROM there (a right slot cartridge)
 		else if (p3 == 0 && p2a == 16 && p2b == 16 && rs == $80 && rdh == 0)
 			b3v = 1;
 		else
