@@ -274,6 +274,7 @@ class Line:
             return False
         used = np.nonzero(p.pix == r + 1)[0]
         lo = used.max() + RISK + 1 if len(used) else 0
+        lo = max([lo] + [x + 1 for (bb, rr, vv), x in zip(p.events, p.real) if rr == r])	# (after its last write there)
         for b in BOUNDS[p.L]:
             if b >= lo and not any(e[0] == b for e in p.events):
                 t = p.try_events(p.events + [(b, r, c)])
@@ -406,6 +407,8 @@ def plan(t, zoned):
         ln = Line(L, D, start, zoned, lines[-1] if lines else None, forced).plan()
         lines.append(ln)
         start = ln.end_colours()
+    for a, b in zip(lines, lines[1:]):	# (each line starts with the colours the one above leaves)
+        assert all(x is None or x == y for x, y in zip(b.start, a.end_colours())), 'line %d: its start colours' % b.L
     return lines, vcol
 
 
