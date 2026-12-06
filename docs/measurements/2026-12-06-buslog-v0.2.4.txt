@@ -1,0 +1,18 @@
+/BUSLOG.TXT from the cart, copied 2026-12-06 (v0.2.4's bus capture on the 800: it never finished). Verbatim:
+
+A8PicoCart Fu 9000 v0.2.4: the bus in a big cart's run, clk_sys 250 MHz; 8K banks, the bank by address; the scan's sample point 57 cycles
+capture: 4 windows of 5632 samples, 8 ns apart, each from a $D5xx access; 1 whole bus cycles; a cycle is 24-24 samples (the menu's measure: 69.5)
+lost samples: the state machine never waited for the FIFO (FDEBUG 00000000, THE CAPTURE DID NOT END: what follows is in part old memory); 1 cycles shorter than the measure by 2 samples or more
+(a) A0-A12 moved in 1 cycles. The first line moves at 32-32 avg 32 (1) ns; all are the cycle's from 152-152 avg 152 (1) ns
+    from the first move to the last, cycles by 0:0 8:0 16:0 24:0 32:0 40:0 48:0 56+:1 ns; MORE THAN 24 ns (a line still moving at v0.2.3's sample 1): 1
+(b) S4/S5 as at the end from 32-32 avg 32 (1) ns, after the address by none ns; CCTL from none ns; R/W from none ns
+(c) the cart's reads: 0; the image's byte at the cycle's end: 0 right, 0 WRONG, 0 not known (no bank write seen, or no table)
+    the byte is on D0-D7 from none ns, before the next pin S fall by none ns (PHI2 falls ~10 ns before pin S)
+    reads by that time before the fall: 0:0 40:0 80:0 120:0 160:0 200:0 240:0 280+:0 ns
+(d) bank writes: 0. Cycles from one to the cart's first read: none; from that read to the second: none
+    cycles that aren't the cart's reads between two of them, reads by 0:0 1:0 2:0 3:0 4:0 5:0 6:0 7+:0 cycles; the most: 0; cycles with no select at all: 0 of 1
+(e) a read against the cart's read before it: the same address 0, + 1: 0, + 2: 0, + 3: 0, another 0
+    a burst of 4 bytes from a read's address A: 0 bursts for 0 reads; the next read is A + 1: 0, A + 2: 0, A + 3: 0 (0 in all); the read after that is in the 4 bytes too: 0; reads served from a burst in all: 0 (a burst of 3: A + 1 and A + 2 only)
+
+win.cyc kind addr data | A0-A12 move from-to | selects | R/W | D0-D7 the end's from | before the next fall | (cart reads: the image's byte)
+1.001 wr5  A000 AD |  32-152 |  32 |   0 | 184 |   8 | SHORT CYCLE: 24 samples
