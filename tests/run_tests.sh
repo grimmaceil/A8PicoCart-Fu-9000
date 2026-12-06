@@ -90,7 +90,7 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_menu_names.c" "$FW/menu_n
 # the menu's banner as the cart sends it (banner.c): its chunks, the version
 # (version.inc's, as build.sh passes it) drawn into it; and one wider than
 # its box, cut at the box's end
-V=$(sed -n 's/^[[:space:]]*\.byte "[[:space:]]*\(v[^"]*\)".*//p' "$HERE/../source/Atari Boot ROM/version.inc")
+V=$(sed -n 's/^[[:space:]]*\.byte "[[:space:]]*\(v[^"]*\)".*/\1/p' "$HERE/../source/Atari Boot ROM/version.inc")
 for v in "$V" v10.20.30; do
 	gcc -std=c11 -Wall -Wextra -Werror -I"$FW" -DA8_VERSION="\"$v\"" "$HERE/test_banner.c" "$FW/banner.c" -o "$OUT/test_banner"
 	"$OUT/test_banner"
