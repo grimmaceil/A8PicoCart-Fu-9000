@@ -7,6 +7,7 @@ What each document is for. **Start a new session with
 
 | Doc | For |
 |---|---|
+| [SESSION-2026-12-05.md](SESSION-2026-12-05.md) | Session handoff: v0.2.2 publication, main merge, demo-file cleanup, local branch state, compatibility report, and photo. |
 | [400-800-PORT.md](400-800-PORT.md) | **The current record.** Where things stand, the branch map with each branch's latest tested build, the status of every feature (the newest hardware result wins), the hardware findings, how each feature works, the user's standing decisions, lessons, and the open work in order. Credits and references. |
 | [TEST-LOG.md](TEST-LOG.md) | Every build that went (or was made to go) on real hardware, newest first, with its commit, UF2 md5 and what the user saw; superseded builds marked. |
 | [atr-400-800.md](atr-400-800.md) | The design of the SIO trap: disk images on every machine, the drives and the ten-disk list, the printer, the swap key, auto-flip, BASIC and X=Boot, RESET, the $D5xx window's layout, the image formats (ATR, XFD, ATX, tapes), and the OS's deadlines for a cartridge. |
