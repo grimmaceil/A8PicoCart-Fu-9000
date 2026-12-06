@@ -1,5 +1,7 @@
 # A8PicoCart Fu 9000
 
+![A8PicoCart hardware installed in an Atari 800XL](images/atari-800xl-a8picocart.jpg)
+
 > **A8PicoCart Fu 9000 is a fork of Robin Edwards'
 > [A8PicoCart](https://github.com/robinhedwards/A8PicoCart)** (repository
 > `robinhedwards/A8PicoCart`; this one is
