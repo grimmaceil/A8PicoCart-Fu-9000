@@ -1,19 +1,19 @@
 # A8PicoCart Fu 9000: the video player (design)
 
 Date: 2026-11-29. Branch `video` (from `main` 16302bb), worktree
-`..\a8-rickroll`. Status: design, not built.
+`..\video-tools`. Status: design, not built.
 
 ## Intent
 
 A fun one: a short video clip, with its sound, played on a real Atari 800
-from the cartridge. The first clip is the 8.4 s "Rick rolled" clip the
+from the cartridge. The first clip is an 8.4 s sample clip the
 user supplied (854x480,
 25 fps, H.264 + AAC 44.1 kHz; the picture is 4:3 inside black side bars).
 
 The user's principles from the Fu 9000 work hold: do the work on the
 Pico's ARM, be as transparent to the Atari as possible.
 
-**Success:** the user copies `RICKROLL.A8V` to the cart, picks it in the
+**Success:** the user copies `SAMPLE.A8V` to the cart, picks it in the
 menu, and Rick plays in colour with the song, looping, until a key, START,
 SELECT, OPTION or fire returns to the menu; on the 800 (NTSC) and the
 800XL.
@@ -146,7 +146,7 @@ than downloading a third-party one.
 
 ### Data flow
 
-PC: clip -> `tools/a8video` -> `RICKROLL.A8V` (+ preview AVI/WAV/PNG) ->
+PC: clip -> `tools/a8video` -> `SAMPLE.A8V` (+ preview AVI/WAV/PNG) ->
 copied to the cart over USB. Atari: the menu lists it; RETURN -> OPEN_ITEM
 (the Pico opens the file and prepares the first picture and fields) ->
 ACTIVATE (core 1 starts serving the player; core 0 streams) -> the 6502

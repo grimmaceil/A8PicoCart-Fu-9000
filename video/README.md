@@ -5,14 +5,11 @@
   games; the menu lists it and RETURN plays it (NTSC Ataris; any key,
   START, SELECT, OPTION or fire goes back to the menu). Credit below.
 
-The project's own demo clip is [../firmware/DEMO.A8V](../firmware/DEMO.A8V).
+The separate generated demo clip is no longer bundled; `SAMPLE.A8V` remains the repository's sample.
 To make your own: [../tools/a8video/README.md](../tools/a8video/README.md).
 
 <details><summary>Credit for SAMPLE.A8V (spoiler)</summary>
 
-A short excerpt of Rick Astley's "Never Gonna Give You Up" music video
-(1987), credited to him and the rights holders. It is here only as a
-short demonstration of the player (and as a Rickroll), and will be
-removed on request.
+A short excerpt of Rick Astley's "Never Gonna Give You Up" music video (1987), credited to him and the rights holders. It is included only as a short sample demonstration of the player.
 
 </details>

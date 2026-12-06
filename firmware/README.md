@@ -1,5 +1,11 @@
 # Firmware
 
+## Current 400/800 release: v0.2.2
+
+Download [`a8_pico_cart-v0.2.2-bc800c-nobuf-a750d0f1.uf2`](a8_pico_cart-v0.2.2-bc800c-nobuf-a750d0f1.uf2) (MD5 `a750d0f17241cc8f4236b5b410168da0`). The user reports that everything appears to work on Atari 400, 800, XL and XE, “as far as I can tell”; see [the hardware log](../docs/TEST-LOG.md).
+
+The generic `a8_pico_cart.uf2` below is an earlier build.
+
 `a8_pico_cart.uf2`: the firmware of A8PicoCart Fu 9000, a fork of Robin
 Edwards' [A8PicoCart](https://github.com/robinhedwards/A8PicoCart) with
 Atari 400/800 support, for the same purple Pico clone and PCB as the
@@ -13,17 +19,14 @@ original A8PicoCart. (The file's name, and the name of the cart's USB drive,
 | Tested on | an Atari 800 (OS rev. B NTSC, 48K) and an 800XL; results in [../docs/400-800-PORT.md](../docs/400-800-PORT.md) and [../docs/atr-survey.md](../docs/atr-survey.md) |
 | Previous | `ef40fd3`, md5 `19d321493de886a8da2a4c7f488dfcdd` (in git history: `git show aed0d15:firmware/a8_pico_cart.uf2`) |
 
-## Sample videos
+## Sample video
 
-Copy these to the cart's drive with your games; the menu lists them and
-RETURN plays them (NTSC Ataris; any key, START, SELECT, OPTION or fire goes
+Copy this to the cart's drive with your games; the menu lists it and
+RETURN plays it (NTSC Ataris; any key, START, SELECT, OPTION or fire goes
 back to the menu).
 
 - A short sample clip is in [../video/SAMPLE.A8V](../video/SAMPLE.A8V)
   (its notes and credit: [../video/README.md](../video/README.md)).
-- `DEMO.A8V` (md5 `8040d5c8e5eb0c910d30e57110ff94c3`, 271 KB, 10 s): made for this project
-  by `tools/a8video/mksample.py`: a title card, a bouncing ball and a
-  fade, with a tune. Original work, drawn and synthesized in code.
 
 To make your own: [../tools/a8video/README.md](../tools/a8video/README.md).
 

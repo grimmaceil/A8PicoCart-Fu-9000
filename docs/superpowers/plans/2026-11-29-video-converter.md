@@ -275,4 +275,4 @@ def test_end_trims(self):
 Run: `Measure-Command { python tools/a8video/a8video.py CLIP.mp4 -o CLIP.A8V --preview }` (add `--palette tools/a8video/altirra-ntsc.pal` if it exists)
 Expected: under 10 minutes; about 505 fields, 210 pictures, roughly 600 KB.
 
-- [ ] **Step 3: Hand the previews to the user** (`RICKROLL-preview.avi`, `.wav`, `.png`, full paths) and ask how it looks and sounds before the firmware work uses the file.
+- [ ] **Step 3: Hand the previews to the user** (`video-preview.avi`, `.wav`, `.png`, full paths) and ask how it looks and sounds before the firmware work uses the file.

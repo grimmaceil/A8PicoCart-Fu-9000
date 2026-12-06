@@ -88,7 +88,7 @@ git):
 above), `tools/dis6502.py` (a small 6502 disassembler), `tools/a8video`
 (the video converter; on branch `video-tools` also `convert.ps1`,
 `convert.sh` and `convert.bat`, which set up a Python environment on first
-use, and `mksample.py`, which makes `firmware/DEMO.A8V`).
+use, and `mksample.py`, which can make an optional demo clip).
 
 The Altirra tests need your own OS ROM dumps in `tests/altirra/roms/` (see
 its README for the CRCs) and environment variables:

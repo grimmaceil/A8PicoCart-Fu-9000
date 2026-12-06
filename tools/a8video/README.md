@@ -72,7 +72,7 @@ The sound clean-up comes from atari-diag-cassettes' `tools/mkhello.py`
 bouncing ball, big text, a fade) with OpenCV and makes the sound (a rising
 tone, a short tune, a blip at each bounce: sine waves with smooth
 envelopes, no noise) with numpy, then runs a8video.py on both. It's original
-work of this project, so it can ship with the repo.
+work of this project; the generated demo is not bundled in the current release.
 
     python tools/a8video/mksample.py [-o firmware/DEMO.A8V] [--preview] [--keep DIR]
 
