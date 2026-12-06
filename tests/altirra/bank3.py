@@ -185,13 +185,15 @@ def check_probe(r, d, passes, ramsiz, verdict, bad):
             p.append('RAMSIZ reported: %s, want $%02X' % (' '.join('$%02X' % v for v in r['ramsiz']) or 'none', ramsiz))
         if r['verdict'] != [verdict]:
             p.append('verdict %s, want %d' % (r['verdict'], verdict))
-        # bank 3's four addresses read as open bus (their own high bytes) where
-        # nothing is there, and as RAM's bytes where a card is; the pass with
-        # RD4 high finds what the first did (Altirra's 800 has no RD4 from
-        # this device: on the real machine a card must then pass nothing)
-        empty = passes[2] == 0
-        if r['open3'] != [4 if empty else 0]:
-            p.append('bank 3 addresses read as open bus: %s, want %d' % (r['open3'], 4 if empty else 0))
+        # bank 3's four addresses read as RAM's bytes where a card is (none as
+        # open bus). Where nothing is there, Altirra's open bus is the last
+        # byte on the bus, ANTIC's fetches included, so the count depends on
+        # where the screen's DMA falls (from menu-banner: 2 of 4); the
+        # firmware doesn't use it (finding 19). The pass with RD4 high finds
+        # what the first did (Altirra's 800 has no RD4 from this device: on
+        # the real machine a card must then pass nothing)
+        if passes[2] and r['open3'] != [0]:
+            p.append('bank 3 addresses read as open bus: %s, want 0' % r['open3'])
         if r['rdhigh'] != [passes[2]]:
             p.append('bank 3 compares passed in the RD4 pass: %s, want %d' % (r['rdhigh'], passes[2]))
     path = os.path.join(d, 'ram.bin')
