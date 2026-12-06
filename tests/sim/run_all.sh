@@ -135,6 +135,10 @@ if [ -f flashfs.img ]; then
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img dirtest=5:ALPHA.CAR reset=por
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img dirtest=5:ALPHA.CAR cctl=120
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img dirtest=5:ALPHA.CAR
+	# the menu's banner, chunk by chunk (CART_CMD_BANNER), the version drawn in; the control expects a byte wrong
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img bannertest
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img bannertest
+	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img bannertest=ctl
 	echo "### names and drives: short and whole names, the drive list, mounting it (flashfs.img)"
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img drivetest maxms=900
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img drivetest maxms=900

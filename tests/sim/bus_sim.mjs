@@ -540,6 +540,50 @@ if (dirOpt && !engine) {
 }
 
 /*
+ bannertest: the menu's banner as the menu asks for it at its start
+ (CART_CMD_BANNER, $0E: A8PicoCart.asm banner_load), chunk after chunk: each
+ one's length at $D501, its address less 1 at $D502, its bytes from $D504,
+ against banner.h with version.inc's version drawn in (as banner.c), then a
+ length of 0 after the last. bannertest=ctl expects one byte wrong (a
+ control: it must fail).
+*/
+const bannerOpt = opts.find((x) => x === 'bannertest' || x === 'bannertest=ctl');
+if (bannerOpt && !engine) {
+	const h = readFileSync(new URL('../../source/Pico VSCode Project/a8_pico_cart/banner.h', import.meta.url), 'utf8');
+	const def = (n) => Number(h.match(new RegExp(`#define ${n}\\s+(\\w+)`))[1]);
+	const blob = [...h.split('banner_bin[BANNER_LEN]')[1].matchAll(/0x([0-9a-f]{2})/g)].map((m) => parseInt(m[1], 16));
+	const font = h.match(/BANNER_GLYPHS\s+"([^"]*)"/)[1];
+	const glyphs = [...h.matchAll(/\{ (\d+, 0x[^}]*) \}/g)].map((m) => m[1].split(', ').map(Number));
+	const ver = readFileSync(new URL('../../source/Atari Boot ROM/version.inc', import.meta.url), 'utf8').match(/\.byte "\s*(v[^"]*)"/)[1];
+	const x0 = def('BANNER_VER_X'), w = def('BANNER_VER_W'), val = def('BANNER_VER_VALUE'), base = def('BANNER_ADDR');
+	for (let y = 0; y < 5; y++) {
+		let x = x0;
+		for (const c of ver.toUpperCase()) {
+			const k = font.indexOf(c);
+			if (k < 0) continue;
+			const f = glyphs[k];
+			for (let i = 0; i < f[0]; i++, x++)
+				if ((f[1 + y] >> (f[0] - 1 - i)) & 1 && x < x0 + w) blob[y * 40 + (x >> 2)] |= val << (6 - 2 * (x & 3));
+			x++;
+		}
+	}
+	if (bannerOpt === 'bannertest=ctl') blob[100] ^= 1;
+	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+	for (let n = 0, at = 0; ; n++) {
+		const len = Math.min(216, blob.length - at);
+		add({ addr: 0xd500, region: 'cctl', rw: 0, data: n });
+		command(0x0e, 4000);
+		add({ addr: 0xd501, region: 'cctl', rw: 1, expect: len, what: `banner chunk ${n}: its length` });
+		if (!len) break;
+		add({ addr: 0xd502, region: 'cctl', rw: 1, expect: (base + at - 1) & 0xff, what: `banner chunk ${n}: its address` });
+		add({ addr: 0xd503, region: 'cctl', rw: 1, expect: (base + at - 1) >> 8, what: `banner chunk ${n}: its address` });
+		for (let i = 0; i < len; i++) add({ addr: 0xd504 + i, region: 'cctl', rw: 1, expect: blob[at + i], what: `banner byte $${(base + at + i).toString(16)}` });
+		at += len;
+	}
+	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+}
+
+/*
  drivetest — with fs= (run_tests.sh's image: LONG_NAME and SHORT.ATR are its
  entries 3 and 4), the menu's commands for names and drives against the real
  file system: GET_DIR_ENTRY's short name and margin ($D526), GET_LONG_NAME
@@ -2123,7 +2167,7 @@ if (opts.includes('disktest') && !engine) {
 }
 
 // 1. menu ROM reads in a 6502-like stream, with RAM reads and writes between
-if (!engine && !dirOpt && !opts.includes('drivetest') && !opts.includes('readertest') && !opts.includes('tapetest') && !opts.includes('disktest') && !rOpt && !bigOpt) {
+if (!engine && !dirOpt && !bannerOpt && !opts.includes('drivetest') && !opts.includes('readertest') && !opts.includes('tapetest') && !opts.includes('disktest') && !rOpt && !bigOpt) {
 for (let i = 0; i < 64; i++) {
 	cartRead(rnd() & 0x1fff);
 	if (i % 3 === 0) add({ addr: 0x0600 + i, region: 'ram', rw: 0, data: rnd() & 0xff });	// CPU write to RAM
