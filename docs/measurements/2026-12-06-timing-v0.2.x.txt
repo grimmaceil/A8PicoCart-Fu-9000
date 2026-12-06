@@ -134,3 +134,20 @@ in run order, builds v0.2.1-v0.2.5 and unversioned v0.2 builds (e7be1d76 and the
 130 v0.2.1 R37/25-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#---- 73 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
 131 R37/25-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#---- 73 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
 132 R37/32-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#--- 71 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+
+Later lines (read over USB 2026-12-06; the file then passed 16K and started over, so 142-146 are lost):
+133 v0.2.6 R37/25-44 139 e37 t23 250.0MHz | 45 -+--+-*-#-#---- 73 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+134 v0.2.6 R37/32-44 139 e37 t210 250.0MHz | 45 -++-*-#-#-+---- 73 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+135 v0.2.6 R37/25-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#--- 71 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+136 v0.2.6 R37/25-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#--- 71 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+137 v0.2.6 R37/25-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#--- 71 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+138 v0.2.6 R37/32-44 139 e37 t210 250.0MHz | 45 -++-*-#-#-+--- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+139 v0.2.6 R37/25-44 139 e37 t210 250.0MHz | 45 -++-*-#-#-+--- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+140 v0.2.6 R37/25-44 139 e37 t210 250.0MHz | 45 -++-*-#-#-+--- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+141 v0.2.6 R37/32-44 139 e37 t24 250.0MHz | 45 *-#-#-++-#-#-- 71 | s45 180ns | RAM 16+16+0 S80 free d0 W16+16 r0
+147 v0.2.9 R37/32-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#--- 71 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+
+The user, on these builds: v0.2.6 "is working with bigcart 64, 75, 30, 31 and 32 on the 800, first power
+on was a fail but the rest have been good. Alice in wonderland works with auto disk flip. Archon loads
+requiring 48k, bank 3 ram emulation works." v0.2.9: "the new build loads only the first bank on a cart
+before freezing. It may actually be reading a few banks. alice works and resets with basic."
