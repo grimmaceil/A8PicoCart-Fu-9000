@@ -159,8 +159,7 @@ hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
   can't be reached from the cartridge port.
 - **Protected disks (`.ATX`)** are listed and started like ATRs, read-only,
   and load at a real drive's speed, because the timing is the protection.
-- **Tapes (`.CAS`)** are listed, but **don't load on real machines yet**
-  (they do in the emulator); this part is being redesigned.
+- **Cassette images (`.CAS`):** supported boot files load on real machines; the cart loads them like an XEX.
 - **Printer: key P.** With PRINTER on (the default) what a program prints
   to P: goes to the cart, **a file per print**: `/PRINTER/TEXTFILE0001.TXT`,
   `TEXTFILE0002.TXT`, ... A new file starts with the first print after a
