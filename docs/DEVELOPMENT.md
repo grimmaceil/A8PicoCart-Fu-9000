@@ -44,12 +44,22 @@ the assembly, and after every merge (never merge `rom.h` by hand):
     MADS=/path/to/mads python tools/mkrom.py          # writes build/rom/A8PicoCart.rom, rom.h, vplayer.h
     MADS=/path/to/mads python tools/mkrom.py --check  # compares only
 
+**The menu's banner** (`tools/banner/banner-320x40.png`, the user's art) is
+made by `tools/mkbanner.py`: the art in ANTIC mode E with its colours per
+line and within lines, the credits, the DLI's raster kernel and the RAM code
+(`source/Atari Boot ROM/banner.asm`), into `banner.h` (never by hand), and
+`tools/banner/preview.png`, the result in the 800's colours. After a change
+to the art, the tool or `banner.asm`:
+
+    MADS=/path/to/mads python tools/mkbanner.py          # writes banner.h, tools/banner/preview.png, build/banner/
+    MADS=/path/to/mads python tools/mkbanner.py --check  # compares banner.h only
+
 The firmware embeds the build date, so two builds of the same commit on
 different days differ by one byte.
 
 **The version** is set in one place, `source/Atari Boot ROM/version.inc`
-(five characters, e.g. ` v0.2`). The menu shows it right-aligned in the
-logo's top line (columns 30-34, in the gap before the last stroke), and
+(six characters at most, e.g. `v0.2.7`). The cart draws it into the menu's
+banner (top left: `banner.c`), and
 `build.sh` also writes the UF2 as `build/a8_pico_cart-v0.2.uf2`; a release
 in `firmware/` takes that name. It goes up by 0.1 with each push to GitHub,
 and a push happens only on the user's explicit OK after a test (or for docs
@@ -85,7 +95,7 @@ git):
 | `python tests/mkatx.py OUT.atx`, `python tests/mkcas.py OUT.cas` | `formats` | a made-up protected ATX and a made-up tape (no program of anyone's), used by the tests |
 
 **Tools** beside the firmware: `tools/mkrom.py` (the menu ROM and `rom.h`,
-above), `tools/dis6502.py` (a small 6502 disassembler), `tools/a8video`
+above), `tools/mkbanner.py` (the menu's banner and `banner.h`, above), `tools/dis6502.py` (a small 6502 disassembler), `tools/a8video`
 (the video converter; on branch `video-tools` also `convert.ps1`,
 `convert.sh` and `convert.bat`, which set up a Python environment on first
 use, and `mksample.py`, which makes `firmware/DEMO.A8V`).

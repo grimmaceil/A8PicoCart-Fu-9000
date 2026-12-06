@@ -163,6 +163,11 @@ from the stack page and no read of the cartridge after it (the test swaps
 the menu's ROM in at that write, as the firmware does); ROMs without the
 sled's code, with another version of it or with vectors the OS wouldn't call
 are refused.
+And of `banner.c` (`test_banner.c`): the menu's banner as the cart sends it
+(CART_CMD_BANNER), every chunk as the menu copies it into RAM from $1000,
+the version drawn pixel by pixel into the black box at the top left and
+nothing else changed; built with version.inc's version and with one too
+wide for the box (cut at its end).
 And of `menu_names.c` (`test_menu_names.c`): the menu's names in 34
 characters (branch `menu-disks`; 31 on `main`, with four drives and the
 margin at $D522) (longer ones shortened in the middle, the extension kept; 31
@@ -456,6 +461,9 @@ writes, and answers the menu's `$D5DF` command handshake.
 - the menu's real first commands (READ_CUR_DIR, GET_DIR_ENTRY) against a
   real flash file system (`fs=sim/flashfs.img dirtest=N:NAME`; the image is
   built by `run_tests.sh` with `mkflashfs.c`, from the repo's own FatFs)
+- the menu's banner (`bannertest`): CART_CMD_BANNER chunk by chunk, each
+  byte read through the bus against banner.h with the version drawn in, on
+  both buses; the control (`bannertest=ctl`) expects one byte wrong
 - names and drives on that file system (`fs=sim/flashfs.img drivetest`; one
   of the image's two ATRs has a name of 60 characters): the name as listed
   and what goes left of it (GET_DIR_ENTRY's $D526; $D522 on `main`), the whole name
