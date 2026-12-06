@@ -245,6 +245,7 @@ static bool reader_rom_ok(void)
 #define CART_CMD_RESUME				0x0B	// start what was remembered: answers as OPEN_ITEM, or 5 for X=Boot
 #define CART_CMD_PRINTER			0x0C	// the cart's printer: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if on
 #define CART_CMD_READER_CLOSE		0x0D	// the text reader is left (any command ends it: this one does nothing more)
+#define CART_CMD_BANNER				0x0E	// the menu's banner, chunk $D500 (banner.c)
 // $10, $11, $21-$23: upstream's XL/XE ATR path (a patched OS in the RAM under
 // the OS ROM), removed: every machine uses the SIO trap ("400/800 ATR mode")
 
@@ -3021,6 +3022,9 @@ void __not_in_flash_func(atari_cart_main)()
 			}
 			menu_margin(entry[n].isDir, drive, (char*)&cart_d5xx[MENU_MARGIN_OFFSET]);
 		}
+		// THE MENU'S BANNER: chunk n of it (banner.c)
+		else if (cmd == CART_CMD_BANNER)
+			banner_chunk(cart_d5xx);
 		// WHOLE NAME OF ENTRY n: $D501 = its length, and if that's more than
 		// the list shows (MENU_NAME_WIDTH), the name from $D502 (cut at
 		// MENU_LONG_NAME_MAX), for the menu to scroll
