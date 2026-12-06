@@ -93,7 +93,7 @@
 > can be damaged. (On upstream's board as well: no part of the PCB
 > protects that pin.)
 >
-> **Latest hardware report (2026-12-05).** The user says everything appears to work on Atari 400, 800, XL and XE, “as far as I can tell.”
+> **Latest hardware report (2026-12-05).** The user says everything appears to work on Atari 400, 800, XL and XE, “as far as I can tell.” Cassette emulation works too.
 >
 > **Limits.** ATR only through the OS's SIO (above). A 400 or 800 with the
 > "PHI2 on pin S" modification (or an Incognito/RAMROM board that provides
