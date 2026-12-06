@@ -2592,13 +2592,25 @@ static void cmd_done(void)
  and writes each byte straight back ($D5B0+i and $D5C0+i). The cartridge
  knows what the 6502 should have read, so each echo is a check of a read and
  a write cycle. Here the sample point steps through SCAN_STEPS delays after
- the pin S fall, SCAN_STEP_CYCLES bus cycles each, counting good echoes; the
- new sample point is the middle of the widest run of delays with (nearly)
- the best count. Then $D5D0 = $A5 ends the menu's loop, and $D560 holds a
- map of the scan for the menu to show:
-     45 ...+++####*#####++.... 107
- one character per delay: '#' as good as the best, '+' over 90%, '-' over
- 10%, '.' the rest, '*' the chosen one.
+ the pin S fall, SCAN_STEP_CYCLES bus cycles each, counting the right
+ echoes (scan_ok) and the wrong ones (scan_bad); the two are the echoes
+ seen. A step's quality is right/seen: its count alone follows ANTIC's
+ screen DMA, not the reads (a step is ~0.55 of a frame, so it takes in more
+ or less of the screen's stolen cycles: on the 800 the count went up and
+ down every other step, 45 -+--+-*-#-#--- 71, and the old rule, the middle
+ of the widest run within 1/256 of the best count, chose 51-57 by the
+ frame's phase; 2026-12-06's /TIMING.TXT, 132 starts). A step is clean when
+ every echo it saw was right and it saw at least half the echoes the
+ busiest step saw (DMA alone moves the count by ~1.4x, by the screen's mode
+ 2 lines). The new sample point is the middle of the widest run of clean
+ steps, pulled back to SCAN_LATEST_CLEAN if the run reaches back to it;
+ with no clean step, the old rule. Then $D5D0 = $A5 ends the menu's loop,
+ and $D560 holds a map of the scan for the menu to show:
+     44 ####*########.. 72
+ (the bus simulation: clean from 44 to 68, the middle 56 pulled back to
+ 52), one character per delay: '#' clean, '+' over 90% right, '-' over
+ 10%, '.' the rest (or under half the busiest step's echoes), '*' the
+ chosen one.
  It starts with SCAN_WARMUP_CYCLES at the old sample point, for the menu to
  finish the command's handshake and start its loop. The delays scanned go
  from the starting sample point for the measurement (ras_first_delay, never
@@ -2618,7 +2630,12 @@ static void cmd_done(void)
 #define SCAN_ECHO_ROM		0xC0
 #define SCAN_DONE			0xD0	// $D5D0 = $A5: the scan is over
 #define SCAN_MAP			0x60	// $D560: the map, 40 characters
-uint32_t scan_ok[SCAN_STEPS];
+// the latest point a clean run gives: 4 under bank 3's limit (finding 23:
+// 53 = 212ns at 250 MHz, the 800's point before 2026-12 and the one that
+// limit was measured around), so bank 3's ATR loop keeps its margin
+#define SCAN_LATEST_CLEAN	(BANK3_DELAY_MAX - 4)
+uint32_t scan_ok[SCAN_STEPS];		// per step: the echoes that were right
+uint16_t scan_bad[SCAN_STEPS];		// ... and wrong (seen: the two; at most ~1400)
 uint32_t scan_first, scan_chosen;	// for the banner
 
 static uint8_t scan_pattern(int i) { return (uint8_t)(0x5A ^ (i * 0x3B)); }
@@ -2640,7 +2657,7 @@ static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int step
 	for (int i = 0; i < 16; i++)
 		cart_d5xx[SCAN_PAT_CCTL + i] = scan_pattern(i);
 	for (int i = 0; i < SCAN_STEPS; i++)
-		scan_ok[i] = 0;
+		scan_ok[i] = scan_bad[i] = 0;
 	uint32_t irq = save_and_disable_interrupts();
 	uint32_t delay = base, late = base + BUS_SAMPLE_LATE_CYCLES;
 	uint32_t left = SCAN_WARMUP_CYCLES, pins, t_fall = 0;
@@ -2678,13 +2695,22 @@ static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int step
 				uint32_t p1 = pins, p2 = pins;
 				while ((pins = gpio_get_all()) & PHI2_GPIO_MASK) { p2 = p1; p1 = pins; }
 				t_fall = systick_hw->cvr; fell = true;
+				// after the fall: an echo counted right or wrong. The
+				// wrong one's count is 9 cycles where v0.2.6 went straight
+				// back; the longest path is still a right echo's, as
+				// v0.2.6's: 46 cycles from the fall's SysTick read to the
+				// next delay loop's, the bus cycle ~140. The cycle after an
+				// echo write is ScanLoop's next opcode fetch from RAM
+				// (sampled a cycle or two late at delays 45/47: nothing to
+				// answer), and the loop is back at the fall's wait long
+				// before the next fall
 				uint8_t data = (p2 & DATA_GPIO_MASK) >> 13;
 				if (step >= 0) {
 					if ((addr & 0xF0) == SCAN_ECHO_CCTL) {
-						if (data == cart_d5xx[SCAN_PAT_CCTL + (addr & 15)]) scan_ok[step]++;
+						if (data == cart_d5xx[SCAN_PAT_CCTL + (addr & 15)]) scan_ok[step]++; else scan_bad[step]++;
 					}
 					else if ((addr & 0xF0) == SCAN_ECHO_ROM) {
-						if (data == boot_rom[SCAN_PAT_ROM + (addr & 15)]) scan_ok[step]++;
+						if (data == boot_rom[SCAN_PAT_ROM + (addr & 15)]) scan_ok[step]++; else scan_bad[step]++;
 					}
 				}
 			}
@@ -2717,13 +2743,19 @@ static uint32_t bus_scan(void)
 	if (steps > SCAN_STEPS) steps = SCAN_STEPS;
 	steps = bus_scan_loop(first, steps, base, ras_late_limit());
 
-	uint32_t best = 0;
-	for (int i = 0; i < steps; i++)
+	uint32_t best = 0, most = 0, clean = 0;	// clean: a bit per clean step
+	for (int i = 0; i < steps; i++) {
 		if (scan_ok[i] > best) best = scan_ok[i];
-	// the widest run of steps within 1/256 of the best
+		uint32_t s = scan_ok[i] + scan_bad[i];
+		if (s > most) most = s;
+	}
+	for (int i = 0; i < steps; i++)
+		if (!scan_bad[i] && scan_ok[i] * 2 >= most) clean |= 1u << i;
+	// the widest run of clean steps; with none, of steps within 1/256 of the
+	// best count (v0.2.6's rule)
 	int run_start = -1, best_start = -1, best_len = 0;
 	for (int i = 0; i <= steps; i++) {
-		bool good = i < steps && best > 0 && scan_ok[i] + best / 256 >= best;
+		bool good = i < steps && (clean ? clean >> i & 1 : best > 0 && scan_ok[i] + best / 256 >= best);
 		if (good && run_start < 0) run_start = i;
 		if (!good && run_start >= 0) {
 			if (i - run_start > best_len) { best_len = i - run_start; best_start = run_start; }
@@ -2734,12 +2766,19 @@ static uint32_t bus_scan(void)
 	int chosen_step = -1;
 	if (best >= 64 && best_len > 0) {	// (64: the menu's loop ran)
 		chosen_step = best_start + best_len / 2;
+		// a clean run's middle: SCAN_LATEST_CLEAN at the latest if the run
+		// reaches back to it (a run all later keeps its middle: never a point
+		// outside the run, and bank 3 refuses over BANK3_DELAY_MAX as before)
+		int latest = first <= SCAN_LATEST_CLEAN ? (int)(SCAN_LATEST_CLEAN - first) / SCAN_STEP : -1;
+		if (clean && chosen_step > latest && best_start <= latest) chosen_step = latest;
 		chosen = first + chosen_step * SCAN_STEP;
 	}
 	char map[SCAN_STEPS + 1];
-	for (int i = 0; i < steps; i++)
-		map[i] = i == chosen_step ? '*' : best == 0 ? '?' : scan_ok[i] + best / 256 >= best ? '#' :
-			scan_ok[i] * 10 >= best * 9 ? '+' : scan_ok[i] * 10 >= best ? '-' : '.';
+	for (int i = 0; i < steps; i++) {
+		uint32_t r = scan_ok[i], s = r + scan_bad[i];
+		map[i] = i == chosen_step ? '*' : most == 0 ? '?' : clean >> i & 1 ? '#' : s * 2 < most ? '.' :
+			r * 10 > s * 9 ? '+' : r * 10 > s ? '-' : '.';
+	}
 	map[steps] = 0;
 	memset(&cart_d5xx[SCAN_MAP], ' ', 40);
 	char line[48];
