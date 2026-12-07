@@ -171,3 +171,22 @@ v0.2.10 lines (read 2026-12-06): every start s53, the clean window 45-67
 163 v0.2.10 R37/25-44 139 e37 t210 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
 
 The user on v0.2.10: "The big carts are working... Every power on was a success per usual. Hard reset does not work in cart menu either, it necessitates the need for a power cycle."
+
+v0.2.8 lines (read 2026-12-06): s57 at 13 of 15 starts (no steady scan in this build)
+164 v0.2.8 R37/25-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#---- 73 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+165 v0.2.8 R37/32-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#--- 71 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+166 v0.2.8 R37/25-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#--- 71 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+167 v0.2.8 R37/32-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#--- 71 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+168 v0.2.8 R37/25-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#---- 73 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+169 v0.2.8 R37/32-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#--- 71 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+170 v0.2.8 R37/32-44 139 e37 t23 250.0MHz | 45 -+--+-*-#-#--- 71 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+171 v0.2.8 R37/25-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#--- 71 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+172 v0.2.8 R37/25-44 139 e37 t210 250.0MHz | 45 -++-*-#-#-+--- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+173 v0.2.8 R37/25-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#--- 71 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+174 v0.2.8 R37/25-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#--- 71 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+175 v0.2.8 R37/25-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#--- 71 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+176 v0.2.8 R37/25-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#--- 71 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+177 v0.2.8 R37/25-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#--- 71 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+178 v0.2.8 R37/25-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#--- 71 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
+
+The user on v0.2.8: a menu crash at power-up went away after reseating the cart (contacts not gold; bumping it can interfere); "Big carts pass 30, 31, 32, 64, 75"; one BAD SUM on 64, passed on re-run; 30 crashed to the memo pad once, a second launch crashed after a few banks, then ran fine; one random crash; once back from a big cart to the menu with the button, without a power cycle.
