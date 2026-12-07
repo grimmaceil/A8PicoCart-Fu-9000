@@ -141,3 +141,22 @@ once). `tests/sim/run_all.sh` compares with an upstream build in
 - Credit the work a feature is based on (see the README's Credits); copy no
   code under an incompatible licence.
 - Test images, OS ROMs and copyrighted media stay out of git.
+
+## Compatibility patches (what the cart changes in an image, and why)
+
+The firmware serves images as they are, with one exception so far:
+
+- **$9FFC on a 400/800** (`load_file`, v0.2.15). A 400/800's OS (rev A/B,
+  $F19B) takes $9FFC = 0 for a cartridge in the right slot whenever RAM
+  ends below $9000, and jumps through $9FFE. A cartridge that shows ROM at
+  $8000-$9FFF at power-on (`cart_type_drives_8000`: 16K, XEGS, MegaCart,
+  Bounty Bob, SIC, Blizzard 16K) and has 0 there (made for the XL/XE)
+  crashes a real 800. On a 400/800 only, the cart serves $FF there instead
+  (the power-on bank's byte in `cart_ram`: offset $1FFC; Bounty Bob's
+  $4FFC). An XL/XE gets the image unchanged. The one cost: a program that
+  reads that byte itself sees $FF. Tests: `run_tests.sh`'s `BIG16K.ROM`
+  has the 0; the bus simulation's `cart16 launch16` reads $FF there on a
+  400/800 and the image's 0 on an XL/XE. Details and the user's results:
+  [cart-survey.md](cart-survey.md).
+
+A new patch goes here too, with the same: what, why, where, its cost.

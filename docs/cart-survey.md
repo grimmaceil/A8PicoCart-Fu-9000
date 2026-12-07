@@ -28,6 +28,14 @@ has $90 there, and it runs on the 800. **Nothing for the firmware to do:
 matching the real Atari.** (Blizzard 16K's image has the same zero, and
 would be expected to fail the same way.)
 
+**From v0.2.15 the cart makes them run on the 400/800** (the user: "If you
+can simply detect and make these work automatically on the 800 then you
+should"): `load_file` serves $FF at $9FFC on a 400/800 when the image has
+0 there, for every type that shows $8000-$9FFF at power-on. The XL/XE get
+the image unchanged. [DEVELOPMENT.md](DEVELOPMENT.md), "Compatibility
+patches". To retest on the 800: types 2, 12-14, 26-29, 33-35 and Blizzard
+16K.
+
 **Rescue on Fractalus** (`GAMES`, a 64K raw ROM, served as XEGS 64K by its
 size) has $20 at $9FFC, so not this. It is the XE cartridge release: to
 check in Altirra's own cartridge emulation on an 800, with no firmware in

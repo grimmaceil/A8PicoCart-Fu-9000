@@ -1190,6 +1190,21 @@ int load_file(char *filename) {
 		strcpy(errorBuf, RIGHT_SLOT_16K_TEXT);
 		cart_type = CART_TYPE_NONE;
 	}
+	// A 400/800 and a cartridge that shows ROM at $8000-$9FFF at power-on:
+	// the OS (rev A/B, $F19B) takes $9FFC = 0 for a cartridge in the right
+	// slot when RAM ends below $9000 (it does, with RD4 high) and jumps
+	// through $9FFE. Cartridges made for the XL/XE (XEGS, MegaCart, TheCart's
+	// test images: $9FFC-$9FFF all 0) crash there on a real 800; 16K ones made
+	// for the 400/800 keep $9FFC non-zero. So that they run here too, the
+	// byte the OS reads at power-on is made $FF in the image (bank 0's $9FFC;
+	// Bounty Bob's $9000 window starts at its image's $4000). Only on a
+	// 400/800, only if it is 0: a program that reads that byte itself sees
+	// $FF. docs/cart-survey.md
+	if (ras_mode && cart_type_drives_8000(cart_type)) {
+		uint8_t *b9ffc = &cart_ram[cart_type == CART_TYPE_BOUNTY_BOB ? 0x4FFC : 0x1FFC];
+		if (!*b9ffc)
+			*b9ffc = 0xFF;
+	}
 
 closefile:
 	f_close(&fil);

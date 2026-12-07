@@ -2578,8 +2578,9 @@ if (opts.includes('cart16')) {
 		for (let i = 0; i < 64; i++) add(idle(i));
 		add({ addr: 0x0600, region: 'ram', rw: 1, action: () => ([RD4, RD5].every((g) => mcu.gpio[g].outputEnable && mcu.gpio[g].outputValue) ? null : `the 16K cartridge: RD4 ${mcu.gpio[RD4].outputEnable ? (mcu.gpio[RD4].outputValue ? 'high' : 'low') : 'not driven'}, RD5 ${mcu.gpio[RD5].outputEnable ? (mcu.gpio[RD5].outputValue ? 'high' : 'low') : 'not driven'}: want both driven high`) });
 		for (let i = 0; i < 64; i++) {
-			const off = rnd() & 0x3fff;
-			add({ addr: 0x8000 | off, region: off < 0x2000 ? 's4' : 's5', rw: 1, expect: 0xff, what: `the 16K cartridge's byte at $${(0x8000 | off).toString(16)}` });
+			const off = i === 0 ? 0x1ffc : rnd() & 0x3fff;
+			// ($9FFC is 0 in the image: a 400/800 serves $FF there, for the OS's right slot check, load_file; an XL/XE the 0)
+			add({ addr: 0x8000 | off, region: off < 0x2000 ? 's4' : 's5', rw: 1, expect: off === 0x1ffc && mode === 'xl' ? 0x00 : 0xff, what: `the 16K cartridge's byte at $${(0x8000 | off).toString(16)}` });
 			add(idle(i));
 		}
 	}

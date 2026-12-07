@@ -36,7 +36,8 @@ PY
 # flashfs-16.img: the 8K CAR and a 16K ROM (all $FF: an 8K cartridge's
 # header isn't in it), for the right slot test: on an 800 with a cartridge
 # there, the 16K one must be refused
-head -c 16384 /dev/zero | tr '\000' '\377' > "$OUT/BIG16K.ROM"
+# ($9FFC = 0 in it, as XL/XE carts have it: the 400/800 patch in load_file, launch16)
+{ head -c 8188 /dev/zero | tr '\000' '\377'; printf '\000'; head -c 8195 /dev/zero | tr '\000' '\377'; } > "$OUT/BIG16K.ROM"
 "$OUT/mkflashfs" "$HERE/sim/flashfs-16.img" "$OUT/ALPHA.CAR" "$OUT/BIG16K.ROM" > /dev/null
 # flashfs-m.img: eleven small disk images (40 sectors), for the ten-disk drive list
 # (every byte of disk n's sectors is n: the simulation's disktest tells the disks apart)
