@@ -49,7 +49,7 @@ the firmware writes its diagnostic line into the menu's ROM.
 
 **The menu's banner** (`tools/banner/banner-320x40.png`, the user's art) is
 made by `tools/mkbanner.py`: the art in ANTIC mode E with its colours per
-line and within lines, the credits, the DLI's raster kernel and the RAM code
+line and within lines, the DLI's raster kernel and the RAM code
 (`source/Atari Boot ROM/banner.asm`), into `banner.h` (never by hand), and
 `tools/banner/preview.png`, the result in the 800's colours. After a change
 to the art, the tool or `banner.asm`:

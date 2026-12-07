@@ -134,8 +134,8 @@ hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
 - **The menu.** RETURN or the fire button starts the highlighted file. Up
   and down: the arrow keys, `-` and `=`, or the stick (a joystick in port 1
   or 2). A page on and back (17 files): `*` and `+`, the cursor right and
-  left keys, or the stick right and left; in a folder or a search's list
-  the stick's left goes back, as `B`. `B` goes up a folder, `Esc` searches, `X` boots the
+  left keys, or the stick right and left; on the first page's first entry
+  of a folder or a search's list the stick's left goes back, as `B`. `B` goes up a folder, `Esc` searches, `X` boots the
   Atari with no cartridge image (the printer and BASIC below still work).
   The three switches on the bottom line show their word in inverse while
   they are on.
