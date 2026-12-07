@@ -1361,9 +1361,11 @@ uint8_t *const bank3_mem = &cart_ram[BANK3_RAM_AT];
 // 6502 gives the cart then
 // The cartridge types that have a bank 3 loop (emulate_bank3's mode, or -1:
 // the cartridge runs without bank 3 RAM), and what a launch's image takes
-// (BANK3_CARTS 0: no cartridge gets bank 3 RAM: step 2's build)
+// (BANK3_CARTS 1, from v0.2.14, the user: "ram should work with small carts
+// too": an 8K, 4K or 2K cart and a Williams cart get bank 3 RAM at
+// $8000-$9FFF; a 16K cart covers it, as on a real 800)
 #ifndef BANK3_CARTS
-#define BANK3_CARTS	0
+#define BANK3_CARTS	1
 #endif
 static int bank3_cart_mode(int cartType)
 {
