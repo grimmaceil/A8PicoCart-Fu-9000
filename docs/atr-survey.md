@@ -203,3 +203,17 @@ copy loop (with a sector checksum) moves out of it. That makes room for the
 VSEROR hook. (Done in `0126e20`; since then the window has 1 byte free,
 $E7, and the hook still needs savings first: [400-800-PORT.md](400-800-PORT.md),
 "Open work".)
+
+## 2026-12-06: Ballblazer (v1)
+
+`GAMES/Ballblazer (v1).atr` (720 sectors, md5 97275083): the first part
+loads, the second never does (the user, v0.2.11, the 800). **Its loader
+skips the OS**, the first cause in the table above: the boot sector loads
+through DSKINV (served by the trap), and the second stage is read by the
+game's own serial routine in sectors 14-15, which sets AUDCTL and the
+serial clock, drives the COMMAND line through PBCTL ($D303), sends the
+command frame through SEROUT and reads SKSTAT/SERIN itself. None of that
+passes the trap, and the cart isn't on the SIO bus. Nothing from the
+cartridge port can serve it, on any Atari: it needs an SIO device
+(SIO2PC with RespeQt, FujiNet, SDrive). The user is checking which
+`GAMES` images work on the MiSTer; this one is the first.
