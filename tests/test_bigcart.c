@@ -474,7 +474,7 @@ static void test_bc8(void)
 						if (e) { view = tab8 + (e - RAM - BC8_TAB_AT) / 4; states++; }
 						CHECK((size_t)(view - tab8) % vw == 0 && (size_t)(view - tab8) / vw < bc_views(t), "type %d: the switch table names a view", t->car_type);
 						// (the patch is the power-on view's: bank 0's $9FFC wherever that view is shown)
-						bad += view_check(t, &m, view, hdr, b3, view == tab8 + bc_view(t, bc_start(t)) * vw, &bytes);
+						bad += view_check(t, &m, view, hdr, b3, t->layout == BC_LBB ? (size_t)(view - tab8) / vw < 4 : view == tab8 + bc_view(t, bc_start(t)) * vw, &bytes);
 					}
 					CHECK(bad == 0, "type %d, header %u, bank 3 %d: every view's bytes are the model's (%u wrong of %u, %u switches)", t->car_type, (unsigned)hdr, b3, (unsigned)bad, (unsigned)bytes, (unsigned)states);
 					CHECK(t->trig == BC_T_NONE || states > 20, "type %d: its switches were tried (%u)", t->car_type, (unsigned)states);

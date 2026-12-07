@@ -22,6 +22,15 @@ there. What checks it:
   build. A cartridge started any other way on a 400/800 bus (`rtest=cart`)
   has no second core in the simulation: that run checks that core 0 is at
   the engine's start with the right file's view.
+- `bus_sim.mjs`, from v0.2.18: `oscold` plays the 400/800 OS's cold start
+  on the cartridge's side cycle for cycle after ACTIVATE (the RAM-or-ROM
+  test of $BFFC, the RAM sizing at its real time, $9FFC, the init
+  vector, a copy loop run from the cartridge), `c1delay=<us>` makes the
+  second core take that long to start (a real one's reset and start are
+  not instant), `launchprobe launchby=<cycles>` reports when $BFFC is
+  first answered right after ACTIVATE. On a 400/800 bus without
+  `bigcart=` the second core's start sequence is answered, and no core
+  runs.
 - `ram_only.sh`: the rules for the two loops' loads and stores, with the
   switch table, the views' flags and Bounty Bob's copy.
 - `mkbigtest.py --rand`: `BIGRAND<type>.CAR` for 35 types (the seven over

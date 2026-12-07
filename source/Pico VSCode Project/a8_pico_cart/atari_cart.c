@@ -2905,6 +2905,10 @@ void __not_in_flash_func(atari_cart_main)()
 			continue;	// (a re-sent OPEN_ITEM of a text file: the reader again)
 		}
 		last_seq = seq;
+		// (a cartridge's core 1 waits for ACTIVATE alone: any other command may write flash, deep into core 1's bank,
+		// or start core 1 itself: core 1 back to its reset; ACTIVATE then starts it, as before v0.2.18)
+		if (cmd != CART_CMD_ACTIVATE_CART)
+			bigcart_unpark();
 		bool probed = probe_next;	// this command ended the probe's loop
 		bool tested = test_next;	// ... or the self-test's
 		probe_next = test_next = false;
@@ -2996,6 +3000,7 @@ void __not_in_flash_func(atari_cart_main)()
 						cart_d5xx[0x01] = cartType != CART_TYPE_XEX ? 1 : cas_loaded ? 8 : 2;	// file was loaded
 						remember_started(cartType != CART_TYPE_XEX ? REMEMBER_CART : REMEMBER_XEX, path);
 						bank3_prepare(bank3_image_size(cartType));
+						bigcart_park();		// (last: a cartridge on a 400/800: core 1 waits for ACTIVATE)
 					}
 					else
 					{
@@ -3163,6 +3168,7 @@ void __not_in_flash_func(atari_cart_main)()
 					if (cartType) {
 						cart_d5xx[0x01] = cartType != CART_TYPE_XEX ? 1 : cas_loaded ? 8 : 2;
 						bank3_prepare(bank3_image_size(cartType));
+						bigcart_park();
 					}
 					else	// (Remember stays on: the file may be back after a USB session)
 						strcpy((char*)&cart_d5xx[0x02], strcmp(errorBuf, "Can't open file") == 0 ?

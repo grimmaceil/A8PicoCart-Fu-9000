@@ -751,13 +751,14 @@ typedef struct {				// bc8_bank's parameters (bc800.S: P_*)
 	const uint32_t *bb;			// Bounty Bob: its views
 	uint32_t bbst;				// ... the one in sight
 	const uint32_t *pend;		// (its own: a view switched to in this cycle)
+	volatile uint32_t go;		// 0: core 1 waits at its start; ACTIVATE sets it
 } bc8_bank_t;
 _Static_assert(offsetof(bc8_bank_t, shared) == 4 && offsetof(bc8_bank_t, mask) == 8 && offsetof(bc8_bank_t, row_size) == 12 &&
 	offsetof(bc8_bank_t, sel) == 16 && offsetof(bc8_bank_t, cc_hi) == 20 && offsetof(bc8_bank_t, cc_lo) == 24 &&
 	offsetof(bc8_bank_t, end) == 28 && offsetof(bc8_bank_t, buf) == 32 && offsetof(bc8_bank_t, live) == 36 && offsetof(bc8_bank_t, half) == 40 &&
 	offsetof(bc8_bank_t, row) == 44 && offsetof(bc8_bank_t, copy) == 48 && offsetof(bc8_bank_t, word) == 52 && offsetof(bc8_bank_t, smp) == 56 &&
 	offsetof(bc8_bank_t, bank) == 60 && offsetof(bc8_bank_t, adj) == 64 && offsetof(bc8_bank_t, amask) == 68 && offsetof(bc8_bank_t, cntn) == 72 &&
-	offsetof(bc8_bank_t, cnt) == 76 && offsetof(bc8_bank_t, bb) == 80 && offsetof(bc8_bank_t, bbst) == 84 && offsetof(bc8_bank_t, pend) == 88 && sizeof(bc8_bank_t) == 92,
+	offsetof(bc8_bank_t, cnt) == 76 && offsetof(bc8_bank_t, bb) == 80 && offsetof(bc8_bank_t, bbst) == 84 && offsetof(bc8_bank_t, pend) == 88 && offsetof(bc8_bank_t, go) == 92 && sizeof(bc8_bank_t) == 96,
 	"bc800.S has bc8_bank_t's offsets in its code");
 _Static_assert(BC8_ENV_AT + BC_ENV_SIZE <= BC8_FILL_AT && BC8_END <= 104u * 1024u, "the 400/800's views and work area fit cart_ram below bank 3's RAM");
 _Static_assert(BC8_ROW_RAM * 4 == 68 && BC8_ROW_FLAGS * 4 == 72 && BC8_ROW_WORDS * 4 == 128, "bc800.S has a row's size and its words 17 and 18 in its code");
@@ -777,54 +778,46 @@ static inline __attribute__((always_inline)) bool bc8_word(uint32_t w)
 	return sio_hw->fifo_rd == w;
 }
 
-// The flash to its fast divider, core 1 into bc8_bank, core 0 into the read
-// loop (loop: 0: one row a view, 1: two). RAM code from here
-// on, on both cores. Core 1 is in the boot ROM's wait (bigcart_run has reset
-// it): it gets what the SDK's multicore_launch_core1_raw sends, a vector
-// table, a stack and the entry
-static void BC_RAM(bc8_enter)(uint32_t loop, uint32_t **shared, uint32_t hdr)
+// ACTIVATE on a 400/800: the flash to its fast divider, core 1 let go (it
+// waits at bc8_bank's start: bigcart_park), core 0 into the read loop (loop:
+// 0: one row a view, 1: two). RAM code from here on, on both cores
+static void BC_RAM(bc8_enter)(uint32_t loop, uint32_t **shared, uint32_t hdr, volatile uint32_t *go)
 {
 	bc_ssi(BIGCART_FLASH_DIV, BIGCART_RX_DELAY);
-	uint32_t vtor = scb_hw->vtor;
-	while (1) {
-		while (sio_hw->fifo_st & SIO_FIFO_ST_VLD_BITS) (void)sio_hw->fifo_rd;
-		__asm volatile ("sev");
-		if (!bc8_word(0)) continue;
-		while (sio_hw->fifo_st & SIO_FIFO_ST_VLD_BITS) (void)sio_hw->fifo_rd;
-		__asm volatile ("sev");
-		if (bc8_word(0) && bc8_word(1) && bc8_word(vtor) && bc8_word(BC8_BANK_AT + 0x1000u) && bc8_word(BC8_BANK_AT | 1u))
-			break;
-	}
+	*go = 1;
 	if (loop)
 		bc_read16(shared, hdr);
 	bc_read8(shared, hdr);
 }
 
-// A 400/800, at ACTIVATE: nothing but the two loops may run or touch the
-// flash from here to the cart's button: every interrupt source off besides
-// PRIMASK, the timer's alarms and the watchdog too. Core 0
-// first at every RAM bank; RD4/RD5 held by their pads' output override, so
-// that the read loop can write a byte to GPIO_OUT alone (D0-D7's direction
-// is core 1's: outputs while the cart is selected); the shared pointer at
-// the power-on view; core 1's code and parameters in their bank
-static void bc8_run(const bigcart_type_t *t)
+// Core 1 started into bc8_bank, where it waits for ACTIVATE: its code and
+// parameters in their RAM bank, the shared pointer at core 1's own view
+// (the power-on view, in the buffer: bc8_preload). Done when the cartridge
+// is ready (atari_cart.c: the last thing of OPEN_ITEM, after Remember's
+// flash write: core 0's stack is deep in that, down into this bank), not at
+// ACTIVATE: a 400/800's OS sizes its RAM first thing in its cold start and
+// is at $8000 some 320 bus cycles (0.18 ms) after the menu's jump there:
+// with bank 3 under a cartridge that shows only $A000-$BFFF the RAM must
+// answer by then, or the OS counts 32K, finds bank 3's 0 at $9FFC and takes
+// it for a right slot cartridge (v0.2.16 and v0.2.17 on the 800: TheCart's
+// 8K-window images with bank 3 on didn't start until RESET). Resetting
+// core 1 and the boot ROM's start sequence take longer than that.
+// bigcart_forget stops it again. Core 1 gets what the SDK's
+// multicore_launch_core1_raw sends: a vector table, a stack and the entry
+static bool bc_parked;
+void bigcart_park(void)
 {
-	uint32_t two = bc8_two(t, bc_b3), vw = bc8_view_words(t, bc_b3);
+	const bigcart_type_t *t = bc_type;
+	if (!t || !ras_mode || bc_parked)
+		return;
+	uint32_t vw = bc8_view_words(t, bc_b3);
 	uint32_t *tab = (uint32_t *)(void *)&cart_ram[BC8_TAB_AT], *view = tab + bc_view(t, bc_start(t)) * vw;
 	uint32_t **shared = (uint32_t **)BC8_SHARED_AT;
 	bc8_bank_t *par = (bc8_bank_t *)(BC8_BANK_AT + (uint32_t)(bc8_bank_par - bc8_bank_start));
 	uint32_t rvr = 0x00FFFFFFu;		// core 1's SysTick: it counts down from here after the fall
 
-	*(io_rw_32 *)(PPB_BASE + M0PLUS_NVIC_ICER_OFFSET) = ~0u;
-	timer_hw->inte = 0;
-	hw_clear_bits(&watchdog_hw->ctrl, WATCHDOG_CTRL_ENABLE_BITS);
-	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC0_BITS;
-	while (!bus_ctrl_hw->priority_ack) ;
-	// RD4 and RD5 as bigcart_run has put them: 3 = driven high, 2 = low
-	hw_write_masked(&iobank0_hw->io[26].ctrl, (2u | (view[BC8_ROW_FLAGS] & 1)) << IO_BANK0_GPIO0_CTRL_OUTOVER_LSB, IO_BANK0_GPIO0_CTRL_OUTOVER_BITS);
-	hw_write_masked(&iobank0_hw->io[27].ctrl, (2u | (view[BC8_ROW_FLAGS] >> 1)) << IO_BANK0_GPIO0_CTRL_OUTOVER_LSB, IO_BANK0_GPIO0_CTRL_OUTOVER_BITS);
-
-	// the power-on view is in the buffer already, and core 1's own view names it (bigcart_load, bc8_preload)
+	multicore_reset_core1();
+	uint32_t irq = save_and_disable_interrupts();
 	*shared = (uint32_t *)(void *)&cart_ram[BC8_BUF_BYTES];
 	memcpy((void *)BC8_BANK_AT, bc8_bank_start, (size_t)(bc8_bank_end - bc8_bank_start));
 	*par = (bc8_bank_t){ .lut = (const uint32_t *)(void *)&cart_ram[BC8_LUT_AT], .shared = shared, .row_size = vw * 4, .sel = view[BC8_ROW_FLAGS] << 24,
@@ -835,7 +828,42 @@ static void bc8_run(const bigcart_type_t *t)
 		.smp = ras_sample_delay, .bank = view, .adj = (int32_t)bc_hdr - 16, .amask = t->amask | (uint32_t)t->aval << 8,
 		.cntn = t->trig == BC_T_COUNT ? t->map_mask + 1u : 0, .bb = t->trig == BC_T_S4 ? tab : NULL,
 	};
-	bc8_enter(two, shared, bc_hdr);
+	uint32_t vtor = scb_hw->vtor;
+	while (1) {
+		while (sio_hw->fifo_st & SIO_FIFO_ST_VLD_BITS) (void)sio_hw->fifo_rd;
+		__asm volatile ("sev");
+		if (!bc8_word(0)) continue;
+		while (sio_hw->fifo_st & SIO_FIFO_ST_VLD_BITS) (void)sio_hw->fifo_rd;
+		__asm volatile ("sev");
+		if (bc8_word(0) && bc8_word(1) && bc8_word(vtor) && bc8_word(BC8_BANK_AT + 0x1000u) && bc8_word(BC8_BANK_AT | 1u))
+			break;
+	}
+	restore_interrupts(irq);
+	bc_parked = true;
+}
+
+// A 400/800, at ACTIVATE: nothing but the two loops may run or touch the
+// flash from here to the cart's button: every interrupt source off besides
+// PRIMASK, the timer's alarms and the watchdog too. Core 0
+// first at every RAM bank; RD4/RD5 held by their pads' output override, so
+// that the read loop can write a byte to GPIO_OUT alone (D0-D7's direction
+// is core 1's: outputs while the cart is selected). Core 1 waits in its
+// code already (bigcart_park)
+static void bc8_run(const bigcart_type_t *t)
+{
+	uint32_t vw = bc8_view_words(t, bc_b3);
+	const uint32_t *view = (const uint32_t *)(void *)&cart_ram[BC8_TAB_AT] + bc_view(t, bc_start(t)) * vw;
+	bc8_bank_t *par = (bc8_bank_t *)(BC8_BANK_AT + (uint32_t)(bc8_bank_par - bc8_bank_start));
+
+	*(io_rw_32 *)(PPB_BASE + M0PLUS_NVIC_ICER_OFFSET) = ~0u;
+	timer_hw->inte = 0;
+	hw_clear_bits(&watchdog_hw->ctrl, WATCHDOG_CTRL_ENABLE_BITS);
+	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC0_BITS;
+	while (!bus_ctrl_hw->priority_ack) ;
+	// RD4 and RD5 as bigcart_run has put them: 3 = driven high, 2 = low
+	hw_write_masked(&iobank0_hw->io[26].ctrl, (2u | (view[BC8_ROW_FLAGS] & 1)) << IO_BANK0_GPIO0_CTRL_OUTOVER_LSB, IO_BANK0_GPIO0_CTRL_OUTOVER_BITS);
+	hw_write_masked(&iobank0_hw->io[27].ctrl, (2u | (view[BC8_ROW_FLAGS] >> 1)) << IO_BANK0_GPIO0_CTRL_OUTOVER_LSB, IO_BANK0_GPIO0_CTRL_OUTOVER_BITS);
+	bc8_enter(bc8_two(t, bc_b3), (uint32_t **)BC8_SHARED_AT, bc_hdr, &par->go);
 }
 
 // Is there an engine for this type in the build? (An XL/XE: the types over 128K; a 400/800: all)
@@ -847,8 +875,18 @@ bool bigcart_engine(const bigcart_type_t *t)
 // cart_ram is being used for something else (a directory, another file):
 // the table bigcart_load made is gone, nothing is ready to start (and the
 // menu has no line to show before a start)
+// Core 1 waits for a start that may not come: back to the boot ROM's wait, for whoever starts it next
+void bigcart_unpark(void)
+{
+	if (bc_parked) {
+		multicore_reset_core1();
+		bc_parked = false;
+	}
+}
+
 void bigcart_forget(void)
 {
+	bigcart_unpark();
 	bc_type = NULL;
 	cart_d5xx[BC8_LINE_AT] = 0;
 }
@@ -863,7 +901,10 @@ void bigcart_run(void)
 	const bigcart_type_t *t = bc_type;
 	if (!t || !bigcart_engine(t))
 		return;
-	multicore_reset_core1();
+	if (ras_mode)
+		bigcart_park();		// (if nothing has yet: after a command between OPEN_ITEM and this)
+	else
+		multicore_reset_core1();
 	save_and_disable_interrupts();
 	bigcart_stats = (bigcart_stats_t){ .magic = ras_mode ? 0 : BIGCART_STATS_MAGIC, .car_type = t->car_type };	// (the 400/800's loops count nothing)
 	gpio_set_dir_in_masked(0x001FE000u);			// D0-D7

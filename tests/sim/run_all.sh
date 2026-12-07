@@ -333,8 +333,8 @@ if [ -f flashfs-big.img ]; then
 	# 4K banks, Bounty Bob's bank reads, the $9FFC patch; nothing driven in any other cycle
 	if [ -f flashfs-fam.img ]; then
 		for t in 1 2 3 8 9 10 11 12 13 14 15 17 18 22 23 24 25 26 27 28 29 33 34 35 36 37 38 39 40 41 43 44 45 46 50 51 52 54 55 56 57 58 rom16 rom32 rom64 rom128; do
-			# (launchprobe: the OS's read of $BFFC is answered right within 40 bus cycles of ACTIVATE)
-			run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=180 launchprobe launchby=40 maxms=6000
+			# (oscold c1delay=400: the OS's cold start right after ACTIVATE, the second core 0.4 ms to start)
+			run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=180 oscold c1delay=400 maxms=6000
 		done
 		for t in 1 3 12 18 29 39 43 52 54 rom16; do
 			run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=100 maxms=6000
@@ -343,7 +343,7 @@ if [ -f flashfs-big.img ]; then
 		# b3on: with bank 3's RAM (the verdict "free" and the switch set here): the RAM read and written at
 		# $8000-$9FFF under a cartridge that shows only $A000-$BFFF, and in both 8Ks while the cartridge is off
 		for t in 1 3 8 12 18 33 39 46 52 54 58; do
-			run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=180 b3on maxms=6000
+			run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=180 b3on oscold c1delay=400 maxms=6000
 		done
 		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 rightslot reset=por maxms=900
 		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=1 rightslot $B8 tads=140 maxms=3000

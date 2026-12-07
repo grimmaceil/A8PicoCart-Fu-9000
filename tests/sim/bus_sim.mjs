@@ -133,6 +133,14 @@ const symbolAt = (name) => {
 	return parseInt(m[1], 16);
 };
 
+// A 400/800 bus without bigcart=: a cartridge made ready starts core 1 (bigcart_park): the boot ROM's side of
+// the start sequence is answered here (each word comes back); no second core runs
+if (mode !== 'xl' && !opts.some((x) => x.startsWith('bigcart='))) {
+	const sio = mcu.sio, srd = sio.readUint32.bind(sio), swr = sio.writeUint32.bind(sio), echo = [];
+	sio.readUint32 = (off) => (off === 0x50 ? (echo.length ? 1 : 0) | 2 : off === 0x58 ? (echo.length ? echo.shift() : 0) : srd(off));
+	sio.writeUint32 = (off, v) => (off === 0x54 ? void echo.push(v >>> 0) : swr(off, v));
+}
+
 // rightslot: RD4 (the cart reads it once at its start, as an input) is high
 const rightSlot = opts.includes('rightslot');
 mcu.gpio[RD4].setInputValue(rightSlot);
@@ -974,8 +982,9 @@ if (rOpt && !engine) {
 				const inFn = (f) => { const m = map.match(new RegExp('\\.ram_deferred\\.' + f + '\\s+0x([0-9a-f]+)\\s+0x([0-9a-f]+)')), lo = m ? parseInt(m[1], 16) : 0; return m && pc >= lo && pc < lo + parseInt(m[2], 16); };
 				if (!inFn('bc8_enter') && !inFn('bc_read8')) return `the remembered cartridge: core 0 isn't in the engine's start or its read loop (PC 0x${pc.toString(16)})`;
 				const view = mcu.sramView.getUint32(0x41000, true), w0 = mcu.sramView.getUint32(view - 0x20000000, true);
-				if ((w0 >>> 24) !== 0x13) return `the view's first word 0x${w0.toString(16)} isn't in the flash window`;
-				for (let o = 0; o < 40; o++) if (mcu.flash[(w0 & 0xffffff) + o] !== 'A8PC\n'.charCodeAt(o % 5)) return 'the view in the shared pointer is not the file of ALPHA.CAR';
+				// (the power-on view is in the buffer, v0.2.17: the word names RAM)
+				const at = (o) => ((w0 >>> 24) === 0x13 ? mcu.flash[(w0 & 0xffffff) + o] : mcu.sramView.getUint8(w0 - 0x20000000 + o));
+				for (let o = 0; o < 40; o++) if (at(o) !== 'A8PC'.charCodeAt(o % 5) && !(o % 5 === 4 && at(o) === 10)) return 'the view in the shared pointer is not the file of ALPHA.CAR';
 				return null;
 			} });
 		}
@@ -1373,7 +1382,7 @@ const cartModel = (type, size, pat, patch) => {
 		const half = (addr >> 13) & 1, a = addr & 0x1fff, src = m.src(half, a);
 		if (src === -2) return -1;
 		const v = src < 0 ? 0xff : pat(src);
-		return patch && !half && a === 0x1ffc && !v && src >= 0 && m.bank === start.bank && m.b2 === start.b2 && (m.type === 18 || half === 0) ? 0xff : v;
+		return patch && !half && a === 0x1ffc && !v && src >= 0 && (m.type === 18 ? m.b2 === start.b2 : m.bank === start.bank) ? 0xff : v;
 	};
 	m.state = () => `${m.bank}${m.type === 18 ? '/' + m.b2 : ''}${m.lo ? '' : ' lo off'}${m.hi ? '' : ' hi off'}`;
 	return m;
@@ -1797,11 +1806,11 @@ if (bigOpt && !engine) {
 		sio.writeUint32 = (off, v) => {
 			if (off !== 0x54) return swr(off, v);
 			echo.push(v >>> 0); seq.push(v >>> 0); if (seq.length > 6) seq.shift();
-			if (seq.length === 6 && seq[0] === 0 && seq[1] === 0 && seq[2] === 1 && !c1.on) {
+			if (seq.length === 6 && seq[0] === 0 && seq[1] === 0 && seq[2] === 1) {
 				if ((seq[5] & ~1) !== c1.lo) fail(`core 1 started at 0x${seq[5].toString(16)}, want 0x${c1.lo.toString(16)}`);
 				c1.core = new mcu.core.constructor(mcu);
 				c1.core.VTOR = seq[3]; c1.core.SP = seq[4]; c1.core.PC = seq[5] & ~1;
-				c1.t = sim.clock.nanos + 2000;	// (the boot ROM's own way to the entry: some microseconds)
+				c1.t = sim.clock.nanos + 2000 + optNum('c1delay', 0) * 1000;	// (the boot ROM's own way to the entry: microseconds; c1delay=us: more, as a real core's reset and start may take)
 				c1.on = true;
 			}
 		};
@@ -1827,11 +1836,17 @@ if (bigOpt && !engine) {
 	rd(0x01, 0, 'READ_CUR_DIR status');
 	rd(0x02, bcFile ? optNum('bcfiles', 1) : NFILES, 'READ_CUR_DIR entries');
 	act(() => { big.normal = { ...ssi }; big.clk0 = mcu.clkSys; return ssi.baudr === 4 && ssi.ssienr === 1 ? null : `the menu's flash clock divider is ${ssi.baudr}, want 4`; });
+	// (before OPEN_ITEM: core 1 gets the sample point when the cartridge is made ready)
+	if (ras && opts.find((x) => x.startsWith('delay='))) act(() => {
+		const dl = optNum('delay', 0), per = readRam32(symbolAt('measured_s_period'));
+		mcu.sramView.setUint32(symbolAt('ras_sample_delay') - 0x20000000, dl, true);
+		mcu.sramView.setUint32(symbolAt('ras_late_delay') - 0x20000000, Math.max(dl, Math.min(dl + 30, per - 45)), true);
+		return null;
+	});
 	if (b3on) act(() => {
 		if (!ras) return 'b3on: a 400/800 bus';
 		mcu.sramView.setUint8(symbolAt('bank3_verdict') - 0x20000000, 1);	// BANK3_FREE
 		mcu.sramView.setUint8(symbolAt('bank3_wanted') - 0x20000000, 1);
-		if (opts.find((x) => x.startsWith('delay='))) mcu.sramView.setUint32(symbolAt('ras_sample_delay') - 0x20000000, optNum('delay', 0), true);
 		return null;
 	});
 	add({ addr: 0xd500, region: 'cctl', rw: 0, data: BT.idx });
@@ -1915,7 +1930,8 @@ if (bigOpt && !engine) {
 			act(() => { big.active = true; return null; });
 			// launchprobe: what the OS's cold start finds: reads of $BFFC from the cycle after ACTIVATE on (not
 			// checked one by one): the first that is answered right is reported, and must come within launchby= cycles
-			if (opts.includes('launchprobe')) for (let i = 0; i < 2400; i++) add({ addr: 0xbffc, region: 's5', rw: 1, staleOk: true, launchProbe: i });
+			if (opts.includes('oscold')) for (let i = 0; i < 20; i++) add(idle(i));	// (the menu's jump to the cold start: the OS reads the cartridge some 20 cycles on)
+			else if (opts.includes('launchprobe')) for (let i = 0; i < 2400; i++) add({ addr: 0xbffc, region: 's5', rw: 1, staleOk: true, launchProbe: i });
 			else for (let i = 0; i < 400; i++) add(idle(i));	// the menu's reboot: the cart's bytes aren't read at once
 		}
 		act(() => {
@@ -1998,6 +2014,31 @@ if (bigOpt && !engine) {
 				for (let i = 0; i < 6; i++) { const o = rnd() & 0x1fff; rdc(half, o); wrc(half, o, ramM[half * 8192 + o]); wrc(half, o, ramM[half * 8192 + o] + 1); rdc(half, o); touched.push(o); }
 				return touched;
 			};
+			// oscold: the 400/800 OS's cold start as rev B does it ($F23F on), cycle for cycle on the cartridge's
+			// side: INC $BFFC / LDA $BFFC / LDA $BFFD / DEC $BFFC (is it RAM?), the RAM sizing (a byte every 4K:
+			// LDA (zp),Y / EOR / STA (zp),Y / CMP (zp),Y / EOR / STA (zp),Y, each STA with its read of the place
+			// first), LDA $9FFC, LDX $BFFC, JMP ($BFFE), then a copy loop run from the cartridge
+			if (opts.includes('oscold')) {
+				const idl = (n) => { for (let i = 0; i < n; i++) ram(0); };
+				const rwm = (half, o) => { idl(3); rdc(half, o); const v = M.byte((half ? 0xa000 : 0x8000) | o); wrc(half, o, v < 0 ? ramM[half * 8192 + o] : v); wrc(half, o, ((v < 0 ? ramM[half * 8192 + o] : v) + 1)); };
+				rwm(1, 0x1ffc); idl(3); rdc(1, 0x1ffc); idl(3); rdc(1, 0x1ffd);
+				idl(3); rdc(1, 0x1ffc); wrc(1, 0x1ffc, 1); wrc(1, 0x1ffc, 0);	// DEC
+				idl(287);		// (the sizing's seven steps through the machine's own RAM: $8000 is 320 cycles after the start)
+				for (const [half, o] of [[0, 0x0000], [0, 0x1000], [1, 0x0000], [1, 0x1000]]) {
+					const addr = (half ? 0xa000 : 0x8000) | o, isRam = () => M.byte(addr) < 0 && b3on;
+					const old = isRam() ? ramM[half * 8192 + o] : 0;
+					idl(4); rdc(half, o);			// LDA (zp),Y
+					idl(6); rdc(half, o); wrc(half, o, old ^ 0xff);	// EOR #$FF (2 cycles), STA (zp),Y
+					idl(4); rdc(half, o);			// CMP (zp),Y
+					if (!isRam()) break;			// (not RAM: the sizing ends here)
+					idl(8); rdc(half, o); wrc(half, o, old);
+					idl(12);
+				}
+				idl(40); idl(3); rdc(0, 0x1ffc); idl(3); rdc(1, 0x1ffc);
+				idl(5); rdc(1, 0x1ffe); rdc(1, 0x1fff);
+				// LDA ($80),Y / STA ($82),Y / INY / BNE: opcodes and operands from the cartridge, the pointers and the store in RAM
+				for (let y = 0; y < 48; y++) { rdc(1, 0x1a); rdc(1, 0x1b); idl(2); rdc(1, y * 11); rdc(1, 0x1c); rdc(1, 0x1d); idl(3); ram(1); rdc(1, 0x1e); rdc(1, 0x1f); rdc(1, 0x1f); rdc(1, 0x20); rdc(1, 0x1a); }
+			}
 			// the power-on state: the vectors first, as the OS reads them; $9FFC (a 0 there in the image: $FF)
 			for (let o = 0x1ffa; o < 0x2000; o++) s5(o);
 			if (M.lo) s4(0x1ffc);

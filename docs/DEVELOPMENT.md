@@ -156,8 +156,8 @@ The firmware serves images as they are, with one exception so far:
   instead. The image stays in flash as it is: the 512 bytes that have the
   byte (of the view at power-on) are copied to RAM, the byte made $FF,
   and that view's word pointed at the copy; the read loop reads it as any
-  other piece. Another view of the same bank (Bounty Bob with another 4K
-  at $8000) shows the image's 0. An XL/XE gets the image unchanged. The
+  other piece (Bounty Bob: in the view of every $8000 bank, while $9000
+  has its bank 0). An XL/XE gets the image unchanged. The
   one cost: a program that reads that byte itself, in the power-on state,
   sees $FF. Tests: `test_bigcart.c` (every type, with the 0 and without);
   the bus simulation's `famfs` images have the 0 and must read $FF

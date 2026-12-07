@@ -174,3 +174,67 @@ runs. ACTIVATE starts the two loops and nothing else. To test on the 800:
 the seven that failed (TheCart's 1, 8, 9, 10, 11, 17, 41), with K on and
 off; then one BIGRAND of each window (8 and 12) for "nothing lost".
 
+### v0.2.17 on the 800 and the 800XL (the user, 2026-12-07)
+
+- TheCart's 1, 8, 9, 10, 11, 17, 41 on the 800: **"they all pass on 800
+  with the bank 3 virtual memory off and fail with it on. It should work,
+  it worked before?"**
+- BIGRAND8 and BIGRAND12: pass and pass.
+- Type 1 on the 800XL: as v0.2.16 (needs RESET to start and display).
+
+So the preload was not it: the start fails only with bank 3 under a
+cartridge that shows $A000-$BFFF alone.
+
+## v0.2.18 (2026-12-07): core 1 started before ACTIVATE
+
+**The cause, from the OS's code** (rev B, disassembled: $F125 on). The
+cold start's first step ($F23F) sizes the RAM, a byte every 4K from
+$1000 up: it is at **$8000 about 320 bus cycles (0.18 ms) after the
+menu's jump to the cold start**. Later ($F19B):
+
+    LDX RAMSIZ ; CPX #$90 ; BCS +     RAM below $9000:
+    LDA $9FFC  ; BNE +                0 there: a right slot cartridge
+    INC $07    ; JSR ($9FFE)
+    LDX RAMSIZ ; CPX #$B0 ; BCS +     RAM below $B000:
+    LDX $BFFC  ; BNE +                0 there: the left cartridge
+    INC $06    ; JSR ($BFFE)
+
+With bank 3 under an 8K-window cartridge the RAM at $8000 is the cart's.
+From v0.2.16 the cartridge's engine was started at ACTIVATE: core 1 reset,
+the boot ROM's start sequence, its code copied. If that is not done 0.18
+ms after ACTIVATE, the sizing finds nothing at $8000 and counts 32K; then
+the engine is up, $9FFC is bank 3's RAM, cleared: **0: the OS takes it
+for a right slot cartridge and jumps through $9FFE, also 0.** RESET sizes
+the RAM again with the engine long up: 40K, no right-slot check, the
+cartridge starts. With bank 3 off nothing answers at $9FFC (not 0); a
+16K-window cartridge has its own byte there (or the patch's $FF): both
+start. v0.2.15's bank 3 loop (`emulate_bank3`) started in microseconds.
+This fits every result; **the core's real start time was not measured**
+(the simulation's second core starts at once), and the 1 MB diagnostics
+starting with bank 3 on is the one result it doesn't explain by itself.
+
+**The fix:** core 1 is started when the cartridge is made ready, as the
+last step of OPEN_ITEM (`bigcart_park`: its code and parameters in their
+RAM bank, the core waiting at its start), and ACTIVATE only sets its "go"
+word and enters the read loop. Any command between the two puts core 1
+back (it lives where core 0's stack reaches in a flash write), and
+ACTIVATE then starts it as before.
+
+**In the simulation** (`oscold c1delay=400`: the OS's cold start cycle
+for cycle, and a second core that takes 0.4 ms to start): v0.2.17 fails
+(nothing answers the sizing's reads), v0.2.18 passes, every type.
+
+**Bounty Bob's $9FFC patch** is now in the view of every $8000 bank while
+$9000 has its bank 0 (it was in one view only; the simulation found it).
+
+**The 800XL's type 1: not found, not fixed.** Compared between v0.2.14
+(`f7a77d6`) and here: the 8K loop is upstream's, instruction for
+instruction (`xl_identity`); the menu's ROM is the same since v0.2.12;
+`load_file` puts the same bytes in the same place and `emulate_cartridge`
+calls the same loop; the simulation starts an 8K CAR on an XL/XE bus.
+Nothing of ours differs on that path. What decides it: that file on the
+800XL with the v0.2.14 build.
+
+To test on the 800: TheCart's 1, 8, 9, 10, 11, 17, 41 with K on (and
+off); the 1 MB diagnostics with K on; BIGRAND8 and 12.
+

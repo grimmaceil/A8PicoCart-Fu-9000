@@ -489,7 +489,8 @@
 #define P_BB		80		/* Bounty Bob: its 16 views (0: not that) */
 #define P_BBST		84		/* ... the view's number */
 #define P_PEND		88		/* a view switched to in this cycle, to be taken up after its fall (0: none) */
-#define P_SIZE		92
+#define P_GO		92		/* 0: wait (core 1 is started when the cartridge is made ready); not 0: ACTIVATE: go */
+#define P_SIZE		96
 
 @ D0-D7 outputs, if in the sample r0 a select that counts is low and R/W
 @ high (r1, r2)
@@ -571,6 +572,9 @@ bc8_bank:
 	cpsid	i
 	adr	r0, bc8_bank_par
 	mov	sp, r0
+1:	ldr	r0, [sp, #P_GO]				@ started at OPEN_ITEM, so that ACTIVATE has no core to start: the OS sizes the
+	cmp	r0, #0						@ RAM, bank 3's with it, 0.2 ms after the launch
+	beq	1b
 	movs	r4, #0xd0
 	lsls	r4, r4, #24				@ SIO
 	ldr	r5, [sp, #P_SHARED]

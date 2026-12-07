@@ -511,6 +511,9 @@ static inline bool bc8_build(bc8_build_t *b)
 			if ((row[i] + (uint32_t)first < piece0 || row[i] + (uint32_t)first >= b->piece) && !bc8_piece(b, row, i, first, true, 0, 0))
 				return false;
 			BC8_POKE(row[i] + 0x1FFC, 0xFF);
+			if (t->layout == BC_LBB)		// (the byte is $9000's 4K bank 0's: the same in the views of every $8000 bank with it)
+				for (uint32_t v = 1; v < 4; v++)
+					b->tab[v * vw + i] = row[i];
 		}
 	}
 	for (uint32_t v = 0; v < 256; v++) {
@@ -577,6 +580,8 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t, uint32_t hdr, bool b3, uint
 #endif
 bool bigcart_engine(const bigcart_type_t *t);	// this build can run that type
 void bigcart_run(void);							// starts the cart bigcart_load made ready; never returns
+void bigcart_park(void);						// a 400/800: core 1 started and waiting, so that ACTIVATE starts nothing (bigcart.c)
+void bigcart_unpark(void);						// ... and stopped again
 void bigcart_forget(void);						// cart_ram is used for something else: nothing is ready
 extern bigcart_stats_t bigcart_stats;
 
