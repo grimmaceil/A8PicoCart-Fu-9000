@@ -1999,7 +1999,13 @@ if (bigOpt && !engine) {
 				idl(40); idl(3); rdc(0, 0x1ffc); idl(3); rdc(1, 0x1ffc);
 				idl(5); rdc(1, 0x1ffe); rdc(1, 0x1fff);
 				// LDA ($80),Y / STA ($82),Y / INY / BNE: opcodes and operands from the cartridge, the pointers and the store in RAM
-				for (let y = 0; y < 48; y++) { rdc(1, 0x1a); rdc(1, 0x1b); idl(2); rdc(1, y * 11); rdc(1, 0x1c); rdc(1, 0x1d); idl(3); ram(1); rdc(1, 0x1e); rdc(1, 0x1f); rdc(1, 0x1f); rdc(1, 0x20); rdc(1, 0x1a); }
+				// ref4=r|w: a cycle of ANTIC's at $8000-$9FFF (a read, or with R/W low) before each of the loop's cycles in turn
+				const R4 = (opts.find((x) => x.startsWith('ref4=')) || '').slice(5);
+				for (let y = 0; y < 48; y++) {
+					const cyc = [() => rdc(1, 0x1a), () => rdc(1, 0x1b), () => ram(0), () => ram(0), () => rdc(1, y * 11), () => rdc(1, 0x1c), () => rdc(1, 0x1d), () => ram(0), () => ram(0), () => ram(0),
+						() => ram(1), () => rdc(1, 0x1e), () => rdc(1, 0x1f), () => rdc(1, 0x1f), () => rdc(1, 0x20), () => rdc(1, 0x1a)];
+					cyc.forEach((f, i) => { if (R4 && i === y % cyc.length) { if (R4 === 'w') wrc(0, 0x80 + y, rnd()); else rdc(0, 0x80 + y); } f(); });
+				}
 			}
 			// the power-on state: the vectors first, as the OS reads them; $9FFC (a 0 there in the image: $FF)
 			for (let o = 0x1ffa; o < 0x2000; o++) s5(o);
