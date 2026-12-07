@@ -461,6 +461,7 @@ writes, and answers the menu's `$D5DF` command handshake.
 - the menu's real first commands (READ_CUR_DIR, GET_DIR_ENTRY) against a
   real flash file system (`fs=sim/flashfs.img dirtest=N:NAME`; the image is
   built by `run_tests.sh` with `mkflashfs.c`, from the repo's own FatFs)
+- (the video player: vsim's `key=fire2` is port 2's fire, TRIG1, from v0.2.13)
 - (the menu's diagnostic line: rom.h's `A8PicoCart_rom_diag_text` says where
   the firmware writes it; those 22 bytes of the ROM aren't checked)
 - the menu's banner (`bannertest`): CART_CMD_BANNER chunk by chunk, each

@@ -257,7 +257,7 @@ cartridge is inserted in an Atari.
 
 ## Videos
 
-The cart plays short video clips with sound on an Atari with an NTSC picture. Copy an `.A8V` file to the cart's drive like any other file: the menu lists it, RETURN plays it, and any key, START, SELECT, OPTION or the fire button goes back to the menu. (PAL machines aren't supported.)
+The cart plays short video clips with sound on an Atari with an NTSC picture. Copy an `.A8V` file to the cart's drive like any other file: the menu lists it, RETURN plays it, and any key, START, SELECT, OPTION or the fire button of either joystick goes back to the menu. (PAL machines aren't supported.)
 
 - **Try it:** [video/SAMPLE.A8V](video/SAMPLE.A8V), a short sample clip, and [firmware/DEMO.A8V](firmware/DEMO.A8V), a 10 second demo made for this project (a title card, a bouncing ball, a fade, a tune).
 - **Make your own** from any clip your PC can open (mp4, avi, mov ...): the scripts in [tools/a8video](tools/a8video/) set up what they need on the first run (Python 3 is the only thing to install; ffmpeg, for the sound, is optional).

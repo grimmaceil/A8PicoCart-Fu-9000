@@ -36,6 +36,11 @@ adds `~/opt/cmake/bin` and `~/opt/arm-gnu/bin` to `PATH` if they exist.
 Give every checkout (git worktree) its own `BUILD_DIR`: two checkouts
 sharing one build directory overwrite each other's builds.
 
+    A8_LOG=0 ./build.sh               # without the logs written to the cart's flash (/TIMING.TXT): a release
+
+`A8_LOG` is on by default (CMake's option): the list of what it covers is
+[400-800-PORT.md](400-800-PORT.md#logs).
+
 **The menu ROM is not built by `build.sh`.** The Atari side (the menu, the
 disk trap, the video player) is 6502 assembly in `source/Atari Boot ROM/`;
 the firmware includes it as `rom.h` and `vplayer.h`. After any change to
