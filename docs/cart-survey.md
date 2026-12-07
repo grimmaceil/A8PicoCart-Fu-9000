@@ -40,3 +40,8 @@ patches". To retest on the 800: types 2, 12-14, 26-29, 33-35 and Blizzard
 size) has $20 at $9FFC, so not this. It is the XE cartridge release: to
 check in Altirra's own cartridge emulation on an 800, with no firmware in
 the way, whether it runs on a 400/800 at all.
+
+## v0.2.15 (2026-12-07)
+
+**"All the carts work now"** (the user, the 800): every image in `/CARTS`,
+the 16K-window types with the $9FFC patch included.
