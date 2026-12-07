@@ -151,3 +151,23 @@ The user, on these builds: v0.2.6 "is working with bigcart 64, 75, 30, 31 and 32
 on was a fail but the rest have been good. Alice in wonderland works with auto disk flip. Archon loads
 requiring 48k, bank 3 ram emulation works." v0.2.9: "the new build loads only the first bank on a cart
 before freezing. It may actually be reading a few banks. alice works and resets with basic."
+
+v0.2.10 lines (read 2026-12-06): every start s53, the clean window 45-67
+148 v0.2.10 R37/25-44 139 e37 t210 250.0MHz | 45 ####*#######--- 73 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+149 v0.2.10 R37/25-44 139 e37 t210 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+150 v0.2.10 R37/25-44 139 e37 t210 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+151 v0.2.10 R37/25-44 139 e37 t210 250.0MHz | 45 ####*#######------ 79 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+152 v0.2.10 R37/25-44 139 e37 t210 250.0MHz | 45 ####*#######------ 79 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+153 v0.2.10 R37/25-44 139 e37 t210 250.0MHz | 45 ####*#######------ 79 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+154 v0.2.10 R37/32-44 139 e37 t210 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+155 v0.2.10 R37/25-44 139 e37 t25 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+156 v0.2.10 R37/25-44 139 e37 t210 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+157 v0.2.10 R37/25-44 139 e37 t210 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+158 v0.2.10 R37/25-44 139 e37 t210 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+159 v0.2.10 R37/25-44 139 e37 t210 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+160 v0.2.10 R37/32-44 139 e37 t24 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+161 v0.2.10 R37/32-44 139 e37 t24 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+162 v0.2.10 R37/25-44 139 e37 t210 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+163 v0.2.10 R37/25-44 139 e37 t210 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+
+The user on v0.2.10: "The big carts are working... Every power on was a success per usual. Hard reset does not work in cart menu either, it necessitates the need for a power cycle."
