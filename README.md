@@ -205,7 +205,11 @@ hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
   a 32K 800, prefer power off/on to the button for cartridge games. The
   cartridge slot has no reset line, and the button is on the Pico's RUN
   pin, so the firmware can't change this (only a button on a spare pin
-  could: GPIO 28 and 29 are free).
+  could: GPIO 28 and 29 are free). The cart's own menu runs from the
+  cart's ROM too, so on such a machine the button there can also need a
+  power cycle. **Two spare pins, GPIO 28 and 29, are kept free for soft
+  buttons** that the firmware would read (a button to GND, the internal
+  pull-up): not fitted, no hardware changes for now.
 
 What these build on: the cartridge, its menu and the XEX loader are Robin
 Edwards' and Jonathan Halliday's (below); the big carts follow
