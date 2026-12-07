@@ -58,7 +58,7 @@ The firmware embeds the build date, so two builds of the same commit on
 different days differ by one byte.
 
 **The version** is set in one place, `source/Atari Boot ROM/version.inc`
-(six characters at most, e.g. `v0.2.7`). The cart draws it into the menu's
+(seven characters at most, e.g. `v0.2.11`). The cart draws it into the menu's
 banner (top left: `banner.c`), and
 `build.sh` also writes the UF2 as `build/a8_pico_cart-v0.2.uf2`; a release
 in `firmware/` takes that name. It goes up by 0.1 with each push to GitHub,

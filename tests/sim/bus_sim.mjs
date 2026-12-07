@@ -2995,6 +2995,10 @@ if (opts.includes('scan') && mapPath) {
 	const d5 = symbolAt('cart_d5xx') - 0x20000000, ok = symbolAt('scan_ok') - 0x20000000;
 	console.log(`  scan map: "${String.fromCharCode(...mcu.sram.subarray(d5 + 0x60, d5 + 0x60 + 40))}"`);
 	console.log(`  good echoes per delay: ${Array.from({ length: 32 }, (_, i) => mcu.sramView.getUint32(ok + 4 * i, true)).join(' ')}`);
+	if (/\sscan_bad\s*$/m.test(readFileSync(mapPath, 'utf8'))) {	// the wrong ones (from v0.2.10: a step's quality is right/seen)
+		const bad = symbolAt('scan_bad') - 0x20000000;
+		console.log(`  wrong echoes per delay: ${Array.from({ length: 32 }, (_, i) => mcu.sramView.getUint16(bad + 2 * i, true)).join(' ')}`);
+	}
 	scanChoices.forEach(([d, map], i) => console.log(`  ${i ? `scan after RESET ${i}` : 'first scan'}: chose ${d}, "${map}"`));
 }
 for (const f of failures) console.log('    ' + f);
