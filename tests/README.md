@@ -2,6 +2,39 @@
 
 None of these need an Atari.
 
+**From v0.2.16 (branch `bigcart-all`): a 400/800's cartridges are all served
+by one engine** (`bc800.S`, fed by the type descriptions in `bigcart.h`),
+not by upstream's loops, and no cartridge image is loaded into `cart_ram`
+there. What checks it:
+- `test_bigcart.c`: every type's description against a model of the
+  cartridge written apart from it (from upstream's loops), through the
+  views and the switch table `bc8_build` makes; with and without a
+  header, with and without bank 3's RAM; the $9FFC patch; a control (a
+  wrong rule must fail).
+- `sim/bus_sim.mjs`: `bigcart=<type>` runs the engine's two cores against
+  `cartModel` (the same model in JavaScript). `famfs` with
+  `fs=flashfs-fam.img` (made by `run_tests.sh`: a CAR of each type up to
+  128K and of the new larger ones, and files without a header:
+  `bigcart=rom16`, `rom32`, `rom64`, `rom128`); `b3on` sets bank 3 on for
+  the launch (the RAM read and written under the cartridge and while it
+  is off); `bcimg=` with `bcrun=` and `bcmax=` runs a `BIGRAND` image's
+  own program for any type. The old option `buf16` is gone: there is one
+  build. A cartridge started any other way on a 400/800 bus (`rtest=cart`)
+  has no second core in the simulation: that run checks that core 0 is at
+  the engine's start with the right file's view.
+- `ram_only.sh`: the rules for the two loops' loads and stores, with the
+  switch table, the views' flags and Bounty Bob's copy.
+- `mkbigtest.py --rand`: `BIGRAND<type>.CAR` for 35 types (the seven over
+  128K, and Williams, Express, Diamond, SpartaDOS X, XEGS and switchable
+  XEGS 32K-1 MB, MegaCart 32K-128K, Atarimax 128K, Atrax, Turbosoft,
+  SIC!). Not for OSS, Bounty Bob, Microcalc, Phoenix, Blizzard and the
+  images without banks: the test's banks are 8K or 16K, switched to a
+  number.
+- `xl_identity.sh` is unchanged and still passes: the XL/XE's cartridge
+  loops are upstream's in this build. `sim/run_all.sh`'s 400/800
+  white-box runs of upstream's cartridge loops are gone with those loops
+  (the XL/XE's stay); it was not run whole on this build.
+
 **Branches.** This file describes the tests on `main` and on the branches.
 A part marked **(branch `name`)** came from that branch; **on branch
 `merge-all` (2026-12-01) `scan-drift`, `bigcart1`, `bank3`, `menu-disks`,

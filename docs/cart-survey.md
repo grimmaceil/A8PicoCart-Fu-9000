@@ -45,3 +45,84 @@ the way, whether it runs on a 400/800 at all.
 
 **"All the carts work now"** (the user, the 800): every image in `/CARTS`,
 the 16K-window types with the $9FFC patch included.
+
+## v0.2.16 (2026-12-07): every cartridge on the one engine. To test.
+
+On a 400/800 every cartridge image now runs on the engine that ran the
+carts over 128K (`bc800.S`: from flash, the 16K buffer), and bank 3 RAM
+is under every cartridge
+([400-800-PORT.md](400-800-PORT.md#one-engine-for-every-cartridge-on-the-400800-v0216)).
+The XL/XE is unchanged. Build:
+`a8_pico_cart-v0.2.16-bigall-buf16-399ae40e.uf2`. **Not on hardware yet:
+everything below is to test on the 800** (the 800XL once, for "nothing
+changed").
+
+Before a cartridge starts the menu shows `Cartridge: 250 MHz, flash 125
+MHz` for a second: now for every cartridge, small ones too.
+
+**BIGRAND** (`tests/mkbigtest.py --rand`; the images are in the builds
+folder's `bigrand-v0.2.16`): our random-access test, the cartridge's own
+code hopping between its banks. Good: `PASS` counts up, `ERRORS 0000`,
+`WRONG BANK 0000`, `BAD SUM 0000`, for ten passes; a crash or any count
+is a fault of that type's switching or of the read's timing. Each with K
+off and with K on (K on: the same counts; the 8K-window types then run
+the two-row read loop). The cart's drive has about 380 KB free: the sizes
+are below; one of the larger ones at a time, and those of 1 MB and more
+only after making room.
+
+**Type test**: TheCart's unit test of the type, in `/CARTS/TYPES` on the
+cart (20 of them) or on the NAS in `_test/TheCart-UnitTests`. **Game**: a
+game or program of the type, where one was found on the NAS
+(`_GAMES`, `_test`, `_diag`).
+
+| CAR type | BIGRAND (bytes) | Type test, game |
+|---|---|---|
+| 1 Standard 8K | none: no banks | `Standard 8 KB (1).car`; `pac-man.rom`, `Space-Invaders.rom` (8K, no header); `diag-deadtest-v0.16.car` |
+| 2 Standard 16K | none | `Standard 16 KB (2).car` ($9FFC patch); `Boulder Dash.rom` (16K, no header) |
+| 3, 45 OSS 034M, 043M | none: 4K banks | no image found |
+| 15 OSS type B | none | `OSS two chip 16 KB (M091) (15).car` |
+| 44 OSS 8K | none | no image found |
+| 8 Williams 64K | `BIGRAND8.CAR` (65,552) | `Williams 64 KB (8).car` |
+| 22 Williams 32K | `BIGRAND22.CAR` (32,784) | no image found |
+| 9 Express 64K | `BIGRAND9.CAR` (65,552) | `Express 64 KB (9).car` |
+| 10 Diamond 64K | `BIGRAND10.CAR` (65,552) | `Diamond 64 KB (10).car` |
+| 11 SpartaDOS X 64K | `BIGRAND11.CAR` (65,552) | `SpartaDos X 64 KB (11).car` |
+| 43 SpartaDOS X 128K | `BIGRAND43.CAR` (131,088; its upper 64K, $D5E0-$D5E7) | no image found |
+| 12, 13, 14 XEGS 32K, 64K, 128K | `BIGRAND12.CAR` (32,784), `13` (65,552), `14` (131,088) | `XEGS 32 KB (12).car`, `64 KB (13)`, `128 KB (14)`; `Rescue on Fractalus!.rom` (64K, no header: XEGS 64K by its size) |
+| 23, 24, 25 XEGS 256K, 512K, 1 MB (new) | `BIGRAND23.CAR` (262,160), `24` (524,304), `25` (1,048,592) | `XEGS 256 KB (23).car`, `512 KB (24)`, `1 MB (25)` |
+| 33, 34, 35 Switchable XEGS 32K-128K | `BIGRAND33.CAR` (32,784), `34` (65,552), `35` (131,088) | `Switchable XEGS 32 KB (33).car`, `64 KB (34)`, `128 KB (35)` |
+| 36, 37, 38 Switchable XEGS 256K-1 MB (new) | `BIGRAND36.CAR` (262,160), `37` (524,304), `38` (1,048,592) | `Switchable XEGS 256 KB (36).car`, `512 KB (37)`, `1 MB (38)` |
+| 17 Atrax 128K | `BIGRAND17.CAR` (131,088) | `Decoded Atrax 128 K (17).car` |
+| 18 Bounty Bob 40K | none: 4K banks, switched by reads of the cartridge | no game image found: **the one type with nothing to test it with** (the simulation alone) |
+| 26 MegaCart 16K | none: one bank | `MegaCart 16 KB (26).car` |
+| 27, 28, 29 MegaCart 32K-128K | `BIGRAND27.CAR` (32,784), `28` (65,552), `29` (131,088) | `MegaCart 32 KB (27).car`, `64 KB (28)`, `128 KB (29)` |
+| 30, 31, 32, 64 MegaCart 256K-2 MB | `BIGRAND30.CAR` (262,160), `31` (524,304), `32` (1,048,592), `64` (2,097,168) | `MegaCart 256 KB (30).car`, `512 KB (31)`, `1 MB (32)`, `2 MB (64)` (Prince of Persia's MegaCart image needs 128K of RAM: not a test) |
+| 61 MegaMax 2 MB | `BIGRAND61.CAR` (2,097,168) | `MegaMax 2 MB (61).car` |
+| 39 Phoenix 8K, 46 Blizzard 4K | none | no image found |
+| 40 Blizzard 16K | none | `Blizzard 16 KB (40).car` ($9FFC patch) |
+| 41 Atarimax 128K | `BIGRAND41.CAR` (131,088) | `Atarimax 128 KB (41).car`; `diag-cart-v0.16.car` |
+| 42 Atarimax 1 MB (old) | `BIGRAND42.CAR` (1,048,592) | `Atarimax 1 MB (42).car`; `Time Wizard - Deluxe Edition`, `menu4car`, `Space Harrier` (1 MB each) |
+| 75 Atarimax 1 MB (new) | `BIGRAND75.CAR` (1,048,592) | **`diag-cart-8mbit-v0.16.car`** (1,048,592): with K on it must find 48K and test every byte, the 8K under the cartridge with the cart off included; with K off 32K |
+| 50, 51 Turbosoft 64K, 128K | `BIGRAND50.CAR` (65,552), `51` (131,088) | no image found |
+| 52 Microcalc 32K | none: it counts accesses | no image found |
+| 54, 55 SIC! 128K, 256K (55 new) | `BIGRAND54.CAR` (131,088), `55` (262,160) | no image found |
+| 56 SIC! 512K (new) | `BIGRAND56.CAR` (524,304) | `SIC! 512 KB (56).car` |
+| 57 2K, 58 4K | none | no image found |
+
+**/CARTS retest, in this order** (each is what worked on v0.2.15, now on
+the engine): the four games (`GAMES`); then `TYPES`, all 20; then the
+BIGRANDs of the types whose switching is new on this engine, smallest
+first: 12, 33, 27, 22 (32K each), 8, 9, 10, 11, 13, 28, 34, 50 (64K), 14,
+17, 29, 35, 41, 43, 51, 54 (128K).
+
+**Bank 3 (K=48K in inverse), what is new:**
+
+| Launch | With K on |
+|---|---|
+| `diag-cart-8mbit-v0.16.car` (type 75) | 48K found and tested; the memory under the cartridge tested with the cart off |
+| `diag-cart-v0.16.car` (type 41) | the same, if it tests it |
+| an 8K game (`pac-man.rom`, `Space-Invaders.rom`) | runs as before (RAM at $8000-$9FFF: as on v0.2.14) |
+| `OSS two chip 16 KB (M091) (15).car`, `Williams 64 KB (8).car`, `Express`, `Diamond`, `SpartaDos X 64 KB`, `Atarimax 128 KB (41)`, `Decoded Atrax` | the type test still passes (RAM at $8000-$9FFF beside it; the RAM in its place while it is off) |
+| `Blizzard 16 KB (40).car`, `MegaCart`, `Switchable XEGS` tests | pass as with K off (a cartridge that covers $8000-$BFFF has no RAM while it is on; the RAM is there once it switches off) |
+| disks, XEX, tapes, X=Boot | as on v0.2.15: nothing of theirs changed |
+
