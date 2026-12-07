@@ -1913,7 +1913,10 @@ if (bigOpt && !engine) {
 			});
 			add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff });
 			act(() => { big.active = true; return null; });
-			for (let i = 0; i < 400; i++) add(idle(i));	// the menu's reboot: the cart's bytes aren't read at once
+			// launchprobe: what the OS's cold start finds: reads of $BFFC from the cycle after ACTIVATE on (not
+			// checked one by one): the first that is answered right is reported, and must come within launchby= cycles
+			if (opts.includes('launchprobe')) for (let i = 0; i < 2400; i++) add({ addr: 0xbffc, region: 's5', rw: 1, staleOk: true, launchProbe: i });
+			else for (let i = 0; i < 400; i++) add(idle(i));	// the menu's reboot: the cart's bytes aren't read at once
 		}
 		act(() => {
 			const st = stats();
@@ -1942,7 +1945,7 @@ if (bigOpt && !engine) {
 			// trying accesses on a copy of the model ----
 			const ramAt = cartRam + 131072 - 8192 - 16384, ramM = new Uint8Array(16384);
 			if (b3on) big.b3 = { lo: ramAt, hi: ramAt + 16384 };
-			big.model = M;
+			big.model = M; big.bffc = M.byte(0xbffc);
 			const rdc = (half, o, extra = {}) => {
 				o &= 0x1fff;
 				const addr = (half ? 0xa000 : 0x8000) | o, region = half ? 's5' : 's4', v = M.byte(addr);
@@ -2000,6 +2003,8 @@ if (bigOpt && !engine) {
 			if (M.lo) s4(0x1ffc);
 			for (let i = 0; i < 40; i++) { any(rnd() & 0x1fff); if (i % 3 === 0) ram(i % 2); }
 			for (let o = 0x0100; o < 0x0118; o++) s5(o);
+			// preloaded (v0.2.17): the power-on view is in the buffer before the start: none of these reads was a flash read
+			act(() => (guard.fromFlash ? `the power-on view: ${guard.fromFlash} of the read loop's bytes came from flash, want all from the buffer` : null));
 			let lowRam = null;
 			if (b3on && !M.lo) lowRam = ramTest(0);		// RAM at $8000-$9FFF under a cartridge that shows only $A000-$BFFF
 			const tour = [...new Set([1, banks - 1, banks >> 1, 0, 2 % banks, 1 % banks, BT0 ? BT.start : 0])];
@@ -2954,6 +2959,7 @@ const runChecks = (tt) => {
 		if (k - kStart >= script.length && !cpuOn()) break;
 		// bcrun=: what the 6502 or ANTIC gets in this read: the byte on D0-D7 70 ns before the cycle's end
 		if (c.cpu && stage === 1) c.got = d.oe === 0xff ? d.val : -1;
+		if (c.launchProbe !== undefined && stage === 1 && big && big.model && big.firstServed === undefined && d.oe === 0xff && d.val === big.bffc) big.firstServed = c.launchProbe;
 		if (c.cpu && stage === 2 && c.expect !== undefined) cpuRun.lead(c, cycleAt(k - 1), c.lastBad === undefined ? HALF : (k + 1) * T - c.lastBad);
 		// scan: what the 6502 got in this read is what it writes back
 		if (c.capture && stage === 1) c.capture.data = d.oe === 0xff ? d.val : garbage(k, 3) & 0xff;
@@ -3218,6 +3224,7 @@ if (sioFifoReads) console.log(`  after ACTIVATE: ${sioFifoReads} reads of the SI
 if (big) console.log(`  big cart (CAR ${big.type}, ${big.want}): ${big.fast} flash reads at divider ${BIG_DIV}, ${big.slowDuring} at another divider after ACTIVATE; SSI now divider ${big.ssi.baudr}, RX delay ${big.ssi.dly}; counters ${big.statsText()}`);
 for (const l of timingLines) console.log(`  /TIMING.TXT: "${l}"`);
 if (big && big.b3) console.log(`  bank 3's RAM in the views: ${big.b3writes} writes and ${big.b3reads} reads of it`);
+if (big && opts.includes('launchprobe')) { console.log(`  launch: $BFFC answered right from cycle ${big.firstServed} after ACTIVATE (${big.firstServed === undefined ? '-' : (big.firstServed * T / 1000).toFixed(0)} us)`); if (!(big.firstServed <= optNum('launchby', 1e9))) { fail('the cartridge is served later after ACTIVATE than launchby='); } }
 if (big && big.switches) console.log(`  the script: ${big.switches()}`);
 if (cpuRun) {
 	console.log(`  the cartridge's program: ${cpuRun.passes} passes${cpuRun.err ? ` (${cpuRun.err})` : ''}; its counts: ERRORS ${cpuErr[0]}, WRONG BANK ${cpuErr[1]}, BAD SUM ${cpuErr[2]}; ${cpuRun.cycles} bus cycles, ${cpuRun.cartReads} reads of the cartridge by the 6502 and ${cpuRun.anticReads} by ANTIC, ${cpuRun.switches} bank writes; ${cpuRun.floats} reads found nothing on D0-D7`);

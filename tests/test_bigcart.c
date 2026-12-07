@@ -443,6 +443,16 @@ static void test_bc8(void)
 					CHECK(hdr || b.piece == RAM + BC8_PIECE_AT + (zero && bc_lo(t) && !t->start_off ? 512 : 0), "type %d: no header: no piece put together, but $9FFC's", t->car_type);
 					// the engine's side: the view in sight, as bc800.S's bank side keeps it
 					const uint32_t *view = tab8 + bc_view(t, bc_start(t)) * vw;
+					// preloaded: core 1's own view of the power-on state shows the same bytes, every ROM's from the buffer
+					{
+						static uint32_t live[64];
+						uint32_t n0 = 0, pre = 0;
+						bc8_preload(&b, live, RAM);
+						flash_reads = 0;
+						pre = view_check(t, &m, live, hdr, b3, true, &n0);
+						CHECK(pre == 0 && flash_reads == 0, "type %d: the power-on view preloaded: the model's bytes, none from flash (%u wrong, %d from flash)", t->car_type, (unsigned)pre, flash_reads);
+						for (uint32_t i = 0; i < vw; i++) if (i % 32 <= 16 && !live[i / 32 * 32 + 17]) CHECK(live[i] == RAM || live[i] == RAM + 8192, "type %d: a preloaded row's word names the buffer", t->car_type);
+					}
 					uint32_t cnt = 0, bbst = 0;
 					bad += view_check(t, &m, view, hdr, b3, true, &bytes);
 					for (int step = 0; step < 400; step++) {

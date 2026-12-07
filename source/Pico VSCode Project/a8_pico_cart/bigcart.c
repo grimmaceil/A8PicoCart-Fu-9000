@@ -230,6 +230,7 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t, uint32_t hdr, bool b3, uint
 		}
 		if (b3)
 			memset(ram, 0, 16384);
+		bc8_preload(&b, (uint32_t *)(void *)&cart_ram[BC8_BUF_BYTES], (uint32_t)(uintptr_t)cart_ram);
 	}
 
 	bc_env_init(env);
@@ -823,11 +824,8 @@ static void bc8_run(const bigcart_type_t *t)
 	hw_write_masked(&iobank0_hw->io[26].ctrl, (2u | (view[BC8_ROW_FLAGS] & 1)) << IO_BANK0_GPIO0_CTRL_OUTOVER_LSB, IO_BANK0_GPIO0_CTRL_OUTOVER_BITS);
 	hw_write_masked(&iobank0_hw->io[27].ctrl, (2u | (view[BC8_ROW_FLAGS] >> 1)) << IO_BANK0_GPIO0_CTRL_OUTOVER_LSB, IO_BANK0_GPIO0_CTRL_OUTOVER_BITS);
 
-	if (t->trig == BC_T_S4) {	// Bounty Bob: core 1's own view from the start, for good (bc800.S, .Lb_sel)
-		memcpy(&cart_ram[BC8_BUF_BYTES], view, BC8_LIVE_WORDS * 4);
-		view = (uint32_t *)(void *)&cart_ram[BC8_BUF_BYTES];
-	}
-	*shared = view;
+	// the power-on view is in the buffer already, and core 1's own view names it (bigcart_load, bc8_preload)
+	*shared = (uint32_t *)(void *)&cart_ram[BC8_BUF_BYTES];
 	memcpy((void *)BC8_BANK_AT, bc8_bank_start, (size_t)(bc8_bank_end - bc8_bank_start));
 	*par = (bc8_bank_t){ .lut = (const uint32_t *)(void *)&cart_ram[BC8_LUT_AT], .shared = shared, .row_size = vw * 4, .sel = view[BC8_ROW_FLAGS] << 24,
 		.mask = t->trig == BC_T_DATA ? 0x3fcu : 0x80000000u,

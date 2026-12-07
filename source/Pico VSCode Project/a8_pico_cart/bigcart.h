@@ -520,6 +520,29 @@ static inline bool bc8_build(bc8_build_t *b)
 	return true;
 }
 
+// The view at power-on, ready before the start (the user, v0.2.17: "the whole 8 to 16kb should be preloaded before
+// cartridge launch"): its 8K or 16K copied into the buffer, and core 1's own view (live, at live_at) made of it
+// with every word of a ROM's row naming the buffer: the read loop serves it from RAM from its first cycle, as
+// core 1's fill would leave it (the buffer's first 8K: $A000-$BFFF's row; the second: $8000-$9FFF's). A RAM's row
+// stays the RAM's
+static inline void bc8_preload(const bc8_build_t *b, uint32_t *live, uint32_t buf)
+{
+	const bigcart_type_t *t = b->t;
+	uint32_t two = bc8_two(t, b->b3), vw = bc8_view_words(t, b->b3);
+	const uint32_t *view = b->tab + bc_view(t, bc_start(t)) * vw;
+	for (uint32_t i = 0; i < vw; i++)
+		live[i] = view[i];
+	for (uint32_t r = 0; r <= two; r++) {
+		uint32_t *row = live + r * BC8_ROW_WORDS, at = buf + (two && !r ? 8192 : 0);
+		if (row[BC8_ROW_RAM])
+			continue;
+		for (uint32_t a = 0; a < 8192; a++)
+			BC8_POKE(at + a, BC8_PEEK(row[(a + b->hdr) >> 9] + a));
+		for (uint32_t i = 0; i <= 16; i++)
+			row[i] = at;
+	}
+}
+
 // Where a view's byte is read: the engines' lookup (half: 0: $8000-$9FFF)
 static inline uint32_t bc8_addr(const uint32_t *view, uint32_t two, uint32_t hdr, uint32_t half, uint32_t o)
 {

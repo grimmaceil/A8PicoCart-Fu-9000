@@ -126,3 +126,51 @@ first: 12, 33, 27, 22 (32K each), 8, 9, 10, 11, 13, 28, 34, 50 (64K), 14,
 | `Blizzard 16 KB (40).car`, `MegaCart`, `Switchable XEGS` tests | pass as with K off (a cartridge that covers $8000-$BFFF has no RAM while it is on; the RAM is there once it switches off) |
 | disks, XEX, tapes, X=Boot | as on v0.2.15: nothing of theirs changed |
 
+### v0.2.16 on the 800 and the 800XL (the user, 2026-12-07)
+
+- **The 800, BIGRAND: these work:** 12, 33, 27, 22, 13, 28, 34, 14, 29, 35
+  (and 8 and 9, which the user named in both lists).
+- **"Memory tests with the bank 3 ram emulation and my 1MB atarimax cart
+  works, memtest passes."** (`diag-cart-8mbit`, type 75, K on.)
+- **The 800: "type 1, 8, 9, 10, 11, 17 and 41 don't start correctly until
+  a reset key, the whole 8 to 16kb should be preloaded before cartridge
+  launch."** All of them show 8K at $A000-$BFFF only. The 16K-window types
+  start.
+- **The 800XL: "type 1 doesn't work but all the rest do, it need the same
+  reset key to start and display."**
+- No cartridge images for 50, 51, 54, 43 (the BIGRANDs of those exist).
+
+**What was found.**
+- TheCart's test images are one small program (they differ in their text
+  only): no start address, no run bit, an init routine ($A006) that
+  copies two pages of the cartridge to $0600, sets its own display list
+  and never returns. So "doesn't start" is: that copy or its start went
+  wrong at the cold start after the launch, and went right after RESET.
+- On the 800 the difference between the launch and RESET is where the
+  bytes come from: at the launch every byte of the power-on bank came
+  from flash (the buffer was empty and filled as the program ran); after
+  RESET the bank was in the buffer. In the simulation the launch is right
+  both ways, and the cartridge answers 14 bus cycles (8 µs) after
+  ACTIVATE for an 8K-window type as for a 16K-window one, with and
+  without bank 3: **the fault was not reproduced there.** v0.2.17 does
+  what the user asked and takes that difference away: see below.
+- The 800XL's type 1: **nothing was found.** The XL/XE's code for an 8K
+  cartridge is upstream's loop, instruction for instruction as in v0.2.14
+  and v0.2.15 (`xl_identity`), the menu's ROM is unchanged since v0.2.12,
+  `load_file`'s XL path reads the same bytes to the same place, and the
+  simulation starts an 8K CAR on an XL/XE bus and reads its bytes. The
+  image is the same program as the Williams one, which works there. Not
+  tried in Altirra. To tell an old fault from a new one: the same file on
+  the 800XL with v0.2.15.
+
+## v0.2.17 (2026-12-07): everything ready before ACTIVATE
+
+At OPEN_ITEM, while the 6502 waits in RAM: the views and the switch
+table, bank 3's RAM cleared, and **the power-on view's 8K or 16K copied
+into the buffer**, with core 1's own view naming the buffer
+(`bc8_preload`). The read loop serves the power-on bank from RAM from its
+first cycle; a cartridge of 16K or less never reads flash at all once it
+runs. ACTIVATE starts the two loops and nothing else. To test on the 800:
+the seven that failed (TheCart's 1, 8, 9, 10, 11, 17, 41), with K on and
+off; then one BIGRAND of each window (8 and 12) for "nothing lost".
+

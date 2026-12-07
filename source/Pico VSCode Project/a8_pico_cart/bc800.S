@@ -581,13 +581,9 @@ bc8_bank:
 	mov	r8, r0						@ D0-D7
 	ldr	r0, [sp, #P_LUT]
 	mov	r9, r0
-	BC8_REFILL
-	ldr	r0, [sp, #P_BB]				@ (Bounty Bob: the shared pointer has core 1's own view from the start)
-	cmp	r0, #0
-	beq	1f
-	movs	r0, #7
-	mov	r11, r0
-1:	ldr	r1, =0xe000e010				@ this core's SysTick: no interrupt, the core's clock
+	movs	r0, #3						@ the power-on view is whole in the buffer, and the shared pointer at core
+	mov	r11, r0						@ 1's own view of it (bigcart.h, bc8_preload): nothing to fill
+	ldr	r1, =0xe000e010				@ this core's SysTick: no interrupt, the core's clock
 	mov	r10, r1
 	movs	r0, #0
 	str	r0, [r1, #0]

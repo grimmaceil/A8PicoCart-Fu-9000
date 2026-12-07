@@ -333,7 +333,8 @@ if [ -f flashfs-big.img ]; then
 	# 4K banks, Bounty Bob's bank reads, the $9FFC patch; nothing driven in any other cycle
 	if [ -f flashfs-fam.img ]; then
 		for t in 1 2 3 8 9 10 11 12 13 14 15 17 18 22 23 24 25 26 27 28 29 33 34 35 36 37 38 39 40 41 43 44 45 46 50 51 52 54 55 56 57 58 rom16 rom32 rom64 rom128; do
-			run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=180 maxms=6000
+			# (launchprobe: the OS's read of $BFFC is answered right within 40 bus cycles of ACTIVATE)
+			run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=180 launchprobe launchby=40 maxms=6000
 		done
 		for t in 1 3 12 18 29 39 43 52 54 rom16; do
 			run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=100 maxms=6000
