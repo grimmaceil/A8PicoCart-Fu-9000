@@ -33,6 +33,14 @@ target_compile_definitions(a8_pico_cart PRIVATE A8_VERSION="${A8_VERSION}")
 if (BIGCART_BUF16)
     target_compile_definitions(a8_pico_cart PRIVATE BC8_BUF=1)
 endif()
+# -DA8_LOG=0: no log written to the cart's flash (/TIMING.TXT, timing_log.c),
+# for a release; on by default (build.sh: A8_LOG=0 ./build.sh)
+option(A8_LOG "the logs written to the cart's flash" ON)
+if (A8_LOG)
+    target_compile_definitions(a8_pico_cart PRIVATE A8_LOG=1)
+else()
+    target_compile_definitions(a8_pico_cart PRIVATE A8_LOG=0)
+endif()
 
 # boot2_a8picocart.S = SDK boot2_w25q080 + ring oscillator /2 for a faster power-on
 pico_define_boot_stage2(a8_boot2 ${CMAKE_CURRENT_SOURCE_DIR}/boot2_a8picocart.S)
