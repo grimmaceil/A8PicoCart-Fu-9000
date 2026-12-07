@@ -330,6 +330,10 @@ sat out the next cycle: one read not driven, BIGRAND crashed at once
 (types 12, 17, 30). The wait now ends by the time as well.
 ## v0.2.20 (2026-12-07): the menu leaves ANTIC with a blank line, not its jump
 
+**Built as `a8_pico_cart-v0.2.20-bigall-12a605c7.uf2`, on v0.2.19 (branch `bigcart-all`). Not on hardware yet.** The 800 decides it: nothing else can show the lost display, Altirra included.
+
+**"17 worked once"** has a likely reason in v0.2.18's /TIMING.TXT. One start there has the RAM probe's verdict `odd` (line 356), and bank 3 stays off for a start like that. So RAM ended at $7FFF, the program's DMACTL write came at cycle 101, and the display showed. Which start it was is not recorded.
+
 **TheCart's 8K-window images with bank 3 on (1, 8, 9, 10, 11, 17, 41):
 "the display list loads and the screen is rainbow stripes, text and black
 text area missing"; RESET, and they are right.** v0.2.18 changed nothing
