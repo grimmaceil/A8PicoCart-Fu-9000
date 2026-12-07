@@ -78,9 +78,10 @@ the bus timing scan's map on row 6 at '?', and hide them again at the third
 started (the model blanks it at the first command, as the firmware changes
 it), and the map the one the scan left, though a whole name fetched since
 has gone over it in the window. Then RETURN boots the test disk.
-The "menu stick left" runs (v0.2.11): the stick's right a page on, its left
-in a folder up a folder as B (one UP_DIR; the model's directory is a
-folder until then), at the top level a page back (no UP_DIR).
+The "menu stick left" runs (v0.2.12): the stick's right a page on, its left
+a page back, and only on the first page's first entry back as B: in a
+folder up a folder (one UP_DIR, and none from page 2; the model's directory
+is a folder until then), at the top level nothing (no UP_DIR).
 The "write-protected" runs: an image whose ATR header has the write-protect
 flag (byte 15 bit 0) must be read-only, as on the cart: its status has bit 3,
 its writes are answered $90 and their data isn't on the disk, and its reads
@@ -557,20 +558,20 @@ def stick_rom(rom, d):
     return out
 
 
-def stick_back_cmds(rom):
-    """The stick's left and right (stick_rom): a page on, left, a page on,
-    left, the stick let go; each when the menu's main loop comes round with
-    the list where the move before should have left it. In a folder the
-    first left goes up a folder as B does (UP_DIR, then the list again from
-    its top, at the top level now), the second is a page back; at the top
-    level both are a page back. Returns the debugger commands and the
-    condition for "done"."""
+def stick_back_cmds(rom, folder):
+    """The stick's right and left (stick_rom), each when the menu's main loop
+    comes round with the list where the move before should have left it: a
+    page on; left: a page back (in a folder too); let go; left again on the
+    first page's first entry: in a folder up a folder as B does (UP_DIR,
+    then the list again at the top level), at the top level nothing; let go.
+    Returns the debugger commands and the condition for "done"."""
     lab = rom_labels(rom)
     main = lab['START.MAIN_LOOP']
     at = lambda top: 'db($%02X)=%d and db($%02X)=%d' % (lab['TOP_ITEM'], top, lab['CUR_ITEM'], top)
     stick = lambda v: 'f %04X L1 %02X' % (STICK_BYTE, v)
-    steps = [(at(0), stick(8)), (at(17), stick(4)), (at(0) + ' and db($%02X)=0' % lab['BACK_OK'], stick(8)),
-             (at(17), stick(4)), (at(0), stick(0))]
+    folder_still = ' and db($%02X)%s0' % (lab['BACK_OK'], '>' if folder else '=')	# (the first left didn't go up)
+    steps = [(at(0), stick(8)), (at(17), stick(4)), (at(0) + folder_still, stick(0)), (at(0) + folder_still, stick(4)),
+             (at(0), stick(0))]
     cmds = ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO']]
     for i, (cond, do) in enumerate(steps):
         cmds.append('bx -n "pc=$%04X and db($%04X)=%d and %s" "%s; f %04X L1 %02X"' % (main, STEP_BYTE, i, cond, do, STEP_BYTE, i + 1))
@@ -1348,16 +1349,17 @@ def main():
             for x in p:
                 print('    ' + x)
         fails += not ok
-    # the stick's left (from v0.2.11): in a folder it goes up a folder as B
-    # does (UP_DIR once, the model's directory a folder until then), at the
-    # top level a page back (no UP_DIR); the right a page on
-    for name, folder in (('menu stick left in a folder: up, as B OS-B', True), ('menu stick left at the top: a page back OS-B', False)):
+    # the stick's left (v0.2.12, the user's rule): a page back while there is
+    # one, on the first page to its first entry, and only from there back as
+    # B: in a folder up a folder (UP_DIR once, the model's directory a folder
+    # until then), at the top level nothing (no UP_DIR); the right a page on
+    for name, folder in (('menu stick left in a folder: a page back, then up OS-B', True), ('menu stick left at the top: a page back, then nothing OS-B', False)):
         if 'OS-B NTSC' not in oses or (a.only and a.only not in name):
             continue
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9]+', '_', name))
         rom = stick_rom(a.rom, d)
-        cmds, cond = stick_back_cmds(rom)
+        cmds, cond = stick_back_cmds(rom, folder)
         r = run_altirra.run(rom, path, ostype, disks['sd'], frames=4000, timeout=200, keep=d,
                             menu=True, extra_cmds=cmds, done_cond=cond, nfiles=LIST_FILES, folder=folder)
         sent = menu_commands(r['log'])

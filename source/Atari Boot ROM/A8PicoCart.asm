@@ -162,7 +162,7 @@ remember_on	= $9b	// Remember, as the cartridge keeps it: 1 = on (get_switches)
 printer_on	= $9c	// the cartridge's printer, as the cartridge keeps it (CART_CMD_PRINTER): 1 = on
 sw_ptr		= $9d	// word: row 23, the switch line (show_switches; not tmp_ptr, which the text routines use)
 bank3_mask	= $a0	// "K=48K" on the switch line: 0 blank, $7F normal (bank 3 RAM off), $FF its "48K" inverse (on): bank3_answer
-back_ok		= $a2	// the list is a folder's or a search's: stick left goes back as B does (read_dir_ok)
+back_ok		= $a2	// the list is a folder's or a search's: stick left on its first entry goes back as B does (read_dir_ok)
 bank3_rem	= $a1	// at the menu's start: a 32K 400/800 (the probe said "free"): bank 3's start-up step follows (bank3_remembered)
 diag_on		= $9f	// the timing and diagnostic lines (key ?, show_diag): 1 = shown, 0 = hidden
 
@@ -199,6 +199,7 @@ CHKSUM		equ $31		; SIO checksum (the trap's copy loops sum here)
 BUFRLO		equ $32		; SIO buffer pointer (word)
 BFENLO		equ $34		; SIO buffer end (word): our byte count
 RAMTOP		equ $6A
+ATRACT		equ $4D		; the OS's attract mode: its count, colours cycling from $80
 VIMIRQ		equ $0216	; IRQ vector: every IRQ, before the OS sorts them out
 CDEVIC		equ $023A	; SIO command frame: device, command, aux1, aux2
 RAMSIZ		equ $02E4
@@ -483,9 +484,12 @@ check_joystick
 	and #$02
 	bne down_pressed
 
-	lda stick_input		; left: back as B (a folder, a search's list), else a page
-	and #$04		; back; right: a page on
-	beq @+
+	lda stick_input		; left: a page back, on the first page to its first entry,
+	and #$04		; and only from there back as B where B goes back (a
+	beq @+			; folder, a search's list: back_ok); right: a page on
+	lda top_item
+	ora cur_item
+	bne _pgb
 	lda back_ok
 	beq _pgb
 	jmp back_pressed
@@ -899,16 +903,19 @@ search
 	rts
 stick_change
 	sta stick_state
-	EOR #$0F
-	sta stick_input
 	ldy #8
 	sty stick_timer
+	eor #$0F
+	sta stick_input
+	bne awake		; moved
 	rts
 trigger_change			; trigger has either gone up or down
 	sta trigger_state
 	cmp #0
 	bne done
 	mva #1 trigger_pressed
+awake	lda #0			; the OS's attract mode off, as a key does (the OS
+	sta ATRACT		; never clears it for the stick or the trigger)
 done
 	rts
 	.endp
