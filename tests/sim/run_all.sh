@@ -60,12 +60,14 @@ if [ -f flashfs-16.img ]; then
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-16.img cart16 rightslot
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-16.img cart16
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-16.img cart16 rightslot
-	# ... and it runs there: an XL/XE drives RD4 as upstream does, whatever
-	# RD4 read at the cart's start (no right slot), so the 16K cartridge maps;
-	# so it does on a 400/800 without a right slot cartridge
+	# ... and it starts there: an XL/XE drives RD4 whatever RD4 read at the
+	# cart's start (no right slot), so the 16K cartridge maps; so it does on
+	# a 400/800 without a right slot cartridge. (No second core in these
+	# runs: core 0 in the engine, RD4 and RD5 high. Its bytes: famfs rom16,
+	# below: a 400/800 with $FF for the 0 at $9FFC, an XL/XE the 0)
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-16.img cart16 rightslot launch16
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-16.img cart16 rightslot launch16 reset=por
-	# (a 400/800 runs it on the cartridges' engine, with $FF for the 0 at $9FFC: famfs rom16, below)
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-16.img cart16 launch16
 fi
 # the menu's bus timing scan: the cart finds its sample point with the menu
 # echoing reads back; it must never drive RAM cycles, even past the eye's edge
@@ -125,11 +127,9 @@ run "$NEW" ras expect-fail "$NEWMAP" ramprobe=32 hidew5 reset=por
 # the probe as a real 6502 doesn't run it, without the read before each
 # write (40 cycles in bank 3, not 60): the log isn't whole, the verdict "odd"
 run "$NEW" ras expect-pass "$NEWMAP" ramprobe=32 nodummy reset=por
-# ... and the checker does catch a cart that drives where a RAM card answers:
-# a 32K cartridge loop (it serves $8000-$9FFF) with a card's reads there
-# fails; the 8K loop, which leaves them alone, passes
-# (the 400/800 has no 32K loop any more: its cartridges are the engine's, bigcart=, which checks every cycle the same way)
-run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_standard_8k cardreads
+# (the checker's own control, a cartridge loop of upstream's with a RAM card's
+# reads at $8000-$9FFF, went with those loops in v0.2.19: the cartridges are
+# the engine's on both machines, bigcart=, which checks every cycle the same way)
 if [ -f flashfs.img ]; then
 	echo "### the menu's first commands against a real flash file system (tests/run_tests.sh builds flashfs.img)"
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img dirtest=5:ALPHA.CAR reset=por
@@ -243,66 +243,44 @@ if [ -f flashfs.img ]; then
 fi
 if [ -f flashfs-big.img ]; then
 	echo "### carts over 128K (bigcart.h; flashfs-big.img, its flash sectors scattered; a model of the flash interface)"
-	# Atarimax 1 MB, old (CAR 42: starts in bank $7F) and new (75: bank 0),
-	# from the menu's OPEN_ITEM (the table, the hot sectors, the preflight at
-	# the fast divider) and ACTIVATE on. The bus: an XL/XE whose selects
-	# follow the address (s5clean) and whose address lines change together
-	# (settle=20), valid 100 ns into the cycle; NTSC and PAL; and as late as
-	# the simulation still passes (140 ns). Bytes from RAM and from flash,
-	# bank switches with a read in the next cycle, the cart off and on,
-	# stale reads dropped and counted, never flash code at the fast divider
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=100 settle=20 s5clean maxms=2500
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=75 tads=100 settle=20 s5clean maxms=2500
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=100 settle=20 s5clean period="$PAL" maxms=2500
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=140 settle=20 s5clean maxms=2500
-	# the banks kept in RAM have a normal cart's margin: the bus simulation's
-	# own worst case (address and selects garbage until 140 ns)
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=140 bchot maxms=2500
-	# controls, flash bytes that must be late: the address valid only at
-	# 180 ns, and selects that are garbage while the address settles (the
-	# engine starts its reads on S5: phase 0's STOP, docs/400-800-PORT.md)
-	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=180 settle=20 s5clean maxms=2500
-	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=100 maxms=2500
-	# MegaCart 256K (CAR 30): 16K banks at $8000-$BFFF (S4 and S5), switched
-	# by a byte written to $D5xx; reads of $D5xx change nothing. The same
-	# buses, the same controls
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=100 settle=20 s5clean maxms=1500
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=140 settle=20 s5clean maxms=1500
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=140 bchot maxms=1500
-	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=180 settle=20 s5clean maxms=1500
-	# MegaCart 512K, 1 MB and 2 MB (CAR 31, 32, 64: the bank from the byte
-	# written, 5, 6 and 7 bits) and MegaMax 2 MB (61: the bank from the
-	# address of any $D5xx access), all on the engine bc_run_16k. Over 1 MB
-	# the table is twice as long and 223 sectors are kept in RAM. The same
-	# script, buses and controls; the counters must account for every wrong
-	# read on the bus that is too late
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=31 tads=100 settle=20 s5clean maxms=2000
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=31 tads=140 bchot maxms=2000
-	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=31 tads=180 settle=20 s5clean maxms=2000
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=32 tads=100 settle=20 s5clean maxms=2500
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=64 tads=100 settle=20 s5clean maxms=4000
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=64 tads=260 settle=20 s5clean bcacct maxms=4000
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=61 tads=100 settle=20 s5clean maxms=4000
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=61 tads=140 settle=20 s5clean maxms=4000
-	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=61 tads=180 settle=20 s5clean maxms=4000
-	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=61 tads=260 settle=20 s5clean bcacct=nomiss maxms=4000
+	# An XL/XE (from v0.2.19 on the engine the 400/800 has: bc800.S, the read
+	# loop on core 0, the bank side bc8_bankx on core 1 with the sample point
+	# fixed at 53 cycles after PHI2's fall and the wait for its rise): from
+	# the menu's OPEN_ITEM (the views, the power-on view in the buffer, the
+	# preflight at the fast divider) and ACTIVATE on, against the model of
+	# the cartridge. The bus: selects that follow the address (s5clean: the
+	# MMU's), address lines that change together (settle=20), valid 100 and
+	# 140 ns into the cycle; NTSC and PAL. xip=7: the flash byte's time as
+	# measured on the user's board (48-49 cycles). Every read in time (70 ns
+	# before PHI2 falls), nothing driven in any other cycle, both loops alone
+	# in their code, core 0 never waiting for core 1's flash read
+	XL8="settle=20 s5clean xip=7"
+	for t in 30 31 32 42 61 64 75; do
+		run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=$t $XL8 tads=100 maxms=6000
+		run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=$t $XL8 tads=140 maxms=6000
+	done
+	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 $XL8 tads=140 period="$PAL" maxms=6000
+	# controls: the address valid only at 260 ns (flash bytes late); and a
+	# bus whose address lines wander for 80 ns with the selects garbage too
+	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 $XL8 tads=260 maxms=6000
+	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=30 xip=7 tads=140 maxms=6000
+	if [ -f flashfs-fam.img ]; then
+		for t in 1 2 3 8 9 10 11 12 13 14 15 17 18 22 23 24 25 26 27 28 29 33 34 35 36 37 38 39 40 41 43 44 45 46 50 51 52 54 55 56 57 58 rom16 rom32 rom64 rom128; do
+			run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $XL8 tads=100 maxms=6000
+			run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $XL8 tads=140 maxms=6000
+		done
+		for t in 12 18; do run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $XL8 tads=260 maxms=6000; done
+	fi
 	# a flash that reads a wrong bit now and then at the fast divider: the
 	# preflight's error, and the menu goes on. The control: the same flash
 	# must not get through as a good one
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 bcbad maxms=1200
 	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 bcbad bcwant=run tads=100 settle=20 s5clean maxms=2500
-	# a bus far too late for flash bytes (the address valid at 260 ns): the
-	# reads are wrong, and the engine's counters must account for every one
-	# of them (missed, stale, late or tight). The control: without "missed"
-	# they don't
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=260 settle=20 s5clean bcacct maxms=1500
-	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 tads=260 settle=20 s5clean bcacct maxms=2500
-	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=30 tads=260 settle=20 s5clean bcacct=nomiss maxms=1500
 	# the directory read again between OPEN_ITEM and ACTIVATE (cart_ram no
 	# longer has the cart's table): nothing may start
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 bcreuse maxms=1500
-	# a 400/800 (bc800.S: the read loop bc_read8 / bc_read16 on core 0, the
-	# bank side bc8_bank on core 1): the user's 800 (pin S low 148 ns, the
+	# a 400/800 (the same engine: the read loop bc_read8 / bc_read16 on core
+	# 0, the bank side bc8_bank on core 1): the user's 800 (pin S low 148 ns, the
 	# scan's sample point 53), selects that follow the address, the address
 	# valid at 100, 140 and 180 ns; by address 8K and 16K, by data. xip=7:
 	# the flash byte's time as phase 0 measured it on the user's board (48-49
@@ -311,9 +289,8 @@ if [ -f flashfs-big.img ]; then
 	# V, nothing switches it), the launch line, and that both loops run alone: each
 	# PC in its own code, interrupts off, core 0 writing GPIO_OUT only, core
 	# 1 never reading flash (the build with a buffer: never while core 0
-	# does), every byte from the flash window. b3rows: the read loop's RAM
-	# path (a row the simulation makes RAM's: read, written, never driven
-	# in a write). The control: 260 ns, flash bytes late. With a cartridge in
+	# does), every byte from the flash window. The control: 260 ns, flash
+	# bytes late. With a cartridge in
 	# the right slot: refused on the 800, the SSI untouched; an XL/XE runs it
 	# whatever RD4 read.
 	# (There is one build: the engine has its 16K buffer always.)
@@ -352,16 +329,11 @@ if [ -f flashfs-big.img ]; then
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=180 b3on maxms=2000
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 rightslot reset=por maxms=900
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 rightslot tads=100 settle=20 s5clean maxms=1500
-	# the engine's counters on the menu's row 6 after the cart's button, and
-	# not after a power-on
-	run "$NEW" xl expect-pass "$NEWMAP" scan bigstats maxms=600
-	run "$NEW" ras expect-pass "$NEWMAP" scan bigstats maxms=600
-	run "$NEW" xl expect-pass "$NEWMAP" scan bigstats reset=por maxms=600
 fi
-echo "### cartridge emulation loops (white box: cart_ram filled with a pattern)"
-# (the 400/800 has upstream's cartridge loops no more: its cartridges run on the engine, bigcart= above)
-for e in emulate_standard_8k emulate_XEGS_32k:0 emulate_atarimax_128k emulate_megacart:64 feed_XEX_loader emulate_atr400; do
-	case $e in feed_XEX_loader|emulate_atr400) run "$NEW" ras expect-pass "$NEWMAP" engine=$e ;; esac
+echo "### the XEX feed's and the disks' loops (white box: cart_ram filled with a pattern)"
+# (upstream's cartridge loops are in neither machine's build any more: the cartridges run on the engine, bigcart= above)
+for e in feed_XEX_loader emulate_atr400; do
+	run "$NEW" ras expect-pass "$NEWMAP" engine=$e
 	run "$NEW" xl expect-pass "$NEWMAP" engine=$e
 done
 echo "### bank 3 RAM, step 2: the loops that serve it (white box: emulate_bank3 with nothing else and with the XEX feed, emulate_atr400_b3): reads, writes latched, a write never driven, RD4/RD5 high"
@@ -481,7 +453,6 @@ if [ -f flashfs.img ]; then
 	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start koff b3want=on maxms=1400
 fi
 echo "### control: the XL/XE (= upstream) loop on a 400/800 bus must fail"
-run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_XEGS_32k:0 fn=emulate_XEGS_32k
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_atr400 fn=emulate_atr400
 if [ -f flashfs-t.img ] && [ -f reader-page.bin ]; then
 	echo "### the text reader opens a file on a real flash file system: its page as reader.c gives it on a PC (run_tests.sh: flashfs-t.img, reader-page.bin)"

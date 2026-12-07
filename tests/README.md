@@ -2,7 +2,47 @@
 
 None of these need an Atari.
 
-**From v0.2.16 (branch `bigcart-all`): a 400/800's cartridges are all served
+**From v0.2.19 (branch `bigcart-all`): an XL/XE's cartridges run on the
+same engine as a 400/800's** (`bc800.S`), and upstream's cartridge loops
+and the XL/XE's own big-cart engines, hot sectors and counters are not in
+the build. What changed in the tests:
+- `xl_identity.sh` is **cut down**: it used to compare every bus loop
+  upstream has (20, the cartridge loops among them); those loops are gone,
+  so it now checks that the two that stay, the menu's `emulate_boot_rom`
+  and the XEX feed's `feed_XEX_loader`, are instruction-identical to
+  upstream's, and that the 19 cartridge loops are **not** in the build
+  (one still there fails it). The disks', the video player's, the sled's
+  and the reader's loops are this fork's own and were never in it.
+- `test_bigcart.c`: the XL/XE engines' tests (bank arithmetic, the hot
+  sectors, the table, the counters' line) are gone with what they tested;
+  every type's views are now built three ways: a 400/800's, one with bank
+  3's RAM, and an XL/XE's (no bank 3, no $9FFC patch: the image's own
+  byte).
+- `ram_only.sh`: the bank side is checked twice, `bc8_bank` (a 400/800's)
+  and `bc8_bankx` (an XL/XE's), where they are in flash (`bigcart_park`
+  copies this machine's one to core 1's RAM bank); the engines' control is
+  `bc_leave` (the XL/XE engine it used is gone).
+- `sim/bus_sim.mjs`: `bigcart=` on an **`xl` bus** runs the same two-core
+  script against `cartModel` as on a 400/800 bus (the launch line, the
+  power-on view from the buffer, the type's switches, off and on, Bounty
+  Bob's bank reads; the image's own 0 at $9FFC: no patch there; no `b3on`
+  and no `delay=`: the sample point is the firmware's fixed one). The old
+  XL/XE script and its options are gone: `bchot`, `bcacct`, `b3rows`,
+  `bigstats`. The XL/XE bus for it: `settle=20 s5clean` (the MMU's selects
+  follow the address; the address lines change together), `tads=100` and
+  `140`, `xip=7`. Without `settle=` the simulation's address is a new
+  random value every 10 ns for up to 120 ns, and now and then shows the
+  same wrong address at two samples 36 ns apart, which the read loop (as
+  the old engine) takes for a settled one: that bus is the control that
+  must fail. `cart16 launch16` and `rtest=cart` have no second core on
+  either bus: they check that core 0 is in the engine with RD4/RD5 right
+  (the bytes are `bigcart=`'s to read). Core 1's fall is reported on both
+  buses (an XL/XE's limit: 40 cycles; PHI2 is low for 70).
+- `sim/run_all.sh`: the XL/XE's cartridge runs rewritten for the engine
+  (every type at 100 and 140 ns), the white-box runs of upstream's
+  cartridge loops removed; it was not run whole on this build.
+
+**From v0.2.16: a 400/800's cartridges are all served
 by one engine** (`bc800.S`, fed by the type descriptions in `bigcart.h`),
 not by upstream's loops, and no cartridge image is loaded into `cart_ram`
 there. What checks it:
@@ -39,10 +79,8 @@ there. What checks it:
   SIC!). Not for OSS, Bounty Bob, Microcalc, Phoenix, Blizzard and the
   images without banks: the test's banks are 8K or 16K, switched to a
   number.
-- `xl_identity.sh` is unchanged and still passes: the XL/XE's cartridge
-  loops are upstream's in this build. `sim/run_all.sh`'s 400/800
-  white-box runs of upstream's cartridge loops are gone with those loops
-  (the XL/XE's stay); it was not run whole on this build.
+- (v0.2.16 to v0.2.18: `xl_identity.sh` unchanged, the XL/XE's cartridge
+  loops upstream's; from v0.2.19 see above.)
 
 **Branches.** This file describes the tests on `main` and on the branches.
 A part marked **(branch `name`)** came from that branch; **on branch
@@ -761,8 +799,9 @@ takes `tads=` (address settle, ns), `td=` (RASTIME low, ns), `period=`,
 machine's scan chose it), `lead` (an engine run: per kind of read, and the
 cycle before it, how early its byte was on the bus; relative, as
 rp2040js isn't cycle-exact) and `nobasic`; `fs=`, `dirtest=`, `engine=NAME[:arg]` and `fn=`; and for
-big carts (branch `bigcart1`) `bigcart=`, `bcbad`, `bchot`, `bcwant=`, `bcacct`, `bcreuse`, `bigstats`, `s5clean` and
-`settle=` (and for the 400/800's loops `xip=`, `buf16`, `b3rows`, `bcrun=`, `bcimg=`, `bcmax=`, `nodma`), to probe margins and reproduce problems.
+big carts (branch `bigcart1`) `bigcart=`, `bcbad`, `bcwant=`, `bcreuse`, `s5clean` and
+`settle=` (and for the engine `xip=`, `bcrun=`, `bcimg=`, `bcmax=`, `nodma`, `famfs`, `b3on`, `oscold`, `c1delay=`, `launchprobe`), to probe margins and reproduce problems.
+(`bchot`, `bcacct`, `bigstats`, `b3rows` and `buf16`, described above as they were, went with the XL/XE's own engines in v0.2.19.)
 
 What the simulation can't do: rp2040js isn't cycle-exact and models no
 analogue effects or flash timing; it can't emulate flash writes (only
@@ -926,13 +965,18 @@ analogue side (bus capacitance, buffer delays beyond the fixed setup
 allowance), so a pass here is evidence, not proof: the real test is an
 Atari 400 or 800.
 
-## XL/XE unchanged: `xl_identity.sh`
+## The XL/XE's upstream loops: `xl_identity.sh`
 
 WSL/Linux, after `./build.sh`. Builds upstream (`fb0b361`) once into
-`~/a8pc-upstream-build` and compares every bus loop upstream has
-(`emulate_*`, `feed_XEX_loader`) with this build, instruction by instruction,
-with addresses normalised. `emulate_microcalc` is the one expected
-difference (no `% 5`, see docs/400-800-PORT.md).
+`~/a8pc-upstream-build`. **Cut down in v0.2.19**, when the XL/XE's
+cartridges went to the engine (`bc800.S`): of the bus loops upstream has
+(`emulate_*`, `feed_XEX_loader`) it compares the two this build still
+has, `emulate_boot_rom` (the menu) and `feed_XEX_loader`, instruction by
+instruction with addresses normalised, and fails if any of upstream's 19
+cartridge loops is still in the build. (Until v0.2.18 it compared all 20;
+`emulate_microcalc` was the one expected difference.) What it no longer
+says anything about, an XL/XE's cartridges, is the bus simulation's to
+check: `bigcart=` on an `xl` bus.
 
 ## Static timing: `critical_path.py`
 
