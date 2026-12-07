@@ -2,13 +2,15 @@
 """The menu's banner: tools/banner/banner-320x40.png on the Atari, in ANTIC
 mode E (160x40, 2 bits a pixel, black background) with its colours changed
 for every line and within lines by a display-list interrupt's raster kernel,
-the credits drawn in, a twinkling star (player 3), and the RAM code that
-shows it (source/Atari Boot ROM/banner.asm). Writes (never edit them):
+a twinkling star (player 3), and the RAM code that shows it (source/Atari
+Boot ROM/banner.asm). The art is the user's (v0.2.12: drawn in the 800's
+palette, the credits in it; 160x40 with each pixel doubled across). Writes
+(never edit them):
 
   source/Pico VSCode Project/a8_pico_cart/banner.h  what the cart sends at
       the menu's start (CART_CMD_BANNER), the version's place and font
-  tools/banner/preview.png  the result in the 800's colours: the art, then 3
-      colours a line, then with the changes within lines (2x, 4x)
+  tools/banner/preview.png  the art, then the banner as built (2x, 4x); it
+      prints the share of pixels in the art's own colour
   build/banner/             kernel.asm, bitmap.bin, banner.bin/.lab/.lst
 
   MADS=/path/to/mads python tools/mkbanner.py [--check]   (--check: compare banner.h)
@@ -68,8 +70,8 @@ def lab(rgb):
 
 PLAB = lab(PAL)
 
-# ---- the credits and the version (the user's layout, 2026-12-03): a pixel font in
-# mode-E pixels, 5 lines tall; letters 3 wide but M 5, K, N, A 4, I, '.' and ' ' 1
+# ---- the version (the cart draws it: banner.c): a pixel font in mode-E pixels,
+# 5 lines tall; glyphs 3 wide but '.' 1
 GLYPH = {
     'A': '.##.#..######..##..#', 'C': '####..#..#..###', 'E': '####..##.#..###', 'G': '####..#.##.####',
     'I': '#####', 'K': '#..##.#.##..#.#.#..#', 'L': '#..#..#..#..###', 'M': '#...###.###.#.##...##...#',
@@ -85,25 +87,6 @@ def gw(c):
     return len(GLYPH[c]) // 5
 
 
-def text_w(s):
-    return sum(gw(c) for c in s) + len(s) - 1
-
-
-def glyph_pixels(s, x0):
-    """(x, row) of each pixel of s from x0"""
-    x = x0
-    for c in s:
-        w, g = gw(c), GLYPH[c]
-        for r in range(5):
-            for i in range(w):
-                if g[r * w + i] == '#':
-                    yield x + i, r
-        x += w + 1
-
-
-CREDIT_L, CREDIT_R, CREDIT_Y = 'ELECTROTRAINS 2023', 'MIKE GRIMM 2026', 35
-COOL = [(200, 240, 255), (160, 210, 255), (130, 180, 255), (120, 150, 255), (140, 120, 240)]	# light blue to violet, as "PicoCart"
-WARM = [(255, 240, 120), (255, 210, 80), (255, 170, 50), (250, 130, 40), (240, 90, 40)]		# yellow to orange, as "Fu 9000"
 VER_X, VER_W, VER_RGB = 15, 5 * 3 + 2 + 6, (170, 220, 255)	# the version: lines 0-4 from column 15, light blue; 7 characters (vX.Y.ZZ: 5 of 3 pixels, 2 stops of 1, 6 gaps)
 VER_REG = 0				# ... in COLPF0 (2-bit value 1), which lines 0-4 keep light blue up to the box's end
 
@@ -237,8 +220,8 @@ class Line:
     may take this line's writes before it (after its own last use of that
     register: hblank cycles are few); line 0's go in the DLI's blank line"""
 
-    def __init__(self, L, D, start, zoned, prev, forced=()):
-        self.L, self.D, self.start, self.zoned, self.prev = L, D, list(start), zoned, prev
+    def __init__(self, L, D, start, prev, forced=()):
+        self.L, self.D, self.start, self.prev = L, D, list(start), prev
         self.events, self.real, self.code, self.forced, self.pre = [], [], None, list(forced), {}
 
     def regcost(self, events, real, start=None):
@@ -289,8 +272,6 @@ class Line:
             if apply:
                 self.pre[r] = c
             return len(self.pre) < 3 or r in self.pre
-        if not p.zoned:
-            return False
         used = np.nonzero(p.pix == r + 1)[0]
         lo = used.max() + RISK + 1 if len(used) else 0
         lo = max([lo] + [x + 1 for (bb, rr, vv), x in zip(p.events, p.real) if rr == r])	# (after its last write there)
@@ -308,7 +289,7 @@ class Line:
         allc = np.vstack([D[:, 0][None], self.regcost(self.events, self.real)])
         cur = allc.min(0)
         C = np.concatenate([[0], np.cumsum(cur)])
-        bounds = [0] + (BOUNDS[L] if self.zoned else [])
+        bounds = [0] + BOUNDS[L]
         out = []
         for r in range(3):
             A = np.minimum(np.delete(allc, r + 1, 0).min(0)[:, None], D)
@@ -357,7 +338,7 @@ class Line:
         while True:
             best, tried = None, 0
             for g, ev in self.candidates():
-                if tried > 60 or (best and tried > 8):
+                if tried > 600 or (best and tried > 200):
                     break
                 tried += 1
                 if len(ev) == 1 and ev[0][0] == 0 and self.hoist(ev[0][1], ev[0][2]):
@@ -405,25 +386,23 @@ class Line:
 
 
 def target():
-    """the art as mode E's 160x40, credits and version box drawn in: RGB floats"""
+    """the art as mode E's 160x40 (each pair of pixels one), the version's
+    box black (the art keeps it so): RGB floats"""
     im = np.asarray(Image.open(ART).convert('RGB'), float)
     assert im.shape == (40, 320, 3), im.shape
     t = (im[:, 0::2] + im[:, 1::2]) / 2
-    for s, x0, cols in ((CREDIT_L, 2, COOL), (CREDIT_R, 158 - text_w(CREDIT_R), WARM)):
-        for x, r in glyph_pixels(s, x0):
-            t[CREDIT_Y + r, x] = cols[r]
-    t[0:6, VER_X - 4:VER_X + VER_W + 4] = 0	# the version's box, and the stars beside it (they read as stops)
+    t[0:5, VER_X:VER_X + VER_W] = 0
     return t
 
 
-def plan(t, zoned):
+def plan(t):
     tl = lab(t)
     vcol = int(((PLAB - lab(np.array(VER_RGB, float))) ** 2).sum(1).argmin())
     lines, start = [], [None, None, None]
     for L in range(40):
         D = match(tl[L])
         forced = [(0, VER_REG, vcol)] if L < 5 and start[VER_REG] != vcol else []
-        ln = Line(L, D, start, zoned, lines[-1] if lines else None, forced).plan()
+        ln = Line(L, D, start, lines[-1] if lines else None, forced).plan()
         lines.append(ln)
         start = ln.end_colours()
     for a, b in zip(lines, lines[1:]):	# (each line starts with the colours the one above leaves)
@@ -510,13 +489,14 @@ def main():
     check = '--check' in sys.argv
     os.makedirs(OUT, exist_ok=True)
     t = target()
-    flat, _ = plan(t, False)
-    zoned, vcol = plan(t, True)
-    for name, ls in (('3 a line', flat), ('zoned', zoned)):
-        print('%-9s cost %.0f, writes within lines %d' % (name, sum(l.cost for l in ls),
-              sum(1 for l in ls for e in l.events if e[0])))
-    open(os.path.join(OUT, 'bitmap.bin'), 'wb').write(bitmap(zoned))
-    open(os.path.join(OUT, 'kernel.asm'), 'w').write(kernel_asm(zoned))
+    lines, vcol = plan(t)
+    art = ((t[..., None, :] - PAL) ** 2).sum(-1).argmin(-1)
+    built = np.array([ln.colours() for ln in lines])
+    lit = art > 0
+    print('writes within lines %d; in the art colours: %.1f%% of the pixels, %.1f%% of those not black'
+          % (sum(1 for l in lines for e in l.events if e[0]), 100 * (art == built).mean(), 100 * (art == built)[lit].mean()))
+    open(os.path.join(OUT, 'bitmap.bin'), 'wb').write(bitmap(lines))
+    open(os.path.join(OUT, 'kernel.asm'), 'w').write(kernel_asm(lines))
     open(os.path.join(OUT, 'gen.inc'), 'w').write('; tools/mkbanner.py: from the art\nSTAR_HPOS = $%02X\n' % star_hpos(t))
     bin, lab = mads(os.path.join(SRC, 'banner.asm'), 'banner')
     print('banner: $1000-$%04X, %d bytes (kernel from $%04X), %d chunks of 216'
@@ -531,8 +511,8 @@ def main():
     else:
         open(path, 'w', newline='').write(h)
         print('banner.h written' + (' (unchanged)' if old == h else ''))
-        # the preview: the art, 3 colours a line, with changes within lines; 2x wide pixels
-        rows = [t, render(flat), render(zoned)]
+        # the preview: the art, then as built; 2x wide pixels
+        rows = [t, render(lines)]
         gap = np.zeros((4, 160, 3))
         pic = np.concatenate([np.concatenate([r, gap]) for r in rows])[:-4]
         pic = np.repeat(pic, 2, 1)
