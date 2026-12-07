@@ -104,7 +104,7 @@ def glyph_pixels(s, x0):
 CREDIT_L, CREDIT_R, CREDIT_Y = 'ELECTROTRAINS 2023', 'MIKE GRIMM 2026', 35
 COOL = [(200, 240, 255), (160, 210, 255), (130, 180, 255), (120, 150, 255), (140, 120, 240)]	# light blue to violet, as "PicoCart"
 WARM = [(255, 240, 120), (255, 210, 80), (255, 170, 50), (250, 130, 40), (240, 90, 40)]		# yellow to orange, as "Fu 9000"
-VER_X, VER_W, VER_RGB = 15, 6 * 3 + 5, (170, 220, 255)	# the version: lines 0-4 from column 15, 6 characters at most, light blue
+VER_X, VER_W, VER_RGB = 15, 5 * 3 + 2 + 6, (170, 220, 255)	# the version: lines 0-4 from column 15, light blue; 7 characters (vX.Y.ZZ: 5 of 3 pixels, 2 stops of 1, 6 gaps)
 VER_REG = 0				# ... in COLPF0 (2-bit value 1), which lines 0-4 keep light blue up to the box's end
 
 # ---- the 800's scan line (Altirra Hardware Reference Manual, "Scan line timing"):
@@ -141,7 +141,26 @@ COLPF = (0xD016, 0xD017, 0xD018)
 HPOSP3, SIZEP3, COLPM3 = 0xD003, 0xD00B, 0xD015
 # the star's player back as the cursor's (setup_pmg in A8PicoCart.asm), below the star
 RESTORE = {14: [(HPOSP3, 0xA0)], 15: [(SIZEP3, 0x03)], 16: [(COLPM3, 0x48)]}
-WLAB = (0.75, 1, 1)	# Lab's weights: lightness counts a little less than colour (vivid colours)
+# The colour match: hue and chroma first, to keep the art's saturation (the
+# user, v0.2.11: "more saturated", "Fu 9000" came out brown from the nearest
+# colour in Lab). In CIE LCh: a hue's difference counts 3x, chroma under the
+# art's 2x and over it 0.3x, lightness 1x darker (a dark warm colour reads as
+# brown) and 0.4x lighter. The Altirra palette keeps 91% of the art's
+# chroma this way (82% by the nearest in Lab), hues within 5 degrees
+KL, KC, KH = (1.0, 0.4), (2.0, 1.0), 3.0
+
+
+def match(a):
+    """the cost of each Atari colour for each Lab colour in a: (..., 128)"""
+    a, b = a[..., None, :], PLAB
+    C1, C2 = np.hypot(a[..., 1], a[..., 2]), np.hypot(b[..., 1], b[..., 2])
+    dh = np.arctan2(a[..., 2], a[..., 1]) - np.arctan2(b[..., 2], b[..., 1])
+    dH = 2 * np.sqrt(C1 * C2) * np.sin(dh / 2)
+    dL = np.where(b[..., 0] < a[..., 0], KL[0], KL[1]) * (a[..., 0] - b[..., 0])
+    dC = np.where(C2 < C1, KC[0], KC[1]) * (C1 - C2)
+    return np.sqrt(dL ** 2 + dC ** 2 + (KH * dH) ** 2)
+
+
 RISK = 2	# pixels each side of a change that may see either colour (the real 800 vs this model)
 
 
@@ -402,7 +421,7 @@ def plan(t, zoned):
     vcol = int(((PLAB - lab(np.array(VER_RGB, float))) ** 2).sum(1).argmin())
     lines, start = [], [None, None, None]
     for L in range(40):
-        D = np.sqrt((((tl[L][:, None, :] - PLAB[None]) * WLAB) ** 2).sum(-1))
+        D = match(tl[L])
         forced = [(0, VER_REG, vcol)] if L < 5 and start[VER_REG] != vcol else []
         ln = Line(L, D, start, zoned, lines[-1] if lines else None, forced).plan()
         lines.append(ln)
