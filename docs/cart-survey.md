@@ -328,3 +328,99 @@ after a bank switch by a written byte (XEGS, MegaCart, Atrax, SIC!) made
 from a program in RAM, core 1's work ran to the cycle's end and it then
 sat out the next cycle: one read not driven, BIGRAND crashed at once
 (types 12, 17, 30). The wait now ends by the time as well.
+## v0.2.20 (2026-12-07): the menu leaves ANTIC with a blank line, not its jump
+
+**TheCart's 8K-window images with bank 3 on (1, 8, 9, 10, 11, 17, 41):
+"the display list loads and the screen is rainbow stripes, text and black
+text area missing"; RESET, and they are right.** v0.2.18 changed nothing
+there. The cartridge's engine is not the cause: ANTIC is, at the cycle
+where their program turns the display on.
+
+**What the program does** (the same in every one of them): init vector
+$A006, never returns; it copies $A000-$A1FF to $0600, and from there
+writes VVBLKI, NMIEN, COLPF1, DLISTL/H, DMACTL = $22, CHBASE once, then
+`LDA VCOUNT / STA COLBK` for ever. Its display list and text are in page
+6, the characters in the OS's ROM: after `JMP $062D` it reads nothing of
+the cartridge. The rainbow is its last loop: it ran.
+
+**The cause.** From the Altirra Hardware Reference Manual (ANTIC,
+"Suspended display list DMA" and "Display list DMA enable/disable
+timing"): with DMACTL's bit 5 off ANTIC repeats the instruction it had
+last, without its address bytes; bit 6 of that instruction is cleared
+across the vertical blank (a JVB becomes a jump); the instruction is
+fetched at cycle 1 of a scan line, its address at cycles 6 and 7, and
+DMA turned on after cycle 1 is too late for the instruction "but early
+enough for the address fetches to occur". Then, cycle for cycle (the real
+menu ROM, OS rev. B and `Standard 8 KB (1).car` in Altirra, the cartridge
+as the tests' model; `tests/altirra/launchdl.py`):
+
+| | bank 3 on (RAM to $9FFF) | bank 3 off, or a 16K window (RAM to $7FFF) |
+|---|---|---|
+| the menu's start (`launch_line`: 60 frames, then at once) | scan line 2, straight after the vertical blank: ANTIC's last instruction is the menu's JVB | the same |
+| the OS's cold start: DMACTL = 0 ($F27D) | scan line 6: before the display list's first line, 8 | the same |
+| ANTIC from then on | the jump, again on every scan line from 8, no address fetched | the same |
+| the OS's clear of the RAM | 40K | 32K |
+| **the program's write to DMACTL** | **scan line 14, cycle 3** | scan line 42, cycle 101 |
+
+(The OS's write of 0 to $D40A, WSYNC, in its loop over the chips puts
+everything after it at a fixed cycle of the scan line; the 8K more to
+clear moves the program by 98 cycles.) At cycle 3 the instruction's slot
+is past and the address's is to come: the repeated jump fetches the first
+two bytes of the program's own display list, $70 $70, and ANTIC goes on
+at $7070: cleared RAM, a blank line for each byte, for ever. Only the
+background shows: the stripes. At cycle 101 ANTIC fetches a new
+instruction at the next line's cycle 1, the program's first. **RESET
+starts the OS again from the vertical blank's start** (the 400/800's
+RESET is ANTIC's own interrupt, issued there; COLDST is still $FF, so it
+is a cold start again): the same count of cycles on, the write comes at
+scan line 260, in the vertical blank, where no display list runs: right
+every time.
+
+This is why only bank 3 under an 8K window fails, and why every other
+result holds: the 16K-window types and bank 3 off write at cycle 101;
+BIGRAND and the 1 MB diagnostics let the OS open its screen (through the
+shadows, in the vertical blank) and don't write DMACTL themselves; v0.2.15
+worked because no cartridge had bank 3 under it then (RAM to $7FFF).
+v0.2.18's reason (the engine too late for the RAM sizing) does not give
+this picture: with the real menu in Altirra and bank 3 made to answer
+0.6 ms late, the OS jumps through $9FFE and the 6502 stops at $000B on a
+black screen.
+
+**What is not shown.** Altirra 4.40 doesn't lose the display, with the
+write put on any of cycles 112 to 5 (TheCart's image with a delay
+before its copy), so the cause is derived, not seen: the manual's
+behaviour (it names cycles 0 and 1; the write here is at 3, before the
+address's cycles), and the cycles. The 800 decides (below).
+
+**The engine, looked at for it** (`bc800.S`, both cores, the write path,
+the preload, the launch): nothing found, and the simulation passes with
+the OS's cold start and, new, a cycle of ANTIC's at $8000-$9FFF before
+each cycle of the program's copy loop in turn, as a read and with R/W
+low (`oscold ref4=r|w`, bank 3 on). The 800 says the same every time the
+menu starts: the RAM probe's verdict "free" needs exactly its own 60
+cycles at $8000-$9FFF and its own 20 writes at $A000-$BFFF as the cart
+sees them, so ANTIC's cycles don't show up there as others.
+
+**The fix: the menu's ROM, `dl_quiet`**, before a cartridge's cold start
+(`file_loaded`): it waits for scan line 12 and writes DMACTL = 0 itself.
+ANTIC is then in the list's first blank lines ($70: lines 8-23, with the
+banner and without), and that is what it repeats: no jump, no address,
+no DLI. The OS's cold start follows as before. Nothing in the firmware's
+loops changes (`rom.h` only); the XL/XE's menu is the same ROM (ANTIC
+there is reset by RESET, and the same hand-over applies to it). After
+it, in Altirra: the menu's write at scan line 12, the start at line 12,
+TheCart's write at scan line 24, cycle 3, bank 3 on, and the picture
+right as before.
+
+**What stays TheCart's and the 800's.** On any 800 with RAM to $9FFF
+their program writes DMACTL at cycle 3; it shows or not by what ANTIC
+had last. After the menu: a blank line, right. After RESET: the vertical
+blank, right.
+
+To test on the 800 (on the build that has this ROM): TheCart's 1, 8, 9,
+10, 11, 17, 41 with K on: text and black area at the first start, no
+RESET; then RESET: still right. With K off, the 16K-window types,
+BIGRAND8 and 12, the 1 MB diagnostics, a disk with K on, an XEX: as
+before. The 800XL: every cartridge as before; its type 1, which needed
+RESET "to start and display", may be the same thing (the XL OS turns the
+DMA off the same way): try it.

@@ -71,6 +71,20 @@ there. What checks it:
   first answered right after ACTIVATE. On a 400/800 bus without
   `bigcart=` the second core's start sequence is answered, and no core
   runs.
+- `bus_sim.mjs`, from v0.2.20: `ref4=r|w` (with `oscold b3on`) puts a cycle of
+  ANTIC's at $8000-$9FFF, a read or one with R/W low, before each cycle of
+  the cold start's copy loop in turn: bank 3's RAM answers or takes it, and
+  every read of the cartridge after it is still right.
+- `altirra/launchdl.py`, from v0.2.20: a cartridge's start from the real menu
+  ROM on an 800 (OS rev. B), with bank 3 under it and without: the menu
+  must turn ANTIC's display list DMA off itself in scan lines 8-23 before
+  the cold start (so that ANTIC repeats a blank line and not the menu's JVB
+  as a jump: [../docs/cart-survey.md](../docs/cart-survey.md), "v0.2.20"),
+  and the cartridge's display list must run; it reports the scan line and
+  cycle of the cartridge's write to DMACTL. `--car` takes an image of
+  yours (TheCart's test images: cycle 3 with bank 3, 101 without). It
+  fails on v0.2.18's menu ROM. Altirra doesn't show the lost display
+  itself.
 - `ram_only.sh`: the rules for the two loops' loads and stores, with the
   switch table, the views' flags and Bounty Bob's copy.
 - `mkbigtest.py --rand`: `BIGRAND<type>.CAR` for 35 types (the seven over
