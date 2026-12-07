@@ -238,6 +238,30 @@ Nothing of ours differs on that path. What decides it: that file on the
 To test on the 800: TheCart's 1, 8, 9, 10, 11, 17, 41 with K on (and
 off); the 1 MB diagnostics with K on; BIGRAND8 and 12.
 
+### v0.2.18 on the 800 (the user, 2026-12-07)
+
+- TheCart's 1, 8, 9, 10, 11, 17, 41 with bank 3 on: **no change.** "17 worked once but didn't repeat, all the rest failed the same as before."
+- What they show: "the display list loads and the screen is rainbow stripes, text and black text area missing", the look of every failing type.
+- BIGRAND8 and 12, the user's short and long memory tests: pass.
+- /TIMING.TXT: sample point 53 at every start ([measurements](measurements/2026-12-06-timing-v0.2.x.txt)).
+
+**What the screen says.** The rainbow is the program's own last loop (`$0669`: `LDA VCOUNT / STA COLBK / JMP $0669`, run from page 6). So the init ran: the copy of $A000-$A1FF to $0600, `VVBLKI` = $E462 (XITVBV: the OS's VBI never touches the display again), `NMIEN` $40, `DLIST` $0672, `DMACTL` $22, `CHBASE` $E0, `COLPF1` $0E, `COLPF2` 0. Then its display doesn't show.
+
+The display list at $0672: 70 x9, `42 $0699`, `48 $0789`, `42 $06C1`, `48 $0789`, `42 $06E9`, `48 $0789`, `42 $0711`, `48 $0789`, `42 $0739`, `41 $0672`. It, the text and the mode 8 rows are in pages 6 and 7; the characters are the OS's. **Nothing of the display is the cart's.**
+
+**So v0.2.18's explanation was not this fault.** The right-slot path (the OS counting 32K, then `JSR ($9FFE)` = `$0000`) runs zero page into $000B. That byte is DOSVEC's high byte, $F2: a JAM opcode, so the 6502 stops before any program runs. It was followed in Altirra as a logic check of the OS's code only, and it can't make the rainbow. v0.2.18's park stays: it is harmless, and it does guarantee the RAM answers the OS's sizing.
+
+**What is known:**
+- The fault comes only with bank 3 on, only under an 8K-window cartridge, only at the launch's cold start. RESET makes it work, and it isn't certain (type 17 started once).
+- Things that happen at a cold start and not at RESET:
+  - the OS's RAM sizing;
+  - the OS clearing $8000-$9FFF: 8K of writes into bank 3;
+  - the engine just started.
+- TheCart's program never switches banks, so it stays on core 1's own view from the preload; BIGRAND and the diagnostics switch early.
+- Bank 3's 16K is apart from the buffer and the tables (`BANK3_RAM_AT`, the top of `cart_ram`).
+
+Being found on branch `b3fix` with the bus simulation (the real OS rev B and TheCart's image on the 800's bus, launch against RESET, bank 3 on against off). The fix comes as v0.2.20.
+
 ## v0.2.19 (2026-12-07): the XL/XE on the same engine. To test on the 800XL.
 
 The user: "xl too, one path for both machines". An XL/XE's cartridges
