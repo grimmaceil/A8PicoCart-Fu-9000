@@ -1799,8 +1799,9 @@ void __not_in_flash_func(measure_bus_timing)(uint32_t settle_ms)
 
 /*
  A status line for the menu, written into the boot ROM's 22 blank characters
- before "Electrotrains 2023" (diag_text; the menu shows them, as they were
- when it started, on row 4 while its '?' key has the diagnostics on). Until
+ at diag_text (rom.h's A8PicoCart_rom_diag_text, from the menu's labels; the
+ menu shows them, as they were when it started, on row 5 while its '?' key
+ has the diagnostics on). Until
  the first command, the bus
  measurement, e.g.
      R37/35-43 139 e37 t200
@@ -1832,17 +1833,7 @@ static uint8_t atascii_to_internal(char c)
 
 static void show_status_in_menu(void)
 {
-	static const char credit[] = "Electrotrains 2023";
-	static int at = -1;		// where the 22 blank characters (diag_text) start in boot_rom
-	const size_t gap = 22, len = sizeof(credit) - 1;
-	if (at < 0) {
-		for (size_t i = gap; at < 0 && i + len <= sizeof(boot_rom); i++) {
-			size_t j = 0;
-			while (j < len && boot_rom[i + j] == atascii_to_internal(credit[j])) j++;
-			if (j == len) at = i - gap;
-		}
-		if (at < 0) return;
-	}
+	const size_t gap = 22, at = A8PicoCart_rom_diag_text;	// diag_text's 22 blanks (tools/mkrom.py, from the menu's labels)
 	char text[23];	// up to the 22 blank characters, and the NUL
 	if (cmd_count == 0)
 		snprintf(text, sizeof text, "%c%lu/%lu-%lu %lu %c%lu t%lu", ras_mode ? 'R' : 'X',
@@ -3038,6 +3029,7 @@ void __not_in_flash_func(atari_cart_main)()
 			if (ret) {
 				cart_d5xx[0x01] = 0;	// ok
 				cart_d5xx[0x02] = num_dir_entries;
+				cart_d5xx[0x03] = curPath[0] != 0;	// a folder: the stick's left goes up, as B (the menu's back_ok)
 			}
 			else
 			{

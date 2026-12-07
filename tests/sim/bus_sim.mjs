@@ -200,13 +200,12 @@ if (hasSled) {
 	sadd({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0x8d });
 }
 const SLED_TO_MENU = 20;	// bus cycles from that write to the menu being served, at most
-// the firmware writes its bus measurement into the menu's blank credits space
-// ($A802-$A817, before "Electrotrains 2023"), so those bytes differ from rom.h
+// the firmware writes its bus measurement into the menu's diag_text (its 22
+// blanks: rom.h's A8PicoCart_rom_diag_text, tools/mkrom.py), so those bytes
+// differ from rom.h; a rom.h without it (upstream's) has none
 const BANNER_GAP = (() => {
-	const credit = [...'Electrotrains 2023'].map((c) => { const a = c.charCodeAt(0); return a >= 0x20 && a < 0x60 ? a - 0x20 : a; });
-	for (let i = 22; i + credit.length <= rom.length; i++)
-		if (credit.every((b, j) => rom[i + j] === b)) return [i - 22, i];
-	return [0x2000, 0x2000];
+	const m = romH.match(/#define A8PicoCart_rom_diag_text 0x([0-9A-Fa-f]+)/);
+	return m ? [parseInt(m[1], 16), parseInt(m[1], 16) + 22] : [0x2000, 0x2000];
 })();
 const cartRead = (off) => {
 	if (off >= BANNER_GAP[0] && off < BANNER_GAP[1]) off = BANNER_GAP[1];
@@ -586,7 +585,7 @@ if (bannerOpt && !engine) {
 /*
  drivetest — with fs= (run_tests.sh's image: LONG_NAME and SHORT.ATR are its
  entries 3 and 4), the menu's commands for names and drives against the real
- file system: GET_DIR_ENTRY's short name and margin ($D526), GET_LONG_NAME
+ file system: GET_DIR_ENTRY's short name and margin ($D528), GET_LONG_NAME
  ($06), ADD_DRIVE ($07), REMOVE_DRIVE ($08), and MOUNT_ATR_400 ($24) with the
  drive list and without (num_drives and mountedATRs' paths, in the
  firmware's RAM). Then the BASIC switch (BASIC, $09: $D500 = 1 switches it
@@ -601,8 +600,8 @@ if (bannerOpt && !engine) {
  them), and nothing serves the bus after ACTIVATE.
 */
 const LONG_NAME = 'Long name test disk - a name over 31 characters - Disk 1.atr';
-const LONG_LISTED = 'Long name test disk - a na~k 1.atr';	// as the list has it: 34 characters (menu_short_name)
-const MARGIN = 0x26;	// GET_DIR_ENTRY: the 3 characters left of the name (MENU_MARGIN_OFFSET)
+const LONG_LISTED = 'Long name test disk - a name~k 1.atr';	// as the list has it: 36 characters (menu_short_name)
+const MARGIN = 0x28;	// GET_DIR_ENTRY: the 3 characters left of the name (MENU_MARGIN_OFFSET)
 // MOUNT_ATR_400's work, in the firmware's RAM: num_drives, and each
 // mountedATRs entry's file (its first field: a pointer to the path, which is
 // the drive list's or OPEN_ITEM's). The map's line before the symbol has the
@@ -649,7 +648,7 @@ if (opts.includes('drivetest') && !engine) {
 	command(0x01);
 	rd(0x01, 0, 'READ_CUR_DIR status');
 	rd(0x02, 5, 'READ_CUR_DIR entries');
-	// names: 34 characters with the extension; the whole name on request
+	// names: 36 characters with the extension; the whole name on request
 	entry(3, LONG_LISTED, '', 'entry 3');
 	entry(4, 'SHORT.ATR', '', 'entry 4');
 	cmdN(0x06, 3, 40000);
@@ -2989,7 +2988,7 @@ if (!engine) console.log(`  $D5DF command -> $D500 = $11 handshake: ${results.po
 }
 if (symbols.boot_rom !== undefined && !engine) {
 	const b = symbols.boot_rom - 0x20000000, toAscii = (c) => String.fromCharCode(c < 0x40 ? c + 0x20 : c < 0x60 ? c - 0x40 : c);
-	console.log(`  menu credits line: "${[...mcu.sram.subarray(b + BANNER_GAP[0], b + BANNER_GAP[1] + 18)].map(toAscii).join('')}"`);
+	console.log(`  menu diagnostic line: "${[...mcu.sram.subarray(b + BANNER_GAP[0], b + BANNER_GAP[1])].map(toAscii).join('')}"`);
 }
 if (opts.includes('scan') && mapPath) {
 	const d5 = symbolAt('cart_d5xx') - 0x20000000, ok = symbolAt('scan_ok') - 0x20000000;

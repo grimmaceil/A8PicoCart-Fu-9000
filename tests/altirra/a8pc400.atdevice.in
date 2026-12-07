@@ -14,13 +14,13 @@
 // (3); MOUNT_ATR_400 ($24) succeeds; LOAD_SOFT_OS ($10, the XL/XE path)
 // fails (not modelled); ACTIVATE ($FF) after MOUNT_ATR_400 switches to
 // 400/800 ATR mode, which MENU = 0 starts in. Entry 0's name in the list
-// (GET_DIR_ENTRY, $02) is the 36 bytes of sname ("DISK.ATR", or a long
-// name's short form, 34 characters, as the firmware's menu_short_name makes
-// it), entry 1's "DISK2.ATR", with the margin's 3 characters at $D526 while
+// (GET_DIR_ENTRY, $02) is the 38 bytes of sname ("DISK.ATR", or a long
+// name's short form, 36 characters, as the firmware's menu_short_name makes
+// it), entry 1's "DISK2.ATR", with the margin's 3 characters at $D528 while
 // the file is in the drive list (dl: up to ten entries): "D1:" to "D4:" for
 // the list's first four, " 5:" to " 9:" and " 0:" for the others (tags),
 // else none. GET_LONG_NAME ($06) gives entry
-// 0's whole name (longlen characters, lname) if that's longer than 34
+// 0's whole name (longlen characters, lname) if that's longer than 36
 // characters, else just the length. ADD_DRIVE ($07) makes the entry the
 // drive list's next disk if it isn't in the list and the list hasn't ten,
 // and REMOVE_DRIVE ($08)
@@ -292,9 +292,9 @@ Segment basic: { size: 8192, source: "basic.rom" };
 Segment win: { size: 256 };
 Segment d5: { size: 256 };
 Segment buf: { size: 1024 };
-Segment sname: { size: 36, init_pattern: [ $44, $49, $53, $4B, $2E, $41, $54, $52, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00 ] };	// NAMES: short
+Segment sname: { size: 38, init_pattern: [ $44, $49, $53, $4B, $2E, $41, $54, $52, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00 ] };	// NAMES: short
 Segment lname: { size: 224, init_pattern: [ 0 ] };	// NAMES: whole
-Segment sname2: { size: 36, init_pattern: [ $44, $49, $53, $4B, $32, $2E, $41, $54, $52, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00 ] };
+Segment sname2: { size: 38, init_pattern: [ $44, $49, $53, $4B, $32, $2E, $41, $54, $52, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00 ] };
 Segment fname: { size: 12, init_pattern: [ $46, $49, $4C, $45, $30, $30, $2E, $41, $54, $52, $00, $00 ] };	// "FILE00.ATR": entries 2 and up, with their numbers
 // what goes left of the names of the drive list's ten disks: "D1:" to "D4:", " 5:" to " 9:", " 0:"
 Segment tags: { size: 40, init_pattern: [ $44, $31, $3A, 0, $44, $32, $3A, 0, $44, $33, $3A, 0, $44, $34, $3A, 0, $20, $35, $3A, 0, $20, $36, $3A, 0, $20, $37, $3A, 0, $20, $38, $3A, 0, $20, $39, $3A, 0, $20, $30, $3A, 0 ] };
@@ -382,6 +382,7 @@ int nbytes;
 int dbuf;
 int sum;
 int tpl;	// routine to write: 0 TplNoData, 1 TplRead, 3 TplSend
+int infolder;	// FOLDER: the menu's directory is a folder until UP_DIR (READ_CUR_DIR's $D503)
 int pending;	// a write waits for its data
 int wtries;	// times its data came with a wrong sum
 int rdcor;	// the command is a read of sector @CSEC@ (CORRUPT)
@@ -1225,6 +1226,7 @@ function void xex_mode() {
 // the menu, as the firmware starts it (menu_mode, below, for the layers)
 function void menu_state() {
 	sledon = 0;
+	infolder = @FOLDER@;
 	sel = 0;
 	cmode = 0;
 	xbank = 0;
@@ -1292,12 +1294,17 @@ function void menu_command() {
 	if (c == $01 || c == $05) {		// read directory, search: the images
 		d5.write_byte(1, 0);
 		d5.write_byte(2, @NFILES@);	// (a tape is a file too: one entry with no drives)
+		d5.write_byte(3, infolder);	// in a folder: the menu's stick left goes up, as B
+	} else if (c == $03) {			// up a folder (B, or the stick left in a folder)
+		Debug.log_int("A8PC_UPDIR ", infolder);
+		infolder = 0;
+		d5.write_byte(1, 0);
 	} else if (c == $02) {			// directory entry: a file, and its tag if it's in the drive list
 		d5.write_byte(1, 0);
 		if (n == 0)
-			d5.copy(2, sname, 0, 36);
+			d5.copy(2, sname, 0, 38);
 		else if (n == 1)
-			d5.copy(2, sname2, 0, 36);
+			d5.copy(2, sname2, 0, 38);
 		else {				// "FILEnn.ATR"
 			d5.copy(2, fname, 0, 12);
 			v = n;
@@ -1309,17 +1316,17 @@ function void menu_command() {
 			d5.write_byte(6, $30 + k);
 			d5.write_byte(7, $30 + v);
 		}
-		d5.write_byte($26, 0);
+		d5.write_byte($28, 0);
 		v = 0;
 		while (v < drives) {
 			if (dl.read_byte(v) == n)
-				d5.copy($26, tags, 4 * v, 4);
+				d5.copy($28, tags, 4 * v, 4);
 			v = v + 1;
 		}
-	} else if (c == $06) {			// the whole name, if it's longer than the list's 34 characters
+	} else if (c == $06) {			// the whole name, if it's longer than the list's 36 characters
 		if (n == 0) {
 			d5.write_byte(1, longlen);
-			if (longlen > 34)
+			if (longlen > 36)
 				d5.copy(2, lname, 0, longlen + 1);
 		} else if (n == 1)
 			d5.write_byte(1, 9);

@@ -45,11 +45,11 @@ CART_CMD_ACTIVATE_CART = $FF
 DIR_START_ROW = 5			; the list: rows 5-21, 17 entries a page ('?' draws over row 5: show_diag)
 DIR_END_ROW = 21
 ITEMS_PER_PAGE = DIR_END_ROW-DIR_START_ROW+1
-NAME_WIDTH = 34				; characters of a name in the list: columns 4-37 (MENU_NAME_WIDTH in the firmware)
+NAME_WIDTH = 36				; characters of a name in the list: columns 4-39 (MENU_NAME_WIDTH in the firmware)
 ENTRY_NAME = $D502			; GET_DIR_ENTRY: the name, NAME_WIDTH characters at most and a 0 ...
-ENTRY_TAG = $D526			; ... and the 3 characters left of it (MENU_MARGIN_OFFSET in the firmware)
-	.if ENTRY_NAME + NAME_WIDTH + 1 > ENTRY_TAG || 4 + NAME_WIDTH > 38
-	.error "the list's names: the window's room, and columns 4-37"
+ENTRY_TAG = $D528			; ... and the 3 characters left of it (MENU_MARGIN_OFFSET in the firmware)
+	.if ENTRY_NAME + NAME_WIDTH + 1 > ENTRY_TAG || 4 + NAME_WIDTH > 40
+	.error "the list's names: the window's room, and columns 4-39"
 	.endif
 HELP_ROW = 22				; the help line (inverse), and under it
 SWITCH_ROW = 23				; the switch line (show_switches): the user's order, swapped 2026-11-29
@@ -86,7 +86,7 @@ COLOR1 = $2C5
 COLOR2 = $2C6
 COLOR3 = $2C7
 COLOR4 = $2C8
-STICK0 = $278
+STICK0 = $278				; (STICK1 after it: the menu takes either port)
 
 HPosP0	equ $D000
 HPosP1	equ $D001
@@ -105,7 +105,7 @@ GrafP0	equ $D00D
 GrafP1	equ $D00E
 GrafP2	equ $D00F
 GrafP3	equ $D010
-Trig0	equ $D010
+Trig0	equ $D010				; (TRIG1 after it: the menu takes either port)
 ColPM2	equ $D014
 GRACTL	equ $D01D
 
@@ -123,7 +123,7 @@ WFC_TRY = $6F4				; 0 = first send, then re-sends
 WFC_RESENDS = $6F5			; re-sends since the menu started
 scan_map = $580				; the bus timing scan's map (do_bus_scan), 40 screen codes, for show_diag
 ram_map = $5C0				; the RAM probe's line (do_ram_probe), 40 screen codes, for show_diag
-diag_banner = $558			; the cartridge's diagnostic line as it was when the menu started and the credit: 40 screen codes
+diag_banner = $558			; the cartridge's diagnostic line as it was when the menu started: 40 screen codes
 
 	icl 'banner.inc'		; the banner in RAM (banner.asm: BN_ON, BN_OFF, BN_TEXT)
 
@@ -162,6 +162,7 @@ remember_on	= $9b	// Remember, as the cartridge keeps it: 1 = on (get_switches)
 printer_on	= $9c	// the cartridge's printer, as the cartridge keeps it (CART_CMD_PRINTER): 1 = on
 sw_ptr		= $9d	// word: row 23, the switch line (show_switches; not tmp_ptr, which the text routines use)
 bank3_mask	= $a0	// "K=48K" on the switch line: 0 blank, $7F normal (bank 3 RAM off), $FF its "48K" inverse (on): bank3_answer
+back_ok		= $a2	// the list is a folder's or a search's: stick left goes back as B does (read_dir_ok)
 bank3_rem	= $a1	// at the menu's start: a 32K 400/800 (the probe said "free"): bank 3's start-up step follows (bank3_remembered)
 diag_on		= $9f	// the timing and diagnostic lines (key ?, show_diag): 1 = shown, 0 = hidden
 
@@ -374,6 +375,9 @@ check_read_dir
 	jmp read_current_directory
 	
 read_dir_ok
+	lda $D503		; READ_CUR_DIR: 1 in a folder (SEARCH: anything, its list
+	ora search_results_mode	; goes back too): stick left is then B, else a page back
+	sta back_ok
 	lda $D502
 	sta num_dir_entries
 	mva #0 top_item
@@ -479,10 +483,12 @@ check_joystick
 	and #$02
 	bne down_pressed
 
-	lda stick_input		; left: a page back, right: a page on
-	and #$04
+	lda stick_input		; left: back as B (a folder, a search's list), else a page
+	and #$04		; back; right: a page on
 	beq @+
-	jmp page_back_pressed
+	lda back_ok
+	beq _pgb
+	jmp back_pressed
 @	lda stick_input
 	and #$08
 	beq to_main_loop
@@ -878,11 +884,13 @@ search
 	dec stick_timer
 
 @	
-	lda Trig0
+	lda Trig0		; port 1 or 2 (0 = pressed)
+	and Trig0+1
 	cmp trigger_state
 	bne trigger_change	; trigger change
 
-	lda STICK0
+	lda STICK0		; port 1 or 2 (a bit 0 = that way)
+	and STICK0+1
 	and #$0F
 	cmp stick_state
 	bne stick_change	; stick change
@@ -1460,8 +1468,9 @@ on	jmp BN_ON
 	mva #$48 PCOLR3
 	mva #$A0 HPosP3
 
-	mva #$3 SizeM		; missile 0, quad width, in player 0's colour: the bar's
-	mva #$C0 HPosM0		; last two columns (36-37), after the players' 4-35
+	mva #$F SizeM		; missiles 0 and 1, quad width, in players 0's and 1's
+	mva #$C0 HPosM0		; colour: the bar's last four columns (36-39), after the
+	mva #$C8 HPosM1		; players' 4-35
 	
 	mva #$1 GPRIOR
 	mva #$3 GRACTL		; (the cursor, and the banner's star: banner.asm)
@@ -1524,7 +1533,7 @@ on	jmp BN_ON
 	sta Player1Data,y
 	sta Player2Data,y
 	sta Player3Data,y
-	lda #$03 ; (missile 0 only)
+	lda #$0F ; (missiles 0 and 1)
 	sta MissileData,y
 	iny
 	dex
@@ -1534,9 +1543,9 @@ on	jmp BN_ON
 
 ; (rows 0-4 of the OS's screen don't show: the banner is there, banner.asm)
 .proc	display_boot_screen
-	ldx #39			; the cartridge's diagnostic line as it is now and the
-@	lda diag_text,x		; credit: the bus measurement at power-on, the command
-	sta diag_banner,x	; log after RESET (it changes with every command)
+	ldx #39			; the cartridge's diagnostic line as it is now: the bus
+@	lda diag_text,x		; measurement at power-on, the command log after RESET
+	sta diag_banner,x	; (it changes with every command)
 	dex
 	bpl @-
 	mva #0 text_out_x
@@ -1721,8 +1730,8 @@ keep	sta scan_map,y
  the place of "X=Boot Esc=Find" (the keys still work). And the diagnostics,
  '?' (diag_on 1 and 2, the main loop), over the list's first two rows (5,
  6): the cartridge's diagnostic line (the bus measurement or the command
- log: it writes the 22 characters of diag_text in this ROM; diag_banner is
- what was there when the menu started) with the credit beside it, then the
+ log: it writes the first 22 characters of diag_text in this ROM;
+ diag_banner is what was there when the menu started), then the
  bus timing scan's map, or the RAM probe's line; the list is drawn again
  when '?' hides them. Every listing calls this after the list. The menu
  starts with them hidden (display_boot_screen), after RESET too.
@@ -2053,20 +2062,13 @@ Loop
 
 
 ; ************************ DATA ****************************
-; the diagnostics' row 5 ('?', show_diag): the 22 blanks the cartridge
-; writes its diagnostic line over (it looks for the 22 characters before the
-; first "Electrotrains 2023"; diag_banner keeps them as they were at the
-; menu's start), and the original cartridge's credit beside them (it is in
-; the banner too, as the fork's)
+; the diagnostics' row 5 ('?', show_diag): the cartridge writes its
+; diagnostic line over the first 22 of these 40 blanks (tools/mkrom.py puts
+; their place in rom.h: A8PicoCart_rom_diag_text); diag_banner keeps them as
+; they were at the menu's start
 	.local diag_text
-	.byte "                      "
+	.byte "                                        "
 	.endl
-	.local credit_text
-	.byte "Electrotrains 2023"
-	.endl
-	.if credit_text <> diag_text + 22 || .len credit_text <> 18
-	.error "row 5 of '?': diag_text, then the credit (display_boot_screen copies the 40)"
-	.endif
 ; row 22 (HELP_ROW), in inverse: the keys ('?', the diagnostics, isn't here: for developers)
 	.local menu_text_bottom
 	.byte "Ret=Run < >=Drive B=Back X=Boot Esc=Find"*

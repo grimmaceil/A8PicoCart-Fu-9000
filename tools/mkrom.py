@@ -67,12 +67,14 @@ def main():
 
     out = tmp if check else os.path.join(REPO, 'build', 'rom')
     os.makedirs(out, exist_ok=True)
-    rom, _ = mads('A8PicoCart.asm', out, 'A8PicoCart')
+    rom, lab = mads('A8PicoCart.asm', out, 'A8PicoCart')
     assert len(rom) == 8192, len(rom)
     if not check:
         os.replace(os.path.join(out, 'A8PicoCart.bin'), os.path.join(out, 'A8PicoCart.rom'))
     lines = ['const unsigned char A8PicoCart_rom[] = {'] + c_array('A8PicoCart_rom', rom)
-    lines += ['};', 'unsigned int A8PicoCart_rom_len = 8192;', '']
+    lines += ['};', 'unsigned int A8PicoCart_rom_len = 8192;',
+              # the 22 blanks the firmware writes its diagnostic line over (show_status_in_menu)
+              '#define A8PicoCart_rom_diag_text 0x%04X' % (lab['DIAG_TEXT'] - 0xA000), '']
     ok &= write(os.path.join(FW, 'rom.h'), '\r\n'.join(lines), check)
 
     vp, lab = mads('vplayer.asm', tmp, 'vplayer')
