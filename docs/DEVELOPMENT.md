@@ -146,17 +146,23 @@ once). `tests/sim/run_all.sh` compares with an upstream build in
 
 The firmware serves images as they are, with one exception so far:
 
-- **$9FFC on a 400/800** (`load_file`, v0.2.15). A 400/800's OS (rev A/B,
-  $F19B) takes $9FFC = 0 for a cartridge in the right slot whenever RAM
-  ends below $9000, and jumps through $9FFE. A cartridge that shows ROM at
-  $8000-$9FFF at power-on (`cart_type_drives_8000`: 16K, XEGS, MegaCart,
-  Bounty Bob, SIC, Blizzard 16K) and has 0 there (made for the XL/XE)
-  crashes a real 800. On a 400/800 only, the cart serves $FF there instead
-  (the power-on bank's byte in `cart_ram`: offset $1FFC; Bounty Bob's
-  $4FFC). An XL/XE gets the image unchanged. The one cost: a program that
-  reads that byte itself sees $FF. Tests: `run_tests.sh`'s `BIG16K.ROM`
-  has the 0; the bus simulation's `cart16 launch16` reads $FF there on a
-  400/800 and the image's 0 on an XL/XE. Details and the user's results:
+- **$9FFC on a 400/800** (v0.2.15; from v0.2.16 `bc8_build` in
+  `bigcart.h`). A 400/800's OS (rev A/B, $F19B) takes $9FFC = 0 for a
+  cartridge in the right slot whenever RAM ends below $9000, and jumps
+  through $9FFE. A cartridge that shows ROM at $8000-$9FFF at power-on
+  (`bc_lo`: 16K, XEGS, MegaCart, Bounty Bob, Blizzard 16K, MegaMax; not
+  SIC!, which shows only $A000-$BFFF then) and has 0 there (made for the
+  XL/XE) crashes a real 800. On a 400/800 only, the cart serves $FF there
+  instead. The image stays in flash as it is: the 512 bytes that have the
+  byte (of the view at power-on) are copied to RAM, the byte made $FF,
+  and that view's word pointed at the copy; the read loop reads it as any
+  other piece. Another view of the same bank (Bounty Bob with another 4K
+  at $8000) shows the image's 0. An XL/XE gets the image unchanged. The
+  one cost: a program that reads that byte itself, in the power-on state,
+  sees $FF. Tests: `test_bigcart.c` (every type, with the 0 and without);
+  the bus simulation's `famfs` images have the 0 and must read $FF
+  (`bigcart=rom16`, `12`, `18`, ...); an XL/XE reads the image's 0
+  (`cart16 launch16`). Details and the user's results:
   [cart-survey.md](cart-survey.md).
 
 A new patch goes here too, with the same: what, why, where, its cost.

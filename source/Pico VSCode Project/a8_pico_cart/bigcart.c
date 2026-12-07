@@ -1,20 +1,22 @@
 /**
- * Carts over 128K, phase 1: the Pico side. bigcart.h has the rules
- * and the design's place; docs/400-800-PORT.md, "Carts over 128K".
+ * The cartridges served from flash: the Pico side. bigcart.h has the types'
+ * descriptions, the rules and the design's place; docs/400-800-PORT.md,
+ * "Carts over 128K".
  *
- * bigcart_load (flash code, the normal SSI setup): the table with one entry
- * per 512-byte sector of the file, the hot sectors copied to cart_ram, and
- * the preflight: every byte of the image read from RAM code with the flash
- * at clk_sys/2 (125 MHz, ABOVE the Boya chip's rated 108/120 MHz: the
- * user's choice, only while a big cart runs or is checked), as the engine
- * will read it, and its sums compared with the file's as FatFs reads it at
- * the normal setup. bigcart_run (at ACTIVATE_CART) sets the flash to that
- * clock for good and enters the engine.
+ * A 400/800 (bc8_*; bc800.S has the engine): EVERY cartridge image, of any
+ * size and type. bigcart_load notes where each sector of the file is in
+ * flash, makes the type's views and switch table of that (bigcart.h,
+ * bc8_build), and checks every byte with the flash at clk_sys/2 (125 MHz,
+ * ABOVE the Boya chip's rated 108/120 MHz: the user's choice, only while a
+ * cartridge runs or is checked) against the file as FatFs reads it at the
+ * normal setup. bigcart_run (at ACTIVATE_CART) sets the flash to that clock
+ * for good and starts the read loop on core 0 and the bank side on core 1.
+ * Nothing of the image is loaded into RAM.
  *
- * On a 400/800 (bc8_*; bc800.S has the engines): no hot sectors, every byte
- * from flash through a table in cart order, the check and the run at the
- * cart's one clock (250 MHz) with the flash at clk_sys/2 = 125 MHz, the
- * read loop on core 0 and the bank side on core 1.
+ * An XL/XE (the seven types over 128K; the others are load_file's and
+ * upstream's loops there): the table with one entry per 512-byte sector of
+ * the file, the hot sectors copied to cart_ram, the same check, and the
+ * engines below.
  *
  * The functions named bc_* run with the SSI off its normal setup: RAM only,
  * no call or literal into flash (tests/ram_only.sh checks the build).

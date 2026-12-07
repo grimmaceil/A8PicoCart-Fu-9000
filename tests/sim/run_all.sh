@@ -65,7 +65,7 @@ if [ -f flashfs-16.img ]; then
 	# so it does on a 400/800 without a right slot cartridge
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-16.img cart16 rightslot launch16
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-16.img cart16 rightslot launch16 reset=por
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-16.img cart16 launch16
+	# (a 400/800 runs it on the cartridges' engine, with $FF for the 0 at $9FFC: famfs rom16, below)
 fi
 # the menu's bus timing scan: the cart finds its sample point with the menu
 # echoing reads back; it must never drive RAM cycles, even past the eye's edge
@@ -128,7 +128,7 @@ run "$NEW" ras expect-pass "$NEWMAP" ramprobe=32 nodummy reset=por
 # ... and the checker does catch a cart that drives where a RAM card answers:
 # a 32K cartridge loop (it serves $8000-$9FFF) with a card's reads there
 # fails; the 8K loop, which leaves them alone, passes
-run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_XEGS_32k:0 cardreads
+# (the 400/800 has no 32K loop any more: its cartridges are the engine's, bigcart=, which checks every cycle the same way)
 run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_standard_8k cardreads
 if [ -f flashfs.img ]; then
 	echo "### the menu's first commands against a real flash file system (tests/run_tests.sh builds flashfs.img)"
@@ -316,8 +316,7 @@ if [ -f flashfs-big.img ]; then
 	# in a write). The control: 260 ns, flash bytes late. With a cartridge in
 	# the right slot: refused on the 800, the SSI untouched; an XL/XE runs it
 	# whatever RD4 read.
-	# The build with a buffer (BIGCART_BUF16=1 ./build.sh): the same runs
-	# with its UF2 and map and the option buf16.
+	# (There is one build: the engine has its 16K buffer always.)
 	# bcrun=N with bcimg=BIGRANDnn.CAR (tests/mkbigtest.py --rand) runs the
 	# cartridge's own program on this bus for N passes: hours each, not here
 	B8="td=148 delay=53 settle=20 s5clean reset=por xip=7"
@@ -325,11 +324,31 @@ if [ -f flashfs-big.img ]; then
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 $B8 tads=140 maxms=3000
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=75 $B8 tads=180 maxms=4500
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=100 maxms=2000
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=140 b3rows maxms=2000
-	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=180 b3rows maxms=2000
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=180 maxms=2000
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=61 $B8 tads=100 maxms=4500
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=64 $B8 tads=140 maxms=4500
 	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 $B8 tads=260 maxms=3000
+	# every other type on the same engine (famfs: flashfs-fam.img, run_tests.sh: a CAR of each, and files without
+	# a header): against a model of the cartridge (bus_sim.mjs, cartModel), the type's own switches, off and on,
+	# 4K banks, Bounty Bob's bank reads, the $9FFC patch; nothing driven in any other cycle
+	if [ -f flashfs-fam.img ]; then
+		for t in 1 2 3 8 9 10 11 12 13 14 15 17 18 22 23 24 25 26 27 28 29 33 34 35 36 37 38 39 40 41 43 44 45 46 50 51 52 54 55 56 57 58 rom16 rom32 rom64 rom128; do
+			run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=180 maxms=6000
+		done
+		for t in 1 3 12 18 29 39 43 52 54 rom16; do
+			run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=100 maxms=6000
+		done
+		for t in 12 18; do run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=260 maxms=6000; done
+		# b3on: with bank 3's RAM (the verdict "free" and the switch set here): the RAM read and written at
+		# $8000-$9FFF under a cartridge that shows only $A000-$BFFF, and in both 8Ks while the cartridge is off
+		for t in 1 3 8 12 18 33 39 46 52 54 58; do
+			run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=180 b3on maxms=6000
+		done
+		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 rightslot reset=por maxms=900
+		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=1 rightslot $B8 tads=140 maxms=3000
+	fi
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=75 $B8 tads=180 b3on maxms=4500
+	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=180 b3on maxms=2000
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 rightslot reset=por maxms=900
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 rightslot tads=100 settle=20 s5clean maxms=1500
 	# the engine's counters on the menu's row 6 after the cart's button, and
@@ -339,8 +358,9 @@ if [ -f flashfs-big.img ]; then
 	run "$NEW" xl expect-pass "$NEWMAP" scan bigstats reset=por maxms=600
 fi
 echo "### cartridge emulation loops (white box: cart_ram filled with a pattern)"
+# (the 400/800 has upstream's cartridge loops no more: its cartridges run on the engine, bigcart= above)
 for e in emulate_standard_8k emulate_XEGS_32k:0 emulate_atarimax_128k emulate_megacart:64 feed_XEX_loader emulate_atr400; do
-	run "$NEW" ras expect-pass "$NEWMAP" engine=$e
+	case $e in feed_XEX_loader|emulate_atr400) run "$NEW" ras expect-pass "$NEWMAP" engine=$e ;; esac
 	run "$NEW" xl expect-pass "$NEWMAP" engine=$e
 done
 echo "### bank 3 RAM, step 2: the loops that serve it (white box: emulate_bank3 with nothing else and with the XEX feed, emulate_atr400_b3): reads, writes latched, a write never driven, RD4/RD5 high"
@@ -361,17 +381,7 @@ done
 run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_bank3:0 td=148 delay=53
 run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_bank3:1 td=148 delay=53
 run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_atr400 td=148 delay=53
-# step 4, under a cartridge: an 8K one (ROM at $A000, RAM at $8000), and
-# Williams (the bank register; the cartridge switched off: the RAM there)
-for e in emulate_bank3:2 emulate_bank3:3; do
-	run "$NEW" ras expect-pass "$NEWMAP" engine=$e
-	run "$NEW" ras expect-pass "$NEWMAP" engine=$e td=130
-	run "$NEW" ras expect-pass "$NEWMAP" engine=$e tads=200
-done
-# ... controls: the cartridge's own loop serves no RAM, and the Williams
-# script against the 8K mode (no bank register) reads the wrong bank
-run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_bank3:3 fn=emulate_williams_ras
-run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_bank3:3 fn=emulate_bank3 fnarg=2
+# (step 4, under a cartridge: the cartridges' engine has the RAM in its views: bigcart= with b3on, above)
 # controls: the loops without bank 3 against the same scripts must fail (they
 # serve no RAM), and so must a 48K machine's RAM card against a bank 3 loop
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_atr400_b3 fn=emulate_atr400_ras

@@ -1,13 +1,14 @@
 /**
- * Carts over 128K, phase 1: cartridges served from flash a byte at
- * a time, with the banks used most kept in cart_ram.
+ * Cartridges served from flash a byte at a time.
  * docs/superpowers/specs/2026-11-29-bigcart1-design.md; docs/400-800-PORT.md,
  * "Carts over 128K".
  *
- * This header is the part that needs no Pico (tests/test_bigcart.c): the
- * cart types, the bank arithmetic, the table with one entry per 512-byte
- * file sector, which sectors are kept in RAM, and the preflight's sums.
- * bigcart.c has the Pico side.
+ * This header is the part that needs no Pico (tests/test_bigcart.c): every
+ * cartridge type's description (what it shows, what switches it), from which
+ * the 400/800's one engine is fed: the views and the switch table
+ * (bc8_build); and for the XL/XE's engines (the types over 128K) the bank
+ * arithmetic, the table with one entry per 512-byte file sector and which
+ * sectors are kept in RAM; the preflight's sums. bigcart.c has the Pico side.
  *
  * The method follows ziggystar12's flash-served carts in ascrnet's
  * A8PicoCart fork (GPL-3.0), from its description only: no code of it is

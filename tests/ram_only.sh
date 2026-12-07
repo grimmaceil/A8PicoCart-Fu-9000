@@ -24,12 +24,14 @@
 # its word 17 (r6 + 68 or r2), the byte (r2 + r0: the uncached XIP window,
 # or RAM a row names) or one of the four literals, the masks; every store
 # is GPIO_OUT (r4 + 16) or a
-# written byte to the RAM a row names (strb r5, [r2]). The bank side: loads
-# GPIO_IN, its parameters (sp), SysTick's value, literals (the build with a
-# buffer: the shared pointer, a row's words, four bytes of flash through
-# them); stores GPIO_OE_SET and _CLR, the shared pointer (r5),
-# SysTick's registers, RD4's and RD5's pad control (the
-# build with a buffer: the buffer, its own row, sp + 40 to 60). No literal is
+# written byte to the RAM a row names (strb r6, [r2]). The bank side: loads
+# GPIO_IN, its parameters (sp), SysTick's value, literals, the switch
+# table's word (r1), a view's flags (r1 + 72), the shared pointer, a row's
+# words, four bytes of flash through them, a view's words (Bounty Bob's
+# nine); stores GPIO_OE_SET and _CLR, the shared pointer (r5), SysTick's
+# registers, RD4's and RD5's pad control, the buffer, its own view, its own
+# parameters (sp + 40 to 60, the count, Bounty Bob's banks, the view to
+# take up after the fall: 76, 84, 88). No literal is
 # a flash address, the SSI or any other peripheral. Their control: the
 # XL/XE engine bc_run_16k, which counts through a literal's pointer, must
 # fail both.
@@ -88,18 +90,18 @@ for l in open(sys.argv[1]):
         cur = m.group(1); body[cur] = []
     elif cur and (m := re.match(r'^\s*[0-9a-f]+:\t(.*)$', l)):
         body[cur].append(re.sub(r'\s*@.*', '', m.group(1)).strip())
-OTHER = r'(lsls|lsrs|adds|subs|ands|eors|bics|mvns|negs|muls|tst|cmp|movs|mov|add|uxtb|nop|b\.n|b|b[a-z]{2}\.n)$'
+OTHER = r'(lsls|lsrs|adds|subs|ands|eors|orrs|bics|mvns|negs|muls|tst|cmp|movs|mov|add|uxtb|nop|b\.n|b|b[a-z]{2}\.n)$'
 RULES = {
     'read': dict(
         load=[r'ldr\tr[0-3], \[r4, #4\]', r'ldr\tr6, \[sp, #0\]', r'ldr\tr[23], \[r[67], r2\]', r'ldr\tr2, \[r6, #68\]', r'ldrb\tr2, \[r[23], r0\]', r'ldr\tr[01], \[pc, #\d+\]'],
-        store=[r'str\tr2, \[r4, #16\]', r'strb\tr5, \[r2(, #0)?\]'],
+        store=[r'str\tr2, \[r4, #16\]', r'strb\tr6, \[r2(, #0)?\]'],
         words={0x00001fff, 0x02001fff, 0x01001fff, 0x03801fff}, once=[]),
     'bank': dict(
-        load=[r'ldr\tr[0-3], \[r4, #4\]', r'ldr\tr[0-7], \[sp, #(0|4|8|12|16|20|24|28|32|36|40|44|48|52|56|60)]', r'ldr\tr1, \[r1, #8\]', r'ldr\tr[0-3], \[pc, #\d+\]',
-            r'ldr\tr2, \[r5(, #0)?\]', r'ldmia\tr2!, \{r0, r1\}', r'ldr\tr2, \[r3, (r0|#0|#68)\]', r'ldr\tr3, \[r2, r1\]'],
-        store=[r'str\tr2, \[r4, #(36|40)\]', r'str\tr[1-3], \[r5(, #0)?\]', r'str\tr[0-3], \[sp, #(40|44|48|52|60)]', r'str\tr0, \[r1, #(0|4|8)\]', r'str\tr1, \[r1, #8\]', r'str\tr2, \[r2, #8\]',
-            r'str\tr0, \[r2, #(0|8)\]', r'stmia\tr3!, \{r0, r1\}', r'str\tr3, \[r2, r1\]', r'str\tr2, \[r3, r0\]'],
-        words={0x400140d4, 0xe000e010, 0x00ffffff, 0x00e000ff, 0x00002010}, once=[r'cpsid\ti', r'add\tr0, pc, #\d+'])}
+        load=[r'ldr\tr[0-3], \[r4, #4\]', r'ldr\tr[0-7], \[sp, #(0|4|8|12|16|20|24|28|32|36|40|44|48|52|56|60|64|68|72|76|80|84|88)]', r'ldr\tr1, \[r1, #8\]', r'ldr\tr[0-3], \[pc, #\d+\]',
+            r'ldr\tr2, \[r5(, #0)?\]', r'ldmia\tr2!, \{r0, r1\}', r'ldr\tr2, \[r3, (r0|#0|#68)\]', r'ldr\tr3, \[r2, r1\]', r'ldr\tr1, \[r1, #0\]', r'ldr\tr3, \[r1, #72\]', r'ldmia\tr1!, \{r0, r2, r6\}'],
+        store=[r'str\tr2, \[r4, #(36|40)\]', r'str\tr[1-3], \[r5(, #0)?\]', r'str\tr[0-3], \[sp, #(40|44|48|52|60|76|84|88)]', r'str\tr0, \[r1, #(0|4|8)\]', r'str\tr1, \[r1, #8\]', r'str\tr2, \[r2, #8\]',
+            r'str\tr1, \[r2, #0\]', r'str\tr3, \[r2, #8\]', r'stmia\tr3!, \{r0, r1\}', r'stmia\tr3!, \{r0, r2, r6\}', r'str\tr3, \[r2, r1\]', r'str\tr2, \[r3, r0\]'],
+        words={0x400140d4, 0xe000e010, 0x00ffffff, 0x00e000ff, 0x00002010, 0x00000ff6}, once=[r'cpsid\ti', r'add\tr0, pc, #\d+'])}
 def check(f, kind):
     R, bad, sp, once = RULES[kind], [], 0, set()
     for i in body.get(f, []):

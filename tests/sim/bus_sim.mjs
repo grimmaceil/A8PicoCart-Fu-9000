@@ -962,7 +962,23 @@ if (rOpt && !engine) {
 		noWrites('a cartridge started again');
 		// ... and it really is the cartridge: its bytes at $A000 (run_tests.sh's ALPHA.CAR)
 		activate();
-		for (let i = 0; i < 48; i++) { const o = rnd() & 0x1fff; add({ addr: 0xa000 | o, region: 's5', rw: 1, expect: 'A8PC\n'.charCodeAt(o % 5), what: `cartridge read $${(0xa000 | o).toString(16)}` }); }
+		if (mode === 'xl') for (let i = 0; i < 48; i++) { const o = rnd() & 0x1fff; add({ addr: 0xa000 | o, region: 's5', rw: 1, expect: 'A8PC\n'.charCodeAt(o % 5), what: `cartridge read $${(0xa000 | o).toString(16)}` }); }
+		else {
+			// a 400/800: the cartridge runs on the engine's two cores (bc800.S; bigcart= has a second core and reads
+			// its bytes on the bus): here, that core 0 is at the engine's start with this file's view in the shared
+			// pointer: its first word names the file's first sector in flash, 16 bytes of header in
+			for (let i = 0; i < 400; i++) add(idle(i));
+			add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
+				const map = readFileSync(mapPath, 'utf8'), pc = mcu.core.PC;
+				// (no second core here: core 0 waits in bc8_enter for core 1's answer, the flash at the engine's divider)
+				const inFn = (f) => { const m = map.match(new RegExp('\\.ram_deferred\\.' + f + '\\s+0x([0-9a-f]+)\\s+0x([0-9a-f]+)')), lo = m ? parseInt(m[1], 16) : 0; return m && pc >= lo && pc < lo + parseInt(m[2], 16); };
+				if (!inFn('bc8_enter') && !inFn('bc_read8')) return `the remembered cartridge: core 0 isn't in the engine's start or its read loop (PC 0x${pc.toString(16)})`;
+				const view = mcu.sramView.getUint32(0x41000, true), w0 = mcu.sramView.getUint32(view - 0x20000000, true);
+				if ((w0 >>> 24) !== 0x13) return `the view's first word 0x${w0.toString(16)} isn't in the flash window`;
+				for (let o = 0; o < 40; o++) if (mcu.flash[(w0 & 0xffffff) + o] !== 'A8PC\n'.charCodeAt(o % 5)) return 'the view in the shared pointer is not the file of ALPHA.CAR';
+				return null;
+			} });
+		}
 	} else if (name === 'xex') {
 		place(0, { kind: K_CART, item: '/ALPHA.CAR' }, 8);	// older
 		place(1, { basic: true, kind: K_XEX, item: '/GAMMA.XEX' }, 9);
@@ -1603,7 +1619,9 @@ if (bigOpt && !engine) {
 		if (RAW[name]) { famBT = { idx: FAM.length + Object.keys(RAW).indexOf(name), size: RAW[name][1] * 1024, type: RAW[name][0] }; bcHdr = 0; }
 		else { const i = FAM.findIndex((f) => f[0] === Number(name)); if (i < 0) throw new Error(`no type ${name} in flashfs-fam.img`); famBT = { idx: i, size: FAM[i][1] * 1024, type: FAM[i][0] }; }
 	}
-	const BT = famBT || BT0;
+	// (bcimg= with a type that isn't one of the seven: the file's own size)
+	const bcImg0 = (opts.find((x) => x.startsWith('bcimg=')) || '').slice(6);
+	const BT = famBT || BT0 || (bcImg0 ? { idx: 0, size: readFileSync(bcImg0).length - 16 } : null);
 	if (!BT) throw new Error(`no big cart type ${type}`);
 	if (!BT.type) BT.type = type;
 	const hdr = readFileSync(new URL('../../source/Pico VSCode Project/a8_pico_cart/bigcart.h', import.meta.url), 'latin1');

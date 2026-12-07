@@ -60,6 +60,50 @@ TYPES = {
     64: ('MegaCart 2 MB', 16384, 128, False),
     61: ('MegaMax 2 MB', 16384, 128, True),
 }
+# ... and the types the 400/800's one engine serves besides (bigcart.h), --rand only: (name, bank size, the
+# banks the test uses, by address?, and what is the type's own):
+#   cctl   the low byte of the $D5xx address it listens at
+#   inv    the bank is the address's low bits inverted: the test's bank L is the image's bank total - 1 - L
+#   total  the image's banks, where the test can't reach them all (SpartaDOS X 128K: $D5E0-$D5E7 has the upper 64K)
+#   xegs   the banks are 8K at $8000-$9FFF, the image's last 8K stays at $A000-$BFFF
+#   sic    the byte written needs bit 5 ($8000-$9FFF on)
+FAMILIES = {
+    8: ('Williams 64K', 8192, 8, True, {}),
+    22: ('Williams 32K', 8192, 4, True, {}),
+    9: ('Express 64K', 8192, 8, True, {'cctl': 0x70, 'inv': True}),
+    10: ('Diamond 64K', 8192, 8, True, {'cctl': 0xD0, 'inv': True}),
+    11: ('SpartaDOS X 64K', 8192, 8, True, {'cctl': 0xE0, 'inv': True}),
+    43: ('SpartaDOS X 128K', 8192, 8, True, {'cctl': 0xE0, 'inv': True, 'total': 16}),
+    41: ('Atarimax 128K', 8192, 16, True, {}),
+    50: ('Turbosoft 64K', 8192, 8, True, {}),
+    51: ('Turbosoft 128K', 8192, 16, True, {}),
+    17: ('Atrax 128K', 8192, 16, False, {}),
+    27: ('MegaCart 32K', 16384, 2, False, {}),
+    28: ('MegaCart 64K', 16384, 4, False, {}),
+    29: ('MegaCart 128K', 16384, 8, False, {}),
+    54: ('SIC! 128K', 16384, 8, False, {'sic': True}),
+    55: ('SIC! 256K', 16384, 16, False, {'sic': True}),
+    56: ('SIC! 512K', 16384, 32, False, {'sic': True}),
+    12: ('XEGS 32K', 8192, 4, False, {'xegs': True}),
+    13: ('XEGS 64K', 8192, 8, False, {'xegs': True}),
+    14: ('XEGS 128K', 8192, 16, False, {'xegs': True}),
+    23: ('XEGS 256K', 8192, 32, False, {'xegs': True}),
+    24: ('XEGS 512K', 8192, 64, False, {'xegs': True}),
+    25: ('XEGS 1 MB', 8192, 128, False, {'xegs': True}),
+    33: ('Switchable XEGS 32K', 8192, 4, False, {'xegs': True}),
+    34: ('Switchable XEGS 64K', 8192, 8, False, {'xegs': True}),
+    35: ('Switchable XEGS 128K', 8192, 16, False, {'xegs': True}),
+    36: ('Switchable XEGS 256K', 8192, 32, False, {'xegs': True}),
+    37: ('Switchable XEGS 512K', 8192, 64, False, {'xegs': True}),
+    38: ('Switchable XEGS 1 MB', 8192, 128, False, {'xegs': True}),
+}
+BIG = tuple(TYPES)
+for _t, _f in FAMILIES.items():
+    TYPES[_t] = _f[:4]
+
+
+def family(car_type):
+    return FAMILIES[car_type][4] if car_type in FAMILIES else {}
 PROGRAM_AT = 0x2000		# where the program runs
 PROGRAM_IN_CART = 0xA040	# where the cartridge has it
 PROGRAM_ROOM = 0xA7FA - PROGRAM_IN_CART
@@ -77,7 +121,8 @@ def assemble(car_type, tmp, source='bigtest.asm', room=PROGRAM_ROOM, defines=())
     out = os.path.join(tmp, 'bigtest%d.bin' % car_type)
     r = subprocess.run([mads, os.path.join(HERE, 'bigtest', source), '-o:' + out,
                         '-d:BYADDR=%d' % by_addr, '-d:TWOHALF=%d' % (bank_size == 16384),
-                        '-d:NBANKS=%d' % banks, '-d:TT=%d' % (car_type // 10), '-d:TU=%d' % (car_type % 10)] + list(defines),
+                        '-d:NBANKS=%d' % banks, '-d:TT=%d' % (car_type // 10), '-d:TU=%d' % (car_type % 10),
+                        '-d:XEGS=%d' % bool(family(car_type).get('xegs'))] + list(defines),
                        capture_output=True, text=True)
     if r.returncode or not os.path.exists(out):
         sys.exit('MADS failed:\n' + r.stdout + r.stderr)
@@ -92,8 +137,9 @@ RAND_ROUTINE_AT, RAND_ROUTINE_END = 0xA800, 0xB800	# each bank's own code
 RAND_PATTERN_AT, RAND_PATTERN_END = 0xB800, 0xBF00	# what it and the program read
 
 
-def routine(bank):
-    """A bank's routine: straight-line 6502 code that fills $A800-$B7FF,
+def routine(bank, d=0):
+    """(d: 0, or -$2000 for banks at $8000-$9FFF: every address that much lower.)
+    A bank's routine: straight-line 6502 code that fills $A800-$B7FF,
     worked through here as it is made (A and the carry), so that its last
     EOR leaves A = bank EOR $5A. Entered with A = 0, the carry clear and
     $F0/$F1 = $B800. Every memory operand reads the bank's own pattern."""
@@ -128,17 +174,17 @@ def routine(bank):
         elif k == 5:
             y = rnd(256); out += bytes([0xA0, y])				# LDY #
         elif k in (6, 7):							# EOR abs / ADC abs
-            ad = RAND_PATTERN_AT + rnd(RAND_PATTERN_END - RAND_PATTERN_AT)
+            ad = RAND_PATTERN_AT + rnd(RAND_PATTERN_END - RAND_PATTERN_AT) + d
             m = pattern(bank, ad)
             if k == 6:
                 out += bytes([0x4D, ad & 0xFF, ad >> 8]); a ^= m
             else:
                 out += bytes([0x6D, ad & 0xFF, ad >> 8]); adc(m)
         elif k == 8:								# EOR abs,X
-            ad = RAND_PATTERN_AT + rnd(RAND_PATTERN_END - RAND_PATTERN_AT - 256)
+            ad = RAND_PATTERN_AT + rnd(RAND_PATTERN_END - RAND_PATTERN_AT - 256) + d
             out += bytes([0x5D, ad & 0xFF, ad >> 8]); a ^= pattern(bank, ad + x)
         elif k == 9:								# ADC (zp),Y
-            out += bytes([0x71, 0xF0]); adc(pattern(bank, RAND_PATTERN_AT + y))
+            out += bytes([0x71, 0xF0]); adc(pattern(bank, RAND_PATTERN_AT + d + y))
         elif k == 10:								# BCC or BCS over an EOR #
             m = rnd(256)
             op = 0x90 if rnd(2) else 0xB0
@@ -147,7 +193,7 @@ def routine(bank):
                 a ^= m
         elif k == 11:								# JMP over a few bytes
             n = 1 + rnd(4)
-            to = RAND_ROUTINE_AT + len(out) + 3 + n
+            to = RAND_ROUTINE_AT + d + len(out) + 3 + n
             out += bytes([0x4C, to & 0xFF, to >> 8]) + bytes([0x02] * n)	# (a jam, if the 6502 ever lands there)
         else:
             m = rnd(256); out += bytes([0x38, 0x69, m]); c = 1; adc(m)		# SEC / ADC #
@@ -158,12 +204,19 @@ def routine(bank):
 
 def rand_image(car_type, prog):
     name, bank_size, banks, by_addr = TYPES[car_type]
-    base = 0xC000 - bank_size
+    f = family(car_type)
+    xegs, total = bool(f.get('xegs')), f.get('total', banks)
+    base = 0x8000 if xegs else 0xC000 - bank_size		# a bank's first address
+    code = 0x8000 if xegs else 0xA000				# ... and its code's
+    d = code - 0xA000
+    cctl = f.get('cctl', 0)
     area = bytearray(b'\xFF' * 0x800)
     area[0:3] = bytes([0xA9, 0x00, 0x60])					# A000 LDA #bank / RTS
-    area[4:11] = bytes([0x9D if by_addr else 0x8D, 0x00, 0xD5,			# A004 the switch
-                        0xAD, 0x01, 0xA0, 0x60])				# ... LDA $A001 / RTS, from the new bank
-    area[0x0C] = 0x60								# A00C the cartridge's init
+    sw = bytes([0x9D, cctl, 0xD5]) if by_addr else bytes([0x09, 0x20, 0x8D, 0x00, 0xD5]) if f.get('sic') else bytes([0x8D, 0x00, 0xD5])
+    sw += bytes([0xAD, 0x01, code >> 8, 0x60])					# A004 the switch, LDA $A001 / RTS, from the new bank
+    area[4:4 + len(sw)] = sw
+    assert len(sw) <= 9
+    area[0x0C] = 0x60								# A00C the cartridge's init (SIC: the switch's RTS is there)
     pages = (len(prog) + 255) // 256
     start = bytes([0xA9, RAND_PROGRAM_IN_CART & 0xFF, 0x85, 0x80, 0xA9, RAND_PROGRAM_IN_CART >> 8, 0x85, 0x81,
                    0xA9, PROGRAM_AT & 0xFF, 0x85, 0x82, 0xA9, PROGRAM_AT >> 8, 0x85, 0x83,
@@ -173,10 +226,13 @@ def rand_image(car_type, prog):
                    0x4C, PROGRAM_AT & 0xFF, PROGRAM_AT >> 8])
     assert 0x10 + len(start) <= 0x38
     area[0x10:0x10 + len(start)] = start
+    ch = code >> 8
     if by_addr:		# A038 the hop: to bank X, its number, to bank Y, EOR its number
-        hop = bytes([0x9D, 0x00, 0xD5, 0xAD, 0x01, 0xA0, 0x99, 0x00, 0xD5, 0x4D, 0x01, 0xA0, 0x60])
+        hop = bytes([0x9D, cctl, 0xD5, 0xAD, 0x01, ch, 0x99, cctl, 0xD5, 0x4D, 0x01, ch, 0x60])
+    elif f.get('sic'):	# TXA / ORA #$20 / STA $D500 / TYA / ORA #$20 / TAY / LDA $A001 / STY $D500 / EOR $A001 / RTS
+        hop = bytes([0x8A, 0x09, 0x20, 0x8D, 0x00, 0xD5, 0x98, 0x09, 0x20, 0xA8, 0xAD, 0x01, ch, 0x8C, 0x00, 0xD5, 0x4D, 0x01, ch, 0x60])
     else:
-        hop = bytes([0x8E, 0x00, 0xD5, 0xAD, 0x01, 0xA0, 0x8C, 0x00, 0xD5, 0x4D, 0x01, 0xA0, 0x60])
+        hop = bytes([0x8E, 0x00, 0xD5, 0xAD, 0x01, ch, 0x8C, 0x00, 0xD5, 0x4D, 0x01, ch, 0x60])
     area[0x38:0x38 + len(hop)] = hop
     off = RAND_PROGRAM_IN_CART - 0xA000
     assert 0x38 + len(hop) <= off and off + len(prog) <= 0x800
@@ -185,16 +241,20 @@ def rand_image(car_type, prog):
     top[0xFA:0x100] = bytes([0x10, 0xA0, 0x00, 0x04, 0x0C, 0xA0])
     body = bytearray()
     lo = bytes(range(256))
-    for bank in range(banks):
+    for phys in range(total):
+        # the test's number of this bank of the image (one it can't reach: a number of its own)
+        bank = (total - 1 - phys if phys >= total - banks else banks + phys) if f.get('inv') else phys
         b = bytearray(bank_size)
-        for page in range(base >> 8, 0xC0):
+        for page in range(base >> 8, (base + bank_size) >> 8):
             o = (page << 8) - base
             b[o:o + 256] = bytes(((v ^ bank) + page) & 0xFF for v in lo)
-        o = 0xA000 - base
+        o = code - base
         b[o:o + 0x800] = area
         b[o + 1] = bank
-        b[RAND_ROUTINE_AT - base:RAND_ROUTINE_END - base] = routine(bank)
-        b[0xBF00 - base:0xC000 - base] = top
+        b[RAND_ROUTINE_AT + d - base:RAND_ROUTINE_END + d - base] = routine(bank, d)
+        # the vectors: at $BFFA. XEGS: only the image's last 8K is ever there (in the others the same place is
+        # $9FFA, and the 0 the OS reads at $9FFC would make an 800 take the cartridge for a right-slot one)
+        b[code + 0x1F00 - base:code + 0x2000 - base] = top if not xegs or phys == total - 1 else bytes([0xFF] * 0x100)
         body += b
     return body
 
@@ -264,11 +324,12 @@ def car(car_type, body):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default=os.path.join(HERE, '..', 'build', 'bigtest'))
-    ap.add_argument('--types', default=','.join(str(t) for t in TYPES))
+    ap.add_argument('--types', help='default: the seven types over 128K; with --rand all')
     ap.add_argument('--spoil', help='TYPE:BANK:ADDR (hex bank and address): one bit of that byte flipped')
     ap.add_argument('--rand', action='store_true', help='the random-access test (BIGRAND<type>.CAR)')
     ap.add_argument('--start-pass', default='0', help='--rand: the first pass (hex), to repeat a seed')
     a = ap.parse_args()
+    a.types = a.types or ','.join(str(t) for t in (TYPES if a.rand else BIG))
     os.makedirs(a.out, exist_ok=True)
     spoil = None
     if a.spoil:
@@ -277,6 +338,8 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for t in (int(x) for x in a.types.split(',')):
             name, bank_size, banks, by_addr = TYPES[t]
+            if t in FAMILIES and not a.rand:
+                sys.exit('type %d: only with --rand' % t)
             if a.rand:
                 body = rand_image(t, assemble(t, tmp, 'bigrand.asm', 0xA800 - RAND_PROGRAM_IN_CART,
                                               ['-d:STARTPASS=%d' % int(a.start_pass, 16)]))
@@ -286,12 +349,12 @@ def main():
                 stem = 'BIGTEST%d' % t
             fn = stem + '.CAR'
             if spoil and spoil[0] == t:
-                base = 0xC000 - bank_size
+                base = 0x8000 if family(t).get('xegs') else 0xC000 - bank_size
                 body[spoil[1] * bank_size + spoil[2] - base] ^= 0x10
                 fn = stem + '-SPOILT.CAR'
             path = os.path.join(a.out, fn)
             open(path, 'wb').write(car(t, body))
-            print('%s: CAR type %d, %s, %d banks of %dK' % (path, t, name, banks, bank_size // 1024))
+            print('%s: CAR type %d, %s, %d banks of %dK, %d bytes' % (path, t, name, banks, bank_size // 1024, len(body) + 16))
 
 
 if __name__ == '__main__':

@@ -38,9 +38,14 @@
 	opt h-
 	org $2000
 
-SWITCH	= $a004
-HOP	= $a038
-ROUTINE	= $a800
+; XEGS (mkbigtest.py): the banks are 8K at $8000-$9FFF (the image's last 8K
+; stays at $A000-$BFFF: this program's copy and the start code come from
+; there): everything of a bank is $2000 lower
+BASE	= $a000-XEGS*$2000
+SWITCH	= BASE+4
+HOP	= BASE+$38
+ROUTINE	= BASE+$800
+PATTERN	= BASE+$1800
 
 ptr	= $80		; the byte being read (ptr is always a page's start)
 bank	= $82
@@ -71,7 +76,7 @@ clr	sta $80,x
 	dex
 	bpl clr
 	sta zptr
-	lda #$b8
+	lda #>PATTERN
 	sta zptr+1
 	lda #<dlist
 	sta $d402
@@ -148,7 +153,7 @@ high
 	bne *+4
 	lda #3
 	clc
-	adc #$b8
+	adc #>PATTERN
 setpg	sta ptr+1
 	tya
 	eor bank
@@ -293,7 +298,7 @@ dlist	dta $70,$70,$70
 	dta $42,a(scr)
 	dta $02,$02,$02
 	dta $70
-	dta $42,a($b800)	; eight lines from the cartridge's current bank
+	dta $42,a(PATTERN)	; eight lines from the cartridge's current bank
 	dta $02,$02,$02,$02,$02,$02,$02
 	dta $41,a(dlist)
 
