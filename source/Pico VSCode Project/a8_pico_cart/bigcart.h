@@ -1,14 +1,12 @@
 /**
- * Cartridges served from flash a byte at a time.
- * docs/superpowers/specs/2026-11-29-bigcart1-design.md; docs/400-800-PORT.md,
- * "Carts over 128K".
+ * Cartridges served from flash a byte at a time, on both machines.
+ * docs/400-800-PORT.md, "Carts over 128K" ("One engine for every cartridge").
  *
  * This header is the part that needs no Pico (tests/test_bigcart.c): every
  * cartridge type's description (what it shows, what switches it), from which
- * the 400/800's one engine is fed: the views and the switch table
- * (bc8_build); and for the XL/XE's engines (the types over 128K) the bank
- * arithmetic, the table with one entry per 512-byte file sector and which
- * sectors are kept in RAM; the preflight's sums. bigcart.c has the Pico side.
+ * the one engine (bc800.S) is fed: the views and the switch table
+ * (bc8_build), the power-on view in the buffer (bc8_preload); the
+ * preflight's sums. bigcart.c has the Pico side.
  *
  * The method follows ziggystar12's flash-served carts in ascrnet's
  * A8PicoCart fork (GPL-3.0), from its description only: no code of it is
@@ -29,33 +27,14 @@
 // file sectors of the largest image with its CAR header: 4097
 #define BIGCART_MAX_SECTORS		((BIGCART_MAX_IMAGE + BIGCART_CAR_HEADER + BIGCART_SECTOR - 1) / BIGCART_SECTOR)
 
-// cart_ram while a big cart is loaded: the table, then the hot sectors.
-// Images up to 1 MB: a table of 2049 entries, 239 hot sectors (as it was
-// when 1 MB was the largest: the Atarimax's and the MegaCart 256K's layout
-// is unchanged). Over 1 MB: 4097 entries, 223 hot sectors
-#define BIGCART_RAM				(128u * 1024u)
-#define BIGCART_TAB_BYTES		(((1024u * 1024u + BIGCART_CAR_HEADER + BIGCART_SECTOR - 1) / BIGCART_SECTOR) * 4u)
-#define BIGCART_HOT_AT			((BIGCART_TAB_BYTES + BIGCART_SECTOR - 1) & ~(BIGCART_SECTOR - 1))
-#define BIGCART_HOT_SECTORS		((BIGCART_RAM - BIGCART_HOT_AT) / BIGCART_SECTOR)	// 239
-#define BIGCART_HOT_AT_2M		((BIGCART_MAX_SECTORS * 4u + BIGCART_SECTOR - 1) & ~(BIGCART_SECTOR - 1))
-#define BIGCART_HOT_SECTORS_2M	((BIGCART_RAM - BIGCART_HOT_AT_2M) / BIGCART_SECTOR)	// 223
-
 // The menu's messages (30 characters at most: display_error_msg_from_cart)
 #define BIGCART_MSG_SLOT		"Big carts: right slot empty"
 #define BIGCART_MSG_CHECK		"Big cart: flash check failed"
 #define BIGCART_MSG_LAYOUT		"Big cart: file not in flash"
 #define BIGCART_MSG_NO_ENGINE	"Big cart OK: no engine yet"
 
-enum {				// the XL/XE's engine for a type (bigcart.c)
-	BIGCART_S5,		// 8K banks at $A000-$BFFF, switched by an access to $D5xx (Atarimax)
-	BIGCART_S4S5,	// 16K banks at $8000-$BFFF, switched by a byte written to $D5xx (MegaCart 256K: its own engine)
-	BIGCART_16K_DATA,	// the same, the bank's bits from the type (MegaCart 512K, 1 MB, 2 MB)
-	BIGCART_16K_ADDR,	// 16K banks at $8000-$BFFF, switched by an access to $D5xx (MegaMax 2 MB)
-	BIGCART_NONE,	// none: on an XL/XE the type is loaded whole and runs on upstream's loop (if it has one)
-};
-
 // ---- a type's description: what it shows at $8000-$BFFF and what switches it. One engine reads it
-// (the 400/800's, bc800.S, through the views bc8_build makes of it); nothing in it is a machine's ----
+// (bc800.S, through the views bc8_build makes of it); nothing in it is a machine's ----
 enum {				// the layout: what a bank is at $8000-$9FFF ("lo") and $A000-$BFFF ("hi")
 	BC_L8,			// hi: an 8K bank
 	BC_L16,			// lo and hi: a 16K bank
@@ -81,7 +60,6 @@ enum {				// the trigger: what switches
 
 typedef struct {
 	uint8_t car_type;		// the CAR header's type
-	uint8_t family;			// the XL/XE's engine
 	uint8_t start_bank;		// the bank at power-on
 	uint8_t bank_mask;		// banks - 1: the bank number's bits
 	uint32_t bank_size;
@@ -117,56 +95,56 @@ static const uint8_t bc_map_mcalc[8] = { 0, 1, 2, 3, BC_OFF, 0, 0, 0 };							//
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"	// (what a type doesn't name is 0)
 static const bigcart_type_t bigcart_types[] = {
-//	 CAR  XL/XE's engine    start mask  bank, size, layout  trigger    amask aval inv   off_lo off_hi
-	{  1, BIGCART_NONE,     0, 0x00, BC_K8(8),    BC_T_NONE },													// Standard 8K
-	{  2, BIGCART_NONE,     0, 0x00, BC_K16(16),  BC_T_NONE },													// Standard 16K
-	{  3, BIGCART_NONE,     0, 0x03, 4096, 16384, BC_LOSS, BC_T_ADDR, .fixed = 3, .map_mask = 15, .map = bc_map_oss034 },	// OSS 034M
-	{ 45, BIGCART_NONE,     0, 0x03, 4096, 16384, BC_LOSS, BC_T_ADDR, .fixed = 3, .map_mask = 15, .map = bc_map_oss043 },	// OSS 043M
-	{ 15, BIGCART_NONE,     1, 0x03, 4096, 16384, BC_LOSS, BC_T_ADDR, .fixed = 0, .map_mask = 9, .map = bc_map_ossb },		// OSS type B
-	{ 44, BIGCART_NONE,     1, 0x01, 4096, 8192,  BC_LOSS, BC_T_ADDR, .fixed = 0, .map_mask = 9, .map = bc_map_oss8 },		// OSS 8K
-	{  8, BIGCART_NONE,     0, 0x07, BC_K8(64),   BC_T_ADDR, 0xF0, 0x00, 0x00, 0x08, 0x08 },					// Williams 64K
-	{ 22, BIGCART_NONE,     0, 0x03, BC_K8(32),   BC_T_ADDR, 0xF0, 0x00, 0x00, 0x08, 0x08 },					// Williams 32K
-	{  9, BIGCART_NONE,     0, 0x07, BC_K8(64),   BC_T_ADDR, 0xF0, 0x70, 0x07, 0x08, 0x08 },					// Express 64K
-	{ 10, BIGCART_NONE,     0, 0x07, BC_K8(64),   BC_T_ADDR, 0xF0, 0xD0, 0x07, 0x08, 0x08 },					// Diamond 64K
-	{ 11, BIGCART_NONE,     0, 0x07, BC_K8(64),   BC_T_ADDR, 0xF0, 0xE0, 0x07, 0x08, 0x08 },					// SpartaDOS X 64K
-	{ 43, BIGCART_NONE,     0, 0x0F, BC_K8(128),  BC_T_ADDR, 0xE0, 0xE0, .map_mask = 31, .map = bc_map_sdx128 },	// SpartaDOS X 128K
-	{ 12, BIGCART_NONE,     0, 0x03, BC_XEGS(32) },																// XEGS 32K
-	{ 13, BIGCART_NONE,     0, 0x07, BC_XEGS(64) },
-	{ 14, BIGCART_NONE,     0, 0x0F, BC_XEGS(128) },
-	{ 23, BIGCART_NONE,     0, 0x1F, BC_XEGS(256) },
-	{ 24, BIGCART_NONE,     0, 0x3F, BC_XEGS(512) },
-	{ 25, BIGCART_NONE,     0, 0x7F, BC_XEGS(1024) },
-	{ 33, BIGCART_NONE,     0, 0x03, BC_XEGS(32),   0, 0, 0, 0x80, 0x80 },										// Switchable XEGS 32K: D7: off
-	{ 34, BIGCART_NONE,     0, 0x07, BC_XEGS(64),   0, 0, 0, 0x80, 0x80 },
-	{ 35, BIGCART_NONE,     0, 0x0F, BC_XEGS(128),  0, 0, 0, 0x80, 0x80 },
-	{ 36, BIGCART_NONE,     0, 0x1F, BC_XEGS(256),  0, 0, 0, 0x80, 0x80 },
-	{ 37, BIGCART_NONE,     0, 0x3F, BC_XEGS(512),  0, 0, 0, 0x80, 0x80 },
-	{ 38, BIGCART_NONE,     0, 0x7F, BC_XEGS(1024), 0, 0, 0, 0x80, 0x80 },
-	{ 17, BIGCART_NONE,     0, 0x0F, BC_K8(128),  BC_T_DATA, 0, 0, 0, 0x80, 0x80 },								// Atrax 128K
-	{ 18, BIGCART_NONE,     0, 0x0F, 4096, 40960, BC_LBB, BC_T_S4 },											// Bounty Bob 40K
-	{ 26, BIGCART_NONE,     0, 0x00, BC_K16(16),  BC_T_DATA, 0, 0, 0, 0x80, 0x80 },								// MegaCart 16K
-	{ 27, BIGCART_NONE,     0, 0x01, BC_K16(32),  BC_T_DATA, 0, 0, 0, 0x80, 0x80 },
-	{ 28, BIGCART_NONE,     0, 0x03, BC_K16(64),  BC_T_DATA, 0, 0, 0, 0x80, 0x80 },
-	{ 29, BIGCART_NONE,     0, 0x07, BC_K16(128), BC_T_DATA, 0, 0, 0, 0x80, 0x80 },
-	{ 30, BIGCART_S4S5,     0, 0x0F, BC_K16(256), BC_T_DATA, 0, 0, 0, 0x80, 0x80 },								// MegaCart 256K
-	{ 31, BIGCART_16K_DATA, 0, 0x1F, BC_K16(512), BC_T_DATA, 0, 0, 0, 0x80, 0x80 },
-	{ 32, BIGCART_16K_DATA, 0, 0x3F, BC_K16(1024), BC_T_DATA, 0, 0, 0, 0x80, 0x80 },
-	{ 64, BIGCART_16K_DATA, 0, 0x7F, BC_K16(2048), BC_T_DATA, 0, 0, 0, 0x80, 0x80 },							// MegaCart 2 MB
-	{ 61, BIGCART_16K_ADDR, 0, 0x7F, BC_K16(2048), BC_T_ADDR, 0, 0, 0, 0x80, 0x80 },							// MegaMax 2 MB
-	{ 39, BIGCART_NONE,     0, 0x00, BC_K8(8),    BC_T_ADDR, .map = bc_map_off },								// Phoenix 8K
-	{ 40, BIGCART_NONE,     0, 0x00, BC_K16(16),  BC_T_ADDR, .map = bc_map_off },								// Blizzard 16K
-	{ 46, BIGCART_NONE,     0, 0x00, 4096, 4096,  BC_LM4, BC_T_ADDR, .map = bc_map_off },						// Blizzard 4K
-	{ 41, BIGCART_NONE,     0, 0x0F, BC_K8(128),  BC_T_ADDR, 0xE0, 0x00, 0x00, 0x10, 0x10 },					// Atarimax 128K
-	{ 42, BIGCART_S5,    0x7F, 0x7F, BC_K8(1024), BC_T_ADDR, 0, 0, 0, 0x80, 0x80 },								// Atarimax 1 MB Flash (old)
-	{ 75, BIGCART_S5,       0, 0x7F, BC_K8(1024), BC_T_ADDR, 0, 0, 0, 0x80, 0x80 },								// Atarimax 1 MB Flash (new)
-	{ 50, BIGCART_NONE,     0, 0x07, BC_K8(64),   BC_T_ADDR, 0, 0, 0, 0x10, 0x10 },								// Turbosoft 64K
-	{ 51, BIGCART_NONE,     0, 0x0F, BC_K8(128),  BC_T_ADDR, 0, 0, 0, 0x10, 0x10 },
-	{ 52, BIGCART_NONE,     0, 0x03, BC_K8(32),   BC_T_COUNT, .map_mask = 4, .map = bc_map_mcalc },				// Microcalc 32K
-	{ 54, BIGCART_NONE,     0, 0x07, BC_K16(128), BC_T_DATA, 0xE0, 0x00, 0x20, 0x20, 0x40, .start_off = 1 },	// SIC 128K: D5: lo on, D6: hi off
-	{ 55, BIGCART_NONE,     0, 0x0F, BC_K16(256), BC_T_DATA, 0xE0, 0x00, 0x20, 0x20, 0x40, .start_off = 1 },
-	{ 56, BIGCART_NONE,     0, 0x1F, BC_K16(512), BC_T_DATA, 0xE0, 0x00, 0x20, 0x20, 0x40, .start_off = 1 },
-	{ 57, BIGCART_NONE,     0, 0x00, 2048, 2048,  BC_L2, BC_T_NONE },											// 2K
-	{ 58, BIGCART_NONE,     0, 0x00, 4096, 4096,  BC_L4, BC_T_NONE },											// 4K
+//	 CAR  start mask  bank, size, layout  trigger    amask aval inv   off_lo off_hi
+	{  1, 0, 0x00, BC_K8(8),    BC_T_NONE },													// Standard 8K
+	{  2, 0, 0x00, BC_K16(16),  BC_T_NONE },													// Standard 16K
+	{  3, 0, 0x03, 4096, 16384, BC_LOSS, BC_T_ADDR, .fixed = 3, .map_mask = 15, .map = bc_map_oss034 },	// OSS 034M
+	{ 45, 0, 0x03, 4096, 16384, BC_LOSS, BC_T_ADDR, .fixed = 3, .map_mask = 15, .map = bc_map_oss043 },	// OSS 043M
+	{ 15, 1, 0x03, 4096, 16384, BC_LOSS, BC_T_ADDR, .fixed = 0, .map_mask = 9, .map = bc_map_ossb },		// OSS type B
+	{ 44, 1, 0x01, 4096, 8192,  BC_LOSS, BC_T_ADDR, .fixed = 0, .map_mask = 9, .map = bc_map_oss8 },		// OSS 8K
+	{  8, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0xF0, 0x00, 0x00, 0x08, 0x08 },					// Williams 64K
+	{ 22, 0, 0x03, BC_K8(32),   BC_T_ADDR, 0xF0, 0x00, 0x00, 0x08, 0x08 },					// Williams 32K
+	{  9, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0xF0, 0x70, 0x07, 0x08, 0x08 },					// Express 64K
+	{ 10, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0xF0, 0xD0, 0x07, 0x08, 0x08 },					// Diamond 64K
+	{ 11, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0xF0, 0xE0, 0x07, 0x08, 0x08 },					// SpartaDOS X 64K
+	{ 43, 0, 0x0F, BC_K8(128),  BC_T_ADDR, 0xE0, 0xE0, .map_mask = 31, .map = bc_map_sdx128 },	// SpartaDOS X 128K
+	{ 12, 0, 0x03, BC_XEGS(32) },																// XEGS 32K
+	{ 13, 0, 0x07, BC_XEGS(64) },
+	{ 14, 0, 0x0F, BC_XEGS(128) },
+	{ 23, 0, 0x1F, BC_XEGS(256) },
+	{ 24, 0, 0x3F, BC_XEGS(512) },
+	{ 25, 0, 0x7F, BC_XEGS(1024) },
+	{ 33, 0, 0x03, BC_XEGS(32),   0, 0, 0, 0x80, 0x80 },										// Switchable XEGS 32K: D7: off
+	{ 34, 0, 0x07, BC_XEGS(64),   0, 0, 0, 0x80, 0x80 },
+	{ 35, 0, 0x0F, BC_XEGS(128),  0, 0, 0, 0x80, 0x80 },
+	{ 36, 0, 0x1F, BC_XEGS(256),  0, 0, 0, 0x80, 0x80 },
+	{ 37, 0, 0x3F, BC_XEGS(512),  0, 0, 0, 0x80, 0x80 },
+	{ 38, 0, 0x7F, BC_XEGS(1024), 0, 0, 0, 0x80, 0x80 },
+	{ 17, 0, 0x0F, BC_K8(128),  BC_T_DATA, 0, 0, 0, 0x80, 0x80 },								// Atrax 128K
+	{ 18, 0, 0x0F, 4096, 40960, BC_LBB, BC_T_S4 },											// Bounty Bob 40K
+	{ 26, 0, 0x00, BC_K16(16),  BC_T_DATA, 0, 0, 0, 0x80, 0x80 },								// MegaCart 16K
+	{ 27, 0, 0x01, BC_K16(32),  BC_T_DATA, 0, 0, 0, 0x80, 0x80 },
+	{ 28, 0, 0x03, BC_K16(64),  BC_T_DATA, 0, 0, 0, 0x80, 0x80 },
+	{ 29, 0, 0x07, BC_K16(128), BC_T_DATA, 0, 0, 0, 0x80, 0x80 },
+	{ 30, 0, 0x0F, BC_K16(256), BC_T_DATA, 0, 0, 0, 0x80, 0x80 },								// MegaCart 256K
+	{ 31, 0, 0x1F, BC_K16(512), BC_T_DATA, 0, 0, 0, 0x80, 0x80 },
+	{ 32, 0, 0x3F, BC_K16(1024), BC_T_DATA, 0, 0, 0, 0x80, 0x80 },
+	{ 64, 0, 0x7F, BC_K16(2048), BC_T_DATA, 0, 0, 0, 0x80, 0x80 },							// MegaCart 2 MB
+	{ 61, 0, 0x7F, BC_K16(2048), BC_T_ADDR, 0, 0, 0, 0x80, 0x80 },							// MegaMax 2 MB
+	{ 39, 0, 0x00, BC_K8(8),    BC_T_ADDR, .map = bc_map_off },								// Phoenix 8K
+	{ 40, 0, 0x00, BC_K16(16),  BC_T_ADDR, .map = bc_map_off },								// Blizzard 16K
+	{ 46, 0, 0x00, 4096, 4096,  BC_LM4, BC_T_ADDR, .map = bc_map_off },						// Blizzard 4K
+	{ 41, 0, 0x0F, BC_K8(128),  BC_T_ADDR, 0xE0, 0x00, 0x00, 0x10, 0x10 },					// Atarimax 128K
+	{ 42, 0x7F, 0x7F, BC_K8(1024), BC_T_ADDR, 0, 0, 0, 0x80, 0x80 },								// Atarimax 1 MB Flash (old)
+	{ 75, 0, 0x7F, BC_K8(1024), BC_T_ADDR, 0, 0, 0, 0x80, 0x80 },								// Atarimax 1 MB Flash (new)
+	{ 50, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0, 0, 0, 0x10, 0x10 },								// Turbosoft 64K
+	{ 51, 0, 0x0F, BC_K8(128),  BC_T_ADDR, 0, 0, 0, 0x10, 0x10 },
+	{ 52, 0, 0x03, BC_K8(32),   BC_T_COUNT, .map_mask = 4, .map = bc_map_mcalc },				// Microcalc 32K
+	{ 54, 0, 0x07, BC_K16(128), BC_T_DATA, 0xE0, 0x00, 0x20, 0x20, 0x40, .start_off = 1 },	// SIC 128K: D5: lo on, D6: hi off
+	{ 55, 0, 0x0F, BC_K16(256), BC_T_DATA, 0xE0, 0x00, 0x20, 0x20, 0x40, .start_off = 1 },
+	{ 56, 0, 0x1F, BC_K16(512), BC_T_DATA, 0xE0, 0x00, 0x20, 0x20, 0x40, .start_off = 1 },
+	{ 57, 0, 0x00, 2048, 2048,  BC_L2, BC_T_NONE },											// 2K
+	{ 58, 0, 0x00, 4096, 4096,  BC_L4, BC_T_NONE },											// 4K
 };
 #pragma GCC diagnostic pop
 #define BIGCART_TYPES	(sizeof(bigcart_types) / sizeof(bigcart_types[0]))
@@ -244,96 +222,9 @@ static inline int32_t bc_src(const bigcart_type_t *t, uint32_t view, uint32_t ha
 	}
 }
 
-// The file offset of a bank's first byte: what the engine adds A0-A12 to
-// (and, for the MegaCart's second 8K at $A000, 8192 more)
-static inline uint32_t bigcart_base(const bigcart_type_t *t, uint32_t header, uint32_t bank)
-{
-	return (bank & t->bank_mask) * t->bank_size + header;
-}
-
-// What an access to $D5xx does. Atarimax and MegaMax: any access, by its
-// address (A7 set: the cart goes off). MegaCart: a write only, by its data
-// (D7 set: off). False: nothing changes. *on = the cart is mapped, *bank = its bank
-// (kept as it was while off: the bank bits of the byte that switched it off
-// don't matter, the next byte that switches it on has its own).
-static inline bool bigcart_cctl(const bigcart_type_t *t, uint32_t addr, bool write, uint32_t data, bool *on, uint32_t *bank)
-{
-	uint32_t v;
-	if (t->family == BIGCART_S5 || t->family == BIGCART_16K_ADDR)
-		v = addr & 0xFF;
-	else if (write)
-		v = data & 0xFF;
-	else
-		return false;
-	if (v & 0x80)
-		*on = false;
-	else {
-		*on = true;
-		*bank = v & t->bank_mask;
-	}
-	return true;
-}
-
-// Where the hot sectors start in cart_ram for this type, and how many fit
-static inline uint32_t bigcart_hot_at(const bigcart_type_t *t)
-{
-	return t->size > 1024u * 1024u ? BIGCART_HOT_AT_2M : BIGCART_HOT_AT;
-}
-
-static inline uint32_t bigcart_hot_room(const bigcart_type_t *t)
-{
-	return t->size > 1024u * 1024u ? BIGCART_HOT_SECTORS_2M : BIGCART_HOT_SECTORS;
-}
-
 static inline uint32_t bigcart_sectors(const bigcart_type_t *t, uint32_t header)
 {
 	return (t->size + header + BIGCART_SECTOR - 1) / BIGCART_SECTOR;
-}
-
-// The table: for file sector s, where its 512 bytes can be read (a pointer
-// into the uncached XIP window, or into the hot sectors in RAM) less
-// s * 512, so that the byte at file offset q is at tab[q >> 9] + q
-static inline uint32_t bigcart_tab_entry(uint32_t where, uint32_t s)
-{
-	return where - s * BIGCART_SECTOR;
-}
-
-static inline uint32_t bigcart_addr(const uint32_t *tab, uint32_t q)
-{
-	return tab[q / BIGCART_SECTOR] + q;
-}
-
-// The hot sectors, in order of choice: the start bank's, then the image's
-// from its first sector up. The k-th one's file sector, or -1 after the
-// last. (A bank's last sector is the next bank's first when there is a
-// header: each sector comes once.)
-static inline int32_t bigcart_hot_sector(const bigcart_type_t *t, uint32_t header, uint32_t k)
-{
-	uint32_t n = bigcart_sectors(t, header);
-	uint32_t a = bigcart_base(t, header, t->start_bank) / BIGCART_SECTOR;
-	uint32_t b = (bigcart_base(t, header, t->start_bank) + t->bank_size - 1) / BIGCART_SECTOR;
-	uint32_t len = b - a + 1, s;
-	if (k < len)
-		return (int32_t)(a + k);
-	k -= len;
-	s = k < a ? k : k + len;
-	return s < n ? (int32_t)s : -1;
-}
-
-// ... and the other way: which of `room` hot slots file sector s has, or -1
-// if it is read from flash
-static inline int32_t bigcart_hot_slot(const bigcart_type_t *t, uint32_t header, uint32_t room, uint32_t s)
-{
-	uint32_t a = bigcart_base(t, header, t->start_bank) / BIGCART_SECTOR;
-	uint32_t b = (bigcart_base(t, header, t->start_bank) + t->bank_size - 1) / BIGCART_SECTOR;
-	uint32_t len = b - a + 1, slot;
-	if (s >= bigcart_sectors(t, header))
-		return -1;
-	if (s >= a && s <= b)
-		slot = s - a;
-	else
-		slot = len + (s < a ? s : s - len);
-	return slot < room ? (int32_t)slot : -1;
 }
 
 // The preflight's sums over the image's bytes in order: any one wrong byte
@@ -351,49 +242,7 @@ static inline void bigcart_sum_add(bigcart_sum_t *sum, const uint8_t *p, uint32_
 	sum->s2 = s2;
 }
 
-// The XL/XE engines' counters (bigcart.c), kept in RAM that start-up leaves
-// alone so the menu can show them after the cart's button. Each stops at its
-// top. (The 400/800 engines count nothing.)
-#define BIGCART_STATS_MAGIC		0x42435331u		// "1SCB"
-typedef struct {
-	uint32_t magic;
-	uint32_t car_type;
-	uint32_t stale;		// bytes read and dropped: the address or a select changed during the read
-	uint32_t retry;		// bytes driven after their read was started again (its first sample wasn't settled): each came up to ~90ns later
-	uint32_t late;		// bytes driven with PHI2 high that found it low 5 cycles later: on the bus ~20ns or less before PHI2 fell
-	uint32_t tight;		// ... at one of the two polls after that: ~55 or ~90ns or less
-	uint32_t switches;	// $D5xx accesses that set the bank or switched the cart off
-	uint32_t missed;	// bytes that came after PHI2 had fallen (high before the load, low after it): the 6502 got something else
-} bigcart_stats_t;
-
-// The counters as the menu's row 6 shows them (40 characters at most):
-// "Big42 m0 s0 l0 t3 r12 b5021": missed, stale, late, tight, retries, $D5xx
-// accesses. Returns the length; nothing if the magic is wrong
-static inline size_t bigcart_stats_text(const bigcart_stats_t *st, char *out, size_t size)
-{
-	static const char tag[] = "msltrb";
-	uint32_t v[6];
-	size_t n = 0;
-	if (st->magic != BIGCART_STATS_MAGIC || size < 41)
-		return 0;
-	v[0] = st->missed; v[1] = st->stale; v[2] = st->late; v[3] = st->tight; v[4] = st->retry; v[5] = st->switches;
-	out[n++] = 'B'; out[n++] = 'i'; out[n++] = 'g';
-	out[n++] = (char)('0' + st->car_type / 10 % 10); out[n++] = (char)('0' + st->car_type % 10);
-	for (int i = 0; i < 6; i++) {
-		char d[10];
-		int k = 0;
-		uint32_t x = v[i] > 99999u ? 99999u : v[i];	// five digits each: 5 + 6 * 7 = 47 at most, so cut below
-		do { d[k++] = (char)('0' + x % 10); x /= 10; } while (x);
-		if (n + 2 + (size_t)k > 40)
-			break;
-		out[n++] = ' '; out[n++] = tag[i];
-		while (k) out[n++] = d[--k];
-	}
-	out[n] = 0;
-	return n;
-}
-
-// ---- the 400/800 (bc800.S): every cartridge, every byte from flash, through views in cart order ----
+// ---- the engine (bc800.S): every cartridge, every byte from flash, through views in cart order ----
 // A view: what one state shows: a row for $A000-$BFFF, or two (BC8 "two": the type shows $8000-$9FFF, or bank 3's
 // RAM is there): $8000-$9FFF's, then $A000-$BFFF's. A row: 32 words. Word i, 0-16: where the 512 bytes that have
 // the 8K's offsets i * 512 - hdr on are, less that offset: the byte at offset o is row[(o + hdr) >> 9] + o. (hdr:
@@ -408,13 +257,13 @@ static inline size_t bigcart_stats_text(const bigcart_stats_t *st, char *out, si
 #define BC8_ROW_FLAGS	18u
 #define BC8_VIEWS_MAX	129u	// 128 banks and "off"
 
-// A big cart on a 400/800 is checked and runs at the cart's one clock
+// A cartridge is checked and runs at the cart's one clock
 // (atari_cart.h: 250 MHz at 1.10 V) with the Boya flash at clk_sys / 2 =
 // 125 MHz (BIGCART_FLASH_DIV); the menu's is clk_sys / 4
 #define BC8_MSG_RUN		"   Cartridge: 250 MHz, flash 125 MHz    "	// the menu's line before the start (40 characters)
 #define BC8_BUF_BYTES	16384u	// the buffer for the bank in sight
 #define BC8_LIVE_WORDS	64u		// core 1's own view
-// cart_ram while a cartridge is ready or runs on a 400/800: the buffer, core 1's view, the switch table (what a
+// cart_ram while a cartridge is ready or runs: the buffer, core 1's view, the switch table (what a
 // $D5xx access's v makes the shared pointer: a view, or 0: nothing), the views, the flash setup's work area, the
 // $FF block, the pieces; and until the start, where the file's sectors are
 #define BC8_LUT_AT		(BC8_BUF_BYTES + BC8_LIVE_WORDS * 4u)
@@ -427,8 +276,16 @@ static inline size_t bigcart_stats_text(const bigcart_stats_t *st, char *out, si
 #define BC8_SEC_AT		(BC8_PIECE_AT + BC8_PIECES * 512u)
 #define BC8_END			(BC8_SEC_AT + BIGCART_MAX_SECTORS * 4u)
 // The menu's line: the firmware writes it to the $D5xx window here when a
-// cartridge is ready on a 400/800 (0: none); the menu shows it before the start
+// cartridge is ready (0: none); the menu shows it before the start
 #define BC8_LINE_AT		0xA0
+// The bus timing is the engine's parameter (bigcart.c, bigcart_park): on a 400/800 the scan's sample point and
+// the measured cycle. On an XL/XE, where pin S is PHI2 and nothing is scanned: the sample point this many core
+// cycles (4 ns) after core 1 has PHI2's fall, the same place in the cycle as the user's 800's 53: the address
+// and the MMU's S4/S5 are in (6502 address 140 ns after the fall at the latest, the sample 220 ns or later),
+// PHI2 is still low (it rises 279 ns after its fall), and what core 1 does from there fits the cycle as on the
+// 800 (Bounty Bob's copy: 72 cycles). The cycle there, if none was measured: 140 (NTSC 139.7, PAL 141.0)
+#define BC8_XL_SAMPLE	53u
+#define BC8_XL_PERIOD	140u
 
 // The memory the views are made in and of: 32-bit addresses (the tests have their own)
 #ifndef BC8_PEEK
@@ -440,7 +297,7 @@ typedef struct {
 	const bigcart_type_t *t;
 	uint32_t hdr;			// the file's header: 16 or 0
 	bool b3;				// bank 3's RAM where the cartridge shows nothing
-	bool patch;				// $9FFC (docs/DEVELOPMENT.md, "Compatibility patches")
+	bool patch;				// $9FFC (docs/DEVELOPMENT.md, "Compatibility patches"): a 400/800 only
 	uint32_t ram;			// bank 3's 16K
 	const uint32_t *sec;	// where each sector of the file is
 	uint32_t *tab, tab_at;	// the views, and their address
@@ -555,7 +412,7 @@ static inline uint32_t bc8_addr(const uint32_t *view, uint32_t two, uint32_t hdr
 // ---- the Pico side (bigcart.c) ----
 #define BIGCART_FLASH_DIV	2	// the flash clock divider while a big cart runs: clk_sys 250 MHz / 2 = 125 MHz
 #define BIGCART_PREFLIGHT_PASSES	4	// times the whole image is read at that setup before a launch (~0.25 s each for 1 MB; the command's watchdog is 4 s)
-#define BIGCART_RAS_END		8	// 400/800: a $D5xx access is looked for until this many cycles before the bus cycle's end
+#define BIGCART_RAS_END		8	// a $D5xx access is looked for until this many cycles before the bus cycle's end
 #define BIGCART_RX_DELAY	2	// ... and the SSI's RX sample delay then (boot2's is 1; phase 0 at 125 MHz on this board: 1 and 2 clean, D0-D7 switching too; 2 by fm_pick_delay's rule)
 
 // The flash at another clock divider and RX sample delay, and back (RAM code,
@@ -574,15 +431,13 @@ void bc_ssi(uint32_t div, uint32_t dly);	// the SSI's divider and delay; nothing
 void bc_leave(bc_env_t *e);				// the normal setup again; the flash set up again if it no longer reads (e->resync)
 
 #ifdef FF_DEFINED	// (ff.h)
-// The open file fil of type t made ready in cart_ram (hdr: its header's bytes; a 400/800: b3: with bank 3's
+// The open file fil of type t made ready in cart_ram (hdr: its header's bytes; b3: a 400/800, with bank 3's
 // RAM, ram). False: errorBuf says why
 bool bigcart_load(FIL *fil, const bigcart_type_t *t, uint32_t hdr, bool b3, uint8_t *ram);
 #endif
-bool bigcart_engine(const bigcart_type_t *t);	// this build can run that type
 void bigcart_run(void);							// starts the cart bigcart_load made ready; never returns
-void bigcart_park(void);						// a 400/800: core 1 started and waiting, so that ACTIVATE starts nothing (bigcart.c)
+void bigcart_park(void);						// core 1 started and waiting, so that ACTIVATE starts nothing (bigcart.c)
 void bigcart_unpark(void);						// ... and stopped again
 void bigcart_forget(void);						// cart_ram is used for something else: nothing is ready
-extern bigcart_stats_t bigcart_stats;
 
 #endif

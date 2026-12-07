@@ -1,6 +1,6 @@
 #!/bin/bash
-# RAM-only check for the big carts' code that runs with the flash off its
-# normal setup (bigcart.c's bc_* functions: the preflight and the engines run
+# RAM-only check for the cartridges' code that runs with the flash off its
+# normal setup (bigcart.c's bc_* functions: the preflight and the engine run
 # with the flash at clk_sys/2): they must be in RAM and must not call or read
 # flash, or the Pico hangs or runs garbage with the SSI off its normal setup
 # (as USB 'F' did once: docs/TEST-LOG.md, `370fd65`). In the build's
@@ -14,9 +14,12 @@
 # fail the same check, or the check proves nothing.
 # (Until the merge of bank3 and bigcart1 this checked the flash read
 # measurement's fm_* functions too, USB 'M': removed then, for RAM.)
-# The 400/800 engines (bc800.S) run with nothing beside them from the menu's
-# start of a cart to the cart's button: the read loop on core 0 (bc_read8,
-# bc_read16) and the bank side on core 1 (bc8_bank). They are held to more:
+# The engine (bc800.S; both machines' from v0.2.19) runs with nothing beside
+# it from the menu's start of a cart to the cart's button: the read loop on
+# core 0 (bc_read8, bc_read16) and the bank side on core 1 (bc8_bank for a
+# 400/800, bc8_bankx for an XL/XE: in flash, where bigcart_park copies the
+# machine's one from to core 1's RAM bank: position-independent, so the
+# rules below are checked on them where they are). They are held to more:
 # no call or return of any kind, no stack (sp is a pointer, set once), no
 # change of the interrupt state but core 1's one cpsid; every branch stays
 # inside the function. The read loop: every load is GPIO_IN (r4 + 4), the
@@ -32,16 +35,15 @@
 # registers, RD4's and RD5's pad control, the buffer, its own view, its own
 # parameters (sp + 40 to 60, the count, Bounty Bob's banks, the view to
 # take up after the fall: 76, 84, 88). No literal is
-# a flash address, the SSI or any other peripheral. Their control: the
-# XL/XE engine bc_run_16k, which counts through a literal's pointer, must
-# fail both.
+# a flash address, the SSI or any other peripheral. Their control: bc_leave,
+# which calls and keeps a stack, must fail both.
 # Run ./build.sh first.
 # Usage (Linux/WSL):  tests/ram_only.sh [this-build.elf]
 set -eo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -d "$HOME/opt/arm-gnu/bin" ] && export PATH="$HOME/opt/arm-gnu/bin:$PATH"
 ELF="${1:-$HERE/../build/a8_pico_cart.elf}"
-NEED="bc_ssi bc_leave bc_preflight bc_enter bc_run_s5 bc_run_s4s5 bc_run_16k bc8_preflight bc8_enter bc_read8 bc_read16 bc8_bank"
+NEED="bc_ssi bc_leave bc8_preflight bc8_enter bc_read8 bc_read16"
 CONTROL="bigcart_load"
 
 DIS="$(mktemp)"
@@ -80,7 +82,7 @@ caddr="$(grep -oE "^[0-9a-f]+ <$CONTROL>:" "$DIS" | cut -d' ' -f1)"
 if [ -z "$caddr" ] || [ -z "$(check "$caddr" "$CONTROL")" ]; then
 	echo "FAIL the control: $CONTROL (flash code) passes the check, or isn't in the build"; fails=$((fails+1))
 fi
-# the 400/800 engines
+# the engine
 alone="$(python3 - "$DIS" <<'PY'
 import re, sys
 body, cur = {}, None
@@ -128,15 +130,15 @@ def check(f, kind):
     return bad
 fails = 0
 for f, kind, what in (('bc_read8', 'read', 'GPIO, the shared pointer, the row and the byte'), ('bc_read16', 'read', 'GPIO, the shared pointer, the row and the byte'),
-        ('bc8_bank', 'bank', 'GPIO, its SysTick, its parameters and the shared pointer')):
+        ('bc8_bank', 'bank', 'GPIO, its SysTick, its parameters and the shared pointer'), ('bc8_bankx', 'bank', 'GPIO, its SysTick, its parameters and the shared pointer')):
     bad = check(f, kind)
     if not body.get(f) or bad:
         fails += 1; print('FAIL %s: %s' % (f, '; '.join(dict.fromkeys(bad)) or 'not in the build'))
     else:
         print('ok %s: %d instructions, alone with %s' % (f, sum(1 for i in body[f] if not i.startswith('.')), what))
 for kind in RULES:
-    if not check('bc_run_16k', kind):
-        fails += 1; print("FAIL the engines' control: bc_run_16k passes the 400/800 %s loop's check" % kind)
+    if not body.get('bc_leave') or not check('bc_leave', kind):
+        fails += 1; print("FAIL the engine's control: bc_leave passes the %s loop's check, or isn't in the build" % kind)
 sys.exit(fails)
 PY
 )" || fails=$((fails+1))

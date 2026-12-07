@@ -576,7 +576,7 @@ opened	lda $D501 ; look at return code from cart
 directory_changed
 	jmp read_current_directory
 file_loaded
-	lda $D5A0		; a cart over 128K on a 400/800: the cartridge has a line to show first
+	lda $D5A0		; a cartridge image: the cartridge has a line to show first
 	beq @+
 	jsr launch_line
 @	jmp reboot_to_selected_cart
@@ -1112,8 +1112,8 @@ done	rts
 	rts
 	.endp
 	
-; A line from the cartridge before a start: $D5A0, 40 characters (a cart over
-; 128K on a 400/800: the clocks it runs at), on the help row for a second
+; A line from the cartridge before a start: $D5A0, 40 characters (a cartridge
+; image: the clocks it runs at), on the help row for a second
 .proc	launch_line
 	mva #0 text_out_x
 	mva #HELP_ROW text_out_y
