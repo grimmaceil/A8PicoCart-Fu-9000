@@ -151,8 +151,9 @@ done <<'RUNS'
 150 key=key held
 150 key=shift held
 150 key=fire held
+150 key=fire2 held
 RUNS
-echo "vsim: PASS ($runs runs: the clip checked line by line, three faults mended, six keys)"
+echo "vsim: PASS ($runs runs: the clip checked line by line, three faults mended, seven keys: both ports' fire)"
 log=$(python3 -m unittest discover -s "$HERE/../tools/a8video/tests" -p test_a8v.py 2>&1) || { echo "$log"; exit 1; }
 echo "test_a8v.py (the converter's file format): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
 # no personal paths or addresses in the tracked files (public repository)

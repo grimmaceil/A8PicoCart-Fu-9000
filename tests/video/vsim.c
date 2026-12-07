@@ -5,7 +5,7 @@
 // .A8V until a key stops it and the player goes back to the menu.
 //
 //   vsim FILE.A8V [FRAMES] [fault=missstart|dropclock|dupclock[@FRAME[:LINE]]]
-//        [key=option|start|select|key|shift|fire] [held]
+//        [key=option|start|select|key|shift|fire|fire2] [held]
 //
 // FRAMES (default 2000): the key goes down then, for 10 frames. A fault
 // (missstart: the first VID_START lost; dropclock, dupclock: a VID_CLOCK
@@ -216,7 +216,7 @@ static void core0_step(int budget)
 
 // ---------------- the Atari's side ----------------
 static uint8_t ram[0x10000];
-static int consol = 7, skstat = 0xFF, trig0 = 1;
+static int consol = 7, skstat = 0xFF, trig0 = 1, trig1 = 1;	// (trig1: port 2's fire)
 static uint8_t dmactl;
 static uint16_t dlist;
 static long prior_writes, late_wsync;
@@ -382,6 +382,7 @@ static uint8_t rd8(uint16_t a)
 	if (a == 0xD20F) return (uint8_t)skstat;
 	if (a == 0xD01F) return (uint8_t)consol;
 	if (a == 0xD010) return (uint8_t)trig0;
+	if (a == 0xD011) return (uint8_t)trig1;
 	return ram[a];
 }
 static void wr8(uint16_t a, uint8_t v)
@@ -426,6 +427,7 @@ static int step(void)
 	case 0x85: wr8(rd8(pc++), A); break;
 	case 0x9D: a = abs16(); tick(); wr8(a + X, A); break;
 	case 0x29: A &= rd8(pc++); nz(A); break;
+	case 0x2D: A &= rd8(abs16()); nz(A); break;				// AND abs
 	case 0xC9: v = rd8(pc++); P_C = A >= v; nz(A - v); break;
 	case 0xC5: v = rd8(rd8(pc++)); P_C = A >= v; nz(A - v); break;
 	case 0xF0: branch(P_Z); break;
@@ -441,10 +443,10 @@ static int step(void)
 
 // ---------------- the run ----------------
 static const char *key = "option";
-static bool keys_down(void) { return consol != 7 || (skstat & 0x0C) != 0x0C || trig0 == 0; }
+static bool keys_down(void) { return consol != 7 || (skstat & 0x0C) != 0x0C || trig0 == 0 || trig1 == 0; }
 static void set_keys(bool down)
 {
-	consol = 7; skstat = 0xFF; trig0 = 1;
+	consol = 7; skstat = 0xFF; trig0 = trig1 = 1;
 	if (!down) return;
 	if (!strcmp(key, "option")) consol = 3;
 	else if (!strcmp(key, "select")) consol = 5;
@@ -452,6 +454,7 @@ static void set_keys(bool down)
 	else if (!strcmp(key, "key")) skstat = 0xFB;		// SKSTAT bit 2: a key
 	else if (!strcmp(key, "shift")) skstat = 0xF7;		// bit 3: SHIFT
 	else if (!strcmp(key, "fire")) trig0 = 0;
+	else if (!strcmp(key, "fire2")) trig1 = 0;			// port 2's
 	else { printf("key=%s?\n", key); exit(2); }
 }
 
