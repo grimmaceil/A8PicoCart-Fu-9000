@@ -8,8 +8,8 @@ loaded whole. From v0.2.16 a 400/800 loads no cartridge image at all
 (`bc800.S`, `bigcart.h`): the array is still there because other features
 use it. This note is the plan to replace it with one reserved region,
 defined in one place, that each feature uses in turn (only one runs at a
-time), and what each must change to fit. **Nothing here is built yet
-except the cartridges' part.** One change a build, so a fault points at
+time), and what each must change to fit. **Built so far: the cartridges'
+part on a 400/800 (v0.2.16) and on an XL/XE (v0.2.19: step 2 below).** One change a build, so a fault points at
 one change.
 
 ## What uses `cart_ram` today (v0.2.16)
@@ -27,7 +27,7 @@ one change.
 | The reset sled | after the cart's button (400/800) | the top 8K | 8,192 |
 | The printer's file numbers | a new print file | 0 | under 1K |
 | USB: the flash test, /PRINTER.TXT's text | on USB | 0 | 4K and less |
-| An XL/XE cartridge | the XL/XE | 0 up | the image whole (128K); over 128K: a table and hot sectors, all 128K |
+| An XL/XE cartridge | the XL/XE | 0 up | until v0.2.18: the image whole (128K); over 128K: a table and hot sectors, all 128K. **From v0.2.19: the cartridges' engine, as the first row** (no bank 3 there) |
 
 ## What the cartridges' engine needs
 
@@ -61,8 +61,14 @@ In the order proposed, one a build:
 
 1. **The views' rows of 20 words** (v0.2.17): the engine's worst case to
    56K. No behaviour changes.
-2. **The XL/XE on the same engine** (the user: "xl too, one path for both
-   machines"): pin S is PHI2 there, so core 1's cycle needs the XL's
+2. **The XL/XE on the same engine: DONE in v0.2.19**
+   ([400-800-PORT.md](../../400-800-PORT.md#the-xlxe-on-the-engine-v0219)):
+   as planned here, with the sample point fixed at 53 cycles after the
+   fall (the user's 800's place) and the wait for the rise in a second
+   assembly of the bank side (`bc8_bankx`); upstream's cartridge loops,
+   the hot sectors and the counters are gone; `xl_identity` checks the
+   menu's loop and the XEX feed. The plan as it was: (the user: "xl too,
+   one path for both machines"): pin S is PHI2 there, so core 1's cycle needs the XL's
    framing (the fall is the same edge; PHI2 is still low at the sample
    point, where RASTIME is high again: the polls for the fall must wait
    for the rise first), a sample point of its own (no scan there), and

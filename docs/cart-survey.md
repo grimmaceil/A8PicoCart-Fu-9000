@@ -238,3 +238,69 @@ Nothing of ours differs on that path. What decides it: that file on the
 To test on the 800: TheCart's 1, 8, 9, 10, 11, 17, 41 with K on (and
 off); the 1 MB diagnostics with K on; BIGRAND8 and 12.
 
+## v0.2.19 (2026-12-07): the XL/XE on the same engine. To test on the 800XL.
+
+The user: "xl too, one path for both machines". An XL/XE's cartridges
+now run on the engine the 400/800 has (`bc800.S`: from flash through the
+type's views, the power-on view in the 16K buffer, core 1 waiting from
+OPEN_ITEM on), and upstream's loop for each type, the XL/XE's own
+big-cart engines, their hot sectors and their counters are gone
+([400-800-PORT.md](400-800-PORT.md#the-xlxe-on-the-engine-v0219)). The
+400/800's code is v0.2.18's, instruction for instruction. **Not on
+hardware yet: everything below is to test on the 800XL**, and the 800
+once for "nothing changed".
+
+**What the 800XL shows that is new:**
+- before every cartridge starts, the line `Cartridge: 250 MHz, flash 125
+  MHz` for a second (as the 800 since v0.2.16);
+- after a cartridge and the cart's button, the `?` row says `XL/XE: PHI2
+  timing, no scan`: no `Big42 m0 s0 l0 t0 ...` counters any more (the
+  engine counts nothing; BIGRAND's own screen is the judge);
+- XEGS and switchable XEGS 256K, 512K, 1 MB (types 23-25, 36-38) and SIC!
+  256K and 512K (55, 56) start there (they were "Unsupported CAR type").
+
+**The 800XL, in this order:**
+
+1. **TheCart's type 1** (`/CARTS/TYPES/Standard 8 KB (1).car`): the one
+   that needed RESET on the 800XL since v0.2.16 with nothing found in its
+   path. That path is gone: it now runs on the engine, which, unlike
+   upstream's 8K loop, never drives D0-D7 in a write to $A000-$BFFF. Does
+   it start and display at once?
+2. **`/CARTS/GAMES`**, the four games, and **`/CARTS/TYPES`**, all 20:
+   each worked on the 800XL before, on upstream's loops.
+3. **BIGRAND of the seven types the old XL/XE engine ran clean** (30, 31,
+   32, 42, 61, 64, 75; `m0 s0 l0 t0` then): `BIGRAND30.CAR`, `31`, `32`,
+   `42`, `61`, `64`, `75`. Good: `PASS` counts up, `ERRORS 0000`, `WRONG
+   BANK 0000`, `BAD SUM 0000`, for ten passes. (One of the 1 MB and 2 MB
+   ones on the cart's drive at a time.)
+4. **BIGRAND of the types that ran on upstream's loops**, smallest first:
+   12, 33, 27, 22 (32K), 8, 9, 10, 11, 13, 28, 34, 50 (64K), 14, 17, 29,
+   35, 41, 43, 51, 54 (128K).
+5. **The types that are new on an XL/XE:** `BIGRAND23.CAR`, `36`, `55`
+   (256K), `24`, `37`, `56` (512K), `25`, `38` (1 MB); TheCart's `XEGS 256
+   KB (23).car` to `1 MB (25)`, `Switchable XEGS 256 KB (36).car` to `1 MB
+   (38)`, `SIC! 512 KB (56).car`.
+6. The 1 MB programs: `diag-cart-8mbit-v0.16.car` (type 75), `Time
+   Wizard`, `menu4car`, `Space Harrier` (type 42).
+7. A disk, an XEX and X=Boot once: nothing of theirs changed (the disks'
+   loop on an XL/XE compiled with three stack slots in another order: the
+   same instructions).
+
+**The 800, once:** TheCart's 1 and 8 with K on and off, BIGRAND8, 12 and
+30, the 1 MB diagnostics with K on: as v0.2.18 (which is still to be
+confirmed there).
+
+**In the simulation** (an XL/XE bus: the address valid 100 and 140 ns
+after PHI2 falls, the MMU's selects with it): every type's script at
+both, every read right and on the bus 127 ns or more before PHI2 falls
+(a flash byte at 140 ns; 156 ns at 100 ns; a byte from the buffer 188
+ns), the bus driven in no other cycle; BIGRAND's own program of types 8,
+12, 13, 17, 27, 30, 33, 42, 54, 61, 75 for 300,000 bus cycles each, all
+counts 0.
+
+**A fault found on the way, in the simulation only:** the first build of
+this (never flashed) waited for PHI2's rise after every step of core 1;
+after a bank switch by a written byte (XEGS, MegaCart, Atrax, SIC!) made
+from a program in RAM, core 1's work ran to the cycle's end and it then
+sat out the next cycle: one read not driven, BIGRAND crashed at once
+(types 12, 17, 30). The wait now ends by the time as well.

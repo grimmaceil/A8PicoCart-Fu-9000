@@ -85,7 +85,7 @@ that the commands ran, and each suite has controls that must fail.
 |---|---|---|
 | `tests/run_tests.sh` | Linux/WSL, gcc | host unit tests of the firmware's portable parts: bus timing maths, the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), and more. `SLED_TESTS=1` adds the reset sled's 8000-case test. On branches: `test_bigcart` (`bigcart1`), `test_bank3` (`bank3`), `test_prn_files` and `test_reader` (`printer-reader`), `test_atx`, `atx_replay` and `test_cas` (`formats`), `test_many` and `atr_dev_controls.sh`, the drive list's controls (`menu-disks`) |
 | `tests/check_private.py` | Python | no personal paths (home folders, network shares) or e-mail addresses in the tracked files; run by `run_tests.sh`, which skips it where git can't list the checkout's files (a Windows worktree under WSL): run `python tests/check_private.py .` with the Windows git then |
-| `tests/xl_identity.sh` | Linux/WSL | every XL/XE bus loop compiles to the same instructions as upstream's (builds upstream once) |
+| `tests/xl_identity.sh` | Linux/WSL | the bus loops of upstream's that are still in the build (the menu's, the XEX feed's) compile to the same instructions as upstream's, and upstream's cartridge loops are gone (from v0.2.19 the cartridges run on `bc800.S` on both machines); builds upstream once |
 | `tests/ram_only.sh` | Linux/WSL | code that runs with the flash off calls and reads no flash |
 | `tests/sim/run_all.sh` | Node 18+ | the real UF2 in rp2040js against simulated XL/XE and 400/800 buses, and on USB; controls that must fail |
 | `tests/altirra/run_all.py` | Windows, Altirra 4.40 | the menu and the disk trap's 6502 code with the real OS ROMs and a model of the cart |
@@ -161,8 +161,8 @@ The firmware serves images as they are, with one exception so far:
   one cost: a program that reads that byte itself, in the power-on state,
   sees $FF. Tests: `test_bigcart.c` (every type, with the 0 and without);
   the bus simulation's `famfs` images have the 0 and must read $FF
-  (`bigcart=rom16`, `12`, `18`, ...); an XL/XE reads the image's 0
-  (`cart16 launch16`). Details and the user's results:
+  (`bigcart=rom16`, `12`, `18`, ... on a `ras` bus); an XL/XE reads the
+  image's 0 (the same runs on an `xl` bus). Details and the user's results:
   [cart-survey.md](cart-survey.md).
 
 A new patch goes here too, with the same: what, why, where, its cost.
