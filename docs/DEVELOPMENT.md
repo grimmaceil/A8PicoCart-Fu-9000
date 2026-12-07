@@ -44,6 +44,9 @@ the assembly, and after every merge (never merge `rom.h` by hand):
     MADS=/path/to/mads python tools/mkrom.py          # writes build/rom/A8PicoCart.rom, rom.h, vplayer.h
     MADS=/path/to/mads python tools/mkrom.py --check  # compares only
 
+`rom.h` also gets `A8PicoCart_rom_diag_text`, from the menu's labels: where
+the firmware writes its diagnostic line into the menu's ROM.
+
 **The menu's banner** (`tools/banner/banner-320x40.png`, the user's art) is
 made by `tools/mkbanner.py`: the art in ANTIC mode E with its colours per
 line and within lines, the credits, the DLI's raster kernel and the RAM code

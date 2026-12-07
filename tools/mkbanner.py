@@ -144,9 +144,9 @@ RESTORE = {14: [(HPOSP3, 0xA0)], 15: [(SIZEP3, 0x03)], 16: [(COLPM3, 0x48)]}
 # The colour match: hue and chroma first, to keep the art's saturation (the
 # user, v0.2.11: "more saturated", "Fu 9000" came out brown from the nearest
 # colour in Lab). In CIE LCh: a hue's difference counts 3x, chroma under the
-# art's 2x and over it 0.3x, lightness 1x darker (a dark warm colour reads as
-# brown) and 0.4x lighter. The Altirra palette keeps 91% of the art's
-# chroma this way (82% by the nearest in Lab), hues within 5 degrees
+# art's 2x and over it 1x (greys stay grey), lightness 1x darker (a dark warm
+# colour reads as brown) and 0.4x lighter. The banner keeps 85% of the art's
+# chroma this way, its hues 7.7 degrees off on average (v0.2.7's: 81%, 10.5)
 KL, KC, KH = (1.0, 0.4), (2.0, 1.0), 3.0
 
 
