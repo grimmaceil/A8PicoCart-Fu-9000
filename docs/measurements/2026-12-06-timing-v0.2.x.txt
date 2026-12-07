@@ -190,3 +190,38 @@ v0.2.8 lines (read 2026-12-06): s57 at 13 of 15 starts (no steady scan in this b
 178 v0.2.8 R37/25-44 139 e37 t210 250.0MHz | 45 -+--+-*-#-#--- 71 | s57 228ns | RAM 16+16+0 S80 free d0 W16+16 r0
 
 The user on v0.2.8: a menu crash at power-up went away after reseating the cart (contacts not gold; bumping it can interfere); "Big carts pass 30, 31, 32, 64, 75"; one BAD SUM on 64, passed on re-run; 30 crashed to the memo pad once, a second launch crashed after a few banks, then ran fine; one random crash; once back from a big cart to the menu with the button, without a power cycle.
+
+v0.2.7 lines (read 2026-12-06): the old scan now picks 47 (188 ns) mostly, 45 or 55 at times: the banner changed the screen DMA it follows
+179 v0.2.7 R37/25-44 139 e37 t210 250.0MHz | 45 -*-#-#-++-+----- 75 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+180 v0.2.7 R37/25-44 139 e37 t210 250.0MHz | 45 -*-#-#-++-#--- 71 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+181 v0.2.7 R37/25-44 139 e37 t210 250.0MHz | 45 -*-#-#-++-#----- 75 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+182 v0.2.7 R37/25-44 139 e37 t210 250.0MHz | 45 -*-#-#-++-#----- 75 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+183 v0.2.7 R37/25-44 139 e37 t210 250.0MHz | 45 -*-#-#-++-#--- 71 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+184 v0.2.7 R37/25-44 139 e37 t210 250.0MHz | 45 -*-#-#-++-#--- 71 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+185 v0.2.7 R37/32-44 139 e37 t24 250.0MHz | 45 *-#-#-++-#-+-- 71 | s45 180ns | RAM 16+16+0 S80 free d0 W16+16 r0
+186 v0.2.7 R37/25-44 139 e37 t210 250.0MHz | 45 -*-#-#-++-#--- 71 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+187 v0.2.7 R37/25-44 139 e37 t210 250.0MHz | 45 -*-#-#-++-#----- 75 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+188 v0.2.7 R37/32-44 139 e37 t210 250.0MHz | 45 -+-+-*-++-+----- 75 | s55 220ns | RAM 16+16+0 S80 free d0 W16+16 r0
+189 v0.2.7 R37/25-44 139 e37 t210 250.0MHz | 45 *-#-+-++-#-+--- 73 | s45 180ns | RAM 16+16+0 S80 free d0 W16+16 r0
+190 v0.2.7 R37/32-44 139 e37 t23 250.0MHz | 45 -+-+-*-++-+----- 75 | s55 220ns | RAM 16+16+0 S80 free d0 W16+16 r0
+191 v0.2.7 R37/25-44 139 e37 t210 250.0MHz | 45 -*-#-#-++-#---- 73 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+192 v0.2.7 R37/32-44 139 e37 t24 250.0MHz | 45 -*-#-+--+-#--- 71 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+193 v0.2.7 R37/32-44 139 e37 t24 250.0MHz | 45 -*-#-#-++-#--- 71 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+194 v0.2.7 R37/32-44 139 e37 t210 250.0MHz | 45 -*-#-#-++-#---- 73 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+195 v0.2.7 R37/25-44 139 e37 t25 250.0MHz | 45 -+-+-*-++-+--- 71 | s55 220ns | RAM 16+16+0 S80 free d0 W16+16 r0
+196 v0.2.7 R37/25-44 139 e37 t210 250.0MHz | 45 -*-#-#-++-#--- 71 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+197 v0.2.7 R37/25-44 139 e37 t210 250.0MHz | 45 -*-#-#-++-#--- 71 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+198 v0.2.7 R37/25-44 139 e37 t210 250.0MHz | 45 -*-#-#-++-#--- 71 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+199 v0.2.7 R37/25-44 139 e37 t210 250.0MHz | kept after a video | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+200 v0.2.7 R37/25-44 139 e37 t210 250.0MHz | 45 -*-#-+--+-#--- 71 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+201 v0.2.7 R37/32-44 139 e37 t210 250.0MHz | 45 *-#-+-++-#-+-- 71 | s45 180ns | RAM 16+16+0 S80 free d0 W16+16 r0
+202 v0.2.7 R37/25-44 139 e37 t210 250.0MHz | 45 -*-#-#-++-#--- 71 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+203 v0.2.7 R37/32-44 139 e37 t25 250.0MHz | 45 -*-#-+--+-#--- 71 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+204 v0.2.7 R37/32-44 139 e37 t24 250.0MHz | 45 -*-#-+--+-#--- 71 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+205 v0.2.7 X73/67-79 139 e73 t210 250.0MHz | XL/XE: PHI2 timing, no scan | s0 0ns | RAM: XL/XE, no bank 3 RAM
+206 v0.2.7 X73/67-79 139 e73 t23 250.0MHz | Big75 m0 s0 l0 t0 r99999 b16178 | s0 0ns | RAM: XL/XE, no bank 3 RAM
+207 v0.2.7 X73/60-79 139 e73 t24 250.0MHz | Big75 m0 s0 l0 t0 r99999 b16178 | s0 0ns | RAM: XL/XE, no bank 3 RAM
+208 v0.2.7 X72/67-79 139 e72 t24 250.0MHz | Big75 m0 s0 l0 t0 r99999 b16178 | s0 0ns | RAM: XL/XE, no bank 3 RAM
+209 v0.2.7 R37/32-44 139 e37 t210 250.0MHz | 45 -*-#-#-++-+----- 75 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
+
+The user on v0.2.7: "Cart reset button works once and a while now"; "The menu logo looks good, everything seems fine"; "seems to launch on every power on on 800"; "Cart reset works on 800xl even with carts, it's the hardware difference."
