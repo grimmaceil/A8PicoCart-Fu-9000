@@ -579,7 +579,8 @@ file_loaded
 	lda $D5A0		; a cartridge image: the cartridge has a line to show first
 	beq @+
 	jsr launch_line
-@	jmp reboot_to_selected_cart
+@	jsr dl_quiet
+	jmp reboot_to_selected_cart
 xex_loaded
 	jmp launch_xex
 ; a CAS file: the cartridge has its boot file ready in the XEX feed (CasBoot)
@@ -1124,6 +1125,23 @@ done	rts
 @	jsr wait_for_vsync
 	dex
 	bne @-
+	rts
+	.endp
+
+; Before a cartridge's cold start: ANTIC's display list DMA off in this list's first blank lines. The OS's cold
+; start turns it off anyway, and ANTIC then repeats the instruction it had last. After a vertical blank (the
+; start came straight after one) that is the list's JVB, as a jump: a program that turns the DMA on again in
+; the first cycles of a scan line, after the instruction's slot (cycle 1) and before the address's (6 and 7),
+; gets that jump run with the first two bytes of its own display list as the address, and its display never
+; shows. TheCart's test images do, on an 800 with RAM to $9FFF (bank 3 under an 8K cartridge: the OS clears 8K
+; more, and their write to DMACTL comes at cycle 3 of a line instead of 101; docs/cart-survey.md, v0.2.20).
+; Turned off in scan lines 12-13, ANTIC has $70 to repeat: no jump, no address, no DLI
+.proc	dl_quiet
+	lda #6
+@	cmp VCOUNT
+	bne @-
+	lda #0
+	sta $D400		; DMACTL
 	rts
 	.endp
 
