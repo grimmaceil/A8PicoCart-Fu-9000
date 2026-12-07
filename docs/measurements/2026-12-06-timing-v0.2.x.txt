@@ -225,3 +225,46 @@ v0.2.7 lines (read 2026-12-06): the old scan now picks 47 (188 ns) mostly, 45 or
 209 v0.2.7 R37/32-44 139 e37 t210 250.0MHz | 45 -*-#-#-++-+----- 75 | s47 188ns | RAM 16+16+0 S80 free d0 W16+16 r0
 
 The user on v0.2.7: "Cart reset button works once and a while now"; "The menu logo looks good, everything seems fine"; "seems to launch on every power on on 800"; "Cart reset works on 800xl even with carts, it's the hardware difference."
+
+v0.2.16 lines (read 2026-12-07; the file restarted past 16K): the 800 s53 at all 22 starts, the 800XL 19 starts, its Big75 counters m0 s0 l0 t0
+290 v0.2.16 R37/25-44 139 e37 t209 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+291 v0.2.16 R37/25-44 139 e37 t24 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+292 v0.2.16 R37/32-44 139 e37 t25 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+293 v0.2.16 R37/32-44 139 e37 t24 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+294 v0.2.16 R37/32-44 139 e37 t23 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+295 v0.2.16 R37/32-44 139 e37 t23 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+296 v0.2.16 R37/25-44 139 e37 t209 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+297 v0.2.16 R37/25-44 139 e37 t209 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+298 v0.2.16 R37/32-44 139 e37 t209 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+299 v0.2.16 R37/25-44 139 e37 t209 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+300 v0.2.16 R37/25-44 139 e37 t209 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+301 v0.2.16 R37/32-44 139 e37 t209 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+302 v0.2.16 R37/32-44 139 e37 t22 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+303 v0.2.16 R37/25-44 139 e37 t24 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+304 v0.2.16 R37/32-44 139 e37 t25 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+305 v0.2.16 R37/32-44 139 e37 t24 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+306 v0.2.16 R37/25-44 139 e37 t23 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+307 v0.2.16 R37/32-44 139 e37 t23 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+308 v0.2.16 R37/32-44 139 e37 t24 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+309 v0.2.16 R37/25-44 139 e37 t24 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+310 v0.2.16 R37/32-44 139 e37 t25 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+311 v0.2.16 R37/32-44 139 e37 t23 250.0MHz | 45 ####*#######-- 71 | s53 212ns | RAM 16+16+0 S80 free d0 W16+16 r0
+312 v0.2.16 X73/60-79 139 e73 t209 250.0MHz | XL/XE: PHI2 timing, no scan | s0 0ns | RAM: XL/XE, no bank 3 RAM
+313 v0.2.16 X73/67-79 139 e73 t23 250.0MHz | XL/XE: PHI2 timing, no scan | s0 0ns | RAM: XL/XE, no bank 3 RAM
+314 v0.2.16 X73/60-79 139 e73 t23 250.0MHz | XL/XE: PHI2 timing, no scan | s0 0ns | RAM: XL/XE, no bank 3 RAM
+315 v0.2.16 X73/67-79 139 e73 t24 250.0MHz | XL/XE: PHI2 timing, no scan | s0 0ns | RAM: XL/XE, no bank 3 RAM
+316 v0.2.16 X72/60-79 139 e72 t23 250.0MHz | XL/XE: PHI2 timing, no scan | s0 0ns | RAM: XL/XE, no bank 3 RAM
+317 v0.2.16 X73/60-79 139 e73 t23 250.0MHz | XL/XE: PHI2 timing, no scan | s0 0ns | RAM: XL/XE, no bank 3 RAM
+318 v0.2.16 X73/60-79 139 e73 t23 250.0MHz | XL/XE: PHI2 timing, no scan | s0 0ns | RAM: XL/XE, no bank 3 RAM
+319 v0.2.16 X73/67-79 139 e73 t23 250.0MHz | XL/XE: PHI2 timing, no scan | s0 0ns | RAM: XL/XE, no bank 3 RAM
+320 v0.2.16 X73/67-79 139 e73 t23 250.0MHz | XL/XE: PHI2 timing, no scan | s0 0ns | RAM: XL/XE, no bank 3 RAM
+321 v0.2.16 X73/67-79 139 e73 t24 250.0MHz | XL/XE: PHI2 timing, no scan | s0 0ns | RAM: XL/XE, no bank 3 RAM
+322 v0.2.16 X72/60-79 139 e72 t23 250.0MHz | XL/XE: PHI2 timing, no scan | s0 0ns | RAM: XL/XE, no bank 3 RAM
+323 v0.2.16 X73/60-79 139 e73 t25 250.0MHz | XL/XE: PHI2 timing, no scan | s0 0ns | RAM: XL/XE, no bank 3 RAM
+324 v0.2.16 X73/67-79 139 e73 t22 250.0MHz | XL/XE: PHI2 timing, no scan | s0 0ns | RAM: XL/XE, no bank 3 RAM
+325 v0.2.16 X73/67-79 139 e73 t23 250.0MHz | Big75 m0 s0 l0 t0 r99999 b27818 | s0 0ns | RAM: XL/XE, no bank 3 RAM
+326 v0.2.16 X73/60-79 139 e73 t25 250.0MHz | Big75 m0 s0 l0 t0 r99999 b27818 | s0 0ns | RAM: XL/XE, no bank 3 RAM
+327 v0.2.16 X73/60-79 139 e73 t25 250.0MHz | Big75 m0 s0 l0 t0 r99999 b27818 | s0 0ns | RAM: XL/XE, no bank 3 RAM
+328 v0.2.16 X73/60-79 139 e73 t24 250.0MHz | Big75 m0 s0 l0 t0 r99999 b27818 | s0 0ns | RAM: XL/XE, no bank 3 RAM
+329 v0.2.16 X73/60-79 139 e73 t24 250.0MHz | Big75 m0 s0 l0 t0 r99999 b27818 | s0 0ns | RAM: XL/XE, no bank 3 RAM
+330 v0.2.16 X73/60-79 139 e73 t23 250.0MHz | Big75 m0 s0 l0 t0 r99999 b27818 | s0 0ns | RAM: XL/XE, no bank 3 RAM
