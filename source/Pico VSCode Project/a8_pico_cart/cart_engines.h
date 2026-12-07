@@ -60,6 +60,9 @@ int __not_in_flash_func(ENGINE(emulate_boot_rom))(int atrMode) {
     return data;
 }
 
+// The cartridges' loops: the XL/XE's only. A 400/800 serves every cartridge
+// with one engine (bc800.S, through bigcart.h's descriptions)
+#ifndef ENGINE_NO_CARTS
 void __ram_deferred_func(ENGINE(emulate_XEGS_32k))(char switchable) {
 	// 32k
 	RD4_HIGH;
@@ -850,6 +853,8 @@ void __ram_deferred_func(ENGINE(emulate_phoenix_8k))() {
         SET_DATA_MODE_IN;
 	}
 }
+
+#endif
 
 void __ram_deferred_func(ENGINE(feed_XEX_loader))() {
 	RD4_LOW;

@@ -303,18 +303,9 @@ int boot_rom_atr_mode;
 #define CART_TYPE_ATR				254
 #define CART_TYPE_XEX				255
 
-// The cartridge types whose loops drive reads at $8000-$9FFF (RD4 high: a
-// 16K cartridge's lower half): emulate_standard_16k, the XEGS loops (also
-// the switchable ones), Bounty Bob, MegaCart, SIC! and Blizzard 16K. On an
-// 800 with a cartridge in the right slot (right_slot_seen), which answers
-// there itself, they would drive against it: load_file refuses them, and
-// emulate_cartridge won't run them. Not the loops themselves (the XL/XE
-// path is upstream's, instruction for instruction: xl_identity)
-static bool cart_type_drives_8000(int t)
-{
-	return t == CART_TYPE_16K || (t >= CART_TYPE_XEGS_32K && t <= CART_TYPE_BOUNTY_BOB)
-		|| t == CART_TYPE_SIC_128K || t == CART_TYPE_BLIZZARD_16K;
-}
+// On an 800 with a cartridge in the right slot (right_slot_seen), which
+// answers at $8000-$9FFF itself, a cartridge that shows ROM there (bigcart.h,
+// bc_lo) would drive against it: load_file refuses it
 #define RIGHT_SLOT_16K_TEXT	"16K carts need the right slot empty"
 
 typedef struct {
@@ -1010,6 +1001,10 @@ int write_atr_sector(MountedATR *mountedATR, uint16_t sector, uint8_t page, uint
 
 /* CARTRIDGE/XEX HANDLING */
 
+extern bool bank3_next;
+extern uint8_t *const bank3_mem;
+static bool bank3_ready(void);
+
 int load_file(char *filename) {
 	FATFS FatFs;
 	int cart_type = CART_TYPE_NONE;
@@ -1018,6 +1013,7 @@ int load_file(char *filename) {
 	UINT br, size = 0;
 
 	bigcart_forget();	// (cart_ram gets this file)
+	bank3_next = false;
 	cas_loaded = is_cas_file(filename);
 	if (strncasecmp(filename+strlen(filename)-4, ".CAR", 4) == 0)
 		car_file = 1;
@@ -1054,6 +1050,21 @@ int load_file(char *filename) {
 			strcpy(errorBuf, "Bad CAR file");
 			goto closefile;
 		}
+	}
+	// A 400/800: every cartridge image, a CAR or a file without a header, is
+	// served from flash by the one engine (bigcart.h, bc800.S), with bank 3's
+	// RAM where it shows nothing (bank3_ready). Nothing of it is loaded here
+	if (ras_mode && !xex_file) {
+		const bigcart_type_t *bt = bigcart_find(car_file ? carFileHeader[7] : bigcart_raw_type(f_size(&fil)));
+		if (!bt)
+			strcpy(errorBuf, car_file ? "Unsupported CAR type" : "Unsupported ROM size ");
+		else if (right_slot_seen && bc_lo(bt))
+			strcpy(errorBuf, bt->size > 128 * 1024 ? BIGCART_MSG_SLOT : RIGHT_SLOT_16K_TEXT);
+		else if (bigcart_load(&fil, bt, car_file ? 16 : 0, bank3_ready(), bank3_mem))
+			cart_type = CART_TYPE_BIG;
+		goto closefile;
+	}
+	if (car_file) {
 		int car_type = carFileHeader[7];
 		if (car_type == 1)			{ cart_type = CART_TYPE_8K; expectedSize = 8192; }
 		else if (car_type == 2)		{ cart_type = CART_TYPE_16K; expectedSize = 16384; }
@@ -1089,7 +1100,7 @@ int load_file(char *filename) {
 		else if (car_type == 54)	{ cart_type = CART_TYPE_SIC_128K; expectedSize = 131072; }
 		else if (car_type == 57)	{ cart_type = CART_TYPE_2K; expectedSize = 2048; }
 		else if (car_type == 58)	{ cart_type = CART_TYPE_4K; expectedSize = 4096; }
-		else if (bigcart_find(car_type)) {
+		else if (bigcart_find(car_type) && bigcart_find(car_type)->family != BIGCART_NONE) {
 			// over 128K: served from flash, the banks used most from
 			// cart_ram (bigcart.h). Not beside a cartridge in an 800's right
 			// slot (right_slot_release: never set on an XL/XE): most drive
@@ -1097,7 +1108,7 @@ int load_file(char *filename) {
 			// before the bus loops moves emulate_atr400_ras's stack slots)
 			if (right_slot_seen)
 				strcpy(errorBuf, BIGCART_MSG_SLOT);
-			else if (bigcart_load(&fil, bigcart_find(car_type))) {
+			else if (bigcart_load(&fil, bigcart_find(car_type), 16, false, NULL)) {
 				if (bigcart_engine(bigcart_find(car_type)))
 					cart_type = CART_TYPE_BIG;
 				else
@@ -1183,27 +1194,6 @@ int load_file(char *filename) {
 	// special case for 4K carts to allow the phoenix 8k emulation to be used
 	if (cart_type == CART_TYPE_BLIZZARD_4K) {
 		memcpy(&cart_ram[4096], &cart_ram[0], 4096);
-	}
-
-	// an 800 with a cartridge in the right slot: none that drives $8000-$9FFF
-	if (ras_mode && right_slot_seen && cart_type_drives_8000(cart_type)) {
-		strcpy(errorBuf, RIGHT_SLOT_16K_TEXT);
-		cart_type = CART_TYPE_NONE;
-	}
-	// A 400/800 and a cartridge that shows ROM at $8000-$9FFF at power-on:
-	// the OS (rev A/B, $F19B) takes $9FFC = 0 for a cartridge in the right
-	// slot when RAM ends below $9000 (it does, with RD4 high) and jumps
-	// through $9FFE. Cartridges made for the XL/XE (XEGS, MegaCart, TheCart's
-	// test images: $9FFC-$9FFF all 0) crash there on a real 800; 16K ones made
-	// for the 400/800 keep $9FFC non-zero. So that they run here too, the
-	// byte the OS reads at power-on is made $FF in the image (bank 0's $9FFC;
-	// Bounty Bob's $9000 window starts at its image's $4000). Only on a
-	// 400/800, only if it is 0: a program that reads that byte itself sees
-	// $FF. docs/cart-survey.md
-	if (ras_mode && cart_type_drives_8000(cart_type)) {
-		uint8_t *b9ffc = &cart_ram[cart_type == CART_TYPE_BOUNTY_BOB ? 0x4FFC : 0x1FFC];
-		if (!*b9ffc)
-			*b9ffc = 0xFF;
 	}
 
 closefile:
@@ -1354,7 +1344,7 @@ bank3_verdict_t bank3_verdict;	// (not static: the bus simulation finds it in th
 // it later. Every scan starts from the same point now, and bank 3 takes
 // whatever point this start's scan chose, if it is BANK3_DELAY_MAX or
 // earlier: checked at each command and at the launch)
-static bool bank3_wanted;
+bool bank3_wanted;	// (not static: the bus simulation sets it, b3on)
 // The start-up's bank 3 step (BANK3_AUTO): on a 32K 400/800 (the verdict
 // "free") the menu's first REMEMBER after the RAM probe says so
 // (REMEMBER_ANSWER_BANK3), and the menu then sends CART_CMD_BANK3 with
@@ -1374,29 +1364,12 @@ uint8_t *const bank3_mem = &cart_ram[BANK3_RAM_AT];
 // image_size bytes of cart_ram used from its start leaving the 16K free.
 // The RAM is cleared here, not at ACTIVATE: that takes longer than the
 // 6502 gives the cart then
-// The cartridge types that have a bank 3 loop (emulate_bank3's mode, or -1:
-// the cartridge runs without bank 3 RAM), and what a launch's image takes
-// (BANK3_CARTS 1, from v0.2.14, the user: "ram should work with small carts
-// too": an 8K, 4K or 2K cart and a Williams cart get bank 3 RAM at
-// $8000-$9FFF; a 16K cart covers it, as on a real 800)
-#ifndef BANK3_CARTS
-#define BANK3_CARTS	1
-#endif
-static int bank3_cart_mode(int cartType)
-{
-	if (!BANK3_CARTS)
-		return -1;
-	if (cartType == CART_TYPE_8K || cartType == CART_TYPE_4K || cartType == CART_TYPE_2K)
-		return BANK3_CART_8K;
-	if (cartType == CART_TYPE_WILLIAMS_64K)
-		return BANK3_WILLIAMS;
-	return -1;
-}
-
+// What a launch's image takes of cart_ram: an XEX its bytes; a cartridge (a
+// 400/800: all are CART_TYPE_BIG) its views, far below the RAM: its bank 3
+// RAM is in those views (load_file, bank3_ready)
 static unsigned int bank3_image_size(int cartType)
 {
-	return cartType == CART_TYPE_XEX ? loaded_size : bank3_cart_mode(cartType) == BANK3_CART_8K ? 8192
-		: bank3_cart_mode(cartType) == BANK3_WILLIAMS ? 65536 : BANK3_NOT_FOR_CARTS;
+	return cartType == CART_TYPE_XEX ? loaded_size : 0;
 }
 
 // The probe's log (ram_probe_loop): in cart_ram above the menu's directory
@@ -1407,10 +1380,14 @@ uint32_t bank3_log5_n;	// ... and the writes at $A000-$BFFF, in the log's second
 
 // (the bank 3 commands are functions of their own, in flash: the command loop
 // is in RAM, which is nearly full, and the menu waits for these anyway)
+static bool __attribute__((noinline)) bank3_ready(void)
+{
+	return !BANK3_DETECT_ONLY && ras_mode && bank3_verdict == BANK3_FREE && bank3_delay_ok(ras_sample_delay) && bank3_wanted;
+}
+
 static void __attribute__((noinline)) bank3_prepare(unsigned int image_size)
 {
-	bank3_next = !BANK3_DETECT_ONLY && ras_mode && bank3_verdict == BANK3_FREE
-		&& bank3_delay_ok(ras_sample_delay) && bank3_wanted && image_size <= BANK3_RAM_AT;
+	bank3_next = bank3_ready() && image_size <= BANK3_RAM_AT;
 	if (bank3_next)
 		memset(bank3_mem, 0, BANK3_SIZE);
 }
@@ -1528,6 +1505,7 @@ static bool __attribute__((noinline)) bank3_cmd_switch(bool tested)
 
 /* ---- Pass 2, stock 400/800: pin S is RASTIME, falling with PHI2. ---- */
 #define ENGINE(name)				name##_ras
+#define ENGINE_NO_CARTS				// (the cartridges are bc800.S's there)
 
 #define BUS_CYCLE_VARS \
 	const uint32_t ras_delay = ras_sample_delay; \
@@ -1629,50 +1607,11 @@ void __ram_deferred_func(emulate_standard_16k)() {
 }
 
 void emulate_cartridge(int cartType) {
-	// (load_file has refused these already: a right slot cartridge answers
-	// $8000-$9FFF, and they would drive there. Nothing is served instead)
-	if (ras_mode && right_slot_seen && cart_type_drives_8000(cartType))
-		cartType = CART_TYPE_NONE;
-	// with bank 3 RAM (400/800 only; bank3_prepare): the cartridge's ROM where
-	// it is switched in, the RAM where it isn't
-	if (bank3_next && bank3_cart_mode(cartType) >= 0) emulate_bank3(bank3_cart_mode(cartType));
-	if (cartType == CART_TYPE_8K) emulate_standard_8k();
-	else if (cartType == CART_TYPE_16K) emulate_standard_16k();
-	else if (cartType == CART_TYPE_XEGS_32K) CALL_ENGINE(emulate_XEGS_32k, 0);
-	else if (cartType == CART_TYPE_XEGS_64K) CALL_ENGINE(emulate_XEGS_64k, 0);
-	else if (cartType == CART_TYPE_XEGS_128K) CALL_ENGINE(emulate_XEGS_128k, 0);
-	else if (cartType == CART_TYPE_SW_XEGS_32K) CALL_ENGINE(emulate_XEGS_32k, 1);
-	else if (cartType == CART_TYPE_SW_XEGS_64K) CALL_ENGINE(emulate_XEGS_64k, 1);
-	else if (cartType == CART_TYPE_SW_XEGS_128K) CALL_ENGINE(emulate_XEGS_128k, 1);
-	else if (cartType == CART_TYPE_BOUNTY_BOB) CALL_ENGINE(emulate_bounty_bob);
-	else if (cartType == CART_TYPE_ATARIMAX_1MBIT) CALL_ENGINE(emulate_atarimax_128k);
-	else if (cartType == CART_TYPE_WILLIAMS_64K) CALL_ENGINE(emulate_williams);
-	else if (cartType == CART_TYPE_OSS_16K_TYPE_B) CALL_ENGINE(emulate_OSS_B);
-	else if (cartType == CART_TYPE_OSS_8K) CALL_ENGINE(emulate_OSS_B);
-	else if (cartType == CART_TYPE_OSS_16K_034M) CALL_ENGINE(emulate_OSS_A, 1);
-	else if (cartType == CART_TYPE_OSS_16K_043M) CALL_ENGINE(emulate_OSS_A, 0);
-	else if (cartType == CART_TYPE_MEGACART_16K) CALL_ENGINE(emulate_megacart, 16);
-	else if (cartType == CART_TYPE_MEGACART_32K) CALL_ENGINE(emulate_megacart, 32);
-	else if (cartType == CART_TYPE_MEGACART_64K) CALL_ENGINE(emulate_megacart, 64);
-	else if (cartType == CART_TYPE_MEGACART_128K) CALL_ENGINE(emulate_megacart, 128);
-	else if (cartType == CART_TYPE_SIC_128K) CALL_ENGINE(emulate_SIC);
-	else if (cartType == CART_TYPE_SDX_64K) CALL_ENGINE(emulate_SDX, 64);
-	else if (cartType == CART_TYPE_SDX_128K) CALL_ENGINE(emulate_SDX, 128);
-	else if (cartType == CART_TYPE_DIAMOND_64K) CALL_ENGINE(emulate_diamond_express, 0xD0);
-	else if (cartType == CART_TYPE_EXPRESS_64K) CALL_ENGINE(emulate_diamond_express, 0x70);
-	else if (cartType == CART_TYPE_BLIZZARD_16K) CALL_ENGINE(emulate_blizzard);
-	else if (cartType == CART_TYPE_4K) emulate_standard_8k();	// patch in load_file()
-	else if (cartType == CART_TYPE_TURBOSOFT_64K) CALL_ENGINE(emulate_turbosoft, 64);
-	else if (cartType == CART_TYPE_TURBOSOFT_128K) CALL_ENGINE(emulate_turbosoft, 128);
-	else if (cartType == CART_TYPE_ATRAX_128K) CALL_ENGINE(emulate_atrax);
-	else if (cartType == CART_TYPE_MICROCALC) CALL_ENGINE(emulate_microcalc);
-	else if (cartType == CART_TYPE_2K) emulate_standard_8k();
-	else if (cartType == CART_TYPE_PHOENIX_8K) CALL_ENGINE(emulate_phoenix_8k);
-	else if (cartType == CART_TYPE_BLIZZARD_4K) CALL_ENGINE(emulate_phoenix_8k);
+	// a 400/800: every cartridge (with bank 3's RAM in its views); an XL/XE: those over 128K
+	if (cartType == CART_TYPE_BIG) bigcart_run();
 	else if (cartType == CART_TYPE_XEX && bank3_next) emulate_bank3(BANK3_XEX);
 	else if (cartType == CART_TYPE_XEX) CALL_ENGINE(feed_XEX_loader);
-	else if (cartType == CART_TYPE_BIG) bigcart_run();	// (never with bank 3 RAM: bank3_image_size)
-	else
+	else if (ras_mode || cartType == CART_TYPE_NONE)
 	{	// no cartridge (cartType = 0)
 		if (bank3_next)
 			emulate_bank3(BANK3_ONLY);	// ... but the RAM at $8000-$BFFF (never returns)
@@ -1680,6 +1619,41 @@ void emulate_cartridge(int cartType) {
 		RD5_LOW;
 		while (1) ;
 	}
+	// the XL/XE's cartridges up to 128K: upstream's loops
+	else if (cartType == CART_TYPE_8K) emulate_standard_8k();
+	else if (cartType == CART_TYPE_16K) emulate_standard_16k();
+	else if (cartType == CART_TYPE_XEGS_32K) emulate_XEGS_32k(0);
+	else if (cartType == CART_TYPE_XEGS_64K) emulate_XEGS_64k(0);
+	else if (cartType == CART_TYPE_XEGS_128K) emulate_XEGS_128k(0);
+	else if (cartType == CART_TYPE_SW_XEGS_32K) emulate_XEGS_32k(1);
+	else if (cartType == CART_TYPE_SW_XEGS_64K) emulate_XEGS_64k(1);
+	else if (cartType == CART_TYPE_SW_XEGS_128K) emulate_XEGS_128k(1);
+	else if (cartType == CART_TYPE_BOUNTY_BOB) emulate_bounty_bob();
+	else if (cartType == CART_TYPE_ATARIMAX_1MBIT) emulate_atarimax_128k();
+	else if (cartType == CART_TYPE_WILLIAMS_64K) emulate_williams();
+	else if (cartType == CART_TYPE_OSS_16K_TYPE_B) emulate_OSS_B();
+	else if (cartType == CART_TYPE_OSS_8K) emulate_OSS_B();
+	else if (cartType == CART_TYPE_OSS_16K_034M) emulate_OSS_A(1);
+	else if (cartType == CART_TYPE_OSS_16K_043M) emulate_OSS_A(0);
+	else if (cartType == CART_TYPE_MEGACART_16K) emulate_megacart(16);
+	else if (cartType == CART_TYPE_MEGACART_32K) emulate_megacart(32);
+	else if (cartType == CART_TYPE_MEGACART_64K) emulate_megacart(64);
+	else if (cartType == CART_TYPE_MEGACART_128K) emulate_megacart(128);
+	else if (cartType == CART_TYPE_SIC_128K) emulate_SIC();
+	else if (cartType == CART_TYPE_SDX_64K) emulate_SDX(64);
+	else if (cartType == CART_TYPE_SDX_128K) emulate_SDX(128);
+	else if (cartType == CART_TYPE_DIAMOND_64K) emulate_diamond_express(0xD0);
+	else if (cartType == CART_TYPE_EXPRESS_64K) emulate_diamond_express(0x70);
+	else if (cartType == CART_TYPE_BLIZZARD_16K) emulate_blizzard();
+	else if (cartType == CART_TYPE_4K) emulate_standard_8k();	// patch in load_file()
+	else if (cartType == CART_TYPE_TURBOSOFT_64K) emulate_turbosoft(64);
+	else if (cartType == CART_TYPE_TURBOSOFT_128K) emulate_turbosoft(128);
+	else if (cartType == CART_TYPE_ATRAX_128K) emulate_atrax();
+	else if (cartType == CART_TYPE_MICROCALC) emulate_microcalc();
+	else if (cartType == CART_TYPE_2K) emulate_standard_8k();
+	else if (cartType == CART_TYPE_PHOENIX_8K) emulate_phoenix_8k();
+	else if (cartType == CART_TYPE_BLIZZARD_4K) emulate_phoenix_8k();
+	while (1) ;
 }
 
 /*

@@ -1300,11 +1300,74 @@ if (rOpt && !engine) {
  byte was on the bus before the cycle's end, by kind of read.
 */
 let cpuRun = null;
+// A cartridge of a CAR type, from the rules of upstream's loops (cart_engines.h) and atari800's DOC/cart.txt
+// (tests/test_bigcart.c has the same model in C, against bigcart.h's descriptions): what an access to $D5xx
+// does (cctl), Bounty Bob's bank reads (s4), and what it shows at a place of $8000-$9FFF (half 0) or
+// $A000-$BFFF: src: the image's offset, -1: $FF, -2: not the cartridge's. patch: a 400/800 serves $FF for a 0
+// at $9FFC of the view at power-on (docs/DEVELOPMENT.md, "Compatibility patches")
+const cartModel = (type, size, pat, patch) => {
+	const XEGS = [3, 7, 15, 31, 63, 127];
+	const m = { type, size, bank: type === 42 ? 127 : type === 15 || type === 44 ? 1 : 0, b2: 0, cnt: 0, hi: true,
+		lo: type === 2 || (type >= 12 && type <= 14) || (type >= 23 && type <= 38) || type === 18 || type === 40 || type === 64 || type === 61 };
+	const start = { bank: m.bank, b2: 0 };
+	m.cctl = (a, w, d) => {
+		const t = m.type;
+		if (t === 8 || t === 22) { if (!(a & 0xf0)) { m.bank = a & (t === 8 ? 7 : 3); m.hi = !(a & 8); } }
+		else if (t === 9 || t === 10 || t === 11) { if ((a & 0xf0) === (t === 9 ? 0x70 : t === 10 ? 0xd0 : 0xe0)) { m.bank = ~a & 7; m.hi = !(a & 8); } }
+		else if (t === 43) { if ((a & 0xe0) === 0xe0) { m.bank = (~a & 7) + (a & 0x10 ? 0 : 8); m.hi = !(a & 8); } }
+		else if ((t >= 12 && t <= 14) || (t >= 23 && t <= 25)) { if (w) m.bank = d & XEGS[t < 20 ? t - 12 : t - 20]; }
+		else if (t >= 33 && t <= 38) { if (w) { m.bank = d & XEGS[t - 33]; m.lo = m.hi = !(d & 0x80); } }
+		else if (t === 17) { if (w) { m.bank = d & 15; m.hi = !(d & 0x80); } }
+		else if ((t >= 26 && t <= 32) || t === 64) { if (w) { m.bank = d & (size / 16384 - 1); m.lo = m.hi = !(d & 0x80); } }
+		else if (t === 61) { m.bank = a & 127; m.lo = m.hi = !(a & 0x80); }
+		else if (t === 39 || t === 46) m.hi = false;
+		else if (t === 40) m.lo = m.hi = false;
+		else if (t === 41) { if (!(a & 0xe0)) { m.bank = a & 15; m.hi = !(a & 0x10); } }
+		else if (t === 42 || t === 75) { m.bank = a & 127; m.hi = !(a & 0x80); }
+		else if (t === 50 || t === 51) { m.bank = a & (t === 50 ? 7 : 15); m.hi = !(a & 0x10); }
+		else if (t === 52) { if (++m.cnt === 5) m.cnt = 0; m.bank = m.cnt & 3; m.hi = m.cnt !== 4; }
+		else if (t >= 54 && t <= 56) { if (w && !(a & 0xe0)) { m.bank = d & (size / 16384 - 1); m.hi = !(d & 0x40); m.lo = (d & 0x20) !== 0; } }
+		else if (t === 15 || t === 44) {
+			if ((a & 8) && !(a & 1)) m.hi = false;
+			else { m.hi = true; m.bank = (!(a & 8) ? ((a & 1) ? 3 : 1) : 2) & (t === 44 ? 1 : 3); }
+		} else if (t === 3 || t === 45) {
+			if (a & 8) m.hi = false;
+			else if ((a & 15) === 0) { m.hi = true; m.bank = 0; }
+			else if ((a & 15) === 3 || (a & 15) === 7) { m.hi = true; m.bank = t === 3 ? 1 : 2; }
+			else if ((a & 15) === 4) { m.hi = true; m.bank = t === 3 ? 2 : 1; }
+		}
+	};
+	m.s4 = (a) => { if (m.type === 18 && (a & 0xfff) >= 0xff6 && (a & 0xfff) <= 0xff9) { if (a & 0x1000) m.b2 = (a & 15) - 6; else m.bank = (a & 15) - 6; } };
+	m.src = (half, a) => {
+		const t = m.type;
+		if (!(half ? m.hi : m.lo)) return -2;
+		if (t === 2 || t === 40 || (t >= 26 && t <= 32) || t === 64 || t === 61 || (t >= 54 && t <= 56)) return m.bank * 16384 + half * 8192 + a;
+		if ((t >= 12 && t <= 14) || (t >= 23 && t <= 25) || (t >= 33 && t <= 38)) return half ? size - 8192 + a : m.bank * 8192 + a;
+		if (t === 18) return half ? 0x8000 + a : a < 4096 ? m.bank * 4096 + a : 0x4000 + m.b2 * 4096 + a - 4096;
+		if (t === 15 || t === 44) return a < 4096 ? m.bank * 4096 + a : a - 4096;
+		if (t === 3 || t === 45) return a < 4096 ? m.bank * 4096 + a : 0x3000 + a - 4096;
+		if (t === 58) return a < 4096 ? -1 : a - 4096;
+		if (t === 57) return a < 6144 ? -1 : a - 6144;
+		if (t === 46) return a & 4095;
+		return m.bank * 8192 + a;
+	};
+	// the byte the 6502 must get at addr, or -1: not the cartridge's
+	m.byte = (addr) => {
+		if (addr < 0x8000 || addr >= 0xc000) return -1;
+		const half = (addr >> 13) & 1, a = addr & 0x1fff, src = m.src(half, a);
+		if (src === -2) return -1;
+		const v = src < 0 ? 0xff : pat(src);
+		return patch && !half && a === 0x1ffc && !v && src >= 0 && m.bank === start.bank && m.b2 === start.b2 && (m.type === 18 || half === 0) ? 0xff : v;
+	};
+	m.state = () => `${m.bank}${m.type === 18 ? '/' + m.b2 : ''}${m.lo ? '' : ' lo off'}${m.hi ? '' : ' hi off'}`;
+	return m;
+};
 const makeCpuRun = (o) => {
 	const mem = new Uint8Array(65536);
 	let bank = o.start, on = true;
 	const st = { cycles: 0, cpuCycles: 0, cartReads: 0, anticReads: 0, switches: 0, floats: 0, done: false, err: null, passes: 0, leads: {}, t0: Date.now() };
 	const cartByte = (addr) => {
+		if (o.model) return o.model.byte(addr);
 		if (!on) return -1;
 		if (addr >= 0xa000 && addr < 0xc000) return o.img(bank * o.bankSize + (o.two ? 8192 : 0) + (addr & 0x1fff));
 		if (o.two && addr >= 0x8000 && addr < 0xa000) return o.img(bank * o.bankSize + (addr & 0x1fff));
@@ -1325,7 +1388,11 @@ const makeCpuRun = (o) => {
 			if (cartByte(addr) >= 0) c.quiet = c.rom = true;	// (a write to the cartridge's addresses: a ROM, and never driven)
 		}
 		// a $D5xx access: the bank, for the cycles after this one
-		if (c.region === 'cctl') {
+		if (o.model) {
+			if (c.region === 'cctl') { o.model.cctl(addr & 0xff, !rw, data); st.switches++; }
+			else if (c.region === 's4') o.model.s4(addr);
+			bank = o.model.bank;
+		} else if (c.region === 'cctl') {
 			const v = o.byAddr ? addr & 0xff : rw ? -1 : data;
 			if (v >= 0) { st.switches++; if (v & 0x80) on = false; else { on = true; bank = v & (o.banks - 1); } }
 		}
@@ -1514,21 +1581,41 @@ if (bigOpt && !engine) {
 	const type = Number(bigOpt.slice(8));
 	// (idx: the CAR's place in the image's directory, BIG30.CAR to BIG75.CAR by name; byAddr: the bank from the
 	// address of any $D5xx access, else from the byte written there)
-	const BT = { 30: { idx: 0, size: 262144, bank: 16384, banks: 16, start: 0, fam: 's4s5', fn: 'bc_run_s4s5' },
+	const BT0 = { 30: { idx: 0, size: 262144, bank: 16384, banks: 16, start: 0, fam: 's4s5', fn: 'bc_run_s4s5' },
 		31: { idx: 1, size: 524288, bank: 16384, banks: 32, start: 0, fam: 's4s5', fn: 'bc_run_16k' },
 		32: { idx: 2, size: 1048576, bank: 16384, banks: 64, start: 0, fam: 's4s5', fn: 'bc_run_16k' },
 		42: { idx: 3, size: 1048576, bank: 8192, banks: 128, start: 127, fam: 's5', fn: 'bc_run_s5', byAddr: true },
 		61: { idx: 4, size: 2097152, bank: 16384, banks: 128, start: 0, fam: 's4s5', fn: 'bc_run_16k', byAddr: true },
 		64: { idx: 5, size: 2097152, bank: 16384, banks: 128, start: 0, fam: 's4s5', fn: 'bc_run_16k' },
 		75: { idx: 6, size: 1048576, bank: 8192, banks: 128, start: 0, fam: 's5', fn: 'bc_run_s5', byAddr: true } }[type];
-	const NFILES = 7;
+	let NFILES = 7;
+	const ras = mode !== 'xl', buf16 = ras;	// (a 400/800: the one engine, with its buffer)
+	// famfs: fs=flashfs-fam.img (run_tests.sh: a CAR of every type up to 128K and of the new larger ones, F01.CAR
+	// to F58.CAR, then files without a header, R016.ROM to R128.ROM): bigcart= that type, or rom16, rom32, rom64, rom128
+	const FAM = [[1, 8], [2, 16], [3, 16], [8, 64], [9, 64], [10, 64], [11, 64], [12, 32], [13, 64], [14, 128], [15, 16], [17, 128], [18, 40], [22, 32], [23, 256], [24, 512], [25, 1024],
+		[26, 16], [27, 32], [28, 64], [29, 128], [33, 32], [34, 64], [35, 128], [36, 256], [37, 512], [38, 1024], [39, 8], [40, 16], [41, 128], [43, 128], [44, 8], [45, 16], [46, 4],
+		[50, 64], [51, 128], [52, 32], [54, 128], [55, 256], [56, 512], [57, 2], [58, 4]];
+	const RAW = { rom16: [2, 16], rom32: [12, 32], rom64: [13, 64], rom128: [14, 128] };
+	let famBT = null, bcHdr = 16;
+	if (opts.includes('famfs')) {
+		const name = bigOpt.slice(8);
+		NFILES = FAM.length + 4;
+		if (RAW[name]) { famBT = { idx: FAM.length + Object.keys(RAW).indexOf(name), size: RAW[name][1] * 1024, type: RAW[name][0] }; bcHdr = 0; }
+		else { const i = FAM.findIndex((f) => f[0] === Number(name)); if (i < 0) throw new Error(`no type ${name} in flashfs-fam.img`); famBT = { idx: i, size: FAM[i][1] * 1024, type: FAM[i][0] }; }
+	}
+	const BT = famBT || BT0;
 	if (!BT) throw new Error(`no big cart type ${type}`);
+	if (!BT.type) BT.type = type;
 	const hdr = readFileSync(new URL('../../source/Pico VSCode Project/a8_pico_cart/bigcart.h', import.meta.url), 'latin1');
 	const def = (name) => { const m = hdr.match(new RegExp(`#define\\s+${name}\\s+"?([^"\\r\\n\\t]+)"?`)); if (!m) throw new Error(`${name} not in bigcart.h`); return m[1]; };
 	const hasSym = (name) => new RegExp(`\\s${name}\\s*$`, 'm').test(readFileSync(mapPath, 'utf8'));
-	const ras = mode !== 'xl', buf16 = opts.includes('buf16');
-	if (ras) BT.fn = BT.fam === 's5' ? 'bc_read8' : 'bc_read16';
-	const want = (opts.find((x) => x.startsWith('bcwant=')) || '').slice(7) || (mode !== 'xl' && opts.includes('rightslot') ? 'slot' : opts.includes('bcbad') ? 'check' : hasSym(BT.fn) ? 'run' : 'noengine');
+	// b3on (a 400/800): bank 3's RAM is on for this launch: the probe's verdict "free" and K's switch are set here
+	const b3on = opts.includes('b3on');
+	const M = cartModel(BT.type, BT.size, (p) => BIGPAT(p), ras);
+	const everLo = M.lo || (BT.type >= 54 && BT.type <= 56), lo0 = M.lo, hi0 = M.hi;	// (what it shows at power-on)
+	if (ras) BT.fn = everLo || b3on ? 'bc_read16' : 'bc_read8';
+	if (ras && !BT.fam) { BT.fam = everLo ? 's4s5' : 's5'; BT.bank = 8192; BT.banks = 1; BT.start = 0; }
+	const want = (opts.find((x) => x.startsWith('bcwant=')) || '').slice(7) || (mode !== 'xl' && opts.includes('rightslot') && everLo ? (BT.size > 131072 ? 'slot' : 'slot16') : opts.includes('bcbad') ? 'check' : hasSym(BT.fn) ? 'run' : 'noengine');
 	const RX_DELAY = Number(def('BIGCART_RX_DELAY')), PASSES = Number(def('BIGCART_PREFLIGHT_PASSES'));
 	// bcacct[=nomiss]: a bus on which bytes come late (tads=260): the run passes if the engine's counters
 	// account for every read the 6502 would have got wrong (stale, missed, late or tight; nomiss: without
@@ -1539,14 +1626,16 @@ if (bigOpt && !engine) {
 	// mkflashfs from it alone): its bytes are what the bus must show, and it is the directory's entry bcidx= (0)
 	const bcImg = (opts.find((x) => x.startsWith('bcimg=')) || '').slice(6);
 	const bcFile = bcImg ? readFileSync(bcImg) : null;
-	if (bcFile) { BT.idx = optNum('bcidx', 0); if (bcFile[7] !== type || bcFile.length !== BT.size + 16) throw new Error(`${bcImg} isn't a CAR of type ${type}`); }
-	const BIGPAT = bcFile ? (p) => bcFile[16 + p] : (p) => (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff;
+	if (bcFile) { BT.idx = optNum('bcidx', 0); if (bcFile[7] !== BT.type || bcFile.length !== BT.size + 16) throw new Error(`${bcImg} isn't a CAR of type ${BT.type}`); }
+	// (flashfs-fam.img's images have 0 at the place the OS reads as $9FFC at power-on, where the type shows $8000-$9FFF then)
+	const zeroAt = famBT && M.lo ? (BT.type === 18 ? 0x4ffc : 0x1ffc) : -1;
+	const BIGPAT = bcFile ? (p) => bcFile[16 + p] : (p) => (p === zeroAt ? 0 : (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff);
 	// which file sectors the firmware keeps in RAM (bigcart_hot_slot)
 	const HOT_ROOM = BT.size > 1048576 ? 223 : 239, nSect = (BT.size + 16 + 511) >> 9;
 	const hotA = (BT.start * BT.bank + 16) >> 9, hotB = (BT.start * BT.bank + 16 + BT.bank - 1) >> 9, hotLen = hotB - hotA + 1;
 	const isHot = (s) => !ras && s < nSect && (s >= hotA && s <= hotB ? s - hotA : hotLen + (s < hotA ? s : s - hotLen)) < HOT_ROOM;	// (a 400/800: none)
 	let flashBytes = 0;
-	for (let q = 16; q < BT.size + 16; q++) if (!isHot(q >> 9)) flashBytes++;
+	for (let q = bcHdr; q < BT.size + bcHdr; q++) if (!isHot(q >> 9)) flashBytes++;
 	const bankHot = (b) => { for (let o = 0; o < BT.bank; o += 256) if (!isHot((b * BT.bank + 16 + o) >> 9)) return false; return isHot((b * BT.bank + 16 + BT.bank - 1) >> 9); };
 	const bankCold = (b) => { for (let o = 0; o < BT.bank; o += 256) if (isHot((b * BT.bank + 16 + o) >> 9)) return false; return !isHot((b * BT.bank + 16 + BT.bank - 1) >> 9); };
 
@@ -1650,8 +1739,8 @@ if (bigOpt && !engine) {
 		if (v === undefined) return a === 0xe000e018 ? (0x1000000 - Math.round((c1.t - c1.sbase) * mcu.clkSys / 1e9)) & 0xffffff : a === 0xe000e014 ? c1.rvr : 5;
 		if (a === 0xe000e018) {
 			c1.sbase = c1.t;
-			// (how long after pin S's fall: the fall is RAS_GATE into the bus cycle; not the loop's first two: its start)
-			if (c1.falls !== undefined && mode !== 'xl') { const late = (((c1.t - RAS_GATE) % T) + T) % T * mcu.clkSys / 1e9; c1.falls++; if (c1.falls > 2 && late > c1.fallMax) c1.fallMax = late; if (c1.falls > 2 && late > 26) { c1.fallLate++; c1.fallAt.push(c1.falls + ':' + late.toFixed(0)); } }
+			// (how long after pin S's fall: the fall is RAS_GATE into the bus cycle; not the loop's first three: its start)
+			if (c1.falls !== undefined && mode !== 'xl') { const late = (((c1.t - RAS_GATE) % T) + T) % T * mcu.clkSys / 1e9; c1.falls++; if (c1.falls > 3 && late > c1.fallMax) c1.fallMax = late; if (c1.falls > 3 && late > 26) { c1.fallLate++; c1.fallAt.push(c1.falls + ':' + late.toFixed(0) + '@' + c1.core.PC.toString(16)); } }
 		} else if (a === 0xe000e014) { c1.rvr = v; c1.falls = 0; c1.fallMax = 0; c1.fallLate = 0; c1.fallAt = []; }
 		return 0;
 	};
@@ -1720,25 +1809,33 @@ if (bigOpt && !engine) {
 	rd(0x01, 0, 'READ_CUR_DIR status');
 	rd(0x02, bcFile ? optNum('bcfiles', 1) : NFILES, 'READ_CUR_DIR entries');
 	act(() => { big.normal = { ...ssi }; big.clk0 = mcu.clkSys; return ssi.baudr === 4 && ssi.ssienr === 1 ? null : `the menu's flash clock divider is ${ssi.baudr}, want 4`; });
+	if (b3on) act(() => {
+		if (!ras) return 'b3on: a 400/800 bus';
+		mcu.sramView.setUint8(symbolAt('bank3_verdict') - 0x20000000, 1);	// BANK3_FREE
+		mcu.sramView.setUint8(symbolAt('bank3_wanted') - 0x20000000, 1);
+		if (opts.find((x) => x.startsWith('delay='))) mcu.sramView.setUint32(symbolAt('ras_sample_delay') - 0x20000000, optNum('delay', 0), true);
+		return null;
+	});
 	add({ addr: 0xd500, region: 'cctl', rw: 0, data: BT.idx });
 	// OPEN_ITEM: the table, the hot sectors, the preflight (as command(), but its polls are one object: millions of them for 2 MB)
 	add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0x00 });
 	pollGroup++;
 	{
 		const poll = { addr: 0xd500, region: 'cctl', rw: 1, poll: 0x11, group: pollGroup };
-		const polls = want === 'slot' ? 4000 : want === 'check' ? Math.round(BT.size / 1048576 * 700000) + 80000 : Math.round(BT.size / 1048576 * (ras ? 700000 : 600000) * PASSES) + 80000;
+		const polls = want === 'slot' || want === 'slot16' ? 4000 : want === 'check' ? Math.round(BT.size / 1048576 * 700000) + 80000 : Math.round(BT.size / 1048576 * (ras ? 700000 : 600000) * PASSES) + 80000;
 		for (let i = 0; i < polls; i++) add(poll);
 	}	// OPEN_ITEM: the table, the hot sectors, the preflight
 	const msg = { noengine: 'BIGCART_MSG_NO_ENGINE', check: 'BIGCART_MSG_CHECK', slot: 'BIGCART_MSG_SLOT' }[want];
+	const msgText = want === 'slot16' ? '16K carts need the right slot empty' : msg ? def(msg) : '';
 	if (want === 'run') rd(0x01, 1, 'OPEN_ITEM: a cartridge, ready to start');
 	// a 400/800: the menu's line before the start (bigcart.h's BC8_MSG_RUN, at $D5A0); an XL/XE: none
 	if (want === 'run' && ras) text(0xa0, def('BC8_MSG_RUN') + '\0', 'OPEN_ITEM: the launch line');
 	else if (want === 'run') rd(0xa0, 0, 'OPEN_ITEM: no launch line on an XL/XE');
-	else { rd(0x01, 4, `OPEN_ITEM: an error (${want})`); text(0x02, def(msg) + '\0', 'OPEN_ITEM: message'); }
+	else { rd(0x01, 4, `OPEN_ITEM: an error (${want})`); text(0x02, msgText + '\0', 'OPEN_ITEM: message'); }
 	act(() => {
 		if (ssi.baudr !== big.normal.baudr || ssi.dly !== big.normal.dly || ssi.ssienr !== 1 || ssi.ctrlr0 !== big.normal.ctrlr0 || ssi.spi !== big.normal.spi)
 			return `after OPEN_ITEM the SSI isn't as before: divider ${ssi.baudr}, RX delay ${ssi.dly}`;
-		if (want === 'slot') return big.fast || big.writes ? `a right slot cartridge: ${big.fast} fast flash reads, ${big.writes} SSI writes, want none` : null;
+		if (want === 'slot' || want === 'slot16') return big.fast || big.writes ? `a right slot cartridge: ${big.fast} fast flash reads, ${big.writes} SSI writes, want none` : null;
 		let flashSectors = 0;
 		for (let q = 0; q < nSect; q++) if (!isHot(q)) flashSectors++;
 		const timed = 0;
@@ -1809,14 +1906,147 @@ if (bigOpt && !engine) {
 				if (!c1.on || !guard.on) return `the loops aren't running: core 0 ${guard.on ? 'in' : 'not in'} ${BT.fn}, core 1 ${c1.on ? 'started' : 'not started'}`;
 			}
 			else if (st[0] !== 0x42435331 || st[1] !== type) return `bigcart_stats: magic ${st[0].toString(16)}, type ${st[1]}`;
-			if (mcu.gpio[RD5].outputValue !== true || (mcu.gpio[RD4].outputValue === true) !== (fam === 's4s5')) return 'RD4/RD5 at the start';
+			if (ras ? (mcu.gpio[RD5].outputValue === true) !== (hi0 || b3on) || (mcu.gpio[RD4].outputValue === true) !== (lo0 || b3on)
+				: mcu.gpio[RD5].outputValue !== true || (mcu.gpio[RD4].outputValue === true) !== (fam === 's4s5')) return 'RD4/RD5 at the start';
 			return null;
 		});
 		const bcRun = optNum('bcrun', 0);
 		if (bcRun) {
 			if (!bcFile) throw new Error('bcrun= needs bcimg=: the cartridge whose program runs');
-			cpuRun = makeCpuRun({ passes: bcRun, img: BIGPAT, bankSize: BT.bank, banks: BT.banks, start: BT.start, two: fam === 's4s5', byAddr: !!BT.byAddr, dma: !opts.includes('nodma'), max: optNum('bcmax', 0) });
+			cpuRun = makeCpuRun({ passes: bcRun, img: BIGPAT, bankSize: BT.bank, banks: BT.banks, start: BT.start, two: fam === 's4s5', byAddr: !!BT.byAddr, dma: !opts.includes('nodma'), max: optNum('bcmax', 0),
+				model: ras ? M : null });
 			big.cpu = cpuRun;
+		}
+		else if (ras) {
+			// ---- a 400/800: every type on the one engine, against the model. Reads of both 8Ks in every state the
+			// script reaches: what the cartridge shows there; with b3on the RAM where it shows nothing (read back as
+			// written, never driven in a write); else nothing driven. Switches as the type takes them, found by
+			// trying accesses on a copy of the model ----
+			const ramAt = cartRam + 131072 - 8192 - 16384, ramM = new Uint8Array(16384);
+			if (b3on) big.b3 = { lo: ramAt, hi: ramAt + 16384 };
+			big.model = M;
+			const rdc = (half, o, extra = {}) => {
+				o &= 0x1fff;
+				const addr = (half ? 0xa000 : 0x8000) | o, region = half ? 's5' : 's4', v = M.byte(addr);
+				if (v >= 0) add({ addr, region, rw: 1, expect: v, what: `state ${M.state()} read $${h4(addr)}`, ...extra });
+				else if (b3on) { add({ addr, region, rw: 1, b3: true, expect: ramM[half * 8192 + o], what: `state ${M.state()} RAM read $${h4(addr)}`, ...extra }); big.b3reads = (big.b3reads | 0) + 1; }
+				else add({ addr, region, rw: 1, quiet: true });
+				M.s4(addr);		// (Bounty Bob: the read itself switches, for the cycles after it)
+			};
+			const wrc = (half, o, d) => {
+				o &= 0x1fff; d &= 0xff;
+				const addr = (half ? 0xa000 : 0x8000) | o;
+				add({ addr, region: half ? 's5' : 's4', rw: 0, data: d, quiet: true });
+				if (M.byte(addr) < 0 && b3on) { ramM[half * 8192 + o] = d; big.b3writes = (big.b3writes | 0) + 1; }
+				M.s4(addr);
+			};
+			const s5 = (o) => rdc(1, o), s4 = (o) => rdc(0, o);
+			const any = (o) => rdc(rnd() & 1, o);
+			const cc = (a, w, d) => { add({ addr: 0xd500 | a, region: 'cctl', rw: w ? 0 : 1, data: d, quiet: true }); M.cctl(a, w, d); switches++; };
+			// an access after which the model is as wanted (pred), or any
+			const copy = () => { const c = cartModel(BT.type, BT.size, BIGPAT, true); c.bank = M.bank; c.b2 = M.b2; c.cnt = M.cnt; c.lo = M.lo; c.hi = M.hi; return c; };
+			const sw = (pred) => {
+				for (let i = 0; i < 4000; i++) {
+					const c = copy();
+					if (BT.type === 18) {
+						const a = 0x0ff6 + ((rnd() >>> 5) % 4) + (rnd() & 0x1000);
+						c.s4(0x8000 | a);
+						if (pred(c)) { rdc(0, a); switches++; return true; }
+					} else {
+						const a = (rnd() >>> 5) & 0xff, w = (rnd() >>> 9) & 1, d = (rnd() >>> 4) & 0xff;	// (not the generator's low bits: they repeat together)
+						c.cctl(a, w, d);
+						if (pred(c)) { cc(a, w, d); return true; }
+					}
+				}
+				return false;
+			};
+			const bankTo = (b) => (BT.type === 18 ? sw((c) => c.bank === b) && sw((c) => c.b2 === ((b * 3) & 3) && c.bank === b)
+				: sw((c) => c.hi && c.bank === b && (c.lo || !lo0)));
+						const banks = BT.type === 18 ? 4 : BT.type === 52 ? 4 : [1, 2, 39, 40, 46, 57, 58].includes(BT.type) ? 1 : [3, 15, 45].includes(BT.type) ? 3 : BT.type === 44 ? 2
+				: BT.size / (everLo && !((BT.type >= 12 && BT.type <= 14) || (BT.type >= 23 && BT.type <= 25) || (BT.type >= 33 && BT.type <= 38)) ? 16384 : 8192);
+			const ramTest = (half) => {	// the RAM where the cartridge shows nothing: written and read, back to back, as INC does it
+				const touched = [];
+				for (let i = 0; i < 24; i++) {
+					const o = rnd() & 0x1fff;
+					wrc(half, o, rnd()); touched.push(o);
+					if (i % 4 === 1) ram(0); else if (i % 4 === 2) rdc(half ^ 1, rnd()); else if (i % 4 === 3) ram(1);
+					rdc(half, o);
+				}
+				for (const o of [0x1ee, 0x1ef, 0x1f0, 0x1f1, 0x0000, 0x0001, 0x1ffe, 0x1fff]) wrc(half, o, rnd());
+				for (const o of [0x1ee, 0x1ef, 0x1f0, 0x1f1, 0x0000, 0x0001, 0x1ffe, 0x1fff]) rdc(half, o);
+				for (let i = 0; i < 6; i++) { const o = rnd() & 0x1fff; rdc(half, o); wrc(half, o, ramM[half * 8192 + o]); wrc(half, o, ramM[half * 8192 + o] + 1); rdc(half, o); touched.push(o); }
+				return touched;
+			};
+			// the power-on state: the vectors first, as the OS reads them; $9FFC (a 0 there in the image: $FF)
+			for (let o = 0x1ffa; o < 0x2000; o++) s5(o);
+			if (M.lo) s4(0x1ffc);
+			for (let i = 0; i < 40; i++) { any(rnd() & 0x1fff); if (i % 3 === 0) ram(i % 2); }
+			for (let o = 0x0100; o < 0x0118; o++) s5(o);
+			let lowRam = null;
+			if (b3on && !M.lo) lowRam = ramTest(0);		// RAM at $8000-$9FFF under a cartridge that shows only $A000-$BFFF
+			const tour = [...new Set([1, banks - 1, banks >> 1, 0, 2 % banks, 1 % banks, BT0 ? BT.start : 0])];
+			const canSwitch = banks > 1 && bankTo(tour[0]);
+			for (const b of canSwitch ? tour : []) {
+				bankTo(b);
+				s5(0x1ffc);	// a read in the very next cycle
+				for (let i = 0; i < 30; i++) { const r = rnd() % 8; if (r < 6) any(rnd() & 0x1fff); else ram(r === 7); }
+				// two cycles on one address, then the next: the byte must stay, and the read after is timed from its own cycle
+				for (let i = 0; i < 3 && M.hi; i++) {
+					const o = rnd() & 0x1ffe;
+					s5(o);
+					add({ addr: 0xa000 | o, region: 's5', rw: 1, hold: true, expect: M.byte(0xa000 | o), what: `state ${M.state()} read $${h4(0xa000 | o)} again` });
+					s5(o + 1);
+				}
+				// back to back, over a file sector's end (16 bytes of header: at $x1F0), a 4K bank's and the 8K's
+				for (let o = 0x01e6; o < 0x01fa; o++) s5(o);
+				for (let o = 0x0ffa; o < 0x1006; o++) s5(o);
+				for (let o = 0x1ffc; o < 0x2000; o++) s4(o);
+				for (let o = 0; o < 4; o++) s5(o);
+				if (BT.type === 18) for (let o = 0x0fe8; o < 0x1004; o++) s4(o);	// (through $8FF6-$8FF9: the banks switch under the reads)
+				// a write to the cartridge's ROM: never driven, nothing stored
+				wrc(1, rnd(), rnd());
+				s5(rnd() & 0x1fff);
+				// the same again, and at once another
+				bankTo(b); bankTo(tour[0]); bankTo(b); any(0x0000); any(0x1fff);
+				if (lowRam) for (let i = 0; i < 4; i++) rdc(0, lowRam[(rnd() >>> 3) % lowRam.length]);	// the RAM keeps its bytes through the switches
+			}
+			// a read of $D5xx is never answered
+			add({ addr: 0xd500 | 0x85, region: 'cctl', rw: 1, quiet: true }); M.cctl(0x85, 0, 0); switches++;
+			s5(0x0123); s4(0x0123);
+			// off (the types that can): nothing driven at its addresses, or with b3on the RAM there; on again
+			const off = sw((c) => !c.hi && (!M.lo || !c.lo));
+			if (off) {
+				for (let i = 0; i < 8; i++) { any(rnd() & 0x1fff); if (i & 1) ram(0); }
+				wrc(1, 0, 0x55);
+				if (b3on) { ramTest(1); ramTest(0); }
+				if (bankTo(tour[0])) {
+					for (let i = 0; i < 6; i++) any(rnd() & 0x1fff);
+					if (lowRam) for (let i = 0; i < 6; i++) rdc(0, lowRam[i]);
+					sw((c) => !c.hi);
+					if (b3on) for (let i = 0; i < 6; i++) { rdc(1, 0x1ee + i); rdc(0, 0x1ee + i); }
+					bankTo(tour[tour.length - 1]);
+				}
+				for (let i = 0; i < 8; i++) any(rnd() & 0x1fff);
+			}
+			// each 8K by itself (SIC)
+			if (BT.type >= 54 && BT.type <= 56) for (let i = 0; i < 8; i++) {
+				sw((c) => c.lo === !!(i & 1) && c.hi === !!(i & 2) && c.bank === (i * 3) % banks);
+				for (let j = 0; j < 8; j++) any(rnd() & 0x1fff);
+				if (b3on && (!M.lo || !M.hi)) { const half = M.lo ? 1 : 0, o = rnd() & 0x1fff; wrc(half, o, rnd()); rdc(half, o); }
+			}
+			for (let i = 0; i < 8; i++) any(rnd() & 0x1fff);
+			act(() => {
+				if (big.slowDuring) return `${big.slowDuring} flash reads at the menu's divider after ACTIVATE`;
+				if (ssi.baudr !== BIG_DIV || ssi.dly !== RX_DELAY) return `the engines' SSI at the end: divider ${ssi.baudr}, RX delay ${ssi.dly}`;
+				if (big.flashCode) return 'flash code ran at the fast divider';
+				if (guard.bad || c1.bad) return 'a loop left its code or its memory';
+				if (c1.c0waits) return `core 0 waited ${c1.c0waits} times for core 1's flash read`;
+				if (c1.fallLate) return `core 1 took pin S's fall more than 26 cycles late ${c1.fallLate} times (${c1.fallAt.join(' ')}): pin S is low for 37`;
+				if (canSwitch && c1.ptr.length < tour.length) return `the shared pointer written ${c1.ptr.length} times in ${switches} accesses`;
+				if (b3on) { let bad = 0; for (let i = 0; i < 16384; i++) if (mcu.sramView.getUint8(ramAt + i - 0x20000000) !== ramM[i]) bad++; if (bad) return `bank 3's RAM: ${bad} bytes aren't what the 6502 wrote`; }
+				return null;
+			});
+			big.switches = () => `${switches} switch accesses${canSwitch ? '' : ' (the type has no banks)'}${off ? ', off and on' : ''}`;
 		}
 		else {
 		// the start bank (kept in RAM): its vectors first, as the OS reads them
@@ -2969,7 +3199,8 @@ if (actions) console.log(`  firmware state checks: ${actionsRun - results.action
 if (sioFifoReads) console.log(`  after ACTIVATE: ${sioFifoReads} reads of the SIO FIFO (multicore_launch_core1; no core 1 in rp2040js)`);
 if (big) console.log(`  big cart (CAR ${big.type}, ${big.want}): ${big.fast} flash reads at divider ${BIG_DIV}, ${big.slowDuring} at another divider after ACTIVATE; SSI now divider ${big.ssi.baudr}, RX delay ${big.ssi.dly}; counters ${big.statsText()}`);
 for (const l of timingLines) console.log(`  /TIMING.TXT: "${l}"`);
-if (big && big.b3) console.log(`  b3rows: an 8K of RAM in a row: ${big.b3writes} writes and ${big.b3reads} reads of it`);
+if (big && big.b3) console.log(`  bank 3's RAM in the views: ${big.b3writes} writes and ${big.b3reads} reads of it`);
+if (big && big.switches) console.log(`  the script: ${big.switches()}`);
 if (cpuRun) {
 	console.log(`  the cartridge's program: ${cpuRun.passes} passes${cpuRun.err ? ` (${cpuRun.err})` : ''}; its counts: ERRORS ${cpuErr[0]}, WRONG BANK ${cpuErr[1]}, BAD SUM ${cpuErr[2]}; ${cpuRun.cycles} bus cycles, ${cpuRun.cartReads} reads of the cartridge by the 6502 and ${cpuRun.anticReads} by ANTIC, ${cpuRun.switches} bank writes; ${cpuRun.floats} reads found nothing on D0-D7`);
 	for (const [k, [least, n, under]] of Object.entries(cpuRun.leads).sort()) console.log(`    ${k}: ${n} reads, the byte on the bus ${least.toFixed(0)} ns before the cycle's end at the least${under ? `, ${under} under 70 ns` : ''}`);

@@ -33,6 +33,32 @@ for t, size in ((30, 262144), (31, 524288), (32, 1048576), (42, 1048576), (61, 2
     open('%s/BIG%d.CAR' % (sys.argv[1], t), 'wb').write(head + body)
 PY
 "$OUT/mkflashfs" "$HERE/sim/flashfs-big.img" "$OUT/BIG30.CAR" "$OUT/BIG31.CAR" "$OUT/BIG32.CAR" "$OUT/BIG42.CAR" "$OUT/BIG61.CAR" "$OUT/BIG64.CAR" "$OUT/BIG75.CAR" > /dev/null
+# flashfs-fam.img: a made-up CAR of every type up to 128K and of the new larger ones (bigcart.h: the 400/800 serves
+# them all with one engine), F01.CAR to F58.CAR, and four files without a header (16K; 32K, 64K, 128K: XEGS by
+# size). The same pattern; where the type shows $8000-$9FFF at power-on, 0 at the place the OS reads as $9FFC
+# (the 400/800's patch: docs/DEVELOPMENT.md)
+python3 - "$OUT" <<'PY'
+import sys
+pat = lambda p: (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff
+FAM = [(1, 8), (2, 16), (3, 16), (8, 64), (9, 64), (10, 64), (11, 64), (12, 32), (13, 64), (14, 128), (15, 16), (17, 128), (18, 40), (22, 32), (23, 256), (24, 512), (25, 1024),
+       (26, 16), (27, 32), (28, 64), (29, 128), (33, 32), (34, 64), (35, 128), (36, 256), (37, 512), (38, 1024), (39, 8), (40, 16), (41, 128), (43, 128), (44, 8), (45, 16), (46, 4),
+       (50, 64), (51, 128), (52, 32), (54, 128), (55, 256), (56, 512), (57, 2), (58, 4)]
+LO = {2, 12, 13, 14, 18, 40} | set(range(23, 39))
+names = []
+for t, k in FAM:
+    body = bytearray(pat(p) for p in range(k * 1024))
+    if t in LO:
+        body[0x4ffc if t == 18 else 0x1ffc] = 0
+    names.append('F%02d.CAR' % t)
+    open('%s/%s' % (sys.argv[1], names[-1]), 'wb').write(b'CART' + t.to_bytes(4, 'big') + (sum(body) & 0xffffffff).to_bytes(4, 'big') + bytes(4) + body)
+for k in (16, 32, 64, 128):
+    body = bytearray(pat(p) for p in range(k * 1024))
+    body[0x1ffc] = 0
+    names.append('R%03d.ROM' % k)
+    open('%s/%s' % (sys.argv[1], names[-1]), 'wb').write(body)
+open(sys.argv[1] + '/fam.list', 'w').write('\n'.join(names))
+PY
+( cd "$OUT" && ./mkflashfs "$HERE/sim/flashfs-fam.img" $(cat fam.list) > /dev/null )
 # flashfs-16.img: the 8K CAR and a 16K ROM (all $FF: an 8K cartridge's
 # header isn't in it), for the right slot test: on an 800 with a cartridge
 # there, the 16K one must be refused
