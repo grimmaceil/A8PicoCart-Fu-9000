@@ -34,7 +34,7 @@ for t, size in ((30, 262144), (31, 524288), (32, 1048576), (42, 1048576), (61, 2
 PY
 "$OUT/mkflashfs" "$HERE/sim/flashfs-big.img" "$OUT/BIG30.CAR" "$OUT/BIG31.CAR" "$OUT/BIG32.CAR" "$OUT/BIG42.CAR" "$OUT/BIG61.CAR" "$OUT/BIG64.CAR" "$OUT/BIG75.CAR" > /dev/null
 # flashfs-fam.img: a made-up CAR of every type up to 128K and of the new larger ones (bigcart.h: the 400/800 serves
-# them all with one engine), F01.CAR to F58.CAR, and four files without a header (16K; 32K, 64K, 128K: XEGS by
+# them all with one engine), F01.CAR to F111.CAR, and four files without a header (16K; 32K, 64K, 128K: XEGS by
 # size). The same pattern; where the type shows $8000-$9FFF at power-on, 0 at the place the OS reads as $9FFC
 # (the 400/800's patch: docs/DEVELOPMENT.md)
 python3 - "$OUT" <<'PY'
@@ -42,8 +42,9 @@ import sys
 pat = lambda p: (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff
 FAM = [(1, 8), (2, 16), (3, 16), (8, 64), (9, 64), (10, 64), (11, 64), (12, 32), (13, 64), (14, 128), (15, 16), (17, 128), (18, 40), (22, 32), (23, 256), (24, 512), (25, 1024),
        (26, 16), (27, 32), (28, 64), (29, 128), (33, 32), (34, 64), (35, 128), (36, 256), (37, 512), (38, 1024), (39, 8), (40, 16), (41, 128), (43, 128), (44, 8), (45, 16), (46, 4),
-       (50, 64), (51, 128), (52, 32), (54, 128), (55, 256), (56, 512), (57, 2), (58, 4)]
-LO = {2, 12, 13, 14, 18, 40} | set(range(23, 39))
+       (50, 64), (51, 128), (52, 32), (54, 128), (55, 256), (56, 512), (57, 2), (58, 4),
+       (67, 64), (69, 32), (70, 64), (104, 8), (105, 16), (106, 32), (107, 64), (108, 128), (109, 256), (110, 512), (111, 1024)]
+LO = {2, 12, 13, 14, 18, 40, 67} | set(range(23, 39))
 names = []
 for t, k in FAM:
     body = bytearray(pat(p) for p in range(k * 1024))

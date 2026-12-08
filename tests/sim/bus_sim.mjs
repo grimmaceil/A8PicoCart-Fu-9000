@@ -1333,7 +1333,7 @@ let cpuRun = null;
 const cartModel = (type, size, pat, patch) => {
 	const XEGS = [3, 7, 15, 31, 63, 127];
 	const m = { type, size, bank: type === 42 ? 127 : type === 15 || type === 44 ? 1 : 0, b2: 0, cnt: 0, hi: true,
-		lo: type === 2 || (type >= 12 && type <= 14) || (type >= 23 && type <= 38) || type === 18 || type === 40 || type === 64 || type === 61 };
+		lo: type === 2 || (type >= 12 && type <= 14) || (type >= 23 && type <= 38) || type === 18 || type === 40 || type === 64 || type === 61 || type === 67 };
 	const start = { bank: m.bank, b2: 0 };
 	m.cctl = (a, w, d) => {
 		const t = m.type;
@@ -1342,6 +1342,9 @@ const cartModel = (type, size, pat, patch) => {
 		else if (t === 43) { if ((a & 0xe0) === 0xe0) { m.bank = (~a & 7) + (a & 0x10 ? 0 : 8); m.hi = !(a & 8); } }
 		else if ((t >= 12 && t <= 14) || (t >= 23 && t <= 25)) { if (w) m.bank = d & XEGS[t < 20 ? t - 12 : t - 20]; }
 		else if (t >= 33 && t <= 38) { if (w) { m.bank = d & XEGS[t - 33]; m.lo = m.hi = !(d & 0x80); } }
+		else if (t === 67) { if (w) m.bank = d & 7; }
+		else if (t >= 104 && t <= 111) { m.bank = a & (size / 8192 - 1); m.hi = !(a & 0x80); }
+		else if (t === 69 || t === 70) m.bank = (m.bank + 1) & (size / 8192 - 1);
 		else if (t === 17) { if (w) { m.bank = d & 15; m.hi = !(d & 0x80); } }
 		else if ((t >= 26 && t <= 32) || t === 64) { if (w) { m.bank = d & (size / 16384 - 1); m.lo = m.hi = !(d & 0x80); } }
 		else if (t === 61) { m.bank = a & 127; m.lo = m.hi = !(a & 0x80); }
@@ -1367,7 +1370,7 @@ const cartModel = (type, size, pat, patch) => {
 		const t = m.type;
 		if (!(half ? m.hi : m.lo)) return -2;
 		if (t === 2 || t === 40 || (t >= 26 && t <= 32) || t === 64 || t === 61 || (t >= 54 && t <= 56)) return m.bank * 16384 + half * 8192 + a;
-		if ((t >= 12 && t <= 14) || (t >= 23 && t <= 25) || (t >= 33 && t <= 38)) return half ? size - 8192 + a : m.bank * 8192 + a;
+		if ((t >= 12 && t <= 14) || (t >= 23 && t <= 25) || (t >= 33 && t <= 38) || t === 67) return half ? size - 8192 + a : m.bank * 8192 + a;
 		if (t === 18) return half ? 0x8000 + a : a < 4096 ? m.bank * 4096 + a : 0x4000 + m.b2 * 4096 + a - 4096;
 		if (t === 15 || t === 44) return a < 4096 ? m.bank * 4096 + a : a - 4096;
 		if (t === 3 || t === 45) return a < 4096 ? m.bank * 4096 + a : 0x3000 + a - 4096;
@@ -1611,17 +1614,20 @@ if (bigOpt && !engine) {
 	let NFILES = 7;
 	const ras = mode !== 'xl', buf16 = true;	// (the one engine, with its buffer, on both machines; ras: a 400/800: bank 3, the $9FFC patch, the scan's sample point)
 	// famfs: fs=flashfs-fam.img (run_tests.sh: a CAR of every type up to 128K and of the new larger ones, F01.CAR
-	// to F58.CAR, then files without a header, R016.ROM to R128.ROM): bigcart= that type, or rom16, rom32, rom64, rom128
+	// to F111.CAR, then files without a header, R016.ROM to R128.ROM): bigcart= that type, or rom16, rom32, rom64, rom128
 	const FAM = [[1, 8], [2, 16], [3, 16], [8, 64], [9, 64], [10, 64], [11, 64], [12, 32], [13, 64], [14, 128], [15, 16], [17, 128], [18, 40], [22, 32], [23, 256], [24, 512], [25, 1024],
 		[26, 16], [27, 32], [28, 64], [29, 128], [33, 32], [34, 64], [35, 128], [36, 256], [37, 512], [38, 1024], [39, 8], [40, 16], [41, 128], [43, 128], [44, 8], [45, 16], [46, 4],
-		[50, 64], [51, 128], [52, 32], [54, 128], [55, 256], [56, 512], [57, 2], [58, 4]];
+		[50, 64], [51, 128], [52, 32], [54, 128], [55, 256], [56, 512], [57, 2], [58, 4],
+		[67, 64], [69, 32], [70, 64], [104, 8], [105, 16], [106, 32], [107, 64], [108, 128], [109, 256], [110, 512], [111, 1024]];
 	const RAW = { rom16: [2, 16], rom32: [12, 32], rom64: [13, 64], rom128: [14, 128] };
+	// (the menu's directory is sorted by name: F104.CAR comes after F10.CAR)
+	const famNames = [...FAM.map((f) => `F${String(f[0]).padStart(2, '0')}.CAR`), ...Object.keys(RAW).map((k) => `R${String(RAW[k][1]).padStart(3, '0')}.ROM`)].sort();
 	let famBT = null, bcHdr = 16;
 	if (opts.includes('famfs')) {
 		const name = bigOpt.slice(8);
 		NFILES = FAM.length + 4;
-		if (RAW[name]) { famBT = { idx: FAM.length + Object.keys(RAW).indexOf(name), size: RAW[name][1] * 1024, type: RAW[name][0] }; bcHdr = 0; }
-		else { const i = FAM.findIndex((f) => f[0] === Number(name)); if (i < 0) throw new Error(`no type ${name} in flashfs-fam.img`); famBT = { idx: i, size: FAM[i][1] * 1024, type: FAM[i][0] }; }
+		if (RAW[name]) { famBT = { idx: famNames.indexOf(`R${String(RAW[name][1]).padStart(3, '0')}.ROM`), size: RAW[name][1] * 1024, type: RAW[name][0] }; bcHdr = 0; }
+		else { const i = FAM.findIndex((f) => f[0] === Number(name)); if (i < 0) throw new Error(`no type ${name} in flashfs-fam.img`); famBT = { idx: famNames.indexOf(`F${String(name).padStart(2, '0')}.CAR`), size: FAM[i][1] * 1024, type: FAM[i][0] }; }
 	}
 	// (bcimg= with a type that isn't one of the seven: the file's own size)
 	const bcImg0 = (opts.find((x) => x.startsWith('bcimg=')) || '').slice(6);

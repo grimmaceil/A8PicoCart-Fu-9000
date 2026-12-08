@@ -39,7 +39,7 @@
 **Interfaces:**
 - Produces: rows `{104..111}`: `BC_K8(8,16,32,64,128,256,512,1024)`, bank_mask `0x00,0x01,0x03,0x07,0x0F,0x1F,0x3F,0x7F`, `BC_T_ADDR`, amask 0, aval 0, inv 0, off_lo `0x80`, off_hi `0x80`. Rows 69 and 70: `BC_K8(32)` / `BC_K8(64)`, bank_mask 3 / 7, `BC_T_COUNT`, `.map_mask = 3` / `7`, `.map = bc_map_count8` (`static const uint8_t bc_map_count8[8] = {0,1,2,3,4,5,6,7}`). Row 67: type 13's row with car_type 67.
 
-- [ ] **Step 1: Write the failing tests.** In `test_types`, take 110 out of `others` and add:
+- [x] **Step 1: Write the failing tests.** In `test_types`, take 110 out of `others` and add:
   - `bigcart_find(110)`: bank_mask `0x3F`, bank_size 8192, size 524288, start_bank 0.
   - For each of 104-111 and v in 0..255: `bc_rule(t, v)` == `(v & bank_mask) | (v & 0x80 ? BC_ST_LO_OFF | BC_ST_HI_OFF : 0)`.
   - For 69 and 70: `trig == BC_T_COUNT`, `map_mask == 3` / `7`, and `bc_rule(t, v) == v` for v ≤ map_mask.
@@ -52,10 +52,10 @@
   - `model_init`: 67 shows lo like 13.
 
   Add `(67,64),(69,32),(70,64)` and `(104,8)…(111,1024)` to `run_tests.sh`'s `FAM` (67 in `LO`). Add the same rules to `bus_sim.mjs`'s model.
-- [ ] **Step 2: Run, expect failures.** `bash tests/run_tests.sh` (in WSL): FAIL on "type 110 …" and the new types' checks (`bigcart_find` returns NULL).
-- [ ] **Step 3: Add the rows and `bc_map_count8` to `bigcart.h`**, each with a comment naming atari800's rule (`access_D5`: `new_state = addr` for J(atari)Cart, `(old+1)&3`/`&7` for aDawliah; type 67: why it is 13's row).
-- [ ] **Step 4: Run, expect PASS.** `bash tests/run_tests.sh`: all pass, `test_bc8` included (every new type's views against the model, with and without bank 3, on both machines).
-- [ ] **Step 5: Commit** `bigcart.h`, the tests and `flashfs-fam.img`: "Types 104-111 (J(atari)Cart), 69, 70 (aDawliah) and 67 (XEGS 64K banks 8-15): rows of the one engine".
+- [x] **Step 2: Run, expect failures.** `bash tests/run_tests.sh` (in WSL): FAIL on "type 110 …" and the new types' checks (`bigcart_find` returns NULL).
+- [x] **Step 3: Add the rows and `bc_map_count8` to `bigcart.h`**, each with a comment naming atari800's rule (`access_D5`: `new_state = addr` for J(atari)Cart, `(old+1)&3`/`&7` for aDawliah; type 67: why it is 13's row).
+- [x] **Step 4: Run, expect PASS.** `bash tests/run_tests.sh`: all pass, `test_bc8` included (every new type's views against the model, with and without bank 3, on both machines).
+- [x] **Step 5: Commit** `bigcart.h`, the tests and `flashfs-fam.img`: "Types 104-111 (J(atari)Cart), 69, 70 (aDawliah) and 67 (XEGS 64K banks 8-15): rows of the one engine".
 
 ### Task 2: An image at $8000 only: Right slot 8K (21), Low bank 8K (53), Right slot 4K (59)
 

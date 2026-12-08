@@ -84,6 +84,7 @@ static const uint8_t bc_map_oss034[16] = { 0, BC_K, BC_K, 1, 2, BC_K, BC_K, 1, B
 static const uint8_t bc_map_oss043[16] = { 0, BC_K, BC_K, 2, 1, BC_K, BC_K, 2, BC_O8 };			// ... 043M
 static const uint8_t bc_map_sdx128[32] = { 15, 14, 13, 12, 11, 10, 9, 8, BC_O8, 7, 6, 5, 4, 3, 2, 1, 0, BC_O8 };	// $D5E0-$D5EF: the upper 64K; $D5F0-: the lower; inverted; A3: off
 static const uint8_t bc_map_mcalc[8] = { 0, 1, 2, 3, BC_OFF, 0, 0, 0 };							// Microcalc: 5 states (map_mask 4: the count's top)
+static const uint8_t bc_map_count8[8] = { 0, 1, 2, 3, 4, 5, 6, 7 };								// aDawliah: the count is the bank (map_mask 3 or 7)
 #undef BC_K
 #undef BC_O8
 
@@ -110,6 +111,10 @@ static const bigcart_type_t bigcart_types[] = {
 	{ 43, 0, 0x0F, BC_K8(128),  BC_T_ADDR, 0xE0, 0xE0, .map_mask = 31, .map = bc_map_sdx128 },	// SpartaDOS X 128K
 	{ 12, 0, 0x03, BC_XEGS(32) },																// XEGS 32K
 	{ 13, 0, 0x07, BC_XEGS(64) },
+	// XEGS 64K, banks 8-15 (67). atari800 (set_map/access_D5 of CARTRIDGE_XEGS_8F_64): a write to $D5xx, state =
+	// byte & $0F; $8000 = bank state & 7 while bit 3 is set, else $FF (power-on too); $A000 = the image's last 8K.
+	// Here it is 13's row: $8000 shows bank byte & 7 always. Its software writes 8-15, which pick the same banks
+	{ 67, 0, 0x07, BC_XEGS(64) },
 	{ 14, 0, 0x0F, BC_XEGS(128) },
 	{ 23, 0, 0x1F, BC_XEGS(256) },
 	{ 24, 0, 0x3F, BC_XEGS(512) },
@@ -140,9 +145,24 @@ static const bigcart_type_t bigcart_types[] = {
 	{ 50, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0, 0, 0, 0x10, 0x10 },								// Turbosoft 64K
 	{ 51, 0, 0x0F, BC_K8(128),  BC_T_ADDR, 0, 0, 0, 0x10, 0x10 },
 	{ 52, 0, 0x03, BC_K8(32),   BC_T_COUNT, .map_mask = 4, .map = bc_map_mcalc },				// Microcalc 32K
+	// aDawliah 32K, 64K (69, 70). atari800 (access_D5, reads and writes alike): state = (state + 1) & 3 / & 7, the
+	// bank at $A000-$BFFF; never off; power-on 0. The engine's count wraps at map_mask + 1: the count is the bank
+	{ 69, 0, 0x03, BC_K8(32),   BC_T_COUNT, .map_mask = 3, .map = bc_map_count8 },
+	{ 70, 0, 0x07, BC_K8(64),   BC_T_COUNT, .map_mask = 7, .map = bc_map_count8 },
 	{ 54, 0, 0x07, BC_K16(128), BC_T_DATA, 0xE0, 0x00, 0x20, 0x20, 0x40, .start_off = 1 },	// SIC 128K: D5: lo on, D6: hi off
 	{ 55, 0, 0x0F, BC_K16(256), BC_T_DATA, 0xE0, 0x00, 0x20, 0x20, 0x40, .start_off = 1 },
 	{ 56, 0, 0x1F, BC_K16(512), BC_T_DATA, 0xE0, 0x00, 0x20, 0x20, 0x40, .start_off = 1 },
+	// J(atari)Cart 8K to 1 MB (104-111). atari800 (access_D5, reads and writes alike, all of $D500-$D5FF): state =
+	// the address's low byte; $A000-$BFFF = bank state & (banks - 1), off while state & $80; $8000 never; power-on
+	// 0. Atarimax 1 MB's (75) rule with fewer bank bits
+	{ 104, 0, 0x00, BC_K8(8),    BC_T_ADDR, 0, 0, 0, 0x80, 0x80 },
+	{ 105, 0, 0x01, BC_K8(16),   BC_T_ADDR, 0, 0, 0, 0x80, 0x80 },
+	{ 106, 0, 0x03, BC_K8(32),   BC_T_ADDR, 0, 0, 0, 0x80, 0x80 },
+	{ 107, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0, 0, 0, 0x80, 0x80 },
+	{ 108, 0, 0x0F, BC_K8(128),  BC_T_ADDR, 0, 0, 0, 0x80, 0x80 },
+	{ 109, 0, 0x1F, BC_K8(256),  BC_T_ADDR, 0, 0, 0, 0x80, 0x80 },
+	{ 110, 0, 0x3F, BC_K8(512),  BC_T_ADDR, 0, 0, 0, 0x80, 0x80 },								// (Flicky)
+	{ 111, 0, 0x7F, BC_K8(1024), BC_T_ADDR, 0, 0, 0, 0x80, 0x80 },
 	{ 57, 0, 0x00, 2048, 2048,  BC_L2, BC_T_NONE },											// 2K
 	{ 58, 0, 0x00, 4096, 4096,  BC_L4, BC_T_NONE },											// 4K
 };

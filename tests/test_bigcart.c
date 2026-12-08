@@ -50,7 +50,7 @@ static uint32_t rnd(void) { rnd_state = rnd_state * 1103515245u + 12345u; return
 static void test_types(void)
 {
 	// not ours
-	static const int others[] = { 0, 4, 5, 6, 7, 16, 19, 20, 21, 47, 53, 59, 60, 62, 63, 65, 74, 76, 110, 255 };
+	static const int others[] = { 0, 4, 5, 6, 7, 16, 19, 20, 21, 47, 53, 59, 60, 62, 63, 65, 74, 76, 255 };
 	for (size_t i = 0; i < sizeof others / sizeof others[0]; i++)
 		CHECK(bigcart_find(others[i]) == NULL, "type %d is not a type we serve", others[i]);
 	const bigcart_type_t *t = bigcart_find(42);
@@ -59,6 +59,29 @@ static void test_types(void)
 	CHECK(t && t->start_bank == 0 && t->bank_mask == 0x7F && t->bank_size == 8192 && t->size == 1048576, "type 75: Atarimax 1 MB new, starts in bank 0");
 	t = bigcart_find(64);
 	CHECK(t && t->start_bank == 0 && t->bank_mask == 0x7F && t->bank_size == 16384 && t->size == 2097152, "type 64: MegaCart 2 MB, 128 banks");
+	t = bigcart_find(110);
+	CHECK(t && t->start_bank == 0 && t->bank_mask == 0x3F && t->bank_size == 8192 && t->size == 524288, "type 110: J(atari)Cart 512K, 64 banks of 8K from bank 0");
+	// J(atari)Cart 8K to 1 MB (atari800: any access to $D5xx, the state = A0-A7: the bank its low bits, A7: off)
+	for (int c = 104; c <= 111; c++) {
+		t = bigcart_find(c);
+		CHECK(t && t->size == 8192u << (c - 104) && t->bank_mask == (1u << (c - 104)) - 1 && t->trig == BC_T_ADDR, "type %d: J(atari)Cart, %u banks of 8K", c, 1u << (c - 104));
+		for (uint32_t v = 0; t && v < 256; v++)
+			CHECK(bc_rule(t, v) == (int32_t)((v & t->bank_mask) | (v & 0x80 ? BC_ST_LO_OFF | BC_ST_HI_OFF : 0)), "type %d: $D5%02X", c, (unsigned)v);
+	}
+	// aDawliah (atari800: every access to $D5xx: the next bank of 4 or 8)
+	for (int c = 69; c <= 70; c++) {
+		t = bigcart_find(c);
+		CHECK(t && t->trig == BC_T_COUNT && t->map_mask == (c == 69 ? 3 : 7) && t->bank_mask == t->map_mask && t->size == (c == 69 ? 32768u : 65536u), "type %d: aDawliah: by count, %d banks", c, c == 69 ? 4 : 8);
+		for (uint32_t v = 0; t && v <= t->map_mask; v++)
+			CHECK(bc_rule(t, v) == (int32_t)v, "type %d: access %u shows bank %u", c, (unsigned)v, (unsigned)v);
+	}
+	// XEGS 64K banks 8-15: type 13's row
+	{
+		const bigcart_type_t *a = bigcart_find(67), *b = bigcart_find(13);
+		bigcart_type_t x;
+		if (a) { x = *a; x.car_type = 13; }
+		CHECK(a && b && !memcmp(&x, b, sizeof x), "type 67 is type 13's row");
+	}
 	for (size_t i = 0; i < BIGCART_TYPES; i++) {
 		t = &bigcart_types[i];
 		CHECK(t->size <= BIGCART_MAX_IMAGE && bigcart_sectors(t, 16) <= BIGCART_MAX_SECTORS, "type %d: at most 2 MB", t->car_type);
@@ -109,7 +132,7 @@ typedef struct { int type; uint32_t size, bank, b2, cnt; bool lo, hi; } model_t;
 static void model_init(model_t *m, int type, uint32_t size)
 {
 	*m = (model_t){ .type = type, .size = size, .hi = true };
-	m->lo = type == 2 || (type >= 12 && type <= 14) || (type >= 23 && type <= 38 && type != 22) || type == 18 || type == 40 || type == 64 || type == 61;
+	m->lo = type == 2 || (type >= 12 && type <= 14) || (type >= 23 && type <= 38 && type != 22) || type == 18 || type == 40 || type == 64 || type == 61 || type == 67;
 	if (type == 42) m->bank = 127;
 	if (type == 15 || type == 44) m->bank = 1;
 }
@@ -125,6 +148,9 @@ static void model_cctl(model_t *m, uint32_t a, bool w, uint32_t d)
 		break;
 	case 43: if ((a & 0xE0) == 0xE0) { m->bank = (~a & 7) + (a & 0x10 ? 0 : 8); m->hi = !(a & 8); } break;
 	case 12: case 13: case 14: case 23: case 24: case 25: if (w) m->bank = d & xegs[m->type < 20 ? m->type - 12 : m->type - 20]; break;
+	case 67: if (w) m->bank = d & 7; break;		// (as 13: the bytes its software writes, 8-15, pick the same banks)
+	case 104: case 105: case 106: case 107: case 108: case 109: case 110: case 111: m->bank = a & (m->size / 8192 - 1); m->hi = !(a & 0x80); break;
+	case 69: case 70: m->bank = (m->bank + 1) & (m->size / 8192 - 1); break;
 	case 33: case 34: case 35: case 36: case 37: case 38: if (w) { m->bank = d & xegs[m->type - 33]; m->lo = m->hi = !(d & 0x80); } break;
 	case 17: if (w) { m->bank = d & 15; m->hi = !(d & 0x80); } break;
 	case 26: case 27: case 28: case 29: case 30: case 31: case 32: case 64:
@@ -164,7 +190,7 @@ static int32_t model_src(const model_t *m, uint32_t half, uint32_t a)
 	switch (m->type) {
 	case 2: case 40: case 26: case 27: case 28: case 29: case 30: case 31: case 32: case 64: case 61: case 54: case 55: case 56:
 		return (int32_t)(m->bank * 16384 + half * 8192 + a);
-	case 12: case 13: case 14: case 23: case 24: case 25: case 33: case 34: case 35: case 36: case 37: case 38:
+	case 12: case 13: case 14: case 23: case 24: case 25: case 33: case 34: case 35: case 36: case 37: case 38: case 67:
 		return (int32_t)(half ? m->size - 8192 + a : m->bank * 8192 + a);
 	case 18: return (int32_t)(half ? 0x8000 + a : a < 4096 ? m->bank * 4096 + a : 0x4000 + m->b2 * 4096 + a - 4096);
 	case 15: case 44: return (int32_t)(a < 4096 ? m->bank * 4096 + a : a - 4096);

@@ -265,7 +265,7 @@ if [ -f flashfs-big.img ]; then
 	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 $XL8 tads=260 maxms=6000
 	run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=30 xip=7 tads=140 maxms=6000
 	if [ -f flashfs-fam.img ]; then
-		for t in 1 2 3 8 9 10 11 12 13 14 15 17 18 22 23 24 25 26 27 28 29 33 34 35 36 37 38 39 40 41 43 44 45 46 50 51 52 54 55 56 57 58 rom16 rom32 rom64 rom128; do
+		for t in 1 2 3 8 9 10 11 12 13 14 15 17 18 22 23 24 25 26 27 28 29 33 34 35 36 37 38 39 40 41 43 44 45 46 50 51 52 54 55 56 57 58 67 69 70 104 110 111 rom16 rom32 rom64 rom128; do
 			run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $XL8 tads=100 maxms=6000
 			run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $XL8 tads=140 maxms=6000
 		done
@@ -309,7 +309,7 @@ if [ -f flashfs-big.img ]; then
 	# a header): against a model of the cartridge (bus_sim.mjs, cartModel), the type's own switches, off and on,
 	# 4K banks, Bounty Bob's bank reads, the $9FFC patch; nothing driven in any other cycle
 	if [ -f flashfs-fam.img ]; then
-		for t in 1 2 3 8 9 10 11 12 13 14 15 17 18 22 23 24 25 26 27 28 29 33 34 35 36 37 38 39 40 41 43 44 45 46 50 51 52 54 55 56 57 58 rom16 rom32 rom64 rom128; do
+		for t in 1 2 3 8 9 10 11 12 13 14 15 17 18 22 23 24 25 26 27 28 29 33 34 35 36 37 38 39 40 41 43 44 45 46 50 51 52 54 55 56 57 58 67 69 70 104 105 106 107 108 109 110 111 rom16 rom32 rom64 rom128; do
 			# (oscold c1delay=400: the OS's cold start right after ACTIVATE, the second core 0.4 ms to start)
 			run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=180 oscold c1delay=400 maxms=6000
 		done
@@ -319,7 +319,7 @@ if [ -f flashfs-big.img ]; then
 		for t in 12 18; do run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=260 maxms=6000; done
 		# b3on: with bank 3's RAM (the verdict "free" and the switch set here): the RAM read and written at
 		# $8000-$9FFF under a cartridge that shows only $A000-$BFFF, and in both 8Ks while the cartridge is off
-		for t in 1 3 8 12 18 33 39 46 52 54 58; do
+		for t in 1 3 8 12 18 33 39 46 52 54 58 69 110; do
 			run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=180 b3on oscold c1delay=400 maxms=6000
 		done
 		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 rightslot reset=por maxms=900
