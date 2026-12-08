@@ -38,6 +38,8 @@
 	opt h-
 	org $2000
 
+; FFOFF (Flash MegaCart 4 MB): the byte $FF switches the cart off: bank 254
+; is taken for it (banks 0-254 are tested; the image's bank 255 is never shown)
 ; XEGS (mkbigtest.py): the banks are 8K at $8000-$9FFF (the image's last 8K
 ; stays at $A000-$BFFF: this program's copy and the start code come from
 ; there): everything of a bank is $2000 lower
@@ -117,6 +119,11 @@ seeded	lda s1
 
 roundlp	jsr rnd
 	and #NBANKS-1
+	.if FFOFF
+	cmp #$ff
+	bne *+4
+	lda #$fe
+	.endif
 	sta bank
 	tax
 	jsr SWITCH	; the switch, and the next opcode from the new bank
@@ -180,6 +187,11 @@ r3	dec cnt
 	bne rdlp
 	jsr rnd		; the hops: this bank, another, and back
 	and #NBANKS-1
+	.if FFOFF
+	cmp #$ff
+	bne *+4
+	lda #$fe
+	.endif
 	sta cold
 	tax
 	ldy bank

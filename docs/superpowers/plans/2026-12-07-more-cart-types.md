@@ -147,14 +147,14 @@
 - Consumes: Tasks 1 and 3's rows.
 - Produces: `BIGRAND104.CAR` … `BIGRAND111.CAR`, `BIGRAND67.CAR`, `BIGRAND63.CAR` (`--rand`).
 
-- [ ] **Step 1: Add the families.**
+- [x] **Step 1: Add the families.**
   - 104-111: 8K, banks = size/8K, by address, `cctl` 0x00 (A0-A6 the bank, as Atarimax 1 MB new).
   - 67: as 13 with `xegs`, the bytes written 8-15 (a new key `xegs8f`: the written byte has bit 3 set).
   - 63: 16K, banks 255 (0-254), by data at $D500 (`cctl` 0), start bank 254 (a key `start`).
   - aDawliah (69, 70): add a family only if `bigrand.asm` can hop by counting with a few lines (the hop code sits at the same place in every bank). Otherwise leave them to Task 1's simulation and say so in the commit.
-- [ ] **Step 2: Make the images** (`MADS=… python tests/mkbigtest.py --rand --types 104,105,106,107,108,109,110,111,67,63 --out <the builds folder's bigrand-v0.2.21>`).
+- [x] **Step 2: Make the images** (`MADS=… python tests/mkbigtest.py --rand --types 104,105,106,107,108,109,110,111,67,63 --out <the builds folder's bigrand-v0.2.21>`).
 - [ ] **Step 3: Simulation.** For 110, 111, 67 and 63: `bcrun=3 bigcart=T bcimg=BIGRAND<T>.CAR` on a 400/800 bus with delay=53. Expect: 3 passes, error counts 0, no wrong read.
-- [ ] **Step 4: Commit**: "BIGRAND for types 104-111, 67 and 63".
+- [x] **Step 4: Commit**: "BIGRAND for types 104-111, 67 and 63".
 
 ### Task 5: v0.2.21: build, full checks, docs
 

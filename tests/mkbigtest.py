@@ -67,6 +67,9 @@ TYPES = {
 #   total  the image's banks, where the test can't reach them all (SpartaDOS X 128K: $D5E0-$D5E7 has the upper 64K)
 #   xegs   the banks are 8K at $8000-$9FFF, the image's last 8K stays at $A000-$BFFF
 #   sic    the byte written needs bit 5 ($8000-$9FFF on)
+#   xegs8f the byte written has bit 3 set (XEGS 64K banks 8-15: its software writes 8-15)
+#   ffoff  the byte $FF switches the cart off (Flash MegaCart 4 MB): the test uses banks 0-254 (bigrand.asm, FFOFF);
+#          the cart starts in bank 254 (every bank has the start code and the vectors)
 FAMILIES = {
     8: ('Williams 64K', 8192, 8, True, {}),
     22: ('Williams 32K', 8192, 4, True, {}),
@@ -96,6 +99,17 @@ FAMILIES = {
     36: ('Switchable XEGS 256K', 8192, 32, False, {'xegs': True}),
     37: ('Switchable XEGS 512K', 8192, 64, False, {'xegs': True}),
     38: ('Switchable XEGS 1 MB', 8192, 128, False, {'xegs': True}),
+    67: ('XEGS 64K (banks 8-15)', 8192, 8, False, {'xegs': True, 'xegs8f': True}),
+    63: ('Flash MegaCart 4 MB', 16384, 256, False, {'ffoff': True}),
+    # J(atari)Cart: any access to $D500-$D5FF, A0-A6 the bank (A7: off), as Atarimax 1 MB (new)
+    104: ('J(atari)Cart 8K', 8192, 1, True, {}),
+    105: ('J(atari)Cart 16K', 8192, 2, True, {}),
+    106: ('J(atari)Cart 32K', 8192, 4, True, {}),
+    107: ('J(atari)Cart 64K', 8192, 8, True, {}),
+    108: ('J(atari)Cart 128K', 8192, 16, True, {}),
+    109: ('J(atari)Cart 256K', 8192, 32, True, {}),
+    110: ('J(atari)Cart 512K', 8192, 64, True, {}),
+    111: ('J(atari)Cart 1 MB', 8192, 128, True, {}),
 }
 BIG = tuple(TYPES)
 for _t, _f in FAMILIES.items():
@@ -122,7 +136,7 @@ def assemble(car_type, tmp, source='bigtest.asm', room=PROGRAM_ROOM, defines=())
     r = subprocess.run([mads, os.path.join(HERE, 'bigtest', source), '-o:' + out,
                         '-d:BYADDR=%d' % by_addr, '-d:TWOHALF=%d' % (bank_size == 16384),
                         '-d:NBANKS=%d' % banks, '-d:TT=%d' % (car_type // 10), '-d:TU=%d' % (car_type % 10),
-                        '-d:XEGS=%d' % bool(family(car_type).get('xegs'))] + list(defines),
+                        '-d:XEGS=%d' % bool(family(car_type).get('xegs')), '-d:FFOFF=%d' % bool(family(car_type).get('ffoff'))] + list(defines),
                        capture_output=True, text=True)
     if r.returncode or not os.path.exists(out):
         sys.exit('MADS failed:\n' + r.stdout + r.stderr)
@@ -212,11 +226,12 @@ def rand_image(car_type, prog):
     cctl = f.get('cctl', 0)
     area = bytearray(b'\xFF' * 0x800)
     area[0:3] = bytes([0xA9, 0x00, 0x60])					# A000 LDA #bank / RTS
-    sw = bytes([0x9D, cctl, 0xD5]) if by_addr else bytes([0x09, 0x20, 0x8D, 0x00, 0xD5]) if f.get('sic') else bytes([0x8D, 0x00, 0xD5])
+    bit = 0x20 if f.get('sic') else 0x08 if f.get('xegs8f') else 0	# a bit the written byte needs
+    sw = bytes([0x9D, cctl, 0xD5]) if by_addr else bytes([0x09, bit, 0x8D, 0x00, 0xD5]) if bit else bytes([0x8D, 0x00, 0xD5])
     sw += bytes([0xAD, 0x01, code >> 8, 0x60])					# A004 the switch, LDA $A001 / RTS, from the new bank
     area[4:4 + len(sw)] = sw
     assert len(sw) <= 9
-    area[0x0C] = 0x60								# A00C the cartridge's init (SIC: the switch's RTS is there)
+    area[0x0C] = 0x60								# A00C the cartridge's init (SIC, XEGS 8-15: the switch's RTS is there)
     pages = (len(prog) + 255) // 256
     start = bytes([0xA9, RAND_PROGRAM_IN_CART & 0xFF, 0x85, 0x80, 0xA9, RAND_PROGRAM_IN_CART >> 8, 0x85, 0x81,
                    0xA9, PROGRAM_AT & 0xFF, 0x85, 0x82, 0xA9, PROGRAM_AT >> 8, 0x85, 0x83,
@@ -229,8 +244,8 @@ def rand_image(car_type, prog):
     ch = code >> 8
     if by_addr:		# A038 the hop: to bank X, its number, to bank Y, EOR its number
         hop = bytes([0x9D, cctl, 0xD5, 0xAD, 0x01, ch, 0x99, cctl, 0xD5, 0x4D, 0x01, ch, 0x60])
-    elif f.get('sic'):	# TXA / ORA #$20 / STA $D500 / TYA / ORA #$20 / TAY / LDA $A001 / STY $D500 / EOR $A001 / RTS
-        hop = bytes([0x8A, 0x09, 0x20, 0x8D, 0x00, 0xD5, 0x98, 0x09, 0x20, 0xA8, 0xAD, 0x01, ch, 0x8C, 0x00, 0xD5, 0x4D, 0x01, ch, 0x60])
+    elif bit:		# TXA / ORA #bit / STA $D500 / TYA / ORA #bit / TAY / LDA $A001 / STY $D500 / EOR $A001 / RTS
+        hop = bytes([0x8A, 0x09, bit, 0x8D, 0x00, 0xD5, 0x98, 0x09, bit, 0xA8, 0xAD, 0x01, ch, 0x8C, 0x00, 0xD5, 0x4D, 0x01, ch, 0x60])
     else:
         hop = bytes([0x8E, 0x00, 0xD5, 0xAD, 0x01, ch, 0x8C, 0x00, 0xD5, 0x4D, 0x01, ch, 0x60])
     area[0x38:0x38 + len(hop)] = hop
