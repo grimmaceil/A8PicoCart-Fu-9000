@@ -32,6 +32,7 @@
 #define BIGCART_MSG_CHECK		"Big cart: flash check failed"
 #define BIGCART_MSG_LAYOUT		"Big cart: file not in flash"
 #define BIGCART_MSG_NO_ENGINE	"Big cart OK: no engine yet"
+#define BIGCART_MSG_RIGHT		"Right slot cart: 400/800 only"	// CAR 21 and 59 on an XL/XE (atari_cart.c, load_file)
 
 // ---- a type's description: what it shows at $8000-$BFFF and what switches it. One engine reads it
 // (bc800.S, through the views bc8_build makes of it); nothing in it is a machine's ----
@@ -44,6 +45,7 @@ enum {				// the layout: what a bank is at $8000-$9FFF ("lo") and $A000-$BFFF ("
 	BC_L4,			// hi: $FF, and the 4K image at $B000
 	BC_L2,			// hi: $FF, and the 2K image at $B800
 	BC_LM4,			// hi: the 4K image twice
+	BC_LLO,			// lo: the image (8K, or 4K with $FF before it) ending at $9FFF; hi: never the cartridge's
 };
 enum {				// the trigger: what switches
 	BC_T_NONE,		// nothing
@@ -164,6 +166,14 @@ static const bigcart_type_t bigcart_types[] = {
 	{ 110, 0, 0x3F, BC_K8(512),  BC_T_ADDR, 0, 0, 0, 0x80, 0x80 },								// (Flicky)
 	{ 111, 0, 0x7F, BC_K8(1024), BC_T_ADDR, 0, 0, 0, 0x80, 0x80 },
 	{ 57, 0, 0x00, 2048, 2048,  BC_L2, BC_T_NONE },											// 2K
+	// An image at $8000-$9FFF only, $A000-$BFFF never the cartridge's (RD5 low; with bank 3 on a 400/800 its RAM
+	// there). atari800 (set_map): Right slot 8K (21): the image at $8000-$9FFF, on an 800 only; Low bank 8K (53):
+	// the same on every machine; Right slot 4K (59): $FF at $8000-$8FFF, the image at $9000-$9FFF. $9FFC is never
+	// patched: its 0 is how the 400/800's OS finds a right slot cartridge (rev B: LDA $9FFC at $F1A2, JMP ($9FFE)
+	// at $F23C). The XL OS has neither: 21 and 59 are refused there (BIGCART_MSG_RIGHT), 53 is served
+	{ 21, 0, 0x00, 8192, 8192,  BC_LLO, BC_T_NONE },											// Right slot 8K
+	{ 53, 0, 0x00, 8192, 8192,  BC_LLO, BC_T_NONE },											// Low bank 8K
+	{ 59, 0, 0x00, 4096, 4096,  BC_LLO, BC_T_NONE },											// Right slot 4K
 	{ 58, 0, 0x00, 4096, 4096,  BC_L4, BC_T_NONE },											// 4K
 };
 #pragma GCC diagnostic pop
@@ -184,7 +194,7 @@ static inline int bigcart_raw_type(uint32_t size)
 }
 
 static inline uint32_t bc_start(const bigcart_type_t *t) { return t->start_bank | (uint32_t)t->start_off << 8; }
-static inline bool bc_lo(const bigcart_type_t *t) { return t->layout == BC_L16 || t->layout == BC_LXEGS || t->layout == BC_LBB; }	// it shows $8000-$9FFF
+static inline bool bc_lo(const bigcart_type_t *t) { return t->layout == BC_L16 || t->layout == BC_LXEGS || t->layout == BC_LBB || t->layout == BC_LLO; }	// it shows $8000-$9FFF
 static inline bool bc_halves(const bigcart_type_t *t) { return t->off_lo != t->off_hi; }	// each 8K is switched off by itself
 
 // What an access does (v: the trigger's; BC_T_ADDR: only if its address counts): the new state, or -1: nothing
@@ -217,7 +227,7 @@ static inline uint32_t bc_view(const bigcart_type_t *t, uint32_t st)
 static inline bool bc_shown(const bigcart_type_t *t, uint32_t view, uint32_t half)
 {
 	uint32_t banks = t->bank_mask + 1u;
-	if (!half && !bc_lo(t))
+	if (half ? t->layout == BC_LLO : !bc_lo(t))
 		return false;
 	return t->layout == BC_LBB || (bc_halves(t) ? !(view / banks >> half & 1) : view < banks);
 }
@@ -238,6 +248,7 @@ static inline int32_t bc_src(const bigcart_type_t *t, uint32_t view, uint32_t ha
 	case BC_L4:		return a < 4096 ? BC_SRC_FILL : (int32_t)(a - 4096);
 	case BC_L2:		return a < 6144 ? BC_SRC_FILL : (int32_t)(a - 6144);
 	case BC_LM4:	return (int32_t)(a & 4095);
+	case BC_LLO:	return a < 8192 - t->size ? BC_SRC_FILL : (int32_t)(a - (8192 - t->size));
 	default:		return (int32_t)(bank * 8192 + a);
 	}
 }
@@ -317,7 +328,7 @@ typedef struct {
 	const bigcart_type_t *t;
 	uint32_t hdr;			// the file's header: 16 or 0
 	bool b3;				// bank 3's RAM where the cartridge shows nothing
-	bool patch;				// $9FFC (docs/DEVELOPMENT.md, "Compatibility patches"): a 400/800 only
+	bool patch;				// $9FFC (docs/DEVELOPMENT.md, "Compatibility patches"): a 400/800 only, and not BC_LLO
 	uint32_t ram;			// bank 3's 16K
 	const uint32_t *sec;	// where each sector of the file is
 	uint32_t *tab, tab_at;	// the views, and their address

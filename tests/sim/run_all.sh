@@ -270,6 +270,10 @@ if [ -f flashfs-big.img ]; then
 			run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $XL8 tads=140 maxms=6000
 		done
 		for t in 12 18; do run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $XL8 tads=260 maxms=6000; done
+		# an image at $8000 only: Low bank 8K (53) is served; Right slot 8K and 4K (21, 59) are refused with
+		# BIGCART_MSG_RIGHT (the XL OS starts no right slot cartridge), nothing read at the fast divider, the menu goes on
+		run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=53 $XL8 tads=140 maxms=6000
+		for t in 21 59; do run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $XL8 tads=140 maxms=6000; done
 	fi
 	# a flash that reads a wrong bit now and then at the fast divider: the
 	# preflight's error, and the menu goes on. The control: the same flash
@@ -322,6 +326,15 @@ if [ -f flashfs-big.img ]; then
 		for t in 1 3 8 12 18 33 39 46 52 54 58 69 110; do
 			run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=180 b3on oscold c1delay=400 maxms=6000
 		done
+		# an image at $8000 only (21, 53, 59; RD5 low, or bank 3's RAM at $A000-$BFFF): the OS's cold start reads
+		# the image's 0 at $9FFC (never patched) and its JMP ($9FFE) lands in the image; with a cartridge in the
+		# right slot it is refused as every type that shows $8000-$9FFF
+		for t in 21 53 59; do
+			run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=180 oscold c1delay=400 maxms=6000
+			run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=180 b3on oscold c1delay=400 maxms=6000
+		done
+		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=53 $B8 tads=100 maxms=6000
+		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=21 rightslot reset=por maxms=900
 		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 rightslot reset=por maxms=900
 		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=1 rightslot $B8 tads=140 maxms=3000
 	fi

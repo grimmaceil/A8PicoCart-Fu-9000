@@ -1032,6 +1032,11 @@ int load_file(char *filename) {
 			strcpy(errorBuf, car_file ? "Unsupported CAR type" : "Unsupported ROM size ");
 		else if (right_slot_seen && bc_lo(bt))
 			strcpy(errorBuf, bt->size > 128 * 1024 ? BIGCART_MSG_SLOT : RIGHT_SLOT_16K_TEXT);
+		// Right slot 8K and 4K (CAR 21, 59) on an XL/XE: nothing would start them. The 800XL's OS (rev 2) only
+		// looks for a left cartridge ($BFFC, $BFFA, $BFFE): no $9FFC, no JMP ($9FFE) in it. (Low bank 8K, 53,
+		// is served there, as atari800 does)
+		else if (!ras_mode && (bt->car_type == 21 || bt->car_type == 59))
+			strcpy(errorBuf, BIGCART_MSG_RIGHT);
 		else if (bigcart_load(&fil, bt, car_file ? 16 : 0, bank3_ready(), bank3_mem))
 			cart_type = CART_TYPE_BIG;
 		goto closefile;

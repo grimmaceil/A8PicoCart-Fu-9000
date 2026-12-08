@@ -69,7 +69,7 @@
   - `#define BIGCART_MSG_RIGHT "Right slot cart: 400/800 only"` (≤ 30 characters).
   - Rows `{21, 0, 0, 8192, 8192, BC_LLO, BC_T_NONE}`, `{53, …same}`, `{59, 0, 0, 4096, 4096, BC_LLO, BC_T_NONE}`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `test_types`: take 21, 53 and 59 out of `others`; `bc_lo(bigcart_find(21))` true; `strlen(BIGCART_MSG_RIGHT) <= 30`.
   - `test_bc8`, for types 21, 53 and 59 on the three machines:
     - the power-on view's $A000 row is `BC_SRC_NONE` (bank 3's RAM with b3, the $FF block without);
@@ -78,17 +78,17 @@
     - for 59, $8000-$8FFF reads $FF.
   - Model: `model_init` lo = true, hi = false for 21/53/59; `model_src` for them is `a < 8192 - size ? -1 : a - (8192 - size)` in half 0.
   - `FAM`: `(21,8),(53,8),(59,4)`, with 0 at the image's $9FFC.
-- [ ] **Step 2: Run, expect failures** (`bash tests/run_tests.sh`).
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run, expect failures** (`bash tests/run_tests.sh`).
+- [x] **Step 3: Implement.**
   - In `bigcart.h`: `BC_LLO` in `bc_lo`; in `bc_shown` half 1 is never shown for it; in `bc_src` half 0 is the end-aligned image.
   - In `bigcart.c`: `.patch = ras_mode && t->layout != BC_LLO`.
   - In `load_file`: `else if (!ras_mode && (bt->car_type == 21 || bt->car_type == 59)) strcpy(errorBuf, BIGCART_MSG_RIGHT);` placed beside the `right_slot_seen` test. The comment says why: the XL OS rev 2 only reads $BFFC/$BFFA/$BFFE (no $9FFC, no `JMP ($9FFE)`).
-- [ ] **Step 4: Run, expect PASS** (`bash tests/run_tests.sh`).
-- [ ] **Step 5: Simulation.** Add runs to `run_all.sh` (after the build of Task 5's step 2, or with a local build now):
+- [x] **Step 4: Run, expect PASS** (`bash tests/run_tests.sh`).
+- [x] **Step 5: Simulation.** Add runs to `run_all.sh` (after the build of Task 5's step 2, or with a local build now):
   - type 21 on a 400/800 bus with `oscold`, bank 3 off and on: the OS's cold start reads $9FFC = 0 and jumps through $9FFE into the image (bus_sim's check: the first fetch at the image's init address);
   - type 21 on an XL/XE bus: OPEN_ITEM answers 4 with `BIGCART_MSG_RIGHT`;
   - type 53 on both: the bytes of $8000-$9FFF are served.
-- [ ] **Step 6: Commit**: "Types 21, 53, 59: an image at $8000 only (BC_LLO), no $9FFC patch; right-slot types refused on an XL/XE".
+- [x] **Step 6: Commit**: "Types 21, 53, 59: an image at $8000 only (BC_LLO), no $9FFC patch; right-slot types refused on an XL/XE".
 
 ### Task 3: Flash MegaCart 4 MB (63)
 

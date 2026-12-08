@@ -16,7 +16,8 @@
  * loaded into RAM but the 16K buffer's view. What differs between the
  * machines is the bank side's bus timing (its parameters, and the wait for
  * PHI2's rise in bc8_bankx) and two things only a 400/800 has: bank 3's RAM
- * and the $9FFC patch.
+ * and the $9FFC patch (not for an image at $8000 only, BC_LLO: a right slot
+ * cartridge, which the OS finds by that 0).
  *
  * The functions named bc_* run with the SSI off its normal setup: RAM only,
  * no call or literal into flash (tests/ram_only.sh checks the build).
@@ -183,7 +184,7 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t, uint32_t hdr, bool b3, uint
 		bigcart_sum_add(&want, fil->obj.fs->win + from, len - from);
 		sec[s] = XIP_NOCACHE_NOALLOC_BASE + at;
 	}
-	bc8_build_t b = { .t = t, .hdr = hdr, .b3 = b3, .patch = ras_mode, .ram = (uint32_t)(uintptr_t)ram, .sec = sec,
+	bc8_build_t b = { .t = t, .hdr = hdr, .b3 = b3, .patch = ras_mode && t->layout != BC_LLO, .ram = (uint32_t)(uintptr_t)ram, .sec = sec,
 		.tab = (uint32_t *)(void *)&cart_ram[BC8_TAB_AT], .tab_at = (uint32_t)(uintptr_t)&cart_ram[BC8_TAB_AT],
 		.lut = (uint32_t *)(void *)&cart_ram[BC8_LUT_AT], .fill = (uint32_t)(uintptr_t)&cart_ram[BC8_FILL_AT],
 		.piece = (uint32_t)(uintptr_t)&cart_ram[BC8_PIECE_AT], .piece_end = (uint32_t)(uintptr_t)&cart_ram[BC8_SEC_AT] };

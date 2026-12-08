@@ -1334,6 +1334,7 @@ const cartModel = (type, size, pat, patch) => {
 	const XEGS = [3, 7, 15, 31, 63, 127];
 	const m = { type, size, bank: type === 42 ? 127 : type === 15 || type === 44 ? 1 : 0, b2: 0, cnt: 0, hi: true,
 		lo: type === 2 || (type >= 12 && type <= 14) || (type >= 23 && type <= 38) || type === 18 || type === 40 || type === 64 || type === 61 || type === 67 };
+	if (type === 21 || type === 53 || type === 59) { m.lo = true; m.hi = false; patch = false; }	// an image at $8000 only (right slot 8K, low bank 8K, right slot 4K): never patched
 	const start = { bank: m.bank, b2: 0 };
 	m.cctl = (a, w, d) => {
 		const t = m.type;
@@ -1377,6 +1378,7 @@ const cartModel = (type, size, pat, patch) => {
 		if (t === 58) return a < 4096 ? -1 : a - 4096;
 		if (t === 57) return a < 6144 ? -1 : a - 6144;
 		if (t === 46) return a & 4095;
+		if (t === 21 || t === 53 || t === 59) return a < 8192 - size ? -1 : a - (8192 - size);
 		return m.bank * 8192 + a;
 	};
 	// the byte the 6502 must get at addr, or -1: not the cartridge's
@@ -1618,7 +1620,7 @@ if (bigOpt && !engine) {
 	const FAM = [[1, 8], [2, 16], [3, 16], [8, 64], [9, 64], [10, 64], [11, 64], [12, 32], [13, 64], [14, 128], [15, 16], [17, 128], [18, 40], [22, 32], [23, 256], [24, 512], [25, 1024],
 		[26, 16], [27, 32], [28, 64], [29, 128], [33, 32], [34, 64], [35, 128], [36, 256], [37, 512], [38, 1024], [39, 8], [40, 16], [41, 128], [43, 128], [44, 8], [45, 16], [46, 4],
 		[50, 64], [51, 128], [52, 32], [54, 128], [55, 256], [56, 512], [57, 2], [58, 4],
-		[67, 64], [69, 32], [70, 64], [104, 8], [105, 16], [106, 32], [107, 64], [108, 128], [109, 256], [110, 512], [111, 1024]];
+		[21, 8], [53, 8], [59, 4], [67, 64], [69, 32], [70, 64], [104, 8], [105, 16], [106, 32], [107, 64], [108, 128], [109, 256], [110, 512], [111, 1024]];
 	const RAW = { rom16: [2, 16], rom32: [12, 32], rom64: [13, 64], rom128: [14, 128] };
 	// (the menu's directory is sorted by name: F104.CAR comes after F10.CAR)
 	const famNames = [...FAM.map((f) => `F${String(f[0]).padStart(2, '0')}.CAR`), ...Object.keys(RAW).map((k) => `R${String(RAW[k][1]).padStart(3, '0')}.ROM`)].sort();
@@ -1643,7 +1645,7 @@ if (bigOpt && !engine) {
 	const everLo = M.lo || (BT.type >= 54 && BT.type <= 56), lo0 = M.lo, hi0 = M.hi;	// (what it shows at power-on)
 	BT.fn = everLo || b3on ? 'bc_read16' : 'bc_read8';
 	if (!BT.fam) { BT.fam = everLo ? 's4s5' : 's5'; BT.bank = 8192; BT.banks = 1; BT.start = 0; }
-	const want = (opts.find((x) => x.startsWith('bcwant=')) || '').slice(7) || (mode !== 'xl' && opts.includes('rightslot') && everLo ? (BT.size > 131072 ? 'slot' : 'slot16') : opts.includes('bcbad') ? 'check' : hasSym(BT.fn) ? 'run' : 'noengine');
+	const want = (opts.find((x) => x.startsWith('bcwant=')) || '').slice(7) || (mode !== 'xl' && opts.includes('rightslot') && everLo ? (BT.size > 131072 ? 'slot' : 'slot16') : mode === 'xl' && (BT.type === 21 || BT.type === 59) ? 'right' : opts.includes('bcbad') ? 'check' : hasSym(BT.fn) ? 'run' : 'noengine');
 	const RX_DELAY = Number(def('BIGCART_RX_DELAY')), PASSES = Number(def('BIGCART_PREFLIGHT_PASSES'));
 	// bcreuse: READ_CUR_DIR between OPEN_ITEM and ACTIVATE
 	const reuse = opts.includes('bcreuse');
@@ -1653,8 +1655,10 @@ if (bigOpt && !engine) {
 	const bcFile = bcImg ? readFileSync(bcImg) : null;
 	if (bcFile) { BT.idx = optNum('bcidx', 0); if (bcFile[7] !== BT.type || bcFile.length !== BT.size + 16) throw new Error(`${bcImg} isn't a CAR of type ${BT.type}`); }
 	// (flashfs-fam.img's images have 0 at the place the OS reads as $9FFC at power-on, where the type shows $8000-$9FFF then)
-	const zeroAt = famBT && M.lo ? (BT.type === 18 ? 0x4ffc : 0x1ffc) : -1;
-	const BIGPAT = bcFile ? (p) => bcFile[16 + p] : (p) => (p === zeroAt ? 0 : (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff);
+	// (... and the images for $8000 only a start address there, $8010 or $9010, at $9FFE: the OS's JMP ($9FFE))
+	const llo = [21, 53, 59].includes(BT.type);
+	const zeroAt = famBT && M.lo ? (BT.type === 18 ? 0x4ffc : llo ? BT.size - 4 : 0x1ffc) : -1;
+	const BIGPAT = bcFile ? (p) => bcFile[16 + p] : (p) => (p === zeroAt ? 0 : llo && famBT && p === zeroAt + 2 ? 0x10 : llo && famBT && p === zeroAt + 3 ? 0xa0 - (BT.size >> 8) : (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff);
 	// (nothing of the image is kept in RAM: every byte the preflight reads is a flash read)
 	const nSect = (BT.size + bcHdr + 511) >> 9, flashBytes = BT.size;
 
@@ -1850,10 +1854,10 @@ if (bigOpt && !engine) {
 	pollGroup++;
 	{
 		const poll = { addr: 0xd500, region: 'cctl', rw: 1, poll: 0x11, group: pollGroup };
-		const polls = want === 'slot' || want === 'slot16' ? 4000 : want === 'check' ? Math.round(BT.size / 1048576 * 700000) + 80000 : Math.round(BT.size / 1048576 * 700000 * PASSES) + 80000;
+		const polls = want === 'slot' || want === 'slot16' || want === 'right' ? 4000 : want === 'check' ? Math.round(BT.size / 1048576 * 700000) + 80000 : Math.round(BT.size / 1048576 * 700000 * PASSES) + 80000;
 		for (let i = 0; i < polls; i++) add(poll);
 	}	// OPEN_ITEM: the views, the preload, the preflight
-	const msg = { noengine: 'BIGCART_MSG_NO_ENGINE', check: 'BIGCART_MSG_CHECK', slot: 'BIGCART_MSG_SLOT' }[want];
+	const msg = { noengine: 'BIGCART_MSG_NO_ENGINE', check: 'BIGCART_MSG_CHECK', slot: 'BIGCART_MSG_SLOT', right: 'BIGCART_MSG_RIGHT' }[want];
 	const msgText = want === 'slot16' ? '16K carts need the right slot empty' : msg ? def(msg) : '';
 	if (want === 'run') rd(0x01, 1, 'OPEN_ITEM: a cartridge, ready to start');
 	// the menu's line before the start (bigcart.h's BC8_MSG_RUN, at $D5A0), on both machines
@@ -1862,7 +1866,7 @@ if (bigOpt && !engine) {
 	act(() => {
 		if (ssi.baudr !== big.normal.baudr || ssi.dly !== big.normal.dly || ssi.ssienr !== 1 || ssi.ctrlr0 !== big.normal.ctrlr0 || ssi.spi !== big.normal.spi)
 			return `after OPEN_ITEM the SSI isn't as before: divider ${ssi.baudr}, RX delay ${ssi.dly}`;
-		if (want === 'slot' || want === 'slot16') return big.fast || big.writes ? `a right slot cartridge: ${big.fast} fast flash reads, ${big.writes} SSI writes, want none` : null;
+		if (want === 'slot' || want === 'slot16' || want === 'right') return big.fast || big.writes ? `a right slot cartridge: ${big.fast} fast flash reads, ${big.writes} SSI writes, want none` : null;
 		const timed = 0;
 		const passes = (big.fast - timed) / flashBytes;
 		// the check ran at the run clock and voltage, and the menu has its own again
@@ -1967,8 +1971,8 @@ if (bigOpt && !engine) {
 			};
 			const bankTo = (b) => (BT.type === 18 ? sw((c) => c.bank === b) && sw((c) => c.b2 === ((b * 3) & 3) && c.bank === b)
 				: sw((c) => c.hi && c.bank === b && (c.lo || !lo0)));
-						const banks = BT.type === 18 ? 4 : BT.type === 52 ? 4 : [1, 2, 39, 40, 46, 57, 58].includes(BT.type) ? 1 : [3, 15, 45].includes(BT.type) ? 3 : BT.type === 44 ? 2
-				: BT.size / (everLo && !((BT.type >= 12 && BT.type <= 14) || (BT.type >= 23 && BT.type <= 25) || (BT.type >= 33 && BT.type <= 38)) ? 16384 : 8192);
+						const banks = BT.type === 18 ? 4 : BT.type === 52 ? 4 : [1, 2, 21, 39, 40, 46, 53, 57, 58, 59].includes(BT.type) ? 1 : [3, 15, 45].includes(BT.type) ? 3 : BT.type === 44 ? 2
+				: BT.size / (everLo && !((BT.type >= 12 && BT.type <= 14) || (BT.type >= 23 && BT.type <= 25) || (BT.type >= 33 && BT.type <= 38) || BT.type === 67) ? 16384 : 8192);
 			const ramTest = (half) => {	// the RAM where the cartridge shows nothing: written and read, back to back, as INC does it
 				const touched = [];
 				for (let i = 0; i < 24; i++) {
@@ -2002,7 +2006,17 @@ if (bigOpt && !engine) {
 					idl(8); rdc(half, o); wrc(half, o, old);
 					idl(12);
 				}
-				idl(40); idl(3); rdc(0, 0x1ffc); idl(3); rdc(1, 0x1ffc);
+				idl(40); idl(3); rdc(0, 0x1ffc);
+				// an image at $8000 only with 0 at $9FFC: the OS takes it for a right slot cartridge: JMP ($9FFE), and
+				// the 6502 is in the image (its first fetches; with b3on $BFFC was RAM to the OS above: no left cartridge)
+				if (llo && M.byte(0x9ffc) === 0) {
+					idl(5); rdc(0, 0x1ffe); rdc(0, 0x1fff);
+					const init = M.byte(0x9ffe) | M.byte(0x9fff) << 8;
+					if (init < 0x8000 + 8192 - BT.size || init > 0x9ff0) throw new Error(`the image's init address $${h4(init)} isn't in it`);
+					for (let i = 0; i < 8; i++) rdc(0, init + i);
+					big.rightStart = init;
+				}
+				idl(3); rdc(1, 0x1ffc);
 				idl(5); rdc(1, 0x1ffe); rdc(1, 0x1fff);
 				// LDA ($80),Y / STA ($82),Y / INY / BNE: opcodes and operands from the cartridge, the pointers and the store in RAM
 				// ref4=r|w: a cycle of ANTIC's at $8000-$9FFF (a read, or with R/W low) before each of the loop's cycles in turn
@@ -2022,6 +2036,7 @@ if (bigOpt && !engine) {
 			act(() => (guard.fromFlash ? `the power-on view: ${guard.fromFlash} of the read loop's bytes came from flash, want all from the buffer` : null));
 			let lowRam = null;
 			if (b3on && !M.lo) lowRam = ramTest(0);		// RAM at $8000-$9FFF under a cartridge that shows only $A000-$BFFF
+			if (b3on && !M.hi) ramTest(1);				// ... at $A000-$BFFF over one that shows only $8000-$9FFF
 			const tour = [...new Set([1, banks - 1, banks >> 1, 0, 2 % banks, 1 % banks, BT0 ? BT.start : 0])];
 			const canSwitch = banks > 1 && bankTo(tour[0]);
 			for (const b of canSwitch ? tour : []) {
@@ -2089,7 +2104,7 @@ if (bigOpt && !engine) {
 				if (b3on) { let bad = 0; for (let i = 0; i < 16384; i++) if (mcu.sramView.getUint8(ramAt + i - 0x20000000) !== ramM[i]) bad++; if (bad) return `bank 3's RAM: ${bad} bytes aren't what the 6502 wrote`; }
 				return null;
 			});
-			big.switches = () => `${switches} switch accesses${canSwitch ? '' : ' (the type has no banks)'}${off ? ', off and on' : ''}`;
+			big.switches = () => `${switches} switch accesses${canSwitch ? '' : ' (the type has no banks)'}${off ? ', off and on' : ''}${big.rightStart ? `; $9FFC = 0 unpatched, JMP ($9FFE) to $${h4(big.rightStart)}` : ''}`;
 		}
 	}
 }
