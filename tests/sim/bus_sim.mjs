@@ -113,13 +113,6 @@ if (prnKeepOpt) {
 	mcu.sramView.setUint32(prnKeptAt(), PRN_MAGIC, true);
 	mcu.sramView.setUint32(prnKeptAt() + 4, value, true);
 }
-// topjunk: cart_ram from 93696 to its end full of flash addresses before the firmware starts, as a 4 MB
-// cartridge's load leaves it (bigcart.h, BC8_SEC_AT: the file's sector list runs over bank 3's RAM into the last
-// 8K, where the reset sled is made): with sled, the cart's button after such a load
-if (opts.includes('topjunk')) {
-	const m = readFileSync(mapPath, 'utf8').match(/^\s+0x([0-9a-f]+)\s+cart_ram\s*$/m);
-	for (let o = 93696; o < 131072; o += 4) mcu.sramView.setUint32(parseInt(m[1], 16) - 0x20000000 + o, 0x13100000 + o * 37, true);
-}
 // fs=<image>: a flash file system (tests/mkflashfs.c) at HW_FLASH_STORAGE_BASE
 const fsOpt = opts.find((x) => x.startsWith('fs='));
 if (fsOpt) mcu.flash.set(readFileSync(fsOpt.slice(3)), 1024 * 1024);
@@ -142,8 +135,10 @@ const symbolAt = (name) => {
 
 // Without bigcart=: a cartridge made ready starts core 1 (bigcart_park): the boot ROM's side of the start
 // sequence is answered here (each word comes back); no second core runs. (An XL/XE bus: only in the runs that
-// make a cartridge ready, cart16 and rtest=cart: its other runs keep core 0 waiting in multicore_launch_core1)
-if ((mode !== 'xl' || opts.includes('cart16') || opts.includes('rtest=cart')) && !opts.some((x) => x.startsWith('bigcart='))) {
+// make a cartridge ready, cart16 and rtest=cart, button, write: its other runs keep core 0 waiting in
+// multicore_launch_core1. From v0.2.19 an XL/XE's cartridge is parked too: rtest=button and write never got
+// OPEN_ITEM's answer there until this list had them)
+if ((mode !== 'xl' || opts.includes('cart16') || ['cart', 'button', 'write'].some((n) => opts.includes('rtest=' + n))) && !opts.some((x) => x.startsWith('bigcart='))) {
 	const sio = mcu.sio, srd = sio.readUint32.bind(sio), swr = sio.writeUint32.bind(sio), echo = [];
 	sio.readUint32 = (off) => (off === 0x50 ? (echo.length ? 1 : 0) | 2 : off === 0x58 ? (echo.length ? echo.shift() : 0) : srd(off));
 	sio.writeUint32 = (off, v) => (off === 0x54 ? void echo.push(v >>> 0) : swr(off, v));

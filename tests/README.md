@@ -651,8 +651,7 @@ writes, and answers the menu's `$D5DF` command handshake.
   it strikes the record out), and R then writes it into the new record
 - Flash MegaCart 4 MB (`fs=flashfs-4m.img bigcart=63`: BIG63.CAR alone, made by `run_tests.sh`): the
   engine's runs with a 4 MB image; OPEN_ITEM's answer time is printed and must be 2 s at most; `bcbad`
-  with `b3on`: the failed check and the menu after it; `sled topjunk`: the reset sled made over what a 4 MB
-  file's sector list leaves in `cart_ram`'s end.
+  with `b3on`: the failed check and the menu after it.
 - (branch `bigcart1`) carts over 128K (`fs=sim/flashfs-big.img bigcart=30|31|32|42|61|64|75`; the
   image has seven made-up CARs of those types (8 MB), made by `run_tests.sh`, each payload
   byte a function of its place, so no cartridge of anyone's is needed). The

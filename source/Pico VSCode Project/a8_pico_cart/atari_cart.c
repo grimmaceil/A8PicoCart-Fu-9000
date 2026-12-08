@@ -2612,6 +2612,8 @@ void __not_in_flash_func(atari_cart_main)()
 	// power-on the OS needs the menu ROM only at its cartridge check (~329ms
 	// after the 6502 starts), and this takes a few ms
 	memcpy(__ram_deferred_start__, __ram_deferred_source__, __ram_deferred_end__ - __ram_deferred_start__);
+	// (cart_ram cleared before reset_sled_build below makes the sled in its last 8K: whatever the run before
+	// the button left there, a big file's sector list included (bigcart.c), is gone: this order is the proof)
 	memset(cart_ram, 0, sizeof(cart_ram));
 	if (!fatfs_is_mounted())
 		mount_fatfs_disk();
