@@ -1950,6 +1950,8 @@ if (bigOpt && !engine) {
 			// written, never driven in a write); else nothing driven. Switches as the type takes them, found by
 			// trying accesses on a copy of the model ----
 			const ramAt = cartRam + 131072 - 8192 - 16384, ramM = new Uint8Array(16384);
+			// (an image at $8000 only, with bank 3: the cart has put $FF at the RAM's $BFFC: bigcart.c, bigcart_park)
+			if (llo && ras) ramM[0x3ffc] = 0xff;
 			if (b3on) big.b3 = { lo: ramAt, hi: ramAt + 16384 };
 			big.model = M; big.bffc = M.byte(0xbffc);
 			const rdc = (half, o, extra = {}) => {
@@ -2017,8 +2019,13 @@ if (bigOpt && !engine) {
 			if (opts.includes('oscold')) {
 				const idl = (n) => { for (let i = 0; i < n; i++) ram(0); };
 				const rwm = (half, o) => { idl(3); rdc(half, o); const v = M.byte((half ? 0xa000 : 0x8000) | o); wrc(half, o, v < 0 ? ramM[half * 8192 + o] : v); wrc(half, o, ((v < 0 ? ramM[half * 8192 + o] : v) + 1)); };
-				rwm(1, 0x1ffc); idl(3); rdc(1, 0x1ffc); idl(3); rdc(1, 0x1ffd);
-				idl(3); rdc(1, 0x1ffc); wrc(1, 0x1ffc, 1); wrc(1, 0x1ffc, 0);	// DEC
+				// ($F23F: LDA $BFFC / BNE: RAM that isn't 0 there is left alone)
+				if (M.byte(0xbffc) < 0 && b3on && ramM[0x3ffc]) { idl(3); rdc(1, 0x1ffc); }
+				else {
+					rwm(1, 0x1ffc); idl(3); rdc(1, 0x1ffc); idl(3); rdc(1, 0x1ffd);
+					idl(3); rdc(1, 0x1ffc); wrc(1, 0x1ffc, 1); wrc(1, 0x1ffc, 0);	// DEC
+				}
+				let sized = 0;	// the 4K steps of $8000-$BFFF the sizing finds RAM: RAMSIZ = $80 + $10 a step
 				idl(287);		// (the sizing's seven steps through the machine's own RAM: $8000 is 320 cycles after the start)
 				for (const [half, o] of [[0, 0x0000], [0, 0x1000], [1, 0x0000], [1, 0x1000]]) {
 					const addr = (half ? 0xa000 : 0x8000) | o, isRam = () => M.byte(addr) < 0 && b3on;
@@ -2028,7 +2035,7 @@ if (bigOpt && !engine) {
 					idl(4); rdc(half, o);			// CMP (zp),Y
 					if (!isRam()) break;			// (not RAM: the sizing ends here)
 					idl(8); rdc(half, o); wrc(half, o, old);
-					idl(12);
+					idl(12); sized++;
 				}
 				idl(40); idl(3); rdc(0, 0x1ffc);
 				// an image at $8000 only with 0 at $9FFC: the OS takes it for a right slot cartridge: JMP ($9FFE), and
@@ -2040,7 +2047,15 @@ if (bigOpt && !engine) {
 					for (let i = 0; i < 8; i++) rdc(0, init + i);
 					big.rightStart = init;
 				}
+				// $F1AC: LDX RAMSIZ / CPX #$B0 / BCS / LDX $BFFC / BNE / INC $06 / JSR $F239 = JMP ($BFFE): the OS has no
+				// RAM test here: with RAM below $B000 (a cartridge at $8000) a 0 at $BFFC, the cartridge's or bank 3's
+				// RAM's, is a left cartridge to it, and its init at ($BFFE) must be in an image
 				idl(3); rdc(1, 0x1ffc);
+				if (sized < 3) {
+					const at = (a) => (M.byte(a) >= 0 ? M.byte(a) : b3on ? ramM[a - 0x8000] : 0xff);
+					const init = at(0xbffe) | at(0xbfff) << 8;
+					if (!at(0xbffc) && M.byte(init) < 0) act(() => `the OS: RAMSIZ $${(0x80 + sized * 16).toString(16)}, $BFFC = 0: a left cartridge, JSR ($BFFE) = $${h4(init)}: not in the cartridge`);
+				}
 				idl(5); rdc(1, 0x1ffe); rdc(1, 0x1fff);
 				// LDA ($80),Y / STA ($82),Y / INY / BNE: opcodes and operands from the cartridge, the pointers and the store in RAM
 				// ref4=r|w: a cycle of ANTIC's at $8000-$9FFF (a read, or with R/W low) before each of the loop's cycles in turn

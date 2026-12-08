@@ -334,6 +334,15 @@ void bigcart_park(void)
 	uint32_t smp = ras_mode ? ras_sample_delay : BC8_XL_SAMPLE;
 	uint32_t per = ras_mode || measured_s_period - BUS_PERIOD_MIN_CYCLES <= BUS_PERIOD_MAX_CYCLES - BUS_PERIOD_MIN_CYCLES ? measured_s_period : BC8_XL_PERIOD;
 
+	// An image at $8000 only (BC_LLO) over bank 3's RAM: $FF at the RAM's $BFFC (docs/DEVELOPMENT.md,
+	// "Compatibility patches"). The 400/800's OS (rev B, $F1AC: LDX RAMSIZ / CPX #$B0 / BCS / LDX $BFFC / BNE /
+	// JSR ($BFFE)) looks for a left cartridge whenever RAM ends below $B000, as it does under a cartridge at
+	// $8000, and has no RAM test there: the cleared RAM's 0 would be a left cartridge with its init at $0000.
+	// (A real 48K 800's RAM there has whatever it powered up with, hardly ever 0.) Here, not in bigcart_load:
+	// bank3_prepare clears the RAM after every load, and this is called after it (the view's second row is
+	// the RAM's $A000-$BFFF: its word 17 the address). The program may write the byte: it is RAM
+	if (bc_b3 && t->layout == BC_LLO)
+		*(uint8_t *)(uintptr_t)(view[BC8_ROW_WORDS + BC8_ROW_RAM] + 0x1FFC) = 0xFF;
 	multicore_reset_core1();
 	uint32_t irq = save_and_disable_interrupts();
 	*shared = (uint32_t *)(void *)&cart_ram[BC8_BUF_BYTES];
