@@ -275,8 +275,7 @@ int boot_rom_atr_mode;
 
 // On an 800 with a cartridge in the right slot (right_slot_seen), which
 // answers at $8000-$9FFF itself, a cartridge that shows ROM there (bigcart.h,
-// bc_lo) would drive against it: load_file refuses it
-#define RIGHT_SLOT_16K_TEXT	"16K carts need the right slot empty"
+// bc_lo) would drive against it: load_file refuses it (BIGCART_MSG_SLOT)
 
 typedef struct {
 	char isDir;
@@ -1031,7 +1030,7 @@ int load_file(char *filename) {
 		if (!bt)
 			strcpy(errorBuf, car_file ? "Unsupported CAR type" : "Unsupported ROM size ");
 		else if (right_slot_seen && bc_lo(bt))
-			strcpy(errorBuf, bt->size > 128 * 1024 ? BIGCART_MSG_SLOT : RIGHT_SLOT_16K_TEXT);
+			strcpy(errorBuf, BIGCART_MSG_SLOT);
 		// Right slot 8K and 4K (CAR 21, 59) on an XL/XE: nothing would start them. The 800XL's OS (rev 2) only
 		// looks for a left cartridge ($BFFC, $BFFA, $BFFE): no $9FFC, no JMP ($9FFE) in it. (Low bank 8K, 53,
 		// is served there, as atari800 does)

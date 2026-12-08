@@ -1870,7 +1870,7 @@ if (bigOpt && !engine) {
 		for (let i = 0; i < polls; i++) add(poll);
 	}	// OPEN_ITEM: the views, the preload, the preflight
 	const msg = { noengine: 'BIGCART_MSG_NO_ENGINE', check: 'BIGCART_MSG_CHECK', slot: 'BIGCART_MSG_SLOT', right: 'BIGCART_MSG_RIGHT' }[want];
-	const msgText = want === 'slot16' ? '16K carts need the right slot empty' : msg ? def(msg) : '';
+	const msgText = want === 'slot16' ? def('BIGCART_MSG_SLOT') : msg ? def(msg) : '';
 	if (want === 'run') rd(0x01, 1, 'OPEN_ITEM: a cartridge, ready to start');
 	// the menu's line before the start (bigcart.h's BC8_MSG_RUN, at $D5A0), on both machines
 	if (want === 'run') text(0xa0, def('BC8_MSG_RUN') + '\0', 'OPEN_ITEM: the launch line');
@@ -2760,7 +2760,7 @@ if (opts.includes('cart16')) {
 		add({ addr: 0xd500, region: 'cctl', rw: 0, data: n });
 		command(0x00, 20000);
 		answer(0x01, ok ? 1 : 4, `OPEN_ITEM ${what}: ${ok ? 'opened' : 'refused'}`);
-		if (!ok) [...'16K carts need the right slot empty'].forEach((ch, i) => answer(2 + i, ch.charCodeAt(0), `the refusal's text[${i}]`));
+		if (!ok) [...'Cart needs right slot empty'].forEach((ch, i) => answer(2 + i, ch.charCodeAt(0), `the refusal's text[${i}]`));
 	}
 	// launch16 (where the 16K one opened): ACTIVATE, and the 16K cartridge
 	// maps: RD4 and RD5 driven high. On an XL/XE whatever RD4 read at the

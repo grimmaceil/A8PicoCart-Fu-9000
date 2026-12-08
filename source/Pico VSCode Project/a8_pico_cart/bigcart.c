@@ -184,7 +184,7 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t, uint32_t hdr, bool b3, uint
 		bigcart_sum_add(&want, fil->obj.fs->win + from, len - from);
 		sec[s] = XIP_NOCACHE_NOALLOC_BASE + at;
 	}
-	bc8_build_t b = { .t = t, .hdr = hdr, .b3 = b3, .patch = ras_mode && t->layout != BC_LLO, .ram = (uint32_t)(uintptr_t)ram, .sec = sec,
+	bc8_build_t b = { .t = t, .hdr = hdr, .b3 = b3, .patch = ras_mode, .ram = (uint32_t)(uintptr_t)ram, .sec = sec,
 		.tab = (uint32_t *)(void *)&cart_ram[BC8_TAB_AT], .tab_at = (uint32_t)(uintptr_t)&cart_ram[BC8_TAB_AT],
 		.lut = (uint32_t *)(void *)&cart_ram[BC8_LUT_AT], .fill = (uint32_t)(uintptr_t)&cart_ram[BC8_FILL_AT],
 		.piece = (uint32_t)(uintptr_t)&cart_ram[BC8_PIECE_AT], .piece_end = (uint32_t)(uintptr_t)&cart_ram[BC8_SEC_AT] };
@@ -201,8 +201,10 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t, uint32_t hdr, bool b3, uint
 		bc8_preflight(env, sec, hdr, total, &got);
 		ok = got.s1 == want.s1 && got.s2 == want.s2;
 	}
-	// bank 3's RAM is cleared here, not before the check: a 4 MB file's sector list (sec) lies over it until the
-	// last pass has read it. Cleared after a failed check too
+	// bank 3's RAM is cleared here, not before the check: the sector list (sec) of any file over about 1.6 MB
+	// (3,200 sectors from BC8_SEC_AT reach 104K: MegaCart 2 MB and MegaMax too) lies over it until the last pass
+	// has read it. Cleared after a failed check too. (bank3_prepare clears it again after the load, before the
+	// start: atari_cart.c)
 	if (b3)
 		memset(ram, 0, 16384);
 	if (!ok) {
@@ -264,9 +266,9 @@ _Static_assert(offsetof(bc8_bank_t, shared) == 4 && offsetof(bc8_bank_t, mask) =
 _Static_assert(BIGCART_CAR_HEADER == 16 && BIGCART_SECTOR == 512, "the engine has these in its code");
 _Static_assert(BC8_ENV_AT + BC_ENV_SIZE <= BC8_FILL_AT && BC8_SEC_AT <= 104u * 1024u, "the views, the work area and the pieces fit cart_ram below bank 3's RAM");
 // The sector list, from BC8_SEC_AT to BC8_END, goes over bank 3's RAM (104K-120K) and into cart_ram's last 8K while
-// a file is loaded. Nothing else keeps data there across a cartridge's load: bank 3's RAM is cleared by whoever
-// uses it next (bigcart_load after its check; bank3_prepare for an XEX, a disk or "no cart"; CART_CMD_BANK3's
-// self-test); the last 8K is the reset sled's (made after the cart's button, served before the menu: gone by
+// a file over about 1.6 MB is loaded. Nothing else keeps data there across a cartridge's load: bank 3's RAM is
+// cleared by whoever uses it next (bigcart_load after its check; bank3_prepare after every load: a cartridge,
+// an XEX, a disk, "no cart"; CART_CMD_BANK3's self-test); the last 8K is the reset sled's (made after the cart's button, served before the menu: gone by
 // the first command) and ATR mode's BASIC image (load_basic_rom reads it at every disk or "no cart" launch);
 // the ATX tables (ATX_*), the text reader's index and the video player's stream are made in cart_ram when their
 // file is opened, after bigcart_forget; Remember's buffers (atr_buf) aren't in cart_ram

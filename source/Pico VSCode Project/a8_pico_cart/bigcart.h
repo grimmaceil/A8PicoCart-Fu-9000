@@ -28,7 +28,7 @@
 #define BIGCART_MAX_SECTORS		((BIGCART_MAX_IMAGE + BIGCART_CAR_HEADER + BIGCART_SECTOR - 1) / BIGCART_SECTOR)
 
 // The menu's messages (30 characters at most: display_error_msg_from_cart)
-#define BIGCART_MSG_SLOT		"Big carts: right slot empty"
+#define BIGCART_MSG_SLOT		"Cart needs right slot empty"	// a type that shows $8000-$9FFF, with a cartridge in the 800's right slot
 #define BIGCART_MSG_CHECK		"Big cart: flash check failed"
 #define BIGCART_MSG_LAYOUT		"Big cart: file not in flash"
 #define BIGCART_MSG_NO_ENGINE	"Big cart OK: no engine yet"
@@ -51,7 +51,7 @@ enum {				// the trigger: what switches
 	BC_T_NONE,		// nothing
 	BC_T_ADDR,		// any access to $D5xx whose A0-A7 & amask = aval: v = A0-A7
 	BC_T_DATA,		// a write to such a $D5xx: v = the byte written
-	BC_T_COUNT,		// any access to $D5xx: v = the accesses so far, modulo map_mask + 1 (Microcalc)
+	BC_T_COUNT,		// any access to $D5xx: v = the accesses so far, modulo map_mask + 1 (Microcalc, aDawliah)
 	BC_T_S4,		// Bounty Bob: an access to $8FF6-$8FF9 or $9FF6-$9FF9: that 4K's bank = A0-A3 - 6
 };
 #define BC_OFF		0xFF	// in a map: the cart off
@@ -87,7 +87,6 @@ static const uint8_t bc_map_oss034[16] = { 0, BC_K, BC_K, 1, 2, BC_K, BC_K, 1, B
 static const uint8_t bc_map_oss043[16] = { 0, BC_K, BC_K, 2, 1, BC_K, BC_K, 2, BC_O8 };			// ... 043M
 static const uint8_t bc_map_sdx128[32] = { 15, 14, 13, 12, 11, 10, 9, 8, BC_O8, 7, 6, 5, 4, 3, 2, 1, 0, BC_O8 };	// $D5E0-$D5EF: the upper 64K; $D5F0-: the lower; inverted; A3: off
 static const uint8_t bc_map_mcalc[8] = { 0, 1, 2, 3, BC_OFF, 0, 0, 0 };							// Microcalc: 5 states (map_mask 4: the count's top)
-static const uint8_t bc_map_count8[8] = { 0, 1, 2, 3, 4, 5, 6, 7 };								// aDawliah: the count is the bank (map_mask 3 or 7)
 #undef BC_K
 #undef BC_O8
 
@@ -154,9 +153,10 @@ static const bigcart_type_t bigcart_types[] = {
 	{ 51, 0, 0x0F, BC_K8(128),  BC_T_ADDR, 0, 0, 0, 0x10, 0x10 },
 	{ 52, 0, 0x03, BC_K8(32),   BC_T_COUNT, .map_mask = 4, .map = bc_map_mcalc },				// Microcalc 32K
 	// aDawliah 32K, 64K (69, 70). atari800 (access_D5, reads and writes alike): state = (state + 1) & 3 / & 7, the
-	// bank at $A000-$BFFF; never off; power-on 0. The engine's count wraps at map_mask + 1: the count is the bank
-	{ 69, 0, 0x03, BC_K8(32),   BC_T_COUNT, .map_mask = 3, .map = bc_map_count8 },
-	{ 70, 0, 0x07, BC_K8(64),   BC_T_COUNT, .map_mask = 7, .map = bc_map_count8 },
+	// bank at $A000-$BFFF; never off; power-on 0. The engine's count wraps at map_mask + 1, and with no map the
+	// count is the bank (bc_rule: v & bank_mask, no off bit)
+	{ 69, 0, 0x03, BC_K8(32),   BC_T_COUNT, .map_mask = 3 },
+	{ 70, 0, 0x07, BC_K8(64),   BC_T_COUNT, .map_mask = 7 },
 	{ 54, 0, 0x07, BC_K16(128), BC_T_DATA, 0xE0, 0x00, 0x20, 0x20, 0x40, .start_off = 1 },	// SIC 128K: D5: lo on, D6: hi off
 	{ 55, 0, 0x0F, BC_K16(256), BC_T_DATA, 0xE0, 0x00, 0x20, 0x20, 0x40, .start_off = 1 },
 	{ 56, 0, 0x1F, BC_K16(512), BC_T_DATA, 0xE0, 0x00, 0x20, 0x20, 0x40, .start_off = 1 },
@@ -340,7 +340,7 @@ typedef struct {
 	const bigcart_type_t *t;
 	uint32_t hdr;			// the file's header: 16 or 0
 	bool b3;				// bank 3's RAM where the cartridge shows nothing
-	bool patch;				// $9FFC (docs/DEVELOPMENT.md, "Compatibility patches"): a 400/800 only, and not BC_LLO
+	bool patch;				// $9FFC (docs/DEVELOPMENT.md, "Compatibility patches"): a 400/800 only
 	uint32_t ram;			// bank 3's 16K
 	const uint32_t *sec;	// where each sector of the file is
 	uint32_t *tab, tab_at;	// the views, and their address
@@ -403,8 +403,9 @@ static inline bool bc8_build(bc8_build_t *b)
 			if (!r)
 				row[BC8_ROW_FLAGS] = bc8_flags(t, b->b3, view);
 		}
-	// $9FFC of the view at power-on, if it is the cartridge's and 0: $FF, in a piece in RAM
-	if (b->patch && bc_shown(t, bc_view(t, bc_start(t)), 0)) {
+	// $9FFC of the view at power-on, if it is the cartridge's and 0: $FF, in a piece in RAM. Not for an image at
+	// $8000 only (BC_LLO): its 0 there is the right slot cartridge's own, how the OS finds it
+	if (b->patch && t->layout != BC_LLO && bc_shown(t, bc_view(t, bc_start(t)), 0)) {
 		uint32_t *row = b->tab + bc_view(t, bc_start(t)) * vw, i = (0x1FFC + b->hdr) >> 9;
 		int32_t first = (int32_t)(i * 512) - (int32_t)b->hdr;
 		if (!BC8_PEEK(row[i] + 0x1FFC)) {
