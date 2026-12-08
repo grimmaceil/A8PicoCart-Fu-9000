@@ -78,7 +78,7 @@ static void test_types(void)
 	// aDawliah (atari800: every access to $D5xx: the next bank of 4 or 8)
 	for (int c = 69; c <= 70; c++) {
 		t = bigcart_find(c);
-		CHECK(t && t->trig == BC_T_COUNT && t->map_mask == (c == 69 ? 3 : 7) && t->bank_mask == t->map_mask && t->size == (c == 69 ? 32768u : 65536u), "type %d: aDawliah: by count, %d banks", c, c == 69 ? 4 : 8);
+		CHECK(t && t->trig == BC_T_COUNT && !t->map && t->map_mask == (c == 69 ? 3 : 7) && t->bank_mask == t->map_mask && t->size == (c == 69 ? 32768u : 65536u), "type %d: aDawliah: by count, %d banks", c, c == 69 ? 4 : 8);
 		for (uint32_t v = 0; t && v <= t->map_mask; v++)
 			CHECK(bc_rule(t, v) == (int32_t)v, "type %d: access %u shows bank %u", c, (unsigned)v, (unsigned)v);
 	}
@@ -257,7 +257,8 @@ static void test_bc8(void)
 	// file's load, passed or failed, bank 3's 16K (cart_ram + 104K) and the 8K above it may hold sector-list words.
 	// Every user of them after bigcart_load:
 	//   bigcart_load itself, b3: memset(ram, 0, 16384) after the preflight's last pass, before its result is looked at
-	//   bank3_prepare (an XEX's or a disk's launch, "no cart"): memset(bank3_mem) whenever bank3_next
+	//   bank3_prepare (after every load: a cartridge's, an XEX's, a disk's launch, "no cart"): memset(bank3_mem)
+	//     whenever bank3_next
 	//   CART_CMD_BANK3 (K, the start-up's offer): memset(bank3_mem) before its self-test
 	//   the menu's directory, the text reader, the video player, an XEX's bytes: written from cart_ram's start,
 	//     read only where written
@@ -273,7 +274,8 @@ static void test_bc8(void)
 				for (int zero = 0; zero < 2; zero++) {
 					bool xl = mach == 2, b3 = mach == 1;
 					const bigcart_type_t *t = &bigcart_types[ti];
-					// $9FFC = 0 patched to $FF: a 400/800, and not an image for $8000 only (its 0 there is how the OS finds it)
+					// $9FFC = 0 patched to $FF: a 400/800, and not an image for $8000 only (its 0 there is how the OS finds
+					// it): what is expected; bc8_build is asked for the patch on every 400/800 and leaves these out itself
 					bool pat = !xl && t->car_type != 21 && t->car_type != 53 && t->car_type != 59;
 					static uint16_t where[FLASH_SECTORS];
 					uint32_t n = bigcart_sectors(t, hdr), vw = bc8_view_words(t, b3), bad = 0, bytes = 0, states = 0;
@@ -293,7 +295,7 @@ static void test_bc8(void)
 						sec8[s] = XIP + FS + where[s] * 512u;
 					}
 					for (uint32_t i = 0; i < BC8_TAB_BYTES / 4; i++) tab8[i] = 0xDEAD0000u;
-					bc8_build_t b = { .t = t, .hdr = hdr, .b3 = b3, .patch = pat, .ram = B3_AT, .sec = sec8, .tab = tab8, .tab_at = RAM + BC8_TAB_AT, .lut = lut8,
+					bc8_build_t b = { .t = t, .hdr = hdr, .b3 = b3, .patch = !xl, .ram = B3_AT, .sec = sec8, .tab = tab8, .tab_at = RAM + BC8_TAB_AT, .lut = lut8,
 						.fill = RAM + BC8_FILL_AT, .piece = RAM + BC8_PIECE_AT, .piece_end = RAM + BC8_SEC_AT };
 					bool ok = bc_views(t) * vw * 4 <= BC8_TAB_BYTES && bc8_build(&b);
 					CHECK(ok, "type %d: its views and pieces fit", t->car_type);
