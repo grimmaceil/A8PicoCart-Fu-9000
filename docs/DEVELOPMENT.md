@@ -144,7 +144,7 @@ once). `tests/sim/run_all.sh` compares with an upstream build in
 
 ## Compatibility patches (what the cart changes in an image, and why)
 
-The firmware serves images as they are, with one exception so far:
+The firmware serves images as they are, with two exceptions so far (the second changes no image: a byte of the cart's RAM):
 
 - **$9FFC on a 400/800** (v0.2.15; from v0.2.16 `bc8_build` in
   `bigcart.h`). A 400/800's OS (rev A/B, $F19B) takes $9FFC = 0 for a
@@ -169,5 +169,21 @@ The firmware serves images as they are, with one exception so far:
   how the OS finds it and jumps through $9FFE. (That an XL/XE refuses 21
   and 59 is a menu message, not a patch: its OS starts no right-slot
   cartridge.)
+- **$BFFC of bank 3's RAM under an image at $8000 only** (v0.2.22;
+  `bigcart_park` in `bigcart.c`). What: on a 400/800 with bank 3 on, a
+  cartridge of layout `BC_LLO` (CAR 21, 53, 59) has bank 3's RAM at
+  $A000-$BFFF; the cart writes $FF to that RAM's $BFFC before the start.
+  Why: after the right cartridge's init the OS (rev B, $F1AC: `LDX
+  RAMSIZ / CPX #$B0 / BCS / LDX $BFFC / BNE / INC $06 / JSR ($BFFE)`)
+  looks for a left cartridge whenever RAM ends below $B000, with no RAM
+  test: the cleared RAM's 0 is a cartridge to it, its init at $0000
+  (v0.2.21 crashed so, found in review). A real 48K 800 has its power-up
+  bytes there, hardly ever 0: the cart makes it always so. Where: only
+  `BC_LLO`, only a 400/800, only with bank 3 on; written after
+  `bank3_prepare`'s clear, on both launch paths. Cost: one byte of RAM
+  that isn't 0 at the start; the program may overwrite it. Tests: the bus
+  simulation's `oscold` follows the OS's check (`bigcart=21`, `53`, `59`
+  with `b3on`): the run fails if $BFFC reads 0 there and ($BFFE) isn't in
+  an image; v0.2.21's build fails it.
 
 A new patch goes here too, with the same: what, why, where, its cost.

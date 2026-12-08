@@ -328,19 +328,27 @@ after a bank switch by a written byte (XEGS, MegaCart, Atrax, SIC!) made
 from a program in RAM, core 1's work ran to the cycle's end and it then
 sat out the next cycle: one read not driven, BIGRAND crashed at once
 (types 12, 17, 30). The wait now ends by the time as well.
-## v0.2.21 (2026-12-07): more types. To test.
+## v0.2.21 and v0.2.22 (2026-12-07): more types. To test.
 
-**Built as `a8_pico_cart-v0.2.21-types-aae417c8.uf2` (md5 `aae417c8612a3e4535718ea30498ef93`), on v0.2.20 (branch `bigcart-all`). Not flashed yet.** The engine (`bc800.S`) is v0.2.20's, not one instruction changed; the new types are rows of `bigcart.h`'s table ([400-800-PORT.md](400-800-PORT.md), "More types, and 4 MB").
+**Built as `a8_pico_cart-v0.2.22-types-13f2f8e0.uf2` (md5 `13f2f8e091b8039d340224935aedf726`), on v0.2.20 (branch `bigcart-all`). Not flashed yet.** v0.2.21 (`a8_pico_cart-v0.2.21-types-aae417c8.uf2`) had the same types and was superseded before flashing: its review found that 21, 53 and 59 with bank 3 on crash the 800 (below). The engine (`bc800.S`) is v0.2.20's, not one instruction changed; the new types are rows of `bigcart.h`'s table ([400-800-PORT.md](400-800-PORT.md), "More types, and 4 MB").
 
 | CAR | Type | An image to try | Tested by (no hardware yet) |
 |---|---|---|---|
 | 104-111 | J(atari)Cart 8K-1 MB | `Flicky (512K, type 110).car`; `BIGRAND104.CAR` to `BIGRAND111.CAR` | host: the rule for every address; the simulation: each of 104-111 against the model on the 800's bus, 104, 110 and 111 on the XL's, 110 with bank 3; BIGRAND110's and 111's program |
 | 69, 70 | aDawliah 32K, 64K | (no image at hand; no BIGRAND: its count switching doesn't fit the test's switch code) | host; the simulation against the model on both buses, 69 with bank 3 |
 | 67 | XEGS 64K, banks 8-15 | `BIGRAND67.CAR` | host (it is type 13's row); the simulation on both buses, BIGRAND67's program |
-| 21 | Right slot 8K | TheCart's `Right slot 8 KB (21).car` | host; the simulation: the OS's cold start on the 800's bus, bank 3 off and on; refused on the XL's bus |
+| 21 | Right slot 8K | TheCart's `Right slot 8 KB (21).car` | host; the simulation: the OS's cold start on the 800's bus, bank 3 off and on (v0.2.22: the OS's left-cartridge check with it); refused on the XL's bus |
 | 53 | Low bank 8K | (no image at hand) | host; the simulation on both buses |
 | 59 | Right slot 4K | (no image at hand) | host; the simulation as 21 |
 | 63 | Flash MegaCart 4 MB | `sf2-v1.14 (Flash MegaCart 4MB, type 63).car`; TheCart's `Flash MegaCart 4 MB (63).car`; `BIGRAND63.CAR` | host; the simulation with a 4 MB image on both buses and with bank 3, BIGRAND63's program |
+
+**An image at $8000 only with bank 3 on (v0.2.22).** v0.2.21 crashed the 800 there, found in review before any flash. After a right-slot cartridge's init, OS rev B looks for a left one ($F1AC):
+
+    LDX RAMSIZ ; CPX #$B0 ; BCS skip     RAM top below $B000 (a cartridge at $8000: $80)
+    LDX $BFFC  ; BNE skip                 zero: a cartridge in the LEFT slot (no RAM test)
+    INC $06    ; JSR $F239                JMP ($BFFE): its init
+
+Bank 3's RAM is at $A000-$BFFF under such an image, cleared: $BFFC read 0 and the OS jumped to $0000. **The cart now puts $FF at bank 3's $BFFC for types 21, 53 and 59** (a 400/800, bank 3 on), its second compatibility patch ([DEVELOPMENT.md](DEVELOPMENT.md)): a real 48K 800 has power-up bytes there, hardly ever 0. With K off nothing is there and nothing is patched. The simulation's OS cold start applies this check now: v0.2.21's build fails it with 21 and 53, v0.2.22 passes with 21, 53 and 59. Not on the real 800 yet: item 3 of the list.
 
 **What a type does differently from atari800:** 67 shows bank (byte & 7) at $8000 always (atari800: $FF there until a byte with bit 3 set is written; its software writes 8-15). 63 has no read-back of the bank at $D500-$D51F. On an XL/XE 21 and 59 answer `Right slot cart: 400/800 only`.
 
@@ -348,10 +356,10 @@ sat out the next cycle: one read not driven, BIGRAND crashed at once
 
 1. **The 800XL:** `Flicky (512K, type 110).car` and `sf2-v1.14 (Flash MegaCart 4MB, type 63).car` start and play.
 2. **The 800:** the same two (a 16K-window cart leaves the 800 32K: sf2 may want more than that).
-3. **The 800:** TheCart's `Right slot 8 KB (21)` runs, K on and K off; **the 800XL:** it answers `Right slot cart: 400/800 only`.
+3. **The 800:** TheCart's `Right slot 8 KB (21)` runs with K off, and with K on (there the cart puts $FF at bank 3's $BFFC: without it the OS takes the cleared RAM for a left cartridge and jumps to $0000; the simulation follows the OS's check, the real machine hasn't run it yet); **the 800XL:** it answers `Right slot cart: 400/800 only`.
 4. **Both:** TheCart's `Flash MegaCart 4 MB (63)`.
 5. **Both:** the new BIGRANDs (`bigrand-v0.2.21` in the builds folder: 104-111, 67, 63), ten passes with all counts 0; on the 800 with K on and K off.
-6. **Again, to show nothing else moved:** TheCart's type 1 with bank 3 on the 800, BIGRAND 30, the 1 MB diagnostics with bank 3.
+6. **Again, to show nothing else moved:** TheCart's type 1 with bank 3 on the 800, BIGRAND 30, the 1 MB diagnostics with bank 3; and **BIGRAND 64 on the 800 with K on, and on the 800XL**: a file over about 1.6 MB now has its sector list over bank 3's RAM while it loads, so MegaCart 2 MB's and MegaMax's load path changed.
 
 The cart's drive needs about 8.5 MB for sf2, TheCart's 4 MB test and Flicky.
 
