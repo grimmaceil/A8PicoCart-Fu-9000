@@ -330,7 +330,18 @@ sat out the next cycle: one read not driven, BIGRAND crashed at once
 (types 12, 17, 30). The wait now ends by the time as well.
 ## v0.2.20 (2026-12-07): the menu leaves ANTIC with a blank line, not its jump
 
-**Built as `a8_pico_cart-v0.2.20-bigall-12a605c7.uf2`, on v0.2.19 (branch `bigcart-all`). Not on hardware yet.** The 800 decides it: nothing else can show the lost display, Altirra included.
+**Built as `a8_pico_cart-v0.2.20-bigall-12a605c7.uf2`, on v0.2.19 (branch `bigcart-all`).**
+
+### v0.2.20 on the 800 and the 800XL (the user, 2026-12-07): "all pass!"
+
+"1 thru 9 and more all checks out. ram checks. ram bank 3 back in the 800 and the cart reset button works better too. all pass!"
+
+The list it answers:
+- **The 800, with K on:** TheCart's 1, 8, 9, 10, 11, 17, 41 start at once (text and black area at the first start, no RESET), then RESET once: still right.
+- **The 800:** the same with K off; a 16K-window type; BIGRAND 8, 12, 30; the 1 MB diagnostics with K on; a disk with K on.
+- **The 800XL:** TheCart's type 1 first (it needed RESET on v0.2.16-v0.2.18: the same ANTIC effect, now gone), then the `/CARTS` types and games and BIGRAND 30, 31, 32, 42, 61, 64, 75 on the XL/XE's new engine (v0.2.19's).
+
+**The cause is confirmed on the 800**: the fix changes nothing but the menu's DMACTL before the launch.
 
 **"17 worked once"** has a likely reason in v0.2.18's /TIMING.TXT. One start there has the RAM probe's verdict `odd` (line 356), and bank 3 stays off for a start like that. So RAM ended at $7FFF, the program's DMACTL write came at cycle 101, and the display showed. Which start it was is not recorded.
 
