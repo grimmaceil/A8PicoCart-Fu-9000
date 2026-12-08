@@ -164,5 +164,10 @@ The firmware serves images as they are, with one exception so far:
   (`bigcart=rom16`, `12`, `18`, ... on a `ras` bus); an XL/XE reads the
   image's 0 (the same runs on an `xl` bus). Details and the user's results:
   [cart-survey.md](cart-survey.md).
+  **Not for an image at $8000 only** (v0.2.21: Right slot 8K and 4K, Low
+  bank 8K; CAR 21, 59, 53; `BC_LLO`): there the 0 is the cartridge's own,
+  how the OS finds it and jumps through $9FFE. (That an XL/XE refuses 21
+  and 59 is a menu message, not a patch: its OS starts no right-slot
+  cartridge.)
 
 A new patch goes here too, with the same: what, why, where, its cost.

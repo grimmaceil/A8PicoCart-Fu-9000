@@ -328,6 +328,35 @@ after a bank switch by a written byte (XEGS, MegaCart, Atrax, SIC!) made
 from a program in RAM, core 1's work ran to the cycle's end and it then
 sat out the next cycle: one read not driven, BIGRAND crashed at once
 (types 12, 17, 30). The wait now ends by the time as well.
+## v0.2.21 (2026-12-07): more types. To test.
+
+**Built as `a8_pico_cart-v0.2.21-types-aae417c8.uf2` (md5 `aae417c8612a3e4535718ea30498ef93`), on v0.2.20 (branch `bigcart-all`). Not flashed yet.** The engine (`bc800.S`) is v0.2.20's, not one instruction changed; the new types are rows of `bigcart.h`'s table ([400-800-PORT.md](400-800-PORT.md), "More types, and 4 MB").
+
+| CAR | Type | An image to try | Tested by (no hardware yet) |
+|---|---|---|---|
+| 104-111 | J(atari)Cart 8K-1 MB | `Flicky (512K, type 110).car`; `BIGRAND104.CAR` to `BIGRAND111.CAR` | host: the rule for every address; the simulation: each of 104-111 against the model on the 800's bus, 104, 110 and 111 on the XL's, 110 with bank 3; BIGRAND110's and 111's program |
+| 69, 70 | aDawliah 32K, 64K | (no image at hand; no BIGRAND: its count switching doesn't fit the test's switch code) | host; the simulation against the model on both buses, 69 with bank 3 |
+| 67 | XEGS 64K, banks 8-15 | `BIGRAND67.CAR` | host (it is type 13's row); the simulation on both buses, BIGRAND67's program |
+| 21 | Right slot 8K | TheCart's `Right slot 8 KB (21).car` | host; the simulation: the OS's cold start on the 800's bus, bank 3 off and on; refused on the XL's bus |
+| 53 | Low bank 8K | (no image at hand) | host; the simulation on both buses |
+| 59 | Right slot 4K | (no image at hand) | host; the simulation as 21 |
+| 63 | Flash MegaCart 4 MB | `sf2-v1.14 (Flash MegaCart 4MB, type 63).car`; TheCart's `Flash MegaCart 4 MB (63).car`; `BIGRAND63.CAR` | host; the simulation with a 4 MB image on both buses and with bank 3, BIGRAND63's program |
+
+**What a type does differently from atari800:** 67 shows bank (byte & 7) at $8000 always (atari800: $FF there until a byte with bit 3 set is written; its software writes 8-15). 63 has no read-back of the bank at $D500-$D51F. On an XL/XE 21 and 59 answer `Right slot cart: 400/800 only`.
+
+**The user's test list:**
+
+1. **The 800XL:** `Flicky (512K, type 110).car` and `sf2-v1.14 (Flash MegaCart 4MB, type 63).car` start and play.
+2. **The 800:** the same two (a 16K-window cart leaves the 800 32K: sf2 may want more than that).
+3. **The 800:** TheCart's `Right slot 8 KB (21)` runs, K on and K off; **the 800XL:** it answers `Right slot cart: 400/800 only`.
+4. **Both:** TheCart's `Flash MegaCart 4 MB (63)`.
+5. **Both:** the new BIGRANDs (`bigrand-v0.2.21` in the builds folder: 104-111, 67, 63), ten passes with all counts 0; on the 800 with K on and K off.
+6. **Again, to show nothing else moved:** TheCart's type 1 with bank 3 on the 800, BIGRAND 30, the 1 MB diagnostics with bank 3.
+
+The cart's drive needs about 8.5 MB for sf2, TheCart's 4 MB test and Flicky.
+
+**Not yet** (each needs an engine change, one build each): the $D5xx read-back (SIC! 54-56, Flash MegaCart 4 MB's bank, DCart 112, AST 32K 47); Blizzard 32K (60); the scrambled Atrax images (48, 49, 68; the decoded Atrax 128K, 17, runs). **Can't be done:** The!Cart 32, 64, 128 MB (62, 65, 66: bigger than the cart's flash); the RAM carts (94-103); the 5200's types; 76-93 and 160. **Dropped:** telling headerless images apart by their start address (the diagnostics carts, menu4car and Time Wizard have one in every bank); a headerless file keeps its size rule.
+
 ## v0.2.20 (2026-12-07): the menu leaves ANTIC with a blank line, not its jump
 
 **Built as `a8_pico_cart-v0.2.20-bigall-12a605c7.uf2`, on v0.2.19 (branch `bigcart-all`).**

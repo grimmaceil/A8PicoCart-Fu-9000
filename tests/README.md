@@ -54,7 +54,8 @@ there. What checks it:
 - `sim/bus_sim.mjs`: `bigcart=<type>` runs the engine's two cores against
   `cartModel` (the same model in JavaScript). `famfs` with
   `fs=flashfs-fam.img` (made by `run_tests.sh`: a CAR of each type up to
-  128K and of the new larger ones, and files without a header:
+  128K and of the new larger ones (v0.2.21: 21, 53, 59, 67, 69, 70,
+  104-111 too; the directory's index is by sorted name), and files without a header:
   `bigcart=rom16`, `rom32`, `rom64`, `rom128`); `b3on` sets bank 3 on for
   the launch (the RAM read and written under the cartridge and while it
   is off); `bcimg=` with `bcrun=` and `bcmax=` runs a `BIGRAND` image's
@@ -648,6 +649,10 @@ writes, and answers the menu's `$D5DF` command handshake.
   says so), or what the record had if RAM kept nothing whole (no
   `prnkeep=`, or `prnkeep=bad`: `main()` keeps the record's in RAM before
   it strikes the record out), and R then writes it into the new record
+- Flash MegaCart 4 MB (`fs=flashfs-4m.img bigcart=63`: BIG63.CAR alone, made by `run_tests.sh`): the
+  engine's runs with a 4 MB image; OPEN_ITEM's answer time is printed and must be 2 s at most; `bcbad`
+  with `b3on`: the failed check and the menu after it; `sled topjunk`: the reset sled made over what a 4 MB
+  file's sector list leaves in `cart_ram`'s end.
 - (branch `bigcart1`) carts over 128K (`fs=sim/flashfs-big.img bigcart=30|31|32|42|61|64|75`; the
   image has seven made-up CARs of those types (8 MB), made by `run_tests.sh`, each payload
   byte a function of its place, so no cartridge of anyone's is needed). The

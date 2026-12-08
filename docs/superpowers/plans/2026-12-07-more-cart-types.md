@@ -134,7 +134,7 @@
     - `check` (`bcbad`): OPEN_ITEM answers 4, then the menu's next READ_CUR_DIR works (Review Focus 1).
   - Print OPEN_ITEM's answer time in the run and fail it over 2 s of simulated time (Review Focus 3).
   - Add `bigstats`'s or `sled`'s run after the cart's button with the 4 MB image loaded first (Review Focus 1): the sled's bytes are right.
-- [ ] **Step 6: Run `tests/sim/run_all.sh`**: every run as expected, the old ones included.
+- [x] **Step 6: Run `tests/sim/run_all.sh`**: every run as expected, the old ones included.
 - [x] **Step 7: Commit**: "Type 63, Flash MegaCart 4 MB: 256 16K banks from bank 254, $FF off; the sector list above bank 3's start until the launch's check ends".
 
 ### Task 4: BIGRAND for the new banked types
@@ -153,7 +153,7 @@
   - 63: 16K, banks 255 (0-254), by data at $D500 (`cctl` 0), start bank 254 (a key `start`).
   - aDawliah (69, 70): add a family only if `bigrand.asm` can hop by counting with a few lines (the hop code sits at the same place in every bank). Otherwise leave them to Task 1's simulation and say so in the commit.
 - [x] **Step 2: Make the images** (`MADS=… python tests/mkbigtest.py --rand --types 104,105,106,107,108,109,110,111,67,63 --out <the builds folder's bigrand-v0.2.21>`).
-- [ ] **Step 3: Simulation.** For 110, 111, 67 and 63: `bcrun=3 bigcart=T bcimg=BIGRAND<T>.CAR` on a 400/800 bus with delay=53. Expect: 3 passes, error counts 0, no wrong read.
+- [x] **Step 3: Simulation.** For 110, 111, 67 and 63: `bcrun=3 bigcart=T bcimg=BIGRAND<T>.CAR` on a 400/800 bus with delay=53. Expect: 3 passes, error counts 0, no wrong read.
 - [x] **Step 4: Commit**: "BIGRAND for types 104-111, 67 and 63".
 
 ### Task 5: v0.2.21: build, full checks, docs
@@ -166,19 +166,19 @@
   - `docs/TEST-LOG.md`;
   - the README's type list, if it has one.
 
-- [ ] **Step 1: Version and menu ROM.** Set `version.inc`, then run `tools/mkrom.py` (MADS) and check that only `rom.h`'s version bytes changed.
-- [ ] **Step 2: Build** with `BUILD_DIR=<own dir> ./build.sh` in WSL. Expect: a UF2 named after v0.2.21. Copy it to the builds folder as `a8_pico_cart-v0.2.21-types-<md5_8>.uf2`.
-- [ ] **Step 3: Prove `bc800.S` unchanged.** Run `git diff <v0.2.20's commit 1359bf9> -- 'source/Pico VSCode Project/a8_pico_cart/bc800.S'`; expect empty output.
-- [ ] **Step 4: All checks.** Each must pass:
+- [x] **Step 1: Version and menu ROM.** Set `version.inc`, then run `tools/mkrom.py` (MADS) and check that only `rom.h`'s version bytes changed.
+- [x] **Step 2: Build** with `BUILD_DIR=<own dir> ./build.sh` in WSL. Expect: a UF2 named after v0.2.21. Copy it to the builds folder as `a8_pico_cart-v0.2.21-types-<md5_8>.uf2`.
+- [x] **Step 3: Prove `bc800.S` unchanged.** Run `git diff <v0.2.20's commit 1359bf9> -- 'source/Pico VSCode Project/a8_pico_cart/bc800.S'`; expect empty output.
+- [x] **Step 4: All checks.** Each must pass:
   - `bash tests/run_tests.sh`;
   - `bash tests/ram_only.sh` (the engine's loops reach no flash code);
   - `bash tests/stack_room.sh`;
   - `tests/sim/run_all.sh <the new UF2>`: every run as expected;
   - `python tests/check_private.py .`.
-- [ ] **Step 5: Docs** as listed under Files, in the docs' own style (newer results replace older in 400-800-PORT.md; every build's result goes in TEST-LOG.md). Give the user's test list for v0.2.21:
+- [x] **Step 5: Docs** as listed under Files, in the docs' own style (newer results replace older in 400-800-PORT.md; every build's result goes in TEST-LOG.md). Give the user's test list for v0.2.21:
   - Flicky and sf2 on the 800XL and the 800;
   - TheCart's 21 on the 800, and its message on the 800XL;
   - TheCart's 63 on both;
   - the new BIGRANDs on both, with K on and off on the 800;
   - again: TheCart's type 1 with bank 3 on the 800, BIGRAND 30, the 1 MB diagnostics with bank 3.
-- [ ] **Step 6: Commit**: "v0.2.21: types 104-111, 69, 70, 67, 21, 53, 59, 63 (docs, version)".
+- [x] **Step 6: Commit**: "v0.2.21: types 104-111, 69, 70, 67, 21, 53, 59, 63 (docs, version)".
