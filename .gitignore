@@ -35,3 +35,4 @@ __pycache__/
 # a8video: the converter scripts' Python environment
 /tools/a8video/.venv/
 /tests/sim/flashfs-fam.img
+/tests/sim/flashfs-4m.img

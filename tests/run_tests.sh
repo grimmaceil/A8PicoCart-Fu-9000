@@ -33,6 +33,13 @@ for t, size in ((30, 262144), (31, 524288), (32, 1048576), (42, 1048576), (61, 2
     open('%s/BIG%d.CAR' % (sys.argv[1], t), 'wb').write(head + body)
 PY
 "$OUT/mkflashfs" "$HERE/sim/flashfs-big.img" "$OUT/BIG30.CAR" "$OUT/BIG31.CAR" "$OUT/BIG32.CAR" "$OUT/BIG42.CAR" "$OUT/BIG61.CAR" "$OUT/BIG64.CAR" "$OUT/BIG75.CAR" > /dev/null
+# flashfs-4m.img: a made-up Flash MegaCart 4 MB (CAR type 63), the same pattern, alone: the largest image
+python3 - "$OUT" <<'PY'
+import sys
+body = bytes(((((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff) for p in range(4194304))
+open(sys.argv[1] + '/BIG63.CAR', 'wb').write(b'CART' + (63).to_bytes(4, 'big') + (sum(body) & 0xffffffff).to_bytes(4, 'big') + bytes(4) + body)
+PY
+"$OUT/mkflashfs" "$HERE/sim/flashfs-4m.img" "$OUT/BIG63.CAR" > /dev/null
 # flashfs-fam.img: a made-up CAR of every type up to 128K and of the new larger ones (bigcart.h: the 400/800 serves
 # them all with one engine), F01.CAR to F111.CAR, and four files without a header (16K; 32K, 64K, 128K: XEGS by
 # size). The same pattern; where the type shows $8000-$9FFF at power-on, 0 at the place the OS reads as $9FFC
@@ -80,7 +87,7 @@ python3 "$HERE/mkatx.py" "$OUT/PROT.ATX"
 python3 "$HERE/mkcas.py" "$OUT/TAPE.CAS"
 { cat "$OUT/TAPE.CAS"; printf 'fsk \004\000\000\000\001\002\003\004'; } > "$OUT/TURBO.CAS"
 "$OUT/mkflashfs" "$HERE/sim/flashfs-f.img" "$OUT/ALPHA.CAR" "$OUT/PROT.ATX" "$OUT/SHORT.ATR" "$OUT/TAPE.CAS" "$OUT/TURBO.CAS" > /dev/null
-echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-big.img, flashfs-16.img, flashfs-m.img, flashfs-f.img"
+echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-big.img, flashfs-4m.img, flashfs-fam.img, flashfs-16.img, flashfs-m.img, flashfs-f.img"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_sio.c" "$FW/atr_sio.c" -o "$OUT/test_atr_sio"
 "$OUT/test_atr_sio"
 # the drive list (ten disks; the disk swap key and auto-flip move D1:'s), and the printer's records as text

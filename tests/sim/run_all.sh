@@ -342,6 +342,21 @@ if [ -f flashfs-big.img ]; then
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=180 b3on maxms=2000
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 rightslot reset=por maxms=900
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 rightslot tads=100 settle=20 s5clean maxms=1500
+	# Flash MegaCart 4 MB (63; flashfs-4m.img: BIG63.CAR alone): 256 16K banks, 257 views; the file's sector list
+	# runs over bank 3's RAM into cart_ram's last 8K until the launch's check ends. The same engine, no
+	# instruction changed: the power-on bank 254, writes of banks 1, 253, 128, 0, 127, 254 at $D500-$D51F (a
+	# write above them and a read there switch nothing), $FF off and on, reads in the cycle after each switch;
+	# OPEN_ITEM's answer within 2 s (one pass of the preflight: every run prints it). bcbad: the check fails, the
+	# menu reads its directory again (with b3on: bank 3's RAM was under the sector list). sled topjunk: the
+	# cart's button after such a load: the sled is made over what the list left in the last 8K
+	if [ -f flashfs-4m.img ]; then
+		run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-4m.img bigcart=63 $XL8 tads=140 maxms=6000
+		run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-4m.img bigcart=63 bcbad maxms=3000
+		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-4m.img bigcart=63 $B8 tads=140 maxms=6000
+		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-4m.img bigcart=63 $B8 tads=180 b3on oscold c1delay=400 maxms=6000
+		run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-4m.img bigcart=63 bcbad b3on td=148 delay=53 reset=por maxms=3000
+		run "$NEW" ras expect-pass "$NEWMAP" sled topjunk
+	fi
 fi
 echo "### the XEX feed's and the disks' loops (white box: cart_ram filled with a pattern)"
 # (upstream's cartridge loops are in neither machine's build any more: the cartridges run on the engine, bigcart= above)

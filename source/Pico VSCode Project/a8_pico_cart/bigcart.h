@@ -23,8 +23,8 @@
 
 #define BIGCART_SECTOR			512u
 #define BIGCART_CAR_HEADER		16u
-#define BIGCART_MAX_IMAGE		(2048u * 1024u)
-// file sectors of the largest image with its CAR header: 4097
+#define BIGCART_MAX_IMAGE		(4096u * 1024u)	// Flash MegaCart 4 MB (63)
+// file sectors of the largest image with its CAR header: 8193
 #define BIGCART_MAX_SECTORS		((BIGCART_MAX_IMAGE + BIGCART_CAR_HEADER + BIGCART_SECTOR - 1) / BIGCART_SECTOR)
 
 // The menu's messages (30 characters at most: display_error_msg_from_cart)
@@ -73,6 +73,7 @@ typedef struct {
 	uint8_t inv, off_lo, off_hi;
 	uint8_t start_off;		// at power-on: 1: lo not shown (SIC)
 	uint8_t fixed;			// BC_LOSS: the 4K bank at $B000
+	uint8_t ff_off;			// 1: v = $FF is the cart off, both 8Ks, whatever the bits say (Flash MegaCart 4 MB)
 	uint8_t map_mask;
 	const uint8_t *map;
 } bigcart_type_t;
@@ -138,6 +139,11 @@ static const bigcart_type_t bigcart_types[] = {
 	{ 32, 0, 0x3F, BC_K16(1024), BC_T_DATA, 0, 0, 0, 0x80, 0x80 },
 	{ 64, 0, 0x7F, BC_K16(2048), BC_T_DATA, 0, 0, 0, 0x80, 0x80 },							// MegaCart 2 MB
 	{ 61, 0, 0x7F, BC_K16(2048), BC_T_ADDR, 0, 0, 0, 0x80, 0x80 },							// MegaMax 2 MB
+	// Flash MegaCart 4 MB (63). atari800 (access_D5 / set_map of CARTRIDGE_MEGA_4096): 256 16K banks at
+	// $8000-$BFFF; a WRITE to $D500-$D51F ((addr & $E0) == 0): state = the byte, the bank; state $FF: the cart
+	// off, both 8Ks (the image's bank 255 is never shown); power-on state 254. atari800 answers a read of
+	// $D500-$D51F with the state: not here (the engine drives nothing in a $D5xx read)
+	{ 63, 254, 0xFF, BC_K16(4096), BC_T_DATA, 0xE0, 0x00, 0, 0, 0, .ff_off = 1 },				// (sf2)
 	{ 39, 0, 0x00, BC_K8(8),    BC_T_ADDR, .map = bc_map_off },								// Phoenix 8K
 	{ 40, 0, 0x00, BC_K16(16),  BC_T_ADDR, .map = bc_map_off },								// Blizzard 16K
 	{ 46, 0, 0x00, 4096, 4096,  BC_LM4, BC_T_ADDR, .map = bc_map_off },						// Blizzard 4K
@@ -206,6 +212,8 @@ static inline int32_t bc_rule(const bigcart_type_t *t, uint32_t v)
 		uint32_t m = t->map[t->trig == BC_T_COUNT ? v : v & t->map_mask];
 		return m == BC_KEEP ? -1 : m == BC_OFF ? (int32_t)(BC_ST_LO_OFF | BC_ST_HI_OFF) : (int32_t)m;
 	}
+	if (t->ff_off && v == 0xFF)
+		return (int32_t)(BC_ST_LO_OFF | BC_ST_HI_OFF);
 	v ^= t->inv;
 	return (int32_t)((v & t->bank_mask) | (v & t->off_lo ? BC_ST_LO_OFF : 0) | (v & t->off_hi ? BC_ST_HI_OFF : 0));
 }
@@ -286,7 +294,7 @@ static inline void bigcart_sum_add(bigcart_sum_t *sum, const uint8_t *p, uint32_
 #define BC8_ROW_RAM		17u
 // A view's word 18: bit 0: $8000-$9FFF is the cart's (its ROM or its RAM: S4 counts, RD4 high), bit 1: $A000-$BFFF
 #define BC8_ROW_FLAGS	18u
-#define BC8_VIEWS_MAX	129u	// 128 banks and "off"
+#define BC8_VIEWS_MAX	257u	// 256 banks and "off" (Flash MegaCart 4 MB)
 
 // A cartridge is checked and runs at the cart's one clock
 // (atari_cart.h: 250 MHz at 1.10 V) with the Boya flash at clk_sys / 2 =
@@ -296,7 +304,11 @@ static inline void bigcart_sum_add(bigcart_sum_t *sum, const uint8_t *p, uint32_
 #define BC8_LIVE_WORDS	64u		// core 1's own view
 // cart_ram while a cartridge is ready or runs: the buffer, core 1's view, the switch table (what a
 // $D5xx access's v makes the shared pointer: a view, or 0: nothing), the views, the flash setup's work area, the
-// $FF block, the pieces; and until the start, where the file's sectors are
+// $FF block, the pieces: 93,696 bytes, all below bank 3's RAM (cart_ram + 104K, 16K). Then where the file's
+// sectors are (BC8_SEC_AT: 8,193 words, 32,772 bytes for 4 MB), read only until the launch's check ends
+// (bc8_build, bc8_preload, the preflight; nothing of the engine reads it): it may run over bank 3's RAM and the
+// 8K above it to BC8_END, 126,468 of cart_ram's 131,072, so bigcart_load clears bank 3's RAM after the check,
+// not before (bigcart.c has the asserts, and who else uses that end of cart_ram)
 #define BC8_LUT_AT		(BC8_BUF_BYTES + BC8_LIVE_WORDS * 4u)
 #define BC8_TAB_AT		(BC8_LUT_AT + 256u * 4u)
 #define BC8_TAB_BYTES	(BC8_VIEWS_MAX * 2u * BC8_ROW_WORDS * 4u)
@@ -442,7 +454,11 @@ static inline uint32_t bc8_addr(const uint32_t *view, uint32_t two, uint32_t hdr
 
 // ---- the Pico side (bigcart.c) ----
 #define BIGCART_FLASH_DIV	2	// the flash clock divider while a big cart runs: clk_sys 250 MHz / 2 = 125 MHz
-#define BIGCART_PREFLIGHT_PASSES	4	// times the whole image is read at that setup before a launch (~0.25 s each for 1 MB; the command's watchdog is 4 s)
+// Times the whole image is read at that setup before a launch: ~0.25 s each for 1 MB, so 2 s for 2 MB's four;
+// the command's watchdog is 4 s and the menu waits. An image over 2 MB (Flash MegaCart 4 MB) is read once: ~1 s,
+// 4 M byte reads, as many as a 1 MB image gets
+#define BIGCART_PREFLIGHT_PASSES	4
+#define BIGCART_PREFLIGHT_PASSES_BIG	1
 #define BIGCART_RAS_END		8	// a $D5xx access is looked for until this many cycles before the bus cycle's end
 #define BIGCART_RX_DELAY	2	// ... and the SSI's RX sample delay then (boot2's is 1; phase 0 at 125 MHz on this board: 1 and 2 clean, D0-D7 switching too; 2 by fm_pick_delay's rule)
 

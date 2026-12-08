@@ -108,7 +108,7 @@
     - `BC8_SEC_AT <= 104u * 1024u`: the views and the work area below bank 3's RAM;
     - `BC8_SEC_AT + BIGCART_MAX_SECTORS * 4u <= 128u * 1024u`: the sector list within `cart_ram`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `test_types`: take 63 out of `others`. Type 63 has start_bank 254, 256 banks of 16384, and size 4194304. `bc_rule(t, v)` == v for v < 255 and both-off for 255, at addresses with `(a & 0xE0) == 0`.
   - The "at most 2 MB" check becomes 4 MB.
   - `test_bc8`: the cart_ram check becomes the two asserts above, with `BC8_TAB_BYTES == 257 * 256`.
@@ -119,15 +119,15 @@
   - `test_bc8` builds type 63's views on the three machines. The host test's arrays grow with the limits.
   - Review Focus 5: with zero = 1 and `!xl`, bank 254's $9FFC is patched to $FF in its view, and no other bank's is.
   - Review Focus 2, `b3_clear_paths`: a comment-checked list in the test file of every caller that uses `bank3_mem` after `bigcart_load`, each shown to clear or overwrite it. A read-through, not code. If one doesn't clear it, Step 3 adds the clear at that caller.
-- [ ] **Step 2: Run, expect failures** (`bash tests/run_tests.sh`).
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run, expect failures** (`bash tests/run_tests.sh`).
+- [x] **Step 3: Implement.**
   - The row, `ff_off`, the limits and the asserts.
   - In `bigcart_load`, move `memset(ram, 0, 16384)` after the preflight loop. The comment says the sector list may lie in bank 3's RAM until then.
   - Read `bc800.S` for anything that assumes 2 MB or 129 views. List what was checked in the commit message; change nothing there.
   - The preflight: at 4 MB its total time must stay under 2 s. Use the simplest rule (e.g. 4 passes up to 2 MB and 2 passes above, or one byte budget), stated in `BIGCART_PREFLIGHT_PASSES`' comment with the measured or computed seconds.
   - Confirm by reading that nothing in `cart_ram`'s top 24K must survive a cartridge's load: `BASIC_ROM_SIZE`'s image, the reset sled, `ATX_*`, Remember's buffers. Name each in the comment beside the assert.
-- [ ] **Step 4: Run, expect PASS** (`bash tests/run_tests.sh`).
-- [ ] **Step 5: Simulation.**
+- [x] **Step 4: Run, expect PASS** (`bash tests/run_tests.sh`).
+- [x] **Step 5: Simulation.**
   - Make a 4 MB type 63 image (BIGPAT bytes) in its own flash FS image, `flashfs-4m.img`, so the others stay as they are. Add `bigcart=63` to `bus_sim.mjs`.
   - Runs on a 400/800 bus (delay=53), with and without bank 3, and on an XL/XE bus:
     - `run`: the power-on bank 254; writes of banks 0, 1, 127, 128, 253, 254; $FF off and back on; reads in the cycle after each switch; sequential reads over bank ends;
@@ -135,7 +135,7 @@
   - Print OPEN_ITEM's answer time in the run and fail it over 2 s of simulated time (Review Focus 3).
   - Add `bigstats`'s or `sled`'s run after the cart's button with the 4 MB image loaded first (Review Focus 1): the sled's bytes are right.
 - [ ] **Step 6: Run `tests/sim/run_all.sh`**: every run as expected, the old ones included.
-- [ ] **Step 7: Commit**: "Type 63, Flash MegaCart 4 MB: 256 16K banks from bank 254, $FF off; the sector list above bank 3's start until the launch's check ends".
+- [x] **Step 7: Commit**: "Type 63, Flash MegaCart 4 MB: 256 16K banks from bank 254, $FF off; the sector list above bank 3's start until the launch's check ends".
 
 ### Task 4: BIGRAND for the new banked types
 

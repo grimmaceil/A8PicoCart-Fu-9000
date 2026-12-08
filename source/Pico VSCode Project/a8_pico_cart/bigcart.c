@@ -7,7 +7,7 @@
  * (bc8_*; bc800.S has the engine). bigcart_load notes where each sector of
  * the file is in flash, makes the type's views and switch table of that
  * (bigcart.h, bc8_build), puts the power-on view in the buffer (bc8_preload)
- * and checks every byte with the flash at clk_sys/2 (125 MHz, ABOVE the Boya
+ * and checks every byte (four times; an image over 2 MB once) with the flash at clk_sys/2 (125 MHz, ABOVE the Boya
  * chip's rated 108/120 MHz: the user's choice, only while a cartridge runs
  * or is checked) against the file as FatFs reads it at the normal setup.
  * bigcart_park starts core 1 into the bank side, where it waits;
@@ -192,18 +192,22 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t, uint32_t hdr, bool b3, uint
 		strcpy(errorBuf, BIGCART_MSG_NO_ENGINE);
 		return false;
 	}
-	if (b3)
-		memset(ram, 0, 16384);
 	bc8_preload(&b, (uint32_t *)(void *)&cart_ram[BC8_BUF_BYTES], (uint32_t)(uintptr_t)cart_ram);
 
 	bc_env_init(env);
-	// several passes, each from the normal setup to the fast one and back
-	for (int pass = 0; pass < BIGCART_PREFLIGHT_PASSES; pass++) {
+	// several passes (bigcart.h: one over 2 MB), each from the normal setup to the fast one and back
+	bool ok = true;
+	for (int pass = t->size > 2048u * 1024u ? BIGCART_PREFLIGHT_PASSES_BIG : BIGCART_PREFLIGHT_PASSES; ok && pass; pass--) {
 		bc8_preflight(env, sec, hdr, total, &got);
-		if (got.s1 != want.s1 || got.s2 != want.s2) {
-			strcpy(errorBuf, BIGCART_MSG_CHECK);
-			return false;
-		}
+		ok = got.s1 == want.s1 && got.s2 == want.s2;
+	}
+	// bank 3's RAM is cleared here, not before the check: a 4 MB file's sector list (sec) lies over it until the
+	// last pass has read it. Cleared after a failed check too
+	if (b3)
+		memset(ram, 0, 16384);
+	if (!ok) {
+		strcpy(errorBuf, BIGCART_MSG_CHECK);
+		return false;
 	}
 	memcpy(&cart_d5xx[BC8_LINE_AT], BC8_MSG_RUN, sizeof BC8_MSG_RUN);
 	bc_type = t;
@@ -258,7 +262,15 @@ _Static_assert(offsetof(bc8_bank_t, shared) == 4 && offsetof(bc8_bank_t, mask) =
 	offsetof(bc8_bank_t, cnt) == 76 && offsetof(bc8_bank_t, bb) == 80 && offsetof(bc8_bank_t, bbst) == 84 && offsetof(bc8_bank_t, pend) == 88 && offsetof(bc8_bank_t, go) == 92 && sizeof(bc8_bank_t) == 96,
 	"bc800.S has bc8_bank_t's offsets in its code");
 _Static_assert(BIGCART_CAR_HEADER == 16 && BIGCART_SECTOR == 512, "the engine has these in its code");
-_Static_assert(BC8_ENV_AT + BC_ENV_SIZE <= BC8_FILL_AT && BC8_END <= 104u * 1024u, "the views and the work area fit cart_ram below bank 3's RAM");
+_Static_assert(BC8_ENV_AT + BC_ENV_SIZE <= BC8_FILL_AT && BC8_SEC_AT <= 104u * 1024u, "the views, the work area and the pieces fit cart_ram below bank 3's RAM");
+// The sector list, from BC8_SEC_AT to BC8_END, goes over bank 3's RAM (104K-120K) and into cart_ram's last 8K while
+// a file is loaded. Nothing else keeps data there across a cartridge's load: bank 3's RAM is cleared by whoever
+// uses it next (bigcart_load after its check; bank3_prepare for an XEX, a disk or "no cart"; CART_CMD_BANK3's
+// self-test); the last 8K is the reset sled's (made after the cart's button, served before the menu: gone by
+// the first command) and ATR mode's BASIC image (load_basic_rom reads it at every disk or "no cart" launch);
+// the ATX tables (ATX_*), the text reader's index and the video player's stream are made in cart_ram when their
+// file is opened, after bigcart_forget; Remember's buffers (atr_buf) aren't in cart_ram
+_Static_assert(BC8_END <= sizeof cart_ram, "the file's sector list fits cart_ram");
 _Static_assert(BC8_ROW_RAM * 4 == 68 && BC8_ROW_FLAGS * 4 == 72 && BC8_ROW_WORDS * 4 == 128, "bc800.S has a row's size and its words 17 and 18 in its code");
 
 void bc_read8(uint32_t **shared, uint32_t hdr) __attribute__((noreturn));

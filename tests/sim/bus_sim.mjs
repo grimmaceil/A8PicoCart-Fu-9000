@@ -113,6 +113,13 @@ if (prnKeepOpt) {
 	mcu.sramView.setUint32(prnKeptAt(), PRN_MAGIC, true);
 	mcu.sramView.setUint32(prnKeptAt() + 4, value, true);
 }
+// topjunk: cart_ram from 93696 to its end full of flash addresses before the firmware starts, as a 4 MB
+// cartridge's load leaves it (bigcart.h, BC8_SEC_AT: the file's sector list runs over bank 3's RAM into the last
+// 8K, where the reset sled is made): with sled, the cart's button after such a load
+if (opts.includes('topjunk')) {
+	const m = readFileSync(mapPath, 'utf8').match(/^\s+0x([0-9a-f]+)\s+cart_ram\s*$/m);
+	for (let o = 93696; o < 131072; o += 4) mcu.sramView.setUint32(parseInt(m[1], 16) - 0x20000000 + o, 0x13100000 + o * 37, true);
+}
 // fs=<image>: a flash file system (tests/mkflashfs.c) at HW_FLASH_STORAGE_BASE
 const fsOpt = opts.find((x) => x.startsWith('fs='));
 if (fsOpt) mcu.flash.set(readFileSync(fsOpt.slice(3)), 1024 * 1024);
@@ -1251,7 +1258,9 @@ if (rOpt && !engine) {
 /*
  bigcart=30|42|75 - carts over 128K (bigcart.h), with fs=flashfs-big.img
  (run_tests.sh: BIG30.CAR, BIG42.CAR, BIG75.CAR, each byte of a payload
- BIGPAT of its place). The menu's READ_CUR_DIR and OPEN_ITEM on the CAR, as
+ BIGPAT of its place). bigcart=63 with fs=flashfs-4m.img: BIG63.CAR, Flash
+ MegaCart 4 MB, alone in its image (its preflight is one pass; OPEN_ITEM's
+ answer must come within 2 s). The menu's READ_CUR_DIR and OPEN_ITEM on the CAR, as
  RETURN does. What must come of it:
    run       (an XL/XE bus, the engine in the build): OPEN_ITEM answers 1
              after the preflight, ACTIVATE starts the engine, and the bus
@@ -1332,8 +1341,8 @@ let cpuRun = null;
 // at $9FFC of the view at power-on (docs/DEVELOPMENT.md, "Compatibility patches")
 const cartModel = (type, size, pat, patch) => {
 	const XEGS = [3, 7, 15, 31, 63, 127];
-	const m = { type, size, bank: type === 42 ? 127 : type === 15 || type === 44 ? 1 : 0, b2: 0, cnt: 0, hi: true,
-		lo: type === 2 || (type >= 12 && type <= 14) || (type >= 23 && type <= 38) || type === 18 || type === 40 || type === 64 || type === 61 || type === 67 };
+	const m = { type, size, bank: type === 42 ? 127 : type === 63 ? 254 : type === 15 || type === 44 ? 1 : 0, b2: 0, cnt: 0, hi: true,
+		lo: type === 2 || (type >= 12 && type <= 14) || (type >= 23 && type <= 38) || type === 18 || type === 40 || type === 64 || type === 61 || type === 67 || type === 63 };
 	if (type === 21 || type === 53 || type === 59) { m.lo = true; m.hi = false; patch = false; }	// an image at $8000 only (right slot 8K, low bank 8K, right slot 4K): never patched
 	const start = { bank: m.bank, b2: 0 };
 	m.cctl = (a, w, d) => {
@@ -1349,6 +1358,7 @@ const cartModel = (type, size, pat, patch) => {
 		else if (t === 17) { if (w) { m.bank = d & 15; m.hi = !(d & 0x80); } }
 		else if ((t >= 26 && t <= 32) || t === 64) { if (w) { m.bank = d & (size / 16384 - 1); m.lo = m.hi = !(d & 0x80); } }
 		else if (t === 61) { m.bank = a & 127; m.lo = m.hi = !(a & 0x80); }
+		else if (t === 63) { if (w && !(a & 0xe0)) { if (d === 0xff) m.lo = m.hi = false; else { m.bank = d; m.lo = m.hi = true; } } }
 		else if (t === 39 || t === 46) m.hi = false;
 		else if (t === 40) m.lo = m.hi = false;
 		else if (t === 41) { if (!(a & 0xe0)) { m.bank = a & 15; m.hi = !(a & 0x10); } }
@@ -1370,7 +1380,7 @@ const cartModel = (type, size, pat, patch) => {
 	m.src = (half, a) => {
 		const t = m.type;
 		if (!(half ? m.hi : m.lo)) return -2;
-		if (t === 2 || t === 40 || (t >= 26 && t <= 32) || t === 64 || t === 61 || (t >= 54 && t <= 56)) return m.bank * 16384 + half * 8192 + a;
+		if (t === 2 || t === 40 || (t >= 26 && t <= 32) || t === 64 || t === 61 || t === 63 || (t >= 54 && t <= 56)) return m.bank * 16384 + half * 8192 + a;
 		if ((t >= 12 && t <= 14) || (t >= 23 && t <= 25) || (t >= 33 && t <= 38) || t === 67) return half ? size - 8192 + a : m.bank * 8192 + a;
 		if (t === 18) return half ? 0x8000 + a : a < 4096 ? m.bank * 4096 + a : 0x4000 + m.b2 * 4096 + a - 4096;
 		if (t === 15 || t === 44) return a < 4096 ? m.bank * 4096 + a : a - 4096;
@@ -1611,9 +1621,10 @@ if (bigOpt && !engine) {
 		32: { idx: 2, size: 1048576, bank: 16384, banks: 64, start: 0, fam: 's4s5', fn: 'bc_run_16k' },
 		42: { idx: 3, size: 1048576, bank: 8192, banks: 128, start: 127, fam: 's5', fn: 'bc_run_s5', byAddr: true },
 		61: { idx: 4, size: 2097152, bank: 16384, banks: 128, start: 0, fam: 's4s5', fn: 'bc_run_16k', byAddr: true },
+		63: { idx: 0, size: 4194304, bank: 16384, banks: 256, start: 254, fam: 's4s5', fn: 'bc_run_16k' },	// (fs=flashfs-4m.img: BIG63.CAR alone)
 		64: { idx: 5, size: 2097152, bank: 16384, banks: 128, start: 0, fam: 's4s5', fn: 'bc_run_16k' },
 		75: { idx: 6, size: 1048576, bank: 8192, banks: 128, start: 0, fam: 's5', fn: 'bc_run_s5', byAddr: true } }[type];
-	let NFILES = 7;
+	let NFILES = type === 63 ? 1 : 7;
 	const ras = mode !== 'xl', buf16 = true;	// (the one engine, with its buffer, on both machines; ras: a 400/800: bank 3, the $9FFC patch, the scan's sample point)
 	// famfs: fs=flashfs-fam.img (run_tests.sh: a CAR of every type up to 128K and of the new larger ones, F01.CAR
 	// to F111.CAR, then files without a header, R016.ROM to R128.ROM): bigcart= that type, or rom16, rom32, rom64, rom128
@@ -1646,7 +1657,7 @@ if (bigOpt && !engine) {
 	BT.fn = everLo || b3on ? 'bc_read16' : 'bc_read8';
 	if (!BT.fam) { BT.fam = everLo ? 's4s5' : 's5'; BT.bank = 8192; BT.banks = 1; BT.start = 0; }
 	const want = (opts.find((x) => x.startsWith('bcwant=')) || '').slice(7) || (mode !== 'xl' && opts.includes('rightslot') && everLo ? (BT.size > 131072 ? 'slot' : 'slot16') : mode === 'xl' && (BT.type === 21 || BT.type === 59) ? 'right' : opts.includes('bcbad') ? 'check' : hasSym(BT.fn) ? 'run' : 'noengine');
-	const RX_DELAY = Number(def('BIGCART_RX_DELAY')), PASSES = Number(def('BIGCART_PREFLIGHT_PASSES'));
+	const RX_DELAY = Number(def('BIGCART_RX_DELAY')), PASSES = Number(def(BT.size > 2097152 ? 'BIGCART_PREFLIGHT_PASSES_BIG' : 'BIGCART_PREFLIGHT_PASSES'));
 	// bcreuse: READ_CUR_DIR between OPEN_ITEM and ACTIVATE
 	const reuse = opts.includes('bcreuse');
 	// bcimg=FILE: the CAR in the file system is this file (your own image, with fs= an image of your own made by
@@ -1849,6 +1860,7 @@ if (bigOpt && !engine) {
 		return null;
 	});
 	add({ addr: 0xd500, region: 'cctl', rw: 0, data: BT.idx });
+	act(() => { big.polls0 = results.pollCycles; return null; });
 	// OPEN_ITEM: the views, the preload, the preflight (as command(), but its polls are one object: millions of them for 2 MB)
 	add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0x00 });
 	pollGroup++;
@@ -1866,6 +1878,11 @@ if (bigOpt && !engine) {
 	act(() => {
 		if (ssi.baudr !== big.normal.baudr || ssi.dly !== big.normal.dly || ssi.ssienr !== 1 || ssi.ctrlr0 !== big.normal.ctrlr0 || ssi.spi !== big.normal.spi)
 			return `after OPEN_ITEM the SSI isn't as before: divider ${ssi.baudr}, RX delay ${ssi.dly}`;
+		// the menu waits for OPEN_ITEM's answer, and the command's watchdog is 4 s: 2 s at most (a 4 MB image: the
+		// file's 8193 sectors found, 257 views made, one pass of the preflight)
+		big.openMs = (results.pollCycles - big.polls0) * T / 1e6;
+		console.log(`  OPEN_ITEM answered after ${big.openMs.toFixed(0)} ms (${(BT.size / 1024) | 0}K, ${want})`);
+		if (big.openMs > 2000) return `OPEN_ITEM took ${big.openMs.toFixed(0)} ms, want 2000 at most`;
 		if (want === 'slot' || want === 'slot16' || want === 'right') return big.fast || big.writes ? `a right slot cartridge: ${big.fast} fast flash reads, ${big.writes} SSI writes, want none` : null;
 		const timed = 0;
 		const passes = (big.fast - timed) / flashBytes;
@@ -1962,7 +1979,8 @@ if (bigOpt && !engine) {
 						c.s4(0x8000 | a);
 						if (pred(c)) { rdc(0, a); switches++; return true; }
 					} else {
-						const a = (rnd() >>> 5) & 0xff, w = (rnd() >>> 9) & 1, d = (rnd() >>> 4) & 0xff;	// (not the generator's low bits: they repeat together)
+						let a = (rnd() >>> 5) & 0xff, w = (rnd() >>> 9) & 1, d = (rnd() >>> 4) & 0xff;	// (not the generator's low bits: they repeat together)
+						if (BT.type === 63) { a &= 0x1f; w |= i & 1; }		// (Flash MegaCart 4 MB: one byte of 256 at 32 addresses: tried where it counts)
 						c.cctl(a, w, d);
 						if (pred(c)) { cc(a, w, d); return true; }
 					}
@@ -2037,11 +2055,14 @@ if (bigOpt && !engine) {
 			let lowRam = null;
 			if (b3on && !M.lo) lowRam = ramTest(0);		// RAM at $8000-$9FFF under a cartridge that shows only $A000-$BFFF
 			if (b3on && !M.hi) ramTest(1);				// ... at $A000-$BFFF over one that shows only $8000-$9FFF
-			const tour = [...new Set([1, banks - 1, banks >> 1, 0, 2 % banks, 1 % banks, BT0 ? BT.start : 0])];
+			// (Flash MegaCart 4 MB: its bank 255 is never shown: the byte $FF is "off")
+			const tour = BT.type === 63 ? [1, 253, 128, 0, 127, 254] : [...new Set([1, banks - 1, banks >> 1, 0, 2 % banks, 1 % banks, BT0 ? BT.start : 0])];
 			const canSwitch = banks > 1 && bankTo(tour[0]);
 			for (const b of canSwitch ? tour : []) {
 				bankTo(b);
 				s5(0x1ffc);	// a read in the very next cycle
+				// Flash MegaCart 4 MB: a write above $D51F and a read of $D500-$D51F switch nothing
+				if (BT.type === 63) { cc(0x20 + (rnd() % 0xe0), 1, (b + 7) & 0x7f); s4(rnd() & 0x1fff); cc(rnd() & 0x1f, 0, 0); s5(rnd() & 0x1fff); }
 				for (let i = 0; i < 30; i++) { const r = rnd() % 8; if (r < 6) any(rnd() & 0x1fff); else ram(r === 7); }
 				// two cycles on one address, then the next: the byte must stay, and the read after is timed from its own cycle
 				for (let i = 0; i < 3 && M.hi; i++) {

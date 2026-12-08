@@ -24,7 +24,7 @@ static int fails, checks;
 #define XIP		0x13000000u
 #define FS		(1024u * 1024u)
 #define RAM		0x20010000u
-#define FLASH_SECTORS	8192u
+#define FLASH_SECTORS	16384u
 #define RAM_SIZE	(128u * 1024u)
 static uint8_t flash[FLASH_SECTORS * 512], ram[RAM_SIZE], image[BIGCART_MAX_IMAGE + 16];
 static int flash_reads;
@@ -50,7 +50,7 @@ static uint32_t rnd(void) { rnd_state = rnd_state * 1103515245u + 12345u; return
 static void test_types(void)
 {
 	// not ours
-	static const int others[] = { 0, 4, 5, 6, 7, 16, 19, 20, 47, 60, 62, 63, 65, 74, 76, 255 };
+	static const int others[] = { 0, 4, 5, 6, 7, 16, 19, 20, 47, 60, 62, 65, 74, 76, 255 };
 	for (size_t i = 0; i < sizeof others / sizeof others[0]; i++)
 		CHECK(bigcart_find(others[i]) == NULL, "type %d is not a type we serve", others[i]);
 	const bigcart_type_t *t = bigcart_find(42);
@@ -59,6 +59,13 @@ static void test_types(void)
 	CHECK(t && t->start_bank == 0 && t->bank_mask == 0x7F && t->bank_size == 8192 && t->size == 1048576, "type 75: Atarimax 1 MB new, starts in bank 0");
 	t = bigcart_find(64);
 	CHECK(t && t->start_bank == 0 && t->bank_mask == 0x7F && t->bank_size == 16384 && t->size == 2097152, "type 64: MegaCart 2 MB, 128 banks");
+	// Flash MegaCart 4 MB (atari800: a write to $D500-$D51F, the byte the 16K bank, $FF the cart off; power-on 254)
+	t = bigcart_find(63);
+	CHECK(t && t->start_bank == 254 && t->bank_mask == 0xFF && t->bank_size == 16384 && t->size == 4194304 && t->trig == BC_T_DATA && t->amask == 0xE0 && !t->aval && bc_views(t) == 257,
+		"type 63: Flash MegaCart 4 MB, 256 banks of 16K, starts in bank 254, written at $D500-$D51F");
+	for (uint32_t v = 0; t && v < 256; v++)
+		CHECK(bc_rule(t, v) == (int32_t)(v == 0xFF ? BC_ST_LO_OFF | BC_ST_HI_OFF : v), "type 63: the byte $%02X", (unsigned)v);
+	CHECK(BIGCART_MAX_IMAGE == 4096u * 1024u && BIGCART_MAX_SECTORS == 8193 && BC8_VIEWS_MAX == 257, "4 MB at most: 8193 file sectors with a CAR's header; 256 banks and \"off\"");
 	t = bigcart_find(110);
 	CHECK(t && t->start_bank == 0 && t->bank_mask == 0x3F && t->bank_size == 8192 && t->size == 524288, "type 110: J(atari)Cart 512K, 64 banks of 8K from bank 0");
 	// J(atari)Cart 8K to 1 MB (atari800: any access to $D5xx, the state = A0-A7: the bank its low bits, A7: off)
@@ -84,7 +91,7 @@ static void test_types(void)
 	}
 	for (size_t i = 0; i < BIGCART_TYPES; i++) {
 		t = &bigcart_types[i];
-		CHECK(t->size <= BIGCART_MAX_IMAGE && bigcart_sectors(t, 16) <= BIGCART_MAX_SECTORS, "type %d: at most 2 MB", t->car_type);
+		CHECK(t->size <= BIGCART_MAX_IMAGE && bigcart_sectors(t, 16) <= BIGCART_MAX_SECTORS, "type %d: at most 4 MB", t->car_type);
 		CHECK(bigcart_sectors(t, 16) == t->size / 512 + 1 && bigcart_sectors(t, 0) == (t->size + 511) / 512, "type %d: file sectors", t->car_type);
 		for (size_t j = i + 1; j < BIGCART_TYPES; j++) CHECK(bigcart_types[j].car_type != t->car_type, "type %d is there once", t->car_type);
 	}
@@ -141,8 +148,9 @@ typedef struct { int type; uint32_t size, bank, b2, cnt; bool lo, hi; } model_t;
 static void model_init(model_t *m, int type, uint32_t size)
 {
 	*m = (model_t){ .type = type, .size = size, .hi = true };
-	m->lo = type == 2 || (type >= 12 && type <= 14) || (type >= 23 && type <= 38 && type != 22) || type == 18 || type == 40 || type == 64 || type == 61 || type == 67;
+	m->lo = type == 2 || (type >= 12 && type <= 14) || (type >= 23 && type <= 38 && type != 22) || type == 18 || type == 40 || type == 64 || type == 61 || type == 67 || type == 63;
 	if (type == 42) m->bank = 127;
+	if (type == 63) m->bank = 254;
 	if (type == 15 || type == 44) m->bank = 1;
 	if (type == 21 || type == 53 || type == 59) { m->lo = true; m->hi = false; }	// right slot 8K, low bank 8K, right slot 4K: $8000-$9FFF only
 }
@@ -167,6 +175,7 @@ static void model_cctl(model_t *m, uint32_t a, bool w, uint32_t d)
 		if (w) { m->bank = d & (m->size / 16384 - 1); m->lo = m->hi = !(d & 0x80); }
 		break;
 	case 61: m->bank = a & 127; m->lo = m->hi = !(a & 0x80); break;
+	case 63: if (w && !(a & 0xE0)) { if (d == 0xFF) m->lo = m->hi = false; else { m->bank = d; m->lo = m->hi = true; } } break;
 	case 39: case 46: m->hi = false; break;
 	case 40: m->lo = m->hi = false; break;
 	case 41: if (!(a & 0xE0)) { m->bank = a & 15; m->hi = !(a & 0x10); } break;
@@ -198,7 +207,7 @@ static int32_t model_src(const model_t *m, uint32_t half, uint32_t a)
 {
 	if (!(half ? m->hi : m->lo)) return -2;
 	switch (m->type) {
-	case 2: case 40: case 26: case 27: case 28: case 29: case 30: case 31: case 32: case 64: case 61: case 54: case 55: case 56:
+	case 2: case 40: case 26: case 27: case 28: case 29: case 30: case 31: case 32: case 64: case 61: case 54: case 55: case 56: case 63:
 		return (int32_t)(m->bank * 16384 + half * 8192 + a);
 	case 12: case 13: case 14: case 23: case 24: case 25: case 33: case 34: case 35: case 36: case 37: case 38: case 67:
 		return (int32_t)(half ? m->size - 8192 + a : m->bank * 8192 + a);
@@ -242,7 +251,18 @@ static uint32_t view_check(const bigcart_type_t *t, const model_t *m, const uint
 
 static void test_bc8(void)
 {
-	CHECK(BC8_END <= 104 * 1024 && BC8_TAB_AT == 16384 + 256 + 1024 && BC8_TAB_BYTES == 129 * 256, "cart_ram: the buffer, core 1's view, the switch table, 129 views of two rows; all below bank 3's RAM");
+	CHECK(BC8_SEC_AT <= 104 * 1024 && BC8_TAB_AT == 16384 + 256 + 1024 && BC8_TAB_BYTES == 257 * 256, "cart_ram: the buffer, core 1's view, the switch table, 257 views of two rows, the work area, the $FF block, the pieces: below bank 3's RAM");
+	CHECK(BC8_END == BC8_SEC_AT + BIGCART_MAX_SECTORS * 4 && BC8_END <= 128 * 1024 && B3_AT == RAM + 104 * 1024, "the file's sector list (used until the launch's check ends) may lie over bank 3's RAM, within cart_ram");
+	// b3_clear_paths (the plan's Review Focus 2; read through 2026-12-07, atari_cart.c and bigcart.c): after a 4 MB
+	// file's load, passed or failed, bank 3's 16K (cart_ram + 104K) and the 8K above it may hold sector-list words.
+	// Every user of them after bigcart_load:
+	//   bigcart_load itself, b3: memset(ram, 0, 16384) after the preflight's last pass, before its result is looked at
+	//   bank3_prepare (an XEX's or a disk's launch, "no cart"): memset(bank3_mem) whenever bank3_next
+	//   CART_CMD_BANK3 (K, the start-up's offer): memset(bank3_mem) before its self-test
+	//   the menu's directory, the text reader, the video player, an XEX's bytes: written from cart_ram's start,
+	//     read only where written
+	//   the last 8K: load_basic_rom reads the BASIC image into it at every disk or "no cart" launch;
+	//     reset_sled_build makes the sled there after the cart's button, before anything is loaded
 	CHECK(sizeof BC8_MSG_RUN == 41, "the menu's line is 40 characters");
 	CHECK(bigcart_raw_type(8192) == 1 && bigcart_raw_type(16384) == 2 && bigcart_raw_type(32768) == 12 && bigcart_raw_type(65536) == 13 && bigcart_raw_type(131072) == 14
 		&& !bigcart_raw_type(4096) && !bigcart_raw_type(262144), "files without a header: 8K, 16K, and XEGS by size");
@@ -294,6 +314,9 @@ static void test_bc8(void)
 					}
 					uint32_t cnt = 0, bbst = 0;
 					bad += view_check(t, &m, view, hdr, b3, pat, &bytes);
+					// Flash MegaCart 4 MB starts in bank 254: the $9FFC patch is that view's, and no other bank's
+					if (t->car_type == 63) for (uint32_t v = 0; v < 256; v++)
+						CHECK(mem(bc8_addr(tab8 + v * vw, 1, hdr, 0, 0x1FFC)) == (v == 254 && zero && !xl ? 0xFF : image[hdr + v * 16384 + 0x1FFC]), "type 63: bank %u's $9FFC", (unsigned)v);
 					if (!pat && !xl) CHECK(mem(bc8_addr(view, 1, hdr, 0, 0x1FFC)) == (zero ? 0 : 0x90), "type %d: $9FFC is the image's own byte: no patch", t->car_type);
 					if (t->car_type == 59) CHECK(mem(bc8_addr(view, 1, hdr, 0, 0)) == 0xFF && mem(bc8_addr(view, 1, hdr, 0, 4095)) == 0xFF && mem(bc8_addr(view, 1, hdr, 0, 4096)) == image[hdr], "type 59: $FF at $8000-$8FFF, the image at $9000");
 					for (int step = 0; step < 400; step++) {
