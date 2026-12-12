@@ -69,13 +69,17 @@ def main():
         fw = [(a.uf2, 'fw.uf2'), (a.map or a.uf2[:-4] + '.elf.map', 'fw.elf.map')]
         if not os.path.exists(fw[1][0]):
             sys.exit('bench: no map %s: give --map' % fw[1][0])
+    if 'altirra' in suites and not os.path.exists(os.path.join(ROOT, 'build', 'rom', 'A8PicoCart.rom')):
+        sys.exit('bench: no build/rom/A8PicoCart.rom (the menu ROM Altirra runs): make it with tools/mkrom.py')
     hosts = [h for h in json.load(open(a.hosts))['hosts'] if 'sim' in suites or h.get('altirra_slots')]
 
     # the sim's runs, listed here before the copy (the reader's bad page is made then)
     jobs = []
     if 'sim' in suites:
-        lines = subprocess.run(['bash', 'tests/sim/run_all.sh', '../../fw/fw.uf2'], cwd=ROOT, capture_output=True, check=True,
-                               env=dict(os.environ, BENCH_LIST='1')).stdout.decode().splitlines()
+        r = subprocess.run(['bash', 'tests/sim/run_all.sh', '../../fw/fw.uf2'], cwd=ROOT, capture_output=True, env=dict(os.environ, BENCH_LIST='1'))
+        if r.returncode:	# (run_all.sh says what's missing: never a shorter list)
+            sys.exit('bench: ' + (r.stderr.decode(errors='replace').strip() or 'run_all.sh failed, rc %d' % r.returncode))
+        lines = r.stdout.decode().splitlines()
         jobs = [dict(suite='sim', n=i + 1, key=l.replace('\x1f', ' '), argv=['node', '--max-old-space-size=4096'] + l.split('\x1f'))
                 for i, l in enumerate(lines)]
 
@@ -117,7 +121,7 @@ def main():
         # the copy: one tar.gz (27 MB, 3 gzipped: the flash images), unpacked by each host's tar (Windows: tar.exe)
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode='w:gz') as t:
-            for d in ('source', 'tests', 'build/rom'):
+            for d in ('source', 'tests') + (('build/rom',) if 'altirra' in suites else ()):	# (the menu ROM: Altirra's alone)
                 t.add(os.path.join(ROOT, d), d, filter=lambda ti: None if os.path.basename(ti.name) in ('node_modules', '__pycache__')
                       or ti.name == 'tests/altirra/roms' else ti)
             for src, name in fw:

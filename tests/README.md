@@ -443,7 +443,13 @@ run, in minutes.
 
 From Git Bash on the notebook (Python's standard library, ssh, and bash for
 the sim's list). `--map` defaults to the UF2's name with `.elf.map`; the run
-stops if it isn't there. The menu ROM is `build/rom/A8PicoCart.rom`.
+stops if it isn't there. The Altirra suite needs the menu ROM,
+`build/rom/A8PicoCart.rom` (`tools/mkrom.py`): without it `altirra` and `all`
+stop with a line saying so; `sim` doesn't need it. The sim needs the flash
+images and pages `tests/run_tests.sh` makes (`tests/sim/flashfs*.img`,
+`reader-page.bin`, not in git): `run_all.sh` checks for every one before it
+lists or runs anything and stops naming the missing ones, so a run is never
+quietly shorter (it was: 386 runs of 445 in a worktree without them).
 
 **The hosts file** is outside git (`.superpowers/` is ignored: no machine
 names or paths in the repository). JSON:
@@ -499,7 +505,7 @@ same way.
    the Altirra parts are `run_all.py --part K/N` (every N-th case from the
    K-th; `--list` prints the case names and runs nothing).
 3. the copy: `source/`, `tests/` (without `node_modules`, `__pycache__` and
-   `altirra/roms`), `build/rom/` and the firmware as `fw/fw.uf2` and
+   `altirra/roms`), `build/rom/` (for Altirra only) and the firmware as `fw/fw.uf2` and
    `fw/fw.elf.map`, one tar.gz unpacked by each host's tar; the old copy is
    removed first.
 4. `tests/bench_worker.mjs` on each host: jobs as JSON lines in, results out,
