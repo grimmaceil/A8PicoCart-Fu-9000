@@ -7,6 +7,8 @@
 
 # agent worktrees
 /.claude/
+# the bench's machines (tests/bench.py): names and paths stay out of git
+/.superpowers/
 /tests/sim/flashfs.img
 /tests/sim/flashfs-r.img
 /tests/sim/flashfs-big.img
