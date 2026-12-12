@@ -1598,7 +1598,7 @@ const makeCpuRun = (o) => {
 		const cart = c.mmuCart === undefined ? c.rw ? c.expect !== undefined : !!c.rom : c.mmuCart;
 		if (c.rw) {
 			if (cart) { v = c.got; if (v === undefined || v < 0) { st.floats++; v = c.addr >> 8; } }
-			else v = mem[c.addr];
+			else v = c.addr === 0xd40b ? (Math.floor(c.n / 114) % 262) >> 1 : mem[c.addr];	// (VCOUNT: the line ANTIC is in, as antic() counts them)
 		} else if (!cart && c.region !== 'cctl') mem[c.addr] = c.data;
 		lastCpu = null;
 		try { pending = gen.next(v).value; } catch (e) { st.err = e.message; st.done = true; pending = 0x0600; }
