@@ -20,6 +20,9 @@
 #include "pico/stdlib.h"
 #include "hardware/flash.h"
 
+_Static_assert(SECTOR_NUM <= (NUM_FLASH_SECTORS - 15) * 8 && SECTOR_NUM <= NUM_FAT_SECTORS,
+    "each of the drive's sectors has a flash slot and a map entry (flash_fs.h)");
+
 bool flashfs_is_mounted = false;
 
 bool mount_fatfs_disk()
@@ -79,7 +82,8 @@ uint32_t fatfs_disk_write(const uint8_t* buff, uint32_t sector, uint32_t count)
 
     /* copy data to buffer */
     for (int i=0; i<count; i++) {
-        flash_fs_write_FAT_sector(sector + i, buff + (i*SECTOR_SIZE));
+        if (!flash_fs_write_FAT_sector(sector + i, buff + (i*SECTOR_SIZE)))
+            return RES_ERROR;   // no free flash slot (a drive of the old size: flash_fs.c); USB: a write error
         // verify
         if (!flash_fs_verify_FAT_sector(sector + i, buff + (i*SECTOR_SIZE))) {
             printf("VERIFY ERROR!");

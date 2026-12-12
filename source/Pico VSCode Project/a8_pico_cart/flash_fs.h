@@ -18,11 +18,18 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+// The file system's flash: 3840 4K blocks, from 1 MB to the 16 MB end. The
+// first 15 hold the map (an 8-byte header, then 30716 entries: a FAT sector's
+// slot each, 0 none); each of the others 8 slots of 512 bytes. The drive has
+// a sector per slot (SECTOR_NUM, fatfs_disk.h), not per entry
+#define NUM_FLASH_SECTORS 3840
+#define NUM_FAT_SECTORS 30716
+
 int flash_fs_mount();
 void flash_fs_create();
 void flash_fs_sync();
 void flash_fs_read_FAT_sector(uint16_t fat_sector, void *buffer);
-void flash_fs_write_FAT_sector(uint16_t fat_sector, const void *buffer);
+bool flash_fs_write_FAT_sector(uint16_t fat_sector, const void *buffer);	// false: no free slot, nothing written
 bool flash_fs_verify_FAT_sector(uint16_t fat_sector, const void *buffer);
 // where FAT sector fat_sector's 512 bytes lie in flash (an offset from the
 // flash's start), or 0 if the map has no place for it (never written)

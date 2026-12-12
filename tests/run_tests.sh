@@ -8,12 +8,17 @@ FW="$HERE/../source/Pico VSCode Project/a8_pico_cart"
 OUT="$(mktemp -d)"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bus_timing.c" -o "$OUT/test_bus_timing"
 "$OUT/test_bus_timing"
+# flash_fs.c, the USB drive's sectors in the flash's 4K blocks, on a fake flash
+# (the SDK headers it includes are empty here: the test has what it uses of them)
+mkdir -p "$OUT/sdk/pico" "$OUT/sdk/hardware" && touch "$OUT/sdk/pico/stdlib.h" "$OUT/sdk/hardware/flash.h" "$OUT/sdk/hardware/sync.h"
+gcc -std=c11 -O2 -Wall -Wextra -Werror -Wno-int-to-pointer-cast -I"$FW" -I"$OUT/sdk" "$HERE/test_flash_fs.c" -o "$OUT/test_flash_fs"
+"$OUT/test_flash_fs"
 # flash FS image: five files the menu lists, sorted ALPHA.CAR first (CAR, ROM,
 # XEX, and two blank single density ATRs, one with a name longer than the
 # menu's line: the simulation's drivetest). The CAR is an 8K cartridge of
 # "A8PC" lines and the XEX 300 bytes of "XEX" lines: the simulation's Remember
 # tests look for them on the bus. flashfs-r.img has a folder, for those tests.
-gcc -O1 -w -I"$FW/fatfs" -o "$OUT/mkflashfs" "$HERE/mkflashfs.c" "$FW/fatfs/ff.c" "$FW/fatfs/ffunicode.c"
+gcc -O1 -w -I"$FW" -I"$FW/fatfs" -o "$OUT/mkflashfs" "$HERE/mkflashfs.c" "$FW/fatfs/ff.c" "$FW/fatfs/ffunicode.c"
 { printf 'CART\000\000\000\001\000\000\000\000\000\000\000\000'; yes A8PC | head -c 8192; } > "$OUT/ALPHA.CAR"
 head -c 8192 /dev/zero > "$OUT/beta.rom"; yes XEX | head -c 300 > "$OUT/GAMMA.XEX"
 LONG="$OUT/Long name test disk - a name over 31 characters - Disk 1.atr"

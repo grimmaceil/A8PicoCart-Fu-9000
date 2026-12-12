@@ -17,7 +17,11 @@
 
 #include "flash_fs.h"
 
-#define SECTOR_NUM 30716 //2044 //1800
+// The drive's sectors, FatFs's bounds, f_mkfs's and the USB drive's size:
+// one per flash slot (flash_fs.h), 30600. Never more: the flash layer knows
+// nothing of FAT, so a sector once written keeps its slot, and upstream's
+// 30716 (one per map entry) left sectors with no slot once all were used
+#define SECTOR_NUM ((NUM_FLASH_SECTORS - 15) * 8)
 #define SECTOR_SIZE 512
 
 void create_fatfs_disk();

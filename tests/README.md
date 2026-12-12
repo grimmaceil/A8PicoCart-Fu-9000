@@ -303,6 +303,19 @@ Pico starts with (`printer_start`, `printer_keep_t`): after a power-on the
 record's (on, without one) whatever RAM holds, after any other reset what
 RAM kept, and the record's again if RAM holds zeros, ones, another magic or
 a value that is neither "on" nor "off".
+And of `flash_fs.c` (`test_flash_fs.c`), the flash layer under the USB
+drive: the real file built in on a fake 16 MB flash at the Pico's address
+(erase: all ones; program: bits only go from 1 to 0; a program onto bytes
+that aren't erased, past the end or misaligned is a fault). Every sector
+of the drive (`SECTOR_NUM`) written once, each followed by a rewrite of
+one written before it, then 8 rounds of 4,096 random rewrites, the map read
+back from flash: after each step every mapped sector in a slot of its own
+(`flash_fs_sector_offset`), every sector reading back what was last
+written to it, no fault. Then a drive of the old size (30,716 sectors,
+before v0.2.23): its 116 sectors past the slots, on a full flash, each
+refused, changing nothing, and 4,096 rewrites after them. On v0.2.22's code it
+fails: 116 sectors in another's slot ([../docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md),
+"The flash layer under the USB drive").
 And of `flash_verdict.h` (`test_flash_verdict.c`): the decision table the
 flash read measurement (USB serial `M`, big carts phase 0) ends with, on
 tables made by hand: engine A at the lowest clock with a good address
@@ -1106,7 +1119,8 @@ PC", not its path.
 ## Flash file system images: `mkflashfs.c`
 
 `mkflashfs out.img file...` builds the cart's flash file system (flash_fs's
-sector map at 1MB plus a FAT volume made by the repo's FatFs) on a PC, for
+sector map at 1MB plus a FAT volume made by the repo's FatFs, of the cart's
+size, `SECTOR_NUM`) on a PC, for
 `bus_sim.mjs fs=`. An argument ending in `/` makes a folder for the files
 after it. `run_tests.sh` builds it and makes `sim/flashfs.img` and, with a
 folder, `sim/flashfs-r.img`.
