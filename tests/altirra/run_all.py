@@ -1253,7 +1253,9 @@ def main():
     seq = itertools.count()
     def pick(name):	# every case asks once, as it would run: --only (a part of its name), then --part (by its
         # number among those), then --list (its name printed instead of the run)
-        if (a.only and a.only not in name) or next(seq) % part[1] != part[0]:
+        # Never a tape in Altirra (the user, 2026-12-01: Altirra loads tapes the real 800 never does; a cart
+        # loads a CAS file like an XEX): the 8 cases with "tape" in their name are left out here, kept in the code
+        if 'tape' in name or (a.only and a.only not in name) or next(seq) % part[1] != part[0]:
             return False
         if a.list:
             print(name, file=sys.__stdout__)
