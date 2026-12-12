@@ -1,0 +1,2 @@
+# the patch applies to rp2040js as it is: LF on every checkout
+core1.patch text eol=lf
