@@ -255,13 +255,14 @@ typedef struct {				// bc8_bank's parameters (bc800.S: P_*)
 	uint32_t bbst;				// ... the one in sight
 	const uint32_t *pend;		// (its own: a view switched to in this cycle)
 	volatile uint32_t go;		// 0: core 1 waits at its start; ACTIVATE sets it
+	uint32_t save, stay;		// (its own: the fill's state aside and the count while another view than the buffer's is in sight)
 } bc8_bank_t;
 _Static_assert(offsetof(bc8_bank_t, shared) == 4 && offsetof(bc8_bank_t, mask) == 8 && offsetof(bc8_bank_t, row_size) == 12 &&
 	offsetof(bc8_bank_t, sel) == 16 && offsetof(bc8_bank_t, cc_hi) == 20 && offsetof(bc8_bank_t, cc_lo) == 24 &&
 	offsetof(bc8_bank_t, end) == 28 && offsetof(bc8_bank_t, buf) == 32 && offsetof(bc8_bank_t, live) == 36 && offsetof(bc8_bank_t, half) == 40 &&
 	offsetof(bc8_bank_t, row) == 44 && offsetof(bc8_bank_t, copy) == 48 && offsetof(bc8_bank_t, word) == 52 && offsetof(bc8_bank_t, smp) == 56 &&
 	offsetof(bc8_bank_t, bank) == 60 && offsetof(bc8_bank_t, adj) == 64 && offsetof(bc8_bank_t, amask) == 68 && offsetof(bc8_bank_t, cntn) == 72 &&
-	offsetof(bc8_bank_t, cnt) == 76 && offsetof(bc8_bank_t, bb) == 80 && offsetof(bc8_bank_t, bbst) == 84 && offsetof(bc8_bank_t, pend) == 88 && offsetof(bc8_bank_t, go) == 92 && sizeof(bc8_bank_t) == 96,
+	offsetof(bc8_bank_t, cnt) == 76 && offsetof(bc8_bank_t, bb) == 80 && offsetof(bc8_bank_t, bbst) == 84 && offsetof(bc8_bank_t, pend) == 88 && offsetof(bc8_bank_t, go) == 92 && offsetof(bc8_bank_t, save) == 96 && offsetof(bc8_bank_t, stay) == 100 && sizeof(bc8_bank_t) == 104,
 	"bc800.S has bc8_bank_t's offsets in its code");
 _Static_assert(BIGCART_CAR_HEADER == 16 && BIGCART_SECTOR == 512, "the engine has these in its code");
 _Static_assert(BC8_ENV_AT + BC_ENV_SIZE <= BC8_FILL_AT && BC8_SEC_AT <= 104u * 1024u, "the views, the work area and the pieces fit cart_ram below bank 3's RAM");

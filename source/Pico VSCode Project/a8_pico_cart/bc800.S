@@ -162,7 +162,7 @@
  *   user's 800.
  * - What else a switch needs comes after the cycle's fall, in the wait for
  *   the sample point (5 cycles a cycle to see there is none; 14-20 for a
- *   view, 46 when its 8Ks go on or off, of the wait's 53): the fill from its
+ *   view, 47 when its 8Ks go on or off, of the wait's 53): the fill from its
  *   start, and, from the view's word 18, the selects that count and RD4 and
  *   RD5. An 8K that is "off" has RD low and its select doesn't count: D0-D7
  *   stay inputs there whatever core 0 writes to GPIO_OUT (its row is the
@@ -210,8 +210,11 @@
  * when a piece is whole in the buffer, its word in that view becomes the
  * buffer's place: core 0's same lookup then loads the byte from RAM in 2
  * cycles instead of X, with no compare. A switch: the shared pointer to the
- * new view in the table, and the fill starts again (the same view again:
- * back to core 1's own). An 8K that is RAM (its row's word 17) is left
+ * new view in the table; THE BUFFER STAYS with the view it has until the
+ * new one has been in sight for 2048 cycles that aren't the cart's: then
+ * the fill starts again, for it. Back at the buffer's view before that (a
+ * bank away for a music call once a frame, the cart off and on): back to
+ * core 1's own view, the buffer's bytes at once (BC8_VIEW). An 8K that is RAM (its row's word 17) is left
  * alone. An image of 16K or less is whole in the buffer after 8192
  * cycles that aren't the cart's.
  *
@@ -493,7 +496,8 @@
 @ parameters (bigcart.c's bc8_bank_t). r11 the fill's state: a, 16 to 8204:
 @ the next four bytes' place, as the read loop counts it; a + 1: they are
 @ read, and go to the buffer in the next step; 1: this 8K is done; 3: all
-@ is; 5: the bank's row is being copied; 7: it is copied. r12 the piece a is
+@ is; 5: the bank's row is being copied; 7: it is copied; 9: another view is
+@ in sight and the buffer stays (BC8_VIEW). r12 the piece a is
 @ in (the row's word less 16: the flash), lr the 8K's place in the buffer, less 16
 #define CVR			8		/* SYST_CVR, from r10 */
 #define P_LUT		0		/* the switch table: 256 words: the view an access's v shows, or 0: none */
@@ -520,7 +524,10 @@
 #define P_BBST		84		/* ... the view's number */
 #define P_PEND		88		/* a view switched to in this cycle, to be taken up after its fall (0: none) */
 #define P_GO		92		/* 0: wait (core 1 is started when the cartridge is made ready); not 0: ACTIVATE: go */
-#define P_SIZE		96
+#define P_SAVE		96		/* the fill's state (r11) put aside while another view than the buffer's is in sight */
+#define P_STAY		100		/* ... and the cycles that aren't the cart's that view must still stay before the buffer is its */
+#define BC8_STAY	2048	/* (sf2's music call, a bank away once a frame: 492-787 bus cycles in all) */
+#define P_SIZE		104
 
 @ D0-D7 outputs, if in the sample r0 a select that counts is low and R/W
 @ high (r1, r2)
@@ -552,25 +559,41 @@
 	.endm
 
 @ After a switch (the shared pointer has it already), r1 = the view: after the cycle's fall, in the wait for the
-@ sample point (up to 46 cycles of its 53; the store itself is the only thing a switch does in its cycle). The same
-@ again: back to core 1's own, if that is copied. Another: the fill from its start; and its 8Ks on or off, if that
-@ changed: the selects that count, D0-D7 inputs, and RD4 and RD5 by their pads' output override in IO_BANK0's
-@ GPIO26_CTRL and GPIO27_CTRL (3: high, 2: low; 5: the pin's function, SIO) (r0-r3)
+@ sample point (up to 47 cycles of its 53; the store itself is the only thing a switch does in its cycle). THE
+@ BUFFER STAYS WITH ITS VIEW (P_BANK) until another has stayed in sight for BC8_STAY cycles that aren't the
+@ cart's (.L_stay): a switch to another view puts the fill's state aside (P_SAVE; r12, lr and the buffer stay as
+@ they are) and starts that count, from its start at every such switch (A, B, C: C's stay counts from C's
+@ switch); the new view's bytes come from flash meanwhile. Back at the buffer's view: the state back, and the
+@ shared pointer to core 1's own, if that is copied: what the buffer has is read from RAM in the next cycle, and
+@ a fill under way goes on. (sf2's text screens: the bank away for its music once a frame; its loader: the cart
+@ off and on for every byte.) At every switch, if the view's 8Ks go on or off: the selects that count, D0-D7
+@ inputs, and RD4 and RD5 by their pads' output override in IO_BANK0's GPIO26_CTRL and GPIO27_CTRL (3: high, 2:
+@ low; 5: the pin's function, SIO) (r0-r3)
 	.macro	BC8_VIEW
 	ldr	r2, [sp, #P_BANK]
-	str	r1, [sp, #P_BANK]
+	mov	r3, r11
 	cmp	r1, r2
 	bne	3f
-	mov	r2, r11
-	cmp	r2, #5
-	beq	5f
-	cmp	r2, #7
-	beq	5f
+	cmp	r3, #9					@ the buffer's view: back from another?
+	bne	1f
+	ldr	r3, [sp, #P_SAVE]
+	mov	r11, r3
+1:	cmp	r3, #5
+	beq	4f
+	cmp	r3, #7
+	beq	4f
 	ldr	r2, [sp, #P_LIVE]
 	str	r2, [r5]
-	b	5f
-3:	BC8_REFILL
-	ldr	r3, [r1, #ROW_FLAGS]
+	b	4f
+3:	cmp	r3, #9					@ another view: the fill's state aside, if it isn't
+	beq	2f
+	str	r3, [sp, #P_SAVE]
+	movs	r3, #9
+	mov	r11, r3
+2:	movs	r3, #BC8_STAY >> 8
+	lsls	r3, r3, #8
+	str	r3, [sp, #P_STAY]
+4:	ldr	r3, [r1, #ROW_FLAGS]
 	lsls	r0, r3, #24				@ S4's and S5's bits
 	cmp	r0, r7
 	beq	5f
@@ -907,6 +930,8 @@
 	beq	.L\name\()_whole
 	cmp	r1, #5
 	beq	.L\name\()_copy
+	cmp	r1, #9
+	beq	.L\name\()_stay
 @ 7: the row is copied: the shared pointer to it (core 0 finds it there at
 @ its next first read). The fill, from the buffer's first 8K: with two
 @ selects $A000-$BFFF's (the row's words 32-63)
@@ -952,6 +977,17 @@
 	b	.L\name\()_half
 1:	movs	r1, #3
 	mov	r11, r1
+	b	.L\name\()_rise
+@ 9: another view than the buffer's is in sight: one cycle more of its stay; the last: the buffer is its: the
+@ fill from its start
+.L\name\()_stay:
+	ldr	r1, [sp, #P_STAY]
+	subs	r1, #1
+	str	r1, [sp, #P_STAY]
+	bne	.L\name\()_fh
+	ldr	r1, [r5]
+	str	r1, [sp, #P_BANK]
+	BC8_REFILL
 	b	.L\name\()_rise
 @ the bank's row, 4 words a step, to core 1's own (the shared pointer has
 @ the table's until the copy is whole)
