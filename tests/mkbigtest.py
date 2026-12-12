@@ -51,7 +51,9 @@ screen's rows and character set from the cartridge, and GTIA's collisions
 count the wrong ones (the picture and what a count means: bigantic.asm).
 --vbi EXC makes the brief-switch test for the bus simulation
 (tests/bigtest/bigvbi.asm): BIGVBI<type>.CAR: the bank away for EXC * 100
-cycles once a frame, as sf2's music call (8), or for good (40).
+cycles once a frame, as sf2's music call (8), or for good (40); :OTHER
+(hex) the byte written for "away" (ff: a Flash MegaCart off), :VIA a second
+one after it, for as long again.
 """
 import argparse
 import os
@@ -357,7 +359,7 @@ def main():
     ap.add_argument('--start-pass', default='0', help='--rand: the first pass (hex), to repeat a seed')
     ap.add_argument('--off', action='store_true', help='the off/on test (BIGOFF<type>.CAR): 16K banks switched by a written byte')
     ap.add_argument('--antic', action='store_true', help="the ANTIC test (BIGANTIC63.CAR): the screen's rows and character set from the cartridge")
-    ap.add_argument('--vbi', type=int, metavar='EXC', help="the brief-switch test for the bus simulation (BIGVBI<type>.CAR): the bank away for EXC * 100 cycles once a frame")
+    ap.add_argument('--vbi', metavar='EXC[:OTHER[:VIA]]', help="the brief-switch test for the bus simulation (BIGVBI<type>.CAR): the bank away for EXC * 100 cycles once a frame")
     a = ap.parse_args()
     a.types = a.types or ('63,28' if a.antic or a.vbi else ','.join(str(t) for t in (OFF_TYPES if a.off else TYPES if a.rand else BIG)))
     os.makedirs(a.out, exist_ok=True)
@@ -374,7 +376,10 @@ def main():
                 if t not in OFF_TYPES:
                     sys.exit('type %d: --off and --antic are for %s' % (t, ', '.join(str(x) for x in OFF_TYPES)))
                 ffoff = family(t).get('ffoff')
-                defs = ['-d:STARTPASS=0', '-d:EXC=%d' % (a.vbi or 0), '-d:OFFV=%d' % (0xFF if ffoff else 0x80), '-d:HOME=%d' % (254 if ffoff else 0), '-d:OTHER=%d' % (0 if ffoff else 1)]
+                defs = ['-d:STARTPASS=0', '-d:OFFV=%d' % (0xFF if ffoff else 0x80), '-d:HOME=%d' % (254 if ffoff else 0), '-d:OTHER=%d' % (0 if ffoff else 1)]
+                if a.vbi:	# EXC, and OTHER and VIA if given (hex)
+                    v = a.vbi.split(':')
+                    defs = defs[:3] + ['-d:EXC=%d' % int(v[0]), '-d:OTHER=%d' % (int(v[1], 16) if len(v) > 1 else 0 if ffoff else 1), '-d:VIA=%d' % (int(v[2], 16) if len(v) > 2 else -1)]
                 body = rand_image(t, assemble(t, tmp, 'bigoff.asm' if a.off else 'bigvbi.asm' if a.vbi else 'bigantic.asm', 0xA800 - RAND_PROGRAM_IN_CART, defs))
                 if a.antic:	# the picture, in the bank it shows: four rows of 40 at $8100, the character set at $9000
                     at = (254 if ffoff else 0) * bank_size

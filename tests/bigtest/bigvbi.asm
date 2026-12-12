@@ -9,9 +9,12 @@
 ; back (HOME). A pass is four frames. The simulation checks every byte the
 ; 6502 and ANTIC read; the program counts nothing.
 ;
-; Set by mkbigtest.py: HOME (the type's bank at power-on), OTHER, EXC (8: a
-; brief switch, as sf2's longest; 40: 4000 cycles: a switch for good, twice
-; a frame).
+; Set by mkbigtest.py (--vbi EXC[:OTHER[:VIA]], hex bytes): HOME (the type's
+; bank at power-on), EXC (8: a brief switch, as sf2's longest; 40: 4000
+; cycles: a switch for good, twice a frame), OTHER (the byte written: a
+; bank, or the one that switches the cart off, as sf2's loader), VIA (-1, or
+; a second byte written after OTHER's time, for as long again: two visits
+; in a row, each brief).
 
 	opt h-
 	org $2000
@@ -34,12 +37,12 @@ frame	lda #20		; line 40: past a long switch's end
 	jsr wait+CART
 	lda #OTHER
 	sta $d500
-	ldx #EXC
-e1	ldy #19
-e2	dey
-	bne e2
-	dex
-	bne e1
+	jsr away
+	.if VIA >= 0
+	lda #VIA	; a second bank, as long, before the way back
+	sta $d500
+	jsr away
+	.endif
 	lda #HOME
 	sta $d500
 	inc frames
@@ -50,6 +53,15 @@ e2	dey
 	bne frame
 	inc pass+1
 	jmp frame
+
+; EXC * 100 cycles in RAM
+away	ldx #EXC
+e1	ldy #19
+e2	dey
+	bne e2
+	dex
+	bne e1
+	rts
 
 ; until VCOUNT is A (called in the cartridge: 8 of its 9 cycles are the cart's)
 wait	cmp $d40b
