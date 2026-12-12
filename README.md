@@ -18,15 +18,16 @@
 > - **BASIC as a switch in the menu** for disk images, on a 400/800 from a
 >   BASIC image on the cart;
 > - **48K for a 32K 400/800**: the cart is the missing RAM;
-> - **cartridges over 128K** on the XL/XE, and **video clips**.
+> - **cartridges over 128K** (up to 4 MB) on every machine, and **video clips**.
 >
 > How to use them: [Using the Fu 9000 firmware](#using-the-fu-9000-firmware).
-> They are in the source (branch `merge-all`) but not yet in the released
-> UF2 ([firmware/README.md](firmware/README.md)).
+> The release candidate is v0.2.24: [what's new since v0.2.2, the upgrade
+> steps and the known issues](#release-candidate-v0224). The released UF2
+> is still v0.2.2 ([firmware/README.md](firmware/README.md)).
 >
 > **Work in progress:** on a real 800 the menu and 8K carts start every
 > time, and 19 of the 29 ATR disks tested play, multi-part loads included;
-> the 800XL needs work on ATRs. Status, hardware findings, next steps and
+> disks work the same on the 800XL. Status, hardware findings, next steps and
 > credits: **[docs/400-800-PORT.md](docs/400-800-PORT.md)**; every build's
 > results on hardware: [docs/TEST-LOG.md](docs/TEST-LOG.md); all the docs:
 > [docs/README.md](docs/README.md).
@@ -93,13 +94,14 @@
 > can be damaged. (On upstream's board as well: no part of the PCB
 > protects that pin.)
 >
-> **Latest hardware report (2026-12-05).** The user says everything appears to work on Atari 400, 800, XL and XE, “as far as I can tell.” Cassette emulation works too.
+> **Latest hardware report (2026-12-12).** On the user's 800 and 800XL, test build v0.2.22: every cartridge on the cart that the machine can run works, but one game's text on the 800XL ([Known issues](#release-candidate-v0224)); v0.2.23, the same with the drive's fix, is on the cart now. The report of 2026-12-05, on v0.2.2: everything appears to work on Atari 400, 800, XL and XE, “as far as I can tell.” Cassette emulation works too.
 >
 > **Limits.** ATR only through the OS's SIO (above). A 400 or 800 with the
 > "PHI2 on pin S" modification (or an Incognito/RAMROM board that provides
-> PHI2) is detected as an XL and works as before. The v0.2.2 build adds
-> big-cart support for 400/800; the user's current broad report covers 400,
-> 800, XL and XE. See [docs/400-800-PORT.md](docs/400-800-PORT.md).
+> PHI2) is detected as an XL and works as before. Cartridges over 128K
+> run on a 400/800 since v0.2.2; a game written for the XL/XE's memory
+> doesn't ([Known issues](#release-candidate-v0224)). See
+> [docs/400-800-PORT.md](docs/400-800-PORT.md).
 >
 > **Testing.** By building; by comparing the XL/XE code instruction by
 > instruction with the original; by running the firmware in an RP2040
@@ -126,9 +128,60 @@
 ## Using the Fu 9000 firmware
 
 What the fork's firmware adds to the menu and the cartridge. This is the
-state of branch `merge-all` (2026-12-01), which is newer than the released
-UF2 in [firmware/](firmware/README.md); what has been tried on real
-hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
+state of the release candidate v0.2.24 (2026-12-12), which is newer than
+the released UF2 in [firmware/](firmware/README.md); what has been tried on
+real hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
+
+### Release candidate v0.2.24
+
+Test build v0.2.23, the one on the user's cart, merged with the v0.2.2
+release: the last of the test builds v0.2.16 to v0.2.23, tried on the 800
+and the 800XL as they came ([docs/TEST-LOG.md](docs/TEST-LOG.md)). The
+released UF2 in [firmware/](firmware/README.md) is still v0.2.2.
+
+**What's new since v0.2.2:**
+
+- **One cartridge engine for both machines.** Every cartridge image, 2K to
+  4 MB, is served from the cart's flash by the same code on a 400/800 and
+  on an XL/XE; the machines differ only in the bus timing.
+- **Bank 3 RAM under cartridges.** A 32K 400/800 gets the cart's RAM at
+  $8000-$BFFF wherever the cartridge shows nothing there (an 8K cartridge
+  leaves $8000-$9FFF).
+- **More cartridge types:** XEGS and switchable XEGS 256K to 1 MB, SIC!
+  256K and 512K, J(atari)Cart 8K to 1 MB, aDawliah, XEGS 64K banks 8-15,
+  Right slot 8K and 4K, Low bank 8K, and Flash MegaCart 4 MB (the list with
+  its CAR types is below).
+- **The USB drive no longer damages files.** Upstream's flash layer gave
+  the drive 116 sectors more than the flash has room for; on a much-used,
+  nearly full drive a write could land on another file's sector, without
+  an error. The drive is now 30,600 sectors (58 KB smaller), and a write
+  that finds no room fails with a write error on the PC.
+- **The menu:** a banner, both joystick ports, the stick's left as a page
+  back and then `B`, and a steadier start on the 400/800 (the bus timing
+  scan picks the same sample point at every start).
+
+**Upgrading from v0.2.2, or from any build before v0.2.23.** The drive's
+size changed, so the drive must be made again once:
+
+1. **Copy everything off the cart's drive** to the PC. (A file the old
+   drive already damaged stays damaged in the copy: take a file you doubt
+   from its original.)
+2. **Flash** the new UF2 ([firmware/README.md](firmware/README.md),
+   "Flashing").
+3. **The flash reset:** with the cart in the Atari, hold fire on joystick 1
+   while switching the Atari on, then press `R` at `Reset flash memory?`.
+   This erases the cart's drive.
+4. **Copy everything back** (the cart on USB again).
+
+**Known issues:**
+
+- **sf2 (Street Fighter II, Flash MegaCart 4 MB) shows corrupt text on the
+  800XL**; the rest of it is right. Under investigation.
+- **Flicky and sf2 are XL/XE-only games:** they don't start on a 400/800,
+  on this cart or any other (both switch the OS ROM out for the RAM under
+  it, which a 400/800 doesn't have).
+- Everything else that is open:
+  [docs/400-800-PORT.md](docs/400-800-PORT.md), "Open problems".
 
 - **The menu.** RETURN or the fire button starts the highlighted file. Up
   and down: the arrow keys, `-` and `=`, or the stick (a joystick in port 1
@@ -160,7 +213,7 @@ hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
   can't be reached from the cartridge port.
 - **Protected disks (`.ATX`)** are listed and started like ATRs, read-only,
   and load at a real drive's speed, because the timing is the protection.
-- **Cassette images (`.CAS`):** supported boot files load on real machines; the cart loads them like an XEX.
+- **Cassette images (`.CAS`):** supported boot files load on real machines; the cart loads them like an XEX. A tape in two parts has no loader yet.
 - **Printer: key P.** With PRINTER on (the default) what a program prints
   to P: goes to the cart, **a file per print**: `/PRINTER/TEXTFILE0001.TXT`,
   `TEXTFILE0002.TXT`, ... A new file starts with the first print after a
@@ -175,25 +228,23 @@ hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
 - **Remember: key R.** With REMEMBER on, the cart starts by itself, after
   a power-on, what was started last, with the same drive list and
   switches. The cart's button forgets it.
-- **Cartridges over 128K** (Atarimax 1 MB, MegaCart 256K to 2 MB, MegaMax
-  2 MB; CAR types 30, 31, 32, 42, 61, 64, 75) run on the XL/XE; **on a
-  400 or 800 from this branch's build, not tried on hardware yet** (right
-  slot empty; the released build says "Carts over 128K: XL/XE only").
-  The test build v0.2.22 adds J(atari)Cart 8K to 1 MB (CAR 104-111),
-  aDawliah (69, 70), XEGS 64K banks 8-15 (67), Right slot 8K and 4K and
-  Low bank 8K (21, 59, 53; the right-slot ones on a 400/800 only) and
-  Flash MegaCart 4 MB (63): not tried on hardware yet.
-- **The drive, from test build v0.2.23:** a fix for upstream's flash layer,
-  which on a much-used, nearly full drive could put a file's data on
-  another file's sector. The drive is 30,600 sectors, 58 KB smaller, so
-  after flashing v0.2.23 it must be formatted again: back it up first,
-  flash, hold fire on joystick 1 while switching the Atari on and press R
-  at `Reset flash memory?`, then copy the files back. Until then a write
-  that finds no room fails (a write error on the PC) and never lands on
-  another file.
+- **Cartridges over 128K** run on every machine (on the 800 with the
+  right slot empty): Atarimax 1 MB, MegaCart 256K to 2 MB, MegaMax 2 MB
+  (CAR types 30, 31, 32, 42, 61, 64, 75), XEGS and switchable XEGS 256K to
+  1 MB (23-25, 36-38), SIC! 256K and 512K (55, 56), J(atari)Cart 8K to
+  1 MB (104-111), aDawliah (69, 70), XEGS 64K banks 8-15 (67) and Flash
+  MegaCart 4 MB (63); also Right slot 8K and 4K and Low bank 8K (21, 59,
+  53; the right-slot ones on a 400/800 only). Not every type has been on a
+  real machine yet: [docs/cart-survey.md](docs/cart-survey.md).
+- **The drive** is 30,600 sectors from v0.2.23 (the fix for upstream's
+  flash layer): after flashing over an older build it must be made again
+  once, by the [upgrade steps](#release-candidate-v0224). Until then a
+  write that finds no room fails (a write error on the PC) and never lands
+  on another file.
 - **A 400/800 with 32K gets 48K by itself.** If the menu finds no RAM at
   $8000-$BFFF (an 800 with two 16K cards, for example), the cart is that
-  RAM for disk images, XEX files and `X`: "K=48K" shows in the logo's top
+  RAM for disk images, XEX files and `X`, and under a cartridge wherever
+  the cartridge shows nothing: "K=48K" shows in the logo's top
   line, in inverse while it is on. **K** switches it off (the mark in
   normal video) and on again; if it can't come on the mark stays normal,
   and `?` twice shows why. A 48K machine and the XL/XE show nothing and are

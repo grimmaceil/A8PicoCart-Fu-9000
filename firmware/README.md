@@ -1,5 +1,38 @@
 # Firmware
 
+## Release candidate: v0.2.24
+
+Not in this folder yet: it is put here, under its release name, when it is
+released. Until then the release is v0.2.2, below.
+
+What's new since v0.2.2:
+
+- one cartridge engine for both machines: every cartridge image, 2K to
+  4 MB, served from the cart's flash on a 400/800 and on an XL/XE;
+- bank 3 RAM (48K for a 32K 400/800) under cartridges too;
+- more cartridge types, J(atari)Cart 8K to 1 MB and Flash MegaCart 4 MB
+  among them (the list: [../README.md](../README.md#using-the-fu-9000-firmware));
+- the USB drive no longer damages files: upstream's drive was larger than
+  the flash's room for it, and on a much-used, nearly full drive a write
+  could land on another file's sector without an error.
+
+**Upgrading from v0.2.2, or from any build before v0.2.23.** The drive's
+size changed (30,600 sectors, 58 KB smaller), so it must be made again
+once:
+
+1. Copy everything off the cart's drive to the PC.
+2. Flash the new UF2 ([Flashing](#flashing), below).
+3. The flash reset: with the cart in the Atari, hold fire on joystick 1
+   while switching the Atari on, then press `R` at `Reset flash memory?`.
+   This erases the cart's drive.
+4. Copy everything back.
+
+Known issues:
+
+- sf2 (Street Fighter II, Flash MegaCart 4 MB) shows corrupt text on the
+  800XL; under investigation.
+- Flicky and sf2 are XL/XE-only games: they don't start on a 400/800.
+
 ## Current 400/800 release: v0.2.2
 
 Download [`a8_pico_cart-v0.2.2-bc800c-nobuf-a750d0f1.uf2`](a8_pico_cart-v0.2.2-bc800c-nobuf-a750d0f1.uf2) (MD5 `a750d0f17241cc8f4236b5b410168da0`). The user reports that everything appears to work on Atari 400, 800, XL and XE, “as far as I can tell”; all listed carts over 128K work on Atari 400, 800, XL and XE, including 1 MB carts on the 800 and 800XL; cassette emulation works too. See [the hardware log](../docs/TEST-LOG.md).
@@ -41,7 +74,9 @@ To make your own: [../tools/a8video/README.md](../tools/a8video/README.md).
      Windows, any speed) and send `B`: it restarts into `RPI-RP2`.
 3. **Copy `a8_pico_cart.uf2` to `RPI-RP2`.** The Pico restarts by itself and
    comes back as a drive called `A8-PICOCART`. Files already on the cart
-   stay there: flashing doesn't touch them.
+   stay there: flashing doesn't touch them. (Going from a build before
+   v0.2.23 to v0.2.23 or later, the drive must be made again once: the
+   upgrade steps above.)
 4. **Copy your files to `A8-PICOCART`**: `.CAR`, `.ROM`, `.XEX` and `.ATR`,
    in folders if you like.
 5. **Eject the drive before unplugging** (in Windows: right-click, Eject).
