@@ -358,7 +358,7 @@ Bank 3's RAM is at $A000-$BFFF under such an image, cleared: $BFFC read 0 and th
 2. **The 800:** the same two (a 16K-window cart leaves the 800 32K: sf2 may want more than that).
 3. **The 800:** TheCart's `Right slot 8 KB (21)` runs with K off, and with K on (there the cart puts $FF at bank 3's $BFFC: without it the OS takes the cleared RAM for a left cartridge and jumps to $0000; the simulation follows the OS's check, the real machine hasn't run it yet); **the 800XL:** it answers `Right slot cart: 400/800 only`.
 4. **Both:** TheCart's `Flash MegaCart 4 MB (63)`.
-5. **Both:** the new BIGRANDs (`bigrand-v0.2.21` in the builds folder: 104-111, 67, 63), ten passes with all counts 0; on the 800 with K on and K off.
+5. **Both:** the new BIGRANDs (`bigrand-v0.2.21` in the builds folder: 104-111, 67, 63), ten passes with all counts 0; on the 800 with K on and K off. BIGRAND104 has one bank, so the pattern in the screen's lower part never changes: it looks frozen while PASS counts up (the user, 2026-12-12: "it is moving but the mash of test is still. 7 passes").
 6. **Again, to show nothing else moved:** TheCart's type 1 with bank 3 on the 800, BIGRAND 30, the 1 MB diagnostics with bank 3; and **BIGRAND 64 on the 800 with K on, and on the 800XL**: a file over about 1.6 MB now has its sector list over bank 3's RAM while it loads, so MegaCart 2 MB's and MegaMax's load path changed.
 
 The cart's drive needs about 8.5 MB for sf2, TheCart's 4 MB test and Flicky.
