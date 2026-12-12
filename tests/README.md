@@ -894,8 +894,10 @@ Each run's script starts once the menu loop has started (`cart_d5xx[0]` =
 $11, found through the map file); without a map file (the upstream
 control), once RD5 goes high.
 
-Needs Node 18+. The first run installs rp2040js and downloads the RP2040 B1
-bootrom data from the rp2040js repository (`sim/bootrom.ts`, not committed).
+Needs Node 18+, nothing else: rp2040js (1.4.3 with a second core, PR #112,
+and the fixes `sim/vendor/rp2040js/README.md` lists) and the RP2040 B1 boot
+ROM are kept in `sim/vendor/rp2040js`, so there is no `npm install` and no
+download.
 Put an upstream build at `build/baseline/a8_pico_cart.uf2` to include the
 upstream control (checked against upstream's own `rom.h`, from git).
 `node sim/bus_sim.mjs <uf2> <xl|ras> <expect-pass|expect-fail> <map>` also

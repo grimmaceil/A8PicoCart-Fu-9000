@@ -7,8 +7,7 @@ cd "$(dirname "$0")"
 NEW="${1:-../../build/a8_pico_cart.uf2}"
 NEWMAP="${NEW%.uf2}.elf.map"
 OLD="${2:-../../build/baseline/a8_pico_cart.uf2}"
-[ -d node_modules/rp2040js ] || npm install --no-audit --no-fund >/dev/null
-[ -f bootrom.ts ] || curl -fsSL -o bootrom.ts https://raw.githubusercontent.com/wokwi/rp2040js/main/demo/bootrom.ts
+# (rp2040js and the boot ROM are in vendor/rp2040js: no npm install, no download)
 PAL=$(node -e 'console.log(1e9/1773447)')
 fails=0
 # job SCRIPT ARGS: one run. BENCH_LIST=1 (tests/bench.py): instead its line, the script and its

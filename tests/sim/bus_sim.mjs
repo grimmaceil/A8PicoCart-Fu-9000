@@ -38,10 +38,11 @@
  * serves the menu at once.
  *
  * Usage: node bus_sim.mjs <firmware.uf2> <xl|ras> [expect-pass|expect-fail] [map file]
- * The bootrom comes from rp2040js's demo/bootrom.ts (see README.md).
+ * rp2040js and its boot ROM (demo/bootrom.ts) are kept in vendor/rp2040js (see its README.md).
  */
 import { readFileSync, writeFileSync } from 'fs';
-import { Simulator, ConsoleLogger, LogLevel } from 'rp2040js';
+// rp2040js 1.4.3 with a second core (PR #112) and this repo's fixes, kept here: vendor/rp2040js/README.md
+import { Simulator, ConsoleLogger, LogLevel } from './vendor/rp2040js/dist/esm/index.js';
 
 const [, , uf2Path, mode = 'ras', expectation = 'expect-pass', mapPath, ...opts] = process.argv;
 const REALC1 = opts.includes('realc1');	// (spike: PR #112's core 1 in place of the hand-played one)
@@ -71,7 +72,7 @@ const ADDR_MASK = 0x1fff, DATA_SHIFT = 13, CCTL = 21, PIN_S = 22, RW = 23, S4 = 
 const sim = new Simulator();
 const mcu = sim.rp2040;
 mcu.logger = new ConsoleLogger(LogLevel.Error);
-const bootromSrc = readFileSync(new URL('./bootrom.ts', import.meta.url), 'utf8');
+const bootromSrc = readFileSync(new URL('./vendor/rp2040js/demo/bootrom.ts', import.meta.url), 'utf8');
 mcu.loadBootrom(new Uint32Array([...bootromSrc.matchAll(/0x[0-9a-f]{8}/g)].map((m) => Number(m[0]))));
 const uf2 = readFileSync(uf2Path);
 for (let off = 0; off + 512 <= uf2.length; off += 512) {
