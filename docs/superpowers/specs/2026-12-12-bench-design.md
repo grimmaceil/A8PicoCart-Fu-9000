@@ -37,7 +37,6 @@ result per run as on the notebook, started with one command.
    - **The hosts file.** It reads `.superpowers/bench-hosts.json`, which is outside git: the cart's `.gitignore` gets `/.superpowers/`, and no machine names go in the repo. Each host has:
      - name, ssh host, root (its copy of the cart), node, slots;
      - a Windows host with Altirra adds python, altirra, mads, osdir (its OS ROMs, outside the synced tree) and altirra_slots;
-     - optional, at the top level, `busy`: an ssh host and a command run there whose exit status 0 means the bench is taken. The diagnostics repo's bench uses every machine, so one check of its hub covers them all, and a run doesn't start then.
    - **Sync.** Before a run it copies `source/`, `tests/` (without `node_modules` or the OS ROMs) and `build/rom/` to every host, and the firmware under test (its UF2 and `.elf.map`) to `fw/`. The host's old copy is replaced, so files deleted here are deleted there.
    - **Hosts that don't answer** are left out, with a line saying so.
 2. **`tests/bench_worker.mjs`**, the far end. It runs under each host's node and uses node's standard library only.
@@ -57,7 +56,7 @@ result per run as on the notebook, started with one command.
 
 ## Not in it
 
-- **No broker shared with the diagnostics repo's bench,** and no change to that repository (another session works there). The `busy` check keeps the two from overlapping.
+- **No broker shared with the diagnostics repo's bench.** Changed 2026-12-12 (the user: "a shared log entry for run start and eta ... a dispatcher would be excessive"; "They should log when done too"): both benches are started from the notebook and log START (with an eta) and END in `~/.atari-bench/runs.log`; a run waits while another, of either repository, is open and not stale. That replaces the first design's `busy` check and the hosts' `bench.lock` files (tests/README.md, "The bench", has the format).
 - **No `--verify`.** The one byte-identical run above, and every run's own pass or fail, carry the result. A difference between a bench run and a notebook run would be a finding to report, not something to hide.
 - **The notebook is no bench host.** Single runs while working stay on it, as before.
 - **The BIGRAND `bcrun` passes** are single long jobs. They can go through the same worker later, with no change to the design.

@@ -446,16 +446,9 @@ stops if it isn't there. The menu ROM is `build/rom/A8PicoCart.rom`.
 **The hosts file** is outside git (`.superpowers/` is ignored: no machine
 names or paths in the repository). JSON:
 
-    {"busy": {"ssh": HOST, "cmd": COMMAND},
-     "hosts": [{"name": NAME, "ssh": HOST, "root": DIR, "node": FILE, "slots": N,
+    {"hosts": [{"name": NAME, "ssh": HOST, "root": DIR, "node": FILE, "slots": N,
                 "altirra_slots": N, "python": FILE, "altirra": FILE, "mads": FILE, "osdir": DIR}]}
 
-- `busy` (optional): a command run on that ssh host first; exit status 0
-  means the bench is taken (the diagnostics repository's bench uses the same
-  machines), and nothing is run. That bench doesn't check our lock: one of its
-  runs started after ours overlaps ours (results stay right, times don't), and
-  it has priority: stop ours then (Ctrl-C: the locks go; jobs already running
-  on a host end by themselves).
 - `name`: for the lines; `ssh`: the host as ssh knows it (key auth: `ssh -o
   BatchMode=yes`); `root`: the host's copy of the cart, forward slashes on
   Windows too; `node`: its node (24, standard library only), with rp2040js in
@@ -468,12 +461,29 @@ names or paths in the repository). JSON:
   OS ROMs, outside the copy). The suite runs in as many parts as all hosts'
   `altirra_slots` together.
 
+**The shared run log**, `~/.atari-bench/runs.log` on the notebook
+(`ATARI_BENCH_RUNLOG` gives another, for tests): this
+repository's bench and the diagnostics repository's use the same machines and
+are both started from the notebook, so each logs its runs there, one line an
+event (local times, to the second):
+
+    <time> START <id> <repo> <suite> eta <time>
+    <time> END <id> <repo> <suite> rc <exit status, or interrupted / failed> <seconds>s
+
+`id` is the run's start (Unix time) and its process id; `repo` is `cart` here
+(`diag` there); `suite` `sim`, `altirra` or `all`. A run is open from its
+START until its END, or until it is stale: past its eta by as long again as
+the eta was from its start. Before its copy a run waits while any run is open,
+either repository's ("bench: waiting for diag suites (started 07:29, ETA
+07:35)", a line when that changes, checked every 30 s); then it logs its
+START, the eta from this suite's last END here that ran through (its rc a
+number; none yet: sim 10 min, altirra 5, all 10), and its END whatever way it
+ends (Ctrl-C: `interrupted`; an error, or no host to run on: `failed`). Two
+runs of this bench wait for each other the same way.
+
 **A run:**
-1. the busy check; then each host is locked: `bench.lock` in its root, made
-   only if not there, holding the run's start time. A host that doesn't answer
-   or holds another run's lock is left out with a line (a second run at once
-   finds every host locked: "no host left, nothing run"). The lock goes at the
-   end, on an error and on Ctrl-C; one left by a killed run is removed by hand.
+1. the wait and the START above; each host is asked to take its old copy
+   away. A host that doesn't answer is left out with a line.
 2. the jobs: `BENCH_LIST=1 bash tests/sim/run_all.sh ../../fw/fw.uf2` prints
    each run's script and arguments (`\x1f` between) instead of running it;
    the Altirra parts are `run_all.py --part K/N` (every N-th case from the
