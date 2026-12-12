@@ -44,6 +44,8 @@ import { readFileSync, writeFileSync } from 'fs';
 import { Simulator, ConsoleLogger, LogLevel } from 'rp2040js';
 
 const [, , uf2Path, mode = 'ras', expectation = 'expect-pass', mapPath, ...opts] = process.argv;
+const REALC1 = opts.includes('realc1');	// (spike: PR #112's core 1 in place of the hand-played one)
+const PPBSYST = opts.includes('ppbsystick');	// (spike, with realc1: core 1's SysTick is rp2040js's PPB one, not this file's per-core model)
 const optNum = (name, def) => {
 	const o = opts.find((x) => x.startsWith(name + '='));
 	return o ? Number(o.split('=')[1]) : def;
@@ -1780,14 +1782,14 @@ if (bigOpt && !engine) {
 	const read16 = mcu.readUint16.bind(mcu), write8 = mcu.writeUint8.bind(mcu), write16 = mcu.writeUint16.bind(mcu), write32 = mcu.writeUint32.bind(mcu);
 	mcu.readUint8 = (address) => { address >>>= 0; if (guarded()) { (c1.cur ? c1 : guard).reads++; if (!okRead(address)) guardFail('reads', address); if (buf16 && !c1.cur) { if (address >= cartRam && address < cartRam + 16384) guard.fromBuf++; else if ((address >>> 24) === 0x13) guard.fromFlash++; } } return (address >>> 24) === 0x13 ? xip(address, 1) : read8(address); };
 	mcu.readUint16 = (address) => { address >>>= 0; return read16(address); };	// (the instructions themselves: the loop checks the PCs)
-	mcu.readUint32 = (address) => { address >>>= 0; if (guarded()) { (c1.cur ? c1 : guard).reads++; if (!okRead(address)) guardFail('reads', address); } return isSyst(address) ? syst1(address) : (address >>> 24) === 0x13 ? xip(address, 4) : read32(address); };
+	mcu.readUint32 = (address) => { address >>>= 0; if (guarded()) { (c1.cur ? c1 : guard).reads++; if (!okRead(address)) guardFail('reads', address); } return isSyst(address) && !PPBSYST ? syst1(address) : (address >>> 24) === 0x13 ? xip(address, 4) : read32(address); };
 	mcu.writeUint8 = (address, value) => { address >>>= 0; if (guarded() && (c1.cur || big.b3 === undefined || address < big.b3.lo || address >= big.b3.hi)) guardFail('writes a byte to', address); write8(address, value); };	// (b3rows: the read loop's stores to the RAM a row names)
 	mcu.writeUint16 = (address, value) => { address >>>= 0; if (guarded()) guardFail('writes a half word to', address); write16(address, value); };
 	mcu.writeUint32 = (address, value) => {
 		address >>>= 0;
 		if (guarded()) { (c1.cur ? c1 : guard).writes++; if (!okWrite(address)) guardFail('writes to', address); }
 		if (c1.cur && address === 0x20041000) c1.ptr.push([c1.t, value >>> 0]);	// (the shared pointer: when, and to what)
-		if (isSyst(address)) syst1(address, value >>> 0); else write32(address, value);
+		if (isSyst(address)) { syst1(address, value >>> 0); if (PPBSYST) write32(address, value); } else write32(address, value);
 	};
 	// the core's regulator (VREG_AND_CHIP_RESET's VREG: rp2040js has none): what the firmware writes is kept
 	{
@@ -1806,6 +1808,20 @@ if (bigOpt && !engine) {
 		// core 1: rp2040js has only core 0. The boot ROM's side of the start sequence is played here (each word
 		// core 0 sends comes back; after 0, 0, 1, a vector table, a stack and an entry the core starts there),
 		// and the core is a second CortexM0Core on the same memory and pins, with its own time
+		// (spike, realc1: rp2040js with PR #112's core 1: the real core 1 runs the boot ROM from power-on and answers
+		// the start sequence itself through the inter-core FIFO, SEV and WFE; the PSM's FRCE_OFF resets it)
+		if (REALC1) {
+			if (!mcu.core1) throw new Error('realc1: this rp2040js has no core1 (needs the PR #112 build)');
+			c1.core = mcu.core1; c1.real = true; c1.t = 0; c1.started = 0; c1.resets = 0; c1.wakes = 0;
+			let held = false;
+			const fifo = { w: [0, 0], r: [0, 0] };
+			const srd = mcu.sio.readUint32.bind(mcu.sio), swr = mcu.sio.writeUint32.bind(mcu.sio);
+			mcu.sio.readUint32 = (off, core) => { if (off === 0x58) fifo.r[mcu.isCore0Running ? 0 : 1]++; return srd(off, core); };
+			mcu.sio.writeUint32 = (off, v, core) => { if (off === 0x54) { fifo.w[mcu.isCore0Running ? 0 : 1]++; if (!mcu.isCore0Running && c1.trace) console.log(`  [realc1] core 1 FIFO_WR 0x${(v >>> 0).toString(16)} at ${(c1.t / 1e6).toFixed(4)} ms`); } return swr(off, v, core); };
+			c1.fifo = fifo;
+			c1.trace = opts.includes('c1trace');
+			c1.held = () => { const h = mcu.core1InReset; if (h && !held) { c1.resets++; if (c1.on) console.log(`  [realc1] core 1 reset (PSM) at ${(sim.clock.nanos / 1e6).toFixed(4)} ms, out of its code`); c1.on = false; } held = h; return h; };
+		} else {
 		const sio = mcu.sio, srd = sio.readUint32.bind(sio), swr = sio.writeUint32.bind(sio), echo = [], seq = [];
 		sio.readUint32 = (off) => (off === 0x50 ? (echo.length ? 1 : 0) | 2 : off === 0x58 ? (echo.length ? echo.shift() : 0) : srd(off));
 		sio.writeUint32 = (off, v) => {
@@ -1819,15 +1835,30 @@ if (bigOpt && !engine) {
 				c1.on = true;
 			}
 		};
+		}
 	}
 	// one instruction of core 1, at its own time, with the bus as it is then
 	big.step1 = () => {
+		// (realc1: held in reset, or asleep in WFE: its time follows core 0's)
+		if (c1.real) {
+			if (c1.held() || c1.core.waiting) { c1.wasWaiting = true; c1.t = Math.max(c1.t, sim.clock.nanos); return; }
+			if (c1.wasWaiting) { c1.wasWaiting = false; c1.wakes++; }
+		}
 		applyInputs(busInputs(c1.t));
 		const pc = c1.core.PC;
-		if (!(pc >= c1.lo && pc < c1.hi) && !c1.bad++) fail(`core 1 left its code: PC 0x${pc.toString(16)}`);
-		c1.cur = true;
+		if (c1.real && !c1.on) {
+			if (pc >= c1.lo && pc < c1.hi) {
+				c1.on = true; c1.started++;
+				console.log(`  [realc1] core 1 reached its entry 0x${pc.toString(16)} at ${(c1.t / 1e6).toFixed(4)} ms (VTOR 0x${c1.core.VTOR.toString(16)}, SP 0x${c1.core.SP.toString(16)}; FIFO words: core 0 wrote ${c1.fifo.w[0]}, read ${c1.fifo.r[0]}; core 1 wrote ${c1.fifo.w[1]}, read ${c1.fifo.r[1]}; core 1 reset ${c1.resets}x, resumed from WFE or reset ${c1.wakes}x)`);
+				if (pc !== c1.lo) fail(`core 1 started at 0x${pc.toString(16)}, want 0x${c1.lo.toString(16)}`);
+			} else if (pc >= 0x4000 && !c1.bad++) fail(`core 1 left the boot ROM for 0x${pc.toString(16)}, not its entry 0x${c1.lo.toString(16)}`);
+		}
+		if (c1.on && !(pc >= c1.lo && pc < c1.hi) && !c1.bad++) fail(`core 1 left its code: PC 0x${pc.toString(16)}`);
+		c1.cur = true; if (c1.real) mcu.isCore0Running = false;
 		const n = c1.core.executeInstruction() + c1.extra;
+		if (c1.real) mcu.isCore0Running = true;
 		c1.cur = false; c1.extra = 0;
+		if (!c1.on) { c1.t += n * 1e9 / mcu.clkSys; return; }
 		if (!c1.core.PM && pc !== c1.lo && !c1.bad++) fail(`interrupts on in core 1's loop (PC 0x${pc.toString(16)})`);
 		c1.t += n * 1e9 / mcu.clkSys;
 	};
@@ -2997,7 +3028,7 @@ while (sim.clock.nanos < maxNanos) {
 		}
 	}
 	const t = sim.clock.nanos;
-	if (big && big.c1 && big.c1.on) while (big.c1.t < t) { runChecks(big.c1.t); big.step1(); }
+	if (big && big.c1 && (big.c1.on || big.c1.real)) while (big.c1.t < t) { runChecks(big.c1.t); big.step1(); }
 	applyInputs(busInputs(t));
 	const rd5High = mcu.gpio[RD5].outputEnable && mcu.gpio[RD5].outputValue;
 	if (rd5At === null && rd5High) rd5At = t;
