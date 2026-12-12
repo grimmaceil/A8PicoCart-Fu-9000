@@ -34,17 +34,24 @@
 >
 > Same PCB and Pico clone as the original; only the firmware changes.
 > **To flash:** cart out of the Atari, hold the Pico's BOOTSEL button while
-> plugging it into a PC by USB, and copy
-> [`firmware/a8_pico_cart.uf2`](firmware/a8_pico_cart.uf2) to the
-> `RPI-RP2` drive that appears. It comes back as `A8-PICOCART`: copy your
+> plugging it into a PC by USB, and copy the release's UF2,
+> `firmware/a8_pico_cart-<release>.uf2`, to the `RPI-RP2` drive that
+> appears. Until the release candidate is released, the current release is
+> [`firmware/a8_pico_cart-v0.2.2-bc800c-nobuf-a750d0f1.uf2`](firmware/a8_pico_cart-v0.2.2-bc800c-nobuf-a750d0f1.uf2).
+> (`firmware/a8_pico_cart.uf2` is an old build (2026-11-28): don't flash
+> it.) The cart comes back as `A8-PICOCART`: copy your
 > `.CAR`/`.ROM`/`.XEX`/`.ATR` files there and eject it before unplugging.
-> Full steps, the build's md5 and usage notes (OPTION on an XL/XE, getting
-> back to the menu): [firmware/README.md](firmware/README.md).
+> Going from a build before v0.2.23 (v0.2.2 included) to v0.2.23 or later,
+> take the [upgrade steps](#release-candidate-v0224) instead: the drive is
+> made again before the files go back. Full steps and the md5:
+> [firmware/README.md](firmware/README.md); how to use it: [Using the Fu
+> 9000 firmware](#using-the-fu-9000-firmware).
 >
-> On an XL/XE the bus
-> timing is the original's: the XL/XE emulation loops compile to the same
-> instructions as upstream's, except Microcalc, which no longer calls a
-> divide routine in flash in the middle of a bus cycle.
+> **On an XL/XE**, since v0.2.19, the cartridges run on the same engine as
+> on a 400/800 (`bc800.S`), with the sample point fixed at 53 cycles
+> (212 ns) after PHI2's fall; upstream's cartridge loops are gone. Only the
+> menu's bus loop and the XEX loader's are upstream's, instruction for
+> instruction (`tests/xl_identity.sh` checks those two).
 >
 > **Why the original fails on a 400/800.** On the XL/XE, cartridge pin S is
 > PHI2, the clock the cart times every bus cycle from. On a stock 400 or 800,
@@ -94,7 +101,7 @@
 > can be damaged. (On upstream's board as well: no part of the PCB
 > protects that pin.)
 >
-> **Latest hardware report (2026-12-12).** On the user's 800 and 800XL, test build v0.2.22: every cartridge on the cart that the machine can run works, but one game's text on the 800XL ([Known issues](#release-candidate-v0224)); v0.2.23, the same with the drive's fix, is on the cart now. The report of 2026-12-05, on v0.2.2: everything appears to work on Atari 400, 800, XL and XE, “as far as I can tell.” Cassette emulation works too.
+> **Latest hardware report (2026-12-12).** On the user's 800 and 800XL, test build v0.2.22: every cartridge on the cart that the machine can run works, but one game's text on the 800XL ([Known issues](#release-candidate-v0224)); v0.2.23, the same with the drive's fix, is on the cart now (flashed 2026-12-12; on the 800XL that game “looks better now ... but still corrupt text”). The report of 2026-12-05, on v0.2.2: everything appears to work on Atari 400, 800, XL and XE, “as far as I can tell.” Cassette emulation works too.
 >
 > **Limits.** ATR only through the OS's SIO (above). A 400 or 800 with the
 > "PHI2 on pin S" modification (or an Incognito/RAMROM board that provides
@@ -103,12 +110,14 @@
 > doesn't ([Known issues](#release-candidate-v0224)). See
 > [docs/400-800-PORT.md](docs/400-800-PORT.md).
 >
-> **Testing.** By building; by comparing the XL/XE code instruction by
-> instruction with the original; by running the firmware in an RP2040
-> emulator against simulated XL/XE and 400/800 buses
+> **Testing.** By building; by comparing the menu's and the XEX loader's
+> bus loops instruction by instruction with the original's; by running the
+> firmware in an RP2040 emulator against simulated XL/XE and 400/800 buses
 > ([tests/README.md](tests/README.md)); the ATR mode also in Altirra with the
-> real 400/800 OS ROMs; the latest user report covers Atari 400, 800, XL and
-> XE ([docs/TEST-LOG.md](docs/TEST-LOG.md)).
+> real 400/800 OS ROMs; on real machines, by the user: the reports of
+> 2026-12-12 (test builds v0.2.22 and v0.2.23) are from the user's 800 and
+> 800XL; the report of 2026-12-05 on v0.2.2 covered the Atari 400, 800, XL
+> and XE ([docs/TEST-LOG.md](docs/TEST-LOG.md)).
 >
 > **Credits.** A8PicoCart by Robin Edwards (electrotrains); XEX loader and
 > OS modifications by Jonathan Halliday; Altirra LLE OS by Avery Lee, used
@@ -139,6 +148,13 @@ release: the last of the test builds v0.2.16 to v0.2.23, tried on the 800
 and the 800XL as they came ([docs/TEST-LOG.md](docs/TEST-LOG.md)). The
 released UF2 in [firmware/](firmware/README.md) is still v0.2.2.
 
+**What was tested.** The release candidate is tried on the user's 800 and
+800XL only: the test builds it comes from were tried there, and the
+candidate itself goes on those two machines before the release. The
+engine that runs every cartridge (on a 400/800 since v0.2.16, on an XL/XE
+since v0.2.19) hasn't been tried on a 400 or an XE. The printer, the text
+reader and Remember haven't been tried since 2026-12-01.
+
 **What's new since v0.2.2:**
 
 - **One cartridge engine for both machines.** Every cartridge image, 2K to
@@ -160,14 +176,15 @@ released UF2 in [firmware/](firmware/README.md) is still v0.2.2.
   back and then `B`, and a steadier start on the 400/800 (the bus timing
   scan picks the same sample point at every start).
 
-**Upgrading from v0.2.2, or from any build before v0.2.23.** The drive's
+**Upgrading from v0.2.2, or from any build before v0.2.23** (upstream's
+own firmware included: its drive has the same 30,716 sectors). The drive's
 size changed, so the drive must be made again once:
 
 1. **Copy everything off the cart's drive** to the PC. (A file the old
    drive already damaged stays damaged in the copy: take a file you doubt
    from its original.)
 2. **Flash** the new UF2 ([firmware/README.md](firmware/README.md),
-   "Flashing").
+   "Flashing", steps 1-3; copy no files yet).
 3. **The flash reset:** with the cart in the Atari, hold fire on joystick 1
    while switching the Atari on, then press `R` at `Reset flash memory?`.
    This erases the cart's drive.
@@ -391,7 +408,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 
 * Firmware libraries: [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) 1.5.1 (BSD-3-Clause), [TinyUSB](https://github.com/hathach/tinyusb) (MIT), [FatFs](http://elm-chan.org/fsw/ff/) R0.15 by ChaN (FatFs licence, BSD-style)
 * Tools: [MADS](https://github.com/tebe6502/Mad-Assembler) by Tomasz Biela (the 6502 code), [Altirra](https://www.virtualdub.org/altirra.html) by Avery Lee (test emulator), Arm GNU Toolchain, CMake
-* Test-only: [rp2040js](https://github.com/wokwi/rp2040js) by Uri Shaked / Wokwi (MIT, installed by npm); the RP2040 bootrom data (Raspberry Pi, BSD-3-Clause, downloaded at test time)
+* Test-only: [rp2040js](https://github.com/wokwi/rp2040js) by Uri Shaked / Wokwi (MIT; 1.4.3 with a second core, kept in `tests/sim/vendor/rp2040js` with its LICENSE); the RP2040 B1 boot ROM data (Raspberry Pi, BSD-3-Clause; rp2040js's copy, in the same folder)
 * References (behaviour only, no code): Altirra Hardware Reference Manual (Avery Lee); the atari800 emulator's and the MiSTer Atari 800 core's cartridge notes; the Atari 400/800 Service Manual and Field Service Manual; Peter Dell's (WUDSN) Atari 800 notes
 * Disk and tape image formats (behaviour only, no code): ATX is Jorge Cwik's (ijor) VAPI format, read from its public description and Altirra's Hardware Reference Manual on how an 810 reads, steps and retries; CAS is Ernest R. Schreurs' cassette format, read from its description in the atari800 emulator's documentation and A8CAS (Tomasz Krasuski). Altirra's own 810 and recorder are what our tests compare with
 * Test cartridges used on hardware (not in the repo): WUDSN's The!Cart Studio unit tests (Peter Dell), menu4car (GienekP), Time Wizard Deluxe (Krzysztof "Amarok" Piotrowski, Adam Gilmore), Space Harrier (Chris Hutt)

@@ -20,7 +20,7 @@ alone is not).
 | [Arm GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads) (`arm-none-eabi`) | 12.3.Rel1 | the firmware |
 | gcc, make, Python 3 | distribution's | host tests, tools |
 | [MADS](https://github.com/tebe6502/Mad-Assembler) (Mad Assembler) | 2.1.9 | the Atari menu ROM and the video player's 6502 code |
-| Node.js | 18 or later | the bus simulation (rp2040js, installed by npm) |
+| Node.js | 18 or later | the bus simulation (rp2040js and the RP2040 boot ROM are kept in `tests/sim/vendor/rp2040js`, with rp2040js's LICENSE: no `npm install`, no download) |
 | [Altirra](https://www.virtualdub.org/altirra.html) | 4.40 | the 6502-side tests (Windows) |
 | Your own Atari OS ROMs | | the Altirra tests (not in the repo: copyrighted) |
 | Python 3 with numpy and opencv-python, ffmpeg | | the video converter (`tools/a8video`) |
@@ -123,11 +123,31 @@ once). `tests/sim/run_all.sh` compares with an upstream build in
 - **Flash:** hold BOOTSEL while plugging the Pico into USB (or, with the cart
   on USB, eject its drive and send `B` over its USB serial port). Copy the
   UF2 to the `RPI-RP2` drive; the cart comes back as the `A8-PICOCART`
-  drive. Eject it before unplugging.
+  drive. Eject it before unplugging: the drive's sector map is written by
+  a 250 ms alarm after the last write (`msc_disk.c`), so a cart pulled out
+  right after a copy can lose what was copied.
 - **USB serial** (any terminal, any baud rate): `?` prints the boot
-  diagnostics and the flash chip's ID; `F` runs a flash read test; `B`
-  reboots into the bootloader. (`M` and `S`, the flash read measurement for
-  big carts, were removed at the merge of `bank3` and `bigcart1`, for RAM.)
+  diagnostics and the flash chip's ID; `F` runs a flash read test; `T` runs
+  the flash byte test (below); `B` reboots into the bootloader (eject the
+  drive first). (`M` and `S`, the flash read measurement for big carts,
+  were removed at the merge of `bank3` and `bigcart1`, for RAM.)
+- **`T`, the flash byte test** (`flash_test.c`, from v0.2.2; about 10
+  seconds). It measures how one byte is read from flash at the cart's
+  clock (250 MHz) with the big carts' flash divider (2), at RX sample
+  delays 1 and 2: 4096 places in the drive's first 4 MB, each compared with
+  its word read first at the USB setup, 256 rounds of 4096 reads a line
+  (one round if the way reads wrong), each round with interrupts off. A
+  line per way, with the wrong bytes and each read's time in clk_sys
+  cycles: `a` today's read (an XIP `ldrb`, 32-bit SSI frames); `b` the
+  same with 8-bit frames; `c` a direct 8-bit read from the SSI, its status
+  polled, then with a fixed wait (the shortest wait in nops from which
+  every byte is right, and a line with one more). The last lines say
+  whether the SSI is back as before (`restored: ... (as before)`) and
+  `flash byte test done`. **It can hang at step `b`**, with interrupts off:
+  the line before it says so (`b next: if the cart stops answering here,
+  the XIP waits for ever with 8-bit frames: unplug it`). Eject the drive
+  first, as for `B`. In the USB simulation: `usb_sim.mjs cmd=T`
+  ([../tests/README.md](../tests/README.md)).
 - **On the Atari:** `?` in the menu (not shown on screen) shows the bus
   timing banner and the bus scan's map; after a cart over 128K and the
   cart's button, its counters (branch `bigcart1`); `?` twice the RAM probe's

@@ -970,6 +970,25 @@ their controls: the measurement was removed then for RAM, and `cmd=M` is
 refused now. What it can't show: anything about the real flash chip or
 SSI.
 
+`cmd=T` sends `T`, the flash byte test (`flash_test.c`'s
+`flash_byte_test`, from v0.2.2), instead: its logic only. On the cart `T`
+measures how one byte is read from flash at the cart's clock and the big
+carts' divider 2, RX delays 1 and 2: the read's time in clk_sys cycles and
+the wrong bytes, by `a` today's XIP read (32-bit frames), `b` the same
+with 8-bit frames, `c` a direct 8-bit read, polled and with a fixed wait
+([../docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md), "Flash and diagnose").
+Here the model answers a memory-mapped read in 8-bit frames with the right
+byte after 14 flash clocks, so the run says nothing of what the chip does
+there, which is what `T` is for. It checks the report to its last line,
+`flash byte test done`, a memory-mapped read only in 32-bit frames or
+`T`'s 8-bit ones, and the same as for `F`: the SSI, `clk_sys` and the pins
+back afterwards, the main loop going on, no bus pin driven. Not one of
+`run_all.sh`'s runs: `node sim/usb_sim.mjs <uf2> <map> cmd=T`. On the real
+cart `T` can hang at step `b`, with interrupts off: the line before it
+says so (`... the XIP waits for ever with 8-bit frames: unplug it`). Eject
+the drive first, as for `B`: the drive's sector map is written by a 250 ms
+alarm after the last write (`msc_disk.c`).
+
 ## The bus timing scan after RESET (branch `scan-drift`)
 
 In `sim/run_all.sh` on branches `scan-drift` and `reader-scan-drift`
