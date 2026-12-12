@@ -459,7 +459,14 @@ names or paths in the repository). JSON:
 - Altirra hosts (Windows) add `altirra_slots` (the most Altirra parts at once,
   within `slots`), `python`, `altirra` (its `.exe`), `mads` and `osdir` (the
   OS ROMs, outside the copy). The suite runs in as many parts as all hosts'
-  `altirra_slots` together.
+  `altirra_slots` together. On the bench's Windows machine Altirra runs 6
+  wide (`altirra_slots` and `slots` 6): in an ssh session (no desktop) at
+  most 8 GUI programs start at once (16 Altirras at once: 8 never start, and
+  their cases time out). A case itself runs in seconds at a tenth of a core.
+  From the morning of 2026-12-12 an Altirra there waited 65-70 s before its
+  debugger started (two ~30 s waits in its input and game controller
+  start-up, with no CPU), where a case had taken 11 s: the machine's, not
+  Altirra's own; with it the suite takes ~40 min at 6 wide.
 
 **The shared run log**, `~/.atari-bench/runs.log` on the notebook
 (`ATARI_BENCH_RUNLOG` gives another, for tests): this
@@ -477,9 +484,10 @@ the eta was from its start. Before its copy a run waits while any run is open,
 either repository's ("bench: waiting for diag suites (started 07:29, ETA
 07:35)", a line when that changes, checked every 30 s); then it logs its
 START, the eta from this suite's last END here that ran through (its rc a
-number; none yet: sim 10 min, altirra 5, all 10), and its END whatever way it
-ends (Ctrl-C: `interrupted`; an error, or no host to run on: `failed`). Two
-runs of this bench wait for each other the same way.
+number; none yet: sim 6 min, altirra and all 40), and its END whatever way it
+ends (Ctrl-C: `interrupted`; an error, no host to run on, or a job left
+without its result: `failed`). Two runs of this bench wait for each other the
+same way.
 
 **A run:**
 1. the wait and the START above; each host is asked to take its old copy

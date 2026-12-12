@@ -81,6 +81,7 @@ def main():
 
     # the shared run log: wait while a run is open (a START without its END, not stale: stale once now is past
     # eta + (eta - start)), checking every 30 s; then START, with the eta of this suite's last run here that ran through
+    # (none: as measured, the sim 6 min, Altirra 6 wide ~40 min with its start-up stall)
     now, iso, shown = datetime.datetime.now, datetime.datetime.fromisoformat, None
     while True:
         ev = [l.split() for l in open(LOG)] if LOG.exists() else []
@@ -103,7 +104,7 @@ def main():
         with open(LOG, 'a') as f:
             f.write('%s %s\n' % (now().isoformat(timespec='seconds'), s))
     event('START %s cart %s eta %s' % (rid, a.suite, (now() + datetime.timedelta(
-        seconds=last[-1] if last else dict(sim=600, altirra=300, all=600)[a.suite])).isoformat(timespec='seconds')))
+        seconds=last[-1] if last else dict(sim=360, altirra=2400, all=2400)[a.suite])).isoformat(timespec='seconds')))
     rc, procs = 'failed', []
     def take(h):	# an answer, and the host's old copy taken away
         rc, out, err = node(h, 'for (const d of ["source", "tests", "build", "fw"]) require("fs").rmSync(%s + "/" + d, {recursive: true, force: true})'
@@ -212,8 +213,9 @@ def main():
             print('altirra: %d failure(s) in %d parts' % (bad['altirra'], parts))
         el = time.time() - t0
         print('%dm%02ds; jobs: %s' % (el // 60, el % 60, ', '.join('%s %d' % (h['name'], sum(r[0] == h['name'] for r in res.values())) for h in hosts)))
-        rc = sum(bad.values())
-        return rc
+        if all(r[1] is not None for r in res.values()):	# (ran through: every job has its result; else END says failed)
+            rc = sum(bad.values())
+        return sum(bad.values())
     except KeyboardInterrupt:
         rc = 'interrupted'
         raise
