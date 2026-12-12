@@ -45,8 +45,12 @@ import { readFileSync, writeFileSync } from 'fs';
 import { Simulator, ConsoleLogger, LogLevel } from './vendor/rp2040js/dist/esm/index.js';
 
 const [, , uf2Path, mode = 'ras', expectation = 'expect-pass', mapPath, ...opts] = process.argv;
-const REALC1 = opts.includes('realc1');	// (spike: PR #112's core 1 in place of the hand-played one)
-const PPBSYST = opts.includes('ppbsystick');	// (spike, with realc1: core 1's SysTick is rp2040js's PPB one, not this file's per-core model)
+const WALL0 = performance.now();	// (the report's last line: the Pico's time simulated, and how long that took here)
+// bigcart=: core 1 is rp2040js's own (vendor/rp2040js), from the boot ROM on. echoc1, to compare: the hand-played
+// core 1 of before (the boot ROM's side of the launch echoed here, a core of this file's). (realc1, the spike's
+// name for the default, is taken and changes nothing)
+const ECHOC1 = opts.includes('echoc1');
+const PPBSYST = opts.includes('ppbsystick');	// (to compare: core 1's SysTick is rp2040js's one PPB SysTick, shared, counting with core 0's time, not this file's per-core model)
 const optNum = (name, def) => {
 	const o = opts.find((x) => x.startsWith(name + '='));
 	return o ? Number(o.split('=')[1]) : def;
@@ -609,7 +613,7 @@ if (bannerOpt && !engine) {
  image as D1:) and ACTIVATE_CART ($FF): ATR mode, where the firmware
  patches the trap's operands in atr_win before core 1 serves it
  (atr400_run). pdrv must be 1, and pprn $40 with the printer on, $FF with
- it off. rp2040js has no core 1, so this reads atr_win in the Pico's RAM
+ it off. No core 1 runs here (only bigcart= runs one), so this reads atr_win in the Pico's RAM
  (the offsets from the boot ROM's routines' table, as the firmware takes
  them), and nothing serves the bus after ACTIVATE.
 */
@@ -729,9 +733,9 @@ if (opts.includes('drivetest') && !engine) {
 	if (actOpt) {
 		if (actOpt !== 'on' && actOpt !== 'off') throw new Error('activate=on|off');
 		// after ACTIVATE core 0 waits in multicore_launch_core1 for a core 1
-		// that rp2040js doesn't have, reading the SIO FIFO registers it
-		// doesn't model: rp2040js warns at each read (millions), so those
-		// warnings are counted, not printed
+		// that doesn't run here (WFE). (rp2040js without a core 1 had no FIFO
+		// and warned at each read of it, millions: those warnings are
+		// counted, not printed)
 		const warn = console.warn;
 		console.warn = (...a) => {
 			if (typeof a[0] === 'string' && a[0].startsWith('Read from invalid SIO address')) sioFifoReads++;
@@ -764,7 +768,7 @@ if (opts.includes('drivetest') && !engine) {
  menu's ROM ($B400: boot_rom + $1400), with the answer 7 in the window:
  the file read through FatFs and the flash layer and wrapped by the ARM
  build. The answer itself comes from core 1 (emulate_reader), which
- rp2040js doesn't have: nothing serves the bus after the command, as after
+ doesn't run here (only bigcart= runs a core 1): nothing serves the bus after the command, as after
  ACTIVATE above, and the page and the window are read from the Pico's RAM.
  The directory list must still be in cart_ram (the reader keeps its state
  above it). And with the file open nothing may reboot the Pico: the
@@ -1280,10 +1284,13 @@ if (rOpt && !engine) {
              slot): 4 with BIGCART_MSG_SLOT, the SSI untouched.
    On a 400/800 bus (ras) the same run, on the 400/800 engines (bc800.S):
    the read loop on core 0 (bc_read8, bc_read16) and the bank side on core
-   1 (bc8_bank), which the simulation runs on a second core of its own
-   from the boot ROM's start sequence on (rp2040js has one core: the two
-   share its memory and pins, each has its time, and the earlier one
-   steps). delay=N: the sample point a real machine's bus timing scan
+   1 (bc8_bank). Core 1 is real: rp2040js's own second core
+   (vendor/rp2040js), in the boot ROM from power-on, started by the
+   firmware's own launch (the inter-core FIFO, SEV and WFE) and reset by
+   the PSM (multicore_reset_core1); each core has its time here, and the
+   earlier one steps. c1delay=us holds it that much longer at its entry.
+   echoc1 (to compare): the start sequence played here instead, the core
+   a second one of this file's. delay=N: the sample point a real machine's bus timing scan
    chose, set before ACTIVATE (the user's 800: td=148 delay=53). What
    differs there: nothing of the image is kept in RAM (every byte is a
    flash read: the preflight reads the whole image), the check and the run
@@ -1766,7 +1773,7 @@ if (bigOpt && !engine) {
 		: a === 0xd0000004 || (a >>> 24) === 0x13 || isRam(a));
 	const okWrite = (a) => (c1.cur ? a === 0x20041000 || a === 0xd0000024 || a === 0xd0000028 || (a >= 0xe000e010 && a <= 0xe000e018) || (a >= c1.lo && a < c1.hi) || a === 0x400140d4 || a === 0x400140dc || (buf16 && a >= cartRam && a < cartRam + 16384 + 256)
 		: a === 0xd0000010);
-	// core 1's own SysTick (rp2040js has core 0's): its value written: it counts down from 0 at the core's clock
+	// core 1's own SysTick (rp2040js has one, shared, counting with core 0's time): its value written: it counts down from 0 at the core's clock
 	const syst1 = (a, v) => {
 		if (v === undefined) return a === 0xe000e018 ? (0x1000000 - Math.round((c1.t - c1.sbase) * mcu.clkSys / 1e9)) & 0xffffff : a === 0xe000e014 ? c1.rvr : 5;
 		if (a === 0xe000e018) {
@@ -1806,22 +1813,24 @@ if (bigOpt && !engine) {
 		if (!m || !b) throw new Error(`${BT.fn}'s or the bank side's section not in ${mapPath}`);
 		guard.lo = parseInt(m[1], 16); guard.hi = guard.lo + parseInt(m[2], 16);
 		c1.hi = c1.lo + parseInt(b[2], 16);
-		// core 1: rp2040js has only core 0. The boot ROM's side of the start sequence is played here (each word
-		// core 0 sends comes back; after 0, 0, 1, a vector table, a stack and an entry the core starts there),
-		// and the core is a second CortexM0Core on the same memory and pins, with its own time
-		// (spike, realc1: rp2040js with PR #112's core 1: the real core 1 runs the boot ROM from power-on and answers
-		// the start sequence itself through the inter-core FIFO, SEV and WFE; the PSM's FRCE_OFF resets it)
-		if (REALC1) {
-			if (!mcu.core1) throw new Error('realc1: this rp2040js has no core1 (needs the PR #112 build)');
-			c1.core = mcu.core1; c1.real = true; c1.t = 0; c1.started = 0; c1.resets = 0; c1.wakes = 0;
+		// core 1: rp2040js's own second core (vendor/rp2040js: 1.4.3 with PR #112). It runs the boot ROM from
+		// power-on and answers bigcart_park's start sequence itself (the inter-core FIFO, SEV and WFE); the PSM's
+		// FRCE_OFF resets it (multicore_reset_core1). Its time is its own (c1.t): held in reset or asleep in WFE it
+		// follows core 0's. c1delay=us: held at its entry that much longer, as a real core's reset and start may take.
+		// echoc1 (to compare, below): the boot ROM's side played here (each word core 0 sends comes back; after 0, 0,
+		// 1, a vector table, a stack and an entry the core starts there), the core a second CortexM0Core of this
+		// file's on the same memory and pins
+		if (!ECHOC1) {
+			if (!mcu.core1) throw new Error('this rp2040js has no core 1 (bigcart= needs vendor/rp2040js; echoc1 plays one)');
+			c1.core = mcu.core1; c1.real = true; c1.t = 0; c1.started = 0; c1.resets = 0; c1.wakes = 0; c1.delay = optNum('c1delay', 0) * 1000;
 			let held = false;
 			const fifo = { w: [0, 0], r: [0, 0] };
 			const srd = mcu.sio.readUint32.bind(mcu.sio), swr = mcu.sio.writeUint32.bind(mcu.sio);
 			mcu.sio.readUint32 = (off, core) => { if (off === 0x58) fifo.r[mcu.isCore0Running ? 0 : 1]++; return srd(off, core); };
-			mcu.sio.writeUint32 = (off, v, core) => { if (off === 0x54) { fifo.w[mcu.isCore0Running ? 0 : 1]++; if (!mcu.isCore0Running && c1.trace) console.log(`  [realc1] core 1 FIFO_WR 0x${(v >>> 0).toString(16)} at ${(c1.t / 1e6).toFixed(4)} ms`); } return swr(off, v, core); };
+			mcu.sio.writeUint32 = (off, v, core) => { if (off === 0x54) { fifo.w[mcu.isCore0Running ? 0 : 1]++; if (!mcu.isCore0Running && c1.trace) console.log(`  [core 1] FIFO_WR 0x${(v >>> 0).toString(16)} at ${(c1.t / 1e6).toFixed(4)} ms`); } return swr(off, v, core); };
 			c1.fifo = fifo;
 			c1.trace = opts.includes('c1trace');
-			c1.held = () => { const h = mcu.core1InReset; if (h && !held) { c1.resets++; if (c1.on) console.log(`  [realc1] core 1 reset (PSM) at ${(sim.clock.nanos / 1e6).toFixed(4)} ms, out of its code`); c1.on = false; } held = h; return h; };
+			c1.held = () => { const h = mcu.core1InReset; if (h && !held) { c1.resets++; if (c1.on) console.log(`  [core 1] reset (PSM) at ${(sim.clock.nanos / 1e6).toFixed(4)} ms, out of its code`); c1.on = false; } held = h; return h; };
 		} else {
 		const sio = mcu.sio, srd = sio.readUint32.bind(sio), swr = sio.writeUint32.bind(sio), echo = [], seq = [];
 		sio.readUint32 = (off) => (off === 0x50 ? (echo.length ? 1 : 0) | 2 : off === 0x58 ? (echo.length ? echo.shift() : 0) : srd(off));
@@ -1832,7 +1841,7 @@ if (bigOpt && !engine) {
 				if ((seq[5] & ~1) !== c1.lo) fail(`core 1 started at 0x${seq[5].toString(16)}, want 0x${c1.lo.toString(16)}`);
 				c1.core = new mcu.core.constructor(mcu);
 				c1.core.VTOR = seq[3]; c1.core.SP = seq[4]; c1.core.PC = seq[5] & ~1;
-				c1.t = sim.clock.nanos + 2000 + optNum('c1delay', 0) * 1000;	// (the boot ROM's own way to the entry: microseconds; c1delay=us: more, as a real core's reset and start may take)
+				c1.t = sim.clock.nanos + 2000 + optNum('c1delay', 0) * 1000;	// (the boot ROM's own way to the entry: microseconds; c1delay=us: more)
 				c1.on = true;
 			}
 		};
@@ -1840,7 +1849,7 @@ if (bigOpt && !engine) {
 	}
 	// one instruction of core 1, at its own time, with the bus as it is then
 	big.step1 = () => {
-		// (realc1: held in reset, or asleep in WFE: its time follows core 0's)
+		// (the real core: held in reset, or asleep in WFE: its time follows core 0's)
 		if (c1.real) {
 			if (c1.held() || c1.core.waiting) { c1.wasWaiting = true; c1.t = Math.max(c1.t, sim.clock.nanos); return; }
 			if (c1.wasWaiting) { c1.wasWaiting = false; c1.wakes++; }
@@ -1850,8 +1859,9 @@ if (bigOpt && !engine) {
 		if (c1.real && !c1.on) {
 			if (pc >= c1.lo && pc < c1.hi) {
 				c1.on = true; c1.started++;
-				console.log(`  [realc1] core 1 reached its entry 0x${pc.toString(16)} at ${(c1.t / 1e6).toFixed(4)} ms (VTOR 0x${c1.core.VTOR.toString(16)}, SP 0x${c1.core.SP.toString(16)}; FIFO words: core 0 wrote ${c1.fifo.w[0]}, read ${c1.fifo.r[0]}; core 1 wrote ${c1.fifo.w[1]}, read ${c1.fifo.r[1]}; core 1 reset ${c1.resets}x, resumed from WFE or reset ${c1.wakes}x)`);
+				console.log(`  [core 1] reached its entry 0x${pc.toString(16)} at ${(c1.t / 1e6).toFixed(4)} ms (VTOR 0x${c1.core.VTOR.toString(16)}, SP 0x${c1.core.SP.toString(16)}; FIFO words: core 0 wrote ${c1.fifo.w[0]}, read ${c1.fifo.r[0]}; core 1 wrote ${c1.fifo.w[1]}, read ${c1.fifo.r[1]}; core 1 reset ${c1.resets}x, resumed from WFE or reset ${c1.wakes}x)${c1.delay ? `; held there ${c1.delay / 1000} us more (c1delay)` : ''}`);
 				if (pc !== c1.lo) fail(`core 1 started at 0x${pc.toString(16)}, want 0x${c1.lo.toString(16)}`);
+				if (c1.delay) { c1.t += c1.delay; return; }	// (its first instruction once core 0's time is there)
 			} else if (pc >= 0x4000 && !c1.bad++) fail(`core 1 left the boot ROM for 0x${pc.toString(16)}, not its entry 0x${c1.lo.toString(16)}`);
 		}
 		if (c1.on && !(pc >= c1.lo && pc < c1.hi) && !c1.bad++) fail(`core 1 left its code: PC 0x${pc.toString(16)}`);
@@ -2193,7 +2203,7 @@ if (probeOptEarly && fsOpt && mapPath) flashHooks = { erase: symbolAt('flash_ran
  the tape; a tape with an 'fsk ' chunk is refused at the mount with its
  message; RETURN on TAPE.CAS mounts it with no drive, and after
  ACTIVATE_CART the firmware's copy of the window (atr_win, in the Pico's
- RAM: rp2040js has no core 1 to serve it) has the boot ROM's CasPatch
+ RAM: no core 1 runs here to serve it) has the boot ROM's CasPatch
  pieces laid over it and the rest as the ROM's window, and AW_SHOW ($D5FA)
  reads bit 3, "a tape". Then the ATX alone mounts as D1:.
 */
@@ -2252,8 +2262,8 @@ if (opts.includes('tapetest') && !engine) {
 		if (typeof a[0] === 'string' && a[0].startsWith('Read from invalid SIO address')) sioFifoReads++;
 		else warn(...a);
 	};
-	// core 0 goes on past multicore_launch_core1 here (rp2040js has no core
-	// 1: the inter-core FIFO echoes what core 0 sends, which is the launch
+	// core 0 goes on past multicore_launch_core1 here (no core 1 runs
+	// here: the inter-core FIFO echoes what core 0 sends, which is the launch
 	// handshake's answer), so that atr400_run's own loop runs and the test
 	// can play the bus side of a tape command further down
 	add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
@@ -2342,7 +2352,7 @@ if (opts.includes('disktest') && !engine) {
 	add({ addr: 0x0600, region: 'ram', rw: 1, action: () => (readRam32(symbolAt('num_drives')) === 10 ? null : `num_drives ${readRam32(symbolAt('num_drives'))}, want 10`) });
 	const warn = console.warn;
 	console.warn = (...a) => { if (!(typeof a[0] === 'string' && a[0].startsWith('Read from invalid SIO address'))) warn(...a); };
-	// (core 0 past multicore_launch_core1: no core 1 in rp2040js, as tapetest)
+	// (core 0 past multicore_launch_core1: no core 1 runs here, as tapetest)
 	add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
 		const sio = mcu.sio, r = sio.readUint32.bind(sio), w = sio.writeUint32.bind(sio);
 		const echo = [];
@@ -3184,7 +3194,7 @@ if (!readyOnly) {
 console.log(`  cart/CCTL reads correct: ${results.readsOk / 2}/${reads}  (wrong ${results.readsBad})`);
 console.log(`  bus driven during other cycles: ${results.contention}`);
 if (actions) console.log(`  firmware state checks: ${actionsRun - results.actionsBad}/${actions} passed`);
-if (sioFifoReads) console.log(`  after ACTIVATE: ${sioFifoReads} reads of the SIO FIFO (multicore_launch_core1; no core 1 in rp2040js)`);
+if (sioFifoReads) console.log(`  after ACTIVATE: ${sioFifoReads} reads of the SIO FIFO (multicore_launch_core1; no core 1 runs here)`);
 if (big) console.log(`  big cart (CAR ${big.type}, ${big.want}): ${big.fast} flash reads at divider ${BIG_DIV}, ${big.slowDuring} at another divider after ACTIVATE; SSI now divider ${big.ssi.baudr}, RX delay ${big.ssi.dly}`);
 for (const l of timingLines) console.log(`  /TIMING.TXT: "${l}"`);
 if (big && big.b3) console.log(`  bank 3's RAM in the views: ${big.b3writes} writes and ${big.b3reads} reads of it`);
@@ -3239,6 +3249,7 @@ if (LEAD) {
 	}
 	for (const [k, [lead, n]] of Object.entries(m).sort((a, b) => a[1][0] - b[1][0])) console.log(`  lead ${lead.toFixed(0).padStart(4)}ns  n=${String(n).padStart(4)}  ${k}`);
 }
+console.log(`  ${(sim.clock.nanos / 1e6).toFixed(1)} ms of the Pico's time simulated in ${((performance.now() - WALL0) / 1000).toFixed(1)} s`);
 console.log(`  => ${ok ? 'PASS' : 'FAIL'}`);
 const wantPass = expectation !== 'expect-fail';
 process.exit(ok === wantPass ? 0 : 1);

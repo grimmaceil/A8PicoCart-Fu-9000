@@ -23,7 +23,8 @@ the build. What changed in the tests:
   copies this machine's one to core 1's RAM bank); the engines' control is
   `bc_leave` (the XL/XE engine it used is gone).
 - `sim/bus_sim.mjs`: `bigcart=` on an **`xl` bus** runs the same two-core
-  script against `cartModel` as on a 400/800 bus (the launch line, the
+  script against `cartModel` as on a 400/800 bus (core 1 rp2040js's own on
+  both: see the 400/800 bus under "carts over 128K" below; the launch line, the
   power-on view from the buffer, the type's switches, off and on, Bounty
   Bob's bank reads; the image's own 0 at $9FFC: no patch there; no `b3on`
   and no `delay=`: the sample point is the firmware's fixed one). The old
@@ -68,7 +69,8 @@ there. What checks it:
   test of $BFFC, the RAM sizing at its real time, $9FFC, the init
   vector, a copy loop run from the cartridge), `c1delay=<us>` makes the
   second core take that long to start (a real one's reset and start are
-  not instant), `launchprobe launchby=<cycles>` reports when $BFFC is
+  not instant; since core 1 is rp2040js's own, it is held that long at
+  its entry), `launchprobe launchby=<cycles>` reports when $BFFC is
   first answered right after ACTIVATE. On a 400/800 bus without
   `bigcart=` the second core's start sequence is answered, and no core
   runs.
@@ -617,8 +619,9 @@ writes, and answers the menu's `$D5DF` command handshake.
   RAM cycles as the 6502 makes them or by a cart cycle at once, and at
   the end a command as the menu's wait code writes it: `rd_cmd`,
   `rd_closed`, the window as written, and from then on the bus left alone
-  (the loop returns to a parking loop here: rp2040js has no second core,
-  so `reader_run`, the two cores' hand-over, isn't run). Checked by
+  (the loop returns to a parking loop here: the simulation runs a second
+  core only for `bigcart=`, so `reader_run`, the two cores' hand-over,
+  isn't run). Checked by
   breaking the loop three ways (the frame's count one byte early, the end
   at `$D5DE`, moves unsigned): each fails
 - (branch `printer-reader`) the text reader opening a file (`fs=sim/flashfs-t.img readertest
@@ -629,8 +632,9 @@ writes, and answers the menu's `$D5DF` command handshake.
   the firmware's copy of the menu's ROM, the ROM around it and the menu's
   directory list as they were: the file read through FatFs and the flash
   layer, and wrapped by the ARM build. With another page it fails (a
-  control). The answer and the moves need core 1, which rp2040js doesn't
-  have: the page and the window are read from the Pico's RAM
+  control). The answer and the moves need core 1, which the simulation
+  runs only for `bigcart=`: the page and the window are read from the
+  Pico's RAM
 - (branch `printer-reader`) no reboot while the reader serves (the 6502 runs from the cart's ROM
   then): `readertest` also wants the watchdog off and `diag_in_menu`
   clear with the file open, and `engine=emulate_reader fn=reader_core1
@@ -638,7 +642,7 @@ writes, and answers the menu's `$D5DF` command handshake.
   every check while it serves, armed with "a command stalled" after the
   `$D5DF` write. The loop alone arms nothing: that run is the control.
   (The moves' own code is core 0's, past `multicore_launch_core1`, which
-  rp2040js can't run)
+  needs a core 1: not run here)
 - controls that must fail: upstream firmware, and the XL/XE loops, on a
   400/800 bus (the reader's too, branch `printer-reader`)
 
@@ -668,8 +672,8 @@ writes, and answers the menu's `$D5DF` command handshake.
   again on both once the printer is back on. With `activate=on|off` the
   run then sets the printer so, mounts `SHORT.ATR` as D1: and sends
   ACTIVATE_CART: in ATR mode the firmware's own patch of the trap
-  (`atr400_run`) must be in `atr_win`, read from the Pico's RAM (rp2040js
-  has no core 1 to serve it): `pprn`'s operand $FF with the printer off,
+  (`atr400_run`) must be in `atr_win`, read from the Pico's RAM (no core
+  1 runs here to serve it): `pprn`'s operand $FF with the printer off,
   $40 with it on, `pdrv`'s 1 (the offsets from the boot ROM's routines'
   table, checked against the two `CMP #` there). With the two values
   swapped both runs fail
@@ -786,8 +790,18 @@ writes, and answers the menu's `$D5DF` command handshake.
     menu answers again at its own divider; the control, the same flash
     with the cart expected to start (`bcwant=run`), must fail;
   - a 400/800 bus (branch `bigcart-800c`: `bc800.S`, the read loop
-    `bc_read8` / `bc_read16` on core 0 and the bank side `bc8_bank` on a
-    second simulated core): the same run at the user's 800's timing
+    `bc_read8` / `bc_read16` on core 0 and the bank side `bc8_bank` on
+    core 1, **a real one** since `sim-core1-spike`: rp2040js's own second
+    core (`sim/vendor/rp2040js`), in the boot ROM from power-on, started by
+    the firmware's own launch (`bigcart.c`'s `bc8_word`: the inter-core
+    FIFO, SEV and WFE) and reset by the PSM (`multicore_reset_core1`); each
+    core has its own time in the simulation, the earlier one steps; the
+    report says when core 1 reached its entry. `echoc1`, to compare only:
+    the hand-played core 1 of before (the boot ROM's side of the start
+    echoed by the script, a core of the script's own); `ppbsystick`: core
+    1 on rp2040js's one SysTick (shared, counting with core 0's time)
+    instead of the script's per-core one; `c1trace`: core 1's FIFO
+    writes): the same run at the user's 800's timing
     (`td=148 delay=53` at the cart's 250 MHz, `s5clean settle=20`): types 42, 30, 61 at 100 and
     140 ns, 30, 31, 32, 64 and 75 at 140 and 180 ns, the control at 260 ns;
     with `rightslot` 4 with `Big carts: right slot empty` and no SSI
@@ -909,7 +923,9 @@ machine's scan chose it), `lead` (an engine run: per kind of read, and the
 cycle before it, how early its byte was on the bus; relative, as
 rp2040js isn't cycle-exact) and `nobasic`; `fs=`, `dirtest=`, `engine=NAME[:arg]` and `fn=`; and for
 big carts (branch `bigcart1`) `bigcart=`, `bcbad`, `bcwant=`, `bcreuse`, `s5clean` and
-`settle=` (and for the engine `xip=`, `bcrun=`, `bcimg=`, `bcmax=`, `nodma`, `famfs`, `b3on`, `oscold`, `c1delay=`, `launchprobe`), to probe margins and reproduce problems.
+`settle=` (and for the engine `xip=`, `bcrun=`, `bcimg=`, `bcmax=`, `nodma`, `famfs`, `b3on`, `oscold`, `c1delay=`, `launchprobe`,
+and to compare with the hand-played core 1 of before, `echoc1`, `ppbsystick`, `c1trace`), to probe margins and reproduce problems.
+Each run's report ends with the Pico's time simulated and how long that took.
 (`bchot`, `bcacct`, `bigstats`, `b3rows` and `buf16`, described above as they were, went with the XL/XE's own engines in v0.2.19.)
 
 What the simulation can't do: rp2040js isn't cycle-exact and models no
@@ -1503,8 +1519,8 @@ Altirra's model only imitates: the drive list takes the ATX and not the
 tape, the ATX mounts as D1:, the `fsk ` tape is refused with "Tape needs a
 turbo loader", the tape mounts with no drives, and after ACTIVATE the
 firmware's copy of the window is the ROM's with the `CasPatch` pieces over
-it, and `$D5FA` reads bit 3. Then core 0's own command loop runs (rp2040js
-has no core 1, so the test echoes the inter-core FIFO, which is what
+it, and `$D5FA` reads bit 3. Then core 0's own command loop runs (no core
+1 runs there, so the test echoes the inter-core FIFO, which is what
 `multicore_launch_core1` waits for, and plays core 1's part of a write to
 AW_GO in the Pico's RAM): two cassette reads as the trap hands them over
 must be answered with status 1, the records in `atr_buf` and TplRead in
