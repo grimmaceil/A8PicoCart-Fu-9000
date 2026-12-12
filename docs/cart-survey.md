@@ -328,7 +328,13 @@ after a bank switch by a written byte (XEGS, MegaCart, Atrax, SIC!) made
 from a program in RAM, core 1's work ran to the cycle's end and it then
 sat out the next cycle: one read not driven, BIGRAND crashed at once
 (types 12, 17, 30). The wait now ends by the time as well.
-## v0.2.21 and v0.2.22 (2026-12-07): more types. To test.
+## v0.2.21 and v0.2.22 (2026-12-07): more types
+
+### v0.2.22 on the 800 (the user, 2026-12-12): everything on the cart works
+
+Flashed 2026-12-08. On the cart then: Flicky (110), sf2 (63), TheCart's Right slot 8 KB (21), BIGRAND 104-110 and 67, with the earlier carts and BIGRANDs 8, 9, 12, 22, 27, 30, 33. "Everything worked except the 104 cart"; then, looked at closer: "it is moving but the mash of test is still. 7 passes", and its counts: "yessssss all zero". BIGRAND104 has one bank, so the pattern in its screen's lower part never changes: it only looked frozen. Not tried yet: TheCart's Flash MegaCart 4 MB (63) test, BIGRAND63 and BIGRAND111 (not on the drive yet: 4 MB each, one at a time), the K-on cases (the third RAM card was in), BIGRAND 64, and the 800XL.
+
+### What was built
 
 **Built as `a8_pico_cart-v0.2.22-types-13f2f8e0.uf2` (md5 `13f2f8e091b8039d340224935aedf726`), on v0.2.20 (branch `bigcart-all`). Not flashed yet.** v0.2.21 (`a8_pico_cart-v0.2.21-types-aae417c8.uf2`) had the same types and was superseded before flashing: its review found that 21, 53 and 59 with bank 3 on crash the 800 (below). The engine (`bc800.S`) is v0.2.20's, not one instruction changed; the new types are rows of `bigcart.h`'s table ([400-800-PORT.md](400-800-PORT.md), "More types, and 4 MB").
 
