@@ -11,7 +11,11 @@ OLD="${2:-../../build/baseline/a8_pico_cart.uf2}"
 [ -f bootrom.ts ] || curl -fsSL -o bootrom.ts https://raw.githubusercontent.com/wokwi/rp2040js/main/demo/bootrom.ts
 PAL=$(node -e 'console.log(1e9/1773447)')
 fails=0
-run() { node --max-old-space-size=4096 bus_sim.mjs "$@" || { echo "  ^^^ UNEXPECTED RESULT"; fails=$((fails+1)); }; echo; }
+# job SCRIPT ARGS: one run. BENCH_LIST=1 (tests/bench.py): instead its line, the script and its
+# arguments with \x1f between, and nothing else printed or run
+job() { node --max-old-space-size=4096 "$@" || { echo "  ^^^ UNEXPECTED RESULT"; fails=$((fails+1)); }; echo; }
+[ -z "${BENCH_LIST:-}" ] || { exec 3>&1 >/dev/null; job() { (IFS=$'\x1f'; echo "$*") >&3; }; }
+run() { job bus_sim.mjs "$@"; }
 
 echo "### this firmware"
 # RD5 high first thing in main(), and kept high until the menu is served;
@@ -237,7 +241,7 @@ if [ -f flashfs.img ]; then
 	# pins back afterwards, the main loop going on, no bus pin driven. The
 	# flash is this script's model. (The flash read measurement, USB M, and
 	# its runs here were removed at the merge of bank3 and bigcart1, for RAM)
-	runu() { node --max-old-space-size=4096 usb_sim.mjs "$NEW" "$NEWMAP" "$@" || { echo "  ^^^ UNEXPECTED RESULT"; fails=$((fails+1)); }; echo; }
+	runu() { job usb_sim.mjs "$NEW" "$NEWMAP" "$@"; }
 	# F, the flash read test, with its reference in cart_ram
 	runu cmd=F 'want=second pass differs in 0 of 1024 blocks' 'want=delay 3: no bad blocks in 3 passes'
 fi
@@ -487,7 +491,7 @@ if [ -f flashfs-t.img ] && [ -f reader-page.bin ]; then
 	# control: another page (the same one, a row down) must fail
 	node -e 'const fs=require("fs");const p=fs.readFileSync("reader-page.bin");fs.writeFileSync("reader-page-bad.bin",Buffer.concat([p.subarray(40),p.subarray(0,40)]))'
 	run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-t.img readertest page=reader-page-bad.bin maxms=900
-	rm -f reader-page-bad.bin
+	[ -n "${BENCH_LIST:-}" ] || rm -f reader-page-bad.bin	# (listed: tests/bench.py takes it to the bench)
 fi
 echo "### the text reader's bus loop (emulate_reader, core 1's while a text file is open), also at the timing margins"
 run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_reader

@@ -136,7 +136,7 @@ ATX_CASES = [
 ]
 
 
-def run_cases(mads, rom, oses, out, only=None):
+def run_cases(mads, rom, oses, out, pick):
     """Runs the made-up image cases whose OS is there (oses:
     run_all.find_os); prints a line each; returns the number of unexpected
     results."""
@@ -144,7 +144,7 @@ def run_cases(mads, rom, oses, out, only=None):
     atx, atr, finished = build_atxtest(mads, out)
     for n, (what, osname, image, timed, must_pass) in enumerate(ATX_CASES):
         name = 'ATX made-up disk, %s' % what
-        if osname not in oses or (only and only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         xl = ostype == 'xl'
@@ -166,7 +166,7 @@ def run_cases(mads, rom, oses, out, only=None):
         if r.get('dialogs'):
             print('    Altirra windows: ' + r['dialogs'].strip().replace('\n', ' | '))
         fails += not ok
-    return fails + run_cas_cases(mads, rom, oses, out, only)
+    return fails + run_cas_cases(mads, rom, oses, out, pick)
 
 
 # ---- tapes ----
@@ -240,12 +240,12 @@ CAS_CASES = [
 ]
 
 
-def run_cas_cases(mads, rom, oses, out, only=None):
+def run_cas_cases(mads, rom, oses, out, pick):
     fails = 0
     cas, finished, nboot = build_castest(mads, out)
     for n, (what, osname, trap, must_pass) in enumerate(CAS_CASES):
         name = 'CAS made-up tape, %s' % what
-        if osname not in oses or (only and only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         xl = ostype == 'xl'
@@ -267,7 +267,7 @@ def run_cas_cases(mads, rom, oses, out, only=None):
         fails += not ok
     # the BASIC switch on: the tape isn't booted (BASIC's CLOAD reads it)
     name = 'CAS made-up tape, 800XL, BASIC on: no boot'
-    if 'XL OS' in oses and not (only and only not in name):
+    if 'XL OS' in oses and pick(name):
         path, ostype = oses['XL OS']
         r = run_altirra.run(rom, path, ostype, None, mem='64K', frames=900, timeout=120, keep=os.path.join(out, 'cas_basic'),
                             hardware='800xl', basic=True, basic_want=True, cas=cas, extra_cmds=key_cmds(path, True))
@@ -315,12 +315,12 @@ def tape_secs(cas):
     return t
 
 
-def real_tapes(rom, oses, images, out, secs, tapesecs, only=None):
+def real_tapes(rom, oses, images, out, secs, tapesecs, pick):
     fails = 0
     for image in sorted(glob.glob(os.path.join(images, '*.cas'))):
         for osname, hardware in (('OS-B NTSC', '800'), ('XL OS', '800xl')):
             name = '%s, %s' % (os.path.basename(image), '800XL' if osname == 'XL OS' else '800 OS-B')
-            if osname not in oses or (only and only not in name):
+            if osname not in oses or not pick(name):
                 continue
             path, ostype = oses[osname]
             xl = ostype == 'xl'
@@ -462,13 +462,13 @@ def compare_disk(trap, ref):
     return p
 
 
-def real_images(rom, oses, images, out, secs, only=None):
+def real_images(rom, oses, images, out, secs, pick):
     fails = 0
     frames = secs * 60
     for image in sorted(glob.glob(os.path.join(images, '*.atx'))):
         for osname, hardware in (('OS-B NTSC', '800'), ('XL OS', '800xl')):
             name = '%s, %s' % (os.path.basename(image), '800XL' if osname == 'XL OS' else '800 OS-B')
-            if osname not in oses or (only and only not in name):
+            if osname not in oses or not pick(name):
                 continue
             path, ostype = oses[osname]
             xl = ostype == 'xl'
@@ -510,12 +510,13 @@ def main():
     out = a.out or tempfile.mkdtemp(prefix='a8pc-formats-')
     os.makedirs(out, exist_ok=True)
     oses = find_os(a.osdir)
+    pick = lambda name: not a.only or a.only in name	# (run_all.py's also splits its cases)
     fails = 0
     if a.images:
-        fails += real_images(a.rom, oses, a.images, out, a.secs, a.only)
-        fails += real_tapes(a.rom, oses, a.images, out, a.secs, a.tapesecs, a.only)
+        fails += real_images(a.rom, oses, a.images, out, a.secs, pick)
+        fails += real_tapes(a.rom, oses, a.images, out, a.secs, a.tapesecs, pick)
     else:
-        fails += run_cases(MADS, a.rom, oses, out, a.only)
+        fails += run_cases(MADS, a.rom, oses, out, pick)
     print('runs in', out)
     print('%d failure(s)' % fails)
     return 1 if fails else 0

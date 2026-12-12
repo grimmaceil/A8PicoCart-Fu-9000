@@ -14,6 +14,7 @@
 /tests/sim/flashfs-m.img
 /tests/sim/flashfs-t.img
 /tests/sim/reader-page.bin
+/tests/sim/reader-page-bad.bin
 /tests/sim/flashfs-f.img
 /tests/sim/biglog-30.bin
 

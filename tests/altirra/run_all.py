@@ -3,7 +3,7 @@
 the RESET hook) against the real 400/800 OS ROMs, with the cartridge modelled
 (a8pc400.atdevice.in). Not in the repository: the OS ROMs and Altirra.
 
-  python run_all.py --rom build/A8PicoCart.rom --osdir DIR [--only NAME] [--games DIR]
+  python run_all.py --rom build/A8PicoCart.rom --osdir DIR [--only NAME] [--games DIR] [--part K/N] [--list]
 
 --osdir holds the four 400/800 OS ROMs, found by CRC32 (any file names).
 Altirra comes from $ALTIRRA (default: see run_altirra.py), MADS from $MADS.
@@ -119,6 +119,7 @@ the real SIO bus, and a remembered X=Boot switch the cartridge off.
 """
 import argparse
 import glob
+import itertools
 import os
 import re
 import shutil
@@ -1244,8 +1245,21 @@ def main():
                     help='folder with your own OS ROMs, found by CRC (default: tests/altirra/roms, see its README)')
     ap.add_argument('--games')
     ap.add_argument('--only')
+    ap.add_argument('--part', default='0/1', help='K/N: of the cases, every N-th from the K-th (tests/bench.py)')
+    ap.add_argument('--list', action='store_true', help='print the cases\' names, run nothing')
     ap.add_argument('--out', default=None)
     a = ap.parse_args()
+    part = [int(x) for x in a.part.split('/')]	# K, N (main has an n of its own)
+    seq = itertools.count()
+    def pick(name):	# every case asks once, as it would run: --only (a part of its name), then --part (by its
+        # number among those), then --list (its name printed instead of the run)
+        if (a.only and a.only not in name) or next(seq) % part[1] != part[0]:
+            return False
+        if a.list:
+            print(name, file=sys.__stdout__)
+        return not a.list
+    if a.list:	# (the names alone)
+        sys.stdout = open(os.devnull, 'w')
     out = a.out or tempfile.mkdtemp(prefix='a8pc400-runs-')
     oses = find_os(a.osdir)
     missing = [n for _, n in OS_CRC.values() if n not in oses]
@@ -1271,7 +1285,7 @@ def main():
     # the menu: an 800 boots the test disk through the 400/800 path
     for osname in ('OS-B NTSC', 'OS-A NTSC'):
         name = 'menu %s sd 48K' % osname
-        if osname not in oses or (a.only and a.only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, name.replace(' ', '_'))
@@ -1291,7 +1305,7 @@ def main():
     # goes back to its short form; INSERT puts D1: next to it, CLEAR takes it
     # away, '>' puts it back; RETURN then boots the drive list
     name = 'menu names drives OS-B'
-    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+    if 'OS-B NTSC' in oses and pick(name):
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, name.replace(' ', '_'))
         with menu_names(SHORT_NAME, LONG_NAME):
@@ -1306,7 +1320,7 @@ def main():
     # the menu's timing and diagnostic lines: hidden until '?', and hidden
     # again at the next '?'
     name = 'menu diagnostics key OS-B'
-    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+    if 'OS-B NTSC' in oses and pick(name):
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, name.replace(' ', '_'))
         rom = banner_rom(a.rom, d)
@@ -1328,7 +1342,7 @@ def main():
     # highlighted row. The control: a ROM that reads the tags from where they
     # were ($D522) must fail
     for name, control in (('menu list 17 rows ten disks OS-B', False), ('menu list, control: tags from $D522', True)):
-        if 'OS-B NTSC' not in oses or (a.only and a.only not in name):
+        if 'OS-B NTSC' not in oses or not pick(name):
             continue
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9]+', '_', name))
@@ -1354,7 +1368,7 @@ def main():
     # B: in a folder up a folder (UP_DIR once, the model's directory a folder
     # until then), at the top level nothing (no UP_DIR); the right a page on
     for name, folder in (('menu stick left in a folder: a page back, then up OS-B', True), ('menu stick left at the top: a page back, then nothing OS-B', False)):
-        if 'OS-B NTSC' not in oses or (a.only and a.only not in name):
+        if 'OS-B NTSC' not in oses or not pick(name):
             continue
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9]+', '_', name))
@@ -1383,7 +1397,7 @@ def main():
                                         ('test disks, 5 in the list, 800XL', 'XL OS', 5, 5),
                                         ('test disks, 10 in the list, 800XL', 'XL OS', 10, 10),
                                         ('test disks, control: 9 of 10 listed', 'OS-B NTSC', 10, 9)):
-        if osname not in oses or (a.only and a.only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9]+', '_', name))
@@ -1409,7 +1423,7 @@ def main():
     # the second; '>' on it, then on the first (the data disk), and RETURN on
     # the data disk: the test disk must boot as D1: and find the data disk in D2:
     name = 'menu two drives OS-B'
-    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+    if 'OS-B NTSC' in oses and pick(name):
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, name.replace(' ', '_'))
         two = mkatrtest.variant(disks['sd'], os.path.join(out, 'atrtest-sd-menu-two.atr'), labels,
@@ -1425,7 +1439,7 @@ def main():
         fails += bool(p)
     # the menu on an XL/XE: the XL/XE path, unchanged
     name = 'menu 800XL XL OS'
-    if 'XL OS' in oses and not (a.only and a.only not in name):
+    if 'XL OS' in oses and pick(name):
         path, ostype = oses['XL OS']
         d = os.path.join(out, name.replace(' ', '_'))
         # BASIC on at power-on (OPTION not held): the ATR start-up stub must
@@ -1463,7 +1477,7 @@ def main():
             ('menu 800 OS-B BASIC-ROM BASIC on', 'OS-B NTSC', '800', '48K', True, True, True, True),
             ('800 OS-B BASIC-ROM BASIC off', 'OS-B NTSC', '800', '48K', False, False, True, False),
             ('800 OS-B no BASIC-ROM BASIC on', 'OS-B NTSC', '800', '48K', False, True, False, False)):
-        if osname not in oses or (a.only and a.only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
@@ -1509,8 +1523,7 @@ def main():
         for kind in ('cart', 'xex', 'two drives', 'one disk', 'X=Boot', 'missing file',
                      'one disk, printer off', 'X=Boot, printer off'):
             name = 'remember %s %s' % (kind, osname)
-            if osname not in oses or (a.only and a.only not in name) or (
-                    osname != 'OS-B NTSC' and kind not in ('cart', 'xex', 'two drives')):
+            if osname not in oses or (osname != 'OS-B NTSC' and kind not in ('cart', 'xex', 'two drives')) or not pick(name):
                 continue
             path, ostype = oses[osname]
             d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
@@ -1573,7 +1586,7 @@ def main():
     # The same with the printer switch off: the menu shows what Remember has
     for name, printer in (('remember on, nothing pending OS-B', True),
                           ('remember on, printer off, nothing pending OS-B', False)):
-        if 'OS-B NTSC' not in oses or (a.only and a.only not in name):
+        if 'OS-B NTSC' not in oses or not pick(name):
             continue
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
@@ -1607,7 +1620,7 @@ def main():
                               ('big cart, flash check failed XL OS', 'XL OS', 2),
                               ('big cart loads and runs OS-B', 'OS-B NTSC', 1),
                               ('big cart loads and runs OS-A', 'OS-A NTSC', 1)):
-        if osname not in oses or (a.only and a.only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
@@ -1673,7 +1686,7 @@ def main():
     # trigger isn't held in Altirra: the menu is sent to the prompt at its
     # test (check_trig), with R already in CH
     name = 'menu flash reset, remember on, printer off OS-B'
-    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+    if 'OS-B NTSC' in oses and pick(name):
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
         os.makedirs(d, exist_ok=True)
@@ -1701,7 +1714,7 @@ def main():
         fails += bool(p)
     # R in the menu: Remember on, then off; BASIC is on beside it
     name = 'remember R key OS-B'
-    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+    if 'OS-B NTSC' in oses and pick(name):
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
         os.makedirs(d, exist_ok=True)
@@ -1738,7 +1751,7 @@ def main():
     # each time), then RETURN on a disk that prints: with the switch off, to
     # the real SIO bus
     name = 'menu P key, printer off OS-B'
-    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+    if 'OS-B NTSC' in oses and pick(name):
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
         os.makedirs(d, exist_ok=True)
@@ -1793,7 +1806,7 @@ def main():
             ('menu X 800 OS-B printer off, BASIC-ROM BASIC on', 'OS-B NTSC', '800', '48K', True, True, False),
             ('menu X 800XL XL OS printer off, BASIC off', 'XL OS', '800xl', '64K', False, False, False),
             ('menu X 800XL XL OS printer off, BASIC on', 'XL OS', '800xl', '64K', True, False, False)):
-        if osname not in oses or (a.only and a.only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
@@ -1829,7 +1842,7 @@ def main():
             ('OS-B NTSC dd write corrupted always', 'OS-B NTSC', 'dd', True, True),
             ('800XL XL OS sd read corrupted once', 'XL OS', 'sd', False, False),
             ('800XL XL OS sd write corrupted once', 'XL OS', 'sd', True, False)):
-        if osname not in oses or (a.only and a.only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, name.replace(' ', '_'))
@@ -1943,7 +1956,7 @@ def main():
              dict(disk_id=1, flip_ids=[0, 0, 1, 0, 1])),
             ('OS-B NTSC two dd disks, empty sector auto-flip', 'OS-B NTSC', '48K', empty1dd, empty2dd, False,
              dict(fmt='dd', d2='dd', disk_id=1, flips=4, flip_ids=[0, 0, 0, 0, 0]))):
-        if osname not in oses or (a.only and a.only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
@@ -1973,7 +1986,7 @@ def main():
             ('OS-B NTSC sd write-protected', 'OS-B NTSC', wp_sd, None),
             ('OS-B NTSC sd two drives, D2: write-protected', 'OS-B NTSC', wp_two, wp_data),
             ('800XL XL OS sd write-protected', 'XL OS', wp_sd, None)):
-        if osname not in oses or (a.only and a.only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
@@ -1991,7 +2004,7 @@ def main():
         fails += bool(p)
 
     for name, osname, fmt, mem, pal in cases:
-        if a.only and a.only not in name:
+        if not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
@@ -2013,7 +2026,7 @@ def main():
             if osname not in oses:
                 continue
             name = '%s %s' % (osname, os.path.basename(g))
-            if a.only and a.only not in name:
+            if not pick(name):
                 continue
             path, ostype = oses[osname]
             d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name)[:60])
@@ -2025,14 +2038,14 @@ def main():
                 print('    ' + x)
             fails += bool(p)
     # the cart's reset button (resetbutton.py)
-    fails += resetbutton.run_cases(MADS, a.rom, rom_labels(a.rom), oses, out, a.only)
+    fails += resetbutton.run_cases(MADS, a.rom, rom_labels(a.rom), oses, out, pick)
     # bank 3 RAM: the menu's RAM probe on 16K to 48K machines, key K and the
     # launches with the cart as the RAM at $8000-$BFFF (bank3.py)
-    fails += bank3.run_cases(a.rom, rom_labels(a.rom), oses, out, disks['sd'], done, sys.modules[__name__], a.only)
+    fails += bank3.run_cases(a.rom, rom_labels(a.rom), oses, out, disks['sd'], done, sys.modules[__name__], pick)
     # the text reader (reader.py)
-    fails += reader.run_cases(a.rom, rom_labels(a.rom), oses, out, disks['sd'], menu_names, a.only)
+    fails += reader.run_cases(a.rom, rom_labels(a.rom), oses, out, disks['sd'], menu_names, pick)
     # the image formats beyond ATR and XFD: ATX (formats.py)
-    fails += formats.run_cases(MADS, a.rom, oses, out, a.only)
+    fails += formats.run_cases(MADS, a.rom, oses, out, pick)
     print('runs in', out)
     print('%d failure(s)' % fails)
     return 1 if fails else 0

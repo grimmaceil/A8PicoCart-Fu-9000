@@ -256,7 +256,7 @@ def check_launch(r, d, mem, mark, launch, served, checks):
     return p
 
 
-def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
+def run_cases(rom, labels, oses, out, disk, done, checks, pick):
     """Runs the cases whose OS is there; prints a line each; returns the
     number of unexpected results. disk, done: run_all.py's test disk and its
     end address; checks: its module (check_testdisk, check_xboot,
@@ -264,7 +264,7 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
     fails = 0
     for n, (what, osname, hardware, mem, passes, ramsiz, verdict, disk_mem, bad) in enumerate(CASES):
         name = 'RAM probe %s' % what
-        if osname not in oses or (only and only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, 'bank3_%02d' % n)
@@ -290,7 +290,7 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
         fails += bool(p)
     for n, (what, osname, mem, want, launch, must_pass) in enumerate(LAUNCHES):
         name = 'bank 3 %s' % what
-        if osname not in oses or (only and only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, 'bank3_launch_%02d' % n)
@@ -331,7 +331,7 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
     for n, (osname, mem, served, ramsiz) in enumerate((('OS-B NTSC', '32K', True, 0xA0), ('OS-A NTSC', '32K', True, 0xA0),
                                                        ('OS-B NTSC', '16K', False, 0x40))):
         name = 'bank 3 800 %s %s, Remember starts a cartridge: RAMSIZ $%02X' % (osname.split()[0], mem, ramsiz)
-        if not run_altirra.BANK3_CARTS or osname not in oses or (only and only not in name):
+        if not run_altirra.BANK3_CARTS or osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, 'bank3_cart_%02d' % n)
@@ -375,7 +375,7 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
             ('Remember, a RAM card: no step', 'OS-B NTSC', '48K', False, False, False, [0x0A, 0x0B, 0x24], None),
             ('Remember, the self-test fails: the disk starts with 32K', 'OS-B NTSC', '32K', False, True, False, [0x0A, 0x33, 0x33, 0x0B, 0x24], False))):
         name = 'bank 3 800 %s, %s' % (mem, what)
-        if osname not in oses or (only and only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, 'bank3_remember_%02d' % n)
@@ -408,7 +408,7 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
     # after the RESET, no second self-test). Then RETURN on the test disk
     for n, (what, koff, served) in enumerate((('on again', False, True), ('K\'s off lasts', True, False))):
         name = 'bank 3 800 32K, RESET in the menu: %s' % what
-        if 'OS-B NTSC' not in oses or (only and only not in name):
+        if 'OS-B NTSC' not in oses or not pick(name):
             continue
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, 'bank3_reset_%02d' % n)
@@ -450,7 +450,7 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
     # the record: the start-up's step runs after the prompt, with the
     # default back: the self-test, bank 3 on, the mark in inverse
     name = 'bank 3 800 32K, the flash reset brings bank 3 back on'
-    if 'OS-B NTSC' in oses and not (only and only not in name):
+    if 'OS-B NTSC' in oses and pick(name):
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, 'bank3_flashreset')
         os.makedirs(d, exist_ok=True)
