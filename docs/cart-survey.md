@@ -330,9 +330,9 @@ sat out the next cycle: one read not driven, BIGRAND crashed at once
 (types 12, 17, 30). The wait now ends by the time as well.
 ## v0.2.21 and v0.2.22 (2026-12-07): more types
 
-### v0.2.22 on the 800 (the user, 2026-12-12): everything on the cart works
+### v0.2.22 on the 800 and the 800XL (the user, 2026-12-12)
 
-Flashed 2026-12-08. On the cart then: Flicky (110), sf2 (63), TheCart's Right slot 8 KB (21), BIGRAND 104-110 and 67, with the earlier carts and BIGRANDs 8, 9, 12, 22, 27, 30, 33. "Everything worked except the 104 cart"; then, looked at closer: "it is moving but the mash of test is still. 7 passes", and its counts: "yessssss all zero". BIGRAND104 has one bank, so the pattern in its screen's lower part never changes: it only looked frozen. Not tried yet: TheCart's Flash MegaCart 4 MB (63) test, BIGRAND63 and BIGRAND111 (not on the drive yet: 4 MB each, one at a time), the K-on cases (the third RAM card was in), BIGRAND 64, and the 800XL.
+Flashed 2026-12-08. On the cart then: TheCart's Right slot 8 KB (21), BIGRAND 104-110 and 67, with the earlier carts and BIGRANDs 8, 9, 12, 22, 27, 30, 33. **Flicky (110) and sf2 (63) don't start on the 800, and can't:** both are XL/XE games (each writes PORTB, $D301, to switch the OS ROM out for the RAM under it, which a 400/800 doesn't have; sf2's authors: a 64K XL/XE). **The 800XL** (the user, 2026-12-12): Flicky works; **sf2 runs with its font corrupt**, everything else right (open: its fonts are mostly served by the cart, at $8800 and $9000 of the bank in sight). "Everything worked except the 104 cart"; then, looked at closer: "it is moving but the mash of test is still. 7 passes", and its counts: "yessssss all zero". BIGRAND104 has one bank, so the pattern in its screen's lower part never changes: it only looked frozen. Not tried yet: TheCart's Flash MegaCart 4 MB (63) test, BIGRAND63 and BIGRAND111 (not on the drive yet: 4 MB each, one at a time), the K-on cases (the third RAM card was in), BIGRAND 64, and the 800XL.
 
 ### What was built
 
