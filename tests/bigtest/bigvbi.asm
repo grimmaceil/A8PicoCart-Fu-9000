@@ -14,7 +14,11 @@
 ; cycles: a switch for good, twice a frame), OTHER (the byte written: a
 ; bank, or the one that switches the cart off, as sf2's loader), VIA (-1, or
 ; a second byte written after OTHER's time, for as long again: two visits
-; in a row, each brief).
+; in a row, each brief), SCR (the screen's bank, where it isn't the
+; power-on one: the first way back goes there, and the cart's buffer has to
+; become its), HOLD (the wait's cycles that are all the cart's, times 5,
+; between two that aren't: sf2's wait at $B84B has 1 in 6 not the cart's,
+; and its DLIs hold the 6502 in the cart with WSYNC for 144 lines a frame).
 
 	opt h-
 	org $2000
@@ -43,7 +47,7 @@ frame	lda #20		; line 40: past a long switch's end
 	sta $d500
 	jsr away
 	.endif
-	lda #HOME
+	lda #SCR
 	sta $d500
 	inc frames
 	lda frames
@@ -64,6 +68,12 @@ e2	dey
 	rts
 
 ; until VCOUNT is A (called in the cartridge: 8 of its 9 cycles are the cart's)
-wait	cmp $d40b
+wait
+	.if HOLD > 0
+	ldx #HOLD
+h1	dex
+	bne h1
+	.endif
+	cmp $d40b
 	bne wait
 	rts

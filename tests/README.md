@@ -1066,7 +1066,15 @@ where in the cycle RD4/RD5 change; `anticcart` makes ANTIC's fetches a
 screen that is all the cartridge's (display list, rows, character set,
 players, both 8Ks in turn), `anticads=ns` gives ANTIC's cycles their
 address that long after PHI2's fall (v0.2.22, BIGRAND63, `anticcart`:
-right at 140 and 180 ns, bytes late at 220).
+right at 140 and 180 ns, bytes late at 220). `noref` leaves
+ANTIC's refresh cycles out (the 6502 has them: a machine where they are
+no free cycles for the cart's buffer), `anticfrom=N` shows no screen in the
+first N frames (the time a new bank's fill may take). `mkbigtest.py --vbi
+8:e7::e0:2` is sf2's text screen as its code has it: the screen's bank
+($E0) is not the power-on one, the music's ($E7) is away once a frame, and
+the wait leaves 1 cycle in 19 that isn't the cart's (sf2: `CMP $01 / BEQ`
+at $B84B, 1 in 6, but 144 of its 240 display lines are held by WSYNC in
+the bank's DLI code).
 
 Checked by hand on 2026-11-30, not in a suite (Altirra with its own
 cartridge emulation is not part of `run_all.py`, which models our cart):

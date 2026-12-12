@@ -1332,7 +1332,10 @@ if (rOpt && !engine) {
  text screens; on an XL/XE S4 and S5 are the MMU's: low only while RD4 or
  RD5 is high, and the RAM under a cartridge that is off is the 6502's;
  anticads=ns: ANTIC's cycles have their address that long after PHI2's
- fall, the 6502's after tads):
+ fall, the 6502's after tads; noref: no refresh cycles: the 6502 has them,
+ as on a machine whose refresh cycles are no free cycles for the cart's
+ buffer; anticfrom=N: no screen in the first N frames, the time a new
+ bank's fill may take):
  eight lines of 40 bytes from
  $B800 of the bank in sight a frame, as BIGRAND's display list asks, every
  other cycle, and nine refresh cycles a line; ANTIC's cycles stop the 6502.
@@ -1572,6 +1575,7 @@ const makeCpuRun = (o) => {
 		// from a set in the cartridge ($9C00 on the even rows, $B400 on the odd ones: the character is what the
 		// row's byte reads, a cartridge that is off: 0), and four player bytes a line ($B000 on): $8000-$9FFF and
 		// $A000-$BFFF in turn, 80 cycles running
+		if (n < o.anticFrom * 114 * 262) return !o.noRef && col >= 25 && col < 61 && (col - 25) % 4 === 0 ? [0x0000 | (line & 0xff), 1] : null;
 		if (o.anticCart && line >= 96 && line < 160) {
 			const row = (line - 96) >> 3, i = (col - 10) >> 1, at = 0x8100 + 40 * row + i;
 			if (col >= 10 && col < 90) {
@@ -1587,7 +1591,7 @@ const makeCpuRun = (o) => {
 			if (((line - 96) & 7) === 0 && !((col - 10) & 1)) return [0xb800 + 40 * row + i, 1];
 			return (col - 10) & 1 ? [0xe000 + ((row * 40 + i) & 0x3ff), 1] : null;
 		}
-		if (col >= 25 && col < 61 && (col - 25) % 4 === 0) return [0x0000 | (line & 0xff), 1];
+		if (!o.noRef && col >= 25 && col < 61 && (col - 25) % 4 === 0) return [0x0000 | (line & 0xff), 1];
 		return null;
 	};
 	const win = new Map();
@@ -2000,7 +2004,7 @@ if (bigOpt && !engine) {
 		const bcRun = optNum('bcrun', 0);
 		if (bcRun) {
 			if (!bcFile) throw new Error('bcrun= needs bcimg=: the cartridge whose program runs');
-			cpuRun = makeCpuRun({ passes: bcRun, img: BIGPAT, bankSize: BT.bank, banks: BT.banks, start: BT.start, two: fam === 's4s5', byAddr: !!BT.byAddr, dma: !opts.includes('nodma'), anticCart: opts.includes('anticcart'), max: optNum('bcmax', 0),
+			cpuRun = makeCpuRun({ passes: bcRun, img: BIGPAT, bankSize: BT.bank, banks: BT.banks, start: BT.start, two: fam === 's4s5', byAddr: !!BT.byAddr, dma: !opts.includes('nodma'), anticCart: opts.includes('anticcart'), noRef: opts.includes('noref'), anticFrom: optNum('anticfrom', 0), max: optNum('bcmax', 0),
 				model: M });
 			big.cpu = cpuRun;
 		}
