@@ -83,7 +83,7 @@ that the commands ran, and each suite has controls that must fail.
 
 | Suite | Runs on | What it checks |
 |---|---|---|
-| `tests/run_tests.sh` | Linux/WSL, gcc | host unit tests of the firmware's portable parts: bus timing maths, the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), and more. `SLED_TESTS=1` adds the reset sled's 8000-case test. On branches: `test_bigcart` (`bigcart1`), `test_bank3` (`bank3`), `test_prn_files` and `test_reader` (`printer-reader`), `test_atx`, `atx_replay` and `test_cas` (`formats`), `test_many` and `atr_dev_controls.sh`, the drive list's controls (`menu-disks`) |
+| `tests/run_tests.sh` | Linux/WSL, gcc | host unit tests of the firmware's portable parts: bus timing maths, the USB drive's flash layer (`test_flash_fs`), the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), and more. `SLED_TESTS=1` adds the reset sled's 8000-case test. On branches: `test_bigcart` (`bigcart1`), `test_bank3` (`bank3`), `test_prn_files` and `test_reader` (`printer-reader`), `test_atx`, `atx_replay` and `test_cas` (`formats`), `test_many` and `atr_dev_controls.sh`, the drive list's controls (`menu-disks`) |
 | `tests/check_private.py` | Python | no personal paths (home folders, network shares) or e-mail addresses in the tracked files; run by `run_tests.sh`, which skips it where git can't list the checkout's files (a Windows worktree under WSL): run `python tests/check_private.py .` with the Windows git then |
 | `tests/xl_identity.sh` | Linux/WSL | the bus loops of upstream's that are still in the build (the menu's, the XEX feed's) compile to the same instructions as upstream's, and upstream's cartridge loops are gone (from v0.2.19 the cartridges run on `bc800.S` on both machines); builds upstream once |
 | `tests/ram_only.sh` | Linux/WSL | code that runs with the flash off calls and reads no flash |
@@ -187,3 +187,44 @@ The firmware serves images as they are, with two exceptions so far (the second c
   an image; v0.2.21's build fails it.
 
 A new patch goes here too, with the same: what, why, where, its cost.
+
+## The flash layer under the USB drive (`flash_fs.c`)
+
+The USB drive and the cart's FatFs see a disk of 512-byte sectors;
+upstream's `flash_fs.c` puts each in a slot of the flash. From 1 MB to the
+16 MB end there are 3840 blocks of 4K: the first 15 hold the map (an 8-byte
+header, then a 16-bit entry per sector, block << 3 | slot, 0 for none),
+each of the others 8 slots. A write goes to a free slot (in an erased
+block, or one erased with its live slots copied back: a 4K buffer on the
+stack, which `stack_room.sh` counts) and frees the sector's old one. The
+layer knows nothing of FAT, and FatFs and USB send no TRIM: a deleted
+file's sectors keep their slots, so once every sector has been written,
+every slot is taken.
+
+**The bug** (upstream's, found 2026-12-12, fixed in v0.2.23): the drive had
+30,716 sectors, one per map entry, but there are only (3840 - 15) x 8 =
+30,600 slots. On a much-used drive with all of them taken, a write to one
+of the other 116 sectors found no slot, and `getNextWriteSector()` handed
+out "slot 8" of a full block: the next block's first, another sector's,
+programmed over it (flash bits only go from 1 to 0). Each such write did it
+again. chkdsk sees nothing: the FAT is consistent, the aliasing is below
+it. On the cart: a sector of `sf2.car` and one of TheCart's SpartaDOS X
+test held data written later, and two of a BIGANTIC63 held another of its
+own sectors' data.
+
+**The fix:** the drive has a sector per slot. `SECTOR_NUM`
+(`fatfs_disk.h`) is `(NUM_FLASH_SECTORS - 15) * 8`, 30,600, the one size
+FatFs's bounds, `f_mkfs` and the USB drive's capacity use, and
+`fatfs_disk.c` asserts it fits the slots and the map. With no more sectors
+than slots, a sector without a slot always finds a free one. If none is
+free all the same (a drive formatted at the old size, until the flash
+reset) the write fails and writes nothing: `getNextWriteSector()` returns
+0 (no entry: block 0 is the map's), `flash_fs_write_FAT_sector()` false,
+`fatfs_disk_write()` `RES_ERROR`, and USB a write error. The map's layout
+is the same (30,716 entries; the last 116 stay 0). No reformat by itself:
+the user reformats a drive of the old size with the menu's flash reset
+(fire held on joystick 1 at power-on, then R), after a backup. Test:
+`tests/test_flash_fs.c` builds `flash_fs.c` on a fake 16 MB flash, writes
+every sector once and then random ones, reads the map back, and has the
+old size's sectors refused; v0.2.22's code fails it (116 sectors in
+another's slot).

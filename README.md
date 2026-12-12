@@ -185,6 +185,14 @@ hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
   aDawliah (69, 70), XEGS 64K banks 8-15 (67), Right slot 8K and 4K and
   Low bank 8K (21, 59, 53; the right-slot ones on a 400/800 only) and
   Flash MegaCart 4 MB (63): not tried on hardware yet.
+- **The drive, from test build v0.2.23:** a fix for upstream's flash layer,
+  which on a much-used, nearly full drive could put a file's data on
+  another file's sector. The drive is 30,600 sectors, 58 KB smaller, so
+  after flashing v0.2.23 it must be formatted again: back it up first,
+  flash, hold fire on joystick 1 while switching the Atari on and press R
+  at `Reset flash memory?`, then copy the files back. Until then a write
+  that finds no room fails (a write error on the PC) and never lands on
+  another file.
 - **A 400/800 with 32K gets 48K by itself.** If the menu finds no RAM at
   $8000-$BFFF (an 800 with two 16K cards, for example), the cart is that
   RAM for disk images, XEX files and `X`: "K=48K" shows in the logo's top
