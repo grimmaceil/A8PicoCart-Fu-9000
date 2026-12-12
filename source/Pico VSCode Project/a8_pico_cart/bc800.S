@@ -211,8 +211,9 @@
  * buffer's place: core 0's same lookup then loads the byte from RAM in 2
  * cycles instead of X, with no compare. A switch: the shared pointer to the
  * new view in the table; THE BUFFER STAYS with the view it has until the
- * new one has been in sight for 2048 cycles that aren't the cart's: then
- * the fill starts again, for it. Back at the buffer's view before that (a
+ * new one has been in sight for 2048 cycles that aren't the cart's (an
+ * XL/XE: 2048 bus cycles: there two steps that read no flash run in the
+ * cart's cycles too, the stay's count and the buffer's stores: .L_sel): then the fill starts again, for it. Back at the buffer's view before that (a
  * bank away for a music call once a frame, the cart off and on): back to
  * core 1's own view, the buffer's bytes at once (BC8_VIEW). An 8K that is RAM (its row's word 17) is left
  * alone. An image of 16K or less is whole in the buffer after 8192
@@ -526,7 +527,7 @@
 #define P_GO		92		/* 0: wait (core 1 is started when the cartridge is made ready); not 0: ACTIVATE: go */
 #define P_SAVE		96		/* the fill's state (r11) put aside while another view than the buffer's is in sight */
 #define P_STAY		100		/* ... and the cycles that aren't the cart's that view must still stay before the buffer is its */
-#define BC8_STAY	2048	/* (sf2's music call, a bank away once a frame: 492-787 bus cycles in all) */
+#define BC8_STAY	2048	/* (sf2's music call, a bank away once a frame: 492-787 bus cycles in all); an XL/XE counts every bus cycle but a $D5xx access (.L_sel) */
 #define P_SIZE		104
 
 @ D0-D7 outputs, if in the sample r0 a select that counts is low and R/W
@@ -755,7 +756,13 @@
 .L\name\()_sel:
 	ldr	r1, [sp, #P_BB]
 	cmp	r1, #0
+	.if	\xl
+	bne	3f
+	b	.L\name\()_step				@ (an XL/XE: a cycle that is the cart's: a step for the buffer that reads no flash)
+3:
+	.else
 	beq	.L\name\()_rise
+	.endif
 	lsls	r2, r0, #7				@ N = S4
 	bmi	.L\name\()_rise
 	lsls	r2, r0, #20
@@ -882,6 +889,46 @@
 	b	.L\name\()_wait
 	.pool
 	.pool
+	.if	\xl
+@ ---- r0 = the sample, a select or CCTL low ----
+@ An XL/XE, not Bounty Bob: TWO OF THE FILL'S STEPS THAT READ NO FLASH ALSO RUN IN THE CART'S OWN CYCLES (a
+@ select low, CCTL high: not a $D5xx access, whose window is next): the stay's count, and four bytes to the
+@ buffer where no piece ends with them. The flash read waits for a cycle that isn't the cart's, as do the view's
+@ copy and a piece's end (too long for here: the fall must be taken on time, D0-D7 are outputs). So the stay
+@ is 2048 bus cycles (1.1 ms), not 2048 of the few a 6502 waiting in the cart leaves (sf2's text screens: 240
+@ lines of display, 144 of them held by WSYNC in the bank, the wait 1 cycle in 6 in RAM: some 1500 a frame,
+@ and the switch away every frame starts the count again: the screen's bank never got the buffer); and a
+@ cycle that isn't the cart's between two that are reads four bytes every time (their store is here, in the
+@ cycle after it): the fill twice as fast there. From the sample: the store 45 cycles, the stay's count 35 (its
+@ last, with the refill: 46); the flash step is 73: the polls for the fall start 18 cycles or more earlier than
+@ after that. Core 0 doesn't read what is stored: the piece's word names the buffer only when the piece is whole
+@ (in a cycle that isn't the cart's); the store is to main RAM, where core 0 has the bus's priority
+.L\name\()_step:
+	lsls	r2, r0, #11				@ C = CCTL
+	bcc	9f
+	mov	r1, r11
+	cmp	r1, #9
+	bne	4f
+	b	.L\name\()_stay
+4:	lsls	r3, r1, #30
+	beq	9f				@ a read's turn
+	cmp	r1, #16
+	blo	9f				@ the other steps
+	ldr	r2, [sp, #P_ADJ]
+	adds	r2, r2, r1
+	adds	r2, #3
+	lsls	r2, r2, #23
+	beq	9f				@ a piece's end
+	lsrs	r2, r1, #13
+	bne	9f				@ ... or the 8K's (its last 16 bytes)
+	subs	r1, #1
+	ldr	r3, [sp, #P_WORD]
+	mov	r2, lr
+	str	r3, [r2, r1]
+	adds	r1, #4
+	mov	r11, r1
+9:	b	.L\name\()_rise
+	.endif
 @ ---- the steps that read no flash (r1 = the state) ----
 .L\name\()_other:
 	cmp	r1, #16
