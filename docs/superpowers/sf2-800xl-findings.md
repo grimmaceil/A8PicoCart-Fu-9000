@@ -78,3 +78,66 @@ text is corrupt (glyphs "rolled", from a wrong address; colour tables wrong). Ri
   collisions counted per block and mode (the file's head says how). Altirra: 0000 everywhere over 2200 frames;
   a spoilt row byte ($8104) or set byte ($9200): every block counts every frame. Not in the bus simulation
   (no GTIA, no interrupts).
+
+## 2026-12-12, the fix: v0.2.25 (branch release-rc)
+
+### Root cause
+The buffer was given to another view at every switch. bc800.S's bank side (core 1) started its fill over at any
+switch to a view that wasn't the buffer's: 16 cycles that aren't the cart's to copy the view, then 2 bytes a
+such cycle, $A000-$BFFF's 8K first, then $8000-$9FFF's: 8,208 of them for 16K. sf2's text screens switch to the
+music's bank ($E7) once a frame and back:
+- measured (Altirra 4.40 on the bench's Windows machine, 800XL NTSC, 1,210 frames of $D500 writes): $E7 at line
+  250, the screen's bank back at line 255: 492 bus cycles in 708 frames, 496-598 in about 150, the longest 787;
+- the way back started the fill for the screen's bank from zero, every frame; and the 6502 waits IN the bank, so
+  hardly a cycle is free (in the simulation about 21 a line): a frame gives some 5K of $A000's half, and
+  $8000-$9FFF (the display list, the rows, the sets from $8800) NEVER got into the buffer. Everything ANTIC
+  fetched came from flash: 184 ns later than from the buffer, and that is late for ANTIC's cycles on the 800XL
+  (the simulation: from anticads=220 on).
+BIGANTIC's FLASH modes do the same before every block (the DLI's switch away and back): a block's bytes all
+came from flash. NOT EXPLAINED from the code: that the 800XL shows it only at the first row's top there (a read
+from flash after a read is 20 ns later than a first read: the one difference seen).
+
+### The fix (bc800.S, BC8_VIEW and .L_stay; bigcart.c: two words in bc8_bank_t)
+The buffer stays with its view until another has STAYED: a switch to another view than the buffer's puts the
+fill's state aside (P_SAVE) and counts 2,048 cycles that aren't the cart's in the new view (P_STAY; state 9 of
+r11), from its start at every such switch (A, B, C: C's stay counts from C's switch). The new view's bytes
+come from flash meanwhile (as they did while the fill ran). Back at the buffer's view before the count is out:
+the state back, the shared pointer to core 1's own view: the buffer's bytes from RAM in the next cycle, a fill
+under way goes on. The count out: the buffer is the view's in sight, the fill from its start. RD4/RD5 and the
+selects follow every switch (before: not on the "same view" path). The read loop (core 0): not one instruction
+changed. The switch's worst path after the fall: 1 cycle more.
+2,048: 2.6 times sf2's longest excursion, if every cycle of it were free.
+
+### What it costs
+- A bank switched for good: whole in RAM after 10,256 free cycles instead of 8,208; from flash until then, as before.
+- Two banks displayed in turn, each for more than 2,048 free cycles: as before (neither ever whole), the fill
+  2,048 later each time. Each for less: better: the one the buffer has comes from RAM.
+- A cart off and on (sf2's loader, per byte), interrupt code switching away and back: the buffer stays.
+
+### The proof (the bus simulation, the XL bus; never a proof of timing: the 800XL decides)
+tests/bigtest/bigvbi.asm, mkbigtest.py --vbi EXC[:OTHER[:VIA]] (BIGVBI63.CAR); bus_sim.mjs: a read of $D40B is
+VCOUNT. The 6502 waits in the cartridge; at line 248, from RAM: the bank away, EXC * 100 cycles, back; ANTIC:
+anticcart. `bus_sim.mjs UF2 xl expect-pass MAP fs=<mkflashfs of the CAR> bigcart=63 bcimg=BIGVBI63.CAR bcrun=2
+anticcart anticads=220 settle=20 s5clean xip=7 reset=por maxms=1e9`:
+
+| the run | v0.2.24 (61c02adc) | v0.2.25 (6f26725a) |
+|---|---|---|
+| --vbi 8 (800 cycles away, sf2's longest), anticads=220 | FAIL: 20 ANTIC reads wrong in the first rows after the switch ($8000, $b260, $9ff8, $8102...); 51 ns at the least | PASS: 28,296 ANTIC reads, 235 ns at the least; 213,082 bytes from the buffer, 0 from flash |
+| the same, anticads=260 | | PASS, 188 ns at the least |
+| the same, anticads=180 (the control) | PASS, 87 ns at the least, 24,478 bytes from flash | |
+| --vbi 8:ff (the cart off instead), 220 | | PASS, 0 from flash; RD4/RD5 32 changes, none wrong |
+| --vbi 12:0:1 (two banks, 1,200 cycles each: more than 2,048 together), 220 | FAIL | PASS, 0 from flash: the count starts anew at B to C |
+| --vbi 12:0:ff (a bank, then off), 220 | | PASS, 0 from flash |
+| --vbi 40 (4,000 cycles: a switch for good, twice a frame), 220 | | FAIL as predicted (the screen's bank must stay 2,048 and fill anew behind a 6502 in the cart); 180: PASS |
+
+### The other checks on v0.2.25 (6f26725a)
+- BIGOFF63, 1 pass: the 400/800 bus PASS; the XL bus, nodma: PASS, RD4/RD5 49,218 changes, 192-260 ns after the
+  fall, none wrong; the XL bus with ANTIC: FAIL by the same 7 ANTIC reads as v0.2.24 (hypothesis 1 above: a read
+  in the cycle after an "on" write; RD5's time, not the buffer's).
+- BIGRAND42, 30, 33 and 63, 1 pass each on both buses (13.1-13.2 million bus cycles a run): counts 0, no read wrong.
+- run_tests, ram_only, stack_room, check_private; the bench: the simulation 443 of 445 (the 2 stale tapetest),
+  Altirra 184 cases, 0 failures; BIGANTIC28 and 63 in Altirra: 0000 everywhere.
+
+### Next: the user's 800XL (nothing flashed yet)
+sf2's text screens; BIGANTIC63 and BIGANTIC28: modes 1 and 3 (FLASH) must now look as modes 0 and 2. If the text
+is still corrupt: the buffer isn't the cause on the machine, and what is left is hypothesis 1 (RD4/RD5's time).

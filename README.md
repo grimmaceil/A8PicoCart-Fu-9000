@@ -21,8 +21,8 @@
 > - **cartridges over 128K** (up to 4 MB) on every machine, and **video clips**.
 >
 > How to use them: [Using the Fu 9000 firmware](#using-the-fu-9000-firmware).
-> The release candidate is v0.2.24: [what's new since v0.2.2, the upgrade
-> steps and the known issues](#release-candidate-v0224). The released UF2
+> The release candidate is v0.2.25: [what's new since v0.2.2, the upgrade
+> steps and the known issues](#release-candidate-v0225). The released UF2
 > is still v0.2.2 ([firmware/README.md](firmware/README.md)).
 >
 > **Work in progress:** on a real 800 the menu and 8K carts start every
@@ -42,7 +42,7 @@
 > it.) The cart comes back as `A8-PICOCART`: copy your
 > `.CAR`/`.ROM`/`.XEX`/`.ATR` files there and eject it before unplugging.
 > Going from a build before v0.2.23 (v0.2.2 included) to v0.2.23 or later,
-> take the [upgrade steps](#release-candidate-v0224) instead: the drive is
+> take the [upgrade steps](#release-candidate-v0225) instead: the drive is
 > made again before the files go back. Full steps and the md5:
 > [firmware/README.md](firmware/README.md); how to use it: [Using the Fu
 > 9000 firmware](#using-the-fu-9000-firmware).
@@ -101,13 +101,13 @@
 > can be damaged. (On upstream's board as well: no part of the PCB
 > protects that pin.)
 >
-> **Latest hardware report (2026-12-12).** On the user's 800 and 800XL, test build v0.2.22: every cartridge on the cart that the machine can run works, but one game's text on the 800XL ([Known issues](#release-candidate-v0224)); v0.2.23, the same with the drive's fix, is on the cart now (flashed 2026-12-12; on the 800XL that game “looks better now ... but still corrupt text”). The report of 2026-12-05, on v0.2.2: everything appears to work on Atari 400, 800, XL and XE, “as far as I can tell.” Cassette emulation works too.
+> **Latest hardware report (2026-12-12).** On the user's 800 and 800XL, test build v0.2.22: every cartridge on the cart that the machine can run works, but one game's text on the 800XL ([Known issues](#release-candidate-v0225)); v0.2.23, the same with the drive's fix, is on the cart now (flashed 2026-12-12; on the 800XL that game “looks better now ... but still corrupt text”). The report of 2026-12-05, on v0.2.2: everything appears to work on Atari 400, 800, XL and XE, “as far as I can tell.” Cassette emulation works too.
 >
 > **Limits.** ATR only through the OS's SIO (above). A 400 or 800 with the
 > "PHI2 on pin S" modification (or an Incognito/RAMROM board that provides
 > PHI2) is detected as an XL and works as before. Cartridges over 128K
 > run on a 400/800 since v0.2.2; a game written for the XL/XE's memory
-> doesn't ([Known issues](#release-candidate-v0224)). See
+> doesn't ([Known issues](#release-candidate-v0225)). See
 > [docs/400-800-PORT.md](docs/400-800-PORT.md).
 >
 > **Testing.** By building; by comparing the menu's and the XEX loader's
@@ -137,14 +137,15 @@
 ## Using the Fu 9000 firmware
 
 What the fork's firmware adds to the menu and the cartridge. This is the
-state of the release candidate v0.2.24 (2026-12-12), which is newer than
+state of the release candidate v0.2.25 (2026-12-12), which is newer than
 the released UF2 in [firmware/](firmware/README.md); what has been tried on
 real hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
 
-### Release candidate v0.2.24
+### Release candidate v0.2.25
 
 Test build v0.2.23, the one on the user's cart, merged with the v0.2.2
-release: the last of the test builds v0.2.16 to v0.2.23, tried on the 800
+release, and one fix after it (a displayed bank stays in the cart's RAM
+buffer while a game switches away from it for a moment): the last of the test builds v0.2.16 to v0.2.23, tried on the 800
 and the 800XL as they came ([docs/TEST-LOG.md](docs/TEST-LOG.md)). The
 released UF2 in [firmware/](firmware/README.md) is still v0.2.2.
 
@@ -192,8 +193,11 @@ size changed, so the drive must be made again once:
 
 **Known issues:**
 
-- **sf2 (Street Fighter II, Flash MegaCart 4 MB) shows corrupt text on the
-  800XL**; the rest of it is right. Under investigation.
+- **sf2 (Street Fighter II, Flash MegaCart 4 MB) showed corrupt text on
+  the 800XL** up to v0.2.24; the rest of it was right. v0.2.25 has a fix
+  (the game switches to its music's bank once a frame; the screen's bank
+  now stays in the cart's RAM buffer meanwhile). It passes in the bus
+  simulation; **not tried on the 800XL yet.**
 - **Flicky and sf2 are XL/XE-only games:** they don't start on a 400/800,
   on this cart or any other (both switch the OS ROM out for the RAM under
   it, which a 400/800 doesn't have).
@@ -255,7 +259,7 @@ size changed, so the drive must be made again once:
   real machine yet: [docs/cart-survey.md](docs/cart-survey.md).
 - **The drive** is 30,600 sectors from v0.2.23 (the fix for upstream's
   flash layer): after flashing over an older build it must be made again
-  once, by the [upgrade steps](#release-candidate-v0224). Until then a
+  once, by the [upgrade steps](#release-candidate-v0225). Until then a
   write that finds no room fails (a write error on the PC) and never lands
   on another file.
 - **A 400/800 with 32K gets 48K by itself.** If the menu finds no RAM at

@@ -5,7 +5,7 @@ The firmware of A8PicoCart Fu 9000, a fork of Robin Edwards'
 400/800 support, for the same purple Pico clone and PCB as the original.
 (The cart's USB drive keeps the original's name, `A8-PICOCART`.)
 
-## Release candidate: v0.2.24
+## Release candidate: v0.2.25
 
 Not in this folder yet: it is put here, under its release name, when it is
 released. Until then the release is v0.2.2, below.
@@ -48,7 +48,7 @@ Download [`a8_pico_cart-v0.2.2-bc800c-nobuf-a750d0f1.uf2`](a8_pico_cart-v0.2.2-b
 
 `a8_pico_cart.uf2` is **an old build (2026-11-28): don't flash it.** It
 has upstream's drive bug (fixed in v0.2.23: the [upgrade
-steps](#release-candidate-v0224)) and none of the work since. Its record:
+steps](#release-candidate-v0225)) and none of the work since. Its record:
 
 | | |
 |---|---|
