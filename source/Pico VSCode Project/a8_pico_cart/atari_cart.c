@@ -2401,6 +2401,7 @@ static void cmd_done(void)
 uint32_t scan_ok[SCAN_STEPS];		// per step: the echoes that were right
 uint16_t scan_bad[SCAN_STEPS];		// ... and wrong (seen: the two; at most ~1400)
 uint32_t scan_first, scan_chosen;	// for the banner
+int scan_steps;						// the steps the last scan ran (timing_log: an XL/XE's per step)
 
 static uint8_t scan_pattern(int i) { return (uint8_t)(0x5A ^ (i * 0x3B)); }
 
@@ -2489,7 +2490,127 @@ static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int step
 	return step;
 }
 
-// Returns the new sample delay (or the old one, if the menu didn't take part)
+/*
+ THE XL/XE'S SCAN (v0.2.26, a measurement: the engine keeps BC8_XL_SAMPLE,
+ 53; the user: "800xl timing testing like previous 800 tests"). Pin S is
+ PHI2 there, low for the cycle's first half (~70 cycles), so a delay under
+ it is in that half: a read answered there is driven to the fall after the
+ rise, a write's byte is taken in the high half. One sample at the delay, as
+ the bank side's (bc8_bankx: D0-D7 on if a select is low there, no late
+ wait): S5 ($BF00-$BF0F) or CCTL low, R/W high: answered. So a step is clean
+ from where the address and the selects are the cycle's in every read (the
+ early edge) to where the byte comes too late, from XL_SCAN_FIRST, under
+ anything the engine would use, to XL_SCAN_LAST. Safe early: in a step, a
+ sample equal to what the cycle before had at XL_SCAN_SURE (address, R/W,
+ CCTL, S5: the bus not yet moved, as in the 6502's opcode fetch after its
+ read of the cart) isn't answered; one that is answered and differs from
+ this cycle's at
+ XL_SCAN_SURE (a half-moved address) lets go of D0-D7 there: no RAM cycle
+ driven past 256 ns. The echoes (the writes) are taken from the sample at
+ XL_SCAN_SURE, or the delay's if later: the same at every delay. scan_ok and
+ scan_bad count both kinds as on a 400/800; the CCTL echoes alone in
+ scan_cseen and scan_cbad as well (on the XL/XE CCTL may come later than
+ S5: /TIMING.TXT's second line has both, per step)
+*/
+#define XL_SCAN_FIRST	25		// 100 ns after the fall
+#define XL_SCAN_LAST	57		// the last: this loop's own limit is at ~59-61 (the bus simulation: from there its byte
+								// comes late and it falls behind the bus, as the 400/800's past its late edge), so
+								// its late side is the loop's, not the bus's: what it measures is the early edge
+#define XL_SCAN_SURE	64		// 256 ns: the address and the selects are in (the engine samples at 53 and works)
+#define XL_SCAN_KEY		(ADDR_GPIO_MASK | CCTL_GPIO_MASK | RW_GPIO_MASK | S5_GPIO_MASK)
+uint16_t scan_cseen[SCAN_STEPS], scan_cbad[SCAN_STEPS];
+// n bus cycles at delay; the echoes counted at step i (i < 0: the warm-up).
+// Entered and left in a cycle's middle, past its sample at XL_SCAN_SURE
+// (xl_fall: that cycle's fall, xl_last: its bus there), so that a step's
+// change runs in the ~60 cycles before the next fall. Per cycle: the fall
+// (by the time since the last: past 90 cycles PHI2 has risen, so a cycle
+// that ran long takes the next fall, not the one after; past 135 it went by
+// in the step's change: 140 after the last), D0-D7 let go, the
+// cycle before's write (an echo) counted with its byte two polls before
+// the fall; the sample at the delay: the byte on D0-D7 if it is a read of
+// the cart (in a step only with another address than the cycle before's,
+// which ScanLoop never reads twice in a row; the warm-up, at the engine's
+// 53, answers the handshake's polls, which the bus simulation makes back to
+// back); at XL_SCAN_SURE D0-D7 let go if the bus moved since
+static uint32_t xl_fall, xl_last;
+static void __no_inline_not_in_flash_func(scan_xl_cycles)(uint32_t delay, uint32_t n, int i)
+{
+	uint32_t last = xl_last, t_fall = xl_fall, p, s = last, p1, p2;
+	do {
+		p1 = p2 = s;
+		uint32_t e = (t_fall - systick_hw->cvr) & SYSTICK_MASK;
+		if (e >= 135) {			// the fall went by while the step changed: 140 on, the cycle's echo not taken
+			t_fall = (t_fall - BC8_XL_PERIOD) & SYSTICK_MASK;
+			s = XL_SCAN_KEY;
+		}
+		else {
+			if (e < 90)
+				while (!(sio_hw->gpio_in & PHI2_GPIO_MASK)) ;
+			while ((p = sio_hw->gpio_in) & PHI2_GPIO_MASK) { p2 = p1; p1 = p; }
+			t_fall = systick_hw->cvr;
+		}
+		sio_hw->gpio_oe_clr = DATA_GPIO_MASK;
+		if (!(s & (CCTL_GPIO_MASK | RW_GPIO_MASK)) && i >= 0) {	// a write of $D5xx: an echo
+			uint8_t a = s & 0xFF, d = (p2 & DATA_GPIO_MASK) >> 13;
+			if ((a & 0xF0) == SCAN_ECHO_CCTL) {
+				scan_cseen[i]++;
+				if (d == cart_d5xx[SCAN_PAT_CCTL + (a & 15)]) scan_ok[i]++; else { scan_bad[i]++; scan_cbad[i]++; }
+			}
+			else if ((a & 0xF0) == SCAN_ECHO_ROM) {
+				if (d == boot_rom[SCAN_PAT_ROM + (a & 15)]) scan_ok[i]++; else scan_bad[i]++;
+			}
+		}
+		while (((t_fall - systick_hw->cvr) & SYSTICK_MASK) < delay) ;
+		p = sio_hw->gpio_in;
+		if ((p & RW_GPIO_MASK) && (~p & (CCTL_GPIO_MASK | S5_GPIO_MASK)) && (i < 0 || ((p ^ last) & XL_SCAN_KEY))) {
+			uint32_t b = (uint32_t)(p & CCTL_GPIO_MASK ? boot_rom[p & ADDR_GPIO_MASK] : cart_d5xx[p & 0xFF]) << 13;
+			sio_hw->gpio_togl = (sio_hw->gpio_out ^ b) & DATA_GPIO_MASK;
+			sio_hw->gpio_oe_set = DATA_GPIO_MASK;
+		}
+		s = p;
+		if (delay < XL_SCAN_SURE) {
+			while (((t_fall - systick_hw->cvr) & SYSTICK_MASK) < XL_SCAN_SURE) ;
+			s = sio_hw->gpio_in;
+			if ((s ^ p) & XL_SCAN_KEY)
+				sio_hw->gpio_oe_clr = DATA_GPIO_MASK;
+		}
+		last = s & XL_SCAN_KEY;
+	} while (--n);
+	xl_fall = t_fall;
+	xl_last = last;
+}
+static int __no_inline_not_in_flash_func(bus_scan_loop_xl)(uint32_t first, int steps)	// (RAM: a step's change runs between two cycles)
+{
+	uint32_t best_so_far = 0, past_edge = 0;
+	for (int i = 0; i < 16; i++)
+		cart_d5xx[SCAN_PAT_CCTL + i] = scan_pattern(i);
+	for (int i = 0; i < SCAN_STEPS; i++)
+		scan_ok[i] = scan_bad[i] = scan_cseen[i] = scan_cbad[i] = 0;
+	uint32_t irq = save_and_disable_interrupts();
+	while (!(sio_hw->gpio_in & PHI2_GPIO_MASK)) ;	// PHI2 high: the first call's first poll is for its fall
+	xl_fall = (systick_hw->cvr + 100) & SYSTICK_MASK;
+	xl_last = XL_SCAN_KEY;						// (no write, no read)
+	scan_xl_cycles(BC8_XL_SAMPLE, SCAN_WARMUP_CYCLES, -1);
+	int step = 0;
+	for (; step < steps; step++) {
+		scan_xl_cycles(first + step * SCAN_STEP, SCAN_STEP_CYCLES, step);
+		if (scan_ok[step] > best_so_far) best_so_far = scan_ok[step];
+		else if (scan_ok[step] * 2 < best_so_far && ++past_edge >= SCAN_PAST_EDGE) { step++; break; }
+	}
+	uint32_t e = (xl_fall - systick_hw->cvr) & SYSTICK_MASK;	// (left in a cycle's middle: to its fall, by the time
+	if (e < 135) {													// as in scan_xl_cycles, then D0-D7 let go)
+		if (e < 90)
+			while (!(sio_hw->gpio_in & PHI2_GPIO_MASK)) ;
+		while (sio_hw->gpio_in & PHI2_GPIO_MASK) ;
+	}
+	sio_hw->gpio_oe_clr = DATA_GPIO_MASK;
+	restore_interrupts(irq);
+	return step;
+}
+
+// Returns the new sample delay (or the old one, if the menu didn't take part).
+// An XL/XE: its scan (bus_scan_loop_xl), the map and the point it would
+// choose; the caller doesn't use the point
 static uint32_t bus_scan(void)
 {
 	uint32_t base = ras_sample_delay;
@@ -2500,12 +2621,12 @@ static uint32_t bus_scan(void)
 	// is an earlier scan's choice (RESET in the menu scans again), and a scan
 	// starting from it would see only the later half of what works and
 	// choose later each time, up to the late edge (finding 11)
-	uint32_t first = ras_first_delay;
-	uint32_t last = measured_s_period - SCAN_LAST_BEFORE_END;
+	uint32_t first = ras_mode ? ras_first_delay : XL_SCAN_FIRST;
+	uint32_t last = ras_mode ? measured_s_period - SCAN_LAST_BEFORE_END : XL_SCAN_LAST;
 	if (last < first) last = first;
 	int steps = (last - first) / SCAN_STEP + 1;
 	if (steps > SCAN_STEPS) steps = SCAN_STEPS;
-	steps = bus_scan_loop(first, steps, base, ras_late_limit());
+	steps = ras_mode ? bus_scan_loop(first, steps, base, ras_late_limit()) : bus_scan_loop_xl(first, steps);
 
 	uint32_t best = 0, most = 0, clean = 0;	// clean: a bit per clean step
 	for (int i = 0; i < steps; i++) {
@@ -2534,7 +2655,7 @@ static uint32_t bus_scan(void)
 		// reaches back to it (a run all later keeps its middle: never a point
 		// outside the run, and bank 3 refuses over BANK3_DELAY_MAX as before)
 		int latest = first <= SCAN_LATEST_CLEAN ? (int)(SCAN_LATEST_CLEAN - first) / SCAN_STEP : -1;
-		if (clean && chosen_step > latest && best_start <= latest) chosen_step = latest;
+		if (ras_mode && clean && chosen_step > latest && best_start <= latest) chosen_step = latest;	// (bank 3's: a 400/800's)
 		chosen = first + chosen_step * SCAN_STEP;
 	}
 	char map[SCAN_STEPS + 1];
@@ -2551,6 +2672,7 @@ static uint32_t bus_scan(void)
 	memcpy(&cart_d5xx[SCAN_MAP], line, n < 40 ? n : 40);
 	scan_first = first;
 	scan_chosen = chosen;
+	scan_steps = steps;
 	return chosen;
 }
 
@@ -3018,7 +3140,8 @@ void __not_in_flash_func(atari_cart_main)()
 					strcpy((char*)&cart_d5xx[0x02], msg);
 			}
 		}
-		// BUS TIMING SCAN (400/800): the menu runs its echo loop meanwhile
+		// BUS TIMING SCAN: the menu runs its echo loop meanwhile. An XL/XE
+		// (v0.2.26): its scan, a measurement: the map, nothing used
 		else if (cmd == CART_CMD_BUS_SCAN)
 		{
 			memset(&cart_d5xx[SCAN_MAP], ' ', 40);
@@ -3028,16 +3151,17 @@ void __not_in_flash_func(atari_cart_main)()
 				memcpy(&cart_d5xx[SCAN_MAP], "kept after a video", 18);
 				scan_keep = false;
 			}
-			else if (ras_mode) {
+			else {
 				// the scan serves cart_d5xx: it answers the handshake itself
 				cart_d5xx[0x00] = 0x11;
 				cart_d5xx[0xDD] = last_seq;
 				cart_d5xx[SCAN_DONE] = 0;
 				cmd_done();
-				set_ras_delay(bus_scan());
+				if (ras_mode)
+					set_ras_delay(bus_scan());
+				else
+					bus_scan();
 			}
-			else
-				memcpy(&cart_d5xx[SCAN_MAP], "XL/XE: PHI2 timing, no scan", 27);
 			cart_d5xx[SCAN_DONE] = 0xA5;
 		}
 		// THE RAM PROBE (400/800; bank3.h): the menu is about to probe its RAM.

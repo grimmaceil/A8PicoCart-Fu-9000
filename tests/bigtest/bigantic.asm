@@ -246,7 +246,10 @@ vbi	jsr collect
 v1	jsr switch
 	jmp $e462	; XITVBV
 
-; on the last of the eight blank lines before a block: the collisions of the block before, this one's set
+; on the seventh of the eight blank lines before a block ($e0,$00: the DLI, its switch and CHBASE's store, ~110
+; cycles from the line's cycle 8 with the switch, end in the blank lines; v2 had it on the eighth: WSYNC then came
+; in the block's first line and CHBASE after that line's fetches: block 1's top line in the OS's set, Altirra too):
+; the collisions of the block before, this one's set
 dli	sta sava
 	stx savx
 	jsr collect
@@ -272,13 +275,13 @@ gtia	dta 64,96,128,160,192,200,0,0	; HPOSP0-3, HPOSM0-3
 
 dlist	dta $70,$70
 	dta $42,a(scr),$02,$02,$02
-	dta $f0
+	dta $e0,$00
 	dta $44,a(ROWS),$04,$04,$04
-	dta $f0
+	dta $e0,$00
 	dta $44,a(ROWS),$04,$04,$04
-	dta $f0
+	dta $e0,$00
 	dta $44,a(RROWS),$04,$04,$04
-	dta $f0
+	dta $e0,$00
 	dta $44,a(RROWS),$04,$04,$04
 	dta $41,a(dlist)
 

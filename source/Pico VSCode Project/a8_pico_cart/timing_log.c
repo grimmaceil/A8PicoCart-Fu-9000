@@ -14,6 +14,9 @@
 extern bool ras_mode, measured_stable;
 extern uint32_t ras_sample_delay, measured_s_low, measured_s_period, measured_s_low_min, measured_s_low_max;
 extern uint32_t measured_early_low, measured_tries, measured_at_ms;
+extern uint32_t scan_ok[], scan_first;
+extern uint16_t scan_bad[], scan_cseen[], scan_cbad[];
+extern int scan_steps;
 
 // /TIMING.TXT on the cart's drive (the user: "save timing on the pico flash
 // when I run it"): one line a menu start, what '?' shows without reading
@@ -28,7 +31,13 @@ extern uint32_t measured_early_low, measured_tries, measured_at_ms;
 // Written from the RAM probe's last command of a menu start (RAM_REPORT; an
 // XL/XE's RAM_PROBE): the measurement and the scan are done, and the 6502
 // waits in RAM for the command's answer, as for Remember's flash writes.
-// Over TIMING_MAX the file starts over (the numbers go on)
+// Over TIMING_MAX the file starts over (the numbers go on).
+// An XL/XE (v0.2.26, its scan a measurement): before that line, a line of
+// the scan's steps, each its delay: the ROM echoes ($BF00-$BF0F) wrong/seen,
+// the CCTL echoes ($D5A0-$D5AF) wrong/seen (atari_cart.c, bus_scan_loop_xl):
+//   XL scan: 25:612/612,611/611 27:...
+// (before, so that the last line is still the run's, whose number the next
+// start reads)
 #define TIMING_MAX	16384
 void timing_log(const char *map, const char *ram)
 {
@@ -50,6 +59,16 @@ void timing_log(const char *map, const char *ram)
 		run++;
 		if (size > TIMING_MAX && (f_close(&f), f_open(&f, name, FA_WRITE | FA_CREATE_ALWAYS)) != FR_OK)
 			goto out;
+		if (!ras_mode && scan_steps > 0) {
+			f_write(&f, "  XL scan:", 10, &n);
+			for (int k = 0; k < scan_steps; k++) {
+				unsigned cs = scan_cseen[k], cb = scan_cbad[k];
+				n = snprintf(b, sizeof b, " %lu:%lu/%lu,%u/%u", (unsigned long)(scan_first + 2 * k),	/* (SCAN_STEP) */
+					(unsigned long)(scan_bad[k] - cb), (unsigned long)(scan_ok[k] + scan_bad[k] - cs), cb, cs);
+				f_write(&f, b, n, &n);
+			}
+			f_write(&f, "\r\n", 2, &n);
+		}
 		int ml = 40;
 		while (ml && map[ml - 1] == ' ') ml--;
 		n = snprintf(b, sizeof b, "%lu " A8_VERSION " %c%lu/%lu-%lu %lu %c%lu t%lu %u.%uMHz | %.*s | s%lu %luns | %.40s\r\n", run, ras_mode ? 'R' : 'X',
