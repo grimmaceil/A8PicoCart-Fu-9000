@@ -1327,7 +1327,13 @@ if (rOpt && !engine) {
  cartridge's own program runs on the bus: a 6502 (every documented opcode,
  each bus cycle as the chip makes it, the dummy reads and writes too),
  started at the cartridge's start vector, with 64K of RAM around the
- cartridge and ANTIC's fetches (nodma: none): eight lines of 40 bytes from
+ cartridge and ANTIC's fetches (nodma: none; anticcart: the screen all the
+ cartridge's, its display list, rows, character set and players, as sf2's
+ text screens; on an XL/XE S4 and S5 are the MMU's: low only while RD4 or
+ RD5 is high, and the RAM under a cartridge that is off is the 6502's;
+ anticads=ns: ANTIC's cycles have their address that long after PHI2's
+ fall, the 6502's after tads):
+ eight lines of 40 bytes from
  $B800 of the bank in sight a frame, as BIGRAND's display list asks, every
  other cycle, and nine refresh cycles a line; ANTIC's cycles stop the 6502.
  Every byte the 6502 or ANTIC reads from the cartridge is what the
@@ -1424,6 +1430,7 @@ const makeCpuRun = (o) => {
 	const cycle = (addr, rw, data, dma) => {
 		const c = Object.create(proto);
 		c.addr = addr; c.region = regionOf(addr); c.rw = rw; c.cpu = true; c.n = st.cycles; c.bank = bank; c.dma = dma;
+		c.cartOn = cartByte(addr) >= 0;
 		if (rw) {
 			const b = cartByte(addr);
 			if (b >= 0) { c.expect = b; if (dma) st.anticReads++; else st.cartReads++; }
@@ -1560,6 +1567,21 @@ const makeCpuRun = (o) => {
 	const antic = (n) => {
 		if (!o.dma) return null;
 		const col = n % 114, line = Math.floor(n / 114) % 262;
+		// anticcart: a screen that is the cartridge's own, as sf2's (Street Fighter II) text screens: on the same
+		// eight rows the display list's byte ($8000 on), the rows' bytes ($8100 on) and each character's lines
+		// from a set in the cartridge ($9C00 on the even rows, $B400 on the odd ones: the character is what the
+		// row's byte reads, a cartridge that is off: 0), and four player bytes a line ($B000 on): $8000-$9FFF and
+		// $A000-$BFFF in turn, 80 cycles running
+		if (o.anticCart && line >= 96 && line < 160) {
+			const row = (line - 96) >> 3, i = (col - 10) >> 1, at = 0x8100 + 40 * row + i;
+			if (col >= 10 && col < 90) {
+				if (!((col - 10) & 1)) return ((line - 96) & 7) === 0 ? [at, 1] : null;
+				const ch = cartByte(at);
+				return [(row & 1 ? 0xb400 : 0x9c00) + (((ch < 0 ? 0 : ch) & 0x7f) << 3 | (line & 7)), 1];
+			}
+			if (col === 1 && ((line - 96) & 7) === 0) return [0x8000 + row, 1];
+			if (col >= 2 && col < 6) return [0xb000 + (col - 2) * 0x100 + (line & 0xff), 1];
+		}
 		if (line >= 96 && line < 160 && col >= 10 && col < 90) {
 			const row = (line - 96) >> 3, i = (col - 10) >> 1;
 			if (((line - 96) & 7) === 0 && !((col - 10) & 1)) return [0xb800 + 40 * row + i, 1];
@@ -1573,10 +1595,11 @@ const makeCpuRun = (o) => {
 	const finish = () => {	// the 6502 gets what its last cycle read; then its next cycle is known
 		const c = lastCpu;
 		let v = 0;
+		const cart = c.mmuCart === undefined ? c.rw ? c.expect !== undefined : !!c.rom : c.mmuCart;
 		if (c.rw) {
-			if (c.expect !== undefined) { v = c.got; if (v === undefined || v < 0) { st.floats++; v = c.addr >> 8; } }
+			if (cart) { v = c.got; if (v === undefined || v < 0) { st.floats++; v = c.addr >> 8; } }
 			else v = mem[c.addr];
-		} else if (!c.rom && c.region !== 'cctl') mem[c.addr] = c.data;
+		} else if (!cart && c.region !== 'cctl') mem[c.addr] = c.data;
 		lastCpu = null;
 		try { pending = gen.next(v).value; } catch (e) { st.err = e.message; st.done = true; pending = 0x0600; }
 		const pass = mem[0x86] | mem[0x87] << 8;
@@ -1977,7 +2000,7 @@ if (bigOpt && !engine) {
 		const bcRun = optNum('bcrun', 0);
 		if (bcRun) {
 			if (!bcFile) throw new Error('bcrun= needs bcimg=: the cartridge whose program runs');
-			cpuRun = makeCpuRun({ passes: bcRun, img: BIGPAT, bankSize: BT.bank, banks: BT.banks, start: BT.start, two: fam === 's4s5', byAddr: !!BT.byAddr, dma: !opts.includes('nodma'), max: optNum('bcmax', 0),
+			cpuRun = makeCpuRun({ passes: bcRun, img: BIGPAT, bankSize: BT.bank, banks: BT.banks, start: BT.start, two: fam === 's4s5', byAddr: !!BT.byAddr, dma: !opts.includes('nodma'), anticCart: opts.includes('anticcart'), max: optNum('bcmax', 0),
 				model: M });
 			big.cpu = cpuRun;
 		}
@@ -2844,6 +2867,9 @@ const CLOCK_START = optNum('clockstart', 0) * 1e6, WOBBLE = optNum('wobble', 0) 
 // this long before they are valid, and are garbage only for that long (a
 // 6502's address lines change together); without it, garbage from T_AH on
 const SETTLE = optNum('settle', 0), G_START = SETTLE ? Math.max(T_AH, T_ADS - SETTLE) : T_AH;
+// anticads=ns (bcrun=): ANTIC's own cycles have their address (and the selects) this long after PHI2's fall, where
+// the 6502's have theirs after tads: until then the bus keeps the last cycle's (nothing drives it), then settle
+const T_ADS0 = T_ADS, G_START0 = G_START, ANTIC_ADS = optNum('anticads', T_ADS), ANTIC_G = SETTLE ? Math.max(T_AH, ANTIC_ADS - SETTLE) : T_AH;
 const S5CLEAN = opts.includes('s5clean');
 let biK = -1, biStart = null, biScript = null, biCur = null, biPrev = null;	// (the cycle's two entries: looked up once a cycle)
 function busInputs(t) {
@@ -2856,6 +2882,7 @@ function busInputs(t) {
 	if (k !== biK || kStart !== biStart || script !== biScript) { biK = k; biStart = kStart; biScript = script; biCur = cycleAt(k); biPrev = cycleAt(k - 1); }
 	const cur = biCur, prev = biPrev;
 	let v;
+	const T_ADS = cur.dma ? ANTIC_ADS : T_ADS0, G_START = cur.dma ? ANTIC_G : G_START0;
 	if (ph < G_START) v = (prev.addr & ADDR_MASK) | selects(prev);
 	else if (cur.hold && ph < T_ADS) v = (cur.addr & ADDR_MASK) | selects(cur);	// (the same address again: no line moves)
 	else if (ph < T_ADS) {
@@ -2903,6 +2930,10 @@ const driven = () => {
 	return { oe, val };
 };
 
+// bcrun= on an XL/XE: RD4's and RD5's state (bit 0, bit 1), the selects its MMU holds high for it (S4 and S5 go low
+// only while their RD is high), their edges' place in the cycle, the edges in a cycle that is an access to the
+// 8K they switch, and the accesses whose RD said another than the program's cartridge
+const xlRd = { now: 3, mask: 0, edges: 0, min: Infinity, max: -Infinity, hit: 0, hits: [], wrong: 0 };
 const badCycles = new Set();	// cycles whose read was wrong or not there in time
 const results = { readsOk: 0, readsBad: 0, contention: 0, pollAnswered: false, pollBad: 0, pollCycles: 0, actionsBad: 0 };
 const failures = [];
@@ -2936,6 +2967,11 @@ const runChecks = (tt) => {
 		if (k - kStart >= script.length && !cpuOn()) break;
 		// bcrun=: what the 6502 or ANTIC gets in this read: the byte on D0-D7 70 ns before the cycle's end
 		if (c.cpu && stage === 1) c.got = d.oe === 0xff ? d.val : -1;
+		// ... and on an XL/XE the MMU's word on whose the cycle is: the cartridge's while RD4 (RD5) is high, else the RAM's
+		if (c.cpu && stage === 1 && mode === 'xl' && (c.region === 's4' || c.region === 's5')) {
+			c.mmuCart = !!mcu.gpio[c.region === 's4' ? RD4 : RD5].outputValue;
+			if (c.mmuCart !== c.cartOn) { xlRd.wrong++; fail(`cycle ${k - kStart} ${c.dma ? 'ANTIC' : '6502'} ${c.rw ? 'read' : 'write'} $${c.addr.toString(16)}: the cart is ${c.cartOn ? 'on' : 'off'} there and ${c.region === 's4' ? 'RD4' : 'RD5'} is ${c.mmuCart ? 'high' : 'low'}`); }
+		}
 		if (c.launchProbe !== undefined && stage === 1 && big && big.model && big.firstServed === undefined && d.oe === 0xff && d.val === big.bffc) big.firstServed = c.launchProbe;
 		if (c.cpu && stage === 2 && c.expect !== undefined) cpuRun.lead(c, cycleAt(k - 1), c.lastBad === undefined ? HALF : (k + 1) * T - c.lastBad);
 		// scan: what the 6502 got in this read is what it writes back
@@ -2976,8 +3012,18 @@ while (sim.clock.nanos < maxNanos) {
 		for (;;) {
 			const t = clock.nanos;
 			while (c1.t < t) { runChecks(c1.t); big.step1(); }
-			applyInputs(busInputs(t));
-			const k = Math.floor(t / T), c = biCur;
+			const k = Math.floor(t / T);
+			if (mode === 'xl') {
+				const r = (pins[RD4].outputValue ? 1 : 0) | (pins[RD5].outputValue ? 2 : 0);
+				if (r !== xlRd.now) {
+					const ph = t - k * T, c0 = cycleAt(k), hit = (r ^ xlRd.now) & (c0.region === 's4' ? 1 : c0.region === 's5' ? 2 : 0);
+					xlRd.edges++; if (ph < xlRd.min) xlRd.min = ph; if (ph > xlRd.max) xlRd.max = ph;
+					if (hit) { xlRd.hit++; if (xlRd.hits.length < 4) xlRd.hits.push(`cycle ${k - kStart} ${c0.dma ? 'ANTIC' : '6502'} ${c0.rw ? 'read' : 'write'} $${c0.addr.toString(16)} at ${ph.toFixed(0)} ns`); }
+					xlRd.now = r; xlRd.mask = (r & 1 ? 0 : 1 << S4) | (r & 2 ? 0 : 1 << S5);
+				}
+			}
+			applyInputs((busInputs(t) | xlRd.mask) >>> 0);
+			const c = biCur;
 			if (c.expect !== undefined && t >= k * T + HALF) {
 				let ok = true;
 				for (let b = 0; b < 8 && ok; b++) { const q = pins[DATA_SHIFT + b]; ok = !!q.outputEnable && !!q.outputValue === ((c.expect >> b & 1) === 1); }
@@ -3202,6 +3248,7 @@ if (big && opts.includes('launchprobe')) { console.log(`  launch: $BFFC answered
 if (big && big.switches) console.log(`  the script: ${big.switches()}`);
 if (cpuRun) {
 	console.log(`  the cartridge's program: ${cpuRun.passes} passes${cpuRun.err ? ` (${cpuRun.err})` : ''}; its counts: ERRORS ${cpuErr[0]}, WRONG BANK ${cpuErr[1]}, BAD SUM ${cpuErr[2]}; ${cpuRun.cycles} bus cycles, ${cpuRun.cartReads} reads of the cartridge by the 6502 and ${cpuRun.anticReads} by ANTIC, ${cpuRun.switches} bank writes; ${cpuRun.floats} reads found nothing on D0-D7`);
+	if (mode === 'xl') console.log(`    RD4/RD5: ${xlRd.edges} changes, ${xlRd.edges ? `${xlRd.min.toFixed(0)}-${xlRd.max.toFixed(0)} ns after PHI2's fall` : 'none'}; ${xlRd.hit} in a cycle that is an access to the 8K they switch${xlRd.hit ? ` (${xlRd.hits.join('; ')})` : ''}; ${xlRd.wrong} accesses with RD not as the cartridge is`);
 	for (const [k, [least, n, under]] of Object.entries(cpuRun.leads).sort()) console.log(`    ${k}: ${n} reads, the byte on the bus ${least.toFixed(0)} ns before the cycle's end at the least${under ? `, ${under} under 70 ns` : ''}`);
 }
 if (flashHooks) console.log(`  flash written here for the firmware: ${flashHooks.erased} bytes erased, ${flashHooks.programmed} programmed`);

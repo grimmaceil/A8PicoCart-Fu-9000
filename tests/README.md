@@ -999,6 +999,26 @@ own cartridge emulation until each has done 10 passes with its three
 error counts 0: a check of the test (the images, the routines, what the
 program expects) on an emulated 800, with nothing of the firmware in it.
 
+`--off` makes `BIGOFF<type>.CAR` (`bigtest/bigoff.asm`; 16K banks switched
+by a written byte: 63, 27-32, 64): what sf2 (Street Fighter II, CAR 63)
+does and BIGRAND never: the cart switched on and off again for every
+byte, by sf2's own copy loop, and the computer's RAM under the cartridge
+written, read back and read in turn with the cartridge. Its counts: RAM
+BAD, CART BAD. `--antic` makes `BIGANTIC63.CAR` (`bigtest/bigantic.asm`),
+for the eye on the real machine: ANTIC fetches a screen's rows and its
+character set from the cartridge's $8000-$9FFF, as sf2's text screens do;
+four blocks (rows and set from the cartridge or from RAM copies) must be
+alike and stand still, in four modes (the bank from the cart's RAM buffer
+or, switched away and back all the time as sf2 does, from its flash; the
+6502 in RAM or in the cartridge). In the bus simulation, `bcrun=` on an
+XL/XE has the MMU: S4 and S5 go low only while RD4 or RD5 is high, the
+RAM under a cartridge that is off is the 6502's, and the report says
+where in the cycle RD4/RD5 change; `anticcart` makes ANTIC's fetches a
+screen that is all the cartridge's (display list, rows, character set,
+players, both 8Ks in turn), `anticads=ns` gives ANTIC's cycles their
+address that long after PHI2's fall (v0.2.22, BIGRAND63, `anticcart`:
+right at 140 and 180 ns, bytes late at 220).
+
 Checked by hand on 2026-11-30, not in a suite (Altirra with its own
 cartridge emulation is not part of `run_all.py`, which models our cart):
 every type in Altirra 4.40 on a 64K 800XL ran its passes with all three

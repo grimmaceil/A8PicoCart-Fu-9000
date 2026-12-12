@@ -41,6 +41,13 @@ bank to bank by code in the cartridge. Its screen has the pass's seed as
 well; --start-pass N (hex) starts at that pass, to repeat one. "BAD SUM"
 there counts routines that came back with the wrong result. With --rand,
 --spoil of an address in $A800-$B7FF spoils that bank's routine.
+
+--off makes the off/on test (tests/bigtest/bigoff.asm): BIGOFF<type>.CAR, for
+the types with 16K banks that a written byte switches off: the cart switched
+on and off for every byte as sf2 does, and the computer's RAM under it used
+at once. --antic makes the ANTIC test (tests/bigtest/bigantic.asm):
+BIGANTIC<type>.CAR (63 if no type is given): ANTIC fetches a screen's rows
+and character set from the cartridge; for the eye, on the real machine.
 """
 import argparse
 import os
@@ -112,6 +119,7 @@ FAMILIES = {
     111: ('J(atari)Cart 1 MB', 8192, 128, True, {}),
 }
 BIG = tuple(TYPES)
+OFF_TYPES = (63, 27, 28, 29, 30, 31, 32, 64)	# --off, --antic: 16K banks, the bank and "off" from a written byte
 for _t, _f in FAMILIES.items():
     TYPES[_t] = _f[:4]
 
@@ -343,8 +351,10 @@ def main():
     ap.add_argument('--spoil', help='TYPE:BANK:ADDR (hex bank and address): one bit of that byte flipped')
     ap.add_argument('--rand', action='store_true', help='the random-access test (BIGRAND<type>.CAR)')
     ap.add_argument('--start-pass', default='0', help='--rand: the first pass (hex), to repeat a seed')
+    ap.add_argument('--off', action='store_true', help='the off/on test (BIGOFF<type>.CAR): 16K banks switched by a written byte')
+    ap.add_argument('--antic', action='store_true', help="the ANTIC test (BIGANTIC63.CAR): the screen's rows and character set from the cartridge")
     a = ap.parse_args()
-    a.types = a.types or ','.join(str(t) for t in (TYPES if a.rand else BIG))
+    a.types = a.types or ('63' if a.antic else ','.join(str(t) for t in (OFF_TYPES if a.off else TYPES if a.rand else BIG)))
     os.makedirs(a.out, exist_ok=True)
     spoil = None
     if a.spoil:
@@ -353,9 +363,16 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for t in (int(x) for x in a.types.split(',')):
             name, bank_size, banks, by_addr = TYPES[t]
-            if t in FAMILIES and not a.rand:
+            if t in FAMILIES and not (a.rand or a.off or a.antic):
                 sys.exit('type %d: only with --rand' % t)
-            if a.rand:
+            if a.off or a.antic:	# (BIGRAND's image, with another program)
+                if t not in OFF_TYPES:
+                    sys.exit('type %d: --off and --antic are for %s' % (t, ', '.join(str(x) for x in OFF_TYPES)))
+                ffoff = family(t).get('ffoff')
+                defs = ['-d:STARTPASS=0', '-d:OFFV=%d' % (0xFF if ffoff else 0x80), '-d:HOME=%d' % (254 if ffoff else 0), '-d:OTHER=%d' % (0 if ffoff else 1)]
+                body = rand_image(t, assemble(t, tmp, 'bigoff.asm' if a.off else 'bigantic.asm', 0xA800 - RAND_PROGRAM_IN_CART, defs))
+                stem = ('BIGOFF%d' if a.off else 'BIGANTIC%d') % t
+            elif a.rand:
                 body = rand_image(t, assemble(t, tmp, 'bigrand.asm', 0xA800 - RAND_PROGRAM_IN_CART,
                                               ['-d:STARTPASS=%d' % int(a.start_pass, 16)]))
                 stem = 'BIGRAND%d' % t
