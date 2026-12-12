@@ -425,6 +425,77 @@ are copies of the firmware's loops, not the loops themselves (the bus
 simulation runs the real UF2, but not a video), and the Pico's timing
 isn't modelled, only the Atari's.
 
+## The bench: `bench.py`
+
+**The suites run on the bench, single runs on the notebook.** The bench is
+the user's other machines, reached by ssh: all of them for the bus
+simulation, the Windows one also for Altirra (run from ssh, with no
+desktop: its windows don't come up on the notebook). A run spreads the
+suite's runs across them and gives the same result per run as a serial
+run, in minutes.
+
+    python tests/bench.py sim --uf2 FILE [--map FILE]   # tests/sim/run_all.sh, run by run
+    python tests/bench.py altirra                       # tests/altirra/run_all.py, in parts
+    python tests/bench.py all --uf2 FILE [--map FILE]   # both
+    [--hosts FILE]   # default .superpowers/bench-hosts.json
+
+From Git Bash on the notebook (Python's standard library, ssh, and bash for
+the sim's list). `--map` defaults to the UF2's name with `.elf.map`; the run
+stops if it isn't there. The menu ROM is `build/rom/A8PicoCart.rom`.
+
+**The hosts file** is outside git (`.superpowers/` is ignored: no machine
+names or paths in the repository). JSON:
+
+    {"busy": {"ssh": HOST, "cmd": COMMAND},
+     "hosts": [{"name": NAME, "ssh": HOST, "root": DIR, "node": FILE, "slots": N,
+                "altirra_slots": N, "python": FILE, "altirra": FILE, "mads": FILE, "osdir": DIR}]}
+
+- `busy` (optional): a command run on that ssh host first; exit status 0
+  means the bench is taken (the diagnostics repository's bench uses the same
+  machines), and nothing is run. That bench doesn't check our lock: one of its
+  runs started after ours overlaps ours (results stay right, times don't), and
+  it has priority: stop ours then (Ctrl-C: the locks go; jobs already running
+  on a host end by themselves).
+- `name`: for the lines; `ssh`: the host as ssh knows it (key auth: `ssh -o
+  BatchMode=yes`); `root`: the host's copy of the cart, forward slashes on
+  Windows too; `node`: its node (24, standard library only), with rp2040js in
+  `root/node_modules` or above (a one-time setup: the copy never touches it).
+- `slots`: the most jobs at once on that host: the lower of its physical cores
+  and its free memory over 0.5 GB (the heaviest run, `bigcart=63` with its 4 MB
+  image, peaks at 349 MB; a light one at 105 MB).
+- Altirra hosts (Windows) add `altirra_slots` (the most Altirra parts at once,
+  within `slots`), `python`, `altirra` (its `.exe`), `mads` and `osdir` (the
+  OS ROMs, outside the copy). The suite runs in as many parts as all hosts'
+  `altirra_slots` together.
+
+**A run:**
+1. the busy check; then each host is locked: `bench.lock` in its root, made
+   only if not there, holding the run's start time. A host that doesn't answer
+   or holds another run's lock is left out with a line (a second run at once
+   finds every host locked: "no host left, nothing run"). The lock goes at the
+   end, on an error and on Ctrl-C; one left by a killed run is removed by hand.
+2. the jobs: `BENCH_LIST=1 bash tests/sim/run_all.sh ../../fw/fw.uf2` prints
+   each run's script and arguments (`\x1f` between) instead of running it;
+   the Altirra parts are `run_all.py --part K/N` (every N-th case from the
+   K-th; `--list` prints the case names and runs nothing).
+3. the copy: `source/`, `tests/` (without `node_modules`, `__pycache__` and
+   `altirra/roms`), `build/rom/` and the firmware as `fw/fw.uf2` and
+   `fw/fw.elf.map`, one tar.gz unpacked by each host's tar; the old copy is
+   removed first.
+4. `tests/bench_worker.mjs` on each host: jobs as JSON lines in, results out,
+   no shell, each job's output capped at 1 MB. The jobs go out the longest
+   first (`build/bench-times.json`: each job's last time; unknown ones first
+   of all), never more on a host than its slots.
+
+**What you see:** a line per job as it ends (its time, host, number and
+arguments, `ok` or `UNEXPECTED`), an unexpected one with its output in full;
+every job's output in `build/bench/<suite>/<n>.txt` (sim: its place in
+`run_all.sh`; Altirra: its part); at the end each suite's total in its own
+words (`N unexpected result(s)`, `N failure(s)`), the time and each host's job
+count. A worker that dies has its jobs reported as unexpected ("no result"),
+and the run goes on on the others. The exit status is the number of
+unexpected results.
+
 ## Bus simulation: `sim/run_all.sh`
 
 Runs the real UF2 in [rp2040js](https://github.com/wokwi/rp2040js) (Wokwi's
