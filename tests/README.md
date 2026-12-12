@@ -1017,13 +1017,30 @@ by a written byte: 63, 27-32, 64): what sf2 (Street Fighter II, CAR 63)
 does and BIGRAND never: the cart switched on and off again for every
 byte, by sf2's own copy loop, and the computer's RAM under the cartridge
 written, read back and read in turn with the cartridge. Its counts: RAM
-BAD, CART BAD. `--antic` makes `BIGANTIC63.CAR` (`bigtest/bigantic.asm`),
-for the eye on the real machine: ANTIC fetches a screen's rows and its
-character set from the cartridge's $8000-$9FFF, as sf2's text screens do;
-four blocks (rows and set from the cartridge or from RAM copies) must be
-alike and stand still, in four modes (the bank from the cart's RAM buffer
-or, switched away and back all the time as sf2 does, from its flash; the
-6502 in RAM or in the cartridge). In the bus simulation, `bcrun=` on an
+BAD, CART BAD. `--antic` makes `BIGANTIC63.CAR` and `BIGANTIC28.CAR` (the
+same on a MegaCart 64K; `bigtest/bigantic.asm`): ANTIC fetches a screen's
+rows and its character set from the cartridge's $8000-$9FFF in mode 4, as
+sf2's text screens do, and GTIA's collisions count what it read wrong.
+Four blocks show the same five bars (red, green, blue, red, green) with
+gaps between: 1 rows and set from the cartridge, 2 rows from the
+cartridge and set from RAM, 3 rows from RAM and set from the cartridge, 4
+both from RAM (the control: its count must stay 0000). Black players and
+missiles stand over the gaps, whose characters are empty while every
+other character of the set but the bars' is solid: a wrong row byte in a
+gap, or a wrong byte of the set for a gap's character, is a collision,
+and a block with one in a frame counts 1 (half the cells are watched; a
+wrong byte in a bar is a hole or a wrong colour for the eye). The top
+four lines are the four modes with their four blocks' counts (hex), the
+running one marked `>`, 8.5 s each: BUFFER (the bank never changes: from
+the cart's RAM buffer) or FLASH (the bank switched away and back in every
+vertical blank and before every block, as sf2 does: every byte from
+flash), the 6502 in RAM or calling into the cartridge (CRT). A count in
+block 2 and not 3: the rows; in 3 and not 2: the character set; only in
+FLASH modes: the bytes from flash come too late for ANTIC. Checked in
+Altirra: both images 0000 in all modes over 2200 frames, and with one row
+byte or one set byte spoilt (`--spoil 28:0:8104`, `28:0:9200`) the counts
+run in every block (the RAM's copies are made from the cartridge). The
+bus simulation has no GTIA and no interrupts: not there. In it, `bcrun=` on an
 XL/XE has the MMU: S4 and S5 go low only while RD4 or RD5 is high, the
 RAM under a cartridge that is off is the 6502's, and the report says
 where in the cycle RD4/RD5 change; `anticcart` makes ANTIC's fetches a

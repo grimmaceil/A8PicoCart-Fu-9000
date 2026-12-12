@@ -68,3 +68,13 @@ text is corrupt (glyphs "rolled", from a wrong address; colour tables wrong). Ri
 - tests/bigtest/bigantic.asm (mkbigtest.py --antic): BIGANTIC63, for the eye. In Altirra: runs, modes change,
   BAD 00. mkbigtest.py --off: BIGOFF63 (and 27-32, 64). Altirra: 14 passes, counts 0.
 - bus_sim.mjs: anticcart (ANTIC's screen all the cartridge's), anticads=ns.
+
+## 2026-12-12, later: v0.2.23 and BIGANTIC v2
+- The cart's drive had a corruption bug (fixed in v0.2.23); sf2.car and the first BIGANTIC63 on it each had a
+  damaged sector. On v0.2.23, files verified: sf2 better, its text still corrupt, varying from run to run. The
+  first BIGANTIC63 (stripes for the eye): block 3 (rows from RAM, set from the cartridge) right most often:
+  suspect ANTIC's row fetches from the cartridge.
+- BIGANTIC v2 (bigantic.asm, mkbigtest.py --antic: BIGANTIC63.CAR, BIGANTIC28.CAR): mode 4, five colour bars,
+  collisions counted per block and mode (the file's head says how). Altirra: 0000 everywhere over 2200 frames;
+  a spoilt row byte ($8104) or set byte ($9200): every block counts every frame. Not in the bus simulation
+  (no GTIA, no interrupts).
