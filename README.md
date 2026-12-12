@@ -131,9 +131,10 @@ UF2 in [firmware/](firmware/README.md); what has been tried on real
 hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
 
 - **The menu.** RETURN or the fire button starts the highlighted file. Up
-  and down: the arrow keys, `-` and `=`, or the stick. A page on and back
-  (17 files): `*` and `+`, the cursor right and left keys, or the stick
-  right and left. `B` goes up a folder, `Esc` searches, `X` boots the
+  and down: the arrow keys, `-` and `=`, or the stick (a joystick in port 1
+  or 2). A page on and back (17 files): `*` and `+`, the cursor right and
+  left keys, or the stick right and left; on the first page's first entry
+  of a folder or a search's list the stick's left goes back, as `B`. `B` goes up a folder, `Esc` searches, `X` boots the
   Atari with no cartridge image (the printer and BASIC below still work).
   The three switches on the bottom line show their word in inverse while
   they are on.
@@ -175,9 +176,21 @@ hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
   a power-on, what was started last, with the same drive list and
   switches. The cart's button forgets it.
 - **Cartridges over 128K** (Atarimax 1 MB, MegaCart 256K to 2 MB, MegaMax
-  2 MB; CAR types 30, 31, 32, 42, 61, 64, 75): with the current firmware,
-  all listed carts work on Atari 400, 800, XL and XE. The user also reports
-  1 MB carts working on the 800 and 800XL.
+  2 MB; CAR types 30, 31, 32, 42, 61, 64, 75) run on the XL/XE; **on a
+  400 or 800 from this branch's build, not tried on hardware yet** (right
+  slot empty; the released build says "Carts over 128K: XL/XE only").
+  The test build v0.2.22 adds J(atari)Cart 8K to 1 MB (CAR 104-111),
+  aDawliah (69, 70), XEGS 64K banks 8-15 (67), Right slot 8K and 4K and
+  Low bank 8K (21, 59, 53; the right-slot ones on a 400/800 only) and
+  Flash MegaCart 4 MB (63): not tried on hardware yet.
+- **The drive, from test build v0.2.23:** a fix for upstream's flash layer,
+  which on a much-used, nearly full drive could put a file's data on
+  another file's sector. The drive is 30,600 sectors, 58 KB smaller, so
+  after flashing v0.2.23 it must be formatted again: back it up first,
+  flash, hold fire on joystick 1 while switching the Atari on and press R
+  at `Reset flash memory?`, then copy the files back. Until then a write
+  that finds no room fails (a write error on the PC) and never lands on
+  another file.
 - **A 400/800 with 32K gets 48K by itself.** If the menu finds no RAM at
   $8000-$BFFF (an 800 with two 16K cards, for example), the cart is that
   RAM for disk images, XEX files and `X`: "K=48K" shows in the logo's top
@@ -203,7 +216,11 @@ hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
   a 32K 800, prefer power off/on to the button for cartridge games. The
   cartridge slot has no reset line, and the button is on the Pico's RUN
   pin, so the firmware can't change this (only a button on a spare pin
-  could: GPIO 28 and 29 are free).
+  could: GPIO 28 and 29 are free). The cart's own menu runs from the
+  cart's ROM too, so on such a machine the button there can also need a
+  power cycle. **Two spare pins, GPIO 28 and 29, are kept free for soft
+  buttons** that the firmware would read (a button to GND, the internal
+  pull-up): not fitted, no hardware changes for now.
 
 What these build on: the cartridge, its menu and the XEX loader are Robin
 Edwards' and Jonathan Halliday's (below); the big carts follow
@@ -250,7 +267,7 @@ cartridge is inserted in an Atari.
 
 ## Videos
 
-The cart plays short video clips with sound on an Atari with an NTSC picture. Copy an `.A8V` file to the cart's drive like any other file: the menu lists it, RETURN plays it, and any key, START, SELECT, OPTION or the fire button goes back to the menu. (PAL machines aren't supported.)
+The cart plays short video clips with sound on an Atari with an NTSC picture. Copy an `.A8V` file to the cart's drive like any other file: the menu lists it, RETURN plays it, and any key, START, SELECT, OPTION or the fire button of either joystick goes back to the menu. (PAL machines aren't supported.)
 
 - **Try it:** [video/SAMPLE.A8V](video/SAMPLE.A8V), the sample clip retained in the repository.
 - **Make your own** from any clip your PC can open (mp4, avi, mov ...): the scripts in [tools/a8video](tools/a8video/) set up what they need on the first run (Python 3 is the only thing to install; ffmpeg, for the sound, is optional).

@@ -126,20 +126,47 @@ def write_protected(atr):
 SCAN_MAP = '44 ######*######.. 72'.ljust(40)
 
 
+def banner_blob():
+    """The menu's banner as the cart sends it (CART_CMD_BANNER): banner.h's
+    bytes for $1000 on, the version (version.inc) drawn into the bitmap as
+    banner.c does: lines 0-4 from BANNER_VER_X, in BANNER_VER_VALUE."""
+    h = open(os.path.join(HERE, '..', '..', 'source', 'Pico VSCode Project', 'a8_pico_cart', 'banner.h')).read()
+    d = lambda n: int(re.search(r'#define %s\s+(\w+)' % n, h).group(1), 0)
+    data = bytearray(int(x, 16) for x in re.findall(r'0x([0-9a-f]{2})', h.split('banner_bin[BANNER_LEN]')[1]))
+    font = re.search(r'BANNER_GLYPHS\s+"([^"]*)"', h).group(1)
+    glyphs = [[int(v, 16) for v in g.split(', ')] for g in re.findall(r'\{ (\d+, 0x[^}]*) \}', h)]
+    assert len(data) == d('BANNER_LEN') and len(glyphs) == len(font)
+    ver = re.search(r'\.byte "\s*(v[^"]*)"', open(os.path.join(HERE, '..', '..', 'source', 'Atari Boot ROM', 'version.inc')).read()).group(1)
+    x0, w = d('BANNER_VER_X'), d('BANNER_VER_W')
+    for y in range(5):
+        x = x0
+        for c in ver.upper():
+            if c not in font:
+                continue
+            f = glyphs[font.index(c)]
+            for i in range(f[0]):
+                if f[1 + y] >> (f[0] - 1 - i) & 1 and x < x0 + w:
+                    data[y * 40 + x // 4] |= d('BANNER_VER_VALUE') << (6 - 2 * (x & 3))
+                x += 1
+            x += 1
+    return bytes(data)
+
+
 def banner_offset(rom):
-    """Where the firmware writes its banner in the boot ROM
-    (show_status_in_menu): the 22 characters before the first "Electrotrains
-    2023" (in screen codes); -1 if the ROM hasn't got it."""
-    credit = bytes(c - 32 if c < 96 else c for c in b'Electrotrains 2023')
-    at = open(rom, 'rb').read().find(credit, 22)
-    return at - 22 if at >= 0 else -1
+    """Where the firmware writes its diagnostic line in the boot ROM
+    (show_status_in_menu): diag_text, from the ROM's labels beside it (rom.h
+    has it as A8PicoCart_rom_diag_text); -1 without them."""
+    lab = os.path.splitext(rom)[0] + '.lab'
+    for line in open(lab) if os.path.exists(lab) else ():
+        parts = line.split()
+        if len(parts) == 3 and parts[2] == 'DIAG_TEXT':
+            return int(parts[1], 16) - 0xA000
+    return -1
 
 
-# the menu's fixed rows: row 0 is the logo's first line (nothing else is
+# the menu's fixed rows: rows 0-4 are under the banner (nothing is written
 # there), row 22 the help line (inverse), row 23 the switch line
-# the logo's top line, with the version from the menu source's version.inc
-TOP_LINE = '   _   ___ ___ _       ___    ' + re.search(r'\.byte "(.{5})"', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'source', 'Atari Boot ROM', 'version.inc')).read()).group(1) + ' _   '
-SWITCH_LINE = ' Option=BASIC   P=PRINTER   R=REMEMBER  '
+SWITCH_LINE = ' Option=BASIC P=PRINTER R=REMEMBER K=48K'
 HELP_LINE = 'Ret=Run < >=Drive B=Back X=Boot Esc=Find'
 SWITCH_ROW, HELP_ROW = 23, 22
 
@@ -164,28 +191,23 @@ def screen_codes(text, inverse=False):
     return bytes((c - 32 if c < 96 else c) | (0x80 if inverse else 0) for c in text.encode('ascii'))
 
 
-# bank 3's mark (bank3_answer): "K=48K" in the gap of the logo's top line, columns
-# 17-21, on a 32K 400/800 only: inverse while bank 3 RAM is on, normal while off
-MARK, MARK_COL = 'K=48K', 17
+# bank 3's mark (bank3_answer): "K=48K" at the switch line's end, columns
+# 35-39, on a 32K 400/800 only, "48K" in inverse while bank 3 RAM is on
+# (MARK_AT: the screen's offset of its "4")
+MARK, MARK_AT = 'K=48K', SWITCH_ROW * 40 + 37
 
 
-def top_line(on):
-    """Row 0 with the mark: on True inverse, False normal, None none."""
-    logo = screen_codes(TOP_LINE)
-    if on is None:
-        return logo
-    return logo[:MARK_COL] + screen_codes(MARK, on) + logo[MARK_COL + len(MARK):]
-
-
-def switch_line(basic, printer, remember):
-    """The screen's row 23: the three switches beside their keys, each
-    one's word in inverse while it's on (BASIC columns 8-12, PRINTER 18-24,
-    REMEMBER 30-37)."""
+def switch_line(basic, printer, remember, mark=None):
+    """The screen's row 23: the switches beside their keys, each one's word
+    in inverse while it's on (BASIC columns 8-12, PRINTER 16-22, REMEMBER
+    26-33, 48K 37-39); "K=48K" only with a mark (True on, False off)."""
     row = bytearray(screen_codes(SWITCH_LINE))
-    for on, word in ((basic, 'BASIC'), (printer, 'PRINTER'), (remember, 'REMEMBER')):
+    for on, word in ((basic, 'BASIC'), (printer, 'PRINTER'), (remember, 'REMEMBER'), (mark, '48K')):
         at = SWITCH_LINE.index(word)
         if on:
             row[at:at + len(word)] = screen_codes(word, True)
+    if mark is None:
+        row[35:] = bytes(5)
     return bytes(row)
 
 
@@ -194,25 +216,34 @@ def switch_names(row):
     for b in (0, 1):
         for p in (0, 1):
             for r in (0, 1):
-                if bytes(row) == switch_line(b, p, r):
-                    return ' '.join(w if on else w.lower() for w, on in (('BASIC', b), ('PRINTER', p), ('REMEMBER', r)))
+                for m in (None, False, True):
+                    if bytes(row) == switch_line(b, p, r, m):
+                        return ' '.join(w if on else w.lower() for w, on in (('BASIC', b), ('PRINTER', p), ('REMEMBER', r))) + \
+                            {None: '', False: ' k=48k', True: ' K=48K'}[m]
     return bytes(row).hex(' ')
 
 
-def fixed_rows(screen, basic, printer, remember):
-    """Problems with a saved screen's rows 0, 22 and 23: the plain logo
-    line, the help line, the switch line with these switches on."""
+def fixed_rows(screen, basic, printer, remember, mark=None, search=False):
+    """Problems with a saved screen's rows 0-4, 22 and 23: nothing under the
+    banner, the help line (its end: search=True, a search's list), the
+    switch line with these switches on (mark: K=48K, see switch_line)."""
     p = []
-    if screen[0:40] != screen_codes(TOP_LINE):
-        p.append('row 0: %s, want the logo\'s first line and nothing else' % screen[0:40].hex(' '))
+    if any(screen[0:2] + bytes([screen[2] & 0x7F]) + screen[3:200]):	# (but E:'s cursor, an inverse blank at row 0, column 2)
+        p.append('rows 0-4: %s, want nothing under the banner' % screen[0:200].hex(' '))
     row = screen[SWITCH_ROW * 40:SWITCH_ROW * 40 + 40]
-    if row != switch_line(basic, printer, remember):
+    if row != switch_line(basic, printer, remember, mark):
         p.append('row %d, the switch line: "%s", want "%s" (capitals: in inverse, on)'
-                 % (SWITCH_ROW, switch_names(row), switch_names(switch_line(basic, printer, remember))))
+                 % (SWITCH_ROW, switch_names(row), switch_names(switch_line(basic, printer, remember, mark))))
     row = screen[HELP_ROW * 40:HELP_ROW * 40 + 40]
-    if row != screen_codes(HELP_LINE, True):
+    if row != help_line(search):
         p.append('row %d, the help line: %s, want "%s" in inverse' % (HELP_ROW, row.hex(' '), HELP_LINE))
     return p
+
+
+def help_line(search=False):
+    """Row 22: the help line in inverse; for a search's list "[Search
+    results]" in the place of its last 16 characters (show_diag)."""
+    return screen_codes(HELP_LINE[:24] + ('[Search results]' if search else HELP_LINE[24:]), True)
 
 
 def percom(nsec, secsize):
@@ -246,7 +277,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
                 cart=False, xex=False, sled=True, ras=True, hold_ms=250, boot_ms=20, printer=True, big=0,
                 bank3_off=False, bank3_bad=False, nfiles=None, multi=0,
                 prn_gap_ms=10000, txt_lines=0, early_answer=False,
-                atx=False, atx_timed=True, tape=0, cas_trap=True):
+                atx=False, atx_timed=True, tape=0, cas_trap=True, folder=False):
     """txt_lines: the rows of the text reader's file (text.bin; 0: the menu
     has no text file).
     prn_gap_ms: the pause without printer output after which a record starts
@@ -308,6 +339,8 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'HANDOVER': 400, 'EARLY': int(early_answer),
             'TXT': int(txt_lines > 0), 'TXTLINES': max(txt_lines, 23), 'TXTSIZE': max(txt_lines, 23) * 40,
             'TAPE': int(bool(tape)), 'TAPESIZE': tape or 16, 'CASTRAP': int(cas_trap),
+            'BANNERSIZE': len(open(os.path.join(os.path.dirname(path), 'banner.bin'), 'rb').read()),
+            'FOLDER': int(folder),
             'ATX': int(atx), 'ATXTIME': int(atx_timed), 'DISKOFF': 0 if atx else 16, 'ASPT': 26 if nsec == 1040 else 18,
             'AREV': us(ATX_REV_US), 'ACMD': us(ATX_CMD_US), 'ASTEP': us(ATX_STEP_US), 'ASETTLE': us(ATX_SETTLE_US),
             'ASEC': us(ATX_SECTOR_MFM_US if nsec == 1040 else ATX_SECTOR_FM_US), 'AXFER': us(ATX_XFER_US)}
@@ -346,7 +379,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         game_rom=None, xex=None, cart_runs=False, xex_in_menu=False, sled=True, big=0, big_rom=None,
         hold_ms=250, boot_ms=20, printer_on=True, bank3_off=False, bank3_bad=False, nfiles=None, multi=0,
         prn_gap_ms=10000, text=None, early_answer=False, atx_timed=True, stop_ends=False,
-        cas=None, cas_trap=True):
+        cas=None, cas_trap=True, folder=False):
     """cas: a CAS file: the model then has a tape and no drives (atr may be
     None); cas_trap False: without the tape's trap (a control).
     stop_ends: a CPU that stops (a jam, a BRK: the debugger's window says
@@ -381,6 +414,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
             if len(parts) == 3 and parts[2] in ('ATRIRQ.DONE', 'ATRTRAP.DONE'):
                 trapdone = int(parts[1], 16)
     shutil.copy(rom, os.path.join(d, 'a8pc.rom'))
+    open(os.path.join(d, 'banner.bin'), 'wb').write(banner_blob())
     if cas:
         shutil.copy(cas, os.path.join(d, 'tape.cas'))
         os.chmod(os.path.join(d, 'tape.cas'), 0o666)
@@ -438,7 +472,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
                 nfiles=nfiles, multi=multi, prn_gap_ms=prn_gap_ms,
                 txt_lines=len(rows) // 40 if text else 0, early_answer=early_answer,
                 atx=is_atx(atr), atx_timed=atx_timed,
-                tape=os.path.getsize(cas) if cas else 0, cas_trap=cas_trap)
+                tape=os.path.getsize(cas) if cas else 0, cas_trap=cas_trap, folder=folder)
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA
@@ -598,6 +632,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         # ... bank 3's addresses that read as open bus, and its compares passed
         # in the pass with RD4 high
         'open3': reports['A8PC_OPEN'], 'rdhigh': reports['A8PC_RDHIGH'],
+        'updir': reports['A8PC_UPDIR'],	# UP_DIR's: 1 from a folder (folder=True), 0 from the top
         'ram': reports['A8PC_RAM'], 'ramsiz': reports['A8PC_RAMSIZ'], 'verdict': reports['A8PC_VERDICT'],
         'tape_records': len(reports['A8PC_TAPE']),	# the tape's records served
         # an ATX's reads: (the cycle count when it came, sector, the slot read last (99: none), FDC status)
@@ -627,7 +662,7 @@ def parse_trace(txt):
 REPORTS = ('A8PC_ATRMODE', 'A8PC_PRN', 'A8PC_PRNFILE', 'A8PC_PRNGAP', 'A8PC_SWAP', 'A8PC_FLIP', 'A8PC_RETRY', 'A8PC_RESEND', 'A8PC_CART', 'A8PC_XEX',
            'A8PC_BUTTON', 'A8PC_OFF', 'A8PC_BIG', 'A8PC_RAM', 'A8PC_RAMSIZ', 'A8PC_VERDICT', 'A8PC_BANKRAM', 'A8PC_OPEN',
            'A8PC_RDHIGH', 'A8PC_SELFTEST', 'A8PC_RDOPEN', 'A8PC_RDMOVE', 'A8PC_RDCLOSE', 'A8PC_RDSTRAY',
-           'A8PC_ATXT', 'A8PC_ATXR', 'A8PC_TAPE')
+           'A8PC_ATXT', 'A8PC_ATXR', 'A8PC_TAPE', 'A8PC_UPDIR')
 
 
 def parse_reports(txt):

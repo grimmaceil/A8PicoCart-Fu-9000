@@ -8,12 +8,17 @@ FW="$HERE/../source/Pico VSCode Project/a8_pico_cart"
 OUT="$(mktemp -d)"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bus_timing.c" -o "$OUT/test_bus_timing"
 "$OUT/test_bus_timing"
+# flash_fs.c, the USB drive's sectors in the flash's 4K blocks, on a fake flash
+# (the SDK headers it includes are empty here: the test has what it uses of them)
+mkdir -p "$OUT/sdk/pico" "$OUT/sdk/hardware" && touch "$OUT/sdk/pico/stdlib.h" "$OUT/sdk/hardware/flash.h" "$OUT/sdk/hardware/sync.h"
+gcc -std=c11 -O2 -Wall -Wextra -Werror -Wno-int-to-pointer-cast -I"$FW" -I"$OUT/sdk" "$HERE/test_flash_fs.c" -o "$OUT/test_flash_fs"
+"$OUT/test_flash_fs"
 # flash FS image: five files the menu lists, sorted ALPHA.CAR first (CAR, ROM,
 # XEX, and two blank single density ATRs, one with a name longer than the
 # menu's line: the simulation's drivetest). The CAR is an 8K cartridge of
 # "A8PC" lines and the XEX 300 bytes of "XEX" lines: the simulation's Remember
 # tests look for them on the bus. flashfs-r.img has a folder, for those tests.
-gcc -O1 -w -I"$FW/fatfs" -o "$OUT/mkflashfs" "$HERE/mkflashfs.c" "$FW/fatfs/ff.c" "$FW/fatfs/ffunicode.c"
+gcc -O1 -w -I"$FW" -I"$FW/fatfs" -o "$OUT/mkflashfs" "$HERE/mkflashfs.c" "$FW/fatfs/ff.c" "$FW/fatfs/ffunicode.c"
 { printf 'CART\000\000\000\001\000\000\000\000\000\000\000\000'; yes A8PC | head -c 8192; } > "$OUT/ALPHA.CAR"
 head -c 8192 /dev/zero > "$OUT/beta.rom"; yes XEX | head -c 300 > "$OUT/GAMMA.XEX"
 LONG="$OUT/Long name test disk - a name over 31 characters - Disk 1.atr"
@@ -33,10 +38,49 @@ for t, size in ((30, 262144), (31, 524288), (32, 1048576), (42, 1048576), (61, 2
     open('%s/BIG%d.CAR' % (sys.argv[1], t), 'wb').write(head + body)
 PY
 "$OUT/mkflashfs" "$HERE/sim/flashfs-big.img" "$OUT/BIG30.CAR" "$OUT/BIG31.CAR" "$OUT/BIG32.CAR" "$OUT/BIG42.CAR" "$OUT/BIG61.CAR" "$OUT/BIG64.CAR" "$OUT/BIG75.CAR" > /dev/null
+# flashfs-4m.img: a made-up Flash MegaCart 4 MB (CAR type 63), the same pattern, alone: the largest image
+python3 - "$OUT" <<'PY'
+import sys
+body = bytes(((((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff) for p in range(4194304))
+open(sys.argv[1] + '/BIG63.CAR', 'wb').write(b'CART' + (63).to_bytes(4, 'big') + (sum(body) & 0xffffffff).to_bytes(4, 'big') + bytes(4) + body)
+PY
+"$OUT/mkflashfs" "$HERE/sim/flashfs-4m.img" "$OUT/BIG63.CAR" > /dev/null
+# flashfs-fam.img: a made-up CAR of every type up to 128K and of the new larger ones (bigcart.h: the 400/800 serves
+# them all with one engine), F01.CAR to F111.CAR, and four files without a header (16K; 32K, 64K, 128K: XEGS by
+# size). The same pattern; where the type shows $8000-$9FFF at power-on, 0 at the place the OS reads as $9FFC
+# (the 400/800's patch: docs/DEVELOPMENT.md)
+python3 - "$OUT" <<'PY'
+import sys
+pat = lambda p: (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff
+FAM = [(1, 8), (2, 16), (3, 16), (8, 64), (9, 64), (10, 64), (11, 64), (12, 32), (13, 64), (14, 128), (15, 16), (17, 128), (18, 40), (22, 32), (23, 256), (24, 512), (25, 1024),
+       (26, 16), (27, 32), (28, 64), (29, 128), (33, 32), (34, 64), (35, 128), (36, 256), (37, 512), (38, 1024), (39, 8), (40, 16), (41, 128), (43, 128), (44, 8), (45, 16), (46, 4),
+       (50, 64), (51, 128), (52, 32), (54, 128), (55, 256), (56, 512), (57, 2), (58, 4),
+       (21, 8), (53, 8), (59, 4), (67, 64), (69, 32), (70, 64), (104, 8), (105, 16), (106, 32), (107, 64), (108, 128), (109, 256), (110, 512), (111, 1024)]
+LO = {2, 12, 13, 14, 18, 40, 67} | set(range(23, 39))
+RIGHT = {21: 0x1ffc, 53: 0x1ffc, 59: 0x0ffc}		# an image at $8000 only: 0 at its $9FFC, as a right slot cartridge has it (never patched)
+names = []
+for t, k in FAM:
+    body = bytearray(pat(p) for p in range(k * 1024))
+    if t in LO:
+        body[0x4ffc if t == 18 else 0x1ffc] = 0
+    if t in RIGHT:		# ... and its init address at $9FFE: $8010 (the 4K: $9010)
+        body[RIGHT[t]] = 0
+        body[RIGHT[t] + 2:RIGHT[t] + 4] = bytes([0x10, 0x90 if t == 59 else 0x80])
+    names.append('F%02d.CAR' % t)
+    open('%s/%s' % (sys.argv[1], names[-1]), 'wb').write(b'CART' + t.to_bytes(4, 'big') + (sum(body) & 0xffffffff).to_bytes(4, 'big') + bytes(4) + body)
+for k in (16, 32, 64, 128):
+    body = bytearray(pat(p) for p in range(k * 1024))
+    body[0x1ffc] = 0
+    names.append('R%03d.ROM' % k)
+    open('%s/%s' % (sys.argv[1], names[-1]), 'wb').write(body)
+open(sys.argv[1] + '/fam.list', 'w').write('\n'.join(names))
+PY
+( cd "$OUT" && ./mkflashfs "$HERE/sim/flashfs-fam.img" $(cat fam.list) > /dev/null )
 # flashfs-16.img: the 8K CAR and a 16K ROM (all $FF: an 8K cartridge's
 # header isn't in it), for the right slot test: on an 800 with a cartridge
 # there, the 16K one must be refused
-head -c 16384 /dev/zero | tr '\000' '\377' > "$OUT/BIG16K.ROM"
+# ($9FFC = 0 in it, as XL/XE carts have it: the 400/800 patch in load_file, launch16)
+{ head -c 8188 /dev/zero | tr '\000' '\377'; printf '\000'; head -c 8195 /dev/zero | tr '\000' '\377'; } > "$OUT/BIG16K.ROM"
 "$OUT/mkflashfs" "$HERE/sim/flashfs-16.img" "$OUT/ALPHA.CAR" "$OUT/BIG16K.ROM" > /dev/null
 # flashfs-m.img: eleven small disk images (40 sectors), for the ten-disk drive list
 # (every byte of disk n's sectors is n: the simulation's disktest tells the disks apart)
@@ -48,7 +92,7 @@ python3 "$HERE/mkatx.py" "$OUT/PROT.ATX"
 python3 "$HERE/mkcas.py" "$OUT/TAPE.CAS"
 { cat "$OUT/TAPE.CAS"; printf 'fsk \004\000\000\000\001\002\003\004'; } > "$OUT/TURBO.CAS"
 "$OUT/mkflashfs" "$HERE/sim/flashfs-f.img" "$OUT/ALPHA.CAR" "$OUT/PROT.ATX" "$OUT/SHORT.ATR" "$OUT/TAPE.CAS" "$OUT/TURBO.CAS" > /dev/null
-echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-big.img, flashfs-16.img, flashfs-m.img, flashfs-f.img"
+echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-big.img, flashfs-4m.img, flashfs-fam.img, flashfs-16.img, flashfs-m.img, flashfs-f.img"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_sio.c" "$FW/atr_sio.c" -o "$OUT/test_atr_sio"
 "$OUT/test_atr_sio"
 # the drive list (ten disks; the disk swap key and auto-flip move D1:'s), and the printer's records as text
@@ -87,6 +131,14 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_basic_rom.c" "$FW/basic_r
 "$OUT/test_basic_rom"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_menu_names.c" "$FW/menu_names.c" -o "$OUT/test_menu_names"
 "$OUT/test_menu_names"
+# the menu's banner as the cart sends it (banner.c): its chunks, the version
+# (version.inc's, as build.sh passes it) drawn into it; and one wider than
+# its box, cut at the box's end
+V=$(sed -n 's/^[[:space:]]*\.byte "[[:space:]]*\(v[^"]*\)".*/\1/p' "$HERE/../source/Atari Boot ROM/version.inc")
+for v in "$V" v10.20.30; do
+	gcc -std=c11 -Wall -Wextra -Werror -I"$FW" -DA8_VERSION="\"$v\"" "$HERE/test_banner.c" "$FW/banner.c" -o "$OUT/test_banner"
+	"$OUT/test_banner"
+done
 # the text reader's rows: the wrap, the character sets, the moves through a file
 gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_reader.c" "$FW/reader.c" -o "$OUT/test_reader"
 "$OUT/test_reader"
@@ -143,8 +195,9 @@ done <<'RUNS'
 150 key=key held
 150 key=shift held
 150 key=fire held
+150 key=fire2 held
 RUNS
-echo "vsim: PASS ($runs runs: the clip checked line by line, three faults mended, six keys)"
+echo "vsim: PASS ($runs runs: the clip checked line by line, three faults mended, seven keys: both ports' fire)"
 log=$(python3 -m unittest discover -s "$HERE/../tools/a8video/tests" -p test_a8v.py 2>&1) || { echo "$log"; exit 1; }
 echo "test_a8v.py (the converter's file format): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
 # no personal paths or addresses in the tracked files (public repository)

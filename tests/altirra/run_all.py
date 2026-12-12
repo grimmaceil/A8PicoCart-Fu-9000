@@ -3,7 +3,7 @@
 the RESET hook) against the real 400/800 OS ROMs, with the cartridge modelled
 (a8pc400.atdevice.in). Not in the repository: the OS ROMs and Altirra.
 
-  python run_all.py --rom build/A8PicoCart.rom --osdir DIR [--only NAME] [--games DIR]
+  python run_all.py --rom build/A8PicoCart.rom --osdir DIR [--only NAME] [--games DIR] [--part K/N] [--list]
 
 --osdir holds the four 400/800 OS ROMs, found by CRC32 (any file names).
 Altirra comes from $ALTIRRA (default: see run_altirra.py), MADS from $MADS.
@@ -58,10 +58,11 @@ on an 800 unless BASIC is on and it has a /BASIC-ROM image: it must then go
 off altogether (NO_CART answers 0: no window, VIMIRQ the OS's own, the RAM
 at $A000 back); with that image and BASIC on, and on an 800XL, ATR mode
 starts as before, the trap taking nothing.
-The menu's fixed rows are checked wherever a screen is saved: row 0 is the
-logo's first line and nothing else, row 22 the help line in inverse, row 23
-the switch line (" Option=BASIC   P=PRINTER   R=REMEMBER  ", each word in
-inverse while its switch is on).
+The menu's fixed rows are checked wherever a screen is saved: nothing in
+rows 0-4 (the banner is there: banner.asm, which the model sends), row 22
+the help line in inverse, row 23 the switch line (" Option=BASIC P=PRINTER
+R=REMEMBER K=48K", each word in inverse while its switch is on, "K=48K"
+only on a 32K 400/800).
 The printer switch: "menu P key" presses P three times (off, on, off: the
 switch line must follow, and PRINTER ($0C) go out each time), then RETURN on
 a test disk that prints. The "printer off" runs start with the switch off.
@@ -70,13 +71,17 @@ model, no P: command through the trap, the trap's printer compare patched
 to $FF, CIO's OPEN of P: ending in error 138 (the bus's timeout: no printer
 is there), and on OS rev. A and B a P: command frame seen at SIO's own exit
 ($EA0D). D1: and D2: must still come through the trap, none past it.
-The "menu diagnostics key" run: the menu must start quiet (row 4 has the
-fork's name, "M.Grimm 2026" and the credit, row 5 the list's first row), show the cartridge's banner
-on row 4 and the bus timing scan's map over the list's first row (row 5) at '?', and hide them again
-at the third '?', the list's first row back; row 23, the switch line, must stay as it is throughout; the banner must be the one the ROM had when the menu
+The "menu diagnostics key" run: the menu must start quiet (rows 5 and 6 the
+list's first rows), show the cartridge's banner and the credit on row 5 and
+the bus timing scan's map on row 6 at '?', and hide them again at the third
+'?', the list's rows back; row 23, the switch line, must stay as it is throughout; the banner must be the one the ROM had when the menu
 started (the model blanks it at the first command, as the firmware changes
 it), and the map the one the scan left, though a whole name fetched since
 has gone over it in the window. Then RETURN boots the test disk.
+The "menu stick left" runs (v0.2.12): the stick's right a page on, its left
+a page back, and only on the first page's first entry back as B: in a
+folder up a folder (one UP_DIR, and none from page 2; the model's directory
+is a folder until then), at the top level nothing (no UP_DIR).
 The "write-protected" runs: an image whose ATR header has the write-protect
 flag (byte 15 bit 0) must be read-only, as on the cart: its status has bit 3,
 its writes are answered $90 and their data isn't on the disk, and its reads
@@ -114,6 +119,7 @@ the real SIO bus, and a remembered X=Boot switch the cartridge off.
 """
 import argparse
 import glob
+import itertools
 import os
 import re
 import shutil
@@ -361,14 +367,16 @@ XBOOT_BASIC_STARTED = 'pc=$A000 and db($A000)!=$AD and db($D5FC)=$41 and db($D5F
 def menu_commands(log):
     """Commands the menu sent through wait_for_cart (the trace's "? @a+$C0000"),
     without the RAM probe's two ($31, $32: on a 400/800 the menu sends them
-    after the scan, every time it starts; bank3.py checks them)."""
+    after the scan, every time it starts; bank3.py checks them) and the
+    banner's ($0E, 18 of them after the probe: the sim's bannertest and
+    test_banner check them)."""
     out = []
     for line in log.splitlines():
         if line.startswith('@a+$C0000 = ') and '($' in line:
             cmd = int(line.rsplit('($', 1)[1][:-1], 16) & 0xFF
             # (the first line is the scan's, with whatever A holds by then: kept,
             # the callers drop it)
-            if not out or cmd not in (0x31, 0x32):
+            if not out or cmd not in (0x31, 0x32, 0x0E):
                 out.append(cmd)
     return out
 
@@ -383,8 +391,8 @@ def menu_cmds(rom):
 # a name longer than the menu's line: as the list shows it (the firmware's
 # menu_short_name) and whole
 LONG_NAME = 'A8PicoCart test disk with a long name - Disk 1.atr'
-SHORT_NAME = 'A8PicoCart test disk with ~k 1.atr'	# 34 characters (NAME_WIDTH)
-NAME_WIDTH = 34
+SHORT_NAME = 'A8PicoCart test disk with a ~k 1.atr'	# 36 characters (NAME_WIDTH)
+NAME_WIDTH = 36
 SCREEN = 0x9C40	# graphics 0 on a 48K 800 with a cartridge at $A000
 LIST_ROW = 5	# the list's first row (DIR_START_ROW): rows 5-21, 17 entries
 
@@ -396,7 +404,7 @@ class menu_names:
     def __init__(self, short, whole):
         assert len(short) <= NAME_WIDTH and len(whole) <= 217
         pattern = lambda text, size: ', '.join('$%02X' % b for b in text.encode('ascii').ljust(size, bytes(1)))
-        self.lines = {'NAMES: short': 'Segment sname: { size: 36, init_pattern: [ %s ] };' % pattern(short, 36),
+        self.lines = {'NAMES: short': 'Segment sname: { size: 38, init_pattern: [ %s ] };' % pattern(short, 38),
                       'NAMES: whole': 'Segment lname: { size: 224, init_pattern: [ %s ] };' % pattern(whole, 224),
                       'NAMES: length': '\tlonglen = %d;' % len(whole)}
 
@@ -441,22 +449,21 @@ screen_codes = run_altirra.screen_codes
 # characters), a name whose whole form reaches over the scan's map in the
 # window ($D560-$D587), and the '?' key (SHIFT and /)
 BANNER = 'R37/25-44 138 e37 t200'
-CREDIT = 'Electrotrains 2023'
 MAP_NAME = 'A name long enough to go over the map of the bus timing scan in the window, ' * 2 + 'Disk 1.atr'
-MAP_SHORT = 'A name long enough to go o~k 1.atr'
+MAP_SHORT = 'A name long enough to go ove~k 1.atr'
 KEY_DIAG = 0x66
 
 
 def banner_rom(rom, d):
     """A copy of the ROM with BANNER where the firmware writes its banner
-    (show_status_in_menu): the 22 characters before the first "Electrotrains
-    2023", which must be blank in the ROM as built. (The model blanks them
+    (show_status_in_menu): diag_text's first 22 characters, which must be
+    blank in the ROM as built. (The model blanks them
     at the menu's first command: the menu must show the banner as it was
     when it started, as the firmware changes it with every command.)"""
     os.makedirs(d, exist_ok=True)
     data = bytearray(open(rom, 'rb').read())
     at = run_altirra.banner_offset(rom)
-    assert at >= 0 and data[at:at + 22] == bytes(22), 'no 22 blanks before the credit in the ROM'
+    assert at >= 0 and data[at:at + 22] == bytes(22), 'no 22 blanks at diag_text in the ROM'
     data[at:at + 22] = screen_codes(BANNER.ljust(22))
     out = os.path.join(d, 'banner.rom')
     open(out, 'wb').write(data)
@@ -493,40 +500,39 @@ def check_diag(r, d):
     if not all(any(c == w for c in it) for w in want):
         p.append('menu commands %s: want, in this order, %s' % (' '.join('$%02X' % c for c in cmds),
                                                              ' '.join('$%02X' % c for c in want)))
-    credit = screen_codes(CREDIT)
-    # row 4: " Fu 9000 M.Grimm 2026 " in inverse (columns 0-21), the credit
-    # (22-39); row 5: the list's first row (the file's name from column 4),
-    # or the scan's map over it
+    # rows 5 and 6: the list's first row (the file's name from column 4) and
+    # its second (none: the model has one file); with '?' over them the
+    # cartridge's banner and the credit, and the scan's map
     name = (bytes(4) + screen_codes(MAP_SHORT)).ljust(40, bytes(1))
-    quiet = (screen_codes(' Fu 9000 M.Grimm 2026 ', True) + credit, name)
-    shown = (screen_codes(BANNER) + credit, screen_codes(run_altirra.SCAN_MAP))
+    quiet = (name, bytes(40))
+    shown = (screen_codes(BANNER.ljust(40)), screen_codes(run_altirra.SCAN_MAP))
     first = None
-    for name, what, (row4, row5) in (('quiet.bin', 'at the start', quiet), ('shown.bin', 'after ?', shown),
+    for name, what, (row5, row6) in (('quiet.bin', 'at the start', quiet), ('shown.bin', 'after ?', shown),
                                      ('hidden.bin', 'after ? again', quiet)):
         path = os.path.join(d, name)
         if not os.path.exists(path):
             p.append('%s not written' % name)
             continue
         screen = open(path, 'rb').read()
-        for y, exp in ((4, row4), (5, row5)):
+        for y, exp in ((5, row5), (6, row6)):
             line = screen[y * 40:y * 40 + 40]
             if line != exp:
                 p.append('row %d %s: %s, want %s' % (y, what, line.hex(' '), exp.hex(' ')))
-        # the logo, the switch line (the printer on, as the model starts) and
-        # the help line are there, and stay as they are; so do the list's
-        # other rows (6-21: the model has one file)
+        # nothing under the banner, the switch line (the printer on, as the
+        # model starts) and the help line are there, and stay as they are;
+        # so do the list's other rows (7-21: the model has one file)
         p += ['%s: %s' % (what, x) for x in run_altirra.fixed_rows(screen, False, True, False)]
         first = first or screen
-        if screen[:160] != first[:160] or screen[240:] != first[240:] or any(screen[240:880]):
-            p.append('rows 0-3, 6-21, 22 or 23 %s: changed' % what)
+        if screen[:200] != first[:200] or screen[280:] != first[280:] or any(screen[280:880]):
+            p.append('rows 0-4, 7-21, 22 or 23 %s: changed' % what)
     return p
 
 
-# ---- the list: 17 entries a page on rows 5-21, names of 34 characters, the
-# drive list's ten disks, row 5 under '?' (the scan's map), row 4's right
-# ("[Search results]" in the credit's place for a search's list) ----
+# ---- the list: 17 entries a page on rows 5-21, names of 36 characters, the
+# drive list's ten disks, rows 5-6 under '?' (the cart's banner, the scan's
+# map), the help line's end ("[Search results]" for a search's list) ----
 LIST_FILES = 20		# the model's directory in the list run: two pages
-LIST_NAME = 'A8PicoCart test disk, 34 chars.atr'	# entry 0: a name as wide as the list
+LIST_NAME = 'A8PicoCart test disk, 36 chars a.atr'	# entry 0: a name as wide as the list
 TAGS = ['D1:', 'D2:', 'D3:', 'D4:', ' 5:', ' 6:', ' 7:', ' 8:', ' 9:', ' 0:']
 SEARCH_HEADER = '[Search results]'
 PM_AT, PM_SIZE = 0x0980, 0x280	# the missiles' and the four players' data (double-line resolution)
@@ -536,20 +542,41 @@ STICK_BYTE = 0x06FC	# stick_rom: the menu's joystick, as bits that are 1 for a d
 
 
 def stick_rom(rom, d):
-    """A copy of the ROM whose menu reads STICK_BYTE for the joystick
-    (read_joystick's "lda STICK0 / and #$0F" becomes "lda STICK_BYTE / eor
-    #$0F": 0, as RAM is after power-on, is the stick at rest), with its
+    """A copy of the ROM whose menu reads STICK_BYTE for port 1's joystick
+    (read_joystick's "lda STICK0 / and STICK1 / and #$0F" becomes "lda
+    STICK_BYTE / eor #$0F / and STICK1": 0, as RAM is after power-on, is the
+    stick at rest; port 2's, at rest in Altirra, still counts), with its
     labels."""
     os.makedirs(d, exist_ok=True)
     data = bytearray(open(rom, 'rb').read())
-    code = bytes([0xAD, 0x78, 0x02, 0x29, 0x0F])
-    assert data.count(code) == 1, 'read_joystick\'s "lda STICK0 / and #$0F" not found once in the ROM'
+    code = bytes([0xAD, 0x78, 0x02, 0x2D, 0x79, 0x02, 0x29, 0x0F])
+    assert data.count(code) == 1, 'read_joystick: "lda STICK0 / and STICK1 / and #$0F" not found once in the ROM'
     at = data.index(code)
-    data[at:at + 5] = bytes([0xAD, STICK_BYTE & 0xFF, STICK_BYTE >> 8, 0x49, 0x0F])
+    data[at:at + 8] = bytes([0xAD, STICK_BYTE & 0xFF, STICK_BYTE >> 8, 0x49, 0x0F, 0x2D, 0x79, 0x02])
     out = os.path.join(d, 'stick.rom')
     open(out, 'wb').write(data)
     shutil.copy(os.path.splitext(rom)[0] + '.lab', os.path.splitext(out)[0] + '.lab')
     return out
+
+
+def stick_back_cmds(rom, folder):
+    """The stick's right and left (stick_rom), each when the menu's main loop
+    comes round with the list where the move before should have left it: a
+    page on; left: a page back (in a folder too); let go; left again on the
+    first page's first entry: in a folder up a folder as B does (UP_DIR,
+    then the list again at the top level), at the top level nothing; let go.
+    Returns the debugger commands and the condition for "done"."""
+    lab = rom_labels(rom)
+    main = lab['START.MAIN_LOOP']
+    at = lambda top: 'db($%02X)=%d and db($%02X)=%d' % (lab['TOP_ITEM'], top, lab['CUR_ITEM'], top)
+    stick = lambda v: 'f %04X L1 %02X' % (STICK_BYTE, v)
+    folder_still = ' and db($%02X)%s0' % (lab['BACK_OK'], '>' if folder else '=')	# (the first left didn't go up)
+    steps = [(at(0), stick(8)), (at(17), stick(4)), (at(0) + folder_still, stick(0)), (at(0) + folder_still, stick(4)),
+             (at(0), stick(0))]
+    cmds = ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO']]
+    for i, (cond, do) in enumerate(steps):
+        cmds.append('bx -n "pc=$%04X and db($%04X)=%d and %s" "%s; f %04X L1 %02X"' % (main, STEP_BYTE, i, cond, do, STEP_BYTE, i + 1))
+    return cmds, 'pc=$%04X and db($%04X)=%d' % (main, STEP_BYTE, len(steps))
 
 
 def list_name(n):
@@ -573,11 +600,11 @@ def list_page(top, disks):
 
 def tag_control_rom(rom, d):
     """A copy of the ROM whose list reads its tags from $D522, where they were
-    before the names grew to 34 characters: the control for the list run."""
+    before the names grew to 34 and 36 characters: the control for the list run."""
     os.makedirs(d, exist_ok=True)
     data = bytearray(open(rom, 'rb').read())
-    code = bytes([0xA9, 0x26, 0x85, 0x96, 0xA9, 0xD5, 0x85, 0x97])	# mwa #ENTRY_TAG text_out_ptr
-    assert data.count(code) == 1, 'output_entry\'s "mwa #$D526 text_out_ptr" not found once in the ROM'
+    code = bytes([0xA9, 0x28, 0x85, 0x96, 0xA9, 0xD5, 0x85, 0x97])	# mwa #ENTRY_TAG text_out_ptr
+    assert data.count(code) == 1, 'output_entry\'s "mwa #$D528 text_out_ptr" not found once in the ROM'
     data[data.index(code) + 1] = 0x22
     out = os.path.join(d, 'tagcontrol.rom')
     open(out, 'wb').write(data)
@@ -625,7 +652,7 @@ def list_cmds(rom, d):
     steps.append((main, at(16, 9), save('removed') + '; ' + key('?')))
     steps.append((main, at(16, 9) + ' and ' + zp('DIAG_ON', 1), save('diag') + '; ' + key('?')))
     steps.append((main, at(16, 9) + ' and ' + zp('DIAG_ON', 2), key('?')))
-    # ESC, "a", RETURN: a search's list, "[Search results]" on row 4; '?' there too
+    # ESC, "a", RETURN: a search's list, "[Search results]" on the help line; '?' there too
     steps.append((main, at(16, 9) + ' and ' + zp('DIAG_ON', 0), save('hidden') + '; ' + key('esc')))
     steps.append((box, zp('SEARCH_TEXT_LEN', 0), save('box') + '; ' + key('a')))
     steps.append((box, zp('SEARCH_TEXT_LEN', 1), key('ret')))
@@ -665,39 +692,29 @@ def check_list(r, d):
     if cmds.count(0x07) != 11 or cmds.count(0x08) != 1 or cmds.count(0x05) != 1:
         p.append('menu commands: %d ADD_DRIVE, %d REMOVE_DRIVE, %d SEARCH; want 11, 1, 1'
                  % (cmds.count(0x07), cmds.count(0x08), cmds.count(0x05)))
-    name5 = ' Fu 9000 M.Grimm 2026 '
-    credit, header = screen_codes(CREDIT), bytes(1) + screen_codes(SEARCH_HEADER, True) + bytes(1)
+    diag5 = bytes(40)	# ('?': the model's ROM has no diagnostic line: blanks)
     scan = screen_codes(run_altirra.SCAN_MAP)
-    first = None
-    # what, row 4's right (the credit, or "[Search results]" in inverse at
-    # columns 23-38), the scan's map over row 5 ('?'), rows 5-21, the
-    # highlighted row (None: no cursor)
-    want = (('tags', credit, False, list_page(0, 10), 15), ('last', credit, False, list_page(0, 10), 21),
-            ('page2', credit, False, list_page(17, 10), 5), ('end', credit, False, list_page(17, 10), 7),
-            ('back', credit, False, list_page(0, 10), 21), ('removed', credit, False, list_page(0, 9), 21),
-            ('diag', credit, True, list_page(0, 9), 21), ('hidden', credit, False, list_page(0, 9), 21),
-            ('box', credit, False, None, None),
-            ('search', header, False, list_page(0, 9), 5), ('searchdiag', header, True, list_page(0, 9), 5),
-            ('search2', header, False, list_page(0, 9), 5), ('after', credit, False, list_page(0, 9), 5),
-            ('pgfwd', credit, False, list_page(17, 9), 5), ('pglast', credit, False, list_page(17, 9), 7),
-            ('pgback', credit, False, list_page(0, 9), 7), ('pgend', credit, False, list_page(0, 9), 5))
-    for name, right4, diag, rows, bar in want:
+    # what, a search's list ("[Search results]" at the help line's end), '?'
+    # (rows 5-6: the cart's banner and the credit, the scan's map), rows
+    # 5-21, the highlighted row (None: no cursor)
+    want = (('tags', False, False, list_page(0, 10), 15), ('last', False, False, list_page(0, 10), 21),
+            ('page2', False, False, list_page(17, 10), 5), ('end', False, False, list_page(17, 10), 7),
+            ('back', False, False, list_page(0, 10), 21), ('removed', False, False, list_page(0, 9), 21),
+            ('diag', False, True, list_page(0, 9), 21), ('hidden', False, False, list_page(0, 9), 21),
+            ('box', False, False, None, None),
+            ('search', True, False, list_page(0, 9), 5), ('searchdiag', True, True, list_page(0, 9), 5),
+            ('search2', True, False, list_page(0, 9), 5), ('after', False, False, list_page(0, 9), 5),
+            ('pgfwd', False, False, list_page(17, 9), 5), ('pglast', False, False, list_page(17, 9), 7),
+            ('pgback', False, False, list_page(0, 9), 7), ('pgend', False, False, list_page(0, 9), 5))
+    for name, search, diag, rows, bar in want:
         path = os.path.join(d, name + '.bin')
         if not os.path.exists(path) or not os.path.exists(os.path.join(d, name + '.pm')):
             p.append('%s.bin or %s.pm not written' % (name, name))
             continue
         screen = open(path, 'rb').read()
-        p += ['%s: %s' % (name, x) for x in run_altirra.fixed_rows(screen, False, True, False)]
-        first = first or screen
-        if screen[40:160] != first[40:160] or not any(first[40:160]):
-            p.append('%s: rows 1-3 (the logo): changed' % name)
-        if not diag and screen[160:182] != screen_codes(name5, True):
-            p.append('%s: row 4: %s, want the title on the left' % (name, screen[160:200].hex(' ')))
-        if screen[182:200] != right4:
-            p.append('%s: row 4: %s, want %s on the right' % (name, screen[160:200].hex(' '),
-                     'the credit' if right4 == credit else '"%s" in inverse' % SEARCH_HEADER))
-        if diag and screen[200:240] != scan:
-            p.append('%s: row 5: %s, want the scan\'s map' % (name, screen[200:240].hex(' ')))
+        p += ['%s: %s' % (name, x) for x in run_altirra.fixed_rows(screen, False, True, False, search=search)]
+        if diag and (screen[200:240] != diag5 or screen[240:280] != scan):
+            p.append('%s: rows 5-6: %s, want the cart\'s banner and the credit, then the scan\'s map' % (name, screen[200:280].hex(' ')))
         if rows is None:	# the search box: "Search:" on row 9, the list's other rows as they were
             if screen_codes('Search:') not in screen[9 * 40:10 * 40]:
                 p.append('%s: row 9: %s, want the search box' % (name, screen[360:400].hex(' ')))
@@ -705,17 +722,21 @@ def check_list(r, d):
             if got != exp:
                 p.append('%s: rows 5-7 and 11-21 aren\'t the list' % name)
         else:
-            for y in range(1 if diag else 0, 17):
+            for y in range(2 if diag else 0, 17):
                 got, exp = screen[(5 + y) * 40:(6 + y) * 40], rows[y * 40:(y + 1) * 40]
                 if got != exp:
                     p.append('%s: row %d: %s, want %s' % (name, 5 + y, got.hex(' '), exp.hex(' ')))
                     break
-        # the cursor: four scan lines of player 0-3 and missile 0 at the highlighted row
-        pm = open(os.path.join(d, name + '.pm'), 'rb').read()
+        # the cursor: four scan lines of player 0-3 and missile 0 at the
+        # highlighted row (from byte 23: before it the banner's star, player 3)
+        pm = bytearray(open(os.path.join(d, name + '.pm'), 'rb').read())
+        for at in range(0, PM_SIZE, 128):
+            pm[at:at + 23] = bytes(23)
+        pm = bytes(pm)
         exp = bytearray(PM_SIZE)
         if bar is not None:
             y = 0x0C + 4 * (bar + 1)
-            exp[y:y + 4] = b'\x03' * 4
+            exp[y:y + 4] = b'\x0f' * 4	# (missiles 0 and 1)
             for player in range(4):
                 exp[128 * (player + 1) + y:128 * (player + 1) + y + 4] = b'\xFF' * 4
             if pm != bytes(exp):
@@ -984,11 +1005,11 @@ def check_names(r, d):
             return None
         return open(path, 'rb').read()[y * 40:y * 40 + 40]
     line = row('scroll.bin', LIST_ROW)
-    if line is not None and (line[4:38] != screen_codes(LONG_NAME[-NAME_WIDTH:]) or line[:4] != bytes(4) or line[38:] != bytes(2)):
-        p.append('scrolled line: %s, want the name\'s last 34 characters in columns 4-37' % line.hex(' '))
+    if line is not None and (line[4:40] != screen_codes(LONG_NAME[-NAME_WIDTH:]) or line[:4] != bytes(4)):
+        p.append('scrolled line: %s, want the name\'s last 36 characters in columns 4-39' % line.hex(' '))
     line = row('plus.bin', LIST_ROW)
-    if line is not None and line != screen_codes('D1:', True) + bytes(1) + screen_codes(SHORT_NAME) + bytes(2):
-        p.append('line after INSERT: %s, want D1: (inverse) and the short name in columns 4-37' % line.hex(' '))
+    if line is not None and line != screen_codes('D1:', True) + bytes(1) + screen_codes(SHORT_NAME):
+        p.append('line after INSERT: %s, want D1: (inverse) and the short name in columns 4-39' % line.hex(' '))
     if os.path.exists(os.path.join(d, 'plus.bin')):
         p += run_altirra.fixed_rows(open(os.path.join(d, 'plus.bin'), 'rb').read(), False, True, False)
     return p
@@ -1224,8 +1245,23 @@ def main():
                     help='folder with your own OS ROMs, found by CRC (default: tests/altirra/roms, see its README)')
     ap.add_argument('--games')
     ap.add_argument('--only')
+    ap.add_argument('--part', default='0/1', help='K/N: of the cases, every N-th from the K-th (tests/bench.py)')
+    ap.add_argument('--list', action='store_true', help='print the cases\' names, run nothing')
     ap.add_argument('--out', default=None)
     a = ap.parse_args()
+    part = [int(x) for x in a.part.split('/')]	# K, N (main has an n of its own)
+    seq = itertools.count()
+    def pick(name):	# every case asks once, as it would run: --only (a part of its name), then --part (by its
+        # number among those), then --list (its name printed instead of the run)
+        # Never a tape in Altirra (the user, 2026-12-01: Altirra loads tapes the real 800 never does; a cart
+        # loads a CAS file like an XEX): the 8 cases with "tape" in their name are left out here, kept in the code
+        if 'tape' in name or (a.only and a.only not in name) or next(seq) % part[1] != part[0]:
+            return False
+        if a.list:
+            print(name, file=sys.__stdout__)
+        return not a.list
+    if a.list:	# (the names alone)
+        sys.stdout = open(os.devnull, 'w')
     out = a.out or tempfile.mkdtemp(prefix='a8pc400-runs-')
     oses = find_os(a.osdir)
     missing = [n for _, n in OS_CRC.values() if n not in oses]
@@ -1251,7 +1287,7 @@ def main():
     # the menu: an 800 boots the test disk through the 400/800 path
     for osname in ('OS-B NTSC', 'OS-A NTSC'):
         name = 'menu %s sd 48K' % osname
-        if osname not in oses or (a.only and a.only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, name.replace(' ', '_'))
@@ -1271,7 +1307,7 @@ def main():
     # goes back to its short form; INSERT puts D1: next to it, CLEAR takes it
     # away, '>' puts it back; RETURN then boots the drive list
     name = 'menu names drives OS-B'
-    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+    if 'OS-B NTSC' in oses and pick(name):
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, name.replace(' ', '_'))
         with menu_names(SHORT_NAME, LONG_NAME):
@@ -1286,7 +1322,7 @@ def main():
     # the menu's timing and diagnostic lines: hidden until '?', and hidden
     # again at the next '?'
     name = 'menu diagnostics key OS-B'
-    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+    if 'OS-B NTSC' in oses and pick(name):
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, name.replace(' ', '_'))
         rom = banner_rom(a.rom, d)
@@ -1300,14 +1336,15 @@ def main():
             print('    ' + x)
         fails += bool(p)
     # the list itself: 17 entries a page on rows 5-21 (20 files: two pages, and
-    # back), a 34-character name, the drive list's ten disks with their tags
+    # back), a 36-character name, the drive list's ten disks with their tags
     # (D1: to D4:, 5: to 9:, 0:; an eleventh not taken; '<' takes the tenth
-    # off), the scan's map over the list's first row at '?', and "[Search
-    # results]" on row 4 for a search's list; the cursor's bar on the
+    # off), the cart's banner and the scan's map over the list's first rows at
+    # '?', and "[Search results]" at the help line's end for a search's
+    # list; the cursor's bar on the
     # highlighted row. The control: a ROM that reads the tags from where they
     # were ($D522) must fail
     for name, control in (('menu list 17 rows ten disks OS-B', False), ('menu list, control: tags from $D522', True)):
-        if 'OS-B NTSC' not in oses or (a.only and a.only not in name):
+        if 'OS-B NTSC' not in oses or not pick(name):
             continue
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9]+', '_', name))
@@ -1328,6 +1365,27 @@ def main():
             for x in p:
                 print('    ' + x)
         fails += not ok
+    # the stick's left (v0.2.12, the user's rule): a page back while there is
+    # one, on the first page to its first entry, and only from there back as
+    # B: in a folder up a folder (UP_DIR once, the model's directory a folder
+    # until then), at the top level nothing (no UP_DIR); the right a page on
+    for name, folder in (('menu stick left in a folder: a page back, then up OS-B', True), ('menu stick left at the top: a page back, then nothing OS-B', False)):
+        if 'OS-B NTSC' not in oses or not pick(name):
+            continue
+        path, ostype = oses['OS-B NTSC']
+        d = os.path.join(out, re.sub(r'[^A-Za-z0-9]+', '_', name))
+        rom = stick_rom(a.rom, d)
+        cmds, cond = stick_back_cmds(rom, folder)
+        r = run_altirra.run(rom, path, ostype, disks['sd'], frames=4000, timeout=200, keep=d,
+                            menu=True, extra_cmds=cmds, done_cond=cond, nfiles=LIST_FILES, folder=folder)
+        sent = menu_commands(r['log'])
+        p = [] if r['state'] == 'done' else ['the moves didn\'t get to their end (%s): step %s' % (r['state'], r['mem'][STEP_BYTE] if r['mem'] else '?')]
+        if sent.count(0x03) != folder or r['updir'] != ([1] if folder else []):
+            p.append('UP_DIR sent %d times (the model: %s), want %d' % (sent.count(0x03), r['updir'], folder))
+        print('%-44s %s  (menu commands %s)' % (name, 'PASS' if not p else 'FAIL', ' '.join('$%02X' % c for c in sent[1:])))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
     # the quick test disks for the drive list (mkdisktest.py; the user's set
     # for the real machines): lists of five and of ten, on an 800 and an
     # 800XL. The disk must show each drive's disk, the swap key take D1:
@@ -1341,7 +1399,7 @@ def main():
                                         ('test disks, 5 in the list, 800XL', 'XL OS', 5, 5),
                                         ('test disks, 10 in the list, 800XL', 'XL OS', 10, 10),
                                         ('test disks, control: 9 of 10 listed', 'OS-B NTSC', 10, 9)):
-        if osname not in oses or (a.only and a.only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9]+', '_', name))
@@ -1367,7 +1425,7 @@ def main():
     # the second; '>' on it, then on the first (the data disk), and RETURN on
     # the data disk: the test disk must boot as D1: and find the data disk in D2:
     name = 'menu two drives OS-B'
-    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+    if 'OS-B NTSC' in oses and pick(name):
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, name.replace(' ', '_'))
         two = mkatrtest.variant(disks['sd'], os.path.join(out, 'atrtest-sd-menu-two.atr'), labels,
@@ -1383,7 +1441,7 @@ def main():
         fails += bool(p)
     # the menu on an XL/XE: the XL/XE path, unchanged
     name = 'menu 800XL XL OS'
-    if 'XL OS' in oses and not (a.only and a.only not in name):
+    if 'XL OS' in oses and pick(name):
         path, ostype = oses['XL OS']
         d = os.path.join(out, name.replace(' ', '_'))
         # BASIC on at power-on (OPTION not held): the ATR start-up stub must
@@ -1421,7 +1479,7 @@ def main():
             ('menu 800 OS-B BASIC-ROM BASIC on', 'OS-B NTSC', '800', '48K', True, True, True, True),
             ('800 OS-B BASIC-ROM BASIC off', 'OS-B NTSC', '800', '48K', False, False, True, False),
             ('800 OS-B no BASIC-ROM BASIC on', 'OS-B NTSC', '800', '48K', False, True, False, False)):
-        if osname not in oses or (a.only and a.only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
@@ -1467,8 +1525,7 @@ def main():
         for kind in ('cart', 'xex', 'two drives', 'one disk', 'X=Boot', 'missing file',
                      'one disk, printer off', 'X=Boot, printer off'):
             name = 'remember %s %s' % (kind, osname)
-            if osname not in oses or (a.only and a.only not in name) or (
-                    osname != 'OS-B NTSC' and kind not in ('cart', 'xex', 'two drives')):
+            if osname not in oses or (osname != 'OS-B NTSC' and kind not in ('cart', 'xex', 'two drives')) or not pick(name):
                 continue
             path, ostype = oses[osname]
             d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
@@ -1531,7 +1588,7 @@ def main():
     # The same with the printer switch off: the menu shows what Remember has
     for name, printer in (('remember on, nothing pending OS-B', True),
                           ('remember on, printer off, nothing pending OS-B', False)):
-        if 'OS-B NTSC' not in oses or (a.only and a.only not in name):
+        if 'OS-B NTSC' not in oses or not pick(name):
             continue
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
@@ -1565,7 +1622,7 @@ def main():
                               ('big cart, flash check failed XL OS', 'XL OS', 2),
                               ('big cart loads and runs OS-B', 'OS-B NTSC', 1),
                               ('big cart loads and runs OS-A', 'OS-A NTSC', 1)):
-        if osname not in oses or (a.only and a.only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
@@ -1631,7 +1688,7 @@ def main():
     # trigger isn't held in Altirra: the menu is sent to the prompt at its
     # test (check_trig), with R already in CH
     name = 'menu flash reset, remember on, printer off OS-B'
-    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+    if 'OS-B NTSC' in oses and pick(name):
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
         os.makedirs(d, exist_ok=True)
@@ -1659,7 +1716,7 @@ def main():
         fails += bool(p)
     # R in the menu: Remember on, then off; BASIC is on beside it
     name = 'remember R key OS-B'
-    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+    if 'OS-B NTSC' in oses and pick(name):
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
         os.makedirs(d, exist_ok=True)
@@ -1696,7 +1753,7 @@ def main():
     # each time), then RETURN on a disk that prints: with the switch off, to
     # the real SIO bus
     name = 'menu P key, printer off OS-B'
-    if 'OS-B NTSC' in oses and not (a.only and a.only not in name):
+    if 'OS-B NTSC' in oses and pick(name):
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
         os.makedirs(d, exist_ok=True)
@@ -1751,7 +1808,7 @@ def main():
             ('menu X 800 OS-B printer off, BASIC-ROM BASIC on', 'OS-B NTSC', '800', '48K', True, True, False),
             ('menu X 800XL XL OS printer off, BASIC off', 'XL OS', '800xl', '64K', False, False, False),
             ('menu X 800XL XL OS printer off, BASIC on', 'XL OS', '800xl', '64K', True, False, False)):
-        if osname not in oses or (a.only and a.only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
@@ -1787,7 +1844,7 @@ def main():
             ('OS-B NTSC dd write corrupted always', 'OS-B NTSC', 'dd', True, True),
             ('800XL XL OS sd read corrupted once', 'XL OS', 'sd', False, False),
             ('800XL XL OS sd write corrupted once', 'XL OS', 'sd', True, False)):
-        if osname not in oses or (a.only and a.only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, name.replace(' ', '_'))
@@ -1901,7 +1958,7 @@ def main():
              dict(disk_id=1, flip_ids=[0, 0, 1, 0, 1])),
             ('OS-B NTSC two dd disks, empty sector auto-flip', 'OS-B NTSC', '48K', empty1dd, empty2dd, False,
              dict(fmt='dd', d2='dd', disk_id=1, flips=4, flip_ids=[0, 0, 0, 0, 0]))):
-        if osname not in oses or (a.only and a.only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
@@ -1931,7 +1988,7 @@ def main():
             ('OS-B NTSC sd write-protected', 'OS-B NTSC', wp_sd, None),
             ('OS-B NTSC sd two drives, D2: write-protected', 'OS-B NTSC', wp_two, wp_data),
             ('800XL XL OS sd write-protected', 'XL OS', wp_sd, None)):
-        if osname not in oses or (a.only and a.only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
@@ -1949,7 +2006,7 @@ def main():
         fails += bool(p)
 
     for name, osname, fmt, mem, pal in cases:
-        if a.only and a.only not in name:
+        if not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
@@ -1971,7 +2028,7 @@ def main():
             if osname not in oses:
                 continue
             name = '%s %s' % (osname, os.path.basename(g))
-            if a.only and a.only not in name:
+            if not pick(name):
                 continue
             path, ostype = oses[osname]
             d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name)[:60])
@@ -1983,14 +2040,14 @@ def main():
                 print('    ' + x)
             fails += bool(p)
     # the cart's reset button (resetbutton.py)
-    fails += resetbutton.run_cases(MADS, a.rom, rom_labels(a.rom), oses, out, a.only)
+    fails += resetbutton.run_cases(MADS, a.rom, rom_labels(a.rom), oses, out, pick)
     # bank 3 RAM: the menu's RAM probe on 16K to 48K machines, key K and the
     # launches with the cart as the RAM at $8000-$BFFF (bank3.py)
-    fails += bank3.run_cases(a.rom, rom_labels(a.rom), oses, out, disks['sd'], done, sys.modules[__name__], a.only)
+    fails += bank3.run_cases(a.rom, rom_labels(a.rom), oses, out, disks['sd'], done, sys.modules[__name__], pick)
     # the text reader (reader.py)
-    fails += reader.run_cases(a.rom, rom_labels(a.rom), oses, out, disks['sd'], menu_names, a.only)
+    fails += reader.run_cases(a.rom, rom_labels(a.rom), oses, out, disks['sd'], menu_names, pick)
     # the image formats beyond ATR and XFD: ATX (formats.py)
-    fails += formats.run_cases(MADS, a.rom, oses, out, a.only)
+    fails += formats.run_cases(MADS, a.rom, oses, out, pick)
     print('runs in', out)
     print('%d failure(s)' % fails)
     return 1 if fails else 0

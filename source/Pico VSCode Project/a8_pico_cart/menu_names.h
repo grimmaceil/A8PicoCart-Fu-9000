@@ -15,10 +15,10 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define MENU_NAME_WIDTH		34	// characters of a name in the menu's list (columns 4-37)
+#define MENU_NAME_WIDTH		36	// characters of a name in the menu's list (columns 4-39)
 #define MENU_TITLE_WIDTH	31	// ... and after "Starting " (Remember, a power-on): the rest of that row
 #define MENU_LONG_NAME_MAX	217	// the whole name in the $D5xx window: $D502-$D5DA, a NUL after it
-#define MENU_MARGIN_OFFSET	0x26	// GET_DIR_ENTRY: the 3 characters left of the name, after its 36 bytes ($D526)
+#define MENU_MARGIN_OFFSET	0x28	// GET_DIR_ENTRY: the 3 characters left of the name, after its 38 bytes ($D528)
 
 // name in at most MENU_NAME_WIDTH characters. A longer one becomes
 // head + '~' + tail, MENU_NAME_WIDTH characters in all: the tail is the

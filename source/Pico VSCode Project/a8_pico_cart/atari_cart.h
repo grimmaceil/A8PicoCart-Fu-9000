@@ -34,7 +34,15 @@ void cart_files_init(void);		// on USB: /BASIC-ROM, its README and /PRINTER, if 
 #define CART_CLK_DIV1		6
 #define CART_CLK_DIV2		1
 void atari_cart_clock(void);	// ... set (atari_cart_main; USB 'F' for its test)
+#ifndef A8_LOG
+#define A8_LOG 1	// the logs written to the cart's flash: CMake's A8_LOG, on by default
+#endif
+#if A8_LOG
 void timing_log(const char *map, const char *ram);	// timing_log.c: this menu start's line to /TIMING.TXT
+#else
+#define timing_log(map, ram) ((void)0)	// (A8_LOG=0: no /TIMING.TXT)
+#endif
+void banner_chunk(unsigned char *d5);	// banner.c: the menu's banner, chunk d5[0] (CART_CMD_BANNER)
 void atari_cart_main();
 
 #endif

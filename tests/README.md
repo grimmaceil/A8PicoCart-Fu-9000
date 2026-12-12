@@ -2,6 +2,103 @@
 
 None of these need an Atari.
 
+**From v0.2.19 (branch `bigcart-all`): an XL/XE's cartridges run on the
+same engine as a 400/800's** (`bc800.S`), and upstream's cartridge loops
+and the XL/XE's own big-cart engines, hot sectors and counters are not in
+the build. What changed in the tests:
+- `xl_identity.sh` is **cut down**: it used to compare every bus loop
+  upstream has (20, the cartridge loops among them); those loops are gone,
+  so it now checks that the two that stay, the menu's `emulate_boot_rom`
+  and the XEX feed's `feed_XEX_loader`, are instruction-identical to
+  upstream's, and that the 19 cartridge loops are **not** in the build
+  (one still there fails it). The disks', the video player's, the sled's
+  and the reader's loops are this fork's own and were never in it.
+- `test_bigcart.c`: the XL/XE engines' tests (bank arithmetic, the hot
+  sectors, the table, the counters' line) are gone with what they tested;
+  every type's views are now built three ways: a 400/800's, one with bank
+  3's RAM, and an XL/XE's (no bank 3, no $9FFC patch: the image's own
+  byte).
+- `ram_only.sh`: the bank side is checked twice, `bc8_bank` (a 400/800's)
+  and `bc8_bankx` (an XL/XE's), where they are in flash (`bigcart_park`
+  copies this machine's one to core 1's RAM bank); the engines' control is
+  `bc_leave` (the XL/XE engine it used is gone).
+- `sim/bus_sim.mjs`: `bigcart=` on an **`xl` bus** runs the same two-core
+  script against `cartModel` as on a 400/800 bus (core 1 rp2040js's own on
+  both: see the 400/800 bus under "carts over 128K" below; the launch line, the
+  power-on view from the buffer, the type's switches, off and on, Bounty
+  Bob's bank reads; the image's own 0 at $9FFC: no patch there; no `b3on`
+  and no `delay=`: the sample point is the firmware's fixed one). The old
+  XL/XE script and its options are gone: `bchot`, `bcacct`, `b3rows`,
+  `bigstats`. The XL/XE bus for it: `settle=20 s5clean` (the MMU's selects
+  follow the address; the address lines change together), `tads=100` and
+  `140`, `xip=7`. Without `settle=` the simulation's address is a new
+  random value every 10 ns for up to 120 ns, and now and then shows the
+  same wrong address at two samples 36 ns apart, which the read loop (as
+  the old engine) takes for a settled one: that bus is the control that
+  must fail. `cart16 launch16` and `rtest=cart` have no second core on
+  either bus: they check that core 0 is in the engine with RD4/RD5 right
+  (the bytes are `bigcart=`'s to read). Core 1's fall is reported on both
+  buses (an XL/XE's limit: 40 cycles; PHI2 is low for 70).
+- `sim/run_all.sh`: the XL/XE's cartridge runs rewritten for the engine
+  (every type at 100 and 140 ns), the white-box runs of upstream's
+  cartridge loops removed; it was not run whole on this build.
+
+**From v0.2.16: a 400/800's cartridges are all served
+by one engine** (`bc800.S`, fed by the type descriptions in `bigcart.h`),
+not by upstream's loops, and no cartridge image is loaded into `cart_ram`
+there. What checks it:
+- `test_bigcart.c`: every type's description against a model of the
+  cartridge written apart from it (from upstream's loops), through the
+  views and the switch table `bc8_build` makes; with and without a
+  header, with and without bank 3's RAM; the $9FFC patch; a control (a
+  wrong rule must fail).
+- `sim/bus_sim.mjs`: `bigcart=<type>` runs the engine's two cores against
+  `cartModel` (the same model in JavaScript). `famfs` with
+  `fs=flashfs-fam.img` (made by `run_tests.sh`: a CAR of each type up to
+  128K and of the new larger ones (v0.2.21: 21, 53, 59, 67, 69, 70,
+  104-111 too; the directory's index is by sorted name), and files without a header:
+  `bigcart=rom16`, `rom32`, `rom64`, `rom128`); `b3on` sets bank 3 on for
+  the launch (the RAM read and written under the cartridge and while it
+  is off); `bcimg=` with `bcrun=` and `bcmax=` runs a `BIGRAND` image's
+  own program for any type. The old option `buf16` is gone: there is one
+  build. A cartridge started any other way on a 400/800 bus (`rtest=cart`)
+  has no second core in the simulation: that run checks that core 0 is at
+  the engine's start with the right file's view.
+- `bus_sim.mjs`, from v0.2.18: `oscold` plays the 400/800 OS's cold start
+  on the cartridge's side cycle for cycle after ACTIVATE (the RAM-or-ROM
+  test of $BFFC, the RAM sizing at its real time, $9FFC, the init
+  vector, a copy loop run from the cartridge), `c1delay=<us>` makes the
+  second core take that long to start (a real one's reset and start are
+  not instant; since core 1 is rp2040js's own, it is held that long at
+  its entry), `launchprobe launchby=<cycles>` reports when $BFFC is
+  first answered right after ACTIVATE. On a 400/800 bus without
+  `bigcart=` the second core's start sequence is answered, and no core
+  runs.
+- `bus_sim.mjs`, from v0.2.20: `ref4=r|w` (with `oscold b3on`) puts a cycle of
+  ANTIC's at $8000-$9FFF, a read or one with R/W low, before each cycle of
+  the cold start's copy loop in turn: bank 3's RAM answers or takes it, and
+  every read of the cartridge after it is still right.
+- `altirra/launchdl.py`, from v0.2.20: a cartridge's start from the real menu
+  ROM on an 800 (OS rev. B), with bank 3 under it and without: the menu
+  must turn ANTIC's display list DMA off itself in scan lines 8-23 before
+  the cold start (so that ANTIC repeats a blank line and not the menu's JVB
+  as a jump: [../docs/cart-survey.md](../docs/cart-survey.md), "v0.2.20"),
+  and the cartridge's display list must run; it reports the scan line and
+  cycle of the cartridge's write to DMACTL. `--car` takes an image of
+  yours (TheCart's test images: cycle 3 with bank 3, 101 without). It
+  fails on v0.2.18's menu ROM. Altirra doesn't show the lost display
+  itself.
+- `ram_only.sh`: the rules for the two loops' loads and stores, with the
+  switch table, the views' flags and Bounty Bob's copy.
+- `mkbigtest.py --rand`: `BIGRAND<type>.CAR` for 35 types (the seven over
+  128K, and Williams, Express, Diamond, SpartaDOS X, XEGS and switchable
+  XEGS 32K-1 MB, MegaCart 32K-128K, Atarimax 128K, Atrax, Turbosoft,
+  SIC!). Not for OSS, Bounty Bob, Microcalc, Phoenix, Blizzard and the
+  images without banks: the test's banks are 8K or 16K, switched to a
+  number.
+- (v0.2.16 to v0.2.18: `xl_identity.sh` unchanged, the XL/XE's cartridge
+  loops upstream's; from v0.2.19 see above.)
+
 **Branches.** This file describes the tests on `main` and on the branches.
 A part marked **(branch `name`)** came from that branch; **on branch
 `merge-all` (2026-12-01) `scan-drift`, `bigcart1`, `bank3`, `menu-disks`,
@@ -163,6 +260,11 @@ from the stack page and no read of the cartridge after it (the test swaps
 the menu's ROM in at that write, as the firmware does); ROMs without the
 sled's code, with another version of it or with vectors the OS wouldn't call
 are refused.
+And of `banner.c` (`test_banner.c`): the menu's banner as the cart sends it
+(CART_CMD_BANNER), every chunk as the menu copies it into RAM from $1000,
+the version drawn pixel by pixel into the black box at the top left and
+nothing else changed; built with version.inc's version and with one too
+wide for the box (cut at its end).
 And of `menu_names.c` (`test_menu_names.c`): the menu's names in 34
 characters (branch `menu-disks`; 31 on `main`, with four drives and the
 margin at $D522) (longer ones shortened in the middle, the extension kept; 31
@@ -201,6 +303,19 @@ Pico starts with (`printer_start`, `printer_keep_t`): after a power-on the
 record's (on, without one) whatever RAM holds, after any other reset what
 RAM kept, and the record's again if RAM holds zeros, ones, another magic or
 a value that is neither "on" nor "off".
+And of `flash_fs.c` (`test_flash_fs.c`), the flash layer under the USB
+drive: the real file built in on a fake 16 MB flash at the Pico's address
+(erase: all ones; program: bits only go from 1 to 0; a program onto bytes
+that aren't erased, past the end or misaligned is a fault). Every sector
+of the drive (`SECTOR_NUM`) written once, each followed by a rewrite of
+one written before it, then 8 rounds of 4,096 random rewrites, the map read
+back from flash: after each step every mapped sector in a slot of its own
+(`flash_fs_sector_offset`), every sector reading back what was last
+written to it, no fault. Then a drive of the old size (30,716 sectors,
+before v0.2.23): its 116 sectors past the slots, on a full flash, each
+refused, changing nothing, and 4,096 rewrites after them. On v0.2.22's code it
+fails: 116 sectors in another's slot ([../docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md),
+"The flash layer under the USB drive").
 And of `flash_verdict.h` (`test_flash_verdict.c`): the decision table the
 flash read measurement (USB serial `M`, big carts phase 0) ends with, on
 tables made by hand: engine A at the lowest clock with a good address
@@ -325,6 +440,101 @@ are copies of the firmware's loops, not the loops themselves (the bus
 simulation runs the real UF2, but not a video), and the Pico's timing
 isn't modelled, only the Atari's.
 
+## The bench: `bench.py`
+
+**The suites run on the bench, single runs on the notebook.** The bench is
+the user's other machines, reached by ssh: all of them for the bus
+simulation, the Windows one also for Altirra (run from ssh, with no
+desktop: its windows don't come up on the notebook). A run spreads the
+suite's runs across them and gives the same result per run as a serial
+run, in minutes.
+
+    python tests/bench.py sim --uf2 FILE [--map FILE]   # tests/sim/run_all.sh, run by run
+    python tests/bench.py altirra                       # tests/altirra/run_all.py, in parts
+    python tests/bench.py all --uf2 FILE [--map FILE]   # both
+    [--hosts FILE]   # default .superpowers/bench-hosts.json
+
+From Git Bash on the notebook (Python's standard library, ssh, and bash for
+the sim's list). `--map` defaults to the UF2's name with `.elf.map`; the run
+stops if it isn't there. The Altirra suite needs the menu ROM,
+`build/rom/A8PicoCart.rom` (`tools/mkrom.py`): without it `altirra` and `all`
+stop with a line saying so; `sim` doesn't need it. The sim needs the flash
+images and pages `tests/run_tests.sh` makes (`tests/sim/flashfs*.img`,
+`reader-page.bin`, not in git): `run_all.sh` checks for every one before it
+lists or runs anything and stops naming the missing ones, so a run is never
+quietly shorter (it was: 386 runs of 445 in a worktree without them).
+
+**The hosts file** is outside git (`.superpowers/` is ignored: no machine
+names or paths in the repository). JSON:
+
+    {"hosts": [{"name": NAME, "ssh": HOST, "root": DIR, "node": FILE, "slots": N,
+                "altirra_slots": N, "python": FILE, "altirra": FILE, "mads": FILE, "osdir": DIR}]}
+
+- `name`: for the lines; `ssh`: the host as ssh knows it (key auth: `ssh -o
+  BatchMode=yes`); `root`: the host's copy of the cart, forward slashes on
+  Windows too; `node`: its node (24, standard library only), with rp2040js in
+  `root/node_modules` or above (a one-time setup: the copy never touches it).
+- `slots`: the most jobs at once on that host: the lower of its physical cores
+  and its free memory over 0.5 GB (the heaviest run, `bigcart=63` with its 4 MB
+  image, peaks at 349 MB; a light one at 105 MB).
+- Altirra hosts (Windows) add `altirra_slots` (the most Altirra parts at once,
+  within `slots`), `python`, `altirra` (its `.exe`), `mads` and `osdir` (the
+  OS ROMs, outside the copy). The suite runs in as many parts as all hosts'
+  `altirra_slots` together. On the bench's Windows machine Altirra runs 6
+  wide (`altirra_slots` and `slots` 6): in an ssh session (no desktop) at
+  most 8 GUI programs start at once (16 Altirras at once: 8 never start, and
+  their cases time out). A case itself runs in seconds at a tenth of a core.
+  From the morning of 2026-12-12 an Altirra there waited 65-70 s before its
+  debugger started (two ~30 s waits in its input and game controller
+  start-up, with no CPU), where a case had taken 11 s: the machine's, not
+  Altirra's own; with it the suite takes ~40 min at 6 wide.
+
+**The shared run log**, `~/.atari-bench/runs.log` on the notebook
+(`ATARI_BENCH_RUNLOG` gives another, for tests): this
+repository's bench and the diagnostics repository's use the same machines and
+are both started from the notebook, so each logs its runs there, one line an
+event (local times, to the second):
+
+    <time> START <id> <repo> <suite> eta <time>
+    <time> END <id> <repo> <suite> rc <exit status, or interrupted / failed> <seconds>s
+
+`id` is the run's start (Unix time) and its process id; `repo` is `cart` here
+(`diag` there); `suite` `sim`, `altirra` or `all`. A run is open from its
+START until its END, or until it is stale: past its eta by as long again as
+the eta was from its start. Before its copy a run waits while any run is open,
+either repository's ("bench: waiting for diag suites (started 07:29, ETA
+07:35)", a line when that changes, checked every 30 s); then it logs its
+START, the eta from this suite's last END here that ran through (its rc a
+number; none yet: sim 6 min, altirra and all 40), and its END whatever way it
+ends (Ctrl-C: `interrupted`; an error, no host to run on, or a job left
+without its result: `failed`). Two runs of this bench wait for each other the
+same way.
+
+**A run:**
+1. the wait and the START above; each host is asked to take its old copy
+   away. A host that doesn't answer is left out with a line.
+2. the jobs: `BENCH_LIST=1 bash tests/sim/run_all.sh ../../fw/fw.uf2` prints
+   each run's script and arguments (`\x1f` between) instead of running it;
+   the Altirra parts are `run_all.py --part K/N` (every N-th case from the
+   K-th; `--list` prints the case names and runs nothing).
+3. the copy: `source/`, `tests/` (without `node_modules`, `__pycache__` and
+   `altirra/roms`), `build/rom/` (for Altirra only) and the firmware as `fw/fw.uf2` and
+   `fw/fw.elf.map`, one tar.gz unpacked by each host's tar; the old copy is
+   removed first.
+4. `tests/bench_worker.mjs` on each host: jobs as JSON lines in, results out,
+   no shell, each job's output capped at 1 MB. The jobs go out the longest
+   first (`build/bench-times.json`: each job's last time; unknown ones first
+   of all), never more on a host than its slots.
+
+**What you see:** a line per job as it ends (its time, host, number and
+arguments, `ok` or `UNEXPECTED`), an unexpected one with its output in full;
+every job's output in `build/bench/<suite>/<n>.txt` (sim: its place in
+`run_all.sh`; Altirra: its part); at the end each suite's total in its own
+words (`N unexpected result(s)`, `N failure(s)`), the time and each host's job
+count. A worker that dies has its jobs reported as unexpected ("no result"),
+and the run goes on on the others. The exit status is the number of
+unexpected results.
+
 ## Bus simulation: `sim/run_all.sh`
 
 Runs the real UF2 in [rp2040js](https://github.com/wokwi/rp2040js) (Wokwi's
@@ -428,8 +638,9 @@ writes, and answers the menu's `$D5DF` command handshake.
   RAM cycles as the 6502 makes them or by a cart cycle at once, and at
   the end a command as the menu's wait code writes it: `rd_cmd`,
   `rd_closed`, the window as written, and from then on the bus left alone
-  (the loop returns to a parking loop here: rp2040js has no second core,
-  so `reader_run`, the two cores' hand-over, isn't run). Checked by
+  (the loop returns to a parking loop here: the simulation runs a second
+  core only for `bigcart=`, so `reader_run`, the two cores' hand-over,
+  isn't run). Checked by
   breaking the loop three ways (the frame's count one byte early, the end
   at `$D5DE`, moves unsigned): each fails
 - (branch `printer-reader`) the text reader opening a file (`fs=sim/flashfs-t.img readertest
@@ -440,8 +651,9 @@ writes, and answers the menu's `$D5DF` command handshake.
   the firmware's copy of the menu's ROM, the ROM around it and the menu's
   directory list as they were: the file read through FatFs and the flash
   layer, and wrapped by the ARM build. With another page it fails (a
-  control). The answer and the moves need core 1, which rp2040js doesn't
-  have: the page and the window are read from the Pico's RAM
+  control). The answer and the moves need core 1, which the simulation
+  runs only for `bigcart=`: the page and the window are read from the
+  Pico's RAM
 - (branch `printer-reader`) no reboot while the reader serves (the 6502 runs from the cart's ROM
   then): `readertest` also wants the watchdog off and `diag_in_menu`
   clear with the file open, and `engine=emulate_reader fn=reader_core1
@@ -449,13 +661,19 @@ writes, and answers the menu's `$D5DF` command handshake.
   every check while it serves, armed with "a command stalled" after the
   `$D5DF` write. The loop alone arms nothing: that run is the control.
   (The moves' own code is core 0's, past `multicore_launch_core1`, which
-  rp2040js can't run)
+  needs a core 1: not run here)
 - controls that must fail: upstream firmware, and the XL/XE loops, on a
   400/800 bus (the reader's too, branch `printer-reader`)
 
 - the menu's real first commands (READ_CUR_DIR, GET_DIR_ENTRY) against a
   real flash file system (`fs=sim/flashfs.img dirtest=N:NAME`; the image is
   built by `run_tests.sh` with `mkflashfs.c`, from the repo's own FatFs)
+- (the video player: vsim's `key=fire2` is port 2's fire, TRIG1, from v0.2.13)
+- (the menu's diagnostic line: rom.h's `A8PicoCart_rom_diag_text` says where
+  the firmware writes it; those 22 bytes of the ROM aren't checked)
+- the menu's banner (`bannertest`): CART_CMD_BANNER chunk by chunk, each
+  byte read through the bus against banner.h with the version drawn in, on
+  both buses; the control (`bannertest=ctl`) expects one byte wrong
 - names and drives on that file system (`fs=sim/flashfs.img drivetest`; one
   of the image's two ATRs has a name of 60 characters): the name as listed
   and what goes left of it (GET_DIR_ENTRY's $D526; $D522 on `main`), the whole name
@@ -473,8 +691,8 @@ writes, and answers the menu's `$D5DF` command handshake.
   again on both once the printer is back on. With `activate=on|off` the
   run then sets the printer so, mounts `SHORT.ATR` as D1: and sends
   ACTIVATE_CART: in ATR mode the firmware's own patch of the trap
-  (`atr400_run`) must be in `atr_win`, read from the Pico's RAM (rp2040js
-  has no core 1 to serve it): `pprn`'s operand $FF with the printer off,
+  (`atr400_run`) must be in `atr_win`, read from the Pico's RAM (no core
+  1 runs here to serve it): `pprn`'s operand $FF with the printer off,
   $40 with it on, `pdrv`'s 1 (the offsets from the boot ROM's routines'
   table, checked against the two `CMP #` there). With the two values
   swapped both runs fail
@@ -543,6 +761,9 @@ writes, and answers the menu's `$D5DF` command handshake.
   says so), or what the record had if RAM kept nothing whole (no
   `prnkeep=`, or `prnkeep=bad`: `main()` keeps the record's in RAM before
   it strikes the record out), and R then writes it into the new record
+- Flash MegaCart 4 MB (`fs=flashfs-4m.img bigcart=63`: BIG63.CAR alone, made by `run_tests.sh`): the
+  engine's runs with a 4 MB image; OPEN_ITEM's answer time is printed and must be 2 s at most; `bcbad`
+  with `b3on`: the failed check and the menu after it.
 - (branch `bigcart1`) carts over 128K (`fs=sim/flashfs-big.img bigcart=30|31|32|42|61|64|75`; the
   image has seven made-up CARs of those types (8 MB), made by `run_tests.sh`, each payload
   byte a function of its place, so no cartridge of anyone's is needed). The
@@ -588,8 +809,18 @@ writes, and answers the menu's `$D5DF` command handshake.
     menu answers again at its own divider; the control, the same flash
     with the cart expected to start (`bcwant=run`), must fail;
   - a 400/800 bus (branch `bigcart-800c`: `bc800.S`, the read loop
-    `bc_read8` / `bc_read16` on core 0 and the bank side `bc8_bank` on a
-    second simulated core): the same run at the user's 800's timing
+    `bc_read8` / `bc_read16` on core 0 and the bank side `bc8_bank` on
+    core 1, **a real one** since `sim-core1-spike`: rp2040js's own second
+    core (`sim/vendor/rp2040js`), in the boot ROM from power-on, started by
+    the firmware's own launch (`bigcart.c`'s `bc8_word`: the inter-core
+    FIFO, SEV and WFE) and reset by the PSM (`multicore_reset_core1`); each
+    core has its own time in the simulation, the earlier one steps; the
+    report says when core 1 reached its entry. `echoc1`, to compare only:
+    the hand-played core 1 of before (the boot ROM's side of the start
+    echoed by the script, a core of the script's own); `ppbsystick`: core
+    1 on rp2040js's one SysTick (shared, counting with core 0's time)
+    instead of the script's per-core one; `c1trace`: core 1's FIFO
+    writes): the same run at the user's 800's timing
     (`td=148 delay=53` at the cart's 250 MHz, `s5clean settle=20`): types 42, 30, 61 at 100 and
     140 ns, 30, 31, 32, 64 and 75 at 140 and 180 ns, the control at 260 ns;
     with `rightslot` 4 with `Big carts: right slot empty` and no SSI
@@ -696,8 +927,10 @@ Each run's script starts once the menu loop has started (`cart_d5xx[0]` =
 $11, found through the map file); without a map file (the upstream
 control), once RD5 goes high.
 
-Needs Node 18+. The first run installs rp2040js and downloads the RP2040 B1
-bootrom data from the rp2040js repository (`sim/bootrom.ts`, not committed).
+Needs Node 18+, nothing else: rp2040js (1.4.3 with a second core, PR #112,
+and the fixes `sim/vendor/rp2040js/README.md` lists) and the RP2040 B1 boot
+ROM are kept in `sim/vendor/rp2040js`, so there is no `npm install` and no
+download.
 Put an upstream build at `build/baseline/a8_pico_cart.uf2` to include the
 upstream control (checked against upstream's own `rom.h`, from git).
 `node sim/bus_sim.mjs <uf2> <xl|ras> <expect-pass|expect-fail> <map>` also
@@ -708,8 +941,11 @@ takes `tads=` (address settle, ns), `td=` (RASTIME low, ns), `period=`,
 machine's scan chose it), `lead` (an engine run: per kind of read, and the
 cycle before it, how early its byte was on the bus; relative, as
 rp2040js isn't cycle-exact) and `nobasic`; `fs=`, `dirtest=`, `engine=NAME[:arg]` and `fn=`; and for
-big carts (branch `bigcart1`) `bigcart=`, `bcbad`, `bchot`, `bcwant=`, `bcacct`, `bcreuse`, `bigstats`, `s5clean` and
-`settle=` (and for the 400/800's loops `xip=`, `buf16`, `b3rows`, `bcrun=`, `bcimg=`, `bcmax=`, `nodma`), to probe margins and reproduce problems.
+big carts (branch `bigcart1`) `bigcart=`, `bcbad`, `bcwant=`, `bcreuse`, `s5clean` and
+`settle=` (and for the engine `xip=`, `bcrun=`, `bcimg=`, `bcmax=`, `nodma`, `famfs`, `b3on`, `oscold`, `c1delay=`, `launchprobe`,
+and to compare with the hand-played core 1 of before, `echoc1`, `ppbsystick`, `c1trace`), to probe margins and reproduce problems.
+Each run's report ends with the Pico's time simulated and how long that took.
+(`bchot`, `bcacct`, `bigstats`, `b3rows` and `buf16`, described above as they were, went with the XL/XE's own engines in v0.2.19.)
 
 What the simulation can't do: rp2040js isn't cycle-exact and models no
 analogue effects or flash timing; it can't emulate flash writes (only
@@ -775,6 +1011,43 @@ the firmware's engines in the bus simulation, and that run failing with
 own cartridge emulation until each has done 10 passes with its three
 error counts 0: a check of the test (the images, the routines, what the
 program expects) on an emulated 800, with nothing of the firmware in it.
+
+`--off` makes `BIGOFF<type>.CAR` (`bigtest/bigoff.asm`; 16K banks switched
+by a written byte: 63, 27-32, 64): what sf2 (Street Fighter II, CAR 63)
+does and BIGRAND never: the cart switched on and off again for every
+byte, by sf2's own copy loop, and the computer's RAM under the cartridge
+written, read back and read in turn with the cartridge. Its counts: RAM
+BAD, CART BAD. `--antic` makes `BIGANTIC63.CAR` and `BIGANTIC28.CAR` (the
+same on a MegaCart 64K; `bigtest/bigantic.asm`): ANTIC fetches a screen's
+rows and its character set from the cartridge's $8000-$9FFF in mode 4, as
+sf2's text screens do, and GTIA's collisions count what it read wrong.
+Four blocks show the same five bars (red, green, blue, red, green) with
+gaps between: 1 rows and set from the cartridge, 2 rows from the
+cartridge and set from RAM, 3 rows from RAM and set from the cartridge, 4
+both from RAM (the control: its count must stay 0000). Black players and
+missiles stand over the gaps, whose characters are empty while every
+other character of the set but the bars' is solid: a wrong row byte in a
+gap, or a wrong byte of the set for a gap's character, is a collision,
+and a block with one in a frame counts 1 (half the cells are watched; a
+wrong byte in a bar is a hole or a wrong colour for the eye). The top
+four lines are the four modes with their four blocks' counts (hex), the
+running one marked `>`, 8.5 s each: BUFFER (the bank never changes: from
+the cart's RAM buffer) or FLASH (the bank switched away and back in every
+vertical blank and before every block, as sf2 does: every byte from
+flash), the 6502 in RAM or calling into the cartridge (CRT). A count in
+block 2 and not 3: the rows; in 3 and not 2: the character set; only in
+FLASH modes: the bytes from flash come too late for ANTIC. Checked in
+Altirra: both images 0000 in all modes over 2200 frames, and with one row
+byte or one set byte spoilt (`--spoil 28:0:8104`, `28:0:9200`) the counts
+run in every block (the RAM's copies are made from the cartridge). The
+bus simulation has no GTIA and no interrupts: not there. In it, `bcrun=` on an
+XL/XE has the MMU: S4 and S5 go low only while RD4 or RD5 is high, the
+RAM under a cartridge that is off is the 6502's, and the report says
+where in the cycle RD4/RD5 change; `anticcart` makes ANTIC's fetches a
+screen that is all the cartridge's (display list, rows, character set,
+players, both 8Ks in turn), `anticads=ns` gives ANTIC's cycles their
+address that long after PHI2's fall (v0.2.22, BIGRAND63, `anticcart`:
+right at 140 and 180 ns, bytes late at 220).
 
 Checked by hand on 2026-11-30, not in a suite (Altirra with its own
 cartridge emulation is not part of `run_all.py`, which models our cart):
@@ -863,7 +1136,8 @@ PC", not its path.
 ## Flash file system images: `mkflashfs.c`
 
 `mkflashfs out.img file...` builds the cart's flash file system (flash_fs's
-sector map at 1MB plus a FAT volume made by the repo's FatFs) on a PC, for
+sector map at 1MB plus a FAT volume made by the repo's FatFs, of the cart's
+size, `SECTOR_NUM`) on a PC, for
 `bus_sim.mjs fs=`. An argument ending in `/` makes a folder for the files
 after it. `run_tests.sh` builds it and makes `sim/flashfs.img` and, with a
 folder, `sim/flashfs-r.img`.
@@ -873,13 +1147,18 @@ analogue side (bus capacitance, buffer delays beyond the fixed setup
 allowance), so a pass here is evidence, not proof: the real test is an
 Atari 400 or 800.
 
-## XL/XE unchanged: `xl_identity.sh`
+## The XL/XE's upstream loops: `xl_identity.sh`
 
 WSL/Linux, after `./build.sh`. Builds upstream (`fb0b361`) once into
-`~/a8pc-upstream-build` and compares every bus loop upstream has
-(`emulate_*`, `feed_XEX_loader`) with this build, instruction by instruction,
-with addresses normalised. `emulate_microcalc` is the one expected
-difference (no `% 5`, see docs/400-800-PORT.md).
+`~/a8pc-upstream-build`. **Cut down in v0.2.19**, when the XL/XE's
+cartridges went to the engine (`bc800.S`): of the bus loops upstream has
+(`emulate_*`, `feed_XEX_loader`) it compares the two this build still
+has, `emulate_boot_rom` (the menu) and `feed_XEX_loader`, instruction by
+instruction with addresses normalised, and fails if any of upstream's 19
+cartridge loops is still in the build. (Until v0.2.18 it compared all 20;
+`emulate_microcalc` was the one expected difference.) What it no longer
+says anything about, an XL/XE's cartridges, is the bus simulation's to
+check: `bigcart=` on an `xl` bus.
 
 ## Static timing: `critical_path.py`
 
@@ -1297,8 +1576,8 @@ Altirra's model only imitates: the drive list takes the ATX and not the
 tape, the ATX mounts as D1:, the `fsk ` tape is refused with "Tape needs a
 turbo loader", the tape mounts with no drives, and after ACTIVATE the
 firmware's copy of the window is the ROM's with the `CasPatch` pieces over
-it, and `$D5FA` reads bit 3. Then core 0's own command loop runs (rp2040js
-has no core 1, so the test echoes the inter-core FIFO, which is what
+it, and `$D5FA` reads bit 3. Then core 0's own command loop runs (no core
+1 runs there, so the test echoes the inter-core FIFO, which is what
 `multicore_launch_core1` waits for, and plays core 1's part of a write to
 AW_GO in the Pico's RAM): two cassette reads as the trap hands them over
 must be answered with status 1, the records in `atr_buf` and TplRead in

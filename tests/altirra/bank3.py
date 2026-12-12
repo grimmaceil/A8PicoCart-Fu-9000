@@ -3,16 +3,16 @@ with the real OS ROMs and the cart's model (a8pc400.atdevice.in).
 
 The RAM probe (do_ram_probe) on an 800 with 16K to 48K, and on an 800XL,
 which has no probe. Each run starts the menu, presses '?' twice (the
-diagnostics' second page: the RAM line on row 5), keeps the screen, and
+diagnostics' second page: the RAM line on row 6), keeps the screen, and
 presses RETURN on the test disk, which must then boot and pass as it does
 without the probe: the probe changes no RAM. Checked: the compares the
 probe passed at $4000, $6000 and $8000 and the OS's RAMSIZ, as the model
 got them (CART_CMD_RAM_REPORT); the model's verdict (the firmware's
 bank3_decide, with the Pico's view of the bus taken as whole: the model has
-no bus); the line on row 5, on a 32K machine with the start-up's self-test
-after it (" t16/16", " t0/16" when it fails); bank 3's mark, "K=48K" in
-the logo's top line: inverse on a 32K machine, normal when the self-test
-failed, none on the others.
+no bus); the line on row 6, on a 32K machine with the start-up's self-test
+after it (" t16/16", " t0/16" when it fails); bank 3's mark, "K=48K" at
+the switch line's end: "48K" inverse on a 32K machine, normal when the
+self-test failed, none on the others.
 
 The switch (key K) and the launches. K is pressed, the mark is kept, then
 a launch key. On a 32K 800 the cart must then be the RAM at
@@ -25,7 +25,7 @@ $8000-$BFFF (the model's two RAM layers; "A8PC_BANKRAM" in the log):
   and reads back what it writes at $8000, $A123 and $BB00.
 Controls: with the switch off the same XEX never starts and the test disk
 finds 32K; K twice leaves it as it started; on a 48K and on a 16K 800 K is
-refused (no mark, row 5 blank), and the machine is as it was. How the switch
+refused (no mark), and the machine is as it was. How the switch
 starts on a 32K machine is the firmware's BANK3_AUTO (run_altirra.BANK3_AUTO:
 on by itself from the merge of bank3, after the start-up's self-test; K
 switches it off), so the cases say which state they want and K is pressed
@@ -141,9 +141,17 @@ def probe_cmds(labels, d, screen):
 
 
 def mark_cond(screen, on):
-    """A condition: bank 3's mark's "K" at row 0, column 17: inverse (on
-    True), normal (False), or None: the logo's blank."""
-    return 'db($%04X)=$%02X' % (screen + run_altirra.MARK_COL, {True: 0xAB, False: 0x2B, None: 0}[on])
+    """A condition: bank 3's mark's "4" at row 23, column 37: inverse (on
+    True), normal (False), or None: blank."""
+    return 'db($%04X)=$%02X' % (screen + run_altirra.MARK_AT, {True: 0x94, False: 0x14, None: 0}[on])
+
+
+def mark_row(scr, mark):
+    """Problems with bank 3's mark on a saved screen: "K=48K" at the switch
+    line's end (columns 35-39), "48K" inverse while it is on (mark True),
+    normal while off (False), blank on a machine that can't have it (None)"""
+    got, want = scr[23 * 40 + 35:23 * 40 + 40], run_altirra.switch_line(0, 0, 0, mark)[35:]
+    return [] if got == want else ['row 23, columns 35-39: %s, want %s' % (got.hex(' '), {True: '"K=48K", "48K" inverse', False: '"K=48K"', None: 'blank'}[mark])]
 
 
 def launch_cmds(labels, d, screen, states, launch_key, first=None):
@@ -177,13 +185,15 @@ def check_probe(r, d, passes, ramsiz, verdict, bad):
             p.append('RAMSIZ reported: %s, want $%02X' % (' '.join('$%02X' % v for v in r['ramsiz']) or 'none', ramsiz))
         if r['verdict'] != [verdict]:
             p.append('verdict %s, want %d' % (r['verdict'], verdict))
-        # bank 3's four addresses read as open bus (their own high bytes) where
-        # nothing is there, and as RAM's bytes where a card is; the pass with
-        # RD4 high finds what the first did (Altirra's 800 has no RD4 from
-        # this device: on the real machine a card must then pass nothing)
-        empty = passes[2] == 0
-        if r['open3'] != [4 if empty else 0]:
-            p.append('bank 3 addresses read as open bus: %s, want %d' % (r['open3'], 4 if empty else 0))
+        # bank 3's four addresses read as RAM's bytes where a card is (none as
+        # open bus). Where nothing is there, Altirra's open bus is the last
+        # byte on the bus, ANTIC's fetches included, so the count depends on
+        # where the screen's DMA falls (from menu-banner: 2 of 4); the
+        # firmware doesn't use it (finding 19). The pass with RD4 high finds
+        # what the first did (Altirra's 800 has no RD4 from this device: on
+        # the real machine a card must then pass nothing)
+        if passes[2] and r['open3'] != [0]:
+            p.append('bank 3 addresses read as open bus: %s, want 0' % r['open3'])
         if r['rdhigh'] != [passes[2]]:
             p.append('bank 3 compares passed in the RD4 pass: %s, want %d' % (r['rdhigh'], passes[2]))
     path = os.path.join(d, 'ram.bin')
@@ -196,12 +206,10 @@ def check_probe(r, d, passes, ramsiz, verdict, bad):
     auto = run_altirra.BANK3_AUTO and verdict == 1
     line = run_altirra.RAM_LINES[verdict] + ((' t0/16' if bad else ' t16/16') if auto else '')
     exp = run_altirra.screen_codes(line).ljust(40, b'\0')
-    if scr[200:240] != exp:
-        p.append('row 5 after "?" twice: %s, want the RAM line "%s"' % (scr[200:240].hex(' '), line))
-    # the mark: "K=48K" on a 32K machine only, inverse with bank 3 on
-    mark = (not bad) if auto else None
-    if scr[0:40] != run_altirra.top_line(mark):
-        p.append('row 0: %s, want the logo with %s' % (scr[0:40].hex(' '), {True: '"K=48K" inverse', False: '"K=48K"', None: 'no mark'}[mark]))
+    if scr[240:280] != exp:
+        p.append('row 6 after "?" twice: %s, want the RAM line "%s"' % (scr[240:280].hex(' '), line))
+    # the mark: "K=48K" on a 32K machine only, "48K" inverse with bank 3 on
+    p += mark_row(scr, (not bad) if auto else None)
     return p
 
 
@@ -211,13 +219,11 @@ def check_launch(r, d, mem, mark, launch, served, checks):
     if not os.path.exists(path):
         p.append('the screen after K was not saved')
     else:
-        # bank 3's mark: "K=48K" in the gap of the logo's top line (row 0,
-        # columns 17-21), inverse while it is on, normal while off, none on a
-        # machine that can't have it; the rest of the row is the logo's. Row
-        # 5, where bank 3's line was, is the list's first row
+        # bank 3's mark: "K=48K" at the switch line's end, "48K" inverse
+        # while it is on, normal while off, none on a machine that can't
+        # have it. Row 5, where bank 3's line was, is the list's first row
         scr = open(path, 'rb').read()
-        if scr[0:40] != run_altirra.top_line(mark):
-            p.append('row 0 after K: %s, want the logo with %s' % (scr[0:40].hex(' '), {True: '"K=48K" inverse', False: '"K=48K"', None: 'no mark'}[mark]))
+        p += ['after K: ' + x for x in mark_row(scr, mark)]
         if scr[204:212] != FIRST_NAME:
             p.append('row 5 after K: %s, want the list\'s first row' % scr[200:240].hex(' '))
     if r['bank3'] != ([1] if served else []):
@@ -250,7 +256,7 @@ def check_launch(r, d, mem, mark, launch, served, checks):
     return p
 
 
-def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
+def run_cases(rom, labels, oses, out, disk, done, checks, pick):
     """Runs the cases whose OS is there; prints a line each; returns the
     number of unexpected results. disk, done: run_all.py's test disk and its
     end address; checks: its module (check_testdisk, check_xboot,
@@ -258,7 +264,7 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
     fails = 0
     for n, (what, osname, hardware, mem, passes, ramsiz, verdict, disk_mem, bad) in enumerate(CASES):
         name = 'RAM probe %s' % what
-        if osname not in oses or (only and only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, 'bank3_%02d' % n)
@@ -284,7 +290,7 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
         fails += bool(p)
     for n, (what, osname, mem, want, launch, must_pass) in enumerate(LAUNCHES):
         name = 'bank 3 %s' % what
-        if osname not in oses or (only and only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, 'bank3_launch_%02d' % n)
@@ -325,7 +331,7 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
     for n, (osname, mem, served, ramsiz) in enumerate((('OS-B NTSC', '32K', True, 0xA0), ('OS-A NTSC', '32K', True, 0xA0),
                                                        ('OS-B NTSC', '16K', False, 0x40))):
         name = 'bank 3 800 %s %s, Remember starts a cartridge: RAMSIZ $%02X' % (osname.split()[0], mem, ramsiz)
-        if not run_altirra.BANK3_CARTS or osname not in oses or (only and only not in name):
+        if not run_altirra.BANK3_CARTS or osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, 'bank3_cart_%02d' % n)
@@ -343,15 +349,14 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
             print('    ' + x)
         fails += bool(p)
     def check_screen(p, path, what, mark, row5=None):
-        """The saved screen: bank 3's mark ("K=48K" in the logo's top line:
-        True inverse, False normal, None none), and row 5 the list's first
-        row (or row5)."""
+        """The saved screen: bank 3's mark ("K=48K" on the switch line:
+        True "48K" inverse, False normal, None none), and row 5 the list's
+        first row (or row5)."""
         if not os.path.exists(path):
             p.append('the screen %s was not saved' % what)
             return
         scr = open(path, 'rb').read()
-        if scr[0:40] != run_altirra.top_line(mark):
-            p.append('row 0 %s: %s, want the logo with %s' % (what, scr[0:40].hex(' '), {True: '"K=48K" inverse', False: '"K=48K"', None: 'no mark'}[mark]))
+        p.extend('%s: %s' % (what, x) for x in mark_row(scr, mark))
         if (scr[200:240] != row5) if row5 else (scr[204:212] != FIRST_NAME):
             p.append('row 5 %s: %s, want %s' % (what, scr[200:240].hex(' '), row5.hex(' ') if row5 else 'the list\'s first row'))
 
@@ -370,7 +375,7 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
             ('Remember, a RAM card: no step', 'OS-B NTSC', '48K', False, False, False, [0x0A, 0x0B, 0x24], None),
             ('Remember, the self-test fails: the disk starts with 32K', 'OS-B NTSC', '32K', False, True, False, [0x0A, 0x33, 0x33, 0x0B, 0x24], False))):
         name = 'bank 3 800 %s, %s' % (mem, what)
-        if osname not in oses or (only and only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         d = os.path.join(out, 'bank3_remember_%02d' % n)
@@ -403,7 +408,7 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
     # after the RESET, no second self-test). Then RETURN on the test disk
     for n, (what, koff, served) in enumerate((('on again', False, True), ('K\'s off lasts', True, False))):
         name = 'bank 3 800 32K, RESET in the menu: %s' % what
-        if 'OS-B NTSC' not in oses or (only and only not in name):
+        if 'OS-B NTSC' not in oses or not pick(name):
             continue
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, 'bank3_reset_%02d' % n)
@@ -445,7 +450,7 @@ def run_cases(rom, labels, oses, out, disk, done, checks, only=None):
     # the record: the start-up's step runs after the prompt, with the
     # default back: the self-test, bank 3 on, the mark in inverse
     name = 'bank 3 800 32K, the flash reset brings bank 3 back on'
-    if 'OS-B NTSC' in oses and not (only and only not in name):
+    if 'OS-B NTSC' in oses and pick(name):
         path, ostype = oses['OS-B NTSC']
         d = os.path.join(out, 'bank3_flashreset')
         os.makedirs(d, exist_ok=True)

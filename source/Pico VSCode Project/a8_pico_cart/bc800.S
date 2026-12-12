@@ -1,14 +1,25 @@
 /**
- * Carts over 128K on the 400/800: the engines, two bare loops on the purple
- * Pico clone's two cores. Every byte the 6502 reads comes straight from the
- * board's Boya BY25Q128 flash (the uncached XIP window), found through one
- * table in cart order. bigcart.c makes the table, checks the image through
- * it at the run's flash clock (clk_sys 250 MHz, the flash at 125 MHz) and
- * starts both loops; docs/400-800-PORT.md, "Carts over 128K".
+ * The cartridge engine, a 400/800's and from v0.2.19 an XL/XE's too: every
+ * cartridge image, 2K to 2 MB, of every type (bigcart.h's descriptions): two
+ * bare loops on the purple Pico clone's two cores. THE MACHINE is the bank
+ * side's bus timing and nothing else: its parameters (the sample point, the
+ * cycle: bigcart.c, bigcart_park) and, where pin S is PHI2 (an XL/XE), a
+ * wait for its rise before the polls for its fall (bc8_bankx: the bank side
+ * assembled a second time with that; bc8_bank, a 400/800's, has the
+ * instructions it had). The read loop is the same code on both: it never
+ * looks at pin S in a read. An XL/XE has no bank 3 and no $9FFC patch: its
+ * views have no RAM row and the image's own byte. Every byte the 6502 reads comes straight from the
+ * board's Boya BY25Q128 flash (the uncached XIP window), found through the
+ * view in sight: a row of words for each 8K. bigcart.c makes the views,
+ * checks the image at the run's flash clock (clk_sys 250 MHz, the flash at
+ * 125 MHz) and starts both loops; docs/400-800-PORT.md, "Carts over 128K".
+ * Nothing of an image is loaded into RAM; the one 16K buffer below has the
+ * bank in sight as core 1 gets to it.
  *
  * The read loop is the one loop for $8000-$BFFF, 8K at a time by what the
- * bank's row says: a ROM in flash, a ROM in RAM (BC8_BUF's buffer), or RAM
- * (bank 3: read and written; no cart over 128K has it in this build).
+ * view's row says: a ROM in flash, a ROM in RAM (the buffer, a piece
+ * bigcart.h put together), or RAM (bank 3: read and written, where the
+ * cartridge shows nothing).
  *
  * RAM code, entered once and never left (the cart's button resets the Pico).
  * While the loops run nothing else does: interrupts off on both cores, no
@@ -16,21 +27,25 @@
  * asks for (tests/ram_only.sh; the bus simulation watches every access).
  * They serve bytes and take bank writes: they count, time and log nothing.
  *
- * THE LOOKUP (the user's design). The table has a row for each 8K of the
- * image, in cart order: a word for each 512-byte piece of the file the 8K
- * lies in, = where the piece is in flash, less the piece's offset in the
- * 8K. A bank's row is table + bank * 128 (16K banks: * 256: the row of
- * $8000-$9FFF, then the row of $A000-$BFFF). One word, the shared pointer,
- * names the row of the bank in sight. Core 1 alone writes it, at a $D5xx
- * bank write and never else; core 0 reads it. A read is
- *     A = A0-A12; piece = row[(A + 16) >> 9]; byte = piece[A]
- * (16: the CAR file's header puts the 8K's byte 0 at offset 16 of its first
- * piece, so an 8K touches 17 pieces and that one add can't be saved; a row
- * is 32 words, 17 of them used, so that a bank's row is one shift. The
- * words have the 16 in them, so the byte's place is the word + A0-A12.)
+ * THE LOOKUP (the user's design). A view is what one state of the
+ * cartridge shows: a row for $A000-$BFFF, or two (the type shows
+ * $8000-$9FFF, or bank 3's RAM is there): $8000-$9FFF's, then, 128 bytes
+ * on, $A000-$BFFF's. A row has a word for each 512-byte piece its 8K lies
+ * in, = where the piece is (a file sector in flash, the block of $FF, a
+ * piece put together in RAM, the RAM itself), less the piece's offset in
+ * the 8K. One word, the shared pointer, names the view in sight. Core 1
+ * alone writes it, at a switch and never else; core 0 reads it. A read is
+ *     A = A0-A12; piece = row[(A + hdr) >> 9]; byte = piece[A]
+ * (hdr, r5: the file's header: 16 for a CAR, which puts the 8K's byte 0 at
+ * offset 16 of its first piece, so an 8K touches 17 pieces and that one add
+ * can't be saved; 0 for a file without one. A row is 32 words, 17 of them
+ * used; word 17 says RAM, word 18 of a view which 8Ks are the cart's. The
+ * words have the header in them, so the byte's place is the word + A0-A12.)
  *
- * CORE 0: THE READ LOOP (bc_read8: 8K banks at $A000-$BFFF, S5; bc_read16:
- * 16K banks at $8000-$BFFF, S4 and S5). It writes one register, GPIO_OUT
+ * CORE 0: THE READ LOOP (bc_read8: views of one row, $A000-$BFFF, S5;
+ * bc_read16: of two, $8000-$BFFF, S4 and S5: a type that shows $8000-$9FFF,
+ * and every type with bank 3's RAM). Its instructions and cycles are
+ * v0.2.15's (the header from a register; a write's polls keep it). It writes one register, GPIO_OUT
  * (and a written byte to RAM that a row names): D0-D7's direction is core
  * 1's. Cycles of clk_sys, 4 ns; X: the flash load, 48-49 on the user's
  * board (phase 0: 20 flash clocks and the SSI's own 8-9): 192-196 ns. In
@@ -117,64 +132,88 @@
  * same place is written again (INC's second write), and the polls for pin S
  * take it.
  *
- * CORE 1: THE BANK SIDE (bc8_bank, with its parameters behind it, copied to
- * the 4K RAM bank at 0x20040000 where nothing of core 0's is; the shared
- * pointer is in the 4K bank at 0x20041000). It watches pin S, the selects
- * and CCTL:
- * - D0-D7 are outputs from the scan's sample point, if the cart is selected
- *   in a read there (R/W high), to the pin S fall: on 8 cycles after that
- *   sample, before core 0's byte from flash (a byte from RAM is in GPIO_OUT
- *   by then and shows when they go on); inputs again 9 cycles after the
- *   sample that sees pin S low (the 6502 has taken the byte at PHI2's
+ * CORE 1: THE BANK SIDE (bc8_bank, or an XL/XE's bc8_bankx, with its
+ * parameters behind it, copied from flash to the 4K RAM bank at 0x20040000
+ * where nothing of core 0's is; the shared pointer is in the 4K bank at
+ * 0x20041000). One loop for every type: what a
+ * type is, is in the views and in the switch table bigcart.h makes of its
+ * description. It watches pin S, the selects and CCTL:
+ * - D0-D7 are outputs from the scan's sample point, if a select that counts
+ *   is low in a read there (R/W high), to the pin S fall: on 8 cycles after
+ *   that sample, before core 0's byte from flash (a byte from RAM is in
+ *   GPIO_OUT by then and shows when they go on); inputs again 9 cycles after
+ *   the sample that sees pin S low (the 6502 has taken the byte at PHI2's
  *   fall, a gate before pin S's), whatever the bus has then: the last
- *   cycle's address, select and R/W stay on it until the next address
- *   comes. (Until 2026-12-03 they followed the select at every poll while
- *   pin S was low and at the sample point: after a read they stayed on,
- *   on the last cycle's select, until the next cycle's sample point, 53
- *   cycles and core 1's own delay after the fall: at 4 ns a cycle up to
- *   330 ns into a cycle that wasn't the cart's, past PHI2's rise.)
+ *   cycle's address, select and R/W stay on it until the next address comes.
  * - A $D5xx access counts from the scan's sample point to 10 cycles before
  *   the cycle's end (its own SysTick, cleared at the fall), pin S high,
  *   confirmed by a second sample (finding 4: CCTL comes late on a 400/800).
- * - By address (Atarimax, MegaMax): A0-A6 the bank, A7 the cart off: the
- *   row to the shared pointer at once, in the middle of the cycle: 38
- *   cycles from the poll that has CCTL low [41].
- * - By data (MegaCart): polls 4 cycles apart, three registers in turn (the
- *   third to the first: 5); the sample two before the one with pin S low
- *   has the byte (finding 21: 16-40 ns before it; the menu's loops take the
- *   one before, 0-32 ns). From the pin S fall to the pointer's store: 0-5
- *   cycles to the poll that sees it, 8-9 to the store: 14 cycles, 56 ns at
- *   most [0-7 and 9: 16 cycles]. Core 0 loads the pointer 7 cycles after the
- *   poll that sees S4/S5 low again; the 6502 keeps its address 30 ns and
- *   more after PHI2 (pin S falls ~10 ns after it) and the 74LS42 comes
- *   after that: that load is at 70 ns at the very earliest, 110-160 ns on
- *   the user's 800.
- * - The cart off: RD4/RD5 low, and no select counts: D0-D7 stay inputs,
- *   whatever core 0 writes to GPIO_OUT; on again at the next bank write.
- * It reads GPIO and RAM, never flash (BC8_BUF apart).
+ * - THE SWITCH: the access's v (by address: A0-A7; by count: how many
+ *   accesses, modulo the type's; by data: the byte written, at an address
+ *   that counts) is looked up in the switch table, 256 words: the view that
+ *   v shows, stored to the shared pointer; 0: nothing. By address: in the
+ *   middle of the cycle, 42 cycles from the poll that has CCTL low [38]. By
+ *   data: polls 4 cycles apart, three registers in turn (the third to the
+ *   first: 5); the sample two before the one with pin S low has the byte
+ *   (finding 21). From the pin S fall to the pointer's store: 0-5 cycles to
+ *   the poll that sees it, 9-10 to the store: 15 cycles, 60 ns at most [14].
+ *   Core 0 loads the pointer 7 cycles after the poll that sees S4/S5 low
+ *   again: at 70 ns after that fall at the very earliest, 110-160 ns on the
+ *   user's 800.
+ * - What else a switch needs comes after the cycle's fall, in the wait for
+ *   the sample point (5 cycles a cycle to see there is none; 14-20 for a
+ *   view, 46 when its 8Ks go on or off, of the wait's 53): the fill from its
+ *   start, and, from the view's word 18, the selects that count and RD4 and
+ *   RD5. An 8K that is "off" has RD low and its select doesn't count: D0-D7
+ *   stay inputs there whatever core 0 writes to GPIO_OUT (its row is the
+ *   block of $FF). With bank 3 nothing goes off: the view has the RAM's row
+ *   there, RD4 and RD5 stay high, both selects count.
+ * - Bounty Bob (.Lb_sel): its banks switch at reads of the cartridge, so the
+ *   view is changed in place, nine words: see there.
+ * It reads GPIO, RAM and, for the buffer, flash.
+ * - AN XL/XE (bc8_bankx): pin S is PHI2: low for the cycle's first half
+ *   (279 ns, 70 cycles), where a 400/800's RASTIME is low for 100-150 ns.
+ *   The fall is the same edge and everything is timed from it as on a
+ *   400/800: the sample point BC8_XL_SAMPLE cycles on (53, fixed: no scan
+ *   there; the address is in 140 ns after the fall at the latest and the
+ *   MMU's S4/S5 with it, the sample comes 220 ns after it or later), D0-D7
+ *   outputs 8 cycles after it in a read of the cart, the fill's step or
+ *   Bounty Bob's copy from it. What differs: PHI2 is still low there. So the
+ *   sample's test for "not the cart's" leaves pin S out (0x19 for 0x1b), and
+ *   what ends in the cycle's first half goes through ten instructions
+ *   (_rise) that wait for PHI2 high before the polls for the fall (_high):
+ *   if it is less than 90 cycles since core 1 had the fall, three of them
+ *   poll for the rise (0-5 cycles from the rise to the first poll for the
+ *   fall); later PHI2 has risen, and the polls follow at once (a step that
+ *   ran to the cycle's end must not wait out the next cycle's low half). The
+ *   fill's flash step and Bounty Bob's copy end in the second half and go to
+ *   the polls at once. A $D5xx
+ *   access counts with PHI2 high, as with RASTIME high: from the rise on.
+ *   D0-D7 inputs 9 cycles after the sample that sees PHI2 low, as on a
+ *   400/800.
  *
- * BC8_BUF (the build "buf16"): one buffer in RAM for the bank in sight, 8K
- * or 16K. Core 1 fills it in cycles that are not the cart's: it decides at
- * the scan's sample point (where every loop of this firmware takes a
- * cycle's selects), with S4, S5 and CCTL high, so core 0 has no byte to
- * load in that cycle. One such cycle reads four bytes of flash, the next
- * stores them. From the pin S fall: core 1 has it 13 cycles later at most,
- * the sample 66 after that (the user's 800), the read starts 19 on and
- * takes X: it ends before the next fall (165), and core 0's next load
- * can't start before the next cycle's select and 16 cycles more. No flag
- * passes between the cores, so core 0 gives no cycle to it: its loop is
- * the same in both builds. After the read core 1 asks the time: within the
- * cycle, it polls pin S as ever; past its end (the read had to wait: core
- * 0 loading for an address that then left the cart), the fall has been,
- * and it waits what is left to the scan's sample point of the cycle it is
- * in. The steps that read no flash end before the fall. It first copies
- * the bank's row to a row of its own and points the shared pointer there;
- * when a piece is whole in the buffer, its word in that row becomes the
+ * THE BUFFER: 16K in RAM for the view in sight. Core 1 fills it in cycles
+ * that are not the cart's: it decides at the scan's sample point (where
+ * every loop of this firmware takes a cycle's selects), with S4, S5 and
+ * CCTL high, so core 0 has no byte to load in that cycle. One such cycle
+ * reads four bytes (flash, or a piece in RAM), the next stores them. From
+ * the pin S fall: core 1 has it 13 cycles later at most, the sample 66
+ * after that (the user's 800), the read starts 19 on and takes X: it ends
+ * before the next fall, and core 0's next load can't start before the next
+ * cycle's select and 16 cycles more. No flag passes between the cores, so
+ * core 0 gives no cycle to it. After the read core 1 asks the time: within
+ * the cycle, it polls pin S as ever; past its end (the read had to wait:
+ * core 0 loading for an address that then left the cart), the fall has
+ * been, and it waits what is left to the scan's sample point of the cycle
+ * it is in. The steps that read no flash end before the fall. It first
+ * copies the view to one of its own and points the shared pointer there;
+ * when a piece is whole in the buffer, its word in that view becomes the
  * buffer's place: core 0's same lookup then loads the byte from RAM in 2
- * cycles instead of X, with no compare. A bank write: the shared pointer
- * to the new bank's row in the table, and the fill starts again (the same
- * bank written again: back to core 1's row). An 8K that is RAM (its row's
- * word 17) is left alone.
+ * cycles instead of X, with no compare. A switch: the shared pointer to the
+ * new view in the table, and the fill starts again (the same view again:
+ * back to core 1's own). An 8K that is RAM (its row's word 17) is left
+ * alone. An image of 16K or less is whole in the buffer after 8192
+ * cycles that aren't the cart's.
  *
  * GPIO_IN: A0-A12 0-12, D0-D7 13-20, CCTL 21, pin S 22, R/W 23, S4 24, S5 25.
  */
@@ -183,15 +222,12 @@
 	.cpu	cortex-m0plus
 	.thumb
 
-#ifndef BC8_BUF
-#define BC8_BUF		0
-#endif
-
 #define GPIO_IN		0x04
 #define GPIO_OUT	0x10
 #define OE_SET		0x24
 #define OE_CLR		0x28
 #define ROW_RAM		68		/* a row's word 17 (bigcart.h, BC8_ROW_RAM): not 0: its 8K is RAM, at that address, and written */
+#define ROW_FLAGS	72		/* a view's word 18 (BC8_ROW_FLAGS): bit 0: S4 counts and RD4 is high, bit 1: S5 and RD5 */
 
 @ =========================================================================
 @ core 0: the read loop
@@ -251,9 +287,9 @@
 	.type	\name, %function
 \name:
 	mov	sp, r0						@ the shared pointer
+	movs	r5, r1						@ the file's header: 16 (a CAR) or 0
 	movs	r4, #0xd0
 	lsls	r4, r4, #24				@ SIO
-	movs	r5, #16
 	ldr	r1, =0x00001fff				@ A0-A12
 	mov	lr, r1
 	ldr	r0, =0x02001fff				@ ... | S5
@@ -386,8 +422,8 @@
 @ CAPTURE_WRITE), stored if its address is still the read's. Then twelve
 @ polls, to where the scan samples a cycle's address: if no line has moved
 @ the 6502 writes the same place again (INC's two writes), and the polls
-@ for pin S take that byte too. (r1, r5 and r6 are the polls' here: r6 from
-@ r12 after them, r1 and r5 at 7:)
+@ for pin S take that byte too. (r1, r6 and r7 are the polls' here: r7 from
+@ r10 after them, r6 from r12 and r1 at 7:)
 .L\name\()_wr:
 	.if	\two
 	lsls	r2, r3, #7				@ N = S4
@@ -421,20 +457,20 @@
 	.endr
 	ldr	r0, [r4, #GPIO_IN]
 	movs	r1, r0
-3:	movs	r5, r1
+3:	movs	r6, r1
 	movs	r1, r0
 	ldr	r0, [r4, #GPIO_IN]
-	lsls	r6, r0, #10				@ C = pin S
+	lsls	r7, r0, #10				@ C = pin S
 	bcs	3b
-	mov	r6, r12
-	movs	r1, r5
+	mov	r7, r10
+	movs	r1, r6
 	eors	r1, r3
 	tst	r1, r7
 	bne	.L\name\()_ww
-	lsrs	r5, r5, #13				@ D0-D7
-	strb	r5, [r2]
+	lsrs	r6, r6, #13				@ D0-D7
+	strb	r6, [r2]
 	b	.L\name\()_ww
-7:	movs	r5, #16
+7:	mov	r6, r12
 	mov	r1, lr
 	b	.L\name\()_s1x
 	.pool
@@ -445,40 +481,46 @@
 	BC8_READ	bc_read16, 1
 
 @ =========================================================================
-@ core 1: the bank side. Position-independent: bigcart.c copies
-@ bc8_bank_start..bc8_bank_end to the RAM bank at 0x20040000, fills in the
-@ parameters at its end (bc8_bank_par) and starts core 1 at its start.
-@ r4 SIO, r5 the shared pointer's address, r6 the bank number's bits (by
-@ address: in A0-A6, and bit 31; by data: in D0-D6, bits 13-19), r7
-@ the selects that count (S5, with 16K banks S4 too; 0: the cart is off),
-@ r8 D0-D7's mask, r9 the table, r10 this core's SysTick, sp the parameters
-@ (bigcart.c's bc8_bank_t). BC8_BUF: r11 the fill's state: a, 16 to 8204:
+@ core 1: the bank side. Position-independent, in flash: bigcart.c copies
+@ bc8_bank_start..bc8_bank_end (an XL/XE: bc8_bankx_...) to the RAM bank at
+@ 0x20040000, fills in the parameters at its end (bc8_bank_par) and starts
+@ core 1 at its start. BC8_BANK name, xl: xl 0: a 400/800 (pin S is RASTIME);
+@ 1: an XL/XE (PHI2): the sample's mask and the wait for the rise, no more.
+@ r4 SIO, r5 the shared pointer's address, r6 how the type switches (by
+@ address or count: bit 31; by data: 0x3fc, D0-D7's place in a table's
+@ index), r7 the selects that count (S4's and S5's bits; 0: the cart is off),
+@ r8 D0-D7's mask, r9 the switch table, r10 this core's SysTick, sp the
+@ parameters (bigcart.c's bc8_bank_t). r11 the fill's state: a, 16 to 8204:
 @ the next four bytes' place, as the read loop counts it; a + 1: they are
 @ read, and go to the buffer in the next step; 1: this 8K is done; 3: all
 @ is; 5: the bank's row is being copied; 7: it is copied. r12 the piece a is
 @ in (the row's word less 16: the flash), lr the 8K's place in the buffer, less 16
 #define CVR			8		/* SYST_CVR, from r10 */
-#define P_TABLE		0
+#define P_LUT		0		/* the switch table: 256 words: the view an access's v shows, or 0: none */
 #define P_SHARED	4
-#define P_MASK		8
-#define P_ROWSZ		12		/* a bank's row: 128 bytes (8K banks) or 256 */
-#define P_SEL		16		/* the selects: S5's bit, with 16K banks S4's too (RD4 then goes with RD5) */
+#define P_MASK		8		/* by address: bit 31; by data: 0x3fc (D0-D7, shifted to a word's place in the table) */
+#define P_ROWSZ		12		/* a view: 128 bytes (one row) or 256 */
+#define P_SEL		16		/* the selects that count at the start: S4's and S5's bits */
 #define P_CC_HI		20		/* a $D5xx access counts while P_CC_LO < CVR <= P_CC_HI */
 #define P_CC_LO		24
-#if BC8_BUF
 #define P_END		28		/* SysTick's value at the cycle's end */
 #define P_BUF		32		/* the buffer */
-#define P_LIVE		36		/* core 1's own row: 64 words */
-#define P_HALF		40		/* the 8K being filled: 0, with 16K banks then 1 */
+#define P_LIVE		36		/* core 1's own view: 64 words */
+#define P_HALF		40		/* the 8K being filled: 0, with two rows then 1 */
 #define P_ROW		44		/* ... its row, in core 1's own */
-#define P_COPY		48		/* words of the bank's row still to copy, negative */
+#define P_COPY		48		/* words of the view still to copy, negative */
 #define P_WORD		52		/* four bytes read, on their way to the buffer */
 #define P_SMP		56		/* cycles from the fall, as core 1 has it, to the scan's sample point */
-#define P_BANK		60		/* the row (in the table) of the bank the buffer is for */
-#define P_SIZE		64
-#else
-#define P_SIZE		28
-#endif
+#define P_BANK		60		/* the view (in the table) the buffer is for */
+#define P_ADJ		64		/* the file's header less 16: 0 or -16 */
+#define P_AMASK		68		/* by data: the $D5xx addresses that count: amask, aval << 8 */
+#define P_CNTN		72		/* by count: the count's top + 1 (0: not by count) */
+#define P_CNT		76		/* ... the count */
+#define P_BB		80		/* Bounty Bob: its 16 views (0: not that) */
+#define P_BBST		84		/* ... the view's number */
+#define P_PEND		88		/* a view switched to in this cycle, to be taken up after its fall (0: none) */
+#define P_GO		92		/* 0: wait (core 1 is started when the cartridge is made ready); not 0: ACTIVATE: go */
+#define P_SIZE		96
 
 @ D0-D7 outputs, if in the sample r0 a select that counts is low and R/W
 @ high (r1, r2)
@@ -499,43 +541,27 @@
 	str	r1, [r1, #CVR]
 	.endm
 
-@ RD5, with 16K banks RD4 too, driven \rd (3 high, 2 low): the pads' output
-@ override in IO_BANK0's GPIO27_CTRL and GPIO26_CTRL (r0, r2, r3)
-	.macro	BC8_RD rd
-	ldr	r2, =0x400140d4
-	movs	r0, #\rd
-	lsls	r0, r0, #8
-	adds	r0, #5					@ (the pin's function: SIO)
-	str	r0, [r2, #8]
-	ldr	r3, [sp, #P_SEL]
-	lsls	r3, r3, #8				@ C = S4 counts
-	bcc	1f
-	str	r0, [r2, #0]
-1:
-	.endm
-
-@ BC8_BUF: the fill starts again: the bank's row to copy first (r2, r3)
+@ The fill starts again: the view to copy first (r2, r3)
 	.macro	BC8_REFILL
-#if BC8_BUF
 	ldr	r3, [sp, #P_ROWSZ]
-	lsrs	r3, r3, #2				@ the row's words: 32 or 64
+	lsrs	r3, r3, #2				@ the view's words: 32 or 64
 	rsbs	r3, r3, #0
 	str	r3, [sp, #P_COPY]
 	movs	r3, #5
 	mov	r11, r3
-#endif
 	.endm
 
-@ After a bank write (the shared pointer has the row already), r1 = the
-@ bank's row; BC8_BUF: another bank than before: the fill from its start;
-@ the cart on, if it was off. Then to \done
-	.macro	BC8_ON done
-#if BC8_BUF
+@ After a switch (the shared pointer has it already), r1 = the view: after the cycle's fall, in the wait for the
+@ sample point (up to 46 cycles of its 53; the store itself is the only thing a switch does in its cycle). The same
+@ again: back to core 1's own, if that is copied. Another: the fill from its start; and its 8Ks on or off, if that
+@ changed: the selects that count, D0-D7 inputs, and RD4 and RD5 by their pads' output override in IO_BANK0's
+@ GPIO26_CTRL and GPIO27_CTRL (3: high, 2: low; 5: the pin's function, SIO) (r0-r3)
+	.macro	BC8_VIEW
 	ldr	r2, [sp, #P_BANK]
 	str	r1, [sp, #P_BANK]
 	cmp	r1, r2
 	bne	3f
-	mov	r2, r11						@ the same bank again: back to core 1's row, if that is copied
+	mov	r2, r11
 	cmp	r2, #5
 	beq	5f
 	cmp	r2, #7
@@ -544,38 +570,52 @@
 	str	r2, [r5]
 	b	5f
 3:	BC8_REFILL
-5:
-#endif
-	cmp	r7, #0
-	beq	4f
-	b	\done
-4:	ldr	r7, [sp, #P_SEL]
-	BC8_RD	3
-	b	\done
-	.endm
-
-@ ... the cart off, if it was on: no select counts, D0-D7 inputs
-	.macro	BC8_OFF done
-	cmp	r7, #0
-	bne	4f
-	b	\done
-4:	movs	r7, #0
+	ldr	r3, [r1, #ROW_FLAGS]
+	lsls	r0, r3, #24				@ S4's and S5's bits
+	cmp	r0, r7
+	beq	5f
+	movs	r7, r0
 	mov	r2, r8
 	str	r2, [r4, #OE_CLR]
-	BC8_RD	2
-	b	\done
+	ldr	r2, =0x400140d4
+	movs	r1, #1
+	ands	r1, r3
+	adds	r1, #2
+	lsls	r1, r1, #8
+	adds	r1, #5
+	str	r1, [r2, #0]				@ RD4
+	lsrs	r3, r3, #1
+	adds	r3, #2
+	lsls	r3, r3, #8
+	adds	r3, #5
+	str	r3, [r2, #8]				@ RD5
+5:
 	.endm
 
-	.section	.ram_deferred.bc8_bank, "ax", %progbits
+@ by data: a write. Polls 4 cycles apart, r0, r2 and r3 in turn (r3 to r0:
+@ 5): the sample two before the one with pin S low has the byte. D0-D6 the
+@ bank (16K banks: 256 bytes a row), D7 the cart off
+	.macro	BC8_PUT s
+	lsrs	r1, \s, #11
+	ands	r1, r6					@ D7-D0, times 4
+	add	r1, r9
+	ldr	r1, [r1]
+	str	r1, [r5]					@ THE SWITCH: 9-10 cycles after the sample that saw the fall
+	.endm
+	.macro	BC8_BANK name, xl
+	.section	.text.\name, "ax", %progbits
 	.align	2
-	.global	bc8_bank_start, bc8_bank, bc8_bank_par, bc8_bank_end
-bc8_bank_start:
+	.global	\name\()_start, \name, \name\()_par, \name\()_end
+\name\()_start:
 	.thumb_func
-	.type	bc8_bank, %function
-bc8_bank:
+	.type	\name, %function
+\name:
 	cpsid	i
-	adr	r0, bc8_bank_par
+	adr	r0, \name\()_par
 	mov	sp, r0
+1:	ldr	r0, [sp, #P_GO]				@ started at OPEN_ITEM, so that ACTIVATE has no core to start: the OS sizes the
+	cmp	r0, #0						@ RAM, bank 3's with it, 0.2 ms after the launch
+	beq	1b
 	movs	r4, #0xd0
 	lsls	r4, r4, #24				@ SIO
 	ldr	r5, [sp, #P_SHARED]
@@ -584,9 +624,10 @@ bc8_bank:
 	movs	r0, #0xff
 	lsls	r0, r0, #13
 	mov	r8, r0						@ D0-D7
-	ldr	r0, [sp, #P_TABLE]
+	ldr	r0, [sp, #P_LUT]
 	mov	r9, r0
-	BC8_REFILL
+	movs	r0, #3						@ the power-on view is whole in the buffer, and the shared pointer at core
+	mov	r11, r0						@ 1's own view of it (bigcart.h, bc8_preload): nothing to fill
 	ldr	r1, =0xe000e010				@ this core's SysTick: no interrupt, the core's clock
 	mov	r10, r1
 	movs	r0, #0
@@ -598,37 +639,44 @@ bc8_bank:
 	str	r0, [r1, #0]
 @ ---- the cycle: the fall, the sample point, the fall ----
 @ at the start: the first fall
-	b	.Lb_high
-.Lb_fell:
+	b	.L\name\()_rise
+.L\name\()_fell:
 	BC8_FELL
 	mov	r2, r8
 	str	r2, [r4, #OE_CLR]			@ the cycle is over: D0-D7 inputs
+	ldr	r1, [sp, #P_PEND]			@ a switch in it?
+	cmp	r1, #0
+	beq	.L\name\()_wait
+	b	.L\name\()_pend
 @ to the scan's sample point, where the selects are surely in: D0-D7
 @ outputs for the rest of the cycle, if it is a read of the cart (after a
 @ bank write by data: from here)
-.Lb_wait:
+.L\name\()_wait:
 	mov	r1, r10
 	ldr	r1, [r1, #CVR]
 	ldr	r2, [sp, #P_CC_HI]
 	cmp	r1, r2
-	bhi	.Lb_wait
-.Lb_smp:
+	bhi	.L\name\()_wait
+.L\name\()_smp:
 	ldr	r0, [r4, #GPIO_IN]
 	BC8_OE
-#if BC8_BUF
 @ ---- BC8_BUF: one step for the buffer, in a cycle that isn't the cart's ----
 @ r0 = the scan's sample. S4, S5 and CCTL high (and not $x5xx: a bank write
 @ whose CCTL is still to come): core 0 loads nothing in this cycle. Four
 @ bytes from flash, at a (r1): 12 cycles to the read, 12 from its end to the
 @ polls for pin S
 	lsrs	r1, r0, #21				@ CCTL, pin S, R/W, S4, S5
+	.if	\xl
+	movs	r2, #0x19				@ (PHI2 is still low here)
+	.else
 	movs	r2, #0x1b
+	.endif
 	bics	r2, r1
-	bne	.Lb_high
+	bne	.L\name\()_sel
 	lsls	r1, r0, #19
 	lsrs	r1, r1, #27
 	cmp	r1, #0x15
-	beq	.Lb_high
+	beq	.L\name\()_rise
 	mov	r1, r11
 	lsls	r3, r1, #30
 	bne	8f							@ not a read's turn
@@ -641,7 +689,7 @@ bc8_bank:
 	ldr	r1, [r1, #CVR]
 	ldr	r2, [sp, #P_END]
 	cmp	r1, r2
-	bhi	.Lb_high
+	bhi	.L\name\()_high
 	subs	r2, r2, r1				@ past its end (the read had to wait), by so many cycles: the fall has been.
 	BC8_FELL							@ Its time: now; and what is left to the scan's sample point of this cycle
 	ldr	r1, [sp, #P_SMP]
@@ -649,67 +697,139 @@ bc8_bank:
 	ble	2f
 1:	subs	r1, #3					@ (3 cycles a turn)
 	bhi	1b
-2:	b	.Lb_smp
-8:	b	.Lb_other
-#endif
+2:	b	.L\name\()_smp
+8:	b	.L\name\()_other
+	.if	\xl
+@ ---- an XL/XE: pin S is PHI2, still low at the sample point (bigcart.h, BC8_XL_SAMPLE) where a 400/800's
+@ RASTIME is high again: its rise first, then the polls for its fall. By the time: until 90 cycles after the
+@ fall as core 1 has it (the sample point and 37: PHI2 rises 70 after its fall, and falls again 140 after it:
+@ 100 or more after core 1 had it) a low PHI2 is this cycle's first half; from then on PHI2 has risen, and a
+@ low one is the next fall, which the polls take (a step that ran to the cycle's end: the view's copy after a
+@ switch by data, whose sample point is 15 cycles late). Not from the fill's flash step or Bounty Bob's copy,
+@ which end in the second half ----
+.L\name\()_rise:
+	mov	r1, r10
+	ldr	r1, [r1, #CVR]
+	ldr	r2, [sp, #P_CC_HI]
+	subs	r2, #37
+	cmp	r1, r2
+	bls	.L\name\()_high
+1:	ldr	r0, [r4, #GPIO_IN]
+	lsls	r1, r0, #10				@ C = PHI2
+	bcc	1b
+	b	.L\name\()_high
+	.endif
+@ ---- a select or CCTL low at the sample point (r0): Bounty Bob: an access to $8FF6-$8FF9 picks $8000's 4K,
+@ to $9FF6-$9FF9 $9000's. The read loop may have this very view in its registers (the access is a read of the
+@ cartridge, and so may the next cycle be: it loads the shared pointer only after a cycle that isn't the cart's),
+@ so nothing is switched: the shared pointer stays at core 1's own view for good (bigcart.c starts it there), and
+@ the nine words of the 4K that changes (the row's words 0-8 or 8-16; word 8 has both 4Ks' bytes) are copied
+@ into it from the table's view of the two banks: the read loop loads a row's word anew at every read, this
+@ cycle's long before the sample point, the next cycle's after its address has come. Then the fill from its start
+@ (words that have the buffer's place already are copied onto themselves) ----
+@ 72 cycles from the sample: done before the cycle's fall (accesses to these places in cycles on end would
+@ else each take the fall later than the one before)
+.L\name\()_sel:
+	ldr	r1, [sp, #P_BB]
+	cmp	r1, #0
+	beq	.L\name\()_rise
+	lsls	r2, r0, #7				@ N = S4
+	bmi	.L\name\()_rise
+	lsls	r2, r0, #20
+	lsrs	r2, r2, #20				@ A0-A11
+	ldr	r3, =0xff6
+	subs	r2, r2, r3
+	cmp	r2, #3
+	bhi	.L\name\()_rise
+	ldr	r3, [sp, #P_BBST]
+	lsls	r0, r0, #19				@ N = A12
+	bpl	1f
+	lsls	r2, r2, #2				@ $9000's 4K: the row's words 8-16
+	movs	r0, #3
+	ands	r3, r0
+	orrs	r3, r2
+	movs	r0, #32
+	b	2f
+1:	movs	r0, #12
+	ands	r3, r0
+	orrs	r3, r2
+	movs	r0, #0
+2:	str	r3, [sp, #P_BBST]
+	lsls	r3, r3, #8				@ (a view: 256 bytes)
+	adds	r1, r1, r3
+	adds	r1, r1, r0				@ from: the table's view of the two
+	ldr	r3, [sp, #P_LIVE]
+	adds	r3, r3, r0				@ to: core 1's own
+	.rept	3
+	ldmia	r1!, {r0, r2, r6}
+	stmia	r3!, {r0, r2, r6}
+	.endr
+	ldr	r6, [sp, #P_MASK]
+	movs	r0, #7
+	mov	r11, r0
 @ pin S high: its fall, or CCTL low
-.Lb_high:
+	.if	\xl == 0
+.L\name\()_rise:							@ (a 400/800: the same place: pin S is high at the sample point)
+	.endif
+.L\name\()_high:
 	ldr	r0, [r4, #GPIO_IN]
 	lsls	r1, r0, #10				@ C = pin S, N = CCTL
-	bcc	.Lb_fell
-	bmi	.Lb_high
+	bcc	.L\name\()_fell
+	bmi	.L\name\()_high
 @ ---- a $D5xx access: CCTL low, pin S high. In the window? ----
 	mov	r1, r10
 	ldr	r1, [r1, #CVR]
 	ldr	r2, [sp, #P_CC_HI]
 	cmp	r1, r2
-	bhi	.Lb_high
+	bhi	.L\name\()_high
 	ldr	r2, [sp, #P_CC_LO]
 	cmp	r1, r2
-	bls	.Lb_high
+	bls	.L\name\()_high
 	ldr	r0, [r4, #GPIO_IN]			@ two samples: CCTL, pin S, R/W and A0-A7 the same
 	ldr	r1, [r4, #GPIO_IN]
 	lsls	r2, r0, #10				@ C = pin S, N = CCTL
-	bcc	.Lb_high
-	bmi	.Lb_high
+	bcc	.L\name\()_high
+	bmi	.L\name\()_high
 	eors	r1, r0
 	ldr	r2, =0x00e000ff
 	tst	r1, r2
-	bne	.Lb_high
+	bne	.L\name\()_high
 	cmp	r6, #0
-	bpl	.Lb_data
-@ by address: A0-A6 the bank, A7 the cart off
+	bpl	.L\name\()_data
+@ by address: v = A0-A7; by count: the accesses so far
 	uxtb	r1, r0
-	cmp	r1, #0x80
-	bhs	.Lb_offa
-	ands	r1, r6
-	ldr	r3, [sp, #P_ROWSZ]
-	muls	r1, r3, r1
+	ldr	r2, [sp, #P_CNTN]
+	cmp	r2, #0
+	beq	2f
+	ldr	r1, [sp, #P_CNT]
+	adds	r1, #1
+	cmp	r1, r2
+	blo	1f
+	movs	r1, #0
+1:	str	r1, [sp, #P_CNT]
+2:	lsls	r1, r1, #2
 	add	r1, r9
-	str	r1, [r5]					@ THE BANK WRITE: the bank's row to the shared pointer
-	BC8_ON	.Lb_rest
-.Lb_offa:
-	BC8_OFF	.Lb_rest
+	ldr	r1, [r1]
+	cmp	r1, #0
+	beq	.L\name\()_rest					@ not this type's
+	str	r1, [r5]					@ THE SWITCH: the view to the shared pointer
+	str	r1, [sp, #P_PEND]
 @ the rest of this cycle, to the fall
-.Lb_rest:
+.L\name\()_rest:
 	ldr	r0, [r4, #GPIO_IN]
 	lsls	r1, r0, #10
-	bcs	.Lb_rest
-	b	.Lb_fell
+	bcs	.L\name\()_rest
+	b	.L\name\()_fell
 	.pool
-@ by data: a write. Polls 4 cycles apart, r0, r2 and r3 in turn (r3 to r0:
-@ 5): the sample two before the one with pin S low has the byte. D0-D6 the
-@ bank (16K banks: 256 bytes a row), D7 the cart off
-	.macro	BC8_PUT s
-	movs	r1, \s
-	ands	r1, r6					@ D6-D0
-	lsrs	r1, r1, #5
-	add	r1, r9
-	str	r1, [r5]					@ THE BANK WRITE: 8-9 cycles after the sample that saw the fall
-	.endm
-.Lb_data:
+.L\name\()_data:
 	lsls	r1, r0, #9				@ C = R/W
-	bcs	.Lb_rest					@ a read of a MegaCart's $D5xx: nothing
+	bcs	.L\name\()_rest					@ a read of $D5xx: nothing
+	ldr	r1, [sp, #P_AMASK]
+	uxtb	r2, r1
+	ands	r2, r0
+	lsrs	r1, r1, #8
+	cmp	r2, r1
+	bne	.L\name\()_rest					@ not one of its addresses
 	movs	r2, r0
 	movs	r3, r0
 1:	ldr	r0, [r4, #GPIO_IN]
@@ -722,25 +842,27 @@ bc8_bank:
 	lsls	r1, r3, #10
 	bcs	1b
 	BC8_PUT	r0
-	movs	r3, r0
 	b	7f
 5:	BC8_PUT	r2
-	movs	r3, r2
 	b	7f
 6:	BC8_PUT	r3
 7:	mov	r2, r10
 	str	r2, [r2, #CVR]				@ SysTick counts from the fall
-	lsls	r3, r3, #12				@ C = D7
-	bcs	.Lb_offd
-	BC8_ON	.Lb_wait
-.Lb_offd:
-	BC8_OFF	.Lb_wait
+	b	.L\name\()_view
 	.pool
-#if BC8_BUF
+@ ---- a switch in the cycle that ended (r1 = the view) ----
+.L\name\()_pend:
+	movs	r0, #0
+	str	r0, [sp, #P_PEND]
+.L\name\()_view:
+	BC8_VIEW
+	b	.L\name\()_wait
+	.pool
+	.pool
 @ ---- the steps that read no flash (r1 = the state) ----
-.Lb_other:
+.L\name\()_other:
 	cmp	r1, #16
-	blo	.Lb_code
+	blo	.L\name\()_code
 @ the four bytes of the step before (r1 = their place + 1) to the buffer
 	subs	r1, #1
 	ldr	r3, [sp, #P_WORD]
@@ -748,14 +870,16 @@ bc8_bank:
 	str	r3, [r2, r1]
 	adds	r1, #4
 	mov	r11, r1
-	lsls	r3, r1, #23
+	ldr	r0, [sp, #P_ADJ]
+	adds	r0, r0, r1				@ (the place as the file counts it: without a header 16 less)
+	lsls	r3, r0, #23
 	beq	1f							@ a piece's end,
 	lsrs	r3, r1, #13
-	beq	.Lb_fh
+	beq	.L\name\()_fh
 	ldr	r3, =8208
 	cmp	r1, r3
-	bne	.Lb_fh						@ ... or the 8K's:
-1:	subs	r0, r1, #4				@ the piece is whole in the buffer: its word in the row to the buffer's place
+	bne	.L\name\()_fh						@ ... or the 8K's:
+1:	subs	r0, #4					@ the piece is whole in the buffer: its word in the row to the buffer's place
 	lsrs	r0, r0, #9
 	lsls	r0, r0, #2
 	ldr	r3, [sp, #P_ROW]
@@ -764,23 +888,25 @@ bc8_bank:
 	ldr	r2, =8208
 	cmp	r1, r2
 	beq	1f
-	lsrs	r0, r1, #9
+	ldr	r0, [sp, #P_ADJ]
+	adds	r0, r0, r1
+	lsrs	r0, r0, #9
 	lsls	r0, r0, #2
 	ldr	r2, [r3, r0]
 	subs	r2, #16
 	mov	r12, r2						@ the next piece
-.Lb_fh:
-	b	.Lb_high
+.L\name\()_fh:
+	b	.L\name\()_rise
 1:	movs	r1, #1					@ the 8K is done: the next step's
 	mov	r11, r1
-	b	.Lb_high
-.Lb_code:
+	b	.L\name\()_rise
+.L\name\()_code:
 	cmp	r1, #3
-	beq	.Lb_fh						@ the buffer has all of the bank that isn't RAM
+	beq	.L\name\()_fh						@ the buffer has all of the bank that isn't RAM
 	cmp	r1, #1
-	beq	.Lb_whole
+	beq	.L\name\()_whole
 	cmp	r1, #5
-	beq	.Lb_copy
+	beq	.L\name\()_copy
 @ 7: the row is copied: the shared pointer to it (core 0 finds it there at
 @ its next first read). The fill, from the buffer's first 8K: with two
 @ selects $A000-$BFFF's (the row's words 32-63)
@@ -791,14 +917,13 @@ bc8_bank:
 	ldr	r0, [sp, #P_BUF]
 	subs	r0, #16
 	mov	lr, r0
-	ldr	r0, [sp, #P_SEL]
-	lsls	r0, r0, #7
-	lsrs	r0, r0, #31
-	lsls	r0, r0, #7
+	ldr	r0, [sp, #P_ROWSZ]
+	lsrs	r0, r0, #8
+	lsls	r0, r0, #7				@ (128 with two rows)
 	adds	r3, r3, r0
 @ an 8K's start, r3 = its row: its first piece; RAM (the row's word 17):
 @ nothing to fill
-.Lb_half:
+.L\name\()_half:
 	str	r3, [sp, #P_ROW]
 	ldr	r2, [r3, #0]
 	subs	r2, #16
@@ -809,14 +934,13 @@ bc8_bank:
 	beq	1f
 	movs	r1, #1
 1:	mov	r11, r1
-	b	.Lb_high
+	b	.L\name\()_rise
 @ the 8K is done: all is; or with two selects $8000-$9FFF's 8K is next: the
 @ row's first words, the buffer's second 8K
-.Lb_whole:
+.L\name\()_whole:
 	ldr	r0, [sp, #P_HALF]
-	ldr	r3, [sp, #P_SEL]
-	lsls	r3, r3, #7
-	lsrs	r3, r3, #31				@ (0: one select; 1: two)
+	ldr	r3, [sp, #P_ROWSZ]
+	lsrs	r3, r3, #8				@ (0: one row; 1: two)
 	cmp	r0, r3
 	bhs	1f
 	adds	r0, #1
@@ -825,13 +949,13 @@ bc8_bank:
 	lsls	r0, r0, #8
 	add	lr, r0
 	ldr	r3, [sp, #P_LIVE]
-	b	.Lb_half
+	b	.L\name\()_half
 1:	movs	r1, #3
 	mov	r11, r1
-	b	.Lb_high
+	b	.L\name\()_rise
 @ the bank's row, 4 words a step, to core 1's own (the shared pointer has
 @ the table's until the copy is whole)
-.Lb_copy:
+.L\name\()_copy:
 	ldr	r1, [sp, #P_COPY]
 	adds	r1, #4
 	str	r1, [sp, #P_COPY]
@@ -848,11 +972,14 @@ bc8_bank:
 	ldmia	r2!, {r0, r1}
 	stmia	r3!, {r0, r1}
 	.endr
-	b	.Lb_high
+	b	.L\name\()_rise
 	.pool
-#endif
 	.align	2
-bc8_bank_par:
+\name\()_par:
 	.space	P_SIZE
-bc8_bank_end:
-	.size	bc8_bank, . - bc8_bank
+\name\()_end:
+	.size	\name, . - \name
+	.endm
+
+	BC8_BANK	bc8_bank, 0
+	BC8_BANK	bc8_bankx, 1

@@ -282,7 +282,7 @@ CASES = [
 ]
 
 
-def run_cases(rom, labels, oses, out, atr, menu_names, only=None):
+def run_cases(rom, labels, oses, out, atr, menu_names, pick):
     """Runs the cases on OS rev. B (an 800) and the XL OS (an 800XL), where
     the OS ROMs are there; prints a line each; returns the failures."""
     fails = 0
@@ -292,7 +292,7 @@ def run_cases(rom, labels, oses, out, atr, menu_names, only=None):
     for osname in ('OS-B NTSC', 'XL OS'):
         for what, kind, control in CASES:
             name = 'text reader %s: %s' % ('800XL' if osname == 'XL OS' else '800 ' + osname.split()[0], what)
-            if osname not in oses or (only and only not in name) or (control and osname != 'OS-B NTSC'):
+            if osname not in oses or (control and osname != 'OS-B NTSC') or not pick(name):
                 continue
             path, ostype = oses[osname]
             d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))

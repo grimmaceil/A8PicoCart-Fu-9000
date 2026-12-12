@@ -1,6 +1,7 @@
 /**
  * The menu start's line in /TIMING.TXT (atari_cart.c calls it). Its own
  * file, so that atari_cart.c's bus loops compile as they did without it.
+ * Built only with A8_LOG (CMake's, on by default; atari_cart.h).
  */
 
 #include <stdio.h>
@@ -8,6 +9,7 @@
 #include <stdbool.h>
 #include "ff.h"
 #include "atari_cart.h"
+#if A8_LOG
 
 extern bool ras_mode, measured_stable;
 extern uint32_t ras_sample_delay, measured_s_low, measured_s_period, measured_s_low_min, measured_s_low_max;
@@ -63,3 +65,4 @@ void timing_log(const char *map, const char *ram)
 out:
 	f_mount(0, "", 1);
 }
+#endif

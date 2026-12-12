@@ -20,8 +20,8 @@ static const char *shortn(const char *name)
 
 int main(void)
 {
-	// the list's width: 34 characters (columns 4-37 of the menu's 40)
-	CHECK(MENU_NAME_WIDTH == 34 && 4 + MENU_NAME_WIDTH <= 40);
+	// the list's width: 36 characters (columns 4-39 of the menu's 40; 34 until v0.2.11)
+	CHECK(MENU_NAME_WIDTH == 36 && 4 + MENU_NAME_WIDTH <= 40);
 	// names that fit stay as they are
 	CHECK(strcmp(shortn("DISK.ATR"), "DISK.ATR") == 0);
 	CHECK(strcmp(shortn(""), "") == 0);
@@ -30,23 +30,25 @@ int main(void)
 	CHECK(strcmp(shortn("Alice in Wonderland - Disk 1.atr"), "Alice in Wonderland - Disk 1.atr") == 0);	// (32: too long for the old 31)
 	CHECK(strcmp(shortn("1234567890123456789012345678901234"), "1234567890123456789012345678901234") == 0);
 	CHECK(strcmp(shortn("123456789012345678901234567890.atr"), "123456789012345678901234567890.atr") == 0);
-	// one too long: head ~ tail, 34 characters, the extension and the 3
+	CHECK(strcmp(shortn("1234567890123456789012345678901.atr"), "1234567890123456789012345678901.atr") == 0);	// (35: too long for the old 34)
+	CHECK(strcmp(shortn("12345678901234567890123456789012.atr"), "12345678901234567890123456789012.atr") == 0);
+	// one too long: head ~ tail, 36 characters, the extension and the 3
 	// characters before it kept
-	CHECK(strcmp(shortn("1234567890123456789012345678901.atr"), "12345678901234567890123456~901.atr") == 0);
-	CHECK(strcmp(shortn("Alice in Wonderland (1985) - Disk 1.atr"), "Alice in Wonderland (1985)~k 1.atr") == 0);
-	CHECK(strcmp(shortn("Alice in Wonderland (1985) - Disk 2.atr"), "Alice in Wonderland (1985)~k 2.atr") == 0);
-	CHECK(strlen(shortn("Alice in Wonderland (1985) - Disk 1.atr")) == 34);
-	CHECK(strcmp(shortn("A very long name that goes on and on and on (Side B).XEX"), "A very long name that goes~ B).XEX") == 0);
+	CHECK(strcmp(shortn("123456789012345678901234567890123.atr"), "1234567890123456789012345678~123.atr") == 0);
+	CHECK(strcmp(shortn("Alice in Wonderland (1985) - Disk 1.atr"), "Alice in Wonderland (1985) -~k 1.atr") == 0);
+	CHECK(strcmp(shortn("Alice in Wonderland (1985) - Disk 2.atr"), "Alice in Wonderland (1985) -~k 2.atr") == 0);
+	CHECK(strlen(shortn("Alice in Wonderland (1985) - Disk 1.atr")) == 36);
+	CHECK(strcmp(shortn("A very long name that goes on and on and on (Side B).XEX"), "A very long name that goes o~ B).XEX") == 0);
 	// extensions of 1 to 4 characters
-	CHECK(strcmp(shortn("12345678901234567890123456789012345.c"), "1234567890123456789012345678~345.c") == 0);
-	CHECK(strcmp(shortn("12345678901234567890123456789012345.atrx"), "1234567890123456789012345~345.atrx") == 0);
+	CHECK(strcmp(shortn("12345678901234567890123456789012345.c"), "123456789012345678901234567890~345.c") == 0);
+	CHECK(strcmp(shortn("12345678901234567890123456789012345.atrx"), "123456789012345678901234567~345.atrx") == 0);
 	// no extension, a dot at the end or the start, or more than 4 characters
 	// after the last dot: the last 7 characters
-	CHECK(strcmp(shortn("A folder with a long name and no extension"), "A folder with a long name ~tension") == 0);
-	CHECK(strcmp(shortn("A folder with a long name and a dot at the end."), "A folder with a long name ~he end.") == 0);
-	CHECK(strcmp(shortn(".a hidden sort of name with only that dot"), ".a hidden sort of name wit~hat dot") == 0);
-	CHECK(strcmp(shortn("Version 1.2 of something long enough"), "Version 1.2 of something l~ enough") == 0);
-	CHECK(strcmp(shortn("Name with.a long extension of sorts"), "Name with.a long extension~f sorts") == 0);
+	CHECK(strcmp(shortn("A folder with a long name and no extension"), "A folder with a long name an~tension") == 0);
+	CHECK(strcmp(shortn("A folder with a long name and a dot at the end."), "A folder with a long name an~he end.") == 0);
+	CHECK(strcmp(shortn(".a hidden sort of name with only that dot"), ".a hidden sort of name with ~hat dot") == 0);
+	CHECK(strcmp(shortn("Version 1.2 of something long enough here"), "Version 1.2 of something lon~gh here") == 0);
+	CHECK(strcmp(shortn("Name with.a long extension of all sorts"), "Name with.a long extension o~l sorts") == 0);
 	// another width: "Starting " and the name on one row (Remember)
 	{
 		char t[MENU_TITLE_WIDTH + 1 + 4];
@@ -65,7 +67,7 @@ int main(void)
 		memset(name, 'x', 255);
 		memcpy(name + 251, ".atr", 5);
 		const char *s = shortn(name);
-		CHECK(strlen(s) == 34 && s[26] == '~' && strcmp(s + 27, "xxx.atr") == 0);
+		CHECK(strlen(s) == 36 && s[28] == '~' && strcmp(s + 29, "xxx.atr") == 0);
 		// the whole name: cut at the window's room
 		char whole[MENU_LONG_NAME_MAX + 1 + 4];
 		memset(whole, '#', sizeof(whole));
@@ -78,10 +80,10 @@ int main(void)
 	}
 	// the window: the name and its NUL end before the handshake's bytes
 	// ($D5DC-$D5DF), and the margin comes after a short name and its NUL
-	// ($D502-$D524), its 4 bytes before the scan's map ($D560)
+	// ($D502-$D526), its 4 bytes before the scan's map ($D560)
 	CHECK(0x02 + MENU_LONG_NAME_MAX + 1 <= 0xDC);
 	CHECK(0x02 + MENU_NAME_WIDTH + 1 <= MENU_MARGIN_OFFSET);
-	CHECK(MENU_MARGIN_OFFSET == 0x26 && MENU_MARGIN_OFFSET + 4 <= 0x60);
+	CHECK(MENU_MARGIN_OFFSET == 0x28 && MENU_MARGIN_OFFSET + 4 <= 0x60);
 
 	// disk images by name
 	CHECK(drive_list_is_image("/GAMES/DISK.ATR"));

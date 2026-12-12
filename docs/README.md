@@ -11,8 +11,13 @@ What each document is for. **Start a new session with
 | [400-800-PORT.md](400-800-PORT.md) | **The current record.** Where things stand, the branch map with each branch's latest tested build, the status of every feature (the newest hardware result wins), the hardware findings, how each feature works, the user's standing decisions, lessons, and the open work in order. Credits and references. |
 | [TEST-LOG.md](TEST-LOG.md) | Every build that went (or was made to go) on real hardware, newest first, with its commit, UF2 md5 and what the user saw; superseded builds marked. |
 | [atr-400-800.md](atr-400-800.md) | The design of the SIO trap: disk images on every machine, the drives and the ten-disk list, the printer, the swap key, auto-flip, BASIC and X=Boot, RESET, the $D5xx window's layout, the image formats (ATR, XFD, ATX, tapes), and the OS's deadlines for a cartridge. |
+| [SESSION-2026-12-07.md](SESSION-2026-12-07.md) | The hand-off of the 2026-12-07 session: what is where, what was found, what is running, and the prompt to start the next session with. |
+| [cart-survey.md](cart-survey.md) | Every cartridge type on the 400/800 and the XL/XE, build by build: TheCart's type tests, the game ROMs, BIGRAND, the user's results, the OS code behind the 800's faults, and the test list of each build. |
+| [HARDWARE-TEST.md](HARDWARE-TEST.md) | The standard list of tests on the real machines after a build. |
 | [atr-survey.md](atr-survey.md) | The survey of 29 disk images on the 800, the 800XL and in Altirra: what plays, what doesn't, and why. |
 | [measurements/2026-11-29-flash-M.txt](measurements/2026-11-29-flash-M.txt) | The full report of the flash read measurement (USB `M`) on the user's Pico. |
+| [measurements/2026-12-06-timing-v0.2.x.txt](measurements/2026-12-06-timing-v0.2.x.txt) | /TIMING.TXT from the cart, v0.2.x builds: the bus timing at every menu start on the 800 and the 800XL. |
+| [measurements/2026-12-06-buslog-v0.2.4.txt](measurements/2026-12-06-buslog-v0.2.4.txt) | v0.2.4's bus capture on the 800 (it never finished). |
 
 ## Building and testing
 
@@ -48,5 +53,6 @@ with [400-800-PORT.md](400-800-PORT.md), that file wins.
 | `superpowers/specs/2026-11-29-printer-reader-design.md` | print files and the text reader | branch `printer-reader` |
 | `superpowers/specs/2026-11-29-formats-design.md` | ATX and tapes | branch `formats` |
 | `superpowers/specs/2026-11-29-bank3-design.md` | bank 3 RAM | branch `bank3` |
+| [superpowers/specs/2026-12-07-unified-space-design.md](superpowers/specs/2026-12-07-unified-space-design.md) | the unified reserved space (`cart_ram`'s users, one region reused in turn), the XL/XE on the engine (done: v0.2.19) | `bigcart-all` |
 
 The four branch notes come with their branches when they are merged.

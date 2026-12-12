@@ -262,13 +262,13 @@ CASES = [
 ]
 
 
-def run_cases(mads, rom, labels, oses, out, only=None):
+def run_cases(mads, rom, labels, oses, out, pick):
     """Runs the cases whose machine's OS is there (oses: run_all.find_os);
     prints a line each; returns the number of unexpected results."""
     fails = 0
     for n, (what, osname, kind, mode, reset, sled, must_pass) in enumerate(CASES):
         name = 'reset button %s: %s' % ('800XL' if osname == 'XL OS' else '800 ' + osname.split()[0], what)
-        if osname not in oses or (only and only not in name):
+        if osname not in oses or not pick(name):
             continue
         path, ostype = oses[osname]
         p, r = run_case(mads, rom, labels, path, ostype, os.path.join(out, 'reset_button_%02d' % n), kind, mode, reset, sled,

@@ -29,9 +29,7 @@
 #define HW_FLASH_STORAGE_BASE  (1024 * 1024)
 #define MAGIC_8_BYTES "RHE!FS30"
 
-#define NUM_FAT_SECTORS 30716   // 15megs / 512bytes = 30720, but we used 4 records for the header (8 bytes)
-#define NUM_FLASH_SECTORS 3840  // 15megs / 4096bytes = 3840
- 
+// (NUM_FAT_SECTORS, NUM_FLASH_SECTORS: flash_fs.h)
 typedef struct {
     uint8_t header[8];
     uint16_t sectors[NUM_FAT_SECTORS];  // map FAT sectors -> flash sectors
@@ -87,6 +85,8 @@ void write_fs_map()
     }
 }
 
+// a free slot's map entry, or 0 if every slot holds a FAT sector (0: no
+// entry, block 0 is the map's)
 uint16_t getNextWriteSector()
 {
     static uint16_t search_start_pos = 0;
@@ -108,6 +108,8 @@ uint16_t getNextWriteSector()
                 if (used_bitmap[(i + search_start_pos) % NUM_FLASH_SECTORS] != 0xFF)
                     break;
             }
+            if (i == NUM_FLASH_SECTORS)   // none: upstream went on to "slot 8", the next block's first, another sector's
+                return 0;
             write_sector = (i + search_start_pos) % NUM_FLASH_SECTORS;
             write_sector_bitmap = ~used_bitmap[write_sector];
             flash_erase_with_copy_sector(write_sector, used_bitmap[write_sector]);
@@ -161,7 +163,7 @@ void flash_fs_create()
 {
     printf("flash_fs_create()\n");
     memset(&fs_map, 0, sizeof(fs_map));
-    strcpy(fs_map.header, MAGIC_8_BYTES);
+    memcpy(fs_map.header, MAGIC_8_BYTES, 8);    // (strcpy put its NUL in sectors[0])
     for (int i=0; i<15; i++)
         fs_map_needs_written[i] = true;
     write_fs_map();
@@ -195,7 +197,10 @@ uint32_t flash_fs_sector_offset(uint32_t fat_sector)
     return HW_FLASH_STORAGE_BASE + getMapSector(mapEntry) * FLASH_SECTOR_SIZE + getMapOffset(mapEntry) * 512;
 }
 
-void flash_fs_write_FAT_sector(uint16_t fat_sector, const void *buffer)
+// False, and nothing written, if no slot is free. Only a sector without one
+// can meet that (one with a slot frees it first): on a drive formatted with
+// more sectors than slots (30716, before v0.2.23), until the flash reset
+bool flash_fs_write_FAT_sector(uint16_t fat_sector, const void *buffer)
 {
     uint16_t mapEntry = fs_map.sectors[fat_sector];
     if (mapEntry)
@@ -203,6 +208,8 @@ void flash_fs_write_FAT_sector(uint16_t fat_sector, const void *buffer)
         used_bitmap[getMapSector(mapEntry)] &= ~(1 << getMapOffset(mapEntry));
     }
     mapEntry = getNextWriteSector();
+    if (!mapEntry)
+        return false;
     fs_map.sectors[fat_sector] = mapEntry;
     if (fat_sector < 2044)
         fs_map_needs_written[0] = true;
@@ -212,6 +219,7 @@ void flash_fs_write_FAT_sector(uint16_t fat_sector, const void *buffer)
     used_bitmap[getMapSector(mapEntry)] |= (1 << getMapOffset(mapEntry));
 
     flash_write_sector(getMapSector(mapEntry), getMapOffset(mapEntry), buffer, 512);
+    return true;
 }
 
 bool flash_fs_verify_FAT_sector(uint16_t fat_sector, const void *buffer)

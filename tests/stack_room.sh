@@ -8,7 +8,7 @@
 # from its prologue in the build's disassembly (push, sub sp, add sp of a
 # literal), the calls from its bl's (a veneer to its target); calls through
 # a pointer aren't followed, recursion is counted once.
-# The 400/800's loops for carts over 128K (bc800.S): bc8_run puts core 1's
+# The cartridges' engine (bc800.S, both machines): bigcart_park puts core 1's
 # code and parameters at 0x20040000 (SCRATCH_X: core 1 is in reset then) and
 # the shared pointer at 0x20041000, SCRATCH_Y's first word: core 0's stack,
 # where bc8_run and what it calls run, must stay above that word.
@@ -98,7 +98,7 @@ def reach(f, x, path=()):
 x = 'bc8_run' if 'bc8_run' in body else 'bigcart_run'
 r = reach('main', x)
 check(r is not None and r + depth(x)[0] <= top0 - 0x20041004,
-    'the 400/800 big-cart loops: core 0 is %s bytes deep at %s and %d in it, %d of room above the shared pointer (0x20041000)'
+    'the cartridges\' engine: core 0 is %s bytes deep at %s and %d in it, %d of room above the shared pointer (0x20041000)'
     % (r, x, depth(x)[0], top0 - 0x20041004))
 sys.exit(fails)
 PY

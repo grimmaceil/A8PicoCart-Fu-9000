@@ -28,10 +28,13 @@ if (NOT A8_VERSION)
     set(A8_VERSION "v?")
 endif()
 target_compile_definitions(a8_pico_cart PRIVATE A8_VERSION="${A8_VERSION}")
-# -DBIGCART_BUF16=1: the build "buf16": carts over 128K on a 400/800 with a 16K
-# buffer in RAM for the bank in sight (bc800.S, BC8_BUF); without it, "nobuf"
-if (BIGCART_BUF16)
-    target_compile_definitions(a8_pico_cart PRIVATE BC8_BUF=1)
+# -DA8_LOG=0: no log written to the cart's flash (/TIMING.TXT, timing_log.c),
+# for a release; on by default (build.sh: A8_LOG=0 ./build.sh)
+option(A8_LOG "the logs written to the cart's flash" ON)
+if (A8_LOG)
+    target_compile_definitions(a8_pico_cart PRIVATE A8_LOG=1)
+else()
+    target_compile_definitions(a8_pico_cart PRIVATE A8_LOG=0)
 endif()
 
 # boot2_a8picocart.S = SDK boot2_w25q080 + ring oscillator /2 for a faster power-on
@@ -62,6 +65,7 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/fatfs_disk.c
     ${CMAKE_CURRENT_LIST_DIR}/flash_fs.c
     ${CMAKE_CURRENT_LIST_DIR}/timing_log.c
+    ${CMAKE_CURRENT_LIST_DIR}/banner.c
     ${CMAKE_CURRENT_LIST_DIR}/flash_test.c
     ${CMAKE_CURRENT_LIST_DIR}/bigcart.c
     ${CMAKE_CURRENT_LIST_DIR}/bc800.S

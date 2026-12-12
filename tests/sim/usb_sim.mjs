@@ -58,7 +58,8 @@
  * Exit 0 if every check holds.
  */
 import { readFileSync } from 'fs';
-import { Simulator, ConsoleLogger, LogLevel } from 'rp2040js';
+// rp2040js 1.4.3 with a second core (PR #112) and this repo's fixes, kept here: vendor/rp2040js/README.md
+import { Simulator, ConsoleLogger, LogLevel } from './vendor/rp2040js/dist/esm/index.js';
 
 const [, , uf2Path, mapPath, ...opts] = process.argv;
 const opt = (name, def) => {
@@ -92,7 +93,7 @@ const symbolAt = (name) => {
 const sim = new Simulator();
 const mcu = sim.rp2040;
 mcu.logger = new ConsoleLogger(LogLevel.Error);
-const bootromSrc = readFileSync(new URL('./bootrom.ts', import.meta.url), 'utf8');
+const bootromSrc = readFileSync(new URL('./vendor/rp2040js/demo/bootrom.ts', import.meta.url), 'utf8');
 mcu.loadBootrom(new Uint32Array([...bootromSrc.matchAll(/0x[0-9a-f]{8}/g)].map((m) => Number(m[0]))));
 const uf2 = readFileSync(uf2Path);
 for (let off = 0; off + 512 <= uf2.length; off += 512) {

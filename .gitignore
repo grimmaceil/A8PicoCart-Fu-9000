@@ -7,6 +7,8 @@
 
 # agent worktrees
 /.claude/
+# the bench's machines (tests/bench.py): names and paths stay out of git
+/.superpowers/
 /tests/sim/flashfs.img
 /tests/sim/flashfs-r.img
 /tests/sim/flashfs-big.img
@@ -14,6 +16,7 @@
 /tests/sim/flashfs-m.img
 /tests/sim/flashfs-t.img
 /tests/sim/reader-page.bin
+/tests/sim/reader-page-bad.bin
 /tests/sim/flashfs-f.img
 /tests/sim/biglog-30.bin
 
@@ -34,3 +37,5 @@ __pycache__/
 
 # a8video: the converter scripts' Python environment
 /tools/a8video/.venv/
+/tests/sim/flashfs-fam.img
+/tests/sim/flashfs-4m.img

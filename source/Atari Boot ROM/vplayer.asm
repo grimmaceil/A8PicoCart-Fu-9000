@@ -40,6 +40,7 @@ HPOSP0	= $D000
 SIZEP0	= $D008
 GRAFP0	= $D00D
 TRIG0	= $D010
+TRIG1	= $D011		; (read; GRAFM when written)
 GRAFM	= $D011
 COLPM0	= $D012
 COLBK	= $D01A
@@ -153,7 +154,8 @@ frame_end
 	and #$07
 	cmp #$07
 	bne held
-	lda TRIG0		; 0: fire
+	lda TRIG0		; 0: fire, port 1 or 2
+	and TRIG1
 	beq held
 	lda #1
 	sta ARMED
@@ -181,10 +183,11 @@ quit
 	lda #0
 	sta DMACTL
 	sta PRIOR
-	sta AUDC1
-	sta AUDC2
-	sta AUDC3
-	sta AUDC4
+	ldx #6			; AUDC4, 3, 2, 1 (every other register)
+q0	sta AUDC1,x
+	dex
+	dex
+	bpl q0
 	ldx #3
 q1	sta GRAFP0,x
 	dex
@@ -198,6 +201,7 @@ qk	lda SKSTAT		; every key up first: the menu mustn't see it
 	cmp #$07
 	bne qk
 	lda TRIG0
+	and TRIG1
 	beq qk
 	jmp QUIT_STUB
 

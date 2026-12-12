@@ -305,17 +305,8 @@ void __attribute__((optimize("O1"))) __ram_deferred_func(emulate_atr400_b3)(void
  *               ACTIVATE (upstream's code): the screen is in this RAM. It
  *               writes the feed's registers from RAM at $0700, so the cycle
  *               after such a write isn't the cart's
- * Under a cartridge (the image at cart_ram's start), as on a 48K 800: the
- * cartridge's ROM where it is switched in, the RAM where it isn't, and
- * the RAM keeps what it holds across the switches. RD5 stays high when the
- * cartridge switches itself off: the cart is then the RAM there.
- *   BANK3_CART_8K   an 8K cartridge (also the 2K and 4K ones, which
- *                   load_file lays out as 8K): its ROM at $A000-$BFFF,
- *                   the RAM at $8000-$9FFF
- *   BANK3_WILLIAMS  Williams 32K/64K (emulate_williams): any access to
- *                   $D50x picks the 8K bank at $A000 (bits 0-2) or, with
- *                   bit 3, switches the cartridge off: the RAM's upper
- *                   half there
+ * (A cartridge with bank 3 RAM runs on the cartridges' engine, bc800.S:
+ * its views have this RAM where the cartridge shows nothing.)
  */
 void __ram_deferred_func(emulate_bank3)(int mode) {
 	RD4_HIGH;
@@ -324,12 +315,7 @@ void __ram_deferred_func(emulate_bank3)(int mode) {
 	// CCTL cycles are the cart's only with a feed or bank registers: else
 	// no pins match
 	const uint32_t cctl = mode == BANK3_XEX ? 0 : ~0u;
-	// ... and Williams' bank register has its own test, after the feed's:
-	// nothing is driven for it, and the feed's reads have no time for it
-	const uint32_t wcctl = mode == BANK3_WILLIAMS ? 0 : ~0u;
-	// at $A000-$BFFF: the RAM's upper half, or the cartridge's ROM
-	const uint8_t *hi = mode >= BANK3_CART_8K ? &cart_ram[0] : ram + 0x2000;
-	bool hi_ram = mode < BANK3_CART_8K;
+	const uint8_t *const hi = ram + 0x2000;	// at $A000-$BFFF: the RAM's upper half
 	uint32_t bank = 0;
 	const uint8_t *page = &cart_ram[0];	// the file's page in $D5xx
 	uint32_t pins, last;
@@ -340,7 +326,7 @@ void __ram_deferred_func(emulate_bank3)(int mode) {
 		WAIT_PHI2_HIGH(pins);
 
 		if ((pins & S4_S5_GPIO_MASK) != S4_S5_GPIO_MASK)
-			BANK3_CYCLE(hi, hi_ram);
+			BANK3_CYCLE(hi, true);
 		else if ((pins & CCTL_GPIO_MASK) == cctl)
 		{	// CCTL low: the feed
 			addr = pins & 0xFF;
@@ -360,14 +346,6 @@ void __ram_deferred_func(emulate_bank3)(int mode) {
 				else if (addr == 1)
 					bank = (bank&0x00FF) | ((data<<8) & 0xFF00);
 				page = &cart_ram[0] + 256 * (bank & 0x01FF);
-			}
-		}
-		else if ((pins & CCTL_GPIO_MASK) == wcctl)
-		{	// CCTL low: Williams' bank register (read or write: nothing is driven)
-			addr = pins & 0xFF;
-			if ((addr & 0xF0) == 0) {
-				hi_ram = (addr & 0x08) != 0;
-				hi = hi_ram ? ram + 0x2000 : &cart_ram[0] + 8192 * (addr & 0x07);
 			}
 		}
 	}

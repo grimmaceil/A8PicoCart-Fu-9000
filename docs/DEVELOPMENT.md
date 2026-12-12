@@ -36,6 +36,11 @@ adds `~/opt/cmake/bin` and `~/opt/arm-gnu/bin` to `PATH` if they exist.
 Give every checkout (git worktree) its own `BUILD_DIR`: two checkouts
 sharing one build directory overwrite each other's builds.
 
+    A8_LOG=0 ./build.sh               # without the logs written to the cart's flash (/TIMING.TXT): a release
+
+`A8_LOG` is on by default (CMake's option): the list of what it covers is
+[400-800-PORT.md](400-800-PORT.md#logs).
+
 **The menu ROM is not built by `build.sh`.** The Atari side (the menu, the
 disk trap, the video player) is 6502 assembly in `source/Atari Boot ROM/`;
 the firmware includes it as `rom.h` and `vplayer.h`. After any change to
@@ -44,12 +49,25 @@ the assembly, and after every merge (never merge `rom.h` by hand):
     MADS=/path/to/mads python tools/mkrom.py          # writes build/rom/A8PicoCart.rom, rom.h, vplayer.h
     MADS=/path/to/mads python tools/mkrom.py --check  # compares only
 
+`rom.h` also gets `A8PicoCart_rom_diag_text`, from the menu's labels: where
+the firmware writes its diagnostic line into the menu's ROM.
+
+**The menu's banner** (`tools/banner/banner-320x40.png`, the user's art) is
+made by `tools/mkbanner.py`: the art in ANTIC mode E with its colours per
+line and within lines, the DLI's raster kernel and the RAM code
+(`source/Atari Boot ROM/banner.asm`), into `banner.h` (never by hand), and
+`tools/banner/preview.png`, the result in the 800's colours. After a change
+to the art, the tool or `banner.asm`:
+
+    MADS=/path/to/mads python tools/mkbanner.py          # writes banner.h, tools/banner/preview.png, build/banner/
+    MADS=/path/to/mads python tools/mkbanner.py --check  # compares banner.h only
+
 The firmware embeds the build date, so two builds of the same commit on
 different days differ by one byte.
 
 **The version** is set in one place, `source/Atari Boot ROM/version.inc`
-(five characters, e.g. ` v0.2`). The menu shows it right-aligned in the
-logo's top line (columns 30-34, in the gap before the last stroke), and
+(seven characters at most, e.g. `v0.2.11`). The cart draws it into the menu's
+banner (top left: `banner.c`), and
 `build.sh` also writes the UF2 as `build/a8_pico_cart-v0.2.uf2`; a release
 in `firmware/` takes that name. It goes up by 0.1 with each push to GitHub,
 and a push happens only on the user's explicit OK after a test (or for docs
@@ -65,9 +83,9 @@ that the commands ran, and each suite has controls that must fail.
 
 | Suite | Runs on | What it checks |
 |---|---|---|
-| `tests/run_tests.sh` | Linux/WSL, gcc | host unit tests of the firmware's portable parts: bus timing maths, the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), and more. `SLED_TESTS=1` adds the reset sled's 8000-case test. On branches: `test_bigcart` (`bigcart1`), `test_bank3` (`bank3`), `test_prn_files` and `test_reader` (`printer-reader`), `test_atx`, `atx_replay` and `test_cas` (`formats`), `test_many` and `atr_dev_controls.sh`, the drive list's controls (`menu-disks`) |
+| `tests/run_tests.sh` | Linux/WSL, gcc | host unit tests of the firmware's portable parts: bus timing maths, the USB drive's flash layer (`test_flash_fs`), the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), and more. `SLED_TESTS=1` adds the reset sled's 8000-case test. On branches: `test_bigcart` (`bigcart1`), `test_bank3` (`bank3`), `test_prn_files` and `test_reader` (`printer-reader`), `test_atx`, `atx_replay` and `test_cas` (`formats`), `test_many` and `atr_dev_controls.sh`, the drive list's controls (`menu-disks`) |
 | `tests/check_private.py` | Python | no personal paths (home folders, network shares) or e-mail addresses in the tracked files; run by `run_tests.sh`, which skips it where git can't list the checkout's files (a Windows worktree under WSL): run `python tests/check_private.py .` with the Windows git then |
-| `tests/xl_identity.sh` | Linux/WSL | every XL/XE bus loop compiles to the same instructions as upstream's (builds upstream once) |
+| `tests/xl_identity.sh` | Linux/WSL | the bus loops of upstream's that are still in the build (the menu's, the XEX feed's) compile to the same instructions as upstream's, and upstream's cartridge loops are gone (from v0.2.19 the cartridges run on `bc800.S` on both machines); builds upstream once |
 | `tests/ram_only.sh` | Linux/WSL | code that runs with the flash off calls and reads no flash |
 | `tests/sim/run_all.sh` | Node 18+ | the real UF2 in rp2040js against simulated XL/XE and 400/800 buses, and on USB; controls that must fail |
 | `tests/altirra/run_all.py` | Windows, Altirra 4.40 | the menu and the disk trap's 6502 code with the real OS ROMs and a model of the cart |
@@ -85,7 +103,7 @@ git):
 | `python tests/mkatx.py OUT.atx`, `python tests/mkcas.py OUT.cas` | `formats` | a made-up protected ATX and a made-up tape (no program of anyone's), used by the tests |
 
 **Tools** beside the firmware: `tools/mkrom.py` (the menu ROM and `rom.h`,
-above), `tools/dis6502.py` (a small 6502 disassembler), `tools/a8video`
+above), `tools/mkbanner.py` (the menu's banner and `banner.h`, above), `tools/dis6502.py` (a small 6502 disassembler), `tools/a8video`
 (the video converter; on branch `video-tools` also `convert.ps1`,
 `convert.sh` and `convert.bat`, which set up a Python environment on first
 use, and `mksample.py`, which can make an optional demo clip).
@@ -123,3 +141,90 @@ once). `tests/sim/run_all.sh` compares with an upstream build in
 - Credit the work a feature is based on (see the README's Credits); copy no
   code under an incompatible licence.
 - Test images, OS ROMs and copyrighted media stay out of git.
+
+## Compatibility patches (what the cart changes in an image, and why)
+
+The firmware serves images as they are, with two exceptions so far (the second changes no image: a byte of the cart's RAM):
+
+- **$9FFC on a 400/800** (v0.2.15; from v0.2.16 `bc8_build` in
+  `bigcart.h`). A 400/800's OS (rev A/B, $F19B) takes $9FFC = 0 for a
+  cartridge in the right slot whenever RAM ends below $9000, and jumps
+  through $9FFE. A cartridge that shows ROM at $8000-$9FFF at power-on
+  (`bc_lo`: 16K, XEGS, MegaCart, Bounty Bob, Blizzard 16K, MegaMax; not
+  SIC!, which shows only $A000-$BFFF then) and has 0 there (made for the
+  XL/XE) crashes a real 800. On a 400/800 only, the cart serves $FF there
+  instead. The image stays in flash as it is: the 512 bytes that have the
+  byte (of the view at power-on) are copied to RAM, the byte made $FF,
+  and that view's word pointed at the copy; the read loop reads it as any
+  other piece (Bounty Bob: in the view of every $8000 bank, while $9000
+  has its bank 0). An XL/XE gets the image unchanged. The
+  one cost: a program that reads that byte itself, in the power-on state,
+  sees $FF. Tests: `test_bigcart.c` (every type, with the 0 and without);
+  the bus simulation's `famfs` images have the 0 and must read $FF
+  (`bigcart=rom16`, `12`, `18`, ... on a `ras` bus); an XL/XE reads the
+  image's 0 (the same runs on an `xl` bus). Details and the user's results:
+  [cart-survey.md](cart-survey.md).
+  **Not for an image at $8000 only** (v0.2.21: Right slot 8K and 4K, Low
+  bank 8K; CAR 21, 59, 53; `BC_LLO`): there the 0 is the cartridge's own,
+  how the OS finds it and jumps through $9FFE. (That an XL/XE refuses 21
+  and 59 is a menu message, not a patch: its OS starts no right-slot
+  cartridge.)
+- **$BFFC of bank 3's RAM under an image at $8000 only** (v0.2.22;
+  `bigcart_park` in `bigcart.c`). What: on a 400/800 with bank 3 on, a
+  cartridge of layout `BC_LLO` (CAR 21, 53, 59) has bank 3's RAM at
+  $A000-$BFFF; the cart writes $FF to that RAM's $BFFC before the start.
+  Why: after the right cartridge's init the OS (rev B, $F1AC: `LDX
+  RAMSIZ / CPX #$B0 / BCS / LDX $BFFC / BNE / INC $06 / JSR ($BFFE)`)
+  looks for a left cartridge whenever RAM ends below $B000, with no RAM
+  test: the cleared RAM's 0 is a cartridge to it, its init at $0000
+  (v0.2.21 crashed so, found in review). A real 48K 800 has its power-up
+  bytes there, hardly ever 0: the cart makes it always so. Where: only
+  `BC_LLO`, only a 400/800, only with bank 3 on; written after
+  `bank3_prepare`'s clear, on both launch paths. Cost: one byte of RAM
+  that isn't 0 at the start; the program may overwrite it. Tests: the bus
+  simulation's `oscold` follows the OS's check (`bigcart=21`, `53`, `59`
+  with `b3on`): the run fails if $BFFC reads 0 there and ($BFFE) isn't in
+  an image; v0.2.21's build fails it.
+
+A new patch goes here too, with the same: what, why, where, its cost.
+
+## The flash layer under the USB drive (`flash_fs.c`)
+
+The USB drive and the cart's FatFs see a disk of 512-byte sectors;
+upstream's `flash_fs.c` puts each in a slot of the flash. From 1 MB to the
+16 MB end there are 3840 blocks of 4K: the first 15 hold the map (an 8-byte
+header, then a 16-bit entry per sector, block << 3 | slot, 0 for none),
+each of the others 8 slots. A write goes to a free slot (in an erased
+block, or one erased with its live slots copied back: a 4K buffer on the
+stack, which `stack_room.sh` counts) and frees the sector's old one. The
+layer knows nothing of FAT, and FatFs and USB send no TRIM: a deleted
+file's sectors keep their slots, so once every sector has been written,
+every slot is taken.
+
+**The bug** (upstream's, found 2026-12-12, fixed in v0.2.23): the drive had
+30,716 sectors, one per map entry, but there are only (3840 - 15) x 8 =
+30,600 slots. On a much-used drive with all of them taken, a write to one
+of the other 116 sectors found no slot, and `getNextWriteSector()` handed
+out "slot 8" of a full block: the next block's first, another sector's,
+programmed over it (flash bits only go from 1 to 0). Each such write did it
+again. chkdsk sees nothing: the FAT is consistent, the aliasing is below
+it. On the cart: a sector of `sf2.car` and one of TheCart's SpartaDOS X
+test held data written later, and two of a BIGANTIC63 held another of its
+own sectors' data.
+
+**The fix:** the drive has a sector per slot. `SECTOR_NUM`
+(`fatfs_disk.h`) is `(NUM_FLASH_SECTORS - 15) * 8`, 30,600, the one size
+FatFs's bounds, `f_mkfs` and the USB drive's capacity use, and
+`fatfs_disk.c` asserts it fits the slots and the map. With no more sectors
+than slots, a sector without a slot always finds a free one. If none is
+free all the same (a drive formatted at the old size, until the flash
+reset) the write fails and writes nothing: `getNextWriteSector()` returns
+0 (no entry: block 0 is the map's), `flash_fs_write_FAT_sector()` false,
+`fatfs_disk_write()` `RES_ERROR`, and USB a write error. The map's layout
+is the same (30,716 entries; the last 116 stay 0). No reformat by itself:
+the user reformats a drive of the old size with the menu's flash reset
+(fire held on joystick 1 at power-on, then R), after a backup. Test:
+`tests/test_flash_fs.c` builds `flash_fs.c` on a fake 16 MB flash, writes
+every sector once and then random ones, reads the map back, and has the
+old size's sectors refused; v0.2.22's code fails it (116 sectors in
+another's slot).
