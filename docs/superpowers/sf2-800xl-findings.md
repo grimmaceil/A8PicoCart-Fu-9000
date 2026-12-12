@@ -141,3 +141,7 @@ anticcart anticads=220 settle=20 s5clean xip=7 reset=por maxms=1e9`:
 ### Next: the user's 800XL (nothing flashed yet)
 sf2's text screens; BIGANTIC63 and BIGANTIC28: modes 1 and 3 (FLASH) must now look as modes 0 and 2. If the text
 is still corrupt: the buffer isn't the cause on the machine, and what is left is hypothesis 1 (RD4/RD5's time).
+
+## v0.2.25 on the 800XL (2026-12-12)
+
+**v0.2.25 on the hardware (the user, 2026-12-12):** the 800: all tests pass (BIGRAND110, BIGRAND30, TheCart's Williams 64 KB, a disk). The 800XL: sf2 "looks better on the menu and the player match up screen but there is still corruption"; BIGANTIC28 and BIGANTIC63 "look the same as last time": corruption at the top of the first row in the FLASH modes (1, 3), BUFFER modes (0, 2) clean, all counters 0. So the buffer fix helped sf2 but is not the whole cause: BIGANTIC's FLASH-mode fault is untouched by it. Open: the next suspects are the cycle(s) right after a bank switch on the XL bus (core 1's switch work against the next sample point and D0-D7's turn to outputs; RD4/RD5 timing), to be shown in the simulation with BIGANTIC's exact pattern before any change.
