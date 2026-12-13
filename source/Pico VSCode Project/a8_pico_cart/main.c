@@ -102,8 +102,10 @@ int main(void)
 void tud_mount_cb(void)
 {
   printf("Device mounted\n"); 
-  if (!mount_fatfs_disk())
+  if (!mount_fatfs_disk()) {
     create_fatfs_disk();
+    cart_files_init();	// /BASIC-ROM, its README and /PRINTER on the fresh drive, as WELCOME.TXT
+  }
 }
 
 // Invoked when device is unmounted
