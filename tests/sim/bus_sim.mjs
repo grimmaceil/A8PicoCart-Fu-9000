@@ -66,6 +66,7 @@ const T_MDS = 100;		// CPU write data valid after PHI2 rises
 const T_HW = 20;		// CPU write data hold after PHI2 falls
 const RAS_GATE = 10;	// RASTIME falls this long after PHI2 falls
 const RAS_LOW = optNum('td', 100);	// LC delay line: RASTIME low time
+const WARM = optNum('warm', 0) * 114 * 262;	// (bcrun=: bus cycles of ANTIC's that may read wrong: a cache's first frames)
 const CHECK_EARLY = optNum('setup', 70);	// data must be on the bus this long before PHI2 falls
 const CHECK_LATE = 5;	// ... and still there this long after
 
@@ -992,7 +993,7 @@ if (rOpt && !engine) {
 				if (!inFn('bc8_enter') && !inFn('bc_read8')) return `the remembered cartridge: core 0 isn't in the engine's start or its read loop (PC 0x${pc.toString(16)})`;
 				const view = mcu.sramView.getUint32(0x41000, true), w0 = mcu.sramView.getUint32(view - 0x20000000, true);
 				// (the power-on view is in the buffer, v0.2.17: the word names RAM)
-				const at = (o) => ((w0 >>> 24) === 0x13 ? mcu.flash[(w0 & 0xffffff) + o] : mcu.sramView.getUint8(w0 - 0x20000000 + o));
+				const at = (o) => ((w0 >>> 24) === 0x13 || (w0 >>> 24) === 0x10 ? mcu.flash[(w0 & 0xffffff) + o] : mcu.sramView.getUint8(w0 - 0x20000000 + o));
 				for (let o = 0; o < 40; o++) if (at(o) !== 'A8PC'.charCodeAt(o % 5) && !(o % 5 === 4 && at(o) === 10)) return 'the view in the shared pointer is not the file of ALPHA.CAR';
 				return null;
 			} });
@@ -1335,7 +1336,9 @@ if (rOpt && !engine) {
  fall, the 6502's after tads; noref: no refresh cycles: the 6502 has them,
  as on a machine whose refresh cycles are no free cycles for the cart's
  buffer; anticfrom=N: no screen in the first N frames, the time a new
- bank's fill may take):
+ bank's fill may take; warm=N: what ANTIC reads wrong or late in the first
+ N frames is counted and no failure: the frames in which the XIP cache
+ gets a screen's bytes; cachemiss: every read through the cache a miss):
  eight lines of 40 bytes from
  $B800 of the bank in sight a frame, as BIGRAND's display list asks, every
  other cycle, and nine refresh cycles a line; ANTIC's cycles stop the 6502.
@@ -1791,13 +1794,28 @@ if (bigOpt && !engine) {
 	// and RAM read (buf16: the flash window too), GPIO_OE_SET and _CLR (D0-D7's direction), the shared pointer
 	// (0x20041000), its SysTick, its own bank, RD4's and RD5's pad control written (buf16: the buffer and its
 	// own row, at cart_ram's start)
-	const guard = { on: false, lo: 0, hi: 0, bad: 0, reads: 0, writes: 0, fromBuf: 0, fromFlash: 0 };
+	const guard = { on: false, lo: 0, hi: 0, bad: 0, reads: 0, writes: 0, fromBuf: 0, fromFlash: 0, fromCache: 0 };
+	// The read loop's bytes through the XIP cache (the views' words in the cached window, 0x10......): the RP2040's
+	// cache as its datasheet has it: 16 KB, 2 ways, lines of 8 bytes (1024 sets; which way is replaced isn't said:
+	// here in turn). A hit: the load's own 2 cycles, as from RAM (the user's board: 4 with the measurement's 2); a
+	// miss: the uncached read's time and 3 cycles (the board: 56-57 for 52-55), and the line is in. The bank
+	// side's reads go around it (0x13......) and change nothing in it. cachemiss: every such read a miss (the
+	// worst case: nothing ever found in the cache). A write to XIP_CTRL's FLUSH empties it
+	const xc = { line: new Int32Array(2048).fill(-1), next: new Uint8Array(1024), all: opts.includes('cachemiss') };
+	const cached = (address) => {
+		const line = (address & 0xffffff) >>> 3, set = line & 1023;
+		if (!xc.all && (xc.line[set * 2] === line || xc.line[set * 2 + 1] === line)) { guard.fromCache++; return mcu.flash[address & 0xffffff]; }
+		guard.fromFlash++; xc.line[set * 2 + xc.next[set]] = line; xc.next[set] ^= 1;
+		const v = xip(address, 1);
+		bigExtra += 3; flashFree += 3e9 / mcu.clkSys;
+		return v;
+	};
 	big.guard = guard; big.c1 = c1;
 	const cartRam = symbolAt('cart_ram') >>> 0;
 	const guardFail = (what, address) => { const g = c1.cur ? c1 : guard; if (!g.bad++) fail(`${c1.cur ? 'core 1' : 'the read loop'} ${what} 0x${(address >>> 0).toString(16)} (PC 0x${(c1.cur ? c1.core : mcu.core).PC.toString(16)})`); };
 	const isRam = (a) => a >= 0x20000000 && a < 0x20042000;
 	const okRead = (a) => (c1.cur ? a === 0xd0000004 || a === 0xe000e018 || isRam(a) || (buf16 && (a >>> 24) === 0x13)
-		: a === 0xd0000004 || (a >>> 24) === 0x13 || isRam(a));
+		: a === 0xd0000004 || (a >>> 24) === 0x13 || (a >>> 24) === 0x10 || isRam(a));
 	const okWrite = (a) => (c1.cur ? a === 0x20041000 || a === 0xd0000024 || a === 0xd0000028 || (a >= 0xe000e010 && a <= 0xe000e018) || (a >= c1.lo && a < c1.hi) || a === 0x400140d4 || a === 0x400140dc || (buf16 && a >= cartRam && a < cartRam + 16384 + 256)
 		: a === 0xd0000010);
 	// core 1's own SysTick (rp2040js has one, shared, counting with core 0's time): its value written: it counts down from 0 at the core's clock
@@ -1815,7 +1833,7 @@ if (bigOpt && !engine) {
 	const isSyst = (a) => c1.cur && a >= 0xe000e010 && a <= 0xe000e01c;
 	const guarded = () => (c1.cur ? c1.on : guard.on);
 	const read16 = mcu.readUint16.bind(mcu), write8 = mcu.writeUint8.bind(mcu), write16 = mcu.writeUint16.bind(mcu), write32 = mcu.writeUint32.bind(mcu);
-	mcu.readUint8 = (address) => { address >>>= 0; if (guarded()) { (c1.cur ? c1 : guard).reads++; if (!okRead(address)) guardFail('reads', address); if (buf16 && !c1.cur) { if (address >= cartRam && address < cartRam + 16384) guard.fromBuf++; else if ((address >>> 24) === 0x13) guard.fromFlash++; } } return (address >>> 24) === 0x13 ? xip(address, 1) : read8(address); };
+	mcu.readUint8 = (address) => { address >>>= 0; if (guarded()) { (c1.cur ? c1 : guard).reads++; if (!okRead(address)) guardFail('reads', address); if (buf16 && !c1.cur) { if (address >= cartRam && address < cartRam + 16384) guard.fromBuf++; else if ((address >>> 24) === 0x13) guard.fromFlash++; } if (!c1.cur && (address >>> 24) === 0x10) return cached(address); } return (address >>> 24) === 0x13 ? xip(address, 1) : read8(address); };
 	mcu.readUint16 = (address) => { address >>>= 0; return read16(address); };	// (the instructions themselves: the loop checks the PCs)
 	mcu.readUint32 = (address) => { address >>>= 0; if (guarded()) { (c1.cur ? c1 : guard).reads++; if (!okRead(address)) guardFail('reads', address); } return isSyst(address) && !PPBSYST ? syst1(address) : (address >>> 24) === 0x13 ? xip(address, 4) : read32(address); };
 	mcu.writeUint8 = (address, value) => { address >>>= 0; if (guarded() && (c1.cur || big.b3 === undefined || address < big.b3.lo || address >= big.b3.hi)) guardFail('writes a byte to', address); write8(address, value); };	// (b3rows: the read loop's stores to the RAM a row names)
@@ -1823,6 +1841,7 @@ if (bigOpt && !engine) {
 	mcu.writeUint32 = (address, value) => {
 		address >>>= 0;
 		if (guarded()) { (c1.cur ? c1 : guard).writes++; if (!okWrite(address)) guardFail('writes to', address); }
+		if (address === 0x14000004) { xc.line.fill(-1); return; }	// (XIP_CTRL's FLUSH)
 		if (c1.cur && address === 0x20041000) c1.ptr.push([c1.t, value >>> 0]);	// (the shared pointer: when, and to what)
 		if (isSyst(address)) { syst1(address, value >>> 0); if (PPBSYST) write32(address, value); } else write32(address, value);
 	};
@@ -2982,6 +3001,7 @@ const runChecks = (tt) => {
 		if (c.capture && stage === 1) c.capture.data = d.oe === 0xff ? d.val : garbage(k, 3) & 0xff;
 		if (c.expect !== undefined && stage > 0) {
 			if (d.oe === 0xff && d.val === c.expect) results.readsOk++;
+			else if (c.dma && c.n < WARM) { if (stage === 1) results.warmBad = (results.warmBad | 0) + 1; }	// (warm=N: ANTIC's wrong or late bytes in the first N frames are counted, no more)
 			else { results.readsBad++; badCycles.add(k); fail(`cycle ${k - kStart} ${c.what}: ${stage === 1 ? 'before' : 'after'} PHI2 fall data ${d.oe === 0xff ? '$' + d.val.toString(16) : 'not driven (oe ' + d.oe.toString(2) + ')'}, want $${c.expect.toString(16)}`); }
 		} else if (c.poll !== undefined && stage === 1) {
 			// while the cart is busy the 6502 reads an undriven bus and polls
@@ -3262,7 +3282,8 @@ if (big && big.guard && big.guard.hi) {
 	console.log(`  the engine at clk_sys ${mcu.clkSys / 1e6} MHz, VSEL ${(big.vreg >> 4) & 15}: the read loop (core 0) ${g.on ? `ran alone: ${g.reads} reads and ${g.writes} writes, ${g.bad} outside GPIO, RAM and the flash window` : 'never ran'}`);
 	console.log(`    the bank side (core 1) ${c.on ? `ran alone: ${c.reads} reads and ${c.writes} writes, ${c.bad} outside GPIO, SysTick, RAM and the pads' control; the shared pointer written ${c.ptr.length} times; ${c.flash} flash reads (${c.waits} waited for core 0's); core 0 waited for core 1's ${c.c0waits} times` : 'never started'}`);
 	if (c.falls) console.log(`    core 1 took pin S's fall ${c.falls} times, ${c.fallMax.toFixed(0)} cycles after it at the latest (${c.fallLate} over ${mode !== 'xl' ? 26 : 40}${c.fallLate ? ': ' + c.fallAt.slice(0, 8).join(' ') : ''})`);
-	if (g.fromBuf + g.fromFlash) console.log(`    the buffer: the read loop took ${g.fromBuf} bytes from it and ${g.fromFlash} from flash`);
+	if (results.warmBad) console.log(`    warm=: ${results.warmBad} of ANTIC's reads wrong or late in the first frames`);
+	if (g.fromBuf + g.fromFlash + g.fromCache) console.log(`    the buffer: the read loop took ${g.fromBuf} bytes from it and ${g.fromFlash} from flash${g.fromCache ? `, ${g.fromCache} more from the XIP cache` : ''}`);
 }
 if (rOpt) console.log(`  Remember test "${rOpt.slice(6)}": ${rWrites.length} flash write(s)${rWrites.length ? ' to sectors ' + rWrites.map((w) => w[0]).join(' ') : ''}${rStrikes.length ? `, records struck out in sectors ${rStrikes.join(' ')}` : ''}`);
 if (rOpt && failures.length && menuFlag !== null) console.log(`  $D501 = ${mcu.sram[menuFlag + 1]}, $D502: "${[...mcu.sram.subarray(menuFlag + 2, menuFlag + 34)].map((c) => (c >= 32 && c < 127 ? String.fromCharCode(c) : '.')).join('')}"`);

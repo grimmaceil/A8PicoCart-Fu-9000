@@ -1077,7 +1077,13 @@ at $B84B, 1 in 6, but 144 of its 240 display lines are held by WSYNC in
 the bank's DLI code). `--vbi 8:e7::e0:2:e1:2`
 changes the screen's bank ($E0, $E1) every 2 frames (`:1`: every frame):
 sf2's menu clicked fast, its animations: the new bank has to be in the
-cart's buffer before the next screen.
+cart's buffer before the next screen. The simulation has the RP2040's XIP
+cache for the read loop's bytes (the views' words in the cached window):
+16 KB, 2 ways, 8-byte lines; a hit as from RAM, a miss the uncached
+read's time and 3 cycles; `cachemiss` makes every such read a miss (the
+worst case), `warm=N` counts what ANTIC reads wrong or late in the first
+N frames and fails on none of it (the frames in which the cache gets a
+screen's bytes).
 
 Checked by hand on 2026-11-30, not in a suite (Altirra with its own
 cartridge emulation is not part of `run_all.py`, which models our cart):
