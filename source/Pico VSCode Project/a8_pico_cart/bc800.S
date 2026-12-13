@@ -198,7 +198,8 @@
  * that are not the cart's: it decides at the scan's sample point (where
  * every loop of this firmware takes a cycle's selects), with S4, S5 and
  * CCTL high, so core 0 has no byte to load in that cycle. One such cycle
- * reads four bytes (flash, or a piece in RAM), the next stores them. From
+ * reads four bytes (flash, or a piece in RAM), the next stores them (the
+ * cart's too, where no piece ends with them: .L_step). From
  * the pin S fall: core 1 has it 13 cycles later at most, the sample 66
  * after that (the user's 800), the read starts 19 on and takes X: it ends
  * before the next fall, and core 0's next load can't start before the next
@@ -213,13 +214,13 @@
  * buffer's place: core 0's same lookup then loads the byte from RAM in 2
  * cycles instead of X, with no compare. A switch: the shared pointer to the
  * new view in the table; THE BUFFER STAYS with the view it has until the
- * new one has been in sight for 2048 cycles that aren't the cart's (an
- * XL/XE: 2048 bus cycles, and the fill runs in the cart's own cycles too, its flash read late in the
+ * new one has been in sight for 2048 bus cycles (the cart's own count too;
+ * an XL/XE's fill runs in the cart's own cycles too, its flash read late in the
  * cycle behind core 0's load: four bytes every two cycles, a bank whole 4.6 ms after its stay: .L_step): then the fill starts again, for it. Back at the buffer's view before that (a
  * bank away for a music call once a frame, the cart off and on): back to
  * core 1's own view, the buffer's bytes at once (BC8_VIEW). An 8K that is RAM (its row's word 17) is left
  * alone. An image of 16K or less is whole in the buffer after 8192
- * cycles that aren't the cart's.
+ * cycles that aren't the cart's at most.
  *
  * GPIO_IN: A0-A12 0-12, D0-D7 13-20, CCTL 21, pin S 22, R/W 23, S4 24, S5 25.
  */
@@ -528,8 +529,8 @@
 #define P_PEND		88		/* a view switched to in this cycle, to be taken up after its fall (0: none) */
 #define P_GO		92		/* 0: wait (core 1 is started when the cartridge is made ready); not 0: ACTIVATE: go */
 #define P_SAVE		96		/* the fill's state (r11) put aside while another view than the buffer's is in sight */
-#define P_STAY		100		/* ... and the cycles that aren't the cart's that view must still stay before the buffer is its */
-#define BC8_STAY	2048	/* (sf2's music call, a bank away once a frame: 492-787 bus cycles in all); an XL/XE counts every bus cycle but a $D5xx access (.L_sel) */
+#define P_STAY		100		/* ... and the bus cycles that view must still stay before the buffer is its */
+#define BC8_STAY	2048	/* (sf2's music call, a bank away once a frame: 492-787 bus cycles in all); every bus cycle counts but a $D5xx access (.L_sel) */
 #define P_SIZE		104
 
 @ D0-D7 outputs, if in the sample r0 a select that counts is low and R/W
@@ -563,8 +564,8 @@
 
 @ After a switch (the shared pointer has it already), r1 = the view: after the cycle's fall, in the wait for the
 @ sample point (up to 47 cycles of its 53; the store itself is the only thing a switch does in its cycle). THE
-@ BUFFER STAYS WITH ITS VIEW (P_BANK) until another has stayed in sight for BC8_STAY cycles that aren't the
-@ cart's (.L_stay): a switch to another view puts the fill's state aside (P_SAVE; r12, lr and the buffer stay as
+@ BUFFER STAYS WITH ITS VIEW (P_BANK) until another has stayed in sight for BC8_STAY bus cycles (.L_stay):
+@ a switch to another view puts the fill's state aside (P_SAVE; r12, lr and the buffer stay as
 @ they are) and starts that count, from its start at every such switch (A, B, C: C's stay counts from C's
 @ switch); the new view's bytes come from flash meanwhile. Back at the buffer's view: the state back, and the
 @ shared pointer to core 1's own, if that is copied: what the buffer has is read from RAM in the next cycle, and
@@ -718,12 +719,15 @@
 @ r0 = the scan's sample. S4, S5 and CCTL high (and not $x5xx: a bank write
 @ whose CCTL is still to come): core 0 loads nothing in this cycle. Four
 @ bytes from flash, at a (r1): 12 cycles to the read, 12 from its end to the
-@ polls for pin S
+@ polls for pin S. (A 400/800 leaves CCTL out of the first test: a $D5xx
+@ access with CCTL low is sent to the polls by the $x5xx test, 13 cycles from
+@ the sample, 1 fewer than through .L_sel, so that .L_sel's way to Bounty Bob's
+@ copy, the 800's tightest, keeps its cycles with the cart's own step there)
 	lsrs	r1, r0, #21				@ CCTL, pin S, R/W, S4, S5
 	.if	\xl
 	movs	r2, #0x19				@ (PHI2 is still low here)
 	.else
-	movs	r2, #0x1b
+	movs	r2, #0x1a
 	.endif
 	bics	r2, r1
 	bne	.L\name\()_sel
@@ -773,8 +777,43 @@
 	bcc	1b
 	b	.L\name\()_high
 2:	b	.L\name\()_chk				@ (past the cycle's end? .L_late)
+	.else
+@ ---- r0 = the sample, a select low, CCTL high (.L_sel) ----
+@ A 400/800, not Bounty Bob: TWO OF THE FILL'S STEPS THAT READ NO FLASH RUN IN THE CART'S OWN CYCLES TOO: the
+@ stay's count, so the stay is 2048 bus cycles (1.1 ms), not 2048 of the few a 6502 running in the cart leaves;
+@ and the four bytes read in the free cycle before to the buffer, where no piece ends with them: a free cycle
+@ between two of the cart's reads four bytes every time. The flash read, a piece's end and the view's copy wait
+@ for a free cycle. From the sample (a read of the cart): the store 44 cycles, the stay's count 32, its last with
+@ the refill 43 (the free cycles' flash step: 73): the polls for the fall start 105-111 cycles after it on the
+@ user's 800 (core 1 has the fall 2-8 cycles late, the sample some 59 after that), 29 or more before the next.
+@ Bounty Bob's way through .L_sel keeps its cycles (the 800's tightest: its copy). Core 0 doesn't read what is
+@ stored (a piece's word names the buffer only when the piece is whole, in a free cycle) and has the bus's
+@ priority
+.L\name\()_step:
+	mov	r1, r11
+	cmp	r1, #9
+	bne	4f
+	b	.L\name\()_stay
+4:	lsls	r3, r1, #30
+	beq	9f					@ a read's turn
+	cmp	r1, #16
+	blo	9f					@ the other steps
+	ldr	r2, [sp, #P_ADJ]
+	adds	r2, r2, r1
+	adds	r2, #3
+	lsls	r2, r2, #23
+	beq	9f					@ a piece's end
+	lsrs	r2, r1, #13
+	bne	9f					@ ... or the 8K's (its last 16 bytes)
+	subs	r1, #1
+	ldr	r3, [sp, #P_WORD]
+	mov	r2, lr
+	str	r3, [r2, r1]
+	adds	r1, #4
+	mov	r11, r1
+9:	b	.L\name\()_rise
 	.endif
-@ ---- a select or CCTL low at the sample point (r0): Bounty Bob: an access to $8FF6-$8FF9 picks $8000's 4K,
+@ ---- a select or CCTL low at the sample point (r0; a 400/800: a select): Bounty Bob: an access to $8FF6-$8FF9 picks $8000's 4K,
 @ to $9FF6-$9FF9 $9000's. The read loop may have this very view in its registers (the access is a read of the
 @ cartridge, and so may the next cycle be: it loads the shared pointer only after a cycle that isn't the cart's),
 @ so nothing is switched: the shared pointer stays at core 1's own view for good (bigcart.c starts it there), and
@@ -795,7 +834,7 @@
 3:
 	.else
 	cmp	r1, #0
-	beq	.L\name\()_rise
+	beq	.L\name\()_step				@ (a select low, CCTL high: the cart's cycle, the buffer's step)
 	.endif
 	lsls	r2, r0, #7				@ N = S4
 	bmi	.L\name\()_rise
