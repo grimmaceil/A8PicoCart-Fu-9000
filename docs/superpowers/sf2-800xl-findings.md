@@ -280,3 +280,91 @@ Not in the simulation: whether a byte the cache has is served while core 1's own
 model serves it at once; by C's cycle counts the two don't meet); which way of a set the cache replaces; the
 800XL's analog timing. The simulation's "fall taken" figure counts C's own SysTick stores after a read: 37-50
 cycles in these runs (its limit of 40 is for a fall the polls take late).
+
+## 2026-12-12, the speed fixes on the 400/800 (branch `cycles800`, from release-rc `5b4cae6` = v0.2.30)
+
+The user: "bring the speed fixes to the 800 first". One commit a candidate; in each `bc_read8`, `bc_read16` and
+`bc8_bankx` are instruction-identical to v0.2.30 (objdump): only `bc8_bank`, the 400/800's bank side, changes. The
+bus simulation at the user's 800's timing (`ras td=148 delay=53 settle=20 s5clean reset=por xip=7 tads=180`),
+BIGRAND one pass each (13.1-13.2 million bus cycles); the bench's 445 runs on each (the 2 stale `tapetest`
+unexpected, as ever).
+
+### A, `e976ae0` (v0.2.31 on the cart: the 800's tests good, sf2 perfect on the 800XL)
+The stay's count and the buffer's stores in the cart's own cycles, as the XL/XE's A. One difference the 800
+needed: the XL's way in (CCTL tested first in `.L_sel`) costs Bounty Bob's copy 3 cycles, and its copy is the
+800's tightest path (72 cycles from the sample): the type 18 run then had core 1 take the fall up to 35 cycles
+late (8 times over 26; v0.2.30: 15). A 400/800 leaves CCTL out of the sample's first test instead (`0x1a`): a
+$D5xx access goes the free cycles' way, whose $x5xx test sends it to the polls 13 cycles after the sample (14
+before), `.L_sel` sees a select only, and Bounty Bob's way through it is v0.2.30's instructions.
+
+### C, `9806e92`: the fill's flash read in the cart's own cycles too
+As the XL/XE's C, on A: four bytes every two bus cycles, a bank whole some 8300 cycles (4.6 ms) after its stay. A
+piece's end, the 8K's last 16 bytes and the view's copy still wait for a free cycle (the 800's cycle has no room
+for them). The 800's window, from the cycle counts and the simulation:
+- **the read** starts 45 cycles before the cycle's end on core 1's clock, or when the way there gets there (37
+  cycles from the sample, 44 with four bytes waiting): 101-128 cycles after pin S's fall (the simulation: up to
+  511 ns after PHI2's fall). Core 0's flash loads start up to 284 ns after the fall (71 cycles); a load started
+  88 cycles after it or later has its byte on the bus after the fall whatever core 1 does, so the read never
+  costs a byte that could have been in time: in the simulation core 0 never waited for it. Anchored to the
+  cycle's end, not to the sample point: with an earlier scan point it could end before the fall otherwise;
+- **D0-D7 are held into the next cycle**: core 1 is stalled behind core 0's load and lets them go 3 cycles after
+  its read, 55-171 ns after PHI2's fall by the cycle counts; the simulation: 153 ns at the latest, 23-30 % of the
+  releases in BIGRAND later than 100 ns, 0.1 % later than 150 (v0.2.30 and A: 62 ns at the latest; the XL/XE's C on
+  v0.2.30, working on the 800XL: 178). On a 400/800 the next cycle's address comes 140-180 ns after the fall, the
+  RAM cards' cycles are kept off the cartridge's side by the 74LS243s (finding 18), and the 6502 drives a write's
+  data from PHI2's rise, 279 ns: the hold ends 125 ns before that. A real EPROM cartridge holds the bus until its
+  select is gone and its tDF, some 100 ns. The build that drove D0-D7 into PHI2's high half of the next cycle
+  (`e728656b`, 2026-12-02: up to 330 ns) crashed BIGRAND on the 800, maybe for that (not proven); this is the
+  800's one new exposure: BIGRAND (K off and on) on the 800 decides;
+- the read ends by 699 ns, 140 ns into the next cycle, whose first load starts some 18 cycles after its address,
+  past 200 ns: it finds the SSI free;
+- the fall isn't seen: core 1's time is set from the cycle's length (`.L_late3`), the next cycle gets its sample
+  and D0-D7 and no step. A $D5xx access in it counts from its sample point as ever, up to 40 cycles later.
+
+| the 800 bus | v0.2.30 | A | C |
+|---|---|---|---|
+| BIGRAND42, bytes from the buffer | 195,432 | 232,444 | 316,207 |
+| BIGRAND30 | 251,039 | 287,589 | 366,475 |
+| BIGRAND33 | 477,754 | 486,775 | 493,243 |
+| BIGRAND63 | 183,939 | 220,194 | 303,804 |
+| BIGRAND, the tightest lead (read after read, 16K) | 75 ns | 75 ns | 75 ns |
+| BIGVBI63 sf2's pattern (`--vbi 8:e7::e0:2`, anticcart, 12 frames): from flash, ANTIC's least lead | | 6,405, 91 ns | 2,100, 225 ns |
+| the same without refresh cycles (`noref`) | | 10,347, 91 ns | 2,428, 225 ns |
+| the screen's bank changed every frame (`:e1:1`) | | 62,603, 84 ns | 22,786, 225 ns |
+| D0-D7 let go after PHI2's fall, at the latest | 62 ns | 62 ns | 153 ns |
+| core 1's time set without the fall, at the latest | | | 40 cycles after it |
+
+All counts 0, no read wrong, core 0 never waited for core 1. BIGOFF63 (sf2's off/on per byte) PASS on each.
+BIGRAND42 with bank 3 (K on: the two-row loop, 75 ns its tightest lead) one pass: A 231,534 bytes from the buffer,
+C 313,349, D0-D7 62 and 153 ns. C at other timings (BIGRAND30, 800,000 cycles): PAL 142 ns; the scan's point 45
+with the address at 140 ns 91 ns; the point 61 168 ns (a later sample point moves the read and the hold later);
+RASTIME low 100 ns 153 ns: all PASS. The XL bus: BIGRAND 42/30/33/63 the same to the byte as v0.2.30 on A and C
+(their XL code is v0.2.30's).
+
+### B: not ported
+On the 800 B would move RD4/RD5 after a switch by data 80 ns earlier: BIGOFF63's 49,218 changes come 198-274 ns
+after PHI2's fall on v0.2.30, A and C, 118-178 with B (a test build, not kept). What B mended on the XL/XE was its
+MMU: S4/S5 come only with RD, so a late RD5 made a late select and a late flash load. A 400/800's S4/S5 come from
+the address alone (finding 2): the cart sees its select on time and serves the read whatever RD does (BIGOFF63's
+ANTIC reads in the cycle right after an "on" write: right, with and without B). RD there switches a 48K machine's
+third RAM card (finding 20) and the 74LS243s' side (finding 18); whether a card selected 200-270 ns into a cycle
+still answers it is the machine's to show, and B would move that, not remove it. The test that would:
+`mkbigtest.py --off` for a 400/800 type (BIGOFF30, BIGOFF64) on the user's 48K 800, whose third card is the RAM
+under the cart: RAM BAD and CART BAD must stay 0000.
+
+### E: not on the 800
+A byte the XIP cache hasn't comes 3 cycles (12 ns) later through the cached window; the 800 bus's tightest lead is
+75 ns (a read after a read in the two-row loop: the 16K types, and every 8K type with bank 3 on), 63 with E, under
+the 70 the simulation asks (7f24de0 failed BIGRAND30 there). `bc_read16`'s read after a read, from the poll that
+sees the address move: 7 cycles to sample 1 and 10 to sample 2 (the 800's lines don't cross together: that is
+its safety), 6 of tests, the load, 3 to the pins. A test of "the same address and S5" in one instruction, as the
+one-row loop has, would save 2 of the 6, but its mask needs a low register and all eight are in use: not the 3
+cycles without changing the sampling. The one-row loop (an 8K type without bank 3) has 95 ns, 83 with E: the cached
+window for those alone would be a second window choice on the 800, for images that run the two-row loop at 75 ns
+as soon as K is on. E stays an XL/XE's.
+
+### What the simulation can't tell
+The 800's analog side: whether D0-D7 held to 150 ns into a cycle that isn't the cart's disturb anything on its
+bus (the simulation checks that no other cycle's byte is driven 40 ns after PHI2's rise and later); the real
+addresses' and RAS's time (the simulation's 180 ns and 148 ns are the user's 800's measured window, not a
+worst case); RD4/RD5 against a 48K machine's third card. BIGRAND on the 800, K off and K on, is the test for C.
