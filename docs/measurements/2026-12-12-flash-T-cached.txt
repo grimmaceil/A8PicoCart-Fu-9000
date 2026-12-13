@@ -1,0 +1,29 @@
+USB serial T (flash byte test) on the user's Pico (Boya flash 684018), firmware v0.2.28
+(a8_pico_cart-v0.2.28-fill-22c15b53.uf2: clk_sys 250 MHz), cart on USB alone, 2026-12-12. Times in clk_sys cycles
+including SysTick's own (~2). New since 2026-12-03: d and e, ldrb through the CACHED XIP window. Verbatim report:
+
+flash byte test: 4096 places in the file system's first 4MB (384 blank words), 256 rounds a line; clk_sys 250.0 MHz / 2 (flash 125.00 MHz); SSI CTRLR0 005f0300, SPI_CTRLR0 00002022; times in clk_sys a XIP ldrb, 32-bit frames (today's), delay 1: 52-54 cycles; 0 wrong of 1048576
+d XIP cached ldrb, a miss (the cache flushed), delay 1: 4-56 cycles; 0 wrong of 1048576
+e XIP cached ldrb, a hit (the place read just before), delay 1: 4-4 cycles; 0 wrong of 1048576
+b next: if the cart stops answering here, the XIP waits for ever with 8-bit frames: unplug it
+b XIP ldrb, 8-bit frames, delay 1: 40-42 cycles; 3955 wrong of 4096 (first: place 0 got 00 want 24; wrong ones that are byte 0/1/2/3 of their word: 935/28/26/18)
+c direct, 8-bit frames, SR polled, delay 1: 51-51 cycles; 0 wrong of 1048576
+c direct, 8-bit frames, a fixed wait, delay 1: right from 30 nops between DR0's write and its read; next line: with 31
+c direct, 8-bit frames, a fixed wait, delay 1: 43-43 cycles; 0 wrong of 1048576
+a XIP ldrb, 32-bit frames (today's), delay 2: 53-55 cycles; 0 wrong of 1048576
+d XIP cached ldrb, a miss (the cache flushed), delay 2: 4-57 cycles; 0 wrong of 1048576
+e XIP cached ldrb, a hit (the place read just before), delay 2: 4-4 cycles; 0 wrong of 1048576
+b next: if the cart stops answering here, the XIP waits for ever with 8-bit frames: unplug it
+b XIP ldrb, 8-bit frames, delay 2: 41-43 cycles; 3955 wrong of 4096 (first: place 0 got 00 want 24; wrong ones that are byte 0/1/2/3 of their word: 935/28/26/18)
+c direct, 8-bit frames, SR polled, delay 2: 51-51 cycles; 0 wrong of 1048576
+c direct, 8-bit frames, a fixed wait, delay 2: right from 31 nops between DR0's write and its read; next line: with 32
+c direct, 8-bit frames, a fixed wait, delay 2: 44-44 cycles; 0 wrong of 1048576
+restored: SSI CTRLR0 005f0300 (as before), divider 4, RX delay 1; flash set up again 0 times in all
+flash byte test done
+
+
+Reading: (d) a miss through the cache (a line of 8 bytes from flash) costs 56-57 cycles at the most,
+2-3 more than today's uncached read (a, 52-55); (e) a hit costs 4 (16 ns, as RAM). Every byte right.
+(The miss line's least, 4, are places sharing a line in a round.) (b) and (c) as on 2026-12-03.
+So the engine's reads through the cached window would cost a cold read 8-12 ns and give every repeat
+(ANTIC's display list, rows, glyphs every frame; code in a loop) at RAM speed, from any bank.

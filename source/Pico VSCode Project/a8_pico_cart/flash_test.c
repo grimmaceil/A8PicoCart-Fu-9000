@@ -33,6 +33,7 @@
 #include "hardware/sync.h"
 #include "hardware/structs/ssi.h"
 #include "hardware/structs/systick.h"
+#include "hardware/structs/xip_ctrl.h"
 #include "hardware/regs/addressmap.h"
 #include "tusb.h"
 #include <string.h>
@@ -174,7 +175,15 @@ void flash_read_test(void (*print)(const char *line))
 //   c  a direct read with 8-bit frames (14 flash clocks): the address and
 //      mode word to DR0, the byte from DR0: with SR polled for it, and with
 //      a fixed wait of nops between the two (ft_dr), 0 to 63: the shortest
-//      wait from which every byte is right, and the time with it.
+//      wait from which every byte is right, and the time with it;
+//   d  ldrb through the CACHED XIP window (v0.2.28), the cache flushed
+//      before each round: misses (a line of 8 bytes from flash);
+//   e  the same, each place read just before the timed read: hits. (The
+//      engine reads through the uncached window; ANTIC reads the same
+//      display list, rows and glyphs every frame, which would hit.)
+//   (d and e come before b, which can hang.) 2026-12-03 on the user's
+//   board (docs/measurements/2026-12-03-flash-T-250.txt): a 52-55 cycles,
+//   b 41-43 but most bytes wrong, c 43-44 with every byte right.
 // FB_N places in the file system's first 4 MB, their words read at the USB
 // setup first; one round is FB_N reads with interrupts off (~2 ms), then the
 // normal setup again and USB; FB_ROUNDS rounds a line. RAM code (in
@@ -185,7 +194,7 @@ void flash_read_test(void (*print)(const char *line))
 #define FB_ROUNDS	256
 #define FB_WAITS	64
 #define fb_want		((uint32_t *)(void *)&cart_ram[16384])	// the places' words (16K)
-enum { FB_XIP, FB_POLL, FB_WAIT };
+enum { FB_XIP, FB_POLL, FB_WAIT, FB_CMISS, FB_CHIT };	// (FB_CMISS, FB_CHIT: through the XIP cache, 32-bit frames)
 typedef struct { uint32_t errs, min, max, lane[4], first; } fb_res_t;
 
 static inline __attribute__((always_inline)) uint32_t fb_place(uint32_t *x)
@@ -239,11 +248,18 @@ static void FT_RAM(ft_bytes)(bc_env_t *e, uint32_t method, uint32_t c0, uint32_t
 	ssi_hw->ctrlr0 = c0;
 	ssi_hw->ctrlr1 = 0;			// (a direct read: one frame)
 	bc_ssi(BIGCART_FLASH_DIV, dly);
+	if (method == FB_CMISS) {	// the cache empty: FB_N places over 4 MB, each a line of its own: misses
+		xip_ctrl_hw->flush = 1;
+		(void)xip_ctrl_hw->flush;	// (the read waits for the flush)
+	}
 	for (uint32_t i = 0; i < FB_N; i++) {
 		uint32_t a = fb_place(&x), v, d, k = 1000;
-		if (method == FB_XIP) {
+		if (method == FB_XIP || method >= FB_CMISS) {
+			const volatile uint8_t *pb = (const volatile uint8_t *)(uintptr_t)((method == FB_XIP ? XIP_NOCACHE_NOALLOC_BASE : XIP_BASE) + a);
+			if (method == FB_CHIT)
+				(void)*pb;			// the line in the cache: the timed read is a hit
 			uint32_t t0 = systick_hw->cvr;
-			v = *(const volatile uint8_t *)(uintptr_t)(XIP_NOCACHE_NOALLOC_BASE + a);
+			v = *pb;
 			d = t0 - systick_hw->cvr;
 		} else if (method == FB_POLL) {
 			uint32_t t0 = systick_hw->cvr;
@@ -327,6 +343,8 @@ void flash_byte_test(void (*print)(const char *line))
 	print(line);
 	for (uint32_t dly = 1; dly <= 2; dly++) {
 		fb_line(print, "a XIP ldrb, 32-bit frames (today's)", FB_XIP, c0, dly, 0, FB_ROUNDS);
+		fb_line(print, "d XIP cached ldrb, a miss (the cache flushed)", FB_CMISS, c0, dly, 0, FB_ROUNDS);
+		fb_line(print, "e XIP cached ldrb, a hit (the place read just before)", FB_CHIT, c0, dly, 0, FB_ROUNDS);
 		print("b next: if the cart stops answering here, the XIP waits for ever with 8-bit frames: unplug it\r\n");
 		fb_line(print, "b XIP ldrb, 8-bit frames", FB_XIP, c8, dly, 0, FB_ROUNDS);
 		fb_line(print, "c direct, 8-bit frames, SR polled", FB_POLL, c8, dly, 0, FB_ROUNDS);
