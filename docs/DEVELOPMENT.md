@@ -236,6 +236,8 @@ it. On the cart: a sector of `sf2.car` and one of TheCart's SpartaDOS X
 test held data written later, and two of a BIGANTIC63 held another of its
 own sectors' data.
 
+Reported upstream on 2026-12-13: [robinhedwards/A8PicoCart#26](https://github.com/robinhedwards/A8PicoCart/issues/26).
+
 **The fix:** the drive has a sector per slot. `SECTOR_NUM`
 (`fatfs_disk.h`) is `(NUM_FLASH_SECTORS - 15) * 8`, 30,600, the one size
 FatFs's bounds, `f_mkfs` and the USB drive's capacity use, and
