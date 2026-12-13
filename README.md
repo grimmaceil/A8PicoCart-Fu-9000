@@ -181,7 +181,10 @@ Arkanoid, Elite). The one failure, Galaxian, was a blank image (8 KB of
 $FF), not the cart. Before it: the long big-cartridge tests with bank 3 on
 and off, disks and a tape on the 800, and Street Fighter II (sf2, Flash
 MegaCart 4 MB) on the 800XL, whose corrupt text was fixed in the builds
-of 2026-12-12 ([docs/TEST-LOG.md](docs/TEST-LOG.md)).
+of 2026-12-12 ([docs/TEST-LOG.md](docs/TEST-LOG.md)). **The v0.3 UF2
+itself** (2026-12-13): `v0.3` in `/TIMING.TXT`, a few cartridges, a few
+disks and a cassette work, sf2 on the 800XL, the memory test with bank 3
+on the 800.
 
 The release before, v0.2.2, was reported working on the Atari 400, 800,
 XL and XE (2026-12-05). The cartridge engine of v0.3 has been tried on the

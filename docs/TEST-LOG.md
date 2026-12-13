@@ -21,7 +21,7 @@ keeps the history, superseded builds included.
 
 | Date | Build | Result |
 |---|---|---|
-| 2026-12-13 | branch `release-rc`, **v0.3, the release** (`a8_pico_cart-v0.3-6bdab837.uf2`, md5 `6bdab83777352d39cfa4fbbb391a3d55`; also `firmware/a8_pico_cart.uf2`) = v0.2.32 under its release name: only `version.inc` changed. The ELF's symbols are identical to v0.2.32's; 74 bytes differ, all of them the version text in /TIMING.TXT's formats and the build date. Built with the logs on (`A8_LOG` 1), as every tested build | **To test: the user's last check before the push** (a start on the 800 and the 800XL: `v0.3` in the banner and in /TIMING.TXT; a cartridge, a disk). |
+| 2026-12-13 | branch `release-rc`, **v0.3, the release** (`a8_pico_cart-v0.3-6bdab837.uf2`, md5 `6bdab83777352d39cfa4fbbb391a3d55`; also `firmware/a8_pico_cart.uf2`) = v0.2.32 under its release name: only `version.inc` changed. The ELF's symbols are identical to v0.2.32's; 74 bytes differ, all of them the version text in /TIMING.TXT's formats and the build date. Built with the logs on (`A8_LOG` 1), as every tested build | **Flashed 2026-12-13. The user: "yes v0.3 in timing, A few carts a few disks and a cassette all work. sf2 works, memtest bank 3 emulated."** (sf2: the 800XL; the memory test with bank 3: the 800.) Released: `main`, tag `v0.3`. |
 
 ## 2026-12-12
 

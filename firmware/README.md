@@ -13,8 +13,8 @@ is the same file under the original's name, for upstream's instructions.
 
 v0.3 is test build v0.2.32 under its release name (the same code; only
 the version text and the build date differ), tried on the user's 800 and
-800XL: everything works on both
-([../README.md](../README.md#what-was-tested)).
+800XL: everything works on both; the v0.3 UF2 itself was checked on both
+before the release ([../README.md](../README.md#what-was-tested)).
 
 What's new since v0.2.2:
 
