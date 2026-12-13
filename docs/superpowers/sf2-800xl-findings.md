@@ -187,7 +187,7 @@ buffer before the start.
   61 on the XL bus): the CCTL test now comes first, 5 cycles as before. That second switch has a few cycles'
   margin in v0.2.26 too (lead 4, for switches by data as well): the simulation's poll phase is locked, the
   machine's is not.
-- **B, `7302e13`** (XL/XE bank side, on A): after a switch by a written byte RD4/RD5 are set right after the
+- **B, `26e1f92`** (XL/XE bank side, on A and C; first made as `7302e13` on A alone): after a switch by a written byte RD4/RD5 are set right after the
   pointer's store, before the stay's logic (hypothesis 1 above: the cycle after an "on" write).
 
 ### Looked at and left (the list)
@@ -208,7 +208,7 @@ buffer before the start.
 `mkbigtest.py --vbi 8:e7::e0:2` (the screen's bank $E0 is not the power-on one, $E7 away 800 cycles once a frame,
 the wait 1 cycle in 19 not the cart's), `bcrun=3` (12 frames), `anticcart settle=20 s5clean xip=7`:
 
-| the run | v0.2.26 (29c52db) | A (2c65485) | A + B (7302e13) |
+| the run | v0.2.26 (29c52db) | A (2c65485) | A + B (7302e13: B on A alone) |
 |---|---|---|---|
 | anticads=220 noref anticfrom=4 | FAIL: 93,195 bytes from flash, ANTIC 51 ns before the cycle's end | PASS, 235 ns | PASS, 235 ns |
 | the same, anticads=260 | | PASS, 199 ns | PASS, 199 ns |
@@ -227,3 +227,56 @@ in its list, for B), stack_room, check_private.
 What the simulation can't say: when ANTIC's address is on the 800XL's bus, whether its refresh cycles are free
 cycles there, how many free cycles sf2 really leaves (the estimate is from its code). The 800XL decides: A alone
 first (the text screens), then B (the game's off/on interrupt code).
+
+## 2026-12-12, later: v0.2.27 (A) on the 800XL, and candidates C and E
+
+**The user, v0.2.27 on the 800XL:** sf2 "better on static text almost everywhere"; text that changes fast
+scrambles (the menu is right with slow clicks, two fast clicks scramble it, a slow one restores it); the roster
+screen doesn't render; Blanka is scrambled running across the match-up screen and when the jet flies. So: a bank
+that stays gets the buffer and is right; one that changes faster than the stay and the fill is read from flash.
+
+### C, `b600161` (XL/XE bank side): the fill in the cart's own cycles
+In a cycle that is the cart's core 1 reads the buffer's next four bytes from flash late in the cycle: 31-40 cycles
+after its sample (103-117 after PHI2's fall), behind core 0's load for that cycle (begun 65 after the fall at the
+latest for the 6502's address, 95 for an address at 260 ns). It ends 152-168 after the fall; the next cycle's first
+load can't begin before 183. D0-D7 are inputs right after the read: 52-116 ns after the fall, and up to about
+190 ns at a piece's end (once in 512 bytes of a fill) or behind a late flash load of core 0's (224 ns). Core 1's
+time is set from the read's end; the next cycle gets its sample and D0-D7 and no step, and the polls take its
+fall: a read every second cycle, 16K in some 8,300 bus cycles (4.6 ms) after the stay's 2,048 (1.1 ms), whatever
+the 6502 does. BC8_STAY stays 2,048 (sf2's music excursion is 492-787 bus cycles). D (the read loop's sampling
+made lighter for the XL/XE) was worked out and not built: 4 ns (8K) or 8 ns (16K) after a read, nothing on a
+first read, for a second assembly of both read loops.
+
+### E, `7f24de0` + `7bc74b8` (an XL/XE only): the read loop's flash bytes through the XIP cache
+The user's board, USB T: a byte the cache has: 2 cycles; one it hasn't: 56-57 (the uncached window: 52-55). The
+views' words name the cached window; the preflight and core 1's reads for the buffer go around the cache. What
+ANTIC and the 6502 read again and again comes at RAM's speed from any bank. `7f24de0` did it for both machines,
+and BIGRAND30, 33 and 63 failed on the 400/800 bus at the user's 800's timing (a read after a read from flash
+has its byte 75 ns before the cycle's end there, the mark is 70, and a byte the cache hasn't comes 12 ns later:
+a wrong opcode). `7bc74b8`: the cached window on an XL/XE only; bc8_bank and both read loops are
+instruction-identical to v0.2.26, bc8_bankx is `7f24de0`'s. The bench did not see it (its 400/800 engine runs are
+short scripts): BIGRAND on both buses belongs to every candidate's checks.
+
+### The bus simulation (XL bus; `anticcart settle=20 s5clean xip=7`; logic and cycle counts, not the 800XL)
+
+| the run | A (2c65485) | A + C (b600161) | A + C + B (26e1f92) | A + C + B + E (7f24de0; the same XL/XE code in 7bc74b8) |
+|---|---|---|---|---|
+| sf2's pattern (`--vbi 8:e7::e0:2`), anticads=180 noref: bytes from flash in 12 frames | 10,347 | 2,184 | 2,184 | 2 (2,182 from the cache) |
+| the same, anticads=220 / 260, the screen from frame 1 | | PASS 235 / 199 ns | PASS 235 ns | PASS 235 ns (every read a miss: PASS, the 6502's bytes 123 ns) |
+| the screen bank changed every frame (`...:e1:1`), anticads=220 noref | FAIL, 51 ns | PASS 230 ns (260: 188 ns) | PASS 230 ns | PASS 235 ns (260: 191 ns) |
+| ... every 2 frames (`...:e1:2`) | FAIL, 52 ns | PASS 229 ns | | |
+| the bank away 4,000 cycles twice a frame (`--vbi 40`), anticads=220, warm=3 | | | FAIL: 4,307 from flash, 51 ns | PASS: 81 from flash in the first frames, 27,039 from the cache (260: PASS) |
+| BIGVBI63 (`--vbi 8`) 220 / 260 | PASS | PASS 230 / 188 ns | PASS | PASS |
+| BIGOFF63 with ANTIC | the known 7 reads | the known 7 reads | PASS, 120 ns; RD4/RD5 112-184 ns | PASS, 105 ns |
+| core 0 waited for a read of core 1's | never | never | never | never |
+| the bench's simulation suite, 445 runs | 2 (tapetest) | 2 (tapetest) | 2 (tapetest) | 2 (tapetest) |
+
+BIGRAND 42, 30, 33 and 63, one pass each, counts 0: the XL bus on A + C (b600161) and on E (7f24de0: the XL/XE
+code of 7bc74b8), 63 there with every cached read a miss too; the 400/800 bus (td=148 delay=53 xip=7 tads=180)
+on 7bc74b8. The bench on 7bc74b8: 445 runs, the 2 tapetest runs. `--vbi 40` warm=3 and the screen bank changed
+every frame, anticads=220: PASS on 7bc74b8.
+
+Not in the simulation: whether a byte the cache has is served while core 1's own read holds the XIP port (the
+model serves it at once; by C's cycle counts the two don't meet); which way of a set the cache replaces; the
+800XL's analog timing. The simulation's "fall taken" figure counts C's own SysTick stores after a read: 37-50
+cycles in these runs (its limit of 40 is for a fall the polls take late).
