@@ -141,7 +141,10 @@ once). `tests/sim/run_all.sh` compares with an upstream build in
   cycles: `a` today's read (an XIP `ldrb`, 32-bit SSI frames); `b` the
   same with 8-bit frames; `c` a direct 8-bit read from the SSI, its status
   polled, then with a fixed wait (the shortest wait in nops from which
-  every byte is right, and a line with one more). The last lines say
+  every byte is right, and a line with one more); from v0.2.28, before `b`:
+  `d` an `ldrb` through the cached XIP window with the cache flushed (a
+  miss: a line of 8 bytes from flash) and `e` the same place read twice
+  (the second a hit). The last lines say
   whether the SSI is back as before (`restored: ... (as before)`) and
   `flash byte test done`. **It can hang at step `b`**, with interrupts off:
   the line before it says so (`b next: if the cart stops answering here,

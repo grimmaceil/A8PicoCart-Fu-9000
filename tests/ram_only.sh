@@ -106,7 +106,10 @@ RULES = {
         words={0x400140d4, 0xe000e010, 0x00ffffff, 0x00e000ff, 0x00002010, 0x00000ff6}, once=[r'cpsid\ti', r'add\tr0, pc, #\d+'])}
 def check(f, kind):
     R, bad, sp, once = RULES[kind], [], 0, set()
-    for i in body.get(f, []):
+    b = body.get(f, [])
+    while b and b[-1] == '.word\t0x00000000':
+        b = b[:-1]	# (zeros after the last literal: the next section's alignment, never run)
+    for i in b:
         op = i.split('\t')[0]
         if i in ('.short	0x0000', 'nop'):
             continue	# (the literal pool's alignment, the read loop's one nop)

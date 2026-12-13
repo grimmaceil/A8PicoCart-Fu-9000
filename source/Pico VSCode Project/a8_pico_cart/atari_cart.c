@@ -916,9 +916,13 @@ static void make_text_file(const char *path, const char *text)
 	f_close(&fil);
 }
 
-// On USB: /BASIC-ROM and its README, and the print files' folder /PRINTER
+// /BASIC-ROM and its README, and the print files' folder /PRINTER
 // (atr_dev.h), whichever isn't there, so the user knows where the 400/800's
-// BASIC goes and where printed text ends up. (/PRINTER.TXT, the one print
+// BASIC goes and where printed text ends up: at every USB start, and after
+// each create_fatfs_disk (a fresh drive, as its WELCOME.TXT; the user: "It
+// should automatically make the BASIC-ROM folder like the welcome.txt is
+// made on a fresh cart"). Not inside it: its 1K of buffers on top of a flash
+// erase's 4K would leave core 0's stack too little. (/PRINTER.TXT, the one print
 // file of earlier builds, is left as it is.)
 void cart_files_init(void)
 {
@@ -3189,6 +3193,7 @@ void __not_in_flash_func(atari_cart_main)()
 		else if (cmd == CART_CMD_RESET_FLASH)
 		{
 			create_fatfs_disk();
+			cart_files_init();	// /BASIC-ROM, its README and /PRINTER on the fresh drive, as WELCOME.TXT
 			flash_remember_erase();
 			remember_clear();
 			basic_wanted = false;
