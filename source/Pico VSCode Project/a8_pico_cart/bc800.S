@@ -212,8 +212,8 @@
  * cycles instead of X, with no compare. A switch: the shared pointer to the
  * new view in the table; THE BUFFER STAYS with the view it has until the
  * new one has been in sight for 2048 cycles that aren't the cart's (an
- * XL/XE: 2048 bus cycles: there two steps that read no flash run in the
- * cart's cycles too, the stay's count and the buffer's stores: .L_sel): then the fill starts again, for it. Back at the buffer's view before that (a
+ * XL/XE: 2048 bus cycles, and the fill runs in the cart's own cycles too, its flash read late in the
+ * cycle behind core 0's load: four bytes every two cycles, a bank whole 4.6 ms after its stay: .L_step): then the fill starts again, for it. Back at the buffer's view before that (a
  * bank away for a music call once a frame, the cart off and on): back to
  * core 1's own view, the buffer's bytes at once (BC8_VIEW). An 8K that is RAM (its row's word 17) is left
  * alone. An image of 16K or less is whole in the buffer after 8192
@@ -626,6 +626,23 @@
 	ldr	r1, [r1]
 	str	r1, [r5]					@ THE SWITCH: 9-10 cycles after the sample that saw the fall
 	.endm
+@ An XL/XE's read for the buffer in a cycle that is the cart's: r1 = the state before it (a, or a + 1: four bytes
+@ wait), r3 = the four bytes read: those that wait go to the buffer, r3 waits, the state is the next place's + 1
+@ (r0, r1; not r2)
+	.macro	BC8_KEEP
+	lsls	r0, r1, #30
+	beq	2f
+	subs	r1, #1
+	add	r1, lr
+	ldr	r0, [sp, #P_WORD]
+	str	r0, [r1, #0]
+	mov	r0, lr
+	subs	r1, r1, r0
+	adds	r1, #4
+2:	str	r3, [sp, #P_WORD]
+	adds	r1, #1
+	mov	r11, r1
+	.endm
 	.macro	BC8_BANK name, xl
 	.section	.text.\name, "ax", %progbits
 	.align	2
@@ -737,11 +754,12 @@
 	ldr	r2, [sp, #P_CC_HI]
 	subs	r2, #37
 	cmp	r1, r2
-	bls	.L\name\()_high
+	bls	2f
 1:	ldr	r0, [r4, #GPIO_IN]
 	lsls	r1, r0, #10				@ C = PHI2
 	bcc	1b
 	b	.L\name\()_high
+2:	b	.L\name\()_chk				@ (past the cycle's end? .L_late)
 	.endif
 @ ---- a select or CCTL low at the sample point (r0): Bounty Bob: an access to $8FF6-$8FF9 picks $8000's 4K,
 @ to $9FF6-$9FF9 $9000's. The read loop may have this very view in its registers (the access is a read of the
@@ -760,7 +778,7 @@
 	bcc	.L\name\()_rise				@ switch by data in the cycle right after another is caught with no cycle to spare)
 	cmp	r1, #0
 	bne	3f
-	b	.L\name\()_step				@ (a cycle that is the cart's: a step for the buffer that reads no flash)
+	b	.L\name\()_step				@ (a cycle that is the cart's: the buffer's step)
 3:
 	.else
 	cmp	r1, #0
@@ -894,41 +912,96 @@
 	.pool
 	.if	\xl
 @ ---- r0 = the sample, a select low, CCTL high ----
-@ An XL/XE, not Bounty Bob: TWO OF THE FILL'S STEPS THAT READ NO FLASH ALSO RUN IN THE CART'S OWN CYCLES (a
-@ select low, CCTL high: not a $D5xx access, whose window is next): the stay's count, and four bytes to the
-@ buffer where no piece ends with them. The flash read waits for a cycle that isn't the cart's, as do the view's
-@ copy and a piece's end (too long for here: the fall must be taken on time, D0-D7 are outputs). So the stay
-@ is 2048 bus cycles (1.1 ms), not 2048 of the few a 6502 waiting in the cart leaves (sf2's text screens: 240
-@ lines of display, 144 of them held by WSYNC in the bank, the wait 1 cycle in 6 in RAM: some 1500 a frame,
-@ and the switch away every frame starts the count again: the screen's bank never got the buffer); and a
-@ cycle that isn't the cart's between two that are reads four bytes every time (their store is here, in the
-@ cycle after it): the fill twice as fast there. From the sample: the store 45 cycles, the stay's count 35 (its
-@ last, with the refill: 46); the flash step is 73: the polls for the fall start 18 cycles or more earlier than
-@ after that. Core 0 doesn't read what is stored: the piece's word names the buffer only when the piece is whole
-@ (in a cycle that isn't the cart's); the store is to main RAM, where core 0 has the bus's priority
+@ An XL/XE, not Bounty Bob: THE FILL RUNS IN THE CART'S OWN CYCLES TOO (a select low, CCTL high: not a $D5xx
+@ access, whose window is next): a bank is whole in RAM some 8300 bus cycles (4.6 ms) after its stay, whatever
+@ the 6502 does (sf2's text screens: 240 lines of display, 144 of them held by WSYNC in the bank, the wait 1 cycle
+@ in 6 in RAM: some 1500 free cycles a frame; a screen that changes faster than the fill took was read from
+@ flash, late for ANTIC). The steps that read no flash (the stay's count: so the stay is 2048 bus cycles, 1.1 ms;
+@ the view's copy, a piece's end) run as in a free cycle. THE FLASH READ comes late in the cycle, behind core 0's
+@ load for it, and never before one:
+@ - it starts 31 cycles after the sample (40 with four bytes waiting): 103-117 cycles after PHI2's fall. Core 0's
+@   load, if this cycle's byte is from flash, started 30 cycles after the address at the latest (a read after a
+@   read, 16K): 65 after the fall for the 6502's address (140 ns), 95 for an address 260 ns after it (ANTIC's at the
+@   latest the simulation is run with). The SSI serves them in turn: core 1's waits for core 0's;
+@ - it ends 152-168 after the fall (behind a load of core 0's for an address at 260 ns: 193 at the latest). The
+@   next cycle's first load starts 183 after it at the earliest (the address 100 ns after its fall, a first read's
+@   16 cycles to the load): 17 cycles to spare; behind that late load of core 0's the next one waits 10 at most;
+@ - PHI2 has fallen meanwhile: D0-D7 are inputs 3 cycles after the read: 52-116 ns after the fall (behind core 0's
+@   late load: 224 ns at the latest; a cartridge's EPROM holds the bus until its select is gone, 130-170 ns into
+@   the next cycle, and its tDF more). The four bytes of the read before go to the buffer after it;
+@ - the fall was not seen: core 1's time is set as in the free cycles' read that ran past the end (.L_late), the
+@   next cycle gets its sample and D0-D7 and NO step: the polls take its fall, and the time is right again before
+@   the next read (the cycle's length is known to a cycle only). So: four bytes every two cycles.
+@ A piece's end and the view's copy run past the fall by up to 27 cycles: .L_rise sends them through .L_late too
 .L\name\()_step:
 	mov	r1, r11
-	cmp	r1, #9
-	bne	4f
-	b	.L\name\()_stay
-4:	lsls	r3, r1, #30
-	beq	9f				@ a read's turn
 	cmp	r1, #16
-	blo	9f				@ the other steps
+	blo	8f					@ 1, 3, 5, 7, 9
+	lsls	r3, r1, #30
+	beq	1f					@ a: nothing waits for the buffer
 	ldr	r2, [sp, #P_ADJ]
 	adds	r2, r2, r1
 	adds	r2, #3
 	lsls	r2, r2, #23
-	beq	9f				@ a piece's end
+	beq	8f					@ a piece's end: its store and the row's word, no read with it
 	lsrs	r2, r1, #13
-	bne	9f				@ ... or the 8K's (its last 16 bytes)
-	subs	r1, #1
-	ldr	r3, [sp, #P_WORD]
-	mov	r2, lr
-	str	r3, [r2, r1]
-	adds	r1, #4
-	mov	r11, r1
-9:	b	.L\name\()_rise
+	bne	8f					@ ... or the 8K's (its last 16 bytes)
+1:	adds	r2, r1, #3
+	lsrs	r2, r2, #2
+	lsls	r2, r2, #2				@ the next four bytes' place: a, or behind the four that wait
+	mov	r3, r12
+	lsrs	r0, r3, #29				@ (flash: 0x13......; RAM: 0x20......)
+	bne	3f
+	ldr	r3, [r3, r2]				@ four bytes: flash (after core 0's load, if it has one)
+	mov	r2, r8
+	str	r2, [r4, #OE_CLR]			@ the cycle is over: D0-D7 inputs
+	mov	r0, r10
+	ldr	r2, [r0, #CVR]				@ the time, for .L_late3;
+	str	r0, [r0, #CVR]				@ ... SysTick counts from here
+	BC8_KEEP
+	b	.L\name\()_late3
+3:	ldr	r3, [r3, r2]				@ a piece in RAM (a view filled again has the buffer's own): no wait, the cycle goes on
+	BC8_KEEP
+	b	.L\name\()_rise
+8:	b	.L\name\()_other
+@ ---- from .L_rise, a step that ended 90 cycles or more after the fall as core 1 has it (r1 = SysTick; core 1
+@ has the fall 8-13 cycles after it, later after a switch by data). Up to 22 cycles before the cycle's end on
+@ core 1's clock (9 or more before PHI2's fall): the polls. Later the polls could take the fall late, and the next
+@ cycle's sample with it (the view's copy in cycles on end: each later than the one before): wait until 6 before
+@ the end on core 1's clock, where PHI2 has surely fallen (2-7 cycles ago, or more), then .L_late ----
+.L\name\()_chk:
+	ldr	r2, [sp, #P_END]
+	adds	r2, #22
+	cmp	r1, r2
+	bls	1f
+	b	.L\name\()_high
+1:	subs	r2, #16
+2:	mov	r1, r10
+	ldr	r1, [r1, #CVR]
+	cmp	r1, r2
+	bhi	2b
+@ ---- past the cycle's end, the fall not seen: D0-D7 inputs; core 1's time from now (r2: what it was); this
+@ cycle's sample where .L_wait would have it (up to 4 cycles later), D0-D7 for it, and no step: its fall by the
+@ polls ----
+.L\name\()_late:
+	mov	r2, r8
+	str	r2, [r4, #OE_CLR]
+	mov	r0, r10
+	ldr	r2, [r0, #CVR]
+	str	r0, [r0, #CVR]
+.L\name\()_late3:
+	ldr	r1, [sp, #P_END]
+	subs	r2, r1, r2				@ past the end by so many cycles, then
+	ldr	r1, [sp, #P_CC_HI]
+	adds	r2, r2, r1				@ ... the sample point that much sooner after "now"
+	subs	r2, #4
+1:	mov	r1, r10
+	ldr	r1, [r1, #CVR]
+	cmp	r1, r2
+	bhi	1b
+	ldr	r0, [r4, #GPIO_IN]
+	BC8_OE
+	b	.L\name\()_rise
 	.endif
 @ ---- the steps that read no flash (r1 = the state) ----
 .L\name\()_other:
