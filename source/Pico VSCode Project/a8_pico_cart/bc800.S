@@ -146,7 +146,10 @@
  *   GPIO_OUT by then and shows when they go on); inputs again 9 cycles after
  *   the sample that sees pin S low (the 6502 has taken the byte at PHI2's
  *   fall, a gate before pin S's), whatever the bus has then: the last
- *   cycle's address, select and R/W stay on it until the next address comes.
+ *   cycle's address, select and R/W stay on it until the next address comes
+ *   (the bus simulation, the user's 800: 62 ns after PHI2's fall at the
+ *   latest). After the fill's read in the cart's own cycle: right after it,
+ *   up to some 150 ns after the fall (.L_step).
  * - A $D5xx access counts from the scan's sample point to 10 cycles before
  *   the cycle's end (its own SysTick, cleared at the fall), pin S high,
  *   confirmed by a second sample (finding 4: CCTL comes late on a 400/800).
@@ -198,8 +201,11 @@
  * that are not the cart's: it decides at the scan's sample point (where
  * every loop of this firmware takes a cycle's selects), with S4, S5 and
  * CCTL high, so core 0 has no byte to load in that cycle. One such cycle
- * reads four bytes (flash, or a piece in RAM), the next stores them (the
- * cart's too, where no piece ends with them: .L_step). From
+ * reads four bytes (flash, or a piece in RAM), the next stores them. And in
+ * the cart's own cycles too (.L_step, both machines): the read late in the
+ * cycle, behind core 0's load, the four bytes before it stored with it:
+ * four bytes every two bus cycles, a bank whole some 8300 of them (4.6 ms)
+ * after its stay whatever the 6502 does. From
  * the pin S fall: core 1 has it 13 cycles later at most, the sample 66
  * after that (the user's 800), the read starts 19 on and takes X: it ends
  * before the next fall, and core 0's next load can't start before the next
@@ -214,9 +220,8 @@
  * buffer's place: core 0's same lookup then loads the byte from RAM in 2
  * cycles instead of X, with no compare. A switch: the shared pointer to the
  * new view in the table; THE BUFFER STAYS with the view it has until the
- * new one has been in sight for 2048 bus cycles (the cart's own count too;
- * an XL/XE's fill runs in the cart's own cycles too, its flash read late in the
- * cycle behind core 0's load: four bytes every two cycles, a bank whole 4.6 ms after its stay: .L_step): then the fill starts again, for it. Back at the buffer's view before that (a
+ * new one has been in sight for 2048 bus cycles (the cart's own count
+ * too): then the fill starts again, for it. Back at the buffer's view before that (a
  * bank away for a music call once a frame, the cart off and on): back to
  * core 1's own view, the buffer's bytes at once (BC8_VIEW). An 8K that is RAM (its row's word 17) is left
  * alone. An image of 16K or less is whole in the buffer after 8192
@@ -777,41 +782,6 @@
 	bcc	1b
 	b	.L\name\()_high
 2:	b	.L\name\()_chk				@ (past the cycle's end? .L_late)
-	.else
-@ ---- r0 = the sample, a select low, CCTL high (.L_sel) ----
-@ A 400/800, not Bounty Bob: TWO OF THE FILL'S STEPS THAT READ NO FLASH RUN IN THE CART'S OWN CYCLES TOO: the
-@ stay's count, so the stay is 2048 bus cycles (1.1 ms), not 2048 of the few a 6502 running in the cart leaves;
-@ and the four bytes read in the free cycle before to the buffer, where no piece ends with them: a free cycle
-@ between two of the cart's reads four bytes every time. The flash read, a piece's end and the view's copy wait
-@ for a free cycle. From the sample (a read of the cart): the store 44 cycles, the stay's count 32, its last with
-@ the refill 43 (the free cycles' flash step: 73): the polls for the fall start 105-111 cycles after it on the
-@ user's 800 (core 1 has the fall 2-8 cycles late, the sample some 59 after that), 29 or more before the next.
-@ Bounty Bob's way through .L_sel keeps its cycles (the 800's tightest: its copy). Core 0 doesn't read what is
-@ stored (a piece's word names the buffer only when the piece is whole, in a free cycle) and has the bus's
-@ priority
-.L\name\()_step:
-	mov	r1, r11
-	cmp	r1, #9
-	bne	4f
-	b	.L\name\()_stay
-4:	lsls	r3, r1, #30
-	beq	9f					@ a read's turn
-	cmp	r1, #16
-	blo	9f					@ the other steps
-	ldr	r2, [sp, #P_ADJ]
-	adds	r2, r2, r1
-	adds	r2, #3
-	lsls	r2, r2, #23
-	beq	9f					@ a piece's end
-	lsrs	r2, r1, #13
-	bne	9f					@ ... or the 8K's (its last 16 bytes)
-	subs	r1, #1
-	ldr	r3, [sp, #P_WORD]
-	mov	r2, lr
-	str	r3, [r2, r1]
-	adds	r1, #4
-	mov	r11, r1
-9:	b	.L\name\()_rise
 	.endif
 @ ---- a select or CCTL low at the sample point (r0; a 400/800: a select): Bounty Bob: an access to $8FF6-$8FF9 picks $8000's 4K,
 @ to $9FF6-$9FF9 $9000's. The read loop may have this very view in its registers (the access is a read of the
@@ -924,6 +894,67 @@
 	bcs	.L\name\()_rest
 	b	.L\name\()_fell
 	.pool
+	.if	\xl == 0
+@ ---- r0 = the sample, a select low, CCTL high (.L_sel) ----
+@ A 400/800, not Bounty Bob: THE FILL RUNS IN THE CART'S OWN CYCLES TOO, its flash read late in the cycle, behind
+@ core 0's load, as an XL/XE's (.L_step there): four bytes every two bus cycles, a bank whole some 8300 cycles
+@ (4.6 ms) after its stay, whatever the 6502 does. The stay's count runs here too (the stay: 2048 bus cycles); a
+@ piece's end, the 8K's last 16 bytes and the view's copy wait for a free cycle. Bounty Bob's way through .L_sel
+@ keeps its cycles (the 800's tightest: its copy). The 800's numbers (the bus simulation at the user's 800's
+@ timing: the address 180 ns after PHI2's fall, core 0's flash loads start up to 280 ns after it, 70 cycles):
+@ - THE READ starts 45 cycles before the cycle's end on core 1's clock, or as soon as the way here gets there (from
+@   the sample: 37 cycles, 44 with four bytes waiting; the sample is 58-66 after core 1 had the fall, 2-18 after
+@   it): 101-128 cycles after pin S's fall. Never before core 0's load: one started later than 88 cycles after
+@   PHI2's fall has its byte on the bus after the fall, too late whatever this read does. The SSI serves them in
+@   turn: core 1's waits for core 0's (to 119 at the latest);
+@ - it ends 150-178 after pin S's fall: after the fall, so D0-D7 are let go 3 cycles later, 55-171 ns after
+@   PHI2's fall (125 behind core 0's load and core 1 at the fall 5 cycles late; the simulation: 152 at the latest),
+@   where a 400/800 has the next cycle's address at 140-180 ns, the RAM cards' cycles kept off the cartridge's
+@   side by the 74LS243s, and the 6502's writes on the bus from PHI2's rise, 279 ns (v0.2.30: 62 at the latest;
+@   an EPROM cartridge holds the bus until its select is gone and its tDF: some 100 ns). The next cycle's first
+@   load starts some 18 cycles after its address, past 200 ns, and finds the SSI free (this read ends by 160 ns);
+@ - the fall was not seen: core 1's time is set from the cycle's length (.L_late3), the next cycle gets its sample
+@   and D0-D7 and NO step: the polls take its fall, the time is right again before the next read. A $D5xx access
+@   in that cycle counts from its sample point as ever, up to 40 cycles later than after a fall that was seen
+.L\name\()_step:
+	mov	r1, r11
+	cmp	r1, #16
+	blo	5f					@ 1, 3, 5, 7, 9
+	movs	r2, r1					@ a: nothing waits for the buffer: the four bytes' place
+	lsls	r3, r1, #30
+	beq	1f
+	adds	r2, #3					@ a + 1: four bytes wait; the next place, a + 4
+	ldr	r0, [sp, #P_ADJ]
+	adds	r0, r0, r2
+	lsls	r0, r0, #23
+	beq	9f					@ a piece's end (its store and the row's word): a free cycle's
+	lsrs	r0, r1, #13
+	bne	9f					@ ... or the 8K's (its last 16 bytes)
+1:	mov	r3, r12
+	adds	r3, r3, r2				@ ... in the piece
+	lsrs	r0, r3, #29				@ (flash: 0x13......; RAM: 0x20......)
+	bne	3f
+	ldr	r0, [sp, #P_END]
+	adds	r0, #45
+2:	mov	r2, r10
+	ldr	r2, [r2, #CVR]
+	cmp	r2, r0
+	bhi	2b					@ (45 cycles before the end on core 1's clock)
+	ldr	r3, [r3]				@ four bytes: flash (after core 0's load, if it has one)
+	mov	r2, r8
+	str	r2, [r4, #OE_CLR]			@ the cycle is over: D0-D7 inputs
+	mov	r0, r10
+	ldr	r2, [r0, #CVR]				@ the time, for .L_late3;
+	str	r0, [r0, #CVR]				@ ... SysTick counts from here
+	BC8_KEEP
+	b	.L\name\()_late3
+3:	ldr	r3, [r3]				@ a piece in RAM (a view filled again has the buffer's own): no wait, the cycle goes on
+	BC8_KEEP
+9:	b	.L\name\()_rise
+5:	cmp	r1, #9
+	bne	9b					@ (1, 3, 5, 7: an 8K's end, the view's copy: a free cycle's)
+	b	.L\name\()_stay				@ 9: the stay's count
+	.endif
 .L\name\()_data:
 	lsls	r1, r0, #9				@ C = R/W
 	bcs	.L\name\()_rest					@ a read of $D5xx: nothing
@@ -1067,6 +1098,8 @@
 	mov	r0, r10
 	ldr	r2, [r0, #CVR]
 	str	r0, [r0, #CVR]
+	.endif
+@ (both machines: after a step's flash read in the cart's own cycle, r2 = SysTick before it was set from now)
 .L\name\()_late3:
 	ldr	r1, [sp, #P_END]
 	subs	r2, r1, r2				@ past the end by so many cycles, then
@@ -1080,7 +1113,6 @@
 	ldr	r0, [r4, #GPIO_IN]
 	BC8_OE
 	b	.L\name\()_rise
-	.endif
 @ ---- the steps that read no flash (r1 = the state) ----
 .L\name\()_other:
 	cmp	r1, #16
