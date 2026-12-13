@@ -17,10 +17,14 @@
 > [What the fork adds](#what-the-fork-adds). The release before it, v0.2.2,
 > stays in [firmware/](firmware/README.md).
 >
+> **The manual:** [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf) (every
+> key and feature, with screenshots), also as Markdown pages in
+> [wiki/](wiki/Home.md), the source of the PDF (`tools/mkmanual.py`).
+>
 > **To flash:** cart out of the Atari, hold the Pico's BOOTSEL button while
 > plugging it into a PC by USB, and copy the UF2 to the `RPI-RP2` drive
 > that appears. The cart comes back as the `A8-PICOCART` drive: copy your
-> `.CAR`, `.ROM`, `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS` and `.A8V` files
+> `.CAR`, `.ROM`, `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files
 > there, in folders if you like, and eject it before unplugging. **Coming
 > from v0.2.2, from upstream's firmware or from any build before v0.2.23,
 > take the [upgrade steps](#upgrading-to-v03) instead:** the drive is made
@@ -36,6 +40,8 @@
 > protects that pin.)
 
 ## What the fork adds
+
+![The v0.3 menu after power-on, on an 800XL](images/manual/menu-root.png)
 
 Everything below is in v0.3 and not in the original A8PicoCart (upstream's
 last firmware, 2023-10-29).
@@ -118,9 +124,10 @@ too, every feature below included.
 
 ### Printer, text, videos, Remember
 
-- **A printer:** what a program prints to P: goes to text files on the
-  cart (`/PRINTER/TEXTFILE0001.TXT`, ...), a file per print; with the
-  switch off (`P`), P: goes to a real printer on the SIO bus.
+- **A printer:** what a disk program (or one started by `X`) prints to P:
+  goes to text files on the cart (`/PRINTER/TEXTFILE0001.TXT`, ...), a
+  file per print; with the switch off (`P`), P: goes to a real printer on
+  the SIO bus.
 - **A text reader:** `.TXT` files open in the menu, print files included.
 - **Video clips with sound (`.A8V`)** on NTSC machines, and the converter
   that makes them from any clip (Windows, Linux, macOS):
@@ -151,8 +158,7 @@ too, every feature below included.
 ### Diagnostics
 
 - **On the Atari:** `?` in the menu shows the bus timing and the sample
-  point scan's map, a big cartridge's counters after the cart's button,
-  and (twice) the RAM probe. `/TIMING.TXT` on the cart's drive logs the
+  point scan's map, and (twice) the RAM probe. `/TIMING.TXT` on the cart's drive logs the
   bus timing of every menu start.
 - **Over USB serial** (any terminal, any speed; the original's port only
   echoed): `?` the boot diagnostics and the flash chip's ID, `F` a flash
@@ -304,14 +310,16 @@ From v0.2.23 or later, flashing is enough: the files stay.
   left keys, or the stick right and left; on the first page's first entry
   of a folder or a search's list the stick's left goes back, as `B`. `B` goes up a folder, `Esc` searches, `X` boots the
   Atari with no cartridge image (the printer and BASIC below still work).
-  The three switches on the bottom line show their word in inverse while
-  they are on.
+  The switches on the bottom line (BASIC, PRINTER, REMEMBER, and 48K on a
+  32K 400/800) show their word in inverse while they are on. Letter keys
+  work unshifted only.
 - **BASIC: tap OPTION in the menu.** For disk images and `X`. Off when the
-  cart starts, so games that need BASIC off just run (no need to hold
-  OPTION). On an XL/XE it is the built-in BASIC. On a 400/800, whose BASIC
+  cart starts (unless Remember kept it on), so games that need BASIC off
+  just run (no need to hold OPTION). On an XL/XE it is the built-in BASIC. On a 400/800, whose BASIC
   was a cartridge, put an 8K BASIC image in the folder `/BASIC-ROM` on the
-  cart's drive (the first `*.rom`, else `*.bin`, else `*.car`; the folder
-  is made when the cart is on USB) and the cart shows it to the Atari.
+  cart's drive (the first `*.rom`, else `*.bin`, else `*.car`, and only
+  then its size is checked: keep one image there; the folder is made when
+  the cart is on USB) and the cart shows it to the Atari.
 - **Disks: `>` and `<` make the drive list.** `>` (or INSERT) adds the
   highlighted `.ATR`, `.XFD` or `.ATX` image to the list, `<` (or CLEAR)
   takes the last one off; the list's place shows left of each name. Up to
@@ -329,12 +337,14 @@ From v0.2.23 or later, flashing is enough: the files stay.
 - **Protected disks (`.ATX`)** are listed and started like ATRs, read-only,
   and load at a real drive's speed, because the timing is the protection.
 - **Cassette images (`.CAS`):** supported boot files load on real machines; the cart loads them like an XEX. A tape in two parts has no loader yet.
-- **Printer: key P.** With PRINTER on (the default) what a program prints
-  to P: goes to the cart, **a file per print**: `/PRINTER/TEXTFILE0001.TXT`,
+- **Printer: key P.** With PRINTER on (the default) what a disk program
+  (or one started by `X`) prints to P: goes to the cart (cartridges, XEX
+  files and tapes print to the SIO bus), **a file per print**: `/PRINTER/TEXTFILE0001.TXT`,
   `TEXTFILE0002.TXT`, ... A new file starts with the first print after a
   program is started, and after 10 seconds without printing. With PRINTER
   off, P: goes to the Atari's own SIO bus (a real printer). The switch is
-  kept until the power goes off.
+  kept through RESET and the cart's button; with Remember on, over
+  power-off too.
 - **Text files (`.TXT`)** open in the menu: RETURN or fire opens, `-` and
   `=` or the stick move a line, `+` and `*` or the stick left and right a
   page, `Esc` or fire goes back to the list. The print files are text
@@ -413,7 +423,7 @@ If you build an A8PicoCart consider donating to help fund this and my future pro
 (Robin Edwards' own donation link, from his original A8PicoCart README: it goes to him, for the A8PicoCart hardware and original firmware.)
 
 <img src="./images/800xl.jpg" alt="Cased A8PicoCart in a 800xl" width="600">
-<img src="./images/menu.jpg" alt="A8PicoCart Menu" width="600">
+<img src="./images/manual/menu-root.png" alt="The A8PicoCart Fu 9000 v0.3 menu" width="600">
 
 ## Quick Start
 

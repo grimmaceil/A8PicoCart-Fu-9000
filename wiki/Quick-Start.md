@@ -1,0 +1,56 @@
+# Quick Start
+
+A8PicoCart Fu 9000 is a cartridge emulator, disk drive, tape player, printer
+and video player for the Atari 400, 800, XL and XE. When plugged into a PC
+with a USB-C cable it appears as a USB drive called `A8-PICOCART` (15 MB),
+so you can copy Atari software to it. When plugged into an Atari it shows a
+menu of those files and starts the one you pick.
+
+**ALWAYS REMOVE THE CARTRIDGE FROM YOUR ATARI BEFORE PLUGGING IN A USB
+CABLE.**
+
+1. **Put the firmware on the cart** (once, and for each new release):
+   [USB Drive and Firmware](USB-Drive-and-Firmware#flashing). Coming from
+   the original A8PicoCart firmware, v0.2.2, or any build before v0.2.23,
+   follow the [upgrade steps](USB-Drive-and-Firmware#upgrading-to-v03)
+   instead.
+2. **Copy your files to `A8-PICOCART`** from the PC: `.CAR` and `.ROM`
+   (cartridges), `.XEX` (programs), `.ATR`, `.XFD` and `.ATX` (disks),
+   `.CAS` (tapes), `.TXT` (text) and `.A8V` (videos). You can make folders
+   to sort them.
+3. **Eject the drive** on the PC before unplugging the cable: the cart writes
+   its file table a moment after the last copy.
+4. **Insert the cart with the Atari switched off.** On an XL or a 400/800,
+   the "S..A" side of the cartridge edge faces you; on an XE it faces up. On
+   an **800, use the left slot and keep the right slot empty** (a cartridge
+   there can damage the Pico).
+5. **Switch the Atari on.** The menu appears. Move with the cursor keys or
+   the joystick, and press RETURN or fire to start the highlighted file.
+
+![The menu after power-on](https://raw.githubusercontent.com/grimmaceil/A8PicoCart-Fu-9000/main/images/manual/menu-root.png)
+
+## The ten things to know
+
+- **Up/down:** the cursor keys, `-` and `=`, or the stick. **A page on/back:**
+  `*` and `+`, or the stick right/left. **Start:** RETURN or fire.
+  **Up a folder:** `B`. **Search:** `Esc`. All keys: [The Menu](The-Menu).
+- **Letter keys work unshifted only** (`b`, not SHIFT+B).
+- **Disks:** RETURN on a disk image boots it as D1:. To use several disks,
+  press `>` on each to build the drive list (D1:-D4:, up to ten disks), then
+  RETURN. **Hold SELECT** while a program reads the disk to change to the next
+  one. [Disks and Tapes](Disks-and-Tapes).
+- **BASIC is off** unless you tap **OPTION** in the menu ("BASIC" in inverse
+  on the bottom line). On a 400/800 it needs an 8K BASIC image in the cart's
+  `/BASIC-ROM` folder.
+- **`X`** boots the Atari with no cartridge image (from a real disk drive,
+  for example), with BASIC as the switch says.
+- **Printing** from a disk program goes to text files in `/PRINTER` on the
+  cart; `P` switches that off. [Printer, Text and Videos](Printer-Text-and-Videos).
+- **`R` (Remember)** makes the cart start what you started last, at the next
+  power-on.
+- **On a 32K 400/800** the cart adds the missing 16K (the `K=48K` mark on the
+  bottom line): [The Atari 400 and 800](Atari-400-and-800).
+- **Back to the menu** from a game: the cart's reset button, then RESET on
+  the Atari if the menu doesn't come by itself.
+- **A damaged drive:** hold fire on joystick 1 while switching on, then
+  press `R` at `Reset flash memory?` (this erases the cart's files).

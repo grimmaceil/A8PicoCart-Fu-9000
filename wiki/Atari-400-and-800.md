@@ -1,0 +1,78 @@
+# The Atari 400 and 800
+
+The original A8PicoCart works on the XL/XE only. This firmware runs on a
+stock 400 and 800 too: it finds the right moment in each bus cycle for that
+machine at every menu start (how: [Hardware](Hardware#pin-s-on-a-400800)).
+Everything in this manual works on a 400/800 unless it says otherwise.
+
+## 48K for a 32K machine
+
+![An 800 with 32K: the K=48K mark](https://raw.githubusercontent.com/grimmaceil/A8PicoCart-Fu-9000/main/images/manual/menu-800-48k.png)
+
+An 800 with two 16K RAM cards (or a 400 with 32K) has no RAM at
+$8000-$BFFF. The cart can be that RAM ("bank 3"), making the machine 48K:
+
+- **It's on by itself.** At every menu start the menu checks the machine's
+  memory; on a 32K 400/800 the cart tests its RAM through the bus and, if
+  the test passes, `K=48K` shows at the end of the bottom line with `48K` in
+  inverse.
+- **`k`** switches it off (`48K` in normal letters) and on again (after the
+  test). With Remember on, "off" is kept over power-off.
+- **What gets it:** disk images and X=Boot; XEX files and tapes up to 104K;
+  and cartridges, wherever the cartridge shows nothing (an 8K cartridge
+  leaves $8000-$9FFF free, so a program sees RAM there).
+- **Not on** a 16K or 48K machine, an XL/XE, or with a cartridge in the
+  800's right slot: the `K=48K` part of the line stays blank there.
+
+The `?` diagnostics show why it is or isn't on ([below](#the-ram-line)).
+
+## The right cartridge slot
+
+**Keep the 800's right slot empty while the cart is in the left one.** A
+right-slot cartridge ties RD4 to +5V, and the Pico's pin on that line is a
+3.3V pin wired straight to the cartridge edge: it can be damaged (on the
+original board as well). If the cart sees one there at power-on, it refuses
+cartridge images that need $8000-$9FFF (`Cart needs right slot empty`) and
+gives no 48K.
+
+Right-slot cartridge images (CAR types 21 and 59) run from the cart's left
+slot on a 400/800, as the OS finds them; an XL/XE can't start them.
+
+## Cartridges on a 400/800
+
+- **Games written for an XL/XE's memory don't run on a 400/800**, from any
+  cartridge: Flicky and Street Fighter II switch the OS ROM out for the RAM
+  under it, which a 400/800 doesn't have. Prince of Persia needs 128K (a
+  130XE), so it doesn't run on a 64K XL either.
+- Two small fixes are applied only where a 400/800's OS would refuse an
+  image: [Cartridges](Cartridges#on-an-atari-400-or-800).
+
+## The cart's button
+
+On a 400/800 the button usually brings the menu back by itself (the cart
+leads the 6502 back into the menu); if not, press RESET on the Atari.
+
+**On a 400/800 with less than 48K** (an 800 with its third RAM card out, as
+for the 48K feature, or a 16K machine) **a cartridge game, or a disk program
+that uses the cart's 16K, usually locks up at the button and needs the
+Atari switched off and on.** While the button is held the Pico is off, and
+nothing answers where the cartridge (or the cart's RAM) was; the 6502 runs
+into whatever the empty bus gives it. With 48K of the machine's own RAM it
+keeps going until the menu is back. Keep the press short, or switch off and
+on instead.
+
+## The RAM line
+
+`?` twice in the menu shows the memory check on row 6, for example
+`RAM 16+16+0 S80 free d0 W16+16 r0 t16/16` on a 32K 800, or `RAM 16+16+16 SA0 card d0 W16+16 r0` on a 48K one:
+
+| Part | Meaning |
+|---|---|
+| `16+16+0` | What answered in the RAM card slots: 16 = a whole card, 8 = half, 0 = none, `?` = partly |
+| `S80` | The OS's RAM size (hex: 80 = 32K) |
+| `free` | The verdict: `free` = a 32K machine, the cart can add 16K; `card` = RAM is there already; `16K`, `odd`, `right` (a cartridge in the right slot), `?` |
+| `d`, `W`, `r` | Bus checks: `r1` means RD4 was high at power-on (a right-slot cartridge) |
+| `t16/16` | The cart's RAM test passed (16 of 16); `t9/16` failed, `t0/16` never finished |
+| `s61>57` | The bus sample point is too late for the 48K RAM on this machine |
+
+On an XL/XE: `RAM: XL/XE, no bank 3 RAM`.

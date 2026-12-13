@@ -152,9 +152,10 @@ once). `tests/sim/run_all.sh` compares with an upstream build in
   first, as for `B`. In the USB simulation: `usb_sim.mjs cmd=T`
   ([../tests/README.md](../tests/README.md)).
 - **On the Atari:** `?` in the menu (not shown on screen) shows the bus
-  timing banner and the bus scan's map; after a cart over 128K and the
-  cart's button, its counters (branch `bigcart1`); `?` twice the RAM probe's
-  line and K the bank 3 switch (branch `bank3`). How to read them:
+  timing line and the bus scan's map (the counters of carts over 128K
+  went with v0.2.19's engine); `?` twice the RAM probe's line, and K the
+  bank 3 switch. How to read them: the manual's "The Menu", "Diagnostics"
+  ([../wiki/The-Menu.md](../wiki/The-Menu.md)), and
   [400-800-PORT.md](400-800-PORT.md#reading-the-diagnostics).
 - Never have the cart plugged into USB and an Atari at the same time.
 
