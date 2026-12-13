@@ -26,6 +26,8 @@ Depending on which PCB you have, the Pico may be on the front or the back.
 Insert the cartridge with the "S..A" side of the edge (not the "1..15" side)
 facing upwards (XE) or towards you (XL, and the 400/800's left slot).
 
+**WARNING, Atari 800: never put this cart in the 800's RIGHT slot.** The right slot puts the 800's 5V clock (Ø2) on the pin where the cart's Pico drives RD4, a 3.3V pin wired straight to the cartridge edge: the Pico gets fried. (Nothing works there anyway: the right slot has no $A000-$BFFF select, so no menu.) Use the LEFT slot only, and keep the right slot empty: a cartridge there ties RD4 to +5V, which can damage the Pico too.
+
 ## How the cartridge port is wired
 
 For anyone who wants to develop their own firmware: how the cartridge port

@@ -28,6 +28,14 @@ The `?` diagnostics show why it is or isn't on ([below](#the-ram-line)).
 
 ## The right cartridge slot
 
+**Never put this cart in the 800's right slot.** The right slot's pin A
+carries the 800's 5V clock (Ø2), where a left-slot cartridge has RD4; the
+cart's Pico drives RD4 from a 3.3V pin wired straight to the edge, so in the
+right slot that pin meets a 5V clock: the Pico gets fried. Nothing would work
+there anyway: the right slot has no $A000-$BFFF select (S5), so no menu.
+(The 800's schematic: the right slot puts S4 and RD4 on pins 12 and 14,
+where the left slot has S5 and RD5, and timing signals on pins 1 and A.)
+
 **Keep the 800's right slot empty while the cart is in the left one.** A
 right-slot cartridge ties RD4 to +5V, and the Pico's pin on that line is a
 3.3V pin wired straight to the cartridge edge: it can be damaged (on the

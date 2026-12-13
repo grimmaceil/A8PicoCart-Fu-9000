@@ -1,5 +1,7 @@
 # A8PicoCart Fu 9000
 
+> **WARNING, Atari 800: never put this cart in the 800's RIGHT slot.** The right slot puts the 800's 5V clock (Ø2) on the pin where the cart's Pico drives RD4, a 3.3V pin wired straight to the cartridge edge: the Pico gets fried. (Nothing works there anyway: the right slot has no $A000-$BFFF select, so no menu.) Use the LEFT slot only, and keep the right slot empty: a cartridge there ties RD4 to +5V, which can damage the Pico too. (The original A8PicoCart board is the same: nothing on the PCB protects those pins.)
+
 ![A8PicoCart hardware installed in an Atari 800XL](images/atari-800xl-a8picocart.jpg)
 
 > **A8PicoCart Fu 9000 is a fork of Robin Edwards'
@@ -31,13 +33,6 @@
 > again once before the files go back. Full steps and the md5 check:
 > [firmware/README.md](firmware/README.md); how to use it: [Using the Fu
 > 9000 firmware](#using-the-fu-9000-firmware).
->
-> **Atari 800: keep the right cartridge slot empty.** With A8PicoCart in
-> the left slot, never put a cartridge in the 800's right slot at the same
-> time: a right-slot cartridge ties RD4 to +5V, and the Pico's pin on that
-> line is a 3.3V input/output wired straight to the cartridge edge, so it
-> can be damaged. (On upstream's board as well: no part of the PCB
-> protects that pin.)
 
 ## What the fork adds
 
@@ -91,8 +86,8 @@ too, every feature below included.
   | 55, 56 | SIC! | 256K, 512K |
   | 104-111 | J(atari)Cart | 8K, 16K, 32K, 64K, 128K, 256K, 512K, 1 MB |
   | 69, 70 | aDawliah | 32K, 64K |
-  | 21 | Right slot 8K | 8K (400/800 only) |
-  | 59 | Right slot 4K | 4K (400/800 only) |
+  | 21 | Right slot 8K | 8K (400/800 only; the cart in the left slot: it works from there) |
+  | 59 | Right slot 4K | 4K (400/800 only; the cart in the left slot: it works from there) |
   | 53 | Low bank 8K | 8K |
 
   The original's 34 types (1, 2, 3, 8-15, 17, 18, 22, 26-29, 33-35, 39-41,
@@ -365,7 +360,7 @@ From v0.2.23 or later, flashing is enough: the files stay.
   1 MB (23-25, 36-38), SIC! 256K and 512K (55, 56), J(atari)Cart 8K to
   1 MB (104-111), aDawliah (69, 70), XEGS 64K banks 8-15 (67) and Flash
   MegaCart 4 MB (63); also Right slot 8K and 4K and Low bank 8K (21, 59,
-  53; the right-slot ones on a 400/800 only). Not every type has been on a
+  53; the right-slot ones on a 400/800 only, the cart in the left slot). Not every type has been on a
   real machine yet: [docs/cart-survey.md](docs/cart-survey.md).
 - **The drive** is 30,600 sectors from v0.2.23 (the fix for upstream's
   flash layer): after flashing over an older build it must be made again
@@ -380,8 +375,9 @@ From v0.2.23 or later, flashing is enough: the files stay.
   normal video) and on again; if it can't come on the mark stays normal,
   and `?` twice shows why. A 48K machine and the XL/XE show nothing and are
   not changed.
-- **Atari 800: the right cartridge slot must stay empty** while this cart
-  is in the left one (see the note above: the cart's pin on RD4 can be
+- **Atari 800: the cart goes in the left slot only**, never the right (the
+  right slot fries the Pico: the warning at the top), and **the right slot
+  must stay empty** while this cart is in the left one (see the note above: the cart's pin on RD4 can be
   damaged).
 - **The cart's button** (see [Reset button](#reset-button)) brings the menu
   back from a running program: press it, and if the menu doesn't come by
@@ -469,6 +465,8 @@ The cart plays short video clips with sound on an Atari with an NTSC picture. Co
 
 Depending on which PCB you choose the Pico clone may be mounted on the front or back of the PCB. When you insert
 the cartridge in the Atari make sure the "S..A" side of the cartridge edge (NOT the "1..15" side) is facing upwards (XE) or towards you (XL).
+
+(Fu 9000 note) **Atari 800: the left slot only, never the right:** the right slot fries the Pico (the warning at the top).
 
 ## Purple Pico clones
 

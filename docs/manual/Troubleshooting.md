@@ -2,6 +2,8 @@
 
 ## Known issues and limits (v0.3)
 
+- **Atari 800: the cart in the right slot fries the Pico.** Left slot only:
+  [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge-slot).
 - **XL/XE games on a 400/800:** games that use an XL/XE's extra memory
   (Flicky, Street Fighter II) don't run on a 400/800, from any cartridge.
   **Prince of Persia needs 128K** (a 130XE).

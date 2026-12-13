@@ -65,8 +65,8 @@ file.
 | Turbosoft 64K, 128K | 50, 51 | |
 | ATRAX 128K | 17 | |
 | MicroCalc/Ultracart 32K | 52 | |
-| Right slot 8K (400/800 only) | 21 | New |
-| Right slot 4K (400/800 only) | 59 | New |
+| Right slot 8K (400/800 only; the cart in the left slot: it works from there) | 21 | New |
+| Right slot 4K (400/800 only; the cart in the left slot: it works from there) | 59 | New |
 | Low bank 8K | 53 | New |
 
 Which types have been tried on a real 800 and 800XL, and how: the project's
@@ -81,7 +81,9 @@ was at hand).
   to the cartridge edge: it can be damaged. If the menu sees a cartridge in
   the right slot, it refuses images that need $8000-$9FFF with
   `Cart needs right slot empty`.
-- **Right slot images (types 21, 59)** run on a 400/800 only: the XL/XE OS
+- **Right slot images (types 21, 59)** run with the cart in the **left**
+  slot (never put the cart itself in the right slot: it fries the Pico), on a
+  400/800 only: the XL/XE OS
   doesn't start a right-slot cartridge, so on an XL/XE the menu says
   `Right slot cart: 400/800 only`.
 - **48K for a 32K machine.** On a 400/800 without RAM at $8000-$BFFF, the

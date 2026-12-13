@@ -1,5 +1,7 @@
 # Firmware
 
+**WARNING, Atari 800: never put this cart in the 800's RIGHT slot.** The right slot puts the 800's 5V clock (Ø2) on the pin where the cart's Pico drives RD4, a 3.3V pin wired straight to the cartridge edge: the Pico gets fried. (Nothing works there anyway: the right slot has no $A000-$BFFF select, so no menu.) Use the LEFT slot only, and keep the right slot empty: a cartridge there ties RD4 to +5V, which can damage the Pico too.
+
 **UPGRADING FROM THE ORIGINAL A8PICOCART FIRMWARE, FROM v0.2.2, OR FROM
 ANY BUILD BEFORE v0.2.23: THE CART'S DRIVE MUST BE MADE AGAIN ONCE.**
 
@@ -55,7 +57,7 @@ What's new since v0.2.2:
 - bank 3 RAM (48K for a 32K 400/800) under cartridges too;
 - 30 more cartridge types than the original, 64 in all: J(atari)Cart 8K
   to 1 MB, Flash MegaCart 4 MB, aDawliah, XEGS 64K banks 8-15, Right slot
-  8K and 4K and Low bank 8K among the newest (the table:
+  8K and 4K (the cart in the left slot) and Low bank 8K among the newest (the table:
   [../README.md](../README.md#cartridges));
 - the USB drive no longer damages files (the bug above);
 - Street Fighter II (sf2) runs right on the XL/XE (its text was corrupt);

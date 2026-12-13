@@ -9,6 +9,9 @@ menu of those files and starts the one you pick.
 **ALWAYS REMOVE THE CARTRIDGE FROM YOUR ATARI BEFORE PLUGGING IN A USB
 CABLE.**
 
+**ATARI 800: NEVER PUT THE CART IN THE RIGHT SLOT: IT FRIES THE PICO.** Left
+slot only (why: [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge-slot)).
+
 1. **Put the firmware on the cart** (once, and for each new release):
    [USB Drive and Firmware](USB-Drive-and-Firmware.md#flashing). Coming from
    the original A8PicoCart firmware, v0.2.2, or any build before v0.2.23,
@@ -22,8 +25,8 @@ CABLE.**
    its file table a moment after the last copy.
 4. **Insert the cart with the Atari switched off.** On an XL or a 400/800,
    the "S..A" side of the cartridge edge faces you; on an XE it faces up. On
-   an **800, use the left slot and keep the right slot empty** (a cartridge
-   there can damage the Pico).
+   an **800, use the LEFT slot only** (the right slot fries the Pico) **and
+   keep the right slot empty** (a cartridge there can damage the Pico too).
 5. **Switch the Atari on.** The menu appears. Move with the cursor keys or
    the joystick, and press RETURN or fire to start the highlighted file.
 
