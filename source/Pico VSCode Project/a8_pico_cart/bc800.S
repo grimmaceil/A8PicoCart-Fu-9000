@@ -899,6 +899,32 @@
 6:	BC8_PUT	r3
 7:	mov	r2, r10
 	str	r2, [r2, #CVR]				@ SysTick counts from the fall
+	.if	\xl
+@ An XL/XE: RD4 AND RD5 AT ONCE, if this view's 8Ks go on or off: 17 and 23 cycles after the pointer's store,
+@ before the stay's logic, not after it (the bus simulation: 112-192 ns after PHI2's fall; before: 192-270). A real cartridge's
+@ latch has them with the fall; the MMU makes S4/S5 of them and the address, and the next cycle's address comes
+@ 100-140 ns after the fall (ANTIC's later): a read of the cartridge in the cycle right after an "on" write had its
+@ select only with RD5, some 250 ns into the cycle (sf2's sample and raster interrupts switch the cart off and on
+@ all the time, with ANTIC's fetches between). BC8_VIEW then finds the selects as they are and does nothing
+	ldr	r3, [r1, #ROW_FLAGS]
+	lsls	r0, r3, #24				@ S4's and S5's bits
+	cmp	r0, r7
+	beq	8f
+	movs	r7, r0
+	ldr	r2, =0x400140d4
+	movs	r0, #1
+	ands	r0, r3
+	adds	r0, #2
+	lsls	r0, r0, #8
+	adds	r0, #5
+	str	r0, [r2, #0]				@ RD4
+	lsrs	r3, r3, #1
+	adds	r3, #2
+	lsls	r3, r3, #8
+	adds	r3, #5
+	str	r3, [r2, #8]				@ RD5
+8:
+	.endif
 	b	.L\name\()_view
 	.pool
 @ ---- a switch in the cycle that ended (r1 = the view) ----
