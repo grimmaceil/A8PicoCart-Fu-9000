@@ -12,10 +12,9 @@
 >
 > **The release is v0.3** (2026-12-13):
 > [`firmware/a8_pico_cart-v0.3-6bdab837.uf2`](firmware/a8_pico_cart-v0.3-6bdab837.uf2),
-> md5 `6bdab83777352d39cfa4fbbb391a3d55` (`firmware/a8_pico_cart.uf2` is
-> the same file under the original's name). What it adds to the original:
-> [What the fork adds](#what-the-fork-adds). The release before it, v0.2.2,
-> stays in [firmware/](firmware/README.md).
+> md5 `6bdab83777352d39cfa4fbbb391a3d55`, the only firmware file in
+> [firmware/](firmware/README.md) (older releases: the repository's tags).
+> What it adds to the original: [What the fork adds](#what-the-fork-adds).
 >
 > **The manual:** [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf) (every
 > key and feature, with screenshots), also chapter by chapter in

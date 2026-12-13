@@ -1,5 +1,37 @@
 # Firmware
 
+**UPGRADING FROM THE ORIGINAL A8PICOCART FIRMWARE, FROM v0.2.2, OR FROM
+ANY BUILD BEFORE v0.2.23: THE CART'S DRIVE MUST BE MADE AGAIN ONCE.**
+
+**Why:** the original firmware's USB drive is bigger than the flash it
+lives in. It offers 30,716 sectors of 512 bytes, but the flash under it
+has room for only 30,600 (3,825 blocks of 4 KB, 8 sectors each, after the
+15 blocks of the sector map). The flash layer doesn't know which sectors
+the PC has freed, so on a much-used, nearly full drive, once all 30,600
+places are taken, a write to one of the other 116 sectors is put in a
+place another file is using, and that file is quietly damaged: no error
+on the PC, and a disk check finds nothing (the drive's file table is
+right; the damage is below it). v0.3's drive is the flash's real size,
+30,600 sectors, and a write that finds no room fails with an error on the
+PC instead. A drive made by the old firmware keeps the old size until it
+is made again, so it has to be erased once.
+
+**How:**
+
+1. **Copy everything off the cart's drive** to the PC. (A file the old
+   drive already damaged stays damaged in the copy: take a file you doubt
+   from its original.)
+2. **Flash v0.3** ([Flashing](#flashing), steps 1-3, below; copy no files
+   yet).
+3. **The flash reset:** put the cart in the Atari, hold the fire button on
+   joystick 1 while switching the Atari on, then press `R` at
+   `Reset flash memory?`. This erases the cart's drive and makes it new at
+   the right size.
+4. **Copy everything back** (the cart on USB again), then eject the drive
+   before unplugging.
+
+From v0.2.23 or later, flashing is enough: the files stay.
+
 The firmware of A8PicoCart Fu 9000, a fork of Robin Edwards'
 [A8PicoCart](https://github.com/robinhedwards/A8PicoCart) with Atari
 400/800 support, for the same purple Pico clone and PCB as the original.
@@ -8,8 +40,8 @@ The firmware of A8PicoCart Fu 9000, a fork of Robin Edwards'
 ## Release v0.3 (2026-12-13)
 
 Download [`a8_pico_cart-v0.3-6bdab837.uf2`](a8_pico_cart-v0.3-6bdab837.uf2)
-(md5 `6bdab83777352d39cfa4fbbb391a3d55`). [`a8_pico_cart.uf2`](a8_pico_cart.uf2)
-is the same file under the original's name, for upstream's instructions.
+(md5 `6bdab83777352d39cfa4fbbb391a3d55`), the only firmware file here.
+Older releases are in the repository's tags (`v0.2.2`).
 
 v0.3 is test build v0.2.32 under its release name (the same code; only
 the version text and the build date differ), tried on the user's 800 and
@@ -25,9 +57,7 @@ What's new since v0.2.2:
   to 1 MB, Flash MegaCart 4 MB, aDawliah, XEGS 64K banks 8-15, Right slot
   8K and 4K and Low bank 8K among the newest (the table:
   [../README.md](../README.md#cartridges));
-- the USB drive no longer damages files: upstream's drive was larger than
-  the flash's room for it, and on a much-used, nearly full drive a write
-  could land on another file's sector without an error;
+- the USB drive no longer damages files (the bug above);
 - Street Fighter II (sf2) runs right on the XL/XE (its text was corrupt);
 - the menu's bus scan runs on the XL/XE too, as a measurement (`?`,
   `/TIMING.TXT`).
@@ -35,31 +65,9 @@ What's new since v0.2.2:
 Everything the fork adds to the original:
 [../README.md](../README.md#what-the-fork-adds).
 
-**Upgrading from v0.2.2, from upstream's firmware, or from any build
-before v0.2.23.** The drive's size changed (30,600 sectors, 58 KB smaller
-than upstream's 30,716), so it must be made again once:
-
-1. Copy everything off the cart's drive to the PC.
-2. Flash v0.3 ([Flashing](#flashing), steps 1-3, below; copy no files
-   yet).
-3. The flash reset: with the cart in the Atari, hold fire on joystick 1
-   while switching the Atari on, then press `R` at `Reset flash memory?`.
-   This erases the cart's drive.
-4. Copy everything back.
-
-From v0.2.23 or later, flashing is enough.
-
 Known issues: Flicky and sf2 are XL/XE-only games (they switch the OS ROM
 out for the RAM under it, which a 400/800 doesn't have); the rest:
 [../README.md](../README.md#known-issues-and-limits).
-
-## The previous release: v0.2.2
-
-Download [`a8_pico_cart-v0.2.2-bc800c-nobuf-a750d0f1.uf2`](a8_pico_cart-v0.2.2-bc800c-nobuf-a750d0f1.uf2) (MD5 `a750d0f17241cc8f4236b5b410168da0`). The user reports that everything appears to work on Atari 400, 800, XL and XE, “as far as I can tell”; all listed carts over 128K work on Atari 400, 800, XL and XE, including 1 MB carts on the 800 and 800XL; cassette emulation works too. See [the hardware log](../docs/TEST-LOG.md). It has upstream's drive bug: going from it to v0.3, take the upgrade steps above.
-
-`a8_pico_cart.uf2` was, until v0.3, an old build of 2026-11-28 (commit
-`f81d94d`, md5 `7f8e6d733be4fccf6eee696b20799549`); it is in git history
-(`git show v0.2.2:firmware/a8_pico_cart.uf2`).
 
 ## Sample video
 
