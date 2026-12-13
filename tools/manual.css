@@ -22,3 +22,12 @@ blockquote { margin: 2mm 0; padding: 1.5mm 3mm; border-left: 1.5mm solid #2F5496
 img { max-width: 100%; }
 p > img:only-child { display: block; margin: 2mm auto; max-width: 75%; }
 a { color: #2F5496; text-decoration: none; }
+.warnpage { page-break-after: always; border: 3pt solid #b00; padding: 6mm 8mm; }
+h1.warn { color: #b00; font-size: 40pt; text-align: center; margin: 2mm 0 4mm; letter-spacing: 3pt; }
+.warnbig { color: #b00; font-size: 17pt; font-weight: bold; text-align: center; margin: 0 0 6mm; }
+.warnbig2 { color: #b00; font-size: 13pt; font-weight: bold; text-align: center; margin: 8mm 0 2mm; }
+.slots { display: flex; justify-content: center; gap: 12mm; margin: 4mm 0 8mm; }
+.slot { width: 58mm; height: 31mm; border: 2pt solid; text-align: center; padding-top: 4mm; font-size: 12pt; font-weight: bold; }
+.slot.ok { border-color: #070; color: #070; } .slot.no { border-color: #b00; color: #b00; background: #fdecec; }
+.slotname { font-size: 14pt; } .mark { font-size: 34pt; line-height: 1.1; }
+.small { font-size: 8.5pt; color: #444; margin-top: 8mm; }

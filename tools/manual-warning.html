@@ -1,0 +1,22 @@
+<div class="warnpage">
+<h1 class="warn">WARNING</h1>
+<p class="warnbig">ATARI 800: NEVER PUT THIS CART IN THE RIGHT SLOT</p>
+<div class="slots">
+<div class="slot ok"><div class="slotname">LEFT SLOT</div><div class="mark">&#10004;</div><div>Use this one</div></div>
+<div class="slot no"><div class="slotname">RIGHT SLOT</div><div class="mark">&#10008;</div><div>Never: it fries the Pico</div></div>
+</div>
+<p><b>What happens:</b> the 800's right slot puts the computer's 5V clock (&Oslash;2) on pin A,
+the pin where the cart's Pico drives RD4 from a 3.3V pin wired straight to the cartridge
+edge. The 5V clock meets the 3.3V pin and <b>the Pico gets fried</b>. Nothing would work there
+anyway: the right slot has no $A000-$BFFF select, so the menu can't appear.</p>
+<p><b>Also keep the right slot empty</b> while the cart is in the left slot: a cartridge in the
+right slot ties RD4 to +5V, which can damage the Pico too. The original A8PicoCart board is the
+same: nothing on the PCB protects those pins.</p>
+<p>Right-slot cartridge images (CAR types 21 and 59) still work: the cart serves them from the
+<b>left</b> slot.</p>
+<p class="warnbig2">ALWAYS TAKE THE CART OUT OF THE ATARI BEFORE PLUGGING IN A USB CABLE</p>
+<p>The Atari and the PC must never be connected to the cart at the same time.</p>
+<p class="small">From the Atari 400/800 Service Manual, Fig. 4-8a: the 800's left slot (J109) has S4, RD4,
+S5 and RD5 on pins 1, A, 12 and 14; the right slot (J108) has S4 and RD4 on pins 12 and 14,
+and timing signals on pins 1 and A. The 400 has one slot, wired as the 800's left one.</p>
+</div>

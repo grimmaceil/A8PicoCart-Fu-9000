@@ -73,6 +73,7 @@ def page_html(md, page):
 order = re.findall(r'\]\(([^)#]+)\.md\)', open(os.path.join(MAN, 'README.md'), encoding='utf-8').read())
 body = '\n'.join(page_html(open(os.path.join(MAN, p + '.md'), encoding='utf-8').read(), p) for p in order)
 cover = open(os.path.join(ROOT, 'tools', 'manual-cover.html'), encoding='utf-8').read().replace('RAW/', 'file:///' + ROOT.replace('\\', '/') + '/')
+cover += open(os.path.join(ROOT, 'tools', 'manual-warning.html'), encoding='utf-8').read()	# the warning page after the cover
 css = open(os.path.join(ROOT, 'tools', 'manual.css'), encoding='utf-8').read()
 doc = f'<!DOCTYPE html><html><head><meta charset="utf-8"><title>A8PicoCart Fu 9000 Manual</title><style>{css}</style></head><body>{cover}{body}</body></html>'
 tmp = os.path.join(ROOT, 'build', 'manual.html'); os.makedirs(os.path.dirname(tmp), exist_ok=True)
