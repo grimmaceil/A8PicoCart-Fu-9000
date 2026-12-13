@@ -147,3 +147,77 @@ is still corrupt: the buffer isn't the cause on the machine, and what is left is
 **v0.2.25 on the hardware (the user, 2026-12-12):** the 800: all tests pass (BIGRAND110, BIGRAND30, TheCart's Williams 64 KB, a disk). The 800XL: sf2 "looks better on the menu and the player match up screen but there is still corruption"; BIGANTIC28 and BIGANTIC63 "look the same as last time": corruption at the top of the first row in the FLASH modes (1, 3), BUFFER modes (0, 2) clean, all counters 0. So the buffer fix helped sf2 but is not the whole cause: BIGANTIC's FLASH-mode fault is untouched by it. Open: the next suspects are the cycle(s) right after a bank switch on the XL bus (core 1's switch work against the next sample point and D0-D7's turn to outputs; RD4/RD5 timing), to be shown in the simulation with BIGANTIC's exact pattern before any change.
 
 **The lead for the second cause (2026-12-12, the user's question):** the 800XL was never tuned as the 800 was. The 800 scans its bus at every start and samples in the middle of its measured clean window (45-67, sample 53 = 212 ns; /TIMING.TXT). The XL/XE has no scan (its /TIMING.TXT lines: "XL/XE: PHI2 timing, no scan"): the engine samples at a FIXED 53 core cycles after PHI2's fall (BC8_XL_SAMPLE, bigcart.h), a number copied from the 800 at v0.2.19 and never measured on the 800XL. An address sampled before ANTIC's address and S4/S5 have settled gives "glyphs from a wrong memory address" (the user's first description). Next: measure the 800XL's clean window (a scan like the 800's, with PHI2) or one test build with a later XL sample point, one change, the 800XL decides; the simulation first with BIGANTIC's pattern and ANTIC's address late.
+
+## 2026-12-12, the cycles look (branch `cycles`, from v0.2.26): the stay never ran out
+
+### What sf2's text screens are, from its own code (bank $E0 of the image, disassembled)
+- The display list at $8000: `44 23 80`, then 29 more mode-4 rows, 15 of them with a DLI, `41 00 80`: 240 lines of
+  display, no blank line.
+- The NMI's vector is $BD9D, in the bank (the OS ROM is off); the DLIs chain through `JMP ($1C69)`, 13 handlers in
+  the bank, **144 `STA WSYNC` a frame**: for 144 lines the 6502 stands on an opcode fetch in the bank, held by RDY:
+  cycles that are the cart's.
+- The wait: `$B84B CMP $01 / BEQ $B84B`: 6 cycles, one of them ($01) not the cart's.
+- So the 6502 leaves some 1,500 cycles a frame that aren't the cart's (an estimate from the code, not a trace;
+  the simulation's BIGVBI left 5,500: its wait reads VCOUNT, 1 cycle in 7, on all 262 lines, and ANTIC's nine
+  refresh cycles a line counted too).
+
+### The cause (v0.2.25/v0.2.26)
+BC8_STAY counted 2,048 cycles **that aren't the cart's**, from its start at every switch to another view than the
+buffer's. sf2's screen bank comes after a switch, and the VBI switches away and back every frame: the count is
+started again every frame and needs 2,048 free cycles within one. With some 1,500 (and ANTIC's refresh cycles, if
+the 800XL's MMU shows them as not the cart's, 2,358 more: not known) the stay doesn't run out, or only just: the
+screen's bank doesn't get the buffer, and every byte ANTIC fetches comes from flash, late for ANTIC's cycles,
+every frame. The user's report on v0.2.26 fits: character text garbled and flickering, never settling, worse
+after a new screen; bitmaps clean. BIGVBI couldn't show it: its screen bank is the power-on one, which is in the
+buffer before the start.
+
+### The candidates (one commit each; bc8_bank and both read loops instruction-identical to v0.2.26, by objdump)
+- **A, `580a39b` + `2c65485`** (XL/XE bank side): in a cycle that is the cart's (a select low, CCTL high, not
+  Bounty Bob) core 1 counts the stay and stores the four bytes read in the free cycle before, where no piece ends
+  with them. The stay is 2,048 bus cycles (1.1 ms; sf2's excursion is 492-787); a free cycle between two of the
+  cart's reads four bytes every time (the fill twice as fast there). The flash read, the view's copy and a piece's
+  end wait for a free cycle as before. `2c65485`: the first commit lengthened a $D5xx cycle's way to its window
+  from 5 cycles to 11, and the bench lost a switch by data in the cycle right after another one (types 12, rom32,
+  61 on the XL bus): the CCTL test now comes first, 5 cycles as before. That second switch has a few cycles'
+  margin in v0.2.26 too (lead 4, for switches by data as well): the simulation's poll phase is locked, the
+  machine's is not.
+- **B, `7302e13`** (XL/XE bank side, on A): after a switch by a written byte RD4/RD5 are set right after the
+  pointer's store, before the stay's logic (hypothesis 1 above: the cycle after an "on" write).
+
+### Looked at and left (the list)
+- Core 0's read loops: no cycle is wasted. Between the address and the flash load are the two samples and their
+  tests (28 ns to sample 1, 36-40 ns to sample 2, 6 cycles of tests in the 16K loop): shortening them is another
+  sampling design for an XL/XE's own read loop, not a saved cycle.
+- Core 1's wait for the sample point loads P_CC_HI and moves r10 at every turn (8 cycles a turn): the sample is
+  taken 59 cycles after core 1's fall, not 53 (pins 280-300 ns after PHI2's fall). 5 cycles a turn would take it 3
+  earlier: no gain for a byte (D0-D7 go on 235 ns before the cycle's end), and it moves the sample point.
+- RD4/RD5 from two words kept in the view (no shifts): 12 cycles (48 ns) earlier than B; a view's format changes.
+- The SSI with 8-bit frames for the read loop's bytes (6 flash clocks, 48 ns, less a load): not in the
+  simulation, and the fill reads words.
+- The fill's flash read in a cycle that is the cart's but served from the buffer: a new mechanism, not a cycle.
+- A second look at the selects after the sample point (an ANTIC address later than 280 ns gets no D0-D7 at all in
+  its cycle): BIGANTIC is clean on the 800XL, so not needed there.
+
+### The bus simulation (XL bus; logic and cycle counts, never the 800XL's analog timing)
+`mkbigtest.py --vbi 8:e7::e0:2` (the screen's bank $E0 is not the power-on one, $E7 away 800 cycles once a frame,
+the wait 1 cycle in 19 not the cart's), `bcrun=3` (12 frames), `anticcart settle=20 s5clean xip=7`:
+
+| the run | v0.2.26 (29c52db) | A (2c65485) | A + B (7302e13) |
+|---|---|---|---|
+| anticads=220 noref anticfrom=4 | FAIL: 93,195 bytes from flash, ANTIC 51 ns before the cycle's end | PASS, 235 ns | PASS, 235 ns |
+| the same, anticads=260 | | PASS, 199 ns | PASS, 199 ns |
+| anticads=220 anticfrom=4 (refresh cycles free) | FAIL (not whole after 4 frames) | PASS (580a39b) | |
+| anticads=180 noref (nothing late: the count) | 303,149 bytes from flash | 10,347 | 10,347 |
+| BIGVBI63 (--vbi 8), anticads=220 / 260 | PASS 235 / 188 ns, 0 from flash | PASS 230 / 188 ns, 0 from flash | the same |
+| BIGOFF63, 1 pass, with ANTIC | FAIL by 7 ANTIC reads after an "on" write, 42 ns; RD4/RD5 192-260 ns after the fall | the same 7 (43 ns; 192-270 ns) | PASS, 115 ns; RD4/RD5 112-192 ns |
+| BIGOFF63, nodma | PASS | PASS | PASS |
+| --vbi 8:ff, 12:0:1, 12:0:ff at 220; 40 at 180 (and 40 at 220: FAIL as predicted) | as recorded above | the same (580a39b) | the same (0c24f09, B before A's fix) |
+| the bench's simulation suite, 445 runs | | 2 unexpected: the stale tapetest runs | the same 2 |
+
+BIGRAND 42, 30, 33 and 63, one pass each (13.1 million bus cycles): counts 0, no read wrong, on the XL bus for A
+and A + B and on the 400/800 bus (td=148 delay=53 xip=7 tads=180) for A + B. run_tests, ram_only (one store more
+in its list, for B), stack_room, check_private.
+
+What the simulation can't say: when ANTIC's address is on the 800XL's bus, whether its refresh cycles are free
+cycles there, how many free cycles sf2 really leaves (the estimate is from its code). The 800XL decides: A alone
+first (the text screens), then B (the game's off/on interrupt code).
