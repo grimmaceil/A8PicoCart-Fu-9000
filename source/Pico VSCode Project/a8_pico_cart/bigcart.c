@@ -33,6 +33,7 @@
 #include "hardware/structs/scb.h"
 #include "hardware/structs/sio.h"
 #include "hardware/structs/ssi.h"
+#include "hardware/structs/xip_ctrl.h"
 #include "hardware/structs/psm.h"
 #include "hardware/structs/systick.h"
 #include "hardware/structs/timer.h"
@@ -58,6 +59,17 @@ extern unsigned char cart_d5xx[256];					// the menu's $D5xx window
 
 #define BC_RAM(name)	__attribute__((noinline, section(".ram_deferred." #name))) name
 #define BC_SYNC_AT		0x100	// words of the firmware's own image (its vector table), read back after the fast reads
+// THE READ LOOP'S BYTES COME THROUGH THE XIP CACHE (2026-12-12): the views' words for pieces in flash are in the cached
+// window (XIP_BASE, 0x10......). Measured on the user's board at 250 MHz with the flash at 125 (USB T): a byte the
+// cache has: 2 cycles, as from RAM; one it hasn't: 56-57, 2-3 more than through the uncached window (52-55), and
+// its line of 8 bytes is in the cache from then on (16K in all, 2 ways). So what the 6502 and ANTIC read again
+// and again (a display list, a screen's rows and character sets every frame, a loop's code) comes at RAM's speed
+// from any bank, before the 16K buffer has it and when it never gets it. The bank side's reads for the buffer and
+// the preflight go around the cache (the uncached window that allocates nothing: these three bits more): they
+// must not push the read loop's lines out, and the preflight must read the chip. The cache is on from reset
+// (XIP_CTRL's EN; nothing here turns it off or uses its RAM) and emptied at the engine's start (bc8_enter)
+#define BC_NOCACHE		(XIP_NOCACHE_NOALLOC_BASE - XIP_BASE)
+_Static_assert(BC_NOCACHE == 0x03000000u, "bc800.S has these bits in its code (BC8_NOC)");
 
 // bc_env_t (bigcart.h: what the RAM code needs to get back to the normal
 // setup) lives in cart_ram, at BC8_ENV_AT (RAM is short: nothing of a
@@ -115,7 +127,7 @@ static void BC_RAM(bc8_preflight)(bc_env_t *e, const uint32_t *sec, uint32_t q, 
 	uint32_t irq = save_and_disable_interrupts();
 	bc_ssi(BIGCART_FLASH_DIV, BIGCART_RX_DELAY);
 	for (; q != end; q++) {
-		s1 += *(const volatile uint8_t *)(uintptr_t)(sec[q / BIGCART_SECTOR] + q % BIGCART_SECTOR);
+		s1 += *(const volatile uint8_t *)(uintptr_t)((sec[q / BIGCART_SECTOR] | BC_NOCACHE) + q % BIGCART_SECTOR);
 		s2 += s1;
 	}
 	bc_leave(e);
@@ -182,7 +194,7 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t, uint32_t hdr, bool b3, uint
 		uint32_t from = s ? 0 : hdr;
 		uint32_t len = total - s * BIGCART_SECTOR < BIGCART_SECTOR ? total - s * BIGCART_SECTOR : BIGCART_SECTOR;
 		bigcart_sum_add(&want, fil->obj.fs->win + from, len - from);
-		sec[s] = XIP_NOCACHE_NOALLOC_BASE + at;
+		sec[s] = XIP_BASE + at;		// the CACHED window: the views' words are made of these (bc_cached, below)
 	}
 	bc8_build_t b = { .t = t, .hdr = hdr, .b3 = b3, .patch = ras_mode, .ram = (uint32_t)(uintptr_t)ram, .sec = sec,
 		.tab = (uint32_t *)(void *)&cart_ram[BC8_TAB_AT], .tab_at = (uint32_t)(uintptr_t)&cart_ram[BC8_TAB_AT],
@@ -299,6 +311,8 @@ static inline __attribute__((always_inline)) bool bc8_word(uint32_t w)
 static void BC_RAM(bc8_enter)(uint32_t loop, uint32_t **shared, uint32_t hdr, volatile uint32_t *go)
 {
 	bc_ssi(BIGCART_FLASH_DIV, BIGCART_RX_DELAY);
+	xip_ctrl_hw->flush = 1;				// the cache empty: nothing read at another clock, or of another file's time, is in it
+	(void)xip_ctrl_hw->flush;			// (a read waits until it is)
 	*go = 1;
 	if (loop)
 		bc_read16(shared, hdr);

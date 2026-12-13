@@ -48,7 +48,9 @@
  * v0.2.15's (the header from a register; a write's polls keep it). It writes one register, GPIO_OUT
  * (and a written byte to RAM that a row names): D0-D7's direction is core
  * 1's. Cycles of clk_sys, 4 ns; X: the flash load, 48-49 on the user's
- * board (phase 0: 20 flash clocks and the SSI's own 8-9): 192-196 ns. In
+ * board (phase 0: 20 flash clocks and the SSI's own 8-9): 192-196 ns; from
+ * 2026-12-12 through the XIP cache (bigcart.c, BC_NOCACHE): 2-3 cycles more
+ * for a byte the cache hasn't, 2 cycles, as from RAM, for one it has. In
  * brackets the loops before 2026-12-02's tightening.
  *
  * A read is two samples: sample 1's A0-A12 (ands: one instruction, and the
@@ -643,6 +645,17 @@
 	adds	r1, #1
 	mov	r11, r1
 	.endm
+@ A piece's word in r2, for the bank side's own reads: one in flash is in the cached window (0x10......: the read
+@ loop's bytes come through the XIP cache, bigcart.c): around the cache, through the window that allocates nothing
+@ (0x13......), so that the buffer's fill pushes none of the read loop's lines out. One in RAM (0x20......): as it
+@ is (r0)
+	.macro	BC8_NOC
+	lsrs	r0, r2, #29				@ RAM: 1
+	subs	r0, #1
+	lsrs	r0, r0, #30				@ flash: 3
+	lsls	r0, r0, #24
+	orrs	r2, r0
+	.endm
 	.macro	BC8_BANK name, xl
 	.section	.text.\name, "ax", %progbits
 	.align	2
@@ -1064,6 +1077,7 @@
 	lsls	r0, r0, #2
 	ldr	r2, [r3, r0]
 	subs	r2, #16
+	BC8_NOC
 	mov	r12, r2						@ the next piece
 .L\name\()_fh:
 	b	.L\name\()_rise
@@ -1099,6 +1113,7 @@
 	str	r3, [sp, #P_ROW]
 	ldr	r2, [r3, #0]
 	subs	r2, #16
+	BC8_NOC
 	mov	r12, r2
 	movs	r1, #16
 	ldr	r2, [r3, #ROW_RAM]
