@@ -1074,7 +1074,10 @@ first N frames (the time a new bank's fill may take). `mkbigtest.py --vbi
 ($E0) is not the power-on one, the music's ($E7) is away once a frame, and
 the wait leaves 1 cycle in 19 that isn't the cart's (sf2: `CMP $01 / BEQ`
 at $B84B, 1 in 6, but 144 of its 240 display lines are held by WSYNC in
-the bank's DLI code).
+the bank's DLI code). `--vbi 8:e7::e0:2:e1:2`
+changes the screen's bank ($E0, $E1) every 2 frames (`:1`: every frame):
+sf2's menu clicked fast, its animations: the new bank has to be in the
+cart's buffer before the next screen.
 
 Checked by hand on 2026-11-30, not in a suite (Altirra with its own
 cartridge emulation is not part of `run_all.py`, which models our cart):

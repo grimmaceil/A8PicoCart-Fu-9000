@@ -18,7 +18,10 @@
 ; power-on one: the first way back goes there, and the cart's buffer has to
 ; become its), HOLD (the wait's cycles that are all the cart's, times 5,
 ; between two that aren't: sf2's wait at $B84B has 1 in 6 not the cart's,
-; and its DLIs hold the 6502 in the cart with WSYNC for 144 lines a frame).
+; and its DLIs hold the 6502 in the cart with WSYNC for 144 lines a frame),
+; ALT and ALTN (a second screen bank, and the frames a screen stays: sf2's
+; menu clicked fast, its animations: the way back goes to the other bank
+; every ALTN frames, and the buffer has to be its before the next screen).
 
 	opt h-
 	org $2000
@@ -26,6 +29,8 @@
 CART	= $a050-$2000	; this program, as the cartridge has it
 pass	= $86		; passes done (the simulation's)
 frames	= $90
+now	= $92		; ALTN: the screen's bank now
+altc	= $93		; ... frames until it changes
 
 start	sei
 	cld
@@ -35,6 +40,12 @@ start	sei
 clr	sta $80,x
 	dex
 	bpl clr
+	.if ALTN > 0
+	lda #SCR
+	sta now
+	lda #ALTN
+	sta altc
+	.endif
 frame	lda #20		; line 40: past a long switch's end
 	jsr wait+CART
 	lda #124	; line 248
@@ -47,8 +58,21 @@ frame	lda #20		; line 40: past a long switch's end
 	sta $d500
 	jsr away
 	.endif
+	.if ALTN > 0
+	lda now		; the screen changes every ALTN frames: SCR, ALT, SCR...
+	sta $d500
+	dec altc
+	bne same
+	lda #ALTN
+	sta altc
+	lda now
+	eor #SCR^ALT
+	sta now
+same
+	.else
 	lda #SCR
 	sta $d500
+	.endif
 	inc frames
 	lda frames
 	and #3
