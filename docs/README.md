@@ -1,12 +1,14 @@
 # A8PicoCart Fu 9000: the docs
 
 What each document is for. **Start a new session with
+[SESSION-2026-12-13.md](SESSION-2026-12-13.md) and
 [400-800-PORT.md](400-800-PORT.md), "Start here".**
 
 ## The project's record (current state first)
 
 | Doc | For |
 |---|---|
+| [SESSION-2026-12-13.md](SESSION-2026-12-13.md) | **The latest hand-off:** the release v0.3, the manual, the survey's correction, the upstream issue; the user's decisions; the prompt to start the next session with. |
 | [SESSION-2026-12-12.md](SESSION-2026-12-12.md) | The hand-off of 2026-12-07 to 2026-12-13: the release candidate, the drive's fix, sf2 fixed on the 800XL, the speed fixes, and the release v0.3. |
 | [SESSION-2026-12-05.md](SESSION-2026-12-05.md) | Session handoff: v0.2.2 publication, main merge, demo-file cleanup, local branch state, compatibility report, and photo. |
 | [400-800-PORT.md](400-800-PORT.md) | **The current record.** Where things stand, the branch map with each branch's latest tested build, the status of every feature (the newest hardware result wins), the hardware findings, how each feature works, the user's standing decisions, lessons, and the open work in order. Credits and references. |
