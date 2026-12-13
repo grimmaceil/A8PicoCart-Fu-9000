@@ -59,7 +59,7 @@ extern unsigned char cart_d5xx[256];					// the menu's $D5xx window
 
 #define BC_RAM(name)	__attribute__((noinline, section(".ram_deferred." #name))) name
 #define BC_SYNC_AT		0x100	// words of the firmware's own image (its vector table), read back after the fast reads
-// THE READ LOOP'S BYTES COME THROUGH THE XIP CACHE (2026-12-12): the views' words for pieces in flash are in the cached
+// AN XL/XE: THE READ LOOP'S BYTES COME THROUGH THE XIP CACHE (2026-12-12): the views' words for pieces in flash are in the cached
 // window (XIP_BASE, 0x10......). Measured on the user's board at 250 MHz with the flash at 125 (USB T): a byte the
 // cache has: 2 cycles, as from RAM; one it hasn't: 56-57, 2-3 more than through the uncached window (52-55), and
 // its line of 8 bytes is in the cache from then on (16K in all, 2 ways). So what the 6502 and ANTIC read again
@@ -67,7 +67,10 @@ extern unsigned char cart_d5xx[256];					// the menu's $D5xx window
 // from any bank, before the 16K buffer has it and when it never gets it. The bank side's reads for the buffer and
 // the preflight go around the cache (the uncached window that allocates nothing: these three bits more): they
 // must not push the read loop's lines out, and the preflight must read the chip. The cache is on from reset
-// (XIP_CTRL's EN; nothing here turns it off or uses its RAM) and emptied at the engine's start (bc8_enter)
+// (XIP_CTRL's EN; nothing here turns it off or uses its RAM) and emptied at the engine's start (bc8_enter).
+// A 400/800 KEEPS THE UNCACHED WINDOW: a byte the cache hasn't comes 2-3 cycles (8-12 ns) later through it, and
+// at the user's 800's bus timing a read after a read from flash has 5 ns to spare in the bus simulation (the
+// byte 75 ns before the cycle's end; BIGRAND30 fails there with the cached window). Its bank side has no BC8_NOC
 #define BC_NOCACHE		(XIP_NOCACHE_NOALLOC_BASE - XIP_BASE)
 _Static_assert(BC_NOCACHE == 0x03000000u, "bc800.S has these bits in its code (BC8_NOC)");
 
@@ -194,7 +197,7 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t, uint32_t hdr, bool b3, uint
 		uint32_t from = s ? 0 : hdr;
 		uint32_t len = total - s * BIGCART_SECTOR < BIGCART_SECTOR ? total - s * BIGCART_SECTOR : BIGCART_SECTOR;
 		bigcart_sum_add(&want, fil->obj.fs->win + from, len - from);
-		sec[s] = XIP_BASE + at;		// the CACHED window: the views' words are made of these (bc_cached, below)
+		sec[s] = (ras_mode ? XIP_NOCACHE_NOALLOC_BASE : XIP_BASE) + at;	// an XL/XE: the CACHED window (BC_NOCACHE, above): the views' words are made of these
 	}
 	bc8_build_t b = { .t = t, .hdr = hdr, .b3 = b3, .patch = ras_mode, .ram = (uint32_t)(uintptr_t)ram, .sec = sec,
 		.tab = (uint32_t *)(void *)&cart_ram[BC8_TAB_AT], .tab_at = (uint32_t)(uintptr_t)&cart_ram[BC8_TAB_AT],
