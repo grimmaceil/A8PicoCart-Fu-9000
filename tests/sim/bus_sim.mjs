@@ -1856,6 +1856,7 @@ if (bigOpt && !engine) {
 		if (guarded()) { (c1.cur ? c1 : guard).writes++; if (!okWrite(address)) guardFail('writes to', address); }
 		if (address === 0x14000004) { xc.line.fill(-1); return; }	// (XIP_CTRL's FLUSH)
 		if (c1.cur && address === 0x20041000) c1.ptr.push([c1.t, value >>> 0]);	// (the shared pointer: when, and to what)
+		if (c1.cur && c1.on && cpuRun && (address === 0x400140d4 || address === 0x400140dc)) rdEdge(address === 0x400140d4 ? 1 : 2, ((value >>> 8) & 3) === 3, c1.t);	// (RD4, RD5: their pads' output override)
 		if (c1.cur && c1.on && address === 0xd0000028 && (value & (1 << DATA_SHIFT)) && mcu.gpio[DATA_SHIFT].outputEnable) { const ph = c1.t % T; c1.rel++; if (ph > c1.relMax) c1.relMax = ph; if (ph > 100) c1.rel100++; if (ph > 150) c1.rel150++; }	// (D0-D7 let go: when, from PHI2's fall)
 		if (isSyst(address)) { syst1(address, value >>> 0); if (PPBSYST) write32(address, value); } else write32(address, value);
 	};
@@ -2971,7 +2972,17 @@ const driven = () => {
 // bcrun= on an XL/XE: RD4's and RD5's state (bit 0, bit 1), the selects its MMU holds high for it (S4 and S5 go low
 // only while their RD is high), their edges' place in the cycle, the edges in a cycle that is an access to the
 // 8K they switch, and the accesses whose RD said another than the program's cartridge
-const xlRd = { now: 3, mask: 0, edges: 0, min: Infinity, max: -Infinity, hit: 0, hits: [], wrong: 0 };
+const xlRd = { now: 3, mask: 0, c1: 3, edges: 0, min: Infinity, max: -Infinity, hit: 0, hits: [], wrong: 0 };
+// (an edge of RD4 (bit 1) or RD5 (2) as core 1 writes its pad's override, at core 1's time: its place in the bus cycle, and
+// whether that cycle is an access to the 8K it switches)
+const rdEdge = (bit, high, t) => {
+	const r = high ? xlRd.c1 | bit : xlRd.c1 & ~bit;
+	if (r === xlRd.c1) return;
+	const k = Math.floor(t / T), ph = t - k * T, c0 = cycleAt(k), hit = bit & (c0.region === 's4' ? 1 : c0.region === 's5' ? 2 : 0);
+	xlRd.edges++; if (ph < xlRd.min) xlRd.min = ph; if (ph > xlRd.max) xlRd.max = ph;
+	if (hit) { xlRd.hit++; if (xlRd.hits.length < 4) xlRd.hits.push(`cycle ${k - kStart} ${c0.dma ? 'ANTIC' : '6502'} ${c0.rw ? 'read' : 'write'} $${c0.addr.toString(16)} at ${ph.toFixed(0)} ns`); }
+	xlRd.c1 = r;
+};
 const badCycles = new Set();	// cycles whose read was wrong or not there in time
 const results = { readsOk: 0, readsBad: 0, contention: 0, pollAnswered: false, pollBad: 0, pollCycles: 0, actionsBad: 0 };
 const failures = [];
@@ -3052,14 +3063,9 @@ while (sim.clock.nanos < maxNanos) {
 			const t = clock.nanos;
 			while (c1.t < t) { runChecks(c1.t); big.step1(); }
 			const k = Math.floor(t / T);
-			{	// (RD4's and RD5's edges on both buses; the MMU's selects on an XL/XE only)
+			if (mode === 'xl') {	// (the MMU's selects: S4/S5 low only while RD4/RD5 is high; the edges' times: rdEdge, at core 1's writes)
 				const r = (pins[RD4].outputValue ? 1 : 0) | (pins[RD5].outputValue ? 2 : 0);
-				if (r !== xlRd.now) {
-					const ph = t - k * T, c0 = cycleAt(k), hit = (r ^ xlRd.now) & (c0.region === 's4' ? 1 : c0.region === 's5' ? 2 : 0);
-					xlRd.edges++; if (ph < xlRd.min) xlRd.min = ph; if (ph > xlRd.max) xlRd.max = ph;
-					if (hit) { xlRd.hit++; if (xlRd.hits.length < 4) xlRd.hits.push(`cycle ${k - kStart} ${c0.dma ? 'ANTIC' : '6502'} ${c0.rw ? 'read' : 'write'} $${c0.addr.toString(16)} at ${ph.toFixed(0)} ns`); }
-					xlRd.now = r; if (mode === 'xl') xlRd.mask = (r & 1 ? 0 : 1 << S4) | (r & 2 ? 0 : 1 << S5);
-				}
+				if (r !== xlRd.now) { xlRd.now = r; xlRd.mask = (r & 1 ? 0 : 1 << S4) | (r & 2 ? 0 : 1 << S5); }
 			}
 			applyInputs((busInputs(t) | xlRd.mask) >>> 0);
 			const c = biCur;
