@@ -901,14 +901,14 @@
 @ (4.6 ms) after its stay, whatever the 6502 does. The stay's count runs here too (the stay: 2048 bus cycles); a
 @ piece's end, the 8K's last 16 bytes and the view's copy wait for a free cycle. Bounty Bob's way through .L_sel
 @ keeps its cycles (the 800's tightest: its copy). The 800's numbers (the bus simulation at the user's 800's
-@ timing: the address 180 ns after PHI2's fall, core 0's flash loads start up to 280 ns after it, 70 cycles):
+@ timing: the address 180 ns after PHI2's fall, core 0's flash loads start up to 284 ns after it, 71 cycles):
 @ - THE READ starts 45 cycles before the cycle's end on core 1's clock, or as soon as the way here gets there (from
 @   the sample: 37 cycles, 44 with four bytes waiting; the sample is 58-66 after core 1 had the fall, 2-18 after
 @   it): 101-128 cycles after pin S's fall. Never before core 0's load: one started later than 88 cycles after
 @   PHI2's fall has its byte on the bus after the fall, too late whatever this read does. The SSI serves them in
 @   turn: core 1's waits for core 0's (to 119 at the latest);
 @ - it ends 150-178 after pin S's fall: after the fall, so D0-D7 are let go 3 cycles later, 55-171 ns after
-@   PHI2's fall (125 behind core 0's load and core 1 at the fall 5 cycles late; the simulation: 152 at the latest),
+@   PHI2's fall (125 behind core 0's load and core 1 at the fall 5 cycles late; the simulation: 153 at the latest),
 @   where a 400/800 has the next cycle's address at 140-180 ns, the RAM cards' cycles kept off the cartridge's
 @   side by the 74LS243s, and the 6502's writes on the bus from PHI2's rise, 279 ns (v0.2.30: 62 at the latest;
 @   an EPROM cartridge holds the bus until its select is gone and its tDF: some 100 ns). The next cycle's first

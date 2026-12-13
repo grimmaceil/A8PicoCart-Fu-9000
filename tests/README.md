@@ -838,7 +838,13 @@ writes, and answers the menu's `$D5DF` command handshake.
     window read too, the buffer and its row written); that the flash is
     one interface: a read that finds the other core's in progress waits,
     and core 0 must never wait; that a write to the cart's addresses is
-    never driven; when core 1 takes each pin S fall. Every bank of the
+    never driven; when core 1 takes each pin S fall (one it saw: its last
+    look at GPIO_IN had pin S low), and apart from those when it set its
+    time without the fall, after a step whose flash read ran past it (a
+    400/800's limit 48 cycles, an XL/XE's 40); where D0-D7 are let go after
+    PHI2's fall, where core 0's flash loads start and core 1's start and
+    end, and (`bcrun=`, both buses) RD4's and RD5's edges, timed at core
+    1's writes. Every bank of the
     tour has three pairs of cycles on one address (the 6502's one-byte
     instructions): the byte must stay. An address that leaves the cart
     after the scan's sample point (no 6502 does it) keeps D0-D7 driven to
