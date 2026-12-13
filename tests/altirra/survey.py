@@ -16,13 +16,17 @@ SIO bus (the program replaced VIMIRQ, or has its own SIO code), where the
 
   python tests/altirra/survey.py --atrs DIR [--rom build/rom/A8PicoCart.rom]
       [--osdir tests/altirra/roms] [--out DIR] [--secs 45] [--first N --last N]
+      [--basic-rom FILE]
 
 Files are taken in name order; names starting with a number (01 ..., 02 ...)
 can be picked with --first/--last. At the end shotsheet.ps1 puts each pair
 of screenshots side by side, 8 disks per sheet. No interaction: games that
-wait for START stay at their title, so later loads aren't reached. For a
-disk that needs BASIC, Altirra switches the plain run to an XL with BASIC
-(flagged below); on an 800 such a disk can't run with this cart anyway.
+wait for START stay at their title, so later loads aren't reached. Without
+--basic-rom a disk that needs BASIC makes Altirra switch the plain run to an
+XL with BASIC (flagged below). --basic-rom (an 8K BASIC image, as in the
+cart's /BASIC-ROM) runs both with BASIC on, as on a real 800: the trap run
+with the menu's BASIC switch on and the image shown by the cart, the plain
+run with the image as an 8K cartridge.
 Environment: ALTIRRA.
 """
 import argparse
@@ -47,15 +51,21 @@ def window_title(pid):
     return r.stdout.strip()
 
 
-def plain_run(atr, osrom, secs, shot):
+def plain_run(atr, osrom, secs, shot, basic=None):
     """Boot atr on an 800 with an ordinary drive (no cartridge) for secs
     seconds of wall clock, then screenshot it. Returns Altirra's title after
     the name: '[running]: 800 OS-B NTSC / 48K', or '[stopped]: ...'."""
     d = tempfile.mkdtemp(prefix='a8pc-plain-')
+    q = lambda s: '"%s"' % s
     try:
         oscopy, disk = os.path.join(d, 'os.rom'), os.path.join(d, 'disk.atr')
         shutil.copy(osrom, oscopy)
         shutil.copy(atr, disk)
+        cart = []
+        if basic:	# the BASIC image as an 8K cartridge (a CAR file, type 1: no mapper dialog)
+            b = open(basic, 'rb').read()
+            open(os.path.join(d, 'basic.car'), 'wb').write(b'CART' + (1).to_bytes(4, 'big') + (sum(b) & 0xFFFFFFFF).to_bytes(4, 'big') + bytes(4) + b)
+            cart = ['/cart', q(os.path.join(d, 'basic.car'))]
         ini = os.path.join(d, 'Altirra.ini')
         esc = lambda p: p.replace('\\', '\\\\')
         with open(ini, 'w') as f:
@@ -63,10 +73,9 @@ def plain_run(atr, osrom, secs, shot):
             f.write('[User\\Software\\virtualdub.org\\Altirra\\Firmware\\Available\\8000000000000A8D]\n')
             f.write('"Name" = "a8pcplainos"\n"Path" = "%s"\n"Type" = "kernel800_osb"\n"Flags" = 0\n\n' % esc(oscopy))
             f.write('[User\\Software\\virtualdub.org\\Altirra\\Profiles\\00000000]\n"Pause when inactive" = 0\n')
-        q = lambda s: '"%s"' % s
         line = ' '.join([q(run_altirra.ALTIRRA), '/portablealt:' + q(ini), '/hardware:800',
                          '/kernelref:a8pcplainos', '/memsize:48K', '/nobasic', '/siopatch', '/ntsc',
-                         '/debug', '/debugcmd:"g"', q(disk)])
+                         '/debug', '/debugcmd:"g"'] + cart + [q(disk)])
         si = subprocess.STARTUPINFO()
         si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         si.wShowWindow = 7	# SW_SHOWMINNOACTIVE
@@ -90,6 +99,7 @@ def main():
     ap.add_argument('--secs', type=int, default=45)
     ap.add_argument('--first', type=int, default=0)
     ap.add_argument('--last', type=int, default=9999)
+    ap.add_argument('--basic-rom', default=None, help="an 8K BASIC image: BASIC on, as the cart's /BASIC-ROM")
     a = ap.parse_args()
     oses = find_os(a.osdir)
     if 'OS-B NTSC' not in oses:
@@ -110,9 +120,10 @@ def main():
         frames = a.secs * 60
         extra = ['bx -n "pc=$%04X and @frame>=%d" "? dw(@s+$102)+$1000000"' % (nmi, frames - 30)]
         r = run_altirra.run(a.rom, osrom, 'osb', atr, frames=frames, timeout=a.secs * 4, keep=d,
-                            shot=os.path.join(out, tag + '_trap.png'), extra_cmds=extra)
+                            shot=os.path.join(out, tag + '_trap.png'), extra_cmds=extra,
+                            basic_rom=a.basic_rom, basic_want=bool(a.basic_rom))
         pcs = re.findall(r'\(\$0100([0-9A-F]{4})\)', r['log'] or '')	# Altirra prints ($0100EAFB)
-        plain = plain_run(atr, osrom, a.secs, os.path.join(out, tag + '_plain.png'))
+        plain = plain_run(atr, osrom, a.secs, os.path.join(out, tag + '_plain.png'), a.basic_rom)
         if '800 OS-B NTSC / 48K' not in plain:
             plain += '  (not an 800: Altirra switched it, the disk needs BASIC?)'
         print('%-28s trap: %-7s %4d D1: cmds, %2d past the trap, end PCs %-24s plain: %s' % (

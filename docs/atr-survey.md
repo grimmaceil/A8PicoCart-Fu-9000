@@ -54,8 +54,12 @@ ATR; from `4ae6988` don't (the cart turns BASIC off itself), **except for
 to keep BASIC on (with `f81d94d`, don't hold it) (#02 Alice in Wonderland's `AUTORUN.SYS`
 runs `MAIN.`, a BASIC program; #03 is its second disk, swapped in when the
 game asks; #24 is `WACE.BAS`). On the 800, BASIC is a cartridge and this
-cart has the slot, so #02, #03 and #24 can't run there: skip them, or note
-what happens. (Later builds: OPTION is no longer held. A tap of OPTION in
+cart has the slot, so #02, #03 and #24 couldn't run there with `f81d94d`:
+skip them, or note what happens. **That was before the cart could show
+BASIC with a disk** (`cc5403c`, the same day): on a 400/800 the cart
+shows the 8K BASIC image in `/BASIC-ROM` at $A000 with the disk, and
+these disks run there; [2026-12-13](#2026-12-13-basic-on-the-800-and-the-altirra-column-again)
+has the results. (Later builds: OPTION is no longer held. A tap of OPTION in
 the menu switches BASIC on or off, "BASIC" shows in inverse (at the top;
 from branch `printer-keys` on the switch line, row 22), and the disk
 chosen next starts that way, on the 800 with the image in `/BASIC-ROM`.)
@@ -78,9 +82,9 @@ runs ended in the same state.
 
 | # | 800 | 800XL | Altirra (800) |
 |---|---|---|---|
-| 01 Ali Baba | endless load noises, "PLEASE WAIT" | "Please remove cartridge" | trap: stuck at PLEASE WAIT, 47 commands past the trap (it replaces VIMIRQ); plain: title |
-| 02 Alice 1 | blue screen and cursor | load noises fade, screen stays blue | needs BASIC: trap jumps into zero page; plain run switched to an XL |
-| 03 Alice 2 | disk two of two | disk two | BOOT ERROR both ways (a data disk) |
+| 01 Ali Baba | endless load noises, "PLEASE WAIT" | "Please remove cartridge" | trap: stuck at PLEASE WAIT, 47 commands past the trap (it replaces VIMIRQ); plain: title. **v0.3 (2026-12-13): still fails on the 800 and the 800XL** (the user) |
+| 02 Alice 1 | blue screen and cursor (no BASIC); **with BASIC on: works** (2026-12-13) | load noises fade, screen stays blue | needs BASIC: trap jumps into zero page; plain run switched to an XL. **With BASIC on (2026-12-13): its title, as a plain drive with a BASIC cartridge** |
+| 03 Alice 2 | disk two of two; **with BASIC on: works with disk 1** (2026-12-13) | disk two | BOOT ERROR both ways (a data disk) |
 | 04 Arcanoid II v1 | "K", then black with "#033" | scrambled, ends black with "#999" | trap: KIL at $076F after 44 s; plain: black with "#033", still running at 60 s |
 | 05 Arcanoid II v2 | loads and plays | works, a little sprite corruption | same (title) |
 | 06 Archon v1 | "K", loads and plays | stops at the first logo, "ECA" | same (demo) |
@@ -101,7 +105,7 @@ runs ended in the same state.
 | 21 Mr. Robot | loads (two stages) and plays | "BOOT ERROR" repeating (BASIC was on: the game's own check). With BASIC off (2026-11-29): the first part loads, the second never starts (see below) | same (title) |
 | 22 Zaxxon's Station | starts to load, "Turbo-BASIC" | seems to work fine | same (Turbo-BASIC XL banner: an XL/XE program) |
 | 23 Zaxxon | loads and plays (multi-part) | first logo, pause, black, blue "READY" | same (in game) |
-| 24 Air Raid 2000 | "BASIC": blue screen and cursor | blue screen and cursor | needs BASIC |
+| 24 Air Raid 2000 | "BASIC": blue screen and cursor (no BASIC) | blue screen and cursor | needs BASIC. **With BASIC on (2026-12-13): runs to its attract screen, as a plain drive with a BASIC cartridge** |
 | 25 Airwolf | loads (multi-stage) and plays | "ERROR- 12 AT LINE 0" | same (title) |
 | 26 Amazing Maze | loads and plays | BASIC "READY" | same (title) |
 | 27 Elite | loads and seems to work | loads multiple stages fine | same (title) |
@@ -116,12 +120,13 @@ on the 800XL and about 1 in 3 on the 800.
 
 ### What it says
 
-**The 800: 19 of 29 play.** Every failure but two has a reason that isn't
-the cartridge:
-- #02/#03 and #24 need BASIC (a cartridge on the 800); #22 is a
-  Turbo-BASIC XL program (needs an XL). From `cc5403c` the cart can be the
-  BASIC cartridge too: an 8K image in `/BASIC-ROM` on the cart, OPTION held
-  while choosing the ATR. To test.
+**The 800: 19 of 29 played on 2026-11-28, without BASIC; with BASIC on,
+Alice in Wonderland's two disks play too: 21 of 29** (2026-12-13, below).
+Every failure but two has a reason that isn't the cartridge:
+- #02/#03 and #24 need BASIC: on the 800 the cart shows its `/BASIC-ROM`
+  image with the disk (from `cc5403c`; now the menu's BASIC switch, a tap
+  of OPTION). Alice works that way (the user); Air Raid 2000 runs in
+  Altirra. #22 is a Turbo-BASIC XL program (needs an XL).
 - #17 and #29 crash from a plain drive in Altirra too: the images or the
   games, at least on a 48K 800.
 - #04 shows "#033", exactly what the plain drive shows in Altirra; #07
@@ -188,7 +193,7 @@ games crash later.
 | **It writes to $D500-$D5FF** to switch off any cartridge (common in cracks and loaders) | Loads, then crashes: a write to $D5FA shows the cart's ROM over the RAM at $A000; $D5F0-$D5F3 hold the saved IRQ and DOSINI vectors; $D5F4-$D5F7 and $D5F9 can start a bogus disk command, even a sector write | Firmware: lock the trap's registers once the boot has started, accept AW_GO only with a D1: device byte and a known command. Less likely than first thought: a static scan of the 29 images found no direct store to $D5F0-$D5FF (indirect or packed code wouldn't show). To settle it: an Altirra write breakpoint on $D5F0-$D5FB |
 | **It relies on what SIO leaves behind** (POKEY's AUDCTL, AUDF3/4 and SKCTL in serial mode; BUFRLO, CHKSUM) | Wrong sound, or crashes if it uses those values | Make the trap's exit leave them as SIO's does |
 | **Timing or copy protection** (sector timing, bad or duplicate sectors) | Fails at the check | Not possible with ATR images |
-| **It needs BASIC** (#02 with #03, #24) | Error, READY, or a crash (#02 jumps into zero page without BASIC) | On an XL/XE don't hold OPTION. On a 400/800 BASIC is a cartridge, and this cart has the slot |
+| **It needs BASIC** (#02 with #03, #24) | Error, READY, or a crash (#02 jumps into zero page without BASIC) | Switch BASIC on in the menu (tap OPTION): on an XL/XE the built-in BASIC, on a 400/800 the cart shows the 8K image in `/BASIC-ROM` with the disk. Alice in Wonderland works on the 800 that way |
 | **It needs 64K / an XL** (e.g. Prince of Persia) | Crashes on a 400/800 | Run it on the XL/XE |
 
 ### Room in the trap's window
@@ -203,6 +208,49 @@ copy loop (with a sector checksum) moves out of it. That makes room for the
 VSEROR hook. (Done in `0126e20`; since then the window has 1 byte free,
 $E7, and the hook still needs savings first: [400-800-PORT.md](400-800-PORT.md),
 "Open work".)
+
+## 2026-12-13: BASIC on the 800, and the Altirra column again
+
+**The 800 column above was recorded with `f81d94d`, before the cart could
+show BASIC with a disk.** Since `cc5403c` (the same day) a 400/800 gets the
+8K BASIC image in `/BASIC-ROM` at $A000 with the disk; now it's the menu's
+BASIC switch (a tap of OPTION; [the manual](manual/Disks-and-Tapes.md#basic)).
+So the disks that need BASIC run on the 800:
+
+- **#02 and #03 Alice in Wonderland: work on the 800 with BASIC on**,
+  heavily tested on the user's hardware (both disks, auto-flip to disk 2
+  and back, the save game, a start by Remember; [TEST-LOG.md](TEST-LOG.md),
+  2026-11-28 on, and with the 800's bank 3). The disk 1 image tested is the
+  user's (md5 `f7adf707`, written by the game's saves); the survey's
+  `573fceeb` copy is gone.
+- **#24 Air Raid 2000** in Altirra, BASIC on (v0.3's menu ROM, Atari BASIC
+  rev. C as `/BASIC-ROM`): it runs to its attract screen ("GAME OVER", "AIR
+  RAID 2000"), the same as a plain drive with a BASIC cartridge. Not tried
+  on the hardware.
+
+**#01 Ali Baba still fails, on the 800 and the 800XL** (the user, v0.3,
+2026-12-13). In Altirra (BASIC off): "PLEASE WAIT" through the cart, 47 D1:
+commands past the trap, where a plain drive reaches the title. It replaces
+VIMIRQ with its own IRQ handler, so its later reads go to the real SIO bus;
+the fix (hooking VSEROR as well) is open work.
+
+**The rest of the Altirra column's failures, again** (v0.3's menu ROM,
+`tests/altirra/survey.py`, 45 s on an emulated 800, OS rev. B, 48K, no
+input; through the cart and from a plain drive): the same as on 2026-11-28,
+and the same both ways, so not the cart's in Altirra:
+
+| # | Through the cart | Plain drive |
+|---|---|---|
+| 04 Arcanoid II v1 | "#033" on black, CPU stopped | "#033" on black |
+| 07 Archon v2 | black, CPU stopped | black |
+| 16 Lemmings | cyan screen (later loads need input) | cyan screen |
+| 17 Mad Marbles | crash | crash |
+| 22 Zaxxon's Station | Turbo-BASIC XL banner, stopped (an XL program) | the same |
+| 29 Zombies | crash | crash |
+
+`survey.py --basic-rom FILE` runs a set with BASIC on: through the cart
+with the menu's switch on and the image as `/BASIC-ROM`, from a plain drive
+with the image as an 8K cartridge.
 
 ## 2026-12-06: Ballblazer (v1)
 

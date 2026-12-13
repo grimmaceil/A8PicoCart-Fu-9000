@@ -18,7 +18,7 @@ OS included.
 disk routine (fast loaders, many copy protections, high-speed SIO). They
 talk to the drive directly, past the OS. Use a real SIO device (SIO2PC,
 FujiNet, SDrive) for those. Many games load fine: of 29 disks tried on an 800,
-19 played; the [disk survey](https://github.com/grimmaceil/A8PicoCart-Fu-9000/blob/main/docs/atr-survey.md)
+21 played (Alice in Wonderland's two disks with BASIC on); the [disk survey](https://github.com/grimmaceil/A8PicoCart-Fu-9000/blob/main/docs/atr-survey.md)
 lists what does and doesn't, and why.
 
 ### One disk

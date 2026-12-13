@@ -207,6 +207,10 @@ reader and Remember were last tried on 2026-12-01.
 - **Disks:** programs with their own disk loader (custom SIO code, fast
   loaders, much copy protection) can't be served from the cartridge port
   on any Atari: use an SIO device (SIO2PC, FujiNet, SDrive) for those.
+  Disks that replace the computer's serial interrupt handler (Ali Baba and
+  the Forty Thieves) don't load past their first part yet. Disks that need
+  BASIC run on a 400/800 too, with the menu's BASIC switch and an 8K BASIC
+  image in `/BASIC-ROM` (Alice in Wonderland on the 800).
   ([docs/atr-survey.md](docs/atr-survey.md))
 - **Tapes:** a tape in two parts has no loader yet.
 - **Videos:** NTSC only.

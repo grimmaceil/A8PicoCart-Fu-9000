@@ -8,6 +8,9 @@
 - **Disks with their own loaders** (fast loaders, much copy protection,
   high-speed SIO) can't load from a cartridge on any Atari: use a real SIO
   device. [Disks and Tapes](Disks-and-Tapes.md).
+- **Disks that replace the computer's serial interrupt handler** (Ali
+  Baba and the Forty Thieves) don't load past their first part: their later
+  reads go past the cart. Not supported yet.
 - **Tapes in more than one part** have no loader yet; turbo tapes are
   refused.
 - **Videos** need an NTSC Atari.
