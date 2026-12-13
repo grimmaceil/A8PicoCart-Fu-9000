@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""The manual, "A8PicoCart Manual.pdf", from the wiki's pages (wiki/*.md, in
-wiki/_Sidebar.md's order): one HTML file, printed to PDF by Edge or Chrome.
+"""The manual, "A8PicoCart Manual.pdf", from its pages (docs/manual/*.md, in
+the order of docs/manual/README.md): one HTML file, printed to PDF by Edge or Chrome.
   python tools/mkmanual.py [--html-only]
 Markdown as the pages use it: # headings, paragraphs, - and 1. lists (one
 level of nesting), | tables |, ``` blocks, > quotes, `code`, **bold**,
-*italic*, [links](Page#anchor), ![pictures](url). Links to other pages become
-links inside the PDF; pictures under RAW are read from the repository."""
+*italic*, [links](Page.md#anchor), ![pictures](path). Links to other pages
+become links inside the PDF; pictures are read relative to the pages."""
 import html, os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WIKI, OUT = os.path.join(ROOT, 'wiki'), os.path.join(ROOT, 'A8PicoCart Manual.pdf')
-RAW = 'https://raw.githubusercontent.com/grimmaceil/A8PicoCart-Fu-9000/main/'
+MAN, OUT = os.path.join(ROOT, 'docs', 'manual'), os.path.join(ROOT, 'A8PicoCart Manual.pdf')
 slug = lambda s: re.sub(r'[^\w\- ]', '', s.lower()).strip().replace(' ', '-')
 
 def inline(t, page):
@@ -17,13 +16,13 @@ def inline(t, page):
 	t = re.sub(r'`([^`]+)`', r'<code>\1</code>', t)
 	def img(m):
 		src = m.group(2)
-		if src.startswith(RAW): src = 'file:///' + os.path.join(ROOT, src[len(RAW):]).replace('\\', '/')
+		if not re.match(r'[a-z]+:', src): src = 'file:///' + os.path.normpath(os.path.join(MAN, src)).replace('\\', '/')
 		return f'<img alt="{m.group(1)}" src="{src}">'
 	t = re.sub(r'!\[([^\]]*)\]\(([^)\s]+)\)', img, t)
 	def link(m):
 		url = m.group(2)
-		if not re.match(r'[a-z]+:', url):	# a wiki page, maybe with #anchor: inside the PDF
-			p, _, a = url.partition('#')
+		if not re.match(r'[a-z]+:', url):	# a page (Page.md), maybe with #anchor: inside the PDF
+			p, _, a = url.partition('#'); p = p[:-3] if p.endswith('.md') else p
 			url = '#' + (a or 'page-' + slug(p.replace('-', ' ') or page))
 		return f'<a href="{url}">{m.group(1)}</a>'
 	t = re.sub(r'(?<!!)\[([^\]]+)\]\(([^)\s]+)\)', link, t)
@@ -71,8 +70,8 @@ def page_html(md, page):
 		out.append('<p>' + inline(' '.join(p), page) + '</p>')
 	return '\n'.join(out) + '</section>'
 
-order = re.findall(r'\]\(([^)#]+)\)', open(os.path.join(WIKI, '_Sidebar.md'), encoding='utf-8').read())
-body = '\n'.join(page_html(open(os.path.join(WIKI, p + '.md'), encoding='utf-8').read(), p) for p in order)
+order = re.findall(r'\]\(([^)#]+)\.md\)', open(os.path.join(MAN, 'README.md'), encoding='utf-8').read())
+body = '\n'.join(page_html(open(os.path.join(MAN, p + '.md'), encoding='utf-8').read(), p) for p in order)
 cover = open(os.path.join(ROOT, 'tools', 'manual-cover.html'), encoding='utf-8').read().replace('RAW/', 'file:///' + ROOT.replace('\\', '/') + '/')
 css = open(os.path.join(ROOT, 'tools', 'manual.css'), encoding='utf-8').read()
 doc = f'<!DOCTYPE html><html><head><meta charset="utf-8"><title>A8PicoCart Fu 9000 Manual</title><style>{css}</style></head><body>{cover}{body}</body></html>'

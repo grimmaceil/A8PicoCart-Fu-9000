@@ -23,7 +23,7 @@ reader shows them on the Atari.
 
 ## The text reader
 
-![The text reader](https://raw.githubusercontent.com/grimmaceil/A8PicoCart-Fu-9000/main/images/manual/menu-reader.png)
+![The text reader](../../images/manual/menu-reader.png)
 
 RETURN on a `.TXT` file opens it on the Atari's screen: 23 lines of text and
 a status line (the name, the line number, how far into the file, and

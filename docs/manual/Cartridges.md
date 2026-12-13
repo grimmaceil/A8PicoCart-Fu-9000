@@ -86,7 +86,7 @@ was at hand).
   `Right slot cart: 400/800 only`.
 - **48K for a 32K machine.** On a 400/800 without RAM at $8000-$BFFF, the
   cart puts its own RAM ("bank 3") wherever the cartridge shows nothing
-  (an 8K cartridge leaves $8000-$9FFF): see [The Atari 400 and 800](Atari-400-and-800).
+  (an 8K cartridge leaves $8000-$9FFF): see [The Atari 400 and 800](Atari-400-and-800.md).
 - **Two small fixes**, only where needed: a 16K image with 0 at $9FFC gets
   $FF there (the 400/800's OS would take the 0 for a right-slot cartridge),
   and an image at $8000 only gets $FF at bank 3's $BFFC (the OS's

@@ -155,7 +155,7 @@ once). `tests/sim/run_all.sh` compares with an upstream build in
   timing line and the bus scan's map (the counters of carts over 128K
   went with v0.2.19's engine); `?` twice the RAM probe's line, and K the
   bank 3 switch. How to read them: the manual's "The Menu", "Diagnostics"
-  ([../wiki/The-Menu.md](../wiki/The-Menu.md)), and
+  ([manual/The-Menu.md](manual/The-Menu.md)), and
   [400-800-PORT.md](400-800-PORT.md#reading-the-diagnostics).
 - Never have the cart plugged into USB and an Atari at the same time.
 

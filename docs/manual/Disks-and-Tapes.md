@@ -28,7 +28,7 @@ are the real SIO bus (a real drive, if one is connected).
 
 ### The drive list: up to four drives and ten disks
 
-![Three disks in the drive list](https://raw.githubusercontent.com/grimmaceil/A8PicoCart-Fu-9000/main/images/manual/menu-games.png)
+![Three disks in the drive list](../../images/manual/menu-games.png)
 
 1. Highlight a disk image and press **`>`** (or INSERT). Its place in the
    list shows left of its name: `D1:`. Do the same for the next disks:
@@ -73,7 +73,7 @@ are always read-only.
 
 ## BASIC
 
-![BASIC switched on: BASIC in inverse on the bottom line](https://raw.githubusercontent.com/grimmaceil/A8PicoCart-Fu-9000/main/images/manual/menu-basic-on.png)
+![BASIC switched on: BASIC in inverse on the bottom line](../../images/manual/menu-basic-on.png)
 
 **BASIC is off** for disks unless you switch it on: **tap OPTION** in the
 menu, and `BASIC` shows in inverse on the bottom line. A disk that needs

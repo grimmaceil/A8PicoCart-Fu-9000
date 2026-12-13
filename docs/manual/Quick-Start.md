@@ -10,9 +10,9 @@ menu of those files and starts the one you pick.
 CABLE.**
 
 1. **Put the firmware on the cart** (once, and for each new release):
-   [USB Drive and Firmware](USB-Drive-and-Firmware#flashing). Coming from
+   [USB Drive and Firmware](USB-Drive-and-Firmware.md#flashing). Coming from
    the original A8PicoCart firmware, v0.2.2, or any build before v0.2.23,
-   follow the [upgrade steps](USB-Drive-and-Firmware#upgrading-to-v03)
+   follow the [upgrade steps](USB-Drive-and-Firmware.md#upgrading-to-v03)
    instead.
 2. **Copy your files to `A8-PICOCART`** from the PC: `.CAR` and `.ROM`
    (cartridges), `.XEX` (programs), `.ATR`, `.XFD` and `.ATX` (disks),
@@ -27,29 +27,29 @@ CABLE.**
 5. **Switch the Atari on.** The menu appears. Move with the cursor keys or
    the joystick, and press RETURN or fire to start the highlighted file.
 
-![The menu after power-on](https://raw.githubusercontent.com/grimmaceil/A8PicoCart-Fu-9000/main/images/manual/menu-root.png)
+![The menu after power-on](../../images/manual/menu-root.png)
 
 ## The ten things to know
 
 - **Up/down:** the cursor keys, `-` and `=`, or the stick. **A page on/back:**
   `*` and `+`, or the stick right/left. **Start:** RETURN or fire.
-  **Up a folder:** `B`. **Search:** `Esc`. All keys: [The Menu](The-Menu).
+  **Up a folder:** `B`. **Search:** `Esc`. All keys: [The Menu](The-Menu.md).
 - **Letter keys work unshifted only** (`b`, not SHIFT+B).
 - **Disks:** RETURN on a disk image boots it as D1:. To use several disks,
   press `>` on each to build the drive list (D1:-D4:, up to ten disks), then
   RETURN. **Hold SELECT** while a program reads the disk to change to the next
-  one. [Disks and Tapes](Disks-and-Tapes).
+  one. [Disks and Tapes](Disks-and-Tapes.md).
 - **BASIC is off** unless you tap **OPTION** in the menu ("BASIC" in inverse
   on the bottom line). On a 400/800 it needs an 8K BASIC image in the cart's
   `/BASIC-ROM` folder.
 - **`X`** boots the Atari with no cartridge image (from a real disk drive,
   for example), with BASIC as the switch says.
 - **Printing** from a disk program goes to text files in `/PRINTER` on the
-  cart; `P` switches that off. [Printer, Text and Videos](Printer-Text-and-Videos).
+  cart; `P` switches that off. [Printer, Text and Videos](Printer-Text-and-Videos.md).
 - **`R` (Remember)** makes the cart start what you started last, at the next
   power-on.
 - **On a 32K 400/800** the cart adds the missing 16K (the `K=48K` mark on the
-  bottom line): [The Atari 400 and 800](Atari-400-and-800).
+  bottom line): [The Atari 400 and 800](Atari-400-and-800.md).
 - **Back to the menu** from a game: the cart's reset button, then RESET on
   the Atari if the menu doesn't come by itself.
 - **A damaged drive:** hold fire on joystick 1 while switching on, then

@@ -18,8 +18,9 @@
 > stays in [firmware/](firmware/README.md).
 >
 > **The manual:** [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf) (every
-> key and feature, with screenshots), also as Markdown pages in
-> [wiki/](wiki/Home.md), the source of the PDF (`tools/mkmanual.py`).
+> key and feature, with screenshots), also chapter by chapter in
+> [docs/manual/](docs/manual/README.md), the pages the PDF is made from
+> (`tools/mkmanual.py`).
 >
 > **To flash:** cart out of the Atari, hold the Pico's BOOTSEL button while
 > plugging it into a PC by USB, and copy the UF2 to the `RPI-RP2` drive
@@ -282,7 +283,9 @@ attribution list is under [Credits](#credits) below.
 
 ## Using the Fu 9000 firmware
 
-How to use what the fork adds, as of v0.3.
+How to use what the fork adds, as of v0.3. The full manual, with every
+key, the screens and every message: [docs/manual/](docs/manual/README.md)
+(also as [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf)).
 
 ### Upgrading to v0.3
 

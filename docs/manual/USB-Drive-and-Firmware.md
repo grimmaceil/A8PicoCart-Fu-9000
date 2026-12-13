@@ -63,7 +63,7 @@ won't mount), it can be erased and made new: hold **fire on joystick 1**
 while switching the Atari on, then press **`R`** at `Reset flash memory?`
 (any other key cancels). Every file goes; the drive comes back with
 `WELCOME.TXT`, `/BASIC-ROM` and `/PRINTER`, and Remember, BASIC and the
-printer switch go back to their defaults. More: [The Menu](The-Menu#the-flash-reset-prompt).
+printer switch go back to their defaults. More: [The Menu](The-Menu.md#the-flash-reset-prompt).
 
 ## /TIMING.TXT
 

@@ -7,13 +7,13 @@
   **Prince of Persia needs 128K** (a 130XE).
 - **Disks with their own loaders** (fast loaders, much copy protection,
   high-speed SIO) can't load from a cartridge on any Atari: use a real SIO
-  device. [Disks and Tapes](Disks-and-Tapes).
+  device. [Disks and Tapes](Disks-and-Tapes.md).
 - **Tapes in more than one part** have no loader yet; turbo tapes are
   refused.
 - **Videos** need an NTSC Atari.
 - **The cart's button on a 400/800 with less than 48K** can lock a game up
   until the Atari is switched off and on:
-  [The Atari 400 and 800](Atari-400-and-800#the-carts-button).
+  [The Atari 400 and 800](Atari-400-and-800.md#the-carts-button).
 - The menu's `/BASIC-ROM/README.TXT`, written by the firmware, calls the
   switch line "the second row from the bottom": it is the bottom row.
 - What v0.3 was tested on: the developer's 800 (32K plus the cart's 48K
@@ -27,7 +27,7 @@ on).
 
 | Message | Why |
 |---|---|
-| `Unsupported CAR type` | The CAR file's type isn't one of the 64 ([Cartridges](Cartridges)) |
+| `Unsupported CAR type` | The CAR file's type isn't one of the 64 ([Cartridges](Cartridges.md)) |
 | `Unsupported ROM size` | A `.ROM` file isn't 8, 16, 32, 64 or 128K. Often it's a CAR file named `.ROM`: rename it |
 | `CAR file is wrong size` | The CAR file's size doesn't match its type |
 | `Bad CAR file` | The file is too short to be a CAR file |
@@ -41,11 +41,11 @@ on).
 | `A8V: a newer version`, `A8V: not NTSC APAC` | A video made for a later firmware or another picture mode |
 | `Bad ATR file`, `Can't open ATR file` | The disk image is damaged or gone; with a drive list, its place first (`D2: Bad ATR file`) |
 | `Nothing remembered to start`, `Remembered file not found` | Remember's file was moved or deleted: the menu shows its folder |
-| `Can't open file`, `Can't read file`, `Can't read directory`, `Can't read flash memory`, `Problem searching flash` | The cart's drive is damaged: copy your files off, then a [flash reset](USB-Drive-and-Firmware#the-flash-reset) |
+| `Can't open file`, `Can't read file`, `Can't read directory`, `Can't read flash memory`, `Problem searching flash` | The cart's drive is damaged: copy your files off, then a [flash reset](USB-Drive-and-Firmware.md#the-flash-reset) |
 | `Pico fault ...`, `Pico stalled in cmd ...` | The firmware crashed and restarted. Please report it, with the message |
 
 No message, but no BASIC on a 400/800: see `/BASIC-ROM` in
-[Disks and Tapes](Disks-and-Tapes#basic).
+[Disks and Tapes](Disks-and-Tapes.md#basic).
 
 ## Problem files
 

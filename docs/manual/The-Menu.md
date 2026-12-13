@@ -1,6 +1,6 @@
 # The Menu
 
-![The menu inside a folder, with three disks in the drive list](https://raw.githubusercontent.com/grimmaceil/A8PicoCart-Fu-9000/main/images/manual/menu-games.png)
+![The menu inside a folder, with three disks in the drive list](../../images/manual/menu-games.png)
 
 ## The screen
 
@@ -18,7 +18,7 @@
   extension; the highlighted one scrolls after about a second.
 - **The switch line:** each word is in inverse while its switch is on:
   BASIC, PRINTER, REMEMBER, and `48K` (the `K=48K` part shows only on a
-  400/800 with 32K: [The Atari 400 and 800](Atari-400-and-800)).
+  400/800 with 32K: [The Atari 400 and 800](Atari-400-and-800.md)).
 - **Which files are listed:** folders and `.CAR`, `.ROM`, `.XEX`, `.ATR`,
   `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files, in any letter case. Not
   `.BIN` or `.COM` files (rename a `.BIN` cartridge dump to `.ROM`), not
@@ -38,7 +38,7 @@ nothing. CAPS doesn't matter.
 | `+`, cursor left | A page back (on the first page: the first file) |
 | `b` | Up one folder (from search results: back to the folder) |
 | `Esc` | Search ([below](#search)) |
-| `x` | X=Boot: start the Atari with no cartridge image ([Disks and Tapes](Disks-and-Tapes#xboot-no-cartridge)) |
+| `x` | X=Boot: start the Atari with no cartridge image ([Disks and Tapes](Disks-and-Tapes.md#xboot-no-cartridge)) |
 | `>` (or INSERT) | Add the highlighted disk image to the drive list |
 | `<` (or CLEAR) | Take the last disk off the drive list |
 | OPTION (a tap) | BASIC on/off |
@@ -67,20 +67,20 @@ and 4 aren't read).
 | File | What happens |
 |---|---|
 | folder | Opens it |
-| `.CAR` | Starts the cartridge; its type is in the file's header ([Cartridges](Cartridges)) |
-| `.ROM` | Starts the cartridge; its type is decided by its size ([Cartridges](Cartridges#car-files-and-rom-files)) |
+| `.CAR` | Starts the cartridge; its type is in the file's header ([Cartridges](Cartridges.md)) |
+| `.ROM` | Starts the cartridge; its type is decided by its size ([Cartridges](Cartridges.md#car-files-and-rom-files)) |
 | `.XEX` | Loads and runs the program, BASIC off (up to 128K) |
 | `.ATR` `.XFD` `.ATX` | Boots the disk as D1:. **If the drive list isn't empty, it boots the drive list instead**, whichever disk image is highlighted |
 | `.CAS` | Loads the tape's boot program, BASIC off |
-| `.TXT` | Opens the text reader ([Printer, Text and Videos](Printer-Text-and-Videos#the-text-reader)) |
-| `.A8V` | Plays the video ([Printer, Text and Videos](Printer-Text-and-Videos#videos)) |
+| `.TXT` | Opens the text reader ([Printer, Text and Videos](Printer-Text-and-Videos.md#the-text-reader)) |
+| `.A8V` | Plays the video ([Printer, Text and Videos](Printer-Text-and-Videos.md#videos)) |
 
 Before a cartridge starts, the help line shows
 `Cartridge: 250 MHz, flash 125 MHz` for about a second.
 
 ## Search
 
-![The search box](https://raw.githubusercontent.com/grimmaceil/A8PicoCart-Fu-9000/main/images/manual/menu-search.png)
+![The search box](../../images/manual/menu-search.png)
 
 `Esc` opens the search box. Type up to 14 characters (BACK S deletes one)
 and press RETURN; `Esc`, or RETURN with nothing typed, cancels. The search
@@ -88,7 +88,7 @@ finds every listed file in **this folder and all its folders** whose name
 (extension included) contains the text anywhere, in any letter case: up to
 255, those whose name starts with the text first. Folders aren't found.
 
-![Search results](https://raw.githubusercontent.com/grimmaceil/A8PicoCart-Fu-9000/main/images/manual/menu-search-results.png)
+![Search results](../../images/manual/menu-search-results.png)
 
 The results are a list like any other (the help line shows
 `[Search results]`): RETURN starts a file, `>` adds a disk to the drive
@@ -97,12 +97,12 @@ results.
 
 ## Messages
 
-![An error message](https://raw.githubusercontent.com/grimmaceil/A8PicoCart-Fu-9000/main/images/manual/menu-error.png)
+![An error message](../../images/manual/menu-error.png)
 
 - **An error** shows in a box: `Error:`, the message, and `Press a key`.
   **Press a key on the keyboard** (fire doesn't close it); the menu then
   shows the folder again from its top. What the messages mean:
-  [Troubleshooting](Troubleshooting#messages).
+  [Troubleshooting](Troubleshooting.md#messages).
 - **`No valid files to display`**: the folder has no files the menu lists.
   `b`, `Esc` and `x` still work.
 - **`Starting <name>`** (row 5, picture below) after a power-on with Remember on: the cart
@@ -110,11 +110,11 @@ results.
   on joystick 1 while switching on and then press any key but `R` at the
   prompt below.
 
-![Remember starting a cartridge after power-on](https://raw.githubusercontent.com/grimmaceil/A8PicoCart-Fu-9000/main/images/manual/menu-remember.png)
+![Remember starting a cartridge after power-on](../../images/manual/menu-remember.png)
 
 ## The flash reset prompt
 
-![The flash reset prompt](https://raw.githubusercontent.com/grimmaceil/A8PicoCart-Fu-9000/main/images/manual/menu-flash-reset.png)
+![The flash reset prompt](../../images/manual/menu-flash-reset.png)
 
 **Holding fire on joystick 1 while the menu starts** (at power-on, or at any
 menu start) shows `Reset flash memory?` and `Press R to reset`.
@@ -130,7 +130,7 @@ menu start) shows `Reset flash memory?` and `Press R to reset`.
 
 ## Diagnostics
 
-![The diagnostics after ?](https://raw.githubusercontent.com/grimmaceil/A8PicoCart-Fu-9000/main/images/manual/menu-diagnostics.png)
+![The diagnostics after ?](../../images/manual/menu-diagnostics.png)
 
 `?` (SHIFT+`/`) shows two lines over the list's top rows; a second `?`
 changes the second line; a third hides them. They are for finding faults,
@@ -148,11 +148,11 @@ and they show the menu's start, not what happens later.
   right, `.` wrong or too few answers, `*` the one chosen (on a 400/800; on an XL/XE the map
   is a measurement only). `kept after a video` after a video on a 400/800.
 - **Row 6 after `?` twice: the RAM line** (a 400/800's memory and the 48K
-  switch: [The Atari 400 and 800](Atari-400-and-800#the-ram-line)). On an
+  switch: [The Atari 400 and 800](Atari-400-and-800.md#the-ram-line)). On an
   XL/XE: `RAM: XL/XE, no bank 3 RAM`.
 
 The same measurements are written to `/TIMING.TXT` on the cart's drive at
-every menu start ([USB Drive and Firmware](USB-Drive-and-Firmware#timingtxt)).
+every menu start ([USB Drive and Firmware](USB-Drive-and-Firmware.md#timingtxt)).
 
 ## The cart's reset button
 
@@ -164,4 +164,4 @@ The button also **forgets Remember** (at once, whatever happens next),
 switches BASIC off, empties the drive list and goes back to the root
 folder. The printer switch is kept. On a 400/800 with less than 48K a
 cartridge game can lock up at the button until the Atari is switched off
-and on: [The Atari 400 and 800](Atari-400-and-800#the-carts-button).
+and on: [The Atari 400 and 800](Atari-400-and-800.md#the-carts-button).

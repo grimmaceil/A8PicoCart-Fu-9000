@@ -35,7 +35,8 @@ What each document is for. **Start a new session with
 | Doc | For |
 |---|---|
 | [../README.md](../README.md) | The release v0.3, everything the fork adds to the original (the new cartridge types among it), what was tested, the known issues, how to use it; then Robin Edwards' original README; the attribution list. |
-| [../A8PicoCart Manual.pdf](../A8PicoCart%20Manual.pdf) | The user manual for v0.3: every key and feature, the screens, the cartridge types, the messages. Made from the pages in [../wiki/](../wiki/Home.md) by `tools/mkmanual.py` (Edge or Chrome prints it); the same pages are for the GitHub wiki. |
+| [../A8PicoCart Manual.pdf](../A8PicoCart%20Manual.pdf) | The user manual for v0.3: every key and feature, the screens, the cartridge types, the messages. Made from the pages in [manual/](manual/README.md) by `tools/mkmanual.py` (Edge or Chrome prints it). |
+| [manual/](manual/README.md) | The manual chapter by chapter: Quick Start, The Menu (every key), Cartridges (the 64 types), Disks and Tapes, Printer/Text/Videos, The Atari 400 and 800, USB Drive and Firmware, Hardware, Troubleshooting (every message), Credits. |
 | [../firmware/README.md](../firmware/README.md) | The release, v0.3 (and v0.2.2 before it): the UF2s and their md5s, what's new, the upgrade steps, how to flash. |
 | [../CITATION.cff](../CITATION.cff) | How to cite the fork. |
 

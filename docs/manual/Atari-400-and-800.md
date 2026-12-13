@@ -2,12 +2,12 @@
 
 The original A8PicoCart works on the XL/XE only. This firmware runs on a
 stock 400 and 800 too: it finds the right moment in each bus cycle for that
-machine at every menu start (how: [Hardware](Hardware#pin-s-on-a-400800)).
+machine at every menu start (how: [Hardware](Hardware.md#pin-s-on-a-400800)).
 Everything in this manual works on a 400/800 unless it says otherwise.
 
 ## 48K for a 32K machine
 
-![An 800 with 32K: the K=48K mark](https://raw.githubusercontent.com/grimmaceil/A8PicoCart-Fu-9000/main/images/manual/menu-800-48k.png)
+![An 800 with 32K: the K=48K mark](../../images/manual/menu-800-48k.png)
 
 An 800 with two 16K RAM cards (or a 400 with 32K) has no RAM at
 $8000-$BFFF. The cart can be that RAM ("bank 3"), making the machine 48K:
@@ -45,7 +45,7 @@ slot on a 400/800, as the OS finds them; an XL/XE can't start them.
   under it, which a 400/800 doesn't have. Prince of Persia needs 128K (a
   130XE), so it doesn't run on a 64K XL either.
 - Two small fixes are applied only where a 400/800's OS would refuse an
-  image: [Cartridges](Cartridges#on-an-atari-400-or-800).
+  image: [Cartridges](Cartridges.md#on-an-atari-400-or-800).
 
 ## The cart's button
 
