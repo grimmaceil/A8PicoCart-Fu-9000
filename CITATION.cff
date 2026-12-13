@@ -11,8 +11,8 @@ authors:
     family-names: Edwards
     alias: electrotrains
 repository-code: "https://github.com/grimmaceil/A8PicoCart-Fu-9000"
-version: "0.9-dev"
-date-released: "2026-11-27"
+version: "0.3"
+date-released: "2026-12-13"
 keywords:
   - Atari 8-bit
   - Atari 400

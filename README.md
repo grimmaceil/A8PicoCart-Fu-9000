@@ -5,94 +5,28 @@
 > **A8PicoCart Fu 9000 is a fork of Robin Edwards'
 > [A8PicoCart](https://github.com/robinhedwards/A8PicoCart)** (repository
 > `robinhedwards/A8PicoCart`; this one is
-> [`grimmaceil/A8PicoCart-Fu-9000`](https://github.com/grimmaceil/A8PicoCart-Fu-9000)). The
-> hardware, the firmware it builds on and the menu are his; his README
-> follows below. The fork adds:
-> - **the Atari 400 and 800** (the original works on the XL/XE only);
-> - **disk images (ATR, XFD, protected ATX) on every machine**, through the
->   computer's own disk routine: up to four drives (D1:-D4:) chosen in the
->   menu, up to ten disks in the list for drive 1 to go through, and disk
->   changes for multi-disk programs (a key, or by the cart itself);
-> - **a printer**: what a program prints to P: goes to text files on the
->   cart, and **a reader** for text files in the menu;
-> - **BASIC as a switch in the menu** for disk images, on a 400/800 from a
->   BASIC image on the cart;
-> - **48K for a 32K 400/800**: the cart is the missing RAM;
-> - **cartridges over 128K** (up to 4 MB) on every machine, and **video clips**.
+> [`grimmaceil/A8PicoCart-Fu-9000`](https://github.com/grimmaceil/A8PicoCart-Fu-9000)).
+> The hardware, the firmware it builds on and the menu are his; his README
+> follows below. Same PCB and purple Pico clone as the original: only the
+> firmware changes.
 >
-> How to use them: [Using the Fu 9000 firmware](#using-the-fu-9000-firmware).
-> The release candidate is v0.2.25: [what's new since v0.2.2, the upgrade
-> steps and the known issues](#release-candidate-v0225). The released UF2
-> is still v0.2.2 ([firmware/README.md](firmware/README.md)).
+> **The release is v0.3** (2026-12-13):
+> [`firmware/a8_pico_cart-v0.3-6bdab837.uf2`](firmware/a8_pico_cart-v0.3-6bdab837.uf2),
+> md5 `6bdab83777352d39cfa4fbbb391a3d55` (`firmware/a8_pico_cart.uf2` is
+> the same file under the original's name). What it adds to the original:
+> [What the fork adds](#what-the-fork-adds). The release before it, v0.2.2,
+> stays in [firmware/](firmware/README.md).
 >
-> **Work in progress:** on a real 800 the menu and 8K carts start every
-> time, and 19 of the 29 ATR disks tested play, multi-part loads included;
-> disks work the same on the 800XL. Status, hardware findings, next steps and
-> credits: **[docs/400-800-PORT.md](docs/400-800-PORT.md)**; every build's
-> results on hardware: [docs/TEST-LOG.md](docs/TEST-LOG.md); all the docs:
-> [docs/README.md](docs/README.md).
->
-> Same PCB and Pico clone as the original; only the firmware changes.
 > **To flash:** cart out of the Atari, hold the Pico's BOOTSEL button while
-> plugging it into a PC by USB, and copy the release's UF2,
-> `firmware/a8_pico_cart-<release>.uf2`, to the `RPI-RP2` drive that
-> appears. Until the release candidate is released, the current release is
-> [`firmware/a8_pico_cart-v0.2.2-bc800c-nobuf-a750d0f1.uf2`](firmware/a8_pico_cart-v0.2.2-bc800c-nobuf-a750d0f1.uf2).
-> (`firmware/a8_pico_cart.uf2` is an old build (2026-11-28): don't flash
-> it.) The cart comes back as `A8-PICOCART`: copy your
-> `.CAR`/`.ROM`/`.XEX`/`.ATR` files there and eject it before unplugging.
-> Going from a build before v0.2.23 (v0.2.2 included) to v0.2.23 or later,
-> take the [upgrade steps](#release-candidate-v0225) instead: the drive is
-> made again before the files go back. Full steps and the md5:
+> plugging it into a PC by USB, and copy the UF2 to the `RPI-RP2` drive
+> that appears. The cart comes back as the `A8-PICOCART` drive: copy your
+> `.CAR`, `.ROM`, `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS` and `.A8V` files
+> there, in folders if you like, and eject it before unplugging. **Coming
+> from v0.2.2, from upstream's firmware or from any build before v0.2.23,
+> take the [upgrade steps](#upgrading-to-v03) instead:** the drive is made
+> again once before the files go back. Full steps and the md5 check:
 > [firmware/README.md](firmware/README.md); how to use it: [Using the Fu
 > 9000 firmware](#using-the-fu-9000-firmware).
->
-> **On an XL/XE**, since v0.2.19, the cartridges run on the same engine as
-> on a 400/800 (`bc800.S`), with the sample point fixed at 53 cycles
-> (212 ns) after PHI2's fall; upstream's cartridge loops are gone. Only the
-> menu's bus loop and the XEX loader's are upstream's, instruction for
-> instruction (`tests/xl_identity.sh` checks those two).
->
-> **Why the original fails on a 400/800.** On the XL/XE, cartridge pin S is
-> PHI2, the clock the cart times every bus cycle from. On a stock 400 or 800,
-> pin S carries **RASTIME** instead (400: Z104C on the motherboard; 800: the
-> personality board): NAND(PHI1, PHI2 delayed ~100ns by an LC delay line).
-> It falls when PHI2 falls, is low for only ~100ns, and is high for the rest
-> of the cycle. The firmware took its rise for "PHI2 high", ~100ns into PHI1,
-> and read the address bus and S4/S5/CCTL before they had settled. The result
-> was wrong bytes, missed menu commands, and the cart driving the data bus
-> during CPU writes to RAM: the garbled menu, freezes and crashes reported on
-> 400/800s.
->
-> **What the firmware does now**
-> - At start-up it measures pin S. PHI2 is low half the cycle; RASTIME is
->   low for under a third. On a 400/800 it times each bus cycle from the pin S
->   fall (= PHI2 falling) and reads the bus ~200ns later, when the address is
->   valid, putting data on the bus as early as the XL/XE code does
->   (`bus_timing.h`, `cart_engines.h`).
-> - It serves the menu sooner after power-on. A 400/800 releases reset ~30-40ms
->   after power-on and looks for a cartridge at once, while the Pico spent tens
->   of ms copying and clearing RAM before `main()` at its slow boot clock.
->   That work is now done after the clock is raised (`memmap_custom.ld`).
-> - It drives RD4/RD5 at 12mA. The 800 pulls them down with 680 ohms
->   (R108/R109), more than the Pico's default 4mA can hold high comfortably.
-> - At menu start, on a 400/800, it **scans its bus sample point** with the
->   menu's help (the menu echoes test reads back) and uses the middle of the
->   window that works on that machine.
->   The menu re-sends any command the cart missed.
-> - **ATR files on every machine, through the OS's own SIO routine.**
->   Upstream's XL/XE ATR mode loaded a patched OS into the RAM under the OS
->   ROM, which a 400/800 doesn't have and which XL/XE programs may want. Now
->   the cart traps the ROM OS's own SIO routine for D1: (through VIMIRQ) on
->   all machines, with the trap's code in the cart's $D5xx window: no Atari
->   RAM used, no OS ROM needed in the firmware. The Pico's second core serves
->   the bus while the first reads and writes the ATR. Meant for software that
->   uses the OS's SIO routine (the OS boot, most boot disks, DOS 2.x and
->   MyDOS); custom SIO loaders, fast loaders and copy protection can't be
->   reached from the cartridge port on any Atari (use an SIO device for
->   those). BASIC is off for disk images unless it is switched on in the
->   menu (tap OPTION). See
->   [docs/atr-400-800.md](docs/atr-400-800.md).
 >
 > **Atari 800: keep the right cartridge slot empty.** With A8PicoCart in
 > the left slot, never put a cartridge in the 800's right slot at the same
@@ -100,109 +34,266 @@
 > line is a 3.3V input/output wired straight to the cartridge edge, so it
 > can be damaged. (On upstream's board as well: no part of the PCB
 > protects that pin.)
->
-> **Latest hardware report (2026-12-12).** On the user's 800 and 800XL, test build v0.2.22: every cartridge on the cart that the machine can run works, but one game's text on the 800XL ([Known issues](#release-candidate-v0225)); v0.2.23, the same with the drive's fix, is on the cart now (flashed 2026-12-12; on the 800XL that game “looks better now ... but still corrupt text”). The report of 2026-12-05, on v0.2.2: everything appears to work on Atari 400, 800, XL and XE, “as far as I can tell.” Cassette emulation works too.
->
-> **Limits.** ATR only through the OS's SIO (above). A 400 or 800 with the
-> "PHI2 on pin S" modification (or an Incognito/RAMROM board that provides
-> PHI2) is detected as an XL and works as before. Cartridges over 128K
-> run on a 400/800 since v0.2.2; a game written for the XL/XE's memory
-> doesn't ([Known issues](#release-candidate-v0225)). See
-> [docs/400-800-PORT.md](docs/400-800-PORT.md).
->
-> **Testing.** By building; by comparing the menu's and the XEX loader's
-> bus loops instruction by instruction with the original's; by running the
-> firmware in an RP2040 emulator against simulated XL/XE and 400/800 buses
-> ([tests/README.md](tests/README.md)); the ATR mode also in Altirra with the
-> real 400/800 OS ROMs; on real machines, by the user: the reports of
-> 2026-12-12 (test builds v0.2.22 and v0.2.23) are from the user's 800 and
-> 800XL; the report of 2026-12-05 on v0.2.2 covered the Atari 400, 800, XL
-> and XE ([docs/TEST-LOG.md](docs/TEST-LOG.md)).
->
-> **Credits.** A8PicoCart by Robin Edwards (electrotrains); XEX loader and
-> OS modifications by Jonathan Halliday; Altirra LLE OS by Avery Lee, used
-> by upstream's XL/XE ATR mode (no longer in this fork; see Credits below).
-> This fork, A8PicoCart Fu 9000, by grimmaceil, developed with
-> Claude (Anthropic). Upstream has no licence file. Citation:
-> [CITATION.cff](CITATION.cff); sources:
-> [docs/400-800-PORT.md#references](docs/400-800-PORT.md#references).
->
-> **Development and tests.** The development environment (Pico SDK 1.5.1,
-> CMake, the Arm GNU toolchain, MADS, Node, Altirra), how to build the
-> firmware and the menu ROM, every test suite and how to run it, and how to
-> flash and diagnose a cart: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
-> What each test checks: [tests/README.md](tests/README.md). The full
-> attribution list is under [Credits](#credits) below.
+
+## What the fork adds
+
+Everything below is in v0.3 and not in the original A8PicoCart (upstream's
+last firmware, 2023-10-29).
+
+### The Atari 400 and 800
+
+The original works on the XL/XE only; the fork runs on the 400 and 800
+too, every feature below included.
+
+- **The bus timing of a 400/800.** On those machines cartridge pin S
+  carries RASTIME, not PHI2: the cart measures pin S at start-up, times
+  each bus cycle from its fall, and at every menu start **scans for the
+  sample point** that reads clean on that machine and uses the middle of
+  it. The menu re-sends any command the cart missed. Details: [The 400/800
+  port](#the-400800-port).
+- **A faster start after power-on** (a 400/800 looks for a cartridge
+  ~30-40 ms after power-on), and **RD4/RD5 driven at 12 mA** against the
+  800's 680-ohm pull-downs.
+- **48K for a 32K 400/800.** If the menu finds no RAM at $8000-$BFFF (an
+  800 with two 16K cards, for example), the cart is that RAM ("bank 3"):
+  for disks, XEX files and `X`, and under a cartridge wherever the
+  cartridge shows nothing. `K` switches it off and on.
+- **Two compatibility patches** for images a 400/800's OS wouldn't start
+  ($FF at $9FFC for 16K images with 0 there; $FF at bank 3's $BFFC under
+  an image at $8000 only): applied only where needed, and documented in
+  [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Compatibility patches".
+
+### Cartridges
+
+- **One engine for every cartridge, 2K to 4 MB, on every machine.** The
+  original copied an image of up to 128K into the Pico's RAM and served it
+  on the XL/XE. The fork serves every image from the cart's flash, through
+  a 16K buffer in RAM for the bank in sight, by the same code on a 400/800
+  and on an XL/XE (`bc800.S`); the machines differ only in the bus timing.
+- **30 more CAR types**, 64 in all. New in the fork:
+
+  | CAR type | Cartridge | Sizes |
+  |---|---|---|
+  | 23, 24, 25 | XEGS | 256K, 512K, 1 MB |
+  | 36, 37, 38 | Switchable XEGS | 256K, 512K, 1 MB |
+  | 67 | XEGS 64K, banks 8-15 | 64K |
+  | 30, 31, 32, 64 | MegaCart | 256K, 512K, 1 MB, 2 MB |
+  | 61 | MegaMax | 2 MB |
+  | 63 | Flash MegaCart | 4 MB |
+  | 42 | Atarimax 1 MB Flash (old) | 1 MB |
+  | 75 | Atarimax 1 MB Flash (new) | 1 MB |
+  | 55, 56 | SIC! | 256K, 512K |
+  | 104-111 | J(atari)Cart | 8K, 16K, 32K, 64K, 128K, 256K, 512K, 1 MB |
+  | 69, 70 | aDawliah | 32K, 64K |
+  | 21 | Right slot 8K | 8K (400/800 only) |
+  | 59 | Right slot 4K | 4K (400/800 only) |
+  | 53 | Low bank 8K | 8K |
+
+  The original's 34 types (1, 2, 3, 8-15, 17, 18, 22, 26-29, 33-35, 39-41,
+  43-46, 50-52, 54, 57, 58) are all kept, now on the 400/800 as well.
+  `.ROM` files without a header are typed by their size, as before (8K,
+  16K, 32K XEGS, 64K XEGS, 128K XEGS). Which types have been on a real
+  machine so far: [docs/cart-survey.md](docs/cart-survey.md) (53, 59, 69
+  and 70 only in the bus simulation: no image to try).
+
+### Disks, tapes and programs
+
+- **Disk images on every machine: ATR, XFD and protected ATX.** The
+  original's ATR mode worked on the XL/XE only, through a patched OS
+  loaded into the RAM under the OS ROM. The fork traps the computer's own
+  disk routine (SIO) from the cart's $D5xx window: no Atari RAM used, any
+  OS. ATX images load at a real drive's pace, because the timing is the
+  protection.
+- **Up to four drives (D1:-D4:) and a list of ten disks**, chosen in the
+  menu (`>` and `<`). D1: goes through the list in turn: **hold SELECT**
+  for the next disk, and for many programs the cart **flips by itself**
+  when the program looks for something that isn't on the disk.
+- **BASIC as a switch in the menu** (tap OPTION) for disks and `X`: off
+  unless switched on, so games that need it off just run. On a 400/800,
+  whose BASIC was a cartridge, the cart shows an 8K BASIC image from
+  `/BASIC-ROM` on its drive.
+- **`X` boots the Atari with no cartridge image** (the printer and BASIC
+  still work).
+- **Cassette images (`.CAS`)**: one-part tapes load like an XEX.
+
+### Printer, text, videos, Remember
+
+- **A printer:** what a program prints to P: goes to text files on the
+  cart (`/PRINTER/TEXTFILE0001.TXT`, ...), a file per print; with the
+  switch off (`P`), P: goes to a real printer on the SIO bus.
+- **A text reader:** `.TXT` files open in the menu, print files included.
+- **Video clips with sound (`.A8V`)** on NTSC machines, and the converter
+  that makes them from any clip (Windows, Linux, macOS):
+  [Videos](#videos), [video/README.md](video/README.md).
+- **Remember** (`R`): after a power-on the cart starts by itself what was
+  started last, with the same drive list and switches.
+
+### The menu
+
+- A banner with the fork's name and the version.
+- **Both joystick ports** (the original: port 1), the stick's right and
+  left as a page on and back, and on a list's first entry the stick's left
+  as `B` (up a folder).
+- The switch line at the bottom (`Option=BASIC P=PRINTER R=REMEMBER
+  K=48K`): each word in inverse while on (K=48K on a 32K 400/800 only);
+  the drive list's place left of each name.
+
+### The USB drive
+
+- **It no longer damages files.** Upstream's flash layer gave the drive
+  116 sectors more than the flash has room for; on a much-used, nearly
+  full drive a write could land on another file's sector, without an
+  error. The drive is now 30,600 sectors, and a write that finds no room
+  fails with a write error on the PC. (This is why the drive must be made
+  again once when upgrading: [the steps](#upgrading-to-v03).)
+- A new drive gets the folders `/BASIC-ROM` and `/PRINTER`.
+
+### Diagnostics
+
+- **On the Atari:** `?` in the menu shows the bus timing and the sample
+  point scan's map, a big cartridge's counters after the cart's button,
+  and (twice) the RAM probe. `/TIMING.TXT` on the cart's drive logs the
+  bus timing of every menu start.
+- **Over USB serial** (any terminal, any speed; the original's port only
+  echoed): `?` the boot diagnostics and the flash chip's ID, `F` a flash
+  read test, `T` a flash byte test, and `B` a restart into the bootloader,
+  so flashing needs no BOOTSEL.
+
+### Tests and docs
+
+- The firmware runs in an RP2040 emulator against simulated XL/XE and
+  400/800 buses (445 runs), the disk, tape and cartridge modes in Altirra
+  with the real OS ROMs (184 cases), plus unit tests; the menu's and the
+  XEX loader's bus loops are checked instruction by instruction against
+  the original's. [tests/README.md](tests/README.md).
+- The project's record, every hardware result and the development guide:
+  [docs/README.md](docs/README.md).
+
+## What was tested
+
+**v0.3 is test build v0.2.32 under its release name:** the same code (the
+two builds' symbols are identical; only the version text and the build
+date differ). On the user's 800 (OS rev. B NTSC, 32K in two RAM cards plus
+the cart's bank 3) and 800XL (64K, XL OS rev. 2), 2026-12-13:
+**everything the user tried works on both machines**, the games put on
+the cart for the test included (five disks: Mr. Robot, Zaxxon, Airwolf,
+Arkanoid, Elite). The one failure, Galaxian, was a blank image (8 KB of
+$FF), not the cart. Before it: the long big-cartridge tests with bank 3 on
+and off, disks and a tape on the 800, and Street Fighter II (sf2, Flash
+MegaCart 4 MB) on the 800XL, whose corrupt text was fixed in the builds
+of 2026-12-12 ([docs/TEST-LOG.md](docs/TEST-LOG.md)).
+
+The release before, v0.2.2, was reported working on the Atari 400, 800,
+XL and XE (2026-12-05). The cartridge engine of v0.3 has been tried on the
+800 and the 800XL only, not on a 400 or an XE; the printer, the text
+reader and Remember were last tried on 2026-12-01.
+
+## Known issues and limits
+
+- **Games written for an XL/XE's memory don't run on a 400/800**, from
+  this cart or any other: Flicky and sf2 switch the OS ROM out for the RAM
+  under it, which a 400/800 doesn't have. **Prince of Persia needs 128K**
+  (a 130XE or an upgraded XL/XE), so it runs on neither a 400/800 nor a
+  64K XL.
+- **Disks:** programs with their own disk loader (custom SIO code, fast
+  loaders, much copy protection) can't be served from the cartridge port
+  on any Atari: use an SIO device (SIO2PC, FujiNet, SDrive) for those.
+  ([docs/atr-survey.md](docs/atr-survey.md))
+- **Tapes:** a tape in two parts has no loader yet.
+- **Videos:** NTSC only.
+- **The cart's button on a 400/800 with less than 48K** can lock a
+  cartridge game until a power cycle ([The cart's
+  button](#using-the-fu-9000-firmware), below).
+- Everything else that is open: [docs/400-800-PORT.md](docs/400-800-PORT.md),
+  "Open problems".
+
+## The 400/800 port
+
+**Why the original fails on a 400/800.** On the XL/XE, cartridge pin S is
+PHI2, the clock the cart times every bus cycle from. On a stock 400 or 800,
+pin S carries **RASTIME** instead (400: Z104C on the motherboard; 800: the
+personality board): NAND(PHI1, PHI2 delayed ~100ns by an LC delay line).
+It falls when PHI2 falls, is low for only ~100ns, and is high for the rest
+of the cycle. The firmware took its rise for "PHI2 high", ~100ns into PHI1,
+and read the address bus and S4/S5/CCTL before they had settled. The result
+was wrong bytes, missed menu commands, and the cart driving the data bus
+during CPU writes to RAM: the garbled menu, freezes and crashes reported on
+400/800s.
+
+**What the firmware does now**
+- At start-up it measures pin S. PHI2 is low half the cycle; RASTIME is
+  low for under a third. On a 400/800 it times each bus cycle from the pin S
+  fall (= PHI2 falling) and reads the bus ~200ns later, when the address is
+  valid, putting data on the bus as early as the XL/XE code does
+  (`bus_timing.h`, `cart_engines.h`).
+- It serves the menu sooner after power-on. A 400/800 releases reset ~30-40ms
+  after power-on and looks for a cartridge at once, while the Pico spent tens
+  of ms copying and clearing RAM before `main()` at its slow boot clock.
+  That work is now done after the clock is raised (`memmap_custom.ld`).
+- It drives RD4/RD5 at 12mA. The 800 pulls them down with 680 ohms
+  (R108/R109), more than the Pico's default 4mA can hold high comfortably.
+- At menu start, on a 400/800, it **scans its bus sample point** with the
+  menu's help (the menu echoes test reads back) and uses the middle of the
+  window that works on that machine (the 800: 53 core cycles, 212 ns after
+  PHI2's fall). On an XL/XE the scan is a measurement only (the map in `?`
+  and `/TIMING.TXT`); the sample point there is fixed at the same 53.
+  The menu re-sends any command the cart missed.
+- **Disk images through the OS's own SIO routine.** Upstream's XL/XE ATR
+  mode loaded a patched OS into the RAM under the OS ROM, which a 400/800
+  doesn't have and which XL/XE programs may want. Now the cart traps the
+  ROM OS's own SIO routine (through VIMIRQ) on all machines, with the
+  trap's code in the cart's $D5xx window: no Atari RAM used, no OS ROM
+  needed in the firmware. The Pico's second core serves the bus while the
+  first reads and writes the image. See [docs/atr-400-800.md](docs/atr-400-800.md).
+
+**On an XL/XE** the cartridges run on the same engine as on a 400/800
+(`bc800.S`) since v0.2.19; upstream's cartridge loops are gone. Only the
+menu's bus loop and the XEX loader's are upstream's, instruction for
+instruction (`tests/xl_identity.sh` checks those two).
+
+A 400 or 800 with the "PHI2 on pin S" modification (or an Incognito/RAMROM
+board that provides PHI2) is detected as an XL and works as one. The whole
+story, the hardware findings and the open work:
+[docs/400-800-PORT.md](docs/400-800-PORT.md).
+
+**Credits.** A8PicoCart by Robin Edwards (electrotrains); XEX loader and
+OS modifications by Jonathan Halliday; Altirra LLE OS by Avery Lee, used
+by upstream's XL/XE ATR mode (no longer in this fork; see Credits below).
+This fork, A8PicoCart Fu 9000, by grimmaceil, developed with
+Claude (Anthropic). Upstream has no licence file. Citation:
+[CITATION.cff](CITATION.cff); sources:
+[docs/400-800-PORT.md#references](docs/400-800-PORT.md#references).
+
+**Development and tests.** The development environment (Pico SDK 1.5.1,
+CMake, the Arm GNU toolchain, MADS, Node, Altirra), how to build the
+firmware and the menu ROM, every test suite and how to run it, and how to
+flash and diagnose a cart: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+What each test checks: [tests/README.md](tests/README.md). The full
+attribution list is under [Credits](#credits) below.
 
 ## Using the Fu 9000 firmware
 
-What the fork's firmware adds to the menu and the cartridge. This is the
-state of the release candidate v0.2.25 (2026-12-12), which is newer than
-the released UF2 in [firmware/](firmware/README.md); what has been tried on
-real hardware, build by build, is in [docs/TEST-LOG.md](docs/TEST-LOG.md).
+How to use what the fork adds, as of v0.3.
 
-### Release candidate v0.2.25
+### Upgrading to v0.3
 
-Test build v0.2.23, the one on the user's cart, merged with the v0.2.2
-release, and one fix after it (a displayed bank stays in the cart's RAM
-buffer while a game switches away from it for a moment): the last of the test builds v0.2.16 to v0.2.23, tried on the 800
-and the 800XL as they came ([docs/TEST-LOG.md](docs/TEST-LOG.md)). The
-released UF2 in [firmware/](firmware/README.md) is still v0.2.2.
-
-**What was tested.** The release candidate is tried on the user's 800 and
-800XL only: the test builds it comes from were tried there, and the
-candidate itself goes on those two machines before the release. The
-engine that runs every cartridge (on a 400/800 since v0.2.16, on an XL/XE
-since v0.2.19) hasn't been tried on a 400 or an XE. The printer, the text
-reader and Remember haven't been tried since 2026-12-01.
-
-**What's new since v0.2.2:**
-
-- **One cartridge engine for both machines.** Every cartridge image, 2K to
-  4 MB, is served from the cart's flash by the same code on a 400/800 and
-  on an XL/XE; the machines differ only in the bus timing.
-- **Bank 3 RAM under cartridges.** A 32K 400/800 gets the cart's RAM at
-  $8000-$BFFF wherever the cartridge shows nothing there (an 8K cartridge
-  leaves $8000-$9FFF).
-- **More cartridge types:** XEGS and switchable XEGS 256K to 1 MB, SIC!
-  256K and 512K, J(atari)Cart 8K to 1 MB, aDawliah, XEGS 64K banks 8-15,
-  Right slot 8K and 4K, Low bank 8K, and Flash MegaCart 4 MB (the list with
-  its CAR types is below).
-- **The USB drive no longer damages files.** Upstream's flash layer gave
-  the drive 116 sectors more than the flash has room for; on a much-used,
-  nearly full drive a write could land on another file's sector, without
-  an error. The drive is now 30,600 sectors (58 KB smaller), and a write
-  that finds no room fails with a write error on the PC.
-- **The menu:** a banner, both joystick ports, the stick's left as a page
-  back and then `B`, and a steadier start on the 400/800 (the bus timing
-  scan picks the same sample point at every start).
-
-**Upgrading from v0.2.2, or from any build before v0.2.23** (upstream's
-own firmware included: its drive has the same 30,716 sectors). The drive's
-size changed, so the drive must be made again once:
+From v0.2.2, from upstream's own firmware, or from any build before
+v0.2.23 (their drive has 30,716 sectors; v0.3's has 30,600), the drive
+must be made again once:
 
 1. **Copy everything off the cart's drive** to the PC. (A file the old
    drive already damaged stays damaged in the copy: take a file you doubt
    from its original.)
-2. **Flash** the new UF2 ([firmware/README.md](firmware/README.md),
-   "Flashing", steps 1-3; copy no files yet).
+2. **Flash** v0.3 ([firmware/README.md](firmware/README.md), "Flashing",
+   steps 1-3; copy no files yet).
 3. **The flash reset:** with the cart in the Atari, hold fire on joystick 1
    while switching the Atari on, then press `R` at `Reset flash memory?`.
    This erases the cart's drive.
 4. **Copy everything back** (the cart on USB again).
 
-**Known issues:**
+From v0.2.23 or later, flashing is enough: the files stay.
 
-- **sf2 (Street Fighter II, Flash MegaCart 4 MB) showed corrupt text on
-  the 800XL** up to v0.2.24; the rest of it was right. v0.2.25 has a fix
-  (the game switches to its music's bank once a frame; the screen's bank
-  now stays in the cart's RAM buffer meanwhile). It passes in the bus
-  simulation; **not tried on the 800XL yet.**
-- **Flicky and sf2 are XL/XE-only games:** they don't start on a 400/800,
-  on this cart or any other (both switch the OS ROM out for the RAM under
-  it, which a 400/800 doesn't have).
-- Everything else that is open:
-  [docs/400-800-PORT.md](docs/400-800-PORT.md), "Open problems".
+### Keys and features
 
 - **The menu.** RETURN or the fire button starts the highlighted file. Up
   and down: the arrow keys, `-` and `=`, or the stick (a joystick in port 1
@@ -259,14 +350,14 @@ size changed, so the drive must be made again once:
   real machine yet: [docs/cart-survey.md](docs/cart-survey.md).
 - **The drive** is 30,600 sectors from v0.2.23 (the fix for upstream's
   flash layer): after flashing over an older build it must be made again
-  once, by the [upgrade steps](#release-candidate-v0225). Until then a
+  once, by the [upgrade steps](#upgrading-to-v03). Until then a
   write that finds no room fails (a write error on the PC) and never lands
   on another file.
 - **A 400/800 with 32K gets 48K by itself.** If the menu finds no RAM at
   $8000-$BFFF (an 800 with two 16K cards, for example), the cart is that
   RAM for disk images, XEX files and `X`, and under a cartridge wherever
-  the cartridge shows nothing: "K=48K" shows in the logo's top
-  line, in inverse while it is on. **K** switches it off (the mark in
+  the cartridge shows nothing: "K=48K" shows at the end of the
+  switch line, "48K" in inverse while it is on. **K** switches it off (the mark in
   normal video) and on again; if it can't come on the mark stays normal,
   and `?` twice shows why. A 48K machine and the XL/XE show nothing and are
   not changed.
@@ -353,6 +444,7 @@ The cart plays short video clips with sound on an Atari with an NTSC picture. Co
       tools/a8video/convert.sh MYCLIP.mp4 --start 5 --end 20
 
   It writes `MYCLIP.A8V`; copy it to the cart's drive. A picture takes about a second to make, so a minute of video takes about 20 minutes: try a short part first, and keep clips under a minute or so (a file is about 30 to 100 KB a second, and the drive is about 15 MB). Options (`-Preview`/`--preview`, `-Grey`/`--grey` for black and white) and details are in [tools/a8video/README.md](tools/a8video/README.md).
+- **The file format:** an `.A8V` file starts with a 64-byte header: `A8V1`, the format's version (1: the format of v0.3), its options (the TV standard: NTSC; the picture mode: APAC with a palette per line) and the clip's length. The player plays only what it knows and refuses anything else with a message, so a file from a later format can't be misread. The layout: [video/README.md](video/README.md).
 
 ## Inserting the cartridge
 
@@ -398,6 +490,8 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * 27 Nov 2026 - (A8PicoCart-400-800 fork) Atari 400/800 work in progress: RASTIME bus timing, faster power-on, stronger RD4/RD5, late-CCTL sampling, ATR prototype for the 400/800, on-screen and USB diagnostics, emulator-based tests. See docs/400-800-PORT.md.
 * 28 Nov 2026 - The fork is named A8PicoCart Fu 9000.
 * 1 Dec 2026 - (Fu 9000, branch `merge-all`) The tested branches in one build: the ten-disk menu, print files and the text reader, the video tools, ATX images, carts over 128K on the XL/XE, 48K on a 32K 400/800. See "Using the Fu 9000 firmware" above.
+* 5 Dec 2026 - (Fu 9000) Release v0.2.2: the 400/800 port with disks, tapes, the printer and the text reader, videos, Remember, 48K for a 32K 400/800, and carts over 128K on every machine.
+* 13 Dec 2026 - (Fu 9000) Release v0.3: one cartridge engine for every image, 2K to 4 MB, served from flash on the 400/800 and the XL/XE; 30 more CAR types (64 in all); bank 3 RAM under cartridges; the USB drive no longer damages files (upgrading needs the drive made again once); Street Fighter II's text on the XL/XE fixed; the bus scan on the XL/XE as a measurement. See "What the fork adds" above.
 
 ## Credits
 

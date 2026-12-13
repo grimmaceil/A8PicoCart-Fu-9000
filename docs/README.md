@@ -7,6 +7,7 @@ What each document is for. **Start a new session with
 
 | Doc | For |
 |---|---|
+| [SESSION-2026-12-12.md](SESSION-2026-12-12.md) | The hand-off of 2026-12-07 to 2026-12-13: the release candidate, the drive's fix, sf2 fixed on the 800XL, the speed fixes, and the release v0.3. |
 | [SESSION-2026-12-05.md](SESSION-2026-12-05.md) | Session handoff: v0.2.2 publication, main merge, demo-file cleanup, local branch state, compatibility report, and photo. |
 | [400-800-PORT.md](400-800-PORT.md) | **The current record.** Where things stand, the branch map with each branch's latest tested build, the status of every feature (the newest hardware result wins), the hardware findings, how each feature works, the user's standing decisions, lessons, and the open work in order. Credits and references. |
 | [TEST-LOG.md](TEST-LOG.md) | Every build that went (or was made to go) on real hardware, newest first, with its commit, UF2 md5 and what the user saw; superseded builds marked. |
@@ -27,13 +28,14 @@ What each document is for. **Start a new session with
 | [../tests/README.md](../tests/README.md) | What each test checks, suite by suite, with the branches' tests marked. |
 | [../tests/altirra/roms/README.md](../tests/altirra/roms/README.md) | The OS ROM dumps the Altirra tests need (not in the repo). |
 | [../tools/a8video/README.md](../tools/a8video/README.md) | The video converter (`.A8V` files). |
+| [../video/README.md](../video/README.md) | The sample clip and the `.A8V` header (version 1: the format of v0.3). |
 
 ## For users
 
 | Doc | For |
 |---|---|
-| [../README.md](../README.md) | The fork in short, then Robin Edwards' original README; the attribution list. |
-| [../firmware/README.md](../firmware/README.md) | The released UF2: its build and md5, how to flash it, usage notes (out of date until the next release). |
+| [../README.md](../README.md) | The release v0.3, everything the fork adds to the original (the new cartridge types among it), what was tested, the known issues, how to use it; then Robin Edwards' original README; the attribution list. |
+| [../firmware/README.md](../firmware/README.md) | The release, v0.3 (and v0.2.2 before it): the UF2s and their md5s, what's new, the upgrade steps, how to flash. |
 | [../CITATION.cff](../CITATION.cff) | How to cite the fork. |
 
 ## Design notes (history)
