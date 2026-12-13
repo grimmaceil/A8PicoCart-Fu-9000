@@ -755,12 +755,15 @@
 @ else each take the fall later than the one before)
 .L\name\()_sel:
 	ldr	r1, [sp, #P_BB]
-	cmp	r1, #0
 	.if	\xl
+	lsls	r2, r0, #11				@ C = CCTL: a $D5xx access: its window is next, 5 cycles from here as it ever was (a
+	bcc	.L\name\()_rise				@ switch by data in the cycle right after another is caught with no cycle to spare)
+	cmp	r1, #0
 	bne	3f
-	b	.L\name\()_step				@ (an XL/XE: a cycle that is the cart's: a step for the buffer that reads no flash)
+	b	.L\name\()_step				@ (a cycle that is the cart's: a step for the buffer that reads no flash)
 3:
 	.else
+	cmp	r1, #0
 	beq	.L\name\()_rise
 	.endif
 	lsls	r2, r0, #7				@ N = S4
@@ -890,7 +893,7 @@
 	.pool
 	.pool
 	.if	\xl
-@ ---- r0 = the sample, a select or CCTL low ----
+@ ---- r0 = the sample, a select low, CCTL high ----
 @ An XL/XE, not Bounty Bob: TWO OF THE FILL'S STEPS THAT READ NO FLASH ALSO RUN IN THE CART'S OWN CYCLES (a
 @ select low, CCTL high: not a $D5xx access, whose window is next): the stay's count, and four bytes to the
 @ buffer where no piece ends with them. The flash read waits for a cycle that isn't the cart's, as do the view's
@@ -904,8 +907,6 @@
 @ after that. Core 0 doesn't read what is stored: the piece's word names the buffer only when the piece is whole
 @ (in a cycle that isn't the cart's); the store is to main RAM, where core 0 has the bus's priority
 .L\name\()_step:
-	lsls	r2, r0, #11				@ C = CCTL
-	bcc	9f
 	mov	r1, r11
 	cmp	r1, #9
 	bne	4f
