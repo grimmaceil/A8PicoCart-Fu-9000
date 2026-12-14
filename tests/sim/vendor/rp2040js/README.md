@@ -89,7 +89,7 @@ and WFE), and the PSM's FRCE_OFF resets it (`multicore_reset_core1`). See
 ## Rebuilding it
 
 The source is the branch `pr112-on-main` of a clone of rp2040js (the
-maintainer's is `~/source/rp2040js-pr112`, beside this repository), or
+maintainer's is `~/source/A8PicoCart/rp2040js-pr112`, beside this repository), or
 1.4.3 with `core1.patch`:
 
 ```sh
