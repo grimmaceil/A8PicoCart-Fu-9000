@@ -50,9 +50,11 @@ SELECT, OPTION or the fire button of either joystick** goes back to the menu
 
 - **Try it:** the repository's
   [video/SAMPLE.A8V](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/video).
-- **PAL and NTSC:** a clip plays on either, but its colours are right only on
-  the standard it was made for (the converter's `--standard pal`); on the
-  other it also runs 0.9% fast or slow.
+- **PAL and NTSC:** a clip plays on either. Its colours are true on the
+  standard it was made for (the converter's `--standard pal`); on the other
+  the cart maps each colour to the machine's nearest, so they are close.
+  The speed and the pitch are right on both: the cart fits the sound to
+  the machine's line rate.
 - **Make your own** from any clip a PC can play (mp4, avi, mov ...) with the
   converter in [tools/a8video](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/tools/a8video)
   (Windows, Linux, macOS; Python 3 is the only thing to install). A minute of

@@ -23,6 +23,11 @@
  * PRIOR and COLBK to match): each scan line shows its row's luminance one
  * field and its colour the next, so the eye mixes them in time as well as
  * in space, and the colour rows' dark lines don't show as bands.
+ * A file's hues are its standard's (NTSC's and PAL's palettes differ: PAL's
+ * hue n is about NTSC's n + 1). On a machine of the other standard the
+ * picture goes through vid_colortab on its way out of the stream: the hue
+ * lines' screen bytes and the luminance lines' COLBK (the tint); the
+ * luminances are the same on both.
  *
  * Design: docs/superpowers/specs/2026-11-29-video-player-design.md; the
  * file: tools/a8video/a8v.py.
@@ -113,9 +118,24 @@ void vid_build_field(vid_field_t *f, int pal, const uint8_t colbk[VID_ROWS], con
 // the sound from sample `from` down to 0 over n samples
 void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from, int n);
 
+// colortab.h (tools/a8video/mkcolortab.py makes it), 1 KB of flash:
+// [the file's standard][a hue line's screen byte, or 256 + a luminance
+// line's COLBK] -> the other standard's. map below: vid_colortab[the file's]
+// on a machine of the other standard, NULL on its own (nothing is mapped)
+extern const uint8_t vid_colortab[2][512];
+
 // a picture's screen bytes into a window (lines 0-101 at $A000, 102-191 at
-// $B000); swap: lines 2r and 2r+1 exchanged
-void vid_fill_screen(uint8_t *win, const uint8_t payload[VID_PAYLOAD], bool swap);
+// $B000); swap: lines 2r and 2r+1 exchanged. map: the picture's hue lines
+// (2r+1) a lookup a byte, both nibbles at once. With vid_map_colbk that is
+// 2 x 3,840 + 96 lookups a new picture: 10 cycles each as compiled (ldrb,
+// ldrb, strb, the loop), ~0.3 ms of core 0 at 250 MHz by that count (not
+// measured on the Pico) in a field of 16.7 ms; a field that shows the same
+// picture again has none
+void vid_fill_screen(uint8_t *win, const uint8_t payload[VID_PAYLOAD], bool swap, const uint8_t *map);
+// a picture's 192 COLBKs for vid_build_field on the other standard's
+// machine: the luminance lines' (2r: the tint's hue, high nibble) mapped,
+// the hue lines' (a brightness) as they are
+void vid_map_colbk(uint8_t out[VID_ROWS], const uint8_t colbk[VID_ROWS], const uint8_t *map);
 
 typedef struct {
 	int (*read)(void *ctx, void *buf, uint32_t n);	// bytes read, < 0 on error
@@ -125,19 +145,30 @@ typedef struct {
 	uint32_t field;					// the next file field's number
 	uint8_t chunk[VID_LINES];		// the sound of the file field being played...
 	uint16_t at, len;				// ...from sample `at` of `len` (a file field's lines)
-	uint8_t payload[VID_PAYLOAD];	// the current picture
+	uint16_t acc;					// `at`'s fraction, 16 bits (a file of the other standard: vid_stream_next)
+	uint8_t payload[VID_PAYLOAD];	// the current picture, as the file has it (never mapped: the next one is XORed with it)
 	uint8_t scratch[VID_PAYLOAD];
 	uint8_t zbuf[VID_PIC_MAX];
 	inflate_work_t iw;
 } vid_stream_t;
 
 int vid_stream_open(vid_stream_t *s);
-// the sound of the next n lines (the machine's field), one a line, in a
-// stream that doesn't care how long a file field is: a PAL file on an NTSC
-// machine, or the other way round, plays at its line rate (0.9% off), in
-// step with its pictures. After the last file field the first again. 1: a
-// picture came in (the latest in s->payload; every one is decoded, the
-// XOR chain needs them), 0 none, < 0 an error
+// the sound of the next n lines (the machine's field: n says which machine,
+// VID_LINES_PAL or not), one a line, in a stream that doesn't care how long
+// a file field is. A file has a sample a scan line of its own standard
+// (the CPU clock / 114: NTSC 15,699.76 a second, PAL 15,556.56) and the
+// machine plays one a line of its own, so a file of the other standard is
+// resampled to the nearest sample below: the position goes on by the two
+// clocks' ratio a line (16.16 in at:acc), an NTSC file on a PAL machine
+// 1.009205 (a sample skipped about every 109 lines), a PAL file on an NTSC
+// machine 0.990879 (one played twice about every 110), its own standard
+// exactly 1. So it plays in real time at its pitch, and its pictures with
+// it: a file field's picture comes in with the field's first sample played.
+// After the last file field the first again, from its sample 0 (the
+// fraction dropped: a round of the file is a whole number of lines). 1: a
+// picture came in (the latest in s->payload; every one is decoded, the XOR
+// chain needs them: a step is under two samples, no field is passed over),
+// 0 none, < 0 an error
 int vid_stream_next(vid_stream_t *s, uint8_t audio[VID_LINES], int n);
 
 #endif

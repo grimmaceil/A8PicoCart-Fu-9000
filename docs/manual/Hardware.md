@@ -47,6 +47,57 @@ is connected to the Pico's GPIO pins (from the original manual).
 | 28 (A2), 29 (A3) | | Not connected (kept free for buttons the firmware could read) |
 | RUN | | The reset button pulls it low to reset the Pico |
 
+## The purple board's header pins, and why not a green Pico
+
+The PCB's two 20-pin rows (J7, J8), counted from the USB end; "official pin"
+is the Raspberry Pi Pico's pin at the same place. From the KiCad files (both
+PCBs are the same, pad for pad) and the purple board's own markings (0-4, G,
+5-12, G, 13-17 on one row; RUN, A3, A2, A1, A0, AG, 25-18 on the other).
+
+| Pad | Cartridge port | Purple board | Official pin: function |
+|---|---|---|---|
+| J7 1-2 | A0, A1 | GPIO 0, 1 | 1-2: GP0, GP1 |
+| J7 3 | A2 | GPIO 2 | 3: **GND** |
+| J7 4-5 | A3, A4 | GPIO 3, 4 | 4-5: GP2, GP3 |
+| J7 6 | not connected | GND | 6: GP4 |
+| J7 7 | A5 | GPIO 5 | 7: GP5 |
+| J7 8 | A6 | GPIO 6 | 8: **GND** |
+| J7 9-12 | A7...A10 | GPIO 7-10 | 9-12: GP6...GP9 |
+| J7 13 | A11 | GPIO 11 | 13: **GND** |
+| J7 14 | A12 | GPIO 12 | 14: GP10 |
+| J7 15 | not connected | GND | 15: GP11 |
+| J7 16-17 | D0, D1 | GPIO 13, 14 | 16-17: GP12, GP13 |
+| J7 18 | D2 | GPIO 15 | 18: **GND** |
+| J7 19-20 | D3, D4 | GPIO 16, 17 | 19-20: GP14, GP15 |
+| J8 1 | not connected | unconfirmed | 40: VBUS |
+| J8 2 | +5V | 5V in | 39: VSYS |
+| J8 3 | GND | GND | 38: GND |
+| J8 4-6 | not connected | unconfirmed | 37-35: 3V3_EN, 3V3, ADC_VREF |
+| J8 7 | reset button | RUN | 34: GP28 |
+| J8 8-9 | not connected | GPIO 29 (A3), 28 (A2) | 33-32: AGND, GP27 |
+| J8 10 | RD5 | GPIO 27 (A1) | 31: GP26 |
+| J8 11 | RD4 | GPIO 26 (A0) | 30: **RUN** |
+| J8 12 | not connected | AG (analogue ground) | 29: GP22 |
+| J8 13 | /S5 | GPIO 25 | 28: **GND** |
+| J8 14-17 | /S4, R/W, PHI2, /CCTL | GPIO 24, 23, 22, 21 | 27-24: GP21...GP18 |
+| J8 18 | D7 | GPIO 20 | 23: **GND** |
+| J8 19-20 | D6, D5 | GPIO 19, 18 | 22-21: GP17, GP16 |
+
+The purple board has GPIO 23, 24, 25 and 29 on its rows (the official Pico
+has none of them: 26 GPIO, and the cart needs 28), its grounds in other
+places (the official Pico has eight), and RUN four places nearer the USB end.
+
+**A green Pico on this PCB** ties A2, A6, A11, D2, D7 and /S5 to ground
+against whatever drives them, puts RD4 on its RUN (reset) pin, and has every
+other signal but A0, A1 and A5 on the wrong GPIO: the firmware's data-bus
+pins 18-20 land on /CCTL, PHI2 and R/W. The power pins (+5V, GND) are the
+only ones that agree.
+
+Unconfirmed: what the purple board has on J8 pads 1 and 4-6 (the PCB leaves
+them unconnected), and how its 5V pin is connected to the USB socket's power.
+Other "16 MB USB-C" clones (a black one, WeAct's) follow the official
+pin-out more closely and are not this board: check for the markings above.
+
 ## Pin S on a 400/800
 
 On an XL/XE, cartridge pin S is PHI2, the clock the cart times every bus

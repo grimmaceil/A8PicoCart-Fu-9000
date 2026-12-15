@@ -1,7 +1,7 @@
 # Sample video
 
 - `SAMPLE.A8V` (md5 `d56ad89e8493b74f8b951ec45cfcf4fb`, 734 KB, 8 s): a short sample
-  clip for the cart's video player (made for NTSC: on a PAL machine it plays, with its colours off). Copy it to the cart's drive with your
+  clip for the cart's video player (made for NTSC: on a PAL machine it plays with close colours, mapped by the cart). Copy it to the cart's drive with your
   games; the menu lists it and RETURN plays it (any key,
   START, SELECT, OPTION or fire goes back to the menu). Credit below.
 
@@ -20,9 +20,13 @@ APAC`), never a misread picture. A file plays on either kind of machine: the
 last line, 130 or 155), and core 0 builds fields of the machine's length
 (262 or 312 lines, the picture's first line 32 or 56) from the file's
 sound, a sample a line, as one stream across the file's own fields. The
-pictures keep the hues they were converted with: a PAL file on an NTSC
-machine, or the other way round, has the wrong colours and plays 0.9% fast
-or slow. A field's chunk is a u16 picture length, 262 (NTSC) or 312 (PAL)
+pictures have the hues of the file's standard: for a PAL file on an NTSC
+machine, or the other way round, the cart maps each hue to the machine's
+nearest (a lookup, `colortab.h`, made by `tools/a8video/mkcolortab.py`), so
+the colours are close; true colours are still on the file's own standard.
+It plays in real time there too, at its own pitch: the two standards' scan lines differ by 0.9%, so the
+cart skips a sound sample about every 109 lines (an NTSC file on a PAL machine) or plays one twice (a PAL
+file on an NTSC machine), and the pictures follow the sound. A field's chunk is a u16 picture length, 262 (NTSC) or 312 (PAL)
 sound bytes, then the picture's deflate stream.
 
 | Bytes | Field | Value in v0.3 |

@@ -383,7 +383,24 @@ damaged stream and pictures that inflate to 5, 7,871 and 7,873 bytes
 (`VID_ERR_FORMAT`; 8,192 plays), the way back to the start failing; the
 four voices for every sample (volume only, adding up to round(s x 60 /
 255), at most 1 apart); the fade; and the block the 6502 runs before
-VID_START (JMP resync, 'A8PC' at $D5FC for the menu's reboot stub).
+VID_START (JMP resync, 'A8PC' at $D5FC for the menu's reboot stub). The
+colours of a file on the other standard's machine (`colortab.h`): each
+table is a hue map (0 stays 0) on both nibbles of a hue line's byte and on a
+COLBK's high nibble; `vid_fill_screen` with a table maps the hue lines'
+bytes only, as is and swapped, and `vid_map_colbk` the luminance lines'
+COLBK only; no table, the picture's own bytes; and for every new picture of
+both clips on both machines the windows and COLBKs are the mapped ones on
+the other standard and the file's on its own, the stream's picture
+unchanged. The stream at the machine's line rate: each clip on each machine
+for 640 fields (the file 11 to 16 times round), every sample the file's at
+the position `video/vpos.h` works out from the two CPU clocks (a file of
+the other standard: 66139/65536 or 64938/65536 file samples a line, from
+sample 0 again at the file's end), each field's picture the file field's
+that its last line is in, and on its own standard the file's fields one
+for one; the 16.16 position against the exact ratio's (at most a sample
+off); and the sound against the picture counted from the pictures as they
+come: always in the shown picture's file field, no further in the run's
+second half than in its first.
 `video/vsim.c`, the player on a simulated Atari (below), plays the clip 12
 times. And `tools/a8video/tests/test_a8v.py`, the converter's file format
 (standard library only; the converter's other tests need numpy and OpenCV,
@@ -431,14 +448,39 @@ clip's, field by field and in order: each display line's 40 bytes where
 the display list (read from the cart as ANTIC reads it, at line 8 of each
 frame) points, PRIOR (mode 9 or 11) and COLBK for each line, every other
 field with each row's two lines the other way round, and the sound's level
-on each line.
+on each line (a file of the other standard: the sample at `vpos.h`'s
+position, the picture the file field's at that position).
 
 `video/run_vsim.sh FILE.A8V [FRAMES] [fault=NAME[@FRAME[:LINE]]] [key=NAME]
 [held]` runs it by hand on any `.A8V` (with `FILE.expect` beside it, the
 pictures and sound are checked too). What it can't do: core 0 and core 1
 are copies of the firmware's loops, not the loops themselves (the bus
-simulation runs the real UF2, but not a video), and the Pico's timing
+simulation runs the real UF2, but not a video: see below), and the Pico's timing
 isn't modelled, only the Atari's.
+
+## The video player on the real firmware: `sim/video_sim.mjs`
+
+What `vsim.c` can't do: the UF2 itself (both rp2040js cores, as `bigcart=`
+in `bus_sim.mjs`) on a 400/800 bus with pin S as RASTIME, started from the
+menu (reset sled, READ_CUR_DIR, OPEN_ITEM on the `.A8V`: `$D501` = 6,
+ACTIVATE, the reboot stub's `A8` at `$D5FC`, the cartridge header), then the
+real player on a 6502 that makes its bus cycles, ANTIC's DMA stealing cycles
+(as `vsim.c`, plus the display list's own fetches) and WSYNC holding the CPU
+(repeated reads), until a key, the fade and the menu's `$11`. Checked from
+what the firmware drives: the display list (3 or 6 blank lines, first
+picture line 32 or 56, JVB back to the list's start), each display line's 40
+bytes against `FILE.expect` (a file of the other standard: its hue lines
+and tints mapped through `colortab.h`, its sound and pictures at the
+machine's line rate: `pos()`, `vpos.h`'s rule), PRIOR, COLBK and the sound level per line,
+VID_START's data (130 or 155), 262 or 312 blocks a field, one start, no
+underruns, and every cart read driven 70 ns before PHI2 falls and held to 5
+ns after, nothing driven in other cycles. `sim/video_run.sh [FIELDS]` plays
+the NTSC and the PAL clip on an NTSC and a PAL machine (about a minute a
+run: rp2040js does ~100 s per simulated second); `CONTROLS=1` adds the
+controls (core 0 told NTSC on a PAL machine, a corrupted JVB patch, a
+changed display list, a wrong picture byte, a wrong expected sound, WSYNC
+released early, and each clip on the other machine expected unmapped and
+expected with its sound at its own rate), each of which must fail. Not in `run_all.sh`.
 
 ## The bench: `bench.py`
 

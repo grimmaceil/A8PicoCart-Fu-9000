@@ -1959,6 +1959,7 @@ static uint32_t vid_pic_seq;	// the last field made with a new picture
 static int vid_cur;				// the picture (pair of windows) the last field made shows
 static vid_jumps_t vid_jumps;	// the 6502's jumps (vplayer.h)
 static uint8_t vid_last_sample;
+static uint8_t vid_colbk[VID_ROWS];	// the picture's COLBKs on a machine of the other standard (vid_map_colbk)
 
 static int vid_read(void *ctx, void *buf, uint32_t n)
 {
@@ -2075,6 +2076,9 @@ static void video_run(void)
 			continue;
 		}
 		int pal = vid_mstd - 1, lines = pal ? VID_LINES_PAL : VID_LINES_NTSC;
+		// a file of the other standard: its hues through the tables, once a new picture (video.h)
+		const uint8_t *map = vid_s->hdr.pal != pal ? vid_colortab[vid_s->hdr.pal] : NULL;
+		const uint8_t *colbk = map ? vid_colbk : vid_s->payload + VID_SCREEN_BYTES;
 		if (!patched) {		// PAL's display list starts three blank lines earlier: the JVB at its end says where
 			patched = true;
 			for (int w = 0; w < 4 && pal; w++)
@@ -2090,7 +2094,7 @@ static void video_run(void)
 		vid_field_t *f = &vid_ring[vid_ready % VID_RING];
 		if (stopping == 1) {
 			vid_fade_audio(audio, vid_last_sample, lines);
-			vid_build_field(f, pal, vid_s->payload + VID_SCREEN_BYTES, audio, swap, &vid_jumps, VP_QUIT);
+			vid_build_field(f, pal, colbk, audio, swap, &vid_jumps, VP_QUIT);
 			f->win = vid_win[vid_cur * 2 + swap];
 			stopping = 2;
 		} else {
@@ -2104,11 +2108,13 @@ static void video_run(void)
 				while (vid_seq < vid_pic_seq && !vid_quit_req)
 					__wfe();
 				vid_cur ^= 1;
-				vid_fill_screen(vid_win[vid_cur * 2], vid_s->payload, false);
-				vid_fill_screen(vid_win[vid_cur * 2 + 1], vid_s->payload, true);
+				vid_fill_screen(vid_win[vid_cur * 2], vid_s->payload, false, map);
+				vid_fill_screen(vid_win[vid_cur * 2 + 1], vid_s->payload, true, map);
+				if (map)
+					vid_map_colbk(vid_colbk, vid_s->payload + VID_SCREEN_BYTES, map);
 				vid_pic_seq = vid_ready;
 			}
-			vid_build_field(f, pal, vid_s->payload + VID_SCREEN_BYTES, audio, swap, &vid_jumps, VP_FRAME_END);
+			vid_build_field(f, pal, colbk, audio, swap, &vid_jumps, VP_FRAME_END);
 			f->win = vid_win[vid_cur * 2 + swap];
 			vid_last_sample = audio[lines - 1];
 		}

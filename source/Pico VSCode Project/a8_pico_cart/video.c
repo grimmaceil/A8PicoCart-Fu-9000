@@ -4,6 +4,7 @@
 #include <string.h>
 #include "video.h"
 #include "inflate.h"
+#include "colortab.h"
 
 int vid_parse_header(const uint8_t b[VID_HDR_SIZE], vid_header_t *h)
 {
@@ -108,12 +109,24 @@ void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from, int n)
 		audio[k] = (uint8_t)(from * (n - 1 - k) / (n - 1));
 }
 
-void vid_fill_screen(uint8_t *win, const uint8_t payload[VID_PAYLOAD], bool swap)
+void vid_fill_screen(uint8_t *win, const uint8_t payload[VID_PAYLOAD], bool swap, const uint8_t *map)
 {
 	for (int j = 0; j < VID_ROWS; j++) {
 		uint8_t *dst = win + (j < 102 ? j * VID_LINE_BYTES : 0x1000 + (j - 102) * VID_LINE_BYTES);
-		memcpy(dst, payload + (swap ? j ^ 1 : j) * VID_LINE_BYTES, VID_LINE_BYTES);
+		int src = swap ? j ^ 1 : j;		// the picture's line: odd, a hue line
+		const uint8_t *p = payload + src * VID_LINE_BYTES;
+		if (map && (src & 1))
+			for (int i = 0; i < VID_LINE_BYTES; i++)
+				dst[i] = map[p[i]];
+		else
+			memcpy(dst, p, VID_LINE_BYTES);
 	}
+}
+
+void vid_map_colbk(uint8_t out[VID_ROWS], const uint8_t colbk[VID_ROWS], const uint8_t *map)
+{
+	for (int j = 0; j < VID_ROWS; j++)
+		out[j] = (j & 1) ? colbk[j] : map[256 + colbk[j]];
 }
 
 int vid_stream_open(vid_stream_t *s)
@@ -125,7 +138,7 @@ int vid_stream_open(vid_stream_t *s)
 	if (e)
 		return e;
 	s->field = 0;
-	s->at = s->len = 0;
+	s->at = s->len = s->acc = 0;
 	memset(s->payload, 0, VID_PAYLOAD);
 	return VID_OK;
 }
@@ -137,11 +150,13 @@ static int vid_stream_chunk(vid_stream_t *s, int *pic)
 		if (s->seek(s->ctx, VID_HDR_SIZE) != 0)
 			return VID_ERR_READ;
 		s->field = 0;
+		s->at = s->len;						// the sound from sample 0 too, the fraction with it
+		s->acc = 0;
 		memset(s->payload, 0, VID_PAYLOAD);	// (the first picture is XORed with zeros)
 	}
 	uint8_t lenb[2];
+	s->at -= s->len;	// 0, or 1: the skip fell on the field's last sample
 	s->len = s->hdr.pal ? VID_LINES_PAL : VID_LINES_NTSC;
-	s->at = 0;
 	if (s->read(s->ctx, lenb, 2) != 2 || s->read(s->ctx, s->chunk, s->len) != s->len)
 		return VID_ERR_READ;
 	uint32_t n = lenb[0] | lenb[1] << 8;
@@ -161,19 +176,27 @@ static int vid_stream_chunk(vid_stream_t *s, int *pic)
 	return 0;
 }
 
+// file samples a machine line, 16.16, less 1.0: [the file's standard][the
+// machine's], the CPU clocks' ratio (2 x 1,789,772.5 Hz NTSC, 2 x 1,773,447.5
+// PAL; both have 114 cycles a line): 65536 x 3579545 / 3546895 = 66139.27,
+// 65536 x 3546895 / 3579545 = 64938.23. The rounding is 4 ppm, a sample in
+// 16 s: less than the crystals' own tolerance
+static const int16_t vid_step[2][2] = { { 0, 66139 - 65536 }, { 64938 - 65536, 0 } };
+
 int vid_stream_next(vid_stream_t *s, uint8_t audio[VID_LINES], int n)
 {
 	int pic = 0;
-	for (int k = 0; k < n; ) {
-		if (s->at == s->len) {
+	uint32_t step = 0x10000 + vid_step[s->hdr.pal][n == VID_LINES_PAL];
+	for (int k = 0; k < n; k++) {
+		if (s->at >= s->len) {		// (at most len + 1: a step is under 2)
 			int e = vid_stream_chunk(s, &pic);
 			if (e)
 				return e;
 		}
-		int c = s->len - s->at < n - k ? s->len - s->at : n - k;
-		memcpy(audio + k, s->chunk + s->at, c);
-		s->at += c;
-		k += c;
+		audio[k] = s->chunk[s->at];
+		uint32_t a = s->acc + step;
+		s->at += a >> 16;
+		s->acc = (uint16_t)a;
 	}
 	return pic;
 }

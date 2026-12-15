@@ -7,8 +7,10 @@ tinted) and a hue line (mode 11, with its own brightness). The sound is 8
 bits a scan line (15.7 kHz NTSC, 15.56 kHz PAL), played on POKEY's four
 voices. `--standard pal` makes a PAL file (312-line fields, 49.86 a
 second, PAL colours: a model, or Altirra's PAL export with `--palette`);
-the player plays either on either machine, but a file's colours are right
-only on the standard it was made for.
+the player plays either on either machine; a file's colours are true on
+the standard it was made for and close on the other (the cart maps the
+hues: `mkcolortab.py` makes the firmware's tables, `colortab.h`, from an
+NTSC and a PAL palette: `python mkcolortab.py NTSC.act PAL.act`).
 Design: `docs/superpowers/specs/2026-11-29-video-player-design.md`; the
 file: `a8v.py`.
 
@@ -89,7 +91,9 @@ Tests (no clip or ffmpeg needed; about a minute):
     python -m unittest discover -s tools/a8video/tests -v
 
 The file format (`test_a8v.py`, also run by `tests/run_tests.sh`), the
-palette, the picture (smoothing and `--grey`, bars found, the fit keeping the shape, a flat colour
+palette, the colour tables (`mkcolortab.py`: the same palette both sides
+moves nothing, made-up palettes get their nearest hues, grey stays grey;
+the firmware's `colortab.h` is two hue maps' tables), the picture (smoothing and `--grey`, bars found, the fit keeping the shape, a flat colour
 getting the best mix there is, a tint and brightness a row, colours kept
 between pictures, the bytes), the sound (levels, ramps, filters, WAV
 files) and whole runs on a small made-up clip, and a short run of mksample.py (the cadence never shows a

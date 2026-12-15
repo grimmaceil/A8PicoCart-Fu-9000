@@ -181,7 +181,8 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_video.c" "$FW/video.c" "$
 gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/video/vsim.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/vsim"
 runs=0
 # each run on both machines, with the NTSC clip and the PAL clip: a file of
-# either standard plays on either machine
+# either standard plays on either machine (on the other's with its hues
+# mapped: colortab.h)
 for clip in clip clipp; do
 for machine in ntsc pal; do
 while read -r args; do
