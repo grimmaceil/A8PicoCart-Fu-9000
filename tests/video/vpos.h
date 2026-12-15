@@ -11,11 +11,19 @@
 // plays); after the file's last sample its first again, the fraction
 // dropped.
 // The step is the machine's, measured: each field but the first is stamped
-// when it starts (microseconds, the Pico's 1 MHz timer); the step of field
-// N is 1.0 until 16 fields lie between the stamps of fields N - 20 and
-// N - 4 (core 0 makes field N while N - 3 plays), then
-//   rate (mHz) x (stamp[N - 4] - stamp[N - 20]) x 65536 / (16 x lines x 1e9)
-// to the nearest: the file's samples in the time of 16 fields, a line.
+// when it starts (microseconds, the Pico's 1 MHz timer), and core 0, making
+// field N while N - 3 plays, takes the stamp of field N - 4 (fields 5 on). A
+// stamp less the one before is a field's time. The last 16 field times that
+// fit are kept; with 16 kept the step is
+//   rate (mHz) x their sum x 65536 / (16 x lines x 1e9)
+// to the nearest (the file's samples in the time of 16 fields, a line), and
+// before that what it was: 1.0 at first, so field 21's is the first measured.
+// A field time fits when it is under 65,536 us and, if any are kept, within
+// 1/8 of their mean (|n x d - sum| <= sum / 8, whole numbers); the first
+// stamp has none before it and gives no field time (it counts as one that
+// doesn't fit; so does the stamp after a stamp of 0). One that
+// doesn't fit is left out. The 8th in a row that doesn't: the kept ones are
+// dropped, the measure starts again with the next field time.
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -66,18 +74,36 @@ static inline uint8_t vexp_snd(const vexp_t *e, uint32_t i) { uint32_t r = vexp_
 
 typedef struct {
 	uint32_t i, frac, step;		// the sample the next line plays, its fraction, the step (both 16.16)
-	uint32_t stamp[16], stamps;	// the last 16 fields' stamps, how many there have been
+	uint32_t last, kept[16], n, bad;	// the stamp before; the field times kept, oldest first, how many; those in a row that didn't fit
 } vpos_t;
 
-static inline void vpos_start(vpos_t *p) { p->i = p->frac = p->stamps = 0; p->step = 65536; }
+static inline void vpos_start(vpos_t *p) { p->i = p->frac = p->last = p->n = p->bad = 0; p->step = 65536; }
 // the stamp of the field 4 before the one about to be made (fields 5 on: field 1's is the first there is)
 static inline void vpos_stamp(vpos_t *p, uint32_t t, uint32_t rate, uint32_t lines)
 {
-	if (p->stamps >= 16) {
-		uint64_t den = 16ull * lines * 1000000000ull;
-		p->step = (uint32_t)(((uint64_t)rate * (uint32_t)(t - p->stamp[p->stamps % 16]) * 65536 + den / 2) / den);
+	uint32_t d = p->last ? t - p->last : 65536;
+	int64_t sum = 0;
+	p->last = t;
+	for (uint32_t k = 0; k < p->n; k++)
+		sum += p->kept[k];
+	if (d >= 65536 || (p->n && llabs((int64_t)p->n * d - sum) > sum / 8)) {
+		if (++p->bad == 8)
+			p->n = p->bad = 0;
+		return;
 	}
-	p->stamp[p->stamps++ % 16] = t;
+	p->bad = 0;
+	if (p->n == 16) {
+		sum -= p->kept[0];
+		for (uint32_t k = 1; k < 16; k++)
+			p->kept[k - 1] = p->kept[k];
+		p->n = 15;
+	}
+	p->kept[p->n++] = d;
+	sum += d;
+	if (p->n == 16) {
+		uint64_t den = 16ull * lines * 1000000000ull;
+		p->step = (uint32_t)(((uint64_t)rate * (uint64_t)sum * 65536 + den / 2) / den);
+	}
 }
 // the file's sample a machine line plays; then on to the next line's
 static inline uint32_t vpos_line(vpos_t *p, uint32_t total)

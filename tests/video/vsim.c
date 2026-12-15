@@ -17,7 +17,11 @@
 // as the real one does, core 0 takes the machine's rate from the stamps
 // (vid_stream_clock) and feeds the machine's fields from the file's sound, a
 // line a sample, at that rate. What the Atari must get is vpos.h's position,
-// worked out from the stamps; a file of the other standard also has its hues
+// worked out from the stamps (a slip's resync makes a field take twice: that
+// field time is left out of the measure, and the measured step may not move
+// by more than a scan line in 16 fields' worth in the whole run, 18 of
+// 65,536, faults or not: without them it stays in its last bit); a file of the
+// other standard also has its hues
 // through vid_colortab: FILE.expect's pictures mapped here, by the rule and
 // not by video.c's code (a hue line's byte, a luminance line's COLBK;
 // nothing else).
@@ -245,6 +249,7 @@ static void core0_open(const char *path)
 }
 
 static bool patched;
+static uint32_t step_lo = UINT32_MAX, step_hi;
 static void core0_step(int budget)
 {
 	uint8_t audio[VID_LINES];
@@ -279,6 +284,10 @@ static void core0_step(int budget)
 			} else {
 				if (vid_ready > VID_RING)		// (field vid_ready - VID_RING was here: when it started)
 					vid_stream_clock(vs, f->t, lines);
+				if (vs->tn >= VID_AVG) {		// the measured step, all the run: a slip's long field mustn't move it
+					if (vs->step < step_lo) step_lo = vs->step;
+					if (vs->step > step_hi) step_hi = vs->step;
+				}
 				r = vid_stream_next(vs, audio, lines);
 			}
 			if (r < 0) { err("stream error %d", r); stopping = 1; continue; }
@@ -661,9 +670,13 @@ int main(int argc, char **argv)
 		&& (long)vid_seq >= key_at - 3 && (!expect || fade_done);
 	// what the cart made of the machine: the step at the end against the file's rate x the machine's line time
 	double ratio = vs->hdr.rate * cyc_us * 114 * 65536 / 1e9;
-	if (vid_seq > 2 * VID_AVG && fabs(vs->step - ratio) >= 1) { errors++; printf("the step %u, the machine's ratio is %.2f\n", vs->step, ratio); ok = false; }
-	printf("%s on a %s machine (a field %.1f us): %s, %u fields played (%ld frames)%s, the step %u/65536 (the machine's ratio %.2f); VID_START %ld time%s, underruns %u, PRIOR writes %ld, late WSYNC %ld, errors %ld",
-		file, mpal ? "PAL" : "NTSC", cyc_us * 114 * LN, r == 1 ? "back to the menu" : "STOPPED", vid_seq, frames, expect ? ", checked against the file" : "", vs->step, ratio,
+	// (a clock counted twice ends its field a line early: a real field time, a line in 16 fields off: 16 of 65,536)
+	if (vid_seq > 2 * VID_AVG && (fabs(vs->step - ratio) >= 1 || step_hi - step_lo > ratio / (VID_AVG * LN) + 2)) {
+		errors++; ok = false;
+		printf("the step %u (%u to %u in the run), the machine's ratio is %.2f\n", vs->step, step_lo, step_hi, ratio);
+	}
+	printf("%s on a %s machine (a field %.1f us): %s, %u fields played (%ld frames)%s, the step %u to %u/65536 (the machine's ratio %.2f); VID_START %ld time%s, underruns %u, PRIOR writes %ld, late WSYNC %ld, errors %ld",
+		file, mpal ? "PAL" : "NTSC", cyc_us * 114 * LN, r == 1 ? "back to the menu" : "STOPPED", vid_seq, frames, expect ? ", checked against the file" : "", step_lo, step_hi, ratio,
 		starts, starts == 1 ? "" : "s", vid_underruns, prior_writes, late_wsync, errors);
 	if (*fault)
 		printf(" (%s at frame %ld line %ld%s)", fault, fault_frame, fault_frame_line, fault_frame < 0 ? ": never happened" : !fault_ok ? ", not mended within a frame" : errors ? ", mended" : "");

@@ -408,7 +408,13 @@ record's that its last line is in; the step itself within a last bit of
 the real ratio and never more than two neighbouring values, exactly 1.0
 with the file's samples one for one on the file's own nominal machine; the
 samples played against real time; and after the change the new step 20
-fields on.
+fields on. Field times that aren't the machine's (a field that takes
+twice, 5 and 12 in a row, a stamp repeated) are left out of the measure:
+the step may not move by a bit; a machine that changes by 10% is followed
+in 20 fields, one that changes by 25% or -20% (more than the 1/8 a field
+time may be off) in 28, the step the old one to the bit until then; and
+`vid_stream_clock` by itself (`clock_cases`: the edge at 1/8 to the
+microsecond, 7 and 8 in a row, a small first stamp, a stamp of 0).
 `video/vsim.c`, the player on a simulated Atari (below), plays the clips 115
 times. And `tools/a8video/tests/test_a8v.py`, the converter's file format,
 and `test_a8vupgrade.py`, a version 1 file rewritten as version 2
@@ -463,7 +469,11 @@ frame) points, PRIOR (mode 9 or 11) and COLBK for each line, every other
 field with each row's two lines the other way round, and the sound's level
 on each line: the sample at `vpos.h`'s position, worked out from the
 stamps, the picture the record's at that position; and at the end the
-cart's step against the file's rate x the machine's line time.
+cart's step against the file's rate x the machine's line time, and that
+the measured step never moved by more than a scan line in 16 fields'
+worth (18 of 65,536) in the run (a fault run's resync makes a field take
+twice: left out of the measure; a clock counted twice ends its field a
+line early: kept, 16 of 65,536 for 16 fields).
 
 `video/run_vsim.sh FILE.A8V [FRAMES] [fault=NAME[@FRAME[:LINE]]] [key=NAME]
 [held] [machine=ntsc|pal] [period=US]` runs it by hand on any `.A8V` (with `FILE.expect` beside it, the

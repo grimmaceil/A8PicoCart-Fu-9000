@@ -150,20 +150,35 @@ int vid_stream_open(vid_stream_t *s)
 	s->rec = s->left = 0;
 	s->at = s->len = s->acc = 0;
 	s->step = 0x10000;
-	s->tn = 0;
+	s->tn = s->rej = 0;
+	s->t0 = s->sum = 0;
 	memset(s->payload, 0, VID_PAYLOAD);
 	return VID_OK;
 }
 
 void vid_stream_clock(vid_stream_t *s, uint32_t t, int lines)
 {
-	uint32_t *p = &s->ts[s->tn & (VID_AVG - 1)], dt = t - *p;	// VID_AVG fields' time, once ts is full
-	uint64_t d = (uint64_t)VID_AVG * lines * 1000000000;
-	*p = t;
-	if (s->tn >= VID_AVG)		// (one 64-bit division a field, on core 0)
-		s->step = (uint32_t)((((uint64_t)s->hdr.rate * dt << 16) + d / 2) / d);
+	// this field's time (none for the first stamp: t0 is 0; so is a stamp of 0, a us in 71 minutes); how many are kept
+	uint32_t d = s->t0 ? t - s->t0 : 0x10000, n = s->tn < VID_AVG ? s->tn : VID_AVG;
+	int32_t e = (int32_t)(n * d - s->sum);		// n x (d - their mean)
+	s->t0 = t;
+	// not a field's time: over 65 ms, or over 1/8 off the kept ones' mean
+	if (d >> 16 || (uint32_t)(e < 0 ? -e : e) > s->sum >> 3) {
+		if (++s->rej == VID_REJ)	// the machine has changed: the measure from nothing
+			s->tn = s->rej = s->sum = 0;
+		return;
+	}
+	s->rej = 0;
+	uint16_t *p = &s->dt[s->tn & (VID_AVG - 1)];
+	if (s->tn >= VID_AVG)
+		s->sum -= *p;
+	s->sum += *p = (uint16_t)d;
 	if (++s->tn == 2 * VID_AVG)
 		s->tn = VID_AVG;
+	if (s->tn >= VID_AVG) {		// (one 64-bit division a field, on core 0)
+		uint64_t den = (uint64_t)VID_AVG * lines * 1000000000;
+		s->step = (uint32_t)((((uint64_t)s->hdr.rate * s->sum << 16) + den / 2) / den);
+	}
 }
 
 // the next piece of the file's sound into s->chunk: the rest of the record

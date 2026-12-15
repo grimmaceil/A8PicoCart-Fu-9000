@@ -64,6 +64,7 @@
 #define VID_STRIDE			40		// a scan line's code block
 #define VID_RING			4		// fields core 0 keeps ready
 #define VID_AVG				16		// fields the machine's field period is measured over (a power of 2)
+#define VID_REJ				8		// field times in a row that don't fit the measure: it starts again
 
 #define VID_PRIOR_LUM		0x41	// GTIA mode 9, players over the playfield
 #define VID_PRIOR_HUE		0xC1	// GTIA mode 11
@@ -157,11 +158,13 @@ typedef struct {
 	uint32_t rec;					// the next record's number
 	uint32_t left;					// sound samples of the record being played still in the file
 	uint32_t step;					// file samples a machine line, 16.16 (vid_stream_clock)
-	uint32_t ts[VID_AVG];			// the last VID_AVG fields' starts, us (core 1's stamps)
+	uint32_t t0, sum;				// the last field's start, us (core 1's stamp; 0: none yet); the kept field times' sum
+	uint16_t dt[VID_AVG];			// the last VID_AVG field times that fit, us (a field is under 65 ms)
 	uint8_t chunk[VID_LINES];		// the piece of the record's sound being played...
 	uint16_t at, len;				// ...from sample `at` of `len`
 	uint16_t acc;					// `at`'s fraction, 16 bits
-	uint8_t tn;						// stamps taken: the next goes to ts[tn & (VID_AVG - 1)]; VID_AVG and over: ts is full
+	uint8_t tn;						// field times kept: the next goes to dt[tn & (VID_AVG - 1)]; VID_AVG and over: dt is full
+	uint8_t rej;					// field times in a row that didn't fit
 	uint8_t payload[VID_PAYLOAD];	// the current picture, as the file has it (never mapped: the next one is XORed with it)
 	uint8_t scratch[VID_PAYLOAD];
 	uint8_t zbuf[VID_PIC_MAX];
@@ -171,23 +174,30 @@ typedef struct {
 int vid_stream_open(vid_stream_t *s);
 // The machine's clock: t is when a field started (us, core 1's stamp of its
 // VID_REG_FIELD write), called once a field in order; lines: the machine's a
-// field. With the stamp VID_AVG fields before it that is the machine's line
-// time as the Pico's timer saw it, and the step follows:
+// field. t less the stamp before is a field's time as the Pico's timer saw
+// it; the last VID_AVG of them that fit are kept and their sum is the
+// measure, a moving average, from which the step follows:
 //   file samples a machine line = the file's rate x the time of VID_AVG
 //   fields / (VID_AVG x lines)
-//   step (16.16) = rate (mHz) x dt (us) x 65536 / (VID_AVG x lines x 1e9),
+//   step (16.16) = rate (mHz) x sum (us) x 65536 / (VID_AVG x lines x 1e9),
 //   to the nearest
-// A stamp is whole microseconds, so dt is a microsecond out in 267,010 (NTSC)
-// or 320,894 (PAL): under 4 ppm, where a step's last bit is 15 ppm: a steady
-// machine gives a steady step (two neighbours at most), and a file of the
-// machine's own standard on a machine within 7 ppm of the Pico's crystal
-// exactly 1.0. The sum of VID_AVG periods is a moving average: after a
-// change of the machine's rate the step is the new one VID_AVG fields on.
-// Until ts is full (VID_AVG fields after the first stamp) the step stays 1.0,
-// a sample a line: right for the file's own standard, under 1% off for the
-// other, for a third of a second. After a field that took twice (the 6502's
-// resync, an underrun) the step is 1/VID_AVG up for VID_AVG fields: the sound
-// catches up the field that went by.
+// A stamp is whole microseconds, so the sum is a microsecond out in 267,010
+// (NTSC) or 320,894 (PAL): under 4 ppm, where a step's last bit is 15 ppm: a
+// steady machine gives a steady step (two neighbours at most), and a file of
+// the machine's own standard on a machine within 7 ppm of the Pico's crystal
+// exactly 1.0. After a change of the machine's rate the step is the new one
+// VID_AVG fields on. Until VID_AVG field times are kept the step stays what
+// it was, 1.0 at first, a sample a line: right for the file's own standard,
+// under 1% off for the other, for a third of a second.
+// What fits: a field time within 1/8 of the mean of those kept (n x d
+// against their sum: no division), any under 65 ms when none is kept. One
+// that doesn't is left out, the kept ones and the step as they were: the
+// field that took twice (the 6502's resync after a slip, an underrun: the
+// same sound again, nothing to catch up); the first stamp has none before
+// it and gives no field time (t0 0). VID_REJ in a row that don't fit: the measure starts again from
+// nothing, the next field time its first, so a machine that really changed
+// by more than 1/8 has its step VID_REJ + VID_AVG fields on, and a run of
+// odd field times shorter than VID_REJ + VID_AVG never moves the step.
 void vid_stream_clock(vid_stream_t *s, uint32_t t, int lines);
 // The sound of the next n machine lines (a field), one sample a line, and the
 // pictures that start on the way. One model for both versions: the file is a

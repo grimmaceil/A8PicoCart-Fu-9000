@@ -149,18 +149,32 @@ const setKeys = () => {
 // the file is a row of records, each a number of sound samples at the file's rate and the picture that shows while they play. The
 // machine plays a sample a line; the position goes on by `step` file samples a line (16 bits of fraction, the sample it is in plays),
 // after the last sample the first again, the fraction dropped. The step is the machine's, measured: core 1 stamps each field but
-// the first when it starts (us, the Pico's timer); field N's step is 1.0 until 16 fields lie between the stamps of N - 20 and N - 4,
-// then rate (mHz) x (stamp[N - 4] - stamp[N - 20]) x 65536 / (16 x lines x 1e9) to the nearest. A field shows the picture of the
+// the first when it starts (us, the Pico's timer); before field N (5 on) is made the stamp of field N - 4 comes in. A stamp less the
+// one before is a field's time; the last 16 that fit are kept, and with 16 kept the step is rate (mHz) x their sum x 65536 /
+// (16 x lines x 1e9) to the nearest, before that what it was (1.0 at first: field 21's is the first measured). A field time fits
+// when it is under 65,536 us and, if any are kept, within 1/8 of their mean (|n x d - sum| <= floor(sum / 8)); the first stamp
+// has none before it and gives no field time. One that doesn't is left out; the 8th in a row: the kept ones go, the measure starts again.
+// (No slip is made in this simulation: vsim.c has the faults. Every field time here fits.) A field shows the picture of the
 // record its last line is in. The stamps are the firmware's own (vid_field_t.t, read when the field comes up), each checked against
 // this machine's time of the VID_REG_FIELD write. Controls: norate: the step 1.0 always; nominal: the stamps the standard's own
 // field times, whatever this machine's
 const stamps = [], fx = [];		// field N: its stamp; { snd: its lines' samples, rec: its picture's record, step }
 let px = { i: 0, frac: 0 }, stampWorst = 0, fieldAt = 0;
+const clk = { last: 0, kept: [], bad: 0, step: 65536 };
 const stepOf = (N) => {
-	if (CTL === 'norate' || N < 21) return 65536;
-	const dt = CTL === 'nominal' ? Math.floor((N - 4) * NOMINAL * 114 * LN / 1000) - Math.floor((N - 20) * NOMINAL * 114 * LN / 1000) : (stamps[N - 4] - stamps[N - 20]) >>> 0;
-	const den = 16n * BigInt(LN) * 1000000000n;
-	return Number((BigInt(RATE) * BigInt(dt) * 65536n + den / 2n) / den);
+	if (CTL === 'norate') return 65536;
+	if (N > 4) {
+		const t = CTL === 'nominal' ? Math.floor((N - 4) * NOMINAL * 114 * LN / 1000) + 100000 : stamps[N - 4];
+		const d = clk.last ? (t - clk.last) >>> 0 : 65536, sum = clk.kept.reduce((a, b) => a + b, 0), n = clk.kept.length;
+		clk.last = t;
+		if (d >= 65536 || (n && Math.abs(n * d - sum) > Math.floor(sum / 8))) { if (++clk.bad === 8) { clk.kept = []; clk.bad = 0; } }
+		else {
+			clk.bad = 0;
+			if (clk.kept.push(d) > 16) clk.kept.shift();
+			if (clk.kept.length === 16) { const den = 16n * BigInt(LN) * 1000000000n; clk.step = Number((BigInt(RATE) * BigInt(clk.kept.reduce((a, b) => a + b, 0)) * 65536n + den / 2n) / den); }
+		}
+	}
+	return clk.step;
 };
 const recOf = (i) => { let lo = 0, hi = NEXP; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (recs[m].start <= i) lo = m; else hi = m; } return lo; };
 const expTo = (seq, fade) => {

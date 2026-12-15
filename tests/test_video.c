@@ -189,26 +189,39 @@ static void show_cases(const char *what, int mpal)
 //    time gone, to 2 samples, a sample a round of the file (the fraction
 //    dropped at its end) and the step's last half bit (7.6 ppm of the
 //    lines). The position is read from the stream's own state.
+// Field times that aren't the machine's (bad_n fields from bad_at take
+// twice, as after the 6502's resync or an underrun; `stale`: that field's
+// stamp is the one before's again) must be left out of the measure: all the
+// checks above hold through them, the step in its last bit as if nothing
+// had happened (real time is counted on from after them: the sound doesn't
+// catch up what the machine lost). A machine that changes by more than the
+// 1/8 a field time may be off: the old step, to the bit, until 28 fields
+// after (8 that don't fit, 16 measured, the ring's 4), then the new one.
 #define RUN 640
 static uint32_t stream_at(const vexp_t *e)	// the sample the next line plays (the file's end: its total)
 {
 	uint32_t r = vs.rec - 1, i = e->start[r] + vexp_len(e, r) - vs.left - vs.len + vs.at;
 	return i < e->total ? i : e->total;
 }
-static void stream_cases(const char *file, const char *mach, const uint8_t *a8v, size_t an, const vexp_t *e, int n, const double per[2], uint32_t change)
+static void stream_cases(const char *file, const char *mach, const uint8_t *a8v, size_t an, const vexp_t *e, int n, const double per[2], uint32_t change,
+	uint32_t bad_at, uint32_t bad_n, uint32_t stale)
 {
 	char what[96];
 	snprintf(what, sizeof what, "%s, %s", file, mach);
 	double ideal[2] = { e->rate * per[0] * 65536 / (n * 1e12), e->rate * per[1] * 65536 / (n * 1e12) };
 	int own = fabs(ideal[0] - 65536) < 0.1 && per[0] == per[1];
+	double by = fabs(per[1] / per[0] - 1);
+	uint32_t settle = by > 0.125 ? VID_REJ + VID_AVG + VID_RING : VID_AVG + VID_RING;
 	static uint32_t stamp[RUN + 1];
 	static double tns[RUN + 1];
-	double t = 4294960000.0 * 1000;		// (the timer's 32 bits go round 7 ms into the run)
+	double t = 4294960000.0 * 1000;		// (the timer's 32 bits go round 7 ms into the run: field 1's stamp is 9,392 or so)
 	for (uint32_t N = 0; N <= RUN; N++) {
 		tns[N] = t;
 		stamp[N] = (uint32_t)(uint64_t)(t / 1000);
-		t += per[N >= change];
+		t += per[N >= change] * (N >= bad_at && N < bad_at + bad_n ? 2 : 1);
 	}
+	if (stale < RUN)
+		stamp[stale] = stamp[stale - 1];
 	int r = open_mem(a8v, an);
 	CHECK(r == VID_OK && vs.hdr.rate == e->rate && vs.hdr.frames == e->n, "%s: open: %d", what, r);
 	vpos_t p;
@@ -224,12 +237,14 @@ static void stream_cases(const char *file, const char *mach, const uint8_t *a8v,
 		else if (N && at0 < prev) rounds++;
 		prev = at0;
 		// the sound's place against real time, from the measured step's first field on
+		if (N == bad_at)
+			anchor = 0;
 		if (N == change) {		// while the change comes in the sound lags the machine: how far, when the step is there
 			lag_u = (double)rounds * e->total + at0; lag_t = tns[N]; anchor = 0;
 		}
-		if (N == change + 20)
+		if (N == change + settle)
 			lag = (double)rounds * e->total + at0 - lag_u - e->rate * (tns[N] - lag_t) / 1e12;
-		if (N == 21 || N == change + 20) { anchor = N; anchor_u = (double)rounds * e->total + at0; anchor_t = tns[N]; anchor_rounds = rounds; }
+		if (N == 21 || N == change + settle || N == bad_at + bad_n) { anchor = N; anchor_u = (double)rounds * e->total + at0; anchor_t = tns[N]; anchor_rounds = rounds; }
 		if (anchor) {
 			double d = fabs((double)rounds * e->total + at0 - anchor_u - e->rate * (tns[N] - anchor_t) / 1e12);
 			double tol = 2 + (rounds - anchor_rounds) + (double)(N - anchor) * n * 7.7e-6;
@@ -244,13 +259,15 @@ static void stream_cases(const char *file, const char *mach, const uint8_t *a8v,
 		CHECK(vs.step == p.step, "%s: field %u: step %u, the stamps give %u", what, N, vs.step, p.step);
 		if (N < 21)
 			CHECK(vs.step == 65536, "%s: field %u: step %u before 16 fields are measured", what, N, vs.step);
-		else if (N < change || N >= change + 20) {
+		else if (N < change || N >= change + settle) {
 			CHECK(fabs(vs.step - ideal[h]) < 1, "%s: field %u: step %u, the machine's ratio is %.2f", what, N, vs.step, ideal[h]);
 			if (!conv && h) { conv = N; lo = UINT32_MAX; hi = 0; }
 			if (vs.step < lo) lo = vs.step;
 			if (vs.step > hi) hi = vs.step;
 			CHECK(hi - lo <= 1, "%s: field %u: the step wanders, %u to %u", what, N, lo, hi);
-		} else		// the change comes in: between the old ratio and the new
+		} else if (by > 0.125)	// too far for a field time to fit: the old step until the measure has started again
+			CHECK(fabs(vs.step - ideal[0]) < 1, "%s: field %u: step %u, still %.2f until field %u", what, N, vs.step, ideal[0], change + settle);
+		else					// the change comes in: between the old ratio and the new
 			CHECK(vs.step > fmin(ideal[0], ideal[1]) - 1 && vs.step < fmax(ideal[0], ideal[1]) + 1, "%s: field %u: step %u between %.2f and %.2f", what, N, vs.step, ideal[0], ideal[1]);
 		if (own)
 			CHECK(vs.step == 65536, "%s: field %u: step %u on the file's own machine", what, N, vs.step);
@@ -272,7 +289,76 @@ static void stream_cases(const char *file, const char *mach, const uint8_t *a8v,
 	if (change < RUN)
 		printf(", %.2f from field %u: the step there by field %u, the sound %+.1f samples against real time on the way", ideal[1], change, conv, lag);
 	printf("; the step %u to %u at the end, %u rounds of the file, the sound at most %.1f samples inside its allowance in real time\n", lo, hi, rounds, -worst);
-	CHECK(change >= RUN || (conv == change + 20 && fabs(lag) < 0.01 * 20 * n), "%s: the step isn't there 20 fields after the change (field %u, the sound %+.1f samples)", what, conv, lag);
+	CHECK(change >= RUN || (conv == change + settle && fabs(lag) < by * settle * n * fmax(ideal[0], ideal[1]) / 65536 + 4), "%s: the step isn't there %u fields after the change (field %u, the sound %+.1f samples)", what, settle, conv, lag);
+}
+
+// vid_stream_clock by itself, a PAL machine's stamps (20,056 us a field,
+// rate 15,556,557 mHz: step 65536): which field times it keeps
+static uint32_t clock_run(uint32_t t, uint32_t d, int n)	// n more stamps d apart from t on: the last
+{
+	for (int i = 0; i < n; i++)
+		vid_stream_clock(&vs, t += d, VID_LINES_PAL);
+	return t;
+}
+static void clock_cases(void)
+{
+	static const uint8_t h[VID_HDR_SIZE] = { 'A', '8', 'V', '1', 2, 1, 1, 0, 1, 0, 0, 0, 0x8D, 0x5F, 0xED, 0x00 };
+	const uint32_t D = 20056, T0 = 5000000;
+	uint32_t t;
+#define OPEN() (open_mem(h, sizeof h), vs.step = 12345)	/* (a step that no measure gives: any change shows) */
+	// the first stamp has none before it: 16 field times are 17 stamps
+	OPEN();
+	t = clock_run(T0 - D, D, 16);
+	CHECK(vs.step == 12345 && vs.tn == 15 && vs.rej == 0, "16 stamps: step %u, %u kept", vs.step, vs.tn);
+	t = clock_run(t, D, 1);
+	CHECK(vs.step == 65536 && vs.sum == 16 * D, "17 stamps: step %u, sum %u", vs.step, vs.sum);
+	// a first stamp under 65,536 (the timer has just gone round, or the video starts 60 ms after power-on) isn't a
+	// field time either: 17 stamps all the same
+	OPEN();
+	t = clock_run(40000 - D, D, 16);
+	CHECK(vs.step == 12345 && vs.tn == 15, "a small first stamp: step %u a stamp early, %u kept", vs.step, vs.tn);
+	clock_run(t, D, 1);
+	CHECK(vs.step == 65536 && vs.sum == 16 * D, "a small first stamp: step %u, sum %u", vs.step, vs.sum);
+	// a stamp of 0 (a microsecond in 71 minutes) reads as none before the next: that field time is lost, no more
+	OPEN();
+	t = clock_run(0u - 17 * D, D, 17);		// (the 17th stamp is 0)
+	CHECK(t == 0 && vs.step == 65536 && vs.sum == 16 * D && vs.rej == 0, "to a stamp of 0: step %u, sum %u", vs.step, vs.sum);
+	clock_run(t, D, 1);
+	CHECK(vs.step == 65536 && vs.sum == 16 * D && vs.rej == 1, "the stamp after 0: sum %u, %u in a row", vs.sum, vs.rej);
+	clock_run(D, D, 1);
+	CHECK(vs.step == 65536 && vs.sum == 16 * D && vs.rej == 0, "and the next: sum %u, %u in a row", vs.sum, vs.rej);
+	// one that doesn't fit while the first 16 come in: left out, the measure a stamp later
+	OPEN();
+	t = clock_run(T0 - D, D, 9);
+	t = clock_run(t, 2 * D, 1);
+	t = clock_run(t, D, 7);
+	CHECK(vs.step == 12345 && vs.tn == 15, "8 field times, one twice as long, 7: step %u, %u kept", vs.step, vs.tn);
+	clock_run(t, D, 1);
+	CHECK(vs.step == 65536 && vs.sum == 16 * D, "and the 16th: step %u, sum %u", vs.step, vs.sum);
+	// the edge: 1/8 of the mean off fits, a microsecond more doesn't (sum 320,896: sum >> 3 is 40,112; 16 x 2,507 = 40,112)
+	static const struct { int32_t off; int fits; } edge[] = { { 2507, 1 }, { -2507, 1 }, { 2508, 0 }, { -2508, 0 }, { 20056, 0 }, { -20056, 0 }, { 50000, 0 } };
+	for (unsigned i = 0; i < sizeof edge / sizeof edge[0]; i++) {
+		OPEN();
+		t = clock_run(T0 - D, D, 17);
+		uint32_t sum = vs.sum;
+		vid_stream_clock(&vs, t + D + edge[i].off, VID_LINES_PAL);
+		CHECK((vs.sum != sum) == edge[i].fits && vs.rej == !edge[i].fits, "a field time %d us off the mean: sum %u from %u, %u in a row", edge[i].off, vs.sum, sum, vs.rej);
+	}
+	// VID_REJ - 1 that don't fit, then one that does: nothing has moved, the count is back at 0;
+	// VID_REJ: the measure is empty, the step stays, and comes again VID_AVG field times on
+	OPEN();
+	t = clock_run(T0 - D, D, 17);
+	t = clock_run(t, 2 * D, VID_REJ - 1);
+	CHECK(vs.step == 65536 && vs.sum == 16 * D && vs.rej == VID_REJ - 1, "%d field times twice as long: step %u, sum %u", VID_REJ - 1, vs.step, vs.sum);
+	t = clock_run(t, D, 1);
+	CHECK(vs.step == 65536 && vs.sum == 16 * D && vs.rej == 0, "and a good one: step %u, sum %u, %u in a row", vs.step, vs.sum, vs.rej);
+	t = clock_run(t, 2 * D, VID_REJ);
+	CHECK(vs.step == 65536 && vs.sum == 0 && vs.tn == 0 && vs.rej == 0, "%d twice as long: step %u, sum %u, %u kept", VID_REJ, vs.step, vs.sum, vs.tn);
+	t = clock_run(t, 2 * D, VID_AVG - 1);
+	CHECK(vs.step == 65536, "the new measure a field time short: step %u", vs.step);
+	clock_run(t, 2 * D, 1);
+	CHECK(vs.step == 131072 && vs.sum == 32 * D, "a machine twice as slow: step %u, sum %u", vs.step, vs.sum);
+#undef OPEN
 }
 
 // the tables: a hue map a direction (0 stays 0, a colour stays a colour),
@@ -518,7 +604,7 @@ int main(int argc, char **argv)
 	static const struct { const char *name; int n; double ns; } m[2] = {
 		{ "NTSC", VID_LINES_NTSC, 262 * 114 * 1e9 / 1789772.5 }, { "PAL", VID_LINES_PAL, 312 * 114 * 1e9 / 1773447.5 } };
 	for (int c = 1; c < argc; c++) {
-		char path[512], mach[64];
+		char path[512], mach[80];
 		size_t an, en;
 		vexp_t e;
 		snprintf(path, sizeof path, "%s.A8V", argv[c]);
@@ -538,15 +624,33 @@ int main(int argc, char **argv)
 			for (int o = 0; o < 3; o++) {
 				double per[2] = { m[i].ns * off[o], m[i].ns * off[o] };
 				snprintf(mach, sizeof mach, "%s machine%s", m[i].name, o == 1 ? " 1% slow" : o == 2 ? " 1% fast" : "");
-				stream_cases(file, mach, a8v, an, &e, m[i].n, per, 2 * RUN);
+				stream_cases(file, mach, a8v, an, &e, m[i].n, per, 2 * RUN, 2 * RUN, 0, 2 * RUN);
 			}
 			for (int o = 1; o < 3; o++) {
 				double per[2] = { m[i].ns, m[i].ns * off[o] };
 				snprintf(mach, sizeof mach, "%s machine, 1%% %s from field 300", m[i].name, o == 1 ? "slower" : "faster");
-				stream_cases(file, mach, a8v, an, &e, m[i].n, per, 300);
+				stream_cases(file, mach, a8v, an, &e, m[i].n, per, 300, 2 * RUN, 0, 2 * RUN);
+			}
+			// field times that aren't the machine's: one field twice as long, 5 and 12 of them, a stamp that is the one before's
+			static const struct { uint32_t n, stale; const char *what; } odd[] = {
+				{ 1, 2 * RUN, "field 200 takes twice" }, { 5, 2 * RUN, "fields 200-204 take twice" }, { 12, 2 * RUN, "fields 200-211 take twice" },
+				{ 0, 200, "field 200's stamp is 199's" } };
+			for (unsigned o = 0; o < sizeof odd / sizeof odd[0]; o++) {
+				double per[2] = { m[i].ns * (o & 1 ? 1.01 : 1), 0 };
+				per[1] = per[0];
+				snprintf(mach, sizeof mach, "%s machine%s, %s", m[i].name, o & 1 ? " 1% slow" : "", odd[o].what);
+				stream_cases(file, mach, a8v, an, &e, m[i].n, per, 2 * RUN, 200, odd[o].n, odd[o].stale);
+			}
+			// a machine that changes by more than a field time may be off (1/8), and by nearly that
+			static const double far[3] = { 1.10, 1.25, 0.80 };
+			for (int o = 0; o < 3; o++) {
+				double per[2] = { m[i].ns, m[i].ns * far[o] };
+				snprintf(mach, sizeof mach, "%s machine, field time x %.2f from field 300", m[i].name, far[o]);
+				stream_cases(file, mach, a8v, an, &e, m[i].n, per, 300, 2 * RUN, 0, 2 * RUN);
 			}
 		}
 	}
+	clock_cases();
 	sound_cases();
 	sig_cases();
 	colour_cases();
