@@ -495,12 +495,12 @@ run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_atr400 period="$PAL"
 run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_atr400 tads=200
 if [ -f "$OLD" ]; then
 	echo "### upstream firmware (control: should fail on the 400/800 bus, pass on XL)"
-	# checked against upstream's own menu ROM: this fork's has changed since
-	UPROM="$(mktemp)"
-	git show "fb0b361:source/Pico VSCode Project/a8_pico_cart/rom.h" > "$UPROM"
+	# checked against upstream's own menu ROM: this fork's has changed since. It is made once beside the
+	# baseline (git is here, not on the bench's machines: tests/bench.py copies build/baseline with it)
+	UPROM="$(dirname "$OLD")/rom.h"
+	[ -f "$UPROM" ] || git show "fb0b361:source/Pico VSCode Project/a8_pico_cart/rom.h" > "$UPROM"
 	run "$OLD" ras expect-fail "" rom="$UPROM"
 	run "$OLD" xl expect-pass "" rom="$UPROM"
-	rm -f "$UPROM"
 fi
 echo "$fails unexpected result(s)"
 exit $fails

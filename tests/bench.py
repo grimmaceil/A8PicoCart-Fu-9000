@@ -121,7 +121,7 @@ def main():
         # the copy: one tar.gz (27 MB, 3 gzipped: the flash images), unpacked by each host's tar (Windows: tar.exe)
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode='w:gz') as t:
-            for d in ('source', 'tests') + (('build/rom',) if 'altirra' in suites else ()):	# (the menu ROM: Altirra's alone)
+            for d in ('source', 'tests') + (('build/rom',) if 'altirra' in suites else ()) + (('build/baseline',) if 'sim' in suites and os.path.isdir(os.path.join(ROOT, 'build/baseline')) else ()):	# (the menu ROM: Altirra's alone; the upstream control's firmware and rom.h: the sim's)
                 t.add(os.path.join(ROOT, d), d, filter=lambda ti: None if os.path.basename(ti.name) in ('node_modules', '__pycache__')
                       or ti.name == 'tests/altirra/roms' else ti)
             for src, name in fw:
