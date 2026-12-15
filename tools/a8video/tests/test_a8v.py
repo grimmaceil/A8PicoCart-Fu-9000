@@ -37,12 +37,12 @@ class TestA8V(unittest.TestCase):
         self.assertEqual(h, b"A8V1" + bytes([1, 0, 1, 0]) + struct.pack("<II", 60, 25) + bytes(48))
 
     def test_header_reads_back(self):
-        self.assertEqual(a8v.unpack_header(a8v.pack_header(70000, 3)), {"fields": 70000, "pictures": 3})
+        self.assertEqual(a8v.unpack_header(a8v.pack_header(70000, 3)), {"fields": 70000, "pictures": 3, "standard": 0})
 
     def test_header_rejects(self):
         good = a8v.pack_header(1, 1)
         for what, bad in (("magic", b"A8V2" + good[4:]), ("version", good[:4] + bytes([2]) + good[5:]),
-                          ("PAL", good[:5] + bytes([1]) + good[6:]), ("mode", good[:6] + bytes([0]) + good[7:]),
+                          ("standard", good[:5] + bytes([2]) + good[6:]), ("mode", good[:6] + bytes([0]) + good[7:]),
                           ("short", good[:40])):
             with self.subTest(what), self.assertRaises(ValueError):
                 a8v.unpack_header(bad)
@@ -54,8 +54,22 @@ class TestA8V(unittest.TestCase):
         self.assertEqual((info["fields"], info["pictures"]), (3, 2))
         self.assertEqual(info["bytes"], os.path.getsize(self.path))
         hdr, fields = a8v.read_a8v(self.path)
-        self.assertEqual(hdr, {"fields": 3, "pictures": 2})
+        self.assertEqual(hdr, {"fields": 3, "pictures": 2, "standard": 0})
         self.assertEqual(fields, [(a[0], p1), (a[1], None), (a[2], p2)])
+
+    def test_pal(self):
+        """PAL: standard byte 1, 312 sound bytes a chunk."""
+        self.assertEqual(a8v.pack_header(60, 25, 1)[5], 1)
+        p1 = bytes(range(256)) * 30 + bytes(192)
+        a = [bytes([i]) * 312 for i in range(2)]
+        a8v.write_a8v(self.path, [(a[0], p1), (a[1], None)], 1)
+        hdr, fields = a8v.read_a8v(self.path)
+        self.assertEqual(hdr, {"fields": 2, "pictures": 1, "standard": 1})
+        self.assertEqual(fields, [(a[0], p1), (a[1], None)])
+        with self.assertRaises(ValueError):                  # NTSC's 262 in a PAL file
+            a8v.write_a8v(self.path, [(bytes(262), p1)], 1)
+        with self.assertRaises(ValueError):                  # and PAL's 312 in an NTSC one
+            a8v.write_a8v(self.path, [(bytes(312), p1)], 0)
 
     def test_chunks_by_hand(self):
         # each chunk: u16 length, 262 sound bytes, raw deflate of the picture

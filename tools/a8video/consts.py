@@ -5,9 +5,27 @@ a8v.py (which imports this) from WSL's python3.
 Design: docs/superpowers/specs/2026-11-29-video-player-design.md
 """
 
-LINES = 262                         # scan lines a field
-LINE_RATE = 1789772.5 / 114         # 15,699.76 Hz: one sound sample a line
-FIELD_RATE = LINE_RATE / LINES      # 59.923 Hz
+STANDARD_NTSC = 0                   # header byte 5
+STANDARD_PAL = 1
+CPU_CLOCK = {0: 1789772.5, 1: 1773447.5}    # Hz; 114 cycles a line in both
+FIELD_LINES = {0: 262, 1: 312}      # scan lines a field = sound bytes a chunk
+
+
+def lines(std):
+    return FIELD_LINES[std]
+
+
+def line_rate(std):                 # one sound sample a line: 15,699.76 / 15,556.5 Hz
+    return CPU_CLOCK[std] / 114
+
+
+def field_rate(std):                # 59.923 / 49.86 Hz
+    return line_rate(std) / FIELD_LINES[std]
+
+
+LINES = lines(0)                    # NTSC's, for the modules that predate PAL
+LINE_RATE = line_rate(0)
+FIELD_RATE = field_rate(0)
 
 ROWS = 96                           # picture rows (two scan lines each)
 SCREEN_W = 80                       # GTIA pixels a line
@@ -22,7 +40,6 @@ PIC_MAX = 8192                      # the largest deflate stream of a picture
 HEADER = 64
 MAGIC = b"A8V1"
 VERSION = 1
-STANDARD_NTSC = 0
 MODE_APAC = 1                       # APAC with a palette per line
 
 SILENCE = 0                         # sound byte: all four voices off

@@ -197,6 +197,9 @@ void __ram_deferred_func(ENGINE(emulate_atr400))() {
  * it has none (counted). A clock never moves past the field's last block
  * (a spurious one would run the 6502 into what follows it); the 6502 mends
  * a slip itself (vplayer.asm: a VCOUNT check, then VID_REG_START).
+ * VID_REG_START says which machine it is (PAL or NTSC): core 0 builds the
+ * fields of the right length (f->lines) once it has seen it, and the start
+ * is ignored until the first one is ready.
  */
 void __ram_deferred_func(ENGINE(emulate_video))() {
 	RD4_LOW;
@@ -242,11 +245,20 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 					else
 						vid_underruns++;
 					lp = f->code;
-					lp_last = lp + (VID_LINES - 1) * VID_STRIDE;
+					lp_last = lp + (f->lines - 1) * VID_STRIDE;
 				}
 				else if (addr == VID_REG_START) {
-					lp = f->code;
-					lp_last = lp + (VID_LINES - 1) * VID_STRIDE;
+					// the data is the VCOUNT of the field's last line: 130 NTSC, 155 PAL. Core 0 makes
+					// fields of the machine's length once it has seen one; the start itself
+					// waits for the first (the sign-in block's JMP resync tries again a field later)
+					vid_mstd = 1 + (((last & DATA_GPIO_MASK) >> 13) > 140);
+					if (seq < vid_ready) {
+						win = f->win;
+						lp = f->code;
+						lp_last = lp + (f->lines - 1) * VID_STRIDE;
+					}
+					else
+						__sev();
 				}
 				else if (addr == VID_REG_STOP) {
 					vid_stop_req = 1;

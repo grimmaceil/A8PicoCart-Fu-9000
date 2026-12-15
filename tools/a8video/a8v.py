@@ -1,11 +1,12 @@
 """The .A8V file: what the A8PicoCart Fu 9000 video player plays.
 
   header, 64 bytes (little-endian):
-    "A8V1", u8 version (1), u8 standard (0: NTSC), u8 mode (1: APAC with a
-    palette per line), u8 flags (0), u32 fields, u32 pictures, zeros
-  then one chunk a field (1/59.923 s), in order:
+    "A8V1", u8 version (1), u8 standard (0: NTSC, 1: PAL), u8 mode (1: APAC
+    with a palette per line), u8 flags (0), u32 fields, u32 pictures, zeros
+  then one chunk a field (1/59.923 s NTSC, 1/49.86 s PAL), in order:
     u16 pic_len
-    262 bytes of sound: 8-bit unsigned, one a scan line, line 0 first
+    262 (NTSC) or 312 (PAL) bytes of sound: 8-bit unsigned, one a scan
+    line, line 0 first
     pic_len bytes: a raw deflate stream, or nothing (0: the picture stays)
 
 A picture is 7,872 bytes: 7,680 screen bytes (192 lines x 40, as ANTIC
@@ -18,12 +19,12 @@ Standard library only: the firmware's host tests use this from WSL.
 import struct
 import zlib
 
-from consts import (HEADER, LINES, MAGIC, MODE_APAC, PAYLOAD, PIC_MAX,
-                    STANDARD_NTSC, VERSION)
+from consts import (FIELD_LINES, HEADER, MAGIC, MODE_APAC, PAYLOAD, PIC_MAX,
+                    VERSION)
 
 
-def pack_header(fields, pictures):
-    return (MAGIC + bytes([VERSION, STANDARD_NTSC, MODE_APAC, 0])
+def pack_header(fields, pictures, std=0):
+    return (MAGIC + bytes([VERSION, std, MODE_APAC, 0])
             + struct.pack("<II", fields, pictures) + bytes(HEADER - 16))
 
 
@@ -32,10 +33,10 @@ def unpack_header(b):
         raise ValueError("not an A8V file")
     if b[4] != VERSION:
         raise ValueError(f"A8V version {b[4]}, this reads {VERSION}")
-    if b[5] != STANDARD_NTSC or b[6] != MODE_APAC:
+    if b[5] not in FIELD_LINES or b[6] != MODE_APAC:
         raise ValueError(f"A8V standard {b[5]} mode {b[6]}: not supported")
     fields, pictures = struct.unpack_from("<II", b, 8)
-    return {"fields": fields, "pictures": pictures}
+    return {"fields": fields, "pictures": pictures, "standard": b[5]}
 
 
 def _deflate(data):
@@ -43,15 +44,16 @@ def _deflate(data):
     return c.compress(data) + c.flush()
 
 
-def write_a8v(path, fields):
-    """fields: (audio, payload or None) for each field, in order. Returns
+def write_a8v(path, fields, std=0):
+    """fields: (audio, payload or None) for each field, in order; std: 0 NTSC,
+    1 PAL. Returns
     {'fields', 'pictures', 'bytes'}."""
     prev = bytes(PAYLOAD)
     chunks = []
     pictures = 0
     for i, (audio, payload) in enumerate(fields):
-        if len(audio) != LINES:
-            raise ValueError(f"field {i}: {len(audio)} sound bytes, not {LINES}")
+        if len(audio) != FIELD_LINES[std]:
+            raise ValueError(f"field {i}: {len(audio)} sound bytes, not {FIELD_LINES[std]}")
         if payload is None:
             if i == 0:
                 raise ValueError("field 0 needs a picture")
@@ -67,7 +69,7 @@ def write_a8v(path, fields):
         chunks.append(struct.pack("<H", len(z)) + bytes(audio) + z)
     if not chunks:
         raise ValueError("no fields")
-    data = pack_header(len(chunks), pictures) + b"".join(chunks)
+    data = pack_header(len(chunks), pictures, std) + b"".join(chunks)
     with open(path, "wb") as f:
         f.write(data)
     return {"fields": len(chunks), "pictures": pictures, "bytes": len(data)}
@@ -83,8 +85,8 @@ def read_a8v(path):
     out = []
     for i in range(hdr["fields"]):
         (n,) = struct.unpack_from("<H", data, at)
-        audio = data[at + 2:at + 2 + LINES]
-        at += 2 + LINES
+        audio = data[at + 2:at + 2 + FIELD_LINES[hdr["standard"]]]
+        at += 2 + FIELD_LINES[hdr["standard"]]
         payload = None
         if n:
             d = zlib.decompress(data[at:at + n], -15)

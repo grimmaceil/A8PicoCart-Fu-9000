@@ -30,6 +30,15 @@ class TestPalette(unittest.TestCase):
         d = np.linalg.norm(ab[:, None] - ab[None, :], axis=2)
         self.assertGreater(d[~np.eye(15, dtype=bool)].min(), 5)
 
+    def test_pal_model(self):       # PAL's stand-in: greys on hue 0, the hues spread round the circle
+        p = palette.pal_model()
+        self.assertTrue(np.allclose(p[0, :, 0], p[0, :, 1]) and np.allclose(p[0, :, 1], p[0, :, 2]))
+        ab = palette.to_lab(p)[1:, 8, 1:]
+        ang = np.sort(np.degrees(np.arctan2(ab[:, 1], ab[:, 0])) % 360)
+        self.assertLess(np.diff(np.r_[ang, ang[0] + 360]).max(), 90)
+        self.assertTrue(np.array_equal(palette.model(1), palette.pal_model()))
+        self.assertTrue(np.array_equal(palette.model(0), palette.ntsc_model()))
+
     def test_load_pal(self):
         raw = bytes((i * 3 + c) % 256 for i in range(256) for c in range(3))
         with tempfile.TemporaryDirectory() as d:

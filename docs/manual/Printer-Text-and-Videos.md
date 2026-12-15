@@ -43,17 +43,20 @@ lines wrap. Characters the Atari doesn't have show as an inverse dot.
 
 ## Videos
 
-The cart plays short video clips with sound (`.A8V` files) on an Atari with
-an **NTSC** picture. RETURN on one plays it, over and over; **any key, START,
+The cart plays short video clips with sound (`.A8V` files) on an NTSC or a
+PAL Atari. RETURN on one plays it, over and over; **any key, START,
 SELECT, OPTION or the fire button of either joystick** goes back to the menu
 (in the same folder). RESET doesn't stop it.
 
 - **Try it:** the repository's
   [video/SAMPLE.A8V](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/video).
+- **PAL and NTSC:** a clip plays on either, but its colours are right only on
+  the standard it was made for (the converter's `--standard pal`); on the
+  other it also runs 0.9% fast or slow.
 - **Make your own** from any clip a PC can play (mp4, avi, mov ...) with the
   converter in [tools/a8video](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/tools/a8video)
   (Windows, Linux, macOS; Python 3 is the only thing to install). A minute of
   video takes about 20 minutes to make and 2 to 6 MB of the drive.
 - **The file's header** carries its format version (1, the format of v0.3).
   A file the player can't play is refused with `A8V: a newer version` or
-  `A8V: not NTSC APAC`, never shown wrong.
+  `A8V: not APAC`, never shown wrong.

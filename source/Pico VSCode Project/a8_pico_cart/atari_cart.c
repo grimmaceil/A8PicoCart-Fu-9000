@@ -1179,6 +1179,7 @@ volatile uint32_t vid_ready;		// fields core 0 has made (0 to vid_ready - 1)
 volatile uint32_t vid_underruns;	// fields core 1 played again, waiting for core 0
 volatile uint8_t vid_stop_req;		// the 6502 saw a key
 volatile uint8_t vid_quit_req;		// the 6502 went back to the menu
+volatile uint8_t vid_mstd;			// the machine, from the 6502 (VID_REG_START): 0 not yet, 1 NTSC, 2 PAL
 static volatile bool vid_active;	// a video plays: a fault paints the screen red (video_fault_paint)
 // The menu after a video: the Pico hasn't restarted, and the sample point
 // the last scan chose is kept, with no scan (CART_CMD_BUS_SCAN). It was
@@ -1998,20 +1999,20 @@ static int video_open(const char *path, char *msg)
 	uint8_t audio[VID_LINES];
 	int r = vid_stream_open(vid_s);
 	if (r == VID_OK)
-		r = vid_stream_next(vid_s, audio);
-	if (r != 1) {
+		r = vid_stream_next(vid_s, audio, 1);		// the first picture decodes
+	if (r == 1)
+		r = vid_stream_open(vid_s);		// (and from the start again, for video_run)
+	if (r != VID_OK) {
 		f_close(vid_fil);
 		strcpy(msg, r == VID_ERR_MAGIC ? "Not an A8V video" :
 			r == VID_ERR_VERSION ? "A8V: a newer version" :
-			r == VID_ERR_FORMAT ? "A8V: not NTSC APAC" : "A8V: bad file");
+			r == VID_ERR_FORMAT ? "A8V: not APAC" : "A8V: bad file");
 		return -1;
 	}
 	for (int w = 0; w < 4; w++) {
 		memset(vid_win[w], 0, VID_WIN_SIZE);
 		memcpy(vid_win[w] + (VP_BASE - 0xA000), vplayer_bin, VP_LEN);
 	}
-	vid_fill_screen(vid_win[0], vid_s->payload, false);
-	vid_fill_screen(vid_win[1], vid_s->payload, true);
 	vid_jumps = (vid_jumps_t){
 		.clock_stub = VP_CLOCK_STUB,
 		.frame_end = VP_FRAME_END,
@@ -2021,12 +2022,11 @@ static int video_open(const char *path, char *msg)
 	memset(vid_ring, 0, VID_RING * sizeof(vid_field_t));
 	for (int i = 0; i < VID_RING; i++)
 		vid_ring[i].next = &vid_ring[(i + 1) % VID_RING];
-	vid_build_field(&vid_ring[0], vid_s->payload + VID_SCREEN_BYTES, audio, false, &vid_jumps, VP_FRAME_END);
-	vid_ring[0].win = vid_win[0];
-	vid_last_sample = audio[VID_LINES - 1];
+	vid_ring[0].win = vid_win[0];	// (the 6502's start is in every window, and runs before the first field)
 	vid_sig_block(vid_sig, VP_RESYNC);
 	vid_seq = 0;
-	vid_ready = 1;
+	vid_ready = 0;		// no field until the 6502 says which machine it is (video_run)
+	vid_mstd = 0;
 	vid_underruns = 0;
 	vid_stop_req = 0;
 	vid_quit_req = 0;
@@ -2067,8 +2067,19 @@ static void video_run(void)
 	vid_active = true;
 	multicore_launch_core1(video_core1);
 	int stopping = 0;	// 1: the fade next (its last line jumps to QUIT), 2: made
+	bool patched = false;
 	uint8_t audio[VID_LINES];
 	while (!vid_quit_req) {
+		if (!vid_mstd) {	// the 6502's first VID_REG_START says; core 1 ignores them until a field is ready
+			__wfe();
+			continue;
+		}
+		int pal = vid_mstd - 1, lines = pal ? VID_LINES_PAL : VID_LINES_NTSC;
+		if (!patched) {		// PAL's display list starts three blank lines earlier: the JVB at its end says where
+			patched = true;
+			for (int w = 0; w < 4 && pal; w++)
+				vid_win[w][VP_JVB - 0xA000] = VP_DLIST_PAL & 0xFF;
+		}
 		if (stopping == 0 && vid_stop_req)
 			stopping = 1;
 		bool swap = vid_ready & 1;		// every other field swapped
@@ -2078,12 +2089,12 @@ static void video_run(void)
 		}
 		vid_field_t *f = &vid_ring[vid_ready % VID_RING];
 		if (stopping == 1) {
-			vid_fade_audio(audio, vid_last_sample);
-			vid_build_field(f, vid_s->payload + VID_SCREEN_BYTES, audio, swap, &vid_jumps, VP_QUIT);
+			vid_fade_audio(audio, vid_last_sample, lines);
+			vid_build_field(f, pal, vid_s->payload + VID_SCREEN_BYTES, audio, swap, &vid_jumps, VP_QUIT);
 			f->win = vid_win[vid_cur * 2 + swap];
 			stopping = 2;
 		} else {
-			int r = vid_stream_next(vid_s, audio);
+			int r = vid_stream_next(vid_s, audio, lines);
 			if (r < 0) {		// a bad read: fade out, back to the menu
 				stopping = 1;
 				continue;
@@ -2097,9 +2108,9 @@ static void video_run(void)
 				vid_fill_screen(vid_win[vid_cur * 2 + 1], vid_s->payload, true);
 				vid_pic_seq = vid_ready;
 			}
-			vid_build_field(f, vid_s->payload + VID_SCREEN_BYTES, audio, swap, &vid_jumps, VP_FRAME_END);
+			vid_build_field(f, pal, vid_s->payload + VID_SCREEN_BYTES, audio, swap, &vid_jumps, VP_FRAME_END);
 			f->win = vid_win[vid_cur * 2 + swap];
-			vid_last_sample = audio[VID_LINES - 1];
+			vid_last_sample = audio[lines - 1];
 		}
 		__dmb();
 		vid_ready++;

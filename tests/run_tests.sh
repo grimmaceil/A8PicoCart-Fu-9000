@@ -175,12 +175,17 @@ python3 "$HERE/video/mkinflate.py" "$OUT/inflate.bin"
 gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_inflate.c" "$FW/inflate.c" -o "$OUT/test_inflate"
 "$OUT/test_inflate" "$OUT/inflate.bin"
 python3 "$HERE/video/mkclip.py" "$OUT/clip"
+python3 "$HERE/video/mkclip.py" "$OUT/clipp" pal
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_video.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_video"
-"$OUT/test_video" "$OUT/clip"
+"$OUT/test_video" "$OUT/clip" "$OUT/clipp"
 gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/video/vsim.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/vsim"
 runs=0
+# each run on both machines, with the NTSC clip and the PAL clip: a file of
+# either standard plays on either machine
+for clip in clip clipp; do
+for machine in ntsc pal; do
 while read -r args; do
-	"$OUT/vsim" "$OUT/clip.A8V" $args > "$OUT/vsim.log" || { echo "vsim $args: FAIL"; cat "$OUT/vsim.log"; exit 1; }
+	"$OUT/vsim" "$OUT/$clip.A8V" $args machine=$machine > "$OUT/vsim.log" || { echo "vsim $clip $args machine=$machine: FAIL"; cat "$OUT/vsim.log"; exit 1; }
 	runs=$((runs + 1))
 done <<'RUNS'
 600
@@ -197,7 +202,9 @@ done <<'RUNS'
 150 key=fire held
 150 key=fire2 held
 RUNS
-echo "vsim: PASS ($runs runs: the clip checked line by line, three faults mended, seven keys: both ports' fire)"
+done
+done
+echo "vsim: PASS ($runs runs: the NTSC and the PAL clip on an NTSC and a PAL machine, checked line by line, three faults mended, seven keys: both ports' fire)"
 log=$(python3 -m unittest discover -s "$HERE/../tools/a8video/tests" -p test_a8v.py 2>&1) || { echo "$log"; exit 1; }
 echo "test_a8v.py (the converter's file format): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
 # no personal paths or addresses in the tracked files (public repository)

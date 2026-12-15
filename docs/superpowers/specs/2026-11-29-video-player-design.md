@@ -35,8 +35,7 @@ Goals:
 Non-goals (this version):
 - Decoding MP4 or any other format on the Pico (the user: "conversion on
   the PC is probably necessary").
-- PAL. On a PAL machine it plays, but pictures change mid-frame (tearing)
-  and everything runs 1% slow.
+- PAL (done after v0.3: `docs/400-800-PORT.md`, "The video player on PAL").
 - Long clips. The cart's flash is ~15 MB, shared with the user's games;
   the whole 3.5-minute song would be ~12 MB of picture plus 3.3 MB of
   sound.

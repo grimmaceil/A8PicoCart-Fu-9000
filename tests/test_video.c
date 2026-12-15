@@ -16,7 +16,7 @@
 static int failures, cases;
 #define CHECK(c, ...) do { cases++; if (!(c)) { failures++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
-#define REC (1 + VID_LINES + VID_PAYLOAD)	// a field in STEM.expect
+#define REC (1 + VID_LINES_NTSC + VID_PAYLOAD)	// a field in STEM.expect
 
 static uint8_t *slurp(const char *path, size_t *n)
 {
@@ -72,7 +72,7 @@ static void header_cases(void)
 		{ 0, 'a', VID_ERR_MAGIC, "magic a8V1" },
 		{ 4, 2, VID_ERR_VERSION, "version 2" },
 		{ 4, 0, VID_ERR_VERSION, "version 0" },
-		{ 5, 1, VID_ERR_FORMAT, "standard 1 (PAL)" },
+		{ 5, 2, VID_ERR_FORMAT, "standard 2" },
 		{ 6, 0, VID_ERR_FORMAT, "mode 0" },
 		{ 6, 2, VID_ERR_FORMAT, "mode 2" },
 	};
@@ -106,11 +106,38 @@ static void clip_cases(const uint8_t *a8v, size_t an, const uint8_t *ex, size_t 
 		"open: %d, %u fields, %u pictures (want %u, %u)", r, vs.hdr.fields, vs.hdr.pictures, fields, pics);
 	for (uint32_t i = 0; i < 2 * fields + 3; i++) {
 		const uint8_t *e = ex + (i % fields) * REC;
-		uint8_t audio[VID_LINES];
-		r = vid_stream_next(&vs, audio);
+		uint8_t audio[VID_LINES_NTSC];
+		r = vid_stream_next(&vs, audio, VID_LINES_NTSC);
 		CHECK(r == e[0], "field %u (%u of the file): %d, want %d", i, i % fields, r, e[0]);
-		CHECK(memcmp(audio, e + 1, VID_LINES) == 0, "field %u: its sound", i);
-		CHECK(memcmp(vs.payload, e + 1 + VID_LINES, VID_PAYLOAD) == 0, "field %u: its picture", i);
+		CHECK(memcmp(audio, e + 1, VID_LINES_NTSC) == 0, "field %u: its sound", i);
+		CHECK(memcmp(vs.payload, e + 1 + VID_LINES_NTSC, VID_PAYLOAD) == 0, "field %u: its picture", i);
+	}
+}
+
+// a file of either standard on a machine of either: the sound is one stream,
+// n samples a field from where the last field ended, round and round the
+// file; the picture is the latest to have come in (every one is decoded)
+static void stream_cases(const char *what, const uint8_t *a8v, size_t an, const uint8_t *ex, size_t en, int lf, int n)
+{
+	size_t rec = 1 + lf + VID_PAYLOAD;
+	uint32_t fields = (uint32_t)(en / rec);
+	int r = open_mem(a8v, an);
+	CHECK(r == VID_OK && vs.hdr.pal == (lf == VID_LINES_PAL), "%s: open: %d", what, r);
+	for (uint32_t i = 0; i < 2 * fields + 5; i++) {
+		uint8_t audio[VID_LINES];
+		r = vid_stream_next(&vs, audio, n);
+		int want_pic = 0;
+		for (unsigned long c = ((unsigned long)i * n + lf - 1) / lf; c * lf < (unsigned long)(i + 1) * n; c++)
+			want_pic |= ex[(c % fields) * rec];
+		CHECK(r == want_pic, "%s: field %u: %d, want %d", what, i, r, want_pic);
+		int bad = 0;
+		for (int k = 0; k < n; k++) {
+			unsigned long p = ((unsigned long)i * n + k) % ((unsigned long)fields * lf);
+			bad += audio[k] != ex[(p / lf) * rec + 1 + p % lf];
+		}
+		CHECK(!bad, "%s: field %u: %d wrong samples", what, i, bad);
+		unsigned long c = (((unsigned long)i + 1) * n - 1) / lf % fields;
+		CHECK(memcmp(vs.payload, ex + c * rec + 1 + lf, VID_PAYLOAD) == 0, "%s: field %u: its picture (file field %lu)", what, i, c);
 	}
 }
 
@@ -118,7 +145,7 @@ static size_t chunk_at(const uint8_t *a8v, uint32_t field)	// where a field's ch
 {
 	size_t at = VID_HDR_SIZE;
 	for (uint32_t f = 0; f < field; f++)
-		at += 2 + VID_LINES + (a8v[at] | a8v[at + 1] << 8);
+		at += 2 + VID_LINES_NTSC + (a8v[at] | a8v[at + 1] << 8);
 	return at;
 }
 
@@ -128,12 +155,12 @@ static void broken(const char *what, const uint8_t *b, size_t n, uint32_t k, int
 	int r = open_mem(b, n);
 	CHECK(r == VID_OK, "%s: open %d", what, r);
 	for (uint32_t f = 0; f < k; f++) {
-		uint8_t audio[VID_LINES];
-		r = vid_stream_next(&vs, audio);
+		uint8_t audio[VID_LINES_NTSC];
+		r = vid_stream_next(&vs, audio, VID_LINES_NTSC);
 		CHECK(r == ex[f * REC], "%s: field %u: %d", what, f, r);
 	}
-	uint8_t audio[VID_LINES];
-	r = vid_stream_next(&vs, audio);
+	uint8_t audio[VID_LINES_NTSC];
+	r = vid_stream_next(&vs, audio, VID_LINES_NTSC);
 	CHECK(r == want, "%s: field %u: %d, want %d", what, k, r, want);
 }
 
@@ -144,11 +171,11 @@ static void damage_cases(const uint8_t *a8v, size_t an, const uint8_t *ex)
 	CHECK(ex[k * REC] == 1, "field %u has a picture", k);
 	size_t at = chunk_at(a8v, k);
 	unsigned zn = a8v[at] | a8v[at + 1] << 8;
-	broken("cut in a stream", a8v, at + 2 + VID_LINES + zn / 2, k, VID_ERR_READ, ex);
+	broken("cut in a stream", a8v, at + 2 + VID_LINES_NTSC + zn / 2, k, VID_ERR_READ, ex);
 	broken("cut in the sound", a8v, at + 2 + 100, k, VID_ERR_READ, ex);
 	broken("cut in a length", a8v, at + 1, k, VID_ERR_READ, ex);
 	memcpy(b, a8v, an);
-	b[at + 2 + VID_LINES] = 0x07;		// block type 3
+	b[at + 2 + VID_LINES_NTSC] = 0x07;		// block type 3
 	broken("a damaged stream", b, an, k, VID_ERR_DATA, ex);
 	memcpy(b, a8v, an);
 	b[at] = 0x01; b[at + 1] = 0x20;	// 8,193
@@ -166,8 +193,8 @@ static void damage_cases(const uint8_t *a8v, size_t an, const uint8_t *ex)
 		for (int padded = 0; padded < 2; padded++) {
 			size_t len = lens[t], n = VID_HDR_SIZE, z0;
 			memcpy(b, a8v, VID_HDR_SIZE);
-			z0 = n + 2 + VID_LINES;
-			memset(b + VID_HDR_SIZE + 2, 0x80, VID_LINES);
+			z0 = n + 2 + VID_LINES_NTSC;
+			memset(b + VID_HDR_SIZE + 2, 0x80, VID_LINES_NTSC);
 			n = z0;
 			b[n++] = 0x01;			// final, stored
 			b[n++] = len & 0xFF; b[n++] = (uint8_t)(len >> 8);
@@ -180,9 +207,9 @@ static void damage_cases(const uint8_t *a8v, size_t an, const uint8_t *ex)
 			b[VID_HDR_SIZE] = (n - z0) & 0xFF;
 			b[VID_HDR_SIZE + 1] = (uint8_t)((n - z0) >> 8);
 			int r = open_mem(b, n);
-			uint8_t audio[VID_LINES];
+			uint8_t audio[VID_LINES_NTSC];
 			if (r == VID_OK)
-				r = vid_stream_next(&vs, audio);
+				r = vid_stream_next(&vs, audio, VID_LINES_NTSC);
 			int want = len == VID_PAYLOAD ? 1 : VID_ERR_DATA;
 			CHECK(r == want, "a picture of %zu bytes%s: %d, want %d", len,
 				padded ? " in a stream of 8,192" : "", r, want);
@@ -195,12 +222,12 @@ static void damage_cases(const uint8_t *a8v, size_t an, const uint8_t *ex)
 	open_mem(a8v, an);
 	uint32_t fields = vs.hdr.fields;
 	for (uint32_t f = 0; f < fields; f++) {
-		uint8_t audio[VID_LINES];
-		vid_stream_next(&vs, audio);
+		uint8_t audio[VID_LINES_NTSC];
+		vid_stream_next(&vs, audio, VID_LINES_NTSC);
 	}
 	mem.seek_fails = 1;
-	uint8_t audio[VID_LINES];
-	int r = vid_stream_next(&vs, audio);
+	uint8_t audio[VID_LINES_NTSC];
+	int r = vid_stream_next(&vs, audio, VID_LINES_NTSC);
 	CHECK(r == VID_ERR_READ, "back to the start fails: %d", r);
 	free(b);
 }
@@ -222,16 +249,16 @@ static void sound_cases(void)
 		CHECK(dist && sum == level && hi - lo <= 1, "sample %d: voices %02X %02X %02X %02X, want level %d",
 			s, audc[0], audc[1], audc[2], audc[3], level);
 	}
-	uint8_t a[VID_LINES];
-	vid_fade_audio(a, 200);
+	uint8_t a[VID_LINES_NTSC];
+	vid_fade_audio(a, 200, VID_LINES_NTSC);
 	int down = 1;
-	for (int k = 1; k < VID_LINES; k++)
+	for (int k = 1; k < VID_LINES_NTSC; k++)
 		down &= a[k] <= a[k - 1];
-	CHECK(a[0] == 200 && a[VID_LINES - 1] == 0 && down && a[VID_LINES / 2] > 90 && a[VID_LINES / 2] < 110,
-		"the fade from 200: %d ... %d ... %d", a[0], a[VID_LINES / 2], a[VID_LINES - 1]);
-	vid_fade_audio(a, 0);
+	CHECK(a[0] == 200 && a[VID_LINES_NTSC - 1] == 0 && down && a[VID_LINES_NTSC / 2] > 90 && a[VID_LINES_NTSC / 2] < 110,
+		"the fade from 200: %d ... %d ... %d", a[0], a[VID_LINES_NTSC / 2], a[VID_LINES_NTSC - 1]);
+	vid_fade_audio(a, 0, VID_LINES_NTSC);
 	int silent = 1;
-	for (int k = 0; k < VID_LINES; k++)
+	for (int k = 0; k < VID_LINES_NTSC; k++)
 		silent &= a[k] == 0;
 	CHECK(silent, "the fade from 0");
 }
@@ -248,7 +275,7 @@ static void sig_cases(void)
 
 int main(int argc, char **argv)
 {
-	if (argc < 2) { fprintf(stderr, "usage: test_video STEM\n"); return 2; }
+	if (argc < 2) { fprintf(stderr, "usage: test_video STEM [PALSTEM]\n"); return 2; }
 	char path[512];
 	size_t an, en;
 	snprintf(path, sizeof path, "%s.A8V", argv[1]);
@@ -257,6 +284,17 @@ int main(int argc, char **argv)
 	uint8_t *ex = slurp(path, &en);
 	header_cases();
 	clip_cases(a8v, an, ex, en);
+	if (argc > 2) {		// the PAL clip too (STEM2): both files on both machines
+		snprintf(path, sizeof path, "%s.A8V", argv[2]);
+		size_t pn, pen;
+		uint8_t *pa = slurp(path, &pn);
+		snprintf(path, sizeof path, "%s.expect", argv[2]);
+		uint8_t *pe = slurp(path, &pen);
+		stream_cases("NTSC file, NTSC machine", a8v, an, ex, en, VID_LINES_NTSC, VID_LINES_NTSC);
+		stream_cases("NTSC file, PAL machine", a8v, an, ex, en, VID_LINES_NTSC, VID_LINES_PAL);
+		stream_cases("PAL file, PAL machine", pa, pn, pe, pen, VID_LINES_PAL, VID_LINES_PAL);
+		stream_cases("PAL file, NTSC machine", pa, pn, pe, pen, VID_LINES_PAL, VID_LINES_NTSC);
+	}
 	damage_cases(a8v, an, ex);
 	sound_cases();
 	sig_cases();

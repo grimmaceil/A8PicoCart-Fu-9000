@@ -35,14 +35,17 @@
 #include <stdint.h>
 #include "inflate.h"
 
-#define VID_LINES			262		// scan lines a field (NTSC)
+#define VID_LINES_NTSC		262		// scan lines a field
+#define VID_LINES_PAL		312
+#define VID_LINES			VID_LINES_PAL	// the most
 #define VID_ROWS			192		// screen lines
 #define VID_LINE_BYTES		40
 #define VID_SCREEN_BYTES	(VID_ROWS * VID_LINE_BYTES)		// 7,680
 #define VID_PAYLOAD			(VID_SCREEN_BYTES + VID_ROWS)	// + a COLBK a line
 #define VID_HDR_SIZE		64
 #define VID_PIC_MAX			8192	// a picture's deflate stream at most
-#define VID_FIRST_LINE		32		// the picture's first scan line
+#define VID_FIRST_NTSC		32		// the picture's first scan line (8 + 3 blank lines of 8)
+#define VID_FIRST_PAL		56		// (8 + 6)
 #define VID_WIN_SIZE		8192	// $A000-$BFFF
 #define VID_BLOCK			64		// $D5xx's reads: the low 6 bits
 #define VID_STRIDE			40		// a scan line's code block
@@ -55,7 +58,7 @@
 #define VID_REG_QUIT		0xDF	// back to the menu
 #define VID_REG_CLOCK		0xF0	// the next line's block
 #define VID_REG_STOP		0xF1	// a key: fade, then QUIT
-#define VID_REG_START		0xF2	// this field's first block
+#define VID_REG_START		0xF2	// this field's first block; the data: VCOUNT of the field's last line, 130 (NTSC) or 155 (PAL)
 #define VID_REG_FIELD		0xF4	// the next field's first block
 
 #define VID_LINE_CODE		0xD500	// where the blocks run
@@ -69,6 +72,7 @@
 
 typedef struct {
 	uint32_t fields, pictures;
+	uint8_t pal;			// the file's standard: 0 NTSC, 1 PAL
 } vid_header_t;
 
 // The 6502's jumps: the stubs in its RAM and the player's routines (vplayer.h)
@@ -83,6 +87,7 @@ typedef struct vid_field {
 	// line k's block at k * VID_STRIDE (core 1 serves VID_BLOCK bytes from
 	// there: the last line's run on into the padding)
 	uint8_t code[VID_LINES * VID_STRIDE + VID_BLOCK - VID_STRIDE];
+	uint16_t lines;				// its blocks: VID_LINES_NTSC or VID_LINES_PAL
 	const uint8_t *win;			// the window this field shows (core 0 picks it)
 	struct vid_field *next;		// the ring's next field
 } vid_field_t;
@@ -99,13 +104,14 @@ void vid_block(uint8_t *blk, uint8_t prior, uint8_t colbk, const uint8_t audc[4]
 // 'A8' there, as for ATR mode)
 void vid_sig_block(uint8_t blk[VID_BLOCK], uint16_t resync);
 
-// a field: COLBK from the picture (its 192 values), the field's 262
-// samples; swap: each row's two lines the other way round; last: the jump
-// after the last line (jp->frame_end, or jp->quit for the fade)
-void vid_build_field(vid_field_t *f, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
+// a field of the machine's standard (pal: 0 NTSC, 1 PAL): COLBK from the
+// picture (its 192 values), the field's sound (a sample a line); swap: each
+// row's two lines the other way round; last: the jump after the last line
+// (jp->frame_end, or jp->quit for the fade)
+void vid_build_field(vid_field_t *f, int pal, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
 	bool swap, const vid_jumps_t *jp, uint16_t last);
-// the sound from sample `from` down to 0 over a field
-void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from);
+// the sound from sample `from` down to 0 over n samples
+void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from, int n);
 
 // a picture's screen bytes into a window (lines 0-101 at $A000, 102-191 at
 // $B000); swap: lines 2r and 2r+1 exchanged
@@ -116,7 +122,9 @@ typedef struct {
 	int (*seek)(void *ctx, uint32_t off);			// 0 ok
 	void *ctx;
 	vid_header_t hdr;
-	uint32_t field;					// the next field's number
+	uint32_t field;					// the next file field's number
+	uint8_t chunk[VID_LINES];		// the sound of the file field being played...
+	uint16_t at, len;				// ...from sample `at` of `len` (a file field's lines)
 	uint8_t payload[VID_PAYLOAD];	// the current picture
 	uint8_t scratch[VID_PAYLOAD];
 	uint8_t zbuf[VID_PIC_MAX];
@@ -124,8 +132,12 @@ typedef struct {
 } vid_stream_t;
 
 int vid_stream_open(vid_stream_t *s);
-// the next field (after the last, the first again): 1 a new picture (in
-// s->payload), 0 the same, < 0 an error
-int vid_stream_next(vid_stream_t *s, uint8_t audio[VID_LINES]);
+// the sound of the next n lines (the machine's field), one a line, in a
+// stream that doesn't care how long a file field is: a PAL file on an NTSC
+// machine, or the other way round, plays at its line rate (0.9% off), in
+// step with its pictures. After the last file field the first again. 1: a
+// picture came in (the latest in s->payload; every one is decoded, the
+// XOR chain needs them), 0 none, < 0 an error
+int vid_stream_next(vid_stream_t *s, uint8_t audio[VID_LINES], int n);
 
 #endif

@@ -15,7 +15,7 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import a8v  # noqa: E402
 import a8video  # noqa: E402
-from consts import FIELD_RATE  # noqa: E402
+from consts import FIELD_RATE, field_rate  # noqa: E402
 
 FRAMES, FPS = 8, 25.0          # 0.32 s
 
@@ -48,6 +48,12 @@ class TestSchedule(unittest.TestCase):
                 with self.subTest(fps=fps, field=f):
                     self.assertLessEqual(p / fps, f / FIELD_RATE + 1e-9)
                     self.assertTrue(p == n - 1 or (p + 1) / fps > f / FIELD_RATE)
+
+    def test_pal(self):             # 49.86 fields a second
+        s = a8video.schedule(25, 25.0, 1.0, 1)
+        self.assertEqual(len(s), 50)
+        self.assertTrue(all(s.count(i) in (1, 2, 3) for i in range(25)) and s == sorted(s))
+        self.assertAlmostEqual(field_rate(1), 15556.5 / 312, places=2)
 
     def test_fields(self):          # fields = ceil(duration x 59.923)
         self.assertEqual(len(a8video.schedule(250, 30.0, 27.7)), math.ceil(27.7 * FIELD_RATE))
@@ -116,6 +122,22 @@ class TestRun(unittest.TestCase):
         cap = cv2.VideoCapture(stem + "-preview.avi")
         self.assertEqual((int(cap.get(cv2.CAP_PROP_FRAME_COUNT)), int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
                           int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))), (n, 560, 384))
+        cap.release()
+
+    def test_pal_end_to_end(self):      # --standard pal: 312 sound bytes a field, the PAL header
+        o = self.out("PAL.A8V")
+        r, text = self.run_main("--audio", self.wav, "-o", o, "--standard", "pal", "--preview")
+        self.assertEqual(r, 0)
+        hdr, fields = a8v.read_a8v(o)
+        n = math.ceil(FRAMES / FPS * field_rate(1))                  # 17
+        self.assertEqual((hdr["fields"], hdr["pictures"], hdr["standard"]), (n, FRAMES, 1))
+        self.assertTrue(all(len(a) == 312 for a, _ in fields))
+        snd = np.frombuffer(b"".join(a for a, _ in fields), np.uint8)
+        self.assertEqual((snd[0], snd[-1]), (0, 0))
+        self.assertGreater(int(snd[len(snd) // 2 - 500:len(snd) // 2 + 500].max())
+                           - int(snd[len(snd) // 2 - 500:len(snd) // 2 + 500].min()), 100)
+        cap = cv2.VideoCapture(o[:-4] + "-preview.avi")
+        self.assertEqual(int(cap.get(cv2.CAP_PROP_FRAME_COUNT)), n)
         cap.release()
 
     def test_no_sound_silent(self):     # no --audio and no ffmpeg: silent, with a word why

@@ -1,8 +1,8 @@
 # Sample video
 
 - `SAMPLE.A8V` (md5 `d56ad89e8493b74f8b951ec45cfcf4fb`, 734 KB, 8 s): a short sample
-  clip for the cart's video player. Copy it to the cart's drive with your
-  games; the menu lists it and RETURN plays it (NTSC Ataris; any key,
+  clip for the cart's video player (made for NTSC: on a PAL machine it plays, with its colours off). Copy it to the cart's drive with your
+  games; the menu lists it and RETURN plays it (any key,
   START, SELECT, OPTION or fire goes back to the menu). Credit below.
 
 The separate generated demo clip is no longer bundled; `SAMPLE.A8V` remains the repository's sample.
@@ -13,18 +13,26 @@ To make your own: [../tools/a8video/README.md](../tools/a8video/README.md).
 Every `.A8V` file starts with 64 bytes (numbers little-endian). The
 version is the format's: **version 1 is the format of release v0.3**, and
 it changes only when the format does. The player (`video.c`,
-`vid_parse_header`) plays version 1, NTSC, mode 1 and nothing else: any
+`vid_parse_header`) plays version 1, NTSC or PAL, mode 1 and nothing else: any
 other file gets a message in the menu (`A8V: a newer version`, `A8V: not
-NTSC APAC`), never a misread picture.
+APAC`), never a misread picture. A file plays on either kind of machine: the
+6502 player tells the cart which it is (`VID_START`'s data: VCOUNT of the
+last line, 130 or 155), and core 0 builds fields of the machine's length
+(262 or 312 lines, the picture's first line 32 or 56) from the file's
+sound, a sample a line, as one stream across the file's own fields. The
+pictures keep the hues they were converted with: a PAL file on an NTSC
+machine, or the other way round, has the wrong colours and plays 0.9% fast
+or slow. A field's chunk is a u16 picture length, 262 (NTSC) or 312 (PAL)
+sound bytes, then the picture's deflate stream.
 
 | Bytes | Field | Value in v0.3 |
 |---|---|---|
 | 0-3 | magic | `A8V1` |
 | 4 | version | 1 |
-| 5 | TV standard | 0: NTSC |
+| 5 | TV standard | 0: NTSC, 1: PAL |
 | 6 | picture mode | 1: APAC with a palette per line |
 | 7 | flags | 0 |
-| 8-11 | fields (the clip's length, about 60 a second) | `SAMPLE.A8V`: 504 |
+| 8-11 | fields (the clip's length, about 60 a second NTSC, 50 PAL) | `SAMPLE.A8V`: 504 |
 | 12-15 | pictures | `SAMPLE.A8V`: 210 |
 | 16-63 | reserved | zeros |
 

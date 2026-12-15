@@ -128,16 +128,16 @@ def clean(x, sr):
     return y
 
 
-def to_line_rate(x, sr):
-    return resample(lowpass(x, 0.45 * LINE_RATE, sr), sr, LINE_RATE)   # 4.
+def to_line_rate(x, sr, rate=LINE_RATE):
+    return resample(lowpass(x, 0.45 * rate, sr), sr, rate)   # 4.
 
 
-def to_8bit(y):
+def to_8bit(y, rate=LINE_RATE):
     """-> uint8, 0 = voices off; 5 ms ramps from 0 and back at the ends."""
     peak = np.abs(y).max()
     y = y / peak if peak > 0 else y                  # 5. normalize, soft clip
     y = np.tanh(1.3 * y) / np.tanh(1.3)
-    n = round(0.005 * LINE_RATE)
+    n = round(0.005 * rate)
     if len(y) > 4 * n:                               # fade the sound in and out
         f = np.linspace(0, 1, n)
         y[n:2 * n] *= f
@@ -157,10 +157,10 @@ def levels(s8):
     return np.round(np.asarray(s8, np.float64) * 60 / 255).astype(int)
 
 
-def preview_wav(s8, path):
+def preview_wav(s8, path, rate=LINE_RATE):
     """The four voices' sum as the Atari plays it (sample and hold), 44.1 kHz."""
     v = levels(s8) / 60.0 * 2 - 1
-    t = (np.arange(int(len(v) * PREV_SR / LINE_RATE)) * LINE_RATE / PREV_SR).astype(int)
+    t = (np.arange(int(len(v) * PREV_SR / rate)) * rate / PREV_SR).astype(int)
     out = v[np.clip(t, 0, len(v) - 1)] * 0.8
     pcm = (np.clip(out, -1, 1) * 32000).astype("<i2")
     with wave.open(path, "wb") as w:

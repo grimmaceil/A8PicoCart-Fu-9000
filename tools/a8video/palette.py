@@ -1,4 +1,4 @@
-"""The Atari's NTSC colours, as [hue][luminance] (16 x 16) sRGB 0-1.
+"""The Atari's NTSC (or PAL) colours, as [hue][luminance] (16 x 16) sRGB 0-1.
 
 The default is a model (YIQ, atari800-style: hue 1 at 303 degrees, 26.8
 degrees a step); Altirra's own palette can be exported from its colour
@@ -24,6 +24,25 @@ def ntsc_model():
                            y - .272 * i - .647 * q,
                            y - 1.106 * i + 1.703 * q)
     return np.clip(p, 0, 1)
+
+
+def pal_model():
+    """PAL's: a stand-in (YUV, the 15 hues 24 degrees apart from an orange
+    hue 1); Altirra's PAL export (--palette) is the truth."""
+    p = np.zeros((16, 16, 3), np.float32)
+    for hue in range(16):
+        for lum in range(16):
+            y = 0.05 + 0.95 * lum / 15
+            u = v = 0.0
+            if hue:
+                a = math.radians(110 + (hue - 1) * 24)
+                u, v = 0.2 * math.cos(a), 0.2 * math.sin(a)
+            p[hue, lum] = (y + 1.140 * v, y - 0.395 * u - 0.581 * v, y + 2.032 * u)
+    return np.clip(p, 0, 1)
+
+
+def model(std):
+    return pal_model() if std else ntsc_model()
 
 
 def load_pal(path):

@@ -4,7 +4,11 @@ Turns a video clip into an `.A8V` file the cart plays (copy it to the cart
 over USB, pick it in the menu). The picture is APAC with a palette per
 line: 75 x 96 colour pixels, each row a luminance line (GTIA mode 9,
 tinted) and a hue line (mode 11, with its own brightness). The sound is 8
-bits a scan line (15.7 kHz), played on POKEY's four voices. NTSC only.
+bits a scan line (15.7 kHz NTSC, 15.56 kHz PAL), played on POKEY's four
+voices. `--standard pal` makes a PAL file (312-line fields, 49.86 a
+second, PAL colours: a model, or Altirra's PAL export with `--palette`);
+the player plays either on either machine, but a file's colours are right
+only on the standard it was made for.
 Design: `docs/superpowers/specs/2026-11-29-video-player-design.md`; the
 file: `a8v.py`.
 

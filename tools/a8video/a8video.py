@@ -30,15 +30,16 @@ import a8v                                        # noqa: E402
 import apac                                       # noqa: E402
 import audio                                      # noqa: E402
 import palette                                    # noqa: E402
-from consts import FIELD_RATE, LINES, PIC_W, ROWS  # noqa: E402
+from consts import PIC_W, ROWS, field_rate, line_rate, lines  # noqa: E402
 
 WARN_BYTES = 8 * 1024 * 1024
 
 
-def schedule(n_pictures, fps, duration):
+def schedule(n_pictures, fps, duration, std=0):
     """The picture each field shows."""
-    fields = max(1, math.ceil(duration * FIELD_RATE - 1e-9))
-    return [min(int(f * fps / FIELD_RATE), n_pictures - 1) for f in range(fields)]
+    fr = field_rate(std)
+    fields = max(1, math.ceil(duration * fr - 1e-9))
+    return [min(int(f * fps / fr), n_pictures - 1) for f in range(fields)]
 
 
 def size_warning(nbytes):
@@ -96,7 +97,9 @@ def main(argv=None):
     ap.add_argument("--audio", help="a WAV file for the sound, instead of the clip's")
     ap.add_argument("--start", type=float, default=0.0)
     ap.add_argument("--end", type=float)
-    ap.add_argument("--palette", help="Altirra's exported palette (768 bytes)")
+    ap.add_argument("--standard", choices=("ntsc", "pal"), default="ntsc",
+                    help="the TV standard the file is for (default ntsc); a player shows either, but the colours are right only on this one")
+    ap.add_argument("--palette", help="Altirra's exported palette (768 bytes), of the same standard")
     ap.add_argument("--smooth", type=float, default=1.0, metavar="N",
                     help="limit how far a row's tint and brightness may stray from its neighbours' (default 1; 0 = off, 3 = flatter)")
     ap.add_argument("--grey", "--gray", action="store_true", help="black and white: every hue line neutral")
@@ -106,7 +109,9 @@ def main(argv=None):
     t0 = time.time()
     out = a.output or os.path.splitext(os.path.basename(a.clip))[0].upper() + ".A8V"
     stem = os.path.splitext(out)[0]
-    pal = palette.load_pal(a.palette) if a.palette else palette.ntsc_model()
+    std = int(a.standard == "pal")
+    LINES, FIELD_RATE = lines(std), field_rate(std)
+    pal = palette.load_pal(a.palette) if a.palette else palette.model(std)
 
     # the picture: where it is (bars cropped, from every 10th frame), then
     # each frame a field shows, fitted and converted in order
@@ -120,7 +125,7 @@ def main(argv=None):
         raise SystemExit(f"{a.clip}: no frames")
     box = apac.find_box(sample)
     sample = None
-    sched = schedule(n, fps, n / fps)
+    sched = schedule(n, fps, n / fps, std)
     wanted = set(sched)
     conv = apac.Apac(pal, smooth=a.smooth, grey=a.grey)
     pics, payloads, fitted = {}, {}, {}
@@ -144,7 +149,7 @@ def main(argv=None):
             print("sound: the clip has none: silent")
         else:
             x, sr = got
-            snd = audio.to_8bit(audio.to_line_rate(audio.clean(x, sr), sr))
+            snd = audio.to_8bit(audio.to_line_rate(audio.clean(x, sr), sr, line_rate(std)), line_rate(std))
     except RuntimeError as e:
         print(f"sound: {e}: silent")
     if snd is None:
@@ -155,7 +160,7 @@ def main(argv=None):
     for f, p in enumerate(sched):
         new = f == 0 or p != sched[f - 1]
         fields.append((snd[f * LINES:(f + 1) * LINES].tobytes(), payloads[p] if new else None))
-    info = a8v.write_a8v(out, fields)
+    info = a8v.write_a8v(out, fields, std)
     secs = len(sched) / FIELD_RATE
     print(f"{out}: {info['fields']} fields, {info['pictures']} pictures, "
           f"{info['bytes'] // 1024} KB ({info['bytes'] / 1024 / secs:.0f} KB/s), "
@@ -170,7 +175,7 @@ def main(argv=None):
         for p in sched:
             vw.write(shown[p])
         vw.release()
-        audio.preview_wav(snd, stem + "-preview.wav")
+        audio.preview_wav(snd, stem + "-preview.wav", line_rate(std))
         keys = sorted(pics)
         rows = []
         for p in (keys[len(keys) // 4], keys[len(keys) // 2], keys[3 * len(keys) // 4]):
