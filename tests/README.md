@@ -371,16 +371,21 @@ and streams made bit by bit: a distance of 32,768, a stored block padded
 with ones, and what zlib never makes (a distance before the start, length
 symbols 286-287, distance symbols 30-31, block type 3, a stored block's
 NLEN wrong, a code length code too full, a repeat with nothing before it).
-`test_video.c`: the file's header (magic, version, NTSC, APAC, no fields,
-no pictures, too short); a made-up clip (`video/mkclip.py`, written by the
-converter's own `a8v.py`, so no clip of anyone's is in git: 47 fields, a
-new picture two fields then three, one picture the same as the one
-before) read field by field twice round, each field's sound, its picture
-and whether it's new as `mkclip.py` says (`STEM.expect`, made without the
-`.A8V`); the clip cut in a length, a sound or a stream (`VID_ERR_READ`), a
+`test_video.c`: the file's header, both versions (magic, version, NTSC,
+APAC, no fields, no pictures or no rate, a rate of 33.5 kHz, too short);
+made-up clips (`video/mkclip.py`, no clip of anyone's is in git, each with
+`STEM.expect`, made without the `.A8V`: the file's records, their sound and
+the picture each shows): two version 1 files as release v0.3 made them
+(`video/a8v1.py`, the tests' own writer: 47 fields, a new picture two
+fields then three, one picture the same as the one before) and four
+version 2 files written by the converter's `a8v.py` (25, 29.97, 15 and 24
+pictures a second); the version 1 clip read field by field twice round;
+the clip cut in a length, a sound or a stream (`VID_ERR_READ`), a
 damaged stream and pictures that inflate to 5, 7,871 and 7,873 bytes
 (`VID_ERR_DATA`), field 0 without a picture and a stream of 8,193 bytes
-(`VID_ERR_FORMAT`; 8,192 plays), the way back to the start failing; the
+(`VID_ERR_FORMAT`; 8,192 plays), the way back to the start failing; a
+version 2 file cut in a record's lengths, its picture or the second piece
+of its sound, a record with no picture or no sound; the
 four voices for every sample (volume only, adding up to round(s x 60 /
 255), at most 1 apart); the fade; and the block the 6502 runs before
 VID_START (JMP resync, 'A8PC' at $D5FC for the menu's reboot stub). The
@@ -391,18 +396,22 @@ bytes only, as is and swapped, and `vid_map_colbk` the luminance lines'
 COLBK only; no table, the picture's own bytes; and for every new picture of
 both clips on both machines the windows and COLBKs are the mapped ones on
 the other standard and the file's on its own, the stream's picture
-unchanged. The stream at the machine's line rate: each clip on each machine
-for 640 fields (the file 11 to 16 times round), every sample the file's at
-the position `video/vpos.h` works out from the two CPU clocks (a file of
-the other standard: 66139/65536 or 64938/65536 file samples a line, from
-sample 0 again at the file's end), each field's picture the file field's
-that its last line is in, and on its own standard the file's fields one
-for one; the 16.16 position against the exact ratio's (at most a sample
-off); and the sound against the picture counted from the pictures as they
-come: always in the shown picture's file field, no further in the run's
-second half than in its first.
-`video/vsim.c`, the player on a simulated Atari (below), plays the clip 12
-times. And `tools/a8video/tests/test_a8v.py`, the converter's file format
+unchanged. The stream at the machine's measured rate: each clip on an NTSC
+and a PAL machine for 640 fields (the file 11 to 16 times round), the
+machine nominal, 1% slow, 1% fast and changing by 1% at field 300 (the
+field times as the Pico's timer stamps them, whole microseconds, the 32
+bits going round in the run): every sample the file's at the position
+`video/vpos.h` works out from the stamps (the step 1.0 until 16 fields are
+measured, then rate x 16 fields' time / (16 x lines), 16.16, to the
+nearest; from sample 0 again at the file's end), each field's picture the
+record's that its last line is in; the step itself within a last bit of
+the real ratio and never more than two neighbouring values, exactly 1.0
+with the file's samples one for one on the file's own nominal machine; the
+samples played against real time; and after the change the new step 20
+fields on.
+`video/vsim.c`, the player on a simulated Atari (below), plays the clips 115
+times. And `tools/a8video/tests/test_a8v.py`, the converter's file format,
+and `test_a8vupgrade.py`, a version 1 file rewritten as version 2
 (standard library only; the converter's other tests need numpy and OpenCV,
 see [its README](../tools/a8video/README.md)). **(Branch `video-tools`.)**
 The converter's tests also cover `--smooth` and `--grey`, and
@@ -433,8 +442,12 @@ The real 6502 player (`vplayer.h`) runs on a small 6502 with the scan
 line's timing (WSYNC; mode F's DMA: the display list, 40 playfield bytes,
 refresh), against core 1's engine and core 0's loop (copies of
 `cart_engines.h`'s `emulate_video` and `atari_cart.c`'s `video_run`, which
-need the Pico) with the real `video.c` and `inflate.c`. `run_tests.sh`
-plays the made-up clip: 600 frames; a lost VID_START, a VID_CLOCK write
+need the Pico) with the real `video.c` and `inflate.c`, and the Pico's 1
+MHz timer (the beam's cycles x the cycle's time: core 1's stamp of each
+field's start, from which core 0 takes the machine's rate; `period=US`
+makes the machine's field that long). `run_tests.sh`
+plays the made-up clips (version 1 and 2, both standards, on both
+machines; 15 to 29.97 pictures a second; machines 1% slow and fast): 600 frames; a lost VID_START, a VID_CLOCK write
 lost and one counted twice, at line 0 and in the middle of a picture, each
 mended within the frame after it (nothing wrong before it or after); and
 each key that stops it (START, SELECT, OPTION, a key, SHIFT, fire), held
@@ -448,11 +461,12 @@ clip's, field by field and in order: each display line's 40 bytes where
 the display list (read from the cart as ANTIC reads it, at line 8 of each
 frame) points, PRIOR (mode 9 or 11) and COLBK for each line, every other
 field with each row's two lines the other way round, and the sound's level
-on each line (a file of the other standard: the sample at `vpos.h`'s
-position, the picture the file field's at that position).
+on each line: the sample at `vpos.h`'s position, worked out from the
+stamps, the picture the record's at that position; and at the end the
+cart's step against the file's rate x the machine's line time.
 
 `video/run_vsim.sh FILE.A8V [FRAMES] [fault=NAME[@FRAME[:LINE]]] [key=NAME]
-[held]` runs it by hand on any `.A8V` (with `FILE.expect` beside it, the
+[held] [machine=ntsc|pal] [period=US]` runs it by hand on any `.A8V` (with `FILE.expect` beside it, the
 pictures and sound are checked too). What it can't do: core 0 and core 1
 are copies of the firmware's loops, not the loops themselves (the bus
 simulation runs the real UF2, but not a video: see below), and the Pico's timing
@@ -470,17 +484,24 @@ real player on a 6502 that makes its bus cycles, ANTIC's DMA stealing cycles
 what the firmware drives: the display list (3 or 6 blank lines, first
 picture line 32 or 56, JVB back to the list's start), each display line's 40
 bytes against `FILE.expect` (a file of the other standard: its hue lines
-and tints mapped through `colortab.h`, its sound and pictures at the
-machine's line rate: `pos()`, `vpos.h`'s rule), PRIOR, COLBK and the sound level per line,
+and tints mapped through `colortab.h`), PRIOR, COLBK and the sound level
+per line, the sound and the pictures at the rate the firmware measured:
+its stamps of the fields' starts are read out of its ring (rp2040js has the
+timer), each must be within 2 us of the bus's own time of the write and
+their mean period within 0.01% of the machine's, and the position follows
+from them by `vpos.h`'s rule,
 VID_START's data (130 or 155), 262 or 312 blocks a field, one start, no
 underruns, and every cart read driven 70 ns before PHI2 falls and held to 5
 ns after, nothing driven in other cycles. `sim/video_run.sh [FIELDS]` plays
-the NTSC and the PAL clip on an NTSC and a PAL machine (about a minute a
-run: rp2040js does ~100 s per simulated second); `CONTROLS=1` adds the
+two version 1 and two version 2 clips on an NTSC and a PAL machine, then
+one on a machine 1% slow and one on a machine 1% fast (`period=`), 30
+fields by default (the measured rate comes in at field 21; about a minute
+a run: rp2040js does ~100 s per simulated second); `CONTROLS=1` adds the
 controls (core 0 told NTSC on a PAL machine, a corrupted JVB patch, a
 changed display list, a wrong picture byte, a wrong expected sound, WSYNC
-released early, and each clip on the other machine expected unmapped and
-expected with its sound at its own rate), each of which must fail. Not in `run_all.sh`.
+released early, a clip on the other machine expected unmapped, the sound
+expected a sample a line on the other machine, and expected at the
+standard's nominal rate on a machine 1% off), each of which must fail. Not in `run_all.sh`.
 
 ## The bench: `bench.py`
 

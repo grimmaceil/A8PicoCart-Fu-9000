@@ -43,6 +43,7 @@
 #include "pico/multicore.h"
 #include "hardware/sync.h"
 #include "hardware/structs/systick.h"
+#include "hardware/structs/timer.h"
 #include "hardware/clocks.h"
 #include "hardware/structs/bus_ctrl.h"
 #include "hardware/watchdog.h"
@@ -2098,6 +2099,11 @@ static void video_run(void)
 			f->win = vid_win[vid_cur * 2 + swap];
 			stopping = 2;
 		} else {
+			// field vid_ready goes where field vid_ready - VID_RING was: f->t is when that one
+			// started (core 1 is at least VID_RING - 1 fields past it: it won't stamp it again).
+			// Field 0 starts with VID_REG_START, no stamp: from field 1's on
+			if (vid_ready > VID_RING)
+				vid_stream_clock(vid_s, f->t, lines);
 			int r = vid_stream_next(vid_s, audio, lines);
 			if (r < 0) {		// a bad read: fade out, back to the menu
 				stopping = 1;

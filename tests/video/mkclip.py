@@ -1,32 +1,41 @@
 #!/usr/bin/env python3
 """A small made-up video for the video player's tests (no clip of anyone's
-in git): tests/test_video.c reads it with video.c, tests/video/vsim.c plays
-it on a simulated Atari.
+in git): tests/test_video.c reads it with video.c, tests/video/vsim.c and
+tests/sim/video_sim.mjs play it on a simulated Atari.
 
-  python3 tests/video/mkclip.py STEM [pal]
+  python3 tests/video/mkclip.py STEM [pal] [fps=N[/D]] [frames=N]
 
-STEM.A8V is written by the converter's own tools/a8video/a8v.py: 47 fields
-(an odd number, so the second time round each field has the other line
-order) with a new picture at 25 fps's cadence (two fields, then three), one
-of them the same as the one before. Apart from that one, every picture
-differs from the others on every line, and every line from its
-neighbours: a line's first byte is its number (0-191), its second the
-picture's; its COLBK depends on both. The sound changes from line to line
-and from field to field.
+Without fps: a version 1 file (release v0.3's format, written by a8v1.py
+here: the converter makes none any more, the cart still plays them): 47
+fields (an odd number, so the second time round each field has the other
+line order) with a new picture at 25 fps's cadence (two fields, then
+three). With fps: a version 2 file, written by the converter's own
+tools/a8video/a8v.py: `frames` pictures (default 23), each with the sound
+until the next (frame i starts at sample round(i x rate / fps), the
+converter's rule), at the standard's sound rate. `pal`: the PAL standard.
+In both, one picture is the same as the one before (it is still a frame);
+apart from that one, every picture differs from the others on every line,
+and every line from its neighbours: a line's first byte is its number
+(0-191), its second the picture's; its COLBK depends on both. The sound
+changes from sample to sample and from picture to picture.
 
 STEM.expect is what the Atari must get, made here and not read back from
-the .A8V: for each field, u8 1 if it starts a new picture, its 262 sound
-bytes (262 NTSC, 312 PAL: `pal` makes the PAL clip), then its picture
-(7,872 bytes: 192 lines of 40 bytes, 192 COLBKs).
+the .A8V: u32 the sound's rate (mHz), u32 records; then for each record of
+the file u8 1 if a picture comes with it, u32 its sound samples, the
+samples, and the picture that shows while they play (7,872 bytes: 192
+lines of 40 bytes, 192 COLBKs).
 Standard library only (WSL's python3).
 """
 import os
 import random
+import struct
 import sys
+from fractions import Fraction
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools", "a8video"))
 import a8v                                          # noqa: E402
-from consts import FIELD_LINES, PAYLOAD, SCREEN_BYTES, SCREEN_LINES  # noqa: E402
+import a8v1                                         # noqa: E402
+from consts import FIELD_LINES, PAYLOAD, RATE_MHZ, SCREEN_BYTES, SCREEN_LINES  # noqa: E402
 
 FIELDS = 47
 
@@ -44,21 +53,29 @@ def picture(p):
 
 def main():
     stem = sys.argv[1]
-    std = int(len(sys.argv) > 2 and sys.argv[2] == "pal")
-    lines = FIELD_LINES[std]
-    fields, expect = [], bytearray()
-    p, shown = -1, None
-    for f in range(FIELDS):
-        new = f == 0 or f % 5 in (0, 2)
-        if new:
-            p += 1
-            shown = picture(p - 1 if p == 4 else p)     # picture 4: 3 again
-        audio = bytes((f * 53 + k * 3 + 17) & 0xFF for k in range(lines))
-        fields.append((audio, shown if new else None))
-        expect += bytes([new]) + audio + shown
-    a8v.write_a8v(stem + ".A8V", fields, std)
+    opt = dict(a.split("=") for a in sys.argv[2:] if "=" in a)
+    std = int("pal" in sys.argv[2:])
+    recs = []                                       # (new picture?, sound, the picture shown)
+    if "fps" in opt:
+        fps, n = Fraction(opt["fps"]), int(opt.get("frames", 23))
+        at = [round(i * Fraction(RATE_MHZ[std], 1000) / fps) for i in range(n + 1)]
+        for p in range(n):
+            sound = bytes((g * 3 + p * 53 + 17) & 0xFF for g in range(at[p], at[p + 1]))
+            recs.append((1, sound, picture(p - 1 if p == 4 else p)))     # picture 4: 3 again
+        a8v.write_a8v(stem + ".A8V", [(s, pic) for _, s, pic in recs], std)
+    else:
+        p, shown = -1, None
+        for f in range(FIELDS):
+            new = f == 0 or f % 5 in (0, 2)
+            if new:
+                p += 1
+                shown = picture(p - 1 if p == 4 else p)
+            recs.append((int(new), bytes((f * 53 + k * 3 + 17) & 0xFF for k in range(FIELD_LINES[std])), shown))
+        a8v1.write_v1(stem + ".A8V", [(s, pic if new else None) for new, s, pic in recs], std)
     with open(stem + ".expect", "wb") as fp:
-        fp.write(expect)
+        fp.write(struct.pack("<II", RATE_MHZ[std], len(recs)))
+        for new, sound, pic in recs:
+            fp.write(struct.pack("<BI", new, len(sound)) + sound + pic)
 
 
 if __name__ == "__main__":

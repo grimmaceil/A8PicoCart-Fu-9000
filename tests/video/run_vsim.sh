@@ -1,7 +1,7 @@
 #!/bin/bash
 # The video player on a simulated Atari (tests/video/vsim.c), by hand, on any
 # .A8V (WSL/Linux): tests/video/run_vsim.sh FILE.A8V [FRAMES] [OPTIONS]
-# (OPTIONS: fault=missstart|dropclock|dupclock[@FRAME], key=..., held; see
+# (OPTIONS: fault=missstart|dropclock|dupclock[@FRAME], key=..., held, machine=ntsc|pal, period=US; see
 # vsim.c). With FILE.expect beside it (tests/video/mkclip.py) what the Atari
 # gets is checked against it too. run_tests.sh runs it on the made-up clip.
 set -e

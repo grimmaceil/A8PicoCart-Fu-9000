@@ -6,13 +6,18 @@
          [--ffmpeg PATH] [--smooth N] [--grey]
 
 The picture is APAC with a palette per line (75 x 96 colour pixels), the
-sound 8 bits a scan line; see a8v.py for the file and the design in
-docs/superpowers/specs/2026-11-29-video-player-design.md. The picture is
+sound 8 bits a scan line of the file's standard; see a8v.py for the file and
+the design in docs/superpowers/specs/2026-11-29-video-player-design.md.
+The file is the clip's own frames, each once, with the sound that goes with
+it: no frame is ever added or repeated. A clip faster than the standard's
+frame rate (NTSC 30000/1001, PAL 25) is thinned to it, evenly (keep()); the
+cart shows each picture for as long as its sound lasts, on any machine. The picture is
 read with OpenCV; the sound needs ffmpeg (found on PATH, in $A8V_FFMPEG or
 winget's install), or a WAV file given with --audio. Without either the
 video is silent.
 
---preview also writes OUT-preview.avi (what the Atari shows, 59.92 fps),
+--preview also writes OUT-preview.avi (what the Atari of the file's standard
+shows, a picture a field: 59.92 or 49.86 a second),
 OUT-preview.wav (what it plays) and OUT-preview.png (three pictures, the
 source beside the Atari's).
 """
@@ -21,6 +26,7 @@ import math
 import os
 import sys
 import time
+from fractions import Fraction
 
 import cv2
 import numpy as np
@@ -35,11 +41,26 @@ from consts import PIC_W, ROWS, field_rate, line_rate, lines  # noqa: E402
 WARN_BYTES = 8 * 1024 * 1024
 
 
-def schedule(n_pictures, fps, duration, std=0):
-    """The picture each field shows."""
-    fr = field_rate(std)
-    fields = max(1, math.ceil(duration * fr - 1e-9))
-    return [min(int(f * fps / fr), n_pictures - 1) for f in range(fields)]
+# the most pictures a second a file has: its standard's frame rate
+CAP = {0: Fraction(30000, 1001), 1: Fraction(25)}
+
+
+def keep(n, fps, std=0):
+    """Which of a clip's n frames (fps a second, a Fraction) the file gets.
+    At or under the standard's frame rate: all of them. Over it: thinned
+    evenly by the clip's own time, frame 0 and then each frame i where
+    floor(i x cap / fps) goes up (60 fps on NTSC: every other; 30.000 on
+    NTSC: one in 1,001 goes; 30 on PAL: five of six stay). Never one twice."""
+    r = CAP[std] / fps
+    if r >= 1:
+        return list(range(n))
+    return [i for i in range(n) if i == 0 or math.floor(i * r) > math.floor((i - 1) * r)]
+
+
+def starts(kept, n, fps, rate):
+    """The sound sample each kept frame starts at (frame i is at i / fps
+    seconds, to the nearest sample), and the clip's end: len(kept) + 1."""
+    return [round(i / fps * rate) for i in kept + [n]]
 
 
 def size_warning(nbytes):
@@ -50,10 +71,11 @@ def size_warning(nbytes):
 
 
 def open_clip(path):
+    """(the capture, its frames a second as a Fraction: 29.97 is 30000/1001)"""
     cap = cv2.VideoCapture(path)
     if not cap.isOpened():
         raise SystemExit(f"{path}: can't open it")
-    return cap, cap.get(cv2.CAP_PROP_FPS) or 25.0
+    return cap, Fraction(cap.get(cv2.CAP_PROP_FPS) or 25.0).limit_denominator(1001)
 
 
 def frames_of(path, start, end):
@@ -98,7 +120,9 @@ def main(argv=None):
     ap.add_argument("--start", type=float, default=0.0)
     ap.add_argument("--end", type=float)
     ap.add_argument("--standard", choices=("ntsc", "pal"), default="ntsc",
-                    help="the TV standard the file is for (default ntsc); a player shows either, but the colours are right only on this one")
+                    help="the TV standard the file is for (default ntsc): its colours, its sound rate (a sample a scan line) "
+                         "and its most pictures a second (29.97 or 25). The cart plays either on either machine at the right "
+                         "speed; the colours are true on this one")
     ap.add_argument("--palette", help="Altirra's exported palette (768 bytes), of the same standard")
     ap.add_argument("--smooth", type=float, default=1.0, metavar="N",
                     help="limit how far a row's tint and brightness may stray from its neighbours' (default 1; 0 = off, 3 = flatter)")
@@ -110,7 +134,7 @@ def main(argv=None):
     out = a.output or os.path.splitext(os.path.basename(a.clip))[0].upper() + ".A8V"
     stem = os.path.splitext(out)[0]
     std = int(a.standard == "pal")
-    LINES, FIELD_RATE = lines(std), field_rate(std)
+    LINES, FIELD_RATE, RATE = lines(std), field_rate(std), line_rate(std)
     pal = palette.load_pal(a.palette) if a.palette else palette.model(std)
 
     # the picture: where it is (bars cropped, from every 10th frame), then
@@ -125,8 +149,8 @@ def main(argv=None):
         raise SystemExit(f"{a.clip}: no frames")
     box = apac.find_box(sample)
     sample = None
-    sched = schedule(n, fps, n / fps, std)
-    wanted = set(sched)
+    kept = keep(n, fps, std)
+    wanted = set(kept)
     conv = apac.Apac(pal, smooth=a.smooth, grey=a.grey)
     pics, payloads, fitted = {}, {}, {}
     for i, f in frames_of(a.clip, a.start, a.end):
@@ -135,12 +159,12 @@ def main(argv=None):
             pics[i] = conv.convert(img)
             payloads[i] = apac.payload(pics[i])
             fitted[i] = img
-    sched = [min(p, max(pics)) for p in sched]      # (if a frame went missing)
     print(f"picture: {box[2] - box[0]}x{box[3] - box[1]} at ({box[0]},{box[1]}) "
-          f"-> {PIC_W}x{ROWS}, {len(pics)} pictures ({time.time() - t0:.0f} s)")
+          f"-> {PIC_W}x{ROWS}, {len(pics)} pictures of {n} frames at {float(fps):.2f} a second ({time.time() - t0:.0f} s)")
 
-    # the sound
-    total = len(sched) * LINES
+    # the sound: once, to the file's rate; each picture gets what plays until the next
+    at = starts(kept, n, fps, RATE)
+    total = at[-1]
     snd = None
     try:
         src = a.audio or a.clip
@@ -149,20 +173,16 @@ def main(argv=None):
             print("sound: the clip has none: silent")
         else:
             x, sr = got
-            snd = audio.to_8bit(audio.to_line_rate(audio.clean(x, sr), sr, line_rate(std)), line_rate(std))
+            snd = audio.to_8bit(audio.to_line_rate(audio.clean(x, sr), sr, RATE), RATE)
     except RuntimeError as e:
         print(f"sound: {e}: silent")
     if snd is None:
         snd = np.zeros(total, np.uint8)
     snd = np.concatenate([snd[:total], np.zeros(max(0, total - len(snd)), np.uint8)])
 
-    fields = []
-    for f, p in enumerate(sched):
-        new = f == 0 or p != sched[f - 1]
-        fields.append((snd[f * LINES:(f + 1) * LINES].tobytes(), payloads[p] if new else None))
-    info = a8v.write_a8v(out, fields, std)
-    secs = len(sched) / FIELD_RATE
-    print(f"{out}: {info['fields']} fields, {info['pictures']} pictures, "
+    info = a8v.write_a8v(out, [(snd[at[j]:at[j + 1]].tobytes(), payloads[i]) for j, i in enumerate(kept)], std)
+    secs = total / RATE
+    print(f"{out}: {info['frames']} pictures ({info['frames'] / secs:.2f} a second), "
           f"{info['bytes'] // 1024} KB ({info['bytes'] / 1024 / secs:.0f} KB/s), "
           f"{secs:.2f} s ({time.time() - t0:.0f} s)")
     warn = size_warning(info["bytes"])
@@ -170,12 +190,15 @@ def main(argv=None):
         print("warning: " + warn)
 
     if a.preview:
+        # a machine of the file's standard: a sample a line, and each field the
+        # picture its last line's sample belongs to (the cart's rule)
         shown = {p: screen_image(apac.render(pics[p], pal)) for p in pics}
         vw = cv2.VideoWriter(stem + "-preview.avi", cv2.VideoWriter_fourcc(*"MJPG"), FIELD_RATE, (560, 384))
-        for p in sched:
-            vw.write(shown[p])
+        for f in range(math.ceil(total / LINES)):
+            last = min((f + 1) * LINES, total) - 1
+            vw.write(shown[kept[int(np.searchsorted(at, last, "right")) - 1]])
         vw.release()
-        audio.preview_wav(snd, stem + "-preview.wav", line_rate(std))
+        audio.preview_wav(snd, stem + "-preview.wav", RATE)
         keys = sorted(pics)
         rows = []
         for p in (keys[len(keys) // 4], keys[len(keys) // 2], keys[3 * len(keys) // 4]):

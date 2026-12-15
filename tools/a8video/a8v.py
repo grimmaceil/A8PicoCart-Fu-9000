@@ -1,18 +1,35 @@
 """The .A8V file: what the A8PicoCart Fu 9000 video player plays.
 
+Version 2, what is written here: a timeline of the clip's own frames.
   header, 64 bytes (little-endian):
-    "A8V1", u8 version (1), u8 standard (0: NTSC, 1: PAL), u8 mode (1: APAC
-    with a palette per line), u8 flags (0), u32 fields, u32 pictures, zeros
-  then one chunk a field (1/59.923 s NTSC, 1/49.86 s PAL), in order:
-    u16 pic_len
-    262 (NTSC) or 312 (PAL) bytes of sound: 8-bit unsigned, one a scan
-    line, line 0 first
-    pic_len bytes: a raw deflate stream, or nothing (0: the picture stays)
+    "A8V1", u8 version (2), u8 standard (0: NTSC, 1: PAL: whose hues the
+    pictures have), u8 mode (1: APAC with a palette per line), u8 flags (0),
+    u32 frames, u32 sound rate in mHz (samples in 1,000 s), zeros
+  then one record a frame, in order:
+    u16 pic_len, u32 samples
+    pic_len bytes: the picture, a raw deflate stream (never 0: every record
+    is a frame of the clip with its picture)
+    `samples` bytes of sound: 8-bit unsigned, what plays while the picture
+    shows
+A frame starts when the sound before it has played: the sound is the clock,
+and a file says nothing about fields or TV lines. The player shows each
+picture for as long as its samples last on the machine it finds itself in.
+The rate is in mHz because the rate the converter uses, a scan line of the
+file's standard (the CPU clock / 114: 15,699.759 Hz NTSC, 15,556.557 PAL),
+isn't a whole number of Hz; the sound comes after the picture so the player
+can decode the picture and then read the sound a piece at a time as it
+plays (a slow clip's record is long).
+
+Version 1 (release v0.3; read here, written only by the tests' helper
+tests/video/a8v1.py): u32 fields and u32 pictures in the header, then a
+chunk a TV field of the file's standard: u16 pic_len, 262 (NTSC) or 312
+(PAL) sound bytes, one a scan line, then pic_len bytes (0: the picture
+stays). a8vupgrade.py rewrites one as version 2.
 
 A picture is 7,872 bytes: 7,680 screen bytes (192 lines x 40, as ANTIC
 shows them) and a COLBK value for each of the 192 lines. It is stored XORed
-with the picture before it (the first with zeros), then deflated. Field 0
-has a picture; a stream is at most 8,192 bytes.
+with the picture before it (the first with zeros), then deflated; a stream
+is at most 8,192 bytes.
 
 Standard library only: the firmware's host tests use this from WSL.
 """
@@ -20,78 +37,86 @@ import struct
 import zlib
 
 from consts import (FIELD_LINES, HEADER, MAGIC, MODE_APAC, PAYLOAD, PIC_MAX,
-                    VERSION)
+                    RATE_MHZ, VERSION)
 
 
-def pack_header(fields, pictures, std=0):
+def pack_header(frames, std=0, rate=None):
     return (MAGIC + bytes([VERSION, std, MODE_APAC, 0])
-            + struct.pack("<II", fields, pictures) + bytes(HEADER - 16))
+            + struct.pack("<II", frames, rate or RATE_MHZ[std]) + bytes(HEADER - 16))
 
 
 def unpack_header(b):
+    """{'version', 'standard', 'frames' (records), 'rate' (mHz)}"""
     if len(b) < HEADER or b[:4] != MAGIC:
         raise ValueError("not an A8V file")
-    if b[4] != VERSION:
-        raise ValueError(f"A8V version {b[4]}, this reads {VERSION}")
+    if b[4] not in (1, VERSION):
+        raise ValueError(f"A8V version {b[4]}, this reads 1 and {VERSION}")
     if b[5] not in FIELD_LINES or b[6] != MODE_APAC:
         raise ValueError(f"A8V standard {b[5]} mode {b[6]}: not supported")
-    fields, pictures = struct.unpack_from("<II", b, 8)
-    return {"fields": fields, "pictures": pictures, "standard": b[5]}
+    frames, rate = struct.unpack_from("<II", b, 8)
+    return {"version": b[4], "standard": b[5], "frames": frames,
+            "rate": RATE_MHZ[b[5]] if b[4] == 1 else rate}
 
 
-def _deflate(data):
+def deflate(data):
     c = zlib.compressobj(9, zlib.DEFLATED, -15)
     return c.compress(data) + c.flush()
 
 
-def write_a8v(path, fields, std=0):
-    """fields: (audio, payload or None) for each field, in order; std: 0 NTSC,
-    1 PAL. Returns
-    {'fields', 'pictures', 'bytes'}."""
+def write_a8v(path, frames, std=0, rate=None):
+    """frames: (sound, picture) for each frame, in order: the picture's
+    7,872 bytes and the sound that plays while it shows (bytes, at least
+    one). std: 0 NTSC, 1 PAL; rate: the sound's, mHz (default: the
+    standard's line rate). Returns {'frames', 'samples', 'bytes'}."""
     prev = bytes(PAYLOAD)
-    chunks = []
-    pictures = 0
-    for i, (audio, payload) in enumerate(fields):
-        if len(audio) != FIELD_LINES[std]:
-            raise ValueError(f"field {i}: {len(audio)} sound bytes, not {FIELD_LINES[std]}")
-        if payload is None:
-            if i == 0:
-                raise ValueError("field 0 needs a picture")
-            z = b""
-        else:
-            if len(payload) != PAYLOAD:
-                raise ValueError(f"field {i}: a picture of {len(payload)} bytes, not {PAYLOAD}")
-            z = _deflate(bytes(a ^ b for a, b in zip(payload, prev)))
-            if len(z) > PIC_MAX:
-                raise ValueError(f"field {i}: picture stream {len(z)} bytes, over {PIC_MAX}")
-            prev = bytes(payload)
-            pictures += 1
-        chunks.append(struct.pack("<H", len(z)) + bytes(audio) + z)
-    if not chunks:
-        raise ValueError("no fields")
-    data = pack_header(len(chunks), pictures, std) + b"".join(chunks)
+    recs = []
+    samples = 0
+    for i, (sound, payload) in enumerate(frames):
+        if payload is None or len(payload) != PAYLOAD:
+            raise ValueError(f"frame {i}: no picture of {PAYLOAD} bytes")
+        if not 0 < len(sound) < 1 << 32:
+            raise ValueError(f"frame {i}: {len(sound)} sound bytes")
+        z = deflate(bytes(a ^ b for a, b in zip(payload, prev)))
+        if len(z) > PIC_MAX:
+            raise ValueError(f"frame {i}: picture stream {len(z)} bytes, over {PIC_MAX}")
+        prev = bytes(payload)
+        samples += len(sound)
+        recs.append(struct.pack("<HI", len(z), len(sound)) + z + bytes(sound))
+    if not recs:
+        raise ValueError("no frames")
+    data = pack_header(len(recs), std, rate) + b"".join(recs)
     with open(path, "wb") as f:
         f.write(data)
-    return {"fields": len(chunks), "pictures": pictures, "bytes": len(data)}
+    return {"frames": len(recs), "samples": samples, "bytes": len(data)}
 
 
 def read_a8v(path):
-    """(header dict, [(audio, payload or None), ...]) with the pictures plain."""
+    """(header dict, [(sound, picture or None), ...]) with the pictures
+    plain; None only in a version 1 file (a field that shows the picture
+    before it again)."""
     with open(path, "rb") as f:
         data = f.read()
     hdr = unpack_header(data)
     at = HEADER
     prev = bytes(PAYLOAD)
     out = []
-    for i in range(hdr["fields"]):
-        (n,) = struct.unpack_from("<H", data, at)
-        audio = data[at + 2:at + 2 + FIELD_LINES[hdr["standard"]]]
-        at += 2 + FIELD_LINES[hdr["standard"]]
+    for i in range(hdr["frames"]):
+        if hdr["version"] == 1:
+            (n,) = struct.unpack_from("<H", data, at)
+            at += 2
+            sound = data[at:at + FIELD_LINES[hdr["standard"]]]
+            at += len(sound)
+            z = data[at:at + n]
+        else:
+            n, ns = struct.unpack_from("<HI", data, at)
+            at += 6
+            z = data[at:at + n]
+            sound = data[at + n:at + n + ns]
+            at += ns
+        at += n
         payload = None
         if n:
-            d = zlib.decompress(data[at:at + n], -15)
-            payload = bytes(a ^ b for a, b in zip(d, prev))
+            payload = bytes(a ^ b for a, b in zip(zlib.decompress(z, -15), prev))
             prev = payload
-            at += n
-        out.append((audio, payload))
+        out.append((sound, payload))
     return hdr, out

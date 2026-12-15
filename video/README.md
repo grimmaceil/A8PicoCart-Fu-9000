@@ -1,46 +1,73 @@
 # Sample video
 
 - `SAMPLE.A8V` (md5 `d56ad89e8493b74f8b951ec45cfcf4fb`, 734 KB, 8 s): a short sample
-  clip for the cart's video player (made for NTSC: on a PAL machine it plays with close colours, mapped by the cart). Copy it to the cart's drive with your
+  clip for the cart's video player (made for NTSC, in the first file format: on a PAL machine it plays with close colours, mapped by the cart). Copy it to the cart's drive with your
   games; the menu lists it and RETURN plays it (any key,
   START, SELECT, OPTION or fire goes back to the menu). Credit below.
 
 The separate generated demo clip is no longer bundled; `SAMPLE.A8V` remains the repository's sample.
 To make your own: [../tools/a8video/README.md](../tools/a8video/README.md).
 
-## The file's header
+## The file
 
-Every `.A8V` file starts with 64 bytes (numbers little-endian). The
-version is the format's: **version 1 is the format of release v0.3**, and
-it changes only when the format does. The player (`video.c`,
-`vid_parse_header`) plays version 1, NTSC or PAL, mode 1 and nothing else: any
-other file gets a message in the menu (`A8V: a newer version`, `A8V: not
-APAC`), never a misread picture. A file plays on either kind of machine: the
-6502 player tells the cart which it is (`VID_START`'s data: VCOUNT of the
-last line, 130 or 155), and core 0 builds fields of the machine's length
-(262 or 312 lines, the picture's first line 32 or 56) from the file's
-sound, a sample a line, as one stream across the file's own fields. The
-pictures have the hues of the file's standard: for a PAL file on an NTSC
-machine, or the other way round, the cart maps each hue to the machine's
-nearest (a lookup, `colortab.h`, made by `tools/a8video/mkcolortab.py`), so
-the colours are close; true colours are still on the file's own standard.
-It plays in real time there too, at its own pitch: the two standards' scan lines differ by 0.9%, so the
-cart skips a sound sample about every 109 lines (an NTSC file on a PAL machine) or plays one twice (a PAL
-file on an NTSC machine), and the pictures follow the sound. A field's chunk is a u16 picture length, 262 (NTSC) or 312 (PAL)
-sound bytes, then the picture's deflate stream.
+Every `.A8V` file starts with 64 bytes (numbers little-endian), then its
+records. There are two versions, and the cart (`video.c`) plays both, NTSC
+or PAL, mode 1 and nothing else: any other file gets a message in the menu
+(`A8V: a newer version`, `A8V: not APAC`), never a misread picture.
 
-| Bytes | Field | Value in v0.3 |
-|---|---|---|
-| 0-3 | magic | `A8V1` |
-| 4 | version | 1 |
-| 5 | TV standard | 0: NTSC, 1: PAL |
-| 6 | picture mode | 1: APAC with a palette per line |
-| 7 | flags | 0 |
-| 8-11 | fields (the clip's length, about 60 a second NTSC, 50 PAL) | `SAMPLE.A8V`: 504 |
-| 12-15 | pictures | `SAMPLE.A8V`: 210 |
-| 16-63 | reserved | zeros |
+| Bytes | Field | Version 2 | Version 1 (release v0.3) |
+|---|---|---|---|
+| 0-3 | magic | `A8V1` | `A8V1` |
+| 4 | version | 2 | 1 |
+| 5 | TV standard | 0: NTSC, 1: PAL: whose colours the pictures have | 0: NTSC, 1: PAL |
+| 6 | picture mode | 1: APAC with a palette per line | the same |
+| 7 | flags | 0 | 0 |
+| 8-11 | records | the clip's frames | its fields (`SAMPLE.A8V`: 504) |
+| 12-15 | | the sound's rate in mHz (samples in 1,000 seconds) | pictures (`SAMPLE.A8V`: 210) |
+| 16-63 | reserved | zeros | zeros |
 
-The converter writes it (`tools/a8video/a8v.py`, `pack_header`).
+**Version 2** is what the converter writes: the clip's own frames, each
+once, in order. A record:
+
+| Bytes | |
+|---|---|
+| 2 | `pic_len`: the picture's length (never 0) |
+| 4 | `samples`: how many sound bytes follow the picture |
+| `pic_len` | the picture: a raw deflate stream of its 7,872 bytes (192 lines of 40 screen bytes, 192 COLBKs) XORed with the picture before (the first with zeros); 8,192 bytes at most |
+| `samples` | the sound that plays while the picture shows: 8 bits a sample |
+
+The sound is the clock: a frame starts when the sound before it has
+played. The file says nothing about TV fields or lines, and no frame is in
+it twice. The converter keeps every frame of a clip up to the standard's
+frame rate (29.97 a second NTSC, 25 PAL) and thins a faster clip to that; a
+15 frames a second clip is 15 pictures a second in the file. Its sound rate
+is a sample a scan line of the file's standard (15,699.759 Hz NTSC,
+15,556.557 Hz PAL: 15699759 and 15556557 in the header).
+
+**Version 1** is the format of release v0.3 (`SAMPLE.A8V` here): a chunk a
+TV field of the file's standard, each a u16 picture length (0: the picture
+before stays), 262 (NTSC) or 312 (PAL) sound bytes, one a scan line, then
+the picture's stream. Nothing writes it any more;
+`tools/a8video/a8vupgrade.py OLD.A8V NEW.A8V` rewrites one as version 2
+with the same pictures and sound.
+
+**Playing, on either kind of machine.** The 6502 player tells the cart
+which machine it is (`VID_START`'s data: VCOUNT of the last line, 130 or
+155), and core 0 builds fields of the machine's length (262 or 312 lines,
+the picture's first line 32 or 56). The cart plays a sound sample a scan
+line and measures how long the machine's fields really take (a timestamp
+at every field, averaged over 16), so it knows how many of the file's
+samples go by in a line: exactly 1 on the file's own standard, 0.9% more or
+less on the other (a sample skipped or played twice about every 109 lines),
+whatever the machine's crystal. Each picture comes in when its first
+sample plays and stays until the next one's: the clip runs at its own speed
+and pitch on any machine, at any frame rate, and a picture shows for a
+field more or less at times. The pictures have the hues of the file's
+standard: on the other the cart maps each hue to the machine's nearest (a
+lookup, `colortab.h`, made by `tools/a8video/mkcolortab.py`), so the
+colours are close; true colours are on the file's own standard.
+
+The converter writes the file (`tools/a8video/a8v.py`).
 
 <details><summary>Credit for SAMPLE.A8V (spoiler)</summary>
 

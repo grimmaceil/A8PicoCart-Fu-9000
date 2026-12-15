@@ -29,6 +29,14 @@
  * lines' screen bytes and the luminance lines' COLBK (the tint); the
  * luminances are the same on both.
  *
+ * Time: the file's sound is the clock. A file has its own sample rate and
+ * each record (a picture and the sound until the next) its own number of
+ * samples; the machine plays a sample a scan line, at whatever line rate it
+ * really has. Core 1 stamps each VID_REG_FIELD write with the 1 MHz timer
+ * (vid_field_t.t), core 0 takes the field period from those and with it the
+ * file samples a machine line (vid_stream_clock): one calculation, no table
+ * of standards, a machine or a crystal that is off included.
+ *
  * Design: docs/superpowers/specs/2026-11-29-video-player-design.md; the
  * file: tools/a8video/a8v.py.
  */
@@ -55,6 +63,7 @@
 #define VID_BLOCK			64		// $D5xx's reads: the low 6 bits
 #define VID_STRIDE			40		// a scan line's code block
 #define VID_RING			4		// fields core 0 keeps ready
+#define VID_AVG				16		// fields the machine's field period is measured over (a power of 2)
 
 #define VID_PRIOR_LUM		0x41	// GTIA mode 9, players over the playfield
 #define VID_PRIOR_HUE		0xC1	// GTIA mode 11
@@ -76,8 +85,10 @@
 #define VID_ERR_DATA		(-14)
 
 typedef struct {
-	uint32_t fields, pictures;
-	uint8_t pal;			// the file's standard: 0 NTSC, 1 PAL
+	uint32_t frames;		// the file's records (version 1: its fields)
+	uint32_t rate;			// its sound: samples in 1,000 s (mHz: a line rate isn't a whole number of Hz)
+	uint8_t ver;			// 1: release v0.3's file (a record a field of its standard); 2
+	uint8_t pal;			// the file's standard: 0 NTSC, 1 PAL (version 2: its hues' and its sound rate's; the rate is in the header)
 } vid_header_t;
 
 // The 6502's jumps: the stubs in its RAM and the player's routines (vplayer.h)
@@ -95,6 +106,7 @@ typedef struct vid_field {
 	uint16_t lines;				// its blocks: VID_LINES_NTSC or VID_LINES_PAL
 	const uint8_t *win;			// the window this field shows (core 0 picks it)
 	struct vid_field *next;		// the ring's next field
+	volatile uint32_t t;		// core 1: the 1 MHz timer at the VID_REG_FIELD write that started it
 } vid_field_t;
 
 int vid_parse_header(const uint8_t b[VID_HDR_SIZE], vid_header_t *h);
@@ -142,10 +154,14 @@ typedef struct {
 	int (*seek)(void *ctx, uint32_t off);			// 0 ok
 	void *ctx;
 	vid_header_t hdr;
-	uint32_t field;					// the next file field's number
-	uint8_t chunk[VID_LINES];		// the sound of the file field being played...
-	uint16_t at, len;				// ...from sample `at` of `len` (a file field's lines)
-	uint16_t acc;					// `at`'s fraction, 16 bits (a file of the other standard: vid_stream_next)
+	uint32_t rec;					// the next record's number
+	uint32_t left;					// sound samples of the record being played still in the file
+	uint32_t step;					// file samples a machine line, 16.16 (vid_stream_clock)
+	uint32_t ts[VID_AVG];			// the last VID_AVG fields' starts, us (core 1's stamps)
+	uint8_t chunk[VID_LINES];		// the piece of the record's sound being played...
+	uint16_t at, len;				// ...from sample `at` of `len`
+	uint16_t acc;					// `at`'s fraction, 16 bits
+	uint8_t tn;						// stamps taken: the next goes to ts[tn & (VID_AVG - 1)]; VID_AVG and over: ts is full
 	uint8_t payload[VID_PAYLOAD];	// the current picture, as the file has it (never mapped: the next one is XORed with it)
 	uint8_t scratch[VID_PAYLOAD];
 	uint8_t zbuf[VID_PIC_MAX];
@@ -153,22 +169,41 @@ typedef struct {
 } vid_stream_t;
 
 int vid_stream_open(vid_stream_t *s);
-// the sound of the next n lines (the machine's field: n says which machine,
-// VID_LINES_PAL or not), one a line, in a stream that doesn't care how long
-// a file field is. A file has a sample a scan line of its own standard
-// (the CPU clock / 114: NTSC 15,699.76 a second, PAL 15,556.56) and the
-// machine plays one a line of its own, so a file of the other standard is
-// resampled to the nearest sample below: the position goes on by the two
-// clocks' ratio a line (16.16 in at:acc), an NTSC file on a PAL machine
-// 1.009205 (a sample skipped about every 109 lines), a PAL file on an NTSC
-// machine 0.990879 (one played twice about every 110), its own standard
-// exactly 1. So it plays in real time at its pitch, and its pictures with
-// it: a file field's picture comes in with the field's first sample played.
-// After the last file field the first again, from its sample 0 (the
-// fraction dropped: a round of the file is a whole number of lines). 1: a
-// picture came in (the latest in s->payload; every one is decoded, the XOR
-// chain needs them: a step is under two samples, no field is passed over),
-// 0 none, < 0 an error
+// The machine's clock: t is when a field started (us, core 1's stamp of its
+// VID_REG_FIELD write), called once a field in order; lines: the machine's a
+// field. With the stamp VID_AVG fields before it that is the machine's line
+// time as the Pico's timer saw it, and the step follows:
+//   file samples a machine line = the file's rate x the time of VID_AVG
+//   fields / (VID_AVG x lines)
+//   step (16.16) = rate (mHz) x dt (us) x 65536 / (VID_AVG x lines x 1e9),
+//   to the nearest
+// A stamp is whole microseconds, so dt is a microsecond out in 267,010 (NTSC)
+// or 320,894 (PAL): under 4 ppm, where a step's last bit is 15 ppm: a steady
+// machine gives a steady step (two neighbours at most), and a file of the
+// machine's own standard on a machine within 7 ppm of the Pico's crystal
+// exactly 1.0. The sum of VID_AVG periods is a moving average: after a
+// change of the machine's rate the step is the new one VID_AVG fields on.
+// Until ts is full (VID_AVG fields after the first stamp) the step stays 1.0,
+// a sample a line: right for the file's own standard, under 1% off for the
+// other, for a third of a second. After a field that took twice (the 6502's
+// resync, an underrun) the step is 1/VID_AVG up for VID_AVG fields: the sound
+// catches up the field that went by.
+void vid_stream_clock(vid_stream_t *s, uint32_t t, int lines);
+// The sound of the next n machine lines (a field), one sample a line, and the
+// pictures that start on the way. One model for both versions: the file is a
+// row of records, each a number of sound samples at the file's rate
+// (hdr.rate) and, at its first sample, a picture (version 1: a record a
+// field of its standard, 262 or 312 samples at that standard's line rate,
+// the picture or none; version 2: a record a source frame, its picture and
+// the samples until the next). The position goes on by `step` a machine
+// line (16.16 in at:acc) and plays the sample it is in: one skipped or
+// played twice now and then, never more than a sample out of place. A
+// record's picture comes in with its first sample played, so the pictures
+// keep the sound's time whatever the frame rate and the machine: shown for
+// as many fields as their samples last, a field more or less at times.
+// After the last record the first again, from its sample 0 (the fraction
+// dropped). 1: a picture came in (the latest in s->payload; every one is
+// decoded, the XOR chain needs them), 0 none, < 0 an error
 int vid_stream_next(vid_stream_t *s, uint8_t audio[VID_LINES], int n);
 
 #endif

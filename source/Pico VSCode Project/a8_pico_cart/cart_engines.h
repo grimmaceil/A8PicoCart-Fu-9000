@@ -194,9 +194,12 @@ void __ram_deferred_func(ENGINE(emulate_atr400))() {
  * after RASTIME falls): VID_REG_CLOCK moves to the next line's block,
  * VID_REG_FIELD to the next field core 0 has ready (its window and blocks
  * picked by core 0: nothing to work out here), or the same field again if
- * it has none (counted). A clock never moves past the field's last block
- * (a spurious one would run the 6502 into what follows it); the 6502 mends
- * a slip itself (vplayer.asm: a VCOUNT check, then VID_REG_START).
+ * it has none (counted), and stamps the field it starts with the 1 MHz
+ * timer (one load of TIMERAWL, one store into the field: core 0 works the
+ * machine's line rate out of the stamps, vid_stream_clock). A clock never
+ * moves past the field's last block (a spurious one would run the 6502 into
+ * what follows it); the 6502 mends a slip itself (vplayer.asm: a VCOUNT
+ * check, then VID_REG_START).
  * VID_REG_START says which machine it is (PAL or NTSC): core 0 builds the
  * fields of the right length (f->lines) once it has seen it, and the start
  * is ignored until the first one is ready.
@@ -207,7 +210,7 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 	uint32_t pins, last;
 	uint16_t addr;
 	uint32_t seq = vid_seq;
-	const vid_field_t *f = &vid_ring[seq % VID_RING];
+	vid_field_t *f = &vid_ring[seq % VID_RING];
 	const uint8_t *win = f->win;
 	const uint8_t *lp = vid_sig;		// until VID_REG_START: JMP resync; 'A8PC' at $D5FC
 	const uint8_t *lp_last = lp;		// the field's last block
@@ -244,6 +247,7 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 					}
 					else
 						vid_underruns++;
+					f->t = timer_hw->timerawl;	// when this field starts, us
 					lp = f->code;
 					lp_last = lp + (f->lines - 1) * VID_STRIDE;
 				}

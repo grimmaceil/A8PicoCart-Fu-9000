@@ -5,12 +5,33 @@ over USB, pick it in the menu). The picture is APAC with a palette per
 line: 75 x 96 colour pixels, each row a luminance line (GTIA mode 9,
 tinted) and a hue line (mode 11, with its own brightness). The sound is 8
 bits a scan line (15.7 kHz NTSC, 15.56 kHz PAL), played on POKEY's four
-voices. `--standard pal` makes a PAL file (312-line fields, 49.86 a
-second, PAL colours: a model, or Altirra's PAL export with `--palette`);
-the player plays either on either machine; a file's colours are true on
-the standard it was made for and close on the other (the cart maps the
-hues: `mkcolortab.py` makes the firmware's tables, `colortab.h`, from an
-NTSC and a PAL palette: `python mkcolortab.py NTSC.act PAL.act`).
+voices.
+
+**Frames.** The file has the clip's own frames, each once, with the sound
+that plays while it shows; the converter never adds or repeats a frame. A
+clip at or under the standard's frame rate keeps every frame: 15 a second
+stays 15 (and the file is half the size of 30's), film's 24 stays 24, 25
+and 29.97 stay. A faster clip is thinned to the standard's rate, evenly by
+the clip's own time: NTSC 30000/1001 (29.97), PAL 25; frame i stays when
+floor(i x cap / fps) goes up, so 59.94 and 60 lose every other frame on
+NTSC, 50 every other on PAL, 30.000 on NTSC one in 1,001, 30 on PAL one in
+six. The cart shows each picture for as long as its sound lasts on the
+machine it is in: nothing in the file is tied to a TV's fields.
+
+**`--standard ntsc|pal`** (default ntsc) picks the colours (PAL's: a
+model, or Altirra's PAL export with `--palette`), the sound's rate (a
+sample a scan line of that machine, so the cart plays it one for one there)
+and the frame rate cap. The cart plays either file on either machine at
+the right speed and pitch (it measures the machine's line rate and fits
+the sound to it); a file's colours are true on the standard it was made
+for and close on the other (the cart maps the hues: `mkcolortab.py` makes
+the firmware's tables, `colortab.h`, from an NTSC and a PAL palette:
+`python mkcolortab.py NTSC.act PAL.act`).
+
+**Old files.** The cart still plays the first format's files (release
+v0.3: a record a TV field). `python tools/a8video/a8vupgrade.py OLD.A8V
+NEW.A8V` rewrites one in the current format: the same pictures and sound,
+the "same picture again" records gone (standard library only).
 Design: `docs/superpowers/specs/2026-11-29-video-player-design.md`; the
 file: `a8v.py`.
 
@@ -38,9 +59,10 @@ Or run the converter itself (needs Python 3 with numpy and opencv-python):
 
     python tools/a8video/a8video.py CLIP.mp4 -o CLIP.A8V --preview
 
-- `--preview`: `CLIP-preview.avi` (what the Atari shows, raw scan
-  lines, 59.92 fps), `-preview.wav` (what it plays), `-preview.png` (three
-  pictures, the source beside the Atari's).
+- `--preview`: `CLIP-preview.avi` (what an Atari of the file's standard
+  shows, raw scan lines, a picture a field: 59.92 a second NTSC, 49.86
+  PAL), `-preview.wav` (what it plays), `-preview.png` (three pictures, the
+  source beside the Atari's).
 - `--start S --end S`: a part of the clip (seconds).
 - `--smooth N` (default 1): how hard a row is held to the tint and
   brightness of the rows around it. Each row picks its own, and where two
@@ -61,7 +83,8 @@ Or run the converter itself (needs Python 3 with numpy and opencv-python):
   (`winget install Gyan.FFmpeg`). Without it the video is silent.
 
 Needs Python 3 with numpy and opencv-python. Conversion takes about 1-1.5
-s a picture (about 20 minutes a minute of 30 fps video), less for sample.
+s a picture (about 20 minutes a minute of 30 fps video; a 15 fps clip half
+that), less for sample.
 An 8.4 s clip (25
 fps) takes about 4 minutes and makes 747 KB (615 KB of picture, 132 KB of
 sound); a 27.7 s clip at 30 fps (every frame a picture: 832) takes 20
@@ -90,11 +113,18 @@ Tests (no clip or ffmpeg needed; about a minute):
 
     python -m unittest discover -s tools/a8video/tests -v
 
-The file format (`test_a8v.py`, also run by `tests/run_tests.sh`), the
+The file format (`test_a8v.py`: version 2 written and read, version 1
+read, no record without a picture; and `test_a8vupgrade.py`: an old file
+made new plays the same pictures and sound; both also run by
+`tests/run_tests.sh`), the
 palette, the colour tables (`mkcolortab.py`: the same palette both sides
 moves nothing, made-up palettes get their nearest hues, grey stays grey;
 the firmware's `colortab.h` is two hue maps' tables), the picture (smoothing and `--grey`, bars found, the fit keeping the shape, a flat colour
 getting the best mix there is, a tint and brightness a row, colours kept
 between pictures, the bytes), the sound (levels, ramps, filters, WAV
-files) and whole runs on a small made-up clip, and a short run of mksample.py (the cadence never shows a
-picture early or late, previews, `--start`, `--end`, no sound).
+files), which frames a file gets (`test_cli.py`: every frame at or under
+the standard's rate, none added at any rate, a faster clip thinned evenly,
+29.97 against 30.000, 25 on PAL, each frame's sound starting at its own
+time) and whole runs on small made-up clips (previews, `--start`, `--end`,
+no sound, 15 to 59.94 frames a second on both standards), and a short run
+of mksample.py.

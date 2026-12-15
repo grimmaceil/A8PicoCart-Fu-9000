@@ -6,18 +6,28 @@
 #include "inflate.h"
 #include "colortab.h"
 
+// version 1's sound rate, mHz: a sample a scan line of the file's standard,
+// the CPU clock / 114 (NTSC 1,789,772.5 Hz, PAL 1,773,447.5). What that
+// format is, not what the machine is: version 2 has its rate in the header
+static const uint32_t v1_rate[2] = { 15699759, 15556557 };
+
 int vid_parse_header(const uint8_t b[VID_HDR_SIZE], vid_header_t *h)
 {
 	if (memcmp(b, "A8V1", 4) != 0)
 		return VID_ERR_MAGIC;
-	if (b[4] != 1)
+	if (b[4] != 1 && b[4] != 2)
 		return VID_ERR_VERSION;
 	if (b[5] > 1 || b[6] != 1)		// NTSC or PAL, APAC with a palette per line
 		return VID_ERR_FORMAT;
+	h->ver = b[4];
 	h->pal = b[5];
-	h->fields = b[8] | b[9] << 8 | b[10] << 16 | (uint32_t)b[11] << 24;
-	h->pictures = b[12] | b[13] << 8 | b[14] << 16 | (uint32_t)b[15] << 24;
-	if (h->fields == 0 || h->pictures == 0)
+	h->frames = b[8] | b[9] << 8 | b[10] << 16 | (uint32_t)b[11] << 24;
+	h->rate = b[12] | b[13] << 8 | b[14] << 16 | (uint32_t)b[15] << 24;	// (version 1: its pictures, never 0)
+	if (h->frames == 0 || h->rate == 0)
+		return VID_ERR_FORMAT;
+	if (h->ver == 1)
+		h->rate = v1_rate[h->pal];
+	else if (h->rate >> 25)			// under 33.5 kHz: a step under 2.2, and vid_stream_clock's product in 64 bits
 		return VID_ERR_FORMAT;
 	return VID_OK;
 }
@@ -137,64 +147,87 @@ int vid_stream_open(vid_stream_t *s)
 	int e = vid_parse_header(h, &s->hdr);
 	if (e)
 		return e;
-	s->field = 0;
+	s->rec = s->left = 0;
 	s->at = s->len = s->acc = 0;
+	s->step = 0x10000;
+	s->tn = 0;
 	memset(s->payload, 0, VID_PAYLOAD);
 	return VID_OK;
 }
 
-// the next file field's sound into s->chunk, its picture (if any) decoded
-static int vid_stream_chunk(vid_stream_t *s, int *pic)
+void vid_stream_clock(vid_stream_t *s, uint32_t t, int lines)
 {
-	if (s->field >= s->hdr.fields) {		// the end: from the start again
-		if (s->seek(s->ctx, VID_HDR_SIZE) != 0)
-			return VID_ERR_READ;
-		s->field = 0;
-		s->at = s->len;						// the sound from sample 0 too, the fraction with it
-		s->acc = 0;
-		memset(s->payload, 0, VID_PAYLOAD);	// (the first picture is XORed with zeros)
-	}
-	uint8_t lenb[2];
-	s->at -= s->len;	// 0, or 1: the skip fell on the field's last sample
-	s->len = s->hdr.pal ? VID_LINES_PAL : VID_LINES_NTSC;
-	if (s->read(s->ctx, lenb, 2) != 2 || s->read(s->ctx, s->chunk, s->len) != s->len)
-		return VID_ERR_READ;
-	uint32_t n = lenb[0] | lenb[1] << 8;
-	if ((s->field == 0 && n == 0) || n > VID_PIC_MAX)
-		return VID_ERR_FORMAT;
-	s->field++;
-	if (n == 0)
-		return 0;
-	if (s->read(s->ctx, s->zbuf, n) != (int)n)
-		return VID_ERR_READ;
-	size_t got;
-	if (inflate_raw(s->zbuf, n, s->scratch, VID_PAYLOAD, &got, &s->iw) != INFLATE_OK || got != VID_PAYLOAD)
-		return VID_ERR_DATA;
-	for (size_t i = 0; i < VID_PAYLOAD; i++)
-		s->payload[i] ^= s->scratch[i];
-	*pic = 1;
-	return 0;
+	uint32_t *p = &s->ts[s->tn & (VID_AVG - 1)], dt = t - *p;	// VID_AVG fields' time, once ts is full
+	uint64_t d = (uint64_t)VID_AVG * lines * 1000000000;
+	*p = t;
+	if (s->tn >= VID_AVG)		// (one 64-bit division a field, on core 0)
+		s->step = (uint32_t)((((uint64_t)s->hdr.rate * dt << 16) + d / 2) / d);
+	if (++s->tn == 2 * VID_AVG)
+		s->tn = VID_AVG;
 }
 
-// file samples a machine line, 16.16, less 1.0: [the file's standard][the
-// machine's], the CPU clocks' ratio (2 x 1,789,772.5 Hz NTSC, 2 x 1,773,447.5
-// PAL; both have 114 cycles a line): 65536 x 3579545 / 3546895 = 66139.27,
-// 65536 x 3546895 / 3579545 = 64938.23. The rounding is 4 ppm, a sample in
-// 16 s: less than the crystals' own tolerance
-static const int16_t vid_step[2][2] = { { 0, 66139 - 65536 }, { 64938 - 65536, 0 } };
+// the next piece of the file's sound into s->chunk: the rest of the record
+// being played (version 2: a record's sound is as long as its picture shows,
+// read a piece at a time), or the next record, its picture decoded.
+// Version 1: u16 pic_len, the field's sound, the picture (pic_len 0: none);
+// version 2: u16 pic_len, u32 samples, the picture, the sound
+static int vid_stream_fill(vid_stream_t *s, int *pic)
+{
+	if (!s->left) {
+		if (s->rec >= s->hdr.frames) {		// the end: from the start again
+			if (s->seek(s->ctx, VID_HDR_SIZE) != 0)
+				return VID_ERR_READ;
+			s->rec = 0;
+			s->at = s->acc = 0;					// the sound from sample 0 too, the fraction with it
+			memset(s->payload, 0, VID_PAYLOAD);	// (the first picture is XORed with zeros)
+		}
+		uint8_t h[6];
+		int v2 = s->hdr.ver == 2, hn = v2 ? 6 : 2;
+		if (s->read(s->ctx, h, hn) != hn)
+			return VID_ERR_READ;
+		uint32_t n = h[0] | h[1] << 8;
+		s->left = !v2 ? (s->hdr.pal ? VID_LINES_PAL : VID_LINES_NTSC) : h[2] | h[3] << 8 | h[4] << 16 | (uint32_t)h[5] << 24;
+		// a picture in every record of version 2 and in both's first; a record with no sound would never end
+		if ((n == 0 && (v2 || s->rec == 0)) || n > VID_PIC_MAX || !s->left)
+			return VID_ERR_FORMAT;
+		s->rec++;
+		if (!v2) {		// its sound is before the picture: a field's, all of it
+			s->len = s->left;
+			s->left = 0;
+			if (s->read(s->ctx, s->chunk, s->len) != s->len)
+				return VID_ERR_READ;
+		}
+		if (n) {
+			if (s->read(s->ctx, s->zbuf, n) != (int)n)
+				return VID_ERR_READ;
+			size_t got;
+			if (inflate_raw(s->zbuf, n, s->scratch, VID_PAYLOAD, &got, &s->iw) != INFLATE_OK || got != VID_PAYLOAD)
+				return VID_ERR_DATA;
+			for (size_t i = 0; i < VID_PAYLOAD; i++)
+				s->payload[i] ^= s->scratch[i];
+			*pic = 1;
+		}
+		if (!v2)
+			return 0;
+	}
+	s->len = s->left < VID_LINES ? s->left : VID_LINES;
+	s->left -= s->len;
+	return s->read(s->ctx, s->chunk, s->len) != s->len ? VID_ERR_READ : 0;
+}
 
 int vid_stream_next(vid_stream_t *s, uint8_t audio[VID_LINES], int n)
 {
 	int pic = 0;
-	uint32_t step = 0x10000 + vid_step[s->hdr.pal][n == VID_LINES_PAL];
 	for (int k = 0; k < n; k++) {
-		if (s->at >= s->len) {		// (at most len + 1: a step is under 2)
-			int e = vid_stream_chunk(s, &pic);
+		while (s->at >= s->len) {	// past this piece (by 2 at most: a step is under 2.2): into the next
+			s->at -= s->len;
+			s->len = 0;
+			int e = vid_stream_fill(s, &pic);
 			if (e)
 				return e;
 		}
 		audio[k] = s->chunk[s->at];
-		uint32_t a = s->acc + step;
+		uint32_t a = s->acc + s->step;
 		s->at += a >> 16;
 		s->acc = (uint16_t)a;
 	}

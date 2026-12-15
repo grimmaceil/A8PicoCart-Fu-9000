@@ -1,18 +1,19 @@
 // Host tests of video.c, the video player's file reader and sound: the
-// header's checks; the made-up clip (tests/video/mkclip.py, written by the
-// converter's a8v.py) read field by field, twice round, against what it
-// must give (STEM.expect, made without the .A8V); files that are cut short
-// or damaged, streams that inflate to too little or too much, the stream
-// length's limits; the four voices' levels for every sample; the fade; the
-// block the 6502 runs before VID_START; the colour tables (colortab.h) and
-// their use on a file of the other standard: the hue lines' bytes and the
-// luminance lines' COLBK mapped on the way to the windows, nothing else,
-// the stream's picture left as the file has it; and each clip on each
-// machine for 640 fields: the sound at the machine's line rate
-// (video/vpos.h), the pictures with it. (The line blocks, the
+// header's checks (both versions); the made-up clips (tests/video/mkclip.py:
+// version 1 files as release v0.3 made them, version 2 files written by the
+// converter's a8v.py) read against what they must give (STEM.expect, made
+// without the .A8V); files that are cut short or damaged, streams that
+// inflate to too little or too much, the stream length's limits; the four
+// voices' levels for every sample; the fade; the block the 6502 runs before
+// VID_START; the colour tables (colortab.h) and their use on a file of the
+// other standard; and each clip on each machine for 640 fields at the
+// machine's measured rate (video/vpos.h): the nominal machines, machines 1%
+// fast and slow, and one that changes by 1% half way: the sound and the
+// pictures at the position the field stamps give, the step against the
+// real ratio, the sound's place against real time. (The line blocks, the
 // screen's layout and the field order are checked by running them:
 // tests/video/vsim.c.)
-//   test_video STEM
+//   test_video V1NTSC V1PAL [STEM ...]
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,8 +23,6 @@
 
 static int failures, cases;
 #define CHECK(c, ...) do { cases++; if (!(c)) { failures++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
-
-#define REC (1 + VID_LINES_NTSC + VID_PAYLOAD)	// a field in STEM.expect
 
 static uint8_t *slurp(const char *path, size_t *n)
 {
@@ -72,24 +71,29 @@ static void header_cases(void)
 {
 	uint8_t h[VID_HDR_SIZE] = { 'A', '8', 'V', '1', 1, 0, 1, 0, 0x2F, 0x01, 0, 0, 0x19, 0, 0, 0x01 };
 	vid_header_t hd;
-	CHECK(vid_parse_header(h, &hd) == VID_OK && hd.fields == 0x12F && hd.pictures == 0x01000019,
-		"a good header: %u fields, %u pictures", hd.fields, hd.pictures);
+	CHECK(vid_parse_header(h, &hd) == VID_OK && hd.ver == 1 && hd.frames == 0x12F && hd.rate == 15699759 && hd.pal == 0,
+		"a version 1 header: %u fields, %u mHz", hd.frames, hd.rate);
+	h[5] = 1;		// version 1's rate is its standard's line rate, whatever the header's bytes 12-15 (its pictures)
+	CHECK(vid_parse_header(h, &hd) == VID_OK && hd.rate == 15556557 && hd.pal == 1, "a version 1 PAL header: %u mHz", hd.rate);
+	h[5] = 0;
 	static const struct { int at, v, want; const char *what; } bad[] = {
 		{ 3, '2', VID_ERR_MAGIC, "magic A8V2" },
 		{ 0, 'a', VID_ERR_MAGIC, "magic a8V1" },
-		{ 4, 2, VID_ERR_VERSION, "version 2" },
+		{ 4, 3, VID_ERR_VERSION, "version 3" },
 		{ 4, 0, VID_ERR_VERSION, "version 0" },
 		{ 5, 2, VID_ERR_FORMAT, "standard 2" },
 		{ 6, 0, VID_ERR_FORMAT, "mode 0" },
 		{ 6, 2, VID_ERR_FORMAT, "mode 2" },
 	};
-	for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++) {
-		uint8_t b[VID_HDR_SIZE];
-		memcpy(b, h, sizeof b);
-		b[bad[i].at] = (uint8_t)bad[i].v;
-		int r = vid_parse_header(b, &hd);
-		CHECK(r == bad[i].want, "%s: %d, not %d", bad[i].what, r, bad[i].want);
-	}
+	for (int ver = 1; ver <= 2; ver++)
+		for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+			uint8_t b[VID_HDR_SIZE];
+			memcpy(b, h, sizeof b);
+			b[4] = (uint8_t)ver;
+			b[bad[i].at] = (uint8_t)bad[i].v;
+			int r = vid_parse_header(b, &hd);
+			CHECK(r == bad[i].want, "version %d, %s: %d, not %d", ver, bad[i].what, r, bad[i].want);
+		}
 	uint8_t z[VID_HDR_SIZE];
 	memcpy(z, h, sizeof z);
 	memset(z + 8, 0, 4);
@@ -97,27 +101,37 @@ static void header_cases(void)
 	memcpy(z, h, sizeof z);
 	memset(z + 12, 0, 4);
 	CHECK(vid_parse_header(z, &hd) == VID_ERR_FORMAT, "no pictures");
+	// version 2: bytes 12-15 are the sound's rate, mHz, whatever the standard
+	uint8_t v[VID_HDR_SIZE] = { 'A', '8', 'V', '1', 2, 1, 1, 0, 23, 0, 0, 0, 0x40, 0x6B, 0xEE, 0x00 };
+	CHECK(vid_parse_header(v, &hd) == VID_OK && hd.ver == 2 && hd.frames == 23 && hd.rate == 15625024 && hd.pal == 1,
+		"a version 2 header: %u frames, %u mHz", hd.frames, hd.rate);
+	memset(v + 12, 0, 4);
+	CHECK(vid_parse_header(v, &hd) == VID_ERR_FORMAT, "version 2: no rate");
+	v[15] = 2;		// 2^25 mHz
+	CHECK(vid_parse_header(v, &hd) == VID_ERR_FORMAT, "version 2: 33.5 kHz");
+	v[15] = 1; v[14] = v[13] = v[12] = 0xFF;
+	CHECK(vid_parse_header(v, &hd) == VID_OK && hd.rate == 0x1FFFFFF, "version 2: just under 33.5 kHz");
+	memset(v + 8, 0, 4);
+	CHECK(vid_parse_header(v, &hd) == VID_ERR_FORMAT, "version 2: no frames");
 	CHECK(open_mem(h, 40) == VID_ERR_READ, "a file shorter than its header");
 }
 
-// the clip: every field, twice round (field 0 again after the last, its
-// picture XORed with zeros again), as STEM.expect says
-static void clip_cases(const uint8_t *a8v, size_t an, const uint8_t *ex, size_t en)
+// the version 1 clip on its own machine before any stamp (the step 1.0):
+// every field, twice round (field 0 again after the last, its picture XORed
+// with zeros again), the file's fields one for one
+static void clip_cases(const uint8_t *a8v, size_t an, const vexp_t *e)
 {
-	uint32_t fields = (uint32_t)(en / REC), pics = 0;
-	CHECK(en % REC == 0 && fields > 10, "STEM.expect: %zu bytes", en);
-	for (uint32_t f = 0; f < fields; f++)
-		pics += ex[f * REC];
+	uint32_t fields = e->n;
 	int r = open_mem(a8v, an);
-	CHECK(r == VID_OK && vs.hdr.fields == fields && vs.hdr.pictures == pics,
-		"open: %d, %u fields, %u pictures (want %u, %u)", r, vs.hdr.fields, vs.hdr.pictures, fields, pics);
+	CHECK(r == VID_OK && vs.hdr.frames == fields && vs.hdr.ver == 1 && vs.hdr.rate == e->rate && fields > 10,
+		"open: %d, %u fields, %u mHz (want %u, %u)", r, vs.hdr.frames, vs.hdr.rate, fields, e->rate);
 	for (uint32_t i = 0; i < 2 * fields + 3; i++) {
-		const uint8_t *e = ex + (i % fields) * REC;
+		uint32_t f = i % fields;
 		uint8_t audio[VID_LINES];		// (the parameter's size: gcc 13 checks it)
 		r = vid_stream_next(&vs, audio, VID_LINES_NTSC);
-		CHECK(r == e[0], "field %u (%u of the file): %d, want %d", i, i % fields, r, e[0]);
-		CHECK(memcmp(audio, e + 1, VID_LINES_NTSC) == 0, "field %u: its sound", i);
-		CHECK(memcmp(vs.payload, e + 1 + VID_LINES_NTSC, VID_PAYLOAD) == 0, "field %u: its picture", i);
+		CHECK(r == vexp_new(e, f), "field %u (%u of the file): %d, want %d", i, f, r, vexp_new(e, f));
+		CHECK(vexp_len(e, f) == VID_LINES_NTSC && memcmp(audio, vexp_sound(e, f), VID_LINES_NTSC) == 0, "field %u: its sound", i);
+		CHECK(memcmp(vs.payload, vexp_pic(e, f), VID_PAYLOAD) == 0, "field %u: its picture", i);
 	}
 }
 
@@ -155,80 +169,110 @@ static void show_cases(const char *what, int mpal)
 	CHECK(!bad[0] && !bad[1] && !badcb, "%s: %d wrong screen bytes, %d swapped, %d wrong COLBKs", what, bad[0], bad[1], badcb);
 }
 
-// a file of either standard on a machine of either, RUN machine fields (the
-// file a dozen times round). The sound is one stream at the machine's line
-// rate: machine line j plays the file's sample vpos(j) (video/vpos.h: the
-// two clocks' ratio a line in 16.16, from sample 0 again after the last),
-// to the sample; the picture is the latest to have come in, the file field's
-// that the machine field's last line is in (every one is decoded). On its
-// own standard that is the file's fields one for one, checked so too.
-// And that it holds for as long as it plays, in the second half of the run
-// as in the first:
-//  - the sound against the clocks themselves (the position as the exact
-//    ratio gives it, without the 16 bits' rounding): never more than a
-//    sample off, for a few lines before a skip or a repeat late in a round;
-//  - a round of the file takes its real time, rounded up to a line (and
-//    the 16 bits' rounding: under two lines over);
-//  - the picture against the sound: counted from the pictures as they come
-//    (which file field's, how many times round), the sound at each machine
-//    field's end is in the shown picture's own file field, 0 to lf - 1
-//    samples past its start (so at the machine field's start less than
-//    its own samples before it): neither runs away from the other
+// A file on a machine: RUN machine fields of n lines (the file a dozen times
+// round), field N lasting per[N >= change] ns as the Pico's timer sees it.
+// As video_run does, field N (5 on) is made after the stamp of field N - 4
+// (whole microseconds: the timer's) goes to vid_stream_clock. Against
+// vpos.h's position, worked out from the same stamps: every line's sample,
+// whether a picture came in, the picture shown (the record the field's last
+// line is in: the sound is the clock, the pictures keep its time).
+// And against the machine itself, not the model:
+//  - the step is 1.0 until 16 fields are measured (field 21), then within a
+//    last bit of the real ratio, the file's rate x the machine's line time,
+//    and at most two neighbouring values while the machine is steady; 20
+//    fields after a change of the machine's rate it is the new one (16
+//    measured, 4 the ring's);
+//  - a file of the machine's own standard on a nominal machine: exactly
+//    1.0 all the time, the file's samples one for one;
+//  - the sound's place in real time: from field 21 on (and again from 20
+//    fields after the change) the samples played are the file's rate x the
+//    time gone, to 2 samples, a sample a round of the file (the fraction
+//    dropped at its end) and the step's last half bit (7.6 ppm of the
+//    lines). The position is read from the stream's own state.
 #define RUN 640
-static void stream_cases(const char *what, const uint8_t *a8v, size_t an, const uint8_t *ex, size_t en, int lf, int n)
+static uint32_t stream_at(const vexp_t *e)	// the sample the next line plays (the file's end: its total)
 {
-	size_t rec = 1 + lf + VID_PAYLOAD;
-	uint32_t fields = (uint32_t)(en / rec), total = fields * lf;
-	int fpal = lf == VID_LINES_PAL, mpal = n == VID_LINES_PAL;
-	uint32_t step = vpos_step(fpal, mpal), J = vpos_round(step, total);
-	int64_t jd = (int64_t)J * vpos_clk[fpal] - (int64_t)total * vpos_clk[mpal];		// (J - the round's real lines) x the file's clock
-	CHECK((step == 65536) == (lf == n) && (step > 65536) == (lf < n), "%s: step %u", what, step);
-	CHECK(jd >= 0 && jd < 2 * (int64_t)vpos_clk[fpal], "%s: a round of the file in %u lines", what, J);
-	int r = open_mem(a8v, an);
-	CHECK(r == VID_OK && vs.hdr.pal == fpal, "%s: open: %d", what, r);
-	long off[2][2] = { { lf, -1 }, { lf, -1 } }, clk[2] = { 0, 0 }, clk_n = 0;	// [half of the run][least, most]
-	uint32_t pc = 0, prounds = 0;		// the picture shown: its file field, the times round
-	for (uint32_t i = 0; i < RUN; i++) {
-		uint8_t audio[VID_LINES];
-		int h = i >= RUN / 2, want_pic = 0, bad = 0;
-		r = vid_stream_next(&vs, audio, n);
-		for (int k = 0; k < n; k++) {
-			uint32_t j = i * n + k, p = vpos(j, step, total);
-			bad += audio[k] != ex[(p / lf) * rec + 1 + p % lf];
-			if (j % J == 0 || p / lf != vpos(j - 1, step, total) / lf)		// a file field's first sample: its picture comes in
-				want_pic |= ex[(p / lf) * rec];
-			long d = (long)p - (long)((uint64_t)(j % J) * vpos_clk[fpal] / vpos_clk[mpal]);
-			clk_n += d != 0;
-			if (labs(d) > clk[h])
-				clk[h] = labs(d);
-		}
-		CHECK(r == want_pic, "%s: field %u: %d, want %d", what, i, r, want_pic);
-		CHECK(!bad, "%s: field %u: %d wrong samples", what, i, bad);
-		uint32_t jl = (i + 1) * n - 1, pl = vpos(jl, step, total), c = pl / lf;
-		CHECK(memcmp(vs.payload, ex + c * rec + 1 + lf, VID_PAYLOAD) == 0, "%s: field %u: its picture (file field %u)", what, i, c);
-		if (lf == n) {		// its own standard: the file's field i, as before there was a step
-			const uint8_t *e = ex + (i % fields) * rec;
-			CHECK(r == e[0] && !memcmp(audio, e + 1, n) && !memcmp(vs.payload, e + 1 + lf, VID_PAYLOAD), "%s: field %u isn't the file's %u", what, i, i % fields);
-		}
-		// the picture shown, by its bytes: the file field at or after the last one's (the same picture again: the later field)
-		uint32_t d = 0, sc = c >= pc ? c : c + fields;		// (the sound's field, on from the picture's)
-		while (d < fields && memcmp(vs.payload, ex + ((sc - d) % fields) * rec + 1 + lf, VID_PAYLOAD))
-			d++;
-		uint32_t nc = (sc - d) % fields;
-		prounds += nc < pc;
-		pc = nc;
-		long o = (long)(((int64_t)(jl / J) - prounds) * total + pl) - (long)(pc * lf);	// the sound's last sample past the picture's field's first
-		if (o < off[h][0]) off[h][0] = o;
-		if (o > off[h][1]) off[h][1] = o;
-		CHECK(d < fields && o >= 0 && o < lf, "%s: field %u: the sound is %ld samples past the start of the picture's file field", what, i, o);
-		if (r == 1)
-			show_cases(what, mpal);
+	uint32_t r = vs.rec - 1, i = e->start[r] + vexp_len(e, r) - vs.left - vs.len + vs.at;
+	return i < e->total ? i : e->total;
+}
+static void stream_cases(const char *file, const char *mach, const uint8_t *a8v, size_t an, const vexp_t *e, int n, const double per[2], uint32_t change)
+{
+	char what[96];
+	snprintf(what, sizeof what, "%s, %s", file, mach);
+	double ideal[2] = { e->rate * per[0] * 65536 / (n * 1e12), e->rate * per[1] * 65536 / (n * 1e12) };
+	int own = fabs(ideal[0] - 65536) < 0.1 && per[0] == per[1];
+	static uint32_t stamp[RUN + 1];
+	static double tns[RUN + 1];
+	double t = 4294960000.0 * 1000;		// (the timer's 32 bits go round 7 ms into the run)
+	for (uint32_t N = 0; N <= RUN; N++) {
+		tns[N] = t;
+		stamp[N] = (uint32_t)(uint64_t)(t / 1000);
+		t += per[N >= change];
 	}
-	printf("%s: step %u/65536, a round of the file %u lines; the sound's last sample of a field %ld to %ld samples into its picture's file field in fields 0-%d, %ld to %ld in %d-%d;"
-		" off the clocks' exact position on %ld of %ld lines, by at most %ld, then %ld\n",
-		what, step, J, off[0][0], off[0][1], RUN / 2 - 1, off[1][0], off[1][1], RUN / 2, RUN - 1, clk_n, (long)RUN * n, clk[0], clk[1]);
-	CHECK(off[1][1] <= off[0][1] && off[1][0] >= off[0][0], "%s: the picture and the sound drift apart", what);
-	CHECK(clk[0] <= 1 && clk[1] <= clk[0] && (lf != n || clk_n == 0), "%s: the sound leaves the clocks' position", what);
+	int r = open_mem(a8v, an);
+	CHECK(r == VID_OK && vs.hdr.rate == e->rate && vs.hdr.frames == e->n, "%s: open: %d", what, r);
+	vpos_t p;
+	vpos_start(&p);
+	uint32_t prev = UINT32_MAX, rounds = 0, lo = UINT32_MAX, hi = 0, conv = 0, last = 0;		// last: the line before's sample
+	double anchor_u = 0, anchor_t = 0, worst = -99, lag_u = 0, lag_t = 0, lag = 0;
+	uint32_t anchor = 0, anchor_rounds = 0;
+	for (uint32_t N = 0; N < RUN; N++) {
+		uint8_t audio[VID_LINES];
+		int want_pic = 0, bad = 0, h = N >= change;
+		uint32_t at0 = N ? stream_at(e) : 0;
+		if (N && at0 == e->total) { at0 = 0; rounds++; }	// (the last line played the file's last sample)
+		else if (N && at0 < prev) rounds++;
+		prev = at0;
+		// the sound's place against real time, from the measured step's first field on
+		if (N == change) {		// while the change comes in the sound lags the machine: how far, when the step is there
+			lag_u = (double)rounds * e->total + at0; lag_t = tns[N]; anchor = 0;
+		}
+		if (N == change + 20)
+			lag = (double)rounds * e->total + at0 - lag_u - e->rate * (tns[N] - lag_t) / 1e12;
+		if (N == 21 || N == change + 20) { anchor = N; anchor_u = (double)rounds * e->total + at0; anchor_t = tns[N]; anchor_rounds = rounds; }
+		if (anchor) {
+			double d = fabs((double)rounds * e->total + at0 - anchor_u - e->rate * (tns[N] - anchor_t) / 1e12);
+			double tol = 2 + (rounds - anchor_rounds) + (double)(N - anchor) * n * 7.7e-6;
+			if (d - tol > worst) worst = d - tol;
+			CHECK(d <= tol, "%s: field %u: the sound is %.1f samples from its place in real time (%.1f allowed)", what, N, d, tol);
+		}
+		if (N > VID_RING) {
+			vpos_stamp(&p, stamp[N - VID_RING], e->rate, (uint32_t)n);
+			vid_stream_clock(&vs, stamp[N - VID_RING], n);
+		}
+		r = vid_stream_next(&vs, audio, n);
+		CHECK(vs.step == p.step, "%s: field %u: step %u, the stamps give %u", what, N, vs.step, p.step);
+		if (N < 21)
+			CHECK(vs.step == 65536, "%s: field %u: step %u before 16 fields are measured", what, N, vs.step);
+		else if (N < change || N >= change + 20) {
+			CHECK(fabs(vs.step - ideal[h]) < 1, "%s: field %u: step %u, the machine's ratio is %.2f", what, N, vs.step, ideal[h]);
+			if (!conv && h) { conv = N; lo = UINT32_MAX; hi = 0; }
+			if (vs.step < lo) lo = vs.step;
+			if (vs.step > hi) hi = vs.step;
+			CHECK(hi - lo <= 1, "%s: field %u: the step wanders, %u to %u", what, N, lo, hi);
+		} else		// the change comes in: between the old ratio and the new
+			CHECK(vs.step > fmin(ideal[0], ideal[1]) - 1 && vs.step < fmax(ideal[0], ideal[1]) + 1, "%s: field %u: step %u between %.2f and %.2f", what, N, vs.step, ideal[0], ideal[1]);
+		if (own)
+			CHECK(vs.step == 65536, "%s: field %u: step %u on the file's own machine", what, N, vs.step);
+		for (int k = 0; k < n; k++) {
+			uint32_t i = vpos_line(&p, e->total), rec = vexp_rec(e, i);
+			bad += audio[k] != vexp_snd(e, i);
+			if ((N == 0 && k == 0) || i < last || rec != vexp_rec(e, last))		// a record's first sample played: its picture comes in
+				want_pic |= vexp_new(e, rec);
+			if (own && i != (uint32_t)(((uint64_t)N * n + k) % e->total)) bad++;
+			last = i;
+		}
+		CHECK(r == want_pic, "%s: field %u: %d, want %d", what, N, r, want_pic);
+		CHECK(!bad, "%s: field %u: %d wrong samples", what, N, bad);
+		CHECK(memcmp(vs.payload, vexp_pic(e, vexp_rec(e, last)), VID_PAYLOAD) == 0, "%s: field %u: its picture (record %u)", what, N, vexp_rec(e, last));
+		if (r == 1)
+			show_cases(what, n == VID_LINES_PAL);
+	}
+	printf("%s: the machine's ratio %.2f/65536", what, ideal[0]);
+	if (change < RUN)
+		printf(", %.2f from field %u: the step there by field %u, the sound %+.1f samples against real time on the way", ideal[1], change, conv, lag);
+	printf("; the step %u to %u at the end, %u rounds of the file, the sound at most %.1f samples inside its allowance in real time\n", lo, hi, rounds, -worst);
+	CHECK(change >= RUN || (conv == change + 20 && fabs(lag) < 0.01 * 20 * n), "%s: the step isn't there 20 fields after the change (field %u, the sound %+.1f samples)", what, conv, lag);
 }
 
 // the tables: a hue map a direction (0 stays 0, a colour stays a colour),
@@ -289,7 +333,7 @@ static void colour_cases(void)
 		}
 }
 
-static size_t chunk_at(const uint8_t *a8v, uint32_t field)	// where a field's chunk starts
+static size_t chunk_at(const uint8_t *a8v, uint32_t field)	// where a version 1 field's chunk starts
 {
 	size_t at = VID_HDR_SIZE;
 	for (uint32_t f = 0; f < field; f++)
@@ -297,42 +341,43 @@ static size_t chunk_at(const uint8_t *a8v, uint32_t field)	// where a field's ch
 	return at;
 }
 
-// the clip cut short or damaged at field k: the fields before it play, k gives `want`
-static void broken(const char *what, const uint8_t *b, size_t n, uint32_t k, int want, const uint8_t *ex)
+// the clip cut short or damaged at record k: the fields before it play (n
+// lines each, a record a field: k of them), the next gives `want`
+static void broken(const char *what, const uint8_t *b, size_t n, uint32_t k, int want, const vexp_t *e)
 {
 	int r = open_mem(b, n);
 	CHECK(r == VID_OK, "%s: open %d", what, r);
 	for (uint32_t f = 0; f < k; f++) {
 		uint8_t audio[VID_LINES];		// (the parameter's size: gcc 13 checks it)
-		r = vid_stream_next(&vs, audio, VID_LINES_NTSC);
-		CHECK(r == ex[f * REC], "%s: field %u: %d", what, f, r);
+		r = vid_stream_next(&vs, audio, (int)vexp_len(e, f));
+		CHECK(r == vexp_new(e, f), "%s: field %u: %d", what, f, r);
 	}
 	uint8_t audio[VID_LINES];		// (the parameter's size: gcc 13 checks it)
-	r = vid_stream_next(&vs, audio, VID_LINES_NTSC);
+	r = vid_stream_next(&vs, audio, (int)vexp_len(e, k));
 	CHECK(r == want, "%s: field %u: %d, want %d", what, k, r, want);
 }
 
-static void damage_cases(const uint8_t *a8v, size_t an, const uint8_t *ex)
+static void damage_cases(const uint8_t *a8v, size_t an, const vexp_t *e)
 {
 	uint8_t *b = malloc(an + 20000);
 	uint32_t k = 7;		// a field with a picture
-	CHECK(ex[k * REC] == 1, "field %u has a picture", k);
+	CHECK(vexp_new(e, k) == 1, "field %u has a picture", k);
 	size_t at = chunk_at(a8v, k);
 	unsigned zn = a8v[at] | a8v[at + 1] << 8;
-	broken("cut in a stream", a8v, at + 2 + VID_LINES_NTSC + zn / 2, k, VID_ERR_READ, ex);
-	broken("cut in the sound", a8v, at + 2 + 100, k, VID_ERR_READ, ex);
-	broken("cut in a length", a8v, at + 1, k, VID_ERR_READ, ex);
+	broken("cut in a stream", a8v, at + 2 + VID_LINES_NTSC + zn / 2, k, VID_ERR_READ, e);
+	broken("cut in the sound", a8v, at + 2 + 100, k, VID_ERR_READ, e);
+	broken("cut in a length", a8v, at + 1, k, VID_ERR_READ, e);
 	memcpy(b, a8v, an);
 	b[at + 2 + VID_LINES_NTSC] = 0x07;		// block type 3
-	broken("a damaged stream", b, an, k, VID_ERR_DATA, ex);
+	broken("a damaged stream", b, an, k, VID_ERR_DATA, e);
 	memcpy(b, a8v, an);
 	b[at] = 0x01; b[at + 1] = 0x20;	// 8,193
-	broken("a stream over 8,192 bytes", b, an, k, VID_ERR_FORMAT, ex);
+	broken("a stream over 8,192 bytes", b, an, k, VID_ERR_FORMAT, e);
 
 	// field 0 without a picture
 	memcpy(b, a8v, an);
 	b[VID_HDR_SIZE] = b[VID_HDR_SIZE + 1] = 0;
-	broken("field 0 with no picture", b, an, 0, VID_ERR_FORMAT, ex);
+	broken("field 0 with no picture", b, an, 0, VID_ERR_FORMAT, e);
 
 	// field 0's picture made by hand: stored blocks of `len` bytes, the chunk
 	// pic_len bytes long (junk after the stream's end)
@@ -368,7 +413,7 @@ static void damage_cases(const uint8_t *a8v, size_t an, const uint8_t *ex)
 
 	// the end: going back to the start fails
 	open_mem(a8v, an);
-	uint32_t fields = vs.hdr.fields;
+	uint32_t fields = vs.hdr.frames;
 	for (uint32_t f = 0; f < fields; f++) {
 		uint8_t audio[VID_LINES];		// (the parameter's size: gcc 13 checks it)
 		vid_stream_next(&vs, audio, VID_LINES_NTSC);
@@ -377,6 +422,50 @@ static void damage_cases(const uint8_t *a8v, size_t an, const uint8_t *ex)
 	uint8_t audio[VID_LINES];		// (the parameter's size: gcc 13 checks it)
 	int r = vid_stream_next(&vs, audio, VID_LINES_NTSC);
 	CHECK(r == VID_ERR_READ, "back to the start fails: %d", r);
+	free(b);
+}
+
+// a version 2 file's records (u16 pic_len, u32 samples, the picture, the
+// sound): one line at a time, so a fault shows at its own sample. Every
+// record has a picture and some sound; a file cut anywhere in record k
+// plays up to there
+static int play_to(const uint8_t *b, size_t n, uint32_t lines)	// the first error, or 0 after `lines`
+{
+	int r = open_mem(b, n);
+	for (uint32_t i = 0; i < lines && r >= 0; i++) {
+		uint8_t audio[VID_LINES];
+		r = vid_stream_next(&vs, audio, 1);
+	}
+	return r < 0 ? r : 0;
+}
+static void damage2_cases(const uint8_t *a8v, size_t an, const vexp_t *e)
+{
+	uint8_t *b = malloc(an);
+	uint32_t k = 7;
+	size_t at = VID_HDR_SIZE;
+	for (uint32_t f = 0; f < k; f++)
+		at += 6 + (a8v[at] | a8v[at + 1] << 8) + vexp_len(e, f);
+	unsigned zn = a8v[at] | a8v[at + 1] << 8;
+	uint32_t s0 = e->start[k], sn = vexp_len(e, k);
+	CHECK(vexp_u32(a8v + at + 2) == sn && sn > VID_LINES, "version 2: record %u has %u samples", k, vexp_u32(a8v + at + 2));
+	CHECK(play_to(a8v, an, s0 + sn) == 0 && vs.rec == k + 1 && !memcmp(vs.payload, vexp_pic(e, k), VID_PAYLOAD), "version 2: plays through record %u", k);
+	CHECK(play_to(a8v, at + 3, s0) == 0 && play_to(a8v, at + 3, s0 + 1) == VID_ERR_READ, "version 2: cut in a record's lengths");
+	CHECK(play_to(a8v, at + 6 + zn / 2, s0) == 0 && play_to(a8v, at + 6 + zn / 2, s0 + 1) == VID_ERR_READ, "version 2: cut in a picture");
+	// the sound comes a piece of VID_LINES at a time: cut 10 samples into the second
+	CHECK(play_to(a8v, at + 6 + zn + VID_LINES + 10, s0 + VID_LINES) == 0 && play_to(a8v, at + 6 + zn + VID_LINES + 10, s0 + VID_LINES + 1) == VID_ERR_READ,
+		"version 2: cut in a record's sound");
+	memcpy(b, a8v, an);
+	b[at] = b[at + 1] = 0;
+	CHECK(play_to(b, an, s0) == 0 && play_to(b, an, s0 + 1) == VID_ERR_FORMAT, "version 2: a record with no picture");
+	memcpy(b, a8v, an);
+	memset(b + at + 2, 0, 4);
+	CHECK(play_to(b, an, s0 + 1) == VID_ERR_FORMAT, "version 2: a record with no sound");
+	memcpy(b, a8v, an);
+	b[at] = 0x01; b[at + 1] = 0x20;
+	CHECK(play_to(b, an, s0 + 1) == VID_ERR_FORMAT, "version 2: a stream over 8,192 bytes");
+	memcpy(b, a8v, an);
+	b[at + 6] = 0x07;
+	CHECK(play_to(b, an, s0 + 1) == VID_ERR_DATA, "version 2: a damaged stream");
 	free(b);
 }
 
@@ -423,27 +512,41 @@ static void sig_cases(void)
 
 int main(int argc, char **argv)
 {
-	if (argc < 2) { fprintf(stderr, "usage: test_video STEM [PALSTEM]\n"); return 2; }
-	char path[512];
-	size_t an, en;
-	snprintf(path, sizeof path, "%s.A8V", argv[1]);
-	uint8_t *a8v = slurp(path, &an);
-	snprintf(path, sizeof path, "%s.expect", argv[1]);
-	uint8_t *ex = slurp(path, &en);
+	if (argc < 3) { fprintf(stderr, "usage: test_video V1NTSC V1PAL [STEM ...]\n"); return 2; }
 	header_cases();
-	clip_cases(a8v, an, ex, en);
-	if (argc > 2) {		// the PAL clip too (STEM2): both files on both machines
-		snprintf(path, sizeof path, "%s.A8V", argv[2]);
-		size_t pn, pen;
-		uint8_t *pa = slurp(path, &pn);
-		snprintf(path, sizeof path, "%s.expect", argv[2]);
-		uint8_t *pe = slurp(path, &pen);
-		stream_cases("NTSC file, NTSC machine", a8v, an, ex, en, VID_LINES_NTSC, VID_LINES_NTSC);
-		stream_cases("NTSC file, PAL machine", a8v, an, ex, en, VID_LINES_NTSC, VID_LINES_PAL);
-		stream_cases("PAL file, PAL machine", pa, pn, pe, pen, VID_LINES_PAL, VID_LINES_PAL);
-		stream_cases("PAL file, NTSC machine", pa, pn, pe, pen, VID_LINES_PAL, VID_LINES_NTSC);
+	// the machines' field times as the Pico's timer sees them, ns: lines x 114 CPU cycles (NTSC 1,789,772.5 Hz, PAL 1,773,447.5)
+	static const struct { const char *name; int n; double ns; } m[2] = {
+		{ "NTSC", VID_LINES_NTSC, 262 * 114 * 1e9 / 1789772.5 }, { "PAL", VID_LINES_PAL, 312 * 114 * 1e9 / 1773447.5 } };
+	for (int c = 1; c < argc; c++) {
+		char path[512], mach[64];
+		size_t an, en;
+		vexp_t e;
+		snprintf(path, sizeof path, "%s.A8V", argv[c]);
+		uint8_t *a8v = slurp(path, &an);
+		snprintf(path, sizeof path, "%s.expect", argv[c]);
+		uint8_t *ex = slurp(path, &en);
+		if (vexp_load(&e, ex, en)) { fprintf(stderr, "%s: not a .expect file\n", path); return 2; }
+		const char *file = strrchr(argv[c], '/') ? strrchr(argv[c], '/') + 1 : argv[c];
+		if (c == 1) {
+			clip_cases(a8v, an, &e);
+			damage_cases(a8v, an, &e);
+		}
+		if (a8v[4] == 2 && e.n > 8)
+			damage2_cases(a8v, an, &e);
+		for (int i = 0; i < 2; i++) {
+			static const double off[3] = { 1, 1.01, 0.99 };
+			for (int o = 0; o < 3; o++) {
+				double per[2] = { m[i].ns * off[o], m[i].ns * off[o] };
+				snprintf(mach, sizeof mach, "%s machine%s", m[i].name, o == 1 ? " 1% slow" : o == 2 ? " 1% fast" : "");
+				stream_cases(file, mach, a8v, an, &e, m[i].n, per, 2 * RUN);
+			}
+			for (int o = 1; o < 3; o++) {
+				double per[2] = { m[i].ns, m[i].ns * off[o] };
+				snprintf(mach, sizeof mach, "%s machine, 1%% %s from field 300", m[i].name, o == 1 ? "slower" : "faster");
+				stream_cases(file, mach, a8v, an, &e, m[i].n, per, 300);
+			}
+		}
 	}
-	damage_cases(a8v, an, ex);
 	sound_cases();
 	sig_cases();
 	colour_cases();

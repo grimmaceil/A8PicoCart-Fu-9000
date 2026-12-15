@@ -32,7 +32,7 @@ class TestSample(unittest.TestCase):
             out = os.path.join(d, "S.A8V")
             self.assertEqual(mksample.main(["-o", out, "--seconds", "0.4"]), 0)
             hdr, fields = a8v.read_a8v(out)
-            self.assertEqual(hdr["pictures"], 10)
+            self.assertEqual((hdr["frames"], sum(p is not None for _, p in fields)), (10, 10))
 
 
 if __name__ == "__main__":

@@ -53,12 +53,23 @@ SELECT, OPTION or the fire button of either joystick** goes back to the menu
 - **PAL and NTSC:** a clip plays on either. Its colours are true on the
   standard it was made for (the converter's `--standard pal`); on the other
   the cart maps each colour to the machine's nearest, so they are close.
-  The speed and the pitch are right on both: the cart fits the sound to
-  the machine's line rate.
+  The speed and the pitch are right on both: the cart measures the
+  machine's line rate as it plays and fits the sound to it, and the
+  pictures follow the sound.
+- **Any frame rate:** the file has the clip's own frames, each once. A
+  clip up to the standard's frame rate, 29.97 a second for NTSC and 25 for
+  PAL, is kept as it is (15, film's 24, 25; a 15 frames a second clip is
+  half the size of a 30); a faster one (50, 60) is thinned to that rate,
+  evenly (so `--standard pal` also thins a 30 frames a second clip to 25).
+  No frame is ever added. The cart shows each picture for as long as its
+  sound lasts on the
+  machine it is in.
 - **Make your own** from any clip a PC can play (mp4, avi, mov ...) with the
   converter in [tools/a8video](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/tools/a8video)
   (Windows, Linux, macOS; Python 3 is the only thing to install). A minute of
   video takes about 20 minutes to make and 2 to 6 MB of the drive.
-- **The file's header** carries its format version (1, the format of v0.3).
+- **The file's header** carries its format version: 2 now, 1 for the files
+  of v0.3 (`SAMPLE.A8V`), which play as before; `a8vupgrade.py` in the
+  converter's folder rewrites an old file in the new format.
   A file the player can't play is refused with `A8V: a newer version` or
   `A8V: not APAC`, never shown wrong.

@@ -166,28 +166,38 @@ gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bigcart.c" -o "$OUT/t
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bank3.c" -o "$OUT/test_bank3"
 "$OUT/test_bank3"
 # the video player: its deflate decoder against zlib's own streams; its file
-# reader against a made-up clip (tests/video/mkclip.py, written by the
-# converter's a8v.py: no clip of anyone's in git); the player on a simulated
-# Atari playing that clip, with each fault it must mend and each key that
-# stops it; and the converter's file format (its other tests need numpy and
-# OpenCV: tools/a8video/README.md)
+# reader and its rate against made-up clips (tests/video/mkclip.py: two
+# version 1 files, as release v0.3 made them, and four version 2 files
+# written by the converter's a8v.py, at 25, 29.97, 15 and 24 pictures a
+# second: no clip of anyone's in git); the player on a simulated Atari
+# playing those clips, with each fault it must mend and each key that stops
+# it; and the converter's file format and its upgrade of an old file (its
+# other tests need numpy and OpenCV: tools/a8video/README.md)
 python3 "$HERE/video/mkinflate.py" "$OUT/inflate.bin"
 gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_inflate.c" "$FW/inflate.c" -o "$OUT/test_inflate"
 "$OUT/test_inflate" "$OUT/inflate.bin"
 python3 "$HERE/video/mkclip.py" "$OUT/clip"
 python3 "$HERE/video/mkclip.py" "$OUT/clipp" pal
+python3 "$HERE/video/mkclip.py" "$OUT/c25" fps=25
+python3 "$HERE/video/mkclip.py" "$OUT/c30p" pal fps=30000/1001
+python3 "$HERE/video/mkclip.py" "$OUT/c15" fps=15 frames=13
+python3 "$HERE/video/mkclip.py" "$OUT/c24p" pal fps=24
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_video.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_video"
-"$OUT/test_video" "$OUT/clip" "$OUT/clipp"
+"$OUT/test_video" "$OUT/clip" "$OUT/clipp" "$OUT/c25" "$OUT/c30p" "$OUT/c15" "$OUT/c24p" > "$OUT/test_video.log" || { grep FAIL "$OUT/test_video.log" | head -20; tail -1 "$OUT/test_video.log"; exit 1; }
+tail -1 "$OUT/test_video.log"
 gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/video/vsim.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/vsim"
 runs=0
-# each run on both machines, with the NTSC clip and the PAL clip: a file of
-# either standard plays on either machine (on the other's with its hues
-# mapped: colortab.h)
-for clip in clip clipp; do
+vsim() {
+	"$OUT/vsim" "$@" > "$OUT/vsim.log" || { echo "vsim $*: FAIL"; cat "$OUT/vsim.log"; exit 1; }
+	runs=$((runs + 1))
+}
+# each run on both machines, with a clip of each version and standard: a
+# file of either standard plays on either machine (on the other's with its
+# hues mapped: colortab.h), at the rate the cart measures
+for clip in clip clipp c25 c30p; do
 for machine in ntsc pal; do
 while read -r args; do
-	"$OUT/vsim" "$OUT/$clip.A8V" $args machine=$machine > "$OUT/vsim.log" || { echo "vsim $clip $args machine=$machine: FAIL"; cat "$OUT/vsim.log"; exit 1; }
-	runs=$((runs + 1))
+	vsim "$OUT/$clip.A8V" $args machine=$machine
 done <<'RUNS'
 600
 200 fault=missstart
@@ -205,9 +215,26 @@ done <<'RUNS'
 RUNS
 done
 done
-echo "vsim: PASS ($runs runs: the NTSC and the PAL clip on an NTSC and a PAL machine, checked line by line, three faults mended, seven keys: both ports' fire)"
-log=$(python3 -m unittest discover -s "$HERE/../tools/a8video/tests" -p test_a8v.py 2>&1) || { echo "$log"; exit 1; }
-echo "test_a8v.py (the converter's file format): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
+# the other frame rates, and machines 1% slow and fast (period: the field's
+# microseconds; NTSC's is 16,688, PAL's 20,056)
+while read -r args; do
+	vsim "$OUT/"$args
+done <<'RUNS'
+c15.A8V 600 machine=ntsc
+c15.A8V 600 machine=pal
+c24p.A8V 600 machine=ntsc
+c24p.A8V 600 machine=pal
+clip.A8V 600 machine=ntsc period=16855
+clip.A8V 600 machine=pal period=19855
+clipp.A8V 600 machine=pal period=20256
+c25.A8V 600 machine=ntsc period=16521
+c25.A8V 600 machine=pal period=20256
+c30p.A8V 600 machine=ntsc period=16855
+c30p.A8V 600 machine=pal period=19855
+RUNS
+echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on an NTSC and a PAL machine, checked line by line, three faults mended, seven keys: both ports' fire; 15 to 29.97 pictures a second; machines 1% slow and fast)"
+log=$(python3 -m unittest discover -s "$HERE/../tools/a8video/tests" -p "test_a8v*.py" 2>&1) || { echo "$log"; exit 1; }
+echo "test_a8v.py, test_a8vupgrade.py (the converter's file format, an old file made new): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
 # no personal paths or addresses in the tracked files (public repository)
 python3 "$HERE/check_private.py" "$HERE/.."
 rm -rf "$OUT"

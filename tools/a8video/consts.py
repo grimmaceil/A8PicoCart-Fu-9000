@@ -1,4 +1,4 @@
-"""The numbers of the A8PicoCart Fu 9000 video player (NTSC), shared by the
+"""The numbers of the A8PicoCart Fu 9000 video player, shared by the
 converter's modules. Standard library only: the firmware's host tests run
 a8v.py (which imports this) from WSL's python3.
 
@@ -8,7 +8,10 @@ Design: docs/superpowers/specs/2026-11-29-video-player-design.md
 STANDARD_NTSC = 0                   # header byte 5
 STANDARD_PAL = 1
 CPU_CLOCK = {0: 1789772.5, 1: 1773447.5}    # Hz; 114 cycles a line in both
-FIELD_LINES = {0: 262, 1: 312}      # scan lines a field = sound bytes a chunk
+FIELD_LINES = {0: 262, 1: 312}      # scan lines a field (version 1: sound bytes a chunk)
+# a file's sound rate: a sample a scan line of its standard, in mHz as the
+# header has it (15,699.759 and 15,556.557 Hz: 0.03 ppm from the clocks')
+RATE_MHZ = {s: round(c / 114 * 1000) for s, c in CPU_CLOCK.items()}
 
 
 def lines(std):
@@ -39,7 +42,7 @@ PIC_MAX = 8192                      # the largest deflate stream of a picture
 
 HEADER = 64
 MAGIC = b"A8V1"
-VERSION = 1
+VERSION = 2                         # what the converter writes; 1 (release v0.3) is only read
 MODE_APAC = 1                       # APAC with a palette per line
 
 SILENCE = 0                         # sound byte: all four voices off

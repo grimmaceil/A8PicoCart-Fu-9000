@@ -20,10 +20,15 @@
  * list's start), each display line's 40 bytes (every other field with the
  * line pair swapped), PRIOR and COLBK written in the horizontal blank before
  * the right line and the sound level of each line (AUDC1-4), all against
- * FILE.expect (tests/video/mkclip.py; a file of the other standard than the
- * machine's: its sound at the machine's line rate, the file's sample pos()
- * says, and its pictures mapped here through colortab.h's tables, the hue
- * lines' bytes and the luminance lines' COLBK), VID_START's data (130 NTSC, 155 PAL),
+ * FILE.expect (tests/video/mkclip.py: the file's records, their sound and
+ * pictures). The sound is expected at the rate the firmware measures: core 1
+ * stamps each field's start with the timer (rp2040js's), the stamps are read
+ * here out of the firmware's ring, checked against the simulated machine's
+ * own field times (each within 2 us, the mean period within 0.01%), and the
+ * position worked out from them by tests/video/vpos.h's rule in this file's
+ * words. A file of the other standard than the machine's has its pictures
+ * mapped here through colortab.h's tables, the hue lines' bytes and the
+ * luminance lines' COLBK. VID_START's data (130 NTSC, 155 PAL),
  * the field's 262 or 312 blocks, no VID_START after the first, no
  * underruns, the fade and the menu back; and the bus: every cart read driven
  * by 70 ns before PHI2 falls and held to 5 ns after, nothing driven in other
@@ -32,6 +37,8 @@
  * node video_sim.mjs FIRMWARE.uf2 FIRMWARE.elf.map FS.img FILE.A8V [options]
  *   machine=ntsc|pal   the simulated Atari (default ntsc): 262 or 312 lines,
  *                      558.7 or 563.9 ns bus cycle, GTIA's PAL register
+ *   period=US          its field time in microseconds instead (the bus cycle
+ *                      is that / lines / 114): 16855 is an NTSC machine 1% slow
  *   fields=N           the key goes down at frame N (default 24)
  *   key=option|start|select|key|shift|fire|fire2, keyframes=N (3)
  *   td= tads= maxms=   as bus_sim.mjs (RASTIME's low time, address settle)
@@ -41,8 +48,10 @@
  *                      corrupted), dlist (the display list's first blank lines
  *                      changed), badpic (a byte of the picture), or the
  *                      checks: nomap (a file of the other standard expected
- *                      with its own hues), norate (a file of the other standard
- *                      expected a sample a line, at its own rate), snd (the
+ *                      with its own hues), norate (the sound expected a sample a
+ *                      line, the step 1.0 whatever the machine), nominal (the
+ *                      sound expected at the standard's nominal line rate, not
+ *                      the measured one), snd (the
  *                      expected sound +1), wsync (WSYNC releases the
  *                      CPU at cycle 60: the blocks land mid-line)
  */
@@ -57,8 +66,9 @@ const mpal = opt('machine', 'ntsc') === 'pal', CTL = opt('ctl', ''), KEY = opt('
 const KEY_AT = +opt('fields', 24), KEY_FRAMES = +opt('keyframes', 3);
 
 // ---- the machine, the clip (video.h, vplayer.h) ----
-const T = mpal ? 1e9 / 1773447 : 1e9 / 1789773, HALF = T / 2;
 const LN = mpal ? 312 : 262, FIRST = mpal ? 56 : 32;
+const NOMINAL = mpal ? 1e9 / 1773447.5 : 1e9 / 1789772.5;		// the standard's bus cycle, ns
+const T = opt('period') ? +opt('period') * 1000 / (LN * 114) : NOMINAL, HALF = T / 2;
 const ROWS = 192, LB = 40, PIC = ROWS * LB, STRIDE = 40, RING = 4;
 const REG_QUIT = 0xdf, REG_CLOCK = 0xf0, REG_STOP = 0xf1, REG_START = 0xf2, REG_FIELD = 0xf4;
 const WS = CTL === 'wsync' ? 60 : 105;		// WSYNC releases the CPU at cycle 105 (the control: 60, the blocks land mid-line)
@@ -72,14 +82,16 @@ if (vplayer.length !== VP.VP_LEN) throw new Error('vplayer.h');
 if (mpal) vplayer[VP.VP_JVB - VP.VP_BASE] = VP.VP_DLIST_PAL & 0xff;		// (core 0's patch of the JVB)
 const romH = fw('rom.h'), rom = [...romH.split('{')[1].split('}')[0].matchAll(/0x([0-9a-f]{2})/g)].map((m) => parseInt(m[1], 16));
 const clip = readFileSync(clipPath), fpal = clip[5] === 1;
-const LF = fpal ? 312 : 262, REC = 1 + LF + PIC + ROWS;
-const expect = readFileSync(clipPath.replace(/\.A8V$/i, '.expect')), NEXP = expect.length / REC;
-if (!Number.isInteger(NEXP)) throw new Error('not a .expect file');
+// FILE.expect: u32 the sound's rate (mHz), u32 records; a record: u8 a picture comes with it, u32 samples, the samples, the picture shown
+const expect = readFileSync(clipPath.replace(/\.A8V$/i, '.expect')), RATE = expect.readUInt32LE(0), NEXP = expect.readUInt32LE(4);
+const recs = [];		// { start: its first sample's number, n, snd: offset of its sound, pic: of its picture }
+let TOTAL = 0;
+for (let r = 0, at = 8; r < NEXP; r++) { const n = expect.readUInt32LE(at + 1); recs.push({ start: TOTAL, n, snd: at + 5, pic: at + 5 + n }); TOTAL += n; at += 5 + n + PIC + ROWS; if (r === NEXP - 1 && at !== expect.length) throw new Error('not a .expect file'); }
 if (fpal !== mpal && CTL !== 'nomap') {		// the other standard's machine: the firmware maps the hues (video.h), so the expected pictures are mapped here
 	const tab = [...fw('colortab.h').split('{').slice(1).join('').matchAll(/0x([0-9A-F]{2})/g)].map((m) => parseInt(m[1], 16)).slice(fpal * 512, fpal * 512 + 512);
 	if (tab.length !== 512) throw new Error('colortab.h');
 	for (let f = 0; f < NEXP; f++) {
-		const p = expect.subarray(f * REC + 1 + LF);
+		const p = expect.subarray(recs[f].pic);
 		for (let j = 0; j < ROWS; j++) {
 			if (j & 1) for (let i = 0; i < LB; i++) p[j * LB + i] = tab[p[j * LB + i]];
 			else p[PIC + j] = tab[256 + p[PIC + j]];
@@ -125,7 +137,7 @@ const bus = { reads: 0, bad: 0, contention: 0 };
 const ram = new Uint8Array(65536), IDLE = 0x600, wr = (a, v) => 0x10000 | a | (v << 17);
 let vid = false, line = 0, col = 0, frames = 0, bc = 0;			// the beam, from the 6502's start: line 200, cycle 0
 let dmactl = 0, dlistReg = 0, consol = 7, skstat = 0xff, trig0 = 1, trig1 = 1;
-let jvbs = 0, snds = 0, accepted = 0, haltUntil = 0, sinceW = 99, opPC = 0, blk = 0, running = false, starts = 0, priorW = 0, lateWsync = 0, fields = 0, quit = false, fadeDone = false;
+let wrEnd = 0, jvbs = 0, snds = 0, accepted = 0, haltUntil = 0, sinceW = 99, opPC = 0, blk = 0, running = false, starts = 0, priorW = 0, lateWsync = 0, fields = 0, quit = false, fadeDone = false;
 const setKeys = () => {
 	const down = frames >= KEY_AT && frames < KEY_AT + KEY_FRAMES;
 	consol = down && KEY === 'option' ? 3 : down && KEY === 'select' ? 5 : down && KEY === 'start' ? 6 : 7;
@@ -133,27 +145,57 @@ const setKeys = () => {
 	trig0 = down && KEY === 'fire' ? 0 : 1; trig1 = down && KEY === 'fire2' ? 0 : 1;
 };
 
-// what the file must give (vsim.c: a record of FILE.expect is a file field: new picture?, its sound, its picture; the machine's
-// field n takes the file's sound as a stream, its line k the file's sample pos(n * LN + k), and shows the picture of the file field
-// its last line is in). pos (tests/video/vpos.h's rule, from the clocks and not from video.c): a file has a sample a scan line of
-// its standard and the machine plays one a line of its own, 114 CPU cycles on both, so the position goes on by the clocks' ratio
-// a machine line, kept to 16 bits of fraction and rounded down to a sample; after the file's last sample its first again, the
-// fraction dropped (ROUND: the machine lines a round of the file takes)
-const CLK2 = [3579545, 3546895];		// twice the CPU clock in Hz: NTSC 1,789,772.5, PAL 1,773,447.5
-const STEP = CTL === 'norate' ? 65536 : Math.floor((65536 * CLK2[+fpal] + (CLK2[+mpal] >> 1)) / CLK2[+mpal]);
-const ROUND = Math.ceil(NEXP * LF * 65536 / STEP), pos = (j) => Math.floor((j % ROUND) * STEP / 65536);
+// what the file must give (tests/video/vpos.h's rules, from the file's description and the machine's field times, not from video.c):
+// the file is a row of records, each a number of sound samples at the file's rate and the picture that shows while they play. The
+// machine plays a sample a line; the position goes on by `step` file samples a line (16 bits of fraction, the sample it is in plays),
+// after the last sample the first again, the fraction dropped. The step is the machine's, measured: core 1 stamps each field but
+// the first when it starts (us, the Pico's timer); field N's step is 1.0 until 16 fields lie between the stamps of N - 20 and N - 4,
+// then rate (mHz) x (stamp[N - 4] - stamp[N - 20]) x 65536 / (16 x lines x 1e9) to the nearest. A field shows the picture of the
+// record its last line is in. The stamps are the firmware's own (vid_field_t.t, read when the field comes up), each checked against
+// this machine's time of the VID_REG_FIELD write. Controls: norate: the step 1.0 always; nominal: the stamps the standard's own
+// field times, whatever this machine's
+const stamps = [], fx = [];		// field N: its stamp; { snd: its lines' samples, rec: its picture's record, step }
+let px = { i: 0, frac: 0 }, stampWorst = 0, fieldAt = 0;
+const stepOf = (N) => {
+	if (CTL === 'norate' || N < 21) return 65536;
+	const dt = CTL === 'nominal' ? Math.floor((N - 4) * NOMINAL * 114 * LN / 1000) - Math.floor((N - 20) * NOMINAL * 114 * LN / 1000) : (stamps[N - 4] - stamps[N - 20]) >>> 0;
+	const den = 16n * BigInt(LN) * 1000000000n;
+	return Number((BigInt(RATE) * BigInt(dt) * 65536n + den / 2n) / den);
+};
+const recOf = (i) => { let lo = 0, hi = NEXP; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (recs[m].start <= i) lo = m; else hi = m; } return lo; };
+const expTo = (seq, fade) => {
+	for (let N = fx.length; N <= seq; N++) {
+		if (fade && N === seq) { fx.push({ snd: null, rec: fx[N - 1].rec }); break; }		// (the fade shows the field before's picture; nothing of the file plays)
+		const step = stepOf(N), snd = new Uint8Array(LN);
+		let rec = 0;
+		for (let k = 0; k < LN; k++) {
+			rec = recOf(px.i);
+			snd[k] = expect[recs[rec].snd + px.i - recs[rec].start];
+			px.frac += step; px.i += px.frac >>> 16; px.frac &= 0xffff;
+			if (px.i >= TOTAL) px.i = px.frac = 0;
+		}
+		fx.push({ snd, rec, step });
+	}
+	return fx[seq];
+};
 let fcache = { seq: -1 };
-const field = () => {		// the field core 1 plays; the fade's last block jumps to QUIT (peeked in the ring, vid_field_t: code[12504], u16 lines, win, next)
+const field = () => {		// the field core 1 plays; the fade's last block jumps to QUIT (peeked in the ring, vid_field_t: code[12504], u16 lines, win, next, u32 t)
 	const seq = u32(S.vid_seq);
 	if (fcache.seq !== seq) {
 		const ring = u32(S.vid_ring), base = ring - 0x20000000, size = u32(base + 12512) - ring;	// (its size: where the next field is)
 		const f = base + (seq % RING) * size;
 		fcache = { seq, fade: u16(f + (u16(f + 12504) - 1) * STRIDE + 0x22) === VP.VP_QUIT };
+		if (seq > 0) {		// core 1's stamp of this field's start, against the bus's own time of the write (fieldAt, ns)
+			stamps[seq] = u32(f + 12516);
+			const d = Math.abs(stamps[seq] - fieldAt / 1000);
+			stampWorst = Math.max(stampWorst, d);
+			if (d > 2) err(`field ${seq}: stamped ${stamps[seq]} us, its VID_REG_FIELD write was at ${(fieldAt / 1000).toFixed(1)}`);
+		}
 	}
 	return fcache;
 };
-const expPic = (seq, fade) => expect.subarray(Math.floor(pos((fade ? seq : seq + 1) * LN - 1) / LF) * REC + 1 + LF);	// (the fade shows the field before's)
-const expSnd = (seq, k) => { const i = pos(seq * LN + k); return expect[Math.floor(i / LF) * REC + 1 + (i % LF)]; };
+const expPic = (seq, fade) => expect.subarray(recs[expTo(seq, fade).rec].pic);
+const expSnd = (seq, k) => expTo(seq, false).snd[k];
 
 // the 6502's writes to the chips (vsim.c's wr8): the cycle c has its beam position
 const audc = [0, 0, 0, 0];
@@ -193,7 +235,7 @@ const coreWrite = (r, v) => {		// $D5xx: core 1's registers
 	else if (r === REG_FIELD) {
 		sinceW = 0;
 		if (running && blk !== LN - 1) err(`a field of ${blk + 1} blocks, the machine's ${LN} lines`);
-		blk = 0; fields++;
+		blk = 0; fields++; fieldAt = wrEnd;		// (the write's cycle ends: core 1 has taken it)
 	} else if (r === REG_START) {
 		const want = mpal ? 155 : 130;
 		if (v !== want) err(`VID_START's data ${v}, want ${want}`);
@@ -259,7 +301,7 @@ function settle() {		// the last cycle's result: the CPU gets its byte, its writ
 	} else {
 		sinceW++;
 		const a = c.addr, v = c.data;
-		if (c.cart) { if (vid) coreWrite(a & 0xff, v); }
+		if (c.cart) { if (vid) { wrEnd = (c.k + 1) * T; coreWrite(a & 0xff, v); } }
 		else if (a === 0xd40a) {		// WSYNC: the CPU waits for cycle 105 of this line (of the next, if past it)
 			const cy = c.col === 113 ? 0 : c.col + 1;
 			if (cy >= WS) { lateWsync++; err(`a block ran past its line (WSYNC at line ${c.line} cycle ${cy})`); haltUntil = c.bc + 1 + (114 - cy) + WS; }
@@ -505,9 +547,14 @@ if (jvbs < seq - 3) notes.push(`the display list walked ${jvbs} times in ${seq} 
 if (priorW < (seq - 3) * LN) notes.push(`only ${priorW} PRIOR writes in ${seq} fields`);
 if (snds < (seq - 4) * LN) notes.push(`only ${snds} sound lines checked in ${seq} fields`);
 if (!fadeDone) notes.push("the fade didn't end at 0");
+// what the firmware measured: the stamps' mean field period against this machine's, and the last step against the file's rate x the machine's line time
+const sN = stamps.length - 1, measured = sN > 1 ? ((stamps[sN] - stamps[1]) >>> 0) / (sN - 1) : 0, period = T * 114 * LN / 1000;
+const lastStep = (fx.filter((f) => f.snd).pop() ?? {}).step ?? 0, ratio = RATE * period * 65536 / (LN * 1e9);
+if (!(Math.abs(measured / period - 1) < 1e-4)) notes.push(`the stamps' field period ${measured.toFixed(2)} us, the machine's ${period.toFixed(2)}`);
+if (CTL !== 'norate' && CTL !== 'nominal' && fx.length > 24 && !(Math.abs(lastStep - ratio) < 1)) notes.push(`the step ${lastStep}, the machine's ratio ${ratio.toFixed(2)}`);
 if (bus.bad || bus.contention) notes.push(`bus: ${bus.bad} bad cart reads, ${bus.contention} contention`);
 const ok = !error && done && errors === 0 && !notes.length && failures.length === 0;
-console.log(`${clipPath.split(/[\\/]/).pop()} (${fpal ? 'PAL' : 'NTSC'} file) on a ${mpal ? 'PAL' : 'NTSC'} machine${CTL ? ` [control ${CTL}]` : ''}: ${done ? 'back to the menu' : 'NOT back'}, ${seq} fields played (${frames} frames), ${snds} sound lines checked at ${STEP}/65536 file samples a line, VID_START ${starts} time${starts === 1 ? '' : 's'} (${accepted} accepted), underruns ${underruns}, PRIOR writes ${priorW}, late WSYNC ${lateWsync}, errors ${errors}; ${bus.reads} cart reads checked on the bus, wrong ${bus.bad}, contention ${bus.contention}`);
+console.log(`${clipPath.split(/[\\/]/).pop()} (${fpal ? 'PAL' : 'NTSC'} file) on a ${mpal ? 'PAL' : 'NTSC'} machine${CTL ? ` [control ${CTL}]` : ''}: ${done ? 'back to the menu' : 'NOT back'}, ${seq} fields played (${frames} frames), ${snds} sound lines checked, the measured field ${measured.toFixed(2)} us (the machine's ${period.toFixed(2)}; a stamp at most ${stampWorst.toFixed(2)} us from its write), the step ${lastStep}/65536 at the end (the machine's ratio ${ratio.toFixed(2)}), VID_START ${starts} time${starts === 1 ? '' : 's'} (${accepted} accepted), underruns ${underruns}, PRIOR writes ${priorW}, late WSYNC ${lateWsync}, errors ${errors}; ${bus.reads} cart reads checked on the bus, wrong ${bus.bad}, contention ${bus.contention}`);
 console.log(`  ${(sim.clock.nanos / 1e6).toFixed(1)} ms of the Pico's time simulated in ${((performance.now() - WALL0) / 1000).toFixed(1)} s`);
 for (const n of notes) console.log('  ' + n);
 for (const f of failures) console.log('    ' + f);

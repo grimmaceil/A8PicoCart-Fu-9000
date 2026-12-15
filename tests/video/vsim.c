@@ -6,15 +6,21 @@
 //
 //   vsim FILE.A8V [FRAMES] [fault=missstart|dropclock|dupclock[@FRAME[:LINE]]]
 //        [key=option|start|select|key|shift|fire|fire2] [held] [machine=ntsc|pal]
+//        [period=US]
 //
-// machine: the simulated Atari's standard (default: the file's). A file of
-// the other standard plays too: core 0 feeds the machine's own field length
-// from the file's sound, a line a sample, as one stream at the machine's
-// line rate (video.h: the nearest sample, one skipped or played twice about
-// every 109 lines; what the Atari must get is vpos.h's position), and its
-// hues go through vid_colortab: what the Atari must get then is FILE.expect's
-// pictures mapped here, by the rule and not by video.c's code (a hue line's
-// byte, a luminance line's COLBK; nothing else).
+// machine: the simulated Atari's standard (default: the file's). period: its
+// field time in microseconds of the Pico's timer (default: the standard's,
+// 262 or 312 lines of 114 CPU cycles at 1,789,772.5 or 1,773,447.5 Hz;
+// 16855 is an NTSC machine 1% slow). The Pico's 1 MHz timer is modelled
+// (the beam's cycles x the cycle's time, whole microseconds, going round its
+// 32 bits early in the run): core 1 stamps each VID_REG_FIELD write with it
+// as the real one does, core 0 takes the machine's rate from the stamps
+// (vid_stream_clock) and feeds the machine's fields from the file's sound, a
+// line a sample, at that rate. What the Atari must get is vpos.h's position,
+// worked out from the stamps; a file of the other standard also has its hues
+// through vid_colortab: FILE.expect's pictures mapped here, by the rule and
+// not by video.c's code (a hue line's byte, a luminance line's COLBK;
+// nothing else).
 //
 // FRAMES (default 2000): the key goes down then, for 10 frames. A fault
 // (missstart: the first VID_START lost; dropclock, dupclock: a VID_CLOCK
@@ -46,6 +52,9 @@
 #include "vpos.h"
 
 static long frames, line = 200, cyc = 0;	// the beam: scan line 0-261 (PAL 0-311), cycle 0-113
+static uint64_t ncyc;					// its cycles since the start
+static double cyc_us;					// a cycle in the Pico's microseconds
+static uint32_t timer_now(void) { return (uint32_t)(uint64_t)(4294960000.0 + ncyc * cyc_us); }	// TIMERAWL
 static int mpal;						// the machine: 1 PAL
 static long LN, FIRST;					// its lines a field, its picture's first line
 static int fpal;						// the file's standard
@@ -66,28 +75,64 @@ static void err(const char *fmt, ...)
 }
 
 // ---------------- what the file must give (FILE.expect) ----------------
-// a record of FILE.expect is a file field: new picture?, its sound (the file's
-// lines), its picture. The machine's field n takes the file's sound as a
-// stream, its line k the file's sample vpos(n * LN + k) (vpos.h: the two
-// clocks' ratio a line, round and round the file), and shows the picture of
-// the file field its last line is in (the latest that came in while core 0
-// built it)
-static long LF, REC;							// the file's lines a field, a record
-static uint32_t STEP;							// vpos_step: file samples a machine line, 16.16
-static uint8_t *expect;
-static uint32_t exp_fields;
+// vpos.h: the file's records (their sound, the picture each shows) and the
+// position. Machine field N takes the file's sound as a stream, a sample a
+// line at the step its stamps give (field N's from the stamps of fields
+// N - 20 and N - 4, 1.0 before), and shows the picture of the record its
+// last line is in. Worked out a field at a time, in order, when the Atari
+// gets to it (the stamps it needs are 4 fields old by then)
+#define MAXF 8192
+static vexp_t ex;
+static bool expect;
+static vpos_t vp;
+static struct { uint8_t snd[VID_LINES]; uint32_t rec; } *xf;	// field N: its lines' samples, its picture's record
+static uint32_t xn;								// fields worked out
+static uint32_t stamp[MAXF];					// when each field started (the timer at its VID_REG_FIELD write)
 static uint32_t fade_seq = UINT32_MAX;		// the fade's field, once core 0 makes it
 
-static const uint8_t *exp_pic(uint32_t seq)	// the picture field `seq` shows
+static void exp_to(uint32_t seq)
 {
-	if (seq == fade_seq)
-		seq--;
-	return expect + (vpos((seq + 1) * LN - 1, STEP, exp_fields * LF) / LF) * REC + 1 + LF;
+	if (seq >= MAXF) { printf("over %d fields\n", MAXF); exit(2); }
+	for (; xn <= seq; xn++) {
+		if (xn == 0)
+			vpos_start(&vp);
+		if (xn == fade_seq) {		// (the fade: the picture stays, nothing of the file is played)
+			xf[xn].rec = xf[xn - 1].rec;
+			continue;
+		}
+		if (xn > VID_RING)
+			vpos_stamp(&vp, stamp[xn - VID_RING], ex.rate, (uint32_t)LN);
+		for (long k = 0; k < LN; k++) {
+			uint32_t i = vpos_line(&vp, ex.total);
+			xf[xn].rec = vexp_rec(&ex, i);
+			xf[xn].snd[k] = vexp_snd(&ex, i);
+		}
+	}
+}
+static uint8_t map_pic[VID_PAYLOAD];
+static const uint8_t *exp_pic(uint32_t seq)	// the picture field `seq` shows (a file of the other standard: its hues mapped)
+{
+	static uint32_t mapped = UINT32_MAX;
+	exp_to(seq);
+	const uint8_t *p = vexp_pic(&ex, xf[seq].rec);
+	if (fpal == mpal)
+		return p;
+	if (mapped != xf[seq].rec) {
+		mapped = xf[seq].rec;
+		memcpy(map_pic, p, VID_PAYLOAD);
+		for (int j = 0; j < VID_ROWS; j++)
+			if (j & 1)
+				for (int i = 0; i < VID_LINE_BYTES; i++)
+					map_pic[j * VID_LINE_BYTES + i] = vid_colortab[fpal][p[j * VID_LINE_BYTES + i]];
+			else
+				map_pic[VID_SCREEN_BYTES + j] = vid_colortab[fpal][256 + p[VID_SCREEN_BYTES + j]];
+	}
+	return map_pic;
 }
 static int exp_snd(uint32_t seq, long k)		// its sound at line k
 {
-	uint32_t i = vpos(seq * LN + k, STEP, exp_fields * LF);
-	return expect[(i / LF) * REC + 1 + i % LF];
+	exp_to(seq);
+	return xf[seq].snd[k];
 }
 
 // ---------------- the cart's side ----------------
@@ -100,7 +145,7 @@ static uint8_t vid_stop_req, vid_quit_req, vid_mstd;
 
 // core 1 (emulate_video)
 static uint32_t seq1;
-static const vid_field_t *f1;
+static vid_field_t *f1;
 static const uint8_t *win, *lp, *lp_last;
 static long starts;
 static const char *fault = "";
@@ -139,6 +184,7 @@ static void core1_write(uint8_t addr, uint8_t data)
 			win = f1->win;
 		} else
 			vid_underruns++;
+		stamp[seq1 % MAXF] = f1->t = timer_now();
 		lp = f1->code;
 		lp_last = lp + (f1->lines - 1) * VID_STRIDE;
 		since_write = 0;
@@ -230,8 +276,11 @@ static void core0_step(int budget)
 			if (waiting_pic) {
 				r = 1;
 				memcpy(audio, wait_audio, VID_LINES);
-			} else
+			} else {
+				if (vid_ready > VID_RING)		// (field vid_ready - VID_RING was here: when it started)
+					vid_stream_clock(vs, f->t, lines);
 				r = vid_stream_next(vs, audio, lines);
+			}
 			if (r < 0) { err("stream error %d", r); stopping = 1; continue; }
 			if (r == 1) {
 				if (vid_seq < pic_seq) {		// the real one: __wfe() until core 1 gets there
@@ -322,6 +371,7 @@ static void antic_line(long l)
 
 static void next_cycle(void)
 {
+	ncyc++;
 	if (++cyc == 114) {
 		cyc = 0;
 		if (++line == LN) { line = 0; frames++; }
@@ -524,30 +574,21 @@ static void set_keys(bool down)
 	else { printf("key=%s?\n", key); exit(2); }
 }
 
-static uint8_t *slurp_expect(const char *a8v)
+static void slurp_expect(const char *a8v)
 {
 	char path[1024];
 	snprintf(path, sizeof path, "%.*s.expect", (int)(strlen(a8v) > 4 ? strlen(a8v) - 4 : 0), a8v);
 	FILE *f = fopen(path, "rb");
 	if (!f)
-		return NULL;
+		return;
 	fseek(f, 0, SEEK_END);
 	long n = ftell(f);
 	fseek(f, 0, SEEK_SET);
 	uint8_t *b = malloc(n);
-	if (n <= 0 || n % REC || fread(b, 1, n, f) != (size_t)n) { printf("%s: not an expect file\n", path); exit(2); }
+	if (n <= 0 || fread(b, 1, n, f) != (size_t)n || vexp_load(&ex, b, n)) { printf("%s: not an expect file\n", path); exit(2); }
 	fclose(f);
-	exp_fields = (uint32_t)(n / REC);
-	for (uint32_t f = 0; f < exp_fields && fpal != mpal; f++) {	// the other standard's machine: the pictures mapped
-		uint8_t *p = b + f * REC + 1 + LF;
-		for (int j = 0; j < VID_ROWS; j++)
-			if (j & 1)
-				for (int i = 0; i < VID_LINE_BYTES; i++)
-					p[j * VID_LINE_BYTES + i] = vid_colortab[fpal][p[j * VID_LINE_BYTES + i]];
-			else
-				p[VID_SCREEN_BYTES + j] = vid_colortab[fpal][256 + p[VID_SCREEN_BYTES + j]];
-	}
-	return b;
+	xf = calloc(MAXF, sizeof *xf);
+	expect = true;
 }
 
 int main(int argc, char **argv)
@@ -556,6 +597,7 @@ int main(int argc, char **argv)
 	long key_at = argc > 2 ? atol(argv[2]) : 2000;
 	bool held = false;
 	const char *machine = "";
+	double period = 0;
 	for (int i = 3; i < argc; i++) {
 		if (!strncmp(argv[i], "fault=", 6)) {
 			static char f[32];
@@ -569,6 +611,8 @@ int main(int argc, char **argv)
 			held = true;
 		else if (!strncmp(argv[i], "machine=", 8))
 			machine = argv[i] + 8;
+		else if (!strncmp(argv[i], "period=", 7))
+			period = atof(argv[i] + 7);
 		else { printf("%s?\n", argv[i]); return 2; }
 	}
 	set_keys(false);
@@ -582,10 +626,8 @@ int main(int argc, char **argv)
 	mpal = *machine ? !strcmp(machine, "pal") : fpal;
 	LN = mpal ? VID_LINES_PAL : VID_LINES_NTSC;
 	FIRST = mpal ? VID_FIRST_PAL : VID_FIRST_NTSC;
-	LF = fpal ? VID_LINES_PAL : VID_LINES_NTSC;
-	REC = 1 + LF + VID_PAYLOAD;
-	STEP = vpos_step(fpal, mpal);
-	expect = slurp_expect(file);
+	cyc_us = period ? period / (LN * 114) : 2e6 / (mpal ? 3546895 : 3579545);	// (twice the CPU clocks, Hz)
+	slurp_expect(file);
 	core0_open(file);
 	core0_step(10);
 	core1_start();
@@ -617,8 +659,11 @@ int main(int argc, char **argv)
 	long errs_outside = *fault ? (fault_ok ? 0 : errors) : errors;
 	bool ok = r == 1 && fault_ok && errs_outside == 0 && vid_underruns == 0 && stop_frame >= key_at
 		&& (long)vid_seq >= key_at - 3 && (!expect || fade_done);
-	printf("%s on a %s machine: %s, %u fields played (%ld frames)%s; VID_START %ld time%s, underruns %u, PRIOR writes %ld, late WSYNC %ld, errors %ld",
-		file, mpal ? "PAL" : "NTSC", r == 1 ? "back to the menu" : "STOPPED", vid_seq, frames, expect ? ", checked against the file" : "",
+	// what the cart made of the machine: the step at the end against the file's rate x the machine's line time
+	double ratio = vs->hdr.rate * cyc_us * 114 * 65536 / 1e9;
+	if (vid_seq > 2 * VID_AVG && fabs(vs->step - ratio) >= 1) { errors++; printf("the step %u, the machine's ratio is %.2f\n", vs->step, ratio); ok = false; }
+	printf("%s on a %s machine (a field %.1f us): %s, %u fields played (%ld frames)%s, the step %u/65536 (the machine's ratio %.2f); VID_START %ld time%s, underruns %u, PRIOR writes %ld, late WSYNC %ld, errors %ld",
+		file, mpal ? "PAL" : "NTSC", cyc_us * 114 * LN, r == 1 ? "back to the menu" : "STOPPED", vid_seq, frames, expect ? ", checked against the file" : "", vs->step, ratio,
 		starts, starts == 1 ? "" : "s", vid_underruns, prior_writes, late_wsync, errors);
 	if (*fault)
 		printf(" (%s at frame %ld line %ld%s)", fault, fault_frame, fault_frame_line, fault_frame < 0 ? ": never happened" : !fault_ok ? ", not mended within a frame" : errors ? ", mended" : "");
