@@ -11,8 +11,10 @@ To make your own: [../tools/a8video/README.md](../tools/a8video/README.md).
 ## The file
 
 Every `.A8V` file starts with 64 bytes (numbers little-endian), then its
-records. There are two versions, and the cart (`video.c`) plays both, NTSC
-or PAL, mode 1 and nothing else: any other file gets a message in the menu
+records. There are two versions, and the cart (`video.c`, firmware v0.3.1)
+plays both, NTSC or PAL, mode 1 and nothing else (the released v0.3:
+version 1 NTSC files on NTSC machines only; v0.3.1's player has passed its
+simulations and has not run on a real Atari yet): any other file gets a message in the menu
 (`A8V: a newer version`, `A8V: not APAC`), never a misread picture.
 
 | Bytes | Field | Version 2 | Version 1 (release v0.3) |

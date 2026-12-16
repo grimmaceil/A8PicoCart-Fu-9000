@@ -48,28 +48,39 @@ PAL Atari. RETURN on one plays it, over and over; **any key, START,
 SELECT, OPTION or the fire button of either joystick** goes back to the menu
 (in the same folder). RESET doesn't stop it.
 
+> **This is firmware v0.3.1.** The released v0.3 plays videos on NTSC Ataris
+> only, and only the first file format (`SAMPLE.A8V`): it refuses a file
+> from today's converter with `A8V: a newer version`.
+
 - **Try it:** the repository's
-  [video/SAMPLE.A8V](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/video).
+  [video/SAMPLE.A8V](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/video)
+  (8 seconds, made for NTSC).
 - **PAL and NTSC:** a clip plays on either. Its colours are true on the
-  standard it was made for (the converter's `--standard pal`); on the other
-  the cart maps each colour to the machine's nearest, so they are close.
-  The speed and the pitch are right on both: the cart measures the
-  machine's line rate as it plays and fits the sound to it, and the
-  pictures follow the sound.
+  standard it was made for; on the other the cart looks each colour up in
+  a table of the machine's nearest hues, so they are close, not the same.
+  The speed and the pitch are right on both: the cart measures how long the
+  machine's TV fields take as it plays (the mean of 16; until it has
+  them, a third of a second, a sound sample a TV line: under 1% off for a
+  file of the other standard) and fits the sound to it, and
+  the pictures follow the sound.
 - **Any frame rate:** the file has the clip's own frames, each once. A
   clip up to the standard's frame rate, 29.97 a second for NTSC and 25 for
   PAL, is kept as it is (15, film's 24, 25; a 15 frames a second clip is
   half the size of a 30); a faster one (50, 60) is thinned to that rate,
-  evenly (so `--standard pal` also thins a 30 frames a second clip to 25).
-  No frame is ever added. The cart shows each picture for as long as its
-  sound lasts on the
-  machine it is in.
+  evenly (so a PAL file of a 30 frames a second clip has 25). No frame is
+  ever added. The cart shows each picture for as long as its sound lasts on
+  the machine it is in.
 - **Make your own** from any clip a PC can play (mp4, avi, mov ...) with the
   converter in [tools/a8video](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/tools/a8video)
-  (Windows, Linux, macOS; Python 3 is the only thing to install). A minute of
+  (Windows, Linux, macOS; Python 3 is the only thing to install):
+  `convert.ps1 CLIP.mp4` (Windows) or `convert.sh CLIP.mp4` makes an NTSC
+  file; add `--standard pal` for a PAL Atari's colours. A minute of
   video takes about 20 minutes to make and 2 to 6 MB of the drive.
 - **The file's header** carries its format version: 2 now, 1 for the files
-  of v0.3 (`SAMPLE.A8V`), which play as before; `a8vupgrade.py` in the
-  converter's folder rewrites an old file in the new format.
-  A file the player can't play is refused with `A8V: a newer version` or
-  `A8V: not APAC`, never shown wrong.
+  of v0.3 (`SAMPLE.A8V`), which play as before; `a8vupgrade.py OLD.A8V
+  NEW.A8V` in the converter's folder rewrites an old file in the new format
+  (the same pictures and sound). A file the player can't play is refused
+  with `A8V: a newer version` or `A8V: not APAC`, never shown wrong.
+- **Not tried on a real Atari yet:** v0.3.1's player (PAL, the measured
+  speed, the colour table, the new file format) has passed its simulations
+  only. On an NTSC 800 and 800XL the player of v0.3 worked.

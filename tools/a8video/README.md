@@ -5,7 +5,9 @@ over USB, pick it in the menu). The picture is APAC with a palette per
 line: 75 x 96 colour pixels, each row a luminance line (GTIA mode 9,
 tinted) and a hue line (mode 11, with its own brightness). The sound is 8
 bits a scan line (15.7 kHz NTSC, 15.56 kHz PAL), played on POKEY's four
-voices.
+voices. The files it writes (format version 2) need firmware v0.3.1; the
+released v0.3 plays only its own (version 1, NTSC: `video/SAMPLE.A8V`) and
+refuses these with `A8V: a newer version`.
 
 **Frames.** The file has the clip's own frames, each once, with the sound
 that plays while it shows; the converter never adds or repeats a frame. A
@@ -43,15 +45,15 @@ is the only thing you install yourself); ffmpeg, for the clip's sound, is
 optional and found by itself (without it the video is silent, and the script
 says how to get it).
 
-    Windows (PowerShell):  .\tools\a8video\convert.ps1 CLIP.mp4 [-Start 5] [-End 20] [-Out NAME.A8V] [-Preview] [-Grey] [-Smooth 1]
-    Linux / macOS:         tools/a8video/convert.sh CLIP.mp4 [--start 5] [--end 20] [--out NAME.A8V] [--preview] [--grey] [--smooth 1]
+    Windows (PowerShell):  .\tools\a8video\convert.ps1 CLIP.mp4 [-Start 5] [-End 20] [-Out NAME.A8V] [-Preview] [-Grey] [-Smooth 1] [--standard pal]
+    Linux / macOS:         tools/a8video/convert.sh CLIP.mp4 [--start 5] [--end 20] [--out NAME.A8V] [--preview] [--grey] [--smooth 1] [--standard pal]
     Windows, no typing:    drag the clip onto tools\a8video\convert.bat
 
 The file is named after the clip (capitals, letters and digits, at most 27
 characters, so the cart's menu shows it whole: `My Clip (v2).mp4` becomes
 `MY CLIP V2.A8V`) and written to the folder you ran it in; copy it to the
 cart's drive (A8-PICOCART) and eject the drive. Any other option goes to
-a8video.py as it is (`--audio`, `--palette`, `--ffmpeg`).
+a8video.py as it is (`--standard`, `--audio`, `--palette`, `--ffmpeg`).
 Windows needs `winget install Gyan.FFmpeg` for sound; Linux `apt install
 ffmpeg` (and `python3-venv`); macOS `brew install ffmpeg`.
 
@@ -76,8 +78,9 @@ Or run the converter itself (needs Python 3 with numpy and opencv-python):
   pure luminance (16 levels a pixel, finer than the colour modes' mix) and
   converts about 10 times faster. Best for dark or low-colour clips.
 - `--audio SOUND.wav`: the sound from a WAV file instead of the clip.
-- `--palette ALTIRRA.pal`: Altirra's NTSC palette (export it from its
-  colour settings, 768 bytes) instead of the built-in model.
+- `--palette ALTIRRA.pal`: Altirra's palette of the file's standard
+  (export it from its colour settings, 768 bytes) instead of the built-in
+  model.
 - `--ffmpeg PATH`: where ffmpeg is. It's needed for the clip's sound and
   found on PATH, in `$A8V_FFMPEG` or in winget's install
   (`winget install Gyan.FFmpeg`). Without it the video is silent.

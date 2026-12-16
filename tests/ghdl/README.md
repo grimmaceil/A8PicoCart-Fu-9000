@@ -37,7 +37,8 @@ the firmware nor core 1: the model is a table.
 
 On a server's scratch copy of `~/faultcore` (not the diag's or the servers' own copy), GHDL 5.0.1 LLVM, `NativeLlvm`
 as `cycledump.py` (`A8_GHDL_LLVM`, `A8_LLVM_WORK`, `QUARTUS_SIMLIB`), one GHDL run per physical core, through
-`tests/bench.py` (logged), the runs one after the other or one a core:
+`tests/bench.py ghdl` (logged; tests/README.md, "The bench": it makes the scratch copy in the cart's own folder
+on the host and runs these, a core each):
 
     python3 run_vplayer.py build --core ~/faultcore-vid
     python3 run_vplayer.py run --core ~/faultcore-vid --std ntsc --out OUT_N --cycles 125000 --os ../altirra/roms/osb_ntsc.rom

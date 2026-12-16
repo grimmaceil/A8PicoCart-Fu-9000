@@ -12,8 +12,10 @@ case and Pico, with new firmware.
 
 **The current release is v0.3** (13 December 2026):
 [download the firmware](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/firmware)
-(`a8_pico_cart-v0.3-6bdab837.uf2`). These pages are the cart's manual;
-the same pages make `A8PicoCart Manual.pdf` in the repository.
+(`a8_pico_cart-v0.3-6bdab837.uf2`). **v0.3.1** (15 December 2026) is in the
+source and has no firmware file yet: it adds videos on PAL Ataris. These
+pages are the cart's manual, for both; the same pages make
+`A8PicoCart Manual.pdf` in the repository.
 
 ## What it does
 
@@ -29,6 +31,19 @@ the same pages make `A8PicoCart Manual.pdf` in the repository.
 - **The Atari 400 and 800**: the original works on the XL/XE only; this one
   runs on a 400/800 too, and gives a 32K machine 48K
   ([The Atari 400 and 800](Atari-400-and-800.md)).
+
+## New in v0.3.1
+
+Videos only ([Printer, Text and Videos](Printer-Text-and-Videos.md#videos));
+no firmware file yet, and not tried on a real Atari yet.
+
+- Any `.A8V` plays on NTSC and PAL Ataris, at the right speed and pitch on
+  both: the cart measures the machine. A file made for the other standard
+  gets the machine's nearest colours.
+- A new file format (version 2): the clip's own frames, each once, at the
+  clip's own rate up to 29.97 a second (NTSC) or 25 (PAL). v0.3's files
+  still play.
+- The converter's `--standard ntsc|pal`.
 
 ## New in v0.3
 

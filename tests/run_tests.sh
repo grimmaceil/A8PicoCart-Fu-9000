@@ -235,6 +235,8 @@ RUNS
 echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on an NTSC and a PAL machine, checked line by line, three faults mended, seven keys: both ports' fire; 15 to 29.97 pictures a second; machines 1% slow and fast)"
 log=$(python3 -m unittest discover -s "$HERE/../tools/a8video/tests" -p "test_a8v*.py" 2>&1) || { echo "$log"; exit 1; }
 echo "test_a8v.py, test_a8vupgrade.py (the converter's file format, an old file made new): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
+python3 "$HERE/test_bench_ghdl.py" 2>/dev/null || { python3 "$HERE/test_bench_ghdl.py"; exit 1; }
+echo "test_bench_ghdl.py (the bench's ghdl suite: its hosts, jobs and scripts): PASS"
 # no personal paths or addresses in the tracked files (public repository)
 python3 "$HERE/check_private.py" "$HERE/.."
 rm -rf "$OUT"

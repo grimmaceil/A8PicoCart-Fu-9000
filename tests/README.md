@@ -525,6 +525,7 @@ run, in minutes.
     python tests/bench.py sim --uf2 FILE [--map FILE]   # tests/sim/run_all.sh, run by run
     python tests/bench.py altirra                       # tests/altirra/run_all.py, in parts
     python tests/bench.py all --uf2 FILE [--map FILE]   # both
+    python tests/bench.py ghdl [--dry]                  # tests/ghdl: the video player on the fault core, NTSC and PAL
     [--hosts FILE]   # default .superpowers/bench-hosts.json
 
 From Git Bash on the notebook (Python's standard library, ssh, and bash for
@@ -541,7 +542,8 @@ quietly shorter (it was: 386 runs of 445 in a worktree without them).
 names or paths in the repository). JSON:
 
     {"hosts": [{"name": NAME, "ssh": HOST, "root": DIR, "node": FILE, "slots": N,
-                "altirra_slots": N, "python": FILE, "altirra": FILE, "mads": FILE, "osdir": DIR}]}
+                "altirra_slots": N, "python": FILE, "altirra": FILE, "mads": FILE, "osdir": DIR,
+                "ghdl_slots": N, "ghdl_core": DIR, "ghdl_env": FILE}]}
 
 - `name`: for the lines; `ssh`: the host as ssh knows it (key auth: `ssh -o
   BatchMode=yes`); `root`: the host's copy of the cart, forward slashes on
@@ -562,6 +564,36 @@ names or paths in the repository). JSON:
   start-up, with no CPU), where a case had taken 11 s: the machine's, not
   Altirra's own; with it the suite takes ~40 min at 6 wide.
 
+- GHDL hosts (the Linux servers) add `ghdl_core` (the MiSTer fault core's tree
+  there, an absolute path: only ever read) and `ghdl_slots` (the most GHDL
+  runs at once: the physical cores, a run each), and `ghdl_env` if GHDL isn't
+  `ghdl-llvm` on the PATH or Altera's library isn't `~/simlib`: a file the
+  host's sh sources first (`A8_GHDL_LLVM`, `QUARTUS_SIMLIB`). On such a host `root`,
+  `ghdl_core` and `ghdl_env` are absolute paths of letters, digits and `._+-`
+  (they go into sh scripts, `root` under an `rm -rf`), `root` and `ghdl_core`
+  neither inside the other: else the host is left out with a line.
+
+**The `ghdl` suite** (`tests/ghdl/README.md`; on its own, not in `all`): two
+jobs, PAL (150,000 cycles) and NTSC (125,000), each `run_vplayer.py run` then
+`check_video.py` on the host; about 10 minutes of two cores, plus
+`tb_vplayer`'s build the first time. A host needs GHDL's LLVM backend, the
+fault core's tree, Altera's simulation library, python3 and the node the sim
+uses; one without `ghdl_core` and `ghdl_slots` is left out with a line. After
+the copy (the same as the sim's, with `tests/altirra/roms/osb_ntsc.rom`, the
+notebook's own) each host makes, all in the cart's own `<root>/ghdl`: `core`,
+a fresh copy of `ghdl_core` (tar, without `sim/core_llvm_sim` and `.git`: the
+tree itself is cd'd into and read, no more; the testbench and the patches go
+into the copy), `llvm` (`A8_LLVM_WORK`: the build, kept from run to run, so
+later builds are "up to date") and `out/<std>` (a run's files, `core.trace`
+among them, and `out/<std>.txt`, GHDL's progress lines). The traces stay
+there (1 to 1.2 MB each); only the checker's text comes back, in
+`build/bench/ghdl/1.txt` (PAL) and `2.txt` (NTSC), or GHDL's last five lines
+if the run failed. The player's bytes are the committed `vplayer.h`'s (no
+assembler on the servers). Exit status: the failed checks. `--dry` prints the
+plan (each host's two scripts as sh gets them) with no ssh and without
+reading or writing the log. `tests/test_bench_ghdl.py` (in `run_tests.sh`)
+checks the hosts, the jobs and the scripts' text.
+
 **The shared run log**, `~/.atari-bench/runs.log` on the notebook
 (`ATARI_BENCH_RUNLOG` gives another, for tests): this
 repository's bench and the diagnostics repository's use the same machines and
@@ -572,13 +604,13 @@ event (local times, to the second):
     <time> END <id> <repo> <suite> rc <exit status, or interrupted / failed> <seconds>s
 
 `id` is the run's start (Unix time) and its process id; `repo` is `cart` here
-(`diag` there); `suite` `sim`, `altirra` or `all`. A run is open from its
+(`diag` there); `suite` `sim`, `altirra`, `all` or `ghdl`. A run is open from its
 START until its END, or until it is stale: past its eta by as long again as
 the eta was from its start. Before its copy a run waits while any run is open,
 either repository's ("bench: waiting for diag suites (started 07:29, ETA
 07:35)", a line when that changes, checked every 30 s); then it logs its
 START, the eta from this suite's last END here that ran through (its rc a
-number; none yet: sim 6 min, altirra and all 40), and its END whatever way it
+number; none yet: sim 6 min, altirra and all 40, ghdl 20), and its END whatever way it
 ends (Ctrl-C: `interrupted`; an error, no host to run on, or a job left
 without its result: `failed`). Two runs of this bench wait for each other the
 same way.

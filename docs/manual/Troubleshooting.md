@@ -1,6 +1,6 @@
 # Troubleshooting
 
-## Known issues and limits (v0.3)
+## Known issues and limits (v0.3 and v0.3.1)
 
 - **Atari 800: the cart in the right slot fries the Pico.** Left slot only:
   [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge-slot).
@@ -15,7 +15,11 @@
   reads go past the cart. Not supported yet.
 - **Tapes in more than one part** have no loader yet; turbo tapes are
   refused.
-- **Videos** play on NTSC and PAL Ataris; a clip made for the other standard shows wrong colours.
+- **Videos:** v0.3 plays them on NTSC Ataris only. v0.3.1 plays any file
+  on NTSC and PAL; a clip made for the other standard has close colours,
+  not true ones. v0.3.1's player has not run on a real Atari yet (its
+  simulations pass); a file made by today's converter needs v0.3.1
+  ([Videos](Printer-Text-and-Videos.md#videos)).
 - **The cart's button on a 400/800 with less than 48K** can lock a game up
   until the Atari is switched off and on:
   [The Atari 400 and 800](Atari-400-and-800.md#the-carts-button).
@@ -43,7 +47,7 @@ on).
 | `CAS file has turbo data` | A turbo tape: not supported |
 | `No records in the CAS file`, `Bad CAS file`, `CAS boot record N is bad` | The tape image is empty or damaged |
 | `Not an A8V video`, `A8V: bad file` | The video file is damaged |
-| `A8V: a newer version`, `A8V: not APAC` | A video made for a later firmware or another picture mode |
+| `A8V: a newer version`, `A8V: not APAC` (v0.3: `A8V: not NTSC APAC`) | A video made for a later firmware (on v0.3: any file of today's converter, or a PAL file) or another picture mode |
 | `Bad ATR file`, `Can't open ATR file` | The disk image is damaged or gone; with a drive list, its place first (`D2: Bad ATR file`) |
 | `Nothing remembered to start`, `Remembered file not found` | Remember's file was moved or deleted: the menu shows its folder |
 | `Can't open file`, `Can't read file`, `Can't read directory`, `Can't read flash memory`, `Problem searching flash` | The cart's drive is damaged: copy your files off, then a [flash reset](USB-Drive-and-Firmware.md#the-flash-reset) |

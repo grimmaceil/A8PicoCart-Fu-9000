@@ -17,6 +17,12 @@ keeps the history, superseded builds included.
   (`sim/run_all.sh`, "runs, 0 unexpected") and Altirra (`run_all.py`,
   "cases, 0 failures"): [../tests/README.md](../tests/README.md).
 
+## 2026-12-15
+
+| Date | Build | Result |
+|---|---|---|
+| 2026-12-15 | branch `video-pal` `2abe664`, **v0.3.1** = v0.3 + the video player on PAL (`19f4b92`, `3f240df`), `.A8V` version 2 with the sound's rate from the machine's measured field period (`8fd33fd`), the measure's outlier guard (`0f8c5bb`). No UF2 released; nothing else in the firmware changed | **Not on hardware: no real Atari or Pico has run it** (no PAL machine; the measured rate, the colour lookup and version 2 are untried on NTSC too). Simulations, 2026-12-14/15: **`tests/run_tests.sh`** passes (`test_video`: the six made-up clips on both machines, 144 runs with the guard's; `vsim` 115 runs; the converter's file and upgrade tests; `check_private`). **The real firmware on both rp2040js cores** (`tests/sim/video_run.sh`): two version 1 and two version 2 clips, each on an NTSC and a PAL machine (the four file/machine pairs of standards), one on a machine 1% slow and one 1% fast: pass; the controls (`CONTROLS=1`) each fail as they must. **The 6502 player on the MiSTer core in GHDL** (`tests/ghdl`; a PC, GHDL 6.0.0 mcode): NTSC 125,000 cycles and PAL 150,000, both traces PASS, the checker's two controls fail. **The bus suite on the bench** (`tests/sim/run_all.sh`): 4 unexpected, none the video's: runs 81 and 82 (`tapetest`, failing on `main` too), 446 and 447 (the upstream control's firmware and `rom.h` were missing on the bench: they travel with the suite since `cdfd9ef`). **Pending** (the lead adds them): the bench's `all`, Altirra and GHDL runs of `2abe664`. |
+
 ## 2026-12-13
 
 | Date | Build | Result |

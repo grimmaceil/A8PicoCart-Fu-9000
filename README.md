@@ -17,6 +17,8 @@
 > md5 `6bdab83777352d39cfa4fbbb391a3d55`, the only firmware file in
 > [firmware/](firmware/README.md) (older releases: the repository's tags).
 > What it adds to the original: [What the fork adds](#what-the-fork-adds).
+> **v0.3.1** (2026-12-15) is in the source, with no firmware file yet: the
+> video player plays any `.A8V` on NTSC and PAL Ataris ([Videos](#videos)).
 >
 > **The manual:** [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf) (every
 > key and feature, with screenshots), also chapter by chapter in
@@ -38,8 +40,8 @@
 
 ![The v0.3 menu after power-on, on an 800XL](images/manual/menu-root.png)
 
-Everything below is in v0.3 and not in the original A8PicoCart (upstream's
-last firmware, 2023-10-29).
+Everything below is in v0.3 (videos on PAL: v0.3.1) and not in the original
+A8PicoCart (upstream's last firmware, 2023-10-29).
 
 ### The Atari 400 and 800
 
@@ -124,8 +126,11 @@ too, every feature below included.
   file per print; with the switch off (`P`), P: goes to a real printer on
   the SIO bus.
 - **A text reader:** `.TXT` files open in the menu, print files included.
-- **Video clips with sound (`.A8V`)** on NTSC machines, and the converter
-  that makes them from any clip (Windows, Linux, macOS):
+- **Video clips with sound (`.A8V`)**, and the converter that makes them
+  from any clip (Windows, Linux, macOS): on NTSC machines in v0.3; in
+  v0.3.1 any file on NTSC and PAL machines, at the right speed and pitch
+  on both (the cart measures the machine's field time), a file of the
+  other standard with the machine's nearest colours:
   [Videos](#videos), [video/README.md](video/README.md).
 - **Remember** (`R`): after a power-on the cart starts by itself what was
   started last, with the same drive list and switches.
@@ -192,6 +197,14 @@ XL and XE (2026-12-05). The cartridge engine of v0.3 has been tried on the
 800 and the 800XL only, not on a 400 or an XE; the printer, the text
 reader and Remember were last tried on 2026-12-01.
 
+**v0.3.1's video player has not run on a real Atari or Pico yet** (no PAL
+machine among the user's; the measured speed and the colour table are new
+on NTSC too). What it passed, 2026-12-14/15: the host tests
+(`tests/run_tests.sh`), the real firmware on both simulated cores playing
+four clips on an NTSC and a PAL machine (`tests/sim/video_sim.mjs`), and
+the 6502 player on the MiSTer core's logic in GHDL, NTSC and PAL
+(`tests/ghdl`). [docs/TEST-LOG.md](docs/TEST-LOG.md).
+
 ## Known issues and limits
 
 - **Games written for an XL/XE's memory don't run on a 400/800**, from
@@ -208,7 +221,10 @@ reader and Remember were last tried on 2026-12-01.
   image in `/BASIC-ROM` (Alice in Wonderland on the 800).
   ([docs/atr-survey.md](docs/atr-survey.md))
 - **Tapes:** a tape in two parts has no loader yet.
-- **Videos:** NTSC only.
+- **Videos:** v0.3 plays them on NTSC machines only, and refuses a file of
+  today's converter (`A8V: a newer version`). v0.3.1 plays every file on
+  both standards; on the other standard's machine the colours are close,
+  not true (a lookup of the nearest hues).
 - **The cart's button on a 400/800 with less than 48K** can lock a
   cartridge game until a power cycle ([The cart's
   button](#using-the-fu-9000-firmware), below).
@@ -281,7 +297,7 @@ attribution list is under [Credits](#credits) below.
 
 ## Using the Fu 9000 firmware
 
-How to use what the fork adds, as of v0.3. The full manual, with every
+How to use what the fork adds, as of v0.3 (videos: v0.3.1). The full manual, with every
 key, the screens and every message: [docs/manual/](docs/manual/README.md)
 (also as [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf)).
 
@@ -445,7 +461,7 @@ cartridge is inserted in an Atari.
 
 ## Videos
 
-The cart plays short video clips with sound, on NTSC and PAL machines alike. Copy an `.A8V` file to the cart's drive like any other file: the menu lists it, RETURN plays it, and any key, START, SELECT, OPTION or the fire button of either joystick goes back to the menu. A file made for the other standard plays too (the player asks the machine which it is, and plays the file's sound as one stream, so the picture and the sound stay together: it runs 0.9% fast or slow); its colours are right only on the standard it was made for (`a8video.py --standard pal`).
+The cart plays short video clips with sound, on NTSC and PAL machines alike (v0.3.1; the released v0.3: NTSC machines and its own files only). Copy an `.A8V` file to the cart's drive like any other file: the menu lists it, RETURN plays it, and any key, START, SELECT, OPTION or the fire button of either joystick goes back to the menu. A file made for the other standard plays too, at the right speed and pitch: the player asks the machine which it is, the cart measures how long its fields take (the mean of 16) and fits the sound to that, and each picture comes in with its sound. Its colours are true only on the standard it was made for (`--standard pal`); on the other the cart looks up the machine's nearest hues, an approximation.
 
 - **Try it:** [video/SAMPLE.A8V](video/SAMPLE.A8V), the sample clip retained in the repository.
 - **Make your own** from any clip your PC can open (mp4, avi, mov ...): the scripts in [tools/a8video](tools/a8video/) set up what they need on the first run (Python 3 is the only thing to install; ffmpeg, for the sound, is optional).
@@ -458,8 +474,9 @@ The cart plays short video clips with sound, on NTSC and PAL machines alike. Cop
 
       tools/a8video/convert.sh MYCLIP.mp4 --start 5 --end 20
 
-  It writes `MYCLIP.A8V`; copy it to the cart's drive. A picture takes about a second to make, so a minute of video takes about 20 minutes: try a short part first, and keep clips under a minute or so (a file is about 30 to 100 KB a second, and the drive is about 15 MB). Options (`-Preview`/`--preview`, `-Grey`/`--grey` for black and white) and details are in [tools/a8video/README.md](tools/a8video/README.md).
-- **The file format:** an `.A8V` file starts with a 64-byte header: `A8V1`, the format's version (1: the format of v0.3), its options (the TV standard: NTSC; the picture mode: APAC with a palette per line) and the clip's length. The player plays only what it knows and refuses anything else with a message, so a file from a later format can't be misread. The layout: [video/README.md](video/README.md).
+  It writes `MYCLIP.A8V`; copy it to the cart's drive. A picture takes about a second to make, so a minute of video takes about 20 minutes: try a short part first, and keep clips under a minute or so (a file is about 30 to 100 KB a second, and the drive is about 15 MB). Options (`-Preview`/`--preview`, `-Grey`/`--grey` for black and white, `--standard pal` for a PAL Atari's colours) and details are in [tools/a8video/README.md](tools/a8video/README.md).
+- **Frames:** the file has the clip's own frames, each once. A clip up to 29.97 frames a second (NTSC file) or 25 (PAL file) keeps every frame (15 stays 15, at half the size); a faster one is thinned evenly to that rate. No frame is ever added.
+- **The file format:** an `.A8V` file starts with a 64-byte header: `A8V1`, the format's version (2; 1 is the format of v0.3, which still plays, and `tools/a8video/a8vupgrade.py OLD.A8V NEW.A8V` rewrites one as 2), its options (the TV standard: NTSC or PAL; the picture mode: APAC with a palette per line), the number of frames and the sound's rate. The player plays only what it knows and refuses anything else with a message, so a file from a later format can't be misread. The layout: [video/README.md](video/README.md).
 
 ## Inserting the cartridge
 
@@ -476,6 +493,8 @@ I've received these devices with two different types of SPI flash chips - Winbon
 The project defines a custom board with a higher value for PICO_FLASH_SPI_CLKDIV so it supports the slower Z-bit flash.
 
 Be aware that it's possible you might get one with another type of flash memory chip that has not been tested.
+
+(Fu 9000 note) Which pad of the PCB carries which signal, the purple board's pin against the official Pico's at the same place, and what a green Pico on this PCB would short (six bus lines to ground, RD4 on its RUN pin): [docs/manual/Hardware.md](docs/manual/Hardware.md#the-purple-boards-header-pins-and-why-not-a-green-pico).
 
 ## Reset button
 
@@ -509,6 +528,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * 1 Dec 2026 - (Fu 9000, branch `merge-all`) The tested branches in one build: the ten-disk menu, print files and the text reader, the video tools, ATX images, carts over 128K on the XL/XE, 48K on a 32K 400/800. See "Using the Fu 9000 firmware" above.
 * 5 Dec 2026 - (Fu 9000) Release v0.2.2: the 400/800 port with disks, tapes, the printer and the text reader, videos, Remember, 48K for a 32K 400/800, and carts over 128K on every machine.
 * 13 Dec 2026 - (Fu 9000) Release v0.3: one cartridge engine for every image, 2K to 4 MB, served from flash on the 400/800 and the XL/XE; 30 more CAR types (64 in all); bank 3 RAM under cartridges; the USB drive no longer damages files (upgrading needs the drive made again once); Street Fighter II's text on the XL/XE fixed; the bus scan on the XL/XE as a measurement. See "What the fork adds" above.
+* 15 Dec 2026 - (Fu 9000) v0.3.1, in the source (no firmware file yet): the video player plays any .A8V on NTSC and PAL machines, the sound's rate fitted to the machine's measured field time, a file of the other standard with the nearest colours; .A8V format version 2 (the clip's own frames, up to 29.97 a second NTSC, 25 PAL; version 1 still plays; a8vupgrade.py); the converter's `--standard`. Not on real hardware yet.
 
 ## Credits
 
