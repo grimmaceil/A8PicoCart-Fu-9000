@@ -10,23 +10,40 @@ released v0.3 plays only its own (version 1, NTSC: `video/SAMPLE.A8V`) and
 refuses these with `A8V: a newer version`.
 
 **Frames.** The file has the clip's own frames, each once, with the sound
-that plays while it shows; the converter never adds or repeats a frame. A
-clip at or under the standard's frame rate keeps every frame: 15 a second
-stays 15 (and the file is half the size of 30's), film's 24 stays 24, 25
-and 29.97 stay. A faster clip is thinned to the standard's rate, evenly by
-the clip's own time: NTSC 30000/1001 (29.97), PAL 25; frame i stays when
-floor(i x cap / fps) goes up, so 59.94 and 60 lose every other frame on
-NTSC, 50 every other on PAL, 30.000 on NTSC one in 1,001, 30 on PAL one in
+that plays while it shows; the converter never adds or repeats a frame.
+Each frame goes where its own time in the clip says (its timestamp, so a
+variable-rate clip, a phone's or a screen recording, keeps its timing; one
+OpenCV gives none, as the last out of an MPEG-PS or AVI with B-frames,
+comes a frame of the clip's nominal rate after the one before): its
+record starts at that time, to the nearest sample. The clip ends at the
+first frame at or after `--end`, or at the file's end where its last frame
+does: that frame's time plus the step from the frame before it. A clip at
+or under the standard's frame rate keeps every frame: 15 a second stays 15,
+film's 24 stays 24, 25 and 29.97 stay. Half the pictures isn't half the
+file: the sound is a fixed 15.3 KB a second, and a picture costs more the
+further it is from the one before (it is stored as the difference). A
+made-up 4 s clip at 14.99 a second made 0.60 of 29.97's picture bytes a
+second and 0.81 of its file (24 KB against 29 KB a second).
+
+A faster clip is thinned to the standard's rate, evenly by its own time:
+NTSC 30000/1001 (29.97), PAL 25. The clip's time is cut in slots
+of 1 / that rate, a picture at most in each, and a frame gets the first
+free slot its time touches, give or take 1 ms (Matroska and WebM keep
+times to the ms), or goes: 59.94 keeps every other frame on NTSC, 60 keeps
+500 of 1,001, 30.000 1,000 of 1,001; 50 on PAL every other, 30 five of
 six. The cart shows each picture for as long as its sound lasts on the
 machine it is in: nothing in the file is tied to a TV's fields.
 
 **`--standard ntsc|pal`** (default ntsc) picks the colours (PAL's: a
 model, or Altirra's PAL export with `--palette`), the sound's rate (a
-sample a scan line of that machine, so the cart plays it one for one there)
-and the frame rate cap. The cart plays either file on either machine at
-the right speed and pitch (it measures the machine's line rate and fits
-the sound to it); a file's colours are true on the standard it was made
-for and close on the other (the cart maps the hues: `mkcolortab.py` makes
+sample a scan line of that machine, so the cart plays it one for one
+there, to within the crystals) and the frame rate cap. The cart plays
+either file on an NTSC, a PAL or a mixed machine (its ANTIC says the
+lines, its GTIA the colours; a SECAM machine plays as PAL: use `pal`, its
+colours are SECAM's, not tried) at the right speed and pitch (it measures
+the machine's line rate and fits the sound to it); a file's colours are
+true where the machine's GTIA is of the standard it was made for and close
+on the other (the cart maps the hues: `mkcolortab.py` makes
 the firmware's tables, `colortab.h`, from an NTSC and a PAL palette:
 `python mkcolortab.py NTSC.act PAL.act`).
 
@@ -45,7 +62,7 @@ is the only thing you install yourself); ffmpeg, for the clip's sound, is
 optional and found by itself (without it the video is silent, and the script
 says how to get it).
 
-    Windows (PowerShell):  .\tools\a8video\convert.ps1 CLIP.mp4 [-Start 5] [-End 20] [-Out NAME.A8V] [-Preview] [-Grey] [-Smooth 1] [--standard pal]
+    Windows (PowerShell):  .\tools\a8video\convert.ps1 CLIP.mp4 [-Start 5] [-End 20] [-Out NAME.A8V] [-Preview] [-Grey] [-Smooth 1] [-Standard pal]
     Linux / macOS:         tools/a8video/convert.sh CLIP.mp4 [--start 5] [--end 20] [--out NAME.A8V] [--preview] [--grey] [--smooth 1] [--standard pal]
     Windows, no typing:    drag the clip onto tools\a8video\convert.bat
 
@@ -53,7 +70,8 @@ The file is named after the clip (capitals, letters and digits, at most 27
 characters, so the cart's menu shows it whole: `My Clip (v2).mp4` becomes
 `MY CLIP V2.A8V`) and written to the folder you ran it in; copy it to the
 cart's drive (A8-PICOCART) and eject the drive. Any other option goes to
-a8video.py as it is (`--standard`, `--audio`, `--palette`, `--ffmpeg`).
+a8video.py as it is (`--audio`, `--palette`, `--ffmpeg`; in PowerShell after
+the clip, or it takes the option for the clip).
 Windows needs `winget install Gyan.FFmpeg` for sound; Linux `apt install
 ffmpeg` (and `python3-venv`); macOS `brew install ffmpeg`.
 
@@ -65,7 +83,9 @@ Or run the converter itself (needs Python 3 with numpy and opencv-python):
   shows, raw scan lines, a picture a field: 59.92 a second NTSC, 49.86
   PAL), `-preview.wav` (what it plays), `-preview.png` (three pictures, the
   source beside the Atari's).
-- `--start S --end S`: a part of the clip (seconds).
+- `--start S --end S`: a part of the clip (seconds): its frames from the
+  first at or after S, up to (not at) E; the picture and the sound start at
+  that first frame's own time.
 - `--smooth N` (default 1): how hard a row is held to the tint and
   brightness of the rows around it. Each row picks its own, and where two
   close colours tie a row would pick one and its neighbour the other, which
@@ -86,48 +106,61 @@ Or run the converter itself (needs Python 3 with numpy and opencv-python):
   (`winget install Gyan.FFmpeg`). Without it the video is silent.
 
 Needs Python 3 with numpy and opencv-python. Conversion takes about 1-1.5
-s a picture (about 20 minutes a minute of 30 fps video; a 15 fps clip half
-that), less for sample.
-An 8.4 s clip (25
-fps) takes about 4 minutes and makes 747 KB (615 KB of picture, 132 KB of
-sound); a 27.7 s clip at 30 fps (every frame a picture: 832) takes 20
-minutes and makes 1,558 KB: 1-1.5 s a picture.
+s a picture (30 to 45 minutes a minute of 29.97 fps video: 1,798
+pictures; a 15 fps clip half that). The sound is a fixed 15.3 KB a second (15.2 PAL), the pictures
+what they compress to: `video/SAMPLE.A8V`, 8.4 s at 25 a second (210
+pictures), is 734 KB, 604 KB of it picture and 129 KB sound.
 Black bars are cropped; the picture keeps its shape inside the 4:3 screen.
 
 The sound clean-up comes from atari-diag-cassettes' `tools/mkhello.py`
 (MIT, grimmaceil).
 
-## The demo
+## A demo of our own
 
-`firmware/DEMO.A8V` is made by `mksample.py`, from nothing: it draws a
-10 second clip (640 x 480, 25 fps: a title card with a colour sweep, a
-bouncing ball, big text, a fade) with OpenCV and makes the sound (a rising
-tone, a short tune, a blip at each bounce: sine waves with smooth
-envelopes, no noise) with numpy, then runs a8video.py on both. It's original
-work of this project; the generated demo is not bundled in the current release.
+`mksample.py` makes an original demo clip from nothing: it draws 10
+seconds (640 x 480, 25 fps: a title card with a colour sweep, a bouncing
+ball, big text, a fade) with OpenCV and makes the sound (a rising tone, a
+short tune, a blip at each bounce: sine waves with smooth envelopes, no
+noise) with numpy, then runs a8video.py on both. It writes
+`firmware/DEMO.A8V` unless `-o` says where; the file isn't in the
+repository or the release (`video/SAMPLE.A8V` is the sample).
 
-    python tools/a8video/mksample.py [-o firmware/DEMO.A8V] [--preview] [--keep DIR]
+    python tools/a8video/mksample.py [-o DEMO.A8V] [--preview] [--keep DIR]
 
-(about 6 minutes). The same OpenCV build gives the same bytes; another
-build's JPEG coder may change a few picture bytes. The clip and the sound
-stay in `--keep DIR` if you want them.
+(250 pictures; its simple shapes took about 0.6 s a picture, measured
+2026-12-18). The same OpenCV build gives the same bytes;
+another build's JPEG coder may change a few picture bytes. The clip and the
+sound stay in `--keep DIR` if you want them.
 
-Tests (no clip or ffmpeg needed; about a minute):
+Tests (no clip needed; about a minute; the few that need ffmpeg, bash or
+Windows PowerShell print SKIPPED and why without them):
 
     python -m unittest discover -s tools/a8video/tests -v
 
 The file format (`test_a8v.py`: version 2 written and read, version 1
-read, no record without a picture; and `test_a8vupgrade.py`: an old file
-made new plays the same pictures and sound; both also run by
+read, no record without a picture, and refused as the cart refuses it: a
+header with no records or a rate of 0 or 2^25 mHz and over, a file cut
+anywhere in a record, a record without picture or sound, a stream over
+8,192 bytes, not deflate or not 7,872 bytes; and `test_a8vupgrade.py`: an
+old file made new plays the same pictures and sound, one whose first field
+has no picture is a one-line message; both also run by
 `tests/run_tests.sh`), the
 palette, the colour tables (`mkcolortab.py`: the same palette both sides
 moves nothing, made-up palettes get their nearest hues, grey stays grey;
 the firmware's `colortab.h` is two hue maps' tables), the picture (smoothing and `--grey`, bars found, the fit keeping the shape, a flat colour
 getting the best mix there is, a tint and brightness a row, colours kept
 between pictures, the bytes), the sound (levels, ramps, filters, WAV
-files), which frames a file gets (`test_cli.py`: every frame at or under
-the standard's rate, none added at any rate, a faster clip thinned evenly,
-29.97 against 30.000, 25 on PAL, each frame's sound starting at its own
-time) and whole runs on small made-up clips (previews, `--start`, `--end`,
-no sound, 15 to 59.94 frames a second on both standards), and a short run
-of mksample.py.
+files, an 8 kHz sound brought up unchanged, ffmpeg's at the clip's own
+rate), which frames a file gets (`test_cli.py`, by their times, exact and
+to the ms: every frame at or under the standard's rate, none added at any
+rate, a faster clip thinned evenly, 29.97 against 30.000, 60, 25 on PAL,
+frames at random times), whole runs on small made-up clips (previews,
+`--start` between two frames: picture and sound from the frame's time,
+`--end`, no sound, 15 to 59.94 frames a second on both standards, a sound
+longer, as long and shorter than the pictures: the file ends faded to 0),
+clips ffmpeg makes (variable-rate mkv and mp4, 29.97 mkv: each record at
+its frame's time, the file as long as the clip; MPEG-PS, AVI and raw
+clips whose last frames OpenCV gives no time), `test_convert.py` (what
+convert.sh, convert.ps1 and convert.bat hand a8video.py, options before or
+after the clip, the .bat's clip in a folder below), and a short run of
+mksample.py.

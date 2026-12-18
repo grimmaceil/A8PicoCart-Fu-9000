@@ -94,13 +94,12 @@ void vid_sig_block(uint8_t blk[VID_BLOCK], uint16_t resync)
 	memcpy(&blk[0x3C], "A8PC", 4);
 }
 
-void vid_build_field(vid_field_t *f, int pal, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
+void vid_build_field(vid_field_t *f, int lines, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
 	bool swap, const vid_jumps_t *jp, uint16_t last)
 {
-	int lines = pal ? VID_LINES_PAL : VID_LINES_NTSC, first = pal ? VID_FIRST_PAL : VID_FIRST_NTSC;
 	f->lines = lines;
 	for (int k = 0; k < lines; k++) {
-		int j = k - first;
+		int j = k - VID_FIRST;
 		uint8_t prior = VID_PRIOR_LUM, cb = 0, audc[4];
 		if (j >= 0 && j < VID_ROWS) {
 			int src = swap ? j ^ 1 : j;		// the picture's line shown here

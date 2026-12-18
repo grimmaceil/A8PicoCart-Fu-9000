@@ -46,7 +46,9 @@ def pack_header(frames, std=0, rate=None):
 
 
 def unpack_header(b):
-    """{'version', 'standard', 'frames' (records), 'rate' (mHz)}"""
+    """{'version', 'standard', 'frames' (records), 'rate' (mHz)}; ValueError
+    for what the cart's vid_parse_header (video.c) refuses: no records, a
+    rate (version 1: pictures) of 0, a version 2 rate of 2^25 mHz or more"""
     if len(b) < HEADER or b[:4] != MAGIC:
         raise ValueError("not an A8V file")
     if b[4] not in (1, VERSION):
@@ -54,6 +56,8 @@ def unpack_header(b):
     if b[5] not in FIELD_LINES or b[6] != MODE_APAC:
         raise ValueError(f"A8V standard {b[5]} mode {b[6]}: not supported")
     frames, rate = struct.unpack_from("<II", b, 8)
+    if not frames or not rate or b[4] == VERSION and rate >> 25:
+        raise ValueError(f"A8V {frames} records, rate {rate}: the cart refuses it")
     return {"version": b[4], "standard": b[5], "frames": frames,
             "rate": RATE_MHZ[b[5]] if b[4] == 1 else rate}
 
@@ -93,30 +97,38 @@ def write_a8v(path, frames, std=0, rate=None):
 def read_a8v(path):
     """(header dict, [(sound, picture or None), ...]) with the pictures
     plain; None only in a version 1 file (a field that shows the picture
-    before it again)."""
+    before it again). ValueError for what the cart refuses (video.c:
+    vid_parse_header, vid_stream_fill): a file that ends inside a record, a
+    record with no sound or a picture stream over 8,192 bytes, a picture
+    missing (version 2: any record; version 1: the first), a stream that
+    isn't deflate or doesn't inflate to 7,872 bytes. Bytes after the last
+    record are left alone, as the cart does."""
     with open(path, "rb") as f:
         data = f.read()
     hdr = unpack_header(data)
+    v2 = hdr["version"] == VERSION
     at = HEADER
     prev = bytes(PAYLOAD)
     out = []
     for i in range(hdr["frames"]):
-        if hdr["version"] == 1:
-            (n,) = struct.unpack_from("<H", data, at)
-            at += 2
-            sound = data[at:at + FIELD_LINES[hdr["standard"]]]
-            at += len(sound)
-            z = data[at:at + n]
-        else:
-            n, ns = struct.unpack_from("<HI", data, at)
-            at += 6
-            z = data[at:at + n]
-            sound = data[at + n:at + n + ns]
-            at += ns
-        at += n
+        # version 2: u16 pic_len, u32 samples, picture, sound; 1: u16 pic_len, a field's sound, picture
+        n = int.from_bytes(data[at:at + 2], "little")
+        ns = int.from_bytes(data[at + 2:at + 6], "little") if v2 else FIELD_LINES[hdr["standard"]]
+        p = at + (6 if v2 else 2)
+        at = p + n + ns                 # (a header cut short reads small, and still lands past the end)
+        if at > len(data):
+            raise ValueError(f"record {i}: the file ends in it")
+        if not n and (v2 or not i) or n > PIC_MAX or not ns:
+            raise ValueError(f"record {i}: a picture of {n} bytes, {ns} samples: the cart refuses it")
+        z, sound = (data[p:p + n], data[p + n:at]) if v2 else (data[at - n:at], data[p:p + ns])
         payload = None
         if n:
-            payload = bytes(a ^ b for a, b in zip(zlib.decompress(z, -15), prev))
-            prev = payload
+            try:
+                plain = zlib.decompress(z, -15)
+            except zlib.error as e:
+                raise ValueError(f"record {i}: {e}") from None
+            if len(plain) != PAYLOAD:
+                raise ValueError(f"record {i}: a picture of {len(plain)} bytes, not {PAYLOAD}")
+            payload = prev = bytes(a ^ b for a, b in zip(plain, prev))
         out.append((sound, payload))
     return hdr, out

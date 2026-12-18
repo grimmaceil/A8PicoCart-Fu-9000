@@ -6,12 +6,18 @@
 //
 //   vsim FILE.A8V [FRAMES] [fault=missstart|dropclock|dupclock[@FRAME[:LINE]]]
 //        [key=option|start|select|key|shift|fire|fire2] [held] [machine=ntsc|pal]
-//        [period=US]
+//        [gtia=ntsc|pal] [period=US] [noexpect] [at=CYCLE]
 //
-// machine: the simulated Atari's standard (default: the file's). period: its
-// field time in microseconds of the Pico's timer (default: the standard's,
-// 262 or 312 lines of 114 CPU cycles at 1,789,772.5 or 1,773,447.5 Hz;
-// 16855 is an NTSC machine 1% slow). The Pico's 1 MHz timer is modelled
+// machine: the simulated Atari's ANTIC, its lines a field and VCOUNT (default:
+// the file's standard); gtia: its GTIA, $D014 and the hues (default: the
+// machine's). Either chip can be either standard in one machine, ANTIC
+// making the frame (HRM ch. 4, "Mixed PAL/NTSC systems"). VCOUNT as the HRM
+// (4.10) and the MiSTer core's antic.vhdl have it: the next line's from
+// cycle 111 of the line before; on the last line's cycle 111 it reads 131
+// ($83, NTSC) or 156 ($9C, PAL), from cycle 112 0. period: the field time in
+// microseconds of the Pico's timer (default: its lines of 114 CPU cycles at
+// the GTIA's clock, the colour crystal's: 1,789,772.5 Hz NTSC, 1,773,447.5
+// PAL; 16855 is an NTSC machine 1% slow). The Pico's 1 MHz timer is modelled
 // (the beam's cycles x the cycle's time, whole microseconds, going round its
 // 32 bits early in the run): core 1 stamps each VID_REG_FIELD write with it
 // as the real one does, core 0 takes the machine's rate from the stamps
@@ -21,10 +27,11 @@
 // field time is left out of the measure, and the measured step may not move
 // by more than a scan line in 16 fields' worth in the whole run, 18 of
 // 65,536, faults or not: without them it stays in its last bit); a file of the
-// other standard also has its hues
-// through vid_colortab: FILE.expect's pictures mapped here, by the rule and
-// not by video.c's code (a hue line's byte, a luminance line's COLBK;
-// nothing else).
+// other standard than the GTIA's also has its hues mapped: FILE.expect's
+// pictures mapped here by the documented hue maps (vpos.h's vhue, written
+// out by hand: not colortab.h, so a table or a lookup the wrong way round
+// fails), a hue line's two nibbles and a luminance line's COLBK's high
+// nibble, nothing else.
 //
 // FRAMES (default 2000): the key goes down then, for 10 frames. A fault
 // (missstart: the first VID_START lost; dropclock, dupclock: a VID_CLOCK
@@ -32,19 +39,29 @@
 // FRAME, default 100:0) must be mended by the player within the frame after
 // it. held: the key is also down from the
 // start until frame 60, as when the menu's RETURN is still held: it mustn't
-// stop the video.
+// stop the video. at: the 6502 starts on that cycle (0-113) of scan line 200
+// (default 0), so its VCOUNT reads fall on other cycles (run_tests.sh starts
+// it on every one: the measure must hold whatever cycle a read lands on, the
+// last line's cycle 111 included).
 //
-// Checked: each line's block writes PRIOR and COLBK in the horizontal blank
-// before its line; no cart read in the three bus cycles after a VID_CLOCK or
-// VID_FIELD write (core 1's time for its work, as on a 400/800); no block
-// runs past its line; no underruns; the stop only after the key, the menu
-// only when every key is up, with the sound faded to 0 first. With
-// FILE.expect beside the .A8V (tests/video/mkclip.py makes both): what the
-// Atari gets is the file's, field by field and in order: each display line's
-// 40 bytes where the display list (read from the cart as ANTIC reads it)
-// points, PRIOR (mode 9 or 11) and COLBK for each line, every other field
-// with each row's two lines the other way round, and the sound's level
-// (AUDC1-4) for each line. Exit 0 if all of it holds.
+// Checked: each line's block writes PRIOR and COLBK at the end of the line
+// before its own (cycles 100-113, or 0-20 of its own; the real core's are
+// 107-108 and 111-112: the right-hand overscan and ANTIC's horizontal blank,
+// 111-16, tests/ghdl); no 6502 cart read in its three bus
+// cycles after a VID_CLOCK or VID_FIELD write (core 1's time for its work, as
+// on a 400/800; ANTIC's picture fetches in them aren't checked here:
+// tests/sim/video_sim.mjs counts them); no block
+// runs past its line; no underruns; one VID_START (two with a slip's fault:
+// its resync); the display list (read from the cart as ANTIC reads it) and
+// its DMA on in every frame from the first field to the player's quit (a
+// frame that shows no display line fails); the stop only after the key, the
+// menu only when every key is up, with the sound faded to 0 first. That is
+// all with noexpect (any .A8V). Else FILE.expect beside the .A8V
+// (tests/video/mkclip.py makes both): what the Atari gets is the file's,
+// field by field and in order: each display line's 40 bytes where the
+// display list points, PRIOR (mode 9 or 11) and COLBK for each line, every
+// other field with each row's two lines the other way round, and the
+// sound's level (AUDC1-4) for each line. Exit 0 if all of it holds.
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -59,8 +76,8 @@ static long frames, line = 200, cyc = 0;	// the beam: scan line 0-261 (PAL 0-311
 static uint64_t ncyc;					// its cycles since the start
 static double cyc_us;					// a cycle in the Pico's microseconds
 static uint32_t timer_now(void) { return (uint32_t)(uint64_t)(4294960000.0 + ncyc * cyc_us); }	// TIMERAWL
-static int mpal;						// the machine: 1 PAL
-static long LN, FIRST;					// its lines a field, its picture's first line
+static int mpal, gpal;					// the machine's ANTIC, its GTIA: 1 PAL
+static long LN;							// its lines a field (ANTIC's)
 static int fpal;						// the file's standard
 static long errors, first_err = -1, last_err = -1;
 static void err(const char *fmt, ...)
@@ -114,22 +131,25 @@ static void exp_to(uint32_t seq)
 	}
 }
 static uint8_t map_pic[VID_PAYLOAD];
-static const uint8_t *exp_pic(uint32_t seq)	// the picture field `seq` shows (a file of the other standard: its hues mapped)
+static const uint8_t *exp_pic(uint32_t seq)	// the picture field `seq` shows (a file of the other standard than the GTIA's: its hues mapped)
 {
 	static uint32_t mapped = UINT32_MAX;
 	exp_to(seq);
-	const uint8_t *p = vexp_pic(&ex, xf[seq].rec);
-	if (fpal == mpal)
+	const uint8_t *p = vexp_pic(&ex, xf[seq].rec), *h = vhue[fpal];
+	if (fpal == gpal)
 		return p;
 	if (mapped != xf[seq].rec) {
 		mapped = xf[seq].rec;
 		memcpy(map_pic, p, VID_PAYLOAD);
-		for (int j = 0; j < VID_ROWS; j++)
-			if (j & 1)
-				for (int i = 0; i < VID_LINE_BYTES; i++)
-					map_pic[j * VID_LINE_BYTES + i] = vid_colortab[fpal][p[j * VID_LINE_BYTES + i]];
-			else
-				map_pic[VID_SCREEN_BYTES + j] = vid_colortab[fpal][256 + p[VID_SCREEN_BYTES + j]];
+		for (int j = 1; j < VID_ROWS; j += 2)		// a hue line's bytes: both nibbles
+			for (int i = 0; i < VID_LINE_BYTES; i++) {
+				uint8_t *b = &map_pic[j * VID_LINE_BYTES + i];
+				*b = (uint8_t)(h[*b >> 4] << 4 | h[*b & 15]);
+			}
+		for (int j = 0; j < VID_ROWS; j += 2) {	// a luminance line's COLBK: the tint's hue, the low nibble kept
+			uint8_t *b = &map_pic[VID_SCREEN_BYTES + j];
+			*b = (uint8_t)(h[*b >> 4] << 4 | (*b & 15));
+		}
 	}
 	return map_pic;
 }
@@ -195,7 +215,7 @@ static void core1_write(uint8_t addr, uint8_t data)
 	} else if (addr == VID_REG_START) {
 		if (fault_now("missstart"))
 			return;
-		vid_mstd = 1 + (data > 140);
+		vid_mstd = 0x80 | data;
 		if (seq1 < vid_ready) {
 			win = f1->win;
 			lp = f1->code;
@@ -248,7 +268,6 @@ static void core0_open(const char *path)
 	vid_seq = 0; vid_ready = 0; pic_seq = 0; pair0 = 0;
 }
 
-static bool patched;
 static uint32_t step_lo = UINT32_MAX, step_hi;
 static void core0_step(int budget)
 {
@@ -256,14 +275,9 @@ static void core0_step(int budget)
 	while (budget-- > 0 && !vid_quit_req) {
 		if (!vid_mstd)
 			return;
-		int pal = vid_mstd - 1, lines = pal ? VID_LINES_PAL : VID_LINES_NTSC;
-		const uint8_t *map = vs->hdr.pal != pal ? vid_colortab[vs->hdr.pal] : NULL;
+		int lines = vid_mstd & VID_M_PAL_ANTIC ? VID_LINES_PAL : VID_LINES_NTSC;
+		const uint8_t *map = vs->hdr.pal == !(vid_mstd & VID_M_NTSC_GTIA) ? NULL : vid_colortab[vs->hdr.pal];
 		const uint8_t *colbk = map ? map_colbk : vs->payload + VID_SCREEN_BYTES;
-		if (!patched) {
-			patched = true;
-			for (int w = 0; w < 4 && pal; w++)
-				vid_win[w][VP_JVB - 0xA000] = VP_DLIST_PAL & 0xFF;
-		}
 		if (stopping == 0 && vid_stop_req)
 			stopping = 1;
 		bool swap = vid_ready & 1;
@@ -272,7 +286,7 @@ static void core0_step(int budget)
 		vid_field_t *f = &vid_ring[vid_ready % VID_RING];
 		if (stopping == 1 && !waiting_pic) {
 			vid_fade_audio(audio, last_sample, lines);
-			vid_build_field(f, pal, colbk, audio, swap, &jumps, VP_QUIT);
+			vid_build_field(f, lines, colbk, audio, swap, &jumps, VP_QUIT);
 			f->win = vid_win[pair0 * 2 + swap];
 			fade_seq = vid_ready;
 			stopping = 2;
@@ -305,7 +319,7 @@ static void core0_step(int budget)
 					vid_map_colbk(map_colbk, vs->payload + VID_SCREEN_BYTES, map);
 				pic_seq = vid_ready;
 			}
-			vid_build_field(f, pal, colbk, audio, swap, &jumps, VP_FRAME_END);
+			vid_build_field(f, lines, colbk, audio, swap, &jumps, VP_FRAME_END);
 			f->win = vid_win[pair0 * 2 + swap];
 			last_sample = audio[lines - 1];
 		}
@@ -321,18 +335,23 @@ static uint8_t dmactl;
 static uint16_t dlist;
 static long prior_writes, late_wsync;
 static long line_addr[VID_LINES_PAL];	// each scan line's screen address (ANTIC), -1 none
-static bool dl_ok;
+static bool dl_ok, must_show, quitting;	// this frame: the display list read, a picture due (from the first start to the player's quit); the quit run
+static long shown, checked, hues;		// display lines shown (and checked against the file): this frame, in all; hue lines mapped among them
 
 static uint8_t cart_byte(uint16_t a) { return win[a - 0xA000]; }
 
 // ANTIC: the display list from the cart, at line 8 of each frame: 3 x 8
-// blank lines, then 192 lines of mode F (with LMS), then JVB
+// blank lines, then 192 lines of mode F (with LMS), then JVB. Before the first
+// start the window is the empty one; with DMA off ANTIC shows nothing (a
+// frame that should show the picture and shows no line: an error at its end)
 static void antic_frame(void)
 {
 	dl_ok = false;
 	for (int l = 0; l < LN; l++)
 		line_addr[l] = -1;
-	if (!expect || !starts || dmactl != 0x22 || vid_quit_req)	// (before the first start: the window is the empty one)
+	must_show = starts && !quitting;
+	shown = 0;
+	if (!must_show || dmactl != 0x22)
 		return;
 	if (dlist < 0xA000 || dlist >= 0xC000) { err("display list at $%04X, not the cart's", dlist); return; }
 	uint16_t pc = dlist, ctr = 0, top = dlist;
@@ -355,7 +374,7 @@ static void antic_frame(void)
 		} else { err("display list: $%02X", ins); return; }
 	}
 	for (l = 0; l < LN; l++)
-		if ((line_addr[l] >= 0) != (l >= FIRST && l < FIRST + VID_ROWS)) {
+		if ((line_addr[l] >= 0) != (l >= VID_FIRST && l < VID_FIRST + VID_ROWS)) {
 			err("display list: scan line %ld %s", l, line_addr[l] >= 0 ? "shown" : "not shown");
 			return;
 		}
@@ -367,15 +386,18 @@ static void antic_line(long l)
 {
 	if (!dl_ok || line_addr[l] < 0)
 		return;
-	const uint8_t *e = exp_pic(seq1);
-	int j = (int)(l - FIRST), src = j ^ (int)(seq1 & 1);
-	for (int i = 0; i < VID_LINE_BYTES; i++) {
+	const uint8_t *e = expect ? exp_pic(seq1) : NULL;
+	int j = (int)(l - VID_FIRST), src = j ^ (int)(seq1 & 1);
+	for (int i = 0; e && i < VID_LINE_BYTES; i++) {
 		long a = (line_addr[l] & 0xF000) | ((line_addr[l] + i) & 0x0FFF);
 		if (a < 0xA000 || a >= 0xC000 || cart_byte((uint16_t)a) != e[src * VID_LINE_BYTES + i]) {
 			err("field %u, scan line %ld: byte %d at $%04lX isn't the picture's line %d", seq1, l, i, a, src);
 			return;
 		}
 	}
+	shown++;
+	checked++;
+	hues += e && fpal != gpal && (src & 1);
 }
 
 static void next_cycle(void)
@@ -383,7 +405,12 @@ static void next_cycle(void)
 	ncyc++;
 	if (++cyc == 114) {
 		cyc = 0;
-		if (++line == LN) { line = 0; frames++; }
+		if (++line == LN) {
+			if (must_show && !shown)
+				err("field %u: no display line checked (DMACTL $%02X)", seq1, dmactl);
+			line = 0;
+			frames++;
+		}
 		if (line == 8)
 			antic_frame();
 		antic_line(line);
@@ -391,17 +418,20 @@ static void next_cycle(void)
 }
 static bool dma(long l, long c)
 {
-	if (l >= FIRST && l < FIRST + VID_ROWS) {
+	if (l >= VID_FIRST && l < VID_FIRST + VID_ROWS) {
 		if (c == 1) return true;					// display list
 		if (c >= 26 && c < 106 && !(c & 1)) return true;	// 40 playfield bytes
 	}
 	if (c >= 25 && c <= 57 && ((c - 25) & 3) == 0) return true;	// refresh
 	return false;
 }
+static long aline, acyc;	// the CPU's last bus cycle: its scan line and cycle
 static void tick(void)		// one CPU cycle
 {
 	for (;;) {
 		bool d = dma(line, cyc);
+		aline = line;
+		acyc = cyc;
 		next_cycle();
 		if (!d) break;
 	}
@@ -428,7 +458,7 @@ static void block_write(uint16_t a, uint8_t v)
 	long k = block_of();
 	if (k < 0) { err("a write to $%04X from $D5xx outside a field's blocks", a); return; }
 	if (a == 0xD01B || a == 0xD01A) {
-		// the line it lands before: horizontal blank is cycles 105-113 and 0-~20
+		// the line it lands before: the line's end (cycle 100 on: overscan, ANTIC's blank from 111) and 0-~20
 		long l = cyc >= 100 ? (line + 1) % LN : line;
 		const char *reg = a == 0xD01B ? "PRIOR" : "COLBK";
 		if (!(cyc >= 100 || cyc <= 20))
@@ -439,10 +469,10 @@ static void block_write(uint16_t a, uint8_t v)
 			prior_writes++;
 		if (!expect)
 			return;
-		int j = (int)(k - FIRST), src = j ^ (int)(seq1 & 1);
-		bool shown = j >= 0 && j < VID_ROWS;
-		uint8_t want = a == 0xD01B ? (shown && (src & 1) ? 0xC1 : 0x41)		// GTIA mode 11 or 9
-			: shown ? exp_pic(seq1)[VID_SCREEN_BYTES + src] : 0;
+		int j = (int)(k - VID_FIRST), src = j ^ (int)(seq1 & 1);
+		bool pic = j >= 0 && j < VID_ROWS;
+		uint8_t want = a == 0xD01B ? (pic && (src & 1) ? 0xC1 : 0x41)		// GTIA mode 11 or 9
+			: pic ? exp_pic(seq1)[VID_SCREEN_BYTES + src] : 0;
 		if (v != want)
 			err("field %u, line %ld: %s $%02X, the picture's line %d wants $%02X", seq1, k, reg, v, src, want);
 		return;
@@ -450,7 +480,7 @@ static void block_write(uint16_t a, uint8_t v)
 	int voice = a == 0xD201 ? 0 : a == 0xD203 ? 1 : a == 0xD205 ? 2 : a == 0xD207 ? 3 : -1;
 	if (voice < 0) { err("a block writes $%04X", a); return; }
 	audc[voice] = v;
-	if (voice != 3 || !expect)
+	if (voice != 3)
 		return;
 	int level = 0;
 	for (int i = 0; i < 4; i++) {
@@ -464,7 +494,7 @@ static void block_write(uint16_t a, uint8_t v)
 		fade_level = level;
 		if (k == LN - 1)
 			fade_done = level == 0;
-	} else {
+	} else if (expect) {
 		int s = exp_snd(seq1, k);
 		int want = (int)floor(s * 60.0 / 255.0 + 0.5);
 		if (level != want)
@@ -481,8 +511,11 @@ static uint8_t rd8(uint16_t a)
 	since_write++;
 	if (a >= 0xA000 && a < 0xC000) return cart_byte(a);
 	if ((a & 0xFF00) == 0xD500) return vid_quit_req ? (a == 0xD500 ? 0x11 : 0) : lp[a & (VID_BLOCK - 1)];	// (after quit: the menu's engine)
-	if (a == 0xD40B) return (uint8_t)(line >> 1);
-	if (a == 0xD014) return mpal ? 0x01 : 0x0F;		// GTIA's PAL register
+	if (a == 0xD40B) {		// VCOUNT: the next line's from cycle 111; on the last line's 131/156 ($83/$9C), from 112 0
+		long n = aline + (acyc >= 111);
+		return (uint8_t)((n == LN && acyc > 111 ? 0 : n) >> 1);
+	}
+	if (a == 0xD014) return gpal ? 0x01 : 0x0F;		// GTIA's PAL register
 	if (a == 0xD20F) return (uint8_t)skstat;
 	if (a == 0xD01F) return (uint8_t)consol;
 	if (a == 0xD010) return (uint8_t)trig0;
@@ -504,13 +537,14 @@ static void wr8(uint16_t a, uint8_t v)
 
 // ---------------- a small 6502 (the opcodes the player uses) ----------------
 static uint16_t pc;
-static uint8_t A, X, Y, SP = 0xFF, P_N, P_Z, P_C;
+static uint8_t A, X, Y, P_N, P_Z, P_C;
 static void nz(uint8_t v) { P_Z = v == 0; P_N = v >> 7; }
 static uint16_t abs16(void) { uint16_t l = rd8(pc++); return l | rd8(pc++) << 8; }
 static void branch(bool t) { int8_t o = (int8_t)rd8(pc++); if (t) { tick(); pc += o; } }
 static int step(void)
 {
 	op_pc = pc;
+	quitting |= pc == VP_QUIT;		// (the screen off: no picture from here)
 	if (!((pc >= VP_START && pc < VP_BASE + VP_LEN) || (pc >= 0xD500 && pc < 0xD500 + VID_STRIDE) || (pc >= 0x0600 && pc < 0x0623))) {
 		err("line %ld: PC $%04X out of the player", line, pc);
 		return -1;
@@ -519,27 +553,12 @@ static int step(void)
 	uint16_t a;
 	switch (op) {
 	case 0x78: tick(); break;								// SEI
-	case 0x20: {											// JSR
-		uint16_t lo = rd8(pc++);
-		tick();
-		wr8(0x100 + SP--, pc >> 8);
-		wr8(0x100 + SP--, pc & 0xFF);
-		pc = lo | rd8(pc) << 8;
-		break;
-	}
-	case 0x60:												// RTS
-		tick();
-		a = rd8(0x100 + ++SP);
-		a |= rd8(0x100 + ++SP) << 8;
-		tick();
-		pc = a + 1;
-		break;
 	case 0xA6: X = rd8(rd8(pc++)); nz(X); break;			// LDX zp
 	case 0x86: wr8(rd8(pc++), X); break;					// STX zp
-	case 0x84: wr8(rd8(pc++), Y); break;					// STY zp
 	case 0xEC: v = rd8(abs16()); P_C = X >= v; nz(X - v); break;	// CPX abs
 	case 0xE8: tick(); X++; nz(X); break;					// INX
-	case 0x8A: tick(); A = X; nz(A); break;					// TXA
+	case 0x4A: tick(); P_C = A & 1; A >>= 1; nz(A); break;	// LSR A
+	case 0x2A: tick(); v = A >> 7; A = (uint8_t)(A << 1 | P_C); P_C = v; nz(A); break;	// ROL A
 	case 0xA9: A = rd8(pc++); nz(A); break;
 	case 0xA2: X = rd8(pc++); nz(X); break;
 	case 0xA0: Y = rd8(pc++); nz(Y); break;
@@ -557,7 +576,7 @@ static int step(void)
 	case 0xC5: v = rd8(rd8(pc++)); P_C = A >= v; nz(A - v); break;
 	case 0xF0: branch(P_Z); break;
 	case 0xD0: branch(!P_Z); break;
-	case 0xB0: branch(P_C); break;
+	case 0x90: branch(!P_C); break;							// BCC
 	case 0x10: branch(!P_N); break;
 	case 0xCA: tick(); X--; nz(X); break;
 	case 0x4C: pc = abs16(); if (pc == 0xE477) return 1; break;	// COLDSV: back to the menu
@@ -588,8 +607,7 @@ static void slurp_expect(const char *a8v)
 	char path[1024];
 	snprintf(path, sizeof path, "%.*s.expect", (int)(strlen(a8v) > 4 ? strlen(a8v) - 4 : 0), a8v);
 	FILE *f = fopen(path, "rb");
-	if (!f)
-		return;
+	if (!f) { printf("%s: none (noexpect checks the structure alone)\n", path); exit(2); }
 	fseek(f, 0, SEEK_END);
 	long n = ftell(f);
 	fseek(f, 0, SEEK_SET);
@@ -604,8 +622,8 @@ int main(int argc, char **argv)
 {
 	const char *file = argc > 1 ? argv[1] : "SAMPLE.A8V";
 	long key_at = argc > 2 ? atol(argv[2]) : 2000;
-	bool held = false;
-	const char *machine = "";
+	bool held = false, noexpect = false;
+	const char *machine = "", *gtia = "";
 	double period = 0;
 	for (int i = 3; i < argc; i++) {
 		if (!strncmp(argv[i], "fault=", 6)) {
@@ -618,10 +636,16 @@ int main(int argc, char **argv)
 			key = argv[i] + 4;
 		else if (!strcmp(argv[i], "held"))
 			held = true;
-		else if (!strncmp(argv[i], "machine=", 8))
+		else if (!strcmp(argv[i], "machine=ntsc") || !strcmp(argv[i], "machine=pal"))
 			machine = argv[i] + 8;
+		else if (!strcmp(argv[i], "gtia=ntsc") || !strcmp(argv[i], "gtia=pal"))
+			gtia = argv[i] + 5;
+		else if (!strcmp(argv[i], "noexpect"))
+			noexpect = true;
 		else if (!strncmp(argv[i], "period=", 7))
 			period = atof(argv[i] + 7);
+		else if (!strncmp(argv[i], "at=", 3))
+			cyc = atol(argv[i] + 3) % 114;
 		else { printf("%s?\n", argv[i]); return 2; }
 	}
 	set_keys(false);
@@ -633,10 +657,11 @@ int main(int argc, char **argv)
 		fpal = h[5] == 1;
 	}
 	mpal = *machine ? !strcmp(machine, "pal") : fpal;
+	gpal = *gtia ? !strcmp(gtia, "pal") : mpal;
 	LN = mpal ? VID_LINES_PAL : VID_LINES_NTSC;
-	FIRST = mpal ? VID_FIRST_PAL : VID_FIRST_NTSC;
-	cyc_us = period ? period / (LN * 114) : 2e6 / (mpal ? 3546895 : 3579545);	// (twice the CPU clocks, Hz)
-	slurp_expect(file);
+	cyc_us = period ? period / (LN * 114) : 2e6 / (gpal ? 3546895 : 3579545);	// (twice the CPU clocks, Hz)
+	if (!noexpect)
+		slurp_expect(file);
 	core0_open(file);
 	core0_step(10);
 	core1_start();
@@ -666,8 +691,9 @@ int main(int argc, char **argv)
 		err("the OS's cold start with a key down");
 	bool fault_ok = !*fault || (fault_frame >= 0 && (errors == 0 || (first_err >= fault_frame && last_err <= fault_frame + 1)));
 	long errs_outside = *fault ? (fault_ok ? 0 : errors) : errors;
+	long want_starts = 1 + (!strcmp(fault, "dropclock") || !strcmp(fault, "dupclock"));	// (a slip: one resync)
 	bool ok = r == 1 && fault_ok && errs_outside == 0 && vid_underruns == 0 && stop_frame >= key_at
-		&& (long)vid_seq >= key_at - 3 && (!expect || fade_done);
+		&& (long)vid_seq >= key_at - 3 && fade_done && starts == want_starts;
 	// what the cart made of the machine: the step at the end against the file's rate x the machine's line time
 	double ratio = vs->hdr.rate * cyc_us * 114 * 65536 / 1e9;
 	// (a clock counted twice ends its field a line early: a real field time, a line in 16 fields off: 16 of 65,536)
@@ -675,12 +701,17 @@ int main(int argc, char **argv)
 		errors++; ok = false;
 		printf("the step %u (%u to %u in the run), the machine's ratio is %.2f\n", vs->step, step_lo, step_hi, ratio);
 	}
-	printf("%s on a %s machine (a field %.1f us): %s, %u fields played (%ld frames)%s, the step %u to %u/65536 (the machine's ratio %.2f); VID_START %ld time%s, underruns %u, PRIOR writes %ld, late WSYNC %ld, errors %ld",
-		file, mpal ? "PAL" : "NTSC", cyc_us * 114 * LN, r == 1 ? "back to the menu" : "STOPPED", vid_seq, frames, expect ? ", checked against the file" : "", step_lo, step_hi, ratio,
-		starts, starts == 1 ? "" : "s", vid_underruns, prior_writes, late_wsync, errors);
+	printf("%s on a machine of %s ANTIC, %s GTIA (a field %.1f us): %s, %u fields played (%ld frames), ",
+		file, mpal ? "PAL" : "NTSC", gpal ? "PAL" : "NTSC", cyc_us * 114 * LN, r == 1 ? "back to the menu" : "STOPPED", vid_seq, frames);
+	if (expect)
+		printf("%ld display lines checked against the file (%ld hue lines mapped)", checked, hues);
+	else
+		printf("the structure alone (noexpect: %ld display lines shown, not checked)", checked);
+	printf(", the step %u to %u/65536 (the machine's ratio %.2f); VID_START %ld time%s (%ld wanted), underruns %u, PRIOR writes %ld, late WSYNC %ld, errors %ld",
+		step_lo, step_hi, ratio, starts, starts == 1 ? "" : "s", want_starts, vid_underruns, prior_writes, late_wsync, errors);
 	if (*fault)
 		printf(" (%s at frame %ld line %ld%s)", fault, fault_frame, fault_frame_line, fault_frame < 0 ? ": never happened" : !fault_ok ? ", not mended within a frame" : errors ? ", mended" : "");
-	if (expect && !fade_done)
+	if (!fade_done)
 		printf(" (the fade didn't end at 0)");
 	printf("\n%s\n", ok ? "PASS" : "FAIL");
 	return ok ? 0 : 1;

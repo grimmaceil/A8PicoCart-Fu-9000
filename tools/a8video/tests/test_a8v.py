@@ -53,13 +53,52 @@ class TestA8V(unittest.TestCase):
                          {"version": 2, "standard": 1, "frames": 70000, "rate": PAL})
 
     def test_header_rejects(self):
+        # what the cart's vid_parse_header refuses, no more: no records, a rate (version 1: pictures)
+        # of 0, a version 2 rate of 2^25 mHz (33.5 kHz) or more
         good = a8v.pack_header(1)
+        v1 = good[:4] + bytes([1]) + good[5:]
         for what, bad in (("magic", b"A8V2" + good[4:]), ("version", good[:4] + bytes([3]) + good[5:]),
                           ("version 0", good[:4] + bytes([0]) + good[5:]),
                           ("standard", good[:5] + bytes([2]) + good[6:]), ("mode", good[:6] + bytes([0]) + good[7:]),
-                          ("short", good[:40])):
+                          ("short", good[:40]), ("no records", a8v.pack_header(0)),
+                          ("rate 0", good[:12] + bytes(4) + good[16:]),
+                          ("rate 2^25", a8v.pack_header(1, 0, 1 << 25)),
+                          ("version 1, no records", v1[:8] + bytes(4) + v1[12:]),
+                          ("version 1, no pictures", v1[:12] + bytes(4) + v1[16:])):
             with self.subTest(what), self.assertRaises(ValueError):
                 a8v.unpack_header(bad)
+        self.assertEqual(a8v.unpack_header(a8v.pack_header(1, 1, (1 << 25) - 1))["rate"], (1 << 25) - 1)
+        self.assertEqual(a8v.unpack_header(v1[:12] + struct.pack("<I", 1 << 31) + v1[16:])["rate"], NTSC)
+
+    def test_records_rejected(self):
+        # what the cart's stream reader refuses: a file that ends in a record (cut at any byte), a
+        # record with no picture or no sound, a stream over 8,192 bytes or not deflate, a picture of
+        # the wrong size; version 1: a first field with no picture. Bytes after the last: left alone
+        p = bytes(range(256)) * 30 + bytes(192)
+        z = a8v.deflate(p)
+        hdr = a8v.pack_header(2)
+
+        def rec(z, sound):
+            return struct.pack("<HI", len(z), len(sound)) + z + sound
+        good = hdr + rec(z, bytes(300)) + rec(a8v.deflate(bytes(7872)), bytes([7]) * 3)
+        v1 = b"A8V1" + bytes([1, 0, 1, 0]) + struct.pack("<II", 2, 1) + bytes(48)     # 2 fields, 1 picture
+        cases = [("cut at %d" % n, good[:n]) for n in range(64, len(good))]
+        cases += [("no picture", hdr + rec(z, bytes(300)) + rec(b"", bytes(3))),
+                  ("no sound", hdr + rec(z, b"") + rec(z, bytes(3))),
+                  ("stream over 8,192", hdr + rec(bytes(8193), bytes(3)) + rec(z, bytes(3))),
+                  ("not deflate", hdr + rec(b"\xff" * 40, bytes(3)) + rec(z, bytes(3))),
+                  ("7,871 bytes", hdr + rec(a8v.deflate(p[:-1]), bytes(3)) + rec(z, bytes(3))),
+                  ("7,873 bytes", hdr + rec(a8v.deflate(p + b"x"), bytes(3)) + rec(z, bytes(3))),
+                  ("version 1, first field no picture", v1 + struct.pack("<H", 0) + bytes(262)
+                   + struct.pack("<H", len(z)) + bytes(262) + z)]
+        for what, data in cases:
+            with open(self.path, "wb") as f:
+                f.write(data)
+            with self.subTest(what), self.assertRaises(ValueError):
+                a8v.read_a8v(self.path)
+        with open(self.path, "wb") as f:
+            f.write(good + b"more")
+        self.assertEqual([len(s) for s, _ in a8v.read_a8v(self.path)[1]], [300, 3])
 
     def test_round_trip(self):
         # a record a frame: its picture and as much sound as it shows for

@@ -2,7 +2,9 @@
 // tests (test_video.c and vsim.c; tests/sim/video_sim.mjs has the same rules
 // in its own words): worked out here from the file's description
 // (STEM.expect, tests/video/mkclip.py) and the machine's field times, not
-// taken from video.c.
+// taken from video.c: the rule written a second time, so a slip in either
+// copy shows and a fault both share doesn't (test_video.c's step against the
+// real ratio and its sound against real time check the rule itself).
 //
 // The file: a row of records, each a number of sound samples at the file's
 // rate and the picture that shows while they play. The machine plays a
@@ -71,6 +73,14 @@ static inline uint32_t vexp_len(const vexp_t *e, uint32_t r) { return e->start[r
 static inline const uint8_t *vexp_sound(const vexp_t *e, uint32_t r) { return e->rec[r] + 5; }
 static inline const uint8_t *vexp_pic(const vexp_t *e, uint32_t r) { return e->rec[r] + 5 + vexp_len(e, r); }
 static inline uint8_t vexp_snd(const vexp_t *e, uint32_t i) { uint32_t r = vexp_rec(e, i); return vexp_sound(e, r)[i - e->start[r]]; }
+
+// A file's hue on the other standard's GTIA: the documented maps
+// (docs/400-800-PORT.md, "Colours"), written out here by hand and not taken
+// from colortab.h, so a table or a lookup the wrong way round fails.
+// [the file's standard: 0 NTSC, 1 PAL][its hue]
+static const uint8_t vhue[2][16] = {
+	{ 0, 0xE, 1, 3, 3, 4, 5, 6, 7, 8, 9, 9, 0xA, 0xB, 0xC, 0xD },	// NTSC -> PAL
+	{ 0, 2, 3, 3, 5, 6, 7, 8, 9, 0xA, 0xC, 0xD, 0xE, 0xF, 1, 2 } };	// PAL -> NTSC
 
 typedef struct {
 	uint32_t i, frac, step;		// the sample the next line plays, its fraction, the step (both 16.16)

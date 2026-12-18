@@ -1,9 +1,11 @@
 #!/bin/bash
 # The video player on a simulated Atari (tests/video/vsim.c), by hand, on any
 # .A8V (WSL/Linux): tests/video/run_vsim.sh FILE.A8V [FRAMES] [OPTIONS]
-# (OPTIONS: fault=missstart|dropclock|dupclock[@FRAME], key=..., held, machine=ntsc|pal, period=US; see
-# vsim.c). With FILE.expect beside it (tests/video/mkclip.py) what the Atari
-# gets is checked against it too. run_tests.sh runs it on the made-up clip.
+# (OPTIONS: fault=missstart|dropclock|dupclock[@FRAME], key=..., held, machine=ntsc|pal, gtia=ntsc|pal,
+# period=US, noexpect, at=CYCLE; see vsim.c). What the Atari gets is checked against
+# FILE.expect beside it (tests/video/mkclip.py); noexpect, for any other .A8V,
+# checks the structure alone. run_tests.sh runs it on the made-up clips and
+# video/SAMPLE.A8V.
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 FW="$HERE/../../source/Pico VSCode Project/a8_pico_cart"

@@ -10,50 +10,62 @@
  *   start (the cartridge's header), then the REAL player (vplayer.h) on a 6502
  *   that runs its bus cycles, with ANTIC's DMA stealing cycles and WSYNC
  *   holding the CPU (tests/video/vsim.c's timing: 114 cycles a line, refresh
- *   at cycles 25-57, display list at 1-3, 40 bytes at 26-104 every other
- *   cycle, WSYNC released at 105), until a key stops it, the sound fades and
- *   the CPU cold starts: the menu must be served again.
+ *   at cycles 25-57, 40 bytes at 26-104 every other cycle, WSYNC released at
+ *   105; a display list instruction at cycle 1 and an LMS's or JVB's address
+ *   at 6-7, as the MiSTer core's antic.vhdl fetches them), until a key stops
+ *   it, the sound fades and the CPU cold starts: the menu must be served again.
+ * The machine: its ANTIC (machine=) and its GTIA (gtia=) each NTSC or PAL, the
+ * two mixed ones too (HRM ch. 4, "Mixed PAL/NTSC systems": ANTIC makes the
+ * frame, 262 or 312 lines; GTIA only $D014 and the hues). VCOUNT as the HRM
+ * (4.10, "End-of-frame anomaly") and antic.vhdl have it: the next line's from
+ * cycle 111 of the line before; on the last line's cycle 111 131 ($83, NTSC)
+ * or 156 ($9C, PAL), 0 from 112. The bus cycle is the GTIA's colour crystal's
+ * (vsim.c's choice: a mixed machine's clock isn't documented).
  * Core 0 runs video_open and video_run for real, core 1 emulate_video: what the
  * Atari gets is what the firmware drives. Nothing of the firmware is modelled;
  * the checks (vsim.c's) read the bus: the display list as ANTIC fetches it
- * (3 or 6 blank lines, the first picture line 32 or 56, the JVB back to the
- * list's start), each display line's 40 bytes (every other field with the
- * line pair swapped), PRIOR and COLBK written in the horizontal blank before
- * the right line and the sound level of each line (AUDC1-4), all against
- * FILE.expect (tests/video/mkclip.py: the file's records, their sound and
- * pictures). The sound is expected at the rate the firmware measures: core 1
- * stamps each field's start with the timer (rp2040js's), the stamps are read
- * here out of the firmware's ring, checked against the simulated machine's
- * own field times (each within 2 us, the mean period within 0.01%), and the
+ * (3 blank lines of 8, the picture at scan lines 32-223 on both standards, the
+ * JVB back to the list's start), each display line's 40 bytes (every other
+ * field with the line pair swapped), PRIOR and COLBK written at the end of the
+ * line before the right one (cycle 100 on, or 0-20 of its own) and the sound level of each line (AUDC1-4), all
+ * against FILE.expect (tests/video/mkclip.py: the file's records, their sound
+ * and pictures). The sound is expected at the rate the firmware measures: core
+ * 1 stamps each field's start with the timer (rp2040js's), the stamps are read
+ * here out of the firmware's ring, checked against the simulated machine's own
+ * field times (each within 2 us, the mean period within 0.01%), and the
  * position worked out from them by tests/video/vpos.h's rule in this file's
- * words. A file of the other standard than the machine's has its pictures
- * mapped here through colortab.h's tables, the hue lines' bytes and the
- * luminance lines' COLBK. VID_START's data (130 NTSC, 155 PAL),
- * the field's 262 or 312 blocks, no VID_START after the first, no
- * underruns, the fade and the menu back; and the bus: every cart read driven
- * by 70 ns before PHI2 falls and held to 5 ns after, nothing driven in other
- * cycles.
+ * words; the firmware's own step (vid_s->step, read as core 0 finishes each
+ * field) must be the rule's, bit for bit, every field. A file of another
+ * standard than the GTIA's has its pictures expected through the documented
+ * hue maps (vpos.h's vhue, written out by hand there: not colortab.h), the
+ * hue lines' bytes and the luminance lines' COLBK. VID_START's data (the
+ * 6502's MACH: bit 0 a PAL ANTIC, bit 2 an NTSC GTIA), ANTIC's 262 or 312
+ * blocks a field (on the bus, and in each field the firmware built), one
+ * VID_START taken (the first comes before core 0 has a field: the sign-in
+ * block's JMP resync writes it again), none once the field runs, no
+ * underruns, the fade and the menu back; the
+ * bus: every cart read driven by 70 ns before PHI2 falls and held to 5 ns
+ * after, nothing driven in other cycles; no cart access, the CPU's or
+ * ANTIC's, in the 3 bus cycles after a $D5xx write (core 1's time for its
+ * work) but ANTIC's playfield fetches after a VID_CLOCK write, which a display
+ * line can't help (and which ran on v0.3 on real NTSC machines): those are
+ * counted.
  *
  * node video_sim.mjs FIRMWARE.uf2 FIRMWARE.elf.map FS.img FILE.A8V [options]
- *   machine=ntsc|pal   the simulated Atari (default ntsc): 262 or 312 lines,
- *                      558.7 or 563.9 ns bus cycle, GTIA's PAL register
- *   period=US          its field time in microseconds instead (the bus cycle
+ *   machine=ntsc|pal   its ANTIC (default ntsc): 262 or 312 lines, VCOUNT
+ *   gtia=ntsc|pal      its GTIA (default the ANTIC's): $D014, the hues, the
+ *                      bus cycle (558.7 or 563.9 ns)
+ *   period=US          the field time in microseconds instead (the bus cycle
  *                      is that / lines / 114): 16855 is an NTSC machine 1% slow
  *   fields=N           the key goes down at frame N (default 24)
  *   key=option|start|select|key|shift|fire|fire2, keyframes=N (3)
+ *   loops=N            the file must have gone round N times (default 0)
  *   td= tads= maxms=   as bus_sim.mjs (RASTIME's low time, address settle)
- *   expect-fail        a control: exit 0 if it FAILS
- *   ctl=NAME           a control that breaks the firmware's RAM: pal262 (core 0
- *                      builds NTSC fields on a PAL machine), jvb (the PAL patch
- *                      corrupted), dlist (the display list's first blank lines
- *                      changed), badpic (a byte of the picture), or the
- *                      checks: nomap (a file of the other standard expected
- *                      with its own hues), norate (the sound expected a sample a
- *                      line, the step 1.0 whatever the machine), nominal (the
- *                      sound expected at the standard's nominal line rate, not
- *                      the measured one), snd (the
- *                      expected sound +1), wsync (WSYNC releases the
- *                      CPU at cycle 60: the blocks land mid-line)
+ *   ctl=NAME           a control (CTLS): the firmware's RAM, the 6502's or a
+ *                      check broken on purpose once the player runs; exit 0
+ *                      only if the run FAILS and its failures include the
+ *                      control's own (a run that fails for another reason, out
+ *                      of time say, exits 1)
  */
 import { readFileSync } from 'fs';
 // rp2040js 1.4.3 with a second core (PR #112) and this repo's fixes: vendor/rp2040js/README.md
@@ -62,15 +74,36 @@ import { Simulator, ConsoleLogger, LogLevel } from './vendor/rp2040js/dist/esm/i
 const [, , uf2Path, mapPath, fsPath, clipPath, ...opts] = process.argv;
 const WALL0 = performance.now();
 const opt = (n, d) => { const o = opts.find((x) => x.startsWith(n + '=')); return o ? o.slice(n.length + 1) : d; };
-const mpal = opt('machine', 'ntsc') === 'pal', CTL = opt('ctl', ''), KEY = opt('key', 'option');
-const KEY_AT = +opt('fields', 24), KEY_FRAMES = +opt('keyframes', 3);
+const std = (n, d) => { const v = opt(n, d); if (v !== 'ntsc' && v !== 'pal') throw new Error(`${n}=${v}?`); return v === 'pal'; };
+const mpal = std('machine', 'ntsc'), gpal = std('gtia', mpal ? 'pal' : 'ntsc'), CTL = opt('ctl', ''), KEY = opt('key', 'option');
+const KEY_AT = +opt('fields', 24), KEY_FRAMES = +opt('keyframes', 3), LOOPS = +opt('loops', 0);
+// the controls: each breaks one thing once the player runs; the failure that must be its own
+const CTLS = {
+	pal262: /blocks built, the machine's ANTIC/,	// core 0 told an NTSC ANTIC on a PAL one (vid_mstd bit 0 cleared): 262-block fields
+	gtialines: /blocks built, the machine's ANTIC/,	// a mixed machine's lines a field from its GTIA (bit 0 := not bit 2: v0.3.1's rule)
+	antichues: /COLBK \$\w+, the picture's line \d+ wants|ANTIC read \$\w+ gave/,	// a mixed machine's hues from its ANTIC (bit 2 := not bit 0)
+	dlist: /display list: the picture's lines/,	// the display list's first instruction $60: 7 blank lines, the picture from 31
+	badpic: /ANTIC read \$a005 gave/,				// a byte of the picture
+	step: /the firmware's step/,					// the firmware's step 1/65536 high until its measure (field 21): no sample moves, only the step check sees it
+	fromcart: /after a VID_CLOCK write/,			// VID_CLOCK written from the cart ($AFF0, unused: STA, JMP $D500): its next opcode fetch is the cycle after
+	snd: /sound level/,								// the checks: the sound expected a level higher
+	wsync: /written mid-line/,						// WSYNC releases the CPU at cycle 60: the blocks land mid-line
+	nomap: /COLBK \$\w+, the picture's line \d+ wants|ANTIC read \$\w+ gave/,	// a file of another standard than the GTIA's expected with its own hues
+	norate: /sound level/,							// the sound expected a sample a line, the step 1.0 whatever the machine
+	nominal: /sound level/,							// the sound expected at the standard's nominal line rate, not the measured one
+};
+const OWN = CTL && CTLS[CTL];
+if (CTL && !OWN) throw new Error(`ctl=${CTL}?`);
 
 // ---- the machine, the clip (video.h, vplayer.h) ----
-const LN = mpal ? 312 : 262, FIRST = mpal ? 56 : 32;
-const NOMINAL = mpal ? 1e9 / 1773447.5 : 1e9 / 1789772.5;		// the standard's bus cycle, ns
+const LN = mpal ? 312 : 262, FIRST = 32;		// ANTIC's lines; the picture's first line (vplayer.asm's display list, both standards)
+const MACH = (mpal ? 1 : 0) | (gpal ? 0 : 4);	// VID_START's data (video.h's VID_M_*)
+const NOMINAL = gpal ? 1e9 / 1773447.5 : 1e9 / 1789772.5;		// the bus cycle, ns: the GTIA's crystal's
 const T = opt('period') ? +opt('period') * 1000 / (LN * 114) : NOMINAL, HALF = T / 2;
 const ROWS = 192, LB = 40, PIC = ROWS * LB, STRIDE = 40, RING = 4;
 const REG_QUIT = 0xdf, REG_CLOCK = 0xf0, REG_STOP = 0xf1, REG_START = 0xf2, REG_FIELD = 0xf4;
+const REGS = { [REG_QUIT]: 'VID_QUIT', [REG_CLOCK]: 'VID_CLOCK', [REG_STOP]: 'VID_STOP', [REG_START]: 'VID_START', [REG_FIELD]: 'VID_FIELD' };
+const STEP_AT = 32;		// vid_stream_t's step (video.h, the ARM's layout): read, seek, ctx (4 each), hdr (12), rec, left (4 each)
 const WS = CTL === 'wsync' ? 60 : 105;		// WSYNC releases the CPU at cycle 105 (the control: 60, the blocks land mid-line)
 const T_AH = 20, T_ADS = +opt('tads', 140), T_MDS = 100, T_HW = 20, RAS_GATE = 10, RAS_LOW = +opt('td', 100), CHECK_EARLY = 70, CHECK_LATE = 5;
 const ADDR_MASK = 0x1fff, DATA_SHIFT = 13, CCTL = 21, PIN_S = 22, RW = 23, S4 = 24, S5 = 25, RD4 = 26, RD5 = 27;
@@ -79,7 +112,6 @@ const vph = fw('vplayer.h');
 const VP = Object.fromEntries([...vph.matchAll(/#define\s+(VP_\w+)\s+(0x[0-9A-Fa-f]+|\d+)/g)].map((m) => [m[1], Number(m[2])]));
 const vplayer = [...vph.split('{')[1].split('}')[0].matchAll(/0x([0-9a-f]{2})/g)].map((m) => parseInt(m[1], 16));
 if (vplayer.length !== VP.VP_LEN) throw new Error('vplayer.h');
-if (mpal) vplayer[VP.VP_JVB - VP.VP_BASE] = VP.VP_DLIST_PAL & 0xff;		// (core 0's patch of the JVB)
 const romH = fw('rom.h'), rom = [...romH.split('{')[1].split('}')[0].matchAll(/0x([0-9a-f]{2})/g)].map((m) => parseInt(m[1], 16));
 const clip = readFileSync(clipPath), fpal = clip[5] === 1;
 // FILE.expect: u32 the sound's rate (mHz), u32 records; a record: u8 a picture comes with it, u32 samples, the samples, the picture shown
@@ -87,14 +119,15 @@ const expect = readFileSync(clipPath.replace(/\.A8V$/i, '.expect')), RATE = expe
 const recs = [];		// { start: its first sample's number, n, snd: offset of its sound, pic: of its picture }
 let TOTAL = 0;
 for (let r = 0, at = 8; r < NEXP; r++) { const n = expect.readUInt32LE(at + 1); recs.push({ start: TOTAL, n, snd: at + 5, pic: at + 5 + n }); TOTAL += n; at += 5 + n + PIC + ROWS; if (r === NEXP - 1 && at !== expect.length) throw new Error('not a .expect file'); }
-if (fpal !== mpal && CTL !== 'nomap') {		// the other standard's machine: the firmware maps the hues (video.h), so the expected pictures are mapped here
-	const tab = [...fw('colortab.h').split('{').slice(1).join('').matchAll(/0x([0-9A-F]{2})/g)].map((m) => parseInt(m[1], 16)).slice(fpal * 512, fpal * 512 + 512);
-	if (tab.length !== 512) throw new Error('colortab.h');
+if (fpal !== gpal && CTL !== 'nomap') {		// another standard's file than the GTIA's: the firmware maps the hues (video.h), the expected pictures are mapped here
+	const vhue = readFileSync(new URL('../video/vpos.h', import.meta.url), 'latin1').match(/vhue\[2\]\[16\] = \{([^;]*)\};/)[1].replace(/\/\/.*/g, '').match(/0x[0-9A-Fa-f]+|\d+/g).map(Number);
+	if (vhue.length !== 32) throw new Error('vpos.h: vhue');
+	const h = vhue.slice(fpal * 16, fpal * 16 + 16);
 	for (let f = 0; f < NEXP; f++) {
 		const p = expect.subarray(recs[f].pic);
 		for (let j = 0; j < ROWS; j++) {
-			if (j & 1) for (let i = 0; i < LB; i++) p[j * LB + i] = tab[p[j * LB + i]];
-			else p[PIC + j] = tab[256 + p[PIC + j]];
+			if (j & 1) for (let i = 0; i < LB; i++) p[j * LB + i] = h[p[j * LB + i] >> 4] << 4 | h[p[j * LB + i] & 15];		// a hue line: both nibbles
+			else p[PIC + j] = h[p[PIC + j] >> 4] << 4 | (p[PIC + j] & 15);		// a luminance line's COLBK: the tint's hue, its brightness kept
 		}
 	}
 }
@@ -111,9 +144,11 @@ mcu.flash.set(readFileSync(fsPath), 1024 * 1024);
 mcu.gpio[RD4].setInputValue(false);
 const mapText = readFileSync(mapPath, 'utf8');
 const symbolAt = (name) => { const m = mapText.match(new RegExp(`^\\s+0x([0-9a-f]+)\\s+${name}(\\s*=.*)?\\s*$`, 'm')); if (!m) throw new Error(`symbol ${name} not in ${mapPath}`); return parseInt(m[1], 16) - 0x20000000; };
-const S = Object.fromEntries(['cart_ram', 'cart_d5xx', 'vid_seq', 'vid_ring', 'vid_underruns', 'vid_stop_req', 'vid_mstd'].map((n) => [n, symbolAt(n)]));
+const S = Object.fromEntries(['cart_ram', 'cart_d5xx', 'vid_seq', 'vid_ready', 'vid_ring', 'vid_underruns', 'vid_stop_req', 'vid_mstd'].map((n) => [n, symbolAt(n)]));
+S.vid_s = parseInt((mapText.match(/^ \.bss\.vid_s\s+0x([0-9a-f]+)/m) ?? fatal('.bss.vid_s not in the map'))[1], 16) - 0x20000000;	// (static: its section)
 const hasSled = /\semulate_reset_sled_ras\s*$/m.test(mapText);
 const u32 = (a) => mcu.sramView.getUint32(a, true), u16 = (a) => mcu.sramView.getUint16(a, true);
+const stepAt = () => u32(S.vid_s) - 0x20000000 + STEP_AT;
 
 // core 1 is rp2040js's own (the boot ROM runs the firmware's launch); it has its own SysTick (as bus_sim.mjs's c1: rp2040js has one, shared)
 const c1 = { t: 0, core: mcu.core1, cur: false, sbase: 0, rvr: 0 };
@@ -126,18 +161,21 @@ const read32 = mcu.readUint32.bind(mcu), write32 = mcu.writeUint32.bind(mcu);
 mcu.readUint32 = (a) => ((a >>>= 0), isSyst(a) ? syst1(a) : read32(a));
 mcu.writeUint32 = (a, v) => { a >>>= 0; if (isSyst(a)) syst1(a, v >>> 0); else write32(a, v); };
 
-// ---- checks' bookkeeping ----
+// ---- checks' bookkeeping (a control's own failure is counted in every message, shown or not) ----
 const failures = [];
-let errors = 0, firstErr = -1, lastErr = -1;
-const fail = (m) => { if (failures.length < 12) failures.push(m); };
-const err = (m) => { if (firstErr < 0) firstErr = frames; lastErr = frames; if (errors++ < 12) fail(`frame ${frames}: ${m}`); };
+let errors = 0, own = 0, ownFirst = '';
+function fail(m) { if (OWN && OWN.test(m) && !own++) ownFirst = m; if (failures.length < 12) failures.push(m); }
+function err(m) { errors++; fail(`frame ${frames}: ${m}`); }
+function fatal(m) { throw new Error(m); }
 const bus = { reads: 0, bad: 0, contention: 0 };
 
 // ---- the Atari's side: RAM, chips, the beam ----
 const ram = new Uint8Array(65536), IDLE = 0x600, wr = (a, v) => 0x10000 | a | (v << 17);
 let vid = false, line = 0, col = 0, frames = 0, bc = 0;			// the beam, from the 6502's start: line 200, cycle 0
 let dmactl = 0, dlistReg = 0, consol = 7, skstat = 0xff, trig0 = 1, trig1 = 1;
-let wrEnd = 0, jvbs = 0, snds = 0, accepted = 0, haltUntil = 0, sinceW = 99, opPC = 0, blk = 0, running = false, starts = 0, priorW = 0, lateWsync = 0, fields = 0, quit = false, fadeDone = false;
+let wrEnd = 0, jvbs = 0, snds = 0, accepted = 0, haltUntil = 0, opPC = 0, blk = 0, running = false, starts = 0, priorW = 0, lateWsync = 0, fields = 0, quit = false, fadeDone = false;
+let wk = { k: -9, r: 0 };		// the last $D5xx write: its bus cycle, its register
+const near = [0, 0, 0], writes = {};	// ANTIC's playfield fetches 1, 2, 3 bus cycles after a VID_CLOCK write; the writes by register
 const setKeys = () => {
 	const down = frames >= KEY_AT && frames < KEY_AT + KEY_FRAMES;
 	consol = down && KEY === 'option' ? 3 : down && KEY === 'select' ? 5 : down && KEY === 'start' ? 6 : 7;
@@ -158,8 +196,8 @@ const setKeys = () => {
 // record its last line is in. The stamps are the firmware's own (vid_field_t.t, read when the field comes up), each checked against
 // this machine's time of the VID_REG_FIELD write. Controls: norate: the step 1.0 always; nominal: the stamps the standard's own
 // field times, whatever this machine's
-const stamps = [], fx = [];		// field N: its stamp; { snd: its lines' samples, rec: its picture's record, step }
-let px = { i: 0, frac: 0 }, stampWorst = 0, fieldAt = 0;
+const stamps = [], fx = [], fwStep = [];		// field N: its stamp; { snd: its lines' samples, rec: its picture's record, step }; the firmware's step
+let px = { i: 0, frac: 0 }, stampWorst = 0, fieldAt = 0, wraps = 0;
 const clk = { last: 0, kept: [], bad: 0, step: 65536 };
 const stepOf = (N) => {
 	if (CTL === 'norate') return 65536;
@@ -186,19 +224,20 @@ const expTo = (seq, fade) => {
 			rec = recOf(px.i);
 			snd[k] = expect[recs[rec].snd + px.i - recs[rec].start];
 			px.frac += step; px.i += px.frac >>> 16; px.frac &= 0xffff;
-			if (px.i >= TOTAL) px.i = px.frac = 0;
+			if (px.i >= TOTAL) { px.i = px.frac = 0; wraps++; }
 		}
 		fx.push({ snd, rec, step });
 	}
 	return fx[seq];
 };
 let fcache = { seq: -1 };
-const field = () => {		// the field core 1 plays; the fade's last block jumps to QUIT (peeked in the ring, vid_field_t: code[12504], u16 lines, win, next, u32 t)
+const field = () => {		// the field core 1 plays (vid_field_t: code[12504], u16 lines, win, next, u32 t): its blocks; the fade's last jumps to QUIT
 	const seq = u32(S.vid_seq);
 	if (fcache.seq !== seq) {
 		const ring = u32(S.vid_ring), base = ring - 0x20000000, size = u32(base + 12512) - ring;	// (its size: where the next field is)
-		const f = base + (seq % RING) * size;
-		fcache = { seq, fade: u16(f + (u16(f + 12504) - 1) * STRIDE + 0x22) === VP.VP_QUIT };
+		const f = base + (seq % RING) * size, n = u16(f + 12504);
+		fcache = { seq, fade: u16(f + (n - 1) * STRIDE + 0x22) === VP.VP_QUIT };
+		if (n !== LN) err(`field ${seq}: ${n} blocks built, the machine's ANTIC has ${LN} lines`);
 		if (seq > 0) {		// core 1's stamp of this field's start, against the bus's own time of the write (fieldAt, ns)
 			stamps[seq] = u32(f + 12516);
 			const d = Math.abs(stamps[seq] - fieldAt / 1000);
@@ -245,28 +284,29 @@ const blockWrite = (a, v, c) => {
 	}
 };
 const coreWrite = (r, v) => {		// $D5xx: core 1's registers
-	if (r === REG_CLOCK) { sinceW = 0; if (blk < LN - 1) blk++; }
+	writes[r] = (writes[r] ?? 0) + 1;
+	if (r === REG_CLOCK) { if (blk < LN - 1) blk++; }
 	else if (r === REG_FIELD) {
-		sinceW = 0;
 		if (running && blk !== LN - 1) err(`a field of ${blk + 1} blocks, the machine's ${LN} lines`);
 		blk = 0; fields++; fieldAt = wrEnd;		// (the write's cycle ends: core 1 has taken it)
 	} else if (r === REG_START) {
-		const want = mpal ? 155 : 130;
-		if (v !== want) err(`VID_START's data ${v}, want ${want}`);
+		if (v !== MACH) err(`VID_START's data $${v.toString(16)}, the machine's $${MACH.toString(16)}`);
 		if (running) err('VID_START after the field had started: the 6502 resynced');
 		running = false; starts++; blk = 0;
 	} else if (r === REG_QUIT) quit = true;
 };
+const vcount = (c) => { const n = c.line + (c.col >= 111); return (n === LN && c.col > 111 ? 0 : n) >> 1; };		// (the last line's 111: LN / 2)
 
-// ---- ANTIC (vsim.c: the display list at line 8 of each frame, then each line's fetches) ----
-let aOn = false, dlp = 0, dlStart = 0, aBlank = 0, aMode = false, aNeed = 0, aJvb = false, ctr = 0, pfFirst = -1, pfN = 0, pfLast = -1;
+// ---- ANTIC (vsim.c: the display list from line 8 of each frame, then each line's fetches; antic.vhdl's cycles) ----
+let aOn = false, dlp = 0, dlStart = 0, aBlank = 0, aMode = false, aIns = false, aAddr = false, aJvb = false, ctr = 0, pfFirst = -1, pfN = 0, pfLast = -1;
 const antic = () => {		// the beam's cycle: an ANTIC cycle [address, kind], or null
 	if (col === 0) {
 		if (line === 8) { aOn = !!(dmactl & 0x20); dlp = dlStart = dlistReg; aBlank = 0; pfFirst = -1; pfN = 0; }
-		aMode = false; aNeed = 0;
-		if (aOn) { if (aBlank > 0) aBlank--; else aNeed = 1; }		// (a blank instruction's other lines fetch nothing)
+		aMode = aIns = aAddr = false;
+		if (aOn) { if (aBlank > 0) aBlank--; else aIns = true; }		// (a blank instruction's other lines fetch nothing)
 	}
-	if (col >= 1 && col <= aNeed) return [dlp, col === 1 ? 'dl' : 'dx'];		// the instruction at 1, its address at 2 and 3
+	if (col === 1 && aIns) return [dlp, 'dl'];						// the instruction at 1, an LMS's or JVB's address at 6 and 7
+	if ((col === 6 || col === 7) && aAddr) return [dlp, 'dx'];
 	if (col >= 25 && col <= 57 && ((col - 25) & 3) === 0) return [line & 0xff, 'ref'];
 	if (aMode && col >= 26 && col < 106 && !(col & 1)) return [(ctr & 0xf000) | ((ctr + ((col - 26) >> 1)) & 0xfff), 'pf'];
 	return null;
@@ -279,12 +319,12 @@ const anticDone = (c) => {		// its byte is in
 		dlp++;
 		const m = b & 15;
 		if (m === 0) aBlank = (b >> 4) & 7;
-		else if (m === 1) { if (b !== 0x41) err(`display list: $${b.toString(16)}`); aNeed = 3; aJvb = true; }
-		else if (m === 15) { if (b & 0x40) aNeed = 3; else pfLine(); }
+		else if (m === 1) { if (b !== 0x41) err(`display list: $${b.toString(16)}`); aAddr = aJvb = true; }
+		else if (m === 15) { if (b & 0x40) aAddr = true; else pfLine(); }
 		else { err(`display list: $${b.toString(16)}`); aOn = false; }
 	} else if (c.kind === 'dx') {
 		dlp++;
-		if (c.col === 2) { lo = b; return; }
+		if (c.col === 6) { lo = b; return; }
 		ctr = lo | (b << 8);
 		if (!aJvb) return pfLine();
 		aJvb = false; aOn = false; dlistReg = ctr; jvbs++;		// the JVB: the list's own start
@@ -298,24 +338,26 @@ const win = new Map();
 let gk = 0, pend = 0, lastC = null, gen = null, want = undefined, done = false;
 const regionOf = (a) => (a >= 0xa000 && a < 0xc000 ? 's5' : (a & 0xff00) === 0xd500 ? 'cctl' : a >= 0x8000 && a < 0xa000 ? 's4' : 'ram');
 const staticByte = (a) => (a >= VP.VP_BASE && a < VP.VP_BASE + VP.VP_LEN ? vplayer[a - VP.VP_BASE] : undefined);
-const regRead = (a, c) => (a === 0xd014 ? (mpal ? 1 : 0x0f) : a === 0xd40b ? c.line >> 1 : a === 0xd20f ? skstat : a === 0xd01f ? consol : a === 0xd010 ? trig0 : a === 0xd011 ? trig1 : ram[a]);
+const regRead = (a, c) => (a === 0xd014 ? (gpal ? 1 : 0x0f) : a === 0xd40b ? vcount(c) : a === 0xd20f ? skstat : a === 0xd01f ? consol : a === 0xd010 ? trig0 : a === 0xd011 ? trig1 : ram[a]);
 
 function settle() {		// the last cycle's result: the CPU gets its byte, its write has its effect
 	const c = lastC;
 	if (!c) return;
 	lastC = null;
+	const d = c.k - wk.k;
+	if (vid && c.cart && d <= 3) {		// a cart access in the 3 bus cycles after a $D5xx write: core 1's time; ANTIC's playfield after VID_CLOCK: counted
+		if (wk.r === REG_CLOCK && c.kind === 'pf') near[d - 1]++;
+		else err(`${c.kind ? 'ANTIC' : '6502'} ${c.rw ? 'read' : 'write'} $${c.addr.toString(16)} ${d} bus cycle${d > 1 ? 's' : ''} after a ${REGS[wk.r]} write`);
+	}
 	if (c.kind) return anticDone(c);
 	if (c.halted) return;
 	if (c.rw) {
-		if (c.cart && sinceW < 3 && vid) err(`cart read $${c.addr.toString(16)} ${sinceW} bus cycles after a clock/field write`);
-		sinceW++;
 		let v = c.cart ? (c.got >= 0 ? c.got : c.addr >> 8) : regRead(c.addr, c);
 		if (c.addr === opPC && c.addr === 0xd500 && vid) { const was = running; running = v === 0xa9; if (running && !was) accepted++; }			// a block's first byte: core 1 has started (not JMP resync)
 		step(v);
 	} else {
-		sinceW++;
 		const a = c.addr, v = c.data;
-		if (c.cart) { if (vid) { wrEnd = (c.k + 1) * T; coreWrite(a & 0xff, v); } }
+		if (c.cart) { if (vid) { wrEnd = (c.k + 1) * T; wk = { k: c.k, r: a & 0xff }; coreWrite(a & 0xff, v); } }
 		else if (a === 0xd40a) {		// WSYNC: the CPU waits for cycle 105 of this line (of the next, if past it)
 			const cy = c.col === 113 ? 0 : c.col + 1;
 			if (cy >= WS) { lateWsync++; err(`a block ran past its line (WSYNC at line ${c.line} cycle ${cy})`); haltUntil = c.bc + 1 + (114 - cy) + WS; }
@@ -356,7 +398,6 @@ function make(k) {
 		if (!w) c.exp = want ?? (c.cart && c.region === 's5' ? staticByte(c.addr) : undefined);
 		if (c.halted) c.exp = undefined;		// (the CPU's read repeats: core 1 changes nothing)
 		want = undefined;
-		if (!w && c.cart && !c.halted && vid) c.opfetch = c.addr === opPC;
 	}
 	c.region = regionOf(c.addr);
 	c.loose = c.cart && (quit || (!vid && c.region === 'cctl'));	// (the menu's commands: the cart is busy, reads float until it answers; after QUIT the menu isn't served yet)
@@ -372,9 +413,9 @@ const at = (k) => {
 
 // ---- the 6502: the opcodes the player uses; a cycle at a time (addresses; + $10000 and the byte << 17: a write) ----
 function* cpu(pc) {
-	let A = 0, X = 0, Y = 0, S = 0xff, C = 0, Z = 0, N = 0;
+	let A = 0, X = 0, Y = 0, C = 0, Z = 0, N = 0;
 	const nz = (v) => { v &= 255; Z = +!v; N = v >> 7; return v; };
-	const ok = (a) => (a >= VP.VP_START && a < VP.VP_BASE + VP.VP_LEN) || (a >= 0xd500 && a < 0xd500 + STRIDE) || (a >= 0x600 && a < 0x623);
+	const ok = (a) => (a >= VP.VP_START && a < VP.VP_BASE + VP.VP_LEN) || (a >= 0xd500 && a < 0xd500 + STRIDE) || (a >= 0x600 && a < 0x623) || (CTL === 'fromcart' && a >= 0xaff0 && a < 0xaff6);
 	const br = function* (t) { const o = yield pc++; if (t) { yield pc; const to = (pc + (o << 24 >> 24)) & 0xffff; if ((to ^ pc) & 0xff00) yield (pc & 0xff00) | (to & 255); pc = to; } };
 	for (;;) {
 		opPC = pc;
@@ -392,26 +433,24 @@ function* cpu(pc) {
 		case 0xbd: l = yield pc++; h = yield pc++; if (l + X > 255) yield (h << 8) | ((l + X) & 255); A = nz(yield ((h << 8 | l) + X) & 0xffff); break;
 		case 0x85: z = yield pc++; yield wr(z, A); break;
 		case 0x86: z = yield pc++; yield wr(z, X); break;
-		case 0x84: z = yield pc++; yield wr(z, Y); break;
 		case 0x8d: l = yield pc++; h = yield pc++; yield wr(h << 8 | l, A); break;
 		case 0x8e: l = yield pc++; h = yield pc++; yield wr(h << 8 | l, X); break;
 		case 0x8c: l = yield pc++; h = yield pc++; yield wr(h << 8 | l, Y); break;
 		case 0x9d: l = yield pc++; h = yield pc++; yield (h << 8) | ((l + X) & 255); yield wr(((h << 8 | l) + X) & 0xffff, A); break;
 		case 0x29: A = nz(A & (yield pc++)); break;
 		case 0x2d: l = yield pc++; h = yield pc++; A = nz(A & (yield (h << 8 | l))); break;
+		case 0x4a: yield pc; C = A & 1; A = nz(A >> 1); break;				// LSR A
+		case 0x2a: yield pc; v = A >> 7; A = nz(A << 1 | C); C = v; break;	// ROL A
 		case 0xc9: v = yield pc++; C = +(A >= v); nz(A - v); break;
 		case 0xc5: v = yield (yield pc++); C = +(A >= v); nz(A - v); break;
 		case 0xec: l = yield pc++; h = yield pc++; v = yield (h << 8 | l); C = +(X >= v); nz(X - v); break;
 		case 0xe8: yield pc; X = nz(X + 1); break;
 		case 0xca: yield pc; X = nz(X - 1); break;
-		case 0x8a: yield pc; A = nz(X); break;
 		case 0xf0: yield* br(Z); break;
 		case 0xd0: yield* br(!Z); break;
-		case 0xb0: yield* br(C); break;
+		case 0x90: yield* br(!C); break;									// BCC
 		case 0x10: yield* br(!N); break;
 		case 0x4c: l = yield pc++; h = yield pc++; pc = h << 8 | l; if (pc === 0xe477) return; break;		// COLDSV: back to the menu
-		case 0x20: l = yield pc++; yield 0x100 | S; yield wr(0x100 | S, pc >> 8); S = (S - 1) & 255; yield wr(0x100 | S, pc & 255); S = (S - 1) & 255; h = yield pc; pc = h << 8 | l; break;
-		case 0x60: yield pc; yield 0x100 | S; S = (S + 1) & 255; l = yield 0x100 | S; S = (S + 1) & 255; h = yield 0x100 | S; pc = h << 8 | l; yield pc; pc++; break;
 		default: throw new Error(`opcode $${op.toString(16)} at $${opPC.toString(16)} isn't in this model`);
 		}
 	}
@@ -420,7 +459,6 @@ function* cpu(pc) {
 // ---- the menu's side of it, then the player ----
 const rd5 = () => mcu.gpio[RD5].outputEnable && mcu.gpio[RD5].outputValue;
 const menuUp = () => mcu.sram[S.cart_d5xx] === 0x11;
-const fatal = (m) => { throw new Error(m); };
 function* command(cmd) {		// $D5DF, then $D500 reads $11 when the cart is done
 	yield wr(0xd5df, cmd);
 	for (let n = 0; ; n++) { if ((yield 0xd500) === 0x11) return; if (n > 400000) fatal(`command $${cmd.toString(16)} not answered`); }
@@ -503,18 +541,24 @@ const runChecks = (tt) => {
 	}
 };
 
-// ---- controls: the firmware's RAM broken on purpose, once the player runs ----
+// ---- controls: broken on purpose once the player runs (CTLS) ----
 let ctlDone = false;
 const control = () => {
-	if (CTL === 'pal262' && running) mcu.sram[S.vid_mstd] = 1;		// core 0 is told NTSC once the field runs: it builds 262-line fields
-	if (ctlDone || !running) return;
+	if (!running) return;
+	const m = mcu.sram[S.vid_mstd];		// (core 1 sets it again at a VID_START: kept broken)
+	if (CTL === 'pal262') mcu.sram[S.vid_mstd] = m & ~1;
+	else if (CTL === 'gtialines') mcu.sram[S.vid_mstd] = (m & ~1) | (m & 4 ? 0 : 1);
+	else if (CTL === 'antichues') mcu.sram[S.vid_mstd] = (m & ~4) | (m & 1 ? 0 : 4);
+	if (ctlDone || (CTL === 'fromcart' && !(opPC >= 0xd500 && opPC < 0xd500 + STRIDE))) return;		// (the stub changed while the 6502 is in a block)
 	ctlDone = true;
-	const win = (w) => S.cart_ram + w * 8192;
 	for (let w = 0; w < 4; w++) {
-		if (CTL === 'jvb') mcu.sram[win(w) + VP.VP_JVB - 0xa000] ^= 0x10;
-		if (CTL === 'dlist') mcu.sram[win(w) + VP.VP_DLIST_PAL - 0xa000] = 0x60;
-		if (CTL === 'badpic') mcu.sram[win(w) + 5] ^= 1;
+		const a = S.cart_ram + w * 8192 - 0xa000;		// window w at $A000
+		if (CTL === 'dlist') mcu.sram[a + VP.VP_DLIST] = 0x60;
+		if (CTL === 'badpic') mcu.sram[a + 0xa005] ^= 1;
+		if (CTL === 'fromcart') mcu.sram.set([0x8d, 0xf0, 0xd5, 0x4c, 0x00, 0xd5], a + 0xaff0);		// STA VID_CLOCK / JMP VID_LINE
 	}
+	if (CTL === 'fromcart') ram.set([0x4c, 0xf0, 0xaf], VP.VP_CLOCK_STUB);		// CLOCK_STUB: JMP $AFF0
+	if (CTL === 'step') mcu.sramView.setUint32(stepAt(), u32(stepAt()) ^ 1, true);
 };
 
 // ---- run ----
@@ -528,7 +572,7 @@ const step1 = () => {
 	c1.t += n * 1e9 / mcu.clkSys;
 };
 const maxNanos = +opt('maxms', 3000) * 1e6;
-let doneAt = 0, stopFrame = -1, quitFrame = -1, lastFrame = -1, error = null;
+let doneAt = 0, stopFrame = -1, lastFrame = -1, error = null, ready = 0;
 try {
 	while (sim.clock.nanos < maxNanos && !(done && sim.clock.nanos > doneAt + 4 * T)) {
 		if (done && !doneAt) doneAt = sim.clock.nanos;
@@ -544,6 +588,8 @@ try {
 		if (CTL) control();
 		if (mcu.core.waiting) sim.clock.tick(Math.max(1, Math.min(sim.clock.nanosToNextAlarm, 10)));
 		else sim.clock.tick(mcu.core.executeInstruction() * 1e9 / mcu.clkSys);
+		const r = u32(S.vid_ready);		// core 0 has made field r - 1: its step (vid_stream_clock's, before the next field's)
+		if (r !== ready) { ready = r; if (r) fwStep[r - 1] = u32(stepAt()); }
 	}
 } catch (e) { error = e.message; }
 
@@ -561,16 +607,30 @@ if (jvbs < seq - 3) notes.push(`the display list walked ${jvbs} times in ${seq} 
 if (priorW < (seq - 3) * LN) notes.push(`only ${priorW} PRIOR writes in ${seq} fields`);
 if (snds < (seq - 4) * LN) notes.push(`only ${snds} sound lines checked in ${seq} fields`);
 if (!fadeDone) notes.push("the fade didn't end at 0");
+if (wraps < LOOPS) notes.push(`the file went round ${wraps} times, want ${LOOPS}`);
+// the firmware's own step, field by field, against the rule's (every field the checks played but the fade)
+let stepsCmp = 0, stepsBad = 0;
+for (let N = 0; N < fx.length; N++) {
+	if (fx[N].snd === null || fwStep[N] === undefined) continue;
+	stepsCmp++;
+	if (fwStep[N] !== fx[N].step && stepsBad++ < 3) fail(`field ${N}: the firmware's step ${fwStep[N]}/65536, the rule's ${fx[N].step}`);
+}
+if (stepsBad) notes.push(`the firmware's step isn't the rule's in ${stepsBad} of ${stepsCmp} fields`);
+if (stepsCmp < seq - 2) notes.push(`the firmware's step compared in ${stepsCmp} fields of ${seq}`);
 // what the firmware measured: the stamps' mean field period against this machine's, and the last step against the file's rate x the machine's line time
 const sN = stamps.length - 1, measured = sN > 1 ? ((stamps[sN] - stamps[1]) >>> 0) / (sN - 1) : 0, period = T * 114 * LN / 1000;
 const lastStep = (fx.filter((f) => f.snd).pop() ?? {}).step ?? 0, ratio = RATE * period * 65536 / (LN * 1e9);
 if (!(Math.abs(measured / period - 1) < 1e-4)) notes.push(`the stamps' field period ${measured.toFixed(2)} us, the machine's ${period.toFixed(2)}`);
 if (CTL !== 'norate' && CTL !== 'nominal' && fx.length > 24 && !(Math.abs(lastStep - ratio) < 1)) notes.push(`the step ${lastStep}, the machine's ratio ${ratio.toFixed(2)}`);
 if (bus.bad || bus.contention) notes.push(`bus: ${bus.bad} bad cart reads, ${bus.contention} contention`);
+for (const n of notes) if (OWN && OWN.test(n) && !own++) ownFirst = n;
 const ok = !error && done && errors === 0 && !notes.length && failures.length === 0;
-console.log(`${clipPath.split(/[\\/]/).pop()} (${fpal ? 'PAL' : 'NTSC'} file) on a ${mpal ? 'PAL' : 'NTSC'} machine${CTL ? ` [control ${CTL}]` : ''}: ${done ? 'back to the menu' : 'NOT back'}, ${seq} fields played (${frames} frames), ${snds} sound lines checked, the measured field ${measured.toFixed(2)} us (the machine's ${period.toFixed(2)}; a stamp at most ${stampWorst.toFixed(2)} us from its write), the step ${lastStep}/65536 at the end (the machine's ratio ${ratio.toFixed(2)}), VID_START ${starts} time${starts === 1 ? '' : 's'} (${accepted} accepted), underruns ${underruns}, PRIOR writes ${priorW}, late WSYNC ${lateWsync}, errors ${errors}; ${bus.reads} cart reads checked on the bus, wrong ${bus.bad}, contention ${bus.contention}`);
+const w = (r) => writes[r] ?? 0;
+console.log(`${clipPath.split(/[\\/]/).pop()} (${fpal ? 'PAL' : 'NTSC'} file) on a machine of ${mpal ? 'PAL' : 'NTSC'} ANTIC, ${gpal ? 'PAL' : 'NTSC'} GTIA${CTL ? ` [control ${CTL}]` : ''}: ${done ? 'back to the menu' : 'NOT back'}, ${seq} fields played (${frames} frames, the file round ${wraps} times), ${snds} sound lines checked, the measured field ${measured.toFixed(2)} us (the machine's ${period.toFixed(2)}; a stamp at most ${stampWorst.toFixed(2)} us from its write), the firmware's step the rule's in ${stepsCmp - stepsBad} of ${stepsCmp} fields, ${lastStep}/65536 at the end (the machine's ratio ${ratio.toFixed(2)}), VID_START ${starts} time${starts === 1 ? '' : 's'} (${accepted} accepted, data $${MACH.toString(16).padStart(2, '0')}), underruns ${underruns}, PRIOR writes ${priorW}, late WSYNC ${lateWsync}, errors ${errors}; ${bus.reads} cart reads checked on the bus, wrong ${bus.bad}, contention ${bus.contention}`);
+console.log(`  cart accesses in the 3 bus cycles after a $D5xx write: ANTIC's playfield fetches after ${w(REG_CLOCK)} VID_CLOCK writes ${near[0] + near[1] + near[2]} (1, 2, 3 cycles after: ${near.join(', ')}), allowed; after ${w(REG_FIELD)} VID_FIELD, ${w(REG_START)} VID_START, ${w(REG_STOP)} VID_STOP, ${w(REG_QUIT)} VID_QUIT writes, and the CPU's after any, none allowed`);
 console.log(`  ${(sim.clock.nanos / 1e6).toFixed(1)} ms of the Pico's time simulated in ${((performance.now() - WALL0) / 1000).toFixed(1)} s`);
 for (const n of notes) console.log('  ' + n);
 for (const f of failures) console.log('    ' + f);
 console.log(ok ? 'PASS' : 'FAIL');
-process.exit(ok === !opts.includes('expect-fail') ? 0 : 1);
+if (CTL) console.log(own ? `control ${CTL}: failed for its own reason (${own} times), first: ${ownFirst}` : `control ${CTL}: ${ok ? 'PASSED' : 'failed, but never for its own reason'} (${OWN})`);
+process.exit((CTL ? !ok && own > 0 : ok) ? 0 : 1);

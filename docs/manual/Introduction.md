@@ -38,8 +38,9 @@ Videos only ([Printer, Text and Videos](Printer-Text-and-Videos.md#videos));
 no firmware file yet, and not tried on a real Atari yet.
 
 - Any `.A8V` plays on NTSC and PAL Ataris, at the right speed and pitch on
-  both: the cart measures the machine. A file made for the other standard
-  gets the machine's nearest colours.
+  both: the cart measures the machine. Mixed machines (an NTSC ANTIC with a
+  PAL GTIA or the other way round) play too, and SECAM ones as PAL. A file
+  made for the other standard gets the machine's nearest colours.
 - A new file format (version 2): the clip's own frames, each once, at the
   clip's own rate up to 29.97 a second (NTSC) or 25 (PAL). v0.3's files
   still play.

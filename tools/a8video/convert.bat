@@ -6,6 +6,7 @@ if "%~1"=="" (
   pause
   exit /b 1
 )
+rem into the clip's folder (the file goes next to it), so the clip is its name there
 cd /d "%~dp1"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0convert.ps1" %*
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0convert.ps1" "%~nx1" %2 %3 %4 %5 %6 %7 %8 %9
 pause

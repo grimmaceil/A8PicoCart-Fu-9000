@@ -11,10 +11,11 @@ venv="$here/.venv"
 clip="" out="" args=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --out)   out="$2"; shift 2 ;;
-    --out=*) out="${1#--out=}"; shift ;;
+    --out|-o|--output) out="$2"; shift 2 ;;
+    --out=*|--output=*) out="${1#*=}"; shift ;;
     -h|--help) sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    --start|--end|--audio|--palette|--ffmpeg) args+=("$1" "$2"); shift 2 ;;
+    # a8video.py's options that take a value: the value goes with them (or it would be taken for the clip)
+    --start|--end|--standard|--smooth|--audio|--palette|--ffmpeg) args+=("$1" "$2"); shift 2 ;;
     -*)      args+=("$1"); shift ;;
     *)       if [ -z "$clip" ]; then clip="$1"; else args+=("$1"); fi; shift ;;
   esac
@@ -52,7 +53,7 @@ if [ -z "$out" ]; then
 fi
 case "$out" in *.[Aa]8[Vv]) ;; *) out="$out.A8V" ;; esac
 
-echo "Converting (about 1 to 1.5 seconds a picture: a minute of video takes ~20 minutes) ..."
+echo "Converting (about 1 to 1.5 seconds a picture: a minute of 30 fps video takes 30 to 45 minutes) ..."
 "$py" "$here/a8video.py" "$clip" -o "$out" "${args[@]}"
 echo
 echo "Done: $(cd "$(dirname "$out")" && pwd)/$(basename "$out")"

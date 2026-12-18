@@ -1,15 +1,19 @@
 """The command (a8video.py): which frames a file gets (never one added, a
-clip over the standard's frame rate thinned to it), where their sound
-starts, the size warning, and whole runs on small made-up clips (MJPG AVIs
-and a WAV made here)."""
+clip over the standard's frame rate thinned to it, by each frame's own
+time), where their sound starts and how it ends, the size warning, and
+whole runs on small made-up clips (MJPG AVIs and WAVs made here; variable-
+and constant-rate mkv and mp4, MPEG-PS, AVI and raw MPEG-2 with B-frames
+made by ffmpeg, if it's there)."""
 import contextlib
 import io
 import math
 import os
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import wave
 from fractions import Fraction
 
@@ -19,12 +23,31 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import a8v  # noqa: E402
 import a8video  # noqa: E402
-from consts import field_rate, line_rate  # noqa: E402
+import audio  # noqa: E402
+from consts import MIDDLE, field_rate, line_rate  # noqa: E402
 
 FRAMES, FPS = 8, 25.0          # 0.32 s
+SL = a8video.SLACK             # 1 ms
 NTSC_FPS = Fraction(30000, 1001)
 RATES = [Fraction(12), Fraction(15), Fraction(24000, 1001), Fraction(24), Fraction(25), NTSC_FPS, Fraction(30),
          Fraction(48), Fraction(50), Fraction(60000, 1001), Fraction(60), Fraction(120)]
+
+
+def times(n, fps, ms=False):
+    """n frames' times at fps, in s (exact, as frames_of() gives them); ms:
+    to the ms, half up, as ffmpeg writes Matroska and WebM"""
+    return [Fraction(math.floor(i * 1000 / fps + Fraction(1, 2)), 1000) if ms else i / fps for i in range(n)]
+
+
+def wav(path, secs, f=1000.0, at=0.0, sr=22050):
+    """a sine of f Hz, 0.6 of full scale, from at s (silence before) to secs"""
+    t = np.arange(int(sr * secs)) / sr
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes((np.sin(2 * np.pi * f * t) * (t >= at) * 20000).astype("<i2").tobytes())
+    return path
 
 
 class TestKeep(unittest.TestCase):
@@ -32,16 +55,18 @@ class TestKeep(unittest.TestCase):
         self.assertEqual(a8video.CAP, {0: Fraction(30000, 1001), 1: Fraction(25)})
 
     def test_at_or_under_the_cap_every_frame(self):
+        # exact times and Matroska's ms (29.97's frame 1 at 33 ms, under 1 / cap: still kept)
         for std, fps in [(0, f) for f in RATES if f <= NTSC_FPS] + [(1, f) for f in RATES if f <= 25]:
-            with self.subTest(std=std, fps=float(fps)):
-                self.assertEqual(a8video.keep(500, fps, std), list(range(500)))
+            for ms in (False, True):
+                with self.subTest(std=std, fps=float(fps), ms=ms):
+                    self.assertEqual(a8video.keep(times(500, fps, ms), std), list(range(500)))
 
     def test_never_a_frame_added(self):
         # at any rate, on either standard: frames of the clip, in order, none twice
         for std in (0, 1):
             for fps in RATES:
                 for n in (1, 2, 7, 1001, 1234):
-                    k = a8video.keep(n, fps, std)
+                    k = a8video.keep(times(n, fps), std)
                     with self.subTest(std=std, fps=float(fps), n=n):
                         self.assertEqual(k[0], 0)
                         self.assertTrue(all(b > a for a, b in zip(k, k[1:])))
@@ -52,42 +77,53 @@ class TestKeep(unittest.TestCase):
         for std in (0, 1):
             cap = a8video.CAP[std]
             for fps in (f for f in RATES if f > cap):
-                n = int(fps * 20)                               # 20 s
-                k = a8video.keep(n, fps, std)
-                with self.subTest(std=std, fps=float(fps)):
-                    # the cap's pictures a second, no more (the count in 20 s, to a picture)
-                    self.assertLessEqual(len(k), math.ceil(n / fps * cap))
-                    self.assertGreaterEqual(len(k), math.floor(n / fps * cap))
-                    # evenly: picture j is the clip's first frame at or after j / cap seconds
-                    for j, i in enumerate(k):
-                        self.assertTrue(Fraction(j) / cap <= i / fps < Fraction(j) / cap + 1 / fps, (j, i))
+                for ms in (False, True):
+                    n = int(fps * 20)                               # 20 s
+                    ts = times(n, fps, ms)
+                    k = a8video.keep(ts, std)
+                    with self.subTest(std=std, fps=float(fps), ms=ms):
+                        # the cap's pictures a second, no more and no fewer (the count in 20 s, to a picture;
+                        # Matroska's ms times too: the plain floor(t x cap) rule lost 7 for 1 at 30.000's slip)
+                        self.assertLessEqual(len(k), math.ceil(n / fps * cap))
+                        self.assertGreaterEqual(len(k), math.floor(n / fps * cap))
+                        # evenly: picture j at its slot's start j / cap, at most a frame late (1 ms early counts)
+                        for j, i in enumerate(k):
+                            self.assertTrue(j / cap - SL <= ts[i] < j / cap + 1 / fps + 2 * SL, (j, i))
 
     def test_the_usual_cases(self):
-        self.assertEqual(a8video.keep(12, Fraction(60), 1)[:5], [0, 3, 5, 8, 10])              # 60 -> 25 on PAL
-        self.assertEqual(a8video.keep(12, Fraction(50), 1), [0, 2, 4, 6, 8, 10])                # 50 -> 25: every other
-        self.assertEqual(a8video.keep(12, Fraction(60000, 1001), 0), [0, 2, 4, 6, 8, 10])       # 59.94 -> 29.97
-        self.assertEqual(a8video.keep(12, Fraction(30), 1), [0, 2, 3, 4, 5, 6, 8, 9, 10, 11])   # 30 -> 25: five of six
-        k = a8video.keep(3003, Fraction(30), 0)                                                 # 30.000 -> 29.97: one in 1,001 goes
+        def keep(n, fps, std):
+            return a8video.keep(times(n, fps), std)
+        self.assertEqual(keep(12, Fraction(60), 1)[:5], [0, 3, 5, 8, 10])              # 60 -> 25 on PAL
+        self.assertEqual(keep(12, Fraction(50), 1), [0, 2, 4, 6, 8, 10])                # 50 -> 25: every other
+        self.assertEqual(keep(12, Fraction(60000, 1001), 0), [0, 2, 4, 6, 8, 10])       # 59.94 -> 29.97: every other
+        self.assertEqual(len(keep(60060, Fraction(60), 0)), 30000)                      # 60 -> 29.97: 500 of 1,001
+        self.assertEqual(keep(12, Fraction(30), 1), [0, 2, 3, 4, 5, 6, 8, 9, 10, 11])   # 30 -> 25: five of six
+        k = keep(3003, Fraction(30), 0)                                                 # 30.000 -> 29.97: one in 1,001 goes
         self.assertEqual(len(k), 3000)
-        self.assertEqual(sorted(set(range(3003)) - set(k)), [1, 1002, 2003])
-        self.assertEqual(len(a8video.keep(3003, NTSC_FPS, 0)), 3003)                            # 29.97 itself: all
-        self.assertEqual(len(a8video.keep(250, Fraction(25), 1)), 250)                          # 25 on PAL: all
-        self.assertEqual(len(a8video.keep(240, Fraction(24), 0)), 240)                          # film: all, on both
-        self.assertEqual(len(a8video.keep(240, Fraction(24), 1)), 240)
+        self.assertEqual(sorted(set(range(3003)) - set(k)), [31, 1032, 2033])           # (when the drift passes 1 ms)
+        self.assertEqual(len(keep(3003, NTSC_FPS, 0)), 3003)                            # 29.97 itself: all
+        self.assertEqual(len(keep(250, Fraction(25), 1)), 250)                          # 25 on PAL: all
+        self.assertEqual(len(keep(240, Fraction(24), 0)), 240)                          # film: all, on both
+        self.assertEqual(len(keep(240, Fraction(24), 1)), 240)
 
-    def test_starts(self):
-        # a frame starts at its own time in the clip, to the nearest sample: no drift, and the end is the clip's
+    def test_exact_times(self):
+        # a frame 1 ms before a slot's start (1.000 s; slot 30 of NTSC starts at 1.001 s) after a picture
+        # in each slot before: it takes slot 30 (in floats (1.0 + 0.001) x 30000/1001 is 29.99999...: it went)
+        self.assertEqual(a8video.keep([k / a8video.CAP[0] for k in range(30)] + [Fraction(1)]), list(range(31)))
+
+    def test_variable_rate(self):
+        # frames 5 to 100 ms apart, at random (to the us): a frame goes only if a picture came under
+        # 1 / cap before it, and never more than 30 pictures in 29 slots' time (2 ms for the slack)
+        rng = np.random.default_rng(7)
+        ts = [Fraction(int(us), 10 ** 6) for us in np.cumsum(np.r_[0, rng.integers(5000, 100000, 999)])]
         for std in (0, 1):
-            rate = line_rate(std)
-            for fps in RATES:
-                n = int(fps * 7)
-                k = a8video.keep(n, fps, std)
-                at = a8video.starts(k, n, fps, rate)
-                with self.subTest(std=std, fps=float(fps)):
-                    self.assertEqual(len(at), len(k) + 1)
-                    self.assertEqual((at[0], at[-1]), (0, round(n / fps * rate)))
-                    self.assertTrue(all(b > a for a, b in zip(at, at[1:])))
-                    self.assertTrue(all(abs(a - float(i / fps) * rate) <= 0.5 for a, i in zip(at, k)))
+            cap = a8video.CAP[std]
+            k = a8video.keep(ts, std)
+            with self.subTest(std=std):
+                self.assertTrue(len(k) < len(ts))
+                for i in set(range(len(ts))) - set(k):
+                    self.assertLess(ts[i] - ts[max(j for j in k if j < i)], 1 / cap, i)
+                self.assertTrue(all(ts[b] - ts[a] > 29 / cap - 2 * SL for a, b in zip(k, k[30:])))
 
     def test_size_warning(self):
         self.assertIsNone(a8video.size_warning(600_000))
@@ -108,18 +144,19 @@ def records(path):
     return out
 
 
+def run_main(*args):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        r = a8video.main(list(args))
+    return r, out.getvalue()
+
+
 class TestRun(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.avi = cls.clip("clip.avi", FPS, FRAMES)
-        cls.wav = os.path.join(cls.tmp.name, "sound.wav")
-        t = np.arange(int(22050 * FRAMES / FPS)) / 22050
-        with wave.open(cls.wav, "wb") as w:
-            w.setnchannels(1)
-            w.setsampwidth(2)
-            w.setframerate(22050)
-            w.writeframes((np.sin(2 * np.pi * 440 * t) * 20000).astype("<i2").tobytes())
+        cls.wav = wav(os.path.join(cls.tmp.name, "sound.wav"), FRAMES / FPS, 440)
 
     @classmethod
     def clip(cls, name, fps, frames, every=1):
@@ -141,10 +178,7 @@ class TestRun(unittest.TestCase):
         cls.tmp.cleanup()
 
     def run_main(self, *args, avi=None):
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            r = a8video.main([avi or self.avi, *args])
-        return r, out.getvalue()
+        return run_main(avi or self.avi, *args)
 
     def out(self, name):
         return os.path.join(self.tmp.name, name)
@@ -207,6 +241,45 @@ class TestRun(unittest.TestCase):
         hdr, _ = a8v.read_a8v(o)
         self.assertEqual(hdr["frames"], 4)
 
+    def sound(self, *args, avi=None):
+        """the file's records and its sound, 8 bits a sample (NTSC), for this clip and these options"""
+        o = self.out("SND.A8V")
+        r, _ = self.run_main("-o", o, "--grey", *args, avi=avi)
+        self.assertEqual(r, 0)
+        recs = a8v.read_a8v(o)[1]
+        return recs, np.frombuffer(b"".join(s for s, _ in recs), np.uint8)
+
+    def test_sound_fades_out_at_the_end(self):
+        # a sound longer than the pictures (the usual case: 59 frames of 29.97 are 1.969 s of a 2 s clip;
+        # here also a loader that gives all the sound after --start), as long, shorter, and a part of the
+        # clip: the file ends faded, falling to 0 over the fade (in it, under the falling line), its last
+        # sample 0 (voices off: no click as it loops); a shorter sound fades at its end, then voices off
+        n = round(0.005 * line_rate(0))
+        ramp = np.round(np.linspace(0, MIDDLE, n))[::-1]
+        whole = audio.load_sound
+        for more in (False, True):
+            for secs, args, total in ((0.5, (), 0.32), (0.32, (), 0.32), (0.2, (), 0.32),
+                                      (0.5, ("--start", "0.08", "--end", "0.24"), 0.16)):
+                with self.subTest(more=more, secs=secs, args=args), \
+                        unittest.mock.patch.object(audio, "load_sound", (lambda p, f, a, b: whole(p, f, a)) if more else whole):
+                    _, s = self.sound("--audio", wav(self.out(f"S{secs}.wav"), secs, 440), *args)
+                    e = len(np.trim_zeros(s, "b")) + 1          # the fade's end: its last sample is a 0
+                    self.assertEqual((len(s), s[0], s[-1]), (round(total * line_rate(0)), 0, 0))
+                    self.assertAlmostEqual(e, min(secs, total) * line_rate(0), delta=1)   # (the resampling cuts a sample)
+                    self.assertEqual(s[e - n:e].tolist(), ramp.tolist())
+                    self.assertTrue((np.abs(s[e - 2 * n:e - n].astype(int) - MIDDLE) <= np.linspace(127, 0, n) + 1).all())
+                    self.assertGreater(int(np.ptp(s[e - 3 * n:e - 2 * n])), 100)     # the sound before it, loud
+
+    def test_start_between_frames(self):
+        # --start 0.30 falls between the frames at 0.28 and 0.32: the file starts at 0.32, the picture and
+        # the sound; a tone that starts at 0.40 s comes in 0.08 s into the file (from --start: 0.10)
+        recs, s = self.sound("--audio", wav(self.out("ONSET.wav"), 0.8, 1000, at=0.4), "--start", "0.30",
+                             avi=self.clip("LONG.avi", FPS, 20))
+        self.assertEqual((len(recs), len(s)), (12, round(0.48 * line_rate(0))))
+        n = round(0.005 * line_rate(0))
+        on = 2 * n + int(np.argmax(np.abs(s[2 * n:].astype(int) - MIDDLE) > 30))
+        self.assertLess(abs(on - 0.08 * line_rate(0)), 16, on)          # to a ms
+
     def convert(self, name, fps, frames, std=0, every=1):
         """(the file's frames, its bytes) of a made-up clip, --grey (fast)"""
         o = self.out(name + ".A8V")
@@ -228,7 +301,8 @@ class TestRun(unittest.TestCase):
         f30p, _ = self.convert("F30P", 30, 24, std=1)
         f24p, _ = self.convert("F24P", 24, 19, std=1)
         f50p, _ = self.convert("F50P", 50, 40, std=1)
-        self.assertEqual([len(f) for f in (f15, f30, f60, f30n, f30p, f24p, f50p)], [12, 24, 24, 23, 20, 19, 20])
+        # (30.000 on NTSC: the first of one in 1,001 goes at frame 31)
+        self.assertEqual([len(f) for f in (f15, f30, f60, f30n, f30p, f24p, f50p)], [12, 24, 24, 24, 20, 19, 20])
         self.assertTrue(0.35 < b15 / b30 < 0.65, (b15, b30))        # half the pictures, about half the bytes
         self.assertTrue(0.8 < b60 / b30 < 1.25, (b60, b30))         # 59.94 thinned: 29.97's file
         # each lasts as long as its clip: the sound is the clock
@@ -248,6 +322,80 @@ class TestRun(unittest.TestCase):
         p, _ = a8v.read_a8v(self.check_run(1, "--standard", "pal"))
         self.assertEqual((n["frames"], p["frames"]), (FRAMES, FRAMES))
         self.assertEqual((n["rate"], p["rate"]), (15699759, 15556557))
+
+
+class TestOwnTimes(unittest.TestCase):
+    """Clips ffmpeg makes: variable-rate mkv and mp4 (a source's frames with
+    some dropped, 40 to 80 or 20 to 40 ms apart; OpenCV reports 25 and 15 a
+    second for the first), a 29.97 mkv (Matroska: its times to the ms), and
+    MPEG-PS, AVI and raw clips with frames OpenCV gives no time."""
+    @classmethod
+    def setUpClass(cls):
+        cls.ff = audio.find_ffmpeg()
+        if not cls.ff:
+            print("\nSKIPPED: TestOwnTimes: ffmpeg not found (PATH, $A8V_FFMPEG, winget's): no variable-rate "
+                  "clip made, frame times untested on real files", file=sys.stderr)
+            raise unittest.SkipTest("ffmpeg not found: no variable-rate clip")
+        cls.tmp = tempfile.TemporaryDirectory()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def check(self, name, rate, secs, sel=None):
+        """testsrc at rate for secs, its frames n where sel(n) (all: None): (where each record of the
+        file starts and where it ends, in samples; where they should) a record for each frame keep()
+        takes of the clip's times, starting at the frame's own time, and the end the clip's: its last
+        frame plus the step before it (secs, as the variable-rate ones are made)"""
+        clip = os.path.join(self.tmp.name, name)
+        vf = ["-vf", f"select='{sel[0]}'", "-fps_mode", "vfr"] if sel else []
+        subprocess.run([self.ff, "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=size=160x120:rate={rate}:duration={secs}",
+                        *vf, "-c:v", "mjpeg" if name.endswith(".mkv") else "mpeg4", "-q:v", "3", clip], check=True)
+        r, _ = run_main(clip, "-o", clip + ".A8V", "--grey", "--ffmpeg", "")
+        self.assertEqual(r, 0)
+        src = [n / Fraction(rate) for n in range(math.ceil(secs * Fraction(rate))) if not sel or sel[1](n)]
+        # the reader: each frame's own time, exact (to the ms, half up, as ffmpeg writes these)
+        self.assertEqual([t for t, _ in a8video.frames_of(clip)], [Fraction(math.floor(t * 1000 + Fraction(1, 2)), 1000) for t in src])
+        want = [src[i] for i in a8video.keep(src)]          # (exact; keep() itself is tested above)
+        at = np.cumsum([0] + [len(s) for s, _ in a8v.read_a8v(clip + ".A8V")[1]])
+        return at, [round(t * line_rate(0)) for t in want + [2 * src[-1] - src[-2]]]
+
+    def test_variable_rate_mkv_mp4(self):
+        # 25 a second, every other frame and every fifth: 30 frames in 2 s (the old way: 1.2 s in the mkv, drifting in the mp4)
+        for name in ("VFR.mkv", "VFR.mp4"):
+            with self.subTest(name):
+                at, want = self.check(name, 25, 2, ("not(mod(n,2))+not(mod(n,5))", lambda n: n % 2 == 0 or n % 5 == 0))
+                self.assertEqual((len(at), at.tolist()), (31, want))
+
+    def test_variable_rate_over_the_cap(self):
+        # 50 a second, every other frame and every third: 33 a second, 20 and 40 ms apart, thinned by their times
+        at, want = self.check("VFR50.mkv", 50, 2, ("not(mod(n,2))+not(mod(n,3))", lambda n: n % 2 == 0 or n % 3 == 0))
+        self.assertEqual(at.tolist(), want)
+        self.assertEqual(len(at), 57)                   # 56 pictures of the 67 frames (28 a second)
+
+    def test_2997_mkv(self):
+        # 33, 67, 100, 133 ms...: every frame stays (to the floor of 29.97 a second, 33 ms would be too early),
+        # each at its time to the ms (half a ms off; the end, from two of them, 1.5)
+        at, want = self.check("F2997.mkv", "30000/1001", 1)
+        self.assertEqual(len(at), 31)
+        self.assertTrue(np.abs(at - want)[:-1].max() <= 0.0005 * line_rate(0) + 1, at - want)
+        self.assertLessEqual(abs(at[-1] - want[-1]), 0.0015 * line_rate(0) + 1)
+
+    def test_frames_without_a_time(self):
+        # OpenCV says 0 for a frame with no time of its own: the last out of a decoder with B-frames in
+        # MPEG-PS and AVI (Xvid's), a raw stream's last (each crashed the run: the clip's end before its
+        # start); it comes a nominal frame after the one before: 50 frames 40 ms apart, 2 s of file
+        for name, codec in (("BF.mpg", "mpeg2video"), ("BF.avi", "mpeg4"), ("RAW.m2v", "mpeg2video")):
+            with self.subTest(name):
+                clip = os.path.join(self.tmp.name, name)
+                subprocess.run([self.ff, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=2",
+                                "-c:v", codec, "-bf", "2", clip], check=True)
+                ts = [t for t, _ in a8video.frames_of(clip)]
+                self.assertEqual([b - a for a, b in zip(ts, ts[1:])], [Fraction(1, 25)] * 49)
+                r, _ = run_main(clip, "-o", clip + ".A8V", "--grey", "--ffmpeg", "")
+                self.assertEqual(r, 0)
+                self.assertEqual([len(s) for s, _ in a8v.read_a8v(clip + ".A8V")[1]],
+                                 [round((n + 1) / 25 * line_rate(0)) - round(n / 25 * line_rate(0)) for n in range(50)])
 
 
 if __name__ == "__main__":

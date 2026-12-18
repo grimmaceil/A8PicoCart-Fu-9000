@@ -188,10 +188,11 @@ void __ram_deferred_func(ENGINE(emulate_atr400))() {
  * The video player, core 1 (video.h; "Video player" in atari_cart.c): the
  * field's window at $A000-$BFFF, and in $D5xx the current scan line's code
  * block. Nothing changes on a read (the 6502 repeats reads while RDY is
- * low). The 6502 makes its writes from RAM, so the next three bus cycles
+ * low). The 6502 makes its writes from RAM, so its next three bus cycles
  * aren't the cart's, and core 1's work for a write can't make it late for
- * the next one it answers (on a 400/800 it samples each cycle a fixed delay
- * after RASTIME falls): VID_REG_CLOCK moves to the next line's block,
+ * the 6502's next read of it (on a 400/800 it samples each cycle a fixed
+ * delay after RASTIME falls; ANTIC reads the window 1 and 3 cycles after a
+ * VID_REG_CLOCK on a display line): VID_REG_CLOCK moves to the next line's block,
  * VID_REG_FIELD to the next field core 0 has ready (its window and blocks
  * picked by core 0: nothing to work out here), or the same field again if
  * it has none (counted), and stamps the field it starts with the 1 MHz
@@ -200,9 +201,10 @@ void __ram_deferred_func(ENGINE(emulate_atr400))() {
  * moves past the field's last block (a spurious one would run the 6502 into
  * what follows it); the 6502 mends a slip itself (vplayer.asm: a VCOUNT
  * check, then VID_REG_START).
- * VID_REG_START says which machine it is (PAL or NTSC): core 0 builds the
- * fields of the right length (f->lines) once it has seen it, and the start
- * is ignored until the first one is ready.
+ * VID_REG_START says which machine it is (its ANTIC's lines, its GTIA's
+ * hues: VID_M_*): core 0 builds the fields of the right length (f->lines)
+ * once it has seen it, and the start is ignored until the first one is
+ * ready.
  */
 void __ram_deferred_func(ENGINE(emulate_video))() {
 	RD4_LOW;
@@ -252,10 +254,10 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 					lp_last = lp + (f->lines - 1) * VID_STRIDE;
 				}
 				else if (addr == VID_REG_START) {
-					// the data is the VCOUNT of the field's last line: 130 NTSC, 155 PAL. Core 0 makes
-					// fields of the machine's length once it has seen one; the start itself
-					// waits for the first (the sign-in block's JMP resync tries again a field later)
-					vid_mstd = 1 + (((last & DATA_GPIO_MASK) >> 13) > 140);
+					// the data is the machine (VID_M_*), bit 7 set: seen. Core 0 makes fields of
+					// its ANTIC's length once it has seen it; the start itself waits for the
+					// first (the sign-in block's JMP resync tries again a field later)
+					vid_mstd = 0x80 | (last & DATA_GPIO_MASK) >> 13;
 					if (seq < vid_ready) {
 						win = f->win;
 						lp = f->code;

@@ -5,12 +5,14 @@
 // without the .A8V); files that are cut short or damaged, streams that
 // inflate to too little or too much, the stream length's limits; the four
 // voices' levels for every sample; the fade; the block the 6502 runs before
-// VID_START; the colour tables (colortab.h) and their use on a file of the
-// other standard; and each clip on each machine for 640 fields at the
+// VID_START; a field's blocks for both ANTICs' line counts (262, 312), the
+// picture at scan lines 32-223 on both; the colour tables (colortab.h: the
+// documented hue maps, written out in video/vpos.h) and their use on a file
+// of the other standard; and each clip on each machine for 640 fields at the
 // machine's measured rate (video/vpos.h): the nominal machines, machines 1%
 // fast and slow, and one that changes by 1% half way: the sound and the
 // pictures at the position the field stamps give, the step against the
-// real ratio, the sound's place against real time. (The line blocks, the
+// real ratio, the sound's place against real time. (The blocks run, the
 // screen's layout and the field order are checked by running them:
 // tests/video/vsim.c.)
 //   test_video V1NTSC V1PAL [STEM ...]
@@ -135,15 +137,15 @@ static void clip_cases(const uint8_t *a8v, size_t an, const vexp_t *e)
 	}
 }
 
-// the windows and COLBKs a machine (mpal) gets from the stream's picture, as
-// video_run makes them, against the rule worked out here from the hue map
+// the windows and COLBKs a machine (its GTIA: gpal) gets from the stream's
+// picture, as video_run makes them, against the documented hue map (vpos.h)
 static const uint8_t *win_line(const uint8_t *w, int j) { return w + (j < 102 ? j * VID_LINE_BYTES : 0x1000 + (j - 102) * VID_LINE_BYTES); }
-static void show_cases(const char *what, int mpal)
+static void show_cases(const char *what, int gpal)
 {
 	static uint8_t win[2][VID_WIN_SIZE], raw[VID_PAYLOAD];
 	uint8_t cb[VID_ROWS];
 	int fpal = vs.hdr.pal, bad[2] = { 0, 0 }, badcb = 0;
-	const uint8_t *map = fpal != mpal ? vid_colortab[fpal] : NULL, *t = vid_colortab[fpal];
+	const uint8_t *map = fpal != gpal ? vid_colortab[fpal] : NULL, *t = vhue[fpal];
 	const uint8_t *colbk = vs.payload + VID_SCREEN_BYTES;
 	memcpy(raw, vs.payload, VID_PAYLOAD);
 	for (int sw = 0; sw < 2; sw++)
@@ -157,13 +159,13 @@ static void show_cases(const char *what, int mpal)
 		for (int sw = 0; sw < 2; sw++)
 			for (int i = 0; i < VID_LINE_BYTES; i++) {
 				uint8_t b = raw[j * VID_LINE_BYTES + i];
-				if (fpal != mpal && (j & 1))		// a hue line: each nibble's hue (the table's entries 0-15: 0 and a hue)
-					b = (uint8_t)((t[b >> 4] & 15) << 4 | (t[b & 15] & 15));
+				if (fpal != gpal && (j & 1))		// a hue line: each nibble's hue
+					b = (uint8_t)(t[b >> 4] << 4 | t[b & 15]);
 				bad[sw] += win_line(win[sw], j ^ sw)[i] != b;
 			}
 		uint8_t c = raw[VID_SCREEN_BYTES + j];
-		if (fpal != mpal && !(j & 1))				// a luminance line: the tint's hue, the low nibble kept
-			c = (uint8_t)((t[c >> 4] & 15) << 4 | (c & 15));
+		if (fpal != gpal && !(j & 1))				// a luminance line: the tint's hue, the low nibble kept
+			c = (uint8_t)(t[c >> 4] << 4 | (c & 15));
 		badcb += colbk[j] != c;
 	}
 	CHECK(!bad[0] && !bad[1] && !badcb, "%s: %d wrong screen bytes, %d swapped, %d wrong COLBKs", what, bad[0], bad[1], badcb);
@@ -380,6 +382,7 @@ static void colour_cases(void)
 			bad += t[h] == 0 || t[h] > 15;
 			moved += t[h] != h;
 			far += h != 1 && h != 15 && (back < -1 || back > 1);	// (1 and 15 are neighbours round the circle)
+			bad += t[h] != vhue[d][h];		// the documented map, by hand (vpos.h): a table the wrong way round fails
 		}
 		CHECK(t[0] == 0 && !bad && moved > 8 && !far, "the %s file's table: hue 0 -> %d, %d wrong entries, %d hues moved, %d far off there and back",
 			d ? "PAL" : "NTSC", t[0], bad, moved, far);
@@ -596,6 +599,39 @@ static void sig_cases(void)
 	CHECK(memcmp(blk + 0x3C, "A8PC", 4) == 0, "'A8PC' at $D5FC");
 }
 
+// a field as vid_build_field makes it: as many blocks as the machine's ANTIC
+// has lines (262 or 312, VID_START's VID_M_PAL_ANTIC), the picture at scan
+// lines 32-223 on both (where the OS has its screen): there PRIOR mode 9 or
+// 11 and the picture's COLBK (each row's two lines the other way round when
+// swapped), mode 9 and COLBK 0 elsewhere; every line's sound; line 0 jumps
+// to frame_top, the last to `last`, the others to the clock stub. A block:
+// $D501 PRIOR, $D503 COLBK, $D505/$D513/$D518/$D51D AUDC1-4, $D522 the JMP's
+static void build_cases(void)
+{
+	static vid_field_t f;
+	static const vid_jumps_t jp = { .clock_stub = 0x0600, .frame_end = 0xBF59, .frame_top = 0xBF86, .quit = 0xBF9D };
+	uint8_t colbk[VID_ROWS], audio[VID_LINES];
+	for (int j = 0; j < VID_ROWS; j++)
+		colbk[j] = (uint8_t)(j * 7 + 1);
+	for (int k = 0; k < VID_LINES; k++)
+		audio[k] = (uint8_t)(k * 13);
+	for (int m = 0; m < 4; m++) {
+		int lines = m & 1 ? VID_LINES_PAL : VID_LINES_NTSC, swap = m >> 1, bad = 0;
+		uint16_t last = swap ? jp.quit : jp.frame_end;
+		vid_build_field(&f, lines, colbk, audio, swap, &jp, last);
+		for (int k = 0; k < lines; k++) {
+			const uint8_t *b = &f.code[k * VID_STRIDE];
+			int src = (k - 32) ^ swap, pic = k >= 32 && k < 224;
+			uint8_t audc[4];
+			vid_audio_voices(audio[k], audc);
+			bad += b[1] != (pic && (src & 1) ? VID_PRIOR_HUE : VID_PRIOR_LUM) || b[3] != (pic ? colbk[src] : 0)
+				|| b[5] != audc[0] || b[0x13] != audc[1] || b[0x18] != audc[2] || b[0x1D] != audc[3]
+				|| (b[0x22] | b[0x23] << 8) != (k == lines - 1 ? last : k ? jp.clock_stub : jp.frame_top);
+		}
+		CHECK(f.lines == lines && !bad, "a field of %d lines%s: %u blocks, %d wrong", lines, swap ? ", swapped" : "", f.lines, bad);
+	}
+}
+
 int main(int argc, char **argv)
 {
 	if (argc < 3) { fprintf(stderr, "usage: test_video V1NTSC V1PAL [STEM ...]\n"); return 2; }
@@ -653,6 +689,7 @@ int main(int argc, char **argv)
 	clock_cases();
 	sound_cases();
 	sig_cases();
+	build_cases();
 	colour_cases();
 	printf("test_video: %s (%d cases, %d failures)\n", failures ? "FAIL" : "PASS", cases, failures);
 	return failures != 0;

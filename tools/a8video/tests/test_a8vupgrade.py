@@ -4,6 +4,7 @@ Standard library only (tests/run_tests.sh runs it under WSL's python3)."""
 import os
 import random
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -87,6 +88,21 @@ class TestUpgrade(unittest.TestCase):
         a8v.write_a8v(self.old, [(bytes(500), bytes(7872))])
         with self.assertRaises(ValueError):
             a8vupgrade.upgrade(self.old, self.new)
+
+    def test_first_field_without_a_picture(self):
+        # a file the cart refuses (video.c: a picture in version 1's first record): one line saying
+        # so, not a traceback (it was an IndexError)
+        z = a8v.deflate(picture(1))
+        with open(self.old, "wb") as f:
+            f.write(b"A8V1" + bytes([1, 0, 1, 0]) + struct.pack("<II", 2, 1) + bytes(48)
+                    + struct.pack("<H", 0) + bytes(262) + struct.pack("<H", len(z)) + bytes(262) + z)
+        with self.assertRaisesRegex(ValueError, "record 0"):
+            a8vupgrade.upgrade(self.old, self.new)
+        r = subprocess.run([sys.executable, os.path.join(HERE, "..", "a8vupgrade.py"), self.old, self.new],
+                           capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout), (1, ""))
+        self.assertRegex(r.stderr, r"^.*OLD\.A8V: record 0: .*the cart refuses it\n$")
+        self.assertFalse(os.path.exists(self.new))
 
 
 if __name__ == "__main__":

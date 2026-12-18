@@ -45,7 +45,7 @@ SSH = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAli
 LOG = Path(os.environ.get('ATARI_BENCH_RUNLOG') or Path.home() / '.atari-bench' / 'runs.log')	# both benches' runs, a line an event
 # <time> START <id> <repo> <suite> eta <time>; <time> END <id> <repo> <suite> rc <rc or word> <seconds>s
 lock = threading.Lock()
-GHDL = (('pal', 150000), ('ntsc', 125000))	# the ghdl suite's jobs, the longest first: up to a frame to the first sync, then 3 fields
+GHDL = (('ntsc', 155000), ('pal', 150000))	# the ghdl suite's jobs, the longest first: to the first sync (NTSC: two frames, PAL one), then 3 fields
 
 
 def ghdl_sh(h, std=None, cycles=0):	# host h's sh script: the scratch copy and the build (no std), or a run and its check

@@ -76,8 +76,9 @@ out for the RAM under it, which a 400/800 doesn't have); the rest:
 Copy this to the cart's drive with your games; the menu lists it and
 RETURN plays it (v0.3: NTSC Ataris only, and only files of its own
 format, version 1, as the sample; any key, START, SELECT, OPTION or fire
-goes back to the menu). PAL machines and the converter's current files
-(version 2) need v0.3.1, which is in the source and has no UF2 here yet.
+goes back to the menu). PAL machines (mixed PAL/NTSC ones and SECAM ones
+too) and the converter's current files (version 2) need v0.3.1, which is
+in the source and has no UF2 here yet.
 
 - A short sample clip is in [../video/SAMPLE.A8V](../video/SAMPLE.A8V)
   (its notes and credit: [../video/README.md](../video/README.md)).

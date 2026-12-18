@@ -17,9 +17,9 @@ import a8v                                        # noqa: E402
 
 
 def upgrade(old, new):
-    hdr, fields = a8v.read_a8v(old)
+    hdr, fields = a8v.read_a8v(old)             # (ValueError for a file the cart refuses: a first field with no picture too)
     if hdr["version"] != 1:
-        raise ValueError(f"{old}: version {hdr['version']} already")
+        raise ValueError(f"version {hdr['version']} already")
     frames = []
     for sound, payload in fields:
         if payload is None:                         # the picture stays: its sound goes on
@@ -32,5 +32,8 @@ def upgrade(old, new):
 if __name__ == "__main__":
     if len(sys.argv) != 3:
         sys.exit(__doc__)
-    info = upgrade(sys.argv[1], sys.argv[2])
+    try:
+        info = upgrade(sys.argv[1], sys.argv[2])
+    except ValueError as e:
+        sys.exit(f"{sys.argv[1]}: {e}")
     print(f"{sys.argv[2]}: {info['frames']} frames, {info['samples']} samples, {info['bytes'] // 1024} KB")

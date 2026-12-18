@@ -11,37 +11,47 @@ halt, its second repeats in the trace each cycle of it and runs on the last)
 on cycle 105 of a line (antic.vhdl: wsync_reset at hcount $D2), so the first
 WSYNC's release (the last of those repeated records) puts line starts at its
 clock - 105 (mod 114), and every other release must agree. The line NUMBER comes
-from the 6502's VCOUNT reads ($D40B): the value is the line // 2 and steps
-at cycle 111 (antic.vhdl: vcount_increment), the lines a field 262 or 312,
-so one numbering of the lines mod 262/312 must fit every read (the numbering
-is found by trying them all; none fits: the standard's line count isn't
-ANTIC's, or the 6502 saw VCOUNT out of step).
+from the 6502's VCOUNT reads ($D40B), as the HRM (4.10, "End-of-frame
+anomaly") and antic.vhdl have it: the count of the next line from cycle 111
+of the line before (vcount_increment at hcount $DE), VCOUNT its bits 8-1; on
+the last line's cycle 111 the count is the field's lines, 262 or 312 (VCOUNT
+131, $83, or 156, $9C: the reset comes one enable later), 0 from cycle 112.
+A read's cycle is taken to within one either way, and exactly one numbering
+of the lines mod 262/312 must fit every read (they are all tried; none fits:
+the standard's line count isn't ANTIC's, or the 6502 saw VCOUNT out of step;
+more than one: the reads don't say which line is which, a failure too).
 
-Checks (L = 262 or 312, last = VCOUNT of line L-1: 130 or 155):
+Checks (L = 262 or 312; vplayer.h's labels):
  - the 6502 reads $D014 (GTIA's PAL register: bits 1-3 zero on PAL) and the
    standard shows in it;
  - VID_START ($D5F2) is written once (a second is a resync: the player lost
-   step), with last as its data;
- - the VCOUNT reads fit one line numbering, none above last;
+   step), with the machine as its data (video.h's VID_M_*: bit 0 a PAL ANTIC,
+   bit 2 an NTSC GTIA; the core's one PAL bit makes both chips one standard:
+   $04 NTSC, $01 PAL);
+ - the VCOUNT reads fit one line numbering, none above L / 2;
  - every WSYNC ends on cycle 105 of a line (114-cycle lines);
  - block k of a field (k counts PRIOR writes since VID_START or VID_FIELD):
    its PRIOR ($D01B, $41 or $C1) and COLBK ($D01A, k mod 256: the test's
-   blocks say k that way) are written in the horizontal blank before line k:
-   cycles 105-113 of line k-1 or 0-20 of line k; a field has L blocks and
+   blocks say k that way) are written at the end of line k-1, the right-hand
+   overscan and ANTIC's horizontal blank (antic.vhdl: 111-16): cycles 105-113
+   of line k-1 or 0-20 of line k; a field has L blocks and
    L-1 VID_CLOCK writes, and VID_FIELD writes are 114 * L cycles apart;
  - ANTIC's DMA after VID_START: the display list's first fetch of each
-   field is at the standard's start ($BE13 NTSC, $BE10 PAL) and the
-   picture's first line's data ($A000) is fetched in line 32 (NTSC) or 56
-   (PAL), fields 114 * L cycles apart;
+   field is at VP_DLIST ($BE10, one list for both standards) and the
+   picture's first line's data ($A000) is fetched in line 32 on both, fields
+   114 * L cycles apart;
  - every 6502 access to $D5xx has CCTL asserted.
 """
 import struct
 import sys
 from collections import defaultdict
 
-LINE, RELEASE, STEP, HBLANK_LATE = 114, 105, 111, 20
-# per standard: lines, VID_START's data, the picture's first line, the display list's start (vplayer.h)
-STD = ((262, 130, 32, 0xBE13), (312, 155, 56, 0xBE10))
+from mkvid import vplayer
+
+LINE, RELEASE, STEP, HBLANK_LATE, FIRST = 114, 105, 111, 20, 32
+STD = ((262, 0x04), (312, 0x01))                 # per standard: lines a field, VID_START's data (NTSC GTIA; PAL ANTIC)
+LAB = vplayer()[0]
+DL, DL_END = LAB['VP_DLIST'], LAB['VP_START']    # the display list (the code follows it)
 PALREG, WSYNC, VCOUNT, COLBK, PRIOR = 0xD014, 0xD40A, 0xD40B, 0xD01A, 0xD01B
 CLOCK, START, FIELD = 0xD5F0, 0xD5F2, 0xD5F4
 CCTL, S5 = 8, 4
@@ -66,9 +76,15 @@ def parse(data):
     return std, recs
 
 
+def vcount(L, n, c):
+    """VCOUNT in cycle c of line n (0 to L-1) of an ANTIC of L lines."""
+    x = n + (c >= STEP)
+    return 0 if x == L and c > STEP else x >> 1
+
+
 def check(std, recs):
     """The failures (strings; none: a pass) of the records recs of standard std."""
-    L, last, first, dl = STD[std]
+    L, mach = STD[std]
     bad, seen = [], defaultdict(int)
 
     def fail(kind, msg):
@@ -94,8 +110,8 @@ def check(std, recs):
     if len(st) != 1:
         fail('start', f'{len(st)} VID_START writes at clocks {[r[0] for r in st[:5]]}, want 1')
     for r in st:
-        if r[2] != last:
-            fail('start', f'clock {r[0]}: VID_START data {r[2]}, want {last}')
+        if r[2] != mach:
+            fail('start', f'clock {r[0]}: VID_START data ${r[2]:02X}, want ${mach:02X}')
     if not st:
         return bad
     t_start = st[0][0]
@@ -117,17 +133,16 @@ def check(std, recs):
         if (t - A) % LINE != RELEASE:
             fail('wsync', f'clock {t}: a WSYNC ends on cycle {(t - A) % LINE} of its line, not {RELEASE}')
 
-    # the line numbering from VCOUNT
-    vc = [r for r in cpu if r[1] == VCOUNT and r[3] & 1]
-    if any(r[2] > last for r in vc):
-        fail('vcount', f'a read above {last}: {max(r[2] for r in vc)}')
-    cn = [((r[0] - A) // LINE, (r[0] - A) % LINE, r[2]) for r in vc]
-    # (a read within a cycle of the step may see either value: k = 1 is the line after)
-    miss = lambda s: sum(v not in {(n + s + k) % L >> 1 for k in (0, 1) if (k or c <= STEP + 1) and (not k or c >= STEP - 1)}  # noqa: E731
-                         for n, c, v in cn)
-    fit = [s for s in range(L) if not miss(s)]
-    if not fit:
-        fail('vcount', f'{len(vc)} VCOUNT reads fit no numbering of {L} lines (best: {min(miss(s) for s in range(L))} wrong)')
+    # the line numbering from VCOUNT: the reads' clocks from the first line start, each to within a cycle
+    vc = [(r[0] - A, r[2]) for r in cpu if r[1] == VCOUNT and r[3] & 1]
+    if any(v > L >> 1 for _, v in vc):
+        fail('vcount', f'a read above {L >> 1}: {max(v for _, v in vc)}')
+    ok = lambda s, u, v: any(vcount(L, ((u + d) // LINE + s) % L, (u + d) % LINE) == v for d in (-1, 0, 1))  # noqa: E731
+    fit = [s for s in range(L) if all(ok(s, u, v) for u, v in vc)]
+    if len(fit) != 1:
+        why = f'{len(fit)} numberings of {L} lines (shifts {fit[:4]}): which line is which is not known' if fit else \
+            f'no numbering of {L} lines (best: {min(sum(not ok(s, u, v) for u, v in vc) for s in range(L))} wrong)'
+        fail('vcount', f'{len(vc)} VCOUNT reads fit {why}')
         return bad
     s = fit[0]
     line = lambda t: (((t - A) // LINE + s) % L, (t - A) % LINE)                    # noqa: E731
@@ -174,13 +189,13 @@ def check(std, recs):
                     g.append([])
                 g[-1].append(r)
         return g
-    dls, pics = groups(0xBE10, 0xBEDB), groups(0xA000, 0xA028)
+    dls, pics = groups(DL, DL_END), groups(0xA000, 0xA028)
     for g in dls:
-        if g[0][1] != dl:
-            fail('dlist', f'clock {g[0][0]}: the display list is fetched from ${g[0][1]:04X}, want ${dl:04X}')
+        if g[0][1] != DL:
+            fail('dlist', f'clock {g[0][0]}: the display list is fetched from ${g[0][1]:04X}, want ${DL:04X}')
     for g in pics:
-        if line(g[0][0])[0] != first:
-            fail('picture', f'clock {g[0][0]}: the picture starts in line {line(g[0][0])[0]}, want {first}')
+        if line(g[0][0])[0] != FIRST:
+            fail('picture', f'clock {g[0][0]}: the picture starts in line {line(g[0][0])[0]}, want {FIRST}')
     for gs, what in ((dls, 'display list'), (pics, 'picture')):
         for a, b in zip(gs, gs[1:]):
             if b[0][0] - a[0][0] != LINE * L:

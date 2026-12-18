@@ -5,12 +5,14 @@
   .\tools\a8video\convert.ps1 CLIP.mp4
   .\tools\a8video\convert.ps1 CLIP.mp4 -Start 5 -End 20 -Out MYCLIP.A8V -Preview
   .\tools\a8video\convert.ps1 CLIP.mp4 -Grey        (black and white: the cleanest picture)
+  .\tools\a8video\convert.ps1 CLIP.mp4 -Standard pal (for a PAL Atari: its colours, sound rate, 25 a second)
 .NOTES
   First run: makes a Python environment in tools\a8video\.venv and installs
   numpy and opencv-python into it. Needs Python 3 (python.org or
   "winget install Python.Python.3.12"). ffmpeg is optional, for the clip's
   sound: "winget install Gyan.FFmpeg". Other options go to a8video.py as they
-  are (-Smooth N for the colour smoothing, default 1, 0 = off; --audio SOUND.wav, --palette ALTIRRA.pal, --ffmpeg PATH).
+  are (-Smooth N for the colour smoothing, default 1, 0 = off; --audio SOUND.wav, --palette ALTIRRA.pal, --ffmpeg PATH:
+  these after the clip, or PowerShell takes the first for the clip).
 #>
 param(
   [Parameter(Mandatory = $true, Position = 0)][string]$Clip,
@@ -20,6 +22,7 @@ param(
   [switch]$Preview,
   [switch]$Grey,
   [double]$Smooth,
+  [ValidateSet('ntsc', 'pal')][string]$Standard,
   [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest
 )
 $ErrorActionPreference = 'Continue'   # (Windows PowerShell 5.1 turns a native command's stderr into errors under 'Stop')
@@ -78,8 +81,9 @@ if ($PSBoundParameters.ContainsKey('End')) { $args2 += @('--end', $End) }
 if ($Preview) { $args2 += '--preview' }
 if ($Grey) { $args2 += '--grey' }
 if ($PSBoundParameters.ContainsKey('Smooth')) { $args2 += @('--smooth', $Smooth) }
+if ($Standard) { $args2 += @('--standard', $Standard.ToLower()) }   # (ValidateSet takes PAL too; a8video.py only pal)
 if ($Rest) { $args2 += $Rest }
-Write-Host 'Converting (about 1 to 1.5 seconds a picture: a minute of video takes ~20 minutes) ...'
+Write-Host 'Converting (about 1 to 1.5 seconds a picture: a minute of 30 fps video takes 30 to 45 minutes) ...'
 & $py @args2
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

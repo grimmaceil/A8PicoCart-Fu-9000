@@ -55,7 +55,12 @@ SELECT, OPTION or the fire button of either joystick** goes back to the menu
 - **Try it:** the repository's
   [video/SAMPLE.A8V](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/video)
   (8 seconds, made for NTSC).
-- **PAL and NTSC:** a clip plays on either. Its colours are true on the
+- **PAL and NTSC:** a clip plays on either, and on a mixed machine (an
+  NTSC ANTIC chip with a PAL GTIA, or the other way round): the player
+  takes the TV lines from the ANTIC and the colours from the GTIA. A SECAM
+  Atari plays it as PAL, in SECAM's colours; with the SECAM GTIA (the
+  FGTIA) the pictures' brightness lines get 8 brightnesses of 16 (the
+  Altirra Hardware Reference Manual; not tried). Its colours are true on the
   standard it was made for; on the other the cart looks each colour up in
   a table of the machine's nearest hues, so they are close, not the same.
   The speed and the pitch are right on both: the cart measures how long the
@@ -66,7 +71,9 @@ SELECT, OPTION or the fire button of either joystick** goes back to the menu
 - **Any frame rate:** the file has the clip's own frames, each once. A
   clip up to the standard's frame rate, 29.97 a second for NTSC and 25 for
   PAL, is kept as it is (15, film's 24, 25; a 15 frames a second clip is
-  half the size of a 30); a faster one (50, 60) is thinned to that rate,
+  smaller than a 30, but not half: the sound stays, and each picture costs
+  more the further it is from the one before); a faster one (50, 60) is
+  thinned to that rate,
   evenly (so a PAL file of a 30 frames a second clip has 25). No frame is
   ever added. The cart shows each picture for as long as its sound lasts on
   the machine it is in.
@@ -75,12 +82,13 @@ SELECT, OPTION or the fire button of either joystick** goes back to the menu
   (Windows, Linux, macOS; Python 3 is the only thing to install):
   `convert.ps1 CLIP.mp4` (Windows) or `convert.sh CLIP.mp4` makes an NTSC
   file; add `--standard pal` for a PAL Atari's colours. A minute of
-  video takes about 20 minutes to make and 2 to 6 MB of the drive.
+  video takes 30 to 45 minutes to make and 2 to 6 MB of the drive.
 - **The file's header** carries its format version: 2 now, 1 for the files
   of v0.3 (`SAMPLE.A8V`), which play as before; `a8vupgrade.py OLD.A8V
   NEW.A8V` in the converter's folder rewrites an old file in the new format
   (the same pictures and sound). A file the player can't play is refused
-  with `A8V: a newer version` or `A8V: not APAC`, never shown wrong.
-- **Not tried on a real Atari yet:** v0.3.1's player (PAL, the measured
-  speed, the colour table, the new file format) has passed its simulations
-  only. On an NTSC 800 and 800XL the player of v0.3 worked.
+  with `A8V: a newer version` or `A8V: bad header or record`, never shown
+  wrong.
+- **Not tried on a real Atari yet:** v0.3.1's player (PAL, mixed and
+  SECAM machines, the measured speed, the colour table, the new file
+  format) has passed its simulations only. On an NTSC 800 and 800XL the player of v0.3 worked.

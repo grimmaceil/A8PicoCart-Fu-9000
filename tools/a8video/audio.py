@@ -1,5 +1,6 @@
-"""The sound: 8 bits a scan line (15,699.76 Hz), which the cart plays on
-POKEY's four voices in volume-only mode, added: level round(s x 60 / 255).
+"""The sound: 8 bits a scan line of the file's standard (15,699.76 Hz NTSC,
+15,556.56 Hz PAL), which the cart plays on POKEY's four voices in
+volume-only mode, added: level round(s x 60 / 255).
 
 The clean-up is atari-diag-cassettes' tools/mkhello.py (MIT,
 grimmaceil): lowpass(), resample() and envelope() are copied from it; clean()
@@ -7,7 +8,9 @@ is its chain without the word trimming and the gate (this is music):
   1. a 100 Hz high-pass (low notes use up levels a TV speaker can't play)
   2. presence: 1.5 kHz and up lifted ~5 dB
   3. compression: quiet parts raised (2:1 on a 10 ms envelope, at most 12 dB)
-  4. a windowed-sinc low-pass at 0.45 x the line rate, and resampling to it
+  4. resampling, once, from the sound's own rate (ffmpeg's is the clip's)
+     to the line rate, band-limited at 0.45 x the lower of the two; coming
+     down, a windowed-sinc low-pass there first
   5. peak normalized, a little soft clipping; no dither (at these few
      levels it's a steady hiss, worse than the rounding)
 The clip starts at 0 (voices off), ramps to the middle in 5 ms, and ends
@@ -16,6 +19,7 @@ ramping back, so it neither starts nor stops (nor loops) with a click.
 import glob
 import os
 import shutil
+import struct
 import subprocess
 import wave
 
@@ -102,15 +106,19 @@ def load_sound(path, ffmpeg, start=0.0, end=None):
         return x[a:b], sr
     if not ffmpeg:
         raise RuntimeError(f"{path}: reading its sound needs ffmpeg (or give --audio a WAV file)")
-    cmd = [ffmpeg, "-v", "error", "-ss", f"{start:.3f}", "-i", path]
+    cmd = [ffmpeg, "-v", "error", "-ss", f"{start:.6f}", "-i", path]
     if end is not None:
-        cmd += ["-t", f"{end - start:.3f}"]
-    cmd += ["-vn", "-ac", "1", "-ar", str(PREV_SR), "-f", "f32le", "-"]
+        cmd += ["-t", f"{end - start:.6f}"]
+    # at the clip's own rate (no -ar: to_line_rate() is the one resampling),
+    # as Sun .au, whose header says the rate: big-endian u32 magic, data
+    # offset, size (~0 down a pipe), encoding (6: float), rate, channels
+    cmd += ["-vn", "-ac", "1", "-c:a", "pcm_f32be", "-f", "au", "-"]
     r = subprocess.run(cmd, capture_output=True)
     if r.returncode != 0 and not r.stdout:
         raise RuntimeError(f"ffmpeg: {r.stderr.decode(errors='replace').strip()[-300:]}")
-    x = np.frombuffer(r.stdout, "<f4").astype(np.float64)
-    return (x, PREV_SR) if len(x) else None
+    off, _, _, sr = struct.unpack_from(">4I", r.stdout, 4)
+    x = np.frombuffer(r.stdout, ">f4", offset=off).astype(np.float64)
+    return (x, sr) if len(x) else None
 
 
 def clean(x, sr):
@@ -129,7 +137,10 @@ def clean(x, sr):
 
 
 def to_line_rate(x, sr, rate=LINE_RATE):
-    return resample(lowpass(x, 0.45 * rate, sr), sr, rate)   # 4.
+    # 4. the low-pass only coming down: from a lower rate (an 8 kHz phone
+    # clip's) there's nothing above 0.45 x rate, and its sinc past half the
+    # rate aliases (3 kHz came out twice as loud); resample() band-limits both ways
+    return resample(lowpass(x, 0.45 * rate, sr) if sr > rate else x, sr, rate)
 
 
 def to_8bit(y, rate=LINE_RATE):

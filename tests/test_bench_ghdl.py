@@ -30,7 +30,7 @@ class T(unittest.TestCase):
             self.assertEqual(len(bench.ghdl_hosts([dict(H, root='/d/faultcore2', ghdl_env=None), {k: v for k, v in H.items() if k != 'ghdl_env'}])), 2)	# (a name's start is not its folder)
 
     def test_jobs(self):	# the longest first, tests/ghdl/README.md's cycles
-        self.assertEqual(bench.GHDL, (('pal', 150000), ('ntsc', 125000)))
+        self.assertEqual(bench.GHDL, (('ntsc', 155000), ('pal', 150000)))
 
     def test_prep(self):
         s = bench.ghdl_sh(H)
@@ -47,7 +47,7 @@ class T(unittest.TestCase):
                          'A8_LLVM_WORK="/r/cart/ghdl/llvm" python3 run_vplayer.py run --core "/r/cart/ghdl/core" --std pal --out "/r/cart/ghdl/out/pal" '
                          '--cycles 150000 --os ../altirra/roms/osb_ntsc.rom > "/r/cart/ghdl/out/pal.txt" 2>&1 || { tail -n 5 "/r/cart/ghdl/out/pal.txt"; exit 1; }\n'
                          'exec python3 check_video.py "/r/cart/ghdl/out/pal/core.trace"\n')
-        self.assertNotIn('/d/faultcore', bench.ghdl_sh(H, 'ntsc', 125000))	# a run never names the diag's tree
+        self.assertNotIn('/d/faultcore', bench.ghdl_sh(H, 'ntsc', 155000))	# a run never names the diag's tree
 
 
 if __name__ == '__main__':

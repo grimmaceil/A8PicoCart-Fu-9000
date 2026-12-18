@@ -396,7 +396,11 @@ bytes only, as is and swapped, and `vid_map_colbk` the luminance lines'
 COLBK only; no table, the picture's own bytes; and for every new picture of
 both clips on both machines the windows and COLBKs are the mapped ones on
 the other standard and the file's on its own, the stream's picture
-unchanged. The stream at the machine's measured rate: each clip on an NTSC
+unchanged; each table's hue map against `video/vpos.h`'s `vhue`, the
+documented maps written out by hand (not `colortab.h`'s bytes again: a
+table the wrong way round fails). A field built for each ANTIC, 262 and
+312 blocks, the picture's at 32-223 (written out as numbers). The stream at
+the machine's measured rate: each clip on an NTSC
 and a PAL machine for 640 fields (the file 11 to 16 times round), the
 machine nominal, 1% slow, 1% fast and changing by 1% at field 300 (the
 field times as the Pico's timer stamps them, whole microseconds, the 32
@@ -404,18 +408,21 @@ bits going round in the run): every sample the file's at the position
 `video/vpos.h` works out from the stamps (the step 1.0 until 16 fields are
 measured, then rate x 16 fields' time / (16 x lines), 16.16, to the
 nearest; from sample 0 again at the file's end), each field's picture the
-record's that its last line is in; the step itself within a last bit of
-the real ratio and never more than two neighbouring values, exactly 1.0
-with the file's samples one for one on the file's own nominal machine; the
-samples played against real time; and after the change the new step 20
-fields on. Field times that aren't the machine's (a field that takes
+record's that its last line is in. `vpos.h` is the rule written a second
+time, not `video.c` called: a slip in either copy shows, a fault both
+copies share doesn't. What holds the rule to the machine itself: the step
+within a last bit of the real ratio (the file's rate x the machine's line
+time) and never more than two neighbouring values, exactly 1.0 with the
+file's samples one for one on the file's own nominal machine, the samples
+played against real time; and after the change the new step 20 fields
+on. Field times that aren't the machine's (a field that takes
 twice, 5 and 12 in a row, a stamp repeated) are left out of the measure:
 the step may not move by a bit; a machine that changes by 10% is followed
 in 20 fields, one that changes by 25% or -20% (more than the 1/8 a field
 time may be off) in 28, the step the old one to the bit until then; and
 `vid_stream_clock` by itself (`clock_cases`: the edge at 1/8 to the
 microsecond, 7 and 8 in a row, a small first stamp, a stamp of 0).
-`video/vsim.c`, the player on a simulated Atari (below), plays the clips 115
+`video/vsim.c`, the player on a simulated Atari (below), plays the clips 449
 times. And `tools/a8video/tests/test_a8v.py`, the converter's file format,
 and `test_a8vupgrade.py`, a version 1 file rewritten as version 2
 (standard library only; the converter's other tests need numpy and OpenCV,
@@ -424,7 +431,9 @@ The converter's tests also cover `--smooth` and `--grey`, and
 `tools/a8video/tests/test_mksample.py` makes a short run of `mksample.py`
 (the demo clip, drawn and synthesized in code); the converter scripts
 (`convert.ps1`, `convert.sh`, `convert.bat`) set up a Python environment
-and call `a8video.py` (no test of their own).
+and call `a8video.py`; `test_convert.py` runs copies of them beside a
+stand-in `a8video.py` and checks what reaches it (skipped, saying so,
+without bash or Windows PowerShell).
 
 **(Branch `bank3`.)** And of `bank3.h` (`test_bank3.c`), bank 3 RAM's detection: the menu's RAM
 probe is modelled on machines with 16K, 24K (an 8K card), 32K and 48K (the
@@ -451,36 +460,67 @@ refresh), against core 1's engine and core 0's loop (copies of
 need the Pico) with the real `video.c` and `inflate.c`, and the Pico's 1
 MHz timer (the beam's cycles x the cycle's time: core 1's stamp of each
 field's start, from which core 0 takes the machine's rate; `period=US`
-makes the machine's field that long). `run_tests.sh`
-plays the made-up clips (version 1 and 2, both standards, on both
-machines; 15 to 29.97 pictures a second; machines 1% slow and fast): 600 frames; a lost VID_START, a VID_CLOCK write
-lost and one counted twice, at line 0 and in the middle of a picture, each
-mended within the frame after it (nothing wrong before it or after); and
-each key that stops it (START, SELECT, OPTION, a key, SHIFT, fire), held
-from the start as well, which mustn't stop it. Every run must go back to
-the menu (the OS's cold start) with every key up and the sound faded to 0.
-Each line's block must write PRIOR and COLBK in the horizontal blank before
-its line, and no block run past its line; no cart read may come in the
-three bus cycles after a VID_CLOCK or VID_FIELD write (core 1's time for
-its work, as on a 400/800); no underruns. And what the Atari gets is the
-clip's, field by field and in order: each display line's 40 bytes where
-the display list (read from the cart as ANTIC reads it, at line 8 of each
-frame) points, PRIOR (mode 9 or 11) and COLBK for each line, every other
-field with each row's two lines the other way round, and the sound's level
-on each line: the sample at `vpos.h`'s position, worked out from the
-stamps, the picture the record's at that position; and at the end the
-cart's step against the file's rate x the machine's line time, and that
-the measured step never moved by more than a scan line in 16 fields'
-worth (18 of 65,536) in the run (a fault run's resync makes a field take
-twice: left out of the measure; a clock counted twice ends its field a
-line early: kept, 16 of 65,536 for 16 fields).
+makes the machine's field that long). The machine's ANTIC (`machine=`:
+262 or 312 lines, VCOUNT as the HRM, 4.10, and the MiSTer core's
+`antic.vhdl` have it: the next line's from cycle 111 of the line before,
+on the last line's cycle 111 131 or 156, from 112 0) and its GTIA
+(`gtia=`: `$D014`, the hues, the bus cycle from its colour crystal) are
+each NTSC or PAL, the two mixed machines too (HRM ch. 4, "Mixed PAL/NTSC
+systems"; a mixed machine's CPU clock isn't documented: the GTIA's
+crystal is taken). `run_tests.sh` plays the four first made-up clips
+(version 1 and 2, both standards) on all four ANTIC/GTIA pairs: 600
+frames; a lost VID_START, a VID_CLOCK write lost and one counted twice,
+at line 0 and in the middle of a picture, each mended within the frame
+after it (nothing wrong before it or after); and each key that stops it
+(START, SELECT, OPTION, a key, SHIFT, fire on either port), held from the
+start as well, which mustn't stop it (208 runs); the other two clips (15
+and 24 pictures a second) and machines 1% slow and fast (11);
+`video/SAMPLE.A8V`, release v0.3's real file, 600 frames with `noexpect`
+on an NTSC and a PAL machine (2); and a clip started on each of a line's
+114 cycles (`at=CYCLE`; every other run starts on the same one) on an NTSC
+and a PAL ANTIC, so the measure of the machine meets VCOUNT on every
+cycle, NTSC's 131 on line 261's cycle 111 among them (228): 449 runs.
+Every run must go back to the menu (the OS's cold start) with every key
+up and the sound faded to 0, with exactly one VID_START (two with a
+slip's fault: its resync). Each line's block must write PRIOR and COLBK
+in cycles 100-113 of the line before or 0-20 of its own (the line's
+right end, the right-hand overscan, and ANTIC's horizontal blank, 111-16;
+the real core puts them on 107-108, in the overscan, and 111-112, as the
+blank starts: `tests/ghdl`), and no block run past its line; no cart read by the 6502
+in its three bus cycles after a VID_CLOCK or VID_FIELD write (core 1's
+time for its work, as on a 400/800: ANTIC's picture fetches in them,
+which a display line has, aren't checked here; `video_sim.mjs` counts
+them); no underruns; the display list and its DMA on in every frame from
+the first field to the quit (a frame that shows no display line fails:
+DMA left off used to pass unseen). That much holds with `noexpect` (any
+`.A8V`; without it a missing `FILE.expect` is an error). With it what the
+Atari gets is the clip's, field by field and in order: each display line's
+40 bytes where the display list (read from the cart as ANTIC reads it, at
+line 8 of each frame) points, the picture at scan lines 32-223 on both
+standards, PRIOR (mode 9 or 11) and COLBK for each line, every other
+field with each row's two lines the other way round, a file of another
+standard than the GTIA's with its hue lines' bytes and its tints mapped
+by `vpos.h`'s `vhue` (the documented maps by hand, not `colortab.h`), and
+the sound's level on each line: the sample at `vpos.h`'s position, worked
+out from the stamps, the picture the record's at that position; and at the
+end the cart's step against the file's rate x the machine's line time,
+and that the measured step never moved by more than a scan line in 16
+fields' worth (18 of 65,536) in the run (a fault run's resync makes a
+field take twice: left out of the measure; a clock counted twice ends its
+field a line early: kept, 16 of 65,536 for 16 fields). Broken on purpose
+by hand (2026-12-18, not in a script): a player that took the first
+VCOUNT not 130 (NTSC's 131 on line 261's cycle 111 read as PAL) fails on
+16 of the 114 NTSC starts and passes from the usual one; with the 131
+taken out of vsim's VCOUNT it passes all 228, so the model of it is what
+catches it.
 
 `video/run_vsim.sh FILE.A8V [FRAMES] [fault=NAME[@FRAME[:LINE]]] [key=NAME]
-[held] [machine=ntsc|pal] [period=US]` runs it by hand on any `.A8V` (with `FILE.expect` beside it, the
-pictures and sound are checked too). What it can't do: core 0 and core 1
-are copies of the firmware's loops, not the loops themselves (the bus
-simulation runs the real UF2, but not a video: see below), and the Pico's timing
-isn't modelled, only the Atari's.
+[held] [machine=ntsc|pal] [gtia=ntsc|pal] [period=US] [noexpect] [at=CYCLE]`
+runs it by hand on any `.A8V` (with `FILE.expect` beside it the pictures
+and sound are checked too; `noexpect` for any other file). What it can't
+do: core 0 and core 1 are copies of the firmware's loops, not the loops
+themselves (the bus simulation runs the real UF2, but not a video: see
+below), and the Pico's timing isn't modelled, only the Atari's.
 
 ## The video player on the real firmware: `sim/video_sim.mjs`
 
@@ -489,29 +529,57 @@ in `bus_sim.mjs`) on a 400/800 bus with pin S as RASTIME, started from the
 menu (reset sled, READ_CUR_DIR, OPEN_ITEM on the `.A8V`: `$D501` = 6,
 ACTIVATE, the reboot stub's `A8` at `$D5FC`, the cartridge header), then the
 real player on a 6502 that makes its bus cycles, ANTIC's DMA stealing cycles
-(as `vsim.c`, plus the display list's own fetches) and WSYNC holding the CPU
-(repeated reads), until a key, the fade and the menu's `$11`. Checked from
-what the firmware drives: the display list (3 or 6 blank lines, first
-picture line 32 or 56, JVB back to the list's start), each display line's 40
-bytes against `FILE.expect` (a file of the other standard: its hue lines
-and tints mapped through `colortab.h`), PRIOR, COLBK and the sound level
-per line, the sound and the pictures at the rate the firmware measured:
-its stamps of the fields' starts are read out of its ring (rp2040js has the
-timer), each must be within 2 us of the bus's own time of the write and
-their mean period within 0.01% of the machine's, and the position follows
-from them by `vpos.h`'s rule,
-VID_START's data (130 or 155), 262 or 312 blocks a field, one start, no
-underruns, and every cart read driven 70 ns before PHI2 falls and held to 5
-ns after, nothing driven in other cycles. `sim/video_run.sh [FIELDS]` plays
-two version 1 and two version 2 clips on an NTSC and a PAL machine, then
-one on a machine 1% slow and one on a machine 1% fast (`period=`), 30
-fields by default (the measured rate comes in at field 21; about a minute
-a run: rp2040js does ~100 s per simulated second); `CONTROLS=1` adds the
-controls (core 0 told NTSC on a PAL machine, a corrupted JVB patch, a
-changed display list, a wrong picture byte, a wrong expected sound, WSYNC
-released early, a clip on the other machine expected unmapped, the sound
-expected a sample a line on the other machine, and expected at the
-standard's nominal rate on a machine 1% off), each of which must fail. Not in `run_all.sh`.
+(as `vsim.c`, plus the display list's own fetches: the instruction on cycle 1,
+an LMS's or JVB's address on 6-7, as the MiSTer core's `antic.vhdl`) and WSYNC
+holding the CPU (repeated reads), until a key, the fade and the menu's `$11`.
+The machine's ANTIC (`machine=`: 262 or 312 lines, VCOUNT) and GTIA (`gtia=`:
+`$D014`, the hues, the bus cycle) are each NTSC or PAL, the mixed machines too;
+VCOUNT is the HRM's and the core's (the next line's from cycle 111; on the
+last line's cycle 111 131 or 156, from 112 0). Checked from what the firmware
+drives: the display list (3 blank lines, the picture at scan lines 32-223 on
+both standards, the JVB back to the list's start), each display line's 40
+bytes against `FILE.expect` (a file of another standard than the GTIA's: its
+hue lines and tints through `vpos.h`'s hand-written `vhue`, not
+`colortab.h`), PRIOR, COLBK and the sound level per line, the sound and the
+pictures at the rate the firmware measured: its stamps of the fields' starts
+are read out of its ring (rp2040js has the timer), each must be within 2 us of
+the bus's own time of the write and their mean period within 0.01% of the
+machine's, and the position follows from them by `vpos.h`'s rule; the
+firmware's own step (`vid_s->step`, `.bss.vid_s` in the map, read as core 0
+finishes each field) must be the rule's, bit for bit, in every field;
+VID_START's data (bit 0 a PAL ANTIC, bit 2 an NTSC GTIA), ANTIC's 262 or 312
+blocks a field (on the bus, and `lines` of each field the firmware built), one
+start, no underruns, every cart read driven 70 ns before PHI2 falls and held
+to 5 ns after, nothing driven in other cycles, and no cart access, the CPU's
+or ANTIC's, in the 3 bus cycles after a `$D5xx` write, but for ANTIC's
+playfield fetches after a VID_CLOCK write, which a display line can't help:
+those are counted and printed (every display line has two, 1 and 3 cycles
+after the write, none 2 after: in a 30-field run 12,288 after 8,352
+VID_CLOCK writes on NTSC, 12,672 after 10,263 on PAL; the blocks and the
+stub are v0.3's, which played on real NTSC machines with them). `loops=N`: the
+file must have gone round N times. `sim/video_run.sh [FIELDS]` plays two
+version 1 and two version 2 clips on an NTSC and a PAL machine, a clip on
+each mixed machine, one on a machine 1% slow and one on a machine 1% fast
+(`period=`), 30 fields by default (the measured rate comes in at field 21;
+under a minute a run: rp2040js does ~100 s per simulated second), and a clip
+of 5 pictures (0.2 s) that must go round twice on a PAL machine (it goes
+round 3 times: its step isn't 1.0 from field 21). `CONTROLS=1` adds the
+controls (`CTLS` in `video_sim.mjs`), each of which must fail with its own
+message, not with another (a run out of time is another): core 0 told an
+NTSC ANTIC on a PAL one, a mixed machine's lines from its GTIA (v0.3.1's
+rule) and its hues from its ANTIC (all three as RAM pokes of `vid_mstd`),
+the display list's first instruction changed, a picture byte, VID_CLOCK
+written from the cart's space (the next opcode fetch the cycle after), the
+firmware's step a bit high until its measure (no sample moves: only the step
+check sees it), a wrong expected sound, WSYNC released early, a clip of
+another standard than the GTIA's expected unmapped, the sound expected a
+sample a line on the other machine, and expected at the standard's nominal
+rate on a machine 1% off; each at settings an unbroken run passes in the time
+it is given. Needs gcc and python3 for the clips and flash images, node for
+the runs; where they aren't together (Git Bash on Windows) make the images
+first where gcc and python3 are: `VIDEO_IMGS=DIR tests/sim/video_run.sh mk`
+(WSL), then `VIDEO_IMGS=DIR tests/sim/video_run.sh` with node. Not in
+`run_all.sh`.
 
 ## The bench: `bench.py`
 
@@ -574,7 +642,7 @@ names or paths in the repository). JSON:
   neither inside the other: else the host is left out with a line.
 
 **The `ghdl` suite** (`tests/ghdl/README.md`; on its own, not in `all`): two
-jobs, PAL (150,000 cycles) and NTSC (125,000), each `run_vplayer.py run` then
+jobs, NTSC (155,000 cycles) and PAL (150,000), each `run_vplayer.py run` then
 `check_video.py` on the host; about 10 minutes of two cores, plus
 `tb_vplayer`'s build the first time. A host needs GHDL's LLVM backend, the
 fault core's tree, Altera's simulation library, python3 and the node the sim
@@ -592,7 +660,8 @@ if the run failed. The player's bytes are the committed `vplayer.h`'s (no
 assembler on the servers). Exit status: the failed checks. `--dry` prints the
 plan (each host's two scripts as sh gets them) with no ssh and without
 reading or writing the log. `tests/test_bench_ghdl.py` (in `run_tests.sh`)
-checks the hosts, the jobs and the scripts' text.
+checks the hosts, the jobs and the scripts' text; `tests/ghdl/test_check_video.py`
+(in `run_tests.sh` too) the checker.
 
 **The shared run log**, `~/.atari-bench/runs.log` on the notebook
 (`ATARI_BENCH_RUNLOG` gives another, for tests): this

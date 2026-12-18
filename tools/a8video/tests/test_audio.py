@@ -1,5 +1,6 @@
 """The sound (audio.py): levels, the ramps, the filters, WAV files, ffmpeg."""
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -67,6 +68,35 @@ class TestAudio(unittest.TestCase):
         lo = audio.to_line_rate(np.sin(2 * np.pi * 1000 * t), 44100)
         self.assertLess(np.abs(hi[200:-200]).max(), .05)
         self.assertGreater(np.abs(lo[200:-200]).max(), .9)
+
+    def test_up_from_a_low_rate(self):
+        # an 8 or 11.025 kHz sound (a phone clip's, now that ffmpeg gives the clip's own rate) comes up
+        # to the line rate as it is: 500 Hz and 3 kHz at full level (the low-pass meant for coming down
+        # made 8 kHz's 3 kHz twice as loud)
+        for sr in (8000, 11025):
+            for f in (500, 3000):
+                with self.subTest(sr=sr, f=f):
+                    y = audio.to_line_rate(np.sin(2 * np.pi * f * np.arange(sr) / sr), sr)
+                    self.assertAlmostEqual(len(y), consts.LINE_RATE, delta=1)
+                    self.assertAlmostEqual(float(np.abs(y[500:-500]).max()), 1.0, delta=0.02)
+
+    def test_ffmpeg_native_rate(self):
+        # through ffmpeg: the clip's own rate, resampled once by the converter (it was 44.1 kHz first),
+        # from start to end as asked
+        ff = audio.find_ffmpeg()
+        if not ff:
+            print("\nSKIPPED: test_ffmpeg_native_rate: ffmpeg not found (PATH, $A8V_FFMPEG, winget's)", file=sys.stderr)
+            self.skipTest("ffmpeg not found")
+        for sr in (48000, 8000):
+            p = self.path(f"s{sr}.flac")
+            subprocess.run([ff, "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency=440:sample_rate={sr}:duration=1",
+                            p], check=True)
+            with self.subTest(sr=sr):
+                x, got = audio.load_sound(p, ff)
+                self.assertEqual((got, len(x)), (sr, sr))
+                self.assertAlmostEqual(float(np.abs(x).max()), 0.125, delta=0.01)    # (lavfi's sine: 1/8 of full)
+                x, _ = audio.load_sound(p, ff, 0.25, 0.75)
+                self.assertEqual(len(x), sr // 2)
 
     def test_wav_16bit_stereo(self):
         p = self.path("s.wav")

@@ -12,20 +12,23 @@
  *   $D5xx        the current scan line's code block (VID_STRIDE bytes;
  *                $D5xx's low 6 bits index it); writes: VID_REG_*
  * A field is VID_LINES blocks, one a scan line; block k writes PRIOR and
- * COLBK in the horizontal blank before scan line k, and the four voices,
+ * COLBK at the end of scan line k - 1 (the right-hand overscan, cycles
+ * 107-108, and ANTIC's horizontal blank, 111-112), and the four voices,
  * then jumps to the stub in the Atari's RAM that writes VID_REG_CLOCK (the
  * next block), or after the last line to the keys and then VID_REG_FIELD
  * (the next field). Those writes are made from RAM so that core 1 has three
- * bus cycles for its work before the 6502 reads the cart again.
- * Screen line j (0-191) is scan line VID_FIRST_LINE + j; line 2r is row
+ * bus cycles for its work before the 6502 reads the cart again (ANTIC
+ * reads the window in them on a display line: 1 and 3 after VID_REG_CLOCK).
+ * Screen line j (0-191) is scan line VID_FIRST + j; line 2r is row
  * r's luminance line (GTIA mode 9), 2r+1 its hue line (mode 11). Every
  * other field they're the other way round (the window's swapped copy, and
  * PRIOR and COLBK to match): each scan line shows its row's luminance one
  * field and its colour the next, so the eye mixes them in time as well as
  * in space, and the colour rows' dark lines don't show as bands.
  * A file's hues are its standard's (NTSC's and PAL's palettes differ: PAL's
- * hue n is about NTSC's n + 1). On a machine of the other standard the
- * picture goes through vid_colortab on its way out of the stream: the hue
+ * hue n is about NTSC's n + 1). On a machine whose GTIA is the other
+ * standard's the picture goes through vid_colortab on its way out of the
+ * stream (its ANTIC, whichever, says only the lines a field): the hue
  * lines' screen bytes and the luminance lines' COLBK (the tint); the
  * luminances are the same on both.
  *
@@ -57,8 +60,7 @@
 #define VID_PAYLOAD			(VID_SCREEN_BYTES + VID_ROWS)	// + a COLBK a line
 #define VID_HDR_SIZE		64
 #define VID_PIC_MAX			8192	// a picture's deflate stream at most
-#define VID_FIRST_NTSC		32		// the picture's first scan line (8 + 3 blank lines of 8)
-#define VID_FIRST_PAL		56		// (8 + 6)
+#define VID_FIRST			32		// the picture's first scan line (8 + 3 blank lines of 8), both standards: the OS's screen's
 #define VID_WIN_SIZE		8192	// $A000-$BFFF
 #define VID_BLOCK			64		// $D5xx's reads: the low 6 bits
 #define VID_STRIDE			40		// a scan line's code block
@@ -73,8 +75,12 @@
 #define VID_REG_QUIT		0xDF	// back to the menu
 #define VID_REG_CLOCK		0xF0	// the next line's block
 #define VID_REG_STOP		0xF1	// a key: fade, then QUIT
-#define VID_REG_START		0xF2	// this field's first block; the data: VCOUNT of the field's last line, 130 (NTSC) or 155 (PAL)
+#define VID_REG_START		0xF2	// this field's first block; the data: the machine, VID_M_* (vplayer.asm's MACH)
 #define VID_REG_FIELD		0xF4	// the next field's first block
+// VID_REG_START's data: the 6502 measures ANTIC (VCOUNT) and reads GTIA ($D014) apart, as either can be
+// either standard (HRM ch. 4: ANTIC makes the frame, GTIA the colours). Core 1 keeps 0x80 | it in vid_mstd
+#define VID_M_PAL_ANTIC		0x01	// 312 lines a field (else 262)
+#define VID_M_NTSC_GTIA		0x04	// NTSC's hues (else PAL's): $D014 bit 1, shifted
 
 #define VID_LINE_CODE		0xD500	// where the blocks run
 
@@ -96,7 +102,7 @@ typedef struct {
 typedef struct {
 	uint16_t clock_stub;	// STA VID_CLOCK / JMP $D500
 	uint16_t frame_end;		// after the last line: a sync check, the keys, then the field stub
-	uint16_t frame_top;		// after line 0: a sync check, the display list again
+	uint16_t frame_top;		// after line 0: a sync check, the display list and its DMA again
 	uint16_t quit;			// after the fade field's last line
 } vid_jumps_t;
 
@@ -122,11 +128,12 @@ void vid_block(uint8_t *blk, uint8_t prior, uint8_t colbk, const uint8_t audc[4]
 // 'A8' there, as for ATR mode)
 void vid_sig_block(uint8_t blk[VID_BLOCK], uint16_t resync);
 
-// a field of the machine's standard (pal: 0 NTSC, 1 PAL): COLBK from the
-// picture (its 192 values), the field's sound (a sample a line); swap: each
-// row's two lines the other way round; last: the jump after the last line
+// a field of `lines` blocks (the machine's ANTIC's: VID_LINES_NTSC or
+// VID_LINES_PAL), the picture at VID_FIRST on both: COLBK from the picture
+// (its 192 values), the field's sound (a sample a line); swap: each row's two
+// lines the other way round; last: the jump after the last line
 // (jp->frame_end, or jp->quit for the fade)
-void vid_build_field(vid_field_t *f, int pal, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
+void vid_build_field(vid_field_t *f, int lines, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
 	bool swap, const vid_jumps_t *jp, uint16_t last);
 // the sound from sample `from` down to 0 over n samples
 void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from, int n);
@@ -134,7 +141,8 @@ void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from, int n);
 // colortab.h (tools/a8video/mkcolortab.py makes it), 1 KB of flash:
 // [the file's standard][a hue line's screen byte, or 256 + a luminance
 // line's COLBK] -> the other standard's. map below: vid_colortab[the file's]
-// on a machine of the other standard, NULL on its own (nothing is mapped)
+// on a machine whose GTIA is the other standard's, NULL on its own (nothing
+// is mapped)
 extern const uint8_t vid_colortab[2][512];
 
 // a picture's screen bytes into a window (lines 0-101 at $A000, 102-191 at
@@ -146,7 +154,7 @@ extern const uint8_t vid_colortab[2][512];
 // picture again has none
 void vid_fill_screen(uint8_t *win, const uint8_t payload[VID_PAYLOAD], bool swap, const uint8_t *map);
 // a picture's 192 COLBKs for vid_build_field on the other standard's
-// machine: the luminance lines' (2r: the tint's hue, high nibble) mapped,
+// GTIA: the luminance lines' (2r: the tint's hue, high nibble) mapped,
 // the hue lines' (a brightness) as they are
 void vid_map_colbk(uint8_t out[VID_ROWS], const uint8_t colbk[VID_ROWS], const uint8_t *map);
 
@@ -181,11 +189,12 @@ int vid_stream_open(vid_stream_t *s);
 //   fields / (VID_AVG x lines)
 //   step (16.16) = rate (mHz) x sum (us) x 65536 / (VID_AVG x lines x 1e9),
 //   to the nearest
-// A stamp is whole microseconds, so the sum is a microsecond out in 267,010
-// (NTSC) or 320,894 (PAL): under 4 ppm, where a step's last bit is 15 ppm: a
-// steady machine gives a steady step (two neighbours at most), and a file of
-// the machine's own standard on a machine within 7 ppm of the Pico's crystal
-// exactly 1.0. After a change of the machine's rate the step is the new one
+// A stamp is whole microseconds, so the sum is up to a microsecond out in
+// 267,010 (NTSC) or 320,894 (PAL): 3.7 or 3.1 ppm, where a step's last bit is
+// 15 ppm: a steady machine gives a steady step (two neighbours at most). A
+// step rounds to 1.0 within half a bit (7.6 ppm), so a file of the machine's
+// own standard gets exactly 1.0 where the machine's clock is within about 3.9
+// (NTSC) or 4.5 ppm (PAL) of its standard's as the Pico's crystal sees it. After a change of the machine's rate the step is the new one
 // VID_AVG fields on. Until VID_AVG field times are kept the step stays what
 // it was, 1.0 at first, a sample a line: right for the file's own standard,
 // under 1% off for the other, for a third of a second.

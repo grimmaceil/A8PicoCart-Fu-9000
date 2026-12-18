@@ -15,7 +15,7 @@ records. There are two versions, and the cart (`video.c`, firmware v0.3.1)
 plays both, NTSC or PAL, mode 1 and nothing else (the released v0.3:
 version 1 NTSC files on NTSC machines only; v0.3.1's player has passed its
 simulations and has not run on a real Atari yet): any other file gets a message in the menu
-(`A8V: a newer version`, `A8V: not APAC`), never a misread picture.
+(`A8V: a newer version`, `A8V: bad header or record`), never a misread picture.
 
 | Bytes | Field | Version 2 | Version 1 (release v0.3) |
 |---|---|---|---|
@@ -53,20 +53,28 @@ the picture's stream. Nothing writes it any more;
 `tools/a8video/a8vupgrade.py OLD.A8V NEW.A8V` rewrites one as version 2
 with the same pictures and sound.
 
-**Playing, on either kind of machine.** The 6502 player tells the cart
-which machine it is (`VID_START`'s data: VCOUNT of the last line, 130 or
-155), and core 0 builds fields of the machine's length (262 or 312 lines,
-the picture's first line 32 or 56). The cart plays a sound sample a scan
+**Playing, on any kind of machine.** The 6502 player measures the machine
+and tells the cart (`VID_START`'s data: bit 0 a PAL ANTIC, bit 2 an NTSC
+GTIA). ANTIC makes the frame: the player waits for VCOUNT 130 and reads on
+until it is neither 130 nor 131, 0 on an NTSC ANTIC (262 lines) and 132 on
+a PAL one (312). GTIA says only the colours (`$D014`: `$0F` NTSC, `$01` PAL
+and SECAM). Either chip can be either standard in one machine (the Altirra
+Hardware Reference Manual, "Mixed PAL/NTSC systems"); a SECAM machine has
+PAL's ANTIC and reports `$01`, so it plays as PAL. Core 0 builds fields of
+the ANTIC's length (262 or 312 lines), the picture at scan lines 32-223 on
+both. The cart plays a sound sample a scan
 line and measures how long the machine's fields really take (a timestamp
 at every field, averaged over 16), so it knows how many of the file's
-samples go by in a line: exactly 1 on the file's own standard, 0.9% more or
-less on the other (a sample skipped or played twice about every 109 lines),
-whatever the machine's crystal. Each picture comes in when its first
+samples go by in a line: 1 on the file's own standard (exactly 1.0 where
+the machine's clock, as the Pico's crystal sees it, is within about 4 ppm
+of the standard's; a sample skipped or played twice now and then further
+off), 0.9% more or less on the other (a sample skipped or played twice
+about every 109 lines), whatever the machine's crystal. Each picture comes in when its first
 sample plays and stays until the next one's: the clip runs at its own speed
 and pitch on any machine, at any frame rate, and a picture shows for a
 field more or less at times. The pictures have the hues of the file's
-standard: on the other the cart maps each hue to the machine's nearest (a
-lookup, `colortab.h`, made by `tools/a8video/mkcolortab.py`), so the
+standard: where the GTIA is the other standard's the cart maps each hue to
+the machine's nearest (a lookup, `colortab.h`, made by `tools/a8video/mkcolortab.py`), so the
 colours are close; true colours are on the file's own standard.
 
 The converter writes the file (`tools/a8video/a8v.py`).

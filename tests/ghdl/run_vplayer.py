@@ -25,7 +25,9 @@ the case and the SDRAM image (the 400/800 core's OS and the .car, the 64K RAM
 as sim.py has it at power-on), and runs tb_vplayer for N machine cycles from
 the reset's release: OUT/core.trace, GHDL's output in ghdl.txt, wall times
 in timing.txt. --std pal clears the status' NTSC bit (the core's PAL ANTIC
-and GTIA: 312 lines, $D014 bit 1-3 = 0) and the header's video byte is 1.
+and GTIA, one bit for both: 312 lines, $D014 bits 1-3 0) and the header's
+video byte is 1. The .car is the same for both (the player measures the
+machine: VID_START's data, which tb_vplayer's model reads).
 
 PATCHES is the diag's CYC_PATCHES (the selects, ANTIC's refresh) and
 ZERO_PATCHES, copied, plus the cart model's three: the address byte out of
@@ -144,7 +146,7 @@ def run(a):
         return code
     pal = a.std == 'pal'
     out = Path(a.out).resolve()
-    mkvid.make(out, pal)
+    mkvid.make(out)
     os_rom, car = Path(a.os).read_bytes(), (out / 'vplayer.car').read_bytes()
     sel, img = cc.car_payload(car)
     image = cc.sdram_image('400800', os_rom, img)

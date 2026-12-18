@@ -24,9 +24,11 @@
 --          NTSC rows, then 312 PAL), from the row vid_row; else $FF
 --   writes $D5F0 VID_CLOCK  the next row
 --          $D5F4 VID_FIELD  the field's first row
---          $D5F2 VID_START  the first row; its data (VCOUNT of the last line:
---                           130 NTSC, 155 PAL) picks the table (262/312 rows),
---                           as the cart's 262- or 312-line fields do
+--          $D5F2 VID_START  the first row; its data (the 6502's MACH, video.h's
+--                           VID_M_*): bit 0, a PAL ANTIC, picks the table (312
+--                           rows, else 262), as the cart's core 0 makes fields
+--                           of ANTIC's lines (bit 2, an NTSC GTIA, says only
+--                           the hues: the model's blocks have none)
 -- The row changes at the clock of the write's record; the 6502 reads the
 -- next block 7 cycles later at the soonest (JMP, then the opcode fetch),
 -- where the real cart (core 1) has three bus cycles to change it.
@@ -448,7 +450,7 @@ begin
 								when 16#F0# => vline := vline + 1;
 								when 16#F4# => vline := 0;
 								when 16#F2# => vline := 0;
-									if r_data = 130 then vbase := 0; else vbase := 262; end if;
+									vbase := (r_data mod 2) * 262;   -- bit 0, ANTIC's 312 lines: the PAL rows
 									report "VS " & integer'image(r_data) & " at " & integer'image(c);
 								when others => null;
 								end case;

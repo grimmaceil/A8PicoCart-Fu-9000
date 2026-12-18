@@ -191,13 +191,16 @@ vsim() {
 	"$OUT/vsim" "$@" > "$OUT/vsim.log" || { echo "vsim $*: FAIL"; cat "$OUT/vsim.log"; exit 1; }
 	runs=$((runs + 1))
 }
-# each run on both machines, with a clip of each version and standard: a
-# file of either standard plays on either machine (on the other's with its
-# hues mapped: colortab.h), at the rate the cart measures
+# each run on four machines, with a clip of each version and standard: a
+# file of either standard plays on an NTSC or a PAL ANTIC (its lines a field,
+# VCOUNT as documented) with an NTSC or a PAL GTIA (its hues: a file of the
+# other standard mapped, checked against the documented maps), the two mixed
+# machines too, at the rate the cart measures
 for clip in clip clipp c25 c30p; do
 for machine in ntsc pal; do
+for gtia in ntsc pal; do
 while read -r args; do
-	vsim "$OUT/$clip.A8V" $args machine=$machine
+	vsim "$OUT/$clip.A8V" $args machine=$machine gtia=$gtia
 done <<'RUNS'
 600
 200 fault=missstart
@@ -213,6 +216,7 @@ done <<'RUNS'
 150 key=fire held
 150 key=fire2 held
 RUNS
+done
 done
 done
 # the other frame rates, and machines 1% slow and fast (period: the field's
@@ -232,11 +236,21 @@ c25.A8V 600 machine=pal period=20256
 c30p.A8V 600 machine=ntsc period=16855
 c30p.A8V 600 machine=pal period=19855
 RUNS
-echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on an NTSC and a PAL machine, checked line by line, three faults mended, seven keys: both ports' fire; 15 to 29.97 pictures a second; machines 1% slow and fast)"
+# the real file of release v0.3 (no .expect: the structure alone): one start,
+# no underrun, every block in its line, the display list and its DMA in every
+# frame, the key's stop, the fade and the menu
+for machine in ntsc pal; do vsim "$HERE/../video/SAMPLE.A8V" 600 noexpect machine=$machine; done
+# the 6502 started on each cycle of a line (at=), on both ANTICs: the measure
+# of the machine whatever cycle its VCOUNT reads land on (NTSC's 131 on line
+# 261's cycle 111 among them; every other run starts on the same one)
+for machine in ntsc pal; do for at in $(seq 0 113); do vsim "$OUT/clip.A8V" 30 machine=$machine at=$at; done; done
+echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on NTSC and PAL ANTICs with NTSC and PAL GTIAs, every display line checked against the file, three faults mended, seven keys: both ports' fire; 15 to 29.97 pictures a second; machines 1% slow and fast; video/SAMPLE.A8V 600 fields on an NTSC and a PAL machine; the 6502 started on each of a line's 114 cycles on both ANTICs)"
 log=$(python3 -m unittest discover -s "$HERE/../tools/a8video/tests" -p "test_a8v*.py" 2>&1) || { echo "$log"; exit 1; }
 echo "test_a8v.py, test_a8vupgrade.py (the converter's file format, an old file made new): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
 python3 "$HERE/test_bench_ghdl.py" 2>/dev/null || { python3 "$HERE/test_bench_ghdl.py"; exit 1; }
 echo "test_bench_ghdl.py (the bench's ghdl suite: its hosts, jobs and scripts): PASS"
+log=$(python3 "$HERE/ghdl/test_check_video.py" 2>&1) || { echo "$log"; exit 1; }
+echo "test_check_video.py (the GHDL trace's checker: VCOUNT as the HRM has it, an ideal trace of each standard, broken ones fail): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
 # no personal paths or addresses in the tracked files (public repository)
 python3 "$HERE/check_private.py" "$HERE/.."
 rm -rf "$OUT"

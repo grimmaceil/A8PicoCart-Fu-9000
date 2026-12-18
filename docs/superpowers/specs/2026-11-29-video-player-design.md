@@ -73,7 +73,9 @@ Anti-goals (failure even if it "works"):
   mode 9 (PRIOR $4x: the pixel is a luminance 0-15, the hue comes from
   COLBK) and a hue line in GTIA mode 11 (PRIOR $Cx: the pixel is a hue
   0-15, the luminance comes from COLBK). PRIOR and COLBK must be rewritten
-  every line, in horizontal blank. After `STA WSYNC` the 6502 restarts at
+  every line, at its end (as built they land on cycles 107-108 and 111-112:
+  the right-hand overscan and the start of ANTIC's horizontal blank,
+  cycles 111-16). After `STA WSYNC` the 6502 restarts at
   cycle 105 of 114, so with A, X and Y loaded before it, about four stores
   land before the next line's playfield.
 - **Cycles.** A mode F line leaves ~60 CPU cycles (40 playfield, 9
@@ -163,8 +165,9 @@ cold starts into the player -> a key -> fade -> quit stub -> the menu.
 | $BFFA-$BFFF | cartridge header: CARTCS = start, $BFFC = 0, $BFFD = $04, CARTAD = an RTS | template |
 | $D5xx | reads: `vid_d5xx` (signature "A8V" at $D5F8-$D5FA); writes: $D5F0 VID_CLOCK, $D5F1 VID_STOP, $D5F2 VID_START, $D5DF VID_QUIT | core 1 |
 
-Screen line j (0-191) is scan line VID_FIRST_LINE + j (32 with three
-8-blank lines first: to be checked in Altirra). Line 2r is row r's
+Screen line j (0-191) is scan line VID_FIRST + j (32 with three
+8-blank lines first: to be checked in Altirra; `video.h`, on NTSC and PAL
+alike since 2026-12-18). Line 2r is row r's
 luminance line (mode 9), 2r+1 its hue line (mode 11); 40 bytes a line, two
 pixels a byte, high nibble first; the picture is the middle 75 pixels of
 80. Display list: 3 x $70, $4F $A000, 101 x $0F, $4F $B000, 89 x $0F, $41
@@ -321,11 +324,14 @@ What changed from the design above, all found on the user's 800 and 800XL:
   0; there's no switch.
 - **The 6502 makes every cart write from page 6 RAM** (`CLOCK_STUB`
   `$0600`, `FIELD_STUB` `$0606`, `START_STUB` `$060C`, `STOP_STUB`
-  `$0612`, `QUIT_STUB` `$0618`), so the three bus cycles after each are
-  RAM reads, not the cart's: core 1's work for a write can't make it late
-  for the next `$D5xx` read (on a 400/800 the cart samples each cycle a
-  fixed delay after RASTIME falls, and CCTL is decoded late on an 800).
-  Doing that work right after the write froze the 800.
+  `$0612`, `QUIT_STUB` `$0618`), so the 6502's three bus cycles after each
+  are RAM reads, not the cart's: core 1's work for a write can't make it
+  late for the 6502's next `$D5xx` read (on a 400/800 the cart samples each
+  cycle a fixed delay after RASTIME falls, and CCTL is decoded late on an
+  800). Doing that work right after the write froze the 800. (ANTIC's
+  cycles aren't the 6502's: on a display line it fetches the picture from
+  the cart 1 and 3 cycles after a `VID_CLOCK` write; `tests/sim/video_sim.mjs`
+  counts them since 2026-12-18.)
 - **Blocks are 40 bytes** (`VID_STRIDE`) and end `JMP next` (the clock
   stub, FRAME_TOP after line 0, FRAME_END after line 261, QUIT after the
   fade). Core 1 doesn't count lines: the 6502 says when a field ends
@@ -361,7 +367,9 @@ What changed from the design above, all found on the user's 800 and 800XL:
 - **Clips played:** Rick (25 fps, 8.4 s, 747 KB) and a 30 fps clip
   (27.7 s, 832 pictures, 1,558 KB): a new picture every two fields (once
   a loop every field), decoded in time on the Pico.
-- **Not done yet:** the bus simulation of `emulate_video` and the Altirra
-  model (planned under Testing above), PAL, the review's two experiments
+- **Not done yet:** the bus simulation of `emulate_video` (done since:
+  `tests/sim/video_sim.mjs`, 2026-12-14) and the Altirra
+  model (planned under Testing above), PAL (done since: v0.3.1,
+  `docs/400-800-PORT.md`, "The video player on PAL"), the review's two experiments
   (core voltage for 250 MHz; video samples ~6 cycles later than the scan
   measured).

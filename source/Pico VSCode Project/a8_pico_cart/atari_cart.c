@@ -1180,7 +1180,7 @@ volatile uint32_t vid_ready;		// fields core 0 has made (0 to vid_ready - 1)
 volatile uint32_t vid_underruns;	// fields core 1 played again, waiting for core 0
 volatile uint8_t vid_stop_req;		// the 6502 saw a key
 volatile uint8_t vid_quit_req;		// the 6502 went back to the menu
-volatile uint8_t vid_mstd;			// the machine, from the 6502 (VID_REG_START): 0 not yet, 1 NTSC, 2 PAL
+volatile uint8_t vid_mstd;			// the machine, from the 6502 (VID_REG_START): 0 not yet, else 0x80 | VID_M_*
 static volatile bool vid_active;	// a video plays: a fault paints the screen red (video_fault_paint)
 // The menu after a video: the Pico hasn't restarted, and the sample point
 // the last scan chose is kept, with no scan (CART_CMD_BUS_SCAN). It was
@@ -1959,8 +1959,8 @@ static FIL *vid_fil;			// in cart_ram, after it
 static uint32_t vid_pic_seq;	// the last field made with a new picture
 static int vid_cur;				// the picture (pair of windows) the last field made shows
 static vid_jumps_t vid_jumps;	// the 6502's jumps (vplayer.h)
-static uint8_t vid_last_sample;
-static uint8_t vid_colbk[VID_ROWS];	// the picture's COLBKs on a machine of the other standard (vid_map_colbk)
+static uint8_t vid_last_sample;	// the fade's start: the last field's last sample
+static uint8_t vid_colbk[VID_ROWS];	// the picture's COLBKs on the other standard's GTIA (vid_map_colbk)
 
 static int vid_read(void *ctx, void *buf, uint32_t n)
 {
@@ -2008,7 +2008,7 @@ static int video_open(const char *path, char *msg)
 		f_close(vid_fil);
 		strcpy(msg, r == VID_ERR_MAGIC ? "Not an A8V video" :
 			r == VID_ERR_VERSION ? "A8V: a newer version" :
-			r == VID_ERR_FORMAT ? "A8V: not APAC" : "A8V: bad file");
+			r == VID_ERR_FORMAT ? "A8V: bad header or record" : "A8V: bad file");
 		return -1;
 	}
 	for (int w = 0; w < 4; w++) {
@@ -2034,6 +2034,7 @@ static int video_open(const char *path, char *msg)
 	vid_quit_req = 0;
 	vid_pic_seq = 0;
 	vid_cur = 0;
+	vid_last_sample = 0;	// (a fade before the first field: from silence, not the last video's sound)
 	return 0;
 }
 
@@ -2069,22 +2070,16 @@ static void video_run(void)
 	vid_active = true;
 	multicore_launch_core1(video_core1);
 	int stopping = 0;	// 1: the fade next (its last line jumps to QUIT), 2: made
-	bool patched = false;
 	uint8_t audio[VID_LINES];
 	while (!vid_quit_req) {
 		if (!vid_mstd) {	// the 6502's first VID_REG_START says; core 1 ignores them until a field is ready
 			__wfe();
 			continue;
 		}
-		int pal = vid_mstd - 1, lines = pal ? VID_LINES_PAL : VID_LINES_NTSC;
-		// a file of the other standard: its hues through the tables, once a new picture (video.h)
-		const uint8_t *map = vid_s->hdr.pal != pal ? vid_colortab[vid_s->hdr.pal] : NULL;
+		int lines = vid_mstd & VID_M_PAL_ANTIC ? VID_LINES_PAL : VID_LINES_NTSC;	// ANTIC's
+		// a file of the other standard than the GTIA's: its hues through the tables, once a new picture (video.h)
+		const uint8_t *map = vid_s->hdr.pal == !(vid_mstd & VID_M_NTSC_GTIA) ? NULL : vid_colortab[vid_s->hdr.pal];
 		const uint8_t *colbk = map ? vid_colbk : vid_s->payload + VID_SCREEN_BYTES;
-		if (!patched) {		// PAL's display list starts three blank lines earlier: the JVB at its end says where
-			patched = true;
-			for (int w = 0; w < 4 && pal; w++)
-				vid_win[w][VP_JVB - 0xA000] = VP_DLIST_PAL & 0xFF;
-		}
 		if (stopping == 0 && vid_stop_req)
 			stopping = 1;
 		bool swap = vid_ready & 1;		// every other field swapped
@@ -2095,13 +2090,14 @@ static void video_run(void)
 		vid_field_t *f = &vid_ring[vid_ready % VID_RING];
 		if (stopping == 1) {
 			vid_fade_audio(audio, vid_last_sample, lines);
-			vid_build_field(f, pal, colbk, audio, swap, &vid_jumps, VP_QUIT);
+			vid_build_field(f, lines, colbk, audio, swap, &vid_jumps, VP_QUIT);
 			f->win = vid_win[vid_cur * 2 + swap];
 			stopping = 2;
 		} else {
-			// field vid_ready goes where field vid_ready - VID_RING was: f->t is when that one
-			// started (core 1 is at least VID_RING - 1 fields past it: it won't stamp it again).
-			// Field 0 starts with VID_REG_START, no stamp: from field 1's on
+			// field N = vid_ready goes where field N - VID_RING was: f->t is when that one
+			// started. Core 0 is here once vid_seq >= N - VID_RING + 1, so core 1 is at least
+			// a field past it and (vid_seq <= N - 1) never in this slot: it won't stamp it
+			// again. Field 0 starts with VID_REG_START, no stamp: from field 1's on
 			if (vid_ready > VID_RING)
 				vid_stream_clock(vid_s, f->t, lines);
 			int r = vid_stream_next(vid_s, audio, lines);
@@ -2120,7 +2116,7 @@ static void video_run(void)
 					vid_map_colbk(vid_colbk, vid_s->payload + VID_SCREEN_BYTES, map);
 				vid_pic_seq = vid_ready;
 			}
-			vid_build_field(f, pal, colbk, audio, swap, &vid_jumps, VP_FRAME_END);
+			vid_build_field(f, lines, colbk, audio, swap, &vid_jumps, VP_FRAME_END);
 			f->win = vid_win[vid_cur * 2 + swap];
 			vid_last_sample = audio[lines - 1];
 		}

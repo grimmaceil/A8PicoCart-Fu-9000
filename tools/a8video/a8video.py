@@ -2,14 +2,15 @@
 """Make an .A8V video for the A8PicoCart Fu 9000 from any clip.
 
   python tools/a8video/a8video.py CLIP [-o OUT.A8V] [--preview]
-         [--audio SOUND.wav] [--start S] [--end S] [--palette ALTIRRA.pal]
-         [--ffmpeg PATH] [--smooth N] [--grey]
+         [--standard ntsc|pal] [--audio SOUND.wav] [--start S] [--end S]
+         [--palette ALTIRRA.pal] [--ffmpeg PATH] [--smooth N] [--grey]
 
 The picture is APAC with a palette per line (75 x 96 colour pixels), the
 sound 8 bits a scan line of the file's standard; see a8v.py for the file and
 the design in docs/superpowers/specs/2026-11-29-video-player-design.md.
 The file is the clip's own frames, each once, with the sound that goes with
-it: no frame is ever added or repeated. A clip faster than the standard's
+it: no frame is ever added or repeated. Each frame is placed by its own time
+in the clip (a variable-rate clip's too); a clip faster than the standard's
 frame rate (NTSC 30000/1001, PAL 25) is thinned to it, evenly (keep()); the
 cart shows each picture for as long as its sound lasts, on any machine. The picture is
 read with OpenCV; the sound needs ffmpeg (found on PATH, in $A8V_FFMPEG or
@@ -43,24 +44,30 @@ WARN_BYTES = 8 * 1024 * 1024
 
 # the most pictures a second a file has: its standard's frame rate
 CAP = {0: Fraction(30000, 1001), 1: Fraction(25)}
+# a frame's time is good to 1 ms (--start, --end, keep()): Matroska and
+# WebM keep times to the ms (a 29.97 clip's frame 1 at 33 ms, not 33.37)
+SLACK = Fraction(1, 1000)
 
 
-def keep(n, fps, std=0):
-    """Which of a clip's n frames (fps a second, a Fraction) the file gets.
-    At or under the standard's frame rate: all of them. Over it: thinned
-    evenly by the clip's own time, frame 0 and then each frame i where
-    floor(i x cap / fps) goes up (60 fps on NTSC: every other; 30.000 on
-    NTSC: one in 1,001 goes; 30 on PAL: five of six stay). Never one twice."""
-    r = CAP[std] / fps
-    if r >= 1:
-        return list(range(n))
-    return [i for i in range(n) if i == 0 or math.floor(i * r) > math.floor((i - 1) * r)]
-
-
-def starts(kept, n, fps, rate):
-    """The sound sample each kept frame starts at (frame i is at i / fps
-    seconds, to the nearest sample), and the clip's end: len(kept) + 1."""
-    return [round(i / fps * rate) for i in kept + [n]]
+def keep(ts, std=0):
+    """Which frames the file gets, from their times ts (s from the first,
+    rising, exact Fractions; each frame's own, so a variable-rate clip's
+    too). The clip's time is in slots of 1 / cap, a picture at most in
+    each; a frame gets the first slot not yet taken that its time, +-1 ms,
+    touches, or goes. At or under the standard's frame rate that is every
+    frame; over it the clip is thinned evenly by its own time: 59.94 on
+    NTSC keeps every other frame, 60 500 of 1,001, 30.000 1,000 of 1,001;
+    50 on PAL every other, 30 five of six. Never one twice. (The plain
+    rule, keep a frame when floor(t x cap) goes up, loses a 29.97 mkv's
+    frame 1, and on a 30.000 mkv the ms jitter by the slip dropped 7 frames
+    for its 1: 3,571 of 3,600 in 2 minutes, not 3,596)"""
+    out, last = [], -1
+    for i, t in enumerate(ts):
+        s = max(last + 1, math.floor((t - SLACK) * CAP[std]))
+        if s <= math.floor((t + SLACK) * CAP[std]):
+            out.append(i)
+            last = s
+    return out
 
 
 def size_warning(nbytes):
@@ -70,29 +77,30 @@ def size_warning(nbytes):
     return None
 
 
-def open_clip(path):
-    """(the capture, its frames a second as a Fraction: 29.97 is 30000/1001)"""
+def frames_of(path):
+    """(time in s, BGR frame) of each of the clip's frames, in order. The
+    time is the frame's own: OpenCV's CAP_PROP_POS_MSEC after the read, its
+    pts from the stream's start (exact on mkv, mp4 and webm, variable-rate
+    ones too, measured), to the us as a Fraction: no float coin flip where
+    a time + 1 ms is a slot's start (1.001 s = 30 / (30000/1001)). A time
+    not after the one before is none (OpenCV says 0: the last frames out of
+    a decoder with B-frames in AVI and MPEG-PS, a raw stream's last or every
+    frame; measured, they crashed the run): the frame comes the stream's
+    nominal frame (CAP_PROP_FPS) after the one before. Always
+    from the first frame: OpenCV's time seek counts frames at the stream's
+    nominal rate, and on a variable-rate mkv/webm landed 0.4-1.4 s late (3 s
+    on webm: at 0)."""
     cap = cv2.VideoCapture(path)
     if not cap.isOpened():
         raise SystemExit(f"{path}: can't open it")
-    return cap, Fraction(cap.get(cv2.CAP_PROP_FPS) or 25.0).limit_denominator(1001)
-
-
-def frames_of(path, start, end):
-    """(index, BGR frame) of the frames that start from start up to (not at)
-    end seconds."""
-    cap, _ = open_clip(path)
-    if start:
-        cap.set(cv2.CAP_PROP_POS_MSEC, start * 1000)
-    i = 0
+    step, t = 1 / Fraction(cap.get(cv2.CAP_PROP_FPS) or 25.0).limit_denominator(1001), None
     while True:
         ok, f = cap.read()
         if not ok:
             break
-        if end is not None and cap.get(cv2.CAP_PROP_POS_MSEC) / 1000 >= end - 1e-6:
-            break
-        yield i, f
-        i += 1
+        u = Fraction(round(cap.get(cv2.CAP_PROP_POS_MSEC) * 1000), 1000000)
+        t = u if t is None or u > t else t + step
+        yield t, f
     cap.release()
 
 
@@ -137,48 +145,68 @@ def main(argv=None):
     LINES, FIELD_RATE, RATE = lines(std), field_rate(std), line_rate(std)
     pal = palette.load_pal(a.palette) if a.palette else palette.model(std)
 
-    # the picture: where it is (bars cropped, from every 10th frame), then
-    # each frame a field shows, fitted and converted in order
-    _, fps = open_clip(a.clip)
-    sample, n = [], 0
-    for i, f in frames_of(a.clip, a.start, a.end):
-        if i % 10 == 0:
-            sample.append(to_rgb(f))
-        n = i + 1
-    if not n:
+    # the timeline: the frames from --start up to (not at) --end by their
+    # own times, and the clip's end: where the frame after the last starts
+    # (the first at or after --end), or at the file's end the last frame's
+    # time plus the step before it (the container's last duration isn't
+    # read; on a steady clip the step is it). Where the picture is: bars
+    # cropped, from every 10th frame
+    ts, sample, t1, t2, fin = [], [], None, None, None
+    for t, f in frames_of(a.clip):
+        if a.end is not None and t >= a.end - SLACK:
+            fin = t
+            break
+        t1, t2 = t2, t                          # the last two frames read (before --start too)
+        if t >= a.start - SLACK:
+            if len(ts) % 10 == 0:
+                sample.append(to_rgb(f))
+            ts.append(t)
+    if not ts:
         raise SystemExit(f"{a.clip}: no frames")
+    if fin is None:
+        if t1 is None:
+            raise SystemExit(f"{a.clip}: one frame, and nothing says how long it shows")
+        fin = 2 * t2 - t1
     box = apac.find_box(sample)
     sample = None
-    kept = keep(n, fps, std)
-    wanted = set(kept)
+    # the kept frames fitted and converted, in order; each starts at its own
+    # time from the first frame, to the nearest sample of the file's rate
+    kept = keep([t - ts[0] for t in ts], std)
+    at = [round((t - ts[0]) * RATE) for t in [ts[i] for i in kept] + [fin]]
+    total = at[-1]
+    want = {ts[i]: i for i in kept}
     conv = apac.Apac(pal, smooth=a.smooth, grey=a.grey)
     pics, payloads, fitted = {}, {}, {}
-    for i, f in frames_of(a.clip, a.start, a.end):
-        if i in wanted:
+    for t, f in frames_of(a.clip):
+        i = want.pop(t, None)                   # (the same decode: the same times)
+        if i is not None:
             img = apac.fit(to_rgb(f), box)
             pics[i] = conv.convert(img)
             payloads[i] = apac.payload(pics[i])
             fitted[i] = img
-    print(f"picture: {box[2] - box[0]}x{box[3] - box[1]} at ({box[0]},{box[1]}) "
-          f"-> {PIC_W}x{ROWS}, {len(pics)} pictures of {n} frames at {float(fps):.2f} a second ({time.time() - t0:.0f} s)")
+        if not want:
+            break
+    print(f"picture: {box[2] - box[0]}x{box[3] - box[1]} at ({box[0]},{box[1]}) -> {PIC_W}x{ROWS}, "
+          f"{len(pics)} pictures of {len(ts)} frames ({len(ts) / float(fin - ts[0]):.2f} a second) ({time.time() - t0:.0f} s)")
 
-    # the sound: once, to the file's rate; each picture gets what plays until the next
-    at = starts(kept, n, fps, RATE)
-    total = at[-1]
+    # the sound, from the first frame's own time (not --start's: that may
+    # fall between frames) to the clip's end; resampled once, to the file's
+    # rate, and cut to the pictures' time before the fade, so the file ends
+    # faded to 0 (a sound shorter than the pictures fades at its own end,
+    # then voices off); each picture gets what plays until the next
     snd = None
     try:
-        src = a.audio or a.clip
-        got = audio.load_sound(src, audio.find_ffmpeg(a.ffmpeg), a.start, a.end)
+        got = audio.load_sound(a.audio or a.clip, audio.find_ffmpeg(a.ffmpeg), float(ts[0]), float(fin))
         if got is None:
             print("sound: the clip has none: silent")
         else:
             x, sr = got
-            snd = audio.to_8bit(audio.to_line_rate(audio.clean(x, sr), sr, RATE), RATE)
+            snd = audio.to_8bit(audio.to_line_rate(audio.clean(x, sr), sr, RATE)[:total], RATE)
     except RuntimeError as e:
         print(f"sound: {e}: silent")
     if snd is None:
         snd = np.zeros(total, np.uint8)
-    snd = np.concatenate([snd[:total], np.zeros(max(0, total - len(snd)), np.uint8)])
+    snd = np.concatenate([snd, np.zeros(total - len(snd), np.uint8)])
 
     info = a8v.write_a8v(out, [(snd[at[j]:at[j + 1]].tobytes(), payloads[i]) for j, i in enumerate(kept)], std)
     secs = total / RATE
