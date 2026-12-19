@@ -28,7 +28,7 @@
 > **To flash:** cart out of the Atari, hold the Pico's BOOTSEL button while
 > plugging it into a PC by USB, and copy the UF2 to the `RPI-RP2` drive
 > that appears. The cart comes back as the `A8-PICOCART` drive: copy your
-> `.CAR`, `.ROM`, `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files
+> `.CAR`, `.ROM`, `.BIN` (from v0.3.5), `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files
 > there, in folders if you like, and eject it before unplugging. **Coming
 > from v0.2.2, from upstream's firmware or from any build before v0.2.23,
 > take the [upgrade steps](#upgrading-to-v03) instead:** the drive is made
@@ -94,10 +94,18 @@ too, every feature below included.
 
   The original's 34 types (1, 2, 3, 8-15, 17, 18, 22, 26-29, 33-35, 39-41,
   43-46, 50-52, 54, 57, 58) are all kept, now on the 400/800 as well.
-  `.ROM` files without a header are typed by their size, as before (8K,
-  16K, 32K XEGS, 64K XEGS, 128K XEGS). Which types have been on a real
+  Up to v0.3.4 `.ROM` files without a header are typed by their size, as
+  in the original (8K, 16K, 32K XEGS, 64K XEGS, 128K XEGS). Which types have been on a real
   machine so far: [docs/cart-survey.md](docs/cart-survey.md) (53, 59, 69
   and 70 only in the bus simulation: no image to try).
+- **Cartridge files by what is in them** (v0.3.5, in the source, not on a
+  real Atari yet). The menu lists `.BIN` beside `.CAR` and `.ROM`. A CAR
+  header is used whatever the file is called. A dump without one shows
+  the types of its size that run on that machine, the cart's guess first
+  (8K and 16K standard, 32K-512K XEGS, 1 MB AtariMax 8 Mbit old, 2 MB
+  MegaCart), and RETURN or fire starts the highlighted one; a size with
+  one type (2K, 40K, 4 MB) starts at once. Remember keeps the type picked.
+  [docs/manual/Cartridges.md](docs/manual/Cartridges.md#car-rom-and-bin-files).
 
 ### Disks, tapes and programs
 
@@ -112,9 +120,9 @@ too, every feature below included.
   for the next disk, and for many programs the cart **flips by itself**
   when the program looks for something that isn't on the disk.
 - **BASIC as a switch in the menu** (tap OPTION) for disks and `X`: off
-  unless switched on, so games that need it off just run. On a 400/800,
-  whose BASIC was a cartridge, the cart shows an 8K BASIC image from
-  `/BASIC-ROM` on its drive.
+  unless switched on, so games that need it off just run. On a 400/800
+  and a 1200XL, which have no BASIC built in, the cart shows an 8K BASIC
+  image from `/BASIC-ROM` on its drive.
 - **`X` boots the Atari with no cartridge image** (the printer and BASIC
   still work).
 - **Cassette images (`.CAS`)**: one-part tapes load like an XEX.
@@ -340,8 +348,8 @@ From v0.2.23 or later, flashing is enough: the files stay.
   work unshifted only.
 - **BASIC: tap OPTION in the menu.** For disk images and `X`. Off when the
   cart starts (unless Remember kept it on), so games that need BASIC off
-  just run (no need to hold OPTION). On an XL/XE it is the built-in BASIC. On a 400/800, whose BASIC
-  was a cartridge, put an 8K BASIC image in the folder `/BASIC-ROM` on the
+  just run (no need to hold OPTION). On an XL/XE it is the built-in BASIC. On a 400/800 or a 1200XL,
+  which have no BASIC built in, put an 8K BASIC image in the folder `/BASIC-ROM` on the
   cart's drive (the first `*.rom`, else `*.bin`, else `*.car`, and only
   then its size is checked: keep one image there; the folder is made when
   the cart is on USB) and the cart shows it to the Atari.
@@ -386,6 +394,14 @@ From v0.2.23 or later, flashing is enough: the files stay.
   MegaCart 4 MB (63); also Right slot 8K and 4K and Low bank 8K (21, 59,
   53; the right-slot ones on a 400/800 only, the cart in the left slot). Not every type has been on a
   real machine yet: [docs/cart-survey.md](docs/cart-survey.md).
+- **Cartridge dumps without a header** (v0.3.5): RETURN on a `.ROM`,
+  `.BIN` or `.CAR` without a CAR header, when two or more types of its
+  size run on the machine, lists them (the cart's guess first,
+  `[Pick cart type]` on the help line); RETURN or fire starts the
+  highlighted type, `Esc`, `B` or the stick left on the first row go back
+  to the folder. A file with a header starts as its header says, whatever
+  its name. With Remember on, a power-on starts the file as the type
+  picked, with no list.
 - **The drive** is 30,600 sectors from v0.2.23 (the fix for upstream's
   flash layer): after flashing over an older build it must be made again
   once, by the [upgrade steps](#upgrading-to-v03). Until then a

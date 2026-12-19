@@ -17,8 +17,8 @@ slot only (why: [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge
    the original A8PicoCart firmware, v0.2.2, or any build before v0.2.23,
    follow the [upgrade steps](USB-Drive-and-Firmware.md#upgrading-to-v03)
    instead.
-2. **Copy your files to `A8-PICOCART`** from the PC: `.CAR` and `.ROM`
-   (cartridges), `.XEX` (programs), `.ATR`, `.XFD` and `.ATX` (disks),
+2. **Copy your files to `A8-PICOCART`** from the PC: `.CAR`, `.ROM` and
+   `.BIN` (cartridges; `.BIN` from v0.3.5), `.XEX` (programs), `.ATR`, `.XFD` and `.ATX` (disks),
    `.CAS` (tapes), `.TXT` (text) and `.A8V` (videos). You can make folders
    to sort them.
 3. **Eject the drive** on the PC before unplugging the cable: the cart writes
@@ -43,8 +43,8 @@ slot only (why: [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge
   RETURN. **Hold SELECT** while a program reads the disk to change to the next
   one. [Disks and Tapes](Disks-and-Tapes.md).
 - **BASIC is off** unless you tap **OPTION** in the menu ("BASIC" in inverse
-  on the bottom line). On a 400/800 it needs an 8K BASIC image in the cart's
-  `/BASIC-ROM` folder.
+  on the bottom line). On a 400/800 or a 1200XL (no BASIC built in) it
+  needs an 8K BASIC image in the cart's `/BASIC-ROM` folder.
 - **`X`** boots the Atari with no cartridge image (from a real disk drive,
   for example), with BASIC as the switch says.
 - **Printing** from a disk program goes to text files in `/PRINTER` on the
@@ -53,7 +53,8 @@ slot only (why: [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge
   power-on.
 - **On a 32K 400/800** the cart adds the missing 16K (the `K=48K` mark on the
   bottom line): [The Atari 400 and 800](Atari-400-and-800.md).
-- **Back to the menu** from a game: the cart's reset button, then RESET on
-  the Atari if the menu doesn't come by itself.
+- **Back to the menu** from a game, or **a lock-up**: the cart's reset
+  button, then RESET on the Atari twice; only if the menu still doesn't
+  come, switch the Atari off and on.
 - **A damaged drive:** hold fire on joystick 1 while switching on, then
   press `R` at `Reset flash memory?` (this erases the cart's files).

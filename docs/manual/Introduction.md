@@ -19,7 +19,9 @@ pages are the cart's manual, for both; the same pages make
 
 ## What it does
 
-- **Cartridges**: 64 cartridge types, 2K to 4 MB, on every machine
+- **Cartridges**: 64 cartridge types, 2K to 4 MB, on every machine; from
+  v0.3.5 a CAR header is found whatever the file's name, and a dump without
+  one gets a list of the types of its size to pick from
   ([Cartridges](Cartridges.md)).
 - **Disks**: ATR, XFD and protected ATX images through the computer's own
   disk routine, up to four drives and a list of ten disks, BASIC on or off

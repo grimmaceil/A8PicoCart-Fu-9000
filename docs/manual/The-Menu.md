@@ -8,7 +8,7 @@
 |---|---|
 | 0-4 | The banner, with the firmware's version (`V0.3`) at its top left |
 | 5-21 | The files: 17 to a page, folders first, then by name |
-| 22 | The help line: `Ret=Run < >=Drive B=Back X=Boot Esc=Find` (`[Search results]` at its right after a search) |
+| 22 | The help line: `Ret=Run < >=Drive B=Back X=Boot Esc=Find` (`[Search results]` at its right after a search, `[Pick cart type]` in [the type list](#the-type-list)) |
 | 23 | The switch line: `Option=BASIC P=PRINTER R=REMEMBER K=48K` |
 
 - **Left of each name**, in inverse: `DIR` for a folder, `D1:` to `D4:` for
@@ -19,10 +19,11 @@
 - **The switch line:** each word is in inverse while its switch is on:
   BASIC, PRINTER, REMEMBER, and `48K` (the `K=48K` part shows only on a
   400/800 with 32K: [The Atari 400 and 800](Atari-400-and-800.md)).
-- **Which files are listed:** folders and `.CAR`, `.ROM`, `.XEX`, `.ATR`,
-  `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files, in any letter case. Not
-  `.BIN` or `.COM` files (rename a `.BIN` cartridge dump to `.ROM`), not
-  hidden or system files. Up to 255 entries a folder.
+- **Which files are listed:** folders and `.CAR`, `.ROM`, `.BIN`, `.XEX`,
+  `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files, in any letter
+  case (`.BIN` from v0.3.5; before it, rename a `.BIN` cartridge dump to
+  `.ROM`). Not `.COM` files, not hidden or system files. Up to 255 entries
+  a folder.
 
 ## Keys in the file list
 
@@ -36,8 +37,8 @@ nothing. CAPS doesn't matter.
 | cursor down, `=` | Down one (past a page's bottom: the next page) |
 | `*`, cursor right | A page on (on the last page: the last file) |
 | `+`, cursor left | A page back (on the first page: the first file) |
-| `b` | Up one folder (from search results: back to the folder) |
-| `Esc` | Search ([below](#search)) |
+| `b` | Up one folder (from search results or the type list: back to the folder) |
+| `Esc` | Search ([below](#search)); in the type list: back to the folder |
 | `x` | X=Boot: start the Atari with no cartridge image ([Disks and Tapes](Disks-and-Tapes.md#xboot-no-cartridge)) |
 | `>` (or INSERT) | Add the highlighted disk image to the drive list |
 | `<` (or CLEAR) | Take the last disk off the drive list |
@@ -59,7 +60,7 @@ and 4 aren't read).
 |---|---|
 | up / down | Up or down one; held, it repeats |
 | right / left | A page on / back |
-| left on a list's first entry, first page | In a folder or a search's results: as `b` (back) |
+| left on a list's first entry, first page | In a folder, a search's results or the type list: as `b` (back) |
 | fire | As RETURN (on the press) |
 
 ## What RETURN does
@@ -67,8 +68,7 @@ and 4 aren't read).
 | File | What happens |
 |---|---|
 | folder | Opens it |
-| `.CAR` | Starts the cartridge; its type is in the file's header ([Cartridges](Cartridges.md)) |
-| `.ROM` | Starts the cartridge; its type is decided by its size ([Cartridges](Cartridges.md#car-files-and-rom-files)) |
+| `.CAR` `.ROM` `.BIN` | Starts the cartridge as its CAR header says, whatever the file's name. Without a header: if two or more types of its size run on this Atari, [the type list](#the-type-list) first; a size with one type (2K, 40K, 4 MB) starts as that type ([Cartridges](Cartridges.md#car-rom-and-bin-files)) |
 | `.XEX` | Loads and runs the program, BASIC off (up to 128K) |
 | `.ATR` `.XFD` `.ATX` | Boots the disk as D1:. **If the drive list isn't empty, it boots the drive list instead**, whichever disk image is highlighted |
 | `.CAS` | Loads the tape's boot program, BASIC off |
@@ -95,12 +95,32 @@ The results are a list like any other (the help line shows
 list, `b` goes back to the folder. `Esc` again searches the folder, not the
 results.
 
+## The type list
+
+(v0.3.5) RETURN or fire on a cartridge file without a CAR header, when two
+or more types of its size run on this Atari, shows those types in the file
+list's place (rows 5-21): each row a type's name and its CAR number
+(`XEGS 64K (13)`), the cart's guess first and highlighted, nothing left of
+the names, and `[Pick cart type]` at the help line's right. Every size's
+list: [Cartridges](Cartridges.md#car-rom-and-bin-files).
+
+| Key | What it does |
+|---|---|
+| RETURN, fire | Start the file as the highlighted type |
+| cursor up/down, `-`, `=`, the stick, the page keys | Move, as in a folder |
+| `Esc`, `b`, the stick left on the first row | Back to the folder, read again, the highlight on its first entry (after a search: the folder searched from, not the results) |
+| `>` | Nothing |
+
+The switches (OPTION, `p`, `r`, `k`), `x`, `<` and `?` work as in a
+folder. With Remember on, the file is remembered with the type picked:
+after a power-on it starts as that type, with no list.
+
 ## Messages
 
 ![An error message](../../images/manual/menu-error.png)
 
 - **An error** shows in a box: `Error:`, the message, and `Press a key`.
-  **Press a key on the keyboard** (fire doesn't close it); the menu then
+  **Press a key on the keyboard, or fire** (v0.3.4 on); the menu then
   shows the folder again from its top. What the messages mean:
   [Troubleshooting](Troubleshooting.md#messages).
 - **`No valid files to display`**: the folder has no files the menu lists.
@@ -157,8 +177,9 @@ every menu start ([USB Drive and Firmware](USB-Drive-and-Firmware.md#timingtxt))
 ## The cart's reset button
 
 The button on the cart (on the Pico's RUN pin) resets the Pico. The Atari
-usually crashes: press RESET on the Atari to get the menu back. On a
-400/800 the menu often comes back by itself.
+usually crashes: press RESET on the Atari twice to get the menu back, and
+only if it still doesn't come, switch the Atari off and on. On a 400/800
+the menu often comes back by itself.
 
 The button also **forgets Remember** (at once, whatever happens next),
 switches BASIC off, empties the drive list and goes back to the root

@@ -81,9 +81,11 @@ BASIC (a BASIC program, a DOS menu that returns to BASIC) needs it on; most
 games need it off. The switch is kept until the cart's button (with
 Remember on, over power-off too).
 
-- **On an XL/XE** it is the computer's own built-in BASIC.
-- **On a 400/800** (and a 1200XL), whose BASIC was a cartridge, the cart
-  shows an 8K BASIC image at the same time as the disk. Put one in the
+- **On an XL/XE** it is the computer's own built-in BASIC (all but the
+  1200XL).
+- **On a 400/800 or a 1200XL**, which have no BASIC built in (theirs was a
+  cartridge), the cart shows an 8K BASIC image at the same time as the
+  disk. Put one in the
   folder **`/BASIC-ROM`** on the cart's drive: an 8,192-byte `.ROM` or
   `.BIN`, or an 8,208-byte `.CAR`. The cart takes the first `.ROM` in the
   folder, else the first `.BIN`, else the first `.CAR`, and only then checks
@@ -97,9 +99,10 @@ Remember on, over power-off too).
 **`x`** in the menu starts the Atari as if no cartridge were there: it boots
 from a real drive (D1: and up are the real SIO bus), or into BASIC, or the
 memo pad / self-test. BASIC follows the switch (on an XL/XE too: switched
-off unless you tap OPTION first). The cart's printer and, on a 400/800, its
-BASIC image still work. (On a 400/800 with the printer switched off and no
-BASIC to show, the cart switches itself off completely.)
+off unless you tap OPTION first). The cart's printer and, on a 400/800 or
+a 1200XL, its BASIC image still work. (On a 400/800 with the printer
+switched off and no BASIC to show, the cart switches itself off
+completely.)
 
 ## Tapes (`.CAS`)
 

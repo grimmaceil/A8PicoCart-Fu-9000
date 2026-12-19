@@ -1,30 +1,77 @@
 # Cartridges
 
-The cart plays cartridge images from its drive: `.CAR` files (a 16-byte
-header that names the cartridge type) and `.ROM` files (a plain dump). Every
+The cart plays cartridge images from its drive: `.CAR`, `.ROM` and `.BIN`
+files (`.BIN` from v0.3.5). Every
 image, 2K to 4 MB, is served straight from the cart's flash, with the bank on
 screen held in a 16K buffer in the Pico's RAM, by the same code on a 400/800
 and on an XL/XE. (The original A8PicoCart copied images of up to 128K into
 RAM and ran on the XL/XE only.)
 
-## CAR files and ROM files
+## CAR, ROM and BIN files
 
-A CAR file says what kind of cartridge it is; a ROM file doesn't. An 8K ROM
-could be a standard 8K cartridge or an 8K OSS one, so the cart decides a ROM
-file's type by its size alone:
+A CAR file starts with a 16-byte header that names the cartridge type; a
+ROM or BIN file is usually a plain dump with no header. From v0.3.5 the
+cart goes by what is in the file, not by its name:
 
-| ROM file size | Cartridge type |
-|---|---|
-| 8K | Standard Atari 8K |
-| 16K | Standard Atari 16K |
-| 32K | Atari XEGS 32K |
-| 64K | Atari XEGS 64K |
-| 128K | Atari XEGS 128K |
+- **A file with a CAR header** starts as its header says, whether it is
+  named `.CAR`, `.ROM` or `.BIN`. The header counts when the file starts
+  with `CART`, then three zero bytes and the number of a type the cart has
+  ([below](#supported-cartridge-types)), and the file is exactly 16 bytes
+  longer than that type's image. The header's checksum isn't checked. A
+  file that starts with `CART` but doesn't fit that gives `CAR file is
+  wrong size`.
+- **A file without a header** (a `.CAR` without one too) can be any type of
+  its size: an 8K dump could be a standard 8K cartridge, an OSS 8K, a
+  Phoenix ... If two or more types of its size run on this Atari, the menu
+  shows them in the file list's place, the cart's guess first and
+  highlighted, with `[Pick cart type]` on the help line. **RETURN or fire
+  starts the highlighted type**; `Esc`, `b`, or the stick left on the first
+  row go back to the folder ([The type list](The-Menu.md#the-type-list)).
+  A size with one type (2K, 40K, 4 MB) starts at once, with no list. A
+  size no type has gives `Unsupported ROM size`.
+- **Remember** keeps the type picked: after a power-on the file starts as
+  that type again, with no list. (A file remembered by firmware before
+  v0.3.5 starts as the guess.)
 
-Any other size gives `Unsupported ROM size`. For anything else, use a CAR
-file.
+Up to v0.3.4 the cart typed a ROM file by its size alone (8K standard, 16K
+standard, 32K-128K XEGS), a `.ROM` with a header gave `Unsupported ROM
+size`, and `.BIN` files weren't listed.
 
-## Supported cartridge types (CAR files)
+The sizes, the guess and the list (the names as the list shows them; the
+sizes exact: 8K is 8,192 bytes, 1 MB 1,048,576):
+
+| Size | The guess, first in the list | The rest of the list, in its order |
+|---|---|---|
+| 2K | 2K (57) | none: it starts at once |
+| 4K | 4K (58) | Blizzard 4K (46), Right slot 4K (59) |
+| 8K | Standard 8K (1) | OSS 8K (44), Phoenix 8K (39), J(atari)Cart 8K (104), Right slot 8K (21), Low bank 8K (53) |
+| 16K | Standard 16K (2) | OSS 16K 034M (3), OSS 16K 043M (45), OSS 16K type B (15), MegaCart 16K (26), Blizzard 16K (40), J(atari)Cart 16K (105) |
+| 32K | XEGS 32K (12) | Williams 32K (22), Switchable XEGS 32K (33), MegaCart 32K (27), MicroCalc/Ultracart 32K (52), aDawliah 32K (69), J(atari)Cart 32K (106) |
+| 40K | Bounty Bob 40K (18) | none: it starts at once |
+| 64K | XEGS 64K (13) | Williams 64K (8), Express 64K (9), Diamond 64K (10), SpartaDOS X 64K (11), XEGS 64K banks 8-15 (67), Switchable XEGS 64K (34), MegaCart 64K (28), Turbosoft 64K (50), aDawliah 64K (70), J(atari)Cart 64K (107) |
+| 128K | XEGS 128K (14) | SpartaDOS X 128K (43), Switchable XEGS 128K (35), ATRAX 128K (17), MegaCart 128K (29), AtariMax 1 Mbit 128K (41), Turbosoft 128K (51), SIC!Cart 128K (54), J(atari)Cart 128K (108) |
+| 256K | XEGS 256K (23) | Switchable XEGS 256K (36), MegaCart 256K (30), SIC!Cart 256K (55), J(atari)Cart 256K (109) |
+| 512K | XEGS 512K (24) | Switchable XEGS 512K (37), MegaCart 512K (31), SIC!Cart 512K (56), J(atari)Cart 512K (110) |
+| 1 MB | AtariMax 8 Mbit 1 MB old (42) | XEGS 1 MB (25), Switchable XEGS 1 MB (38), MegaCart 1 MB (32), AtariMax 8 Mbit 1 MB new (75), J(atari)Cart 1 MB (111) |
+| 2 MB | MegaCart 2 MB (64) | MegaMax 2 MB (61) |
+| 4 MB | Flash MegaCart 4 MB (63) | none: it starts at once |
+
+The list leaves out what can't run on this Atari:
+
+- **On an XL/XE:** Right slot 8K and 4K (21, 59): the XL/XE OS doesn't
+  start a right-slot cartridge. A 4K then lists two types, an 8K five.
+- **On an 800 with a cartridge in its right slot** (keep it empty:
+  [below](#on-an-atari-400-or-800)): every type that shows $8000-$9FFF
+  (standard 16K, XEGS and switchable XEGS, MegaCart, MegaMax, Flash
+  MegaCart, SIC!Cart, Blizzard 16K, Bounty Bob, Right slot and Low bank).
+  Where that takes the guess out, the first type left leads (a 16K lists
+  OSS 16K 034M first). Without a list the cart starts only the guess or
+  the type picked, never another type: so a 256K or 512K (only
+  J(atari)Cart left), a 40K, 2 MB or 4 MB (none left), and a Remember
+  start whose type this Atari now refuses get `Cart needs right slot
+  empty`.
+
+## Supported cartridge types
 
 64 types. **New** marks the 30 the original A8PicoCart didn't have.
 
@@ -80,12 +127,14 @@ was at hand).
   RD4 to +5V, and the Pico's pin on that line is a 3.3V pin wired straight
   to the cartridge edge: it can be damaged. If the menu sees a cartridge in
   the right slot, it refuses images that need $8000-$9FFF with
-  `Cart needs right slot empty`.
+  `Cart needs right slot empty` (for a file without a header it leaves
+  those types out of the list: [above](#car-rom-and-bin-files)).
 - **Right slot images (types 21, 59)** run with the cart in the **left**
   slot (never put the cart itself in the right slot: it fries the Pico), on a
   400/800 only: the XL/XE OS
   doesn't start a right-slot cartridge, so on an XL/XE the menu says
-  `Right slot cart: 400/800 only`.
+  `Right slot cart: 400/800 only` for a CAR file of those types (and
+  leaves them out of a headerless file's list).
 - **48K for a 32K machine.** On a 400/800 without RAM at $8000-$BFFF, the
   cart puts its own RAM ("bank 3") wherever the cartridge shows nothing
   (an 8K cartridge leaves $8000-$9FFF): see [The Atari 400 and 800](Atari-400-and-800.md).
@@ -99,16 +148,22 @@ was at hand).
 
 ## Converting to CAR format
 
+From v0.3.5 a dump doesn't need converting for the cart to know its type
+(the type list above), but a CAR file starts at once, with no list.
+
 Utilities are available to convert ROM/BIN files into the CAR file format.
 The ROM2CAR utility available on the Ultimate Cart website provides an easy
 drag and drop interface: https://github.com/robinhedwards/UltimateCart/
 
 ## Problem files
 
-You may come across files with a `.BIN` extension. These are often just ROM
-files and can be renamed to `.ROM` (the menu doesn't list `.BIN` files). You
-may also find ROM files where the menu gives the error `Unsupported ROM
-size`. This happens when the ROM file is not one of the sizes above; often
-the dump has already been converted to a CAR file (with a 16-byte header) but
-has been wrongly named, and you can simply rename the file from `.ROM` to
-`.CAR`. A file that is all $FF bytes is a failed dump, not a game.
+- **`Unsupported ROM size`:** the file has no CAR header and its size is
+  none of the thirteen above.
+- **`CAR file is wrong size`:** the file starts with `CART`, but the rest
+  of its header doesn't fit: a type the cart doesn't have, or the file
+  isn't 16 bytes longer than that type's image.
+- **The wrong type picked** (the game doesn't run, or runs wrong): back to
+  the menu with the cart's button (then RESET on the Atari if the menu
+  doesn't come by itself) and pick another. With Remember on, switching
+  off and on starts the same pick again; the button forgets it.
+- **A file that is all $FF bytes** is a failed dump, not a game.

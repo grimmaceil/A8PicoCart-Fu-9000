@@ -1,5 +1,13 @@
 # Troubleshooting
 
+## The Atari locks up
+
+In this order, before switching off:
+
+1. **Press the cart's button** (on the cart, the Pico's reset).
+2. **Press RESET on the Atari, twice.** The menu comes back.
+3. Only if it still doesn't: **switch the Atari off and on.**
+
 ## Known issues and limits (v0.3 and v0.3.1)
 
 - **Atari 800: the cart in the right slot fries the Pico.** Left slot only:
@@ -21,28 +29,34 @@
   the other standard has close colours, not true ones. v0.3.1's player
   has not run on a real Atari yet (its simulations pass); a file made by
   today's converter needs v0.3.1 ([Videos](Printer-Text-and-Videos.md#videos)).
+- **The cart's button while a video plays locks the Atari up**: a black,
+  silent screen on the 800 and the 800XL; the steps above don't bring it
+  back, only switching off and on does. The 6502 runs the player's code
+  from the cart on every scan line, so while the Pico restarts it runs into
+  an empty bus. Stop a clip with a key or fire first. (RESET on the Atari
+  is fine: the clip starts again.)
 - **The cart's button on a 400/800 with less than 48K** can lock a game up
   until the Atari is switched off and on:
   [The Atari 400 and 800](Atari-400-and-800.md#the-carts-button).
-- The menu's `/BASIC-ROM/README.TXT`, written by the firmware, calls the
-  switch line "the second row from the bottom": it is the bottom row.
+- A `/BASIC-ROM/README.TXT` written by firmware before v0.3.4 calls the
+  switch line "the second row from the bottom": it is the bottom row. (The
+  cart writes the file only when it's missing: delete it on USB for the
+  new one.)
 - What v0.3 was tested on: the developer's 800 (32K plus the cart's 48K
   feature) and 800XL. The release before it was also reported working on a
   400 and an XE.
 
 ## Messages
 
-The menu shows these in its error box (press a key on the keyboard to go
-on).
+The menu shows these in its error box (press a key on the keyboard, or
+fire, to go on).
 
 | Message | Why |
 |---|---|
-| `Unsupported CAR type` | The CAR file's type isn't one of the 64 ([Cartridges](Cartridges.md)) |
-| `Unsupported ROM size` | A `.ROM` file isn't 8, 16, 32, 64 or 128K. Often it's a CAR file named `.ROM`: rename it |
-| `CAR file is wrong size` | The CAR file's size doesn't match its type |
-| `Bad CAR file` | The file is too short to be a CAR file |
+| `Unsupported ROM size` | A cartridge file without a CAR header whose size no type has: not 2K, 4K, 8K, 16K, 32K, 40K, 64K, 128K, 256K, 512K, 1 MB, 2 MB or 4 MB exactly ([Cartridges](Cartridges.md#car-rom-and-bin-files)). (Up to v0.3.4: a `.ROM` not 8, 16, 32, 64 or 128K, a `.ROM` with a header included) |
+| `CAR file is wrong size` | The file starts with `CART`, but the rest of its header doesn't fit: a type the cart doesn't have, or the file isn't 16 bytes longer than that type's image. (Up to v0.3.4 also `Unsupported CAR type` and `Bad CAR file`) |
 | `Cart needs right slot empty` | An 800 with a cartridge in its right slot: take it out, and switch off and on |
-| `Right slot cart: 400/800 only` | CAR type 21 or 59 on an XL/XE |
+| `Right slot cart: 400/800 only` | A file whose CAR header says type 21 or 59, on an XL/XE |
 | `Cart file/XEX too big (>128k)` | An XEX file over 128K |
 | `Big cart: file not in flash`, `Big cart: flash check failed` | The cart couldn't read the file's place in its flash. Copy the file again; if it stays, a flash reset |
 | `CAS file has turbo data` | A turbo tape: not supported |
@@ -55,20 +69,23 @@ on).
 | `Can't open file`, `Can't read file`, `Can't read directory`, `Can't read flash memory`, `Problem searching flash` | The cart's drive is damaged: copy your files off, then a [flash reset](USB-Drive-and-Firmware.md#the-flash-reset) |
 | `Pico fault ...`, `Pico stalled in cmd ...` | The firmware crashed and restarted. Please report it, with the message |
 
-No message, but no BASIC on a 400/800: see `/BASIC-ROM` in
+No message, but no BASIC on a 400/800 or a 1200XL: see `/BASIC-ROM` in
 [Disks and Tapes](Disks-and-Tapes.md#basic).
 
 ## Problem files
 
-- **`.BIN` files** are often just ROM files: rename them to `.ROM` (the menu
-  doesn't list `.BIN`).
-- **`Unsupported ROM size`:** the file isn't one of the five plain sizes; it
-  may be a CAR file (16 bytes longer) with the wrong name: rename `.ROM` to
-  `.CAR`.
+- **`.CAR`, `.ROM` and `.BIN` files** are taken by what is in them, from
+  v0.3.5: a CAR header wherever it is, and without one the types of the
+  file's size to pick from ([Cartridges](Cartridges.md#car-rom-and-bin-files)).
+  Up to v0.3.4 the menu didn't list `.BIN` (rename it `.ROM`), and a CAR
+  file named `.ROM` gave `Unsupported ROM size` (rename it `.CAR`).
+- **A game that doesn't run after a pick from the type list:** it may be
+  another type of that size. Back to the menu (the cart's button) and pick
+  another; with Remember on, the button also forgets the wrong pick.
 - **A file of nothing but $FF bytes** is a failed dump, not a game.
 - **ROM2CAR** (in the Ultimate Cart project,
   https://github.com/robinhedwards/UltimateCart/) converts ROM/BIN files to
-  CAR files with a drag and drop.
+  CAR files with a drag and drop; a CAR file starts with no list.
 
 ## Reporting a problem
 

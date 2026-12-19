@@ -2,6 +2,46 @@
 
 None of these need an Atari.
 
+**From v0.3.5 (branch `video-pal`): a cartridge file is what its bytes
+say, and a file without a header gets a type list** (OPEN_ITEM answers 9:
+[../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Cart files by
+content"). What changed in the tests:
+- `test_bigcart.c` (`test_pick`): the header rule on made-up headers of
+  all 64 types (right; the checksum random or 0, not looked at; the file
+  one byte over or under, or without its 16 bytes; each of bytes 0-6
+  wrong; 16 types the cart doesn't have); the guess for each of the 13
+  sizes, a type of that size, a guess for every row's size and none for
+  15 other sizes; the candidates for every size on a 400/800, an 800 with
+  a right-slot cartridge and an XL/XE (as many as the rows served there,
+  the guess first, the rest in the table's order, each once, nothing
+  written past the count, none for other sizes), and six lists by hand
+  (16K with a right-slot cartridge: 3, 45, 15, 105; 64K: 13, 8, 9, 10, 11,
+  67, 34, 28, 50, 70, 107; 40K with a right-slot cartridge: none); the
+  refusal messages; the names (30 characters at most, plain ASCII, their
+  own number last, no two alike). "Type 67 is type 13's row" ignores the
+  name too. It prints `the pick: 64 types' headers, 13 sizes' guesses, 27
+  lists of two or more on three machines (the longest 11), 64 names`.
+- `test_remember.c`: the record's byte 15, the type picked: a round trip
+  for every kind with types 0-255 in steps of 15, nonzero for a cartridge
+  only, the CRC right; a record from before reads 0; Remember off writes
+  0; another type is a new write, the same type none. `same_state`
+  compares the type, so every round trip and version 1 record checks it
+  too.
+- Both checked by 21 breaks, each made in a copy of `bigcart.h` or
+  `remember.c` and compiled against the real tests (the header, the
+  guess, the candidates, the messages, the names; byte 15 not written, not
+  read, written for every kind, an old record not 0, the type at byte 11):
+  every one fails. The copies aren't kept.
+- `sim/bus_sim.mjs`: the runs that open a headerless image (`famfs`
+  `bigcart=rom16`, `rom32`, `rom64`, `rom128`; `cart16`, `launch16`) get
+  the list first, answer 9 where it was 1 (on v0.3.5's UF2 as built,
+  `bigcart=rom16` failed with `OPEN_ITEM: a cartridge, ready to start:
+  data $9, want $1`), and must pick from it; with a right-slot cartridge
+  a headerless 16K now gets the list 3, 45, 15, 105 where it got `Cart
+  needs right slot empty`. The new runs: "the type list" under [Bus
+  simulation](#bus-simulation-simrun_allsh); Altirra's under [The ATR mode
+  in Altirra](#the-atr-mode-in-altirra-altirrarun_allpy).
+
 **From v0.2.19 (branch `bigcart-all`): an XL/XE's cartridges run on the
 same engine as a 400/800's** (`bc800.S`), and upstream's cartridge loops
 and the XL/XE's own big-cart engines, hot sectors and counters are not in
@@ -617,6 +657,32 @@ first where gcc and python3 are: `VIDEO_IMGS=DIR tests/sim/video_run.sh mk`
 (WSL), then `VIDEO_IMGS=DIR tests/sim/video_run.sh` with node. Not in
 `run_all.sh`.
 
+`vtrace` (with any run, `reset=` too) checks the video trace (v0.3.6,
+`atari_cart.h`'s `vtrace_t`: what the 6502 did at the cart, kept through the
+cart's button and written to `/VIDTRACE.TXT` at the next start): at the end
+its header against the firmware's variables, and its entries, decoded here,
+in order: the OS's read of `$BFFC`, the player's start (its read of its own
+`$BFF4`), VID_START with the machine's data, a whole field of block starts
+(`$D500 $A9`, one entry: the field in A8-A12); with `reset=` that after the
+press, and a block start before it; a VID_STOP after the key. Its raw ring
+(v0.3.7, every bus cycle core 1 saw): each of its 2,047 cycles must be the
+one this simulation made at that place (A0-A12, R/W, CCTL, S4, S5, and
+D0-D7 where the cart sampled them: a cart read's byte, an XL/XE's cycle not
+the cart's; so a read not the cart's has the memory's or chip's byte on
+D0-D7 from PHI2 + 100 ns), up to VID_QUIT's cycle or core 1's place at the
+end, and its last-seen time within a turn of the newest; on an XL with
+`reset=` the bytes that are the OS ROM's at their address are counted, and
+the newest cycles printed. `ctl=raw` (a raw word's A5 flipped in the
+firmware's RAM before the check) must fail for that. Then the cart's
+button: a second rp2040js with
+the first one's SRAM and flash (CHIP_RESET HAD_RUN), the trace's magic as a
+reset in mid-video leaves it (`video_run`'s end clears it), pin S running
+and the bus idle, flash erases and programs done at `flash_range_erase` and
+`_program` (as `bus_sim.mjs`'s `fs=`); its start must clear the magic and
+leave `/VIDTRACE.TXT` in the file system (read back here through the flash
+map, the MBR and FAT16) with the header line and every event and raw line
+as decoded here. The decoded entries are printed.
+
 ## The bench: `bench.py`
 
 **The suites run on the bench, single runs on the notebook.** The bench is
@@ -946,7 +1012,12 @@ writes, and answers the menu's `$D5DF` command handshake.
   the button's test must fail after a watchdog reboot. And what is
   written (`rtest=write`): each change with Remember on to the
   other sector with the next sequence number, an unchanged state and
-  everything with Remember off to neither. rp2040js can't write flash, so
+  everything with Remember off to neither. The type picked from the list
+  (v0.3.5, `rtest=pickwrite`, `fs=flashfs-pick.img`, both buses): R008.BIN,
+  8K without a header, picked as OSS 8K writes 44 in the record's byte 15,
+  the same pick again writes nothing, the guess picked writes 1, and
+  H45.BIN (a CAR header) writes 0 there; the control (`pickrec=0`: 0
+  expected after each pick, as before v0.3.5) must fail. rp2040js can't write flash, so
   the script stands in for the firmware's `flash_remember_write` (it puts
   the record in the flash image and says it read back; once that it
   didn't, and the firmware must write again): the erase and program
@@ -974,6 +1045,31 @@ writes, and answers the menu's `$D5DF` command handshake.
 - Flash MegaCart 4 MB (`fs=flashfs-4m.img bigcart=63`: BIG63.CAR alone, made by `run_tests.sh`): the
   engine's runs with a 4 MB image; OPEN_ITEM's answer time is printed and must be 2 s at most; `bcbad`
   with `b3on`: the failed check and the menu after it.
+- (v0.3.5) the type list (the runs' options: `bus_sim.mjs`; what they must
+  show: the design, `docs/superpowers/specs/2026-12-18-cart-type-pick-design.md`):
+  a `.BIN` and a `.ROM` with a CAR header open at once as their header's
+  type; a headerless file answers 9 with the count at $D502, and
+  GET_DIR_ENTRY then gives the types' names in order, the guess first; a
+  pick of a type other than the guess (OPEN_ITEM n) is served as that type,
+  the model's banking, on both buses; ESC (READ_CUR_DIR) after the list,
+  then ACTIVATE refused, and another entry opened then is itself
+  (F01.CAR: answer 1, its 8K's preflight; a pick flag left set would give
+  the list's file again); Remember starts the file after a power-on as the
+  type picked (byte 15 of the record), with no list; the folder lists a
+  `.BIN`. `load_file`'s other ways (`flashfs-pick.img`): a headerless 2K
+  (one type, 57) starts at once with no list; a headerless 40K with a
+  right-slot cartridge (its one type refused there) gets `Cart needs right
+  slot empty`, a 12K `Unsupported ROM size `, a file that starts with
+  `CART` but doesn't fit (type 2's header in 16K) `CAR file is wrong
+  size`, each with nothing read at the fast divider; a headerless 16K
+  named `.CAR` gets the list. A headerless 256K with a right-slot cartridge
+  (`bigcart=rom256`: J(atari)Cart 256K its one type allowed there, not the
+  guess) gets the guess's refusal, `Cart needs right slot empty`, nothing
+  read at the fast divider. Remember's type refused there (`bigcart=rom16
+  rightslot resume pickrec=2`: Standard 16K) gets the guess's refusal too,
+  nothing started, nothing written (a build that starts the first allowed
+  type instead, J(atari)Cart and OSS 16K 034M, fails both). Controls that
+  must fail.
 - (branch `bigcart1`) carts over 128K (`fs=sim/flashfs-big.img bigcart=30|31|32|42|61|64|75`; the
   image has seven made-up CARs of those types (8 MB), made by `run_tests.sh`, each payload
   byte a function of its place, so no cartridge of anyone's is needed). The
@@ -1670,6 +1766,17 @@ at power-on with the cart as the RAM at $8000 (RAMSIZ $A0; $40 on a 16K
   fixed rows whole, OPEN_ITEM must have been sent once and the directory
   read again, and no cartridge may have started. This is the menu's 6502
   side; the firmware's own choice of answer is in the bus simulation;
+- (v0.3.5) the type list (the case names: `run_all.py`): the model's
+  OPEN_ITEM on a headerless entry answers 9 with a list, as the firmware's
+  `load_file` does. The list screen must show the types (the guess first,
+  highlighted) and `[Pick cart type]` at the help line's right, and RETURN
+  must start the highlighted type (the guess), down and fire the second
+  (type 3); ESC, B and the stick's left on the list's first row must bring
+  the folder back, the highlight on its first entry, the directory read
+  again without UP_DIR, with nothing started. Each on OS-B and the XL OS.
+  The control, a model that lists the guess second, must fail. With the
+  new menu ROM the "menu stick left" cases (the stick's left on a list's
+  first entry) still pass;
 - (branch `printer-reader`) the text reader ("text reader" runs, `altirra/reader.py`; an 800 with OS
   rev. B and an 800XL). The model's first file is a text file
   (`README.TXT`): OPEN_ITEM answers 7, and until the next command the
