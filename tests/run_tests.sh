@@ -170,9 +170,11 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bank3.c" -o "$OUT/test_ba
 "$OUT/test_bank3"
 # the video player: its deflate decoder against zlib's own streams; its file
 # reader and its rate against made-up clips (tests/video/mkclip.py: two
-# version 1 files, as release v0.3 made them, and four version 2 files
+# version 1 files, as release v0.3 made them, and eight version 2 files
 # written by the converter's a8v.py, at 25, 29.97, 15 and 24 pictures a
-# second: no clip of anyone's in git); the player on a simulated Atari
+# second, four of them with the sound packed (levels, 4 in 3 bytes: records
+# of 523/524 and 622/623 samples, so the groups' spare samples too) and three
+# in mode 2 (hi-res grey): no clip of anyone's in git); the player on a simulated Atari
 # playing those clips, with each fault it must mend and each key that stops
 # it; and the converter's file format and its upgrade of an old file (its
 # other tests need numpy and OpenCV: tools/a8video/README.md)
@@ -185,8 +187,12 @@ python3 "$HERE/video/mkclip.py" "$OUT/c25" fps=25
 python3 "$HERE/video/mkclip.py" "$OUT/c30p" pal fps=30000/1001
 python3 "$HERE/video/mkclip.py" "$OUT/c15" fps=15 frames=13
 python3 "$HERE/video/mkclip.py" "$OUT/c24p" pal fps=24
+python3 "$HERE/video/mkclip.py" "$OUT/k30" fps=30000/1001 packed
+python3 "$HERE/video/mkclip.py" "$OUT/k25p" pal fps=25 packed
+python3 "$HERE/video/mkclip.py" "$OUT/g30" fps=30000/1001 grey
+python3 "$HERE/video/mkclip.py" "$OUT/g25p" pal fps=25 grey packed
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_video.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_video"
-"$OUT/test_video" "$OUT/clip" "$OUT/clipp" "$OUT/c25" "$OUT/c30p" "$OUT/c15" "$OUT/c24p" > "$OUT/test_video.log" || { grep FAIL "$OUT/test_video.log" | head -20; tail -1 "$OUT/test_video.log"; exit 1; }
+"$OUT/test_video" "$OUT/clip" "$OUT/clipp" "$OUT/c25" "$OUT/c30p" "$OUT/c15" "$OUT/c24p" "$OUT/k30" "$OUT/k25p" "$OUT/g30" "$OUT/g25p" > "$OUT/test_video.log" || { grep FAIL "$OUT/test_video.log" | head -20; tail -1 "$OUT/test_video.log"; exit 1; }
 tail -1 "$OUT/test_video.log"
 gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/video/vsim.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/vsim"
 runs=0
@@ -222,6 +228,19 @@ RUNS
 done
 done
 done
+# packed sound and mode 2 (hi-res grey: mode 9 on every line, nothing swapped;
+# on the other standard's GTIA its luminances and tints mapped), on the four
+# machines: 600 fields (the file round 11 times: no fade but the first
+# field's), a slip mended, a key
+for clip in k30 k25p g30 g25p; do
+for machine in ntsc pal; do
+for gtia in ntsc pal; do
+	vsim "$OUT/$clip.A8V" 600 machine=$machine gtia=$gtia
+	vsim "$OUT/$clip.A8V" 200 fault=dupclock@61:150 machine=$machine gtia=$gtia
+	vsim "$OUT/$clip.A8V" 150 key=fire held machine=$machine gtia=$gtia
+done
+done
+done
 # the other frame rates, and machines 1% slow and fast (period: the field's
 # microseconds; NTSC's is 16,688, PAL's 20,056)
 while read -r args; do
@@ -238,16 +257,18 @@ c25.A8V 600 machine=ntsc period=16521
 c25.A8V 600 machine=pal period=20256
 c30p.A8V 600 machine=ntsc period=16855
 c30p.A8V 600 machine=pal period=19855
+k30.A8V 600 machine=pal period=19855
+g25p.A8V 600 machine=ntsc period=16855
 RUNS
 # the real file of release v0.3 (no .expect: the structure alone): one start,
 # no underrun, every block in its line, the display list and its DMA in every
-# frame, the key's stop, the fade and the menu
+# frame, the first field's sound from 0, the key's stop, the fade and the menu
 for machine in ntsc pal; do vsim "$HERE/../video/SAMPLE.A8V" 600 noexpect machine=$machine; done
 # the 6502 started on each cycle of a line (at=), on both ANTICs: the measure
 # of the machine whatever cycle its VCOUNT reads land on (NTSC's 131 on line
 # 261's cycle 111 among them; every other run starts on the same one)
 for machine in ntsc pal; do for at in $(seq 0 113); do vsim "$OUT/clip.A8V" 30 machine=$machine at=$at; done; done
-echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on NTSC and PAL ANTICs with NTSC and PAL GTIAs, every display line checked against the file, three faults mended, seven keys: both ports' fire; 15 to 29.97 pictures a second; machines 1% slow and fast; video/SAMPLE.A8V 600 fields on an NTSC and a PAL machine; the 6502 started on each of a line's 114 cycles on both ANTICs)"
+echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on NTSC and PAL ANTICs with NTSC and PAL GTIAs, every display line and every line's sound level checked against the file, three faults mended, seven keys: both ports' fire; packed sound and mode 2 (hi-res grey) clips on the same four machines; 15 to 29.97 pictures a second; machines 1% slow and fast; video/SAMPLE.A8V 600 fields on an NTSC and a PAL machine; the 6502 started on each of a line's 114 cycles on both ANTICs)"
 log=$(python3 -m unittest discover -s "$HERE/../tools/a8video/tests" -p "test_a8v*.py" 2>&1) || { echo "$log"; exit 1; }
 echo "test_a8v.py, test_a8vupgrade.py (the converter's file format, an old file made new): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
 python3 "$HERE/test_bench_ghdl.py" 2>/dev/null || { python3 "$HERE/test_bench_ghdl.py"; exit 1; }

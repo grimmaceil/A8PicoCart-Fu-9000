@@ -5,9 +5,10 @@
          [--standard ntsc|pal] [--audio SOUND.wav] [--start S] [--end S]
          [--palette FILE.act] [--ffmpeg PATH] [--smooth N] [--grey]
 
-The picture is APAC with a palette per line (75 x 96 colour pixels), the
-sound 8 bits a scan line of the file's standard; see a8v.py for the file and
-the design in docs/superpowers/specs/2026-11-29-video-player-design.md.
+The picture is APAC with a palette per line (75 x 96 colour pixels), or
+with --grey 16 greys at 75 x 192; the sound a level 0-60 a scan line of the
+file's standard, four in three bytes; see a8v.py for the file and the design
+in docs/superpowers/specs/2026-11-29-video-player-design.md.
 The file is the clip's own frames, each once, with the sound that goes with
 it: no frame is ever added or repeated. Each frame is placed by its own time
 in the clip (a variable-rate clip's too); a clip faster than the standard's
@@ -47,7 +48,7 @@ import a8v                                        # noqa: E402
 import apac                                       # noqa: E402
 import audio                                      # noqa: E402
 import palette                                    # noqa: E402
-from consts import PIC_W, ROWS, field_rate, line_rate, lines  # noqa: E402
+from consts import MIDDLE, MODE_APAC, MODE_GREY, PIC_W, ROWS, SCREEN_LINES, field_rate, line_rate, lines  # noqa: E402
 
 WARN_BYTES = 8 * 1024 * 1024
 
@@ -144,7 +145,7 @@ def main(argv=None):
     ap.add_argument("--palette", help="a palette of the same standard instead of the built-in measured one (768 bytes, entry hue * 16 + luminance: an .act, Altirra's export)")
     ap.add_argument("--smooth", type=float, default=1.0, metavar="N",
                     help="limit how far a row's tint and brightness may stray from its neighbours' (default 1; 0 = off, 3 = flatter)")
-    ap.add_argument("--grey", "--gray", action="store_true", help="black and white: every hue line neutral")
+    ap.add_argument("--grey", "--gray", action="store_true", help="black and white at twice the rows: 16 greys, 75 x 192 (file mode 2)")
     ap.add_argument("--preview", action="store_true")
     ap.add_argument("--ffmpeg")
     a = ap.parse_args(argv)
@@ -185,25 +186,28 @@ def main(argv=None):
     at = [round((t - ts[0]) * RATE) for t in [ts[i] for i in kept] + [fin]]
     total = at[-1]
     want = {ts[i]: i for i in kept}
-    conv = apac.Apac(pal, smooth=a.smooth, grey=a.grey)
+    high = SCREEN_LINES if a.grey else ROWS     # hi-res grey: a pixel a scan line
+    conv = None if a.grey else apac.Apac(pal, smooth=a.smooth)
     pics, payloads, fitted = {}, {}, {}
     for t, f in frames_of(a.clip):
         i = want.pop(t, None)                   # (the same decode: the same times)
         if i is not None:
-            img = apac.fit(to_rgb(f), box)
-            pics[i] = conv.convert(img)
-            payloads[i] = apac.payload(pics[i])
+            img = apac.fit(to_rgb(f), box, high)
+            pics[i] = apac.grey(img, pal) if a.grey else conv.convert(img)
+            payloads[i] = apac.grey_payload(pics[i]) if a.grey else apac.payload(pics[i])
             fitted[i] = img
         if not want:
             break
-    print(f"picture: {box[2] - box[0]}x{box[3] - box[1]} at ({box[0]},{box[1]}) -> {PIC_W}x{ROWS}, "
+    print(f"picture: {box[2] - box[0]}x{box[3] - box[1]} at ({box[0]},{box[1]}) -> {PIC_W}x{high}, "
           f"{len(pics)} pictures of {len(ts)} frames ({len(ts) / float(fin - ts[0]):.2f} a second) ({time.time() - t0:.0f} s)")
 
     # the sound, from the first frame's own time (not --start's: that may
     # fall between frames) to the clip's end; resampled once, to the file's
     # rate, and cut to the pictures' time before the fade, so the file ends
-    # faded to 0 (a sound shorter than the pictures fades at its own end,
-    # then voices off); each picture gets what plays until the next
+    # faded to the middle, where it starts: the cart plays it round and round
+    # (a sound shorter than the pictures fades at its own end and rests at
+    # the middle; no sound: 0 all through, voices off); each picture gets
+    # what plays until the next, as the levels the cart plays (a8v.py)
     snd = None
     try:
         got = audio.load_sound(a.audio or a.clip, audio.find_ffmpeg(a.ffmpeg), float(ts[0]), float(fin))
@@ -216,9 +220,11 @@ def main(argv=None):
         print(f"sound: {e}: silent")
     if snd is None:
         snd = np.zeros(total, np.uint8)
-    snd = np.concatenate([snd, np.zeros(total - len(snd), np.uint8)])
+    snd = np.concatenate([snd, np.full(total - len(snd), MIDDLE, np.uint8)])
+    lev = audio.levels(snd).astype(np.uint8)
 
-    info = a8v.write_a8v(out, [(snd[at[j]:at[j + 1]].tobytes(), payloads[i]) for j, i in enumerate(kept)], std)
+    info = a8v.write_a8v(out, [(lev[at[j]:at[j + 1]].tobytes(), payloads[i]) for j, i in enumerate(kept)], std,
+                         mode=MODE_GREY if a.grey else MODE_APAC, packed=True)
     secs = total / RATE
     print(f"{out}: {info['frames']} pictures ({info['frames'] / secs:.2f} a second), "
           f"{info['bytes'] // 1024} KB ({info['bytes'] / 1024 / secs:.0f} KB/s), "
@@ -230,7 +236,7 @@ def main(argv=None):
     if a.preview:
         # a machine of the file's standard: a sample a line, and each field the
         # picture its last line's sample belongs to (the cart's rule)
-        shown = {p: screen_image(apac.render(pics[p], pal)) for p in pics}
+        shown = {p: screen_image(apac.render_grey(pics[p], pal) if a.grey else apac.render(pics[p], pal)) for p in pics}
         vw = cv2.VideoWriter(stem + "-preview.avi", cv2.VideoWriter_fourcc(*"MJPG"), FIELD_RATE, (560, 384))
         for f in range(math.ceil(total / LINES)):
             last = min((f + 1) * LINES, total) - 1
@@ -240,7 +246,7 @@ def main(argv=None):
         keys = sorted(pics)
         rows = []
         for p in (keys[len(keys) // 4], keys[len(keys) // 2], keys[3 * len(keys) // 4]):
-            src = np.repeat(fitted[p], 2, axis=0)                     # 192 x 75
+            src = np.repeat(fitted[p], SCREEN_LINES // high, axis=0)  # 192 x 75
             src = np.pad(src, ((0, 0), (2, 3), (0, 0)))               # 192 x 80
             rows.append(np.hstack([screen_image(src), np.zeros((384, 16, 3), np.uint8), shown[p]]))
         write_image(stem + "-preview.png", np.vstack(rows))

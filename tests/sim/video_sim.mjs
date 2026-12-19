@@ -29,7 +29,13 @@
  * field with the line pair swapped), PRIOR and COLBK written at the end of the
  * line before the right one (cycle 100 on, or 0-20 of its own) and the sound level of each line (AUDC1-4), all
  * against FILE.expect (tests/video/mkclip.py: the file's records, their sound
- * and pictures). The sound is expected at the rate the firmware measures: core
+ * and pictures). The level: of an 8-bit sample s round(s x 60 / 255), of a
+ * packed file's (header byte 7 bit 0; its .expect has them) the sample
+ * itself; in the first field, where the firmware brings the sound up from
+ * silence, floor(level x k / (lines - 1)) at line k, and in no other field
+ * (the first again after the file's last included). A mode 2 file (header
+ * byte 6: hi-res grey): PRIOR mode 9 on every line, each line its own every
+ * field, nothing swapped. The sound is expected at the rate the firmware measures: core
  * 1 stamps each field's start with the timer (rp2040js's), the stamps are read
  * here out of the firmware's ring, checked against the simulated machine's own
  * field times (each within 2 us, the mean period within 0.01%), and the
@@ -39,7 +45,8 @@
  * standard than the GTIA's has its pictures expected through the colour
  * tables (colortab.h's bytes read here, a pixel at a time: the firmware's own
  * table, so its use is checked, not its values), every line and both COLBKs
- * of a row. VID_START's data (the
+ * of a row (mode 2: each luminance through tint 0's first slice, each line's
+ * tint through its row entry). VID_START's data (the
  * 6502's MACH: bit 0 a PAL ANTIC, bit 2 an NTSC GTIA), ANTIC's 262 or 312
  * blocks a field (on the bus, and in each field the firmware built), one
  * VID_START taken (the first comes before core 0 has a field: the sign-in
@@ -92,6 +99,9 @@ const CTLS = {
 	nomap: /COLBK \$\w+, the picture's line \d+ wants|ANTIC read \$\w+ gave/,	// a file of another standard than the GTIA's expected with its own hues
 	norate: /sound level/,							// the sound expected a sample a line, the step 1.0 whatever the machine
 	nominal: /sound level/,							// the sound expected at the standard's nominal line rate, not the measured one
+	unpacked: /sound level/,						// a packed file's flag cleared in the firmware's RAM (vid_s->hdr.packed): its sound read a byte a sample
+	swapped: /PRIOR \$\w+, the picture's line \d+ wants|ANTIC read \$\w+ gave/,	// a mode 2 file's mode made 1 in the firmware's RAM: played as APAC, lines swapped, mode 11
+	nofade: /sound level/,							// the checks: the first field's sound expected as the file has it, not up from silence
 };
 const OWN = CTL && CTLS[CTL];
 if (CTL && !OWN) throw new Error(`ctl=${CTL}?`);
@@ -105,6 +115,7 @@ const ROWS = 192, LB = 40, PIC = ROWS * LB, STRIDE = 40, RING = 4;
 const REG_QUIT = 0xdf, REG_CLOCK = 0xf0, REG_STOP = 0xf1, REG_START = 0xf2, REG_FIELD = 0xf4;
 const REGS = { [REG_QUIT]: 'VID_QUIT', [REG_CLOCK]: 'VID_CLOCK', [REG_STOP]: 'VID_STOP', [REG_START]: 'VID_START', [REG_FIELD]: 'VID_FIELD' };
 const STEP_AT = 32;		// vid_stream_t's step (video.h, the ARM's layout): read, seek, ctx (4 each), hdr (12), rec, left (4 each)
+const MODE_AT = 22, PACKED_AT = 23;		// hdr's mode and packed: after frames, rate (4 each), ver, pal
 const WS = CTL === 'wsync' ? 60 : 105;		// WSYNC releases the CPU at cycle 105 (the control: 60, the blocks land mid-line)
 const T_AH = 20, T_ADS = +opt('tads', 140), T_MDS = 100, T_HW = 20, RAS_GATE = 10, RAS_LOW = +opt('td', 100), CHECK_EARLY = 70, CHECK_LATE = 5;
 const ADDR_MASK = 0x1fff, DATA_SHIFT = 13, CCTL = 21, PIN_S = 22, RW = 23, S4 = 24, S5 = 25, RD4 = 26, RD5 = 27;
@@ -114,7 +125,7 @@ const VP = Object.fromEntries([...vph.matchAll(/#define\s+(VP_\w+)\s+(0x[0-9A-Fa
 const vplayer = [...vph.split('{')[1].split('}')[0].matchAll(/0x([0-9a-f]{2})/g)].map((m) => parseInt(m[1], 16));
 if (vplayer.length !== VP.VP_LEN) throw new Error('vplayer.h');
 const romH = fw('rom.h'), rom = [...romH.split('{')[1].split('}')[0].matchAll(/0x([0-9a-f]{2})/g)].map((m) => parseInt(m[1], 16));
-const clip = readFileSync(clipPath), fpal = clip[5] === 1;
+const clip = readFileSync(clipPath), fpal = clip[5] === 1, fgrey = clip[6] === 2, fpacked = clip[7] & 1, SW = fgrey ? 0 : 1;		// SW: APAC's swap, every other field
 // FILE.expect: u32 the sound's rate (mHz), u32 records; a record: u8 a picture comes with it, u32 samples, the samples, the picture shown
 const expect = readFileSync(clipPath.replace(/\.A8V$/i, '.expect')), RATE = expect.readUInt32LE(0), NEXP = expect.readUInt32LE(4);
 const recs = [];		// { start: its first sample's number, n, snd: offset of its sound, pic: of its picture }
@@ -129,6 +140,11 @@ if (fpal !== gpal && CTL !== 'nomap') {		// another standard's file than the GTI
 	const t = ct[+fpal];
 	for (let f = 0; f < NEXP; f++) {
 		const p = expect.subarray(recs[f].pic);
+		if (fgrey) {		// mode 2: every nibble a luminance (row 0's slice, hue 0: l' in the high nibble), every COLBK a tint (its row entry's)
+			for (let i = 0; i < PIC; i++) p[i] = (t[128 + (p[i] >> 4) * 16] & 0xf0) | t[128 + (p[i] & 15) * 16] >> 4;
+			for (let j = 0; j < ROWS; j++) p[PIC + j] = t[(p[PIC + j] >> 4) * 8] & 0xf0;
+			continue;
+		}
 		for (let j = 0; j < ROWS; j += 2) {		// a row: luminance line j, hue line j + 1
 			const row = (p[PIC + j] >> 4) * 8 + ((p[PIC + j + 1] >> 1) & 7);		// its tint and brightness / 2
 			p[PIC + j] = t[row] & 0xf0;
@@ -207,7 +223,7 @@ const setKeys = () => {
 // record its last line is in. The stamps are the firmware's own (vid_field_t.t, read when the field comes up), each checked against
 // this machine's time of the VID_REG_FIELD write. Controls: norate: the step 1.0 always; nominal: the stamps the standard's own
 // field times, whatever this machine's
-const stamps = [], fx = [], fwStep = [];		// field N: its stamp; { snd: its lines' samples, rec: its picture's record, step }; the firmware's step
+const stamps = [], fx = [], fwStep = [];		// field N: its stamp; { snd: its lines' levels, rec: its picture's record, step }; the firmware's step
 let px = { i: 0, frac: 0 }, stampWorst = 0, fieldAt = 0, wraps = 0;
 const clk = { last: 0, kept: [], bad: 0, step: 65536 };
 const stepOf = (N) => {
@@ -233,7 +249,8 @@ const expTo = (seq, fade) => {
 		let rec = 0;
 		for (let k = 0; k < LN; k++) {
 			rec = recOf(px.i);
-			snd[k] = expect[recs[rec].snd + px.i - recs[rec].start];
+			const s = expect[recs[rec].snd + px.i - recs[rec].start], lv = fpacked ? s : Math.floor(s * 60 / 255 + 0.5);
+			snd[k] = N || CTL === 'nofade' ? lv : Math.floor(lv * k / (LN - 1));		// (field 0: up from silence)
 			px.frac += step; px.i += px.frac >>> 16; px.frac &= 0xffff;
 			if (px.i >= TOTAL) { px.i = px.frac = 0; wraps++; }
 		}
@@ -273,8 +290,8 @@ const blockWrite = (a, v, c) => {
 		if (!(cy >= 100 || cy <= 20)) err(`${reg} written mid-line ${l} at cycle ${cy}`);
 		if (blk !== before) err(`block ${blk}'s ${reg} lands before line ${before} (cycle ${cy})`);
 		if (a === 0xd01b) priorW++;
-		const j = blk - FIRST, src = j ^ (seq & 1), shown = j >= 0 && j < ROWS, e = expPic(seq, f.fade);
-		const want = a === 0xd01b ? (shown && (src & 1) ? 0xc1 : 0x41) : shown ? e[PIC + src] : 0;
+		const j = blk - FIRST, src = j ^ (seq & SW), shown = j >= 0 && j < ROWS, e = expPic(seq, f.fade);
+		const want = a === 0xd01b ? (shown && (src & SW) ? 0xc1 : 0x41) : shown ? e[PIC + src] : 0;
 		if (v !== want) err(`field ${seq}, line ${blk}: ${reg} $${v.toString(16)}, the picture's line ${src} wants $${want.toString(16)}`);
 		return;
 	}
@@ -290,8 +307,8 @@ const blockWrite = (a, v, c) => {
 		if (blk === LN - 1) fadeDone = level === 0;
 	} else {
 		snds++;
-		const s = expSnd(seq, blk), want = Math.floor(s * 60 / 255 + 0.5) + (CTL === 'snd' ? 1 : 0);
-		if (level !== want) err(`field ${seq}, line ${blk}: sound level ${level}, the file's sample ${s} wants ${want}`);
+		const want = expSnd(seq, blk) + (CTL === 'snd' ? 1 : 0);
+		if (level !== want) err(`field ${seq}, line ${blk}: sound level ${level}, the file's sound wants ${want}`);
 	}
 };
 const coreWrite = (r, v) => {		// $D5xx: core 1's registers
@@ -397,7 +414,7 @@ function make(k) {
 		if (a[1] === 'pf') {
 			c.i = (col - 26) >> 1;
 			const f = field(), seq = f.seq, j = line - FIRST, e = expPic(seq, f.fade);
-			if (running && j >= 0 && j < ROWS) c.exp = e[(j ^ (seq & 1)) * LB + c.i];
+			if (running && j >= 0 && j < ROWS) c.exp = e[(j ^ (seq & SW)) * LB + c.i];
 			if (c.i === 39) ctr = (ctr & 0xf000) | ((ctr + LB) & 0xfff);
 		}
 	} else {
@@ -560,6 +577,8 @@ const control = () => {
 	if (CTL === 'pal262') mcu.sram[S.vid_mstd] = m & ~1;
 	else if (CTL === 'gtialines') mcu.sram[S.vid_mstd] = (m & ~1) | (m & 4 ? 0 : 1);
 	else if (CTL === 'antichues') mcu.sram[S.vid_mstd] = (m & ~4) | (m & 1 ? 0 : 4);
+	else if (CTL === 'unpacked') mcu.sram[stepAt() - STEP_AT + PACKED_AT] = 0;
+	else if (CTL === 'swapped') mcu.sram[stepAt() - STEP_AT + MODE_AT] = 1;
 	if (ctlDone || (CTL === 'fromcart' && !(opPC >= 0xd500 && opPC < 0xd500 + STRIDE))) return;		// (the stub changed while the 6502 is in a block)
 	ctlDone = true;
 	for (let w = 0; w < 4; w++) {

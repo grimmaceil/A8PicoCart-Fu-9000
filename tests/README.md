@@ -377,17 +377,27 @@ made-up clips (`video/mkclip.py`, no clip of anyone's is in git, each with
 `STEM.expect`, made without the `.A8V`: the file's records, their sound and
 the picture each shows): two version 1 files as release v0.3 made them
 (`video/a8v1.py`, the tests' own writer: 47 fields, a new picture two
-fields then three, one picture the same as the one before) and four
+fields then three, one picture the same as the one before) and eight
 version 2 files written by the converter's `a8v.py` (25, 29.97, 15 and 24
-pictures a second); the version 1 clip read field by field twice round;
+pictures a second; four of them with the sound packed, levels four in three
+bytes, in records of 523/524 and 622/623 samples, and three in mode 2,
+hi-res grey); the header's refusals (`VID_ERR_VERSION` for a version, a
+mode or a flag bit the firmware doesn't know: mode 2 and the packed flag are
+version 2's alone); the version 1 clip read field by field twice round;
 the clip cut in a length, a sound or a stream (`VID_ERR_READ`), a
 damaged stream and pictures that inflate to 5, 7,871 and 7,873 bytes
 (`VID_ERR_DATA`), field 0 without a picture and a stream of 8,193 bytes
 (`VID_ERR_FORMAT`; 8,192 plays), the way back to the start failing; a
 version 2 file cut in a record's lengths, its picture or the second piece
-of its sound, a record with no picture or no sound; the
-four voices for every sample (volume only, adding up to round(s x 60 /
-255), at most 1 apart); the fade; and the block the 6502 runs before
+of its sound, a record with no picture or no sound, and a packed one cut a
+byte short of its last group; the stream's levels: every 8-bit sample s as
+round(s x 60 / 255), and packed sound made in the test bit by bit (a
+record's sample i in bits 6i to 6i + 5 of its bytes, the spare samples of a
+last group 63: a reader that plays one shows it) in records of 1 to 5 and
+311 to 317 samples, read a line and a field at a time, twice round; the
+four voices for every level 0-60 (volume only, adding up to it, at most 1
+apart); the fade out, and the fade in of a video's first field (line k of n
+at k / (n - 1) of its level); and the block the 6502 runs before
 VID_START (JMP resync, 'A8PC' at $D5FC for the menu's reboot stub). The
 colours of a file on the other standard's machine (`colortab.h`): each
 table's rules (a row's entry only tint and brightness bits; greys stay grey:
@@ -397,12 +407,17 @@ way round fails); `vid_fill_screen` with a table maps both lines of every
 row into both windows, as is and swapped, and `vid_map_colbk` both COLBKs of
 every row, as `video/vpos.h`'s `vmap_pic` maps the picture a pixel at a time
 (the same table, its own lookups); a grey picture stays grey; no table, the
-picture's own bytes; and for every new picture of both clips on both
+picture's own bytes; mode 2's `vid_fill_grey`: without a table the file's
+bytes in one window and the COLBKs untouched, with one every luminance and
+tint as `vpos.h`'s `vmap_grey` has them, tint 0 still 0, and the 16
+luminances a direction written out by hand; and for every new picture of the clips on both
 machines the windows and COLBKs are the mapped ones on the other standard
 and the file's on its own, the stream's picture unchanged. (What colours the
 tables give is `tools/a8video/tests/test_colortab.py`'s to measure: it needs
 numpy and OpenCV, so it isn't run here.) A field built for each ANTIC, 262 and
-312 blocks, the picture's at 32-223 (written out as numbers). The stream at
+312 blocks, the picture's at 32-223 (written out as numbers): APAC's as it
+is and swapped (96 lines in mode 11), mode 2's (mode 9 on every line, each
+line's own COLBK, none in mode 11). The stream at
 the machine's measured rate: each clip on an NTSC
 and a PAL machine for 640 fields (the file 11 to 16 times round), the
 machine nominal, 1% slow, 1% fast and changing by 1% at field 300 (the
@@ -425,12 +440,12 @@ in 20 fields, one that changes by 25% or -20% (more than the 1/8 a field
 time may be off) in 28, the step the old one to the bit until then; and
 `vid_stream_clock` by itself (`clock_cases`: the edge at 1/8 to the
 microsecond, 7 and 8 in a row, a small first stamp, a stamp of 0).
-`video/vsim.c`, the player on a simulated Atari (below), plays the clips 449
+`video/vsim.c`, the player on a simulated Atari (below), plays the clips 499
 times. And `tools/a8video/tests/test_a8v.py`, the converter's file format,
 and `test_a8vupgrade.py`, a version 1 file rewritten as version 2
 (standard library only; the converter's other tests need numpy and OpenCV,
 see [its README](../tools/a8video/README.md)). **(Branch `video-tools`.)**
-The converter's tests also cover `--smooth` and `--grey`, and
+The converter's tests also cover `--smooth` and `--grey` (hi-res grey, mode 2), and
 `tools/a8video/tests/test_mksample.py` makes a short run of `mksample.py`
 (the demo clip, drawn and synthesized in code); the converter scripts
 (`convert.ps1`, `convert.sh`, `convert.bat`) set up a Python environment
@@ -476,13 +491,17 @@ frames; a lost VID_START, a VID_CLOCK write lost and one counted twice,
 at line 0 and in the middle of a picture, each mended within the frame
 after it (nothing wrong before it or after); and each key that stops it
 (START, SELECT, OPTION, a key, SHIFT, fire on either port), held from the
-start as well, which mustn't stop it (208 runs); the other two clips (15
-and 24 pictures a second) and machines 1% slow and fast (11);
-`video/SAMPLE.A8V`, release v0.3's real file, 600 frames with `noexpect`
+start as well, which mustn't stop it (208 runs); four more clips, two with
+the sound packed and two in mode 2 (one of them packed, one not), on the
+same four pairs: 600 frames, a clock counted twice, a key (48); the other
+two clips (15 and 24 pictures a second) and machines 1% slow and fast, a
+packed and a mode 2 clip among them (13);
+`video/SAMPLE.A8V`, release v0.3's real file (its sound's ends patched on
+2026-12-18), 600 frames with `noexpect`
 on an NTSC and a PAL machine (2); and a clip started on each of a line's
 114 cycles (`at=CYCLE`; every other run starts on the same one) on an NTSC
 and a PAL ANTIC, so the measure of the machine meets VCOUNT on every
-cycle, NTSC's 131 on line 261's cycle 111 among them (228): 449 runs.
+cycle, NTSC's 131 on line 261's cycle 111 among them (228): 499 runs.
 Every run must go back to the menu (the OS's cold start) with every key
 up and the sound faded to 0, with exactly one VID_START (two with a
 slip's fault: its resync). Each line's block must write PRIOR and COLBK
@@ -504,9 +523,15 @@ standards, PRIOR (mode 9 or 11) and COLBK for each line, every other
 field with each row's two lines the other way round, a file of another
 standard than the GTIA's with every line and COLBK mapped by `vpos.h`'s
 `vmap_pic` (a pixel at a time, with the firmware's own table: its use is
-checked here, its values in `test_video.c` and `test_colortab.py`), and
+checked here, its values in `test_video.c` and `test_colortab.py`), a mode
+2 file with mode 9 on every line, each line its own in every field (nothing
+swapped) and on the other standard's GTIA its luminances and tints as
+`vmap_grey` has them, and
 the sound's level on each line: the sample at `vpos.h`'s position, worked
-out from the stamps, the picture the record's at that position; and at the
+out from the stamps (an 8-bit sample s as round(s x 60 / 255), a packed
+file's as it is; in the first field, which comes up from silence, line k of
+n at floor(level x k / (n - 1)), and in no other: a 600-frame run goes round
+the file 11 times), the picture the record's at that position; and at the
 end the cart's step against the file's rate x the machine's line time,
 and that the measured step never moved by more than a scan line in 16
 fields' worth (18 of 65,536) in the run (a fault run's resync makes a
@@ -562,12 +587,16 @@ after the write, none 2 after: in a 30-field run 12,288 after 8,352
 VID_CLOCK writes on NTSC, 12,672 after 10,263 on PAL; the blocks and the
 stub are v0.3's, which played on real NTSC machines with them). `loops=N`: the
 file must have gone round N times. `sim/video_run.sh [FIELDS]` plays two
-version 1 and two version 2 clips on an NTSC and a PAL machine, a clip on
+version 1 and two version 2 clips, a version 2 clip with the sound packed
+and a mode 2 clip (hi-res grey, PAL, packed: on the NTSC machine its
+luminances mapped) on an NTSC and a PAL machine, a clip on
 each mixed machine, one on a machine 1% slow and one on a machine 1% fast
 (`period=`), 30 fields by default (the measured rate comes in at field 21;
 under a minute a run: rp2040js does ~100 s per simulated second), and a clip
 of 5 pictures (0.2 s) that must go round twice on a PAL machine (it goes
-round 3 times: its step isn't 1.0 from field 21). `CONTROLS=1` adds the
+round 3 times: its step isn't 1.0 from field 21), and a packed one of 5
+pictures (0.17 s, records of 524 and 523 samples) on an NTSC machine (round
+3 times: the last group's spare samples, the first record again, no fade). `CONTROLS=1` adds the
 controls (`CTLS` in `video_sim.mjs`), each of which must fail with its own
 message, not with another (a run out of time is another): core 0 told an
 NTSC ANTIC on a PAL one, a mixed machine's lines from its GTIA (v0.3.1's
@@ -578,7 +607,10 @@ firmware's step a bit high until its measure (no sample moves: only the step
 check sees it), a wrong expected sound, WSYNC released early, a clip of
 another standard than the GTIA's expected unmapped, the sound expected a
 sample a line on the other machine, and expected at the standard's nominal
-rate on a machine 1% off; each at settings an unbroken run passes in the time
+rate on a machine 1% off, the first field's sound expected as the file has
+it (not up from silence), a packed file's flag cleared in the firmware's RAM
+(its sound read a byte a sample), and a mode 2 file's mode made 1 there
+(played as APAC: lines swapped, mode 11); each at settings an unbroken run passes in the time
 it is given. Needs gcc and python3 for the clips and flash images, node for
 the runs; where they aren't together (Git Bash on Windows) make the images
 first where gcc and python3 are: `VIDEO_IMGS=DIR tests/sim/video_run.sh mk`

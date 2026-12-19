@@ -1,12 +1,17 @@
 // Host tests of video.c, the video player's file reader and sound: the
-// header's checks (both versions); the made-up clips (tests/video/mkclip.py:
+// header's checks (both versions; a mode or a flag bit the version hasn't is
+// refused); the made-up clips (tests/video/mkclip.py:
 // version 1 files as release v0.3 made them, version 2 files written by the
-// converter's a8v.py) read against what they must give (STEM.expect, made
+// converter's a8v.py, packed sound and mode 2 among them) read against what
+// they must give (STEM.expect, made
 // without the .A8V); files that are cut short or damaged, streams that
-// inflate to too little or too much, the stream length's limits; the four
-// voices' levels for every sample; the fade; the block the 6502 runs before
+// inflate to too little or too much, the stream length's limits; the level
+// of every 8-bit sample and of packed sound made here bit by bit (records
+// of 1 to 317 samples), the four voices for every level; the fades, out and
+// in; the block the 6502 runs before
 // VID_START; a field's blocks for both ANTICs' line counts (262, 312), the
-// picture at scan lines 32-223 on both; the colour tables (colortab.h: its
+// picture at scan lines 32-223 on both, APAC's and mode 2's (mode 9 on
+// every line, nothing swapped); the colour tables (colortab.h: its
 // rules, and rows and pixels of mkcolortab.py's written out here) and their
 // use on a file of the other standard (video/vpos.h's vmap_pic, a pixel at
 // a time); and each clip on each machine for 640 fields at the
@@ -85,8 +90,11 @@ static void header_cases(void)
 		{ 4, 3, VID_ERR_VERSION, "version 3" },
 		{ 4, 0, VID_ERR_VERSION, "version 0" },
 		{ 5, 2, VID_ERR_FORMAT, "standard 2" },
-		{ 6, 0, VID_ERR_FORMAT, "mode 0" },
-		{ 6, 2, VID_ERR_FORMAT, "mode 2" },
+		{ 6, 0, VID_ERR_VERSION, "mode 0" },
+		{ 6, 3, VID_ERR_VERSION, "mode 3" },
+		{ 7, 2, VID_ERR_VERSION, "flags 2" },
+		{ 7, 3, VID_ERR_VERSION, "flags 3" },
+		{ 7, 0x80, VID_ERR_VERSION, "flags $80" },
 	};
 	for (int ver = 1; ver <= 2; ver++)
 		for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++) {
@@ -96,6 +104,16 @@ static void header_cases(void)
 			b[bad[i].at] = (uint8_t)bad[i].v;
 			int r = vid_parse_header(b, &hd);
 			CHECK(r == bad[i].want, "version %d, %s: %d, not %d", ver, bad[i].what, r, bad[i].want);
+		}
+	// mode 2 (hi-res grey) and flag bit 0 (the sound packed) are version 2's: a version 1 file has neither
+	for (int ver = 1; ver <= 2; ver++)
+		for (int k = 0; k < 4; k++) {
+			uint8_t b[VID_HDR_SIZE];
+			memcpy(b, h, sizeof b);
+			b[4] = (uint8_t)ver; b[6] = (uint8_t)(1 + (k & 1)); b[7] = (uint8_t)(k >> 1);
+			int r = vid_parse_header(b, &hd), want = ver == 1 && k ? VID_ERR_VERSION : VID_OK;
+			CHECK(r == want && (r || (hd.mode == b[6] && hd.packed == b[7])), "version %d, mode %d, flags %d: %d, not %d (mode %d, packed %d)",
+				ver, b[6], b[7], r, want, hd.mode, hd.packed);
 		}
 	uint8_t z[VID_HDR_SIZE];
 	memcpy(z, h, sizeof z);
@@ -133,33 +151,44 @@ static void clip_cases(const uint8_t *a8v, size_t an, const vexp_t *e)
 		uint8_t audio[VID_LINES];		// (the parameter's size: gcc 13 checks it)
 		r = vid_stream_next(&vs, audio, VID_LINES_NTSC);
 		CHECK(r == vexp_new(e, f), "field %u (%u of the file): %d, want %d", i, f, r, vexp_new(e, f));
-		CHECK(vexp_len(e, f) == VID_LINES_NTSC && memcmp(audio, vexp_sound(e, f), VID_LINES_NTSC) == 0, "field %u: its sound", i);
+		int bad = vexp_len(e, f) != VID_LINES_NTSC;
+		for (uint32_t k = 0; k < VID_LINES_NTSC; k++)
+			bad += audio[k] != vexp_lvl(e, e->start[f] + k);
+		CHECK(!bad, "field %u: its sound's levels", i);
 		CHECK(memcmp(vs.payload, vexp_pic(e, f), VID_PAYLOAD) == 0, "field %u: its picture", i);
 	}
 }
 
 // the windows and COLBKs a machine (its GTIA: gpal) gets from the stream's
 // picture, as video_run makes them, against the picture mapped a pixel at a
-// time (vpos.h's vmap_pic: the same table, its own lookups)
+// time (vpos.h's vmap_pic, mode 2's vmap_grey: the same table, its own
+// lookups). Mode 2 has one window, nothing swapped
 static const uint8_t *win_line(const uint8_t *w, int j) { return w + (j < 102 ? j * VID_LINE_BYTES : 0x1000 + (j - 102) * VID_LINE_BYTES); }
 static void show_cases(const char *what, int gpal)
 {
 	static uint8_t win[2][VID_WIN_SIZE], raw[VID_PAYLOAD], want[VID_PAYLOAD];
 	uint8_t cb[VID_ROWS];
-	int fpal = vs.hdr.pal, bad[2] = { 0, 0 };
+	int fpal = vs.hdr.pal, bad[2] = { 0, 0 }, grey = vs.hdr.mode == VID_MODE_GREY;
 	const uint8_t *map = fpal != gpal ? vid_colortab[fpal] : NULL;
 	const uint8_t *colbk = vs.payload + VID_SCREEN_BYTES;
 	memcpy(raw, vs.payload, VID_PAYLOAD);
 	memcpy(want, raw, VID_PAYLOAD);
-	vid_fill_screen(win[0], win[1], vs.payload, map);
+	if (grey)
+		vid_fill_grey(win[0], cb, vs.payload, map);
+	else
+		vid_fill_screen(win[0], win[1], vs.payload, map);
 	if (map) {
-		vid_map_colbk(cb, colbk, map);
+		if (grey)
+			vmap_grey(want, raw, map);
+		else {
+			vid_map_colbk(cb, colbk, map);
+			vmap_pic(want, raw, map);
+		}
 		colbk = cb;
-		vmap_pic(want, raw, map);
 	}
 	CHECK(memcmp(raw, vs.payload, VID_PAYLOAD) == 0, "%s: the stream's picture changed", what);
 	for (int j = 0; j < VID_ROWS; j++)
-		for (int sw = 0; sw < 2; sw++)
+		for (int sw = 0; sw < 2 - grey; sw++)
 			bad[sw] += memcmp(win_line(win[sw], j ^ sw), want + j * VID_LINE_BYTES, VID_LINE_BYTES) != 0;
 	CHECK(!bad[0] && !bad[1] && !memcmp(colbk, want + VID_SCREEN_BYTES, VID_ROWS), "%s: %d wrong screen lines, %d swapped, or the COLBKs", what, bad[0], bad[1]);
 }
@@ -268,7 +297,7 @@ static void stream_cases(const char *file, const char *mach, const uint8_t *a8v,
 			CHECK(vs.step == 65536, "%s: field %u: step %u on the file's own machine", what, N, vs.step);
 		for (int k = 0; k < n; k++) {
 			uint32_t i = vpos_line(&p, e->total), rec = vexp_rec(e, i);
-			bad += audio[k] != vexp_snd(e, i);
+			bad += audio[k] != vexp_lvl(e, i);
 			if ((N == 0 && k == 0) || i < last || rec != vexp_rec(e, last))		// a record's first sample played: its picture comes in
 				want_pic |= vexp_new(e, rec);
 			if (own && i != (uint32_t)(((uint64_t)N * n + k) % e->total)) bad++;
@@ -422,7 +451,7 @@ static void colour_cases(void)
 		CHECK(t ? same < 8 : same == VID_ROWS, "%s: %d lines as the file has them", what, same);
 		CHECK(memcmp(p, raw, VID_PAYLOAD) == 0, "%s: the picture changed", what);
 	}
-	// a grey picture (tint 0, hue lines 0: the converter's --grey) on the other standard: its hue lines still 0, its tints 0
+	// an APAC grey picture (tint 0, hue lines 0: the converter's --grey until 2026-12-18) on the other standard: its hue lines still 0, its tints 0
 	for (int d = 0; d < 2; d++) {
 		int col = 0;
 		uint8_t cb[VID_ROWS];
@@ -440,6 +469,34 @@ static void colour_cases(void)
 			col += !(j & 1) && cb[j];
 		}
 		CHECK(!col, "a grey picture of the %s standard: %d hue line bytes or tints with a colour", d ? "PAL" : "NTSC", col);
+	}
+	// mode 2 (vid_fill_grey): no map, the file's bytes in the one window, its COLBKs left alone; on the other standard
+	// every luminance and tint as vmap_grey has them (every byte value, every COLBK), a tint of 0 still 0, and the 16
+	// luminances as written here by hand: the nearest L* of the other palette's greys (measured palettes: NTSC's
+	// luminances 0-2 are black, PAL's run lighter), which the table's first slice has for all but PAL's B and C (11 and 13 nearest)
+	static const uint8_t lum[2][16] = { { 0, 0, 0, 1, 2, 3, 5, 6, 6, 7, 9, 10, 11, 13, 14, 15 }, { 0, 3, 4, 5, 6, 6, 7, 9, 9, 10, 11, 12, 12, 13, 15, 15 } };
+	for (int d = 0; d < 3; d++) {
+		const uint8_t *t = d < 2 ? vid_colortab[d] : NULL;
+		int bad = 0, cbs = 0, hand = 0;
+		uint8_t cb[VID_ROWS];
+		for (int i = 0; i < VID_PAYLOAD; i++)
+			raw[i] = p[i] = (uint8_t)(i * 37 + (i >> 8));
+		for (int j = 0; j < VID_ROWS; j += 16)
+			raw[VID_SCREEN_BYTES + j] = p[VID_SCREEN_BYTES + j] = (uint8_t)(j >> 4);	// tint 0, with a low nibble (0 in a file: it doesn't choose)
+		memcpy(want, raw, VID_PAYLOAD);
+		memset(cb, 0xEE, sizeof cb);
+		if (t)
+			vmap_grey(want, raw, t);
+		memset(win, 0xEE, sizeof win);
+		vid_fill_grey(win[0], cb, p, t);
+		for (int j = 0; j < VID_ROWS; j++) {
+			bad += memcmp(win_line(win[0], j), want + j * VID_LINE_BYTES, VID_LINE_BYTES) != 0;
+			cbs += cb[j] != (t ? want[VID_SCREEN_BYTES + j] : 0xEE) || (t && j % 16 == 0 && cb[j]);
+		}
+		for (int l = 0; l < 16 && t; l++)
+			hand += t[VID_CT_ROWS + l * 16] != lum[d][l] << 4;
+		CHECK(!bad && !cbs && !hand && !memcmp(p, raw, VID_PAYLOAD) && win[0][102 * VID_LINE_BYTES] == 0xEE && win[1][0] == 0xEE,
+			"mode 2, %s: %d wrong lines, %d wrong COLBKs, %d of the 16 luminances not as written here", d == 2 ? "no map" : d ? "the PAL file's map" : "the NTSC file's map", bad, cbs, hand);
 	}
 }
 
@@ -536,7 +593,8 @@ static void damage_cases(const uint8_t *a8v, size_t an, const vexp_t *e)
 }
 
 // a version 2 file's records (u16 pic_len, u32 samples, the picture, the
-// sound): one line at a time, so a fault shows at its own sample. Every
+// sound: a byte a sample, or packed 3 bytes for 4 samples in whole groups):
+// one line at a time, so a fault shows at its own sample. Every
 // record has a picture and some sound; a file cut anywhere in record k
 // plays up to there
 static int play_to(const uint8_t *b, size_t n, uint32_t lines)	// the first error, or 0 after `lines`
@@ -552,9 +610,9 @@ static void damage2_cases(const uint8_t *a8v, size_t an, const vexp_t *e)
 {
 	uint8_t *b = malloc(an);
 	uint32_t k = 7;
-	size_t at = VID_HDR_SIZE;
+	size_t at = VID_HDR_SIZE, piece = e->packed ? VID_LINES / 4 * 3 : VID_LINES;		// a piece of VID_LINES samples, in bytes
 	for (uint32_t f = 0; f < k; f++)
-		at += 6 + (a8v[at] | a8v[at + 1] << 8) + vexp_len(e, f);
+		at += 6 + (a8v[at] | a8v[at + 1] << 8) + (e->packed ? (vexp_len(e, f) + 3) / 4 * 3 : vexp_len(e, f));
 	unsigned zn = a8v[at] | a8v[at + 1] << 8;
 	uint32_t s0 = e->start[k], sn = vexp_len(e, k);
 	CHECK(vexp_u32(a8v + at + 2) == sn && sn > VID_LINES, "version 2: record %u has %u samples", k, vexp_u32(a8v + at + 2));
@@ -562,8 +620,15 @@ static void damage2_cases(const uint8_t *a8v, size_t an, const vexp_t *e)
 	CHECK(play_to(a8v, at + 3, s0) == 0 && play_to(a8v, at + 3, s0 + 1) == VID_ERR_READ, "version 2: cut in a record's lengths");
 	CHECK(play_to(a8v, at + 6 + zn / 2, s0) == 0 && play_to(a8v, at + 6 + zn / 2, s0 + 1) == VID_ERR_READ, "version 2: cut in a picture");
 	// the sound comes a piece of VID_LINES at a time: cut 10 samples into the second
-	CHECK(play_to(a8v, at + 6 + zn + VID_LINES + 10, s0 + VID_LINES) == 0 && play_to(a8v, at + 6 + zn + VID_LINES + 10, s0 + VID_LINES + 1) == VID_ERR_READ,
+	CHECK(play_to(a8v, at + 6 + zn + piece + 10, s0 + VID_LINES) == 0 && play_to(a8v, at + 6 + zn + piece + 10, s0 + VID_LINES + 1) == VID_ERR_READ,
 		"version 2: cut in a record's sound");
+	// a packed record's last group is whole: cut a byte short of its end, the record's last piece fails (and the piece before plays)
+	if (e->packed) {
+		size_t end = at + 6 + zn + (sn + 3) / 4 * 3;
+		uint32_t lastp = s0 + (sn - 1) / VID_LINES * VID_LINES;
+		CHECK(play_to(a8v, end, s0 + sn) == 0 && play_to(a8v, end - 1, lastp) == 0 && play_to(a8v, end - 1, lastp + 1) == VID_ERR_READ,
+			"version 2, packed: cut in a record's last group");
+	}
 	memcpy(b, a8v, an);
 	b[at] = b[at + 1] = 0;
 	CHECK(play_to(b, an, s0) == 0 && play_to(b, an, s0 + 1) == VID_ERR_FORMAT, "version 2: a record with no picture");
@@ -579,11 +644,50 @@ static void damage2_cases(const uint8_t *a8v, size_t an, const vexp_t *e)
 	free(b);
 }
 
+// a version 2 file made here: records of ns[] samples, each a picture (a
+// stored deflate block of zeros) and its sound: sample i of the file is
+// snd(i). Not packed: a byte each. Packed: 6 bits each, written here as a
+// row of bits, a record's sample i in the bits 6i to 6i + 5 of its sound's
+// bytes (bit 0 a byte's lowest), the record's last group of 4 filled with
+// samples of 63 (never played: a reader that takes one shows it)
+static size_t make_v2(uint8_t *b, const uint32_t *ns, int n, int packed, uint8_t (*snd)(uint32_t))
+{
+	static const uint8_t h[16] = { 'A', '8', 'V', '1', 2, 0, 1, 0, 0, 0, 0, 0, 0x2F, 0x8F, 0xEF, 0x00 };
+	size_t at = VID_HDR_SIZE;
+	uint32_t i = 0;
+	memset(b, 0, VID_HDR_SIZE);
+	memcpy(b, h, sizeof h);
+	b[7] = (uint8_t)packed;
+	b[8] = (uint8_t)n;
+	for (int r = 0; r < n; r++) {
+		static const uint8_t rec[11] = { 5 + (VID_PAYLOAD & 0xFF), (5 + VID_PAYLOAD) >> 8, 0, 0, 0, 0,
+			0x01, VID_PAYLOAD & 0xFF, VID_PAYLOAD >> 8, ~VID_PAYLOAD & 0xFF, (uint8_t)(~VID_PAYLOAD >> 8) };
+		memcpy(b + at, rec, sizeof rec);
+		b[at + 2] = ns[r] & 0xFF; b[at + 3] = (uint8_t)(ns[r] >> 8);
+		at += sizeof rec;
+		memset(b + at, 0, VID_PAYLOAD);
+		at += VID_PAYLOAD;
+		uint32_t m = packed ? (ns[r] + 3) / 4 * 4 : ns[r];
+		memset(b + at, 0, m);
+		for (uint32_t k = 0; k < m; k++) {
+			uint8_t s = k < ns[r] ? snd(i++) : 63;
+			if (!packed) { b[at + k] = s; continue; }
+			for (int bit = 0; bit < 6; bit++)
+				if (s >> bit & 1)
+					b[at + (6 * k + bit) / 8] |= (uint8_t)(1 << (6 * k + bit) % 8);
+		}
+		at += packed ? m / 4 * 3 : m;
+	}
+	return at;
+}
+static uint8_t snd_levels(uint32_t i) { return (uint8_t)((i * 37 + i / 61) % 61); }	// every level 0-60, next to every other
+static uint8_t snd_bytes(uint32_t i) { return (uint8_t)i; }
+
 static void sound_cases(void)
 {
-	for (int s = 0; s < 256; s++) {
+	for (int level = 0; level <= 60; level++) {
 		uint8_t audc[4];
-		vid_audio_voices((uint8_t)s, audc);
+		vid_audio_voices((uint8_t)level, audc);
 		int sum = 0, lo = 15, hi = 0, dist = 1;
 		for (int i = 0; i < 4; i++) {
 			int v = audc[i] & 15;
@@ -592,9 +696,28 @@ static void sound_cases(void)
 			lo = v < lo ? v : lo;
 			hi = v > hi ? v : hi;
 		}
-		int level = (int)floor(s * 60.0 / 255.0 + 0.5);
-		CHECK(dist && sum == level && hi - lo <= 1, "sample %d: voices %02X %02X %02X %02X, want level %d",
-			s, audc[0], audc[1], audc[2], audc[3], level);
+		CHECK(dist && sum == level && hi - lo <= 1, "level %d: voices %02X %02X %02X %02X", level, audc[0], audc[1], audc[2], audc[3]);
+	}
+	// the stream's levels. An 8-bit sample s plays as round(s x 60 / 255), every s; packed sound as it is, whatever
+	// the records' lengths (1 to 5: a group and its spare samples; 311 to 317: the pieces of 312 and what is left),
+	// read a line at a time and a field at a time, round the file twice (the first record again after the last)
+	static uint8_t b[VID_HDR_SIZE + 12 * (11 + VID_PAYLOAD + 320)];
+	static const uint32_t ns[12] = { 1, 2, 3, 4, 5, 311, 312, 313, 314, 315, 316, 317 }, one[1] = { 256 };
+	uint32_t total = 0;
+	for (int r = 0; r < 12; r++)
+		total += ns[r];
+	for (int m = 0; m < 3; m++) {		// 0: 8-bit; 1, 2: packed, a line and a field at a time
+		size_t n = m ? make_v2(b, ns, 12, 1, snd_levels) : make_v2(b, one, 1, 0, snd_bytes);
+		uint32_t tot = m ? total : 256, lines = m == 2 ? VID_LINES_PAL : 1;
+		int r = open_mem(b, n), bad = 0;
+		CHECK(r == VID_OK && vs.hdr.packed == (m != 0), "%s sound: open %d", m ? "packed" : "8-bit", r);
+		for (uint32_t i = 0; i < 2 * tot + lines && r >= 0; i += lines) {
+			uint8_t audio[VID_LINES];
+			r = vid_stream_next(&vs, audio, (int)lines);
+			for (uint32_t k = 0; k < lines; k++)
+				bad += audio[k] != (m ? snd_levels((i + k) % tot) : (int)floor((i + k) % tot * 60.0 / 255.0 + 0.5));
+		}
+		CHECK(r >= 0 && !bad && n == mem.n, "%s sound, %u line%s at a time: %d, %d wrong levels", m ? "packed" : "8-bit", lines, lines > 1 ? "s" : "", r, bad);
 	}
 	uint8_t a[VID_LINES];
 	vid_fade_audio(a, 200, VID_LINES_NTSC);
@@ -608,6 +731,22 @@ static void sound_cases(void)
 	for (int k = 0; k < VID_LINES_NTSC; k++)
 		silent &= a[k] == 0;
 	CHECK(silent, "the fade from 0");
+	// the fade in, a video's first field: line k of n has k / (n - 1) of its level, the first 0, the last as it was
+	for (int n = VID_LINES_NTSC; n <= VID_LINES_PAL; n += VID_LINES_PAL - VID_LINES_NTSC) {
+		int bad = 0;
+		for (int k = 0; k < n; k++)
+			a[k] = snd_levels((uint32_t)k);
+		vid_fade_in(a, n);
+		for (int k = 0; k < n; k++)
+			bad += a[k] != snd_levels((uint32_t)k) * k / (n - 1);
+		CHECK(!bad && a[0] == 0 && a[n - 1] == snd_levels((uint32_t)n - 1), "the fade in over %d lines: %d wrong", n, bad);
+		memset(a, 30, sizeof a);		// the middle, a file's first level: up without a step back
+		vid_fade_in(a, n);
+		int up = a[0] == 0 && a[n - 1] == 30 && a[n / 2] >= 14 && a[n / 2] <= 15;
+		for (int k = 1; k < n; k++)
+			up &= a[k] >= a[k - 1] && a[k] - a[k - 1] <= 1;
+		CHECK(up, "the fade in from 0 to the middle over %d lines: %d ... %d ... %d", n, a[0], a[n / 2], a[n - 1]);
+	}
 }
 
 static void sig_cases(void)
@@ -624,7 +763,8 @@ static void sig_cases(void)
 // has lines (262 or 312, VID_START's VID_M_PAL_ANTIC), the picture at scan
 // lines 32-223 on both (where the OS has its screen): there PRIOR mode 9 or
 // 11 and the picture's COLBK (each row's two lines the other way round when
-// swapped), mode 9 and COLBK 0 elsewhere; every line's sound; line 0 jumps
+// swapped), mode 9 and COLBK 0 elsewhere; mode 2 (not APAC): mode 9 on every
+// line, each line's own COLBK, never swapped; every line's sound; line 0 jumps
 // to frame_top, the last to `last`, the others to the clock stub. A block:
 // $D501 PRIOR, $D503 COLBK, $D505/$D513/$D518/$D51D AUDC1-4, $D522 the JMP's
 static void build_cases(void)
@@ -635,21 +775,23 @@ static void build_cases(void)
 	for (int j = 0; j < VID_ROWS; j++)
 		colbk[j] = (uint8_t)(j * 7 + 1);
 	for (int k = 0; k < VID_LINES; k++)
-		audio[k] = (uint8_t)(k * 13);
-	for (int m = 0; m < 4; m++) {
-		int lines = m & 1 ? VID_LINES_PAL : VID_LINES_NTSC, swap = m >> 1, bad = 0;
+		audio[k] = (uint8_t)(k * 13 % 61);
+	for (int m = 0; m < 6; m++) {		// APAC as it is and swapped, then mode 2
+		int lines = m & 1 ? VID_LINES_PAL : VID_LINES_NTSC, swap = m >> 1 == 1, apac = m < 4, bad = 0, hues = 0;
 		uint16_t last = swap ? jp.quit : jp.frame_end;
-		vid_build_field(&f, lines, colbk, audio, swap, &jp, last);
+		vid_build_field(&f, lines, colbk, audio, apac, swap, &jp, last);
 		for (int k = 0; k < lines; k++) {
 			const uint8_t *b = &f.code[k * VID_STRIDE];
 			int src = (k - 32) ^ swap, pic = k >= 32 && k < 224;
 			uint8_t audc[4];
 			vid_audio_voices(audio[k], audc);
-			bad += b[1] != (pic && (src & 1) ? VID_PRIOR_HUE : VID_PRIOR_LUM) || b[3] != (pic ? colbk[src] : 0)
+			hues += b[1] == VID_PRIOR_HUE;
+			bad += b[1] != (apac && pic && (src & 1) ? VID_PRIOR_HUE : VID_PRIOR_LUM) || b[3] != (pic ? colbk[src] : 0)
 				|| b[5] != audc[0] || b[0x13] != audc[1] || b[0x18] != audc[2] || b[0x1D] != audc[3]
 				|| (b[0x22] | b[0x23] << 8) != (k == lines - 1 ? last : k ? jp.clock_stub : jp.frame_top);
 		}
-		CHECK(f.lines == lines && !bad, "a field of %d lines%s: %u blocks, %d wrong", lines, swap ? ", swapped" : "", f.lines, bad);
+		CHECK(f.lines == lines && !bad && hues == (apac ? VID_ROWS / 2 : 0), "a field of %d lines%s: %u blocks, %d wrong, %d lines in mode 11", lines,
+			!apac ? ", mode 2" : swap ? ", swapped" : "", f.lines, bad, hues);
 	}
 }
 
@@ -668,7 +810,7 @@ int main(int argc, char **argv)
 		uint8_t *a8v = slurp(path, &an);
 		snprintf(path, sizeof path, "%s.expect", argv[c]);
 		uint8_t *ex = slurp(path, &en);
-		if (vexp_load(&e, ex, en)) { fprintf(stderr, "%s: not a .expect file\n", path); return 2; }
+		if (vexp_load(&e, ex, en, a8v[7] & 1)) { fprintf(stderr, "%s: not a .expect file\n", path); return 2; }
 		const char *file = strrchr(argv[c], '/') ? strrchr(argv[c], '/') + 1 : argv[c];
 		if (c == 1) {
 			clip_cases(a8v, an, &e);

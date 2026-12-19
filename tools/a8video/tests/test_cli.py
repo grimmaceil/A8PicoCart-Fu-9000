@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import a8v  # noqa: E402
 import a8video  # noqa: E402
 import audio  # noqa: E402
-from consts import MIDDLE, field_rate, line_rate  # noqa: E402
+from consts import field_rate, line_rate  # noqa: E402
 
 FRAMES, FPS = 8, 25.0          # 0.32 s
 SL = a8video.SLACK             # 1 ms
@@ -133,14 +133,15 @@ class TestKeep(unittest.TestCase):
 
 
 def records(path):
-    """(pic_len, samples) of each record, by hand."""
+    """(pic_len, samples) of each record, by hand (the converter's files: the sound packed, 3 bytes for 4 samples)."""
     with open(path, "rb") as f:
         data = f.read()
     at, out = 64, []
     while at < len(data):
         n, ns = struct.unpack_from("<HI", data, at)
         out.append((n, ns))
-        at += 6 + n + ns
+        at += 6 + n + (ns + 3) // 4 * 3
+    assert at == len(data) and data[7] == 1
     return out
 
 
@@ -191,15 +192,15 @@ class TestRun(unittest.TestCase):
         rate = line_rate(std)
         total = round(FRAMES / FPS * rate)                          # 5,024 NTSC, 4,978 PAL
         # the clip's 8 frames, each once with its picture, 0.04 s of sound each
-        self.assertEqual(hdr, {"version": 2, "standard": std, "frames": FRAMES, "rate": round(rate * 1000)})
+        self.assertEqual(hdr, {"version": 2, "standard": std, "mode": 1, "packed": True, "frames": FRAMES, "rate": round(rate * 1000)})
         self.assertTrue(all(p is not None for _, p in frames))
         self.assertEqual([len(s) for s, _ in frames],
                          [round((i + 1) / FPS * rate) - round(i / FPS * rate) for i in range(FRAMES)])
         self.assertTrue(all(n > 0 and ns > 0 for n, ns in records(o)))
         snd = np.frombuffer(b"".join(s for s, _ in frames), np.uint8)
-        self.assertEqual((len(snd), snd[0], snd[-1]), (total, 0, 0))    # voices off at both ends
+        self.assertEqual((len(snd), snd[0], snd[-1]), (total, 30, 30))  # levels: the middle at both ends
         self.assertGreater(int(snd[len(snd) // 2 - 500:len(snd) // 2 + 500].max())
-                           - int(snd[len(snd) // 2 - 500:len(snd) // 2 + 500].min()), 100)
+                           - int(snd[len(snd) // 2 - 500:len(snd) // 2 + 500].min()), 24)
         self.assertIn(f"{FRAMES} pictures (25.00 a second)", text)
         stem = o[:-4]
         for ext in ("avi", "wav", "png"):
@@ -242,20 +243,22 @@ class TestRun(unittest.TestCase):
         self.assertEqual(hdr["frames"], 4)
 
     def sound(self, *args, avi=None):
-        """the file's records and its sound, 8 bits a sample (NTSC), for this clip and these options"""
+        """the file's records and its sound, a level 0-60 a sample (NTSC), for this clip and these options"""
         o = self.out("SND.A8V")
         r, _ = self.run_main("-o", o, "--grey", *args, avi=avi)
         self.assertEqual(r, 0)
         recs = a8v.read_a8v(o)[1]
         return recs, np.frombuffer(b"".join(s for s, _ in recs), np.uint8)
 
-    def test_sound_fades_out_at_the_end(self):
+    def test_sound_ends_at_the_middle(self):
         # a sound longer than the pictures (the usual case: 59 frames of 29.97 are 1.969 s of a 2 s clip;
         # here also a loader that gives all the sound after --start), as long, shorter, and a part of the
-        # clip: the file ends faded, falling to 0 over the fade (in it, under the falling line), its last
-        # sample 0 (voices off: no click as it loops); a shorter sound fades at its end, then voices off
+        # clip: the file starts and ends at the middle (level 30), the sound faded in over its first 5 ms
+        # and out over its last (inside the fades' lines), so the end meets the start when the cart goes
+        # round; a shorter sound fades at its own end and rests at the middle. No level 0 at either end
+        # (until 2026-12-18 both ends were 0, voices off: a pop at every round)
         n = round(0.005 * line_rate(0))
-        ramp = np.round(np.linspace(0, MIDDLE, n))[::-1]
+        env = 30 * np.linspace(0, 1, n) + 1
         whole = audio.load_sound
         for more in (False, True):
             for secs, args, total in ((0.5, (), 0.32), (0.32, (), 0.32), (0.2, (), 0.32),
@@ -263,12 +266,16 @@ class TestRun(unittest.TestCase):
                 with self.subTest(more=more, secs=secs, args=args), \
                         unittest.mock.patch.object(audio, "load_sound", (lambda p, f, a, b: whole(p, f, a)) if more else whole):
                     _, s = self.sound("--audio", wav(self.out(f"S{secs}.wav"), secs, 440), *args)
-                    e = len(np.trim_zeros(s, "b")) + 1          # the fade's end: its last sample is a 0
-                    self.assertEqual((len(s), s[0], s[-1]), (round(total * line_rate(0)), 0, 0))
-                    self.assertAlmostEqual(e, min(secs, total) * line_rate(0), delta=1)   # (the resampling cuts a sample)
-                    self.assertEqual(s[e - n:e].tolist(), ramp.tolist())
-                    self.assertTrue((np.abs(s[e - 2 * n:e - n].astype(int) - MIDDLE) <= np.linspace(127, 0, n) + 1).all())
-                    self.assertGreater(int(np.ptp(s[e - 3 * n:e - 2 * n])), 100)     # the sound before it, loud
+                    s = s.astype(int)
+                    self.assertEqual((len(s), s[0], s[-1]), (round(total * line_rate(0)), 30, 30))
+                    e = round(min(secs, total) * line_rate(0))      # the sound's end: the middle from there on
+                    self.assertAlmostEqual(len(np.trim_zeros(s - 30, "b")), e, delta=8)   # (the resampling cuts a sample; the fade's last few are 30)
+                    self.assertTrue((np.abs(s[:n] - 30) <= env).all())
+                    self.assertTrue((np.abs(s[e - n - 1:e - 1] - 30) <= env[::-1] + 1).all())
+                    self.assertTrue((s[e:] == 30).all())
+                    self.assertGreater(int(np.ptp(s[e - 3 * n:e - 2 * n])), 24)      # the sound before it, loud
+                    self.assertGreater(int(np.ptp(s[n:3 * n])), 24)
+                    self.assertGreater(int(np.r_[s[e - n // 2:], s[:n // 2]].min()), 14)  # the junction: nowhere near 0
 
     def test_start_between_frames(self):
         # --start 0.30 falls between the frames at 0.28 and 0.32: the file starts at 0.32, the picture and
@@ -277,11 +284,11 @@ class TestRun(unittest.TestCase):
                              avi=self.clip("LONG.avi", FPS, 20))
         self.assertEqual((len(recs), len(s)), (12, round(0.48 * line_rate(0))))
         n = round(0.005 * line_rate(0))
-        on = 2 * n + int(np.argmax(np.abs(s[2 * n:].astype(int) - MIDDLE) > 30))
+        on = n + int(np.argmax(np.abs(s[n:].astype(int) - 30) > 7))
         self.assertLess(abs(on - 0.08 * line_rate(0)), 16, on)          # to a ms
 
     def convert(self, name, fps, frames, std=0, every=1):
-        """(the file's frames, its bytes) of a made-up clip, --grey (fast)"""
+        """(the file's frames, its pictures' bytes) of a made-up clip, --grey (fast)"""
         o = self.out(name + ".A8V")
         r, _ = self.run_main("-o", o, "--ffmpeg", "", "--grey", "--standard", ("ntsc", "pal")[std],
                              avi=self.clip(name + ".avi", fps, frames, every))
@@ -315,6 +322,46 @@ class TestRun(unittest.TestCase):
         self.assertTrue(all(abs(len(s) - line_rate(1) / 25) <= 1 for s, _ in f50p))
         # 30 on PAL: five of six frames stay, so one picture in five lasts two frames' time
         self.assertEqual(sorted(set(round(len(s) / (line_rate(1) / 30)) for s, _ in f30p)), [1, 2])
+
+    def test_grey(self):
+        # --grey: a mode 2 file (hi-res grey), every picture 192 lines of luminances with no tint; the
+        # previews show it (a white bar of the clip is white there, not a row in two)
+        o = self.out("GREY.A8V")
+        r, text = self.run_main("--audio", self.wav, "-o", o, "--grey", "--preview")
+        self.assertEqual(r, 0)
+        hdr, frames = a8v.read_a8v(o)
+        self.assertEqual((hdr["mode"], hdr["packed"], hdr["frames"]), (2, True, FRAMES))
+        self.assertIn("-> 75x192", text)
+        for _, p in frames:
+            self.assertFalse(any(p[7680:]))                     # COLBK 0 on every line
+            px = np.frombuffer(p[:7680], np.uint8).reshape(192, 40)
+            self.assertTrue((px[0::2] == px[1::2]).mean() > 0.9)    # (vertical bars: a line is as the one above)
+            self.assertIn(int((px & 15).max()), (13, 14))        # the lightest bar (220 of 255): luminance 13 (14 on an edge the JPEG rings on)
+        png = cv2.imdecode(np.fromfile(o[:-4] + "-preview.png", np.uint8), cv2.IMREAD_COLOR)
+        self.assertEqual(png.shape, (3 * 384, 2 * 560 + 16, 3))
+        shown = png[:384, 576:].astype(int)                     # the Atari's side of the first picture
+        self.assertLess(int(np.abs(shown[..., 0] - shown[..., 2]).max()), 40)    # grey (NTSC's greys are a little blue; JPEG none: PNG)
+        self.assertGreater(int(shown.max()), 200)
+        self.assertTrue((shown[0::2] == shown[1::2]).mean() > 0.9)      # every scan line a picture line
+        cap = cv2.VideoCapture(o[:-4] + "-preview.avi")
+        self.assertEqual((int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))), (560, 384))
+        cap.release()
+        # a clip of 192 lines, white and black in turn (the last white too, so the picture is all 192):
+        # each is a picture line of its own, in the file and in the preview (APAC's rows of two would mix them)
+        lines = self.out("LINES.avi")
+        vw = cv2.VideoWriter(lines, cv2.VideoWriter_fourcc(*"MJPG"), FPS, (160, 192))
+        f = np.zeros((192, 160, 3), np.uint8)
+        f[0::2] = f[191] = 255
+        for _ in range(FRAMES):
+            vw.write(f)
+        vw.release()
+        o = self.out("LINES.A8V")
+        r, _ = self.run_main("-o", o, "--ffmpeg", "", "--grey", "--preview", avi=lines)
+        self.assertEqual(r, 0)
+        px = np.frombuffer(a8v.read_a8v(o)[1][0][1][:7680], np.uint8).reshape(192, 40)[:, 10] >> 4      # a pixel of each line
+        self.assertGreater(int(px[0:190:2].min()) - int(px[1:190:2].max()), 6, px)
+        png = cv2.imdecode(np.fromfile(o[:-4] + "-preview.png", np.uint8), cv2.IMREAD_COLOR)[:384, 576:, 1].astype(int)
+        self.assertGreater(int(png[0:380:4, 150].min()) - int(png[2:380:4, 150].max()), 100)    # (a scan line is 2 pixels high)
 
     def test_standards_differ(self):
         # the same clip for each standard: the same frames, each standard's own sound rate and hues

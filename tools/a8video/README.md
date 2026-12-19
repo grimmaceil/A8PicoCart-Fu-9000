@@ -3,11 +3,15 @@
 Turns a video clip into an `.A8V` file the cart plays (copy it to the cart
 over USB, pick it in the menu). The picture is APAC with a palette per
 line: 75 x 96 colour pixels, each row a luminance line (GTIA mode 9,
-tinted) and a hue line (mode 11, with its own brightness). The sound is 8
-bits a scan line (15.7 kHz NTSC, 15.56 kHz PAL), played on POKEY's four
-voices. The files it writes (format version 2) need firmware v0.3.1; the
-released v0.3 plays only its own (version 1, NTSC: `video/SAMPLE.A8V`) and
-refuses these with `A8V: a newer version`.
+tinted) and a hue line (mode 11, with its own brightness); or, with
+`--grey`, 16 greys at 75 x 192. The sound is a level of 0 to 60 a scan line
+(15.7 kHz NTSC, 15.56 kHz PAL), what POKEY's four voices' volumes add up
+to, written four levels in three bytes. The files it writes (format
+version 2, the sound packed; `--grey`: mode 2) need the firmware of
+v0.3.3 or later (v0.3.1 and v0.3.2, never released, play packed sound as
+noise and refuse mode 2); the released v0.3 plays only its own
+(version 1, NTSC: `video/SAMPLE.A8V`) and refuses these with `A8V: a newer
+version`.
 
 **Frames.** The file has the clip's own frames, each once, with the sound
 that plays while it shows; the converter never adds or repeats a frame.
@@ -20,7 +24,7 @@ first frame at or after `--end`, or at the file's end where its last frame
 does: that frame's time plus the step from the frame before it. A clip at
 or under the standard's frame rate keeps every frame: 15 a second stays 15,
 film's 24 stays 24, 25 and 29.97 stay. Half the pictures isn't half the
-file: the sound is a fixed 15.3 KB a second, and a picture costs more the
+file: the sound is a fixed 11.5 KB a second, and a picture costs more the
 further it is from the one before (it is stored as the difference). A
 made-up 4 s clip at 14.99 a second made 0.60 of 29.97's picture bytes a
 second and 0.81 of its file (24 KB against 29 KB a second).
@@ -107,15 +111,21 @@ Or run the converter itself (needs Python 3 with numpy and opencv-python):
   error plus N times the step in tint and brightness from the row above):
   about half the jumps at 1 for the same error. 3 is flatter still, with
   slightly washed colours; 0 is the old behaviour.
-- `--grey`: black and white, 16 levels a pixel. Every hue line is hue 0,
-  which GTIA shows black at any brightness, so the picture is the luminance
-  lines alone with a black line between: half the light of the clip, with
-  white the lightest luminance (turn the TV up). About 2 ms a picture to
-  convert. Best for dark or low-colour clips. (Before, the converter took a
-  hue-0 hue line for a grey of the row's brightness, which no Atari shows:
-  by GTIA's rule a grey file's rows each showed darker than its preview by
-  half their brightness's light, rows of different brightness as bands.
-  Colour files had the same fault in their pixels of hue 0.)
+- `--grey`: black and white at twice the rows: hi-res grey, the file's
+  mode 2. Every one of the 192 scan lines is a picture line of its own (GTIA
+  mode 9: 16 greys a pixel), 75 x 192 where colour has 75 x 96, at the
+  clip's full light; each pixel is the grey nearest the clip's luma (in
+  Lab, of the palette's 16). About 1 ms a picture to convert, no table.
+  Sharper than colour and the cleanest picture; best for dark or low-colour
+  clips. (Until 2026-12-18 `--grey` made an APAC file with every hue line
+  black: 96 rows at half the clip's light with a black line between the
+  rows. That is gone. Measured on the sample video's 210 pictures in grey:
+  12.6 mean Lab distance from the source then, 4.6 now, most of that NTSC's
+  greys being a little blue. No dithering: error diffusion measured 3%
+  better seen blurred, 8% worse a pixel, 57% more picture bytes, and a
+  quarter of the still pixels changing from picture to picture.) A grey file
+  plays on the other standard with its greys converted (the two standards'
+  luminances differ), still grey.
 - `--audio SOUND.wav`: the sound from a WAV file instead of the clip.
 - `--palette FILE`: another palette of the file's standard instead of the
   built-in measured one (768 bytes, entry hue x 16 + luminance: an `.act`,
@@ -131,9 +141,13 @@ pictures; a 15 fps clip half that; measured 2026-12-18: a 3 s clip's 89
 pictures in 6 s, 52 s before, on an idle PC; 8 s and 119 s on a busy one). The first run with a palette also makes its search table (15
 to 40 s, once: a 33.5 MB file `a8video-....npy` in the temp folder, one for
 NTSC and one for PAL, read from then on; delete them freely). It is plain
-numpy: no compiler, no graphics card. The sound is a fixed 15.3 KB a second (15.2 PAL), the pictures
+numpy: no compiler, no graphics card. The sound is a fixed 11.5 KB a second (11.4 PAL: 6 bits a scan line;
+it was 15.3 at 8, of which the cart played 6), the pictures
 what they compress to: `video/SAMPLE.A8V`, 8.4 s at 25 a second (210
-pictures), is 734 KB, 604 KB of it picture and 129 KB sound.
+pictures, the first format: its sound 8 bits), is 734 KB, 604 KB of it picture and 129 KB sound.
+The sound starts and ends at the middle level (its first and last 5 ms faded
+in and out), so a clip goes round without a pop; the cart fades it up from
+silence at the start and down at a key.
 Black bars are cropped; the picture keeps its shape inside the 4:3 screen.
 
 The sound clean-up comes from atari-diag-cassettes' `tools/mkhello.py`
@@ -161,8 +175,11 @@ and why without them):
 
     python -m unittest discover -s tools/a8video/tests -v
 
-The file format (`test_a8v.py`: version 2 written and read, version 1
+The file format (`test_a8v.py`: version 2 written and read, its sound
+packed (the bits by hand; records of 1 to 70,001 samples, the spare samples
+of a last group 0) or a byte a sample, mode 2, version 1
 read, no record without a picture, and refused as the cart refuses it: a
+mode or a flag bit the version hasn't, a
 header with no records or a rate of 0 or 2^25 mHz and over, a file cut
 anywhere in a record, a record without picture or sound, a stream over
 8,192 bytes, not deflate or not 7,872 bytes; and `test_a8vupgrade.py`: an
@@ -172,12 +189,17 @@ has no picture is a one-line message; both also run by
 palettes (the two built-in files' CRC32, hue 0 the greys), the colour tables (`mkcolortab.py`: the same palette both sides
 moves nothing, a palette with its hues turned round gets them turned back, grey stays grey;
 the firmware's `colortab.h` is what the script makes from its two palettes, and the sample video's
-pictures converted are within 5.6 (NTSC on PAL) and 4.8 (PAL on NTSC) mean Lab distance of themselves), the picture (smoothing and `--grey`, bars found, the fit keeping the shape, a flat colour
+pictures converted are within 5.6 (NTSC on PAL) and 4.8 (PAL on NTSC) mean Lab distance of themselves), the picture (smoothing, bars found, the fit keeping the shape at 96 and 192 rows, a flat colour
 getting the best mix there is, a tint and brightness a row, colours kept
 between pictures, a hue line's hue 0 black, the bytes; the search table: the
 nearest mix on the grid's colours, near it between them, pictures as good
 as the exact search's, its file made once, read after and named by the
-palette), the sound (levels, ramps, filters, WAV
+palette; hi-res grey: white, black and a ramp's levels on both palettes, a
+colour its luma's grey, a line its own level, the bytes, and the sample
+video's pictures in grey: under 5 mean Lab from the source and under half
+what APAC with black hue lines gave, printed), the sound (the cart's level
+of every byte, both ends at the middle with the fades inside their lines and
+no 0 near them, filters, WAV
 files, an 8 kHz sound brought up unchanged, ffmpeg's at the clip's own
 rate), which frames a file gets (`test_cli.py`, by their times, exact and
 to the ms: every frame at or under the standard's rate, none added at any
@@ -185,7 +207,8 @@ rate, a faster clip thinned evenly, 29.97 against 30.000, 60, 25 on PAL,
 frames at random times), whole runs on small made-up clips (previews,
 `--start` between two frames: picture and sound from the frame's time,
 `--end`, no sound, 15 to 59.94 frames a second on both standards, a sound
-longer, as long and shorter than the pictures: the file ends faded to 0),
+longer, as long and shorter than the pictures: the file starts and ends at
+the middle level; `--grey`: a mode 2 file and its previews),
 clips ffmpeg makes (variable-rate mkv and mp4, 29.97 mkv: each record at
 its frame's time, the file as long as the clip; MPEG-PS, AVI and raw
 clips whose last frames OpenCV gives no time), `test_convert.py` (what

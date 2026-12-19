@@ -1,4 +1,4 @@
-"""The sound (audio.py): levels, the ramps, the filters, WAV files, ffmpeg."""
+"""The sound (audio.py): levels, its ends at the middle, the filters, WAV files, ffmpeg."""
 import os
 import subprocess
 import sys
@@ -37,24 +37,38 @@ class TestAudio(unittest.TestCase):
     def path(self, name):
         return os.path.join(self.tmp.name, name)
 
-    def test_levels(self):          # what the cart plays: round(s x 60 / 255)
+    def test_levels(self):          # what the cart plays: round(s x 60 / 255), every s (video.c: (s x 60 + 127) / 255)
         self.assertEqual(audio.levels(np.array([0, 1, 2, 4, 5, 128, 254, 255], np.uint8)).tolist(),
                          [0, 0, 0, 1, 1, 30, 60, 60])
+        self.assertEqual(audio.levels(np.arange(256)).tolist(), [int(s * 60 / 255 + 0.5) for s in range(256)])
 
-    def test_ramps(self):           # from 0 (voices off) to the middle in 5 ms, and back
-        s = audio.to_8bit(np.zeros(20000))
+    def test_ends_rest_at_the_middle(self):
+        # the file's first and last samples are the middle (128, level 30), the sound faded in from it
+        # and out to it over 5 ms: played round and round the end meets the start (the ends were 0,
+        # voices off, with a ramp to the middle: a dip of half POKEY's range at every round, a pop)
         n = round(0.005 * consts.LINE_RATE)                      # 78
-        self.assertEqual((s[0], s[-1], s[n + 5], s[len(s) // 2]), (0, 0, 128, 128))
-        self.assertTrue((np.diff(s[:n].astype(int)) >= 0).all())
-        self.assertTrue((np.diff(s[-n:].astype(int)) <= 0).all())
+        self.assertTrue((audio.to_8bit(np.zeros(20000)) == 128).all())
+        s = audio.to_8bit(np.sin(np.arange(20000) / 3)).astype(int)     # loud, 833 Hz
+        self.assertEqual((s[0], s[-1]), (128, 128))
+        env = 127 * np.linspace(0, 1, n) + 1
+        self.assertTrue((np.abs(s[:n] - 128) <= env).all())
+        self.assertTrue((np.abs(s[-n:] - 128) <= env[::-1]).all())
+        self.assertGreater(int(np.ptp(s[n:2 * n])), 200)                # full range right after the fade
+        self.assertGreater(int(np.ptp(s[-2 * n:-n])), 200)
+        # no 0 anywhere near the ends: the junction, the last 10 ms and the first, stays within the fades
+        j = np.r_[s[-n:], s[:n]]
+        self.assertGreater(int(j.min()), 0)
+        self.assertEqual(audio.levels(j[n - 3:n + 3]).tolist(), [29, 30, 30, 30, 30, 31])   # (what the cart plays across it)
+        self.assertLessEqual(int(np.abs(np.diff(j[n - 8:n + 8])).max()), 12)
+        for k in (2, 3, 10, 100, 156, 157):                             # a sound shorter than the two fades
+            s = audio.to_8bit(np.ones(k))
+            self.assertEqual((len(s), s[0], s[-1]), (k, 128, 128), k)
 
-    def test_sound_never_0_inside(self):   # 0 is "voices off": only the ends have it
+    def test_sound_never_0(self):          # 0 was "voices off": no sample has it, the loudest moment downwards is 1
         x = 0.3 * np.sin(np.arange(20000) / 7)
-        x[10000] = -2                       # the loudest moment, downwards
+        x[10000] = -2
         s = audio.to_8bit(x)
-        n = round(0.005 * consts.LINE_RATE)
-        self.assertEqual(int(s[n:-n].min()), 1)
-        self.assertEqual(int(s[10000]), 1)
+        self.assertEqual((int(s.min()), int(s[10000])), (1, 1))
 
     def test_sine_range(self):      # 1 kHz, 1 s at 44.1 kHz: one sample a scan line, full range
         t = np.arange(44100) / 44100

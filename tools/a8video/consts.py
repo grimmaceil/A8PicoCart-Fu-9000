@@ -43,7 +43,10 @@ PIC_MAX = 8192                      # the largest deflate stream of a picture
 HEADER = 64
 MAGIC = b"A8V1"
 VERSION = 2                         # what the converter writes; 1 (release v0.3) is only read
-MODE_APAC = 1                       # APAC with a palette per line
+MODE_APAC = 1                       # header byte 6: APAC with a palette per line, 96 rows of two lines
+MODE_GREY = 2                       # GTIA mode 9 on all 192 lines: 16 greys at 80 x 192 (version 2 only)
+FLAG_PACKED = 1                     # header byte 7, bit 0 (version 2 only): the sound is levels, 4 in 3 bytes
 
 SILENCE = 0                         # sound byte: all four voices off
-MIDDLE = 128                        # sound byte: the middle (level 30 of 60)
+MIDDLE = 128                        # sound byte: the middle (level 30 of 60): where a file's sound starts and ends
+LEVELS = 60                         # what the cart plays: level 0-60 (the four voices' volumes added), round(byte x 60 / 255)

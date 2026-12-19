@@ -1,5 +1,6 @@
-"""The .A8V file (a8v.py): the header, the records, the XOR chain; version 2
-written and read, version 1 (release v0.3) read. Standard library only:
+"""The .A8V file (a8v.py): the header (its modes and flags), the records, the
+XOR chain, the sound packed four levels in three bytes; version 2 written
+and read, version 1 (release v0.3) read. Standard library only:
 tests/run_tests.sh runs this file under WSL's python3 too."""
 import os
 import random
@@ -43,6 +44,9 @@ class TestA8V(unittest.TestCase):
         self.assertEqual(a8v.pack_header(60), b"A8V1" + bytes([2, 0, 1, 0]) + struct.pack("<II", 60, NTSC) + bytes(48))
         self.assertEqual(a8v.pack_header(60, 1), b"A8V1" + bytes([2, 1, 1, 0]) + struct.pack("<II", 60, PAL) + bytes(48))
         self.assertEqual(a8v.pack_header(7, 0, 15625000)[12:16], struct.pack("<I", 15625000))
+        # byte 6 the mode (2: hi-res grey), byte 7 bit 0: the sound packed
+        self.assertEqual(a8v.pack_header(3, 1, None, 2, True)[:8], b"A8V1" + bytes([2, 1, 2, 1]))
+        self.assertEqual(a8v.pack_header(3, packed=True)[:8], b"A8V1" + bytes([2, 0, 1, 1]))
 
     def test_rates(self):
         # a sample a scan line of the standard: the CPU clock / 114, in mHz
@@ -50,16 +54,22 @@ class TestA8V(unittest.TestCase):
 
     def test_header_reads_back(self):
         self.assertEqual(a8v.unpack_header(a8v.pack_header(70000, 1)),
-                         {"version": 2, "standard": 1, "frames": 70000, "rate": PAL})
+                         {"version": 2, "standard": 1, "mode": 1, "packed": False, "frames": 70000, "rate": PAL})
+        self.assertEqual(a8v.unpack_header(a8v.pack_header(5, 0, None, 2, True)),
+                         {"version": 2, "standard": 0, "mode": 2, "packed": True, "frames": 5, "rate": NTSC})
 
     def test_header_rejects(self):
-        # what the cart's vid_parse_header refuses, no more: no records, a rate (version 1: pictures)
-        # of 0, a version 2 rate of 2^25 mHz (33.5 kHz) or more
+        # what the cart's vid_parse_header refuses, no more: a mode or a flag bit the version hasn't
+        # (version 2: modes 1 and 2, flag bit 0; version 1: mode 1, none), no records, a rate
+        # (version 1: pictures) of 0, a version 2 rate of 2^25 mHz (33.5 kHz) or more
         good = a8v.pack_header(1)
         v1 = good[:4] + bytes([1]) + good[5:]
         for what, bad in (("magic", b"A8V2" + good[4:]), ("version", good[:4] + bytes([3]) + good[5:]),
                           ("version 0", good[:4] + bytes([0]) + good[5:]),
                           ("standard", good[:5] + bytes([2]) + good[6:]), ("mode", good[:6] + bytes([0]) + good[7:]),
+                          ("mode 3", good[:6] + bytes([3]) + good[7:]), ("flags 2", good[:7] + bytes([2]) + good[8:]),
+                          ("flags 3", good[:7] + bytes([3]) + good[8:]), ("flags $80", good[:7] + bytes([0x80]) + good[8:]),
+                          ("version 1, mode 2", v1[:6] + bytes([2]) + v1[7:]), ("version 1, packed", v1[:7] + bytes([1]) + v1[8:]),
                           ("short", good[:40]), ("no records", a8v.pack_header(0)),
                           ("rate 0", good[:12] + bytes(4) + good[16:]),
                           ("rate 2^25", a8v.pack_header(1, 0, 1 << 25)),
@@ -107,8 +117,60 @@ class TestA8V(unittest.TestCase):
         info = a8v.write_a8v(self.path, frames, 1)
         self.assertEqual(info, {"frames": 4, "samples": 71675, "bytes": os.path.getsize(self.path)})
         hdr, got = a8v.read_a8v(self.path)
-        self.assertEqual(hdr, {"version": 2, "standard": 1, "frames": 4, "rate": PAL})
+        self.assertEqual(hdr, {"version": 2, "standard": 1, "mode": 1, "packed": False, "frames": 4, "rate": PAL})
         self.assertEqual(got, frames)
+
+    def test_packed_bits(self):
+        # four levels in three bytes: the three as a little-endian number, sample i in bits 6i to 6i + 5;
+        # whole groups, the spare samples 0
+        self.assertEqual(a8v.pack_sound(bytes([1, 2, 3, 4])), bytes([0x81, 0x30, 0x10]))
+        self.assertEqual(a8v.pack_sound(bytes([60, 0, 0, 0, 60])), bytes([0x3C, 0, 0, 0x3C, 0, 0]))
+        self.assertEqual(a8v.pack_sound(bytes([0, 60, 0, 0])), bytes([0x00, 0x0F, 0]))
+        self.assertEqual(a8v.pack_sound(bytes([0, 0, 60])), bytes([0, 0xC0, 0x03]))
+        self.assertEqual(a8v.pack_sound(bytes([0, 0, 0, 60])), bytes([0, 0, 0xF0]))
+        self.assertEqual(a8v.pack_sound(bytes([63] * 4)), b"\xff\xff\xff")
+        self.assertEqual(a8v.unpack_sound(bytes([0x81, 0x30, 0x10, 0x3C, 0, 0]), 5), bytes([1, 2, 3, 4, 60]))
+
+    def test_packed_round_trip(self):
+        # records of any length (not a multiple of 4: 1, 2, 3, 5, 523, 70,001; the cart's pieces of 312 and
+        # what is over), every level; a record's sound is 3 x ceil(samples / 4) bytes, its spare samples 0
+        rnd = random.Random(5)
+        p = bytes(7872)
+        ns = [1, 2, 3, 4, 5, 311, 312, 313, 523, 624, 70001]
+        frames = [(bytes(range(61)) * 2, p)] + [(bytes(rnd.randrange(61) for _ in range(n)), p) for n in ns]
+        info = a8v.write_a8v(self.path, frames, 0, None, 1, True)
+        self.assertEqual(info, {"frames": 12, "samples": 122 + sum(ns), "bytes": os.path.getsize(self.path)})
+        with open(self.path, "rb") as f:
+            data = f.read()
+        self.assertEqual(data[:8], b"A8V1" + bytes([2, 0, 1, 1]))
+        at = 64
+        for sound, _ in frames:                                     # by hand: the lengths, the bits
+            n, count = struct.unpack_from("<HI", data, at)
+            self.assertEqual(count, len(sound))
+            raw = data[at + 6 + n:at + 6 + n + (count + 3) // 4 * 3]
+            bits = int.from_bytes(raw, "little")
+            self.assertEqual(bytes(bits >> 6 * i & 63 for i in range(count)), sound)
+            self.assertEqual(bits >> 6 * count, 0)                  # the spare samples
+            at += 6 + n + len(raw)
+        self.assertEqual(at, len(data))
+        hdr, got = a8v.read_a8v(self.path)
+        self.assertEqual(hdr, {"version": 2, "standard": 0, "mode": 1, "packed": True, "frames": 12, "rate": NTSC})
+        self.assertTrue(got == frames)                              # (assertEqual's diff of 70,001 bytes takes minutes)
+        for cut in (len(data) - 1, len(data) - 3, 64 + 6):         # a file that ends in a record: refused
+            with open(self.path, "wb") as f:
+                f.write(data[:cut])
+            with self.subTest(cut), self.assertRaises(ValueError):
+                a8v.read_a8v(self.path)
+        with self.assertRaises(ValueError):                         # a level over 60 isn't one
+            a8v.write_a8v(self.path, [(bytes([61]), p)], packed=True)
+        a8v.write_a8v(self.path, [(bytes([61, 255]), p)])           # (8-bit samples: any byte)
+
+    def test_mode_2(self):
+        # hi-res grey: the header's mode, the picture's bytes as they are
+        p = bytes(range(256)) * 30 + bytes(192)
+        a8v.write_a8v(self.path, [(bytes([30]) * 5, p)], 1, mode=2, packed=True)
+        hdr, got = a8v.read_a8v(self.path)
+        self.assertEqual((hdr["mode"], hdr["packed"], got), (2, True, [(bytes([30]) * 5, p)]))
 
     def test_records_by_hand(self):
         # each record: u16 pic_len, u32 samples, the picture (raw deflate of
@@ -158,7 +220,7 @@ class TestA8V(unittest.TestCase):
                 with open(self.path, "rb") as f:
                     self.assertEqual(f.read(16), b"A8V1" + bytes([1, std, 1, 0]) + struct.pack("<II", 5, 2))
                 hdr, got = a8v.read_a8v(self.path)
-                self.assertEqual(hdr, {"version": 1, "standard": std, "frames": 5, "rate": rate})
+                self.assertEqual(hdr, {"version": 1, "standard": std, "mode": 1, "packed": False, "frames": 5, "rate": rate})
                 self.assertEqual(got, fields)
 
 

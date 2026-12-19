@@ -1,6 +1,7 @@
-"""The sound: 8 bits a scan line of the file's standard (15,699.76 Hz NTSC,
+"""The sound: a sample a scan line of the file's standard (15,699.76 Hz NTSC,
 15,556.56 Hz PAL), which the cart plays on POKEY's four voices in
-volume-only mode, added: level round(s x 60 / 255).
+volume-only mode, added: level round(s x 60 / 255) of an 8-bit sample s,
+0-60. The file has the levels themselves, four in three bytes (a8v.py).
 
 The clean-up is atari-diag-cassettes' tools/mkhello.py (MIT,
 grimmaceil): lowpass(), resample() and envelope() are copied from it; clean()
@@ -13,8 +14,12 @@ is its chain without the word trimming and the gate (this is music):
      down, a windowed-sinc low-pass there first
   5. peak normalized, a little soft clipping; no dither (at these few
      levels it's a steady hiss, worse than the rounding)
-The clip starts at 0 (voices off), ramps to the middle in 5 ms, and ends
-ramping back, so it neither starts nor stops (nor loops) with a click.
+The sound starts and ends at the middle (128, level 30), its first and last
+5 ms faded in from it and out to it: the cart plays a file round and round,
+and the end meets the start at the same level (ends at 0, as they were until
+2026-12-18, made POKEY's output drop by half its range and come back within
+15 ms at every round: a pop). The one start from silence and the one stop
+are the cart's: it fades the first field up from 0 and the last down to 0.
 """
 import glob
 import os
@@ -25,7 +30,7 @@ import wave
 
 import numpy as np
 
-from consts import LINE_RATE, MIDDLE
+from consts import LEVELS, LINE_RATE, MIDDLE
 
 PREV_SR = 44100
 
@@ -144,33 +149,27 @@ def to_line_rate(x, sr, rate=LINE_RATE):
 
 
 def to_8bit(y, rate=LINE_RATE):
-    """-> uint8, 0 = voices off; 5 ms ramps from 0 and back at the ends."""
+    """-> uint8 about the middle (128), which its first and last samples are:
+    the first and last 5 ms fade in from it and out to it."""
     peak = np.abs(y).max()
     y = y / peak if peak > 0 else y                  # 5. normalize, soft clip
     y = np.tanh(1.3 * y) / np.tanh(1.3)
-    n = round(0.005 * rate)
-    if len(y) > 4 * n:                               # fade the sound in and out
-        f = np.linspace(0, 1, n)
-        y[n:2 * n] *= f
-        y[-2 * n:-n] *= f[::-1]
-        y[:n] = 0
-        y[-n:] = 0
-    s = np.clip(np.round(MIDDLE + 127 * y), 1, 255).astype(np.uint8)
-    if len(s) > 4 * n:                               # level 0 to the middle
-        r = np.round(np.linspace(0, MIDDLE, n)).astype(np.uint8)
-        s[:n] = r
-        s[-n:] = r[::-1]
-    return s
+    n = min(round(0.005 * rate), len(y) // 2)        # (a sound under 10 ms: half each)
+    f = np.linspace(0, 1, n)
+    y[:n] *= f
+    y[len(y) - n:] *= f[::-1]
+    return np.clip(np.round(MIDDLE + 127 * y), 1, 255).astype(np.uint8)
 
 
 def levels(s8):
-    """What the cart plays: 0-60."""
-    return np.round(np.asarray(s8, np.float64) * 60 / 255).astype(int)
+    """What the cart plays: 0-60, video.c's (s x 60 + 127) / 255 (the same
+    numbers as round(s x 60 / 255): no s is half way)."""
+    return (np.asarray(s8, np.uint32) * LEVELS + 127) // 255
 
 
 def preview_wav(s8, path, rate=LINE_RATE):
     """The four voices' sum as the Atari plays it (sample and hold), 44.1 kHz."""
-    v = levels(s8) / 60.0 * 2 - 1
+    v = levels(s8) / LEVELS * 2 - 1
     t = (np.arange(int(len(v) * PREV_SR / rate)) * rate / PREV_SR).astype(int)
     out = v[np.clip(t, 0, len(v) - 1)] * 0.8
     pcm = (np.clip(out, -1, 1) * 32000).astype("<i2")

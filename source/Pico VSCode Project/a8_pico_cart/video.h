@@ -25,13 +25,23 @@
  * PRIOR and COLBK to match): each scan line shows its row's luminance one
  * field and its colour the next, so the eye mixes them in time as well as
  * in space, and the colour rows' dark lines don't show as bands.
+ * That is the file's mode 1, APAC. Mode 2, hi-res grey: every picture line
+ * is GTIA mode 9, 80 luminances with its own COLBK (its tint, hue << 4; the
+ * converter writes 0), 192 rows where APAC has 96; nothing is swapped (the
+ * swap is for APAC's two-line pixels), every field shows the plain window.
  * A file's colours are its standard's (NTSC's and PAL's palettes differ: PAL's
  * hue n is about NTSC's n + 1, and its luminances are lighter). On a machine
  * whose GTIA is the other standard's the picture goes through vid_colortab on
  * its way out of the stream (its ANTIC, whichever, says only the lines a
  * field): what is converted is the colour a row shows, its two lines mixed,
  * so all four of a row's parts change: tint, brightness, and each pixel's
- * luminance and hue.
+ * luminance and hue. Mode 2: each pixel's luminance and each line's tint
+ * (vid_fill_grey).
+ *
+ * Sound: a level 0-60 a scan line, the four voices' volumes added (all that
+ * POKEY's volume-only mode has). A file has 8-bit samples, played as level
+ * (s * 60 + 127) / 255, or (version 2, flags bit 0: packed) the levels
+ * themselves, four in three bytes; the stream hands out levels either way.
  *
  * Time: the file's sound is the clock. A file has its own sample rate and
  * each record (a picture and the sound until the next) its own number of
@@ -92,11 +102,16 @@
 #define VID_ERR_FORMAT		(-13)
 #define VID_ERR_DATA		(-14)
 
+#define VID_MODE_APAC		1		// header byte 6: 96 rows of a luminance and a hue line
+#define VID_MODE_GREY		2		// 192 lines of GTIA mode 9 (version 2)
+
 typedef struct {
 	uint32_t frames;		// the file's records (version 1: its fields)
 	uint32_t rate;			// its sound: samples in 1,000 s (mHz: a line rate isn't a whole number of Hz)
 	uint8_t ver;			// 1: release v0.3's file (a record a field of its standard); 2
 	uint8_t pal;			// the file's standard: 0 NTSC, 1 PAL (version 2: its hues' and its sound rate's; the rate is in the header)
+	uint8_t mode;			// VID_MODE_*
+	uint8_t packed;			// header byte 7 bit 0 (version 2): the sound is levels 0-60, four in three bytes
 } vid_header_t;
 
 // The 6502's jumps: the stubs in its RAM and the player's routines (vplayer.h)
@@ -117,10 +132,14 @@ typedef struct vid_field {
 	volatile uint32_t t;		// core 1: the 1 MHz timer at the VID_REG_FIELD write that started it
 } vid_field_t;
 
+// VID_ERR_VERSION (the menu: "A8V: a newer version") for a version, a mode or
+// a flag bit this doesn't know: version 1 has mode 1 and no flags, version 2
+// modes 1 and 2 and flag bit 0. (v0.3.1 as first built looked at no flags and
+// called another mode a bad header; it was never released.)
 int vid_parse_header(const uint8_t b[VID_HDR_SIZE], vid_header_t *h);
 
-// an 8-bit sample -> AUDC1-4 (volume only): level round(s * 60 / 255) over four voices
-void vid_audio_voices(uint8_t s, uint8_t audc[4]);
+// a level 0-60 -> AUDC1-4 (volume only): the four voices' volumes, level / 4 each and the remainder one more on the last ones
+void vid_audio_voices(uint8_t level, uint8_t audc[4]);
 
 // one scan line's block (VID_STRIDE bytes)
 void vid_block(uint8_t *blk, uint8_t prior, uint8_t colbk, const uint8_t audc[4], uint16_t jmp);
@@ -131,13 +150,18 @@ void vid_sig_block(uint8_t blk[VID_BLOCK], uint16_t resync);
 
 // a field of `lines` blocks (the machine's ANTIC's: VID_LINES_NTSC or
 // VID_LINES_PAL), the picture at VID_FIRST on both: COLBK from the picture
-// (its 192 values), the field's sound (a sample a line); swap: each row's two
-// lines the other way round; last: the jump after the last line
-// (jp->frame_end, or jp->quit for the fade)
+// (its 192 values), the field's sound (a level a line); apac: mode 1, odd
+// picture lines GTIA mode 11 (else mode 9 on all: hi-res grey); swap (APAC's):
+// each row's two lines the other way round; last: the jump after the last
+// line (jp->frame_end, or jp->quit for the fade)
 void vid_build_field(vid_field_t *f, int lines, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
-	bool swap, const vid_jumps_t *jp, uint16_t last);
-// the sound from sample `from` down to 0 over n samples
+	bool apac, bool swap, const vid_jumps_t *jp, uint16_t last);
+// the sound from level `from` down to 0 over n lines: the last field, after a key
 void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from, int n);
+// a field's sound up from 0 to what it is over its n lines: a video's first
+// field, the one start from silence (a file's sound starts and ends at the
+// middle level, so going round it is seamless and gets no fade)
+void vid_fade_in(uint8_t audio[VID_LINES], int n);
 
 // colortab.h (tools/a8video/mkcolortab.py makes it, and has the criterion: the
 // nearest shown colour in Lab), 2 x 32,896 bytes of flash: [the file's
@@ -171,6 +195,18 @@ void vid_fill_screen(uint8_t *win, uint8_t *swp, const uint8_t payload[VID_PAYLO
 // a picture's 192 COLBKs for vid_build_field on the other standard's GTIA:
 // each row's tint (line 2r) and brightness (2r+1), both from the row's entry
 void vid_map_colbk(uint8_t out[VID_ROWS], const uint8_t colbk[VID_ROWS], const uint8_t *map);
+// mode 2's picture into its one window (no swapped copy). map (the other
+// standard's GTIA, else NULL: the file's bytes, colbk untouched): each
+// luminance through tint 0's first slice, map[VID_CT_ROWS + l * 16] >> 4 (a
+// grey pixel over a black hue line: the nearest grey, hue 0 kept), and each
+// line's tint through its row entry, map[t * 8] & 0xF0, into colbk (0 stays
+// 0: greys stay grey). The palettes' greys differ (NTSC's luminance 4 is L*
+// 21, PAL's 36): over the 16 levels the mean Lab distance is 9.7 as the file
+// has them, 4.0 (an NTSC file on PAL) and 4.6 mapped. No table of its own:
+// the slice gives the nearest L* for all 16 levels NTSC to PAL and 14 of 16
+// the other way (the two a level off). 7,680 bytes, 2 lookups each in 256
+// bytes of flash: under 1 ms by the count above
+void vid_fill_grey(uint8_t *win, uint8_t colbk[VID_ROWS], const uint8_t payload[VID_PAYLOAD], const uint8_t *map);
 
 typedef struct {
 	int (*read)(void *ctx, void *buf, uint32_t n);	// bytes read, < 0 on error
@@ -178,11 +214,11 @@ typedef struct {
 	void *ctx;
 	vid_header_t hdr;
 	uint32_t rec;					// the next record's number
-	uint32_t left;					// sound samples of the record being played still in the file
+	uint32_t left;					// sound samples of the record being played still in the file (packed: 3 bytes for 4)
 	uint32_t step;					// file samples a machine line, 16.16 (vid_stream_clock)
 	uint32_t t0, sum;				// the last field's start, us (core 1's stamp; 0: none yet); the kept field times' sum
 	uint16_t dt[VID_AVG];			// the last VID_AVG field times that fit, us (a field is under 65 ms)
-	uint8_t chunk[VID_LINES];		// the piece of the record's sound being played...
+	uint8_t chunk[VID_LINES];		// the piece of the record's sound being played, as levels 0-60...
 	uint16_t at, len;				// ...from sample `at` of `len`
 	uint16_t acc;					// `at`'s fraction, 16 bits
 	uint8_t tn;						// field times kept: the next goes to dt[tn & (VID_AVG - 1)]; VID_AVG and over: dt is full
@@ -222,7 +258,7 @@ int vid_stream_open(vid_stream_t *s);
 // by more than 1/8 has its step VID_REJ + VID_AVG fields on, and a run of
 // odd field times shorter than VID_REJ + VID_AVG never moves the step.
 void vid_stream_clock(vid_stream_t *s, uint32_t t, int lines);
-// The sound of the next n machine lines (a field), one sample a line, and the
+// The sound of the next n machine lines (a field), a level 0-60 a line, and the
 // pictures that start on the way. One model for both versions: the file is a
 // row of records, each a number of sound samples at the file's rate
 // (hdr.rate) and, at its first sample, a picture (version 1: a record a

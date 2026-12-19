@@ -1,17 +1,23 @@
-"""The picture (apac.py): the box and the fit, the search and its table, the bytes."""
+"""The picture (apac.py): the box and the fit, the search and its table, the bytes;
+hi-res grey (file mode 2): its levels, its bytes, and how near it is on the
+sample video's pictures, beside APAC with black hue lines (the --grey before)."""
 import glob
 import os
 import sys
 import tempfile
 import unittest
 
+import cv2
 import numpy as np
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+A8 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+sys.path.insert(0, A8)
+import a8v  # noqa: E402
 import apac  # noqa: E402
 import palette  # noqa: E402
 
 PAL = palette.builtin(0)
+SAMPLE = os.path.join(A8, "..", "..", "video", "SAMPLE.A8V")
 
 
 def shown(pic):
@@ -114,6 +120,13 @@ class TestBox(unittest.TestCase):
         o = apac.fit(np.ones((480, 640, 3), np.float32), (0, 0, 640, 480))
         self.assertGreater(o.min(), .9)
 
+    def test_fit_192_rows(self):                # hi-res grey: the same area, a pixel a scan line
+        img = np.ones((480, 640, 3), np.float32)
+        self.assertEqual((apac.fit(img, (0, 0, 640, 480), 192).shape, float(apac.fit(img, (0, 0, 640, 480), 192).min())), ((192, 75, 3), 1.0))
+        wide = np.ones((360, 640, 3), np.float32)       # 16:9: letterboxed, twice APAC's rows
+        a, b = (np.where(apac.fit(wide, (0, 0, 640, 360), r).any(axis=(1, 2)))[0] for r in (96, 192))
+        self.assertEqual((len(b), b[0]), (2 * len(a), 2 * a[0]))
+
     def test_fit_crops_to_box(self):
         f = np.zeros((480, 640, 3), np.float32)
         f[100:200, 300:400] = 1                 # the box itself is white
@@ -180,7 +193,7 @@ class TestConvert(unittest.TestCase):
             self.assertGreater(kept[0], kept[1], sm)
 
 
-class TestSmoothGrey(unittest.TestCase):
+class TestSmooth(unittest.TestCase):
     def banded(self):
         """Rows alternating between two nearly-the-same colours: alone each
         row may pick its own tint; with smooth the choices stay together."""
@@ -209,32 +222,90 @@ class TestSmoothGrey(unittest.TestCase):
         d = np.linalg.norm(shown(apac.Apac(PAL, smooth=1.0).convert(flat(c))) - want, axis=-1).mean()
         self.assertLess(d, best_possible([c])[0] + 0.5)
 
-    def test_grey_is_neutral(self):
-        pic = apac.Apac(PAL, grey=True).convert(smooth())
-        self.assertFalse(pic.tint.any())
-        self.assertFalse(pic.hue.any())
-        self.assertFalse(pic.bright.any())
-        self.assertLess(float(np.abs(shown(pic)[..., 1:]).max()), 6.0)     # a*, b* as near 0 as the palette's greys
 
-    def test_grey_is_the_luminance_lines_at_half_the_light(self):
-        # the hue lines are black (hue 0), so a row shows half its luminance line's light: white
-        # gets the top luminance (not a clipped upper half), a mid grey a middle one, and the
-        # mean error against the source at half its light is under a luminance step
-        a = apac.Apac(PAL, grey=True)
-        self.assertTrue((a.convert(flat((1, 1, 1))).lum[:, 2:77] == 15).all())
-        self.assertTrue((a.convert(flat((0, 0, 0))).lum == 0).all())
-        mid = a.convert(flat((.5, .5, .5))).lum[:, 2:77]
-        self.assertTrue((mid == mid[0, 0]).all() and 6 <= mid[0, 0] <= 9, mid[0, 0])
-        ramp = np.tile(np.linspace(0, 1, 75, dtype=np.float32)[None, :, None], (96, 1, 3))
-        half = palette.linear_to_srgb(palette.srgb_to_linear(ramp) / 2)
-        d = np.linalg.norm(shown(apac.Apac(PAL, grey=True).convert(ramp)) - palette.to_lab(half), axis=-1)
-        self.assertLess(float(d.mean()), 4.0)
-        self.assertGreaterEqual(len(set(a.convert(ramp).lum[0, 2:77])), 15)    # (of 16: 75 steps miss one)
+def seen_grey(pay):
+    """A picture of the sample video as the eye gets it, in grey: each row's
+    two lines mixed in linear light, their luma: (96, 75) sRGB 0-1."""
+    v = np.frombuffer(pay, np.uint8)
+    px = np.empty((192, 80), np.uint8)
+    px[:, 0::2], px[:, 1::2] = v[:7680].reshape(192, 40) >> 4, v[:7680].reshape(192, 40) & 15
+    r = palette.srgb_to_linear(apac.render(apac.Pic(px[0::2], px[1::2], v[7680::2] >> 4, v[7681::2]), PAL))
+    return apac._luma(palette.linear_to_srgb((r[0::2] + r[1::2]) / 2)[:, 2:77])
 
-    def test_grey_ramp_gets_lighter(self):
-        ramp = np.tile(np.linspace(0.05, 0.95, 75, dtype=np.float32)[None, :, None], (96, 1, 3))
-        L = shown(apac.Apac(PAL, grey=True).convert(ramp))[48, :, 0]
-        self.assertGreater(L[-1] - L[0], 50)
+
+def de(shown, grey):
+    """Mean Lab distance of a picture (sRGB 0-1) from a neutral grey one (one channel)."""
+    return float(np.linalg.norm(palette.to_lab(shown) - palette.to_lab(np.repeat(grey[..., None], 3, -1)), axis=-1).mean())
+
+
+class TestGrey(unittest.TestCase):
+    """Hi-res grey: GTIA mode 9 on all 192 lines, the palette's 16 greys."""
+    def flat(self, v):
+        return np.full((192, 75, 3), v, np.float32)
+
+    def test_levels(self):
+        # white the top luminance, black 0, a flat grey one level, the margins 0; a ramp gets lighter
+        # through 13 levels or more (NTSC's luminances 0-2 are black or nearly: L* 0, 0, 2.6)
+        for pal in (PAL, palette.builtin(1)):
+            self.assertEqual((apac.grey(self.flat(1), pal).shape, apac.grey(self.flat(1), pal).dtype), ((192, 80), np.uint8))
+            self.assertTrue((apac.grey(self.flat(1), pal)[:, 2:77] == 15).all())
+            self.assertFalse(apac.grey(self.flat(0), pal).any())
+            mid = apac.grey(self.flat(.5), pal)
+            self.assertTrue((mid[:, 2:77] == mid[0, 2]).all() and 6 <= mid[0, 2] <= 9, mid[0, 2])
+            self.assertFalse(mid[:, [0, 1, 77, 78, 79]].any())
+            ramp = np.tile(np.linspace(0, 1, 75, dtype=np.float32)[None, :, None], (192, 1, 3))
+            lum = apac.grey(ramp, pal)[5, 2:77].astype(int)
+            self.assertTrue((np.diff(lum) >= 0).all() and len(set(lum)) >= 13, lum)
+            # the nearest grey: in lightness a quarter of the widest step between two greys from the source in the
+            # mean (half a step at most, but for NTSC's greys' blue: the nearest in Lab isn't always the nearest L*)
+            L = palette.to_lab(pal[0])[:, 0]
+            got = palette.to_lab(pal[0][apac.grey(ramp, pal)][:, 2:77])[..., 0]
+            self.assertLess(float(np.abs(got - palette.to_lab(ramp)[..., 0]).mean()), np.diff(L).max() / 4)
+
+    def test_a_colour_is_its_luma(self):
+        # a colour gets the grey of its luma, whatever its hue; a line its own level (192 of them: no rows of two)
+        img = self.flat(0)
+        img[...] = (0.9, 0.2, 0.1)
+        y = 0.9 * .299 + 0.2 * .587 + 0.1 * .114
+        self.assertEqual(int(apac.grey(img, PAL)[0, 2]), int(apac.grey(self.flat(y), PAL)[0, 2]))
+        lines = np.repeat((np.arange(192) % 2).astype(np.float32)[:, None, None], 75, 1).repeat(3, 2)
+        self.assertEqual(apac.grey(lines, PAL)[:, 40].tolist(), [0, 15] * 96)
+
+    def test_payload_and_render(self):
+        lum = np.zeros((192, 80), np.uint8)
+        lum[0, 0], lum[0, 1], lum[1, 2], lum[191, 79], lum[191, 76] = 1, 2, 7, 9, 12
+        b = apac.grey_payload(lum)
+        self.assertEqual((len(b), b[0], b[41], b[7679], b[7678]), (7872, 0x12, 0x70, 0x09, 0xC0))
+        self.assertFalse(any(b[7680:]))                 # a COLBK a line: no tint
+        r = apac.render_grey(lum, PAL)
+        self.assertEqual(r.shape, (192, 80, 3))
+        self.assertTrue(np.allclose(r[1, 2], PAL[0, 7]) and np.allclose(r[191, 76], PAL[0, 12]) and np.allclose(r[5, 5], PAL[0, 0]))
+        self.assertFalse(r[:, [0, 1, 77, 78, 79]].any())      # under the black players
+
+    def test_the_sample_videos_pictures(self):
+        # Every 10th picture of video/SAMPLE.A8V as it shows (each row's two lines mixed), its luma, at
+        # 192 lines: what hi-res grey shows is 4.6 mean Lab from it (measured 2026-12-18, all 210: 4.64;
+        # NTSC's greys are a little blue, which is most of it: 1.9 in lightness alone).
+        # Beside it APAC with every hue line black, the --grey before (worked out here, not apac's code:
+        # 96 rows, each pixel the luminance whose light, halved by the black line under it, is nearest
+        # the source's at half its light): 12.6 from the source as it is (all 210: 12.59), for half the rows
+        _, recs = a8v.read_a8v(SAMPLE)
+        pays = [p for _, p in recs if p is not None][::10]
+        half = palette.linear_to_srgb(palette.srgb_to_linear(PAL[0]) / 2)   # the 16 greys over a black line
+        new, old = [], []
+        for pay in pays:
+            s96 = seen_grey(pay)
+            src = np.clip(cv2.resize(s96, (75, 192), interpolation=cv2.INTER_CUBIC), 0, 1)
+            lum = apac.grey(np.repeat(src[..., None], 3, -1), PAL)
+            new.append(de(apac.render_grey(lum, PAL)[:, 2:77], src))
+            want = palette.to_lab(np.repeat(palette.linear_to_srgb(palette.srgb_to_linear(s96) / 2)[..., None], 3, -1))
+            k = np.linalg.norm(want[:, :, None] - palette.to_lab(half), axis=-1).argmin(2)
+            old.append(de(half[k], s96))
+        new, old = float(np.mean(new)), float(np.mean(old))
+        print("\nthe sample video in grey, %d pictures, mean Lab distance from the source: hi-res grey %.2f, "
+              "APAC with black hue lines (the --grey before) %.2f" % (len(pays), new, old), file=sys.stderr)
+        self.assertLess(new, 5.0)
+        self.assertLess(new, old / 2)
 
 
 class TestTable(unittest.TestCase):
@@ -286,32 +357,36 @@ class TestTable(unittest.TestCase):
                 self.assertLess(abs(float(got) - exact(img)), 0.02)
 
     def test_cache(self):
-        # the table is a file in CACHE named by the palette (and grey, and the grid): made
-        # once, read after (a marked file comes back as it is), another palette another file
-        old = apac.CACHE
+        # the table is a file in CACHE named by the palette and the grid: made once, read
+        # after (a marked file comes back as it is), another palette another file. (A grid of
+        # 8 levels here: 512 colours, made in no time)
+        old = apac.CACHE, apac.GRID
         with tempfile.TemporaryDirectory() as d:
-            apac.CACHE = d
+            apac.CACHE, apac.GRID = d, 8
             try:
-                a = apac.Apac(PAL, grey=True)
+                a = apac.Apac(PAL)
                 files = glob.glob(os.path.join(d, "a8video-*.npy"))
                 self.assertEqual((len(files), os.listdir(d)), (1, [os.path.basename(files[0])]))    # (no .tmp left)
-                self.assertEqual((a.tab.shape, a.tab.dtype), ((apac.GRID ** 3, 1), np.uint8))
-                g = np.arange(0, apac.GRID ** 3, 997)                       # as made here (not a file of an earlier run):
+                self.assertEqual((a.tab.shape, a.tab.dtype), ((apac.GRID ** 3, 128), np.uint8))
+                g = np.arange(0, apac.GRID ** 3, 7)                         # as made here (not a file of an earlier run):
                 rgb = np.stack([g // apac.GRID ** 2, g // apac.GRID % apac.GRID, g % apac.GRID], 1) / (apac.GRID - 1)
-                dist = np.linalg.norm(palette.to_lab(rgb.astype(np.float32))[:, None] - a.mix[0][None], axis=2)
-                self.assertLess(float(np.abs(dist[np.arange(len(g)), a.tab[g, 0]] - dist.min(1)).max()), 0.01)   # the nearest grey mix
-                self.assertTrue(np.array_equal(apac.Apac(PAL, grey=True).tab, a.tab))
+                dist = np.linalg.norm(palette.to_lab(rgb.astype(np.float32))[:, None] - a.mix[77][None], axis=2)
+                self.assertLess(float(np.abs(dist[np.arange(len(g)), a.tab[g, 77]] - dist.min(1)).max()), 0.01)   # a (tint, brightness)'s nearest mix
+                self.assertTrue(np.array_equal(apac.Apac(PAL).tab, a.tab))
                 np.save(files[0], a.tab ^ 1)
-                self.assertTrue(np.array_equal(apac.Apac(PAL, grey=True).tab, a.tab ^ 1))            # read, not made again
+                self.assertTrue(np.array_equal(apac.Apac(PAL).tab, a.tab ^ 1))                      # read, not made again
                 other = PAL.copy()
                 other[0, 8, 1] += 1 / 255                                   # one channel of one colour
-                b = apac.Apac(other, grey=True)
+                b = apac.Apac(other)
                 self.assertEqual(len(os.listdir(d)), 2)
                 self.assertFalse(np.array_equal(b.tab, a.tab ^ 1))
-                apac.Apac(palette.builtin(1), grey=True)
+                apac.Apac(palette.builtin(1))
                 self.assertEqual(len(os.listdir(d)), 3)
+                apac.GRID = 9                                               # (and another grid's)
+                apac.Apac(PAL)
+                self.assertEqual(len(os.listdir(d)), 4)
             finally:
-                apac.CACHE = old
+                apac.CACHE, apac.GRID = old
 
 
 class TestBytes(unittest.TestCase):

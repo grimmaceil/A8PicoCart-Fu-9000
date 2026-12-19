@@ -8,7 +8,9 @@
 //
 // The file: a row of records, each a number of sound samples at the file's
 // rate and the picture that shows while they play. The machine plays a
-// sample a scan line. The position in the file's sound goes on by `step`
+// sample a scan line, as a level 0-60 on POKEY's four voices: of an 8-bit
+// sample s round(s x 60 / 255); a packed file (its header's byte 7, bit 0)
+// has the levels themselves, and so has its .expect (vexp_lvl). The position in the file's sound goes on by `step`
 // file samples a machine line (16 bits of fraction, the sample it is in
 // plays); after the file's last sample its first again, the fraction
 // dropped.
@@ -32,16 +34,18 @@
 #define VEXP_PIC 7872
 
 typedef struct {
+	int packed;					// the .A8V's header byte 7 bit 0: the samples here are levels
 	uint32_t rate, n, total;	// the sound's rate (mHz), the records, all their samples
 	const uint8_t **rec;		// each record: u8 a picture comes with it, u32 samples, the samples, the picture shown
 	uint32_t *start;			// its first sample's number (start[n]: total)
 } vexp_t;
 
 static inline uint32_t vexp_u32(const uint8_t *b) { return b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24; }
-static inline int vexp_load(vexp_t *e, const uint8_t *b, size_t len)	// 0, or -1: not a .expect file
+static inline int vexp_load(vexp_t *e, const uint8_t *b, size_t len, int packed)	// 0, or -1: not a .expect file
 {
 	if (len < 8)
 		return -1;
+	e->packed = packed;
 	e->rate = vexp_u32(b);
 	e->n = vexp_u32(b + 4);
 	e->rec = malloc(e->n * sizeof *e->rec);
@@ -73,6 +77,7 @@ static inline uint32_t vexp_len(const vexp_t *e, uint32_t r) { return e->start[r
 static inline const uint8_t *vexp_sound(const vexp_t *e, uint32_t r) { return e->rec[r] + 5; }
 static inline const uint8_t *vexp_pic(const vexp_t *e, uint32_t r) { return e->rec[r] + 5 + vexp_len(e, r); }
 static inline uint8_t vexp_snd(const vexp_t *e, uint32_t i) { uint32_t r = vexp_rec(e, i); return vexp_sound(e, r)[i - e->start[r]]; }
+static inline int vexp_lvl(const vexp_t *e, uint32_t i) { int s = vexp_snd(e, i); return e->packed ? s : (int)(s * 60.0 / 255.0 + 0.5); }	// the level sample i plays
 
 // A file's picture as the other standard's GTIA must get it (video.h,
 // colortab.h's layout), in this file's words: a pixel at a time, from the
@@ -97,6 +102,18 @@ static inline void vmap_pic(uint8_t out[VID_PAYLOAD], const uint8_t in[VID_PAYLO
 			out[hue] = (uint8_t)(x & 1 ? out[hue] | (v & 15) : v << 4);
 		}
 	}
+}
+
+// Mode 2 (hi-res grey: every line 80 luminances and its own COLBK, its tint)
+// on the other standard's GTIA: each luminance l becomes the one the table
+// has for a grey pixel of tint 0 over a black hue line (row 0: tab[128 +
+// l * 16] >> 4), each line's tint its row entry's (tab[tint * 8] & 0xF0)
+static inline void vmap_grey(uint8_t out[VID_PAYLOAD], const uint8_t in[VID_PAYLOAD], const uint8_t *tab)
+{
+	for (int x = 0; x < VID_SCREEN_BYTES; x++)
+		out[x] = (uint8_t)((tab[128 + (in[x] >> 4) * 16] >> 4) << 4 | tab[128 + (in[x] & 15) * 16] >> 4);
+	for (int j = 0; j < VID_ROWS; j++)
+		out[VID_SCREEN_BYTES + j] = tab[(in[VID_SCREEN_BYTES + j] >> 4) * 8] & 0xF0;
 }
 
 typedef struct {

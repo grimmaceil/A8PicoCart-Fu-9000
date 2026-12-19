@@ -53,7 +53,7 @@ class TestUpgrade(unittest.TestCase):
                 info = a8vupgrade.upgrade(self.old, self.new)
                 h1, old = a8v.read_a8v(self.old)
                 h2, new = a8v.read_a8v(self.new)
-                self.assertEqual((h1["version"], h2["version"]), (1, 2))
+                self.assertEqual((h1["version"], h2["version"], h2["mode"], h2["packed"]), (1, 2, 1, False))    # (the sound's bytes as they are)
                 self.assertEqual((h2["standard"], h2["rate"]), (h1["standard"], h1["rate"]))
                 # the pictures, in order, each once; every record has one
                 self.assertEqual([p for _, p in new], [p for _, p in old if p is not None])

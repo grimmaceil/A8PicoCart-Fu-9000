@@ -1959,8 +1959,8 @@ static FIL *vid_fil;			// in cart_ram, after it
 static uint32_t vid_pic_seq;	// the last field made with a new picture
 static int vid_cur;				// the picture (pair of windows) the last field made shows
 static vid_jumps_t vid_jumps;	// the 6502's jumps (vplayer.h)
-static uint8_t vid_last_sample;	// the fade's start: the last field's last sample
-static uint8_t vid_colbk[VID_ROWS];	// the picture's COLBKs on the other standard's GTIA (vid_map_colbk)
+static uint8_t vid_last_sample;	// the fade's start: the last field's last level
+static uint8_t vid_colbk[VID_ROWS];	// the picture's COLBKs on the other standard's GTIA (vid_map_colbk, vid_fill_grey)
 
 static int vid_read(void *ctx, void *buf, uint32_t n)
 {
@@ -2082,7 +2082,7 @@ static void video_run(void)
 		const uint8_t *colbk = map ? vid_colbk : vid_s->payload + VID_SCREEN_BYTES;
 		if (stopping == 0 && vid_stop_req)
 			stopping = 1;
-		bool swap = vid_ready & 1;		// every other field swapped
+		bool apac = vid_s->hdr.mode == VID_MODE_APAC, swap = apac & vid_ready;		// APAC: every other field swapped
 		if (vid_ready >= vid_seq + VID_RING || stopping == 2) {
 			__wfe();
 			continue;
@@ -2090,7 +2090,7 @@ static void video_run(void)
 		vid_field_t *f = &vid_ring[vid_ready % VID_RING];
 		if (stopping == 1) {
 			vid_fade_audio(audio, vid_last_sample, lines);
-			vid_build_field(f, lines, colbk, audio, swap, &vid_jumps, VP_QUIT);
+			vid_build_field(f, lines, colbk, audio, apac, swap, &vid_jumps, VP_QUIT);
 			f->win = vid_win[vid_cur * 2 + swap];
 			stopping = 2;
 		} else {
@@ -2110,12 +2110,18 @@ static void video_run(void)
 				while (vid_seq < vid_pic_seq && !vid_quit_req)
 					__wfe();
 				vid_cur ^= 1;
-				vid_fill_screen(vid_win[vid_cur * 2], vid_win[vid_cur * 2 + 1], vid_s->payload, map);
-				if (map)
-					vid_map_colbk(vid_colbk, vid_s->payload + VID_SCREEN_BYTES, map);
+				if (!apac)
+					vid_fill_grey(vid_win[vid_cur * 2], vid_colbk, vid_s->payload, map);
+				else {
+					vid_fill_screen(vid_win[vid_cur * 2], vid_win[vid_cur * 2 + 1], vid_s->payload, map);
+					if (map)
+						vid_map_colbk(vid_colbk, vid_s->payload + VID_SCREEN_BYTES, map);
+				}
 				vid_pic_seq = vid_ready;
 			}
-			vid_build_field(f, lines, colbk, audio, swap, &vid_jumps, VP_FRAME_END);
+			if (!vid_ready)		// the first field: the sound up from silence (never again: a file's ends meet at the middle)
+				vid_fade_in(audio, lines);
+			vid_build_field(f, lines, colbk, audio, apac, swap, &vid_jumps, VP_FRAME_END);
 			f->win = vid_win[vid_cur * 2 + swap];
 			vid_last_sample = audio[lines - 1];
 		}

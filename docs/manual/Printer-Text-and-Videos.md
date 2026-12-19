@@ -46,7 +46,9 @@ lines wrap. Characters the Atari doesn't have show as an inverse dot.
 The cart plays short video clips with sound (`.A8V` files) on an NTSC or a
 PAL Atari. RETURN on one plays it, over and over; **any key, START,
 SELECT, OPTION or the fire button of either joystick** goes back to the menu
-(in the same folder). RESET doesn't stop it.
+(in the same folder). RESET doesn't stop it. The sound comes up from silence
+when a clip starts and goes down when a key stops it; in between the clip
+goes round without a pop (its sound ends at the level it starts at).
 
 > **This is firmware v0.3.1.** The released v0.3 plays videos on NTSC Ataris
 > only, and only the first file format (`SAMPLE.A8V`): it refuses a file
@@ -54,7 +56,9 @@ SELECT, OPTION or the fire button of either joystick** goes back to the menu
 
 - **Try it:** the repository's
   [video/SAMPLE.A8V](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/video)
-  (8 seconds, made for NTSC).
+  (8 seconds, made for NTSC). The copy there since 2026-12-18 goes round
+  without a pop; the one of release v0.3 pops each time (its sound dropped
+  to silence at the end and came back at the start).
 - **PAL and NTSC:** a clip plays on either, and on a mixed machine (an
   NTSC ANTIC chip with a PAL GTIA, or the other way round): the player
   takes the TV lines from the ANTIC and the colours from the GTIA. A SECAM
@@ -87,12 +91,22 @@ SELECT, OPTION or the fire button of either joystick** goes back to the menu
   `convert.ps1 CLIP.mp4` (Windows) or `convert.sh CLIP.mp4` makes an NTSC
   file; add `--standard pal` for a PAL Atari's colours. A minute of
   video takes 2 to 3 minutes to make and 2 to 6 MB of the drive.
+- **Black and white, sharper:** `-Grey` (`--grey` on Linux and macOS) makes
+  a grey clip with twice the rows of a colour one: 75 x 192 pixels in 16
+  greys, every TV line a picture line of its own, where colour has 75 x 96
+  (each colour row takes two lines). It is the cleanest picture the player
+  has, and converts in seconds. (Before 2026-12-18 `-Grey` made a darker
+  picture of 96 rows with black lines between them; that kind is gone.)
 - **The file's header** carries its format version: 2 now, 1 for the files
   of v0.3 (`SAMPLE.A8V`), which play as before; `a8vupgrade.py OLD.A8V
   NEW.A8V` in the converter's folder rewrites an old file in the new format
-  (the same pictures and sound). A file the player can't play is refused
+  (the same pictures and sound). It also says which kind of picture the
+  file has (colour or the sharper grey) and how its sound is stored (the
+  converter now writes 6 bits a sample, all the Atari's four voices can
+  play, a quarter less than the 8 before: nothing you can hear). A file
+  the player can't play, a newer kind included, is refused
   with `A8V: a newer version` or `A8V: bad header or record`, never shown
   wrong.
 - **Not tried on a real Atari yet:** v0.3.1's player (PAL, mixed and
   SECAM machines, the measured speed, the colour table, the new file
-  format) has passed its simulations only. On an NTSC 800 and 800XL the player of v0.3 worked.
+  format, the grey clips, the sound without the pop) has passed its simulations only. On an NTSC 800 and 800XL the player of v0.3 worked.

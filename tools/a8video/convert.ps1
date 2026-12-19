@@ -4,7 +4,7 @@
 .EXAMPLE
   .\tools\a8video\convert.ps1 CLIP.mp4
   .\tools\a8video\convert.ps1 CLIP.mp4 -Start 5 -End 20 -Out MYCLIP.A8V -Preview
-  .\tools\a8video\convert.ps1 CLIP.mp4 -Grey        (black and white: the cleanest picture)
+  .\tools\a8video\convert.ps1 CLIP.mp4 -Grey        (black and white, 16 greys at twice the rows: the sharpest picture)
   .\tools\a8video\convert.ps1 CLIP.mp4 -Standard pal (for a PAL Atari: its colours, sound rate, 25 a second)
 .NOTES
   First run: installs numpy and opencv-python for your user (pip --user) if

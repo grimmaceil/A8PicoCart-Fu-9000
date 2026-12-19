@@ -31,7 +31,9 @@
 // pictures mapped here by vpos.h's vmap_pic, a pixel at a time, with the
 // firmware's own table (colortab.h is shared: what is checked is that every
 // line of both windows and every COLBK is the mapped picture's, not the
-// table's values: test_video.c and test_colortab.py have those).
+// table's values: test_video.c and test_colortab.py have those). A mode 2
+// file (hi-res grey) the same with vpos.h's vmap_grey: its luminances and
+// tints.
 //
 // FRAMES (default 2000): the key goes down then, for 10 frames. A fault
 // (missstart: the first VID_START lost; dropclock, dupclock: a VID_CLOCK
@@ -60,8 +62,14 @@
 // (tests/video/mkclip.py makes both): what the Atari gets is the file's,
 // field by field and in order: each display line's 40 bytes where the
 // display list points, PRIOR (mode 9 or 11) and COLBK for each line, every
-// other field with each row's two lines the other way round, and the
-// sound's level (AUDC1-4) for each line. Exit 0 if all of it holds.
+// other field with each row's two lines the other way round (a mode 2 file:
+// mode 9 on every line, each line its own every field, nothing swapped),
+// and the sound's level (AUDC1-4) for each line: the file's (of an 8-bit
+// sample s round(s x 60 / 255), of a packed file's sample itself), but in
+// the first field, where it comes up from silence: line k of the field's n
+// has floor(level x k / (n - 1)); no other field is faded, the first again
+// after the file's last included. (noexpect: the first field's first line 0.)
+// Exit 0 if all of it holds.
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -78,7 +86,7 @@ static double cyc_us;					// a cycle in the Pico's microseconds
 static uint32_t timer_now(void) { return (uint32_t)(uint64_t)(4294960000.0 + ncyc * cyc_us); }	// TIMERAWL
 static int mpal, gpal;					// the machine's ANTIC, its GTIA: 1 PAL
 static long LN;							// its lines a field (ANTIC's)
-static int fpal;						// the file's standard
+static int fpal, fgrey, fpacked;		// the file's standard; its mode is 2 (hi-res grey); its sound is packed
 static long errors, first_err = -1, last_err = -1;
 static void err(const char *fmt, ...)
 {
@@ -106,7 +114,7 @@ static void err(const char *fmt, ...)
 static vexp_t ex;
 static bool expect;
 static vpos_t vp;
-static struct { uint8_t snd[VID_LINES]; uint32_t rec; } *xf;	// field N: its lines' samples, its picture's record
+static struct { uint8_t snd[VID_LINES]; uint32_t rec; } *xf;	// field N: its lines' levels, its picture's record
 static uint32_t xn;								// fields worked out
 static uint32_t stamp[MAXF];					// when each field started (the timer at its VID_REG_FIELD write)
 static uint32_t fade_seq = UINT32_MAX;		// the fade's field, once core 0 makes it
@@ -126,7 +134,7 @@ static void exp_to(uint32_t seq)
 		for (long k = 0; k < LN; k++) {
 			uint32_t i = vpos_line(&vp, ex.total);
 			xf[xn].rec = vexp_rec(&ex, i);
-			xf[xn].snd[k] = vexp_snd(&ex, i);
+			xf[xn].snd[k] = (uint8_t)(xn ? vexp_lvl(&ex, i) : vexp_lvl(&ex, i) * k / (LN - 1));	// (field 0: up from silence)
 		}
 	}
 }
@@ -140,7 +148,7 @@ static const uint8_t *exp_pic(uint32_t seq)	// the picture field `seq` shows (a 
 		return p;
 	if (mapped != xf[seq].rec) {
 		mapped = xf[seq].rec;
-		vmap_pic(map_pic, p, vid_colortab[fpal]);
+		(fgrey ? vmap_grey : vmap_pic)(map_pic, p, vid_colortab[fpal]);
 	}
 	return map_pic;
 }
@@ -271,13 +279,13 @@ static void core0_step(int budget)
 		const uint8_t *colbk = map ? map_colbk : vs->payload + VID_SCREEN_BYTES;
 		if (stopping == 0 && vid_stop_req)
 			stopping = 1;
-		bool swap = vid_ready & 1;
+		bool apac = vs->hdr.mode == VID_MODE_APAC, swap = apac & vid_ready;
 		if (vid_ready >= vid_seq + VID_RING || stopping == 2)
 			return;
 		vid_field_t *f = &vid_ring[vid_ready % VID_RING];
 		if (stopping == 1 && !waiting_pic) {
 			vid_fade_audio(audio, last_sample, lines);
-			vid_build_field(f, lines, colbk, audio, swap, &jumps, VP_QUIT);
+			vid_build_field(f, lines, colbk, audio, apac, swap, &jumps, VP_QUIT);
 			f->win = vid_win[pair0 * 2 + swap];
 			fade_seq = vid_ready;
 			stopping = 2;
@@ -304,12 +312,18 @@ static void core0_step(int budget)
 				}
 				waiting_pic = 0;
 				pair0 ^= 1;
-				vid_fill_screen(vid_win[pair0 * 2], vid_win[pair0 * 2 + 1], vs->payload, map);
-				if (map)
-					vid_map_colbk(map_colbk, vs->payload + VID_SCREEN_BYTES, map);
+				if (!apac)
+					vid_fill_grey(vid_win[pair0 * 2], map_colbk, vs->payload, map);
+				else {
+					vid_fill_screen(vid_win[pair0 * 2], vid_win[pair0 * 2 + 1], vs->payload, map);
+					if (map)
+						vid_map_colbk(map_colbk, vs->payload + VID_SCREEN_BYTES, map);
+				}
 				pic_seq = vid_ready;
 			}
-			vid_build_field(f, lines, colbk, audio, swap, &jumps, VP_FRAME_END);
+			if (!vid_ready)
+				vid_fade_in(audio, lines);
+			vid_build_field(f, lines, colbk, audio, apac, swap, &jumps, VP_FRAME_END);
 			f->win = vid_win[pair0 * 2 + swap];
 			last_sample = audio[lines - 1];
 		}
@@ -377,7 +391,7 @@ static void antic_line(long l)
 	if (!dl_ok || line_addr[l] < 0)
 		return;
 	const uint8_t *e = expect ? exp_pic(seq1) : NULL;
-	int j = (int)(l - VID_FIRST), src = j ^ (int)(seq1 & 1);
+	int j = (int)(l - VID_FIRST), src = j ^ (int)(seq1 & !fgrey);
 	for (int i = 0; e && i < VID_LINE_BYTES; i++) {
 		long a = (line_addr[l] & 0xF000) | ((line_addr[l] + i) & 0x0FFF);
 		if (a < 0xA000 || a >= 0xC000 || cart_byte((uint16_t)a) != e[src * VID_LINE_BYTES + i]) {
@@ -459,9 +473,9 @@ static void block_write(uint16_t a, uint8_t v)
 			prior_writes++;
 		if (!expect)
 			return;
-		int j = (int)(k - VID_FIRST), src = j ^ (int)(seq1 & 1);
+		int j = (int)(k - VID_FIRST), src = j ^ (int)(seq1 & !fgrey);
 		bool pic = j >= 0 && j < VID_ROWS;
-		uint8_t want = a == 0xD01B ? (pic && (src & 1) ? 0xC1 : 0x41)		// GTIA mode 11 or 9
+		uint8_t want = a == 0xD01B ? (pic && (src & 1) && !fgrey ? 0xC1 : 0x41)		// GTIA mode 11 or 9
 			: pic ? exp_pic(seq1)[VID_SCREEN_BYTES + src] : 0;
 		if (v != want)
 			err("field %u, line %ld: %s $%02X, the picture's line %d wants $%02X", seq1, k, reg, v, src, want);
@@ -485,11 +499,11 @@ static void block_write(uint16_t a, uint8_t v)
 		if (k == LN - 1)
 			fade_done = level == 0;
 	} else if (expect) {
-		int s = exp_snd(seq1, k);
-		int want = (int)floor(s * 60.0 / 255.0 + 0.5);
+		int want = exp_snd(seq1, k);
 		if (level != want)
-			err("field %u, line %ld: sound level %d, the file's sample %d wants %d", seq1, k, level, s, want);
-	}
+			err("field %u, line %ld: sound level %d, the file's sound wants %d", seq1, k, level, want);
+	} else if (seq1 == 0 && k == 0 && level)
+		err("the first field starts at level %d, not from silence", level);
 }
 
 static uint8_t rd8(uint16_t a)
@@ -602,7 +616,7 @@ static void slurp_expect(const char *a8v)
 	long n = ftell(f);
 	fseek(f, 0, SEEK_SET);
 	uint8_t *b = malloc(n);
-	if (n <= 0 || fread(b, 1, n, f) != (size_t)n || vexp_load(&ex, b, n)) { printf("%s: not an expect file\n", path); exit(2); }
+	if (n <= 0 || fread(b, 1, n, f) != (size_t)n || vexp_load(&ex, b, n, fpacked)) { printf("%s: not an expect file\n", path); exit(2); }
 	fclose(f);
 	xf = calloc(MAXF, sizeof *xf);
 	expect = true;
@@ -645,6 +659,8 @@ int main(int argc, char **argv)
 		if (!hf || fread(h, 1, 8, hf) != 8) { printf("%s: no header\n", file); return 2; }
 		fclose(hf);
 		fpal = h[5] == 1;
+		fgrey = h[6] == 2;
+		fpacked = h[7] & 1;
 	}
 	mpal = *machine ? !strcmp(machine, "pal") : fpal;
 	gpal = *gtia ? !strcmp(gtia, "pal") : mpal;

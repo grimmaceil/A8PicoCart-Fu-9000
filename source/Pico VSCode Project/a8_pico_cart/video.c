@@ -15,12 +15,15 @@ int vid_parse_header(const uint8_t b[VID_HDR_SIZE], vid_header_t *h)
 {
 	if (memcmp(b, "A8V1", 4) != 0)
 		return VID_ERR_MAGIC;
-	if (b[4] != 1 && b[4] != 2)
+	// version 1: mode 1, no flags; version 2: modes 1 and 2, flag bit 0. Another is a later format's: not played wrong
+	if ((b[4] != 1 && b[4] != 2) || b[6] < 1 || b[6] > b[4] || b[7] >= b[4])
 		return VID_ERR_VERSION;
-	if (b[5] > 1 || b[6] != 1)		// NTSC or PAL, APAC with a palette per line
+	if (b[5] > 1)					// NTSC or PAL
 		return VID_ERR_FORMAT;
 	h->ver = b[4];
 	h->pal = b[5];
+	h->mode = b[6];
+	h->packed = b[7];
 	h->frames = b[8] | b[9] << 8 | b[10] << 16 | (uint32_t)b[11] << 24;
 	h->rate = b[12] | b[13] << 8 | b[14] << 16 | (uint32_t)b[15] << 24;	// (version 1: its pictures, never 0)
 	if (h->frames == 0 || h->rate == 0)
@@ -32,9 +35,8 @@ int vid_parse_header(const uint8_t b[VID_HDR_SIZE], vid_header_t *h)
 	return VID_OK;
 }
 
-void vid_audio_voices(uint8_t s, uint8_t audc[4])
+void vid_audio_voices(uint8_t level, uint8_t audc[4])
 {
-	unsigned level = (s * 60u + 127) / 255;		// 0-60
 	for (unsigned i = 0; i < 4; i++)
 		audc[i] = 0x10 | (uint8_t)((level + i) / 4);
 }
@@ -95,15 +97,15 @@ void vid_sig_block(uint8_t blk[VID_BLOCK], uint16_t resync)
 }
 
 void vid_build_field(vid_field_t *f, int lines, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
-	bool swap, const vid_jumps_t *jp, uint16_t last)
+	bool apac, bool swap, const vid_jumps_t *jp, uint16_t last)
 {
 	f->lines = lines;
 	for (int k = 0; k < lines; k++) {
 		int j = k - VID_FIRST;
 		uint8_t prior = VID_PRIOR_LUM, cb = 0, audc[4];
 		if (j >= 0 && j < VID_ROWS) {
-			int src = swap ? j ^ 1 : j;		// the picture's line shown here
-			prior = (src & 1) ? VID_PRIOR_HUE : VID_PRIOR_LUM;
+			int src = j ^ swap;				// the picture's line shown here
+			prior = (src & apac) ? VID_PRIOR_HUE : VID_PRIOR_LUM;	// (hi-res grey: mode 9 on every line)
 			cb = colbk[src];
 		}
 		vid_audio_voices(audio[k], audc);
@@ -116,6 +118,12 @@ void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from, int n)
 {
 	for (int k = 0; k < n; k++)
 		audio[k] = (uint8_t)(from * (n - 1 - k) / (n - 1));
+}
+
+void vid_fade_in(uint8_t audio[VID_LINES], int n)
+{
+	for (int k = 0; k < n; k++)
+		audio[k] = (uint8_t)(audio[k] * k / (n - 1));
 }
 
 void vid_fill_screen(uint8_t *win, uint8_t *swp, const uint8_t payload[VID_PAYLOAD], const uint8_t *map)
@@ -147,6 +155,22 @@ void vid_map_colbk(uint8_t out[VID_ROWS], const uint8_t colbk[VID_ROWS], const u
 		uint8_t m = map[(colbk[j] >> 4) << 3 | (colbk[j + 1] >> 1 & 7)];
 		out[j] = m & 0xF0;			// the tint
 		out[j + 1] = m & 0x0E;		// the brightness
+	}
+}
+
+void vid_fill_grey(uint8_t *win, uint8_t colbk[VID_ROWS], const uint8_t payload[VID_PAYLOAD], const uint8_t *map)
+{
+	for (int j = 0; j < VID_ROWS; j++) {
+		const uint8_t *p = payload + j * VID_LINE_BYTES;
+		uint8_t *l = win + (j < 102 ? j * VID_LINE_BYTES : 0x1000 + (j - 102) * VID_LINE_BYTES);
+		if (!map) {
+			memcpy(l, p, VID_LINE_BYTES);
+			continue;
+		}
+		const uint8_t *m = map + VID_CT_ROWS;			// tint 0, brightness 0's slice: m[l * 16] = l' << 4
+		colbk[j] = map[payload[VID_SCREEN_BYTES + j] >> 4 << 3] & 0xF0;
+		for (int i = 0; i < VID_LINE_BYTES; i++)		// two luminances a byte
+			l[i] = (m[p[i] & 0xF0] & 0xF0) | m[(uint8_t)(p[i] << 4)] >> 4;
 	}
 }
 
@@ -192,6 +216,33 @@ void vid_stream_clock(vid_stream_t *s, uint32_t t, int lines)
 	}
 }
 
+// the next piece of the record's sound (VID_LINES samples at most) from the
+// file into s->chunk, as levels. Packed: 3 bytes for 4 samples, the three a
+// little-endian number with sample i in bits 6i to 6i + 5; a record's sound
+// is whole groups (the last one's spare samples 0, not played), and a piece
+// that isn't the record's last is VID_LINES = 4 x 78 samples, 234 bytes.
+// Unpacked in place from the last group down (group g's bytes 3g-3g+2 are
+// read before its samples 4g-4g+3 are written, and lie below every sample
+// written so far). Not packed: a byte a sample, level (s x 60 + 127) / 255
+static int vid_stream_sound(vid_stream_t *s)
+{
+	s->len = s->left < VID_LINES ? s->left : VID_LINES;
+	s->left -= s->len;
+	int g = (s->len + 3) / 4, nb = s->hdr.packed ? 3 * g : s->len;
+	if (s->read(s->ctx, s->chunk, nb) != nb)
+		return VID_ERR_READ;
+	if (s->hdr.packed)
+		while (g--) {
+			uint8_t *p = s->chunk + 3 * g, *q = s->chunk + 4 * g;
+			uint32_t w = p[0] | p[1] << 8 | p[2] << 16;
+			q[0] = w & 63; q[1] = w >> 6 & 63; q[2] = w >> 12 & 63; q[3] = w >> 18;
+		}
+	else
+		for (int i = 0; i < s->len; i++)
+			s->chunk[i] = (uint8_t)((s->chunk[i] * 60u + 127) / 255);
+	return 0;
+}
+
 // the next piece of the file's sound into s->chunk: the rest of the record
 // being played (version 2: a record's sound is as long as its picture shows,
 // read a piece at a time), or the next record, its picture decoded.
@@ -217,12 +268,8 @@ static int vid_stream_fill(vid_stream_t *s, int *pic)
 		if ((n == 0 && (v2 || s->rec == 0)) || n > VID_PIC_MAX || !s->left)
 			return VID_ERR_FORMAT;
 		s->rec++;
-		if (!v2) {		// its sound is before the picture: a field's, all of it
-			s->len = s->left;
-			s->left = 0;
-			if (s->read(s->ctx, s->chunk, s->len) != s->len)
-				return VID_ERR_READ;
-		}
+		if (!v2 && vid_stream_sound(s))		// its sound is before the picture: a field's, all of it (262 or 312)
+			return VID_ERR_READ;
 		if (n) {
 			if (s->read(s->ctx, s->zbuf, n) != (int)n)
 				return VID_ERR_READ;
@@ -236,9 +283,7 @@ static int vid_stream_fill(vid_stream_t *s, int *pic)
 		if (!v2)
 			return 0;
 	}
-	s->len = s->left < VID_LINES ? s->left : VID_LINES;
-	s->left -= s->len;
-	return s->read(s->ctx, s->chunk, s->len) != s->len ? VID_ERR_READ : 0;
+	return vid_stream_sound(s);
 }
 
 int vid_stream_next(vid_stream_t *s, uint8_t audio[VID_LINES], int n)

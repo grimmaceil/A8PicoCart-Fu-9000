@@ -6,8 +6,9 @@
 The cart plays both; this is for a file you want in the current format.
 Each picture of the old file becomes a record with the sound of its field
 and of the fields that showed it again (their "same picture" chunks go:
-version 2 has none); the sound's bytes and its rate (a sample a scan line of
-the file's standard) stay, so does the standard. Standard library only.
+version 2 has none); the sound's bytes (8 bits a sample: not packed, as the
+converter's own files are) and its rate (a sample a scan line of the file's
+standard) stay, so does the standard. Standard library only.
 """
 import os
 import sys
