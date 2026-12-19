@@ -205,11 +205,23 @@ void __ram_deferred_func(ENGINE(emulate_atr400))() {
  * hues: VID_M_*): core 0 builds the fields of the right length (f->lines)
  * once it has seen it, and the start is ignored until the first one is
  * ready.
+ * The trace (A8_LOG, atari_cart.h's vtrace_t): a traced access jumps to the
+ * loop's end with its pins in k once the cycle's work is done (PHI2's low
+ * half: no byte on the bus comes later for it), where VT pushes k into the
+ * inter-core FIFO (one store; core 0 keeps the ring: atari_cart.c, vt_irq).
+ * One place, and the window's pins go there alone (VT_HIDE): the loop's
+ * paths to the bus are as short as before (inlined at each place, the
+ * trace took registers they used and grew them). VT_NOTE: the header's seq
+ * and mstd. Then every cycle into the raw ring (RAW, ~11 cycles: its slot
+ * from this core's interpolator, no register): a cycle not the cart's (no
+ * select at the sample) is held to PHI2's fall (CAPTURE_WRITE: the bus as
+ * it was just before; a 400/800's one poll earlier, inside the write hold
+ * time), where before the loop went back to the next cycle's wait at once.
  */
 void __ram_deferred_func(ENGINE(emulate_video))() {
 	RD4_LOW;
 	RD5_HIGH;
-	uint32_t pins, last;
+	uint32_t pins, last, k;
 	uint16_t addr;
 	uint32_t seq = vid_seq;
 	vid_field_t *f = &vid_ring[seq % VID_RING];
@@ -230,17 +242,22 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 				gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)(lp[addr])) << 13);
 				WAIT_PHI2_LOW();
 				SET_DATA_MODE_IN;
+				k = pins;
+				if (__builtin_expect(!addr, 0))		// a block's start: the 6502 jumped to the next line ($D500: A0-A7 0, A8-A12 the field)
+					VT((seq & 31) << 8 | VT_DATA | RW_GPIO_MASK);
+				goto read;
 			}
 			else
 			{	// atari is writing
 				addr = pins & 0xFF;
 				CAPTURE_WRITE(pins, last);
-				(void)last;
-				if (addr == VID_REG_CLOCK) {
+				k = last;
+				if (addr == VID_REG_CLOCK) {	// (a line's: not traced)
 					if (lp != lp_last)
 						lp += VID_STRIDE;
+					goto raw;
 				}
-				else if (addr == VID_REG_FIELD) {
+				if (addr == VID_REG_FIELD) {
 					if (seq + 1 < vid_ready) {
 						vid_seq = ++seq;
 						f = f->next;
@@ -249,15 +266,18 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 					}
 					else
 						vid_underruns++;
+					VT_NOTE(seq, seq);
 					f->t = timer_hw->timerawl;	// when this field starts, us
 					lp = f->code;
 					lp_last = lp + (f->lines - 1) * VID_STRIDE;
+					goto raw;	// (not traced: the next block start's entry has the field, so a field played is one)
 				}
 				else if (addr == VID_REG_START) {
 					// the data is the machine (VID_M_*), bit 7 set: seen. Core 0 makes fields of
 					// its ANTIC's length once it has seen it; the start itself waits for the
 					// first (the sign-in block's JMP resync tries again a field later)
 					vid_mstd = 0x80 | (last & DATA_GPIO_MASK) >> 13;
+					VT_NOTE(mstd, 0x80 | (last & DATA_GPIO_MASK) >> 13);
 					if (seq < vid_ready) {
 						win = f->win;
 						lp = f->code;
@@ -275,6 +295,7 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 					__sev();
 					break;
 				}
+				goto trace;		// every write but a line's or a field's, after its work
 			}
 		}
 		else if (!(pins & S5_GPIO_MASK))
@@ -284,7 +305,34 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 			gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)(win[addr])) << 13);
 			WAIT_PHI2_LOW();
 			SET_DATA_MODE_IN;
+			k = pins;
+			goto window;
 		}
+		if (!A8_LOG)
+			continue;
+		// not the cart's (the raw ring's): an XL/XE's pins to PHI2's fall, D0-D7 as they were just before; a
+		// 400/800's (pass 2, ENGINE_NO_CARTS) as sampled, no D0-D7 (bit 31 says so): its CAPTURE_WRITE here
+		// made its paths to the bus 6 cycles longer (GCC's registers), the XL/XE's none
+#ifdef ENGINE_NO_CARTS
+		k = pins | 1u << 31;
+#else
+		CAPTURE_WRITE(pins, k);
+#endif
+		goto raw;
+window:	// the window's cycle, its pins in k alone (VT_HIDE: no other copy kept through the cycle), for the
+		// trace: a write, or a read of the cart's header ($BFF0-$BFFF: the OS's, an XL's checksum, the
+		// player's own at its start); not the player's code (its loops: thousands), nor ANTIC's
+		VT_HIDE(k);
+		if (__builtin_expect(k & RW_GPIO_MASK && (k & ADDR_GPIO_MASK) < (0xBFF0 & ADDR_GPIO_MASK), 1))
+			goto read;
+		k = (k & ~DATA_GPIO_MASK) | VT_DATA;
+trace:
+		VT(k);
+		goto raw;
+read:	// the cart drove the byte: it, in D0-D7's place
+		k = (k & ~DATA_GPIO_MASK) | VT_DATA;
+raw:	// every cycle (the raw ring: the dump shows the last 2,047, the mark took the oldest's slot)
+		RAW(k);
 	}
 }
 

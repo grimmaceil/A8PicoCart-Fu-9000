@@ -1,13 +1,15 @@
 /**
- * The menu start's line in /TIMING.TXT (atari_cart.c calls it). Its own
- * file, so that atari_cart.c's bus loops compile as they did without it.
- * Built only with A8_LOG (CMake's, on by default; atari_cart.h).
+ * The menu start's line in /TIMING.TXT and the video trace's /VIDTRACE.TXT
+ * (atari_cart.c calls them). Their own file, so that atari_cart.c's bus
+ * loops compile as they did without them. Built only with A8_LOG (CMake's,
+ * on by default; atari_cart.h).
  */
 
 #include <stdio.h>
 #include <stdint.h>
 #include <stdbool.h>
 #include "ff.h"
+#include "fatfs_disk.h"
 #include "atari_cart.h"
 #if A8_LOG
 
@@ -83,5 +85,66 @@ void timing_log(const char *map, const char *ram)
 	}
 out:
 	f_mount(0, "", 1);
+}
+
+// /VIDTRACE.TXT, a new one each time: the video trace a reset in mid-video left (atari_cart.h's
+// vtrace_t; atari_cart_main calls this before it clears cart_ram, the disk not yet mounted). A line
+// of the header: the video's bus (R: 400/800, its sample point; X: XL/XE), core 1's last field and
+// VID_START data, core 0's fields made and underruns and when it made the last (us from the newest
+// entry), and this start's bus measurement (as /TIMING.TXT's); then each entry, oldest first: us
+// from the newest entry (each at its first access), CCTL or WIN, R or W, the address, the byte
+// (the 6502's, or what the cart drove), the accesses in a row (x512+: and more), and for a block
+// start ($D5xx read) the field core 1 played, vid_seq & 31:
+//   -16683 CCTL R $D500 $A9 x262 f5
+void vtrace_dump(vtrace_t *t)
+{
+	FATFS fs;
+	FIL f;
+	UINT n;
+	char b[200];
+	uint32_t h = t->head, k = h < VT_N ? h : VT_N, t0 = t->e[h % VT_N][0];
+	if (mount_fatfs_disk() && f_mount(&fs, "", 1) == FR_OK && f_open(&f, "/VIDTRACE.TXT", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK) {
+		n = snprintf(b, sizeof b, "A8PicoCart " A8_VERSION " video trace | video %c s%lu | core 1: seq %lu mstd $%02lX | core 0: ready %lu"
+			" underruns %lu at %ld | this start %c%lu/%lu-%lu %lu | %lu entries, us from the newest\r\n", t->bus >> 31 ? 'R' : 'X',
+			(unsigned long)(t->bus & 0xFFFF), (unsigned long)t->seq, (unsigned long)t->mstd, (unsigned long)t->ready,
+			(unsigned long)t->underruns, (long)(t->t - t0), ras_mode ? 'R' : 'X', (unsigned long)measured_s_low,
+			(unsigned long)measured_s_low_min, (unsigned long)measured_s_low_max, (unsigned long)measured_s_period, (unsigned long)k);
+		f_write(&f, b, n, &n);
+		for (uint32_t i = h + 1 - k; i != h + 1; i++) {
+			uint32_t *e = t->e[i % VT_N], w = e[1], a = w >> 9 & 0x1FFF;
+			n = snprintf(b, sizeof b, "%ld %s %c $%04lX $%02lX x%lu%s", (long)(e[0] - t0), w >> 31 ? "WIN" : "CCTL", w >> 30 & 1 ? 'W' : 'R',
+				(unsigned long)(w >> 31 ? 0xA000 + a : 0xD500 | (a & 0xFF)), (unsigned long)(w >> 22 & 0xFF), (unsigned long)(w & 511) + 1,
+				(w & 511) == 511 ? "+" : "");
+			n += snprintf(b + n, sizeof b - n, w >> 30 ? "\r\n" : " f%lu\r\n", (unsigned long)(a >> 8));
+			f_write(&f, b, n, &n);
+		}
+		// the raw ring (v0.3.7), oldest first, one line a cycle: n from the newest (0), A0-A12, R or W, the
+		// select low (CCTL, S5, S4, -), D0-D7 (--: not sampled, a 400/800's cycle not the cart's), xN: N alike
+		// in a row (a halted 6502 repeats its read). The newest is before RAW_MARK (raw[1] to [RAW_N - 1]; none:
+		// the last), which took the oldest's slot: RAW_N - 1 of them; a word 0 was never written
+		uint32_t *r = t->raw, m = 1;
+		while (m < RAW_N && r[m] != RAW_MARK)
+			m++;
+		n = snprintf(b, sizeof b, "raw: the last %u bus cycles, the newest last; the bus last seen (the ring's last turn) at %ld us"
+			" from the newest event\r\n", RAW_N - 1, (long)(t->seen - t0));
+		f_write(&f, b, n, &n);
+#define RAWW(v)	((v) & ((v) >> 31 ? 0x83A01FFFu : 0x83BFFFFFu))	// (A0-A12, D0-D7 if sampled, CCTL, R/W, S4, S5, not sampled)
+		for (uint32_t i = m + 1, end = m + RAW_N, x; i < end; i += x) {
+			uint32_t w = RAWW(r[i % RAW_N]);
+			for (x = 1; i + x < end && RAWW(r[(i + x) % RAW_N]) == w; x++) ;
+			if (!w)
+				continue;
+			char d[3] = "--";
+			if (!(w >> 31))
+				snprintf(d, sizeof d, "%02lX", (unsigned long)(w >> 13 & 0xFF));
+			n = snprintf(b, sizeof b, "%ld %04lX %c %s %s", (long)i - (long)(end - 1), (unsigned long)(w & 0x1FFF), w & 1u << 23 ? 'R' : 'W',
+				!(w & 1u << 21) ? "CCTL" : !(w & 1u << 25) ? "S5" : !(w & 1u << 24) ? "S4" : "-", d);
+			n += snprintf(b + n, sizeof b - n, x > 1 ? " x%lu\r\n" : "\r\n", (unsigned long)x);
+			f_write(&f, b, n, &n);
+		}
+		f_close(&f);
+	}
+	f_mount(0, "", 1);
+	t->magic = 0;
 }
 #endif

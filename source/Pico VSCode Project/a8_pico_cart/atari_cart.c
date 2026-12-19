@@ -42,6 +42,7 @@
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
 #include "hardware/sync.h"
+#include "hardware/irq.h"
 #include "hardware/structs/systick.h"
 #include "hardware/structs/timer.h"
 #include "hardware/clocks.h"
@@ -1391,6 +1392,51 @@ static bool __attribute__((noinline)) bank3_cmd_switch(bool tested)
 	return answer == 2;
 }
 #define VID_STREAM_AT	((4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 3) & ~3u)
+// The video trace (atari_cart.h): at cart_ram's end, the sled's 8K included, above the stream and its file
+// (video_open's assert)
+#define vt	((vtrace_t *)(void *)&cart_ram[sizeof(cart_ram) - sizeof(vtrace_t)])
+/*
+ The trace's two halves. Core 1 (emulate_video) pushes a traced access into the inter-core FIFO once its
+ cycle's work is done: VT, one store to SIO (whose address the loop has in a register), as the pins were
+ (A0-A12, CCTL bit 21: 0 for $D5xx, R/W bit 23) with the byte in D0-D7's place (the 6502's, or the cart's:
+ VT_DATA, still in SIO's GPIO_OUT). Not the ring's work there: ~35 cycles, after which a 400/800's next
+ sample (ras_delay, ~45 after the fall) came late, and the next cycle is often a cart read (a block's
+ second byte; in the sim the 6502 got the byte before). Core 0 keeps the ring, vt_irq, at SIO_IRQ_PROC0
+ (video_run: from core 1's launch to the end): ~100 cycles a push, ~16,000 a second (a line's block
+ start each), under 1% of core 0; the FIFO's 8 hold a burst while it's late. Each into its entry:
+ counted on the newest if the same access (bits 9-31), else a new entry with the timer.
+*/
+static void __not_in_flash_func(vt_irq)(void)
+{
+	vtrace_t *t = vt;
+	while (sio_hw->fifo_st & SIO_FIFO_ST_VLD_BITS) {
+		uint32_t v = sio_hw->fifo_rd, *e = t->e[t->head % VT_N];
+		uint32_t k = (v & (ADDR_GPIO_MASK | DATA_GPIO_MASK)) << 9 | (~v & RW_GPIO_MASK) << 7 | (v & CCTL_GPIO_MASK) << 10;
+		if ((e[1] ^ k) >> 9)
+			e = t->e[++t->head % VT_N], e[0] = timer_hw->timerawl, e[1] = k;
+		else if ((e[1] + 1) & 511)
+			e[1]++;
+	}
+	sio_hw->fifo_st = 0xFF;		// (its sticky flags)
+}
+#if A8_LOG
+#define VT(k)			(sio_hw->fifo_wr = (k))
+#define VT_DATA			(sio_hw->gpio_out & DATA_GPIO_MASK)
+#define VT_NOTE(f, v)	(vt->f = (v))	// the header's snapshot
+#define VT_HIDE(k)		__asm volatile ("" : "+l"(k))	// k's value unknown to the compiler from here
+// core 1's raw ring, a bus cycle's word w: the slot's address from its own interpolator 0 (video_core1 sets it:
+// lane 0 adds 4 a pop, masked to the ring's bytes; POP_FULL is BASE2 = raw plus that), one IOPORT load and no
+// register kept through the loop; w, and RAW_MARK after it; at a turn of the ring (ACCUM0 reached RAW_N * 4)
+// the timer into seen. ~11 cycles
+#define RAW(w) do { uint32_t *_p = (uint32_t *)sio_hw->interp[0].pop[2]; _p[0] = (w); _p[1] = RAW_MARK; \
+	if (__builtin_expect(sio_hw->interp[0].accum[0] & RAW_N * 4, 0)) vt->seen = timer_hw->timerawl; } while (0)
+#else
+#define VT(k)			((void)(k))
+#define VT_DATA			0
+#define VT_NOTE(f, v)	((void)0)
+#define VT_HIDE(k)		((void)0)
+#define RAW(w)			((void)(w))
+#endif
 
 /* ---- Pass 1, XL/XE: pin S is PHI2. Exactly the original loops. ---- */
 #define ENGINE(name)				name
@@ -2007,8 +2053,9 @@ static int vid_seek(void *ctx, uint32_t off)
 // its first field made. 0, or -1 with a message in msg (31 characters)
 static int video_open(const char *path, char *msg)
 {
-	_Static_assert(VID_STREAM_AT + sizeof(vid_stream_t) + sizeof(FIL) + 8 <= sizeof(cart_ram) - RESET_SLED_SIZE,
-		"the video player's buffers fit below the reset sled");
+	// (the trace takes the reset sled's 8K too: a video leaves it alone, and a start makes the sled after the dump)
+	_Static_assert(VID_STREAM_AT + sizeof(vid_stream_t) + sizeof(FIL) + 8 + sizeof(vtrace_t) <= sizeof(cart_ram),
+		"the video player's buffers and its trace fit in cart_ram");
 	doneFatFsInit = 0;	// the menu's directory reads unmount the volume
 	if (f_mount(&FatFs, "", 1) != FR_OK) {
 		strcpy(msg, "Can't read flash memory");
@@ -2065,6 +2112,10 @@ static int video_open(const char *path, char *msg)
 	vid_pic_seq = 0;
 	vid_cur = 0;
 	vid_last_sample = 0;	// (a fade before the first field: from silence, not the last video's sound)
+	if (A8_LOG) {		// the trace: empty, kept until video_run's end
+		memset(vt, 0, sizeof *vt);
+		vt->magic = VT_MAGIC, vt->bus = (uint32_t)ras_mode << 31 | ras_sample_delay;
+	}
 	return 0;
 }
 
@@ -2086,6 +2137,12 @@ static void __ram_deferred_func(video_core1)(void)
 	systick_hw->rvr = SYSTICK_MASK;
 	systick_hw->cvr = 0;
 	systick_hw->csr = 0x5;
+	if (A8_LOG) {		// the raw ring's slots (RAW): lane 0 counts in bytes, masked to bits 2-12 (RAW_N words), lane 1 adds 0
+		interp_hw_t *ip = &sio_hw->interp[0];	// (this core's own)
+		ip->accum[0] = ip->accum[1] = ip->base[1] = ip->ctrl[1] = 0;
+		ip->base[0] = 4, ip->base[2] = (uintptr_t)vt->raw;
+		ip->ctrl[0] = 2 << SIO_INTERP0_CTRL_LANE0_MASK_LSB_LSB | (__builtin_ctz(RAW_N) + 1) << SIO_INTERP0_CTRL_LANE0_MASK_MSB_LSB;
+	}
 	CALL_ENGINE(emulate_video);
 	while (1)
 		__wfe();			// (core 0 resets this core)
@@ -2099,6 +2156,10 @@ static void video_run(void)
 	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;	// core 1 first
 	vid_active = true;
 	multicore_launch_core1(video_core1);
+	if (A8_LOG) {		// the trace: core 1's pushes (after the launch's own use of the FIFO)
+		irq_set_exclusive_handler(SIO_IRQ_PROC0, vt_irq);
+		irq_set_enabled(SIO_IRQ_PROC0, true);
+	}
 	int stopping = 0;	// 1: the fade next (its last line jumps to QUIT), 2: made
 	uint8_t audio[VID_LINES];
 	while (!vid_quit_req) {
@@ -2157,6 +2218,13 @@ static void video_run(void)
 		}
 		__dmb();
 		vid_ready++;
+		if (A8_LOG)
+			vt->ready = vid_ready, vt->underruns = vid_underruns, vt->t = timer_hw->timerawl;
+	}
+	if (A8_LOG) {		// the normal end: no trace for the next start, the FIFO the SDK's again
+		irq_set_enabled(SIO_IRQ_PROC0, false);
+		irq_remove_handler(SIO_IRQ_PROC0, vt_irq);
+		vt->magic = 0;
 	}
 	vid_active = false;
 	multicore_reset_core1();
@@ -2792,6 +2860,10 @@ void __not_in_flash_func(atari_cart_main)()
 	// power-on the OS needs the menu ROM only at its cartridge check (~329ms
 	// after the 6502 starts), and this takes a few ms
 	memcpy(__ram_deferred_start__, __ram_deferred_source__, __ram_deferred_end__ - __ram_deferred_start__);
+	// a reset in mid-video (the cart's button, a watchdog reboot) left the video trace: to /VIDTRACE.TXT first
+	// (up to ~45 KB, a second or two of flash writes, this start only; never after a power-on, whose RAM is noise)
+	if (A8_LOG && !power_on && vt->magic == VT_MAGIC)
+		vtrace_dump(vt);
 	// (cart_ram cleared before reset_sled_build below makes the sled in its last 8K: whatever the run before
 	// the button left there, a big file's sector list included (bigcart.c), is gone: this order is the proof)
 	memset(cart_ram, 0, sizeof(cart_ram));

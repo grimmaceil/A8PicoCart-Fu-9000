@@ -16,6 +16,7 @@
 #define __ATARI_CART_H__
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #define ATARI_PHI2_PIN        22    // used on boot to check if we are plugged into an atari or usb
 
@@ -37,10 +38,56 @@ void atari_cart_clock(void);	// ... set (atari_cart_main; USB 'F' for its test)
 #ifndef A8_LOG
 #define A8_LOG 1	// the logs written to the cart's flash: CMake's A8_LOG, on by default
 #endif
+/*
+ The video trace (A8_LOG; v0.3.6): what the 6502 did at the cart while a video played, for RESET
+ in a video, which went black for good on the user's 800 and 800XL (a power cycle only) and not in
+ the simulation. At cart_ram's end (atari_cart.c, vt: the reset sled's 8K too, which a video
+ leaves alone and a start makes only after the dump), RAM that crt0 and the boot ROM leave alone,
+ so the cart's button keeps it: video_open sets magic and video_run's end
+ clears it, so only a reset in mid-video leaves it, and the next start (atari_cart_main, before
+ cart_ram is cleared) writes it to /VIDTRACE.TXT (vtrace_dump, timing_log.c) and clears it.
+ Core 1 (emulate_video) passes an access on once its cycle's work is done, in PHI2's low half
+ (into the inter-core FIFO; core 0 keeps the ring: atari_cart.c, vt_irq): a $D5xx read only at
+ a block's start (the 6502's jump to the next line, as $D500, the field played, vid_seq & 31, in
+ A8-A12: a field's lines are one entry), every $D5xx write but VID_REG_CLOCK's (a line's) and
+ VID_REG_FIELD's (the next block start shows the field), every window write, and window reads
+ only at $BFF0-$BFFF (the OS's reads of the cart's header, an XL's checksum, the player's own at
+ its start). Not every access: a field is ~9,700 (a block's 36 bytes a line) and the player's
+ VCOUNT waits in the window thousands more, which would push RESET out of the ring in a few ms;
+ this way a field played is one entry and the ring holds ~1,000 (17-20 s). An access the same as
+ the newest entry's is counted there (a field's lines, a poll):
+   e[i][0]  the 1 MHz timer at its first access
+   e[i][1]  bit 31 the window (else $D5xx), 30 a write, 22-29 the byte (the 6502's, or what the
+            cart drove: a window write is driven as a read, as every engine does), 9-21 A0-A12,
+            0-8 the repeats (511: and more)
+ And the raw ring (v0.3.7; v0.3.6's trace on an 800XL ended mid-field with nothing after RESET:
+ the XL died before it read the cart): every bus cycle core 1 sees, the 6502's and ANTIC's, the
+ cart's or not, the last RAW_N, as GPIO_IN's word: A0-A12, D0-D7 (a cycle not the cart's: as it
+ was just before PHI2 fell, CAPTURE_WRITE's sample; the cart's read: the byte it drove), CCTL
+ bit 21, PHI2 22 (1), R/W 23, S4 24, S5 25 (low: selected), RD4/RD5 26-27. The newest is followed
+ by RAW_MARK (a GPIO word has bits 30-31 clear); seen: the timer at each turn of the ring, so the
+ dump can say how long the bus ran after the newest event. RAW_N 2,048 (1.1 ms), not 4,096: with
+ the events' 8K, 16K doesn't fit in what the video leaves of cart_ram, the sled's 8K included
+*/
+#define VT_N		1024		// entries, a power of 2
+#define VT_MAGIC	0x56545243u	// 'VTRC'
+#define RAW_N		2048		// bus cycles, a power of 2
+#define RAW_MARK	0xD0000000u	// after the newest (SIO's address: the bus loop has it in a register)
+typedef struct {
+	uint32_t magic, head;		// the newest entry is e[head % VT_N] (e[0] is none until the ring wraps)
+	uint32_t bus;				// video_open: ras_mode << 31 | ras_sample_delay
+	uint32_t seq, mstd;			// core 1: vid_seq at each VID_REG_FIELD, vid_mstd at each VID_REG_START
+	uint32_t ready, underruns, t;	// core 0, each field it makes: vid_ready, vid_underruns, the timer
+	uint32_t seen;				// core 1: the timer at each turn of raw
+	uint32_t e[VT_N][2];
+	uint32_t raw[RAW_N + 1];	// core 1: every bus cycle, the newest followed by RAW_MARK (raw[RAW_N]: past the last)
+} vtrace_t;
 #if A8_LOG
 void timing_log(const char *map, const char *ram);	// timing_log.c: this menu start's line to /TIMING.TXT
+void vtrace_dump(vtrace_t *t);	// ... and the video trace to /VIDTRACE.TXT
 #else
 #define timing_log(map, ram) ((void)0)	// (A8_LOG=0: no /TIMING.TXT)
+#define vtrace_dump(t) ((void)0)		// (nor a video trace)
 #endif
 void banner_chunk(unsigned char *d5);	// banner.c: the menu's banner, chunk d5[0] (CART_CMD_BANNER)
 void atari_cart_main();
