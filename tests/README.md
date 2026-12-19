@@ -2,6 +2,32 @@
 
 None of these need an Atari.
 
+**From v0.3.10: every type on its own line, a group under one bar**
+([../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Cart files by
+content", its v0.3.10 note). What changed:
+- `test_bigcart.c` (`test_pick`): every row has a name, at most 36
+  characters, its own CAR number last as ` (N)`, each once; for every size
+  on the three machines `bigcart_lines` gives each choice's group, every
+  member once, in ascending CAR numbers, nothing past the count;
+  `BIGCART_LINES_MAX` 11 (64K's) and at most 16 (rows 6-21); the 13 sizes'
+  lines on a 400/800 by hand (16K: 2, 26, 3, 45, 15, 40, 105; 64K: 13,
+  34, 67, 8, 9, 10, 11, 28, 50, 70, 107). It prints `64 rows named ... (the
+  longest 9 choices, 11 lines)`. Two breaks in a copy of `bigcart.h` each
+  fail: 67's row before 13's (the order), the lines without `as` (the
+  members missing).
+- `sim/bus_sim.mjs`: `pickLines` (each choice's members, the table's
+  order), `pickLine` (a group's first line, OPEN_ITEM's n); `pickList`
+  checks the lines' count, each line's name and its `$D501` mark (1 on a
+  group's line after its first). `run_all.sh`: `bigcart=rom64 pick=8`
+  (Williams, the line after XEGS 64K's three); the control `pickmark`
+  (every mark expected 0) fails on lines 1 and 2.
+- `altirra/`: the model's picks are lines (40 bytes: the group's type, the
+  name, the mark at byte 39; `run_altirra.bigcart_groups` reads `as`);
+  `PICK_16K` is 2, 26, 3, 45, 15, 40, 105; the bar must cover rows 6-7
+  (`bar_on`'s rows), after down row 8 alone (fire starts 3), and a new
+  case, down then up then RETURN: rows 6-7 again, the guess (26) started.
+  A new control, a model with no marks: the bar one row, it fails.
+
 **From v0.3.9 (from `video-pal`'s 9bbd037): the type list's groups and
 its header** ([../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Cart
 files by content", its v0.3.9 note: types that run alike share a row, the

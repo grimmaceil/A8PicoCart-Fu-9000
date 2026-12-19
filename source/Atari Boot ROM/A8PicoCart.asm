@@ -133,6 +133,7 @@ Player1Data = $A80
 Player2Data = $B00
 Player3Data = $B80
 MissileData = $980			; (double-line resolution: missiles at PMBASE + $180)
+grp_mark = $800				; a byte an entry: GET_DIR_ENTRY's $D501, 1 = the type list's line of the line above's group (output_entry; 0 from read_dir_ok on): PMBASE's first $180 bytes, which ANTIC never fetches in double-line resolution
 
 ; ************************ VARIABLES ****************************
 num_dir_entries = $80
@@ -166,6 +167,7 @@ back_ok		= $a2	// the list is a folder's, a search's or the type list: stick lef
 bank3_rem	= $a1	// at the menu's start: a 32K 400/800 (the probe said "free"): bank 3's start-up step follows (bank3_remembered)
 diag_on		= $9f	// the timing and diagnostic lines (key ?, show_diag): 1 = shown, 0 = hidden
 list_row	= $a3	// the list's first row: DIR_START_ROW; the type list's (mode 2) one lower, under its header (read_dir_ok)
+cur_rows	= $a4	// the bar's rows: 1, or a type list group's lines (draw_cursor; v0.3.10)
 
 ; XEX loader stuff from Jon Halliday/FJC
 LoaderAddress	equ $700
@@ -387,9 +389,14 @@ read_dir_ok
 	sta list_row
 	lda $D502
 	sta num_dir_entries
-	mva #0 top_item
-	mva #0 cur_item
-	
+	lda #0
+	sta top_item
+	sta cur_item
+	tax
+@	sta grp_mark,x		; no line marked till it's listed (output_entry): one not on
+	inx			; this page reads 0 (draw_cursor)
+	bne @-
+
 ; display_directory
 display_directory
 	jsr clear_screen
@@ -507,20 +514,21 @@ check_joystick
 to_main_loop
 	jmp main_loop
 
-down_pressed
-	lda cur_item
-	clc
-	adc #1
-	cmp num_dir_entries
+down_pressed			; the next line of another group (a type list's group's lines go together: grp_mark)
+	ldx cur_item
+@	inx
+	cpx num_dir_entries
 	bcs to_main_loop
-; single row down
-	jsr scroll_restore
-	inc cur_item
-; do we need to page down?
-	lda cur_item
+	lda grp_mark,x
+	bne @-
+	txa
+	pha
+	jsr scroll_restore	; (the line it was on)
+	pla
+	sta cur_item
+; do we need to page down? (a folder's lines are a group each: one line on)
 	sec
 	sbc top_item
-	clc	
 	cmp #ITEMS_PER_PAGE
 	beq page_down
 	jsr draw_cursor
@@ -536,7 +544,7 @@ up_pressed
 	lda cur_item
 	cmp #0
 	beq to_main_loop
-; single row up
+; single row up (into a group: draw_cursor takes its first line)
 	jsr scroll_restore
 	dec cur_item
 ; do we need to page up
@@ -584,11 +592,12 @@ opened	lda $D501 ; look at return code from cart
 directory_changed
 	jmp read_current_directory
 ; a cartridge image without a header that may be one of several types: the
-; cartridge has their list where the folder's was ($D502 how many, $D503 1),
-; the guess first; it's listed as a search's is (mode 2: its header on row 5,
-; the list from row 6, its keys on the help line; ESC, B and the stick's left
-; go back to the folder), and RETURN or fire starts the highlighted type
-; (OPEN_ITEM n)
+; cartridge has their list where the folder's was ($D502 how many lines, $D503
+; 1), the guess's group first, a line a type, a group's lines together (v0.3.10:
+; one bar over them, up and down a group at a time: grp_mark, draw_cursor); it's
+; listed as a search's is (mode 2: its header on row 5, the list from row 6, its
+; keys on the help line; ESC, B and the stick's left go back to the folder), and
+; RETURN or fire starts the highlighted group as its fullest type (OPEN_ITEM n)
 pick_list
 	mva #2 search_results_mode
 	jmp check_read_dir
@@ -1219,10 +1228,14 @@ end_of_page
 ; 34 characters at $D502 (longer names shortened in the middle, so that the
 ; extension shows) and, at $D526, what goes left of it: "DIR" for a folder,
 ; "D1:"-"D4:", " 5:"-" 9:" or " 0:" for a disk image in the drive list, or
-; nothing
+; nothing; and at $D501 1 for a type list's line of the line above's group
+; (grp_mark: draw_cursor)
 .proc	output_entry
 	lda #CART_CMD_GET_DIR_ENTRY ; request from mcu (the entry number goes to $D500)
 	jsr wait_for_cart_p
+	lda $D501
+	ldx WFC_PARAM		; (the entry: wait_for_cart_p keeps it)
+	sta grp_mark,x
 	mva ypos text_out_y
 	mva #4 text_out_x
 	mwa #ENTRY_NAME text_out_ptr
@@ -1441,7 +1454,25 @@ xloop	sta (tmp_ptr),y
 	rts
 	.endp
 
+; the bar on cur_item's group (v0.3.10: a type list's group of lines, marked
+; in grp_mark; a folder's line alone): from its first line (cur_item goes
+; there), cur_rows lines
 .proc 	draw_cursor
+	ldx cur_item
+@	lda grp_mark,x
+	beq @+
+	dex
+	bne @-			; (line 0 is never marked)
+@	stx cur_item
+	ldy #1
+@	inx
+	cpx num_dir_entries
+	bcs @+
+	lda grp_mark,x
+	beq @+
+	iny
+	bne @-			; (always)
+@	sty cur_rows
 	lda cur_item
 	sec
 	sbc top_item
@@ -1449,8 +1480,7 @@ xloop	sta (tmp_ptr),y
 	adc list_row
 	sta cur_ypos
 	jsr scroll_restore.reset	; a new line is highlighted
-	jsr draw_pmg_cursor
-	rts
+	jmp draw_pmg_cursor
 	.endp
 
 ;	Scan keyboard (returns N = 1 for no key pressed, else ASCII in A)
@@ -1571,8 +1601,11 @@ on	jmp BN_ON
 	dey
 	bpl @-
 	tay
-	
-	ldx #3
+
+	lda cur_rows		; 4 bytes a row (double-line resolution), cur_rows rows (draw_cursor)
+	asl
+	asl
+	tax
 @	lda #$FF ; draw
 	sta Player0Data,y
 	sta Player1Data,y
@@ -1582,7 +1615,7 @@ on	jmp BN_ON
 	sta MissileData,y
 	iny
 	dex
-	bpl @-
+	bne @-
 	rts
 	.endp
 

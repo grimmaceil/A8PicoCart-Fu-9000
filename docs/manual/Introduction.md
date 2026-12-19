@@ -45,8 +45,9 @@ NTSC 800 and 800XL); no PAL Atari has run it yet.
   files are listed, and a dump without a header gets a list of the types
   of its size to pick from, the cart's guess first; Remember keeps the
   type picked ([Cartridges](Cartridges.md#car-rom-and-bin-files)). From
-  v0.3.9 types that run alike share a row of the list, under the header
-  `Select ROM/BIN type` (not tried yet).
+  v0.3.9 types that run alike are one choice, under the header `Select
+  ROM/BIN type`; from v0.3.10 every type its own line, a choice's lines
+  highlighted together (not tried yet).
 - **The cart's button while a video plays** brings the menu back by itself
   (v0.3.8; tried on both machines; before it the Atari locked up until it
   was switched off and on).

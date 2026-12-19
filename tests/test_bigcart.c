@@ -462,7 +462,7 @@ static void test_pick(void)
 	// the group's row's), the guess first (else the first allowed), the rest in the order of their first rows in the
 	// table, each once; none for other sizes. Machines: a 400/800, an 800 with a cartridge in its right slot (nothing
 	// that shows $8000-$9FFF), an XL/XE (not 21, 59) ----
-	int most = 0, lists = 0;
+	int most = 0, most_lines = 0, lists = 0;
 	for (int mach = 0; mach < 3; mach++) {
 		bool right = mach == 1, xl = mach == 2;
 		for (size_t i = 0; i < BIGCART_TYPES; i++) {	// the refusals: load_file's tests, the menu's messages
@@ -493,65 +493,72 @@ static void test_pick(void)
 				for (int j = 0; j < k; j++) CHECK(c[j] != c[k], "%u bytes, machine %d: type %d once", (unsigned)size, mach, c[k]);
 				if (k || !g_ok) { CHECK(at > last, "%u bytes, machine %d: candidate %d in the table's order", (unsigned)size, mach, k); last = at; }
 			}
+			// the lines (v0.3.10): each choice's group, every member a line, in the table's order (ascending CAR
+			// numbers in a group), the choices' order kept, nothing else
+			uint8_t l[BIGCART_LINES_MAX + 8];
+			memset(l, 0xEE, sizeof l);
+			int k = n ? bigcart_lines(c, n, l) : 0, j = 0;
+			for (int a = 0; a < n; a++) {
+				int first = j, members = 0;
+				for (size_t i = 0; i < BIGCART_TYPES; i++) members += group(&bigcart_types[i]) == bigcart_find(c[a]);
+				for (; j < k && group(bigcart_find(l[j])) == bigcart_find(c[a]); j++)
+					CHECK(j == first || l[j] > l[j - 1], "%u bytes, machine %d: line %d (type %d) after its group's line above", (unsigned)size, mach, j, l[j]);
+				CHECK(j - first == members, "%u bytes, machine %d: type %d's group, %d lines, one a member", (unsigned)size, mach, c[a], members);
+			}
+			CHECK(j == k && k <= BIGCART_LINES_MAX && l[k] == 0xEE, "%u bytes, machine %d: %d lines, the groups' and no more", (unsigned)size, mach, k);
 			if (n > most) most = n;
+			if (k > most_lines) most_lines = k;
 			lists += n > 1;
 		}
 	}
 	CHECK(most == BIGCART_PICK_MAX, "the longest list (64K's) is BIGCART_PICK_MAX long (%d)", most);
+	CHECK(most_lines == BIGCART_LINES_MAX && BIGCART_LINES_MAX <= 16, "the most lines (64K's) are BIGCART_LINES_MAX (%d), the menu's rows 6-21 hold them", most_lines);
 	{	// every size on the three machines by hand (docs/manual/Cartridges.md has them): 0 a 400/800, 1 an 800 with a
-		// right slot cartridge, 2 an XL/XE
-		static const struct { uint32_t size; int n[3]; uint8_t c[3][BIGCART_PICK_MAX]; } by_hand[] = {
-			{ 2048,    { 1, 1, 1 }, { { 57 }, { 57 }, { 57 } } },
-			{ 4096,    { 3, 2, 2 }, { { 58, 46, 59 }, { 58, 46 }, { 58, 46 } } },					// 59 shows $9000-$9FFF; no 59 on an XL/XE
-			{ 8192,    { 5, 4, 5 }, { { 1, 44, 39, 104, 53 }, { 1, 44, 39, 104 }, { 1, 44, 39, 104, 53 } } },	// 53 for 21 too: on an XL/XE as well
-			{ 16384,   { 6, 4, 6 }, { { 26, 3, 45, 15, 40, 105 }, { 3, 45, 15, 105 }, { 26, 3, 45, 15, 40, 105 } } },
-			{ 32768,   { 6, 4, 6 }, { { 33, 22, 27, 52, 69, 106 }, { 22, 52, 69, 106 }, { 33, 22, 27, 52, 69, 106 } } },
-			{ 40960,   { 1, 0, 1 }, { { 18 }, { 0 }, { 18 } } },						// (with a right slot cartridge load_file gives the guess's refusal)
-			{ 65536,   { 9, 7, 9 }, { { 34, 8, 9, 10, 11, 28, 50, 70, 107 }, { 8, 9, 10, 11, 50, 70, 107 }, { 34, 8, 9, 10, 11, 28, 50, 70, 107 } } },
-			{ 131072,  { 8, 5, 8 }, { { 35, 43, 17, 29, 41, 51, 54, 108 }, { 43, 17, 41, 51, 108 }, { 35, 43, 17, 29, 41, 51, 54, 108 } } },
-			{ 262144,  { 4, 1, 4 }, { { 36, 30, 55, 109 }, { 109 }, { 36, 30, 55, 109 } } },
-			{ 524288,  { 4, 1, 4 }, { { 37, 31, 56, 110 }, { 110 }, { 37, 31, 56, 110 } } },
-			{ 1048576, { 4, 2, 4 }, { { 42, 38, 32, 75 }, { 42, 75 }, { 42, 38, 32, 75 } } },
-			{ 2097152, { 2, 0, 2 }, { { 64, 61 }, { 0 }, { 64, 61 } } },
-			{ 4194304, { 1, 0, 1 }, { { 63 }, { 0 }, { 63 } } },
+		// right slot cartridge, 2 an XL/XE; the lines (v0.3.10) after the choices, the 400/800's (the XL/XE's the same
+		// but 4K's 59; with a right slot cartridge each choice is a line of its own: no group of two is left)
+		static const struct { uint32_t size; int n[3]; uint8_t c[3][BIGCART_PICK_MAX]; int nl; uint8_t l[BIGCART_LINES_MAX]; } by_hand[] = {
+			{ 2048,    { 1, 1, 1 }, { { 57 }, { 57 }, { 57 } }, 1, { 57 } },
+			{ 4096,    { 3, 2, 2 }, { { 58, 46, 59 }, { 58, 46 }, { 58, 46 } }, 3, { 58, 46, 59 } },					// 59 shows $9000-$9FFF; no 59 on an XL/XE
+			{ 8192,    { 5, 4, 5 }, { { 1, 44, 39, 104, 53 }, { 1, 44, 39, 104 }, { 1, 44, 39, 104, 53 } }, 6, { 1, 44, 39, 104, 21, 53 } },	// 53 for 21 too: on an XL/XE as well
+			{ 16384,   { 6, 4, 6 }, { { 26, 3, 45, 15, 40, 105 }, { 3, 45, 15, 105 }, { 26, 3, 45, 15, 40, 105 } }, 7, { 2, 26, 3, 45, 15, 40, 105 } },
+			{ 32768,   { 6, 4, 6 }, { { 33, 22, 27, 52, 69, 106 }, { 22, 52, 69, 106 }, { 33, 22, 27, 52, 69, 106 } }, 7, { 12, 33, 22, 27, 52, 69, 106 } },
+			{ 40960,   { 1, 0, 1 }, { { 18 }, { 0 }, { 18 } }, 1, { 18 } },						// (with a right slot cartridge load_file gives the guess's refusal)
+			{ 65536,   { 9, 7, 9 }, { { 34, 8, 9, 10, 11, 28, 50, 70, 107 }, { 8, 9, 10, 11, 50, 70, 107 }, { 34, 8, 9, 10, 11, 28, 50, 70, 107 } }, 11, { 13, 34, 67, 8, 9, 10, 11, 28, 50, 70, 107 } },
+			{ 131072,  { 8, 5, 8 }, { { 35, 43, 17, 29, 41, 51, 54, 108 }, { 43, 17, 41, 51, 108 }, { 35, 43, 17, 29, 41, 51, 54, 108 } }, 9, { 14, 35, 43, 17, 29, 41, 51, 54, 108 } },
+			{ 262144,  { 4, 1, 4 }, { { 36, 30, 55, 109 }, { 109 }, { 36, 30, 55, 109 } }, 5, { 23, 36, 30, 55, 109 } },
+			{ 524288,  { 4, 1, 4 }, { { 37, 31, 56, 110 }, { 110 }, { 37, 31, 56, 110 } }, 5, { 24, 37, 31, 56, 110 } },
+			{ 1048576, { 4, 2, 4 }, { { 42, 38, 32, 75 }, { 42, 75 }, { 42, 38, 32, 75 } }, 6, { 42, 25, 38, 32, 75, 111 } },
+			{ 2097152, { 2, 0, 2 }, { { 64, 61 }, { 0 }, { 64, 61 } }, 2, { 64, 61 } },
+			{ 4194304, { 1, 0, 1 }, { { 63 }, { 0 }, { 63 } }, 1, { 63 } },
 		};
 		for (size_t i = 0; i < sizeof by_hand / sizeof by_hand[0]; i++)
 			for (int mach = 0; mach < 3; mach++) {
-				uint8_t c[BIGCART_PICK_MAX];
+				uint8_t c[BIGCART_PICK_MAX], l[BIGCART_LINES_MAX];
 				int n = bigcart_candidates(by_hand[i].size, mach == 1, mach == 2, c);
 				CHECK(n == by_hand[i].n[mach] && !memcmp(c, by_hand[i].c[mach], (size_t)n), "%u bytes, machine %d: the list by hand", (unsigned)by_hand[i].size, mach);
+				if (mach == 0) {
+					int k = bigcart_lines(c, n, l);
+					CHECK(k == by_hand[i].nl && !memcmp(l, by_hand[i].l, (size_t)k), "%u bytes: the lines by hand", (unsigned)by_hand[i].size);
+				}
 			}
 		const char *m = bigcart_refused(bigcart_find(18), true, false);
 		CHECK(m && !strcmp(m, BIGCART_MSG_SLOT), "Bounty Bob with a right slot cartridge: its message");
 	}
-	// ---- the names: a group's row has one, at most 36 characters (MENU_NAME_WIDTH: the list's columns 4-39), its
-	// group's CAR numbers last, its own and each member's once, "(53, 21)"; each name once; a member none ----
+	// ---- the names (v0.3.10: every row's, a line of the list each): at most 36 characters (MENU_NAME_WIDTH: the
+	// list's columns 4-39), " (N)" last, N its CAR number; each name once ----
 	int named = 0;
 	for (size_t i = 0; i < BIGCART_TYPES; i++) {
 		const bigcart_type_t *t = &bigcart_types[i];
-		if (t->as) { CHECK(!t->name, "type %d: a member, no name of its own", t->car_type); continue; }
-		named++;
+		char tail[8];
 		size_t len = t->name ? strlen(t->name) : 0;
-		const char *q = len ? strrchr(t->name, '(') : NULL;
-		int v[8], nums = 0, want = 1, ok = q && q > t->name && q[-1] == ' ' && t->name[len - 1] == ')';
-		while (ok && *q != ')') {	// "(a, b, c)"
-			char *e;
-			v[nums] = (int)strtol(q + 1, &e, 10);
-			ok = e > q + 1 && (*e == ',' || *e == ')') && ++nums < 8;
-			q = e;
-		}
-		for (int a = 0; a < nums; a++) {	// each its own number or a member's, once
-			const bigcart_type_t *x = bigcart_find(v[a]);
-			ok &= x && (x == t || x->as == t->car_type);
-			for (int b = 0; b < a; b++) ok &= v[a] != v[b];
-		}
-		for (size_t j = 0; j < BIGCART_TYPES; j++) want += bigcart_types[j].as == t->car_type;
-		CHECK(ok && nums == want && len <= MENU_NAME_WIDTH, "type %d: its name \"%s\": %d characters at most, its group's %d numbers last", t->car_type, t->name ? t->name : "", MENU_NAME_WIDTH, want);
+		snprintf(tail, sizeof tail, " (%d)", t->car_type);
+		named += len > 0;
+		CHECK(len > strlen(tail) && len <= MENU_NAME_WIDTH && !strcmp(t->name + len - strlen(tail), tail), "type %d: its name \"%s\": %d characters at most, \"%s\" last", t->car_type, t->name ? t->name : "", MENU_NAME_WIDTH, tail);
 		for (size_t k = 0; k < len; k++) CHECK(t->name[k] >= 32 && t->name[k] < 127, "type %d: the name is plain ASCII", t->car_type);
 		for (size_t j = 0; j < i; j++) CHECK(!t->name || !bigcart_types[j].name || strcmp(t->name, bigcart_types[j].name), "type %d: its name once", t->car_type);
 	}
-	printf("  the pick: %u types' headers, %u sizes' guesses, %d groups' rows named, %d lists of two or more on three machines (the longest %d)\n",
-		(unsigned)BIGCART_TYPES, (unsigned)(sizeof sizes / sizeof sizes[0]), named, lists, most);
+	printf("  the pick: %u types' headers, %u sizes' guesses, %d rows named, %d lists of two or more on three machines (the longest %d choices, %d lines)\n",
+		(unsigned)BIGCART_TYPES, (unsigned)(sizeof sizes / sizeof sizes[0]), named, lists, most, most_lines);
 }
 
 int main(void)

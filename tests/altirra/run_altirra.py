@@ -276,6 +276,13 @@ def bigcart_names():
     return {int(t): n for t, n in re.findall(r'^\s*\{\s*(\d+),[^\n]*\.name = "([^"]*)"', h, re.M)}
 
 
+def bigcart_groups():
+    """{CAR type: its group's row (bigcart.h's as; itself without one)}, from bigcart.h's bigcart_types[]."""
+    h = open(os.path.join(HERE, '..', '..', 'source', 'Pico VSCode Project', 'a8_pico_cart', 'bigcart.h')).read()
+    h = h.split('bigcart_types[] = {')[1].split('\n};')[0]
+    return {int(t): int(a or t) for t, a in re.findall(r'^\s*\{\s*(\d+),(?:[^\n]*\.as = (\d+))?', h, re.M)}
+
+
 def pattern32(text):
     """text as a 32-byte segment's init_pattern, NUL-padded."""
     assert len(text) < 32
@@ -289,10 +296,13 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
                 cart=False, xex=False, sled=True, ras=True, hold_ms=250, boot_ms=20, printer=True, big=0,
                 bank3_off=False, bank3_bad=False, nfiles=None, multi=0,
                 prn_gap_ms=10000, txt_lines=0, early_answer=False,
-                atx=False, atx_timed=True, tape=0, cas_trap=True, folder=False, pick=()):
+                atx=False, atx_timed=True, tape=0, cas_trap=True, folder=False, pick=(), pick_marks=True):
     """pick: the menu's first file is a cartridge image without a CAR header
-    that may be any of these types (CAR numbers, the guess first): OPEN_ITEM
-    on it answers with their list (PICK; empty: no such file).
+    that may be any of these types (CAR numbers, the type list's lines, the
+    guess's group first): OPEN_ITEM on it answers with their list (PICK;
+    empty: no such file); a line of the line above's group (bigcart.h's as)
+    has $D501 1 (v0.3.10: the menu's bar spans a group), none with
+    pick_marks False (a control); OPEN_ITEM n starts line n's group's row.
     txt_lines: the rows of the text reader's file (text.bin; 0: the menu
     has no text file).
     prn_gap_ms: the pause without printer output after which a record starts
@@ -335,7 +345,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
     ndrives = 0 if tape else 2 if disk2 else 1
     disksize2, secsize2, nsec2 = disk2 or (128, 128, 1)	# (a placeholder the model never serves)
     text = open(os.path.join(HERE, 'a8pc400.atdevice.in')).read()
-    names = bigcart_names()
+    names, groups = bigcart_names(), bigcart_groups()
     subs = {'DISKSIZE': disksize, 'SECSIZE': secsize, 'NSEC': nsec, 'BUSY': busy, 'WBUSY': wbusy,
             'STAT0': status0(nsec, secsize), 'MENU': int(menu), 'BASIC': int(basic), 'WANT': int(want),
             'CORRUPT': int(corrupt), 'WCORRUPT': int(wcorrupt), 'CSEC': int(csec),
@@ -358,8 +368,9 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'BANNERSIZE': len(open(os.path.join(os.path.dirname(path), 'banner.bin'), 'rb').read()),
             'FOLDER': int(folder),
             'PICK': int(bool(pick)), 'NPICK': len(pick), 'PICKSIZE': 40 * max(len(pick), 1),
-            # (picks: 40 bytes a row, the CAR type, then its name, NUL-padded)
-            'PICKS': ', '.join('$%02X' % b for t in pick for b in bytes([t]) + names[t].encode('ascii').ljust(39, b'\0')) or '0',
+            # (picks: 40 bytes a line: its group's CAR type, its name NUL-padded, the mark last)
+            'PICKS': ', '.join('$%02X' % b for i, t in enumerate(pick) for b in bytes([groups[t]]) + names[t].encode('ascii').ljust(38, b'\0')
+                               + bytes([int(pick_marks and i > 0 and groups[pick[i - 1]] == groups[t])])) or '0',
             'ATX': int(atx), 'ATXTIME': int(atx_timed), 'DISKOFF': 0 if atx else 16, 'ASPT': 26 if nsec == 1040 else 18,
             'AREV': us(ATX_REV_US), 'ACMD': us(ATX_CMD_US), 'ASTEP': us(ATX_STEP_US), 'ASETTLE': us(ATX_SETTLE_US),
             'ASEC': us(ATX_SECTOR_MFM_US if nsec == 1040 else ATX_SECTOR_FM_US), 'AXFER': us(ATX_XFER_US)}
@@ -398,9 +409,10 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         game_rom=None, xex=None, cart_runs=False, xex_in_menu=False, sled=True, big=0, big_rom=None,
         hold_ms=250, boot_ms=20, printer_on=True, bank3_off=False, bank3_bad=False, nfiles=None, multi=0,
         prn_gap_ms=10000, text=None, early_answer=False, atx_timed=True, stop_ends=False,
-        cas=None, cas_trap=True, folder=False, pick=()):
+        cas=None, cas_trap=True, folder=False, pick=(), pick_marks=True):
     """pick: the menu's first file is a cartridge image without a header,
-    these types its list (see make_device); the one picked starts as game_rom.
+    these types its list's lines (see make_device, also pick_marks); the one
+    picked starts as game_rom.
     cas: a CAS file: the model then has a tape and no drives (atr may be
     None); cas_trap False: without the tape's trap (a control).
     stop_ends: a CPU that stops (a jam, a BRK: the debugger's window says
@@ -493,7 +505,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
                 nfiles=nfiles, multi=multi, prn_gap_ms=prn_gap_ms,
                 txt_lines=len(rows) // 40 if text else 0, early_answer=early_answer,
                 atx=is_atx(atr), atx_timed=atx_timed,
-                tape=os.path.getsize(cas) if cas else 0, cas_trap=cas_trap, folder=folder, pick=pick)
+                tape=os.path.getsize(cas) if cas else 0, cas_trap=cas_trap, folder=folder, pick=pick, pick_marks=pick_marks)
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA

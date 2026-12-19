@@ -67,10 +67,11 @@
 // bigcart_candidates; docs/superpowers/specs/2026-12-18-cart-type-pick-design.md).
 // OPEN_ITEM 0 answers 9, $D502 = NPICK, $D503 = 1, and the type list is the
 // directory until READ_CUR_DIR, UP_DIR, ROOT_DIR, SEARCH or OPEN_ITEM (pickon,
-// the firmware's cart_pick): GET_DIR_ENTRY n gives row n's name (picks: 40
-// bytes a row, the CAR type, then the name, from bigcart.h), no margin;
+// the firmware's cart_pick): GET_DIR_ENTRY n gives line n's name (picks: 40
+// bytes a line, its group's CAR type, the name, from bigcart.h, and 1 at
+// $D501 for a line of the line above's group: v0.3.10), no margin;
 // GET_LONG_NAME length 0; ADD_DRIVE adds nothing. OPEN_ITEM n in the list
-// takes row n's type (picked) and answers 1; ACTIVATE then starts game.rom
+// takes line n's group's type (picked) and answers 1; ACTIVATE then starts game.rom
 // as an 8K standard cartridge, as RESUME's, and reports the type (A8PC_PICK).
 // They are chosen by RESUME (Remember, next), or the XEX by OPEN_ITEM: with
 // XEX = @XEX@ = 1 the menu's file is the XEX, and OPEN_ITEM answers 2 (an XEX,
@@ -327,7 +328,7 @@ Segment txtstat: { size: @TXTSIZE@, source: "textstat.bin" };	// ... and the sta
 Segment game: { size: 8192, source: "game.rom" };	// the cartridge (remembered, or CART: running from power-on)
 Segment big: { size: 32768, source: "big.rom" };	// a cartridge over 128K (BIG): here four 8K banks, switched as an Atarimax's
 Segment bigchk: { size: 32, init_pattern: [ @BIGCHK@ ] };	// and when the preflight's sums differ
-Segment picks: { size: @PICKSIZE@, init_pattern: [ @PICKS@ ] };	// PICK: the type list, 40 bytes a row: the CAR type, the name
+Segment picks: { size: @PICKSIZE@, init_pattern: [ @PICKS@ ] };	// PICK: the type list, 40 bytes a line: its group's CAR type, the name, the mark (39)
 Segment xex: { size: @XEXSIZE@, source: "xex.bin" };	// the XEX file behind its length, as the firmware's cart_ram has it (remembered, or XEX: the menu's file)
 Segment sled: { size: 8192 };				// the reset sled (sled_build)
 Segment disk: { size: @DISKSIZE@, source: "disk.atr", source_offset: @DISKOFF@ };
@@ -1321,8 +1322,10 @@ function void menu_command() {
 		d5.write_byte(1, 0);
 	} else if (c == $02) {			// directory entry: a file, and its tag if it's in the drive list
 		d5.write_byte(1, 0);
-		if (pickon)			// the type list's row n: its name
+		if (pickon) {			// the type list's line n: its name, and 1 if it's of the line above's group
 			d5.copy(2, picks, 40 * n + 1, 38);
+			d5.write_byte(1, picks.read_byte(40 * n + 39));
+		}
 		else if (n == 0)
 			d5.copy(2, sname, 0, 38);
 		else if (n == 1)

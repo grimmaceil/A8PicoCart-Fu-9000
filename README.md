@@ -112,10 +112,11 @@ too, every feature below included.
   (8K and 16K standard, 32K-512K XEGS, 1 MB AtariMax 8 Mbit old, 2 MB
   MegaCart), and RETURN or fire starts the highlighted one; a size with
   one type (2K, 40K, 4 MB) starts at once. Remember keeps the type picked.
-  From v0.3.9 (not on a real Atari yet) types that run alike share a row
-  (XEGS with Switchable XEGS, Standard 16K with MegaCart 16K, two pairs of
-  twins: a 64K dump lists 9 types, was 11), under the inverse header
-  `Select ROM/BIN type`.
+  From v0.3.9 (not on a real Atari yet) types that run alike are one
+  choice (XEGS with Switchable XEGS, Standard 16K with MegaCart 16K, two
+  pairs of twins: a 64K dump has 9 choices, was 11), under the inverse
+  header `Select ROM/BIN type`; from v0.3.10 each type keeps its own line,
+  a choice's lines highlighted together and moved through as one.
   [docs/manual/Cartridges.md](docs/manual/Cartridges.md#car-rom-and-bin-files).
 
 ### Disks, tapes and programs
@@ -418,8 +419,9 @@ From v0.2.23 or later, flashing is enough: the files stay.
   `.BIN` or `.CAR` without a CAR header, when two or more types of its
   size run on the machine, lists them under the inverse header `Select
   ROM/BIN type` (v0.3.9; before it `[Pick cart type]` on the help line),
-  the cart's guess first; from v0.3.9 types that run alike share a row
-  (`XEGS 64K (13, 34, 67)`). RETURN or fire starts the
+  the cart's guess first; from v0.3.9 types that run alike are one choice
+  (v0.3.10: their lines, `XEGS 64K (13)`, `Switchable XEGS 64K (34)`,
+  `XEGS 64K banks 8-15 (67)`, under one highlight). RETURN or fire starts the
   highlighted type, `Esc`, `B` or the stick left on the first row go back
   to the folder. A file with a header starts as its header says, whatever
   its name. With Remember on, a power-on starts the file as the type

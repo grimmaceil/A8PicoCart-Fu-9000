@@ -550,7 +550,8 @@ const command = (cmd, polls = 40000) => {
 // (BC_TYPES: each row's CAR number, size, whether it shows $8000-$9FFF (bc_lo), its group's row (as, v0.3.9: the row
 // listed and served in its place), name), each row as its group's, each once. Left out: what shows $8000-$9FFF on an
 // 800 with a right slot cartridge; Right slot 8K and 4K (21, 59) on an XL/XE (the group's row's refusal). Controls:
-// picktable, the table's order expected (the guess not moved first); pickall, nothing left out
+// picktable, the table's order expected (the guess not moved first); pickall, nothing left out. The menu's lines
+// (v0.3.10, bigcart_lines): each group's members, each on its own line by its own name, in the table's order
 const BC_TYPES = (() => {
 	const h = readFileSync(new URL('../../source/Pico VSCode Project/a8_pico_cart/bigcart.h', import.meta.url), 'latin1');
 	return [...h.split('bigcart_types[] = {')[1].split('\n};')[0].matchAll(/^\s*\{\s*(\d+),([^\n]*)\}/gm)].map((m) => {
@@ -568,17 +569,22 @@ const pickCands = (size) => {
 	const g = opts.includes('picktable') ? null : BC_TYPES.find((t) => t.type === bcGuess(size >> 10) && ok(t));
 	return [...new Set([...(g ? [g] : []), ...BC_TYPES.filter((t) => t.size === size).map(bcGroup).filter(ok)])];
 };
-// ... that list, after the OPEN_ITEM just sent: 9, its length, the menu's back_ok 1; each row as GET_DIR_ENTRY gives it
-// (a file, the type's name, no margin); no whole name to scroll (GET_LONG_NAME 0); ADD_DRIVE takes none of them (drives:
-// how many the drive list has). nolist: a control, the image expected to open at once
+const pickLines = (cands) => cands.flatMap((g) => BC_TYPES.filter((t) => bcGroup(t) === g));
+const pickLine = (cands, type) => pickLines(cands).findIndex((t) => bcGroup(t).type === type);	// a group's first line: OPEN_ITEM's n
+// ... that list, after the OPEN_ITEM just sent: 9, its lines' count, the menu's back_ok 1; each line as GET_DIR_ENTRY
+// gives it ($D501 1 on a group's line after its first, the menu's bar over them; the type's name, no margin); no whole
+// name to scroll (GET_LONG_NAME 0); ADD_DRIVE takes none of them (drives: how many the drive list has). nolist: a
+// control, the image expected to open at once; pickmark: a control, every $D501 expected 0
 const pickList = (list, what, drives = 0) => {
 	const rd = (a, expect, w) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what: `${what}: ${w}` });
 	const cmdN = (cmd, n) => { add({ addr: 0xd500, region: 'cctl', rw: 0, data: n }); command(cmd, 4000); };
 	if (opts.includes('nolist')) return rd(0x01, 1, 'OPEN_ITEM: opened at once (a control)');
-	rd(0x01, 9, 'OPEN_ITEM answers the type list'); rd(0x02, list.length, 'its length'); rd(0x03, 1, 'back_ok');
-	list.forEach((t, i) => {
+	const lines = pickLines(list);
+	rd(0x01, 9, 'OPEN_ITEM answers the type list'); rd(0x02, lines.length, 'its lines'); rd(0x03, 1, 'back_ok');
+	lines.forEach((t, i) => {
 		cmdN(0x02, i);
-		rd(0x01, 0, `row ${i}: a file`);
+		const mark = i && !opts.includes('pickmark') && bcGroup(t) === bcGroup(lines[i - 1]) ? 1 : 0;
+		rd(0x01, mark, `row ${i}: ${mark ? "the line above's group" : "a group's first line"}`);
 		[...t.name + '\0'].forEach((ch, j) => rd(0x02 + j, ch.charCodeAt(0), `row ${i}: "${t.name}"[${j}]`));
 		rd(MARGIN, 0, `row ${i}: no margin`);
 	});
@@ -1248,7 +1254,7 @@ if (rOpt && !engine) {
 		const pick = (t, count, sector, what) => {
 			readDir(nf, 'the root');	// (a loaded file is where the directory was, in cart_ram)
 			cmdN(0x00, PICK_NAMES.indexOf('R008.BIN'), 40000); pickList(b8, `R008.BIN, ${what}`);
-			cmdN(0x00, b8.findIndex((x) => x.type === t), 40000); rd(0x01, 1, `${what}: opened`);
+			cmdN(0x00, pickLine(b8, t), 40000); rd(0x01, 1, `${what}: opened`);
 			writes(count, sector, { kind: K_CART, item: '/R008.BIN', carType: pr ? optNum('pickrec', 0) : t }, what);
 		};
 		pick(44, 2, 1, 'OSS 8K picked');
@@ -1764,7 +1770,7 @@ if (bigOpt && !engine) {
 			// One type here or none: no list (cands null), the guess (refused here: its refusal, want below), or no type: 'size'.
 			// RESUME: no list, pickrec's type if one of the size's here, else the guess
 			const [k, file] = RAW[name], cands = name === 'wcar16' ? [] : pickCands(k * 1024), rec = optNum('pickrec', 0);
-			const pick = optNum('pick', resume && cands.some((t) => t.type === rec) ? rec : !resume && cands.length > 1 ? cands[0].type : bcGuess(k)), row = cands.findIndex((t) => t.type === pick);
+			const pick = optNum('pick', resume && cands.some((t) => t.type === rec) ? rec : !resume && cands.length > 1 ? cands[0].type : bcGuess(k)), row = pickLine(cands, pick);
 			if (!resume && cands.length > 1 && row < 0) throw new Error(`pick=${pick}: not in ${file}'s type list here`);
 			famBT = { idx: at(file), file, size: k * 1024, type: pick, pick, cands: cands.length > 1 ? cands : null, row, raw: k === 8 ? { 0x1ffc: 0, 0x1ffe: 0x10, 0x1fff: 0x80 } : { 0x1ffc: 0 },
 				want: name === 'wcar16' ? 'carsize' : pick ? '' : 'size' };
@@ -2094,7 +2100,7 @@ if (bigOpt && !engine) {
 				rd(0x01, 1, 'ESC, then OPEN_ITEM on F01.CAR: opened');
 				act(() => { const n = big.fast; big.fast = 0; return n === 8192 * PASSES ? null : `ESC, then F01.CAR: its preflight read ${n} bytes at divider ${BIG_DIV}, want ${PASSES} passes of its 8K`; });
 			}
-			open(); rd(0x01, 9, 'OPEN_ITEM after ESC: the list again'); rd(0x02, BT.cands.length, 'OPEN_ITEM after ESC: its length');
+			open(); rd(0x01, 9, 'OPEN_ITEM after ESC: the list again'); rd(0x02, pickLines(BT.cands).length, 'OPEN_ITEM after ESC: its lines');
 		}
 	}
 	add({ addr: 0xd500, region: 'cctl', rw: 0, data: BT.cands && !resume ? BT.row : BT.idx });
@@ -2918,7 +2924,7 @@ if (diagCmd && diagOpt) {
 	[...(diagOpt === 'fault' ? 'Pico fault PC 10001234' : 'Pico stalled in cmd')].forEach((ch, i) => answer(2 + i, ch.charCodeAt(0), `the reboot's text[${i}]`));
 }
 // cart16 (with fs=flashfs-16.img: ALPHA.CAR, 8K, then BIG16K.ROM, 16K without a header): OPEN_ITEM on each. The 8K
-// one opens; the 16K one gives the type list (pickList), whose first row opens: Standard/MegaCart 16K (26), the guess. With
+// one opens; the 16K one gives the type list (pickList), whose first line opens: Standard 16K's group (26), the guess. With
 // rightslot on a 400/800 (a cartridge in the 800's right slot, RD4 high at the cart's start) the list has only the
 // types that leave $8000-$9FFF to that cartridge, OSS 034M first
 if (opts.includes('cart16')) {

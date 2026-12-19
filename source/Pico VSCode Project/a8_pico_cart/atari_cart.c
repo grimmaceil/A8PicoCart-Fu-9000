@@ -239,7 +239,7 @@ static bool reader_rom_ok(void)
 #define CART_CMD_OPEN_ITEM			0x00	// $D501: 0 a folder, 1 a cartridge, 2 an XEX, 3 a disk, 4 an error (its text at $D502), 6 a
 											// video, 7 a text, 8 a CAS, 9 the type list (cart_pick: $D502 how many, $D503 1)
 #define CART_CMD_READ_CUR_DIR		0x01
-#define CART_CMD_GET_DIR_ENTRY		0x02
+#define CART_CMD_GET_DIR_ENTRY		0x02	// entry n's name at $D502, its margin; $D501 1: a type list's line of the line above's group
 #define CART_CMD_UP_DIR				0x03
 #define CART_CMD_ROOT_DIR			0x04
 #define CART_CMD_SEARCH				0x05
@@ -290,8 +290,9 @@ _Static_assert(sizeof(DIR_ENTRY) == 256, "a directory entry is 256 bytes");
 
 int num_dir_entries = 0; // how many entries in the current directory
 // The list in cart_ram is the type list of a cartridge file without a header (load_file made it; OPEN_ITEM's
-// answer 9): each row's isDir 0, its name the type's (bigcart_types), its filename the CAR type as a one-byte name
-// (1-111: no folder code takes it for a file: no extension, no drive list's image), the file in OPEN_ITEM's path.
+// answer 9): a line a type (bigcart_lines), its isDir 0, its name the type's (bigcart_types), its filename its group's
+// row's CAR type as a one-byte name (1-111: no folder code takes it for a file: no extension, no drive list's image),
+// the file in OPEN_ITEM's path. A group's lines follow each other (GET_DIR_ENTRY's mark: the menu's bar spans them).
 // OPEN_ITEM n starts the file as row n's type; a new list (read_directory, search_directory), UP_DIR, ROOT_DIR
 // end it
 static bool cart_pick;
@@ -1052,17 +1053,20 @@ int __attribute__((noinline)) load_file(char *filename, uint8_t type, bool ask) 
 		bool picked = memchr(c, type, n);	// (type 0, none: no candidate is 0)
 		if (!bt && !memcmp(h, "CART", 4))
 			strcpy(errorBuf, "CAR file is wrong size");		// a header with something wrong in it: bigcart_load's message
-		else if (!bt && !picked && ask && n > 1) {	// the list, in the folder's place: the guess first, as the menu highlights it
+		else if (!bt && !picked && ask && n > 1) {	// the list, in the folder's place: the guess's group first, as the menu highlights it
 			DIR_ENTRY *e = (DIR_ENTRY *)(void *)cart_ram;
-			memset(e, 0, n * sizeof *e);
-			for (int i = 0; i < n; i++) {
-				e[i].filename[0] = c[i];
-				strcpy(e[i].long_filename, bigcart_find(c[i])->name);
+			uint8_t l[BIGCART_LINES_MAX];
+			int k = bigcart_lines(c, n, l);
+			memset(e, 0, k * sizeof *e);
+			for (int i = 0; i < k; i++) {	// each member its line, its group's row the type (any line of a group starts it alike)
+				const bigcart_type_t *t = bigcart_find(l[i]);
+				e[i].filename[0] = t->as ? t->as : t->car_type;
+				strcpy(e[i].long_filename, t->name);
 			}
-			num_dir_entries = n;
+			num_dir_entries = k;
 			cart_pick = true;
 			cart_d5xx[0x01] = 9;
-			cart_d5xx[0x02] = n;
+			cart_d5xx[0x02] = k;
 			cart_d5xx[0x03] = 1;	// (as READ_CUR_DIR in a folder; the menu's mode 2 sets back_ok anyway)
 		}
 		else {	// no list: the type picked (allowed here), else the guess; refused here, the guess's message says why (never a
@@ -3069,7 +3073,9 @@ void __not_in_flash_func(atari_cart_main)()
 		{
 			int n = cart_d5xx[0x00];
 			DIR_ENTRY *entry = (DIR_ENTRY *)&cart_ram[0];
-			cart_d5xx[0x01] = entry[n].isDir;
+			// $D501: 1 = a type list's line of the line above's group (the menu's bar spans a group and steps by
+			// groups: v0.3.10); 0 every other line (the menu never read isDir here)
+			cart_d5xx[0x01] = cart_pick && n && entry[n].filename[0] == entry[n - 1].filename[0];
 			strcpy((char*)&cart_d5xx[0x02], entry[n].long_filename);
 			// left of the name: DIR, or for a file in the drive list D1:-D4:,
 			// then 5: to 9: and 0: (menu_margin)

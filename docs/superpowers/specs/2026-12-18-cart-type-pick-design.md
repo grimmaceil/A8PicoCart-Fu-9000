@@ -160,3 +160,40 @@ Tests: `test_bigcart.c`'s oracle by engine settings proves each link and
 that none is missing, the lists above by hand, the names; the bus
 simulation's lists follow `as` from the table; Altirra checks the header,
 the rows and the help line (tests/README.md, "From v0.3.9").
+
+## 2026-12-19, v0.3.10: every type on its own line, a group under one bar
+
+The user, after v0.3.9: "group, select and tab multiple lines"; "the user
+has just different engines grouped together"; "no indent but select the
+lines together ... and also make that the tab (as a group)". The choices
+stay v0.3.9's (one an engine setting, `as`); what a choice shows changes.
+
+1. **Names**: every row has its own name again (v0.3.5's: its CAR number
+   last); 67's row moves after 34's, so each group's rows are in the order
+   of their CAR numbers.
+2. **Lines** (`bigcart_lines`): for each choice in `bigcart_candidates`'
+   order, every member of its group, in the table's order. 64K: `XEGS 64K
+   (13)`, `Switchable XEGS 64K (34)`, `XEGS 64K banks 8-15 (67)`, then
+   `Williams 64K (8)` ... 11 lines, 9 choices (`BIGCART_LINES_MAX` 11);
+   every list fits rows 6-21: no page turns.
+3. **Protocol** (no new command): `load_file` writes a `DIR_ENTRY` a line
+   (its name the member's, its one-byte name the group's row's type: any
+   line starts the choice alike); OPEN_ITEM's `$D502` is the lines' count.
+   GET_DIR_ENTRY's `$D501` is the mark: 1 on a type list's line of the
+   line above's group, else 0 (it was `isDir`, which the menu never read).
+4. **The menu**: `output_entry` keeps the mark in `grp_mark` ($0800, a
+   byte an entry; `read_dir_ok` clears it); the bar spans the highlighted
+   group's lines (`draw_cursor`: from its first line, `cur_rows` rows);
+   down skips marked lines, up lands in the group above and the bar takes
+   its first line; RETURN and fire open the group's first line, served as
+   its fullest member as in v0.3.9. No indent. Header and help line as in
+   v0.3.9. A folder's lines are never marked: it moves as before.
+
+Tests: `test_bigcart.c` (every row named, its number last; the lines for
+every size and machine: each choice's members, ascending, nothing else;
+64K's eleven the most; the 13 sizes' lines by hand); the bus simulation
+(each line's name and mark; OPEN_ITEM of the group's first line; a pick
+after a three-line group, 64K's Williams; the control: no mark expected);
+Altirra (the bar over rows 6-7, the guess's two lines; after down row 8
+alone; after down and up rows 6-7 again; the control: a model with no
+marks, the bar one row).

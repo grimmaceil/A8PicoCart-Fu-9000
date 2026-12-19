@@ -100,18 +100,21 @@ results.
 (v0.3.5) RETURN or fire on a cartridge file without a CAR header, when two
 or more types of its size run on this Atari, shows those types in the file
 list's place: the header `Select ROM/BIN type` in inverse on row 5, then a
-row for each type from row 6, its name and its CAR number (`MegaCart 64K
+line for each type from row 6, its name and its CAR number (`MegaCart 64K
 (28)`), the cart's guess first and highlighted, nothing left of the names,
 and `X=Boot Esc=Back` at the help line's right (v0.3.9; before it
-`[Pick cart type]`, the list from row 5). From v0.3.9 types that run alike
-share a row, named with all their numbers (`XEGS 64K (13, 34, 67)`): a
-16K lists six rows, a 64K nine. Every size's list, and the shared rows:
-[Cartridges](Cartridges.md#types-that-run-alike-share-a-row).
+`[Pick cart type]`, the list from row 5). Types that run alike are one
+choice (v0.3.9): from v0.3.10 their lines follow each other and one
+highlight covers them all (a 64K's first choice is three lines: `XEGS 64K
+(13)`, `Switchable XEGS 64K (34)`, `XEGS 64K banks 8-15 (67)`); a 16K has
+seven lines, six choices, a 64K eleven lines, nine choices. Every size's
+list: [Cartridges](Cartridges.md#types-that-run-alike-are-one-choice).
 
 | Key | What it does |
 |---|---|
-| RETURN, fire | Start the file as the highlighted type |
-| cursor up/down, `-`, `=`, the stick, the page keys | Move, as in a folder |
+| RETURN, fire | Start the file as the highlighted choice (as its fullest type) |
+| cursor up/down, `-`, `=`, the stick | Move a choice at a time |
+| the page keys | The first or the last choice |
 | `Esc`, `b`, the stick left on the first row | Back to the folder, read again, the highlight on its first entry (after a search: the folder searched from, not the results) |
 | `>` | Nothing |
 
