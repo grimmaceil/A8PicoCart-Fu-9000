@@ -7,8 +7,10 @@
   .\tools\a8video\convert.ps1 CLIP.mp4 -Grey        (black and white: the cleanest picture)
   .\tools\a8video\convert.ps1 CLIP.mp4 -Standard pal (for a PAL Atari: its colours, sound rate, 25 a second)
 .NOTES
-  First run: makes a Python environment in tools\a8video\.venv and installs
-  numpy and opencv-python into it. Needs Python 3 (python.org or
+  First run: installs numpy and opencv-python for your user (pip --user) if
+  they aren't there. No .venv on Windows: COMODO's VirusScope flags PowerShell
+  starting a venv's own python.exe as a trojan (measured 2026-12-18; the
+  system Python, bash or a .bat starting the venv were not flagged). Needs Python 3 (python.org or
   "winget install Python.Python.3.12"). ffmpeg is optional, for the clip's
   sound: "winget install Gyan.FFmpeg". Other options go to a8video.py as they
   are (-Smooth N for the colour smoothing, default 1, 0 = off; --audio SOUND.wav, --palette ALTIRRA.pal, --ffmpeg PATH:
@@ -27,39 +29,34 @@ param(
 )
 $ErrorActionPreference = 'Continue'   # (Windows PowerShell 5.1 turns a native command's stderr into errors under 'Stop')
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$venv = Join-Path $here '.venv'
-$py = Join-Path $venv 'Scripts\python.exe'
 
 if (-not (Test-Path -LiteralPath $Clip)) { Write-Host "$Clip : no such file"; exit 1 }
 $Clip = (Resolve-Path -LiteralPath $Clip).Path
 
-# Python 3 and the venv
-if (-not (Test-Path $py)) {
-  $sys = $null
-  foreach ($c in @('py -3', 'python', 'python3')) {
-    $parts = $c.Split(' ')
-    $exe = Get-Command $parts[0] -ErrorAction SilentlyContinue
-    if (-not $exe) { continue }
-    $v = & $exe.Source @($parts | Select-Object -Skip 1) -c "import sys; print(sys.version_info[0])" 2>$null
-    if ($LASTEXITCODE -eq 0 -and $v -eq '3') { $sys = @($exe.Source) + @($parts | Select-Object -Skip 1); break }
-  }
-  if (-not $sys) {
-    Write-Host 'Python 3 is needed: https://www.python.org/downloads/ (or: winget install Python.Python.3.12)'
-    exit 1
-  }
-  Write-Host "Making the Python environment in $venv (first run only) ..."
-  & $sys[0] @($sys | Select-Object -Skip 1) -m venv $venv
-  if ($LASTEXITCODE -ne 0) { Write-Host "could not make the venv"; exit 1 }
+# Python 3: the first of py -3, python, python3 that says it is 3.x ($py: the command, $pa: its first arguments)
+$py = $null; $pa = @()
+foreach ($c in @('py -3', 'python', 'python3')) {
+  $parts = $c.Split(' ')
+  $exe = Get-Command $parts[0] -ErrorAction SilentlyContinue
+  if (-not $exe) { continue }
+  $a = @($parts | Select-Object -Skip 1)
+  $v = "$(& $exe.Source @a --version 2>&1)"
+  if ($LASTEXITCODE -eq 0 -and $v -match '^Python 3\.') { $py = $exe.Source; $pa = $a; break }
 }
-& $py -c "import numpy, cv2" 2>$null
-if ($LASTEXITCODE -ne 0) {
-  Write-Host 'Installing numpy and opencv-python (first run only) ...'
-  & $py -m pip install --disable-pip-version-check -q numpy opencv-python
+if (-not $py) {
+  Write-Host 'Python 3 is needed: https://www.python.org/downloads/ (or: winget install Python.Python.3.12)'
+  exit 1
+}
+# numpy, OpenCV and ffmpeg (on PATH, in $A8V_FFMPEG or winget's install): a8video.py --check, a file and no
+# `python -c` (COMODO flags PowerShell running inline Python): exit 3 without the packages, else ffmpeg's path
+$a8v = Join-Path $here 'a8video.py'
+$ff = & $py @pa $a8v --check
+if ($LASTEXITCODE -eq 3) {
+  Write-Host 'Installing numpy and opencv-python for your user (first run only) ...'
+  & $py @pa -m pip install --user --disable-pip-version-check -q numpy opencv-python
   if ($LASTEXITCODE -ne 0) { Write-Host "pip could not install numpy and opencv-python"; exit 1 }
+  $ff = & $py @pa $a8v --check
 }
-
-# ffmpeg: the converter looks on PATH, in $A8V_FFMPEG and in winget's install
-$ff = & $py -c "import sys; sys.path.insert(0, r'$here'); import audio; print(audio.find_ffmpeg() or '')"
 if (-not $ff) {
   Write-Host 'ffmpeg not found: the video will be silent. To get the sound: winget install Gyan.FFmpeg'
   Write-Host '(then run this again; no need to restart if you open a new terminal)'
@@ -75,7 +72,7 @@ if (-not $Out) {
 }
 if (-not $Out.ToUpper().EndsWith('.A8V')) { $Out += '.A8V' }
 
-$args2 = @((Join-Path $here 'a8video.py'), $Clip, '-o', $Out)
+$args2 = $pa + @($a8v, $Clip, '-o', $Out)
 if ($PSBoundParameters.ContainsKey('Start')) { $args2 += @('--start', $Start) }
 if ($PSBoundParameters.ContainsKey('End')) { $args2 += @('--end', $End) }
 if ($Preview) { $args2 += '--preview' }

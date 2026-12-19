@@ -27,7 +27,7 @@ vpy() { if [ -x "$venv/bin/python" ]; then echo "$venv/bin/python"; elif [ -x "$
 if [ -z "$(vpy)" ]; then
   py=""
   for c in python3 python; do
-    if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(sys.version_info[0] != 3)' 2>/dev/null; then py="$c"; break; fi
+    if command -v "$c" >/dev/null 2>&1 && "$c" --version 2>&1 | grep -q '^Python 3\.'; then py="$c"; break; fi
   done
   [ -n "$py" ] || { echo "Python 3 is needed (apt install python3 python3-venv, or brew install python)"; exit 1; }
   echo "Making the Python environment in $venv (first run only) ..."
@@ -35,12 +35,14 @@ if [ -z "$(vpy)" ]; then
   "$py" -m venv "$venv" || { echo "could not make the venv (on Debian/Ubuntu: apt install python3-venv)"; rm -rf "$venv"; exit 1; }
 fi
 py="$(vpy)"
-if ! "$py" -c 'import numpy, cv2' 2>/dev/null; then
+# numpy, OpenCV and ffmpeg: a8video.py --check (a file, no `python -c`: COMODO flags inline Python on Windows):
+# exit 3 without the packages, else ffmpeg's path
+rc=0; ff="$("$py" "$here/a8video.py" --check)" || rc=$?
+if [ "$rc" = 3 ]; then
   echo "Installing numpy and opencv-python (first run only) ..."
   "$py" -m pip install --disable-pip-version-check -q numpy opencv-python
+  ff="$("$py" "$here/a8video.py" --check)" || ff=""
 fi
-
-ff="$(cd "$here" && "$py" -c "import audio; print(audio.find_ffmpeg() or '')")" || ff=""
 if [ -z "$ff" ]; then
   echo "ffmpeg not found: the video will be silent. To get the sound: apt install ffmpeg  (macOS: brew install ffmpeg)"
 fi

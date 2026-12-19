@@ -56,9 +56,12 @@ file: `a8v.py`.
 
 ## The easy way: convert.ps1 / convert.sh
 
-Run from the repo root. The first run makes a Python environment in
-`tools/a8video/.venv` and installs numpy and opencv-python into it (Python 3
-is the only thing you install yourself); ffmpeg, for the clip's sound, is
+Run from the repo root. The first run installs numpy and opencv-python if
+they're missing: on Linux and macOS into a Python environment in
+`tools/a8video/.venv`, on Windows for your user (`pip --user`: COMODO's
+VirusScope flags PowerShell starting a venv's own `python.exe` as a trojan;
+the system Python isn't flagged). Python 3 is the only thing you install
+yourself; ffmpeg, for the clip's sound, is
 optional and found by itself (without it the video is silent, and the script
 says how to get it).
 

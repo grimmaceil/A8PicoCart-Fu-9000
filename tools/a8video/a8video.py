@@ -29,6 +29,16 @@ import sys
 import time
 from fractions import Fraction
 
+if sys.argv[1:] == ["--check"]:	# the convert scripts' probe, as a file: exit 3 without numpy or OpenCV, else
+    try:                        # ffmpeg's path ('' if none). Never `python -c`: COMODO's VirusScope takes PowerShell
+        import cv2, numpy       # noqa: F401  starting Python with code on its command line for a trojan,
+    except ImportError:         # and flags what that Python runs next too
+        sys.exit(3)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import audio
+    print(audio.find_ffmpeg() or "")
+    sys.exit(0)
+
 import cv2
 import numpy as np
 

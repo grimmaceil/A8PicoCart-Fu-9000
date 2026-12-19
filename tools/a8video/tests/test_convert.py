@@ -1,9 +1,11 @@
 """convert.sh, convert.ps1 and convert.bat: what reaches a8video.py, in any
 order (an option's value never taken for the clip: `--standard pal
 CLIP.mp4` gave "pal: no such file"), and the .bat's clip in a folder below.
-Each runs a copy beside a stand-in a8video.py, with
-a Python environment that's there already; skipped, loudly, without bash
-or PowerShell."""
+Each runs a copy beside a stand-in a8video.py (convert.sh with a .venv
+that's there already; convert.ps1 with the system Python, as it always does);
+skipped, loudly, without bash or PowerShell. And neither script runs Python with code on its command line
+(`python -c`): COMODO's VirusScope flags that from PowerShell, and the
+converter after it; the scripts ask a8video.py --check instead."""
 import os
 import shutil
 import subprocess
@@ -13,7 +15,8 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.join(HERE, "..")
-FAKE_A8VIDEO = "import sys\nopen('args.txt', 'w').write('\\n'.join(sys.argv[1:]))\nopen(sys.argv[3], 'w').close()\n"
+FAKE_A8VIDEO = ("import sys\nif sys.argv[1:] == ['--check']: sys.exit(0)\n"     # the packages there, no ffmpeg
+                "open('args.txt', 'w').write('\\n'.join(sys.argv[1:]))\nopen(sys.argv[3], 'w').close()\n")
 
 
 def skip(what, why):
@@ -34,6 +37,19 @@ class TestConvert(unittest.TestCase):
         with open(os.path.join(self.d, "args.txt")) as f:
             return f.read().split("\n")
 
+    def test_no_inline_python(self):
+        for name in ("convert.sh", "convert.ps1", "convert.bat"):
+            with self.subTest(name), open(os.path.join(TOOL, name)) as f:
+                self.assertNotRegex(f.read(), r"\s-c\s+[\"']", "Python run with code on its command line")
+        with open(os.path.join(TOOL, "convert.ps1")) as f:     # and PowerShell never starts a venv's own python.exe
+            self.assertNotIn("Scripts\\python.exe", f.read())  # (flagged; the system Python isn't)
+
+    def test_check(self):           # the real a8video.py --check: exit 0 here (numpy and OpenCV), ffmpeg's path or ''
+        r = subprocess.run([sys.executable, os.path.join(TOOL, "a8video.py"), "--check"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = r.stdout.strip()
+        self.assertTrue(out == "" or os.path.isfile(out), out)
+
     def test_sh(self):
         bash = shutil.which("bash")
         if not bash:
@@ -41,7 +57,7 @@ class TestConvert(unittest.TestCase):
         shutil.copy(os.path.join(TOOL, "convert.sh"), self.d)
         os.makedirs(os.path.join(self.d, ".venv", "bin"))
         with open(os.path.join(self.d, ".venv", "bin", "python"), "w", newline="\n") as f:     # numpy and cv2 "there", no ffmpeg
-            f.write('#!/bin/sh\ncase "$1" in -c) exit 0 ;; esac\nprintf "%s\\n" "$@" > args.txt\n')
+            f.write('#!/bin/sh\ncase "$2" in --check) exit 0 ;; esac\nprintf "%s\\n" "$@" > args.txt\n')
         os.chmod(os.path.join(self.d, ".venv", "bin", "python"), 0o755)
         for argv, want in ((["--standard", "pal", "CLIP.mp4"], ["CLIP.A8V", "--standard", "pal"]),
                            (["--smooth", "2", "CLIP.mp4", "--preview"], ["CLIP.A8V", "--smooth", "2", "--preview"]),
@@ -60,10 +76,6 @@ class TestConvert(unittest.TestCase):
         shutil.copy(os.path.join(TOOL, "convert.ps1"), self.d)
         with open(os.path.join(self.d, "a8video.py"), "w") as f:
             f.write(FAKE_A8VIDEO)
-        with open(os.path.join(self.d, "audio.py"), "w") as f:                                # no ffmpeg
-            f.write("def find_ffmpeg():\n    return ''\n")
-        subprocess.run([sys.executable, "-m", "venv", "--without-pip", "--system-site-packages",
-                        os.path.join(self.d, ".venv")], check=True)
         clip = os.path.join(self.d, "CLIP.mp4")
         for how, argv, want in (("-Command", "-Standard pal CLIP.mp4", ["CLIP.A8V", "--standard", "pal"]),
                                 ("-Command", "CLIP.mp4 -Standard PAL -Grey", ["CLIP.A8V", "--grey", "--standard", "pal"]),
