@@ -5,7 +5,7 @@ headers from it (never edit those by hand):
   source/Atari Boot ROM/A8PicoCart.asm -> build/rom/A8PicoCart.rom (what the
       Altirra tests are given) and rom.h (xxd -i style, CRLF)
   source/Atari Boot ROM/vplayer.asm    -> vplayer.h: the video player's
-      $BE10-$BFFF and its labels
+      $BE10-$BFFF, its RAM image (2 pages) and its labels
 
   python tools/mkrom.py [repo] [--check]   (--check: compare, write nothing)
 
@@ -78,15 +78,20 @@ def main():
     ok &= write(os.path.join(FW, 'rom.h'), '\r\n'.join(lines), check)
 
     vp, lab = mads('vplayer.asm', tmp, 'vplayer')
-    assert len(vp) == 0xC000 - VP_BASE, len(vp)
-    lines = ['// The video player\'s 6502 side at $BE10-$BFFF: made by tools/mkrom.py',
+    win, img = vp[:0xC000 - VP_BASE], vp[0xC000 - VP_BASE:]	# the window's bytes, then the RAM image (its 2 pages)
+    assert len(win) == 0xC000 - VP_BASE and len(img) <= 512, (len(vp), len(img))
+    img += bytes(512 - len(img))
+    lines = ['// The video player\'s 6502 side: $BE10-$BFFF (the display list, the start, the header) and',
+             '// its RAM image (2 pages at $0600, served at $D5xx: VID_REG_IMG). Made by tools/mkrom.py',
              '// from source/Atari Boot ROM/vplayer.asm. Don\'t edit.',
              '#ifndef VPLAYER_H', '#define VPLAYER_H',
              '#define VP_BASE\t\t0x%04X' % VP_BASE,
-             '#define VP_LEN\t\t%d' % len(vp)]
-    for name in ('DLIST', 'START', 'FRAME_END', 'FRAME_TOP', 'RESYNC', 'QUIT', 'CLOCK_STUB', 'FIELD_STUB'):
+             '#define VP_LEN\t\t%d' % len(win)]
+    for name in ('DLIST', 'START', 'LDR', 'LDSRC', 'LDR_END', 'RINIT', 'STEPA', 'STEPB', 'STEP', 'S0', 'RESYNC', 'GONE', 'GONE2', 'HB',
+                 'RAM_END', 'MARK', 'WAIT', 'TOKEN_AT', 'CMD_NOP'):
         lines.append('#define VP_%s\t0x%04X' % (name, lab[name]))
-    lines += ['static const unsigned char vplayer_bin[VP_LEN] = {'] + c_array('vplayer_bin', vp)
+    lines += ['static const unsigned char vplayer_bin[VP_LEN] = {'] + c_array('vplayer_bin', win)
+    lines += ['};', 'static const unsigned char vplayer_img[512] = {'] + c_array('vplayer_img', img)
     lines += ['};', '#endif', '']
     ok &= write(os.path.join(FW, 'vplayer.h'), '\r\n'.join(lines), check)
     sys.exit(0 if ok else 1)

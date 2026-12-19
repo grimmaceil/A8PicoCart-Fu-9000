@@ -298,7 +298,20 @@ for machine in ntsc pal; do vsim "$HERE/../video/SAMPLE.A8V" 600 noexpect machin
 # of the machine whatever cycle its VCOUNT reads land on (NTSC's 131 on line
 # 261's cycle 111 among them; every other run starts on the same one)
 for machine in ntsc pal; do for at in $(seq 0 113); do vsim "$OUT/clip.A8V" 30 machine=$machine at=$at; done; done
-echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on NTSC and PAL ANTICs with NTSC and PAL GTIAs, every display line and every line's sound level checked against the file, three faults mended, seven keys: both ports' fire; packed sound and mode 2 (hi-res grey) clips on the same four machines; 15 to 29.97 pictures a second; machines 1% slow and fast; video/SAMPLE.A8V 600 fields on an NTSC and a PAL machine; the 6502 started on each of a line's 114 cycles on both ANTICs)"
+# the cart's button in mid-video (float=: every cart read a random byte for 3
+# fields, the Pico in reset), from every 7th line of a field (each on its own
+# cycle), on both ANTICs, the cart back as the menu, as the 400/800's reset
+# sled and as the video still playing, with ANTIC on a garbage display list
+# (fdma) and without: the 6502 never out of its RAM, POKEY not written after
+# the mute, the cold start with the menu served within 8 fields of the return
+floats=0
+for machine in ntsc pal; do for ret in menu sled video; do for d in "" fdma; do
+	for l in $(seq 0 7 $([ $machine = pal ] && echo 311 || echo 261)); do
+		vsim "$OUT/clip.A8V" 2000 machine=$machine float=100.$l.$((l * 37 % 114)) ret=$ret $d
+		floats=$((floats + 1))
+	done
+done; done; done
+echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on NTSC and PAL ANTICs with NTSC and PAL GTIAs, every display line and every line's sound level checked against the file, three faults mended, seven keys: both ports' fire; packed sound and mode 2 (hi-res grey) clips on the same four machines; 15 to 29.97 pictures a second; machines 1% slow and fast; video/SAMPLE.A8V 600 fields on an NTSC and a PAL machine; the 6502 started on each of a line's 114 cycles on both ANTICs; $floats of them the cart's button in mid-video: the 6502 in its RAM, POKEY muted, the menu by itself)"
 log=$(python3 -m unittest discover -s "$HERE/../tools/a8video/tests" -p "test_a8v*.py" 2>&1) || { echo "$log"; exit 1; }
 echo "test_a8v.py, test_a8vupgrade.py (the converter's file format, an old file made new): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
 python3 "$HERE/test_bench_ghdl.py" 2>/dev/null || { python3 "$HERE/test_bench_ghdl.py"; exit 1; }

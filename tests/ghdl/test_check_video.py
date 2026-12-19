@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 """check_video.py's tests: VCOUNT's model against the HRM's numbers (4.10,
-"End-of-frame anomaly"), and an ideal trace of the player (built here, one
-event at a time, as vplayer.asm and ANTIC make them: the machine measured
-from VCOUNT (m1 until 130, m2 until neither 130 nor 131), the resync's wait
-for the last line's VCOUNT, a block's WSYNC, release on cycle 105, PRIOR on
-107, COLBK on 111, VID_CLOCK on cycle 28 of the next line), which must pass
-on both standards, and the same trace broken one way each, which must fail
-(the controls). python tests/ghdl/test_check_video.py; standard library only.
+"End-of-frame anomaly"), and an ideal trace of the RAM player (v0.3.8; built
+here, one event at a time, as vplayer.asm and ANTIC make them: `start`'s
+JMP to the loader at $0100, the loader's two VID_IMG pages, the machine
+measured from VCOUNT (m1 until 130, m2 until neither 130 nor 131), the
+resync's wait for the last line's VCOUNT and its WSYNC, VID_START, then a
+step a line: the record's three reads, STA WSYNC (released on cycle 105),
+PRIOR on 107, COLBK on 111, the next record's AUDC2-4 reads, the marker
+every second line and on the field's last lines, the field's end's VCOUNT
+read and VID_FIELD in its last line; each read of the cart followed by an
+opcode from RAM), which must pass on both standards, and the same trace
+broken one way each, which must fail (the controls). The WSYNC writes'
+cycles are the core's latest (tests/ghdl/README.md, the runs of
+2026-12-19). python tests/ghdl/test_check_video.py; standard library only.
 """
 import os
 import struct
@@ -15,22 +21,33 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_video as cv  # noqa: E402
+from mkvid import vplayer  # noqa: E402
 
 T0 = 114 * 3 + 7        # line 0 starts here (the lines' phase is 7)
+LAB, _, IMG = vplayer()
+RAM, MARKER, MARK = 0x0610, 0xD507, 0xA8                            # (an opcode's address in RAM: any)
+W = {'picture': 99, 'lms': 101, 'blank': 61, 'last': 96, 'line 0': 86}   # a WSYNC write's cycle by its line's kind: the core's latest
 
 
-def trace(std, lines=None, start=None, prior=107, pal_reg=None, first=None, dl=None, blocks=None, twice=False, cctl=cv.CCTL,
-          blip=111, vreads='all', skew=0):
+def kind(ln, L):        # a line's kind: 0, the field's last 4, the LMS lines (32, 134), the picture's (32-223), blank
+    return 'line 0' if ln == 0 else 'last' if ln >= L - 4 else 'lms' if ln in (32, 134) else \
+        'picture' if 32 <= ln < 224 else 'blank'
+
+
+def trace(std, lines=None, start=None, prior=107, pal_reg=None, first=None, dl=None, steps=None, twice=False, cctl=cv.CCTL,
+          blip=111, vreads='all', skew=0, late=None, ldr=None, fetch=None, gap=4):
     """An ideal trace of standard std (bytes); the keywords break it: lines (ANTIC's lines a field),
-    start (VID_START's data), prior (the cycle of a block's PRIOR write), pal_reg ($D014's data),
-    first (the picture's first line), dl (the display list's start), blocks (the 6502's lines a field),
+    start (VID_START's data), prior (the cycle of a step's PRIOR write), pal_reg ($D014's data),
+    first (the picture's first line), dl (the display list's start), steps (the 6502's lines a field),
     twice (a second VID_START), cctl (the flag of a $D5xx access), blip (the cycle of the last line on
-    which VCOUNT reads lines / 2), vreads ('top': only frame_top's VCOUNT reads, line 0's), skew (VCOUNT's
-    reads give the value of that many cycles later). The numbers are the documented ones, not check_video's:
+    which VCOUNT reads lines / 2), vreads ('end': only the field's end's VCOUNT reads, line L-1's), skew
+    (VCOUNT's reads give the value of that many cycles later), late (the LMS lines' WSYNC write cycle),
+    ldr (where `start` jumps), fetch (an instruction fetched from there in field 1), gap (cycles from
+    VID_START's write to the marker's read). The numbers are the documented ones, not check_video's:
     lines a field, VID_START's data (video.h's VID_M_*), the picture's first line, the display list."""
     L, mach = ((262, 0x04), (312, 0x01))[std]
     LA = lines or L                                     # ANTIC's own line count
-    first, dl, B = first or 32, dl or 0xBE10, blocks or LA
+    first, dl, B, ldr = first or 32, dl or 0xBE10, steps or LA, ldr or LAB['VP_LDR']
     ev, dma = {}, {}
 
     def put(t, a, d, f):
@@ -38,8 +55,13 @@ def trace(std, lines=None, start=None, prior=107, pal_reg=None, first=None, dl=N
         ev[t] = (a, d, f)
 
     at = lambda n, c: T0 + 114 * n + c                  # noqa: E731
-    rd = lambda t, a, d: put(t, a, d, 0x01 | (cctl if a >> 8 == 0xD5 else 0))   # noqa: E731
-    wr = lambda t, a, d: put(t, a, d, cctl if a >> 8 == 0xD5 else 0)                # noqa: E731
+    sel = lambda a: cctl if a >> 8 == 0xD5 else cv.S5 if a >> 13 == 5 else 0   # noqa: E731
+    rd = lambda t, a, d: put(t, a, d, 0x01 | sel(a))    # noqa: E731
+    wr = lambda t, a, d: put(t, a, d, sel(a))           # noqa: E731
+
+    def rc(t, a, d):                                    # LDA from the cart: its read, then the next opcode from RAM
+        rd(t, a, d)
+        rd(t + 1, RAM, 0x8D)
 
     def vc(t):          # VCOUNT at t, the HRM's: the next line's from cycle 111; the last line's: LA / 2 on `blip`, 0 from 112
         n, c = divmod(t + skew - T0, 114)
@@ -59,33 +81,57 @@ def trace(std, lines=None, start=None, prior=107, pal_reg=None, first=None, dl=N
 
     def wsync(t):                                       # STA WSYNC at t, the next opcode held, released on 105
         wr(t, cv.WSYNC, 0)
-        rd(t + 1, 0xD509, 0x8D)
+        rd(t + 1, RAM, 0x8D)
         n, c = divmod(t - T0, 114)
-        for u in range(t + 2, at(n + (c >= 104), 105) + 1):         # the operand's read, held and repeated
-            rd(u, 0xD50A, 0x1B)
-        return at(n + (c >= 104), 105)
+        for u in range(t + 2, at(n + (c > 104), 105) + 1):          # the operand's read, held and repeated (a write
+            rd(u, RAM + 1, 0x1B)                                    # on 104 goes on at once: `late` shows alone)
+        return at(n + (c > 104), 105)
 
-    rd(100, cv.PALREG, pal_reg if pal_reg is not None else (0x01 if std else 0x0F))
+    rd(14, LAB['VP_LDR'], 0x03)                         # `start`'s copy loop's last STA $0100,X: its dummy read, the write
+    wr(15, LAB['VP_LDR'], 0xA2)
+    for i, d in enumerate((0x4C, ldr & 255, ldr >> 8)):  # `start`'s JMP LDR, from the window
+        rd(17 + i, LAB['VP_LDSRC'] - 3 + i, d)
+    rd(20, ldr, 0xA2)                                   # the loader's first instruction (LDX #1): from here the 6502 runs from RAM
+    rd(21, ldr + 1, 0x01)
+    for p in (1, 0):                                    # VID_IMG p, then the page, 14 cycles a byte (LDA abs,X / STA abs,X / INX / BNE)
+        t = 25 + 3600 * (1 - p)
+        wr(t, cv.IMG, p)
+        for x in range(256):
+            rc(t + 6 + 14 * x, 0xD500 + x, IMG[256 * p + x])
     t = poll(at(LA - 6, 3), 7, lambda v: v == 130)      # m1 (CPX VCOUNT / BNE)
     t += (at(LA - 1, blip) - t) % 11                    # m2 (LDA VCOUNT / LSR / CMP / BEQ), in step with the last line's blip
     t = poll(t, 11, lambda v: v >> 1 != 65)
+    rd(t + 6, cv.PALREG, pal_reg if pal_reg is not None else (0x01 if std else 0x0F))
     last = (LA - 1) >> 1                                # the resync: ANTIC's last line's VCOUNT (the player's LASTV)
-    t = poll(poll(t, 7, lambda v: v == last - 1), 7, lambda v: v == last)
-    rel = wsync(t)
-    nb = (rel - T0) // 114 + 1                          # field 0's block 0 runs in this line, ANTIC's last
-    wr(rel + 10, cv.START, start if start is not None else mach)
+    t = poll(poll(t + 31, 7, lambda v: v == last - 1) + 1, 7, lambda v: v == last)
+    rel = wsync(t + 2)                                  # (LDA MACH, STA WSYNC), let go in line LA-2
+    wr(rel + 2, cv.START, start if start is not None else mach)
+    rc(rel + 2 + gap, MARKER, MARK)
     if twice:
-        wr(rel + 11 + 114 * 4, cv.START, mach)
-    for f in range(4):                                  # 4 fields
-        for k in range(B):
-            S = at(nb + f * B + k, 0)
-            wsync(S + 44)
-            ev[S + prior] = (cv.PRIOR, 0xC1 if k & 1 else 0x41, 0)      # (over the halt's reads, where a test breaks it)
-            ev[S + prior + 4] = (cv.COLBK, k & 255, 0)
-            if k == 0 or (k == B - 1 and vreads == 'all'):              # frame_top's VCOUNT check (line 0), frame_end's (the last)
-                rd(S + 138, cv.VCOUNT, vc(S + 138))
-            wr(S + 142 + 8 * (k == B - 1), cv.FIELD if k == B - 1 else cv.CLOCK, 0)
-        n0 = nb + 1 + f * LA                            # the field's line 0, ANTIC's
+        wr(rel + 3 + 114 * 4, cv.START, mach)
+    S0 = rel - 105 + 114                                # line LA-1: field 0's record 0's step
+    for i in range(4 * B):                              # 4 fields of the 6502's, B steps each
+        k, S = i % B, S0 + 114 * i                      # record k: its step's WSYNC in line k-1
+        if k == 0 and i:                                # the field's end (line B-1): the VCOUNT check, VID_FIELD
+            rd(S + 44, cv.VCOUNT, vc(S + 44))
+            wr(S + 53, cv.FIELD, 0)
+        w = late if late is not None and (k - 1) % B in (32, 134) else W[kind((k - 1) % B, B)]
+        P = 0xC1 if 0 <= k - 32 < 192 and k & 1 else 0x41
+        rc(S + w - 12, 0xD500, P)
+        rc(S + w - 8, 0xD501, k & 255)
+        rc(S + w - 4, 0xD502, 0x10)
+        wsync(S + w)
+        ev[S + prior] = (cv.PRIOR, P, 0)                # (over the halt's reads, where a test breaks it)
+        ev[S + prior + 4] = (cv.COLBK, k & 255, 0)
+        for j in range(3):
+            rc(S + 119 + 8 * j, 0xD503 + j, 0x10)       # the next record's AUDC2-4
+        if k & 1 and k <= B - 4 or k in (B - 3, B - 1):  # the loop's line A, the field's end's two
+            rc(S + 143 + 6 * (k > B - 4), MARKER, MARK)
+    if fetch:                                           # field 1's line 100: JMP from the cart
+        rd(S0 + 114 * (B + 101) + 60, fetch, 0x4C)
+        rd(S0 + 114 * (B + 101) + 61, fetch + 1, 0x00)
+    for f in range(4):
+        n0 = (S0 - T0) // 114 + 1 + f * LA              # the field's line 0, ANTIC's
         for i in range((first - 8) // 8):               # the blank lines' display list bytes
             dma[at(n0 + 8 + 8 * i, 1)] = (dl + i, 0x70, 0x15)
         for j in range(2):
@@ -97,7 +143,7 @@ def trace(std, lines=None, start=None, prior=107, pal_reg=None, first=None, dl=N
 
 
 def run(data):
-    return cv.check(*cv.parse(data))
+    return cv.check(*cv.parse(data))[0]
 
 
 class T(unittest.TestCase):
@@ -111,6 +157,12 @@ class T(unittest.TestCase):
     def test_good(self):
         for std in (0, 1):
             self.assertEqual(run(trace(std)), [], std)
+
+    def test_notes(self):                   # the latest WSYNC write per kind of line, as the trace has them
+        for std, L in ((0, 262), (1, 312)):
+            notes = cv.check(*cv.parse(trace(std)))[1]
+            self.assertIn(f'WSYNC written by cycle (slack): picture 99 (4), LMS 32, 134 101 (2), blank 61 (42), '
+                          f'{L - 4}-{L - 1} 96 (7), line 0 86 (17)', notes, std)
 
     def broken(self, data, kind):
         bad = run(data)
@@ -134,6 +186,11 @@ class T(unittest.TestCase):
             self.broken(trace(std, prior=50), 'hblank')
             self.broken(trace(std, prior=107 + 40), 'hblank')   # (cycle 33 of line k)
 
+    def test_late_wsync(self):              # the LMS lines' WSYNC on 104: the line missed
+        for std in (0, 1):
+            self.broken(trace(std, late=104), 'late')
+            self.assertEqual(run(trace(std, late=103)), [], std)
+
     def test_300_line_field(self):
         self.broken(trace(1, lines=300), 'vcount')
         self.broken(trace(0, lines=300), 'vcount')
@@ -148,14 +205,22 @@ class T(unittest.TestCase):
             for s in (-2, 2):
                 self.broken(trace(std, skew=s), 'vcount')
 
-    def test_ambiguous(self):               # only line 0's reads (0 on lines 0 and 1): two numberings fit, which is a failure
-        self.broken(trace(0, vreads='top'), 'vcount')
+    def test_ambiguous(self):               # only the field's end's reads (130 on lines 260 and 261): two numberings fit, a failure
+        self.broken(trace(0, vreads='end'), 'vcount')
 
     def test_field_length(self):
-        self.broken(trace(1, blocks=315), 'field')      # the 6502's fields of 315 lines, ANTIC's of 312
+        self.broken(trace(1, steps=315), 'field')       # the 6502's fields of 315 lines, ANTIC's of 312
 
     def test_resync(self):
         self.broken(trace(1, twice=True), 'start')
+
+    def test_ram(self):                     # no jump to the loader; an instruction from $D5xx, from the window
+        self.broken(trace(0, ldr=0x0200), 'ram')
+        for a in (0xD500, 0xBE10):
+            self.broken(trace(1, fetch=a), 'ram')
+
+    def test_quiet(self):                   # the marker read 3 cycles after VID_START: in core 1's time
+        self.broken(trace(0, gap=3), 'quiet')
 
     def test_picture_and_list(self):
         for std in (0, 1):

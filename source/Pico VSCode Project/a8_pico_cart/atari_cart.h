@@ -47,14 +47,15 @@ void atari_cart_clock(void);	// ... set (atari_cart_main; USB 'F' for its test)
  clears it, so only a reset in mid-video leaves it, and the next start (atari_cart_main, before
  cart_ram is cleared) writes it to /VIDTRACE.TXT (vtrace_dump, timing_log.c) and clears it.
  Core 1 (emulate_video) passes an access on once its cycle's work is done, in PHI2's low half
- (into the inter-core FIFO; core 0 keeps the ring: atari_cart.c, vt_irq): a $D5xx read only at
- a block's start (the 6502's jump to the next line, as $D500, the field played, vid_seq & 31, in
- A8-A12: a field's lines are one entry), every $D5xx write but VID_REG_CLOCK's (a line's) and
- VID_REG_FIELD's (the next block start shows the field), every window write, and window reads
- only at $BFF0-$BFFF (the OS's reads of the cart's header, an XL's checksum, the player's own at
- its start). Not every access: a field is ~9,700 (a block's 36 bytes a line) and the player's
- VCOUNT waits in the window thousands more, which would push RESET out of the ring in a few ms;
- this way a field played is one entry and the ring holds ~1,000 (17-20 s). An access the same as
+ (into the inter-core FIFO; core 0 keeps the ring: atari_cart.c, vt_irq): a $D5xx read only of
+ the marker (a record's +7, every second line, as $D507 with the field played, vid_seq & 31, in
+ A8-A12, and the byte: $A8 while a video plays, the sign-in page's $8A, 0 at the fade's end: a
+ field is one entry), every $D5xx write but VID_REG_FIELD's (the next marker's entry shows the
+ field): VID_REG_IMG, START, STOP, QUIT, the hand-back's; every window write, and window reads
+ only at $BFF0-$BFFF (the OS's reads of the cart's header, an XL's checksum). Not every access:
+ a field is ~2,000 (7 a line), which would push RESET out of the ring in a few ms; this way a
+ field played is one entry and the ring holds ~1,000 (17-20 s). (v0.3.8: the 6502 runs from its
+ RAM, so the window holds only ANTIC's reads and the player's start.) An access the same as
  the newest entry's is counted there (a field's lines, a poll):
    e[i][0]  the 1 MHz timer at its first access
    e[i][1]  bit 31 the window (else $D5xx), 30 a write, 22-29 the byte (the 6502's, or what the

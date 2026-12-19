@@ -15,23 +15,31 @@
 -- (run_vplayer.py): neither the core's repo nor the diag repo changes.
 --
 -- The cart model. $A000-$BFFF is the core's own emulated 8K cartridge (the
--- .car: picture bytes, player code, header; static: one picture). $D5xx is
--- the model, because the core's cartridge types have no such register
--- file: address_decoder's CCTL read returns vid_d (run_vplayer.py's
--- patch), which this file drives from vid_a, the low address byte:
---   reads  $D500-$D527  byte of the current scan line's block (BLOCK_FILE:
---          mkvid.py's rows, video.c's vid_block, one row a line: 262
---          NTSC rows, then 312 PAL), from the row vid_row; else $FF
---   writes $D5F0 VID_CLOCK  the next row
---          $D5F4 VID_FIELD  the field's first row
---          $D5F2 VID_START  the first row; its data (the 6502's MACH, video.h's
---                           VID_M_*): bit 0, a PAL ANTIC, picks the table (312
---                           rows, else 262), as the cart's core 0 makes fields
---                           of ANTIC's lines (bit 2, an NTSC GTIA, says only
---                           the hues: the model's blocks have none)
--- The row changes at the clock of the write's record; the 6502 reads the
--- next block 7 cycles later at the soonest (JMP, then the opcode fetch),
--- where the real cart (core 1) has three bus cycles to change it.
+-- .car: picture bytes, the display list, `start` and its loader, the
+-- header; static: one picture). $D5xx is the model, because the core's
+-- cartridge types have no such register file: address_decoder's CCTL read
+-- returns vid_d (run_vplayer.py's patch), which this file drives from
+-- vid_a, the low address byte, as core 1 serves lp[addr & 0xFF]
+-- (cart_engines.h, emulate_video): MEM(vid_at + vid_a), MEM being
+-- CART_FILE's bytes (mkvid.py: the player's RAM image, pages 0 and 1, then
+-- a field's 263 records for an NTSC ANTIC and 313 for a PAL one, 8 bytes
+-- each: video.c's vid_build_field) and $FF past them. vid_at is
+--   page 0 of the image until a write says otherwise (the sign-in page)
+--   writes $D5F0 VID_IMG    page (data bit 0) of the image
+--          $D5F2 VID_START  this field's record 0; its data (the 6502's MACH,
+--                           video.h's VID_M_*): bit 0, a PAL ANTIC, picks the
+--                           field (313 records, else 263), as core 0 makes
+--                           fields of ANTIC's lines (bit 2, an NTSC GTIA, says
+--                           only the hues: the model's records have none).
+--                           The first is taken (the firmware's core 0 may want
+--                           a field more: WAIT, and the 6502's VID_START again)
+--          $D5F4 VID_FIELD  the next field's record 0 (the same table)
+--   the 6502's write to WSYNC (A0-A12 $140A, as core 1 matches it)  the next
+--          record, never past the field's last (record 262 or 312); on a
+--          page of the image none
+-- vid_at changes at the clock of the write's record; the 6502 reads the
+-- cart 4 cycles later at the soonest (STA VID_START / LDA MARKER), where
+-- the real cart (core 1) has three bus cycles to change it.
 --
 -- Derived from Mark Watson's Atari800 core ((c) 2013 mark watson) and
 -- under the same terms: non-commercial use only. Mark Watson's notice:
@@ -44,7 +52,7 @@
 -- Generics: CASE_FILE (tb_core's case format; records 1 status, 2 cart,
 -- 9 stop and 11 heartbeat are used, the rest ignored: the status' NTSC bit
 -- clear makes the core PAL), MEM_FILE (the SDRAM image), TRACE_FILE (the
--- cycle trace), BLOCK_FILE (the blocks), MACHINE (the header's: 0 a
+-- cycle trace), CART_FILE (the $D5xx bytes), MACHINE (the header's: 0 a
 -- 400/800), VIDEO (the header's video byte: 0 NTSC, 1 PAL; check_video.py
 -- takes the standard from it), NAME (the header's: the cartridge's name).
 --
@@ -85,7 +93,7 @@ use work.core_probe_pkg.all;
 use work.vid_probe_pkg.all;
 
 entity tb_vplayer is
-generic (CASE_FILE, MEM_FILE, TRACE_FILE, BLOCK_FILE : string := "";  -- "": an empty case (the build's --no-run)
+generic (CASE_FILE, MEM_FILE, TRACE_FILE, CART_FILE : string := "";  -- "": an empty case (the build's --no-run)
          MACHINE, VIDEO : natural := 0;
          NAME : string := "");
 end tb_vplayer;
@@ -140,14 +148,18 @@ architecture sim of tb_vplayer is
 
 	constant CS : case_t := read_case(CASE_FILE);
 
-	-- the blocks: 262 NTSC rows then 312 PAL, 40 bytes each (mkvid.py)
-	type blk_t is array (0 to (262 + 312) * 40 - 1) of std_logic_vector(7 downto 0);
+	-- the $D5xx bytes (mkvid.py): the image's 2 pages, the NTSC field's 263 records, the PAL one's 313;
+	-- then $FF, so a read 255 past the last record is in the array
+	constant NTSC_AT : natural := 512;
+	constant PAL_AT : natural := NTSC_AT + 263 * 8;
+	constant MEM_LEN : natural := PAL_AT + 313 * 8;
+	type mem_t is array (0 to MEM_LEN + 255) of std_logic_vector(7 downto 0);
 
-	impure function read_blocks(name : string) return blk_t is
+	impure function read_cart(name : string) return mem_t is
 		file f : text;
 		variable st : file_open_status;
 		variable l : line;
-		variable r : blk_t := (others => x"FF");
+		variable r : mem_t := (others => x"FF");
 		variable v, n : integer := 0;
 		variable ok : boolean;
 	begin
@@ -155,7 +167,7 @@ architecture sim of tb_vplayer is
 			return r;
 		end if;
 		file_open(st, f, name, read_mode);
-		assert st = open_ok report "tb_vplayer: cannot open BLOCK_FILE " & name severity failure;
+		assert st = open_ok report "tb_vplayer: cannot open CART_FILE " & name severity failure;
 		while not endfile(f) loop
 			readline(f, l);
 			loop
@@ -166,12 +178,12 @@ architecture sim of tb_vplayer is
 			end loop;
 		end loop;
 		file_close(f);
-		assert n = r'length report "tb_vplayer: BLOCK_FILE has " & integer'image(n) & " bytes" severity failure;
+		assert n = MEM_LEN report "tb_vplayer: CART_FILE has " & integer'image(n) & " bytes" severity failure;
 		return r;
 	end function;
 
-	constant BLK : blk_t := read_blocks(BLOCK_FILE);
-	signal vid_row : natural := 0;                        -- the current line's row: its table's first + line
+	constant MEM : mem_t := read_cart(CART_FILE);
+	signal vid_at : natural := 0;                         -- the record (or the image's page) $D500 reads
 
 	function machine_bits(s : std_logic_vector(127 downto 0)) return std_logic_vector is
 		variable v : std_logic_vector(127 downto 0) := s;
@@ -201,7 +213,7 @@ architecture sim of tb_vplayer is
 	signal cart1_select : std_logic_vector(7 downto 0) := std_logic_vector(to_unsigned(CS.cart, 8));
 
 	-- fault_config and fault_file
-	signal fault_cfg, ffile_faults : std_logic_vector(223 downto 0);
+	signal fault_cfg, ffile_faults : std_logic_vector(319 downto 0);   -- (tb_core.vhd:166: 320 bits since the core's 7b55949)
 	signal fstatus_in : std_logic_vector(127 downto 0);
 	signal fstatus_set, finfo_req, xe : std_logic;
 	signal finfo : std_logic_vector(7 downto 0);
@@ -225,8 +237,8 @@ architecture sim of tb_vplayer is
 
 	signal sio_out, sio_cmd : std_logic;
 begin
-	-- $D5xx reads: the block's byte at vid_a (below 40; else $FF)
-	vid_d <= BLK(vid_row * 40 + to_integer(unsigned(vid_a))) when unsigned(vid_a) < 40 else x"FF";
+	-- $D5xx reads: core 1's lp[addr & 0xFF]
+	vid_d <= MEM(vid_at + to_integer(unsigned(vid_a)));
 
 	clocks : process
 		variable k : natural := 0;
@@ -320,7 +332,7 @@ begin
 		variable refresh : boolean := false;        -- ANTIC_REFRESH_CYCLE was high in it
 		variable r_addr, r_data, r_flags : natural := 0;
 		variable multi, n_cpu, n_dma, n_ref, n_idle : natural := 0;
-		variable vbase, vline : natural := 0;       -- the model: the table's first row, the line in it
+		variable at, last, fld : natural := 0;      -- the model: vid_at, the field's last record, its record 0
 		constant HEAD_LEN : natural := (22 + NAME'length + 7) / 8 * 8;
 
 		function slv_nat(v : std_logic_vector) return natural is   -- (a bit that isn't '1' or 'H': 0)
@@ -445,17 +457,19 @@ begin
 						elsif probe_write_n = '0' then
 							r_data := slv_nat(probe_wdata);          -- a write, who cpu
 							n_cpu := n_cpu + 1;
-							if r_addr / 256 = 16#D5# then            -- the cart model's registers
+							if r_addr mod 8192 = 16#140A# then       -- WSYNC: the next record
+								if at /= last then at := at + 8; end if;
+							elsif r_addr / 256 = 16#D5# then         -- the cart model's registers
 								case r_addr mod 256 is
-								when 16#F0# => vline := vline + 1;
-								when 16#F4# => vline := 0;
-								when 16#F2# => vline := 0;
-									vbase := (r_data mod 2) * 262;   -- bit 0, ANTIC's 312 lines: the PAL rows
+								when 16#F0# => at := (r_data mod 2) * 256; last := at;
+								when 16#F2# => fld := NTSC_AT + (r_data mod 2) * (PAL_AT - NTSC_AT);   -- bit 0: PAL's
+									last := fld + (262 + (r_data mod 2) * 50) * 8; at := fld;
 									report "VS " & integer'image(r_data) & " at " & integer'image(c);
+								when 16#F4# => at := fld;
 								when others => null;
 								end case;
-								vid_row <= vbase + vline;
 							end if;
+							vid_at <= at;
 						else
 							r_flags := r_flags + 1;                  -- a read, who cpu
 							r_data := slv_nat(probe_rdata_raw);

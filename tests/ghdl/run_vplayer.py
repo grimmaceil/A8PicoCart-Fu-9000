@@ -5,9 +5,10 @@ NTSC or PAL logic; the cycle trace goes to check_video.py. Adapted from the
 diag project's tools/ghdl/cycledump.py (its build and run, its patch table's
 form: read there for the details), which is not changed.
 
-It runs on a bench server (Linux, GHDL's LLVM backend: tests/ghdl/README.md),
-on a SCRATCH COPY of the core's tree (the servers' ~/faultcore copied; the
-core's repo and the servers' own copy are not changed):
+It runs on a PC (Windows: GHDL's mcode backend, the core bench's MCODE) or
+on a bench server (Linux: GHDL's LLVM backend, NativeLlvm; tests/ghdl/
+README.md), on a SCRATCH COPY of the core's tree (the core's repo and the
+servers' own copy are not changed):
 
     python3 run_vplayer.py build --core DIR
     python3 run_vplayer.py run --core DIR --out DIR --std ntsc|pal --os FILE --cycles N
@@ -15,25 +16,29 @@ core's repo and the servers' own copy are not changed):
 build: copies tb_vplayer.vhd and vid_probe_pkg.vhd (beside this file) into
 DIR/sim/core, adds them and PATCHES to the core bench's own lists
 (sim/core/core_files.py), builds the top tb_vplayer on the lean build with
-the bench's own run_core.build (NativeLlvm; A8_GHDL_LLVM names GHDL,
-A8_LLVM_WORK the build's folder). Always with ZERO_PATCHES (the 6502's A, X,
-Y, flags and ANTIC's NMIST start at 0, as the FPGA's do: GHDL's 'U' would be
-no 6502's): use a folder of its own for A8_LLVM_WORK. Prints BUILD OK.
+the bench's own run_core.build (mcode: GHDL from the copy's sim/ghdl.path,
+the work library in the copy; LLVM: A8_GHDL_LLVM names GHDL, A8_LLVM_WORK
+the build's folder). Always with ZERO_PATCHES (the 6502's A, X, Y, flags
+and ANTIC's NMIST start at 0, as the FPGA's do: GHDL's 'U' would be no
+6502's): use a copy (LLVM: an A8_LLVM_WORK) of its own. --simlib (else
+QUARTUS_SIMLIB, else ~/simlib) is Quartus's eda/sim_lib (17.0's: the core
+bench's altera_mf patches are made for it). Prints BUILD OK.
 
-run: builds if needed, makes OUT/vplayer.car and OUT/blocks.txt (mkvid.py),
+run: builds if needed, makes OUT/vplayer.car and OUT/cart.txt (mkvid.py),
 the case and the SDRAM image (the 400/800 core's OS and the .car, the 64K RAM
 as sim.py has it at power-on), and runs tb_vplayer for N machine cycles from
 the reset's release: OUT/core.trace, GHDL's output in ghdl.txt, wall times
 in timing.txt. --std pal clears the status' NTSC bit (the core's PAL ANTIC
 and GTIA, one bit for both: 312 lines, $D014 bits 1-3 0) and the header's
 video byte is 1. The .car is the same for both (the player measures the
-machine: VID_START's data, which tb_vplayer's model reads).
+machine: VID_START's data, which tb_vplayer's model reads to pick the
+field's records).
 
 PATCHES is the diag's CYC_PATCHES (the selects, ANTIC's refresh) and
 ZERO_PATCHES, copied, plus the cart model's three: the address byte out of
 address_decoder (vid_a), and the 400/800's CCTL read answering vid_d (the
 core's cartridge types answer $FF or their own CCTL registers; vid_d is the
-byte of the model's block, tb_vplayer.vhd).
+model's byte: the image's or the record's, tb_vplayer.vhd).
 
 This file is MIT, as the repo. The patch anchors quote single lines of the
 core's own files (address_decoder.vhdl, atari800core.vhd, cpu_65xx.vhd,
@@ -135,7 +140,7 @@ def bench(core):
 
 def build(a):
     cc, rc = bench(a.core)
-    b = rc.NativeLlvm.from_env()
+    b = rc.MCODE if os.name == 'nt' else rc.NativeLlvm.from_env()
     simlib = Path(a.simlib or os.environ.get('QUARTUS_SIMLIB') or Path.home() / 'simlib')
     return rc.build(simlib, [TOP], lean=True, backend=b), cc, rc, b
 
@@ -159,7 +164,7 @@ def run(a):
                                     + "6502 registers at power-on 0 (always)\n")
     argv = b.run_argv(TOP, True) + [
         f'-gCASE_FILE={out}/case.txt', f'-gMEM_FILE={out}/mem.txt', f'-gTRACE_FILE={out}/core.trace',
-        f'-gBLOCK_FILE={out}/blocks.txt', '-gMACHINE=0', f'-gVIDEO={int(pal)}', '-gNAME=vplayer.car',
+        f'-gCART_FILE={out}/cart.txt', '-gMACHINE=0', f'-gVIDEO={int(pal)}', '-gNAME=vplayer.car',
         '--ieee-asserts=disable', '--assert-level=error']
     t0 = time.time()
     with open(out / 'ghdl.txt', 'w') as save, open(out / 'timing.txt', 'w') as tim:

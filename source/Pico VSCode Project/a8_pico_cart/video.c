@@ -41,77 +41,24 @@ void vid_audio_voices(uint8_t level, uint8_t audc[4])
 		audc[i] = 0x10 | (uint8_t)((level + i) / 4);
 }
 
-/*
-   $D500  A9 pp     LDA #prior
-   $D502  A2 cc     LDX #colbk
-   $D504  A0 a1     LDY #audc1
-   $D506  8D 0A D4  STA WSYNC
-   $D509  8D 1B D0  STA PRIOR
-   $D50C  8E 1A D0  STX COLBK
-   $D50F  8C 01 D2  STY AUDC1
-   $D512  A9 a2     LDA #audc2
-   $D514  8D 03 D2  STA AUDC2
-   $D517  A9 a3     LDA #audc3
-   $D519  8D 05 D2  STA AUDC3
-   $D51C  A9 a4     LDA #audc4
-   $D51E  8D 07 D2  STA AUDC4
-   $D521  4C ll hh  JMP next   (the clock stub in RAM, FRAME_END, FRAME_TOP, QUIT)
-   With the stub (STA VID_CLOCK / JMP $D500) ~50 cycles of the ~64 a mode
-   F line leaves the 6502. Every block is VID_STRIDE bytes; core 1 serves
-   $D5xx from a block's start by the address's low 6 bits
-*/
-static const uint8_t block_tpl[VID_STRIDE] = {
-	0xA9, 0x00, 0xA2, 0x00, 0xA0, 0x00, 0x8D, 0x0A, 0xD4,
-	0x8D, 0x1B, 0xD0, 0x8E, 0x1A, 0xD0, 0x8C, 0x01, 0xD2,
-	0xA9, 0x00, 0x8D, 0x03, 0xD2, 0xA9, 0x00, 0x8D, 0x05, 0xD2,
-	0xA9, 0x00, 0x8D, 0x07, 0xD2, 0x4C, 0x00, 0x06
-};
-#define B_PRIOR	0x01
-#define B_COLBK	0x03
-#define B_AUDC1	0x05
-#define B_AUDC2	0x13
-#define B_AUDC3	0x18
-#define B_AUDC4	0x1D
-#define B_JMP	0x22
-
-void vid_block(uint8_t *blk, uint8_t prior, uint8_t colbk, const uint8_t audc[4], uint16_t jmp)
-{
-	memcpy(blk, block_tpl, VID_STRIDE);
-	blk[B_PRIOR] = prior;
-	blk[B_COLBK] = colbk;
-	blk[B_AUDC1] = audc[0];
-	blk[B_AUDC2] = audc[1];
-	blk[B_AUDC3] = audc[2];
-	blk[B_AUDC4] = audc[3];
-	blk[B_JMP] = jmp & 0xFF;
-	blk[B_JMP + 1] = jmp >> 8;
-}
-
-void vid_sig_block(uint8_t blk[VID_BLOCK], uint16_t resync)
-{
-	memset(blk, 0, VID_BLOCK);
-	blk[0] = 0x4C;			// JMP resync
-	blk[1] = resync & 0xFF;
-	blk[2] = resync >> 8;
-	memcpy(&blk[0x3C], "A8PC", 4);
-}
-
 void vid_build_field(vid_field_t *f, int lines, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
-	bool apac, bool swap, const vid_jumps_t *jp, uint16_t last)
+	bool apac, bool swap, bool end)
 {
+	uint8_t *r = f->code, a[4];
 	f->lines = lines;
-	for (int k = 0; k < lines; k++) {
-		int j = k - VID_FIRST;
-		uint8_t prior = VID_PRIOR_LUM, cb = 0, audc[4];
-		if (j >= 0 && j < VID_ROWS) {
-			int src = j ^ swap;				// the picture's line shown here
-			prior = (src & apac) ? VID_PRIOR_HUE : VID_PRIOR_LUM;	// (hi-res grey: mode 9 on every line)
-			cb = colbk[src];
-		}
-		vid_audio_voices(audio[k], audc);
-		vid_block(&f->code[k * VID_STRIDE], prior, cb, audc,
-			k == lines - 1 ? last : k == 0 ? jp->frame_top : jp->clock_stub);
+	for (int k = 0; k < lines; k++, r += VID_STRIDE) {
+		int j = k - VID_FIRST, src = j ^ swap;		// the picture's line shown here
+		bool pic = j >= 0 && j < VID_ROWS;
+		r[0] = pic && (src & apac) ? VID_PRIOR_HUE : VID_PRIOR_LUM;	// (hi-res grey: mode 9 on every line)
+		r[1] = pic ? colbk[src] : 0;
+		vid_audio_voices(audio[k], a);
+		r[2] = a[0];
+		r[7] = VID_MARK;
+		r[VID_STRIDE + 3] = a[1];		// AUDC2-4: the next record's (the 6502 reads them after its WSYNC write)
+		r[VID_STRIDE + 4] = a[2];
+		r[VID_STRIDE + 5] = a[3];
 	}
+	r[7] = end ? 0 : VID_MARK;		// record `lines`: the last line's AUDC2-4, and the end
 }
 
 void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from, int n)

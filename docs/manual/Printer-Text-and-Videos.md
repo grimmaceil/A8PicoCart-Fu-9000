@@ -46,10 +46,12 @@ lines wrap. Characters the Atari doesn't have show as an inverse dot.
 The cart plays short video clips with sound (`.A8V` files) on an NTSC or a
 PAL Atari. RETURN on one plays it, over and over; **any key, START,
 SELECT, OPTION or the fire button of either joystick** goes back to the menu
-(in the same folder). RESET on the Atari starts the clip again. **Don't
-press the cart's button while a clip plays:** it locks the Atari up with a
-black screen until it is switched off and on
-([Troubleshooting](Troubleshooting.md#known-issues-and-limits-v03-and-v031)). The sound comes up from silence
+(in the same folder). RESET on the Atari starts the clip again. **The
+cart's button while a clip plays** (firmware v0.3.8 on): a click, a black
+screen, and the menu comes back by itself a moment after the button is let
+go (the player runs from the Atari's own memory and only reads the cart, so
+the Atari keeps running while the cart restarts; before v0.3.8 it locked up
+until it was switched off and on). The sound comes up from silence
 when a clip starts and goes down when a key stops it; in between the clip
 goes round without a pop (its sound ends at the level it starts at).
 

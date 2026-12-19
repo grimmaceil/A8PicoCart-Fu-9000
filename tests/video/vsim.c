@@ -1,12 +1,32 @@
-// The video player on a simulated Atari: the real 6502 player (vplayer.h)
-// on a small 6502 with the scan line's timing (WSYNC, mode F DMA, refresh),
-// core 1's engine (as cart_engines.h emulate_video) and core 0's loop (as
+// The video player on a simulated Atari: the real 6502 player (vplayer.h:
+// the RAM player since v0.3.8) on a small 6502 with the scan line's timing
+// (WSYNC, mode F DMA, refresh, the display list's fetches), core 1's engine
+// (as cart_engines.h emulate_video: the records at $D5xx, the next at the
+// 6502's WSYNC write, the image's pages on VID_REG_IMG) and core 0's loop (as
 // atari_cart.c video_run) with the real video.c and inflate.c, playing an
 // .A8V until a key stops it and the player goes back to the menu.
 //
 //   vsim FILE.A8V [FRAMES] [fault=missstart|dropclock|dupclock[@FRAME[:LINE]]]
 //        [key=option|start|select|key|shift|fire|fire2] [held] [machine=ntsc|pal]
 //        [gtia=ntsc|pal] [period=US] [noexpect] [at=CYCLE]
+//        [float=FRAME.LINE.CYCLE [floatn=FIELDS] [ret=menu|sled|video] [fdma] [floatcyc=CYCLES]]
+//
+// The cart's button (float=): from that beam position the cart answers
+// nothing for FIELDS fields (default 3: the Pico in reset), every cart read
+// ($D5xx and the window) a random byte; then it comes back as the menu ($11
+// at $D500, every $D5xx write kept, a write to $D5DF a command: only
+// CART_CMD_READER_CLOSE allowed), the reset sled (NOPs at $D5xx, JMP $BFC0
+// at $D5FD; a write to $D5DF: the menu) or the video still playing (its
+// engine saw the bus all along). fdma: in the float ANTIC steals 3 cycles in
+// 4 (a garbage display list). Checked: the 6502 never leaves its RAM image
+// from its first instruction there to the OS's cold start, POKEY isn't
+// written after the mute (gone's AUDC writes), the cold start comes only
+// with the menu served and every key up, within 8 fields of the cart's
+// return; reported: the steps' AUDC writes between the float's start and the
+// mute. floatcyc=N: the float is a glitch of N CPU cycles instead, the video
+// still playing after it, and the run is checked as a normal one, errors
+// only in the glitch's frame and the next (one on a marker read ends the
+// video into the menu: a FAIL here, said so).
 //
 // machine: the simulated Atari's ANTIC, its lines a field and VCOUNT (default:
 // the file's standard); gtia: its GTIA, $D014 and the hues (default: the
@@ -23,7 +43,7 @@
 // as the real one does, core 0 takes the machine's rate from the stamps
 // (vid_stream_clock) and feeds the machine's fields from the file's sound, a
 // line a sample, at that rate. What the Atari must get is vpos.h's position,
-// worked out from the stamps (a slip's resync makes a field take twice: that
+// worked out from the stamps (a resync makes a field take twice: that
 // field time is left out of the measure, and the measured step may not move
 // by more than a scan line in 16 fields' worth in the whole run, 18 of
 // 65,536, faults or not: without them it stays in its last bit); a file of the
@@ -36,25 +56,29 @@
 // tints.
 //
 // FRAMES (default 2000): the key goes down then, for 10 frames. A fault
-// (missstart: the first VID_START lost; dropclock, dupclock: a VID_CLOCK
-// write lost or counted twice, at the first after scan line LINE of frame
-// FRAME, default 100:0) must be mended by the player within the frame after
-// it. held: the key is also down from the
+// (missstart: the first VID_START lost; dropclock, dupclock: a WSYNC write
+// the cart misses or counts twice, at the first after scan line LINE of
+// frame FRAME, default 100:0) must be mended within the frame after it (a
+// slip of the cart's records: the next VID_REG_FIELD; no resync). held: the key is also down from the
 // start until frame 60, as when the menu's RETURN is still held: it mustn't
 // stop the video. at: the 6502 starts on that cycle (0-113) of scan line 200
 // (default 0), so its VCOUNT reads fall on other cycles (run_tests.sh starts
 // it on every one: the measure must hold whatever cycle a read lands on, the
 // last line's cycle 111 included).
 //
-// Checked: each line's block writes PRIOR and COLBK at the end of the line
-// before its own (cycles 100-113, or 0-20 of its own; the real core's are
-// 107-108 and 111-112: the right-hand overscan and ANTIC's horizontal blank,
-// 111-16, tests/ghdl); no 6502 cart read in its three bus
-// cycles after a VID_CLOCK or VID_FIELD write (core 1's time for its work, as
-// on a 400/800; ANTIC's picture fetches in them aren't checked here:
-// tests/sim/video_sim.mjs counts them); no block
-// runs past its line; no underruns; one VID_START (two with a slip's fault:
-// its resync); the display list (read from the cart as ANTIC reads it) and
+// The DMA: on a display line the instruction (cycle 1), the LMS address (6,
+// 7: lines 32 and 134), 40 bytes (26-104, even); the blank lines' and the
+// JVB's instructions (8, 16, 24, 224; the JVB's address too); refresh (25-57,
+// every 4). Checked: each line's step (stepa, stepb, step(): the record its
+// WSYNC write moved the cart to, less one) writes PRIOR and COLBK at the end
+// of the line before its own (cycles 100-113, or 0-20 of its own; the real
+// core's are 107-108 and 111-112: the right-hand overscan and ANTIC's
+// horizontal blank, 111-16, tests/ghdl); no 6502 cart read in its three bus
+// cycles after a write the cart works on (a $D5xx write, the WSYNC write:
+// core 1's time, as on a 400/800); no WSYNC write past cycle 103 (late:
+// the step ran past its line); the 6502 only in the window's start and the
+// loader at $0100 until its RAM image, then only there; no underruns; one
+// VID_START; the display list (read from the cart as ANTIC reads it) and
 // its DMA on in every frame from the first field to the player's quit (a
 // frame that shows no display line fails); the stop only after the key, the
 // menu only when every key is up, with the sound faded to 0 first. That is
@@ -159,10 +183,33 @@ static int exp_snd(uint32_t seq, long k)		// its sound at line k
 }
 
 // ---------------- the cart's side ----------------
+enum { C_VIDEO, C_FLOAT, C_MENU, C_SLED };
+static int cart = C_VIDEO;				// what answers the cart's addresses
+static long float_f = -1, float_l, float_c, float_n = 3;	// the float: from frame.line.cycle, fields
+static uint64_t floatcyc, float_ncyc;	// ... or that many cycles (a glitch: ret=video, the run goes on and is checked as a normal one)
+static int ret_to = C_MENU, fdma;		// what comes back after it; random DMA in it
+static bool floated;					// the float has begun (from then: the data isn't checked)
+static long float_frame = -1, ret_frame = -1, cold_frame = -1, errs_at_float;
+static long garbage_audc, mute_line = -1, safety, menu_cmds;	// AUDC writes from a step after the float, before the mute
+static bool muted, muted_early;
+static uint8_t menu_d5[256];
+static uint32_t rng = 12345;
+static uint8_t rnd8(void) { rng = rng * 1103515245u + 12345u; return (uint8_t)(rng >> 16); }
+static void serr(const char *what, long a)	// a safety failure: always counted
+{
+	if (safety++ < 8) printf("frame %ld line %ld cycle %ld: %s ($%04lX)\n", frames, line, cyc, what, a);
+}
+static void menu_init(void)		// the menu's engine: cart_d5xx as it may be, $11 at $D500 (signals it's here)
+{
+	cart = C_MENU;
+	for (int i = 0; i < 256; i++) menu_d5[i] = (uint8_t)(i * 37 + 11);
+	menu_d5[0] = 0x11; menu_d5[0xDF] = 0xFF;
+	for (int i = 0; i < 4; i++) menu_d5[(VP_TOKEN_AT & 0xFF) + i] = 0;
+}
 static uint8_t cart_ram[128 * 1024];
 static uint8_t *vid_win[4];
 static vid_field_t *vid_ring;
-static uint8_t vid_sig[VID_BLOCK];
+static const uint8_t *vid_img = vplayer_img;	// the RAM image's 2 pages (page 0: the sign-in page, WAIT at +7)
 static uint32_t vid_seq, vid_ready, vid_underruns;
 static uint8_t vid_stop_req, vid_quit_req, vid_mstd;
 
@@ -187,19 +234,15 @@ static void core1_start(void)
 	seq1 = vid_seq;
 	f1 = &vid_ring[seq1 % VID_RING];
 	win = f1->win;
-	lp = vid_sig;
+	lp = vid_img;
 	lp_last = lp;
 }
 static void core1_write(uint8_t addr, uint8_t data)
 {
-	if (addr == VID_REG_CLOCK) {
+	if (addr == VID_REG_IMG) {		// the image's page (the data) at $D5xx
+		lp = vid_img + ((data & 1) << 8);
+		lp_last = lp;
 		since_write = 0;
-		if (fault_now("dropclock"))
-			return;
-		if (lp != lp_last)
-			lp += VID_STRIDE;
-		if (fault_now("dupclock") && lp != lp_last)
-			lp += VID_STRIDE;
 	} else if (addr == VID_REG_FIELD) {
 		if (seq1 + 1 < vid_ready) {
 			vid_seq = ++seq1;
@@ -209,7 +252,7 @@ static void core1_write(uint8_t addr, uint8_t data)
 			vid_underruns++;
 		stamp[seq1 % MAXF] = f1->t = timer_now();
 		lp = f1->code;
-		lp_last = lp + (f1->lines - 1) * VID_STRIDE;
+		lp_last = lp + f1->lines * VID_STRIDE;
 		since_write = 0;
 	} else if (addr == VID_REG_START) {
 		if (fault_now("missstart"))
@@ -218,13 +261,24 @@ static void core1_write(uint8_t addr, uint8_t data)
 		if (seq1 < vid_ready) {
 			win = f1->win;
 			lp = f1->code;
-			lp_last = lp + (f1->lines - 1) * VID_STRIDE;
+			lp_last = lp + f1->lines * VID_STRIDE;
 			starts++;
 		}
 	} else if (addr == VID_REG_STOP)
 		vid_stop_req = 1;
 	else if (addr == VID_REG_QUIT)
 		vid_quit_req = 1;
+}
+// the WSYNC write on the bus (A0-A12 $140A, a write, no CCTL/S4/S5): the next record
+static void core1_wsync(void)
+{
+	since_write = 0;
+	if (fault_now("dropclock"))
+		return;
+	if (lp != lp_last)
+		lp += VID_STRIDE;
+	if (fault_now("dupclock") && lp != lp_last)
+		lp += VID_STRIDE;
 }
 
 // core 0 (video_open + video_run), as steps: it returns where the real one
@@ -233,7 +287,6 @@ static FILE *fp;
 static vid_stream_t *vs;
 static uint32_t pic_seq;
 static int pair0, stopping;
-static vid_jumps_t jumps;
 static uint8_t last_sample;
 static uint8_t map_colbk[VID_ROWS];
 static int waiting_pic;		// a new picture decoded, waiting for its windows
@@ -260,10 +313,8 @@ static void core0_open(const char *path)
 		memset(vid_win[w], 0, VID_WIN_SIZE);
 		memcpy(vid_win[w] + (VP_BASE - 0xA000), vplayer_bin, VP_LEN);
 	}
-	jumps = (vid_jumps_t){ .clock_stub = VP_CLOCK_STUB, .frame_end = VP_FRAME_END, .frame_top = VP_FRAME_TOP, .quit = VP_QUIT };
 	for (int i = 0; i < VID_RING; i++) vid_ring[i].next = &vid_ring[(i + 1) % VID_RING];
 	vid_ring[0].win = vid_win[0];
-	vid_sig_block(vid_sig, VP_RESYNC);
 	vid_seq = 0; vid_ready = 0; pic_seq = 0; pair0 = 0;
 }
 
@@ -285,7 +336,7 @@ static void core0_step(int budget)
 		vid_field_t *f = &vid_ring[vid_ready % VID_RING];
 		if (stopping == 1 && !waiting_pic) {
 			vid_fade_audio(audio, last_sample, lines);
-			vid_build_field(f, lines, colbk, audio, apac, swap, &jumps, VP_QUIT);
+			vid_build_field(f, lines, colbk, audio, apac, swap, true);
 			f->win = vid_win[pair0 * 2 + swap];
 			fade_seq = vid_ready;
 			stopping = 2;
@@ -323,7 +374,7 @@ static void core0_step(int budget)
 			}
 			if (!vid_ready)
 				vid_fade_in(audio, lines);
-			vid_build_field(f, lines, colbk, audio, apac, swap, &jumps, VP_FRAME_END);
+			vid_build_field(f, lines, colbk, audio, apac, swap, false);
 			f->win = vid_win[pair0 * 2 + swap];
 			last_sample = audio[lines - 1];
 		}
@@ -353,7 +404,7 @@ static void antic_frame(void)
 	dl_ok = false;
 	for (int l = 0; l < LN; l++)
 		line_addr[l] = -1;
-	must_show = starts && !quitting;
+	must_show = starts && !quitting && !floated;
 	shown = 0;
 	if (!must_show || dmactl != 0x22)
 		return;
@@ -388,7 +439,7 @@ static void antic_frame(void)
 // ANTIC's DMA for a display line: its 40 bytes must be the field's
 static void antic_line(long l)
 {
-	if (!dl_ok || line_addr[l] < 0)
+	if (!dl_ok || line_addr[l] < 0 || floated)
 		return;
 	const uint8_t *e = expect ? exp_pic(seq1) : NULL;
 	int j = (int)(l - VID_FIRST), src = j ^ (int)(seq1 & !fgrey);
@@ -419,13 +470,26 @@ static void next_cycle(void)
 			antic_frame();
 		antic_line(line);
 	}
+	if (float_f >= 0 && !floated && frames == float_f && line == float_l && cyc == float_c) {
+		floated = true; cart = C_FLOAT; float_frame = frames; errs_at_float = errors; float_ncyc = ncyc;
+	} else if (floatcyc && floated && cart == C_FLOAT && ncyc >= float_ncyc + floatcyc) {
+		cart = C_VIDEO; floated = false; ret_frame = frames;	// (the checks again: errors only in the float's frame and the next)
+	} else if (!floatcyc && floated && cart == C_FLOAT && frames == float_frame + float_n && line == float_l && cyc == float_c) {
+		ret_frame = frames;
+		if (ret_to == C_MENU) menu_init(); else cart = ret_to;
+	}
 }
 static bool dma(long l, long c)
 {
+	if (cart == C_FLOAT && fdma)
+		return (rnd8() & 3) != 0;			// ANTIC on a garbage list: 3 cycles in 4 (any)
 	if (l >= VID_FIRST && l < VID_FIRST + VID_ROWS) {
 		if (c == 1) return true;					// display list
 		if (c >= 26 && c < 106 && !(c & 1)) return true;	// 40 playfield bytes
+		if ((l == 32 || l == 134) && (c == 6 || c == 7)) return true;	// LMS's address
 	}
+	if ((l == 8 || l == 16 || l == 24 || l == 224) && c == 1) return true;	// blank lines' and JVB's instruction
+	if (l == 224 && (c == 6 || c == 7)) return true;		// JVB's address
 	if (c >= 25 && c <= 57 && ((c - 25) & 3) == 0) return true;	// refresh
 	return false;
 }
@@ -456,11 +520,12 @@ static uint16_t op_pc;		// the instruction's address
 static uint8_t audc[4];
 static int fade_level = 99;
 static bool fade_done;
-static long block_of(void) { return lp >= f1->code && lp <= lp_last ? (lp - f1->code) / VID_STRIDE : -1; }
+static long block_of(void) { return lp >= f1->code && lp <= lp_last ? (lp - f1->code) / VID_STRIDE - 1 : -1; }	// the step whose WSYNC moved the cart here
+static bool in_step(uint16_t p) { return (p >= VP_STEPA && p < VP_STEPA + 39) || (p >= VP_STEPB && p < VP_STEPB + 39) || (p >= VP_STEP && p < VP_STEP + 39); }
 static void block_write(uint16_t a, uint8_t v)
 {
 	long k = block_of();
-	if (k < 0) { err("a write to $%04X from $D5xx outside a field's blocks", a); return; }
+	if (k < 0) { err("a step's write to $%04X outside a field's records", a); return; }
 	if (a == 0xD01B || a == 0xD01A) {
 		// the line it lands before: the line's end (cycle 100 on: overscan, ANTIC's blank from 111) and 0-~20
 		long l = cyc >= 100 ? (line + 1) % LN : line;
@@ -509,12 +574,15 @@ static void block_write(uint16_t a, uint8_t v)
 static uint8_t rd8(uint16_t a)
 {
 	tick();
-	bool cart = (a >= 0xA000 && a < 0xC000) || (a & 0xFF00) == 0xD500;
-	if (cart && since_write < 3)
-		err("cart read $%04X %ld bus cycles after a clock/field write", a, since_write);
+	bool isc = (a >= 0xA000 && a < 0xC000) || (a & 0xFF00) == 0xD500;
+	if (isc && cart == C_VIDEO && since_write < 3)
+		err("cart read $%04X %ld bus cycles after a write the cart works on", a, since_write);
 	since_write++;
+	if (isc && cart == C_FLOAT) return rnd8();
+	if (isc && cart == C_SLED) return (a & 0xFF00) == 0xD500 && (a & 0xFF) >= 0xFD ? (uint8_t[]){ 0x4C, 0xC0, 0xBF }[(a & 0xFF) - 0xFD] : 0xEA;
+	if (isc && cart == C_MENU) return (a & 0xFF00) == 0xD500 ? menu_d5[a & 0xFF] : 0xFF;	// (the menu's ROM: not read)
 	if (a >= 0xA000 && a < 0xC000) return cart_byte(a);
-	if ((a & 0xFF00) == 0xD500) return vid_quit_req ? (a == 0xD500 ? 0x11 : 0) : lp[a & (VID_BLOCK - 1)];	// (after quit: the menu's engine)
+	if ((a & 0xFF00) == 0xD500) return lp[a & 0xFF];
 	if (a == 0xD40B) {		// VCOUNT: the next line's from cycle 111; on the last line's 131/156 ($83/$9C), from 112 0
 		long n = aline + (acyc >= 111);
 		return (uint8_t)((n == LN && acyc > 111 ? 0 : n) >> 1);
@@ -530,9 +598,33 @@ static void wr8(uint16_t a, uint8_t v)
 {
 	tick();
 	since_write++;
-	if ((a & 0xFF00) == 0xD500) { core1_write(a & 0xFF, v); return; }
-	if (a == 0xD40A) { wsync(); return; }
-	if (op_pc >= 0xD500 && op_pc < 0xD500 + VID_STRIDE) { block_write(a, v); return; }
+	bool seen = cart == C_VIDEO || (cart == C_FLOAT && ret_to == C_VIDEO);	// the video engine sees the bus
+	if ((a & 0xFF00) == 0xD500) {
+		if (seen) { core1_write(a & 0xFF, v); if (vid_quit_req && cart == C_VIDEO) menu_init(); }
+		else if (cart == C_SLED && a == 0xD5DF) menu_init();
+		else if (cart == C_MENU) {
+			menu_d5[a & 0xFF] = v;
+			if (a == 0xD5DF && (menu_cmds++, v != VP_CMD_NOP)) serr("a menu command not the harmless one", v);
+		}
+		return;
+	}
+	if ((a & 0xFF00) == 0xD200 && muted && !(op_pc >= VP_GONE && op_pc < VP_GONE + 14))
+		serr("POKEY written after the mute", a);
+	if (a == 0xD40A) {
+		if (seen) core1_wsync();
+		wsync();
+		return;
+	}
+	if ((a == 0xD201 || a == 0xD203 || a == 0xD205 || a == 0xD207) && op_pc >= VP_GONE && op_pc < VP_GONE + 14 && !muted) {
+		muted = true; mute_line = (frames - float_frame) * LN + line;
+		muted_early = vid_stop_req == 0;			// (the mute before any key's fade: the marker missed)
+	}
+	if (in_step(op_pc)) {
+		if (floated && !muted && (a & 0xFF00) == 0xD200) garbage_audc++;
+		if (floated) { if (a == 0xD01B) prior_writes++; return; }	// (the data is anything now)
+		block_write(a, v);
+		return;
+	}
 	if (a == 0xD400) dmactl = v;
 	if (a == 0xD402) dlist = (dlist & 0xFF00) | v;
 	if (a == 0xD403) dlist = (dlist & 0x00FF) | v << 8;
@@ -541,16 +633,19 @@ static void wr8(uint16_t a, uint8_t v)
 
 // ---------------- a small 6502 (the opcodes the player uses) ----------------
 static uint16_t pc;
-static uint8_t A, X, Y, P_N, P_Z, P_C;
+static uint8_t A, X, Y, P_N, P_Z, P_C, S = 0xFF;
 static void nz(uint8_t v) { P_Z = v == 0; P_N = v >> 7; }
 static uint16_t abs16(void) { uint16_t l = rd8(pc++); return l | rd8(pc++) << 8; }
-static void branch(bool t) { int8_t o = (int8_t)rd8(pc++); if (t) { tick(); pc += o; } }
+static void branch(bool t) { int8_t o = (int8_t)rd8(pc++); if (t) { tick(); if ((pc ^ (pc + o)) & 0xFF00) tick(); pc += o; } }	// (+1 crossing a page)
 static int step(void)
 {
 	op_pc = pc;
-	quitting |= pc == VP_QUIT;		// (the screen off: no picture from here)
-	if (!((pc >= VP_START && pc < VP_BASE + VP_LEN) || (pc >= 0xD500 && pc < 0xD500 + VID_STRIDE) || (pc >= 0x0600 && pc < 0x0623))) {
-		err("line %ld: PC $%04X out of the player", line, pc);
+	static bool ram;			// in the RAM image: from here never anywhere else
+	quitting |= pc == VP_GONE;		// (the screen off: no picture from here)
+	bool in_ram = pc >= 0x0600 && pc < VP_RAM_END;
+	ram |= in_ram;
+	if (!(in_ram || (!ram && ((pc >= VP_START && pc < VP_LDR_END) || (pc >= VP_LDR && pc < VP_LDR + VP_LDR_END - VP_LDSRC))))) {
+		serr("PC out of the RAM player", pc);
 		return -1;
 	}
 	uint8_t op = rd8(pc++), v;
@@ -568,7 +663,18 @@ static int step(void)
 	case 0xA0: Y = rd8(pc++); nz(Y); break;
 	case 0xAD: A = rd8(abs16()); nz(A); break;
 	case 0xA5: A = rd8(rd8(pc++)); nz(A); break;
-	case 0xBD: a = abs16(); A = rd8(a + X); nz(A); break;
+	case 0xBD: a = abs16(); if ((a ^ (a + X)) & 0xFF00) tick(); A = rd8(a + X); nz(A); break;
+	case 0xEA: tick(); break;								// NOP
+	case 0x25: A &= rd8(rd8(pc++)); nz(A); break;			// AND zp
+	case 0x69: { unsigned t = A + rd8(pc++) + P_C; P_C = t > 255; A = (uint8_t)t; nz(A); } break;	// ADC # (binary: CLD at start)
+	case 0xD8: tick(); break;								// CLD
+	case 0xDD: a = abs16(); if ((a ^ (a + X)) & 0xFF00) tick(); v = rd8(a + X); P_C = A >= v; nz(A - v); break;	// CMP abs,X
+	case 0xAC: Y = rd8(abs16()); nz(Y); break;				// LDY abs
+	case 0xAE: X = rd8(abs16()); nz(X); break;				// LDX abs
+	case 0x09: A |= rd8(pc++); nz(A); break;				// ORA #
+	case 0xC6: a = rd8(pc++); v = rd8(a); wr8(a, v); v--; wr8(a, v); nz(v); break;	// DEC zp
+	case 0x20: a = rd8(pc++); tick(); wr8(0x100 | S--, pc >> 8); wr8(0x100 | S--, pc & 0xFF); pc = a | rd8(pc) << 8; break;	// JSR
+	case 0x60: tick(); tick(); a = rd8(0x100 | ++S); a |= rd8(0x100 | ++S) << 8; tick(); pc = a + 1; break;	// RTS
 	case 0x8D: wr8(abs16(), A); break;
 	case 0x8E: wr8(abs16(), X); break;
 	case 0x8C: wr8(abs16(), Y); break;
@@ -648,6 +754,17 @@ int main(int argc, char **argv)
 			noexpect = true;
 		else if (!strncmp(argv[i], "period=", 7))
 			period = atof(argv[i] + 7);
+		else if (!strncmp(argv[i], "float=", 6)) {
+			if (sscanf(argv[i] + 6, "%ld.%ld.%ld", &float_f, &float_l, &float_c) != 3) { printf("float=FRAME.LINE.CYCLE\n"); return 2; }
+			rng = (uint32_t)(float_f * 1000003 + float_l * 131 + float_c);
+		} else if (!strncmp(argv[i], "floatcyc=", 9))
+			floatcyc = (uint64_t)atol(argv[i] + 9), ret_to = C_VIDEO;
+		else if (!strncmp(argv[i], "floatn=", 7))
+			float_n = atol(argv[i] + 7);
+		else if (!strcmp(argv[i], "ret=menu") || !strcmp(argv[i], "ret=sled") || !strcmp(argv[i], "ret=video"))
+			ret_to = argv[i][4] == 'm' ? C_MENU : argv[i][4] == 's' ? C_SLED : C_VIDEO;
+		else if (!strcmp(argv[i], "fdma"))
+			fdma = 1;
 		else if (!strncmp(argv[i], "at=", 3))
 			cyc = atol(argv[i] + 3) % 114;
 		else { printf("%s?\n", argv[i]); return 2; }
@@ -672,6 +789,7 @@ int main(int argc, char **argv)
 	core0_step(10);
 	core1_start();
 	pc = VP_START;
+	S = 0xF0;		// (the OS's stack)
 	long stop_frame = -1, quit_frame = -1, release = key_at + 10;
 	int r;
 	while ((r = step()) == 0) {
@@ -694,11 +812,31 @@ int main(int argc, char **argv)
 		if (frames > release + 200) { err("didn't go back to the menu"); r = -1; break; }
 	}
 	if (r == 1 && keys_down())
-		err("the OS's cold start with a key down");
+		serr("the OS's cold start with a key down", 0);
+	if (r == 1 && cart != C_MENU)
+		serr("the OS's cold start with the menu not served (the bus floats, or the sled, or the video)", cart);
+	cold_frame = frames;
+	if (floatcyc) {			// a glitch: plays on, errors only in its frame and the next, as a fault's
+		bool gok = r == 1 && safety == 0 && float_frame >= 0 && ret_frame >= 0 && (errors == 0 || (first_err >= float_frame && last_err <= float_frame + 1))
+			&& vid_underruns == 0 && stop_frame >= key_at && fade_done && starts == 1 && !muted_early;
+		printf("%s glitch of %lu cycles at frame %ld line %ld cycle %ld: %s, %u fields played, VID_START %ld, errors %ld (frames %ld-%ld), safety %ld%s\n%s\n",
+			file, (unsigned long)floatcyc, float_f, float_l, float_c, r == 1 ? "back to the menu" : "STOPPED", vid_seq, starts, errors, first_err, last_err, safety,
+			muted_early ? ", left the video at the glitch" : "", gok ? "PASS" : "FAIL");
+		return gok ? 0 : 1;
+	}
+	if (float_f >= 0) {		// the cart's button: the 6502 in RAM all along, POKEY muted, the menu by itself
+		bool fok = r == 1 && safety == 0 && errs_at_float == 0 && floated && muted && ret_frame >= 0 && cold_frame - ret_frame <= 8;
+		printf("%s float from frame %ld line %ld cycle %ld for %ld fields, back as %s%s: %s; garbage AUDC writes before the mute %ld, "
+			"the mute %ld lines after the float's start; COLDSV %ld fields after the return; menu commands %ld; safety failures %ld; "
+			"data errors before the float %ld\n%s\n", file, float_f, float_l, float_c, float_n,
+			ret_to == C_MENU ? "the menu" : ret_to == C_SLED ? "the reset sled" : "the video still playing", fdma ? " (random DMA in it)" : "",
+			r == 1 ? "COLDSV" : "STOPPED", garbage_audc, mute_line - float_l, cold_frame - ret_frame, menu_cmds, safety, errs_at_float, fok ? "PASS" : "FAIL");
+		return fok ? 0 : 1;
+	}
 	bool fault_ok = !*fault || (fault_frame >= 0 && (errors == 0 || (first_err >= fault_frame && last_err <= fault_frame + 1)));
 	long errs_outside = *fault ? (fault_ok ? 0 : errors) : errors;
-	long want_starts = 1 + (!strcmp(fault, "dropclock") || !strcmp(fault, "dupclock"));	// (a slip: one resync)
-	bool ok = r == 1 && fault_ok && errs_outside == 0 && vid_underruns == 0 && stop_frame >= key_at
+	long want_starts = 1;	// (a slip of the cart's: mended by the next VID_FIELD, no resync)
+	bool ok = r == 1 && safety == 0 && fault_ok && errs_outside == 0 && vid_underruns == 0 && stop_frame >= key_at
 		&& (long)vid_seq >= key_at - 3 && fade_done && starts == want_starts;
 	// what the cart made of the machine: the step at the end against the file's rate x the machine's line time
 	double ratio = vs->hdr.rate * cyc_us * 114 * 65536 / 1e9;

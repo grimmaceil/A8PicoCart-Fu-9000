@@ -186,25 +186,30 @@ void __ram_deferred_func(ENGINE(emulate_atr400))() {
 
 /*
  * The video player, core 1 (video.h; "Video player" in atari_cart.c): the
- * field's window at $A000-$BFFF, and in $D5xx the current scan line's code
- * block. Nothing changes on a read (the 6502 repeats reads while RDY is
- * low). The 6502 makes its writes from RAM, so its next three bus cycles
- * aren't the cart's, and core 1's work for a write can't make it late for
- * the 6502's next read of it (on a 400/800 it samples each cycle a fixed
- * delay after RASTIME falls; ANTIC reads the window 1 and 3 cycles after a
- * VID_REG_CLOCK on a display line): VID_REG_CLOCK moves to the next line's block,
- * VID_REG_FIELD to the next field core 0 has ready (its window and blocks
- * picked by core 0: nothing to work out here), or the same field again if
- * it has none (counted), and stamps the field it starts with the 1 MHz
- * timer (one load of TIMERAWL, one store into the field: core 0 works the
- * machine's line rate out of the stamps, vid_stream_clock). A clock never
- * moves past the field's last block (a spurious one would run the 6502 into
- * what follows it); the 6502 mends a slip itself (vplayer.asm: a VCOUNT
- * check, then VID_REG_START).
+ * field's window at $A000-$BFFF, and in $D5xx the current scan line's
+ * 8-byte record (the 6502 runs from its RAM and reads it as data). Nothing
+ * changes on a read (the 6502 repeats reads while RDY is low). The 6502's
+ * WSYNC write ($D40A: A0-A12 $140A, R/W low, no select; the player makes no
+ * other write with those 13 bits) moves to the next record, never past the
+ * field's last (lp += VID_STRIDE: the old VID_REG_CLOCK's work, in a cycle
+ * not the cart's; the 6502 is halted until cycle 105 after it, then three
+ * stores from RAM before its next $D5xx read; ANTIC reads the window in
+ * between on a display line). The 6502 makes its writes to the cart from
+ * RAM, so its next three bus cycles aren't the cart's, and core 1's work
+ * for a write can't make it late for the 6502's next read of it (on a
+ * 400/800 it samples each cycle a fixed delay after RASTIME falls):
+ * VID_REG_IMG serves the image's page (the data's bit 0) at $D5xx, for the
+ * player's loader. VID_REG_FIELD goes to the next field core 0 has ready
+ * (its window and records picked by core 0: nothing to work out here), or
+ * the same field again if it has none (counted), and stamps the field it
+ * starts with the 1 MHz timer (one load of TIMERAWL, one store into the
+ * field: core 0 works the machine's line rate out of the stamps,
+ * vid_stream_clock). A slip of the records (a WSYNC missed or seen twice)
+ * lasts to the field's end: VID_REG_FIELD starts the next at its record 0.
  * VID_REG_START says which machine it is (its ANTIC's lines, its GTIA's
  * hues: VID_M_*): core 0 builds the fields of the right length (f->lines)
  * once it has seen it, and the start is ignored until the first one is
- * ready.
+ * ready (the image's page 0 stays: its +7 says WAIT, the 6502 tries again).
  * The trace (A8_LOG, atari_cart.h's vtrace_t): a traced access jumps to the
  * loop's end with its pins in k once the cycle's work is done (PHI2's low
  * half: no byte on the bus comes later for it), where VT pushes k into the
@@ -226,8 +231,8 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 	uint32_t seq = vid_seq;
 	vid_field_t *f = &vid_ring[seq % VID_RING];
 	const uint8_t *win = f->win;
-	const uint8_t *lp = vid_sig;		// until VID_REG_START: JMP resync; 'A8PC' at $D5FC
-	const uint8_t *lp_last = lp;		// the field's last block
+	const uint8_t *lp = vid_img;		// until VID_REG_START: the image's page 0 (WAIT at +7, 'A8PC' at $D5FC)
+	const uint8_t *lp_last = lp;		// the field's last record
 	BUS_CYCLE_VARS
 	while (1)
 	{
@@ -236,15 +241,15 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 		if (!(pins & CCTL_GPIO_MASK))
 		{	// CCTL low
 			if (pins & RW_GPIO_MASK)
-			{	// atari is reading: the line's block
+			{	// atari is reading: the line's record (or a page of the image)
 				SET_DATA_MODE_OUT;
 				addr = pins & (VID_BLOCK - 1);
 				gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)(lp[addr])) << 13);
 				WAIT_PHI2_LOW();
 				SET_DATA_MODE_IN;
 				k = pins;
-				if (__builtin_expect(!addr, 0))		// a block's start: the 6502 jumped to the next line ($D500: A0-A7 0, A8-A12 the field)
-					VT((seq & 31) << 8 | VT_DATA | RW_GPIO_MASK);
+				if (__builtin_expect(addr == 7, 0))	// the marker, every second line ($D507, the field in A8-A12: a field one entry)
+					VT((seq & 31) << 8 | 7 | VT_DATA | RW_GPIO_MASK);
 				goto read;
 			}
 			else
@@ -252,11 +257,6 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 				addr = pins & 0xFF;
 				CAPTURE_WRITE(pins, last);
 				k = last;
-				if (addr == VID_REG_CLOCK) {	// (a line's: not traced)
-					if (lp != lp_last)
-						lp += VID_STRIDE;
-					goto raw;
-				}
 				if (addr == VID_REG_FIELD) {
 					if (seq + 1 < vid_ready) {
 						vid_seq = ++seq;
@@ -269,19 +269,21 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 					VT_NOTE(seq, seq);
 					f->t = timer_hw->timerawl;	// when this field starts, us
 					lp = f->code;
-					lp_last = lp + (f->lines - 1) * VID_STRIDE;
-					goto raw;	// (not traced: the next block start's entry has the field, so a field played is one)
+					lp_last = lp + f->lines * VID_STRIDE;
+					goto raw;	// (not traced: the next record's entry has the field, so a field played is one)
 				}
+				else if (addr == VID_REG_IMG)
+					lp = lp_last = vid_img + (last >> 5 & VID_BLOCK);	// the data's bit 0 (GPIO 13): the page
 				else if (addr == VID_REG_START) {
 					// the data is the machine (VID_M_*), bit 7 set: seen. Core 0 makes fields of
 					// its ANTIC's length once it has seen it; the start itself waits for the
-					// first (the sign-in block's JMP resync tries again a field later)
+					// first (the sign-in page's WAIT: the 6502 tries again a field later)
 					vid_mstd = 0x80 | (last & DATA_GPIO_MASK) >> 13;
 					VT_NOTE(mstd, 0x80 | (last & DATA_GPIO_MASK) >> 13);
 					if (seq < vid_ready) {
 						win = f->win;
 						lp = f->code;
-						lp_last = lp + (f->lines - 1) * VID_STRIDE;
+						lp_last = lp + f->lines * VID_STRIDE;
 					}
 					else
 						__sev();
@@ -295,7 +297,7 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 					__sev();
 					break;
 				}
-				goto trace;		// every write but a line's or a field's, after its work
+				goto trace;		// every write but a field's, after its work
 			}
 		}
 		else if (!(pins & S5_GPIO_MASK))
@@ -308,6 +310,8 @@ void __ram_deferred_func(ENGINE(emulate_video))() {
 			k = pins;
 			goto window;
 		}
+		else if ((pins & (ADDR_GPIO_MASK | RW_GPIO_MASK)) == 0x140A && lp != lp_last)
+			lp += VID_STRIDE;	// the 6502's WSYNC write: the next record
 		if (!A8_LOG)
 			continue;
 		// not the cart's (the raw ring's): an XL/XE's pins to PHI2's fall, D0-D7 as they were just before; a

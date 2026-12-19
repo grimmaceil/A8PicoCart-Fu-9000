@@ -1,35 +1,35 @@
-; A8PicoCart Fu 9000: the video player, the 6502's side.
+; A8PicoCart Fu 9000: the video player, the 6502's side (v0.3.8: in RAM).
 ;
-; The cart serves this at $BE10-$BFFF while a video plays (vplayer.h, made
-; by tools/mkrom.py), beside the picture at $A000-$BE0F (lines 0-101 at
-; $A000, 102-191 at $B000, 40 bytes each). Each scan line's own code is in
-; $D5xx: the cart serves a 40-byte block a line there (video.c, vid_block):
+; The 6502 runs only from RAM while a video plays and reads the cart as data,
+; never as code: the cart's button (the Pico off the bus, a floating bus)
+; can't jam it. ANTIC still takes the display list ($BE10) and the picture
+; ($A000-$BE0F: lines 0-101 at $A000, 102-191 at $B000) from the window.
 ;
-;   $D500  LDA #prior / LDX #colbk / LDY #audc1 / STA WSYNC
-;          STA PRIOR / STX COLBK / STY AUDC1
-;          LDA #audc2 / STA AUDC2 / LDA #audc3 / STA AUDC3
-;          LDA #audc4 / STA AUDC4 / JMP next
+; The cart serves an 8-byte record a scan line at $D500-$D507 (video.c,
+; vid_build_field) and goes to the next when it sees the 6502's write to
+; WSYNC on the bus (A0-A12 $140A, R/W low, no CCTL/S4/S5: core 1 sees every
+; bus cycle). Record k:
+;   +0 PRIOR k  +1 COLBK k  +2 AUDC1 k        read before STA WSYNC
+;   +3 AUDC2 k-1  +4 AUDC3 k-1  +5 AUDC4 k-1  after it (the next record's)
+;   +7 MARK while a video plays (the fade field's record LN: 0, the end)
+; A field is records 0-LN (LN = 262 or 312, ANTIC's lines); VID_FIELD takes
+; the cart to the next field's record 0, VID_START to this field's. Step k
+; reads line k's in line k-1, STA WSYNC, then PRIOR, COLBK, AUDC1 at cycles
+; 108, 112, 116 (the old blocks' cycles), AUDC2-4 after. The marker is read
+; every second line: missing (the cart's button, or the fade's end), POKEY
+; silent at once (a click), the screen off, then the menu (gone).
 ;
-; next is CLOCK_STUB (RAM): STA VID_CLOCK / JMP $D500, the next line's
-; block; for line 0 FRAME_TOP (a sync check, the display list and its DMA
-; again); for the field's last line FRAME_END (a sync check, the keys),
-; which ends in FIELD_STUB (RAM): STA VID_FIELD / JMP $D500, the next
-; field's first block; QUIT after the fade. The writes to the cart (all of
-; them) are made from RAM so that the 6502's three bus cycles after each
-; are RAM reads, not the cart's: on a 400/800 the cart samples every cycle
-; a fixed delay after RASTIME falls (bus_timing.h), and the cart's work for
-; a write must not run into the next cycle it answers ($D5xx is decoded
-; late on an 800, too). (ANTIC's cycles aren't the 6502's: on a display
-; line it fetches the picture from the cart 1 and 3 cycles after a
-; VID_CLOCK write.)
-;
-; It mends itself: VCOUNT is checked once a field in two lines (a slip of a
-; line either way shows in one of them), and before VID_START has reached
-; the cart its $D5xx block is JMP RESYNC: either way the 6502 waits for the
-; frame's end again and restarts the field (VID_START).
+; The player reaches RAM through $D5xx: a write to VID_IMG ($D5F0) with page
+; n has the cart serve the image's page n at $D500-$D5FF (the address's low
+; 8 bits). The loader takes page 1 then page 0, so the cart is left on page
+; 0, the sign-in page: +7 WAIT (no field ready yet: VID_START again a field
+; later) and 'A8PC' at $D5FC (the menu's reboot stub waits for 'A8' there).
+; All the cart writes are made from RAM: the next 3 bus cycles aren't the
+; cart's (core 1's time for its work; a 400/800's cart samples every cycle a
+; fixed delay after RASTIME falls: bus_timing.h).
 ;
 ; No interrupts, no OS: everything is written to the chips directly.
-; Design: docs/superpowers/specs/2026-11-29-video-player-design.md
+; Design: docs/superpowers/specs/2026-12-19-video-player-ram-design.md
 
 	opt h-f+
 
@@ -56,34 +56,33 @@ AUDC2	= $D203
 AUDC3	= $D205
 AUDC4	= $D207
 AUDCTL	= $D208
-IRQEN	= $D20E
 SKCTL	= $D20F		; (write)
 SKSTAT	= $D20F		; (read)
 COLDSV	= $E477
 
-VID_LINE	= $D500	; this line's block
-VID_QUIT	= $D5DF	; write: back to the menu (the cart serves it from now)
-VID_CLOCK	= $D5F0	; write: the next line's block
-VID_STOP	= $D5F1	; write: a key: fade the sound, then QUIT
-VID_START	= $D5F2	; write: this field's first block; A is the machine (MACH): the cart
-			; makes fields of 262 or 312 lines and maps a file's hues from the
-			; first one it sees, and starts at the next
-VID_FIELD	= $D5F4	; write: the next field's first block
+VID_LINE	= $D500		; the line's record
+MARKER	= $D507
+VID_QUIT	= $D5DF		; write: back to the menu (also ends the reset sled; to the menu itself: a command)
+VID_IMG	= $D5F0		; write: the image's page (the data) at $D5xx
+VID_STOP	= $D5F1		; write: a key: the cart fades a field, whose last record has no marker
+VID_START	= $D5F2		; write: this field's record 0; A is the machine (MACH)
+VID_FIELD	= $D5F4		; write: the next field's record 0
+TOKEN_AT	= $D5EB		; 4 bytes the menu keeps (it never writes them itself); the sled and the video don't
+MARK	= $A8		; +7 while a video plays (not $00, $FF, $D5: a floating bus's likely)
+WAIT	= $8A		; +7 of the sign-in page
+CMD_NOP	= $0D		; CART_CMD_READER_CLOSE: a menu command that does nothing
 
-ARMED	= $80		; 1 once no key is down (the key that started us is up)
+ARMED	= $80		; 1 once every key is up (the key that started us is up)
 LASTV	= $81		; VCOUNT in the field's last line: 130 NTSC ANTIC (line 261), 155 PAL (311)
 MACH	= $82		; VID_START's data: bit 0 PAL ANTIC (312 lines), bit 2 NTSC GTIA (its hues)
-CLOCK_STUB	= $0600	; STA VID_CLOCK / JMP VID_LINE
-START_STUB	= $0606	; STA VID_START / JMP VID_LINE
-STOP_STUB	= $060C	; STA VID_STOP, then on into FIELD_STUB
-FIELD_STUB	= $060F	; STA VID_FIELD / JMP VID_LINE
-QUIT_STUB	= $0615	; STA VID_QUIT, wait for the menu's ROM, JMP COLDSV
+CNT	= $83		; the loop's pairs left
+KEYS	= $84		; 0: every key up (the field's end)
+RAM	= $0600		; the image, 2 pages
+LDR	= $0100		; the loader (the stack page's bottom, as the menu's ResetSled)
 
 ; ---- the display list: 24 blank lines, then 192 lines of ANTIC mode F
 ; (GTIA modes 9 and 11, by PRIOR, line by line): the picture is scan lines
-; 32-223 on both standards, where the OS has its screen (HRM ch. 6); a PAL
-; TV frames from vertical sync (lines 275-277) as an NTSC one does (251-253),
-; so lines 224-311 of PAL's field are the blank below it
+; 32-223 on both standards, where the OS has its screen (HRM ch. 6)
 	org $BE10
 dlist
 	.byte $70,$70,$70
@@ -97,31 +96,182 @@ dlist
 	.endr
 	.byte $41,<dlist,>dlist
 
-; (the code follows the display list)
-; ---- the OS starts us (CARTCS), after a cold start and after RESET
-start
-	sei			; (no IRQs, no decimal arithmetic here)
+; ---- the OS starts us (CARTCS), after a cold start and after RESET: the
+; only cart code the 6502 runs (~0.25 ms); the loader to RAM, which takes
+; the player from $D5xx
+start	sei
+	cld			; (binary ADC: the keys)
 	lda #0
 	sta NMIEN
+	ldx #ldr_end-ldsrc-1
+sl	lda ldsrc,x
+	sta LDR,x
+	dex
+	bpl sl
+	jmp LDR
+ldsrc
+	org LDR,ldsrc
+	ldx #1
+	stx VID_IMG		; page 1...
+	dex
+c1	lda VID_LINE,x
+	sta RAM+256,x
+	inx
+	bne c1
+	stx VID_IMG		; ...then page 0 (the cart stays on it)
+	nop
+c0	lda VID_LINE,x
+	sta RAM,x
+	inx
+	bne c0
+	jmp rinit
+ldr_r
+	org ldsrc+ldr_r-LDR
+ldr_end
+
+init	rts			; CARTAD: the OS calls it before CARTCS
+	.if * > $BFFA
+	.error "over the header"
+	.endif
+	org $BFFA
+	.word start		; CARTCS
+	.byte 0			; a cartridge
+	.byte $04		; start it (no disk boot)
+	.word init		; CARTAD
+
+; ---- the image: 2 pages at $0600 (the cart keeps them apart: tools/mkrom.py
+; cuts them out of the file, where they follow the window's bytes)
+img
+	org RAM,img
+hpos	.byte 0,20,202,226	; P1 to column 1, P2 from column 77; the hand-back's token
+	.byte 0,0,0
+	.byte WAIT		; +7: the sign-in page's
+gone2	jmp gone
+
+; ---- the loop: steps 1 to LN-4, two a pass (CNT = LASTV - 1: 129 NTSC, 154
+; PAL), 60 cycles each of the 64 a mode F line leaves (62 on the LMS lines)
+loop
+stepa	lda VID_LINE		; the line's record: PRIOR, COLBK, AUDC1
+	ldx VID_LINE+1
+	ldy VID_LINE+2
+	sta WSYNC		; the cart: the next record
+	sta PRIOR		; cycles 108, 112, 116: as the old blocks'
+	stx COLBK
+	sty AUDC1
+	lda VID_LINE+3		; the next record's AUDC2-4: this line's
+	sta AUDC2
+	lda VID_LINE+4
+	sta AUDC3
+	lda VID_LINE+5
+	sta AUDC4
+	lda MARKER		; every second line: still a video?
+	cmp #MARK
+	bne gone2
+stepb	lda VID_LINE
+	ldx VID_LINE+1
+	ldy VID_LINE+2
+	sta WSYNC
+	sta PRIOR
+	stx COLBK
+	sty AUDC1
+	lda VID_LINE+3
+	sta AUDC2
+	lda VID_LINE+4
+	sta AUDC3
+	lda VID_LINE+5
+	sta AUDC4
+	dec CNT
+	bne loop
+; the field's end, blank lines LN-4 to 0 (step(): a line each). LN-4: the keys
+	lda SKSTAT		; bits 2, 3: 0 = a key, SHIFT
+	ora #$F3
+	sta KEYS
+	lda TRIG0		; 0: fire, port 1 or 2
+	and TRIG1
+	lsr @			; C: no fire
+	lda CONSOL		; bits 0-2: 0 = START, SELECT, OPTION
+	ora #$F8
+	and KEYS		; $FF: no key
+	adc #0			; 0: no key, no fire
+	sta KEYS
+	jsr step		; LN-3
+	lda MARKER
+	cmp #MARK
+	beq *+5
+	jmp gone
+	lda KEYS
+	bne down
+	lda #1
+	sta ARMED		; every key up: a key from now stops the video
+	bne up
+down	lda ARMED
+	beq up
+	sta VID_STOP
+up	jsr step		; LN-2
+	jsr step		; LN-1
+	lda MARKER		; line LN-1: the fade's end (or the cart gone)?
+	cmp #MARK
+	beq *+5
+	jmp gone
+	lda VCOUNT		; a line late? (130/155 here; the 6502 counts its own lines: never early)
+	cmp LASTV
+	bne resync
+	sta VID_FIELD		; the cart: the next field's record 0
+s0	jsr step		; 0
+	lda #$22		; line 0 (blank): normal playfield, display list DMA (off
+	sta DMACTL		; until the first field: a black screen while the cart gets
+	lda #<dlist		; ready), the list again (the 800XL needed it to start)
+	sta DLISTL
+	lda #>dlist
+	sta DLISTH
+	ldx LASTV
+	dex
+	stx CNT
+	jmp loop
+
+; ---- in step with the beam (VCOUNT; HRM 4.10): VID_START at the end of
+; line LN-2, step 0's WSYNC in LN-1
+resync	ldx LASTV		; VCOUNT 129 (154)...
+	dex
+w1	cpx VCOUNT
+	bne w1
+	inx			; ...130 (155): from cycle 111 of line 259 (309)
+w2	cpx VCOUNT
+	bne w2
+	lda MACH		; (VID_START's data)
+	sta WSYNC		; in line 260 (310)
+	sta VID_START
+	lda MARKER		; (this instruction's 3 fetches: the cart's time for the write)
+	cmp #MARK
+	beq s0
+	cmp #WAIT		; the cart had no field ready: again
+	beq resync
+	jmp gone
+p0_end
+	.if p0_end > RAM+$FC
+	.error "page 0's code runs into 'A8PC'"
+	.endif
+	org RAM+$FC,img+$FC
+	.byte 'A8PC'		; $D5FC on the sign-in page: the menu's reboot stub waits for 'A8'
+
+; ---- page 1
+	org RAM+$100,img+$100
+; the chips and the machine, from RAM
+rinit	lda #0
 	sta GRACTL
 	sta AUDCTL
 	sta GRAFM
 	sta ARMED
 	lda #8			; the console keys readable (speaker bit as the OS keeps it)
 	sta CONSOL
-	ldx #stubs_end-stubs-1	; the stubs to page 6
-cs	lda stubs,x
-	sta CLOCK_STUB,x
-	dex
-	bpl cs
 	lda #$10		; volume only, level 0: silent
 	ldx #6
 au	sta AUDC1,x
 	dex
 	dex
 	bpl au
-	ldx #3			; four players, quad width, black, over the
-pl	lda #$FF		; borders and the picture's margin columns
+	ldx #3			; four players, quad width, black, over the borders and
+pl	lda #$FF		; the picture's margin columns
 	sta GRAFP0,x
 	sta SIZEP0,x		; (quad: its bits 0-1, GTIA ignores 2-7)
 	lda #0
@@ -131,19 +281,15 @@ pl	lda #$FF		; borders and the picture's margin columns
 	dex
 	bpl pl
 ; The machine: ANTIC makes the frame, GTIA's PAL register says only whose
-; hues (HRM ch. 4, "Mixed PAL/NTSC systems": either chip in either machine).
-; ANTIC by VCOUNT (HRM 4.10; antic.vhdl): it steps on cycle 111 of the line
-; before; NTSC's runs 0-130 and reads 131 ($83) only on cycle 111 of line
-; 261, PAL's runs on to 155 ($9C only on line 311's cycle 111): after 130
-; the first value not 130 or 131 is 0 on NTSC, 132 on PAL
+; hues (HRM ch. 4, "Mixed PAL/NTSC systems"). ANTIC by VCOUNT (HRM 4.10;
+; antic.vhdl): it steps on cycle 111 of the line before; NTSC's runs 0-130
+; and reads 131 only on cycle 111 of line 261, PAL's runs on to 155: after
+; 130 the first value not 130 or 131 is 0 on NTSC, 132 on PAL
 	ldx #130
 m1	cpx VCOUNT		; line 260 (both)
 	bne m1
-	sta DMACTL		; DMA off (A = 0, hpos's first) here, in vertical blank, where ANTIC's
-			; last instruction is the OS list's JVB: off mid-screen, ANTIC keeps a
-			; hires mode line, and frame_top's normal width on in vertical blank
-			; would shift GTIA's horizontal sync (HRM ch. 6, "Opening the vertical
-			; border")
+	sta DMACTL		; DMA off (A = 0) in vertical blank, where ANTIC's last instruction
+			; is the OS list's JVB (HRM ch. 6, "Opening the vertical border")
 m2	lda VCOUNT
 	lsr @			; (130, 131: 65)
 	cmp #65
@@ -151,114 +297,88 @@ m2	lda VCOUNT
 	bcc nt
 	ldx #155
 nt	stx LASTV
-	lda PALREG		; GTIA: bit 1 is 1 on NTSC, 0 on PAL (bits 1-3 are the defined ones)
+	lda PALREG		; GTIA: bit 1 is 1 on NTSC, 0 on PAL
 	and #2
 	rol @			; bit 2: NTSC GTIA; bit 0: C
 	sta MACH
 	lda #3			; keyboard scanning on (as the OS leaves it)
 	sta SKCTL
-resync
-	ldx LASTV		; VCOUNT 129 (154)...
-	dex
-w1	cpx VCOUNT
-	bne w1
-	inx			; ...130 (155): from cycle 111 of line 259 (309)
-w2	cpx VCOUNT
-	bne w2
-	lda MACH		; (VID_START's data)
-	sta WSYNC		; in line 260 (310); line 0's block's in 261 (311): it
-	jmp START_STUB		; writes at that line's end (cycles 105-113), before line 0
+	jmp resync
 
-; ---- once a field, in line 261 (vertical blank): in step? the keys
-frame_end
-	lda VCOUNT		; line 261: 130 (a line late shows here)
-	cmp LASTV
-	bne resync
-	lda SKSTAT		; bit 2 = 0: a key is down; bit 3 = 0: SHIFT
-	and #$0C
-	cmp #$0C
-	bne held
-	lda CONSOL		; bits 0-2 = 0: START, SELECT, OPTION
-	and #$07
-	cmp #$07
-	bne held
-	lda TRIG0		; 0: fire, port 1 or 2
-	and TRIG1
-	beq held
-	sta ARMED		; (1)
-notyet	jmp FIELD_STUB
-held	lda ARMED
-	beq notyet
-	jmp STOP_STUB
-
-; ---- once a field, in line 0 (vertical blank): in step? (a line early
-; shows here); the display list again (the 800XL needed it to start) and
-; its DMA (off until the first field: a black screen while the cart gets
-; ready; the display list starts at line 8)
-frame_top
-	lda VCOUNT
-	bne resync
-	lda #$22		; normal playfield, display list DMA
-	sta DMACTL
-	lda #<dlist
-	sta DLISTL
-	lda #>dlist
-	sta DLISTH
-	jmp CLOCK_STUB
-
-; ---- after the fade: screen and sound off, then from RAM: the menu
-quit
+; ---- gone (the cart's button, or the video's end): POKEY silent at once (a
+; click) and never written again, the screen off, every key up, then back
+; to the cart and a cold start into the menu
+gone	lda #$10
+	sta AUDC1
+	sta AUDC2
+	sta AUDC3
+	sta AUDC4
 	lda #0
 	sta DMACTL
 	sta PRIOR
-	ldx #6			; AUDC4, 3, 2, 1 (every other register)
-q0	sta AUDC1,x
-	dex
-	dex
-	bpl q0
 	ldx #3
 q1	sta GRAFP0,x
 	dex
 	bpl q1
 qk	lda SKSTAT		; every key up first: the menu mustn't see it
-	and #$0C		; (fire held at its start asks to reset the flash)
-	cmp #$0C
-	bne qk
-	lda CONSOL
-	and #$07
-	cmp #$07
-	bne qk
+	ora #$F3		; (fire held at its start asks to reset the flash)
+	sta KEYS
 	lda TRIG0
 	and TRIG1
-	beq qk
-	jmp QUIT_STUB
-
-; copied to CLOCK_STUB at the start: the cart's writes, made from RAM
-stubs
-	sta VID_CLOCK		; CLOCK_STUB
-	jmp VID_LINE
-	sta VID_START		; START_STUB
-	jmp VID_LINE
-	sta VID_STOP		; STOP_STUB (the three bus cycles after it are the next
-				; instruction's, in RAM)
-	sta VID_FIELD		; FIELD_STUB
-	jmp VID_LINE
-	sta VID_QUIT		; QUIT_STUB: the cart goes back to the menu's ROM...
-qw	lda VID_LINE		; ...which answers $11 at $D500 when it's served:
-	cmp #$11		; the OS's cold start reads the cartridge's bytes
-	bne qw			; at once
+	lsr @
+	lda CONSOL
+	ora #$F8
+	and KEYS
+	adc #0
+	bne qk
+; the menu: $11 at $D500 and the 4-byte token kept at TOKEN_AT (a random bus:
+; 1 in 2^40 a round). Else a write to $D5DF ends the reset sled (400/800,
+; after the cart's button) or the video (VID_QUIT), and the menu comes next
+; (to the menu itself it's a command that does nothing)
+hb	ldx #3
+ht	lda hpos,x
+	sta TOKEN_AT,x
+	dex
+	bpl ht
+	jsr field
+	lda VID_LINE
+	cmp #$11
+	bne hq
+	ldx #3
+hc	lda TOKEN_AT,x
+	cmp hpos,x
+	bne hq
+	dex
+	bpl hc
 	jmp COLDSV
-stubs_end
-	.if stubs_end-stubs <> QUIT_STUB-CLOCK_STUB+13
-	.error "the stubs' layout"
+hq	lda #CMD_NOP
+	sta VID_QUIT
+	jsr field
+	jmp hb
+field	lda VCOUNT		; a field: line 0...
+	bne field
+f2	lda VCOUNT		; ...to line 2
+	beq f2
+	rts
+
+; one scan line (the field's end's): as the loop's
+step	lda VID_LINE
+	ldx VID_LINE+1
+	ldy VID_LINE+2
+	sta WSYNC
+	sta PRIOR
+	stx COLBK
+	sty AUDC1
+	lda VID_LINE+3
+	sta AUDC2
+	lda VID_LINE+4
+	sta AUDC3
+	lda VID_LINE+5
+	sta AUDC4
+	rts
+ram_end
+	.if ram_end > RAM+512
+	.error "the image is over 2 pages"
 	.endif
-
-init	rts			; CARTAD: the OS calls it before CARTCS
-
-hpos	.byte 0,20,202,226	; P1 to column 1, P2 from column 77
-
-	org $BFFA
-	.word start		; CARTCS
-	.byte 0			; a cartridge
-	.byte $04		; start it (no disk boot)
-	.word init		; CARTAD
+	org img+ram_end-RAM
+	.ds RAM+512-ram_end	; (the image: 2 whole pages)

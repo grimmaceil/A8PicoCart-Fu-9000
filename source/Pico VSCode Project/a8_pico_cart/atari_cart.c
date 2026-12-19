@@ -1205,7 +1205,7 @@ const uint8_t *atr_basic_rom;	// the 400/800's BASIC from /BASIC-ROM, or NULL
 */
 uint8_t *vid_win[4];				// $A000-$BFFF: two pictures (shown, filled), each as is and swapped
 vid_field_t *vid_ring;				// VID_RING fields, field n in n % VID_RING
-uint8_t vid_sig[VID_BLOCK];			// $D5xx before the player starts
+uint8_t *vid_img;					// the 6502's player, its RAM image's 2 pages (vplayer.h), served at $D5xx: page 0 till VID_REG_START
 volatile uint32_t vid_seq;			// the field core 1 plays
 volatile uint32_t vid_ready;		// fields core 0 has made (0 to vid_ready - 1)
 volatile uint32_t vid_underruns;	// fields core 1 played again, waiting for core 0
@@ -1391,7 +1391,8 @@ static bool __attribute__((noinline)) bank3_cmd_switch(bool tested)
 	cart_d5xx[0x01] = bank3_wanted ? BANK3_MARK_ON : answer;
 	return answer == 2;
 }
-#define VID_STREAM_AT	((4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 3) & ~3u)
+#define VID_IMG_AT		(4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t))	// (core 1 reads it as it serves: RAM, not flash)
+#define VID_STREAM_AT	((VID_IMG_AT + 2 * VID_BLOCK + 3) & ~3u)
 // The video trace (atari_cart.h): at cart_ram's end, the sled's 8K included, above the stream and its file
 // (video_open's assert)
 #define vt	((vtrace_t *)(void *)&cart_ram[sizeof(cart_ram) - sizeof(vtrace_t)])
@@ -2034,7 +2035,6 @@ static vid_stream_t *vid_s;		// in cart_ram (VID_STREAM_AT)
 static FIL *vid_fil;			// in cart_ram, after it
 static uint32_t vid_pic_seq;	// the last field made with a new picture
 static int vid_cur;				// the picture (pair of windows) the last field made shows
-static vid_jumps_t vid_jumps;	// the 6502's jumps (vplayer.h)
 static uint8_t vid_last_sample;	// the fade's start: the last field's last level
 static uint8_t vid_colbk[VID_ROWS];	// the picture's COLBKs on the other standard's GTIA (vid_map_colbk, vid_fill_grey)
 
@@ -2065,6 +2065,7 @@ static int video_open(const char *path, char *msg)
 	for (int w = 0; w < 4; w++)
 		vid_win[w] = &cart_ram[w * VID_WIN_SIZE];
 	vid_ring = (vid_field_t *)&cart_ram[4 * VID_WIN_SIZE];
+	vid_img = &cart_ram[VID_IMG_AT];
 	vid_s = (vid_stream_t *)&cart_ram[VID_STREAM_AT];
 	vid_fil = (FIL *)&cart_ram[(VID_STREAM_AT + sizeof(vid_stream_t) + 7) & ~7u];
 	memset(vid_s, 0, sizeof(*vid_s));
@@ -2092,17 +2093,12 @@ static int video_open(const char *path, char *msg)
 		memset(vid_win[w], 0, VID_WIN_SIZE);
 		memcpy(vid_win[w] + (VP_BASE - 0xA000), vplayer_bin, VP_LEN);
 	}
-	vid_jumps = (vid_jumps_t){
-		.clock_stub = VP_CLOCK_STUB,
-		.frame_end = VP_FRAME_END,
-		.frame_top = VP_FRAME_TOP,
-		.quit = VP_QUIT,
-	};
+	_Static_assert(VP_MARK == VID_MARK, "vplayer.asm's MARK is video.h's");
+	memcpy(vid_img, vplayer_img, 2 * VID_BLOCK);
 	memset(vid_ring, 0, VID_RING * sizeof(vid_field_t));
 	for (int i = 0; i < VID_RING; i++)
 		vid_ring[i].next = &vid_ring[(i + 1) % VID_RING];
 	vid_ring[0].win = vid_win[0];	// (the 6502's start is in every window, and runs before the first field)
-	vid_sig_block(vid_sig, VP_RESYNC);
 	vid_seq = 0;
 	vid_ready = 0;		// no field until the 6502 says which machine it is (video_run)
 	vid_mstd = 0;
@@ -2126,8 +2122,8 @@ static void __not_in_flash_func(video_fault_paint)(void)
 {
 	for (int i = 0; i < VID_RING; i++)
 		for (int k = 0; k < VID_LINES; k++) {
-			vid_ring[i].code[k * VID_STRIDE + 1] = VID_PRIOR_LUM;
-			vid_ring[i].code[k * VID_STRIDE + 3] = 0x44;
+			vid_ring[i].code[k * VID_STRIDE] = VID_PRIOR_LUM;
+			vid_ring[i].code[k * VID_STRIDE + 1] = 0x44;
 		}
 }
 
@@ -2160,7 +2156,7 @@ static void video_run(void)
 		irq_set_exclusive_handler(SIO_IRQ_PROC0, vt_irq);
 		irq_set_enabled(SIO_IRQ_PROC0, true);
 	}
-	int stopping = 0;	// 1: the fade next (its last line jumps to QUIT), 2: made
+	int stopping = 0;	// 1: the fade next (its last record has no marker: the 6502 leaves, QUIT), 2: made
 	uint8_t audio[VID_LINES];
 	while (!vid_quit_req) {
 		if (!vid_mstd) {	// the 6502's first VID_REG_START says; core 1 ignores them until a field is ready
@@ -2181,7 +2177,7 @@ static void video_run(void)
 		vid_field_t *f = &vid_ring[vid_ready % VID_RING];
 		if (stopping == 1) {
 			vid_fade_audio(audio, vid_last_sample, lines);
-			vid_build_field(f, lines, colbk, audio, apac, swap, &vid_jumps, VP_QUIT);
+			vid_build_field(f, lines, colbk, audio, apac, swap, true);
 			f->win = vid_win[vid_cur * 2 + swap];
 			stopping = 2;
 		} else {
@@ -2212,7 +2208,7 @@ static void video_run(void)
 			}
 			if (!vid_ready)		// the first field: the sound up from silence (never again: a file's ends meet at the middle)
 				vid_fade_in(audio, lines);
-			vid_build_field(f, lines, colbk, audio, apac, swap, &vid_jumps, VP_FRAME_END);
+			vid_build_field(f, lines, colbk, audio, apac, swap, false);
 			f->win = vid_win[vid_cur * 2 + swap];
 			vid_last_sample = audio[lines - 1];
 		}

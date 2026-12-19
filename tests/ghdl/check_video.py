@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""check_video.py TRACE: the video player's timing in a cycle trace of the
-MiSTer fault core (tb_vplayer.vhd; format: the diag project's
-docs/design/cycle-trace-format.md): 8-byte records, a header whose byte 15
-is the standard, 0 NTSC or 1 PAL. Exit 0 and "PASS", or 1 and what failed.
-Standard library only.
+"""check_video.py TRACE: the video player's timing (v0.3.8: the player in
+RAM, a record a line) in a cycle trace of the MiSTer fault core
+(tb_vplayer.vhd; format: the diag project's docs/design/cycle-trace-format.md):
+8-byte records, a header whose byte 15 is the standard, 0 NTSC or 1 PAL.
+Exit 0 and "PASS", or 1 and what failed; then the run's numbers (VID_START,
+the fields, the WSYNC writes' latest cycle per kind of line, PRIOR's and
+COLBK's cycles). Standard library only.
 
 Time. A scan line is 114 cycles. The reference is ANTIC's own: every WSYNC
 the 6502 writes ends (its next instruction's first cycle runs before the
@@ -30,12 +32,30 @@ Checks (L = 262 or 312; vplayer.h's labels):
    $04 NTSC, $01 PAL);
  - the VCOUNT reads fit one line numbering, none above L / 2;
  - every WSYNC ends on cycle 105 of a line (114-cycle lines);
- - block k of a field (k counts PRIOR writes since VID_START or VID_FIELD):
+ - every WSYNC is written by cycle 103 of its line, in time to be let go on
+   105 of the same line (on 104 or later: the step ran past its line, as
+   vsim.c and video_sim.mjs have it; antic.vhdl asserts the halt a cycle
+   after the write, wsync_delay, and lets go on 105, wsync_reset). Reported:
+   the latest write and its slack (103 - its cycle) for each kind of line:
+   the picture's (64 cycles free for the 6502 on a mode F line), the LMS
+   lines 32 and 134 (62: ANTIC fetches the LMS address on cycles 6-7 too),
+   the other blank ones, the field's last, L-4 to L-1 (the keys, the
+   marker, VID_FIELD), and line 0 (DMACTL, the display list);
+ - record k of a field (k counts PRIOR writes since VID_START or VID_FIELD):
    its PRIOR ($D01B, $41 or $C1) and COLBK ($D01A, k mod 256: the test's
-   blocks say k that way) are written at the end of line k-1, the right-hand
+   records say k that way) are written at the end of line k-1, the right-hand
    overscan and ANTIC's horizontal blank (antic.vhdl: 111-16): cycles 105-113
-   of line k-1 or 0-20 of line k; a field has L blocks and
-   L-1 VID_CLOCK writes, and VID_FIELD writes are 114 * L cycles apart;
+   of line k-1 or 0-20 of line k; a field has L records and L WSYNC writes
+   (the cart's advances), and VID_FIELD writes are 114 * L cycles apart;
+ - the 6502 runs from RAM from the loader's first opcode on: no instruction
+   fetched from the cart ($A000-$BFFF or $D5xx). An instruction fetched from
+   p is a read of p that the 6502's next cycle follows with a read of p + 1,
+   as every instruction's second cycle does (the player's own reads of the
+   cart are each followed by an opcode from RAM); the loader's first is the
+   first such at VP_LDR ($0100: `start`'s copy loop reads it once before, its
+   STA $0100,X's dummy read);
+ - no 6502 access to the cart (S4, S5 or CCTL) in the 3 cycles after its write
+   to $D5xx or to WSYNC (core 1's time for its work: cart_engines.h);
  - ANTIC's DMA after VID_START: the display list's first fetch of each
    field is at VP_DLIST ($BE10, one list for both standards) and the
    picture's first line's data ($A000) is fetched in line 32 on both, fields
@@ -48,13 +68,15 @@ from collections import defaultdict
 
 from mkvid import vplayer
 
-LINE, RELEASE, STEP, HBLANK_LATE, FIRST = 114, 105, 111, 20, 32
+LINE, RELEASE, STEP, HBLANK_LATE, FIRST, LAST_OK = 114, 105, 111, 20, 32, 103
+LMS = (32, 134)                                  # the display list's LMS lines: $A000 and $B000
 STD = ((262, 0x04), (312, 0x01))                 # per standard: lines a field, VID_START's data (NTSC GTIA; PAL ANTIC)
 LAB = vplayer()[0]
-DL, DL_END = LAB['VP_DLIST'], LAB['VP_START']    # the display list (the code follows it)
+DL, DL_END, LDR = LAB['VP_DLIST'], LAB['VP_START'], LAB['VP_LDR']   # the display list (`start` follows it); the loader
 PALREG, WSYNC, VCOUNT, COLBK, PRIOR = 0xD014, 0xD40A, 0xD40B, 0xD01A, 0xD01B
-CLOCK, START, FIELD = 0xD5F0, 0xD5F2, 0xD5F4
-CCTL, S5 = 8, 4
+IMG, START, FIELD = 0xD5F0, 0xD5F2, 0xD5F4
+S4, S5, CCTL = 2, 4, 8
+CART = S4 | S5 | CCTL
 
 
 def parse(data):
@@ -83,9 +105,9 @@ def vcount(L, n, c):
 
 
 def check(std, recs):
-    """The failures (strings; none: a pass) of the records recs of standard std."""
+    """(failures, notes) of the records recs of standard std: the failures (strings; none: a pass), the run's numbers."""
     L, mach = STD[std]
-    bad, seen = [], defaultdict(int)
+    bad, notes, seen = [], [], defaultdict(int)
 
     def fail(kind, msg):
         seen[kind] += 1
@@ -113,8 +135,24 @@ def check(std, recs):
         if r[2] != mach:
             fail('start', f'clock {r[0]}: VID_START data ${r[2]:02X}, want ${mach:02X}')
     if not st:
-        return bad
+        return bad, notes
     t_start = st[0][0]
+    notes.append(f'VID_START at clock {t_start}, data ${st[0][2]:02X}; $D014 read {len(pal)} times: '
+                 + ', '.join(f'${d:02X}' for d in sorted({r[2] for r in pal})))
+
+    # RAM: from the loader's first opcode no instruction from the cart, and the cart left alone 3 cycles after a write
+    op = [a for a, b in zip(cpu, cpu[1:]) if a[3] & b[3] & 1 and b[1] == a[1] + 1]     # instructions fetched (and some data)
+    ram = next((a[0] for a in op if a[1] == LDR), None)
+    if ram is None:
+        fail('ram', f'no instruction fetched from ${LDR:04X}: the loader never ran')
+    for a in op:
+        if ram is not None and a[0] >= ram and a[3] & CART:
+            fail('ram', f'clock {a[0]}: an instruction fetched from the cart at ${a[1]:04X}')
+    for i, r in enumerate(cpu):
+        if not r[3] & 1 and (r[1] >> 8 == 0xD5 or r[1] == WSYNC):
+            for q in cpu[i + 1:i + 4]:
+                if q[0] - r[0] <= 3 and q[3] & CART:
+                    fail('quiet', f'clock {q[0]}: the 6502 at ${q[1]:04X} {q[0] - r[0]} cycles after its write to ${r[1]:04X}')
 
     # line starts: the WSYNC releases
     rel = []
@@ -127,7 +165,7 @@ def check(std, recs):
                 rel.append(cpu[j - 1][0])
     if not rel:
         fail('wsync', 'no WSYNC release')
-        return bad
+        return bad, notes
     A = rel[0] - RELEASE
     for t in rel:
         if (t - A) % LINE != RELEASE:
@@ -143,42 +181,55 @@ def check(std, recs):
         why = f'{len(fit)} numberings of {L} lines (shifts {fit[:4]}): which line is which is not known' if fit else \
             f'no numbering of {L} lines (best: {min(sum(not ok(s, u, v) for u, v in vc) for s in range(L))} wrong)'
         fail('vcount', f'{len(vc)} VCOUNT reads fit {why}')
-        return bad
+        return bad, notes
     s = fit[0]
     line = lambda t: (((t - A) // LINE + s) % L, (t - A) % LINE)                    # noqa: E731
 
-    # the blocks, by field
-    nfield, k, nclock, fields = 0, None, 0, []
+    # the WSYNC writes' cycles, the latest per kind of line
+    kinds = ('picture', f'LMS {LMS[0]}, {LMS[1]}', 'blank', f'{L - 4}-{L - 1}', 'line 0')
+    latest = {}
+    for r in wr(WSYNC):
+        ln, c = line(r[0])
+        kind = kinds[4 if ln == 0 else 3 if ln >= L - 4 else 1 if ln in LMS else 0 if FIRST <= ln < FIRST + 192 else 2]
+        latest[kind] = max(latest.get(kind, 0), c)
+        if c > LAST_OK:
+            fail('late', f'clock {r[0]}: WSYNC written on cycle {c} of line {ln}, after {LAST_OK}: its line missed')
+    notes.append('WSYNC written by cycle (slack): ' + ', '.join(f'{k} {latest[k]} ({LAST_OK - latest[k]})' for k in kinds if k in latest))
+
+    # the records, by field
+    k, nw, fields, cyc = None, 0, [], {PRIOR: set(), COLBK: set()}
     for r in cpu:
-        if r[0] < t_start:
+        if r[0] < t_start or r[3] & 1:
             continue
-        if r[1] in (START, FIELD) and not r[3] & 1:
-            if k is not None:
-                if k != L:
-                    fail('field', f'clock {r[0]}: the field before had {k} blocks, want {L}')
-                if nclock != L - 1:
-                    fail('field', f'clock {r[0]}: the field before had {nclock} VID_CLOCK writes, want {L - 1}')
-            k, nclock = 0, 0
+        if r[1] in (START, FIELD):
+            if k is not None and (k, nw) != (L, L):
+                fail('field', f'clock {r[0]}: the field before had {k} records and {nw} WSYNC writes, want {L} each')
+            k, nw = 0, 0
             fields.append(r[0])
-        elif r[1] == CLOCK and not r[3] & 1:
-            nclock += 1
-        elif r[1] in (PRIOR, COLBK) and not r[3] & 1 and k is not None:
+        elif r[1] == WSYNC and k is not None:
+            nw += 1
+        elif r[1] in (PRIOR, COLBK) and k is not None:
             kb = k if r[1] == PRIOR else k - 1
             if r[1] == PRIOR:
                 k += 1
                 if r[2] not in (0x41, 0xC1):
-                    fail('block', f'clock {r[0]}: PRIOR ${r[2]:02X}')
+                    fail('record', f'clock {r[0]}: PRIOR ${r[2]:02X}')
             elif r[2] != kb & 0xFF:
-                fail('block', f'clock {r[0]}: COLBK {r[2]} in block {kb}')
+                fail('record', f'clock {r[0]}: COLBK {r[2]} in record {kb}')
             ln, c = line(r[0])
+            cyc[r[1]].add(c if ln == (kb - 1) % L else c + LINE)
             if not (c >= 105 and ln == (kb - 1) % L or c <= HBLANK_LATE and ln == kb % L):
-                fail('hblank', f'clock {r[0]}: block {kb}\'s {"PRIOR" if r[1] == PRIOR else "COLBK"} on cycle {c} of line {ln}, '
+                fail('hblank', f'clock {r[0]}: record {kb}\'s {"PRIOR" if r[1] == PRIOR else "COLBK"} on cycle {c} of line {ln}, '
                                f'not 105-113 of line {(kb - 1) % L} or 0-{HBLANK_LATE} of line {kb % L}')
     if len(fields) < 3:
         fail('field', f'{len(fields)} VID_START/VID_FIELD writes: a run too short (3 are the least: two fields)')
     for a, b in zip(fields[1:], fields[2:]):
         if b - a != LINE * L:
             fail('field', f'VID_FIELD writes at {a} and {b}: {b - a} cycles apart, want {LINE * L}')
+    notes.append(f'VID_FIELD at clocks {fields[1:]}: ' + ', '.join(map(str, sorted({b - a for a, b in zip(fields[1:], fields[2:])})))
+                 + ' cycles apart')
+    notes.append('cycles from the start of line k-1 (114 on: line k): '
+                 + ', '.join(f'{n} {min(cyc[a])}-{max(cyc[a])}' for a, n in ((PRIOR, 'PRIOR'), (COLBK, 'COLBK')) if cyc[a]))
 
     # ANTIC's own fetches: the display list and the picture, per field (a gap of 20 lines splits them)
     def groups(lo, hi):
@@ -202,13 +253,13 @@ def check(std, recs):
                 fail('ANTIC', f'the {what} fetches {b[0][0] - a[0][0]} cycles apart, want {LINE * L}')
     if len(dls) < 3 or len(pics) < 3:
         fail('ANTIC', f'{len(dls)} display lists, {len(pics)} pictures fetched: a run too short (3 each are the least)')
-    return bad
+    return bad, notes
 
 
 def main():
     std, recs = parse(open(sys.argv[1], 'rb').read())
-    bad = check(std, recs)
-    print('\n'.join(bad) or f'PASS: {"PAL" if std else "NTSC"}, {len(recs)} cycles')
+    bad, notes = check(std, recs)
+    print('\n'.join(bad + notes) if bad else '\n'.join([f'PASS: {"PAL" if std else "NTSC"}, {len(recs)} cycles'] + notes))
     return bool(bad)
 
 

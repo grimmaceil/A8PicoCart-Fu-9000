@@ -29,12 +29,6 @@ In this order, before switching off:
   the other standard has close colours, not true ones. v0.3.1's player
   has not run on a real Atari yet (its simulations pass); a file made by
   today's converter needs v0.3.1 ([Videos](Printer-Text-and-Videos.md#videos)).
-- **The cart's button while a video plays locks the Atari up**: a black,
-  silent screen on the 800 and the 800XL; the steps above don't bring it
-  back, only switching off and on does. The 6502 runs the player's code
-  from the cart on every scan line, so while the Pico restarts it runs into
-  an empty bus. Stop a clip with a key or fire first. (RESET on the Atari
-  is fine: the clip starts again.)
 - **The cart's button on a 400/800 with less than 48K** can lock a game up
   until the Atari is switched off and on:
   [The Atari 400 and 800](Atari-400-and-800.md#the-carts-button).

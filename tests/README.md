@@ -437,8 +437,9 @@ last group 63: a reader that plays one shows it) in records of 1 to 5 and
 311 to 317 samples, read a line and a field at a time, twice round; the
 four voices for every level 0-60 (volume only, adding up to it, at most 1
 apart); the fade out, and the fade in of a video's first field (line k of n
-at k / (n - 1) of its level); and the block the 6502 runs before
-VID_START (JMP resync, 'A8PC' at $D5FC for the menu's reboot stub). The
+at k / (n - 1) of its level); and the player's image as `vplayer.h` has it,
+its page 0 the sign-in page core 1 serves before VID_START (+7 WAIT, not
+the marker; 'A8PC' at $D5FC for the menu's reboot stub). The
 colours of a file on the other standard's machine (`colortab.h`): each
 table's rules (a row's entry only tint and brightness bits; greys stay grey:
 tint 0 stays 0 and hue 0 stays 0 in its rows) and 6 rows and 4 pixels a
@@ -454,10 +455,15 @@ luminances a direction written out by hand; and for every new picture of the cli
 machines the windows and COLBKs are the mapped ones on the other standard
 and the file's on its own, the stream's picture unchanged. (What colours the
 tables give is `tools/a8video/tests/test_colortab.py`'s to measure: it needs
-numpy and OpenCV, so it isn't run here.) A field built for each ANTIC, 262 and
-312 blocks, the picture's at 32-223 (written out as numbers): APAC's as it
-is and swapped (96 lines in mode 11), mode 2's (mode 9 on every line, each
-line's own COLBK, none in mode 11). The stream at
+numpy and OpenCV, so it isn't run here.) A field's records built for each
+ANTIC, 262 and 312 lines and one record more, the picture's at 32-223
+(written out as numbers): APAC's as it is and swapped (96 lines in mode 11;
+the swapped one as the fade's field: its last record without the marker),
+mode 2's (mode 9 on every line, each line's own COLBK, none in mode 11);
+each record's PRIOR, COLBK and AUDC1, the line before's AUDC2-4 and the
+marker. Broken by hand (2026-12-19, not in a script): the sign-in page's +7
+not WAIT, the fade's last record with the marker, AUDC2-4 in the line's own
+record: each fails. The stream at
 the machine's measured rate: each clip on an NTSC
 and a PAL machine for 640 fields (the file 11 to 16 times round), the
 machine nominal, 1% slow, 1% fast and changing by 1% at field 300 (the
@@ -481,7 +487,7 @@ time may be off) in 28, the step the old one to the bit until then; and
 `vid_stream_clock` by itself (`clock_cases`: the edge at 1/8 to the
 microsecond, 7 and 8 in a row, a small first stamp, a stamp of 0).
 `video/vsim.c`, the player on a simulated Atari (below), plays the clips 499
-times. And `tools/a8video/tests/test_a8v.py`, the converter's file format,
+times and presses the cart's button in mid-video 498 times. And `tools/a8video/tests/test_a8v.py`, the converter's file format,
 and `test_a8vupgrade.py`, a version 1 file rewritten as version 2
 (standard library only; the converter's other tests need numpy and OpenCV,
 see [its README](../tools/a8video/README.md)). **(Branch `video-tools`.)**
@@ -511,9 +517,13 @@ states (the rule: that slot empty).
 
 ## The video player on a simulated Atari: `video/vsim.c`
 
-The real 6502 player (`vplayer.h`) runs on a small 6502 with the scan
-line's timing (WSYNC; mode F's DMA: the display list, 40 playfield bytes,
-refresh), against core 1's engine and core 0's loop (copies of
+The real 6502 player (`vplayer.h`: from v0.3.8 the RAM player, its start in
+the window, its loader at $0100 and its image's 2 pages at $0600) runs on a
+small 6502 with the scan line's timing (WSYNC; mode F's DMA: the display
+list's instructions, the blank lines' and the JVB's too, an LMS's address on
+cycles 6-7 of lines 32 and 134, 40 playfield bytes, refresh), against core
+1's engine (the records at $D5xx, the next at the 6502's WSYNC write, the
+image's pages on VID_REG_IMG) and core 0's loop (copies of
 `cart_engines.h`'s `emulate_video` and `atari_cart.c`'s `video_run`, which
 need the Pico) with the real `video.c` and `inflate.c`, and the Pico's 1
 MHz timer (the beam's cycles x the cycle's time: core 1's stamp of each
@@ -527,9 +537,10 @@ each NTSC or PAL, the two mixed machines too (HRM ch. 4, "Mixed PAL/NTSC
 systems"; a mixed machine's CPU clock isn't documented: the GTIA's
 crystal is taken). `run_tests.sh` plays the four first made-up clips
 (version 1 and 2, both standards) on all four ANTIC/GTIA pairs: 600
-frames; a lost VID_START, a VID_CLOCK write lost and one counted twice,
-at line 0 and in the middle of a picture, each mended within the frame
-after it (nothing wrong before it or after); and each key that stops it
+frames; a lost VID_START, a WSYNC write the cart misses and one it counts
+twice, at line 0 and in the middle of a picture, each mended within the
+frame after it (the records slip to the field's end, VID_FIELD starts the
+next at its record 0; nothing wrong before it or after); and each key that stops it
 (START, SELECT, OPTION, a key, SHIFT, fire on either port), held from the
 start as well, which mustn't stop it (208 runs); four more clips, two with
 the sound packed and two in mode 2 (one of them packed, one not), on the
@@ -543,16 +554,19 @@ on an NTSC and a PAL machine (2); and a clip started on each of a line's
 and a PAL ANTIC, so the measure of the machine meets VCOUNT on every
 cycle, NTSC's 131 on line 261's cycle 111 among them (228): 499 runs.
 Every run must go back to the menu (the OS's cold start) with every key
-up and the sound faded to 0, with exactly one VID_START (two with a
-slip's fault: its resync). Each line's block must write PRIOR and COLBK
-in cycles 100-113 of the line before or 0-20 of its own (the line's
-right end, the right-hand overscan, and ANTIC's horizontal blank, 111-16;
-the real core puts them on 107-108, in the overscan, and 111-112, as the
-blank starts: `tests/ghdl`), and no block run past its line; no cart read by the 6502
-in its three bus cycles after a VID_CLOCK or VID_FIELD write (core 1's
-time for its work, as on a 400/800: ANTIC's picture fetches in them,
-which a display line has, aren't checked here; `video_sim.mjs` counts
-them); no underruns; the display list and its DMA on in every frame from
+up and the sound faded to 0, with exactly one VID_START (a slip of the
+cart's records needs no resync). Each line's step (its writes after its
+WSYNC write: the record it moved the cart to, less one) must write PRIOR
+and COLBK in cycles 100-113 of the line before or 0-20 of its own (the
+line's right end, the right-hand overscan, and ANTIC's horizontal blank,
+111-16; the real core puts them on 107-108, in the overscan, and 111-112,
+as the blank starts: `tests/ghdl`), and no WSYNC write come past cycle 103
+(the step ran past its line); no cart read by the 6502 in its three bus
+cycles after a `$D5xx` write or its WSYNC write (core 1's time for its
+work, as on a 400/800: ANTIC's picture fetches in them, which a display
+line has, aren't checked here; `video_sim.mjs` counts them); the 6502 only
+in the window's start and the loader until its RAM image, then only there;
+no underruns; the display list and its DMA on in every frame from
 the first field to the quit (a frame that shows no display line fails:
 DMA left off used to pass unseen). That much holds with `noexpect` (any
 `.A8V`; without it a missing `FILE.expect` is an error). With it what the
@@ -583,8 +597,35 @@ VCOUNT not 130 (NTSC's 131 on line 261's cycle 111 read as PAL) fails on
 taken out of vsim's VCOUNT it passes all 228, so the model of it is what
 catches it.
 
+**The cart's button** (`float=FRAME.LINE.CYCLE [floatn=FIELDS]
+[ret=menu|sled|video] [fdma]`): from that place of the beam the cart
+answers nothing for FIELDS fields (default 3: the Pico in reset), every cart
+read (`$D5xx` and the window) a random byte; then it comes back as the menu
+(`$11` at `$D500`, every `$D5xx` write kept, a write to `$D5DF` a command:
+only `CART_CMD_READER_CLOSE` allowed), as the 400/800's reset sled (NOPs,
+`JMP $BFC0` at `$D5FD`; a write to `$D5DF`: the menu) or as the video still
+playing (its engine saw the bus all along); `fdma`: in the float ANTIC
+steals 3 cycles in 4 (a garbage display list). The 6502 must never leave
+its RAM image, POKEY must not be written after gone's mute, and the OS's
+cold start must come with the menu served and every key up, within 8 fields
+of the cart's return; the steps' AUDC writes between the float's start and
+the mute are counted (0-8, two lines; 16 at most when a random byte matched
+the marker). `run_tests.sh` presses it on every 7th line of a field (each on
+its own cycle), on an NTSC and a PAL ANTIC, back each of the three ways,
+with and without `fdma` (498 runs). `floatcyc=N` makes it a glitch of N
+CPU cycles instead, the video still playing after it, the run checked as a
+normal one with errors only in its frame and the next (one on a marker read
+ends the video into the menu: a FAIL, said so). Broken by hand (2026-12-19,
+not in a script: `vplayer.h` copies with the RAM image patched one way
+each): gone's mute stored to RAM, the hand-back left out (COLDSV at once),
+gone's jump through the cart's window, the hand-back's `$D5DF` data 0
+(OPEN_ITEM) and an AUDC1 write after the mute: each fails for its own reason
+(never muted; the cold start with the menu not served; PC out of the RAM
+player; a menu command not the harmless one; POKEY written after the mute).
+
 `video/run_vsim.sh FILE.A8V [FRAMES] [fault=NAME[@FRAME[:LINE]]] [key=NAME]
-[held] [machine=ntsc|pal] [gtia=ntsc|pal] [period=US] [noexpect] [at=CYCLE]`
+[held] [machine=ntsc|pal] [gtia=ntsc|pal] [period=US] [noexpect] [at=CYCLE]
+[float=FRAME.LINE.CYCLE [floatn=N] [ret=menu|sled|video] [fdma] | floatcyc=N]`
 runs it by hand on any `.A8V` (with `FILE.expect` beside it the pictures
 and sound are checked too; `noexpect` for any other file). What it can't
 do: core 0 and core 1 are copies of the firmware's loops, not the loops
@@ -597,7 +638,8 @@ What `vsim.c` can't do: the UF2 itself (both rp2040js cores, as `bigcart=`
 in `bus_sim.mjs`) on a 400/800 bus with pin S as RASTIME, started from the
 menu (reset sled, READ_CUR_DIR, OPEN_ITEM on the `.A8V`: `$D501` = 6,
 ACTIVATE, the reboot stub's `A8` at `$D5FC`, the cartridge header), then the
-real player on a 6502 that makes its bus cycles, ANTIC's DMA stealing cycles
+real player (the RAM player since v0.3.8: its loader's reads of the image at
+`$D5xx` checked against `vplayer_img`) on a 6502 that makes its bus cycles, ANTIC's DMA stealing cycles
 (as `vsim.c`, plus the display list's own fetches: the instruction on cycle 1,
 an LMS's or JVB's address on 6-7, as the MiSTer core's `antic.vhdl`) and WSYNC
 holding the CPU (repeated reads), until a key, the fade and the menu's `$11`.
@@ -617,15 +659,17 @@ machine's, and the position follows from them by `vpos.h`'s rule; the
 firmware's own step (`vid_s->step`, `.bss.vid_s` in the map, read as core 0
 finishes each field) must be the rule's, bit for bit, in every field;
 VID_START's data (bit 0 a PAL ANTIC, bit 2 an NTSC GTIA), ANTIC's 262 or 312
-blocks a field (on the bus, and `lines` of each field the firmware built), one
-start, no underruns, every cart read driven 70 ns before PHI2 falls and held
-to 5 ns after, nothing driven in other cycles, and no cart access, the CPU's
-or ANTIC's, in the 3 bus cycles after a `$D5xx` write, but for ANTIC's
-playfield fetches after a VID_CLOCK write, which a display line can't help:
-those are counted and printed (every display line has two, 1 and 3 cycles
-after the write, none 2 after: in a 30-field run 12,288 after 8,352
-VID_CLOCK writes on NTSC, 12,672 after 10,263 on PAL; the blocks and the
-stub are v0.3's, which played on real NTSC machines with them). `loops=N`: the
+lines a field (WSYNC writes on the bus between VID_FIELD writes, and `lines`
+of each field the firmware built), one start, no underruns, the 6502 never
+at an address of the cart's but the window's start and the loader before
+its RAM image, every cart read driven 70 ns before PHI2 falls and held to 5
+ns after, nothing driven in other cycles, and no cart access, the CPU's or
+ANTIC's, in the 3 bus cycles after a `$D5xx` write or the WSYNC write, but
+for ANTIC's playfield fetches after the WSYNC write, which a display line
+can't help: those are counted and printed (every display line has two, 1
+and 3 cycles after the write, none 2 after: in an 8-field NTSC run 3,456
+after 2,360 WSYNC writes, in a 9-field PAL run 3,840 after 3,122; as after
+v0.3's VID_CLOCK writes, which played on real NTSC machines with them). `loops=N`: the
 file must have gone round N times. `sim/video_run.sh [FIELDS]` plays two
 version 1 and two version 2 clips, a version 2 clip with the sound packed
 and a mode 2 clip (hi-res grey, PAL, packed: on the NTSC machine its
@@ -641,8 +685,7 @@ controls (`CTLS` in `video_sim.mjs`), each of which must fail with its own
 message, not with another (a run out of time is another): core 0 told an
 NTSC ANTIC on a PAL one, a mixed machine's lines from its GTIA (v0.3.1's
 rule) and its hues from its ANTIC (all three as RAM pokes of `vid_mstd`),
-the display list's first instruction changed, a picture byte, VID_CLOCK
-written from the cart's space (the next opcode fetch the cycle after), the
+the display list's first instruction changed, a picture byte, the
 firmware's step a bit high until its measure (no sample moves: only the step
 check sees it), a wrong expected sound, WSYNC released early, a clip of
 another standard than the GTIA's expected unmapped, the sound expected a
@@ -650,8 +693,16 @@ sample a line on the other machine, and expected at the standard's nominal
 rate on a machine 1% off, the first field's sound expected as the file has
 it (not up from silence), a packed file's flag cleared in the firmware's RAM
 (its sound read a byte a sample), and a mode 2 file's mode made 1 there
-(played as APAC: lines swapped, mode 11); each at settings an unbroken run passes in the time
-it is given. Needs gcc and python3 for the clips and flash images, node for
+(played as APAC: lines swapped, mode 11); RESET with `$BFFC` made `$FF`
+(the OS finds no cartridge: the player never comes back), the trace's raw
+word flipped (`raw`), and on the cart's button gone's jump through the
+window (`fromcart`: cart code at the button, as every line was before
+v0.3.8: the 6502 jams on the floating bus), gone's mute left out
+(`nomute`) and the hand-back left out (`nohand`: the cold start with the
+menu not served); each at settings an unbroken run passes in the time it
+is given. `video_run.sh` also runs RESET at frame 8 on a 400/800 and an
+800XL with the trace (`reset=8 vtrace`), the trace alone, and the cart's
+button on a 400/800, an 800XL and a PAL 400/800 (below). Needs gcc and python3 for the clips and flash images, node for
 the runs; where they aren't together (Git Bash on Windows) make the images
 first where gcc and python3 are: `VIDEO_IMGS=DIR tests/sim/video_run.sh mk`
 (WSL), then `VIDEO_IMGS=DIR tests/sim/video_run.sh` with node. Not in
@@ -661,10 +712,10 @@ first where gcc and python3 are: `VIDEO_IMGS=DIR tests/sim/video_run.sh mk`
 `atari_cart.h`'s `vtrace_t`: what the 6502 did at the cart, kept through the
 cart's button and written to `/VIDTRACE.TXT` at the next start): at the end
 its header against the firmware's variables, and its entries, decoded here,
-in order: the OS's read of `$BFFC`, the player's start (its read of its own
-`$BFF4`), VID_START with the machine's data, a whole field of block starts
-(`$D500 $A9`, one entry: the field in A8-A12); with `reset=` that after the
-press, and a block start before it; a VID_STOP after the key. Its raw ring
+in order: the OS's read of `$BFFC`, the loader's VID_IMG `$01`, VID_START
+with the machine's data, a whole field of marker reads (`$D507 $A8`, LN / 2
+of them: one entry, the field in A8-A12); with `reset=` that after the
+press, and a marker read before it; a VID_STOP after the key. Its raw ring
 (v0.3.7, every bus cycle core 1 saw): each of its 2,047 cycles must be the
 one this simulation made at that place (A0-A12, R/W, CCTL, S4, S5, and
 D0-D7 where the cart sampled them: a cart read's byte, an XL/XE's cycle not
@@ -681,7 +732,27 @@ and the bus idle, flash erases and programs done at `flash_range_erase` and
 `_program` (as `bus_sim.mjs`'s `fs=`); its start must clear the magic and
 leave `/VIDTRACE.TXT` in the file system (read back here through the flash
 map, the MBR and FAT16) with the header line and every event and raw line
-as decoded here. The decoded entries are printed.
+as decoded here. The decoded entries are printed. (The raw ring's check
+compares up to VID_QUIT's cycle: the simulation's own record of the bus
+stops there, the hand-back runs on for fields after it.)
+
+`button=F[:L[:C]] [hold=MS]`: the cart's button at frame F, line L, cycle C
+of the player: the Pico held in reset MS ms (default 150; the bus floating,
+every cart read a random byte, ANTIC's checks off from there), then a second
+rp2040js with the first one's SRAM and flash (CHIP_RESET HAD_RUN, its timer
+from 0 again: `main` waits 100 ms for PHI2 before it serves; on a 400/800
+the reset sled first, an XL/XE's menu at once; its start writes
+`/VIDTRACE.TXT`, its flash erases and programs done at their SDK calls). The
+6502 must stay in its RAM (the PC check), POKEY be muted within 8 lines of
+the button (gone's AUDC writes; the steps' writes before it counted) and not
+written again before the cold start, the hand-back's `$D5DF` writes be
+`CART_CMD_READER_CLOSE`, COLDSV come with the menu served within 8 fields
+of the reboot, and the real OS (as `reset=`) then reach the menu's CARTCS
+and the menu's ROM be served at `$A000`. On the 800 (2026-12-19, 60 ms at
+frame 12 line 150): 4 AUDC writes, the mute 1.1 lines after the button, two
+hand-back writes (the first ends the sled), COLDSV 4.8 fields after the
+reboot, the menu's CARTCS 415 ms later; on the 800XL the same, CARTCS 1,282
+ms after COLDSV (its OS's cold start).
 
 ## The bench: `bench.py`
 

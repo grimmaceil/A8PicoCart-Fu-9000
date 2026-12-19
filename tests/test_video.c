@@ -8,17 +8,17 @@
 // inflate to too little or too much, the stream length's limits; the level
 // of every 8-bit sample and of packed sound made here bit by bit (records
 // of 1 to 317 samples), the four voices for every level; the fades, out and
-// in; the block the 6502 runs before
-// VID_START; a field's blocks for both ANTICs' line counts (262, 312), the
-// picture at scan lines 32-223 on both, APAC's and mode 2's (mode 9 on
-// every line, nothing swapped); the colour tables (colortab.h: its
+// in; the player's image (vplayer.h: its sign-in page, as the cart serves it
+// before VID_START); a field's records for both ANTICs' line counts (262,
+// 312), the picture at scan lines 32-223 on both, APAC's and mode 2's (mode 9
+// on every line, nothing swapped), the fade's end; the colour tables (colortab.h: its
 // rules, and rows and pixels of mkcolortab.py's written out here) and their
 // use on a file of the other standard (video/vpos.h's vmap_pic, a pixel at
 // a time); and each clip on each machine for 640 fields at the
 // machine's measured rate (video/vpos.h): the nominal machines, machines 1%
 // fast and slow, and one that changes by 1% half way: the sound and the
 // pictures at the position the field stamps give, the step against the
-// real ratio, the sound's place against real time. (The blocks run, the
+// real ratio, the sound's place against real time. (The player, the
 // screen's layout and the field order are checked by running them:
 // tests/video/vsim.c.)
 //   test_video V1NTSC V1PAL [STEM ...]
@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "video.h"
+#include "vplayer.h"
 #include "video/vpos.h"
 
 static int failures, cases;
@@ -749,49 +750,48 @@ static void sound_cases(void)
 	}
 }
 
+// the image's page 0 is the sign-in page core 1 serves before VID_START: +7
+// WAIT (the 6502 starts again a field later), 'A8PC' at $D5FC (the menu's
+// reboot stub waits for 'A8'); the marker is video.h's
 static void sig_cases(void)
 {
-	uint8_t blk[VID_BLOCK];
-	memset(blk, 0x55, sizeof blk);
-	vid_sig_block(blk, 0xBF3E);
-	// JMP resync at $D500; the menu's reboot stub waits for 'A8' at $D5FC
-	CHECK(blk[0] == 0x4C && blk[1] == 0x3E && blk[2] == 0xBF, "JMP resync: %02X %02X %02X", blk[0], blk[1], blk[2]);
-	CHECK(memcmp(blk + 0x3C, "A8PC", 4) == 0, "'A8PC' at $D5FC");
+	CHECK(vplayer_img[7] == VP_WAIT && VP_WAIT != VID_MARK && VP_MARK == VID_MARK, "the sign-in page's +7 $%02X, WAIT $%02X, MARK $%02X",
+		vplayer_img[7], VP_WAIT, VP_MARK);
+	CHECK(memcmp(vplayer_img + 0xFC, "A8PC", 4) == 0, "'A8PC' at $D5FC");
 }
 
-// a field as vid_build_field makes it: as many blocks as the machine's ANTIC
-// has lines (262 or 312, VID_START's VID_M_PAL_ANTIC), the picture at scan
-// lines 32-223 on both (where the OS has its screen): there PRIOR mode 9 or
-// 11 and the picture's COLBK (each row's two lines the other way round when
-// swapped), mode 9 and COLBK 0 elsewhere; mode 2 (not APAC): mode 9 on every
-// line, each line's own COLBK, never swapped; every line's sound; line 0 jumps
-// to frame_top, the last to `last`, the others to the clock stub. A block:
-// $D501 PRIOR, $D503 COLBK, $D505/$D513/$D518/$D51D AUDC1-4, $D522 the JMP's
+// a field as vid_build_field makes it: as many records as the machine's ANTIC
+// has lines (262 or 312, VID_START's VID_M_PAL_ANTIC) and one more, the
+// picture at scan lines 32-223 on both (where the OS has its screen): there
+// PRIOR mode 9 or 11 and the picture's COLBK (each row's two lines the other
+// way round when swapped), mode 9 and COLBK 0 elsewhere; mode 2 (not APAC):
+// mode 9 on every line, each line's own COLBK, never swapped; every line's
+// sound. Record k: +0 PRIOR, +1 COLBK, +2 AUDC1 of line k, +3..+5 AUDC2-4 of
+// line k - 1, +7 the marker; the last (k = lines): the last line's AUDC2-4,
+// the marker, or 0 in the fade's field (end)
 static void build_cases(void)
 {
 	static vid_field_t f;
-	static const vid_jumps_t jp = { .clock_stub = 0x0600, .frame_end = 0xBF59, .frame_top = 0xBF86, .quit = 0xBF9D };
 	uint8_t colbk[VID_ROWS], audio[VID_LINES];
 	for (int j = 0; j < VID_ROWS; j++)
 		colbk[j] = (uint8_t)(j * 7 + 1);
 	for (int k = 0; k < VID_LINES; k++)
 		audio[k] = (uint8_t)(k * 13 % 61);
-	for (int m = 0; m < 6; m++) {		// APAC as it is and swapped, then mode 2
+	for (int m = 0; m < 6; m++) {		// APAC as it is and swapped (the fade's end), then mode 2
 		int lines = m & 1 ? VID_LINES_PAL : VID_LINES_NTSC, swap = m >> 1 == 1, apac = m < 4, bad = 0, hues = 0;
-		uint16_t last = swap ? jp.quit : jp.frame_end;
-		vid_build_field(&f, lines, colbk, audio, apac, swap, &jp, last);
-		for (int k = 0; k < lines; k++) {
-			const uint8_t *b = &f.code[k * VID_STRIDE];
+		vid_build_field(&f, lines, colbk, audio, apac, swap, swap);
+		for (int k = 0; k <= lines; k++) {
+			const uint8_t *r = &f.code[k * VID_STRIDE];
 			int src = (k - 32) ^ swap, pic = k >= 32 && k < 224;
-			uint8_t audc[4];
-			vid_audio_voices(audio[k], audc);
-			hues += b[1] == VID_PRIOR_HUE;
-			bad += b[1] != (apac && pic && (src & 1) ? VID_PRIOR_HUE : VID_PRIOR_LUM) || b[3] != (pic ? colbk[src] : 0)
-				|| b[5] != audc[0] || b[0x13] != audc[1] || b[0x18] != audc[2] || b[0x1D] != audc[3]
-				|| (b[0x22] | b[0x23] << 8) != (k == lines - 1 ? last : k ? jp.clock_stub : jp.frame_top);
+			uint8_t audc[4], prev[4];
+			vid_audio_voices(audio[k < lines ? k : 0], audc);
+			vid_audio_voices(audio[k ? k - 1 : 0], prev);
+			hues += k < lines && r[0] == VID_PRIOR_HUE;
+			bad += (k < lines && (r[0] != (apac && pic && (src & 1) ? VID_PRIOR_HUE : VID_PRIOR_LUM) || r[1] != (pic ? colbk[src] : 0) || r[2] != audc[0]))
+				|| (k && memcmp(r + 3, prev + 1, 3)) || r[7] != (k == lines && swap ? 0 : VID_MARK);
 		}
-		CHECK(f.lines == lines && !bad && hues == (apac ? VID_ROWS / 2 : 0), "a field of %d lines%s: %u blocks, %d wrong, %d lines in mode 11", lines,
-			!apac ? ", mode 2" : swap ? ", swapped" : "", f.lines, bad, hues);
+		CHECK(f.lines == lines && !bad && hues == (apac ? VID_ROWS / 2 : 0), "a field of %d lines%s: %u records, %d wrong, %d lines in mode 11", lines,
+			!apac ? ", mode 2" : swap ? ", swapped, the fade's end" : "", f.lines, bad, hues);
 	}
 }
 

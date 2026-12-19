@@ -7,18 +7,24 @@
  * What the Atari sees while a video plays (RD5 high, RD4 low):
  *   $A000-$AFEF  screen lines 0-101, 40 bytes each   } a window (four of
  *   $B000-$BE0F  screen lines 102-191                } them: two pictures,
- *   $BE10-$BFFF  the player (vplayer.h): display     } each as is and
- *                list, code, cartridge header        } swapped)
- *   $D5xx        the current scan line's code block (VID_STRIDE bytes;
- *                $D5xx's low 6 bits index it); writes: VID_REG_*
- * A field is VID_LINES blocks, one a scan line; block k writes PRIOR and
- * COLBK at the end of scan line k - 1 (the right-hand overscan, cycles
- * 107-108, and ANTIC's horizontal blank, 111-112), and the four voices,
- * then jumps to the stub in the Atari's RAM that writes VID_REG_CLOCK (the
- * next block), or after the last line to the keys and then VID_REG_FIELD
- * (the next field). Those writes are made from RAM so that core 1 has three
- * bus cycles for its work before the 6502 reads the cart again (ANTIC
- * reads the window in them on a display line: 1 and 3 after VID_REG_CLOCK).
+ *   $BE10-$BFFF  the display list, the player's      } each as is and
+ *                start, the cartridge header         } swapped)
+ *   $D5xx        the current scan line's record (VID_STRIDE bytes; $D5xx's
+ *                low 8 bits index from its start); writes: VID_REG_*
+ * The 6502 runs from its RAM (vplayer.asm: the image's 2 pages, which the
+ * cart serves at $D5xx on VID_REG_IMG) and reads the cart only as data: the
+ * cart's button (a floating bus) can't jam it. A field is lines + 1
+ * records; record k: PRIOR, COLBK, AUDC1 of line k (read before the
+ * 6502's STA WSYNC in line k - 1, written at cycles 108, 112, 116: the
+ * right-hand overscan and ANTIC's horizontal blank), AUDC2-4 of line k - 1
+ * (read after it), +7 VID_MARK. Core 1 goes to the next record when it sees
+ * the 6502's WSYNC write on the bus (no write to the cart a line); the
+ * field's last record has only the last line's AUDC2-4 and the marker, 0
+ * in the fade's field: the 6502 leaves on a missing marker (the fade's end,
+ * or the cart gone), POKEY silent, then the menu. VID_REG_FIELD (once a
+ * field) takes core 1 to the next field's record 0. The 6502 makes its
+ * cart writes from RAM: core 1 has three bus cycles for its work before
+ * the 6502 reads the cart again.
  * Screen line j (0-191) is scan line VID_FIRST + j; line 2r is row
  * r's luminance line (GTIA mode 9), 2r+1 its hue line (mode 11). Every
  * other field they're the other way round (the window's swapped copy, and
@@ -73,8 +79,9 @@
 #define VID_PIC_MAX			8192	// a picture's deflate stream at most
 #define VID_FIRST			32		// the picture's first scan line (8 + 3 blank lines of 8), both standards: the OS's screen's
 #define VID_WIN_SIZE		8192	// $A000-$BFFF
-#define VID_BLOCK			64		// $D5xx's reads: the low 6 bits
-#define VID_STRIDE			40		// a scan line's code block
+#define VID_BLOCK			256		// $D5xx's reads: the low 8 bits (a record, or a page of the image)
+#define VID_STRIDE			8		// a scan line's record
+#define VID_MARK			0xA8	// a record's +7 while a video plays (vplayer.asm's MARK)
 #define VID_RING			4		// fields core 0 keeps ready
 #define VID_AVG				16		// fields the machine's field period is measured over (a power of 2)
 #define VID_REJ				8		// field times in a row that don't fit the measure: it starts again
@@ -84,16 +91,14 @@
 
 // $D5xx writes (the low byte)
 #define VID_REG_QUIT		0xDF	// back to the menu
-#define VID_REG_CLOCK		0xF0	// the next line's block
-#define VID_REG_STOP		0xF1	// a key: fade, then QUIT
-#define VID_REG_START		0xF2	// this field's first block; the data: the machine, VID_M_* (vplayer.asm's MACH)
-#define VID_REG_FIELD		0xF4	// the next field's first block
+#define VID_REG_IMG			0xF0	// the data: the player's image page core 1 serves at $D5xx
+#define VID_REG_STOP		0xF1	// a key: the fade's field, then the 6502 leaves (its last record: no marker)
+#define VID_REG_START		0xF2	// this field's record 0; the data: the machine, VID_M_* (vplayer.asm's MACH)
+#define VID_REG_FIELD		0xF4	// the next field's record 0
 // VID_REG_START's data: the 6502 measures ANTIC (VCOUNT) and reads GTIA ($D014) apart, as either can be
 // either standard (HRM ch. 4: ANTIC makes the frame, GTIA the colours). Core 1 keeps 0x80 | it in vid_mstd
 #define VID_M_PAL_ANTIC		0x01	// 312 lines a field (else 262)
 #define VID_M_NTSC_GTIA		0x04	// NTSC's hues (else PAL's): $D014 bit 1, shifted
-
-#define VID_LINE_CODE		0xD500	// where the blocks run
 
 #define VID_OK				0
 #define VID_ERR_READ		(-10)
@@ -114,19 +119,11 @@ typedef struct {
 	uint8_t packed;			// header byte 7 bit 0 (version 2): the sound is levels 0-60, four in three bytes
 } vid_header_t;
 
-// The 6502's jumps: the stubs in its RAM and the player's routines (vplayer.h)
-typedef struct {
-	uint16_t clock_stub;	// STA VID_CLOCK / JMP $D500
-	uint16_t frame_end;		// after the last line: a sync check, the keys, then the field stub
-	uint16_t frame_top;		// after line 0: a sync check, the display list and its DMA again
-	uint16_t quit;			// after the fade field's last line
-} vid_jumps_t;
-
 typedef struct vid_field {
-	// line k's block at k * VID_STRIDE (core 1 serves VID_BLOCK bytes from
-	// there: the last line's run on into the padding)
-	uint8_t code[VID_LINES * VID_STRIDE + VID_BLOCK - VID_STRIDE];
-	uint16_t lines;				// its blocks: VID_LINES_NTSC or VID_LINES_PAL
+	// record k at k * VID_STRIDE, 0 to lines (core 1 serves VID_BLOCK bytes from
+	// a record's start: the last's run on into the padding)
+	uint8_t code[(VID_LINES + 1) * VID_STRIDE + VID_BLOCK - VID_STRIDE];
+	uint16_t lines;				// its lines: VID_LINES_NTSC or VID_LINES_PAL
 	const uint8_t *win;			// the window this field shows (core 0 picks it)
 	struct vid_field *next;		// the ring's next field
 	volatile uint32_t t;		// core 1: the 1 MHz timer at the VID_REG_FIELD write that started it
@@ -141,21 +138,14 @@ int vid_parse_header(const uint8_t b[VID_HDR_SIZE], vid_header_t *h);
 // a level 0-60 -> AUDC1-4 (volume only): the four voices' volumes, level / 4 each and the remainder one more on the last ones
 void vid_audio_voices(uint8_t level, uint8_t audc[4]);
 
-// one scan line's block (VID_STRIDE bytes)
-void vid_block(uint8_t *blk, uint8_t prior, uint8_t colbk, const uint8_t audc[4], uint16_t jmp);
-// before VID_START reaches the cart: JMP resync at $D500 (the 6502 tries
-// the start again), and 'A8PC' at $D5FC (the menu's reboot stub waits for
-// 'A8' there, as for ATR mode)
-void vid_sig_block(uint8_t blk[VID_BLOCK], uint16_t resync);
-
-// a field of `lines` blocks (the machine's ANTIC's: VID_LINES_NTSC or
-// VID_LINES_PAL), the picture at VID_FIRST on both: COLBK from the picture
+// a field's records for `lines` lines (the machine's ANTIC's: VID_LINES_NTSC
+// or VID_LINES_PAL), the picture at VID_FIRST on both: COLBK from the picture
 // (its 192 values), the field's sound (a level a line); apac: mode 1, odd
 // picture lines GTIA mode 11 (else mode 9 on all: hi-res grey); swap (APAC's):
-// each row's two lines the other way round; last: the jump after the last
-// line (jp->frame_end, or jp->quit for the fade)
+// each row's two lines the other way round; end: the fade's field, its last
+// record without the marker (the 6502 leaves there)
 void vid_build_field(vid_field_t *f, int lines, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
-	bool apac, bool swap, const vid_jumps_t *jp, uint16_t last);
+	bool apac, bool swap, bool end);
 // the sound from level `from` down to 0 over n lines: the last field, after a key
 void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from, int n);
 // a field's sound up from 0 to what it is over its n lines: a video's first

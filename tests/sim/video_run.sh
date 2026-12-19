@@ -9,7 +9,13 @@
 # clip with the sound packed (29.97 pictures a second: records of 523 and 524
 # samples) and a mode 2 clip (hi-res grey, PAL, packed), each on an NTSC and a
 # PAL machine; and a packed clip of 5 pictures that must go round twice (its
-# last group's spare samples, then the first record again, no fade):
+# last group's spare samples, then the first record again, no fade); RESET in
+# mid-video on a 400/800 and an 800XL (the real OS ROMs: tests/altirra/roms),
+# with the video trace (vtrace: its events, its raw ring, the file the next
+# start writes); and the cart's button in mid-video (button=: the Pico in
+# reset with the bus floating, then a second Pico from its SRAM) on a 400/800
+# (the reset sled first), an 800XL and a PAL 400/800: the 6502 in its RAM,
+# POKEY muted, the menu by itself:
 #   tests/sim/video_run.sh [FIELDS] [FIRMWARE.uf2]
 # FIELDS: the frame the key goes down (default 30: the firmware's own measure of
 # the machine sets the sound's rate from field 21 on, so a run must go past
@@ -56,20 +62,27 @@ run clipp machine=pal period=19855 fields="$FIELDS"
 # the file's end, twice: from its first record again, the sound's position and fraction back to 0
 run c5 machine=pal fields="$FIELDS" loops=2
 run k5 machine=ntsc fields="$FIELDS" loops=2
+# RESET at frame 8, held 150 ms (the player back from the OS's warm start, the field it was in again), and the trace; the trace alone
+run clip machine=ntsc fields="$FIELDS" reset=8 vtrace
+run clip machine=ntsc xl fields="$FIELDS" reset=8 vtrace
+run clip machine=ntsc fields="$FIELDS" vtrace
+# the cart's button in mid-picture (60 ms; on PAL 300 ms at a blank line): the menu back by the real OS's cold start
+run clip machine=ntsc button=12:150:37 hold=60
+run clip machine=ntsc xl button=12:150:37 hold=60
+run clipp machine=pal button=12:250:5 hold=300
 [ -n "${CONTROLS:-}" ] || { echo "video_run: PASS"; exit 0; }
 # The controls, each at settings an unbroken run passes in the time it is
 # given (maxms: 1.5 to 1.9 times what it takes, at most 0.22 s of the Pico's
 # time for 6 fields, 0.26 s for 8, 0.58 s for 24; checked 2026-12-18):
 # core 0's lines a field (PAL ANTIC told NTSC; a mixed machine's lines from its
 # GTIA: v0.3.1's rule), a mixed machine's hues from its ANTIC, the display
-# list, a picture byte, VID_CLOCK written from the cart (the cart accessed the
-# cycle after), the checks' expected sound, WSYNC released early, a file of the
+# list, a picture byte, the checks' expected sound, WSYNC released early, a file of the
 # other standard expected unmapped; the firmware's step a bit off (fields 5-20:
 # no sample moves, only the step check sees it); the first field's sound
 # expected unfaded; a packed file's flag cleared in the firmware's RAM (its
 # sound read a byte a sample); a mode 2 file's mode made 1 there (played as
 # APAC: lines swapped, mode 11)
-for ctl in pal262 dlist badpic fromcart snd wsync nofade; do
+for ctl in pal262 dlist badpic snd wsync nofade; do
 	run clipp machine=pal fields=6 maxms=400 ctl=$ctl
 done
 run k30 machine=ntsc fields=6 maxms=400 ctl=unpacked
@@ -87,4 +100,12 @@ run clip machine=pal fields=24 maxms=900 ctl=norate
 run c30p machine=ntsc fields=24 maxms=900 ctl=norate
 run c25 machine=ntsc period=16855 fields=24 maxms=900 ctl=nominal
 run clipp machine=pal period=19855 fields=24 maxms=900 ctl=nominal
+# RESET with the cart gone from the OS's sight ($BFFC $FF: the player never comes back); the raw ring's word flipped; the
+# cart's button with gone's jump through the window (cart code at the button, as every line was before v0.3.8: the 6502
+# runs the floating bus), with gone's mute left out, and with the hand-back left out (COLDSV with the menu not served)
+run clip machine=ntsc fields=24 reset=8 ctl=nocart
+run clip machine=ntsc fields=10 maxms=1500 vtrace ctl=raw
+for ctl in fromcart nomute nohand; do
+	run clip machine=ntsc button=12:150:37 hold=60 ctl=$ctl
+done
 echo "video_run: PASS"
