@@ -89,9 +89,12 @@ M=(); for i in 01 02 03 04 05 06 07 08 09 10 11; do { printf '\226\002\100\001\2
 # flashfs-f.img (the formats: flashfs-t.img is the text reader's), for the simulation's tapetest: an ATX (tests/mkatx.py's), an
 # ATR, a tape (tests/mkcas.py's) and a tape with an 'fsk ' chunk
 python3 "$HERE/mkatx.py" "$OUT/PROT.ATX"
-python3 "$HERE/mkcas.py" "$OUT/TAPE.CAS"
+# (the tape's boot file, made up: header $00 $02 LOAD $3000 INIT $3006, then (11i + 3) & $FF; VOID.CAS: no boot file)
+python3 -c "import sys; sys.stdout.buffer.write(bytes([0, 2, 0, 0x30, 6, 0x30] + [(11 * i + 3) & 255 for i in range(250)]))" > "$OUT/BOOT.bin"
+python3 "$HERE/mkcas.py" "$OUT/TAPE.CAS" --boot "$OUT/BOOT.bin"
+python3 "$HERE/mkcas.py" "$OUT/VOID.CAS"
 { cat "$OUT/TAPE.CAS"; printf 'fsk \004\000\000\000\001\002\003\004'; } > "$OUT/TURBO.CAS"
-"$OUT/mkflashfs" "$HERE/sim/flashfs-f.img" "$OUT/ALPHA.CAR" "$OUT/PROT.ATX" "$OUT/SHORT.ATR" "$OUT/TAPE.CAS" "$OUT/TURBO.CAS" > /dev/null
+"$OUT/mkflashfs" "$HERE/sim/flashfs-f.img" "$OUT/ALPHA.CAR" "$OUT/PROT.ATX" "$OUT/SHORT.ATR" "$OUT/TAPE.CAS" "$OUT/TURBO.CAS" "$OUT/VOID.CAS" > /dev/null
 echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-big.img, flashfs-4m.img, flashfs-fam.img, flashfs-16.img, flashfs-m.img, flashfs-f.img"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_sio.c" "$FW/atr_sio.c" -o "$OUT/test_atr_sio"
 "$OUT/test_atr_sio"
