@@ -235,7 +235,8 @@ static bool reader_rom_ok(void)
 	return memcmp(&A8PicoCart_rom[RD_PAGE_OFFSET], "TXT1", 4) == 0;
 }
 
-#define CART_CMD_OPEN_ITEM			0x00
+#define CART_CMD_OPEN_ITEM			0x00	// $D501: 0 a folder, 1 a cartridge, 2 an XEX, 3 a disk, 4 an error (its text at $D502), 6 a
+											// video, 7 a text, 8 a CAS, 9 the type list (cart_pick: $D502 how many, $D503 1)
 #define CART_CMD_READ_CUR_DIR		0x01
 #define CART_CMD_GET_DIR_ENTRY		0x02
 #define CART_CMD_UP_DIR				0x03
@@ -287,6 +288,12 @@ typedef struct {
 _Static_assert(sizeof(DIR_ENTRY) == 256, "a directory entry is 256 bytes");
 
 int num_dir_entries = 0; // how many entries in the current directory
+// The list in cart_ram is the type list of a cartridge file without a header (load_file made it; OPEN_ITEM's
+// answer 9): each row's isDir 0, its name the type's (bigcart_types), its filename the CAR type as a one-byte name
+// (1-111: no folder code takes it for a file: no extension, no drive list's image), the file in OPEN_ITEM's path.
+// OPEN_ITEM n starts the file as row n's type; a new list (read_directory, search_directory), UP_DIR, ROOT_DIR
+// end it
+static bool cart_pick;
 
 // The menu's drive list: the disk images MOUNT_ATR_400 mounts ('>' and '<'
 // in the menu), up to ten: the first four are D1:-D4:, and D1: gets every
@@ -361,9 +368,10 @@ int is_cas_file(const char *filename) {
 	return strcasecmp(get_filename_ext((char *)filename), "CAS") == 0;
 }
 
+// (a cartridge image is a .CAR, .ROM or .BIN, whatever is in it: load_file goes by its bytes)
 int is_valid_file(char *filename) {
 	char *ext = get_filename_ext(filename);
-	if (strcasecmp(ext, "CAR") == 0 || strcasecmp(ext, "ROM") == 0
+	if (strcasecmp(ext, "CAR") == 0 || strcasecmp(ext, "ROM") == 0 || strcasecmp(ext, "BIN") == 0
 			|| strcasecmp(ext, "XEX") == 0 || is_disk_file(filename) || is_cas_file(filename) || is_video_file(filename)
 			|| is_text_file(filename))
 		return 1;
@@ -445,6 +453,7 @@ int search_directory(char *path, char *search) {
 	char pathBuf[256];
 	strcpy(pathBuf, path);
 	num_dir_entries = 0;
+	cart_pick = false;
 	int i;
 	FATFS FatFs;
 	if (f_mount(&FatFs, "", 1) == FR_OK) {
@@ -466,6 +475,7 @@ int search_directory(char *path, char *search) {
 int read_directory(char *path) {
 	int ret = 0;
 	num_dir_entries = 0;
+	cart_pick = false;
 	DIR_ENTRY *dst = (DIR_ENTRY *)&cart_ram[0];
 
     if (!fatfs_is_mounted())
@@ -635,11 +645,13 @@ void atari_cart_button_forget(void)
 }
 
 // Something was started: with Remember on, that's what a power-on starts
-static void remember_started(int kind, const char *item)
+// (car_type: the type picked from the list for a file without a header; 0 else)
+static void remember_started(int kind, const char *item, uint8_t car_type)
 {
 	if (!remember_on)
 		return;
 	remember_kind = kind;
+	remember_state.car_type = car_type;
 	strncpy(remember_item, item, REMEMBER_PATH_MAX - 1);
 	remember_item[REMEMBER_PATH_MAX - 1] = 0;
 	remember_store();
@@ -979,18 +991,23 @@ extern bool bank3_next;
 extern uint8_t *const bank3_mem;
 static bool bank3_ready(void);
 
-int load_file(char *filename) {
+// The file the menu opened (OPEN_ITEM) or Remember's (RESUME): a CAS's boot file or an XEX in cart_ram for the
+// loader's feed, or a cartridge image made ready there. A cartridge image, a .CAR, .ROM or .BIN alike, is what its
+// bytes say (docs/superpowers/specs/2026-12-18-cart-type-pick-design.md): its CAR header's type; without one a type
+// of its size this machine serves (bigcart_candidates): type, if it's one of them (the user's pick, or Remember's);
+// else with ask and two or more of them, nothing yet: their list in cart_ram for the user to pick from (cart_pick,
+// and OPEN_ITEM's answer 9 at $D501-$D503: 9, how many, 1); else the first, the guess. Returns the CART_TYPE_* it is,
+// or NONE: errorBuf says why (or the list is there). Flash code, kept out of atari_cart_main (RAM code)
+int __attribute__((noinline)) load_file(char *filename, uint8_t type, bool ask) {
 	FATFS FatFs;
 	int cart_type = CART_TYPE_NONE;
-	int car_file = 0, xex_file = 0;
-	unsigned char carFileHeader[16];
+	int xex_file = 0;
+	uint8_t h[BIGCART_CAR_HEADER] = {0};	// the file's first bytes: a CAR header or not
 	UINT br, size = 0;
 
 	bigcart_forget();	// (cart_ram gets this file)
 	bank3_next = false;
 	cas_loaded = is_cas_file(filename);
-	if (strncasecmp(filename+strlen(filename)-4, ".CAR", 4) == 0)
-		car_file = 1;
 	if (strncasecmp(filename+strlen(filename)-4, ".XEX", 4) == 0)
 		xex_file = 1;
 
@@ -1018,31 +1035,44 @@ int load_file(char *filename) {
 		goto closefile;
 	}
 
-	// read the .CAR file header?
-	if (car_file) {
-		if (f_read(&fil, carFileHeader, 16, &br) != FR_OK || br != 16) {
-			strcpy(errorBuf, "Bad CAR file");
-			goto closefile;
-		}
-	}
-	// Every cartridge image, a CAR or a file without a header, is served from
+	// Every cartridge image, with a CAR header or without, is served from
 	// flash by the one engine on both machines (bigcart.h, bc800.S), on a
 	// 400/800 with bank 3's RAM where it shows nothing (bank3_ready). Nothing
 	// of it is loaded here. (right_slot_seen: a cartridge in an 800's right
 	// slot; never set on an XL/XE)
 	if (!xex_file) {
-		const bigcart_type_t *bt = bigcart_find(car_file ? carFileHeader[7] : bigcart_raw_type(f_size(&fil)));
-		if (!bt)
-			strcpy(errorBuf, car_file ? "Unsupported CAR type" : "Unsupported ROM size ");
-		else if (right_slot_seen && bc_lo(bt))
-			strcpy(errorBuf, BIGCART_MSG_SLOT);
-		// Right slot 8K and 4K (CAR 21, 59) on an XL/XE: nothing would start them. The 800XL's OS (rev 2) only
-		// looks for a left cartridge ($BFFC, $BFFA, $BFFE): no $9FFC, no JMP ($9FFE) in it. (Low bank 8K, 53,
-		// is served there, as atari800 does)
-		else if (!ras_mode && (bt->car_type == 21 || bt->car_type == 59))
-			strcpy(errorBuf, BIGCART_MSG_RIGHT);
-		else if (bigcart_load(&fil, bt, car_file ? 16 : 0, bank3_ready(), bank3_mem))
-			cart_type = CART_TYPE_BIG;
+		uint8_t c[BIGCART_PICK_MAX];
+		uint32_t fsize = f_size(&fil);
+		f_read(&fil, h, sizeof h, &br);	// (a shorter file, a read that fails: zeros, no header; bigcart_load reads it all again)
+		const bigcart_type_t *bt = bigcart_header(h, fsize);
+		uint32_t hdr = bt ? BIGCART_CAR_HEADER : 0;
+		int n = bt ? 0 : bigcart_candidates(fsize, right_slot_seen, !ras_mode, c);
+		bool picked = memchr(c, type, n);	// (type 0, none: no candidate is 0)
+		if (!bt && !memcmp(h, "CART", 4))
+			strcpy(errorBuf, "CAR file is wrong size");		// a header with something wrong in it: bigcart_load's message
+		else if (!bt && !picked && ask && n > 1) {	// the list, in the folder's place: the guess first, as the menu highlights it
+			DIR_ENTRY *e = (DIR_ENTRY *)(void *)cart_ram;
+			memset(e, 0, n * sizeof *e);
+			for (int i = 0; i < n; i++) {
+				e[i].filename[0] = c[i];
+				strcpy(e[i].long_filename, bigcart_find(c[i])->name);
+			}
+			num_dir_entries = n;
+			cart_pick = true;
+			cart_d5xx[0x01] = 9;
+			cart_d5xx[0x02] = n;
+			cart_d5xx[0x03] = 1;	// (as READ_CUR_DIR in a folder; the menu's mode 2 sets back_ok anyway)
+		}
+		else {	// no list: the type picked (allowed here), else the guess; refused here, the guess's message says why (never a
+			// silent start as another type: a 256K XEGS dump on an 800 with a right-slot cart isn't J(atari)Cart); no type that size
+			if (!bt)
+				bt = bigcart_find(picked ? type : bigcart_guess(fsize));
+			const char *no = bt ? bigcart_refused(bt, right_slot_seen, !ras_mode) : "Unsupported ROM size ";
+			if (no)
+				strcpy(errorBuf, no);
+			else if (bigcart_load(&fil, bt, hdr, bank3_ready(), bank3_mem))
+				cart_type = CART_TYPE_BIG;
+		}
 		goto closefile;
 	}
 
@@ -1052,7 +1082,7 @@ int load_file(char *filename) {
 		goto closefile;
 	if (size == sizeof cart_ram - 4) {
 		// that's 128k read, is there any more?
-		if (f_read(&fil, carFileHeader, 1, &br) != FR_OK)
+		if (f_read(&fil, h, 1, &br) != FR_OK)
 			goto closefile;
 		if (br == 1) {
 			strcpy(errorBuf, "Cart file/XEX too big (>128k)");
@@ -2881,14 +2911,18 @@ void __not_in_flash_func(atari_cart_main)()
 				cart_d5xx[0x01] = 0; // path changed
 			}
 			else
-			{	// file/search result
-				if (entry[n].full_path[0])
-					strcpy(path, entry[n].full_path);	// search result
-				else
-					strcpy(path, curPath); // file in current directory
-				strcat(path, "/");
-				strcat(path, entry[n].filename);
-				if (is_disk_file(entry[n].filename))
+			{	// file/search result; with cart_pick a row of the type list: its type, the file in path (load_file)
+				uint8_t type = cart_pick ? entry[n].filename[0] : 0;
+				cart_pick = false;
+				if (!type) {
+					if (entry[n].full_path[0])
+						strcpy(path, entry[n].full_path);	// search result
+					else
+						strcpy(path, curPath); // file in current directory
+					strcat(path, "/");
+					strcat(path, entry[n].filename);
+				}
+				if (is_disk_file(entry[n].filename))	// (a type's one-byte name is none of these)
 				{	// a disk image: ATR or XFD: the menu then sends CART_CMD_MOUNT_ATR_400 (the SIO
 					// trap, on every machine), which mounts the drive list, or
 					// with an empty list this file as D1:
@@ -2922,15 +2956,15 @@ void __not_in_flash_func(atari_cart_main)()
 					}
 				}
 				else
-				{	// ROM, CAR, XEX or CAS
-					cartType = load_file(path);
+				{	// a cartridge image (CAR, ROM, BIN), XEX or CAS
+					cartType = load_file(path, type, true);
 					if (cartType) {
 						cart_d5xx[0x01] = cartType != CART_TYPE_XEX ? 1 : cas_loaded ? 8 : 2;	// file was loaded
-						remember_started(cartType != CART_TYPE_XEX ? REMEMBER_CART : REMEMBER_XEX, path);
+						remember_started(cartType != CART_TYPE_XEX ? REMEMBER_CART : REMEMBER_XEX, path, type);
 						bank3_prepare(bank3_image_size(cartType));
 						bigcart_park();		// (last: a cartridge: core 1 waits for ACTIVATE)
 					}
-					else
+					else if (!cart_pick)	// (cart_pick: several types fit, load_file made their list and answered 9)
 					{
 						cart_d5xx[0x01] = 4;	// error
 						strcpy((char*)&cart_d5xx[0x02], errorBuf);
@@ -2982,13 +3016,13 @@ void __not_in_flash_func(atari_cart_main)()
 			banner_chunk(cart_d5xx);
 		// WHOLE NAME OF ENTRY n: $D501 = its length, and if that's more than
 		// the list shows (MENU_NAME_WIDTH), the name from $D502 (cut at
-		// MENU_LONG_NAME_MAX), for the menu to scroll
+		// MENU_LONG_NAME_MAX), for the menu to scroll. The type list's: 0, no scroll
 		else if (cmd == CART_CMD_GET_LONG_NAME)
 		{
 			int n = cart_d5xx[0x00];
 			DIR_ENTRY *entry = (DIR_ENTRY *)&cart_ram[0];
 			size_t len = 0;
-			if (n < num_dir_entries) {
+			if (n < num_dir_entries && !cart_pick) {
 				len = strlen(entry[n].long_filename);
 				if (len == MENU_NAME_WIDTH)	// the list's name may be a shortened one
 					len = read_long_name(entry[n].full_path[0] ? entry[n].full_path : curPath,
@@ -3005,7 +3039,7 @@ void __not_in_flash_func(atari_cart_main)()
 			bool changed = false;
 			if (cmd == CART_CMD_REMOVE_DRIVE)
 				changed = drive_list_remove_last(&drive_list);
-			else if (n < num_dir_entries && !entry[n].isDir) {
+			else if (n < num_dir_entries && !entry[n].isDir) {	// (a type list's row: no image, nothing added)
 				entry_path(namePath, sizeof(namePath), curPath, &entry[n]);
 				changed = drive_list_add(&drive_list, namePath);
 			}
@@ -3091,8 +3125,8 @@ void __not_in_flash_func(atari_cart_main)()
 					cart_d5xx[0x01] = 3;
 					cartType = CART_TYPE_ATR;
 				}
-				else {
-					cartType = load_file(path);
+				else {	// (a file without a header: the type picked, or the guess; never the list)
+					cartType = load_file(path, remember_state.car_type, false);
 					if (cartType) {
 						cart_d5xx[0x01] = cartType != CART_TYPE_XEX ? 1 : cas_loaded ? 8 : 2;
 						bank3_prepare(bank3_image_size(cartType));
@@ -3108,6 +3142,7 @@ void __not_in_flash_func(atari_cart_main)()
 		// UP A DIRECTORY LEVEL
 		else if (cmd == CART_CMD_UP_DIR)
 		{
+			cart_pick = false;
 			int len = strlen(curPath);
 			while (len && curPath[--len] != '/');
 			curPath[len] = 0;
@@ -3118,6 +3153,7 @@ void __not_in_flash_func(atari_cart_main)()
 		// cart's button there's no remembered folder: the root)
 		else if (cmd == CART_CMD_ROOT_DIR)
 		{
+			cart_pick = false;
 			if (!(first_cmd && path_restored))
 				curPath[0] = 0;
 		}
@@ -3153,7 +3189,7 @@ void __not_in_flash_func(atari_cart_main)()
 				atr_basic_rom = load_basic_rom();
 				cartType = CART_TYPE_ATR_400;
 				cart_d5xx[0x01] = 0;
-				remember_started(REMEMBER_DISKS, path);
+				remember_started(REMEMBER_DISKS, path, 0);
 				bank3_prepare(0);	// (ATR mode's BASIC image is above bank 3's RAM)
 			}
 			else {
@@ -3249,7 +3285,7 @@ void __not_in_flash_func(atari_cart_main)()
 					cart_d5xx[0x01] = 3;
 				}
 			}
-			remember_started(REMEMBER_NO_CART, "");
+			remember_started(REMEMBER_NO_CART, "", 0);
 			bank3_prepare(0);
 			// with bank 3 RAM the menu must cold start and not look at the
 			// cart again, whether the cart stays in ATR mode (3) or only its

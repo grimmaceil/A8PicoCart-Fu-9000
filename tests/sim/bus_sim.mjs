@@ -143,10 +143,10 @@ const symbolAt = (name) => {
 
 // Without bigcart=: a cartridge made ready starts core 1 (bigcart_park): the boot ROM's side of the start
 // sequence is answered here (each word comes back); no second core runs. (An XL/XE bus: only in the runs that
-// make a cartridge ready, cart16 and rtest=cart, button, write: its other runs keep core 0 waiting in
+// make a cartridge ready, cart16 and rtest=cart, button, write, pickwrite: its other runs keep core 0 waiting in
 // multicore_launch_core1. From v0.2.19 an XL/XE's cartridge is parked too: rtest=button and write never got
 // OPEN_ITEM's answer there until this list had them)
-if ((mode !== 'xl' || opts.includes('cart16') || ['cart', 'button', 'write'].some((n) => opts.includes('rtest=' + n))) && !opts.some((x) => x.startsWith('bigcart='))) {
+if ((mode !== 'xl' || opts.includes('cart16') || ['cart', 'button', 'write', 'pickwrite'].some((n) => opts.includes('rtest=' + n))) && !opts.some((x) => x.startsWith('bigcart='))) {
 	const sio = mcu.sio, srd = sio.readUint32.bind(sio), swr = sio.writeUint32.bind(sio), echo = [];
 	sio.readUint32 = (off) => (off === 0x50 ? (echo.length ? 1 : 0) | 2 : off === 0x58 ? (echo.length ? echo.shift() : 0) : srd(off));
 	sio.writeUint32 = (off, v) => (off === 0x54 ? void echo.push(v >>> 0) : swr(off, v));
@@ -544,16 +544,55 @@ const command = (cmd, polls = 40000) => {
 	pollGroup++;
 	for (let i = 0; i < polls; i++) add({ addr: 0xd500, region: 'cctl', rw: 1, poll: 0x11, group: pollGroup });
 };
+// A cartridge image is what its bytes say (bigcart.h; docs/superpowers/specs/2026-12-18-cart-type-pick-design.md).
+// One without a CAR header: OPEN_ITEM answers 9 and lists the types of its size this machine serves, in the folder's
+// place: the guess first (BC_GUESS, the spec's, by K), the rest in the order of bigcart.h's table (BC_TYPES: each row's
+// CAR number, size, whether it shows $8000-$9FFF (bc_lo), name). Left out: what shows $8000-$9FFF on an 800 with a
+// right slot cartridge; Right slot 8K and 4K (21, 59) on an XL/XE. Controls: picktable, the table's order expected (the
+// guess not moved first); pickall, nothing left out
+const BC_TYPES = (() => {
+	const h = readFileSync(new URL('../../source/Pico VSCode Project/a8_pico_cart/bigcart.h', import.meta.url), 'latin1');
+	return [...h.split('bigcart_types[] = {')[1].split('\n};')[0].matchAll(/^\s*\{\s*(\d+),([^\n]*?)\.name = "([^"]*)" \}/gm)].map((m) => {
+		const k = m[2].match(/BC_(?:K8|K16|XEGS)\((\d+)\)/), x = m[2].match(/^\s*\w+,\s*\w+,\s*(\d+),\s*(\d+),/);
+		return { type: Number(m[1]), size: k ? k[1] * 1024 : Number(x[2]), lo: /BC_K16\(|BC_XEGS\(|BC_LBB|BC_LLO/.test(m[2]), name: m[3] };
+	});
+})();
+const BC_GUESS = { 2: 57, 4: 58, 8: 1, 16: 2, 32: 12, 40: 18, 64: 13, 128: 14, 256: 23, 512: 24, 1024: 42, 2048: 64, 4096: 63 };
+// flashfs-pick.img (run_tests.sh), as the menu lists it (sorted by name)
+const PICK_NAMES = ['H33.ROM', 'H45.BIN', 'R002.BIN', 'R008.BIN', 'R012.ROM', 'R016.CAR', 'R040.ROM', 'R256.ROM', 'W016.CAR'];
+const pickCands = (size) => {
+	const ok = (t) => opts.includes('pickall') || !(rightSlot && mode !== 'xl' && t.lo) && !(mode === 'xl' && (t.type === 21 || t.type === 59));
+	const g = opts.includes('picktable') ? null : BC_TYPES.find((t) => t.type === BC_GUESS[size >> 10] && ok(t));
+	return [...(g ? [g] : []), ...BC_TYPES.filter((t) => t.size === size && t !== g && ok(t))];
+};
+// ... that list, after the OPEN_ITEM just sent: 9, its length, the menu's back_ok 1; each row as GET_DIR_ENTRY gives it
+// (a file, the type's name, no margin); no whole name to scroll (GET_LONG_NAME 0); ADD_DRIVE takes none of them (drives:
+// how many the drive list has). nolist: a control, the image expected to open at once
+const pickList = (list, what, drives = 0) => {
+	const rd = (a, expect, w) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what: `${what}: ${w}` });
+	const cmdN = (cmd, n) => { add({ addr: 0xd500, region: 'cctl', rw: 0, data: n }); command(cmd, 4000); };
+	if (opts.includes('nolist')) return rd(0x01, 1, 'OPEN_ITEM: opened at once (a control)');
+	rd(0x01, 9, 'OPEN_ITEM answers the type list'); rd(0x02, list.length, 'its length'); rd(0x03, 1, 'back_ok');
+	list.forEach((t, i) => {
+		cmdN(0x02, i);
+		rd(0x01, 0, `row ${i}: a file`);
+		[...t.name + '\0'].forEach((ch, j) => rd(0x02 + j, ch.charCodeAt(0), `row ${i}: "${t.name}"[${j}]`));
+		rd(MARGIN, 0, `row ${i}: no margin`);
+	});
+	cmdN(0x06, 0); rd(0x01, 0, 'GET_LONG_NAME: nothing to scroll');
+	cmdN(0x07, 0); rd(0x01, 0, 'ADD_DRIVE: nothing added'); rd(0x02, drives, 'ADD_DRIVE: the drives');
+};
 if (dirOpt && !engine) {
-	const [count, first] = dirOpt.slice(8).split(':');
+	// (dirtest=N:NAME:I: entry I's name, not the first's: flashfs-pick.img's H45.BIN, a .BIN the menu lists)
+	const [count, first, at = 0] = dirOpt.slice(8).split(':');
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 	command(0x01);	// CART_CMD_READ_CUR_DIR
 	add({ addr: 0xd501, region: 'cctl', rw: 1, expect: 0, what: 'READ_CUR_DIR status' });
 	add({ addr: 0xd502, region: 'cctl', rw: 1, expect: Number(count), what: 'READ_CUR_DIR entries' });
-	add({ addr: 0xd500, region: 'cctl', rw: 0, data: 0 });
-	command(0x02, 4000);	// CART_CMD_GET_DIR_ENTRY 0
-	add({ addr: 0xd501, region: 'cctl', rw: 1, expect: 0, what: 'entry 0 is a file' });
-	[...first].forEach((ch, i) => add({ addr: 0xd502 + i, region: 'cctl', rw: 1, expect: ch.charCodeAt(0), what: `entry 0 name[${i}]` }));
+	add({ addr: 0xd500, region: 'cctl', rw: 0, data: Number(at) });
+	command(0x02, 4000);	// CART_CMD_GET_DIR_ENTRY I
+	add({ addr: 0xd501, region: 'cctl', rw: 1, expect: 0, what: `entry ${at} is a file` });
+	[...first].forEach((ch, i) => add({ addr: 0xd502 + i, region: 'cctl', rw: 1, expect: ch.charCodeAt(0), what: `entry ${at} name[${i}]` }));
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 }
 
@@ -853,6 +892,11 @@ if (opts.includes('readertest') && !engine) {
      nothing in flash; each change with Remember on goes to the other sector
      with the next sequence number, an unchanged state and everything with
      Remember off to neither.
+   pickwrite (reset=run, flash erased, fs=flashfs-pick.img): Remember on,
+     then R008.BIN, 8K without a header: the type list; the type picked is
+     in the record's byte 15 (the same one again: nothing written; another,
+     the guess: a change); then H45.BIN, whose CAR header says its type: 0
+     there. pickrec=N: a control, N expected there after each pick.
    printer (flash erased): the printer switch (PRINTER, $0C: $D500 = 1
      switches it over, 0 asks; $D501 = 1 if on). It starts as prnkeep= has
      it in RAM (above) unless the reset is a power-on, else on; REMEMBER's
@@ -889,7 +933,7 @@ const crc32 = (bytes) => {
 	return ~c >>> 0;
 };
 // the record, as remember.h has it (version 2; or 1)
-const rRecord = ({ on = true, basic = false, printer = true, bank3Off = false, bank3Old = false, kind = 0, item = '', drives = [] }, seq, version = 2) => {
+const rRecord = ({ on = true, basic = false, printer = true, bank3Off = false, bank3Old = false, kind = 0, item = '', drives = [], carType = 0 }, seq, version = 2) => {
 	const r = new Uint8Array(R_PROGRAM).fill(0xff), size = version === 1 ? R_V1_SIZE : R_SIZE;
 	if (drives.length > (version === 1 ? 4 : 10)) throw new Error('too many drives for a version ' + version + ' record');
 	r.fill(0, 0, size);
@@ -897,6 +941,7 @@ const rRecord = ({ on = true, basic = false, printer = true, bank3Off = false, b
 	r.set([...'A8RM'].map((c) => c.charCodeAt(0)), 0);
 	v.setUint16(4, version, true); v.setUint16(6, size, true); v.setUint32(8, seq, true);
 	r[12] = (on ? 1 : 0) | (basic ? 2 : 0) | (printer ? 0 : 4) | (bank3Old ? 8 : 0) | (bank3Off ? 16 : 0); r[13] = kind; r[14] = drives.length;	// (bit 2: the printer is OFF; bit 3 bank 3 on in the bank3 builds up to 1c9f8aa, ignored now; bit 4 bank 3 switched off with K)
+	r[15] = carType;	// (the type picked from the list for an image without a header: a cartridge's alone; 0 none)
 	r.set([...item].map((c) => c.charCodeAt(0)), 16);
 	drives.forEach((d, i) => r.set([...d].map((c) => c.charCodeAt(0)), 272 + 256 * i));
 	v.setUint32(size - 4, crc32(r.subarray(0, size - 4)), true);
@@ -907,7 +952,7 @@ const rParse = (r) => {
 	const version = v.getUint16(4, true), size = version === 1 ? R_V1_SIZE : R_SIZE;
 	if (String.fromCharCode(...r.subarray(0, 4)) !== 'A8RM' || (version !== 1 && version !== 2) || v.getUint16(6, true) !== size
 		|| v.getUint32(size - 4, true) !== crc32(r.subarray(0, size - 4))) return null;
-	return { seq: v.getUint32(8, true), on: !!(r[12] & 1), basic: !!(r[12] & 2), printer: !(r[12] & 4), bank3Off: !!(r[12] & 16), kind: r[13], item: str(16), drives: Array.from({ length: r[14] }, (_, i) => str(272 + 256 * i)) };
+	return { seq: v.getUint32(8, true), on: !!(r[12] & 1), basic: !!(r[12] & 2), printer: !(r[12] & 4), bank3Off: !!(r[12] & 16), kind: r[13], item: str(16), drives: Array.from({ length: r[14] }, (_, i) => str(272 + 256 * i)), carType: r[15] };
 };
 const K_NOTHING = 0, K_NO_CART = 1, K_CART = 2, K_XEX = 3, K_DISKS = 4;
 // b3rem=on|off|old|k (b3launch, below): Remember's record, in place before
@@ -949,7 +994,7 @@ if (rOpt && !engine) {
 		if (sector === undefined) return null;
 		const [n, bytes] = rWrites[count - 1], got = rParse(bytes);
 		if (n !== sector) return `${what}: sector ${n} written, want ${sector}`;
-		const want = { seq: count, on: true, basic: false, printer: true, bank3Off: false, kind: K_NOTHING, item: '', drives: [], ...state };
+		const want = { seq: count, on: true, basic: false, printer: true, bank3Off: false, kind: K_NOTHING, item: '', drives: [], carType: 0, ...state };
 		if (!got || !same(got, want)) return `${what}: wrote ${JSON.stringify(got)}, want ${JSON.stringify(want)}`;
 		if (bytes[4] !== 2 || (bytes[6] | bytes[7] << 8) !== R_SIZE) return `${what}: wrote a version ${bytes[4]} record of ${bytes[6] | bytes[7] << 8} bytes, want version 2, ${R_SIZE}`;
 		for (let k = R_SIZE; k < R_PROGRAM; k++) if (bytes[k] !== 0xff) return `${what}: byte ${k} after the record isn't $FF`;
@@ -1191,6 +1236,24 @@ if (rOpt && !engine) {
 		writes(9, 0, { on: false }, 'Remember off');
 		remember(1, 3, '', 'R: on again');	// what the menu has now is kept from here
 		writes(10, 1, { basic: true, drives: [LONG_PATH] }, 'R: on again');
+	} else if (name === 'pickwrite') {
+		// (fs=flashfs-pick.img: PICK_NAMES.) R008.BIN has no header: the type list (pickList), the type picked in the
+		// record's byte 15; H45.BIN's header says its type: 0 there
+		const b8 = pickCands(8192), pr = opts.some((x) => x.startsWith('pickrec=')), nf = PICK_NAMES.length;
+		remember(1, 1, '', 'R: on');
+		writes(1, 0, {}, 'R: on');
+		const pick = (t, count, sector, what) => {
+			readDir(nf, 'the root');	// (a loaded file is where the directory was, in cart_ram)
+			cmdN(0x00, PICK_NAMES.indexOf('R008.BIN'), 40000); pickList(b8, `R008.BIN, ${what}`);
+			cmdN(0x00, b8.findIndex((x) => x.type === t), 40000); rd(0x01, 1, `${what}: opened`);
+			writes(count, sector, { kind: K_CART, item: '/R008.BIN', carType: pr ? optNum('pickrec', 0) : t }, what);
+		};
+		pick(44, 2, 1, 'OSS 8K picked');
+		pick(44, 2, 1, 'OSS 8K picked again');
+		pick(1, 3, 0, 'the guess picked');
+		readDir(nf, 'the root');
+		cmdN(0x00, PICK_NAMES.indexOf('H45.BIN'), 40000); rd(0x01, 1, 'OPEN_ITEM on H45.BIN: opened at once');
+		writes(4, 1, { kind: K_CART, item: '/H45.BIN' }, 'a CAR named .BIN started: no type in byte 15');
 	} else if (name === 'printer' || name === 'prnrec' || name === 'prnbutton') {
 		const printer = (n, on, what) => { cmdN(0x0c, n); rd(0x01, on ? 1 : 0, what); };
 		// the switch as it is in RAM now, for the next start
@@ -1662,26 +1725,55 @@ if (bigOpt && !engine) {
 	let NFILES = type === 63 ? 1 : 7;
 	const ras = mode !== 'xl', buf16 = true;	// (the one engine, with its buffer, on both machines; ras: a 400/800: bank 3, the $9FFC patch, the scan's sample point)
 	// famfs: fs=flashfs-fam.img (run_tests.sh: a CAR of every type up to 128K and of the new larger ones, F01.CAR
-	// to F111.CAR, then files without a header, R016.ROM to R128.ROM): bigcart= that type, or rom16, rom32, rom64, rom128
+	// to F111.CAR, then files without a header, R016.ROM to R128.ROM), or fs=flashfs-pick.img (PICK_NAMES: a CAR named
+	// .BIN, H45.BIN, and one named .ROM, H33.ROM: each opened at once as its header says; files without one: R008.BIN, 8K,
+	// made as a Low bank 8K image; R002.BIN, 2K; R012.ROM, 12K; R016.CAR, R016.ROM's bytes named .CAR; R040.ROM, 40K;
+	// R256.ROM, 256K; and W016.CAR, 16K that starts with type 2's CAR header): bigcart= that type, or the file's key: rom16,
+	// rom32, rom64, rom128, rom256, bin8, bin2, rom12, car16, rom40, wcar16; hbin45, hrom33. A file without a header: with
+	// two or more types of its size here the type list (pickList: its rows' names), then OPEN_ITEM of the row of pick=T
+	// (default the first: the guess), and the cartridge must be that type; with fewer the guess, never another type: it
+	// opens at once (bin2: 57), or its refusal (rightslot on a 400/800, BIGCART_MSG_SLOT: rom40's Bounty Bob; rom256's
+	// XEGS 256K, though J(atari)Cart 256K is allowed), or with no type of the size (rom12) "Unsupported ROM size ";
+	// wcar16 "CAR file is wrong size". pickesc: ESC in the list first (below). resume (with reset=por): Remember's record
+	// has the file and pickrec=T in its byte 15 (default pick='s): RESUME must start it as that type if it is one of the
+	// size's here, else as the guess (its refusal: a 16K remembered as 2 with rightslot), no list; pick=T: the type
+	// expected. bcas=T: a control, the script's model type T whatever the firmware was asked for
 	const FAM = [[1, 8], [2, 16], [3, 16], [8, 64], [9, 64], [10, 64], [11, 64], [12, 32], [13, 64], [14, 128], [15, 16], [17, 128], [18, 40], [22, 32], [23, 256], [24, 512], [25, 1024],
 		[26, 16], [27, 32], [28, 64], [29, 128], [33, 32], [34, 64], [35, 128], [36, 256], [37, 512], [38, 1024], [39, 8], [40, 16], [41, 128], [43, 128], [44, 8], [45, 16], [46, 4],
 		[50, 64], [51, 128], [52, 32], [54, 128], [55, 256], [56, 512], [57, 2], [58, 4],
 		[21, 8], [53, 8], [59, 4], [67, 64], [69, 32], [70, 64], [104, 8], [105, 16], [106, 32], [107, 64], [108, 128], [109, 256], [110, 512], [111, 1024]];
-	const RAW = { rom16: [2, 16], rom32: [12, 32], rom64: [13, 64], rom128: [14, 128] };
+	const RAW = { bin2: [2, 'R002.BIN'], bin8: [8, 'R008.BIN'], rom12: [12, 'R012.ROM'], rom16: [16, 'R016.ROM'], car16: [16, 'R016.CAR'], wcar16: [16, 'W016.CAR'],
+		rom32: [32, 'R032.ROM'], rom40: [40, 'R040.ROM'], rom64: [64, 'R064.ROM'], rom128: [128, 'R128.ROM'], rom256: [256, 'R256.ROM'] };
+	const HDR = { hbin45: [45, 16, 'H45.BIN'], hrom33: [33, 32, 'H33.ROM'] };
 	// (the menu's directory is sorted by name: F104.CAR comes after F10.CAR)
-	const famNames = [...FAM.map((f) => `F${String(f[0]).padStart(2, '0')}.CAR`), ...Object.keys(RAW).map((k) => `R${String(RAW[k][1]).padStart(3, '0')}.ROM`)].sort();
+	const famNames = (fsOpt && fsOpt.endsWith('flashfs-pick.img') ? PICK_NAMES
+		: [...FAM.map((f) => `F${String(f[0]).padStart(2, '0')}.CAR`), 'R016.ROM', 'R032.ROM', 'R064.ROM', 'R128.ROM']).sort();
 	let famBT = null, bcHdr = 16;
+	const resume = opts.includes('resume'), esc = (opts.find((x) => x.startsWith('pickesc')) || '').slice(8) || opts.includes('pickesc');
+	if (esc && !famNames.includes('F01.CAR')) throw new Error('pickesc: fs=flashfs-fam.img (F01.CAR opened after ESC)');
 	if (opts.includes('famfs')) {
-		const name = bigOpt.slice(8);
-		NFILES = FAM.length + 4;
-		if (RAW[name]) { famBT = { idx: famNames.indexOf(`R${String(RAW[name][1]).padStart(3, '0')}.ROM`), size: RAW[name][1] * 1024, type: RAW[name][0] }; bcHdr = 0; }
-		else { const i = FAM.findIndex((f) => f[0] === Number(name)); if (i < 0) throw new Error(`no type ${name} in flashfs-fam.img`); famBT = { idx: famNames.indexOf(`F${String(name).padStart(2, '0')}.CAR`), size: FAM[i][1] * 1024, type: FAM[i][0] }; }
+		const name = bigOpt.slice(8), at = (file) => { const i = famNames.indexOf(file); if (i < 0) throw new Error(`no ${file} in ${fsOpt}`); return i; };
+		NFILES = famNames.length;
+		for (const [t, k] of FAM) if ((BC_TYPES.find((x) => x.type === t) || {}).size !== k * 1024) throw new Error(`bigcart.h's table as read here: type ${t} isn't ${k}K`);
+		if (RAW[name]) {
+			// (its bytes: the pattern, 0 at the place the OS reads as $9FFC; R008.BIN a start address there, $8010 at $9FFE.)
+			// One type here or none: no list (cands null), the guess (refused here: its refusal, want below), or no type: 'size'.
+			// RESUME: no list, pickrec's type if one of the size's here, else the guess
+			const [k, file] = RAW[name], cands = name === 'wcar16' ? [] : pickCands(k * 1024), rec = optNum('pickrec', 0);
+			const pick = optNum('pick', resume && cands.some((t) => t.type === rec) ? rec : !resume && cands.length > 1 ? cands[0].type : BC_GUESS[k] || 0), row = cands.findIndex((t) => t.type === pick);
+			if (!resume && cands.length > 1 && row < 0) throw new Error(`pick=${pick}: not in ${file}'s type list here`);
+			famBT = { idx: at(file), file, size: k * 1024, type: pick, pick, cands: cands.length > 1 ? cands : null, row, raw: k === 8 ? { 0x1ffc: 0, 0x1ffe: 0x10, 0x1fff: 0x80 } : { 0x1ffc: 0 },
+				want: name === 'wcar16' ? 'carsize' : pick ? '' : 'size' };
+			bcHdr = 0;
+		} else if (HDR[name]) famBT = { idx: at(HDR[name][2]), file: HDR[name][2], size: HDR[name][1] * 1024, type: HDR[name][0], car: HDR[name][0] };
+		else { const i = FAM.findIndex((f) => f[0] === Number(name)); if (i < 0) throw new Error(`no type ${name} in flashfs-fam.img`); famBT = { idx: famNames.indexOf(`F${String(name).padStart(2, '0')}.CAR`), size: FAM[i][1] * 1024, type: FAM[i][0], car: FAM[i][0] }; }
+		if (opts.some((x) => x.startsWith('bcas='))) famBT.type = optNum('bcas', 0);
 	}
 	// (bcimg= with a type that isn't one of the seven: the file's own size)
 	const bcImg0 = (opts.find((x) => x.startsWith('bcimg=')) || '').slice(6);
 	const BT = famBT || BT0 || (bcImg0 ? { idx: 0, size: readFileSync(bcImg0).length - 16 } : null);
 	if (!BT) throw new Error(`no big cart type ${type}`);
-	if (!BT.type) BT.type = type;
+	BT.type ??= type;	// (famfs's always has one: 0 for rom12, no type 12K)
 	const hdr = readFileSync(new URL('../../source/Pico VSCode Project/a8_pico_cart/bigcart.h', import.meta.url), 'latin1');
 	const def = (name) => { const m = hdr.match(new RegExp(`#define\\s+${name}\\s+"?([^"\\r\\n\\t]+)"?`)); if (!m) throw new Error(`${name} not in bigcart.h`); return m[1]; };
 	const hasSym = (name) => new RegExp(`\\s${name}\\s*$`, 'm').test(readFileSync(mapPath, 'utf8'));
@@ -1691,7 +1783,8 @@ if (bigOpt && !engine) {
 	const everLo = M.lo || (BT.type >= 54 && BT.type <= 56), lo0 = M.lo, hi0 = M.hi;	// (what it shows at power-on)
 	BT.fn = everLo || b3on ? 'bc_read16' : 'bc_read8';
 	if (!BT.fam) { BT.fam = everLo ? 's4s5' : 's5'; BT.bank = 8192; BT.banks = 1; BT.start = 0; }
-	const want = (opts.find((x) => x.startsWith('bcwant=')) || '').slice(7) || (mode !== 'xl' && opts.includes('rightslot') && everLo ? (BT.size > 131072 ? 'slot' : 'slot16') : mode === 'xl' && (BT.type === 21 || BT.type === 59) ? 'right' : opts.includes('bcbad') ? 'check' : hasSym(BT.fn) ? 'run' : 'noengine');
+	const want = (opts.find((x) => x.startsWith('bcwant=')) || '').slice(7) || BT.want || (mode !== 'xl' && opts.includes('rightslot') && everLo ? (BT.size > 131072 ? 'slot' : 'slot16') : mode === 'xl' && (BT.type === 21 || BT.type === 59) ? 'right' : opts.includes('bcbad') ? 'check' : hasSym(BT.fn) ? 'run' : 'noengine');
+	const refused = ['slot', 'slot16', 'right', 'size', 'carsize'].includes(want);	// (load_file's message, nothing loaded)
 	const RX_DELAY = Number(def('BIGCART_RX_DELAY')), PASSES = Number(def(BT.size > 2097152 ? 'BIGCART_PREFLIGHT_PASSES_BIG' : 'BIGCART_PREFLIGHT_PASSES'));
 	// bcreuse: READ_CUR_DIR between OPEN_ITEM and ACTIVATE
 	const reuse = opts.includes('bcreuse');
@@ -1703,8 +1796,12 @@ if (bigOpt && !engine) {
 	// (flashfs-fam.img's images have 0 at the place the OS reads as $9FFC at power-on, where the type shows $8000-$9FFF then)
 	// (... and the images for $8000 only a start address there, $8010 or $9010, at $9FFE: the OS's JMP ($9FFE))
 	const llo = [21, 53, 59].includes(BT.type);
-	const zeroAt = famBT && M.lo ? (BT.type === 18 ? 0x4ffc : llo ? BT.size - 4 : 0x1ffc) : -1;
-	const BIGPAT = bcFile ? (p) => bcFile[16 + p] : (p) => (p === zeroAt ? 0 : llo && famBT && p === zeroAt + 2 ? 0x10 : llo && famBT && p === zeroAt + 3 ? 0xa0 - (BT.size >> 8) : (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff);
+	// (the file's own bytes: a CAR's as run_tests.sh made it for its header's type, car; a file without a header's: raw)
+	const car = famBT ? famBT.car : 0, carLlo = [21, 53, 59].includes(car);
+	const zeroAt = car && cartModel(car, BT.size, () => 0, false).lo ? (car === 18 ? 0x4ffc : carLlo ? BT.size - 4 : 0x1ffc) : -1;
+	const bigPat = (p) => (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff;
+	const BIGPAT = bcFile ? (p) => bcFile[16 + p] : famBT && famBT.raw ? (p) => famBT.raw[p] ?? bigPat(p)
+		: (p) => (p === zeroAt ? 0 : carLlo && p === zeroAt + 2 ? 0x10 : carLlo && p === zeroAt + 3 ? 0xa0 - (BT.size >> 8) : bigPat(p));
 	// (nothing of the image is kept in RAM: every byte the preflight reads is a flash read)
 	const nSect = (BT.size + bcHdr + 511) >> 9, flashBytes = BT.size;
 
@@ -1726,7 +1823,7 @@ if (bigOpt && !engine) {
 
 	// ---- the flash interface (as usb_sim.mjs's) ----
 	const ssi = { ctrlr0: 0, ctrlr1: 0, ssienr: 0, baudr: 0, dly: 0, spi: 0, edge: 0, fifo: [], last: 0 };
-	big = { type, want, ssi, normal: null, fast: 0, slowDuring: 0, active: false, flashCode: 0, writes: 0, bad: 0, };
+	big = { type: BT.type, want, ssi, normal: null, fast: 0, slowDuring: 0, active: false, flashCode: 0, writes: 0, bad: 0, };
 	const ssiDev = mcu.peripherals[0x18000];
 	ssiDev.readUint32 = (offset) => {
 		switch (offset) {
@@ -1940,9 +2037,17 @@ if (bigOpt && !engine) {
 	const text = (a, str, what) => [...str].forEach((ch, i) => rd(a + i, ch.charCodeAt(0), `${what}[${i}]`));
 	const act = (fn) => add({ addr: 0x0600, region: 'ram', rw: 1, action: fn });
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
-	command(0x01);
-	rd(0x01, 0, 'READ_CUR_DIR status');
-	rd(0x02, bcFile ? optNum('bcfiles', 1) : NFILES, 'READ_CUR_DIR entries');
+	// resume (reset=por): Remember's record, placed here, has the file pending: REMEMBER answers so (on, pending, the
+	// printer) with its name, and RESUME (below, in OPEN_ITEM's place) starts it. No READ_CUR_DIR, no OPEN_ITEM
+	if (resume) {
+		mcu.flash.set(rRecord({ kind: K_CART, item: '/' + BT.file, carType: optNum('pickrec', BT.pick) }, 1), R_BASE);
+		add({ addr: 0xd500, region: 'cctl', rw: 0, data: 0 }); command(0x0a, 40000);
+		rd(0x01, 13, 'REMEMBER: on, pending, the printer'); text(0x02, BT.file + '\0', 'REMEMBER: the name');
+	} else {
+		command(0x01);
+		rd(0x01, 0, 'READ_CUR_DIR status');
+		rd(0x02, bcFile ? optNum('bcfiles', 1) : NFILES, 'READ_CUR_DIR entries');
+	}
 	act(() => { big.normal = { ...ssi }; big.clk0 = mcu.clkSys; return ssi.baudr === 4 && ssi.ssienr === 1 ? null : `the menu's flash clock divider is ${ssi.baudr}, want 4`; });
 	// (before OPEN_ITEM: core 1 gets the sample point when the cartridge is made ready)
 	if (ras && opts.find((x) => x.startsWith('delay='))) act(() => {
@@ -1957,22 +2062,54 @@ if (bigOpt && !engine) {
 		mcu.sramView.setUint8(symbolAt('bank3_wanted') - 0x20000000, 1);
 		return null;
 	});
-	add({ addr: 0xd500, region: 'cctl', rw: 0, data: BT.idx });
+	// (the file as the folder lists it: a .BIN among them)
+	if (BT.file && !resume) { add({ addr: 0xd500, region: 'cctl', rw: 0, data: BT.idx }); command(0x02, 4000); text(0x02, BT.file + '\0', `entry ${BT.idx}`); }
+	if (BT.cands && !resume) {
+		const open = () => { add({ addr: 0xd500, region: 'cctl', rw: 0, data: BT.idx }); command(0x00, 40000); };
+		open();
+		pickList(BT.cands, BT.file);
+		if (esc) {
+			// pickesc: ESC (B, the stick left on the first row): the menu reads the folder again, its names are back;
+			// ACTIVATE is refused (nothing chosen), nothing read at the fast divider, neither loop started; then the file
+			// again: the list. pickesc=ctl: a control, the first row picked instead of ESC (the cart ready): must fail
+			if (esc === 'ctl') { add({ addr: 0xd500, region: 'cctl', rw: 0, data: 0 }); command(0x00, Math.round(BT.size / 1048576 * 700000 * PASSES) + 80000); rd(0x01, 1, 'OPEN_ITEM of the first row (a control)'); }
+			else {
+				command(0x01); rd(0x01, 0, 'ESC: READ_CUR_DIR status'); rd(0x02, NFILES, 'ESC: READ_CUR_DIR entries');
+				add({ addr: 0xd500, region: 'cctl', rw: 0, data: BT.idx }); command(0x02, 4000); text(0x02, BT.file + '\0', `ESC: entry ${BT.idx}`);
+			}
+			command(0xff, 4000);
+			rd(0x01, 1, 'ACTIVATE after ESC: refused');
+			text(0x02, 'Ignored cmd FF', 'ACTIVATE refused: message');
+			for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+			act(() => (big.fast || ssi.baudr !== big.normal.baudr || guard.on || c1.on ? `after ESC: ${big.fast} flash reads at divider ${BIG_DIV}, the divider ${ssi.baudr}, the read loop ${guard.on ? 'on' : 'off'}, core 1 ${c1.on ? 'in its code' : 'not'}: want nothing started` : null));
+			// ... and another entry opened is itself: the folder's F01.CAR (Standard 8K, a header), answer 1, its preflight
+			// 8K's. (The pick flag left set by READ_CUR_DIR: the entry's name's first letter, 'F', taken for a type and the
+			// list's file kept in path: its list again, 9.) Its reads at the fast divider aren't counted for the pick below
+			if (esc !== 'ctl') {
+				add({ addr: 0xd500, region: 'cctl', rw: 0, data: famNames.indexOf('F01.CAR') }); command(0x00, Math.round(8192 / 1048576 * 700000 * PASSES) + 80000);
+				rd(0x01, 1, 'ESC, then OPEN_ITEM on F01.CAR: opened');
+				act(() => { const n = big.fast; big.fast = 0; return n === 8192 * PASSES ? null : `ESC, then F01.CAR: its preflight read ${n} bytes at divider ${BIG_DIV}, want ${PASSES} passes of its 8K`; });
+			}
+			open(); rd(0x01, 9, 'OPEN_ITEM after ESC: the list again'); rd(0x02, BT.cands.length, 'OPEN_ITEM after ESC: its length');
+		}
+	}
+	add({ addr: 0xd500, region: 'cctl', rw: 0, data: BT.cands && !resume ? BT.row : BT.idx });
 	act(() => { big.polls0 = results.pollCycles; return null; });
 	// OPEN_ITEM: the views, the preload, the preflight (as command(), but its polls are one object: millions of them for 2 MB)
-	add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0x00 });
+	add({ addr: 0xd5df, region: 'cctl', rw: 0, data: resume ? 0x0b : 0x00 });
 	pollGroup++;
 	{
 		const poll = { addr: 0xd500, region: 'cctl', rw: 1, poll: 0x11, group: pollGroup };
-		const polls = want === 'slot' || want === 'slot16' || want === 'right' ? 4000 : want === 'check' ? Math.round(BT.size / 1048576 * 700000) + 80000 : Math.round(BT.size / 1048576 * 700000 * PASSES) + 80000;
+		const polls = refused ? 4000 : want === 'check' ? Math.round(BT.size / 1048576 * 700000) + 80000 : Math.round(BT.size / 1048576 * 700000 * PASSES) + 80000;
 		for (let i = 0; i < polls; i++) add(poll);
 	}	// OPEN_ITEM: the views, the preload, the preflight
 	const msg = { noengine: 'BIGCART_MSG_NO_ENGINE', check: 'BIGCART_MSG_CHECK', slot: 'BIGCART_MSG_SLOT', right: 'BIGCART_MSG_RIGHT' }[want];
-	const msgText = want === 'slot16' ? def('BIGCART_MSG_SLOT') : msg ? def(msg) : '';
+	const msgText = { slot16: def('BIGCART_MSG_SLOT'), size: 'Unsupported ROM size ', carsize: 'CAR file is wrong size' }[want] ?? (msg ? def(msg) : '');	// (load_file's own two)
 	if (want === 'run') rd(0x01, 1, 'OPEN_ITEM: a cartridge, ready to start');
 	// the menu's line before the start (bigcart.h's BC8_MSG_RUN, at $D5A0), on both machines
 	if (want === 'run') text(0xa0, def('BC8_MSG_RUN') + '\0', 'OPEN_ITEM: the launch line');
 	else { rd(0x01, 4, `OPEN_ITEM: an error (${want})`); text(0x02, msgText + '\0', 'OPEN_ITEM: message'); }
+	if (resume) act(() => (rWrites.length || rStrikes.length ? `RESUME: Remember's record written ${rWrites.length} times, struck out ${rStrikes.length}: want neither` : null));
 	act(() => {
 		if (ssi.baudr !== big.normal.baudr || ssi.dly !== big.normal.dly || ssi.ssienr !== 1 || ssi.ctrlr0 !== big.normal.ctrlr0 || ssi.spi !== big.normal.spi)
 			return `after OPEN_ITEM the SSI isn't as before: divider ${ssi.baudr}, RX delay ${ssi.dly}`;
@@ -1982,7 +2119,7 @@ if (bigOpt && !engine) {
 		big.openMs = (results.pollCycles - big.polls0) * T / 1e6;
 		console.log(`  OPEN_ITEM answered after ${big.openMs.toFixed(0)} ms (${(BT.size / 1024) | 0}K, ${want})`);
 		if (BT.size > 2097152 && big.openMs > 2000) return `OPEN_ITEM took ${big.openMs.toFixed(0)} ms, want 2000 at most`;
-		if (want === 'slot' || want === 'slot16' || want === 'right') return big.fast || big.writes ? `a right slot cartridge: ${big.fast} fast flash reads, ${big.writes} SSI writes, want none` : null;
+		if (refused) return big.fast || big.writes ? `refused (${want}): ${big.fast} fast flash reads, ${big.writes} SSI writes, want none` : null;
 		const timed = 0;
 		const passes = (big.fast - timed) / flashBytes;
 		// the check ran at the run clock and voltage, and the menu has its own again
@@ -2776,27 +2913,24 @@ if (diagCmd && diagOpt) {
 	answer(0x01, c === 0x31 || c === 0x33 ? 0 : 1, `the re-sent $${c.toString(16)}'s answer after the watchdog reboot`);
 	[...(diagOpt === 'fault' ? 'Pico fault PC 10001234' : 'Pico stalled in cmd')].forEach((ch, i) => answer(2 + i, ch.charCodeAt(0), `the reboot's text[${i}]`));
 }
-// cart16 (with fs=flashfs-16.img: ALPHA.CAR, 8K, then BIG16K.ROM, 16K):
-// OPEN_ITEM on each. With rightslot on a 400/800 (a cartridge in the 800's
-// right slot, RD4 high at the cart's start) the 16K one is refused with its
-// message, its loop would drive reads at $8000-$9FFF; the 8K one opens.
-// Without rightslot, or on an XL/XE bus, both open
+// cart16 (with fs=flashfs-16.img: ALPHA.CAR, 8K, then BIG16K.ROM, 16K without a header): OPEN_ITEM on each. The 8K
+// one opens; the 16K one gives the type list (pickList), whose first row opens: Standard 16K, the guess. With
+// rightslot on a 400/800 (a cartridge in the 800's right slot, RD4 high at the cart's start) the list has only the
+// types that leave $8000-$9FFF to that cartridge, OSS 034M first
 if (opts.includes('cart16')) {
 	const answer = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
-	const refuse = rightSlot && mode !== 'xl';
-	for (const [n, what, ok] of [[0, 'ALPHA.CAR (8K)', true], [1, 'BIG16K.ROM (16K)', !refuse]]) {
+	for (const [n, what] of [[0, 'ALPHA.CAR (8K)'], [1, 'BIG16K.ROM (16K)']]) {
 		// (the directory again each time: a loaded image overwrites it)
 		command(0x01, 20000);
 		answer(0x01, 0, 'READ_CUR_DIR status');
 		add({ addr: 0xd500, region: 'cctl', rw: 0, data: n });
 		command(0x00, 20000);
-		answer(0x01, ok ? 1 : 4, `OPEN_ITEM ${what}: ${ok ? 'opened' : 'refused'}`);
-		if (!ok) [...'Cart needs right slot empty'].forEach((ch, i) => answer(2 + i, ch.charCodeAt(0), `the refusal's text[${i}]`));
+		if (n) { pickList(pickCands(16384), what); add({ addr: 0xd500, region: 'cctl', rw: 0, data: 0 }); command(0x00, 20000); }
+		answer(0x01, 1, `OPEN_ITEM ${what}: opened`);
 	}
-	// launch16 (where the 16K one opened): ACTIVATE, and the 16K cartridge
-	// maps: RD4 and RD5 driven high. On an XL/XE whatever RD4 read at the
-	// cart's start
-	if (opts.includes('launch16') && !refuse) {
+	// launch16 (where the first row shows $8000-$9FFF: not with a right slot cartridge): ACTIVATE, and the 16K
+	// cartridge maps: RD4 and RD5 driven high. On an XL/XE whatever RD4 read at the cart's start
+	if (opts.includes('launch16') && pickCands(16384)[0].lo) {
 		add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff });	// ACTIVATE_CART
 		for (let i = 0; i < 64; i++) add(idle(i));
 		add({ addr: 0x0600, region: 'ram', rw: 1, action: () => ([RD4, RD5].every((g) => mcu.gpio[g].outputEnable && mcu.gpio[g].outputValue) ? null : `the 16K cartridge: RD4 ${mcu.gpio[RD4].outputEnable ? (mcu.gpio[RD4].outputValue ? 'high' : 'low') : 'not driven'}, RD5 ${mcu.gpio[RD5].outputEnable ? (mcu.gpio[RD5].outputValue ? 'high' : 'low') : 'not driven'}: want both driven high`) });
@@ -2934,7 +3068,7 @@ if (mapPath) { try { menuFlag = symbolAt('cart_d5xx') - 0x20000000; } catch { me
 const maxNanos = cpuRun ? 1e15 : optNum('maxms', 400) * 1e6;	// 400ms of simulated time is plenty (bcrun=: to the program's end)
 // rtest: the firmware's flash_remember_write(sector, record), done here
 let rHook = null, rStrikeHook = null;
-if ((rOpt || opts.find((x) => x.startsWith('b3rem='))) && mapPath) {
+if ((rOpt || opts.find((x) => x.startsWith('b3rem=')) || (bigOpt && opts.includes('resume'))) && mapPath) {
 	rHook = symbolAt('flash_remember_write') & ~1;
 	rStrikeHook = symbolAt('flash_remember_strike') & ~1;
 }

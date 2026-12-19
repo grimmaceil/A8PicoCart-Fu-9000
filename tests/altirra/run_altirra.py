@@ -225,7 +225,7 @@ def switch_names(row):
 
 def fixed_rows(screen, basic, printer, remember, mark=None, search=False):
     """Problems with a saved screen's rows 0-4, 22 and 23: nothing under the
-    banner, the help line (its end: search=True, a search's list), the
+    banner, the help line (its end: search, see help_text), the
     switch line with these switches on (mark: K=48K, see switch_line)."""
     p = []
     if any(screen[0:2] + bytes([screen[2] & 0x7F]) + screen[3:200]):	# (but E:'s cursor, an inverse blank at row 0, column 2)
@@ -236,14 +236,20 @@ def fixed_rows(screen, basic, printer, remember, mark=None, search=False):
                  % (SWITCH_ROW, switch_names(row), switch_names(switch_line(basic, printer, remember, mark))))
     row = screen[HELP_ROW * 40:HELP_ROW * 40 + 40]
     if row != help_line(search):
-        p.append('row %d, the help line: %s, want "%s" in inverse' % (HELP_ROW, row.hex(' '), HELP_LINE))
+        p.append('row %d, the help line: %s, want "%s" in inverse' % (HELP_ROW, row.hex(' '), help_text(search)))
     return p
 
 
+def help_text(search=False):
+    """Row 22's text (show_diag): the help line; for a search's list (search
+    True) "[Search results]" in the place of its last 16 characters, or the
+    text search gives (the type list's "[Pick cart type]")."""
+    return HELP_LINE[:24] + (search if isinstance(search, str) else '[Search results]' if search else HELP_LINE[24:])
+
+
 def help_line(search=False):
-    """Row 22: the help line in inverse; for a search's list "[Search
-    results]" in the place of its last 16 characters (show_diag)."""
-    return screen_codes(HELP_LINE[:24] + ('[Search results]' if search else HELP_LINE[24:]), True)
+    """Row 22 as the screen has it: help_text in inverse."""
+    return screen_codes(help_text(search), True)
 
 
 def percom(nsec, secsize):
@@ -264,6 +270,12 @@ def bigcart_msg(name):
     return re.search(r'#define\s+%s\s+"([^"]*)"' % name, h).group(1)
 
 
+def bigcart_names():
+    """{CAR type: its name in the menu's type list}, from bigcart.h's bigcart_types[]."""
+    h = open(os.path.join(HERE, '..', '..', 'source', 'Pico VSCode Project', 'a8_pico_cart', 'bigcart.h')).read()
+    return {int(t): n for t, n in re.findall(r'^\s*\{\s*(\d+),[^\n]*\.name = "([^"]*)"', h, re.M)}
+
+
 def pattern32(text):
     """text as a 32-byte segment's init_pattern, NUL-padded."""
     assert len(text) < 32
@@ -277,8 +289,11 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
                 cart=False, xex=False, sled=True, ras=True, hold_ms=250, boot_ms=20, printer=True, big=0,
                 bank3_off=False, bank3_bad=False, nfiles=None, multi=0,
                 prn_gap_ms=10000, txt_lines=0, early_answer=False,
-                atx=False, atx_timed=True, tape=0, cas_trap=True, folder=False):
-    """txt_lines: the rows of the text reader's file (text.bin; 0: the menu
+                atx=False, atx_timed=True, tape=0, cas_trap=True, folder=False, pick=()):
+    """pick: the menu's first file is a cartridge image without a CAR header
+    that may be any of these types (CAR numbers, the guess first): OPEN_ITEM
+    on it answers with their list (PICK; empty: no such file).
+    txt_lines: the rows of the text reader's file (text.bin; 0: the menu
     has no text file).
     prn_gap_ms: the pause without printer output after which a record starts
     a new print file (the firmware's is 10 s).
@@ -320,6 +335,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
     ndrives = 0 if tape else 2 if disk2 else 1
     disksize2, secsize2, nsec2 = disk2 or (128, 128, 1)	# (a placeholder the model never serves)
     text = open(os.path.join(HERE, 'a8pc400.atdevice.in')).read()
+    names = bigcart_names()
     subs = {'DISKSIZE': disksize, 'SECSIZE': secsize, 'NSEC': nsec, 'BUSY': busy, 'WBUSY': wbusy,
             'STAT0': status0(nsec, secsize), 'MENU': int(menu), 'BASIC': int(basic), 'WANT': int(want),
             'CORRUPT': int(corrupt), 'WCORRUPT': int(wcorrupt), 'CSEC': int(csec),
@@ -341,6 +357,9 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'TAPE': int(bool(tape)), 'TAPESIZE': tape or 16, 'CASTRAP': int(cas_trap),
             'BANNERSIZE': len(open(os.path.join(os.path.dirname(path), 'banner.bin'), 'rb').read()),
             'FOLDER': int(folder),
+            'PICK': int(bool(pick)), 'NPICK': len(pick), 'PICKSIZE': 40 * max(len(pick), 1),
+            # (picks: 40 bytes a row, the CAR type, then its name, NUL-padded)
+            'PICKS': ', '.join('$%02X' % b for t in pick for b in bytes([t]) + names[t].encode('ascii').ljust(39, b'\0')) or '0',
             'ATX': int(atx), 'ATXTIME': int(atx_timed), 'DISKOFF': 0 if atx else 16, 'ASPT': 26 if nsec == 1040 else 18,
             'AREV': us(ATX_REV_US), 'ACMD': us(ATX_CMD_US), 'ASTEP': us(ATX_STEP_US), 'ASETTLE': us(ATX_SETTLE_US),
             'ASEC': us(ATX_SECTOR_MFM_US if nsec == 1040 else ATX_SECTOR_FM_US), 'AXFER': us(ATX_XFER_US)}
@@ -379,8 +398,10 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
         game_rom=None, xex=None, cart_runs=False, xex_in_menu=False, sled=True, big=0, big_rom=None,
         hold_ms=250, boot_ms=20, printer_on=True, bank3_off=False, bank3_bad=False, nfiles=None, multi=0,
         prn_gap_ms=10000, text=None, early_answer=False, atx_timed=True, stop_ends=False,
-        cas=None, cas_trap=True, folder=False):
-    """cas: a CAS file: the model then has a tape and no drives (atr may be
+        cas=None, cas_trap=True, folder=False, pick=()):
+    """pick: the menu's first file is a cartridge image without a header,
+    these types its list (see make_device); the one picked starts as game_rom.
+    cas: a CAS file: the model then has a tape and no drives (atr may be
     None); cas_trap False: without the tape's trap (a control).
     stop_ends: a CPU that stops (a jam, a BRK: the debugger's window says
     "stopped") ends the run as 'stopped' at once; else it waits out the
@@ -472,7 +493,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
                 nfiles=nfiles, multi=multi, prn_gap_ms=prn_gap_ms,
                 txt_lines=len(rows) // 40 if text else 0, early_answer=early_answer,
                 atx=is_atx(atr), atx_timed=atx_timed,
-                tape=os.path.getsize(cas) if cas else 0, cas_trap=cas_trap, folder=folder)
+                tape=os.path.getsize(cas) if cas else 0, cas_trap=cas_trap, folder=folder, pick=pick)
     osdata = open(osrom, 'rb').read()
     assert len(osdata) == (16384 if ostype == 'xl' else 10240), 'OS ROM size'
     nmi = osdata[-6] | osdata[-5] << 8	# $FFFA
@@ -662,7 +683,7 @@ def parse_trace(txt):
 REPORTS = ('A8PC_ATRMODE', 'A8PC_PRN', 'A8PC_PRNFILE', 'A8PC_PRNGAP', 'A8PC_SWAP', 'A8PC_FLIP', 'A8PC_RETRY', 'A8PC_RESEND', 'A8PC_CART', 'A8PC_XEX',
            'A8PC_BUTTON', 'A8PC_OFF', 'A8PC_BIG', 'A8PC_RAM', 'A8PC_RAMSIZ', 'A8PC_VERDICT', 'A8PC_BANKRAM', 'A8PC_OPEN',
            'A8PC_RDHIGH', 'A8PC_SELFTEST', 'A8PC_RDOPEN', 'A8PC_RDMOVE', 'A8PC_RDCLOSE', 'A8PC_RDSTRAY',
-           'A8PC_ATXT', 'A8PC_ATXR', 'A8PC_TAPE', 'A8PC_UPDIR')
+           'A8PC_ATXT', 'A8PC_ATXR', 'A8PC_TAPE', 'A8PC_UPDIR', 'A8PC_PICK', 'A8PC_ACTIVATE')
 
 
 def parse_reports(txt):

@@ -87,7 +87,7 @@ static remember_state_t state_of(bool remember, bool basic, int kind, const char
 static bool same_state(const remember_state_t *a, const remember_state_t *b)
 {
 	if (a->remember != b->remember || a->basic != b->basic || a->printer != b->printer || a->bank3_off != b->bank3_off || a->kind != b->kind ||
-			strcmp(a->item, b->item) || a->drives.count != b->drives.count)
+			a->car_type != b->car_type || strcmp(a->item, b->item) || a->drives.count != b->drives.count)
 		return false;
 	for (int i = 0; i < a->drives.count; i++)
 		if (strcmp(a->drives.path[i], b->drives.path[i]))
@@ -154,7 +154,7 @@ static void test_v1(void)
 				memcpy(sector, v1, sizeof(v1));
 				memset(&got, 0xEE, sizeof(got));
 				seq = 0;
-				CHECK(remember_decode(sector, &got, &seq) && seq == 100u + (uint32_t)drives);
+				CHECK(remember_decode(sector, &got, &seq) && seq == 100u + (uint32_t)drives && got.car_type == 0);	// (no type picked)
 				s = state_of(true, flags & 2, kind, "/GAMES/DISK2.ATR", drives);
 				s.printer = !(flags & 4);
 				CHECK(same_state(&got, &s));
@@ -283,7 +283,7 @@ int main(void)
 	CHECK(le32(rec + 8) == 0x01020304);
 	CHECK(rec[12] == 3);	// Remember, BASIC
 	CHECK(rec[13] == REMEMBER_DISKS);
-	CHECK(rec[14] == 2 && rec[15] == 0);
+	CHECK(rec[14] == 2 && rec[15] == 0);	// (15: the type picked: a cartridge's alone, below)
 	CHECK(strcmp((char *)rec + 16, "/GAMES/DISK2.ATR") == 0);
 	CHECK(strcmp((char *)rec + 272, "/GAMES/DISK1.ATR") == 0);
 	CHECK(strcmp((char *)rec + 272 + 256, "/GAMES/DISK2.ATR") == 0);
@@ -396,6 +396,48 @@ int main(void)
 		CHECK(remember_newest(flash[0], flash[1], &got, &seq) >= 0 && got.bank3_off && same_state(&got, &s));
 		CHECK(store(&s) < 0);
 		CHECK(remember_start(flash[0], flash[1], true, &got) && !got.bank3_off && !got.remember);
+		memcpy(flash, saved, sizeof(flash));
+		memcpy(erases, saved_erases, sizeof(erases));
+	}
+
+	// byte 15 (v0.3.5): the CAR type the user picked for a cartridge image
+	// without a header, kept and back; 0 for any other kind, whatever the
+	// state holds (a type is a cartridge's alone)
+	for (int kind = REMEMBER_NOTHING; kind <= REMEMBER_DISKS; kind++)
+		for (int type = 0; type < 256; type += 15) {
+			s = state_of(true, false, kind, kind >= REMEMBER_CART ? "/DIAG/8MBIT.BIN" : "", 0);
+			s.car_type = (uint8_t)type;
+			uint8_t want = kind == REMEMBER_CART ? (uint8_t)type : 0;
+			CHECK(remember_encode(&s, 24, rec) && rec[15] == want);
+			CHECK(le32(rec + 2832) == remember_crc32(rec, 2832));
+			memset(&got, 0xEE, sizeof(got));
+			CHECK(remember_decode(rec, &got, &seq) && got.car_type == want);
+			s.car_type = want;
+			CHECK(same_state(&got, &s));
+		}
+	// ... a record from before it (0 there, as every older firmware wrote it:
+	// test_v1 has version 1's) reads as no type picked
+	s = state_of(true, false, REMEMBER_CART, "/DIAG/8MBIT.BIN", 0);
+	CHECK(remember_encode(&s, 25, rec) && rec[15] == 0);
+	memset(&got, 0xEE, sizeof(got));
+	CHECK(remember_decode(rec, &got, &seq) && got.car_type == 0 && same_state(&got, &s));
+	// ... Remember off: nothing there either
+	s.remember = false;
+	s.car_type = 75;
+	CHECK(remember_encode(&s, 26, rec) && rec[15] == 0);
+	// ... another type for the same file is a new state; the same, none
+	{
+		static uint8_t saved[REMEMBER_SECTORS][REMEMBER_SECTOR_SIZE];
+		int saved_erases[REMEMBER_SECTORS];
+		memcpy(saved, flash, sizeof(flash));
+		memcpy(saved_erases, erases, sizeof(erases));
+		flash_erase_all();
+		s = state_of(true, false, REMEMBER_CART, "/DIAG/8MBIT.BIN", 0);
+		s.car_type = 75;
+		CHECK(store(&s) == 0 && store(&s) == -1);
+		s.car_type = 42;
+		CHECK(store(&s) == 1 && store(&s) == -1);
+		CHECK(remember_newest(flash[0], flash[1], &got, &seq) == 1 && got.car_type == 42 && same_state(&got, &s));
 		memcpy(flash, saved, sizeof(flash));
 		memcpy(erases, saved_erases, sizeof(erases));
 	}

@@ -5,7 +5,8 @@
 // views and the switch table bc8_build makes: every state's bytes, with and
 // without a header, with and without bank 3's RAM, with the $9FFC patch (a
 // 400/800) and without it (an XL/XE). Changing a rule in the header makes
-// this fail.
+// this fail. And a file by its bytes (test_pick): the CAR header's rule, the
+// guess by size, the types a headerless file may be on each machine, their names.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -86,8 +87,8 @@ static void test_types(void)
 	{
 		const bigcart_type_t *a = bigcart_find(67), *b = bigcart_find(13);
 		bigcart_type_t x;
-		if (a) { x = *a; x.car_type = 13; }
-		CHECK(a && b && !memcmp(&x, b, sizeof x), "type 67 is type 13's row");
+		if (a && b) { x = *a; x.car_type = 13; x.name = b->name; }
+		CHECK(a && b && !memcmp(&x, b, sizeof x), "type 67 is type 13's row (but its number and name)");
 	}
 	for (size_t i = 0; i < BIGCART_TYPES; i++) {
 		t = &bigcart_types[i];
@@ -265,8 +266,6 @@ static void test_bc8(void)
 	//   the last 8K: load_basic_rom reads the BASIC image into it at every disk or "no cart" launch;
 	//     reset_sled_build makes the sled there after the cart's button, before anything is loaded
 	CHECK(sizeof BC8_MSG_RUN == 41, "the menu's line is 40 characters");
-	CHECK(bigcart_raw_type(8192) == 1 && bigcart_raw_type(16384) == 2 && bigcart_raw_type(32768) == 12 && bigcart_raw_type(65536) == 13 && bigcart_raw_type(131072) == 14
-		&& !bigcart_raw_type(4096) && !bigcart_raw_type(262144), "files without a header: 8K, 16K, and XEGS by size");
 	uint32_t total = 0, pieces_max = 0;
 	for (size_t ti = 0; ti < BIGCART_TYPES; ti++)
 		for (uint32_t hdr = 0; hdr <= 16; hdr += 16)
@@ -366,11 +365,123 @@ static void test_bc8(void)
 	}
 }
 
+// A file by its bytes (docs/superpowers/specs/2026-12-18-cart-type-pick-design.md): the CAR header's rule, the guess
+// by size, the types a headerless file of each size may be on each machine (the user picks), the menu's names
+static void test_pick(void)
+{
+	// ---- the header: "CART", 0, 0, 0, a type of ours, the file 16 + its size; the checksum not looked at ----
+	uint8_t h[16];
+	for (size_t i = 0; i < BIGCART_TYPES; i++) {
+		const bigcart_type_t *t = &bigcart_types[i];
+		memcpy(h, "CART\0\0\0", 7);
+		h[7] = t->car_type;
+		for (int k = 8; k < 16; k++) h[k] = (uint8_t)rnd();	// (any checksum: ALPHA.CAR's 0 too)
+		CHECK(bigcart_header(h, 16 + t->size) == t, "type %d: a header", t->car_type);
+		memset(h + 8, 0, 8);
+		CHECK(bigcart_header(h, 16 + t->size) == t, "type %d: a header with checksum 0", t->car_type);
+		CHECK(!bigcart_header(h, 16 + t->size - 1) && !bigcart_header(h, 16 + t->size + 1) && !bigcart_header(h, t->size), "type %d: the size off by one, or without the header's 16: none", t->car_type);
+		for (int k = 0; k < 7; k++) {	// each byte of "CART" and of the three zeros wrong
+			uint8_t was = h[k];
+			h[k] ^= k < 4 ? 0x20 : 0x01;
+			CHECK(!bigcart_header(h, 16 + t->size), "type %d: byte %d wrong: none", t->car_type, k);
+			h[k] = was;
+		}
+	}
+	{
+		static const int unknown[] = { 0, 4, 5, 6, 7, 16, 19, 20, 47, 60, 62, 65, 74, 76, 112, 255 };
+		memcpy(h, "CART\0\0\0", 7);
+		for (size_t i = 0; i < sizeof unknown / sizeof unknown[0]; i++) {
+			h[7] = (uint8_t)unknown[i];
+			CHECK(!bigcart_header(h, 16 + 8192) && !bigcart_header(h, 16 + 16384), "type %d is unknown: no header", unknown[i]);
+		}
+	}
+	// ---- the guess by size: 8-128K as before, 256K and 512K XEGS, 1 MB Atarimax old (42), 2 MB 64 ----
+	static const uint32_t sizes[] = { 2048, 4096, 8192, 16384, 32768, 40960, 65536, 131072, 262144, 524288, 1048576, 2097152, 4194304 };
+	static const int guess[] = { 57, 58, 1, 2, 12, 18, 13, 14, 23, 24, 42, 64, 63 };
+	for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
+		const bigcart_type_t *g = bigcart_find(bigcart_guess(sizes[i]));
+		CHECK(bigcart_guess(sizes[i]) == guess[i] && g && g->size == sizes[i], "%u bytes: the guess is %d, a type of that size", (unsigned)sizes[i], guess[i]);
+	}
+	for (size_t i = 0; i < BIGCART_TYPES; i++)
+		CHECK(bigcart_guess(bigcart_types[i].size) != 0, "type %d: its size has a guess", bigcart_types[i].car_type);
+	{
+		static const uint32_t none[] = { 0, 1, 16, 2047, 2049, 8191, 8193, 8208, 12288, 24576, 49152, 98304, 196608, 1048575, 8388608 };
+		for (size_t i = 0; i < sizeof none / sizeof none[0]; i++)
+			CHECK(!bigcart_guess(none[i]), "%u bytes: no guess", (unsigned)none[i]);
+	}
+	// ---- the candidates: every row of the size this machine serves, the guess first (else the first allowed), the
+	// rest in the table's order, each once; none for other sizes. Machines: a 400/800, an 800 with a cartridge in
+	// its right slot (nothing that shows $8000-$9FFF), an XL/XE (not 21, 59) ----
+	int most = 0, lists = 0;
+	for (int mach = 0; mach < 3; mach++) {
+		bool right = mach == 1, xl = mach == 2;
+		for (size_t i = 0; i < BIGCART_TYPES; i++) {	// the refusals: load_file's tests, the menu's messages
+			const bigcart_type_t *t = &bigcart_types[i];
+			const char *want = right && bc_lo(t) ? BIGCART_MSG_SLOT : xl && (t->car_type == 21 || t->car_type == 59) ? BIGCART_MSG_RIGHT : NULL;
+			const char *got = bigcart_refused(t, right, xl);
+			CHECK(want ? got && !strcmp(got, want) : !got, "type %d, machine %d: refused as load_file has it", t->car_type, mach);
+		}
+		for (size_t si = 0; si < sizeof sizes / sizeof sizes[0] + 3; si++) {
+			uint32_t size = si < sizeof sizes / sizeof sizes[0] ? sizes[si] : si == sizeof sizes / sizeof sizes[0] ? 12288 : si == sizeof sizes / sizeof sizes[0] + 1 ? 8208 : 3u << 20;
+			uint8_t c[BIGCART_PICK_MAX + 8];
+			memset(c, 0xEE, sizeof c);
+			int n = bigcart_candidates(size, right, xl, c), want = 0, last = -1;
+			const bigcart_type_t *g = bigcart_find(bigcart_guess(size));
+			bool g_ok = g && !bigcart_refused(g, right, xl);
+			for (size_t i = 0; i < BIGCART_TYPES; i++)
+				want += bigcart_types[i].size == size && !bigcart_refused(&bigcart_types[i], right, xl);
+			CHECK(n == want && n <= BIGCART_PICK_MAX && c[n] == 0xEE, "%u bytes, machine %d: %d candidates, as many as rows of that size served here (%d)", (unsigned)size, mach, n, want);
+			CHECK(!g_ok || (n && c[0] == g->car_type), "%u bytes, machine %d: the guess first", (unsigned)size, mach);
+			for (int k = 0; k < n && k < BIGCART_PICK_MAX; k++) {
+				const bigcart_type_t *t = bigcart_find(c[k]);
+				int at = t ? (int)(t - bigcart_types) : -1;
+				CHECK(t && t->size == size && !bigcart_refused(t, right, xl), "%u bytes, machine %d: candidate %d (type %d) is of that size, served here", (unsigned)size, mach, k, c[k]);
+				for (int j = 0; j < k; j++) CHECK(c[j] != c[k], "%u bytes, machine %d: type %d once", (unsigned)size, mach, c[k]);
+				if (k || !g_ok) { CHECK(at > last, "%u bytes, machine %d: candidate %d in the table's order", (unsigned)size, mach, k); last = at; }
+			}
+			if (n > most) most = n;
+			lists += n > 1;
+		}
+	}
+	CHECK(most == BIGCART_PICK_MAX, "the longest list (64K's) is BIGCART_PICK_MAX long (%d)", most);
+	{	// six by hand
+		static const struct { uint32_t size; bool right, xl; int n; uint8_t c[11]; } by_hand[] = {
+			{ 16384, true, false, 4, { 3, 45, 15, 105 } },			// 16K, an 800 with a right slot cartridge: 2 refused, 3 leads
+			{ 4096, false, true, 2, { 58, 46 } },					// 4K on an XL/XE: no 59
+			{ 8192, false, true, 5, { 1, 44, 39, 104, 53 } },		// 8K on an XL/XE: no 21
+			{ 65536, false, false, 11, { 13, 8, 9, 10, 11, 67, 34, 28, 50, 70, 107 } },
+			{ 40960, true, false, 0, { 0 } },						// Bounty Bob, an 800 with a right slot cartridge: none (load_file: the guess's refusal)
+			{ 4194304, false, true, 1, { 63 } },					// one type: no list
+		};
+		for (size_t i = 0; i < sizeof by_hand / sizeof by_hand[0]; i++) {
+			uint8_t c[BIGCART_PICK_MAX];
+			int n = bigcart_candidates(by_hand[i].size, by_hand[i].right, by_hand[i].xl, c);
+			CHECK(n == by_hand[i].n && !memcmp(c, by_hand[i].c, (size_t)n), "%u bytes, right %d, XL %d: the list by hand", (unsigned)by_hand[i].size, by_hand[i].right, by_hand[i].xl);
+		}
+		const char *m = bigcart_refused(bigcart_find(18), true, false);
+		CHECK(m && !strcmp(m, BIGCART_MSG_SLOT), "Bounty Bob with a right slot cartridge: its message");
+	}
+	// ---- the names: at most 30 characters (the menu's messages' width, in the list's 36), each its CAR number last,
+	// each once ----
+	for (size_t i = 0; i < BIGCART_TYPES; i++) {
+		const bigcart_type_t *t = &bigcart_types[i];
+		char end[8];
+		snprintf(end, sizeof end, " (%d)", t->car_type);
+		size_t len = t->name ? strlen(t->name) : 0;
+		CHECK(len && len <= 30 && len > strlen(end) && !strcmp(t->name + len - strlen(end), end), "type %d: its name \"%s\": 30 characters at most, its number last", t->car_type, t->name ? t->name : "");
+		for (size_t k = 0; k < len; k++) CHECK(t->name[k] >= 32 && t->name[k] < 127, "type %d: the name is plain ASCII", t->car_type);
+		for (size_t j = 0; j < i; j++) CHECK(!t->name || !bigcart_types[j].name || strcmp(t->name, bigcart_types[j].name), "type %d: its name once", t->car_type);
+	}
+	printf("  the pick: %u types' headers, %u sizes' guesses, %d lists of two or more on three machines (the longest %d), %u names\n",
+		(unsigned)BIGCART_TYPES, (unsigned)(sizeof sizes / sizeof sizes[0]), lists, most, (unsigned)BIGCART_TYPES);
+}
+
 int main(void)
 {
 	test_types();
 	test_sums();
 	test_bc8();
+	test_pick();	// (after the views: their random images as before)
 	if (fails) { printf("test_bigcart: %d of %d checks FAILED\n", fails, checks); return 1; }
 	printf("test_bigcart: PASS (%d checks)\n", checks);
 	return 0;

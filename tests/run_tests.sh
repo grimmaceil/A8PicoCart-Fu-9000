@@ -76,9 +76,39 @@ for k in (16, 32, 64, 128):
 open(sys.argv[1] + '/fam.list', 'w').write('\n'.join(names))
 PY
 ( cd "$OUT" && ./mkflashfs "$HERE/sim/flashfs-fam.img" $(cat fam.list) > /dev/null )
-# flashfs-16.img: the 8K CAR and a 16K ROM (all $FF: an 8K cartridge's
-# header isn't in it), for the right slot test: on an 800 with a cartridge
-# there, the 16K one must be refused
+# flashfs-pick.img: a cartridge image is what its bytes say, whatever its name (bigcart.h; the spec
+# docs/superpowers/specs/2026-12-18-cart-type-pick-design.md): a CAR named .BIN (H45.BIN: OSS 043M 16K) and one named .ROM
+# (H33.ROM: Switchable XEGS 32K, 0 at the place the OS reads as $9FFC), and an 8K .BIN without a header (R008.BIN) made as
+# a Low bank 8K image: 0 at its $9FFC, its start $8010 at $9FFE (the type list; the simulation picks 53). load_file's
+# other ways, each a file without a header: 2K (R002.BIN: one type, 57: started at once), 12K (R012.ROM: no type that
+# size), 16K named .CAR (R016.CAR, R016.ROM's bytes: the list, a .CAR too), 40K (R040.ROM: one type, Bounty Bob; with
+# a right slot cartridge none: its refusal), 256K (R256.ROM: with a right slot cartridge J(atari)Cart alone, never
+# started unpicked: the guess's refusal, XEGS 256K's); and W016.CAR, "CART" with type 2's header but 16K in all
+# (16 + 16K wanted: "CAR file is wrong size", not the list). The same pattern; 16K and over 0 at the place the OS reads
+# as $9FFC
+python3 - "$OUT" <<'PY'
+import sys
+pat = lambda p: (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff
+for t, k, name in ((45, 16, 'H45.BIN'), (33, 32, 'H33.ROM')):
+    body = bytearray(pat(p) for p in range(k * 1024))
+    if t == 33:
+        body[0x1ffc] = 0
+    open('%s/%s' % (sys.argv[1], name), 'wb').write(b'CART' + t.to_bytes(4, 'big') + (sum(body) & 0xffffffff).to_bytes(4, 'big') + bytes(4) + body)
+body = bytearray(pat(p) for p in range(8192))
+body[0x1ffc] = 0
+body[0x1ffe:0x2000] = bytes([0x10, 0x80])
+open(sys.argv[1] + '/R008.BIN', 'wb').write(body)
+for k, name in ((2, 'R002.BIN'), (12, 'R012.ROM'), (16, 'R016.CAR'), (40, 'R040.ROM'), (256, 'R256.ROM')):
+    body = bytearray(pat(p) for p in range(k * 1024))
+    if k >= 16:
+        body[0x1ffc] = 0
+    open('%s/%s' % (sys.argv[1], name), 'wb').write(body)
+open(sys.argv[1] + '/W016.CAR', 'wb').write(b'CART' + (2).to_bytes(4, 'big') + bytes(8) + bytes(pat(p) for p in range(16368)))
+PY
+"$OUT/mkflashfs" "$HERE/sim/flashfs-pick.img" "$OUT/H33.ROM" "$OUT/H45.BIN" "$OUT/R002.BIN" "$OUT/R008.BIN" "$OUT/R012.ROM" "$OUT/R016.CAR" "$OUT/R040.ROM" "$OUT/R256.ROM" "$OUT/W016.CAR" > /dev/null
+# flashfs-16.img: the 8K CAR and a 16K ROM (all $FF, no header: the type
+# list), for the right slot test: on an 800 with a cartridge there, the
+# list has only the 16K types that leave $8000-$9FFF to it
 # ($9FFC = 0 in it, as XL/XE carts have it: the 400/800 patch in load_file, launch16)
 { head -c 8188 /dev/zero | tr '\000' '\377'; printf '\000'; head -c 8195 /dev/zero | tr '\000' '\377'; } > "$OUT/BIG16K.ROM"
 "$OUT/mkflashfs" "$HERE/sim/flashfs-16.img" "$OUT/ALPHA.CAR" "$OUT/BIG16K.ROM" > /dev/null
@@ -95,7 +125,7 @@ python3 "$HERE/mkcas.py" "$OUT/TAPE.CAS" --boot "$OUT/BOOT.bin"
 python3 "$HERE/mkcas.py" "$OUT/VOID.CAS"
 { cat "$OUT/TAPE.CAS"; printf 'fsk \004\000\000\000\001\002\003\004'; } > "$OUT/TURBO.CAS"
 "$OUT/mkflashfs" "$HERE/sim/flashfs-f.img" "$OUT/ALPHA.CAR" "$OUT/PROT.ATX" "$OUT/SHORT.ATR" "$OUT/TAPE.CAS" "$OUT/TURBO.CAS" "$OUT/VOID.CAS" > /dev/null
-echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-big.img, flashfs-4m.img, flashfs-fam.img, flashfs-16.img, flashfs-m.img, flashfs-f.img"
+echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-big.img, flashfs-4m.img, flashfs-fam.img, flashfs-pick.img, flashfs-16.img, flashfs-m.img, flashfs-f.img"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_sio.c" "$FW/atr_sio.c" -o "$OUT/test_atr_sio"
 "$OUT/test_atr_sio"
 # the drive list (ten disks; the disk swap key and auto-flip move D1:'s), and the printer's records as text

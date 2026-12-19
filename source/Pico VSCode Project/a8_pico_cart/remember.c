@@ -14,6 +14,7 @@ enum {
 	R_FLAGS = 12,
 	R_KIND = 13,
 	R_DRIVE_COUNT = 14,
+	R_CAR_TYPE = 15,	// (0 and never looked at before v0.3.5: an old record reads as no type picked)
 	R_ITEM = 16,
 	R_DRIVES = R_ITEM + REMEMBER_PATH_MAX,
 	R_CRC = R_DRIVES + DRIVE_LIST_MAX * DRIVE_PATH_MAX,
@@ -85,6 +86,7 @@ static bool encode(const remember_state_t *state, uint32_t seq, uint8_t *out, in
 			| (state->bank3_off ? FLAG_BANK3_OFF : 0);
 		out[R_KIND] = state->kind;
 		out[R_DRIVE_COUNT] = (uint8_t)state->drives.count;
+		out[R_CAR_TYPE] = state->kind == REMEMBER_CART ? state->car_type : 0;	// (a type is a cartridge's alone)
 		strcpy((char *)out + R_ITEM, state->item);
 		for (int i = 0; i < state->drives.count; i++)
 			strcpy((char *)out + R_DRIVES + i * DRIVE_PATH_MAX, state->drives.path[i]);
@@ -130,6 +132,7 @@ bool remember_decode(const uint8_t *sector, remember_state_t *state, uint32_t *s
 	state->printer = !(sector[R_FLAGS] & FLAG_NO_PRINTER);
 	state->bank3_off = sector[R_FLAGS] & FLAG_BANK3_OFF;
 	state->kind = sector[R_KIND];
+	state->car_type = sector[R_CAR_TYPE];
 	strcpy(state->item, (const char *)sector + R_ITEM);
 	state->drives.count = count;
 	for (int i = 0; i < count; i++)

@@ -29,7 +29,10 @@
  *                  BANK3_AUTO)
  *       13      1  kind: what was last started (REMEMBER_*)
  *       14      1  disks in the drive list, 0-10
- *       15      1  0
+ *       15      1  the CAR type the user picked for the item, a cartridge
+ *                  image without a header (kind REMEMBER_CART; atari_cart.c,
+ *                  load_file); 0 for anything else. 0 in every record of the
+ *                  firmware before v0.3.5, whose readers never look at it
  *       16    256  the item's path (CAR/ROM, XEX, or the disk image RETURN
  *                  was pressed on), NUL-padded
  *      272 10 x 256  the drive list's paths, D1: first, NUL-padded
@@ -83,7 +86,7 @@
 enum {
 	REMEMBER_NOTHING,	// nothing since Remember was switched on
 	REMEMBER_NO_CART,	// X=Boot: no cartridge image, no drives
-	REMEMBER_CART,		// a CAR or ROM file: item
+	REMEMBER_CART,		// a cartridge image (CAR, ROM, BIN): item, car_type
 	REMEMBER_XEX,		// an XEX file: item
 	REMEMBER_DISKS		// the drive list, or with an empty list the one image: item
 };
@@ -94,6 +97,7 @@ typedef struct {
 	bool printer : 1;	// the menu's printer switch: P: is the cart's /PRINTER folder (on unless a record says off)
 	bool bank3_off : 1;	// bank 3 RAM switched off with key K (the default: on)
 	uint8_t kind;		// REMEMBER_*
+	uint8_t car_type;	// kind REMEMBER_CART: the type picked for item, an image without a header (0: none: its header's, or the guess)
 	char item[REMEMBER_PATH_MAX];
 	drive_list_t drives;
 } remember_state_t;

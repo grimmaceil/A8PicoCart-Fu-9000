@@ -62,6 +62,16 @@
 // then answers as the firmware's load_file: 1 (BIG = 1: checked, ACTIVATE
 // starts it: big_mode) or 4 and "Big cart: flash check failed" (BIG = 2: the
 // preflight's sums differ). The text is bigcart.h's (run_altirra.py).
+// PICK = @PICK@: the menu's file (entry 0) is a cartridge image without a CAR
+// header that may be any of NPICK = @NPICK@ types (the firmware's load_file,
+// bigcart_candidates; docs/superpowers/specs/2026-12-18-cart-type-pick-design.md).
+// OPEN_ITEM 0 answers 9, $D502 = NPICK, $D503 = 1, and the type list is the
+// directory until READ_CUR_DIR, UP_DIR, ROOT_DIR, SEARCH or OPEN_ITEM (pickon,
+// the firmware's cart_pick): GET_DIR_ENTRY n gives row n's name (picks: 40
+// bytes a row, the CAR type, then the name, from bigcart.h), no margin;
+// GET_LONG_NAME length 0; ADD_DRIVE adds nothing. OPEN_ITEM n in the list
+// takes row n's type (picked) and answers 1; ACTIVATE then starts game.rom
+// as an 8K standard cartridge, as RESUME's, and reports the type (A8PC_PICK).
 // They are chosen by RESUME (Remember, next), or the XEX by OPEN_ITEM: with
 // XEX = @XEX@ = 1 the menu's file is the XEX, and OPEN_ITEM answers 2 (an XEX,
 // loaded). With CART = @CART@ = 1 the model starts as the cartridge instead of
@@ -277,7 +287,10 @@
 //     A8PC_RETRY n     the 6502 read a command's data again (AW_REWIND with
 //                      the data port not at byte 0); n = the count so far
 //     A8PC_RESEND n    the model asked for a write's data again; n = the count
-//     A8PC_CART 1      ACTIVATE started the cartridge (a remembered one)
+//     A8PC_CART 1      ACTIVATE started the cartridge (a remembered one, or
+//                      the type picked from the type list)
+//     A8PC_PICK t      ... it was the type list's type t (PICK)
+//     A8PC_ACTIVATE s  ACTIVATE came, sel = s (0: nothing chosen)
 //     A8PC_XEX 1       ACTIVATE started the XEX (a remembered one, or the
 //                      menu's file)
 //     A8PC_BUTTON n    the reset button: 1 down, 2 the sled is served, 3 the
@@ -314,6 +327,7 @@ Segment txtstat: { size: @TXTSIZE@, source: "textstat.bin" };	// ... and the sta
 Segment game: { size: 8192, source: "game.rom" };	// the cartridge (remembered, or CART: running from power-on)
 Segment big: { size: 32768, source: "big.rom" };	// a cartridge over 128K (BIG): here four 8K banks, switched as an Atarimax's
 Segment bigchk: { size: 32, init_pattern: [ @BIGCHK@ ] };	// and when the preflight's sums differ
+Segment picks: { size: @PICKSIZE@, init_pattern: [ @PICKS@ ] };	// PICK: the type list, 40 bytes a row: the CAR type, the name
 Segment xex: { size: @XEXSIZE@, source: "xex.bin" };	// the XEX file behind its length, as the firmware's cart_ram has it (remembered, or XEX: the menu's file)
 Segment sled: { size: 8192 };				// the reset sled (sled_build)
 Segment disk: { size: @DISKSIZE@, source: "disk.atr", source_offset: @DISKOFF@ };
@@ -340,7 +354,9 @@ int xboot;	// NO_CART (X=Boot) came: ATR mode with no drives
 int rem;	// Remember is on
 int pend;	// the item a power-on would start (PEND), until REMEMBER has said so
 int resumeok;	// ... then here, until RESUME
-int sel;	// what ACTIVATE starts: 1 the cartridge (RESUME), 2 the XEX (RESUME, or OPEN_ITEM with XEX)
+int sel;	// what ACTIVATE starts: 1 the cartridge (RESUME, or the type list's OPEN_ITEM), 2 the XEX (RESUME, or OPEN_ITEM with XEX)
+int pickon;	// PICK: the type list is the directory (the firmware's cart_pick)
+int picked;	// ... the type OPEN_ITEM took from it (ACTIVATE reports it), 0 none
 int cmode;	// 1 the cartridge runs, 2 the XEX loader is fed
 int xbank;	// feed_XEX_loader's page ($D500, $D501 bit 0)
 int show;	// what AW_SHOW reads
@@ -1228,6 +1244,8 @@ function void menu_state() {
 	sledon = 0;
 	infolder = @FOLDER@;
 	sel = 0;
+	pickon = 0;
+	picked = 0;
 	cmode = 0;
 	xbank = 0;
 	resumeok = 0;
@@ -1291,6 +1309,8 @@ function void menu_command() {
 	}
 	if (@BANNERAT@ >= 0)
 		rom.fill(@BANNERAT@, 0, 22);
+	if (c == $01 || c == $03 || c == $04 || c == $05)
+		pickon = 0;			// READ_CUR_DIR, UP_DIR, ROOT_DIR, SEARCH: the folder again (no type list)
 	if (c == $01 || c == $05) {		// read directory, search: the images
 		d5.write_byte(1, 0);
 		d5.write_byte(2, @NFILES@);	// (a tape is a file too: one entry with no drives)
@@ -1301,7 +1321,9 @@ function void menu_command() {
 		d5.write_byte(1, 0);
 	} else if (c == $02) {			// directory entry: a file, and its tag if it's in the drive list
 		d5.write_byte(1, 0);
-		if (n == 0)
+		if (pickon)			// the type list's row n: its name
+			d5.copy(2, picks, 40 * n + 1, 38);
+		else if (n == 0)
 			d5.copy(2, sname, 0, 38);
 		else if (n == 1)
 			d5.copy(2, sname2, 0, 38);
@@ -1318,13 +1340,15 @@ function void menu_command() {
 		}
 		d5.write_byte($28, 0);
 		v = 0;
-		while (v < drives) {
+		while (v < drives && !pickon) {	// (a type is no image: no tag)
 			if (dl.read_byte(v) == n)
 				d5.copy($28, tags, 4 * v, 4);
 			v = v + 1;
 		}
 	} else if (c == $06) {			// the whole name, if it's longer than the list's 36 characters
-		if (n == 0) {
+		if (pickon)			// (the type list: none, no scroll)
+			d5.write_byte(1, 0);
+		else if (n == 0) {
 			d5.write_byte(1, longlen);
 			if (longlen > 36)
 				d5.copy(2, lname, 0, longlen + 1);
@@ -1345,7 +1369,7 @@ function void menu_command() {
 				drives = drives - 1;
 				d5.write_byte(1, 1);
 			}
-		} else if (n < @NFILES@ && drives < 10) {	// (not twice, and ten at most)
+		} else if (n < @NFILES@ && drives < 10 && !pickon) {	// (not twice, ten at most, no type)
 			v = 0;
 			k = 0;
 			while (v < drives) {
@@ -1437,6 +1461,16 @@ function void menu_command() {
 		d5.write_byte(3, (($1000 + k - 1) >> 8) & $FF);
 		if (v > 0)
 			d5.copy(4, banner, k, v);
+	} else if (c == $00 && pickon) {	// open item in the type list: row n's type, game.rom at ACTIVATE
+		pickon = 0;
+		picked = picks.read_byte(40 * n);
+		sel = 1;
+		d5.write_byte(1, 1);
+	} else if (c == $00 && @PICK@ && n == 0) {	// open item: the image without a header, the type list
+		pickon = 1;
+		d5.write_byte(1, 9);
+		d5.write_byte(2, @NPICK@);
+		d5.write_byte(3, 1);
 	} else if (c == $00 && @TXT@ && n == 0) {	// open item: the text file
 		rdopen = 1;
 		rdtop = 0;
@@ -1556,6 +1590,7 @@ function void menu_command() {
 			d5.write_byte(p3 + 3, $36);
 		}
 	} else if (c == $FF) {
+		Debug.log_int("A8PC_ACTIVATE ", sel);	// (the reboot stub's: not in the menu's command trace)
 		// bank 3 RAM for this launch (the firmware's bank3_prepare; not under
 		// a cartridge): cleared, and at $8000-$9FFF from now on
 		b3next = 0;
@@ -1569,6 +1604,8 @@ function void menu_command() {
 		if (sel == 1) {
 			cart_mode();
 			Debug.log_int("A8PC_CART ", 1);
+			if (picked)
+				Debug.log_int("A8PC_PICK ", picked);
 		} else if (sel == 2)
 			xex_mode();
 		else if (sel == 3)

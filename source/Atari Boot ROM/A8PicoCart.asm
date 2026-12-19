@@ -142,7 +142,7 @@ cur_ypos	= $83
 top_item	= $84
 cur_item	= $85
 search_text_len	= $86
-search_results_mode = $87
+search_results_mode = $87	; 0 a folder, 1 a search's list, 2 the type list (OPEN_ITEM's answer 9: pick_list)
 trigger_state	= $88
 stick_state	= $89
 stick_timer	= $8a
@@ -162,7 +162,7 @@ remember_on	= $9b	// Remember, as the cartridge keeps it: 1 = on (get_switches)
 printer_on	= $9c	// the cartridge's printer, as the cartridge keeps it (CART_CMD_PRINTER): 1 = on
 sw_ptr		= $9d	// word: row 23, the switch line (show_switches; not tmp_ptr, which the text routines use)
 bank3_mask	= $a0	// "K=48K" on the switch line: 0 blank, $7F normal (bank 3 RAM off), $FF its "48K" inverse (on): bank3_answer
-back_ok		= $a2	// the list is a folder's or a search's: stick left on its first entry goes back as B does (read_dir_ok)
+back_ok		= $a2	// the list is a folder's, a search's or the type list: stick left on its first entry goes back as B does (read_dir_ok)
 bank3_rem	= $a1	// at the menu's start: a 32K 400/800 (the probe said "free"): bank 3's start-up step follows (bank3_remembered)
 diag_on		= $9f	// the timing and diagnostic lines (key ?, show_diag): 1 = shown, 0 = hidden
 
@@ -376,7 +376,7 @@ check_read_dir
 	jmp read_current_directory
 	
 read_dir_ok
-	lda $D503		; READ_CUR_DIR: 1 in a folder (SEARCH: anything, its list
+	lda $D503		; READ_CUR_DIR: 1 in a folder (SEARCH, the type list: anything, its list
 	ora search_results_mode	; goes back too): stick left is then B, else a page back
 	sta back_ok
 	lda $D502
@@ -444,7 +444,7 @@ _3	cmp #'x'
 	bne _4
 	jmp disable_pressed
 
-_4	cmp #$1B ; esc
+_4	cmp #$1B ; esc: Find (the type list: back)
 	bne _5
 	jmp search_pressed
 
@@ -486,7 +486,7 @@ check_joystick
 
 	lda stick_input		; left: a page back, on the first page to its first entry,
 	and #$04		; and only from there back as B where B goes back (a
-	beq @+			; folder, a search's list: back_ok); right: a page on
+	beq @+			; folder, a search's list, the type list: back_ok); right: a page on
 	lda top_item
 	ora cur_item
 	bne _pgb
@@ -570,11 +570,21 @@ opened	lda $D501 ; look at return code from cart
 	beq text_loaded
 	cmp #8
 	beq cas_loaded
+	cmp #9
+	beq pick_list
 	; if we get here, there was an error
 	jsr display_error_msg_from_cart
 	jmp read_current_directory
 directory_changed
 	jmp read_current_directory
+; a cartridge image without a header that may be one of several types: the
+; cartridge has their list where the folder's was ($D502 how many, $D503 1),
+; the guess first; it's listed as a search's is (mode 2: its label; ESC, B and
+; the stick's left go back to the folder), and RETURN or fire starts the
+; highlighted type (OPEN_ITEM n)
+pick_list
+	mva #2 search_results_mode
+	jmp check_read_dir
 file_loaded
 	lda $D5A0		; a cartridge image: the cartridge has a line to show first
 	beq @+
@@ -608,9 +618,8 @@ video_loaded
 	jmp reboot_to_atr400
 
 back_pressed
-	lda search_results_mode
-	cmp #1
-	beq exit_search_results
+	lda search_results_mode	; a search's list or the type list: the folder again
+	bne exit_search_results
 	lda #CART_CMD_UP_DIR
 	jsr wait_for_cart
 exit_search_results
@@ -843,7 +852,11 @@ atr_400_ok
 	jmp reboot_to_atr400
 		
 search_pressed
-	jsr output_search_box
+	lda search_results_mode	; the type list (mode 2): ESC goes back, as B
+	cmp #2
+	bne @+
+	jmp back_pressed
+@	jsr output_search_box
 	jsr get_search_string
 	lda search_text_len
 	cmp #0
@@ -1622,12 +1635,20 @@ on	jmp BN_ON
 	.endp
 
 	
+; the error box's wait: a key or fire, newly pressed (read_joystick's edge: the
+; fire that opened the file was counted by the main loop, so held on it doesn't
+; count). A look a frame, as the main loop: the button's bounce as it lets go
+; of that press isn't a new one
 .proc	wait_key
 	mva #$FF CH		; set last key pressed to none
-@	ldx CH
+@	jsr wait_for_vsync
+	jsr read_joystick
+	lda trigger_pressed
+	bne done
+	ldx CH
 	cpx #$FF
 	beq @-
-	mva #$FF CH
+done	mva #$FF CH
 	rts
 	.endp
 
@@ -1752,7 +1773,9 @@ keep	sta scan_map,y
 
 /*
  A search's list says so on the help line (row 22): "[Search results]" in
- the place of "X=Boot Esc=Find" (the keys still work). And the diagnostics,
+ the place of "X=Boot Esc=Find" (the keys still work; the type list of a
+ cartridge image without a header, mode 2: "[Pick cart type]", and ESC goes
+ back there). And the diagnostics,
  '?' (diag_on 1 and 2, the main loop), over the list's first two rows (5,
  6): the cartridge's diagnostic line (the bus measurement or the command
  log: it writes the first 22 characters of diag_text in this ROM;
@@ -1767,9 +1790,12 @@ SEARCH_COL = 24				; the help line's "X=Boot Esc=Find", 16 characters
 	mva #SEARCH_COL text_out_x
 	mva #16 text_out_len
 	mwa #menu_text_bottom+SEARCH_COL text_out_ptr
-	lda search_results_mode
+	ldx search_results_mode
 	beq @+
 	mwa #search_results_text text_out_ptr
+	dex
+	beq @+
+	mwa #pick_type_text text_out_ptr	; (mode 2: the type list)
 @	jsr output_text_internal
 	lda diag_on
 	beq done
@@ -2103,6 +2129,12 @@ Loop
 	.endl
 	.local search_results_text	; ... a search's list: its end (SEARCH_COL), show_diag
 	.byte "[Search results]"*
+	.endl
+	.local pick_type_text		; ... the type list of a cartridge image without a header (mode 2)
+	.byte "[Pick cart type]"*
+	.if .len pick_type_text <> 16
+	.error "the help line's end is 16 characters"
+	.endif
 	.endl
 	.local starting_text
 	.byte 'Starting '

@@ -116,6 +116,14 @@ UF2) it must list the directory and start nothing; and R in the menu must switch
 on and off ("REMEMBER" on the switch line). "printer off": Remember has the
 printer switch off, and the menu must show that, a remembered disk print to
 the real SIO bus, and a remembered X=Boot switch the cartridge off.
+The "type list" runs (v0.3.5): the menu's first file is a 16K cartridge
+image without a CAR header, and RETURN on it must list the types that fit
+(OPEN_ITEM's answer 9; the model serves bigcart.h's names) in the folder's
+place, the guess first and highlighted, "[Pick cart type]" at the help
+line's end. RETURN must start the guess, down and fire the second (the model
+says which type ACTIVATE started); ESC, B and the stick's left (on the
+list's first row) must bring the folder back (read again, no UP_DIR) and
+start nothing. A model that lists the guess second must fail.
 """
 import argparse
 import glob
@@ -727,20 +735,108 @@ def check_list(r, d):
                 if got != exp:
                     p.append('%s: row %d: %s, want %s' % (name, 5 + y, got.hex(' '), exp.hex(' ')))
                     break
-        # the cursor: four scan lines of player 0-3 and missile 0 at the
-        # highlighted row (from byte 23: before it the banner's star, player 3)
-        pm = bytearray(open(os.path.join(d, name + '.pm'), 'rb').read())
-        for at in range(0, PM_SIZE, 128):
-            pm[at:at + 23] = bytes(23)
-        pm = bytes(pm)
-        exp = bytearray(PM_SIZE)
-        if bar is not None:
-            y = 0x0C + 4 * (bar + 1)
-            exp[y:y + 4] = b'\x0f' * 4	# (missiles 0 and 1)
-            for player in range(4):
-                exp[128 * (player + 1) + y:128 * (player + 1) + y + 4] = b'\xFF' * 4
-            if pm != bytes(exp):
-                p.append('%s: the cursor\'s players and missile aren\'t a bar on row %d alone' % (name, bar))
+        if bar is not None and not bar_on(os.path.join(d, name + '.pm'), bar):
+            p.append('%s: the cursor\'s players and missile aren\'t a bar on row %d alone' % (name, bar))
+    return p
+
+
+def bar_on(path, bar):
+    """The cursor's player/missile data saved at path (PM_AT, PM_SIZE) is a
+    bar on screen row bar alone: four scan lines of players 0-3 and missiles
+    0 and 1 (from byte 23: before it the banner's star, player 3)."""
+    pm = bytearray(open(path, 'rb').read())
+    for at in range(0, PM_SIZE, 128):
+        pm[at:at + 23] = bytes(23)
+    exp = bytearray(PM_SIZE)
+    y = 0x0C + 4 * (bar + 1)
+    exp[y:y + 4] = b'\x0f' * 4
+    for player in range(4):
+        exp[128 * (player + 1) + y:128 * (player + 1) + y + 4] = b'\xFF' * 4
+    return pm == exp
+
+
+# ---- the type list (docs/superpowers/specs/2026-12-18-cart-type-pick-design.md): the menu's first file a 16K
+# cartridge image without a CAR header (the model's PICK) ----
+# a headerless 16K on an 800 (no right slot cartridge) or an XL/XE: the guess (bigcart_guess: 2) first, then
+# bigcart_types[]'s other 16K rows in its order (test_bigcart.c checks the firmware's list); the names are bigcart.h's
+PICK_16K = (2, 3, 45, 15, 26, 40, 105)
+PICK_LABEL = '[Pick cart type]'		# the help line's end with the list (show_diag)
+PICK_FILES = ('GAME16K.ROM', 'DISK2.ATR', 'FILE02.ATR')	# the folder: the model's entries 0 (menu_names), 1, 2
+
+
+def pick_cmds(rom, d, how):
+    """The type list run's keys, one step each time the menu's main loop comes round where the key before should
+    have left it: RETURN on the folder's first file; in the list (search_results_mode 2, the highlight on its first
+    row) the screen and the cursor's player/missile data saved (pick), then how: 'ret' RETURN; 'esc' ESC, 'b' B or
+    'left' the stick's left (reader.joystick_rom's STICK_BYTE, let go once back), and in the folder again (mode 0,
+    the first row) saved again (back); 'fire' down, saved again (pick2, the second row), then fire
+    (reader.joystick_rom's TRIG_BYTE). Returns the commands and the condition for "done": the cartridge running
+    (RETURN, fire) or the last step."""
+    lab = rom_labels(rom)
+    main = lab['START.MAIN_LOOP']
+    at = lambda mode, item: 'db($%02X)=%d and db($%02X)=%d' % (lab['SEARCH_RESULTS_MODE'], mode, lab['CUR_ITEM'], item)
+    save = lambda name: '.writemem %s %04X L3C0; .writemem %s %04X L%X' % (
+        os.path.join(d, name + '.bin'), SCREEN, os.path.join(d, name + '.pm'), PM_AT, PM_SIZE)
+    key = lambda k: 'f 2fc L1 %02X' % KEY[k]
+    stick = lambda v: 'f %04X L1 %02X' % (reader.STICK_BYTE, v)	# (STICK0: a bit 0 = that way, 4 left)
+    steps = [(at(0, 0), key('ret')), (at(2, 0), save('pick') + '; ' + (key('=') if how == 'fire' else stick(0x0B) if how == 'left' else key(how)))]
+    if how == 'fire':
+        steps.append((at(2, 1), save('pick2') + '; f %04X L1 00' % reader.TRIG_BYTE))
+    elif how != 'ret':
+        steps.append((at(0, 0), save('back') + ('; ' + stick(0x0F) if how == 'left' else '')))
+    cmds = ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO']]
+    if how in ('fire', 'left'):	# the stick at rest, fire up (when the menu starts: the OS has cleared RAM by then)
+        cmds.append('bp -n $%04X "f %04X L1 0F; f %04X L1 01"' % (lab['START'], reader.STICK_BYTE, reader.TRIG_BYTE))
+    for i, (cond, do) in enumerate(steps):
+        cmds.append('bx -n "pc=$%04X and db($%04X)=%d and %s" "%s; f %04X L1 %02X"' % (main, STEP_BYTE, i, cond, do, STEP_BYTE, i + 1))
+    return cmds, CART_STARTED if how in ('ret', 'fire') else 'pc=$%04X and db($%04X)=%d' % (main, STEP_BYTE, len(steps))
+
+
+def check_pick(r, d, how):
+    """The type list run's problems: the list's screen (pick; pick2 after down) has PICK_16K's names on rows 5 on
+    in its order, the guess first, nothing below them, the cursor's bar on the highlighted row, PICK_LABEL at the
+    help line's end; RETURN starts the guess, fire the second (the model's A8PC_PICK, the test cartridge runs);
+    ESC, B and the stick's left bring the folder back (back: its names, the help line's own end, the bar on its first row; the
+    directory read again without UP_DIR) and start nothing (no ACTIVATE). The menu's commands from the first
+    OPEN_ITEM on are exactly those."""
+    p = []
+    names = run_altirra.bigcart_names()
+    text = lambda b: ''.join(chr(v + 32 if v < 64 else v - 64 if v < 96 else v) for v in (c & 0x7F for c in b)).rstrip()
+    start = how in ('ret', 'fire')
+    want = [('pick', [names[t] for t in PICK_16K], PICK_LABEL, LIST_ROW)]
+    if how == 'fire':
+        want.append(('pick2', want[0][1], PICK_LABEL, LIST_ROW + 1))
+    if not start:
+        want.append(('back', PICK_FILES, False, LIST_ROW))
+    for f, texts, label, bar in want:
+        path = os.path.join(d, f + '.bin')
+        if not os.path.exists(path):
+            p.append('%s.bin not written' % f)
+            continue
+        screen = open(path, 'rb').read()
+        p += ['%s: %s' % (f, x) for x in run_altirra.fixed_rows(screen, False, True, False, search=label)]
+        for y in range(17):
+            exp = (bytes(4) + screen_codes(texts[y]) if y < len(texts) else b'').ljust(40, bytes(1))
+            got = screen[(LIST_ROW + y) * 40:(LIST_ROW + y + 1) * 40]
+            if got != exp:
+                p.append('%s: row %d: "%s", want "%s"%s' % (f, LIST_ROW + y, text(got), text(exp),
+                                                         ' (the guess first)' if f != 'back' and y == 0 else ''))
+                break
+        if not bar_on(os.path.join(d, f + '.pm'), bar):
+            p.append('%s: the cursor\'s players and missile aren\'t a bar on row %d alone' % (f, bar))
+    got = run_altirra.parse_reports(r['log'])
+    exp = [PICK_16K[how == 'fire']] if start else []
+    if got['A8PC_PICK'] != exp or got['A8PC_CART'] != [1] * start or got['A8PC_ACTIVATE'] != [1] * start:
+        p.append('the model started types %s (A8PC_CART %s, ACTIVATE with sel %s), want %s'
+                 % (got['A8PC_PICK'], got['A8PC_CART'], got['A8PC_ACTIVATE'], exp))
+    p += check_marker(r, b'CART') if start else [] if r['state'] == 'done' else ['the folder never came back (%s)' % r['state']]
+    # (ACTIVATE goes from the reboot stub, not through wait_for_cart: the model's report above)
+    sent = [c for c in menu_commands(r['log'])[1:] if c != 0x06]	# (GET_LONG_NAME: the scroll's, when it likes)
+    sent = sent[sent.index(0x00):] if 0x00 in sent else sent
+    exp = [0x00] + [0x02] * len(PICK_16K) + ([0x00] if start else [0x01] + [0x02] * len(PICK_FILES))
+    if sent != exp:
+        p.append('menu commands from OPEN_ITEM on: %s, want %s' % (' '.join('$%02X' % c for c in sent),
+                                                                   ' '.join('$%02X' % c for c in exp)))
     return p
 
 
@@ -1682,6 +1778,46 @@ def main():
         for x in p:
             print('    ' + x)
         fails += bool(p)
+    # The type list (v0.3.5): RETURN on a cartridge image without a header (GAME16K.ROM, the model's PICK) lists
+    # the types that fit (OPEN_ITEM's answer 9) in the folder's place, the guess first and highlighted,
+    # "[Pick cart type]" at the help line's end; RETURN starts the guess, down and fire the second (the model
+    # starts game.rom and says which type); ESC, B and the stick's left bring the folder back and start nothing. The control: a
+    # model that serves the list with the guess second must fail
+    for name, osname, how, types in (
+            ('type list RETURN starts the guess OS-B', 'OS-B NTSC', 'ret', PICK_16K),
+            ('type list down and fire start the second OS-B', 'OS-B NTSC', 'fire', PICK_16K),
+            ('type list ESC goes back OS-B', 'OS-B NTSC', 'esc', PICK_16K),
+            ('type list B goes back OS-B', 'OS-B NTSC', 'b', PICK_16K),
+            ('type list stick left goes back OS-B', 'OS-B NTSC', 'left', PICK_16K),
+            ('type list RETURN starts the guess XL OS', 'XL OS', 'ret', PICK_16K),
+            ('type list down and fire start the second XL OS', 'XL OS', 'fire', PICK_16K),
+            ('type list ESC goes back XL OS', 'XL OS', 'esc', PICK_16K),
+            ('type list B goes back XL OS', 'XL OS', 'b', PICK_16K),
+            ('type list stick left goes back XL OS', 'XL OS', 'left', PICK_16K),
+            ('type list, control: the guess second', 'OS-B NTSC', 'ret', PICK_16K[1::-1] + PICK_16K[2:])):
+        if osname not in oses or not pick(name):
+            continue
+        path, ostype = oses[osname]
+        d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
+        xl = ostype == 'xl'
+        rom = reader.joystick_rom(a.rom, d) if how in ('fire', 'left') else a.rom
+        cmds, cond = pick_cmds(rom, d, how)
+        with menu_names(PICK_FILES[0], PICK_FILES[0]):
+            r = run_altirra.run(rom, path, ostype, disks['sd'], frames=3000, timeout=150, keep=d, menu=True,
+                                mem='64K' if xl else '48K', hardware='800xl' if xl else '800', basic=xl,
+                                nfiles=len(PICK_FILES), pick=types, game_rom=game, extra_cmds=cmds, done_cond=cond)
+        p = check_pick(r, d, how)
+        control = types != PICK_16K
+        ok = bool(p) if control else not p
+        print('%-48s %s  (%s)' % (name, 'PASS' if ok else 'FAIL',
+              ('fails as it must: %d problems, first: %s' % (len(p), p[0])) if control and p else
+              'the control passes the checks' if control else
+              'types started %s; menu commands %s' % (run_altirra.parse_reports(r['log'])['A8PC_PICK'],
+                                                     ' '.join('$%02X' % c for c in menu_commands(r['log'])[1:]))))
+        if not control:
+            for x in p:
+                print('    ' + x)
+        fails += not ok
     # The flash reset (fire held at power-on, then R in the prompt) with
     # Remember and BASIC on and the printer off: the switch line shows them
     # before, and all off but the printer after (the menu asks again). The

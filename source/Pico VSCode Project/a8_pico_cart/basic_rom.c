@@ -47,7 +47,7 @@ uint8_t basic_rom_show_bits(bool image, bool wanted)
 }
 
 const char basic_rom_readme[] =
-	"BASIC-ROM: BASIC for disk images on an Atari 400 or 800\r\n"
+	"BASIC-ROM: BASIC for disk images on an Atari 400, 800 or 1200XL\r\n"
 	"\r\n"
 	"Put one 8K BASIC cartridge image in this folder: a .ROM or .BIN file\r\n"
 	"(8192 bytes), or a .CAR file (the cart skips its 16-byte header). If\r\n"
@@ -55,12 +55,11 @@ const char basic_rom_readme[] =
 	"The cart doesn't come with BASIC: use your own copy.\r\n"
 	"\r\n"
 	"Tap OPTION in the menu to switch BASIC on: BASIC goes to inverse on the\r\n"
-	"switch line, the second row from the bottom (tap again to switch it off;\r\n"
-	"it is off when the Atari is switched on). A disk image (.ATR) chosen\r\n"
-	"then, or X=Boot, starts with BASIC: on a 400 or 800 the cart is the\r\n"
-	"BASIC cartridge too, with the image in this folder. With BASIC off it\r\n"
-	"stays out (games get the RAM).\r\n"
+	"switch line, the bottom row (tap again to switch it off; it is off when\r\n"
+	"the Atari is switched on). A disk image (.ATR) chosen then, or X=Boot,\r\n"
+	"starts with BASIC: on a 400, 800 or 1200XL (none has BASIC built in)\r\n"
+	"the cart is the BASIC cartridge too, with the image in this folder.\r\n"
+	"With BASIC off it stays out (games get the RAM).\r\n"
 	"\r\n"
-	"An XL or XE uses its own built-in BASIC instead (a 1200XL has none and\r\n"
-	"uses this folder's). The cart makes this folder when it's plugged into\r\n"
-	"USB, if it isn't there.\r\n";
+	"The other XLs and the XEs use their own built-in BASIC instead. The\r\n"
+	"cart makes this folder when it's plugged into USB, if it isn't there.\r\n";
