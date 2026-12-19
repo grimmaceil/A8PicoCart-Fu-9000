@@ -17,8 +17,13 @@
 > md5 `6bdab83777352d39cfa4fbbb391a3d55`, the only firmware file in
 > [firmware/](firmware/README.md) (older releases: the repository's tags).
 > What it adds to the original: [What the fork adds](#what-the-fork-adds).
-> **v0.3.1** (2026-12-15) is in the source, with no firmware file yet: the
-> video player plays any `.A8V` on NTSC and PAL Ataris ([Videos](#videos)).
+> **v0.3.9** (2026-12-19) is in the source, not released, with no firmware
+> file yet. Since v0.3 the video player plays any `.A8V` on NTSC and PAL
+> Ataris, with packed sound and hi-res grey, and the cart's button during a
+> video brings the menu back ([Videos](#videos)); a cartridge file goes by
+> its CAR header whatever its name, `.BIN` is listed, and a dump without a
+> header gets a list of the types of its size. Version by version: the
+> [Changelog](#changelog).
 >
 > **The manual:** [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf) (every
 > key and feature, with screenshots), also chapter by chapter in
@@ -40,7 +45,8 @@
 
 ![The v0.3 menu after power-on, on an 800XL](images/manual/menu-root.png)
 
-Everything below is in v0.3 (videos on PAL: v0.3.1) and not in the original
+Everything below is in v0.3 (videos on PAL: v0.3.1; cartridge files by
+content: v0.3.5) and not in the original
 A8PicoCart (upstream's last firmware, 2023-10-29).
 
 ### The Atari 400 and 800
@@ -98,13 +104,18 @@ too, every feature below included.
   in the original (8K, 16K, 32K XEGS, 64K XEGS, 128K XEGS). Which types have been on a real
   machine so far: [docs/cart-survey.md](docs/cart-survey.md) (53, 59, 69
   and 70 only in the bus simulation: no image to try).
-- **Cartridge files by what is in them** (v0.3.5, in the source, not on a
-  real Atari yet). The menu lists `.BIN` beside `.CAR` and `.ROM`. A CAR
+- **Cartridge files by what is in them** (v0.3.5, in the source; the
+  user's `.BIN` and `.ROM` files work on a real Atari, 2026-12-19). The
+  menu lists `.BIN` beside `.CAR` and `.ROM`. A CAR
   header is used whatever the file is called. A dump without one shows
   the types of its size that run on that machine, the cart's guess first
   (8K and 16K standard, 32K-512K XEGS, 1 MB AtariMax 8 Mbit old, 2 MB
   MegaCart), and RETURN or fire starts the highlighted one; a size with
   one type (2K, 40K, 4 MB) starts at once. Remember keeps the type picked.
+  From v0.3.9 (not on a real Atari yet) types that run alike share a row
+  (XEGS with Switchable XEGS, Standard 16K with MegaCart 16K, two pairs of
+  twins: a 64K dump lists 9 types, was 11), under the inverse header
+  `Select ROM/BIN type`.
   [docs/manual/Cartridges.md](docs/manual/Cartridges.md#car-rom-and-bin-files).
 
 ### Disks, tapes and programs
@@ -207,16 +218,24 @@ XL and XE (2026-12-05). The cartridge engine of v0.3 has been tried on the
 800 and the 800XL only, not on a 400 or an XE; the printer, the text
 reader and Remember were last tried on 2026-12-01.
 
-**v0.3.1's video player has not run on a real Atari or Pico yet** (no PAL,
-mixed or SECAM machine among the user's; the measure of the machine, the
-measured speed and the colour table are new on NTSC too). What it passed,
-2026-12-14/15 and again 2026-12-18 after a round of fixes: the host tests
+**The video player in the source has played on the user's NTSC 800 and
+800XL** (2026-12-19): clips on v0.3.3 to v0.3.5, the packed sound and the
+hi-res grey (mode 2) included; on v0.3.7 RESET during a video started the
+clip again (the 800XL); on v0.3.8 the cart's button during a video brings
+the menu back by itself, on both machines. **No PAL, mixed or SECAM
+machine has run it** (none among the user's): those are tried in
+simulation only. What it passed there, 2026-12-14/15, again 2026-12-18
+after a round of fixes, and for v0.3.8 on 2026-12-19: the host tests
 (`tests/run_tests.sh`: the player on simulated NTSC, PAL and mixed
-machines, 449 runs), the real firmware on both simulated cores playing
-clips on an NTSC, a PAL and both mixed machines, with controls that must
-each fail for their own reason (`tests/sim/video_sim.mjs`), and the 6502
-player on the MiSTer core's logic in GHDL, NTSC and PAL (`tests/ghdl`).
-[docs/TEST-LOG.md](docs/TEST-LOG.md).
+machines, 997 runs for v0.3.8), the real firmware on both simulated cores
+playing clips on an NTSC, a PAL and both mixed machines, with controls
+that must each fail for their own reason (`tests/sim/video_sim.mjs`), and
+the 6502 player on the MiSTer core's logic in GHDL, NTSC and PAL
+(`tests/ghdl`). [docs/TEST-LOG.md](docs/TEST-LOG.md).
+
+**Cartridge files by content** (v0.3.5): the user's `.BIN` and `.ROM`
+files work (2026-12-19). v0.3.9, the type list grouped by the engine's
+settings, is on the user's cart, not tried yet.
 
 ## Known issues and limits
 
@@ -235,8 +254,9 @@ player on the MiSTer core's logic in GHDL, NTSC and PAL (`tests/ghdl`).
   ([docs/atr-survey.md](docs/atr-survey.md))
 - **Tapes:** a tape in two parts has no loader yet.
 - **Videos:** v0.3 plays them on NTSC machines only, and refuses a file of
-  today's converter (`A8V: a newer version`). v0.3.1 plays every file on
-  both standards; on the other standard's machine the cart converts the
+  today's converter (`A8V: a newer version`). The source (v0.3.3 and
+  later: today's converter writes packed sound) plays every file on both
+  standards; on the other standard's machine the cart converts the
   colours as it plays (close, not exact). A SECAM Atari plays a video as
   PAL, in SECAM's colours; with the SECAM GTIA (the FGTIA; some have a PAL
   one) the pictures' brightness lines get 8 brightnesses of 16 (the
@@ -313,7 +333,7 @@ attribution list is under [Credits](#credits) below.
 
 ## Using the Fu 9000 firmware
 
-How to use what the fork adds, as of v0.3 (videos: v0.3.1). The full manual, with every
+How to use what the fork adds, as of v0.3 (videos and cartridge dumps without a header: v0.3.9, in the source). The full manual, with every
 key, the screens and every message: [docs/manual/](docs/manual/README.md)
 (also as [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf)).
 
@@ -396,8 +416,10 @@ From v0.2.23 or later, flashing is enough: the files stay.
   real machine yet: [docs/cart-survey.md](docs/cart-survey.md).
 - **Cartridge dumps without a header** (v0.3.5): RETURN on a `.ROM`,
   `.BIN` or `.CAR` without a CAR header, when two or more types of its
-  size run on the machine, lists them (the cart's guess first,
-  `[Pick cart type]` on the help line); RETURN or fire starts the
+  size run on the machine, lists them under the inverse header `Select
+  ROM/BIN type` (v0.3.9; before it `[Pick cart type]` on the help line),
+  the cart's guess first; from v0.3.9 types that run alike share a row
+  (`XEGS 64K (13, 34, 67)`). RETURN or fire starts the
   highlighted type, `Esc`, `B` or the stick left on the first row go back
   to the folder. A file with a header starts as its header says, whatever
   its name. With Remember on, a power-on starts the file as the type
@@ -485,7 +507,7 @@ cartridge is inserted in an Atari.
 
 ## Videos
 
-The cart plays short video clips with sound, on NTSC and PAL machines alike (v0.3.1; the released v0.3: NTSC machines and its own files only). Copy an `.A8V` file to the cart's drive like any other file: the menu lists it, RETURN plays it, and any key, START, SELECT, OPTION or the fire button of either joystick goes back to the menu. A file made for the other standard plays too, at the right speed and pitch: the player measures the machine (its ANTIC chip says how many lines a TV field has, its GTIA chip whose colours it shows, so a mixed PAL/NTSC machine plays too, and a SECAM one plays as PAL), the cart measures how long its fields take (the mean of 16) and fits the sound to that, and each picture comes in with its sound. Its colours are true only on the standard it was made for (`--standard pal`); on the other the cart looks up the machine's nearest hues, an approximation.
+The cart plays short video clips with sound, on NTSC and PAL machines alike (v0.3.1 and later, in the source; the released v0.3: NTSC machines and its own files only; on real hardware so far the user's NTSC 800 and 800XL, no PAL machine). Copy an `.A8V` file to the cart's drive like any other file: the menu lists it, RETURN plays it, and any key, START, SELECT, OPTION or the fire button of either joystick goes back to the menu. RESET starts the clip again; the cart's button during a clip brings the menu back by itself (v0.3.8; before it the Atari locked up until switched off and on). A file made for the other standard plays too, at the right speed and pitch: the player measures the machine (its ANTIC chip says how many lines a TV field has, its GTIA chip whose colours it shows, so a mixed PAL/NTSC machine plays too, and a SECAM one plays as PAL), the cart measures how long its fields take (the mean of 16) and fits the sound to that, and each picture comes in with its sound. Its colours are true only on the standard it was made for (`--standard pal`); on the other the cart looks up the machine's nearest hues, an approximation.
 
 - **Try it:** [video/SAMPLE.A8V](video/SAMPLE.A8V), the sample clip retained in the repository.
 - **Make your own** from any clip your PC can open (mp4, avi, mov ...): the scripts in [tools/a8video](tools/a8video/) set up what they need on the first run (Python 3 is the only thing to install; ffmpeg, for the sound, is optional).
@@ -555,6 +577,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * 15 Dec 2026 - (Fu 9000) v0.3.1, in the source (no firmware file yet): the video player plays any .A8V on NTSC and PAL machines, the sound's rate fitted to the machine's measured field time, a file of the other standard with the nearest colours; .A8V format version 2 (the clip's own frames, up to 29.97 a second NTSC, 25 PAL; version 1 still plays; a8vupgrade.py); the converter's `--standard`. Not on real hardware yet.
 * 18 Dec 2026 - (Fu 9000) In the source: a video goes round without a pop (its sound ends at the level it starts at; `video/SAMPLE.A8V` patched to match), the converter writes the sound at 6 bits a sample (all the four voices play: a quarter less), and `-Grey` makes hi-res grey, 16 greys at 75 x 192. Not on real hardware yet.
 * 18 Dec 2026 - (Fu 9000) v0.3.1 fixed, still in the source: the player measures the machine's ANTIC (its lines a field) apart from its GTIA (its colours), so mixed PAL/NTSC machines play; the picture at the same lines on PAL as on NTSC; the converter places each frame at its own time and keeps the end's fade. Not on real hardware yet.
+* 19 Dec 2026 - (Fu 9000) v0.3.2 to v0.3.9, in the source (no firmware file yet): the cart converts a clip of the other standard by the colour each row shows (measured palettes), and the converter's search is 9x faster (v0.3.2); packed 6-bit sound, no pop at the loop, `video/SAMPLE.A8V` patched, hi-res grey (v0.3.3); the menu's error box closes on fire too, and the `/BASIC-ROM` README names the 1200XL (v0.3.4); cart files by content: a CAR header used in `.CAR`, `.ROM` and `.BIN` whatever the name, `.BIN` listed, a type list for a dump without a header, the guess first, Remember keeping the type (v0.3.5); a diagnostic video trace, `/VIDTRACE.TXT` (v0.3.6, v0.3.7); the video player's 6502 code in the Atari's RAM, so the cart's button during a video brings the menu back by itself (v0.3.8); the type list grouped by the engine's settings, under the inverse header `Select ROM/BIN type` (v0.3.9). On the user's NTSC 800 and 800XL: the packed sound and the grey, the `.BIN` and `.ROM` files, and the cart's button during a video work; v0.3.9 not tried yet, and no PAL machine.
 
 ## Credits
 

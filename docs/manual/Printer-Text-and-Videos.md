@@ -55,9 +55,10 @@ until it was switched off and on). The sound comes up from silence
 when a clip starts and goes down when a key stops it; in between the clip
 goes round without a pop (its sound ends at the level it starts at).
 
-> **This is firmware v0.3.1.** The released v0.3 plays videos on NTSC Ataris
-> only, and only the first file format (`SAMPLE.A8V`): it refuses a file
-> from today's converter with `A8V: a newer version`.
+> **This is firmware v0.3.9, in the source.** The released v0.3 plays
+> videos on NTSC Ataris only, and only the first file format
+> (`SAMPLE.A8V`): it refuses a file from today's converter with `A8V: a
+> newer version`.
 
 - **Try it:** the repository's
   [video/SAMPLE.A8V](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/video)
@@ -112,6 +113,8 @@ goes round without a pop (its sound ends at the level it starts at).
   the player can't play, a newer kind included, is refused
   with `A8V: a newer version` or `A8V: bad header or record`, never shown
   wrong.
-- **Not tried on a real Atari yet:** v0.3.1's player (PAL, mixed and
-  SECAM machines, the measured speed, the colour table, the new file
-  format, the grey clips, the sound without the pop) has passed its simulations only. On an NTSC 800 and 800XL the player of v0.3 worked.
+- **Tried on a real Atari:** on an NTSC 800 and 800XL clips play (firmware
+  v0.3.3 and later), the packed sound and the grey clips included; RESET
+  starts the clip again, and from v0.3.8 the cart's button brings the menu
+  back. **Not tried yet:** a PAL, mixed or SECAM Atari (none at hand; its
+  simulations pass).

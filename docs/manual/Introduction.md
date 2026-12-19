@@ -12,10 +12,11 @@ case and Pico, with new firmware.
 
 **The current release is v0.3** (13 December 2026):
 [download the firmware](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/firmware)
-(`a8_pico_cart-v0.3-6bdab837.uf2`). **v0.3.1** (15 December 2026) is in the
-source and has no firmware file yet: it adds videos on PAL Ataris. These
-pages are the cart's manual, for both; the same pages make
-`A8PicoCart Manual.pdf` in the repository.
+(`a8_pico_cart-v0.3-6bdab837.uf2`). **v0.3.9** (19 December 2026) is in the
+source and has no firmware file yet: it adds videos on PAL Ataris,
+cartridge files by what is in them, and the rest below. These pages are
+the cart's manual, for both; the same pages make `A8PicoCart Manual.pdf`
+in the repository.
 
 ## What it does
 
@@ -34,10 +35,35 @@ pages are the cart's manual, for both; the same pages make
   runs on a 400/800 too, and gives a 32K machine 48K
   ([The Atari 400 and 800](Atari-400-and-800.md)).
 
+## New in v0.3.2 to v0.3.9 (in the source)
+
+No firmware file yet. "Tried" marks what has worked on a real Atari (an
+NTSC 800 and 800XL); no PAL Atari has run it yet.
+
+- **Cartridge files by what is in them** (v0.3.5; tried with `.BIN` and
+  `.ROM` files): a CAR header counts whatever the file is called, `.BIN`
+  files are listed, and a dump without a header gets a list of the types
+  of its size to pick from, the cart's guess first; Remember keeps the
+  type picked ([Cartridges](Cartridges.md#car-rom-and-bin-files)). From
+  v0.3.9 types that run alike share a row of the list, under the header
+  `Select ROM/BIN type` (not tried yet).
+- **The cart's button while a video plays** brings the menu back by itself
+  (v0.3.8; tried on both machines; before it the Atari locked up until it
+  was switched off and on).
+- **Videos** (v0.3.3; the sound and the grey tried): the converter's sound
+  in 6 bits a sample, a quarter smaller; a clip goes round without a pop;
+  `-Grey` makes sharper black and white, 75 x 192 in 16 greys
+  ([Printer, Text and Videos](Printer-Text-and-Videos.md#videos)).
+- **A clip made for the other standard** gets closer colours: the cart
+  converts the colour each row shows (v0.3.2).
+- **Fire closes an error box** too, as a key does (v0.3.4).
+- The `/BASIC-ROM/README.TXT` the cart writes names the 1200XL (v0.3.4).
+
 ## New in v0.3.1
 
 Videos only ([Printer, Text and Videos](Printer-Text-and-Videos.md#videos));
-no firmware file yet, and not tried on a real Atari yet.
+no firmware file yet. From v0.3.3 clips play on an NTSC 800 and 800XL; not
+tried on a PAL, mixed or SECAM Atari yet.
 
 - Any `.A8V` plays on NTSC and PAL Ataris, at the right speed and pitch on
   both: the cart measures the machine. Mixed machines (an NTSC ANTIC with a
