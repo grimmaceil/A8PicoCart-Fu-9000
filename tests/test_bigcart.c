@@ -6,7 +6,9 @@
 // without a header, with and without bank 3's RAM, with the $9FFC patch (a
 // 400/800) and without it (an XL/XE). Changing a rule in the header makes
 // this fail. And a file by its bytes (test_pick): the CAR header's rule, the
-// guess by size, the types a headerless file may be on each machine, their names.
+// guess by size, the groups (v0.3.9: an oracle by engine settings proves each
+// link and that none is missing), the types a headerless file may be on each
+// machine, their names.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +18,7 @@ static void poke(uint32_t addr, uint8_t v);
 #define BC8_PEEK(a)		mem(a)
 #define BC8_POKE(a, v)	poke(a, v)
 #include "bigcart.h"
+#include "menu_names.h"	// (MENU_NAME_WIDTH: the type list's names)
 
 static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -365,8 +368,40 @@ static void test_bc8(void)
 	}
 }
 
+// The oracle for the groups (v0.3.9: bigcart.h's as), by engine settings: t serves m: the same size, layout, banks,
+// power-on state and fixed 4K bank; m's trigger is t's (at the same $D5xx addresses for a data write; a count
+// wrapping alike), or m has none; and from every state m can be in, every trigger value 0-255 (a count's 0-map_mask)
+// leaves t where it leaves m, but that t may switch off (both 8Ks, whatever bank the state keeps) on a data write with
+// D7 set (MegaCart 16K's and Switchable XEGS's switch, which Standard 16K's and XEGS's software never writes)
+static uint32_t next(const bigcart_type_t *t, uint32_t s, uint32_t v)
+{
+	int32_t r = t->trig == BC_T_NONE ? -1 : bc_rule(t, v);
+	return r < 0 ? s : (uint32_t)r;
+}
+
+static int serves(const bigcart_type_t *t, const bigcart_type_t *m)
+{
+	if (t == m || t->size != m->size || t->layout != m->layout || t->bank_size != m->bank_size || t->bank_mask != m->bank_mask
+		|| bc_start(t) != bc_start(m) || t->fixed != m->fixed || (m->trig != BC_T_NONE && (t->trig != m->trig
+		|| (m->trig == BC_T_DATA && (t->amask != m->amask || t->aval != m->aval)) || (m->trig == BC_T_COUNT && t->map_mask != m->map_mask))))
+		return 0;
+	uint32_t vs = t->trig == BC_T_COUNT ? t->map_mask + 1u : 256u;
+	static uint8_t reach[0x400];	// the states m can be in: power-on's and what any trigger value makes
+	memset(reach, 0, sizeof reach);
+	reach[bc_start(m)] = 1;
+	for (uint32_t v = 0; v < vs; v++)
+		reach[next(m, bc_start(m), v)] = 1;
+	for (uint32_t s = 0; s < 0x400; s++)
+		for (uint32_t v = 0; reach[s] && v < vs; v++)
+			if (next(t, s, v) != next(m, s, v) && !(t->trig == BC_T_DATA && v & 0x80 && (~next(t, s, v) & (BC_ST_LO_OFF | BC_ST_HI_OFF)) == 0))
+				return 0;
+	return 1;
+}
+
+static const bigcart_type_t *group(const bigcart_type_t *t) { return t->as ? bigcart_find(t->as) : t; }
+
 // A file by its bytes (docs/superpowers/specs/2026-12-18-cart-type-pick-design.md): the CAR header's rule, the guess
-// by size, the types a headerless file of each size may be on each machine (the user picks), the menu's names
+// by size, the groups, the types a headerless file of each size may be on each machine (the user picks), the names
 static void test_pick(void)
 {
 	// ---- the header: "CART", 0, 0, 0, a type of ours, the file 16 + its size; the checksum not looked at ----
@@ -395,12 +430,26 @@ static void test_pick(void)
 			CHECK(!bigcart_header(h, 16 + 8192) && !bigcart_header(h, 16 + 16384), "type %d is unknown: no header", unknown[i]);
 		}
 	}
-	// ---- the guess by size: 8-128K as before, 256K and 512K XEGS, 1 MB Atarimax old (42), 2 MB 64 ----
+	// ---- the groups (v0.3.9, as): each link proved by the oracle (serves), every pair it relates grouped ----
+	for (size_t i = 0; i < BIGCART_TYPES; i++) {
+		const bigcart_type_t *m = &bigcart_types[i], *t = m->as ? bigcart_find(m->as) : NULL;
+		if (m->as)
+			CHECK(t && !t->as && serves(t, m), "type %d: its group's row %d is a row of the table, no member, and serves it", m->car_type, m->as);
+		for (size_t j = 0; j < BIGCART_TYPES; j++)
+			CHECK(!serves(&bigcart_types[j], m) || group(&bigcart_types[j]) == group(m), "types %d and %d: one serves the other, in one group", bigcart_types[j].car_type, m->car_type);
+	}
+	{	// the oracle's own controls: what the groups aren't (a switch by address, an off switch by address, another power-on bank)
+		static const int no[][2] = { { 104, 1 }, { 40, 2 }, { 2, 26 }, { 75, 42 }, { 106, 22 }, { 61, 64 }, { 69, 52 }, { 52, 69 } };
+		for (size_t i = 0; i < sizeof no / sizeof no[0]; i++)
+			CHECK(!serves(bigcart_find(no[i][0]), bigcart_find(no[i][1])), "type %d doesn't serve type %d", no[i][0], no[i][1]);
+	}
+	// ---- the guess by size, a group's row: 8-128K as before, 256K and 512K XEGS, through their groups; 1 MB
+	// Atarimax old (42), 2 MB 64 ----
 	static const uint32_t sizes[] = { 2048, 4096, 8192, 16384, 32768, 40960, 65536, 131072, 262144, 524288, 1048576, 2097152, 4194304 };
-	static const int guess[] = { 57, 58, 1, 2, 12, 18, 13, 14, 23, 24, 42, 64, 63 };
+	static const int guess[] = { 57, 58, 1, 26, 33, 18, 34, 35, 36, 37, 42, 64, 63 };
 	for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
 		const bigcart_type_t *g = bigcart_find(bigcart_guess(sizes[i]));
-		CHECK(bigcart_guess(sizes[i]) == guess[i] && g && g->size == sizes[i], "%u bytes: the guess is %d, a type of that size", (unsigned)sizes[i], guess[i]);
+		CHECK(bigcart_guess(sizes[i]) == guess[i] && g && g->size == sizes[i] && !g->as, "%u bytes: the guess is %d, a group's row of that size", (unsigned)sizes[i], guess[i]);
 	}
 	for (size_t i = 0; i < BIGCART_TYPES; i++)
 		CHECK(bigcart_guess(bigcart_types[i].size) != 0, "type %d: its size has a guess", bigcart_types[i].car_type);
@@ -409,9 +458,10 @@ static void test_pick(void)
 		for (size_t i = 0; i < sizeof none / sizeof none[0]; i++)
 			CHECK(!bigcart_guess(none[i]), "%u bytes: no guess", (unsigned)none[i]);
 	}
-	// ---- the candidates: every row of the size this machine serves, the guess first (else the first allowed), the
-	// rest in the table's order, each once; none for other sizes. Machines: a 400/800, an 800 with a cartridge in
-	// its right slot (nothing that shows $8000-$9FFF), an XL/XE (not 21, 59) ----
+	// ---- the candidates: every group of the size this machine serves (each row as its group's row, as; the refusal
+	// the group's row's), the guess first (else the first allowed), the rest in the order of their first rows in the
+	// table, each once; none for other sizes. Machines: a 400/800, an 800 with a cartridge in its right slot (nothing
+	// that shows $8000-$9FFF), an XL/XE (not 21, 59) ----
 	int most = 0, lists = 0;
 	for (int mach = 0; mach < 3; mach++) {
 		bool right = mach == 1, xl = mach == 2;
@@ -428,14 +478,18 @@ static void test_pick(void)
 			int n = bigcart_candidates(size, right, xl, c), want = 0, last = -1;
 			const bigcart_type_t *g = bigcart_find(bigcart_guess(size));
 			bool g_ok = g && !bigcart_refused(g, right, xl);
-			for (size_t i = 0; i < BIGCART_TYPES; i++)
-				want += bigcart_types[i].size == size && !bigcart_refused(&bigcart_types[i], right, xl);
-			CHECK(n == want && n <= BIGCART_PICK_MAX && c[n] == 0xEE, "%u bytes, machine %d: %d candidates, as many as rows of that size served here (%d)", (unsigned)size, mach, n, want);
+			for (size_t i = 0, f; i < BIGCART_TYPES; i++)	// the groups of that size served here: each counted at its first row
+				if (bigcart_types[i].size == size) {
+					for (f = 0; group(&bigcart_types[f]) != group(&bigcart_types[i]) || bigcart_types[f].size != size; f++) ;
+					want += f == i && !bigcart_refused(group(&bigcart_types[i]), right, xl);
+				}
+			CHECK(n == want && n <= BIGCART_PICK_MAX && c[n] == 0xEE, "%u bytes, machine %d: %d candidates, as many as groups of that size served here (%d)", (unsigned)size, mach, n, want);
 			CHECK(!g_ok || (n && c[0] == g->car_type), "%u bytes, machine %d: the guess first", (unsigned)size, mach);
 			for (int k = 0; k < n && k < BIGCART_PICK_MAX; k++) {
 				const bigcart_type_t *t = bigcart_find(c[k]);
-				int at = t ? (int)(t - bigcart_types) : -1;
-				CHECK(t && t->size == size && !bigcart_refused(t, right, xl), "%u bytes, machine %d: candidate %d (type %d) is of that size, served here", (unsigned)size, mach, k, c[k]);
+				int at = 0;
+				while (at < (int)BIGCART_TYPES && (group(&bigcart_types[at]) != t || bigcart_types[at].size != size)) at++;
+				CHECK(t && !t->as && t->size == size && !bigcart_refused(t, right, xl), "%u bytes, machine %d: candidate %d (type %d) is a group's row of that size, served here", (unsigned)size, mach, k, c[k]);
 				for (int j = 0; j < k; j++) CHECK(c[j] != c[k], "%u bytes, machine %d: type %d once", (unsigned)size, mach, c[k]);
 				if (k || !g_ok) { CHECK(at > last, "%u bytes, machine %d: candidate %d in the table's order", (unsigned)size, mach, k); last = at; }
 			}
@@ -444,36 +498,60 @@ static void test_pick(void)
 		}
 	}
 	CHECK(most == BIGCART_PICK_MAX, "the longest list (64K's) is BIGCART_PICK_MAX long (%d)", most);
-	{	// six by hand
-		static const struct { uint32_t size; bool right, xl; int n; uint8_t c[11]; } by_hand[] = {
-			{ 16384, true, false, 4, { 3, 45, 15, 105 } },			// 16K, an 800 with a right slot cartridge: 2 refused, 3 leads
-			{ 4096, false, true, 2, { 58, 46 } },					// 4K on an XL/XE: no 59
-			{ 8192, false, true, 5, { 1, 44, 39, 104, 53 } },		// 8K on an XL/XE: no 21
-			{ 65536, false, false, 11, { 13, 8, 9, 10, 11, 67, 34, 28, 50, 70, 107 } },
-			{ 40960, true, false, 0, { 0 } },						// Bounty Bob, an 800 with a right slot cartridge: none (load_file: the guess's refusal)
-			{ 4194304, false, true, 1, { 63 } },					// one type: no list
+	{	// every size on the three machines by hand (docs/manual/Cartridges.md has them): 0 a 400/800, 1 an 800 with a
+		// right slot cartridge, 2 an XL/XE
+		static const struct { uint32_t size; int n[3]; uint8_t c[3][BIGCART_PICK_MAX]; } by_hand[] = {
+			{ 2048,    { 1, 1, 1 }, { { 57 }, { 57 }, { 57 } } },
+			{ 4096,    { 3, 2, 2 }, { { 58, 46, 59 }, { 58, 46 }, { 58, 46 } } },					// 59 shows $9000-$9FFF; no 59 on an XL/XE
+			{ 8192,    { 5, 4, 5 }, { { 1, 44, 39, 104, 53 }, { 1, 44, 39, 104 }, { 1, 44, 39, 104, 53 } } },	// 53 for 21 too: on an XL/XE as well
+			{ 16384,   { 6, 4, 6 }, { { 26, 3, 45, 15, 40, 105 }, { 3, 45, 15, 105 }, { 26, 3, 45, 15, 40, 105 } } },
+			{ 32768,   { 6, 4, 6 }, { { 33, 22, 27, 52, 69, 106 }, { 22, 52, 69, 106 }, { 33, 22, 27, 52, 69, 106 } } },
+			{ 40960,   { 1, 0, 1 }, { { 18 }, { 0 }, { 18 } } },						// (with a right slot cartridge load_file gives the guess's refusal)
+			{ 65536,   { 9, 7, 9 }, { { 34, 8, 9, 10, 11, 28, 50, 70, 107 }, { 8, 9, 10, 11, 50, 70, 107 }, { 34, 8, 9, 10, 11, 28, 50, 70, 107 } } },
+			{ 131072,  { 8, 5, 8 }, { { 35, 43, 17, 29, 41, 51, 54, 108 }, { 43, 17, 41, 51, 108 }, { 35, 43, 17, 29, 41, 51, 54, 108 } } },
+			{ 262144,  { 4, 1, 4 }, { { 36, 30, 55, 109 }, { 109 }, { 36, 30, 55, 109 } } },
+			{ 524288,  { 4, 1, 4 }, { { 37, 31, 56, 110 }, { 110 }, { 37, 31, 56, 110 } } },
+			{ 1048576, { 4, 2, 4 }, { { 42, 38, 32, 75 }, { 42, 75 }, { 42, 38, 32, 75 } } },
+			{ 2097152, { 2, 0, 2 }, { { 64, 61 }, { 0 }, { 64, 61 } } },
+			{ 4194304, { 1, 0, 1 }, { { 63 }, { 0 }, { 63 } } },
 		};
-		for (size_t i = 0; i < sizeof by_hand / sizeof by_hand[0]; i++) {
-			uint8_t c[BIGCART_PICK_MAX];
-			int n = bigcart_candidates(by_hand[i].size, by_hand[i].right, by_hand[i].xl, c);
-			CHECK(n == by_hand[i].n && !memcmp(c, by_hand[i].c, (size_t)n), "%u bytes, right %d, XL %d: the list by hand", (unsigned)by_hand[i].size, by_hand[i].right, by_hand[i].xl);
-		}
+		for (size_t i = 0; i < sizeof by_hand / sizeof by_hand[0]; i++)
+			for (int mach = 0; mach < 3; mach++) {
+				uint8_t c[BIGCART_PICK_MAX];
+				int n = bigcart_candidates(by_hand[i].size, mach == 1, mach == 2, c);
+				CHECK(n == by_hand[i].n[mach] && !memcmp(c, by_hand[i].c[mach], (size_t)n), "%u bytes, machine %d: the list by hand", (unsigned)by_hand[i].size, mach);
+			}
 		const char *m = bigcart_refused(bigcart_find(18), true, false);
 		CHECK(m && !strcmp(m, BIGCART_MSG_SLOT), "Bounty Bob with a right slot cartridge: its message");
 	}
-	// ---- the names: at most 30 characters (the menu's messages' width, in the list's 36), each its CAR number last,
-	// each once ----
+	// ---- the names: a group's row has one, at most 36 characters (MENU_NAME_WIDTH: the list's columns 4-39), its
+	// group's CAR numbers last, its own and each member's once, "(53, 21)"; each name once; a member none ----
+	int named = 0;
 	for (size_t i = 0; i < BIGCART_TYPES; i++) {
 		const bigcart_type_t *t = &bigcart_types[i];
-		char end[8];
-		snprintf(end, sizeof end, " (%d)", t->car_type);
+		if (t->as) { CHECK(!t->name, "type %d: a member, no name of its own", t->car_type); continue; }
+		named++;
 		size_t len = t->name ? strlen(t->name) : 0;
-		CHECK(len && len <= 30 && len > strlen(end) && !strcmp(t->name + len - strlen(end), end), "type %d: its name \"%s\": 30 characters at most, its number last", t->car_type, t->name ? t->name : "");
+		const char *q = len ? strrchr(t->name, '(') : NULL;
+		int v[8], nums = 0, want = 1, ok = q && q > t->name && q[-1] == ' ' && t->name[len - 1] == ')';
+		while (ok && *q != ')') {	// "(a, b, c)"
+			char *e;
+			v[nums] = (int)strtol(q + 1, &e, 10);
+			ok = e > q + 1 && (*e == ',' || *e == ')') && ++nums < 8;
+			q = e;
+		}
+		for (int a = 0; a < nums; a++) {	// each its own number or a member's, once
+			const bigcart_type_t *x = bigcart_find(v[a]);
+			ok &= x && (x == t || x->as == t->car_type);
+			for (int b = 0; b < a; b++) ok &= v[a] != v[b];
+		}
+		for (size_t j = 0; j < BIGCART_TYPES; j++) want += bigcart_types[j].as == t->car_type;
+		CHECK(ok && nums == want && len <= MENU_NAME_WIDTH, "type %d: its name \"%s\": %d characters at most, its group's %d numbers last", t->car_type, t->name ? t->name : "", MENU_NAME_WIDTH, want);
 		for (size_t k = 0; k < len; k++) CHECK(t->name[k] >= 32 && t->name[k] < 127, "type %d: the name is plain ASCII", t->car_type);
 		for (size_t j = 0; j < i; j++) CHECK(!t->name || !bigcart_types[j].name || strcmp(t->name, bigcart_types[j].name), "type %d: its name once", t->car_type);
 	}
-	printf("  the pick: %u types' headers, %u sizes' guesses, %d lists of two or more on three machines (the longest %d), %u names\n",
-		(unsigned)BIGCART_TYPES, (unsigned)(sizeof sizes / sizeof sizes[0]), lists, most, (unsigned)BIGCART_TYPES);
+	printf("  the pick: %u types' headers, %u sizes' guesses, %d groups' rows named, %d lists of two or more on three machines (the longest %d)\n",
+		(unsigned)BIGCART_TYPES, (unsigned)(sizeof sizes / sizeof sizes[0]), named, lists, most);
 }
 
 int main(void)

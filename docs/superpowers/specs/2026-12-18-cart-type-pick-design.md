@@ -108,3 +108,55 @@ user picks it, from the types that fit its size, the cart's guess first.
   the list screen (guess first, highlighted, the label), RETURN starts it;
   ESC returns to the folder, nothing starts.
 - The bench (`tests/bench.py`, logged) for the full suites at the end.
+
+## 2026-12-19, v0.3.9: types that run alike share a row; the list's header
+
+The user tested v0.3.5's `.BIN` and `.ROM` on hardware: they work. Then:
+"I would like to shorten the list by combining the options that use the
+same engine to one shared option. The user will often be guessing"; "merge
+based on cart engine settings xegs is compatible just the same then group
+it"; and a reverse text header "select rom/bin type". The groups are the
+lead's, from the table by engine settings; each is served as its fullest
+member.
+
+1. **`as`**, a byte in `bigcart_type_t` (in its padding: the table stays
+   2048 bytes): the row a pick list shows and serves in this row's place, 0
+   itself. 2 to 26 (MegaCart 16K is Standard 16K plus a D7 off switch); 12,
+   13, 14, 23, 24, 25 to 33, 34, 35, 36, 37, 38 (Switchable XEGS: XEGS plus
+   that switch); 67 to 34 (13's twin); 111 to 75 and 21 to 53 (exact twins;
+   53 runs on every machine). A game for the plain type never writes the
+   off switch.
+2. **Names**: a group's row's name has every member's number, 36
+   characters at most (the menu's name width): `Standard/MegaCart 16K (2,
+   26)`, `XEGS 32K (12, 33)`, `XEGS 64K (13, 34, 67)`, `XEGS 128K (14,
+   35)`, `XEGS 256K (23, 36)`, `XEGS 512K (24, 37)`, `XEGS 1 MB (25, 38)`,
+   `AtariMax 8 Mbit 1 MB new (75, 111)`, `Low bank/Right slot 8K (53, 21)`. A
+   member has none.
+3. **The guess** is the group's row (16K 26, 32K 33, 64K 34, 128K 35, 256K
+   36, 512K 37; the rest as before): `bigcart_guess` returns it, so neither
+   the list nor `load_file`'s no-list start maps it.
+4. **The candidates**: each row of the size goes in as its group's row,
+   once, the refusal tested on that row (so 21's row, refused on an XL/XE,
+   is 53 there, which isn't). `BIGCART_PICK_MAX` 9. A file with a CAR
+   header keeps its own type. Remember stores the row picked; an older
+   record's member type (13) is no candidate: the guess, its group's row.
+5. **The menu**: in the type list (mode 2) row 5 has `Select ROM/BIN type`
+   in inverse at column 4 (`show_diag`), the types from row 6 (`list_row`,
+   set in `read_dir_ok`), the guess highlighted there; the help line's
+   columns 24-39 ` X=Boot Esc=Back` (ESC goes back there) in place of
+   `[Pick cart type]`. The folder's and a search's lists as before. 51
+   bytes of the ROM's 386.
+
+The lists (400/800; an 800 with a right-slot cartridge; an XL/XE): 2K 57;
+4K 58, 46, 59 / 58, 46 / 58, 46; 8K 1, 44, 39, 104, 53 / 1, 44, 39, 104 /
+as the 400/800; 16K 26, 3, 45, 15, 40, 105 / 3, 45, 15, 105; 32K 33, 22,
+27, 52, 69, 106 / 22, 52, 69, 106; 40K 18 / none; 64K 34, 8, 9, 10, 11,
+28, 50, 70, 107 / 8, 9, 10, 11, 50, 70, 107; 128K 35, 43, 17, 29, 41, 51,
+54, 108 / 43, 17, 41, 51, 108; 256K 36, 30, 55, 109 / 109; 512K 37, 31, 56,
+110 / 110; 1 MB 42, 38, 32, 75 / 42, 75; 2 MB 64, 61 / none; 4 MB 63 /
+none (the XL/XE's as the 400/800's but 4K).
+
+Tests: `test_bigcart.c`'s oracle by engine settings proves each link and
+that none is missing, the lists above by hand, the names; the bus
+simulation's lists follow `as` from the table; Altirra checks the header,
+the rows and the help line (tests/README.md, "From v0.3.9").

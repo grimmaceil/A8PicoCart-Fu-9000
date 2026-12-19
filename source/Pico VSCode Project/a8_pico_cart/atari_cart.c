@@ -995,7 +995,8 @@ static bool bank3_ready(void);
 // The file the menu opened (OPEN_ITEM) or Remember's (RESUME): a CAS's boot file or an XEX in cart_ram for the
 // loader's feed, or a cartridge image made ready there. A cartridge image, a .CAR, .ROM or .BIN alike, is what its
 // bytes say (docs/superpowers/specs/2026-12-18-cart-type-pick-design.md): its CAR header's type; without one a type
-// of its size this machine serves (bigcart_candidates): type, if it's one of them (the user's pick, or Remember's);
+// of its size this machine serves, each as its group's row (bigcart_candidates; v0.3.9: an older record's member type,
+// 13, isn't one: the guess, 34, its group's row): type, if it's one of them (the user's pick, or Remember's);
 // else with ask and two or more of them, nothing yet: their list in cart_ram for the user to pick from (cart_pick,
 // and OPEN_ITEM's answer 9 at $D501-$D503: 9, how many, 1); else the first, the guess. Returns the CART_TYPE_* it is,
 // or NONE: errorBuf says why (or the list is there). Flash code, kept out of atari_cart_main (RAM code)

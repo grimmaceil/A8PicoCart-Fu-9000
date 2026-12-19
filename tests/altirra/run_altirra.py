@@ -243,7 +243,7 @@ def fixed_rows(screen, basic, printer, remember, mark=None, search=False):
 def help_text(search=False):
     """Row 22's text (show_diag): the help line; for a search's list (search
     True) "[Search results]" in the place of its last 16 characters, or the
-    text search gives (the type list's "[Pick cart type]")."""
+    text search gives (the type list's " X=Boot Esc=Back")."""
     return HELP_LINE[:24] + (search if isinstance(search, str) else '[Search results]' if search else HELP_LINE[24:])
 
 

@@ -62,11 +62,11 @@ run "$NEW" ras expect-pass "$NEWMAP" reset=wd diag=fault diagcmd=01
 # a cartridge in the 800's right slot: a 16K image without a header gets the
 # type list without the types that show $8000-$9FFF (OSS 034M first), and
 # its first row opens; an 8K one opens; without one, or on an XL/XE, the
-# list has all seven, Standard 16K first
+# list has all six groups, Standard/MegaCart 16K (26) first
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-16.img cart16 rightslot
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-16.img cart16
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-16.img cart16 rightslot
-# ... and it starts there (the list's first row, Standard 16K): an XL/XE drives RD4 whatever RD4 read at the
+# ... and it starts there (the list's first row, Standard/MegaCart 16K, 26): an XL/XE drives RD4 whatever RD4 read at the
 # cart's start (no right slot), so the 16K cartridge maps; so it does on
 # a 400/800 without a right slot cartridge. (No second core in these
 # runs: core 0 in the engine, RD4 and RD5 high. Its bytes: famfs rom16,
@@ -332,7 +332,7 @@ done
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=53 $B8 tads=100 maxms=6000
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=21 rightslot reset=por maxms=900
 # (a 16K image without a header and a right slot cartridge: the type list without what shows $8000-$9FFF, its first
-# row OSS 034M served; the control: all seven types expected in the list)
+# row OSS 034M served; the control: all six groups expected in the list)
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 rightslot $B8 tads=140 maxms=6000
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 rightslot pickall $B8 tads=140 maxms=6000
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=1 rightslot $B8 tads=140 maxms=3000
@@ -358,18 +358,19 @@ run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-pick.img dirtest=9:H45.BIN:1 res
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-pick.img dirtest=9:H45.BIN:1
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-pick.img dirtest=6:H33.ROM reset=por
 # a .BIN and a .ROM with a CAR header (OSS 043M 16K, Switchable XEGS 32K): opened at once as their type, on both
-# machines. The control: the guess for the image's size (Standard 16K) expected
+# machines. The control: another 16K type's model (Standard 16K's) expected
 for t in hbin45 hrom33; do
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-pick.img famfs bigcart=$t $XL8 tads=140 maxms=6000
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-pick.img famfs bigcart=$t $B8 tads=180 oscold c1delay=400 maxms=6000
 done
 run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-pick.img famfs bigcart=hbin45 bcas=2 $XL8 tads=140 maxms=6000
-# without a header (and every famfs rom16-rom128 run above: the list, its first row): the list's names, the guess
-# first, and a type other than the guess picked, served as that type: MegaCart 16K and Blizzard 16K (26, 40), an 8K
-# .BIN as Low bank 8K (53: on a 400/800 the OS's cold start finds it by its $9FFC). Controls: the image expected to
-# open at once (no list); the table's order expected (the guess not first: 32K's is XEGS, the table has Williams
-# first); the guess's model expected where another type was picked, and the picked type's where the guess was
-for t in 26 40; do
+# without a header (and every famfs rom16-rom128 run above: the list, its first row): the list's names (v0.3.9: the
+# groups' rows, bigcart.h's as), the guess first, and a type other than the guess picked, served as that type: OSS
+# 16K type B and Blizzard 16K (15, 40), an 8K .BIN as Low bank 8K (53: on a 400/800 the OS's cold start finds it by
+# its $9FFC). Controls: the image expected to open at once (no list); the table's order expected (the guess not
+# first: 32K's is XEGS's group, 33, the table has Williams first); the guess's model expected where another type was
+# picked, and the picked type's where the guess was
+for t in 15 40; do
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=$t $XL8 tads=140 maxms=6000
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=$t $B8 tads=180 oscold c1delay=400 maxms=6000
 done
@@ -377,8 +378,8 @@ run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-pick.img famfs bigcart=bin8 pick=
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-pick.img famfs bigcart=bin8 pick=53 $B8 tads=180 oscold c1delay=400 maxms=6000
 run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 nolist $XL8 tads=140 maxms=6000
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom32 picktable $B8 tads=180 maxms=6000
-run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=40 bcas=2 $XL8 tads=140 maxms=6000
-run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=2 bcas=26 $B8 tads=180 maxms=6000
+run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=40 bcas=26 $XL8 tads=140 maxms=6000
+run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=26 bcas=40 $B8 tads=180 maxms=6000
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-pick.img famfs bigcart=bin8 pick=53 bcas=1 $B8 tads=180 maxms=6000
 # load_file's other ways with a file without a header: one type of its size here (2K: 57) starts at once, no list;
 # every type of it refused here (40K, Bounty Bob, on an 800 with a right slot cartridge): that type's refusal, not
@@ -405,14 +406,16 @@ run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 picke
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pickesc $B8 tads=180 maxms=6000
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pickesc=ctl $B8 tads=180 maxms=6000
 # Remember: the type picked in the record's byte 15: a power-on restarts the image as that type with no list (RESUME
-# answers 1), nothing written; a type of another size (XEGS 32K's for 16K): the guess; a type refused here (Standard
-# 16K's with a right slot cartridge): the guess's refusal (answer 4), no other type started, nothing written. The
-# control: an older record (byte 15 0) where MegaCart 16K is expected: the guess is served
-run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=26 resume $XL8 tads=140 reset=por maxms=6000
-run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=26 resume $B8 tads=180 oscold c1delay=400 maxms=6000
+# answers 1), nothing written; a type of another size (XEGS 32K's for 16K): the guess; an older record's type that is
+# now a group's member (XEGS 64K's, 13, v0.3.9): the guess, its group's row (34); a type refused here (Standard 16K's
+# with a right slot cartridge): the guess's refusal (answer 4), no other type started, nothing written. The control:
+# an older record (byte 15 0) where Blizzard 16K is expected: the guess is served
+run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=40 resume $XL8 tads=140 reset=por maxms=6000
+run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=40 resume $B8 tads=180 oscold c1delay=400 maxms=6000
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 resume pickrec=12 $XL8 tads=140 reset=por maxms=6000
+run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom64 resume pickrec=13 $XL8 tads=140 reset=por maxms=6000
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 rightslot resume pickrec=2 $B8 tads=140 maxms=6000
-run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=26 resume pickrec=0 $B8 tads=180 maxms=6000
+run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=40 resume pickrec=0 $B8 tads=180 maxms=6000
 echo "### the XEX feed's and the disks' loops (white box: cart_ram filled with a pattern)"
 # (upstream's cartridge loops are in neither machine's build any more: the cartridges run on the engine, bigcart= above)
 for e in feed_XEX_loader emulate_atr400; do

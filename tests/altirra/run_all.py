@@ -118,9 +118,10 @@ printer switch off, and the menu must show that, a remembered disk print to
 the real SIO bus, and a remembered X=Boot switch the cartridge off.
 The "type list" runs (v0.3.5): the menu's first file is a 16K cartridge
 image without a CAR header, and RETURN on it must list the types that fit
-(OPEN_ITEM's answer 9; the model serves bigcart.h's names) in the folder's
-place, the guess first and highlighted, "[Pick cart type]" at the help
-line's end. RETURN must start the guess, down and fire the second (the model
+(OPEN_ITEM's answer 9; the model serves bigcart.h's names; v0.3.9: the
+groups' rows) in the folder's place under the header "Select ROM/BIN type"
+(row 5, inverse), the guess first and highlighted, " X=Boot Esc=Back" at the
+help line's end. RETURN must start the guess, down and fire the second (the model
 says which type ACTIVATE started); ESC, B and the stick's left (on the
 list's first row) must bring the folder back (read again, no UP_DIR) and
 start nothing. A model that lists the guess second must fail.
@@ -757,10 +758,12 @@ def bar_on(path, bar):
 
 # ---- the type list (docs/superpowers/specs/2026-12-18-cart-type-pick-design.md): the menu's first file a 16K
 # cartridge image without a CAR header (the model's PICK) ----
-# a headerless 16K on an 800 (no right slot cartridge) or an XL/XE: the guess (bigcart_guess: 2) first, then
-# bigcart_types[]'s other 16K rows in its order (test_bigcart.c checks the firmware's list); the names are bigcart.h's
-PICK_16K = (2, 3, 45, 15, 26, 40, 105)
-PICK_LABEL = '[Pick cart type]'		# the help line's end with the list (show_diag)
+# a headerless 16K on an 800 (no right slot cartridge) or an XL/XE: the guess (bigcart_guess: 26, Standard and
+# MegaCart 16K's group, v0.3.9) first, then bigcart_types[]'s other 16K groups in its order (test_bigcart.c checks the
+# firmware's list); the names are bigcart.h's
+PICK_16K = (26, 3, 45, 15, 40, 105)
+PICK_LABEL = ' X=Boot Esc=Back'		# the help line's end with the list (show_diag)
+PICK_HEAD = 'Select ROM/BIN type'	# ... and its header, row 5 (LIST_ROW) from column 4, in inverse: the names from row 6
 PICK_FILES = ('GAME16K.ROM', 'DISK2.ATR', 'FILE02.ATR')	# the folder: the model's entries 0 (menu_names), 1, 2
 
 
@@ -793,9 +796,10 @@ def pick_cmds(rom, d, how):
 
 
 def check_pick(r, d, how):
-    """The type list run's problems: the list's screen (pick; pick2 after down) has PICK_16K's names on rows 5 on
-    in its order, the guess first, nothing below them, the cursor's bar on the highlighted row, PICK_LABEL at the
-    help line's end; RETURN starts the guess, fire the second (the model's A8PC_PICK, the test cartridge runs);
+    """The type list run's problems: the list's screen (pick; pick2 after down) has PICK_HEAD on row 5 and
+    PICK_16K's names on rows 6 on in its order, the guess first, nothing below them, the cursor's bar on the
+    highlighted row (6, then 7), PICK_LABEL at the help line's end; RETURN starts the guess, fire the second (the
+    model's A8PC_PICK, the test cartridge runs);
     ESC, B and the stick's left bring the folder back (back: its names, the help line's own end, the bar on its first row; the
     directory read again without UP_DIR) and start nothing (no ACTIVATE). The menu's commands from the first
     OPEN_ITEM on are exactly those."""
@@ -803,9 +807,9 @@ def check_pick(r, d, how):
     names = run_altirra.bigcart_names()
     text = lambda b: ''.join(chr(v + 32 if v < 64 else v - 64 if v < 96 else v) for v in (c & 0x7F for c in b)).rstrip()
     start = how in ('ret', 'fire')
-    want = [('pick', [names[t] for t in PICK_16K], PICK_LABEL, LIST_ROW)]
+    want = [('pick', [names[t] for t in PICK_16K], PICK_LABEL, LIST_ROW + 1)]
     if how == 'fire':
-        want.append(('pick2', want[0][1], PICK_LABEL, LIST_ROW + 1))
+        want.append(('pick2', want[0][1], PICK_LABEL, LIST_ROW + 2))
     if not start:
         want.append(('back', PICK_FILES, False, LIST_ROW))
     for f, texts, label, bar in want:
@@ -815,12 +819,14 @@ def check_pick(r, d, how):
             continue
         screen = open(path, 'rb').read()
         p += ['%s: %s' % (f, x) for x in run_altirra.fixed_rows(screen, False, True, False, search=label)]
+        rows = ([bytes(4) + screen_codes(PICK_HEAD, True)] if label else []) + [bytes(4) + screen_codes(t) for t in texts]
         for y in range(17):
-            exp = (bytes(4) + screen_codes(texts[y]) if y < len(texts) else b'').ljust(40, bytes(1))
+            exp = (rows[y] if y < len(rows) else b'').ljust(40, bytes(1))
             got = screen[(LIST_ROW + y) * 40:(LIST_ROW + y + 1) * 40]
             if got != exp:
                 p.append('%s: row %d: "%s", want "%s"%s' % (f, LIST_ROW + y, text(got), text(exp),
-                                                         ' (the guess first)' if f != 'back' and y == 0 else ''))
+                                                         ' (the header, in inverse)' if label and y == 0 else
+                                                         ' (the guess first)' if label and y == 1 else ''))
                 break
         if not bar_on(os.path.join(d, f + '.pm'), bar):
             p.append('%s: the cursor\'s players and missile aren\'t a bar on row %d alone' % (f, bar))
@@ -1779,8 +1785,8 @@ def main():
             print('    ' + x)
         fails += bool(p)
     # The type list (v0.3.5): RETURN on a cartridge image without a header (GAME16K.ROM, the model's PICK) lists
-    # the types that fit (OPEN_ITEM's answer 9) in the folder's place, the guess first and highlighted,
-    # "[Pick cart type]" at the help line's end; RETURN starts the guess, down and fire the second (the model
+    # the types that fit (OPEN_ITEM's answer 9) in the folder's place, under its header (v0.3.9: row 5, the list from
+    # row 6), the guess first and highlighted, " X=Boot Esc=Back" at the help line's end; RETURN starts the guess, down and fire the second (the model
     # starts game.rom and says which type); ESC, B and the stick's left bring the folder back and start nothing. The control: a
     # model that serves the list with the guess second must fail
     for name, osname, how, types in (

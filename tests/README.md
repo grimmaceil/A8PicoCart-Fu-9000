@@ -2,6 +2,49 @@
 
 None of these need an Atari.
 
+**From v0.3.9 (from `video-pal`'s 9bbd037): the type list's groups and
+its header** ([../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Cart
+files by content", its v0.3.9 note: types that run alike share a row, the
+fuller one served; `Select ROM/BIN type` on row 5). What changed:
+- `test_bigcart.c` (`test_pick`): an oracle by engine settings (`serves`:
+  the same size, layout, banks, power-on state and fixed bank, the
+  member's trigger at the same addresses or none, and from every state the
+  member can reach every trigger value 0-255 leaves both alike, but that
+  the served row may switch off on a data write with D7 set) proves every
+  `as` link and that none is missing (every pair it relates is in one
+  group), and must not relate eight pairs (104/1, 40/2, 2/26, 75/42,
+  106/22, 61/64, 69/52, 52/69); the guess for each size is a group's row;
+  the candidates are the groups of the size (each at its first row, the
+  refusal the group's row's); all 13 sizes' lists on a 400/800, an 800
+  with a right-slot cartridge and an XL/XE by hand (16K: 26, 3, 45, 15,
+  40, 105; 64K: 34, 8, 9, 10, 11, 28, 50, 70, 107); the names: a group's
+  row has one, 36 characters at most (`MENU_NAME_WIDTH`), its own and each
+  member's number once in its `(a, b)`, a member none; `BIGCART_PICK_MAX`
+  9. It prints `the pick: 64 types' headers, 13 sizes' guesses, 54 groups'
+  rows named, 27 lists of two or more on three machines (the longest 9)`.
+  Ten breaks, each in a copy of `bigcart.h` compiled against the real
+  test: a wrong link (45 as 3), a missing one (67 alone), the candidates
+  not through `as`, not once each, the guess a member (16K: 2), a name over
+  36, a member's number left out of a name, a member named,
+  `BIGCART_PICK_MAX` 11: each fails. The tenth, the refusal tested on the
+  member's row, changes no list (each group's row is itself a row of its
+  size and comes in on its own): an equivalent change, which no test can
+  see. The copies aren't kept.
+- `test_remember.c`: unchanged (the record keeps the row picked).
+- `sim/bus_sim.mjs`: `BC_TYPES` reads each row's `.as` (and rows with no
+  name); `pickCands` lists each row as its group's row, once, the guess
+  (`BC_GUESS`, by size, as before) through its group (`bcGuess`).
+  `run_all.sh`: the picks other than the guess are 15 and 40 (26 is the
+  guess now); the controls `pick=40 bcas=26`, `pick=26 bcas=40`;
+  Remember's runs and their control pick 40; a new run, `bigcart=rom64
+  resume pickrec=13` (an older record's member type: the guess, 34).
+- `altirra/run_all.py`: `PICK_16K` is 26, 3, 45, 15, 40, 105; the list's
+  screen must have the header `Select ROM/BIN type` in inverse on row 5
+  from column 4, the names from row 6, the bar on row 6 (7 after down),
+  and ` X=Boot Esc=Back` at the help line's end. Three broken ROMs (the
+  header blank; the list on row 5; the old `[Pick cart type]`) each fail
+  "type list down and fire start the second OS-B" for their reason.
+
 **From v0.3.5 (branch `video-pal`): a cartridge file is what its bytes
 say, and a file without a header gets a type list** (OPEN_ITEM answers 9:
 [../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Cart files by
@@ -1137,7 +1180,8 @@ writes, and answers the menu's `$D5DF` command handshake.
   (`bigcart=rom256`: J(atari)Cart 256K its one type allowed there, not the
   guess) gets the guess's refusal, `Cart needs right slot empty`, nothing
   read at the fast divider. Remember's type refused there (`bigcart=rom16
-  rightslot resume pickrec=2`: Standard 16K) gets the guess's refusal too,
+  rightslot resume pickrec=2`: Standard 16K; from v0.3.9 a member of 26's
+  group) gets the guess's refusal too,
   nothing started, nothing written (a build that starts the first allowed
   type instead, J(atari)Cart and OSS 16K 034M, fails both). Controls that
   must fail.
@@ -1839,8 +1883,10 @@ at power-on with the cart as the RAM at $8000 (RAMSIZ $A0; $40 on a 16K
   side; the firmware's own choice of answer is in the bus simulation;
 - (v0.3.5) the type list (the case names: `run_all.py`): the model's
   OPEN_ITEM on a headerless entry answers 9 with a list, as the firmware's
-  `load_file` does. The list screen must show the types (the guess first,
-  highlighted) and `[Pick cart type]` at the help line's right, and RETURN
+  `load_file` does. The list screen must show the header `Select ROM/BIN
+  type` (row 5, inverse) and the types from row 6 (the guess first,
+  highlighted) and ` X=Boot Esc=Back` at the help line's right (v0.3.5 to
+  v0.3.8: no header, the list from row 5, `[Pick cart type]`), and RETURN
   must start the highlighted type (the guess), down and fire the second
   (type 3); ESC, B and the stick's left on the list's first row must bring
   the folder back, the highlight on its first entry, the directory read

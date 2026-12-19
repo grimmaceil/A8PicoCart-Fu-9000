@@ -546,24 +546,27 @@ const command = (cmd, polls = 40000) => {
 };
 // A cartridge image is what its bytes say (bigcart.h; docs/superpowers/specs/2026-12-18-cart-type-pick-design.md).
 // One without a CAR header: OPEN_ITEM answers 9 and lists the types of its size this machine serves, in the folder's
-// place: the guess first (BC_GUESS, the spec's, by K), the rest in the order of bigcart.h's table (BC_TYPES: each row's
-// CAR number, size, whether it shows $8000-$9FFF (bc_lo), name). Left out: what shows $8000-$9FFF on an 800 with a
-// right slot cartridge; Right slot 8K and 4K (21, 59) on an XL/XE. Controls: picktable, the table's order expected (the
-// guess not moved first); pickall, nothing left out
+// place: the guess first (BC_GUESS, the spec's, by K, as its group's row), the rest in the order of bigcart.h's table
+// (BC_TYPES: each row's CAR number, size, whether it shows $8000-$9FFF (bc_lo), its group's row (as, v0.3.9: the row
+// listed and served in its place), name), each row as its group's, each once. Left out: what shows $8000-$9FFF on an
+// 800 with a right slot cartridge; Right slot 8K and 4K (21, 59) on an XL/XE (the group's row's refusal). Controls:
+// picktable, the table's order expected (the guess not moved first); pickall, nothing left out
 const BC_TYPES = (() => {
 	const h = readFileSync(new URL('../../source/Pico VSCode Project/a8_pico_cart/bigcart.h', import.meta.url), 'latin1');
-	return [...h.split('bigcart_types[] = {')[1].split('\n};')[0].matchAll(/^\s*\{\s*(\d+),([^\n]*?)\.name = "([^"]*)" \}/gm)].map((m) => {
-		const k = m[2].match(/BC_(?:K8|K16|XEGS)\((\d+)\)/), x = m[2].match(/^\s*\w+,\s*\w+,\s*(\d+),\s*(\d+),/);
-		return { type: Number(m[1]), size: k ? k[1] * 1024 : Number(x[2]), lo: /BC_K16\(|BC_XEGS\(|BC_LBB|BC_LLO/.test(m[2]), name: m[3] };
+	return [...h.split('bigcart_types[] = {')[1].split('\n};')[0].matchAll(/^\s*\{\s*(\d+),([^\n]*)\}/gm)].map((m) => {
+		const k = m[2].match(/BC_(?:K8|K16|XEGS)\((\d+)\)/), x = m[2].match(/^\s*\w+,\s*\w+,\s*(\d+),\s*(\d+),/), as = m[2].match(/\.as = (\d+)/), nm = m[2].match(/\.name = "([^"]*)"/);
+		return { type: Number(m[1]), size: k ? k[1] * 1024 : Number(x[2]), lo: /BC_K16\(|BC_XEGS\(|BC_LBB|BC_LLO/.test(m[2]), as: as ? Number(as[1]) : 0, name: nm && nm[1] };
 	});
 })();
 const BC_GUESS = { 2: 57, 4: 58, 8: 1, 16: 2, 32: 12, 40: 18, 64: 13, 128: 14, 256: 23, 512: 24, 1024: 42, 2048: 64, 4096: 63 };
+const bcGroup = (t) => (t && t.as ? BC_TYPES.find((x) => x.type === t.as) : t);
+const bcGuess = (k) => (bcGroup(BC_TYPES.find((t) => t.type === BC_GUESS[k])) || { type: 0 }).type;	// (0: no type that size)
 // flashfs-pick.img (run_tests.sh), as the menu lists it (sorted by name)
 const PICK_NAMES = ['H33.ROM', 'H45.BIN', 'R002.BIN', 'R008.BIN', 'R012.ROM', 'R016.CAR', 'R040.ROM', 'R256.ROM', 'W016.CAR'];
 const pickCands = (size) => {
 	const ok = (t) => opts.includes('pickall') || !(rightSlot && mode !== 'xl' && t.lo) && !(mode === 'xl' && (t.type === 21 || t.type === 59));
-	const g = opts.includes('picktable') ? null : BC_TYPES.find((t) => t.type === BC_GUESS[size >> 10] && ok(t));
-	return [...(g ? [g] : []), ...BC_TYPES.filter((t) => t.size === size && t !== g && ok(t))];
+	const g = opts.includes('picktable') ? null : BC_TYPES.find((t) => t.type === bcGuess(size >> 10) && ok(t));
+	return [...new Set([...(g ? [g] : []), ...BC_TYPES.filter((t) => t.size === size).map(bcGroup).filter(ok)])];
 };
 // ... that list, after the OPEN_ITEM just sent: 9, its length, the menu's back_ok 1; each row as GET_DIR_ENTRY gives it
 // (a file, the type's name, no margin); no whole name to scroll (GET_LONG_NAME 0); ADD_DRIVE takes none of them (drives:
@@ -1736,7 +1739,8 @@ if (bigOpt && !engine) {
 	// XEGS 256K, though J(atari)Cart 256K is allowed), or with no type of the size (rom12) "Unsupported ROM size ";
 	// wcar16 "CAR file is wrong size". pickesc: ESC in the list first (below). resume (with reset=por): Remember's record
 	// has the file and pickrec=T in its byte 15 (default pick='s): RESUME must start it as that type if it is one of the
-	// size's here, else as the guess (its refusal: a 16K remembered as 2 with rightslot), no list; pick=T: the type
+	// size's list here, else as the guess, its group's row (an older record's member type, 13 or 2, gets 34 or 26; its
+// refusal: a 16K remembered as 2 with rightslot), no list; pick=T: the type
 	// expected. bcas=T: a control, the script's model type T whatever the firmware was asked for
 	const FAM = [[1, 8], [2, 16], [3, 16], [8, 64], [9, 64], [10, 64], [11, 64], [12, 32], [13, 64], [14, 128], [15, 16], [17, 128], [18, 40], [22, 32], [23, 256], [24, 512], [25, 1024],
 		[26, 16], [27, 32], [28, 64], [29, 128], [33, 32], [34, 64], [35, 128], [36, 256], [37, 512], [38, 1024], [39, 8], [40, 16], [41, 128], [43, 128], [44, 8], [45, 16], [46, 4],
@@ -1760,7 +1764,7 @@ if (bigOpt && !engine) {
 			// One type here or none: no list (cands null), the guess (refused here: its refusal, want below), or no type: 'size'.
 			// RESUME: no list, pickrec's type if one of the size's here, else the guess
 			const [k, file] = RAW[name], cands = name === 'wcar16' ? [] : pickCands(k * 1024), rec = optNum('pickrec', 0);
-			const pick = optNum('pick', resume && cands.some((t) => t.type === rec) ? rec : !resume && cands.length > 1 ? cands[0].type : BC_GUESS[k] || 0), row = cands.findIndex((t) => t.type === pick);
+			const pick = optNum('pick', resume && cands.some((t) => t.type === rec) ? rec : !resume && cands.length > 1 ? cands[0].type : bcGuess(k)), row = cands.findIndex((t) => t.type === pick);
 			if (!resume && cands.length > 1 && row < 0) throw new Error(`pick=${pick}: not in ${file}'s type list here`);
 			famBT = { idx: at(file), file, size: k * 1024, type: pick, pick, cands: cands.length > 1 ? cands : null, row, raw: k === 8 ? { 0x1ffc: 0, 0x1ffe: 0x10, 0x1fff: 0x80 } : { 0x1ffc: 0 },
 				want: name === 'wcar16' ? 'carsize' : pick ? '' : 'size' };
@@ -2914,7 +2918,7 @@ if (diagCmd && diagOpt) {
 	[...(diagOpt === 'fault' ? 'Pico fault PC 10001234' : 'Pico stalled in cmd')].forEach((ch, i) => answer(2 + i, ch.charCodeAt(0), `the reboot's text[${i}]`));
 }
 // cart16 (with fs=flashfs-16.img: ALPHA.CAR, 8K, then BIG16K.ROM, 16K without a header): OPEN_ITEM on each. The 8K
-// one opens; the 16K one gives the type list (pickList), whose first row opens: Standard 16K, the guess. With
+// one opens; the 16K one gives the type list (pickList), whose first row opens: Standard/MegaCart 16K (26), the guess. With
 // rightslot on a 400/800 (a cartridge in the 800's right slot, RD4 high at the cart's start) the list has only the
 // types that leave $8000-$9FFF to that cartridge, OSS 034M first
 if (opts.includes('cart16')) {

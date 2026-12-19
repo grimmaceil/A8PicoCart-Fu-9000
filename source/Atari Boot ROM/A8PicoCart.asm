@@ -42,7 +42,7 @@ CART_CMD_RESET_FLASH = $F0
 CART_CMD_NO_CART = $FE		; X=Boot ($D501 = 3: the cartridge stays, in ATR mode with no drives; 0: it goes off)
 CART_CMD_ACTIVATE_CART = $FF
 
-DIR_START_ROW = 5			; the list: rows 5-21, 17 entries a page ('?' draws over row 5: show_diag)
+DIR_START_ROW = 5			; the list: rows 5-21, 17 entries a page ('?' draws over row 5: show_diag); the type list from row 6, under its header (list_row)
 DIR_END_ROW = 21
 ITEMS_PER_PAGE = DIR_END_ROW-DIR_START_ROW+1
 NAME_WIDTH = 36				; characters of a name in the list: columns 4-39 (MENU_NAME_WIDTH in the firmware)
@@ -165,6 +165,7 @@ bank3_mask	= $a0	// "K=48K" on the switch line: 0 blank, $7F normal (bank 3 RAM 
 back_ok		= $a2	// the list is a folder's, a search's or the type list: stick left on its first entry goes back as B does (read_dir_ok)
 bank3_rem	= $a1	// at the menu's start: a 32K 400/800 (the probe said "free"): bank 3's start-up step follows (bank3_remembered)
 diag_on		= $9f	// the timing and diagnostic lines (key ?, show_diag): 1 = shown, 0 = hidden
+list_row	= $a3	// the list's first row: DIR_START_ROW; the type list's (mode 2) one lower, under its header (read_dir_ok)
 
 ; XEX loader stuff from Jon Halliday/FJC
 LoaderAddress	equ $700
@@ -379,6 +380,11 @@ read_dir_ok
 	lda $D503		; READ_CUR_DIR: 1 in a folder (SEARCH, the type list: anything, its list
 	ora search_results_mode	; goes back too): stick left is then B, else a page back
 	sta back_ok
+	lda search_results_mode	; mode 2 (%10): the list a row lower (show_diag draws its header there)
+	and #2
+	lsr			; (C = 0)
+	adc #DIR_START_ROW
+	sta list_row
 	lda $D502
 	sta num_dir_entries
 	mva #0 top_item
@@ -579,9 +585,10 @@ directory_changed
 	jmp read_current_directory
 ; a cartridge image without a header that may be one of several types: the
 ; cartridge has their list where the folder's was ($D502 how many, $D503 1),
-; the guess first; it's listed as a search's is (mode 2: its label; ESC, B and
-; the stick's left go back to the folder), and RETURN or fire starts the
-; highlighted type (OPEN_ITEM n)
+; the guess first; it's listed as a search's is (mode 2: its header on row 5,
+; the list from row 6, its keys on the help line; ESC, B and the stick's left
+; go back to the folder), and RETURN or fire starts the highlighted type
+; (OPEN_ITEM n)
 pick_list
 	mva #2 search_results_mode
 	jmp check_read_dir
@@ -1189,7 +1196,7 @@ reset	lda #CART_CMD_RESET_FLASH
 	
 .proc	output_directory
 	mva top_item dir_entry
-	mva #DIR_START_ROW ypos
+	mva list_row ypos
 next_entry
 	ldy ypos
 	dey
@@ -1439,7 +1446,7 @@ xloop	sta (tmp_ptr),y
 	sec
 	sbc top_item
 	clc
-	adc #DIR_START_ROW
+	adc list_row
 	sta cur_ypos
 	jsr scroll_restore.reset	; a new line is highlighted
 	jsr draw_pmg_cursor
@@ -1774,8 +1781,9 @@ keep	sta scan_map,y
 /*
  A search's list says so on the help line (row 22): "[Search results]" in
  the place of "X=Boot Esc=Find" (the keys still work; the type list of a
- cartridge image without a header, mode 2: "[Pick cart type]", and ESC goes
- back there). And the diagnostics,
+ cartridge image without a header, mode 2: " X=Boot Esc=Back", for ESC goes
+ back there, and its header "Select ROM/BIN type" on row 5, the list from row
+ 6: list_row; v0.3.9). And the diagnostics,
  '?' (diag_on 1 and 2, the main loop), over the list's first two rows (5,
  6): the cartridge's diagnostic line (the bus measurement or the command
  log: it writes the first 22 characters of diag_text in this ROM;
@@ -1795,7 +1803,12 @@ SEARCH_COL = 24				; the help line's "X=Boot Esc=Find", 16 characters
 	mwa #search_results_text text_out_ptr
 	dex
 	beq @+
-	mwa #pick_type_text text_out_ptr	; (mode 2: the type list)
+	mwa #pick_type_text text_out_ptr	; (mode 2: the type list: its keys, then its header on row 5 in the names' columns)
+	jsr output_text_internal
+	mva #4 text_out_x
+	mva #DIR_START_ROW text_out_y
+	mva #(.len pick_head_text) text_out_len
+	mwa #pick_head_text text_out_ptr
 @	jsr output_text_internal
 	lda diag_on
 	beq done
@@ -2130,11 +2143,14 @@ Loop
 	.local search_results_text	; ... a search's list: its end (SEARCH_COL), show_diag
 	.byte "[Search results]"*
 	.endl
-	.local pick_type_text		; ... the type list of a cartridge image without a header (mode 2)
-	.byte "[Pick cart type]"*
+	.local pick_type_text		; ... the type list of a cartridge image without a header (mode 2: ESC goes back)
+	.byte " X=Boot Esc=Back"*
 	.if .len pick_type_text <> 16
 	.error "the help line's end is 16 characters"
 	.endif
+	.endl
+	.local pick_head_text		; ... and its header, row 5 from column 4 (show_diag)
+	.byte "Select ROM/BIN type"*
 	.endl
 	.local starting_text
 	.byte 'Starting '

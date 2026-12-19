@@ -7,8 +7,8 @@
 | Rows | What's there |
 |---|---|
 | 0-4 | The banner, with the firmware's version (`V0.3`) at its top left |
-| 5-21 | The files: 17 to a page, folders first, then by name |
-| 22 | The help line: `Ret=Run < >=Drive B=Back X=Boot Esc=Find` (`[Search results]` at its right after a search, `[Pick cart type]` in [the type list](#the-type-list)) |
+| 5-21 | The files: 17 to a page, folders first, then by name ([the type list](#the-type-list): its header on row 5, the types from row 6) |
+| 22 | The help line: `Ret=Run < >=Drive B=Back X=Boot Esc=Find` (`[Search results]` at its right after a search, `X=Boot Esc=Back` in [the type list](#the-type-list)) |
 | 23 | The switch line: `Option=BASIC P=PRINTER R=REMEMBER K=48K` |
 
 - **Left of each name**, in inverse: `DIR` for a folder, `D1:` to `D4:` for
@@ -99,10 +99,14 @@ results.
 
 (v0.3.5) RETURN or fire on a cartridge file without a CAR header, when two
 or more types of its size run on this Atari, shows those types in the file
-list's place (rows 5-21): each row a type's name and its CAR number
-(`XEGS 64K (13)`), the cart's guess first and highlighted, nothing left of
-the names, and `[Pick cart type]` at the help line's right. Every size's
-list: [Cartridges](Cartridges.md#car-rom-and-bin-files).
+list's place: the header `Select ROM/BIN type` in inverse on row 5, then a
+row for each type from row 6, its name and its CAR number (`MegaCart 64K
+(28)`), the cart's guess first and highlighted, nothing left of the names,
+and `X=Boot Esc=Back` at the help line's right (v0.3.9; before it
+`[Pick cart type]`, the list from row 5). From v0.3.9 types that run alike
+share a row, named with all their numbers (`XEGS 64K (13, 34, 67)`): a
+16K lists six rows, a 64K nine. Every size's list, and the shared rows:
+[Cartridges](Cartridges.md#types-that-run-alike-share-a-row).
 
 | Key | What it does |
 |---|---|
