@@ -26,6 +26,9 @@ LONG="$OUT/Long name test disk - a name over 31 characters - Disk 1.atr"
 "$OUT/mkflashfs" "$HERE/sim/flashfs.img" "$OUT/ALPHA.CAR" "$OUT/beta.rom" "$OUT/GAMMA.XEX" "$LONG" "$OUT/SHORT.ATR" > /dev/null
 cp "$OUT/ALPHA.CAR" "$OUT/PACMAN.CAR"; cp "$OUT/SHORT.ATR" "$OUT/DISK1.ATR"; cp "$OUT/SHORT.ATR" "$OUT/DISK2.ATR"
 "$OUT/mkflashfs" "$HERE/sim/flashfs-r.img" "$OUT/ALPHA.CAR" GAMES/ "$OUT/PACMAN.CAR" "$OUT/DISK1.ATR" "$OUT/DISK2.ATR" > /dev/null
+# flashfs-s.img: a search's results in a folder (bus_sim.mjs searchtest): ALPHA.CAR in the root, GAMES/ with
+# PACMAN.CAR, DISK1.ATR and the long-named disk (there only)
+"$OUT/mkflashfs" "$HERE/sim/flashfs-s.img" "$OUT/ALPHA.CAR" GAMES/ "$OUT/PACMAN.CAR" "$OUT/DISK1.ATR" "$LONG" > /dev/null
 # flashfs-big.img: seven made-up cartridges over 128K (CAR types 30, 31, 32, 42, 61, 64, 75:
 # bigcart.h), each payload byte BIGPAT of its place (bus_sim.mjs has the same
 # rule, so no file of anyone's is needed)

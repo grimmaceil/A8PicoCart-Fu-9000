@@ -10,7 +10,7 @@ OLD="${2:-../../build/baseline/a8_pico_cart.uf2}"
 # (rp2040js and the boot ROM are in vendor/rp2040js: no npm install, no download)
 PAL=$(node -e 'console.log(1e9/1773447)')
 # the flash images and pages tests/run_tests.sh makes: every run below needs its own; none may be skipped quietly
-missing=$(for f in flashfs-16.img flashfs-4m.img flashfs-big.img flashfs-f.img flashfs-fam.img flashfs-m.img flashfs-pick.img flashfs-r.img flashfs-t.img flashfs.img reader-page.bin; do [ -f "$f" ] || printf ' %s' "$f"; done)
+missing=$(for f in flashfs-16.img flashfs-4m.img flashfs-big.img flashfs-f.img flashfs-fam.img flashfs-m.img flashfs-pick.img flashfs-r.img flashfs-s.img flashfs-t.img flashfs.img reader-page.bin; do [ -f "$f" ] || printf ' %s' "$f"; done)
 [ -z "$missing" ] || { echo "run_all.sh: missing$missing: run tests/run_tests.sh first" >&2; exit 2; }
 fails=0
 # job SCRIPT ARGS: one run. BENCH_LIST=1 (tests/bench.py): instead its line, the script and its
@@ -146,6 +146,12 @@ run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img bannertest=ctl
 echo "### names and drives: short and whole names, the drive list, mounting it (flashfs.img)"
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img drivetest maxms=900
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img drivetest maxms=900
+# a search's results in a folder, each naming it by its place in search_dirs (v0.3.11, the RAM design's step 1): the
+# names, the whole long name from the folder, the result mounted and added to the drive list by its folder's path.
+# The control: the long name looked for in the root (where it isn't)
+run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-s.img searchtest maxms=900
+run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-s.img searchtest maxms=900
+run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-s.img searchtest=ctl maxms=900
 # ... then ATR mode: the firmware's patch of the trap, pprn $FF with the
 # printer off, $40 with it on
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img drivetest activate=off maxms=900

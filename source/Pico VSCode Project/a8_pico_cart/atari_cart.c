@@ -280,13 +280,24 @@ int boot_rom_atr_mode;
 // answers at $8000-$9FFF itself, a cartridge that shows ROM there (bigcart.h,
 // bc_lo) would drive against it: load_file refuses it (BIGCART_MSG_SLOT)
 
+// The menu's list at cart_ram's start: a folder's entries, a search's results or the type list, DIR_ENTRIES at most.
+// A search's folders after it (search_dirs: each NUL-ended, once, as scan_files met them); a result names its own by
+// at. (docs/superpowers/specs/2026-12-19-cart-ram-shrink-design.md step 1: 54 bytes an entry, was 256 with a path
+// of 205 in each)
 typedef struct {
-	char isDir;
-	char filename[13];
+	uint8_t isDir;			// a folder (a search's score while it sorts)
+	char filename[13];		// 8.3 (the type list: its group's CAR type in [0])
 	char long_filename[MENU_NAME_WIDTH + 1];	// as the menu lists it (menu_short_name)
-	char full_path[256 - 14 - (MENU_NAME_WIDTH + 1)];
-} DIR_ENTRY;	// 256 bytes = 256 entries in 64k
-_Static_assert(sizeof(DIR_ENTRY) == 256, "a directory entry is 256 bytes");
+	uint16_t at;			// a search result's folder: its offset in search_dirs; 0 the current folder (curPath)
+} DIR_ENTRY;
+_Static_assert(sizeof(DIR_ENTRY) == 54, "a directory entry is 54 bytes");
+#define DIR_ENTRIES			255
+#define SEARCH_DIRS_AT		(DIR_ENTRIES * sizeof(DIR_ENTRY))
+#define SEARCH_DIRS_SIZE	4096
+#define search_dirs			((char *)&cart_ram[SEARCH_DIRS_AT])
+#define SEARCH_DIRS_END		(SEARCH_DIRS_AT + SEARCH_DIRS_SIZE)
+#define FOLDER_PATH_MAX		242	// a folder's path: "/" and an 8.3 name after it fit a 256-byte path
+#define entry_dir(e, cur)	((e)->at ? search_dirs + (e)->at : (cur))
 
 int num_dir_entries = 0; // how many entries in the current directory
 // The list in cart_ram is the type list of a cartridge file without a header (load_file made it; OPEN_ITEM's
@@ -326,7 +337,7 @@ printer_keep_t __uninitialized_ram(printer_kept);	// (not static: the bus simula
 // the 8.3 name
 static void entry_path(char *out, size_t size, const char *curPath, const DIR_ENTRY *entry)
 {
-	snprintf(out, size, "%s/%s", entry->full_path[0] ? entry->full_path : curPath, entry->filename);
+	snprintf(out, size, "%s/%s", entry_dir(entry, curPath), entry->filename);
 }
 
 int entry_compare(const void* p1, const void* p2)
@@ -398,27 +409,31 @@ char *stristr(const char *str, const char *strSearch) {
     return res;
 }
 
+// search_dirs' next free byte, from 1 (at 0: the current folder); SEARCH_DIRS_SIZE: full, the search ends there (as
+// at DIR_ENTRIES results)
+static uint16_t search_end;
+
+// The search in folder path and every folder under it (a folder whose own path would pass FOLDER_PATH_MAX isn't
+// entered): each match a result, its folder's path put in search_dirs at its first match
 int scan_files(char *path, char *search)
 {
     FRESULT res;
     DIR dir;
     UINT i;
+	uint16_t at = 0;	// this folder's place in search_dirs, from its first result
 
 	res = f_opendir(&dir, path);
 	if (res == FR_OK) {
 		for (;;) {
-			if (num_dir_entries == 255) break;
+			if (num_dir_entries == DIR_ENTRIES || search_end == SEARCH_DIRS_SIZE) break;
 			res = f_readdir(&dir, &fno);
 			if (res != FR_OK || fno.fname[0] == 0) break;
 			if (fno.fattrib & (AM_HID | AM_SYS)) continue;
 			if (fno.fattrib & AM_DIR) {
 				i = strlen(path);
+				if (i > FOLDER_PATH_MAX - 13) continue;	// ("/" and 12 more would pass it)
 				strcat(path, "/");
-				if (fno.altname[0])	// no altname when lfn is 8.3
-					strcat(path, fno.altname);
-				else
-					strcat(path, fno.fname);
-				if (strlen(path) >= sizeof(((DIR_ENTRY *)0)->full_path)) continue;	// no more room for path in DIR_ENTRY
+				strcat(path, fno.altname[0] ? fno.altname : fno.fname);	// (no altname when the name is 8.3)
 				res = scan_files(path, search);
 				if (res != FR_OK) break;
 				path[i] = 0;
@@ -427,10 +442,18 @@ int scan_files(char *path, char *search)
 			{
 				char *match = stristr(fno.fname, search);
 				if (match) {
-					DIR_ENTRY *dst = (DIR_ENTRY *)&cart_ram[0];
-					dst += num_dir_entries;
-					// fill out a record
-					dst->isDir = (match == fno.fname) ? 1 : 0;	// use this for a "score"
+					if (!at) {	// the folder's first result: its path into search_dirs
+						i = strlen(path) + 1;
+						if (search_end + i > SEARCH_DIRS_SIZE) {
+							search_end = SEARCH_DIRS_SIZE;
+							break;
+						}
+						memcpy(search_dirs + search_end, path, i);
+						at = search_end;
+						search_end += i;
+					}
+					DIR_ENTRY *dst = (DIR_ENTRY *)&cart_ram[0] + num_dir_entries;
+					dst->isDir = match == fno.fname;	// a "score" while it sorts
 					menu_short_name(fno.fname, dst->long_filename);
 					// 8.3 name
 					if (fno.altname[0])
@@ -439,9 +462,7 @@ int scan_files(char *path, char *search)
 						strncpy(dst->filename, fno.fname, 12);
 						dst->filename[12] = 0;
 					}
-					// full path for search results
-					strcpy(dst->full_path, path);
-
+					dst->at = at;
 					num_dir_entries++;
 				}
 			}
@@ -455,6 +476,7 @@ int search_directory(char *path, char *search) {
 	char pathBuf[256];
 	strcpy(pathBuf, path);
 	num_dir_entries = 0;
+	search_end = 1;
 	cart_pick = false;
 	int i;
 	FATFS FatFs;
@@ -487,7 +509,7 @@ int read_directory(char *path) {
 	if (f_mount(&FatFs, "", 1) == FR_OK) {
 		DIR dir;
 		if (f_opendir(&dir, path) == FR_OK) {
-			while (num_dir_entries < 255) {
+			while (num_dir_entries < DIR_ENTRIES) {
 				if (f_readdir(&dir, &fno) != FR_OK || fno.fname[0] == 0)
 					break;
 				if (fno.fattrib & (AM_HID | AM_SYS))
@@ -505,7 +527,7 @@ int read_directory(char *path) {
 					strncpy(dst->filename, fno.fname, 12);
 					dst->filename[12] = 0;
 				}
-				dst->full_path[0] = 0; // path only for search results
+				dst->at = 0;	// (the current folder's)
 	            dst++;
 				num_dir_entries++;
 			}
@@ -760,8 +782,8 @@ int doneFatFsInit = 0;
 #define atx_cache		(*(atx_cache_t *)(void *)&cart_ram[ATX_CACHE_AT])
 #define ATX_SEC_AT		(ATX_CACHE_AT + sizeof(atx_cache_t))
 #define atx_sec			(&cart_ram[ATX_SEC_AT])	// 256 bytes
-_Static_assert(ATX_AT % 4 == 0 && sizeof(atx_t) % 4 == 0 && sizeof(DIR_ENTRY) * 256 <= ATX_AT,
-	"ATX state: aligned, above the menu's directory list");
+_Static_assert(ATX_AT % 4 == 0 && sizeof(atx_t) % 4 == 0 && SEARCH_DIRS_END <= ATX_AT,
+	"ATX state: aligned, above the menu's directory list and a search's folders");
 
 // An ATX image's bytes (atx_read_fn; ctx: its MountedATR)
 static int atx_file_read(void *ctx, uint32_t off, void *buf, uint32_t n)
@@ -2262,7 +2284,7 @@ typedef struct {
 #define RD_INDEX_MAX	((sizeof(cart_ram) - RESET_SLED_SIZE - RD_INDEX_AT) / sizeof(uint32_t))
 #define rd_state		((reader_state_t *)&cart_ram[RD_STATE_AT])
 _Static_assert(RDR_PAGE_SIZE == RD_PAGE_SIZE && RDR_COLS == RD_COLS, "reader.h's page is the page in the menu's ROM");
-_Static_assert(sizeof(DIR_ENTRY) * 256 <= RD_STATE_AT, "the reader's state is above the menu's directory list");
+_Static_assert(SEARCH_DIRS_END <= RD_STATE_AT, "the reader's state is above the menu's directory list and a search's folders");
 
 static int rd_file_read(void *ctx, uint32_t off, uint8_t *buf, uint32_t n)
 {
@@ -2987,14 +3009,8 @@ void __not_in_flash_func(atari_cart_main)()
 			{	// file/search result; with cart_pick a row of the type list: its type, the file in path (load_file)
 				uint8_t type = cart_pick ? entry[n].filename[0] : 0;
 				cart_pick = false;
-				if (!type) {
-					if (entry[n].full_path[0])
-						strcpy(path, entry[n].full_path);	// search result
-					else
-						strcpy(path, curPath); // file in current directory
-					strcat(path, "/");
-					strcat(path, entry[n].filename);
-				}
+				if (!type)
+					entry_path(path, sizeof path, curPath, &entry[n]);	// (a search result's folder, or the current one)
 				if (is_disk_file(entry[n].filename))	// (a type's one-byte name is none of these)
 				{	// a disk image: ATR or XFD: the menu then sends CART_CMD_MOUNT_ATR_400 (the SIO
 					// trap, on every machine), which mounts the drive list, or
@@ -3100,8 +3116,7 @@ void __not_in_flash_func(atari_cart_main)()
 			if (n < num_dir_entries && !cart_pick) {
 				len = strlen(entry[n].long_filename);
 				if (len == MENU_NAME_WIDTH)	// the list's name may be a shortened one
-					len = read_long_name(entry[n].full_path[0] ? entry[n].full_path : curPath,
-						entry[n].filename, (char*)&cart_d5xx[0x02]);
+					len = read_long_name(entry_dir(&entry[n], curPath), entry[n].filename, (char*)&cart_d5xx[0x02]);
 			}
 			cart_d5xx[0x01] = len;
 		}

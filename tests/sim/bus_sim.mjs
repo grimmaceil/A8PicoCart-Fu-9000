@@ -688,6 +688,58 @@ const mountedProblem = (paths) => {
 	return null;
 };
 let sioFifoReads = 0;	// (activate=: see there)
+/*
+ searchtest (fs=flashfs-s.img: ALPHA.CAR, GAMES/ with PACMAN.CAR, DISK1.ATR and LONG_NAME): SEARCH ($05, the text at
+ $D500) "disk" from the root: two results, both in /GAMES (a result names its folder by its offset in search_dirs,
+ the RAM design's step 1): DISK1.ATR first (the name starts with it), then LONG_NAME's short form; GET_LONG_NAME 1
+ reads the whole name in /GAMES; RETURN on it with an empty drive list mounts /GAMES/LONGNA~1.ATR (OPEN_ITEM's path);
+ ADD_DRIVE 0 puts /GAMES/DISK1.ATR in the list ("D1:" by its name). SEARCH "zzz": none. searchtest=ctl: a control,
+ the long name expected missing (as if looked for in the root)
+*/
+const searchOpt = opts.find((x) => x === 'searchtest' || x === 'searchtest=ctl');
+if (searchOpt && !engine) {
+	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
+	const text = (a, str, what) => [...str].forEach((ch, i) => rd(a + i, ch.charCodeAt(0), `${what}[${i}]`));
+	const cmdN = (cmd, n, polls = 4000) => { add({ addr: 0xd500, region: 'cctl', rw: 0, data: n }); command(cmd, polls); };
+	const search = (s, count, what) => {
+		[...s + '\0'].forEach((ch, i) => add({ addr: 0xd500 + i, region: 'cctl', rw: 0, data: ch.charCodeAt(0) }));
+		command(0x05, 40000);
+		rd(0x01, 0, `${what}: SEARCH status`);
+		rd(0x02, count, `${what}: results`);
+	};
+	const entry = (n, name, margin, what) => {
+		cmdN(0x02, n);
+		text(0x02, name + '\0', `${what}: name`);
+		text(MARGIN, margin + '\0', `${what}: margin`);
+	};
+	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+	command(0x01);
+	rd(0x01, 0, 'READ_CUR_DIR status');
+	rd(0x02, 2, 'READ_CUR_DIR entries (GAMES, ALPHA.CAR)');
+	search('disk', 2, '"disk"');
+	entry(0, 'DISK1.ATR', '', 'result 0');
+	entry(1, LONG_LISTED, '', 'result 1');
+	cmdN(0x06, 1, 40000);
+	if (searchOpt === 'searchtest=ctl') rd(0x01, 0, 'GET_LONG_NAME 1: none (a control)');
+	else { rd(0x01, LONG_NAME.length, 'GET_LONG_NAME 1: length'); text(0x02, LONG_NAME + '\0', 'GET_LONG_NAME 1: name'); }
+	cmdN(0x00, 1, 4000);
+	rd(0x01, 3, 'OPEN_ITEM 1: a disk image');
+	command(0x24);
+	rd(0x01, 0, 'MOUNT_ATR_400 status');
+	add({ addr: 0x0600, region: 'ram', rw: 1, action: () => mountedProblem(['/GAMES/LONGNA~1.ATR']) });
+	search('disk', 2, '"disk" again');
+	cmdN(0x07, 0);
+	rd(0x01, 1, 'ADD_DRIVE 0: list changed');
+	rd(0x02, 1, 'ADD_DRIVE 0: drives');
+	entry(0, 'DISK1.ATR', 'D1:', 'result 0 in the list');
+	cmdN(0x00, 0, 4000);
+	rd(0x01, 3, 'OPEN_ITEM 0: a disk image');
+	command(0x24);
+	rd(0x01, 0, 'MOUNT_ATR_400 (the list) status');
+	add({ addr: 0x0600, region: 'ram', rw: 1, action: () => mountedProblem(['/GAMES/DISK1.ATR']) });
+	search('zzz', 0, '"zzz"');
+	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+}
 if (opts.includes('drivetest') && !engine) {
 	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
 	const text = (a, str, what) => [...str].forEach((ch, i) => rd(a + i, ch.charCodeAt(0), `${what}[${i}]`));
@@ -860,8 +912,8 @@ if (opts.includes('readertest') && !engine) {
 		// the menu's ROM around the page is as it was
 		for (const o of [0x13ff, 0x17c0, 0x17c1, 0x1cff])
 			if (mcu.sram[romAt + o] !== rom[o]) return `the menu's ROM at ${h(o >> 8)}${h(o & 0xff).slice(1)} changed`;
-		// the directory list is still there: entry 1's 8.3 name
-		const name = String.fromCharCode(...mcu.sram.subarray(cram + 256 + 1, cram + 256 + 10));
+		// the directory list is still there: entry 1's 8.3 name (DIR_ENTRY: 54 bytes, the name from byte 1: v0.3.11)
+		const name = String.fromCharCode(...mcu.sram.subarray(cram + 54 + 1, cram + 54 + 10));
 		if (name !== 'NOTES.TXT') return `the directory list's entry 1 is "${name}" after the file was opened`;
 		return null;
 	} });
@@ -2099,6 +2151,9 @@ if (bigOpt && !engine) {
 				add({ addr: 0xd500, region: 'cctl', rw: 0, data: famNames.indexOf('F01.CAR') }); command(0x00, Math.round(8192 / 1048576 * 700000 * PASSES) + 80000);
 				rd(0x01, 1, 'ESC, then OPEN_ITEM on F01.CAR: opened');
 				act(() => { const n = big.fast; big.fast = 0; return n === 8192 * PASSES ? null : `ESC, then F01.CAR: its preflight read ${n} bytes at divider ${BIG_DIV}, want ${PASSES} passes of its 8K`; });
+				// (the image is where the list was: the menu reads the folder again, as after RESET; it never opens an
+				// entry of a list a load overwrote)
+				command(0x01); rd(0x01, 0, 'READ_CUR_DIR after F01.CAR: status');
 			}
 			open(); rd(0x01, 9, 'OPEN_ITEM after ESC: the list again'); rd(0x02, pickLines(BT.cands).length, 'OPEN_ITEM after ESC: its lines');
 		}

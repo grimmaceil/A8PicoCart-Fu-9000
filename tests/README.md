@@ -2,6 +2,17 @@
 
 None of these need an Atari.
 
+**From v0.3.11: the menu's list entries 54 bytes, a search's folders in a
+table** (the RAM design's step 1). What changed: `run_tests.sh` makes
+`sim/flashfs-s.img` (ALPHA.CAR; GAMES/ with PACMAN.CAR, DISK1.ATR and the
+long-named disk, there only); `sim/bus_sim.mjs` `searchtest`: SEARCH "disk"
+from the root gives two results in /GAMES, DISK1.ATR first; GET_LONG_NAME
+of the long one reads its whole name in /GAMES; RETURN on it with an empty
+drive list mounts `/GAMES/LONGNA~1.ATR`; ADD_DRIVE of DISK1.ATR puts
+`/GAMES/DISK1.ATR` in the list and its margin says `D1:`; "zzz" finds
+none. `run_all.sh`: on both buses, and the control `searchtest=ctl` (the
+long name expected missing, as if looked for in the root) fails.
+
 **From v0.3.10: every type on its own line, a group under one bar**
 ([../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Cart files by
 content", its v0.3.10 note). What changed:
