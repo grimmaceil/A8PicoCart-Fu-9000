@@ -1,48 +1,23 @@
-"""The Atari's NTSC (or PAL) colours, as [hue][luminance] (16 x 16) sRGB 0-1.
+"""The Atari's colours, as [hue][luminance] (16 x 16) sRGB 0-1.
 
-The default is a model (YIQ, atari800-style: hue 1 at 303 degrees, 26.8
-degrees a step); Altirra's own palette can be exported from its colour
-settings (768 bytes, entry hue * 16 + luminance) and loaded instead.
+The built-in palettes are measured ones, the files beside this (768 bytes,
+entry hue * 16 + luminance, R G B): ntsc.act (CRC32 EDE5DCFA) and
+pal_vbxe126.act (CRC32 6006E6E6), copied from a release of grimmaceil's
+MiSTer Atari800 core (mister-atari800-faults, releases/). The cart's colour
+tables (colortab.h, mkcolortab.py) are made from the same two, so a file's
+colours and the cart's hue map agree. --palette loads another of the same
+layout (Altirra's export from its colour settings).
 """
-import math
+import os
 
 import cv2
 import numpy as np
 
-
-def ntsc_model():
-    p = np.zeros((16, 16, 3), np.float32)
-    for hue in range(16):
-        for lum in range(16):
-            y = 0.05 + 0.95 * lum / 15
-            if hue == 0:
-                i = q = 0.0
-            else:
-                a = math.radians(303 + (hue - 1) * 26.8)
-                i, q = 0.19 * math.cos(a), 0.19 * math.sin(a)
-            p[hue, lum] = (y + .956 * i + .621 * q,
-                           y - .272 * i - .647 * q,
-                           y - 1.106 * i + 1.703 * q)
-    return np.clip(p, 0, 1)
+BUILTIN = (("ntsc.act", 0xEDE5DCFA), ("pal_vbxe126.act", 0x6006E6E6))  # [standard]: file, its CRC32
 
 
-def pal_model():
-    """PAL's: a stand-in (YUV, the 15 hues 24 degrees apart from an orange
-    hue 1); Altirra's PAL export (--palette) is the truth."""
-    p = np.zeros((16, 16, 3), np.float32)
-    for hue in range(16):
-        for lum in range(16):
-            y = 0.05 + 0.95 * lum / 15
-            u = v = 0.0
-            if hue:
-                a = math.radians(110 + (hue - 1) * 24)
-                u, v = 0.2 * math.cos(a), 0.2 * math.sin(a)
-            p[hue, lum] = (y + 1.140 * v, y - 0.395 * u - 0.581 * v, y + 2.032 * u)
-    return np.clip(p, 0, 1)
-
-
-def model(std):
-    return pal_model() if std else ntsc_model()
+def builtin(std):
+    return load_pal(os.path.join(os.path.dirname(os.path.abspath(__file__)), BUILTIN[std][0]))
 
 
 def load_pal(path):

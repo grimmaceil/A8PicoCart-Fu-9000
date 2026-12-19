@@ -228,8 +228,8 @@ player on the MiSTer core's logic in GHDL, NTSC and PAL (`tests/ghdl`).
 - **Tapes:** a tape in two parts has no loader yet.
 - **Videos:** v0.3 plays them on NTSC machines only, and refuses a file of
   today's converter (`A8V: a newer version`). v0.3.1 plays every file on
-  both standards; on the other standard's machine the colours are close,
-  not true (a lookup of the nearest hues). A SECAM Atari plays a video as
+  both standards; on the other standard's machine the cart converts the
+  colours as it plays (close, not exact). A SECAM Atari plays a video as
   PAL, in SECAM's colours; with the SECAM GTIA (the FGTIA; some have a PAL
   one) the pictures' brightness lines get 8 brightnesses of 16 (the
   Altirra Hardware Reference Manual; not tried).
@@ -482,7 +482,7 @@ The cart plays short video clips with sound, on NTSC and PAL machines alike (v0.
 
       tools/a8video/convert.sh MYCLIP.mp4 --start 5 --end 20
 
-  It writes `MYCLIP.A8V`; copy it to the cart's drive. A picture takes about 1 to 1.5 seconds to make, so a minute of video (1,798 pictures at 29.97 a second) takes 30 to 45 minutes: try a short part first, and keep clips under a minute or so (a file is about 30 to 100 KB a second, and the drive is about 15 MB). Options (`-Preview`/`--preview`, `-Grey`/`--grey` for black and white, `--standard pal` for a PAL Atari's colours) and details are in [tools/a8video/README.md](tools/a8video/README.md).
+  It writes `MYCLIP.A8V`; copy it to the cart's drive. A picture takes about 0.06 to 0.08 seconds to make, so a minute of video (1,798 pictures at 29.97 a second) takes 2 to 3 minutes (the first run with a palette also builds a 33.5 MB table, 15 to 40 seconds, kept in the temp folder): keep clips under a minute or so (a file is about 30 to 100 KB a second, and the drive is about 15 MB). Options (`-Preview`/`--preview`, `-Grey`/`--grey` for black and white, `--standard pal` for a PAL Atari's colours) and details are in [tools/a8video/README.md](tools/a8video/README.md).
 - **Frames:** the file has the clip's own frames, each once. A clip up to 29.97 frames a second (NTSC file) or 25 (PAL file) keeps every frame (15 stays 15, in a smaller file but not half: the sound stays, and each picture, stored as its difference from the one before, costs more; a made-up clip at 14.99 a second made 0.81 of 29.97's file); a faster one is thinned evenly to that rate. No frame is ever added.
 - **The file format:** an `.A8V` file starts with a 64-byte header: `A8V1`, the format's version (2; 1 is the format of v0.3, which still plays, and `tools/a8video/a8vupgrade.py OLD.A8V NEW.A8V` rewrites one as 2), its options (the TV standard: NTSC or PAL; the picture mode: APAC with a palette per line), the number of frames and the sound's rate. The player plays only what it knows and refuses anything else with a message, so a file from a later format can't be misread. The layout: [video/README.md](video/README.md).
 

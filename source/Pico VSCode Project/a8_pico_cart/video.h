@@ -25,12 +25,13 @@
  * PRIOR and COLBK to match): each scan line shows its row's luminance one
  * field and its colour the next, so the eye mixes them in time as well as
  * in space, and the colour rows' dark lines don't show as bands.
- * A file's hues are its standard's (NTSC's and PAL's palettes differ: PAL's
- * hue n is about NTSC's n + 1). On a machine whose GTIA is the other
- * standard's the picture goes through vid_colortab on its way out of the
- * stream (its ANTIC, whichever, says only the lines a field): the hue
- * lines' screen bytes and the luminance lines' COLBK (the tint); the
- * luminances are the same on both.
+ * A file's colours are its standard's (NTSC's and PAL's palettes differ: PAL's
+ * hue n is about NTSC's n + 1, and its luminances are lighter). On a machine
+ * whose GTIA is the other standard's the picture goes through vid_colortab on
+ * its way out of the stream (its ANTIC, whichever, says only the lines a
+ * field): what is converted is the colour a row shows, its two lines mixed,
+ * so all four of a row's parts change: tint, brightness, and each pixel's
+ * luminance and hue.
  *
  * Time: the file's sound is the clock. A file has its own sample rate and
  * each record (a picture and the sound until the next) its own number of
@@ -138,24 +139,37 @@ void vid_build_field(vid_field_t *f, int lines, const uint8_t colbk[VID_ROWS], c
 // the sound from sample `from` down to 0 over n samples
 void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from, int n);
 
-// colortab.h (tools/a8video/mkcolortab.py makes it), 1 KB of flash:
-// [the file's standard][a hue line's screen byte, or 256 + a luminance
-// line's COLBK] -> the other standard's. map below: vid_colortab[the file's]
-// on a machine whose GTIA is the other standard's, NULL on its own (nothing
-// is mapped)
-extern const uint8_t vid_colortab[2][512];
+// colortab.h (tools/a8video/mkcolortab.py makes it, and has the criterion: the
+// nearest shown colour in Lab), 2 x 32,896 bytes of flash: [the file's
+// standard], for a machine whose GTIA is the other standard's (`map` below;
+// NULL on the file's own: nothing is mapped, the bytes are the file's).
+// A row is tint t (its luminance line's COLBK >> 4) and brightness 2 * ci
+// (its hue line's COLBK; ci 0-7), a pixel luminance l and hue h:
+//   map[t * 8 + ci] = t' << 4 | ci' << 1: the row's two COLBKs, & 0xF0, & 0x0E
+//   map[VID_CT_ROWS + (t * 8 + ci) * 256 + l * 16 + h] = l' << 4 | h'
+// (COLBK's other bits, 0 in a file, don't choose and come out 0.) A grey
+// (tint 0, hue 0) stays one.
+#define VID_CT_ROWS			128
+extern const uint8_t vid_colortab[2][VID_CT_ROWS + VID_CT_ROWS * 256];
 
-// a picture's screen bytes into a window (lines 0-101 at $A000, 102-191 at
-// $B000); swap: lines 2r and 2r+1 exchanged. map: the picture's hue lines
-// (2r+1) a lookup a byte, both nibbles at once. With vid_map_colbk that is
-// 2 x 3,840 + 96 lookups a new picture: 10 cycles each as compiled (ldrb,
-// ldrb, strb, the loop), ~0.3 ms of core 0 at 250 MHz by that count (not
-// measured on the Pico) in a field of 16.7 ms; a field that shows the same
-// picture again has none
-void vid_fill_screen(uint8_t *win, const uint8_t payload[VID_PAYLOAD], bool swap, const uint8_t *map);
-// a picture's 192 COLBKs for vid_build_field on the other standard's
-// GTIA: the luminance lines' (2r: the tint's hue, high nibble) mapped,
-// the hue lines' (a brightness) as they are
+// a picture's screen bytes into its two windows (lines 0-101 at $A000,
+// 102-191 at $B000): win as the file has them, swp lines 2r and 2r+1
+// exchanged. map: 2 lookups a byte of a row (its luminance byte's and its
+// hue byte's nibbles paired), 4 stores: 7,680 lookups a new picture, both
+// windows from one pass so a row's slice is fetched once. As compiled for
+// the Pico (-O2, Cortex-M0+, objdump: the byte's loop is 32 instructions, 5
+// loads, 4 stores and the branch at 2 cycles: 42) 3,840 x 42 = 161,000
+// cycles, 0.65 ms at 250 MHz, plus the flash: the table is read in place
+// through XIP's 16 KB cache (taken as 8-byte lines: a row's slice is 32, a
+// picture 96 x 32 = 3,072 line fetches at the very most, about 0.5 us each
+// at the flash's 62.5 MHz: 28 clocks and the chip select; under 2 ms). So
+// under 3 ms of the 33 a picture has at the fastest, by count: not measured
+// on a Pico. A field that shows the same picture again has none. A copy in
+// RAM (32,896 bytes) has no room: 12 KB of cart_ram are free beside the
+// windows, the ring and the stream, and 18 KB outside it
+void vid_fill_screen(uint8_t *win, uint8_t *swp, const uint8_t payload[VID_PAYLOAD], const uint8_t *map);
+// a picture's 192 COLBKs for vid_build_field on the other standard's GTIA:
+// each row's tint (line 2r) and brightness (2r+1), both from the row's entry
 void vid_map_colbk(uint8_t out[VID_ROWS], const uint8_t colbk[VID_ROWS], const uint8_t *map);
 
 typedef struct {

@@ -196,8 +196,8 @@ vsim() {
 }
 # each run on four machines, with a clip of each version and standard: a
 # file of either standard plays on an NTSC or a PAL ANTIC (its lines a field,
-# VCOUNT as documented) with an NTSC or a PAL GTIA (its hues: a file of the
-# other standard mapped, checked against the documented maps), the two mixed
+# VCOUNT as documented) with an NTSC or a PAL GTIA (its colours: a file of the
+# other standard mapped by the cart's tables, checked a pixel at a time), the two mixed
 # machines too, at the rate the cart measures
 for clip in clip clipp c25 c30p; do
 for machine in ntsc pal; do

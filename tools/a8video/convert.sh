@@ -55,7 +55,7 @@ if [ -z "$out" ]; then
 fi
 case "$out" in *.[Aa]8[Vv]) ;; *) out="$out.A8V" ;; esac
 
-echo "Converting (about 1 to 1.5 seconds a picture: a minute of 30 fps video takes 30 to 45 minutes) ..."
+echo "Converting (about 0.1 second a picture: a minute of 30 fps video takes 2 to 3 minutes; the first run makes the colour table, 15 to 40 seconds) ..."
 "$py" "$here/a8video.py" "$clip" -o "$out" "${args[@]}"
 echo
 echo "Done: $(cd "$(dirname "$out")" && pwd)/$(basename "$out")"

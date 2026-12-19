@@ -27,11 +27,11 @@
 // field time is left out of the measure, and the measured step may not move
 // by more than a scan line in 16 fields' worth in the whole run, 18 of
 // 65,536, faults or not: without them it stays in its last bit); a file of the
-// other standard than the GTIA's also has its hues mapped: FILE.expect's
-// pictures mapped here by the documented hue maps (vpos.h's vhue, written
-// out by hand: not colortab.h, so a table or a lookup the wrong way round
-// fails), a hue line's two nibbles and a luminance line's COLBK's high
-// nibble, nothing else.
+// other standard than the GTIA's also has its colours mapped: FILE.expect's
+// pictures mapped here by vpos.h's vmap_pic, a pixel at a time, with the
+// firmware's own table (colortab.h is shared: what is checked is that every
+// line of both windows and every COLBK is the mapped picture's, not the
+// table's values: test_video.c and test_colortab.py have those).
 //
 // FRAMES (default 2000): the key goes down then, for 10 frames. A fault
 // (missstart: the first VID_START lost; dropclock, dupclock: a VID_CLOCK
@@ -131,25 +131,16 @@ static void exp_to(uint32_t seq)
 	}
 }
 static uint8_t map_pic[VID_PAYLOAD];
-static const uint8_t *exp_pic(uint32_t seq)	// the picture field `seq` shows (a file of the other standard than the GTIA's: its hues mapped)
+static const uint8_t *exp_pic(uint32_t seq)	// the picture field `seq` shows (a file of the other standard than the GTIA's: its colours mapped)
 {
 	static uint32_t mapped = UINT32_MAX;
 	exp_to(seq);
-	const uint8_t *p = vexp_pic(&ex, xf[seq].rec), *h = vhue[fpal];
+	const uint8_t *p = vexp_pic(&ex, xf[seq].rec);
 	if (fpal == gpal)
 		return p;
 	if (mapped != xf[seq].rec) {
 		mapped = xf[seq].rec;
-		memcpy(map_pic, p, VID_PAYLOAD);
-		for (int j = 1; j < VID_ROWS; j += 2)		// a hue line's bytes: both nibbles
-			for (int i = 0; i < VID_LINE_BYTES; i++) {
-				uint8_t *b = &map_pic[j * VID_LINE_BYTES + i];
-				*b = (uint8_t)(h[*b >> 4] << 4 | h[*b & 15]);
-			}
-		for (int j = 0; j < VID_ROWS; j += 2) {	// a luminance line's COLBK: the tint's hue, the low nibble kept
-			uint8_t *b = &map_pic[VID_SCREEN_BYTES + j];
-			*b = (uint8_t)(h[*b >> 4] << 4 | (*b & 15));
-		}
+		vmap_pic(map_pic, p, vid_colortab[fpal]);
 	}
 	return map_pic;
 }
@@ -313,8 +304,7 @@ static void core0_step(int budget)
 				}
 				waiting_pic = 0;
 				pair0 ^= 1;
-				vid_fill_screen(vid_win[pair0 * 2], vs->payload, false, map);
-				vid_fill_screen(vid_win[pair0 * 2 + 1], vs->payload, true, map);
+				vid_fill_screen(vid_win[pair0 * 2], vid_win[pair0 * 2 + 1], vs->payload, map);
 				if (map)
 					vid_map_colbk(map_colbk, vs->payload + VID_SCREEN_BYTES, map);
 				pic_seq = vid_ready;
@@ -336,7 +326,7 @@ static uint16_t dlist;
 static long prior_writes, late_wsync;
 static long line_addr[VID_LINES_PAL];	// each scan line's screen address (ANTIC), -1 none
 static bool dl_ok, must_show, quitting;	// this frame: the display list read, a picture due (from the first start to the player's quit); the quit run
-static long shown, checked, hues;		// display lines shown (and checked against the file): this frame, in all; hue lines mapped among them
+static long shown, checked, hues;		// display lines shown (and checked against the file): this frame, in all; those of a mapped picture among them
 
 static uint8_t cart_byte(uint16_t a) { return win[a - 0xA000]; }
 
@@ -397,7 +387,7 @@ static void antic_line(long l)
 	}
 	shown++;
 	checked++;
-	hues += e && fpal != gpal && (src & 1);
+	hues += e && fpal != gpal;
 }
 
 static void next_cycle(void)
@@ -704,7 +694,7 @@ int main(int argc, char **argv)
 	printf("%s on a machine of %s ANTIC, %s GTIA (a field %.1f us): %s, %u fields played (%ld frames), ",
 		file, mpal ? "PAL" : "NTSC", gpal ? "PAL" : "NTSC", cyc_us * 114 * LN, r == 1 ? "back to the menu" : "STOPPED", vid_seq, frames);
 	if (expect)
-		printf("%ld display lines checked against the file (%ld hue lines mapped)", checked, hues);
+		printf("%ld display lines checked against the file (%ld of them mapped for the other standard's GTIA)", checked, hues);
 	else
 		printf("the structure alone (noexpect: %ld display lines shown, not checked)", checked);
 	printf(", the step %u to %u/65536 (the machine's ratio %.2f); VID_START %ld time%s (%ld wanted), underruns %u, PRIOR writes %ld, late WSYNC %ld, errors %ld",

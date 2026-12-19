@@ -60,9 +60,13 @@ SELECT, OPTION or the fire button of either joystick** goes back to the menu
   takes the TV lines from the ANTIC and the colours from the GTIA. A SECAM
   Atari plays it as PAL, in SECAM's colours; with the SECAM GTIA (the
   FGTIA) the pictures' brightness lines get 8 brightnesses of 16 (the
-  Altirra Hardware Reference Manual; not tried). Its colours are true on the
-  standard it was made for; on the other the cart looks each colour up in
-  a table of the machine's nearest hues, so they are close, not the same.
+  Altirra Hardware Reference Manual; not tried). One file plays on
+  both: its colours are exact on the standard it was made for, and on the
+  other the cart converts them as it plays, picture by picture, to the
+  nearest colours that machine can show (NTSC's and PAL's colours are not
+  the same set). They come out close: the same colours a shade lighter,
+  darker or off in tint here and there, greys still grey; side by side
+  with the original you would see it, on its own hardly.
   The speed and the pitch are right on both: the cart measures how long the
   machine's TV fields take as it plays (the mean of 16; until it has
   them, a third of a second, a sound sample a TV line: under 1% off for a
@@ -82,7 +86,7 @@ SELECT, OPTION or the fire button of either joystick** goes back to the menu
   (Windows, Linux, macOS; Python 3 is the only thing to install):
   `convert.ps1 CLIP.mp4` (Windows) or `convert.sh CLIP.mp4` makes an NTSC
   file; add `--standard pal` for a PAL Atari's colours. A minute of
-  video takes 30 to 45 minutes to make and 2 to 6 MB of the drive.
+  video takes 2 to 3 minutes to make and 2 to 6 MB of the drive.
 - **The file's header** carries its format version: 2 now, 1 for the files
   of v0.3 (`SAMPLE.A8V`), which play as before; `a8vupgrade.py OLD.A8V
   NEW.A8V` in the converter's folder rewrites an old file in the new format

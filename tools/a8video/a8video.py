@@ -3,7 +3,7 @@
 
   python tools/a8video/a8video.py CLIP [-o OUT.A8V] [--preview]
          [--standard ntsc|pal] [--audio SOUND.wav] [--start S] [--end S]
-         [--palette ALTIRRA.pal] [--ffmpeg PATH] [--smooth N] [--grey]
+         [--palette FILE.act] [--ffmpeg PATH] [--smooth N] [--grey]
 
 The picture is APAC with a palette per line (75 x 96 colour pixels), the
 sound 8 bits a scan line of the file's standard; see a8v.py for the file and
@@ -141,7 +141,7 @@ def main(argv=None):
                     help="the TV standard the file is for (default ntsc): its colours, its sound rate (a sample a scan line) "
                          "and its most pictures a second (29.97 or 25). The cart plays either on either machine at the right "
                          "speed; the colours are true on this one")
-    ap.add_argument("--palette", help="Altirra's exported palette (768 bytes), of the same standard")
+    ap.add_argument("--palette", help="a palette of the same standard instead of the built-in measured one (768 bytes, entry hue * 16 + luminance: an .act, Altirra's export)")
     ap.add_argument("--smooth", type=float, default=1.0, metavar="N",
                     help="limit how far a row's tint and brightness may stray from its neighbours' (default 1; 0 = off, 3 = flatter)")
     ap.add_argument("--grey", "--gray", action="store_true", help="black and white: every hue line neutral")
@@ -153,7 +153,7 @@ def main(argv=None):
     stem = os.path.splitext(out)[0]
     std = int(a.standard == "pal")
     LINES, FIELD_RATE, RATE = lines(std), field_rate(std), line_rate(std)
-    pal = palette.load_pal(a.palette) if a.palette else palette.model(std)
+    pal = palette.load_pal(a.palette) if a.palette else palette.builtin(std)
 
     # the timeline: the frames from --start up to (not at) --end by their
     # own times, and the clip's end: where the frame after the last starts

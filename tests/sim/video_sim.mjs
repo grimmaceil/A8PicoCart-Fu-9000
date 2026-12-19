@@ -36,9 +36,10 @@
  * position worked out from them by tests/video/vpos.h's rule in this file's
  * words; the firmware's own step (vid_s->step, read as core 0 finishes each
  * field) must be the rule's, bit for bit, every field. A file of another
- * standard than the GTIA's has its pictures expected through the documented
- * hue maps (vpos.h's vhue, written out by hand there: not colortab.h), the
- * hue lines' bytes and the luminance lines' COLBK. VID_START's data (the
+ * standard than the GTIA's has its pictures expected through the colour
+ * tables (colortab.h's bytes read here, a pixel at a time: the firmware's own
+ * table, so its use is checked, not its values), every line and both COLBKs
+ * of a row. VID_START's data (the
  * 6502's MACH: bit 0 a PAL ANTIC, bit 2 an NTSC GTIA), ANTIC's 262 or 312
  * blocks a field (on the bus, and in each field the firmware built), one
  * VID_START taken (the first comes before core 0 has a field: the sign-in
@@ -119,15 +120,25 @@ const expect = readFileSync(clipPath.replace(/\.A8V$/i, '.expect')), RATE = expe
 const recs = [];		// { start: its first sample's number, n, snd: offset of its sound, pic: of its picture }
 let TOTAL = 0;
 for (let r = 0, at = 8; r < NEXP; r++) { const n = expect.readUInt32LE(at + 1); recs.push({ start: TOTAL, n, snd: at + 5, pic: at + 5 + n }); TOTAL += n; at += 5 + n + PIC + ROWS; if (r === NEXP - 1 && at !== expect.length) throw new Error('not a .expect file'); }
-if (fpal !== gpal && CTL !== 'nomap') {		// another standard's file than the GTIA's: the firmware maps the hues (video.h), the expected pictures are mapped here
-	const vhue = readFileSync(new URL('../video/vpos.h', import.meta.url), 'latin1').match(/vhue\[2\]\[16\] = \{([^;]*)\};/)[1].replace(/\/\/.*/g, '').match(/0x[0-9A-Fa-f]+|\d+/g).map(Number);
-	if (vhue.length !== 32) throw new Error('vpos.h: vhue');
-	const h = vhue.slice(fpal * 16, fpal * 16 + 16);
+if (fpal !== gpal && CTL !== 'nomap') {		// another standard's file than the GTIA's: the firmware maps the colours (video.h), the expected pictures are mapped here
+	// colortab.h's bytes, read as text: the firmware's own table (shared: 32,768 entries a direction aren't written twice), used a pixel at a
+	// time in this file's words, so what is checked is the firmware's lookups, windows and COLBKs; the table's values are test_video.c's and
+	// tools/a8video/tests/test_colortab.py's to check
+	const ct = fw('colortab.h').split('{').slice(2).map((t) => t.match(/0x[0-9A-F]{2}/g).map(Number));
+	if (ct.length !== 2 || ct[0].length !== 32896 || ct[1].length !== 32896) throw new Error('colortab.h');
+	const t = ct[+fpal];
 	for (let f = 0; f < NEXP; f++) {
 		const p = expect.subarray(recs[f].pic);
-		for (let j = 0; j < ROWS; j++) {
-			if (j & 1) for (let i = 0; i < LB; i++) p[j * LB + i] = h[p[j * LB + i] >> 4] << 4 | h[p[j * LB + i] & 15];		// a hue line: both nibbles
-			else p[PIC + j] = h[p[PIC + j] >> 4] << 4 | (p[PIC + j] & 15);		// a luminance line's COLBK: the tint's hue, its brightness kept
+		for (let j = 0; j < ROWS; j += 2) {		// a row: luminance line j, hue line j + 1
+			const row = (p[PIC + j] >> 4) * 8 + ((p[PIC + j + 1] >> 1) & 7);		// its tint and brightness / 2
+			p[PIC + j] = t[row] & 0xf0;
+			p[PIC + j + 1] = t[row] & 0x0e;
+			for (let i = 0; i < LB; i++) {
+				const l = j * LB + i, h = l + LB;
+				const a = t[128 + row * 256 + (p[l] >> 4) * 16 + (p[h] >> 4)], b = t[128 + row * 256 + (p[l] & 15) * 16 + (p[h] & 15)];		// the two pixels: l' << 4 | h'
+				p[l] = (a & 0xf0) | b >> 4;
+				p[h] = (a & 15) << 4 | (b & 15);
+			}
 		}
 	}
 }

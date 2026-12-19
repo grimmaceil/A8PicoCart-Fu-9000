@@ -34,8 +34,8 @@ times to the ms), or goes: 59.94 keeps every other frame on NTSC, 60 keeps
 six. The cart shows each picture for as long as its sound lasts on the
 machine it is in: nothing in the file is tied to a TV's fields.
 
-**`--standard ntsc|pal`** (default ntsc) picks the colours (PAL's: a
-model, or Altirra's PAL export with `--palette`), the sound's rate (a
+**`--standard ntsc|pal`** (default ntsc) picks the colours (the measured
+palette of that standard, below), the sound's rate (a
 sample a scan line of that machine, so the cart plays it one for one
 there, to within the crystals) and the frame rate cap. The cart plays
 either file on an NTSC, a PAL or a mixed machine (its ANTIC says the
@@ -43,9 +43,19 @@ lines, its GTIA the colours; a SECAM machine plays as PAL: use `pal`, its
 colours are SECAM's, not tried) at the right speed and pitch (it measures
 the machine's line rate and fits the sound to it); a file's colours are
 true where the machine's GTIA is of the standard it was made for and close
-on the other (the cart maps the hues: `mkcolortab.py` makes
+on the other (the cart converts the colours as it plays: `mkcolortab.py` makes
 the firmware's tables, `colortab.h`, from an NTSC and a PAL palette:
 `python mkcolortab.py NTSC.act PAL.act`).
+
+**The colours** are measured palettes, the two files beside the converter
+(768 bytes each: 256 colours, entry hue x 16 + luminance, R G B): `ntsc.act`
+(CRC32 EDE5DCFA) and `pal_vbxe126.act` (CRC32 6006E6E6), from a release of
+the MiSTer Atari800 core this project tests against. The cart's hue tables
+(`colortab.h`) are made from the same two. Before, the converter used
+made-up palettes; PAL's had the hues running the wrong way round (its hue 4
+was the real hue D), so earlier PAL files have wrong colours: convert them
+again. `--palette FILE` uses another palette of the same layout instead
+(Altirra's export from its colour settings, an `.act`).
 
 **Old files.** The cart still plays the first format's files (release
 v0.3: a record a TV field). `python tools/a8video/a8vupgrade.py OLD.A8V
@@ -97,20 +107,31 @@ Or run the converter itself (needs Python 3 with numpy and opencv-python):
   error plus N times the step in tint and brightness from the row above):
   about half the jumps at 1 for the same error. 3 is flatter still, with
   slightly washed colours; 0 is the old behaviour.
-- `--grey`: black and white. Every hue line is neutral, so the picture is
-  pure luminance (16 levels a pixel, finer than the colour modes' mix) and
-  converts about 10 times faster. Best for dark or low-colour clips.
+- `--grey`: black and white, 16 levels a pixel. Every hue line is hue 0,
+  which GTIA shows black at any brightness, so the picture is the luminance
+  lines alone with a black line between: half the light of the clip, with
+  white the lightest luminance (turn the TV up). About 2 ms a picture to
+  convert. Best for dark or low-colour clips. (Before, the converter took a
+  hue-0 hue line for a grey of the row's brightness, which no Atari shows:
+  by GTIA's rule a grey file's rows each showed darker than its preview by
+  half their brightness's light, rows of different brightness as bands.
+  Colour files had the same fault in their pixels of hue 0.)
 - `--audio SOUND.wav`: the sound from a WAV file instead of the clip.
-- `--palette ALTIRRA.pal`: Altirra's palette of the file's standard
-  (export it from its colour settings, 768 bytes) instead of the built-in
-  model.
+- `--palette FILE`: another palette of the file's standard instead of the
+  built-in measured one (768 bytes, entry hue x 16 + luminance: an `.act`,
+  or Altirra's export from its colour settings). Its table is made on the
+  first run with it.
 - `--ffmpeg PATH`: where ffmpeg is. It's needed for the clip's sound and
   found on PATH, in `$A8V_FFMPEG` or in winget's install
   (`winget install Gyan.FFmpeg`). Without it the video is silent.
 
-Needs Python 3 with numpy and opencv-python. Conversion takes about 1-1.5
-s a picture (30 to 45 minutes a minute of 29.97 fps video: 1,798
-pictures; a 15 fps clip half that). The sound is a fixed 15.3 KB a second (15.2 PAL), the pictures
+Needs Python 3 with numpy and opencv-python. Conversion takes 0.07 to
+0.1 s a picture (2 to 3 minutes a minute of 29.97 fps video: 1,798
+pictures; a 15 fps clip half that; measured 2026-12-18: a 3 s clip's 89
+pictures in 6 s, 52 s before, on an idle PC; 8 s and 119 s on a busy one). The first run with a palette also makes its search table (15
+to 40 s, once: a 33.5 MB file `a8video-....npy` in the temp folder, one for
+NTSC and one for PAL, read from then on; delete them freely). It is plain
+numpy: no compiler, no graphics card. The sound is a fixed 15.3 KB a second (15.2 PAL), the pictures
 what they compress to: `video/SAMPLE.A8V`, 8.4 s at 25 a second (210
 pictures), is 734 KB, 604 KB of it picture and 129 KB sound.
 Black bars are cropped; the picture keeps its shape inside the 4:3 screen.
@@ -130,13 +151,13 @@ repository or the release (`video/SAMPLE.A8V` is the sample).
 
     python tools/a8video/mksample.py [-o DEMO.A8V] [--preview] [--keep DIR]
 
-(250 pictures; its simple shapes took about 0.6 s a picture, measured
-2026-12-18). The same OpenCV build gives the same bytes;
+(250 pictures in 23 s, measured 2026-12-18). The same OpenCV build gives the same bytes;
 another build's JPEG coder may change a few picture bytes. The clip and the
 sound stay in `--keep DIR` if you want them.
 
-Tests (no clip needed; about a minute; the few that need ffmpeg, bash or
-Windows PowerShell print SKIPPED and why without them):
+Tests (no clip needed; about a minute, and the first run makes the NTSC
+table; the few that need ffmpeg, bash or Windows PowerShell print SKIPPED
+and why without them):
 
     python -m unittest discover -s tools/a8video/tests -v
 
@@ -148,11 +169,15 @@ anywhere in a record, a record without picture or sound, a stream over
 old file made new plays the same pictures and sound, one whose first field
 has no picture is a one-line message; both also run by
 `tests/run_tests.sh`), the
-palette, the colour tables (`mkcolortab.py`: the same palette both sides
-moves nothing, made-up palettes get their nearest hues, grey stays grey;
-the firmware's `colortab.h` is two hue maps' tables), the picture (smoothing and `--grey`, bars found, the fit keeping the shape, a flat colour
+palettes (the two built-in files' CRC32, hue 0 the greys), the colour tables (`mkcolortab.py`: the same palette both sides
+moves nothing, a palette with its hues turned round gets them turned back, grey stays grey;
+the firmware's `colortab.h` is what the script makes from its two palettes, and the sample video's
+pictures converted are within 5.6 (NTSC on PAL) and 4.8 (PAL on NTSC) mean Lab distance of themselves), the picture (smoothing and `--grey`, bars found, the fit keeping the shape, a flat colour
 getting the best mix there is, a tint and brightness a row, colours kept
-between pictures, the bytes), the sound (levels, ramps, filters, WAV
+between pictures, a hue line's hue 0 black, the bytes; the search table: the
+nearest mix on the grid's colours, near it between them, pictures as good
+as the exact search's, its file made once, read after and named by the
+palette), the sound (levels, ramps, filters, WAV
 files, an 8 kHz sound brought up unchanged, ffmpeg's at the clip's own
 rate), which frames a file gets (`test_cli.py`, by their times, exact and
 to the ms: every frame at or under the standard's rate, none added at any

@@ -74,13 +74,30 @@ static inline const uint8_t *vexp_sound(const vexp_t *e, uint32_t r) { return e-
 static inline const uint8_t *vexp_pic(const vexp_t *e, uint32_t r) { return e->rec[r] + 5 + vexp_len(e, r); }
 static inline uint8_t vexp_snd(const vexp_t *e, uint32_t i) { uint32_t r = vexp_rec(e, i); return vexp_sound(e, r)[i - e->start[r]]; }
 
-// A file's hue on the other standard's GTIA: the documented maps
-// (docs/400-800-PORT.md, "Colours"), written out here by hand and not taken
-// from colortab.h, so a table or a lookup the wrong way round fails.
-// [the file's standard: 0 NTSC, 1 PAL][its hue]
-static const uint8_t vhue[2][16] = {
-	{ 0, 0xE, 1, 3, 3, 4, 5, 6, 7, 8, 9, 9, 0xA, 0xB, 0xC, 0xD },	// NTSC -> PAL
-	{ 0, 2, 3, 3, 5, 6, 7, 8, 9, 0xA, 0xC, 0xD, 0xE, 0xF, 1, 2 } };	// PAL -> NTSC
+// A file's picture as the other standard's GTIA must get it (video.h,
+// colortab.h's layout), in this file's words: a pixel at a time, from the
+// payload's nibbles to the mapped payload's, where video.c does a byte of
+// two lines at once into two windows. tab is vid_colortab[the file's
+// standard]: the firmware's own table, shared (32,768 entries a direction
+// can't be written out again by hand), so this checks the lookups, the
+// windows and the COLBKs, not the table's values: those are test_video.c's
+// spot checks against mkcolortab.py's printed rows, and the colours they
+// give tools/a8video/tests/test_colortab.py's
+static inline void vmap_pic(uint8_t out[VID_PAYLOAD], const uint8_t in[VID_PAYLOAD], const uint8_t *tab)
+{
+	for (int r = 0; r < VID_ROWS / 2; r++) {
+		const uint8_t *cb = in + VID_SCREEN_BYTES + 2 * r;
+		int row = (cb[0] >> 4) * 8 + (cb[1] >> 1) % 8;		// tint, brightness / 2
+		out[VID_SCREEN_BYTES + 2 * r] = tab[row] & 0xF0;
+		out[VID_SCREEN_BYTES + 2 * r + 1] = tab[row] & 0x0E;
+		for (int x = 0; x < 2 * VID_LINE_BYTES; x++) {
+			int lum = 2 * r * VID_LINE_BYTES + x / 2, hue = lum + VID_LINE_BYTES, sh = x & 1 ? 0 : 4;	// the left pixel: the high nibble
+			uint8_t v = tab[128 + row * 256 + (in[lum] >> sh & 15) * 16 + (in[hue] >> sh & 15)];
+			out[lum] = (uint8_t)(x & 1 ? out[lum] | v >> 4 : v & 0xF0);
+			out[hue] = (uint8_t)(x & 1 ? out[hue] | (v & 15) : v << 4);
+		}
+	}
+}
 
 typedef struct {
 	uint32_t i, frac, step;		// the sample the next line plays, its fraction, the step (both 16.16)

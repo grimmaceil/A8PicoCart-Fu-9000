@@ -80,7 +80,7 @@ if ($Grey) { $args2 += '--grey' }
 if ($PSBoundParameters.ContainsKey('Smooth')) { $args2 += @('--smooth', $Smooth) }
 if ($Standard) { $args2 += @('--standard', $Standard.ToLower()) }   # (ValidateSet takes PAL too; a8video.py only pal)
 if ($Rest) { $args2 += $Rest }
-Write-Host 'Converting (about 1 to 1.5 seconds a picture: a minute of 30 fps video takes 30 to 45 minutes) ...'
+Write-Host 'Converting (about 0.1 second a picture: a minute of 30 fps video takes 2 to 3 minutes; the first run makes the colour table, 15 to 40 seconds) ...'
 & $py @args2
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

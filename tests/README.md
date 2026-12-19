@@ -390,15 +390,18 @@ four voices for every sample (volume only, adding up to round(s x 60 /
 255), at most 1 apart); the fade; and the block the 6502 runs before
 VID_START (JMP resync, 'A8PC' at $D5FC for the menu's reboot stub). The
 colours of a file on the other standard's machine (`colortab.h`): each
-table is a hue map (0 stays 0) on both nibbles of a hue line's byte and on a
-COLBK's high nibble; `vid_fill_screen` with a table maps the hue lines'
-bytes only, as is and swapped, and `vid_map_colbk` the luminance lines'
-COLBK only; no table, the picture's own bytes; and for every new picture of
-both clips on both machines the windows and COLBKs are the mapped ones on
-the other standard and the file's on its own, the stream's picture
-unchanged; each table's hue map against `video/vpos.h`'s `vhue`, the
-documented maps written out by hand (not `colortab.h`'s bytes again: a
-table the wrong way round fails). A field built for each ANTIC, 262 and
+table's rules (a row's entry only tint and brightness bits; greys stay grey:
+tint 0 stays 0 and hue 0 stays 0 in its rows) and 6 rows and 4 pixels a
+direction of `mkcolortab.py`'s output written out by hand (a table the wrong
+way round fails); `vid_fill_screen` with a table maps both lines of every
+row into both windows, as is and swapped, and `vid_map_colbk` both COLBKs of
+every row, as `video/vpos.h`'s `vmap_pic` maps the picture a pixel at a time
+(the same table, its own lookups); a grey picture stays grey; no table, the
+picture's own bytes; and for every new picture of both clips on both
+machines the windows and COLBKs are the mapped ones on the other standard
+and the file's on its own, the stream's picture unchanged. (What colours the
+tables give is `tools/a8video/tests/test_colortab.py`'s to measure: it needs
+numpy and OpenCV, so it isn't run here.) A field built for each ANTIC, 262 and
 312 blocks, the picture's at 32-223 (written out as numbers). The stream at
 the machine's measured rate: each clip on an NTSC
 and a PAL machine for 640 fields (the file 11 to 16 times round), the
@@ -499,8 +502,9 @@ Atari gets is the clip's, field by field and in order: each display line's
 line 8 of each frame) points, the picture at scan lines 32-223 on both
 standards, PRIOR (mode 9 or 11) and COLBK for each line, every other
 field with each row's two lines the other way round, a file of another
-standard than the GTIA's with its hue lines' bytes and its tints mapped
-by `vpos.h`'s `vhue` (the documented maps by hand, not `colortab.h`), and
+standard than the GTIA's with every line and COLBK mapped by `vpos.h`'s
+`vmap_pic` (a pixel at a time, with the firmware's own table: its use is
+checked here, its values in `test_video.c` and `test_colortab.py`), and
 the sound's level on each line: the sample at `vpos.h`'s position, worked
 out from the stamps, the picture the record's at that position; and at the
 end the cart's step against the file's rate x the machine's line time,
@@ -538,9 +542,9 @@ VCOUNT is the HRM's and the core's (the next line's from cycle 111; on the
 last line's cycle 111 131 or 156, from 112 0). Checked from what the firmware
 drives: the display list (3 blank lines, the picture at scan lines 32-223 on
 both standards, the JVB back to the list's start), each display line's 40
-bytes against `FILE.expect` (a file of another standard than the GTIA's: its
-hue lines and tints through `vpos.h`'s hand-written `vhue`, not
-`colortab.h`), PRIOR, COLBK and the sound level per line, the sound and the
+bytes against `FILE.expect` (a file of another standard than the GTIA's:
+mapped a pixel at a time with `colortab.h`'s bytes, read as text: the
+firmware's own table, so its use is checked, not its values), PRIOR, COLBK and the sound level per line, the sound and the
 pictures at the rate the firmware measured: its stamps of the fields' starts
 are read out of its ring (rp2040js has the timer), each must be within 2 us of
 the bus's own time of the write and their mean period within 0.01% of the

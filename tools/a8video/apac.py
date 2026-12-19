@@ -3,20 +3,39 @@
 Each of the 96 rows is two scan lines: a luminance line (GTIA mode 9: each
 pixel a luminance 0-15, the hue from COLBK, the row's "tint") and a hue line
 (GTIA mode 11: each pixel a hue 0-15, the luminance from COLBK, the row's
-"brightness", even 0-14). The eye mixes the two. For each row the converter
-picks the tint and brightness, and for each pixel the luminance and hue,
-whose two lines averaged in linear light are closest to the source in Lab.
-A row keeps its last (tint, brightness) while that is within `keep` of the
-best, so a still scene's colours don't flicker.
+"brightness", even 0-14; a pixel of hue 0 is black whatever the brightness:
+GTIA forces its luminance to 0). The eye mixes the two. For each row the
+converter picks the tint and brightness, and for each pixel the luminance
+and hue, whose two lines averaged in linear light are closest to the source
+in Lab. A row keeps its last (tint, brightness) while that is within `keep`
+of the best, so a still scene's colours don't flicker.
+
+The search starts from a table, made once for a palette (15 to 40 s) and
+kept in the temp folder (CACHE; 33.5 MB, a8video-<hash of the grid's size
+and the mixes>.npy): for each colour of a 64 x 64 x 64 sRGB grid and each
+of the 128 (tint, brightness), the nearest of its 256 mixes. A pixel reads
+its grid cell's 128 answers; a row's error under a (tint, brightness) is
+its pixels' own distances to those mixes; the 16 likeliest of each row are then
+searched exactly (all 256 mixes a pixel), and once the rows have chosen,
+each pixel gets the nearest mix of its row's choice exactly. Searching all
+128 x 256 mixes for every pixel (the code before: 0.6 to 1.5 s a picture;
+this is about 0.07) gave the same pictures, every pixel and row, on 27
+pictures in both palettes, smooth 0 and 1. Without the 16 the mean Lab error
+was 0.003 higher at most, but 3% of flat colours got a (tint, brightness)
+over 0.05 worse, to 3.4; with a 32-level grid 0.4% still did, to 1.6.
 
 `smooth` (0 = off) stops rows picking tints and brightnesses far from their
 neighbours' where it hardly pays: the best sequence of 96 choices is found
 (Viterbi), its cost each row's error plus smooth x a penalty for the tint
 and brightness steps from the row above (bands where the colour jumps from
 one row to the next come from each row choosing alone). `grey` makes every
-hue line neutral (tint 0, hue 0): the picture is pure luminance, 16 levels
-a pixel, with each row's brightness choosing the pair's mix.
+hue line neutral: hue 0, which is black, so the picture is the luminance
+lines alone (tint 0, 16 levels a pixel) at half the light, and the source
+is fitted to that range (its light halved): white is the top luminance.
 """
+import hashlib
+import os
+import tempfile
 from collections import namedtuple
 
 import cv2
@@ -28,6 +47,9 @@ from palette import linear_to_srgb, srgb_to_linear, to_lab
 Pic = namedtuple("Pic", "lum hue tint bright")
 
 BRIGHTS = np.arange(0, 16, 2)           # COLBK luminances (bit 0 unused)
+GRID = 64                               # the table's levels a sRGB channel
+TOP = 16                                # the combos a row searches exactly
+CACHE = tempfile.gettempdir()           # where the tables are kept
 # the picture area on the screen in square pixels: a GTIA pixel is 2 colour
 # clocks of ~1.70 square pixels, a row 2 scan lines of 1
 AREA_W, AREA_H = PIC_W * 2 * 1.70, ROWS * 2
@@ -66,50 +88,63 @@ def fit(frame, box):
 
 
 class Apac:
-    def __init__(self, pal, keep=0.05, batch=8, smooth=0.0, grey=False):
+    def __init__(self, pal, keep=0.05, smooth=0.0, grey=False):
         self.pal = pal
         self.keep = keep
-        self.batch = batch
         self.smooth = smooth
         self.grey = grey
         lin = srgb_to_linear(pal)                                   # [hue][lum]
-        # MIX[t, ci, l*16+h]: the luminance line (hue t, lum l) and the hue
-        # line (hue h, lum BRIGHTS[ci]) averaged in linear light, in Lab
-        a = lin[:, None, :, None, :]                                # t, -, l, -, 3
-        b = lin[:, BRIGHTS].transpose(1, 0, 2)[None, :, None, :, :]  # -, ci, -, h, 3
-        mix = linear_to_srgb((a + b) / 2)                           # t, ci, l, h, 3
         self.tints = np.array([0]) if grey else np.arange(16)
+        self.brights = BRIGHTS[:1] if grey else BRIGHTS             # (grey's hue lines are black at any)
         self.pix = np.arange(16) * 16 if grey else np.arange(256)    # l*16+h of a pixel
-        mix = mix[self.tints][:, :, :, :1 if grey else 16]           # t, ci, l, h, 3
-        self.npix = 16 if grey else 256
-        self.mixlab = to_lab(mix).reshape(len(self.tints) * len(BRIGHTS) * self.npix, 3).astype(np.float32)
-        self.mixn = (self.mixlab ** 2).sum(1)
-        self.ncombo = len(self.tints) * len(BRIGHTS)
+        # mix[combo t*8+ci, l*16+h]: the luminance line (hue t, lum l) and the
+        # hue line (hue h, lum BRIGHTS[ci]; hue 0: black) averaged in linear light, in Lab
+        b = lin[:, self.brights].transpose(1, 0, 2)                 # ci, h, 3
+        b[:, 0] = lin[0, 0]
+        mix = (lin[self.tints][:, None, :, None, :] + b[None, :, None, :1 if grey else 16, :]) / 2   # t, ci, l, h, 3
+        self.ncombo = len(self.tints) * len(self.brights)
+        self.mix = to_lab(linear_to_srgb(mix)).reshape(self.ncombo, len(self.pix), 3)
+        self.mixn = (self.mix ** 2).sum(2)                          # combo, mix: |m|^2
         # the penalty of a step from combo i to combo j (tint's circle of 16, brightness steps)
-        t, c = np.divmod(np.arange(self.ncombo), len(BRIGHTS))
+        t, c = np.divmod(np.arange(self.ncombo), len(self.brights))
         dt = np.abs(self.tints[t][:, None] - self.tints[t][None, :])
         dt = np.minimum(dt, 16 - dt) / 8.0                          # 0..1
         dc = np.abs(c[:, None] - c[None, :]) / (len(BRIGHTS) - 1.0)  # 0..1
         self.step = dt + dc
         self.prev = None                                            # combo per row
+        # tab[(r*GRID+g)*GRID+b, combo]: the nearest mix of the combo to the
+        # grid's colour (r, g, b)/(GRID-1); 262,144 x 128 bytes, 15 to 40 s to
+        # make (8.6e9 distances, |m|^2 - 2 x.m, 512 colours at a time: 64 MB);
+        # its file is named by what it was made from, the mixes
+        f = os.path.join(CACHE, "a8video-%s.npy" % hashlib.sha1(b"%d " % GRID + self.mix.tobytes()).hexdigest()[:16])
+        if os.path.exists(f):
+            self.tab = np.load(f)
+        else:
+            g = np.arange(GRID, dtype=np.float32) / (GRID - 1)
+            x = to_lab(np.stack(np.meshgrid(g, g, g, indexing="ij"), -1).reshape(-1, 3))
+            n, m2 = self.mixn.ravel(), 2 * self.mix.reshape(-1, 3).T
+            self.tab = np.empty((len(x), self.ncombo), np.uint8)
+            for i in range(0, len(x), 512):
+                self.tab[i:i + 512] = (n - x[i:i + 512] @ m2).reshape(-1, self.ncombo, len(self.pix)).argmin(2)
+            with open(f + ".tmp", "wb") as fp:                      # (whole or not there: a run stopped here)
+                np.save(fp, self.tab)
+            os.replace(f + ".tmp", f)
 
     def convert(self, img):
-        """img: (96, 75, 3) float sRGB -> Pic."""
-        if self.grey:
-            img = np.repeat(_luma(img)[..., None], 3, axis=2)
+        """img: (96, 75, 3) float sRGB 0-1 -> Pic."""
+        if self.grey:                                               # half the light: what lines and black show
+            img = np.repeat(linear_to_srgb(srgb_to_linear(_luma(img)) / 2)[..., None], 3, axis=2)
         lab = to_lab(img).reshape(ROWS, PIC_W, 3)
-        err = np.empty((ROWS, self.ncombo), np.float64)
-        arg = np.empty((ROWS, PIC_W, self.ncombo), np.uint8)
-        for r0 in range(0, ROWS, self.batch):
-            x = lab[r0:r0 + self.batch].reshape(-1, 3)              # n, 3
-            d = (x ** 2).sum(1)[:, None] - 2 * x @ self.mixlab.T + self.mixn[None, :]
-            d = d.reshape(len(x), self.ncombo, self.npix)
-            k = d.argmin(axis=2)                                    # n, combo
-            m = np.take_along_axis(d, k[..., None], axis=2)[..., 0]
-            nr = len(x) // PIC_W
-            err[r0:r0 + nr] = m.reshape(nr, PIC_W, self.ncombo).sum(1)
-            arg[r0:r0 + nr] = k.reshape(nr, PIC_W, self.ncombo)
+        q = np.rint(img.reshape(-1, 3) * (GRID - 1)).astype(np.int32)
+        arg = self.tab[(q[:, 0] * GRID + q[:, 1]) * GRID + q[:, 2]]  # pixel, combo: its cell's nearest mix
+        d = self.mix[np.arange(self.ncombo), arg].reshape(ROWS, PIC_W, self.ncombo, 3) - lab[:, :, None]
+        err = np.einsum("rpcj,rpcj->rc", d, d).astype(np.float64)   # row, combo: the pixels' own distances, summed
         rows = np.arange(ROWS)
+        # a cell's mix isn't always its pixel's nearest (up to 4 Lab further), so a flat colour's rows
+        # could all lean to the wrong combo: each row's TOP likeliest get their true error (x 256 mixes)
+        top = np.argsort(err, axis=1)[:, :TOP]
+        d = self.mixn[top][:, :, None] - 2 * lab[:, None] @ self.mix[top].transpose(0, 1, 3, 2)   # row, top, pixel, mix
+        err[rows[:, None], top] = (d.min(3) + (lab ** 2).sum(2)[:, None]).sum(2)
         if self.smooth > 0:
             cost = err.copy()
             if self.prev is not None:                               # (the same pull to last picture's)
@@ -132,13 +167,14 @@ class Apac:
                 ok = err[rows, self.prev] <= err[rows, best] * (1 + self.keep)
                 best = np.where(ok, self.prev, best)
         self.prev = best
-        k = self.pix[arg[rows, :, best]]                            # 96, 75: l*16+h
+        # each pixel's nearest mix of its row's combo, exactly (96 x 75 x 256 distances)
+        k = self.pix[(self.mixn[best][:, None] - 2 * lab @ self.mix[best].transpose(0, 2, 1)).argmin(2)]   # 96, 75: l*16+h
         lum = np.zeros((ROWS, SCREEN_W), np.uint8)
         hue = np.zeros((ROWS, SCREEN_W), np.uint8)
         lum[:, PIC_X:PIC_X + PIC_W] = k // 16
         hue[:, PIC_X:PIC_X + PIC_W] = k % 16
-        tint = self.tints[best // len(BRIGHTS)].astype(np.uint8)
-        bright = BRIGHTS[best % len(BRIGHTS)].astype(np.uint8)
+        tint = self.tints[best // len(self.brights)].astype(np.uint8)
+        bright = self.brights[best % len(self.brights)].astype(np.uint8)
         return Pic(lum, hue, tint, bright)
 
 
@@ -162,7 +198,7 @@ def render(pic, pal):
     """What the Atari shows: (192, 80, 3) sRGB, one row a scan line."""
     out = np.empty((ROWS * 2, SCREEN_W, 3), np.float32)
     out[0::2] = pal[pic.tint[:, None], pic.lum]
-    out[1::2] = pal[pic.hue, pic.bright[:, None]]
+    out[1::2] = pal[pic.hue, np.where(pic.hue, pic.bright[:, None], 0)]   # (hue 0: black, GTIA's rule)
     out[:, :PIC_X] = 0                      # the margins: under black players
     out[:, PIC_X + PIC_W:] = 0
     return out

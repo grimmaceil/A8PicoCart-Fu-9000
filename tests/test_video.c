@@ -6,9 +6,10 @@
 // inflate to too little or too much, the stream length's limits; the four
 // voices' levels for every sample; the fade; the block the 6502 runs before
 // VID_START; a field's blocks for both ANTICs' line counts (262, 312), the
-// picture at scan lines 32-223 on both; the colour tables (colortab.h: the
-// documented hue maps, written out in video/vpos.h) and their use on a file
-// of the other standard; and each clip on each machine for 640 fields at the
+// picture at scan lines 32-223 on both; the colour tables (colortab.h: its
+// rules, and rows and pixels of mkcolortab.py's written out here) and their
+// use on a file of the other standard (video/vpos.h's vmap_pic, a pixel at
+// a time); and each clip on each machine for 640 fields at the
 // machine's measured rate (video/vpos.h): the nominal machines, machines 1%
 // fast and slow, and one that changes by 1% half way: the sound and the
 // pictures at the position the field stamps give, the step against the
@@ -138,37 +139,29 @@ static void clip_cases(const uint8_t *a8v, size_t an, const vexp_t *e)
 }
 
 // the windows and COLBKs a machine (its GTIA: gpal) gets from the stream's
-// picture, as video_run makes them, against the documented hue map (vpos.h)
+// picture, as video_run makes them, against the picture mapped a pixel at a
+// time (vpos.h's vmap_pic: the same table, its own lookups)
 static const uint8_t *win_line(const uint8_t *w, int j) { return w + (j < 102 ? j * VID_LINE_BYTES : 0x1000 + (j - 102) * VID_LINE_BYTES); }
 static void show_cases(const char *what, int gpal)
 {
-	static uint8_t win[2][VID_WIN_SIZE], raw[VID_PAYLOAD];
+	static uint8_t win[2][VID_WIN_SIZE], raw[VID_PAYLOAD], want[VID_PAYLOAD];
 	uint8_t cb[VID_ROWS];
-	int fpal = vs.hdr.pal, bad[2] = { 0, 0 }, badcb = 0;
-	const uint8_t *map = fpal != gpal ? vid_colortab[fpal] : NULL, *t = vhue[fpal];
+	int fpal = vs.hdr.pal, bad[2] = { 0, 0 };
+	const uint8_t *map = fpal != gpal ? vid_colortab[fpal] : NULL;
 	const uint8_t *colbk = vs.payload + VID_SCREEN_BYTES;
 	memcpy(raw, vs.payload, VID_PAYLOAD);
-	for (int sw = 0; sw < 2; sw++)
-		vid_fill_screen(win[sw], vs.payload, sw, map);
+	memcpy(want, raw, VID_PAYLOAD);
+	vid_fill_screen(win[0], win[1], vs.payload, map);
 	if (map) {
 		vid_map_colbk(cb, colbk, map);
 		colbk = cb;
+		vmap_pic(want, raw, map);
 	}
 	CHECK(memcmp(raw, vs.payload, VID_PAYLOAD) == 0, "%s: the stream's picture changed", what);
-	for (int j = 0; j < VID_ROWS; j++) {
+	for (int j = 0; j < VID_ROWS; j++)
 		for (int sw = 0; sw < 2; sw++)
-			for (int i = 0; i < VID_LINE_BYTES; i++) {
-				uint8_t b = raw[j * VID_LINE_BYTES + i];
-				if (fpal != gpal && (j & 1))		// a hue line: each nibble's hue
-					b = (uint8_t)(t[b >> 4] << 4 | t[b & 15]);
-				bad[sw] += win_line(win[sw], j ^ sw)[i] != b;
-			}
-		uint8_t c = raw[VID_SCREEN_BYTES + j];
-		if (fpal != gpal && !(j & 1))				// a luminance line: the tint's hue, the low nibble kept
-			c = (uint8_t)(t[c >> 4] << 4 | (c & 15));
-		badcb += colbk[j] != c;
-	}
-	CHECK(!bad[0] && !bad[1] && !badcb, "%s: %d wrong screen bytes, %d swapped, %d wrong COLBKs", what, bad[0], bad[1], badcb);
+			bad[sw] += memcmp(win_line(win[sw], j ^ sw), want + j * VID_LINE_BYTES, VID_LINE_BYTES) != 0;
+	CHECK(!bad[0] && !bad[1] && !memcmp(colbk, want + VID_SCREEN_BYTES, VID_ROWS), "%s: %d wrong screen lines, %d swapped, or the COLBKs", what, bad[0], bad[1]);
 }
 
 // A file on a machine: RUN machine fields of n lines (the file a dozen times
@@ -363,63 +356,91 @@ static void clock_cases(void)
 #undef OPEN
 }
 
-// the tables: a hue map a direction (0 stays 0, a colour stays a colour),
-// applied to both nibbles of a hue line's byte and to a COLBK's high nibble;
-// PAL's hues run a step behind NTSC's, so the two aren't the identity and
-// going there and back lands within a hue; and the use: a hue line's bytes,
-// a luminance line's COLBK, nothing else
+// the tables (video.h's layout; mkcolortab.py's criterion): a row's entry
+// has only its tint and brightness bits; greys stay grey (tint 0 stays 0,
+// and in its rows hue 0 stays 0: all 8 brightnesses, all 16 luminances); the
+// tables aren't the identity and aren't each other; rows and pixels as
+// mkcolortab.py printed them for the palettes of colortab.h's header,
+// written here by hand (a table the wrong way round, or indexed another
+// way, fails them): PAL's hues run a step behind NTSC's, its luminances a
+// step lighter. And the use on a picture of every byte value: both lines of
+// every row and both COLBKs mapped, in both windows, as vmap_pic maps them
+// a pixel at a time; without a map the file's bytes; the picture itself
+// (the XOR chain's) never touched
 static void colour_cases(void)
 {
+	// [direction][k]: a row t * 8 + ci and its entry; a pixel's index 128 + row * 256 + l * 16 + h and its entry
+	static const uint8_t rows[2][6][2] = {
+		{ { 0x00, 0x00 }, { 0x01, 0x00 }, { 0x08, 0xE0 }, { 0x17, 0xFE }, { 0x44, 0x76 }, { 0x7F, 0xDE } },		// NTSC -> PAL: tint 1 -> E, 8 -> 7
+		{ { 0x00, 0x02 }, { 0x08, 0x24 }, { 0x38, 0x82 }, { 0x77, 0x1E }, { 0x70, 0xF4 }, { 0x7F, 0x2E } } };	// PAL -> NTSC: tint 7 -> 8, E -> F or 1
+	static const struct { uint16_t at; uint8_t v; } pix[2][4] = {
+		{ { 128 + 0x44 * 256 + 0x88, 0x77 }, { 128 + 0x44 * 256 + 0x80, 0x60 }, { 128 + 0x25 * 256 + 0x9C, 0x8A }, { 128 + 0x6A * 256 + 0x3B, 0x29 } },
+		{ { 128 + 0x44 * 256 + 0x88, 0xB9 }, { 128 + 0x44 * 256 + 0x80, 0xA0 }, { 128 + 0x25 * 256 + 0x9C, 0xFF }, { 128 + 0x6A * 256 + 0x3B, 0x5D } } };
 	for (int d = 0; d < 2; d++) {
-		const uint8_t *t = vid_colortab[d], *u = vid_colortab[!d];
-		int bad = 0, moved = 0, far = 0;
-		for (int b = 0; b < 256; b++) {
-			bad += t[b] != (uint8_t)((t[b >> 4] & 15) << 4 | (t[b & 15] & 15));
-			bad += t[256 + b] != (uint8_t)((t[b >> 4] & 15) << 4 | (b & 15));
+		const uint8_t *t = vid_colortab[d];
+		int bits = 0, grey = 0, moved = 0, wrong = 0;
+		for (int r = 0; r < VID_CT_ROWS; r++) {
+			bits += t[r] & 0x01;
+			grey += r < 8 && t[r] >> 4;
+			for (int l = 0; l < 16 && r < 8; l++)
+				grey += t[VID_CT_ROWS + r * 256 + l * 16] & 15;
 		}
-		for (int h = 1; h < 16; h++) {
-			int back = u[t[h]] - h;
-			bad += t[h] == 0 || t[h] > 15;
-			moved += t[h] != h;
-			far += h != 1 && h != 15 && (back < -1 || back > 1);	// (1 and 15 are neighbours round the circle)
-			bad += t[h] != vhue[d][h];		// the documented map, by hand (vpos.h): a table the wrong way round fails
-		}
-		CHECK(t[0] == 0 && !bad && moved > 8 && !far, "the %s file's table: hue 0 -> %d, %d wrong entries, %d hues moved, %d far off there and back",
-			d ? "PAL" : "NTSC", t[0], bad, moved, far);
+		for (int k = 0; k < 6; k++)
+			wrong += t[rows[d][k][0]] != rows[d][k][1];
+		for (int k = 0; k < 4; k++)
+			wrong += t[pix[d][k].at] != pix[d][k].v;
+		for (int i = 0; i < VID_CT_ROWS * 256; i++)
+			moved += t[VID_CT_ROWS + i] != (uint8_t)i;
+		CHECK(!bits && !grey && !wrong && moved > 8192 && memcmp(t, vid_colortab[!d], sizeof vid_colortab[0]),
+			"the %s file's table: %d rows with bit 0, %d greys coloured, %d of the 10 written here wrong, %d pixels moved",
+			d ? "PAL" : "NTSC", bits, grey, wrong, moved);
 	}
-	static uint8_t p[VID_PAYLOAD], raw[VID_PAYLOAD], win[VID_WIN_SIZE], plain[VID_WIN_SIZE];
+	static uint8_t p[VID_PAYLOAD], raw[VID_PAYLOAD], want[VID_PAYLOAD], win[2][VID_WIN_SIZE];
 	for (int i = 0; i < VID_PAYLOAD; i++)
-		raw[i] = p[i] = (uint8_t)(i * 37 + (i >> 8));		// every byte value on both kinds of line
-	for (int d = 0; d < 2; d++)
-		for (int sw = 0; sw < 2; sw++) {
-			const uint8_t *t = vid_colortab[d];
-			int lum = 0, hue = 0, same = 0;
-			vid_fill_screen(win, p, sw, t);
-			vid_fill_screen(plain, p, sw, NULL);
-			for (int j = 0; j < VID_ROWS; j++)
-				for (int i = 0; i < VID_LINE_BYTES; i++) {
-					uint8_t b = raw[j * VID_LINE_BYTES + i], w = win_line(win, j ^ sw)[i];
-					same += win_line(plain, j ^ sw)[i] != b;
-					if (j & 1)
-						hue += w != t[b];
-					else
-						lum += w != b;
-				}
-			uint8_t cb[VID_ROWS];
-			int tint = 0, bright = 0;
+		raw[i] = p[i] = (uint8_t)(i * 37 + (i >> 8));		// every byte value on both kinds of line, every COLBK
+	for (int d = 0; d < 3; d++) {		// 2: no map
+		const uint8_t *t = d < 2 ? vid_colortab[d] : NULL;
+		const char *what = d == 2 ? "no map" : d ? "the PAL file's map" : "the NTSC file's map";
+		int lum = 0, hue = 0, same = 0, cbs = 0;
+		uint8_t cb[VID_ROWS];
+		memcpy(want, raw, VID_PAYLOAD);
+		if (t) {
+			vmap_pic(want, raw, t);
 			vid_map_colbk(cb, p + VID_SCREEN_BYTES, t);
-			for (int j = 0; j < VID_ROWS; j++) {
-				uint8_t c = raw[VID_SCREEN_BYTES + j];
-				if (j & 1)
-					bright += cb[j] != c;
-				else
-					tint += cb[j] != t[256 + c];
-			}
-			CHECK(!same, "no map%s: %d bytes aren't the picture's", sw ? ", swapped" : "", same);
-			CHECK(!hue && !lum, "the %s file's map%s: %d hue line bytes not mapped, %d luminance line bytes changed", d ? "PAL" : "NTSC", sw ? ", swapped" : "", hue, lum);
-			CHECK(!tint && !bright, "the %s file's map: %d tints not mapped, %d brightnesses changed", d ? "PAL" : "NTSC", tint, bright);
-			CHECK(memcmp(p, raw, VID_PAYLOAD) == 0, "the picture changed");
 		}
+		memset(win, 0xEE, sizeof win);
+		vid_fill_screen(win[0], win[1], p, t);
+		for (int j = 0; j < VID_ROWS; j++) {
+			const uint8_t *w = want + j * VID_LINE_BYTES;
+			for (int sw = 0; sw < 2; sw++)
+				*(j & 1 ? &hue : &lum) += memcmp(win_line(win[sw], j ^ sw), w, VID_LINE_BYTES) != 0;
+			same += !memcmp(w, raw + j * VID_LINE_BYTES, VID_LINE_BYTES);
+			cbs += t && (cb[j] != want[VID_SCREEN_BYTES + j] || cb[j] & (j & 1 ? 0xF1 : 0x0F));
+		}
+		CHECK(!hue && !lum, "%s: %d hue lines and %d luminance lines of the two windows aren't the picture's", what, hue, lum);
+		CHECK(!cbs, "%s: %d COLBKs aren't the rows' entries", what, cbs);
+		CHECK(t ? same < 8 : same == VID_ROWS, "%s: %d lines as the file has them", what, same);
+		CHECK(memcmp(p, raw, VID_PAYLOAD) == 0, "%s: the picture changed", what);
+	}
+	// a grey picture (tint 0, hue lines 0: the converter's --grey) on the other standard: its hue lines still 0, its tints 0
+	for (int d = 0; d < 2; d++) {
+		int col = 0;
+		uint8_t cb[VID_ROWS];
+		for (int j = 0; j < VID_ROWS; j++) {
+			memset(p + j * VID_LINE_BYTES, j & 1 ? 0 : j * 5 + 3, VID_LINE_BYTES);
+			for (int i = 0; i < VID_LINE_BYTES && !(j & 1); i++)
+				p[j * VID_LINE_BYTES + i] += (uint8_t)(i * 29);
+			p[VID_SCREEN_BYTES + j] = j & 1 ? (j >> 1) % 8 * 2 : 0;
+		}
+		vid_fill_screen(win[0], win[1], p, vid_colortab[d]);
+		vid_map_colbk(cb, p + VID_SCREEN_BYTES, vid_colortab[d]);
+		for (int j = 0; j < VID_ROWS; j++) {
+			for (int i = 0; i < VID_LINE_BYTES; i++)
+				col += (j & 1) && (win_line(win[0], j)[i] || win_line(win[1], j ^ 1)[i]);
+			col += !(j & 1) && cb[j];
+		}
+		CHECK(!col, "a grey picture of the %s standard: %d hue line bytes or tints with a colour", d ? "PAL" : "NTSC", col);
+	}
 }
 
 static size_t chunk_at(const uint8_t *a8v, uint32_t field)	// where a version 1 field's chunk starts

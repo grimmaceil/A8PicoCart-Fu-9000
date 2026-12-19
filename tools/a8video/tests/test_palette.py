@@ -1,8 +1,9 @@
-"""The NTSC palette (palette.py): the model, Altirra's export, sRGB."""
+"""The palettes (palette.py): the built-in measured ones, a file's, sRGB."""
 import os
 import sys
 import tempfile
 import unittest
+import zlib
 
 import numpy as np
 
@@ -11,33 +12,39 @@ import palette  # noqa: E402
 
 
 class TestPalette(unittest.TestCase):
-    def test_shape(self):
-        p = palette.ntsc_model()
-        self.assertEqual(p.shape, (16, 16, 3))
-        self.assertTrue(((p >= 0) & (p <= 1)).all())
+    def test_builtin_files(self):   # the two measured palettes, byte for byte: 768 bytes, the CRC32 on record
+        for std, crc in ((0, 0xEDE5DCFA), (1, 0x6006E6E6)):
+            name, want = palette.BUILTIN[std]
+            with open(os.path.join(os.path.dirname(palette.__file__), name), "rb") as f:
+                raw = f.read()
+            self.assertEqual((len(raw), zlib.crc32(raw), want), (768, crc, crc), name)
+            p = palette.builtin(std)
+            self.assertEqual((p.shape, p.dtype), ((16, 16, 3), np.float32))
+            self.assertTrue(np.array_equal(np.rint(p * 255).astype(np.uint8).tobytes(), raw))   # entry hue*16+lum
+        self.assertFalse(np.array_equal(palette.builtin(0), palette.builtin(1)))
 
     def test_hue0_is_grey(self):
-        p = palette.ntsc_model()
-        self.assertTrue(np.allclose(p[0, :, 0], p[0, :, 1]) and np.allclose(p[0, :, 1], p[0, :, 2]))
+        # hue 0 is the greys, black to white: next to no colour (NTSC's measured
+        # greys are a little purple: a* b* up to 5.5), and every other hue has some
+        for std in (0, 1):
+            lab = palette.to_lab(palette.builtin(std))
+            self.assertLess(float(np.abs(lab[0, :, 1:]).max()), 6, std)
+            self.assertGreater(float(np.linalg.norm(lab[1:, 8, 1:], axis=1).min()), 20, std)
+            self.assertLess(float(lab[0, 0, 0]), 1)
+            self.assertGreater(float(lab[0, 15, 0]), 98)
 
     def test_luminance_rises(self):
-        y = palette.to_lab(palette.ntsc_model())[..., 0]
-        self.assertTrue((np.diff(y, axis=1) > 0).all())          # every hue, lum 0..15
+        for std in (0, 1):
+            y = palette.to_lab(palette.builtin(std))[..., 0]
+            self.assertTrue((np.diff(y, axis=1) >= 0).all(), std)      # every hue, lum 0..15 (the top ones clip)
+            self.assertGreater(float((y[:, 15] - y[:, 0]).min()), 50, std)
 
-    def test_hues_differ(self):
-        # hues 1-15 go round the colour wheel: no two the same colour
-        ab = palette.to_lab(palette.ntsc_model())[1:, 8, 1:]
-        d = np.linalg.norm(ab[:, None] - ab[None, :], axis=2)
-        self.assertGreater(d[~np.eye(15, dtype=bool)].min(), 5)
-
-    def test_pal_model(self):       # PAL's stand-in: greys on hue 0, the hues spread round the circle
-        p = palette.pal_model()
-        self.assertTrue(np.allclose(p[0, :, 0], p[0, :, 1]) and np.allclose(p[0, :, 1], p[0, :, 2]))
-        ab = palette.to_lab(p)[1:, 8, 1:]
-        ang = np.sort(np.degrees(np.arctan2(ab[:, 1], ab[:, 0])) % 360)
-        self.assertLess(np.diff(np.r_[ang, ang[0] + 360]).max(), 90)
-        self.assertTrue(np.array_equal(palette.model(1), palette.pal_model()))
-        self.assertTrue(np.array_equal(palette.model(0), palette.ntsc_model()))
+    def test_hues_go_round(self):
+        # hues 1-15 go round the colour wheel (PAL's 1 and 15 are the same colour): no gap of 90 degrees
+        for std in (0, 1):
+            ab = palette.to_lab(palette.builtin(std))[1:, 8, 1:]
+            ang = np.sort(np.degrees(np.arctan2(ab[:, 1], ab[:, 0])) % 360)
+            self.assertLess(np.diff(np.r_[ang, ang[0] + 360]).max(), 90, std)
 
     def test_load_pal(self):
         raw = bytes((i * 3 + c) % 256 for i in range(256) for c in range(3))

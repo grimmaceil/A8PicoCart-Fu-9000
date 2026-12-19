@@ -2077,7 +2077,7 @@ static void video_run(void)
 			continue;
 		}
 		int lines = vid_mstd & VID_M_PAL_ANTIC ? VID_LINES_PAL : VID_LINES_NTSC;	// ANTIC's
-		// a file of the other standard than the GTIA's: its hues through the tables, once a new picture (video.h)
+		// a file of the other standard than the GTIA's: its colours through the tables, once a new picture (video.h)
 		const uint8_t *map = vid_s->hdr.pal == !(vid_mstd & VID_M_NTSC_GTIA) ? NULL : vid_colortab[vid_s->hdr.pal];
 		const uint8_t *colbk = map ? vid_colbk : vid_s->payload + VID_SCREEN_BYTES;
 		if (stopping == 0 && vid_stop_req)
@@ -2110,8 +2110,7 @@ static void video_run(void)
 				while (vid_seq < vid_pic_seq && !vid_quit_req)
 					__wfe();
 				vid_cur ^= 1;
-				vid_fill_screen(vid_win[vid_cur * 2], vid_s->payload, false, map);
-				vid_fill_screen(vid_win[vid_cur * 2 + 1], vid_s->payload, true, map);
+				vid_fill_screen(vid_win[vid_cur * 2], vid_win[vid_cur * 2 + 1], vid_s->payload, map);
 				if (map)
 					vid_map_colbk(vid_colbk, vid_s->payload + VID_SCREEN_BYTES, map);
 				vid_pic_seq = vid_ready;

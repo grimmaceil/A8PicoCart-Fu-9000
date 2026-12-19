@@ -72,10 +72,17 @@ off), 0.9% more or less on the other (a sample skipped or played twice
 about every 109 lines), whatever the machine's crystal. Each picture comes in when its first
 sample plays and stays until the next one's: the clip runs at its own speed
 and pitch on any machine, at any frame rate, and a picture shows for a
-field more or less at times. The pictures have the hues of the file's
-standard: where the GTIA is the other standard's the cart maps each hue to
-the machine's nearest (a lookup, `colortab.h`, made by `tools/a8video/mkcolortab.py`), so the
-colours are close; true colours are on the file's own standard.
+field more or less at times. The pictures have the colours of the file's
+standard. Where the GTIA is the other standard's the cart converts them as
+it plays: each row's tint and brightness and each pixel's luminance and hue
+go to the ones whose colour on that machine (the row's two lines mixed) is
+nearest the file's on its own (a lookup, `colortab.h`, 32,896 bytes a
+direction, made by `tools/a8video/mkcolortab.py` from a measured NTSC and
+PAL palette). One file serves both standards. How close: measured on
+`SAMPLE.A8V` (NTSC) shown on PAL, the mean Lab distance a pixel is 5.1
+(12.9 not converted; 9.6 with v0.3.1's first tables, a hue map), and 4.4
+for PAL pictures on NTSC: the same colours a shade off, greys still grey;
+exact colours are on the file's own standard.
 
 The converter writes the file (`tools/a8video/a8v.py`).
 

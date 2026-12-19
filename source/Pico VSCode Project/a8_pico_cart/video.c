@@ -118,24 +118,36 @@ void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from, int n)
 		audio[k] = (uint8_t)(from * (n - 1 - k) / (n - 1));
 }
 
-void vid_fill_screen(uint8_t *win, const uint8_t payload[VID_PAYLOAD], bool swap, const uint8_t *map)
+void vid_fill_screen(uint8_t *win, uint8_t *swp, const uint8_t payload[VID_PAYLOAD], const uint8_t *map)
 {
-	for (int j = 0; j < VID_ROWS; j++) {
-		uint8_t *dst = win + (j < 102 ? j * VID_LINE_BYTES : 0x1000 + (j - 102) * VID_LINE_BYTES);
-		int src = swap ? j ^ 1 : j;		// the picture's line: odd, a hue line
-		const uint8_t *p = payload + src * VID_LINE_BYTES;
-		if (map && (src & 1))
-			for (int i = 0; i < VID_LINE_BYTES; i++)
-				dst[i] = map[p[i]];
-		else
-			memcpy(dst, p, VID_LINE_BYTES);
+	for (int j = 0; j < VID_ROWS; j += 2) {		// a row: lines j (luminance) and j + 1 (hue), never either side of line 102
+		int at = j < 102 ? j * VID_LINE_BYTES : 0x1000 + (j - 102) * VID_LINE_BYTES;
+		const uint8_t *p = payload + j * VID_LINE_BYTES, *cb = payload + VID_SCREEN_BYTES + j;
+		uint8_t *l = win + at, *h = l + VID_LINE_BYTES, *sh = swp + at, *sl = sh + VID_LINE_BYTES;
+		if (!map) {
+			memcpy(l, p, 2 * VID_LINE_BYTES);
+			memcpy(sh, p + VID_LINE_BYTES, VID_LINE_BYTES);
+			memcpy(sl, p, VID_LINE_BYTES);
+			continue;
+		}
+		// the row's slice: 256 bytes of flash (32 of XIP's 8-byte cache lines) for its 160 lookups
+		const uint8_t *m = map + VID_CT_ROWS + ((cb[0] >> 4) << 11 | (cb[1] & 0x0E) << 7);
+		for (int i = 0; i < VID_LINE_BYTES; i++) {		// a byte of each line: two pixels, (l, h) -> l' << 4 | h'
+			uint8_t x = p[i], y = p[i + VID_LINE_BYTES];
+			uint8_t a = m[(x & 0xF0) | y >> 4], b = m[(uint8_t)(x << 4) | (y & 15)];
+			l[i] = sl[i] = (a & 0xF0) | b >> 4;
+			h[i] = sh[i] = (uint8_t)(a << 4) | (b & 15);
+		}
 	}
 }
 
 void vid_map_colbk(uint8_t out[VID_ROWS], const uint8_t colbk[VID_ROWS], const uint8_t *map)
 {
-	for (int j = 0; j < VID_ROWS; j++)
-		out[j] = (j & 1) ? colbk[j] : map[256 + colbk[j]];
+	for (int j = 0; j < VID_ROWS; j += 2) {
+		uint8_t m = map[(colbk[j] >> 4) << 3 | (colbk[j + 1] >> 1 & 7)];
+		out[j] = m & 0xF0;			// the tint
+		out[j + 1] = m & 0x0E;		// the brightness
+	}
 }
 
 int vid_stream_open(vid_stream_t *s)
