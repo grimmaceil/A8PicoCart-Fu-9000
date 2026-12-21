@@ -420,13 +420,13 @@ Cancelled by the user on 2026-12-21 ("yes cancel the strip, keep the full cart p
 
 - [ ] **Step 2: `vid_build_field`** takes `prior`; `video_run` passes `VID_PRIOR_LUM`.
 
-- [ ] **Step 3: The session.** `nes_open` copies `nplayer_bin`/`nplayer_img` (videos keep `vplayer`). In `nes_frame`: `swap = vid_ready & 1`; `vid_build_field(..., swap ? VID_PRIOR_HIP10 : VID_PRIOR_LUM, false, false, end)`; `f->win = vid_win[vid_cur * 2 + swap]`; the stop request is `vid_stop_req || nes_quit_key(vid_in)` (ESC, confirmed by the user 2026-12-21). The pause lives in `nes_frame`: on a P press it stays in its field loop (same windows, `vid_fade_audio` once, then zero levels; the busy-time stamp excludes it) until the next press or a stop. Set `version.inc` to `v0.0.4`.
+- [ ] **Step 3: The session.** `nes_open` copies `nplayer_bin`/`nplayer_img` (videos keep `vplayer`). In `nes_frame`: `swap = vid_ready & 1`; `vid_build_field(..., swap ? VID_PRIOR_HIP10 : VID_PRIOR_LUM, false, false, end)`; `f->win = vid_win[vid_cur * 2 + swap]`; the stop request is `vid_stop_req || nes_quit_key(vid_in)` (ESC, confirmed by the user 2026-12-21). The pause lives in `nes_frame`: on a P press it stays in its field loop (same windows, `vid_fade_audio` once, then zero levels; the busy-time stamp excludes it) until the next press or a stop. `version.inc` stays `v0.0.3` (Task 6r set it: 6r and 7 are one playable build).
 
 - [ ] **Step 4: Run all tests** (`tests/run_tests.sh`; the vsim runs of Task 5: 600 frames, `reset=300`, `float=`, `key=esc`; and `slow=20000`). Expected: PASS.
 
-- [ ] **Step 5: Bus simulation through the bench** for v0.0.4 (with `--hosts`). Expected: 0 failures, maps as v0.0.3's.
+- [ ] **Step 5: Bus simulation through the bench** for v0.0.3 (with `--hosts`). Expected: 0 failures, maps as the previous build's.
 
-- [ ] **Step 6: Commit** (`nes: HIP grey, two pads, P pauses, ESC ends the session`) and **hand v0.0.4 to the user.** On the 800 and 800XL: the picture (both fields, the flicker, the text), the sound, both sticks, SHIFT and START as the B buttons held together, SELECT and OPTION, P to pause and resume, ESC back to the menu, the cart's button back to the menu, RESET mid-game, and `/NESTIME.TXT` again (HIP packs two fields a picture). The user's eyes decide the grey table and the sound's level; adjust `nes_grey` or `NES_RAW_FULL` only on their word, one value set per flash.
+- [ ] **Step 6: Commit** (`nes: HIP grey, two pads, P pauses, ESC ends the session`) and **hand v0.0.3 to the user.** On the 800 and 800XL: the picture (both fields, the flicker, the text), the sound, both sticks, SHIFT and START as the B buttons held together, SELECT and OPTION, P to pause and resume, ESC back to the menu, the cart's button back to the menu, RESET mid-game, and `/NESTIME.TXT` again (HIP packs two fields a picture). The user's eyes decide the grey table and the sound's level; adjust `nes_grey` or `NES_RAW_FULL` only on their word, one value set per flash.
 
 ---
 
