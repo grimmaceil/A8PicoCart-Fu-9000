@@ -389,10 +389,10 @@ if (engineOpt) {
 		const atr = name === 'emulate_atr400_b3', xex = !atr && engine.arg === 1, cart8k = !atr && engine.arg === 2, williams = !atr && engine.arg === 3;
 		let show = atr || cart8k || williams, bank = 0, wbank = 0;
 		// (ATR mode with the 400/800's BASIC image, as load_basic_rom leaves it in
-		// cart_ram's last 8K: AW_SHOW = 2 shows it at $A000-$BFFF instead of the
-		// menu's ROM: basicShown)
+		// cart_ram at 21,860 (arena.h's AR_BASIC, after the disks' state): AW_SHOW = 2
+		// shows it at $A000-$BFFF instead of the menu's ROM: basicShown)
 		let basicShown = false;
-		const BASIC_AT = 131072 - 8192;
+		const BASIC_AT = 21860;
 		const romByte = (o) => (atr ? (basicShown ? PAT(BASIC_AT + o) : rom[o]) : PAT(wbank * 8192 + o));
 		const isRom = (off) => show && off >= 0x2000;
 		const b3r = (off) => add({ addr: 0x8000 | off, region: off < 0x2000 ? 's4' : 's5', rw: 1, expect: isRom(off) ? romByte(off - 0x2000) : b3[off], what: `${isRom(off) ? 'ROM' : 'RAM'} read $${(0x8000 | off).toString(16)}` });
@@ -683,15 +683,14 @@ const LONG_LISTED = 'Long name test disk - a name~k 1.atr';	// as the list has i
 const MARGIN = 0x28;	// GET_DIR_ENTRY: the 3 characters left of the name (MENU_MARGIN_OFFSET)
 // MOUNT_ATR_400's work, in the firmware's RAM: num_drives, and each
 // mountedATRs entry's file (its first field: a pointer to the path, which is
-// the drive list's or OPEN_ITEM's). The map's line before the symbol has the
-// array's size: ten disks
+// the drive list's or OPEN_ITEM's). The entries are in cart_ram at 18,380
+// (arena.h's AR_ATRS, above the menu's list), 60 bytes a disk (MountedATR: the
+// path's pointer, the geometry, the FIL of 40 with FF_FS_TINY, two flags)
 const mountedProblem = (paths) => {
 	const n = readRam32(symbolAt('num_drives'));
 	if (n !== paths.length) return `num_drives ${n}, want ${paths.length}`;
-	const size = parseInt(readFileSync(mapPath, 'utf8').match(/0x[0-9a-f]+\s+0x([0-9a-f]+)\s+\S.*\r?\n\s+0x[0-9a-f]+\s+mountedATRs\s*$/m)[1], 16) / 10;
-	if (!Number.isInteger(size) || size < 44) return `mountedATRs: ${size} bytes a disk?`;	// (a path's pointer and an open file, 40 bytes with FF_FS_TINY, at least)
 	for (let i = 0; i < paths.length; i++) {
-		const ptr = readRam32(symbolAt('mountedATRs') + i * size);
+		const ptr = readRam32(symbolAt('cart_ram') + 18380 + i * 60);
 		if (ptr < 0x20000000 || ptr >= 0x20042000) return `disk ${i + 1}: its path is at $${ptr.toString(16)}, not in RAM`;
 		let p = '';
 		for (let k = ptr - 0x20000000; mcu.sram[k]; k++) p += String.fromCharCode(mcu.sram[k]);
@@ -3994,7 +3993,7 @@ while (sim.clock.nanos < maxNanos) {
 				// load_basic_rom leaves it; emulate_atr400's has none, as before.
 				// nobasic: a control, no image, so AW_SHOW = 2 shows the boot ROM
 				// and the script's BASIC reads must fail)
-				if (engine.name === 'emulate_atr400_b3' && !opts.includes('nobasic')) mcu.sramView.setUint32(symbolAt('atr_basic_rom') - 0x20000000, symbolAt('cart_ram') + 131072 - 8192, true);
+				if (engine.name === 'emulate_atr400_b3' && !opts.includes('nobasic')) mcu.sramView.setUint32(symbolAt('atr_basic_rom') - 0x20000000, symbolAt('cart_ram') + 21860, true);
 			}
 			if (engine.name === 'emulate_reader') {
 				const page = symbolAt('boot_rom') - 0x20000000 + RD_PAGE, win = symbolAt('cart_d5xx') - 0x20000000;

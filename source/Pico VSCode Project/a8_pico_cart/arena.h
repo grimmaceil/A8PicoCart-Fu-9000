@@ -10,20 +10,22 @@
  * emulate_video_ras, video_core1, vt_irq). The NES fits around them: a NES layout change moves neither.
  *
  * Needs before it: ff.h, bigcart.h, bank3.h, reset_sled.h, video.h, atari_cart.h (vtrace_t, A8_LOG), nes_video.h
- * (the NES's sizes stay there: the emulator's files and the host tests include it without ff.h). AR_ASSERTS
- * needs atr_dev.h, atx.h, basic_rom.h and atari_cart.c's DIR_ENTRY, MountedATR, reader_state_t: expanded there.
+ * (the NES's sizes stay there: the emulator's files and the host tests include it without ff.h). The menu's and
+ * the disks' places and AR_ASSERTS need atr_dev.h, atx.h, basic_rom.h and atari_cart.c's DIR_ENTRY,
+ * SEARCH_DIRS_SIZE, MountedATR, reader_state_t: used there only.
  */
 #ifndef __ARENA_H__
 #define __ARENA_H__
 
-// start: the trace (AR_VT) dumped if a reset in mid-session left it, cart_ram cleared, then the reset sled
-// until the 6502 writes $D5DF
+// start: the trace (AR_VT) dumped if a reset in mid-session left it, cart_ram cleared, then the reset sled at 0
+// until the 6502 writes $D5DF; the menu's first list writes over it
 #define AR_SLED			0u
-// menu: the list at 0 (DIR_ENTRIES), a search's folders, the RAM probe's log (bank3_log); the reader from
-// AR_MENU_END to the end, never with K's self-test, which takes bank 3's RAM
+// menu: the list at 0 (DIR_ENTRIES), a search's folders, the RAM probe's log (bank3_log); the reader's state from
+// AR_MENU_END and its line index to the arena's end, never with K's self-test, which takes bank 3's RAM
 #define AR_DIRS			(DIR_ENTRIES * sizeof(DIR_ENTRY))					// 13,770: search_dirs
 #define AR_PROBE		((AR_DIRS + SEARCH_DIRS_SIZE + 3) & ~3u)			// 17,868: 2 x BANK3_LOG_SIZE words
-#define AR_MENU_END		(AR_PROBE + 2 * BANK3_LOG_SIZE * 4)					// 18,380: rd_state, its index after it
+#define AR_MENU_END		(AR_PROBE + 2 * BANK3_LOG_SIZE * 4)					// 18,380: rd_state (reader_state_t, 1,752)
+#define AR_RD_INDEX		(AR_MENU_END + sizeof(reader_state_t))				// 20,132: a line start a word
 // disks (ATR, ATX, X=Boot): prn_scan at 0 over the dead list; the rest above the list (a failed mount keeps it)
 #define AR_ATRS			AR_MENU_END											// mountedATRs, 600
 #define AR_ATX			(AR_ATRS + ATR_MAX_DISKS * sizeof(MountedATR))		// 18,980: an atx_t a disk
@@ -65,8 +67,8 @@ _Static_assert(AR_NES_HEAP % 4 == 0 && AR_NES_ENV % 4 == 0 && AR_NES_ENV + sizeo
 // 16K-32K (flash_test.c)
 _Static_assert(AR_SLED + RESET_SLED_SIZE <= ARENA_SIZE && 32768 <= ARENA_SIZE, "the reset sled; USB's flash test");
 #define AR_ASSERTS \
-	_Static_assert(AR_MENU_END <= AR_BANK3 && AR_MENU_END + sizeof(reader_state_t) + 4 <= ARENA_SIZE, \
-		"the menu: the list, its folders and the probe's log below K's RAM; the reader above them"); \
+	_Static_assert(AR_MENU_END <= AR_BANK3 && AR_RD_INDEX % 4 == 0 && AR_RD_INDEX + 4 <= ARENA_SIZE, \
+		"the menu: the list, its folders and the probe's log below K's RAM; the reader above them, its index in words"); \
 	_Static_assert(AR_ATRS % 4 == 0 && sizeof(atx_t) % 4 == 0 && AR_BASIC + BASIC_ROM_SIZE <= AR_BANK3 && sizeof(atr_prn_scan_t) <= AR_ATRS, \
 		"the disks: drives, ATX and BASIC above the list, below bank 3's RAM; the print numbers over the list")
 

@@ -205,7 +205,7 @@ extern uint8_t __ram_deferred_start__[], __ram_deferred_end__[], __ram_deferred_
 #include "rom.h"
 
 unsigned char __uninitialized_ram(boot_rom)[8192];	// RAM copy of A8PicoCart_rom
-unsigned char __uninitialized_ram(cart_ram)[128*1024];
+unsigned char __uninitialized_ram(cart_ram)[128*1024];	// the arena: every session's places in arena.h (a reset keeps the trace)
 unsigned char cart_d5xx[256] = {0};
 char errorBuf[40];
 
@@ -297,10 +297,8 @@ typedef struct {
 } DIR_ENTRY;
 _Static_assert(sizeof(DIR_ENTRY) == 54, "a directory entry is 54 bytes");
 #define DIR_ENTRIES			255
-#define SEARCH_DIRS_AT		(DIR_ENTRIES * sizeof(DIR_ENTRY))
 #define SEARCH_DIRS_SIZE	4096
-#define search_dirs			((char *)&cart_ram[SEARCH_DIRS_AT])
-#define SEARCH_DIRS_END		(SEARCH_DIRS_AT + SEARCH_DIRS_SIZE)
+#define search_dirs			((char *)&cart_ram[AR_DIRS])	// (arena.h: right after the list)
 #define FOLDER_PATH_MAX		242	// a folder's path: "/" and an 8.3 name after it fit a 256-byte path
 #define entry_dir(e, cur)	((e)->at ? search_dirs + (e)->at : (cur))
 
@@ -775,25 +773,23 @@ typedef struct {
 // The drive list's disks, mountedATRs[0] first: num_drives of them are
 // mounted (MOUNT_ATR_400: the menu's drive list, or the one image), and
 // atr400_run serves them: the first four as D1:-D4:, and all of them to D1:
-// in turn (atr_dev.h). (The name is from when every disk was a drive.)
+// in turn (atr_dev.h). (The name is from when every disk was a drive.) In
+// the arena above the menu's list (AR_ATRS): a session after a mount that
+// wasn't started (the reader, a cartridge, a CAS) writes over them, so they
+// are forgotten, never closed (unmount_drives)
 _Static_assert(DRIVE_LIST_MAX == ATR_MAX_DISKS && DRIVE_LIST_DRIVES == ATR_MAX_DRIVES, "the menu's drive list is ATR mode's disks");
-MountedATR __uninitialized_ram(mountedATRs)[ATR_MAX_DISKS];	// (only the first num_drives are ever used)
+#define mountedATRs		((MountedATR *)(void *)&cart_ram[AR_ATRS])	// (only the first num_drives are ever used)
 int num_drives = 0;	// of them mounted, 1-10 (0: X=Boot)
 
 FATFS FatFs;
 int doneFatFsInit = 0;
 
-// ATX state in cart_ram from 64K: an atx_t a disk, the one track kept
+// ATX state in the arena after the disks: an atx_t a disk, the one track kept
 // (atx_cache), a sector for atx_plain_read. Above the menu's directory list
 // (a failed mount leaves it whole), below bank 3's RAM; free from a mount on
-#define ATX_AT			0x10000
-#define mounted_atx(m)	(&((atx_t *)(void *)&cart_ram[ATX_AT])[(m) - mountedATRs])
-#define ATX_CACHE_AT	(ATX_AT + ATR_MAX_DISKS * sizeof(atx_t))
-#define atx_cache		(*(atx_cache_t *)(void *)&cart_ram[ATX_CACHE_AT])
-#define ATX_SEC_AT		(ATX_CACHE_AT + sizeof(atx_cache_t))
-#define atx_sec			(&cart_ram[ATX_SEC_AT])	// 256 bytes
-_Static_assert(ATX_AT % 4 == 0 && sizeof(atx_t) % 4 == 0 && SEARCH_DIRS_END <= ATX_AT,
-	"ATX state: aligned, above the menu's directory list and a search's folders");
+#define mounted_atx(m)	(&((atx_t *)(void *)&cart_ram[AR_ATX])[(m) - mountedATRs])
+#define atx_cache		(*(atx_cache_t *)(void *)&cart_ram[AR_ATX_CACHE])
+#define atx_sec			(&cart_ram[AR_ATX_SEC])	// 256 bytes
 
 // An ATX image's bytes (atx_read_fn; ctx: its MountedATR)
 static int atx_file_read(void *ctx, uint32_t off, void *buf, uint32_t n)
@@ -870,19 +866,23 @@ static int cas_file_read(void *ctx, uint32_t off, void *buf, uint32_t n)
 	return f_lseek(ctx, off) != FR_OK || f_read(ctx, buf, n, &br) != FR_OK || br != n;
 }
 
-// No drive is mounted (after an earlier mount that wasn't started)
+// No drive is mounted: an earlier mount's disks (one that wasn't started)
+// are forgotten, not closed (the RAM design's rule). f_close has nothing to
+// do: ATR mode never returns (atr400_run; the menu comes back only through
+// a reboot), so these disks were never written (and ATR mode syncs each
+// write at once: write_atr_sector, atr400_format), and FF_FS_LOCK is 0 (no
+// open count to drop). And the bytes may no longer be a FIL: the reader's
+// state, a cartridge's views or a CAS's file may lie there now, and f_close
+// would follow their words as a pointer (validate: obj->fs->fs_type)
 static void unmount_drives(void)
 {
-	for (int i = 0; i < num_drives; i++) {
-		f_close(&mountedATRs[i].fil);
-		mountedATRs[i].path = NULL;
-	}
 	num_drives = 0;
 }
 
 // Mounts the drive list, D1: first, or with an empty list the one image as
 // D1:. Returns 0 and sets num_drives, or mount_atr's error code with
-// *failed = the disk (0 = D1:) that gave it, and then no disk is mounted.
+// *failed = the disk (0 = D1:) that gave it, and then no disk is mounted
+// (num_drives 0: the disks before it forgotten as unmount_drives forgets).
 static int mount_drives(const drive_list_t *list, const char *single, int *failed)
 {
 	int n = list->count ? list->count : 1;
@@ -892,10 +892,6 @@ static int mount_drives(const drive_list_t *list, const char *single, int *faile
 		int ret = mount_atr(i, list->count ? list->path[i] : single);
 		if (ret) {
 			*failed = i;
-			while (i-- > 0) {
-				f_close(&mountedATRs[i].fil);
-				mountedATRs[i].path = NULL;
-			}
 			return ret;
 		}
 	}
@@ -906,8 +902,8 @@ static int mount_drives(const drive_list_t *list, const char *single, int *faile
 /*
  BASIC for ATRs on a 400/800 (basic_rom.h): its BASIC is a cartridge, and
  this cart has the slot, so the user puts an 8K image in /BASIC-ROM. Loaded
- when an ATR is mounted (the file system is mounted then) into the end of
- cart_ram, which ATR mode doesn't use; emulate_atr400 serves it at $A000
+ when an ATR is mounted (the file system is mounted then) into the arena
+ after the disks' state (AR_BASIC); emulate_atr400 serves it at $A000
  when the start-up stub writes AW_SHOW = 2 (BASIC is wanted, basic_wanted,
  and the machine has none: a 400/800, a 1200XL).
  NULL if there's none, or it isn't an 8K cartridge image.
@@ -917,7 +913,7 @@ static const uint8_t *load_basic_rom(void)
 	enum { BEST_SIZE = sizeof(BASIC_ROM_DIR) + 1 + FF_MAX_LFN + 1 };
 	_Static_assert(BEST_SIZE <= REMEMBER_PROGRAM_SIZE, "the path fits atr_buf");
 	char *best = (char *)atr_buf;
-	uint8_t *image = &cart_ram[sizeof(cart_ram) - BASIC_ROM_SIZE];
+	uint8_t *image = &cart_ram[AR_BASIC];
 	int best_rank = 3;
 	DIR dir;
 	FILINFO fno;
@@ -1221,15 +1217,15 @@ volatile uint8_t atr_go_arg;	// ... and keeps the byte written (stored before th
 const uint8_t *atr_basic_rom;	// the 400/800's BASIC from /BASIC-ROM, or NULL
 
 // The reset sled (reset_sled.h), served by emulate_reset_sled before the
-// menu: in the end of cart_ram, which the menu doesn't use (its directory is
-// at the start; what's left here is as good as what a directory leaves)
-#define reset_sled	(&cart_ram[sizeof(cart_ram) - RESET_SLED_SIZE])
+// menu: at the arena's start (AR_SLED), dead once the 6502 writes $D5DF;
+// the menu's first list then writes over it
+#define reset_sled	(&cart_ram[AR_SLED])
 
 /*
  Video player (video.h): core 1 serves emulate_video from what core 0 keeps
  ready, in cart_ram (no cartridge is loaded, and the menu lists its
  directory again when it comes back): the two windows, the ring of fields,
- and core 0's stream (below the reset sled's 8K at the end).
+ and core 0's stream (arena.h).
 */
 uint8_t *vid_win[4];				// $A000-$BFFF: two pictures (shown, filled), each as is and swapped
 vid_field_t *vid_ring;				// VID_RING fields, field n in n % VID_RING
@@ -1290,9 +1286,9 @@ bool bank3_next;
 // Three timed loops have the address as a literal word, so it never moves with another session's layout
 uint8_t *const bank3_mem = &cart_ram[AR_BANK3];
 
-// The probe's log (ram_probe_loop): in cart_ram above the menu's directory
-// (below 64K), no RAM of its own
-#define bank3_log	((uint32_t *)&cart_ram[0x10000])
+// The probe's log (ram_probe_loop): in the arena after the menu's list and a
+// search's folders (AR_PROBE), no RAM of its own
+#define bank3_log	((uint32_t *)&cart_ram[AR_PROBE])
 uint32_t bank3_log_n;	// S4 cycles seen (all of them: the log keeps the first BANK3_LOG_SIZE)
 uint32_t bank3_log5_n;	// ... and the writes at $A000-$BFFF, in the log's second BANK3_LOG_SIZE words
 
@@ -1802,9 +1798,8 @@ static bool prn_printed;		// a record came since ATR mode started
 static enum { PRN_NO_FILE, PRN_OPEN, PRN_FAILED } prn_state;
 static FIL prn_fil;
 // the folder's numbers while a new file is made: at cart_ram's start (the
-// menu's directory list, dead in ATR mode), clear of bank 3's RAM
+// menu's directory list, dead in ATR mode), below the disks (arena.h)
 #define prn_scan	((atr_prn_scan_t *)&cart_ram[0])
-_Static_assert(sizeof(atr_prn_scan_t) <= AR_BANK3, "the print files' numbers are below bank 3's RAM");
 
 // The text to the file: the whole pieces, or all of it and synced
 static void prn_write(bool all)
@@ -2386,13 +2381,13 @@ extern volatile bool diag_in_menu;
 /*
  The file and its rows (reader.c: the wrap at 40 columns, ASCII and ATASCII
  to screen codes, the status row). What the reader keeps while a file is
- open is in cart_ram, above the menu's directory list (its first 64K: the
- list is still there when the reader is left) and below the reset sled's
- place: the reader's state with its 512 bytes of the file, the open file,
- the row and the status row that a move brings in, and the rest for the
- line starts kept on the way down (one in RDR_INDEX_STEP: over 400,000
- lines). Nothing of it is in the Pico's other RAM, and the file is only
- ever read (flash reads on core 0, while core 1 serves the bus from RAM).
+ open is in the arena (arena.h), above the menu's list and a search's
+ folders (the list is still there when the reader is left): the reader's
+ state with its 512 bytes of the file, the open file, the row and the
+ status row that a move brings in; then to the arena's end the line starts
+ kept on the way down (one in RDR_INDEX_STEP: over 600,000 lines). Nothing
+ of it is in the Pico's other RAM, and the file is only ever read (flash
+ reads on core 0, while core 1 serves the bus from RAM).
 */
 typedef struct {
 	rdr_t rdr;
@@ -2400,12 +2395,9 @@ typedef struct {
 	uint8_t row[RDR_COLS], status[RDR_COLS];
 	uint8_t next[RDR_PAGE_SIZE];	// a move of more than a line: the page worked out here, copied in the vertical blank
 } reader_state_t;
-#define RD_STATE_AT		0x10000
-#define RD_INDEX_AT		((RD_STATE_AT + sizeof(reader_state_t) + 3) & ~3u)
-#define RD_INDEX_MAX	((sizeof(cart_ram) - RESET_SLED_SIZE - RD_INDEX_AT) / sizeof(uint32_t))
-#define rd_state		((reader_state_t *)&cart_ram[RD_STATE_AT])
+#define RD_INDEX_MAX	((ARENA_SIZE - AR_RD_INDEX) / sizeof(uint32_t))
+#define rd_state		((reader_state_t *)&cart_ram[AR_MENU_END])
 _Static_assert(RDR_PAGE_SIZE == RD_PAGE_SIZE && RDR_COLS == RD_COLS, "reader.h's page is the page in the menu's ROM");
-_Static_assert(SEARCH_DIRS_END <= RD_STATE_AT, "the reader's state is above the menu's directory list and a search's folders");
 AR_ASSERTS;		// (arena.h's for the menu and the disks: their types are all here now)
 
 static int rd_file_read(void *ctx, uint32_t off, uint8_t *buf, uint32_t n)
@@ -2434,7 +2426,7 @@ static int __attribute__((noinline)) reader_open(const char *path, const char *n
 		return -1;
 	}
 	rdr_open(&rd_state->rdr, rd_file_read, &rd_state->fil, f_size(&rd_state->fil),
-		(uint32_t *)&cart_ram[RD_INDEX_AT], RD_INDEX_MAX, name);
+		(uint32_t *)&cart_ram[AR_RD_INDEX], RD_INDEX_MAX, name);
 	rdr_draw(&rd_state->rdr, rd_page);
 	return 0;
 }
@@ -3019,7 +3011,7 @@ void __not_in_flash_func(atari_cart_main)()
 	// (up to ~45 KB, a second or two of flash writes, this start only; never after a power-on, whose RAM is noise)
 	if (A8_LOG && !power_on && vt->magic == VT_MAGIC)
 		vtrace_dump(vt);
-	// (cart_ram cleared before reset_sled_build below makes the sled in its last 8K: whatever the run before
+	// (cart_ram cleared before reset_sled_build below makes the sled at its start: whatever the run before
 	// the button left there, a big file's sector list included (bigcart.c), is gone: this order is the proof)
 	memset(cart_ram, 0, sizeof(cart_ram));
 	if (!fatfs_is_mounted())
