@@ -1515,7 +1515,9 @@ writes, and answers the menu's `$D5DF` command handshake.
   byte would be, must be refused with a message, not switch the cart off
 - the reset sled: after the RUN pin (the cart's reset button; `reset=run`,
   the default) on a 400/800 bus, RD5 must stay low until the cart serves
-  (not before 1 ms), the sled's bytes must be read at $A000-$BFFF and
+  (it rises with core 0 in the sled's loop, `emulate_reset_sled_ras`: no
+  time bound since v0.0.6, whose shorter crt0 copy gets there before 1 ms),
+  the sled's bytes must be read at $A000-$BFFF and
   $D5xx, other CCTL writes change nothing, and after the write to $D5DF the
   menu must be served within 20 bus cycles. Every 400/800 run without
   `reset=por` starts that way; `sled` reads more of it (also at the timing

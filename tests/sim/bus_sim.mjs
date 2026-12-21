@@ -30,7 +30,9 @@
  * After the RUN pin (reset=run, the default: the cart's reset button) on a
  * 400/800 bus the firmware first serves the reset sled (reset_sled.h), and
  * the menu once the 6502 writes $D5DF. So those runs start with the sled:
- * RD5 must stay low until the sled is served (not before 1ms), the sled's
+ * RD5 must stay low until the sled is served (it rises with core 0 in the
+ * sled's loop, emulate_reset_sled_ras, whose first act it is: no time bound,
+ * as v0.0.6's shorter crt0 copy reaches the sled before 1ms), the sled's
  * bytes are read at $A000-$BFFF and $D5xx, other CCTL writes change nothing,
  * then $D5DF is written and the menu must be served within 20 bus cycles (the
  * OS's cold start reads $BFFC 26 cycles on). "sled" makes that part long, and
@@ -3797,7 +3799,7 @@ const pollDone = new Set();	// poll groups answered with $11
 const END_SLACK = 50;
 let nextCheck = { k: 0, stage: 0 };
 const checkTimes = (k) => [k * T + HALF + 40, k * T + T - CHECK_EARLY, k * T + T + CHECK_LATE];
-let readyAt = null, rd5At = null, rd5Up = false, rd5Drops = 0;
+let readyAt = null, rd5At = null, rd5Pc = 0, rd5Up = false, rd5Drops = 0;
 const READY_BY = optNum('readyby', Infinity) * 1e6, RD5_BY = optNum('rd5by', Infinity) * 1e6;
 const readyOnly = opts.includes('readyonly');
 // the menu loop sets cart_d5xx[0] = $11 as it starts (emulate_boot_rom)
@@ -3938,7 +3940,7 @@ while (sim.clock.nanos < maxNanos) {
 	if (big && big.c1 && (big.c1.on || big.c1.real)) while (big.c1.t < t) { runChecks(big.c1.t); big.step1(); }
 	applyInputs(busInputs(t));
 	const rd5High = mcu.gpio[RD5].outputEnable && mcu.gpio[RD5].outputValue;
-	if (rd5At === null && rd5High) rd5At = t;
+	if (rd5At === null && rd5High) rd5At = t, rd5Pc = mcu.core.PC;	// (core 0's: who raised it)
 	if (rd5Up && !rd5High && readyAt === null) {
 		rd5Drops++;
 		fail(`RD5 ${mcu.gpio[RD5].outputEnable ? 'driven low' : 'not driven'} at ${(t / 1e6).toFixed(3)}ms, after rising at ${(rd5At / 1e6).toFixed(3)}ms and before the menu was served`);
@@ -4082,7 +4084,8 @@ if (hasSled) {
 	const gap = readyAt !== null && sledEnd !== null ? (readyAt - sledEnd) / T : null;
 	if (sledState !== 2) { sledOk = false; fail('the reset sled was not served to its end'); }
 	else if (gap === null || gap > SLED_TO_MENU) { sledOk = false; fail(`menu served ${gap === null ? 'never' : gap.toFixed(1) + ' bus cycles'} after the sled's write to $D5DF, want within ${SLED_TO_MENU}`); }
-	if (rd5At !== null && rd5At < 1e6 && !sledForced) { sledOk = false; fail(`RD5 high at ${(rd5At / 1e6).toFixed(3)}ms after the RUN pin, before the cart could serve`); }
+	const [lo, n] = readFileSync(mapPath, 'utf8').match(/\.ram_deferred\.emulate_reset_sled_ras\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)/).slice(1).map((v) => parseInt(v, 16));
+	if (rd5At !== null && !(rd5Pc >= lo && rd5Pc < lo + n) && !sledForced) { sledOk = false; fail(`RD5 high at ${(rd5At / 1e6).toFixed(3)}ms after the RUN pin with core 0 at 0x${rd5Pc.toString(16)}, not in the sled's loop: before the cart could serve`); }
 }
 const timingOk = sledOk && readyAt !== null && readyAt <= READY_BY && rd5At !== null && rd5At <= RD5_BY && rd5Drops === 0;
 if (readyAt !== null && readyAt > READY_BY) fail(`menu served at ${(readyAt / 1e6).toFixed(2)}ms, want by ${READY_BY / 1e6}ms`);
