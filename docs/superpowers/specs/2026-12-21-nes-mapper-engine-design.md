@@ -210,11 +210,7 @@ the corrections.
   Y is `& 7` (one line), and all three 8x16 sites (the sprite draw, the
   sprite-0 line test, the sprite-0 walk) fetch by tile: tiles 30/31 and
   62/63 of a 1K bank lie in different sectors.
-- **The read check reads what the session reads**: summed at the menu's
-  clock during the walk, then at 125 MHz through the cached window, **the
-  XIP cache emptied before and after that pass** (else the file's last
-  16 KB are answered from the cache, and misread lines would stay in it).
-  It is RAM code with `bc_ssi`'s needs; its bytes are not yet counted.
+- **The read check is the cart's own** (corrected by the shared-engine survey, 2026-12-21): `nes_open` calls the cart's public `bigcart_feed`, which builds the 2-byte list and runs the cart's 4-pass check at 125 MHz; the list is then copied to the NES row. `bigcart.c` is not edited and the identity check stays `same`. No NES copy and no cache flush: the cart's preflight reads the uncached window, as the XEX feed's check does.
 - **The size limit**: 1,048,592 bytes (2,049 sectors, a 4,098-byte table at
   a fixed place). The session's RAM then: 92,698 bytes of the arena (INFERRED),
   9,036 bytes back from the piece, the graphics copy and today's list.

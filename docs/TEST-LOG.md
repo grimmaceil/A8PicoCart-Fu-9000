@@ -17,6 +17,10 @@ keeps the history, superseded builds included.
   (`sim/run_all.sh`, "runs, 0 unexpected") and Altirra (`run_all.py`,
   "cases, 0 failures"): [../tests/README.md](../tests/README.md).
 
+## NES, v0.0.4: the arena (the cart's RAM step 4)
+
+**`66582f0` (2026-12-21, plan `2026-12-21-ram-then-nes-cartridges.md` Task A1): v0.0.4, md5 `04e1ed99`; not flashed yet** (it waits for Task 0: v0.0.3's `/NESTIME.TXT` and `/VIDTRACE.TXT` off the cart first). `cart_ram` becomes the arena (`arena.h`): 97,252 bytes, was 131,072, one layout a session; bank 3's RAM fixed at 68,928 right after the cartridge engine, the trace at 71,792 right after the video's file; `mountedATRs` inside it; open disks forgotten, not closed. Free RAM below `0x20040000` **43,756** (v0.0.3: 9,056; v0.3.19: 16,704). Suites: `engine_identity` against v0.3.19 gives `literals` for exactly the nine functions whose place moved (the trace's four, bank 3's three, the sled, the probe), `emulate_atr400` its known stack slots, the rest `same`; `run_tests` (vsim 997, `test_nes` 711, `test_bigcart` 351,973); `ram_only`, `stack_room`, `check_private`; `video_run.sh` 31/31 PASS, pins `{13-20, 26, 27}`; the bench 503 runs, 0 unexpected. To check on the 800: the probe's RAM line, K's self-test, a cartridge and an XEX with bank 3, a disk with BASIC and bank 3, the sled, the button in mid-video and `/VIDTRACE.TXT`; on the 800XL: a cartridge, a disk, an XEX, a video, the reader, a NES game, the button.
+
 ## NES, v0.0.3: the Atari's inputs through the video trace
 
 **`2dea882` (2026-12-21, Task 6r): v0.0.3, md5 `42b75afe`; not flashed**
