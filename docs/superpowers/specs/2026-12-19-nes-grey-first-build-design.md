@@ -38,7 +38,7 @@ on the real 800.
 3. Core 1's bus code unchanged in its read paths. The 400/800 read path is at
    its limit (27 of 27 cycles); every proven timing constant stays.
 4. The cart's menu, byte-identical on the 6502 side, listing `.NES` files and
-   folders only. Entry as a video's. Exit: OPTION (the player's existing stop path)
+   folders only. Entry as a video's. Exit: ESC (the stop path the player has)
    or the cart's button. RESET warm-starts into the same session, as a video
    does today.
 
@@ -54,7 +54,7 @@ on the real 800.
 - PAL machines (the video player itself is proven on NTSC only).
 - The spec's 16K window at `$8000`, its wide playfield, its kernel in cart
   space, P/M sprite overlay.
-- The stick's second button and any multi-key keyboard trick (see Input).
+- The stick's second button (see Input).
 
 ## Anti-goals
 
@@ -203,21 +203,24 @@ written to new `$D5xx` registers; the Pico packs the two pad bytes
 |---|---|---|
 | D-pad | stick 1 (PORTA low nibble) | stick 2 (PORTA high nibble) |
 | A | trigger 1 (TRIG0) | trigger 2 (TRIG1) |
-| B | **Z** | **/** |
-| Start, Select | START, SELECT (CONSOL), both players | same keys |
+| B | **SHIFT** | **START** (console key) |
+| Select | SELECT (console key), both players | same key |
+| Start | OPTION (console key), both players | same key |
 
-- Z and / are read with POKEY's normal scan (SKSTAT bit 2 + KBCODE). Known
-  limit, accepted: the key that went down first is the one seen; the other is
-  invisible until the first is released, and two pressed in the same instant
-  read as none. They share no row or column, so no ghosting.
-- **OPTION ends the session.** The player's field-end test, which today
-  writes `VID_STOP` on any key, fire or console key (the only source of the
-  stop request), is narrowed to CONSOL's OPTION bit; fade, quit and hand-back
-  stay as built. The cart's button also works (it resets the Pico and the
-  RAM player reaches the menu, as since v0.3.8; it forgets Remember). RESET
-  is left as it is: the OS warm-starts into the cart and the same session
-  carries on. Upstream's pad combos (reboot to BOOTSEL, quick save, palette)
-  are not compiled in.
+The user's mapping (2026-12-20). Every button is an input that reads on its
+own (PIA, GTIA, or POKEY's SHIFT line), none is an ordinary keyboard key, so
+all can be held together: the one-key limit of POKEY's scan no longer touches
+play. The user's first choice for NES Start was the RESET key "if reset is
+not a problem": it is one (on a 400/800 it goes to the NMI, on an XL/XE to
+the CPU's reset line, and no register reads it; the machine warm-starts), so
+OPTION it is, as they said.
+
+- **P pauses** (the emulator stops, the picture stays, the sound is silent;
+  P again resumes) and **ESC ends the session** back to the menu (my call:
+  OPTION, the earlier exit, is now NES Start). Both are ordinary keys read
+  with POKEY's normal scan, one at a time, which is all they need. The cart's
+  button also works. Upstream's pad combos (reboot to BOOTSEL, quick save,
+  palette) are not compiled in.
 - The new write registers are new compares in `emulate_video`'s write chain.
   **This is the one place that can move core 1's read paths**: it gets its own
   build and its own run on the 800, with the bus-timing simulation before.
@@ -293,6 +296,5 @@ are later, separate, data-only changes.
 ## Later, in the order the user asks
 
 Colour (ANTIC E with palette snoop and a learned file), the stick's second
-button on a paddle line (after a meter check of the stick), a line-timed
-debounce toggle for Z + / (untested anywhere; real 800 only), bigger mappers,
+button on a paddle line (after a meter check of the stick), bigger mappers,
 PAL.

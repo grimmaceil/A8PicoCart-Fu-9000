@@ -15,7 +15,7 @@
 - **Scope is 30 pictures a second in grey and nothing else** (the user, 2026-12-19). No colour, palette snoop, other mappers, saves, PAL work, second stick button, or multi-key trick.
 - **NES cartridges only, and NES formats kept apart from the Atari's** (the user, 2026-12-19). The one NES format is the iNES cartridge file: the extension `.NES` **and** the `NES\x1A` magic. No Famicom Disk System (`.FDS`), no `.NSF`, no `.UNF`, no headerless dump. The cart's own types are untouched: `.CAR`, `.ROM`, `.BIN`, `.XEX`, `.ATR` and the rest stay Atari files whatever their bytes, a `.NES` file is never offered the Atari cartridge type list, and an Atari file is never tried as a NES game.
 - **This is a NES emulator, not an Atari cartridge emulator** (the user, 2026-12-19/20). It works as an Atari cartridge; it serves NES games instead of Atari ones. Bare and minimal: no code that serves an Atari cartridge, disk, tape, XEX, text file or video stays in the finished firmware.
-- The repo is this folder, `source\A8PicoCart-NES`, branch `nes`, tag `cart-base` = the cart's `video-pal` 70c7f57. The cart's folders (`source\A8PicoCart\*`) are never edited; `git fetch cart` only reads one. No `origin`, the `cart` remote's push URL is `DISABLED`, `push.default nothing`: nothing can be pushed by accident. Later cart fixes come by `git cherry-pick -x`, never by merge.
+- The repo is this folder, `source\A8PicoCart-NES`, branch `nes`, tag `cart-base` = the cart's `video-pal` 70c7f57. The cart's folders (`source\A8PicoCart\*`) are never edited; `git fetch cart` only reads one. The `cart` remote's push URL is `DISABLED` and `push.default` is `nothing`: nothing can reach the cart's repo, and a bare `git push` fails. `origin` is the user's **private** GitHub repo `A8PicoNES` (added on their word, 2026-12-20): only the controller pushes, `git push origin nes` after a task's review is clean; implementers and reviewers never push; its visibility is the user's to change. Later cart fixes come by `git cherry-pick -x`, never by merge.
 - Kept files stay at their paths (`source/Pico VSCode Project/a8_pico_cart/...`) and the build target stays `a8_pico_cart`: the tests and later picks depend on both.
 - **The timed code must compile exactly as the cart's.** After every commit that touches the firmware: `python3 tests/engine_identity.py ~/nes-ref-build/a8_pico_cart.elf build/a8_pico_cart.elf $L` with `L="emulate_boot_rom emulate_boot_rom_ras emulate_video emulate_video_ras emulate_reset_sled_ras video_core1 vt_irq measure_bus_timing bus_scan_loop bus_scan_loop_xl scan_xl_cycles.constprop.0 scan_xl_cycles.constprop.1 bc_ssi bc_leave"`: every body `same` (the caller check counts for the engines only). A function reported `missing` was dropped by the linker because nothing references it: that is a failure too. `boot_rom_atr_mode` stays a global passed as a variable (a literal 0 makes both menu engines vanish). The one planned difference is Task 6's branch in `emulate_video`'s write chain.
 - The menu ROM (`A8PicoCart.asm`, `banner.asm`, `banner.inc`, `keytable.bin`) stays byte-identical in this plan: `python tools/mkrom.py --check` passes and `rom.h` does not change. Rows 22 and 23 of the menu then still name disk, BASIC, printer and Remember keys that answer nothing; correcting those two text rows is a later, separate change.
@@ -38,7 +38,7 @@
 2. **A `.NES` file that is not a 24,592- or 40,976-byte mapper-0 image** (wrong magic, another mapper, a trainer, a 512-byte-padded dump, zero CHR): the menu shows its error box with a message; nothing is launched. Test in Task 4 (`nes_check` cases).
 3. **Core 0 slower than the Atari** (a heavy game, 20 ms frames): the picture and sound slow or repeat, the cart keeps serving, nothing crashes; underruns are counted in `/NESTIME.TXT`. Test in Task 4 (vsim `slow=` run).
 4. **RESET on the Atari mid-game:** the OS warm-starts into the cart, `nplayer` signs in again and the same session carries on with the grey registers set again. Test in Task 5 (vsim's new `reset=FRAME` option); the real OS's RESET is checked on the user's 800 in Task 7 Step 6.
-5. **Z and / together, or a third key held:** the pad bytes never show a button that isn't down; the worst case is a missing B. Test in Task 2 (`nes_pads` cases with KBCODE values other than `$17`/`$26` and SKSTAT bit 2 high).
+5. **Every button held at once, and a stray key:** all eight buttons of both pads read together (none is an ordinary keyboard key); a key that is not P or ESC does nothing; P held does not toggle the pause over and over. Tests in Task 2 (`nes_pads`, `nes_pause_key`) and Task 7 (the pause's edge).
 
 ---
 
@@ -175,7 +175,8 @@ extern const uint8_t nes_grey[64];               // NES colour -> luminance 0-15
 int  nes_row(int y);                             // NES line -> screen row 0-191, or -1 (not shown)
 void nes_pack(const uint16_t px[256], uint8_t a[40], uint8_t b[40]);   // field A: GTIA 9 nibbles; field B: GTIA 10 codes
 void nes_pads(const uint8_t in[6], uint8_t pad[2]);
-int  nes_quit_key(const uint8_t in[6]);          // OPTION down
+int  nes_quit_key(const uint8_t in[6]);          // ESC down
+int  nes_pause_key(const uint8_t in[6]);         // P down
 uint8_t nes_level(int raw);                      // nes_sound's value -> 0-60
 const char *nes_check(const uint8_t hdr[16], unsigned len);   // the file's first 16 bytes and its size: NULL ok, else the menu's message (<= 31 characters)
 typedef struct { uint32_t n, sum; uint16_t min, max; uint16_t hist[33]; } nes_time_t;   // hist[k]: frames of k to k+1 ms, [32] the rest
@@ -206,20 +207,25 @@ fill(px, 0); px[248] = 15; nes_pack(px, a, b); CHECK(a[39] == 0);               
   Fix the one doubtful expectation before writing code, by the rule: A = `(p0 + p1 + p2 + 1) / 3` rounded to nearest; B luminance = `(q0 + 2*q1 + 2*q2 + q3 + 3) / 6`, code = `(lum + 1) >> 1`, capped at 7. For `px[8..10] = 15`: B pixel 0 reads px[9], px[10], px[11], px[12] = 15, 15, 0, 0: (15 + 30 + 3) / 6 = 8, code 4. So `CHECK((b[0] >> 4) == 4)`.
 
 ```c
-// nes_pads: bit 0 A, 1 B, 2 Select, 3 Start, 4 Up, 5 Down, 6 Left, 7 Right; all Atari inputs are 0 = down
+// nes_pads: bit 0 A, 1 B, 2 Select, 3 Start, 4 Up, 5 Down, 6 Left, 7 Right; all Atari inputs are 0 = down.
+// The buttons (the user, 2026-12-20): A = the trigger; B = SHIFT for player 1, the START console key for player 2;
+// NES Select = SELECT and NES Start = OPTION, both players'; P pauses, ESC ends the session. No pad button is an
+// ordinary key, so every button can be held with every other.
 uint8_t idle[6] = {0xFF, 1, 1, 7, 0xFF, 0xFF};
 nes_pads(idle, pad); CHECK(pad[0] == 0 && pad[1] == 0);
 in = idle; in[0] = 0xFE; -> pad[0] == 0x10;  in[0] = 0xFD -> 0x20;  0xFB -> 0x40;  0xF7 -> 0x80;      // stick 1: PORTA bits 0-3 up, down, left, right
 in[0] = 0xEF -> pad[1] == 0x10 (and pad[0] == 0);  0x7F -> pad[1] == 0x80;                            // stick 2: bits 4-7
 in[1] = 0 -> pad[0] == 0x01;  in[2] = 0 -> pad[1] == 0x01;                                            // triggers: A
-in[3] = 6 -> pad[0] == 0x08 && pad[1] == 0x08;  in[3] = 5 -> both 0x04;                               // START, SELECT: both players
-in[3] = 3 -> both 0 and nes_quit_key(in) == 1;  nes_quit_key(idle) == 0;                              // OPTION: no pad bit
-in[4] = 0xFB, in[5] = 0x17 -> pad[0] == 0x02;  in[5] = 0x26 -> pad[1] == 0x02;                        // Z, /: SKSTAT bit 2 low and the code
-in[4] = 0xFB, in[5] = 0x57 -> pad[0] == 0x02;  in[5] = 0x97 -> pad[0] == 0x02;                        // SHIFT, CONTROL with it: bits 6, 7 ignored
-in[4] = 0xFF, in[5] = 0x17 -> both 0;                                                                 // the code of a key let go: SKSTAT bit 2 high
-in[4] = 0xFB, in[5] = 0x16 -> both 0;                                                                 // another key: no button
+in[4] = 0xF7 -> pad[0] == 0x02 && pad[1] == 0;                                                        // SHIFT (SKSTAT bit 3 low): player 1's B
+in[3] = 6 -> pad[1] == 0x02 && pad[0] == 0;                                                           // START (CONSOL bit 0 low): player 2's B
+in[3] = 5 -> pad[0] == 0x04 && pad[1] == 0x04;                                                        // SELECT (bit 1): NES Select, both
+in[3] = 3 -> pad[0] == 0x08 && pad[1] == 0x08;                                                        // OPTION (bit 2): NES Start, both
+in[3] = 0, in[4] = 0xF7, in[1] = in[2] = 0 -> pad[0] == 0x0F && pad[1] == 0x0F;                       // everything held at once reads
+// P ($0A) and ESC ($1C): SKSTAT bit 2 low and the code, bits 6-7 (SHIFT, CONTROL) ignored; never a pad bit
+in[4] = 0xFB, in[5] = 0x0A -> nes_pause_key(in) == 1, pads 0;  in[5] = 0x4A (with SHIFT) -> 1;  in[5] = 0x1C -> nes_quit_key(in) == 1, nes_pause_key 0
+in[4] = 0xFF, in[5] = 0x0A -> nes_pause_key 0 (the code of a key let go);  in[5] = 0x17 with bit 2 low -> neither, pads 0
 // the upper bits of TRIG and CONSOL are not looked at
-in[1] = 0xFE -> pad[0] == 0x01;  in[3] = 0xFE -> Start on both
+in[1] = 0xFE -> pad[0] == 0x01;  in[3] = 0xFE -> pad[1] == 0x02
 
 // nes_level: 0 -> 0, monotonic, never over 60
 CHECK(nes_level(0) == 0); for (int r = 0, p = 0; r < 40000; r += 7) { int v = nes_level(r); CHECK(v >= p && v <= 60); p = v; }
@@ -369,7 +375,7 @@ Only after Task 4's gate passed. Every item is its own commit with its check; th
 
 - [ ] **Step 2: The failing tests.**
   - `tests/test_nes.c`: `nplayer_img`'s sign-in page is `vplayer_img`'s (`+7` WAIT, `'A8PC'` at `$FC`); `NP_MARK == VID_MARK`; `NP_RAM_END <= 0x07FF`; `NP_LEN == VP_LEN`.
-  - `tests/video/vsim.c`, option `player=nes`: uses `nplayer_bin`/`nplayer_img`; checks, per field: the 6502 writes PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE to `$D5F8-$D5FD` once, in blank lines, each write from RAM and followed by three bus cycles that are not the cart's; the eight registers `$D012-$D019` hold `$00,$02,...,$0E` after `rinit`; GRAFP0-3 are 0; no write to `VID_REG_STOP` whatever `key=` is held; the per-line stores still land at cycles 108, 112, 116; `float=` reaches the menu. A new vsim option `reset=FRAME` (vsim has none today): at that frame `pc = NP_START`, `S = $F0`, the in-RAM latch cleared, two `VID_START`s wanted; checked: the image loads again through `VID_REG_IMG`, `$D012-$D019` and GRAFP0-3 are written again, `vid_seq` carries on, no data error after the second start. Until Task 7 wires OPTION a `player=nes` run has no stop of its own (nplayer writes no STOP, core 1 keeps no inputs yet): the harness sets `vid_stop_req = 1` at frame FRAMES in the 6502's place, and the fade, the missing marker, `gone` and `VID_QUIT` are checked as for a video; `key=` only sets the simulated inputs.
+  - `tests/video/vsim.c`, option `player=nes`: uses `nplayer_bin`/`nplayer_img`; checks, per field: the 6502 writes PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE to `$D5F8-$D5FD` once, in blank lines, each write from RAM and followed by three bus cycles that are not the cart's; the eight registers `$D012-$D019` hold `$00,$02,...,$0E` after `rinit`; GRAFP0-3 are 0; no write to `VID_REG_STOP` whatever `key=` is held; the per-line stores still land at cycles 108, 112, 116; `float=` reaches the menu. A new vsim option `reset=FRAME` (vsim has none today): at that frame `pc = NP_START`, `S = $F0`, the in-RAM latch cleared, two `VID_START`s wanted; checked: the image loads again through `VID_REG_IMG`, `$D012-$D019` and GRAFP0-3 are written again, `vid_seq` carries on, no data error after the second start. Until Task 7 wires ESC a `player=nes` run has no stop of its own (nplayer writes no STOP, core 1 keeps no inputs yet): the harness sets `vid_stop_req = 1` at frame FRAMES in the 6502's place, and the fade, the missing marker, `gone` and `VID_QUIT` are checked as for a video; `key=` only sets the simulated inputs.
   Run both. Expected: FAIL (no `nplayer.h`).
 
 - [ ] **Step 3: Write `nplayer.asm`** as a copy of `vplayer.asm` with exactly these changes (header comment: what differs and why):
@@ -414,7 +420,7 @@ Only after Task 4's gate passed. Every item is its own commit with its check; th
 
 ---
 
-### Task 7: HIP, the pads and OPTION: the playable build
+### Task 7: HIP, the pads, pause and exit: the playable build
 
 **Files:**
 - Modify: `FW/video.c`, `FW/video.h` (`vid_build_field`), `FW/atari_cart.c` / `FW/nes_session.h`, `tests/test_video.c`, `tests/video/vsim.c`
@@ -424,18 +430,18 @@ Only after Task 4's gate passed. Every item is its own commit with its check; th
 
 - [ ] **Step 1: The failing tests.**
   - `tests/test_video.c`: the existing field cases with the new argument (`VID_PRIOR_LUM`) give byte-identical records to before; a field built with `VID_PRIOR_HIP10` has `$81` on scan lines 32-223 and `VID_PRIOR_LUM` on the blank lines.
-  - `vsim`: `source=nes` now implies `player=nes`; Task 4's checks "PRIOR is `VID_PRIOR_LUM` on every record" and "any `key=` stops it", and Task 5's harness-made stop, are replaced by these: PRIOR by field parity on scan lines 32-223 and `$41` on the blank lines; only `key=option` stops. Field n shows window `cur * 2 + (n & 1)` with PRIOR `$41` on even n and `$81` on odd n; a picture's two fields are its A and B windows; OPTION held for a field ends the session through the fade and QUIT with no `VID_REG_STOP` write; START, a trigger and Z reach pad 1, `/` and stick 2 reach pad 2.
+  - `vsim`: `source=nes` now implies `player=nes`; Task 4's checks "PRIOR is `VID_PRIOR_LUM` on every record" and "any `key=` stops it", and Task 5's harness-made stop, are replaced by these: PRIOR by field parity on scan lines 32-223 and `$41` on the blank lines; only `key=esc` stops. Field n shows window `cur * 2 + (n & 1)` with PRIOR `$41` on even n and `$81` on odd n; a picture's two fields are its A and B windows; ESC held for a field ends the session through the fade and QUIT with no `VID_REG_STOP` write; SHIFT, a trigger and stick 1 reach pad 1; START and stick 2 reach pad 2; SELECT and OPTION reach both. P pauses: while paused the emulator does not run, fields go on being published with the same picture and silence (the sound faded down over the first field), and the next P **press** (an edge: the key up, then down) resumes; P held through 100 fields is one pause.
   Expected: FAIL.
 
 - [ ] **Step 2: `vid_build_field`** takes `prior`; `video_run` passes `VID_PRIOR_LUM`.
 
-- [ ] **Step 3: The session.** `nes_open` copies `nplayer_bin`/`nplayer_img`; `vplayer.asm`, `vplayer.h` and their part of `tools/mkrom.py` are removed (nothing plays a video any more; `test_nes.c`'s comparison of the two sign-in pages becomes fixed expected bytes). In `nes_frame`: `swap = vid_ready & 1`; `vid_build_field(..., swap ? VID_PRIOR_HIP10 : VID_PRIOR_LUM, false, false, end)`; `f->win = vid_win[vid_cur * 2 + swap]`; the stop request is `vid_stop_req || nes_quit_key(vid_in)`. Set `version.inc` to `v0.0.4`.
+- [ ] **Step 3: The session.** `nes_open` copies `nplayer_bin`/`nplayer_img`; `vplayer.asm`, `vplayer.h` and their part of `tools/mkrom.py` are removed (nothing plays a video any more; `test_nes.c`'s comparison of the two sign-in pages becomes fixed expected bytes). In `nes_frame`: `swap = vid_ready & 1`; `vid_build_field(..., swap ? VID_PRIOR_HIP10 : VID_PRIOR_LUM, false, false, end)`; `f->win = vid_win[vid_cur * 2 + swap]`; the stop request is `vid_stop_req || nes_quit_key(vid_in)`. The pause lives in `nes_frame`: on a P press it stays in its field loop (same windows, `vid_fade_audio` once, then zero levels; the busy-time stamp excludes it) until the next press or a stop. Set `version.inc` to `v0.0.4`.
 
-- [ ] **Step 4: Run all tests** (`tests/run_tests.sh`; the vsim runs of Task 5: 600 frames, `reset=300`, `float=`, `key=option`; and `slow=20000`). Expected: PASS.
+- [ ] **Step 4: Run all tests** (`tests/run_tests.sh`; the vsim runs of Task 5: 600 frames, `reset=300`, `float=`, `key=esc`; and `slow=20000`). Expected: PASS.
 
 - [ ] **Step 5: Bus simulation through the bench** for v0.0.4 (with `--hosts`). Expected: 0 failures, maps as v0.0.3's.
 
-- [ ] **Step 6: Commit** (`nes: HIP grey, two pads, OPTION ends the session`) and **hand v0.0.4 to the user.** On the 800 and 800XL: the picture (both fields, the flicker, the text), the sound, both sticks, Z and /, START and SELECT, OPTION back to the menu, the cart's button back to the menu, RESET mid-game, and `/NESTIME.TXT` again (HIP packs two fields a picture). The user's eyes decide the grey table and the sound's level; adjust `nes_grey` or `NES_RAW_FULL` only on their word, one value set per flash.
+- [ ] **Step 6: Commit** (`nes: HIP grey, two pads, P pauses, ESC ends the session`) and **hand v0.0.4 to the user.** On the 800 and 800XL: the picture (both fields, the flicker, the text), the sound, both sticks, SHIFT and START as the B buttons held together, SELECT and OPTION, P to pause and resume, ESC back to the menu, the cart's button back to the menu, RESET mid-game, and `/NESTIME.TXT` again (HIP packs two fields a picture). The user's eyes decide the grey table and the sound's level; adjust `nes_grey` or `NES_RAW_FULL` only on their word, one value set per flash.
 
 ---
 
@@ -444,7 +450,7 @@ Only after Task 4's gate passed. Every item is its own commit with its check; th
 **Files:**
 - Modify: `README.md` (what it is, how to flash it and how to go back to the A8PicoCart firmware, how to copy games, the controls, the limits, the Credits), `docs/TEST-LOG.md`, `docs/DEVELOPMENT.md` (the layout, the `nes/` folder and how to refresh it from upstream, how cart fixes are picked, the identity check), `tests/README.md`
 
-- [ ] **Step 1: Write them** from what was measured, not from this plan: `/NESTIME.TXT`'s numbers from the user's 800, the RAM and flash sizes from the map, the test counts. State the limits plainly: mapper 0 only, files of 24,592 or 40,976 bytes, NTSC machines, about 30 pictures a second, grey, Z and / one at a time, the 800's left slot only.
+- [ ] **Step 1: Write them** from what was measured, not from this plan: `/NESTIME.TXT`'s numbers from the user's 800, the RAM and flash sizes from the map, the test counts. State the limits plainly: mapper 0 only, files of 24,592 or 40,976 bytes, NTSC machines, about 30 pictures a second, grey, the 800's left slot only.
 - [ ] **Step 2: Credits and licence.** Add InfoNES and pico-infonesPlus with their authors and licences to the README's and manual's credits (none removed); `FW/nes/infones/LICENSE` and `doc/GPL2` are in the tree; note in the README that a firmware with the NES core is distributed under the GPL's terms. **Ask the user before any release or push**: upstream A8PicoCart has no licence file, the emulator is GPL, and how those go together and whether this is published at all are theirs to decide. No remote is added without their word.
 - [ ] **Step 3: `tests/check_private.py`.** Expected: clean.
 - [ ] **Step 4: Commit** (`Docs: NES games through the Atari, HIP grey: what was built and measured`).
