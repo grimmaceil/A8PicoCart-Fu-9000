@@ -2,6 +2,18 @@
 
 None of these need an Atari.
 
+**From v0.3.12: the engine's views packed, the sector list 2 bytes a
+sector** (the RAM design's step 2). `test_bigcart.c`: the layout (rows of
+20 words; the table 257 x 160; the engine's area to 68,928; the list over
+the buffer and core 1's view alone); the views of every type built with
+the list in the model's RAM where the firmware has it (`sec16`: the map
+entries, `base` the window), then preloaded over it; core 1's own view
+within its 40 words; Bounty Bob's 16 states' views where `bc8_view_at`
+puts them (v0.3.13: packed alike, as core 1's table has them).
+`sim/bus_sim.mjs`: core 1 may write the buffer and its own view, 16,384 +
+160 bytes (was + 256). `ram_only.sh`: core 1 may load its Bounty Bob
+table's word (`ldr r1, [r1, r3]`); the `$FF6` literal is gone.
+
 **From v0.3.11: the menu's list entries 54 bytes, a search's folders in a
 table** (the RAM design's step 1). What changed: `run_tests.sh` makes
 `sim/flashfs-s.img` (ALPHA.CAR; GAMES/ with PACMAN.CAR, DISK1.ATR and the

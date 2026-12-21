@@ -26,7 +26,7 @@
 // Doesn't really implement wear levelling (e.g. the fs_map) so not for heavy use but should be
 // fine for the intended use case.
 
-#define HW_FLASH_STORAGE_BASE  (1024 * 1024)
+// (HW_FLASH_STORAGE_BASE: flash_fs.h)
 #define MAGIC_8_BYTES "RHE!FS30"
 
 // (NUM_FAT_SECTORS, NUM_FLASH_SECTORS: flash_fs.h)

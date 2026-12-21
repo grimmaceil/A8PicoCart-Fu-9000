@@ -1,7 +1,12 @@
 # The Pico's RAM: one arena, sessions, and the three shrinks
 
 2026-12-19, branch `video-pal`. Built so far: step 1 (v0.3.11, the folder
-entries: §5, as written, the folder path limit 242). The rest is design. The user: "128kb buffer has to be way bigger than needed!
+entries: §5, as written, the folder path limit 242); step 2 (v0.3.12, the
+packed views and the 2-byte sector list: §3; the disassembly came out as
+its table says; v0.3.13, the user: one engine, so Bounty Bob's views are
+packed alike too, its 16 states' views whole addresses in a table, its
+copy 71 cycles from the sample, was 72: §3's "stay 256 apart" is gone).
+The rest is design. The user: "128kb buffer has to be way bigger than needed!
 shrink it to the necessary size!"; "do all 3!" (the XEX from flash, the
 packed big-cart maps, the small folder entries); "be careful to not add
 more cycles to the code, some engines are very close!"; "we use the basic

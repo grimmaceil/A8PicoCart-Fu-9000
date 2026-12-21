@@ -1978,7 +1978,8 @@ if (bigOpt && !engine) {
 	const isRam = (a) => a >= 0x20000000 && a < 0x20042000;
 	const okRead = (a) => (c1.cur ? a === 0xd0000004 || a === 0xe000e018 || isRam(a) || (buf16 && (a >>> 24) === 0x13)
 		: a === 0xd0000004 || (a >>> 24) === 0x13 || (a >>> 24) === 0x10 || isRam(a));
-	const okWrite = (a) => (c1.cur ? a === 0x20041000 || a === 0xd0000024 || a === 0xd0000028 || (a >= 0xe000e010 && a <= 0xe000e018) || (a >= c1.lo && a < c1.hi) || a === 0x400140d4 || a === 0x400140dc || (buf16 && a >= cartRam && a < cartRam + 16384 + 256)
+	// (core 1 writes the buffer and its own view: 16384 + 160 bytes, bigcart.h's BC8_LIVE_WORDS 40, v0.3.12)
+	const okWrite = (a) => (c1.cur ? a === 0x20041000 || a === 0xd0000024 || a === 0xd0000028 || (a >= 0xe000e010 && a <= 0xe000e018) || (a >= c1.lo && a < c1.hi) || a === 0x400140d4 || a === 0x400140dc || (buf16 && a >= cartRam && a < cartRam + 16384 + 160)
 		: a === 0xd0000010);
 	// core 1's own SysTick (rp2040js has one, shared, counting with core 0's time): its value written: it counts down from 0 at the core's clock
 	const syst1 = (a, v) => {
