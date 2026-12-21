@@ -493,26 +493,26 @@ void InfoNES_Fin()
 
   // Release a memory for ROM
   InfoNES_ReleaseRom();
-  if (Map5_Wram) { Map5_Wram = nullptr; }
-  if (Map5_Ex_Vram) { Map5_Ex_Vram = nullptr; }
-  if (Map5_Ex_Nam) { Map5_Ex_Nam = nullptr; }
+  Map5_Wram = nullptr;
+  Map5_Ex_Vram = nullptr;
+  Map5_Ex_Nam = nullptr;
   Map5_Gfx_Mode = 0;
-  if (Map4_Chr_Ram) { Map4_Chr_Ram = nullptr; }
-  if (Map85_Chr_Ram) { Map85_Chr_Ram = nullptr; }
-  if (Map30_Chr_Ram) { Map30_Chr_Ram = nullptr; }
-  if (Map13_Chr_Ram) { Map13_Chr_Ram = nullptr; }
-  if (Map96_Chr_Ram) { Map96_Chr_Ram = nullptr; }
-  if (Map111_Chr_Ram) { Map111_Chr_Ram = nullptr; }
-  if (Map19_Chr_Ram) { Map19_Chr_Ram = nullptr; }
-  if (Map185_Dummy_Chr_Rom) { Map185_Dummy_Chr_Rom = nullptr; }
-  if (Map188_Dummy) { Map188_Dummy = nullptr; }
-  if (Map16_Eeprom) { Map16_Eeprom = nullptr; }
-  if (Map555_Ram) { Map555_Ram = nullptr; }
+  Map4_Chr_Ram = nullptr;
+  Map85_Chr_Ram = nullptr;
+  Map30_Chr_Ram = nullptr;
+  Map13_Chr_Ram = nullptr;
+  Map96_Chr_Ram = nullptr;
+  Map111_Chr_Ram = nullptr;
+  Map19_Chr_Ram = nullptr;
+  Map185_Dummy_Chr_Rom = nullptr;
+  Map188_Dummy = nullptr;
+  Map16_Eeprom = nullptr;
+  Map555_Ram = nullptr;
   SstFlash_Release();
   MapperChrRam = nullptr; MapperChrRamSize = 0;
   MapperNtRam = nullptr; MapperNtRamSize = 0;
   MapperPrgRam = nullptr; MapperPrgRamSize = 0;
-  if (DRAM) { DRAM = nullptr; }
+  DRAM = nullptr;
 }
 
 /*===================================================================*/

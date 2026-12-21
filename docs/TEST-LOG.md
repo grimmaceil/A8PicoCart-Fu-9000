@@ -39,6 +39,13 @@ before (`cart-base`) and after:
 (0x1001xxxx), no code of the core in `.data`; `tests/stack_room.sh` ok;
 `tests/engine_identity.py`: every timed function `same`.
 
+Task 1's review minors (still v0.0.1, not flashed): ten of the sound
+unit's tables `const` (`nes/infones/UPSTREAM.md`, edit 6; the two noise
+tables are written, so they stay): `.data` in the map 0x432c = 17,196
+before, 0x41cc = 16,844 after (-352: the tables now in `.rodata`);
+`tests/stack_room.sh` ok; `tests/engine_identity.py`: every timed
+function `same`.
+
 ## 2026-12-18
 
 | Date | Build | Result |

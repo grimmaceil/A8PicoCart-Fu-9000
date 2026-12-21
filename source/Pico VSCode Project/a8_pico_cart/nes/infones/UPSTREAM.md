@@ -39,6 +39,9 @@ Every change to the files above since the import commit
    `mapper/InfoNES_Mapper_000.cpp` 8. Why: those sections go into `.data`,
    and `.data` is copied at power-on, by crt0 at the ring oscillator's
    clock, before the 400/800's cartridge check (`atari_cart.c`, "Power-on").
+   Removing the attribute moves the **functions** to flash; the 12 data
+   tables stay in `.data`, as any non-const initialised array does (edit 6
+   takes ten of them out).
 2. `InfoNES_pAPU.h`: `APU_MAX_SAMPLES_PER_SYNC` 882 is 8: one sample a scan
    line (edit 3), so the sound's buffers are 5 x 8 bytes.
 3. `InfoNES_pAPU.cpp`: `ApuQual`'s third row (`pAPU_QUALITY` stays 3) is
@@ -48,7 +51,8 @@ Every change to the files above since the import commit
    (`InfoNES.cpp`) and the one in `InfoNES_pAPUInit` (`InfoNES_pAPU.cpp`)
    are `nes_alloc` (`nes_video.h`, through `../shim/FrensHelpers.h`: the
    firmware's takes it from `cart_ram`, never freed); the `Frens::f_free`
-   calls in `InfoNES_Fin` and `InfoNES_pAPUDone` are gone (both never run).
+   calls in `InfoNES_Fin` and `InfoNES_pAPUDone` are gone (both never run),
+   each `if (X) { Frens::f_free(X); X = nullptr; }` now `X = nullptr;`.
 5. The program ROM read in place, 512 bytes at a time (the cartridge
    engine's row scheme, `bigcart.h`: a word a 512-byte file sector, its
    address less its offset; `nes_map` in `../../nes_video.c` fills it):
@@ -65,6 +69,20 @@ Every change to the files above since the import commit
    No other read of the program ROM is left: `ROM` is NULL in a session
    (`../nes_port.cpp`); `ROMBANK`, `ROMPAGE` and `ROMLASTPAGE` are left in
    declarations, definitions and comments only (the other mappers used them).
+6. `InfoNES_pAPU.cpp`: ten of edit 1's tables are `const`, as nothing
+   writes them: `pulse_25`, `pulse_50`, `pulse_75`, `pulse_87`,
+   `triangle_50`, `pulse_waves` (`const BYTE *const`; the four pointers
+   that take its entries, `ApuC1Wave`, `ApuC2Wave`, `ApuMmc5P1Wave`,
+   `ApuMmc5P2Wave`, are `const BYTE *`), `ApuAtl`, `ApuFreqLimit`,
+   `ApuDpcmCyclesNtsc`, `ApuDpcmCyclesPal` (and `ApuDpcmCycles`, the pointer
+   to one of them, `const DWORD *`). They leave `.data` for flash: `.data`
+   17,196 bytes before, 16,844 after (the map). The two noise tables,
+   `ApuNoiseFreqNtsc` and `ApuNoiseFreqPal`, stay as they are: they are
+   written. `InfoNES_pAPUInit`'s `ApuC1Freq = ApuC2Freq = ApuC4Freq = 0;`
+   assigns through the macro `ApuC4Freq` (`ApuNoiseFreq[(ApuC4c & 0x0f)]`,
+   `InfoNES_pAPU.h`) with `ApuC4c` just set to 0: it zeroes entry 0 of the
+   region's table (upstream's behaviour, kept: the noise at period 0 then
+   does not run, `ApuC4Skip` 0).
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.
