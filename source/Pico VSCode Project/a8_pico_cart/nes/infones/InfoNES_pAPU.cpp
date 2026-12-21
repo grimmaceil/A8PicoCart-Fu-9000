@@ -154,7 +154,7 @@ struct ApuQualityData_t
     // {0x289d9c00, 0x289d9c00, 0x289d9c00, 735, 41, 44100, 265664},
     {0xa2567000, 0xa2567000, 0xa2567000, 45963, 164, 11025, 664935},
     {0x512b3800, 0x512b3800, 0x512b3800, 91926, 82, 22050, 1329870},
-    {0x289d9c00, 0x289d9c00, 0x289d9c00, 184402, 41, 44100, 2659741},
+    {0x71F0DDB2, 0x71F0DDB2, 0x71F0DDB2, 65536, 114, 15720, 7471104}, /* A8PicoNES: a sample a scan line, 15,720 a second (262 x 60) */
 };
 
 // PAL ApuQual: CPU clock 1.662607 MHz, 50.007 Hz, 312 scanlines.
@@ -353,7 +353,7 @@ static const BYTE ApuS5B_VolTable[16] = {
 /*-------------------------------------------------------------------*/
 /*  Wave Data                                                        */
 /*-------------------------------------------------------------------*/
-BYTE __not_in_flash_func(pulse_25)[0x20] = {
+BYTE pulse_25[0x20] = {
     0x11,
     0x11,
     0x11,
@@ -388,7 +388,7 @@ BYTE __not_in_flash_func(pulse_25)[0x20] = {
     0x00,
 };
 
-BYTE __not_in_flash_func(pulse_50)[0x20] = {
+BYTE pulse_50[0x20] = {
     0x11,
     0x11,
     0x11,
@@ -423,7 +423,7 @@ BYTE __not_in_flash_func(pulse_50)[0x20] = {
     0x00,
 };
 
-BYTE __not_in_flash_func(pulse_75)[0x20] = {
+BYTE pulse_75[0x20] = {
     0x11,
     0x11,
     0x11,
@@ -458,7 +458,7 @@ BYTE __not_in_flash_func(pulse_75)[0x20] = {
     0x00,
 };
 
-BYTE __not_in_flash_func(pulse_87)[0x20] = {
+BYTE pulse_87[0x20] = {
     0x11,
     0x11,
     0x11,
@@ -493,7 +493,7 @@ BYTE __not_in_flash_func(pulse_87)[0x20] = {
     0x00,
 };
 
-BYTE __not_in_flash_func(triangle_50)[0x20] = {
+BYTE triangle_50[0x20] = {
     0x00,
     0x10,
     0x20,
@@ -528,7 +528,7 @@ BYTE __not_in_flash_func(triangle_50)[0x20] = {
     0x0f,
 };
 
-BYTE *__not_in_flash_func(pulse_waves)[4] = {
+BYTE *pulse_waves[4] = {
     pulse_87,
     pulse_75,
     pulse_50,
@@ -538,7 +538,7 @@ BYTE *__not_in_flash_func(pulse_waves)[4] = {
 /*-------------------------------------------------------------------*/
 /*  Active Time Left Data                                            */
 /*-------------------------------------------------------------------*/
-BYTE __not_in_flash_func(ApuAtl)[0x20] =
+BYTE ApuAtl[0x20] =
     {
         5,
         127,
@@ -577,7 +577,7 @@ BYTE __not_in_flash_func(ApuAtl)[0x20] =
 /*-------------------------------------------------------------------*/
 /* Frequency Limit of Rectangle Channels                             */
 /*-------------------------------------------------------------------*/
-WORD __not_in_flash_func(ApuFreqLimit)[8] =
+WORD ApuFreqLimit[8] =
     {
         0x3FF, 0x555, 0x666, 0x71C, 0x787, 0x7C1, 0x7E0, 0x7F0};
 
@@ -601,12 +601,12 @@ static inline DWORD ApuPulseSkip(WORD wFreq)
 /*-------------------------------------------------------------------*/
 /* Noise Frequency Lookup Tables (NTSC + PAL)                        */
 /*-------------------------------------------------------------------*/
-static DWORD __not_in_flash_func(ApuNoiseFreqNtsc)[16] =
+static DWORD ApuNoiseFreqNtsc[16] =
     {
         4, 8, 16, 32, 64, 96, 128, 160,
         202, 254, 380, 508, 762, 1016, 2034, 4068};
 
-static DWORD __not_in_flash_func(ApuNoiseFreqPal)[16] =
+static DWORD ApuNoiseFreqPal[16] =
     {
         4, 8, 14, 30, 60, 88, 118, 148,
         188, 236, 354, 472, 708, 944, 1890, 3778};
@@ -617,12 +617,12 @@ DWORD *ApuNoiseFreq = ApuNoiseFreqNtsc;
 /*-------------------------------------------------------------------*/
 /* DMC Transfer Clocks Tables (NTSC + PAL)                           */
 /*-------------------------------------------------------------------*/
-static DWORD __not_in_flash_func(ApuDpcmCyclesNtsc)[16] =
+static DWORD ApuDpcmCyclesNtsc[16] =
     {
         428, 380, 340, 320, 286, 254, 226, 214,
         190, 160, 142, 128, 106, 84, 72, 54};
 
-static DWORD __not_in_flash_func(ApuDpcmCyclesPal)[16] =
+static DWORD ApuDpcmCyclesPal[16] =
     {
         398, 354, 316, 298, 276, 236, 210, 198,
         176, 148, 132, 118, 98, 78, 66, 50};
@@ -858,7 +858,7 @@ void ApuDmcIrqBreak(void)
 /* Write registers of rectangular wave #1                            */
 /*-------------------------------------------------------------------*/
 
-int __not_in_flash_func(ApuWriteWave1)(int cycles, int event)
+int ApuWriteWave1(int cycles, int event)
 {
   /* APU Reg Write Event */
   while ((event < cur_event) && (ApuEventQueue[event].time < cycles))
@@ -913,7 +913,7 @@ int __not_in_flash_func(ApuWriteWave1)(int cycles, int event)
 /* Rendering rectangular wave #1                                     */
 /*-------------------------------------------------------------------*/
 
-void __not_in_flash_func(ApuRenderingWave1)(int n)
+void ApuRenderingWave1(int n)
 {
   ApuCtrlNew = ApuCtrl;
   ApuWriteWave1(ApuCyclesPerSample * (n + 1), 0);
@@ -946,7 +946,7 @@ void __not_in_flash_func(ApuRenderingWave1)(int n)
 /* Write registers of rectangular wave #2                           */
 /*-------------------------------------------------------------------*/
 
-int __not_in_flash_func(ApuWriteWave2)(int cycles, int event)
+int ApuWriteWave2(int cycles, int event)
 {
   /* APU Reg Write Event */
   while ((event < cur_event) && (ApuEventQueue[event].time < cycles))
@@ -1000,7 +1000,7 @@ int __not_in_flash_func(ApuWriteWave2)(int cycles, int event)
 /* Rendering rectangular wave #2                                     */
 /*-------------------------------------------------------------------*/
 
-void __not_in_flash_func(ApuRenderingWave2)(int n)
+void ApuRenderingWave2(int n)
 {
   ApuCtrlNew = ApuCtrl;
   ApuWriteWave2(ApuCyclesPerSample * (n + 1), 0);
@@ -1033,7 +1033,7 @@ void __not_in_flash_func(ApuRenderingWave2)(int n)
 /* Write registers of triangle wave #3                              */
 /*-------------------------------------------------------------------*/
 
-int __not_in_flash_func(ApuWriteWave3)(int cycles, int event)
+int ApuWriteWave3(int cycles, int event)
 {
   /* APU Reg Write Event */
   while ((event < cur_event) && (ApuEventQueue[event].time < cycles))
@@ -1095,7 +1095,7 @@ int __not_in_flash_func(ApuWriteWave3)(int cycles, int event)
 /* Rendering triangle wave #3                                        */
 /*-------------------------------------------------------------------*/
 
-void __not_in_flash_func(ApuRenderingWave3)(int n)
+void ApuRenderingWave3(int n)
 {
   ApuCtrlNew = ApuCtrl;
   ApuWriteWave3(ApuCyclesPerSample * (n + 1), 0);
@@ -1134,7 +1134,7 @@ void __not_in_flash_func(ApuRenderingWave3)(int n)
 /* Write registers of noise channel #4                              */
 /*-------------------------------------------------------------------*/
 
-int __not_in_flash_func(ApuWriteWave4)(int cycles, int event)
+int ApuWriteWave4(int cycles, int event)
 {
   /* APU Reg Write Event */
   while ((event < cur_event) && (ApuEventQueue[event].time < cycles))
@@ -1209,7 +1209,7 @@ int __not_in_flash_func(ApuWriteWave4)(int cycles, int event)
 /* Rendering noise channel #4                                        */
 /*-------------------------------------------------------------------*/
 
-void __not_in_flash_func(ApuRenderingWave4)(int n)
+void ApuRenderingWave4(int n)
 {
   ApuCtrlNew = ApuCtrl;
   ApuWriteWave4(ApuCyclesPerSample * (n + 1), 0);
@@ -1262,7 +1262,7 @@ void __not_in_flash_func(ApuRenderingWave4)(int n)
 /* Write registers of DPCM channel #5                               */
 /*-------------------------------------------------------------------*/
 
-int __not_in_flash_func(ApuWriteWave5)(int cycles, int event)
+int ApuWriteWave5(int cycles, int event)
 {
   /* APU Reg Write Event */
   while ((event < cur_event) && (ApuEventQueue[event].time < cycles))
@@ -1316,7 +1316,7 @@ int __not_in_flash_func(ApuWriteWave5)(int cycles, int event)
 /* Rendering DPCM channel #5                                         */
 /*-------------------------------------------------------------------*/
 
-void __not_in_flash_func(ApuRenderingWave5)(int n)
+void ApuRenderingWave5(int n)
 {
   ApuCtrlNew = ApuCtrl;
   ApuWriteWave5(ApuCyclesPerSample * (n + 1), 0);
@@ -1380,7 +1380,7 @@ void __not_in_flash_func(ApuRenderingWave5)(int n)
 /*                                                                   */
 /*===================================================================*/
 
-int __not_in_flash_func(ApuWriteMmc5Wave1)(int cycles, int event)
+int ApuWriteMmc5Wave1(int cycles, int event)
 {
   while ((event < cur_event) && (ApuEventQueue[event].time < cycles))
   {
@@ -1432,7 +1432,7 @@ int __not_in_flash_func(ApuWriteMmc5Wave1)(int cycles, int event)
   return event;
 }
 
-void __not_in_flash_func(ApuRenderingMmc5Pulse1)(int n)
+void ApuRenderingMmc5Pulse1(int n)
 {
   ApuMmc5CtrlNew = ApuMmc5Ctrl;
   ApuWriteMmc5Wave1(ApuCyclesPerSample * (n + 1), 0);
@@ -1459,7 +1459,7 @@ void __not_in_flash_func(ApuRenderingMmc5Pulse1)(int n)
 /*                                                                   */
 /*===================================================================*/
 
-int __not_in_flash_func(ApuWriteMmc5Wave2)(int cycles, int event)
+int ApuWriteMmc5Wave2(int cycles, int event)
 {
   while ((event < cur_event) && (ApuEventQueue[event].time < cycles))
   {
@@ -1511,7 +1511,7 @@ int __not_in_flash_func(ApuWriteMmc5Wave2)(int cycles, int event)
   return event;
 }
 
-void __not_in_flash_func(ApuRenderingMmc5Pulse2)(int n)
+void ApuRenderingMmc5Pulse2(int n)
 {
   ApuMmc5CtrlNew = ApuMmc5Ctrl;
   ApuWriteMmc5Wave2(ApuCyclesPerSample * (n + 1), 0);
@@ -1538,7 +1538,7 @@ void __not_in_flash_func(ApuRenderingMmc5Pulse2)(int n)
 /*                                                                   */
 /*===================================================================*/
 
-int __not_in_flash_func(ApuWriteVrc6Wave1)(int cycles, int event)
+int ApuWriteVrc6Wave1(int cycles, int event)
 {
     while ((event < cur_event) && (ApuEventQueue[event].time < cycles))
     {
@@ -1586,7 +1586,7 @@ int __not_in_flash_func(ApuWriteVrc6Wave1)(int cycles, int event)
     return event;
 }
 
-void __not_in_flash_func(ApuRenderingVrc6Pulse1)(int n)
+void ApuRenderingVrc6Pulse1(int n)
 {
   ApuWriteVrc6Wave1(ApuCyclesPerSample * (n + 1), 0);
 
@@ -1627,7 +1627,7 @@ void __not_in_flash_func(ApuRenderingVrc6Pulse1)(int n)
 /*                                                                   */
 /*===================================================================*/
 
-int __not_in_flash_func(ApuWriteVrc6Wave2)(int cycles, int event)
+int ApuWriteVrc6Wave2(int cycles, int event)
 {
     while ((event < cur_event) && (ApuEventQueue[event].time < cycles))
     {
@@ -1675,7 +1675,7 @@ int __not_in_flash_func(ApuWriteVrc6Wave2)(int cycles, int event)
     return event;
 }
 
-void __not_in_flash_func(ApuRenderingVrc6Pulse2)(int n)
+void ApuRenderingVrc6Pulse2(int n)
 {
   ApuWriteVrc6Wave2(ApuCyclesPerSample * (n + 1), 0);
 
@@ -1713,7 +1713,7 @@ void __not_in_flash_func(ApuRenderingVrc6Pulse2)(int n)
 /*                                                                   */
 /*===================================================================*/
 
-int __not_in_flash_func(ApuWriteVrc6SawWave)(int cycles, int event)
+int ApuWriteVrc6SawWave(int cycles, int event)
 {
     while ((event < cur_event) && (ApuEventQueue[event].time < cycles))
     {
@@ -1746,7 +1746,7 @@ int __not_in_flash_func(ApuWriteVrc6SawWave)(int cycles, int event)
     return event;
 }
 
-void __not_in_flash_func(ApuRenderingVrc6Saw)(int n)
+void ApuRenderingVrc6Saw(int n)
 {
   ApuWriteVrc6SawWave(ApuCyclesPerSample * (n + 1), 0);
 
@@ -1849,7 +1849,7 @@ static void ApuS5B_RetriggerEnvelope(BYTE shape)
 /*  ApuWriteSunsoft5B() : register file write (from mapper 69)       */
 /*                                                                   */
 /*===================================================================*/
-void __not_in_flash_func(ApuWriteSunsoft5B)(BYTE reg, BYTE value)
+void ApuWriteSunsoft5B(BYTE reg, BYTE value)
 {
   if (!ApuSunsoft5BEnable) return;
 
@@ -1951,7 +1951,7 @@ static inline void ApuS5B_AdvanceNoise(void)
 /*  once per sample inside a single combined loop rather than having */
 /*  3 per-channel render functions.                                  */
 /*===================================================================*/
-void __not_in_flash_func(ApuRenderingSunsoft5B)(int n)
+void ApuRenderingSunsoft5B(int n)
 {
   const BYTE mixer = ApuS5B_Reg[0x07];
 
@@ -2187,7 +2187,7 @@ void InfoNES_pAPUVsync()
 
 uint32_t leftSamples16 = 0;
 
-void __not_in_flash_func(InfoNES_pAPUHsync)(bool enabled)
+void InfoNES_pAPUHsync(bool enabled)
 {
   auto n16 = ApuSamplesPerSync16 + leftSamples16;
   auto n = n16 >> 16;
@@ -2385,7 +2385,7 @@ void InfoNES_pAPUInit(void)
   /*-------------------------------------------------------------------*/
   /*   Initialize Wave Buffers                                         */
   /*-------------------------------------------------------------------*/
-  wave_buffers = (BYTE (*)[APU_MAX_SAMPLES_PER_SYNC])Frens::f_malloc(5 * APU_MAX_SAMPLES_PER_SYNC);
+  wave_buffers = (BYTE (*)[APU_MAX_SAMPLES_PER_SYNC])nes_alloc(5 * APU_MAX_SAMPLES_PER_SYNC);
   InfoNES_MemorySet((void *)wave_buffers[0], 0, APU_MAX_SAMPLES_PER_SYNC);
   InfoNES_MemorySet((void *)wave_buffers[1], 0, APU_MAX_SAMPLES_PER_SYNC);
   InfoNES_MemorySet((void *)wave_buffers[2], 0, APU_MAX_SAMPLES_PER_SYNC);
@@ -2476,13 +2476,13 @@ void InfoNES_pAPUDone(void)
 {
   InfoNES_SoundClose();
 
-  if (wave_buffers) { Frens::f_free(wave_buffers); wave_buffers = nullptr; }
-  if (mmc5_wave_buffers) { Frens::f_free(mmc5_wave_buffers); mmc5_wave_buffers = nullptr; }
-  if (vrc6_wave_buffers) { Frens::f_free(vrc6_wave_buffers); vrc6_wave_buffers = nullptr; }
-  if (fds_wave_buffer) { Frens::f_free(fds_wave_buffer); fds_wave_buffer = nullptr; }
-  if (s5b_wave_buffers) { Frens::f_free(s5b_wave_buffers); s5b_wave_buffers = nullptr; }
+  if (wave_buffers) { wave_buffers = nullptr; }
+  if (mmc5_wave_buffers) { mmc5_wave_buffers = nullptr; }
+  if (vrc6_wave_buffers) { vrc6_wave_buffers = nullptr; }
+  if (fds_wave_buffer) { fds_wave_buffer = nullptr; }
+  if (s5b_wave_buffers) { s5b_wave_buffers = nullptr; }
 #if PICO_RP2350
-  if (vrc7_wave_buffer) { Frens::f_free(vrc7_wave_buffer); vrc7_wave_buffer = nullptr; }
+  if (vrc7_wave_buffer) { vrc7_wave_buffer = nullptr; }
   ApuVrc7Free();
 #endif
  

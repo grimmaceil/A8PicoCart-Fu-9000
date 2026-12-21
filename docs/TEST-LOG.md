@@ -17,6 +17,28 @@ keeps the history, superseded builds included.
   (`sim/run_all.sh`, "runs, 0 unexpected") and Altirra (`run_all.py`,
   "cases, 0 failures"): [../tests/README.md](../tests/README.md).
 
+## NES, v0.0.1
+
+The NES cartridge's first build (branch `nes`, this repo; the plan:
+[2026-12-19-nes-grey-first-build.md](superpowers/plans/2026-12-19-nes-grey-first-build.md),
+Task 1): the cart's `video-pal` 70c7f57 (v0.3.11) with the InfoNES core
+linked in, mapper 0 only, from flash, its program ROM read in place
+through `nes_prg`; nothing calls it yet. Not flashed. The build's numbers,
+before (`cart-base`) and after:
+
+| | before | after |
+|---|---|---|
+| `arm-none-eabi-size` text | 219,968 | 285,464 (+65,496) |
+| `.data` (`size -A`; copied at power-on) | 16,428 | 17,196 (+768: the core's initialised tables) |
+| `.bss` (`size -A`) | 16,972 | 23,020 (+6,048) |
+| `__bss_end__` | 0x2003b60c | 0x2003d0ac |
+| `__HeapLimit` | 0x2003be0c | 0x2003d8ac |
+| free below `__StackLimit` (0x20040000) | 16,884 | 10,068 |
+
+`InfoNES_Cycle`, `InfoNES_DrawLine` and `K6502_Step` are in `.text`
+(0x1001xxxx), no code of the core in `.data`; `tests/stack_room.sh` ok;
+`tests/engine_identity.py`: every timed function `same`.
+
 ## 2026-12-18
 
 | Date | Build | Result |

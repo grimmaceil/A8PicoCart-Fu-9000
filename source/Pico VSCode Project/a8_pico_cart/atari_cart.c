@@ -72,6 +72,7 @@
 #include "bigcart.h"
 #include "bank3.h"
 #include "reader.h"
+#include "nes_video.h"
 
 #define ALL_GPIO_MASK   	0x3FFFFFFF
 #define ADDR_GPIO_MASK  	0x00001FFF
@@ -154,10 +155,21 @@ __attribute__((noinline)) void atari_cart_clock(void)	// (flash code; not inline
 	set_sys_clock_pll(CART_CLK_VCO_MHZ * MHZ, CART_CLK_DIV1, CART_CLK_DIV2);
 }
 
+// The NES core linked but not used yet (until the session is wired in: plan Task 4): nes_video.h's ends
+// empty, and a call the compiler can't drop. Behind if (0) it would go, and --gc-sections with it the whole
+// core, without the linker naming what the core misses
+void *nes_alloc(unsigned n) { return NULL; }
+void nes_line(int y, const uint16_t *px) {}
+void nes_sound(int raw) {}
+int nes_frame(uint8_t pad[2], int drawn) { return 0; }
+static volatile uint8_t nes_link;
+extern unsigned char cart_ram[128 * 1024];	// (defined below)
+
 void atari_cart_usb_mode(void)
 {
 	gpio_set_dir_in_masked(RD_GPIO_MASK);
 	gpio_put(RD5_PIN, 0);
+	if (nes_link) { nes_start(cart_ram, (const uintptr_t *)(void *)cart_ram, cart_ram, cart_ram); nes_main(); }
 }
 
 /*

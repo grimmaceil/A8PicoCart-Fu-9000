@@ -1,0 +1,65 @@
+// The emulator's platform side (InfoNES_System.h's callbacks) on nes_video.h's C interface: the firmware's
+// (atari_cart.c) or the host test's (tests/nes/nes_host.cpp) nes_alloc, nes_line, nes_sound and nes_frame
+#include <string.h>
+#include "InfoNES.h"
+#include "InfoNES_System.h"
+#include "nes_video.h"
+
+WORD NesPalette[64];		// the NES colours' grey levels: nes_grey fills it (all 0 until then)
+
+static WORD buf[256];		// the line InfoNES_DrawLine draws, then nes_line takes
+static uint8_t drawn;		// a picture was finished since the last pad read (InfoNES_LoadFrame)
+
+void InfoNES_PreDrawLine(int) { InfoNES_SetLineBuffer(buf, 256); }
+void InfoNES_PostDrawLine(int line) { nes_line(line, buf); }
+int InfoNES_LoadFrame() { drawn = 1; return 0; }
+
+// once a NES frame, at the start of vertical blank: the frame's end for the firmware
+void InfoNES_PadState(DWORD *p1, DWORD *p2, DWORD *sys)
+{
+	uint8_t pad[2];
+	*sys = nes_frame(pad, drawn) ? PAD_SYS_QUIT : 0;
+	*p1 = pad[0];
+	*p2 = pad[1];
+	drawn = 0;
+}
+
+// a sample a scan line (ApuQual[2]): the five voices with upstream's weights (its main.cpp); w6, expansion
+// sound, is a mapper's and mapper 0 has none
+void InfoNES_SoundOutput(int samples, BYTE *w1, BYTE *w2, BYTE *w3, BYTE *w4, BYTE *w5, BYTE *)
+{
+	while (samples--)
+		nes_sound(*w1++ * 6 + *w2++ * 3 + *w3++ * 5 + *w4++ * 51 + *w5++ * 80);
+}
+
+void InfoNES_SoundInit() {}
+int InfoNES_SoundOpen(int, int) { return 1; }
+void InfoNES_SoundClose() {}
+int InfoNES_GetSoundBufferSize() { return 8; }	// APU_MAX_SAMPLES_PER_SYNC
+void InfoNES_MessageBox(const char *, ...) {}
+void InfoNES_Error(const char *, ...) {}
+void InfoNES_DebugPrint(const char *) {}
+void InfoNES_ReleaseRom() {}
+int InfoNES_Menu() { return 0; }
+int InfoNES_ReadRom(const char *) { return -1; }
+
+int nes_start(const uint8_t hdr[16], const uintptr_t *sec, uint8_t *chr, uint8_t *piece)
+{
+	InfoNES_SetRegion(INFONES_REGION_NTSC);
+	InfoNES_Init();						// RAM, SRAM, PPURAM, SPRRAM: nes_alloc (the reset below takes the sound's 40 bytes)
+	memcpy(&NesHeader, hdr, 16);
+	nes_map(sec, NesHeader.byRomSize, piece);
+	// the 8K of graphics to RAM, a byte at a time through sec[]: they start 16 bytes into a file sector and
+	// end 16 bytes into the last
+	for (unsigned i = 0, o = 16 + NesHeader.byRomSize * 16384u; i < 8192; i++, o++)
+		chr[i] = *(const BYTE *)(sec[o >> 9] + (o & 511));
+	VROM = chr;
+	ROM = NULL;							// nothing reads through it: nes_prg does
+	InfoNES_MemorySet(SRAM, 0, SRAM_SIZE);
+	if (InfoNES_Reset() < 0)
+		return 1;
+	FrameSkip = 1;						// a picture every other frame (after the reset: it zeroes FrameSkip)
+	return 0;
+}
+
+void nes_main(void) { InfoNES_Cycle(); }	// returns when nes_frame said quit (PAD_SYS_QUIT)

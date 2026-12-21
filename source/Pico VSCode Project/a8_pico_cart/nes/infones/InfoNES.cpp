@@ -208,7 +208,7 @@ WORD WorkFrameIdx;
 #else
 // WORD WorkFrame[ NES_DISP_WIDTH * NES_DISP_HEIGHT ];
 WORD *WorkLine = nullptr;
-void __not_in_flash_func(InfoNES_SetLineBuffer)(WORD *p, WORD size)
+void InfoNES_SetLineBuffer(WORD *p, WORD size)
 {
   assert(size >= NES_DISP_WIDTH);
   WorkLine = p;
@@ -450,10 +450,10 @@ void InfoNES_Init()
    *    Initialize memory, K6502 and Scanline Table.
    */
 
-  RAM = (BYTE *)Frens::f_malloc(RAM_SIZE);
-  SRAM = (BYTE *)Frens::f_malloc(SRAM_SIZE);
-  PPURAM = (BYTE *)Frens::f_malloc(PPURAM_SIZE);
-  SPRRAM = (BYTE *)Frens::f_malloc(SPRRAM_SIZE);
+  RAM = (BYTE *)nes_alloc(RAM_SIZE);
+  SRAM = (BYTE *)nes_alloc(SRAM_SIZE);
+  PPURAM = (BYTE *)nes_alloc(PPURAM_SIZE);
+  SPRRAM = (BYTE *)nes_alloc(SPRRAM_SIZE);
 
   int nIdx;
 
@@ -493,30 +493,26 @@ void InfoNES_Fin()
 
   // Release a memory for ROM
   InfoNES_ReleaseRom();
-  Frens::f_free(RAM);
-  Frens::f_free(SRAM);
-  Frens::f_free(PPURAM);
-  Frens::f_free(SPRRAM);
-  if (Map5_Wram) { Frens::f_free(Map5_Wram); Map5_Wram = nullptr; }
-  if (Map5_Ex_Vram) { Frens::f_free(Map5_Ex_Vram); Map5_Ex_Vram = nullptr; }
-  if (Map5_Ex_Nam) { Frens::f_free(Map5_Ex_Nam); Map5_Ex_Nam = nullptr; }
+  if (Map5_Wram) { Map5_Wram = nullptr; }
+  if (Map5_Ex_Vram) { Map5_Ex_Vram = nullptr; }
+  if (Map5_Ex_Nam) { Map5_Ex_Nam = nullptr; }
   Map5_Gfx_Mode = 0;
-  if (Map4_Chr_Ram) { Frens::f_free(Map4_Chr_Ram); Map4_Chr_Ram = nullptr; }
-  if (Map85_Chr_Ram) { Frens::f_free(Map85_Chr_Ram); Map85_Chr_Ram = nullptr; }
-  if (Map30_Chr_Ram) { Frens::f_free(Map30_Chr_Ram); Map30_Chr_Ram = nullptr; }
-  if (Map13_Chr_Ram) { Frens::f_free(Map13_Chr_Ram); Map13_Chr_Ram = nullptr; }
-  if (Map96_Chr_Ram) { Frens::f_free(Map96_Chr_Ram); Map96_Chr_Ram = nullptr; }
-  if (Map111_Chr_Ram) { Frens::f_free(Map111_Chr_Ram); Map111_Chr_Ram = nullptr; }
-  if (Map19_Chr_Ram) { Frens::f_free(Map19_Chr_Ram); Map19_Chr_Ram = nullptr; }
-  if (Map185_Dummy_Chr_Rom) { Frens::f_free(Map185_Dummy_Chr_Rom); Map185_Dummy_Chr_Rom = nullptr; }
-  if (Map188_Dummy) { Frens::f_free(Map188_Dummy); Map188_Dummy = nullptr; }
-  if (Map16_Eeprom) { Frens::f_free(Map16_Eeprom); Map16_Eeprom = nullptr; }
-  if (Map555_Ram) { Frens::f_free(Map555_Ram); Map555_Ram = nullptr; }
+  if (Map4_Chr_Ram) { Map4_Chr_Ram = nullptr; }
+  if (Map85_Chr_Ram) { Map85_Chr_Ram = nullptr; }
+  if (Map30_Chr_Ram) { Map30_Chr_Ram = nullptr; }
+  if (Map13_Chr_Ram) { Map13_Chr_Ram = nullptr; }
+  if (Map96_Chr_Ram) { Map96_Chr_Ram = nullptr; }
+  if (Map111_Chr_Ram) { Map111_Chr_Ram = nullptr; }
+  if (Map19_Chr_Ram) { Map19_Chr_Ram = nullptr; }
+  if (Map185_Dummy_Chr_Rom) { Map185_Dummy_Chr_Rom = nullptr; }
+  if (Map188_Dummy) { Map188_Dummy = nullptr; }
+  if (Map16_Eeprom) { Map16_Eeprom = nullptr; }
+  if (Map555_Ram) { Map555_Ram = nullptr; }
   SstFlash_Release();
   MapperChrRam = nullptr; MapperChrRamSize = 0;
   MapperNtRam = nullptr; MapperNtRamSize = 0;
   MapperPrgRam = nullptr; MapperPrgRamSize = 0;
-  if (DRAM) { Frens::f_free(DRAM); DRAM = nullptr; }
+  if (DRAM) { DRAM = nullptr; }
 }
 
 /*===================================================================*/
@@ -1007,7 +1003,7 @@ void InfoNES_Main(int region)
 /*          InfoNES_HSyncDraw() : Render the current scanline        */
 /*                                                                   */
 /*===================================================================*/
-static void __not_in_flash_func(InfoNES_HSyncDraw)()
+static void InfoNES_HSyncDraw()
 {
   /* The game moved the PPU address mid-frame (a $2006 pair) to select the row
      for this line. On hardware the horizontal bits of v are reloaded from t at
@@ -1054,7 +1050,7 @@ static void __not_in_flash_func(InfoNES_HSyncDraw)()
 /*              InfoNES_Cycle() : The loop of emulation              */
 /*                                                                   */
 /*===================================================================*/
-void __not_in_flash_func(InfoNES_Cycle)()
+void InfoNES_Cycle()
 {
   /*
    *  The loop of emulation
@@ -1182,7 +1178,7 @@ void __not_in_flash_func(InfoNES_Cycle)()
 /*              InfoNES_HSync() : A function in H-Sync               */
 /*                                                                   */
 /*===================================================================*/
-int __not_in_flash_func(InfoNES_HSync)()
+int InfoNES_HSync()
 {
   /*
    *  A function in H-Sync
@@ -1337,7 +1333,7 @@ int __not_in_flash_func(InfoNES_HSync)()
 
 namespace
 {
-  void __not_in_flash_func(compositeSprite)(const uint16_t *pal,
+  void compositeSprite(const uint16_t *pal,
                                             const uint8_t *spr,
                                             uint16_t *buf)
   {
@@ -1458,7 +1454,7 @@ namespace
      cycles 257-320, after that line's background fetches, so a trigger
      first takes effect on the next line - the caller passes
      PPU_Scanline + 1. */
-  void __not_in_flash_func(sprLatchLine)(int line)
+  void sprLatchLine(int line)
   {
     for (int i = 0; i < sprLatchCount; ++i)
     {
@@ -1474,7 +1470,7 @@ namespace
 /*              InfoNES_DrawLine() : Render a scanline               */
 /*                                                                   */
 /*===================================================================*/
-void __not_in_flash_func(InfoNES_DrawLine)()
+void InfoNES_DrawLine()
 {
   /*
    *  Render a scanline
@@ -2100,7 +2096,7 @@ void __not_in_flash_func(InfoNES_DrawLine)()
    0 line could make this miss, so -1 (no overlap found) keeps the first opaque
    row: a hit that comes early is a glitch, one that never comes hangs the game
    in its $2002 loop. nFirstRow is that first opaque row. */
-static int __not_in_flash_func(InfoNES_SprHitBgLine)(int nFirstRow)
+static int InfoNES_SprHitBgLine(int nFirstRow)
 {
   // MMC5 extended attributes take each tile's bank from ExRAM; not modelled.
   if (Map5_Gfx_Mode == 1)
@@ -2183,7 +2179,7 @@ static int __not_in_flash_func(InfoNES_SprHitBgLine)(int nFirstRow)
 /* InfoNES_GetSprHitY() : Get a position of scanline hits sprite #0  */
 /*                                                                   */
 /*===================================================================*/
-void __not_in_flash_func(InfoNES_GetSprHitY)()
+void InfoNES_GetSprHitY()
 {
   /*
    * Get a position of scanline hits sprite #0
@@ -2319,7 +2315,7 @@ void __not_in_flash_func(InfoNES_GetSprHitY)()
 /*            InfoNES_SetupChr() : Develop character data            */
 /*                                                                   */
 /*===================================================================*/
-void __not_in_flash_func(InfoNES_SetupChr)()
+void InfoNES_SetupChr()
 {
   /*
    *  Develop character data

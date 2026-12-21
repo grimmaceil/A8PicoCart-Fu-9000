@@ -253,7 +253,7 @@ extern int ApuQuality;
 /* Maximum samples produced per Vsync at the highest quality setting.
  * NTSC @ 44100 Hz / 60 Hz = 735; PAL @ 44100 Hz / 50 Hz = 882. Buffers are
  * sized to PAL worst-case so the same allocations cover both regions. */
-#define APU_MAX_SAMPLES_PER_SYNC 882
+#define APU_MAX_SAMPLES_PER_SYNC 8 /* A8PicoNES: one sample a scan line (ApuQual[2]) */
 
 /*-------------------------------------------------------------------*/
 /*  Rectangle Wave #1 resources                                      */

@@ -28,4 +28,43 @@ USB, DVI, menu and settings code. The three headers its submodules supply are
 
 ## Local edits
 
-None yet.
+Every change to the files above since the import commit
+(`git diff <import>.. -- .` shows them all):
+
+1. The core runs from flash: every `__not_in_flash_func(name)` is `name`
+   (the name stays, the section attribute goes): `InfoNES.cpp` 10,
+   `K6502.cpp` 7, `K6502_rw.h` 2, `InfoNES_pAPU.cpp` 35 (12 of them data
+   tables: `pulse_*`, `triangle_50`, `pulse_waves`, `ApuAtl`,
+   `ApuFreqLimit`, `ApuNoiseFreq*`, `ApuDpcmCycles*`),
+   `mapper/InfoNES_Mapper_000.cpp` 8. Why: those sections go into `.data`,
+   and `.data` is copied at power-on, by crt0 at the ring oscillator's
+   clock, before the 400/800's cartridge check (`atari_cart.c`, "Power-on").
+2. `InfoNES_pAPU.h`: `APU_MAX_SAMPLES_PER_SYNC` 882 is 8: one sample a scan
+   line (edit 3), so the sound's buffers are 5 x 8 bytes.
+3. `InfoNES_pAPU.cpp`: `ApuQual`'s third row (`pAPU_QUALITY` stays 3) is
+   `{0x71F0DDB2, 0x71F0DDB2, 0x71F0DDB2, 65536, 114, 15720, 7471104}`: one
+   sample a NES scan line (114 CPU cycles), 262 x 60 = 15,720 a second.
+4. The emulator's RAM: the four `Frens::f_malloc` calls in `InfoNES_Init`
+   (`InfoNES.cpp`) and the one in `InfoNES_pAPUInit` (`InfoNES_pAPU.cpp`)
+   are `nes_alloc` (`nes_video.h`, through `../shim/FrensHelpers.h`: the
+   firmware's takes it from `cart_ram`, never freed); the `Frens::f_free`
+   calls in `InfoNES_Fin` and `InfoNES_pAPUDone` are gone (both never run).
+5. The program ROM read in place, 512 bytes at a time (the cartridge
+   engine's row scheme, `bigcart.h`: a word a 512-byte file sector, its
+   address less its offset; `nes_map` in `../../nes_video.c` fills it):
+   - `K6502_rw.h` includes `nes_video.h`.
+   - `K6502_Read`, `$8000-$FFFF`: `ROMBANK[(wAddr - 0x8000) >> 13][wAddr &
+     0x1fff]` is `*(const BYTE *)(nes_prg[(wAddr - 0x7FF0) >> 9] + wAddr)`,
+     a table load and an add as before.
+   - `K6502_Write`, `$4014` (sprite DMA): the four copies from `ROMBANK0-3`
+     are one 256-byte loop through `nes_prg` (a page can cross a sector).
+   - `mapper/InfoNES_Mapper_000.cpp`: `Map0_Init`'s `ROMBANKn = ROMPAGE(n)`
+     lines are gone; its `PPUBANK[n] = VROMPAGE(n)` lines stay (`VROM` is the
+     graphics' 8K in RAM: `nes_start`).
+
+   No other read of the program ROM is left: `ROM` is NULL in a session
+   (`../nes_port.cpp`); `ROMBANK`, `ROMPAGE` and `ROMLASTPAGE` are left in
+   declarations, definitions and comments only (the other mappers used them).
+
+Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
+`mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.

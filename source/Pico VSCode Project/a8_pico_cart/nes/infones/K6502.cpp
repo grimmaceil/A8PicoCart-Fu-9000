@@ -609,7 +609,7 @@ void K6502_Set_Int_Wiring(BYTE byNMI_Wiring, BYTE byIRQ_Wiring)
   IRQ_Wiring = byIRQ_Wiring;
 }
 
-static void __not_in_flash_func(procNMI)()
+static void procNMI()
 {
   // Dispose of it if there is an interrupt requirement
   if (NMI_State != NMI_Wiring)
@@ -954,7 +954,7 @@ static __attribute__((noinline)) bool K6502_Undocumented(BYTE byCode)
   }
 }
 
-static void __not_in_flash_func(step)(int wClocks)
+static void step(int wClocks)
 {
   /*
  *  Only the specified number of the clocks execute Op.
@@ -1879,7 +1879,7 @@ static void __not_in_flash_func(step)(int wClocks)
 /* step() split at the K6502_BreakAt() cycle. There the DMC model raises its
    IRQ, which is taken on that cycle rather than at the next slice, and the
    rest of the slice runs after it. K6502_RaiseNmi() splits it the same way. */
-static void __not_in_flash_func(stepSliced)(int wClocks)
+static void stepSliced(int wClocks)
 {
   for (;;)
   {
@@ -1921,7 +1921,7 @@ static void __not_in_flash_func(stepSliced)(int wClocks)
   }
 }
 
-void __not_in_flash_func(K6502_Step)(int wClocks)
+void K6502_Step(int wClocks)
 {
   if (NMI_State != NMI_Wiring)
   {
@@ -1936,7 +1936,7 @@ void __not_in_flash_func(K6502_Step)(int wClocks)
 // Addressing Op.
 // Data
 // Absolute,X
-static BYTE __not_in_flash_func(K6502_ReadAbsX)()
+static BYTE K6502_ReadAbsX()
 {
   WORD wA0, wA1;
   wA0 = AA_ABS;
@@ -1945,7 +1945,7 @@ static BYTE __not_in_flash_func(K6502_ReadAbsX)()
   return K6502_Read(wA1);
 };
 // Absolute,Y
-static BYTE __not_in_flash_func(K6502_ReadAbsY)()
+static BYTE K6502_ReadAbsY()
 {
   WORD wA0, wA1;
   wA0 = AA_ABS;
@@ -1954,7 +1954,7 @@ static BYTE __not_in_flash_func(K6502_ReadAbsY)()
   return K6502_Read(wA1);
 };
 // (Indirect),Y
-static BYTE __not_in_flash_func(K6502_ReadIY)()
+static BYTE K6502_ReadIY()
 {
   WORD wA0, wA1;
   wA0 = K6502_ReadZpW(K6502_Read(PC++));

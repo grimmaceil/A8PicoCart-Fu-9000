@@ -19,6 +19,7 @@
 #include "InfoNES_pAPU.h"
 #include <pico.h>
 #include "zapper.h" /* NES Zapper on controller port 2 ($4017 bits 3/4) */
+#include "nes_video.h" /* nes_prg: the program ROM read in place, a word a 512-byte file sector */
 
 /* CPU cycle counter (defined in K6502.cpp), needed here for OAM DMA penalty. */
 extern int g_wPassedClocks;
@@ -54,7 +55,7 @@ static inline BYTE K6502_ReadZp(BYTE byAddr)
 /*               K6502_Read() : Reading operation                    */
 /*                                                                   */
 /*===================================================================*/
-static inline BYTE __not_in_flash_func(K6502_Read)(WORD wAddr)
+static inline BYTE K6502_Read(WORD wAddr)
 {
   /*
  *  Reading operation
@@ -116,7 +117,7 @@ static inline BYTE __not_in_flash_func(K6502_Read)(WORD wAddr)
       return NsfBank4K[(wAddr - 0x8000) >> 12][wAddr & 0xFFF];
     }
 #endif
-    return ROMBANK[(wAddr - 0x8000) >> 13][wAddr & 0x1fff];
+    return *(const BYTE *)(nes_prg[(wAddr - 0x7FF0) >> 9] + wAddr); /* a table load and an add, as the bank lookup it replaces */
   }
 
   switch (wAddr & 0xe000)
@@ -257,7 +258,7 @@ static inline BYTE __not_in_flash_func(K6502_Read)(WORD wAddr)
 /*               K6502_Write() : Writing operation                    */
 /*                                                                   */
 /*===================================================================*/
-static inline void __not_in_flash_func(K6502_Write)(WORD wAddr, BYTE byData)
+static inline void K6502_Write(WORD wAddr, BYTE byData)
 {
   /*
  *  Writing operation
@@ -505,20 +506,12 @@ static inline void __not_in_flash_func(K6502_Write)(WORD wAddr, BYTE byData)
         InfoNES_MemoryCopy(SPRRAM, &SRAM[((WORD)byData << 8) & 0x1fff], SPRRAM_SIZE);
         break;
 
-      case 0x4: /* ROM BANK 0 */
-        InfoNES_MemoryCopy(SPRRAM, &ROMBANK0[((WORD)byData << 8) & 0x1fff], SPRRAM_SIZE);
-        break;
-
-      case 0x5: /* ROM BANK 1 */
-        InfoNES_MemoryCopy(SPRRAM, &ROMBANK1[((WORD)byData << 8) & 0x1fff], SPRRAM_SIZE);
-        break;
-
-      case 0x6: /* ROM BANK 2 */
-        InfoNES_MemoryCopy(SPRRAM, &ROMBANK2[((WORD)byData << 8) & 0x1fff], SPRRAM_SIZE);
-        break;
-
-      case 0x7: /* ROM BANK 3 */
-        InfoNES_MemoryCopy(SPRRAM, &ROMBANK3[((WORD)byData << 8) & 0x1fff], SPRRAM_SIZE);
+      case 0x4: /* $8000-$FFFF: the program ROM through nes_prg, a byte at a time (a page can cross a file sector) */
+      case 0x5:
+      case 0x6:
+      case 0x7:
+        for (WORD a = (WORD)byData << 8, i = 0; i < SPRRAM_SIZE; ++i, ++a)
+          SPRRAM[i] = *(const BYTE *)(nes_prg[(a - 0x7FF0) >> 9] + a);
         break;
       }
       break;
