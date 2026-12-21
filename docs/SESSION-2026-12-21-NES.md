@@ -134,3 +134,15 @@ when written). The mapper engine's design is drafted
 (`2026-12-21-nes-mapper-engine-design.md`), not yet approved; the proposed
 gate is 0 underruns in two minutes of play. On v0.0.3 the owner reported:
 "pacman played fine".
+
+## Scaling by core (the owner, 2026-12-21)
+
+- **NES (256 x 240) and Sega Master System (256 x 192) need scaling**; the
+  SMS only across (its 192 lines are the Atari's 192).
+- **Game Boy (160 x 144) and the 2600 are 1 to 1 in pixels.** The 2600's
+  pixel is the computer's colour clock, so its shape is exact. The Game
+  Boy's pixels are square and the Atari's 160-wide pixels are not: "GB
+  aspect a little off" (accepted by the owner). Its four shades are one
+  4-colour mode with no per-line writes.
+So the stream engine's scaler is a per-core part: none, across only, or
+across and down (the NES's 3-to-2 and the blended sixth line).
