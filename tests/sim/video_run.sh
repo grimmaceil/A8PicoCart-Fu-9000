@@ -18,12 +18,13 @@
 # POKEY muted, the menu by itself; core 1 faulting in a read it serves
 # (fault1=): D0-D7 let go at once, never driven again; and a NES game (NES_ROM:
 # the user's, never in the repo; a SKIP line without it) played through the
-# same player on a 400/800 and an 800XL, field 41's window compared with
-# nes_host's frame 41 (built by tests/nes/run_nes_host.sh; Pac-Man's first
+# same player on a 400/800 and an 800XL, fields 40 and 41's windows compared
+# with nes_host's frame 41 (built by tests/nes/run_nes_host.sh; Pac-Man's first
 # picture is its frame 36), the key at frame 45 whatever FIELDS, once with the
 # player's marker read missed at frame 47 instead of a key (VID_QUIT with no
-# VID_STOP: the session ends by it) and once with core 1 faulting at frame 8:
-#   [NES_ROM=GAME.NES] tests/sim/video_run.sh [FIELDS] [FIRMWARE.uf2]
+# VID_STOP: the session ends by it) and once with core 1 faulting at frame 8;
+# NES_ROM2, a second game if given (a 32K program, say), once on a 400/800:
+#   [NES_ROM=GAME.NES [NES_ROM2=GAME2.NES]] tests/sim/video_run.sh [FIELDS] [FIRMWARE.uf2]
 # FIELDS: the frame the key goes down (default 30: the firmware's own measure of
 # the machine sets the sound's rate from field 21 on, so a run must go past
 # that; a run is a minute or two, rp2040js runs ~100 s per simulated second).
@@ -52,12 +53,14 @@ if [ "${1:-}" = mk ] || [ ! -f "$IMGS/fs-k5.img" ]; then
 	python3 "$HERE/../video/mkclip.py" "$IMGS/k5" fps=30000/1001 frames=5 packed
 	for c in clip clipp c25 c30p c5 k30 g25p k5; do "$IMGS/mkflashfs" "$IMGS/fs-$c.img" "$IMGS/$c.A8V" > /dev/null; done
 fi
-NB="$(basename "${NES_ROM:-}")" NF=41		# the game's file name (the image's, the host's folder); the field compared
-if [ -f "${NES_ROM:-}" ] && { [ "${1:-}" = mk ] || [ ! -f "$IMGS/fs-$NB.img" ]; }; then
-	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "$NES_ROM" > /dev/null
-	NES_ROM="$NES_ROM" "$HERE/../nes/run_nes_host.sh" "$IMGS/$NB.host" > /dev/null
-	"$IMGS/$NB.host/nes_host" "$NES_ROM" $((NF + 1)) "$IMGS/$NB.host" > /dev/null		# (its picture of frame NF: fNNN-a.pgm)
-fi
+NF=41		# the field compared with nes_host's picture
+for G in "${NES_ROM:-}" "${NES_ROM2:-}"; do		# each game's image and host pictures, by its file name
+	NB="$(basename "$G")"
+	[ -f "$G" ] && { [ "${1:-}" = mk ] || [ ! -f "$IMGS/fs-$NB.img" ]; } || continue
+	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "$G" > /dev/null
+	NES_ROM="$G" "$HERE/../nes/run_nes_host.sh" "$IMGS/$NB.host" > /dev/null
+	"$IMGS/$NB.host/nes_host" "$G" $((NF + 1)) "$IMGS/$NB.host" > /dev/null		# (its picture of frame NF: fNNN-a.pgm)
+done
 [ "${1:-}" != mk ] || exit 0
 FIELDS="${1:-30}"
 UF2="${2:-$HERE/../../build/a8_pico_cart.uf2}"
@@ -89,11 +92,12 @@ run clipp machine=pal button=12:250:5 hold=300
 run clip machine=ntsc fields="$FIELDS" fault1=8
 # a NES game: the emulator on core 0 a field a NES frame, every pin on every cycle, field NF's picture the host's
 if [ -f "${NES_ROM:-}" ]; then
-	nrun() { echo "### $NB $*"; node "$HERE/video_sim.mjs" "$UF2" "${UF2%.uf2}.elf.map" "$IMGS/fs-$NB.img" "$NES_ROM" host="$IMGS/$NB.host/$(printf 'f%03d' $NF)-a.pgm" fields=$((NF + 4)) "$@"; }
-	nrun machine=ntsc
-	nrun machine=ntsc xl
-	nrun machine=ntsc miss=$((NF + 6))		# the player gone at a marker it missed: QUIT with no STOP ends the session
-	nrun machine=ntsc fault1=8				# core 1 faulting in a read it serves: D0-D7 let go
+	nrun() { NB="$(basename "$1")"; echo "### $NB ${*:2}"; node "$HERE/video_sim.mjs" "$UF2" "${UF2%.uf2}.elf.map" "$IMGS/fs-$NB.img" "$@" host="$IMGS/$NB.host/$(printf 'f%03d' $NF)-a.pgm" fields=$((NF + 4)); }
+	nrun "$NES_ROM" machine=ntsc
+	nrun "$NES_ROM" machine=ntsc xl
+	nrun "$NES_ROM" machine=ntsc miss=$((NF + 6))		# the player gone at a marker it missed: QUIT with no STOP ends the session
+	nrun "$NES_ROM" machine=ntsc fault1=8				# core 1 faulting in a read it serves: D0-D7 let go
+	[ ! -f "${NES_ROM2:-}" ] || nrun "$NES_ROM2" machine=ntsc
 else
 	echo "SKIP video_run's NES game: set NES_ROM"
 fi
@@ -138,6 +142,6 @@ done
 # a NES game: the pin check given D0 an output in a cycle not a cart read (the firmware untouched); a byte of field NF's
 # window flipped in the firmware's RAM once built, before it's shown (not the host's picture)
 if [ -f "${NES_ROM:-}" ]; then
-	for ctl in pin nespic; do nrun machine=ntsc ctl=$ctl; done
+	for ctl in pin nespic; do nrun "$NES_ROM" machine=ntsc ctl=$ctl; done
 fi
 echo "video_run: PASS"

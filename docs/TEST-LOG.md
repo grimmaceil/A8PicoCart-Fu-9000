@@ -19,6 +19,36 @@ keeps the history, superseded builds included.
 
 ## NES, v0.0.1
 
+**v0.0.1 as handed over (2026-12-20): `1f5bcb7`, md5 `a77111dd`** (text
+288,680). It replaces the first v0.0.1 session build (`918dad2`, md5
+`5b9f0bcd`), which was never flashed: **superseded, not to be flashed**.
+Three fixes from the pin-safety check (the source, the compiled code, a
+judge who rebuilt both; plan Task 4c), each with a test that failed first:
+
+- `838be04`: a session ends on VID_QUIT with no VID_STOP (the player gone
+  at a marker it missed). Before, the emulator waited for ever for room in
+  the ring and the 6502 for the menu (vsim `quit=`, video_sim `miss=`).
+- `5465a99`: the graphics block is 8,200 bytes, the last 8 zero:
+  `InfoNES_DrawLine` read up to 8 bytes past the 8,192 (a fine Y of 8-15
+  once `$2007`'s increments set `PPU_Addr` bit 15; no real game here
+  reached it in 600 frames, a made-up file did, under ASan).
+- `1f5bcb7`: a fault on core 1 lets go of D0-D7 first (`hardfault_report`).
+  Before, the data bus stayed driven against the Atari until the cart's
+  button (video_sim `fault1=`: never released; now 148 ns). The one place
+  this firmware's pins do other than the cart's, only to release them.
+
+Checks: the build without warnings; `tests/engine_identity.py`: the 14
+timed functions `same` (`hardfault_report` differs by the release, 7
+instructions, and one register choice; `isr_hardfault` `same`);
+`tests/stack_room.sh` ok (core 0 7,448 bytes deep of 7,936, core 1 136 of
+256); `tests/ram_only.sh` PASS; `mkrom.py --check` (`rom.h`, `vplayer.h`
+match); `run_tests` with Pac-Man and with Galaga PASS; `sim/video_run.sh`
+with Pac-Man and Galaga (`NES_ROM2`), the controls too: 30 runs PASS, the
+24 controls each failed for its own reason, the pins of all 54
+`{13-20, 26, 27}`. Busy a NES frame by rp2040js's count (not the Pico's):
+Pac-Man 44 frames, mean 9,595 us, 5,108 to 14,589; Galaga 9,659, 4,968 to
+14,871; no underruns.
+
 The NES cartridge's first build (branch `nes`, this repo; the plan:
 [2026-12-19-nes-grey-first-build.md](superpowers/plans/2026-12-19-nes-grey-first-build.md),
 Task 1): the cart's `video-pal` 70c7f57 (v0.3.11) with the InfoNES core

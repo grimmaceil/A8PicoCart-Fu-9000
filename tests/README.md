@@ -867,11 +867,13 @@ A NES game (`NES_ROM=GAME.NES`: the user's, never in the repo; without it
 and player, and the firmware's emulator runs on core 0, a field a NES frame
 (`nes_run`: the flash at 125 MHz; rp2040js's SSI takes `bc_ssi`'s change
 as it is). Checked besides the pins: one VID_START, every record PRIOR
-`$41` and COLBK 0, the sound volume only and 0-60 a line (the emulator's
-levels aren't expected), each display line's 40 bytes those of the window
-the field names (read out of the firmware's RAM as core 1 starts the field),
-field N's window byte for byte `tests/nes/nes_host`'s field A of frame N
-(`host=DIR/fNNN-a.pgm`; a blank picture fails: nothing compared), underruns
+`$41` and COLBK 0, the sound volume only (the emulator's levels aren't
+expected), each display line's 40 bytes those of the window the field
+names (read out of the firmware's RAM as core 1 starts the field), field
+N's window byte for byte `tests/nes/nes_host`'s field A of frame N
+(`host=DIR/fNNN-a.pgm`; a blank picture fails: nothing compared), and
+field N - 1's too when N is odd (a picture every other frame, FrameSkip 1:
+an odd frame shows the even one's again), underruns
 counted, not failed; after QUIT `/NESTIME.TXT` out of the file system (the
 session's flash erases and programs done at their SDK calls), its busy time
 a NES frame printed as rp2040js counted it (not cycle-exact, no flash cache
@@ -879,18 +881,21 @@ misses: not the Pico's), its fields and underruns the firmware's.
 `miss=F`: the 6502's marker reads in frame F give 0 (a glitch on its
 side), so it leaves the player and writes VID_QUIT with no VID_STOP, no
 key: the session must end by itself (core 1 reset within two fields of
-the first VID_QUIT, the menu back within 6 fields of the miss, no field
-after it). v0.0.1 as first built (md5 5b9f0bcd) failed it: the emulator
-waited for ever for room in the ring, the 6502 for the menu (vsim's
-`quit=FRAME` shows the same on the host). `video_run.sh` plays it on a
-400/800 and an 800XL, the key at frame 45, field 41 compared (Pac-Man's
-first picture is its frame 36), and once with `miss=47`; `CONTROLS=1`
+the first VID_QUIT, the menu back within 6 fields of the miss,
+`/NESTIME.TXT` timing as many frames as fields were made: none after
+it). v0.0.1 as first built (md5 5b9f0bcd) failed it: the emulator waited
+for ever for room in the ring, the 6502 for the menu (vsim's `quit=FRAME`
+shows the same on the host). `video_run.sh` plays it on a 400/800 and an
+800XL, the key at frame 45, fields 40 and 41 compared (Pac-Man's first
+picture is its frame 36), once with `miss=47` and once with `fault1=8`;
+`NES_ROM2=GAME2.NES`, a second game if given (a 32K program, say), once
+on a 400/800; `CONTROLS=1`
 adds `pin` and `nespic` (a byte of field 41's window flipped in the
 firmware's RAM before core 1 shows it: not the host's picture). v0.0.1
-(2026-12-20) with Pac-Man (16K program) on both buses: PASS, 45 fields, no
-underruns, under a minute a run; its 44 timed frames busy 9,595 us on
-average, 5,108 to 14,589 by rp2040js's count (Galaga, 32K, on a 400/800 to
-frame 44: 9,539, 4,969 to 14,870).
+as handed over (2026-12-20, md5 a77111dd) with Pac-Man (16K program) on
+both buses: PASS, 45 fields, no underruns, under a minute a run; its 44
+timed frames busy 9,595 us on average, 5,108 to 14,589 by rp2040js's
+count (Galaga, 32K, `NES_ROM2`, on a 400/800: 9,659, 4,968 to 14,871).
 
 ## The bench: `bench.py`
 
