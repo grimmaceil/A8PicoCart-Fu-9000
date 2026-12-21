@@ -858,8 +858,11 @@ the run goes on (the cart serves nothing more: the 6502 leaves at its next
 marker read and writes VID_QUIT a field, the menu never back: the cart's
 button's to end); before the fault every check as in any run. v0.0.1 as
 first built left them driven (the cart's handler): contention in 358,334
-checks of 119,464 cycles; now 148 ns, then none. `video_run.sh` runs it
-in a video and in a NES session.
+checks of 119,464 cycles; now 148 ns, then none (rp2040js's count: it
+models no flash cache, so a fetch from flash costs what one from RAM does;
+the path from the RAM vector table to the release, `isr_hardfault` and
+`hardfault_report`, is RAM code, since md5 80abe109). `video_run.sh` runs
+it in a video and in a NES session.
 
 A NES game (`NES_ROM=GAME.NES`: the user's, never in the repo; without it
 `video_run.sh` prints a SKIP line): `video_sim.mjs` takes a `.NES` in an
@@ -892,7 +895,8 @@ picture is its frame 36), once with `miss=47` and once with `fault1=8`;
 on a 400/800; `CONTROLS=1`
 adds `pin` and `nespic` (a byte of field 41's window flipped in the
 firmware's RAM before core 1 shows it: not the host's picture). v0.0.1
-as handed over (2026-12-20, md5 a77111dd) with Pac-Man (16K program) on
+as first handed over (2026-12-20, md5 a77111dd; 80abe109 moves only
+`isr_hardfault` into RAM) with Pac-Man (16K program) on
 both buses: PASS, 45 fields, no underruns, under a minute a run; its 44
 timed frames busy 9,595 us on average, 5,108 to 14,589 by rp2040js's
 count (Galaga, 32K, `NES_ROM2`, on a 400/800: 9,659, 4,968 to 14,871).

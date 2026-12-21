@@ -2609,12 +2609,12 @@ volatile bool diag_in_menu = true;
 
 static void video_fault_paint(void);
 
-// A fault on core 1 lets go of D0-D7 first (isr_hardfault before it only finds the frame: 148 ns in all in
-// rp2040js, tests/sim fault1=): its engines set them to outputs before they load the byte they serve
-// (emulate_video: SET_DATA_MODE_OUT, then lp[addr] or win[addr]), so a fault on that load would leave the Pico
-// driving the data bus against the Atari until the cart's button or power-off (this core loops below). The one
-// place this firmware's pins do other than the cart's, and only to release them (the user, 2026-12-20). Core 0's
-// path is the cart's: core 1 goes on serving (the red picture)
+// A fault on core 1 lets go of D0-D7 first (isr_hardfault before it, RAM code too, only finds the frame: 148 ns
+// in all by rp2040js's count, tests/sim fault1=, no flash cache modelled): its engines set them to outputs
+// before they load the byte they serve (emulate_video: SET_DATA_MODE_OUT, then lp[addr] or win[addr]), so a
+// fault on that load would leave the Pico driving the data bus against the Atari until the cart's button or
+// power-off (this core loops below). The one place this firmware's pins do other than the cart's, and only to
+// release them (the user, 2026-12-20). Core 0's path is the cart's: core 1 goes on serving (the red picture)
 void __no_inline_not_in_flash_func(hardfault_report)(const uint32_t *frame)
 {
 	if (sio_hw->cpuid)
@@ -2626,8 +2626,10 @@ void __no_inline_not_in_flash_func(hardfault_report)(const uint32_t *frame)
 	while (1) ;		// as the SDK's handler: this core stops
 }
 
-// replaces the SDK's (crt0.S, weak): find the exception frame, then report
-void __attribute__((naked)) isr_hardfault(void)
+// replaces the SDK's (crt0.S, weak): find the exception frame, then report. In RAM, as the vector table
+// (.ram_vector_table) and hardfault_report: core 1's release must not wait on XIP, which is down while core 0
+// programs flash (ATR 400 mode serves on core 1 meanwhile) and busy with core 0's emulator in a NES session
+void __attribute__((naked)) __not_in_flash_func(isr_hardfault)(void)
 {
 	__asm volatile (
 		"movs r0, #4\n"

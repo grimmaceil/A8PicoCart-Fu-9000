@@ -19,11 +19,18 @@ keeps the history, superseded builds included.
 
 ## NES, v0.0.1
 
-**v0.0.1 as handed over (2026-12-20): `1f5bcb7`, md5 `a77111dd`** (text
-288,680). It replaces the first v0.0.1 session build (`918dad2`, md5
-`5b9f0bcd`), which was never flashed: **superseded, not to be flashed**.
-Three fixes from the pin-safety check (the source, the compiled code, a
-judge who rebuilt both; plan Task 4c), each with a test that failed first:
+**v0.0.1 as handed over (2026-12-20): Task 4c's review fixes, round 1
+(`bb66103`'s child), md5 `80abe109`** (text 288,688): `isr_hardfault` in
+RAM (0x20000dd8, `.time_critical`; it was flash, 0x10003a08), so a fault
+on core 1 reaches the release with no XIP fetch: XIP is down while core 0
+programs flash (ATR 400 mode, core 1 serving) and core 0's emulator owns
+its cache in a NES session. Its 11 instructions `same`, the vector table's
+HardFault word 0x20000dd9. It replaces `1f5bcb7`, md5 `a77111dd` (text
+288,680, the handler in flash), and the first v0.0.1 session build
+(`918dad2`, md5 `5b9f0bcd`); neither was flashed: **superseded, not to be
+flashed**. Three fixes from the pin-safety check (the source, the compiled
+code, a judge who rebuilt both; plan Task 4c), each with a test that failed
+first:
 
 - `838be04`: a session ends on VID_QUIT with no VID_STOP (the player gone
   at a marker it missed). Before, the emulator waited for ever for room in
@@ -34,12 +41,18 @@ judge who rebuilt both; plan Task 4c), each with a test that failed first:
   reached it in 600 frames, a made-up file did, under ASan).
 - `1f5bcb7`: a fault on core 1 lets go of D0-D7 first (`hardfault_report`).
   Before, the data bus stayed driven against the Atari until the cart's
-  button (video_sim `fault1=`: never released; now 148 ns). The one place
+  button (video_sim `fault1=`: never released; now 148 ns, rp2040js's
+  count, no flash cache modelled: not the Pico's). The one place
   this firmware's pins do other than the cart's, only to release them.
 
-Checks: the build without warnings; `tests/engine_identity.py`: the 14
-timed functions `same` (`hardfault_report` differs by the release, 7
-instructions, and one register choice; `isr_hardfault` `same`);
+Checks on `80abe109` (what moving `isr_hardfault` touches): the build
+without warnings; the 14 timed functions `same`; `hardfault_report` and
+`isr_hardfault` `same` as `a77111dd`'s; `stack_room`, `ram_only` as below;
+`fault1=8` in a clip and in Pac-Man PASS, 148 ns again (rp2040js fetches
+flash as fast as RAM). Checks on `a77111dd`: the build without warnings;
+`tests/engine_identity.py`: the 14 timed functions `same`
+(`hardfault_report` differs by the release, 7 instructions, and one
+register choice; `isr_hardfault` `same`);
 `tests/stack_room.sh` ok (core 0 7,448 bytes deep of 7,936, core 1 136 of
 256); `tests/ram_only.sh` PASS; `mkrom.py --check` (`rom.h`, `vplayer.h`
 match); `run_tests` with Pac-Man and with Galaga PASS; `sim/video_run.sh`
