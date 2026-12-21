@@ -2271,13 +2271,15 @@ static void video_run(void)
 #include "nes_session.h"
 
 // What a session keeps in cart_ram above the windows, the ring and the player's image (NES_DATA_AT; the trace
-// at the end): the 16K program's piece, the graphics, the file's sector table (nes_start's alone), the
-// emulator's RAM (nes_alloc) and the flash clock's way back (bc_env_t: read while the SSI changes, so RAM)
+// at the end): the 16K program's piece, the graphics (8 zero bytes after them: NES_CHR_SIZE), the file's sector
+// table (nes_start's alone), the emulator's RAM (nes_alloc) and the flash clock's way back (bc_env_t: read while
+// the SSI changes, so RAM)
 #define NES_PIECE_AT	NES_DATA_AT
 #define NES_CHR_AT		(NES_PIECE_AT + 512)
-#define NES_SEC_AT		(NES_CHR_AT + 8192)
+#define NES_SEC_AT		(NES_CHR_AT + NES_CHR_SIZE)
 #define NES_HEAP_AT		(NES_SEC_AT + NES_SECTORS * sizeof(uintptr_t))
 #define NES_ENV_AT		(NES_HEAP_AT + NES_HEAP)
+// 44,352 + 512 + 8,200 + 324 + 26,920 + 348 (bc_env_t) + 16,424 (vtrace_t) = 97,080 of 131,072
 _Static_assert(NES_ENV_AT + sizeof(bc_env_t) + sizeof(vtrace_t) <= sizeof(cart_ram), "a NES session and the trace fit in cart_ram");
 
 // the emulator's ends (nes_video.h): its RAM from NES_HEAP_AT on, never freed (nes_open sets nes_heap); the
@@ -2330,6 +2332,7 @@ static int __attribute__((noinline)) nes_open(const char *path, char *msg)
 	}
 	f_close(&fil);
 	nes_heap = &cart_ram[NES_HEAP_AT];
+	memset(&cart_ram[NES_CHR_AT + 8192], 0, NES_CHR_SIZE - 8192);	// (the graphics' tail: what the overread finds)
 	if (!m && nes_start(hdr, sec, &cart_ram[NES_CHR_AT], &cart_ram[NES_PIECE_AT]))
 		m = "NES: mapper not supported";
 	if (m) {

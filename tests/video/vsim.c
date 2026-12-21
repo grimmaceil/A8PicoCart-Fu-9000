@@ -960,7 +960,7 @@ int main(int argc, char **argv)
 	cyc_us = period ? period / (LN * 114) : 2e6 / (gpal ? 3546895 : 3579545);	// (twice the CPU clocks, Hz)
 	release = key_at + 10;
 	if (nes) {		// as nes_open and nes_run: the file's sectors (in one piece here: nes_host has them scattered)
-		static uint8_t g[NES_FILE_MAX + 1], chr[8192], piece[512];
+		static uint8_t g[NES_FILE_MAX + 1], chr[NES_CHR_SIZE], piece[512];
 		uintptr_t sec[NES_SECTORS];
 		FILE *gf = fopen(file, "rb");
 		if (!gf) { perror(file); return 2; }

@@ -22,7 +22,7 @@ int  nes_frame(uint8_t pad[2], int drawn);	// once a NES frame: publishes a fiel
 // called by the firmware; defined in nes_port.cpp
 int  nes_start(const uint8_t hdr[16], const uintptr_t *sec, uint8_t *chr, uint8_t *piece);
 											// hdr: the file's first 16 bytes; sec[k]: where file sector k (512 bytes) is in memory;
-											// chr: 8,192 bytes of RAM for the graphics; piece: 512 bytes of RAM. 0 ok
+											// chr: NES_CHR_SIZE bytes of RAM for the graphics, the last 8 zero; piece: 512 bytes of RAM. 0 ok
 void nes_main(void);						// InfoNES_Cycle(): returns when nes_frame returned 1
 // the program ROM read in place; defined in nes_video.c, read by K6502_rw.h (which includes nes_video.h)
 extern uintptr_t nes_prg[65];				// the byte at CPU address a ($8000-$FFFF): *(const uint8_t *)(nes_prg[(a - 0x7FF0) >> 9] + a)
@@ -31,6 +31,9 @@ void nes_map(const uintptr_t *sec, unsigned prg16k, uint8_t *piece);	// fills ne
 // the picture, the pads, the sound and the file, as the Atari side takes them (nes_video.c)
 #define NES_DATA_AT		(4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 2 * VID_BLOCK)	// in cart_ram: after the windows, ring and player image (44,352; video.h's names)
 #define NES_HEAP		26920		// nes_alloc's bytes: RAM 2,048, SRAM 8,192, PPURAM 16,384, SPRRAM 256, the sound's 5 x 8
+#define NES_CHR_SIZE	8200		// nes_start's chr: the 8,192 bytes of graphics and 8 zero ones. InfoNES_DrawLine reads a tile's
+									// second plane at data[8] with the fine Y PPU_Addr >> 12, 8-15 once $2007's increments set
+									// bit 15 mid-frame: up to 8 bytes past tile $FF of the last 1K (InfoNES.cpp:1598, 1653, 1737)
 #define NES_FILE_MAX	40976		// 16 + 32,768 PRG + 8,192 CHR: 81 file sectors
 #define NES_SECTORS		81
 #define NES_X0			8			// the first NES column shown (240 of 256)
