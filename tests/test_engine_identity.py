@@ -20,6 +20,7 @@ for want, lines, r, new in (
         ('literals, callers', ['literal <ram+0x10> -> <ram+0x20>', "callers ['a', 'b'] -> ['a']"], ref, dis(word='20000020', callers='a')),
         ('DIFF', None, ref, dis(insn='adds\tr0, #2')),
         ('DIFF', None, ref, dis(word='20000020', insn='adds\tr0, #2', callers='a')),			# an instruction too: no way out
+        ('DIFF', None, ref, dis().replace('10000108:\t.word\t0x20000010\n', '')),				# the last word gone: every paired line equal, the length says it
         ('DIFF', None, ref, dis().replace('10000106:\tnop\n', ''))):								# a line gone, the rest the same
     got = verdict(*r, *load(NM, new), 'eng')
     assert got[0] == want and (lines is None or got[1] == lines), (want, got)

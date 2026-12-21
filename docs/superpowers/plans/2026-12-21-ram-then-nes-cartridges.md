@@ -72,9 +72,9 @@ Every NES session's normal end rewrites `/NESTIME.TXT`, and `/VIDTRACE.TXT` is w
 
 **Files:** `tests/engine_identity.py`; `tests/README.md` (one paragraph).
 
-- [ ] `literals`: the two bodies have the same instructions in the same order with the same sizes and pc-relative offsets, and differ only in literal-pool words; each differing word printed (`symbol+old -> symbol+new`, or the plain numbers). `callers`: the body `same`, the set of `bl` callers differs; both sets printed. `same` and `DIFF` keep their meaning; the exit code is non-zero for `DIFF` and `missing` only.
-- [ ] Prove it on what exists: HEAD against `~/nes-ref19-build` still gives 33 `same` and `emulate_atr400` `DIFF` (its instructions differ); a scratch ELF with one `cart_ram` offset changed gives `literals` for that function alone.
-- [ ] Commit. No firmware change, no flash.
+- [x] `literals`: the two bodies have the same instructions in the same order with the same sizes and pc-relative offsets, and differ only in literal-pool words; each differing word printed (`symbol+old -> symbol+new`, or the plain numbers). `callers`: the body `same`, the set of `bl` callers differs; both sets printed. `same` and `DIFF` keep their meaning; the exit code is non-zero for `DIFF` and `missing` only.
+- [x] Prove it on what exists: HEAD against `~/nes-ref19-build` still gives 33 `same` and `emulate_atr400` `DIFF` (its instructions differ); a scratch ELF with one `cart_ram` offset changed gives `literals` for that function alone.
+- [x] Commit. No firmware change, no flash. (604c6ec and the test's follow-up; review clean. A reviewer of a later task checks the printed words, not only the names: any literal-pool word that differs says `literals`.)
 
 ### Task A1: the arena (`arena.h`), a session's places at a time
 
@@ -117,7 +117,7 @@ Every NES session's normal end rewrites `/NESTIME.TXT`, and `/VIDTRACE.TXT` is w
 **Start from:** the RAM design §7; `survey-unload-share.md` (76 veneers are its alone; the clock is raised at about `atari_cart.c:3014`, `measure_bus_timing` at `:3037`).
 
 - [ ] Take `atari_cart_main` out of the time-critical section. The flash clock is already raised only inside RAM functions (`bc8_enter`, `bc_xex_enter`: `bigcart.c:325`, `:533`); the simulation's "flash code ran at the fast divider" trap must stay silent in every A1 Step 5 run that starts a session (rerun those: this task touches each start).
-- [ ] Identity: `callers` for exactly `emulate_boot_rom`, `emulate_boot_rom_ras`, `measure_bus_timing`, `ram_probe_loop`, `bank3_selftest_loop`, `emulate_reset_sled_ras` (called through a veneer now, not by `bl` from `atari_cart_main`); everything else as after A1. `stack_room.sh` (its 1,312-byte frame stays on the stack). Free RAM about 54K.
+- [ ] Identity: `callers` for exactly `emulate_boot_rom`, `emulate_boot_rom_ras`, `measure_bus_timing`, `ram_probe_loop`, `bank3_selftest_loop`, `emulate_reset_sled_ras` (called through a veneer now, not by `bl` from `atari_cart_main`; the check counts direct `bl` only, so the set may print as `['atari_cart_main'] -> []`: the reviewer reads the printed sets); everything else as after A1. `stack_room.sh` (its 1,312-byte frame stays on the stack). Free RAM about 54K.
 - [ ] v0.0.6 on both machines: A1's Step 6 lists (each start path moved). Commit, push.
 
 ### Task A4: RAM code by state
