@@ -111,7 +111,12 @@
  *                      VID_STOP; no key. The session must end by itself: core 1 reset within two
  *                      fields of the first VID_QUIT, the menu back within 6 fields of the miss;
  *                      a .NES's /NESTIME.TXT then times as many frames as fields were made
- *   ctl=NAME          a control (CTLS): the firmware's RAM, the 6502's or a
+ *   fault1=F           core 1 faults in frame F: the instruction after the one that makes D0-D7
+ *                      outputs for a cart read is a HardFault instead (a bus fault on its load of
+ *                      the byte, say: rp2040js raises none itself). D0-D7 must be inputs again
+ *                      within 2 us and stay so to the run's end, 3 fields on (the cart serves
+ *                      nothing more: from the fault only the pins are checked)
+ *   ctl=NAME           a control (CTLS): the firmware's RAM, the 6502's or a
  *                      check broken on purpose once the player runs; exit 0
  *                      only if the run FAILS and its failures include the
  *                      control's own (a run that fails for another reason, out
@@ -165,7 +170,7 @@ const WALL0 = performance.now();
 const opt = (n, d) => { const o = opts.find((x) => x.startsWith(n + '=')); return o ? o.slice(n.length + 1) : d; };
 const std = (n, d) => { const v = opt(n, d); if (v !== 'ntsc' && v !== 'pal') throw new Error(`${n}=${v}?`); return v === 'pal'; };
 const mpal = std('machine', 'ntsc'), gpal = std('gtia', mpal ? 'pal' : 'ntsc'), CTL = opt('ctl', ''), KEY = opt('key', 'option');
-const MISS = +opt('miss', -1), KEY_AT = MISS >= 0 ? 1e9 : +opt('fields', opts.some((o) => o.startsWith('button=')) ? 1e9 : 24), KEY_FRAMES = +opt('keyframes', 3), LOOPS = +opt('loops', 0);
+const MISS = +opt('miss', -1), C1F = +opt('fault1', -1), KEY_AT = MISS >= 0 ? 1e9 : +opt('fields', opts.some((o) => o.startsWith('button=')) ? 1e9 : 24), KEY_FRAMES = +opt('keyframes', 3), LOOPS = +opt('loops', 0);
 const NES = /\.nes$/i.test(clipPath), HOST = opt('host', '') && { path: opt('host'), n: +(opt('host').match(/f(\d+)-a\.pgm$/) ?? fatal('host=fNNN-a.pgm'))[1] };
 if (NES && !HOST) fatal('a .NES run compares a picture: host=fNNN-a.pgm');
 const XL = opts.includes('xl'), RST = opt('reset', '') && [...opt('reset').split(':').map(Number), 0, 0].slice(0, 3), HOLD = +opt('hold', 150);
@@ -261,6 +266,10 @@ if (!NES && fpal !== gpal && CTL !== 'nomap') {		// another standard's file than
 // ---- the Pico ----
 const BOOTROM = new Uint32Array([...readFileSync(new URL('./vendor/rp2040js/demo/bootrom.ts', import.meta.url), 'utf8').matchAll(/0x[0-9a-f]{8}/g)].map((m) => Number(m[0])));
 let sim, mcu, c1, tOff = 0;
+// fault1=: arm, core 1's next instruction a HardFault (pinEvent: it made D0-D7 outputs for a cart read); at, frame: the fault's time (ns,
+// -1 none) and frame; off: D0-D7 all inputs again (ns); again: their outputs since; e, bad, con, nf: errors, bad cart reads, contention and
+// failures before it
+const f1 = { arm: false, at: -1, off: -1, again: 0 };
 // a Pico (CHIP_RESET HAD_RUN: the cart's reset button, the sled first): the UF2 and the file system, or (the button in mid-video) the last one's
 // SRAM and flash, its timer from 0 again (the bus's time: its clock + tOff); core 1 is rp2040js's own (the boot ROM runs the firmware's
 // launch) with its own SysTick (as bus_sim.mjs's c1: rp2040js has one, shared)
@@ -280,7 +289,11 @@ const pico = (from) => {
 	c1 = { t: sim.clock.nanos, core: mcu.core1, cur: false, sbase: 0, rvr: 0 };
 	// the pins: every change rp2040js makes to a GPIO (its listeners), an output's start (Low 0, High 1; the rest are an input's) at the
 	// bus's time, the time of the core that made it; core 0's reset of core 1 after VID_QUIT (the PSM's FRCE_OFF): D0-D7 then
-	for (let p = 0; p < 30; p++) mcu.gpio[p].addListener((v, was) => { if (v < 2 && was > 1) pinEvent(p, (c1.cur ? c1.t : sim.clock.nanos) + tOff); });
+	for (let p = 0; p < 30; p++) mcu.gpio[p].addListener((v, was) => {
+		const t = (c1.cur ? c1.t : sim.clock.nanos) + tOff;
+		if (v < 2 && was > 1) pinEvent(p, t);
+		else if (v > 1 && f1.at >= 0 && f1.off < 0 && !driven().oe) f1.off = t;		// (fault1=: D0-D7 inputs again)
+	});
 	const reset1 = mcu.setCore1Reset.bind(mcu);
 	mcu.setCore1Reset = (held) => { if (held && quit && !BTN && !c1r) c1r = { t: sim.clock.nanos + tOff, oe: driven().oe }; reset1(held); };
 	const read32 = mcu.readUint32.bind(mcu), write32 = mcu.writeUint32.bind(mcu);
@@ -313,6 +326,7 @@ const bus = { reads: 0, bad: 0, contention: 0 };
 // cycle that is a cart read (or the OS's write to the window: every engine drives it as for a read, the OS's RAM and cart tests).
 // ever: the GPIOs made outputs; d, dBad: the cycles D0-D7 were made outputs in, those not a cart read; sess: the session's cycles
 const PINS_OUT = 0xff << DATA_SHIFT | 1 << RD4 | 1 << RD5, pins = { ever: 0, k: -1, d: 0, dBad: 0, sess: 0 };
+const set = (m) => { const r = []; for (let p = 0; p < 30; p++) if (m >> p & 1) { const q = p; while (m >> (p + 1) & 1) p++; r.push(p - q > 1 ? `${q}-${p}` : p > q ? `${q}, ${p}` : `${q}`); } return `{${r.join(', ')}}`; };	// (three or more in a row as a-b)
 let c1r = null;		// core 1's reset after VID_QUIT: its time, D0-D7's output enables then
 function pinEvent(p, t) {
 	pins.ever |= 1 << p;
@@ -321,6 +335,8 @@ function pinEvent(p, t) {
 	if (p < DATA_SHIFT || p > DATA_SHIFT + 7 || k === pins.k) return;		// (D0-D7 together: a cycle once)
 	const c = at(k);
 	pins.k = k; pins.d++;
+	if (f1.at >= 0) f1.again++;		// fault1=: outputs again after core 1's fault
+	else if (C1F >= 0 && vid && frames >= C1F && c1.cur && c.cart && c.rw) f1.arm = true;
 	if (!(c.cart && (c.rw || os && c.region === 's5'))) { pins.dBad++; err(`D0-D7 made outputs in cycle ${k}: ${c.kind ? 'ANTIC' : '6502'} ${c.rw ? 'read' : 'write'} $${c.addr.toString(16)} (${c.region}), not a cart read`); }
 }
 
@@ -867,7 +883,8 @@ const step1 = () => {
 	if (mcu.core1InReset || c1.core.waiting) { c1waits++; c1.t = Math.max(c1.t, sim.clock.nanos); return; }
 	applyInputs(busInputs(c1.t + tOff));
 	c1.cur = true; mcu.isCore0Running = false;
-	const n = c1.core.executeInstruction();
+	const n = f1.arm ? (Object.assign(f1, { arm: false, at: c1.t + tOff, frame: frames, e: errors, bad: bus.bad, con: bus.contention, nf: failures.length }),
+		c1.core.exceptionEntry(3), 16) : c1.core.executeInstruction();		// (fault1=: a HardFault in its place, the M0+'s 16 cycles of entry)
 	mcu.isCore0Running = true; c1.cur = false;
 	c1.t += n * 1e9 / mcu.clkSys;
 };
@@ -898,6 +915,7 @@ try {
 			lastFrame = frames;
 			if (stopFrame < 0 && mcu.sram[S.vid_stop_req]) { stopFrame = frames; if (frames < KEY_AT) err('stopped before the key'); }
 			if (frames > (MISS >= 0 ? MISS + 6 : KEY_AT + KEY_FRAMES + 200)) { err("didn't go back to the menu"); break; }
+			if (f1.at >= 0 && frames > f1.frame + 3) break;		// fault1=: 3 fields on
 		}
 		if (CTL && !btn.state) control();
 		if (mcu.core.waiting) sim.clock.tick(Math.max(1, Math.min(sim.clock.nanosToNextAlarm, 10)));
@@ -906,6 +924,18 @@ try {
 		if (!NES && r !== ready) { ready = r; if (r) fwStep[r - 1] = u32(stepAt()); }		// (a .NES has no stream)
 	}
 } catch (e) { error = e.message; }
+
+// fault1=: its own report. From core 1's fault the cart serves nothing (the 6502 leaves at its next marker read and writes VID_QUIT, which
+// nobody takes, a field until the cart's button): only the pins count from there
+if (C1F >= 0) {
+	const k1 = Math.floor(f1.at / T), ok1 = f1.at >= 0 && !error && !f1.e && !f1.bad && !f1.con && f1.off >= 0 && f1.off - f1.at <= 2000 && !f1.again
+		&& bus.contention === f1.con && !driven().oe && !(pins.ever & ~PINS_OUT);
+	console.log(`${clipPath.split(/[\\/]/).pop()}: ${f1.at < 0 ? `no fault: core 1 made D0-D7 outputs for no cart read from frame ${C1F}` : `core 1's HardFault in frame ${f1.frame} (bus cycle ${k1}, D0-D7 outputs for a cart read): D0-D7 ${f1.off < 0 ? 'NEVER inputs again' : `inputs ${(f1.off - f1.at).toFixed(0)} ns after it`}, outputs again ${f1.again} times, ${driven().oe ? 'outputs' : 'inputs'} at the end; in the ${next.k - k1} bus cycles checked after it the cart drove the bus in ${bus.contention - f1.con} checks of cycles not its reads; before it errors ${f1.e}, bad cart reads ${f1.bad}, contention ${f1.con}`}`);
+	console.log(`  pins: OE ever set on GPIO ${set(pins.ever)}${error ? `; stopped: ${error}` : ''}`);
+	for (const f of failures.slice(0, f1.nf ?? failures.length)) console.log('    ' + f);
+	console.log(ok1 ? 'PASS' : 'FAIL');
+	process.exit(ok1 ? 0 : 1);
+}
 
 // ---- the report ----
 const underruns = BTN ? btn.under : u32(S.vid_underruns), seq = BTN ? btn.seq : u32(S.vid_seq);		// (button=: the first Pico's, before it)
@@ -1071,7 +1101,6 @@ const ok = !error && done && errors === 0 && !notes.length && failures.length ==
 const w = (r) => writes[r] ?? 0;
 console.log(`${clipPath.split(/[\\/]/).pop()} (${NES ? `NES, ${clip[4] * 16}K program` : `${fpal ? 'PAL' : 'NTSC'} file`}) on a machine of ${mpal ? 'PAL' : 'NTSC'} ANTIC, ${gpal ? 'PAL' : 'NTSC'} GTIA${CTL ? ` [control ${CTL}]` : ''}: ${MISS >= 0 ? `the marker missed in frame ${MISS} (VID_QUIT with no VID_STOP), ` : ''}${done ? 'back to the menu' : 'NOT back'}, ${seq} fields played (${frames} frames${NES ? '' : `, the file round ${wraps} times`}), ${snds} sound lines checked, ${NES ? `a stamp at most ${stampWorst.toFixed(2)} us from its write` : `the measured field ${measured.toFixed(2)} us (the machine's ${period.toFixed(2)}; a stamp at most ${stampWorst.toFixed(2)} us from its write), the firmware's step the rule's in ${stepsCmp - stepsBad} of ${stepsCmp} fields, ${lastStep}/65536 at the end (the machine's ratio ${ratio.toFixed(2)})`}, VID_START ${starts} time${starts === 1 ? '' : 's'} (${accepted} accepted, data $${MACH.toString(16).padStart(2, '0')}), underruns ${underruns}, PRIOR writes ${priorW}, late WSYNC ${lateWsync}, errors ${errors}; ${bus.reads} cart reads checked on the bus, wrong ${bus.bad}, contention ${bus.contention}`);
 console.log(`  cart accesses in the 3 bus cycles after a write the cart works on: ANTIC's playfield fetches after ${w(WSYNC)} WSYNC writes ${near[0] + near[1] + near[2]} (1, 2, 3 cycles after: ${near.join(', ')}), allowed; after ${w(REG_IMG)} VID_IMG, ${w(REG_FIELD)} VID_FIELD, ${w(REG_START)} VID_START, ${w(REG_STOP)} VID_STOP, ${w(REG_QUIT)} VID_QUIT writes, and the CPU's after any, none allowed`);
-const set = (m) => { const r = []; for (let p = 0; p < 30; p++) if (m >> p & 1) { const q = p; while (m >> (p + 1) & 1) p++; r.push(p - q > 1 ? `${q}-${p}` : p > q ? `${q}, ${p}` : `${q}`); } return `{${r.join(', ')}}`; };	// (three or more in a row as a-b)
 const c1k = c1r && Math.floor(c1r.t / T);
 console.log(`  pins: OE ever set on GPIO ${set(pins.ever)}; D0-D7 made outputs in ${pins.d} bus cycles, ${pins.dBad} of them not a cart read; RD5 high and RD4 low checked on ${pins.sess} cycles of the session; ${c1r ? `core 1 reset ${((c1r.t - qk * T) / 1000).toFixed(0)} us after VID_QUIT, D0-D7 ${c1r.oe ? 'outputs' : 'inputs'} then, ${next.k - c1k} cycles checked after it${menuK ? ` (the menu's ROM read from ${menuK - 24 - c1k} cycles after it, then ${next.k - menuK} more)` : ''}` : BTN ? 'the Pico reset whole (the button)' : 'core 1 not reset after VID_QUIT'}`);
 if (NES) console.log(`  NES: field ${HOST.n}'s window ${!hostSeen ? 'never shown' : picBad ? `NOT the host's frame ${HOST.n}` : `the host's frame ${HOST.n} (nes_host), byte for byte`} (${lit} of ${2 * PIC} pixels lit); ${nesTime || 'no /NESTIME.TXT'}`);

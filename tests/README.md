@@ -847,6 +847,20 @@ run prints `pins: OE ever set on GPIO {...}` with those counts. `ctl=pin`
 puts one D0 output outside a cart read into the check's input (the
 firmware untouched): it must fail for that.
 
+`fault1=F`: core 1 faults in a read it serves. rp2040js raises no fault
+of its own (an unmapped read gives `$FFFFFFFF`), so the simulation makes
+one: in frame F, once core 1 has made D0-D7 outputs for a cart read, its
+next instruction is a HardFault instead (`exceptionEntry(3)`, 16 cycles),
+as a bus fault on its load of the byte would be. D0-D7 must be inputs
+again within 2 us (`hardfault_report`, core 1's) and never outputs again,
+the bus undriven in every cycle that isn't a cart read for the 3 fields
+the run goes on (the cart serves nothing more: the 6502 leaves at its next
+marker read and writes VID_QUIT a field, the menu never back: the cart's
+button's to end); before the fault every check as in any run. v0.0.1 as
+first built left them driven (the cart's handler): contention in 358,334
+checks of 119,464 cycles; now 148 ns, then none. `video_run.sh` runs it
+in a video and in a NES session.
+
 A NES game (`NES_ROM=GAME.NES`: the user's, never in the repo; without it
 `video_run.sh` prints a SKIP line): `video_sim.mjs` takes a `.NES` in an
 `.A8V`'s place. The menu opens it as a video (`$D501` = 6), the same launch

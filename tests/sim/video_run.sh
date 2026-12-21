@@ -15,12 +15,14 @@
 # start writes); and the cart's button in mid-video (button=: the Pico in
 # reset with the bus floating, then a second Pico from its SRAM) on a 400/800
 # (the reset sled first), an 800XL and a PAL 400/800: the 6502 in its RAM,
-# POKEY muted, the menu by itself; and a NES game (NES_ROM: the user's, never in
-# the repo; a SKIP line without it) played through the same player on a 400/800
-# and an 800XL, field 41's window compared with nes_host's frame 41 (built by
-# tests/nes/run_nes_host.sh; Pac-Man's first picture is its frame 36), the key
-# at frame 45 whatever FIELDS, and once with the player's marker read missed at
-# frame 47 instead of a key (VID_QUIT with no VID_STOP: the session ends by it):
+# POKEY muted, the menu by itself; core 1 faulting in a read it serves
+# (fault1=): D0-D7 let go at once, never driven again; and a NES game (NES_ROM:
+# the user's, never in the repo; a SKIP line without it) played through the
+# same player on a 400/800 and an 800XL, field 41's window compared with
+# nes_host's frame 41 (built by tests/nes/run_nes_host.sh; Pac-Man's first
+# picture is its frame 36), the key at frame 45 whatever FIELDS, once with the
+# player's marker read missed at frame 47 instead of a key (VID_QUIT with no
+# VID_STOP: the session ends by it) and once with core 1 faulting at frame 8:
 #   [NES_ROM=GAME.NES] tests/sim/video_run.sh [FIELDS] [FIRMWARE.uf2]
 # FIELDS: the frame the key goes down (default 30: the firmware's own measure of
 # the machine sets the sound's rate from field 21 on, so a run must go past
@@ -82,12 +84,16 @@ run clip machine=ntsc fields="$FIELDS" vtrace
 run clip machine=ntsc button=12:150:37 hold=60
 run clip machine=ntsc xl button=12:150:37 hold=60
 run clipp machine=pal button=12:250:5 hold=300
+# core 1 faulting in a read it serves (fault1=: a HardFault in place of its next instruction once it has made D0-D7
+# outputs): hardfault_report lets go of D0-D7 within 2 us, and nothing drives them again
+run clip machine=ntsc fields="$FIELDS" fault1=8
 # a NES game: the emulator on core 0 a field a NES frame, every pin on every cycle, field NF's picture the host's
 if [ -f "${NES_ROM:-}" ]; then
 	nrun() { echo "### $NB $*"; node "$HERE/video_sim.mjs" "$UF2" "${UF2%.uf2}.elf.map" "$IMGS/fs-$NB.img" "$NES_ROM" host="$IMGS/$NB.host/$(printf 'f%03d' $NF)-a.pgm" fields=$((NF + 4)) "$@"; }
 	nrun machine=ntsc
 	nrun machine=ntsc xl
 	nrun machine=ntsc miss=$((NF + 6))		# the player gone at a marker it missed: QUIT with no STOP ends the session
+	nrun machine=ntsc fault1=8				# core 1 faulting in a read it serves: D0-D7 let go
 else
 	echo "SKIP video_run's NES game: set NES_ROM"
 fi
