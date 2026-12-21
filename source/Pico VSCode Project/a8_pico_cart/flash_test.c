@@ -52,7 +52,7 @@
 // the reference hashes (4K) and bc_leave's work area: at cart_ram's start,
 // which nothing else uses on USB (arena.h's USB row: these, and fb_want at
 // 16K-32K), to keep the firmware's RAM for the cart engines
-extern unsigned char cart_ram[128 * 1024];
+extern unsigned char cart_ram[];	// atari_cart.c (arena.h's ARENA_SIZE: 32K at least, asserted there)
 #define ref		((uint32_t *)(((uintptr_t)cart_ram + 3) & ~(uintptr_t)3))
 #define env		((bc_env_t *)(void *)(ref + FT_BLOCKS))
 extern uint8_t __ram_deferred_start__[], __ram_deferred_end__[], __ram_deferred_source__[];	// bc_ssi, bc_leave: not copied on USB

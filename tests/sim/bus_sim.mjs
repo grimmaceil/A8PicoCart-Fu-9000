@@ -150,6 +150,8 @@ const symbolAt = (name) => {
 	if (!m) throw new Error(`symbol ${name} not in ${mapPath}`);
 	return parseInt(m[1], 16);
 };
+// cart_ram's length, arena.h's ARENA_SIZE (its section's in the map): the white boxes stay inside it (boot_rom after it)
+const arenaSize = () => parseInt(readFileSync(mapPath, 'utf8').match(/^ \.uninitialized_data\.cart_ram\s+0x[0-9a-f]+\s+0x([0-9a-f]+)/m)[1], 16);
 
 // Without bigcart=: a cartridge made ready starts core 1 (bigcart_park), and so does an XEX or a CAS (v0.3.14:
 // the feed's read-ahead): the boot ROM's side of the start sequence is answered here (each word comes back); no
@@ -258,6 +260,10 @@ let engine = null;
 if (engineOpt) {
 	const [name, arg] = engineOpt.split('=')[1].split(':');
 	engine = { name, arg: Number(arg || 0) };
+	// a feed register's value ($D500, hi: $D501) that keeps the page below FEED_PAGES, cart_ram's whole pages: past
+	// them lies boot_rom. One draw, as the 0-255 or 0-1 it replaces
+	const FEED_PAGES = arenaSize() >> 8;
+	const feedReg = (hi, bank) => (hi ? rnd() & ((bank & 0xff) < FEED_PAGES - 256 ? 1 : 0) : rnd() % (bank >> 8 ? FEED_PAGES - 256 : 256));
 	const ram = (what, addr) => add({ addr, region: 'ram', rw: what === 'w' ? 0 : 1, data: rnd() & 0xff });
 	const s4 = (off, expect) => add(expect === null ? { addr: 0x8000 | off, region: 's4', rw: 1 } : { addr: 0x8000 | off, region: 's4', rw: 1, expect, what: `S4 read $${(0x8000 | off).toString(16)}` });
 	const s5 = (off, expect) => add(expect === null ? { addr: 0xa000 | off, region: 's5', rw: 1 } : { addr: 0xa000 | off, region: 's5', rw: 1, expect, what: `S5 read $${(0xa000 | off).toString(16)}` });
@@ -301,8 +307,8 @@ if (engineOpt) {
 		for (let i = 0; i < 300; i++) {
 			const r = rnd() % 10, a = rnd() & 0xff;
 			if (r < 5) cctlR(a, PAT(256 * (bank & 0x1ff) + a));
-			else if (r < 6) { const d = rnd() & 0xff; cctlW(0, d); bank = (bank & 0xff00) | d; }
-			else if (r < 7) { const d = rnd() & 0x01; cctlW(1, d); bank = (bank & 0x00ff) | (d << 8); }
+			else if (r < 6) { const d = feedReg(0, bank); cctlW(0, d); bank = (bank & 0xff00) | d; }
+			else if (r < 7) { const d = feedReg(1, bank); cctlW(1, d); bank = (bank & 0x00ff) | (d << 8); }
 			else ram(r === 7 ? 'w' : 'r', 0x0600 + a);
 		}
 	} else if (name === 'emulate_atr400') {
@@ -413,7 +419,7 @@ if (engineOpt) {
 				// the loader's feed: the bank registers, and the file's page in $D5xx
 				if (r < 18) { const a = rnd() & 0xff, at = 256 * (bank & 0x1ff) + a; cctlR(a, at >= B3 && at < B3 + 16384 ? b3[at - B3] : PAT(at)); }
 				// (the loader, in RAM at $0700, writes them: its next cycle isn't the cart's)
-				else { const a = rnd() & 1, v = rnd() & (a ? 0x01 : 0xff); cctlW(a, v); bank = a ? (bank & 0xff) | (v << 8) : (bank & 0xff00) | v; if (rnd() & 1) ram('r', 0x0700); else b3r(where()); }	// (pages of the list's 512, as feed_XEX_loader's script: the feed reads its list, v0.3.14. The next cycle the 6502's opcode, or ANTIC's DMA from the screen in this RAM: the write's page and FIFO work must leave that read in time)
+				else { const a = rnd() & 1, v = feedReg(a, bank); cctlW(a, v); bank = a ? (bank & 0xff) | (v << 8) : (bank & 0xff00) | v; if (rnd() & 1) ram('r', 0x0700); else b3r(where()); }	// (pages below cart_ram's end, as feed_XEX_loader's script: the feed reads its list, v0.3.14. The next cycle the 6502's opcode, or ANTIC's DMA from the screen in this RAM: the write's page and FIFO work must leave that read in time)
 			} else if (atr) {
 				// the trap's window is still served; AW_SHOW shows and hides the ROM
 				// The trap runs in the window, so the cycle after one of its writes
@@ -3975,9 +3981,9 @@ while (sim.clock.nanos < maxNanos) {
 			const dStart = symbolAt('__ram_deferred_start__'), dEnd = symbolAt('__ram_deferred_end__'), dSrc = symbolAt('__ram_deferred_source__');
 			mcu.sram.set(mcu.flash.subarray(dSrc - 0x10000000, dSrc - 0x10000000 + (dEnd - dStart)), dStart - 0x20000000);
 			const base = symbolAt('cart_ram') - 0x20000000;
-			for (let i = 0; i < 131072; i++) mcu.sram[base + i] = PAT(i);
-			// the feed's pages (bigcart.h, "the feed": base + (list[n >> 1] << 9) + ((n & 1) << 8)): here cart_ram's 512
-			// pages in order, as a CAS's copy has them, their list (k = k) in atr_buf, which the feed doesn't use
+			for (let i = 0, n = arenaSize(); i < n; i++) mcu.sram[base + i] = PAT(i);	// (not past it: boot_rom, emulate_atr400's ROM)
+			// the feed's pages (bigcart.h, "the feed": base + (list[n >> 1] << 9) + ((n & 1) << 8)): here cart_ram's
+			// pages in order (FEED_PAGES of them), as a CAS's copy has them, their list (k = k) in atr_buf, which the feed doesn't use
 			if (engine.name === 'feed_XEX_loader' || engine.name === 'emulate_bank3') {
 				const list = symbolAt('atr_buf') - 0x20000000;
 				for (let k = 0; k < 256; k++) mcu.sramView.setUint16(list + 2 * k, k, true);
@@ -4004,7 +4010,7 @@ while (sim.clock.nanos < maxNanos) {
 				mcu.sram[symbolAt('rd_closed') - 0x20000000] = 0;
 				// the loop returns after a $D5DF write: to a parking loop
 				// ("b ." in the end of cart_ram), as there is no caller here
-				const park = symbolAt('cart_ram') + 131072 - 4;
+				const park = symbolAt('cart_ram') + arenaSize() - 4;
 				mcu.sramView.setUint16(park - 0x20000000, 0xe7fe, true);
 				mcu.core.registers[14] = park | 1;
 			}

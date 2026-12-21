@@ -56,7 +56,8 @@
 #define AR_NES_CHR		(AR_NES_PIECE + 512)								// 88,728
 #define AR_NES_SEC		(AR_NES_CHR + NES_CHR_SIZE)							// 96,928: NES_SECTORS addresses
 #define AR_NES_END		(AR_NES_SEC + NES_SECTORS * sizeof(uintptr_t))		// 97,252
-// The largest row: a NES session's with the logs (97,252), a cartridge's and bank 3's without (85,312)
+// cart_ram's size, the largest row: a NES session's with the logs (97,252), a cartridge's and bank 3's without
+// (85,312); every other row's end is asserted below it
 #define ARENA_SIZE		(A8_LOG ? AR_NES_END : AR_BANK3 + BANK3_SIZE)
 _Static_assert(AR_CART_END % 4 == 0 && AR_BANK3 + BANK3_SIZE <= ARENA_SIZE, "a cartridge, bank 3's RAM after it");
 _Static_assert(BIGCART_MAX_SECTORS * 2 <= AR_BANK3 && XEX_CAS_LIST + 64 * 2 <= AR_BANK3, "the feed below bank 3's RAM: an XEX's list; a CAS's file and its list");

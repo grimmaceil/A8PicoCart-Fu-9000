@@ -205,7 +205,7 @@ extern uint8_t __ram_deferred_start__[], __ram_deferred_end__[], __ram_deferred_
 #include "rom.h"
 
 unsigned char __uninitialized_ram(boot_rom)[8192];	// RAM copy of A8PicoCart_rom
-unsigned char __uninitialized_ram(cart_ram)[128*1024];	// the arena: every session's places in arena.h (a reset keeps the trace)
+unsigned char __uninitialized_ram(cart_ram)[ARENA_SIZE];	// the arena: every session's places in arena.h (a reset keeps the trace)
 unsigned char cart_d5xx[256] = {0};
 char errorBuf[40];
 

@@ -347,11 +347,12 @@ run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=180 
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 rightslot reset=por maxms=900
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 rightslot tads=100 settle=20 s5clean maxms=1500
 # Flash MegaCart 4 MB (63; flashfs-4m.img: BIG63.CAR alone): 256 16K banks, 257 views; the file's sector list
-# runs over bank 3's RAM into cart_ram's last 8K until the launch's check ends. The same engine, no
+# (2 bytes a sector: 16,386 at cart_ram's start, bigcart.h's BC8_SEC_AT) lies over the buffer and core 1's view
+# until the launch's check ends. The same engine, no
 # instruction changed: the power-on bank 254, writes of banks 1, 253, 128, 0, 127, 254 at $D500-$D51F (a
 # write above them and a read there switch nothing), $FF off and on, reads in the cycle after each switch;
 # OPEN_ITEM's answer within 2 s (one pass of the preflight: every run prints it). bcbad: the check fails, the
-# menu reads its directory again (with b3on: bank 3's RAM was under the sector list)
+# menu reads its directory again (b3on too: bank 3's RAM, arena.h's AR_BANK3, after the engine, never under the list)
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-4m.img bigcart=63 $XL8 tads=140 maxms=6000
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-4m.img bigcart=63 bcbad maxms=3000
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-4m.img bigcart=63 $B8 tads=140 maxms=6000

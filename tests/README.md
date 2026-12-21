@@ -49,7 +49,8 @@ core 1's read holds the XIP port (`hitWaits`); `xexpages=N` (6), `xexall`
 and the bank 3 launches (`b3launch`) take the size from the answer and
 page 0 as the file's first bytes; `engine=feed_XEX_loader` and
 `emulate_bank3:1` get a list (k = k, in `atr_buf`) and base (`cart_ram`);
-the bank 3 feed script keeps its pages in the list's 512, and after a feed
+both keep their pages inside `cart_ram` (its length from the map: arena.h's
+`ARENA_SIZE`; `boot_rom` after it), and the bank 3 feed script after a feed
 write reads bank 3's RAM in the next cycle now and then (ANTIC's DMA);
 XL runs answer core 1's start with `tapetest` too. `ram_only.sh`: the rule
 for `xex_ahead` (GPIO, the FIFO, its SysTick, its parameters, the list and

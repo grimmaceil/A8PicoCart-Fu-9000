@@ -52,7 +52,7 @@
 #error "bigcart_load reads each sector from the volume's window (FF_FS_TINY)"
 #endif
 
-extern unsigned char cart_ram[128 * 1024];
+extern unsigned char cart_ram[];						// atari_cart.c: the arena (arena.h, ARENA_SIZE: the engine from 0, bank 3's RAM after it)
 extern char errorBuf[40];
 extern bool ras_mode;									// atari_cart.c: a 400/800 (pin S is RASTIME)
 extern uint32_t ras_sample_delay, measured_s_period;	// ... its sample point and its bus cycle, in core cycles (250 MHz)
