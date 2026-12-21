@@ -110,7 +110,10 @@ drive before the first flash).
   Pico **with a speed adjustment**.
 - **A Commodore 1351 mouse and other devices** could be supported the same
   way (not looked into: the 1351's proportional mode is made for the SID's
-  pot timing).
+  pot timing). The owner: the 1351 has a joystick mode, entered by holding
+  its right button at power-up, "that may work": its movement then comes as
+  pulses on the stick lines, which the per-line stick samples and the
+  speed adjustment would take like an encoder's. To be tried.
 - **Light guns: out of scope, a note only.** The owner's idea: a rolling
   byte with the frame count in the input stream, so the frame a NES game
   flashes its target on can be matched with what the gun saw (the picture
