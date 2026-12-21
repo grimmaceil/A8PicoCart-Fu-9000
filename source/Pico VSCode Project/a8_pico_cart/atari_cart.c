@@ -152,7 +152,7 @@ void atari_cart_power_on(void)
 }
 
 // main() found no Atari clock: we're on USB, so stop driving RD4/RD5
-__attribute__((noinline)) void atari_cart_clock(void)	// (flash code; not inlined: atari_cart_main stays as it was but for the call)
+void atari_cart_clock(void)
 {
 	set_sys_clock_pll(CART_CLK_VCO_MHZ * MHZ, CART_CLK_DIV1, CART_CLK_DIV2);
 }
@@ -1013,7 +1013,8 @@ static bool bank3_ready(void);
 // 13, isn't one: the guess, 34, its group's row): type, if it's one of them (the user's pick, or Remember's);
 // else with ask and two or more of them, nothing yet: their list in cart_ram for the user to pick from (cart_pick,
 // and OPEN_ITEM's answer 9 at $D501-$D503: 9, how many, 1); else the first, the guess. Returns the CART_TYPE_* it is,
-// or NONE: errorBuf says why (or the list is there). Flash code, kept out of atari_cart_main (RAM code)
+// or NONE: errorBuf says why (or the list is there). Not inlined: its FATFS would join atari_cart_main's frame,
+// which is under every command's calls (tests/stack_room.sh: core 0's deepest is a flash write from the menu)
 int __attribute__((noinline)) load_file(char *filename, uint8_t type, bool ask) {
 	FATFS FatFs;
 	int cart_type = CART_TYPE_NONE;
@@ -1277,8 +1278,8 @@ uint8_t *const bank3_mem = &cart_ram[AR_BANK3];
 uint32_t bank3_log_n;	// S4 cycles seen (all of them: the log keeps the first BANK3_LOG_SIZE)
 uint32_t bank3_log5_n;	// ... and the writes at $A000-$BFFF, in the log's second BANK3_LOG_SIZE words
 
-// (the bank 3 commands are functions of their own, in flash: the command loop
-// is in RAM, which is nearly full, and the menu waits for these anyway)
+// (the bank 3 commands are functions of their own, not inlined: their locals
+// stay out of atari_cart_main's frame, as load_file's)
 static bool __attribute__((noinline)) bank3_ready(void)
 {
 	return !BANK3_DETECT_ONLY && ras_mode && bank3_verdict == BANK3_FREE && bank3_delay_ok(ras_sample_delay) && bank3_wanted;
@@ -2246,7 +2247,7 @@ int nes_frame(uint8_t pad[2], int drawn)
 // flash write until core 1 is stopped), so the addresses hold. No preflight read as bigcart_load's: the
 // emulator's own code runs from the same flash at the same 125 MHz, so a board that misreads there fails in
 // the code first (bc_ssi's rule, no flash read but RAM code, is the cartridge engine's, whose core 1 has a
-// bus cycle to meet); the real 800 decides. In flash, as reader_open: atari_cart_main is in RAM
+// bus cycle to meet); the real 800 decides. Not inlined, as load_file: its FIL stays out of atari_cart_main's frame
 static int __attribute__((noinline)) nes_open(const char *path, char *msg)
 {
 	uintptr_t *sec = (uintptr_t *)(void *)&cart_ram[AR_NES_SEC];
@@ -2395,9 +2396,8 @@ static int rd_file_read(void *ctx, uint32_t off, uint8_t *buf, uint32_t n)
 }
 
 // OPEN_ITEM on a .TXT: the file open and its first page drawn, before core
-// 1 serves it. 0, or -1 with a message in msg (31 characters). (The
-// reader's core 0 side isn't inlined into atari_cart_main, which is in RAM:
-// it runs from flash, like the menu's other commands)
+// 1 serves it. 0, or -1 with a message in msg (31 characters). (Not
+// inlined into atari_cart_main, as load_file)
 static int __attribute__((noinline)) reader_open(const char *path, const char *name, char *msg)
 {
 	doneFatFsInit = 0;	// the menu's directory reads unmount the volume
@@ -2951,7 +2951,13 @@ static void right_slot_release(void)
 		gpio_set_dir_in_masked(1u << RD4_PIN);
 }
 
-void __not_in_flash_func(atari_cart_main)()
+// Flash code (RAM until v0.0.5: 6,224 bytes and 77 veneers; the RAM design §7). Nothing of it runs with the flash off
+// its menu setup: the fast divider is set only in RAM functions that go on into their loops (bc8_enter,
+// bc_xex_enter) or back through bc_leave (bc8_preflight), and in nes_run, whose emulator runs from flash at it on
+// purpose (tests/ram_only.sh checks bc_ssi's callers); core 1 is in reset or in RAM between commands; flash writes
+// are the SDK's RAM code. ACTIVATE's way to a loop is a few dozen instructions more from flash, a few us of cache
+// misses at the menu's 62.5 MHz against the 0.18 ms a 400/800's OS gives bank 3 (bigcart_park)
+void atari_cart_main()
 {
 	// RD4/RD5 are already outputs (atari_cart_power_on): re-initialising them
 	// would make them inputs for a moment, and the 800's pull-downs would
