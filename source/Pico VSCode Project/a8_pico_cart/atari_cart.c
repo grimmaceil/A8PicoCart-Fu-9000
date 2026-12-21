@@ -196,11 +196,12 @@ uint32_t measured_s_low = 0, measured_s_period = 0;	// raw measurement, for debu
  * - the menu ROM stays in flash (rom.h, const) and is copied to RAM (boot_rom)
  *   after the clock is raised
  * - cart_ram is uninitialised and cleared after the clock is raised
- * - emulation loops not needed for the menu go in .ram_deferred (see
- *   memmap_custom.ld), copied by atari_cart_main() after the clock is raised
+ * - RAM code is loaded by state (ov_load: atari_cart.h, memmap_custom.ld):
+ *   crt0 copies only the resident set; the menu's loops are copied by
+ *   atari_cart_main() after the clock is raised, a run state's when it is
+ *   picked. .ram_deferred.<name> is what memmap_custom.ld picks a set by
  */
 #define __ram_deferred_func(name)	__attribute__((section(".ram_deferred." __STRING(name)))) name
-extern uint8_t __ram_deferred_start__[], __ram_deferred_end__[], __ram_deferred_source__[];
 
 #include "rom.h"
 
@@ -2989,15 +2990,17 @@ void atari_cart_main()
 	// after the RUN pin, the cart's reset button, or a watchdog reboot)
 	bool button = !wd_reboot && atari_cart_button_reset();
 	bool power_on = !wd_reboot && !button;
-	// XL/XE PHI2 or 400/800 RASTIME on cartridge pin S?
+	// XL/XE PHI2 or 400/800 RASTIME on cartridge pin S? (its set first in the menu's slot: nothing ran there yet)
+	ov_load(setup);
 	measure_bus_timing(power_on ? MEASURE_SETTLE_MS : 0);
 	right_slot_release();
 
 	// All of the cart's own set-up before the menu is served, so the menu's
 	// first command finds nothing heavy left to do: with RD5 high from
 	// power-on the OS needs the menu ROM only at its cartridge check (~329ms
-	// after the 6502 starts), and this takes a few ms
-	memcpy(__ram_deferred_start__, __ram_deferred_source__, __ram_deferred_end__ - __ram_deferred_start__);
+	// after the 6502 starts), and this takes a few ms. The menu's loops over
+	// setup's: never written again in this start (the sled is one of them)
+	ov_load(menu);
 	// a reset in mid-video (the cart's button, a watchdog reboot) left the video trace: to /VIDTRACE.TXT first
 	// (up to ~45 KB, a second or two of flash writes, this start only; never after a power-on, whose RAM is noise)
 	if (A8_LOG && !power_on && vt->magic == VT_MAGIC)
@@ -3152,6 +3155,7 @@ void atari_cart_main()
 					// Not remembered: Remember's record stays as it was
 					bigcart_forget();	// (the player uses cart_ram)
 					if (video_open(path, (char *)&cart_d5xx[0x02]) == 0) {
+						ov_load(video);		// video_run's: video_core1, emulate_video(_ras), vt_irq
 						cart_d5xx[0x01] = 6;
 						cartType = CART_TYPE_VIDEO;
 					} else {
@@ -3164,6 +3168,7 @@ void atari_cart_main()
 					// the answer). Never the Atari cartridge loader's, nor its type list. Not remembered
 					bigcart_forget();	// (the session uses cart_ram)
 					if (nes_open(path, (char *)&cart_d5xx[0x02]) == 0) {
+						ov_load(video);		// nes_run's, as video_run's (here, not in nes_open: there GCC re-lays emulate_atr400_ras's stack slots)
 						cart_d5xx[0x01] = 6;
 						cartType = CART_TYPE_NES;
 					} else {
@@ -3177,6 +3182,7 @@ void atari_cart_main()
 					if (cartType) {
 						cart_d5xx[0x01] = cartType != CART_TYPE_XEX ? 1 : cas_loaded ? 8 : 2;	// file was loaded
 						remember_started(cartType != CART_TYPE_XEX ? REMEMBER_CART : REMEMBER_XEX, path, type);
+						cartType == CART_TYPE_XEX ? ov_load(feed) : ov_load(cart);	// (core 1 parks in SCRATCH_X's copy)
 						bank3_prepare();
 						bigcart_park();		// (last: a cartridge: core 1 waits for ACTIVATE)
 					}
@@ -3346,6 +3352,7 @@ void atari_cart_main()
 					cartType = load_file(path, remember_state.car_type, false);
 					if (cartType) {
 						cart_d5xx[0x01] = cartType != CART_TYPE_XEX ? 1 : cas_loaded ? 8 : 2;
+						cartType == CART_TYPE_XEX ? ov_load(feed) : ov_load(cart);
 						bank3_prepare();
 						bigcart_park();
 					}
@@ -3407,6 +3414,7 @@ void atari_cart_main()
 				cartType = CART_TYPE_ATR_400;
 				cart_d5xx[0x01] = 0;
 				remember_started(REMEMBER_DISKS, path, 0);
+				ov_load(disks);
 				bank3_prepare();
 			}
 			else {
@@ -3503,6 +3511,7 @@ void atari_cart_main()
 				}
 			}
 			remember_started(REMEMBER_NO_CART, "", 0);
+			cartType == CART_TYPE_ATR_400 ? ov_load(disks) : ov_load(feed);	// (the feed's set: bank 3's RAM alone)
 			bank3_prepare();
 			// with bank 3 RAM the menu must cold start and not look at the
 			// cart again, whether the cart stays in ATR mode (3) or only its

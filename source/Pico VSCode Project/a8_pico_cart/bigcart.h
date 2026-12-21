@@ -538,7 +538,7 @@ static inline uint32_t bc8_addr(const uint32_t *view, uint32_t two, uint32_t hdr
 #define BIGCART_RX_DELAY	2	// ... and the SSI's RX sample delay then (boot2's is 1; phase 0 at 125 MHz on this board: 1 and 2 clean, D0-D7 switching too; 2 by fm_pick_delay's rule)
 
 // The flash at another clock divider and RX sample delay, and back (RAM code,
-// .ram_deferred: bigcart.c; USB 'F' copies that section itself and uses them)
+// bigcart.c: resident, memmap_custom.ld; USB's 'F' and 'T' use them too)
 #define BC_SYNC_WORDS	16
 typedef struct {					// what the RAM code needs to get back to the normal setup
 	uint32_t div0, dly0;			// the normal flash clock divider and RX sample delay

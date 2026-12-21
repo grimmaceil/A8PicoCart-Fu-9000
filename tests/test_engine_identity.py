@@ -4,7 +4,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from engine_identity import load, verdict
-NM = '10000100 00000008 T eng\n10000200 00000004 T a\n10000300 00000004 T b\n10000400 00000004 T c\n20000000 00000100 B ram\n'
+NM = '10000100 0000000c T eng\n10000200 00000004 T a\n10000300 00000004 T b\n10000400 00000004 T c\n20000000 00000100 B ram\n'
 def dis(word='20000010', insn='adds\tr0, #1', callers='ab'):
     s = '10000100 <eng>:\n10000100:\tldr\tr3, [pc, #4]\t@ (10000108 <eng+0x8>)\n10000102:\t%s\n10000104:\tbx\tlr\n' \
         '10000106:\tnop\n10000108:\t.word\t0x%s\n' % (insn, word)
@@ -26,4 +26,13 @@ for want, lines, r, new in (
     assert got[0] == want and (lines is None or got[1] == lines), (want, got)
 assert verdict(*ref, *load(NM, dis()), 'gone') == ('DIFF', ['missing in REF'])
 assert verdict(*ref, *load(NM, dis() + '\n10000500 <eng.constprop.0>:\n10000500:\tbx\tlr\n'), 'eng') == ('DIFF', ['clones: eng.constprop.0'])
+# RAM code by state: eng's set shares its slot with another's, whose oth (nm) begins inside eng; objdump names eng's
+# own word after it, and gives eng the fill before its set's stubs. Named from eng's section, cut at its size: same;
+# a word or an instruction changed there still says so
+ovl = 'Disassembly of section .ov_a:\n\n' + dis().replace('(10000108 <eng+0x8>)', '(10000108 <oth+0x4>)').replace(
+    '0x20000010\n', '0x20000010\n1000010c:\t.word\t0x00000000\n')
+NMO = NM + '10000104 00000010 T oth\n'
+assert verdict(*ref, *load(NMO, ovl), 'eng') == ('same', [])
+assert verdict(*ref, *load(NMO, ovl.replace('.word\t0x20000010', '.word\t0x20000020')), 'eng') == ('literals', ['literal <ram+0x10> -> <ram+0x20>'])
+assert verdict(*ref, *load(NMO, ovl.replace('#1', '#2')), 'eng')[0] == 'DIFF'
 print('test_engine_identity.py (same, literals, callers, DIFF on made-up disassembly): PASS')

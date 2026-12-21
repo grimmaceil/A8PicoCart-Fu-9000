@@ -47,7 +47,7 @@ endif()
 pico_define_boot_stage2(a8_boot2 ${CMAKE_CURRENT_SOURCE_DIR}/boot2_a8picocart.S)
 pico_set_boot_stage2(a8_pico_cart a8_boot2)
 
-# memmap_custom.ld = SDK default + .ram_deferred (RAM code copied after start-up, see atari_cart.c)
+# memmap_custom.ld = SDK default + RAM code by state (two slots, a set loaded when its state starts: atari_cart.h's ov_load)
 pico_set_linker_script(a8_pico_cart ${CMAKE_CURRENT_SOURCE_DIR}/memmap_custom.ld)
 
 target_sources(a8_pico_cart PUBLIC

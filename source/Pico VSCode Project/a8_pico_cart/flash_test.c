@@ -55,7 +55,8 @@
 extern unsigned char cart_ram[];	// atari_cart.c (arena.h's ARENA_SIZE: 32K at least, asserted there)
 #define ref		((uint32_t *)(((uintptr_t)cart_ram + 3) & ~(uintptr_t)3))
 #define env		((bc_env_t *)(void *)(ref + FT_BLOCKS))
-extern uint8_t __ram_deferred_start__[], __ram_deferred_end__[], __ram_deferred_source__[];	// bc_ssi, bc_leave: not copied on USB
+// RAM code: hash_blocks, ft_dr, ft_bytes are USB's set (memmap_custom.ld, loaded before tud_init: main.c), bc_ssi
+// and bc_leave resident
 
 uint32_t flash_rx_sample_dly(void)
 {
@@ -114,7 +115,6 @@ void flash_read_test(void (*print)(const char *line))
 {
 	char line[200];
 	uint32_t khz = clock_get_hz(clk_sys) / 1000, div0 = ssi_hw->baudr, dly0 = flash_rx_sample_dly();
-	memcpy(__ram_deferred_start__, __ram_deferred_source__, __ram_deferred_end__ - __ram_deferred_start__);
 	bc_env_init(env);
 	snprintf(line, sizeof line, "flash read test: %uMB of the file system area (from %uMB), %uKB blocks, uncached;"
 		" flash JEDEC id %06lx, SSI clock divider %lu, RX sample delay %lu\r\n",
@@ -187,9 +187,8 @@ void flash_read_test(void (*print)(const char *line))
 //   b 41-43 but most bytes wrong, c 43-44 with every byte right.
 // FB_N places in the file system's first 4 MB, their words read at the USB
 // setup first; one round is FB_N reads with interrupts off (~2 ms), then the
-// normal setup again and USB; FB_ROUNDS rounds a line. RAM code (in
-// .ram_deferred, as bc_ssi and bc_leave: copied here), no flash read but
-// the ones under test.
+// normal setup again and USB; FB_ROUNDS rounds a line. RAM code (USB's set,
+// by its .ram_deferred.<name>), no flash read but the ones under test.
 #define FT_RAM(name)	__attribute__((noinline, optimize("Os"), section(".ram_deferred." #name))) name	// (Os: RAM is short)
 #define FB_N		4096
 #define FB_ROUNDS	256
@@ -322,7 +321,6 @@ void flash_byte_test(void (*print)(const char *line))
 	char line[200];
 	uint32_t khz = clock_get_hz(clk_sys) / 1000, c0 = ssi_hw->ctrlr0, c8 = (c0 & ~SSI_CTRLR0_DFS_32_BITS) | (7u << SSI_CTRLR0_DFS_32_LSB);
 	uint32_t x = 1, blank = 0, csr = systick_hw->csr, rvr = systick_hw->rvr;
-	memcpy(__ram_deferred_start__, __ram_deferred_source__, __ram_deferred_end__ - __ram_deferred_start__);
 	bc_env_init(env);
 	for (uint32_t i = 0; i < FB_N; i++) {	// the reference, at the USB setup
 		uint32_t w = *(const volatile uint32_t *)(uintptr_t)(XIP_NOCACHE_NOALLOC_BASE + (fb_place(&x) & ~3u));

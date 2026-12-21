@@ -32,7 +32,9 @@
 # rules below are checked on them where they are). They are held to more:
 # no call or return of any kind, no stack (sp is a pointer, set once), no
 # change of the interrupt state but core 1's one cpsid; every branch stays
-# inside the function. The read loop: every load is GPIO_IN (r4 + 4), the
+# inside the function (by its address: from v0.0.7 a slot's sets share
+# their addresses, memmap_custom.ld, and objdump may name a place in the
+# read loop after another set's symbol). The read loop: every load is GPIO_IN (r4 + 4), the
 # shared pointer (sp), the row's word (r6 + r2; 16K banks: r7 + r2 too),
 # its word 17 (r6 + 68 or r2), the byte (r2 + r0: the uncached XIP window,
 # or RAM a row names) or one of the four literals, the masks; every store
@@ -103,13 +105,14 @@ done <<< "$(awk '/^[0-9a-f]+ <.+>:$/ { a = $1; f = substr($2, 2, length($2) - 3)
 # the engine
 alone="$(python3 - "$DIS" <<'PY'
 import re, sys
-body, cur = {}, None
+body, span, cur = {}, {}, None
 for l in open(sys.argv[1]):
     m = re.match(r'^[0-9a-f]+ <(.+)>:$', l)
     if m:
         cur = m.group(1); body[cur] = []
-    elif cur and (m := re.match(r'^\s*[0-9a-f]+:\t(.*)$', l)):
-        body[cur].append(re.sub(r'\s*@.*', '', m.group(1)).strip())
+    elif cur and (m := re.match(r'^\s*([0-9a-f]+):\t(.*)$', l)):
+        body[cur].append(re.sub(r'\s*@.*', '', m.group(2)).strip())
+        span[cur] = (span.get(cur, (int(m.group(1), 16),))[0], int(m.group(1), 16))	# its first and last address
 OTHER = r'(lsls|lsrs|adds|subs|ands|eors|orrs|bics|mvns|negs|muls|tst|cmp|movs|mov|add|uxtb|nop|b\.n|b|b[a-z]{2}\.n)$'
 RULES = {
     'read': dict(
@@ -150,7 +153,8 @@ def check(f, kind):
         elif op in ('str', 'strb', 'strh', 'stmia', 'push'):
             if not any(re.fullmatch(p, i) for p in R['store']): bad.append(i)
         elif op in ('b.n', 'b') or re.fullmatch(r'b[a-z]{2}\.n', op):
-            if not re.search(r'<%s(\+0x[0-9a-f]+)?>$' % re.escape(f), i): bad.append(i)
+            t = re.search(r'\t([0-9a-f]+) <', i)
+            if not (t and span[f][0] <= int(t.group(1), 16) <= span[f][1]): bad.append(i)
         elif not re.fullmatch(OTHER, op) or re.search(r'\bpc\b', i):
             bad.append(i)
         elif re.match(r'(mov|add|subs?)\tsp\b', i):
