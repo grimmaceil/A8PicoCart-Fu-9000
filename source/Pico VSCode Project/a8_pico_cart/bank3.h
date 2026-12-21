@@ -52,7 +52,6 @@ static const uint8_t bank3_probe_pattern[BANK3_PROBE_PATTERNS] = { 0xF0, 0x0F, 0
 #define BANK3_DELAY_MAX		57
 // what the cart is besides bank 3's RAM (emulate_bank3)
 enum { BANK3_ONLY, BANK3_XEX };
-#define BANK3_NOT_FOR_CARTS	0xFFFFFFFFu	// bank3_prepare: an image size that leaves no room
 
 // one logged S4 cycle: the cart's GPIO word one poll before pin S fell
 #define BANK3_EV_ADDR(e)	((e) & 0x1FFF)

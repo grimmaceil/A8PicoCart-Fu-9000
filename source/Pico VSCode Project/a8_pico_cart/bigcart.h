@@ -374,8 +374,8 @@ static inline void bigcart_sum_add(bigcart_sum_t *sum, const uint8_t *p, uint32_
 #define BC8_LIVE_WORDS	(2u * BC8_ROW_WORDS)	// core 1's own view
 // cart_ram while a cartridge is ready or runs: the buffer, core 1's view, the switch table (what a
 // $D5xx access's v makes the shared pointer: a view, or 0: nothing), the views (257 of two rows: 41,120 bytes, was
-// 65,792), the flash setup's work area, the $FF block, the pieces: 68,928 bytes (BC8_END), all below bank 3's RAM
-// (cart_ram + 104K, 16K). While the image is made ready, where the file's sectors are (BC8_SEC_AT: 2 bytes a
+// 65,792), the flash setup's work area, the $FF block, the pieces: 68,928 bytes (BC8_END), bank 3's RAM right after
+// them (arena.h's AR_BANK3, 16K). While the image is made ready, where the file's sectors are (BC8_SEC_AT: 2 bytes a
 // sector, the flash FS map's entry: 16,386 bytes for 4 MB) lies over the buffer and core 1's view, read by
 // bc8_build and the preflight; bc8_preload writes them after both (bigcart_load's order)
 #define BC8_LUT_AT		(BC8_BUF_BYTES + BC8_LIVE_WORDS * 4u)

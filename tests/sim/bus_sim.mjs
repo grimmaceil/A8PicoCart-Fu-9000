@@ -370,7 +370,8 @@ if (engineOpt) {
 	} else if (name === 'emulate_bank3' || name === 'emulate_atr400_b3') {
 		// Bank 3 RAM served (bank3_engines.h; 400/800 only): emulate_bank3:MODE (0
 		// nothing else, 1 the XEX feed) and emulate_atr400_b3. The cart is the RAM at
-		// $8000-$BFFF. Its 16K is in cart_ram at 104K, so it starts as PAT there.
+		// $8000-$BFFF. Its 16K is in cart_ram at 68,928 (arena.h's AR_BANK3, right
+		// after the cartridge engine), so it starts as PAT there.
 		// Reads must give the model's byte, writes must be latched (the RAM is
 		// compared with the model at the end, all 16K), a write cycle is never
 		// driven (nodrive: checked at all three points of the cycle), and RD4 and
@@ -378,7 +379,7 @@ if (engineOpt) {
 		// write read straight back, and runs of reads as ANTIC makes them are in
 		// the mix. With the menu's ROM shown (ATR mode) $A000-$BFFF is the ROM:
 		// reads give it, writes change nothing and aren't driven.
-		const B3 = 104 * 1024, b3 = Array.from({ length: 16384 }, (_, i) => PAT(B3 + i));
+		const B3 = 68928, b3 = Array.from({ length: 16384 }, (_, i) => PAT(B3 + i));
 		const act = (fn) => add({ addr: 0x0600, region: 'ram', rw: 1, action: fn });
 		const rdHigh = () => act(() => ([RD4, RD5].every((g) => mcu.gpio[g].outputEnable && mcu.gpio[g].outputValue) ? null : 'RD4 and RD5 must be driven high while the cart is bank 3'));
 		// emulate_bank3:2 and :3: under a cartridge (its image is cart_ram's start,
@@ -2648,7 +2649,7 @@ if (bigOpt && !engine) {
 	if (LOCKSTEP) {
 		if (!bcFile && !xexMode) throw new Error('lockstep with bigcart=: bcimg=FILE, the image in fs= that the menu opens');
 		// (b3on: the read loop stores the 6502's writes to bank 3's RAM, in cart_ram as in the script's runs)
-		if (b3on) { const ramAt = cartRam + 131072 - 8192 - 16384; big.b3 = { lo: ramAt, hi: ramAt + 16384 }; }
+		if (b3on) { const ramAt = cartRam + 68928; big.b3 = { lo: ramAt, hi: ramAt + 16384 }; }
 		big.lock = { model: xexMode ? { byte: () => -1, cctl() {}, s4() {}, state: () => 'the feed', lo: false, hi: false } : cartModel(BT.type, BT.size, BIGPAT, ras), on: () => guard.on, activate: () => { big.active = true; },
 			endCheck: () => {
 				if (!guard.on || !c1.on) return `the loops never ran: core 0 ${guard.on ? 'in' : 'not in'} ${BT.fn}, core 1 ${c1.on ? 'started' : 'not started'}`;
@@ -2876,7 +2877,7 @@ if (bigOpt && !engine) {
 			// script reaches: what the cartridge shows there; with b3on the RAM where it shows nothing (read back as
 			// written, never driven in a write); else nothing driven. Switches as the type takes them, found by
 			// trying accesses on a copy of the model ----
-			const ramAt = cartRam + 131072 - 8192 - 16384, ramM = new Uint8Array(16384);
+			const ramAt = cartRam + 68928, ramM = new Uint8Array(16384);
 			// (an image at $8000 only, with bank 3: the cart has put $FF at the RAM's $BFFC: bigcart.c, bigcart_park)
 			if (llo && ras) ramM[0x3ffc] = 0xff;
 			if (b3on) big.b3 = { lo: ramAt, hi: ramAt + 16384 };

@@ -333,8 +333,7 @@ static bool basic_wanted = false;
 // after a power-on, unless Remember has it off; kept through every other
 // reset of the Pico, the cart's button too, in printer_kept (remember.h,
 // printer_start: RAM that start-up leaves alone)
-static unsigned int loaded_size;	// load_file: the bytes of cart_ram the image takes (an XEX: its sector list; a CAS: its boot file)
-static bool cas_loaded;			// ... and it is a CAS file's boot file (the menu's answer 8)
+static bool cas_loaded;			// load_file: the image is a CAS file's boot file (the menu's answer 8)
 static bool printer_on = true;
 printer_keep_t __uninitialized_ram(printer_kept);	// (not static: the bus simulation finds it in the map file)
 
@@ -1062,6 +1061,7 @@ int __attribute__((noinline)) load_file(char *filename, uint8_t type, bool ask) 
 	if (cas_loaded) {
 		cas_t cas;
 		int bad, r = cas_mount(&cas, cas_file_read, &fil, f_size(&fil));
+		uint32_t loaded_size;	// the boot file's bytes at cart_ram's start
 		if (r == CAS_OK && (loaded_size = cas_boot(&cas, cart_ram, &bad)) != 0) {
 			bigcart_feed_ram(loaded_size);	// (the feed's pages from this copy: CasBoot can't take records out of the file)
 			cart_type = CART_TYPE_XEX;
@@ -1122,7 +1122,6 @@ int __attribute__((noinline)) load_file(char *filename, uint8_t type, bool ask) 
 	// gives it to the loader, the feed has none in it
 	if (bigcart_feed(&fil)) {
 		size = f_size(&fil);
-		loaded_size = (size + BIGCART_SECTOR - 1) / BIGCART_SECTOR * 2;
 		memcpy(&cart_d5xx[0x02], &size, 4);
 		cart_type = CART_TYPE_XEX;
 	}
@@ -1286,24 +1285,10 @@ bool bank3_wanted;	// (not static: the bus simulation sets it, b3on)
 static bool bank3_offer;
 // ... and this launch has it (bank3_prepare): the loops are the *_b3 ones
 bool bank3_next;
-// Its 16K: in cart_ram below ATR mode's BASIC image (the last 8K), above a
-// cartridge or XEX image of up to 104K
-#define BANK3_RAM_AT	(sizeof(cart_ram) - BASIC_ROM_SIZE - BANK3_SIZE)
-uint8_t *const bank3_mem = &cart_ram[BANK3_RAM_AT];
-
-// A launch is decided (the menu waits for this command's answer; ACTIVATE
-// follows): does it get bank 3 RAM? Only on a 400/800 whose RAM probe, in
-// this run of the Pico, said 32K (BANK3_FREE), with the switch on, and with
-// image_size bytes of cart_ram used from its start leaving the 16K free.
-// The RAM is cleared here, not at ACTIVATE: that takes longer than the
-// 6502 gives the cart then
-// What a launch's image takes of cart_ram: an XEX its bytes; a cartridge
-// (CART_TYPE_BIG) its views, far below the RAM: its bank 3
-// RAM is in those views (load_file, bank3_ready)
-static unsigned int bank3_image_size(int cartType)
-{
-	return cartType == CART_TYPE_XEX ? loaded_size : 0;
-}
+// Its 16K: at AR_BANK3, right after the cartridge engine (arena.h), above every image a launch has (a
+// cartridge's views, which hold this address; an XEX's sector list; a CAS's boot file): no image can take it.
+// Three timed loops have the address as a literal word, so it never moves with another session's layout
+uint8_t *const bank3_mem = &cart_ram[AR_BANK3];
 
 // The probe's log (ram_probe_loop): in cart_ram above the menu's directory
 // (below 64K), no RAM of its own
@@ -1318,10 +1303,14 @@ static bool __attribute__((noinline)) bank3_ready(void)
 	return !BANK3_DETECT_ONLY && ras_mode && bank3_verdict == BANK3_FREE && bank3_delay_ok(ras_sample_delay) && bank3_wanted;
 }
 
-static void __attribute__((noinline)) bank3_prepare(unsigned int image_size)
+// A launch is decided (the menu waits for this command's answer; ACTIVATE
+// follows): does it get bank 3 RAM? Only on a 400/800 whose RAM probe, in
+// this run of the Pico, said 32K (BANK3_FREE), with the switch on.
+// The RAM is cleared here, not at ACTIVATE: that takes longer than the
+// 6502 gives the cart then
+static void __attribute__((noinline)) bank3_prepare(void)
 {
-	bank3_next = bank3_ready() && image_size <= BANK3_RAM_AT;
-	if (bank3_next)
+	if ((bank3_next = bank3_ready()))
 		memset(bank3_mem, 0, BANK3_SIZE);
 }
 
@@ -1815,7 +1804,7 @@ static FIL prn_fil;
 // the folder's numbers while a new file is made: at cart_ram's start (the
 // menu's directory list, dead in ATR mode), clear of bank 3's RAM
 #define prn_scan	((atr_prn_scan_t *)&cart_ram[0])
-_Static_assert(sizeof(atr_prn_scan_t) <= BANK3_RAM_AT, "the print files' numbers are below bank 3's RAM");
+_Static_assert(sizeof(atr_prn_scan_t) <= AR_BANK3, "the print files' numbers are below bank 3's RAM");
 
 // The text to the file: the whole pieces, or all of it and synced
 static void prn_write(bool all)
@@ -3205,7 +3194,7 @@ void __not_in_flash_func(atari_cart_main)()
 					if (cartType) {
 						cart_d5xx[0x01] = cartType != CART_TYPE_XEX ? 1 : cas_loaded ? 8 : 2;	// file was loaded
 						remember_started(cartType != CART_TYPE_XEX ? REMEMBER_CART : REMEMBER_XEX, path, type);
-						bank3_prepare(bank3_image_size(cartType));
+						bank3_prepare();
 						bigcart_park();		// (last: a cartridge: core 1 waits for ACTIVATE)
 					}
 					else if (!cart_pick)	// (cart_pick: several types fit, load_file made their list and answered 9)
@@ -3374,7 +3363,7 @@ void __not_in_flash_func(atari_cart_main)()
 					cartType = load_file(path, remember_state.car_type, false);
 					if (cartType) {
 						cart_d5xx[0x01] = cartType != CART_TYPE_XEX ? 1 : cas_loaded ? 8 : 2;
-						bank3_prepare(bank3_image_size(cartType));
+						bank3_prepare();
 						bigcart_park();
 					}
 					else	// (Remember stays on: the file may be back after a USB session)
@@ -3435,7 +3424,7 @@ void __not_in_flash_func(atari_cart_main)()
 				cartType = CART_TYPE_ATR_400;
 				cart_d5xx[0x01] = 0;
 				remember_started(REMEMBER_DISKS, path, 0);
-				bank3_prepare(0);	// (ATR mode's BASIC image is above bank 3's RAM)
+				bank3_prepare();
 			}
 			else {
 				cart_d5xx[0x01] = 1;	// error
@@ -3531,7 +3520,7 @@ void __not_in_flash_func(atari_cart_main)()
 				}
 			}
 			remember_started(REMEMBER_NO_CART, "", 0);
-			bank3_prepare(0);
+			bank3_prepare();
 			// with bank 3 RAM the menu must cold start and not look at the
 			// cart again, whether the cart stays in ATR mode (3) or only its
 			// RAM does (0): both as before

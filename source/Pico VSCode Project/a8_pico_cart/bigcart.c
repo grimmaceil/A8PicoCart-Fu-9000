@@ -298,7 +298,7 @@ _Static_assert(offsetof(bc8_bank_t, shared) == 4 && offsetof(bc8_bank_t, mask) =
 	offsetof(bc8_bank_t, cnt) == 76 && offsetof(bc8_bank_t, bb) == 80 && offsetof(bc8_bank_t, bbst) == 84 && offsetof(bc8_bank_t, pend) == 88 && offsetof(bc8_bank_t, go) == 92 && offsetof(bc8_bank_t, save) == 96 && offsetof(bc8_bank_t, stay) == 100 && offsetof(bc8_bank_t, bbv) == 104 && sizeof(bc8_bank_t) == 168,
 	"bc800.S has bc8_bank_t's offsets in its code");
 _Static_assert(BIGCART_CAR_HEADER == 16 && BIGCART_SECTOR == 512, "the engine has these in its code");
-_Static_assert(BC8_ENV_AT + BC_ENV_SIZE <= BC8_FILL_AT && BC8_END <= 104u * 1024u, "the views, the work area and the pieces fit cart_ram below bank 3's RAM");
+_Static_assert(BC8_ENV_AT + BC_ENV_SIZE <= BC8_FILL_AT, "the work area fits its 512 bytes");	// (bank 3's RAM right after BC8_END: arena.h's AR_BANK3)
 _Static_assert(BC8_SEC_AT + BIGCART_MAX_SECTORS * 2u <= BC8_LUT_AT, "the load's sector list (2 bytes a sector) lies over the buffer and core 1's view alone");
 _Static_assert(BC8_ROW_RAM * 4 == 68 && BC8_ROW_FLAGS * 4 == 72 && BC8_ROW_WORDS * 4 == 80 && BC8_ROW_WORDS % 4 == 0, "bc800.S has a row's size (ROW2) and its words 17 and 18 in its code; a view is core 1's 4-word copy steps");
 
