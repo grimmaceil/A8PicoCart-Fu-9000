@@ -2286,7 +2286,13 @@ static uint8_t *nes_heap;
 void *nes_alloc(unsigned n) { void *p = nes_heap; nes_heap += n; return p; }
 void nes_line(int y, const uint16_t *px) { ns_line(y, px); }
 void nes_sound(int raw) { ns_sound(raw); }
-int nes_frame(uint8_t pad[2], int drawn) { return ns_frame(pad, drawn); }
+int nes_frame(uint8_t pad[2], int drawn)
+{
+	int r = ns_frame(pad, drawn);
+	if (A8_LOG)		// core 0's side of the trace, as video_run's loop: a RESET's /VIDTRACE.TXT tells a stuck emulator from a stuck transport
+		vt->ready = vid_ready, vt->underruns = vid_underruns, vt->t = timer_hw->timerawl;
+	return r;
+}
 
 // OPEN_ITEM on a .NES: the file checked (nes_check), where each of its 512-byte sectors is in flash, the
 // emulator reset on them (nes_start: the graphics into RAM), the windows, the ring and the trace as video_open

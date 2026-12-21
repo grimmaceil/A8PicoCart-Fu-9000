@@ -21,11 +21,12 @@
 // gives for the lines delivered (field A's window on every display line, as the Atari reads it; both of the
 // pair when its picture is published); every record's PRIOR VID_PRIOR_LUM (mode 9 on every line) and
 // COLBK 0; field n's sound frame n's samples through nes_level, the last held to the field's end (a PAL
-// ANTIC's 312 lines: 50 held), field 0 up from silence (vid_fade_in's rule: a game's first frame is
-// silent, though); the pads nes_pads makes of vid_in; the key's stop: the frame's field, the fade, QUIT;
-// the emulator's RAM NES_HEAP bytes; nes_time_t's busy time the producer's own, 0 here (the waits for the
-// Atari not in it). slow=US: the producer's frame US longer (the Atari runs meanwhile): underruns wanted,
-// and a busy time of US (within two scan lines). The summary ends with /NESTIME.TXT's text.
+// ANTIC's 312 lines: 50 held), field 0 up from silence (vid_fade_in's rule; a game's first frame is
+// silent, so frame 0's samples are made full scale: the ramp shows); the pads nes_pads makes of vid_in; the
+// key's stop: the frame's field, the fade, QUIT; the emulator's RAM NES_HEAP bytes; nes_time_t's busy time
+// the producer's own, 0 here (the waits for the Atari not in it). slow=US: the producer's frame US longer
+// (the Atari runs meanwhile): underruns wanted, and a busy time of US (within two scan lines). The summary
+// ends with /NESTIME.TXT's text.
 //
 // The cart's button (float=): from that beam position the cart answers
 // nothing for FIELDS fields (default 3: the Pico in reset), every cart read
@@ -435,6 +436,8 @@ void nes_line(int y, const uint16_t *px)
 }
 void nes_sound(int raw)
 {
+	if (!nframes)		// frame 0 full scale, to the checks and the session alike: a game's first frame is silent, vid_fade_in's ramp would never show
+		raw = NES_RAW_FULL;
 	if (nlv < VID_LINES)
 		lv[nlv++] = nes_level(raw);
 	ns_sound(raw);
