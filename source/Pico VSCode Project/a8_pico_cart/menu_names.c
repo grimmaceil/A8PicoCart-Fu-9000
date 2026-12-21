@@ -53,6 +53,19 @@ size_t menu_long_name(const char *name, char *out)
 	return len;
 }
 
+char *stristr(const char *str, const char *strSearch)
+{
+	for (;; str++) {	// (a file's name, 255 characters at most: the plain n x m compare)
+		size_t i = 0;
+		while (strSearch[i] && lower((unsigned char)str[i]) == lower((unsigned char)strSearch[i]))
+			i++;	// (str's NUL differs from any of strSearch's characters: it ends there)
+		if (!strSearch[i])
+			return (char *)str;
+		if (!*str)
+			return NULL;
+	}
+}
+
 bool drive_list_is_image(const char *path)
 {
 	size_t len = strlen(path);

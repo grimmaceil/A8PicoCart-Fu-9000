@@ -184,8 +184,9 @@ extern const uint8_t vid_colortab[2][VID_CT_ROWS + VID_CT_ROWS * 256];
 // at the flash's 62.5 MHz: 28 clocks and the chip select; under 2 ms). So
 // under 3 ms of the 33 a picture has at the fastest, by count: not measured
 // on a Pico. A field that shows the same picture again has none. A copy in
-// RAM (32,896 bytes) has no room: 12 KB of cart_ram are free beside the
-// windows, the ring and the stream, and 18 KB outside it
+// RAM (32,896 bytes) is not made: a video session leaves 9,036 bytes of
+// cart_ram (above the trace, arena.h), and it would take most of the 43,756
+// free outside the arena (v0.0.4)
 void vid_fill_screen(uint8_t *win, uint8_t *swp, const uint8_t payload[VID_PAYLOAD], const uint8_t *map);
 // a picture's 192 COLBKs for vid_build_field on the other standard's GTIA:
 // each row's tint (line 2r) and brightness (2r+1), both from the row's entry

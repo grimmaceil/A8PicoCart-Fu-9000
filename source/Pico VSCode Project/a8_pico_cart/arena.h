@@ -11,7 +11,7 @@
  *
  * Needs before it: ff.h, bigcart.h, bank3.h, reset_sled.h, video.h, atari_cart.h (vtrace_t, A8_LOG), nes_video.h
  * (the NES's sizes stay there: the emulator's files and the host tests include it without ff.h). The menu's and
- * the disks' places and AR_ASSERTS need atr_dev.h, atx.h, basic_rom.h and atari_cart.c's DIR_ENTRY,
+ * the disks' places and AR_ASSERTS need atr_dev.h, atx.h, basic_rom.h and atari_cart.c's DIR_ENTRY, DIR_ENTRIES,
  * SEARCH_DIRS_SIZE, MountedATR, reader_state_t: used there only.
  */
 #ifndef __ARENA_H__

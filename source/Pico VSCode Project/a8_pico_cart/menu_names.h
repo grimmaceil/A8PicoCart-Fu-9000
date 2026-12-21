@@ -36,6 +36,11 @@ void menu_shorten(const char *name, size_t width, char *out);
 // out: MENU_LONG_NAME_MAX + 1 bytes. Returns the length in out.
 size_t menu_long_name(const char *name, char *out);
 
+// The search's compare (scan_files): where strSearch first is in str, A-Z in
+// any case; str for an empty strSearch, NULL if none. In place, no copies:
+// the firmware links no malloc (strdup's heap was its one user).
+char *stristr(const char *str, const char *strSearch);
+
 // The drive list: the disk images (full paths) that MOUNT_ATR_400 mounts.
 // The first four are drives D1: (path[0]) to D4:; the others (disks 5-9 and
 // 0, the tenth) are no drives: D1: gets every disk of the list in turn (the

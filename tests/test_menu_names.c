@@ -1,6 +1,6 @@
 // Host test for menu_names.c: the menu's short names (the extension stays on
-// the line), the whole name for the window, and the drive list (ten disks:
-// D1:-D4:, then 5-9 and 0).
+// the line), the whole name for the window, the search's compare, and the
+// drive list (ten disks: D1:-D4:, then 5-9 and 0).
 #include <stdio.h>
 #include <string.h>
 #include "menu_names.h"
@@ -152,6 +152,21 @@ int main(void)
 		CHECK(!drive_list_add(&list, path) && list.count == 0);
 		strcpy(path + DRIVE_PATH_MAX - 5, ".ATR");	// one fewer: fits with its NUL
 		CHECK(drive_list_add(&list, path) && list.count == 1 && drive_list_find(&list, path) == 1);
+	}
+
+	// the search's compare (scan_files): a pointer into the name where the text first is, A-Z in any case, as the
+	// strdup/strlwr/strstr it replaced; the result's place is the search's score (at the name's start: first)
+	{
+		const char *n = "Alice in Wonderland - Disk 1.ATR";
+		CHECK(stristr(n, "aLICE") == n);	// mixed case, at the start
+		CHECK(stristr(n, "WONDERland") == n + 9);
+		CHECK(stristr(n, "disk 1.atr") == n + 22);	// at the end
+		CHECK(stristr(n, "") == n);	// an empty text: the name's start (strstr's)
+		CHECK(stristr("", "") != NULL && stristr("", "a") == NULL);
+		CHECK(stristr("DISK", "disk1") == NULL && stristr("Disk 1.ATR", "Disk 1.ATRX") == NULL);	// longer than the name
+		const char *r = "ddddiskk";
+		CHECK(stristr(r, "DISK") == r + 3 && stristr(r + 4, "disk") == NULL);	// partial matches, then the real one
+		CHECK(stristr("x[y]", "{Y}") == NULL && stristr("x@", "`") == NULL);	// letters only: '[' is not '{'
 	}
 
 	// the margin

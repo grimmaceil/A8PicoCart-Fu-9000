@@ -402,21 +402,6 @@ int is_valid_file(char *filename) {
 FILINFO fno;
 char search_fname[FF_LFN_BUF + 1];
 
-// polyfill :-)
-char *stristr(const char *str, const char *strSearch) {
-    char *sors, *subs, *res = NULL;
-    if ((sors = strdup (str)) != NULL) {
-        if ((subs = strdup (strSearch)) != NULL) {
-            res = strstr (strlwr (sors), strlwr (subs));
-            if (res != NULL)
-                res = (char*)str + (res - sors);
-            free (subs);
-        }
-        free (sors);
-    }
-    return res;
-}
-
 // search_dirs' next free byte, from 1 (at 0: the current folder); SEARCH_DIRS_SIZE: full, the search ends there (as
 // at DIR_ENTRIES results)
 static uint16_t search_end;
