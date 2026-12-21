@@ -49,13 +49,24 @@ register choice in the red picture's loop (`mov ip` and `add`) and one
 branch fewer at its end. `isr_hardfault` is `same`, in RAM. The cart's
 other bus loops (`emulate_atr400_b3` and `_ras`, `emulate_reader` and
 `_ras`, `atr400_core1`, `reader_core1`, `bank3_selftest_loop`,
-`ram_probe_loop`) are `same`. **Open: `emulate_atr400`** (the 400/800's
-ATR mode on core 1; not in the list) differs from the cart's by its stack
-slots alone: three spilled values at `sp+16/20/24` in another order, with
-the same instructions, encodings and cycles. It was `same` before the
-merge and in each parent alone, so the difference is the compiler's, not
-the code's (bisected to `is_nes_file`'s call in OPEN_ITEM beside the
-cart's v0.3.19 lines in the same file).
+`ram_probe_loop`) are `same`, and since Task M's review they are in the
+plan's list with `emulate_atr400` (34 names). **`emulate_atr400`** (the
+XL/XE's ATR-mode loop on core 1) differs from the cart's by its stack
+slots alone, accepted in Task M's review as the plan's second known
+difference: the three spilled values the reference keeps at `sp+16`,
+`+20`, `+24` are at `sp+24`, `+16`, `+20` (its 3 stores and 4 loads);
+read back so, its 191 lines are the reference's, literals included. It
+was `same` before the merge and in each parent alone, so the difference is
+the compiler's, not the code's (bisected to `is_nes_file`'s call in
+OPEN_ITEM beside the cart's v0.3.19 lines in the same file; the cart's own
+rows below show this loop's or `_ras`'s three slots reshuffled at many of
+its changes to `atari_cart.c`). Timing-neutral: an SP-relative `ldr`/`str`
+takes 2 cycles whatever the slot, and core 1's stack (0x20040000-0x20040100)
+is SCRATCH_X, one bank. Its white-box bus simulation on `f79becd1`
+(`run_all.sh`'s `engine=emulate_atr400`, single runs): XL/XE PASS (224/224
+reads right, the bus driven in no other cycle), the 400/800's `_ras` PASS
+(370/370), and the control (the XL/XE loop on a 400/800 bus) fails as it
+must.
 
 | | the cart's v0.3.19 | `a51eaa1` (before) | `fb883f0` (merged) |
 |---|---|---|---|
