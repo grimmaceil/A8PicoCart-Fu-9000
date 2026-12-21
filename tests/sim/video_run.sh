@@ -22,7 +22,9 @@
 # with nes_host's frame 41 (built by tests/nes/run_nes_host.sh; Pac-Man's first
 # picture is its frame 36), the key at frame 45 whatever FIELDS, once with the
 # player's marker read missed at frame 47 instead of a key (VID_QUIT with no
-# VID_STOP: the session ends by it) and once with core 1 faulting at frame 8;
+# VID_STOP: the session ends by it), once with core 1 faulting at frame 8 and
+# once with the six input writes nplayer will make put on the bus from frame 42
+# (in=: through core 1's trace and vt_irq's ring, the session's vid_in holds them);
 # NES_ROM2, a second game if given (a 32K program, say), once on a 400/800:
 #   [NES_ROM=GAME.NES [NES_ROM2=GAME2.NES]] tests/sim/video_run.sh [FIELDS] [FIRMWARE.uf2]
 # FIELDS: the frame the key goes down (default 30: the firmware's own measure of
@@ -97,6 +99,7 @@ if [ -f "${NES_ROM:-}" ]; then
 	nrun "$NES_ROM" machine=ntsc xl
 	nrun "$NES_ROM" machine=ntsc miss=$((NF + 6))		# the player gone at a marker it missed: QUIT with no STOP ends the session
 	nrun "$NES_ROM" machine=ntsc fault1=8				# core 1 faulting in a read it serves: D0-D7 let go
+	nrun "$NES_ROM" machine=ntsc in=$((NF + 1))			# the inputs' writes, after the compared fields: in vid_in at the end
 	[ ! -f "${NES_ROM2:-}" ] || nrun "$NES_ROM2" machine=ntsc
 else
 	echo "SKIP video_run's NES game: set NES_ROM"

@@ -1239,7 +1239,7 @@ volatile uint32_t vid_underruns;	// fields core 1 played again, waiting for core
 volatile uint8_t vid_stop_req;		// the 6502 saw a key
 volatile uint8_t vid_quit_req;		// the 6502 went back to the menu
 volatile uint8_t vid_mstd;			// the machine, from the 6502 (VID_REG_START): 0 not yet, else 0x80 | VID_M_*
-volatile uint8_t vid_in[6];			// a NES session's inputs, nes_pads's: written by nobody yet (idle: nes_open)
+volatile uint8_t vid_in[6];			// a NES session's inputs, nes_pads's: nplayer's newest writes, from the trace (ns_frame; idle: ns_open)
 static volatile bool vid_active;	// a video plays: a fault paints the screen red (video_fault_paint)
 // The menu after a video: the Pico hasn't restarted, and the sample point
 // the last scan chose is kept, with no scan (CART_CMD_BUS_SCAN). It was
@@ -2300,6 +2300,10 @@ static int __attribute__((noinline)) nes_open(const char *path, char *msg)
 	uint8_t hdr[16], b;
 	FIL fil;
 	UINT br;
+	if (!A8_LOG) {		// the inputs come through the trace (nes_session.h): without it, a game nobody can control
+		strcpy(msg, "NES needs a build with logs");
+		return -1;
+	}
 	doneFatFsInit = 0;	// the menu's directory reads unmount the volume
 	if (f_mount(&FatFs, "", 1) != FR_OK) {
 		strcpy(msg, "Can't read flash memory");

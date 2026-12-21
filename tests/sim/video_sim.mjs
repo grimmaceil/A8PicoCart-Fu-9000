@@ -113,6 +113,11 @@
  *                      VID_STOP; no key. The session must end by itself: core 1 reset within two
  *                      fields of the first VID_QUIT, the menu back within 6 fields of the miss;
  *                      a .NES's /NESTIME.TXT then times as many frames as fields were made
+ *   in=F               (a .NES) from frame F, in line LN - 2's WSYNC wait (a blank line, the 6502
+ *                      halted), six bus writes to $D5F8-$D5FD, IN's bytes, as nplayer will make
+ *                      them (vplayer makes none): core 1 passes them on through the trace (FIFO,
+ *                      vt_irq's ring), the session takes them (nes_session.h); at the end the
+ *                      firmware's vid_in (its map symbol) must hold them
  *   fault1=F           core 1 faults in frame F: the instruction after the one that makes D0-D7
  *                      outputs for a cart read is a HardFault instead (a bus fault on its load of
  *                      the byte, say: rp2040js raises none itself). D0-D7 must be inputs again
@@ -173,6 +178,7 @@ const opt = (n, d) => { const o = opts.find((x) => x.startsWith(n + '=')); retur
 const std = (n, d) => { const v = opt(n, d); if (v !== 'ntsc' && v !== 'pal') throw new Error(`${n}=${v}?`); return v === 'pal'; };
 const mpal = std('machine', 'ntsc'), gpal = std('gtia', mpal ? 'pal' : 'ntsc'), CTL = opt('ctl', ''), KEY = opt('key', 'option');
 const MISS = +opt('miss', -1), C1F = +opt('fault1', -1), KEY_AT = MISS >= 0 ? 1e9 : +opt('fields', opts.some((o) => o.startsWith('button=')) ? 1e9 : 24), KEY_FRAMES = +opt('keyframes', 3), LOOPS = +opt('loops', 0);
+const IN_AT = +opt('in', -1), IN = [0x5a, 0x00, 0x00, 0x02, 0xf3, 0x17], inj = { f: -1, n: 0, k: 0, all: 0 };	// in=: the bytes; this frame's writes, the last's cycle, all
 const NES = /\.nes$/i.test(clipPath), HOST = opt('host', '') && { path: opt('host'), n: +(opt('host').match(/f(\d+)-a\.pgm$/) ?? fatal('host=fNNN-a.pgm'))[1] };
 if (NES && !HOST) fatal('a .NES run compares a picture: host=fNNN-a.pgm');
 const XL = opts.includes('xl'), RST = opt('reset', '') && [...opt('reset').split(':').map(Number), 0, 0].slice(0, 3), HOLD = +opt('hold', 150);
@@ -310,7 +316,7 @@ const syst1 = (a, v) => {
 pico();
 const mapText = readFileSync(mapPath, 'utf8');
 const symbolAt = (name) => { const m = mapText.match(new RegExp(`^\\s+0x([0-9a-f]+)\\s+${name}(\\s*=.*)?\\s*$`, 'm')); if (!m) throw new Error(`symbol ${name} not in ${mapPath}`); return parseInt(m[1], 16) - 0x20000000; };
-const S = Object.fromEntries(['cart_ram', 'cart_d5xx', 'vid_seq', 'vid_ready', 'vid_ring', 'vid_underruns', 'vid_stop_req', 'vid_mstd'].map((n) => [n, symbolAt(n)]));
+const S = Object.fromEntries(['cart_ram', 'cart_d5xx', 'vid_seq', 'vid_ready', 'vid_ring', 'vid_underruns', 'vid_stop_req', 'vid_mstd', 'vid_in'].map((n) => [n, symbolAt(n)]));
 S.vid_s = parseInt((mapText.match(/^ \.bss\.vid_s\s+0x([0-9a-f]+)/m) ?? fatal('.bss.vid_s not in the map'))[1], 16) - 0x20000000;	// (static: its section)
 const hasSled = /\semulate_reset_sled_ras\s*$/m.test(mapText);
 const u32 = (a) => mcu.sramView.getUint32(a, true), u16 = (a) => mcu.sramView.getUint16(a, true);
@@ -635,6 +641,10 @@ function make(k) {
 		if (!w) c.exp = want ?? (c.cart && c.region === 's5' ? staticByte(c.addr) : c.region === 'cctl' && imgPage >= 0 ? vimg[imgPage * 256 + (c.addr & 255)] : undefined);
 		if (c.halted) c.exp = undefined;		// (the CPU's read repeats: core 1 changes nothing)
 		want = undefined;
+		if (c.halted && IN_AT >= 0 && frames >= IN_AT && line === LN - 2 && k - Math.max(wk.k, inj.k) > 3 && (inj.f === frames ? inj.n : (inj.f = frames, inj.n = 0)) < 6) {
+			Object.assign(c, { addr: 0xd5f8 + inj.n, rw: 0, data: IN[inj.n], cart: true });		// in=: an input write in the 6502's halt (settle: not the CPU's)
+			inj.n++; inj.k = k; inj.all++;
+		}
 	}
 	c.region = regionOf(c.addr);
 	if (vid && c.rw && !c.cart) c.rd = regRead(c.addr, c);		// (a read not the cart's: the memory's or a chip's byte, on D0-D7 late in PHI2)
@@ -1021,6 +1031,10 @@ if (NES) {
 		if (+m[5] !== u32(S.vid_ready) || +m[6] !== underruns || +m[1] !== m[5] - (MISS >= 0 ? 0 : 2)) notes.push(`/NESTIME.TXT's frames ${m[1]}, fields ${m[5]}, underruns ${m[6]}: the firmware's fields ${u32(S.vid_ready)}, underruns ${underruns}`);
 	}
 }
+// in=: the six bytes through core 1's trace, vt_irq's ring and the session, in the firmware's vid_in
+const hex6 = (b) => b.map((x) => x.toString(16).padStart(2, '0')).join(' '), vin = [...mcu.sram.subarray(S.vid_in, S.vid_in + 6)];
+const inNote = IN_AT < 0 ? '' : `; in=${IN_AT}: ${inj.all} input writes ($${hex6(IN)}), the firmware's vid_in $${hex6(vin)}`;
+if (IN_AT >= 0 && (inj.all < 6 || hex6(vin) !== hex6(IN))) notes.push(`in=: ${inj.all} input writes of $${hex6(IN)}, the firmware's vid_in $${hex6(vin)}`);
 // ---- vtrace: the video trace (atari_cart.h's vtrace_t: a 36-byte header, 1,024 events, 2,049 raw words; atari_cart.c's vt: at cart_ram's end) ----
 const RN = 2048, VTA = S.cart_ram + 131072 - (36 + 1024 * 8 + (RN + 1) * 4), VT_MAGIC = 0x56545243, vtLines = [];
 if (opts.includes('vtrace')) {
@@ -1109,7 +1123,7 @@ console.log(`${clipPath.split(/[\\/]/).pop()} (${NES ? `NES, ${clip[4] * 16}K pr
 console.log(`  cart accesses in the 3 bus cycles after a write the cart works on: ANTIC's playfield fetches after ${w(WSYNC)} WSYNC writes ${near[0] + near[1] + near[2]} (1, 2, 3 cycles after: ${near.join(', ')}), allowed; after ${w(REG_IMG)} VID_IMG, ${w(REG_FIELD)} VID_FIELD, ${w(REG_START)} VID_START, ${w(REG_STOP)} VID_STOP, ${w(REG_QUIT)} VID_QUIT writes, and the CPU's after any, none allowed`);
 const c1k = c1r && Math.floor(c1r.t / T);
 console.log(`  pins: OE ever set on GPIO ${set(pins.ever)}; D0-D7 made outputs in ${pins.d} bus cycles, ${pins.dBad} of them not a cart read; RD5 high and RD4 low checked on ${pins.sess} cycles of the session; ${c1r ? `core 1 reset ${((c1r.t - qk * T) / 1000).toFixed(0)} us after VID_QUIT, D0-D7 ${c1r.oe ? 'outputs' : 'inputs'} then, ${next.k - c1k} cycles checked after it${menuK ? ` (the menu's ROM read from ${menuK - 24 - c1k} cycles after it, then ${next.k - menuK} more)` : ''}` : BTN ? 'the Pico reset whole (the button)' : 'core 1 not reset after VID_QUIT'}`);
-if (NES) console.log(`  NES: field${HOST.n & 1 ? `s ${HOST.n - 1} and ${HOST.n}` : ` ${HOST.n}`}'s window${HOST.n & 1 ? 's' : ''} ${picOk ? `the host's frame ${HOST.n} (nes_host), byte for byte` : `NOT the host's frame ${HOST.n} (below)`} (${lit} of ${2 * PIC} pixels lit); ${nesTime || 'no /NESTIME.TXT'}`);
+if (NES) console.log(`  NES: field${HOST.n & 1 ? `s ${HOST.n - 1} and ${HOST.n}` : ` ${HOST.n}`}'s window${HOST.n & 1 ? 's' : ''} ${picOk ? `the host's frame ${HOST.n} (nes_host), byte for byte` : `NOT the host's frame ${HOST.n} (below)`} (${lit} of ${2 * PIC} pixels lit); ${nesTime || 'no /NESTIME.TXT'}${inNote}`);
 if (BTN) console.log(`  the cart's button at frame ${BTN[0]} line ${BTN[1]} cycle ${BTN[2]}, the Pico in reset ${HOLD} ms: the steps' AUDC writes before the mute ${btn.garbage}, the mute ${mute < 0 ? 'never' : ((mute - btn.at) / 114).toFixed(1) + ' lines after it'}; the hand-back's $D5DF writes ${btn.hand}; COLDSV ${btn.cold < 0 ? 'never' : ((btn.cold - btn.reboot) / (114 * LN)).toFixed(1) + ' fields after the reboot, the menu ' + (btn.served ? 'served' : 'NOT served')}; the OS at the menu's CARTCS ${btn.menu < 0 ? 'never' : ((btn.menu - btn.cold) * T / 1e6).toFixed(0) + ' ms after COLDSV'}`);
 console.log(`  ${((sim.clock.nanos + tOff) / 1e6).toFixed(1)} ms of the Pico's time simulated in ${((performance.now() - WALL0) / 1000).toFixed(1)} s`);
 if (RST || BTN) {		// what RESET or the button did, in order; where everything was at the end

@@ -360,9 +360,12 @@ echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on
 # too; a producer slower than the Atari (20 ms a frame): underruns, its own busy time; and the player gone at a
 # marker it missed (QUIT with no STOP): the emulator back within two fields, the menu by itself. Then the NES
 # player (player=nes: the grey registers once, the inputs to $D5F8-$D5FD a field, no key stop), on both ANTICs,
-# with a key held, RESET mid-game (the image again, the same session on) and the cart's button (the menu by itself)
+# RESET mid-game (the image again, the same session on) and the cart's button (the menu by itself); its inputs
+# through the trace's ring to the pads (nes_session.h), the producer slow too, and each stick direction, trigger,
+# console key, SHIFT and a key (KBCODE) held
 for args in "600" "600 machine=pal" "200 key=key held" "600 slow=20000" "600 quit=100" "600 player=nes" \
-		"600 player=nes machine=pal" "200 player=nes key=key held" "600 player=nes reset=300" "600 player=nes float=100.50.37"; do
+		"600 player=nes machine=pal" "600 player=nes reset=300" "600 player=nes float=100.50.37" "600 player=nes slow=20000" \
+		"200 player=nes key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,option,key}" held"; do
 	"$OUT/vsim" "$NES_ROM" $args source=nes > "$OUT/vsim.log" || { echo "vsim source=nes $args: FAIL"; cat "$OUT/vsim.log"; exit 1; }
 	head -1 "$OUT/vsim.log"
 done
