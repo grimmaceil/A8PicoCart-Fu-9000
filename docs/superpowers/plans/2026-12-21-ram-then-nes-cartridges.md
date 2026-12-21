@@ -50,6 +50,7 @@ New here:
 | A2 malloc out (3,080) | about 46,556 |
 | A3 `atari_cart_main` and its 76 own veneers to flash (7,700) | about 54,256 |
 | A4 RAM code by state (7,896 less new veneers) | about 62,150 |
+| A5 data by state (to be counted; the NES core's 7.4K and the disks' buffers the largest) | more |
 | C1 the NES's RAM code (12.1 KB and its veneers), there in every state | about 49,700 |
 | after stage D (the NES row 92,698) | about 53,600 (INFERRED) |
 | F1 `fs_map` from flash (53,248) | about 106,900 |
@@ -130,6 +131,15 @@ Every NES session's normal end rewrites `/NESTIME.TXT`, and `/VIDTRACE.TXT` is w
 - [ ] **The simulation follows**: `bus_sim.mjs:3975-3976` (the white box loads the engine's own set from its load address), `:1148`, `:2581`, `:3653` (a function's range from its set's section; with sets at one address a pc no longer names one function).
 - [ ] `ov_load` at: `atari_cart_main`'s start (setup, then the menu; the clock is raised before `measure_bus_timing`), before `tusb_init` on a USB boot, each command that picks a run state, `video_open`/`nes_open`. Never between `bc_ssi` and a loop. A set holding `vt_irq` is replaced only with `SIO_IRQ_PROC0` off (`video_run` and `nes_run` both remove the handler first: keep that order).
 - [ ] Gate: identity; the pin-watched simulation; one bus run a run state and the USB runs (`?`, `B`, `F`); free RAM about 62K. v0.0.7: flash it, **prove `?` and `B` on the cart before it leaves USB**; then A1's Step 6 lists. Commit, push.
+
+### Task A5: data by state
+
+The user, 2026-12-21: "Disk, printer, cassette, xex loaders and Atari specific rom engine isn't needed in the menu, video player or emulators. It could be loaded on demand or unloaded when not needed." A4 does that for their RAM code (a run slot holds one of: cartridge, feed and bank 3, disks, video and NES; none of them in the menu). Their flash code costs no RAM. This task does it for their **data** outside the arena: statics that are alive in one state only move into that state's arena row, where another state's data lies when it is not.
+
+- [ ] **Count first** (no build): from the map, every `.bss`/`.data` object by the one state that uses it. Known so far: the NES core's 7,045 of `.bss` and 418 of `.data` (dead outside a NES session); `atr_buf` 3,072 (the disks' sector, the print text, Remember's record: its users decide whether it is one state's); the disks', printer's, cassette's and feed's own statics; TinyUSB's 2,377 (dead on every Atari boot). The list with bytes and the state goes into TEST-LOG and decides the steps below; an object two states share stays where it is.
+- [ ] **The Atari engines' statics** (disks, printer, cassette, the feed, the cartridge engine) into their arena rows, a state a commit. An object a pinned function names (`atr_win`, `cart_d5xx` and the like) moves only if that function then differs in `literals` alone; otherwise it stays.
+- [ ] **The NES core's statics** into the NES row, only if `step()` and the picture code compile no slower: upstream's globals are reached through literals today, and option 2 (B3) gives `K6502.cpp` one base; counted in the disassembly before it is kept. So this step comes after B3.
+- [ ] Gate: stage A's; one bus run for each state whose data moved; the user's machines for those states. Free RAM into the table above.
 
 ---
 
