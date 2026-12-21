@@ -920,6 +920,45 @@ if (opts.includes('readertest') && !engine) {
 }
 
 /*
+ nestest (fs=flashfs-n.img, run_tests.sh's made-up files: GAME.NES and tiny.nes, iNES files of a 16K program and 8K of
+ graphics, the pattern's bytes; BAD.NES, an Atari cartridge renamed (ALPHA.CAR's bytes); GAME.ROM and GAME.BIN, 8K
+ without a header; GAME.FDS and GAME.NSF): the menu lists the .NES files in either case and the ROM and the BIN, not
+ the FDS or the NSF (five entries); OPEN_ITEM on BAD.NES answers 4 with nes_check's message, nothing started; on the
+ ROM and the BIN the Atari loader's type list (9: never a NES game); on GAME.NES 6, the video's launch (nes_open: its
+ sectors found, the emulator reset on them). nestest=ctl: a control, the FDS expected listed (six entries)
+*/
+const nesOpt = opts.find((x) => x === 'nestest' || x === 'nestest=ctl');
+if (nesOpt && !engine) {
+	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
+	const text = (a, str, what) => [...str].forEach((ch, i) => rd(a + i, ch.charCodeAt(0), `${what}[${i}]`));
+	const cmdN = (cmd, n, polls = 4000) => { add({ addr: 0xd500, region: 'cctl', rw: 0, data: n }); command(cmd, polls); };
+	const list = (what) => {
+		command(0x01);
+		rd(0x01, 0, `${what}: READ_CUR_DIR status`);
+		rd(0x02, nesOpt === 'nestest=ctl' ? 6 : 5, `${what}: entries, BAD.NES GAME.BIN GAME.NES GAME.ROM tiny.nes`);
+	};
+	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+	list('the folder');
+	[[0, 'BAD.NES'], [2, 'GAME.NES'], [4, 'tiny.nes']].forEach(([n, name]) => {
+		cmdN(0x02, n);
+		rd(0x01, 0, `entry ${n}: a file`);
+		text(0x02, name + '\0', `entry ${n}: name`);
+	});
+	cmdN(0x00, 0, 40000);
+	rd(0x01, 4, 'OPEN_ITEM on BAD.NES (an Atari cartridge renamed): an error');
+	text(0x02, 'Not an iNES file\0', 'its message');
+	cmdN(0x00, 1, 40000);
+	rd(0x01, 9, 'OPEN_ITEM on GAME.BIN: the Atari loader\'s type list');
+	list('again');
+	cmdN(0x00, 3, 40000);
+	rd(0x01, 9, 'OPEN_ITEM on GAME.ROM: the Atari loader\'s type list');
+	list('and again');
+	cmdN(0x00, 2, 40000);
+	rd(0x01, 6, 'OPEN_ITEM on GAME.NES: the launch');
+	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+}
+
+/*
  rtest=NAME — Remember (remember.h), with fs=: a record (or two) placed in
  its flash sectors at $0FE000 and $0FF000 before the firmware starts, then
  the menu's commands: REMEMBER ($0A: $D500 = 1 switches it over, 0 asks;

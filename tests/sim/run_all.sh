@@ -10,7 +10,7 @@ OLD="${2:-../../build/baseline/a8_pico_cart.uf2}"
 # (rp2040js and the boot ROM are in vendor/rp2040js: no npm install, no download)
 PAL=$(node -e 'console.log(1e9/1773447)')
 # the flash images and pages tests/run_tests.sh makes: every run below needs its own; none may be skipped quietly
-missing=$(for f in flashfs-16.img flashfs-4m.img flashfs-big.img flashfs-f.img flashfs-fam.img flashfs-m.img flashfs-pick.img flashfs-r.img flashfs-s.img flashfs-t.img flashfs.img reader-page.bin; do [ -f "$f" ] || printf ' %s' "$f"; done)
+missing=$(for f in flashfs-16.img flashfs-4m.img flashfs-big.img flashfs-f.img flashfs-fam.img flashfs-m.img flashfs-n.img flashfs-pick.img flashfs-r.img flashfs-s.img flashfs-t.img flashfs.img reader-page.bin; do [ -f "$f" ] || printf ' %s' "$f"; done)
 [ -z "$missing" ] || { echo "run_all.sh: missing$missing: run tests/run_tests.sh first" >&2; exit 2; }
 fails=0
 # job SCRIPT ARGS: one run. BENCH_LIST=1 (tests/bench.py): instead its line, the script and its
@@ -548,6 +548,11 @@ run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start b
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start koff b3want=on maxms=1400
 echo "### control: the XL/XE (= upstream) loop on a 400/800 bus must fail"
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_atr400 fn=emulate_atr400
+echo "### a NES game in the menu (run_tests.sh: flashfs-n.img): .NES listed in either case, .FDS and .NSF not; an Atari cartridge renamed .NES refused with nes_check's message; .ROM and .BIN the Atari loader's; GAME.NES answered 6"
+run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-n.img nestest
+run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-n.img nestest
+# control: the FDS expected listed
+run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-n.img nestest=ctl
 echo "### the text reader opens a file on a real flash file system: its page as reader.c gives it on a PC (run_tests.sh: flashfs-t.img, reader-page.bin)"
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-t.img readertest page=reader-page.bin maxms=900
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-t.img readertest page=reader-page.bin maxms=900

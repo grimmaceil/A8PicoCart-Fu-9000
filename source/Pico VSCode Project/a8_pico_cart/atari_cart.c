@@ -155,21 +155,10 @@ __attribute__((noinline)) void atari_cart_clock(void)	// (flash code; not inline
 	set_sys_clock_pll(CART_CLK_VCO_MHZ * MHZ, CART_CLK_DIV1, CART_CLK_DIV2);
 }
 
-// The NES core linked but not used yet (until the session is wired in: plan Task 4): nes_video.h's ends
-// empty, and a call the compiler can't drop. Behind if (0) it would go, and --gc-sections with it the whole
-// core, without the linker naming what the core misses
-void *nes_alloc(unsigned n) { return NULL; }
-void nes_line(int y, const uint16_t *px) {}
-void nes_sound(int raw) {}
-int nes_frame(uint8_t pad[2], int drawn) { return 0; }
-static volatile uint8_t nes_link;
-extern unsigned char cart_ram[128 * 1024];	// (defined below)
-
 void atari_cart_usb_mode(void)
 {
 	gpio_set_dir_in_masked(RD_GPIO_MASK);
 	gpio_put(RD5_PIN, 0);
-	if (nes_link) { nes_start(cart_ram, (const uintptr_t *)(void *)cart_ram, cart_ram, cart_ram); nes_main(); }
 }
 
 /*
@@ -249,7 +238,8 @@ static bool reader_rom_ok(void)
 }
 
 #define CART_CMD_OPEN_ITEM			0x00	// $D501: 0 a folder, 1 a cartridge, 2 an XEX, 3 a disk, 4 an error (its text at $D502), 6 a
-											// video, 7 a text, 8 a CAS, 9 the type list (cart_pick: $D502 how many, $D503 1)
+											// video (a NES game too: the same launch), 7 a text, 8 a CAS, 9 the type list (cart_pick:
+											// $D502 how many, $D503 1)
 #define CART_CMD_READ_CUR_DIR		0x01
 #define CART_CMD_GET_DIR_ENTRY		0x02	// entry n's name at $D502, its margin; $D501 1: a type list's line of the line above's group
 #define CART_CMD_UP_DIR				0x03
@@ -283,6 +273,7 @@ int boot_rom_atr_mode;
 
 #define CART_TYPE_NONE				0
 #define CART_TYPE_BIG				34	// a cartridge image: served from flash (bigcart.h, bc800.S)
+#define CART_TYPE_NES				251	// a .NES opened for its session (nes_open)
 #define CART_TYPE_VIDEO				252	// an .A8V opened for the video player
 #define CART_TYPE_ATR_400			253	// ATR mounted for the 400/800 ATR mode
 #define CART_TYPE_ATR				254
@@ -383,6 +374,12 @@ int is_video_file(char *filename) {
 	return strcasecmp(get_filename_ext(filename), "A8V") == 0;
 }
 
+// a NES game: the iNES cartridge file, .NES and nothing else (nes_open wants its NES\x1A too); an Atari file
+// is never one, whatever its bytes
+int is_nes_file(char *filename) {
+	return strcasecmp(get_filename_ext(filename), "NES") == 0;
+}
+
 // a text file for the reader, if the menu's ROM has the reader
 int is_text_file(char *filename) {
 	return strcasecmp(get_filename_ext(filename), "TXT") == 0 && reader_rom_ok();
@@ -398,7 +395,7 @@ int is_valid_file(char *filename) {
 	char *ext = get_filename_ext(filename);
 	if (strcasecmp(ext, "CAR") == 0 || strcasecmp(ext, "ROM") == 0 || strcasecmp(ext, "BIN") == 0
 			|| strcasecmp(ext, "XEX") == 0 || is_disk_file(filename) || is_cas_file(filename) || is_video_file(filename)
-			|| is_text_file(filename))
+			|| is_text_file(filename) || is_nes_file(filename))
 		return 1;
 	return 0;
 }
@@ -1251,6 +1248,7 @@ volatile uint32_t vid_underruns;	// fields core 1 played again, waiting for core
 volatile uint8_t vid_stop_req;		// the 6502 saw a key
 volatile uint8_t vid_quit_req;		// the 6502 went back to the menu
 volatile uint8_t vid_mstd;			// the machine, from the 6502 (VID_REG_START): 0 not yet, else 0x80 | VID_M_*
+volatile uint8_t vid_in[6];			// a NES session's inputs, nes_pads's: written by nobody yet (idle: nes_open)
 static volatile bool vid_active;	// a video plays: a fault paints the screen red (video_fault_paint)
 // The menu after a video: the Pico hasn't restarted, and the sample point
 // the last scan chose is kept, with no scan (CART_CMD_BUS_SCAN). It was
@@ -2268,6 +2266,140 @@ static void video_run(void)
 	scan_keep = true;	// the menu that comes back: keep the sample point
 }
 
+/* ---- A NES session (nes_video.h, nes_session.h): the emulator on core 0, the video player's transport ---- */
+
+#include "nes_session.h"
+
+// What a session keeps in cart_ram above the windows, the ring and the player's image (NES_DATA_AT; the trace
+// at the end): the 16K program's piece, the graphics, the file's sector table (nes_start's alone), the
+// emulator's RAM (nes_alloc) and the flash clock's way back (bc_env_t: read while the SSI changes, so RAM)
+#define NES_PIECE_AT	NES_DATA_AT
+#define NES_CHR_AT		(NES_PIECE_AT + 512)
+#define NES_SEC_AT		(NES_CHR_AT + 8192)
+#define NES_HEAP_AT		(NES_SEC_AT + NES_SECTORS * sizeof(uintptr_t))
+#define NES_ENV_AT		(NES_HEAP_AT + NES_HEAP)
+_Static_assert(NES_ENV_AT + sizeof(bc_env_t) + sizeof(vtrace_t) <= sizeof(cart_ram), "a NES session and the trace fit in cart_ram");
+
+// the emulator's ends (nes_video.h): its RAM from NES_HEAP_AT on, never freed (nes_open sets nes_heap); the
+// rest nes_session.h's
+static uint8_t *nes_heap;
+void *nes_alloc(unsigned n) { void *p = nes_heap; nes_heap += n; return p; }
+void nes_line(int y, const uint16_t *px) { ns_line(y, px); }
+void nes_sound(int raw) { ns_sound(raw); }
+int nes_frame(uint8_t pad[2], int drawn) { return ns_frame(pad, drawn); }
+
+// OPEN_ITEM on a .NES: the file checked (nes_check), where each of its 512-byte sectors is in flash, the
+// emulator reset on them (nes_start: the graphics into RAM), the windows, the ring and the trace as video_open
+// makes them. 0, or -1 with a message in msg (31 characters). FatFs is FF_FS_TINY: the one-byte read at a
+// sector's start leaves fil.sect on it (bigcart_load's way). The file isn't written while a session runs (no
+// flash write until core 1 is stopped), so the addresses hold. No preflight read as bigcart_load's: the
+// emulator's own code runs from the same flash at the same 125 MHz, so a board that misreads there fails in
+// the code first (bc_ssi's rule, no flash read but RAM code, is the cartridge engine's, whose core 1 has a
+// bus cycle to meet); the real 800 decides. In flash, as reader_open: atari_cart_main is in RAM
+static int __attribute__((noinline)) nes_open(const char *path, char *msg)
+{
+	uintptr_t *sec = (uintptr_t *)(void *)&cart_ram[NES_SEC_AT];
+	uint8_t hdr[16], b;
+	FIL fil;
+	UINT br;
+	doneFatFsInit = 0;	// the menu's directory reads unmount the volume
+	if (f_mount(&FatFs, "", 1) != FR_OK) {
+		strcpy(msg, "Can't read flash memory");
+		return -1;
+	}
+	doneFatFsInit = 1;
+	if (f_open(&fil, path, FA_READ) != FR_OK) {
+		strcpy(msg, "Can't open file");
+		return -1;
+	}
+	const char *m = f_size(&fil) > NES_FILE_MAX ? "NES: file too big for the cart"
+		: (f_read(&fil, hdr, 16, &br), nes_check(hdr, f_size(&fil)));
+	for (uint32_t s = 0; !m && s * 512 < f_size(&fil); s++) {
+		f_lseek(&fil, s * 512);
+		f_read(&fil, &b, 1, &br);
+		uint32_t at = flash_fs_sector_offset(fil.sect);
+		sec[s] = XIP_BASE + at;		// (the cached window: the emulator reads its program again and again)
+		if (!at)
+			m = "Can't read flash memory";
+	}
+	f_close(&fil);
+	nes_heap = &cart_ram[NES_HEAP_AT];
+	if (!m && nes_start(hdr, sec, &cart_ram[NES_CHR_AT], &cart_ram[NES_PIECE_AT]))
+		m = "NES: mapper not supported";
+	if (m) {
+		strcpy(msg, m);
+		return -1;
+	}
+	for (int w = 0; w < 4; w++) {
+		vid_win[w] = &cart_ram[w * VID_WIN_SIZE];
+		memset(vid_win[w], 0, VID_WIN_SIZE);
+		memcpy(vid_win[w] + (VP_BASE - 0xA000), vplayer_bin, VP_LEN);
+	}
+	vid_ring = (vid_field_t *)&cart_ram[4 * VID_WIN_SIZE];
+	vid_img = &cart_ram[VID_IMG_AT];
+	memcpy(vid_img, vplayer_img, 2 * VID_BLOCK);
+	memset(vid_ring, 0, VID_RING * sizeof(vid_field_t));
+	for (int i = 0; i < VID_RING; i++)
+		vid_ring[i].next = &vid_ring[(i + 1) % VID_RING];
+	vid_ring[0].win = vid_win[0];	// (the 6502's start is in every window, and runs before the first field)
+	vid_seq = 0;
+	vid_ready = 0;		// no field until the 6502 says which machine it is (ns_frame)
+	vid_mstd = 0;
+	vid_underruns = 0;
+	vid_stop_req = 0;
+	vid_quit_req = 0;
+	vid_pic_seq = 0;
+	vid_cur = 0;
+	ns_open();
+	if (A8_LOG) {		// the trace: empty, kept until nes_run's end
+		memset(vt, 0, sizeof *vt);
+		vt->magic = VT_MAGIC, vt->bus = (uint32_t)ras_mode << 31 | ras_sample_delay;
+	}
+	return 0;
+}
+
+// ACTIVATE after nes_open: the flash at 125 MHz (bigcart.h's divider: the emulator reads its code and the
+// game's program from flash all the time), core 1 serves the player, core 0 runs the emulator until the
+// session's QUIT; then the menu's setup again, and /NESTIME.TXT. Nothing may read flash while the SSI changes,
+// and core 1 enters its RAM loop through the SDK's flash trampoline: the clock changes while core 1 is still
+// in reset, with interrupts off (bigcart.c's bc8_preflight's way). In flash, as nes_open
+static void __attribute__((noinline)) nes_run(void)
+{
+	bc_env_t *env = (bc_env_t *)(void *)&cart_ram[NES_ENV_AT];
+	bc_env_init(env);
+	uint32_t irq = save_and_disable_interrupts();
+	bc_ssi(BIGCART_FLASH_DIV, BIGCART_RX_DELAY);
+	restore_interrupts(irq);
+	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;	// core 1 first
+	vid_active = true;
+	multicore_launch_core1(video_core1);
+	if (A8_LOG) {		// the trace: core 1's pushes (after the launch's own use of the FIFO)
+		irq_set_exclusive_handler(SIO_IRQ_PROC0, vt_irq);
+		irq_set_enabled(SIO_IRQ_PROC0, true);
+	}
+	nes_main();
+	if (A8_LOG) {		// the normal end: no trace for the next start, the FIFO the SDK's again
+		irq_set_enabled(SIO_IRQ_PROC0, false);
+		irq_remove_handler(SIO_IRQ_PROC0, vt_irq);
+		vt->magic = 0;
+	}
+	vid_active = false;
+	multicore_reset_core1();
+	irq = save_and_disable_interrupts();
+	bc_leave(env);		// the menu's 62.5 MHz, and its read check
+	restore_interrupts(irq);
+	bus_ctrl_hw->priority = 0;
+	scan_keep = true;	// the menu that comes back: keep the sample point
+	if (A8_LOG) {		// on nes_open's volume; the text in cart_ram, free now (the 6502 waits in RAM, polling once a field)
+		FIL f;
+		UINT n;
+		char *t = (char *)cart_ram;
+		f_open(&f, "/NESTIME.TXT", FA_WRITE | FA_CREATE_ALWAYS);	// (if it fails f_write and f_close do nothing)
+		f_write(&f, t, nes_time_text(&ns_time, vid_ready, vid_underruns, t, NES_TIME_TEXT), &n);
+		f_close(&f);
+	}
+}
+
 /* ---- The text reader: core 0's side ---- */
 
 static void cmd_watch(int cmd);
@@ -3056,6 +3188,18 @@ void __not_in_flash_func(atari_cart_main)()
 						cartType = CART_TYPE_NONE;
 					}
 				}
+				else if (is_nes_file(entry[n].filename))
+				{	// a NES game: launched as a video is (the 6502 knows no file types: it acts on
+					// the answer). Never the Atari cartridge loader's, nor its type list. Not remembered
+					bigcart_forget();	// (the session uses cart_ram)
+					if (nes_open(path, (char *)&cart_d5xx[0x02]) == 0) {
+						cart_d5xx[0x01] = 6;
+						cartType = CART_TYPE_NES;
+					} else {
+						cart_d5xx[0x01] = 4;	// error, its message at $D502
+						cartType = CART_TYPE_NONE;
+					}
+				}
 				else
 				{	// a cartridge image (CAR, ROM, BIN), XEX or CAS
 					cartType = load_file(path, type, true);
@@ -3416,6 +3560,12 @@ void __not_in_flash_func(atari_cart_main)()
 			else if (cartType == CART_TYPE_VIDEO) {
 				diag_in_menu = false;
 				video_run();		// (comes back: the menu next)
+				diag_in_menu = true;
+				cartType = CART_TYPE_NONE;
+			}
+			else if (cartType == CART_TYPE_NES) {
+				diag_in_menu = false;
+				nes_run();			// (comes back: the menu next)
 				diag_in_menu = true;
 				cartType = CART_TYPE_NONE;
 			}

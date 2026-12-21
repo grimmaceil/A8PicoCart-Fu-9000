@@ -30,6 +30,7 @@ void nes_map(const uintptr_t *sec, unsigned prg16k, uint8_t *piece);	// fills ne
 
 // the picture, the pads, the sound and the file, as the Atari side takes them (nes_video.c)
 #define NES_DATA_AT		(4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 2 * VID_BLOCK)	// in cart_ram: after the windows, ring and player image (44,352; video.h's names)
+#define NES_HEAP		26920		// nes_alloc's bytes: RAM 2,048, SRAM 8,192, PPURAM 16,384, SPRRAM 256, the sound's 5 x 8
 #define NES_FILE_MAX	40976		// 16 + 32,768 PRG + 8,192 CHR: 81 file sectors
 #define NES_SECTORS		81
 #define NES_X0			8			// the first NES column shown (240 of 256)

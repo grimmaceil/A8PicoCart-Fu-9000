@@ -29,6 +29,22 @@ cp "$OUT/ALPHA.CAR" "$OUT/PACMAN.CAR"; cp "$OUT/SHORT.ATR" "$OUT/DISK1.ATR"; cp 
 # flashfs-s.img: a search's results in a folder (bus_sim.mjs searchtest): ALPHA.CAR in the root, GAMES/ with
 # PACMAN.CAR, DISK1.ATR and the long-named disk (there only)
 "$OUT/mkflashfs" "$HERE/sim/flashfs-s.img" "$OUT/ALPHA.CAR" GAMES/ "$OUT/PACMAN.CAR" "$OUT/DISK1.ATR" "$LONG" > /dev/null
+# flashfs-n.img: a NES game in the menu (bus_sim.mjs nestest): GAME.NES and tiny.nes, made-up iNES files (a 16K program
+# and 8K of graphics, the pattern's bytes: no game of anyone's), BAD.NES (ALPHA.CAR's bytes: an Atari cartridge
+# renamed), GAME.ROM and GAME.BIN (8K without a header), GAME.FDS and GAME.NSF (not listed)
+python3 - "$OUT" <<'PY'
+import sys
+o = sys.argv[1] + '/'
+pat = bytes((((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff for p in range(24576))
+for n in ('GAME.NES', 'tiny.nes'):
+    open(o + n, 'wb').write(b'NES\x1a\x01\x01' + bytes(10) + pat)
+for n in ('GAME.ROM', 'GAME.BIN'):
+    open(o + n, 'wb').write(pat[:8192])
+open(o + 'GAME.FDS', 'wb').write(b'FDS\x1a\x01' + bytes(11) + pat[:8192])
+open(o + 'GAME.NSF', 'wb').write(b'NESM\x1a\x01' + bytes(122) + pat[:8192])
+PY
+cp "$OUT/ALPHA.CAR" "$OUT/BAD.NES"
+( cd "$OUT" && ./mkflashfs "$HERE/sim/flashfs-n.img" GAME.NES tiny.nes BAD.NES GAME.ROM GAME.BIN GAME.FDS GAME.NSF > /dev/null )
 # flashfs-big.img: seven made-up cartridges over 128K (CAR types 30, 31, 32, 42, 61, 64, 75:
 # bigcart.h), each payload byte BIGPAT of its place (bus_sim.mjs has the same
 # rule, so no file of anyone's is needed)
@@ -128,7 +144,7 @@ python3 "$HERE/mkcas.py" "$OUT/TAPE.CAS" --boot "$OUT/BOOT.bin"
 python3 "$HERE/mkcas.py" "$OUT/VOID.CAS"
 { cat "$OUT/TAPE.CAS"; printf 'fsk \004\000\000\000\001\002\003\004'; } > "$OUT/TURBO.CAS"
 "$OUT/mkflashfs" "$HERE/sim/flashfs-f.img" "$OUT/ALPHA.CAR" "$OUT/PROT.ATX" "$OUT/SHORT.ATR" "$OUT/TAPE.CAS" "$OUT/TURBO.CAS" "$OUT/VOID.CAS" > /dev/null
-echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-big.img, flashfs-4m.img, flashfs-fam.img, flashfs-pick.img, flashfs-16.img, flashfs-m.img, flashfs-f.img"
+echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-big.img, flashfs-4m.img, flashfs-fam.img, flashfs-pick.img, flashfs-16.img, flashfs-m.img, flashfs-f.img, flashfs-n.img"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_sio.c" "$FW/atr_sio.c" -o "$OUT/test_atr_sio"
 "$OUT/test_atr_sio"
 # the drive list (ten disks; the disk swap key and auto-flip move D1:'s), and the printer's records as text
@@ -234,7 +250,16 @@ python3 "$HERE/video/mkclip.py" "$OUT/g25p" pal fps=25 grey packed
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_video.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_video"
 "$OUT/test_video" "$OUT/clip" "$OUT/clipp" "$OUT/c25" "$OUT/c30p" "$OUT/c15" "$OUT/c24p" "$OUT/k30" "$OUT/k25p" "$OUT/g30" "$OUT/g25p" > "$OUT/test_video.log" || { grep FAIL "$OUT/test_video.log" | head -20; tail -1 "$OUT/test_video.log"; exit 1; }
 tail -1 "$OUT/test_video.log"
-gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/video/vsim.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/vsim"
+# (vsim links the NES emulator too, for source=nes below: its five units as run_nes_host.sh builds them)
+mkdir -p "$OUT/vsimo"
+for u in infones/InfoNES infones/K6502 infones/InfoNES_pAPU nes_mapper0 nes_port; do
+	g++ -std=gnu++17 -O2 -DNDEBUG -I"$HERE/nes/shim" -I"$FW/nes" -I"$FW/nes/infones" -I"$FW/nes/shim" -I"$FW" \
+		-c "$FW/nes/$u.cpp" -o "$OUT/vsimo/${u#*/}.o"
+done
+for u in "$HERE/video/vsim.c" "$FW/nes_video.c" "$FW/video.c" "$FW/inflate.c"; do
+	gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/vsimo/$(basename "$u" .c).o"
+done
+g++ "$OUT/vsimo"/*.o -lm -o "$OUT/vsim"
 runs=0
 vsim() {
 	"$OUT/vsim" "$@" > "$OUT/vsim.log" || { echo "vsim $*: FAIL"; cat "$OUT/vsim.log"; exit 1; }
@@ -322,6 +347,14 @@ for machine in ntsc pal; do for ret in menu sled video; do for d in "" fdma; do
 	done
 done; done; done
 echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on NTSC and PAL ANTICs with NTSC and PAL GTIAs, every display line and every line's sound level checked against the file, three faults mended, seven keys: both ports' fire; packed sound and mode 2 (hi-res grey) clips on the same four machines; 15 to 29.97 pictures a second; machines 1% slow and fast; video/SAMPLE.A8V 600 fields on an NTSC and a PAL machine; the 6502 started on each of a line's 114 cycles on both ANTICs; $floats of them the cart's button in mid-video: the 6502 in its RAM, POKEY muted, the menu by itself)"
+# the NES cartridge's session (FW/nes_session.h) on the same Atari, the emulator driving with a game of the user's
+# (NES_ROM; vsim says SKIP without it): a field a NES frame, its pictures and sound, a key's fade, on an NTSC and a
+# PAL ANTIC (312 lines: the frame's 262 samples held to the field's end); a keyboard key, one held at the start
+# too; and a producer slower than the Atari (20 ms a frame): underruns, its own busy time
+for args in "600" "600 machine=pal" "200 key=key held" "600 slow=20000"; do
+	"$OUT/vsim" "$NES_ROM" $args source=nes > "$OUT/vsim.log" || { echo "vsim source=nes $args: FAIL"; cat "$OUT/vsim.log"; exit 1; }
+	head -1 "$OUT/vsim.log"
+done
 log=$(python3 -m unittest discover -s "$HERE/../tools/a8video/tests" -p "test_a8v*.py" 2>&1) || { echo "$log"; exit 1; }
 echo "test_a8v.py, test_a8vupgrade.py (the converter's file format, an old file made new): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
 python3 "$HERE/test_bench_ghdl.py" 2>/dev/null || { python3 "$HERE/test_bench_ghdl.py"; exit 1; }
