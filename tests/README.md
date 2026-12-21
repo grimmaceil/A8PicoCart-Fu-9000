@@ -1181,7 +1181,9 @@ writes, and answers the menu's `$D5DF` command handshake.
   fail.
 - the cartridge loops (standard 8K, XEGS, Atarimax, MegaCart, XEX loader),
   white box: `cart_ram` is filled with a pattern and the CPU is pointed at
-  the loop
+  the loop (from v0.0.7 the loop's set is copied into its slot from its
+  load address first, as the command that picks its state would:
+  `memmap_custom.ld`'s RAM code by state)
 - the 400/800 ATR mode's bus loop (`emulate_atr400`, core 1's), white box,
   also at the timing margins: the boot ROM while visible and nothing while
   hidden (RD5 low), the $D5xx window (code $00-$E9, not writable) and its
@@ -1516,7 +1518,10 @@ writes, and answers the menu's `$D5DF` command handshake.
 - the reset sled: after the RUN pin (the cart's reset button; `reset=run`,
   the default) on a 400/800 bus, RD5 must stay low until the cart serves
   (it rises with core 0 in the sled's loop, `emulate_reset_sled_ras`: no
-  time bound since v0.0.6, whose shorter crt0 copy gets there before 1 ms),
+  time bound since v0.0.6, whose shorter crt0 copy gets there before 1 ms;
+  from v0.0.7, whose sets share their slot's addresses, with the menu's set
+  in its slot too: a pc in a slot names a function only with its set there,
+  as the engine's guard and the cartridge checks ask too),
   the sled's bytes must be read at $A000-$BFFF and
   $D5xx, other CCTL writes change nothing, and after the write to $D5DF the
   menu must be served within 20 bus cycles. Every 400/800 run without
@@ -1818,6 +1823,14 @@ moves a place or a call lists the names it accepts for each, and whoever
 reads the output checks the names and the printed words against that list
 (any literal counts, a mask as much as an address). `test_engine_identity.py`
 (in `run_tests.sh`) checks the four on made-up disassembly, no ELF needed.
+From v0.0.7 the RAM code is in sets that share a slot's addresses
+(`memmap_custom.ld`), and objdump names a place after the nearest symbol
+below it, maybe another set's: a branch target, an `ldr`'s word or a literal
+inside a function of the section being read is named from that section's
+functions, and a function's body ends at its `nm` size (the fill before a
+set's linker stubs is not its code). On builds without sets that names the
+same places as before: v0.0.6 against v0.3.19 prints A3's lines exactly.
+`ram_only.sh` checks the engine's branches by address for the same reason.
 
 ## The XL/XE's upstream loops: `xl_identity.sh`
 
