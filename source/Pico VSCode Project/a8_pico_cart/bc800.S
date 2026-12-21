@@ -1277,11 +1277,12 @@
 @ core 1 beside THE FEED (the XEX loader's, a CAS's: bigcart.h; the RAM design's step 3, v0.3.14): the read-ahead.
 @ Core 0's feed loop (feed_XEX_loader, its _ras, emulate_bank3) loads each byte the 6502 reads at $D5xx from the
 @ page's place in flash through the CACHED window: a hit is 2 cycles, as from RAM; a miss some 57, too late. So
-@ this core puts the page after the one in sight into the cache, an 8-byte line in each bus cycle that isn't
+@ this core puts the page after the one in sight into the cache, a 4-byte word in each bus cycle that isn't
 @ $x5xx (A8-A12 not $15: core 0 loads nothing from flash in it, a $D5xx access being CCTL's), at the sample
 @ point (a 400/800: the scan's; an XL/XE: BC8_XL_SAMPLE): the line is in some 60 cycles on, long before core 0's
 @ first load in the next cycle (the sample point and 8 after that cycle's fall: 85 cycles to spare on the user's
-@ 800). 32 lines a page. Core 0 writes each page the loader picks ($D501 written) into the inter-core FIFO; at
+@ 800). 64 words a page (a miss fills only the word read, measured on the user's 800XL, v0.3.18: a line's other word was
+@ core 0's miss, late, before v0.3.19). Core 0 writes each page the loader picks ($D501 written) into the inter-core FIFO; at
 @ the start page 0 (the loader's first $D5xx read is milliseconds after ACTIVATE). Pages are halves of 512-byte
 @ flash slots: two pages share cache lines' sets only if their addresses are equal modulo a way (8K), which no
 @ page and the one after it are, so nothing fetched for the next page pushes the one in sight out. One for both
@@ -1343,8 +1344,8 @@ xex_ahead:
 	beq	.Lx_fifo				@ $x5xx: core 0 may load from flash in this cycle
 	cmp	r3, #0
 	beq	.Lx_fifo				@ the page is in
-	ldr	r1, [r7]				@ a line into the cache
-	adds	r7, #8
+	ldr	r1, [r7]				@ a word into the cache (every word: v0.3.18 on the user's 800XL, a miss fills the word read, not
+	adds	r7, #4					@ its line: word 0 then a hit, word 1 a miss; one word a line left core 0 a late byte in 8)
 	subs	r3, #1
 @ ---- a page the loader picked (core 0's FIFO): the one after it is the next to read ahead ----
 .Lx_fifo:
@@ -1368,7 +1369,7 @@ xex_ahead:
 	lsls	r0, r6, #31
 	lsrs	r0, r0, #23				@ its half: (page & 1) << 8
 	adds	r7, r7, r0
-	movs	r3, #32
+	movs	r3, #64					@ (64 words a page)
 	b	.Lx_fifo
 	.pool
 	.align	2

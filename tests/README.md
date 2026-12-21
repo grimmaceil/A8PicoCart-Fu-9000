@@ -2,6 +2,26 @@
 
 None of these need an Atari.
 
+**From v0.3.19: the XIP cache fills a word a miss.** `sim/bus_sim.mjs`'s
+cache model (core 0's loads through the cached window, core 1's reads
+ahead) fills only the 4-byte word read, not its 8-byte line, as measured
+on the user's 800XL (v0.3.18): a line's other word is a miss of its own.
+With the read-ahead of v0.3.14-v0.3.18 (a word a line) `bigcart=xex` on
+the XL bus has 192 misses (one a line) and fails, as the 800XL did.
+
+**The lockstep** (from the `cosim` branch, merged for v0.3.19):
+`bus_sim.mjs ... lockstep` is driven by the diag repo's `tools/sim.py
+--cycles --pico UF2 --picofs IMG --picosim bus_sim.mjs` (the real OS, the
+menu's 6502 code and a cartridge's or an XEX's own program on a simulated
+Atari, every bus cycle answered by the firmware: see that repo's
+`docs/design/cycle-trace-format.md`). With `bigcart=xex xexcheck=FILE`
+(the XEX alone in `fs=`) it checks every byte the feed serves at $D5xx
+from ACTIVATE on against the file (the page as the loader's $D500/$D501
+writes set it) and reports core 0's cache hits and misses. `sim.py` takes
+a `.xex` with `--pico` only with a change of its own (in this session a
+scratch copy: skip its own XEX loading, pass `bigcart=xex xexcheck=` for
+`bigcart=`/`bcimg=`). About 50-140 wall seconds an Atari second.
+
 **From v0.3.15: Bounty Bob as the game switches.** `sim/bus_sim.mjs`'s
 cartridge script for type 18 switches by writes too (`STA $8FF6` .. `STA
 $9FF9` from the game's table at $A001, each with its `RTS`: the fourth

@@ -9,7 +9,8 @@ copy 71 cycles from the sample, was 72: §3's "stay 256 apart" is gone);
 step 3 (v0.3.14, the XEX from flash: §4, as written; core 1's read-ahead
 `xex_ahead` is one routine for both machines, in `bc800.S`, parked as a
 cartridge's bank side; the CAS's copy keeps the feed's list, k = k, at
-32K). The rest is design. The user: "128kb buffer has to be way bigger than needed!
+32K; v0.3.19: core 1 reads every 4-byte word ahead, not each
+8-byte line's first: the user's chip fills only the word a miss reads). The rest is design. The user: "128kb buffer has to be way bigger than needed!
 shrink it to the necessary size!"; "do all 3!" (the XEX from flash, the
 packed big-cart maps, the small folder entries); "be careful to not add
 more cycles to the code, some engines are very close!"; "we use the basic
