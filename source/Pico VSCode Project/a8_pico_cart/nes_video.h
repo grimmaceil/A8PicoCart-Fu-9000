@@ -39,7 +39,12 @@ void nes_map(const uintptr_t *sec, unsigned prg16k, uint8_t *piece);	// fills ne
 #define NES_X0			8			// the first NES column shown (240 of 256)
 #define NES_Y0			5			// the first NES line used (5-234: 230 lines)
 extern const uint8_t nes_grey[64];	// NES colour -> luminance 0-15
-int  nes_row(int y);				// NES line -> screen row 0-191, or -1 (not shown)
+int  nes_row(int y);				// NES line -> screen row 0-191, or -1 (lines 0-4 and 235-239). Lines 5-234: group g = (y - 5) / 6,
+									// k = (y - 5) % 6; row = g * 5 + (k < 5 ? k : 4): the group's fifth and sixth lines share a row
+void nes_mix(uint16_t keep[256], const uint16_t px[256]);	// keep[i] = the rounded mean of the two luminances, (a + b + 1) >> 1,
+									// bit 15 (the backdrop mark) cleared in the result
+int  nes_blend(int y, const uint16_t **px, uint16_t keep[256]);	// nes_line's step (nes_session.h, the host's tests): line y's
+									// row, or -1: not shown, or a shared row's first line (kept in keep); its second mixed into keep, *px = keep
 void nes_pack(const uint16_t px[256], uint8_t a[40], uint8_t b[40]);	// field A: GTIA 9 nibbles; field B: GTIA 10 codes
 void nes_pads(const uint8_t in[6], uint8_t pad[2]);	// in: what the 6502 writes to $D5F8-$D5FD, raw: PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE
 int  nes_quit_key(const uint8_t in[6]);		// ESC down

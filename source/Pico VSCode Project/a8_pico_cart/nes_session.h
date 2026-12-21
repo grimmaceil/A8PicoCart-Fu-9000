@@ -8,8 +8,9 @@
  * of the Atari, nothing, its modelled timer).
  *
  * The picture, field A only for now (GTIA 9, 80 columns, on every field): a drawn frame's lines go, as
- * nes_pack makes them, into the pair of windows core 1 isn't showing (A into the pair's first, B into its
- * second; lines 0-101 at $A000, 102-191 at $B000), and the field its nes_frame makes shows them (vid_cur).
+ * nes_blend and nes_pack make them (a group of six NES lines five rows, its fifth and sixth blended into one:
+ * the fifth waits in ns_keep), into the pair of windows core 1 isn't showing (A into the pair's first, B into its
+ * second; rows 0-101 at $A000, 102-191 at $B000), and the field its nes_frame makes shows them (vid_cur).
  * Every record PRIOR VID_PRIOR_LUM, COLBK 0. The sound: the frame's samples (262, one a NES scan line;
  * the first frame's 242) through nes_level, the last held to the field's end (a PAL ANTIC's 312), field 0 up
  * from silence (vid_fade_in). A key (the 6502's VID_REG_STOP): the frame's field, then the fade's
@@ -31,6 +32,7 @@ static nes_time_t ns_time;				// /NESTIME.TXT's numbers
 static uint32_t ns_t0;					// this frame's start (the timer), the waits for the windows added on
 static uint16_t ns_k;					// this frame's samples so far ...
 static uint8_t ns_audio[VID_LINES];		// ... as levels
+static uint16_t ns_keep[256];			// a shared row's first line (nes_blend), till its second (.bss: 512 bytes)
 static const uint8_t ns_colbk[VID_ROWS] = {0};
 
 // a session's start (nes_open): no sample, no time, every input up (PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE)
@@ -43,11 +45,11 @@ static inline void ns_open(void)
 	memset(&ns_time, 0, sizeof ns_time);
 }
 
-// nes_line. At a drawn frame's first shown line, first the wait for core 1 to show the last picture: the other
-// pair is free then (video_run's rule)
+// nes_line. At a drawn frame's first shown line (row 0: line 5, never kept), first the wait for core 1 to show
+// the last picture: the other pair is free then (video_run's rule)
 static inline void ns_line(int y, const uint16_t *px)
 {
-	int r = nes_row(y);
+	int r = nes_blend(y, &px, ns_keep);
 	if (r < 0)
 		return;
 	if (!r) {

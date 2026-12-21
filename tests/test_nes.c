@@ -1,5 +1,6 @@
 // Host tests for nes_video.c, the NES cartridge's pure C side: the grey
-// table, the line map (NES lines 5-234 to the 192 rows), the HIP packer
+// table, the line map (NES lines 5-234 to the 192 rows, a group of six's
+// fifth and sixth lines blended into one: nes_mix, nes_blend), the HIP packer
 // (NES columns 8-247 to field A's 80 GTIA 9 pixels and field B's 80 GTIA 10
 // codes, against the rule written out here), the two pads from the six
 // input registers, the sound level, the iNES check, the program ROM's
@@ -44,12 +45,66 @@ static void grey_cases(void)
 	CHECK(nes_grey[0x00] > 0 && nes_grey[0x00] < nes_grey[0x10] && nes_grey[0x10] < nes_grey[0x20]);
 }
 
+// nes_row: lines 5-234 in groups of 6, a group's fifth and sixth lines one row (the user, 2026-12-21: blended, not
+// the sixth dropped), 5 rows a group; 230 lines = 38 groups and 2 lines over (233, 234: rows 190, 191). The rows
+// never go down, each of 0-191 has a line, and the 38 with r % 5 == 4, r < 190, two
 static void row_cases(void)
 {
-	int rows = 0;
-	for (int y = 0; y < 240; y++) { int r = nes_row(y); if (r >= 0) CHECK(r == rows++); }
-	CHECK(rows == 192);
-	CHECK(nes_row(4) == -1 && nes_row(5) == 0 && nes_row(10) == -1 && nes_row(234) == 191 && nes_row(235) == -1);
+	int n[192] = {0}, bad = 0, last = 0, two = 0;
+	for (int y = 0; y < 240; y++) {
+		int r = nes_row(y);
+		if (y < 5 || y > 234) { bad += r != -1; continue; }
+		if (r < last || r > 191) { bad++; continue; }
+		n[last = r]++;
+	}
+	for (int r = 0; r < 192; r++) { bad += n[r] != (r % 5 == 4 && r < 190 ? 2 : 1); two += n[r] == 2; }
+	CHECK(bad == 0 && two == 38);
+	CHECK(nes_row(4) == -1 && nes_row(5) == 0 && nes_row(9) == 4 && nes_row(10) == 4 && nes_row(11) == 5);
+	CHECK(nes_row(232) == 189 && nes_row(233) == 190 && nes_row(234) == 191 && nes_row(235) == -1);
+}
+
+// nes_mix: (a + b + 1) >> 1 a pixel, the backdrop mark (bit 15) not looked at and cleared; px untouched
+static void mix_cases(void)
+{
+	static const uint16_t v[5][3] = {{0, 15, 8}, {15, 15, 15}, {0, 0, 0}, {7, 8, 8}, {0x8000 | 9, 3, 6}};	// keep, px, the mean
+	uint16_t k[256], p[256];
+	int bad = 0;
+	for (int c = 0; c < 5; c++) {
+		fill(k, v[c][0]); fill(p, v[c][1]);
+		nes_mix(k, p);
+		for (int i = 0; i < 256; i++) bad += k[i] != v[c][2] || p[i] != v[c][1];
+	}
+	CHECK(bad == 0);
+	// a ramp, every entry its own pair: keep i & 15, px i >> 4 (the mark on odd i): all 256 pairs of levels
+	for (int i = 0; i < 256; i++) k[i] = i & 15, p[i] = i >> 4 | (i & 1) << 15;
+	nes_mix(k, p);
+	bad = 0;
+	for (int i = 0; i < 256; i++) bad += k[i] != (((i & 15) + (i >> 4) + 1) >> 1) || p[i] != (i >> 4 | (i & 1) << 15);
+	CHECK(bad == 0);
+}
+
+// the whole picture as the session makes it: 240 lines, line y all luminance y & 15, in order through nes_blend
+// (the session's step) and nes_pack. Field A: a plain row its line's level; a shared row the rounded mean of its two
+static void picture_cases(void)
+{
+	static uint8_t A[192][40], B[192][40];
+	static uint16_t keep[256];
+	memset(A, 0x5A, sizeof A);		// (not a flat level's byte: a row never packed shows)
+	for (int y = 0; y < 240; y++) {
+		const uint16_t *l = px;
+		fill(px, y & 15);
+		int r = nes_blend(y, &l, keep);
+		if (r >= 0)
+			nes_pack(l, A[r], B[r]);
+	}
+	int bad = 0;
+	for (int r = 0; r < 192; r++) {
+		int y = NES_Y0 + r / 5 * 6 + r % 5, L = y & 15;		// the row's (first) line
+		if (r % 5 == 4 && r < 190)
+			L = (L + ((y + 1) & 15) + 1) >> 1;
+		for (int i = 0; i < 40; i++) bad += A[r][i] != (L << 4 | L);
+	}
+	CHECK(bad == 0);
 }
 
 static void pack_cases(void)
@@ -216,7 +271,9 @@ int main(void)
 {
 	grey_cases();
 	row_cases();
+	mix_cases();
 	pack_cases();
+	picture_cases();
 	pad_cases();
 	level_cases();
 	check_cases();

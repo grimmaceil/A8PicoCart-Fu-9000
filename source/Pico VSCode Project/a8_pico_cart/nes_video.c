@@ -52,14 +52,45 @@ const uint8_t nes_grey[64] = {
 	15, 13, 13, 13, 13, 13, 12, 13, 14, 14, 13, 13, 13, 12,  0,  0,
 };
 
-// NES lines 5-234 (230 of the 240) to the 192 rows: every sixth line dropped, (y - 5) % 6 == 5 (38 lines), the
-// rest in order. A line before 5 wraps d to a large unsigned: not shown either
+// NES lines 5-234 (230 of the 240) to the 192 rows in groups of six lines, five rows: a group's fifth and sixth
+// lines share its fifth row, blended (nes_blend; the user, 2026-12-21: a dropped sixth line took a row of pixels
+// out of small text). 38 groups and 2 lines over (233, 234: rows 190, 191). A line before 5 wraps d to a large
+// unsigned: not shown either. g = d / 6 with no divide call (the M0+ has no divide instruction, and GCC calls the
+// SDK's divider twice, for d / 6 and d % 6): d * 171 >> 10 is d / 6 + d / 3072, short of the next whole number
+// while d < 512
 int nes_row(int y)
 {
-	unsigned d = y - NES_Y0;
-	if (d >= 230 || d % 6 == 5)
+	unsigned d = y - NES_Y0, g = d * 171 >> 10;
+	if (d >= 230)
 		return -1;
-	return d - d / 6;
+	return d - g - (d - 6 * g == 5);
+}
+
+// a shared row's two lines, a pixel's luminance (a + b + 1) >> 1 (GTIA 9 has 16 levels: the mean is a level too),
+// into keep. A pixel is a level 0-15 and bit 15, InfoNES's backdrop mark (nes_port.cpp): the mark in one or both
+// adds $4000 or $8000 after the shift, the one & 15 drops it
+void nes_mix(uint16_t keep[256], const uint16_t px[256])
+{
+	for (int i = 0; i < 256; i++)
+		keep[i] = (keep[i] + px[i] + 1) >> 1 & 15;
+}
+
+// nes_line's step, the one copy (nes_session.h, the host's tests): a line whose row the next line shares waits in
+// keep (InfoNES draws every line into one buffer), the next is mixed into it and the row packed from keep
+int nes_blend(int y, const uint16_t **px, uint16_t keep[256])
+{
+	int r = nes_row(y);
+	if (r < 0)
+		return -1;
+	if (r == nes_row(y + 1)) {
+		memcpy(keep, *px, 512);
+		return -1;
+	}
+	if (r == nes_row(y - 1)) {
+		nes_mix(keep, *px);
+		*px = keep;
+	}
+	return r;
 }
 
 /*

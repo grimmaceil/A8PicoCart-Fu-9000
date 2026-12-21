@@ -14,7 +14,8 @@
 #include <string.h>
 #include "nes_video.h"
 
-static uint8_t A[192][40], B[192][40];	// the latest picture's two fields, as nes_pack makes them for the Atari
+static uint8_t A[192][40], B[192][40];	// the latest picture's two fields, as nes_blend and nes_pack make them for the Atari
+static uint16_t keep[256];				// nes_blend's: a shared row's first line
 static int N, frames, pictures, next = 4, badline, snd, badsnd, peak;
 static const char *dir;
 
@@ -25,7 +26,7 @@ void nes_line(int y, const uint16_t *px)
 {
 	badline += y != next;
 	next = y + 1;
-	int r = nes_row(y);
+	int r = nes_blend(y, &px, keep);
 	if (r >= 0)
 		nes_pack(px, A[r], B[r]);
 }

@@ -17,9 +17,9 @@
 // (NES_ROM: never in the repo; an empty name: SKIP) and drives, as on the cart's core 0: its waits run the
 // simulated Atari a scan line each (__wfe()), so the emulator itself takes no Atari time. NES Start is
 // down at frames 310-319 (vid_in's CONSOL, as nes_host: the game's tune; a title screen is silent).
-// Checked, besides the rest below: a field published for every NES frame; the windows hold what nes_pack
-// gives for the lines delivered (field A's window on every display line, as the Atari reads it; both of the
-// pair when its picture is published); every record's PRIOR VID_PRIOR_LUM (mode 9 on every line) and
+// Checked, besides the rest below: a field published for every NES frame; the windows hold what nes_blend
+// and nes_pack give for the lines delivered (field A's window on every display line, as the Atari reads it;
+// both of the pair when its picture is published); every record's PRIOR VID_PRIOR_LUM (mode 9 on every line) and
 // COLBK 0; field n's sound frame n's samples through nes_level, the last held to the field's end (a PAL
 // ANTIC's 312 lines: 50 held), field 0 up from silence (vid_fade_in's rule; a game's first frame is
 // silent, so frame 0's samples are made full scale: the ramp shows); the pads nes_pads makes of vid_in; the
@@ -427,14 +427,16 @@ static uint8_t vid_in[6];
 static uint8_t lv[VID_LINES];		// this frame's levels so far
 static int nlv;
 static uint32_t npic;				// pictures delivered: the next one's lines go to xp[npic & 7]
+static uint16_t xkeep[256];			// nes_blend's for xp (the session has its own, ns_keep)
 static long nframes, heap, loud;	// nes_frame's calls; nes_alloc's bytes; frames with sound
 // the emulator's ends (nes_video.h): atari_cart.c's, each noting what it was given for the checks
 void *nes_alloc(unsigned n) { heap += n; return calloc(1, n); }
 void nes_line(int y, const uint16_t *px)
 {
-	int r = nes_row(y);
+	const uint16_t *l = px;
+	int r = nes_blend(y, &l, xkeep);
 	if (r >= 0)
-		nes_pack(px, xp[npic & 7] + r * VID_LINE_BYTES, xb[npic & 7] + r * VID_LINE_BYTES);
+		nes_pack(l, xp[npic & 7] + r * VID_LINE_BYTES, xb[npic & 7] + r * VID_LINE_BYTES);
 	ns_line(y, px);
 }
 void nes_sound(int raw)
