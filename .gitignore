@@ -19,6 +19,7 @@
 /tests/sim/reader-page-bad.bin
 /tests/sim/flashfs-f.img
 /tests/sim/flashfs-s.img
+/tests/sim/flashfs-x.img
 /tests/sim/biglog-30.bin
 
 # python (tests/altirra, tests/critical_path.py)

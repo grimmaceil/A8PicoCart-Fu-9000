@@ -10,7 +10,7 @@ OLD="${2:-../../build/baseline/a8_pico_cart.uf2}"
 # (rp2040js and the boot ROM are in vendor/rp2040js: no npm install, no download)
 PAL=$(node -e 'console.log(1e9/1773447)')
 # the flash images and pages tests/run_tests.sh makes: every run below needs its own; none may be skipped quietly
-missing=$(for f in flashfs-16.img flashfs-4m.img flashfs-big.img flashfs-f.img flashfs-fam.img flashfs-m.img flashfs-pick.img flashfs-r.img flashfs-s.img flashfs-t.img flashfs.img reader-page.bin; do [ -f "$f" ] || printf ' %s' "$f"; done)
+missing=$(for f in flashfs-16.img flashfs-4m.img flashfs-big.img flashfs-f.img flashfs-fam.img flashfs-m.img flashfs-pick.img flashfs-r.img flashfs-s.img flashfs-t.img flashfs-x.img flashfs.img reader-page.bin; do [ -f "$f" ] || printf ' %s' "$f"; done)
 [ -z "$missing" ] || { echo "run_all.sh: missing$missing: run tests/run_tests.sh first" >&2; exit 2; }
 fails=0
 # job SCRIPT ARGS: one run. BENCH_LIST=1 (tests/bench.py): instead its line, the script and its
@@ -426,6 +426,19 @@ run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 resum
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom64 resume pickrec=13 $XL8 tads=140 reset=por maxms=6000
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 rightslot resume pickrec=2 $B8 tads=140 maxms=6000
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=40 resume pickrec=0 $B8 tads=180 maxms=6000
+echo "### THE FEED from flash (v0.3.14, the RAM design's step 3: flashfs-x.img's 135,468-byte XEX; bus_sim.mjs bigcart=xex)"
+# OPEN_ITEM's preflight and answer (2, the size), ACTIVATE, core 1 reading the next page ahead into the XIP cache, the
+# loader's pages read as ReadBuffer reads them: every byte right, every one a cache hit, none waiting behind core 1's
+# read; on both machines, with bank 3's RAM on a 400/800, the whole file on both. Controls: a page the loader never
+# picks in order (page 2, then 7: not read ahead), every read a miss (cachemiss): both must fail
+run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-x.img bigcart=xex $XL8 tads=140 maxms=6000
+run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-x.img bigcart=xex $B8 tads=180 maxms=6000
+run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-x.img bigcart=xex $B8 tads=180 b3on maxms=6000
+run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-x.img bigcart=xex xexall $XL8 tads=140 maxms=60000
+run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-x.img bigcart=xex xexall $B8 tads=180 maxms=60000
+run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-x.img bigcart=xex xexjump $XL8 tads=140 maxms=6000
+run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-x.img bigcart=xex xexjump $B8 tads=180 maxms=6000
+run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-x.img bigcart=xex cachemiss $XL8 tads=140 maxms=6000
 echo "### the XEX feed's and the disks' loops (white box: cart_ram filled with a pattern)"
 # (upstream's cartridge loops are in neither machine's build any more: the cartridges run on the engine, bigcart= above)
 for e in feed_XEX_loader emulate_atr400; do

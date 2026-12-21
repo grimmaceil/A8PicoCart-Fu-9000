@@ -50,14 +50,15 @@
 // NAMES in its copy of this file.
 //
 // The model has one cartridge image (game.rom, 8K) and one XEX file
-// (xex.bin: the file behind its 4-byte length, as the firmware loads it
-// into cart_ram, filled up to whole 256-byte pages; XEXSIZE = @XEXSIZE@ bytes),
+// (xex.bin: the file, filled up to whole 256-byte pages, XEXSIZE = @XEXSIZE@
+// bytes; its own size, @XEXL0@ + 256 * @XEXL1@ + 65536 * @XEXL2@, comes in
+// OPEN_ITEM's and RESUME's answer 2 at $D502-$D505: v0.3.14, the feed from flash),
 // and ACTIVATE starts whichever was chosen before it (sel):
 //   - the cartridge (cart_mode): game.rom at $A000, and $D5xx reads $FF;
 //     the model reports A8PC_CART
 //   - the XEX (xex_mode): nothing at $A000, and $D5xx is the firmware's
 //     feed_XEX_loader: a 256-byte page of xex.bin, the page number written
-//     to $D500 (low) and $D501 (bit 0: high); the model reports A8PC_XEX
+//     to $D500 (low) and $D501 (high); the model reports A8PC_XEX
 // BIG = @BIG@: the menu's file is a cartridge over 128K (bigcart.h). OPEN_ITEM
 // then answers as the firmware's load_file: 1 (BIG = 1: checked, ACTIVATE
 // starts it: big_mode) or 4 and "Big cart: flash check failed" (BIG = 2: the
@@ -1240,6 +1241,14 @@ function void xex_mode() {
 	Debug.log_int("A8PC_XEX ", 1);
 }
 
+// an XEX's answer: its size at $D502-$D505 (the menu gives it to the loader: v0.3.14)
+function void xex_size() {
+	d5.write_byte(2, @XEXL0@);
+	d5.write_byte(3, @XEXL1@);
+	d5.write_byte(4, @XEXL2@);
+	d5.write_byte(5, 0);
+}
+
 // the menu, as the firmware starts it (menu_mode, below, for the layers)
 function void menu_state() {
 	sledon = 0;
@@ -1421,6 +1430,7 @@ function void menu_command() {
 		} else if (resumeok == 3) {
 			sel = 2;
 			d5.write_byte(1, 2);
+			xex_size();
 		} else if (resumeok == 4) {
 			opened = 0;
 			d5.write_byte(1, 3);
@@ -1491,6 +1501,7 @@ function void menu_command() {
 		} else if (@XEX@) {
 			sel = 2;
 			d5.write_byte(1, 2);
+			xex_size();
 		} else
 			d5.write_byte(1, 3);
 	} else if (c == $24) {			// mount for the 400/800 ATR mode
@@ -1720,9 +1731,9 @@ function void cctl_write() {
 	}
 	if (cmode == 2) {
 		if (ra == 0)
-			xbank = (xbank & $100) + wv;
+			xbank = (xbank & $FF00) + wv;
 		else if (ra == 1)
-			xbank = (xbank & $FF) + (wv & 1) * 256;
+			xbank = (xbank & $FF) + wv * 256;
 		return;
 	}
 	if (ra < $E8 || ra >= $FC)

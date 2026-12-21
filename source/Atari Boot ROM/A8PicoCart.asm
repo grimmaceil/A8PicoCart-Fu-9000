@@ -845,9 +845,17 @@ pg_first
 	sta cur_item		; (0)
 	beq pg_same		; (always)
 
+; an XEX (OPEN_ITEM's or RESUME's answer 2): its size at $D502-$D505 into the
+; loader (LoaderSize): the cartridge's feed is the file's pages from flash, with
+; no size in front (v0.3.14; before, page 0's first 4 bytes)
 launch_xex
 	jsr disable_pmg
 	jsr copy_XEX_loader
+	ldy #3
+@	lda $D502,y
+	sta LoaderSize,y
+	dey
+	bpl @-
 	jmp LoadBinaryFile
 	
 launch_atr
@@ -2417,6 +2425,7 @@ L256
 HeaderBuf	.word 0
 BStart		.word 0
 BLen		.word 0
+LoaderSize	.dword 0	; the file's size: launch_xex puts it here (ClearRAM and the zero page's clear leave it)
 
 
 
@@ -2447,11 +2456,14 @@ BLen		.word 0
 	
 	ldy #3
 @
-	lda $D500,y
+	lda LoaderSize,y
 	sta FileSize,y
 	dey
 	bpl @-
-	mva #3 ReadBuffer.BufIndex
+	lda #$FF			; the next byte page 0's first: BufIndex wraps at the first read, and with it the
+	sta ReadBuffer.BufIndex		; page, from $FFFF (whose pointer nothing reads)
+	sta ReadBuffer.SegmentLo
+	sta ReadBuffer.SegmentHi
 	rts
 	.endp
 

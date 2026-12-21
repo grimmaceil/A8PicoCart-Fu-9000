@@ -2,6 +2,30 @@
 
 None of these need an Atari.
 
+**From v0.3.14: an XEX from flash** (the RAM design's step 3).
+`run_tests.sh` makes `sim/flashfs-x.img` (BIGXEX.XEX: 135,468 bytes of
+BIGPAT, over the old 128K limit, its last page part of one).
+`sim/bus_sim.mjs` `bigcart=xex`: the cartridge harness with the feed's
+loop as core 0's code (`emulate_bank3` with `b3on`), `xex_ahead` as core
+1's, core 1's reads through the cached window putting lines into the
+cache model (`fill1`): OPEN_ITEM's preflight and answer (2, the size),
+ACTIVATE, then the loader's pages as ReadBuffer reads them (SetSegment
+from RAM, $FFFF first; each page's bytes in a burst with 13 RAM cycles
+each): every byte the file's, core 0's every load a cache hit, none while
+core 1's read holds the XIP port (`hitWaits`); `xexpages=N` (6), `xexall`
+(all 530 pages). Controls: `xexjump` (page 2 then 7: never read ahead) and
+`cachemiss` (every read a miss) fail. The XEX runs elsewhere: `rtest=xex`
+and the bank 3 launches (`b3launch`) take the size from the answer and
+page 0 as the file's first bytes; `engine=feed_XEX_loader` and
+`emulate_bank3:1` get a list (k = k, in `atr_buf`) and base (`cart_ram`);
+the bank 3 feed script keeps its pages in the list's 512, and after a feed
+write reads bank 3's RAM in the next cycle now and then (ANTIC's DMA);
+XL runs answer core 1's start with `tapetest` too. `ram_only.sh`: the rule
+for `xex_ahead` (GPIO, the FIFO, its SysTick, its parameters, the list and
+its line). `altirra/`: `xex.bin` is the file alone (filled to whole
+pages); the model answers 2 with the size at $D502-$D505 (`xex_size`), its
+page register 16 bits.
+
 **From v0.3.12: the engine's views packed, the sector list 2 bytes a
 sector** (the RAM design's step 2). `test_bigcart.c`: the layout (rows of
 20 words; the table 257 x 160; the engine's area to 68,928; the list over

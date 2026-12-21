@@ -63,8 +63,10 @@ int __not_in_flash_func(ENGINE(emulate_boot_rom))(int atrMode) {
     return data;
 }
 
-// The cartridges' loops: the XL/XE's only. A 400/800 serves every cartridge
-// with one engine (bc800.S, through bigcart.h's descriptions)
+// The XEX loader's feed (and a CAS's: CasBoot), both machines: page n at $D500-$D5FF after n is written to $D500
+// (low) and $D501 (high): xex_base + (xex_list[n >> 1] << 9) + ((n & 1) << 8) (bigcart.h, "the feed": an XEX's in
+// flash through the cached window, every read a hit; a CAS's in RAM). The page also to core 1 at $D501 (the
+// inter-core FIFO, one store): its read-ahead (bc800.S, xex_ahead). Entered from bc_xex_enter (bigcart.c)
 void __ram_deferred_func(ENGINE(feed_XEX_loader))() {
 	RD4_LOW;
 	RD5_LOW;
@@ -73,8 +75,10 @@ void __ram_deferred_func(ENGINE(feed_XEX_loader))() {
     uint16_t addr;
     uint8_t data;
 	
+	const uint16_t *const list = xex_list;
+	const uint8_t *const base = xex_base;
 	uint32_t bank = 0;
-	unsigned char *ramPtr = &cart_ram[0];
+	const uint8_t *ramPtr = base + (list[0] << 9);
 	BUS_CYCLE_VARS
 	while (1)
 	{
@@ -97,9 +101,11 @@ void __ram_deferred_func(ENGINE(feed_XEX_loader))() {
 				data = (last & DATA_GPIO_MASK) >> 13;
 				if (addr == 0)
 					bank = (bank&0xFF00) | data;
-				else if (addr == 1)
-					bank = (bank&0x00FF) | ((data<<8) & 0xFF00);
-				ramPtr = &cart_ram[0] + 256 * (bank & 0x01FF);
+				else if (addr == 1) {
+					bank = (bank&0x00FF) | (data << 8);
+					sio_hw->fifo_wr = bank;
+				}
+				ramPtr = base + (list[bank >> 1] << 9) + ((bank & 1) << 8);
 			}
 		}
         // wait for phi2 low

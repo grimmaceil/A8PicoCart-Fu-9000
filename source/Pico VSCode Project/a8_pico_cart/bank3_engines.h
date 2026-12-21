@@ -316,8 +316,10 @@ void __ram_deferred_func(emulate_bank3)(int mode) {
 	// no pins match
 	const uint32_t cctl = mode == BANK3_XEX ? 0 : ~0u;
 	const uint8_t *const hi = ram + 0x2000;	// at $A000-$BFFF: the RAM's upper half
+	const uint16_t *const list = xex_list;	// the feed (bigcart.h): the file's page in $D5xx
+	const uint8_t *const base = xex_base;
 	uint32_t bank = 0;
-	const uint8_t *page = &cart_ram[0];	// the file's page in $D5xx
+	const uint8_t *page = base + (list[0] << 9);
 	uint32_t pins, last;
 	uint32_t addr;
 	BUS_CYCLE_VARS
@@ -343,9 +345,11 @@ void __ram_deferred_func(emulate_bank3)(int mode) {
 				uint32_t data = (last & DATA_GPIO_MASK) >> 13;
 				if (addr == 0)
 					bank = (bank&0xFF00) | data;
-				else if (addr == 1)
-					bank = (bank&0x00FF) | ((data<<8) & 0xFF00);
-				page = &cart_ram[0] + 256 * (bank & 0x01FF);
+				else if (addr == 1) {
+					bank = (bank&0x00FF) | (data << 8);
+					sio_hw->fifo_wr = bank;		// (core 1's read-ahead: feed_XEX_loader's)
+				}
+				page = base + (list[bank >> 1] << 9) + ((bank & 1) << 8);
 			}
 		}
 	}

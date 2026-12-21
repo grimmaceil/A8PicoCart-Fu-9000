@@ -30,7 +30,7 @@
 
 // The menu's messages (30 characters at most: display_error_msg_from_cart)
 #define BIGCART_MSG_SLOT		"Cart needs right slot empty"	// a type that shows $8000-$9FFF, with a cartridge in the 800's right slot
-#define BIGCART_MSG_CHECK		"Big cart: flash check failed"
+#define BIGCART_MSG_CHECK		"Flash check failed"	// (a cartridge's or an XEX's preflight, v0.3.14)
 #define BIGCART_MSG_LAYOUT		"Big cart: file not in flash"
 #define BIGCART_MSG_NO_ENGINE	"Big cart OK: no engine yet"
 #define BIGCART_MSG_RIGHT		"Right slot cart: 400/800 only"	// CAR 21 and 59 on an XL/XE (bigcart_refused)
@@ -556,7 +556,19 @@ void bc_leave(bc_env_t *e);				// the normal setup again; the flash set up again
 // The open file fil of type t made ready in cart_ram (hdr: its header's bytes; b3: a 400/800, with bank 3's
 // RAM, ram). False: errorBuf says why
 bool bigcart_load(FIL *fil, const bigcart_type_t *t, uint32_t hdr, bool b3, uint8_t *ram);
+// An XEX made ready for the loader's feed, from flash (the RAM design's step 3, v0.3.14): its sector list (as a
+// cartridge's: 2 bytes a sector, over the buffer) and the preflight; up to 4 MB. False: errorBuf says why
+bool bigcart_feed(FIL *fil);
 #endif
+// THE FEED (an XEX's, or a CAS's boot file's): page n, what the loader reads at $D500-$D5FF after writing n to
+// $D500 (low) and $D501 (high), is xex_base + (xex_list[n >> 1] << 9) + ((n & 1) << 8): an XEX's in flash, through
+// the CACHED window, every byte the 6502 reads a cache hit (core 1 reads the next page ahead: bc800.S, xex_ahead);
+// a CAS's boot file in RAM (bigcart_feed_ram: its own list, k = k). The feed's loops (atari_cart.c) take them
+extern const uint16_t *xex_list;
+extern const uint8_t *xex_base;
+#define XEX_CAS_LIST	32768u	// a CAS's boot file (32K at most: 256 records of 128) at cart_ram's start, its list here
+void bigcart_feed_ram(uint32_t size);			// a CAS's boot file, size bytes at cart_ram's start, for the feed
+void bigcart_feed_run(bool bank3);				// ACTIVATE: the feed (with bank 3's RAM on a 400/800); never returns
 void bigcart_run(void);							// starts the cart bigcart_load made ready; never returns
 void bigcart_park(void);						// core 1 started and waiting, so that ACTIVATE starts nothing (bigcart.c)
 void bigcart_unpark(void);						// ... and stopped again

@@ -292,7 +292,7 @@ def pattern32(text):
 def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=False,
                 corrupt=0, wcorrupt=0, csec=0, disk2=None, swap_at_start=False, want=False, pal=False,
                 wprot=False, wprot2=False, banner_at=-1,
-                remember=False, pending=0, pdrives=0, xexsize=256,
+                remember=False, pending=0, pdrives=0, xexsize=256, xexlen=0,
                 cart=False, xex=False, sled=True, ras=True, hold_ms=250, boot_ms=20, printer=True, big=0,
                 bank3_off=False, bank3_bad=False, nfiles=None, multi=0,
                 prn_gap_ms=10000, txt_lines=0, early_answer=False,
@@ -355,7 +355,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'SCANMAP': ', '.join('$%02X' % c for c in SCAN_MAP.encode('ascii')),
             'B3AUTO': int(BANK3_AUTO), 'B3CARTS': int(BANK3_CARTS),
             'RAMTXT': ', '.join('$%02X' % c for line in RAM_LINES for c in line.encode('ascii').ljust(40, b'\0')),
-            'REM': int(remember), 'PEND': int(pending), 'PDRIVES': int(pdrives), 'XEXSIZE': int(xexsize),
+            'REM': int(remember), 'PEND': int(pending), 'PDRIVES': int(pdrives), 'XEXSIZE': int(xexsize), 'XEXL0': xexlen & 0xff, 'XEXL1': (xexlen >> 8) & 0xff, 'XEXL2': xexlen >> 16,
             'CART': int(cart), 'XEX': int(xex), 'SLED': int(sled),
             'RAS': int(ras), 'HOLD': cycles(hold_ms), 'BOOTC': cycles(boot_ms), 'PRN': int(printer),
             'BIG': int(big),
@@ -485,9 +485,8 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
     else:
         open(os.path.join(d, 'game.rom'), 'wb').write(bytes(8192))
     xexdata = open(xex, 'rb').read() if xex else b''
-    xexdata = len(xexdata).to_bytes(4, 'little') + xexdata
-    xexdata += bytes(-len(xexdata) % 256)
-    assert len(xexdata) <= 512 * 256, 'XEX file too long for the loader\'s 512 pages'
+    xexlen = len(xexdata)	# (v0.3.14: the size in OPEN_ITEM's and RESUME's answer; the feed is the file's pages alone)
+    xexdata += bytes(-len(xexdata) % 256 or (256 if not xexdata else 0))
     open(os.path.join(d, 'xex.bin'), 'wb').write(xexdata)
     # the text reader's file, as the model shows it (its segments need the files)
     rows, stat = text or (bytes(23 * 40), bytes(23 * 40))
@@ -499,7 +498,7 @@ def run(rom, osrom, ostype, atr, mem='48K', pal=False, done=None, frames=3000, t
                 basic_rom is not None, corrupt, wcorrupt, csec, geometry(atr2) if atr2 else None,
                 swap_at_start, basic_want, pal, wprot=write_protected(atr),
                 wprot2=bool(atr2) and write_protected(atr2), banner_at=banner_offset(rom),
-                remember=remember, pending=pending, pdrives=pdrives, xexsize=len(xexdata),
+                remember=remember, pending=pending, pdrives=pdrives, xexsize=len(xexdata), xexlen=xexlen,
                 cart=cart_runs, xex=xex_in_menu, sled=sled, ras=ostype != 'xl',
                 hold_ms=hold_ms, boot_ms=boot_ms, printer=printer_on, big=big, bank3_off=bank3_off, bank3_bad=bank3_bad,
                 nfiles=nfiles, multi=multi, prn_gap_ms=prn_gap_ms,

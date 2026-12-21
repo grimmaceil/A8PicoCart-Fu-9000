@@ -1258,3 +1258,107 @@
 
 	BC8_BANK	bc8_bank, 0
 	BC8_BANK	bc8_bankx, 1
+
+@ =========================================================================
+@ core 1 beside THE FEED (the XEX loader's, a CAS's: bigcart.h; the RAM design's step 3, v0.3.14): the read-ahead.
+@ Core 0's feed loop (feed_XEX_loader, its _ras, emulate_bank3) loads each byte the 6502 reads at $D5xx from the
+@ page's place in flash through the CACHED window: a hit is 2 cycles, as from RAM; a miss some 57, too late. So
+@ this core puts the page after the one in sight into the cache, an 8-byte line in each bus cycle that isn't
+@ $x5xx (A8-A12 not $15: core 0 loads nothing from flash in it, a $D5xx access being CCTL's), at the sample
+@ point (a 400/800: the scan's; an XL/XE: BC8_XL_SAMPLE): the line is in some 60 cycles on, long before core 0's
+@ first load in the next cycle (the sample point and 8 after that cycle's fall: 85 cycles to spare on the user's
+@ 800). 32 lines a page. Core 0 writes each page the loader picks ($D501 written) into the inter-core FIFO; at
+@ the start page 0 (the loader's first $D5xx read is milliseconds after ACTIVATE). Pages are halves of 512-byte
+@ flash slots: two pages share cache lines' sets only if their addresses are equal modulo a way (8K), which no
+@ page and the one after it are, so nothing fetched for the next page pushes the one in sight out. One for both
+@ machines: an XL/XE's PHI2 is still low at the sample point, so the wait for pin S's fall first waits for it
+@ high (a 400/800's RASTIME is high again by then). Position-independent, in flash: bigcart_park copies
+@ xex_ahead_start..xex_ahead_end to the RAM bank at 0x20040000 and fills in its parameters (xex_ahead_t). r4 SIO,
+@ r5 this core's SysTick, r6 the page to read ahead, r7 its next line's address, r3 its lines still to read
+#define FIFO_ST		0x50
+#define FIFO_RD		0x58
+#define X_LIST		0		/* the sector list: the flash FS map's entries, 2 bytes a sector (bigcart.h) */
+#define X_BASE		4		/* the window's address of the flash FS's slot 0 (the cached window; a CAS's copy in RAM) */
+#define X_PAGES		8		/* the file's pages: none past them is read ahead */
+#define X_SMP		12		/* SysTick's value at the sample point (it counts down from the fall) */
+#define X_GO		16		/* 0: wait (core 1 is started when the file is made ready); ACTIVATE sets it */
+#define X_SIZE		20
+	.section	.text.xex_ahead, "ax", %progbits
+	.align	2
+	.global	xex_ahead_start, xex_ahead, xex_ahead_par, xex_ahead_end
+xex_ahead_start:
+	.thumb_func
+	.type	xex_ahead, %function
+xex_ahead:
+	cpsid	i
+	adr	r0, xex_ahead_par
+	mov	sp, r0
+1:	ldr	r0, [sp, #X_GO]
+	cmp	r0, #0
+	beq	1b
+	movs	r4, #0xd0
+	lsls	r4, r4, #24				@ SIO
+	ldr	r5, =0xe000e010				@ this core's SysTick: no interrupt, the core's clock
+	movs	r0, #0
+	str	r0, [r5, #0]
+	ldr	r0, =0x00ffffff
+	str	r0, [r5, #4]
+	str	r0, [r5, #CVR]
+	movs	r0, #5
+	str	r0, [r5, #0]
+	movs	r6, #0					@ page 0 first
+	b	.Lx_page
+@ ---- the cycle: pin S high, its fall, the sample point ----
+.Lx_high:
+	ldr	r0, [r4, #GPIO_IN]
+	lsls	r0, r0, #10				@ C = pin S
+	bcc	.Lx_high
+.Lx_low:
+	ldr	r0, [r4, #GPIO_IN]
+	lsls	r0, r0, #10
+	bcs	.Lx_low
+	str	r5, [r5, #CVR]				@ SysTick counts from the fall
+	ldr	r2, [sp, #X_SMP]
+1:	ldr	r1, [r5, #CVR]
+	cmp	r1, r2
+	bhi	1b						@ to the sample point
+	ldr	r0, [r4, #GPIO_IN]
+	lsls	r1, r0, #19
+	lsrs	r1, r1, #27				@ A8-A12
+	cmp	r1, #0x15
+	beq	.Lx_fifo				@ $x5xx: core 0 may load from flash in this cycle
+	cmp	r3, #0
+	beq	.Lx_fifo				@ the page is in
+	ldr	r1, [r7]				@ a line into the cache
+	adds	r7, #8
+	subs	r3, #1
+@ ---- a page the loader picked (core 0's FIFO): the one after it is the next to read ahead ----
+.Lx_fifo:
+	ldr	r0, [r4, #FIFO_ST]
+	lsrs	r0, r0, #1				@ C = VLD
+	bcc	.Lx_high
+	ldr	r6, [r4, #FIFO_RD]
+	adds	r6, #1
+.Lx_page:
+	movs	r3, #0
+	ldr	r0, [sp, #X_PAGES]
+	cmp	r6, r0
+	bhs	.Lx_fifo				@ none past the file (the loader's first page number, $FFFF, wraps to 0)
+	lsrs	r0, r6, #1
+	lsls	r0, r0, #1				@ the list's halfword of its file sector
+	ldr	r1, [sp, #X_LIST]
+	ldrh	r0, [r1, r0]
+	lsls	r0, r0, #9
+	ldr	r7, [sp, #X_BASE]
+	adds	r7, r7, r0
+	lsls	r0, r6, #31
+	lsrs	r0, r0, #23				@ its half: (page & 1) << 8
+	adds	r7, r7, r0
+	movs	r3, #32
+	b	.Lx_fifo
+	.pool
+	.align	2
+xex_ahead_par:
+	.space	X_SIZE
+xex_ahead_end:
+	.size	xex_ahead, . - xex_ahead

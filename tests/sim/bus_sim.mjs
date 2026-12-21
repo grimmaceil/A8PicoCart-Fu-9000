@@ -141,12 +141,13 @@ const symbolAt = (name) => {
 	return parseInt(m[1], 16);
 };
 
-// Without bigcart=: a cartridge made ready starts core 1 (bigcart_park): the boot ROM's side of the start
-// sequence is answered here (each word comes back); no second core runs. (An XL/XE bus: only in the runs that
-// make a cartridge ready, cart16 and rtest=cart, button, write, pickwrite: its other runs keep core 0 waiting in
+// Without bigcart=: a cartridge made ready starts core 1 (bigcart_park), and so does an XEX or a CAS (v0.3.14:
+// the feed's read-ahead): the boot ROM's side of the start sequence is answered here (each word comes back); no
+// second core runs, and the feed's pages written to its FIFO go nowhere. (An XL/XE bus: only in the runs that
+// make one ready, cart16, tapetest and rtest=cart, button, write, pickwrite: its other runs keep core 0 waiting in
 // multicore_launch_core1. From v0.2.19 an XL/XE's cartridge is parked too: rtest=button and write never got
 // OPEN_ITEM's answer there until this list had them)
-if ((mode !== 'xl' || opts.includes('cart16') || ['cart', 'button', 'write', 'pickwrite'].some((n) => opts.includes('rtest=' + n))) && !opts.some((x) => x.startsWith('bigcart='))) {
+if ((mode !== 'xl' || opts.includes('cart16') || opts.includes('tapetest') || ['cart', 'button', 'write', 'pickwrite'].some((n) => opts.includes('rtest=' + n))) && !opts.some((x) => x.startsWith('bigcart='))) {
 	const sio = mcu.sio, srd = sio.readUint32.bind(sio), swr = sio.writeUint32.bind(sio), echo = [];
 	sio.readUint32 = (off) => (off === 0x50 ? (echo.length ? 1 : 0) | 2 : off === 0x58 ? (echo.length ? echo.shift() : 0) : srd(off));
 	sio.writeUint32 = (off, v) => (off === 0x54 ? void echo.push(v >>> 0) : swr(off, v));
@@ -401,7 +402,7 @@ if (engineOpt) {
 				// the loader's feed: the bank registers, and the file's page in $D5xx
 				if (r < 18) { const a = rnd() & 0xff, at = 256 * (bank & 0x1ff) + a; cctlR(a, at >= B3 && at < B3 + 16384 ? b3[at - B3] : PAT(at)); }
 				// (the loader, in RAM at $0700, writes them: its next cycle isn't the cart's)
-				else { const a = rnd() & 1, v = rnd() & 0xff; cctlW(a, v); bank = a ? (bank & 0xff) | (v << 8) : (bank & 0xff00) | v; ram('r', 0x0700); }
+				else { const a = rnd() & 1, v = rnd() & (a ? 0x01 : 0xff); cctlW(a, v); bank = a ? (bank & 0xff) | (v << 8) : (bank & 0xff00) | v; if (rnd() & 1) ram('r', 0x0700); else b3r(where()); }	// (pages of the list's 512, as feed_XEX_loader's script: the feed reads its list, v0.3.14. The next cycle the 6502's opcode, or ANTIC's DMA from the screen in this RAM: the write's page and FIFO work must leave that read in time)
 			} else if (atr) {
 				// the trap's window is still served; AW_SHOW shows and hides the ROM
 				// The trap runs in the window, so the cycle after one of its writes
@@ -1110,10 +1111,11 @@ if (rOpt && !engine) {
 		remember(0, 7, 'GAMMA.XEX', 'asked after a power-on');
 		cmdN(0x09, 0); rd(0x01, 1, 'the BASIC switch is on again');
 		resume(2, 'an XEX');
+		[300 & 0xff, 300 >> 8, 0, 0].forEach((b, i) => rd(2 + i, b, `RESUME: the XEX's size[${i}]`));	// (v0.3.14: the menu gives it to the loader)
 		noWrites('an XEX started again');
-		// ... and the loader gets the file: its length, then its bytes (bank 0)
+		// ... and the loader gets the file: page 0 its first bytes, from flash (no size in front, v0.3.14)
 		activate();
-		[300 & 0xff, 300 >> 8, 0, 0, ...[...'XEX\nXEX\n'].map((c) => c.charCodeAt(0))].forEach((b, i) => rd(i, b, `XEX loader byte ${i}`));
+		[...'XEX\nXEX\n'].map((c) => c.charCodeAt(0)).forEach((b, i) => rd(i, b, `XEX loader byte ${i}`));
 	} else if (name === 'disks') {
 		place(0, { kind: K_DISKS, item: '/SHORT.ATR', drives: [LONG_PATH, '/SHORT.ATR'] }, 3);
 		remember(0, 5, LONG_TITLE, 'asked after a power-on');	// D1:'s name, shortened to the row's rest
@@ -1773,6 +1775,12 @@ const BIG_DIV = 2;
 let big = null, bigExtra = 0, bigCyc = 0;
 if (bigOpt && !engine) {
 	const type = Number(bigOpt.slice(8));
+	// bigcart=xex (fs=flashfs-x.img: BIGXEX.XEX, 135,468 bytes of BIGPAT, alone): THE FEED from flash (bigcart.h; the RAM
+	// design's step 3, v0.3.14): OPEN_ITEM's preflight and answer 2 with the size; ACTIVATE; core 0 in the feed's loop
+	// (feed_XEX_loader, its _ras), core 1 in xex_ahead reading the next page into the XIP cache model; the loader's
+	// pages read as ReadBuffer reads them (the script below). Every byte core 0 loads must be a cache hit, none
+	// waiting behind core 1's read
+	const xexMode = bigOpt === 'bigcart=xex';
 	// (idx: the CAR's place in the image's directory, BIG30.CAR to BIG75.CAR by name; byAddr: the bank from the
 	// address of any $D5xx access, else from the byte written there)
 	const BT0 = { 30: { idx: 0, size: 262144, bank: 16384, banks: 16, start: 0, fam: 's4s5', fn: 'bc_run_s4s5' },
@@ -1783,7 +1791,7 @@ if (bigOpt && !engine) {
 		63: { idx: 0, size: 4194304, bank: 16384, banks: 256, start: 254, fam: 's4s5', fn: 'bc_run_16k' },	// (fs=flashfs-4m.img: BIG63.CAR alone)
 		64: { idx: 5, size: 2097152, bank: 16384, banks: 128, start: 0, fam: 's4s5', fn: 'bc_run_16k' },
 		75: { idx: 6, size: 1048576, bank: 8192, banks: 128, start: 0, fam: 's5', fn: 'bc_run_s5', byAddr: true } }[type];
-	let NFILES = type === 63 ? 1 : 7;
+	let NFILES = type === 63 || xexMode ? 1 : 7;
 	const ras = mode !== 'xl', buf16 = true;	// (the one engine, with its buffer, on both machines; ras: a 400/800: bank 3, the $9FFC patch, the scan's sample point)
 	// famfs: fs=flashfs-fam.img (run_tests.sh: a CAR of every type up to 128K and of the new larger ones, F01.CAR
 	// to F111.CAR, then files without a header, R016.ROM to R128.ROM), or fs=flashfs-pick.img (PICK_NAMES: a CAR named
@@ -1833,7 +1841,8 @@ if (bigOpt && !engine) {
 	}
 	// (bcimg= with a type that isn't one of the seven: the file's own size)
 	const bcImg0 = (opts.find((x) => x.startsWith('bcimg=')) || '').slice(6);
-	const BT = famBT || BT0 || (bcImg0 ? { idx: 0, size: readFileSync(bcImg0).length - 16 } : null);
+	const BT = xexMode ? { idx: 0, file: 'BIGXEX.XEX', size: 135468, type: 0 } : famBT || BT0 || (bcImg0 ? { idx: 0, size: readFileSync(bcImg0).length - 16 } : null);
+	if (xexMode) bcHdr = 0;
 	if (!BT) throw new Error(`no big cart type ${type}`);
 	BT.type ??= type;	// (famfs's always has one: 0 for rom12, no type 12K)
 	const hdr = readFileSync(new URL('../../source/Pico VSCode Project/a8_pico_cart/bigcart.h', import.meta.url), 'latin1');
@@ -1841,9 +1850,9 @@ if (bigOpt && !engine) {
 	const hasSym = (name) => new RegExp(`\\s${name}\\s*$`, 'm').test(readFileSync(mapPath, 'utf8'));
 	// b3on (a 400/800): bank 3's RAM is on for this launch: the probe's verdict "free" and K's switch are set here
 	const b3on = opts.includes('b3on');
-	const M = cartModel(BT.type, BT.size, (p) => BIGPAT(p), ras);
+	const M = xexMode ? { lo: false, hi: false } : cartModel(BT.type, BT.size, (p) => BIGPAT(p), ras);
 	const everLo = M.lo || (BT.type >= 54 && BT.type <= 56), lo0 = M.lo, hi0 = M.hi;	// (what it shows at power-on)
-	BT.fn = everLo || b3on ? 'bc_read16' : 'bc_read8';
+	BT.fn = xexMode ? (b3on ? 'emulate_bank3' : ras ? 'feed_XEX_loader_ras' : 'feed_XEX_loader') : everLo || b3on ? 'bc_read16' : 'bc_read8';
 	if (!BT.fam) { BT.fam = everLo ? 's4s5' : 's5'; BT.bank = 8192; BT.banks = 1; BT.start = 0; }
 	const want = (opts.find((x) => x.startsWith('bcwant=')) || '').slice(7) || BT.want || (mode !== 'xl' && opts.includes('rightslot') && everLo ? (BT.size > 131072 ? 'slot' : 'slot16') : mode === 'xl' && (BT.type === 21 || BT.type === 59) ? 'right' : opts.includes('bcbad') ? 'check' : hasSym(BT.fn) ? 'run' : 'noengine');
 	const refused = ['slot', 'slot16', 'right', 'size', 'carsize'].includes(want);	// (load_file's message, nothing loaded)
@@ -1966,21 +1975,38 @@ if (bigOpt && !engine) {
 	const xc = { line: new Int32Array(2048).fill(-1), next: new Uint8Array(1024), all: opts.includes('cachemiss') };
 	const cached = (address) => {
 		const line = (address & 0xffffff) >>> 3, set = line & 1023;
-		if (!xc.all && (xc.line[set * 2] === line || xc.line[set * 2 + 1] === line)) { guard.fromCache++; return mcu.flash[address & 0xffffff]; }
+		if (!xc.all && (xc.line[set * 2] === line || xc.line[set * 2 + 1] === line)) {
+			guard.fromCache++;
+			if (xexMode && sim.clock.nanos < flashFree) c1.hitWaits = (c1.hitWaits | 0) + 1;	// (a hit waits behind a read on the XIP port)
+			return mcu.flash[address & 0xffffff];
+		}
 		guard.fromFlash++; xc.line[set * 2 + xc.next[set]] = line; xc.next[set] ^= 1;
 		const v = xip(address, 1);
 		bigExtra += 3; flashFree += 3e9 / mcu.clkSys;
+		return v;
+	};
+	// bigcart=xex: core 1's reads through the cached window (xex_ahead's line ahead) put the line in, a miss's time on
+	// the XIP port as the uncached read's and 3 (as core 0's miss)
+	const fill1 = (address) => {
+		const line = (address & 0xffffff) >>> 3, set = line & 1023;
+		c1.lines = (c1.lines | 0) + 1;
+		if (xc.line[set * 2] === line || xc.line[set * 2 + 1] === line) return mcu.flashView.getUint32(address & 0xffffff, true);
+		xc.line[set * 2 + xc.next[set]] = line; xc.next[set] ^= 1;
+		const v = xip(address, 4);
+		c1.extra += 3; flashFree += 3e9 / mcu.clkSys;
 		return v;
 	};
 	big.guard = guard; big.c1 = c1;
 	const cartRam = symbolAt('cart_ram') >>> 0;
 	const guardFail = (what, address) => { const g = c1.cur ? c1 : guard; if (!g.bad++) fail(`${c1.cur ? 'core 1' : 'the read loop'} ${what} 0x${(address >>> 0).toString(16)} (PC 0x${(c1.cur ? c1.core : mcu.core).PC.toString(16)})`); };
 	const isRam = (a) => a >= 0x20000000 && a < 0x20042000;
-	const okRead = (a) => (c1.cur ? a === 0xd0000004 || a === 0xe000e018 || isRam(a) || (buf16 && (a >>> 24) === 0x13)
-		: a === 0xd0000004 || (a >>> 24) === 0x13 || (a >>> 24) === 0x10 || isRam(a));
+	// (bigcart=xex: core 1 reads the inter-core FIFO and the cached window; core 0's feed loop reads GPIO_OUT (its
+	// masked put) and on a 400/800 its SysTick, and writes GPIO_OUT_XOR, D0-D7's direction and the FIFO)
+	const okRead = (a) => (c1.cur ? a === 0xd0000004 || a === 0xe000e018 || isRam(a) || (buf16 && (a >>> 24) === 0x13) || (xexMode && (a === 0xd0000050 || a === 0xd0000058 || (a >>> 24) === 0x10))
+		: a === 0xd0000004 || (a >>> 24) === 0x13 || (a >>> 24) === 0x10 || isRam(a) || (xexMode && (a === 0xd0000010 || a === 0xe000e018)));
 	// (core 1 writes the buffer and its own view: 16384 + 160 bytes, bigcart.h's BC8_LIVE_WORDS 40, v0.3.12)
 	const okWrite = (a) => (c1.cur ? a === 0x20041000 || a === 0xd0000024 || a === 0xd0000028 || (a >= 0xe000e010 && a <= 0xe000e018) || (a >= c1.lo && a < c1.hi) || a === 0x400140d4 || a === 0x400140dc || (buf16 && a >= cartRam && a < cartRam + 16384 + 160)
-		: a === 0xd0000010);
+		: a === 0xd0000010 || (xexMode && (a === 0xd0000014 || a === 0xd0000018 || a === 0xd000001c || a === 0xd0000024 || a === 0xd0000028 || a === 0xd0000054 || (a >= 0x20041000 && a < 0x20042000))));	// (the feed's loop is C: its stack, SCRATCH_Y)
 	// core 1's own SysTick (rp2040js has one, shared, counting with core 0's time): its value written: it counts down from 0 at the core's clock
 	const syst1 = (a, v) => {
 		if (v === undefined) return a === 0xe000e018 ? (0x1000000 - Math.round((c1.t - c1.sbase) * mcu.clkSys / 1e9)) & 0xffffff : a === 0xe000e014 ? c1.rvr : 5;
@@ -2005,6 +2031,7 @@ if (bigOpt && !engine) {
 		address >>>= 0; if (guarded()) { (c1.cur ? c1 : guard).reads++; if (!okRead(address)) guardFail('reads', address); }
 		if (isSyst(address) && !PPBSYST) return syst1(address);
 		if ((address >>> 24) === 0x13) return xip(address, 4);
+		if (xexMode && c1.cur && c1.on && (address >>> 24) === 0x10) return fill1(address);
 		const v = read32(address);
 		if (c1.cur && address === 0xd0000004) c1.pinS = v & (1 << PIN_S);	// (core 1's last look at pin S: syst1)
 		return v;
@@ -2030,7 +2057,7 @@ if (bigOpt && !engine) {
 	if (hasSym(BT.fn)) {
 		const map = readFileSync(mapPath, 'utf8');
 		// (the bank side: in flash, bc8_bank for a 400/800 and bc8_bankx for an XL/XE; bigcart_park copies the machine's to 0x20040000)
-		const m = map.match(new RegExp(`\\.ram_deferred\\.${BT.fn}\\s+0x([0-9a-f]+)\\s+0x([0-9a-f]+)`)), b = map.match(new RegExp(`\\.text\\.bc8_bank${ras ? '' : 'x'}\\s+0x([0-9a-f]+)\\s+0x([0-9a-f]+)`));
+		const m = map.match(new RegExp(`\\.ram_deferred\\.${BT.fn}\\s+0x([0-9a-f]+)\\s+0x([0-9a-f]+)`)), b = map.match(new RegExp(`\\.text\\.${xexMode ? 'xex_ahead' : ras ? 'bc8_bank' : 'bc8_bankx'}\\s+0x([0-9a-f]+)\\s+0x([0-9a-f]+)`));
 		if (!m || !b) throw new Error(`${BT.fn}'s or the bank side's section not in ${mapPath}`);
 		guard.lo = parseInt(m[1], 16); guard.hi = guard.lo + parseInt(m[2], 16);
 		c1.hi = c1.lo + parseInt(b[2], 16);
@@ -2171,10 +2198,11 @@ if (bigOpt && !engine) {
 	}	// OPEN_ITEM: the views, the preload, the preflight
 	const msg = { noengine: 'BIGCART_MSG_NO_ENGINE', check: 'BIGCART_MSG_CHECK', slot: 'BIGCART_MSG_SLOT', right: 'BIGCART_MSG_RIGHT' }[want];
 	const msgText = { slot16: def('BIGCART_MSG_SLOT'), size: 'Unsupported ROM size ', carsize: 'CAR file is wrong size' }[want] ?? (msg ? def(msg) : '');	// (load_file's own two)
-	if (want === 'run') rd(0x01, 1, 'OPEN_ITEM: a cartridge, ready to start');
+	if (want === 'run' && xexMode) { rd(0x01, 2, 'OPEN_ITEM: an XEX'); [0, 8, 16, 24].forEach((s, i) => rd(2 + i, (BT.size >> s) & 0xff, `OPEN_ITEM: the XEX's size[${i}]`)); }
+	else if (want === 'run') rd(0x01, 1, 'OPEN_ITEM: a cartridge, ready to start');
 	// the menu's line before the start (bigcart.h's BC8_MSG_RUN, at $D5A0), on both machines
-	if (want === 'run') text(0xa0, def('BC8_MSG_RUN') + '\0', 'OPEN_ITEM: the launch line');
-	else { rd(0x01, 4, `OPEN_ITEM: an error (${want})`); text(0x02, msgText + '\0', 'OPEN_ITEM: message'); }
+	if (want === 'run' && !xexMode) text(0xa0, def('BC8_MSG_RUN') + '\0', 'OPEN_ITEM: the launch line');
+	else if (!xexMode) { rd(0x01, 4, `OPEN_ITEM: an error (${want})`); text(0x02, msgText + '\0', 'OPEN_ITEM: message'); }
 	if (resume) act(() => (rWrites.length || rStrikes.length ? `RESUME: Remember's record written ${rWrites.length} times, struck out ${rStrikes.length}: want neither` : null));
 	act(() => {
 		if (ssi.baudr !== big.normal.baudr || ssi.dly !== big.normal.dly || ssi.ssienr !== 1 || ssi.ctrlr0 !== big.normal.ctrlr0 || ssi.spi !== big.normal.spi)
@@ -2239,7 +2267,38 @@ if (bigOpt && !engine) {
 			return null;
 		});
 		const bcRun = optNum('bcrun', 0);
-		if (bcRun) {
+		if (xexMode) {
+			// the loader (A8PicoCart.asm, ReadBuffer), from RAM at $07xx: SetSegment ($D500 low, $D501 high; the cycle
+			// after each the next opcode's), first $FFFF (InitLoader's: its first read wraps to page 0), then page 0, 1,
+			// ...: each page's bytes in a burst (lda $D500,y: 3 RAM cycles and the read; sta (IOPtr),y, iny, bne: 10 RAM
+			// cycles), each the file's (BIGPAT). xexpages=N: so many pages (default 6); xexall: the whole file (its last
+			// page part of one); xexjump: a control, page 2 then 7 (never read ahead: core 0's load misses, late)
+			const pages = opts.includes('xexall') ? (BT.size + 255) >> 8 : optNum('xexpages', 6);
+			const ramc = (n) => { for (let i = 0; i < n; i++) add({ addr: 0x0700 + (rnd() & 0xff), region: 'ram', rw: 1 }); };
+			const seg = (n) => { ramc(2); add({ addr: 0xd500, region: 'cctl', rw: 0, data: n & 0xff }); ramc(3); add({ addr: 0xd501, region: 'cctl', rw: 0, data: (n >> 8) & 0xff }); ramc(1); };
+			for (let i = 0; i < 1500; i++) add(idle(i));	// (InitLoader: E: opened, RAM cleared, milliseconds of it: core 1 reads page 0 ahead)
+			seg(0xffff);
+			for (let p = 0, n = 0; n < pages; n++, p = opts.includes('xexjump') && p === 2 ? 7 : p + 1) {
+				seg(p);
+				for (let y = 0; y < 256 && p * 256 + y < BT.size; y++) {
+					ramc(3);
+					add({ addr: 0xd500 | y, region: 'cctl', rw: 1, expect: BIGPAT(p * 256 + y), what: `the XEX's byte ${p * 256 + y} (page ${p})` });
+					ramc(10);
+				}
+			}
+			act(() => {
+				if (big.slowDuring) return `${big.slowDuring} flash reads at the menu's divider after ACTIVATE`;
+				if (ssi.baudr !== BIG_DIV || ssi.dly !== RX_DELAY) return `the feed's SSI at the end: divider ${ssi.baudr}, RX delay ${ssi.dly}`;
+				if (big.flashCode) return 'flash code ran at the fast divider';
+				if (guard.bad || c1.bad) return 'a loop left its code or its memory';
+				if (c1.c0waits) return `core 0 waited ${c1.c0waits} times for core 1's flash read`;
+				if (c1.hitWaits) return `core 0's cache hits came while core 1's read held the XIP port ${c1.hitWaits} times`;
+				if (guard.fromFlash) return `core 0 loaded ${guard.fromFlash} of the XEX's bytes past the cache (misses: late)`;
+				return null;
+			});
+			big.switches = () => `the XEX: ${pages} pages, core 1 read ${c1.lines | 0} lines ahead, core 0 ${guard.fromCache} hits and ${guard.fromFlash} misses`;
+		}
+		else if (bcRun) {
 			if (!bcFile) throw new Error('bcrun= needs bcimg=: the cartridge whose program runs');
 			cpuRun = makeCpuRun({ passes: bcRun, img: BIGPAT, bankSize: BT.bank, banks: BT.banks, start: BT.start, two: fam === 's4s5', byAddr: !!BT.byAddr, dma: !opts.includes('nodma'), anticCart: opts.includes('anticcart'), noRef: opts.includes('noref'), anticFrom: optNum('anticfrom', 0), max: optNum('bcmax', 0),
 				model: M });
@@ -2940,11 +2999,12 @@ if (probeOpt) {
 			command(0x00, 20000);
 			rd(0x01, 2, 'OPEN_ITEM 2: an XEX');
 		}
+		[0x2c, 0x01, 0x00, 0x00].forEach((v, i) => rd(2 + i, v, `the XEX's size[${i}] in the answer`));	// (v0.3.14)
 		add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff });	// ACTIVATE_CART
 		for (let i = 0; i < 64; i++) add(idle(i));
 		const rdPins = (want) => add({ addr: 0x0600, region: 'ram', rw: 1, action: () => ([RD4, RD5].every((g) => !!mcu.gpio[g].outputValue === want) ? null : `RD4/RD5 must be ${want ? 'high (the cart is bank 3)' : 'low (no cartridge, no bank 3)'}`) });
 		rdPins(on);
-		[0x2c, 0x01, 0x00, 0x00].forEach((v, i) => rd(i, v, `the XEX's length[${i}]`));
+		[...'XEX\nXEX\n'].forEach((c, i) => rd(i, c.charCodeAt(0), `the XEX's byte ${i} (page 0, from flash)`));
 		const b3 = new Uint8Array(16384);	// cleared when the launch was prepared
 		for (let i = 0; i < 400; i++) {
 			const off = rnd() % 4 ? rnd() & 0x3fff : [0x0000, 0x1fff, 0x2000, 0x3fff][rnd() & 3], region = off < 0x2000 ? 's4' : 's5', a = 0x8000 | off, d = rnd() & 0xff;
@@ -3307,6 +3367,14 @@ while (sim.clock.nanos < maxNanos) {
 			mcu.sram.set(mcu.flash.subarray(dSrc - 0x10000000, dSrc - 0x10000000 + (dEnd - dStart)), dStart - 0x20000000);
 			const base = symbolAt('cart_ram') - 0x20000000;
 			for (let i = 0; i < 131072; i++) mcu.sram[base + i] = PAT(i);
+			// the feed's pages (bigcart.h, "the feed": base + (list[n >> 1] << 9) + ((n & 1) << 8)): here cart_ram's 512
+			// pages in order, as a CAS's copy has them, their list (k = k) in atr_buf, which the feed doesn't use
+			if (engine.name === 'feed_XEX_loader' || engine.name === 'emulate_bank3') {
+				const list = symbolAt('atr_buf') - 0x20000000;
+				for (let k = 0; k < 256; k++) mcu.sramView.setUint16(list + 2 * k, k, true);
+				mcu.sramView.setUint32(symbolAt('xex_list') - 0x20000000, symbolAt('atr_buf'), true);
+				mcu.sramView.setUint32(symbolAt('xex_base') - 0x20000000, symbolAt('cart_ram'), true);
+			}
 			if (engine.name.startsWith('emulate_atr400')) {
 				const win = symbolAt('atr_win') - 0x20000000, buf = symbolAt('atr_buf') - 0x20000000;
 				for (let a = 0; a < 256; a++) mcu.sram[win + a] = a === 0xf9 ? 0 : WIN(a);
