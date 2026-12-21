@@ -862,8 +862,15 @@ counted, not failed; after QUIT `/NESTIME.TXT` out of the file system (the
 session's flash erases and programs done at their SDK calls), its busy time
 a NES frame printed as rp2040js counted it (not cycle-exact, no flash cache
 misses: not the Pico's), its fields and underruns the firmware's.
-`video_run.sh` plays it on a 400/800 and an 800XL, the key at frame 45,
-field 41 compared (Pac-Man's first picture is its frame 36); `CONTROLS=1`
+`miss=F`: the 6502's marker reads in frame F give 0 (a glitch on its
+side), so it leaves the player and writes VID_QUIT with no VID_STOP, no
+key: the session must end by itself (core 1 reset within two fields of
+the first VID_QUIT, the menu back within 6 fields of the miss, no field
+after it). v0.0.1 as first built (md5 5b9f0bcd) failed it: the emulator
+waited for ever for room in the ring, the 6502 for the menu (vsim's
+`quit=FRAME` shows the same on the host). `video_run.sh` plays it on a
+400/800 and an 800XL, the key at frame 45, field 41 compared (Pac-Man's
+first picture is its frame 36), and once with `miss=47`; `CONTROLS=1`
 adds `pin` and `nespic` (a byte of field 41's window flipped in the
 firmware's RAM before core 1 shows it: not the host's picture). v0.0.1
 (2026-12-20) with Pac-Man (16K program) on both buses: PASS, 45 fields, no

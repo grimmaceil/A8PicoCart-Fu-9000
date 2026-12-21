@@ -13,7 +13,9 @@
  * Every record PRIOR VID_PRIOR_LUM, COLBK 0. The sound: the frame's samples (262, one a NES scan line;
  * the first frame's 242) through nes_level, the last held to the field's end (a PAL ANTIC's 312), field 0 up
  * from silence (vid_fade_in). A key (the 6502's VID_REG_STOP): the frame's field, then the fade's
- * (vid_fade_audio, its last record without the marker: the 6502 leaves), then QUIT ends it.
+ * (vid_fade_audio, its last record without the marker: the 6502 leaves), then QUIT ends it. A QUIT with no
+ * STOP (the 6502 left at a marker it missed, vplayer's gone, and writes QUIT every field until the menu answers)
+ * ends it too: every wait here ends on vid_quit_req, and nes_frame then returns 1 at once, publishing nothing.
  * Time: nes_time_t takes the emulator's own busy time a frame, from one nes_frame's end to the next's start,
  * less the wait for the windows in ns_line: with a picture every second frame that wait, not the ring's, is
  * where core 0 idles (counted in, every mean would be the field's 16,683 us).
@@ -71,7 +73,7 @@ static inline int ns_frame(uint8_t pad[2], int drawn)
 	uint32_t t1 = timer_hw->timerawl;
 	if (vid_ready)			// (the first frame's time has the session's start in it: not counted)
 		nes_time_add(&ns_time, t1 - ns_t0);
-	while (!vid_mstd)		// the 6502's first VID_REG_START says the machine
+	while (!vid_mstd && !vid_quit_req)		// the 6502's first VID_REG_START says the machine
 		__wfe();
 	int lines = vid_mstd & VID_M_PAL_ANTIC ? VID_LINES_PAL : VID_LINES_NTSC;	// ANTIC's
 	for (uint8_t v = ns_k ? ns_audio[ns_k - 1] : 0; ns_k < lines; ns_k++)
@@ -81,8 +83,10 @@ static inline int ns_frame(uint8_t pad[2], int drawn)
 	if (drawn)				// its lines are in the other pair (ns_line waited for core 1 to leave it)
 		vid_cur ^= 1, vid_pic_seq = vid_ready;
 	for (bool end = false; ; end = true) {
-		while (vid_ready >= vid_seq + VID_RING)
+		while (vid_ready >= vid_seq + VID_RING && !vid_quit_req)
 			__wfe();
+		if (vid_quit_req)	// QUIT with no STOP (the 6502 missed a marker: vplayer's gone): core 1 serves no field more
+			return 1;
 		vid_field_t *f = &vid_ring[vid_ready % VID_RING];
 		vid_build_field(f, lines, ns_colbk, ns_audio, false, false, end);
 		f->win = vid_win[vid_cur * 2];

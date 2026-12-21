@@ -10,7 +10,7 @@
 //        [key=option|start|select|key|shift|fire|fire2] [held] [machine=ntsc|pal]
 //        [gtia=ntsc|pal] [period=US] [noexpect] [at=CYCLE]
 //        [float=FRAME.LINE.CYCLE [floatn=FIELDS] [ret=menu|sled|video] [fdma] [floatcyc=CYCLES]]
-//   vsim GAME.NES [FRAMES] source=nes [slow=US] [key=...] [held] [machine=...] [gtia=...] [at=CYCLE]
+//   vsim GAME.NES [FRAMES] source=nes [slow=US] [quit=FRAME] [key=...] [held] [machine=...] [gtia=...] [at=CYCLE]
 //
 // source=nes: the NES cartridge's session (FW/nes_session.h, the cart's one copy of it) on the same
 // transport: the emulator (nes/infones, nes/nes_port.cpp, built as the firmware has them) plays the file
@@ -25,8 +25,11 @@
 // silent, so frame 0's samples are made full scale: the ramp shows); the pads nes_pads makes of vid_in; the
 // key's stop: the frame's field, the fade, QUIT; the emulator's RAM NES_HEAP bytes; nes_time_t's busy time
 // the producer's own, 0 here (the waits for the Atari not in it). slow=US: the producer's frame US longer
-// (the Atari runs meanwhile): underruns wanted, and a busy time of US (within two scan lines). The summary
-// ends with /NESTIME.TXT's text.
+// (the Atari runs meanwhile): underruns wanted, and a busy time of US (within two scan lines). quit=FRAME:
+// the player's marker reads in that frame give 0 (a glitch): it leaves (gone) and writes VID_QUIT with no
+// VID_STOP; no key; the emulator must be back (nes_frame 1, nes_main returned) within two fields of the QUIT,
+// no field made after it, the menu then by itself (the OS's cold start ends the run: a session still
+// waiting there fails). The summary ends with /NESTIME.TXT's text.
 //
 // The cart's button (float=): from that beam position the cart answers
 // nothing for FIELDS fields (default 3: the Pico in reset), every cart read
@@ -163,7 +166,7 @@ static uint32_t fade_seq = UINT32_MAX;		// the fade's field, once core 0 makes i
 // COLBKs 0) and xb[p & 7] (B's), field n's picture and levels in xpic[n & 7] and xs[n & 7] (core 1 plays a
 // field at most VID_RING behind the newest)
 static int nes;
-static long slow;
+static long slow, miss_f = -1;		// slow=; quit=: the frame whose marker reads give 0
 static uint8_t xp[8][VID_PAYLOAD], xb[8][VID_SCREEN_BYTES], xs[8][VID_LINES];
 static uint32_t xpic[8];
 
@@ -461,7 +464,7 @@ int nes_frame(uint8_t pad[2], int drawn)
 	bool start = nframes >= 310 && nframes < 320;
 	vid_in[3] = start ? 3 : 7;
 	int r = ns_frame(pad, drawn);
-	if (vid_ready != n + 1 + r)
+	if (vid_ready != n + (r ? 2 * vid_stop_req : 1))		// (a key: its field and the fade; QUIT with no STOP: none)
 		err("NES frame %ld made fields %u to %u", nframes, n, vid_ready - 1);
 	if (!r && (pad[0] != (start ? 8 : 0) || pad[1] != pad[0]))
 		err("NES frame %ld: pads $%02X $%02X", nframes, pad[0], pad[1]);
@@ -679,7 +682,7 @@ static uint8_t rd8(uint16_t a)
 	if (isc && cart == C_SLED) return (a & 0xFF00) == 0xD500 && (a & 0xFF) >= 0xFD ? (uint8_t[]){ 0x4C, 0xC0, 0xBF }[(a & 0xFF) - 0xFD] : 0xEA;
 	if (isc && cart == C_MENU) return (a & 0xFF00) == 0xD500 ? menu_d5[a & 0xFF] : 0xFF;	// (the menu's ROM: not read)
 	if (a >= 0xA000 && a < 0xC000) return cart_byte(a);
-	if ((a & 0xFF00) == 0xD500) return lp[a & 0xFF];
+	if ((a & 0xFF00) == 0xD500) return a == 0xD507 && frames == miss_f ? 0 : lp[a & 0xFF];	// (quit=: the marker missed)
 	if (a == 0xD40B) {		// VCOUNT: the next line's from cycle 111; on the last line's 131/156 ($83/$9C), from 112 0
 		long n = aline + (acyc >= 111);
 		return (uint8_t)((n == LN && acyc > 111 ? 0 : n) >> 1);
@@ -810,7 +813,7 @@ static void set_keys(bool down)
 }
 
 // a 6502 instruction and the checks after it: 0, or the run's end (1 the OS's cold start, -1 stopped)
-static long key_at, release, stop_frame = -1, quit_frame = -1;
+static long key_at, release, stop_frame = -1, quit_frame = -1, back_frame = -1;	// (back: source=nes, nes_main returned)
 static bool held;
 static int atari_step(void)
 {
@@ -846,16 +849,21 @@ static int nes_end(int r)
 {
 	uint32_t mean = ns_time.n ? ns_time.sum / ns_time.n : 0;
 	bool busy = ns_time.n && mean >= (uint32_t)slow && mean < slow + 2 * 114 * cyc_us;
-	bool ok = r == 1 && safety == 0 && errors == 0 && stop_frame >= key_at && fade_done && starts == 1 && heap == NES_HEAP && busy
-		&& (slow ? vid_underruns > 0 : vid_underruns == 0 && (long)vid_seq >= key_at - 3);
-	char t[NES_TIME_TEXT];
+	bool back = back_frame >= 0 && back_frame <= quit_frame + 2;		// nes_main returned within two fields of the QUIT
+	bool ok = r == 1 && safety == 0 && errors == 0 && back && starts == 1 && heap == NES_HEAP && busy
+		&& (miss_f < 0 ? stop_frame >= key_at && fade_done : stop_frame < 0 && quit_frame >= miss_f)
+		&& (slow ? vid_underruns > 0 : vid_underruns == 0 && (long)vid_seq >= (miss_f < 0 ? key_at - 3 : miss_f - 5));	// (quit=: field 0 starts in frame 3 or 4)
+	char t[NES_TIME_TEXT], q[48] = "still in its session";
 	nes_time_text(&ns_time, vid_ready, vid_underruns, t, sizeof t);
+	if (back_frame >= 0)
+		snprintf(q, sizeof q, "back %ld fields after it", back_frame - quit_frame);
 	printf("NES on a machine of %s ANTIC, %s GTIA%s: %s, %ld NES frames (%ld with sound), %u fields made, %u played (%ld frames), %ld "
 		"display lines checked; VID_START %ld time%s, underruns %u%s, PRIOR writes %ld, late WSYNC %ld, errors %ld; the emulator's "
-		"RAM %ld bytes (%d wanted); busy %u us a frame%s\n%s%s%s\n", mpal ? "PAL" : "NTSC", gpal ? "PAL" : "NTSC", slow ? " (slow)" : "",
-		r == 1 ? "back to the menu" : "STOPPED", nframes, loud, vid_ready, vid_seq, frames, checked, starts, starts == 1 ? "" : "s",
-		vid_underruns, slow ? " (wanted)" : "", prior_writes, late_wsync, errors, heap, NES_HEAP, mean,
-		busy ? "" : " (not the producer's own)", fade_done ? "" : "(the fade didn't end at 0)\n", t, ok ? "PASS" : "FAIL");
+		"RAM %ld bytes (%d wanted); busy %u us a frame%s; QUIT at frame %ld%s, the emulator %s\n%s%s%s\n", mpal ? "PAL" : "NTSC",
+		gpal ? "PAL" : "NTSC", slow ? " (slow)" : "", r == 1 ? "back to the menu" : "STOPPED", nframes, loud, vid_ready, vid_seq, frames,
+		checked, starts, starts == 1 ? "" : "s", vid_underruns, slow ? " (wanted)" : "", prior_writes, late_wsync, errors, heap, NES_HEAP,
+		mean, busy ? "" : " (not the producer's own)", quit_frame, miss_f < 0 ? "" : " with no STOP (quit=: the marker missed)", q,
+		fade_done || miss_f >= 0 ? "" : "(the fade didn't end at 0)\n", t, ok ? "PASS" : "FAIL");
 	return !ok;
 }
 
@@ -928,6 +936,8 @@ int main(int argc, char **argv)
 			nes = 1;
 		else if (!strncmp(argv[i], "slow=", 5))
 			slow = atol(argv[i] + 5);
+		else if (!strncmp(argv[i], "quit=", 5))
+			miss_f = atol(argv[i] + 5);
 		else { printf("%s?\n", argv[i]); return 2; }
 	}
 	set_keys(false);
@@ -968,6 +978,7 @@ int main(int argc, char **argv)
 		pc = VP_START;
 		S = 0xF0;
 		nes_main();				// back once the session has seen QUIT
+		back_frame = frames;
 		for (;;)
 			atari_line();		// on to the OS's cold start: the report
 	}

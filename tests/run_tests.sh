@@ -350,8 +350,9 @@ echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on
 # the NES cartridge's session (FW/nes_session.h) on the same Atari, the emulator driving with a game of the user's
 # (NES_ROM; vsim says SKIP without it): a field a NES frame, its pictures and sound, a key's fade, on an NTSC and a
 # PAL ANTIC (312 lines: the frame's 262 samples held to the field's end); a keyboard key, one held at the start
-# too; and a producer slower than the Atari (20 ms a frame): underruns, its own busy time
-for args in "600" "600 machine=pal" "200 key=key held" "600 slow=20000"; do
+# too; a producer slower than the Atari (20 ms a frame): underruns, its own busy time; and the player gone at a
+# marker it missed (QUIT with no STOP): the emulator back within two fields, the menu by itself
+for args in "600" "600 machine=pal" "200 key=key held" "600 slow=20000" "600 quit=100"; do
 	"$OUT/vsim" "$NES_ROM" $args source=nes > "$OUT/vsim.log" || { echo "vsim source=nes $args: FAIL"; cat "$OUT/vsim.log"; exit 1; }
 	head -1 "$OUT/vsim.log"
 done

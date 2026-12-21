@@ -19,7 +19,8 @@
 # the repo; a SKIP line without it) played through the same player on a 400/800
 # and an 800XL, field 41's window compared with nes_host's frame 41 (built by
 # tests/nes/run_nes_host.sh; Pac-Man's first picture is its frame 36), the key
-# at frame 45 whatever FIELDS:
+# at frame 45 whatever FIELDS, and once with the player's marker read missed at
+# frame 47 instead of a key (VID_QUIT with no VID_STOP: the session ends by it):
 #   [NES_ROM=GAME.NES] tests/sim/video_run.sh [FIELDS] [FIRMWARE.uf2]
 # FIELDS: the frame the key goes down (default 30: the firmware's own measure of
 # the machine sets the sound's rate from field 21 on, so a run must go past
@@ -86,6 +87,7 @@ if [ -f "${NES_ROM:-}" ]; then
 	nrun() { echo "### $NB $*"; node "$HERE/video_sim.mjs" "$UF2" "${UF2%.uf2}.elf.map" "$IMGS/fs-$NB.img" "$NES_ROM" host="$IMGS/$NB.host/$(printf 'f%03d' $NF)-a.pgm" fields=$((NF + 4)) "$@"; }
 	nrun machine=ntsc
 	nrun machine=ntsc xl
+	nrun machine=ntsc miss=$((NF + 6))		# the player gone at a marker it missed: QUIT with no STOP ends the session
 else
 	echo "SKIP video_run's NES game: set NES_ROM"
 fi
