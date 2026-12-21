@@ -9,25 +9,24 @@ those trees and will shift.
 
 ## Intent
 
-**A NES emulator.** The A8PicoCart board is what it runs on and the Atari is
-its screen, speaker and controllers, for fun (the user, 2026-12-19/20). To
-the Atari it works as a cartridge exactly as the A8PicoCart does: it holds
-the machine at power-on, shows a menu, answers the bus with the cart's proven
-400/800 and XL/XE timing on the same pins. It does not serve Atari
-cartridges, disks, tapes, programs or videos: it serves NES games.
+**A8PicoNES: the A8PicoCart, whole, plus NES games** (the user, 2026-12-21:
+"cancel the strip, keep the full cart plus nes"; "this fork needs to be
+pulling from the a8pico but stay its own fork"). It began as a bare NES-only
+firmware (2026-12-19/20); the first hardware run of the measurement build,
+which still had every cart feature, changed the user's mind. So nothing of
+the cart is removed: it holds the machine at power-on, shows its menu,
+serves cartridges, disks, tapes, programs, videos and text as before, on the
+same pins with the same proven timing, and a `.NES` file is one more thing
+the menu opens.
 
-It is its own firmware, flashed in place of the cart's (flashing the
-A8PicoCart UF2 back makes the board a multicart again), in its own repo in
-this folder, built from the cart's proven code and stripped to the minimum.
-A `.NES` game picked from the menu runs on the board's Pico: the picture
-comes out of ANTIC/GTIA through the cart window, the sound out of POKEY, and
-the Atari's sticks and keys are the two NES pads. Upstream's own DVI/LCD
-output, SD card, USB pads and menu are not used.
+A `.NES` game runs on the board's Pico: the picture comes out of ANTIC/GTIA
+through the cart window, the sound out of POKEY, and the Atari's sticks and
+keys are the two NES pads. Upstream's own DVI/LCD output, SD card, USB pads
+and menu are not used.
 
 The first build is one picture format only, chosen by the user: **grey at
 about 30 pictures a second, the highest resolution grey gives, static colour
-registers, the video player's sound.** Other things are tried after it runs
-on the real 800.
+registers, the video player's sound.** Other things are tried after it plays.
 
 ## Goals
 
@@ -37,8 +36,8 @@ on the real 800.
    speed, on the user's NTSC 800 and 800XL.
 3. Core 1's bus code unchanged in its read paths. The 400/800 read path is at
    its limit (27 of 27 cycles); every proven timing constant stays.
-4. The cart's menu, byte-identical on the 6502 side, listing `.NES` files and
-   folders only. Entry as a video's. Exit: ESC (the stop path the player has)
+4. The cart's menu, byte-identical on the 6502 side, listing `.NES` files
+   beside everything it lists today. Entry as a video's. Exit: ESC (the stop path the player has)
    or the cart's button. RESET warm-starts into the same session, as a video
    does today.
 
@@ -232,7 +231,7 @@ OPTION it is, as they said.
   Addresses avoid `$D5DF`, `$D5EB-$D5EE`, `$D5F0-$D5F4`; writes come from RAM
   in blank lines, each followed by three non-cart bus cycles.
 
-**Menu.** `.NES` is the only listed file type; opening it answers like a video
+**Menu.** `.NES` is one more listed file type; opening it answers like a video
 (the menu ROM `A8PicoCart.asm` is unchanged if the answer stays 6 and the
 sign-in is kept). The file's sector table is built at open (the program read in place, the graphics copied); mapper 0 only, anything else is
 refused with the menu's error box. Exit: on the stop request the fade field
@@ -251,33 +250,23 @@ builds are a new version series (`v0.0.x`), so nothing is taken for the
 cart's. No push and no release without the user's OK. Long simulations go
 through `tests/bench.py` and the shared `runs.log`.
 
-## What is kept, what goes
+## The fork and the cart
 
-Kept as the cart has them: boot stage 2 and start-up (the hold of the Atari),
-the menu ROM and banner (byte-identical; the 6502 knows no file types, it
-acts on the Pico's answer), the menu engine on core 0, the bus measurement
-and scan, the reset sled, fault and watchdog reports, the directory code, the
-USB flash file system and drive, `/TIMING.TXT`, the video transport
-(`emulate_video` on core 1, windows, ring, records, the trace), the flash
-clock switch (`bc_ssi`, `bc_leave`, `bc_env_init`, in their own file).
+Nothing goes. The cart's updates are fetched from its repo and merged; the
+NES code is in its own files so a merge touches only the few hooks in the
+cart's files. No push ever goes to the cart.
 
-Removed: cartridge images and their engines (`bigcart`, `bc800.S`, bank 3),
-the XEX loader, disk, tape, printer and BASIC emulation, the text reader,
-Remember, the USB flash tests, the A8V video file reader with its inflate and
-colour tables, and the tests, tools and documents that cover only those.
-
-**The proof that the strip changed no timing:** the timed functions (the two
+**The proof that the cart's timing is untouched:** the timed functions (the
 menu engines, the video engines, the sled, the scan loops, the bus
 measurement, the flash clock pair) are compared instruction by instruction
-against a build of `cart-base` after every commit (`tests/engine_identity.py`).
-A trial strip on 2026-12-20 came out identical in all of them, and so did
-v0.3.8 (the last build run on both of the user's machines) against the base.
-Identity proves the instructions, not the bus: the real 800 and 800XL decide.
+against the cart commit's own build after every change
+(`tests/engine_identity.py`). Identity proves the instructions, not the bus:
+the firmware simulation watches every pin on every cycle of a NES session,
+and the real machines decide.
 
-Known and accepted for the first build: menu rows 22 and 23 still name the
-disk, BASIC, printer and Remember keys (they now answer nothing) and the
-banner shows the cart's name. Correcting the two text rows and the banner art
-are later, separate, data-only changes.
+Measured on the user's 800XL with v0.0.1 (2026-12-21): the picture and the
+emulation work; mean 13,692 us a NES frame (skipped frames 6-8 ms, drawn
+frames 18-23 ms), 0 underruns in 1,788 fields.
 
 ## Tests
 
