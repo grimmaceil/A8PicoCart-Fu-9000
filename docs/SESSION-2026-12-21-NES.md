@@ -90,3 +90,39 @@ Kept outside git, in `.superpowers/`: `keep-2026-12-21/` (the v0.0.1 and
 v0.0.3 UF2s, the ELF and map, the HIP pictures, scripts),
 `hw-2026-12-21/` (the 800XL's files), `cart-backup-2026-12-21/` (the cart's
 drive before the first flash).
+
+## The input side, as the owner described it on 2026-12-21 (not designed yet)
+
+- **The Atari always passes the raw inputs; the Pico decides.** Two ports
+  only, the same reads on a 400/800 and an XL/XE: PORTA, TRIG0, TRIG1,
+  CONSOL, SKSTAT, KBCODE (the key with its SHIFT and CONTROL bits), POT0-3.
+  One read and write a blank line, not a burst; slow things polled less
+  often (the pots one POKEY scan a field).
+- **A virtual pad on the Pico** that every core reads (NES now; Game Boy and
+  Sega Master System later; the 2600's own emulator is "coming"): the
+  Atari's scan never changes per core.
+- **Joy2B+** for the NES/GB/SMS cores: buttons 2 and 3 on the port's two pot
+  lines. A pot value of **228 is open** (nothing there, or the button up); a
+  pressed button reads low. Paddles are no conflict: they are read as
+  paddles only by the 2600 core.
+- **Encoders** (driving controllers, trackballs) on the stick lines: the
+  stick byte every scan line where the mode has the cycles; decoded on the
+  Pico **with a speed adjustment**.
+- **A Commodore 1351 mouse and other devices** could be supported the same
+  way (not looked into: the 1351's proportional mode is made for the SID's
+  pot timing).
+- **Light guns: out of scope, a note only.** The owner's idea: a rolling
+  byte with the frame count in the input stream, so the frame a NES game
+  flashes its target on can be matched with what the gun saw (the picture
+  reaches the screen some fields after the emulator drew it).
+- A 2600 source would use a 4-colour-a-line mode (its colour registers and
+  line geometry match the computer's); Pico 2600 emulators exist. It should
+  not drive the order of work.
+
+Also from that conversation: a modular single stream engine (video modes and
+sound as data, one 6502 player, shared code where it costs no cycles), and a
+cycle budget of both cores and the 6502 (`docs/superpowers/specs/2026-12-21-nes-cycle-budget-notes.md`,
+when written). The mapper engine's design is drafted
+(`2026-12-21-nes-mapper-engine-design.md`), not yet approved; the proposed
+gate is 0 underruns in two minutes of play. On v0.0.3 the owner reported:
+"pacman played fine".
