@@ -127,7 +127,7 @@ static void pad_cases(void)
 static void level_cases(void)
 {
 	CHECK(nes_level(0) == 0);
-	CHECK(nes_level(NES_RAW_FULL / 2) == 30);		// the scale itself: half the measured peak is half the level
+	CHECK(nes_level(NES_RAW_FULL / 2) == 30);		// nes_level's full scale is nes_video.h's NES_RAW_FULL: half of it is level 30
 	int bad = 0;
 	for (int r = 0, p = 0; r < 40000; r += 7) { int v = nes_level(r); bad += v < p || v > 60; p = v; }
 	CHECK(bad == 0);
@@ -189,20 +189,27 @@ static void map_cases(unsigned len, unsigned prg16k)
 static void time_cases(void)
 {
 	nes_time_t t;
-	char buf[512];
+	char buf[NES_TIME_TEXT];
 	memset(&t, 0, sizeof t);
-	CHECK(nes_time_text(&t, 0, 0, buf, sizeof buf) < 512 && strstr(buf, "mean 0"));	// no frame yet
+	CHECK(nes_time_text(&t, 0, 0, buf, sizeof buf) < NES_TIME_TEXT && strstr(buf, "mean 0"));	// no frame yet
 	for (int i = 0; i < 100; i++) nes_time_add(&t, 12000);
 	nes_time_add(&t, 40000);
 	CHECK(t.n == 101 && t.sum == 1240000 && t.min == 12000 && t.max == 40000 && t.hist[12] == 100 && t.hist[32] == 1);
-	nes_time_add(&t, 100000); CHECK(t.max == 65535 && t.hist[32] == 2);		// capped
+	nes_time_add(&t, 100000); CHECK(t.max == 100000 && t.hist[32] == 2);		// a frame over 65 ms as it was
 	nes_time_add(&t, 999); CHECK(t.min == 999 && t.hist[0] == 1);
 	nes_time_add(&t, 31999); nes_time_add(&t, 32000); CHECK(t.hist[31] == 1 && t.hist[32] == 3 && t.n == 105);
 	int n = nes_time_text(&t, 210, 3, buf, sizeof buf);
-	CHECK(n > 0 && n < 512 && strstr(buf, "mean") && strstr(buf, "min") && strstr(buf, "max") && strstr(buf, "underruns"));
-	CHECK(strstr(buf, "mean 13380") != NULL);		// (1,240,000 + 100,000 + 999 + 31,999 + 32,000) / 105
+	CHECK(n > 0 && n < NES_TIME_TEXT && strstr(buf, "mean") && strstr(buf, "min") && strstr(buf, "max") && strstr(buf, "underruns"));
+	CHECK(strstr(buf, "mean 13380") != NULL && strstr(buf, "max 100000") != NULL);	// (1,240,000 + 100,000 + 999 + 31,999 + 32,000) / 105
+	// a session over 18 minutes: 70,000 frames of 16 ms, one bucket past 16 bits (1,120,000,000 us in sum)
+	memset(&t, 0, sizeof t);
+	for (int i = 0; i < 70000; i++) nes_time_add(&t, 16000);
+	CHECK(t.n == 70000 && t.sum == 1120000000u && t.hist[16] == 70000);
+	nes_time_text(&t, 70000, 0, buf, sizeof buf);
+	CHECK(strstr(buf, "NES frames 70000,") && strstr(buf, "mean 16000 ") && strstr(buf, "\n16 70000\r"));
 	memset(&t, 0xFF, sizeof t);						// the longest text: every number at its widest
-	CHECK(nes_time_text(&t, 0xFFFFFFFF, 0xFFFFFFFF, buf, sizeof buf) < 512);
+	t.n = 1;										// (and the mean: 10 digits)
+	CHECK(nes_time_text(&t, 0xFFFFFFFF, 0xFFFFFFFF, buf, sizeof buf) < NES_TIME_TEXT);
 }
 
 int main(void)

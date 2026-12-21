@@ -95,6 +95,7 @@ int main(int, char **argv)
 		sec[k] = (uintptr_t)(at + 1024 * (ns - 1 - k));
 		memcpy((uint8_t *)sec[k], file + 512 * k, len - 512 * k < 512 ? len - 512 * k : 512);
 	}
+	memset(file + 16, 0, len - 16);		// the file in one piece is gone but its header: a read past it shows
 	if (nes_start(file, sec, (uint8_t *)calloc(8192, 1), (uint8_t *)calloc(512, 1)))
 		return puts("nes_host: nes_start failed"), 1;
 	nes_main();

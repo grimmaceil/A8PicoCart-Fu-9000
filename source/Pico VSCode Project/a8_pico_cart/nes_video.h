@@ -48,8 +48,9 @@ int  nes_pause_key(const uint8_t in[6]);	// P down
 #define NES_RAW_FULL	3584
 uint8_t nes_level(int raw);			// nes_sound's value -> 0-60
 const char *nes_check(const uint8_t hdr[16], unsigned len);	// the file's first 16 bytes and its size: NULL ok, else the menu's message (<= 31 characters)
-typedef struct { uint32_t n, sum; uint16_t min, max; uint16_t hist[33]; } nes_time_t;	// hist[k]: frames of k to k+1 ms, [32] the rest
+typedef struct { uint32_t n, sum, min, max, hist[33]; } nes_time_t;	// busy us; hist[k]: frames of k to k+1 ms, [32] the rest
 void nes_time_add(nes_time_t *t, uint32_t us);
+#define NES_TIME_TEXT	640			// nes_time_text's n: its text is 626 characters at most (every number 10 digits)
 int  nes_time_text(const nes_time_t *t, uint32_t fields, uint32_t underruns, char *buf, int n);
 
 #ifdef __cplusplus

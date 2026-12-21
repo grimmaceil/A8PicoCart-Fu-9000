@@ -143,27 +143,27 @@ const char *nes_check(const uint8_t hdr[16], unsigned len)
 	return NULL;
 }
 
-// a NES frame's busy time. hist[] is 16 bits: a bucket fills in 18 minutes at 60 frames a second, more than a
-// measurement runs
+// a NES frame's busy time. 32 bits each: n and a bucket fill in 2 years at 60 frames a second; sum, the busy
+// microseconds, in 71 minutes of busy time (85 of a session at 14 ms a frame), longer than a measurement runs
 void nes_time_add(nes_time_t *t, uint32_t us)
 {
-	uint16_t v = us < 65535 ? us : 65535;
-	if (!t->n || v < t->min)
-		t->min = v;
-	if (v > t->max)
-		t->max = v;
+	if (!t->n || us < t->min)
+		t->min = us;
+	if (us > t->max)
+		t->max = us;
 	t->n++;
 	t->sum += us;
 	t->hist[us < 32000 ? us / 1000 : 32]++;
 }
 
-// the summary /NESTIME.TXT holds: at most 442 characters (every number at its widest), so n 512 always fits
+// the summary /NESTIME.TXT holds: at most 626 characters (every number 10 digits), so n NES_TIME_TEXT always fits
 int nes_time_text(const nes_time_t *t, uint32_t fields, uint32_t underruns, char *buf, int n)
 {
-	int k = snprintf(buf, n, "NES frames %lu, busy us: mean %lu min %u max %u\r\nfields %lu underruns %lu\r\nms frames\r\n",
-		(unsigned long)t->n, (unsigned long)(t->n ? t->sum / t->n : 0), t->min, t->max, (unsigned long)fields, (unsigned long)underruns);
+	int k = snprintf(buf, n, "NES frames %lu, busy us: mean %lu min %lu max %lu\r\nfields %lu underruns %lu\r\nms frames\r\n",
+		(unsigned long)t->n, (unsigned long)(t->n ? t->sum / t->n : 0), (unsigned long)t->min, (unsigned long)t->max,
+		(unsigned long)fields, (unsigned long)underruns);
 	for (int i = 0; i < 33; i++)
 		if (t->hist[i])
-			k += snprintf(buf + k, n - k, i < 32 ? "%2d %u\r\n" : "%d+ %u\r\n", i, t->hist[i]);
+			k += snprintf(buf + k, n - k, i < 32 ? "%2d %lu\r\n" : "%d+ %lu\r\n", i, (unsigned long)t->hist[i]);
 	return k;
 }
