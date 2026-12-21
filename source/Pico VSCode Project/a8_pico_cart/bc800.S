@@ -29,7 +29,7 @@
  *
  * THE LOOKUP (the user's design). A view is what one state of the
  * cartridge shows: a row for $A000-$BFFF, or two (the type shows
- * $8000-$9FFF, or bank 3's RAM is there): $8000-$9FFF's, then, 128 bytes
+ * $8000-$9FFF, or bank 3's RAM is there): $8000-$9FFF's, then, 80 bytes
  * on, $A000-$BFFF's. A row has a word for each 512-byte piece its 8K lies
  * in, = where the piece is (a file sector in flash, the block of $FF, a
  * piece put together in RAM, the RAM itself), less the piece's offset in
@@ -38,7 +38,7 @@
  *     A = A0-A12; piece = row[(A + hdr) >> 9]; byte = piece[A]
  * (hdr, r5: the file's header: 16 for a CAR, which puts the 8K's byte 0 at
  * offset 16 of its first piece, so an 8K touches 17 pieces and that one add
- * can't be saved; 0 for a file without one. A row is 32 words, 17 of them
+ * can't be saved; 0 for a file without one. A row is 20 words, 17 of them
  * used; word 17 says RAM, word 18 of a view which 8Ks are the cart's. The
  * words have the header in them, so the byte's place is the word + A0-A12.)
  *
@@ -240,6 +240,8 @@
 #define OE_CLR		0x28
 #define ROW_RAM		68		/* a row's word 17 (bigcart.h, BC8_ROW_RAM): not 0: its 8K is RAM, at that address, and written */
 #define ROW_FLAGS	72		/* a view's word 18 (BC8_ROW_FLAGS): bit 0: S4 counts and RD4 is high, bit 1: S5 and RD5 */
+#define ROW2		80		/* a view's second row ($A000-$BFFF of two): a row's 20 words (BC8_ROW_WORDS; 32 before v0.3.12: each
+						   use an imm8, the same encoding and cycles) */
 
 @ =========================================================================
 @ core 0: the read loop
@@ -250,7 +252,7 @@
 @ in use: outside the hold A0-A12 | the select a sample 2 or 3 is tested
 @ with (16K, a read after a read: $A000's row instead), in the hold r10; r8
 @ A0-A12 | S5; r9 A0-A12 | S4; r10 A0-A12, R/W, S4, S5: what the hold's
-@ polls compare; r11 (16K) r6 + 128: $A000-$BFFF's row; sp the shared
+@ polls compare; r11 (16K) r6 + ROW2: $A000-$BFFF's row; sp the shared
 @ pointer's address
 
 @ r2 = where the row has the piece of the byte at r0
@@ -272,7 +274,7 @@
 	.endm
 
 @ The first read after the cart wasn't selected: r0 = the poll's sample with
-@ this select low (sample 1), r7 = A0-A12 | this select; \half: 128 for
+@ this select low (sample 1), r7 = A0-A12 | this select; \half: ROW2 for
 @ $A000-$BFFF's row of a 16K bank. Sample 2 must have the same address and
 @ the select (a select can be low for a moment: not a read)
 	.macro	BC8_FIRST name, half
@@ -333,7 +335,7 @@
 	mov	r7, r9
 	BC8_FIRST	\name, 0
 .L\name\()_s5i:
-	BC8_FIRST	\name, 128
+	BC8_FIRST	\name, ROW2
 	.else
 	bcs	.L\name\()_idle
 .L\name\()_s5i:
@@ -347,7 +349,7 @@
 	.if	\two
 	mov	r1, lr						@ (a read after a read has sample 2 there)
 	movs	r2, r6
-	adds	r2, #128
+	adds	r2, #ROW2
 	mov	r11, r2						@ $A000-$BFFF's row
 	.endif
 	ldr	r3, [r4, #GPIO_IN]
@@ -411,7 +413,7 @@
 	.if	\two
 	mov	r1, lr
 	movs	r7, r6
-	adds	r7, #128
+	adds	r7, #ROW2
 	.endif
 	ldr	r0, [r4, #GPIO_IN]
 	lsls	r2, r0, #7				@ C = S5, N = S4
@@ -440,7 +442,7 @@
 	.if	\two
 	lsls	r2, r3, #7				@ N = S4
 	bpl	1f						@ $8000-$9FFF: the first row
-	movs	r2, #ROW_RAM + 128
+	movs	r2, #ROW_RAM + ROW2
 	b	2f
 1:	movs	r2, #ROW_RAM
 2:	ldr	r2, [r6, r2]
@@ -512,13 +514,13 @@
 #define P_LUT		0		/* the switch table: 256 words: the view an access's v shows, or 0: none */
 #define P_SHARED	4
 #define P_MASK		8		/* by address: bit 31; by data: 0x3fc (D0-D7, shifted to a word's place in the table) */
-#define P_ROWSZ		12		/* a view: 128 bytes (one row) or 256 */
+#define P_ROWSZ		12		/* a view: 80 bytes (one row) or 160 */
 #define P_SEL		16		/* the selects that count at the start: S4's and S5's bits */
 #define P_CC_HI		20		/* a $D5xx access counts while P_CC_LO < CVR <= P_CC_HI */
 #define P_CC_LO		24
 #define P_END		28		/* SysTick's value at the cycle's end */
 #define P_BUF		32		/* the buffer */
-#define P_LIVE		36		/* core 1's own view: 64 words */
+#define P_LIVE		36		/* core 1's own view: 40 words */
 #define P_HALF		40		/* the 8K being filled: 0, with two rows then 1 */
 #define P_ROW		44		/* ... its row, in core 1's own */
 #define P_COPY		48		/* words of the view still to copy, negative */
@@ -529,14 +531,15 @@
 #define P_AMASK		68		/* by data: the $D5xx addresses that count: amask, aval << 8 */
 #define P_CNTN		72		/* by count: the count's top + 1 (0: not by count) */
 #define P_CNT		76		/* ... the count */
-#define P_BB		80		/* Bounty Bob: its 16 views (0: not that) */
-#define P_BBST		84		/* ... the view's number */
+#define P_BB		80		/* Bounty Bob: its states' views (P_BBV; 0: not that) */
+#define P_BBST		84		/* ... the state: $8000's 4K bank, $9000's << 2 */
 #define P_PEND		88		/* a view switched to in this cycle, to be taken up after its fall (0: none) */
 #define P_GO		92		/* 0: wait (core 1 is started when the cartridge is made ready); not 0: ACTIVATE: go */
 #define P_SAVE		96		/* the fill's state (r11) put aside while another view than the buffer's is in sight */
 #define P_STAY		100		/* ... and the bus cycles that view must still stay before the buffer is its */
 #define BC8_STAY	2048	/* (sf2's music call, a bank away once a frame: 492-787 bus cycles in all); every bus cycle counts but a $D5xx access (.L_sel) */
-#define P_SIZE		104
+#define P_BBV		104		/* Bounty Bob: its 16 states' views, whole addresses as the switch table's (bigcart.h, bc8_view_at) */
+#define P_SIZE		168
 
 @ D0-D7 outputs, if in the sample r0 a select that counts is low and R/W
 @ high (r1, r2)
@@ -560,7 +563,7 @@
 @ The fill starts again: the view to copy first (r2, r3)
 	.macro	BC8_REFILL
 	ldr	r3, [sp, #P_ROWSZ]
-	lsrs	r3, r3, #2				@ the view's words: 32 or 64
+	lsrs	r3, r3, #2				@ the view's words: 20 or 40 (4 a step: 5 or 10 steps)
 	rsbs	r3, r3, #0
 	str	r3, [sp, #P_COPY]
 	movs	r3, #5
@@ -791,8 +794,9 @@
 @ into it from the table's view of the two banks: the read loop loads a row's word anew at every read, this
 @ cycle's long before the sample point, the next cycle's after its address has come. Then the fill from its start
 @ (words that have the buffer's place already are copied onto themselves) ----
-@ 72 cycles from the sample: done before the cycle's fall (accesses to these places in cycles on end would
-@ else each take the fall later than the one before)
+@ 71 cycles from the sample (72 before v0.3.13: its view by a shift, its views 256 bytes apart; now every type's views
+@ are packed alike and its state's view is a whole address in its table, as the switch table's): done before the
+@ cycle's fall (accesses to these places in cycles on end would else each take the fall later than the one before)
 .L\name\()_sel:
 	ldr	r1, [sp, #P_BB]
 	.if	\xl
@@ -808,15 +812,14 @@
 	.endif
 	lsls	r2, r0, #7				@ N = S4
 	bmi	.L\name\()_rise
-	lsls	r2, r0, #20
-	lsrs	r2, r2, #20				@ A0-A11
-	ldr	r3, =0xff6
-	subs	r2, r2, r3
+	adds	r0, #10					@ A0-A11 + 10: $FF6-$FF9 are $000-$003 then, and nothing else is; their carry
+	lsls	r2, r0, #20				@ flips A12's bit (2 cycles fewer than a compare with $FF6 from the pool)
+	lsrs	r2, r2, #20
 	cmp	r2, #3
 	bhi	.L\name\()_rise
 	ldr	r3, [sp, #P_BBST]
-	lsls	r0, r0, #19				@ N = A12
-	bpl	1f
+	lsls	r0, r0, #19				@ N = A12's bit after the carry: A12 low
+	bmi	1f
 	lsls	r2, r2, #2				@ $9000's 4K: the row's words 8-16
 	movs	r0, #3
 	ands	r3, r0
@@ -828,8 +831,8 @@
 	orrs	r3, r2
 	movs	r0, #0
 2:	str	r3, [sp, #P_BBST]
-	lsls	r3, r3, #8				@ (a view: 256 bytes)
-	adds	r1, r1, r3
+	lsls	r3, r3, #2
+	ldr	r1, [r1, r3]			@ the state's view: a whole address, as every type's switch has it
 	adds	r1, r1, r0				@ from: the table's view of the two
 	ldr	r3, [sp, #P_LIVE]
 	adds	r3, r3, r0				@ to: core 1's own
@@ -1101,6 +1104,9 @@
 	.endif
 @ (both machines: after a step's flash read in the cart's own cycle, r2 = SysTick before it was set from now)
 .L\name\()_late3:
+	.if	\xl
+	ldr	r3, [sp, #P_BB]			@ (in the wait for the sample below)
+	.endif
 	ldr	r1, [sp, #P_END]
 	subs	r2, r1, r2				@ past the end by so many cycles, then
 	ldr	r1, [sp, #P_CC_HI]
@@ -1112,7 +1118,18 @@
 	bhi	1b
 	ldr	r0, [r4, #GPIO_IN]
 	BC8_OE
+	.if	\xl
+@ Bounty Bob: this sample to .L_sel, where alone its switches are seen (an access to $8FF6-$9FF9 here was lost
+@ before v0.3.15, and the wrong 4K served from then on: the game's JSR $A001 (STA $8FF6), then LDA $9FF9 run from
+@ RAM, a late step of the fill in a RAM cycle between; the XL/XE alone, found 2026-12-20). .L_sel takes no step
+@ for it, as here. The other types: 2 cycles more here, after D0-D7, long before PHI2's rise: no pin later
+	cmp	r3, #0
+	bne	2f
+	.endif
 	b	.L\name\()_rise
+	.if	\xl
+2:	b	.L\name\()_sel
+	.endif
 @ ---- the steps that read no flash (r1 = the state) ----
 .L\name\()_other:
 	cmp	r1, #16
@@ -1168,7 +1185,7 @@
 	beq	.L\name\()_stay
 @ 7: the row is copied: the shared pointer to it (core 0 finds it there at
 @ its next first read). The fill, from the buffer's first 8K: with two
-@ selects $A000-$BFFF's (the row's words 32-63)
+@ selects $A000-$BFFF's (the view's second row, ROW2 bytes on)
 	ldr	r3, [sp, #P_LIVE]
 	str	r3, [r5]
 	movs	r1, #0
@@ -1177,8 +1194,7 @@
 	subs	r0, #16
 	mov	lr, r0
 	ldr	r0, [sp, #P_ROWSZ]
-	lsrs	r0, r0, #8
-	lsls	r0, r0, #7				@ (128 with two rows)
+	subs	r0, #ROW2				@ (0 with one row, ROW2 with two)
 	adds	r3, r3, r0
 @ an 8K's start, r3 = its row: its first piece; RAM (the row's word 17):
 @ nothing to fill
@@ -1202,7 +1218,7 @@
 .L\name\()_whole:
 	ldr	r0, [sp, #P_HALF]
 	ldr	r3, [sp, #P_ROWSZ]
-	lsrs	r3, r3, #8				@ (0: one row; 1: two)
+	lsrs	r3, r3, #7				@ (0: one row; 1: two)
 	cmp	r0, r3
 	bhs	1f
 	adds	r0, #1
@@ -1256,3 +1272,108 @@
 
 	BC8_BANK	bc8_bank, 0
 	BC8_BANK	bc8_bankx, 1
+
+@ =========================================================================
+@ core 1 beside THE FEED (the XEX loader's, a CAS's: bigcart.h; the RAM design's step 3, v0.3.14): the read-ahead.
+@ Core 0's feed loop (feed_XEX_loader, its _ras, emulate_bank3) loads each byte the 6502 reads at $D5xx from the
+@ page's place in flash through the CACHED window: a hit is 2 cycles, as from RAM; a miss some 57, too late. So
+@ this core puts the page after the one in sight into the cache, a 4-byte word in each bus cycle that isn't
+@ $x5xx (A8-A12 not $15: core 0 loads nothing from flash in it, a $D5xx access being CCTL's), at the sample
+@ point (a 400/800: the scan's; an XL/XE: BC8_XL_SAMPLE): the line is in some 60 cycles on, long before core 0's
+@ first load in the next cycle (the sample point and 8 after that cycle's fall: 85 cycles to spare on the user's
+@ 800). 64 words a page (a miss fills only the word read, measured on the user's 800XL, v0.3.18: a line's other word was
+@ core 0's miss, late, before v0.3.19). Core 0 writes each page the loader picks ($D501 written) into the inter-core FIFO; at
+@ the start page 0 (the loader's first $D5xx read is milliseconds after ACTIVATE). Pages are halves of 512-byte
+@ flash slots: two pages share cache lines' sets only if their addresses are equal modulo a way (8K), which no
+@ page and the one after it are, so nothing fetched for the next page pushes the one in sight out. One for both
+@ machines: an XL/XE's PHI2 is still low at the sample point, so the wait for pin S's fall first waits for it
+@ high (a 400/800's RASTIME is high again by then). Position-independent, in flash: bigcart_park copies
+@ xex_ahead_start..xex_ahead_end to the RAM bank at 0x20040000 and fills in its parameters (xex_ahead_t). r4 SIO,
+@ r5 this core's SysTick, r6 the page to read ahead, r7 its next line's address, r3 its lines still to read
+#define FIFO_ST		0x50
+#define FIFO_RD		0x58
+#define X_LIST		0		/* the sector list: the flash FS map's entries, 2 bytes a sector (bigcart.h) */
+#define X_BASE		4		/* the window's address of the flash FS's slot 0 (the cached window; a CAS's copy in RAM) */
+#define X_PAGES		8		/* the file's pages: none past them is read ahead */
+#define X_SMP		12		/* SysTick's value at the sample point (it counts down from the fall) */
+#define X_GO		16		/* 0: wait (core 1 is started when the file is made ready); ACTIVATE sets it */
+#define X_SIZE		20
+	.section	.text.xex_ahead, "ax", %progbits
+	.align	2
+	.global	xex_ahead_start, xex_ahead, xex_ahead_par, xex_ahead_end
+xex_ahead_start:
+	.thumb_func
+	.type	xex_ahead, %function
+xex_ahead:
+	cpsid	i
+	adr	r0, xex_ahead_par
+	mov	sp, r0
+1:	ldr	r0, [sp, #X_GO]
+	cmp	r0, #0
+	beq	1b
+	movs	r4, #0xd0
+	lsls	r4, r4, #24				@ SIO
+	ldr	r5, =0xe000e010				@ this core's SysTick: no interrupt, the core's clock
+	movs	r0, #0
+	str	r0, [r5, #0]
+	ldr	r0, =0x00ffffff
+	str	r0, [r5, #4]
+	str	r0, [r5, #CVR]
+	movs	r0, #5
+	str	r0, [r5, #0]
+	movs	r6, #0					@ page 0 first
+	b	.Lx_page
+@ ---- the cycle: pin S high, its fall, the sample point ----
+.Lx_high:
+	ldr	r0, [r4, #GPIO_IN]
+	lsls	r0, r0, #10				@ C = pin S
+	bcc	.Lx_high
+.Lx_low:
+	ldr	r0, [r4, #GPIO_IN]
+	lsls	r0, r0, #10
+	bcs	.Lx_low
+	str	r5, [r5, #CVR]				@ SysTick counts from the fall
+	ldr	r2, [sp, #X_SMP]
+1:	ldr	r1, [r5, #CVR]
+	cmp	r1, r2
+	bhi	1b						@ to the sample point
+	ldr	r0, [r4, #GPIO_IN]
+	lsls	r1, r0, #19
+	lsrs	r1, r1, #27				@ A8-A12
+	cmp	r1, #0x15
+	beq	.Lx_fifo				@ $x5xx: core 0 may load from flash in this cycle
+	cmp	r3, #0
+	beq	.Lx_fifo				@ the page is in
+	ldr	r1, [r7]				@ a word into the cache (every word: v0.3.18 on the user's 800XL, a miss fills the word read, not
+	adds	r7, #4					@ its line: word 0 then a hit, word 1 a miss; one word a line left core 0 a late byte in 8)
+	subs	r3, #1
+@ ---- a page the loader picked (core 0's FIFO): the one after it is the next to read ahead ----
+.Lx_fifo:
+	ldr	r0, [r4, #FIFO_ST]
+	lsrs	r0, r0, #1				@ C = VLD
+	bcc	.Lx_high
+	ldr	r6, [r4, #FIFO_RD]
+	adds	r6, #1
+.Lx_page:
+	movs	r3, #0
+	ldr	r0, [sp, #X_PAGES]
+	cmp	r6, r0
+	bhs	.Lx_fifo				@ none past the file (the loader's first page number, $FFFF, wraps to 0)
+	lsrs	r0, r6, #1
+	lsls	r0, r0, #1				@ the list's halfword of its file sector
+	ldr	r1, [sp, #X_LIST]
+	ldrh	r0, [r1, r0]
+	lsls	r0, r0, #9
+	ldr	r7, [sp, #X_BASE]
+	adds	r7, r7, r0
+	lsls	r0, r6, #31
+	lsrs	r0, r0, #23				@ its half: (page & 1) << 8
+	adds	r7, r7, r0
+	movs	r3, #64					@ (64 words a page)
+	b	.Lx_fifo
+	.pool
+	.align	2
+xex_ahead_par:
+	.space	X_SIZE
+xex_ahead_end:
+	.size	xex_ahead, . - xex_ahead

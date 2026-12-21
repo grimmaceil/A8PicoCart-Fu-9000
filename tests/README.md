@@ -2,6 +2,73 @@
 
 None of these need an Atari.
 
+**From v0.3.19: the XIP cache fills a word a miss.** `sim/bus_sim.mjs`'s
+cache model (core 0's loads through the cached window, core 1's reads
+ahead) fills only the 4-byte word read, not its 8-byte line, as measured
+on the user's 800XL (v0.3.18): a line's other word is a miss of its own.
+With the read-ahead of v0.3.14-v0.3.18 (a word a line) `bigcart=xex` on
+the XL bus has 192 misses (one a line) and fails, as the 800XL did.
+
+**The lockstep** (from the `cosim` branch, merged for v0.3.19):
+`bus_sim.mjs ... lockstep` is driven by the diag repo's `tools/sim.py
+--cycles --pico UF2 --picofs IMG --picosim bus_sim.mjs` (the real OS, the
+menu's 6502 code and a cartridge's or an XEX's own program on a simulated
+Atari, every bus cycle answered by the firmware: see that repo's
+`docs/design/cycle-trace-format.md`). With `bigcart=xex xexcheck=FILE`
+(the XEX alone in `fs=`) it checks every byte the feed serves at $D5xx
+from ACTIVATE on against the file (the page as the loader's $D500/$D501
+writes set it) and reports core 0's cache hits and misses. `sim.py` takes
+a `.xex` with `--pico` only with a change of its own (in this session a
+scratch copy: skip its own XEX loading, pass `bigcart=xex xexcheck=` for
+`bigcart=`/`bcimg=`). About 50-140 wall seconds an Atari second.
+
+**From v0.3.15: Bounty Bob as the game switches.** `sim/bus_sim.mjs`'s
+cartridge script for type 18 switches by writes too (`STA $8FF6` .. `STA
+$9FF9` from the game's table at $A001, each with its `RTS`: the fourth
+cycle of the STA, then the RAM cycles of the stack), then reads the 4K
+just switched a few cycles on; and 400 switches right after cycles that
+aren't the cart's (the game's `LDA $9FF9` run from RAM at $0DF0), with
+1-12 RAM cycles before most and hundreds before some, so that the fill
+is at every kind of step there. v0.3.14 on the XL bus: 200 bytes wrong
+(core 1's late path took the switch's sample and skipped `.L_sel`); the
+400/800 bus and v0.3.15: none.
+
+**From v0.3.14: an XEX from flash** (the RAM design's step 3).
+`run_tests.sh` makes `sim/flashfs-x.img` (BIGXEX.XEX: 135,468 bytes of
+BIGPAT, over the old 128K limit, its last page part of one).
+`sim/bus_sim.mjs` `bigcart=xex`: the cartridge harness with the feed's
+loop as core 0's code (`emulate_bank3` with `b3on`), `xex_ahead` as core
+1's, core 1's reads through the cached window putting lines into the
+cache model (`fill1`): OPEN_ITEM's preflight and answer (2, the size),
+ACTIVATE, then the loader's pages as ReadBuffer reads them (SetSegment
+from RAM, $FFFF first; each page's bytes in a burst with 13 RAM cycles
+each): every byte the file's, core 0's every load a cache hit, none while
+core 1's read holds the XIP port (`hitWaits`); `xexpages=N` (6), `xexall`
+(all 530 pages). Controls: `xexjump` (page 2 then 7: never read ahead) and
+`cachemiss` (every read a miss) fail. The XEX runs elsewhere: `rtest=xex`
+and the bank 3 launches (`b3launch`) take the size from the answer and
+page 0 as the file's first bytes; `engine=feed_XEX_loader` and
+`emulate_bank3:1` get a list (k = k, in `atr_buf`) and base (`cart_ram`);
+the bank 3 feed script keeps its pages in the list's 512, and after a feed
+write reads bank 3's RAM in the next cycle now and then (ANTIC's DMA);
+XL runs answer core 1's start with `tapetest` too. `ram_only.sh`: the rule
+for `xex_ahead` (GPIO, the FIFO, its SysTick, its parameters, the list and
+its line). `altirra/`: `xex.bin` is the file alone (filled to whole
+pages); the model answers 2 with the size at $D502-$D505 (`xex_size`), its
+page register 16 bits.
+
+**From v0.3.12: the engine's views packed, the sector list 2 bytes a
+sector** (the RAM design's step 2). `test_bigcart.c`: the layout (rows of
+20 words; the table 257 x 160; the engine's area to 68,928; the list over
+the buffer and core 1's view alone); the views of every type built with
+the list in the model's RAM where the firmware has it (`sec16`: the map
+entries, `base` the window), then preloaded over it; core 1's own view
+within its 40 words; Bounty Bob's 16 states' views where `bc8_view_at`
+puts them (v0.3.13: packed alike, as core 1's table has them).
+`sim/bus_sim.mjs`: core 1 may write the buffer and its own view, 16,384 +
+160 bytes (was + 256). `ram_only.sh`: core 1 may load its Bounty Bob
+table's word (`ldr r1, [r1, r3]`); the `$FF6` literal is gone.
+
 **From v0.3.11: the menu's list entries 54 bytes, a search's folders in a
 table** (the RAM design's step 1). What changed: `run_tests.sh` makes
 `sim/flashfs-s.img` (ALPHA.CAR; GAMES/ with PACMAN.CAR, DISK1.ATR and the

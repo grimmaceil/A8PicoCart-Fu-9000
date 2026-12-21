@@ -52,8 +52,8 @@ fire, to go on).
 | `CAR file is wrong size` | The file starts with `CART`, but the rest of its header doesn't fit: a type the cart doesn't have, or the file isn't 16 bytes longer than that type's image. (Up to v0.3.4 also `Unsupported CAR type` and `Bad CAR file`) |
 | `Cart needs right slot empty` | An 800 with a cartridge in its right slot: take it out, and switch off and on |
 | `Right slot cart: 400/800 only` | A file whose CAR header says type 21 or 59, on an XL/XE |
-| `Cart file/XEX too big (>128k)` | An XEX file over 128K |
-| `Big cart: file not in flash`, `Big cart: flash check failed` | The cart couldn't read the file's place in its flash. Copy the file again; if it stays, a flash reset |
+| `XEX too big (>4 MB)` | An XEX file over 4 MB (up to v0.3.13: `Cart file/XEX too big (>128k)`, over 128K) |
+| `Big cart: file not in flash`, `Flash check failed` | The cart couldn't read the file's place in its flash (a cartridge's or, from v0.3.14, an XEX's; up to v0.3.13 `Big cart: flash check failed`). Copy the file again; if it stays, a flash reset |
 | `CAS file has turbo data` | A turbo tape: not supported |
 | `No records in the CAS file`, `Bad CAS file`, `CAS boot record N is bad` | The tape image is empty or damaged |
 | `Not an A8V video`, `A8V: bad file` | The video file is damaged (cut short, or its picture data broken) |

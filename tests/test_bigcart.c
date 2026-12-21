@@ -103,7 +103,7 @@ static void test_types(void)
 	for (int c = 0; c < 3; c++) {
 		static const int llo[] = { 21, 53, 59 };
 		t = bigcart_find(llo[c]);
-		CHECK(t && bc_lo(t) && t->trig == BC_T_NONE && t->size == (llo[c] == 59 ? 4096u : 8192u) && bc_views(t) * bc8_view_words(t, false) * 4 == 512, "type %d: at $8000-$9FFF only, no switch", llo[c]);
+		CHECK(t && bc_lo(t) && t->trig == BC_T_NONE && t->size == (llo[c] == 59 ? 4096u : 8192u) && bc_views(t) * bc8_view_words(t, false) * 4 == 2 * 2 * BC8_ROW_WORDS * 4, "type %d: at $8000-$9FFF only, no switch", llo[c]);
 		CHECK(t && bc8_flags(t, false, 0) == 1 && bc8_flags(t, true, 0) == 3, "type %d: RD4 high, RD5 only with bank 3's RAM", llo[c]);
 		CHECK(t && bc_src(t, 0, 1, 0) == BC_SRC_NONE && bc_src(t, 0, 1, 8191) == BC_SRC_NONE, "type %d: $A000-$BFFF is not the cartridge's", llo[c]);
 	}
@@ -227,7 +227,8 @@ static int32_t model_src(const model_t *m, uint32_t half, uint32_t a)
 }
 
 #define B3_AT	(RAM + 0x1A000u)	// bank 3's 16K in the made-up RAM
-static uint32_t sec8[BIGCART_MAX_SECTORS], tab8[BC8_TAB_BYTES / 4], lut8[256];
+static uint32_t tab8[BC8_TAB_BYTES / 4], lut8[256];
+#define sec16	((uint16_t *)(void *)&ram[BC8_SEC_AT])	// the load's sector list where the firmware has it: over the buffer (bigcart_load)
 
 // a view's two 8Ks against the model: n = bytes compared. The bytes at every word's ends, and some between
 static uint32_t view_check(const bigcart_type_t *t, const model_t *m, const uint32_t *view, uint32_t hdr, bool b3, bool patched, uint32_t *n)
@@ -255,19 +256,10 @@ static uint32_t view_check(const bigcart_type_t *t, const model_t *m, const uint
 
 static void test_bc8(void)
 {
-	CHECK(BC8_SEC_AT <= 104 * 1024 && BC8_TAB_AT == 16384 + 256 + 1024 && BC8_TAB_BYTES == 257 * 256, "cart_ram: the buffer, core 1's view, the switch table, 257 views of two rows, the work area, the $FF block, the pieces: below bank 3's RAM");
-	CHECK(BC8_END == BC8_SEC_AT + BIGCART_MAX_SECTORS * 4 && BC8_END <= 128 * 1024 && B3_AT == RAM + 104 * 1024, "the file's sector list (used until the launch's check ends) may lie over bank 3's RAM, within cart_ram");
-	// b3_clear_paths (the plan's Review Focus 2; read through 2026-12-07, atari_cart.c and bigcart.c): after a 4 MB
-	// file's load, passed or failed, bank 3's 16K (cart_ram + 104K) and the 8K above it may hold sector-list words.
-	// Every user of them after bigcart_load:
-	//   bigcart_load itself, b3: memset(ram, 0, 16384) after the preflight's last pass, before its result is looked at
-	//   bank3_prepare (after every load: a cartridge's, an XEX's, a disk's launch, "no cart"): memset(bank3_mem)
-	//     whenever bank3_next
-	//   CART_CMD_BANK3 (K, the start-up's offer): memset(bank3_mem) before its self-test
-	//   the menu's directory, the text reader, the video player, an XEX's bytes: written from cart_ram's start,
-	//     read only where written
-	//   the last 8K: load_basic_rom reads the BASIC image into it at every disk or "no cart" launch;
-	//     reset_sled_build makes the sled there after the cart's button, before anything is loaded
+	// (v0.3.12, the RAM design's step 2: rows of 20 words, the sector list 2 bytes a sector over the buffer)
+	CHECK(BC8_TAB_AT == 16384 + 160 + 1024 && BC8_TAB_BYTES == 257 * 160 && BC8_END == BC8_PIECE_AT + 18 * 512 && BC8_END == 68928 && BC8_END <= 104 * 1024 && B3_AT == RAM + 104 * 1024,
+		"cart_ram: the buffer, core 1's view, the switch table, 257 views of two rows, the work area, the $FF block, the pieces: 68,928 bytes, below bank 3's RAM");
+	CHECK(BC8_SEC_AT == 0 && BIGCART_MAX_SECTORS * 2 <= BC8_LUT_AT, "the load's sector list (4 MB's 8,193 sectors) lies over the buffer and core 1's view alone");
 	CHECK(sizeof BC8_MSG_RUN == 41, "the menu's line is 40 characters");
 	uint32_t total = 0, pieces_max = 0;
 	for (size_t ti = 0; ti < BIGCART_TYPES; ti++)
@@ -294,11 +286,11 @@ static void test_bc8(void)
 					for (uint32_t s = 0; s < n; s++) {
 						uint32_t len = t->size + hdr - s * 512 < 512 ? t->size + hdr - s * 512 : 512;
 						memcpy(&flash[where[s] * 512u], &image[s * 512], len);
-						sec8[s] = XIP + FS + where[s] * 512u;
+						sec16[s] = where[s];
 					}
 					for (uint32_t i = 0; i < BC8_TAB_BYTES / 4; i++) tab8[i] = 0xDEAD0000u;
-					bc8_build_t b = { .t = t, .hdr = hdr, .b3 = b3, .patch = !xl, .ram = B3_AT, .sec = sec8, .tab = tab8, .tab_at = RAM + BC8_TAB_AT, .lut = lut8,
-						.fill = RAM + BC8_FILL_AT, .piece = RAM + BC8_PIECE_AT, .piece_end = RAM + BC8_SEC_AT };
+					bc8_build_t b = { .t = t, .hdr = hdr, .b3 = b3, .patch = !xl, .ram = B3_AT, .sec = sec16, .base = XIP + FS, .tab = tab8, .tab_at = RAM + BC8_TAB_AT, .lut = lut8,
+						.fill = RAM + BC8_FILL_AT, .piece = RAM + BC8_PIECE_AT, .piece_end = RAM + BC8_END };
 					bool ok = bc_views(t) * vw * 4 <= BC8_TAB_BYTES && bc8_build(&b);
 					CHECK(ok, "type %d: its views and pieces fit", t->car_type);
 					if (!ok) continue;
@@ -306,15 +298,18 @@ static void test_bc8(void)
 					CHECK(hdr || b.piece == RAM + BC8_PIECE_AT + (pat && zero && bc_lo(t) && !t->start_off ? 512 : 0), "type %d: no header: no piece put together, but $9FFC's", t->car_type);
 					// the engine's side: the view in sight, as bc800.S's bank side keeps it
 					const uint32_t *view = tab8 + bc_view(t, bc_start(t)) * vw;
-					// preloaded: core 1's own view of the power-on state shows the same bytes, every ROM's from the buffer
+					// preloaded (after the build, over the sector list, as bigcart_load has it): core 1's own view of the power-on
+					// state shows the same bytes, every ROM's from the buffer; nothing of it past BC8_LIVE_WORDS
 					{
-						static uint32_t live[64];
+						static uint32_t live[BC8_LIVE_WORDS + 4];
 						uint32_t n0 = 0, pre = 0;
+						for (uint32_t i = 0; i < BC8_LIVE_WORDS + 4; i++) live[i] = 0xDEAD0001u;
 						bc8_preload(&b, live, RAM);
 						flash_reads = 0;
 						pre = view_check(t, &m, live, hdr, b3, pat, &n0);
 						CHECK(pre == 0 && flash_reads == 0, "type %d: the power-on view preloaded: the model's bytes, none from flash (%u wrong, %d from flash)", t->car_type, (unsigned)pre, flash_reads);
-						for (uint32_t i = 0; i < vw; i++) if (i % 32 <= 16 && !live[i / 32 * 32 + 17]) CHECK(live[i] == RAM || live[i] == RAM + 8192, "type %d: a preloaded row's word names the buffer", t->car_type);
+						for (uint32_t i = 0; i < bc8_view_words(t, b3); i++) if (i % BC8_ROW_WORDS <= 16 && !live[i / BC8_ROW_WORDS * BC8_ROW_WORDS + 17]) CHECK(live[i] == RAM || live[i] == RAM + 8192, "type %d: a preloaded row's word names the buffer", t->car_type);
+						CHECK(live[BC8_LIVE_WORDS] == 0xDEAD0001u, "type %d: core 1's own view within its 40 words", t->car_type);
 					}
 					uint32_t cnt = 0, bbst = 0;
 					bad += view_check(t, &m, view, hdr, b3, pat, &bytes);
@@ -331,7 +326,7 @@ static void test_bc8(void)
 						if (t->trig == BC_T_S4) {
 							uint32_t ad = r % 4 ? 0x0FF4 + (rnd() % 8) + (rnd() & 0x1000) : rnd() & 0x1FFF;
 							model_s4(&m, ad);
-							if ((ad & 0xFFF) - 0xFF6 < 4) { bbst = ad & 0x1000 ? (bbst & 3) | ((ad & 0xFFF) - 0xFF6) << 2 : (bbst & 12) | ((ad & 0xFFF) - 0xFF6); e = RAM + BC8_TAB_AT + bbst * 256; }
+							if ((ad & 0xFFF) - 0xFF6 < 4) { bbst = ad & 0x1000 ? (bbst & 3) | ((ad & 0xFFF) - 0xFF6) << 2 : (bbst & 12) | ((ad & 0xFFF) - 0xFF6); e = bc8_view_at(t, b3, RAM + BC8_TAB_AT, bbst); }	// (its 16 states' views: core 1's table, bigcart_park)
 						}
 						else {
 							model_cctl(&m, a, w, d);
@@ -357,9 +352,9 @@ static void test_bc8(void)
 		uint32_t bytes = 0, bad = 0;
 		wrong.inv = 1;		// (Williams with a bank bit inverted)
 		for (uint32_t i = 0; i < wrong.size + 16; i++) image[i] = (uint8_t)(rnd() ^ (i * 5)) | 1;
-		for (uint32_t s = 0; s < bigcart_sectors(&wrong, 16); s++) { memcpy(&flash[s * 512u], &image[s * 512], 512); sec8[s] = XIP + FS + s * 512u; }
-		bc8_build_t b = { .t = &wrong, .hdr = 16, .ram = B3_AT, .sec = sec8, .tab = tab8, .tab_at = RAM + BC8_TAB_AT, .lut = lut8,
-			.fill = RAM + BC8_FILL_AT, .piece = RAM + BC8_PIECE_AT, .piece_end = RAM + BC8_SEC_AT };
+		for (uint32_t s = 0; s < bigcart_sectors(&wrong, 16); s++) { memcpy(&flash[s * 512u], &image[s * 512], 512); sec16[s] = (uint16_t)s; }
+		bc8_build_t b = { .t = &wrong, .hdr = 16, .ram = B3_AT, .sec = sec16, .base = XIP + FS, .tab = tab8, .tab_at = RAM + BC8_TAB_AT, .lut = lut8,
+			.fill = RAM + BC8_FILL_AT, .piece = RAM + BC8_PIECE_AT, .piece_end = RAM + BC8_END };
 		bc8_build(&b);
 		model_init(&m, 8, wrong.size);
 		model_cctl(&m, 2, false, 0);

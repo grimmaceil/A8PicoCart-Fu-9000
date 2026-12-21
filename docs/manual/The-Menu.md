@@ -69,7 +69,7 @@ and 4 aren't read).
 |---|---|
 | folder | Opens it |
 | `.CAR` `.ROM` `.BIN` | Starts the cartridge as its CAR header says, whatever the file's name. Without a header: if two or more types of its size run on this Atari, [the type list](#the-type-list) first; a size with one type (2K, 40K, 4 MB) starts as that type ([Cartridges](Cartridges.md#car-rom-and-bin-files)) |
-| `.XEX` | Loads and runs the program, BASIC off (up to 128K) |
+| `.XEX` | Loads and runs the program, BASIC off (up to 4 MB, served from the cart's flash: v0.3.14; up to 128K before) |
 | `.ATR` `.XFD` `.ATX` | Boots the disk as D1:. **If the drive list isn't empty, it boots the drive list instead**, whichever disk image is highlighted |
 | `.CAS` | Loads the tape's boot program, BASIC off |
 | `.TXT` | Opens the text reader ([Printer, Text and Videos](Printer-Text-and-Videos.md#the-text-reader)) |

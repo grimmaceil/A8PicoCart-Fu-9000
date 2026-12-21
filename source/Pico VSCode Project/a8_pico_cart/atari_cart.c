@@ -331,7 +331,7 @@ static bool basic_wanted = false;
 // after a power-on, unless Remember has it off; kept through every other
 // reset of the Pico, the cart's button too, in printer_kept (remember.h,
 // printer_start: RAM that start-up leaves alone)
-static unsigned int loaded_size;	// load_file: the bytes of cart_ram the image takes
+static unsigned int loaded_size;	// load_file: the bytes of cart_ram the image takes (an XEX: its sector list; a CAS: its boot file)
 static bool cas_loaded;			// ... and it is a CAS file's boot file (the menu's answer 8)
 static bool printer_on = true;
 printer_keep_t __uninitialized_ram(printer_kept);	// (not static: the bus simulation finds it in the map file)
@@ -1060,8 +1060,10 @@ int __attribute__((noinline)) load_file(char *filename, uint8_t type, bool ask) 
 	if (cas_loaded) {
 		cas_t cas;
 		int bad, r = cas_mount(&cas, cas_file_read, &fil, f_size(&fil));
-		if (r == CAS_OK && (loaded_size = cas_boot(&cas, cart_ram, &bad)) != 0)
+		if (r == CAS_OK && (loaded_size = cas_boot(&cas, cart_ram, &bad)) != 0) {
+			bigcart_feed_ram(loaded_size);	// (the feed's pages from this copy: CasBoot can't take records out of the file)
 			cart_type = CART_TYPE_XEX;
+		}
 		else if (r == CAS_OK)
 			snprintf(errorBuf, sizeof errorBuf, "CAS boot record %d is bad", bad);
 		else
@@ -1113,26 +1115,15 @@ int __attribute__((noinline)) load_file(char *filename, uint8_t type, bool ask) 
 		goto closefile;
 	}
 
-	// an XEX: the file after its length, for the loader's feed
-	strcpy(errorBuf, "Can't read file");
-	if (f_read(&fil, &cart_ram[4], sizeof cart_ram - 4, &size) != FR_OK)
-		goto closefile;
-	if (size == sizeof cart_ram - 4) {
-		// that's 128k read, is there any more?
-		if (f_read(&fil, h, 1, &br) != FR_OK)
-			goto closefile;
-		if (br == 1) {
-			strcpy(errorBuf, "Cart file/XEX too big (>128k)");
-			goto closefile;
-		}
+	// an XEX: from flash, for the loader's feed (bigcart.h: its sector list and the preflight; up to 4 MB, was 128K
+	// read into cart_ram before v0.3.14); its size at $D502-$D505 for OPEN_ITEM's and RESUME's answer (2): the menu
+	// gives it to the loader, the feed has none in it
+	if (bigcart_feed(&fil)) {
+		size = f_size(&fil);
+		loaded_size = (size + BIGCART_SECTOR - 1) / BIGCART_SECTOR * 2;
+		memcpy(&cart_d5xx[0x02], &size, 4);
+		cart_type = CART_TYPE_XEX;
 	}
-	loaded_size = size + 4;
-	cart_type = CART_TYPE_XEX;
-	// stick the size of the file as the first 4 bytes (little endian)
-	cart_ram[0] = size & 0xFF;
-	cart_ram[1] = (size >> 8) & 0xFF;
-	cart_ram[2] = (size >> 16) & 0xFF;
-	cart_ram[3] = 0;	// has to be zero!
 
 closefile:
 	f_close(&fil);
@@ -1544,8 +1535,7 @@ static void __not_in_flash_func(vt_irq)(void)
 void emulate_cartridge(int cartType) {
 	// every cartridge, on both machines: the one engine (on a 400/800 with bank 3's RAM in its views)
 	if (cartType == CART_TYPE_BIG) bigcart_run();
-	else if (cartType == CART_TYPE_XEX && bank3_next) emulate_bank3(BANK3_XEX);
-	else if (cartType == CART_TYPE_XEX) CALL_ENGINE(feed_XEX_loader);
+	else if (cartType == CART_TYPE_XEX) bigcart_feed_run(bank3_next);	// (an XEX's or a CAS's pages: bigcart.h, "the feed")
 	else if (ras_mode || cartType == CART_TYPE_NONE)
 	{	// no cartridge (cartType = 0)
 		if (bank3_next)

@@ -100,10 +100,18 @@ RULES = {
         words={0x00001fff, 0x02001fff, 0x01001fff, 0x03801fff}, once=[]),
     'bank': dict(
         load=[r'ldr\tr[0-3], \[r4, #4\]', r'ldr\tr[0-7], \[sp, #(0|4|8|12|16|20|24|28|32|36|40|44|48|52|56|60|64|68|72|76|80|84|88|92|96|100)]', r'ldr\tr1, \[r1, #8\]', r'ldr\tr[0-3], \[pc, #\d+\]',
-            r'ldr\tr[12], \[r5(, #0)?\]', r'ldmia\tr2!, \{r0, r1\}', r'ldr\tr2, \[r3, (r0|#0|#68)\]', r'ldr\tr3, \[r2, r1\]', r'ldr\tr3, \[r3, (r2|#0)\]', r'ldr\tr2, \[r[02], #8\]', r'ldr\tr1, \[r1, #0\]', r'ldr\tr3, \[r1, #72\]', r'ldmia\tr1!, \{r0, r2, r6\}'],
+            r'ldr\tr[12], \[r5(, #0)?\]', r'ldmia\tr2!, \{r0, r1\}', r'ldr\tr2, \[r3, (r0|#0|#68)\]', r'ldr\tr3, \[r2, r1\]', r'ldr\tr3, \[r3, (r2|#0)\]', r'ldr\tr2, \[r[02], #8\]', r'ldr\tr1, \[r1, #0\]', r'ldr\tr3, \[r1, #72\]', r'ldmia\tr1!, \{r0, r2, r6\}',
+            r'ldr\tr1, \[r1, r3\]'],	# (Bounty Bob's state's view: its table in the parameters, P_BB + state * 4: v0.3.13)
         store=[r'str\tr2, \[r4, #(36|40)\]', r'str\tr[1-3], \[r5(, #0)?\]', r'str\tr[0-3], \[sp, #(40|44|48|52|60|76|84|88|96|100)]', r'str\tr0, \[r1, #(0|4|8)\]', r'str\tr1, \[r1, #8\]', r'str\tr2, \[r2, #8\]', r'str\tr0, \[r0, #8\]',
             r'str\tr[01], \[r2, #0\]', r'str\tr3, \[r2, #8\]', r'stmia\tr3!, \{r0, r1\}', r'stmia\tr3!, \{r0, r2, r6\}', r'str\tr3, \[r2, r1\]', r'str\tr2, \[r3, r0\]'],
-        words={0x400140d4, 0xe000e010, 0x00ffffff, 0x00e000ff, 0x00002010, 0x00000ff6}, once=[r'cpsid\ti', r'add\tr0, pc, #\d+'])}
+        words={0x400140d4, 0xe000e010, 0x00ffffff, 0x00e000ff, 0x00002010}, once=[r'cpsid\ti', r'add\tr0, pc, #\d+']),
+    # the feed's read-ahead (xex_ahead, v0.3.14): GPIO_IN, the inter-core FIFO's status and word, its SysTick, its
+    # parameters, the list's halfword and the line it puts in the cache; it writes its SysTick alone
+    'ahead': dict(
+        load=[r'ldr\tr[01], \[r4, #(4|80|88)\]', r'ldr\tr6, \[r4, #88\]', r'ldr\tr1, \[r5, #8\]', r'ldr\tr[0-7], \[sp, #(0|4|8|12|16)\]', r'ldr\tr[05], \[pc, #\d+\]',
+            r'ldrh\tr0, \[r1, r0\]', r'ldr\tr1, \[r7(, #0)?\]'],
+        store=[r'str\tr[05], \[r5, #(0|4|8)\]'],
+        words={0xe000e010, 0x00ffffff}, once=[r'cpsid\ti', r'add\tr0, pc, #\d+'])}
 def check(f, kind):
     R, bad, sp, once = RULES[kind], [], 0, set()
     b = body.get(f, [])
@@ -133,7 +141,8 @@ def check(f, kind):
     return bad
 fails = 0
 for f, kind, what in (('bc_read8', 'read', 'GPIO, the shared pointer, the row and the byte'), ('bc_read16', 'read', 'GPIO, the shared pointer, the row and the byte'),
-        ('bc8_bank', 'bank', 'GPIO, its SysTick, its parameters and the shared pointer'), ('bc8_bankx', 'bank', 'GPIO, its SysTick, its parameters and the shared pointer')):
+        ('bc8_bank', 'bank', 'GPIO, its SysTick, its parameters and the shared pointer'), ('bc8_bankx', 'bank', 'GPIO, its SysTick, its parameters and the shared pointer'),
+        ('xex_ahead', 'ahead', 'GPIO, the inter-core FIFO, its SysTick, its parameters, the list and its line')):
     bad = check(f, kind)
     if not body.get(f) or bad:
         fails += 1; print('FAIL %s: %s' % (f, '; '.join(dict.fromkeys(bad)) or 'not in the build'))

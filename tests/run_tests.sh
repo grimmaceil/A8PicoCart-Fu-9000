@@ -57,6 +57,13 @@ for t, size in ((30, 262144), (31, 524288), (32, 1048576), (42, 1048576), (61, 2
     open('%s/BIG%d.CAR' % (sys.argv[1], t), 'wb').write(head + body)
 PY
 "$OUT/mkflashfs" "$HERE/sim/flashfs-big.img" "$OUT/BIG30.CAR" "$OUT/BIG31.CAR" "$OUT/BIG32.CAR" "$OUT/BIG42.CAR" "$OUT/BIG61.CAR" "$OUT/BIG64.CAR" "$OUT/BIG75.CAR" > /dev/null
+# flashfs-x.img: an XEX over the old 128K limit (v0.3.14: an XEX runs from flash, the feed's pages read ahead
+# into the XIP cache by core 1), 135,468 bytes (its last page part of one), each byte BIGPAT of its place, alone
+python3 - "$OUT" <<'PY'
+import sys
+open('%s/BIGXEX.XEX' % sys.argv[1], 'wb').write(bytes(((((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff) for p in range(135468)))
+PY
+"$OUT/mkflashfs" "$HERE/sim/flashfs-x.img" "$OUT/BIGXEX.XEX" > /dev/null
 # flashfs-4m.img: a made-up Flash MegaCart 4 MB (CAR type 63), the same pattern, alone: the largest image
 python3 - "$OUT" <<'PY'
 import sys

@@ -22,6 +22,7 @@
 // first 15 hold the map (an 8-byte header, then 30716 entries: a FAT sector's
 // slot each, 0 none); each of the others 8 slots of 512 bytes. The drive has
 // a sector per slot (SECTOR_NUM, fatfs_disk.h), not per entry
+#define HW_FLASH_STORAGE_BASE  (1024 * 1024)	// the file system's start in flash (a cartridge's sector list: slots from here, bigcart.c)
 #define NUM_FLASH_SECTORS 3840
 #define NUM_FAT_SECTORS 30716
 
