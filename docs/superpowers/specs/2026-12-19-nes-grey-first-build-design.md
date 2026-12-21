@@ -165,8 +165,12 @@ on the real 800.
   2i and 2i+1; field B (GTIA 10) covers 2i+1 and 2i+2 (GTIA shifts mode 10
   one clock right by itself). Each field's pixel is the mean of the NES
   pixels under it. No solver.
-- Down: NES lines 5-234 (230 of the 232 drawn) to 192 by dropping every
-  sixth (38 lines).
+- Down: NES lines 5-234 (230 of the 232 drawn) to 192 in groups of six
+  lines, five rows: a group's fifth and sixth lines share its fifth row,
+  blended, each pixel the rounded mean of the two luminances,
+  (a + b + 1) >> 1 (the user, 2026-12-21: "blend the dropped line"; dropping
+  every sixth line took a row of pixels out of small text). 38 rows are
+  blended; lines 233 and 234 are rows 190 and 191.
 - Bytes: 40 a line, two pixels a byte, high nibble left, as the grey mode
   packs today. Window 2n takes field A, 2n+1 field B (APAC's existing
   two-window scheme).
@@ -217,7 +221,8 @@ OPTION it is, as they said.
 
 - **P pauses** (the emulator stops, the picture stays, the sound is silent;
   P again resumes) and **ESC ends the session** back to the menu (my call:
-  OPTION, the earlier exit, is now NES Start). Both are ordinary keys read
+  OPTION, the earlier exit, is now NES Start; ESC confirmed by the user,
+  2026-12-21). Both are ordinary keys read
   with POKEY's normal scan, one at a time, which is all they need. The cart's
   button also works. Upstream's pad combos (reboot to BOOTSEL, quick save,
   palette) are not compiled in.

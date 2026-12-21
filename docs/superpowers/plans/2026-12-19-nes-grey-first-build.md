@@ -172,7 +172,9 @@ python3 tests/engine_identity.py ~/nes-ref-build/a8_pico_cart.elf build/a8_pico_
 #define NES_X0          8                        // the first NES column shown (240 of 256)
 #define NES_Y0          5                        // the first NES line used (5-234: 230 lines)
 extern const uint8_t nes_grey[64];               // NES colour -> luminance 0-15
-int  nes_row(int y);                             // NES line -> screen row 0-191, or -1 (not shown)
+int  nes_row(int y);                             // NES line -> screen row 0-191, or -1 (not shown); a group of six lines' fifth and sixth share a row (Task 7a)
+void nes_mix(uint16_t keep[256], const uint16_t px[256]);   // Task 7a: keep[i] = (a + b + 1) >> 1 of the two luminances, bit 15 cleared
+int  nes_blend(int y, const uint16_t **px, uint16_t keep[256]);   // Task 7a: nes_line's step: line y's row or -1 (a shared row's first line kept in keep; its second mixed in, *px = keep)
 void nes_pack(const uint16_t px[256], uint8_t a[40], uint8_t b[40]);   // field A: GTIA 9 nibbles; field B: GTIA 10 codes
 void nes_pads(const uint8_t in[6], uint8_t pad[2]);
 int  nes_quit_key(const uint8_t in[6]);          // ESC down
@@ -189,9 +191,11 @@ int  nes_time_text(const nes_time_t *t, uint32_t fields, uint32_t underruns, cha
 - [ ] **Step 1: Write the failing tests in `tests/test_nes.c`** (plain C, `failures`/`cases` counters and a final line like the other tests'):
 
 ```c
-// nes_row: lines 5-234, every sixth dropped (y - 5) % 6 == 5: 192 rows, in order
-int rows = 0; for (int y = 0; y < 240; y++) { int r = nes_row(y); if (r >= 0) CHECK(r == rows++); }
-CHECK(rows == 192); CHECK(nes_row(4) == -1 && nes_row(5) == 0 && nes_row(10) == -1 && nes_row(234) == 191 && nes_row(235) == -1);
+// nes_row (Task 7a, the user 2026-12-21: the sixth line blended, not dropped): lines 5-234 in groups of six,
+// g = (y - 5) / 6, k = (y - 5) % 6, row g * 5 + (k < 5 ? k : 4): 192 rows, never down, the 38 with r % 5 == 4 and
+// r < 190 two lines (nes_blend mixes them with nes_mix); lines 0-4 and 235-239 -1
+CHECK(nes_row(4) == -1 && nes_row(5) == 0 && nes_row(9) == 4 && nes_row(10) == 4 && nes_row(11) == 5);
+CHECK(nes_row(233) == 190 && nes_row(234) == 191 && nes_row(235) == -1);
 
 // nes_pack, flat: every pixel luminance L -> A all (L << 4 | L); B all (c << 4 | c), c = (L + 1) >> 1 capped at 7
 for (int L = 0; L < 16; L++) { fill(px, L); nes_pack(px, a, b); int c = (L + 1) >> 1; if (c > 7) c = 7;
@@ -435,7 +439,7 @@ Only after Task 4's gate passed. Every item is its own commit with its check; th
 
 - [ ] **Step 2: `vid_build_field`** takes `prior`; `video_run` passes `VID_PRIOR_LUM`.
 
-- [ ] **Step 3: The session.** `nes_open` copies `nplayer_bin`/`nplayer_img`; `vplayer.asm`, `vplayer.h` and their part of `tools/mkrom.py` are removed (nothing plays a video any more; `test_nes.c`'s comparison of the two sign-in pages becomes fixed expected bytes). In `nes_frame`: `swap = vid_ready & 1`; `vid_build_field(..., swap ? VID_PRIOR_HIP10 : VID_PRIOR_LUM, false, false, end)`; `f->win = vid_win[vid_cur * 2 + swap]`; the stop request is `vid_stop_req || nes_quit_key(vid_in)`. The pause lives in `nes_frame`: on a P press it stays in its field loop (same windows, `vid_fade_audio` once, then zero levels; the busy-time stamp excludes it) until the next press or a stop. Set `version.inc` to `v0.0.4`.
+- [ ] **Step 3: The session.** `nes_open` copies `nplayer_bin`/`nplayer_img`; `vplayer.asm`, `vplayer.h` and their part of `tools/mkrom.py` are removed (nothing plays a video any more; `test_nes.c`'s comparison of the two sign-in pages becomes fixed expected bytes). In `nes_frame`: `swap = vid_ready & 1`; `vid_build_field(..., swap ? VID_PRIOR_HIP10 : VID_PRIOR_LUM, false, false, end)`; `f->win = vid_win[vid_cur * 2 + swap]`; the stop request is `vid_stop_req || nes_quit_key(vid_in)` (ESC, confirmed by the user 2026-12-21). The pause lives in `nes_frame`: on a P press it stays in its field loop (same windows, `vid_fade_audio` once, then zero levels; the busy-time stamp excludes it) until the next press or a stop. Set `version.inc` to `v0.0.4`.
 
 - [ ] **Step 4: Run all tests** (`tests/run_tests.sh`; the vsim runs of Task 5: 600 frames, `reset=300`, `float=`, `key=esc`; and `slow=20000`). Expected: PASS.
 

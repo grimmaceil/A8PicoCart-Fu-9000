@@ -24,8 +24,9 @@ keeps the history, superseded builds included.
 RAM (0x20000dd8, `.time_critical`; it was flash, 0x10003a08), so a fault
 on core 1 reaches the release with no XIP fetch: XIP is down while core 0
 programs flash (ATR 400 mode, core 1 serving) and core 0's emulator owns
-its cache in a NES session. Its 11 instructions `same`, the vector table's
-HardFault word 0x20000dd9. It replaces `1f5bcb7`, md5 `a77111dd` (text
+its cache in a NES session. Its 11 lines (9 instructions and the literal)
+`same`, the vector table's HardFault word 0x20000dd9. It replaces
+`1f5bcb7`, md5 `a77111dd` (text
 288,680, the handler in flash), and the first v0.0.1 session build
 (`918dad2`, md5 `5b9f0bcd`); neither was flashed: **superseded, not to be
 flashed**. Three fixes from the pin-safety check (the source, the compiled
