@@ -4,12 +4,16 @@
 // (NES columns 8-247 to field A's 80 GTIA 9 pixels and field B's 80 GTIA 10
 // codes, against the rule written out here), the two pads from the six
 // input registers, the sound level, the iNES check, the program ROM's
-// sector table (nes_map, written before this test: pinned here) and the
-// busy-time statistics.
+// sector table (nes_map, written before this test: pinned here), the
+// busy-time statistics, and the NES player's image (nplayer.h) beside the
+// video player's.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "nes_video.h"
+#include "video.h"
+#include "vplayer.h"
+#include "nplayer.h"
 
 static int failures, cases;
 #define CHECK(c) do { cases++; if (!(c)) { failures++; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
@@ -267,6 +271,17 @@ static void time_cases(void)
 	CHECK(nes_time_text(&t, 0xFFFFFFFF, 0xFFFFFFFF, buf, sizeof buf) < NES_TIME_TEXT);
 }
 
+// nplayer.h (tools/mkrom.py, from nplayer.asm): the sign-in page's bytes the menu and its reboot stub look for are
+// vplayer's (the hpos token at +0-+3, +7 WAIT, 'A8PC' at $FC); the window's part (the display list, the start, the
+// loader, the header) vplayer's byte for byte; the code within its 2 pages
+static void player_cases(void)
+{
+	CHECK(memcmp(nplayer_img, vplayer_img, 8) == 0 && nplayer_img[7] == VP_WAIT);
+	CHECK(memcmp(nplayer_img + 0xFC, vplayer_img + 0xFC, 4) == 0 && memcmp(nplayer_img + 0xFC, "A8PC", 4) == 0);
+	CHECK(NP_MARK == VID_MARK && NP_RAM_END <= 0x07FF);
+	CHECK(NP_LEN == VP_LEN && memcmp(nplayer_bin, vplayer_bin, VP_LEN) == 0);
+}
+
 int main(void)
 {
 	grey_cases();
@@ -280,6 +295,7 @@ int main(void)
 	map_cases(40976, 2);
 	map_cases(24592, 1);
 	time_cases();
+	player_cases();
 	printf("test_nes: %s (%d cases, %d failures)\n", failures ? "FAIL" : "PASS", cases, failures);
 	return failures != 0;
 }

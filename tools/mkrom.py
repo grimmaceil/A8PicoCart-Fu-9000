@@ -5,7 +5,9 @@ headers from it (never edit those by hand):
   source/Atari Boot ROM/A8PicoCart.asm -> build/rom/A8PicoCart.rom (what the
       Altirra tests are given) and rom.h (xxd -i style, CRLF)
   source/Atari Boot ROM/vplayer.asm    -> vplayer.h: the video player's
-      $BE10-$BFFF, its RAM image (2 pages) and its labels
+      $BE10-$BFFF, its RAM image (2 pages) and its labels (VP_)
+  source/Atari Boot ROM/nplayer.asm    -> nplayer.h: the NES player's, the
+      same way (NP_)
 
   python tools/mkrom.py [repo] [--check]   (--check: compare, write nothing)
 
@@ -23,7 +25,7 @@ REPO = os.path.abspath(_ARGS[0]) if _ARGS else os.path.dirname(os.path.dirname(o
 SRC = os.path.join(REPO, 'source', 'Atari Boot ROM')
 FW = os.path.join(REPO, 'source', 'Pico VSCode Project', 'a8_pico_cart')
 MADS = os.environ.get('MADS', 'mads')	# else on PATH
-VP_BASE = 0xBE10
+VP_BASE = 0xBE10	# both players'
 
 
 def mads(asm, out_dir, name):
@@ -77,23 +79,24 @@ def main():
               '#define A8PicoCart_rom_diag_text 0x%04X' % (lab['DIAG_TEXT'] - 0xA000), '']
     ok &= write(os.path.join(FW, 'rom.h'), '\r\n'.join(lines), check)
 
-    vp, lab = mads('vplayer.asm', tmp, 'vplayer')
-    win, img = vp[:0xC000 - VP_BASE], vp[0xC000 - VP_BASE:]	# the window's bytes, then the RAM image (its 2 pages)
-    assert len(win) == 0xC000 - VP_BASE and len(img) <= 512, (len(vp), len(img))
-    img += bytes(512 - len(img))
-    lines = ['// The video player\'s 6502 side: $BE10-$BFFF (the display list, the start, the header) and',
-             '// its RAM image (2 pages at $0600, served at $D5xx: VID_REG_IMG). Made by tools/mkrom.py',
-             '// from source/Atari Boot ROM/vplayer.asm. Don\'t edit.',
-             '#ifndef VPLAYER_H', '#define VPLAYER_H',
-             '#define VP_BASE\t\t0x%04X' % VP_BASE,
-             '#define VP_LEN\t\t%d' % len(win)]
-    for name in ('DLIST', 'START', 'LDR', 'LDSRC', 'LDR_END', 'RINIT', 'STEPA', 'STEPB', 'STEP', 'S0', 'RESYNC', 'GONE', 'GONE2', 'HB',
-                 'RAM_END', 'MARK', 'WAIT', 'TOKEN_AT', 'CMD_NOP'):
-        lines.append('#define VP_%s\t0x%04X' % (name, lab[name]))
-    lines += ['static const unsigned char vplayer_bin[VP_LEN] = {'] + c_array('vplayer_bin', win)
-    lines += ['};', 'static const unsigned char vplayer_img[512] = {'] + c_array('vplayer_img', img)
-    lines += ['};', '#endif', '']
-    ok &= write(os.path.join(FW, 'vplayer.h'), '\r\n'.join(lines), check)
+    for pl, p, what in (('vplayer', 'VP', 'video'), ('nplayer', 'NP', 'NES')):
+        b, lab = mads(pl + '.asm', tmp, pl)
+        win, img = b[:0xC000 - VP_BASE], b[0xC000 - VP_BASE:]	# the window's bytes, then the RAM image (its 2 pages)
+        assert len(win) == 0xC000 - VP_BASE and len(img) <= 512, (len(b), len(img))
+        img += bytes(512 - len(img))
+        lines = ['// The %s player\'s 6502 side: $BE10-$BFFF (the display list, the start, the header) and' % what,
+                 '// its RAM image (2 pages at $0600, served at $D5xx: VID_REG_IMG). Made by tools/mkrom.py',
+                 '// from source/Atari Boot ROM/%s.asm. Don\'t edit.' % pl,
+                 '#ifndef %s_H' % pl.upper(), '#define %s_H' % pl.upper(),
+                 '#define %s_BASE\t\t0x%04X' % (p, VP_BASE),
+                 '#define %s_LEN\t\t%d' % (p, len(win))]
+        for name in ('DLIST', 'START', 'LDR', 'LDSRC', 'LDR_END', 'RINIT', 'STEPA', 'STEPB', 'STEP', 'S0', 'RESYNC', 'GONE', 'GONE2', 'HB',
+                     'RAM_END', 'MARK', 'WAIT', 'TOKEN_AT', 'CMD_NOP'):
+            lines.append('#define %s_%s\t0x%04X' % (p, name, lab[name]))
+        lines += ['static const unsigned char %s_bin[%s_LEN] = {' % (pl, p)] + c_array(pl + '_bin', win)
+        lines += ['};', 'static const unsigned char %s_img[512] = {' % pl] + c_array(pl + '_img', img)
+        lines += ['};', '#endif', '']
+        ok &= write(os.path.join(FW, pl + '.h'), '\r\n'.join(lines), check)
     sys.exit(0 if ok else 1)
 
 

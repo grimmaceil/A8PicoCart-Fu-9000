@@ -88,6 +88,7 @@
 
 #define VID_PRIOR_LUM		0x41	// GTIA mode 9, players over the playfield
 #define VID_PRIOR_HUE		0xC1	// GTIA mode 11
+#define VID_PRIOR_HIP10		0x81	// GTIA mode 10: a NES field B (HIP grey; nplayer.asm sets $D012-$D019 to $00-$0E: code c luminance 2c)
 
 // $D5xx writes (the low byte)
 #define VID_REG_QUIT		0xDF	// back to the menu
@@ -95,6 +96,7 @@
 #define VID_REG_STOP		0xF1	// a key: the fade's field, then the 6502 leaves (its last record: no marker)
 #define VID_REG_START		0xF2	// this field's record 0; the data: the machine, VID_M_* (vplayer.asm's MACH)
 #define VID_REG_FIELD		0xF4	// the next field's record 0
+#define VID_REG_IN			0xF8	// nplayer's six, $D5F8-$D5FD: PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE as read, once a field
 // VID_REG_START's data: the 6502 measures ANTIC (VCOUNT) and reads GTIA ($D014) apart, as either can be
 // either standard (HRM ch. 4: ANTIC makes the frame, GTIA the colours). Core 1 keeps 0x80 | it in vid_mstd
 #define VID_M_PAL_ANTIC		0x01	// 312 lines a field (else 262)
