@@ -114,6 +114,12 @@ drive before the first flash).
   its right button at power-up, "that may work": its movement then comes as
   pulses on the stick lines, which the per-line stick samples and the
   speed adjustment would take like an encoder's. To be tried.
+- **The Atari mouse and trackball encoder standard is to be covered** (the
+  owner): quadrature on the four stick lines, two per axis (the ST mouse;
+  the CX22/CX80 trak-ball's own mode, which the references must settle:
+  direction and pulse per axis as far as recalled). Decoded on the Pico from
+  the per-line stick samples, with the speed adjustment; the Amiga mouse's
+  different line order would be one more table.
 - **Light guns: out of scope, a note only.** The owner's idea: a rolling
   byte with the frame count in the input stream, so the frame a NES game
   flashes its target on can be matched with what the gun saw (the picture
