@@ -1781,6 +1781,28 @@ analogue side (bus capacitance, buffer delays beyond the fixed setup
 allowance), so a pass here is evidence, not proof: the real test is an
 Atari 400 or 800.
 
+## The timed code against the cart's: `engine_identity.py`
+
+`python3 tests/engine_identity.py REF.elf NEW.elf name...` (WSL, the ARM
+tools on PATH; the reference and the list of names are in the plans'
+Global Constraints) says one of four things for each function. **`same`**:
+every instruction, literal and caller as the reference's (addresses in
+flash or RAM compared as symbol+offset). **`literals`**: the same
+instructions in the same order with the same pc-relative offsets, and only
+literal-pool words differ, each printed `old -> new` (as symbol+offset when
+the word is an address in flash or RAM, as the numbers otherwise: an offset
+from a base held in a register is a number); a place moved, the code that
+reads it did not. **`callers`**: the body the same, a `bl` to it from other
+functions, both sets printed (`literals, callers` when both). **`DIFF`**:
+an instruction differs, a clone of the name exists or the name is missing
+(the diff's first 24 lines; literals or callers that also differ never
+turn it into anything else). The exit code counts `DIFF`s only, so
+`literals` and `callers` are never accepted by the script: a task that
+moves a place or a call lists the names it accepts for each, and whoever
+reads the output checks the names and the printed words against that list
+(any literal counts, a mask as much as an address). `test_engine_identity.py`
+(in `run_tests.sh`) checks the four on made-up disassembly, no ELF needed.
+
 ## The XL/XE's upstream loops: `xl_identity.sh`
 
 WSL/Linux, after `./build.sh`. Builds upstream (`fb0b361`) once into

@@ -376,6 +376,7 @@ python3 "$HERE/test_bench_ghdl.py" 2>/dev/null || { python3 "$HERE/test_bench_gh
 echo "test_bench_ghdl.py (the bench's ghdl suite: its hosts, jobs and scripts): PASS"
 log=$(python3 "$HERE/ghdl/test_check_video.py" 2>&1) || { echo "$log"; exit 1; }
 echo "test_check_video.py (the GHDL trace's checker: VCOUNT as the HRM has it, an ideal trace of each standard, broken ones fail): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
+python3 "$HERE/test_engine_identity.py"	# the identity check's four verdicts (no ELF, no toolchain)
 # no personal paths or addresses in the tracked files (public repository)
 python3 "$HERE/check_private.py" "$HERE/.."
 rm -rf "$OUT"
