@@ -201,6 +201,10 @@ gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bigcart.c" -o "$OUT/t
 # isn't whole)
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bank3.c" -o "$OUT/test_bank3"
 "$OUT/test_bank3"
+# the NES cartridge's conversions (nes_video.c): the line map, the HIP packer, the pads, the sound level, the
+# iNES check, the program ROM's sector table, the busy-time statistics
+gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_nes.c" "$FW/nes_video.c" -o "$OUT/test_nes"
+"$OUT/test_nes"
 # the video player: its deflate decoder against zlib's own streams; its file
 # reader and its rate against made-up clips (tests/video/mkclip.py: two
 # version 1 files, as release v0.3 made them, and eight version 2 files

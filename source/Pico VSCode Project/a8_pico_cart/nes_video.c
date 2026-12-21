@@ -1,6 +1,7 @@
 /**
  * The NES cartridge's pure C side, no SDK: see nes_video.h.
  */
+#include <stdio.h>
 #include <string.h>
 #include "nes_video.h"
 
@@ -33,4 +34,139 @@ void nes_map(const uintptr_t *sec, unsigned prg16k, uint8_t *piece)
 		memcpy(piece + 16, (const uint8_t *)sec[0] + 16, 496);
 		nes_prg[32] = (uintptr_t)piece - 0xBFF0;
 	}
+}
+
+/*
+ The NES colours as GTIA 9's 16 luminances (nes_start copies them into the
+ emulator's NesPalette, so its line buffer is grey already). Each colour's
+ luma 0.299 R + 0.587 G + 0.114 B, scaled so white ($20, $30) is 15 and black
+ ($xE, $xF, $0D, $1D) 0, rounded, from FCEUX's default palette (its
+ src/palettes/palettes.h, "Default palette": 6-bit levels x, 8-bit x << 2 |
+ x >> 4). $00 is a grey, not 0: InfoNES_RefreshPalTable takes a 0 for an
+ entry the game has not written. The 800's screen may move them.
+*/
+const uint8_t nes_grey[64] = {
+	 7,  2,  1,  2,  3,  3,  3,  2,  3,  2,  3,  2,  3,  0,  0,  0,
+	11,  6,  4,  4,  5,  5,  5,  6,  6,  5,  6,  5,  5,  0,  0,  0,
+	15,  9,  9, 10, 10, 10,  9, 10, 11, 10, 10, 11, 10,  7,  0,  0,
+	15, 13, 13, 13, 13, 13, 12, 13, 14, 14, 13, 13, 13, 12,  0,  0,
+};
+
+// NES lines 5-234 (230 of the 240) to the 192 rows: every sixth line dropped, (y - 5) % 6 == 5 (38 lines), the
+// rest in order. A line before 5 wraps d to a large unsigned: not shown either
+int nes_row(int y)
+{
+	unsigned d = y - NES_Y0;
+	if (d >= 230 || d % 6 == 5)
+		return -1;
+	return d - d / 6;
+}
+
+/*
+ HIP: GTIA 9 (16 luminances) one field, GTIA 10 the next, the eye mixes
+ them. Across, NES columns 8-247 (240) are the line's 160 colour clocks, 3
+ NES pixels to 2 clocks; a GTIA 9 or 10 pixel is 2 clocks, 80 a line, two a
+ byte, high nibble left. Field A (GTIA 9) pixel i covers clocks 2i and 2i+1:
+ the rounded mean of px[8+3i .. 8+3i+2]. Field B (GTIA 10, which shows its
+ pixels a clock to the right by itself) covers clocks 2i+1 and 2i+2: px[9+3i]
+ and px[12+3i] half, px[10+3i] and px[11+3i] whole, weights 1,2,2,1, lum =
+ (sum + 3) / 6 rounded; its code c picks COLPM0-3/COLPF0-3, which the player
+ sets to $00, $02 .. $0E: luminance 2c, c = (lum + 1) >> 1, at most 7 (code 8
+ would be COLBK). The divide by 6 and (lum + 1) >> 1 in one: c = (sum + 9) /
+ 12. No divide: x * 171 >> 9 is x / 3 and x * 171 >> 11 is x / 12 while x <
+ 512 (x / 3 + x / 1536 and x / 12 + x / 6144: short of the next whole number;
+ x is at most 46 and 99 here). Bit 15 (InfoNES's backdrop mark) is not looked
+ at. A byte a step: six NES columns, B reads two more (the last byte px[249]),
+ which are the next byte's first two.
+*/
+void nes_pack(const uint16_t px[256], uint8_t a[40], uint8_t b[40])
+{
+	const uint16_t *p = px + NES_X0;
+	unsigned p0 = p[0] & 15, p1 = p[1] & 15;
+	for (int j = 0; j < 40; j++, p += 6) {
+		unsigned p2 = p[2] & 15, p3 = p[3] & 15, p4 = p[4] & 15, p5 = p[5] & 15, p6 = p[6] & 15, p7 = p[7] & 15;
+		unsigned h = (p1 + 2 * (p2 + p3) + p4 + 9) * 171 >> 11, l = (p4 + 2 * (p5 + p6) + p7 + 9) * 171 >> 11;
+		a[j] = ((p0 + p1 + p2 + 1) * 171 >> 9) << 4 | (p3 + p4 + p5 + 1) * 171 >> 9;
+		b[j] = (h - (h >> 3)) << 4 | (l - (l >> 3));	// 8 (a white run) -> 7
+		p0 = p6;
+		p1 = p7;
+	}
+}
+
+/*
+ The pads (bit 0 A, 1 B, 2 Select, 3 Start, 4 Up, 5 Down, 6 Left, 7 Right)
+ from the Atari's inputs, every one 0 = down (HRM: PORTA, TRIG, CONSOL,
+ SKSTAT). Sticks: PORTA's low nibble player 1's up, down, left, right, its
+ high nibble player 2's. A: the triggers (bit 0; the rest of TRIG not looked
+ at). B: SHIFT (SKSTAT bit 3) for player 1, START (CONSOL bit 0) for player
+ 2. NES Select and Start: SELECT and OPTION (CONSOL bits 1, 2), both
+ players'. None is an ordinary key (KBCODE holds one key at a time; SHIFT, in
+ SKSTAT, and the console keys, in GTIA's CONSOL, read beside it), so every
+ button holds with every other.
+*/
+void nes_pads(const uint8_t in[6], uint8_t pad[2])
+{
+	unsigned c = ~in[3] & 7, s = (c & 6) << 1;	// the console keys down; SELECT, OPTION -> bits 2, 3
+	pad[0] = (~in[0] & 0x0F) << 4 | s | (~in[4] & 8) >> 2 | (~in[1] & 1);
+	pad[1] = (~in[0] & 0xF0) | s | (c & 1) << 1 | (~in[2] & 1);
+}
+
+// a key down (SKSTAT bit 2 low) and its code (KBCODE, bits 6-7 SHIFT and CONTROL not looked at): ESC $1C, P $0A
+int nes_quit_key(const uint8_t in[6]) { return !(in[4] & 4) && (in[5] & 0x3F) == 0x1C; }
+int nes_pause_key(const uint8_t in[6]) { return !(in[4] & 4) && (in[5] & 0x3F) == 0x0A; }
+
+// nes_sound's value (the five voices with upstream's weights, at most 255 x 145) to the player's level 0-60;
+// a first value, the measured peak sets it
+#define NES_RAW_FULL	16384
+
+uint8_t nes_level(int raw)
+{
+	unsigned v = (unsigned)raw * 60 / NES_RAW_FULL;
+	return v > 60 ? 60 : v;
+}
+
+// the iNES file the cart plays: "NES\x1A", mapper 0 (flags 6 and 7 high nibbles), no trainer, 8K of graphics
+// ROM, 16K or 32K of program, nothing before or after them
+const char *nes_check(const uint8_t hdr[16], unsigned len)
+{
+	if (len < 16)
+		return "NES file too short";
+	if (memcmp(hdr, "NES\x1A", 4))
+		return "Not an iNES file";
+	if ((hdr[6] | hdr[7]) & 0xF0)
+		return "NES: mapper 0 (NROM) only";
+	if (hdr[6] & 4)
+		return "NES file has a trainer";
+	if (hdr[5] != 1)
+		return "NES: needs 8K CHR ROM";
+	if (hdr[4] - 1u > 1)
+		return "NES: needs 16K or 32K PRG ROM";
+	if (len != 16 + hdr[4] * 16384u + 8192)
+		return "NES file is wrong size";
+	return NULL;
+}
+
+// a NES frame's busy time. hist[] is 16 bits: a bucket fills in 18 minutes at 60 frames a second, more than a
+// measurement runs
+void nes_time_add(nes_time_t *t, uint32_t us)
+{
+	uint16_t v = us < 65535 ? us : 65535;
+	if (!t->n || v < t->min)
+		t->min = v;
+	if (v > t->max)
+		t->max = v;
+	t->n++;
+	t->sum += us;
+	t->hist[us < 32000 ? us / 1000 : 32]++;
+}
+
+// the summary /NESTIME.TXT holds: at most 442 characters (every number at its widest), so n 512 always fits
+int nes_time_text(const nes_time_t *t, uint32_t fields, uint32_t underruns, char *buf, int n)
+{
+	int k = snprintf(buf, n, "NES frames %lu, busy us: mean %lu min %u max %u\r\nfields %lu underruns %lu\r\nms frames\r\n",
+		(unsigned long)t->n, (unsigned long)(t->n ? t->sum / t->n : 0), t->min, t->max, (unsigned long)fields, (unsigned long)underruns);
+	for (int i = 0; i < 33; i++)
+		if (t->hist[i])
+			k += snprintf(buf + k, n - k, i < 32 ? "%2d %u\r\n" : "%d+ %u\r\n", i, t->hist[i]);
+	return k;
 }

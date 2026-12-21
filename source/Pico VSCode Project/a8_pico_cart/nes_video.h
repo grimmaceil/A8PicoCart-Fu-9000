@@ -28,6 +28,24 @@ void nes_main(void);						// InfoNES_Cycle(): returns when nes_frame returned 1
 extern uintptr_t nes_prg[65];				// the byte at CPU address a ($8000-$FFFF): *(const uint8_t *)(nes_prg[(a - 0x7FF0) >> 9] + a)
 void nes_map(const uintptr_t *sec, unsigned prg16k, uint8_t *piece);	// fills nes_prg from the file's sector addresses
 
+// the picture, the pads, the sound and the file, as the Atari side takes them (nes_video.c)
+#define NES_DATA_AT		(4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 2 * VID_BLOCK)	// in cart_ram: after the windows, ring and player image (44,352; video.h's names)
+#define NES_FILE_MAX	40976		// 16 + 32,768 PRG + 8,192 CHR: 81 file sectors
+#define NES_SECTORS		81
+#define NES_X0			8			// the first NES column shown (240 of 256)
+#define NES_Y0			5			// the first NES line used (5-234: 230 lines)
+extern const uint8_t nes_grey[64];	// NES colour -> luminance 0-15
+int  nes_row(int y);				// NES line -> screen row 0-191, or -1 (not shown)
+void nes_pack(const uint16_t px[256], uint8_t a[40], uint8_t b[40]);	// field A: GTIA 9 nibbles; field B: GTIA 10 codes
+void nes_pads(const uint8_t in[6], uint8_t pad[2]);	// in: what the 6502 writes to $D5F8-$D5FD, raw: PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE
+int  nes_quit_key(const uint8_t in[6]);		// ESC down
+int  nes_pause_key(const uint8_t in[6]);	// P down
+uint8_t nes_level(int raw);			// nes_sound's value -> 0-60
+const char *nes_check(const uint8_t hdr[16], unsigned len);	// the file's first 16 bytes and its size: NULL ok, else the menu's message (<= 31 characters)
+typedef struct { uint32_t n, sum; uint16_t min, max; uint16_t hist[33]; } nes_time_t;	// hist[k]: frames of k to k+1 ms, [32] the rest
+void nes_time_add(nes_time_t *t, uint32_t us);
+int  nes_time_text(const nes_time_t *t, uint32_t fields, uint32_t underruns, char *buf, int n);
+
 #ifdef __cplusplus
 }
 #endif

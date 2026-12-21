@@ -5,7 +5,7 @@
 #include "InfoNES_System.h"
 #include "nes_video.h"
 
-WORD NesPalette[64];		// the NES colours' grey levels: nes_grey fills it (all 0 until then)
+WORD NesPalette[64];		// the NES colours' grey levels: nes_start copies nes_grey in (WORD: InfoNES_System.h's type)
 
 static WORD buf[256];		// the line InfoNES_DrawLine draws, then nes_line takes
 static uint8_t drawn;		// a picture was finished since the last pad read (InfoNES_LoadFrame)
@@ -45,6 +45,8 @@ int InfoNES_ReadRom(const char *) { return -1; }
 
 int nes_start(const uint8_t hdr[16], const uintptr_t *sec, uint8_t *chr, uint8_t *piece)
 {
+	for (int i = 0; i < 64; i++)
+		NesPalette[i] = nes_grey[i];	// the game's palette writes ($3F00-$3F1F, K6502_rw.h) go through it
 	InfoNES_SetRegion(INFONES_REGION_NTSC);
 	InfoNES_Init();						// RAM, SRAM, PPURAM, SPRRAM: nes_alloc (the reset below takes the sound's 40 bytes)
 	memcpy(&NesHeader, hdr, 16);
