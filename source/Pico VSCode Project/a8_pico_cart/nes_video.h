@@ -28,8 +28,8 @@ void nes_main(void);						// InfoNES_Cycle(): returns when nes_frame returned 1
 extern uintptr_t nes_prg[65];				// the byte at CPU address a ($8000-$FFFF): *(const uint8_t *)(nes_prg[(a - 0x7FF0) >> 9] + a)
 void nes_map(const uintptr_t *sec, unsigned prg16k, uint8_t *piece);	// fills nes_prg from the file's sector addresses
 
-// the picture, the pads, the sound and the file, as the Atari side takes them (nes_video.c)
-#define NES_DATA_AT		(4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 2 * VID_BLOCK)	// in cart_ram: after the windows, ring and player image (44,352; video.h's names)
+// the picture, the pads, the sound and the file, as the Atari side takes them (nes_video.c); the sizes here,
+// the places in cart_ram in arena.h (firmware only: it needs ff.h)
 #define NES_HEAP		26920		// nes_alloc's bytes: RAM 2,048, SRAM 8,192, PPURAM 16,384, SPRRAM 256, the sound's 5 x 8
 #define NES_CHR_SIZE	8200		// nes_start's chr: the 8,192 bytes of graphics and 8 zero ones. InfoNES_DrawLine reads a tile's
 									// second plane at data[8] with the fine Y PPU_Addr >> 12, 8-15 once $2007's increments set

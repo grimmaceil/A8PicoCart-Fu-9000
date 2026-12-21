@@ -1,0 +1,73 @@
+/**
+ * The arena: cart_ram (atari_cart.c), one array for every session. Each session's places in it are here and
+ * nowhere else, each session's proof beside them (docs/superpowers/specs/2026-12-19-cart-ram-shrink-design.md §6,
+ * with the NES's row). A session is what the cart is doing; one session's pointers never reach into the next.
+ * Offsets in bytes from cart_ram's start.
+ *
+ * Two places are fixed by the Atari side alone: timed loops hold them as literal words (tests/engine_identity.py
+ * prints any such word that moves): bank 3's RAM right after the cartridge engine (emulate_bank3,
+ * emulate_atr400_b3, bank3_selftest_loop) and the video trace right after the video's file (emulate_video,
+ * emulate_video_ras, video_core1, vt_irq). The NES fits around them: a NES layout change moves neither.
+ *
+ * Needs before it: ff.h, bigcart.h, bank3.h, reset_sled.h, video.h, atari_cart.h (vtrace_t, A8_LOG), nes_video.h
+ * (the NES's sizes stay there: the emulator's files and the host tests include it without ff.h). AR_ASSERTS
+ * needs atr_dev.h, atx.h, basic_rom.h and atari_cart.c's DIR_ENTRY, MountedATR, reader_state_t: expanded there.
+ */
+#ifndef __ARENA_H__
+#define __ARENA_H__
+
+// start: the trace (AR_VT) dumped if a reset in mid-session left it, cart_ram cleared, then the reset sled
+// until the 6502 writes $D5DF
+#define AR_SLED			0u
+// menu: the list at 0 (DIR_ENTRIES), a search's folders, the RAM probe's log (bank3_log); the reader from
+// AR_MENU_END to the end, never with K's self-test, which takes bank 3's RAM
+#define AR_DIRS			(DIR_ENTRIES * sizeof(DIR_ENTRY))					// 13,770: search_dirs
+#define AR_PROBE		((AR_DIRS + SEARCH_DIRS_SIZE + 3) & ~3u)			// 17,868: 2 x BANK3_LOG_SIZE words
+#define AR_MENU_END		(AR_PROBE + 2 * BANK3_LOG_SIZE * 4)					// 18,380: rd_state, its index after it
+// disks (ATR, ATX, X=Boot): prn_scan at 0 over the dead list; the rest above the list (a failed mount keeps it)
+#define AR_ATRS			AR_MENU_END											// mountedATRs, 600
+#define AR_ATX			(AR_ATRS + ATR_MAX_DISKS * sizeof(MountedATR))		// 18,980: an atx_t a disk
+#define AR_ATX_CACHE	(AR_ATX + ATR_MAX_DISKS * sizeof(atx_t))			// 20,820: the one track kept
+#define AR_ATX_SEC		(AR_ATX_CACHE + sizeof(atx_cache_t))				// 21,604: 256
+#define AR_BASIC		(AR_ATX_SEC + 256)									// 21,860: BASIC's 8K, to 30,052
+// cartridge: the engine from 0 (bigcart.h's BC8_*_AT, the load's sector list at BC8_SEC_AT); the feed: an XEX's
+// list at 0, a CAS's boot file at 0 and its list at XEX_CAS_LIST
+#define AR_CART_END		BC8_END												// 68,928
+#define AR_BANK3		AR_CART_END											// bank 3's RAM (16K) in every session that has it: to 85,312
+// video: four windows from 0, the ring, the 6502 player's image (core 1 reads it as it serves: RAM, not flash),
+// the stream, the file; the trace after them. Only emulate_video and vt_irq write the trace: it may lie over
+// bank 3's RAM, which no session with a trace has
+#define AR_VID_RING		(4 * VID_WIN_SIZE)									// 32,768
+#define AR_VID_IMG		(AR_VID_RING + VID_RING * sizeof(vid_field_t))		// 43,840
+#define AR_VID_STREAM	((AR_VID_IMG + 2 * VID_BLOCK + 3) & ~3u)			// 44,352
+#define AR_VID_FIL		((AR_VID_STREAM + sizeof(vid_stream_t) + 7) & ~7u)	// 71,752
+#define AR_VID_END		(AR_VID_FIL + sizeof(FIL))							// 71,792
+#define AR_VT			AR_VID_END											// the trace (A8_LOG), 16,424: to 88,216
+// NES (A8_LOG only: its inputs come through the trace): the windows, the ring and nplayer's image as the
+// video's; the emulator's RAM and the flash clock's way back (bc_env_t: read while the SSI changes, so RAM)
+// where a video has its stream and file; the 16K program's piece, the graphics (NES_CHR_SIZE: 8 zero bytes
+// after them) and the file's sector table (nes_start's alone) above the trace. /NESTIME.TXT's text at 0 after
+// the session, the windows dead
+#define AR_NES_HEAP		(AR_VID_IMG + 2 * VID_BLOCK)						// 44,352: nes_alloc's NES_HEAP
+#define AR_NES_ENV		(AR_NES_HEAP + NES_HEAP)							// 71,272: bc_env_t, to 71,620
+#define AR_NES_PIECE	(AR_VT + sizeof(vtrace_t))							// 88,216: 512
+#define AR_NES_CHR		(AR_NES_PIECE + 512)								// 88,728
+#define AR_NES_SEC		(AR_NES_CHR + NES_CHR_SIZE)							// 96,928: NES_SECTORS addresses
+#define AR_NES_END		(AR_NES_SEC + NES_SECTORS * sizeof(uintptr_t))		// 97,252
+// The largest row: a NES session's with the logs (97,252), a cartridge's and bank 3's without (85,312)
+#define ARENA_SIZE		(A8_LOG ? AR_NES_END : AR_BANK3 + BANK3_SIZE)
+_Static_assert(AR_CART_END % 4 == 0 && AR_BANK3 + BANK3_SIZE <= ARENA_SIZE, "a cartridge, bank 3's RAM after it");
+_Static_assert(BIGCART_MAX_SECTORS * 2 <= AR_BANK3 && XEX_CAS_LIST + 64 * 2 <= AR_BANK3, "the feed below bank 3's RAM: an XEX's list; a CAS's file and its list");
+_Static_assert(AR_VT % 4 == 0 && AR_VT + A8_LOG * sizeof(vtrace_t) <= ARENA_SIZE, "the video, its trace after its file");
+_Static_assert(AR_NES_HEAP % 4 == 0 && AR_NES_ENV % 4 == 0 && AR_NES_ENV + sizeof(bc_env_t) <= AR_VT && AR_NES_SEC % 4 == 0
+	&& NES_TIME_TEXT <= AR_VID_RING, "a NES session around the trace; /NESTIME.TXT's text over the windows");
+// the sled and USB from 0: USB's make_text_file's copy, the flash test's hashes and its bc_env_t, its words
+// 16K-32K (flash_test.c)
+_Static_assert(AR_SLED + RESET_SLED_SIZE <= ARENA_SIZE && 32768 <= ARENA_SIZE, "the reset sled; USB's flash test");
+#define AR_ASSERTS \
+	_Static_assert(AR_MENU_END <= AR_BANK3 && AR_MENU_END + sizeof(reader_state_t) + 4 <= ARENA_SIZE, \
+		"the menu: the list, its folders and the probe's log below K's RAM; the reader above them"); \
+	_Static_assert(AR_ATRS % 4 == 0 && sizeof(atx_t) % 4 == 0 && AR_BASIC + BASIC_ROM_SIZE <= AR_BANK3 && sizeof(atr_prn_scan_t) <= AR_ATRS, \
+		"the disks: drives, ATX and BASIC above the list, below bank 3's RAM; the print numbers over the list")
+
+#endif

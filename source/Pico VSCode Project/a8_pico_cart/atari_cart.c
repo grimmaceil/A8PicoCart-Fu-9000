@@ -74,6 +74,7 @@
 #include "bank3.h"
 #include "reader.h"
 #include "nes_video.h"
+#include "arena.h"
 
 #define ALL_GPIO_MASK   	0x3FFFFFFF
 #define ADDR_GPIO_MASK  	0x00001FFF
@@ -1420,11 +1421,8 @@ static bool __attribute__((noinline)) bank3_cmd_switch(bool tested)
 	cart_d5xx[0x01] = bank3_wanted ? BANK3_MARK_ON : answer;
 	return answer == 2;
 }
-#define VID_IMG_AT		(4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t))	// (core 1 reads it as it serves: RAM, not flash)
-#define VID_STREAM_AT	((VID_IMG_AT + 2 * VID_BLOCK + 3) & ~3u)
-// The video trace (atari_cart.h): at cart_ram's end, the sled's 8K included, above the stream and its file
-// (video_open's assert)
-#define vt	((vtrace_t *)(void *)&cart_ram[sizeof(cart_ram) - sizeof(vtrace_t)])
+// The video trace (atari_cart.h): at AR_VT, after the video's file (arena.h)
+#define vt	((vtrace_t *)(void *)&cart_ram[AR_VT])
 /*
  The trace's two halves. Core 1 (emulate_video) pushes a traced access into the inter-core FIFO once its
  cycle's work is done: VT, one store to SIO (whose address the loop has in a register), as the pins were
@@ -2059,8 +2057,8 @@ void atr400_run(void)
 
 /* ---- Video player (video.h): core 0's side ---- */
 
-static vid_stream_t *vid_s;		// in cart_ram (VID_STREAM_AT)
-static FIL *vid_fil;			// in cart_ram, after it
+static vid_stream_t *vid_s;		// in cart_ram (AR_VID_STREAM)
+static FIL *vid_fil;			// ... (AR_VID_FIL)
 static uint32_t vid_pic_seq;	// the last field made with a new picture
 static int vid_cur;				// the picture (pair of windows) the last field made shows
 static uint8_t vid_last_sample;	// the fade's start: the last field's last level
@@ -2081,9 +2079,6 @@ static int vid_seek(void *ctx, uint32_t off)
 // its first field made. 0, or -1 with a message in msg (31 characters)
 static int video_open(const char *path, char *msg)
 {
-	// (the trace takes the reset sled's 8K too: a video leaves it alone, and a start makes the sled after the dump)
-	_Static_assert(VID_STREAM_AT + sizeof(vid_stream_t) + sizeof(FIL) + 8 + sizeof(vtrace_t) <= sizeof(cart_ram),
-		"the video player's buffers and its trace fit in cart_ram");
 	doneFatFsInit = 0;	// the menu's directory reads unmount the volume
 	if (f_mount(&FatFs, "", 1) != FR_OK) {
 		strcpy(msg, "Can't read flash memory");
@@ -2092,10 +2087,10 @@ static int video_open(const char *path, char *msg)
 	doneFatFsInit = 1;
 	for (int w = 0; w < 4; w++)
 		vid_win[w] = &cart_ram[w * VID_WIN_SIZE];
-	vid_ring = (vid_field_t *)&cart_ram[4 * VID_WIN_SIZE];
-	vid_img = &cart_ram[VID_IMG_AT];
-	vid_s = (vid_stream_t *)&cart_ram[VID_STREAM_AT];
-	vid_fil = (FIL *)&cart_ram[(VID_STREAM_AT + sizeof(vid_stream_t) + 7) & ~7u];
+	vid_ring = (vid_field_t *)&cart_ram[AR_VID_RING];
+	vid_img = &cart_ram[AR_VID_IMG];
+	vid_s = (vid_stream_t *)&cart_ram[AR_VID_STREAM];
+	vid_fil = (FIL *)&cart_ram[AR_VID_FIL];
 	memset(vid_s, 0, sizeof(*vid_s));
 	if (f_open(vid_fil, path, FA_READ) != FR_OK) {
 		strcpy(msg, "Can't open file");
@@ -2261,20 +2256,8 @@ static void video_run(void)
 
 #include "nes_session.h"
 
-// What a session keeps in cart_ram above the windows, the ring and the player's image (NES_DATA_AT; the trace
-// at the end): the 16K program's piece, the graphics (8 zero bytes after them: NES_CHR_SIZE), the file's sector
-// table (nes_start's alone), the emulator's RAM (nes_alloc) and the flash clock's way back (bc_env_t: read while
-// the SSI changes, so RAM)
-#define NES_PIECE_AT	NES_DATA_AT
-#define NES_CHR_AT		(NES_PIECE_AT + 512)
-#define NES_SEC_AT		(NES_CHR_AT + NES_CHR_SIZE)
-#define NES_HEAP_AT		(NES_SEC_AT + NES_SECTORS * sizeof(uintptr_t))
-#define NES_ENV_AT		(NES_HEAP_AT + NES_HEAP)
-// 44,352 + 512 + 8,200 + 324 + 26,920 + 348 (bc_env_t) + 16,424 (vtrace_t) = 97,080 of 131,072
-_Static_assert(NES_ENV_AT + sizeof(bc_env_t) + sizeof(vtrace_t) <= sizeof(cart_ram), "a NES session and the trace fit in cart_ram");
-
-// the emulator's ends (nes_video.h): its RAM from NES_HEAP_AT on, never freed (nes_open sets nes_heap); the
-// rest nes_session.h's
+// the emulator's ends (nes_video.h): its RAM from AR_NES_HEAP on (arena.h: the session's places), never freed
+// (nes_open sets nes_heap); the rest nes_session.h's
 static uint8_t *nes_heap;
 void *nes_alloc(unsigned n) { void *p = nes_heap; nes_heap += n; return p; }
 void nes_line(int y, const uint16_t *px) { ns_line(y, px); }
@@ -2297,7 +2280,7 @@ int nes_frame(uint8_t pad[2], int drawn)
 // bus cycle to meet); the real 800 decides. In flash, as reader_open: atari_cart_main is in RAM
 static int __attribute__((noinline)) nes_open(const char *path, char *msg)
 {
-	uintptr_t *sec = (uintptr_t *)(void *)&cart_ram[NES_SEC_AT];
+	uintptr_t *sec = (uintptr_t *)(void *)&cart_ram[AR_NES_SEC];
 	uint8_t hdr[16], b;
 	FIL fil;
 	UINT br;
@@ -2326,9 +2309,9 @@ static int __attribute__((noinline)) nes_open(const char *path, char *msg)
 			m = "Can't read flash memory";
 	}
 	f_close(&fil);
-	nes_heap = &cart_ram[NES_HEAP_AT];
-	memset(&cart_ram[NES_CHR_AT + 8192], 0, NES_CHR_SIZE - 8192);	// (the graphics' tail: what the overread finds)
-	if (!m && nes_start(hdr, sec, &cart_ram[NES_CHR_AT], &cart_ram[NES_PIECE_AT]))
+	nes_heap = &cart_ram[AR_NES_HEAP];
+	memset(&cart_ram[AR_NES_CHR + 8192], 0, NES_CHR_SIZE - 8192);	// (the graphics' tail: what the overread finds)
+	if (!m && nes_start(hdr, sec, &cart_ram[AR_NES_CHR], &cart_ram[AR_NES_PIECE]))
 		m = "NES: mapper not supported";
 	if (m) {
 		strcpy(msg, m);
@@ -2340,8 +2323,8 @@ static int __attribute__((noinline)) nes_open(const char *path, char *msg)
 		memcpy(vid_win[w] + (NP_BASE - 0xA000), nplayer_bin, NP_LEN);
 	}
 	_Static_assert(NP_MARK == VID_MARK, "nplayer.asm's MARK is video.h's");
-	vid_ring = (vid_field_t *)&cart_ram[4 * VID_WIN_SIZE];
-	vid_img = &cart_ram[VID_IMG_AT];
+	vid_ring = (vid_field_t *)&cart_ram[AR_VID_RING];
+	vid_img = &cart_ram[AR_VID_IMG];
 	memcpy(vid_img, nplayer_img, 2 * VID_BLOCK);
 	memset(vid_ring, 0, VID_RING * sizeof(vid_field_t));
 	for (int i = 0; i < VID_RING; i++)
@@ -2370,7 +2353,7 @@ static int __attribute__((noinline)) nes_open(const char *path, char *msg)
 // in reset, with interrupts off (bigcart.c's bc8_preflight's way). In flash, as nes_open
 static void __attribute__((noinline)) nes_run(void)
 {
-	bc_env_t *env = (bc_env_t *)(void *)&cart_ram[NES_ENV_AT];
+	bc_env_t *env = (bc_env_t *)(void *)&cart_ram[AR_NES_ENV];
 	bc_env_init(env);
 	uint32_t irq = save_and_disable_interrupts();
 	bc_ssi(BIGCART_FLASH_DIV, BIGCART_RX_DELAY);
@@ -2434,6 +2417,7 @@ typedef struct {
 #define rd_state		((reader_state_t *)&cart_ram[RD_STATE_AT])
 _Static_assert(RDR_PAGE_SIZE == RD_PAGE_SIZE && RDR_COLS == RD_COLS, "reader.h's page is the page in the menu's ROM");
 _Static_assert(SEARCH_DIRS_END <= RD_STATE_AT, "the reader's state is above the menu's directory list and a search's folders");
+AR_ASSERTS;		// (arena.h's for the menu and the disks: their types are all here now)
 
 static int rd_file_read(void *ctx, uint32_t off, uint8_t *buf, uint32_t n)
 {

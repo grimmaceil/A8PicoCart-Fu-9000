@@ -41,9 +41,8 @@ void atari_cart_clock(void);	// ... set (atari_cart_main; USB 'F' for its test)
 /*
  The video trace (A8_LOG; v0.3.6): what the 6502 did at the cart while a video played, for RESET
  in a video, which went black for good on the user's 800 and 800XL (a power cycle only) and not in
- the simulation. At cart_ram's end (atari_cart.c, vt: the reset sled's 8K too, which a video
- leaves alone and a start makes only after the dump), RAM that crt0 and the boot ROM leave alone,
- so the cart's button keeps it: video_open sets magic and video_run's end
+ the simulation. In cart_ram after the video's file (arena.h's AR_VT; atari_cart.c, vt), RAM that
+ crt0 and the boot ROM leave alone, so the cart's button keeps it: video_open sets magic and video_run's end
  clears it, so only a reset in mid-video leaves it, and the next start (atari_cart_main, before
  cart_ram is cleared) writes it to /VIDTRACE.TXT (vtrace_dump, timing_log.c) and clears it.
  Core 1 (emulate_video) passes an access on once its cycle's work is done, in PHI2's low half
@@ -67,8 +66,8 @@ void atari_cart_clock(void);	// ... set (atari_cart_main; USB 'F' for its test)
  was just before PHI2 fell, CAPTURE_WRITE's sample; the cart's read: the byte it drove), CCTL
  bit 21, PHI2 22 (1), R/W 23, S4 24, S5 25 (low: selected), RD4/RD5 26-27. The newest is followed
  by RAW_MARK (a GPIO word has bits 30-31 clear); seen: the timer at each turn of the ring, so the
- dump can say how long the bus ran after the newest event. RAW_N 2,048 (1.1 ms), not 4,096: with
- the events' 8K, 16K doesn't fit in what the video leaves of cart_ram, the sled's 8K included
+ dump can say how long the bus ran after the newest event. RAW_N 2,048 (1.1 ms), not 4,096: the
+ NES's places lie after the trace (arena.h), so its every byte is a byte of the arena's size
 */
 #define VT_N		1024		// entries, a power of 2
 #define VT_MAGIC	0x56545243u	// 'VTRC'

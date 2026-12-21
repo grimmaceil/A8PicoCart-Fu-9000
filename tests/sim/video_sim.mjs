@@ -1088,8 +1088,8 @@ if (NES) {
 		if (+m[5] !== u32(S.vid_ready) || +m[6] !== underruns || +m[1] !== m[5] - (MISS >= 0 ? 0 : 2) - pz.n) notes.push(`/NESTIME.TXT's frames ${m[1]}, fields ${m[5]}, underruns ${m[6]}: the firmware's fields ${u32(S.vid_ready)}, underruns ${underruns}, a pause's ${pz.n}`);
 	}
 }
-// ---- vtrace: the video trace (atari_cart.h's vtrace_t: a 36-byte header, 1,024 events, 2,049 raw words; atari_cart.c's vt: at cart_ram's end) ----
-const RN = 2048, VTA = S.cart_ram + 131072 - (36 + 1024 * 8 + (RN + 1) * 4), VT_MAGIC = 0x56545243, vtLines = [];
+// ---- vtrace: the video trace (atari_cart.h's vtrace_t: a 36-byte header, 1,024 events, 2,049 raw words; atari_cart.c's vt: arena.h's AR_VT, after the video's file) ----
+const RN = 2048, VTA = S.cart_ram + 71792, VT_MAGIC = 0x56545243, vtLines = [];
 // a .NES: its entries (the session reads its inputs there), a field each from the marker read that has its number (A8-A12): every
 // field the 6502 played after the first, the loop's marker reads (one entry, x the same count each field), $D5F8-$D5FA written, the
 // marker (LN - 3), $D5FB-$D5FD, the marker (LN - 1; the fade's last $00): 9 entries. A push lost in the FIFO leaves one out
