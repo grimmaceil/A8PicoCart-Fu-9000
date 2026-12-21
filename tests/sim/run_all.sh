@@ -238,7 +238,7 @@ run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img rtest=prnbutton prnkeep=off r
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=prnbutton prnkeep=on reset=run maxms=1500
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=prnbutton reset=run maxms=1500
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=prnbutton prnkeep=bad reset=run maxms=1500
-echo "### on USB: the flash read test (F), usb_sim.mjs"
+echo "### on USB: the flash read test (F), '?' and 'B', usb_sim.mjs"
 # usb_sim.mjs checks every run: the report to its end, no flash code with
 # the SSI off its normal setup, the SSI, the clock, the watchdog and the
 # pins back afterwards, the main loop going on, no bus pin driven. The
@@ -247,6 +247,10 @@ echo "### on USB: the flash read test (F), usb_sim.mjs"
 runu() { job usb_sim.mjs "$NEW" "$NEWMAP" "$@"; }
 # F, the flash read test, with its reference in cart_ram
 runu cmd=F 'want=second pass differs in 0 of 1024 blocks' 'want=delay 3: no bad blocks in 3 passes'
+# '?' and 'B' as a terminal sends them, through TinyUSB (its RAM code) and a host's CDC model: the boot line, and B's
+# reboot into the boot ROM's USB boot, how a cart with its case closed is flashed
+runu 'cmd=?'
+runu cmd=B
 echo "### carts over 128K (bigcart.h; flashfs-big.img, its flash sectors scattered; a model of the flash interface)"
 # An XL/XE (from v0.2.19 on the engine the 400/800 has: bc800.S, the read
 # loop on core 0, the bank side bc8_bankx on core 1 with the sample point

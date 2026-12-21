@@ -1590,6 +1590,19 @@ says so (`... the XIP waits for ever with 8-bit frames: unplug it`). Eject
 the drive first, as for `B`: the drive's sector map is written by a 250 ms
 alarm after the last write (`msc_disk.c`).
 
+`cmd=?` and `cmd=B` (both in `run_all.sh`) send `?` and `B` as a terminal
+does: rp2040js's host model of a CDC port (`USBCDC`) enumerates the cart's
+device and sends the key, so TinyUSB's RAM code runs (its interrupt, the
+endpoints). `?` must answer its boot line and the main loop go on; `B` its
+line, then the boot ROM's `reset_usb_boot`: the watchdog's reboot with the
+vectored-boot mark (scratch 4 `0xb007c0d3`) and an entry in the ROM
+(scratch 7), the ROM's USB boot (RPI-RP2). `B` is how a cart with its case
+closed is flashed: a USB boot without it means BOOTSEL and the case open.
+rp2040js has no frequency counter, which `?` times the ring oscillator
+with: the script answers FC0 at once. Their control (not in the suite): a
+UF2 whose `dcd_rp2040_irq` is `0xde` bytes in its load image fails both,
+nothing enumerates.
+
 ## The bus timing scan after RESET (branch `scan-drift`)
 
 In `sim/run_all.sh` on branches `scan-drift` and `reader-scan-drift`
