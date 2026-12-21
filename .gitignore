@@ -40,3 +40,4 @@ __pycache__/
 /tests/sim/flashfs-fam.img
 /tests/sim/flashfs-4m.img
 /tests/sim/flashfs-pick.img
+/.obsidian/
