@@ -1,0 +1,106 @@
+// The NES emulator on the host (run_nes_host.sh): the firmware's core and nes_port.cpp driven through
+// nes_video.h's C interface, as atari_cart.c drives them. The pads are let go but for Start at frames 310-319: a
+// title screen is silent, so the game starts and plays its tune (the sound's peak). The game's file sectors are
+// put at scattered places, as the cart's flash file system may have them: a read that takes the file for one
+// piece shows as a wrong picture or a fault. The checks: nes_frame called N times, a picture on every other one
+// (FrameSkip 1); each picture's lines 4-235 once each and in order, none in a frame without one; 262 sound
+// samples between two frames (one a scan line: ApuQual's third row). Printed: the peak sound value (nes_level's
+// full scale, NES_RAW_FULL). Pictures at frames 120, 300 (the title) and N - 1 (the game; each the last picture
+// drawn), PGM: fNNN-a (field A, GTIA 9: luminance x 17), fNNN-b (field B, GTIA 10: code x 34), fNNN-hip (160
+// colour clocks: the two mixed as the eye sees HIP).
+// Usage: nes_host game.nes N OUTDIR
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "nes_video.h"
+
+static uint8_t A[192][40], B[192][40];	// the latest picture's two fields, as nes_pack makes them for the Atari
+static int N, frames, pictures, next = 4, badline, snd, badsnd, peak;
+static const char *dir;
+
+void *nes_alloc(unsigned n) { return calloc(1, n); }
+
+// next: the line due (4 at a frame's start)
+void nes_line(int y, const uint16_t *px)
+{
+	badline += y != next;
+	next = y + 1;
+	int r = nes_row(y);
+	if (r >= 0)
+		nes_pack(px, A[r], B[r]);
+}
+
+void nes_sound(int raw)
+{
+	snd++;
+	if (raw > peak)
+		peak = raw;
+}
+
+// pixel i of a field's row: two a byte, high nibble left
+static int nib(const uint8_t *row, int i) { return row[i >> 1] >> (i & 1 ? 0 : 4) & 15; }
+
+static void pgm(const char *what, int w, const uint8_t *p)
+{
+	char name[1024];
+	snprintf(name, sizeof name, "%s/f%03d-%s.pgm", dir, frames, what);
+	FILE *f = fopen(name, "wb");
+	fprintf(f, "P5\n%d 192\n255\n", w);
+	fwrite(p, w, 192, f);
+	fclose(f);
+}
+
+int nes_frame(uint8_t pad[2], int drawn)
+{
+	pad[0] = frames - 310u < 10 ? 8 : 0;	// Start (bit 3)
+	pad[1] = 0;
+	badline += next != (drawn ? 236 : 4);	// a picture ends with line 235; a frame without one has no line
+	next = 4;
+	badsnd += frames && abs(snd - 262) > 1;	// the first frame comes 242 lines in
+	snd = 0;
+	pictures += drawn;
+	if (frames == 120 || frames == 300 || frames == N - 1) {
+		static uint8_t a[192][80], b[192][80], h[192][160];
+		for (int r = 0; r < 192; r++)
+			for (int x = 0; x < 160; x++) {
+				if (x < 80)
+					a[r][x] = nib(A[r], x) * 17, b[r][x] = nib(B[r], x) * 34;
+				// colour clock x: field A's pixel x >> 1 and field B's (x - 1) >> 1 (GTIA 10 shows its pixels a clock
+				// to the right: its first clock is border), a code c luminance 2c
+				h[r][x] = (nib(A[r], x >> 1) + (x ? 2 * nib(B[r], (x - 1) >> 1) : 0)) * 17 / 2;
+			}
+		pgm("a", 80, a[0]);
+		pgm("b", 80, b[0]);
+		pgm("hip", 160, h[0]);
+	}
+	return ++frames == N;
+}
+
+int main(int, char **argv)
+{
+	static uint8_t file[NES_FILE_MAX + 1];
+	FILE *f = fopen(argv[1], "rb");
+	unsigned len = fread(file, 1, sizeof file, f);
+	fclose(f);
+	N = atoi(argv[2]);
+	dir = argv[3];
+	if (const char *m = nes_check(file, len))
+		return printf("nes_host: %s\n", m), 1;
+	// sector k (512 bytes, the last holds 16) at slot ns - 1 - k of 1,024 bytes: reverse order, half a slot of
+	// zeros after each
+	unsigned ns = (len + 511) / 512;
+	uint8_t *at = (uint8_t *)calloc(ns, 1024);
+	uintptr_t sec[NES_SECTORS];
+	for (unsigned k = 0; k < ns; k++) {
+		sec[k] = (uintptr_t)(at + 1024 * (ns - 1 - k));
+		memcpy((uint8_t *)sec[k], file + 512 * k, len - 512 * k < 512 ? len - 512 * k : 512);
+	}
+	if (nes_start(file, sec, (uint8_t *)calloc(8192, 1), (uint8_t *)calloc(512, 1)))
+		return puts("nes_host: nes_start failed"), 1;
+	nes_main();
+	int ok = frames == N && pictures == N / 2 && !badline && !badsnd;
+	printf("nes_host: %d frames, %d pictures; line faults %d, sound count faults %d; peak sound %d\n"
+		"nes_host: pictures %s/f120-*.pgm, f300-*.pgm, f%03d-*.pgm\nnes_host: %s\n",
+		frames, pictures, badline, badsnd, peak, dir, N - 1, ok ? "PASS" : "FAIL");
+	return !ok;
+}

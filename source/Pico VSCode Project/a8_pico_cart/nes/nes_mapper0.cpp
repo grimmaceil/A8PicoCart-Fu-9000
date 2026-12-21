@@ -1,7 +1,7 @@
 // The mapper table with mapper 0 alone (upstream's InfoNES_Mapper.cpp has them all), mapper 0's code, and a
 // definition of each symbol the linker found missing from the units not taken: each null, false or empty, so
-// the code behind them never runs (the list is the linker's: --gc-sections drops InfoNES_Fin, whose names
-// it then doesn't ask for)
+// the code behind them never runs (the list is the linker's: the host's, which has no --gc-sections to drop
+// InfoNES_Fin, asks for that one's names too)
 #include "InfoNES.h"
 #include "InfoNES_System.h"
 #include "InfoNES_Mapper.h"
@@ -24,6 +24,10 @@ BYTE Map5_Gfx_Mode;
 BYTE *Map5_Ex_Chr_Bank[64];
 WORD Map16_Remap() { return 16; }	// no remap, as upstream for a plain mapper 16 board: the reset then refuses it
 bool Map268_Fits() { return false; }
+// ... and those InfoNES_Fin clears (it never runs; the firmware's --gc-sections drops it and these with it)
+BYTE *Map5_Wram, *Map5_Ex_Nam, *Map4_Chr_Ram, *Map85_Chr_Ram, *Map30_Chr_Ram, *Map13_Chr_Ram, *Map96_Chr_Ram,
+	*Map111_Chr_Ram, *Map19_Chr_Ram, *Map185_Dummy_Chr_Rom, *Map188_Dummy, *Map16_Eeprom, *Map555_Ram;
+void SstFlash_Release() {}
 BYTE (*mmc5_wave_buffers)[APU_MAX_SAMPLES_PER_SYNC];
 BYTE (*vrc6_wave_buffers)[APU_MAX_SAMPLES_PER_SYNC];
 BYTE (*s5b_wave_buffers)[APU_MAX_SAMPLES_PER_SYNC];

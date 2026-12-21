@@ -205,6 +205,9 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bank3.c" -o "$OUT/test_ba
 # iNES check, the program ROM's sector table, the busy-time statistics
 gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_nes.c" "$FW/nes_video.c" -o "$OUT/test_nes"
 "$OUT/test_nes"
+# ... and the emulator itself (nes/infones, nes/nes_port.cpp) on the host with a game of the user's, its sectors
+# scattered: every picture's lines in order, a sound sample a scan line (NES_ROM names the game; SKIP without it)
+"$HERE/nes/run_nes_host.sh" "$OUT/nes"
 # the video player: its deflate decoder against zlib's own streams; its file
 # reader and its rate against made-up clips (tests/video/mkclip.py: two
 # version 1 files, as release v0.3 made them, and eight version 2 files

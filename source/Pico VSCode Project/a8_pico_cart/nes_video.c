@@ -115,10 +115,7 @@ void nes_pads(const uint8_t in[6], uint8_t pad[2])
 int nes_quit_key(const uint8_t in[6]) { return !(in[4] & 4) && (in[5] & 0x3F) == 0x1C; }
 int nes_pause_key(const uint8_t in[6]) { return !(in[4] & 4) && (in[5] & 0x3F) == 0x0A; }
 
-// nes_sound's value (the five voices with upstream's weights, at most 255 x 145) to the player's level 0-60;
-// a first value, the measured peak sets it
-#define NES_RAW_FULL	16384
-
+// nes_sound's value to the player's level 0-60 (NES_RAW_FULL: nes_video.h), louder capped
 uint8_t nes_level(int raw)
 {
 	unsigned v = (unsigned)raw * 60 / NES_RAW_FULL;

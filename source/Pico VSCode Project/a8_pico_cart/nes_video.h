@@ -40,6 +40,12 @@ void nes_pack(const uint16_t px[256], uint8_t a[40], uint8_t b[40]);	// field A:
 void nes_pads(const uint8_t in[6], uint8_t pad[2]);	// in: what the 6502 writes to $D5F8-$D5FD, raw: PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE
 int  nes_quit_key(const uint8_t in[6]);		// ESC down
 int  nes_pause_key(const uint8_t in[6]);	// P down
+// nes_sound's full scale, level 60: the five voices with upstream's weights reach 9,375 at most (pulses 255 x 6
+// and x 3, triangle 255 x 5, noise 15 x 51, DPCM 63 x 80: InfoNES_pAPU.cpp). Measured on the host
+// (tests/nes/run_nes_host.sh, 600 frames, Start held at frames 310-319): Galaga's peak 3,570 (both pulses and the
+// triangle at full), Pac-Man's 2,295 (both pulses); Galaga's rounded up to a multiple of 256. Louder (noise, DPCM
+// on top) is capped
+#define NES_RAW_FULL	3584
 uint8_t nes_level(int raw);			// nes_sound's value -> 0-60
 const char *nes_check(const uint8_t hdr[16], unsigned len);	// the file's first 16 bytes and its size: NULL ok, else the menu's message (<= 31 characters)
 typedef struct { uint32_t n, sum; uint16_t min, max; uint16_t hist[33]; } nes_time_t;	// hist[k]: frames of k to k+1 ms, [32] the rest

@@ -127,6 +127,7 @@ static void pad_cases(void)
 static void level_cases(void)
 {
 	CHECK(nes_level(0) == 0);
+	CHECK(nes_level(NES_RAW_FULL / 2) == 30);		// the scale itself: half the measured peak is half the level
 	int bad = 0;
 	for (int r = 0, p = 0; r < 40000; r += 7) { int v = nes_level(r); bad += v < p || v > 60; p = v; }
 	CHECK(bad == 0);
