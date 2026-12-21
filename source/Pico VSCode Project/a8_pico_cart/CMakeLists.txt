@@ -20,8 +20,9 @@ add_executable(a8_pico_cart)
 # 16megs of flash on purple pico clones. Core 1 runs only a bus loop (~150
 # bytes of stack with a HardFault): its 256 at SCRATCH_X's bottom leave core
 # 0 the rest (memmap_custom.ld, tests/stack_room.sh). No heap: nothing calls
-# malloc (the map has no __malloc_av_), and the SDK's _sbrk would grow one
-# from .bss's end to 0x20040000, over RAM code placed after .heap
+# malloc (nm: no __malloc_av_ in the ELF; the map names it only among the
+# discarded sections), and the SDK's _sbrk would grow one from .bss's end to
+# 0x20040000, over anything later placed after .heap (Task C1's RAM code)
 target_compile_definitions(a8_pico_cart PRIVATE
     PICO_FLASH_SIZE_BYTES=16777216
     PICO_CORE1_STACK_SIZE=0x100

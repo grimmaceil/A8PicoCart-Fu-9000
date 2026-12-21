@@ -132,8 +132,8 @@ SECTIONS
        .data, whose *(.time_critical*) *(.ram_deferred*) keep the rest resident, crt0's copy: the fault path, the
        SDK's flash writes and mutexes (they run with XIP off), bc_ssi, bc_leave, bc8_preflight (a cart's and an
        XEX's load, nes_run, USB's flash test), and a RAM function given no set here. NOCROSSREFS: a call from one
-       set into another of its slot fails the link. Every input section here is 4-aligned and a multiple of 4
-       long: each function keeps its address mod 4, so every pc-relative offset (tests/engine_identity.py) */
+       set into another of its slot fails the link. Every input section here is 4-aligned (every bus loop's also
+       a multiple of 4 long): each function keeps its address mod 4, so every pc-relative offset (tests/engine_identity.py) */
     OVERLAY : NOCROSSREFS {
         /* the menu slot. The menu's loops (boot ROM, bus scans, RAM probe, K's self-test, reader, sled): loaded
            by atari_cart_main after setup's measure_bus_timing, never written again in an Atari's run (a video's

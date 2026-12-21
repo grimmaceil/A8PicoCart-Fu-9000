@@ -58,7 +58,7 @@ def verdict(rb, rc, nb, nc, f):	# (the verdict, its lines)
         w = [(a, b) for a, b in zip(rb[f], nb[f]) if a != b]
         if len(rb[f]) == len(nb[f]) and all(a[:6] == b[:6] == '.word\t' for a, b in w):
             v.append('literals'); note += ['literal %s -> %s' % (a[6:], b[6:]) for a, b in w]
-        else: bad += list(difflib.unified_diff(rb[f], nb[f], 'REF', 'NEW', lineterm='', n=1))[:24]
+        else: bad += list(difflib.unified_diff(rb[f], nb[f], 'REF', 'NEW', lineterm='', n=1))	# whole: a DIFF accepted by name shows every changed line
     clones = sorted(k for k in nb if k.startswith(f + '.'))
     if clones: bad.append('clones: ' + ' '.join(clones))
     if rc.get(f, set()) != nc.get(f, set()):
