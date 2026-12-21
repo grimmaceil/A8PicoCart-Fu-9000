@@ -6,7 +6,7 @@
 # [fdma] or floatcyc=N: the cart's button; see vsim.c). What the Atari gets is checked against
 # FILE.expect beside it (tests/video/mkclip.py); noexpect, for any other .A8V,
 # checks the structure alone. run_tests.sh runs it on the made-up clips and
-# video/SAMPLE.A8V. The NES cartridge's session: run_vsim.sh "$NES_ROM" 600 source=nes [player=nes [reset=FRAME]]
+# video/SAMPLE.A8V. The NES cartridge's session: run_vsim.sh "$NES_ROM" 600 source=nes [reset=FRAME] [pause=FRAME]
 # [slow=US] [quit=FRAME] [key=...] [float=...] (without NES_ROM: SKIP).
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"

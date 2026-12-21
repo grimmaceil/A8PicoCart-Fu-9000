@@ -765,7 +765,9 @@ static void sig_cases(void)
 // picture at scan lines 32-223 on both (where the OS has its screen): there
 // PRIOR mode 9 or 11 and the picture's COLBK (each row's two lines the other
 // way round when swapped), mode 9 and COLBK 0 elsewhere; mode 2 (not APAC):
-// mode 9 on every line, each line's own COLBK, never swapped; every line's
+// the PRIOR given on every picture line (a video's VID_PRIOR_LUM: mode 9; a
+// NES field B's VID_PRIOR_HIP10: mode 10), mode 9 on the blank lines, each
+// line's own COLBK, never swapped; APAC ignores the PRIOR given; every line's
 // sound. Record k: +0 PRIOR, +1 COLBK, +2 AUDC1 of line k, +3..+5 AUDC2-4 of
 // line k - 1, +7 the marker; the last (k = lines): the last line's AUDC2-4,
 // the marker, or 0 in the fade's field (end)
@@ -777,9 +779,10 @@ static void build_cases(void)
 		colbk[j] = (uint8_t)(j * 7 + 1);
 	for (int k = 0; k < VID_LINES; k++)
 		audio[k] = (uint8_t)(k * 13 % 61);
-	for (int m = 0; m < 6; m++) {		// APAC as it is and swapped (the fade's end), then mode 2
-		int lines = m & 1 ? VID_LINES_PAL : VID_LINES_NTSC, swap = m >> 1 == 1, apac = m < 4, bad = 0, hues = 0;
-		vid_build_field(&f, lines, colbk, audio, apac, swap, swap);
+	for (int m = 0; m < 8; m++) {		// APAC as it is and swapped (the fade's end; on PAL given HIP10), then mode 2 given LUM, then HIP10
+		int lines = m & 1 ? VID_LINES_PAL : VID_LINES_NTSC, swap = m >> 1 == 1, apac = m < 4, bad = 0, hues = 0, hip = 0;
+		uint8_t prior = (apac ? m & 1 : m > 5) ? VID_PRIOR_HIP10 : VID_PRIOR_LUM;
+		vid_build_field(&f, lines, colbk, audio, prior, apac, swap, swap);
 		for (int k = 0; k <= lines; k++) {
 			const uint8_t *r = &f.code[k * VID_STRIDE];
 			int src = (k - 32) ^ swap, pic = k >= 32 && k < 224;
@@ -787,11 +790,13 @@ static void build_cases(void)
 			vid_audio_voices(audio[k < lines ? k : 0], audc);
 			vid_audio_voices(audio[k ? k - 1 : 0], prev);
 			hues += k < lines && r[0] == VID_PRIOR_HUE;
-			bad += (k < lines && (r[0] != (apac && pic && (src & 1) ? VID_PRIOR_HUE : VID_PRIOR_LUM) || r[1] != (pic ? colbk[src] : 0) || r[2] != audc[0]))
-				|| (k && memcmp(r + 3, prev + 1, 3)) || r[7] != (k == lines && swap ? 0 : VID_MARK);
+			hip += k < lines && r[0] == VID_PRIOR_HIP10;
+			bad += (k < lines && (r[0] != (!pic ? VID_PRIOR_LUM : !apac ? prior : src & 1 ? VID_PRIOR_HUE : VID_PRIOR_LUM) || r[1] != (pic ? colbk[src] : 0)
+				|| r[2] != audc[0])) || (k && memcmp(r + 3, prev + 1, 3)) || r[7] != (k == lines && swap ? 0 : VID_MARK);
 		}
-		CHECK(f.lines == lines && !bad && hues == (apac ? VID_ROWS / 2 : 0), "a field of %d lines%s: %u records, %d wrong, %d lines in mode 11", lines,
-			!apac ? ", mode 2" : swap ? ", swapped, the fade's end" : "", f.lines, bad, hues);
+		CHECK(f.lines == lines && !bad && hues == (apac ? VID_ROWS / 2 : 0) && hip == (!apac && prior == VID_PRIOR_HIP10 ? VID_ROWS : 0),
+			"a field of %d lines%s, PRIOR $%02X given: %u records, %d wrong, %d lines in mode 11, %d in mode 10", lines,
+			!apac ? ", mode 2" : swap ? ", swapped, the fade's end" : "", prior, f.lines, bad, hues, hip);
 	}
 }
 

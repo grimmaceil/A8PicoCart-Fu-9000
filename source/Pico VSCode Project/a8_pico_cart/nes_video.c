@@ -67,8 +67,9 @@ int nes_row(int y)
 }
 
 // a shared row's two lines, a pixel's luminance (a + b + 1) >> 1 (GTIA 9 has 16 levels: the mean is a level too),
-// into keep. A pixel is a level 0-15 and bit 15, InfoNES's backdrop mark (nes_port.cpp): the mark in one or both
-// adds $4000 or $8000 after the shift, the one & 15 drops it
+// into keep. A pixel is a level 0-15 and bit 15, InfoNES's backdrop mark (PalTable's slots 0, 4, ... 28: set by
+// InfoNES.cpp's InfoNES_RefreshPalTable and K6502_rw.h's $3F00 write): the mark in one or both adds $4000 or $8000
+// after the shift, the one & 15 drops it
 void nes_mix(uint16_t keep[256], const uint16_t px[256])
 {
 	for (int i = 0; i < 256; i++)

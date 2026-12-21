@@ -70,10 +70,10 @@ static void row_cases(void)
 // nes_mix: (a + b + 1) >> 1 a pixel, the backdrop mark (bit 15) not looked at and cleared; px untouched
 static void mix_cases(void)
 {
-	static const uint16_t v[5][3] = {{0, 15, 8}, {15, 15, 15}, {0, 0, 0}, {7, 8, 8}, {0x8000 | 9, 3, 6}};	// keep, px, the mean
+	static const uint16_t v[6][3] = {{0, 15, 8}, {15, 15, 15}, {0, 0, 0}, {7, 8, 8}, {0x8000 | 9, 3, 6}, {0x8000 | 9, 0x8000 | 3, 6}};	// keep, px, the mean
 	uint16_t k[256], p[256];
 	int bad = 0;
-	for (int c = 0; c < 5; c++) {
+	for (int c = 0; c < 6; c++) {
 		fill(k, v[c][0]); fill(p, v[c][1]);
 		nes_mix(k, p);
 		for (int i = 0; i < 256; i++) bad += k[i] != v[c][2] || p[i] != v[c][1];

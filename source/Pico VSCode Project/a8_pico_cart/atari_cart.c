@@ -69,6 +69,7 @@
 #include "reset_sled.h"
 #include "video.h"
 #include "vplayer.h"
+#include "nplayer.h"
 #include "bigcart.h"
 #include "bank3.h"
 #include "reader.h"
@@ -1232,14 +1233,14 @@ const uint8_t *atr_basic_rom;	// the 400/800's BASIC from /BASIC-ROM, or NULL
 */
 uint8_t *vid_win[4];				// $A000-$BFFF: two pictures (shown, filled), each as is and swapped
 vid_field_t *vid_ring;				// VID_RING fields, field n in n % VID_RING
-uint8_t *vid_img;					// the 6502's player, its RAM image's 2 pages (vplayer.h), served at $D5xx: page 0 till VID_REG_START
+uint8_t *vid_img;					// the 6502's player, its RAM image's 2 pages (vplayer.h; a NES session's nplayer.h), served at $D5xx: page 0 till VID_REG_START
 volatile uint32_t vid_seq;			// the field core 1 plays
 volatile uint32_t vid_ready;		// fields core 0 has made (0 to vid_ready - 1)
 volatile uint32_t vid_underruns;	// fields core 1 played again, waiting for core 0
 volatile uint8_t vid_stop_req;		// the 6502 saw a key
 volatile uint8_t vid_quit_req;		// the 6502 went back to the menu
 volatile uint8_t vid_mstd;			// the machine, from the 6502 (VID_REG_START): 0 not yet, else 0x80 | VID_M_*
-volatile uint8_t vid_in[6];			// a NES session's inputs, nes_pads's: nplayer's newest writes, from the trace (ns_frame; idle: ns_open)
+uint8_t vid_in[6];					// a NES session's inputs, nes_pads's: nplayer's newest writes, from the trace (core 0's own: ns_frame; idle: ns_open)
 static volatile bool vid_active;	// a video plays: a fault paints the screen red (video_fault_paint)
 // The menu after a video: the Pico hasn't restarted, and the sample point
 // the last scan chose is kept, with no scan (CART_CMD_BUS_SCAN). It was
@@ -2204,7 +2205,7 @@ static void video_run(void)
 		vid_field_t *f = &vid_ring[vid_ready % VID_RING];
 		if (stopping == 1) {
 			vid_fade_audio(audio, vid_last_sample, lines);
-			vid_build_field(f, lines, colbk, audio, apac, swap, true);
+			vid_build_field(f, lines, colbk, audio, VID_PRIOR_LUM, apac, swap, true);
 			f->win = vid_win[vid_cur * 2 + swap];
 			stopping = 2;
 		} else {
@@ -2235,7 +2236,7 @@ static void video_run(void)
 			}
 			if (!vid_ready)		// the first field: the sound up from silence (never again: a file's ends meet at the middle)
 				vid_fade_in(audio, lines);
-			vid_build_field(f, lines, colbk, audio, apac, swap, false);
+			vid_build_field(f, lines, colbk, audio, VID_PRIOR_LUM, apac, swap, false);
 			f->win = vid_win[vid_cur * 2 + swap];
 			vid_last_sample = audio[lines - 1];
 		}
@@ -2333,14 +2334,15 @@ static int __attribute__((noinline)) nes_open(const char *path, char *msg)
 		strcpy(msg, m);
 		return -1;
 	}
-	for (int w = 0; w < 4; w++) {
+	for (int w = 0; w < 4; w++) {		// the NES player (nplayer.asm: HIP's registers, the inputs, no key stop)
 		vid_win[w] = &cart_ram[w * VID_WIN_SIZE];
 		memset(vid_win[w], 0, VID_WIN_SIZE);
-		memcpy(vid_win[w] + (VP_BASE - 0xA000), vplayer_bin, VP_LEN);
+		memcpy(vid_win[w] + (NP_BASE - 0xA000), nplayer_bin, NP_LEN);
 	}
+	_Static_assert(NP_MARK == VID_MARK, "nplayer.asm's MARK is video.h's");
 	vid_ring = (vid_field_t *)&cart_ram[4 * VID_WIN_SIZE];
 	vid_img = &cart_ram[VID_IMG_AT];
-	memcpy(vid_img, vplayer_img, 2 * VID_BLOCK);
+	memcpy(vid_img, nplayer_img, 2 * VID_BLOCK);
 	memset(vid_ring, 0, VID_RING * sizeof(vid_field_t));
 	for (int i = 0; i < VID_RING; i++)
 		vid_ring[i].next = &vid_ring[(i + 1) % VID_RING];

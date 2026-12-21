@@ -42,14 +42,14 @@ void vid_audio_voices(uint8_t level, uint8_t audc[4])
 }
 
 void vid_build_field(vid_field_t *f, int lines, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
-	bool apac, bool swap, bool end)
+	uint8_t prior, bool apac, bool swap, bool end)
 {
 	uint8_t *r = f->code, a[4];
 	f->lines = lines;
 	for (int k = 0; k < lines; k++, r += VID_STRIDE) {
 		int j = k - VID_FIRST, src = j ^ swap;		// the picture's line shown here
 		bool pic = j >= 0 && j < VID_ROWS;
-		r[0] = pic && (src & apac) ? VID_PRIOR_HUE : VID_PRIOR_LUM;	// (hi-res grey: mode 9 on every line)
+		r[0] = !pic ? VID_PRIOR_LUM : !apac ? prior : src & 1 ? VID_PRIOR_HUE : VID_PRIOR_LUM;	// (mode 9 on the blank lines)
 		r[1] = pic ? colbk[src] : 0;
 		vid_audio_voices(audio[k], a);
 		r[2] = a[0];

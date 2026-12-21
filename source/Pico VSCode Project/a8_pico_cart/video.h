@@ -142,12 +142,15 @@ void vid_audio_voices(uint8_t level, uint8_t audc[4]);
 
 // a field's records for `lines` lines (the machine's ANTIC's: VID_LINES_NTSC
 // or VID_LINES_PAL), the picture at VID_FIRST on both: COLBK from the picture
-// (its 192 values), the field's sound (a level a line); apac: mode 1, odd
-// picture lines GTIA mode 11 (else mode 9 on all: hi-res grey); swap (APAC's):
-// each row's two lines the other way round; end: the fade's field, its last
-// record without the marker (the 6502 leaves there)
+// (its 192 values), the field's sound (a level a line); prior: the picture
+// lines' PRIOR when not apac (a mode 2 video's VID_PRIOR_LUM; a NES session's
+// VID_PRIOR_LUM and VID_PRIOR_HIP10 a field each: HIP), the blank lines'
+// VID_PRIOR_LUM; apac: mode 1, odd picture lines GTIA mode 11, the rest mode
+// 9 (prior not looked at); swap (APAC's): each row's two lines the other way
+// round; end: the fade's field, its last record without the marker (the 6502
+// leaves there)
 void vid_build_field(vid_field_t *f, int lines, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
-	bool apac, bool swap, bool end);
+	uint8_t prior, bool apac, bool swap, bool end);
 // the sound from level `from` down to 0 over n lines: the last field, after a key
 void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from, int n);
 // a field's sound up from 0 to what it is over its n lines: a video's first

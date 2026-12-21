@@ -17,15 +17,18 @@
 # (the reset sled first), an 800XL and a PAL 400/800: the 6502 in its RAM,
 # POKEY muted, the menu by itself; core 1 faulting in a read it serves
 # (fault1=): D0-D7 let go at once, never driven again; and a NES game (NES_ROM:
-# the user's, never in the repo; a SKIP line without it) played through the
-# same player on a 400/800 and an 800XL, fields 40 and 41's windows compared
-# with nes_host's frame 41 (built by tests/nes/run_nes_host.sh; Pac-Man's first
-# picture is its frame 36), the key at frame 45 whatever FIELDS, once with the
-# player's marker read missed at frame 47 instead of a key (VID_QUIT with no
-# VID_STOP: the session ends by it), once with core 1 faulting at frame 8 and
-# once with the six input writes nplayer will make put on the bus from frame 42
-# (in=: through core 1's trace and vt_irq's ring, the session's vid_in holds them);
-# NES_ROM2, a second game if given (a 32K program, say), once on a 400/800:
+# the user's, never in the repo; a SKIP line without it) played in HIP through
+# the NES player (nplayer: its inputs through core 1's trace, the inter-core
+# FIFO and vt_irq's ring to the emulator's pads) on a 400/800 and an 800XL,
+# fields 40 and 41's windows compared with nes_host's frame 41's A and B (built
+# by tests/nes/run_nes_host.sh; Pac-Man's first picture is its frame 36), the
+# key at frame 45 whatever FIELDS (OPTION: both pads' Start; on the 800XL fire:
+# pad 1's A), then ESC, the stop; once with the player's marker read missed at
+# frame 47 instead (VID_QUIT with no stop: the session ends by it), once with
+# core 1 faulting at frame 8, and once with P pressed at frame 45 and again at
+# 52 (a pause and its end) before stick 2's up (pad 2's Up) at 56; NES_ROM2, a
+# second game if given (a 32K program, say), once on a 400/800 with SHIFT (pad
+# 1's B):
 #   [NES_ROM=GAME.NES [NES_ROM2=GAME2.NES]] tests/sim/video_run.sh [FIELDS] [FIRMWARE.uf2]
 # FIELDS: the frame the key goes down (default 30: the firmware's own measure of
 # the machine sets the sound's rate from field 21 on, so a run must go past
@@ -96,11 +99,11 @@ run clip machine=ntsc fields="$FIELDS" fault1=8
 if [ -f "${NES_ROM:-}" ]; then
 	nrun() { NB="$(basename "$1")"; echo "### $NB ${*:2}"; node "$HERE/video_sim.mjs" "$UF2" "${UF2%.uf2}.elf.map" "$IMGS/fs-$NB.img" "$@" host="$IMGS/$NB.host/$(printf 'f%03d' $NF)-a.pgm" fields=$((NF + 4)); }
 	nrun "$NES_ROM" machine=ntsc
-	nrun "$NES_ROM" machine=ntsc xl
-	nrun "$NES_ROM" machine=ntsc miss=$((NF + 6))		# the player gone at a marker it missed: QUIT with no STOP ends the session
+	nrun "$NES_ROM" machine=ntsc xl key=fire
+	nrun "$NES_ROM" machine=ntsc miss=$((NF + 6))		# the player gone at a marker it missed: QUIT with no stop ends the session
 	nrun "$NES_ROM" machine=ntsc fault1=8				# core 1 faulting in a read it serves: D0-D7 let go
-	nrun "$NES_ROM" machine=ntsc in=$((NF + 1))			# the inputs' writes, after the compared fields: in vid_in at the end
-	[ ! -f "${NES_ROM2:-}" ] || nrun "$NES_ROM2" machine=ntsc
+	nrun "$NES_ROM" machine=ntsc pause=$((NF + 4)) key=up2 fields=$((NF + 15))		# P: a pause and its end, after the compared fields
+	[ ! -f "${NES_ROM2:-}" ] || nrun "$NES_ROM2" machine=ntsc key=shift
 else
 	echo "SKIP video_run's NES game: set NES_ROM"
 fi
@@ -143,8 +146,9 @@ for ctl in fromcart nomute nohand; do
 	run clip machine=ntsc button=12:150:37 hold=60 ctl=$ctl
 done
 # a NES game: the pin check given D0 an output in a cycle not a cart read (the firmware untouched); a byte of field NF's
-# window flipped in the firmware's RAM once built, before it's shown (not the host's picture)
+# window flipped in the firmware's RAM once built, before it's shown (not the host's picture); the checks wanting GTIA 9
+# on the odd fields too (no HIP), and pad 1's A with the key's buttons
 if [ -f "${NES_ROM:-}" ]; then
-	for ctl in pin nespic; do nrun "$NES_ROM" machine=ntsc ctl=$ctl; done
+	for ctl in pin nespic hip pads; do nrun "$NES_ROM" machine=ntsc ctl=$ctl; done
 fi
 echo "video_run: PASS"
