@@ -2458,6 +2458,24 @@ if (bigOpt && !engine) {
 				for (let o = 0x1ffc; o < 0x2000; o++) s4(o);
 				for (let o = 0; o < 4; o++) s5(o);
 				if (BT.type === 18) for (let o = 0x0fe8; o < 0x1004; o++) s4(o);	// (through $8FF6-$8FF9: the banks switch under the reads)
+				// Bounty Bob's own switches (the game, 2026-12-20, in Altirra): its table at $A001-$A01D, STA $8FF6 .. STA $9FF9
+				// each followed by RTS (JSR'd), so a WRITE switches, in the 4th cycle of the STA; then the RTS, its stack in RAM,
+				// and reads of the 4K just switched a few cycles on (LDY $9E7E,X 5 cycles after LDA $9FF9; JSR into it)
+				if (BT.type === 18) for (let k = 0; k < 8; k++) {
+					const sa = 0x0ff6 + (k & 3) + (k & 4 ? 0x1000 : 0);
+					s5(0x0001 + k * 4); s5(0x0002 + k * 4); s5(0x0003 + k * 4); wrc(0, sa, rnd());
+					s5(0x0004 + k * 4); s5(0x0005 + k * 4); ram(0); ram(0); ram(0);
+					for (let i = 0; i < 6; i++) s4((sa & 0x1000) | (rnd() & 0x0fff));
+				}
+				// ... and a switch right after cycles that aren't the cart's (LDA $9FF9 run from RAM at $0DF0), the fill at
+				// any step there: a few of them before most switches, hundreds before some (the fill reaches its pieces' ends)
+				if (BT.type === 18) for (let k = 0; k < 400; k++) {
+					if (k % 2) { wrc(0, 0x0ff6 + ((rnd() >>> 5) & 3) + (rnd() & 0x1000), rnd()); s5(0x0004); s5(0x0005); }	// (JSR $A001's STA $8FF6, its RTS)
+					for (let i = k % 7 ? 1 + (k >> 1) % 12 : 200 + (rnd() >>> 5) % 400; i > 0; i--) ram(rnd() & 1);
+					const sa = 0x0ff6 + ((rnd() >>> 5) & 3) + (rnd() & 0x1000);
+					if (rnd() & 2) rdc(0, sa); else wrc(0, sa, rnd());
+					ram(0); ram(0); s4((sa & 0x1000) | (rnd() & 0x0fff)); s4(rnd() & 0x1fff);
+				}
 				// a write to the cartridge's ROM: never driven, nothing stored
 				wrc(1, rnd(), rnd());
 				s5(rnd() & 0x1fff);

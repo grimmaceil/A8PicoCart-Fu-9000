@@ -93,7 +93,7 @@ game or program of the type, where one was found on the NAS
 | 33, 34, 35 Switchable XEGS 32K-128K | `BIGRAND33.CAR` (32,784), `34` (65,552), `35` (131,088) | `Switchable XEGS 32 KB (33).car`, `64 KB (34)`, `128 KB (35)` |
 | 36, 37, 38 Switchable XEGS 256K-1 MB (new) | `BIGRAND36.CAR` (262,160), `37` (524,304), `38` (1,048,592) | `Switchable XEGS 256 KB (36).car`, `512 KB (37)`, `1 MB (38)` |
 | 17 Atrax 128K | `BIGRAND17.CAR` (131,088) | `Decoded Atrax 128 K (17).car` |
-| 18 Bounty Bob 40K | none: 4K banks, switched by reads of the cartridge | no game image found: **the one type with nothing to test it with** (the simulation alone) |
+| 18 Bounty Bob 40K | none: 4K banks, switched by accesses (reads or writes) to $8FF6-$8FF9 and $9FF6-$9FF9 | the user's own game file (2026-12-20): plays on the 800; on the 800XL it locked up in play up to v0.3.14 (a switch lost on core 1's late path), fixed in v0.3.15 |
 | 26 MegaCart 16K | none: one bank | `MegaCart 16 KB (26).car` |
 | 27, 28, 29 MegaCart 32K-128K | `BIGRAND27.CAR` (32,784), `28` (65,552), `29` (131,088) | `MegaCart 32 KB (27).car`, `64 KB (28)`, `128 KB (29)` |
 | 30, 31, 32, 64 MegaCart 256K-2 MB | `BIGRAND30.CAR` (262,160), `31` (524,304), `32` (1,048,592), `64` (2,097,168) | `MegaCart 256 KB (30).car`, `512 KB (31)`, `1 MB (32)`, `2 MB (64)` (Prince of Persia's MegaCart image needs 128K of RAM: not a test) |

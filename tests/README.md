@@ -2,6 +2,17 @@
 
 None of these need an Atari.
 
+**From v0.3.15: Bounty Bob as the game switches.** `sim/bus_sim.mjs`'s
+cartridge script for type 18 switches by writes too (`STA $8FF6` .. `STA
+$9FF9` from the game's table at $A001, each with its `RTS`: the fourth
+cycle of the STA, then the RAM cycles of the stack), then reads the 4K
+just switched a few cycles on; and 400 switches right after cycles that
+aren't the cart's (the game's `LDA $9FF9` run from RAM at $0DF0), with
+1-12 RAM cycles before most and hundreds before some, so that the fill
+is at every kind of step there. v0.3.14 on the XL bus: 200 bytes wrong
+(core 1's late path took the switch's sample and skipped `.L_sel`); the
+400/800 bus and v0.3.15: none.
+
 **From v0.3.14: an XEX from flash** (the RAM design's step 3).
 `run_tests.sh` makes `sim/flashfs-x.img` (BIGXEX.XEX: 135,468 bytes of
 BIGPAT, over the old 128K limit, its last page part of one).

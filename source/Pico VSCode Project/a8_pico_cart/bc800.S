@@ -1104,6 +1104,9 @@
 	.endif
 @ (both machines: after a step's flash read in the cart's own cycle, r2 = SysTick before it was set from now)
 .L\name\()_late3:
+	.if	\xl
+	ldr	r3, [sp, #P_BB]			@ (in the wait for the sample below)
+	.endif
 	ldr	r1, [sp, #P_END]
 	subs	r2, r1, r2				@ past the end by so many cycles, then
 	ldr	r1, [sp, #P_CC_HI]
@@ -1115,7 +1118,18 @@
 	bhi	1b
 	ldr	r0, [r4, #GPIO_IN]
 	BC8_OE
+	.if	\xl
+@ Bounty Bob: this sample to .L_sel, where alone its switches are seen (an access to $8FF6-$9FF9 here was lost
+@ before v0.3.15, and the wrong 4K served from then on: the game's JSR $A001 (STA $8FF6), then LDA $9FF9 run from
+@ RAM, a late step of the fill in a RAM cycle between; the XL/XE alone, found 2026-12-20). .L_sel takes no step
+@ for it, as here. The other types: 2 cycles more here, after D0-D7, long before PHI2's rise: no pin later
+	cmp	r3, #0
+	bne	2f
+	.endif
 	b	.L\name\()_rise
+	.if	\xl
+2:	b	.L\name\()_sel
+	.endif
 @ ---- the steps that read no flash (r1 = the state) ----
 .L\name\()_other:
 	cmp	r1, #16
