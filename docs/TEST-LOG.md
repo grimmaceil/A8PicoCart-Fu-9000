@@ -17,6 +17,68 @@ keeps the history, superseded builds included.
   (`sim/run_all.sh`, "runs, 0 unexpected") and Altirra (`run_all.py`,
   "cases, 0 failures"): [../tests/README.md](../tests/README.md).
 
+## NES: the cart's v0.3.19 merged
+
+**`fb883f0` (2026-12-21, Task M): the cart's `video-pal` 2325b93
+(v0.3.19) merged into `nes`, md5 `f79becd1`; not flashed.** Still named
+v0.0.2 (`version.inc` the fork's); it replaces Task 7a's and Task 5's
+v0.0.2 (md5 `c0401c33`, never handed over). The cart's nine commits past
+`cart-base` are its rows in the table below, v0.3.13 to v0.3.19: the
+packed views and the 2-byte sector list, the XEX from flash with core 1
+reading the next page ahead, Bounty Bob on an XL/XE, the read-ahead a word
+at a time. A real merge with three conflicts, both sides kept
+(`.gitignore`, `run_all.sh`'s list of images, `version.inc`); every other
+file merged by itself, each the cart's v0.3.19 plus exactly the fork's
+lines. `rom.h` and `vplayer.h` are the cart's v0.3.19 (`vplayer.asm` has
+not changed since 70c7f57, so `nplayer.asm` stands); `mkrom.py --check`:
+all three match. The NES code needed nothing: `cart_ram` (128K), the video
+session's windows, ring and image, `vtrace_t` at the end, `bc_env_t` and
+`bc_env_init`/`bc_ssi`/`bc_leave`, `flash_fs_sector_offset` and FatFs are
+as they were. A NES session's `cart_ram` is 97,080 of 131,072 bytes
+(44,352 + 512 + 8,200 + 324 + 26,920 + 348 + 16,424), as before.
+
+The identity reference is now the cart's own build of 2325b93
+(`~/nes-ref19-build`, text 221,680; 70c7f57's is kept).
+`tests/engine_identity.py` with the plan's 14 and the cart's timed code as
+v0.3.19 has it (`feed_XEX_loader` and its `_ras`, `emulate_bank3`,
+`bc_xex_enter`, `xex_ahead`, `bc8_bank`, `bc8_bankx`, `bc_read8`,
+`bc_read16`, `bc8_enter.constprop.0`, `bc8_preflight.constprop.0`): **25
+`same`, none missing**. `hardfault_report` differs by the release only, as
+before the merge: 8 instructions first, the cart's body 16 bytes on, one
+register choice in the red picture's loop (`mov ip` and `add`) and one
+branch fewer at its end. `isr_hardfault` is `same`, in RAM. The cart's
+other bus loops (`emulate_atr400_b3` and `_ras`, `emulate_reader` and
+`_ras`, `atr400_core1`, `reader_core1`, `bank3_selftest_loop`,
+`ram_probe_loop`) are `same`. **Open: `emulate_atr400`** (the 400/800's
+ATR mode on core 1; not in the list) differs from the cart's by its stack
+slots alone: three spilled values at `sp+16/20/24` in another order, with
+the same instructions, encodings and cycles. It was `same` before the
+merge and in each parent alone, so the difference is the compiler's, not
+the code's (bisected to `is_nes_file`'s call in OPEN_ITEM beside the
+cart's v0.3.19 lines in the same file).
+
+| | the cart's v0.3.19 | `a51eaa1` (before) | `fb883f0` (merged) |
+|---|---|---|---|
+| `arm-none-eabi-size` text | 221,680 | 288,824 | 290,536 (+1,712) |
+| `.data` (`size -A`) | 16,428 | 17,020 | 17,020 |
+| `.bss` (`size -A`) | 16,984 | 24,012 | 24,024 (+12) |
+| `__bss_end__` | 0x2003b6c0 | 0x2003d3dc | 0x2003d490 |
+| `__HeapLimit` | 0x2003bec0 | 0x2003dbdc | 0x2003dc90 |
+| free below `__StackLimit` (0x20040000) | 16,704 | 9,252 | 9,072 (-180, as v0.3.11 to v0.3.19) |
+
+Checks on `f79becd1`: the build without warnings; `stack_room` ok (core 0
+7,448 bytes deep of 7,936, core 1 136 of 256, the engine's 4,092);
+`ram_only` PASS (7 functions, `xex_ahead`'s rule too); `run_tests` with
+Pac-Man and with Galaga PASS (`test_nes` 711 cases, `test_bigcart`
+351,973 checks, vsim's 997 runs and its nine NES sessions); single bus
+simulation runs: `nestest` on both buses PASS and its control fails, the
+cart's `bigcart=xex` on both buses PASS; `sim/video_run.sh` with Pac-Man
+and Galaga (`NES_ROM2`): 30 runs PASS, every pins line
+`{13-20, 26, 27}`. Busy a NES frame by rp2040js's count (not the Pico's):
+Pac-Man 44 frames, mean 9,909 us, 5,109 to 15,215 (before the merge
+9,909, 5,108 to 15,216; the 800XL's run 9,909); Galaga 9,972, 4,968 to
+15,498; no underruns.
+
 ## NES, v0.0.1
 
 **v0.0.1 as handed over (2026-12-20): Task 4c's review fixes, round 1
