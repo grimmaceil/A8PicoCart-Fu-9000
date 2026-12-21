@@ -1,5 +1,15 @@
 # A8PicoNES: hand-off, 2026-12-21
 
+**The plan in force (written later the same day, the user's order): `docs/superpowers/plans/2026-12-21-ram-then-nes-cartridges.md`.**
+The cart's line stopped at v0.3.19 (tested to release-candidate level) and its
+RAM recovery is carried on here: the arena first, then the measuring build
+and the cheap cycle options, the emulator's hot code in RAM, the cartridge
+engine (design approved; gate: 0 underruns in two minutes of play), the
+stream made modular. `cart/video-pal` cfb33d5 (docs) is merged. Next step:
+the plan's Task 0 (v0.0.3's two files off the cart), then Task A0. The
+plan's "Decisions the user still owns" are open. What follows is the state
+that plan starts from.
+
 Start here. The fork is the A8PicoCart firmware (merged with the cart's
 v0.3.19, `cart/video-pal` 2325b93) plus NES games played through the Atari.
 Design and plan: `docs/superpowers/specs/2026-12-19-nes-grey-first-build-design.md`,

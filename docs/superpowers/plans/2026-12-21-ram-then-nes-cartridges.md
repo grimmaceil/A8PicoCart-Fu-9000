@@ -1,0 +1,228 @@
+# The Pico's RAM back, then NES cartridges from flash: Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Carry the cart's RAM recovery on in this fork (the cart's line stopped at v0.3.19; the user, 2026-12-21: "Merge the forks so we can make the space needed for the nes emulator"), use the room to make the emulator faster, then play bank-switched NES cartridges read in place from flash: Contra (mapper 2), Super Mario Bros / Duck Hunt (66), Tetris (1). The stream code becomes modular where this work opens it.
+
+**Architecture:** Each stage ends on the user's machine. **A**: `cart_ram` becomes the arena (`arena.h`: one layout a session, the NES one of them), malloc goes, `atari_cart_main` moves to flash, RAM code is loaded by state. **B**: a measuring build (the chip's flash-cache counters, a time split), then the cheap cycle options. **C**: the emulator's picture, sound and line code run from RAM in a NES session. **D**: the cartridge engine: a 2-byte sector table and a read check at open, a flat program view and a graphics view over flash, mappers as a table. **E**: one virtual pad, raw inputs, one 6502 player. **F**: `fs_map` from flash (the riskiest RAM step) and the first plan's open items.
+
+**Tech Stack:** as the first plan's (`2026-12-19-nes-grey-first-build.md`): C11/C++17 on the Pico SDK 1.5.1 in WSL `Ubuntu` (`BUILD_DIR=~/nes-build ./build.sh`), MADS via `tools/mkrom.py`, host tests (`tests/run_tests.sh`), the simulations (`tests/sim`, `tests/video`) through `tests/bench.py`.
+
+**Specs:** `docs/superpowers/specs/2026-12-19-cart-ram-shrink-design.md` (§6-§9, §13: stage A), `2026-12-21-nes-cycle-budget-notes.md` (stages B, C), `2026-12-21-nes-mapper-engine-design.md` (stage D; approved by the user 2026-12-21 with the gate below; its last section holds what the survey settled). The survey this plan rests on, with a checker's verdicts in each file, and the plan's own review: `.superpowers/survey-2026-12-21/` (git-ignored): `survey-ram-map.md`, `survey-arena-users.md`, `survey-unload-share.md`, `survey-mapper-sites.md`, `survey-stream-seams.md`. A task's brief names the survey file and section it starts from. `FW` = `source/Pico VSCode Project/a8_pico_cart`.
+
+## Global Constraints
+
+The first plan's Global Constraints hold but for the four this plan changes on purpose:
+
+- "Scope is 30 pictures a second in grey and nothing else": stage D adds mappers, stage E a second and third button (Joy2B+).
+- "The cart's own files change only where the NES needs a hook": stage A edits the cart's own code (`atari_cart.c`, `bigcart.c:55`, `:301`, `flash_test.c`, the linker script): the cart's RAM work is carried on here.
+- "All `$D5xx` writes ... in blank lines": Task E4 writes the stick in every line's horizontal blank (its own proof there).
+- "Videos keep `vplayer`": until Task E5.
+
+New here:
+
+- **v0.3.19 is the baseline, tested to release-candidate level** (the user, 2026-12-21). What it showed working is not retested; a step retests what it touched. The identity reference stays the cart's own build of v0.3.19 (`~/nes-ref19-build`), list `L` as in the first plan.
+- **Pins first.** Before any build goes on the cart: `tests/engine_identity.py`, the firmware simulation with every pin watched (`tests/sim/video_run.sh` with `NES_ROM`, `NES_ROM2`: every pin line `{13-20, 26, 27}`), then the bench runs the task names.
+- **`cart_engines.h`, `bank3_engines.h`, `bc800.S` are not edited** in any stage. No instruction of a pinned function may differ from the reference, bar `emulate_atr400`'s known three stack slots and what decision 5 names. Stage A's allowed differences are of two kinds only, each listed by name in its task: **literals** (an address word moved: Task A1's nine) and **callers** (the same body, called from another place: Tasks A3, D1).
+- **One change a flash**: each task that changes the firmware is its own `v0.0.x` build (next: v0.0.4), its UF2 md5 said before it is copied; flashed over serial (`B`) onto the NES cart only, the cart out of the Atari. **After every flash, before the cart leaves USB: `?` answers** (the next flash depends on it).
+- **The gate of stages B-E** (the user, 2026-12-21): identity, the pin-watched simulation with both NES ROMs, vsim `source=nes`, the bench; then on the 800XL two minutes of real play of the step's game(s): **0 underruns** in `/NESTIME.TXT`; the mean busy time is recorded beside the last build's, no bar on it. **The gate of stage A**: identity (literals and callers only where the task names them), the pin-watched simulation, the bench runs for what the step touched, then the user's machines with the short list the task gives.
+- **The scene**: one game and place in it, written in TEST-LOG by the file's size and CRC-32, played for every measurement from B2 on. Host pictures are kept under `.superpowers/` (git-ignored), never committed.
+- **Tight code, dense comments** (in every brief for an agent that writes code): the fewest lines and layers that do the job, no wrappers or helpers for their own sake, no defensive checks the hardware can't produce, smallest types, flags as bits, constants in flash; speed, not style; comments carry the why, the timing, the hardware.
+- **Behaviour is the documented or measured hardware's.** A mapper task starts by reading the NESdev page for that mapper and writing the model from it (the survey's mapper facts are from memory and marked so); a device task (trak-ball, Joy2B+) starts from a reference or a dump of the user's own unit.
+- **ROMs never in the repo, nor anything made from one.** A test names a game by size and CRC-32 only and prints SKIP without the file: Contra (U) 131,088 `C50A8304`; Super Mario Bros - Duck Hunt (U) 81,936 `666EE28E`; Tetris (U) [!] 49,168 `0DD66846`. Files are read from the user's NES folder, read only.
+- Each task: an implementer from a written brief, then a reviewer; the controller pushes `origin nes` only after a clean review. No task starts before the one before it has passed its gate, unless the plan says otherwise (stage E's order is in its heading).
+
+## Decisions the user still owns (my recommendation is what the plan does)
+
+1. **The identity check's rule for stage A.** Moving a session's place changes an address word in nine pinned functions, and moving `atari_cart_main` to flash changes who calls six; the script reports both as `DIFF`. Recommended: it gains two verdicts, `literals` and `callers` (Task A0), and each task accepts exactly the names it lists. This changes the gate's tool, so it is the user's call.
+2. **Open disks are forgotten, not closed** when another session starts (the RAM design's rule, §6: `mountedATRs` moves into the arena; every disk write is already synced at once). A behaviour change in the cart's own code.
+3. **A video's key stop with the one player** (Task E5): with raw inputs only, the stop is decided on the Pico and videos would need the trace build (`A8_LOG=1`, the default) as the NES does.
+4. **The licence** (GPL-2 with the NES core) before anything is published: unchanged from the first plan's Task 8.
+5. **`vt_irq` changes in Task E4** (core 0's interrupt handler, never on the bus, but one of the 34 pinned names): from E4 on its difference is accepted by name, with `emulate_video`, `emulate_video_ras`, `video_core1` still `same`.
+6. **Where a port's device and an encoder's speed are set** (Task E4): recommended, keys in the session, read from the raw record on the Pico, kept for the session; the menu ROM stays byte-identical. Keeping them across sessions (a file, a menu page) is a later choice.
+
+## Where the RAM stands and what each step gives (the survey, counted from the v0.0.3 map)
+
+| | Free main RAM, one block |
+|---|---|
+| today (v0.0.3; v0.3.19 had 16,704) | 9,056 |
+| A1 the arena, 97,252 bytes, `mountedATRs` in | about 43,476 |
+| A2 malloc out (3,080) | about 46,556 |
+| A3 `atari_cart_main` and its 76 own veneers to flash (7,700) | about 54,256 |
+| A4 RAM code by state (7,896 less new veneers) | about 62,150 |
+| C1 the NES's RAM code (12.1 KB and its veneers), there in every state | about 49,700 |
+| after stage D (the NES row 92,698) | about 53,600 (INFERRED) |
+| F1 `fs_map` from flash (53,248) | about 106,900 |
+
+If the 6502 set joins C1 (17.4 KB at -O2), the last three rows are that much lower.
+
+---
+
+## Task 0: v0.0.3's files, before anything else is flashed
+
+Every NES session's normal end rewrites `/NESTIME.TXT`, and `/VIDTRACE.TXT` is written only at the start after the cart's button (or a fault) in mid-session; a normal end clears the trace. So one session gives one file.
+
+- [ ] The user, on v0.0.3 in the Atari: a game ended with ESC; then a game ended with **the cart's button in mid-game**; then the cart to USB.
+- [ ] Copy both files into `.superpowers/hw-2026-12-21/` and their figures into TEST-LOG: the histogram (frames drawn and not), underruns, and from the trace its `bus` line and **9 entries a field with the six input writes** (the hardware proof of the input path). Back the drive up. No build.
+
+## Stage A: the RAM
+
+### Task A0: the identity check can say "literals" and "callers"
+
+**Files:** `tests/engine_identity.py`; `tests/README.md` (one paragraph).
+
+- [ ] `literals`: the two bodies have the same instructions in the same order with the same sizes and pc-relative offsets, and differ only in literal-pool words; each differing word printed (`symbol+old -> symbol+new`, or the plain numbers). `callers`: the body `same`, the set of `bl` callers differs; both sets printed. `same` and `DIFF` keep their meaning; the exit code is non-zero for `DIFF` and `missing` only.
+- [ ] Prove it on what exists: HEAD against `~/nes-ref19-build` still gives 33 `same` and `emulate_atr400` `DIFF` (its instructions differ); a scratch ELF with one `cart_ram` offset changed gives `literals` for that function alone.
+- [ ] Commit. No firmware change, no flash.
+
+### Task A1: the arena (`arena.h`), a session's places at a time
+
+**Start from:** `survey-arena-users.md` (its proposed `arena.h` in full, the file:line list, the nine functions and their words), the RAM design §6.
+
+**The layout** (bytes from the arena's start; the symbol keeps the name `cart_ram`, which the simulations and `bc8_preflight` find by name; its size becomes `ARENA_SIZE`):
+
+| Place | Offset | What |
+|---|---|---|
+| the cartridge engine | 0-68,928 | as today (`BC8_*`); the XEX's list and the CAS's file at 0 |
+| `AR_BANK3` | 68,928-85,312 | bank 3's RAM, **fixed after the engine**, not "the arena's last 16K": no later layout moves the word in three Atari engines |
+| the video | 0-71,792 | as today: windows, ring, image, stream, file |
+| `AR_VT` | 71,792-88,216 | the trace, **fixed after the video's file**; it lies over bank 3's RAM as it does today (only the video engine and `vt_irq` write it) |
+| the NES | 44,352-71,620 | the emulator's RAM (26,920) and `bc_env_t` (348) where a video has its stream; above the trace, 88,216-97,252: the piece, the graphics copy, the sector table (stage D replaces these three with its tables) |
+| the menu | 0-18,380 | folder list, `search_dirs`, the probe's log; the reader from 18,380 up; K's self-test in `AR_BANK3` |
+| the disks | 18,380-30,052 | `mountedATRs` (600, in from its own array), ATX, BASIC's image; `prn_scan` at 0 |
+| the sled | 0-8,192 | until the 6502 writes `$D5DF` |
+| USB | 0-32,768 | as today |
+
+`ARENA_SIZE` = 97,252 (`A8_LOG=1`), each session's `_Static_assert` beside its places in `arena.h`; no `*_AT` into the arena anywhere else.
+
+**The nine pinned functions whose literal words move** (and no instruction): `emulate_video`, `emulate_video_ras` (3 words each: the trace's `seq`, `mstd`, `seen`), `video_core1` (1), `vt_irq` (2), `emulate_reset_sled_ras` (1), `emulate_bank3` (2), `emulate_atr400_b3` (2), `bank3_selftest_loop` (1), `ram_probe_loop` (1). Any other pinned function not `same`, or an instruction changed in these nine, fails the step: put the place back and find another way (GCC re-laid `emulate_atr400` once for an unrelated edit to `atari_cart.c`).
+
+- [ ] **Step 1: `arena.h` and the NES and video rows.** The header with every place and assert, included by `atari_cart.c`, `bigcart.c`, `flash_test.c` only (it needs `video.h`, `ff.h`, `atari_cart.h`, `bank3.h`, `nes_video.h` before it; `nes_video.h` itself must not include it: the emulator's files and the host tests include `nes_video.h` without `ff.h`). `NES_DATA_AT` (`nes_video.h:32`, one user at `atari_cart.c:2268`) is deleted; `nes_open`/`nes_run`, the video's places and the trace (`atari_cart.c:1423-1427`, `:2085-2098`, `:2268-2274`) take theirs from `arena.h`. The array keeps 131,072 for now. Build; identity: the four trace users `literals`, the rest as before. `tests/run_tests.sh`, vsim (`tests/video/vsim.c:270`), `video_sim.mjs:1092`. Commit.
+- [ ] **Step 2: the cartridge, the feed, bank 3.** `AR_BANK3`; `bank3_prepare` loses its size argument, `bank3_image_size` goes, `loaded_size` stays only as the CAS's size handed to `bigcart_feed_ram` (`atari_cart.c:1064-1065`, `:1290-1325`, the four callers); `bigcart.c:55`, `:301`; `bus_sim.mjs:381`, `:2651`, `:2879`, `:3978`, `:4007`; `test_bigcart.c:229`, `:260`. Identity: `emulate_bank3`, `emulate_atr400_b3`, `bank3_selftest_loop` `literals`. Commit.
+- [ ] **Step 3: the menu, the reader, the probe, the sled, the disks, USB.** Their places (`atari_cart.c:207`, `:299-303`, `:780-796`, `:874-920`, `:1226`, `:1309`, `:1820`'s assert into `arena.h`, `:2431-2464`, `:3047-3051`; `flash_test.c:54`; BASIC's place in `bus_sim.mjs:394`, `:3996`). `mountedATRs` into the arena; `unmount_drives` only sets `num_drives = 0` (decision 2: the reader's state, a cartridge's views and a CAS's file then lie over the old FILs, and an `f_close` on those bytes is the fault to avoid). Identity: `emulate_reset_sled_ras`, `ram_probe_loop` `literals`. Commit.
+- [ ] **Step 4: the array shrinks to `ARENA_SIZE`.** The two externs; the tests' own 131072 / 104K / `0x1A000` numbers; the feed's white box reads 512 pages of `cart_ram` (`bus_sim.mjs:303`, `:413`, `:3980-3984`): its pages limited to `ARENA_SIZE / 256`, the fill not past the array (it would land on `boot_rom`); the stale comment at `tests/sim/run_all.sh:349-350`. Build v0.0.4. `nm`: free RAM about 43.4K (the number into TEST-LOG). `ram_only.sh`, `stack_room.sh`, `check_private.py`.
+- [ ] **Step 5: the simulations** (every session's place moved, so one run a session, no more): the pin-watched `video_run.sh` with both NES ROMs; through the bench queue the sixteen bus runs the cart's trial merge used (the XEX feed on both machines and with bank 3, Remember, bank 3 launches, 16K carts, disks, tapes), a video, the reader, one `sled` run, one probe run, one K self-test run (400/800), `usb_sim.mjs cmd=F`, and the two sequences for decision 2: mount (not started), reader, mount, start; mount, cartridge, RESET, mount.
+- [ ] **Step 6: the user's machines**, v0.0.4. Five of the nine moved words run only on a 400/800, so **on the 800**: a menu start (the probe's RAM line), K on (the self-test), a cartridge and an XEX with bank 3, a disk with BASIC and bank 3, the cart's button from a running program (the sled), the button in mid-video and then `/VIDTRACE.TXT`. **On the 800XL**: a cartridge, a disk, an XEX, a video, the reader, a NES game, the cart's button. Commit, push.
+
+### Task A2: malloc out
+
+**Files:** `atari_cart.c` (`stristr`, `:408-411`, its one caller at `:453`: the two `strdup`/`free` become a case-blind compare in place), `CMakeLists.txt` (`PICO_HEAP_SIZE=0`).
+
+- [ ] Host test first: the search's compare on mixed case, an empty needle, a needle longer than the name. Then the change; **the map must hold no `__malloc_av_`** (Task C1 links code where the heap would grow). If a library still pulls malloc in, stop and say which: C1 then needs another answer.
+- [ ] Identity as after A1. The menu's search in the bus simulation (one run). v0.0.5 on the 800XL: a search. Commit, push.
+
+### Task A3: `atari_cart_main` to flash
+
+**Start from:** the RAM design §7; `survey-unload-share.md` (76 veneers are its alone; the clock is raised at about `atari_cart.c:3014`, `measure_bus_timing` at `:3037`).
+
+- [ ] Take `atari_cart_main` out of the time-critical section. The flash clock is already raised only inside RAM functions (`bc8_enter`, `bc_xex_enter`: `bigcart.c:325`, `:533`); the simulation's "flash code ran at the fast divider" trap must stay silent in every A1 Step 5 run that starts a session (rerun those: this task touches each start).
+- [ ] Identity: `callers` for exactly `emulate_boot_rom`, `emulate_boot_rom_ras`, `measure_bus_timing`, `ram_probe_loop`, `bank3_selftest_loop`, `emulate_reset_sled_ras` (called through a veneer now, not by `bl` from `atari_cart_main`); everything else as after A1. `stack_room.sh` (its 1,312-byte frame stays on the stack). Free RAM about 54K.
+- [ ] v0.0.6 on both machines: A1's Step 6 lists (each start path moved). Commit, push.
+
+### Task A4: RAM code by state
+
+**Start from:** the RAM design §13; `survey-unload-share.md` (the sets and their bytes, the never-unload list, the checker's holes).
+
+**The sets** (this build's sizes): resident 1,616 (the SDK's flash writes and mutexes, the fault path, `bc_ssi`, `bc_leave`, `bc8_preflight`); the menu slot 4,360 (boot ROM loops, the scans, the probe, the self-test, the reader, the sled); the run slot, one of: cartridge 1,004, feed and bank 3 1,088, disks 1,608, video and NES 1,716; USB 3,460 and setup 716 in the menu slot's place before the menu is up. One loader, `ov_load(set)`: one `memcpy` from the set's flash copy to its slot (it replaces the three copies at `atari_cart.c:3044`, `flash_test.c:116`, `:324`).
+
+- [ ] **First, `tests/sim/usb_sim.mjs` gains the `B` command beside `?`** (today nothing tests it, and a wrong first load loses serial flashing: the cart would have to be opened). Commit that alone.
+- [ ] **The linker script only.** The sets are chosen in `memmap_custom.ld` by the input-section names that exist (`.ram_deferred.<function>`, `.time_critical.<function>`), the menu and setup functions matched before `.data`'s `*(.time_critical*)` (`:131`); load addresses in flash, overlapping run addresses a slot. §13's `__ov` macro and its `bc800.S` line are not used: the three engine files are not edited. Every pinned function keeps its instructions and its alignment inside its set.
+- [ ] **The simulation follows**: `bus_sim.mjs:3975-3976` (the white box loads the engine's own set from its load address), `:1148`, `:2581`, `:3653` (a function's range from its set's section; with sets at one address a pc no longer names one function).
+- [ ] `ov_load` at: `atari_cart_main`'s start (setup, then the menu; the clock is raised before `measure_bus_timing`), before `tusb_init` on a USB boot, each command that picks a run state, `video_open`/`nes_open`. Never between `bc_ssi` and a loop. A set holding `vt_irq` is replaced only with `SIO_IRQ_PROC0` off (`video_run` and `nes_run` both remove the handler first: keep that order).
+- [ ] Gate: identity; the pin-watched simulation; one bus run a run state and the USB runs (`?`, `B`, `F`); free RAM about 62K. v0.0.7: flash it, **prove `?` and `B` on the cart before it leaves USB**; then A1's Step 6 lists. Commit, push.
+
+---
+
+## Stage B: measure, then the cheap cycles
+
+### Task B2: the measuring build (core 0 only)
+
+**Start from:** the cycle notes, "What to measure on hardware first".
+
+- [ ] `ns_frame` reads and clears `xip_ctrl_hw->ctr_acc` and `ctr_hit`: misses a frame, summed apart for frames drawn and not (vsim shares `ns_frame` and models only the timer: it gets `xip_ctrl_hw` as zeros). The 1 us timer around: the picture (`InfoNES_PreDrawLine` to `InfoNES_PostDrawLine`); `nes_blend` and `nes_pack` in `ns_line` with the wait between them taken out, as `ns_t0` does; the sound, through a hook in `nes_video.h` around `InfoNES_pAPUHsync`'s call (`InfoNES.cpp:1191`; `UPSTREAM.md` gets the edit); `ns_frame`'s wait. Five more lines in `/NESTIME.TXT`: `NES_TIME_TEXT` (640 for 626 today, `nes_video.h:62`) grows to the new worst case with the comment's count; `tests/test_nes.c` for the text.
+- [ ] The gate; on the 800XL two minutes of **play** of the scene. This is the number stages C and D are judged by. Commit, push.
+
+### Task B3: options 1, 2 and 5 as one build
+
+- [ ] **1** `InfoNES.cpp` (`InfoNES_DrawLine`): clear the sprite buffer and merge only when the scan found a sprite; `UPSTREAM.md`. **2** `K6502_rw.h:80`: `__builtin_expect(wAddr >= 0x8000, 1)`; `-fno-data-sections -fsection-anchors` for `K6502.cpp` alone. **5** `nes_pack` two pixels a 32-bit word (line buffer and `ns_keep` aligned to 4).
+- [ ] Host: refresh the host's reference pictures from the build **before** the change (the survey found them stale), then pictures and sound byte for byte after; option 5 against the old packer on 200,000 random lines as a test.
+- [ ] The gate (option 2 moves one file's variables: identity matters). 800XL: the scene; the split and the misses beside B2's. Commit, push.
+
+### Task B4: option 3, its own build
+
+- [ ] `nes_session.h:112`: `ns_frame` waits two fields ahead, not four (one field less from press to screen). It saves no cycles and is the one option that can add a repeated field, so it is not mixed with B3. vsim `source=nes`: a press's field against the frame that uses it; its slow and underrun cases. The gate; if the 800XL shows underruns B3 did not, it is reverted. Commit, push.
+
+---
+
+## Stage C: the emulator's hot code in RAM
+
+### Task C1: the picture, sound and line set (12.1 KB) runs from RAM in a NES session
+
+**Start from:** the cycle notes' option 4 and its table of sets; A4's loader. Needs A2 (no heap).
+
+- [ ] **Decide first, from B2's and B3's counters**: if misses a drawn frame are not near the model's thousands, this task builds only the empty section and its loader entry (Task D1 needs the home) and says why in TEST-LOG.
+- [ ] An output section `.nes_ram` after `.heap`, `> RAM AT> FLASH`, input name `.nes_ram.*` (a name matching neither `.text*`, `memmap_custom.ld:74`, nor `.time_critical*`, `:131`), `ASSERT(its end <= ORIGIN(RAM) + LENGTH(RAM))` (past that are core 1's stack and core 0's). In it by section attribute: `InfoNES_DrawLine`, `nes_pack`, `nes_blend`, `nes_line`, `InfoNES_HSyncDraw`, `InfoNES_pAPUHsync`, `ApuRenderingWave1-5`, `ApuWriteWave1-5`, `dmcAdvance`, `InfoNES_SoundOutput`, `nes_sound`, `nes_level`, `InfoNES_HSync`, `InfoNES_Cycle`. Loaded by `nes_open` through `ov_load`, before anything in it is called.
+- [ ] The gate; the scene: 0 underruns, the misses and the mean beside B3's. If the counters then say the 6502 set's misses dominate, `K6502.cpp` at -O2 (17.4 KB) joins the set as its own build; otherwise it stays in flash. Commit, push.
+
+---
+
+## Stage D: NES cartridges from flash
+
+**Start from:** the mapper design and `survey-mapper-sites.md` (every site with its line, the counted lookups, the holes). Sites: program reads `K6502_rw.h:120` and the sprite-DMA loop `:513-514`; pattern reads `InfoNES.cpp:1595`, `:1647-1649`, `:1734`, `:1933-1935`, `:2154`, `:2168`, `:2277-2301`, `K6502_rw.h:141`, the `$2007` write guard `:406-408`, `mapper/InfoNES_Mapper_000.cpp:45-50`; the three `nes_start` callers: `atari_cart.c`, `tests/nes/nes_host.cpp`, `tests/video/vsim.c:1178`.
+
+### Task D1: the sector table, the read check, the flat program view; mapper 0 as before
+
+- [ ] **The table**: 2 bytes a 512-byte sector (the cart's form: the flash map's entry; address = base + entry << 9), at its own place in the arena's NES row, for files up to 1,048,592 bytes (2,049 sectors, 4,098 bytes). `nes_open`'s size test (`atari_cart.c:2318`, `NES_FILE_MAX`) and assert (`:2273-2274`) follow; the host's and vsim's arrays sized by the same constant (`nes_host.cpp:82`, `vsim.c:1165`).
+- [ ] **The read check**, the NES's own RAM function shaped like `bc8_preflight` (`bigcart.c:128-142`; `bigcart.c` is not edited), in `.nes_ram`, loaded at `nes_open`'s start before the walk. During the walk each sector is summed at the menu's flash clock. Then `bc_ssi` to the session's clock (125 MHz), **the XIP cache emptied** (`xip_ctrl_hw->flush = 1; (void)xip_ctrl_hw->flush;` as `bigcart.c:328-329`: otherwise the file's last 16 KB are answered from the cache, not the chip), every sector summed again through the cached window the session reads, the cache emptied again, `bc_leave`. A sector that differs refuses the game with the menu's message. Identity: `callers` for `bc_ssi` and `bc_leave` (one more caller), nothing else new. Its bytes into TEST-LOG.
+- [ ] **The view**: `nes_prg[72]`, a word a 512-byte step of the four 8K slots, each word the sector's address less the CPU address it serves; a read is `nes_prg[((a - 0x7FF0) >> 9) + (a >> 13)][a]` (index 4 + 17 x slot + step; 13 cycles compiled alone against today's 11: count it again inside `step`). `nes_map`'s piece for 16K games and `sec[81]` go; the sprite-DMA copy reads byte by byte through the view.
+- [ ] **With it, a pure move (stage E's first piece)**: `nes_pads`, `nes_quit_key`, `nes_pause_key` and their tests, unchanged, into `vpad.c`/`vpad.h`.
+- [ ] Host: `tests/test_nes.c`'s `map_cases` become the view's test (every address of `$8000-$FFFF`, scattered sectors, 16K and 32K files; a 64-bit host's sectors in one block at `slot x 512`); the read check against a block with one flipped byte. `nes_host` pictures of the mapper-0 games byte for byte as before.
+- [ ] The gate; the scene: 0 underruns, the mean beside the last build's (the lookup's cost on hardware). Commit, push.
+
+### Task D2: graphics through the view (mapper 0, no switching): the measurement that gates the rest
+
+- [ ] `nes_chr[24]`: three words a 1K slot (a 1K bank always lies in three sectors), indexed `((ch + 1) >> 5) + (ch >> 6) + 12 x table`, each word less the tile's offset in its 4K table (13 cycles alone, as today's fetch; count it in the tile loop). **One view for ROM and RAM**: a cartridge with graphics RAM has its words point into `PPURAM`; no second path. The `$2007` write guard tests `byVramWriteEnable` (`InfoNES.cpp:848`), not `VROM`. The 8K graphics copy goes.
+- [ ] Every read past one tile through one pointer goes, as the chip reads: fine Y `& 7` (`InfoNES.cpp:1543-1544`; `nYBit` takes the same value) and **all three 8x16 sites** (the sprite draw `:1933-1935`, `InfoNES_SprHitBgLine` `:2154`, the sprite-0 walk `:2277-2301`) fetch tile `ch + (y >> 3)`, row `y & 7`: tiles 30/31 and 62/63 of a 1K bank lie in different sectors. `UPSTREAM.md`.
+- [ ] Host: in `tests/test_nes.c`, every tile 0-255 of both tables, rows 0-7, both planes, and the `$2007` form, against a file with scattered sectors, with ROM words and with RAM words. `nes_host` pictures of the mapper-0 games before and after: any differing picture is looked at and explained before the step passes.
+- [ ] The gate. **If the misses a drawn frame or an underrun say tiles from flash cost too much, stop: the design goes back to the user.** (The cache model: +880 to +980 misses a drawn frame with the picture code in flash, under 260 with it in RAM.)
+
+### Task D3: mappers 2 and 66, then 3 and 7
+
+- [ ] First: the NESdev pages for the four; the host model written from them (not from upstream's files). A const row a type (which bits switch which slots, slot sizes, mirroring, a flags byte), one `MapperWrite`, one init; a switch refills the slot's words from the sector table in a plain loop (about 140 cycles an 8K slot, 54 a 1K slot). `nes_check` accepts the type and sizes that match the header, and refuses the rest with the menu's message. Bus conflicts are not modelled.
+- [ ] Host: the type table against the model, random register writes, every address of both windows, scattered sectors; `nes_host` plays Contra and Super Mario Bros / Duck Hunt to pictures (by size and CRC, SKIP without the file).
+- [ ] The gate, the pin-watched simulation with a banked game; 800XL: two minutes of play of each: 0 underruns. Commit, push.
+
+### Task D4: mapper 1 (MMC1): Tetris
+
+- [ ] First the NESdev page. The 6502 core writes once for a read-modify-write instruction, the new value only; the hardware writes the old value, then the new, and MMC1 takes the first and ignores the second (so `INC` on a `$FF` byte resets it). The twelve single-write macros (`K6502.cpp`: DEC `:144`, INC `:150`, ASL `:162`, LSR `:172`, ROL `:183`, ROR `:195`, SLO `:223`, RLA `:235`, SRE `:248`, RRA `:260`, DCP `:280`, ISC `:287`) pass the old value to the mapper **only when the type's row has the MMC1 flag bit**, the new value otherwise (the latches of 2, 3, 7, 66 and MMC3 keep the second write). `step()` disassembled again for size and branch reach (upstream's warning at `K6502_rw.h:82-100`); the mapper-0 mean beside the last build's. State: 5 bytes. Boards with 32K of program (Tetris's, by its sizes) are checked against the page.
+- [ ] Host: the model with the serial writes, the reset bit, both program modes, both graphics modes, an `INC` on a `$FF` byte; `nes_host` plays Tetris to pictures. The gate with Tetris. Commit, push.
+
+### Task D5: mapper 4 (MMC3)
+
+- [ ] First the NESdev page. The line renderer has no A12: the counter is clocked at `MapperHSync` once a visible line (0-239, and the pre-render line as the page says) of **every** frame, drawn or not, while `PPU_R1` shows background or sprites: right for the usual setup (background at `$0000`, sprites at `$1000`), a known difference otherwise, said in the README. State about 13 bytes. No game of the first three needs it: started on the user's word, with the game they name. It holds nothing else up.
+
+---
+
+## Stage E: the stream, modular (E3 after D4's gate; each of E3, E4, E5 its own `v0.0.x` and the gate of stages B-E)
+
+**Start from:** `survey-stream-seams.md` and the hand-off's input section. No engine file is edited. In a session core 1's `emulate_video` compares only `$D5F4`, `$F0`, `$F2`, `$F1`, `$DF` on a write (`cart_engines.h:262-306`); every other `$D5xx` write goes to the trace. (Other engines do use `$D5E0` up: the reader, the disks, the menu. None runs in a session.)
+
+- [ ] **E1 (done inside D1): the pad code in `vpad.c`.**
+- [ ] **E3: the raw record and the virtual pad.** Ten bytes at `$D5E0-$D5E9`: PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE, POT0-3. **One register a blank line** (the user: "one read and write a blank line, not a burst"): ten field-end lines, the read's and the store's operands stepped (self-modified: `sta abs,X` would put a dummy cart read before each write), `CNT` adjusted; POTGO written **after** the four pot reads (SKCTL is 3, the slow scan: 228 lines fit a field). The field-end code is in page 0 with 15 bytes free before `A8PC` at `$06FC`: the loop is assembled first, and if it does not fit there the task stops and says so. On the Pico: `ns_frame` takes ten (`r < 10`), `NS_SCAN` 32, the pots idle at 228 from `ns_open` (else two buttons read pressed until the first field); `vpad_t` grows as it is filled: 8 buttons in NES bit order, a byte of extra buttons (Joy2B+: a pot below open, 228, is pressed; the Joy2B+ wiring reference read first), the two raw pots; an 8-byte map a core in flash, the NES's the identity. `tests/video/vsim.c:475`, `:555-559`, `:1177`. Host tests of the scan.
+- [ ] **E4: the stick every line, encoders with a speed adjustment.** Needs the cycle notes' option 6 first (`PRIOR` out of the line loop makes the room; today `vid_build_field` gives blank lines `$41` and picture lines the field's value (`video.c:52`), so "once a field" changes the blank lines of a GTIA 10 field: shown in vsim and on the screen before it is kept). The stick write sits in the horizontal blank of every line with at least three bus cycles not the cart's after it (ANTIC's display-list and window fetches counted, both passes of the pin-watched simulation). `vt_irq` keeps input writes itself, out of the ring (which would hold 3.9 fields, not 113): decision 5; its growth a multiple of 4 and last in its set, `emulate_video`, `emulate_video_ras`, `video_core1` still `same`; the decoder (`vpad_enc`: `dx`, `dy` as int8 counts a field, scaled by the speed) and its table in the same RAM set (15,734 calls a second from an interrupt). The trace then shows no inputs (Task 0 took that proof). A device a port (stick, trak-ball, driving controller: a ball's pulses otherwise read as stick directions) and the speed: decision 6. The trak-ball's convention (which bit is direction, which motion, which edges) from Atari's document or a per-line PORTA dump of the user's own ball; the 1351's joystick mode tried the same way.
+- [ ] **E5: one 6502 player** (`splayer.asm`) with a mode table from the Pico (the two players differ in 12 bytes of code); videos move to it last, after decision 3. The Pico's key stop is armed only after a field with every key up (`vplayer.asm:75`, `:205-209`: the key that started the video is still down); vsim case: the start key held. Its gate also a video on both machines.
+
+## Stage F: after the cartridges
+
+- [ ] **F1 `fs_map` from flash** (the RAM design §7, step 8; 53,248 bytes): reads through XIP, two dirty map blocks in RAM, static (no 4K local: core 0's deepest path is the flash write, 7,448 of 7,936 bytes; `stack_room.sh`). `tests/test_flash_fs.c` first (writes over 1, 2 and 3 map blocks, a flush, a remount). The simulations cannot write flash, so on the cart: an ATR sector write, a print file's sync, a USB copy of a large file, RESET FLASH, then `B`. Its own build, a backup of the cart's drive before it.
+- [ ] **F2** the first plan's open items: Task 7's four review minors, Task 8 (README, DEVELOPMENT, TEST-LOG, credits, the GPL texts, decision 4), the whole-branch review; the docs clean-up the cart's hand-off asks for (`docs/SESSION-2026-12-21.md`, "Next 1").
+
+## Review focus
+
+1. **A place moved in the arena that an engine holds as a number**: Task A1's nine, word by word; anything else is a failure.
+2. **Two sessions' data alive at once** (BASIC with a mounted disk and bank 3; the trace over bank 3's RAM after the cart's button; the reader's state over `mountedATRs`): each layout's assert, decision 2's two sequences, the start's `VT_MAGIC` test.
+3. **A wrong first set on a USB boot** (A4): `?` and `B` in the simulation and on the cart before it leaves USB.
+4. **Flash code run at the fast divider** after `atari_cart_main` moved (A3) or a set was not loaded (A4): the simulation's trap in every session start.
+5. **A banked game whose sectors are scattered, at a bank boundary inside a sector** (D1-D3), and an 8x16 sprite whose two tiles lie in different sectors (D2): every address and tile against the model.
+6. **A read-modify-write on a mapper register** (D4: MMC1 takes the old value, every other type the new), and a graphics-RAM game after D2 (`$2007` writes still land).
+7. **The read check answered by the cache** (D1): the flush before the fast pass.

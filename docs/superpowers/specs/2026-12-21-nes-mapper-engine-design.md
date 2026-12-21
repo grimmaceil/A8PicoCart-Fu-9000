@@ -1,6 +1,6 @@
 # NES cartridges with bank switching, read in place from flash
 
-Design, 2026-12-21. Nothing here is built or measured. Groundwork with the
+Design, 2026-12-21. Approved by the owner 2026-12-21 with the gate at the end; nothing here is built or measured. Where the last section ("Settled by the survey") differs from the text above it, the last section holds. Groundwork with the
 source cites and the census of the owner's games:
 `2026-12-21-nes-mapper-engine-notes.md` (same folder). State of the fork:
 `docs/SESSION-2026-12-21-NES.md`.
@@ -166,7 +166,7 @@ Atari cartridges are checked.
   `bigcart.c` stays as merged (its preflight is among the timed functions the
   identity check pins).
 
-## The gate (to confirm with the owner)
+## The gate (confirmed by the owner, 2026-12-21)
 
 On the owner's 800XL, two minutes of play of the step's test game(s): **0
 underruns** in `/NESTIME.TXT` (the Atari never repeats a field) and a mean
@@ -174,3 +174,56 @@ busy time recorded beside the last build's. The first build's 14 ms bar was
 for the bare emulator; v0.0.1 measured 13,692 us, so a mean bar would leave
 0.3 ms and the lookups alone would fail it while the picture stays whole.
 `/NESTIME.TXT` of v0.0.3 is the baseline and is read before step 1.
+
+## Settled by the survey (2026-12-21; the plan: `../plans/2026-12-21-ram-then-nes-cartridges.md`)
+
+A read of the code against this design, each claim checked by a second
+reader (the reports are kept outside git, `.superpowers/survey-2026-12-21/`).
+The decisions are the owner's as above; these are the builder's answers and
+the corrections.
+
+- **The program view is flat**: `nes_prg[72]`, indexed
+  `((a - 0x7FF0) >> 9) + (a >> 13)` (= 4 + 17 x slot + i). Compiled alone it
+  is 13 cycles against today's 11: the "+2" above holds for this shape, not
+  for four rows of 17 (16) or of 32 (15).
+- **A 1K graphics bank always lies in three sectors**, not "two or three".
+  The graphics view is `nes_chr[24]`, indexed
+  `((ch + 1) >> 5) + (ch >> 6) + 12 x table`, each word less the tile's
+  offset in its 4K table: 13 cycles alone, as today's fetch.
+- **One graphics view for ROM and RAM**: a cartridge with graphics RAM has
+  its words point into `PPURAM`. The "one test of the cartridge's kind" is
+  only in the `$2007` write guard (`K6502_rw.h:406-408`), which this design
+  missed: with `VROM` gone it would let every write through.
+- **MMC1 and read-modify-write.** The 6502 core writes once for such an
+  instruction, the new value only; the hardware sees the old value and then
+  the new, and MMC1 takes the first. So "ignores a write on the cycle after
+  a write" is done by passing the old value to the mapper, and nothing
+  after it in that instruction, **for a type whose row has the MMC1 flag
+  only** (an `INC` on a `$FF` byte then resets MMC1, as on the hardware);
+  the latches of every other type keep the second write, the new value.
+  Twelve macros in `K6502.cpp` write this way.
+- **MMC3's counter is clocked once a visible line of every frame**, drawn
+  or not, while the picture is on (`MapperHSync`): the line renderer has no
+  A12. Right for the usual setup (background at `$0000`,
+  sprites at `$1000`); a known difference otherwise.
+- **The two over-reads are upstream's bugs**, fixed as the chip reads: fine
+  Y is `& 7` (one line), and all three 8x16 sites (the sprite draw, the
+  sprite-0 line test, the sprite-0 walk) fetch by tile: tiles 30/31 and
+  62/63 of a 1K bank lie in different sectors.
+- **The read check reads what the session reads**: summed at the menu's
+  clock during the walk, then at 125 MHz through the cached window, **the
+  XIP cache emptied before and after that pass** (else the file's last
+  16 KB are answered from the cache, and misread lines would stay in it).
+  It is RAM code with `bc_ssi`'s needs; its bytes are not yet counted.
+- **The size limit**: 1,048,592 bytes (2,049 sectors, a 4,098-byte table at
+  a fixed place). The session's RAM then: 92,698 bytes of the arena (INFERRED),
+  9,036 bytes back from the piece, the graphics copy and today's list.
+- **Rows are filled on a switch**, in a plain loop: about 140 cycles an 8K
+  program slot, 54 a 1K graphics slot.
+- **Order**: 2 and 66 (the owner's games), then 3 and 7, then 1, then 4.
+  Mapper facts are taken from the NESdev pages when each is built.
+- **The three games**, by size and CRC-32 only: Contra (U) 131,088
+  `C50A8304` (mapper 2, graphics RAM); Super Mario Bros - Duck Hunt (U)
+  81,936 `666EE28E` (66, 16K graphics ROM); Tetris (U) [!] 49,168
+  `0DD66846` (1, 16K graphics ROM).
+- **A third `nes_start` caller**: `tests/video/vsim.c:1178`.
