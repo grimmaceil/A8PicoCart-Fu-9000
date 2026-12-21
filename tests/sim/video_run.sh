@@ -15,18 +15,23 @@
 # start writes); and the cart's button in mid-video (button=: the Pico in
 # reset with the bus floating, then a second Pico from its SRAM) on a 400/800
 # (the reset sled first), an 800XL and a PAL 400/800: the 6502 in its RAM,
-# POKEY muted, the menu by itself:
-#   tests/sim/video_run.sh [FIELDS] [FIRMWARE.uf2]
+# POKEY muted, the menu by itself; and a NES game (NES_ROM: the user's, never in
+# the repo; a SKIP line without it) played through the same player on a 400/800
+# and an 800XL, field 41's window compared with nes_host's frame 41 (built by
+# tests/nes/run_nes_host.sh; Pac-Man's first picture is its frame 36), the key
+# at frame 45 whatever FIELDS:
+#   [NES_ROM=GAME.NES] tests/sim/video_run.sh [FIELDS] [FIRMWARE.uf2]
 # FIELDS: the frame the key goes down (default 30: the firmware's own measure of
 # the machine sets the sound's rate from field 21 on, so a run must go past
 # that; a run is a minute or two, rp2040js runs ~100 s per simulated second).
 # CONTROLS=1 also runs the controls (video_sim.mjs's CTLS: the firmware's RAM,
 # the 6502's or a check broken on purpose): each must fail, and for its own
 # reason (its message), not for another (a run out of time is another). Needs
-# gcc, python3 and node, and the firmware built (build.sh). VIDEO_IMGS=DIR
-# keeps the clips and file system images there (made if missing; default a
-# temp dir). Where gcc and python3 aren't beside node (Git Bash on Windows),
-# make them first where they are: VIDEO_IMGS=DIR tests/sim/video_run.sh mk
+# gcc, python3 and node (g++ too for a NES game), and the firmware built
+# (build.sh). VIDEO_IMGS=DIR keeps the clips and file system images there (made
+# if missing; default a temp dir). Where gcc and python3 aren't beside node (Git
+# Bash on Windows), make them first where they are: VIDEO_IMGS=DIR
+# tests/sim/video_run.sh mk
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 IMGS="${VIDEO_IMGS:-$(mktemp -d)}"
@@ -43,6 +48,12 @@ if [ "${1:-}" = mk ] || [ ! -f "$IMGS/fs-k5.img" ]; then
 	python3 "$HERE/../video/mkclip.py" "$IMGS/g25p" pal fps=25 grey packed
 	python3 "$HERE/../video/mkclip.py" "$IMGS/k5" fps=30000/1001 frames=5 packed
 	for c in clip clipp c25 c30p c5 k30 g25p k5; do "$IMGS/mkflashfs" "$IMGS/fs-$c.img" "$IMGS/$c.A8V" > /dev/null; done
+fi
+NB="$(basename "${NES_ROM:-}")" NF=41		# the game's file name (the image's, the host's folder); the field compared
+if [ -f "${NES_ROM:-}" ] && { [ "${1:-}" = mk ] || [ ! -f "$IMGS/fs-$NB.img" ]; }; then
+	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "$NES_ROM" > /dev/null
+	NES_ROM="$NES_ROM" "$HERE/../nes/run_nes_host.sh" "$IMGS/$NB.host" > /dev/null
+	"$IMGS/$NB.host/nes_host" "$NES_ROM" $((NF + 1)) "$IMGS/$NB.host" > /dev/null		# (its picture of frame NF: fNNN-a.pgm)
 fi
 [ "${1:-}" != mk ] || exit 0
 FIELDS="${1:-30}"
@@ -70,6 +81,14 @@ run clip machine=ntsc fields="$FIELDS" vtrace
 run clip machine=ntsc button=12:150:37 hold=60
 run clip machine=ntsc xl button=12:150:37 hold=60
 run clipp machine=pal button=12:250:5 hold=300
+# a NES game: the emulator on core 0 a field a NES frame, every pin on every cycle, field NF's picture the host's
+if [ -f "${NES_ROM:-}" ]; then
+	nrun() { echo "### $NB $*"; node "$HERE/video_sim.mjs" "$UF2" "${UF2%.uf2}.elf.map" "$IMGS/fs-$NB.img" "$NES_ROM" host="$IMGS/$NB.host/$(printf 'f%03d' $NF)-a.pgm" fields=$((NF + 4)) "$@"; }
+	nrun machine=ntsc
+	nrun machine=ntsc xl
+else
+	echo "SKIP video_run's NES game: set NES_ROM"
+fi
 [ -n "${CONTROLS:-}" ] || { echo "video_run: PASS"; exit 0; }
 # The controls, each at settings an unbroken run passes in the time it is
 # given (maxms: 1.5 to 1.9 times what it takes, at most 0.22 s of the Pico's
@@ -108,4 +127,9 @@ run clip machine=ntsc fields=10 maxms=1500 vtrace ctl=raw
 for ctl in fromcart nomute nohand; do
 	run clip machine=ntsc button=12:150:37 hold=60 ctl=$ctl
 done
+# a NES game: the pin check given D0 an output in a cycle not a cart read (the firmware untouched); a byte of field NF's
+# window flipped in the firmware's RAM once built, before it's shown (not the host's picture)
+if [ -f "${NES_ROM:-}" ]; then
+	for ctl in pin nespic; do nrun machine=ntsc ctl=$ctl; done
+fi
 echo "video_run: PASS"

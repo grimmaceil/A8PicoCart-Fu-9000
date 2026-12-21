@@ -834,6 +834,43 @@ hand-back writes (the first ends the sled), COLDSV 4.8 fields after the
 reboot, the menu's CARTCS 415 ms later; on the 800XL the same, CARTCS 1,282
 ms after COLDSV (its OS's cold start).
 
+The pins, in every run (a listener on each GPIO: every change rp2040js
+makes, not samples): GPIO 0-12, 21-25, 28 and 29 never outputs; D0-D7 made
+outputs only in a cycle that is a cart read (`$D5xx` with /CCTL low or the
+window with /S5 low, R/W high; and the OS's writes to the window with
+`reset=` and `button=`, which every engine serves as a read), and inputs
+again by PHI2 + 40 ns of every other cycle, the menu's command writes and
+the cycles after QUIT included; RD5 high and RD4 low on every cycle of the
+session; D0-D7 inputs as core 0 resets core 1 after VID_QUIT, and for 1,000
+cycles after the menu's ROM is read again (each of its bytes checked). Each
+run prints `pins: OE ever set on GPIO {...}` with those counts. `ctl=pin`
+puts one D0 output outside a cart read into the check's input (the
+firmware untouched): it must fail for that.
+
+A NES game (`NES_ROM=GAME.NES`: the user's, never in the repo; without it
+`video_run.sh` prints a SKIP line): `video_sim.mjs` takes a `.NES` in an
+`.A8V`'s place. The menu opens it as a video (`$D501` = 6), the same launch
+and player, and the firmware's emulator runs on core 0, a field a NES frame
+(`nes_run`: the flash at 125 MHz; rp2040js's SSI takes `bc_ssi`'s change
+as it is). Checked besides the pins: one VID_START, every record PRIOR
+`$41` and COLBK 0, the sound volume only and 0-60 a line (the emulator's
+levels aren't expected), each display line's 40 bytes those of the window
+the field names (read out of the firmware's RAM as core 1 starts the field),
+field N's window byte for byte `tests/nes/nes_host`'s field A of frame N
+(`host=DIR/fNNN-a.pgm`; a blank picture fails: nothing compared), underruns
+counted, not failed; after QUIT `/NESTIME.TXT` out of the file system (the
+session's flash erases and programs done at their SDK calls), its busy time
+a NES frame printed as rp2040js counted it (not cycle-exact, no flash cache
+misses: not the Pico's), its fields and underruns the firmware's.
+`video_run.sh` plays it on a 400/800 and an 800XL, the key at frame 45,
+field 41 compared (Pac-Man's first picture is its frame 36); `CONTROLS=1`
+adds `pin` and `nespic` (a byte of field 41's window flipped in the
+firmware's RAM before core 1 shows it: not the host's picture). v0.0.1
+(2026-12-20) with Pac-Man (16K program) on both buses: PASS, 45 fields, no
+underruns, under a minute a run; its 44 timed frames busy 9,595 us on
+average, 5,108 to 14,589 by rp2040js's count (Galaga, 32K, on a 400/800 to
+frame 44: 9,539, 4,969 to 14,870).
+
 ## The bench: `bench.py`
 
 **The suites run on the bench, single runs on the notebook.** The bench is
