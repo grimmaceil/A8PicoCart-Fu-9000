@@ -17,6 +17,69 @@ keeps the history, superseded builds included.
   (`sim/run_all.sh`, "runs, 0 unexpected") and Altirra (`run_all.py`,
   "cases, 0 failures"): [../tests/README.md](../tests/README.md).
 
+## NES, v0.0.3: the Atari's inputs through the video trace
+
+**`2dea882` (2026-12-21, Task 6r): v0.0.3, md5 `42b75afe`; not flashed**
+(with Task 7: the playable build). `cart_engines.h` is not edited. Task 6's
+store in `emulate_video`'s write chain (`vid_in[addr & 7] = ...`) moved
+core 1's read paths wherever it was put: GCC gave the whole loop new
+registers (`critical_path.py`: the XL/XE's 22 cycles to 19 after QUIT's
+branch, 20 at the chain's first place; the 400/800's 57 to 59 and 61). So
+the inputs take the path that was already there:
+
+- **Core 1** (`cart_engines.h:263-306`, both passes: `atari_cart.c:1476`
+  XL/XE, `:1527` the 400/800's `_ras`): a write to `$D5F8-$D5FD` takes
+  `addr = pins & 0xFF`, `CAPTURE_WRITE(pins, last)`, `k = last`, matches
+  none of FIELD, IMG, START, STOP, QUIT, and goes `goto trace`, `VT(k)`:
+  one store of the cycle's pins to the inter-core FIFO (A0-A12 GPIO 0-12,
+  so `$15F8-$15FD`; D0-D7 GPIO 13-20; CCTL 21 low; R/W 23 low). In the
+  binary: `emulate_video` `str r2, [r3, #84]` (0xd0000054, FIFO_WR) with
+  r2 the last PHI2-high sample; `emulate_video_ras` `str r5, [r2, #84]`
+  with r5 the sample one poll before PHI2's fall.
+- **Core 0** (`vt_irq`, `atari_cart.c:1438`): each word an entry of the
+  ring (`vtrace_t`, 1,024 entries, `head` the newest): bits 9-21 A0-A12,
+  22-29 the byte, 30 a write, 31 the window; an access the same as the
+  newest entry's is counted on it, any other is a new entry. A field of
+  nplayer makes 9: the marker's reads three (the loop's 129 coalesced, then
+  LN-3's and LN-1's), the six writes one each; VID_REG_FIELD and QUIT are
+  not traced. 1,024 hold 113 fields. The FIFO is 8 deep and a push to a
+  full one is lost; during a session `vt_irq` is core 0's only interrupt
+  (on an Atari, `main.c` starts the cart before USB), and core 0 masks
+  interrupts only before core 1's launch (`bc_ssi`) and after its reset
+  (`bc_leave`, then `/NESTIME.TXT`'s write).
+- **v0.0.1 ran it**: `/VIDTRACE.TXT` from the 800XL's NES session
+  (2026-12-21): 1,023 fields of `CCTL R $D507 $A8 x131`, the field numbers
+  in order, none missing: 134,013 pushes, none lost, with the emulator on
+  core 0; the raw ring's last lines PRIOR $41, COLBK 0, AUDC $10 (the
+  game's silent title).
+- **The session** (`nes_session.h`, `ns_frame`, shared with vsim): the
+  newest write to each of `$D5F8-$D5FD` from the ring's newest 16 entries,
+  oldest first, into `vid_in`, before `nes_pads`. `nes_open` refuses a
+  build without logs ("NES needs a build with logs"): `A8_LOG=0` compiles
+  without a warning, its `nes_open` 28 bytes.
+
+Checks on `42b75afe`: the build without warnings, text 291,232 (+696:
+`nes_frame` 484 to 1,180 bytes, GCC unrolled the 16 reads), `.bss`
+24,024 and `__bss_end__` 0x2003d490 as before; `engine_identity.py` with
+the plan's 34: 33 `same`, `emulate_atr400` its known slot order (7 lines,
+equal read so), nothing else; `critical_path.py` 20, 64, 22, 57, 64 as the
+reference; `stack_room` ok (core 0 7,448 bytes deep of 7,936, core 1 136
+of 256); `ram_only` PASS; `mkrom.py --check` (`rom.h`, `vplayer.h`,
+`nplayer.h` match); `run_tests` with Pac-Man and with Galaga PASS
+(`test_nes` 711 cases, vsim's 997 runs, its 25 NES sessions: 20 with
+nplayer, each stick direction, trigger, console key, SHIFT and a key held,
+the producer slow, RESET, the cart's button; at every NES frame `vid_in`
+the six as the 6502 last read them and the pads `nes_pads`'s of them).
+vsim, before the session read the ring (its core 1 model passing the
+writes on through a model of the ring): every player=nes run failed, the
+pads idle; after, all pass; its controls each fail for their reason (the
+scan's byte in the next slot, a value written that isn't the one loaded,
+KBCODE not taken). The firmware simulation (rp2040js): Pac-Man on a
+400/800 PASS, pins `{13-20, 26, 27}`; `in=42` (six writes to
+`$D5F8-$D5FD` in line LN-2's WSYNC wait from frame 42) on a 400/800 and an
+800XL PASS, the firmware's `vid_in` `$5A 00 00 02 F3 17` at the end; the
+same on `f79becd1` (no read of the ring) fails, `vid_in` idle.
+
 ## NES: the cart's v0.3.19 merged
 
 **`fb883f0` (2026-12-21, Task M): the cart's `video-pal` 2325b93

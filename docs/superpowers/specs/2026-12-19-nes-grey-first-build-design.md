@@ -225,11 +225,17 @@ OPTION it is, as they said.
   with POKEY's normal scan, one at a time, which is all they need. The cart's
   button also works. Upstream's pad combos (reboot to BOOTSEL, quick save,
   palette) are not compiled in.
-- The new write registers are new compares in `emulate_video`'s write chain.
-  **This is the one place that can move core 1's read paths**: it gets its own
-  build and its own run on the 800, with the bus-timing simulation before.
-  Addresses avoid `$D5DF`, `$D5EB-$D5EE`, `$D5F0-$D5F4`; writes come from RAM
-  in blank lines, each followed by three non-cart bus cycles.
+- The new write registers (`$D5F8-$D5FD`) get no compare in `emulate_video`:
+  core 1 is not edited. A store there moved its read paths wherever it was
+  put (Task 6, measured: the XL/XE's 22 cycles to 19 or 20, the 400/800's 57
+  to 59 or 61). Each write goes on as any `$D5xx` write core 1 has no use for,
+  through the video trace (`A8_LOG`, the build's default: `VT` into the
+  inter-core FIFO, `vt_irq`'s ring on core 0, an entry each), and the session
+  takes the newest of each from the ring once a NES frame (`ns_frame`, before
+  `nes_pads`). So the NES's inputs need `A8_LOG=1`: a build without the logs
+  refuses a `.NES` ("NES needs a build with logs"). Addresses avoid `$D5DF`,
+  `$D5EB-$D5EE`, `$D5F0-$D5F4`; writes come from RAM in blank lines, each
+  followed by three non-cart bus cycles.
 
 **Menu.** `.NES` is one more listed file type; opening it answers like a video
 (the menu ROM `A8PicoCart.asm` is unchanged if the answer stays 6 and the
