@@ -359,13 +359,15 @@ echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on
 # vsim says SKIP without it): a field a NES frame in HIP (field A, GTIA 9, on even fields, B, GTIA 10, on odd), its
 # pictures and sound, ESC's fade, on an NTSC and a PAL ANTIC (312 lines: the frame's 262 samples held to the
 # field's end); RESET mid-game (the image again, the same session on) and the cart's button (the menu by itself); a
-# producer slower than the Atari (20 ms a frame): underruns, its own busy time; the player gone at a marker it
+# producer slower than the Atari (20 ms a frame): underruns, its own busy time; one near the field's time (16 ms):
+# none (one field ahead holds it); the player gone at a marker it
 # missed (QUIT with no stop): the emulator back within two fields, the menu by itself; P held 100 fields (one
 # pause: the same picture, the sound faded out, the emulator stopped) and pressed again (on); P, then ESC while
 # paused; the inputs through the trace's ring to the pads (nes_session.h): each stick direction, trigger, console
-# key, SHIFT and a key (KBCODE) held, none of them a stop (ESC after it)
+# key, SHIFT and a key (KBCODE) held, none of them a stop (ESC after it); in every case a press in the pads of the
+# frame whose field is 2 or 3 after the one it was written in (ns_frame's two-field wait, v0.0.12)
 for args in "600 key=esc" "600 machine=pal key=esc" "600 reset=300 key=esc" "600 float=100.50.37" "600 slow=20000 key=esc" \
-		"600 quit=100" "600 key=esc pause=400" "600 key=p" \
+		"600 slow=16000 key=esc" "600 quit=100" "600 key=esc pause=400" "600 key=p" \
 		"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,option,key}" held"; do
 	"$OUT/vsim" "$NES_ROM" $args source=nes > "$OUT/vsim.log" || { echo "vsim source=nes $args: FAIL"; cat "$OUT/vsim.log"; exit 1; }
 	head -1 "$OUT/vsim.log"

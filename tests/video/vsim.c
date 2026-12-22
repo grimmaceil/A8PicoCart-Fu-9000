@@ -36,7 +36,9 @@
 // PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE each read and written to VID_REG_IN + 0-5 once, the value the
 // LDA before it loaded, in a blank line, from RAM, the next three bus cycles not the cart's; at every NES frame
 // vid_in the six as the 6502 last read them, the pads the emulator gets nes_pads's of those (the Atari's inputs
-// at the last field's end: a field late at most); key= (at FRAMES for 10 frames; held: from the start to frame
+// at the last field's end: a field late at most), and a press in the pads of the frame whose field is 2 or 3 after
+// the one core 1 played as the 6502 wrote it (nes_session.h's wait: field n made as core 1 starts n - 1; 3 when
+// core 0 is ahead, 2 when late; v0.0.11's four-field wait gave 4 or 5); key= (at FRAMES for 10 frames; held: from the start to frame
 // 60 too) must reach the pads (SHIFT, fire and stick 1 pad 1's B, A and its directions; START, fire2 and stick 2
 // pad 2's; SELECT and OPTION both pads' Select and Start), key's KBCODE $17 (Z, after the menu's RETURN, $0C, as
 // POKEY keeps the last) the session's inputs. The stop: ESC alone (key=esc at FRAMES; any other key= at FRAMES,
@@ -46,7 +48,10 @@
 // nes_frame (the emulator doesn't run), publishing fields as the ring has room: the same picture, the sound
 // faded to 0 over the first (from where the field before ended: vid_fade_audio's rule), then none; one pause a
 // press, its first field made within 3 frames of it, nes_frame back within 2 of the next. slow=US: the producer's frame US longer (the Atari
-// runs meanwhile): underruns wanted, and a busy time of US (within two scan lines). quit=FRAME: the player's
+// runs meanwhile): a busy time of US (within two scan lines), underruns wanted over a field's time and none under
+// it (one field ahead holds a frame of up to a field: 16,000 and 16,600 none; over, the lead goes at US less a field
+// a frame: 16,800 4 in 600 frames, 20,000 99; v0.0.11's four the same counts: its windows' wait held core 0 as close).
+// quit=FRAME: the player's
 // marker reads in that frame give 0 (a glitch): it leaves (gone) and writes VID_QUIT with no stop; the
 // emulator must be back (nes_frame 1, nes_main returned) within two fields of the QUIT, no field made after
 // it, the menu then by itself (the OS's cold start ends the run: a session still waiting there fails).
@@ -482,6 +487,8 @@ static uint32_t npic;				// pictures delivered: the next one's lines go to xp[np
 static uint16_t xkeep[256] __attribute__((aligned(4)));	// nes_blend's for xp (the session has its own, ns_keep; nes_pack reads words)
 static long nframes, heap, loud;	// nes_frame's calls; nes_alloc's bytes; frames with sound
 static uint8_t in_val[6];			// the six as the 6502 last read them (ns_open's idle till then)
+static long in_seq = -1, age_lo = 99, age_hi;	// the field core 1 played as the 6502 last wrote them (-1: not yet); fields
+									// from it to the one the frame that takes them makes, fewest and most
 static uint8_t kpad[2];				// key='s NES buttons, pad 1's and pad 2's (none: key, esc, p)
 static bool kz;						// key=key: its KBCODE ($17) must reach the session's inputs
 static long key_on;					// NES frames whose pads had key='s buttons (key=key: whose inputs had $17)
@@ -559,6 +566,10 @@ int nes_frame(uint8_t pad[2], int drawn)
 		err("NES frame %ld: pads $%02X $%02X of $%02X %02X %02X %02X %02X %02X, the 6502 read $%02X %02X %02X %02X %02X %02X (pads $%02X $%02X)",
 			nframes, pad[0], pad[1], vid_in[0], vid_in[1], vid_in[2], vid_in[3], vid_in[4], vid_in[5],
 			in_val[0], in_val[1], in_val[2], in_val[3], in_val[4], in_val[5], w[0], w[1]);
+	if (!r && in_seq >= 0) {	// a press in field in_seq is in the pads of the next frame, which makes field vid_ready
+		long a = (long)vid_ready - in_seq;
+		age_lo = a < age_lo ? a : age_lo, age_hi = a > age_hi ? a : age_hi;
+	}
 	key_on += !r && (kz ? vid_in[5] == 0x17 : (kpad[0] | kpad[1]) && (pad[0] & kpad[0]) == kpad[0] && (pad[1] & kpad[1]) == kpad[1]);
 	for (int i = 0; drawn && i < VID_ROWS; i++) {		// the pair the field shows: its lines as delivered
 		int at = i < 102 ? i * VID_LINE_BYTES : 0x1000 + (i - 102) * VID_LINE_BYTES;
@@ -820,7 +831,7 @@ static void np_write(uint8_t r, uint8_t v)
 			err("$D5%02X written $%02X from $%04X ($%02X) in line %ld by $%04X: $%04X's, its value, once a field, in a blank line, from RAM",
 				r, v, lda_at, lda_v, aline, op_pc, src[i]);
 		in_w |= 1 << i;
-		in_val[i] = lda_v;
+		in_val[i] = lda_v, in_seq = seq1;
 	} else if (r == VID_REG_STOP)
 		err("a write to VID_REG_STOP");
 }
@@ -1044,23 +1055,27 @@ static int nes_end(int r)
 	long pp = pause_f >= 0 ? pause_f : key_at;
 	bool pok = pauses == (pause_f >= 0 || !strcmp(key, "p")) && (!pauses || (pz_from > pp && pz_from <= pp + 3
 		&& (pause_f >= 0 ? pz_to >= pp + 120 && pz_to <= pp + 122 : pz_to < 0)));
+	// a press in the pads of the frame whose field is 2 or 3 after the one the 6502 wrote it in (ns_frame's wait: the
+	// field it makes the next core 1 plays), slow or not, underruns or not; slow=: underruns over a field's time only
+	bool aok = age_lo >= 2 && age_hi <= 3, under = slow > LN * 114 * cyc_us;
 	bool ok = r == 1 && safety == 0 && errors == 0 && back && starts == 1 + rs && imgs == 2 + 2 * rs && (!rs || (reset_at >= 0 && vid_seq > reset_seq))
 		&& heap == NES_HEAP && busy && (miss_f < 0 ? stop_frame >= esc_at && fade_done : stop_frame < 0 && quit_frame >= miss_f)
-		&& (slow ? vid_underruns > 0 : vid_underruns == 0 && (long)vid_seq >= (miss_f < 0 ? key_at - 3 - 2 * rs : miss_f - 5))	// (quit=: field 0 starts in frame 3 or 4)
-		&& kok && pok && split;
-	char t[NES_TIME_TEXT], q[48] = "still in its session", rst[80] = "", pd[160];
+		&& (under ? vid_underruns > 0 : vid_underruns == 0 && (long)vid_seq >= (miss_f < 0 ? key_at - 3 - 2 * rs : miss_f - 5))	// (quit=: field 0 starts in frame 3 or 4)
+		&& kok && pok && aok && split;
+	char t[NES_TIME_TEXT], q[48] = "still in its session", rst[80] = "", pd[224];
 	nes_time_text(&ns_time, vid_ready, vid_underruns, t, sizeof t);
 	if (back_frame >= 0)
 		snprintf(q, sizeof q, "back %ld fields after it", back_frame - quit_frame);
 	if (rs)
 		snprintf(rst, sizeof rst, " (RESET at frame %ld in field %u; VID_REG_IMG written %ld times)", reset_at, reset_seq, imgs);
-	snprintf(pd, sizeof pd, "; key=%s in %ld (%s); pauses %ld (%u fields, the first from frame %ld to %ld)%s", key, key_on,
-		kz ? "frames with KBCODE $17" : kpad[0] | kpad[1] ? "frames with its buttons" : "no button", pauses, paused, pz_from, pz_to, kok && pok ? "" : " (not as wanted)");
+	snprintf(pd, sizeof pd, "; key=%s in %ld (%s); pauses %ld (%u fields, the first from frame %ld to %ld)%s; a press in the pads of the "
+		"frame whose field is %ld to %ld on%s", key, key_on, kz ? "frames with KBCODE $17" : kpad[0] | kpad[1] ? "frames with its buttons" : "no button",
+		pauses, paused, pz_from, pz_to, kok && pok ? "" : " (not as wanted)", age_lo, age_hi, aok ? "" : " (not 2 to 3)");
 	printf("NES on a machine of %s ANTIC, %s GTIA%s: %s, %ld NES frames (%ld with sound%s), %u fields made, %u played (%ld frames), %ld "
 		"display lines checked; VID_START %ld time%s%s, underruns %u%s, PRIOR writes %ld, late WSYNC %ld, errors %ld; the emulator's "
 		"RAM %ld bytes (%d wanted); busy %u us a frame%s%s; QUIT at frame %ld%s, the emulator %s\n%s%s%s\n", mpal ? "PAL" : "NTSC",
 		gpal ? "PAL" : "NTSC", slow ? " (slow)" : "", r == 1 ? "back to the menu" : "STOPPED", nframes, loud, pd, vid_ready, vid_seq, frames,
-		checked, starts, starts == 1 ? "" : "s", rst, vid_underruns, slow ? " (wanted)" : "", prior_writes, late_wsync, errors, heap, NES_HEAP,
+		checked, starts, starts == 1 ? "" : "s", rst, vid_underruns, under ? " (wanted)" : "", prior_writes, late_wsync, errors, heap, NES_HEAP,
 		mean, busy ? "" : " (not the producer's own)", split ? ", the split its parts" : ", the split NOT its parts", quit_frame, miss_f < 0 ? "" : " with no STOP (quit=: the marker missed)", q,
 		fade_done || miss_f >= 0 ? "" : "(the fade didn't end at 0)\n", t, ok ? "PASS" : "FAIL");
 	return !ok;

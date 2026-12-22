@@ -26,8 +26,9 @@
  * with no stop (the 6502 left at a marker it missed, nplayer's gone, and writes QUIT every field until the menu
  * answers) ends it too: every wait here ends on vid_quit_req, and nes_frame then returns 1 at once, publishing
  * nothing. Time: nes_time_t takes the emulator's own busy time a frame, from one nes_frame's end to the next's
- * start, less the wait for the windows in ns_line: with a picture every second frame that wait, not the ring's,
- * is where core 0 idles (counted in, every mean would be the field's 16,683 us); a pause is inside nes_frame.
+ * start, less the wait for the windows in ns_line: core 0 idles in ns_frame's wait for the ring (vid_seq + 2 since
+ * v0.0.12; at + VID_RING it idled in ns_line's), counted in, every mean would be the field's 16,683 us; a pause is
+ * inside nes_frame.
  * Its split (nes_video.h: misses and parts, frames drawn and not apart) by ns_mark's laps, which cover that time.
  * The inputs: nplayer writes PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE raw to $D5F8-$D5FD once a field (LN-4,
  * LN-3), and core 1 keeps none of them: its write chain has no compare for them, so each goes on as any $D5xx
@@ -140,7 +141,15 @@ static inline int ns_frame(uint8_t pad[2], int drawn)
 		vid_cur ^= 1, vid_pic_seq = vid_ready;
 	for (bool end = false, pause = false; ; ) {
 		uint32_t w = timer_hw->timerawl;
-		while (vid_ready >= vid_seq + VID_RING && !vid_quit_req)
+		// room: field n = vid_ready is made once core 1 plays n - 1 (vid_seq + 2, not + VID_RING's 4: its slots stay,
+		// emulate_video and the arena have them; core 1 never passes the newest field, so vid_seq is n - 1 here, bar
+		// fields 0 and 1, made at once). The inputs read below are then those the 6502 wrote at n - 2's end (at
+		// n - 1's, past its LN-4 writes, when this frame is late): every sample used, a press in the pads of the frame
+		// whose field is 2 or 3 after the one it was written in (vsim; was 4 or 5), press to screen 2.1-4.1 fields
+		// (INFERRED; was 3.1-5.1). The cost: one field ahead at most, a frame starts no sooner than the start of the
+		// field two before its own (a drawn one's first 26 NES lines, ~0.7 ms, now after it; with a picture every
+		// second frame this wait covers ns_line's), and a very slow frame pair repeats a field sooner than four would
+		while (vid_ready >= vid_seq + 2 && !vid_quit_req)
 			__wfe();
 		if (vid_ready && !(end | pause))
 			s->sum[NES_WAIT] += timer_hw->timerawl - w;
