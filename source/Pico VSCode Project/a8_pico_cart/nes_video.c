@@ -20,7 +20,7 @@
  - ($8000 + $2000s), and a read is one index, one load and one add (13 cycles
  compiled alone against the 65-word table's 11: Task D1's report counts it in
  step()). No piece in RAM: where two banks meet inside a sector each slot's
- word points at its own; a bank switch refills a slot's 17 words (nes_write,
+ word points at its own; a bank switch refills a slot's 17 words (nes_show,
  below). In uintptr_t from base on, left to right: the host's words are 64
  bits.
  The graphics the same way (Task D2): the PPU's eight 1K slots, 0-3 pattern
@@ -38,47 +38,42 @@
  is one fetch and a row two bytes 8 apart; an 8x16 sprite's second tile is a
  fetch of its own (tiles 30/31 and 62/63 lie in two sectors). A cartridge
  with graphics RAM: the words point into it (PPURAM's first 8K, which
- $2007 writes), word = vram + 4096t for all three runs: one view, the
- picture code never asks which, and never switched
+ $2007 writes), word = vram + 4096 x (the table's 4K bank) for all three
+ runs: one view, the picture code never asks which (only MMC1 switches it:
+ 4K banks 0 and 1)
 */
 uintptr_t nes_prg[72], nes_chr[24];
 
 /*
- The boards (Task D3), from the NESdev wiki's pages (UxROM, CNROM, AxROM,
- GxROM, INES, Mirroring; not upstream's mapper files): each one latch, written
- at any address of $8000-$FFFF, its bits the banks. A row a type, in flash:
- ps, pm the program select's shift and mask (the latch's bits for it), NES_P16
- a 16K bank at $8000 with the last 16K fixed at $C000, else a 32K bank; cs, cm
- the graphics select's, an 8K bank, on a board with graphics ROM (NES_CHR;
- else 8K of graphics RAM, never switched); NES_ONE: bit 4 picks the one
- screen (CIRAM A10: InfoNES's 3, page $2000, for 0; 2, $2400, for 1), the
- others' name tables the header's (solder pads: InfoNES_SetupPPU's). A bank is
- the select masked by the file's count of such banks less 1, a power of two
- (nes_check): a board wires only the bits its size needs. Power-on: no page
- gives the latch's (a 74161 with /Clear tied high); 0, as emulators, is
- Map0_Init's write. Bus conflicts (the boards of 2, 3, 66, and 7's AMROM and
- AOROM) not modelled: the licensed games are written round them.
-   0 NROM   no latch: 16K (twice) or 32K, 8K of graphics ROM (mapper 0 is the
-            same path with no bits)
-   2 UxROM  xxxx pPPP (UNROM 2-0, UOROM 3-0; emulators: all 8 bits)
-   3 CNROM  ..DC ..BA: BA the 8K graphics bank, DC security diodes, not
-            emulated (oversize: DCBA, 128K); its program 16K or 32K, unbanked
-   7 AxROM  xxxM xPPP: a 32K bank (bit 3 the oversize boards', 512K), M the screen
+ The boards (Tasks D3, D4), from the NESdev wiki's pages (UxROM, CNROM, AxROM, GxROM, MMC1, INES, Mirroring; not
+ upstream's mapper files). A row a type, in flash: no the mapper; ps, pm a latch's program select's shift and mask (the
+ latch's bits for it; MMC1: its PRG register's 4 bits), NES_P16 if it counts 16K banks (UxROM: the select's 16K at $8000,
+ the last 16K fixed at $C000), else 32K; cm the graphics select's mask, an 8K bank (MMC1: 16 of 8K, the most its
+ registers reach); NES_CROM, NES_CRAM the graphics the board may have (8K of RAM: iNES's 0); NES_ONE: bit 4 picks the
+ one screen; NES_MMC1 (nes_video.h): its own write, nes_mmc1, and the 6502's read-modify-write rule (K6502_rw.h). A
+ bank is the select masked by the file's count of such banks less 1, a power of two (nes_check): a board wires only the
+ bits its size needs. Bus conflicts (the boards of 2, 3, 66, and 7's AMROM and AOROM) not modelled: the licensed games
+ are written round them.
+   0 NROM   no latch: 16K (twice) or 32K, 8K of graphics ROM (mapper 0 is the latch path with no bits)
+   1 MMC1   a serial port: nes_mmc1 below
+   2 UxROM  xxxx pPPP (UNROM 2-0, UOROM 3-0; emulators all 8 bits, 6 the cart's 1 MB)
+   3 CNROM  ..DC ..BA: BA the 8K graphics bank, DC security diodes, not emulated (oversize: DCBA, 128K); its program
+            16K or 32K, unbanked
+   7 AxROM  xxxM xPPP: a 32K bank (bit 3 the oversize boards', 512K), M the one screen (CIRAM A10: InfoNES's 3, page
+            $2000, for 0; 2, $2400, for 1); the others' name tables the header's (solder pads: InfoNES_SetupPPU's)
   66 GxROM  xxPP xxCC: a 32K bank, an 8K graphics bank (MHROM: 64K, bit 5 unused)
- A switch refills only the slots whose bank changed: a program slot's 17
- words, a 1K graphics slot's 3, each in a plain loop (Task D3's report counts
- them); a write of the bank already shown costs its compares
 */
-enum { NES_P16 = 1, NES_CHR = 2, NES_ONE = 4 };
-typedef struct { uint8_t no, ps, pm, cs, cm, f; } nes_type_t;
+typedef struct { uint8_t no, ps, pm, cm, f; } nes_type_t;
 static const nes_type_t nes_types[] = {
-	{0, 0, 0, 0, 0, NES_CHR}, {2, 0, 0xFF, 0, 0, NES_P16}, {3, 0, 0, 0, 0x0F, NES_CHR}, {7, 0, 0x0F, 0, 0, NES_ONE},
-	{66, 4, 3, 0, 3, NES_CHR}};
+	{0, 0, 0, 0, NES_CROM}, {1, 0, 0x0F, 0x0F, NES_MMC1 | NES_P16 | NES_CROM | NES_CRAM}, {2, 0, 0x3F, 0, NES_P16 | NES_CRAM},
+	{3, 0, 0, 0x0F, NES_CROM}, {7, 0, 0x0F, 0, NES_ONE | NES_CRAM}, {66, 4, 3, 3, NES_CROM}};
 static const nes_type_t *nes_t;		// the cartridge's row (nes_map)
+uint8_t nes_f;						// its flags, for the 6502 (nes_video.h)
 static const uint16_t *nes_list;	// its sector list, the slots' base: nes_start's
-static uintptr_t nes_base;
-static uint8_t nes_pm, nes_cm;		// its 8K program banks less 1, its 1K graphics banks less 1 (each a power of two)
-static uint8_t nes_pb[4], nes_cb;	// the 8K bank each program slot shows, the 1K bank graphics slot 0 shows (0xFF: none)
+static uintptr_t nes_base, nes_vram;	// nes_vram: its graphics RAM (PPURAM), 0 for graphics ROM
+static uint8_t nes_pm, nes_cm;		// its 8K program banks less 1, its 4K graphics banks less 1 (each a power of two; RAM: 1)
+static uint8_t nes_pb[4], nes_cb[2];	// the 8K bank each program slot shows, the 4K bank each pattern table shows (0xFF: none)
+static uint8_t nes_sr, nes_r[4];	// MMC1: its shift register, its registers Control, CHR 0, CHR 1, PRG (nes_mmc1)
 
 // the row of the header's mapper, InfoNES_Reset's number (flags 6 and 7's high nibbles; NES 2.0's byte 8 above
 // them, which InfoNES would drop for a lower number it has); NULL: none
@@ -93,40 +88,109 @@ static const nes_type_t *nes_type(const uint8_t hdr[16])
 
 void nes_map(const uint8_t hdr[16], const uint16_t *list, uintptr_t base, uintptr_t vram)
 {
-	nes_t = nes_type(hdr), nes_list = list, nes_base = base;
-	nes_pm = 2 * hdr[4] - 1, nes_cm = 8 * hdr[5] - 1;
-	memset(nes_pb, 0xFF, 4), nes_cb = 0xFF;		// (no bank shown: the first write fills every slot)
-	for (unsigned w = 0; w < 24 && !(nes_t->f & NES_CHR); w++)
-		nes_chr[w] = vram + 4096 * (w >= 12);	// (slots 4-7, words 12-23: pattern table 1)
+	nes_t = nes_type(hdr), nes_f = nes_t->f, nes_list = list, nes_base = base, nes_vram = hdr[5] ? 0 : vram;
+	nes_pm = 2 * hdr[4] - 1, nes_cm = hdr[5] ? 2 * hdr[5] - 1 : 1;
+	memset(nes_pb, 0xFF, 4), nes_cb[0] = nes_cb[1] = 0xFF;	// (no bank shown: the power-on write fills every slot)
+	nes_sr = 0x10, memset(nes_r, 0, 4);		// (MMC1: empty, its registers 0: nes_on's reset)
 }
 
-void nes_write(uint16_t a, uint8_t v)
+// a program slot's 17 words w from its 8K bank's sectors l on, o the slot's base less the CPU address (nes_show's):
+// ((l[i] - i) * 512: ldrh, subs, lsls, adds, str, 7 cycles a word, 121 the slot). A function of its own: inline among
+// nes_show's live values GCC's M0+ allocator spent 11 instructions a word on it (Task D4's report)
+static __attribute__((noinline)) void nes_fill(uintptr_t *w, const uint16_t *l, uintptr_t o)
+{
+	for (int i = 0; i < 17; i++)
+		w[i] = o + (uintptr_t)(l[i] - i) * 512;		// ((uintptr_t) of an int: the host's 64 bits too)
+}
+
+// The views from the banks a board shows: lo, hi the 16K program banks at $8000 and $C000 (0xFF: the last), c0, c1 the
+// 4K graphics banks of pattern tables 0 and 1, each masked to the file's. Only a slot whose bank changed is refilled
+// (Task D4's report counts the paths; a write of the banks already shown costs the compares): a program slot's 17 words,
+// file sector 16b + i of its 8K bank b at base + list * 512 + 16 - 512i - the CPU address; a pattern table's 12, its
+// 4K bank b's 1K slot n run r, the graphics' sector 8b + 2n + r (after the program's, 32 a 16K), less 1024n; graphics
+// RAM (8K, banks & 1): all 12 at vram + 4096b
+static void nes_show(unsigned lo, unsigned hi, unsigned c0, unsigned c1)
+{
+	for (unsigned s = 0; s < 4; s++) {
+		unsigned b = (2 * (s >> 1 ? hi : lo) + (s & 1)) & nes_pm;	// slot s's 8K bank
+		if (b != nes_pb[s])
+			nes_pb[s] = b, nes_fill(nes_prg + 4 + 17 * s, nes_list + 16 * b, nes_base + 16 - 0x8000 - 0x2000 * s);
+	}
+	for (unsigned t = 0; t < 2; t++) {
+		unsigned b = (t ? c1 : c0) & nes_cm;
+		if (b != nes_cb[t]) {
+			nes_cb[t] = b;
+			uintptr_t *w = nes_chr + 12 * t;
+			if (nes_vram)
+				for (int k = 0; k < 12; k++)
+					w[k] = nes_vram + 4096 * b;
+			else {
+				const uint16_t *l = nes_list + 16 * (nes_pm + 1) + 8 * b;
+				for (int n = 0; n < 4; n++, l += 2)
+					for (int r = 0; r < 3; r++)
+						w[3 * n + r] = nes_base + 16 - 1024 * n + (uintptr_t)(l[r] - r) * 512;
+			}
+		}
+	}
+}
+
+// a latch's write, MapperWrite (mappers 0, 2, 3, 7, 66): its program select a 16K bank (UxROM's, the last at $C000) or a
+// 32K one, its graphics select an 8K bank (as two 4K), and AxROM's one screen
+static void nes_write(uint16_t a, uint8_t v)
 {
 	(void)a;		// (each latch decodes all of $8000-$FFFF)
 	const nes_type_t *t = nes_t;
-	unsigned k = t->f & NES_P16 ? 1 : 2, p = (v >> t->ps & t->pm) << k;	// the select's first 8K bank (16K x 2, 32K x 4)
-	for (unsigned s = 0; s < 4; s++) {
-		unsigned b = ((s >> k ? 0xFFu << k : p) | (s & ((1 << k) - 1))) & nes_pm;	// (UxROM's $C000, s >> 1: the last 16K)
-		if (b != nes_pb[s]) {		// slot s's 17 words: file sector 16b + i, at base + list * 512 + 16 - 512i - the CPU address
-			nes_pb[s] = b;			// ((list - i) * 512: a load, a subtract, a shift, an add, a store a word, no constant)
-			const uint16_t *l = nes_list + 16 * b;
-			uintptr_t *w = nes_prg + 4 + 17 * s, o = nes_base + 16 - 0x8000 - 0x2000 * s;
-			for (int i = 0; i < 17; i++)
-				w[i] = o + (uintptr_t)(l[i] - i) * 512;		// ((uintptr_t) of an int: the host's 64 bits too)
-		}
-	}
-	if (t->f & NES_CHR) {
-		unsigned c = (v >> t->cs & t->cm) << 3 & nes_cm;	// slot 0's 1K bank: the 8K bank's first
-		if (c != nes_cb) {		// slot n's 3 words: 1K bank c + n, the graphics' sectors 2(c + n) + r (after the program's, 32 a 16K)
-			nes_cb = c;
-			const uint16_t *l = nes_list + 16 * (nes_pm + 1) + 2 * c;
-			for (int n = 0; n < 8; n++, l += 2)
-				for (int r = 0; r < 3; r++)
-					nes_chr[3 * n + r] = nes_base + 16 - 1024 * (n & 3) + (uintptr_t)(l[r] - r) * 512;
-		}
-	}
+	unsigned p = v >> t->ps & t->pm, c = 2 * (v & t->cm);
+	if (t->f & NES_P16)
+		nes_show(p, 0xFF, c, c + 1);
+	else
+		nes_show(2 * p, 2 * p + 1, c, c + 1);
 	if (t->f & NES_ONE)
-		InfoNES_Mirroring(v & 0x10 ? 2 : 3);	// M: CIRAM A10 in all four name tables, page $2400 or $2000
+		InfoNES_Mirroring(v & 0x10 ? 2 : 3);
+}
+
+/*
+ MMC1 (Task D4, D4-facts.md from its NESdev page), MapperWrite for mapper 1: a serial port at $8000-$FFFF, bit 0 of five
+ writes, LSB first, into the register the fifth's address bits 14-13 pick: Control ($8000), CHR 0 ($A000), CHR 1
+ ($C000), PRG ($E000). Bit 7 set resets the port and ORs Control with $0C (PRG mode 3; the rest not altered). nes_sr
+ holds the bits so far under a 1, which reaches bit 0 at the fifth write (0x10: none). Control CPPMM: MM the name
+ tables (0 one screen $2000, 1 one screen $2400, 2 vertical, 3 horizontal: InfoNES's 3, 2, 1, 0, MM ^ 3); PP the
+ program (0, 1: a 32K bank, PRG's bit 0 ignored; 2: the first 16K at $8000, PRG's at $C000; 3: PRG's at $8000, the last
+ at $C000); C the graphics (0: an 8K bank, CHR 0's bit 0 ignored; 1: CHR 0's 4K at $0000, CHR 1's at $1000). 32K of
+ program (SEROM, SHROM, SH1ROM: Tetris's): PRG A14 not through the MMC1, the 32K unbanked: as PP 0 (any PRG, masked).
+ Not modelled: PRG's bit 4 (MMC1B: PRG-RAM off; $6000-$7FFF stays the emulator's SRAM, no battery save) and the SxROM
+ boards' CHR bits for PRG-RAM banks or SUROM's 256K outer bank (nes_check: 256K of program at most). A read-modify-write
+ passes its old value here (K6502_rw.h, NES_MMC1): the port ignores the second, consecutive write. A load or a
+ reset sets the banks and the name tables (InfoNES_Mirroring, 42 cycles)
+*/
+static void nes_mmc1(uint16_t a, uint8_t v)
+{
+	if (v & 0x80)
+		nes_sr = 0x10, nes_r[0] |= 0x0C;
+	else if (nes_sr & 1)
+		nes_r[a >> 13 & 3] = nes_sr >> 1 | (v & 1) << 4, nes_sr = 0x10;
+	else {
+		nes_sr = nes_sr >> 1 | (v & 1) << 4;
+		return;
+	}
+	unsigned c = nes_r[0], p = nes_r[3], m = nes_pm > 3 ? c >> 2 & 3 : 0;	// (PRG's bit 4: past nes_show's mask at 256K)
+	nes_show(m < 2 ? p & ~1u : m == 2 ? 0 : p, m < 2 ? p | 1 : m == 2 ? p : 0xFF,
+		c & 0x10 ? nes_r[1] : nes_r[1] & ~1u, c & 0x10 ? nes_r[2] : nes_r[1] | 1);
+	InfoNES_Mirroring((c & 3) ^ 3);
+}
+
+// the board's power-on, from the mapper's init (Map0_Init: after InfoNES_SetupPPU's header name tables, before the
+// 6502's reset vector is read), and its write, MapperWrite: a latch's 0 (no page gives one: a 74161 with /Clear tied
+// high; emulators use 0); MMC1's registers 0 (nes_map) and a reset: Control $0C, the last 16K at $C000 (the page: every
+// version "seems to reliably power on in the last bank"), one screen $2000
+void (*nes_on(void))(uint16_t, uint8_t)
+{
+	if (nes_f & NES_MMC1) {
+		nes_mmc1(0x8000, 0x80);
+		return nes_mmc1;
+	}
+	nes_write(0x8000, 0);
+	return nes_write;
 }
 
 /*
@@ -225,8 +289,8 @@ uint8_t NES_RAM(nes_level)(int raw)
 }
 
 // the iNES file the cart plays: "NES\x1A", a board of nes_types (the header's mapper), no trainer, its program's 16K
-// banks and its graphics ROM's 8K banks each a power of two its latch reaches (graphics ROM on a board with it, none
-// on one with RAM), nothing before or after them
+// banks and its graphics ROM's 8K banks each a power of two its register reaches (graphics ROM or none, 8K of RAM, as
+// the board may have), nothing before or after them
 const char *nes_check(const uint8_t hdr[16], unsigned len)
 {
 	const nes_type_t *t;
@@ -235,11 +299,11 @@ const char *nes_check(const uint8_t hdr[16], unsigned len)
 	if (memcmp(hdr, "NES\x1A", 4))
 		return "Not an iNES file";
 	if (!(t = nes_type(hdr)))
-		return "NES: mapper 0 2 3 7 66 only";
+		return "NES: mapper 0 1 2 3 7 66 only";
 	if (hdr[6] & 4)
 		return "NES file has a trainer";
 	unsigned p = hdr[4], c = hdr[5];
-	if (!p || p & (p - 1) || p > (t->pm + 1u) << !(t->f & NES_P16) || !c != !(t->f & NES_CHR) || c & (c - 1) || c > t->cm + 1u)
+	if (!p || p & (p - 1) || p > (t->pm + 1u) << !(t->f & NES_P16) || !(t->f & (c ? NES_CROM : NES_CRAM)) || c & (c - 1) || c > t->cm + 1u)
 		return "NES: ROM sizes wrong for mapper";
 	if (len != 16 + p * 16384 + c * 8192)
 		return "NES file is wrong size";

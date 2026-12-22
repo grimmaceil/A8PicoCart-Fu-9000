@@ -12,10 +12,6 @@ void Map0_Init()
   /* Initialize Mapper */
   MapperInit = Map0_Init;
 
-  /* Write to Mapper: the latch of the board's type (A8PicoNES, UPSTREAM.md edit 14: nes_video.c's engine, mappers 0,
-     2, 3, 7, 66 through this init) */
-  MapperWrite = nes_write;
-
   /* Write to SRAM */
   MapperSram = Map0_Sram;
 
@@ -41,9 +37,11 @@ void Map0_Init()
   SRAMBANK = SRAM;
 
   /* ROM Banks and PPU Banks: none, the program ROM is read through nes_prg and the graphics through nes_chr (ROM in
-     place or the cartridge's graphics RAM): the latch's power-on write, 0 as emulators have it (no page gives one),
-     fills them, and sets mapper 7's one screen (after InfoNES_SetupPPU's header mirroring) */
-  nes_write(0x8000, 0);
+     place or the cartridge's graphics RAM). Write to Mapper: the board's (A8PicoNES, UPSTREAM.md edits 14, 15:
+     nes_video.c's engine, mappers 0, 1, 2, 3, 7, 66 through this init), after its power-on (nes_on: a latch's 0,
+     MMC1's reset), which fills the views and sets mapper 7's one screen or MMC1's name tables (after
+     InfoNES_SetupPPU's header mirroring) */
+  MapperWrite = nes_on();
 
   /* Set up wiring of the interrupt pin */
   K6502_Set_Int_Wiring(1, 1);

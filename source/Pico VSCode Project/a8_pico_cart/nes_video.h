@@ -44,16 +44,20 @@ extern uintptr_t nes_prg[72];
 extern uintptr_t nes_chr[24];
 #define NES_TILE(ch, t12)	((const uint8_t *)(nes_chr[(((ch) + 1) >> 5) + ((ch) >> 6) + (t12)] + ((ch) << 4)))
 #define NES_PPU(a)			((uint8_t *)(nes_chr[((((a) >> 4) + 1) >> 5) + ((a) >> 10)] + ((a) & 0xFFF)))
-// The cartridge (nes_video.c, Task D3): its board's type from the header (mappers 0, 2, 3, 7, 66: one latch at
-// $8000-$FFFF each), over the file's sector list (nes_start's). nes_map takes the type, the list and, for a board with
-// graphics RAM, vram (PPURAM's first 8K, which the graphics view's words then point into); it fills no ROM word: the
-// mapper's init (Map0_Init, inside InfoNES_Reset after the name tables' setup) writes the latch's power-on 0 through
-// nes_write, which fills the views. nes_write is MapperWrite, a 6502 write to $8000-$FFFF (K6502_rw.h): the latch's
-// banks, each slot whose bank changed refilled from the list, and mapper 7's one screen
+// The cartridge (nes_video.c, Tasks D3, D4): its board's type from the header (mappers 0, 2, 3, 7, 66: one latch at
+// $8000-$FFFF each; 1: MMC1's serial port), over the file's sector list (nes_start's). nes_map takes the type, the list
+// and, for a board with graphics RAM, vram (PPURAM's first 8K, which the graphics view's words then point into); it
+// fills no word: the mapper's init (Map0_Init, inside InfoNES_Reset after the name tables' setup) calls nes_on, the
+// board's power-on, which fills the views and returns the board's write: MapperWrite, a 6502 write to $8000-$FFFF
+// (K6502_rw.h), the banks, each slot whose bank changed refilled from the list, and the name tables where the board
+// sets them (mapper 7, MMC1). nes_f: the row's flags (nes_video.c's nes_types); the 6502 core reads NES_MMC1 (K6502_rw.h:
+// a read-modify-write passes MMC1 its old value)
+enum { NES_P16 = 1, NES_CROM = 2, NES_CRAM = 4, NES_ONE = 8, NES_MMC1 = 16 };
+extern uint8_t nes_f;
 void nes_map(const uint8_t hdr[16], const uint16_t *list, uintptr_t base, uintptr_t vram);
-void nes_write(uint16_t a, uint8_t v);
+void (*nes_on(void))(uint16_t a, uint8_t v);
 void InfoNES_Mirroring(int nType);	// InfoNES.cpp's name tables, its numbers (0 horizontal, 1 vertical, 2 one screen
-									// $2400, 3 one screen $2000, 4 four): C linkage for nes_write (UPSTREAM.md edit 14)
+									// $2400, 3 one screen $2000, 4 four): C linkage for nes_video.c (UPSTREAM.md edit 14)
 
 // the picture, the sound and the file, as the Atari side takes them (nes_video.c; the pads: vpad.h); the sizes here,
 // the places in cart_ram in arena.h (firmware only: it needs ff.h)

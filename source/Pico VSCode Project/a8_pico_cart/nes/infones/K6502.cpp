@@ -141,17 +141,19 @@
   SETF(g_byTestTable[byD1] | (((A ^ byD0) & (A ^ byD1) & 0x80) ? FLAG_V : 0) | (wD0 < 0x100)); \
   A = byD1;
 
+// The twelve read-modify-writes (DEC, INC, ASL, LSR, ROL, ROR here, SLO, RLA, SRE, RRA, DCP, ISC below) pass K6502_Write
+// their old value too (A8PicoNES, UPSTREAM.md edit 15: an MMC1 takes it, K6502_rw.h)
 #define DEC(a)            \
   wA0 = a;                \
   byD0 = K6502_Read(wA0); \
   --byD0;                 \
-  K6502_Write(wA0, byD0); \
+  K6502_Write(wA0, byD0, byD0 + 1); \
   TEST(byD0)
 #define INC(a)            \
   wA0 = a;                \
   byD0 = K6502_Read(wA0); \
   ++byD0;                 \
-  K6502_Write(wA0, byD0); \
+  K6502_Write(wA0, byD0, byD0 - 1); \
   TEST(byD0)
 
 // Shift Op.
@@ -164,7 +166,7 @@
   wA0 = a;                        \
   byD0 = K6502_Read(wA0);         \
   SETF(g_ASLTable[byD0].byFlag);  \
-  K6502_Write(wA0, g_ASLTable[byD0].byValue)
+  K6502_Write(wA0, g_ASLTable[byD0].byValue, byD0)
 #define LSRA                      \
   RSTF(FLAG_N | FLAG_Z | FLAG_C); \
   SETF(g_LSRTable[A].byFlag);     \
@@ -174,7 +176,7 @@
   wA0 = a;                        \
   byD0 = K6502_Read(wA0);         \
   SETF(g_LSRTable[byD0].byFlag);  \
-  K6502_Write(wA0, g_LSRTable[byD0].byValue)
+  K6502_Write(wA0, g_LSRTable[byD0].byValue, byD0)
 #define ROLA                        \
   byD0 = F & FLAG_C;                \
   RSTF(FLAG_N | FLAG_Z | FLAG_C);   \
@@ -186,7 +188,7 @@
   wA0 = a;                             \
   byD0 = K6502_Read(wA0);              \
   SETF(g_ROLTable[byD1][byD0].byFlag); \
-  K6502_Write(wA0, g_ROLTable[byD1][byD0].byValue)
+  K6502_Write(wA0, g_ROLTable[byD1][byD0].byValue, byD0)
 #define RORA                        \
   byD0 = F & FLAG_C;                \
   RSTF(FLAG_N | FLAG_Z | FLAG_C);   \
@@ -198,7 +200,7 @@
   wA0 = a;                             \
   byD0 = K6502_Read(wA0);              \
   SETF(g_RORTable[byD1][byD0].byFlag); \
-  K6502_Write(wA0, g_RORTable[byD1][byD0].byValue)
+  K6502_Write(wA0, g_RORTable[byD1][byD0].byValue, byD0)
 
 // Undocumented Op.
 //
@@ -225,9 +227,9 @@
   byD0 = K6502_Read(wA0);          \
   RSTF(FLAG_N | FLAG_Z | FLAG_C);  \
   SETF(g_ASLTable[byD0].byFlag);   \
-  byD0 = g_ASLTable[byD0].byValue; \
-  K6502_Write(wA0, byD0);          \
-  A |= byD0;                       \
+  byD1 = g_ASLTable[byD0].byValue; \
+  K6502_Write(wA0, byD1, byD0);    \
+  A |= byD1;                       \
   RSTF(FLAG_N | FLAG_Z);           \
   SETF(g_byTestTable[A])
 
@@ -238,9 +240,9 @@
   byD0 = K6502_Read(wA0);                 \
   RSTF(FLAG_N | FLAG_Z | FLAG_C);         \
   SETF(g_ROLTable[byD1][byD0].byFlag);    \
-  byD0 = g_ROLTable[byD1][byD0].byValue;  \
-  K6502_Write(wA0, byD0);                 \
-  A &= byD0;                              \
+  byD1 = g_ROLTable[byD1][byD0].byValue;  \
+  K6502_Write(wA0, byD1, byD0);           \
+  A &= byD1;                              \
   RSTF(FLAG_N | FLAG_Z);                  \
   SETF(g_byTestTable[A])
 
@@ -250,9 +252,9 @@
   byD0 = K6502_Read(wA0);          \
   RSTF(FLAG_N | FLAG_Z | FLAG_C);  \
   SETF(g_LSRTable[byD0].byFlag);   \
-  byD0 = g_LSRTable[byD0].byValue; \
-  K6502_Write(wA0, byD0);          \
-  A ^= byD0;                       \
+  byD1 = g_LSRTable[byD0].byValue; \
+  K6502_Write(wA0, byD1, byD0);    \
+  A ^= byD1;                       \
   RSTF(FLAG_N | FLAG_Z);           \
   SETF(g_byTestTable[A])
 
@@ -263,9 +265,9 @@
   byD0 = K6502_Read(wA0);                \
   RSTF(FLAG_N | FLAG_Z | FLAG_C);        \
   SETF(g_RORTable[byD1][byD0].byFlag);   \
-  byD0 = g_RORTable[byD1][byD0].byValue; \
-  K6502_Write(wA0, byD0);                \
-  ADC(byD0)
+  byD1 = g_RORTable[byD1][byD0].byValue; \
+  K6502_Write(wA0, byD1, byD0);          \
+  ADC(byD1)
 
 // Store A & X. Sets no flags.
 #define SAX(a) K6502_Write((a), (BYTE)(A & X))
@@ -280,14 +282,14 @@
 #define DCP(a)                      \
   wA0 = a;                          \
   byD0 = (BYTE)(K6502_Read(wA0) - 1); \
-  K6502_Write(wA0, byD0);           \
+  K6502_Write(wA0, byD0, byD0 + 1);   \
   CMP(byD0)
 
 // INC memory, then SBC from A
 #define ISC(a)                      \
   wA0 = a;                          \
   byD0 = (BYTE)(K6502_Read(wA0) + 1); \
-  K6502_Write(wA0, byD0);           \
+  K6502_Write(wA0, byD0, byD0 - 1);   \
   SBC(byD0)
 
 // AND immediate, then copy bit 7 into carry

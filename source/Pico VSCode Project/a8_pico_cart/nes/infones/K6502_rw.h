@@ -262,7 +262,7 @@ static inline BYTE K6502_Read(WORD wAddr)
 /*               K6502_Write() : Writing operation                    */
 /*                                                                   */
 /*===================================================================*/
-static inline void K6502_Write(WORD wAddr, BYTE byData)
+static inline void K6502_Write(WORD wAddr, BYTE byData, BYTE byOld)
 {
   /*
  *  Writing operation
@@ -273,6 +273,10 @@ static inline void K6502_Write(WORD wAddr, BYTE byData)
  *
  *    BYTE byData             (Read)
  *      Data to write
+ *
+ *    BYTE byOld              (Read)
+ *      A read-modify-write's old value (K6502.cpp's twelve macros); a
+ *      plain write's byData (the two-argument form below)
  *
  *  Remarks
  *    0x0000 - 0x1fff  RAM ( 0x800 - 0x1fff is mirror of 0x0 - 0x7ff )
@@ -576,11 +580,18 @@ static inline void K6502_Write(WORD wAddr, BYTE byData)
   case 0xa000: /* ROM BANK 1 */
   case 0xc000: /* ROM BANK 2 */
   case 0xe000: /* ROM BANK 3 */
-    // Write to Mapper
-    MapperWrite(wAddr, byData);
+    /* Write to Mapper. A8PicoNES (UPSTREAM.md edit 15, Task D4): a read-modify-write's write. The 6502 writes the old
+       value, then the new on the next cycle (6502_cpu.txt: an absolute one's cycles 5 and 6); this core writes once:
+       the new value, but to an MMC1 (its row's NES_MMC1, nes_video.c) the old and nothing after it: its serial port
+       ignores a write on the cycle after a write (NESdev's MMC1 page), so INC on a $FF byte resets it (Tetris, Bill &
+       Ted). Every other board's latch keeps the second write, the new value. (The page: the ignored write's reset, bit
+       7, still acts; one write misses only that, where the new value alone has bit 7: Shinsenden's RRA.) The test is
+       here, where only $8000-$FFFF comes: step() pays for byOld a move or a stack load a call */
+    MapperWrite(wAddr, nes_f & NES_MMC1 ? byOld : byData);
     break;
   }
 }
+static inline void K6502_Write(WORD wAddr, BYTE byData) { K6502_Write(wAddr, byData, byData); }
 
 // Reading/Writing operation (WORD version)
 static inline WORD K6502_ReadW(WORD wAddr) { return K6502_Read(wAddr) | (WORD)K6502_Read(wAddr + 1) << 8; };

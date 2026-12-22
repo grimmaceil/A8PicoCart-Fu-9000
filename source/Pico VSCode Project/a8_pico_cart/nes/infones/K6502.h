@@ -68,6 +68,7 @@ static inline BYTE K6502_ReadAbsX();
 static inline BYTE K6502_ReadAbsY();
 static inline BYTE K6502_ReadIY();
 
+static inline void K6502_Write(WORD wAddr, BYTE byData, BYTE byOld);	// (A8PicoNES, UPSTREAM.md edit 15: K6502_rw.h)
 static inline void K6502_Write(WORD wAddr, BYTE byData);
 static inline void K6502_WriteW(WORD wAddr, WORD wData);
 

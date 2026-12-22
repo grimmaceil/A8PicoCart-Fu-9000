@@ -21,7 +21,8 @@ the line ends are LF, by this repo's `.gitattributes`): `InfoNES.cpp`,
 `zapper.h`, `LICENSE`.
 
 Not taken: the other mappers, `InfoNES_Mapper.cpp` (its table: ours is
-`../nes_mapper0.cpp`: mappers 0, 2, 3, 7 and 66 on mapper 0's init, edit 14),
+`../nes_mapper0.cpp`: mappers 0, 1, 2, 3, 7 and 66 on mapper 0's init, edits
+14, 15),
 `InfoNES_NSF.cpp`, `InfoNES_FDS.cpp`,
 `InfoNES_Region.cpp`, `InfoNES_pAPU_Vrc7.cpp`, and all of upstream's SD card,
 USB, DVI, menu and settings code. The three headers its submodules supply are
@@ -184,6 +185,33 @@ Every change to the files above since the import commit
    - `InfoNES.h`: `InfoNES_Mirroring` is `extern "C"`, so `nes_write`
      (C) sets mapper 7's one screen through it (`InfoNES.cpp` defines it
      after that declaration: the same code, a C symbol).
+
+15. MMC1, mapper 1 (Task D4), and the read-modify-write rule:
+   - `../nes_mapper0.cpp`'s `MapperTable` has 1 too, with `Map0_Init`.
+   - `mapper/InfoNES_Mapper_000.cpp`: `Map0_Init`'s two lines of edit 14
+     are one, `MapperWrite = nes_on();`, at the second's place:
+     `../../nes_video.c`'s `nes_on` is the board's power-on (a latch's 0,
+     MMC1's reset over zeroed registers), which fills the views and sets
+     the name tables, and returns the board's write (`nes_write`, a latch;
+     `nes_mmc1`, MMC1's serial port).
+   - `K6502.h`, `K6502_rw.h`: `K6502_Write` takes a third argument, a
+     read-modify-write's old value; the two-argument form (every other
+     caller) passes `byData` again. Its `$8000-$FFFF` case gives
+     `MapperWrite` that old value when the board's row has `NES_MMC1`
+     (`nes_f`): the 6502 writes the old value and then the new on the next
+     cycle, and MMC1's serial port ignores the second (NESdev's MMC1 page),
+     so `INC` on a `$FF` byte resets it; every other board gets the new
+     value, as before. The page's one exception (the ignored write's bit-7
+     reset still acts) is not taken: one write misses it only where the new
+     value alone has bit 7 (Shinsenden's `RRA`).
+   - `K6502.cpp`: the twelve read-modify-write macros (`DEC`, `INC`, `ASL`,
+     `LSR`, `ROL`, `ROR`, `SLO`, `RLA`, `SRE`, `RRA`, `DCP`, `ISC`) pass
+     their old value as that third argument (`SLO`, `RLA`, `SRE`, `RRA`
+     keep the new one in `byD1`, so `byD0` stays the old). A zero page
+     address still folds the write to a RAM store; at the others `step()`
+     loads the old value into a register, and its size is v0.0.18's (Task
+     D4's report counts it).
+   - `InfoNES.h`: edit 14's comment names `nes_video.c`'s boards.
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.
