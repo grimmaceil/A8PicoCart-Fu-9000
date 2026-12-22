@@ -204,9 +204,10 @@ static void view_cases(unsigned len, unsigned prg16k)
 	CHECK(badix == 0 && ((0x8000 - 0x7FF0) >> 9) + (0x8000 >> 13) == 4 && ((0xFFFF - 0x7FF0) >> 9) + (0xFFFF >> 13) == 71);
 	CHECK(sizeof nes_prg / sizeof nes_prg[0] == 72 && nes_prg[0] == 0 && nes_prg[3] == 0);	// (words 0-3 never filled nor read)
 	// the graphics view (Task D2), from the same scattered file: every tile 0-255 of both tables, rows 0-7, both planes
-	// (NES_TILE, the picture code's fetch; its index 3 x slot + run) and every PPU address $0000-$1FFF ($2007's form,
-	// the index from a >> 4 alone), against the file's 8K after its program (ROM words), then against a cartridge's 8K
-	// of graphics RAM (RAM words: into vram), where a store through the $2007 form lands at vram[a]
+	// (NES_TILE, the picture code's fetch; its index 3 x slot + run) and every PPU address $0000-$1FFF (NES_PPU, $2007's
+	// read and write as K6502_rw.h has them; its index from a >> 4 alone, the same word), against the file's 8K after its
+	// program (ROM words), then against a cartridge's 8K of graphics RAM (RAM words: into vram), where a store through
+	// NES_PPU lands at vram[a]
 	static uint8_t vram[8192];
 	for (int i = 0; i < 8192; i++) vram[i] = (uint8_t)(i * 7 + (i >> 10) * 13 + 1);
 	for (int ram = 0; ram < 2; ram++) {
@@ -220,12 +221,10 @@ static void view_cases(unsigned len, unsigned prg16k)
 					badt += p[0] != g[4096 * t + 16 * ch + r] || p[8] != g[4096 * t + 16 * ch + 8 + r]
 						|| ((ch + 1) >> 5) + (ch >> 6) + 12 * t != 3 * (4 * t + (ch >> 6)) + (((ch & 63) + 1) >> 5);
 				}
-		for (unsigned a = 0; a < 0x2000; a++) {
-			unsigned ix = (((a >> 4) + 1) >> 5) + (a >> 10);
-			bada += ix != 3 * (a >> 10) + (((a & 0x3FF) + 16) >> 9) || *(const uint8_t *)(nes_chr[ix] + (a & 0xFFF)) != g[a];
-		}
-		for (unsigned a = 0; ram && a < 0x2000; a++) {
-			*(uint8_t *)(nes_chr[(((a >> 4) + 1) >> 5) + (a >> 10)] + (a & 0xFFF)) = (uint8_t)(a ^ 0x5A);
+		for (uint16_t a = 0; a < 0x2000; a++)	// (a WORD, as K6502_rw.h's addr)
+			bada += NES_PPU(a) != (uint8_t *)(nes_chr[3 * (a >> 10) + (((a & 0x3FF) + 16) >> 9)] + (a & 0xFFF)) || *NES_PPU(a) != g[a];
+		for (uint16_t a = 0; ram && a < 0x2000; a++) {
+			*NES_PPU(a) = (uint8_t)(a ^ 0x5A);
 			badw += vram[a] != (uint8_t)(a ^ 0x5A);
 		}
 		CHECK(badt == 0);

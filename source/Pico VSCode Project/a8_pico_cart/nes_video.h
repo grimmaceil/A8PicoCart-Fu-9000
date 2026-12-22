@@ -32,9 +32,11 @@ extern uintptr_t nes_prg[72];
 // $2007. Tile ch (0-255) of pattern table t: its 16 bytes (plane 0's rows 0-7, then plane 1's) at NES_TILE(ch, 12 * t),
 // the index 3 x slot + run, the word less the tile's offset in its 4K table (in InfoNES_DrawLine's tile loop 23 cycles
 // with its three stack loads against PPUBANK's 22, the loop 113 a tile against 112: Task D2's report; and the misses).
-// PPU address a (below $2000): the byte at nes_chr[(((a >> 4) + 1) >> 5) + (a >> 10)] + (a & 0xFFF)
+// PPU address a (below $2000): its byte at NES_PPU(a), the index from a >> 4 as NES_TILE's (K6502_rw.h's $2007 read
+// and write, tests/test_nes.c)
 extern uintptr_t nes_chr[24];
 #define NES_TILE(ch, t12)	((const uint8_t *)(nes_chr[(((ch) + 1) >> 5) + ((ch) >> 6) + (t12)] + ((ch) << 4)))
+#define NES_PPU(a)			((uint8_t *)(nes_chr[((((a) >> 4) + 1) >> 5) + ((a) >> 10)] + ((a) & 0xFFF)))
 void nes_map(const uint16_t *list, uintptr_t base, unsigned prg16k, uintptr_t vram);	// fills nes_prg and nes_chr from the
 									// file's sector list (nes_start's); vram 0: the file's 8K of graphics ROM after its
 									// program, else the cartridge's 8K of graphics RAM there (PPURAM's first 8K)

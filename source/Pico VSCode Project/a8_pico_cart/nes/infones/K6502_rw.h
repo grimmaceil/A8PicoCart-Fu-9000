@@ -141,9 +141,8 @@ static inline BYTE K6502_Read(WORD wAddr)
       // Set return value;
       byRet = PPU_R7;
 
-      // Read PPU Memory: the pattern tables through the graphics view (nes_chr, nes_video.h: UPSTREAM.md edit 12)
-      PPU_R7 = addr < 0x2000 ? *(const BYTE *)(nes_chr[(((addr >> 4) + 1) >> 5) + (addr >> 10)] + (addr & 0xfff))
-                             : PPUBANK[addr >> 10][addr & 0x3ff];
+      // Read PPU Memory: the pattern tables through the graphics view (NES_PPU, nes_video.h: UPSTREAM.md edit 12)
+      PPU_R7 = addr < 0x2000 ? *NES_PPU(addr) : PPUBANK[addr >> 10][addr & 0x3ff];
 
       return byRet;
     }
@@ -403,13 +402,13 @@ static inline void K6502_Write(WORD wAddr, BYTE byData)
         // its copy protection compares the first bytes of the pattern table
         // against a copy held in PRG.
         //
-        // A8PicoNES (UPSTREAM.md edit 12): through the graphics view (nes_chr,
+        // A8PicoNES (UPSTREAM.md edit 12): through the graphics view (NES_PPU,
         // nes_video.h), one for ROM and RAM, so the test is the cartridge's:
         // byVramWriteEnable, no graphics ROM in its header (InfoNES_SetupPPU),
         // when the view's words point into PPURAM. Upstream's per-bank test
         // against VROM (NULL here) would pass every write, into the ROM's flash.
         if (byVramWriteEnable)
-          *(BYTE *)(nes_chr[(((addr >> 4) + 1) >> 5) + (addr >> 10)] + (addr & 0xfff)) = byData;
+          *NES_PPU(addr) = byData;
       }
       else if (addr < 0x3f00) /* 0x2000 - 0x3eff */
       {

@@ -124,9 +124,9 @@ Every change to the files above since the import commit
    less the tile's offset in its 4K pattern table; a cartridge with graphics
    RAM has its words point into `PPURAM`, one view for both). A tile's 16
    bytes are `NES_TILE(ch, 12 x table)` (`../../nes_video.h`), a PPU address
-   `a` below `$2000` is `nes_chr[(((a >> 4) + 1) >> 5) + (a >> 10)] + (a &
-   0xfff)`. The 8K copy of the graphics into RAM is gone (`../nes_port.cpp`:
-   `VROM` stays NULL):
+   `a` below `$2000` is `NES_PPU(a)` there, `nes_chr[(((a >> 4) + 1) >> 5) +
+   (a >> 10)] + (a & 0xfff)`. The 8K copy of the graphics into RAM is gone
+   (`../nes_port.cpp`: `VROM` stays NULL):
    - `InfoNES.cpp`: `InfoNES_DrawLine`'s three background fetches (the left
      block, `putBG`, the right block) and its sprite fetch,
      `InfoNES_SprHitBgLine`'s sprite row and background tile, and
@@ -142,13 +142,14 @@ Every change to the files above since the import commit
      `InfoNES_GetSprHitY` walked one pointer over 16 rows, so rows 8-15 read
      the first tile's plane 1 and the second's plane 0). Tiles 30/31 and
      62/63 of a 1K bank lie in two file sectors.
-   - `InfoNES_SetupPPU`: `VROMLimit`'s assignment is gone (its one reader
-     was the guard below).
-   - `K6502_rw.h`, `$2007`: a read below `$2000` through the view; a write
-     below `$2000` is stored through it when `byVramWriteEnable` (no graphics
-     ROM in the header: `InfoNES_SetupPPU`), not by upstream's per-bank test
-     against `VROM`, which, NULL, would pass every write (into the ROM's
-     flash).
+   - `VROMLimit` is gone: `InfoNES_SetupPPU`'s assignment (its one reader
+     was the guard below), then its definition (`InfoNES.cpp`) and extern
+     (`InfoNES.h`), with nothing left to read it.
+   - `K6502_rw.h`, `$2007`: a read below `$2000` through the view
+     (`NES_PPU`); a write below `$2000` is stored through it when
+     `byVramWriteEnable` (no graphics ROM in the header:
+     `InfoNES_SetupPPU`), not by upstream's per-bank test against `VROM`,
+     which, NULL, would pass every write (into the ROM's flash).
    - `mapper/InfoNES_Mapper_000.cpp`: `Map0_Init`'s `PPUBANK[n] =
      VROMPAGE(n)` lines and its `InfoNES_SetupChr()` call (an empty body)
      are gone. `PPUBANK[0-7]` keep `InfoNES_SetupPPU`'s `PPURAM` pointers,

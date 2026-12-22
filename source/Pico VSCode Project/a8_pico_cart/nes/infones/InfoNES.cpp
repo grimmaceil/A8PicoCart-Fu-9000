@@ -129,9 +129,6 @@ BYTE *ROMBANK[4];
 /* VROM */
 BYTE *VROM;
 
-/* End of the CHR ROM image - see InfoNES.h */
-BYTE *VROMLimit;
-
 // BYTE *SPRRAM;
 /* PPU Register */
 BYTE PPU_R0;
