@@ -54,8 +54,9 @@ From the original A8PicoCart manual (revision 3, 30/9/2023):
   https://github.com/PicoPlus-devel/pico-infonesPlus
 - The NES session, the 6502 player, the views over flash and the virtual
   pad by grimmaceil, developed with Claude (Anthropic). The mappers from
-  the NESdev wiki's pages, the trak-ball and driving controller from
-  Atari's manuals (behaviour only).
+  the NESdev wiki's pages; the trak-ball from Atari's CX22 service manual
+  and CX80 manual, the driving controller from the Altirra Hardware
+  Reference Manual (behaviour only).
 
 ## Software the firmware and tools use
 

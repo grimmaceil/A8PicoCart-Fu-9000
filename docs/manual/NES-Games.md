@@ -15,10 +15,11 @@ build ran on which machine: the `v0.0.x` rows of the repository's
   message and nothing starts.
 - **The picture:** grey (HIP: GTIA 9 and 10 on alternate fields), one NES
   line to one Atari line, 224 lines on NTSC, 239 on PAL, about 30 pictures
-  a second. **The sound:** POKEY.
+  a second (25 on PAL). **The sound:** POKEY.
 - **Not there:** colour, saves (a game's battery RAM is not kept), MMC3
-  (mapper 4). The emulator is an NTSC NES: PAL games run at NTSC speed. It
-  makes a NES frame an Atari field: 60 a second on NTSC, 50 on PAL.
+  (mapper 4). The emulator is always an NTSC NES, one NES frame an Atari
+  field (60 a second on NTSC, 50 on PAL): a PAL game runs a fifth fast on
+  an NTSC Atari, an NTSC game a sixth slow on a PAL one.
 
 ## Controls
 
