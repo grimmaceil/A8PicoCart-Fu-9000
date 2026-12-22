@@ -34,12 +34,12 @@ New here:
 
 ## Decisions the user still owns (my recommendation is what the plan does)
 
-1. **The identity check's rule for stage A.** Moving a session's place changes an address word in nine pinned functions, and moving `atari_cart_main` to flash changes who calls six; the script reports both as `DIFF`. Recommended: it gains two verdicts, `literals` and `callers` (Task A0), and each task accepts exactly the names it lists. This changes the gate's tool, so it is the user's call.
-2. **Open disks are forgotten, not closed** when another session starts (the RAM design's rule, §6: `mountedATRs` moves into the arena; every disk write is already synced at once). A behaviour change in the cart's own code.
+1. (Built as recommended: Task A0.) **The identity check's rule for stage A.** Moving a session's place changes an address word in nine pinned functions, and moving `atari_cart_main` to flash changes who calls six; the script reports both as `DIFF`. Recommended: it gains two verdicts, `literals` and `callers` (Task A0), and each task accepts exactly the names it lists. This changes the gate's tool, so it is the user's call.
+2. (Built as recommended: Task A1.) **Open disks are forgotten, not closed** when another session starts (the RAM design's rule, §6: `mountedATRs` moves into the arena; every disk write is already synced at once). A behaviour change in the cart's own code.
 3. **A video's key stop with the one player** (Task E5): with raw inputs only, the stop is decided on the Pico and videos would need the trace build (`A8_LOG=1`, the default) as the NES does.
-4. **The licence** (GPL-2 with the NES core) before anything is published: unchanged from the first plan's Task 8.
-5. **`vt_irq` changes in Task E4** (core 0's interrupt handler, never on the bus, but one of the 34 pinned names): from E4 on its difference is accepted by name, with `emulate_video`, `emulate_video_ras`, `video_core1` still `same`.
-6. **Where a port's device and an encoder's speed are set** (Task E4): recommended, keys in the session, read from the raw record on the Pico, kept for the session; the menu ROM stays byte-identical. Keeping them across sessions (a file, a menu page) is a later choice.
+4. **The licence** (GPL-2 with the NES core) before anything is published: unchanged from the first plan's Task 8. (Corrected 2026-12-22: InfoNES v0.93J is GPL version 2 only, pico-infones' and pico-infonesPlus's changes GPL version 3; still the owner's: `docs/SESSION-2026-12-21-NES.md`, "The licence question".)
+5. (Built as recommended: Task E4.) **`vt_irq` changes in Task E4** (core 0's interrupt handler, never on the bus, but one of the 34 pinned names): from E4 on its difference is accepted by name, with `emulate_video`, `emulate_video_ras`, `video_core1` still `same`.
+6. (Built as recommended: Task E4.) **Where a port's device and an encoder's speed are set** (Task E4): recommended, keys in the session, read from the raw record on the Pico, kept for the session; the menu ROM stays byte-identical. Keeping them across sessions (a file, a menu page) is a later choice.
 
 ## Where the RAM stands and what each step gives (the survey, counted from the v0.0.3 map)
 
@@ -61,6 +61,8 @@ If the 6502 set joins C1 (17.4 KB at -O2), the last three rows are that much low
 ---
 
 ## Task 0: v0.0.3's files, before anything else is flashed
+
+**Superseded 2026-12-21:** v0.0.3's own files were never written (the drive's were v0.0.1's); v0.0.6's took their place, read with v0.0.9: `/VIDTRACE.TXT` 9 entries every field with the six input writes (the input path proven on hardware), `/NESTIME.TXT` 478 fields, 0 underruns (TEST-LOG, v0.0.4's and v0.0.9's rows).
 
 Every NES session's normal end rewrites `/NESTIME.TXT`, and `/VIDTRACE.TXT` is written only at the start after the cart's button (or a fault) in mid-session; a normal end clears the trace. So one session gives one file.
 
@@ -139,6 +141,8 @@ Every NES session's normal end rewrites `/NESTIME.TXT`, and `/VIDTRACE.TXT` is w
 
 ### Task A5: data by state
 
+**Done in software 2026-12-21**, but for the NES core's statics: the count (`A5-count.md` in the ledger's folder); the guard, 648794f (v0.0.8, md5 `04be5485`); the moves, 641968c-3f0ed8d (v0.0.9, md5 `97371a14`, on the cart 2026-12-21): TinyUSB's `.bss`, ATR mode's own, a video's own and the menu's work area into the arena, free RAM 62,980 -> 69,520. **The NES core's statics are not moved** (the step after B3 and D2: still open).
+
 The user, 2026-12-21: "Disk, printer, cassette, xex loaders and Atari specific rom engine isn't needed in the menu, video player or emulators. It could be loaded on demand or unloaded when not needed." A4 does that for their RAM code (a run slot holds one of: cartridge, feed and bank 3, disks, video and NES; none of them in the menu). Their flash code costs no RAM. This task does it for their **data** outside the arena: statics that are alive in one state only move into that state's arena row, where another state's data lies when it is not.
 
 - [ ] **Count first** (no build): from the map, every `.bss`/`.data` object by the one state that uses it. Known so far: the NES core's 7,045 of `.bss` and 418 of `.data` (dead outside a NES session); `atr_buf` 3,072 (the disks' sector, the print text, Remember's record: its users decide whether it is one state's); the disks', printer's, cassette's and feed's own statics; TinyUSB's 2,377 (dead on every Atari boot). The list with bytes and the state goes into TEST-LOG and decides the steps below; an object two states share stays where it is.
@@ -152,6 +156,8 @@ The user, 2026-12-21: "Disk, printer, cassette, xex loaders and Atari specific r
 
 ### Task B2: the measuring build (core 0 only)
 
+**Done 2026-12-21** (081f14c, f99a53d, f1cb7a0): v0.0.10, md5 `4c609e50`; `/NESTIME.TXT`'s split (the flash cache's misses, the frame's time in parts); checked on hardware inside v0.0.14.
+
 **Start from:** the cycle notes, "What to measure on hardware first".
 
 - [ ] `ns_frame` reads and clears `xip_ctrl_hw->ctr_acc` and `ctr_hit`: misses a frame, summed apart for frames drawn and not (vsim shares `ns_frame` and models only the timer: it gets `xip_ctrl_hw` as zeros). The 1 us timer around: the picture (`InfoNES_PreDrawLine` to `InfoNES_PostDrawLine`); `nes_blend` and `nes_pack` in `ns_line` with the wait between them taken out, as `ns_t0` does; the sound, through a hook in `nes_video.h` around `InfoNES_pAPUHsync`'s call (`InfoNES.cpp:1191`; `UPSTREAM.md` gets the edit); `ns_frame`'s wait. Five more lines in `/NESTIME.TXT`: `NES_TIME_TEXT` (640 for 626 today, `nes_video.h:62`) grows to the new worst case with the comment's count; `tests/test_nes.c` for the text.
@@ -159,11 +165,15 @@ The user, 2026-12-21: "Disk, printer, cassette, xex loaders and Atari specific r
 
 ### Task B3: options 1, 2 and 5 as one build
 
+**Done 2026-12-21** (3eb15fe, 33532f1, a31315d): v0.0.11, md5 `014adbfb`; host pictures and sound byte for byte after the reference was refreshed; `step()` 21,972 -> 19,700 bytes; checked on hardware inside v0.0.14.
+
 - [ ] **1** `InfoNES.cpp` (`InfoNES_DrawLine`): clear the sprite buffer and merge only when the scan found a sprite; `UPSTREAM.md`. **2** `K6502_rw.h:80`: `__builtin_expect(wAddr >= 0x8000, 1)`; `-fno-data-sections -fsection-anchors` for `K6502.cpp` alone. **5** `nes_pack` two pixels a 32-bit word (line buffer and `ns_keep` aligned to 4).
 - [ ] Host: refresh the host's reference pictures from the build **before** the change (the survey found them stale), then pictures and sound byte for byte after; option 5 against the old packer on 200,000 random lines as a test.
 - [ ] The gate (option 2 moves one file's variables: identity matters). 800XL: the scene; the split and the misses beside B2's. Commit, push.
 
 ### Task B4: option 3, its own build
+
+**Done 2026-12-21** (42501ac, 75a9028): v0.0.12, md5 `96040417`; a press a field sooner; kept: v0.0.14 showed 0 underruns on the 800 and the 800XL.
 
 - [ ] `nes_session.h:112`: `ns_frame` waits two fields ahead, not four (one field less from press to screen). It saves no cycles and is the one option that can add a repeated field, so it is not mixed with B3. vsim `source=nes`: a press's field against the frame that uses it; its slow and underrun cases. The gate; if the 800XL shows underruns B3 did not, it is reverted. Commit, push.
 
@@ -268,6 +278,7 @@ The user, 2026-12-21: "Disk, printer, cassette, xex loaders and Atari specific r
 
 - [ ] **F1 `fs_map` from flash, only when a feature needs the RAM** (telnet and WiFi would; they need another board first: the purple clone has no radio). The flash format stays Robin's 512-byte map: a bigger unit gives no speed and does not shrink the cart's row (`survey-flash-unit.md`). The RAM design §7, step 8; 53,248 bytes: reads through XIP, two dirty map blocks in RAM, static (no 4K local: core 0's deepest path is the flash write, 7,448 of 7,936 bytes; `stack_room.sh`). `tests/test_flash_fs.c` first (writes over 1, 2 and 3 map blocks, a flush, a remount). The simulations cannot write flash, so on the cart: an ATR sector write, a print file's sync, a USB copy of a large file, RESET FLASH, then `B`. Its own build, a backup of the cart's drive before it.
 - [ ] **F2** the first plan's open items: Task 7's four review minors, Task 8 (README, DEVELOPMENT, TEST-LOG, credits, the GPL texts, decision 4), the whole-branch review; the docs clean-up the cart's hand-off asks for (`docs/SESSION-2026-12-21.md`, "Next 1"); the manual's "bank 3 for XEX files and tapes up to 104K" (`docs/manual/Atari-400-and-800.md:21`: any XEX, tapes to 32K); one `fil_read` for `atx_file_read`, `cas_file_read` and `read_atr_sector`'s read (about 100 bytes of flash); ATR stays on FatFs (`survey-atr-flash.md`: already read on demand; a sector list would go stale on a write). Open for the user: after a MOUNT whose ACTIVATE never came, the reader writes over the forgotten disks' FILs, and a later ACTIVATE with no MOUNT would start ATR mode on them (not reachable from the menu ROM's own flows: A1 Step 3's review).
+  **Done 2026-12-22, the docs** (2471370, 4b815a7, 5ae9192, 3188fba and the plans' commit; facts `F2-facts.md`, report `F2-report.md` in the ledger's folder): the credits (README, CITATION.cff, the manual, 400-800-PORT.md: InfoNES, pico-infones, pico-infonesPlus with their licences), the GPL texts left in `FW/nes/infones/` beside the files they cover; the README's "NES games", DEVELOPMENT's NES section, the manual's NES chapter and `.NES` in its lists; the licence question for the owner in `docs/SESSION-2026-12-21-NES.md` (decision 4 corrected above); the first plan's Task 7 minors settled (two obsolete, one done, the core 0 stamp still open: code) and Task 8 marked; the cart hand-off's list, a correction line each; the manual's bank 3 line. The whole-branch review was Task R. **Not done here:** one `fil_read` (code, not docs); the open item for the user below stands.
 
 ## Review focus
 

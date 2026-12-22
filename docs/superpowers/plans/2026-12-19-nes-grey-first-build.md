@@ -61,7 +61,7 @@ All paths are in this repo. `FW` = `source/Pico VSCode Project/a8_pico_cart`.
 | `tools/mkrom.py` (modify) | Builds `nplayer.asm` into `FW/nplayer.h` (`NP_*`, `nplayer_bin`, `nplayer_img`) |
 | `tests/test_nes.c` (new) | Host tests of `nes_video.c` |
 | `tests/nes/nes_host.cpp`, `tests/nes/run_nes_host.sh` (new) | The emulator through `nes_port`'s C interface on the host; writes PGM pictures |
-| `tests/video/vsim.c` (modify) | `player=nes`, HIP fields, the input registers |
+| `tests/video/vsim.c` (modify) | `player=nes`, HIP fields, the input registers (corrected 2026-12-22: `player=nes` went in Task 7, `source=nes` implies the NES player) |
 | `tests/run_tests.sh` (modify) | Runs the new tests |
 
 **The C interface between `nes_port.cpp` and the firmware** (declared in `nes_video.h`, `extern "C"` under `__cplusplus`):
@@ -430,7 +430,27 @@ Cancelled by the user on 2026-12-21 ("yes cancel the strip, keep the full cart p
 
 ---
 
+**Task 7's review minors** (the ledger, 2026-12-21; settled in the second plan's Task F2, 2026-12-22):
+1. *vsim holds ESC one field in the runs that keep up*: obsolete, covered since the second plan's B4
+   and E3: in every NES run vsim checks each frame's pads against the 6502's record of its field and
+   each press's age (2-3 fields), so a press one field long is taken in a run that keeps up; a run
+   with a one-field ESC would be a test change, outside F2's docs-only brief.
+2. *The trace's core 0 stamp per field inside `ns_frame`* (it stands still in a pause): still open, a
+   firmware change (`nes_session.c:68-69` writes it after `ns_frame` returns); kept on the NES
+   hand-off's Open list.
+3. *Two stale `player=nes` mentions*: `nplayer.asm` has none any more (`git grep`); this plan's file
+   table is marked above.
+4. *One long comment line in vsim.c*: obsolete: that line was rewritten in E3 (`vsim.c:1430`,
+   b806efb), and the file has 26 lines over 150 characters (the cart's and later reviewed NES
+   tasks'): its form, not a defect; no change.
+
 ### Task 8: The documents
+
+**Done in the second plan's Task F2 (2026-12-22)**: the README's "NES games", DEVELOPMENT's NES
+section, the manual's NES chapter, TEST-LOG's intro, the credits (README, CITATION.cff, the manual,
+400-800-PORT.md) and the GPL texts left in `FW/nes/infones/` (`doc/GPL2`, `LICENSE`); the licence
+question asked in `docs/SESSION-2026-12-21-NES.md`. Step 1's limits below are v0.0.3's (corrected:
+now mappers 0, 1, 2, 3, 7, 66 up to 1,048,592 bytes, NTSC and PAL machines, the picture one to one).
 
 **Files:**
 - Modify: `README.md` (what it is, how to flash it and how to go back to the A8PicoCart firmware, how to copy games, the controls, the limits, the Credits), `docs/TEST-LOG.md`, `docs/DEVELOPMENT.md` (the layout, the `nes/` folder and how to refresh it from upstream, how cart fixes are picked, the identity check), `tests/README.md`
