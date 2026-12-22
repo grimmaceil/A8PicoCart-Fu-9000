@@ -431,10 +431,11 @@ Cancelled by the user on 2026-12-21 ("yes cancel the strip, keep the full cart p
 ---
 
 **Task 7's review minors** (the ledger, 2026-12-21; settled in the second plan's Task F2, 2026-12-22):
-1. *vsim holds ESC one field in the runs that keep up*: obsolete, covered since the second plan's B4
-   and E3: in every NES run vsim checks each frame's pads against the 6502's record of its field and
-   each press's age (2-3 fields), so a press one field long is taken in a run that keeps up; a run
-   with a one-field ESC would be a test change, outside F2's docs-only brief.
+1. *vsim holds ESC one field in the runs that keep up*: not done (a test change, outside F2's
+   docs-only brief): vsim still holds ESC 10 frames (`vsim.c:1302-1303`). Covered in part since the
+   second plan's B4 and E3: in every NES run vsim checks each frame's pads against the 6502's record
+   of its field and each press's age (2-3 fields); that a one-field press is then taken is an
+   inference, no run tests it. Kept on the NES hand-off's Open list.
 2. *The trace's core 0 stamp per field inside `ns_frame`* (it stands still in a pause): still open, a
    firmware change (`nes_session.c:68-69` writes it after `ns_frame` returns); kept on the NES
    hand-off's Open list.

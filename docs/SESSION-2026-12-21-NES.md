@@ -106,9 +106,10 @@ names (`vt_irq` from E4, decision 5).
 Task 8 and the credits: done (F2); the whole-branch review: Task R; "XEX on
 the 800" was not a fault (SESSION-2026-12-21.md); RAM step 4 is built (A1,
 the NES row in it); the disk mode's slot order is gone (MOVE). Still open:
-the trace's core 0 stamp stands still in a pause (`nes_session.c:68-69`, a
-code change), no fade-in on resume, PAL on no real machine, the licence
-question.
+vsim's ESC held one field (a test change; the press-age check covers it
+in part), the trace's core 0 stamp stands still in a pause
+(`nes_session.c:68-69`, a code change), no fade-in on resume, PAL on no
+real machine, the licence question.
 
 - Task 7's four review minors (ESC held one field in vsim; the trace's core 0
   stamp per field, it stands still in a pause; two stale `player=nes`
