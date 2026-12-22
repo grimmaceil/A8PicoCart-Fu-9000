@@ -43,6 +43,20 @@ From the original A8PicoCart manual (revision 3, 30/9/2023):
   Service Manual; Peter Dell's (WUDSN) Atari 800 notes; the atari800
   emulator's and the MiSTer Atari 800 core's cartridge notes.
 
+## A8PicoNES (NES games)
+
+- **InfoNES** by Jay Kumogata (Jay's Factory): the NES emulator. Its
+  v0.93J files are under the GNU GPL version 2 (its `readme.html`: "GPL2").
+- **pico-infones** by Shuichi Takano: InfoNES on the Raspberry Pi Pico
+  (GPL version 3): https://github.com/shuichitakano/pico-infones
+- **pico-infonesPlus** by Frank Hoedemakers and PicoPlus-devel, where the
+  firmware's InfoNES files come from (GPL version 3):
+  https://github.com/PicoPlus-devel/pico-infonesPlus
+- The NES session, the 6502 player, the views over flash and the virtual
+  pad by grimmaceil, developed with Claude (Anthropic). The mappers from
+  the NESdev wiki's pages, the trak-ball and driving controller from
+  Atari's manuals (behaviour only).
+
 ## Software the firmware and tools use
 
 - [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) 1.5.1
@@ -65,5 +79,8 @@ Wizard Deluxe (Krzysztof "Amarok" Piotrowski, Adam Gilmore), Space Harrier
 ## Licence
 
 Upstream A8PicoCart has no licence file; its rights remain with its author.
+The NES core is under the GPL (above; the texts are in the firmware's
+`nes/infones/` folder); the licence of a firmware with it is the owner's to
+decide, and nothing is published before that.
 How to cite the fork:
 [CITATION.cff](https://github.com/grimmaceil/A8PicoCart-Fu-9000/blob/main/CITATION.cff).

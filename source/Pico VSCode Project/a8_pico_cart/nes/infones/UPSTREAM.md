@@ -8,7 +8,11 @@ PicoPlus-devel project (pico-infonesPlus). The copies here are pinned to:
     commit 9be9fbf3babef69373e4054bfe3d29edd8fc9c73 (2026-12-19)
 
 Licences: `doc/GPL2` (InfoNES, GPL version 2), `LICENSE` (pico-infonesPlus,
-GPL version 3: its top-level `LICENSE`).
+GPL version 3: its top-level `LICENSE`). Both stay here, beside the files
+they cover and byte for byte upstream's, not in a top-level folder: the
+repository has no licence of its own (the owner's to decide), and a copy
+elsewhere could be read as one. InfoNES v0.93J's terms are in upstream's
+`infones/doc/readme.html` (not copied): "GPL2", no "or later".
 
 ## The files
 

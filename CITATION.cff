@@ -25,7 +25,11 @@ notes: >-
   (electrotrains), with the XEX loader and OS modifications by Jonathan
   Halliday (flashjazzcat). Upstream A8PicoCart has no licence file;
   its rights remain with its author. Third-party components and sources are
-  listed in docs/400-800-PORT.md.
+  listed in docs/400-800-PORT.md. A8PicoNES (this repository, private) adds
+  NES games to it: the InfoNES emulator by Jay Kumogata (Jay's Factory),
+  through Shuichi Takano's pico-infones and Frank Hoedemakers' /
+  PicoPlus-devel's pico-infonesPlus, under the GPL (references below; the
+  texts in source/Pico VSCode Project/a8_pico_cart/nes/infones/).
 references:
   - type: software
     title: "A8PicoCart (UnoCart on a Raspberry Pi Pico clone)"
@@ -33,6 +37,40 @@ references:
       - given-names: Robin
         family-names: Edwards
     repository-code: "https://github.com/robinhedwards/A8PicoCart"
+  - type: software
+    title: InfoNES
+    version: "0.93J"
+    authors:
+      - given-names: Jay
+        family-names: Kumogata
+      - name: "Jay's Factory"
+    license: GPL-2.0-only
+    notes: >-
+      v0.93J's readme.html: the source may be reused, changed and
+      redistributed under "GPL2" (no "or later"); its files reached this
+      repository through pico-infonesPlus. The author's later repository
+      (jay-kumogata/InfoNES, v0.97J) carries an Apache-2.0 LICENSE.
+  - type: software
+    title: pico-infones
+    authors:
+      - given-names: Shuichi
+        family-names: Takano
+    repository-code: "https://github.com/shuichitakano/pico-infones"
+    license: GPL-3.0
+    notes: "InfoNES on the Raspberry Pi Pico; its LICENSE is the GPL version 3."
+  - type: software
+    title: pico-infonesPlus
+    authors:
+      - given-names: Frank
+        family-names: Hoedemakers
+      - name: PicoPlus-devel
+    repository-code: "https://github.com/PicoPlus-devel/pico-infonesPlus"
+    commit: 9be9fbf3babef69373e4054bfe3d29edd8fc9c73
+    license: GPL-3.0
+    notes: >-
+      The source of the InfoNES files here (pinned at this commit; every
+      local edit in nes/infones/UPSTREAM.md); its top-level LICENSE, the GPL
+      version 3, is nes/infones/LICENSE byte for byte.
   - type: manual
     title: "Atari 400/800 Home Computer Field Service Manual, FD100001 rev 02"
     authors:
