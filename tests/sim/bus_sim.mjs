@@ -270,6 +270,23 @@ const BUF = (i) => (i * 29 + 0x33) & 0xff;	// emulate_atr400: atr_buf
 const RD_PAGE = 0x1400, RD_PAGE_SIZE = 960, RD_REG_MOVE = 0xe0;	// emulate_reader: the page in boot_rom, the move register
 const PG = (i) => (i * 7 + 0x83) & 0xff;	// emulate_reader: the page
 const D5 = (a) => (a * 5 + 0x21) & 0xff;	// emulate_reader: cart_d5xx
+// fault0 (engine=feed_XEX_loader or emulate_bank3:1): core 0 faults where it serves D0-D7 itself (the branch review's
+// pins finding 1). A CAS's feed: base cart_ram, a list of 64 entries (bigcart.c, XEX_CAS_LIST), past them the arena's
+// stale words, here a video ring record's (AUDC1 $18, AUDC2 $1A: list[64-255] 0x1A18, a page past SRAM); diag_in_menu
+// false, as ACTIVATE leaves it. The program reads pages 0-127, writes $82 to $D500 as a cartridge-aware program's
+// bank write ($D501 0: list[65]), then reads $D5xx: the feed makes D0-D7 outputs, then loads its byte past SRAM. The
+// RP2040 raises a bus error there (datasheet 2.2: "Unmapped address ranges raise a bus error when accessed"; the M0+'s
+// HardFault); rp2040js reads ones, so here a read between SRAM's end and its alias (0x20042000-0x20FFFFFF) is a
+// HardFault in place of its instruction (its PC stacked, 16 cycles of entry). Wanted: the fault taken, D0-D7 driven
+// at no point of any cycle after its read (hardfault_report lets them go on either core), core 0 in hardfault_report
+// at the end. at, off, pc: the fault's time, D0-D7 inputs again (ns), the faulting PC
+const F0 = engineOpt && opts.includes('fault0') ? { at: -1, off: -1, pc: 0 } : null;
+if (F0) { const r32 = mcu.readUint32.bind(mcu); mcu.readUint32 = (a) => { if ((a >>>= 0) >= 0x20042000 && a < 0x21000000) throw F0; return r32(a); }; }
+const f0step = () => {
+	const pc = mcu.core.PC;
+	try { const n = mcu.core.executeInstruction(); if (F0.at >= 0 && F0.off < 0 && !driven().oe) F0.off = sim.clock.nanos; return n; }
+	catch (e) { if (e !== F0) throw e; mcu.core.PC = pc; F0.at = sim.clock.nanos; F0.pc = pc; mcu.core.exceptionEntry(3); return 16; }
+};
 let engine = null;
 if (engineOpt) {
 	const [name, arg] = engineOpt.split('=')[1].split(':');
@@ -284,7 +301,20 @@ if (engineOpt) {
 	const cctlW = (a, data) => add({ addr: 0xd500 | a, region: 'cctl', rw: 0, data });
 	const cctlR = (a, expect) => add(expect === undefined ? { addr: 0xd500 | a, region: 'cctl', rw: 1 } : { addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what: `CCTL read $d5${a.toString(16).padStart(2, '0')}` });
 	for (let i = 0; i < 8; i++) ram('r', 0x0600 + i);	// let the loop start
-	if (name === 'emulate_standard_8k') {
+	if (F0) {	// (above: pages 0-127, the bank write past the list, the faulting read, then nothing driven)
+		let bank = 0;
+		for (let i = 0; i < 100; i++) {
+			const r = rnd() % 8, a = rnd() & 0xff;
+			if (r < 4) cctlR(a, PAT(256 * bank + a));
+			else if (r < 5) { bank = rnd() & 0x7f; cctlW(0, bank); }
+			else ram(r === 5 ? 'w' : 'r', 0x0600 + a);
+		}
+		cctlW(0, 0x82);
+		ram('r', 0x0700);
+		add({ addr: 0xd540, region: 'cctl', rw: 1, cartread: true });
+		for (let i = 0; i < 200; i++) { const r = rnd() % 4, a = rnd() & 0xff; add(r < 2 ? { addr: 0xd500 | a, region: 'cctl', rw: r, data: a, nodrive: true } : { addr: 0x0600 | a, region: 'ram', rw: 1, nodrive: true }); }
+		add({ addr: 0x0600, region: 'ram', rw: 1, action: () => (F0.at < 0 ? 'no fault: core 0 read nothing past SRAM' : inFn('hardfault_report', mcu.core.PC) ? null : `core 0 at 0x${mcu.core.PC.toString(16)}, not in hardfault_report`) });
+	} else if (name === 'emulate_standard_8k') {
 		for (let i = 0; i < 200; i++) { const o = rnd() & 0x1fff; s5(o, PAT(o)); if (i % 3 === 0) ram('w', 0x0700 + i); }
 	} else if (name === 'emulate_XEGS_32k') {
 		let bank = 0;
@@ -4011,6 +4041,7 @@ while (sim.clock.nanos < maxNanos) {
 				for (let k = 0; k < 256; k++) mcu.sramView.setUint16(list + 2 * k, k, true);
 				mcu.sramView.setUint32(symbolAt('xex_list') - 0x20000000, symbolAt('boot_rom'), true);
 				mcu.sramView.setUint32(symbolAt('xex_base') - 0x20000000, symbolAt('cart_ram'), true);
+				if (F0) { for (let k = 64; k < 256; k++) mcu.sramView.setUint16(list + 2 * k, 0x1a18, true); mcu.sram[symbolAt('diag_in_menu') - 0x20000000] = 0; }
 			}
 			if (engine.name.startsWith('emulate_atr400')) {
 				const win = symbolAt('atr_win') - 0x20000000, buf = symbolAt('atr_buf') - 0x20000000;
@@ -4085,7 +4116,7 @@ while (sim.clock.nanos < maxNanos) {
 			else if (g.on && !(pc >= g.lo && pc < g.hi)) { if (!g.bad++) fail(`the engine left its code: PC 0x${pc.toString(16)}`); }
 			if (g.on && !mcu.core.PM && !g.bad++) fail(`interrupts on in the engine (PC 0x${pc.toString(16)})`);
 		}
-		const n = mcu.core.executeInstruction() + bigExtra;
+		const n = (F0 ? f0step() : mcu.core.executeInstruction()) + bigExtra;
 		bigExtra = 0; bigCyc += n;
 		sim.clock.tick(n * 1e9 / mcu.clkSys);
 	}
@@ -4123,6 +4154,7 @@ if (!readyOnly) {
 console.log(`  ${cpuRun && cpuRun.replay ? 'the script\'s ' : ''}cart/CCTL reads correct: ${results.readsOk / 2}/${reads}  (wrong ${results.readsBad})`);
 console.log(`  bus driven during other cycles: ${results.contention}`);
 if (actions) console.log(`  firmware state checks: ${actionsRun - results.actionsBad}/${actions} passed`);
+if (F0) console.log(`  fault0: ${F0.at < 0 ? 'no fault' : `core 0's HardFault in cycle ${Math.floor(F0.at / T) - kStart} (its load past SRAM at 0x${F0.pc.toString(16)}): D0-D7 ${F0.off < 0 ? 'NEVER let go' : `inputs ${(F0.off - F0.at).toFixed(0)} ns after it`}`}; core 0 at 0x${mcu.core.PC.toString(16)} at the end`);
 if (sioFifoReads) console.log(`  after ACTIVATE: ${sioFifoReads} reads of the SIO FIFO (multicore_launch_core1; no core 1 runs here)`);
 if (big) console.log(`  big cart (CAR ${big.type}, ${big.want}): ${big.fast} flash reads at divider ${BIG_DIV}, ${big.slowDuring} at another divider after ACTIVATE; SSI now divider ${big.ssi.baudr}, RX delay ${big.ssi.dly}`);
 for (const l of timingLines) console.log(`  /TIMING.TXT: "${l}"`);

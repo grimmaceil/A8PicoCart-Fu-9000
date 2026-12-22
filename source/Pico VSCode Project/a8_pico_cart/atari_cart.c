@@ -2456,16 +2456,18 @@ volatile bool diag_in_menu = true;
 
 static void video_fault_paint(void);
 
-// A fault on core 1 lets go of D0-D7 first (isr_hardfault before it, RAM code too, only finds the frame: 148 ns
-// in all by rp2040js's count, tests/sim fault1=, the Pico adds only SRAM bank waits): its engines set them to
-// outputs before they load the byte they serve (emulate_video: SET_DATA_MODE_OUT, then lp[addr] or win[addr]), so a
-// fault on that load would leave the Pico driving the data bus against the Atari until the cart's button or
-// power-off (this core loops below). The one place this firmware's pins do other than the cart's, and only to
-// release them (the user, 2026-12-20). Core 0's path is the cart's: core 1 goes on serving (the red picture)
+// A fault on either core lets go of D0-D7 first (isr_hardfault before it, RAM code too, only finds the frame: 148 ns
+// in all by rp2040js's count, tests/sim fault1= and fault0, the Pico adds only SRAM bank waits). Every loop that
+// serves the bus sets them to outputs before it loads the byte it serves: core 1's (emulate_video: SET_DATA_MODE_OUT,
+// then lp[addr] or win[addr]) and core 0's own in the XEX/CAS feed and bank 3 (feed_XEX_loader, emulate_bank3:
+// ramPtr[addr], page[addr]; a CAS's page past SRAM after its program's $D500 write past the list, stale arena words),
+// so a fault on that load would leave the Pico driving the data bus against the Atari until the cart's button or
+// power-off (this core loops below). Where core 1 serves (a video, a NES game, ATR mode, a cartridge) a core 0 fault
+// costs at most one read's byte: core 1 sets OE again on its next read, and video_fault_paint still runs. The one
+// place this firmware's pins do other than the cart's, and only to release them (the user, 2026-12-20)
 void __no_inline_not_in_flash_func(hardfault_report)(const uint32_t *frame)
 {
-	if (sio_hw->cpuid)
-		sio_hw->gpio_oe_clr = DATA_GPIO_MASK;
+	sio_hw->gpio_oe_clr = DATA_GPIO_MASK;
 	if (diag_in_menu)
 		diag_reboot(DIAG_FAULT, frame[6]);	// the stacked PC
 	if (vid_active)

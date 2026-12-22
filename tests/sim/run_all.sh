@@ -479,6 +479,12 @@ run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_atr400_b3 fn=emulate_atr400_
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_atr400_b3 nobasic
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_bank3:1 fn=feed_XEX_loader_ras
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_bank3:0 cardreads
+# a fault on core 0 where it drives D0-D7 itself, the feed (feed_XEX_loader, emulate_bank3's): a CAS's program writes $82
+# to $D500, past its list; a stale word there puts the page past SRAM, and the load after D0-D7 are made outputs
+# bus-faults (bus_sim.mjs fault0). hardfault_report lets D0-D7 go on either core: never driven after it
+run "$NEW" ras expect-pass "$NEWMAP" engine=feed_XEX_loader fault0
+run "$NEW" xl expect-pass "$NEWMAP" engine=feed_XEX_loader fault0
+run "$NEW" ras expect-pass "$NEWMAP" engine=emulate_bank3:1 fault0
 echo "### bank 3 RAM, step 2, end to end: the probe, key K's command, an XEX launched (flashfs.img)"
 # 32K with the switch on: the cart is the RAM, at the scan's sample point
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img scan ramprobe=32 b3launch=on maxms=900
