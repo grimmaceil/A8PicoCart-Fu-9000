@@ -338,11 +338,11 @@ const mapText = readFileSync(mapPath, 'utf8');
 const symbolAt = (name) => { const m = mapText.match(new RegExp(`^\\s+0x([0-9a-f]+)\\s+${name}(\\s*=.*)?\\s*$`, 'm')); if (!m) throw new Error(`symbol ${name} not in ${mapPath}`); return parseInt(m[1], 16) - 0x20000000; };
 const S = Object.fromEntries(['cart_ram', 'cart_d5xx', 'vid_seq', 'vid_ready', 'vid_ring', 'vid_underruns', 'vid_stop_req', 'vid_mstd'].map((n) => [n, symbolAt(n)]));
 const sectionAt = (n) => parseInt((mapText.match(new RegExp(`^ \\.bss\\.${n}\\s+0x([0-9a-f]+)`, 'm')) ?? fatal(`.bss.${n} not in the map`))[1], 16) - 0x20000000;	// (a static: its section)
-S.vid_s = sectionAt('vid_s');
+const AR_VID_STREAM = 44352;	// arena.h: the stream's place in cart_ram (vid_s)
 if (NES) Object.assign(S, { pad1: symbolAt('PAD1_Latch'), pad2: symbolAt('PAD2_Latch'), ns_time: sectionAt('ns_time') });	// (InfoNES's pads; nes_time_t's n first)
 const hasSled = /\semulate_reset_sled_ras\s*$/m.test(mapText);
 const u32 = (a) => mcu.sramView.getUint32(a, true), u16 = (a) => mcu.sramView.getUint16(a, true);
-const stepAt = () => u32(S.vid_s) - 0x20000000 + STEP_AT;
+const stepAt = () => S.cart_ram + AR_VID_STREAM + STEP_AT;
 
 
 // ---- checks' bookkeeping (a control's own failure is counted in every message, shown or not) ----

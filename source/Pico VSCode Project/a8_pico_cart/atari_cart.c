@@ -2041,12 +2041,12 @@ void atr400_run(void)
 
 /* ---- Video player (video.h): core 0's side ---- */
 
-static vid_stream_t *vid_s;		// in cart_ram (AR_VID_STREAM)
-static FIL *vid_fil;			// ... (AR_VID_FIL)
+#define vid_s			((vid_stream_t *)&cart_ram[AR_VID_STREAM])
+#define vid_fil			((FIL *)&cart_ram[AR_VID_FIL])
+#define vid_colbk		(&cart_ram[AR_VID_COLBK])	// the picture's COLBKs on the other standard's GTIA (vid_map_colbk, vid_fill_grey)
+#define vid_last_sample	(cart_ram[AR_VID_LAST])		// the fade's start: the last field's last level
 static uint32_t vid_pic_seq;	// the last field made with a new picture
 static int vid_cur;				// the picture (pair of windows) the last field made shows
-static uint8_t vid_last_sample;	// the fade's start: the last field's last level
-static uint8_t vid_colbk[VID_ROWS];	// the picture's COLBKs on the other standard's GTIA (vid_map_colbk, vid_fill_grey)
 
 static int vid_read(void *ctx, void *buf, uint32_t n)
 {
@@ -2073,8 +2073,6 @@ static int video_open(const char *path, char *msg)
 		vid_win[w] = &cart_ram[w * VID_WIN_SIZE];
 	vid_ring = (vid_field_t *)&cart_ram[AR_VID_RING];
 	vid_img = &cart_ram[AR_VID_IMG];
-	vid_s = (vid_stream_t *)&cart_ram[AR_VID_STREAM];
-	vid_fil = (FIL *)&cart_ram[AR_VID_FIL];
 	memset(vid_s, 0, sizeof(*vid_s));
 	if (f_open(vid_fil, path, FA_READ) != FR_OK) {
 		strcpy(msg, "Can't open file");

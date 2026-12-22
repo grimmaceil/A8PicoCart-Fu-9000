@@ -46,6 +46,10 @@
 #define AR_VID_FIL		((AR_VID_STREAM + sizeof(vid_stream_t) + 7) & ~7u)	// 71,752
 #define AR_VID_END		(AR_VID_FIL + sizeof(FIL))							// 71,792
 #define AR_VT			AR_VID_END											// the trace (A8_LOG), 16,424: to 88,216
+// a video's own above the trace (with A8_LOG; else above bank 3's RAM: above every row's fixed places), core 0's
+// (video_open, video_run): the picture's COLBKs on the other standard's GTIA, the fade's start
+#define AR_VID_COLBK	(A8_LOG ? AR_VT + sizeof(vtrace_t) : AR_BANK3 + BANK3_SIZE)	// 88,216: VID_ROWS
+#define AR_VID_LAST		(AR_VID_COLBK + VID_ROWS)							// 88,408: 1
 // NES (A8_LOG only: its inputs come through the trace): the windows, the ring and nplayer's image as the
 // video's; the emulator's RAM and the flash clock's way back (bc_env_t: read while the SSI changes, so RAM)
 // where a video has its stream and file; the 16K program's piece, the graphics (NES_CHR_SIZE: 8 zero bytes
@@ -57,12 +61,14 @@
 #define AR_NES_CHR		(AR_NES_PIECE + 512)								// 88,728
 #define AR_NES_SEC		(AR_NES_CHR + NES_CHR_SIZE)							// 96,928: NES_SECTORS addresses
 #define AR_NES_END		(AR_NES_SEC + NES_SECTORS * sizeof(uintptr_t))		// 97,252
-// cart_ram's size, the largest row: a NES session's with the logs (97,252), a cartridge's and bank 3's without
-// (85,312); every other row's end is asserted below it
-#define ARENA_SIZE		(A8_LOG ? AR_NES_END : AR_BANK3 + BANK3_SIZE)
+// cart_ram's size, the largest row: a NES session's with the logs (97,252), a video's own above bank 3's RAM
+// without (85,505); every other row's end is asserted below it
+#define ARENA_SIZE		(A8_LOG ? AR_NES_END : AR_VID_LAST + 1)
 _Static_assert(AR_CART_END % 4 == 0 && AR_BANK3 + BANK3_SIZE <= ARENA_SIZE, "a cartridge, bank 3's RAM after it");
 _Static_assert(BIGCART_MAX_SECTORS * 2 <= AR_BANK3 && XEX_CAS_LIST + 64 * 2 <= AR_BANK3, "the feed below bank 3's RAM: an XEX's list; a CAS's file and its list");
 _Static_assert(AR_VT % 4 == 0 && AR_VT + A8_LOG * sizeof(vtrace_t) <= ARENA_SIZE, "the video, its trace after its file");
+_Static_assert(AR_VID_COLBK >= AR_VT + A8_LOG * sizeof(vtrace_t) && AR_VID_COLBK >= AR_BANK3 + BANK3_SIZE && AR_VID_LAST < ARENA_SIZE,
+	"a video's own above its trace and bank 3's RAM");
 _Static_assert(AR_NES_HEAP % 4 == 0 && AR_NES_ENV % 4 == 0 && AR_NES_ENV + sizeof(bc_env_t) <= AR_VT && AR_NES_SEC % 4 == 0
 	&& NES_TIME_TEXT <= AR_VID_RING, "a NES session around the trace; /NESTIME.TXT's text over the windows");
 // the sled and USB from 0: USB's make_text_file's copy, the flash test's hashes and its bc_env_t, its words
