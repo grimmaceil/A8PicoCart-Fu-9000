@@ -23,7 +23,7 @@ New here:
 
 - **v0.3.19 is the baseline, tested to release-candidate level** (the user, 2026-12-21). What it showed working is not retested; a step retests what it touched. The identity reference stays the cart's own build of v0.3.19 (`~/nes-ref19-build`), list `L` as in the first plan.
 - **Pins first.** Before any build goes on the cart: `tests/engine_identity.py`, the firmware simulation with every pin watched (`tests/sim/video_run.sh` with `NES_ROM`, `NES_ROM2`: every pin line `{13-20, 26, 27}`), then the bench runs the task names.
-- **`cart_engines.h`, `bank3_engines.h`, `bc800.S` are not edited** in any stage. No instruction of a pinned function may differ from the reference, bar `emulate_atr400`'s known three stack slots and what decision 5 names. Stage A's allowed differences are of two kinds only, each listed by name in its task: **literals** (an address word moved: Task A1's nine) and **callers** (the same body, called from another place: Tasks A3, D1).
+- **`cart_engines.h`, `bank3_engines.h`, `bc800.S` are not edited** in any stage. No instruction of a pinned function may differ from the reference, bar what decision 5 names (`emulate_atr400`'s known three stack slots are gone since Task MOVE: it is v0.3.19's own again). Stage A's allowed differences are of two kinds only, each listed by name in its task: **literals** (an address word moved: Task A1's nine) and **callers** (the same body, called from another place: Tasks A3, D1).
 - **One change a flash**: each task that changes the firmware is its own `v0.0.x` build (next: v0.0.4), its UF2 md5 said before it is copied; flashed over serial (`B`) onto the NES cart only, the cart out of the Atari. **After every flash, before the cart leaves USB: `?` answers** (the next flash depends on it).
 - **The gate of stages B-E** (the user, 2026-12-21): identity, the pin-watched simulation with both NES ROMs, vsim `source=nes`, the bench; then on the 800XL two minutes of real play of the step's game(s): **0 underruns** in `/NESTIME.TXT`; the mean busy time is recorded beside the last build's, no bar on it. **The gate of stage A**: identity (literals and callers only where the task names them), the pin-watched simulation, the bench runs for what the step touched, then the user's machines with the short list the task gives.
 - **The scene**: one game and place in it, written in TEST-LOG by the file's size and CRC-32, played for every measurement from B2 on. Host pictures are kept under `.superpowers/` (git-ignored), never committed.
@@ -192,6 +192,8 @@ The user, 2026-12-21: "Disk, printer, cassette, xex loaders and Atari specific r
 ## Stage C: the emulator's hot code in RAM
 
 ### Task C1: the picture, sound and line set (12.1 KB) runs from RAM in a NES session
+
+**Done in software 2026-12-22** (ff3a0cf, e7107c7, 73e2c59; review clean): v0.0.17, md5 `fc0f48bf`. 26 functions and 18 veneers, 12,472 bytes in `.nes_ram` past `.bss`, copied by `nes_open`; free RAM 52,760. Before it, Task MOVE (0031e91, ad10b30; review clean): the NES session's code out of `atari_cart.c` into `nes_session.c`, D2's filler gone, and **`emulate_atr400` is now byte for byte v0.3.19's** (its known stack-slot difference is gone: identity against v0.3.19 has no DIFF from here on). To decide with v0.0.17's run: `dmcAdvance` (940 bytes) is in the set but its live callers are in flash.
 
 **Start from:** the cycle notes' option 4 and its table of sets; A4's loader. Needs A2 (no heap).
 
