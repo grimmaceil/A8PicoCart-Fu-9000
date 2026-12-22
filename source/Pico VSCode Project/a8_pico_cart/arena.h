@@ -50,25 +50,34 @@
 // (video_open, video_run): the picture's COLBKs on the other standard's GTIA, the fade's start
 #define AR_VID_COLBK	(A8_LOG ? AR_VT + sizeof(vtrace_t) : AR_BANK3 + BANK3_SIZE)	// 88,216: VID_ROWS
 #define AR_VID_LAST		(AR_VID_COLBK + VID_ROWS)							// 88,408: 1
+// the menu's work area at the arena's end (memmap_custom.ld's .arena_work, its size there too: atari_cart.c's
+// atr_buf, fno, namePath, errorBuf, real objects, bigcart.c writes errorBuf, the disks' bus loops atr_buf): made
+// and used inside one command, at start (main()'s strike of Remember, before vtrace_dump: above the trace), in the
+// menu (Remember's record after load_file: above a cartridge's bank 3 RAM) or in ATR mode (with bank 3's RAM),
+// never read across a state change. A NES game's graphics and sector table lie over it from OPEN_ITEM to ACTIVATE
+// (no command between), the reader's index while it is open (every command closes the reader first)
+#define AR_WORK_SIZE	3664
+#define AR_WORK			(ARENA_SIZE - AR_WORK_SIZE)							// 93,588
 // NES (A8_LOG only: its inputs come through the trace): the windows, the ring and nplayer's image as the
 // video's; the emulator's RAM and the flash clock's way back (bc_env_t: read while the SSI changes, so RAM)
 // where a video has its stream and file; the 16K program's piece, the graphics (NES_CHR_SIZE: 8 zero bytes
-// after them) and the file's sector table (nes_start's alone) above the trace. /NESTIME.TXT's text at 0 after
-// the session, the windows dead
+// after them) and the file's sector table (nes_start's alone) above the trace, over a video's own and the menu's
+// work area. /NESTIME.TXT's text at 0 after the session, the windows dead
 #define AR_NES_HEAP		(AR_VID_IMG + 2 * VID_BLOCK)						// 44,352: nes_alloc's NES_HEAP
 #define AR_NES_ENV		(AR_NES_HEAP + NES_HEAP)							// 71,272: bc_env_t, to 71,620
 #define AR_NES_PIECE	(AR_VT + sizeof(vtrace_t))							// 88,216: 512
 #define AR_NES_CHR		(AR_NES_PIECE + 512)								// 88,728
 #define AR_NES_SEC		(AR_NES_CHR + NES_CHR_SIZE)							// 96,928: NES_SECTORS addresses
 #define AR_NES_END		(AR_NES_SEC + NES_SECTORS * sizeof(uintptr_t))		// 97,252
-// cart_ram's size, the largest row: a NES session's with the logs (97,252), a video's own above bank 3's RAM
-// without (85,505); every other row's end is asserted below it
-#define ARENA_SIZE		(A8_LOG ? AR_NES_END : AR_VID_LAST + 1)
+// cart_ram's size, the largest row: a NES session's with the logs (97,252), the menu's work area after a video's
+// own without (89,172); every other row's end is asserted below it
+#define ARENA_SIZE		(A8_LOG ? AR_NES_END : ((AR_VID_LAST + 4) & ~3u) + AR_WORK_SIZE)
 _Static_assert(AR_CART_END % 4 == 0 && AR_BANK3 + BANK3_SIZE <= ARENA_SIZE, "a cartridge, bank 3's RAM after it");
 _Static_assert(BIGCART_MAX_SECTORS * 2 <= AR_BANK3 && XEX_CAS_LIST + 64 * 2 <= AR_BANK3, "the feed below bank 3's RAM: an XEX's list; a CAS's file and its list");
 _Static_assert(AR_VT % 4 == 0 && AR_VT + A8_LOG * sizeof(vtrace_t) <= ARENA_SIZE, "the video, its trace after its file");
 _Static_assert(AR_VID_COLBK >= AR_VT + A8_LOG * sizeof(vtrace_t) && AR_VID_COLBK >= AR_BANK3 + BANK3_SIZE && AR_VID_LAST < ARENA_SIZE,
 	"a video's own above its trace and bank 3's RAM");
+_Static_assert(AR_WORK > AR_VID_LAST && AR_WORK % 4 == 0, "the menu's work area above a video's own (so above the trace and bank 3's RAM)");
 _Static_assert(AR_NES_HEAP % 4 == 0 && AR_NES_ENV % 4 == 0 && AR_NES_ENV + sizeof(bc_env_t) <= AR_VT && AR_NES_SEC % 4 == 0
 	&& NES_TIME_TEXT <= AR_VID_RING, "a NES session around the trace; /NESTIME.TXT's text over the windows");
 // the sled and USB from 0: USB's make_text_file's copy, the flash test's hashes and its bc_env_t, its words

@@ -1,5 +1,6 @@
 /* A8PicoCart linker script: the Pico SDK 1.5.1 memmap_default.ld plus RAM
-   code by state and TinyUSB's .bss in the arena (search for A8PicoCart).
+   code by state, TinyUSB's .bss and the menu's work area in the arena
+   (search for A8PicoCart).
    Selected in CMakeLists.txt. */
 
 /* Based on GCC ARM embedded samples.
@@ -233,6 +234,13 @@ SECTIONS
         __usb_bss_end = .;
     }
     ASSERT(__usb_bss_end <= __arena_end, "TinyUSB's .bss runs past the arena (.usb_bss)")
+
+    /* A8PicoCart: the menu's work area (atari_cart.c's errorBuf, fno, atr_buf, namePath: section .arena_work) at the
+       arena's end (arena.h's AR_WORK; 3664 its AR_WORK_SIZE, asserted to end the arena), not crt0's to zero. Above
+       every arena place a pinned function names, as .usb_bss; real symbols: a bus loop's word for atr_buf keeps its
+       name */
+    .arena_work (__arena_end - 3664) (NOLOAD) : { *(.arena_work) __arena_work_end = .; }
+    ASSERT(__arena_work_end == __arena_end, "the menu's work area must end at the arena's end (arena.h's AR_WORK_SIZE)")
 
     /* Start and end symbols must be word-aligned */
     .scratch_x : {

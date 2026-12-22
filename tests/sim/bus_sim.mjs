@@ -4005,11 +4005,11 @@ while (sim.clock.nanos < maxNanos) {
 			const base = symbolAt('cart_ram') - 0x20000000;
 			for (let i = 0, n = arenaSize(); i < n; i++) mcu.sram[base + i] = PAT(i);	// (not past it: boot_rom, emulate_atr400's ROM)
 			// the feed's pages (bigcart.h, "the feed": base + (list[n >> 1] << 9) + ((n & 1) << 8)): here cart_ram's
-			// pages in order (FEED_PAGES of them), as a CAS's copy has them, their list (k = k) in atr_buf, which the feed doesn't use
+			// pages in order (FEED_PAGES of them), as a CAS's copy has them, their list (k = k) in boot_rom, which the feed doesn't read (atr_buf, its place before v0.0.9, is in cart_ram now)
 			if (engine.name === 'feed_XEX_loader' || engine.name === 'emulate_bank3') {
-				const list = symbolAt('atr_buf') - 0x20000000;
+				const list = symbolAt('boot_rom') - 0x20000000;
 				for (let k = 0; k < 256; k++) mcu.sramView.setUint16(list + 2 * k, k, true);
-				mcu.sramView.setUint32(symbolAt('xex_list') - 0x20000000, symbolAt('atr_buf'), true);
+				mcu.sramView.setUint32(symbolAt('xex_list') - 0x20000000, symbolAt('boot_rom'), true);
 				mcu.sramView.setUint32(symbolAt('xex_base') - 0x20000000, symbolAt('cart_ram'), true);
 			}
 			if (engine.name.startsWith('emulate_atr400')) {

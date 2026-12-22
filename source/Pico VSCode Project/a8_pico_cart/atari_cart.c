@@ -208,7 +208,13 @@ uint32_t measured_s_low = 0, measured_s_period = 0;	// raw measurement, for debu
 unsigned char __uninitialized_ram(boot_rom)[8192];	// RAM copy of A8PicoCart_rom
 unsigned char __uninitialized_ram(cart_ram)[ARENA_SIZE];	// the arena: every session's places in arena.h (a reset keeps the trace)
 unsigned char cart_d5xx[256] = {0};
-char errorBuf[40];
+// The menu's work area at the arena's end (memmap_custom.ld's .arena_work, arena.h's AR_WORK): errorBuf, fno,
+// atr_buf, atari_cart_main's namePath, each made and used inside one command, never read across a state change.
+// Real objects (bigcart.c writes errorBuf; the disks' bus loops name atr_buf), not crt0's to zero: each is written
+// before it is read
+#define ARENA_WORK	__attribute__((section(".arena_work")))
+_Static_assert(40 + sizeof(FILINFO) + REMEMBER_PROGRAM_SIZE + DRIVE_PATH_MAX + 16 == AR_WORK_SIZE, "the menu's work area: the four");
+char ARENA_WORK errorBuf[40];
 
 /*
  The text reader (docs/superpowers/specs/2026-11-29-printer-reader-design.md):
@@ -400,7 +406,7 @@ int is_valid_file(char *filename) {
 	return 0;
 }
 
-FILINFO fno;
+FILINFO ARENA_WORK fno;
 char search_fname[FF_LFN_BUF + 1];
 
 // search_dirs' next free byte, from 1 (at 0: the current folder); SEARCH_DIRS_SIZE: full, the search ends there (as
@@ -1189,7 +1195,8 @@ enum { DCB_DDEVIC, DCB_DUNIT, DCB_DCOMND, DCB_DSTATS, DCB_DBUFLO, DCB_DBUFHI,
 #define ATR_BUF_SIZE	1024	// a power of two, >= 512 (atr_sio_command)
 
 /*
- atr_buf, one work area for uses that never meet. ATR mode: [0, 1024) the
+ atr_buf, one work area for uses that never meet (in the menu's work area,
+ above). ATR mode: [0, 1024) the
  sector the trap's data port reads and writes (the bus loops mask their
  index with ATR_BUF_SIZE - 1; a 512-byte sector and its sum need 513), then
  the printer's text (prn_buf), then a format's sector of zeros. The menu
@@ -1198,7 +1205,7 @@ enum { DCB_DDEVIC, DCB_DUNIT, DCB_DCOMND, DCB_DSTATS, DCB_DBUFLO, DCB_DBUFHI,
 */
 #define PRN_BUF_SIZE	(PRN_PIECE + ATR_TPL_MAX_BYTES + 1)	// a piece and one more record's text
 uint8_t atr_win[256];
-uint8_t atr_buf[REMEMBER_PROGRAM_SIZE];
+uint8_t ARENA_WORK atr_buf[REMEMBER_PROGRAM_SIZE];
 volatile uint32_t atr_go_seq;	// core 1 counts AW_GO writes; core 0 answers the latest
 volatile uint8_t atr_go_arg;	// ... and keeps the byte written (stored before the count)
 const uint8_t *atr_basic_rom;	// the 400/800's BASIC from /BASIC-ROM, or NULL
@@ -3048,7 +3055,7 @@ void atari_cart_main()
 
 	int cartType = 0;
 	char path[256];
-	static char namePath[DRIVE_PATH_MAX + 16];	// an entry's path, for its name or the drive list
+	static char ARENA_WORK namePath[DRIVE_PATH_MAX + 16];	// an entry's path, for its name or the drive list
 
 	/*
 	 The menu's command handshake (A8PicoCart.asm, WaitCode): with each
