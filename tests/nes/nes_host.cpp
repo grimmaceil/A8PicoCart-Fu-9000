@@ -7,7 +7,9 @@
 // samples between two frames (one a scan line: ApuQual's third row). Printed: the peak sound value (nes_level's
 // full scale, NES_RAW_FULL). Pictures at frames 120, 300 (the title) and N - 1 (the game; each the last picture
 // drawn), PGM: fNNN-a (field A, GTIA 9: luminance x 17), fNNN-b (field B, GTIA 10: code x 34), fNNN-hip (160
-// colour clocks: the two mixed as the eye sees HIP).
+// colour clocks: the two mixed as the eye sees HIP). And all of it, to compare two builds byte for byte (Task B3:
+// a change meant to keep the picture and sound): pic.raw, every picture's A then B (192 x 40 bytes each, in order),
+// and snd.raw, every sample (int16, the host's byte order).
 // Usage: nes_host game.nes N OUTDIR
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,9 +17,10 @@
 #include "nes_video.h"
 
 static uint8_t A[192][40], B[192][40];	// the latest picture's two fields, as nes_blend and nes_pack make them for the Atari
-static uint16_t keep[256];				// nes_blend's: a shared row's first line
+static uint16_t keep[256] __attribute__((aligned(4)));	// nes_blend's: a shared row's first line (nes_pack reads words)
 static int N, frames, pictures, next = 4, badline, snd, badsnd, peak;
 static const char *dir;
+static FILE *pics, *snds;				// pic.raw, snd.raw
 
 void *nes_alloc(unsigned n) { return calloc(1, n); }
 void nes_mark(int) {}		// (no timer: the split is the firmware's and vsim's)
@@ -37,6 +40,8 @@ void nes_sound(int raw)
 	snd++;
 	if (raw > peak)
 		peak = raw;
+	int16_t s = raw;					// (at most 9,375: nes_video.h)
+	fwrite(&s, 2, 1, snds);
 }
 
 // pixel i of a field's row: two a byte, high nibble left
@@ -61,6 +66,8 @@ int nes_frame(uint8_t pad[2], int drawn)
 	badsnd += frames && abs(snd - 262) > 1;	// the first frame comes 242 lines in
 	snd = 0;
 	pictures += drawn;
+	if (drawn)
+		fwrite(A, 1, sizeof A, pics), fwrite(B, 1, sizeof B, pics);
 	if (frames == 120 || frames == 300 || frames == N - 1) {
 		static uint8_t a[192][80], b[192][80], h[192][160];
 		for (int r = 0; r < 192; r++)
@@ -86,6 +93,11 @@ int main(int, char **argv)
 	fclose(f);
 	N = atoi(argv[2]);
 	dir = argv[3];
+	char name[1024];
+	snprintf(name, sizeof name, "%s/pic.raw", dir);
+	pics = fopen(name, "wb");
+	snprintf(name, sizeof name, "%s/snd.raw", dir);
+	snds = fopen(name, "wb");
 	if (const char *m = nes_check(file, len))
 		return printf("nes_host: %s\n", m), 1;
 	// sector k (512 bytes, the last holds 16) at slot ns - 1 - k of 1,024 bytes: reverse order, half a slot of
