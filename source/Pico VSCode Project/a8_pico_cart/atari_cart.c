@@ -2261,7 +2261,6 @@ static void video_run(void)
 
 /* ---- The text reader: core 0's side ---- */
 
-static void cmd_watch(int cmd);
 static void cmd_done(void);
 extern volatile bool diag_in_menu;
 
@@ -2493,8 +2492,9 @@ void __attribute__((naked)) __not_in_flash_func(isr_hardfault)(void)
 		".ltorg\n");
 }
 
-// a command starts: if it doesn't finish in time, the watchdog says so
-static void cmd_watch(int cmd)
+// a command starts: if it doesn't finish in time, the watchdog says so (nes_run's way back to the menu's flash clock
+// too: bc_leave's last resort waits for it)
+void cmd_watch(int cmd)
 {
 	watchdog_hw->scratch[0] = DIAG_MAGIC | DIAG_HANG;
 	watchdog_hw->scratch[1] = 0;

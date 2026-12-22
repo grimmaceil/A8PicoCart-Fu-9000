@@ -149,6 +149,8 @@ void nes_run(void)
 	}
 	vid_active = false;
 	multicore_reset_core1();
+	cmd_watch(0xFF);	// ACTIVATE's (CART_CMD_ACTIVATE_CART), off at the loop's top after /NESTIME.TXT (cmd_done): a bc_leave
+						// that can't read flash again waits for it, a reboot and "Pico stalled", not a black screen for ever
 	irq = save_and_disable_interrupts();
 	bc_leave(env);		// the menu's 62.5 MHz, and its read check
 	restore_interrupts(irq);
