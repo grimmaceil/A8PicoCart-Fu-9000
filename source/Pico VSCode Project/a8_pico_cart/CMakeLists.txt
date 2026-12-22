@@ -54,6 +54,7 @@ pico_set_linker_script(a8_pico_cart ${CMAKE_CURRENT_SOURCE_DIR}/memmap_custom.ld
 target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/main.c
     ${CMAKE_CURRENT_LIST_DIR}/atari_cart.c
+    ${CMAKE_CURRENT_LIST_DIR}/nes_session.c
     ${CMAKE_CURRENT_LIST_DIR}/atr_sio.c
     ${CMAKE_CURRENT_LIST_DIR}/atr_dev.c
     ${CMAKE_CURRENT_LIST_DIR}/prn_files.c

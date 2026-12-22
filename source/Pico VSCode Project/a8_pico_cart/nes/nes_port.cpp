@@ -1,5 +1,5 @@
 // The emulator's platform side (InfoNES_System.h's callbacks) on nes_video.h's C interface: the firmware's
-// (atari_cart.c) or the host test's (tests/nes/nes_host.cpp) nes_alloc, nes_line, nes_sound, nes_frame and nes_mark
+// (nes_session.c) or the host test's (tests/nes/nes_host.cpp) nes_alloc, nes_line, nes_sound, nes_frame and nes_mark
 #include <string.h>
 #include "InfoNES.h"
 #include "InfoNES_System.h"

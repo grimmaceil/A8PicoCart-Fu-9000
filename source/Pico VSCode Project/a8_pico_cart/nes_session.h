@@ -2,9 +2,9 @@
  * A NES session's field loop: the emulator (nes/nes_port.cpp) drives, a NES frame a field, on the video
  * player's transport (video.h: the windows, the ring, core 1's emulate_video; the 6502's nplayer: vplayer with the
  * inputs written and no key stop). The bodies of its three hooks (nes_video.h: nes_line, nes_sound, nes_frame),
- * static inline over the vid_* state, in one copy for atari_cart.c (the cart's core 0) and tests/video/vsim.c
+ * static inline over the vid_* state, in one copy for nes_session.c (the cart's core 0) and tests/video/vsim.c
  * (source=nes: the simulated Atari). The includer has vid_win, vid_ring, vid_seq, vid_ready, vid_underruns,
- * vid_stop_req, vid_quit_req, vid_mstd, vid_cur and vid_in as atari_cart.c has them, vt (the video trace,
+ * vid_stop_req, vid_quit_req, vid_mstd, vid_cur as atari_cart.c has them, vid_in (its own), vt (the video trace,
  * atari_cart.h's vtrace_t: vt_irq's ring; vsim: its model of it), and __wfe(), __dmb(), timer_hw->timerawl and
  * xip_ctrl_hw's ctr_acc, ctr_hit (vsim: a scan line of the Atari, nothing, its modelled timer, zeros).
  *

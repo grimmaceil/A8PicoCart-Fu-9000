@@ -1,7 +1,7 @@
 /**
  * The NES cartridge's pure C side, no SDK (nes_video.c), and the C interface
  * between the emulator's platform code (nes/nes_port.cpp, C++) and the
- * firmware (atari_cart.c) or the host test (tests/nes/nes_host.cpp).
+ * firmware (nes_session.c) or the host test (tests/nes/nes_host.cpp).
  *
  * Design: docs/superpowers/specs/2026-12-19-nes-grey-first-build-design.md.
  */
@@ -14,7 +14,7 @@
 extern "C" {
 #endif
 
-// called by nes_port.cpp; defined in atari_cart.c (firmware) and tests/nes/nes_host.cpp (host)
+// called by nes_port.cpp; defined in nes_session.c (firmware) and tests/nes/nes_host.cpp (host)
 void *nes_alloc(unsigned n);				// the emulator's RAM, from cart_ram; never freed
 void nes_line(int y, const uint16_t *px);	// a drawn NES line (y nes_y0 on, below), 256 grey levels 0-15 (bit 15: backdrop mark)
 void nes_sound(int raw);					// one sample a NES scan line: upstream's mix weights, no DC blocker

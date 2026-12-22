@@ -97,6 +97,12 @@ void vtrace_dump(vtrace_t *t);	// ... and the video trace to /VIDTRACE.TXT
 #define vtrace_dump(t) ((void)0)		// (nor a video trace)
 #endif
 void banner_chunk(unsigned char *d5);	// banner.c: the menu's banner, chunk d5[0] (CART_CMD_BANNER)
+int is_nes_file(char *filename);			// nes_session.c: a NES game, by its name (the menu's list, OPEN_ITEM)
+int nes_open(const char *path, char *msg);	// ... OPEN_ITEM on it: 0, or -1 with the menu's message in msg
+void nes_run(void);							// ... ACTIVATE after it: the session, back at its QUIT
+void vid_session_open(const uint8_t *img, const uint8_t *bin);	// atari_cart.c, a session's transport (video_open, nes_open):
+void video_core1(void);						// its open's tail, core 1's loop (emulate_video), the trace's core 0 half (A8_LOG)
+void vt_irq(void);
 void atari_cart_main();
 
 #endif

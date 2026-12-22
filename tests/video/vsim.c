@@ -513,7 +513,7 @@ static void core0_step(int budget)
 	}
 }
 
-// source=nes: core 0 is the emulator, as atari_cart.c's nes_run, the session's field loop the cart's own
+// source=nes: core 0 is the emulator, as nes_session.c's nes_run, the session's field loop the cart's own
 // (nes_session.h, over the names above); where the cart's core 0 waits it runs the Atari a scan line
 static void atari_line(void);
 #define __wfe()		atari_line()
@@ -568,7 +568,7 @@ static void made(void)
 		}
 	}
 }
-// the emulator's ends (nes_video.h): atari_cart.c's, each noting what it was given for the checks
+// the emulator's ends (nes_video.h): nes_session.c's, each noting what it was given for the checks
 void *nes_alloc(unsigned n) { heap += n; return calloc(1, n); }
 void nes_line(int y, const uint16_t *px)
 {
