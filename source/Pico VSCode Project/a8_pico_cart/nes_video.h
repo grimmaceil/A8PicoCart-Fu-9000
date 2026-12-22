@@ -20,22 +20,24 @@ void nes_line(int y, const uint16_t *px);	// a drawn NES line (y nes_y0 on, belo
 void nes_sound(int raw);					// one sample a NES scan line: upstream's mix weights, no DC blocker
 int  nes_frame(uint8_t pad[2], int drawn);	// once a NES frame: publishes a field, waits for room; 1 = quit
 // called by the firmware; defined in nes_port.cpp
-int  nes_start(const uint8_t hdr[16], const uintptr_t *sec, uint8_t *chr, uint8_t *piece);
-											// hdr: the file's first 16 bytes; sec[k]: where file sector k (512 bytes) is in memory;
-											// chr: NES_CHR_SIZE bytes of RAM for the graphics, the last 8 zero; piece: 512 bytes of RAM. 0 ok
+int  nes_start(const uint8_t hdr[16], const uint16_t *list, uintptr_t base, uint8_t *chr);
+											// hdr: the file's first 16 bytes; list[k]: file sector k's (512 bytes) slot, at base + list[k] * 512
+											// (the cart's form: the flash map's entry, bigcart_feed's list); chr: NES_CHR_SIZE bytes of RAM
+											// for the graphics, the last 8 zero. 0 ok
 void nes_main(void);						// InfoNES_Cycle(): returns when nes_frame returned 1
-// the program ROM read in place; defined in nes_video.c, read by K6502_rw.h (which includes nes_video.h)
-extern uintptr_t nes_prg[65];				// the byte at CPU address a ($8000-$FFFF): *(const uint8_t *)(nes_prg[(a - 0x7FF0) >> 9] + a)
-void nes_map(const uintptr_t *sec, unsigned prg16k, uint8_t *piece);	// fills nes_prg from the file's sector addresses
+// the program ROM read in place (the flat view, nes_video.c); defined in nes_video.c, read by K6502_rw.h (which includes
+// nes_video.h): the byte at CPU address a ($8000-$FFFF) is *(const uint8_t *)(nes_prg[((a - 0x7FF0) >> 9) + (a >> 13)] + a)
+extern uintptr_t nes_prg[72];
+void nes_map(const uint16_t *list, uintptr_t base, unsigned prg16k);	// fills nes_prg from the file's sector list (nes_start's)
 
-// the picture, the pads, the sound and the file, as the Atari side takes them (nes_video.c); the sizes here,
+// the picture, the sound and the file, as the Atari side takes them (nes_video.c; the pads: vpad.h); the sizes here,
 // the places in cart_ram in arena.h (firmware only: it needs ff.h)
 #define NES_HEAP		26920		// nes_alloc's bytes: RAM 2,048, SRAM 8,192, PPURAM 16,384, SPRRAM 256, the sound's 5 x 8
 #define NES_CHR_SIZE	8200		// nes_start's chr: the 8,192 bytes of graphics and 8 zero ones. InfoNES_DrawLine reads a tile's
 									// second plane at data[8] with the fine Y PPU_Addr >> 12, 8-15 once $2007's increments set
 									// bit 15 mid-frame: up to 8 bytes past tile $FF of the last 1K (InfoNES.cpp:1598, 1653, 1737)
-#define NES_FILE_MAX	40976		// 16 + 32,768 PRG + 8,192 CHR: 81 file sectors
-#define NES_SECTORS		81
+#define NES_FILE_MAX	1048592		// 16 + 1 MB: every game of the owner's folder but Action 52 (the mapper design's survey)
+#define NES_SECTORS		2049		// its 512-byte file sectors: the list's entries (2 bytes each: 4,098, arena.h's AR_NES_SEC)
 #define NES_X0			8			// the first NES column shown (240 of 256)
 // The picture one to one (Task P2): NES line y on scan line y + 8, NTSC's lines 8-231 (224, what an NTSC TV showed:
 // scan lines 16-239, centred), PAL's 0-238 (239: scan lines 8-246, ANTIC's 8-247 less 247, which mustn't be mode F
@@ -55,9 +57,6 @@ int  nes_dlist(uint8_t d[NES_DL_MAX], int pal);	// the machine's display list in
 									// nes_y0, nes_ny to match
 extern const uint8_t nes_grey[64];	// NES colour -> luminance 0-15
 void nes_pack(const uint16_t px[256], uint8_t a[40], uint8_t b[40]);	// field A: GTIA 9 nibbles; field B: GTIA 10 codes
-void nes_pads(const uint8_t in[6], uint8_t pad[2]);	// in: what the 6502 writes to $D5F8-$D5FD, raw: PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE
-int  nes_quit_key(const uint8_t in[6]);		// ESC down
-int  nes_pause_key(const uint8_t in[6]);	// P down
 // nes_sound's full scale, level 60: the five voices with upstream's weights reach 9,375 at most (pulses 255 x 6
 // and x 3, triangle 255 x 5, noise 15 x 51, DPCM 63 x 80: InfoNES_pAPU.cpp). Measured on the host
 // (tests/nes/run_nes_host.sh, 600 frames, Start held at frames 310-319): Galaga's peak 3,570 (both pulses and the

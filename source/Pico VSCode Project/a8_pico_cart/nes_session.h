@@ -65,6 +65,7 @@
 #include "atari_cart.h"
 #include "video.h"
 #include "nes_video.h"
+#include "vpad.h"
 #include "nplayer.h"
 
 static nes_time_t ns_time;				// /NESTIME.TXT's numbers
@@ -88,30 +89,23 @@ static inline uint32_t ns_reps(void)
 	return ns_n ? (vid_seq >> 1) + 1 - ns_n + !NS_TOP(ns_n - 1)->t : 0;
 }
 
-// a session's start (nes_open): the four tops (the 8K windows from win, zeros and the player's part at $BE10) and the
-// four bottoms (their blocks only, from bot, NES_BOT_SIZE each: zeros and the player's part, so a RESET that finds a
-// bottom shown boots; never 8K through an ns_bot pointer, whose view lies over the block before or the trace), the
-// ring at ring (each pair top -> bottom -> top), no field, no sample, no time, every input up (PORTA, TRIG0, TRIG1,
-// CONSOL, SKSTAT, KBCODE). The display list comes with field 0 (ns_frame: the machine known then)
-static inline void ns_open(uint8_t *win, uint8_t *bot, vid_field_t *ring)
+// a session's start, after the transport's (nes_open: vid_session_open; vsim: core0_open): the four tops are the 8K
+// windows it made (zeros and the player's part at $BE10, the ring zeroed, no field), and here the four bottoms
+// (their blocks only, from bot, NES_BOT_SIZE each: zeros and the player's part, so a RESET that finds a bottom shown
+// boots; never 8K through an ns_bot pointer, whose view lies over the block before or the trace), the ring's links
+// (each pair top -> bottom -> top), no field, no sample, no time, every input up (PORTA, TRIG0, TRIG1, CONSOL,
+// SKSTAT, KBCODE). The display list comes with field 0 (ns_frame: the machine known then)
+static inline void ns_open(uint8_t *bot)
 {
 	static const uint8_t idle[6] = {0xFF, 1, 1, 7, 0xFF, 0xFF};
 	for (int i = 0; i < 4; i++, bot += NES_BOT_SIZE) {
-		vid_win[i] = win + i * VID_WIN_SIZE;
-		memset(vid_win[i], 0, VID_WIN_SIZE);
-		memcpy(vid_win[i] + (NP_BASE - 0xA000), nplayer_bin, NP_LEN);
 		memset(bot, 0, NES_BOT_SIZE);
 		memcpy(bot + NES_BOT_SIZE - NP_LEN, nplayer_bin, NP_LEN);
 		ns_bot[i] = bot - NES_BOT_AT;
 	}
-	vid_ring = ring;
-	memset(ring, 0, VID_RING * sizeof *ring);
 	for (int i = 0; i < VID_RING; i++)
-		ring[i].next = &ring[i ^ 1];
-	ring[0].win = vid_win[0];	// (the 6502's start is in every view, and runs before the first field)
-	vid_seq = vid_ready = vid_underruns = ns_n = 0;		// (vid_ready: no field until the 6502 says the machine)
-	vid_mstd = vid_stop_req = vid_quit_req = 0;
-	vid_cur = 0;
+		vid_ring[i].next = &vid_ring[i ^ 1];
+	ns_n = 0;
 	for (int i = 0; i < 6; i++)
 		vid_in[i] = idle[i];
 	ns_k = ns_p = 0;
@@ -201,7 +195,7 @@ static inline int ns_frame(uint8_t pad[2], int drawn)
 		vid_field_t *t = NS_TOP(ns_n), *b = t + 1;
 		bool swap = ns_n & 1;		// HIP: field B (GTIA 10) on odd fields
 		// the field's records into its top (record VID_FIRST's +0 the field's PRIOR, nplayer's once-a-field read; +6 of
-		// record 0 untouched: 0, the tag "top", from ns_open), then its records NES_SPLIT + 1 to its last into the
+		// record 0 untouched: 0, the tag "top", from the open's zeros), then its records NES_SPLIT + 1 to its last into the
 		// bottom as 0 on: the bottom's record 0 has line 200's AUDC2-4 (read after the split write), its last the end
 		// marker (0 in the fade's field), its +6 the tag 1. The top ends at record NES_SPLIT (the split's WSYNC leaves
 		// the cart there: a dupclock in the top is capped there and mended by the split)

@@ -19,7 +19,7 @@
 #include "InfoNES_pAPU.h"
 #include <pico.h>
 #include "zapper.h" /* NES Zapper on controller port 2 ($4017 bits 3/4) */
-#include "nes_video.h" /* nes_prg: the program ROM read in place, a word a 512-byte file sector */
+#include "nes_video.h" /* nes_prg: the program ROM read in place, the flat view (four 8K slots of 17 words) */
 
 /* CPU cycle counter (defined in K6502.cpp), needed here for OAM DMA penalty. */
 extern int g_wPassedClocks;
@@ -121,7 +121,7 @@ static inline BYTE K6502_Read(WORD wAddr)
       return NsfBank4K[(wAddr - 0x8000) >> 12][wAddr & 0xFFF];
     }
 #endif
-    return *(const BYTE *)(nes_prg[(wAddr - 0x7FF0) >> 9] + wAddr); /* a table load and an add, as the bank lookup it replaces */
+    return *(const BYTE *)(nes_prg[((wAddr - 0x7FF0) >> 9) + (wAddr >> 13)] + wAddr); /* the slot's word (nes_video.c), a load and an add */
   }
 
   switch (wAddr & 0xe000)
@@ -515,7 +515,7 @@ static inline void K6502_Write(WORD wAddr, BYTE byData)
       case 0x6:
       case 0x7:
         for (WORD a = (WORD)byData << 8, i = 0; i < SPRRAM_SIZE; ++i, ++a)
-          SPRRAM[i] = *(const BYTE *)(nes_prg[(a - 0x7FF0) >> 9] + a);
+          SPRRAM[i] = *(const BYTE *)(nes_prg[((a - 0x7FF0) >> 9) + (a >> 13)] + a);
         break;
       }
       break;

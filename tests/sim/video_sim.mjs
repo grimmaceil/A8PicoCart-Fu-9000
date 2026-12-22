@@ -544,7 +544,7 @@ const blockWrite = (a, v, c) => {		// (blk: the step's line, its record's: the o
 		if (blk !== before) err(`block ${blk}'s ${reg} lands before line ${before} (cycle ${cy})`);
 		if (a === 0xd01b) priorW++;
 		const j = blk - FIRST, src = j ^ (seq & SW), shown = j >= 0 && j < ROWS, e = expPic(seq, f.fade);
-		const want = a === 0xd01b ? (!shown ? 0x41 : NES ? (seq & 1 && CTL !== 'hip' ? 0x81 : 0x41) : src & SW ? 0xc1 : 0x41) : shown ? e[PIC + src] : 0;	// (GTIA 9, 10, 11)
+		const want = a === 0xd01b ? (!shown ? 0x41 : src & SW ? 0xc1 : 0x41) : shown ? e[PIC + src] : 0;	// (GTIA 9, 10, 11)
 		if (v !== want) err(`field ${seq}, line ${blk}: ${reg} $${v.toString(16)}, the picture's line ${src} wants $${want.toString(16)}`);
 		return;
 	}

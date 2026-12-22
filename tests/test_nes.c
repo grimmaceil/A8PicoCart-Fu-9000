@@ -3,12 +3,12 @@
 // byte, InfoNES's lines; NES_AT, a NES line's place in its view), the HIP packer
 // (NES columns 8-247 to field A's 80 GTIA 9 pixels and field B's 80 GTIA 10
 // codes, against the rule written out here and, on 200,000 random lines,
-// the packer before Task B3's word packer), the two pads from the six
-// input registers, the sound level, the iNES check, the program ROM's
-// sector table (nes_map, written before this test: pinned here), the
-// busy-time statistics and /NESTIME.TXT's text (with the split's five
-// lines), and the NES player's image (nplayer.h) beside the video player's
-// (its window part: the list's room zeros, then vplayer's start and loader).
+// the packer before Task B3's word packer), the sound level, the iNES check,
+// the program ROM's flat view (nes_map over a sector list: every CPU address
+// against the file), the busy-time statistics and /NESTIME.TXT's text (with
+// the split's five lines), and the NES player's image (nplayer.h) beside the
+// video player's (its window part: the list's room zeros, then vplayer's start
+// and loader). The pads: test_vpad.c.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -138,50 +138,6 @@ static void pack_cases(void)
 	CHECK(old == 0);
 }
 
-// nes_pads: bit 0 A, 1 B, 2 Select, 3 Start, 4 Up, 5 Down, 6 Left, 7 Right; all Atari inputs are 0 = down.
-// The buttons (the user, 2026-12-20): A = the trigger; B = SHIFT for player 1, the START console key for player 2;
-// NES Select = SELECT and NES Start = OPTION, both players'; P pauses, ESC ends the session. No pad button is an
-// ordinary key, so every button can be held with every other.
-static const uint8_t idle[6] = {0xFF, 1, 1, 7, 0xFF, 0xFF};	// PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE
-static uint8_t in[6], pad[2];
-static void set(int i, uint8_t v) { memcpy(in, idle, 6); in[i] = v; nes_pads(in, pad); }
-
-static void pad_cases(void)
-{
-	nes_pads(idle, pad); CHECK(pad[0] == 0 && pad[1] == 0);
-	// stick 1: PORTA bits 0-3 up, down, left, right; stick 2: bits 4-7
-	set(0, 0xFE); CHECK(pad[0] == 0x10 && pad[1] == 0);
-	set(0, 0xFD); CHECK(pad[0] == 0x20);
-	set(0, 0xFB); CHECK(pad[0] == 0x40);
-	set(0, 0xF7); CHECK(pad[0] == 0x80);
-	set(0, 0xEF); CHECK(pad[1] == 0x10 && pad[0] == 0);
-	set(0, 0xDF); CHECK(pad[1] == 0x20);
-	set(0, 0xBF); CHECK(pad[1] == 0x40);
-	set(0, 0x7F); CHECK(pad[1] == 0x80 && pad[0] == 0);
-	set(1, 0); CHECK(pad[0] == 0x01 && pad[1] == 0);			// the triggers: A
-	set(2, 0); CHECK(pad[1] == 0x01 && pad[0] == 0);
-	set(4, 0xF7); CHECK(pad[0] == 0x02 && pad[1] == 0);		// SHIFT (SKSTAT bit 3 low): player 1's B
-	set(3, 6); CHECK(pad[1] == 0x02 && pad[0] == 0);			// START (CONSOL bit 0 low): player 2's B
-	set(3, 5); CHECK(pad[0] == 0x04 && pad[1] == 0x04);		// SELECT (bit 1): NES Select, both
-	set(3, 3); CHECK(pad[0] == 0x08 && pad[1] == 0x08);		// OPTION (bit 2): NES Start, both
-	memcpy(in, idle, 6); in[3] = 0; in[4] = 0xF7; in[1] = in[2] = 0; nes_pads(in, pad);
-	CHECK(pad[0] == 0x0F && pad[1] == 0x0F);					// everything held at once reads
-	memcpy(in, idle, 6); in[0] = 0; nes_pads(in, pad); CHECK(pad[0] == 0xF0 && pad[1] == 0xF0);
-	// P ($0A) and ESC ($1C): SKSTAT bit 2 low and the code, bits 6-7 (SHIFT, CONTROL) ignored; never a pad bit
-	memcpy(in, idle, 6); in[4] = 0xFB; in[5] = 0x0A; nes_pads(in, pad);
-	CHECK(nes_pause_key(in) == 1 && nes_quit_key(in) == 0 && pad[0] == 0 && pad[1] == 0);
-	in[5] = 0x4A; CHECK(nes_pause_key(in) == 1);				// with SHIFT
-	in[5] = 0x8A; CHECK(nes_pause_key(in) == 1);				// with CONTROL
-	in[5] = 0x1C; nes_pads(in, pad); CHECK(nes_quit_key(in) == 1 && nes_pause_key(in) == 0 && pad[0] == 0 && pad[1] == 0);
-	in[5] = 0xDC; CHECK(nes_quit_key(in) == 1);
-	in[4] = 0xFF; in[5] = 0x0A; CHECK(nes_pause_key(in) == 0);	// the code of a key let go
-	in[5] = 0x1C; CHECK(nes_quit_key(in) == 0);
-	in[4] = 0xFB; in[5] = 0x17; nes_pads(in, pad); CHECK(nes_pause_key(in) == 0 && nes_quit_key(in) == 0 && pad[0] == 0 && pad[1] == 0);
-	// the upper bits of TRIG and CONSOL are not looked at
-	set(1, 0xFE); CHECK(pad[0] == 0x01);
-	set(3, 0xFE); CHECK(pad[1] == 0x02 && pad[0] == 0);
-}
-
 static void level_cases(void)
 {
 	CHECK(nes_level(0) == 0);
@@ -197,7 +153,7 @@ static void check_cases(void)
 	// "NES\x1A", PRG 1 or 2 (16K units), CHR 1 (8K units), mapper 0; flags 6 bit 0 (mirroring) as a game has it
 	uint8_t h1[16] = {'N', 'E', 'S', 0x1A, 1, 1}, h2[16] = {'N', 'E', 'S', 0x1A, 2, 1, 0x01}, h[16];
 	CHECK(nes_check(h1, 24592) == NULL && nes_check(h2, 40976) == NULL);
-	CHECK(16 + 2 * 16384 + 8192 == NES_FILE_MAX && (NES_FILE_MAX + 511) / 512 == NES_SECTORS);
+	CHECK(NES_FILE_MAX == 16 + 1048576 && (NES_FILE_MAX + 511) / 512 == NES_SECTORS);		// (nes_open's limit: 1 MB and its header)
 	// each refused with its own message: too short; bad magic; mapper != 0; trainer; CHR not 1; PRG 0 or > 2;
 	// a file of the wrong size (padded or cut)
 	const char *m[7];
@@ -220,28 +176,31 @@ static void check_cases(void)
 	CHECK(bad == 0);
 }
 
-// nes_map (nes_video.c): a file's sectors at shuffled places, as the flash file system may have them; every CPU
-// address $8000-$FFFF read the way K6502_Read does
-static uint8_t pool[100][512], piece[512], img[NES_FILE_MAX];
-static void map_cases(unsigned len, unsigned prg16k)
+// nes_map (nes_video.c): the flat view over a file's sector list, the cart's form (bigcart_feed's: a sector's slot,
+// at base + slot * 512), its sectors at shuffled slots of one block as the flash file system may have them (one block:
+// a 64-bit host's words are base + slot * 512 as the Pico's); every CPU address $8000-$FFFF read the way K6502_Read
+// does, against the file; the index 4 + 17 x slot + step, never outside nes_prg's words 4-71
+static uint8_t pool[100 * 512], img[40976];
+static uint16_t list[NES_SECTORS];
+static void view_cases(unsigned len, unsigned prg16k)
 {
-	uintptr_t sec[NES_SECTORS];
 	for (unsigned i = 0; i < len; i++) img[i] = (uint8_t)(((i * 131) ^ ((i >> 9) * 29)) + 0x35);
+	memset(pool, 0, sizeof pool);
 	for (unsigned k = 0; k < (len + 511) / 512; k++) {
-		unsigned slot = (k * 37 + 11) % 100;					// 37 prime to 100: each sector its own slot
-		memcpy(pool[slot], img + 512 * k, len - 512 * k < 512 ? len - 512 * k : 512);
-		sec[k] = (uintptr_t)pool[slot];
+		list[k] = (k * 37 + 11) % 100;							// 37 prime to 100: each sector its own slot
+		memcpy(pool + 512 * list[k], img + 512 * k, len - 512 * k < 512 ? len - 512 * k : 512);
 	}
-	memset(piece, 0, sizeof piece);
-	nes_map(sec, prg16k, piece);
-	int bad = 0, inpiece = 0;
+	memset(nes_prg, 0, sizeof nes_prg);
+	nes_map(list, (uintptr_t)pool, prg16k);
+	int bad = 0, badix = 0;
 	for (unsigned ad = 0x8000; ad < 0x10000; ad++) {
-		const uint8_t *p = (const uint8_t *)(nes_prg[(ad - 0x7FF0) >> 9] + ad);
-		bad += *p != img[16 + ((ad - 0x8000) & (prg16k == 1 ? 0x3FFF : 0x7FFF))];
-		inpiece += p >= piece && p < piece + 512;
+		unsigned ix = ((ad - 0x7FF0) >> 9) + (ad >> 13), o = ad & 0x1FFF;
+		badix += ix != 4 + 17 * ((ad >> 13) - 4) + ((o + 16) >> 9);
+		bad += *(const uint8_t *)(nes_prg[ix] + ad) != img[16 + ((ad - 0x8000) & (prg16k == 1 ? 0x3FFF : 0x7FFF))];
 	}
 	CHECK(bad == 0);
-	CHECK(inpiece == (prg16k == 1 ? 512 : 0));	// a 16K program's $BFF0-$C1EF from the piece, nothing else
+	CHECK(badix == 0 && ((0x8000 - 0x7FF0) >> 9) + (0x8000 >> 13) == 4 && ((0xFFFF - 0x7FF0) >> 9) + (0xFFFF >> 13) == 71);
+	CHECK(sizeof nes_prg / sizeof nes_prg[0] == 72 && nes_prg[0] == 0 && nes_prg[3] == 0);	// (words 0-3 never filled nor read)
 }
 
 static void time_cases(void)
@@ -305,11 +264,10 @@ int main(void)
 	grey_cases();
 	dlist_cases();
 	pack_cases();
-	pad_cases();
 	level_cases();
 	check_cases();
-	map_cases(40976, 2);
-	map_cases(24592, 1);
+	view_cases(40976, 2);
+	view_cases(24592, 1);
 	time_cases();
 	player_cases();
 	printf("test_nes: %s (%d cases, %d failures)\n", failures ? "FAIL" : "PASS", cases, failures);

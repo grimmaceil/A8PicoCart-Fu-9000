@@ -233,7 +233,9 @@ split	lda LASTV		; 3   loop 2's pairs, steps 201 to LN-4: LASTV - 101 (29 NTSC, 
 ; mode F line leaves (62 on the LMS lines): ldy 4, sta WSYNC 4, sty 4, three
 ; lda/sta 24, then stepa's marker test (lda 4, cmp 2, bne 2) or stepb's
 ; count (dec zp 5, bne 3). Its cart reads: +2 before the WSYNC write, +3 at
-; cycle 112 (7 bus cycles after it, RAM's and POKEY's), +4, +5
+; cycle 112, 7 bus cycles after the WSYNC's release at 105 (RAM's and POKEY's;
+; the WSYNC write itself at 63, 67 on the LMS lines, then ANTIC's window
+; fetches), +4, +5
 loop
 stepa	ldy VID_LINE+2		; the line's record: AUDC1
 	sta WSYNC		; the cart: the next record

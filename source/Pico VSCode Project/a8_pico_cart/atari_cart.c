@@ -2067,6 +2067,37 @@ static int vid_seek(void *ctx, uint32_t off)
 	return f_lseek((FIL *)ctx, off) == FR_OK ? 0 : -1;
 }
 
+// A session's transport, its open's tail (video_open, nes_open): the four windows from cart_ram's start, zeros and
+// the player's part at $BE10 (bin: vplayer's or nplayer's, VP_LEN bytes at VP_BASE, nplayer's the same), the 6502's
+// RAM image img, the ring zeroed with slot 0 on window 0 (its links the session's), no field, no key, the trace
+// empty and kept until the run's end (video_run's, nes_run's). In flash, once an open
+static void __attribute__((noinline)) vid_session_open(const uint8_t *img, const uint8_t *bin)
+{
+	_Static_assert(VP_BASE == NP_BASE && VP_LEN == NP_LEN && VP_MARK == VID_MARK && NP_MARK == VID_MARK,
+		"vplayer.asm's and nplayer.asm's window part at one place, their MARK video.h's");
+	for (int w = 0; w < 4; w++) {
+		vid_win[w] = &cart_ram[w * VID_WIN_SIZE];
+		memset(vid_win[w], 0, VID_WIN_SIZE);
+		memcpy(vid_win[w] + (VP_BASE - 0xA000), bin, VP_LEN);
+	}
+	vid_img = &cart_ram[AR_VID_IMG];
+	memcpy(vid_img, img, 2 * VID_BLOCK);
+	vid_ring = (vid_field_t *)&cart_ram[AR_VID_RING];
+	memset(vid_ring, 0, VID_RING * sizeof(vid_field_t));
+	vid_ring[0].win = vid_win[0];	// (the 6502's start is in every window, and runs before the first field)
+	vid_seq = 0;
+	vid_ready = 0;		// no field until the 6502 says which machine it is (video_run, ns_frame)
+	vid_mstd = 0;
+	vid_underruns = 0;
+	vid_stop_req = 0;
+	vid_quit_req = 0;
+	vid_cur = 0;
+	if (A8_LOG) {
+		memset(vt, 0, sizeof *vt);
+		vt->magic = VT_MAGIC, vt->bus = (uint32_t)ras_mode << 31 | ras_sample_delay;
+	}
+}
+
 // OPEN_ITEM on an .A8V: the file open, its first picture in window 0 and
 // its first field made. 0, or -1 with a message in msg (31 characters)
 static int video_open(const char *path, char *msg)
@@ -2077,10 +2108,6 @@ static int video_open(const char *path, char *msg)
 		return -1;
 	}
 	doneFatFsInit = 1;
-	for (int w = 0; w < 4; w++)
-		vid_win[w] = &cart_ram[w * VID_WIN_SIZE];
-	vid_ring = (vid_field_t *)&cart_ram[AR_VID_RING];
-	vid_img = &cart_ram[AR_VID_IMG];
 	memset(vid_s, 0, sizeof(*vid_s));
 	if (f_open(vid_fil, path, FA_READ) != FR_OK) {
 		strcpy(msg, "Can't open file");
@@ -2102,29 +2129,11 @@ static int video_open(const char *path, char *msg)
 			r == VID_ERR_FORMAT ? "A8V: bad header or record" : "A8V: bad file");
 		return -1;
 	}
-	for (int w = 0; w < 4; w++) {
-		memset(vid_win[w], 0, VID_WIN_SIZE);
-		memcpy(vid_win[w] + (VP_BASE - 0xA000), vplayer_bin, VP_LEN);
-	}
-	_Static_assert(VP_MARK == VID_MARK, "vplayer.asm's MARK is video.h's");
-	memcpy(vid_img, vplayer_img, 2 * VID_BLOCK);
-	memset(vid_ring, 0, VID_RING * sizeof(vid_field_t));
+	vid_session_open(vplayer_img, vplayer_bin);
 	for (int i = 0; i < VID_RING; i++)
 		vid_ring[i].next = &vid_ring[(i + 1) % VID_RING];
-	vid_ring[0].win = vid_win[0];	// (the 6502's start is in every window, and runs before the first field)
-	vid_seq = 0;
-	vid_ready = 0;		// no field until the 6502 says which machine it is (video_run)
-	vid_mstd = 0;
-	vid_underruns = 0;
-	vid_stop_req = 0;
-	vid_quit_req = 0;
 	vid_pic_seq = 0;
-	vid_cur = 0;
 	vid_last_sample = 0;	// (a fade before the first field: from silence, not the last video's sound)
-	if (A8_LOG) {		// the trace: empty, kept until video_run's end
-		memset(vt, 0, sizeof *vt);
-		vt->magic = VT_MAGIC, vt->bus = (uint32_t)ras_mode << 31 | ras_sample_delay;
-	}
 	return 0;
 }
 
@@ -2160,6 +2169,8 @@ static void __ram_deferred_func(video_core1)(void)
 // ACTIVATE after video_open: core 1 serves the player; core 0 keeps the
 // fields coming (the file over and over) until the 6502 quits, after a key
 // and a fade. Then back to the command loop: the menu is served at once.
+// (Its start and end are nes_run's too: one function for both re-laid
+// emulate_atr400's spill slots in every arrangement tried, Task D1)
 static void video_run(void)
 {
 	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;	// core 1 first
@@ -2261,19 +2272,19 @@ int nes_frame(uint8_t pad[2], int drawn)
 	return r;
 }
 
-// OPEN_ITEM on a .NES: the file checked (nes_check), where each of its 512-byte sectors is in flash, the
-// emulator reset on them (nes_start: the graphics into RAM), the player's image, the views and the ring (ns_open:
-// two slots a field, nes_session.h) and the trace as video_open makes it. 0, or -1 with a message in msg (31
-// characters). FatFs is FF_FS_TINY: the one-byte read at a sector's start leaves fil.sect on it (bigcart_load's
-// way). The file isn't written while a session runs (no flash write until core 1 is stopped), so the addresses
-// hold. No preflight read as bigcart_load's: the emulator's own code runs from the same flash at the same 125
-// MHz, so a board that misreads there fails in the code first (bc_ssi's rule, no flash read but RAM code, is the
-// cartridge engine's, whose core 1 has a bus cycle to meet); the real 800 decides. Not inlined, as load_file: its
-// FIL stays out of atari_cart_main's frame
+// OPEN_ITEM on a .NES: the file checked (nes_check), the cart's own sector list and read check (bigcart_feed:
+// FatFs's one-byte read a sector, FF_FS_TINY's fil.sect its place, 2 bytes a sector at cart_ram's start, the sums at
+// the menu's setup, then the cart's passes at 125 MHz through the uncached window: "Flash check failed" and the
+// rest are the cart's messages; its places, the list and bc_env_t, arena.h's assert), the list to the NES row's
+// place, the feed forgotten (no read-ahead for it), the emulator reset on the list (nes_start: the program's view,
+// the graphics into RAM), then the transport (vid_session_open) and the NES's part of it (ns_open: the bottoms, two
+// slots a field, nes_session.h). The file isn't written while a session runs (no flash write until core 1 is
+// stopped), so the list holds. 0, or -1 with a message in msg (31 characters). Not inlined, as load_file: its FIL
+// stays out of atari_cart_main's frame
 static int __attribute__((noinline)) nes_open(const char *path, char *msg)
 {
-	uintptr_t *sec = (uintptr_t *)(void *)&cart_ram[AR_NES_SEC];
-	uint8_t hdr[16], b;
+	uint16_t *list = (uint16_t *)(void *)&cart_ram[AR_NES_SEC];
+	uint8_t hdr[16];
 	FIL fil;
 	UINT br;
 	if (!A8_LOG) {		// the inputs come through the trace (nes_session.h): without it, a game nobody can control
@@ -2292,31 +2303,23 @@ static int __attribute__((noinline)) nes_open(const char *path, char *msg)
 	}
 	const char *m = f_size(&fil) > NES_FILE_MAX ? "NES: file too big for the cart"
 		: (f_read(&fil, hdr, 16, &br), nes_check(hdr, f_size(&fil)));
-	for (uint32_t s = 0; !m && s * 512 < f_size(&fil); s++) {
-		f_lseek(&fil, s * 512);
-		f_read(&fil, &b, 1, &br);
-		uint32_t at = flash_fs_sector_offset(fil.sect);
-		sec[s] = XIP_BASE + at;		// (the cached window: the emulator reads its program again and again)
-		if (!at)
-			m = "Can't read flash memory";
-	}
+	if (!m && !bigcart_feed(&fil))
+		m = errorBuf;		// (the arena's last 40 bytes: nothing below writes there before the copy to msg)
+	bigcart_forget();
 	f_close(&fil);
-	nes_heap = &cart_ram[AR_NES_HEAP];
-	memset(&cart_ram[AR_NES_CHR + 8192], 0, NES_CHR_SIZE - 8192);	// (the graphics' tail: what the overread finds)
-	if (!m && nes_start(hdr, sec, &cart_ram[AR_NES_CHR], &cart_ram[AR_NES_PIECE]))
-		m = "NES: mapper not supported";
+	if (!m) {
+		memcpy(list, cart_ram, NES_SECTORS * 2);	// (before the windows go over it)
+		nes_heap = &cart_ram[AR_NES_HEAP];
+		memset(&cart_ram[AR_NES_CHR + 8192], 0, NES_CHR_SIZE - 8192);	// (the graphics' tail: what the overread finds)
+		if (nes_start(hdr, list, XIP_BASE + HW_FLASH_STORAGE_BASE, &cart_ram[AR_NES_CHR]))	// (the cached window: the emulator
+			m = "NES: mapper not supported";											// reads its program again and again)
+	}
 	if (m) {
 		strcpy(msg, m);
 		return -1;
 	}
-	_Static_assert(NP_MARK == VID_MARK, "nplayer.asm's MARK is video.h's");
-	vid_img = &cart_ram[AR_VID_IMG];	// the NES player (nplayer.asm: HIP's registers, the inputs, no key stop, the split)
-	memcpy(vid_img, nplayer_img, 2 * VID_BLOCK);
-	ns_open(cart_ram, &cart_ram[AR_NES_BOT], (vid_field_t *)&cart_ram[AR_VID_RING]);
-	if (A8_LOG) {		// the trace: empty, kept until nes_run's end
-		memset(vt, 0, sizeof *vt);
-		vt->magic = VT_MAGIC, vt->bus = (uint32_t)ras_mode << 31 | ras_sample_delay;
-	}
+	vid_session_open(nplayer_img, nplayer_bin);		// the NES player (nplayer.asm: HIP's registers, the inputs, no key stop, the split)
+	ns_open(&cart_ram[AR_NES_BOT]);
 	return 0;
 }
 

@@ -80,6 +80,7 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/fatfs/ffunicode.c
     ${CMAKE_CURRENT_LIST_DIR}/fatfs/diskio.c
     ${CMAKE_CURRENT_LIST_DIR}/nes_video.c
+    ${CMAKE_CURRENT_LIST_DIR}/vpad.c
     ${CMAKE_CURRENT_LIST_DIR}/nes/infones/InfoNES.cpp
     ${CMAKE_CURRENT_LIST_DIR}/nes/infones/K6502.cpp
     ${CMAKE_CURRENT_LIST_DIR}/nes/infones/InfoNES_pAPU.cpp

@@ -1319,22 +1319,23 @@ int main(int argc, char **argv)
 	cyc_us = period ? period / (LN * 114) : 2e6 / (gpal ? 3546895 : 3579545);	// (twice the CPU clocks, Hz)
 	release = key_at + 10;
 	esc_at = strcmp(key, "esc") ? release : key_at;		// (source=nes: ESC after any other key)
-	if (nes) {		// as nes_open and nes_run: the file's sectors (in one piece here: nes_host has them scattered)
-		static uint8_t g[NES_FILE_MAX + 1], chr[NES_CHR_SIZE], piece[512];
-		uintptr_t sec[NES_SECTORS];
+	if (nes) {		// as nes_open and nes_run: the file's sectors (in one piece here, list k = k: nes_host has them scattered)
+		static uint8_t g[NES_FILE_MAX + 1], chr[NES_CHR_SIZE];
+		static uint16_t list[NES_SECTORS];
 		FILE *gf = fopen(file, "rb");
 		if (!gf) { perror(file); return 2; }
 		const char *m = nes_check(g, (unsigned)fread(g, 1, sizeof g, gf));
 		fclose(gf);
 		if (m) { printf("%s: %s\n", file, m); return 2; }
 		for (int k = 0; k < NES_SECTORS; k++)
-			sec[k] = (uintptr_t)(g + 512 * k);
+			list[k] = k;
 		fgrey = expect = true;		// (mode 9 on every line, nothing swapped; the grey shown as it is on either GTIA)
 		fpal = gpal;
 		pfirst = mpal ? 8 : 16, prows = mpal ? 239 : 224;		// (NES line y on scan line y + 8: NTSC 8-231, PAL 0-238)
-		ns_open(cart_ram, cart_ram + 4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t), (vid_field_t *)&cart_ram[4 * VID_WIN_SIZE]);
+		core0_open(NULL);			// (vid_session_open's model: the windows, the ring, no field)
+		ns_open(cart_ram + 4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t));
 		memcpy(in_val, vid_in, 6);	// (nothing read yet)
-		if (nes_start(g, sec, chr, piece)) { printf("%s: nes_start failed\n", file); return 2; }
+		if (nes_start(g, list, (uintptr_t)g, chr)) { printf("%s: nes_start failed\n", file); return 2; }
 		core1_start();
 		pc = PL(START);
 		S = 0xF0;

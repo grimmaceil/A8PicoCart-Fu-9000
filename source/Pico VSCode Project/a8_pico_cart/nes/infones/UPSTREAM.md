@@ -111,6 +111,13 @@ Every change to the files above since the import commit
    hit is worked out apart (`InfoNES_SprHitBgLine`), so only pixels change,
    and upstream's per-drawn-line sprite overflow (its own "todo" says the
    undrawn lines lack it).
+11. `K6502_rw.h`: edit 5's two program reads (`K6502_Read`'s and the
+   sprite DMA's) index the flat view, `nes_prg[((a - 0x7FF0) >> 9) + (a >>
+   13)]` (`../../nes_video.c`: the CPU's four 8K slots of 17 words, word 4 +
+   17 x slot + step), for `nes_prg[(a - 0x7FF0) >> 9]`: a slot's words are
+   its own bank's, so no piece is put together in RAM for a 16K program and
+   the mappers to come switch a slot by refilling its 17 words (Task D1).
+   The include's comment says so.
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.

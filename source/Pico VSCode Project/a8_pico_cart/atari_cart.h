@@ -49,8 +49,8 @@ OV_SET(setup); OV_SET(menu); OV_SET(usb); OV_SET(cart); OV_SET(feed); OV_SET(dis
  The video trace (A8_LOG; v0.3.6): what the 6502 did at the cart while a video played, for RESET
  in a video, which went black for good on the user's 800 and 800XL (a power cycle only) and not in
  the simulation. In cart_ram after the video's file (arena.h's AR_VT; atari_cart.c, vt), RAM that
- crt0 and the boot ROM leave alone, so the cart's button keeps it: video_open sets magic and video_run's end
- clears it, so only a reset in mid-video leaves it, and the next start (atari_cart_main, before
+ crt0 and the boot ROM leave alone, so the cart's button keeps it: vid_session_open sets magic and video_run's
+ or nes_run's end clears it, so only a reset in mid-video leaves it, and the next start (atari_cart_main, before
  cart_ram is cleared) writes it to /VIDTRACE.TXT (vtrace_dump, timing_log.c) and clears it.
  Core 1 (emulate_video) passes an access on once its cycle's work is done, in PHI2's low half
  (into the inter-core FIFO; core 0 keeps the ring: atari_cart.c, vt_irq): a $D5xx read only of

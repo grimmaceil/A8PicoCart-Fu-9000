@@ -7,33 +7,30 @@
 
 /*
  The program ROM is read in place from the cart's flash file system, 512
- bytes at a time, the way the cartridge engine reads a cartridge (bigcart.h,
- "the engine": a word a 512-byte piece, the piece's address less its offset).
- A read is one table load and one add, as the upstream bank lookup it
- replaces. File sector k holds the file's bytes 512k on; the program starts
- 16 bytes in (the iNES header), so CPU address a is file byte a - $8000 + 16,
- in sector (a - $7FF0) >> 9, and entry k = sec[k] - 512k + 16 - $8000. A 32K
- program: entries 0-64 (64: $FFF0-$FFFF, the vectors, the last 16 bytes; the
- graphics follow them in that sector). A 16K program is at $8000 and again at
- $C000: entries 33-64 read sectors 1-32 again, $4000 higher, and entry 32
- ($BFF0-$C1EF) is where the two copies meet, the program's last 16 bytes
- (sector 32's first) then its first 496 (sector 0's from byte 16): a piece
- put together in RAM.
+ bytes at a time, the way the cartridge engine reads a cartridge (bigcart.h's
+ row, "the engine": 17 words an 8K bank, word i the address of the 512 bytes
+ holding the bank's offsets 512i - 16 on, less that offset). The flat view
+ (Task D1): the CPU's four 8K slots ($8000, $A000, $C000, $E000) of 17 words
+ each in one array from word 4 (0-3 never read). CPU address a, slot s =
+ (a >> 13) - 4, o = a & $1FFF, is word ((a - $7FF0) >> 9) + (a >> 13) =
+ 4 + 17s + i, i = (o + 16) >> 9 (0-16: the iNES header's 16 bytes put every
+ bank 16 bytes into a file sector, so an 8K bank lies in 17). Slot s showing
+ 8K bank b: its byte o is file byte 16 + 8192b + o, in file sector 16b + i at
+ 16 + o - 512i, so word 4 + 17s + i = base + list[16b + i] * 512 + 16 - 512i
+ - ($8000 + $2000s), and a read is one index, one load and one add (13 cycles
+ compiled alone against the 65-word table's 11: Task D1's report counts it in
+ step()). No piece in RAM: where two banks meet inside a sector each slot's
+ word points at its own. Mapper 0: 32K, slots 0-3 banks 0-3; 16K, banks 0, 1,
+ 0, 1 (at $8000 and again at $C000). In uintptr_t from base on, left to right:
+ the host's words are 64 bits
 */
-uintptr_t nes_prg[65];
+uintptr_t nes_prg[72];
 
-void nes_map(const uintptr_t *sec, unsigned prg16k, uint8_t *piece)
+void nes_map(const uint16_t *list, uintptr_t base, unsigned prg16k)
 {
-	unsigned m = prg16k == 1 ? 33 : 65;	// the first entry of the $C000 copy
-	for (unsigned k = 0; k < 65; k++) {
-		unsigned s = k < m ? k : k - 32;	// the file sector
-		nes_prg[k] = sec[s] - 512 * s + 16 - (k < m ? 0x8000 : 0xC000);
-	}
-	if (m == 33) {
-		memcpy(piece, (const uint8_t *)sec[32], 16);
-		memcpy(piece + 16, (const uint8_t *)sec[0] + 16, 496);
-		nes_prg[32] = (uintptr_t)piece - 0xBFF0;
-	}
+	for (unsigned s = 0; s < 4; s++)
+		for (unsigned i = 0, b = prg16k == 1 ? s & 1 : s; i < 17; i++)
+			nes_prg[4 + 17 * s + i] = base + list[16 * b + i] * 512 + 16 - 512 * i - 0x8000 - 0x2000 * s;
 }
 
 /*
@@ -122,28 +119,6 @@ void nes_pack(const uint16_t px[256], uint8_t a[40], uint8_t b[40])
 		w0 = w3;
 	}
 }
-
-/*
- The pads (bit 0 A, 1 B, 2 Select, 3 Start, 4 Up, 5 Down, 6 Left, 7 Right)
- from the Atari's inputs, every one 0 = down (HRM: PORTA, TRIG, CONSOL,
- SKSTAT). Sticks: PORTA's low nibble player 1's up, down, left, right, its
- high nibble player 2's. A: the triggers (bit 0; the rest of TRIG not looked
- at). B: SHIFT (SKSTAT bit 3) for player 1, START (CONSOL bit 0) for player
- 2. NES Select and Start: SELECT and OPTION (CONSOL bits 1, 2), both
- players'. None is an ordinary key (KBCODE holds one key at a time; SHIFT, in
- SKSTAT, and the console keys, in GTIA's CONSOL, read beside it), so every
- button holds with every other.
-*/
-void nes_pads(const uint8_t in[6], uint8_t pad[2])
-{
-	unsigned c = ~in[3] & 7, s = (c & 6) << 1;	// the console keys down; SELECT, OPTION -> bits 2, 3
-	pad[0] = (~in[0] & 0x0F) << 4 | s | (~in[4] & 8) >> 2 | (~in[1] & 1);
-	pad[1] = (~in[0] & 0xF0) | s | (c & 1) << 1 | (~in[2] & 1);
-}
-
-// a key down (SKSTAT bit 2 low) and its code (KBCODE, bits 6-7 SHIFT and CONTROL not looked at): ESC $1C, P $0A
-int nes_quit_key(const uint8_t in[6]) { return !(in[4] & 4) && (in[5] & 0x3F) == 0x1C; }
-int nes_pause_key(const uint8_t in[6]) { return !(in[4] & 4) && (in[5] & 0x3F) == 0x0A; }
 
 // nes_sound's value to the player's level 0-60 (NES_RAW_FULL: nes_video.h), louder capped
 uint8_t nes_level(int raw)

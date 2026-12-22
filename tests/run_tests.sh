@@ -224,10 +224,12 @@ gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bigcart.c" -o "$OUT/t
 # isn't whole)
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bank3.c" -o "$OUT/test_bank3"
 "$OUT/test_bank3"
-# the NES cartridge's conversions (nes_video.c): the line map, the HIP packer, the pads, the sound level, the
-# iNES check, the program ROM's sector table, the busy-time statistics
+# the NES cartridge's conversions (nes_video.c): the display list, the HIP packer, the sound level, the iNES check,
+# the program ROM's flat view over a sector list, the busy-time statistics; the virtual pad (vpad.c): the pads, the keys
 gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_nes.c" "$FW/nes_video.c" -o "$OUT/test_nes"
 "$OUT/test_nes"
+gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_vpad.c" "$FW/vpad.c" -o "$OUT/test_vpad"
+"$OUT/test_vpad"
 # ... and the emulator itself (nes/infones, nes/nes_port.cpp) on the host with a game of the user's, its sectors
 # scattered: every picture's lines in order, a sound sample a scan line (NES_ROM names the game; SKIP without it)
 "$HERE/nes/run_nes_host.sh" "$OUT/nes"
@@ -263,7 +265,7 @@ for u in infones/InfoNES infones/K6502 infones/InfoNES_pAPU nes_mapper0 nes_port
 	g++ -std=gnu++17 -O2 -DNDEBUG -I"$HERE/nes/shim" -I"$FW/nes" -I"$FW/nes/infones" -I"$FW/nes/shim" -I"$FW" \
 		-c "$FW/nes/$u.cpp" -o "$OUT/vsimo/${u#*/}.o"
 done
-for u in "$HERE/video/vsim.c" "$FW/nes_video.c" "$FW/video.c" "$FW/inflate.c"; do
+for u in "$HERE/video/vsim.c" "$FW/nes_video.c" "$FW/vpad.c" "$FW/video.c" "$FW/inflate.c"; do
 	gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/vsimo/$(basename "$u" .c).o"
 done
 g++ "$OUT/vsimo"/*.o -lm -o "$OUT/vsim"
@@ -356,20 +358,19 @@ done; done; done
 echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on NTSC and PAL ANTICs with NTSC and PAL GTIAs, every display line and every line's sound level checked against the file, three faults mended, seven keys: both ports' fire; packed sound and mode 2 (hi-res grey) clips on the same four machines; 15 to 29.97 pictures a second; machines 1% slow and fast; video/SAMPLE.A8V 600 fields on an NTSC and a PAL machine; the 6502 started on each of a line's 114 cycles on both ANTICs; $floats of them the cart's button in mid-video: the 6502 in its RAM, POKEY muted, the menu by itself)"
 # the NES cartridge's session (FW/nes_session.h) on the same Atari with the NES player (nplayer: the grey registers
 # and COLBK once, PRIOR once a field from the cart, the inputs to $D5F8-$D5FD a field, no key stop, the split), the
-# emulator driving with a game of the user's (NES_ROM;
-# vsim says SKIP without it): a field a NES frame in HIP (field A, GTIA 9, on even fields, B, GTIA 10, on odd), one
-# to one over two slots (NTSC NES 8-231 on scan lines 16-239, PAL 0-238 on 8-246; the split in line 199), its
-# pictures and sound, ESC's fade, on an NTSC and a PAL ANTIC (312 lines: the frame's 262 samples held to the
-# field's end); RESET mid-game at a field's start and in its bottom half (the tag's step: a field of DMA off, then
-# the top), core 1's record a line off in each half (dropclock, dupclock) and the 6502 a line late (slip: a resync,
-# never a bottom view at the top), the image again, the same session on, and the cart's button (the menu by itself); a
-# producer slower than the Atari (20 ms a frame): underruns, its own busy time; one near the field's time (16 ms):
-# none (one field ahead holds it); the player gone at a marker it
-# missed (QUIT with no stop): the emulator back within two fields, the menu by itself; P held 100 fields (one
-# pause: the same picture, the sound faded out, the emulator stopped) and pressed again (on); P, then ESC while
-# paused; the inputs through the trace's ring to the pads (nes_session.h): each stick direction, trigger, console
-# key, SHIFT and a key (KBCODE) held, none of them a stop (ESC after it); in every case a press in the pads of the
-# frame whose field is 2 or 3 after the one it was written in (ns_frame's two-field wait, v0.0.12)
+# emulator driving with a game of the user's (NES_ROM; vsim says SKIP without it): a field a NES frame in HIP (field
+# A, GTIA 9, on even fields, B, GTIA 10, on odd), one to one over two slots (NTSC NES 8-231 on scan lines 16-239, PAL
+# 0-238 on 8-246; the split in line 199), its pictures and sound, ESC's fade, on an NTSC and a PAL ANTIC (312 lines:
+# the frame's 262 samples held to the field's end); RESET mid-game at a field's start and in its bottom half (the
+# tag's step: a field of DMA off, then the top), core 1's record a line off in each half (dropclock, dupclock) and
+# the 6502 a line late (slip: a resync, never a bottom view at the top), the image again, the same session on, and
+# the cart's button (the menu by itself); a producer slower than the Atari (20 ms a frame): underruns, its own busy
+# time; one near the field's time (16 ms): none (one field ahead holds it); the player gone at a marker it missed
+# (QUIT with no stop): the emulator back within two fields, the menu by itself; P held 100 fields (one pause: the
+# same picture, the sound faded out, the emulator stopped) and pressed again (on); P, then ESC while paused; the
+# inputs through the trace's ring to the pads (nes_session.h, vpad.c): each stick direction, trigger, console key,
+# SHIFT and a key (KBCODE) held, none of them a stop (ESC after it); in every case a press in the pads of the frame
+# whose field is 2 or 3 after the one it was written in (ns_frame's two-field wait, v0.0.12)
 for args in "600 key=esc" "600 machine=pal key=esc" "600 reset=300 key=esc" "600 reset=300.230 key=esc" "600 float=100.50.37" \
 		"600 slow=20000 key=esc" "600 slow=16000 key=esc" "600 quit=100" "600 key=esc pause=400" "600 key=p" \
 		"600 key=esc fault=dropclock@100:150" "600 key=esc fault=dupclock@100:230" "600 key=esc fault=slip@100" \

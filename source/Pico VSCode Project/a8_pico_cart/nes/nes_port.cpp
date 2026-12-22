@@ -43,18 +43,18 @@ void InfoNES_ReleaseRom() {}
 int InfoNES_Menu() { return 0; }
 int InfoNES_ReadRom(const char *) { return -1; }
 
-int nes_start(const uint8_t hdr[16], const uintptr_t *sec, uint8_t *chr, uint8_t *piece)
+int nes_start(const uint8_t hdr[16], const uint16_t *list, uintptr_t base, uint8_t *chr)
 {
 	for (int i = 0; i < 64; i++)
 		NesPalette[i] = nes_grey[i];	// the game's palette writes ($3F00-$3F1F, K6502_rw.h) go through it
 	InfoNES_SetRegion(INFONES_REGION_NTSC);
 	InfoNES_Init();						// RAM, SRAM, PPURAM, SPRRAM: nes_alloc (the reset below takes the sound's 40 bytes)
 	memcpy(&NesHeader, hdr, 16);
-	nes_map(sec, NesHeader.byRomSize, piece);
-	// the 8K of graphics to RAM, a byte at a time through sec[]: they start 16 bytes into a file sector and
+	nes_map(list, base, NesHeader.byRomSize);
+	// the 8K of graphics to RAM, a byte at a time through the list: they start 16 bytes into a file sector and
 	// end 16 bytes into the last
 	for (unsigned i = 0, o = 16 + NesHeader.byRomSize * 16384u; i < 8192; i++, o++)
-		chr[i] = *(const BYTE *)(sec[o >> 9] + (o & 511));
+		chr[i] = *(const BYTE *)(base + list[o >> 9] * 512 + (o & 511));
 	VROM = chr;
 	ROM = NULL;							// nothing reads through it: nes_prg does
 	InfoNES_MemorySet(SRAM, 0, SRAM_SIZE);

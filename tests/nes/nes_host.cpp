@@ -102,17 +102,17 @@ int main(int argc, char **argv)
 	uint8_t d[NES_DL_MAX];
 	nes_dlist(d, argc > 4 && !strcmp(argv[4], "pal"));		// (the machine's lines: InfoNES draws them, frame 0 too)
 	next = nes_y0;
-	// sector k (512 bytes, the last holds 16) at slot ns - 1 - k of 1,024 bytes: reverse order, half a slot of
-	// zeros after each
+	// sector k (512 bytes, the last holds 16) at slot 2 (ns - 1 - k) of one block (the list's form, the cart's: a
+	// slot a 512-byte step from base): reverse order, a slot of zeros after each
 	unsigned ns = (len + 511) / 512;
 	uint8_t *at = (uint8_t *)calloc(ns, 1024);
-	uintptr_t sec[NES_SECTORS];
+	static uint16_t list[NES_SECTORS];
 	for (unsigned k = 0; k < ns; k++) {
-		sec[k] = (uintptr_t)(at + 1024 * (ns - 1 - k));
-		memcpy((uint8_t *)sec[k], file + 512 * k, len - 512 * k < 512 ? len - 512 * k : 512);
+		list[k] = 2 * (ns - 1 - k);
+		memcpy(at + 512 * list[k], file + 512 * k, len - 512 * k < 512 ? len - 512 * k : 512);
 	}
 	memset(file + 16, 0, len - 16);		// the file in one piece is gone but its header: a read past it shows
-	if (nes_start(file, sec, (uint8_t *)calloc(NES_CHR_SIZE, 1), (uint8_t *)calloc(512, 1)))	// (exactly the cart's: its tail zero)
+	if (nes_start(file, list, (uintptr_t)at, (uint8_t *)calloc(NES_CHR_SIZE, 1)))	// (exactly the cart's: its tail zero)
 		return puts("nes_host: nes_start failed"), 1;
 	nes_main();
 	int ok = frames == N && pictures == N / 2 && !badline && !badsnd;
