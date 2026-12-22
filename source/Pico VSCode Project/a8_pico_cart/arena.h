@@ -12,7 +12,7 @@
  * Needs before it: ff.h, bigcart.h, bank3.h, reset_sled.h, video.h, atari_cart.h (vtrace_t, A8_LOG), nes_video.h
  * (the NES's sizes stay there: the emulator's files and the host tests include it without ff.h). The menu's and
  * the disks' places and AR_ASSERTS need atr_dev.h, atx.h, basic_rom.h and atari_cart.c's DIR_ENTRY, DIR_ENTRIES,
- * SEARCH_DIRS_SIZE, MountedATR, reader_state_t: used there only.
+ * SEARCH_DIRS_SIZE, MountedATR, reader_state_t, atr_run_t: used there only.
  */
 #ifndef __ARENA_H__
 #define __ARENA_H__
@@ -32,6 +32,7 @@
 #define AR_ATX_CACHE	(AR_ATX + ATR_MAX_DISKS * sizeof(atx_t))			// 20,820: the one track kept
 #define AR_ATX_SEC		(AR_ATX_CACHE + sizeof(atx_cache_t))				// 21,604: 256
 #define AR_BASIC		(AR_ATX_SEC + 256)									// 21,860: BASIC's 8K, to 30,052
+#define AR_ATR_RUN		((AR_BASIC + BASIC_ROM_SIZE + 7) & ~7u)				// 30,056: atr400_run's own (atr_run_t), 296
 // cartridge: the engine from 0 (bigcart.h's BC8_*_AT, the load's sector list at BC8_SEC_AT); the feed: an XEX's
 // list at 0, a CAS's boot file at 0 and its list at XEX_CAS_LIST
 #define AR_CART_END		BC8_END												// 68,928
@@ -71,7 +72,7 @@ _Static_assert(AR_SLED + RESET_SLED_SIZE <= ARENA_SIZE && 32768 <= ARENA_SIZE, "
 #define AR_ASSERTS \
 	_Static_assert(AR_MENU_END <= AR_BANK3 && AR_RD_INDEX % 4 == 0 && AR_RD_INDEX + 4 <= ARENA_SIZE, \
 		"the menu: the list, its folders and the probe's log below K's RAM; the reader above them, its index in words"); \
-	_Static_assert(AR_ATRS % 4 == 0 && sizeof(atx_t) % 4 == 0 && AR_BASIC + BASIC_ROM_SIZE <= AR_BANK3 && sizeof(atr_prn_scan_t) <= AR_ATRS, \
-		"the disks: drives, ATX and BASIC above the list, below bank 3's RAM; the print numbers over the list")
+	_Static_assert(AR_ATRS % 4 == 0 && sizeof(atx_t) % 4 == 0 && AR_ATR_RUN + sizeof(atr_run_t) <= AR_BANK3 && sizeof(atr_prn_scan_t) <= AR_ATRS, \
+		"the disks: drives, ATX, BASIC, ATR mode's own above the list, below bank 3's RAM; the print numbers over the list")
 
 #endif

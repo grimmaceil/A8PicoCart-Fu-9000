@@ -1777,13 +1777,26 @@ bool atr400_rom_ok(void)
 #define PRN_IDLE_US		2000000
 #define prn_buf			(&atr_buf[ATR_BUF_SIZE])	// in ATR mode's work area, after the sector
 _Static_assert(ATR_BUF_SIZE + PRN_BUF_SIZE <= sizeof(atr_buf), "the printer's text fits the work area");
-static prn_text_t prn_text;		// the text gathered, and how much of the file isn't synced
+// ATR mode's own state, in the disks' row (arena.h's AR_ATR_RUN, above BASIC): all of it set at atr400_run's start
+// (prn_last_us is read before it is set only with prn_printed false, which ignores it), dead after it: ATR mode
+// never returns
+typedef struct {
+	atr_disk_t disks[ATR_MAX_DISKS];	// atr400_run's
+	uint64_t last_us;		// the last record's time
+	FIL fil;
+	prn_text_t text;		// the text gathered, and how much of the file isn't synced
+	bool printed;			// a record came since ATR mode started
+	uint8_t state;			// PRN_*
+} atr_run_t;
+enum { PRN_NO_FILE, PRN_OPEN, PRN_FAILED };
+#define atr_run			(*(atr_run_t *)(void *)&cart_ram[AR_ATR_RUN])
+#define prn_text		(atr_run.text)
 #define prn_len			(prn_text.len)
 #define prn_unsynced	(prn_text.unsynced)
-static uint64_t prn_last_us;	// the last record's time
-static bool prn_printed;		// a record came since ATR mode started
-static enum { PRN_NO_FILE, PRN_OPEN, PRN_FAILED } prn_state;
-static FIL prn_fil;
+#define prn_last_us		(atr_run.last_us)
+#define prn_printed		(atr_run.printed)
+#define prn_state		(atr_run.state)
+#define prn_fil			(atr_run.fil)
 // the folder's numbers while a new file is made: at cart_ram's start (the
 // menu's directory list, dead in ATR mode), below the disks (arena.h)
 #define prn_scan	((atr_prn_scan_t *)&cart_ram[0])
@@ -1850,7 +1863,7 @@ void atr400_run(void)
 {
 	// the mounted images (up to ten), and which is in each drive (four at
 	// most; the disk swap key and auto-flip change D1:'s)
-	static atr_disk_t disks[ATR_MAX_DISKS];
+	atr_disk_t *disks = atr_run.disks;
 	atr_drives_t drives;
 	atr_drives_init(&drives, num_drives);
 	for (int i = 0; i < drives.disks; i++) {
