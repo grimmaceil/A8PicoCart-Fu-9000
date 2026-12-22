@@ -926,7 +926,7 @@ the run goes on (the cart serves nothing more: the 6502 leaves at its next
 marker read and writes VID_QUIT a field, the menu never back: the cart's
 button's to end); before the fault every check as in any run. v0.0.1 as
 first built left them driven (the cart's handler): contention in 358,334
-checks of 119,464 cycles; now 148 ns, then none (rp2040js's count: it
+checks of 119,464 cycles; now 136 ns (148 until v0.0.22, which tested the core first), then none (rp2040js's count: it
 models no flash cache, so a fetch from flash costs what one from RAM does;
 the path from the RAM vector table to the release, `isr_hardfault` and
 `hardfault_report`, is RAM code, since md5 80abe109). `video_run.sh` runs
@@ -1599,8 +1599,11 @@ byte after 14 flash clocks, so the run says nothing of what the chip does
 there, which is what `T` is for. It checks the report to its last line,
 `flash byte test done`, a memory-mapped read only in 32-bit frames or
 `T`'s 8-bit ones, and the same as for `F`: the SSI, `clk_sys` and the pins
-back afterwards, the main loop going on, no bus pin driven. Not one of
-`run_all.sh`'s runs: `node sim/usb_sim.mjs <uf2> <map> cmd=T`. On the real
+back afterwards, the main loop going on, no bus pin driven. One of `run_all.sh`'s runs since
+v0.0.23, after `cmd=F` (alone: `node sim/usb_sim.mjs <uf2> <map> cmd=T`). `bus_sim.mjs`'s `fault0`
+(v0.0.23): core 0's fault in the XEX/CAS feed (`engine=feed_XEX_loader`, `_ras`, or `emulate_bank3:1`), a CAS list's
+stale word sending the page past SRAM, the bus error modelled (rp2040js raises none): D0-D7 inputs after it and
+nothing driven, core 0 ending in `hardfault_report`. On the real
 cart `T` can hang at step `b`, with interrupts off: the line before it
 says so (`... the XIP waits for ever with 8-bit frames: unplug it`). Eject
 the drive first, as for `B`: the drive's sector map is written by a 250 ms

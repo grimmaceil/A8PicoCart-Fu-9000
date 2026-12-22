@@ -2456,14 +2456,16 @@ volatile bool diag_in_menu = true;
 
 static void video_fault_paint(void);
 
-// A fault on either core lets go of D0-D7 first (isr_hardfault before it, RAM code too, only finds the frame: 148 ns
-// in all by rp2040js's count, tests/sim fault1= and fault0, the Pico adds only SRAM bank waits). Every loop that
+// A fault on either core lets go of D0-D7 first (isr_hardfault before it, RAM code too, only finds the frame: 136 ns
+// in all by rp2040js's count, 12 sooner than with v0.0.22's core test, tests/sim fault1= and fault0, the Pico adds only SRAM bank waits). Every loop that
 // serves the bus sets them to outputs before it loads the byte it serves: core 1's (emulate_video: SET_DATA_MODE_OUT,
 // then lp[addr] or win[addr]) and core 0's own in the XEX/CAS feed and bank 3 (feed_XEX_loader, emulate_bank3:
 // ramPtr[addr], page[addr]; a CAS's page past SRAM after its program's $D500 write past the list, stale arena words),
 // so a fault on that load would leave the Pico driving the data bus against the Atari until the cart's button or
-// power-off (this core loops below). Where core 1 serves (a video, a NES game, ATR mode, a cartridge) a core 0 fault
-// costs at most one read's byte: core 1 sets OE again on its next read, and video_fault_paint still runs. The one
+// power-off (this core loops below). Where core 1 serves (a video, a NES game, ATR mode) a core 0 fault
+// costs at most one read's byte: core 1 sets OE again on its next read, and video_fault_paint still runs. In a
+// cartridge core 1 owns only D0-D7's direction, set while the cart is selected: the release costs a byte there too,
+// and the cart's bytes (core 0's GPIO_OUT) stop with core 0. The one
 // place this firmware's pins do other than the cart's, and only to release them (the user, 2026-12-20)
 void __no_inline_not_in_flash_func(hardfault_report)(const uint32_t *frame)
 {
