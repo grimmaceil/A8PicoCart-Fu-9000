@@ -4,6 +4,12 @@
 
 ![A8PicoCart hardware installed in an Atari 800XL](images/atari-800xl-a8picocart.jpg)
 
+> **This repository is A8PicoNES** (private, branch `nes`): the Fu 9000's
+> firmware, with the Fu 9000's v0.3.19 merged in (not released), plus NES
+> games played through the Atari: [NES games](#nes-games). Its test builds
+> are `v0.0.x` (v0.0.23 in the source, none released). The text below
+> about the repository, the release and the version is the Fu 9000's.
+
 > **A8PicoCart Fu 9000 is a fork of Robin Edwards'
 > [A8PicoCart](https://github.com/robinhedwards/A8PicoCart)** (repository
 > `robinhedwards/A8PicoCart`; this one is
@@ -40,6 +46,69 @@
 > again once before the files go back. Full steps and the md5 check:
 > [firmware/README.md](firmware/README.md); how to use it: [Using the Fu
 > 9000 firmware](#using-the-fu-9000-firmware).
+
+## NES games
+
+(A8PicoNES, v0.0.23 in the source. Every build's state:
+[docs/SESSION-2026-12-21-NES.md](docs/SESSION-2026-12-21-NES.md) and the
+`v0.0.x` rows of [docs/TEST-LOG.md](docs/TEST-LOG.md).)
+
+Copy `.NES` files to the `A8-PICOCART` drive like any other; the menu lists
+them and RETURN plays one on the Atari. The Pico's core 0 runs the NES
+(InfoNES, through pico-infones and pico-infonesPlus: [Credits](#credits));
+core 1 serves its picture and sound through the cart's video transport to a
+6502 player in the Atari's RAM. Every cart feature stays.
+
+- **What plays:** iNES files (`.NES` with the `NES\x1A` header) of mappers
+  0, 1 (MMC1), 2, 3, 7 and 66, up to 1 MB (1,048,592 bytes), read in place
+  from the cart's flash; other files get the menu's message. The picture
+  one NES line to one Atari line: 224 lines on NTSC (NES lines 8-231), 239
+  on PAL (0-238), 256 pixels across scaled to 160; HIP grey (GTIA 9 and 10
+  on alternate fields), about 30 pictures a second; POKEY sound.
+- **On the owner's 800 and 800XL** (NTSC): mapper 0 games (Pac-Man,
+  Galaga) up to v0.0.17, 0 underruns. Mappers 1, 2, 3, 7, 66 (from
+  v0.0.18) and the raw inputs (from v0.0.21) have run only in the host
+  emulator and the simulations: v0.0.18-v0.0.23 are not flashed yet. No
+  PAL machine has run it.
+- **Controls:** two NES pads, port 1's and port 2's.
+
+  | NES | Atari |
+  |---|---|
+  | d-pad | the stick |
+  | A | the trigger |
+  | B | SHIFT (pad 1), START (pad 2); a Joy2B+'s button 2 |
+  | Select | SELECT (both pads) |
+  | Start | OPTION (both pads) |
+
+  `P` pauses and resumes; `ESC` ends the game (the menu again), as does
+  the cart's button. Setting keys, for the session (each game starts with
+  sticks at 8): `J` a stick, `T` an Atari trak-ball (CX22 or CX80,
+  switched to trak-ball), `D` a driving controller (CX20), `1`-`8` an encoder's
+  speed (8 moves on every count); with `CONTROL` for port 2. Nothing shows
+  on a setting key. The Joy2B+'s button polarity is still to be read on
+  the owner's pad (TEST-LOG, v0.0.21).
+- **Limits:** grey only; no saves (a game's battery RAM is not kept); no
+  MMC3 (mapper 4) yet; the emulator is always an NTSC NES (`nes_port.cpp`),
+  so PAL games run at NTSC speed, and it makes a NES frame an Atari field
+  (60 a second on NTSC, 50 on PAL); files up to 1 MB; a build with the
+  logs (`A8_LOG=1`, the default: `nes_open` refuses a game without them).
+- **Flash and go back:** no NES build is released; a `v0.0.x` UF2 from the
+  build goes on as any ([firmware/README.md](firmware/README.md)), and the
+  Fu 9000's v0.3 UF2 takes the cart back. Neither touches the drive (it
+  starts at 1 MB in the flash); v0.3 doesn't list `.NES` files.
+- **Built and tested:** [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "NES
+  games (A8PicoNES)"; what each test checks:
+  [tests/README.md](tests/README.md). A build goes on the cart only after
+  its gate: the cart's timed code instruction for instruction v0.3.19's
+  (`tests/engine_identity.py`), the real UF2 in the bus simulation with
+  every pin watched (`tests/sim/video_run.sh` with `NES_ROM`), vsim
+  `source=nes`, the bench; then two minutes of play on the 800XL with 0
+  underruns in `/NESTIME.TXT`. The plans, a done note on each task:
+  `docs/superpowers/plans/2026-12-19-nes-grey-first-build.md` and
+  `docs/superpowers/plans/2026-12-21-ram-then-nes-cartridges.md`.
+- **Licence:** the NES core is GPL; nothing is published until the owner
+  settles the question in
+  [docs/SESSION-2026-12-21-NES.md](docs/SESSION-2026-12-21-NES.md#the-licence-question-for-the-owner).
 
 ## What the fork adds
 

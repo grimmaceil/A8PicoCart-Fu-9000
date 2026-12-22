@@ -34,7 +34,9 @@ adds `~/opt/cmake/bin` and `~/opt/arm-gnu/bin` to `PATH` if they exist.
     BUILD_DIR=~/my-build ./build.sh  # CMake build directory (default ~/a8picocart-build)
 
 Give every checkout (git worktree) its own `BUILD_DIR`: two checkouts
-sharing one build directory overwrite each other's builds.
+sharing one build directory overwrite each other's builds. (A8PicoNES
+builds in `~/nes-build`, never in the cart project's folders: [NES
+games](#nes-games-a8picones).)
 
     A8_LOG=0 ./build.sh               # without the logs written to the cart's flash (/TIMING.TXT): a release
 
@@ -117,6 +119,59 @@ its README for the CRCs) and environment variables:
 Start every Altirra run in a new `--out` folder (old flag files end runs at
 once). `tests/sim/run_all.sh` compares with an upstream build in
 `build/baseline/` for its controls.
+
+## NES games (A8PicoNES)
+
+What it is and its controls: the README's [NES games](../README.md#nes-games).
+`FW` = `source/Pico VSCode Project/a8_pico_cart`.
+
+- **Where:** `FW/nes/infones/`, upstream's InfoNES files pinned at
+  pico-infonesPlus 9be9fbf (`UPSTREAM.md`: the files, every local edit
+  numbered, the licences); `FW/nes/nes_port.cpp` (InfoNES's platform
+  calls), `FW/nes/nes_mapper0.cpp` (the mapper table: 0, 1, 2, 3, 7, 66 on
+  one init), `FW/nes/shim/` (three headers upstream's submodules supply);
+  `FW/nes_video.c`/`.h` (pure C: the views over flash, the boards, grey,
+  the packer, the sound level, the iNES check, the timing text),
+  `FW/nes_session.c`/`.h` (the session on core 0), `FW/vpad.c`/`.h` (the
+  virtual pad and the encoders' decoders), `FW/arena.h` (the NES row of
+  `cart_ram`), `source/Atari Boot ROM/nplayer.asm` (the 6502 player;
+  `tools/mkrom.py` writes `FW/nplayer.h`).
+- **Build:** in WSL, `BUILD_DIR=~/nes-build ./build.sh`; the 6502 side by
+  `tools/mkrom.py` as above (`--check` after every change).
+- **Upstream's changes** are taken by hand: `UPSTREAM.md` names the pinned
+  commit and every local edit (`git diff <import>.. -- nes/infones` shows
+  them); a refresh is the listed files from the newer commit, the edits
+  made again, the commit line changed, then the gate below.
+- **The cart's updates:** `git fetch cart`, `git merge cart/video-pal`
+  (the `cart` remote is fetch-only: its push URL is `DISABLED`). After a
+  merge the identity check's reference is the cart's own build of the
+  merged commit, from `git archive` in its own `BUILD_DIR` (now
+  `~/nes-ref19-build`, v0.3.19).
+- **The identity check:** `python3 tests/engine_identity.py
+  ~/nes-ref19-build/a8_pico_cart.elf ~/nes-build/a8_pico_cart.elf $L`, `L`
+  the 34 names in the first plan's Global Constraints
+  (`superpowers/plans/2026-12-19-nes-grey-first-build.md`): every name
+  `same` but those a task names (`vt_irq` from v0.0.22, decision 5).
+- **Tests:** `tests/run_tests.sh` runs `test_nes`, `test_vpad`,
+  `tests/nes/test_rmw.cpp` and vsim's NES cases (`source=nes`); with
+  `NES_ROM` (and `NES_CONTRA`, `NES_SMBDH`, `NES_TETRIS`, each taken only by
+  its size and CRC-32) also `tests/nes/run_nes_host.sh`, the emulator on
+  the PC with pictures as PGM. `tests/sim/video_run.sh` with `NES_ROM` to
+  `NES_ROM4` runs the real UF2 in rp2040js with every pin watched (lines
+  `{13-20, 26, 27}`); the bench is `tests/bench.py`. Games come from the
+  user's own folder, never the repository (`check_private.py` fails on a
+  tracked `.nes`).
+- **The gate** before a build goes on the cart (the second plan's Global
+  Constraints): identity, the pin-watched simulation, vsim `source=nes`,
+  the bench; then two minutes of play on the 800XL, 0 underruns in
+  `/NESTIME.TXT`, the busy mean recorded beside the last build's. Each
+  build is its own `v0.0.x` (`version.inc`), its md5 written in TEST-LOG
+  before it is flashed, over serial (`B`) with `?` checked after.
+- **The plans and the record:** `superpowers/plans/2026-12-19-nes-grey-first-build.md`,
+  `superpowers/plans/2026-12-21-ram-then-nes-cartridges.md` (a done note on
+  each task), their designs in `superpowers/specs/`, the hand-off
+  [SESSION-2026-12-21-NES.md](SESSION-2026-12-21-NES.md), every build's
+  result in [TEST-LOG.md](TEST-LOG.md) (the `v0.0.x` rows).
 
 ## Flash and diagnose
 

@@ -19,8 +19,8 @@ slot only (why: [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge
    instead.
 2. **Copy your files to `A8-PICOCART`** from the PC: `.CAR`, `.ROM` and
    `.BIN` (cartridges; `.BIN` from v0.3.5), `.XEX` (programs), `.ATR`, `.XFD` and `.ATX` (disks),
-   `.CAS` (tapes), `.TXT` (text) and `.A8V` (videos). You can make folders
-   to sort them.
+   `.CAS` (tapes), `.TXT` (text) and `.A8V` (videos); on A8PicoNES `.NES`
+   (NES games). You can make folders to sort them.
 3. **Eject the drive** on the PC before unplugging the cable: the cart writes
    its file table a moment after the last copy.
 4. **Insert the cart with the Atari switched off.** On an XL or a 400/800,
