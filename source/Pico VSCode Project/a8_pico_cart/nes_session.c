@@ -30,7 +30,7 @@
 
 // atari_cart.c's (vsim.c has its own of the vid_* set: no header has them). cart_ram is a word as defined (GCC aligns
 // an ARM global array to 4, arena.h's places are words); an extern of chars alone, and the M0+ (no unaligned access)
-// gets every word of the trace by four byte loads: vt->head among them, torn by vt_irq between two (ns_frame)
+// would get every word of the trace this file writes (ready, underruns, t, magic) by four byte stores
 extern unsigned char cart_ram[] __attribute__((aligned(4)));
 extern FATFS FatFs;
 extern int doneFatFsInit;
@@ -44,7 +44,7 @@ extern volatile bool vid_active;
 extern bool scan_keep;
 char *get_filename_ext(char *filename);
 #define vt	((vtrace_t *)(void *)&cart_ram[AR_VT])	// the video trace (atari_cart.h), atari_cart.c's name for it
-static uint8_t vid_in[RAW_REGS];	// the session's inputs, the record: nplayer's newest writes, from the trace (ns_frame; idle: ns_open)
+static uint8_t vid_in[RAW_REGS];	// the session's inputs, the record: a snapshot of vpad_irq.raw a frame (ns_frame)
 
 #include "nes_session.h"
 

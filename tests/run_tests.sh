@@ -373,8 +373,8 @@ for machine in ntsc pal; do for ret in menu sled video; do for d in "" fdma; do
 done; done; done
 echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on NTSC and PAL ANTICs with NTSC and PAL GTIAs, every display line and every line's sound level checked against the file, three faults mended, seven keys: both ports' fire; packed sound and mode 2 (hi-res grey) clips on the same four machines; 15 to 29.97 pictures a second; machines 1% slow and fast; video/SAMPLE.A8V 600 fields on an NTSC and a PAL machine; the 6502 started on each of a line's 114 cycles on both ANTICs; $floats of them the cart's button in mid-video: the 6502 in its RAM, POKEY muted, the menu by itself)"
 # the NES cartridge's session (FW/nes_session.h) on the same Atari with the NES player (nplayer: the grey registers
-# and COLBK once, PRIOR once a field from the cart, the record to $D5E0-$D5E9 one a blank line and POTGO, no key stop,
-# the split, the tag again at the field's end), the
+# and COLBK once, PRIOR once a field from the cart, the record to $D5E0-$D5E9 one a blank line and POTGO, the sticks
+# to $D5E0 every line, no key stop, the split, the tag again at the field's end), the
 # emulator driving with a game of the user's (NES_ROM; vsim says SKIP without it): a field a NES frame in HIP (field
 # A, GTIA 9, on even fields, B, GTIA 10, on odd), one to one over two slots (NTSC NES 8-231 on scan lines 16-239, PAL
 # 0-238 on 8-246; the split in line 199), its pictures and sound, ESC's fade, on an NTSC and a PAL ANTIC (312 lines:
@@ -388,13 +388,20 @@ echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on
 # inputs through the trace's ring to the pads (nes_session.h, vpad.c): each stick direction, trigger, console key,
 # SHIFT, a key (KBCODE) and a Joy2B+'s buttons 2 and 3 in each port (POKEY's pot scan modelled; button 3: x bit 1)
 # held, none of them a stop (ESC after it); core 1 missing the split's $D5F4 or counting it twice (missplit,
-# dupsplit: the field end's tag check steps it to a top, a resync); in every case a press in the pads of the frame
-# whose field is 2 or 3 after the one it was written in (ns_frame's two-field wait, v0.0.12)
+# dupsplit: the field end's tag check steps it to a top, a resync); the encoders (Task E4: vt_irq's decoders on the
+# stick a line, vpad.c; vsim's own model of each device): a CX22 trak-ball rolled both ways and reversed at frame 300
+# (NTSC and PAL), at 7,000 counts a second (a rising edge every 2.2 lines: the decoder's top rate), on port 2 (CONTROL
+# T), at speed 3 (a step of 32 counts: none at 600 a second), and with no key (a stick: its lines the d-pad); a CX20
+# at 64 and -3,000 changes a second (NTSC and PAL); in every case a press in the pads of the frame
+# whose field is 2 or 3 after the one it was written in (ns_frame's two-field wait, v0.0.12), the sticks' too
 for args in "600 key=esc" "600 machine=pal key=esc" "600 reset=300 key=esc" "600 reset=300.230 key=esc" "600 float=100.50.37" \
 		"600 slow=20000 key=esc" "600 slow=16000 key=esc" "600 quit=100" "600 key=esc pause=400" "600 key=p" \
 		"600 key=esc fault=dropclock@100:150" "600 key=esc fault=dupclock@100:230" "600 key=esc fault=slip@100" \
 		"600 key=esc fault=missplit@100" "600 key=esc fault=dupsplit@100" \
-		"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,option,key,joy2,joy3,joy2b,joy3b}" held"; do
+		"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,option,key,joy2,joy3,joy2b,joy3b}" held" \
+		"600 enc=t:600:-400@300 set=t" "400 enc=t:7000:0 set=t" "600 enc=d:64 set=d" "400 enc=d:-3000 set=d" \
+		"600 enc2=t:-500:300 set=^t" "600 enc=t:600:0 set=t3" "300 enc=t:600:0" "400 enc=d:64 set=d machine=pal" \
+		"600 machine=pal enc=t:600:-400@300 set=t"; do
 	"$OUT/vsim" "$NES_ROM" $args source=nes > "$OUT/vsim.log" || { echo "vsim source=nes $args: FAIL"; cat "$OUT/vsim.log"; exit 1; }
 	grep -v "^frame [0-9]*:" "$OUT/vsim.log" | head -1		# (a fault's case: its own frames' errors first)
 done

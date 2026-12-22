@@ -76,6 +76,7 @@
 #include "reader.h"
 #include "nes_video.h"
 #include "arena.h"
+#include "vpad.h"
 
 #define ALL_GPIO_MASK   	0x3FFFFFFF
 #define ADDR_GPIO_MASK  	0x00001FFF
@@ -1405,13 +1406,25 @@ static bool __attribute__((noinline)) bank3_cmd_switch(bool tested)
  second byte; in the sim the 6502 got the byte before). Core 0 keeps the ring, vt_irq, at SIO_IRQ_PROC0
  (video_run: from core 1's launch to the end): ~100 cycles a push, ~16,000 a second (a line's block
  start each), under 1% of core 0; the FIFO's 8 hold a burst while it's late. Each into its entry:
- counted on the newest if the same access (bits 9-31), else a new entry with the timer. (nes_run's too)
+ counted on the newest if the same access (bits 9-31), else a new entry with the timer. (nes_run's too.)
+ nplayer's inputs, a write to $D5E0-$D5E9 (CCTL and R/W low: A0-A12 less $15E0 under RAW_REGS; a marker
+ read, a window access and the hand-back's TOKEN_AT from $D5EB fall outside), are kept apart, never in the
+ ring (decision 5, Task E4): the sticks a scan line (PORTA, every step's) and the record a field, into
+ vpad_irq (vpad.h: vpad_in, inline, PORTA's change through the encoders' decoders), about 122 cycles a
+ write with PORTA unchanged, 77 more changed: a field 262 (PAL 312) more interrupts, 0.77% of core 0 at
+ 250 MHz with idle sticks, 1.25% at the decoders' top rate. In the ring a write a line would leave 3.9
+ fields; so a NES field is 2 entries (the top's markers, the bottom's), 3 with a VID_START
 */
 void __not_in_flash_func(vt_irq)(void)
 {
 	vtrace_t *t = vt;
 	while (sio_hw->fifo_st & SIO_FIFO_ST_VLD_BITS) {
-		uint32_t v = sio_hw->fifo_rd, *e = t->e[t->head % VT_N];
+		uint32_t v = sio_hw->fifo_rd, r = (v & (ADDR_GPIO_MASK | CCTL_GPIO_MASK | RW_GPIO_MASK)) - (0x1500 | VID_REG_IN);
+		if (r < RAW_REGS) {		// nplayer's inputs ($D5E0-$D5E9 written: CCTL, R/W low): kept apart (vpad.h), not in the ring
+			vpad_in(r, (uint8_t)(v >> 13));
+			continue;
+		}
+		uint32_t *e = t->e[t->head % VT_N];
 		uint32_t k = (v & (ADDR_GPIO_MASK | DATA_GPIO_MASK)) << 9 | (~v & RW_GPIO_MASK) << 7 | (v & CCTL_GPIO_MASK) << 10;
 		if ((e[1] ^ k) >> 9)
 			e = t->e[++t->head % VT_N], e[0] = timer_hw->timerawl, e[1] = k;

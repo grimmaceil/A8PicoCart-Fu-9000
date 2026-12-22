@@ -58,7 +58,8 @@ OV_SET(setup); OV_SET(menu); OV_SET(usb); OV_SET(cart); OV_SET(feed); OV_SET(dis
  the marker (a record's +7, every second line, as $D507 with the field played, vid_seq & 31, in
  A8-A12, and the byte: $A8 while a video plays, the sign-in page's $8A, 0 at the fade's end: a
  field is one entry), every $D5xx write but VID_REG_FIELD's (the next marker's entry shows the
- field): VID_REG_IMG, START, STOP, QUIT, the hand-back's; every window write, and window reads
+ field): VID_REG_IMG, START, STOP, QUIT, the hand-back's (core 0 keeps nplayer's $D5E0-$D5E9
+ apart: vt_irq, vpad.h's vpad_irq; the sticks a line); every window write, and window reads
  only at $BFF0-$BFFF (the OS's reads of the cart's header, an XL's checksum). Not every access:
  a field is ~2,000 (7 a line), which would push RESET out of the ring in a few ms; this way a
  field played is one entry and the ring holds ~1,000 (17-20 s). (v0.3.8: the 6502 runs from its

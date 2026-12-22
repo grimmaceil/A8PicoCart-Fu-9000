@@ -72,7 +72,7 @@
  * A NES game (GAME.NES in FILE's place, .nes any case; tests/README.md): the menu opens it as a video ($D501 =
  * 6), the same launch with the NES player (nplayer.h: its labels and bytes in vplayer's place here; it writes
  * the record, PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE and POT0-3, to $D5E0-$D5E9 a field, one a blank line,
- * and POTGO after the pots; no key stop), the emulator on core 0
+ * and POTGO after the pots, and the sticks, PORTA to $D5E0, every scan line: Task E4; no key stop), the emulator on core 0
  * (nes_run: the flash at 125 MHz) a field a NES frame, one to one (Task P2: NES line y on scan line y + 8, NTSC's
  * 8-231 on 16-239, PAL's 0-238 on 8-246; the display list ANTIC fetches, every byte, the machine's as nes_dlist
  * makes it, written here from the design's table, the JVB on 240 or 247), a field over two ring slots: the slot core
@@ -98,11 +98,11 @@
  * any other 228 at the scan's end: a button held, nothing there; key=joy* puts the Joy2B+ in that port from the
  * start; before the first POTGO the OS's last scan), the player's pot reads after its POTGO's scan has ended; ESC
  * the stop (key=esc, else ESC KEYFRAMES on: no stop before it), the fade field after it, QUIT, no VID_STOP
- * write; the ring itself at the end: each field the 6502 played after the first, 17 entries in two seqs (core 1's
- * seq counts slots: the top's, loop 1's marker reads, one entry; the bottom's, loop 2's with LN-11's, one entry,
- * $D5E0-$D5E1 written, the marker at LN-9, $D5E2-$D5E3, at LN-7, $D5E4-$D5E5, at LN-5, $D5E6-$D5E7, at LN-3,
- * $D5E8-$D5E9, the marker at LN-1): a push the FIFO lost (8 deep; nplayer's at most 2 pushes a line) would leave
- * one out. pause=F: P down at frame F for 4
+ * write; the ring itself at the end: each field the 6502 played after the first, 2 entries in two seqs (core 1's
+ * seq counts slots: the top's, loop 1's marker reads, one entry; the bottom's, loop 2's with LN-11's, -9's .. -1's,
+ * one entry), none at $D5E0-$D5E9 (the real vt_irq keeps nplayer's inputs apart, in vpad_irq: decision 5, Task E4;
+ * a write to the ring would split the bottom's entry), the loops' marker reads x99 and x31 NTSC (x56 PAL); core 1's
+ * FIFO 3 pushes a line at most (the stick, the record's write, a marker read; 8 deep). pause=F: P down at frame F for 4
  * frames, up 3, down 2 (the press that resumes): one pause, the emulator stopped (InfoNES's frames, nes_time_t's
  * count, as each field is made: none in it), the fields going on with the pair of windows the field before had,
  * the sound faded to 0 over the first and none after. After QUIT /NESTIME.TXT out of the file system (its
@@ -277,7 +277,7 @@ const vph = fw(NES ? 'nplayer.h' : 'vplayer.h');		// (a .NES: nplayer's labels a
 const VP = Object.fromEntries([...vph.matchAll(/#define\s+[VN]P_(\w+)\s+(0x[0-9A-Fa-f]+|\d+)/g)].map((m) => ['VP_' + m[1], Number(m[2])]));
 const [vplayer, vimg] = [1, 2].map((i) => [...vph.split('{')[i].split('}')[0].matchAll(/0x([0-9a-f]{2})/g)].map((m) => parseInt(m[1], 16)));
 if (vplayer.length !== VP.VP_LEN || vimg.length !== 512) throw new Error(NES ? 'nplayer.h' : 'vplayer.h');
-const SW_LEN = NES ? 27 : 39;		// a step's bytes to its last write (AUDC4): vplayer's 13 instructions, nplayer's 9 (no PRIOR, COLBK)
+const SW_LEN = NES ? 33 : 39;		// a step's bytes to its last write (AUDC4): vplayer's 13 instructions, nplayer's 11 (no PRIOR, COLBK; the stick's ldy/sty)
 const inStep = (pc) => [VP.VP_STEPA, VP.VP_STEPB, VP.VP_STEP].some((a) => pc >= a && pc < a + SW_LEN);
 const romH = fw('rom.h'), rom = [...romH.split('{')[1].split('}')[0].matchAll(/0x([0-9a-f]{2})/g)].map((m) => parseInt(m[1], 16));
 const MENU_CS = rom[0x1ffa] | rom[0x1ffb] << 8;		// the menu's CARTCS: the OS's cold start reaches it (button=)
@@ -1185,10 +1185,10 @@ if (NES) {
 }
 // ---- vtrace: the video trace (atari_cart.h's vtrace_t: a 36-byte header, 1,024 events, 2,049 raw words; atari_cart.c's vt: arena.h's AR_VT, after the video's file) ----
 const RN = 2048, VTA = S.cart_ram + 71792, VT_MAGIC = 0x56545243, vtLines = [];
-// a .NES: its entries (the session reads its inputs there), a slot each from the marker read that has core 1's seq (A8-A12: it
-// counts slots, two a field): every slot the 6502 played after the first, a top loop 1's marker reads (one entry, x the same count
-// each field), a bottom loop 2's with LN-11's (likewise), the record two a time ($D5E0-$D5E1, ... $D5E8-$D5E9) each pair followed
-// by the marker (LN - 9, -7, -5, -3, -1; the fade's last $00): 17 entries a field. A push lost in the FIFO leaves one out
+// a .NES: its entries, a slot each from the marker read that has core 1's seq (A8-A12: it counts slots, two a field): every slot
+// the 6502 played after the first, a top loop 1's marker reads (one entry, x the same count each field), a bottom loop 2's with
+// LN-11's, -9's .. -1's (likewise; the fade's last $00): 2 entries a field, nplayer's inputs ($D5E0-$D5E9, the sticks a line and
+// the record) never in the ring (vt_irq's: Task E4); one there would split the bottom's entry
 let ring = '';
 if (NES && MISS < 0 && C1F < 0) {
 	const g = (o) => u32(VTA + o), h = g(4), fs = [];
@@ -1201,11 +1201,11 @@ if (NES && MISS < 0 && C1F < 0) {
 	const shape = (e) => e.map((x) => (!x.w && !x.wr && (x.a & 0xff) === 7 ? 'M' : !x.w && x.wr && (x.a & 0xff) >= 0xe0 && (x.a & 0xff) <= 0xe9 ? (x.a & 0xff).toString(16)
 		: `${x.wr ? 'W' : 'R'}$${(x.w ? 0xa000 + x.a : 0xd500 | (x.a & 0xff)).toString(16)}`)).join(' ');
 	// (the last field's bottom may be followed by gone's reads before its QUIT, which ends core 1's loop untraced)
-	const W = ['M', 'M e0 e1 M e2 e3 M e4 e5 M e6 e7 M e8 e9 M'], bot = (e) => (e[0].a >> 8) & 1, last = fs.length > 1 ? shape(fs[fs.length - 1]).slice(W[1].length + 1) : '';
-	const loops = [0, 1].map((b) => new Set(fs.slice(1).filter((e) => bot(e) === b).map((e) => e[0].n)));
+	const W = ['M', 'M'], bot = (e) => (e[0].a >> 8) & 1, last = fs.length > 1 ? shape(fs[fs.length - 1]).slice(W[1].length + 1) : '';
+	const loops = [0, 1].map((b) => new Set(fs.slice(1, -1).filter((e) => bot(e) === b).map((e) => e[0].n)));	// (the last: the fade's, its LN-1 read $00)
 	const bad = fs.slice(1).findIndex((e, i) => (i < fs.length - 2 ? shape(e) !== W[bot(e)] : !shape(e).startsWith(W[bot(e)])));
-	ring = `the trace: ${fs.length - 1} slots after the first, ${bad < 0 ? 'each' : 'NOT each'} its half's (top ${W[0]}, bottom ${W[1]}: 17 entries a field), the loops' marker reads x${[...loops[0]].join(', x')} and x${[...loops[1]].join(', x')}${last && `; after the last, ${last}`}`;
-	if (fs.length < 3 || bad >= 0 || loops[0].size !== 1 || loops[1].size !== 1) notes.push(`${ring}${bad >= 0 ? `; slot ${bad + 1} after the first: ${shape(fs[bad + 1])}` : ''}`);
+	ring = `the trace: ${fs.length - 1} slots after the first, ${bad < 0 ? 'each' : 'NOT each'} its half's (top ${W[0]}, bottom ${W[1]}: 2 entries a field), the loops' marker reads x${[...loops[0]].join(', x')} and x${[...loops[1]].join(', x')}${last && `; after the last, ${last}`}`;
+	if (fs.length < 3 || bad >= 0 || [...loops[0]].join() !== '99' || [...loops[1]].join() !== (LN === 312 ? '56' : '31')) notes.push(`${ring}${bad >= 0 ? `; slot ${bad + 1} after the first: ${shape(fs[bad + 1])}` : ''}`);
 }
 if (opts.includes('vtrace')) {
 	const g = (o) => u32(VTA + o), h = g(4), e = [], hx = (v, n) => v.toString(16).toUpperCase().padStart(n, '0');

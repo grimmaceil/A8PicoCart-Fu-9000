@@ -79,9 +79,9 @@ def main():
               '#define A8PicoCart_rom_diag_text 0x%04X' % (lab['DIAG_TEXT'] - 0xA000), '']
     ok &= write(os.path.join(FW, 'rom.h'), '\r\n'.join(lines), check)
 
-    # the labels each header has (nplayer's split, its way into step's tail and its field-end write: vsim and video_sim's;
+    # the labels each header has (nplayer's split, its way into stepb's tail and its field-end write: vsim and video_sim's;
     # its record's zero-page pointers and their source in the window part: vsim's reset=, test_nes)
-    for pl, p, what, more in (('vplayer', 'VP', 'video', ()), ('nplayer', 'NP', 'NES', ('SPLIT', 'STEPT', 'FS', 'RD', 'ZSRC'))):
+    for pl, p, what, more in (('vplayer', 'VP', 'video', ()), ('nplayer', 'NP', 'NES', ('SPLIT', 'STB', 'FS', 'RD', 'ZSRC'))):
         b, lab = mads(pl + '.asm', tmp, pl)
         win, img = b[:0xC000 - VP_BASE], b[0xC000 - VP_BASE:]	# the window's bytes, then the RAM image (its 2 pages)
         assert len(win) == 0xC000 - VP_BASE and len(img) <= 512, (len(b), len(img))
