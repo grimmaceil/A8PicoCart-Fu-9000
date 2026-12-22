@@ -1827,7 +1827,7 @@ from a base held in a register is a number); a place moved, the code that
 reads it did not. **`callers`**: the body the same, a `bl` to it from other
 functions, both sets printed (`literals, callers` when both). **`DIFF`**:
 an instruction differs, a clone of the name exists or the name is missing
-(the diff's first 24 lines; literals or callers that also differ never
+(the whole diff; literals or callers that also differ never
 turn it into anything else). The exit code counts `DIFF`s only, so
 `literals` and `callers` are never accepted by the script: a task that
 moves a place or a call lists the names it accepts for each, and whoever

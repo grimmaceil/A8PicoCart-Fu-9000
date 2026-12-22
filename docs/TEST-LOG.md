@@ -15,7 +15,10 @@ keeps the history, superseded builds included.
   names the one that replaced it.
 - "Suites" are `run_tests`, `xl_identity`, `ram_only`, the bus simulation
   (`sim/run_all.sh`, "runs, 0 unexpected") and Altirra (`run_all.py`,
-  "cases, 0 failures"): [../tests/README.md](../tests/README.md).
+  "cases, 0 failures"): [../tests/README.md](../tests/README.md). On the
+  NES branch `xl_identity` (branch targets by offset from v0.0.23) shows
+  `emulate_boot_rom` the same and `feed_XEX_loader` DIFF, the cart's own
+  v0.3.14 feed, at v0.3.19 too: `engine_identity` against v0.3.19 pins both.
 
 ## NES, v0.0.22: the sticks every line, the trak-ball and the driving controller, the setting keys
 

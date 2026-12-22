@@ -249,6 +249,9 @@ echo "### on USB: the flash read test (F), '?' and 'B', usb_sim.mjs"
 runu() { job usb_sim.mjs "$NEW" "$NEWMAP" "$@"; }
 # F, the flash read test, with its reference in cart_ram
 runu cmd=F 'want=second pass differs in 0 of 1024 blocks' 'want=delay 3: no bad blocks in 3 passes'
+# T, the flash byte test: its RAM code (ft_dr, ft_bytes) in the usb set, its words at cart_ram 0-32K beside TinyUSB's
+# .usb_bss (81,920): a move of either breaks only T (usb_sim.mjs wants its report's last line)
+runu cmd=T
 # '?' and 'B' as a terminal sends them, through TinyUSB (its RAM code) and a host's CDC model: the boot line, and B's
 # reboot into the boot ROM's USB boot, how a cart with its case closed is flashed
 runu 'cmd=?'
