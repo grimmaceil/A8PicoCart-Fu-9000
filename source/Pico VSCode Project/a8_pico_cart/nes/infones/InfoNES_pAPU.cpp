@@ -686,7 +686,7 @@ static void dmcClearIrq()
 }
 
 /* Run the output timer up to cycle now */
-static void dmcAdvance(uint32_t now)
+static void NES_RAM(dmcAdvance)(uint32_t now)
 {
   ApuDmcIrq_t &d = ApuDmcIrq;
   for (;;)
@@ -858,7 +858,7 @@ void ApuDmcIrqBreak(void)
 /* Write registers of rectangular wave #1                            */
 /*-------------------------------------------------------------------*/
 
-int ApuWriteWave1(int cycles, int event)
+int NES_RAM(ApuWriteWave1)(int cycles, int event)
 {
   /* APU Reg Write Event */
   while ((event < cur_event) && (ApuEventQueue[event].time < cycles))
@@ -913,7 +913,7 @@ int ApuWriteWave1(int cycles, int event)
 /* Rendering rectangular wave #1                                     */
 /*-------------------------------------------------------------------*/
 
-void ApuRenderingWave1(int n)
+void NES_RAM(ApuRenderingWave1)(int n)
 {
   ApuCtrlNew = ApuCtrl;
   ApuWriteWave1(ApuCyclesPerSample * (n + 1), 0);
@@ -946,7 +946,7 @@ void ApuRenderingWave1(int n)
 /* Write registers of rectangular wave #2                           */
 /*-------------------------------------------------------------------*/
 
-int ApuWriteWave2(int cycles, int event)
+int NES_RAM(ApuWriteWave2)(int cycles, int event)
 {
   /* APU Reg Write Event */
   while ((event < cur_event) && (ApuEventQueue[event].time < cycles))
@@ -1000,7 +1000,7 @@ int ApuWriteWave2(int cycles, int event)
 /* Rendering rectangular wave #2                                     */
 /*-------------------------------------------------------------------*/
 
-void ApuRenderingWave2(int n)
+void NES_RAM(ApuRenderingWave2)(int n)
 {
   ApuCtrlNew = ApuCtrl;
   ApuWriteWave2(ApuCyclesPerSample * (n + 1), 0);
@@ -1033,7 +1033,7 @@ void ApuRenderingWave2(int n)
 /* Write registers of triangle wave #3                              */
 /*-------------------------------------------------------------------*/
 
-int ApuWriteWave3(int cycles, int event)
+int NES_RAM(ApuWriteWave3)(int cycles, int event)
 {
   /* APU Reg Write Event */
   while ((event < cur_event) && (ApuEventQueue[event].time < cycles))
@@ -1095,7 +1095,7 @@ int ApuWriteWave3(int cycles, int event)
 /* Rendering triangle wave #3                                        */
 /*-------------------------------------------------------------------*/
 
-void ApuRenderingWave3(int n)
+void NES_RAM(ApuRenderingWave3)(int n)
 {
   ApuCtrlNew = ApuCtrl;
   ApuWriteWave3(ApuCyclesPerSample * (n + 1), 0);
@@ -1134,7 +1134,7 @@ void ApuRenderingWave3(int n)
 /* Write registers of noise channel #4                              */
 /*-------------------------------------------------------------------*/
 
-int ApuWriteWave4(int cycles, int event)
+int NES_RAM(ApuWriteWave4)(int cycles, int event)
 {
   /* APU Reg Write Event */
   while ((event < cur_event) && (ApuEventQueue[event].time < cycles))
@@ -1209,7 +1209,7 @@ int ApuWriteWave4(int cycles, int event)
 /* Rendering noise channel #4                                        */
 /*-------------------------------------------------------------------*/
 
-void ApuRenderingWave4(int n)
+void NES_RAM(ApuRenderingWave4)(int n)
 {
   ApuCtrlNew = ApuCtrl;
   ApuWriteWave4(ApuCyclesPerSample * (n + 1), 0);
@@ -1262,7 +1262,7 @@ void ApuRenderingWave4(int n)
 /* Write registers of DPCM channel #5                               */
 /*-------------------------------------------------------------------*/
 
-int ApuWriteWave5(int cycles, int event)
+int NES_RAM(ApuWriteWave5)(int cycles, int event)
 {
   /* APU Reg Write Event */
   while ((event < cur_event) && (ApuEventQueue[event].time < cycles))
@@ -1316,7 +1316,7 @@ int ApuWriteWave5(int cycles, int event)
 /* Rendering DPCM channel #5                                         */
 /*-------------------------------------------------------------------*/
 
-void ApuRenderingWave5(int n)
+void NES_RAM(ApuRenderingWave5)(int n)
 {
   ApuCtrlNew = ApuCtrl;
   ApuWriteWave5(ApuCyclesPerSample * (n + 1), 0);
@@ -2187,7 +2187,7 @@ void InfoNES_pAPUVsync()
 
 uint32_t leftSamples16 = 0;
 
-void InfoNES_pAPUHsync(bool enabled)
+void NES_RAM(InfoNES_pAPUHsync)(bool enabled)
 {
   auto n16 = ApuSamplesPerSync16 + leftSamples16;
   auto n = n16 >> 16;

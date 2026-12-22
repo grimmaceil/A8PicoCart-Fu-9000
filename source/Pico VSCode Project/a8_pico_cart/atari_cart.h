@@ -38,9 +38,10 @@ void atari_cart_clock(void);	// ... set (atari_cart_main; USB 'F' for its test)
 // RAM code by state (memmap_custom.ld, the RAM design §13): a set's copy in flash into its slot, one memcpy. Never
 // while code of that slot runs on either core: setup, then the menu over it, at atari_cart_main's start; USB before
 // tud_init (main.c: a USB boot runs no Atari state); a run state's set by the command that picks it (core 1 is reset
-// at every command's start); never between bc_ssi and a loop (the copy reads flash)
+// at every command's start); never between bc_ssi and a loop (the copy reads flash). nes: the NES's picture, sound
+// and line set, no slot's (.nes_ram past .bss, nothing else there): nes_open's
 #define OV_SET(s)	extern uint8_t __slot_ov_##s[], __load_start_ov_##s[], __load_stop_ov_##s[]
-OV_SET(setup); OV_SET(menu); OV_SET(usb); OV_SET(cart); OV_SET(feed); OV_SET(disks); OV_SET(video);
+OV_SET(setup); OV_SET(menu); OV_SET(usb); OV_SET(cart); OV_SET(feed); OV_SET(disks); OV_SET(video); OV_SET(nes);
 #define ov_load(s)	memcpy(__slot_ov_##s, __load_start_ov_##s, (size_t)(__load_stop_ov_##s - __load_start_ov_##s))
 #ifndef A8_LOG
 #define A8_LOG 1	// the logs written to the cart's flash: CMake's A8_LOG, on by default

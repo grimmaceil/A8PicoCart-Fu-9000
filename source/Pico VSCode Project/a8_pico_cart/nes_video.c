@@ -121,7 +121,7 @@ int nes_dlist(uint8_t d[NES_DL_MAX], int pal)
  byte pair to about 91 (the survey: -108 us a frame on Pac-Man's start). The
  same bytes as the one-loop packer on 200,000 random lines (tests/test_nes.c).
 */
-void nes_pack(const uint16_t px[256], uint8_t a[40], uint8_t b[40])
+void NES_RAM(nes_pack)(const uint16_t px[256], uint8_t a[40], uint8_t b[40])	// (in RAM for a session: nes_video.h)
 {
 	const uint32_t __attribute__((may_alias)) *p = (const uint32_t *)(px + NES_X0), *q = p;	// (words over uint16_t)
 	const uint32_t M = 0x000F000F;
@@ -140,8 +140,9 @@ void nes_pack(const uint16_t px[256], uint8_t a[40], uint8_t b[40])
 	}
 }
 
-// nes_sound's value to the player's level 0-60 (NES_RAW_FULL: nes_video.h), louder capped
-uint8_t nes_level(int raw)
+// nes_sound's value to the player's level 0-60 (NES_RAW_FULL: nes_video.h), louder capped; a line's, so in RAM for a
+// session (the divide is the SDK's, in flash: a veneer)
+uint8_t NES_RAM(nes_level)(int raw)
 {
 	unsigned v = (unsigned)raw * 60 / NES_RAW_FULL;
 	return v > 60 ? 60 : v;

@@ -205,7 +205,7 @@ WORD WorkFrameIdx;
 #else
 // WORD WorkFrame[ NES_DISP_WIDTH * NES_DISP_HEIGHT ];
 WORD *WorkLine = nullptr;
-void InfoNES_SetLineBuffer(WORD *p, WORD size)
+void NES_RAM(InfoNES_SetLineBuffer)(WORD *p, WORD size)
 {
   assert(size >= NES_DISP_WIDTH);
   WorkLine = p;
@@ -998,7 +998,7 @@ void InfoNES_Main(int region)
 /*          InfoNES_HSyncDraw() : Render the current scanline        */
 /*                                                                   */
 /*===================================================================*/
-static void InfoNES_HSyncDraw()
+static void NES_RAM(InfoNES_HSyncDraw)()
 {
   /* The game moved the PPU address mid-frame (a $2006 pair) to select the row
      for this line. On hardware the horizontal bits of v are reloaded from t at
@@ -1045,7 +1045,7 @@ static void InfoNES_HSyncDraw()
 /*              InfoNES_Cycle() : The loop of emulation              */
 /*                                                                   */
 /*===================================================================*/
-void InfoNES_Cycle()
+void NES_RAM(InfoNES_Cycle)()
 {
   /*
    *  The loop of emulation
@@ -1173,7 +1173,7 @@ void InfoNES_Cycle()
 /*              InfoNES_HSync() : A function in H-Sync               */
 /*                                                                   */
 /*===================================================================*/
-int InfoNES_HSync()
+int NES_RAM(InfoNES_HSync)()
 {
   /*
    *  A function in H-Sync
@@ -1467,7 +1467,7 @@ namespace
 /*              InfoNES_DrawLine() : Render a scanline               */
 /*                                                                   */
 /*===================================================================*/
-void InfoNES_DrawLine()
+void NES_RAM(InfoNES_DrawLine)()
 {
   /*
    *  Render a scanline

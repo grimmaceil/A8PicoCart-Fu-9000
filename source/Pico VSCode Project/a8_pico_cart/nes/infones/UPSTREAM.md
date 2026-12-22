@@ -155,6 +155,17 @@ Every change to the files above since the import commit
      are gone. `PPUBANK[0-7]` keep `InfoNES_SetupPPU`'s `PPURAM` pointers,
      which nothing reads now (the dead MMC5 branches read
      `Map5_Ex_Chr_Bank`).
+13. The picture, sound and line code runs from RAM in a NES session (Task
+   C1): its definitions are `NES_RAM(name)` (`../../nes_video.h`: the
+   section `.nes_ram.<name>`, which `../../memmap_custom.ld` places in RAM
+   past `.bss` and `nes_open` copies in from flash), where edit 1 took
+   their `__not_in_flash_func(name)` away. `InfoNES.cpp`:
+   `InfoNES_SetLineBuffer`, `InfoNES_HSyncDraw`, `InfoNES_Cycle`,
+   `InfoNES_HSync`, `InfoNES_DrawLine`; `InfoNES_pAPU.cpp`: `dmcAdvance`,
+   `ApuWriteWave1-5`, `ApuRenderingWave1-5`, `InfoNES_pAPUHsync`. The
+   code is the same; their calls into flash (`K6502_Step`,
+   `getPassedClocks`, the SDK's divide and `memset`, the once-a-frame
+   calls) go through the linker's veneers.
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.

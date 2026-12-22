@@ -24,6 +24,13 @@ int  nes_start(const uint8_t hdr[16], const uint16_t *list, uintptr_t base);
 											// hdr: the file's first 16 bytes; list[k]: file sector k's (512 bytes) slot, at base + list[k] * 512
 											// (the cart's form: the flash map's entry, bigcart_feed's list). 0 ok
 void nes_main(void);						// InfoNES_Cycle(): returns when nes_frame returned 1
+// The picture, sound and line set (Task C1): what runs every NES scan line apart from the 6502, InfoNES_Cycle and
+// InfoNES_HSync down to nes_pack and nes_level, from RAM in a NES session. In flash it and step() pushed each other
+// out of the 16K cache (v0.0.14 on the 800: 21,925 misses a drawn frame, ~56 cycles each). A function joins it by its
+// section, as upstream's __not_in_flash_func did (InfoNES's UPSTREAM.md, edits 1 and 13): memmap_custom.ld's
+// .nes_ram, past .bss, which nes_open copies in (ov_load) before any of it runs. Calls out of the set go through the
+// linker's veneers; the host runs it where it lies
+#define NES_RAM(f)	__attribute__((section(".nes_ram." #f))) f
 // the program ROM read in place (the flat view, nes_video.c); defined in nes_video.c, read by K6502_rw.h (which includes
 // nes_video.h): the byte at CPU address a ($8000-$FFFF) is *(const uint8_t *)(nes_prg[((a - 0x7FF0) >> 9) + (a >> 13)] + a)
 extern uintptr_t nes_prg[72];

@@ -10,8 +10,10 @@ WORD NesPalette[64];		// the NES colours' grey levels: nes_start copies nes_grey
 static WORD buf[256] __attribute__((aligned(4)));	// the line InfoNES_DrawLine draws, then nes_line takes (nes_pack reads words)
 static uint8_t drawn;		// a picture was finished since the last pad read (InfoNES_LoadFrame)
 
-void InfoNES_PreDrawLine(int) { InfoNES_SetLineBuffer(buf, 256); nes_mark(NES_CPU); }	// (the picture's part from here: nes_video.h)
-void InfoNES_PostDrawLine(int line) { nes_line(line, buf); }
+// a drawn line's two ends and the sound's per line calls: in the picture, sound and line set (nes_video.h's NES_RAM), as
+// their callers, so no line leaves RAM through a veneer for them
+void NES_RAM(InfoNES_PreDrawLine)(int) { InfoNES_SetLineBuffer(buf, 256); nes_mark(NES_CPU); }	// (the picture's part from here: nes_video.h)
+void NES_RAM(InfoNES_PostDrawLine)(int line) { nes_line(line, buf); }
 int InfoNES_LoadFrame() { drawn = 1; return 0; }
 
 // once a NES frame, at the start of vertical blank: the frame's end for the firmware
@@ -26,7 +28,7 @@ void InfoNES_PadState(DWORD *p1, DWORD *p2, DWORD *sys)
 
 // a sample a scan line (ApuQual[2]): the five voices with upstream's weights (its main.cpp); w6, expansion
 // sound, is a mapper's and mapper 0 has none
-void InfoNES_SoundOutput(int samples, BYTE *w1, BYTE *w2, BYTE *w3, BYTE *w4, BYTE *w5, BYTE *)
+void NES_RAM(InfoNES_SoundOutput)(int samples, BYTE *w1, BYTE *w2, BYTE *w3, BYTE *w4, BYTE *w5, BYTE *)
 {
 	while (samples--)
 		nes_sound(*w1++ * 6 + *w2++ * 3 + *w3++ * 5 + *w4++ * 51 + *w5++ * 80);
@@ -35,7 +37,7 @@ void InfoNES_SoundOutput(int samples, BYTE *w1, BYTE *w2, BYTE *w3, BYTE *w4, BY
 void InfoNES_SoundInit() {}
 int InfoNES_SoundOpen(int, int) { return 1; }
 void InfoNES_SoundClose() {}
-int InfoNES_GetSoundBufferSize() { return 8; }	// APU_MAX_SAMPLES_PER_SYNC
+int NES_RAM(InfoNES_GetSoundBufferSize)() { return 8; }	// APU_MAX_SAMPLES_PER_SYNC (InfoNES_pAPUHsync's, a line)
 void InfoNES_MessageBox(const char *, ...) {}
 void InfoNES_Error(const char *, ...) {}
 void InfoNES_DebugPrint(const char *) {}

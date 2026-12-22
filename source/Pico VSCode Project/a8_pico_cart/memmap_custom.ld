@@ -1,6 +1,6 @@
 /* A8PicoCart linker script: the Pico SDK 1.5.1 memmap_default.ld plus RAM
-   code by state, TinyUSB's .bss and the menu's work area in the arena
-   (search for A8PicoCart).
+   code by state, TinyUSB's .bss and the menu's work area in the arena, the
+   NES's RAM code past .bss (search for A8PicoCart).
    Selected in CMakeLists.txt. */
 
 /* Based on GCC ARM embedded samples.
@@ -275,6 +275,21 @@ SECTIONS
         KEEP(*(.heap*))
         __HeapLimit = .;
     } > RAM
+
+    /* A8PicoCart (Task C1): the NES's picture, sound and line set (nes_video.h's NES_RAM: input sections .nes_ram.<f>,
+       a name neither .text*'s nor .data's *(.time_critical*) takes), in RAM past .bss and the empty heap
+       (PICO_HEAP_SIZE 0: no malloc, so nothing grows into it). Copied from flash by nes_open (ov_load(nes),
+       atari_cart.h), not by crt0 (its copy runs at the ring oscillator's clock before the 400/800's cartridge check):
+       only a NES session runs it, never between bc_ssi and a bus loop. Its calls into flash (the 6502, the SDK's divide
+       and memset, the once-a-frame code) go through ld's veneers, which ld puts here with it */
+    .nes_ram : {
+        __slot_ov_nes = .;
+        *(.nes_ram.*)
+        . = ALIGN(4);
+    } > RAM AT > FLASH
+    __load_start_ov_nes = LOADADDR(.nes_ram);
+    __load_stop_ov_nes = LOADADDR(.nes_ram) + SIZEOF(.nes_ram);
+    ASSERT(ADDR(.nes_ram) + SIZEOF(.nes_ram) <= ORIGIN(RAM) + LENGTH(RAM), "the NES's RAM code (.nes_ram) runs past RAM into SCRATCH_X: core 1's and core 0's stacks")
 
     /* .stack*_dummy section doesn't contains any symbols. It is only
      * used for linker to calculate size of stack sections, and assign
