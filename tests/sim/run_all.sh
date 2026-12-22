@@ -50,8 +50,10 @@ run "$NEW" ras expect-pass "$NEWMAP" sled period="$PAL"
 run "$NEW" ras expect-pass "$NEWMAP" sled tads=200
 run "$NEW" ras expect-pass "$NEWMAP" sled cctl=120
 run "$NEW" ras expect-fail "$NEWMAP" sled reset=por
-# a misread command byte that would switch the cart off ($FF with nothing chosen)
+# a misread command byte that would switch the cart off ($FF with nothing chosen; or after a disk's OPEN_ITEM
+# with no MOUNT_ATR_400)
 run "$NEW" ras expect-pass "$NEWMAP" badcmd
+run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img badcmd=atr
 # after a watchdog reboot the menu's re-sent command gets the reason as its
 # error, and RAM_PROBE and BANK3 get $D501 = 0: the menu doesn't go on with
 # the probe (its writes at $A000 against the menu loop, which drives S5) or

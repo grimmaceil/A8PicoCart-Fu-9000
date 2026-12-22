@@ -3525,11 +3525,15 @@ void atari_cart_main()
 		// REBOOT TO CART
 		else if (cmd == CART_CMD_ACTIVATE_CART)
 		{
-			if (cartType == CART_TYPE_NONE && (cmd_last4 >> 8 & 0xFF) != CART_CMD_NO_CART) {
+			if ((cartType == CART_TYPE_NONE && (cmd_last4 >> 8 & 0xFF) != CART_CMD_NO_CART) || cartType == CART_TYPE_ATR) {
 				// Not something the menu sends: with nothing chosen it sends
-				// NO_CART first (X=Boot). Most likely a misread command byte,
+				// NO_CART first (X=Boot); a disk image (ATR: OPEN_ITEM's or
+				// RESUME's 3, or a failed MOUNT) goes only through MOUNT_ATR_400,
+				// which makes it ATR_400. Most likely a misread command byte,
 				// and obeying it would drop RD5 and leave the menu waiting for
-				// ever, so say so instead (the menu lists or shows it)
+				// ever (ATR on a 400/800 with bank 3: emulate_bank3 from whatever
+				// run set is loaded; no load here: bank 3 has 0.18 ms), so say so
+				// instead (the menu lists or shows it)
 				cart_d5xx[0x01] = 1;
 				snprintf((char*)&cart_d5xx[0x02], 31, "Ignored cmd FF n%lu, prev %02lX", (unsigned long)cmd_count, (unsigned long)(cmd_last4 >> 8 & 0xFF));
 			}

@@ -1514,7 +1514,9 @@ writes, and answers the menu's `$D5DF` command handshake.
   looks like the RUN pin (rp2040js doesn't model CHIP_RESET); `reset=wd` a
   watchdog reboot after a power-on
 - `badcmd`: ACTIVATE_CART ($FF) with nothing chosen, as a misread command
-  byte would be, must be refused with a message, not switch the cart off
+  byte would be, must be refused with a message, not switch the cart off;
+  `badcmd=atr` (`fs=flashfs.img`): the same after a disk's OPEN_ITEM with no
+  MOUNT_ATR_400 (cartType ATR)
 - the reset sled: after the RUN pin (the cart's reset button; `reset=run`,
   the default) on a 400/800 bus, RD5 must stay low until the cart serves
   (it rises with core 0 in the sled's loop, `emulate_reset_sled_ras`: no

@@ -3676,8 +3676,16 @@ if (opts.includes('cart16')) {
 	}
 }
 // badcmd: ACTIVATE_CART ($FF) with no cart chosen and no NO_CART before it,
-// as a misread command byte would be: the cart must stay and say so
-if (opts.includes('badcmd')) {
+// as a misread command byte would be: the cart must stay and say so. badcmd=atr (fs=flashfs.img): after OPEN_ITEM
+// of a disk image (SHORT.ATR, entry 4) with no MOUNT_ATR_400, cartType ATR (before v0.0.8 a 400/800 went into
+// emulate_cartridge: RD5 off, or with bank 3 emulate_bank3 from whatever run set was loaded)
+if (opts.includes('badcmd') || opts.includes('badcmd=atr')) {
+	if (opts.includes('badcmd=atr')) {
+		command(0x01);
+		add({ addr: 0xd500, region: 'cctl', rw: 0, data: 4 });
+		command(0x00, 4000);
+		add({ addr: 0xd501, region: 'cctl', rw: 1, expect: 3, what: 'OPEN_ITEM 4 says a disk image' });
+	}
 	command(0xff, 4000);
 	add({ addr: 0xd501, region: 'cctl', rw: 1, expect: 1, what: 'bad command: error flag' });
 	[...'Ignored cmd FF'].forEach((ch, i) => add({ addr: 0xd502 + i, region: 'cctl', rw: 1, expect: ch.charCodeAt(0), what: `bad command: message[${i}]` }));
