@@ -587,13 +587,12 @@ static inline void K6502_Write(WORD wAddr, BYTE byData, BYTE byOld)
        alone has bit 7 (where both have it the old's reset is the same). INC on a $FF byte resets it and its $00 is
        dropped (Bill & Ted); RRA's new bit 7 after an old without it resets it (Shinsenden); Tetris's INCs ($D8, $A2)
        reset it either way. A plain write's byOld is byData: one write. The test is here, where only $8000-$FFFF comes:
-       step() pays for byOld a move or a stack load a call */
-    if (nes_f & NES_MMC1) {
-      MapperWrite(wAddr, byOld);
-      if (byData & ~byOld & 0x80)
-        MapperWrite(wAddr, byData);
-    } else
-      MapperWrite(wAddr, byData);
+       step() pays for byOld a move or a stack load a call. The rare first call, then one call as v0.0.19's: byOld
+       lives past no call, so no write copies it to a saved register: every write but an MMC1's v0.0.19's instruction
+       count (the D4b review: D4b's form copied it, a cycle on every write at any address) */
+    if (nes_f & NES_MMC1 && byData & ~byOld & 0x80)
+      MapperWrite(wAddr, byOld), byOld = byData;
+    MapperWrite(wAddr, nes_f & NES_MMC1 ? byOld : byData);
     break;
   }
 }
