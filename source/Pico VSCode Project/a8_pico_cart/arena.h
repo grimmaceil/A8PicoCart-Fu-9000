@@ -65,7 +65,8 @@ _Static_assert(AR_VT % 4 == 0 && AR_VT + A8_LOG * sizeof(vtrace_t) <= ARENA_SIZE
 _Static_assert(AR_NES_HEAP % 4 == 0 && AR_NES_ENV % 4 == 0 && AR_NES_ENV + sizeof(bc_env_t) <= AR_VT && AR_NES_SEC % 4 == 0
 	&& NES_TIME_TEXT <= AR_VID_RING, "a NES session around the trace; /NESTIME.TXT's text over the windows");
 // the sled and USB from 0: USB's make_text_file's copy, the flash test's hashes and its bc_env_t, its words
-// 16K-32K (flash_test.c)
+// 16K-32K (flash_test.c); TinyUSB's .bss at 80K (memmap_custom.ld's .usb_bss, the number there, asserted against
+// the arena's end there; zeroed before tud_init, main.c)
 _Static_assert(AR_SLED + RESET_SLED_SIZE <= ARENA_SIZE && 32768 <= ARENA_SIZE, "the reset sled; USB's flash test");
 #define AR_ASSERTS \
 	_Static_assert(AR_MENU_END <= AR_BANK3 && AR_RD_INDEX % 4 == 0 && AR_RD_INDEX + 4 <= ARENA_SIZE, \

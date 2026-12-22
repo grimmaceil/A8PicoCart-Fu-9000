@@ -81,9 +81,12 @@ int main(void)
   stdio_init_all();   // for serial output, via printf()
   printf("Start up\n");  
 
-  // init device stack on configured roothub port. First TinyUSB's RAM code (its interrupt, the endpoints) and the
-  // flash test's (F, T), USB's set in the menu's slot (atari_cart.h's ov_load): for the whole boot. Without it no
-  // serial port, and no 'B' to flash the cart with its case closed
+  // init device stack on configured roothub port. First TinyUSB's .bss, which lies in the arena (memmap_custom.ld's
+  // .usb_bss: an Atari boot's RAM, not crt0's .bss), zeroed; then TinyUSB's RAM code (its interrupt, the endpoints)
+  // and the flash test's (F, T), USB's set in the menu's slot (atari_cart.h's ov_load): for the whole boot. Without
+  // them no serial port, and no 'B' to flash the cart with its case closed
+  extern uint8_t __usb_bss_start[], __usb_bss_end[];
+  memset(__usb_bss_start, 0, __usb_bss_end - __usb_bss_start);
   ov_load(usb);
   tud_init(BOARD_TUD_RHPORT);
 

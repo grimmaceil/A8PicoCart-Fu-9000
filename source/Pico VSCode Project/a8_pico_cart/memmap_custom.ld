@@ -1,5 +1,6 @@
 /* A8PicoCart linker script: the Pico SDK 1.5.1 memmap_default.ld plus RAM
-   code by state (search for A8PicoCart). Selected in CMakeLists.txt. */
+   code by state and TinyUSB's .bss in the arena (search for A8PicoCart).
+   Selected in CMakeLists.txt. */
 
 /* Based on GCC ARM embedded samples.
    Defines the following symbols for use by code:
@@ -214,8 +215,24 @@ SECTIONS
 
     .uninitialized_data (NOLOAD): {
         . = ALIGN(4);
+        *(.uninitialized_data.cart_ram)	/* A8PicoCart: the arena first, its end for .usb_bss's check */
+        __arena_end = .;
         *(.uninitialized_data*)
     } > RAM
+
+    /* A8PicoCart: TinyUSB's .bss (usb_descriptors.c's and msc_disk.c's too) in the arena's USB row (arena.h), by
+       file as .ov_usb: a USB boot runs no Atari state, an Atari boot no USB. Not crt0's .bss: main.c zeroes it
+       before tud_init. At 80K: above every arena place a pinned function names (video_core1's word into the trace,
+       80,020, the highest), so tests/engine_identity.py names those words <cart_ram+n> as before; below 85,312, the
+       smallest arena's end (A8_LOG=0). No region: RAM's next place stays after .uninitialized_data, for .bss (ld
+       checks no VMA overlap in a script with overlays) */
+    .usb_bss (cart_ram + 81920) (NOLOAD) : {
+        __usb_bss_start = .;
+        *dcd_rp2040.c.obj(.bss*) *rp2040_usb.c.obj(.bss*) *usbd.c.obj(.bss*) *usbd_control.c.obj(.bss*)
+        *cdc_device.c.obj(.bss*) *msc_device.c.obj(.bss*) *usb_descriptors.c.obj(.bss*) *msc_disk.c.obj(.bss*)
+        __usb_bss_end = .;
+    }
+    ASSERT(__usb_bss_end <= __arena_end, "TinyUSB's .bss runs past the arena (.usb_bss)")
 
     /* Start and end symbols must be word-aligned */
     .scratch_x : {
