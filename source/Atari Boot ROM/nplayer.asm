@@ -67,9 +67,11 @@
 ;    them (vpad.c). SKSTAT a line before KBCODE: a key it shows down has its
 ;    own code there, practically always (the other order pairs a key struck
 ;    between the reads with the key before's code: a P left there, a false
-;    pause). The pots: no OS, no VBI here (sei, NMIEN 0), so the player
-;    strobes POTGO itself, in LN-1 after the four pot reads (LN-5 to LN-2):
-;    SKCTL 3's slow scan, a count a line, 228 lines (HRM 5.9); the next
+;    pause); the Pico takes SKSTAT only with the KBCODE written after it
+;    (vpad.h, vpad_in: v0.0.23). The pots: no OS, no VBI here (sei, NMIEN
+;    0), so the player strobes POTGO itself, in LN-1 after the four pot
+;    reads (LN-5 to LN-2): SKCTL 3's slow scan, a count a line, 228 lines
+;    (HRM 5.9); the next
 ;    reads 258 lines on (PAL 308). Through zero page, no operand modified:
 ;    lda (RD,x) / sta (WR,x) over 40 bytes of pointers at RD, copied by
 ;    rinit's way out (rz) from the window part (zsrc). sta (zp,X)'s six

@@ -385,7 +385,8 @@ echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on
 # time; one near the field's time (16 ms): none (one field ahead holds it); the player gone at a marker it missed
 # (QUIT with no stop): the emulator back within two fields, the menu by itself; P held 100 fields (one pause: the
 # same picture, the sound faded out, the emulator stopped) and pressed again (on); P, then ESC while paused; the
-# inputs through the trace's ring to the pads (nes_session.h, vpad.c): each stick direction, trigger, console key,
+# inputs through vt_irq's vpad_irq, never the trace's ring (vpad.h's vpad_in: the sticks a line, the record a field,
+# SKSTAT with its KBCODE), to the pads (nes_session.h, vpad.c): each stick direction, trigger, console key,
 # SHIFT, a key (KBCODE) and a Joy2B+'s buttons 2 and 3 in each port (POKEY's pot scan modelled; button 3: x bit 1)
 # held, none of them a stop (ESC after it); core 1 missing the split's $D5F4 or counting it twice (missplit,
 # dupsplit), or missing the field end's (missend: the bottom's last record tagged too): the field end's tag check
