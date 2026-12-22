@@ -13,8 +13,8 @@
  line with nothing on it (a plain stick), so a line is a Joy2B+'s only once it has read below 228 this session
  (TestJ2b's rule; ns_open clears it), and then 228 is its button down. A paddle reads as such a line (down at
  228): paddles are paddles only in the 2600 core (the owner). None of these is an ordinary key, so every button
- holds with every other. (The owner's words, "228 is open", say the other polarity: his own pad's read, PADDLE(0)
- and (1) in BASIC up and held, settles it before this goes on the cart: E3-design.md 0.4.)
+ holds with every other. (The owner's words, "228 is open", say the other polarity: the owner's own pad, read in
+ BASIC as PADDLE(0) and (1) with each button up and held, settles it before this goes on the cart: E3-design.md 0.4.)
 */
 void vpad_scan(const uint8_t r[RAW_REGS], vpad_t p[2])
 {
