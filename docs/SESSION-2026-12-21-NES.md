@@ -10,9 +10,10 @@ the 800 (Galaga, the scene: 0 underruns, 21,969 flash-cache misses a drawn
 frame); v0.0.17 (C1: the picture, sound and line code in RAM) is on the cart,
 waiting for a Galaga run ended with ESC (the logs of its first runs show no ESC
 press; the simulator's ESC path is the same as v0.0.16's). Ready and not yet
-flashed: v0.0.20 (md5 `3568c02f`): mappers 2, 3, 7, 66 and 1, Contra, Super
-Mario Bros / Duck Hunt and Tetris playing on the host and in the pin-watched
-simulation. Free RAM 53,648 (v0.0.3: 9,056). Next: the ESC run, then v0.0.20 on
+flashed: **v0.0.23** (md5 `082fd60b`): mappers 2, 3, 7, 66 and 1 (Contra, Super
+Mario Bros / Duck Hunt, Tetris), the raw inputs and virtual pad (E3), the
+stick every line with the trak-ball and driving controller (E4), and the
+whole-branch review's fixes (Task R: a fault releases D0-D7 on either core). Free RAM 53,648 (v0.0.3: 9,056). Next: the ESC run, then v0.0.20 on
 the cart; stage E (raw inputs, the virtual pad, Joy2B+, encoders, one player);
 F2 (docs, credits, the GPL question, the whole-branch review). The task ledger
 with every report: `.superpowers/sdd/2026-12-21-ram-then-nes-cartridges/`.
