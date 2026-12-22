@@ -52,46 +52,31 @@ const uint8_t nes_grey[64] = {
 	15, 13, 13, 13, 13, 13, 12, 13, 14, 14, 13, 13, 13, 12,  0,  0,
 };
 
-// NES lines 5-234 (230 of the 240) to the 192 rows in groups of six lines, five rows: a group's fifth and sixth
-// lines share its fifth row, blended (nes_blend; the user, 2026-12-21: a dropped sixth line took a row of pixels
-// out of small text). 38 groups and 2 lines over (233, 234: rows 190, 191). A line before 5 wraps d to a large
-// unsigned: not shown either. g = d / 6 with no divide call (the M0+ has no divide instruction, and GCC calls the
-// SDK's divider twice, for d / 6 and d % 6): d * 171 >> 10 is d / 6 + d / 3072, short of the next whole number
-// while d < 512
-int nes_row(int y)
-{
-	unsigned d = y - NES_Y0, g = d * 171 >> 10;
-	if (d >= 230)
-		return -1;
-	return d - g - (d - 6 * g == 5);
-}
+/*
+ The display list (nes_video.h's lines), ANTIC mode F (GTIA 9 or 10 by PRIOR), 40 bytes a line: NTSC one
+ instruction of 8 blank lines (scan lines 8-15), then NES 8-231 on scan lines 16-239; PAL NES 0-238 on 8-246;
+ an LMS at the first line, at NES 102 ($B000: a 4K run can't cross it) and at NES 192 (scan line 200: the bottom
+ view's $B6B8); the JVB back to $BE10 on scan line 240 (NTSC) or 247 (PAL: not a mode F line). NTSC 234 bytes
+ ($BE10-$BEF9), PAL 248 ($BE10-$BF07): one 1K block (ANTIC's list counter wraps in 1K: HRM 4.6). Made once a
+ session (ns_frame's first field, when the 6502 has said the machine), with InfoNES's lines to match (frame 0 is
+ drawn before: NTSC's 8, 224)
+*/
+uint8_t nes_y0 = 8, nes_ny = 224;
 
-// a shared row's two lines, a pixel's luminance (a + b + 1) >> 1 (GTIA 9 has 16 levels: the mean is a level too),
-// into keep. A pixel is a level 0-15 and bit 15, InfoNES's backdrop mark (PalTable's slots 0, 4, ... 28: set by
-// InfoNES.cpp's InfoNES_RefreshPalTable and K6502_rw.h's $3F00 write): the mark in one or both adds $4000 or $8000
-// after the shift, the one & 15 drops it
-void nes_mix(uint16_t keep[256], const uint16_t px[256])
+int nes_dlist(uint8_t d[NES_DL_MAX], int pal)
 {
-	for (int i = 0; i < 256; i++)
-		keep[i] = (keep[i] + px[i] + 1) >> 1 & 15;
-}
-
-// nes_line's step, the one copy (nes_session.h, the host's tests): a line whose row the next line shares waits in
-// keep (InfoNES draws every line into one buffer), the next is mixed into it and the row packed from keep
-int nes_blend(int y, const uint16_t **px, uint16_t keep[256])
-{
-	int r = nes_row(y);
-	if (r < 0)
-		return -1;
-	if (r == nes_row(y + 1)) {
-		memcpy(keep, *px, 512);
-		return -1;
-	}
-	if (r == nes_row(y - 1)) {
-		nes_mix(keep, *px);
-		*px = keep;
-	}
-	return r;
+	uint8_t *p = d;
+	nes_y0 = pal ? 0 : 8, nes_ny = pal ? 239 : 224;
+	if (!pal)
+		*p++ = 0x70;
+	for (int y = nes_y0; y < nes_y0 + nes_ny; y++)
+		if (y == nes_y0 || y == 102 || y == 192) {
+			unsigned a = 0xA000 + NES_AT(y);
+			*p++ = 0x4F, *p++ = a, *p++ = a >> 8;
+		} else
+			*p++ = 0x0F;
+	*p++ = 0x41, *p++ = 0x10, *p++ = 0xBE;
+	return p - d;
 }
 
 /*
@@ -111,7 +96,7 @@ int nes_blend(int y, const uint16_t **px, uint16_t keep[256])
  at. A byte a step: six NES columns, B reads two more (the last byte px[249]),
  which are the next byte's first two.
  Two pixels a 32-bit word, a pass a field (Task B3, the cycle notes' option
- 5): px is 4-aligned (InfoNES's line buffer, nes_port.cpp; ns_keep), column
+ 5): px is 4-aligned (InfoNES's line buffer, nes_port.cpp), column
  8 starts a word and a step is three words. A word & 0x000F000F is two levels,
  the left one low (little-endian); a sum of halves keeps each in its half (at
  most 45), (uint16_t) takes the low one. One field's few live values a pass
@@ -201,7 +186,7 @@ void nes_time_add(nes_time_t *t, uint32_t us)
 	t->hist[us < 32000 ? us / 1000 : 32]++;
 }
 
-// the summary /NESTIME.TXT holds: at most 913 characters (every number 10 digits), so n NES_TIME_TEXT always fits and
+// the summary /NESTIME.TXT holds: at most 903 characters (every number 10 digits), so n NES_TIME_TEXT always fits and
 // no snprintf below reaches its cap (k stays below n). The split's five lines (nes_video.h): a frame's means, drawn / not
 int nes_time_text(const nes_time_t *t, uint32_t fields, uint32_t underruns, char *buf, int n)
 {
@@ -211,7 +196,7 @@ int nes_time_text(const nes_time_t *t, uint32_t fields, uint32_t underruns, char
 			m[d][i] = t->s[d].n ? t->s[d].sum[i] / t->s[d].n : 0;
 	int k = snprintf(buf, n, "NES frames %lu, busy us: mean %lu min %lu max %lu\r\nfields %lu underruns %lu\r\n"
 		"frames drawn %lu / not %lu, a frame: flash cache misses %lu / %lu\r\ncpu and the rest us %lu / %lu\r\nsound us %lu / %lu\r\n"
-		"picture us %lu / %lu, blend and pack us %lu / %lu\r\nwaits us %lu / %lu\r\nms frames\r\n",
+		"picture us %lu / %lu, pack us %lu / %lu\r\nwaits us %lu / %lu\r\nms frames\r\n",
 		(unsigned long)t->n, (unsigned long)(t->n ? t->sum / t->n : 0), (unsigned long)t->min, (unsigned long)t->max,
 		(unsigned long)fields, (unsigned long)underruns, (unsigned long)t->s[1].n, (unsigned long)t->s[0].n,
 		m[1][NES_MISS], m[0][NES_MISS], m[1][NES_CPU], m[0][NES_CPU], m[1][NES_SOUND], m[0][NES_SOUND],

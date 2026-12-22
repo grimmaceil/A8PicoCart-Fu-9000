@@ -2,37 +2,35 @@
 // nes_video.h's C interface, as atari_cart.c drives them. The pads are let go but for Start at frames 310-319: a
 // title screen is silent, so the game starts and plays its tune (the sound's peak). The game's file sectors are
 // put at scattered places, as the cart's flash file system may have them: a read that takes the file for one
-// piece shows as a wrong picture or a fault. The checks: nes_frame called N times, a picture on every other one
-// (FrameSkip 1); each picture's lines 4-235 once each and in order, none in a frame without one; 262 sound
-// samples between two frames (one a scan line: ApuQual's third row). Printed: the peak sound value (nes_level's
-// full scale, NES_RAW_FULL). Pictures at frames 120, 300 (the title) and N - 1 (the game; each the last picture
-// drawn), PGM: fNNN-a (field A, GTIA 9: luminance x 17), fNNN-b (field B, GTIA 10: code x 34), fNNN-hip (160
-// colour clocks: the two mixed as the eye sees HIP). And all of it, to compare two builds byte for byte (Task B3:
-// a change meant to keep the picture and sound): pic.raw, every picture's A then B (192 x 40 bytes each, in order),
-// and snd.raw, every sample (int16, the host's byte order).
-// Usage: nes_host game.nes N OUTDIR
+// piece shows as a wrong picture or a fault. The machine's lines (Task P2, nes_dlist: NTSC NES 8-231, 224; with pal,
+// PAL's 0-238, 239), one to one, no blend. The checks: nes_frame called N times, a picture on every other one
+// (FrameSkip 1); each picture's lines nes_y0 to nes_y0 + nes_ny - 1 once each and in order, none in a frame without
+// one; 262 sound samples between two frames (one a scan line: ApuQual's third row). Printed: the peak sound value
+// (nes_level's full scale, NES_RAW_FULL). Pictures at frames 120, 300 (the title) and N - 1 (the game; each the last
+// picture drawn), PGM, nes_ny rows: fNNN-a (field A, GTIA 9: luminance x 17), fNNN-b (field B, GTIA 10: code x 34),
+// fNNN-hip (160 colour clocks: the two mixed as the eye sees HIP). And all of it, to compare two builds byte for byte
+// (Task B3: a change meant to keep the picture and sound): pic.raw, every picture's A then B (nes_ny x 40 bytes each,
+// in order), and snd.raw, every sample (int16, the host's byte order).
+// Usage: nes_host game.nes N OUTDIR [pal]
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "nes_video.h"
 
-static uint8_t A[192][40], B[192][40];	// the latest picture's two fields, as nes_blend and nes_pack make them for the Atari
-static uint16_t keep[256] __attribute__((aligned(4)));	// nes_blend's: a shared row's first line (nes_pack reads words)
-static int N, frames, pictures, next = 4, badline, snd, badsnd, peak;
+static uint8_t A[240][40], B[240][40];	// the latest picture's two fields by NES line, as nes_pack makes them for the Atari
+static int N, frames, pictures, next, badline, snd, badsnd, peak;
 static const char *dir;
 static FILE *pics, *snds;				// pic.raw, snd.raw
 
 void *nes_alloc(unsigned n) { return calloc(1, n); }
 void nes_mark(int) {}		// (no timer: the split is the firmware's and vsim's)
 
-// next: the line due (4 at a frame's start)
+// next: the line due (nes_y0 at a frame's start)
 void nes_line(int y, const uint16_t *px)
 {
 	badline += y != next;
 	next = y + 1;
-	int r = nes_blend(y, &px, keep);
-	if (r >= 0)
-		nes_pack(px, A[r], B[r]);
+	nes_pack(px, A[y], B[y]);
 }
 
 void nes_sound(int raw)
@@ -52,8 +50,8 @@ static void pgm(const char *what, int w, const uint8_t *p)
 	char name[1024];
 	snprintf(name, sizeof name, "%s/f%03d-%s.pgm", dir, frames, what);
 	FILE *f = fopen(name, "wb");
-	fprintf(f, "P5\n%d 192\n255\n", w);
-	fwrite(p, w, 192, f);
+	fprintf(f, "P5\n%d %d\n255\n", w, nes_ny);
+	fwrite(p, w, nes_ny, f);
 	fclose(f);
 }
 
@@ -61,22 +59,23 @@ int nes_frame(uint8_t pad[2], int drawn)
 {
 	pad[0] = frames - 310u < 10 ? 8 : 0;	// Start (bit 3)
 	pad[1] = 0;
-	badline += next != (drawn ? 236 : 4);	// a picture ends with line 235; a frame without one has no line
-	next = 4;
+	badline += next != (drawn ? nes_y0 + nes_ny : nes_y0);	// a picture ends with its last line; a frame without one has none
+	next = nes_y0;
 	badsnd += frames && abs(snd - 262) > 1;	// the first frame comes 242 lines in
 	snd = 0;
 	pictures += drawn;
 	if (drawn)
-		fwrite(A, 1, sizeof A, pics), fwrite(B, 1, sizeof B, pics);
+		fwrite(A[nes_y0], 40, nes_ny, pics), fwrite(B[nes_y0], 40, nes_ny, pics);
 	if (frames == 120 || frames == 300 || frames == N - 1) {
-		static uint8_t a[192][80], b[192][80], h[192][160];
-		for (int r = 0; r < 192; r++)
+		static uint8_t a[240][80], b[240][80], h[240][160];
+		for (int r = 0; r < nes_ny; r++)
 			for (int x = 0; x < 160; x++) {
+				const uint8_t *ra = A[nes_y0 + r], *rb = B[nes_y0 + r];
 				if (x < 80)
-					a[r][x] = nib(A[r], x) * 17, b[r][x] = nib(B[r], x) * 34;
+					a[r][x] = nib(ra, x) * 17, b[r][x] = nib(rb, x) * 34;
 				// colour clock x: field A's pixel x >> 1 and field B's (x - 1) >> 1 (GTIA 10 shows its pixels a clock
 				// to the right: its first clock is border), a code c luminance 2c
-				h[r][x] = (nib(A[r], x >> 1) + (x ? 2 * nib(B[r], (x - 1) >> 1) : 0)) * 17 / 2;
+				h[r][x] = (nib(ra, x >> 1) + (x ? 2 * nib(rb, (x - 1) >> 1) : 0)) * 17 / 2;
 			}
 		pgm("a", 80, a[0]);
 		pgm("b", 80, b[0]);
@@ -85,7 +84,7 @@ int nes_frame(uint8_t pad[2], int drawn)
 	return ++frames == N;
 }
 
-int main(int, char **argv)
+int main(int argc, char **argv)
 {
 	static uint8_t file[NES_FILE_MAX + 1];
 	FILE *f = fopen(argv[1], "rb");
@@ -100,6 +99,9 @@ int main(int, char **argv)
 	snds = fopen(name, "wb");
 	if (const char *m = nes_check(file, len))
 		return printf("nes_host: %s\n", m), 1;
+	uint8_t d[NES_DL_MAX];
+	nes_dlist(d, argc > 4 && !strcmp(argv[4], "pal"));		// (the machine's lines: InfoNES draws them, frame 0 too)
+	next = nes_y0;
 	// sector k (512 bytes, the last holds 16) at slot ns - 1 - k of 1,024 bytes: reverse order, half a slot of
 	// zeros after each
 	unsigned ns = (len + 511) / 512;

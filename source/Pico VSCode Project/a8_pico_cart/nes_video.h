@@ -16,7 +16,7 @@ extern "C" {
 
 // called by nes_port.cpp; defined in atari_cart.c (firmware) and tests/nes/nes_host.cpp (host)
 void *nes_alloc(unsigned n);				// the emulator's RAM, from cart_ram; never freed
-void nes_line(int y, const uint16_t *px);	// a drawn NES line (y 4-235), 256 grey levels 0-15 (bit 15: backdrop mark)
+void nes_line(int y, const uint16_t *px);	// a drawn NES line (y nes_y0 on, below), 256 grey levels 0-15 (bit 15: backdrop mark)
 void nes_sound(int raw);					// one sample a NES scan line: upstream's mix weights, no DC blocker
 int  nes_frame(uint8_t pad[2], int drawn);	// once a NES frame: publishes a field, waits for room; 1 = quit
 // called by the firmware; defined in nes_port.cpp
@@ -37,14 +37,23 @@ void nes_map(const uintptr_t *sec, unsigned prg16k, uint8_t *piece);	// fills ne
 #define NES_FILE_MAX	40976		// 16 + 32,768 PRG + 8,192 CHR: 81 file sectors
 #define NES_SECTORS		81
 #define NES_X0			8			// the first NES column shown (240 of 256)
-#define NES_Y0			5			// the first NES line used (5-234: 230 lines)
+// The picture one to one (Task P2): NES line y on scan line y + 8, NTSC's lines 8-231 (224, what an NTSC TV showed:
+// scan lines 16-239, centred), PAL's 0-238 (239: scan lines 8-246, ANTIC's 8-247 less 247, which mustn't be mode F
+// while playfield DMA stays on: HRM 4.6). 224 lines of 40 bytes don't fit an 8K window, so a field is two of the
+// ring's slots: its top (the 8K window: NES lines 0-191, records 0-NES_SPLIT) and its bottom (192-238 in a view of
+// its own, the field's records NES_SPLIT + 1 on), where the 6502's VID_FIELD in scan line 199 takes core 1
+extern uint8_t nes_y0, nes_ny;		// InfoNES's drawn lines, nes_y0 to nes_y0 + nes_ny - 1: 8, 224 until nes_dlist's (PAL 0, 239)
+#define NES_SPLIT		200			// the bottom slot's first scan line (NES 192), both standards
+#define NES_BOT_AT		0x16B8		// a bottom view's first byte ANTIC reads ($B6B8, NES 192); its block (NES_BOT_SIZE) from there
+#define NES_BOT_SIZE	(0x2000 - NES_BOT_AT)	// 2,376: 47 lines, 1,880, and the player's $BE10-$BFFF, 496 (a RESET may find it shown)
+#define NES_DL_AT		0x1E10		// the display list in a view ($BE10; nplayer.asm leaves it zeros)
+#define NES_DL_MAX		248			// PAL's list (NTSC's 234)
+// NES line y's 40 bytes in its view (from $A000): 0-101 at $A000, 102-191 at $B000 (the top view's 4K halves: ANTIC's
+// counter can't cross $B000), 192-238 at $B6B8 (the bottom view's)
+#define NES_AT(y)		((y) < 102 ? (y) * 40 : (y) < 192 ? 0x1000 + ((y) - 102) * 40 : NES_BOT_AT + ((y) - 192) * 40)
+int  nes_dlist(uint8_t d[NES_DL_MAX], int pal);	// the machine's display list into d, its length (234 NTSC, 248 PAL); sets
+									// nes_y0, nes_ny to match
 extern const uint8_t nes_grey[64];	// NES colour -> luminance 0-15
-int  nes_row(int y);				// NES line -> screen row 0-191, or -1 (lines 0-4 and 235-239). Lines 5-234: group g = (y - 5) / 6,
-									// k = (y - 5) % 6; row = g * 5 + (k < 5 ? k : 4): the group's fifth and sixth lines share a row
-void nes_mix(uint16_t keep[256], const uint16_t px[256]);	// keep[i] = the rounded mean of the two luminances, (a + b + 1) >> 1,
-									// bit 15 (the backdrop mark) cleared in the result
-int  nes_blend(int y, const uint16_t **px, uint16_t keep[256]);	// nes_line's step (nes_session.h, the host's tests): line y's
-									// row, or -1: not shown, or a shared row's first line (kept in keep); its second mixed into keep, *px = keep
 void nes_pack(const uint16_t px[256], uint8_t a[40], uint8_t b[40]);	// field A: GTIA 9 nibbles; field B: GTIA 10 codes
 void nes_pads(const uint8_t in[6], uint8_t pad[2]);	// in: what the 6502 writes to $D5F8-$D5FD, raw: PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE
 int  nes_quit_key(const uint8_t in[6]);		// ESC down
@@ -61,9 +70,9 @@ const char *nes_check(const uint8_t hdr[16], unsigned len);	// the file's first 
 // misses (XIP_CTRL's counters, nes_session.h's ns_frame) and a frame's time in parts by the 1 us timer, each mark taking
 // the time since the last into its part (nes_session.h's ns_mark; nes_mark from the emulator): the 6502 and the rest
 // (the frame less the others), the sound (InfoNES_pAPUHsync, marked around its call in InfoNES.cpp), the picture
-// (InfoNES_PreDrawLine to InfoNES_PostDrawLine: InfoNES_DrawLine), nes_blend and nes_pack (ns_line, its wait out), the
-// waits (ns_line's for core 1 to leave the other pair, ns_frame's for the ring's room: neither in the busy time). The
-// four before the waits add up to the frame's busy time
+// (InfoNES_PreDrawLine to InfoNES_PostDrawLine: InfoNES_DrawLine), nes_pack (ns_line), the wait (ns_frame's for the
+// ring's room, which also covers the windows: not in the busy time). The four before the wait add up to the frame's
+// busy time
 enum { NES_MISS, NES_CPU, NES_SOUND, NES_PIC, NES_PACK, NES_WAIT, NES_SUMS };
 void nes_mark(int part);			// the emulator's mark (InfoNES.cpp, nes_port.cpp; defined beside nes_line): the time since
 									// the last mark into part (NES_CPU or NES_SOUND)
@@ -71,7 +80,7 @@ typedef struct { uint32_t n, sum[NES_SUMS]; } nes_split_t;	// frames, the sums (
 typedef struct { uint32_t n, sum, min, max, hist[33]; nes_split_t s[2]; } nes_time_t;	// busy us; hist[k]: frames of k to
 									// k+1 ms, [32] the rest; s[1] the split of frames drawn, s[0] of frames not
 void nes_time_add(nes_time_t *t, uint32_t us);
-#define NES_TIME_TEXT	928			// nes_time_text's n: its text is 913 characters at most (every number 10 digits)
+#define NES_TIME_TEXT	928			// nes_time_text's n: its text is 903 characters at most (every number 10 digits)
 int  nes_time_text(const nes_time_t *t, uint32_t fields, uint32_t underruns, char *buf, int n);
 
 #ifdef __cplusplus

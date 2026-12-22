@@ -1030,7 +1030,7 @@ static void InfoNES_HSyncDraw()
   if (FrameCnt == 0 &&
       PPU_ScanTable[PPU_Scanline] == SCAN_ON_SCREEN)
   {
-    if (PPU_Scanline >= 4 && PPU_Scanline < 240 - 4)
+    if ((unsigned)(PPU_Scanline - nes_y0) < nes_ny)  /* the Atari's lines (nes_video.h): UPSTREAM.md edit 10 */
     {
       InfoNES_PreDrawLine(PPU_Scanline);
       /* NSF mode has no PPU work — InfoNES_PostDrawLine paints the

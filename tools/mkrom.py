@@ -79,7 +79,8 @@ def main():
               '#define A8PicoCart_rom_diag_text 0x%04X' % (lab['DIAG_TEXT'] - 0xA000), '']
     ok &= write(os.path.join(FW, 'rom.h'), '\r\n'.join(lines), check)
 
-    for pl, p, what in (('vplayer', 'VP', 'video'), ('nplayer', 'NP', 'NES')):
+    # the labels each header has (nplayer's split, its way into step's tail and its field-end write: vsim and video_sim's)
+    for pl, p, what, more in (('vplayer', 'VP', 'video', ()), ('nplayer', 'NP', 'NES', ('SPLIT', 'STEPT', 'FS'))):
         b, lab = mads(pl + '.asm', tmp, pl)
         win, img = b[:0xC000 - VP_BASE], b[0xC000 - VP_BASE:]	# the window's bytes, then the RAM image (its 2 pages)
         assert len(win) == 0xC000 - VP_BASE and len(img) <= 512, (len(b), len(img))
@@ -91,7 +92,7 @@ def main():
                  '#define %s_BASE\t\t0x%04X' % (p, VP_BASE),
                  '#define %s_LEN\t\t%d' % (p, len(win))]
         for name in ('DLIST', 'START', 'LDR', 'LDSRC', 'LDR_END', 'RINIT', 'STEPA', 'STEPB', 'STEP', 'S0', 'RESYNC', 'GONE', 'GONE2', 'HB',
-                     'RAM_END', 'MARK', 'WAIT', 'TOKEN_AT', 'CMD_NOP'):
+                     'RAM_END', 'MARK', 'WAIT', 'TOKEN_AT', 'CMD_NOP') + more:
             lines.append('#define %s_%s\t0x%04X' % (p, name, lab[name]))
         lines += ['static const unsigned char %s_bin[%s_LEN] = {' % (pl, p)] + c_array(pl + '_bin', win)
         lines += ['};', 'static const unsigned char %s_img[512] = {' % pl] + c_array(pl + '_img', img)

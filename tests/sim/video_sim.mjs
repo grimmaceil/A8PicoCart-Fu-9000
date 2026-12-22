@@ -72,7 +72,14 @@
  * A NES game (GAME.NES in FILE's place, .nes any case; tests/README.md): the menu opens it as a video ($D501 =
  * 6), the same launch with the NES player (nplayer.h: its labels and bytes in vplayer's place here; it writes
  * PORTA, TRIG0, TRIG1, CONSOL, SKSTAT and KBCODE to $D5F8-$D5FD a field, no key stop), the emulator on core 0
- * (nes_run: the flash at 125 MHz) a field a NES frame, in HIP: field n shows window cur * 2 + (n & 1) (A, GTIA
+ * (nes_run: the flash at 125 MHz) a field a NES frame, one to one (Task P2: NES line y on scan line y + 8, NTSC's
+ * 8-231 on 16-239, PAL's 0-238 on 8-246; the display list ANTIC fetches, every byte, the machine's as nes_dlist
+ * makes it, written here from the design's table, the JVB on 240 or 247), a field over two ring slots: the slot core
+ * 1 enters at each VID_FIELD the one of the four stamped within 2 us of the write (exactly one), its top for the
+ * frame's first display line (never a bottom), the same field's bottom for scan line 200 on (the split: the
+ * 6502's VID_FIELD in scan line 199 after 201 WSYNC writes, its field's end after LN), the field's picture read at
+ * its top's entry from both views (NES lines below 192 from the top's window, the rest from its bottom's, ns_bot's
+ * of the same buffer), in HIP: field n shows window cur * 2 + (n & 1) (A, GTIA
  * 9, on even fields; B, GTIA 10, on odd), PRIOR once a field (nplayer's, after step 0, in line 0, from the
  * field's records: $41 on even n, $81 on odd n; the steps write AUDC1-4 alone), COLBK 0 (rinit's) at each
  * VID_FIELD and VID_START, the sound volume only (the emulator's levels aren't expected here); each display
@@ -86,9 +93,10 @@
  * their map symbols each frame) no button before the key, the key's buttons in the 3 frames it is down and the
  * 3 after (SHIFT, fire and stick 1 pad 1's; START, fire2 and stick 2 pad 2's; SELECT and OPTION both's); ESC
  * the stop (key=esc, else ESC KEYFRAMES on: no stop before it), the fade field after it, QUIT, no VID_STOP
- * write; the ring itself at the end: each field the 6502 played after the first, 9 entries (the loop's marker
- * reads, one entry; $D5F8-$D5FA written; the marker at LN-3; $D5FB-$D5FD; the marker at LN-1): a push the
- * FIFO lost (8 deep; nplayer's burst is 7 in 2 lines) would leave one out. pause=F: P down at frame F for 4
+ * write; the ring itself at the end: each field the 6502 played after the first, 10 entries in two seqs (core 1's
+ * seq counts slots: the top's, loop 1's marker reads, one entry; the bottom's, loop 2's, one entry, $D5F8-$D5FA
+ * written, the marker at LN-3, $D5FB-$D5FD, the marker at LN-1): a push the FIFO lost (8 deep; nplayer's burst is
+ * 7 in 2 lines) would leave one out. pause=F: P down at frame F for 4
  * frames, up 3, down 2 (the press that resumes): one pause, the emulator stopped (InfoNES's frames, nes_time_t's
  * count, as each field is made: none in it), the fields going on with the pair of windows the field before had,
  * the sound faded to 0 over the first and none after. After QUIT /NESTIME.TXT out of the file system (its
@@ -229,16 +237,21 @@ const CTLS = {
 	nespic: /isn't the host's/,						// a .NES: a byte of field N's window flipped in the firmware's RAM once core 0 has built it, before core 1 shows it
 	hip: /PRIOR \$81 once a field, the field wants \$41/,	// a .NES: the checks want GTIA 9 on odd fields too (field A alone, as before HIP)
 	pads: /the pads/,								// a .NES: the checks want pad 1's A with the key's buttons (video_run's control: OPTION's, no A)
+	nesbot: /from a bottom view/,					// a .NES: field N's bottom's next made itself in the firmware's RAM once N + 1 is published: the frame after begins on a bottom view
 };
 const OWN = CTL && CTLS[CTL];
 if (CTL && !OWN) throw new Error(`ctl=${CTL}?`);
 
 // ---- the machine, the clip (video.h, vplayer.h; a .NES: nplayer.h) ----
-const LN = mpal ? 312 : 262, FIRST = 32;		// ANTIC's lines; the picture's first line (vplayer.asm's display list, both standards)
+const LN = mpal ? 312 : 262, FIRST = NES ? (mpal ? 8 : 16) : 32;		// ANTIC's lines; the picture's first line (vplayer.asm's display list, both standards; a .NES's NES line y on y + 8)
 const MACH = (mpal ? 1 : 0) | (gpal ? 0 : 4);	// VID_START's data (video.h's VID_M_*)
 const NOMINAL = gpal ? 1e9 / 1773447.5 : 1e9 / 1789772.5;		// the bus cycle, ns: the GTIA's crystal's
 const T = opt('period') ? +opt('period') * 1000 / (LN * 114) : NOMINAL, HALF = T / 2;
-const ROWS = 192, LB = 40, PIC = ROWS * LB, STRIDE = 8, RING = 4, CODE = 313 * STRIDE + 256 - STRIDE;		// (video.h: a record, vid_field_t's code[])
+const ROWS = NES ? (mpal ? 239 : 224) : 192, LB = 40, PIC = ROWS * LB, STRIDE = 8, RING = 4, CODE = 313 * STRIDE + 256 - STRIDE;		// (video.h: a record, vid_field_t's code[])
+// a .NES: NES line y's place in its view (nes_video.h's NES_AT) and the machine's display list as P2's design table has it (nes_dlist's)
+const nesAt = (y) => (y < 102 ? y * LB : y < 192 ? 0x1000 + (y - 102) * LB : 0x16b8 + (y - 192) * LB);
+const NDL = NES && (mpal ? [] : [0x70]);
+if (NES) { for (let y = FIRST - 8; y < FIRST - 8 + ROWS; y++) if (y === FIRST - 8 || y === 102 || y === 192) NDL.push(0x4f, (0xa000 + nesAt(y)) & 255, (0xa000 + nesAt(y)) >> 8); else NDL.push(0x0f); NDL.push(0x41, 0x10, 0xbe); }
 // host=: nes_host's field A and B (PGMs: 80 x 192 luminances x 17, codes x 34, the pixels last) as a window holds them: two a
 // byte, high nibble left
 const hostOf = (path, x) => { const g = readFileSync(path), at = g.length - 2 * PIC; return Uint8Array.from({ length: PIC }, (_, i) => g[at + 2 * i] / x << 4 | g[at + 2 * i + 1] / x); };
@@ -342,7 +355,7 @@ const symbolAt = (name) => { const m = mapText.match(new RegExp(`^\\s+0x([0-9a-f
 const S = Object.fromEntries(['cart_ram', 'cart_d5xx', 'vid_seq', 'vid_ready', 'vid_ring', 'vid_underruns', 'vid_stop_req', 'vid_mstd'].map((n) => [n, symbolAt(n)]));
 const sectionAt = (n) => parseInt((mapText.match(new RegExp(`^ \\.bss\\.${n}\\s+0x([0-9a-f]+)`, 'm')) ?? fatal(`.bss.${n} not in the map`))[1], 16) - 0x20000000;	// (a static: its section)
 const AR_VID_STREAM = 44352;	// arena.h: the stream's place in cart_ram (vid_s)
-if (NES) Object.assign(S, { pad1: symbolAt('PAD1_Latch'), pad2: symbolAt('PAD2_Latch'), ns_time: sectionAt('ns_time') });	// (InfoNES's pads; nes_time_t's n first)
+if (NES) Object.assign(S, { pad1: symbolAt('PAD1_Latch'), pad2: symbolAt('PAD2_Latch'), ns_time: sectionAt('ns_time'), ns_n: sectionAt('ns_n'), ns_bot: sectionAt('ns_bot') });	// (InfoNES's pads; nes_time_t's n first; the fields made; the bottom views)
 const hasSled = /\semulate_reset_sled_ras\s*$/m.test(mapText);
 const u32 = (a) => mcu.sramView.getUint32(a, true), u16 = (a) => mcu.sramView.getUint16(a, true);
 const stepAt = () => S.cart_ram + AR_VID_STREAM + STEP_AT;
@@ -462,23 +475,48 @@ let fcache = { seq: -1 }, hostSeen = [];		// (hostSeen[d]: a .NES's field N - d'
 // too, the field after its frame's: field() knows it by its missing marker)
 const nAt = [], pubAt = [], winOf = [], paused = (f) => f > 1 && nAt[f] === nAt[f - 1] && f !== fadeSeq;
 let fadeSeq = -1;
-// field seq's place in the ring (vid_field_t: code[CODE], u16 lines, win, next, u32 t; its size: where the next field is)
-const slot = (seq) => { const ring = u32(S.vid_ring), base = ring - 0x20000000; return base + (seq % RING) * (u32(base + CODE + 8) - ring); };
-const field = () => {		// the field core 1 plays: its records; the fade's last has no marker
+// ring slot i's place (vid_field_t: code[CODE], u16 lines, win, next, u32 t; its size: where ring[0]'s next is, a video's
+// and a .NES's alike), field seq's (a video's: seq % RING)
+const slotAt = (i) => { const ring = u32(S.vid_ring), base = ring - 0x20000000; return base + i * (u32(base + CODE + 8) - ring); };
+const slot = (seq) => slotAt(seq % RING);
+// a .NES: core 1's seq counts slots. The slot it entered at a VID_FIELD: the one stamped within 2 us of the write
+// (exactly one); VID_START keeps it. A top: a new field (the last top's + 1) or, the same top, the same field again
+// (an underrun); its picture read then from both views (NES lines below 192 from its window, the rest from its
+// bottom's), its window cur * 2 + (n & 1), its bottom's view ns_bot's of the same buffer, 200 and LN - 201 records,
+// the fade by the bottom's last marker. A bottom: entered from its own top only
+let cur = 0, curF = 0, splits = 0, afterStart = false;
+const nesField = (seq) => {
+	if (seq) {
+		const n = [0, 1, 2, 3].filter((i) => Math.abs(u32(slotAt(i) + CODE + 12) - fieldAt / 1000) <= 2);
+		if (n.length !== 1) err(`VID_FIELD ${seq}: ${n.length} slots stamped within 2 us of its write (${(fieldAt / 1000).toFixed(1)} us)`);
+		else cur = n[0], stampWorst = Math.max(stampWorst, Math.abs(u32(slotAt(cur) + CODE + 12) - fieldAt / 1000));
+	}
+	if (cur & 1) {
+		if (fcache.top !== cur - 1) err(`field ${fcache.f}: the bottom of slot ${cur - 1} entered from slot ${fcache.slot}`);
+		return (fcache = { ...fcache, seq, slot: cur });
+	}
+	curF = !seq ? 0 : curF + (cur !== fcache.top);
+	const fld = curF, t = slotAt(cur), b = slotAt(cur + 1), nt = u16(t + CODE), nb = u16(b + CODE);
+	const tw = u32(t + CODE + 4) - 0x20000000, bw = u32(b + CODE + 4) - 0x20000000, pic = new Uint8Array(PIC + ROWS);
+	for (let j = 0; j < ROWS; j++) { const y = FIRST - 8 + j, a = (y < 192 ? tw : bw) + nesAt(y); pic.set(mcu.sram.subarray(a, a + LB), j * LB); }
+	fcache = { seq, slot: cur, top: cur, f: fld, fade: mcu.sram[b + nb * STRIDE + 7] === 0, pic };
+	if (fcache.fade) fadeSeq = fld;
+	if (HOST && HOST.n - fld >= 0 && HOST.n - fld <= (HOST.n & 1)) hostSeen[HOST.n - fld] = pic;
+	winOf[fld] = (tw - S.cart_ram) / 8192;		// HIP: field n window cur * 2 + (n & 1); a pause's the pair of the field before
+	if ((winOf[fld] & 1) !== (fld & 1)) err(`field ${fld} shows window ${winOf[fld]}`);
+	if (bw !== u32(S.ns_bot + 4 * winOf[fld]) - 0x20000000) err(`field ${fld}: its bottom's view isn't ns_bot[${winOf[fld]}]`);
+	if (paused(fld) && fld && winOf[fld - 1] !== undefined && winOf[fld] >> 1 !== winOf[fld - 1] >> 1) err(`field ${fld}, paused, shows window ${winOf[fld]}, the field before ${winOf[fld - 1]}`);
+	if (fcache.fade && stopFrame < 0) { stopFrame = frames; if (frames < ESC_AT) err('stopped before ESC'); }		// (the session's stop: its fade)
+	if (nt !== 200 || nb !== LN - 201) err(`field ${fld}: ${nt} and ${nb} lines built, the machine's ANTIC has ${LN} lines (200 and ${LN - 201} wanted)`);
+	return fcache;
+};
+const field = () => {		// the field core 1 plays: its records; the fade's last has no marker (a .NES: nesField)
 	const seq = u32(S.vid_seq);
+	if (fcache.seq !== seq && NES) return nesField(seq);
 	if (fcache.seq !== seq) {
 		const f = slot(seq), n = u16(f + CODE);
 		fcache = { seq, fade: mcu.sram[f + n * STRIDE + 7] === 0 };
 		if (fcache.fade) fadeSeq = seq;
-		if (NES) {		// the window it names, as core 1 starts it: its rows in order (0-101 at $A000, 102-191 at $B000), each COLBK 0
-			const w = u32(f + CODE + 4) - 0x20000000, pic = fcache.pic = new Uint8Array(PIC + ROWS);
-			for (let j = 0, a; j < ROWS; j++) a = w + (j < 102 ? j * LB : 0x1000 + (j - 102) * LB), pic.set(mcu.sram.subarray(a, a + LB), j * LB);
-			if (HOST && HOST.n - seq >= 0 && HOST.n - seq <= (HOST.n & 1)) hostSeen[HOST.n - seq] = pic;
-			winOf[seq] = (w - S.cart_ram) / 8192;		// HIP: field n window cur * 2 + (n & 1); a pause's the pair of the field before
-			if ((winOf[seq] & 1) !== (seq & 1)) err(`field ${seq} shows window ${winOf[seq]}`);
-			if (paused(seq) && seq && winOf[seq - 1] !== undefined && winOf[seq] >> 1 !== winOf[seq - 1] >> 1) err(`field ${seq}, paused, shows window ${winOf[seq]}, the field before ${winOf[seq - 1]}`);
-			if (fcache.fade && stopFrame < 0) { stopFrame = frames; if (frames < ESC_AT) err('stopped before ESC'); }		// (the session's stop: its fade)
-		}
 		if (n !== LN) err(`field ${seq}: ${n} lines built, the machine's ANTIC has ${LN} lines`);
 		if (seq > 0) {		// core 1's stamp of this field's start, against the bus's own time of the write (fieldAt, ns)
 			stamps[seq] = u32(f + CODE + 12);
@@ -498,7 +536,7 @@ let fadeLevel = 99, pzLevel = { seq: -1 };
 const blockWrite = (a, v, c) => {		// (blk: the step's line, its record's: the one its WSYNC write left, less 1)
 	if (btn.state) { if ((a >> 8) === 0xd2 && mute < 0) btn.garbage++; return; }		// (the button: the bytes are anything)
 	if (!running) return err(`a step's write to $${a.toString(16)} before the field started`);
-	const f = field(), seq = f.seq;
+	const f = field(), seq = NES ? f.f : f.seq;
 	if (!NES && (a === 0xd01b || a === 0xd01a)) {		// (nplayer's steps write neither: a step's write of one fails below)
 		const l = c.col === 113 ? c.line + 1 : c.line, cy = c.col === 113 ? 0 : c.col + 1;		// (vsim.c: the position after the cycle)
 		const before = (cy >= 100 ? l + 1 : l) % LN, reg = a === 0xd01b ? 'PRIOR' : 'COLBK';
@@ -532,21 +570,25 @@ const blockWrite = (a, v, c) => {		// (blk: the step's line, its record's: the o
 		if (level !== want) err(`field ${seq}, line ${blk}: sound level ${level}, the file's sound wants ${want}`);
 	}
 };
-const coreWrite = (r, v) => {		// $D5xx: core 1's registers
+const coreWrite = (r, v, c) => {		// $D5xx: core 1's registers
 	writes[r] = (writes[r] ?? 0) + 1;
-	if (NES && (r === REG_FIELD || r === REG_START)) {		// nplayer: its PRIOR once between two VID_FIELDs (none or one before a VID_START: rinit's, a resync's); COLBK rinit's 0
+	const split = NES && r === REG_FIELD && !(field().slot & 1);		// (a .NES: a VID_FIELD from a top, the split: in line 199, the field's checks run on)
+	if (NES && (r === REG_FIELD || r === REG_START) && !split) {		// nplayer: its PRIOR once between two field ends (none or one before a VID_START: rinit's, a resync's); COLBK rinit's 0
 		if (r === REG_FIELD ? running && pw !== 1 : pw > 1) err(`field ${u32(S.vid_seq)}: PRIOR written ${pw} times before ${REGS[r]}`);
 		if (bk !== 0) err(`field ${u32(S.vid_seq)}: COLBK $${bk.toString(16)} at ${REGS[r]}, rinit's 0 wanted`);
 		pw = 0;
 	}
 	if (r === REG_IMG) imgPage = v & 1;
-	else if (r === REG_FIELD) {
-		if (running && rec !== LN) err(`a field of ${rec} lines (WSYNC writes), the machine's ${LN}`);
-		rec = 0; blk = -1; fields++; fieldAt = wrEnd;		// (the write's cycle ends: core 1 has taken it)
+	else if (split) {
+		if (rec !== 201 || c.line !== 199) err(`the split's VID_FIELD in line ${c.line} after ${rec} WSYNC writes (line 199, 201 wanted)`);
+		splits++; fieldAt = wrEnd;		// (rec and blk run on: the bottom's record 0 is line 200's)
+	} else if (r === REG_FIELD) {
+		if (running && rec !== LN && !(NES && afterStart && !rec)) err(`a field of ${rec} lines (WSYNC writes), the machine's ${LN}`);		// (a RESET's tag step: 0)
+		rec = 0; blk = -1; fields++; fieldAt = wrEnd; afterStart = false;		// (the write's cycle ends: core 1 has taken it)
 	} else if (r === REG_START) {
 		if (v !== MACH) err(`VID_START's data $${v.toString(16)}, the machine's $${MACH.toString(16)}`);
 		if (running) err('VID_START after the field had started: the 6502 resynced');
-		running = false; starts++; rec = 0; blk = -1; imgPage = -1; fadeLevel = 99;		// (after RESET mid-clip: the field from its first record, a fade too)
+		running = false; starts++; rec = 0; blk = -1; imgPage = -1; fadeLevel = 99; afterStart = true;		// (after RESET mid-clip: the field from its first record, a fade too)
 	} else if (r === REG_QUIT) qk = quit ? qk : wk.k, quit = true;		// (qk: the first; gone writes one a field until the menu answers)
 };
 const vcount = (c) => { const n = c.line + (c.col >= 111); return (n === LN && c.col > 111 ? 0 : n) >> 1; };		// (the last line's 111: LN / 2)
@@ -593,6 +635,7 @@ const anticDone = (c) => {		// its byte is in
 		jvbs++;
 		if (ctr !== dlStart) err(`display list: JVB to $${ctr.toString(16)}, the list starts at $${dlStart.toString(16)}`);
 		if (pfFirst !== FIRST || pfN !== ROWS || pfLast !== FIRST + ROWS - 1) err(`display list: the picture's lines ${pfFirst}-${pfLast} (${pfN}), want ${FIRST}-${FIRST + ROWS - 1}`);
+		if (NES && c.line !== FIRST + ROWS) err(`display list: the JVB on scan line ${c.line}, want ${FIRST + ROWS}`);		// (240, 247: not mode F)
 	}
 };
 
@@ -600,7 +643,7 @@ const anticDone = (c) => {		// its byte is in
 const win = new Map();
 let gk = 0, pend = 0, lastC = null, gen = null, want = undefined, done = false;
 const regionOf = (a) => (a >= 0xa000 && a < 0xc000 ? 's5' : (a & 0xff00) === 0xd500 ? 'cctl' : a >= 0x8000 && a < 0xa000 && !XL ? 's4' : 'ram');
-const staticByte = (a) => (a >= VP.VP_BASE && a < VP.VP_BASE + VP.VP_LEN ? vplayer[a - VP.VP_BASE] : undefined);
+const staticByte = (a) => (NES && a >= 0xbe10 && a < 0xbe10 + NDL.length ? NDL[a - 0xbe10] : a >= VP.VP_BASE && a < VP.VP_BASE + VP.VP_LEN ? vplayer[a - VP.VP_BASE] : undefined);	// (a .NES: the list, in every view)
 // what isn't the cart's: RAM; the OS's ROM (an XL's from $C000, its self-test's 2K at $5000 with PORTB bit 7 low); the chips (TRIG2-3 1:
 // an XL's TRIG3 is RD5, the cart's; the keys and sticks setKeys's: SKSTAT, CONSOL, TRIG0-1, PORTA, KBCODE; POKEY's and the PIA's
 // others $FF: no IRQ; GTIA's and ANTIC's others 0)
@@ -628,7 +671,7 @@ function settle() {		// the last cycle's result: the CPU gets its byte, its writ
 	} else {
 		const a = c.addr, v = c.data;
 		if (c.region === 'cctl') {
-			if (vid && !btn.state) { wrEnd = (c.k + 1) * T; wk = { k: c.k, r: a & 0xff }; coreWrite(a & 0xff, v); }
+			if (vid && !btn.state) { wrEnd = (c.k + 1) * T; wk = { k: c.k, r: a & 0xff }; coreWrite(a & 0xff, v, c); }
 			else if (btn.state === 2 && (a & 0xff) === 0xdf) { btn.hand++; quit = true; if (v !== VP.VP_CMD_NOP) err(`the hand-back's write to $D5DF $${v.toString(16)}, not CART_CMD_READER_CLOSE`); }
 		}
 		else if (c.cart) s5w++;		// (the OS's RAM and cart tests write $A000 and $BFFC: the window drives the bus as for a read, as every engine does at a cold start: not counted as contention)
@@ -648,7 +691,7 @@ function settle() {		// the last cycle's result: the CPU gets its byte, its writ
 		else if ((a >> 8) === 0xd2 && mute >= 0 && !os) err(`POKEY written after the mute: $${a.toString(16)} at $${opPC.toString(16)}`);		// (to the cold start: the OS's then clears it)
 		else if (vid && inStep(opPC)) blockWrite(a, v, c);
 		else if (NES && a === 0xd01b && running && !btn.state) {		// nplayer's PRIOR, once a field after step 0 (record 32's +0): line 0, the field's
-			const seq = field().seq, want = seq & 1 && CTL !== 'hip' ? 0x81 : 0x41;
+			const seq = field().f, want = seq & 1 && CTL !== 'hip' ? 0x81 : 0x41;
 			priorW++, pw++;
 			if (c.line !== 0) err(`field ${seq}: PRIOR written in line ${c.line}, not line 0`);
 			if (v !== want) err(`field ${seq}: PRIOR $${v.toString(16)} once a field, the field wants $${want.toString(16)}`);
@@ -688,7 +731,12 @@ function make(k) {
 		if (a[1] === 'pf') {
 			c.i = (col - 26) >> 1;
 			const j = line - FIRST;
-			if (running && j >= 0 && j < ROWS) { const f = field(); c.exp = expPic(f.seq, f.fade)[(j ^ (f.seq & SW)) * LB + c.i]; }
+			if (running && j >= 0 && j < ROWS) {
+				const f = field();
+				if (NES && !c.i && (j ? line === 200 && f.slot !== f.top + 1 : f.slot & 1))		// (a frame from its top; the split: NES 192 from the bottom)
+					err(j ? `field ${f.f}'s scan line 200 not from its bottom view (slot ${f.slot})` : `field ${f.f}'s first display line (scan line ${line}) from a bottom view (slot ${f.slot})`);
+				c.exp = expPic(f.seq, f.fade)[(j ^ (f.seq & SW)) * LB + c.i];
+			}
 			if (c.i === 39) ctr = (ctr & 0xf000) | ((ctr + LB) & 0xfff);
 		}
 	} else {
@@ -916,7 +964,9 @@ let ctlDone = false;
 const control = () => {
 	if (CTL === 'nocart') { if (rs.at >= 0 && !ctlDone) { ctlDone = true; for (let w = 0; w < 4; w++) mcu.sram[S.cart_ram + w * 8192 - 0xa000 + 0xbffc] = 0xff; } return; }
 	// nespic: row 50's byte 20 of field N's window, as soon as core 0 has built the field (core 1 starts it a VID_FIELD later)
-	if (CTL === 'nespic') { if (!ctlDone && u32(S.vid_ready) > HOST.n) { ctlDone = true; mcu.sram[u32(slot(HOST.n) + CODE + 4) - 0x20000000 + 50 * LB + 20] ^= 0x11; } return; }
+	if (CTL === 'nespic') { if (!ctlDone && u32(S.ns_n) > HOST.n) { ctlDone = true; mcu.sram[u32(slotAt(2 * (HOST.n & 1)) + CODE + 4) - 0x20000000 + 50 * LB + 20] ^= 0x11; } return; }		// (field N's top: NES line 50)
+	// nesbot: field N's bottom's next itself once N + 1 is published (core 0 writes it no more): core 1 steps from it to it again
+	if (CTL === 'nesbot') { if (!ctlDone && u32(S.ns_n) > HOST.n + 1) { ctlDone = true; const b = slotAt(2 * (HOST.n & 1) + 1); mcu.sramView.setUint32(b + CODE + 8, b + 0x20000000, true); } return; }
 	if (!running) return;
 	if (CTL === 'pin') {		// the pin check's input, once: D0 an output now, in a cycle not a cart read
 		if (ctlDone) return;
@@ -993,7 +1043,7 @@ try {
 		if (CTL && !btn.state) control();
 		if (mcu.core.waiting) sim.clock.tick(Math.max(1, Math.min(sim.clock.nanosToNextAlarm, 10)));
 		else sim.clock.tick(mcu.core.executeInstruction() * 1e9 / mcu.clkSys);
-		const r = u32(S.vid_ready);		// core 0 has made field r - 1: its step (vid_stream_clock's, before the next field's); a .NES's frames
+		const r = u32(NES ? S.ns_n : S.vid_ready);		// core 0 has made field r - 1: its step (vid_stream_clock's, before the next field's); a .NES's frames
 		if (r !== ready) { ready = r; if (NES) nAt[r - 1] = u32(S.ns_time), pubAt[r - 1] = frames; else if (r) fwStep[r - 1] = u32(stepAt()); }
 	}
 } catch (e) { error = e.message; }
@@ -1011,7 +1061,8 @@ if (C1F >= 0) {
 }
 
 // ---- the report ----
-const underruns = BTN ? btn.under : u32(S.vid_underruns), seq = BTN ? btn.seq : u32(S.vid_seq);		// (button=: the first Pico's, before it)
+const underruns = BTN ? btn.under : u32(S.vid_underruns), seq = BTN ? btn.seq : u32(S.vid_seq) >>> NES;		// (button=: the first Pico's, before it;
+		// a .NES: core 1's seq counts slots, two a field; vid_underruns ns_reps() since QUIT, nes_session.h)
 const notes = [];
 if (error) notes.push(`stopped: ${error}`);
 else if (!done) notes.push('the run ended before the player went back to the menu');
@@ -1085,7 +1136,7 @@ const fsFile = (fl, name) => {
 // after the press (seen at the next field's start, made at the one after), the emulator on (the next frame's field made) 1 to 3
 // after the press that ends it (F + 7); none without. The pads: none before the key, its buttons in its frames
 const pz = { n: 0, runs: 0, from: -1, to: -1 };
-for (let f = 2; f < u32(S.vid_ready) && NES; f++) if (paused(f)) { pz.n++; if (!paused(f - 1) && !pz.runs++) pz.from = pubAt[f]; } else if (paused(f - 1) && pz.runs === 1 && pz.to < 0) pz.to = pubAt[f];
+for (let f = 2; NES && f < u32(S.ns_n); f++) if (paused(f)) { pz.n++; if (!paused(f - 1) && !pz.runs++) pz.from = pubAt[f]; } else if (paused(f - 1) && pz.runs === 1 && pz.to < 0) pz.to = pubAt[f];
 if (NES && (pz.runs !== +(PAUSE >= 0) || (PAUSE >= 0 && !(pz.from - PAUSE >= 1 && pz.from - PAUSE <= 3 && pz.to - PAUSE >= 8 && pz.to - PAUSE <= 10))))
 	notes.push(`the pauses: ${pz.runs} (${pz.n} fields, the first made at frame ${pz.from}, the emulator on at ${pz.to}), want ${+(PAUSE >= 0)}${PAUSE >= 0 ? ` from P at frame ${PAUSE}, on at ${PAUSE + 7}` : ''}`);
 const kp = PADS[KEY] ?? [0, 0], kw = CTL === 'pads' ? [kp[0] | 1, kp[1]] : kp;
@@ -1100,7 +1151,7 @@ if (NES) {
 	if (!m) notes.push(`/NESTIME.TXT ${t === null ? 'not in the file system' : `not nes_time_text's: "${t.slice(0, 60)}"`}`);
 	else {
 		nesTime = `/NESTIME.TXT: ${m[1]} NES frames, busy (rp2040js's count: not cycle-exact, no flash cache misses) mean ${m[2]} us, min ${m[3]}, max ${m[4]}; fields ${m[5]}, underruns ${m[6]}`;
-		if (+m[5] !== u32(S.vid_ready) || +m[6] !== underruns || +m[1] !== m[5] - (MISS >= 0 ? 0 : 2) - pz.n) notes.push(`/NESTIME.TXT's frames ${m[1]}, fields ${m[5]}, underruns ${m[6]}: the firmware's fields ${u32(S.vid_ready)}, underruns ${underruns}, a pause's ${pz.n}`);
+		if (+m[5] !== u32(S.ns_n) || +m[6] !== underruns || +m[1] !== m[5] - (MISS >= 0 ? 0 : 2) - pz.n) notes.push(`/NESTIME.TXT's frames ${m[1]}, fields ${m[5]}, underruns ${m[6]}: the firmware's fields ${u32(S.ns_n)}, underruns ${underruns}, a pause's ${pz.n}`);
 		// its split (nes_video.h: lines 3-7, a frame's means drawn / not; XIP_CTRL reads 0xFFFFFFFF here, so 0 misses): the
 		// counts the frames', and in RAM (ns_time: n, sum, min, max, hist[33], then s[0] (not drawn) and s[1] (drawn) at +148, +176, {n, sum[6]}: the parts 1-4) every
 		// counted frame drawn or not, the parts before the waits its busy time to the microsecond
@@ -1114,9 +1165,10 @@ if (NES) {
 }
 // ---- vtrace: the video trace (atari_cart.h's vtrace_t: a 36-byte header, 1,024 events, 2,049 raw words; atari_cart.c's vt: arena.h's AR_VT, after the video's file) ----
 const RN = 2048, VTA = S.cart_ram + 71792, VT_MAGIC = 0x56545243, vtLines = [];
-// a .NES: its entries (the session reads its inputs there), a field each from the marker read that has its number (A8-A12): every
-// field the 6502 played after the first, the loop's marker reads (one entry, x the same count each field), $D5F8-$D5FA written, the
-// marker (LN - 3), $D5FB-$D5FD, the marker (LN - 1; the fade's last $00): 9 entries. A push lost in the FIFO leaves one out
+// a .NES: its entries (the session reads its inputs there), a slot each from the marker read that has core 1's seq (A8-A12: it
+// counts slots, two a field): every slot the 6502 played after the first, a top loop 1's marker reads (one entry, x the same count
+// each field), a bottom loop 2's (likewise), $D5F8-$D5FA written, the marker (LN - 3), $D5FB-$D5FD, the marker (LN - 1; the fade's
+// last $00): 10 entries a field. A push lost in the FIFO leaves one out
 let ring = '';
 if (NES && MISS < 0 && C1F < 0) {
 	const g = (o) => u32(VTA + o), h = g(4), fs = [];
@@ -1128,11 +1180,12 @@ if (NES && MISS < 0 && C1F < 0) {
 	}
 	const shape = (e) => e.map((x) => (!x.w && !x.wr && (x.a & 0xff) === 7 ? 'M' : !x.w && x.wr && (x.a & 0xff) >= 0xf8 && (x.a & 0xff) <= 0xfd ? (x.a & 0xff).toString(16)
 		: `${x.wr ? 'W' : 'R'}$${(x.w ? 0xa000 + x.a : 0xd500 | (x.a & 0xff)).toString(16)}`)).join(' ');
-	// (the last field's 9 may be followed by gone's reads before its QUIT, which ends core 1's loop untraced)
-	const W = 'M f8 f9 fa M fb fc fd M', loops = new Set(fs.slice(1).map((e) => e[0].n)), last = fs.length > 1 ? shape(fs[fs.length - 1]).slice(W.length + 1) : '';
-	const bad = fs.slice(1).findIndex((e, i) => (i < fs.length - 2 ? shape(e) !== W : !shape(e).startsWith(W)));
-	ring = `the trace: ${fs.length - 1} fields after the first, ${bad < 0 ? 'each' : 'NOT each'} 9 entries (${W}), the loop's marker reads x${[...loops].join(', x')}${last && `; after the last, ${last}`}`;
-	if (fs.length < 2 || bad >= 0 || loops.size !== 1) notes.push(`${ring}${bad >= 0 ? `; field ${bad + 1} after the first: ${shape(fs[bad + 1])}` : ''}`);
+	// (the last field's bottom may be followed by gone's reads before its QUIT, which ends core 1's loop untraced)
+	const W = ['M', 'M f8 f9 fa M fb fc fd M'], bot = (e) => (e[0].a >> 8) & 1, last = fs.length > 1 ? shape(fs[fs.length - 1]).slice(W[1].length + 1) : '';
+	const loops = [0, 1].map((b) => new Set(fs.slice(1).filter((e) => bot(e) === b).map((e) => e[0].n)));
+	const bad = fs.slice(1).findIndex((e, i) => (i < fs.length - 2 ? shape(e) !== W[bot(e)] : !shape(e).startsWith(W[bot(e)])));
+	ring = `the trace: ${fs.length - 1} slots after the first, ${bad < 0 ? 'each' : 'NOT each'} its half's (top ${W[0]}, bottom ${W[1]}: 10 entries a field), the loops' marker reads x${[...loops[0]].join(', x')} and x${[...loops[1]].join(', x')}${last && `; after the last, ${last}`}`;
+	if (fs.length < 3 || bad >= 0 || loops[0].size !== 1 || loops[1].size !== 1) notes.push(`${ring}${bad >= 0 ? `; slot ${bad + 1} after the first: ${shape(fs[bad + 1])}` : ''}`);
 }
 if (opts.includes('vtrace')) {
 	const g = (o) => u32(VTA + o), h = g(4), e = [], hx = (v, n) => v.toString(16).toUpperCase().padStart(n, '0');
@@ -1221,7 +1274,7 @@ console.log(`  cart accesses in the 3 bus cycles after a write the cart works on
 const c1k = c1r && Math.floor(c1r.t / T);
 console.log(`  pins: OE ever set on GPIO ${set(pins.ever)}; D0-D7 made outputs in ${pins.d} bus cycles, ${pins.dBad} of them not a cart read; RD5 high and RD4 low checked on ${pins.sess} cycles of the session; ${c1r ? `core 1 reset ${((c1r.t - qk * T) / 1000).toFixed(0)} us after VID_QUIT, D0-D7 ${c1r.oe ? 'outputs' : 'inputs'} then, ${next.k - c1k} cycles checked after it${menuK ? ` (the menu's ROM read from ${menuK - 24 - c1k} cycles after it, then ${next.k - menuK} more)` : ''}` : BTN ? 'the Pico reset whole (the button)' : 'core 1 not reset after VID_QUIT'}`);
 if (NES) console.log(`  NES: field${HOST.n & 1 ? `s ${HOST.n - 1} and ${HOST.n}` : ` ${HOST.n}`}'s window${HOST.n & 1 ? 's' : ''} ${picOk ? `the host's frame ${HOST.n} (nes_host)${HOST.n & 1 ? ', its A and B' : ''}, byte for byte` : `NOT the host's frame ${HOST.n} (below)`} (${lit} of ${2 * PIC} pixels lit); ${nesTime || 'no /NESTIME.TXT'}
-  NES inputs: the pads $${pads.idle.toString(16)} before the key, $${pads.key[0].toString(16)} $${pads.key[1].toString(16)} in its frames (key=${KEY}); ESC at frame ${ESC_AT}, the stop's fade at ${stopFrame}; pauses ${pz.runs} (${pz.n} fields, the first made at frame ${pz.from}, the emulator on at ${pz.to}); ${ring || 'the trace not read'}`);
+  NES: the split ${splits} times; inputs: the pads $${pads.idle.toString(16)} before the key, $${pads.key[0].toString(16)} $${pads.key[1].toString(16)} in its frames (key=${KEY}); ESC at frame ${ESC_AT}, the stop's fade at ${stopFrame}; pauses ${pz.runs} (${pz.n} fields, the first made at frame ${pz.from}, the emulator on at ${pz.to}); ${ring || 'the trace not read'}`);
 if (BTN) console.log(`  the cart's button at frame ${BTN[0]} line ${BTN[1]} cycle ${BTN[2]}, the Pico in reset ${HOLD} ms: the steps' AUDC writes before the mute ${btn.garbage}, the mute ${mute < 0 ? 'never' : ((mute - btn.at) / 114).toFixed(1) + ' lines after it'}; the hand-back's $D5DF writes ${btn.hand}; COLDSV ${btn.cold < 0 ? 'never' : ((btn.cold - btn.reboot) / (114 * LN)).toFixed(1) + ' fields after the reboot, the menu ' + (btn.served ? 'served' : 'NOT served')}; the OS at the menu's CARTCS ${btn.menu < 0 ? 'never' : ((btn.menu - btn.cold) * T / 1e6).toFixed(0) + ' ms after COLDSV'}`);
 console.log(`  ${((sim.clock.nanos + tOff) / 1e6).toFixed(1)} ms of the Pico's time simulated in ${((performance.now() - WALL0) / 1000).toFixed(1)} s`);
 if (RST || BTN) {		// what RESET or the button did, in order; where everything was at the end

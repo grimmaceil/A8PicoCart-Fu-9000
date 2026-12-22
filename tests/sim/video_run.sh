@@ -21,7 +21,9 @@
 # the NES player (nplayer: its inputs through core 1's trace, the inter-core
 # FIFO and vt_irq's ring to the emulator's pads) on a 400/800 and an 800XL,
 # fields 40 and 41's windows compared with nes_host's frame 41's A and B (built
-# by tests/nes/run_nes_host.sh; Pac-Man's first picture is its frame 36), the
+# by tests/nes/run_nes_host.sh; Pac-Man's first picture is its frame 36; one to
+# one since v0.0.14: NTSC's NES lines 8-231, PAL's 0-238 in a second run on a
+# PAL machine, nes_host's pal pictures; a field over two slots), the
 # key at frame 45 whatever FIELDS (OPTION: both pads' Start; on the 800XL fire:
 # pad 1's A), then ESC, the stop; once with the player's marker read missed at
 # frame 47 instead (VID_QUIT with no stop: the session ends by it), once with
@@ -65,6 +67,7 @@ for G in "${NES_ROM:-}" "${NES_ROM2:-}"; do		# each game's image and host pictur
 	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "$G" > /dev/null
 	NES_ROM="$G" "$HERE/../nes/run_nes_host.sh" "$IMGS/$NB.host" > /dev/null
 	"$IMGS/$NB.host/nes_host" "$G" $((NF + 1)) "$IMGS/$NB.host" > /dev/null		# (its picture of frame NF: fNNN-a.pgm)
+	mkdir -p "$IMGS/$NB.host/pal" && "$IMGS/$NB.host/nes_host" "$G" $((NF + 1)) "$IMGS/$NB.host/pal" pal > /dev/null	# (PAL's lines, 0-238)
 done
 [ "${1:-}" != mk ] || exit 0
 FIELDS="${1:-30}"
@@ -97,8 +100,12 @@ run clipp machine=pal button=12:250:5 hold=300
 run clip machine=ntsc fields="$FIELDS" fault1=8
 # a NES game: the emulator on core 0 a field a NES frame, every pin on every cycle, field NF's picture the host's
 if [ -f "${NES_ROM:-}" ]; then
-	nrun() { NB="$(basename "$1")"; echo "### $NB ${*:2}"; node "$HERE/video_sim.mjs" "$UF2" "${UF2%.uf2}.elf.map" "$IMGS/fs-$NB.img" "$@" host="$IMGS/$NB.host/$(printf 'f%03d' $NF)-a.pgm" fields=$((NF + 4)); }
+	nrun() {		# (machine=pal: the host's PAL picture)
+		NB="$(basename "$1")"; H="$IMGS/$NB.host"; case " $* " in *" machine=pal "*) H="$H/pal";; esac
+		echo "### $NB ${*:2}"; node "$HERE/video_sim.mjs" "$UF2" "${UF2%.uf2}.elf.map" "$IMGS/fs-$NB.img" "$@" host="$H/$(printf 'f%03d' $NF)-a.pgm" fields=$((NF + 4))
+	}
 	nrun "$NES_ROM" machine=ntsc
+	nrun "$NES_ROM" machine=pal			# (PAL ANTIC: 239 lines, 8-246; the JVB on 247)
 	nrun "$NES_ROM" machine=ntsc xl key=fire
 	nrun "$NES_ROM" machine=ntsc miss=$((NF + 6))		# the player gone at a marker it missed: QUIT with no stop ends the session
 	nrun "$NES_ROM" machine=ntsc fault1=8				# core 1 faulting in a read it serves: D0-D7 let go
@@ -147,8 +154,10 @@ for ctl in fromcart nomute nohand; do
 done
 # a NES game: the pin check given D0 an output in a cycle not a cart read (the firmware untouched); a byte of field NF's
 # window flipped in the firmware's RAM once built, before it's shown (not the host's picture); the checks wanting GTIA 9
-# on the odd fields too (no HIP), and pad 1's A with the key's buttons
+# on the odd fields too (no HIP), and pad 1's A with the key's buttons; field NF's bottom slot's next made itself in the
+# firmware's RAM once NF + 1 is published (the frame after begins on a bottom view; core 1 then stays there: 1.1 s)
 if [ -f "${NES_ROM:-}" ]; then
 	for ctl in pin nespic hip pads; do nrun "$NES_ROM" machine=ntsc ctl=$ctl; done
+	nrun "$NES_ROM" machine=ntsc ctl=nesbot maxms=1100
 fi
 echo "video_run: PASS"

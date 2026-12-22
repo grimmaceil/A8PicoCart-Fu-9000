@@ -2257,18 +2257,19 @@ int nes_frame(uint8_t pad[2], int drawn)
 {
 	int r = ns_frame(pad, drawn);
 	if (A8_LOG)		// core 0's side of the trace, as video_run's loop: a RESET's /VIDTRACE.TXT tells a stuck emulator from a stuck transport
-		vt->ready = vid_ready, vt->underruns = vid_underruns, vt->t = timer_hw->timerawl;
+		vt->ready = ns_n, vt->underruns = ns_reps(), vt->t = timer_hw->timerawl;
 	return r;
 }
 
 // OPEN_ITEM on a .NES: the file checked (nes_check), where each of its 512-byte sectors is in flash, the
-// emulator reset on them (nes_start: the graphics into RAM), the windows, the ring and the trace as video_open
-// makes them. 0, or -1 with a message in msg (31 characters). FatFs is FF_FS_TINY: the one-byte read at a
-// sector's start leaves fil.sect on it (bigcart_load's way). The file isn't written while a session runs (no
-// flash write until core 1 is stopped), so the addresses hold. No preflight read as bigcart_load's: the
-// emulator's own code runs from the same flash at the same 125 MHz, so a board that misreads there fails in
-// the code first (bc_ssi's rule, no flash read but RAM code, is the cartridge engine's, whose core 1 has a
-// bus cycle to meet); the real 800 decides. Not inlined, as load_file: its FIL stays out of atari_cart_main's frame
+// emulator reset on them (nes_start: the graphics into RAM), the player's image, the views and the ring (ns_open:
+// two slots a field, nes_session.h) and the trace as video_open makes it. 0, or -1 with a message in msg (31
+// characters). FatFs is FF_FS_TINY: the one-byte read at a sector's start leaves fil.sect on it (bigcart_load's
+// way). The file isn't written while a session runs (no flash write until core 1 is stopped), so the addresses
+// hold. No preflight read as bigcart_load's: the emulator's own code runs from the same flash at the same 125
+// MHz, so a board that misreads there fails in the code first (bc_ssi's rule, no flash read but RAM code, is the
+// cartridge engine's, whose core 1 has a bus cycle to meet); the real 800 decides. Not inlined, as load_file: its
+// FIL stays out of atari_cart_main's frame
 static int __attribute__((noinline)) nes_open(const char *path, char *msg)
 {
 	uintptr_t *sec = (uintptr_t *)(void *)&cart_ram[AR_NES_SEC];
@@ -2308,28 +2309,10 @@ static int __attribute__((noinline)) nes_open(const char *path, char *msg)
 		strcpy(msg, m);
 		return -1;
 	}
-	for (int w = 0; w < 4; w++) {		// the NES player (nplayer.asm: HIP's registers, the inputs, no key stop)
-		vid_win[w] = &cart_ram[w * VID_WIN_SIZE];
-		memset(vid_win[w], 0, VID_WIN_SIZE);
-		memcpy(vid_win[w] + (NP_BASE - 0xA000), nplayer_bin, NP_LEN);
-	}
 	_Static_assert(NP_MARK == VID_MARK, "nplayer.asm's MARK is video.h's");
-	vid_ring = (vid_field_t *)&cart_ram[AR_VID_RING];
-	vid_img = &cart_ram[AR_VID_IMG];
+	vid_img = &cart_ram[AR_VID_IMG];	// the NES player (nplayer.asm: HIP's registers, the inputs, no key stop, the split)
 	memcpy(vid_img, nplayer_img, 2 * VID_BLOCK);
-	memset(vid_ring, 0, VID_RING * sizeof(vid_field_t));
-	for (int i = 0; i < VID_RING; i++)
-		vid_ring[i].next = &vid_ring[(i + 1) % VID_RING];
-	vid_ring[0].win = vid_win[0];	// (the 6502's start is in every window, and runs before the first field)
-	vid_seq = 0;
-	vid_ready = 0;		// no field until the 6502 says which machine it is (ns_frame)
-	vid_mstd = 0;
-	vid_underruns = 0;
-	vid_stop_req = 0;
-	vid_quit_req = 0;
-	vid_pic_seq = 0;
-	vid_cur = 0;
-	ns_open();
+	ns_open(cart_ram, &cart_ram[AR_NES_BOT], (vid_field_t *)&cart_ram[AR_VID_RING]);
 	if (A8_LOG) {		// the trace: empty, kept until nes_run's end
 		memset(vt, 0, sizeof *vt);
 		vt->magic = VT_MAGIC, vt->bus = (uint32_t)ras_mode << 31 | ras_sample_delay;
@@ -2374,7 +2357,7 @@ static void __attribute__((noinline)) nes_run(void)
 		UINT n;
 		char *t = (char *)cart_ram;
 		f_open(&f, "/NESTIME.TXT", FA_WRITE | FA_CREATE_ALWAYS);	// (if it fails f_write and f_close do nothing)
-		f_write(&f, t, nes_time_text(&ns_time, vid_ready, vid_underruns, t, NES_TIME_TEXT), &n);
+		f_write(&f, t, nes_time_text(&ns_time, vid_ready, vid_underruns, t, NES_TIME_TEXT), &n);	// (ns_frame's ns_n, ns_reps() at QUIT)
 		f_close(&f);
 	}
 }

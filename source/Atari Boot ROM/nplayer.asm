@@ -1,5 +1,5 @@
 ; A8PicoNES: the NES player, the 6502's side. A copy of vplayer.asm (the
-; cart's video player, v0.3.8, which videos keep) with three changes, for a
+; cart's video player, v0.3.8, which videos keep) with four changes, for a
 ; NES session's HIP grey (GTIA 9 one field, GTIA 10 the next) and its pads:
 ;  - rinit: no margin-mask players (GRAFP0-3 0, no SIZEP/HPOSP writes: under
 ;    GTIA 10 they would show as grey bars), and GTIA 10's colour registers
@@ -15,10 +15,39 @@
 ;    the cart, record 32's +0 ($D5F8 then: the cart serves 256 bytes from
 ;    record 1), in blank line 0. From the cart, not a 6502 toggle: an
 ;    underrun replays a field (its window and records) and its PRIOR with it,
-;    and a resync's VID_START comes back through s0. The blank lines (0-31,
-;    224-261) run under the field's PRIOR too: $81 in a GTIA 10 field, where
-;    the records' (video.c) say $41; black either way (COLBK and COLPM0 $00).
-;    AUDC1 is written at cycle 108 (vplayer's 116), AUDC2-4 8 cycles sooner.
+;    and a resync's VID_START comes back through s0. The blank lines run
+;    under the field's PRIOR too: $81 in a GTIA 10 field, where the records'
+;    (video.c) say $41; black either way (COLBK and COLPM0 $00). AUDC1 is
+;    written at cycle 108 (vplayer's 116), AUDC2-4 8 cycles sooner.
+;  - the NES picture one to one (v0.0.14, Task P2): NES line y on scan line
+;    y + 8, NTSC lines 8-231 (224, scan lines 16-239), PAL 0-238 (239, 8-246:
+;    line 247 must not be mode F, HRM 4.6's hi-res last line bug, as s0 never
+;    turns playfield DMA off). 224 lines of 40 bytes don't fit an 8K window,
+;    so a field is two of the cart's slots: the top (the 8K window: NES lines
+;    0-191, records 0-200) and the bottom (NES 192-238 at $B6B8 in its own
+;    view, records 201-LN of the field as its 0-...). The split: step 200,
+;    in scan line 199 (NES 191, after its playfield fetches), writes
+;    VID_FIELD at cycle 107/108 (core 1 to the bottom slot: its own field
+;    step, cart_engines.h unchanged), then 6-7 bus cycles not the cart's (a
+;    jsr's, RAM) before ANTIC's line 200 list fetch from the bottom view: a
+;    $D5xx write in a display line's horizontal blank, the one in the frame.
+;    The line loop runs twice: steps 1-199 (entered at stepb: 100 passes,
+;    the first stepb alone) and 201 to LN-4 (LASTV - 101 pairs); one dec CNT
+;    / bne ends both, bit VCOUNT tells them apart (99 in line 199, 129/154 in
+;    LN-4: bit 7), no flag. The display list is core 0's (nes_dlist: both
+;    standards' don't fit here beside the start), written into all eight
+;    views at the session's first field; $BE10-$BF07 here is its room,
+;    zeros. A VID_START (RESET, a resync) re-arms whichever slot core 1 is
+;    in: record 0's +6, the tag, says a bottom (1), and then one VID_FIELD
+;    more takes core 1 to the next top (a bottom's next is always a top),
+;    and a field with DMA off (rinit's: black) before s0. The field end's
+;    VID_FIELD comes before its VCOUNT test acts, so a late 6502 (a slip)
+;    steps core 1 to a top before its resync: a top view shows meanwhile,
+;    never a bottom one at the top of the screen. A known limit: a $D5F4
+;    core 1 misses or counts twice (no case seen, none by count) swaps the
+;    halves for good (each field's lines 8-199 from a bottom view, its
+;    PRIOR and sound from the wrong slot) until a RESET: a tag test at every
+;    field end is 5 bytes, page 0 has 4.
 ;  - no key stop (no ARMED, no VID_STOP): every key is a NES button here, and
 ;    the Pico decides what ends a session. In its place, at the field's end,
 ;    in blank lines LN-4 and LN-3, PORTA, TRIG0, TRIG1, CONSOL, SKSTAT and
@@ -27,17 +56,18 @@
 ;    stores a line, 24 cycles, where the key test took 33 (LN-4) and up to
 ;    15 (LN-3): the two lines' WSYNC writes at cycles 72 and 80 (counted;
 ;    88 and 96 with PRIOR and COLBK in the step), before 104.
-;  - nothing else: the loop (at vplayer's address), step, resync, the loader,
-;    the display list and the hand-back are vplayer's code but for the above
-;    (the addresses after the changes moved; $BE10-$BFFF byte for byte).
+;  - nothing else: step, resync, the loader, the start and the hand-back
+;    are vplayer's code but for the above (the addresses moved).
 ; Design: docs/superpowers/specs/2026-12-19-nes-grey-first-build-design.md;
-; option 6: docs/superpowers/specs/2026-12-21-nes-cycle-budget-notes.md
+; option 6: docs/superpowers/specs/2026-12-21-nes-cycle-budget-notes.md;
+; the split: .superpowers/sdd/2026-12-21-ram-then-nes-cartridges/P2-design.md
 ;
-; vplayer.asm's notes, true here but for PRIOR and COLBK (above):
+; vplayer.asm's notes, true here but for PRIOR, COLBK and the split (above):
 ; The 6502 runs only from RAM while a video plays and reads the cart as data,
 ; never as code: the cart's button (the Pico off the bus, a floating bus)
 ; can't jam it. ANTIC still takes the display list ($BE10) and the picture
-; ($A000-$BE0F: lines 0-101 at $A000, 102-191 at $B000) from the window.
+; (NES lines 0-101 at $A000, 102-191 at $B000, 192-238 at $B6B8 of the
+; bottom view) from the window.
 ;
 ; The cart serves an 8-byte record a scan line at $D500-$D507 (video.c,
 ; vid_build_field) and goes to the next when it sees the 6502's write to
@@ -113,21 +143,16 @@ KEYS	= $84		; 0: every key up (gone's wait)
 RAM	= $0600		; the image, 2 pages
 LDR	= $0100		; the loader (the stack page's bottom, as the menu's ResetSled)
 
-; ---- the display list: 24 blank lines, then 192 lines of ANTIC mode F
-; (GTIA modes 9 and 11, by PRIOR, line by line): the picture is scan lines
-; 32-223 on both standards, where the OS has its screen (HRM ch. 6)
+; ---- the display list's room: core 0 writes the machine's there (nes_dlist,
+; nes_video.c: NTSC 234 bytes, PAL 248; ANTIC mode F, GTIA 9 or 10 by PRIOR,
+; three LMS lines, the JVB) into every view at the session's first field,
+; before DMA is on. Zeros here (MADS fills a gap with $FF), within one 1K
+; block (ANTIC's list counter wraps in 1K: HRM 4.6)
 	org $BE10
 dlist
-	.byte $70,$70,$70
-	.byte $4F,$00,$A0
-	.rept 101
-	.byte $0F
+	.rept 248
+	.byte 0
 	.endr
-	.byte $4F,$00,$B0	; (the screen counter can't cross $B000)
-	.rept 89
-	.byte $0F
-	.endr
-	.byte $41,<dlist,>dlist
 
 ; ---- the OS starts us (CARTCS), after a cold start and after RESET: the
 ; only cart code the 6502 runs (~0.25 ms); the loader to RAM, which takes
@@ -181,12 +206,34 @@ hpos	.byte 0,20,202,226	; (vplayer's player positions) the hand-back's token
 	.byte WAIT		; +7: the sign-in page's
 gone2	jmp gone
 
-; ---- the loop: steps 1 to LN-4, two a pass (CNT = LASTV - 1: 129 NTSC, 154
-; PAL), 44 cycles each of the 64 a mode F line leaves (62 on the LMS lines):
-; ldy 4, sta WSYNC 4, sty 4, three lda/sta 24, then stepa's marker test
-; (lda 4, cmp 2, bne 2) or stepb's count (dec zp 5, bne 3). Its cart reads:
-; +2 before the WSYNC write, +3 at cycle 112 (7 bus cycles after it, RAM's
-; and POKEY's), +4, +5
+; ---- the split: step 200, in scan line 199 (NES 191, the top slot's last
+; line), from loop 1's end (bit VCOUNT, below). Free CPU cycles counted from
+; the WSYNC release at 105 (a mode F line leaves 63, an LMS line 61, by the
+; HRM's DMA; vsim's 64, 62): line 198's stepb 199 sty AUDC1 4, its three
+; lda/sta 24, dec 5, bne 2, bit 4, bpl 3, then here 8 + 4 + 4: its WSYNC
+; write 58 of 63. Line 199 after it: sta VID_FIELD at 107/108 (its
+; playfield was fetched by 98: HRM 4.14), jsr stept 6 (RAM: opcode,
+; operand, stack, two pushes, operand) and cycle 0 (no DMA): 6-7 bus cycles
+; not the cart's, then ANTIC's list fetch at line 200's cycle 1 from the
+; bottom view; sty AUDC1 at its cycle 4/5, AUDC2-4 from the bottom's record
+; 0 (line 200's), rts, stepa 201's ldy and WSYNC write: 52 of 61. The cart
+; reads after: $D503 at line 200's cycle ~10. The 400/800's core 1 works
+; about 82 core cycles past the write's PHI2 fall: its next sample about 38
+; late, in the jsr's opcode fetch (RAM), as at the field end's write
+split	lda LASTV		; 3   loop 2's pairs, steps 201 to LN-4: LASTV - 101 (29 NTSC, 54 PAL)
+	sbc #101		; 2   (C = 1: step 198's cmp #MARK found the marker; nothing since moves C)
+	sta CNT			; 3
+	ldy VID_LINE+2		; 4   line 200's AUDC1: the top slot's record 200, its last
+	sta WSYNC		; 4   (the cart on its last record already: it stays there)
+	sta VID_FIELD		; 4   cycle 107/108 of line 199: core 1 to the bottom slot, its record 0
+	jsr stept		; 6   step's tail: line 200's AUDC1-4, back at loop
+
+; ---- the loop: steps 1 to 199 (loop 1, entered at stepb, CNT 100) and
+; 201 to LN-4 (loop 2, at loop), two a pass, 44 cycles each of the 64 a
+; mode F line leaves (62 on the LMS lines): ldy 4, sta WSYNC 4, sty 4, three
+; lda/sta 24, then stepa's marker test (lda 4, cmp 2, bne 2) or stepb's
+; count (dec zp 5, bne 3). Its cart reads: +2 before the WSYNC write, +3 at
+; cycle 112 (7 bus cycles after it, RAM's and POKEY's), +4, +5
 loop
 stepa	ldy VID_LINE+2		; the line's record: AUDC1
 	sta WSYNC		; the cart: the next record
@@ -211,9 +258,11 @@ stepb	ldy VID_LINE+2
 	sta AUDC4
 	dec CNT
 	bne loop
+	bit VCOUNT		; 4   N: VCOUNT bit 7, 0 in line 199 (99: loop 1's end), 1 in LN-4 (129, 154)
+	bpl split		; 3 / 2
 ; the field's end, blank lines LN-4 to 0 (step(): a line each). LN-4 and
 ; LN-3: the inputs, raw (each write from RAM, the next 3 bus cycles RAM's:
-; core 1's time)
+; core 1's time); their WSYNC writes at cycles 78 and 80 (the bit/bpl's 6)
 	lda PORTA
 	sta VID_IN
 	lda TRIG0		; 0: fire, port 1
@@ -239,8 +288,10 @@ stepb	ldy VID_LINE+2
 	jmp gone
 	lda VCOUNT		; a line late? (130/155 here; the 6502 counts its own lines: never early)
 	cmp LASTV
-	bne resync
-	sta VID_FIELD		; the cart: the next field's record 0
+fs	sta VID_FIELD		; 4   the cart: the next field's top, record 0. Before the test acts (STA
+				;     leaves Z): a late 6502 steps core 1 off the bottom too, so its resync
+				;     shows a top view; the tag's way in (Z clear: on to resync)
+	bne resync		; 2 / 3 (RAM: 3 bus cycles not the cart's with jsr step's first)
 s0	jsr step		; 0 (its WSYNC took the cart to record 1)
 	lda VID_LINE+$F8	; record 32's +0, 31 records on: the first picture line's PRIOR,
 	sta PRIOR		; the field's, for all its lines; cycle ~35 of line 0 (blank)
@@ -250,10 +301,9 @@ s0	jsr step		; 0 (its WSYNC took the cart to record 1)
 	sta DLISTL
 	lda #>dlist
 	sta DLISTH
-	ldx LASTV
-	dex
-	stx CNT
-	jmp loop
+	lda #100		; 2   loop 1: 100 stepb's (steps 1, 3 .. 199; stepa's 2 .. 198)
+	sta CNT			; 3
+	jmp stepb		; 3   step 1 (loop 1 ends on a stepb, step 199, line 198)
 
 ; ---- in step with the beam (VCOUNT; HRM 4.10): VID_START at the end of
 ; line LN-2, step 0's WSYNC in LN-1
@@ -267,10 +317,14 @@ w2	cpx VCOUNT
 	lda MACH		; (VID_START's data)
 	sta WSYNC		; in line 260 (310)
 	sta VID_START
-	lda MARKER		; (this instruction's 3 fetches: the cart's time for the write)
-	cmp #MARK
-	beq s0
-	cmp #WAIT		; the cart had no field ready: again
+	lda MARKER		; 4   (this instruction's 3 fetches: the cart's time for the write)
+	cmp #MARK		; 2
+	bne rw			; 2
+	lda VID_LINE+6		; 4   record 0's tag: 0 a top slot, 1 a bottom (a RESET found core 1 there)
+	beq s0			; 3   a top: on as before
+	bne fs			; 3   a bottom: its next, a top, in line LN-1 at cycle ~15; then (Z clear)
+				;     resync: a field with DMA off (rinit's), VID_START finds the top
+rw	cmp #WAIT		; the cart had no field ready: again
 	beq resync
 	jmp gone
 p0_end
@@ -388,10 +442,10 @@ f2	lda VCOUNT		; ...to line 2
 	beq f2
 	rts
 
-; one scan line (the field's end's): as the loop's
+; one scan line (the field's end's): as the loop's; stept the split's way in
 step	ldy VID_LINE+2
 	sta WSYNC
-	sty AUDC1
+stept	sty AUDC1
 	lda VID_LINE+3
 	sta AUDC2
 	lda VID_LINE+4

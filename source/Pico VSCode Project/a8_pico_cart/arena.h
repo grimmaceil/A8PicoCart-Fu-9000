@@ -57,19 +57,23 @@
 // never read across a state change. A NES game's graphics and sector table lie over it from OPEN_ITEM to ACTIVATE
 // (no command between), the reader's index while it is open (every command closes the reader first)
 #define AR_WORK_SIZE	3664
-#define AR_WORK			(ARENA_SIZE - AR_WORK_SIZE)							// 93,588
-// NES (A8_LOG only: its inputs come through the trace): the windows, the ring and nplayer's image as the
-// video's; the emulator's RAM and the flash clock's way back (bc_env_t: read while the SSI changes, so RAM)
-// where a video has its stream and file; the 16K program's piece, the graphics (NES_CHR_SIZE: 8 zero bytes
-// after them) and the file's sector table (nes_start's alone) above the trace, over a video's own and the menu's
-// work area. /NESTIME.TXT's text at 0 after the session, the windows dead
+#define AR_WORK			(ARENA_SIZE - AR_WORK_SIZE)							// 103,092
+// NES (A8_LOG only: its inputs come through the trace): the windows (the views' tops), the ring and nplayer's
+// image as the video's; the emulator's RAM and the flash clock's way back (bc_env_t: read while the SSI changes,
+// so RAM) where a video has its stream and file; above the trace the four bottoms' blocks (Task P2, nes_video.h:
+// NES_BOT_SIZE each, a bottom view's $B6B8-$BFFF, its NES lines 192-238 and the player's part; the view itself
+// starts NES_BOT_AT before its block, over the block before or the trace, inside cart_ram, never written
+// through), the 16K program's piece, the graphics (NES_CHR_SIZE: 8 zero bytes after them) and the file's sector
+// table (nes_start's alone), over a video's own and the menu's work area. Nothing below the trace moved.
+// /NESTIME.TXT's text at 0 after the session, the windows dead
 #define AR_NES_HEAP		(AR_VID_IMG + 2 * VID_BLOCK)						// 44,352: nes_alloc's NES_HEAP
 #define AR_NES_ENV		(AR_NES_HEAP + NES_HEAP)							// 71,272: bc_env_t, to 71,620
-#define AR_NES_PIECE	(AR_VT + sizeof(vtrace_t))							// 88,216: 512
-#define AR_NES_CHR		(AR_NES_PIECE + 512)								// 88,728
-#define AR_NES_SEC		(AR_NES_CHR + NES_CHR_SIZE)							// 96,928: NES_SECTORS addresses
-#define AR_NES_END		(AR_NES_SEC + NES_SECTORS * sizeof(uintptr_t))		// 97,252
-// cart_ram's size, the largest row: a NES session's with the logs (97,252), the menu's work area after a video's
+#define AR_NES_BOT		(AR_VT + sizeof(vtrace_t))							// 88,216: 4 x NES_BOT_SIZE, 9,504
+#define AR_NES_PIECE	(AR_NES_BOT + 4 * NES_BOT_SIZE)						// 97,720: 512
+#define AR_NES_CHR		(AR_NES_PIECE + 512)								// 98,232
+#define AR_NES_SEC		(AR_NES_CHR + NES_CHR_SIZE)							// 106,432: NES_SECTORS addresses
+#define AR_NES_END		(AR_NES_SEC + NES_SECTORS * sizeof(uintptr_t))		// 106,756
+// cart_ram's size, the largest row: a NES session's with the logs (106,756), the menu's work area after a video's
 // own without (89,172); every other row's end is asserted below it
 #define ARENA_SIZE		(A8_LOG ? AR_NES_END : ((AR_VID_LAST + 4) & ~3u) + AR_WORK_SIZE)
 _Static_assert(AR_CART_END % 4 == 0 && AR_BANK3 + BANK3_SIZE <= ARENA_SIZE, "a cartridge, bank 3's RAM after it");
@@ -80,6 +84,8 @@ _Static_assert(AR_VID_COLBK >= AR_VT + A8_LOG * sizeof(vtrace_t) && AR_VID_COLBK
 _Static_assert(AR_WORK > AR_VID_LAST && AR_WORK % 4 == 0, "the menu's work area above a video's own (so above the trace and bank 3's RAM)");
 _Static_assert(AR_NES_HEAP % 4 == 0 && AR_NES_ENV % 4 == 0 && AR_NES_ENV + sizeof(bc_env_t) <= AR_VT && AR_NES_SEC % 4 == 0
 	&& NES_TIME_TEXT <= AR_VID_RING, "a NES session around the trace; /NESTIME.TXT's text over the windows");
+_Static_assert(AR_NES_BOT % 4 == 0 && NES_BOT_SIZE % 4 == 0 && AR_NES_BOT >= NES_BOT_AT, "the bottoms' blocks in words, their views inside cart_ram");
+_Static_assert(AR_BANK3 == 68928 && AR_VT == 71792, "words in pinned loops (tests/engine_identity.py): bank 3's RAM and the trace stay put");
 // the sled and USB from 0: USB's make_text_file's copy, the flash test's hashes and its bc_env_t, its words
 // 16K-32K (flash_test.c); TinyUSB's .bss at 80K (memmap_custom.ld's .usb_bss, the number there, asserted against
 // the arena's end there; zeroed before tud_init, main.c)

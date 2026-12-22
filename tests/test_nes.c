@@ -1,13 +1,14 @@
 // Host tests for nes_video.c, the NES cartridge's pure C side: the grey
-// table, the line map (NES lines 5-234 to the 192 rows, a group of six's
-// fifth and sixth lines blended into one: nes_mix, nes_blend), the HIP packer
+// table, the display list one to one (nes_dlist: NTSC's and PAL's byte for
+// byte, InfoNES's lines; NES_AT, a NES line's place in its view), the HIP packer
 // (NES columns 8-247 to field A's 80 GTIA 9 pixels and field B's 80 GTIA 10
 // codes, against the rule written out here and, on 200,000 random lines,
 // the packer before Task B3's word packer), the two pads from the six
 // input registers, the sound level, the iNES check, the program ROM's
 // sector table (nes_map, written before this test: pinned here), the
 // busy-time statistics and /NESTIME.TXT's text (with the split's five
-// lines), and the NES player's image (nplayer.h) beside the video player's.
+// lines), and the NES player's image (nplayer.h) beside the video player's
+// (its window part: the list's room zeros, then vplayer's start and loader).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,64 +66,42 @@ static void grey_cases(void)
 	CHECK(nes_grey[0x00] > 0 && nes_grey[0x00] < nes_grey[0x10] && nes_grey[0x10] < nes_grey[0x20]);
 }
 
-// nes_row: lines 5-234 in groups of 6, a group's fifth and sixth lines one row (the user, 2026-12-21: blended, not
-// the sixth dropped), 5 rows a group; 230 lines = 38 groups and 2 lines over (233, 234: rows 190, 191). The rows
-// never go down, each of 0-191 has a line, and the 38 with r % 5 == 4, r < 190, two
-static void row_cases(void)
+// nes_dlist (nes_video.c): the machine's display list (Task P2), written out here as the design's table has it: NTSC
+// one instruction of 8 blank lines ($70), then NES 8-231 on scan lines 16-239; PAL NES 0-238 on 8-246; mode F a line,
+// an LMS ($4F) at the first line, at NES 102 ($B000: no 4K run crosses it) and NES 192 (the bottom view's $B6B8, scan
+// line 200), the JVB ($41) to $BE10 on scan line 240 / 247 (not a mode F line: HRM 4.6); 234 / 248 bytes from $BE10,
+// in one 1K block; InfoNES's lines set to match. NES_AT: lines 0-101 from $A000, 102-191 from $B000, 192-238 from
+// $B6B8, each line inside one 4K run and its part (the top's below $BE10, the bottom's from its block's start)
+static void dlist_cases(void)
 {
-	int n[192] = {0}, bad = 0, last = 0, two = 0;
-	for (int y = 0; y < 240; y++) {
-		int r = nes_row(y);
-		if (y < 5 || y > 234) { bad += r != -1; continue; }
-		if (r < last || r > 191) { bad++; continue; }
-		n[last = r]++;
+	static const uint8_t ntsc[][4] = {{0, 0x70}, {1, 0x4F, 0x40, 0xA1}, {97, 0x4F, 0x00, 0xB0}, {189, 0x4F, 0xB8, 0xB6}, {231, 0x41, 0x10, 0xBE}};
+	static const uint8_t pal[][4] = {{0, 0x4F, 0x00, 0xA0}, {104, 0x4F, 0x00, 0xB0}, {196, 0x4F, 0xB8, 0xB6}, {245, 0x41, 0x10, 0xBE}};
+	uint8_t d[NES_DL_MAX];
+	for (int p = 0; p < 2; p++) {
+		int n = nes_dlist(d, p), k = p ? 4 : 5, bad = 0, lines = 0, at = 0, sl = 8;
+		const uint8_t (*t)[4] = p ? pal : ntsc;
+		CHECK(n == (p ? 248 : 234) && n <= NES_DL_MAX && (0xBE10 >> 10) == ((0xBE10 + n - 1) >> 10));
+		CHECK(nes_y0 == (p ? 0 : 8) && nes_ny == (p ? 239 : 224));
+		for (int i = 0; i < k; i++)		// the table's bytes
+			bad += d[t[i][0]] != t[i][1] || (t[i][1] != 0x70 && (d[t[i][0] + 1] != t[i][2] || d[t[i][0] + 2] != t[i][3]));
+		while (at < n && d[at] != 0x41) {		// the list walked as ANTIC walks it: scan lines from 8
+			uint8_t ins = d[at];
+			if (ins == 0x70) { sl += 8; at++; continue; }
+			int y = sl - 8;		// (NES line y on scan line y + 8: mode F, an LMS at the three, to NES_AT's place)
+			bad += (ins & 0xBF) != 0x0F || (ins == 0x4F) != (y == nes_y0 || y == 102 || y == 192)
+				|| (ins == 0x4F && (d[at + 1] | d[at + 2] << 8) != 0xA000 + NES_AT(y));
+			at += ins == 0x4F ? 3 : 1;
+			lines++, sl++;
+		}
+		bad += lines != nes_ny || sl != (p ? 247 : 240) || at != n - 3;
+		CHECK(bad == 0);
 	}
-	for (int r = 0; r < 192; r++) { bad += n[r] != (r % 5 == 4 && r < 190 ? 2 : 1); two += n[r] == 2; }
-	CHECK(bad == 0 && two == 38);
-	CHECK(nes_row(4) == -1 && nes_row(5) == 0 && nes_row(9) == 4 && nes_row(10) == 4 && nes_row(11) == 5);
-	CHECK(nes_row(232) == 189 && nes_row(233) == 190 && nes_row(234) == 191 && nes_row(235) == -1);
-}
-
-// nes_mix: (a + b + 1) >> 1 a pixel, the backdrop mark (bit 15) not looked at and cleared; px untouched
-static void mix_cases(void)
-{
-	static const uint16_t v[6][3] = {{0, 15, 8}, {15, 15, 15}, {0, 0, 0}, {7, 8, 8}, {0x8000 | 9, 3, 6}, {0x8000 | 9, 0x8000 | 3, 6}};	// keep, px, the mean
-	uint16_t k[256], p[256];
+	CHECK(NES_AT(0) == 0 && NES_AT(8) == 0x140 && NES_AT(101) == 0xFC8 && NES_AT(102) == 0x1000 && NES_AT(191) == 0x1DE8
+		&& NES_AT(192) == NES_BOT_AT && NES_BOT_AT == 0x16B8 && NES_AT(238) == 0x1DE8 && NES_BOT_SIZE == 2376 && NES_DL_AT == 0x1E10);
 	int bad = 0;
-	for (int c = 0; c < 6; c++) {
-		fill(k, v[c][0]); fill(p, v[c][1]);
-		nes_mix(k, p);
-		for (int i = 0; i < 256; i++) bad += k[i] != v[c][2] || p[i] != v[c][1];
-	}
-	CHECK(bad == 0);
-	// a ramp, every entry its own pair: keep i & 15, px i >> 4 (the mark on odd i): all 256 pairs of levels
-	for (int i = 0; i < 256; i++) k[i] = i & 15, p[i] = i >> 4 | (i & 1) << 15;
-	nes_mix(k, p);
-	bad = 0;
-	for (int i = 0; i < 256; i++) bad += k[i] != (((i & 15) + (i >> 4) + 1) >> 1) || p[i] != (i >> 4 | (i & 1) << 15);
-	CHECK(bad == 0);
-}
-
-// the whole picture as the session makes it: 240 lines, line y all luminance y & 15, in order through nes_blend
-// (the session's step) and nes_pack. Field A: a plain row its line's level; a shared row the rounded mean of its two
-static void picture_cases(void)
-{
-	static uint8_t A[192][40], B[192][40];
-	static uint16_t keep[256] __attribute__((aligned(4)));
-	memset(A, 0x5A, sizeof A);		// (not a flat level's byte: a row never packed shows)
-	for (int y = 0; y < 240; y++) {
-		const uint16_t *l = px;
-		fill(px, y & 15);
-		int r = nes_blend(y, &l, keep);
-		if (r >= 0)
-			nes_pack(l, A[r], B[r]);
-	}
-	int bad = 0;
-	for (int r = 0; r < 192; r++) {
-		int y = NES_Y0 + r / 5 * 6 + r % 5, L = y & 15;		// the row's (first) line
-		if (r % 5 == 4 && r < 190)
-			L = (L + ((y + 1) & 15) + 1) >> 1;
-		for (int i = 0; i < 40; i++) bad += A[r][i] != (L << 4 | L);
+	for (int y = 0; y < 239; y++) {
+		int a = NES_AT(y), lo = y < 102 ? 0 : y < 192 ? 0x1000 : NES_BOT_AT;
+		bad += a < lo || a + 40 > (y < 102 ? 0x1000 : NES_DL_AT) || (a >> 12) != ((a + 39) >> 12) || (y && y != 102 && y != 192 && a != NES_AT(y - 1) + 40);
 	}
 	CHECK(bad == 0);
 }
@@ -288,37 +267,44 @@ static void time_cases(void)
 	CHECK(strstr(buf, "NES frames 70000,") && strstr(buf, "mean 16000 ") && strstr(buf, "\n16 70000\r"));
 	// the split's five lines (nes_video.h), after the fields line, before the histogram: a frame's means, drawn / not
 	CHECK(strstr(buf, "underruns 0\r\nframes drawn 0 / not 0, a frame: flash cache misses 0 / 0\r\ncpu and the rest us 0 / 0\r\n"
-		"sound us 0 / 0\r\npicture us 0 / 0, blend and pack us 0 / 0\r\nwaits us 0 / 0\r\nms frames\r\n"));	// none counted: 0s
+		"sound us 0 / 0\r\npicture us 0 / 0, pack us 0 / 0\r\nwaits us 0 / 0\r\nms frames\r\n"));	// none counted: 0s
 	t.s[1] = (nes_split_t){4, {39368, 21560, 3600, 24000, 12003, 4000}};	// 4 drawn: 9842 misses, 5390, 900, 6000, 3000.75, 1000 us
 	t.s[0] = (nes_split_t){3, {6621, 12780, 2700, 0, 0, 36002}};			// 3 not: 2207, 4260, 900, 0, 0, 12000.67 (rounded down)
 	nes_time_text(&t, 70000, 0, buf, sizeof buf);
 	CHECK(strstr(buf, "underruns 0\r\nframes drawn 4 / not 3, a frame: flash cache misses 9842 / 2207\r\ncpu and the rest us 5390 / 4260\r\n"
-		"sound us 900 / 900\r\npicture us 6000 / 0, blend and pack us 3000 / 0\r\nwaits us 1000 / 12000\r\nms frames\r\n16 70000\r\n"));
+		"sound us 900 / 900\r\npicture us 6000 / 0, pack us 3000 / 0\r\nwaits us 1000 / 12000\r\nms frames\r\n16 70000\r\n"));
 	memset(&t, 0xFF, sizeof t);						// the longest text: every number at its widest but the three counts,
-	t.n = t.s[0].n = t.s[1].n = 1;					// 1 (every mean 10 digits): 913 characters less those counts' 27
-	CHECK(nes_time_text(&t, 0xFFFFFFFF, 0xFFFFFFFF, buf, sizeof buf) == 913 - 27 && 913 < NES_TIME_TEXT);
+	t.n = t.s[0].n = t.s[1].n = 1;					// 1 (every mean 10 digits): 903 characters less those counts' 27
+	CHECK(nes_time_text(&t, 0xFFFFFFFF, 0xFFFFFFFF, buf, sizeof buf) == 903 - 27 && 903 < NES_TIME_TEXT);
 	t.s[0].n = t.s[1].n = 0xFFFFFFFF;				// (the counts at 10 digits: their twelve means 1)
-	CHECK(nes_time_text(&t, 0xFFFFFFFF, 0xFFFFFFFF, buf, sizeof buf) == 913 - 9 - 12 * 9);
+	CHECK(nes_time_text(&t, 0xFFFFFFFF, 0xFFFFFFFF, buf, sizeof buf) == 903 - 9 - 12 * 9);
 }
 
 // nplayer.h (tools/mkrom.py, from nplayer.asm): the sign-in page's bytes the menu and its reboot stub look for are
-// vplayer's (the hpos token at +0-+3, +7 WAIT, 'A8PC' at $FC); the window's part (the display list, the start, the
-// loader, the header) vplayer's byte for byte; the code within its 2 pages
+// vplayer's (the hpos token at +0-+3, +7 WAIT, 'A8PC' at $FC), its +6 0 (the tag: page 0 reads "top"); the window's
+// part (Task P2): the display list's room, $BE10-$BF07, zeros (core 0 writes the list there), then the start (as
+// long as vplayer's), the loader (vplayer's byte for byte: the same rinit) and the header (CARTCS the start, the
+// cartridge byte and the options vplayer's, CARTAD its rts); the code within its 2 pages
 static void player_cases(void)
 {
-	CHECK(memcmp(nplayer_img, vplayer_img, 8) == 0 && nplayer_img[7] == VP_WAIT);
+	CHECK(memcmp(nplayer_img, vplayer_img, 8) == 0 && nplayer_img[7] == VP_WAIT && nplayer_img[6] == 0);
 	CHECK(memcmp(nplayer_img + 0xFC, vplayer_img + 0xFC, 4) == 0 && memcmp(nplayer_img + 0xFC, "A8PC", 4) == 0);
 	CHECK(NP_MARK == VID_MARK && NP_RAM_END <= 0x07FF);
-	CHECK(NP_LEN == VP_LEN && memcmp(nplayer_bin, vplayer_bin, VP_LEN) == 0);
+	int z = 0;
+	for (int i = 0; i < NES_DL_MAX; i++)
+		z |= nplayer_bin[i];
+	CHECK(NP_LEN == VP_LEN && NP_DLIST == 0xBE10 && z == 0 && NP_START == 0xBE10 + NES_DL_MAX && NP_RINIT == VP_RINIT);
+	CHECK(NP_LDSRC - NP_START == VP_LDSRC - VP_START && NP_LDR_END - NP_LDSRC == VP_LDR_END - VP_LDSRC
+		&& memcmp(nplayer_bin + (NP_LDSRC - NP_BASE), vplayer_bin + (VP_LDSRC - VP_BASE), VP_LDR_END - VP_LDSRC) == 0);
+	CHECK((nplayer_bin[0x1EA] | nplayer_bin[0x1EB] << 8) == NP_START && memcmp(nplayer_bin + 0x1EC, vplayer_bin + 0x1EC, 2) == 0
+		&& nplayer_bin[(nplayer_bin[0x1EE] | nplayer_bin[0x1EF] << 8) - NP_BASE] == 0x60);
 }
 
 int main(void)
 {
 	grey_cases();
-	row_cases();
-	mix_cases();
+	dlist_cases();
 	pack_cases();
-	picture_cases();
 	pad_cases();
 	level_cases();
 	check_cases();

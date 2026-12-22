@@ -103,6 +103,14 @@ Every change to the files above since the import commit
    `-fno-data-sections -fsection-anchors` for `K6502.cpp` in
    `../../CMakeLists.txt`: the 6502's globals from one base. `step()`
    21,972 bytes to 19,700 (Task B3, the cycle notes' option 2).
+10. `InfoNES.cpp` (`InfoNES_HSync`): the drawn lines, `PPU_Scanline >= 4 &&
+   PPU_Scanline < 240 - 4`, are `(unsigned)(PPU_Scanline - nes_y0) <
+   nes_ny`, the Atari's (`nes_video.h`: NTSC 8-231, 224 lines; PAL 0-238,
+   239; `nes_dlist` sets them at the session's first field, NTSC's before):
+   one to one, no line drawn the Atari doesn't show (Task P2). Sprite 0's
+   hit is worked out apart (`InfoNES_SprHitBgLine`), so only pixels change,
+   and upstream's per-drawn-line sprite overflow (its own "todo" says the
+   undrawn lines lack it).
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.
