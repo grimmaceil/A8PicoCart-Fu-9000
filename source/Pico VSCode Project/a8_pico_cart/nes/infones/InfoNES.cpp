@@ -1188,7 +1188,9 @@ int InfoNES_HSync()
    *   -1 : Exit an emulation
    */
 
+  nes_mark(NES_CPU);  // A8PicoNES: the sound's part of /NESTIME.TXT's split (nes_video.h; UPSTREAM.md edit 7)
   InfoNES_pAPUHsync(!APU_Mute);
+  nes_mark(NES_SOUND);
   util::WorkMeterMark(MARKER_SOUND);
 
   // int tmpv = (PPU_Addr >> 12) + ((PPU_Addr >> 5) << 3);

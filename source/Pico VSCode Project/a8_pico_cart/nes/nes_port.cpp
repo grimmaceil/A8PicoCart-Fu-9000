@@ -1,5 +1,5 @@
 // The emulator's platform side (InfoNES_System.h's callbacks) on nes_video.h's C interface: the firmware's
-// (atari_cart.c) or the host test's (tests/nes/nes_host.cpp) nes_alloc, nes_line, nes_sound and nes_frame
+// (atari_cart.c) or the host test's (tests/nes/nes_host.cpp) nes_alloc, nes_line, nes_sound, nes_frame and nes_mark
 #include <string.h>
 #include "InfoNES.h"
 #include "InfoNES_System.h"
@@ -10,7 +10,7 @@ WORD NesPalette[64];		// the NES colours' grey levels: nes_start copies nes_grey
 static WORD buf[256];		// the line InfoNES_DrawLine draws, then nes_line takes
 static uint8_t drawn;		// a picture was finished since the last pad read (InfoNES_LoadFrame)
 
-void InfoNES_PreDrawLine(int) { InfoNES_SetLineBuffer(buf, 256); }
+void InfoNES_PreDrawLine(int) { InfoNES_SetLineBuffer(buf, 256); nes_mark(NES_CPU); }	// (the picture's part from here: nes_video.h)
 void InfoNES_PostDrawLine(int line) { nes_line(line, buf); }
 int InfoNES_LoadFrame() { drawn = 1; return 0; }
 

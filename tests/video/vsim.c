@@ -30,7 +30,8 @@
 // lines, COLBK 0; field n's sound frame n's samples through nes_level, the last held to the field's end (a PAL
 // ANTIC's 312 lines: 50 held), field 0 up from silence (vid_fade_in's rule; a game's first frame is silent, so
 // frame 0's samples are made full scale: the ramp shows); the emulator's RAM NES_HEAP bytes; nes_time_t's busy
-// time the producer's own, 0 here (the waits for the Atari not in it). The inputs: at each VID_REG_FIELD and
+// time the producer's own, 0 here (the waits for the Atari not in it), its split (nes_video.h) every counted frame
+// drawn or not, the parts before the waits that time to the microsecond, no misses (xip_ctrl_hw zeros). The inputs: at each VID_REG_FIELD and
 // VID_REG_START GRAFP0-3 and GRAFM 0 and $D012-$D019 $00,$02,...,$0E (rinit's); before each VID_REG_FIELD
 // PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE each read and written to VID_REG_IN + 0-5 once, the value the
 // LDA before it loaded, in a blank line, from RAM, the next three bus cycles not the cart's; at every NES frame
@@ -472,6 +473,7 @@ static void atari_line(void);
 #define __wfe()		atari_line()
 #define __dmb()		((void)0)
 #define timer_hw	(&(struct { uint32_t timerawl; }){ timer_now() })	// TIMERAWL: the modelled timer
+#define xip_ctrl_hw	(&(struct { uint32_t ctr_hit, ctr_acc; }){ 0, 0 })	// XIP_CTRL's counters: no flash cache, zeros
 static uint8_t vid_in[6];
 #include "nes_session.h"
 static uint8_t lv[VID_LINES];		// this frame's levels so far
@@ -517,6 +519,7 @@ void nes_line(int y, const uint16_t *px)
 		nes_pack(l, xp[npic & 7] + r * VID_LINE_BYTES, xb[npic & 7] + r * VID_LINE_BYTES);
 	ns_line(y, px);
 }
+void nes_mark(int part) { ns_mark(part); }
 void nes_sound(int raw)
 {
 	if (!nframes)		// frame 0 full scale, to the checks and the session alike: a game's first frame is silent, vid_fade_in's ramp would never show
@@ -1023,8 +1026,15 @@ static int nes_end(int r)
 {
 	if (float_f >= 0)
 		return float_end(r);
-	uint32_t mean = ns_time.n ? ns_time.sum / ns_time.n : 0;
+	uint32_t mean = ns_time.n ? ns_time.sum / ns_time.n : 0, parts = 0;
 	bool busy = ns_time.n && mean >= (uint32_t)slow && mean < slow + 2 * 114 * cyc_us;
+	// the split (nes_video.h): every counted frame drawn or not, the four parts before the waits its busy time to the
+	// microsecond (ns_mark's laps cover it: here slow='s and the nothing the emulator takes), no misses (no cache)
+	for (int d = 0; d < 2; d++)
+		for (int k = NES_CPU; k < NES_WAIT; k++)
+			parts += ns_time.s[d].sum[k];
+	bool split = ns_time.s[0].n + ns_time.s[1].n == ns_time.n && parts == ns_time.sum
+		&& !(ns_time.s[0].sum[NES_MISS] | ns_time.s[1].sum[NES_MISS]);
 	bool back = back_frame >= 0 && back_frame <= quit_frame + 2;		// nes_main returned within two fields of the QUIT
 	int rs = reset_f >= 0;		// reset=: a second start and load, the fields on from the one it hit, two frames without one
 	// key='s buttons in the pads (key=key: $17 in the inputs); the pauses: one a P press, its first field made 1 to 3
@@ -1037,7 +1047,7 @@ static int nes_end(int r)
 	bool ok = r == 1 && safety == 0 && errors == 0 && back && starts == 1 + rs && imgs == 2 + 2 * rs && (!rs || (reset_at >= 0 && vid_seq > reset_seq))
 		&& heap == NES_HEAP && busy && (miss_f < 0 ? stop_frame >= esc_at && fade_done : stop_frame < 0 && quit_frame >= miss_f)
 		&& (slow ? vid_underruns > 0 : vid_underruns == 0 && (long)vid_seq >= (miss_f < 0 ? key_at - 3 - 2 * rs : miss_f - 5))	// (quit=: field 0 starts in frame 3 or 4)
-		&& kok && pok;
+		&& kok && pok && split;
 	char t[NES_TIME_TEXT], q[48] = "still in its session", rst[80] = "", pd[160];
 	nes_time_text(&ns_time, vid_ready, vid_underruns, t, sizeof t);
 	if (back_frame >= 0)
@@ -1048,10 +1058,10 @@ static int nes_end(int r)
 		kz ? "frames with KBCODE $17" : kpad[0] | kpad[1] ? "frames with its buttons" : "no button", pauses, paused, pz_from, pz_to, kok && pok ? "" : " (not as wanted)");
 	printf("NES on a machine of %s ANTIC, %s GTIA%s: %s, %ld NES frames (%ld with sound%s), %u fields made, %u played (%ld frames), %ld "
 		"display lines checked; VID_START %ld time%s%s, underruns %u%s, PRIOR writes %ld, late WSYNC %ld, errors %ld; the emulator's "
-		"RAM %ld bytes (%d wanted); busy %u us a frame%s; QUIT at frame %ld%s, the emulator %s\n%s%s%s\n", mpal ? "PAL" : "NTSC",
+		"RAM %ld bytes (%d wanted); busy %u us a frame%s%s; QUIT at frame %ld%s, the emulator %s\n%s%s%s\n", mpal ? "PAL" : "NTSC",
 		gpal ? "PAL" : "NTSC", slow ? " (slow)" : "", r == 1 ? "back to the menu" : "STOPPED", nframes, loud, pd, vid_ready, vid_seq, frames,
 		checked, starts, starts == 1 ? "" : "s", rst, vid_underruns, slow ? " (wanted)" : "", prior_writes, late_wsync, errors, heap, NES_HEAP,
-		mean, busy ? "" : " (not the producer's own)", quit_frame, miss_f < 0 ? "" : " with no STOP (quit=: the marker missed)", q,
+		mean, busy ? "" : " (not the producer's own)", split ? ", the split its parts" : ", the split NOT its parts", quit_frame, miss_f < 0 ? "" : " with no STOP (quit=: the marker missed)", q,
 		fade_done || miss_f >= 0 ? "" : "(the fade didn't end at 0)\n", t, ok ? "PASS" : "FAIL");
 	return !ok;
 }

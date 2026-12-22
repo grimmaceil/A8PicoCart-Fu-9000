@@ -5,8 +5,8 @@
  * static inline over the vid_* state, in one copy for atari_cart.c (the cart's core 0) and tests/video/vsim.c
  * (source=nes: the simulated Atari). The includer has vid_win, vid_ring, vid_seq, vid_ready, vid_stop_req,
  * vid_quit_req, vid_mstd, vid_pic_seq, vid_cur and vid_in as atari_cart.c has them, vt (the video trace,
- * atari_cart.h's vtrace_t: vt_irq's ring; vsim: its model of it), and __wfe(), __dmb() and timer_hw->timerawl
- * (vsim: a scan line of the Atari, nothing, its modelled timer).
+ * atari_cart.h's vtrace_t: vt_irq's ring; vsim: its model of it), and __wfe(), __dmb(), timer_hw->timerawl and
+ * xip_ctrl_hw's ctr_acc, ctr_hit (vsim: a scan line of the Atari, nothing, its modelled timer, zeros).
  *
  * The picture, HIP: a drawn frame's lines go, as nes_blend and nes_pack make them (a group of six NES lines five
  * rows, its fifth and sixth blended into one: the fifth waits in ns_keep), into the pair of windows core 1 isn't
@@ -28,6 +28,7 @@
  * nothing. Time: nes_time_t takes the emulator's own busy time a frame, from one nes_frame's end to the next's
  * start, less the wait for the windows in ns_line: with a picture every second frame that wait, not the ring's,
  * is where core 0 idles (counted in, every mean would be the field's 16,683 us); a pause is inside nes_frame.
+ * Its split (nes_video.h: misses and parts, frames drawn and not apart) by ns_mark's laps, which cover that time.
  * The inputs: nplayer writes PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE raw to $D5F8-$D5FD once a field (LN-4,
  * LN-3), and core 1 keeps none of them: its write chain has no compare for them, so each goes on as any $D5xx
  * write it has no use for, to the video trace (A8_LOG: cart_engines.h's goto trace, VT, the cycle's pins into
@@ -52,6 +53,8 @@
 
 static nes_time_t ns_time;				// /NESTIME.TXT's numbers
 static uint32_t ns_t0;					// this frame's start (the timer), the waits for the windows added on
+static uint32_t ns_lap;					// the timer at the split's last mark (ns_mark)
+static uint32_t ns_f[NES_SUMS];			// this frame's parts so far (nes_video.h's NES_CPU to NES_WAIT, us)
 static uint16_t ns_k;					// this frame's samples so far ...
 static uint8_t ns_audio[VID_LINES];		// ... as levels
 static uint16_t ns_keep[256];			// a shared row's first line (nes_blend), till its second (.bss: 512 bytes)
@@ -69,21 +72,36 @@ static inline void ns_open(void)
 	memset(&ns_time, 0, sizeof ns_time);
 }
 
-// nes_line. At a drawn frame's first shown line (row 0: line 5, never kept), first the wait for core 1 to show
-// the last picture: the other pair is free then (video_run's rule)
+// the split's mark (nes_video.h; nes_mark, the emulator's): the time since the last mark into part k of this frame,
+// and that time. A timer read (APB) and four RAM words: about 16 cycles inline, 36 a call of nes_mark (counted at
+// the disassembly); 2 calls a line, a call and 2 inline more a drawn line: about 0.08 ms a frame at 250 MHz, 0.14 a
+// drawn one (1.5% and 0.9%), booked to the parts they fall in
+static inline uint32_t ns_mark(int k)
+{
+	uint32_t t = timer_hw->timerawl, d = t - ns_lap;
+	ns_f[k] += d;
+	ns_lap = t;
+	return d;
+}
+
+// nes_line: the picture's part ends (InfoNES_DrawLine, from InfoNES_PreDrawLine's mark), nes_blend and nes_pack's
+// begins. At a drawn frame's first shown line (row 0: line 5, never kept), first the wait for core 1 to show the
+// last picture: the other pair is free then (video_run's rule); the wait is its own part, out of the busy time
 static inline void ns_line(int y, const uint16_t *px)
 {
+	ns_mark(NES_PIC);
 	int r = nes_blend(y, &px, ns_keep);
-	if (r < 0)
-		return;
-	if (!r) {
-		uint32_t w = timer_hw->timerawl;
-		while (vid_seq < vid_pic_seq && !vid_quit_req)
-			__wfe();
-		ns_t0 += timer_hw->timerawl - w;
+	if (r >= 0) {
+		if (!r) {
+			ns_mark(NES_PACK);
+			while (vid_seq < vid_pic_seq && !vid_quit_req)
+				__wfe();
+			ns_t0 += ns_mark(NES_WAIT);
+		}
+		int at = r < 102 ? r * VID_LINE_BYTES : 0x1000 + (r - 102) * VID_LINE_BYTES;
+		nes_pack(px, vid_win[(vid_cur ^ 1) * 2] + at, vid_win[(vid_cur ^ 1) * 2 + 1] + at);
 	}
-	int at = r < 102 ? r * VID_LINE_BYTES : 0x1000 + (r - 102) * VID_LINE_BYTES;
-	nes_pack(px, vid_win[(vid_cur ^ 1) * 2] + at, vid_win[(vid_cur ^ 1) * 2 + 1] + at);
+	ns_mark(NES_PACK);
 }
 
 // nes_sound (the lines a field aren't known before the first nes_frame: VID_LINES kept at most)
@@ -93,12 +111,23 @@ static inline void ns_sound(int raw)
 		ns_audio[ns_k++] = nes_level(raw);
 }
 
-// nes_frame: the frame's field (video_run's loop, the emulator the source), ESC's fade and QUIT (1), a pause; the pads
+// nes_frame: the frame's field (video_run's loop, the emulator the source), ESC's fade and QUIT (1), a pause; the pads.
+// The frame into its kind's split (drawn or not): the flash cache's misses since the last read (XIP_CTRL's counters,
+// accesses less hits, read and cleared: core 0's, core 1 reads no flash; vsim's read 0), its parts (its last, the
+// 6502's, marked here: ns_lap its end), the wait for the ring below (its own field's only: not a pause's or the fade's)
 static inline int ns_frame(uint8_t pad[2], int drawn)
 {
-	uint32_t t1 = timer_hw->timerawl;
-	if (vid_ready)			// (the first frame's time has the session's start in it: not counted)
-		nes_time_add(&ns_time, t1 - ns_t0);
+	uint32_t a = xip_ctrl_hw->ctr_acc, h = xip_ctrl_hw->ctr_hit;
+	xip_ctrl_hw->ctr_acc = 0, xip_ctrl_hw->ctr_hit = 0;		// (a write clears)
+	ns_mark(NES_CPU);
+	nes_split_t *s = &ns_time.s[drawn];
+	if (vid_ready) {		// (the first frame's time has the session's start in it: not counted)
+		nes_time_add(&ns_time, ns_lap - ns_t0);
+		s->n++, s->sum[NES_MISS] += a - h;
+		for (int k = NES_CPU; k < NES_SUMS; k++)
+			s->sum[k] += ns_f[k];
+	}
+	memset(ns_f, 0, sizeof ns_f);
 	while (!vid_mstd && !vid_quit_req)		// the 6502's first VID_REG_START says the machine
 		__wfe();
 	int lines = vid_mstd & VID_M_PAL_ANTIC ? VID_LINES_PAL : VID_LINES_NTSC;	// ANTIC's
@@ -109,8 +138,11 @@ static inline int ns_frame(uint8_t pad[2], int drawn)
 	if (drawn)				// its lines are in the other pair (ns_line waited for core 1 to leave it)
 		vid_cur ^= 1, vid_pic_seq = vid_ready;
 	for (bool end = false, pause = false; ; ) {
+		uint32_t w = timer_hw->timerawl;
 		while (vid_ready >= vid_seq + VID_RING && !vid_quit_req)
 			__wfe();
+		if (vid_ready && !(end | pause))
+			s->sum[NES_WAIT] += timer_hw->timerawl - w;
 		if (vid_quit_req)	// QUIT with no stop (the 6502 missed a marker: nplayer's gone): core 1 serves no field more
 			return 1;
 		vid_field_t *f = &vid_ring[vid_ready % VID_RING];
@@ -142,7 +174,7 @@ static inline int ns_frame(uint8_t pad[2], int drawn)
 	}
 	nes_pads(vid_in, pad);
 	ns_k = 0;
-	ns_t0 = timer_hw->timerawl;
+	ns_lap = ns_t0 = timer_hw->timerawl;	// (the next frame's parts from here: they add up to its busy time)
 	return 0;
 }
 

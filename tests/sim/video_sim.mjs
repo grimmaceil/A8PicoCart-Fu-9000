@@ -92,7 +92,8 @@
  * count, as each field is made: none in it), the fields going on with the pair of windows the field before had,
  * the sound faded to 0 over the first and none after. After QUIT /NESTIME.TXT out of the file system (its
  * erases and programs done at their SDK calls while the session lasts): its frames' busy time printed as
- * rp2040js counted it, its fields and underruns the firmware's.
+ * rp2040js counted it, its fields and underruns the firmware's; its split printed (0 misses: no XIP_CTRL here),
+ * its frames drawn and not the frames', its parts before the waits the busy time (ns_time in RAM).
  *
  * node video_sim.mjs FIRMWARE.uf2 FIRMWARE.elf.map FS.img FILE.A8V|GAME.NES [options]
  *   machine=ntsc|pal   its ANTIC (default ntsc): 262 or 312 lines, VCOUNT
@@ -1086,6 +1087,15 @@ if (NES) {
 	else {
 		nesTime = `/NESTIME.TXT: ${m[1]} NES frames, busy (rp2040js's count: not cycle-exact, no flash cache misses) mean ${m[2]} us, min ${m[3]}, max ${m[4]}; fields ${m[5]}, underruns ${m[6]}`;
 		if (+m[5] !== u32(S.vid_ready) || +m[6] !== underruns || +m[1] !== m[5] - (MISS >= 0 ? 0 : 2) - pz.n) notes.push(`/NESTIME.TXT's frames ${m[1]}, fields ${m[5]}, underruns ${m[6]}: the firmware's fields ${u32(S.vid_ready)}, underruns ${underruns}, a pause's ${pz.n}`);
+		// its split (nes_video.h: lines 3-7, a frame's means drawn / not; XIP_CTRL reads 0xFFFFFFFF here, so 0 misses): the
+		// counts the frames', and in RAM (ns_time: n, sum, min, max, hist[33], then s[1-d] {n, sum[6]}: the parts 1-4) every
+		// counted frame drawn or not, the parts before the waits its busy time to the microsecond
+		const sl = t.split('\r\n').slice(2, 7), c = sl[0].match(/^frames drawn (\d+) \/ not (\d+),/);
+		let parts = 0;
+		for (let d = 0; d < 2; d++) for (let k = 1; k < 5; k++) parts += u32(S.ns_time + 148 + 28 * d + 4 + 4 * k);
+		nesTime += `; the split: ${sl.join('; ')}`;
+		if (!c || +c[1] + +c[2] !== +m[1] || u32(S.ns_time + 148) + u32(S.ns_time + 176) !== u32(S.ns_time) || (parts >>> 0) !== u32(S.ns_time + 4))
+			notes.push(`/NESTIME.TXT's split: "${sl[0]}", in RAM frames ${u32(S.ns_time + 176)} + ${u32(S.ns_time + 148)} of ${u32(S.ns_time)}, parts ${parts >>> 0} us of the busy ${u32(S.ns_time + 4)}`);
 	}
 }
 // ---- vtrace: the video trace (atari_cart.h's vtrace_t: a 36-byte header, 1,024 events, 2,049 raw words; atari_cart.c's vt: arena.h's AR_VT, after the video's file) ----

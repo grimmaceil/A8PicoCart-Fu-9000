@@ -47,6 +47,7 @@
 #include "hardware/structs/timer.h"
 #include "hardware/clocks.h"
 #include "hardware/structs/bus_ctrl.h"
+#include "hardware/structs/xip_ctrl.h"
 #include "hardware/watchdog.h"
 #include "hardware/structs/watchdog.h"
 #include "hardware/structs/psm.h"
@@ -2251,6 +2252,7 @@ static uint8_t *nes_heap;
 void *nes_alloc(unsigned n) { void *p = nes_heap; nes_heap += n; return p; }
 void nes_line(int y, const uint16_t *px) { ns_line(y, px); }
 void nes_sound(int raw) { ns_sound(raw); }
+void nes_mark(int part) { ns_mark(part); }
 int nes_frame(uint8_t pad[2], int drawn)
 {
 	int r = ns_frame(pad, drawn);

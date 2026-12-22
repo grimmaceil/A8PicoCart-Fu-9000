@@ -20,6 +20,7 @@ static int N, frames, pictures, next = 4, badline, snd, badsnd, peak;
 static const char *dir;
 
 void *nes_alloc(unsigned n) { return calloc(1, n); }
+void nes_mark(int) {}		// (no timer: the split is the firmware's and vsim's)
 
 // next: the line due (4 at a frame's start)
 void nes_line(int y, const uint16_t *px)

@@ -5,8 +5,8 @@
 // codes, against the rule written out here), the two pads from the six
 // input registers, the sound level, the iNES check, the program ROM's
 // sector table (nes_map, written before this test: pinned here), the
-// busy-time statistics, and the NES player's image (nplayer.h) beside the
-// video player's.
+// busy-time statistics and /NESTIME.TXT's text (with the split's five
+// lines), and the NES player's image (nplayer.h) beside the video player's.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -266,9 +266,19 @@ static void time_cases(void)
 	CHECK(t.n == 70000 && t.sum == 1120000000u && t.hist[16] == 70000);
 	nes_time_text(&t, 70000, 0, buf, sizeof buf);
 	CHECK(strstr(buf, "NES frames 70000,") && strstr(buf, "mean 16000 ") && strstr(buf, "\n16 70000\r"));
-	memset(&t, 0xFF, sizeof t);						// the longest text: every number at its widest
-	t.n = 1;										// (and the mean: 10 digits)
-	CHECK(nes_time_text(&t, 0xFFFFFFFF, 0xFFFFFFFF, buf, sizeof buf) < NES_TIME_TEXT);
+	// the split's five lines (nes_video.h), after the fields line, before the histogram: a frame's means, drawn / not
+	CHECK(strstr(buf, "underruns 0\r\nframes drawn 0 / not 0, a frame: flash cache misses 0 / 0\r\ncpu and the rest us 0 / 0\r\n"
+		"sound us 0 / 0\r\npicture us 0 / 0, blend and pack us 0 / 0\r\nwaits us 0 / 0\r\nms frames\r\n"));	// none counted: 0s
+	t.s[1] = (nes_split_t){4, {39368, 21560, 3600, 24000, 12003, 4000}};	// 4 drawn: 9842 misses, 5390, 900, 6000, 3000.75, 1000 us
+	t.s[0] = (nes_split_t){3, {6621, 12780, 2700, 0, 0, 36002}};			// 3 not: 2207, 4260, 900, 0, 0, 12000.67 (rounded down)
+	nes_time_text(&t, 70000, 0, buf, sizeof buf);
+	CHECK(strstr(buf, "underruns 0\r\nframes drawn 4 / not 3, a frame: flash cache misses 9842 / 2207\r\ncpu and the rest us 5390 / 4260\r\n"
+		"sound us 900 / 900\r\npicture us 6000 / 0, blend and pack us 3000 / 0\r\nwaits us 1000 / 12000\r\nms frames\r\n16 70000\r\n"));
+	memset(&t, 0xFF, sizeof t);						// the longest text: every number at its widest but the three counts,
+	t.n = t.s[0].n = t.s[1].n = 1;					// 1 (every mean 10 digits): 913 characters less those counts' 27
+	CHECK(nes_time_text(&t, 0xFFFFFFFF, 0xFFFFFFFF, buf, sizeof buf) == 913 - 27 && 913 < NES_TIME_TEXT);
+	t.s[0].n = t.s[1].n = 0xFFFFFFFF;				// (the counts at 10 digits: their twelve means 1)
+	CHECK(nes_time_text(&t, 0xFFFFFFFF, 0xFFFFFFFF, buf, sizeof buf) == 913 - 9 - 12 * 9);
 }
 
 // nplayer.h (tools/mkrom.py, from nplayer.asm): the sign-in page's bytes the menu and its reboot stub look for are

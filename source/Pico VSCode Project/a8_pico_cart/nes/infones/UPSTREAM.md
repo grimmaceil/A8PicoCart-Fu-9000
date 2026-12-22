@@ -83,6 +83,12 @@ Every change to the files above since the import commit
    `InfoNES_pAPU.h`) with `ApuC4c` just set to 0: it zeroes entry 0 of the
    region's table (upstream's behaviour, kept: the noise at period 0 then
    does not run, `ApuC4Skip` 0).
+7. `InfoNES.cpp` (`InfoNES_HSync`): `InfoNES_pAPUHsync(!APU_Mute);` has
+   `nes_mark(NES_CPU);` before it and `nes_mark(NES_SOUND);` after it
+   (`nes_video.h`, through `../shim/FrensHelpers.h`): the sound's part of
+   `/NESTIME.TXT`'s split, the measuring build (v0.0.10). Each call takes
+   the 1 us timer and books the time since the last mark (the firmware's
+   `nes_session.h`; the host test's does nothing).
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.
