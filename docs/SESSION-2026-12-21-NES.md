@@ -1,8 +1,8 @@
 # A8PicoNES: hand-off, 2026-12-21
 
 **The plan in force (written later the same day, the user's order): `docs/superpowers/plans/2026-12-21-ram-then-nes-cartridges.md`.**
-**Where it stands (2026-12-22):** stages A, B, P, C1 and D1-D4 are done in
-software, each reviewed and simulated (the plan marks each task with its
+**Where it stands (2026-12-22):** stages A, B, P, C1, D1-D4, E3, E4 and
+Tasks R and F2 are done in software, each reviewed and simulated (the plan marks each task with its
 commits). On hardware: v0.0.6 (A1-A3) and v0.0.14 (B2-B4, P1, P2: NES lines
 one to one, 224 NTSC / 239 PAL) checked on the 800 and the 800XL; v0.0.16 (D1,
 D2: the program and graphics read in place from flash) passed the D2 gate on
@@ -13,10 +13,16 @@ press; the simulator's ESC path is the same as v0.0.16's). Ready and not yet
 flashed: **v0.0.23** (md5 `082fd60b`): mappers 2, 3, 7, 66 and 1 (Contra, Super
 Mario Bros / Duck Hunt, Tetris), the raw inputs and virtual pad (E3), the
 stick every line with the trak-ball and driving controller (E4), and the
-whole-branch review's fixes (Task R: a fault releases D0-D7 on either core). Free RAM 53,648 (v0.0.3: 9,056). Next: the ESC run, then v0.0.20 on
-the cart; stage E (raw inputs, the virtual pad, Joy2B+, encoders, one player);
-F2 (docs, credits, the GPL question, the whole-branch review). The task ledger
-with every report: `.superpowers/sdd/2026-12-21-ram-then-nes-cartridges/`.
+whole-branch review's fixes (Task R: a fault releases D0-D7 on either core). Free RAM 53,384 (v0.0.23; v0.0.3: 9,056). Next: the ESC run on
+v0.0.17; the owner's Joy2B+ read in BASIC (TEST-LOG, v0.0.21); then v0.0.23
+on the cart with the checks of TEST-LOG's v0.0.18-v0.0.23 rows. Docs, credits
+and the licence question: Task F2, done 2026-12-22 ([the licence
+question](#the-licence-question-for-the-owner) waits for the owner). Left in
+the plan: E5 (one player, decision 3), D5 (MMC3, on the owner's word), A5's
+NES statics, F1 (only when a feature needs the RAM), F2's one `fil_read`
+(code). The task ledger with every report:
+`.superpowers/sdd/2026-12-21-ram-then-nes-cartridges/`. The cart's last
+hand-off: [SESSION-2026-12-21.md](SESSION-2026-12-21.md).
 
 Start here. The fork is the A8PicoCart firmware (merged with the cart's
 v0.3.19, `cart/video-pal` 2325b93) plus NES games played through the Atari.
@@ -27,6 +33,12 @@ record with every ruling is the progress ledger in the git-ignored
 task's brief and report beside it).
 
 ## Where it stands
+
+**Corrected 2026-12-22** (this section is 2026-12-21's): v0.0.17 is on the
+cart (TEST-LOG); the games are mappers 0, 1, 2, 3, 7 and 66 up to
+1,048,592 bytes (plan D1, D3, D4); the picture one to one since v0.0.14
+(P2); the controls as below plus the setting keys and the Joy2B+'s button 2
+(E3, E4: the README's "NES games").
 
 - **v0.0.3 is on the user's NES cart** (UF2 md5 2a28cf3b8349ad0443cae2697f101d64,
   commit 905fbad; flashed over USB serial, `B` on the cart's port). The user
@@ -44,6 +56,14 @@ task's brief and report beside it).
 
 ## How it is built (what a new session must know)
 
+**Corrected 2026-12-22** (2026-12-21's text below): the picture, sound and
+line code runs from RAM in a session (C1); the program is read through
+`nes_prg[72]` (D1) and the graphics in place through `nes_chr[24]`, no copy
+(D2); the inputs are ten raw registers at `$D5E0-$D5E9` one a blank line
+(E3) and the sticks every line, which `vt_irq` keeps out of the trace's
+ring (E4); `nes_open` still refuses a build without the logs
+(`nes_session.c:89-90`); a fault on either core releases D0-D7 (Task R).
+
 - Core 1 runs the cart's `emulate_video`, **not edited**. Core 0 runs the
   InfoNES core (`FW/nes/`, mapper 0, code from flash at 125 MHz for the
   session) with the session loop in `FW/nes_session.h` and the hooks in
@@ -59,6 +79,10 @@ task's brief and report beside it).
   the one pin behaviour that differs from the cart's.
 
 ## The rules that held all session
+
+**Corrected 2026-12-22:** since Task MOVE `emulate_atr400` is byte for byte
+v0.3.19's: the identity check against v0.3.19 has no DIFF but what a task
+names (`vt_irq` from E4, decision 5).
 
 - Pins first (the user: not short the Atari, nor the Pico). Before any
   hardware build: `tests/engine_identity.py` against the cart commit's own
@@ -78,6 +102,14 @@ task's brief and report beside it).
 
 ## Open
 
+**Corrected 2026-12-22:** Task 7's minors: the first plan's done note (F2);
+Task 8 and the credits: done (F2); the whole-branch review: Task R; "XEX on
+the 800" was not a fault (SESSION-2026-12-21.md); RAM step 4 is built (A1,
+the NES row in it); the disk mode's slot order is gone (MOVE). Still open:
+the trace's core 0 stamp stands still in a pause (`nes_session.c:68-69`, a
+code change), no fade-in on resume, PAL on no real machine, the licence
+question.
+
 - Task 7's four review minors (ESC held one field in vsim; the trace's core 0
   stamp per field, it stands still in a pause; two stale `player=nes`
   mentions; one long comment line).
@@ -90,6 +122,9 @@ task's brief and report beside it).
 - Disk mode on the 800XL with v0.0.3 (the `emulate_atr400` slot order).
 
 ## Next: a flash-based NES cartridge engine (the user, 2026-12-21)
+
+**Corrected 2026-12-22:** designed (`2026-12-21-nes-mapper-engine-design.md`),
+approved by the owner and built (D1-D4: mappers 0, 1, 2, 3, 7, 66).
 
 "A flash based cart engine like the atari cart engine": NES games with
 bank switching, read in place from flash, as the cart's `bc800.S` /
@@ -145,6 +180,11 @@ drive before the first flash).
   line geometry match the computer's); Pico 2600 emulators exist. It should
   not drive the order of work.
 
+**Corrected 2026-12-22:** the cycle notes are written and their options
+built (B2-B4, P1, C1); the mapper design approved and built (D1-D4); the
+raw inputs, the virtual pad, Joy2B+ and the encoders built (E3, E4), one
+player (E5) not yet.
+
 Also from that conversation: a modular single stream engine (video modes and
 sound as data, one 6502 player, shared code where it costs no cycles), and a
 cycle budget of both cores and the 6502 (`docs/superpowers/specs/2026-12-21-nes-cycle-budget-notes.md`,
@@ -164,3 +204,53 @@ gate is 0 underruns in two minutes of play. On v0.0.3 the owner reported:
   4-colour mode with no per-line writes.
 So the stream engine's scaler is a per-core part: none, across only, or
 across and down (the NES's 3-to-2 and the blended sixth line).
+
+## The licence question (for the owner)
+
+Nothing is published until you decide: the repository is private, no
+release, no UF2 given out. The facts, each with its source (the texts, the
+FSF's FAQ and licence list, GitHub's terms, read 2026-12-22):
+`.superpowers/sdd/2026-12-21-ram-then-nes-cartridges/F2-facts.md`
+(git-ignored).
+
+**What the firmware holds, and on what terms:**
+- InfoNES v0.93J's files (Jay Kumogata): **GPL version 2 only** (its
+  `readme.html` says "GPL2", no "or later"; GPL v2 §9). His later
+  repository (v0.97J) has an Apache-2.0 `LICENSE`; nothing says whether
+  that covers the v0.93J files.
+- pico-infones' and pico-infonesPlus's changes to them (Shuichi Takano;
+  Frank Hoedemakers / PicoPlus-devel), `zapper.h`: **GPL version 3**.
+- The A8PicoCart's code, menu ROM and `keytable.bin` (Robin Edwards) and
+  the XEX loader (Jonathan Halliday): **no licence** (upstream's tree has
+  no licence file).
+- Permissive: the Pico SDK (BSD-3-Clause), TinyUSB (MIT), FatFs
+  (BSD-style), the toolchain's libgcc (GPL with the runtime exception) and
+  newlib (each part's notice). This fork's own code: yours, no notice yet.
+
+**What the texts require:**
+- Building it, running it on your cart, keeping it private: nothing (v2
+  §0; v3 §2: only giving copies to others has conditions).
+- Giving the firmware to anyone (a UF2 posted, a cart given or sold): the
+  linked firmware is one program, under the GPL as a whole (v2 §2(b), v3
+  §5(c)). Then: the complete source with it or a written offer (v2 §3, v3
+  §6), the licence text and notices with every copy, changed files marked
+  with their dates (`UPSTREAM.md` does that), and for a cart given with
+  the firmware v3's Installation Information (§6); also the permissive
+  parts' notices (BSD-3 clause 2 in the documentation, MIT's, newlib's).
+- Two things stop that today: GPL v2-only and GPL v3 cannot be combined
+  (FSF), and code with no licence can be put under the GPL only by its
+  authors. Where the conditions cannot all be met, there is no
+  distribution at all (v2 §7, v3 §12).
+
+**Your choices:**
+1. **Keep it private**, as now: nothing to do.
+2. **Ask Robin Edwards** (and Jonathan Halliday for the loader) for a
+   licence: a GPL-compatible grant lets the firmware go out under the GPL.
+   The public Fu 9000 has the same upstream question, without GPL code.
+3. **Publish under the GPL:** your own code you can license; upstream's
+   needs choice 2; the version needs an answer first: InfoNES v0.93J under
+   v3 (Jay Kumogata: his Apache-2.0, or "v2 or later") or the v3 changes
+   under v2 (Shuichi Takano, Frank Hoedemakers).
+4. **Keep the NES apart:** the cart's firmware without the NES core holds
+   no GPL code (the Fu 9000's); the NES code could be published alone, as
+   source, under the GPL. One firmware linking both is one program.
