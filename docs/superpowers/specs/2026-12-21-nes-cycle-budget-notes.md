@@ -282,8 +282,7 @@ Facts that bound what the Atari side can give:
 ## Options ranked by gain per risk
 
 Numbers are simulator NES-frame means over 48 frames of Pac-Man's start
-unless said (base 9,815 us; fastest frame 5,111; slowest 15,249). The first
-three together measured 8,581 us (-12.6%); Galaga 9,884 to 9,170 (-7.2%).
+unless said (base 9,815 us; fastest frame 5,111; slowest 15,249). Options 1, 2 and 5 together (the survey's combined build; corrected 2026-12-21, Task B3) measured 8,581 us (-12.6%); Galaga 9,884 to 9,170 (-7.2%).
 
 1. **No sprite work on a line with no sprite.**
    Changes: in `InfoNES_DrawLine`, clear the sprite buffer and call
