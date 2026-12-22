@@ -29,8 +29,8 @@
  * reach that field's two slots and n's top only), so a pair is never written while shown. /VIDTRACE.TXT in a
  * session: core 1's seq (the header's, an entry's field in A8-A12) counts slots, two a field; ready is ns_n,
  * underruns ns_reps() (one too many in the few cycles between core 1's ++seq and its stamp; exact once core 1
- * stops: at QUIT, when ns_frame returns 1, vid_ready and vid_underruns take ns_n and ns_reps() for /NESTIME.TXT;
- * kept apart from nes_run, where the same call re-laid emulate_atr400's spill slots). The sound: the frame's
+ * stops: at QUIT, when ns_frame returns 1, vid_ready and vid_underruns take ns_n and ns_reps() for nes_run's
+ * /NESTIME.TXT). The sound: the frame's
  * samples (262, one a NES scan line; the first frame's 242) through nes_level, the last held to the field's end
  * (a PAL ANTIC's 312), field 0 up from silence (vid_fade_in). ESC (nes_quit_key, in the inputs below; or a
  * VID_REG_STOP, which nplayer doesn't write): the frame's field, then the fade's (vid_fade_audio, its last record,

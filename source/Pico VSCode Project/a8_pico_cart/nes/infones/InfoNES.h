@@ -396,8 +396,8 @@ int InfoNES_Reset();
 /* Initialize PPU */
 void InfoNES_SetupPPU();
 
-/* Set up a Mirroring of Name Table */
-void InfoNES_Mirroring(int nType);
+/* Set up a Mirroring of Name Table (A8PicoNES, UPSTREAM.md edit 14: C linkage, for nes_video.c's nes_write) */
+extern "C" void InfoNES_Mirroring(int nType);
 
 /* Region selectors for InfoNES_SetRegion() / InfoNES_Main(). */
 #define INFONES_REGION_NTSC  0

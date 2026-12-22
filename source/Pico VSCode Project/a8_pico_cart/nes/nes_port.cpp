@@ -52,9 +52,10 @@ int nes_start(const uint8_t hdr[16], const uint16_t *list, uintptr_t base)
 	InfoNES_SetRegion(INFONES_REGION_NTSC);
 	InfoNES_Init();						// RAM, SRAM, PPURAM, SPRRAM: nes_alloc (the reset below takes the sound's 40 bytes)
 	memcpy(&NesHeader, hdr, 16);
-	// the views (nes_video.c): the program in place, the graphics in place or, with no graphics ROM in the header, the
-	// cartridge's graphics RAM: PPURAM's first 8K (InfoNES_SetupPPU's pattern tables, cleared by the reset below)
-	nes_map(list, base, NesHeader.byRomSize, NesHeader.byVRomSize ? 0 : (uintptr_t)PPURAM);
+	// the cartridge (nes_video.c): its type and list for the views, the program in place, the graphics in place or, a
+	// board with graphics RAM, PPURAM's first 8K (InfoNES_SetupPPU's pattern tables, cleared by the reset below); the
+	// views filled by the reset's mapper init (Map0_Init: the latch's power-on write), before the 6502's reset vector
+	nes_map(hdr, list, base, (uintptr_t)PPURAM);
 	ROM = NULL;							// nothing reads through ROM or VROM (NULL): nes_prg and nes_chr do
 	InfoNES_MemorySet(SRAM, 0, SRAM_SIZE);
 	if (InfoNES_Reset() < 0)

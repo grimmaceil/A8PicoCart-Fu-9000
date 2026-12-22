@@ -686,7 +686,7 @@ static void dmcClearIrq()
 }
 
 /* Run the output timer up to cycle now */
-static void NES_RAM(dmcAdvance)(uint32_t now)
+static void dmcAdvance(uint32_t now)
 {
   ApuDmcIrq_t &d = ApuDmcIrq;
   for (;;)

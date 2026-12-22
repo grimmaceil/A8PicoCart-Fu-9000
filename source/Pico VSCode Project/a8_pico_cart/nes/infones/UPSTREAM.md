@@ -21,7 +21,8 @@ the line ends are LF, by this repo's `.gitattributes`): `InfoNES.cpp`,
 `zapper.h`, `LICENSE`.
 
 Not taken: the other mappers, `InfoNES_Mapper.cpp` (its table: ours is
-`../nes_mapper0.cpp`, mapper 0 alone), `InfoNES_NSF.cpp`, `InfoNES_FDS.cpp`,
+`../nes_mapper0.cpp`: mappers 0, 2, 3, 7 and 66 on mapper 0's init, edit 14),
+`InfoNES_NSF.cpp`, `InfoNES_FDS.cpp`,
 `InfoNES_Region.cpp`, `InfoNES_pAPU_Vrc7.cpp`, and all of upstream's SD card,
 USB, DVI, menu and settings code. The three headers its submodules supply are
 `../shim/`.
@@ -161,11 +162,28 @@ Every change to the files above since the import commit
    past `.bss` and `nes_open` copies in from flash), where edit 1 took
    their `__not_in_flash_func(name)` away. `InfoNES.cpp`:
    `InfoNES_SetLineBuffer`, `InfoNES_HSyncDraw`, `InfoNES_Cycle`,
-   `InfoNES_HSync`, `InfoNES_DrawLine`; `InfoNES_pAPU.cpp`: `dmcAdvance`,
+   `InfoNES_HSync`, `InfoNES_DrawLine`; `InfoNES_pAPU.cpp`:
    `ApuWriteWave1-5`, `ApuRenderingWave1-5`, `InfoNES_pAPUHsync`. The
    code is the same; their calls into flash (`K6502_Step`,
    `getPassedClocks`, the SDK's divide and `memset`, the once-a-frame
-   calls) go through the linker's veneers.
+   calls) go through the linker's veneers. (`dmcAdvance` was in the set
+   from Task C1 to D3: its live callers are the 6502's DMC register
+   handlers, in flash, so it is back in flash, its definition edit 1's.)
+14. The cartridge's boards (Task D3): mappers 0, 2, 3, 7 and 66, one
+   latch each, are `../../nes_video.c`'s engine (a row a type: which
+   bits switch which slots of the program and graphics views, the one
+   screen; `nes_map`, `nes_write`):
+   - `../nes_mapper0.cpp`'s `MapperTable` has the five numbers, each with
+     `Map0_Init`.
+   - `mapper/InfoNES_Mapper_000.cpp`: `Map0_Init` sets `MapperWrite` to
+     `nes_write` (for `Map0_Write`, which stays, unused) and ends its
+     bank setup with `nes_write(0x8000, 0)`, the latch's power-on value
+     (no page gives one; 0 as emulators), which fills the views before
+     the 6502's reset vector is read and sets mapper 7's one screen after
+     `InfoNES_SetupPPU`'s header mirroring.
+   - `InfoNES.h`: `InfoNES_Mirroring` is `extern "C"`, so `nes_write`
+     (C) sets mapper 7's one screen through it (`InfoNES.cpp` defines it
+     after that declaration: the same code, a C symbol).
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.

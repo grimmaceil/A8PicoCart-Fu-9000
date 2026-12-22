@@ -968,6 +968,15 @@ as first handed over (2026-12-20, md5 a77111dd; 80abe109 moves only
 both buses: PASS, 45 fields, no underruns, under a minute a run; its 44
 timed frames busy 9,595 us on average, 5,108 to 14,589 by rp2040js's
 count (Galaga, 32K, `NES_ROM2`, on a 400/800: 9,659, 4,968 to 14,871).
+`NES_ROM3=BANKED.NES`, a banked game if given (Task D3: Super Mario Bros -
+Duck Hunt (U), mapper 66, whose menu switches its 8K of graphics twice a
+frame from frame 9, so fields 40 and 41 are drawn through switched slots),
+once on an 800XL with SELECT. `run_tests.sh` plays the two banked games of
+Task D3 on the host too (`nes_host`, 1,500 frames, Start at 310, 610, 910
+and 1210: into play, a pause, play), each named by its own variable and
+taken only by its size and CRC-32 (`NES_ID`; SKIP for any other file):
+`NES_CONTRA` (Contra (U), 131,088 bytes, `C50A8304`: mapper 2, graphics RAM)
+and `NES_SMBDH` (Super Mario Bros - Duck Hunt (U), 81,936, `666EE28E`).
 
 ## The bench: `bench.py`
 

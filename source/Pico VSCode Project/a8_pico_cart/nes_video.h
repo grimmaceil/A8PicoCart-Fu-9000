@@ -44,9 +44,16 @@ extern uintptr_t nes_prg[72];
 extern uintptr_t nes_chr[24];
 #define NES_TILE(ch, t12)	((const uint8_t *)(nes_chr[(((ch) + 1) >> 5) + ((ch) >> 6) + (t12)] + ((ch) << 4)))
 #define NES_PPU(a)			((uint8_t *)(nes_chr[((((a) >> 4) + 1) >> 5) + ((a) >> 10)] + ((a) & 0xFFF)))
-void nes_map(const uint16_t *list, uintptr_t base, unsigned prg16k, uintptr_t vram);	// fills nes_prg and nes_chr from the
-									// file's sector list (nes_start's); vram 0: the file's 8K of graphics ROM after its
-									// program, else the cartridge's 8K of graphics RAM there (PPURAM's first 8K)
+// The cartridge (nes_video.c, Task D3): its board's type from the header (mappers 0, 2, 3, 7, 66: one latch at
+// $8000-$FFFF each), over the file's sector list (nes_start's). nes_map takes the type, the list and, for a board with
+// graphics RAM, vram (PPURAM's first 8K, which the graphics view's words then point into); it fills no ROM word: the
+// mapper's init (Map0_Init, inside InfoNES_Reset after the name tables' setup) writes the latch's power-on 0 through
+// nes_write, which fills the views. nes_write is MapperWrite, a 6502 write to $8000-$FFFF (K6502_rw.h): the latch's
+// banks, each slot whose bank changed refilled from the list, and mapper 7's one screen
+void nes_map(const uint8_t hdr[16], const uint16_t *list, uintptr_t base, uintptr_t vram);
+void nes_write(uint16_t a, uint8_t v);
+void InfoNES_Mirroring(int nType);	// InfoNES.cpp's name tables, its numbers (0 horizontal, 1 vertical, 2 one screen
+									// $2400, 3 one screen $2000, 4 four): C linkage for nes_write (UPSTREAM.md edit 14)
 
 // the picture, the sound and the file, as the Atari side takes them (nes_video.c; the pads: vpad.h); the sizes here,
 // the places in cart_ram in arena.h (firmware only: it needs ff.h)
@@ -79,7 +86,8 @@ void nes_pack(const uint16_t px[256], uint8_t a[40], uint8_t b[40]);	// field A:
 // on top) is capped
 #define NES_RAW_FULL	3584
 uint8_t nes_level(int raw);			// nes_sound's value -> 0-60
-const char *nes_check(const uint8_t hdr[16], unsigned len);	// the file's first 16 bytes and its size: NULL ok, else the menu's message (<= 31 characters)
+const char *nes_check(const uint8_t hdr[16], unsigned len);	// the file's first 16 bytes and its size: NULL ok, else the menu's
+									// message (<= 31 characters); the types and their sizes: nes_video.c's nes_types
 // /NESTIME.TXT's split (the measuring build, v0.0.10): a frame's sums, apart for frames drawn and not. The flash cache's
 // misses (XIP_CTRL's counters, nes_session.h's ns_frame) and a frame's time in parts by the 1 us timer, each mark taking
 // the time since the last into its part (nes_session.h's ns_mark; nes_mark from the emulator): the 6502 and the rest

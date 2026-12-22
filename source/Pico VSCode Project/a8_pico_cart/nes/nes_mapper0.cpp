@@ -1,7 +1,9 @@
-// The mapper table with mapper 0 alone (upstream's InfoNES_Mapper.cpp has them all), mapper 0's code, and a
-// definition of each symbol the linker found missing from the units not taken: each null, false or empty, so
-// the code behind them never runs (the list is the linker's: the host's, which has no --gc-sections to drop
-// InfoNES_Fin, asks for that one's names too)
+// The mapper table (upstream's InfoNES_Mapper.cpp has them all): the boards nes_video.c's engine plays (its
+// nes_types, which nes_check holds a file to), each with mapper 0's init (its hooks, the write nes_write and the
+// latch's power-on 0: UPSTREAM.md edit 14), mapper 0's code, and a definition of each symbol the linker found missing
+// from the units not taken: each null, false or empty, so the code behind them never runs (the list is the
+// linker's: the host's, which has no --gc-sections to drop InfoNES_Fin, asks for that one's names too)
+#include "nes_video.h"
 #include "InfoNES.h"
 #include "InfoNES_System.h"
 #include "InfoNES_Mapper.h"
@@ -12,7 +14,7 @@
 #include "K6502.h"
 #include "settings.h"
 
-const struct MapperTable_tag MapperTable[] = {{0, Map0_Init}, {-1, NULL}};
+const struct MapperTable_tag MapperTable[] = {{0, Map0_Init}, {2, Map0_Init}, {3, Map0_Init}, {7, Map0_Init}, {66, Map0_Init}, {-1, NULL}};
 
 BYTE *DRAM;	// the Disk System's RAM (upstream's InfoNES_Mapper.cpp has it)
 

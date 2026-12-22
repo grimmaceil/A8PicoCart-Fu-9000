@@ -1,16 +1,18 @@
 // The NES emulator on the host (run_nes_host.sh): the firmware's core and nes_port.cpp driven through
-// nes_video.h's C interface, as atari_cart.c drives them. The pads are let go but for Start at frames 310-319: a
-// title screen is silent, so the game starts and plays its tune (the sound's peak). The game's file sectors are
+// nes_video.h's C interface, as nes_session.c drives them. The pads are let go but for Start at frames 310-319, and
+// again every 300 frames (610-619, 910-919, ...: past a menu or a title into play, then a pause and play again; Task
+// D3): a title screen is silent, so the game starts and plays its tune (the sound's peak). The game's file sectors are
 // put at scattered places, read only, as the cart's flash file system may have them: a read that takes the file for
 // one piece shows as a wrong picture or a fault, a store into them (the graphics ROM's, Task D2) a fault. The machine's lines (Task P2, nes_dlist: NTSC NES 8-231, 224; with pal,
 // PAL's 0-238, 239), one to one, no blend. The checks: nes_frame called N times, a picture on every other one
 // (FrameSkip 1); each picture's lines nes_y0 to nes_y0 + nes_ny - 1 once each and in order, none in a frame without
 // one; 262 sound samples between two frames (one a scan line: ApuQual's third row). Printed: the peak sound value
-// (nes_level's full scale, NES_RAW_FULL). Pictures at frames 120, 300 (the title) and N - 1 (the game; each the last
-// picture drawn), PGM, nes_ny rows: fNNN-a (field A, GTIA 9: luminance x 17), fNNN-b (field B, GTIA 10: code x 34),
-// fNNN-hip (160 colour clocks: the two mixed as the eye sees HIP). And all of it, to compare two builds byte for byte
-// (Task B3: a change meant to keep the picture and sound): pic.raw, every picture's A then B (nes_ny x 40 bytes each,
-// in order), and snd.raw, every sample (int16, the host's byte order).
+// (nes_level's full scale, NES_RAW_FULL). Pictures at frames 120, every 300th (300: the title) and N - 1 (the game;
+// each the last picture drawn; a run of 600 frames: 120, 300, 599), PGM, nes_ny rows: fNNN-a (field A, GTIA 9:
+// luminance x 17), fNNN-b (field B, GTIA 10: code x 34), fNNN-hip (160 colour clocks: the two mixed as the eye sees
+// HIP). And all of it, to compare two builds byte for byte (Task B3: a change meant to keep the picture and sound):
+// pic.raw, every picture's A then B (nes_ny x 40 bytes each, in order), and snd.raw, every sample (int16, the host's
+// byte order).
 // Usage: nes_host game.nes N OUTDIR [pal]
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,7 +60,7 @@ static void pgm(const char *what, int w, const uint8_t *p)
 
 int nes_frame(uint8_t pad[2], int drawn)
 {
-	pad[0] = frames - 310u < 10 ? 8 : 0;	// Start (bit 3)
+	pad[0] = frames >= 310 && (frames - 310) % 300 < 10 ? 8 : 0;	// Start (bit 3)
 	pad[1] = 0;
 	badline += next != (drawn ? nes_y0 + nes_ny : nes_y0);	// a picture ends with its last line; a frame without one has none
 	next = nes_y0;
@@ -67,7 +69,7 @@ int nes_frame(uint8_t pad[2], int drawn)
 	pictures += drawn;
 	if (drawn)
 		fwrite(A[nes_y0], 40, nes_ny, pics), fwrite(B[nes_y0], 40, nes_ny, pics);
-	if (frames == 120 || frames == 300 || frames == N - 1) {
+	if (frames == 120 || (frames && frames % 300 == 0) || frames == N - 1) {
 		static uint8_t a[240][80], b[240][80], h[240][160];
 		for (int r = 0; r < nes_ny; r++)
 			for (int x = 0; x < 160; x++) {
@@ -120,7 +122,7 @@ int main(int argc, char **argv)
 	nes_main();
 	int ok = frames == N && pictures == N / 2 && !badline && !badsnd;
 	printf("nes_host: %d frames, %d pictures; line faults %d, sound count faults %d; peak sound %d\n"
-		"nes_host: pictures %s/f120-*.pgm, f300-*.pgm, f%03d-*.pgm\nnes_host: %s\n",
+		"nes_host: pictures %s/f120-*.pgm, f300-*.pgm (every 300th), f%03d-*.pgm\nnes_host: %s\n",
 		frames, pictures, badline, badsnd, peak, dir, N - 1, ok ? "PASS" : "FAIL");
 	return !ok;
 }
