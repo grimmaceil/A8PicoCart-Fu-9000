@@ -57,7 +57,8 @@ static uint32_t ns_lap;					// the timer at the split's last mark (ns_mark)
 static uint32_t ns_f[NES_SUMS];			// this frame's parts so far (nes_video.h's NES_CPU to NES_WAIT, us)
 static uint16_t ns_k;					// this frame's samples so far ...
 static uint8_t ns_audio[VID_LINES];		// ... as levels
-static uint16_t ns_keep[256];			// a shared row's first line (nes_blend), till its second (.bss: 512 bytes)
+static uint16_t ns_keep[256] __attribute__((aligned(4)));	// a shared row's first line (nes_blend), till its second
+										// (.bss: 512 bytes; nes_pack reads words)
 static uint8_t ns_p;					// P down at the inputs' last read: a press is P down with this 0
 static const uint8_t ns_colbk[VID_ROWS] = {0};
 #define NS_SCAN		16					// the trace's newest entries ns_frame reads for the inputs (a field makes 9)

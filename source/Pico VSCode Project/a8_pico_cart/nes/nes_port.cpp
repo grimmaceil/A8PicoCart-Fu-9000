@@ -7,7 +7,7 @@
 
 WORD NesPalette[64];		// the NES colours' grey levels: nes_start copies nes_grey in (WORD: InfoNES_System.h's type)
 
-static WORD buf[256];		// the line InfoNES_DrawLine draws, then nes_line takes
+static WORD buf[256] __attribute__((aligned(4)));	// the line InfoNES_DrawLine draws, then nes_line takes (nes_pack reads words)
 static uint8_t drawn;		// a picture was finished since the last pad read (InfoNES_LoadFrame)
 
 void InfoNES_PreDrawLine(int) { InfoNES_SetLineBuffer(buf, 256); nes_mark(NES_CPU); }	// (the picture's part from here: nes_video.h)

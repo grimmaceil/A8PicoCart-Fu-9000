@@ -1810,9 +1810,6 @@ void InfoNES_DrawLine()
     // Reset Scanline Sprite Count
     PPU_R2 &= ~R2_MAX_SP;
 
-    // Reset sprite buffer
-    InfoNES_MemorySet(pSprBuf, 0, sizeof pSprBuf);
-
     const int patternTableIdSP88 = PPU_R0 & R0_SP_ADDR ? 1 : 0;
     const int bankOfsSP88 = patternTableIdSP88 << 2;
 
@@ -1841,6 +1838,14 @@ void InfoNES_DrawLine()
         break;
 
     }
+
+    /* A8PicoNES (UPSTREAM.md edit 8): the buffer cleared and merged only on a
+       line with a sprite. compositeSprite writes a pixel only where the buffer
+       is not 0, so a line without one is the background as drawn; the clear
+       and the merge are 1,576-1,780 of a drawn line's ~6,500 cycles */
+    nSprCnt = nIdx;
+    if (nSprCnt)
+      InfoNES_MemorySet(pSprBuf, 0, sizeof pSprBuf);
 
     while (nIdx--)
     {
@@ -2025,7 +2030,8 @@ void InfoNES_DrawLine()
     //   pPoint -= (NES_DISP_WIDTH - PPU_Scr_H_Bit);
 
 #if 1
-    compositeSprite(PalTable + 0x10, pSprBuf, pPoint);
+    if (nSprCnt)  // (edit 8)
+      compositeSprite(PalTable + 0x10, pSprBuf, pPoint);
 #else
     {
       const auto *pal = &PalTable[0x10];

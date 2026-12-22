@@ -89,6 +89,20 @@ Every change to the files above since the import commit
    `/NESTIME.TXT`'s split, the measuring build (v0.0.10). Each call takes
    the 1 us timer and books the time since the last mark (the firmware's
    `nes_session.h`; the host test's does nothing).
+8. `InfoNES.cpp` (`InfoNES_DrawLine`): the sprite buffer's clear moves
+   after the scan of the 64 sprites and, with `compositeSprite`, runs only
+   when the scan found one (`nSprCnt`, declared and unused upstream, holds
+   the count). `compositeSprite` writes a pixel only where the buffer is not
+   0, so a line with no sprite is drawn as before; the clear and the merge
+   were 1,576-1,780 cycles of every drawn line (Task B3, the cycle notes'
+   option 1). The sprite clipping (`R1_CLIP_SP`) after it runs as before.
+9. `K6502_rw.h` (`K6502_Read`): `if (wAddr >= 0x8000)` is
+   `if (__builtin_expect(wAddr >= 0x8000, 1))`: -O3 had laid the ROM read
+   out as `step()`'s cold path (the opcode fetch behind a taken branch, a
+   handler's operand read a `bl` away and a `bl` back). With it,
+   `-fno-data-sections -fsection-anchors` for `K6502.cpp` in
+   `../../CMakeLists.txt`: the 6502's globals from one base. `step()`
+   21,972 bytes to 19,700 (Task B3, the cycle notes' option 2).
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.

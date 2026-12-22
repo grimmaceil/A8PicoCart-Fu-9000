@@ -2,7 +2,8 @@
 // table, the line map (NES lines 5-234 to the 192 rows, a group of six's
 // fifth and sixth lines blended into one: nes_mix, nes_blend), the HIP packer
 // (NES columns 8-247 to field A's 80 GTIA 9 pixels and field B's 80 GTIA 10
-// codes, against the rule written out here), the two pads from the six
+// codes, against the rule written out here and, on 200,000 random lines,
+// the packer before Task B3's word packer), the two pads from the six
 // input registers, the sound level, the iNES check, the program ROM's
 // sector table (nes_map, written before this test: pinned here), the
 // busy-time statistics and /NESTIME.TXT's text (with the split's five
@@ -18,7 +19,7 @@
 static int failures, cases;
 #define CHECK(c) do { cases++; if (!(c)) { failures++; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
-static uint16_t px[256];
+static uint16_t px[256] __attribute__((aligned(4)));	// (nes_pack reads words: its line buffers are 4-aligned)
 static uint8_t a[40], b[40];
 static void fill(uint16_t *p, uint16_t v) { for (int i = 0; i < 256; i++) p[i] = v; }
 
@@ -35,6 +36,21 @@ static void pack_ref(const uint16_t *p, uint8_t *ra, uint8_t *rb)
 		if (c > 7) c = 7;
 		ra[i >> 1] |= A << (i & 1 ? 0 : 4);
 		rb[i >> 1] |= c << (i & 1 ? 0 : 4);
+	}
+}
+
+// nes_pack before Task B3 (v0.0.10's, word for word: one loop, a pixel a load): the word packer must give its bytes
+static void pack_old(const uint16_t px[256], uint8_t a[40], uint8_t b[40])
+{
+	const uint16_t *p = px + NES_X0;
+	unsigned p0 = p[0] & 15, p1 = p[1] & 15;
+	for (int j = 0; j < 40; j++, p += 6) {
+		unsigned p2 = p[2] & 15, p3 = p[3] & 15, p4 = p[4] & 15, p5 = p[5] & 15, p6 = p[6] & 15, p7 = p[7] & 15;
+		unsigned h = (p1 + 2 * (p2 + p3) + p4 + 9) * 171 >> 11, l = (p4 + 2 * (p5 + p6) + p7 + 9) * 171 >> 11;
+		a[j] = ((p0 + p1 + p2 + 1) * 171 >> 9) << 4 | (p3 + p4 + p5 + 1) * 171 >> 9;
+		b[j] = (h - (h >> 3)) << 4 | (l - (l >> 3));	// 8 (a white run) -> 7
+		p0 = p6;
+		p1 = p7;
 	}
 }
 
@@ -92,7 +108,7 @@ static void mix_cases(void)
 static void picture_cases(void)
 {
 	static uint8_t A[192][40], B[192][40];
-	static uint16_t keep[256];
+	static uint16_t keep[256] __attribute__((aligned(4)));
 	memset(A, 0x5A, sizeof A);		// (not a flat level's byte: a row never packed shows)
 	for (int y = 0; y < 240; y++) {
 		const uint16_t *l = px;
@@ -126,17 +142,21 @@ static void pack_cases(void)
 	fill(px, 0); px[8] = px[9] = px[10] = 15; nes_pack(px, a, b); CHECK(a[0] == 0xF0); CHECK((b[0] >> 4) == 4);
 	fill(px, 0); px[7] = 15; nes_pack(px, a, b); CHECK(a[0] == 0 && b[0] == 0);		// column 7 is not shown
 	fill(px, 0); px[248] = 15; nes_pack(px, a, b); CHECK(a[39] == 0);				// A stops at column 247
-	// random lines (the backdrop mark at random too) against the rule: every sum of either weighting met
-	uint8_t ra[40], rb[40];
-	int bad = 0;
+	// 200,000 random lines (the backdrop mark at random too) against the rule and the packer before Task B3: every sum
+	// of either weighting met; a third of the lines every bit at random (the masks' work)
+	uint8_t ra[40], rb[40], oa[40], ob[40];
+	int bad = 0, old = 0;
 	srand(1);
-	for (int n = 0; n < 4000; n++) {
-		for (int i = 0; i < 256; i++) px[i] = (rand() & 0x8000) | (n & 1 ? rand() & 15 : 12 + (rand() & 3));
+	for (int n = 0; n < 200000; n++) {
+		for (int i = 0; i < 256; i++) px[i] = n % 3 == 2 ? rand() & 0xFFFF : (rand() & 0x8000) | (n & 1 ? rand() & 15 : 12 + (rand() & 3));
 		nes_pack(px, a, b);
 		pack_ref(px, ra, rb);
+		pack_old(px, oa, ob);
 		bad += memcmp(a, ra, 40) != 0 || memcmp(b, rb, 40) != 0;
+		old += memcmp(a, oa, 40) != 0 || memcmp(b, ob, 40) != 0;
 	}
 	CHECK(bad == 0);
+	CHECK(old == 0);
 }
 
 // nes_pads: bit 0 A, 1 B, 2 Select, 3 Start, 4 Up, 5 Down, 6 Left, 7 Right; all Atari inputs are 0 = down.

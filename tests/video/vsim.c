@@ -479,7 +479,7 @@ static uint8_t vid_in[6];
 static uint8_t lv[VID_LINES];		// this frame's levels so far
 static int nlv;
 static uint32_t npic;				// pictures delivered: the next one's lines go to xp[npic & 7]
-static uint16_t xkeep[256];			// nes_blend's for xp (the session has its own, ns_keep)
+static uint16_t xkeep[256] __attribute__((aligned(4)));	// nes_blend's for xp (the session has its own, ns_keep; nes_pack reads words)
 static long nframes, heap, loud;	// nes_frame's calls; nes_alloc's bytes; frames with sound
 static uint8_t in_val[6];			// the six as the 6502 last read them (ns_open's idle till then)
 static uint8_t kpad[2];				// key='s NES buttons, pad 1's and pad 2's (none: key, esc, p)

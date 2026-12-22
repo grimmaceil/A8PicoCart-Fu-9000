@@ -110,18 +110,31 @@ int nes_blend(int y, const uint16_t **px, uint16_t keep[256])
  x is at most 46 and 99 here). Bit 15 (InfoNES's backdrop mark) is not looked
  at. A byte a step: six NES columns, B reads two more (the last byte px[249]),
  which are the next byte's first two.
+ Two pixels a 32-bit word, a pass a field (Task B3, the cycle notes' option
+ 5): px is 4-aligned (InfoNES's line buffer, nes_port.cpp; ns_keep), column
+ 8 starts a word and a step is three words. A word & 0x000F000F is two levels,
+ the left one low (little-endian); a sum of halves keeps each in its half (at
+ most 45), (uint16_t) takes the low one. One field's few live values a pass
+ fit the M0+'s eight low registers (one loop for both spilled): 98 cycles a
+ byte pair to about 91 (the survey: -108 us a frame on Pac-Man's start). The
+ same bytes as the one-loop packer on 200,000 random lines (tests/test_nes.c).
 */
 void nes_pack(const uint16_t px[256], uint8_t a[40], uint8_t b[40])
 {
-	const uint16_t *p = px + NES_X0;
-	unsigned p0 = p[0] & 15, p1 = p[1] & 15;
-	for (int j = 0; j < 40; j++, p += 6) {
-		unsigned p2 = p[2] & 15, p3 = p[3] & 15, p4 = p[4] & 15, p5 = p[5] & 15, p6 = p[6] & 15, p7 = p[7] & 15;
-		unsigned h = (p1 + 2 * (p2 + p3) + p4 + 9) * 171 >> 11, l = (p4 + 2 * (p5 + p6) + p7 + 9) * 171 >> 11;
-		a[j] = ((p0 + p1 + p2 + 1) * 171 >> 9) << 4 | (p3 + p4 + p5 + 1) * 171 >> 9;
-		b[j] = (h - (h >> 3)) << 4 | (l - (l >> 3));	// 8 (a white run) -> 7
-		p0 = p6;
-		p1 = p7;
+	const uint32_t __attribute__((may_alias)) *p = (const uint32_t *)(px + NES_X0), *q = p;	// (words over uint16_t)
+	const uint32_t M = 0x000F000F;
+	for (int j = 0; j < 40; j++, p += 3) {
+		uint32_t w0 = p[0] & M, w1 = p[1] & M, w2 = p[2] & M;	// p0 | p1 << 16, p2 | p3 << 16, p4 | p5 << 16
+		a[j] = ((uint16_t)(w0 + (w0 >> 16) + w1) + 1) * 171 >> 9 << 4 | ((w1 >> 16) + (uint16_t)(w2 + (w2 >> 16)) + 1) * 171 >> 9;
+	}
+	uint32_t w0 = q[0] & M;									// p0 | p1 << 16: the step before's p6 | p7 << 16
+	for (int j = 0; j < 40; j++, q += 3) {
+		uint32_t w1 = q[1] & M, w2 = q[2] & M, w3 = q[3] & M;	// p2 | p3 << 16, p4 | p5 << 16, p6 | p7 << 16
+		unsigned p4 = (uint16_t)w2;
+		unsigned h = ((w0 >> 16) + 2 * (uint16_t)(w1 + (w1 >> 16)) + p4 + 9) * 171 >> 11;
+		unsigned l = (p4 + 2 * ((w2 >> 16) + (uint16_t)w3) + (w3 >> 16) + 9) * 171 >> 11;
+		b[j] = (h - (h >> 3)) << 4 | (l - (l >> 3));		// 8 (a white run) -> 7
+		w0 = w3;
 	}
 }
 

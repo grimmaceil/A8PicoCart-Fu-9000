@@ -77,7 +77,11 @@ static inline BYTE K6502_Read(WORD wAddr)
  */
   BYTE byRet;
 
-  if (wAddr >= 0x8000)
+  /* A8PicoNES (UPSTREAM.md edit 9): the hint puts the ROM read on step()'s
+     straight path. -O3 had laid it out as the cold one: the opcode fetch
+     behind a taken branch, a handler's operand read a bl out of line and a
+     bl back, 6 cycles of jumps (the cycle notes, option 2) */
+  if (__builtin_expect(wAddr >= 0x8000, 1))
   {
     /* This is the single hottest branch in the emulator: every opcode
        fetch and most operand fetches land here. Anything added to it is

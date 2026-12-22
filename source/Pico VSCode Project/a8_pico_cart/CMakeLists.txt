@@ -97,6 +97,10 @@ set_source_files_properties(
     PROPERTIES COMPILE_DEFINITIONS NDEBUG
     COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-unused-function;-Wno-cast-function-type;-Wno-maybe-uninitialized"
 )
+# the 6502's registers and clock (PC, A, X, Y, SP, F, g_wPassedClocks ...) as one .bss block reached from one base
+# (a section anchor) in place of a literal each: K6502.cpp alone (the cycle notes, option 2). Its .bss leaves
+# SORT_BY_NAME's per-variable order for one input section: every RAM address after it may move (engine_identity)
+set_property(SOURCE ${CMAKE_CURRENT_LIST_DIR}/nes/infones/K6502.cpp APPEND PROPERTY COMPILE_OPTIONS "-fno-data-sections;-fsection-anchors")
 
 target_include_directories(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}
