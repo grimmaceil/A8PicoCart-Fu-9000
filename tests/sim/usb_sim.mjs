@@ -14,7 +14,8 @@
  * firmware's main loop goes on, that the data pins are driven only with
  * nothing on the bus, and that the report says what the model was told to
  * do (errors above a flash clock, no direct reads, a flash chip that leaves
- * its continuous read mode). What it can't show: anything about the real
+ * its continuous read mode); in every run, that the USB boot clears a video
+ * trace's magic left in RAM. What it can't show: anything about the real
  * flash chip or the real SSI. The times in the report are this model's
  * (clocks per transfer times the divider, plus xfer= cycles), not the chip's.
  *
@@ -117,6 +118,10 @@ for (let off = 0; off + 512 <= uf2.length; off += 512) {
 mcu.flash.set(readFileSync(new URL('./flashfs.img', import.meta.url)), 1024 * 1024);
 mcu.core.PC = 0x10000000;
 mcu.peripherals[0x40064].readUint32 = (offset) => (offset === 8 ? 0x100 : 0);	// CHIP_RESET: a power-on
+// a video trace kept in RAM, as a reset in mid-video leaves it (atari_cart.h's vtrace_t: VT_MAGIC its first word, at
+// cart_ram + arena.h's AR_VT): the USB boot must clear the magic (main.c: TinyUSB's .bss lies in the trace's place)
+const VT_AT = symbolAt('cart_ram') - 0x20000000 + 71792;
+mcu.sramView.setUint32(VT_AT, 0x56545243, true);
 
 const failures = [];
 const fail = (msg) => { if (failures.length < 12 && !failures.includes(msg)) failures.push(msg); };
@@ -393,6 +398,7 @@ if (died !== null) {
 	for (let p = 0; p < BUS_PINS; p++) if (mcu.gpio[p].outputEnable) fail(`GPIO ${p} is still driven after the run`);
 }
 if (driven & ~0x1fe000) fail(`bus pins other than D0-D7 were driven: ${hex(driven)}`);
+if (mcu.sramView.getUint32(VT_AT, true)) fail(`the video trace's magic still ${hex(mcu.sramView.getUint32(VT_AT, true))} after the USB boot`);
 if (!FREE && driven) fail(`D0-D7 were driven with the bus ${BUS}: ${hex(driven)}`);
 if (BUS === 'later' && !atariOn) fail('the Atari was never switched on (no divider-2 setting)');
 if (refused && ssiWrites) fail(`the SSI was written ${ssiWrites} times in a run that was refused`);

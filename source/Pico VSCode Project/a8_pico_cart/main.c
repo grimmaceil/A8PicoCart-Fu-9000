@@ -30,6 +30,13 @@
 #include "atari_cart.h"
 #include "fatfs_disk.h"
 #include "flash_test.h"
+#include "ff.h"			// (arena.h's needs: the trace's place, AR_VT)
+#include "bigcart.h"
+#include "bank3.h"
+#include "reset_sled.h"
+#include "video.h"
+#include "nes_video.h"
+#include "arena.h"
 
 void cdc_task(void);
 
@@ -82,11 +89,14 @@ int main(void)
   printf("Start up\n");  
 
   // init device stack on configured roothub port. First TinyUSB's .bss, which lies in the arena (memmap_custom.ld's
-  // .usb_bss: an Atari boot's RAM, not crt0's .bss), zeroed; then TinyUSB's RAM code (its interrupt, the endpoints)
-  // and the flash test's (F, T), USB's set in the menu's slot (atari_cart.h's ov_load): for the whole boot. Without
-  // them no serial port, and no 'B' to flash the cart with its case closed
-  extern uint8_t __usb_bss_start[], __usb_bss_end[];
+  // .usb_bss: an Atari boot's RAM, not crt0's .bss), zeroed, and the video trace's magic with it (its first word:
+  // the .bss lies in the trace's place, arena.h's AR_VT, so a trace kept over this boot, RAM kept through a reset, is
+  // whole no longer, and the next Atari start must not write it to /VIDTRACE.TXT); then TinyUSB's RAM code (its
+  // interrupt, the endpoints) and the flash test's (F, T), USB's set in the menu's slot (atari_cart.h's ov_load): for
+  // the whole boot. Without them no serial port, and no 'B' to flash the cart with its case closed
+  extern uint8_t __usb_bss_start[], __usb_bss_end[], cart_ram[];
   memset(__usb_bss_start, 0, __usb_bss_end - __usb_bss_start);
+  *(uint32_t *)(void *)&cart_ram[AR_VT] = 0;
   ov_load(usb);
   tud_init(BOARD_TUD_RHPORT);
 
