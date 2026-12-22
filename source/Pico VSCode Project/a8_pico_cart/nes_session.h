@@ -13,7 +13,9 @@
  * showing (A, GTIA 9's 80 luminances, into the pair's first; B, GTIA 10's codes, into its second; rows 0-101 at
  * $A000, 102-191 at $B000), and the fields from the one its nes_frame makes show them (vid_cur): field n window
  * cur * 2 + (n & 1) with PRIOR VID_PRIOR_LUM (even n) or VID_PRIOR_HIP10 (odd) on the picture's lines, so a
- * picture's two fields are its A and B (nplayer set GTIA 10's eight registers to 2c once); COLBK 0. Core 1 plays
+ * picture's two fields are its A and B (nplayer set GTIA 10's eight registers to 2c once, and COLBK 0: the
+ * records' COLBKs, ns_colbk's 0, aren't read; v0.0.13: PRIOR once a field, record VID_FIRST's +0 after step 0,
+ * so the field's blank lines show under it too: $81 on odd n, where the records say $41, unread). Core 1 plays
  * a field again when this one is late (an underrun: the same record block and window, cart_engines.h): that
  * field shows twice, its PRIOR with its own window, never the other's. The sound: the frame's samples (262, one a
  * NES scan line; the first frame's 242) through nes_level, the last held to the field's end (a PAL ANTIC's 312),
@@ -119,13 +121,13 @@ static inline void ns_sound(int raw)
 // 6502's, marked here: ns_lap its end), the wait for the ring below (its own field's only: not a pause's or the fade's)
 static inline int ns_frame(uint8_t pad[2], int drawn)
 {
-	uint32_t a = xip_ctrl_hw->ctr_acc, h = xip_ctrl_hw->ctr_hit;
+	uint32_t a = xip_ctrl_hw->ctr_acc, hit = xip_ctrl_hw->ctr_hit;	// (hit: the field loop's h is the trace's head)
 	xip_ctrl_hw->ctr_acc = 0, xip_ctrl_hw->ctr_hit = 0;		// (a write clears)
 	ns_mark(NES_CPU);
 	nes_split_t *s = &ns_time.s[drawn];
 	if (vid_ready) {		// (the first frame's time has the session's start in it: not counted)
 		nes_time_add(&ns_time, ns_lap - ns_t0);
-		s->n++, s->sum[NES_MISS] += a - h;
+		s->n++, s->sum[NES_MISS] += a - hit;
 		for (int k = NES_CPU; k < NES_SUMS; k++)
 			s->sum[k] += ns_f[k];
 	}

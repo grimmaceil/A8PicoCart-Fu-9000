@@ -26,13 +26,16 @@
 // Checked, besides the rest below: a field published for every NES frame; HIP: field n shows window cur * 2 +
 // (n & 1), what nes_blend and nes_pack give for the lines delivered (field A's on even n, B's on odd, on every
 // display line as the Atari reads it: a picture's two fields its A and B; both of the pair when its picture is
-// published), PRIOR $41 (GTIA 9) on even n and $81 (GTIA 10) on odd n on scan lines 32-223, $41 on the blank
-// lines, COLBK 0; field n's sound frame n's samples through nes_level, the last held to the field's end (a PAL
+// published), PRIOR once a field (nplayer's write after step 0, in line 0, the field's from its records; none from
+// the steps, once between two VID_REG_FIELDs) and the field's on every line but its last and 0, the blank ones too:
+// $41 (GTIA 9) on even n, $81 (GTIA 10) on odd n, on a field played again (an underrun) and after a VID_START
+// (RESET) as well; COLBK 0 (rinit's, below); the steps' AUDC1 at cycle 108; field n's sound frame n's samples
+// through nes_level, the last held to the field's end (a PAL
 // ANTIC's 312 lines: 50 held), field 0 up from silence (vid_fade_in's rule; a game's first frame is silent, so
 // frame 0's samples are made full scale: the ramp shows); the emulator's RAM NES_HEAP bytes; nes_time_t's busy
 // time the producer's own, 0 here (the waits for the Atari not in it), its split (nes_video.h) every counted frame
 // drawn or not, the parts before the waits that time to the microsecond, no misses (xip_ctrl_hw zeros). The inputs: at each VID_REG_FIELD and
-// VID_REG_START GRAFP0-3 and GRAFM 0 and $D012-$D019 $00,$02,...,$0E (rinit's); before each VID_REG_FIELD
+// VID_REG_START GRAFP0-3 and GRAFM 0, $D012-$D019 $00,$02,...,$0E and COLBK 0 (rinit's); before each VID_REG_FIELD
 // PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE each read and written to VID_REG_IN + 0-5 once, the value the
 // LDA before it loaded, in a blank line, from RAM, the next three bus cycles not the cart's; at every NES frame
 // vid_in the six as the 6502 last read them, the pads the emulator gets nes_pads's of those (the Atari's inputs
@@ -126,7 +129,8 @@
 // core's are 107-108 and 111-112: the right-hand overscan and ANTIC's
 // horizontal blank, 111-16, tests/ghdl), PRIOR, COLBK and AUDC1 at cycles
 // 108, 112 and 116 (the next line's 2; 3 where ANTIC takes its cycle 1)
-// exactly, the player's own timing; no 6502 cart read in its three bus
+// exactly, the player's own timing (source=nes: AUDC1 at 108, no PRIOR or
+// COLBK from a step); no 6502 cart read in its three bus
 // cycles after a write the cart works on (a $D5xx write, the WSYNC write:
 // core 1's time, as on a 400/800); no WSYNC write past cycle 103 (late:
 // the step ran past its line); the 6502 only in the window's start and the
@@ -595,6 +599,8 @@ static uint8_t lda_v;
 static uint8_t dmactl;
 static uint16_t dlist;
 static long prior_writes, late_wsync;
+static int pw;							// source=nes: nplayer's PRIOR writes since the last VID_REG_FIELD or VID_REG_START
+static long pblank;						// ... and the blank lines of GTIA 10 fields seen with its $81
 static long line_addr[VID_LINES_PAL];	// each scan line's screen address (ANTIC), -1 none
 static bool dl_ok, must_show, quitting;	// this frame: the display list read, a picture due (from the first start to the player's quit); the quit run
 static long shown, checked, hues;		// display lines shown (and checked against the file): this frame, in all; those of a mapped picture among them
@@ -677,6 +683,12 @@ static void next_cycle(void)
 		if (line == 8)
 			antic_frame();
 		antic_line(line);
+		if (nes && line && line < LN - 1 && must_show && !quitting && !resetting && !floated) {	// nplayer: the field's PRIOR, blank lines too
+			if (gtia[0x1B] != (seq1 & 1 ? 0x81 : 0x41))
+				err("field %u, line %ld: PRIOR $%02X, not the field's", seq1, line, gtia[0x1B]);
+			else
+				pblank += seq1 & 1 && (line < VID_FIRST || line >= VID_FIRST + VID_ROWS);
+		}
 	}
 	if (float_f >= 0 && !floated && frames == float_f && line == float_l && cyc == float_c) {
 		floated = true; cart = C_FLOAT; float_frame = frames; errs_at_float = errors; float_ncyc = ncyc;
@@ -729,13 +741,15 @@ static uint8_t audc[4];
 static int fade_level = 99;
 static bool fade_done;
 static long block_of(void) { return lp >= f1->code && lp <= lp_last ? (lp - f1->code) / VID_STRIDE - 1 : -1; }	// the step whose WSYNC moved the cart here
-static bool in_step(uint16_t p) { return (p >= PL(STEPA) && p < PL(STEPA) + 39) || (p >= PL(STEPB) && p < PL(STEPB) + 39) || (p >= PL(STEP) && p < PL(STEP) + 39); }
+// a step's bytes to its last write (AUDC4): vplayer's 13 instructions, 39; nplayer's 9, 27 (no PRIOR, COLBK)
+static bool in_step(uint16_t p) { int n = nes ? 27 : 39; return (p >= PL(STEPA) && p < PL(STEPA) + n) || (p >= PL(STEPB) && p < PL(STEPB) + n) || (p >= PL(STEP) && p < PL(STEP) + n); }
 static void block_write(uint16_t a, uint8_t v)
 {
 	long k = block_of();
 	if (k < 0) { err("a step's write to $%04X outside a field's records", a); return; }
-	if ((a == 0xD01B || a == 0xD01A || a == 0xD201) && acyc != (a == 0xD01B ? 108 : a == 0xD01A ? 112 : 2 + dma(aline, 1)))
-		err("block %ld writes $%04X at cycle %ld (PRIOR, COLBK, AUDC1: 108, 112, 116)", k, a, acyc);
+	if (nes && (a == 0xD01B || a == 0xD01A)) { err("block %ld writes $%04X: nplayer's steps write AUDC1-4 alone", k, a); return; }
+	if ((a == 0xD01B || a == 0xD01A || a == 0xD201) && acyc != (nes ? 108 : a == 0xD01B ? 108 : a == 0xD01A ? 112 : 2 + dma(aline, 1)))
+		err("block %ld writes $%04X at cycle %ld (PRIOR, COLBK, AUDC1: 108, 112, 116; nplayer's AUDC1: 108)", k, a, acyc);
 	if (a == 0xD01B || a == 0xD01A) {
 		// the line it lands before: the line's end (cycle 100 on: overscan, ANTIC's blank from 111) and 0-~20
 		long l = cyc >= 100 ? (line + 1) % LN : line;
@@ -750,7 +764,7 @@ static void block_write(uint16_t a, uint8_t v)
 			return;
 		int j = (int)(k - VID_FIRST), src = j ^ (int)(seq1 & !fgrey);
 		bool pic = j >= 0 && j < VID_ROWS;
-		uint8_t want = a == 0xD01B ? (!pic ? 0x41 : nes ? (seq1 & 1 ? 0x81 : 0x41) : (src & 1) && !fgrey ? 0xC1 : 0x41)	// GTIA 9, 10 (HIP's B), 11
+		uint8_t want = a == 0xD01B ? (!pic ? 0x41 : (src & 1) && !fgrey ? 0xC1 : 0x41)	// GTIA 9, 11
 			: pic ? exp_pic(seq1)[VID_SCREEN_BYTES + src] : 0;
 		if (v != want)
 			err("field %u, line %ld: %s $%02X, the picture's line %d wants $%02X", seq1, k, reg, v, src, want);
@@ -817,14 +831,16 @@ static uint8_t rd8(uint16_t a)
 // own register's value (the LDA before it, the value it loaded), once a field, in a blank line, from RAM; never a stop
 static void np_write(uint8_t r, uint8_t v)
 {
-	static const uint8_t regs[13] = {0, 0, 0, 0, 0, 0, 2, 4, 6, 8, 10, 12, 14};	// $D00D-$D019: GRAFP0-3, GRAFM, COLPM0-3, COLPF0-3
+	static const uint8_t regs[14] = {0, 0, 0, 0, 0, 0, 2, 4, 6, 8, 10, 12, 14, 0};	// $D00D-$D01A: GRAFP0-3, GRAFM, COLPM0-3, COLPF0-3, COLBK
 	static const uint16_t src[6] = {0xD300, 0xD010, 0xD011, 0xD01F, 0xD20F, 0xD209};	// PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE
 	if (r == VID_REG_FIELD || r == VID_REG_START) {
 		if (memcmp(gtia + 0x0D, regs, sizeof regs))
-			err("field %u: GRAFP0-3, GRAFM, $D012-$D019 not 0 and $00,$02,...,$0E", seq1);
+			err("field %u: GRAFP0-3, GRAFM, $D012-$D019, COLBK not 0, $00,$02,...,$0E, 0", seq1);
 		if (in_w != 0x3F && (in_w || r == VID_REG_FIELD))
 			err("field %u: the inputs written $%02X of $3F", seq1, in_w);
-		in_w = 0;
+		if (r == VID_REG_FIELD ? pw != 1 : pw > 1)		// (a VID_START: none since rinit, or one before a resync)
+			err("field %u: PRIOR written %d times before VID_REG_%s", seq1, pw, r == VID_REG_FIELD ? "FIELD" : "START");
+		in_w = pw = 0;
 	} else if (r >= VID_REG_IN && r < VID_REG_IN + 6) {
 		int i = r - VID_REG_IN;
 		if (lda_at != src[i] || v != lda_v || in_w >> i & 1 || (aline >= VID_FIRST && aline < VID_FIRST + VID_ROWS) || op_pc < 0x0600 || op_pc >= NP_RAM_END)
@@ -865,6 +881,11 @@ static void wr8(uint16_t a, uint8_t v)
 		if (floated) { if (a == 0xD01B) prior_writes++; return; }	// (the data is anything now)
 		block_write(a, v);
 		return;
+	}
+	if (nes && a == 0xD01B && !quitting && !floated) {	// nplayer's PRIOR, once a field after step 0 (record 32's +0): line 0, the field's
+		prior_writes++, pw++;
+		if (aline || v != (seq1 & 1 ? 0x81 : 0x41))
+			err("field %u: PRIOR $%02X in line %ld, the field's in line 0 wanted", seq1, v, aline);
 	}
 	if (a == 0xD400) dmactl = v;
 	if (a == 0xD402) dlist = (dlist & 0xFF00) | v;
@@ -984,7 +1005,7 @@ static int atari_step(void)
 		reset_at = frames; reset_seq = vid_seq; resetting = true; in_w = 0;
 		pc = PL(START); S = 0xF0; inram = false;
 		memset(ram + 0x0600, 0xFF, 512);			// (the image must come again: $FF is no opcode here)
-		memset(gtia + 0x0D, 0x55, 13);				// (and rinit write GRAFP0-3, GRAFM, $D012-$D019 again)
+		memset(gtia + 0x0D, 0x55, 15);				// (and rinit write GRAFP0-3, GRAFM, $D012-$D019, COLBK again, s0 PRIOR)
 	}
 	int r = step();
 	if (r == 1 && keys_down())
@@ -1058,7 +1079,7 @@ static int nes_end(int r)
 	// a press in the pads of the frame whose field is 2 or 3 after the one the 6502 wrote it in (ns_frame's wait: the
 	// field it makes the next core 1 plays), slow or not, underruns or not; slow=: underruns over a field's time only
 	bool aok = age_lo >= 2 && age_hi <= 3, under = slow > LN * 114 * cyc_us;
-	bool ok = r == 1 && safety == 0 && errors == 0 && back && starts == 1 + rs && imgs == 2 + 2 * rs && (!rs || (reset_at >= 0 && vid_seq > reset_seq))
+	bool ok = r == 1 && safety == 0 && errors == 0 && pblank && back && starts == 1 + rs && imgs == 2 + 2 * rs && (!rs || (reset_at >= 0 && vid_seq > reset_seq))
 		&& heap == NES_HEAP && busy && (miss_f < 0 ? stop_frame >= esc_at && fade_done : stop_frame < 0 && quit_frame >= miss_f)
 		&& (under ? vid_underruns > 0 : vid_underruns == 0 && (long)vid_seq >= (miss_f < 0 ? key_at - 3 - 2 * rs : miss_f - 5))	// (quit=: field 0 starts in frame 3 or 4)
 		&& kok && pok && aok && split;
@@ -1072,10 +1093,11 @@ static int nes_end(int r)
 		"frame whose field is %ld to %ld on%s", key, key_on, kz ? "frames with KBCODE $17" : kpad[0] | kpad[1] ? "frames with its buttons" : "no button",
 		pauses, paused, pz_from, pz_to, kok && pok ? "" : " (not as wanted)", age_lo, age_hi, aok ? "" : " (not 2 to 3)");
 	printf("NES on a machine of %s ANTIC, %s GTIA%s: %s, %ld NES frames (%ld with sound%s), %u fields made, %u played (%ld frames), %ld "
-		"display lines checked; VID_START %ld time%s%s, underruns %u%s, PRIOR writes %ld, late WSYNC %ld, errors %ld; the emulator's "
+		"display lines checked; VID_START %ld time%s%s, underruns %u%s, PRIOR writes %ld (once a field: the field's on every line, %ld blank "
+		"lines of GTIA 10 fields at $81), late WSYNC %ld, errors %ld; the emulator's "
 		"RAM %ld bytes (%d wanted); busy %u us a frame%s%s; QUIT at frame %ld%s, the emulator %s\n%s%s%s\n", mpal ? "PAL" : "NTSC",
 		gpal ? "PAL" : "NTSC", slow ? " (slow)" : "", r == 1 ? "back to the menu" : "STOPPED", nframes, loud, pd, vid_ready, vid_seq, frames,
-		checked, starts, starts == 1 ? "" : "s", rst, vid_underruns, under ? " (wanted)" : "", prior_writes, late_wsync, errors, heap, NES_HEAP,
+		checked, starts, starts == 1 ? "" : "s", rst, vid_underruns, under ? " (wanted)" : "", prior_writes, pblank, late_wsync, errors, heap, NES_HEAP,
 		mean, busy ? "" : " (not the producer's own)", split ? ", the split its parts" : ", the split NOT its parts", quit_frame, miss_f < 0 ? "" : " with no STOP (quit=: the marker missed)", q,
 		fade_done || miss_f >= 0 ? "" : "(the fade didn't end at 0)\n", t, ok ? "PASS" : "FAIL");
 	return !ok;

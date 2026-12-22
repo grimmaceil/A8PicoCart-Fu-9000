@@ -73,8 +73,9 @@
  * 6), the same launch with the NES player (nplayer.h: its labels and bytes in vplayer's place here; it writes
  * PORTA, TRIG0, TRIG1, CONSOL, SKSTAT and KBCODE to $D5F8-$D5FD a field, no key stop), the emulator on core 0
  * (nes_run: the flash at 125 MHz) a field a NES frame, in HIP: field n shows window cur * 2 + (n & 1) (A, GTIA
- * 9, on even fields; B, GTIA 10, on odd), PRIOR $41 on even n and $81 on odd n on the picture's lines, $41 on
- * the blank lines, COLBK 0, the sound volume only (the emulator's levels aren't expected here); each display
+ * 9, on even fields; B, GTIA 10, on odd), PRIOR once a field (nplayer's, after step 0, in line 0, from the
+ * field's records: $41 on even n, $81 on odd n; the steps write AUDC1-4 alone), COLBK 0 (rinit's) at each
+ * VID_FIELD and VID_START, the sound volume only (the emulator's levels aren't expected here); each display
  * line's 40 bytes those of the window the field names (read out of the firmware's RAM as core 1 starts the
  * field: core 0 writing it while shown is caught); field N's window (host=, nes_host's frame N: field A's
  * fNNN-a.pgm on an even N, B's fNNN-b.pgm on an odd; tests/nes) the host's, and field N - 1's too when N is odd
@@ -226,7 +227,7 @@ const CTLS = {
 	raw: /the raw ring's cycle -99 is/,				// vtrace: a raw word's A5 flipped in the firmware's RAM before the check
 	pin: /D0-D7 made outputs in cycle \d+: .*not a cart read/,	// the pin check's input: D0 made an output in a cycle not the cart's, once the player runs (the firmware untouched)
 	nespic: /isn't the host's/,						// a .NES: a byte of field N's window flipped in the firmware's RAM once core 0 has built it, before core 1 shows it
-	hip: /PRIOR \$81, the picture's line \d+ wants \$41/,	// a .NES: the checks want GTIA 9 on odd fields too (field A alone, as before HIP)
+	hip: /PRIOR \$81 once a field, the field wants \$41/,	// a .NES: the checks want GTIA 9 on odd fields too (field A alone, as before HIP)
 	pads: /the pads/,								// a .NES: the checks want pad 1's A with the key's buttons (video_run's control: OPTION's, no A)
 };
 const OWN = CTL && CTLS[CTL];
@@ -254,7 +255,8 @@ const vph = fw(NES ? 'nplayer.h' : 'vplayer.h');		// (a .NES: nplayer's labels a
 const VP = Object.fromEntries([...vph.matchAll(/#define\s+[VN]P_(\w+)\s+(0x[0-9A-Fa-f]+|\d+)/g)].map((m) => ['VP_' + m[1], Number(m[2])]));
 const [vplayer, vimg] = [1, 2].map((i) => [...vph.split('{')[i].split('}')[0].matchAll(/0x([0-9a-f]{2})/g)].map((m) => parseInt(m[1], 16)));
 if (vplayer.length !== VP.VP_LEN || vimg.length !== 512) throw new Error(NES ? 'nplayer.h' : 'vplayer.h');
-const inStep = (pc) => [VP.VP_STEPA, VP.VP_STEPB, VP.VP_STEP].some((a) => pc >= a && pc < a + 39);		// (a step's 13 instructions)
+const SW_LEN = NES ? 27 : 39;		// a step's bytes to its last write (AUDC4): vplayer's 13 instructions, nplayer's 9 (no PRIOR, COLBK)
+const inStep = (pc) => [VP.VP_STEPA, VP.VP_STEPB, VP.VP_STEP].some((a) => pc >= a && pc < a + SW_LEN);
 const romH = fw('rom.h'), rom = [...romH.split('{')[1].split('}')[0].matchAll(/0x([0-9a-f]{2})/g)].map((m) => parseInt(m[1], 16));
 const MENU_CS = rom[0x1ffa] | rom[0x1ffb] << 8;		// the menu's CARTCS: the OS's cold start reaches it (button=)
 const clip = readFileSync(clipPath), fpal = !NES && clip[5] === 1, fgrey = clip[6] === 2, fpacked = clip[7] & 1, SW = NES || fgrey ? 0 : 1;		// SW: APAC's swap, every other field
@@ -383,6 +385,7 @@ let dmactl = 0, dlistReg = 0, consol = 7, skstat = 0xff, trig0 = 1, trig1 = 1, p
 let nmien = 0, nmist = 0x1f, nmi = false, orb = 0xff, ddrb = 0xff, pbctl = 0x3c, os = false, held = 0, s5w = 0, frames0 = false;
 const rs = { at: -1, until: 0, n: 0 }, ev = [], pcs = [];
 let wrEnd = 0, jvbs = 0, snds = 0, accepted = 0, haltUntil = 0, opPC = 0, blk = 0, running = false, starts = 0, priorW = 0, lateWsync = 0, fields = 0, quit = false, fadeDone = false;
+let pw = 0, bk = -1;		// a .NES: nplayer's PRIOR writes since the last VID_FIELD or VID_START; COLBK as last written (-1: never)
 let wk = { k: -9, r: 0 }, qk = 0;		// the last write the cart works on ($D5xx, WSYNC): its bus cycle, its register; VID_QUIT's cycle
 let menuBack = false, menuK = 0;		// the 6502 saw the menu's $11 at $D500 after the session; the bus cycle after its ROM's reads
 let rec = 0, imgPage = -1, mute = -1;	// the record core 1 serves (WSYNC writes since VID_START or VID_FIELD); the image's page it serves (VID_IMG); gone's mute's bus cycle
@@ -496,7 +499,7 @@ const blockWrite = (a, v, c) => {		// (blk: the step's line, its record's: the o
 	if (btn.state) { if ((a >> 8) === 0xd2 && mute < 0) btn.garbage++; return; }		// (the button: the bytes are anything)
 	if (!running) return err(`a step's write to $${a.toString(16)} before the field started`);
 	const f = field(), seq = f.seq;
-	if (a === 0xd01b || a === 0xd01a) {
+	if (!NES && (a === 0xd01b || a === 0xd01a)) {		// (nplayer's steps write neither: a step's write of one fails below)
 		const l = c.col === 113 ? c.line + 1 : c.line, cy = c.col === 113 ? 0 : c.col + 1;		// (vsim.c: the position after the cycle)
 		const before = (cy >= 100 ? l + 1 : l) % LN, reg = a === 0xd01b ? 'PRIOR' : 'COLBK';
 		if (!(cy >= 100 || cy <= 20)) err(`${reg} written mid-line ${l} at cycle ${cy}`);
@@ -531,6 +534,11 @@ const blockWrite = (a, v, c) => {		// (blk: the step's line, its record's: the o
 };
 const coreWrite = (r, v) => {		// $D5xx: core 1's registers
 	writes[r] = (writes[r] ?? 0) + 1;
+	if (NES && (r === REG_FIELD || r === REG_START)) {		// nplayer: its PRIOR once between two VID_FIELDs (none or one before a VID_START: rinit's, a resync's); COLBK rinit's 0
+		if (r === REG_FIELD ? running && pw !== 1 : pw > 1) err(`field ${u32(S.vid_seq)}: PRIOR written ${pw} times before ${REGS[r]}`);
+		if (bk !== 0) err(`field ${u32(S.vid_seq)}: COLBK $${bk.toString(16)} at ${REGS[r]}, rinit's 0 wanted`);
+		pw = 0;
+	}
 	if (r === REG_IMG) imgPage = v & 1;
 	else if (r === REG_FIELD) {
 		if (running && rec !== LN) err(`a field of ${rec} lines (WSYNC writes), the machine's ${LN}`);
@@ -639,6 +647,12 @@ function settle() {		// the last cycle's result: the CPU gets its byte, its writ
 		else if ((a >> 8) === 0xd2 && opPC >= VP.VP_GONE && opPC < VP.VP_GONE + 14) { if (mute < 0) mute = c.bc; }		// gone's AUDC1-4 $10: POKEY silent
 		else if ((a >> 8) === 0xd2 && mute >= 0 && !os) err(`POKEY written after the mute: $${a.toString(16)} at $${opPC.toString(16)}`);		// (to the cold start: the OS's then clears it)
 		else if (vid && inStep(opPC)) blockWrite(a, v, c);
+		else if (NES && a === 0xd01b && running && !btn.state) {		// nplayer's PRIOR, once a field after step 0 (record 32's +0): line 0, the field's
+			const seq = field().seq, want = seq & 1 && CTL !== 'hip' ? 0x81 : 0x41;
+			priorW++, pw++;
+			if (c.line !== 0) err(`field ${seq}: PRIOR written in line ${c.line}, not line 0`);
+			if (v !== want) err(`field ${seq}: PRIOR $${v.toString(16)} once a field, the field wants $${want.toString(16)}`);
+		} else if (a === 0xd01a) bk = v;		// (a .NES: rinit's, the OS's)
 		else if (a < 0xa000) ram[a] = v;
 		step();
 	}
@@ -1021,7 +1035,7 @@ if (BTN) {		// the cart's button: the 6502 in its RAM all along (the PC check), 
 if (!BTN && seq + (NES ? underruns : 0) < (MISS >= 0 ? MISS - 5 : KEY_AT - 3 - lost)) notes.push(`only ${seq} fields played`);
 // a check that never ran passes silently (ANTIC off, no PRIOR or sound writes): each must have seen the fields played, less the first and the fade
 if (jvbs < played - 3) notes.push(`the display list walked ${jvbs} times in ${played} fields`);
-if (priorW < (played - 3) * LN) notes.push(`only ${priorW} PRIOR writes in ${played} fields`);
+if (priorW < (played - 3) * (NES ? 1 : LN)) notes.push(`only ${priorW} PRIOR writes in ${played} fields`);
 if (snds < (played - 4) * LN) notes.push(`only ${snds} sound lines checked in ${played} fields`);
 if (wraps < LOOPS) notes.push(`the file went round ${wraps} times, want ${LOOPS}`);
 // the firmware's own step, field by field, against the rule's (every field the checks played but the fade)
@@ -1088,7 +1102,7 @@ if (NES) {
 		nesTime = `/NESTIME.TXT: ${m[1]} NES frames, busy (rp2040js's count: not cycle-exact, no flash cache misses) mean ${m[2]} us, min ${m[3]}, max ${m[4]}; fields ${m[5]}, underruns ${m[6]}`;
 		if (+m[5] !== u32(S.vid_ready) || +m[6] !== underruns || +m[1] !== m[5] - (MISS >= 0 ? 0 : 2) - pz.n) notes.push(`/NESTIME.TXT's frames ${m[1]}, fields ${m[5]}, underruns ${m[6]}: the firmware's fields ${u32(S.vid_ready)}, underruns ${underruns}, a pause's ${pz.n}`);
 		// its split (nes_video.h: lines 3-7, a frame's means drawn / not; XIP_CTRL reads 0xFFFFFFFF here, so 0 misses): the
-		// counts the frames', and in RAM (ns_time: n, sum, min, max, hist[33], then s[1-d] {n, sum[6]}: the parts 1-4) every
+		// counts the frames', and in RAM (ns_time: n, sum, min, max, hist[33], then s[0] (not drawn) and s[1] (drawn) at +148, +176, {n, sum[6]}: the parts 1-4) every
 		// counted frame drawn or not, the parts before the waits its busy time to the microsecond
 		const sl = t.split('\r\n').slice(2, 7), c = sl[0].match(/^frames drawn (\d+) \/ not (\d+),/);
 		let parts = 0;

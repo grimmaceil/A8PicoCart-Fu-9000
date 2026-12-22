@@ -42,10 +42,10 @@
 // bank 3's RAM, which no session with a trace has
 #define AR_VID_RING		(4 * VID_WIN_SIZE)									// 32,768
 #define AR_VID_IMG		(AR_VID_RING + VID_RING * sizeof(vid_field_t))		// 43,840
-#define AR_VID_STREAM	((AR_VID_IMG + 2 * VID_BLOCK + 3) & ~3u)			// 44,352 (tests/sim/video_sim.mjs:341 holds a copy)
+#define AR_VID_STREAM	((AR_VID_IMG + 2 * VID_BLOCK + 3) & ~3u)			// 44,352 (tests/sim/video_sim.mjs's AR_VID_STREAM holds a copy)
 #define AR_VID_FIL		((AR_VID_STREAM + sizeof(vid_stream_t) + 7) & ~7u)	// 71,752
 #define AR_VID_END		(AR_VID_FIL + sizeof(FIL))							// 71,792
-#define AR_VT			AR_VID_END											// the trace (A8_LOG), 16,424: to 88,216
+#define AR_VT			AR_VID_END											// the trace (A8_LOG), 16,424: to 88,216 (tests/sim/usb_sim.mjs's VT_AT and video_sim.mjs's VTA hold copies)
 // a video's own above the trace (with A8_LOG; else above bank 3's RAM: above every row's fixed places), core 0's
 // (video_open, video_run): the picture's COLBKs on the other standard's GTIA, the fade's start
 #define AR_VID_COLBK	(A8_LOG ? AR_VT + sizeof(vtrace_t) : AR_BANK3 + BANK3_SIZE)	// 88,216: VID_ROWS

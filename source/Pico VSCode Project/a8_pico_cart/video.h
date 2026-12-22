@@ -82,7 +82,7 @@
 #define VID_BLOCK			256		// $D5xx's reads: the low 8 bits (a record, or a page of the image)
 #define VID_STRIDE			8		// a scan line's record
 #define VID_MARK			0xA8	// a record's +7 while a video plays (vplayer.asm's MARK)
-#define VID_RING			4		// fields core 0 keeps ready
+#define VID_RING			4		// fields core 0 keeps ready (a NES session 2: nes_session.h's wait; the slots stay 4)
 #define VID_AVG				16		// fields the machine's field period is measured over (a power of 2)
 #define VID_REJ				8		// field times in a row that don't fit the measure: it starts again
 
@@ -144,9 +144,10 @@ void vid_audio_voices(uint8_t level, uint8_t audc[4]);
 // or VID_LINES_PAL), the picture at VID_FIRST on both: COLBK from the picture
 // (its 192 values), the field's sound (a level a line); prior: the picture
 // lines' PRIOR when not apac (a mode 2 video's VID_PRIOR_LUM; a NES session's
-// VID_PRIOR_LUM and VID_PRIOR_HIP10 a field each: HIP), the blank lines'
-// VID_PRIOR_LUM; apac: mode 1, odd picture lines GTIA mode 11, the rest mode
-// 9 (prior not looked at); swap (APAC's): each row's two lines the other way
+// VID_PRIOR_LUM and VID_PRIOR_HIP10 a field each: HIP; nplayer reads only
+// record VID_FIRST's, once a field), the blank lines' VID_PRIOR_LUM; apac:
+// mode 1, odd picture lines GTIA mode 11, the rest mode 9 (prior not looked
+// at); swap (APAC's): each row's two lines the other way
 // round; end: the fade's field, its last record without the marker (the 6502
 // leaves there)
 void vid_build_field(vid_field_t *f, int lines, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],

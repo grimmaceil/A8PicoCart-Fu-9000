@@ -355,7 +355,8 @@ for machine in ntsc pal; do for ret in menu sled video; do for d in "" fdma; do
 done; done; done
 echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on NTSC and PAL ANTICs with NTSC and PAL GTIAs, every display line and every line's sound level checked against the file, three faults mended, seven keys: both ports' fire; packed sound and mode 2 (hi-res grey) clips on the same four machines; 15 to 29.97 pictures a second; machines 1% slow and fast; video/SAMPLE.A8V 600 fields on an NTSC and a PAL machine; the 6502 started on each of a line's 114 cycles on both ANTICs; $floats of them the cart's button in mid-video: the 6502 in its RAM, POKEY muted, the menu by itself)"
 # the NES cartridge's session (FW/nes_session.h) on the same Atari with the NES player (nplayer: the grey registers
-# once, the inputs to $D5F8-$D5FD a field, no key stop), the emulator driving with a game of the user's (NES_ROM;
+# and COLBK once, PRIOR once a field from the cart, the inputs to $D5F8-$D5FD a field, no key stop), the emulator
+# driving with a game of the user's (NES_ROM;
 # vsim says SKIP without it): a field a NES frame in HIP (field A, GTIA 9, on even fields, B, GTIA 10, on odd), its
 # pictures and sound, ESC's fade, on an NTSC and a PAL ANTIC (312 lines: the frame's 262 samples held to the
 # field's end); RESET mid-game (the image again, the same session on) and the cart's button (the menu by itself); a

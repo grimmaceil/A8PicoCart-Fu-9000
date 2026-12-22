@@ -1,26 +1,39 @@
 ; A8PicoNES: the NES player, the 6502's side. A copy of vplayer.asm (the
-; cart's video player, v0.3.8, which videos keep) with two changes, for a
+; cart's video player, v0.3.8, which videos keep) with three changes, for a
 ; NES session's HIP grey (GTIA 9 one field, GTIA 10 the next) and its pads:
 ;  - rinit: no margin-mask players (GRAFP0-3 0, no SIZEP/HPOSP writes: under
 ;    GTIA 10 they would show as grey bars), and GTIA 10's colour registers
 ;    COLPM0-3 and COLPF0-3 ($D012-$D019) set once to $00,$02,...,$0E: field
-;    B's code c (0-7) a pixel is luminance 2c (COLBK, the ninth, is every
-;    record's 0). 20 bytes for the 24 of vplayer's loop. The hpos bytes
-;    stay: the hand-back's token.
+;    B's code c (0-7) a pixel is luminance 2c; COLBK, the ninth, 0 there too
+;    (a NES field's every line has 0). 23 bytes for the 24 of vplayer's
+;    loop. The hpos bytes stay: the hand-back's token.
+;  - PRIOR once a field (v0.0.13, the cycle notes' option 6): a NES field has
+;    one PRIOR on all its picture lines ($41 field A, $81 field B: core 0's
+;    vid_build_field), so the steps write AUDC1-4 only, 44 cycles a line of
+;    the 64 a mode F line leaves (vplayer's 60: 16 back, 20 free a line, 18
+;    on the LMS lines), and after step 0 the player takes the field's from
+;    the cart, record 32's +0 ($D5F8 then: the cart serves 256 bytes from
+;    record 1), in blank line 0. From the cart, not a 6502 toggle: an
+;    underrun replays a field (its window and records) and its PRIOR with it,
+;    and a resync's VID_START comes back through s0. The blank lines (0-31,
+;    224-261) run under the field's PRIOR too: $81 in a GTIA 10 field, where
+;    the records' (video.c) say $41; black either way (COLBK and COLPM0 $00).
+;    AUDC1 is written at cycle 108 (vplayer's 116), AUDC2-4 8 cycles sooner.
 ;  - no key stop (no ARMED, no VID_STOP): every key is a NES button here, and
 ;    the Pico decides what ends a session. In its place, at the field's end,
 ;    in blank lines LN-4 and LN-3, PORTA, TRIG0, TRIG1, CONSOL, SKSTAT and
 ;    KBCODE raw to $D5F8-$D5FD (VID_IN), once a field; the Pico makes the
 ;    two pads, the pause and the end of them (nes_video.c). Three loads and
 ;    stores a line, 24 cycles, where the key test took 33 (LN-4) and up to
-;    15 (LN-3): the two lines' WSYNC writes at cycles 88 and 96, before 104
-;    (tests/video/vsim.c, player=nes).
+;    15 (LN-3): the two lines' WSYNC writes at cycles 72 and 80 (counted;
+;    88 and 96 with PRIOR and COLBK in the step), before 104.
 ;  - nothing else: the loop (at vplayer's address), step, resync, the loader,
-;    the display list and the hand-back are vplayer's code (the addresses
-;    after the changes moved; $BE10-$BFFF byte for byte).
-; Design: docs/superpowers/specs/2026-12-19-nes-grey-first-build-design.md
+;    the display list and the hand-back are vplayer's code but for the above
+;    (the addresses after the changes moved; $BE10-$BFFF byte for byte).
+; Design: docs/superpowers/specs/2026-12-19-nes-grey-first-build-design.md;
+; option 6: docs/superpowers/specs/2026-12-21-nes-cycle-budget-notes.md
 ;
-; vplayer.asm's notes, all of them true here:
+; vplayer.asm's notes, true here but for PRIOR and COLBK (above):
 ; The 6502 runs only from RAM while a video plays and reads the cart as data,
 ; never as code: the cart's button (the Pico off the bus, a floating bus)
 ; can't jam it. ANTIC still takes the display list ($BE10) and the picture
@@ -169,15 +182,15 @@ hpos	.byte 0,20,202,226	; (vplayer's player positions) the hand-back's token
 gone2	jmp gone
 
 ; ---- the loop: steps 1 to LN-4, two a pass (CNT = LASTV - 1: 129 NTSC, 154
-; PAL), 60 cycles each of the 64 a mode F line leaves (62 on the LMS lines)
+; PAL), 44 cycles each of the 64 a mode F line leaves (62 on the LMS lines):
+; ldy 4, sta WSYNC 4, sty 4, three lda/sta 24, then stepa's marker test
+; (lda 4, cmp 2, bne 2) or stepb's count (dec zp 5, bne 3). Its cart reads:
+; +2 before the WSYNC write, +3 at cycle 112 (7 bus cycles after it, RAM's
+; and POKEY's), +4, +5
 loop
-stepa	lda VID_LINE		; the line's record: PRIOR, COLBK, AUDC1
-	ldx VID_LINE+1
-	ldy VID_LINE+2
+stepa	ldy VID_LINE+2		; the line's record: AUDC1
 	sta WSYNC		; the cart: the next record
-	sta PRIOR		; cycles 108, 112, 116: as the old blocks'
-	stx COLBK
-	sty AUDC1
+	sty AUDC1		; cycle 108
 	lda VID_LINE+3		; the next record's AUDC2-4: this line's
 	sta AUDC2
 	lda VID_LINE+4
@@ -187,12 +200,8 @@ stepa	lda VID_LINE		; the line's record: PRIOR, COLBK, AUDC1
 	lda MARKER		; every second line: still a video?
 	cmp #MARK
 	bne gone2
-stepb	lda VID_LINE
-	ldx VID_LINE+1
-	ldy VID_LINE+2
+stepb	ldy VID_LINE+2
 	sta WSYNC
-	sta PRIOR
-	stx COLBK
 	sty AUDC1
 	lda VID_LINE+3
 	sta AUDC2
@@ -232,7 +241,9 @@ stepb	lda VID_LINE
 	cmp LASTV
 	bne resync
 	sta VID_FIELD		; the cart: the next field's record 0
-s0	jsr step		; 0
+s0	jsr step		; 0 (its WSYNC took the cart to record 1)
+	lda VID_LINE+$F8	; record 32's +0, 31 records on: the first picture line's PRIOR,
+	sta PRIOR		; the field's, for all its lines; cycle ~35 of line 0 (blank)
 	lda #$22		; line 0 (blank): normal playfield, display list DMA (off
 	sta DMACTL		; until the first field: a black screen while the cart gets
 	lda #<dlist		; ready), the list again (the 800XL needed it to start)
@@ -276,6 +287,7 @@ rinit	lda #0
 	sta GRACTL
 	sta AUDCTL
 	sta GRAFM
+	sta COLBK		; (once: the steps don't write it)
 	lda #8			; the console keys readable (speaker bit as the OS keeps it)
 	sta CONSOL
 	lda #$10		; volume only, level 0: silent
@@ -377,12 +389,8 @@ f2	lda VCOUNT		; ...to line 2
 	rts
 
 ; one scan line (the field's end's): as the loop's
-step	lda VID_LINE
-	ldx VID_LINE+1
-	ldy VID_LINE+2
+step	ldy VID_LINE+2
 	sta WSYNC
-	sta PRIOR
-	stx COLBK
 	sty AUDC1
 	lda VID_LINE+3
 	sta AUDC2
