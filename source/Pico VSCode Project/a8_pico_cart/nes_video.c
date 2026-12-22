@@ -22,15 +22,35 @@
  step()). No piece in RAM: where two banks meet inside a sector each slot's
  word points at its own. Mapper 0: 32K, slots 0-3 banks 0-3; 16K, banks 0, 1,
  0, 1 (at $8000 and again at $C000). In uintptr_t from base on, left to right:
- the host's words are 64 bits
+ the host's words are 64 bits.
+ The graphics the same way (Task D2): the PPU's eight 1K slots, 0-3 pattern
+ table 0 ($0000) and 4-7 table 1 ($1000), of three words each: a 1K bank's
+ byte o is file byte 16 + 16384p + 1024b + o (p the program's 16K banks), so
+ its 64 tiles lie in three sectors, tiles 0-30, 31-62 and 63 (run r =
+ (o + 16) >> 9 = (c + 1) >> 5 for tile c, rows < 16). Tile ch (0-255) of
+ table t is word ((ch + 1) >> 5) + (ch >> 6) + 12t = 3 x slot + r, slot 4t +
+ (ch >> 6), and each word is the run's sector address less the tile's offset
+ in its 4K table (16ch, 1024 x (slot & 3) + 16c), so a tile's 16 bytes are
+ word + (ch << 4) on and PPU address a's byte word + (a & $FFF), the index
+ from a >> 4 alone (9 bits: 12t folds in). Slot n showing 1K bank b, run r:
+ base + list[32p + 2b + r] * 512 + 16 - 512r - 1024 x (n & 3). No tile
+ straddles a sector (16-byte tiles from 16 + a multiple of 512), so a tile
+ is one fetch and a row two bytes 8 apart; an 8x16 sprite's second tile is a
+ fetch of its own (tiles 30/31 and 62/63 lie in two sectors). A cartridge
+ with graphics RAM: the words point into it (PPURAM's first 8K, which
+ $2007 writes), word = vram + 4096t for all three runs: one view, the
+ picture code never asks which. Mapper 0: slot n bank n
 */
-uintptr_t nes_prg[72];
+uintptr_t nes_prg[72], nes_chr[24];
 
-void nes_map(const uint16_t *list, uintptr_t base, unsigned prg16k)
+void nes_map(const uint16_t *list, uintptr_t base, unsigned prg16k, uintptr_t vram)
 {
 	for (unsigned s = 0; s < 4; s++)
 		for (unsigned i = 0, b = prg16k == 1 ? s & 1 : s; i < 17; i++)
 			nes_prg[4 + 17 * s + i] = base + list[16 * b + i] * 512 + 16 - 512 * i - 0x8000 - 0x2000 * s;
+	for (unsigned n = 0; n < 8; n++)
+		for (unsigned r = 0; r < 3; r++)
+			nes_chr[3 * n + r] = vram ? vram + 4096 * (n >> 2) : base + list[32 * prg16k + 2 * n + r] * 512 + 16 - 512 * r - 1024 * (n & 3);
 }
 
 /*

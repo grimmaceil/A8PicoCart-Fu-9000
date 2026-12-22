@@ -5,10 +5,12 @@
 // codes, against the rule written out here and, on 200,000 random lines,
 // the packer before Task B3's word packer), the sound level, the iNES check,
 // the program ROM's flat view (nes_map over a sector list: every CPU address
-// against the file), the busy-time statistics and /NESTIME.TXT's text (with
-// the split's five lines), and the NES player's image (nplayer.h) beside the
-// video player's (its window part: the list's room zeros, then vplayer's start
-// and loader). The pads: test_vpad.c.
+// against the file) and the graphics view (every tile and row of both tables
+// and every PPU address below $2000, ROM words and RAM words), the busy-time
+// statistics and /NESTIME.TXT's text (with the split's five lines), and the
+// NES player's image (nplayer.h) beside the video player's (its window part:
+// the list's room zeros, then vplayer's start and loader). The pads:
+// test_vpad.c.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -179,7 +181,7 @@ static void check_cases(void)
 // nes_map (nes_video.c): the flat view over a file's sector list, the cart's form (bigcart_feed's: a sector's slot,
 // at base + slot * 512), its sectors at shuffled slots of one block as the flash file system may have them (one block:
 // a 64-bit host's words are base + slot * 512 as the Pico's); every CPU address $8000-$FFFF read the way K6502_Read
-// does, against the file; the index 4 + 17 x slot + step, never outside nes_prg's words 4-71
+// does, against the file; the index 4 + 17 x slot + step, never outside nes_prg's words 4-71. Then the graphics view
 static uint8_t pool[100 * 512], img[40976];
 static uint16_t list[NES_SECTORS];
 static void view_cases(unsigned len, unsigned prg16k)
@@ -191,7 +193,7 @@ static void view_cases(unsigned len, unsigned prg16k)
 		memcpy(pool + 512 * list[k], img + 512 * k, len - 512 * k < 512 ? len - 512 * k : 512);
 	}
 	memset(nes_prg, 0, sizeof nes_prg);
-	nes_map(list, (uintptr_t)pool, prg16k);
+	nes_map(list, (uintptr_t)pool, prg16k, 0);
 	int bad = 0, badix = 0;
 	for (unsigned ad = 0x8000; ad < 0x10000; ad++) {
 		unsigned ix = ((ad - 0x7FF0) >> 9) + (ad >> 13), o = ad & 0x1FFF;
@@ -201,6 +203,35 @@ static void view_cases(unsigned len, unsigned prg16k)
 	CHECK(bad == 0);
 	CHECK(badix == 0 && ((0x8000 - 0x7FF0) >> 9) + (0x8000 >> 13) == 4 && ((0xFFFF - 0x7FF0) >> 9) + (0xFFFF >> 13) == 71);
 	CHECK(sizeof nes_prg / sizeof nes_prg[0] == 72 && nes_prg[0] == 0 && nes_prg[3] == 0);	// (words 0-3 never filled nor read)
+	// the graphics view (Task D2), from the same scattered file: every tile 0-255 of both tables, rows 0-7, both planes
+	// (NES_TILE, the picture code's fetch; its index 3 x slot + run) and every PPU address $0000-$1FFF ($2007's form,
+	// the index from a >> 4 alone), against the file's 8K after its program (ROM words), then against a cartridge's 8K
+	// of graphics RAM (RAM words: into vram), where a store through the $2007 form lands at vram[a]
+	static uint8_t vram[8192];
+	for (int i = 0; i < 8192; i++) vram[i] = (uint8_t)(i * 7 + (i >> 10) * 13 + 1);
+	for (int ram = 0; ram < 2; ram++) {
+		const uint8_t *g = ram ? vram : img + 16 + 16384 * prg16k;
+		nes_map(list, (uintptr_t)pool, prg16k, ram ? (uintptr_t)vram : 0);
+		int badt = 0, bada = 0, badw = 0;
+		for (int t = 0; t < 2; t++)
+			for (int ch = 0; ch < 256; ch++)
+				for (int r = 0; r < 8; r++) {
+					const uint8_t *p = NES_TILE(ch, 12 * t) + r;
+					badt += p[0] != g[4096 * t + 16 * ch + r] || p[8] != g[4096 * t + 16 * ch + 8 + r]
+						|| ((ch + 1) >> 5) + (ch >> 6) + 12 * t != 3 * (4 * t + (ch >> 6)) + (((ch & 63) + 1) >> 5);
+				}
+		for (unsigned a = 0; a < 0x2000; a++) {
+			unsigned ix = (((a >> 4) + 1) >> 5) + (a >> 10);
+			bada += ix != 3 * (a >> 10) + (((a & 0x3FF) + 16) >> 9) || *(const uint8_t *)(nes_chr[ix] + (a & 0xFFF)) != g[a];
+		}
+		for (unsigned a = 0; ram && a < 0x2000; a++) {
+			*(uint8_t *)(nes_chr[(((a >> 4) + 1) >> 5) + (a >> 10)] + (a & 0xFFF)) = (uint8_t)(a ^ 0x5A);
+			badw += vram[a] != (uint8_t)(a ^ 0x5A);
+		}
+		CHECK(badt == 0);
+		CHECK(bada == 0);
+		CHECK(badw == 0);
+	}
 }
 
 static void time_cases(void)

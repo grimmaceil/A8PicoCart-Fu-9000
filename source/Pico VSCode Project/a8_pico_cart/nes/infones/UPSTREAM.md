@@ -64,7 +64,7 @@ Every change to the files above since the import commit
      are one 256-byte loop through `nes_prg` (a page can cross a sector).
    - `mapper/InfoNES_Mapper_000.cpp`: `Map0_Init`'s `ROMBANKn = ROMPAGE(n)`
      lines are gone; its `PPUBANK[n] = VROMPAGE(n)` lines stay (`VROM` is the
-     graphics' 8K in RAM: `nes_start`).
+     graphics' 8K in RAM: `nes_start`; edit 12 takes them out).
 
    No other read of the program ROM is left: `ROM` is NULL in a session
    (`../nes_port.cpp`); `ROMBANK`, `ROMPAGE` and `ROMLASTPAGE` are left in
@@ -118,6 +118,42 @@ Every change to the files above since the import commit
    its own bank's, so no piece is put together in RAM for a 16K program and
    the mappers to come switch a slot by refilling its 17 words (Task D1).
    The include's comment says so.
+12. The graphics read in place (Task D2), through the graphics view
+   `nes_chr` (`../../nes_video.c`: the PPU's eight 1K slots of three words,
+   as a 1K bank lies in three file sectors, each word the sector's address
+   less the tile's offset in its 4K pattern table; a cartridge with graphics
+   RAM has its words point into `PPURAM`, one view for both). A tile's 16
+   bytes are `NES_TILE(ch, 12 x table)` (`../../nes_video.h`), a PPU address
+   `a` below `$2000` is `nes_chr[(((a >> 4) + 1) >> 5) + (a >> 10)] + (a &
+   0xfff)`. The 8K copy of the graphics into RAM is gone (`../nes_port.cpp`:
+   `VROM` stays NULL):
+   - `InfoNES.cpp`: `InfoNES_DrawLine`'s three background fetches (the left
+     block, `putBG`, the right block) and its sprite fetch,
+     `InfoNES_SprHitBgLine`'s sprite row and background tile, and
+     `InfoNES_GetSprHitY`'s rows: `PPUBANK[(ch >> 6) + bankOfs] + ((ch & 63)
+     << 4)` is `NES_TILE(ch, chrOfs)`, `bankOfs` 0 or 4 is `chrOfs` 0 or 12.
+   - No read past one tile through one pointer, as the chip reads: the fine
+     Y is `(PPU_Addr >> 12) & 7` (`InfoNES_DrawLine`; `PPU_Addr` is 16 bits
+     and a `$2007` increment can carry into bit 15, which the chip's 15-bit
+     v hasn't: upstream then read rows 8-15, and past the last tile; `nYBit`
+     takes the same value), and an 8x16 sprite's rows 8-15 are a fetch of
+     the second tile, `ch | (y >> 3)` row `y & 7`, at all three sites (the
+     draw and `InfoNES_SprHitBgLine` added 16 to one pointer;
+     `InfoNES_GetSprHitY` walked one pointer over 16 rows, so rows 8-15 read
+     the first tile's plane 1 and the second's plane 0). Tiles 30/31 and
+     62/63 of a 1K bank lie in two file sectors.
+   - `InfoNES_SetupPPU`: `VROMLimit`'s assignment is gone (its one reader
+     was the guard below).
+   - `K6502_rw.h`, `$2007`: a read below `$2000` through the view; a write
+     below `$2000` is stored through it when `byVramWriteEnable` (no graphics
+     ROM in the header: `InfoNES_SetupPPU`), not by upstream's per-bank test
+     against `VROM`, which, NULL, would pass every write (into the ROM's
+     flash).
+   - `mapper/InfoNES_Mapper_000.cpp`: `Map0_Init`'s `PPUBANK[n] =
+     VROMPAGE(n)` lines and its `InfoNES_SetupChr()` call (an empty body)
+     are gone. `PPUBANK[0-7]` keep `InfoNES_SetupPPU`'s `PPURAM` pointers,
+     which nothing reads now (the dead MMC5 branches read
+     `Map5_Ex_Chr_Bank`).
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.

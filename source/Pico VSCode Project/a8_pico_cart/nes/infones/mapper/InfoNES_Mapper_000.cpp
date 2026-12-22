@@ -41,13 +41,7 @@ void Map0_Init()
 
   /* ROM Banks: none, the program ROM is read through nes_prg (nes_map) */
 
-  /* Set PPU Banks */
-  if (NesHeader.byVRomSize > 0)
-  {
-    for (int nPage = 0; nPage < 8; ++nPage)
-      PPUBANK[nPage] = VROMPAGE(nPage);
-    InfoNES_SetupChr();
-  }
+  /* PPU Banks: none, the graphics are read through nes_chr (nes_map: ROM in place or the cartridge's graphics RAM) */
 
   /* Set up wiring of the interrupt pin */
   K6502_Set_Int_Wiring(1, 1);

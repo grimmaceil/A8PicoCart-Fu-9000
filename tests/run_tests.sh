@@ -225,7 +225,8 @@ gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bigcart.c" -o "$OUT/t
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bank3.c" -o "$OUT/test_bank3"
 "$OUT/test_bank3"
 # the NES cartridge's conversions (nes_video.c): the display list, the HIP packer, the sound level, the iNES check,
-# the program ROM's flat view over a sector list, the busy-time statistics; the virtual pad (vpad.c): the pads, the keys
+# the program ROM's flat view and the graphics view over a sector list (the graphics also as RAM), the busy-time
+# statistics; the virtual pad (vpad.c): the pads, the keys
 gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_nes.c" "$FW/nes_video.c" -o "$OUT/test_nes"
 "$OUT/test_nes"
 gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_vpad.c" "$FW/vpad.c" -o "$OUT/test_vpad"

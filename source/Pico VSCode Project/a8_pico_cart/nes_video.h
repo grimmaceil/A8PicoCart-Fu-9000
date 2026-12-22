@@ -20,22 +20,28 @@ void nes_line(int y, const uint16_t *px);	// a drawn NES line (y nes_y0 on, belo
 void nes_sound(int raw);					// one sample a NES scan line: upstream's mix weights, no DC blocker
 int  nes_frame(uint8_t pad[2], int drawn);	// once a NES frame: publishes a field, waits for room; 1 = quit
 // called by the firmware; defined in nes_port.cpp
-int  nes_start(const uint8_t hdr[16], const uint16_t *list, uintptr_t base, uint8_t *chr);
+int  nes_start(const uint8_t hdr[16], const uint16_t *list, uintptr_t base);
 											// hdr: the file's first 16 bytes; list[k]: file sector k's (512 bytes) slot, at base + list[k] * 512
-											// (the cart's form: the flash map's entry, bigcart_feed's list); chr: NES_CHR_SIZE bytes of RAM
-											// for the graphics, the last 8 zero. 0 ok
+											// (the cart's form: the flash map's entry, bigcart_feed's list). 0 ok
 void nes_main(void);						// InfoNES_Cycle(): returns when nes_frame returned 1
 // the program ROM read in place (the flat view, nes_video.c); defined in nes_video.c, read by K6502_rw.h (which includes
 // nes_video.h): the byte at CPU address a ($8000-$FFFF) is *(const uint8_t *)(nes_prg[((a - 0x7FF0) >> 9) + (a >> 13)] + a)
 extern uintptr_t nes_prg[72];
-void nes_map(const uint16_t *list, uintptr_t base, unsigned prg16k);	// fills nes_prg from the file's sector list (nes_start's)
+// the graphics read in place, the same way (nes_video.c, Task D2): the PPU's eight 1K slots of three words, ROM in
+// flash or the cartridge's graphics RAM (PPURAM), one view for both; read by InfoNES.cpp's picture code and K6502_rw.h's
+// $2007. Tile ch (0-255) of pattern table t: its 16 bytes (plane 0's rows 0-7, then plane 1's) at NES_TILE(ch, 12 * t),
+// the index 3 x slot + run, the word less the tile's offset in its 4K table (in InfoNES_DrawLine's tile loop 23 cycles
+// with its three stack loads against PPUBANK's 22, the loop 113 a tile against 112: Task D2's report; and the misses).
+// PPU address a (below $2000): the byte at nes_chr[(((a >> 4) + 1) >> 5) + (a >> 10)] + (a & 0xFFF)
+extern uintptr_t nes_chr[24];
+#define NES_TILE(ch, t12)	((const uint8_t *)(nes_chr[(((ch) + 1) >> 5) + ((ch) >> 6) + (t12)] + ((ch) << 4)))
+void nes_map(const uint16_t *list, uintptr_t base, unsigned prg16k, uintptr_t vram);	// fills nes_prg and nes_chr from the
+									// file's sector list (nes_start's); vram 0: the file's 8K of graphics ROM after its
+									// program, else the cartridge's 8K of graphics RAM there (PPURAM's first 8K)
 
 // the picture, the sound and the file, as the Atari side takes them (nes_video.c; the pads: vpad.h); the sizes here,
 // the places in cart_ram in arena.h (firmware only: it needs ff.h)
 #define NES_HEAP		26920		// nes_alloc's bytes: RAM 2,048, SRAM 8,192, PPURAM 16,384, SPRRAM 256, the sound's 5 x 8
-#define NES_CHR_SIZE	8200		// nes_start's chr: the 8,192 bytes of graphics and 8 zero ones. InfoNES_DrawLine reads a tile's
-									// second plane at data[8] with the fine Y PPU_Addr >> 12, 8-15 once $2007's increments set
-									// bit 15 mid-frame: up to 8 bytes past tile $FF of the last 1K (InfoNES.cpp:1598, 1653, 1737)
 #define NES_FILE_MAX	1048592		// 16 + 1 MB: every game of the owner's folder but Action 52 (the mapper design's survey)
 #define NES_SECTORS		2049		// its 512-byte file sectors: the list's entries (2 bytes each: 4,098, arena.h's AR_NES_SEC)
 #define NES_X0			8			// the first NES column shown (240 of 256)

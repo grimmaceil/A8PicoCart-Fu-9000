@@ -2276,11 +2276,11 @@ int nes_frame(uint8_t pad[2], int drawn)
 // FatFs's one-byte read a sector, FF_FS_TINY's fil.sect its place, 2 bytes a sector at cart_ram's start, the sums at
 // the menu's setup, then the cart's passes at 125 MHz through the uncached window: "Flash check failed" and the
 // rest are the cart's messages; its places, the list and bc_env_t, arena.h's assert), the list to the NES row's
-// place, the feed forgotten (no read-ahead for it), the emulator reset on the list (nes_start: the program's view,
-// the graphics into RAM), then the transport (vid_session_open) and the NES's part of it (ns_open: the bottoms, two
-// slots a field, nes_session.h). The file isn't written while a session runs (no flash write until core 1 is
-// stopped), so the list holds. 0, or -1 with a message in msg (31 characters). Not inlined, as load_file: its FIL
-// stays out of atari_cart_main's frame
+// place, the feed forgotten (no read-ahead for it), the emulator reset on the list (nes_start: the program's and the
+// graphics' views, both read in place), then the transport (vid_session_open) and the NES's part of it (ns_open:
+// the bottoms, two slots a field, nes_session.h). The file isn't written while a session runs (no flash write until
+// core 1 is stopped), so the list holds. 0, or -1 with a message in msg (31 characters). Not inlined, as load_file:
+// its FIL stays out of atari_cart_main's frame
 static int __attribute__((noinline)) nes_open(const char *path, char *msg)
 {
 	uint16_t *list = (uint16_t *)(void *)&cart_ram[AR_NES_SEC];
@@ -2309,10 +2309,12 @@ static int __attribute__((noinline)) nes_open(const char *path, char *msg)
 	f_close(&fil);
 	if (!m) {
 		memcpy(list, cart_ram, NES_SECTORS * 2);	// (before the windows go over it)
+		memset(list + NES_SECTORS, 0, 2);			// the row's 2 bytes past the list (AR_NES_END in words): nothing reads
+		// them; the line is for GCC, whose numbering of atari_cart.c's constant labels orders emulate_atr400's spill
+		// slots: without this constant (the graphics copy's two went, Task D2) they move (engine_identity.py; D2's report)
 		nes_heap = &cart_ram[AR_NES_HEAP];
-		memset(&cart_ram[AR_NES_CHR + 8192], 0, NES_CHR_SIZE - 8192);	// (the graphics' tail: what the overread finds)
-		if (nes_start(hdr, list, XIP_BASE + HW_FLASH_STORAGE_BASE, &cart_ram[AR_NES_CHR]))	// (the cached window: the emulator
-			m = "NES: mapper not supported";											// reads its program again and again)
+		if (nes_start(hdr, list, XIP_BASE + HW_FLASH_STORAGE_BASE))	// (the cached window: the emulator reads its program
+			m = "NES: mapper not supported";							// and graphics again and again)
 	}
 	if (m) {
 		strcpy(msg, m);

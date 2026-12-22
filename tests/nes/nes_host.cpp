@@ -1,8 +1,8 @@
 // The NES emulator on the host (run_nes_host.sh): the firmware's core and nes_port.cpp driven through
 // nes_video.h's C interface, as atari_cart.c drives them. The pads are let go but for Start at frames 310-319: a
 // title screen is silent, so the game starts and plays its tune (the sound's peak). The game's file sectors are
-// put at scattered places, as the cart's flash file system may have them: a read that takes the file for one
-// piece shows as a wrong picture or a fault. The machine's lines (Task P2, nes_dlist: NTSC NES 8-231, 224; with pal,
+// put at scattered places, read only, as the cart's flash file system may have them: a read that takes the file for
+// one piece shows as a wrong picture or a fault, a store into them (the graphics ROM's, Task D2) a fault. The machine's lines (Task P2, nes_dlist: NTSC NES 8-231, 224; with pal,
 // PAL's 0-238, 239), one to one, no blend. The checks: nes_frame called N times, a picture on every other one
 // (FrameSkip 1); each picture's lines nes_y0 to nes_y0 + nes_ny - 1 once each and in order, none in a frame without
 // one; 262 sound samples between two frames (one a scan line: ApuQual's third row). Printed: the peak sound value
@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include "nes_video.h"
 
 static uint8_t A[240][40], B[240][40];	// the latest picture's two fields by NES line, as nes_pack makes them for the Atari
@@ -103,16 +104,18 @@ int main(int argc, char **argv)
 	nes_dlist(d, argc > 4 && !strcmp(argv[4], "pal"));		// (the machine's lines: InfoNES draws them, frame 0 too)
 	next = nes_y0;
 	// sector k (512 bytes, the last holds 16) at slot 2 (ns - 1 - k) of one block (the list's form, the cart's: a
-	// slot a 512-byte step from base): reverse order, a slot of zeros after each
+	// slot a 512-byte step from base): reverse order, a slot of zeros after each; then read only, as the cart's flash
+	// (the program and the graphics are read in place: a store through a ROM word faults)
 	unsigned ns = (len + 511) / 512;
-	uint8_t *at = (uint8_t *)calloc(ns, 1024);
+	uint8_t *at = (uint8_t *)mmap(NULL, ns * 1024, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 	static uint16_t list[NES_SECTORS];
 	for (unsigned k = 0; k < ns; k++) {
 		list[k] = 2 * (ns - 1 - k);
 		memcpy(at + 512 * list[k], file + 512 * k, len - 512 * k < 512 ? len - 512 * k : 512);
 	}
+	mprotect(at, ns * 1024, PROT_READ);
 	memset(file + 16, 0, len - 16);		// the file in one piece is gone but its header: a read past it shows
-	if (nes_start(file, list, (uintptr_t)at, (uint8_t *)calloc(NES_CHR_SIZE, 1)))	// (exactly the cart's: its tail zero)
+	if (nes_start(file, list, (uintptr_t)at))
 		return puts("nes_host: nes_start failed"), 1;
 	nes_main();
 	int ok = frames == N && pictures == N / 2 && !badline && !badsnd;

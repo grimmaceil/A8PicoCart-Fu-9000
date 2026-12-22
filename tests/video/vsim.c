@@ -1320,7 +1320,7 @@ int main(int argc, char **argv)
 	release = key_at + 10;
 	esc_at = strcmp(key, "esc") ? release : key_at;		// (source=nes: ESC after any other key)
 	if (nes) {		// as nes_open and nes_run: the file's sectors (in one piece here, list k = k: nes_host has them scattered)
-		static uint8_t g[NES_FILE_MAX + 1], chr[NES_CHR_SIZE];
+		static uint8_t g[NES_FILE_MAX + 1];
 		static uint16_t list[NES_SECTORS];
 		FILE *gf = fopen(file, "rb");
 		if (!gf) { perror(file); return 2; }
@@ -1335,7 +1335,7 @@ int main(int argc, char **argv)
 		core0_open(NULL);			// (vid_session_open's model: the windows, the ring, no field)
 		ns_open(cart_ram + 4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t));
 		memcpy(in_val, vid_in, 6);	// (nothing read yet)
-		if (nes_start(g, list, (uintptr_t)g, chr)) { printf("%s: nes_start failed\n", file); return 2; }
+		if (nes_start(g, list, (uintptr_t)g)) { printf("%s: nes_start failed\n", file); return 2; }
 		core1_start();
 		pc = PL(START);
 		S = 0xF0;

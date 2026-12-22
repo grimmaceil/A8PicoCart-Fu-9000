@@ -844,11 +844,9 @@ void InfoNES_SetupPPU()
      in their Init, which runs after this. */
   InfoNES_Mirroring(ROM_FourScr ? 4 : ROM_Mirroring);
 
-  /* Reset VRAM Write Enable */
+  /* Reset VRAM Write Enable (A8PicoNES, UPSTREAM.md edit 12: the pattern table write guard's one test now, K6502_rw.h;
+     VROMLimit, its bound against VROM, gone with VROM's copy) */
   byVramWriteEnable = (NesHeader.byVRomSize == 0) ? 1 : 0;
-
-  /* Bounds of the CHR ROM image, for the pattern table write guard */
-  VROMLimit = VROM ? VROM + ((DWORD)NesHeader.byVRomSize << 13) : nullptr;
 }
 
 /*===================================================================*/
@@ -1542,7 +1540,10 @@ void InfoNES_DrawLine()
     }
 #else
     nY = (PPU_Addr >> 5) & 31;
-    const int yOfsModBG = PPU_Addr >> 12;
+    /* A8PicoNES (UPSTREAM.md edit 12): fine Y is v's bits 12-14, & 7. PPU_Addr is 16 bits and a $2007 increment can
+       carry into bit 15, which the chip's 15-bit v hasn't: upstream then read rows 8-15, the plane 1 bytes and the next
+       tile's, from one pointer (and the 8 bytes past the last tile). nYBit the same value */
+    const int yOfsModBG = (PPU_Addr >> 12) & 7;
     nYBit = yOfsModBG << 3;
 #endif
 
@@ -1552,7 +1553,7 @@ void InfoNES_DrawLine()
 
     //
     const int patternTableIdBG = PPU_R0 & R0_BG_ADDR ? 1 : 0;
-    const int bankOfsBG = patternTableIdBG << 2;
+    const int chrOfsBG = patternTableIdBG * 12;  // the table's words in nes_chr (NES_TILE, nes_video.h: edit 12)
     /* The pattern table address of a background tile fetch is this base OR'd
        with (tile << 4) - the tile index the renderer has already loaded, so
        the name table byte is not read twice, ~33 times per scanline. Only
@@ -1594,7 +1595,7 @@ void InfoNES_DrawLine()
         data = Map5_Ex_Chr_Bank[exram & 0x3F] + (ch << 4) + yOfsModBG;
       } else {
         pal = &PalTable[(((pAttrBase[nX >> 2] >> ((nX & 2) + nY4)) & 3) << 2)];
-        data = PPUBANK[(ch >> 6) + bankOfsBG] + ((ch & 63) << 4) + yOfsModBG;
+        data = NES_TILE(ch, chrOfsBG) + yOfsModBG;  // the graphics view (edit 12)
       }
       const auto pl0 = data[0];
       const auto pl1 = data[8];
@@ -1646,9 +1647,7 @@ void InfoNES_DrawLine()
         data = Map5_Ex_Chr_Bank[exram & 0x3F] + (ch << 4) + yOfsModBG;
       } else {
         pal = &PalTable[(((pAttrBase[nX >> 2] >> ((nX & 2) + nY4)) & 3) << 2)];
-        const int bank = (ch >> 6) + bankOfsBG;
-        const int addrOfs = ((ch & 63) << 4) + yOfsModBG;
-        data = PPUBANK[bank] + addrOfs;
+        data = NES_TILE(ch, chrOfsBG) + yOfsModBG;  // the graphics view (edit 12)
       }
       const auto palAddr = reinterpret_cast<uintptr_t>(pal);
       const auto pl0 = data[0];
@@ -1733,7 +1732,7 @@ void InfoNES_DrawLine()
         data = Map5_Ex_Chr_Bank[exram & 0x3F] + (ch << 4) + yOfsModBG;
       } else {
         pal = &PalTable[(((pAttrBase[nX >> 2] >> ((nX & 2) + nY4)) & 3) << 2)];
-        data = PPUBANK[(ch >> 6) + bankOfsBG] + ((ch & 63) << 4) + yOfsModBG;
+        data = NES_TILE(ch, chrOfsBG) + yOfsModBG;  // the graphics view (edit 12)
       }
       const auto pl0 = data[0];
       const auto pl1 = data[8];
@@ -1810,8 +1809,7 @@ void InfoNES_DrawLine()
     // Reset Scanline Sprite Count
     PPU_R2 &= ~R2_MAX_SP;
 
-    const int patternTableIdSP88 = PPU_R0 & R0_SP_ADDR ? 1 : 0;
-    const int bankOfsSP88 = patternTableIdSP88 << 2;
+    const int chrOfsSP88 = PPU_R0 & R0_SP_ADDR ? 12 : 0;  // 8x8 sprites' table in nes_chr (NES_TILE: edit 12)
 
     // Settings menu "Sprite Limit": off draws every sprite on the line
     const int nSprLimit = settings.flags.removeSpriteLimit ? 64 : SPRRAM2_SPR_LIMIT;
@@ -1924,22 +1922,21 @@ void InfoNES_DrawLine()
 #else
       int ch = pSPRRAM[SPR_CHR];
 
-      int bankOfs;
+      int chrOfs;
       if (PPU_R0 & R0_SP_SIZE)
       {
-        // 8x16
-        bankOfs = (ch & 1) << 2;
-        ch &= 0xfe;
+        // 8x16: the table by bit 0, rows 8-15 the second tile's (edit 12: a fetch of its own, tile ch + (y >> 3) and
+        // row y & 7, as the chip reads; upstream added 16 to one pointer, and tiles 30/31, 62/63 lie in two sectors)
+        chrOfs = (ch & 1) * 12;
+        ch = (ch & 0xfe) | (yOfsModSP >> 3);
       }
       else
       {
         // 8x8
-        bankOfs = bankOfsSP88;
+        chrOfs = chrOfsSP88;
       }
 
-      const int bank = (ch >> 6) + bankOfs;
-      const int addrOfs = ((ch & 63) << 4) + ((yOfsModSP & 8) << 1) + (yOfsModSP & 7);
-      const auto data = PPUBANK[bank] + addrOfs;
+      const auto data = NES_TILE(ch, chrOfs) + (yOfsModSP & 7);  // the graphics view (edit 12)
       const uint32_t pl0 = data[0];
       const uint32_t pl1 = data[8];
       const auto pat0 = ((pl0 & 0x55) << 24) | ((pl1 & 0x55) << 25);
@@ -2112,17 +2109,16 @@ static int InfoNES_SprHitBgLine(int nFirstRow)
 
   // Neither layer is drawn in the left 8 pixels when either one is clipped.
   const int nLeft = ((PPU_R1 & R1_CLIP_BG) && (PPU_R1 & R1_CLIP_SP)) ? 0 : 8;
-  const int bankOfsBG = PPU_R0 & R0_BG_ADDR ? 4 : 0;
-  const int bankOfsSP88 = PPU_R0 & R0_SP_ADDR ? 4 : 0;
+  const int chrOfsBG = PPU_R0 & R0_BG_ADDR ? 12 : 0;  // the tables' words in nes_chr (NES_TILE: edit 12)
   const bool bVFlip = SPRRAM[SPR_ATTR] & SPR_ATTR_V_FLIP;
   const bool bHFlip = SPRRAM[SPR_ATTR] & SPR_ATTR_H_FLIP;
   const int nTop = SPRRAM[SPR_Y] + 1;
 
   int ch = SPRRAM[SPR_CHR];
-  int bankOfs = bankOfsSP88;
+  int chrOfs = PPU_R0 & R0_SP_ADDR ? 12 : 0;
   if (PPU_R0 & R0_SP_SIZE)
   {
-    bankOfs = (ch & 1) << 2;
+    chrOfs = (ch & 1) * 12;
     ch &= 0xfe;
   }
 
@@ -2159,7 +2155,7 @@ static int InfoNES_SprHitBgLine(int nFirstRow)
   for (int nRow = nFirstRow; nRow < PPU_SP_Height && nTop + nRow < SCAN_UNKNOWN_START; ++nRow)
   {
     const int y = bVFlip ? PPU_SP_Height - 1 - nRow : nRow;
-    const BYTE *sp = PPUBANK[(ch >> 6) + bankOfs] + ((ch & 63) << 4) + ((y & 8) << 1) + (y & 7);
+    const BYTE *sp = NES_TILE(ch | (y >> 3), chrOfs) + (y & 7);  // (8x16: rows 8-15 a fetch of the second tile, edit 12)
     const int nSpr = sp[0] | sp[8];
 
     for (int nCol = 0; nSpr && nCol < 8; ++nCol)
@@ -2173,7 +2169,7 @@ static int InfoNES_SprHitBgLine(int nFirstRow)
       const int nPos = nPos0 + nX;
       const int nNt = (nNtV << 1) | (nNtH ^ ((nPos >> 8) & 1));
       const int tile = PPUBANK[NAME_TABLE0 + nNt][(nYv >> 3) * 32 + ((nPos >> 3) & 31)];
-      const BYTE *bg = PPUBANK[(tile >> 6) + bankOfsBG] + ((tile & 63) << 4) + (nYv & 7);
+      const BYTE *bg = NES_TILE(tile, chrOfsBG) + (nYv & 7);
       if (((bg[0] | bg[8]) >> (7 - (nPos & 7))) & 1)
         return nTop + nRow;
     }
@@ -2249,8 +2245,7 @@ void InfoNES_GetSprHitY()
     SpriteJustHit = SCAN_UNKNOWN_START + 1;
   }
 #else
-  const int patternTableIdSP88 = PPU_R0 & R0_SP_ADDR ? 1 : 0;
-  const int bankOfsSP88 = patternTableIdSP88 << 2;
+  const int chrOfsSP88 = PPU_R0 & R0_SP_ADDR ? 12 : 0;  // 8x8 sprites' table in nes_chr (NES_TILE: edit 12)
 
   int yOfsMod;
   int stride;
@@ -2269,23 +2264,22 @@ void InfoNES_GetSprHitY()
 
   int ch = SPRRAM[SPR_CHR];
 
-  int bankOfs;
+  int chrOfs;
   if (PPU_R0 & R0_SP_SIZE)
   {
     // 8x16
-    bankOfs = (ch & 1) << 2;
+    chrOfs = (ch & 1) * 12;
     ch &= 0xfe;
   }
   else
   {
     // 8x8
-    bankOfs = bankOfsSP88;
+    chrOfs = chrOfsSP88;
   }
 
-  const int bank = (ch >> 6) + bankOfs;
-  const int addrOfs = ((ch & 63) << 4) + ((yOfsMod & 8) << 1) + (yOfsMod & 7);
-
-  auto *data = PPUBANK[bank] + addrOfs;
+  /* A8PicoNES (UPSTREAM.md edit 12): each row y a fetch, tile ch + (y >> 3), row y & 7, as the chip reads (the
+     graphics view, NES_TILE). Upstream walked one pointer over 16 rows by stride: an 8x16 sprite's rows 8-15 read
+     the first tile's plane 1 and the second's plane 0 (so its first opaque row, the hit's line, could be wrong) */
 
   /* A sprite whose OAM Y byte is 0 is drawn on scanline 1, so it can hit like
      any other. Upstream InfoNES excluded Y == 0 here and declared "no sprite 0
@@ -2295,8 +2289,9 @@ void InfoNES_GetSprHitY()
      park unused sprites at Y >= $EF, not at 0, which the upper bound covers. */
   if (SPRRAM[SPR_Y] + 1 <= SCAN_UNKNOWN_START)
   {
-    for (int nLine = 0; nLine < PPU_SP_Height; nLine++)
+    for (int nLine = 0, y = yOfsMod; nLine < PPU_SP_Height; nLine++, y += stride)
     {
+      const BYTE *data = NES_TILE(ch | (y >> 3), chrOfs) + (y & 7);
       if (data[0] | data[8])
       {
         // Scanline hits sprite #0
@@ -2306,7 +2301,6 @@ void InfoNES_GetSprHitY()
           SpriteJustHit = nBgLine;
         nLine = SCAN_VBLANK_END;
       }
-      data += stride;
     }
   }
   else
