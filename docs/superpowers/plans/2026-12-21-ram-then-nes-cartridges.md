@@ -16,7 +16,7 @@ The first plan's Global Constraints hold but for the four this plan changes on p
 
 - "Scope is 30 pictures a second in grey and nothing else": stage D adds mappers, stage E a second and third button (Joy2B+).
 - "The cart's own files change only where the NES needs a hook": stage A edits the cart's own code (`atari_cart.c`, `bigcart.c:55`, `:301`, `flash_test.c`, the linker script): the cart's RAM work is carried on here.
-- "All `$D5xx` writes ... in blank lines": Task E4 writes the stick in every line's horizontal blank (its own proof there).
+- "All `$D5xx` writes ... in blank lines": Task P2's split write (one `$D5F4` a field at cycle 107/108 of scan line 199, then 6-7 RAM bus cycles before ANTIC's line-200 fetch; on a 400/800 core 1's next sample about 38 cycles late, in a RAM cycle, as the field-end write's) and Task E4's stick write in every line's horizontal blank (each with its own count and proof).
 - "Videos keep `vplayer`": until Task E5.
 
 New here:
@@ -171,14 +171,18 @@ The user, 2026-12-21: "Disk, printer, cassette, xex loaders and Atari specific r
 
 ## Stage P: the picture one to one (the user, 2026-12-21: "Match the nes lines 1 for 1")
 
-**Start from:** `.superpowers/survey-2026-12-21/survey-overscan.md` and its checker's verdicts. NTSC: 224 Atari lines show NES lines 8-231 (what an NTSC TV showed); PAL: 240 lines, all of them (ANTIC's most, scan lines 8-247; chosen at session start from `MACH` bit 0). Full width, the scaler across (256 to 160) as today. Core 1's engine unchanged: a field is split over two window slots by the engine's own field step.
+**Start from:** `.superpowers/survey-2026-12-21/survey-overscan.md` and its checker's verdicts. NTSC: 224 Atari lines show NES lines 8-231 (what an NTSC TV showed); PAL: **239** lines, NES 0-238 on scan lines 8-246 (ANTIC's last hi-res line, 247, cannot be mode F while playfield DMA stays on: the Altirra hardware manual 4.6), chosen at session start from `MACH` bit 0. Full width, the scaler across (256 to 160) as today. Core 1's engine unchanged: a field is split over two window slots by the engine's own field step.
 
 ### Task P1: `PRIOR` once a field, `COLBK` once (the cycle notes' option 6)
+
+**Done in software 2026-12-22** (f613714, f0c146c, 62e46f5; review clean): v0.0.13, md5 `e8e38ba5`. The line loop 60 -> 44 cycles (20 free a line), AUDC1 at 108; the player's pages 30 -> 57 bytes free. A core 0 fault in a NES session now freezes the picture grey, not red (the player no longer reads `COLBK`): the user's call.
 
 - [ ] `nplayer.asm`: `PRIOR` from the cart once a field (an underrun replays a field with its own value), `COLBK` 0 in `rinit`; the four instructions leave the line loop (16 of 60 cycles a line back; about 27 bytes of the RAM image back). The blank lines of a GTIA 10 field change from `$41` to the field's value (`video.c:52`): shown in vsim and on the screen before it is kept (the border stays black: `COLPM0` is `$00`).
 - [ ] vsim (the exact-cycle check becomes AUDC1 at 108; `PRIOR` once a field also on a replayed field and after a resync); the gate of stages B-E. Its own build.
 
-### Task P2: 224 lines (NTSC), 240 (PAL), a field over two slots
+### Task P2: 224 lines (NTSC), 239 (PAL), a field over two slots
+
+**Done in software 2026-12-22** (design `P2-design.md` reviewed adversarially and revised first; 94516f9, e023a94, ad39429; review clean): v0.0.14, md5 `d34fee0e`. The top views stay the 8K windows; each bottom view is a 2,376-byte block above the trace; core 0 writes the display list (NTSC 234 bytes, PAL 248) once into all eight views; `vid_build_field` builds the whole field into the top slot and records 201 on go to the bottom slot. Arena 106,756, free RAM 60,416. Identity 34 same against v0.0.13. `video_run.sh` 32/32 (a PAL NES run added), bench 506 runs, 0 unexpected. Known limit: a `$D5F4` core 1 missed or counted twice would swap the halves until a RESET (the count says it cannot happen; the 5-byte field-end tag check does not fit page 0's 4 free bytes: back on the list when E3 re-plans the pages). The player's pages: 28 bytes free (page 0: 4, page 1: 24).
 
 - [ ] **First vsim**: its `dma()` hard-codes picture lines 32-223, the LMS lines 32/134 and the JVB at 224 (`vsim.c:680-686`): taught the taller display list before it can prove anything.
 - [ ] **The 6502**: the display list (234 bytes) for 224/240 mode F lines starting at scan line 16 (centred); the split write (`$D5F4`) at cycle 107/108 of the last top line, where `sta PRIOR` stood: 6-7 bus cycles not the cart's follow it before the next window fetch (counted; the 400/800's next sample about 38 late in a RAM cycle, as today's field write). The split step 57 of 63 cycles before its WSYNC (a `bit VCOUNT`/`bpl`, no flag), the loop entered at `stepb`. About 55-60 bytes of RAM image: P1's plus the 30 free; the image stays two pages (core 1 takes its page from data bit 0). After every `VID_START` the 6502 reads the slot's tag and steps once more if it says bottom.
