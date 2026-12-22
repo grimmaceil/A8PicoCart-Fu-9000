@@ -208,8 +208,10 @@ across and down (the NES's 3-to-2 and the blended sixth line).
 ## The licence question (for the owner)
 
 Nothing is published until you decide: the repository is private, no
-release, no UF2 given out. The facts, each with its source (the texts, the
-FSF's FAQ and licence list, GitHub's terms, read 2026-12-22):
+release, no UF2 given out. The facts, each with its source (the texts;
+the FSF's GPL FAQ, https://www.gnu.org/licenses/gpl-faq.html, by its
+anchors below; GitHub's "Licensing a repository", docs.github.com; read
+2026-12-22), in full:
 `.superpowers/sdd/2026-12-21-ram-then-nes-cartridges/F2-facts.md`
 (git-ignored).
 
@@ -222,7 +224,8 @@ FSF's FAQ and licence list, GitHub's terms, read 2026-12-22):
   Frank Hoedemakers / PicoPlus-devel), `zapper.h`: **GPL version 3**.
 - The A8PicoCart's code, menu ROM and `keytable.bin` (Robin Edwards) and
   the XEX loader (Jonathan Halliday): **no licence** (upstream's tree has
-  no licence file).
+  no licence file; GitHub's "Licensing a repository": without one, no one
+  may reproduce, distribute or make derivative works).
 - Permissive: the Pico SDK (BSD-3-Clause), TinyUSB (MIT), FatFs
   (BSD-style), the toolchain's libgcc (GPL with the runtime exception) and
   newlib (each part's notice). This fork's own code: yours, no notice yet.
@@ -232,15 +235,22 @@ FSF's FAQ and licence list, GitHub's terms, read 2026-12-22):
   §0; v3 §2: only giving copies to others has conditions).
 - Giving the firmware to anyone (a UF2 posted, a cart given or sold): the
   linked firmware is one program, under the GPL as a whole (v2 §2(b), v3
-  §5(c)). Then: the complete source with it or a written offer (v2 §3, v3
-  §6), the licence text and notices with every copy, changed files marked
-  with their dates (`UPSTREAM.md` does that), and for a cart given with
-  the firmware v3's Installation Information (§6); also the permissive
-  parts' notices (BSD-3 clause 2 in the documentation, MIT's, newlib's).
+  §5(c); FAQ `#GPLStaticVsDynamic`). Then: the complete source with it or
+  a written offer (v2 §3, v3 §6), the licence text and notices with every
+  copy, changed files marked with their dates (`UPSTREAM.md` does that),
+  and for a cart given with the firmware v3's Installation Information
+  (§6); also the permissive parts' notices (BSD-3 clause 2 in the
+  documentation, MIT's, newlib's).
+- InfoNES's only notice is upstream's `infones/doc/readme.html`:
+  "Copyright (c) 1999-2004 Jay's Factory", the GPL2 grant and a
+  no-warranty line. The source files carry none, and it is not in this
+  repository (`UPSTREAM.md`: not copied), so a copy given out needs it
+  beside `doc/GPL2` (v2 §1: the notices kept intact), with `GPL2J` (the
+  Japanese text, for reference) if wanted.
 - Two things stop that today: GPL v2-only and GPL v3 cannot be combined
-  (FSF), and code with no licence can be put under the GPL only by its
-  authors. Where the conditions cannot all be met, there is no
-  distribution at all (v2 §7, v3 §12).
+  (FAQ `#v2v3Compatibility`), and code with no licence can be put under
+  the GPL only by its authors. Where the conditions cannot all be met,
+  there is no distribution at all (v2 §7, v3 §12).
 
 **Your choices:**
 1. **Keep it private**, as now: nothing to do.
@@ -253,4 +263,8 @@ FSF's FAQ and licence list, GitHub's terms, read 2026-12-22):
    under v2 (Shuichi Takano, Frank Hoedemakers).
 4. **Keep the NES apart:** the cart's firmware without the NES core holds
    no GPL code (the Fu 9000's); the NES code could be published alone, as
-   source, under the GPL. One firmware linking both is one program.
+   source, under the GPL, but the version question of choice 3 applies
+   here too: the InfoNES files with the Pico ports' v3 changes are
+   themselves v2-only plus v3 code. Separate programs on one medium are an
+   aggregate (FAQ `#MereAggregation`); one firmware linking both is one
+   program.
