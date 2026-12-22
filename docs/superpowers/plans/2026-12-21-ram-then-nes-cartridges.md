@@ -230,6 +230,8 @@ The user, 2026-12-21: "Disk, printer, cassette, xex loaders and Atari specific r
 
 ### Task D3: mappers 2 and 66, then 3 and 7
 
+**Done in software 2026-12-22** (d4af25a, c6d4fd6, a16f492; review clean): v0.0.18, md5 `7cbbe13d`. Facts from the NESdev pages (`D3-facts.md`); a 6-byte row a board in flash, `nes_write` as `MapperWrite` refilling only the changed slots (123 cycles an 8K program slot, 170 the 8K of graphics); the host model from the pages, 14 broken engines caught; `nes_host` plays Contra (title, stage 1 jungle) and Super Mario Bros / Duck Hunt (menu, World 1-1); `video_run.sh` 33/33 with a banked run (SMB/DH). Free RAM 53,664 (`dmcAdvance` back in flash). The D2 gate passed on hardware (v0.0.16), so it can go on the cart. Review minors for D4: UxROM's bank mask 0x3F (the cart's 1 MB), the unused `cs` field.
+
 - [ ] First: the NESdev pages for the four; the host model written from them (not from upstream's files). A const row a type (which bits switch which slots, slot sizes, mirroring, a flags byte), one `MapperWrite`, one init; a switch refills the slot's words from the sector table in a plain loop (about 140 cycles an 8K slot, 54 a 1K slot). `nes_check` accepts the type and sizes that match the header, and refuses the rest with the menu's message. Bus conflicts are not modelled.
 - [ ] Host: the type table against the model, random register writes, every address of both windows, scattered sectors; `nes_host` plays Contra and Super Mario Bros / Duck Hunt to pictures (by size and CRC, SKIP without the file).
 - [ ] The gate, the pin-watched simulation with a banked game; 800XL: two minutes of play of each: 0 underruns. Commit, push.
