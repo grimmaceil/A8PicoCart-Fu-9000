@@ -26,22 +26,34 @@ typedef struct { uint8_t b, x, pot[2]; int8_t dx, dy; uint8_t dev, sp; int16_t c
 // in the trace's ring (decision 5: a write a line would leave it 3.9 fields). raw: the record as last written, +0
 // PORTA every scan line (the steps'; the record's own at LN-11 one more); n: each encoder axis's count, x port 1, x
 // port 2, y port 1, y port 2, free running, the interrupt's alone (vpad_scan keeps what it took in c: nothing
-// read-modify-written by both); dec: each port's decoder (vpad.c's vpad_dev), 16 two-bit entries: entry (o << 2 | n)
-// for an axis's two lines in the last sample (o) and this one (n), 00 none, 01 +1, 11 -1
-typedef struct { uint8_t raw[RAW_REGS]; int16_t n[4]; uint32_t dec[2]; } vpad_irq_t;
+// read-modify-written by both); sk: SKSTAT as written, held until the KBCODE written a line after it, then both in raw
+// together (a key raw shows down has its own code there, whenever ns_frame takes its snapshot: nplayer reads SKSTAT
+// first for that, and a snapshot between the two writes had the new SKSTAT with the key before's code, a P after an
+// ESC a false quit); dec: each port's decoder (vpad.c's vpad_dev), 16 two-bit entries: entry (o << 2 | n) for an
+// axis's two lines in the last sample (o) and this one (n), 00 none, 01 +1, 11 -1
+typedef struct { uint8_t raw[RAW_REGS]; int16_t n[4]; uint8_t sk; uint32_t dec[2]; } vpad_irq_t;
 extern volatile vpad_irq_t vpad_irq;
 
 // one write r (< RAW_REGS) of byte b; PORTA's (r 0) also through the decoders when it changed: an axis's lines then
 // and now as its entry's number in m's nibbles, x port 1, x port 2 ((o & 0x33) << 2 | (b & 0x33)), y port 1, y
-// port 2 (bits 2-3, 6-7 the same, from bit 8). Inline in vt_irq (every scan line: about 120 cycles an interrupt,
-// PORTA unchanged; about 77 more changed) and in vsim's model of it
+// port 2 (bits 2-3, 6-7 the same, from bit 8); SKSTAT's into sk, KBCODE's with it. Inline in vt_irq (every scan
+// line: about 120 cycles an interrupt, PORTA unchanged; about 77 more changed) and in vsim's model of it. PORTA's
+// test first: the line's write takes no other
 static inline __attribute__((always_inline)) void vpad_in(uint32_t r, uint32_t b)
 {
-	uint32_t o = vpad_irq.raw[r];
-	vpad_irq.raw[r] = b;
-	if (!r && o != b)
-		for (uint32_t a = 0, m = (o & 0x33) << 2 | (b & 0x33) | ((o & 0xCC) | (b & 0xCC) >> 2) << 8; a < 4; a++, m >>= 4)
-			vpad_irq.n[a] += (int32_t)(vpad_irq.dec[a & 1] >> ((m & 15) << 1) << 30) >> 30;
+	if (!r) {
+		uint32_t o = vpad_irq.raw[0];
+		vpad_irq.raw[0] = b;
+		if (o != b)
+			for (uint32_t a = 0, m = (o & 0x33) << 2 | (b & 0x33) | ((o & 0xCC) | (b & 0xCC) >> 2) << 8; a < 4; a++, m >>= 4)
+				vpad_irq.n[a] += (int32_t)(vpad_irq.dec[a & 1] >> ((m & 15) << 1) << 30) >> 30;
+	} else if (r == RAW_SKSTAT)
+		vpad_irq.sk = b;
+	else {
+		vpad_irq.raw[r] = b;
+		if (r == RAW_KBCODE)
+			vpad_irq.raw[RAW_SKSTAT] = vpad_irq.sk;
+	}
 }
 
 // a frame's record and counts (vpad_irq.n) -> both ports (x's seen bits, dev, sp kept); a key newly down (KBCODE) ->

@@ -1,5 +1,6 @@
 // Host tests for vpad.c, the virtual pad (Tasks E3, E4): the record (the ten registers the 6502 writes raw, vpad.h's
-// RAW_*) to both ports' pads (vpad_scan), a core's map (vpad_core), the session's keys; the encoders (E4): vt_irq's
+// RAW_*) to both ports' pads (vpad_scan), a core's map (vpad_core), the session's keys (SKSTAT taken with the KBCODE
+// written after it: vt_irq's vpad_in, Task R); the encoders (E4): vt_irq's
 // vpad_in, each port's decoder against a model of the device (the CX22 trak-ball's rising edges signed by the
 // direction its 4013 latched there; the CX20's Gray code, every change), the counts over a speed into the d-pad
 // (vpad_scan), the setting keys (vpad_set: J, T, D, 1-8, CONTROL port 2's). The buttons (the user,
@@ -93,6 +94,24 @@ static void key_cases(void)
 	CHECK(nes_pause_key(in) == 0 && nes_quit_key(in) == 0 && p[0].b == 0 && p[1].b == 0);
 	in[RAW_POT0] = in[RAW_POT0 + 1] = 0; in[RAW_KBCODE] = 0x1C;	// (the pots are no key)
 	CHECK(nes_quit_key(in) == 1);
+}
+
+// vpad_in (vt_irq's) pairs SKSTAT with the KBCODE written a line after it: raw, as a snapshot between the two writes
+// takes it, has the pair before, never a key newly down with the key before's code (an ESC's $1C left in POKEY, then
+// P: a false quit, the branch review); the other registers at once
+static void pair_cases(void)
+{
+	memset((void *)&vpad_irq, 0, sizeof vpad_irq);
+	memcpy((void *)vpad_irq.raw, idle, RAW_REGS), vpad_irq.sk = 0xFF;
+	vpad_in(RAW_SKSTAT, 0xFB), vpad_in(RAW_KBCODE, 0x1C);		// ESC down
+	CHECK(nes_quit_key((const uint8_t *)vpad_irq.raw) == 1);
+	vpad_in(RAW_SKSTAT, 0xFF), vpad_in(RAW_KBCODE, 0x1C);		// up (POKEY keeps its code)
+	vpad_in(RAW_SKSTAT, 0xFB);									// P down: its SKSTAT ...
+	CHECK(nes_quit_key((const uint8_t *)vpad_irq.raw) == 0 && nes_pause_key((const uint8_t *)vpad_irq.raw) == 0);
+	vpad_in(RAW_TRIG0, 0);										// (another register: at once)
+	CHECK(vpad_irq.raw[RAW_TRIG0] == 0 && vpad_irq.raw[RAW_SKSTAT] == 0xFF);
+	vpad_in(RAW_KBCODE, 0x0A);									// ... and a line on its KBCODE: both
+	CHECK(nes_pause_key((const uint8_t *)vpad_irq.raw) == 1 && nes_quit_key((const uint8_t *)vpad_irq.raw) == 0);
 }
 
 // Joy2B+ on the pot lines, one vpad_t pair carried across scans as a session carries ns_pad (ns_open zeroes it)
@@ -270,6 +289,7 @@ int main(void)
 {
 	pad_cases();
 	key_cases();
+	pair_cases();
 	joy_cases();
 	core_cases();
 	enc_cases();

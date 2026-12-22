@@ -53,7 +53,8 @@
  * (critical_path: the XL/XE's 22 cycles to 19 or 20, the 400/800's 57 to 59 or 61, wherever in the chain), and the
  * cart's timed code stays as the cart compiles it. So the NES has inputs only with A8_LOG (nes_open refuses
  * without). vt_irq on this core keeps them apart, never in vt's ring (decision 5: a write a line would leave it 3.9
- * fields): each into vpad_irq.raw, PORTA's change through its port's decoder into vpad_irq.n (vpad.h, vpad_in). So
+ * fields): each into vpad_irq.raw, PORTA's change through its port's decoder into vpad_irq.n, SKSTAT held until the
+ * KBCODE written a line after it, then both (vpad.h, vpad_in: a key shown down always with its own code). So
  * a field makes 2 entries (the top's marker reads, the bottom's), 3 with a VID_START; the ring holds 1,024 (512
  * fields). ns_frame takes a snapshot of vpad_irq.raw after each field it makes (vid_in: the record as last written,
  * the sticks under a line old), and a key newly down there (SKSTAT bit 2, KBCODE) goes to vpad_set (J, T, D a port's
@@ -100,12 +101,13 @@ static inline uint32_t ns_reps(void)
 // (their blocks only, from bot, NES_BOT_SIZE each: zeros and the player's part, so a RESET that finds a bottom shown
 // boots; never 8K through an ns_bot pointer, whose view lies over the block before or the trace), the ring's links
 // (each pair top -> bottom -> top), no field, no sample, no time, every input up (vpad_irq: PORTA, TRIG0, TRIG1,
-// CONSOL, SKSTAT, KBCODE; the pots 228, "nothing there": a 0 would mark a Joy2B+ seen; no count, both ports' decoders
-// sticks'; vt_irq takes it later, nes_run's), no Joy2B+ seen, both ports sticks at a step a count (ns_pad 0: keys J,
-// 8), no key down. The display list comes with field 0 (ns_frame: the machine known then)
+// CONSOL, SKSTAT and its held copy, KBCODE; the pots 228, "nothing there": a 0 would mark a Joy2B+ seen; no count,
+// both ports' decoders sticks'; vt_irq takes it later, nes_run's), no Joy2B+ seen, both ports sticks at a step a
+// count (ns_pad 0: keys J, 8), no key down. The display list comes with field 0 (ns_frame: the machine known then)
 static inline void ns_open(uint8_t *bot)
 {
-	static const vpad_irq_t idle = {.raw = {0xFF, 1, 1, 7, 0xFF, 0xFF, VPAD_POT_OPEN, VPAD_POT_OPEN, VPAD_POT_OPEN, VPAD_POT_OPEN}};
+	static const vpad_irq_t idle = {.raw = {0xFF, 1, 1, 7, 0xFF, 0xFF, VPAD_POT_OPEN, VPAD_POT_OPEN, VPAD_POT_OPEN, VPAD_POT_OPEN},
+		.sk = 0xFF};
 	for (int i = 0; i < 4; i++, bot += NES_BOT_SIZE) {
 		memset(bot, 0, NES_BOT_SIZE);
 		memcpy(bot + NES_BOT_SIZE - NP_LEN, nplayer_bin, NP_LEN);
@@ -188,8 +190,8 @@ static inline int ns_frame(uint8_t pad[2], int drawn)
 		// room: field n = ns_n is made into pair n & 1 once core 1 has stepped into n - 1's top (its stamp: core 1 then
 		// reaches only n - 1's two slots and, once published, n's top), fields 0 and 1 at once: one field ahead, as
 		// v0.0.12's vid_seq + 2. The inputs read below are then those the 6502 wrote at n - 2's end (when this frame is
-		// late, n - 1's written so far, LN-11 to LN-2, and n - 2's rest: a field's mix, harmless for the pads; a key
-		// newly down in n - 1 with n - 2's code only in the line between SKSTAT and KBCODE), the sticks the newest
+		// late, n - 1's written so far, LN-11 to LN-2, and n - 2's rest: a field's mix, harmless for the pads; SKSTAT
+		// always with the KBCODE written after it, vpad_in's), the sticks the newest
 		// line's: a press in the pads of the frame whose field is 2 or 3 after the one it was written in (vsim), press
 		// to screen 2.1-4.1 fields (INFERRED). It covers the windows too (ns_line).
 		// The wake: core 1's step does __sev() before its stamp, so this can wake, read t 0 and sleep again; vt_irq
@@ -230,8 +232,9 @@ static inline int ns_frame(uint8_t pad[2], int drawn)
 			goto quit;
 		}
 		// the inputs (above): the record as nplayer last wrote it, vt_irq's (never in the trace's ring), a byte at a
-		// time (vt_irq runs on this core between them: a stick a line newer at most); a key newly down there, a setting's
-		// (vpad_set), any other nothing (SKSTAT a line before KBCODE)
+		// time (vt_irq runs on this core between them: a stick a line newer at most; SKSTAT copied before KBCODE, so a
+		// pair vt_irq stores between them gives the pair before's SKSTAT with the new code: a press a frame late at
+		// most, never a key down with another's code); a key newly down there, a setting's (vpad_set), any other nothing
 		for (int i = 0; i < RAW_REGS; i++)
 			vid_in[i] = vpad_irq.raw[i];
 		uint8_t kd = vid_in[RAW_SKSTAT] & 4 ? 0xFF : vid_in[RAW_KBCODE];

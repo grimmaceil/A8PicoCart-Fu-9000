@@ -1410,10 +1410,11 @@ static bool __attribute__((noinline)) bank3_cmd_switch(bool tested)
  nplayer's inputs, a write to $D5E0-$D5E9 (CCTL and R/W low: A0-A12 less $15E0 under RAW_REGS; a marker
  read, a window access and the hand-back's TOKEN_AT from $D5EB fall outside), are kept apart, never in the
  ring (decision 5, Task E4): the sticks a scan line (PORTA, every step's) and the record a field, into
- vpad_irq (vpad.h: vpad_in, inline, PORTA's change through the encoders' decoders), about 122 cycles a
- write with PORTA unchanged, 77 more changed: a field 262 (PAL 312) more interrupts, 0.77% of core 0 at
- 250 MHz with idle sticks, 1.25% at the decoders' top rate. In the ring a write a line would leave 3.9
- fields; so a NES field is 2 entries (the top's markers, the bottom's), 3 with a VID_START
+ vpad_irq (vpad.h: vpad_in, inline, PORTA's change through the encoders' decoders, SKSTAT held for the
+ KBCODE written after it), about 122 cycles a write with PORTA unchanged, 77 more changed: a field 262
+ (PAL 312) more interrupts, 0.77% of core 0 at 250 MHz with idle sticks, 1.25% at the decoders' top rate.
+ In the ring a write a line would leave 3.9 fields; so a NES field is 2 entries (the top's markers, the
+ bottom's), 3 with a VID_START
 */
 void __not_in_flash_func(vt_irq)(void)
 {

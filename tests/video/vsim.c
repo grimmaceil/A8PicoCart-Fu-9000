@@ -58,7 +58,7 @@
 // from RAM, LN of them between two plain field ends (no VID_START between); no cart read in the bus cycle before a
 // write core 1 takes data or a step from (VID_REG_IMG, FIELD, START, the record, the sticks: STA abs,X's dummy read
 // of its uncorrected address would be one); at every NES frame vid_in the ten as the 6502 last read them (PORTA:
-// the newest line's), the session's ports (ns_pad) vpad_scan's of those and vpad_irq's counts as a model scans
+// the newest line's; SKSTAT with the KBCODE read after it, as vpad_in pairs them), the session's ports (ns_pad) vpad_scan's of those and vpad_irq's counts as a model scans
 // them with the session's devices and speeds (its Joy2B+ seen bits and counts taken carried), the pads the emulator
 // gets vpad_core's with vpad_nes (the Atari's inputs at the last field's end: a field late at most; the sticks
 // newer), with no Joy2B+ no x bit ever (a plain stick: its pot lines
@@ -572,7 +572,8 @@ static uint8_t lv[VID_LINES];		// this frame's levels so far
 static int nlv;
 static uint32_t npic;				// pictures delivered: the next one's lines go to xp[npic & 7]
 static long nframes, heap, loud;	// nes_frame's calls; nes_alloc's bytes; frames with sound
-static uint8_t in_val[RAW_REGS];		// the record as the 6502 last read it (ns_open's idle till then)
+static uint8_t in_val[RAW_REGS], in_sk = 0xFF;	// the record as the 6502 last read it (ns_open's idle till then; SKSTAT
+												// in in_sk till the KBCODE read after it, as vpad_in)
 static long in_seq = -1, age_lo = 99, age_hi;	// the field core 1 played as the 6502 last wrote them (-1: not yet); fields
 									// from it to the one the frame that takes them makes, fewest and most
 static long st_seq = -1, st_lo = 99, st_hi;	// ... the sticks' the same (st_seq: the field core 1 played at the last)
@@ -1096,8 +1097,13 @@ static void np_write(uint8_t r, uint8_t v)
 				|| op_pc < 0x0600 || op_pc >= NP_RAM_END)
 			err("$D5%02X written $%02X from $%04X ($%02X) in line %ld by $%04X: $%04X's, its value, once a field, one a line, in a blank line, from RAM",
 				r, v, lda_at, lda_v, aline, op_pc, src[i]);
-		in_w |= 1 << i, in_line = aline;
-		in_val[i] = lda_v, in_seq = FLD;
+		in_w |= 1 << i, in_line = aline, in_seq = FLD;
+		if (i == RAW_SKSTAT)
+			in_sk = lda_v;
+		else
+			in_val[i] = lda_v;
+		if (i == RAW_KBCODE)
+			in_val[RAW_SKSTAT] = in_sk;
 	} else if (r == VID_REG_STOP)
 		err("a write to VID_REG_STOP");
 }
