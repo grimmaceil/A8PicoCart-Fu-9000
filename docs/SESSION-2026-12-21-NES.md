@@ -1,14 +1,21 @@
 # A8PicoNES: hand-off, 2026-12-21
 
 **The plan in force (written later the same day, the user's order): `docs/superpowers/plans/2026-12-21-ram-then-nes-cartridges.md`.**
-The cart's line stopped at v0.3.19 (tested to release-candidate level) and its
-RAM recovery is carried on here: the arena first, then the measuring build
-and the cheap cycle options, the emulator's hot code in RAM, the cartridge
-engine (design approved; gate: 0 underruns in two minutes of play), the
-stream made modular. `cart/video-pal` cfb33d5 (docs) is merged. Next step:
-the plan's Task 0 (v0.0.3's two files off the cart), then Task A0. The
-plan's "Decisions the user still owns" are open. What follows is the state
-that plan starts from.
+**Where it stands (2026-12-22):** stages A, B, P, C1 and D1-D4 are done in
+software, each reviewed and simulated (the plan marks each task with its
+commits). On hardware: v0.0.6 (A1-A3) and v0.0.14 (B2-B4, P1, P2: NES lines
+one to one, 224 NTSC / 239 PAL) checked on the 800 and the 800XL; v0.0.16 (D1,
+D2: the program and graphics read in place from flash) passed the D2 gate on
+the 800 (Galaga, the scene: 0 underruns, 21,969 flash-cache misses a drawn
+frame); v0.0.17 (C1: the picture, sound and line code in RAM) is on the cart,
+waiting for a Galaga run ended with ESC (the logs of its first runs show no ESC
+press; the simulator's ESC path is the same as v0.0.16's). Ready and not yet
+flashed: v0.0.20 (md5 `3568c02f`): mappers 2, 3, 7, 66 and 1, Contra, Super
+Mario Bros / Duck Hunt and Tetris playing on the host and in the pin-watched
+simulation. Free RAM 53,648 (v0.0.3: 9,056). Next: the ESC run, then v0.0.20 on
+the cart; stage E (raw inputs, the virtual pad, Joy2B+, encoders, one player);
+F2 (docs, credits, the GPL question, the whole-branch review). The task ledger
+with every report: `.superpowers/sdd/2026-12-21-ram-then-nes-cartridges/`.
 
 Start here. The fork is the A8PicoCart firmware (merged with the cart's
 v0.3.19, `cart/video-pal` 2325b93) plus NES games played through the Atari.
