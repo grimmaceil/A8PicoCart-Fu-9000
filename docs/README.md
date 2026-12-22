@@ -1,5 +1,10 @@
 # A8PicoCart Fu 9000: the docs
 
+**Corrected 2026-12-22 (A8PicoNES):** start a session with
+[SESSION-2026-12-21-NES.md](SESSION-2026-12-21-NES.md), the NES version's hand-off; the cart's last
+is [SESSION-2026-12-21.md](SESSION-2026-12-21.md). The rest of this page is from 2026-12-13, with
+rows added.
+
 What each document is for. **Start a new session with
 [SESSION-2026-12-13.md](SESSION-2026-12-13.md) and
 [400-800-PORT.md](400-800-PORT.md), "Start here".**
@@ -8,7 +13,12 @@ What each document is for. **Start a new session with
 
 | Doc | For |
 |---|---|
-| [SESSION-2026-12-13.md](SESSION-2026-12-13.md) | **The latest hand-off:** the release v0.3, the manual, the survey's correction, the upstream issue; the user's decisions; the prompt to start the next session with. |
+| [SESSION-2026-12-21-NES.md](SESSION-2026-12-21-NES.md) | **A8PicoNES's hand-off** (kept current): where the NES builds stand, what is next, the licence question for the owner. |
+| [SESSION-2026-12-21.md](SESSION-2026-12-21.md) | The cart's last hand-off (v0.3.19): XEX on the 800 not a fault, the trial merge with the NES version, the docs to clean up. |
+| [SESSION-2026-12-20.md](SESSION-2026-12-20.md) | v0.3.13-v0.3.19: XEX from flash (the RAM design's step 3), the XEX fault on the 800 (closed by 12-21), the lockstep. |
+| [SESSION-2026-12-19.md](SESSION-2026-12-19.md) | v0.3.3-v0.3.10, then the RAM design's steps 1 and 2 (v0.3.11, v0.3.13). |
+| [SESSION-2026-12-18.md](SESSION-2026-12-18.md) | The video player on PAL, v0.3.1-v0.3.2. |
+| [SESSION-2026-12-13.md](SESSION-2026-12-13.md) | **The latest hand-off** (until 2026-12-18): the release v0.3, the manual, the survey's correction, the upstream issue; the user's decisions; the prompt to start the next session with. |
 | [SESSION-2026-12-12.md](SESSION-2026-12-12.md) | The hand-off of 2026-12-07 to 2026-12-13: the release candidate, the drive's fix, sf2 fixed on the 800XL, the speed fixes, and the release v0.3. |
 | [SESSION-2026-12-05.md](SESSION-2026-12-05.md) | Session handoff: v0.2.2 publication, main merge, demo-file cleanup, local branch state, compatibility report, and photo. |
 | [400-800-PORT.md](400-800-PORT.md) | **The current record.** Where things stand, the branch map with each branch's latest tested build, the status of every feature (the newest hardware result wins), the hardware findings, how each feature works, the user's standing decisions, lessons, and the open work in order. Credits and references. |
@@ -61,5 +71,10 @@ with [400-800-PORT.md](400-800-PORT.md), that file wins.
 | `superpowers/specs/2026-11-29-formats-design.md` | ATX and tapes | branch `formats` |
 | `superpowers/specs/2026-11-29-bank3-design.md` | bank 3 RAM | branch `bank3` |
 | [superpowers/specs/2026-12-07-unified-space-design.md](superpowers/specs/2026-12-07-unified-space-design.md) | the unified reserved space (`cart_ram`'s users, one region reused in turn), the XL/XE on the engine (done: v0.2.19) | `bigcart-all` |
+| [superpowers/specs/2026-12-19-cart-ram-shrink-design.md](superpowers/specs/2026-12-19-cart-ram-shrink-design.md) | the Pico's RAM: the arena, the shrinks, with "As built" | `video-pal`, `nes` |
+| [superpowers/specs/2026-12-19-nes-grey-first-build-design.md](superpowers/specs/2026-12-19-nes-grey-first-build-design.md) and [its plan](superpowers/plans/2026-12-19-nes-grey-first-build.md) | NES games, the first build (v0.0.1-v0.0.3) | `nes` |
+| [superpowers/specs/2026-12-21-nes-cycle-budget-notes.md](superpowers/specs/2026-12-21-nes-cycle-budget-notes.md) | the cycle budget of both cores and the 6502 (stages B, C) | `nes` |
+| [superpowers/specs/2026-12-21-nes-mapper-engine-notes.md](superpowers/specs/2026-12-21-nes-mapper-engine-notes.md), [superpowers/specs/2026-12-21-nes-mapper-engine-design.md](superpowers/specs/2026-12-21-nes-mapper-engine-design.md) | NES cartridges from flash, the mappers (stage D), with an as-built pointer | `nes` |
+| [superpowers/plans/2026-12-21-ram-then-nes-cartridges.md](superpowers/plans/2026-12-21-ram-then-nes-cartridges.md) | the plan in force: the RAM, then the NES cartridges, the inputs; a done note on each task | `nes` |
 
 The four branch notes come with their branches when they are merged.

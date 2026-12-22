@@ -1,5 +1,8 @@
 # The hardware test: the same for every build
 
+(A8PicoNES, 2026-12-22: a NES build's list is its TEST-LOG row's "To check", after its gate in
+`superpowers/plans/2026-12-21-ram-then-nes-cartridges.md`; this list is the cart's.)
+
 The user's 800 (32K, bank 3 on), then the 800XL. The right slot empty.
 Every build runs the same list, so builds can be compared. Write down
 anything odd, even if a retry passes.

@@ -1,7 +1,9 @@
 # A NES cartridge for the Atari: the first build (HIP grey)
 
 Design, 2026-12-19, revised 2026-12-20. Nothing here is built or measured
-on hardware. Sources read: the A8PicoCart fork's source (the `cart` remote,
+on hardware. (As built, added 2026-12-22: built, and played on the owner's
+machines as v0.0.3, then changed by the second plan; the state:
+`docs/SESSION-2026-12-21-NES.md`, TEST-LOG's `v0.0.x` rows.) Sources read: the A8PicoCart fork's source (the `cart` remote,
 branch `video-pal`, 70c7f57), `PicoPlus-devel/pico-infonesPlus` (HEAD
 9be9fbf), `NES-to-Atari-display-spec.md` and `index.html` in this folder, the
 Altirra Hardware Reference Manual (2026-01-02). File and line cites are from

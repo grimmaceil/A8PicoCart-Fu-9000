@@ -7,6 +7,12 @@ row says otherwise. The current state of each feature, where the newest
 result wins, is [400-800-PORT.md](400-800-PORT.md), "Status"; this file
 keeps the history, superseded builds included.
 
+**Corrected 2026-12-22** (A8PicoNES): this file holds two series under the cart's title, the NES
+version's `v0.0.x` rows first (from "NES, v0.0.23" down to "NES: the cart's v0.3.19 merged" and
+"NES, v0.0.1") and the cart's own (v0.3.21 and before) after them. For the NES rows the current
+state is [SESSION-2026-12-21-NES.md](SESSION-2026-12-21-NES.md), not 400-800-PORT.md's Status
+(which stops at v0.3.9).
+
 - **Build** is the commit, the UF2's md5 (its first eight hex digits; a
   build of the same commit on another day differs by one byte, the build
   date) and what it adds to the build it came from. "Branch `x`" means not
