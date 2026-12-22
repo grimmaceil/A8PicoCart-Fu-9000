@@ -29,8 +29,9 @@
 # frame 47 instead (VID_QUIT with no stop: the session ends by it), once with
 # core 1 faulting at frame 8, and once with P pressed at frame 45 and again at
 # 52 (a pause and its end) before stick 2's up (pad 2's Up) at 56; NES_ROM2, a
-# second game if given (a 32K program, say), once on a 400/800 with SHIFT (pad
-# 1's B); NES_ROM3, a banked game if given (Task D3: Super Mario Bros - Duck
+# second game if given (a 32K program, say), once on a 400/800 with a Joy2B+ in
+# port 1, its button 2 (pad 1's B: Task E3, the pot line POKEY scans); NES_ROM3,
+# a banked game if given (Task D3: Super Mario Bros - Duck
 # Hunt, mapper 66, switches its 8K of graphics twice a frame in its menu from
 # frame 9), once on an 800XL with SELECT; NES_ROM4, an MMC1 game if given
 # (Task D4: Tetris, mapper 1, its serial loads from frame 1, its legal screen
@@ -114,7 +115,7 @@ if [ -f "${NES_ROM:-}" ]; then
 	nrun "$NES_ROM" machine=ntsc miss=$((NF + 6))		# the player gone at a marker it missed: QUIT with no stop ends the session
 	nrun "$NES_ROM" machine=ntsc fault1=8				# core 1 faulting in a read it serves: D0-D7 let go
 	nrun "$NES_ROM" machine=ntsc pause=$((NF + 4)) key=up2 fields=$((NF + 15))		# P: a pause and its end, after the compared fields
-	[ ! -f "${NES_ROM2:-}" ] || nrun "$NES_ROM2" machine=ntsc key=shift
+	[ ! -f "${NES_ROM2:-}" ] || nrun "$NES_ROM2" machine=ntsc key=joy2
 	[ ! -f "${NES_ROM3:-}" ] || nrun "$NES_ROM3" machine=ntsc xl key=select
 	[ ! -f "${NES_ROM4:-}" ] || nrun "$NES_ROM4" machine=pal key=start
 else

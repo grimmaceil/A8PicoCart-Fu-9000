@@ -71,7 +71,8 @@
  * again (each of its bytes checked). Printed: "pins: OE ever set on GPIO {...}".
  * A NES game (GAME.NES in FILE's place, .nes any case; tests/README.md): the menu opens it as a video ($D501 =
  * 6), the same launch with the NES player (nplayer.h: its labels and bytes in vplayer's place here; it writes
- * PORTA, TRIG0, TRIG1, CONSOL, SKSTAT and KBCODE to $D5F8-$D5FD a field, no key stop), the emulator on core 0
+ * the record, PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE and POT0-3, to $D5E0-$D5E9 a field, one a blank line,
+ * and POTGO after the pots; no key stop), the emulator on core 0
  * (nes_run: the flash at 125 MHz) a field a NES frame, one to one (Task P2: NES line y on scan line y + 8, NTSC's
  * 8-231 on 16-239, PAL's 0-238 on 8-246; the display list ANTIC fetches, every byte, the machine's as nes_dlist
  * makes it, written here from the design's table, the JVB on 240 or 247), a field over two ring slots: the slot core
@@ -91,12 +92,17 @@
  * inputs, the real path end to end (nplayer's writes, core 1's trace pushes through the inter-core FIFO,
  * vt_irq's ring, the session): the emulator's pads (InfoNES's PAD1_Latch, PAD2_Latch, read out of RAM by
  * their map symbols each frame) no button before the key, the key's buttons in the 3 frames it is down and the
- * 3 after (SHIFT, fire and stick 1 pad 1's; START, fire2 and stick 2 pad 2's; SELECT and OPTION both's); ESC
+ * 3 after (SHIFT, fire and stick 1 pad 1's; START, fire2 and stick 2 pad 2's; SELECT and OPTION both's; joy2,
+ * joy2b a Joy2B+'s button 2, port 1's or 2's B; joy3, joy3b its button 3, no NES button); the pots as POKEY
+ * scans them (HRM 5.9: POTGO starts a scan, a count a line; a Joy2B+ line whose button is up latches 1 at once,
+ * any other 228 at the scan's end: a button held, nothing there; key=joy* puts the Joy2B+ in that port from the
+ * start; before the first POTGO the OS's last scan), the player's pot reads after its POTGO's scan has ended; ESC
  * the stop (key=esc, else ESC KEYFRAMES on: no stop before it), the fade field after it, QUIT, no VID_STOP
- * write; the ring itself at the end: each field the 6502 played after the first, 10 entries in two seqs (core 1's
- * seq counts slots: the top's, loop 1's marker reads, one entry; the bottom's, loop 2's, one entry, $D5F8-$D5FA
- * written, the marker at LN-3, $D5FB-$D5FD, the marker at LN-1): a push the FIFO lost (8 deep; nplayer's burst is
- * 7 in 2 lines) would leave one out. pause=F: P down at frame F for 4
+ * write; the ring itself at the end: each field the 6502 played after the first, 17 entries in two seqs (core 1's
+ * seq counts slots: the top's, loop 1's marker reads, one entry; the bottom's, loop 2's with LN-11's, one entry,
+ * $D5E0-$D5E1 written, the marker at LN-9, $D5E2-$D5E3, at LN-7, $D5E4-$D5E5, at LN-5, $D5E6-$D5E7, at LN-3,
+ * $D5E8-$D5E9, the marker at LN-1): a push the FIFO lost (8 deep; nplayer's at most 2 pushes a line) would leave
+ * one out. pause=F: P down at frame F for 4
  * frames, up 3, down 2 (the press that resumes): one pause, the emulator stopped (InfoNES's frames, nes_time_t's
  * count, as each field is made: none in it), the fields going on with the pair of windows the field before had,
  * the sound faded to 0 over the first and none after. After QUIT /NESTIME.TXT out of the file system (its
@@ -112,7 +118,7 @@
  *                      is that / lines / 114): 16855 is an NTSC machine 1% slow
  *   fields=N           the key goes down at frame N (default 24)
  *   key=option|start|select|key|shift|fire|fire2 (a .NES also up|down|left|right|up2|down2|left2|right2: the
- *                      sticks; esc, p), keyframes=N (3)
+ *                      sticks; esc, p; joy2, joy3, joy2b, joy3b: a Joy2B+'s buttons 2, 3), keyframes=N (3)
  *   pause=F            (a .NES) P down at frame F for 4 frames, then at F + 7 for 2: a pause and its end
  *   loops=N            the file must have gone round N times (default 0)
  *   td= tads= maxms=   as bus_sim.mjs (RASTIME's low time, address settle)
@@ -201,10 +207,13 @@ const mpal = std('machine', 'ntsc'), gpal = std('gtia', mpal ? 'pal' : 'ntsc'), 
 const MISS = +opt('miss', -1), C1F = +opt('fault1', -1), KEY_AT = MISS >= 0 ? 1e9 : +opt('fields', opts.some((o) => o.startsWith('button=')) ? 1e9 : 24), KEY_FRAMES = +opt('keyframes', 3), LOOPS = +opt('loops', 0);
 const NES = /\.nes$/i.test(clipPath), HOST = opt('host', '') && { path: opt('host'), n: +(opt('host').match(/f(\d+)-a\.pgm$/) ?? fatal('host=fNNN-a.pgm'))[1] };
 // the keys (vsim.c's press(): 0 down, HRM): a console key (CONSOL), SHIFT (SKSTAT bit 3), a keyboard key (SKSTAT bit 2,
-// its code in KBCODE, kept after it as POKEY keeps the last: Z, ESC, P), a trigger, a stick (PORTA bits 0-7); a .NES's
-// buttons each must reach, pad 1's and pad 2's (nes_pads: A, B, Select, Start, Up, Down, Left, Right, bits 0-7)
+// its code in KBCODE, kept after it as POKEY keeps the last: Z, ESC, P), a trigger, a stick (PORTA bits 0-7), a Joy2B+'s
+// button 2 or 3 (jdown: its pot line never charges); a .NES's buttons each must reach, pad 1's and pad 2's (vpad_t's b:
+// A, B, Select, Start, Up, Down, Left, Right, bits 0-7; a Joy2B+'s button 3 none)
 const STICK = ['up', 'down', 'left', 'right', 'up2', 'down2', 'left2', 'right2'], KB = { key: 0x17, esc: 0x1c, p: 0x0a };
-const PADS = { ...Object.fromEntries(STICK.map((k, i) => [k, i < 4 ? [0x10 << i, 0] : [0, 0x10 << (i - 4)]])), fire: [1, 0], fire2: [0, 1], shift: [2, 0], start: [0, 2], select: [4, 4], option: [8, 8] };
+const PADS = { ...Object.fromEntries(STICK.map((k, i) => [k, i < 4 ? [0x10 << i, 0] : [0, 0x10 << (i - 4)]])), fire: [1, 0], fire2: [0, 1], shift: [2, 0], start: [0, 2], select: [4, 4], option: [8, 8],
+	joy2: [2, 0], joy3: [0, 0], joy2b: [0, 2], joy3b: [0, 0] };
+const JOY = KEY.startsWith('joy') ? 1 << +(KEY[4] === 'b') : 0;	// key=joy*: a Joy2B+ in that port (bit p) from the start
 if (!(KEY in PADS || KEY in KB)) fatal(`key=${KEY}?`);
 const ESC_AT = KEY === 'esc' ? KEY_AT : KEY_AT + KEY_FRAMES, PAUSE = +opt('pause', -1);	// (a .NES: ESC ends it, after any other key)
 if (NES && !HOST) fatal('a .NES run compares a picture: host=fNNN-a.pgm');
@@ -390,6 +399,11 @@ function pinEvent(p, t) {
 const ram = new Uint8Array(65536), IDLE = 0x600, wr = (a, v) => 0x10000 | a | (v << 17);
 let vid = false, line = 0, col = 0, frames = 0, bc = 0;			// the beam, from the 6502's start: line 200, cycle 0
 let dmactl = 0, dlistReg = 0, consol = 7, skstat = 0xff, trig0 = 1, trig1 = 1, porta = 0xff, kbcode = 0x0c;	// (KBCODE: the menu's RETURN)
+// the pots (HRM 5.9, vsim.c's model): the latched counts (the OS's last scan, final, till the first POTGO: 1 on a Joy2B+
+// line, 228 with nothing there), those latched since POTGO (bit i), the last POTGO's bus cycle, the Joy2B+ buttons down
+// (bit 2p its button 2, 2p + 1 its button 3, port p); make() latches a line at each scan line's start
+const pot = [0, 1, 2, 3].map((i) => (JOY >> (i >> 1) & 1 ? 1 : 228));
+let potUp = 15, potgo = -1e9, jdown = 0;
 // RESET (reset=): NMIEN, NMIST, the 6502's NMI line; the PIA's port B (ORB, DDRB, PBCTL: an XL's memory, bit 7 the self-test ROM at $5000);
 // os: the 6502 is in the OS (no player checks) from the cold start or an NMI to its next block; held: an XL's RESET, bus cycles left;
 // rs: the press (at, until: its bus cycles; n: the vertical blanks that saw it held; acc: fields started before it; back, fseq: the
@@ -412,10 +426,11 @@ const near = [0, 0, 0], writes = {};	// ANTIC's playfield fetches 1, 2, 3 bus cy
 const keyDown = (k) => {
 	if (k in KB) { skstat &= 0xfb; kbcode = KB[k]; } else if (STICK.includes(k)) porta &= ~(1 << STICK.indexOf(k)) & 0xff;
 	else if (k === 'shift') skstat &= 0xf7; else if (k === 'fire') trig0 = 0; else if (k === 'fire2') trig1 = 0;
+	else if (k.startsWith('joy')) jdown |= 1 << ((k[4] === 'b') * 2 + +k[3] - 2);
 	else consol &= { option: 3, select: 5, start: 6 }[k];
 };
 const setKeys = () => {		// every key up, then those down this frame: KEY; a .NES's ESC (ESC_AT) and P (pause=)
-	consol = 7; skstat = 0xff; trig0 = trig1 = 1; porta = 0xff;
+	consol = 7; skstat = 0xff; trig0 = trig1 = 1; porta = 0xff; jdown = 0;
 	if (frames >= KEY_AT && frames < KEY_AT + KEY_FRAMES) keyDown(KEY);
 	if (NES && frames >= ESC_AT && frames < ESC_AT + KEY_FRAMES) keyDown('esc');
 	if (PAUSE >= 0 && ((frames >= PAUSE && frames < PAUSE + 4) || (frames >= PAUSE + 7 && frames < PAUSE + 9))) keyDown('p');
@@ -646,10 +661,10 @@ const regionOf = (a) => (a >= 0xa000 && a < 0xc000 ? 's5' : (a & 0xff00) === 0xd
 const staticByte = (a) => (NES && a >= 0xbe10 && a < 0xbe10 + NDL.length ? NDL[a - 0xbe10] : a >= VP.VP_BASE && a < VP.VP_BASE + VP.VP_LEN ? vplayer[a - VP.VP_BASE] : undefined);	// (a .NES: the list, in every view)
 // what isn't the cart's: RAM; the OS's ROM (an XL's from $C000, its self-test's 2K at $5000 with PORTB bit 7 low); the chips (TRIG2-3 1:
 // an XL's TRIG3 is RD5, the cart's; the keys and sticks setKeys's: SKSTAT, CONSOL, TRIG0-1, PORTA, KBCODE; POKEY's and the PIA's
-// others $FF: no IRQ; GTIA's and ANTIC's others 0)
+// others $FF: no IRQ; POT0-3 the pots' model's; GTIA's and ANTIC's others 0)
 const portb = () => (orb & ddrb) | (~ddrb & 0xff);
 const regRead = (a, c) => (a === 0xd014 ? (gpal ? 1 : 0x0f) : a === 0xd40b ? vcount(c) : a === 0xd20f ? skstat : a === 0xd01f ? consol : a === 0xd010 ? trig0 : a === 0xd011 ? trig1 :
-	a === 0xd300 ? porta : a === 0xd209 ? kbcode :
+	a === 0xd300 ? porta : a === 0xd209 ? kbcode : (a & 0xfffc) === 0xd200 ? pot[a & 3] :
 	a === 0xd40f ? nmist : a === 0xd301 && XL ? portb() : a === 0xd012 || a === 0xd013 ? 1 : (a >> 8) === 0xd2 || (a >> 8) === 0xd3 ? 0xff : (a >> 11) === 0x1a ? 0 :
 	OS && (a >= 0xd800 || (XL && a >= 0xc000)) ? OS[a - OSB] : OS && XL && !(portb() & 0x80) && a >= 0x5000 && a < 0x5800 ? OS[a + 0x8000 - OSB] : a >= 0xc000 ? 0xff : ram[a]);
 
@@ -689,6 +704,7 @@ function settle() {		// the last cycle's result: the CPU gets its byte, its writ
 		else if (a === 0xd303) pbctl = v;
 		else if ((a >> 8) === 0xd2 && opPC >= VP.VP_GONE && opPC < VP.VP_GONE + 14) { if (mute < 0) mute = c.bc; }		// gone's AUDC1-4 $10: POKEY silent
 		else if ((a >> 8) === 0xd2 && mute >= 0 && !os) err(`POKEY written after the mute: $${a.toString(16)} at $${opPC.toString(16)}`);		// (to the cold start: the OS's then clears it)
+		else if (a === 0xd20b) { potgo = c.bc; potUp = 0; }		// POTGO (the player's, the OS's VBI): the pots' next scan
 		else if (vid && inStep(opPC)) blockWrite(a, v, c);
 		else if (NES && a === 0xd01b && running && !btn.state) {		// nplayer's PRIOR, once a field after step 0 (record 32's +0): line 0, the field's
 			const seq = field().f, want = seq & 1 && CTL !== 'hip' ? 0x81 : 0x41;
@@ -722,6 +738,8 @@ function make(k) {
 	let c = { k, addr: IDLE, rw: 1 }, a;
 	if (vid) {
 		if (col === 0 && line === 0) setKeys();
+		if (col === 0 && potUp !== 15) for (let i = 0, n = Math.floor((bc - potgo) / 114); i < 4; i++)		// the pots, a line at a time
+			if (!(potUp >> i & 1) && ((JOY >> (i >> 1) & 1 && !(jdown >> i & 1)) || n >= 228)) { pot[i] = n >= 228 ? 228 : Math.max(1, n); potUp |= 1 << i; }
 		a = antic();
 		c.line = line; c.col = col; c.frames = frames; c.bc = bc;
 	}
@@ -751,6 +769,8 @@ function make(k) {
 	}
 	c.region = regionOf(c.addr);
 	if (vid && c.rw && !c.cart) c.rd = regRead(c.addr, c);		// (a read not the cart's: the memory's or a chip's byte, on D0-D7 late in PHI2)
+	if (NES && vid && !os && c.rw && (c.addr & 0xfffc) === 0xd200 && ram[opPC] === 0xa1 && bc - potgo < 229 * 114)		// (the player's LDA (zp,X): not rinit's dummy reads)
+		err(`POT${c.addr & 3} read ${Math.floor((bc - potgo) / 114)} lines after POTGO: still counting (HRM 5.9)`);
 	if (!quit) hist[k & 4095] = c;		// (the raw ring's check: vtrace; it ends at VID_QUIT, the hand-back runs on after it)
 	c.loose = c.cart && ((quit && !menuBack) || btn.state || (!vid && c.region === 'cctl'));	// (the menu's commands: the cart is busy, reads float until it answers; after QUIT the menu isn't served until $D500 says so; the button)
 	if (c.cart && btn.state === 1) c.got = rnd();		// (the Pico in reset: the bus floats)
@@ -1167,8 +1187,8 @@ if (NES) {
 const RN = 2048, VTA = S.cart_ram + 71792, VT_MAGIC = 0x56545243, vtLines = [];
 // a .NES: its entries (the session reads its inputs there), a slot each from the marker read that has core 1's seq (A8-A12: it
 // counts slots, two a field): every slot the 6502 played after the first, a top loop 1's marker reads (one entry, x the same count
-// each field), a bottom loop 2's (likewise), $D5F8-$D5FA written, the marker (LN - 3), $D5FB-$D5FD, the marker (LN - 1; the fade's
-// last $00): 10 entries a field. A push lost in the FIFO leaves one out
+// each field), a bottom loop 2's with LN-11's (likewise), the record two a time ($D5E0-$D5E1, ... $D5E8-$D5E9) each pair followed
+// by the marker (LN - 9, -7, -5, -3, -1; the fade's last $00): 17 entries a field. A push lost in the FIFO leaves one out
 let ring = '';
 if (NES && MISS < 0 && C1F < 0) {
 	const g = (o) => u32(VTA + o), h = g(4), fs = [];
@@ -1178,13 +1198,13 @@ if (NES && MISS < 0 && C1F < 0) {
 		if (m && (!fs.length || x.a >> 8 !== fs[fs.length - 1][0].a >> 8)) fs.push([]);
 		if (fs.length) fs[fs.length - 1].push(x);
 	}
-	const shape = (e) => e.map((x) => (!x.w && !x.wr && (x.a & 0xff) === 7 ? 'M' : !x.w && x.wr && (x.a & 0xff) >= 0xf8 && (x.a & 0xff) <= 0xfd ? (x.a & 0xff).toString(16)
+	const shape = (e) => e.map((x) => (!x.w && !x.wr && (x.a & 0xff) === 7 ? 'M' : !x.w && x.wr && (x.a & 0xff) >= 0xe0 && (x.a & 0xff) <= 0xe9 ? (x.a & 0xff).toString(16)
 		: `${x.wr ? 'W' : 'R'}$${(x.w ? 0xa000 + x.a : 0xd500 | (x.a & 0xff)).toString(16)}`)).join(' ');
 	// (the last field's bottom may be followed by gone's reads before its QUIT, which ends core 1's loop untraced)
-	const W = ['M', 'M f8 f9 fa M fb fc fd M'], bot = (e) => (e[0].a >> 8) & 1, last = fs.length > 1 ? shape(fs[fs.length - 1]).slice(W[1].length + 1) : '';
+	const W = ['M', 'M e0 e1 M e2 e3 M e4 e5 M e6 e7 M e8 e9 M'], bot = (e) => (e[0].a >> 8) & 1, last = fs.length > 1 ? shape(fs[fs.length - 1]).slice(W[1].length + 1) : '';
 	const loops = [0, 1].map((b) => new Set(fs.slice(1).filter((e) => bot(e) === b).map((e) => e[0].n)));
 	const bad = fs.slice(1).findIndex((e, i) => (i < fs.length - 2 ? shape(e) !== W[bot(e)] : !shape(e).startsWith(W[bot(e)])));
-	ring = `the trace: ${fs.length - 1} slots after the first, ${bad < 0 ? 'each' : 'NOT each'} its half's (top ${W[0]}, bottom ${W[1]}: 10 entries a field), the loops' marker reads x${[...loops[0]].join(', x')} and x${[...loops[1]].join(', x')}${last && `; after the last, ${last}`}`;
+	ring = `the trace: ${fs.length - 1} slots after the first, ${bad < 0 ? 'each' : 'NOT each'} its half's (top ${W[0]}, bottom ${W[1]}: 17 entries a field), the loops' marker reads x${[...loops[0]].join(', x')} and x${[...loops[1]].join(', x')}${last && `; after the last, ${last}`}`;
 	if (fs.length < 3 || bad >= 0 || loops[0].size !== 1 || loops[1].size !== 1) notes.push(`${ring}${bad >= 0 ? `; slot ${bad + 1} after the first: ${shape(fs[bad + 1])}` : ''}`);
 }
 if (opts.includes('vtrace')) {

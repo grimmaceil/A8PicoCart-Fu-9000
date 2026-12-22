@@ -12,12 +12,13 @@
 //        [gtia=ntsc|pal] [period=US] [noexpect] [at=CYCLE]
 //        [float=FRAME.LINE.CYCLE [floatn=FIELDS] [ret=menu|sled|video] [fdma] [floatcyc=CYCLES]]
 //   vsim GAME.NES [FRAMES] source=nes [reset=FRAME[.LINE]] [pause=FRAME] [slow=US] [quit=FRAME] [key=...] [held] [machine=...]
-//        [gtia=...] [at=CYCLE] [float=...] [fault=dropclock|dupclock|slip[@FRAME[:LINE]]]
-//        (key= also up|down|left|right|up2|down2|left2|right2: the sticks; esc, p)
+//        [gtia=...] [at=CYCLE] [float=...] [fault=dropclock|dupclock|slip|missplit|dupsplit[@FRAME[:LINE]]]
+//        (key= also up|down|left|right|up2|down2|left2|right2: the sticks; esc, p; joy2, joy3, joy2b, joy3b: a
+//        Joy2B+'s buttons 2 and 3, port 1's, port 2's)
 //
 // source=nes: the NES cartridge's session (FW/nes_session.h, the cart's one copy of it) on the same
 // transport, the NES player (nplayer.h: no margin-mask players, GTIA 10's eight registers set once, no key stop,
-// the Atari's inputs raw to $D5F8-$D5FD) in vplayer's place: the emulator (nes/infones, nes/nes_port.cpp, built
+// the Atari's inputs raw to $D5E0-$D5E9, one a blank line) in vplayer's place: the emulator (nes/infones, nes/nes_port.cpp, built
 // as the firmware has them) plays the file (NES_ROM: never in the repo; an empty name: SKIP) and drives, as on
 // the cart's core 0: its waits run the simulated Atari a scan line each (__wfe()), so the emulator itself takes
 // no Atari time. NES Start is down at Atari frames 310-319 (OPTION, its CONSOL: the game's tune; a title screen
@@ -31,9 +32,9 @@
 // (NES 191) from the top view and 200 (NES 192) on from the same field's bottom (the split: the 6502's VID_FIELD in
 // line 199 at cycle 108, its 201st WSYNC write of the field; its step's AUDC1 at line 200's cycle 5), the field's end
 // from the bottom in line LN-1 after LN WSYNC writes, a RESET that finds a bottom (reset=FRAME.LINE) one tag's step
-// there and a field of DMA off, core 1's repeats of a top (underruns) ns_reps()'s and /NESTIME.TXT's, each field's 10
-// trace entries (loop 1's marker, loop 2's in the bottom's seq, the six inputs, LN-3's and LN-1's markers; 11 with a
-// VID_START); HIP: field n shows buffer cur * 2 + (n & 1), what nes_pack gives for the lines delivered (field A's on
+// there and a field of DMA off, core 1's repeats of a top (underruns) ns_reps()'s and /NESTIME.TXT's, each field's 17
+// trace entries (loop 1's marker, loop 2's with LN-11's in the bottom's seq, the ten inputs, LN-9's, -7's, -5's, -3's
+// and -1's markers; 18 with a VID_START); HIP: field n shows buffer cur * 2 + (n & 1), what nes_pack gives for the lines delivered (field A's on
 // even n, B's on odd, on every display line as the Atari reads it: a picture's two fields its A and B; both of the
 // pair, by NES line in its view, when its picture is published), PRIOR once a field (nplayer's write after step 0,
 // in line 0, the field's from its records; none from the steps, none at the split, once between two field ends) and
@@ -46,15 +47,25 @@
 // time the producer's own, 0 here (the waits for the Atari not in it), its split (nes_video.h) every counted frame
 // drawn or not, the parts before the waits that time to the microsecond, no misses (xip_ctrl_hw zeros). The inputs: at each VID_REG_FIELD and
 // VID_REG_START GRAFP0-3 and GRAFM 0, $D012-$D019 $00,$02,...,$0E and COLBK 0 (rinit's); before each VID_REG_FIELD
-// PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE each read and written to VID_REG_IN + 0-5 once, the value the
-// LDA before it loaded, in a blank line, from RAM, the next three bus cycles not the cart's; at every NES frame
-// vid_in the six as the 6502 last read them, the pads the emulator gets nes_pads's of those (the Atari's inputs
-// at the last field's end: a field late at most), and a press in the pads of the frame whose field is 2 or 3 after
+// the record (Task E3: PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE, POT0-3) each read and written to VID_REG_IN +
+// 0-9 once, one a line, the value the LDA before it loaded, in a blank line, from RAM, the next three bus cycles not
+// the cart's, and POTGO once, after the four pots, in a blank line, from RAM; no pot read within 229 lines of a
+// POTGO (HRM 5.9: still counting); no cart read in the bus cycle before a write core 1 takes data or a step from
+// (VID_REG_IMG, FIELD, START, the record: STA abs,X's dummy read of its uncorrected address would be one); at every
+// NES frame vid_in the ten as the 6502 last read them, the session's ports (ns_pad) vpad_scan's of those as a model
+// scans them (its Joy2B+ seen bits carried), the pads the emulator gets vpad_core's with vpad_nes (the Atari's
+// inputs at the last field's end: a field late at most), with no Joy2B+ no x bit ever (a plain stick: its pot lines
+// 228, never a B from them), and a press in the pads of the frame whose field is 2 or 3 after
 // the one core 1 played as the 6502 wrote it (nes_session.h's wait: field n made as core 1 starts n - 1; 3 when
 // core 0 is ahead, 2 when late; v0.0.11's four-field wait gave 4 or 5); key= (at FRAMES for 10 frames; held: from the start to frame
 // 60 too) must reach the pads (SHIFT, fire and stick 1 pad 1's B, A and its directions; START, fire2 and stick 2
-// pad 2's; SELECT and OPTION both pads' Select and Start), key's KBCODE $17 (Z, after the menu's RETURN, $0C, as
-// POKEY keeps the last) the session's inputs. The stop: ESC alone (key=esc at FRAMES; any other key= at FRAMES,
+// pad 2's; SELECT and OPTION both pads' Select and Start; joy2, joy2b a Joy2B+'s button 2, port 1's or port 2's
+// B; joy3, joy3b its button 3, no NES button: ns_pad's x bit 1), key's KBCODE $17 (Z, after the menu's RETURN, $0C,
+// as POKEY keeps the last) the session's inputs. The pots (HRM 5.9): POTGO starts a scan, a count a line; a Joy2B+
+// line whose button is up latches at once (1), any other 228 at the scan's end (its button held, nothing there);
+// before the first POTGO the OS's last scan (final); key=joy* puts the Joy2B+ in that port from the start (held:
+// its button down till frame 60, its line first seen charging then), so its press reaches the record a field after
+// a stick's (the age below counts from the write). The stop: ESC alone (key=esc at FRAMES; any other key= at FRAMES,
 // then ESC 10 frames on: that key mustn't stop it), the frame's field, the fade (from where the field before
 // ended), QUIT; never a VID_REG_STOP write. The pause: a P press (pause=FRAME: P down there for 100 frames, then
 // up 20 and down again, the press that resumes; key=p: P at FRAMES, ESC then ends it paused) keeps the session in
@@ -69,13 +80,15 @@
 // emulator must be back (nes_frame 1, nes_main returned) within two fields of the QUIT, no field made after
 // it, the menu then by itself (the OS's cold start ends the run: a session still waiting there fails).
 // reset=FRAME: RESET at that frame's first instruction as the 6502 sees the OS's warm start, CARTCS again (pc
-// NP_START, S $F0: the in-RAM latch cleared, the PC's start checked again), the RAM image and the registers
-// above spoilt; no picture due until s0 turns DMA on. Wanted: the image again through VID_REG_IMG (4 writes in the
+// NP_START, S $F0: the in-RAM latch cleared, the PC's start checked again), the RAM image, the record's pointers in
+// zero page (RD's 40) and the registers above spoilt; no picture due until s0 turns DMA on. Wanted: the image again through VID_REG_IMG (4 writes in the
 // run), the registers written again, two VID_STARTs (three when it found a bottom: reset=FRAME.LINE, from that line,
 // the tag's step and a field of DMA off between; the pads' field 4 on once then), the fields going on from the one
 // RESET hit (vid_seq), no error. fault= (dropclock, dupclock: core 1's record a line off, mended by the split or the
 // field's end; slip: the 6502 held a line in frame FRAME's loop 1, so its split in line 200 and its field end in
-// line 0, a resync, one VID_START more): errors in that frame and the next only. The summary ends with
+// line 0, a resync, one VID_START more; missplit, dupsplit: core 1 misses the split's $D5F4 or counts it twice, so
+// the field's end leaves it on a bottom: the tag's check there, one step more to a top, a resync, one VID_START more,
+// never a frame begun on a bottom): errors in that frame and the next only. The summary ends with
 // /NESTIME.TXT's text. float= as a video's (below), the run's end at the OS's cold start.
 //
 // The cart's button (float=): from that beam position the cart answers
@@ -180,6 +193,7 @@
 #include "vplayer.h"
 #include "nplayer.h"
 #include "vpos.h"
+#include "vpad.h"
 
 static int nes;							// source=nes: a NES game's session, nplayer's image and labels (PL)
 #define PL(n)	(nes ? NP_##n : VP_##n)
@@ -358,12 +372,15 @@ static void core1_write(uint8_t addr, uint8_t data)
 		since_write = 0, wsync_w = false;
 		imgs++;
 	} else if (addr == VID_REG_FIELD) {
-		if (seq1 + 1 < vid_ready) {
-			vid_seq = ++seq1;
-			f1 = f1->next;
-			win = f1->win;
-		} else
-			vid_underruns++;
+		if (nes && !BOT && fault_now("missplit"))
+			return;		// (fault=missplit: the split's write unseen)
+		for (int n = nes && !BOT && fault_now("dupsplit") ? 2 : 1; n--; )	// (fault=dupsplit: counted twice)
+			if (seq1 + 1 < vid_ready) {
+				vid_seq = ++seq1;
+				f1 = f1->next;
+				win = f1->win;
+			} else
+				vid_underruns++;
 		stamp[seq1 % MAXF] = f1->t = timer_now();
 		lp = f1->code;
 		lp_last = lp + f1->lines * VID_STRIDE;
@@ -391,8 +408,8 @@ static void core1_write(uint8_t addr, uint8_t data)
 		vid_stop_req = 1;
 	else if (addr == VID_REG_QUIT)
 		vid_quit_req = 1;
-	else if (addr >= VID_REG_IN && addr < VID_REG_IN + 6)
-		since_write = 0, wsync_w = false;		// (nplayer's inputs: core 1 keeps none, the trace below passes them on; the three bus cycles after each checked all the same)
+	else if (addr >= VID_REG_IN && addr < VID_REG_IN + RAW_REGS)
+		since_write = 0, wsync_w = false;		// (nplayer's record: core 1 keeps none, the trace below passes them on; the three bus cycles after each checked all the same)
 	if (addr != VID_REG_FIELD && addr != VID_REG_QUIT)
 		vt_push(0x1500 | addr | data << 13);	// VT: every write but a field's (and QUIT's: the loop's end), after its work
 }
@@ -520,17 +537,18 @@ static void atari_line(void);
 #define __dmb()		((void)0)
 #define timer_hw	(&(struct { uint32_t timerawl; }){ timer_now() })	// TIMERAWL: the modelled timer
 #define xip_ctrl_hw	(&(struct { uint32_t ctr_hit, ctr_acc; }){ 0, 0 })	// XIP_CTRL's counters: no flash cache, zeros
-static uint8_t vid_in[6];
+static uint8_t vid_in[RAW_REGS];
 #include "nes_session.h"
 static uint8_t lv[VID_LINES];		// this frame's levels so far
 static int nlv;
 static uint32_t npic;				// pictures delivered: the next one's lines go to xp[npic & 7]
 static long nframes, heap, loud;	// nes_frame's calls; nes_alloc's bytes; frames with sound
-static uint8_t in_val[6];			// the six as the 6502 last read them (ns_open's idle till then)
+static uint8_t in_val[RAW_REGS];		// the record as the 6502 last read it (ns_open's idle till then)
 static long in_seq = -1, age_lo = 99, age_hi;	// the field core 1 played as the 6502 last wrote them (-1: not yet); fields
 									// from it to the one the frame that takes them makes, fewest and most
 static uint8_t kpad[2];				// key='s NES buttons, pad 1's and pad 2's (none: key, esc, p)
 static bool kz;						// key=key: its KBCODE ($17) must reach the session's inputs
+static int kx, joy;					// key=joy3, joy3b: port 1, 2 (+1), its button 3 must reach ns_pad's x bit 1; a Joy2B+ in port p: bit p
 static long key_on;					// NES frames whose pads had key='s buttons (key=key: whose inputs had $17)
 static long esc_at, stop_frame = -1;	// ESC down from frame esc_at for 10; the frame the session made the stop's fade in
 static uint32_t xmade, paused;		// the fields whose picture and sound are set (xpic, xs); those a pause made
@@ -608,18 +626,27 @@ int nes_frame(uint8_t pad[2], int drawn)
 	}
 	if (ns_n == n && !vid_quit_req)		// (QUIT with no stop: none)
 		err("NES frame %ld made no field", nframes);
-	// what the session took from the trace: the six as the 6502 last read them, the pads of them; key='s there
-	uint8_t w[2];
-	nes_pads(in_val, w);
-	if (!r && (memcmp(vid_in, in_val, 6) || pad[0] != w[0] || pad[1] != w[1]))
-		err("NES frame %ld: pads $%02X $%02X of $%02X %02X %02X %02X %02X %02X, the 6502 read $%02X %02X %02X %02X %02X %02X (pads $%02X $%02X)",
-			nframes, pad[0], pad[1], vid_in[0], vid_in[1], vid_in[2], vid_in[3], vid_in[4], vid_in[5],
-			in_val[0], in_val[1], in_val[2], in_val[3], in_val[4], in_val[5], w[0], w[1]);
+	// what the session took from the trace: the record as the 6502 last read it, both ports scanned of it (the model's
+	// own, one scan a frame as the session's: their seen bits carried), the NES's pads through vpad_nes; with no
+	// Joy2B+ no x bit ever (a plain stick: 228, never B from the pots); key='s there
+	static vpad_t mp[2];
+	if (!r) {
+		vpad_scan(in_val, mp);
+		if (memcmp(vid_in, in_val, RAW_REGS) || memcmp(ns_pad, mp, sizeof mp) || pad[0] != vpad_core(&mp[0], vpad_nes)
+				|| pad[1] != vpad_core(&mp[1], vpad_nes) || (!joy && (mp[0].x | mp[1].x))) {
+			char t[2][3 * RAW_REGS + 1];
+			for (int i = 0; i < RAW_REGS; i++)
+				sprintf(t[0] + 3 * i, " %02X", vid_in[i]), sprintf(t[1] + 3 * i, " %02X", in_val[i]);
+			err("NES frame %ld: pads $%02X $%02X (x $%02X $%02X) of$%s, the 6502 read$%s (pads $%02X $%02X, x $%02X $%02X)", nframes,
+				pad[0], pad[1], ns_pad[0].x, ns_pad[1].x, t[0], t[1], mp[0].b, mp[1].b, mp[0].x, mp[1].x);
+		}
+	}
 	if (!r && in_seq >= 0) {	// a press in field in_seq is in the pads of the next frame, which makes field ns_n
 		long a = (long)ns_n - in_seq;
 		age_lo = a < age_lo ? a : age_lo, age_hi = a > age_hi ? a : age_hi;
 	}
-	key_on += !r && (kz ? vid_in[5] == 0x17 : (kpad[0] | kpad[1]) && (pad[0] & kpad[0]) == kpad[0] && (pad[1] & kpad[1]) == kpad[1]);
+	key_on += !r && (kz ? vid_in[RAW_KBCODE] == 0x17 : kx ? ns_pad[kx - 1].x >> 1 & 1
+		: (kpad[0] | kpad[1]) && (pad[0] & kpad[0]) == kpad[0] && (pad[1] & kpad[1]) == kpad[1]);
 	for (int y = nes_y0; drawn && y < nes_y0 + nes_ny; y++) {		// the pair the field shows: its lines as delivered, each in its view
 		uint8_t **v = y < 192 ? vid_win : ns_bot;
 		if (memcmp(v[vid_cur * 2] + NES_AT(y), xp[npic & 7] + y * VID_LINE_BYTES, VID_LINE_BYTES)
@@ -638,7 +665,16 @@ static uint8_t ram[0x10000];
 static int consol = 7, skstat = 0xFF, trig0 = 1, trig1 = 1;	// (trig1: port 2's fire)
 static int porta = 0xFF, kbcode = 0x0C;	// the sticks (0 = pushed); POKEY's last key code: the menu's RETURN
 static uint8_t gtia[32];				// GTIA's registers as last written ($D000-$D01F)
-static uint8_t in_w;					// source=nes: the input registers written since the field's start, a bit each
+static uint16_t in_w;					// source=nes: the record's registers written since the field's end, a bit each ...
+static long in_line = -1;				// ... the line of the last (one a line)
+static int pg;							// ... POTGOs since (one a field, after the four pots)
+// the pots (HRM 5.9, 14.4): POTGO starts a scan, a count each scan line (SKCTL 3, the slow scan); a line latches
+// the count it charges in: a Joy2B+ line whose button is up at once (1, its first line), any other 228 at the scan's
+// end (a button held, nothing there: a plain stick). Before the first POTGO the OS's last scan, final (main)
+static uint8_t pot[4], pot_up = 15, jdown;	// the latched counts; latched since POTGO (bit i); Joy2B+ buttons down now
+										// (bit 2p its button 2, 2p + 1 its button 3, port p)
+static uint64_t potgo;					// the last POTGO's ncyc (0: none yet)
+static bool cart_rd;					// the CPU's last read a cart read ($D5xx, the window)
 static uint16_t lda_at;					// the last LDA abs's address and value (what an input register's write copies)
 static uint8_t lda_v;
 static uint8_t dmactl;
@@ -867,6 +903,7 @@ static uint8_t rd8(uint16_t a)
 {
 	tick();
 	bool isc = (a >= 0xA000 && a < 0xC000) || (a & 0xFF00) == 0xD500;
+	cart_rd = isc;
 	if (isc && cart == C_VIDEO && since_write < 3)
 		err("cart read $%04X %ld bus cycles after a write the cart works on", a, since_write);
 	since_write++;
@@ -890,53 +927,63 @@ static uint8_t rd8(uint16_t a)
 	if (a == 0xD011) return (uint8_t)trig1;
 	if (a == 0xD300) return (uint8_t)porta;
 	if (a == 0xD209) return (uint8_t)kbcode;
+	if ((a & 0xFFFC) == 0xD200) return pot[a & 3];		// POT0-3: the latched counts (a dummy read too: rinit's sta AUDC1,x)
 	return ram[a];
 }
-// source=nes: a $D5xx write r as the video engine sees it. The split (VID_REG_FIELD from a top): in scan line 199 at
-// cycle 108 (the hardware's 107/108), after its playfield, the 6502's 201st WSYNC write of the field; the field's
-// checks run on. A RESET's tag step (VID_REG_FIELD from a bottom right after a VID_REG_START): in line LN-1, nothing
-// of the field since. A field's end (from a bottom) or start (VID_REG_START): rinit's registers still there, the
-// field's six inputs all written (or, at a VID_REG_START, none: rinit's, or RESET's), the end in line LN-1 after the
-// field's LN WSYNC writes, the trace's entries since the last end 10 (11 with a VID_START; none counted across a
+// source=nes: a $D5xx write r as the video engine sees it. Those core 1 takes data or a step from (IMG, FIELD, START,
+// the record): no cart read in the bus cycle before (sta abs,X's dummy read of its uncorrected address would be one).
+// The split (VID_REG_FIELD from a top): in scan line 199 at cycle 108 (the hardware's 107/108), after its playfield,
+// the 6502's 201st WSYNC write of the field; the field's checks run on. A RESET's tag step (VID_REG_FIELD from a
+// bottom right after a VID_REG_START): in line LN-1, nothing of the field since. A field's end's tag step (from a
+// bottom, no WSYNC write since a VID_REG_FIELD from a top: a split core 1 missed or counted twice), counted (ftags).
+// A field's end (from a bottom) or start (VID_REG_START): rinit's registers still there, the field's ten inputs all
+// written and POTGO once (or, at a VID_REG_START, none: rinit's, or RESET's), the end in line LN-1 after the field's
+// LN WSYNC writes, the trace's entries since the last end 17 (18 with a VID_START; none counted across a
 // VID_REG_IMG); an input register v: its own register's value (the LDA before it, the value it loaded), once a
-// field, in a blank line, from RAM; never a stop
-static long splits, tags, tr_n, tr_bad, tr_starts;
+// field, one a line, in a blank line, from RAM; never a stop
+static long splits, tags, ftags, tr_n, tr_bad, tr_starts, split_wsn = -1;
 static uint32_t tr_head;
 static bool tr_on, tr_img;
 static void np_write(uint8_t r, uint8_t v)
 {
 	static const uint8_t regs[14] = {0, 0, 0, 0, 0, 0, 2, 4, 6, 8, 10, 12, 14, 0};	// $D00D-$D01A: GRAFP0-3, GRAFM, COLPM0-3, COLPF0-3, COLBK
-	static const uint16_t src[6] = {0xD300, 0xD010, 0xD011, 0xD01F, 0xD20F, 0xD209};	// PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE
+	static const uint16_t src[RAW_REGS] = {0xD300, 0xD010, 0xD011, 0xD01F, 0xD20F, 0xD209, 0xD200, 0xD201, 0xD202, 0xD203};	// vpad.h's RAW_*
 	tr_starts += r == VID_REG_START, tr_img |= r == VID_REG_IMG;
+	if (cart_rd && (r == VID_REG_IMG || r == VID_REG_FIELD || r == VID_REG_START || (r >= VID_REG_IN && r < VID_REG_IN + RAW_REGS)))
+		err("a cart read right before $D5%02X (the bus cycle before the write) by $%04X", r, op_pc);
 	if (r == VID_REG_FIELD && !BOT) {
 		if (aline != NES_SPLIT - 1 || acyc != 108 || wsn != NES_SPLIT + 1)
 			err("field %u: the split's VID_FIELD in line %ld cycle %ld after %ld WSYNC writes (199, 108, 201 wanted)", FLD, aline, acyc, wsn);
-		splits++;
+		splits++, split_wsn = wsn;
 	} else if (r == VID_REG_FIELD && after_start) {
-		if (aline != LN - 1 || in_w || pw)
-			err("field %u: the tag's VID_FIELD in line %ld, inputs $%02X, PRIOR %d", FLD, aline, in_w, pw);
-		tags++, in_w = pw = 0, wsn = 0;
+		if (aline != LN - 1 || in_w || pw || pg)
+			err("field %u: the tag's VID_FIELD in line %ld, inputs $%03X, PRIOR %d, POTGO %d", FLD, aline, in_w, pw, pg);
+		tags++, in_w = pw = pg = 0, wsn = 0, in_line = -1;
 	} else if (r == VID_REG_FIELD || r == VID_REG_START) {
 		if (r == VID_REG_FIELD && (aline != LN - 1 || wsn != LN))
 			err("field %u: its end's VID_FIELD in line %ld after %ld WSYNC writes (%ld, %ld wanted)", FLD, aline, wsn, LN - 1, LN);
-		if (r == VID_REG_FIELD && tr_on && !tr_img && !floated && vt->head - tr_head != 10u + tr_starts)
-			tr_bad++, err("field %u: %u trace entries since the field before's end, %ld wanted", FLD, vt->head - tr_head, 10 + tr_starts);
+		ftags += r == VID_REG_FIELD && wsn == split_wsn;
+		if (r == VID_REG_FIELD && tr_on && !tr_img && !floated && vt->head - tr_head != 17u + tr_starts)
+			tr_bad++, err("field %u: %u trace entries since the field before's end, %ld wanted", FLD, vt->head - tr_head, 17 + tr_starts);
 		if (r == VID_REG_FIELD)
 			tr_n += tr_on && !tr_img, tr_on = true, tr_head = vt->head, tr_starts = 0, tr_img = false;
 		wsn = 0;
 		if (memcmp(gtia + 0x0D, regs, sizeof regs))
 			err("field %u: GRAFP0-3, GRAFM, $D012-$D019, COLBK not 0, $00,$02,...,$0E, 0", FLD);
-		if (in_w != 0x3F && (in_w || r == VID_REG_FIELD))
-			err("field %u: the inputs written $%02X of $3F", FLD, in_w);
+		if (in_w != 0x3FF && (in_w || r == VID_REG_FIELD))
+			err("field %u: the inputs written $%03X of $3FF", FLD, in_w);
 		if (r == VID_REG_FIELD ? pw != 1 : pw > 1)		// (a VID_START: none since rinit, or one before a resync)
 			err("field %u: PRIOR written %d times before VID_REG_%s", FLD, pw, r == VID_REG_FIELD ? "FIELD" : "START");
-		in_w = pw = 0;
-	} else if (r >= VID_REG_IN && r < VID_REG_IN + 6) {
+		if (r == VID_REG_FIELD ? pg != 1 : pg > 1)		// (a VID_START: none since rinit, or one before a resync)
+			err("field %u: POTGO written %d times before VID_REG_%s", FLD, pg, r == VID_REG_FIELD ? "FIELD" : "START");
+		in_w = pw = pg = 0, in_line = -1;
+	} else if (r >= VID_REG_IN && r < VID_REG_IN + RAW_REGS) {
 		int i = r - VID_REG_IN;
-		if (lda_at != src[i] || v != lda_v || in_w >> i & 1 || (aline >= pfirst && aline < pfirst + prows) || op_pc < 0x0600 || op_pc >= NP_RAM_END)
-			err("$D5%02X written $%02X from $%04X ($%02X) in line %ld by $%04X: $%04X's, its value, once a field, in a blank line, from RAM",
+		if (lda_at != src[i] || v != lda_v || in_w >> i & 1 || aline == in_line || (aline >= pfirst && aline < pfirst + prows)
+				|| op_pc < 0x0600 || op_pc >= NP_RAM_END)
+			err("$D5%02X written $%02X from $%04X ($%02X) in line %ld by $%04X: $%04X's, its value, once a field, one a line, in a blank line, from RAM",
 				r, v, lda_at, lda_v, aline, op_pc, src[i]);
-		in_w |= 1 << i;
+		in_w |= 1 << i, in_line = aline;
 		in_val[i] = lda_v, in_seq = FLD;
 	} else if (r == VID_REG_STOP)
 		err("a write to VID_REG_STOP");
@@ -957,6 +1004,12 @@ static void wr8(uint16_t a, uint8_t v)
 	}
 	if ((a & 0xFF00) == 0xD200 && muted && !(op_pc >= PL(GONE) && op_pc < PL(GONE) + 14))
 		serr("POKEY written after the mute", a);
+	if (a == 0xD20B) {		// POTGO: the pots' next scan; source=nes: nplayer's, once a field after its four pot writes, in a blank line, from RAM
+		if (nes && ((in_w & 0x3C0) != 0x3C0 || pg || (aline >= pfirst && aline < pfirst + prows) || op_pc < 0x0600 || op_pc >= NP_RAM_END))
+			err("POTGO in line %ld by $%04X (the pots written $%X, POTGO %d before): once a field, after the four pots, in a blank line, from RAM",
+				aline, op_pc, in_w >> 6, pg);
+		pg++, potgo = ncyc, pot_up = 0;
+	}
 	if (a == 0xD40A) {
 		if (seen) core1_wsync();
 		wsync();
@@ -1017,6 +1070,12 @@ static int step(void)
 	case 0xA2: X = rd8(pc++); nz(X); break;
 	case 0xA0: Y = rd8(pc++); nz(Y); break;
 	case 0xAD: lda_at = abs16(); A = lda_v = rd8(lda_at); nz(A); break;
+	case 0xA1: v = rd8(pc++); rd8(v); a = rd8((uint8_t)(v + X)); a |= rd8((uint8_t)(v + X + 1)) << 8;	// LDA (zp,X): the pointer's reads in order
+		if ((a & 0xFFFC) == 0xD200 && ncyc - potgo < 229 * 114)		// a real pot read (no dummy) within the scan's 228 lines
+			err("POT%d read %llu lines after POTGO: still counting (HRM 5.9)", a & 3, (unsigned long long)((ncyc - potgo) / 114));
+		lda_at = a; A = lda_v = rd8(a); nz(A); break;
+	case 0x81: v = rd8(pc++); rd8(v); a = rd8((uint8_t)(v + X)); a |= rd8((uint8_t)(v + X + 1)) << 8; wr8(a, A); break;	// STA (zp,X)
+	case 0x95: v = rd8(pc++); rd8(v); wr8((uint8_t)(v + X), A); break;	// STA zp,X
 	case 0xA5: A = rd8(rd8(pc++)); nz(A); break;
 	case 0xBD: a = abs16(); if ((a ^ (a + X)) & 0xFF00) tick(); A = rd8(a + X); nz(A); break;
 	case 0xEA: tick(); break;								// NOP
@@ -1034,7 +1093,7 @@ static int step(void)
 	case 0x8E: wr8(abs16(), X); break;
 	case 0x8C: wr8(abs16(), Y); break;
 	case 0x85: wr8(rd8(pc++), A); break;
-	case 0x9D: a = abs16(); tick(); wr8(a + X, A); break;
+	case 0x9D: a = abs16(); rd8((a & 0xFF00) | (uint8_t)(a + X)); wr8(a + X, A); break;	// STA abs,X: its 4th cycle reads the uncorrected address
 	case 0x29: A &= rd8(pc++); nz(A); break;
 	case 0x2D: A &= rd8(abs16()); nz(A); break;				// AND abs
 	case 0x2C: v = rd8(abs16()); P_Z = (A & v) == 0; P_N = v >> 7; break;	// BIT abs (V not kept: no BVC, BVS)
@@ -1045,6 +1104,8 @@ static int step(void)
 	case 0xD0: branch(!P_Z); break;
 	case 0x90: branch(!P_C); break;							// BCC
 	case 0x10: branch(!P_N); break;
+	case 0x30: branch(P_N); break;							// BMI
+	case 0xB0: branch(P_C); break;							// BCS
 	case 0xCA: tick(); X--; nz(X); break;
 	case 0x4C: pc = abs16(); if (pc == 0xE477) return 1; break;	// COLDSV: back to the menu
 	default: err("opcode $%02X at $%04X", op, op_pc); return -1;
@@ -1057,7 +1118,8 @@ static const char *key = "option";
 static bool keys_down(void) { return consol != 7 || (skstat & 0x0C) != 0x0C || trig0 == 0 || trig1 == 0; }
 // a key down (the Atari's inputs, 0 down: HRM): a console key (CONSOL), SHIFT (SKSTAT bit 3), a keyboard key
 // (SKSTAT bit 2 and its code, KBCODE, kept after it as POKEY keeps the last: Z, ESC, P), a trigger, a stick
-// (PORTA bits 0-7); false: no such key
+// (PORTA bits 0-7), a Joy2B+'s button 2 or 3 (jdown: port 1's joy2, joy3, port 2's joy2b, joy3b; its pot line then
+// never charges: 228 at the scan's end); false: no such key
 static bool press(const char *k)
 {
 	static const char stick[8][7] = {"up", "down", "left", "right", "up2", "down2", "left2", "right2"};
@@ -1068,6 +1130,8 @@ static bool press(const char *k)
 	else if (!strcmp(k, "shift")) skstat &= 0xF7;
 	else if (!strcmp(k, "fire")) trig0 = 0;
 	else if (!strcmp(k, "fire2")) trig1 = 0;			// (port 2's)
+	else if (!strncmp(k, "joy", 3) && (k[3] == '2' || k[3] == '3') && (!k[4] || (k[4] == 'b' && !k[5])))
+		jdown |= 1 << ((k[4] == 'b') * 2 + k[3] - '2');
 	else {
 		for (int i = 0; i < 3; i++)
 			if (!strcmp(k, kb[i].k))
@@ -1079,11 +1143,11 @@ static bool press(const char *k)
 	}
 	return true;
 }
-// source=nes: the NES buttons a key must reach, pad 1's and pad 2's (nes_pads: A, B, Select, Start, Up, Down,
-// Left, Right, bits 0-7)
-static const struct { char k[7]; uint8_t p[2]; } pk[14] = {{"up", {0x10, 0}}, {"down", {0x20, 0}}, {"left", {0x40, 0}},
+// source=nes: the NES buttons a key must reach, pad 1's and pad 2's (vpad_t's b: A, B, Select, Start, Up, Down,
+// Left, Right, bits 0-7; a Joy2B+'s button 2 B; its button 3 none: kx)
+static const struct { char k[7]; uint8_t p[2]; } pk[16] = {{"up", {0x10, 0}}, {"down", {0x20, 0}}, {"left", {0x40, 0}},
 	{"right", {0x80, 0}}, {"up2", {0, 0x10}}, {"down2", {0, 0x20}}, {"left2", {0, 0x40}}, {"right2", {0, 0x80}}, {"fire", {1, 0}},
-	{"fire2", {0, 1}}, {"shift", {2, 0}}, {"start", {0, 2}}, {"select", {4, 4}}, {"option", {8, 8}}};
+	{"fire2", {0, 1}}, {"shift", {2, 0}}, {"start", {0, 2}}, {"select", {4, 4}}, {"option", {8, 8}}, {"joy2", {2, 0}}, {"joy2b", {0, 2}}};
 
 // a 6502 instruction and the checks after it: 0, or the run's end (1 the OS's cold start, -1 stopped)
 static long key_at, release, quit_frame = -1, back_frame = -1;	// (back: source=nes, nes_main returned)
@@ -1094,9 +1158,11 @@ static bool held;
 static int atari_step(void)
 {
 	if (frames == reset_f && line >= reset_l && reset_at < 0) {		// RESET: the OS's warm start, as the 6502 sees it
-		reset_at = frames; reset_seq = vid_seq; resetting = true; in_w = 0;
+		reset_at = frames; reset_seq = vid_seq; resetting = true; in_w = 0; pg = 0; in_line = -1;
 		pc = PL(START); S = 0xF0; inram = false;
 		memset(ram + 0x0600, 0xFF, 512);			// (the image must come again: $FF is no opcode here)
+		if (nes)
+			memset(ram + NP_RD, 0xFF, 40);			// (and the record's pointers: rinit's rz copies them again)
 		memset(gtia + 0x0D, 0x55, 15);				// (and rinit write GRAFP0-3, GRAFM, $D012-$D019, COLBK again, s0 PRIOR)
 	}
 	if (nes && pc == NP_STEPB && line > 20 && line < 190 && fault_now("slip"))
@@ -1109,7 +1175,7 @@ static int atari_step(void)
 		serr("the OS's cold start with the menu not served (the bus floats, or the sled, or the video)", cart);
 	if (r)
 		return r;
-	consol = 7; skstat = 0xFF; trig0 = trig1 = 1; porta = 0xFF;		// every input up, then those down now
+	consol = 7; skstat = 0xFF; trig0 = trig1 = 1; porta = 0xFF; jdown = 0;		// every input up, then those down now
 	if ((frames >= key_at && frames < release) || (held && frames < 60))
 		press(key);
 	if (nes && frames >= esc_at && frames < esc_at + 10)
@@ -1118,6 +1184,10 @@ static int atari_step(void)
 		press("p");
 	if (nes && frames >= 310 && frames < 320)
 		consol &= 3;			// (NES Start: OPTION, the Atari's)
+	if (pot_up != 15)		// the pots as the beam passes: a Joy2B+ line, its button up, latches its line's count (1 at least), any other 228 at the scan's end
+		for (long i = 0, n = (long)((ncyc - potgo) / 114); i < 4; i++)
+			if (!(pot_up >> i & 1) && ((joy >> i / 2 & 1 && !(jdown >> i & 1)) || n >= 228))
+				pot[i] = (uint8_t)(n >= 228 ? 228 : n > 1 ? n : 1), pot_up |= 1 << i;
 	if (vid_stop_req && stop_frame < 0) {		// (a video's VID_REG_STOP; nplayer has none: the session's stop, made())
 		stop_frame = frames;
 		if (frames < key_at)
@@ -1171,39 +1241,44 @@ static int nes_end(int r)
 	// VID_START), core 1's repeats of a top (reps) what ns_reps says and /NESTIME.TXT has (vid_underruns, at QUIT)
 	bool fok = !*fault ? errors == 0 : fault_frame >= 0 && (errors == 0 || (first_err >= fault_frame && last_err <= fault_frame + 1));
 	long sl = !strcmp(fault, "slip") && fault_frame >= 0;
-	bool tok = !bot8 && !dl_bad && tr_n > 0 && !tr_bad && reps == (long)ns_reps() && vid_underruns == ns_reps() && vid_ready == ns_n
+	// missplit, dupsplit (the split's $D5F4 unseen or counted twice): the field's end leaves core 1 on a bottom, its tag
+	// check steps it once more, to a top, and a resync follows (sp: one start more, one field end's tag step; the
+	// missed split's field one trace entry short)
+	long sp = (!strcmp(fault, "missplit") || !strcmp(fault, "dupsplit")) && fault_frame >= 0;
+	bool tok = !bot8 && !dl_bad && tr_n > 0 && tr_bad <= sp && ftags == sp && reps == (long)ns_reps() && vid_underruns == ns_reps() && vid_ready == ns_n
 		&& splits >= (long)(vid_seq >> 1) - 1;
 	// key='s buttons in the pads (key=key: $17 in the inputs); the pauses: one a P press, its first field made 1 to 3
 	// frames after it (seen at the next field's start, made at the one after), nes_frame back 0 to 2 after the press
 	// that ends it (pause=: 120 frames on; key=p: none, ESC ends the session paused)
-	bool kok = !(kpad[0] | kpad[1] | kz) || key_on > 0 || miss_f >= 0;
+	bool kok = !(kpad[0] | kpad[1] | kz | kx) || key_on > 0 || miss_f >= 0;
 	long pp = pause_f >= 0 ? pause_f : key_at;
 	bool pok = pauses == (pause_f >= 0 || !strcmp(key, "p")) && (!pauses || (pz_from > pp && pz_from <= pp + 3
 		&& (pause_f >= 0 ? pz_to >= pp + 120 && pz_to <= pp + 122 : pz_to < 0)));
 	// a press in the pads of the frame whose field is 2 or 3 after the one the 6502 wrote it in (ns_frame's wait: the
 	// field it makes the next core 1 plays), slow or not, underruns or not; slow=: underruns over a field's time only
-	bool aok = age_lo >= 2 && age_hi <= 3 + (rb > 0), under = slow > LN * 114 * cyc_us;	// (rb: 4 once, the tag's step enters the next
-										// top a field before it shows, so core 0 makes the one after a field early)
-	bool ok = r == 1 && safety == 0 && fok && pblank && back && starts == 1 + rs + rb + sl && imgs == 2 + 2 * rs && (!rs || (reset_at >= 0 && vid_seq > reset_seq))
+	bool aok = age_lo >= 2 && age_hi <= 3 + (rb > 0 || (sp && !strcmp(fault, "dupsplit"))), under = slow > LN * 114 * cyc_us;	// (rb, dupsplit:
+										// 4 once, the tag's step or the split's second enters the next top a field before it shows, so
+										// core 0 makes the one after a field early)
+	bool ok = r == 1 && safety == 0 && fok && pblank && back && starts == 1 + rs + rb + sl + sp && imgs == 2 + 2 * rs && (!rs || (reset_at >= 0 && vid_seq > reset_seq))
 		&& heap == NES_HEAP && busy && (miss_f < 0 ? stop_frame >= esc_at && fade_done : stop_frame < 0 && quit_frame >= miss_f)
-		&& (under ? reps > 0 : reps == 0 && (long)(vid_seq >> 1) >= (miss_f < 0 ? key_at - 3 - 2 * (rs + rb + sl) : miss_f - 5))	// (quit=: field 0 starts in frame 3 or 4)
+		&& (under ? reps > 0 : reps == 0 && (long)(vid_seq >> 1) >= (miss_f < 0 ? key_at - 3 - 2 * (rs + rb + sl + sp) : miss_f - 5))	// (quit=: field 0 starts in frame 3 or 4)
 		&& kok && pok && aok && split && tok;
-	char t[NES_TIME_TEXT], q[48] = "still in its session", rst[80] = "", pd[224];
+	char t[NES_TIME_TEXT], q[48] = "still in its session", rst[80] = "", pd[288];
 	nes_time_text(&ns_time, ns_n, ns_reps(), t, sizeof t);
 	if (back_frame >= 0)
 		snprintf(q, sizeof q, "back %ld fields after it", back_frame - quit_frame);
 	if (rs)
 		snprintf(rst, sizeof rst, " (RESET at frame %ld in slot step %u; VID_REG_IMG written %ld times)", reset_at, reset_seq, imgs);
 	snprintf(pd, sizeof pd, "; key=%s in %ld (%s); pauses %ld (%u fields, the first from frame %ld to %ld)%s; a press in the pads of the "
-		"frame whose field is %ld to %ld on%s", key, key_on, kz ? "frames with KBCODE $17" : kpad[0] | kpad[1] ? "frames with its buttons" : "no button",
-		pauses, paused, pz_from, pz_to, kok && pok ? "" : " (not as wanted)", age_lo, age_hi, aok ? "" : " (not 2 to 3, 4 after a RESET on a bottom)");
+		"frame whose field is %ld to %ld on%s", key, key_on, kz ? "frames with KBCODE $17" : kx ? "frames with its button 3, x bit 1" : kpad[0] | kpad[1] ? "frames with its buttons" : "no button",
+		pauses, paused, pz_from, pz_to, kok && pok ? "" : " (not as wanted)", age_lo, age_hi, aok ? "" : " (not 2 to 3; 4 once after a RESET on a bottom or a split counted twice)");
 	printf("NES on a machine of %s ANTIC, %s GTIA%s: %s, %ld NES frames (%ld with sound%s), %u fields made, %u played (%ld frames), %ld "
-		"display lines checked; VID_START %ld time%s%s (%ld on a bottom), the split %ld times, a tag's step %ld, underruns %ld%s (ns_reps %u), "
+		"display lines checked; VID_START %ld time%s%s (%ld on a bottom), the split %ld times, a tag's step %ld (at a field's end %ld), underruns %ld%s (ns_reps %u), "
 		"frames begun on a bottom %ld, views' lists wrong %ld, trace entries a field right %ld (not %ld), PRIOR writes %ld (once a field: the "
 		"field's on every line, %ld blank lines of GTIA 10 fields at $81), late WSYNC %ld, errors %ld; the emulator's "
 		"RAM %ld bytes (%d wanted); busy %u us a frame%s%s; QUIT at frame %ld%s, the emulator %s\n%s%s%s\n", mpal ? "PAL" : "NTSC",
 		gpal ? "PAL" : "NTSC", slow ? " (slow)" : "", r == 1 ? "back to the menu" : "STOPPED", nframes, loud, pd, ns_n, vid_seq >> 1, frames,
-		checked, starts, starts == 1 ? "" : "s", rst, rb, splits, tags, reps, under ? " (wanted)" : "", ns_reps(), bot8, dl_bad, tr_n, tr_bad,
+		checked, starts, starts == 1 ? "" : "s", rst, rb, splits, tags, ftags, reps, under ? " (wanted)" : "", ns_reps(), bot8, dl_bad, tr_n, tr_bad,
 		prior_writes, pblank, late_wsync, errors, heap, NES_HEAP,
 		mean, busy ? "" : " (not the producer's own)", split ? ", the split its parts" : ", the split NOT its parts", quit_frame, miss_f < 0 ? "" : " with no STOP (quit=: the marker missed)", q,
 		fade_done || miss_f >= 0 ? "" : "(the fade didn't end at 0)\n", t, ok ? "PASS" : "FAIL");
@@ -1295,8 +1370,12 @@ int main(int argc, char **argv)
 		else { printf("%s?\n", argv[i]); return 2; }
 	}
 	if (!press(key)) { printf("key=%s?\n", key); return 2; }
-	consol = 7; skstat = 0xFF; porta = 0xFF; trig0 = trig1 = 1; kbcode = 0x0C;		// (the name checked: every input up again)
-	for (int i = 0; i < 14; i++)
+	joy = strncmp(key, "joy", 3) ? 0 : 1 << (key[4] == 'b');		// key=joy*: a Joy2B+ in that port from the start
+	kx = strncmp(key, "joy3", 4) ? 0 : 1 + (key[4] == 'b');
+	for (int i = 0; i < 4; i++)		// before the first POTGO the OS's last scan, final: 1 on a Joy2B+ line whose button is up, 228 held (held), 228 with nothing there
+		pot[i] = joy >> i / 2 & 1 && !(held && jdown >> i & 1) ? 1 : 228;
+	consol = 7; skstat = 0xFF; porta = 0xFF; trig0 = trig1 = 1; kbcode = 0x0C; jdown = 0;		// (the name checked: every input up again)
+	for (int i = 0; i < (int)(sizeof pk / sizeof *pk); i++)
 		if (!strcmp(key, pk[i].k))
 			memcpy(kpad, pk[i].p, 2);
 	kz = !strcmp(key, "key");
@@ -1334,7 +1413,7 @@ int main(int argc, char **argv)
 		pfirst = mpal ? 8 : 16, prows = mpal ? 239 : 224;		// (NES line y on scan line y + 8: NTSC 8-231, PAL 0-238)
 		core0_open(NULL);			// (vid_session_open's model: the windows, the ring, no field)
 		ns_open(cart_ram + 4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t));
-		memcpy(in_val, vid_in, 6);	// (nothing read yet)
+		memcpy(in_val, vid_in, RAW_REGS);	// (nothing read yet)
 		if (nes_start(g, list, (uintptr_t)g)) { printf("%s: nes_start failed\n", file); return 2; }
 		core1_start();
 		pc = PL(START);

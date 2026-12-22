@@ -11,8 +11,8 @@
 // its resets, modes and read-modify-writes), the busy-time
 // statistics and /NESTIME.TXT's text (with the split's five lines), and the
 // NES player's image (nplayer.h) beside the video player's (its window part:
-// the list's room zeros, then vplayer's start and loader). The pads:
-// test_vpad.c.
+// the list's room zeros, then vplayer's start and loader; the record's
+// pointers, Task E3). The pads: test_vpad.c.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,6 +20,7 @@
 #include "video.h"
 #include "vplayer.h"
 #include "nplayer.h"
+#include "vpad.h"
 
 static int failures, cases;
 #define CHECK(c) do { cases++; if (!(c)) { failures++; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
@@ -388,7 +389,10 @@ static void time_cases(void)
 // vplayer's (the hpos token at +0-+3, +7 WAIT, 'A8PC' at $FC), its +6 0 (the tag: page 0 reads "top"); the window's
 // part (Task P2): the display list's room, $BE10-$BF07, zeros (core 0 writes the list there), then the start (as
 // long as vplayer's), the loader (vplayer's byte for byte: the same rinit) and the header (CARTCS the start, the
-// cartridge byte and the options vplayer's, CARTAD its rts); the code within its 2 pages
+// cartridge byte and the options vplayer's, CARTAD its rts); the code within its 2 pages. The record (Task E3): its
+// pointers in the window part (zsrc, copied into zero page at RD by rinit's rz), RD+X the register and WR+X (RD+20+X)
+// its $D5Ex, X = 18 - 2r at the field end's line LN-11 + r: register r of vpad.h's RAW_* to VID_REG_IN + r, both
+// sides' order at once; the 40 bytes in zero page, after the player's LASTV-KEYS ($81-$84)
 static void player_cases(void)
 {
 	CHECK(memcmp(nplayer_img, vplayer_img, 8) == 0 && nplayer_img[7] == VP_WAIT && nplayer_img[6] == 0);
@@ -402,6 +406,11 @@ static void player_cases(void)
 		&& memcmp(nplayer_bin + (NP_LDSRC - NP_BASE), vplayer_bin + (VP_LDSRC - VP_BASE), VP_LDR_END - VP_LDSRC) == 0);
 	CHECK((nplayer_bin[0x1EA] | nplayer_bin[0x1EB] << 8) == NP_START && memcmp(nplayer_bin + 0x1EC, vplayer_bin + 0x1EC, 2) == 0
 		&& nplayer_bin[(nplayer_bin[0x1EE] | nplayer_bin[0x1EF] << 8) - NP_BASE] == 0x60);
+	static const uint16_t reg[RAW_REGS] = {0xD300, 0xD010, 0xD011, 0xD01F, 0xD20F, 0xD209, 0xD200, 0xD201, 0xD202, 0xD203};
+	const uint8_t *zs = nplayer_bin + (NP_ZSRC - NP_BASE);
+	for (int r = 0; r < RAW_REGS; r++)
+		CHECK((zs[18 - 2 * r] | zs[19 - 2 * r] << 8) == reg[r] && (zs[38 - 2 * r] | zs[39 - 2 * r] << 8) == (0xD500 | (VID_REG_IN + r)));
+	CHECK(NP_RD == 0x85 && NP_RD + 40 <= 0xFF && NP_ZSRC + 40 <= 0xBFFA);
 }
 
 int main(void)

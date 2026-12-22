@@ -96,7 +96,7 @@
 #define VID_REG_STOP		0xF1	// a key: the fade's field, then the 6502 leaves (its last record: no marker)
 #define VID_REG_START		0xF2	// this field's record 0; the data: the machine, VID_M_* (vplayer.asm's MACH)
 #define VID_REG_FIELD		0xF4	// the next field's record 0
-#define VID_REG_IN			0xF8	// nplayer's six, $D5F8-$D5FD: PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE as read, once a field
+#define VID_REG_IN			0xE0	// nplayer's record, $D5E0-$D5E9 (vpad.h's RAW_*): one register a blank line, LN-11 to LN-2
 // VID_REG_START's data: the 6502 measures ANTIC (VCOUNT) and reads GTIA ($D014) apart, as either can be
 // either standard (HRM ch. 4: ANTIC makes the frame, GTIA the colours). Core 1 keeps 0x80 | it in vid_mstd
 #define VID_M_PAL_ANTIC		0x01	// 312 lines a field (else 262)

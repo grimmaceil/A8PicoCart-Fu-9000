@@ -227,8 +227,9 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bank3.c" -o "$OUT/test_ba
 # the NES cartridge's conversions (nes_video.c): the display list, the HIP packer, the sound level, the iNES check,
 # the boards (mappers 0, 1, 2, 3, 7, 66: the program's flat view and the graphics view over a sector list, ROM or RAM,
 # against a model of each board from its NESdev page under random writes; MMC1's serial loads, resets, every mode,
-# read-modify-writes as the hardware's two writes), the busy-time statistics; the virtual pad (vpad.c): the pads, the
-# keys
+# read-modify-writes as the hardware's two writes), the busy-time statistics, the player's record pointers; the
+# virtual pad (vpad.c): the record (the ten registers, Task E3) to both ports' pads (v0.0.20's rule with no Joy2B+,
+# a Joy2B+'s buttons 2 and 3 on the pots: 228 down once the line read below it), a core's map, the keys
 gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_nes.c" "$FW/nes_video.c" -o "$OUT/test_nes"
 "$OUT/test_nes"
 gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_vpad.c" "$FW/vpad.c" -o "$OUT/test_vpad"
@@ -372,7 +373,8 @@ for machine in ntsc pal; do for ret in menu sled video; do for d in "" fdma; do
 done; done; done
 echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on NTSC and PAL ANTICs with NTSC and PAL GTIAs, every display line and every line's sound level checked against the file, three faults mended, seven keys: both ports' fire; packed sound and mode 2 (hi-res grey) clips on the same four machines; 15 to 29.97 pictures a second; machines 1% slow and fast; video/SAMPLE.A8V 600 fields on an NTSC and a PAL machine; the 6502 started on each of a line's 114 cycles on both ANTICs; $floats of them the cart's button in mid-video: the 6502 in its RAM, POKEY muted, the menu by itself)"
 # the NES cartridge's session (FW/nes_session.h) on the same Atari with the NES player (nplayer: the grey registers
-# and COLBK once, PRIOR once a field from the cart, the inputs to $D5F8-$D5FD a field, no key stop, the split), the
+# and COLBK once, PRIOR once a field from the cart, the record to $D5E0-$D5E9 one a blank line and POTGO, no key stop,
+# the split, the tag again at the field's end), the
 # emulator driving with a game of the user's (NES_ROM; vsim says SKIP without it): a field a NES frame in HIP (field
 # A, GTIA 9, on even fields, B, GTIA 10, on odd), one to one over two slots (NTSC NES 8-231 on scan lines 16-239, PAL
 # 0-238 on 8-246; the split in line 199), its pictures and sound, ESC's fade, on an NTSC and a PAL ANTIC (312 lines:
@@ -384,12 +386,15 @@ echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on
 # (QUIT with no stop): the emulator back within two fields, the menu by itself; P held 100 fields (one pause: the
 # same picture, the sound faded out, the emulator stopped) and pressed again (on); P, then ESC while paused; the
 # inputs through the trace's ring to the pads (nes_session.h, vpad.c): each stick direction, trigger, console key,
-# SHIFT and a key (KBCODE) held, none of them a stop (ESC after it); in every case a press in the pads of the frame
+# SHIFT, a key (KBCODE) and a Joy2B+'s buttons 2 and 3 in each port (POKEY's pot scan modelled; button 3: x bit 1)
+# held, none of them a stop (ESC after it); core 1 missing the split's $D5F4 or counting it twice (missplit,
+# dupsplit: the field end's tag check steps it to a top, a resync); in every case a press in the pads of the frame
 # whose field is 2 or 3 after the one it was written in (ns_frame's two-field wait, v0.0.12)
 for args in "600 key=esc" "600 machine=pal key=esc" "600 reset=300 key=esc" "600 reset=300.230 key=esc" "600 float=100.50.37" \
 		"600 slow=20000 key=esc" "600 slow=16000 key=esc" "600 quit=100" "600 key=esc pause=400" "600 key=p" \
 		"600 key=esc fault=dropclock@100:150" "600 key=esc fault=dupclock@100:230" "600 key=esc fault=slip@100" \
-		"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,option,key}" held"; do
+		"600 key=esc fault=missplit@100" "600 key=esc fault=dupsplit@100" \
+		"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,option,key,joy2,joy3,joy2b,joy3b}" held"; do
 	"$OUT/vsim" "$NES_ROM" $args source=nes > "$OUT/vsim.log" || { echo "vsim source=nes $args: FAIL"; cat "$OUT/vsim.log"; exit 1; }
 	grep -v "^frame [0-9]*:" "$OUT/vsim.log" | head -1		# (a fault's case: its own frames' errors first)
 done

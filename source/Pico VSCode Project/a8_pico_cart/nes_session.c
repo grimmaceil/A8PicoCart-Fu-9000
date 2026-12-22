@@ -26,6 +26,7 @@
 #include "video.h"
 #include "nes_video.h"
 #include "arena.h"
+#include "vpad.h"
 
 // atari_cart.c's (vsim.c has its own of the vid_* set: no header has them). cart_ram is a word as defined (GCC aligns
 // an ARM global array to 4, arena.h's places are words); an extern of chars alone, and the M0+ (no unaligned access)
@@ -43,7 +44,7 @@ extern volatile bool vid_active;
 extern bool scan_keep;
 char *get_filename_ext(char *filename);
 #define vt	((vtrace_t *)(void *)&cart_ram[AR_VT])	// the video trace (atari_cart.h), atari_cart.c's name for it
-static uint8_t vid_in[6];	// the session's inputs, nes_pads's: nplayer's newest writes, from the trace (ns_frame; idle: ns_open)
+static uint8_t vid_in[RAW_REGS];	// the session's inputs, the record: nplayer's newest writes, from the trace (ns_frame; idle: ns_open)
 
 #include "nes_session.h"
 

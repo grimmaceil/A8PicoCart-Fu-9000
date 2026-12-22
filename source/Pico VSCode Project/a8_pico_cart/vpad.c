@@ -4,23 +4,44 @@
 #include "vpad.h"
 
 /*
- The pads (bit 0 A, 1 B, 2 Select, 3 Start, 4 Up, 5 Down, 6 Left, 7 Right)
- from the Atari's inputs, every one 0 = down (HRM: PORTA, TRIG, CONSOL,
- SKSTAT). Sticks: PORTA's low nibble player 1's up, down, left, right, its
- high nibble player 2's. A: the triggers (bit 0; the rest of TRIG not looked
- at). B: SHIFT (SKSTAT bit 3) for player 1, START (CONSOL bit 0) for player
- 2. NES Select and Start: SELECT and OPTION (CONSOL bits 1, 2), both
- players'. None is an ordinary key (KBCODE holds one key at a time; SHIFT, in
- SKSTAT, and the console keys, in GTIA's CONSOL, read beside it), so every
- button holds with every other.
+ The record to both ports' pads (HRM: PORTA, TRIG, CONSOL, SKSTAT, every one 0 = down). Sticks: PORTA's low
+ nibble port 1's up, down, left, right, its high nibble port 2's. A: the port's trigger (bit 0). B: its Joy2B+
+ button 2, or SHIFT (SKSTAT bit 3, port 1) / START (CONSOL bit 0, port 2). NES Select and Start: SELECT and OPTION
+ (CONSOL bits 1, 2), both ports'. Joy2B+ (github.com/ascrnet/Joy2Bplus: its wiring picture, TestJ2b.asm;
+ E3-facts.md, part 1): buttons 2 and 3 short pin 9 (POT0; port 2 POT2) and pin 5 (POT1; POT3) to ground against a
+ 330 ohm pull-up from pin 7: up, the line charges at once (a count of about 1); down, never (228). 228 is also a
+ line with nothing on it (a plain stick), so a line is a Joy2B+'s only once it has read below 228 this session
+ (TestJ2b's rule; ns_open clears it), and then 228 is its button down. A paddle reads as such a line (down at
+ 228): paddles are paddles only in the 2600 core (the owner). None of these is an ordinary key, so every button
+ holds with every other. (The owner's words, "228 is open", say the other polarity: his own pad's read, PADDLE(0)
+ and (1) in BASIC up and held, settles it before this goes on the cart: E3-design.md 0.4.)
 */
-void nes_pads(const uint8_t in[6], uint8_t pad[2])
+void vpad_scan(const uint8_t r[RAW_REGS], vpad_t p[2])
 {
-	unsigned c = ~in[3] & 7, s = (c & 6) << 1;	// the console keys down; SELECT, OPTION -> bits 2, 3
-	pad[0] = (~in[0] & 0x0F) << 4 | s | (~in[4] & 8) >> 2 | (~in[1] & 1);
-	pad[1] = (~in[0] & 0xF0) | s | (c & 1) << 1 | (~in[2] & 1);
+	unsigned c = ~r[RAW_CONSOL] & 7, s = (c & 6) << 1;		// the console keys down; SELECT, OPTION -> bits 2, 3
+	unsigned k = (~r[RAW_SKSTAT] >> 3 & 1) | (c & 1) << 1;	// B's keys: SHIFT (bit 0: port 1), START (bit 1: port 2)
+	for (int i = 0; i < 2; i++) {
+		vpad_t *v = &p[i];
+		uint8_t a = r[RAW_POT0 + 2 * i], b = r[RAW_POT0 + 2 * i + 1];
+		unsigned x = (v->x | (a < VPAD_POT_OPEN) << 6 | (b < VPAD_POT_OPEN) << 7) & 0xC0;	// lines seen charging
+		x |= (a == VPAD_POT_OPEN && x >> 6 & 1) | (b == VPAD_POT_OPEN && x >> 7) << 1;	// such a line at 228: down
+		v->x = x;
+		v->b = (~r[RAW_PORTA] >> 4 * i & 0x0F) << 4 | s | ((k >> i | x) & 1) << 1 | (~r[RAW_TRIG0 + i] & 1);
+		v->pot[0] = a, v->pot[1] = b;
+	}
 }
 
-// a key down (SKSTAT bit 2 low) and its code (KBCODE, bits 6-7 SHIFT and CONTROL not looked at): ESC $1C, P $0A
-int nes_quit_key(const uint8_t in[6]) { return !(in[4] & 4) && (in[5] & 0x3F) == 0x1C; }
-int nes_pause_key(const uint8_t in[6]) { return !(in[4] & 4) && (in[5] & 0x3F) == 0x0A; }
+// a core's pad from a port's: bit i of it is vpad bit m[i] (b's 0-7, x's 8-15); 8 bytes of flash a core
+uint8_t vpad_core(const vpad_t *p, const uint8_t m[8])
+{
+	unsigned w = p->b | p->x << 8, r = 0;
+	for (int i = 0; i < 8; i++)
+		r |= (w >> m[i] & 1) << i;
+	return r;
+}
+const uint8_t vpad_nes[8] = {0, 1, 2, 3, 4, 5, 6, 7};	// the NES: b as it is (button 3, x bit 1, unused: the pad has two)
+
+// a key down (SKSTAT bit 2 low, read a line before KBCODE: a down key's own code) and its code (bits 6-7, SHIFT
+// and CONTROL, not looked at): ESC $1C, P $0A
+int nes_quit_key(const uint8_t r[RAW_REGS]) { return !(r[RAW_SKSTAT] & 4) && (r[RAW_KBCODE] & 0x3F) == 0x1C; }
+int nes_pause_key(const uint8_t r[RAW_REGS]) { return !(r[RAW_SKSTAT] & 4) && (r[RAW_KBCODE] & 0x3F) == 0x0A; }

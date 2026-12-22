@@ -44,8 +44,9 @@
  * start: core 0 idles in ns_frame's wait for the ring (one field ahead since v0.0.12), counted in, every mean would
  * be the field's 16,683 us; a pause is inside nes_frame.
  * Its split (nes_video.h: misses and parts, frames drawn and not apart) by ns_mark's laps, which cover that time.
- * The inputs: nplayer writes PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE raw to $D5F8-$D5FD once a field (LN-4,
- * LN-3), and core 1 keeps none of them: its write chain has no compare for them, so each goes on as any $D5xx
+ * The inputs: nplayer writes the record (vpad.h's RAW_*: PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE, POT0-3) raw to
+ * $D5E0-$D5E9 once a field, one register a blank line from LN-11 to LN-2, POTGO in LN-1 (Task E3), and core 1
+ * keeps none of them: its write chain has no compare for them, so each goes on as any $D5xx
  * write it has no use for, to the video trace (A8_LOG: cart_engines.h's goto trace, VT, the cycle's pins into
  * the inter-core FIFO; vt_irq on this core keeps them in vt's ring, its own entry each). Core 1 is not edited
  * for them: a store of its own there (the plan's Task 6) gave emulate_video's whole loop new registers and moved
@@ -53,10 +54,13 @@
  * the chain), and the cart's timed code stays as the cart compiles it. So the NES has inputs only with A8_LOG
  * (nes_open refuses without). ns_frame takes the newest write of each from the ring's newest NS_SCAN entries,
  * oldest first (the newest wins; one read again changes nothing, a newer one lies nearer the head), after each
- * field it makes: a field makes 10 (the marker's reads four, coalesced: loop 1's, loop 2's (the bottom's seq),
- * LN-3's, LN-1's; the six writes), 11 with a resync's VID_START, so the newest of each is always among them; more
- * between two frames (a RESET's sign-in) can hide the last field's before it, and the next field's come a field
- * later. The ring holds 1,024 (102 fields).
+ * field it makes: a field makes 17 (the marker's reads seven, coalesced: loop 1's, loop 2's with LN-11's (the
+ * bottom's seq), LN-9's, -7's, -5's, -3's, -1's; the ten writes), 18 with a resync's VID_START, so the newest of
+ * each is always among them (at most 18 from the head); more between two frames (a RESET's sign-in) can hide the
+ * last field's before it, and the next field's come a field later. The ring holds 1,024 (60 fields). vpad_scan
+ * makes both ports' pads of them (ns_pad: its Joy2B+ seen bits the session's, cleared by ns_open), the NES's
+ * through its map (vpad_nes, the identity). A Joy2B+ press reaches the record a field after a stick's (the scan
+ * must run its 228 lines with the line held), its release at once.
  */
 #ifndef __NES_SESSION_H__
 #define __NES_SESSION_H__
@@ -78,7 +82,8 @@ static uint16_t ns_k;					// this frame's samples so far ...
 static uint8_t ns_audio[VID_LINES];		// ... as levels
 static uint8_t ns_p;					// P down at the inputs' last read: a press is P down with this 0
 static const uint8_t ns_colbk[VID_ROWS] = {0};
-#define NS_SCAN		16					// the trace's newest entries ns_frame reads for the inputs (a field makes 10)
+#define NS_SCAN		32					// the trace's newest entries ns_frame reads for the inputs (a field makes 17)
+static vpad_t ns_pad[2];				// the two ports (vpad_scan's: their Joy2B+ seen bits are the session's)
 #define NS_TOP(n)	(&vid_ring[((n) & 1) * 2])	// field n's top slot; its bottom the next
 
 // fields core 1 played again (an underrun, its own top again): its field steps alternate bottom, top (the split, the
@@ -94,10 +99,11 @@ static inline uint32_t ns_reps(void)
 // (their blocks only, from bot, NES_BOT_SIZE each: zeros and the player's part, so a RESET that finds a bottom shown
 // boots; never 8K through an ns_bot pointer, whose view lies over the block before or the trace), the ring's links
 // (each pair top -> bottom -> top), no field, no sample, no time, every input up (PORTA, TRIG0, TRIG1, CONSOL,
-// SKSTAT, KBCODE). The display list comes with field 0 (ns_frame: the machine known then)
+// SKSTAT, KBCODE; the pots 228, "nothing there": a 0 would mark a Joy2B+ seen), no Joy2B+ seen. The display list
+// comes with field 0 (ns_frame: the machine known then)
 static inline void ns_open(uint8_t *bot)
 {
-	static const uint8_t idle[6] = {0xFF, 1, 1, 7, 0xFF, 0xFF};
+	static const uint8_t idle[RAW_REGS] = {0xFF, 1, 1, 7, 0xFF, 0xFF, VPAD_POT_OPEN, VPAD_POT_OPEN, VPAD_POT_OPEN, VPAD_POT_OPEN};
 	for (int i = 0; i < 4; i++, bot += NES_BOT_SIZE) {
 		memset(bot, 0, NES_BOT_SIZE);
 		memcpy(bot + NES_BOT_SIZE - NP_LEN, nplayer_bin, NP_LEN);
@@ -106,8 +112,8 @@ static inline void ns_open(uint8_t *bot)
 	for (int i = 0; i < VID_RING; i++)
 		vid_ring[i].next = &vid_ring[i ^ 1];
 	ns_n = 0;
-	for (int i = 0; i < 6; i++)
-		vid_in[i] = idle[i];
+	memcpy(vid_in, idle, RAW_REGS);
+	memset(ns_pad, 0, sizeof ns_pad);
 	ns_k = ns_p = 0;
 	memset(&ns_time, 0, sizeof ns_time);
 }
@@ -179,9 +185,11 @@ static inline int ns_frame(uint8_t pad[2], int drawn)
 		uint32_t w = timer_hw->timerawl;
 		// room: field n = ns_n is made into pair n & 1 once core 1 has stepped into n - 1's top (its stamp: core 1 then
 		// reaches only n - 1's two slots and, once published, n's top), fields 0 and 1 at once: one field ahead, as
-		// v0.0.12's vid_seq + 2. The inputs read below are then those the 6502 wrote at n - 2's end (at n - 1's, past
-		// its LN-4 writes, when this frame is late): a press in the pads of the frame whose field is 2 or 3 after the
-		// one it was written in (vsim), press to screen 2.1-4.1 fields (INFERRED). It covers the windows too (ns_line).
+		// v0.0.12's vid_seq + 2. The inputs read below are then those the 6502 wrote at n - 2's end (when this frame is
+		// late, n - 1's written so far, LN-11 to LN-2, and n - 2's rest: a field's mix, harmless for the pads; a key
+		// newly down in n - 1 with n - 2's code only in the line between SKSTAT and KBCODE): a press in the pads of
+		// the frame whose field is 2 or 3 after the one it was written in (vsim), press to screen 2.1-4.1 fields
+		// (INFERRED). It covers the windows too (ns_line).
 		// The wake: core 1's step does __sev() before its stamp, so this can wake, read t 0 and sleep again; vt_irq
 		// (this core's, every NES session: A8_LOG) takes the next traced access, step 2's marker read at line 2's
 		// start, whose interrupt ends the WFE: under 3 lines (~180 us) late, inside the field's 262. A stamp of exactly
@@ -220,8 +228,8 @@ static inline int ns_frame(uint8_t pad[2], int drawn)
 		// complete); an entry's e[1] >> 9 is A0-A12, the byte from bit 13, a write at 21, the window at 22
 		uint32_t h = *(volatile uint32_t *)&vt->head;
 		for (uint32_t i = h - NS_SCAN + 1; i != h + 1; i++) {
-			uint32_t e = vt->e[i % VT_N][1] >> 9, r = (e & 0x601FFF) - (0x201500 | VID_REG_IN);	// a write to $D5F8 + r
-			if (r < 6)
+			uint32_t e = vt->e[i % VT_N][1] >> 9, r = (e & 0x601FFF) - (0x201500 | VID_REG_IN);	// a write to $D5E0 + r
+			if (r < RAW_REGS)
 				vid_in[r] = e >> 13;
 		}
 		uint8_t p = nes_pause_key(vid_in);
@@ -232,7 +240,8 @@ static inline int ns_frame(uint8_t pad[2], int drawn)
 			break;
 		vid_fade_audio(ns_audio, ns_audio[lines - 1], lines);	// the next field's sound: down to 0, or 0 (from 0)
 	}
-	nes_pads(vid_in, pad);
+	vpad_scan(vid_in, ns_pad);
+	pad[0] = vpad_core(&ns_pad[0], vpad_nes), pad[1] = vpad_core(&ns_pad[1], vpad_nes);
 	ns_k = 0;
 	ns_lap = ns_t0 = timer_hw->timerawl;	// (the next frame's parts from here: they add up to its busy time)
 	return 0;
