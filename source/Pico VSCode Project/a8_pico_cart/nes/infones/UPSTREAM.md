@@ -205,7 +205,7 @@ Every change to the files above since the import commit
      on a `$FF` byte resets it and its `$00` is dropped (Bill & Ted),
      and `RRA`'s new bit 7 after an old value without it resets it
      (Shinsenden). Every other board gets the new value, as before. A
-     plain write (`byOld` = `byData`) is one call; `step()` is the same.
+     plain write (`byOld` = `byData`) is one call; `step()`'s source is the same (GCC lays it out anew: 19,744 -> 19,636 bytes), and `K6502_Write` keeps `byOld` in a saved register, one cycle more on every write at any address (the D4b review: about 10 us a frame in Contra's 2,424 writes).
    - `K6502.cpp`: the twelve read-modify-write macros (`DEC`, `INC`, `ASL`,
      `LSR`, `ROL`, `ROR`, `SLO`, `RLA`, `SRE`, `RRA`, `DCP`, `ISC`) pass
      their old value as that third argument (`SLO`, `RLA`, `SRE`, `RRA`
