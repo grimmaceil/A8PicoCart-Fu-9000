@@ -198,12 +198,14 @@ Every change to the files above since the import commit
      read-modify-write's old value; the two-argument form (every other
      caller) passes `byData` again. Its `$8000-$FFFF` case gives
      `MapperWrite` that old value when the board's row has `NES_MMC1`
-     (`nes_f`): the 6502 writes the old value and then the new on the next
-     cycle, and MMC1's serial port ignores the second (NESdev's MMC1 page),
-     so `INC` on a `$FF` byte resets it; every other board gets the new
-     value, as before. The page's one exception (the ignored write's bit-7
-     reset still acts) is not taken: one write misses it only where the new
-     value alone has bit 7 (Shinsenden's `RRA`).
+     (`nes_f`), then the new value too where the new alone has bit 7
+     (Task D4b): the 6502 writes the old value and then the new on the
+     next cycle, and MMC1's serial port ignores the second, all but its
+     bit-7 reset, which "is never ignored" (NESdev's MMC1 page). So `INC`
+     on a `$FF` byte resets it and its `$00` is dropped (Bill & Ted),
+     and `RRA`'s new bit 7 after an old value without it resets it
+     (Shinsenden). Every other board gets the new value, as before. A
+     plain write (`byOld` = `byData`) is one call; `step()` is the same.
    - `K6502.cpp`: the twelve read-modify-write macros (`DEC`, `INC`, `ASL`,
      `LSR`, `ROL`, `ROR`, `SLO`, `RLA`, `SRE`, `RRA`, `DCP`, `ISC`) pass
      their old value as that third argument (`SLO`, `RLA`, `SRE`, `RRA`

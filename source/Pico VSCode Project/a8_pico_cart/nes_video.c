@@ -160,8 +160,9 @@ static void nes_write(uint16_t a, uint8_t v)
  program (SEROM, SHROM, SH1ROM: Tetris's): PRG A14 not through the MMC1, the 32K unbanked: as PP 0 (any PRG, masked).
  Not modelled: PRG's bit 4 (MMC1B: PRG-RAM off; $6000-$7FFF stays the emulator's SRAM, no battery save) and the SxROM
  boards' CHR bits for PRG-RAM banks or SUROM's 256K outer bank (nes_check: 256K of program at most). A read-modify-write
- passes its old value here (K6502_rw.h, NES_MMC1): the port ignores the second, consecutive write. A load or a
- reset sets the banks and the name tables (InfoNES_Mirroring, 42 cycles)
+ passes its old value here, then its new only where the new alone has bit 7 (K6502_rw.h, NES_MMC1): the port ignores the
+ second, consecutive write, all but its reset. A load or a reset sets the banks and the name tables (InfoNES_Mirroring,
+ 42 cycles)
 */
 static void nes_mmc1(uint16_t a, uint8_t v)
 {

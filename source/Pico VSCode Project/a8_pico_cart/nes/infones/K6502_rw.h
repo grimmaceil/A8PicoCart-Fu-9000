@@ -580,14 +580,20 @@ static inline void K6502_Write(WORD wAddr, BYTE byData, BYTE byOld)
   case 0xa000: /* ROM BANK 1 */
   case 0xc000: /* ROM BANK 2 */
   case 0xe000: /* ROM BANK 3 */
-    /* Write to Mapper. A8PicoNES (UPSTREAM.md edit 15, Task D4): a read-modify-write's write. The 6502 writes the old
-       value, then the new on the next cycle (6502_cpu.txt: an absolute one's cycles 5 and 6); this core writes once:
-       the new value, but to an MMC1 (its row's NES_MMC1, nes_video.c) the old and nothing after it: its serial port
-       ignores a write on the cycle after a write (NESdev's MMC1 page), so INC on a $FF byte resets it (Tetris, Bill &
-       Ted). Every other board's latch keeps the second write, the new value. (The page: the ignored write's reset, bit
-       7, still acts; one write misses only that, where the new value alone has bit 7: Shinsenden's RRA.) The test is
-       here, where only $8000-$FFFF comes: step() pays for byOld a move or a stack load a call */
-    MapperWrite(wAddr, nes_f & NES_MMC1 ? byOld : byData);
+    /* Write to Mapper. A8PicoNES (UPSTREAM.md edit 15, Tasks D4, D4b): a read-modify-write's write. The 6502 writes the
+       old value, then the new on the next cycle (6502_cpu.txt: an absolute one's cycles 5 and 6); every board's latch
+       keeps the second, the new value. An MMC1 (its row's NES_MMC1, nes_video.c) ignores a write on the cycle after a
+       write, but "the bit 7 reset is never ignored" (NESdev's MMC1 page): so the old value, then the new only where it
+       alone has bit 7 (where both have it the old's reset is the same). INC on a $FF byte resets it and its $00 is
+       dropped (Bill & Ted); RRA's new bit 7 after an old without it resets it (Shinsenden); Tetris's INCs ($D8, $A2)
+       reset it either way. A plain write's byOld is byData: one write. The test is here, where only $8000-$FFFF comes:
+       step() pays for byOld a move or a stack load a call */
+    if (nes_f & NES_MMC1) {
+      MapperWrite(wAddr, byOld);
+      if (byData & ~byOld & 0x80)
+        MapperWrite(wAddr, byData);
+    } else
+      MapperWrite(wAddr, byData);
     break;
   }
 }

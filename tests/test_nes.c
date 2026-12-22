@@ -263,8 +263,9 @@ void InfoNES_Mirroring(int n) { scr = n; }
 // model; the name tables against it. A RAM board's words: into vram, where a store through NES_PPU lands. MMC1: two bits
 // in, INC on a $FF byte (the 6502's old value $FF, a reset; its new, $00, on the next cycle, ignored), PRG 1 and CHR 0 2
 // loaded; then writes with bit 7 one in 16, and one in four a read-modify-write of the ROM byte at its address (INC,
-// DEC, ASL, LSR, ROL, ROR): the port takes the old value, as the 6502 core passes it (K6502_rw.h), the model both writes;
-// every program and graphics mode seen
+// DEC, ASL, LSR, ROL, ROR): the port given what the 6502 core gives it (K6502_rw.h: the old value, then the new where it
+// alone has bit 7), the model the hardware's two writes (the second ignored but for its reset); every program and
+// graphics mode seen, and a reset by a new value's bit 7 after an old without it (Shinsenden's case)
 #define SLOTS 2111							// (a prime: 37 k + 11 mod it scatters 2,049 sectors over distinct slots)
 static uint8_t pool[SLOTS * 512], img[NES_FILE_MAX], vram[8192];
 static uint16_t list[NES_SECTORS];
@@ -307,9 +308,9 @@ static void mapper_cases(int m, unsigned p, unsigned c, int writes)
 		else {
 			unsigned o = *(const uint8_t *)(nes_prg[((a - 0x7FF0) >> 9) + (a >> 13)] + a), k = rand() % 6, cy = rand() & 1;
 			unsigned nv = (k == 0 ? o + 1 : k == 1 ? o - 1 : k == 2 ? o << 1 : k == 3 ? o >> 1 : k == 4 ? o << 1 | cy : o >> 1 | cy << 7) & 0xFF;
-			w(a, o), model_mmc1(a, o, 0);
-			if (o & 0x80 || !(nv & 0x80))	// (where the new value alone has bit 7 the hardware's ignored write still resets
-				model_mmc1(a, nv, 1);		// and the core's one write doesn't: Shinsenden's RRA, the plan's rule; not here)
+			w(a, o), model_mmc1(a, o, 0), model_mmc1(a, nv, 1);
+			if (nv & ~o & 0x80)
+				w(a, nv), seen |= 64;
 		}
 		seen |= 1 << (mm[0] >> 2 & 3) | 16 << (mm[0] >> 4 & 1);
 		for (unsigned ad = 0x8000; ad < 0x10000; ad++) {
@@ -336,7 +337,7 @@ static void mapper_cases(int m, unsigned p, unsigned c, int writes)
 		*NES_PPU(a) = (uint8_t)(a ^ 0x5A);
 		badw += vram[-1 - model_chr(m, v, a, p, c)] != (uint8_t)(a ^ 0x5A);
 	}
-	CHECK(m != 1 || seen == 0x3F);			// (MMC1: program modes 0-3, graphics modes 8K and 4K)
+	CHECK(m != 1 || seen == 0x7F);			// (MMC1: program modes 0-3, graphics modes 8K and 4K, a new value's reset)
 	CHECK(badp == 0);
 	CHECK(badix == 0 && ((0x8000 - 0x7FF0) >> 9) + (0x8000 >> 13) == 4 && ((0xFFFF - 0x7FF0) >> 9) + (0xFFFF >> 13) == 71);
 	CHECK(sizeof nes_prg / sizeof nes_prg[0] == 72 && nes_prg[0] == 0 && nes_prg[3] == 0);	// (words 0-3 never filled nor read)

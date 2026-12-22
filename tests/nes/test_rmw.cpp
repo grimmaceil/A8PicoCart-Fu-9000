@@ -5,7 +5,9 @@
 // - MMC1 (mapper 1, 32K, 32K of graphics ROM): Control loaded $10 (two 4K graphics banks), then the RMW as the first of
 //   five writes loading CHR 0 (the rest bits 1-2 set): table 0's 4K bank says which value the port took. The hardware's
 //   is the old (the first write; the second, on the next cycle, ignored: NESdev's MMC1 page). Then two bits in, INC on a
-//   $FF byte (its old value, a reset; the new, $00, would be a third bit) and CHR 1 loaded 5.
+//   $FF byte (its old value, a reset; the new, $00, would be a third bit) and CHR 1 loaded 5. Shinsenden's case apart:
+//   two bits in, RRA abs,X ($7F) with carry set on $02 (its bit 0 a third bit), new $81: the second write's bit 7, the
+//   reset the page says is never ignored; CHR 1 then loaded 5 (without the reset the load ends two writes early: 3).
 // - UxROM (mapper 2, 128K, graphics RAM): the latch keeps the second write, the new value: the 16K bank at $8000.
 // Each bank's first byte is its mark ($40 + bank); the views read as the emulator reads them (NES_TILE, nes_prg).
 // Usage: test_rmw (exit 0: PASS)
@@ -68,6 +70,19 @@ int main()
 			printf("FAIL test_rmw: opcode $%02X: MMC1 CHR 0 %d (want %d), CHR 1 %d (want 5); UxROM bank %d (want %d)\n",
 				ops[i], t0, 6 | (olds[i] & 1), t1, b, news[i]);
 	}
-	printf("test_rmw: %s (12 read-modify-writes on MMC1 and UxROM, INC on a $FF byte)\n", bad ? "FAIL" : "PASS");
+	uint8_t rra[] = {0x78, 0xA9, 0x10, 0x8D, 0x00, 0x80, 0x4A, 0x8D, 0x00, 0x80, 0x4A, 0x8D, 0x00, 0x80, 0x4A, 0x8D, 0x00,
+		0x80, 0x4A, 0x8D, 0x00, 0x80,									// SEI, Control $10
+		0xA9, 0x01, 0x8D, 0x00, 0xC0, 0x8D, 0x00, 0xC0,					// two bits in
+		0xA2, 0x02, 0x38, 0x7F, 0xEE, 0x9F,								// LDX #2, SEC, RRA $9FEE,X ($9FF0: $02, then $81)
+		0xA9, 0x05, 0x8D, 0x00, 0xC0, 0x4A, 0x8D, 0x00, 0xC0, 0x4A, 0x8D, 0x00, 0xC0, 0x4A, 0x8D, 0x00, 0xC0, 0x8D, 0x00,
+		0xC0,															// CHR 1 5
+		0x4C, 0, 0};													// JMP to itself
+	rra[sizeof rra - 2] = (0x8000 + sizeof rra - 3) & 0xFF, rra[sizeof rra - 1] = (0x8000 + sizeof rra - 3) >> 8;
+	run(1, rra, sizeof rra, 16, 0x8000, 0x02);
+	int r1 = NES_TILE(0, 12)[0] - 0x40;
+	bad += r1 != 5;
+	if (r1 != 5)
+		printf("FAIL test_rmw: RRA $9FEE,X ($02, then $81): MMC1 CHR 1 %d (want 5: the second write's reset)\n", r1);
+	printf("test_rmw: %s (12 read-modify-writes on MMC1 and UxROM, INC on a $FF byte, RRA's reset)\n", bad ? "FAIL" : "PASS");
 	return bad != 0;
 }

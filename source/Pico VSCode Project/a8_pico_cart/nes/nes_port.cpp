@@ -54,7 +54,8 @@ int nes_start(const uint8_t hdr[16], const uint16_t *list, uintptr_t base)
 	memcpy(&NesHeader, hdr, 16);
 	// the cartridge (nes_video.c): its type and list for the views, the program in place, the graphics in place or, a
 	// board with graphics RAM, PPURAM's first 8K (InfoNES_SetupPPU's pattern tables, cleared by the reset below); the
-	// views filled by the reset's mapper init (Map0_Init: the latch's power-on write), before the 6502's reset vector
+	// views filled by the reset's mapper init (Map0_Init: nes_on, the board's power-on: a latch's 0, MMC1's reset), before
+	// the 6502's reset vector
 	nes_map(hdr, list, base, (uintptr_t)PPURAM);
 	ROM = NULL;							// nothing reads through ROM or VROM (NULL): nes_prg and nes_chr do
 	InfoNES_MemorySet(SRAM, 0, SRAM_SIZE);
