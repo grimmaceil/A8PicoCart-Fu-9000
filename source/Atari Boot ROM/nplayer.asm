@@ -52,8 +52,9 @@
 ;    steps core 1 to a top before its resync: a top view shows meanwhile,
 ;    never a bottom one at the top of the screen. And the tag again at every
 ;    field's end (v0.0.21, 5 bytes): a $D5F4 core 1 missed or counted twice
-;    (none by count; vsim's missplit, dupsplit) leaves it on a bottom there,
-;    the tag says 1, one VID_FIELD more takes it to a top and a resync
+;    (none by count; vsim's missplit, dupsplit, missend) leaves it on a
+;    bottom there, its record 0 or (the end's missed, v0.0.23) its last:
+;    both tagged 1, one VID_FIELD more takes it to a top and a resync
 ;    follows (resync's own tag path): never the halves swapped.
 ;  - no key stop (no ARMED, no VID_STOP): every key is a NES button here, and
 ;    the Pico decides what ends a session. In its place the record (v0.0.21,

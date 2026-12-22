@@ -388,7 +388,8 @@ echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on
 # inputs through the trace's ring to the pads (nes_session.h, vpad.c): each stick direction, trigger, console key,
 # SHIFT, a key (KBCODE) and a Joy2B+'s buttons 2 and 3 in each port (POKEY's pot scan modelled; button 3: x bit 1)
 # held, none of them a stop (ESC after it); core 1 missing the split's $D5F4 or counting it twice (missplit,
-# dupsplit: the field end's tag check steps it to a top, a resync); the encoders (Task E4: vt_irq's decoders on the
+# dupsplit), or missing the field end's (missend: the bottom's last record tagged too): the field end's tag check
+# steps it to a top, a resync; the encoders (Task E4: vt_irq's decoders on the
 # stick a line, vpad.c; vsim's own model of each device): a CX22 trak-ball rolled both ways and reversed at frame 300
 # (NTSC and PAL), at 7,000 counts a second (a rising edge every 2.2 lines: the decoder's top rate), on port 2 (CONTROL
 # T), at speed 3 (a step of 32 counts: none at 600 a second), and with no key (a stick: its lines the d-pad); a CX20
@@ -397,7 +398,7 @@ echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on
 for args in "600 key=esc" "600 machine=pal key=esc" "600 reset=300 key=esc" "600 reset=300.230 key=esc" "600 float=100.50.37" \
 		"600 slow=20000 key=esc" "600 slow=16000 key=esc" "600 quit=100" "600 key=esc pause=400" "600 key=p" \
 		"600 key=esc fault=dropclock@100:150" "600 key=esc fault=dupclock@100:230" "600 key=esc fault=slip@100" \
-		"600 key=esc fault=missplit@100" "600 key=esc fault=dupsplit@100" \
+		"600 key=esc fault=missplit@100" "600 key=esc fault=dupsplit@100" "600 key=esc fault=missend@100" \
 		"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,option,key,joy2,joy3,joy2b,joy3b}" held" \
 		"600 enc=t:600:-400@300 set=t" "400 enc=t:7000:0 set=t" "600 enc=d:64 set=d" "400 enc=d:-3000 set=d" \
 		"600 enc2=t:-500:300 set=^t" "600 enc=t:600:0 set=t3" "300 enc=t:600:0" "400 enc=d:64 set=d machine=pal" \

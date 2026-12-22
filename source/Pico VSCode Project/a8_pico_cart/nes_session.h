@@ -19,11 +19,11 @@
  * bottom (ns_bot[i]: NES 192-238 at $B6B8, then the player's part; only its block, NES_BOT_SIZE from $B6B8, is
  * its own: the view's $A000-$B6B7 lies over the block before, or the trace, and is never read). A field is two of
  * the ring's slots, a pair: its top (records 0-NES_SPLIT, the window) and its bottom (the field's records
- * NES_SPLIT + 1 to its last as 0 on, ns_bot's view, record 0's +6 the tag 1). The 6502 takes core 1 from one to the
- * next with the engine's own field step (VID_FIELD, cart_engines.h unchanged): in scan line 199 (the split) to the
- * bottom, at the field's end to the next top. A top's next is its bottom, always; a bottom's next is its own top
- * until the next field is published, by one aligned store, NS_TOP(n - 1)[1].next = NS_TOP(n): so a late field
- * (an underrun) plays the same field again from its top (its window, PRIOR and sound with it, never another's
+ * NES_SPLIT + 1 to its last as 0 on, ns_bot's view, record 0's +6 and its last's the tag 1). The 6502 takes core 1
+ * from one to the next with the engine's own field step (VID_FIELD, cart_engines.h unchanged): in scan line 199 (the
+ * split) to the bottom, at the field's end to the next top. A top's next is its bottom, always; a bottom's next is
+ * its own top until the next field is published, by one aligned store, NS_TOP(n - 1)[1].next = NS_TOP(n): so a late
+ * field (an underrun) plays the same field again from its top (its window, PRIOR and sound with it, never another's
  * half), and core 1, never the underrun branch (vid_ready is held at ~0 from field 0 on), always follows next.
  * Field n is made into pair n & 1 once core 1 has stepped into field n - 1's top (its stamp, f->t: core 1 then can
  * reach that field's two slots and n's top only), so a pair is never written while shown. /VIDTRACE.TXT in a
@@ -208,11 +208,13 @@ static inline int ns_frame(uint8_t pad[2], int drawn)
 		// the field's records into its top (record VID_FIRST's +0 the field's PRIOR, nplayer's once-a-field read; +6 of
 		// record 0 untouched: 0, the tag "top", from the open's zeros), then its records NES_SPLIT + 1 to its last into the
 		// bottom as 0 on: the bottom's record 0 has line 200's AUDC2-4 (read after the split write), its last the end
-		// marker (0 in the fade's field), its +6 the tag 1. The top ends at record NES_SPLIT (the split's WSYNC leaves
-		// the cart there: a dupclock in the top is capped there and mended by the split)
+		// marker (0 in the fade's field); the tag 1 at +6 of both (the last's: a field end's $D5F4 core 1 missed leaves it
+		// capped there, so the tag read after it says bottom, as record 0's after a missed or doubled split; vsim's
+		// missend). The top ends at record NES_SPLIT (the split's WSYNC leaves the cart there: a dupclock in the top is
+		// capped there and mended by the split)
 		vid_build_field(t, lines, ns_colbk, ns_audio, swap ? VID_PRIOR_HIP10 : VID_PRIOR_LUM, false, false, end);
 		memcpy(b->code, t->code + (NES_SPLIT + 1) * VID_STRIDE, (lines - NES_SPLIT) * VID_STRIDE);
-		t->lines = NES_SPLIT, b->lines = lines - NES_SPLIT - 1, b->code[6] = 1;
+		t->lines = NES_SPLIT, b->lines = lines - NES_SPLIT - 1, b->code[6] = b->code[b->lines * VID_STRIDE + 6] = 1;
 		t->win = vid_win[vid_cur * 2 + swap], b->win = ns_bot[vid_cur * 2 + swap];
 		t->t = !ns_n;		// (0: core 1's stamp as it steps in is the progress; field 0 is entered by VID_START, no stamp)
 		b->next = t;		// (it held the last publish: field n - 2's top's)

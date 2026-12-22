@@ -12,7 +12,7 @@
 //        [gtia=ntsc|pal] [period=US] [noexpect] [at=CYCLE]
 //        [float=FRAME.LINE.CYCLE [floatn=FIELDS] [ret=menu|sled|video] [fdma] [floatcyc=CYCLES]]
 //   vsim GAME.NES [FRAMES] source=nes [reset=FRAME[.LINE]] [pause=FRAME] [slow=US] [quit=FRAME] [key=...] [held] [machine=...]
-//        [gtia=...] [at=CYCLE] [float=...] [fault=dropclock|dupclock|slip|missplit|dupsplit[@FRAME[:LINE]]]
+//        [gtia=...] [at=CYCLE] [float=...] [fault=dropclock|dupclock|slip|missplit|dupsplit|missend[@FRAME[:LINE]]]
 //        [enc=t:X:Y[@F]|d:R[@F]] [enc2=...] [set=KEYS]
 //        (key= also up|down|left|right|up2|down2|left2|right2: the sticks; esc, p; joy2, joy3, joy2b, joy3b: a
 //        Joy2B+'s buttons 2 and 3, port 1's, port 2's)
@@ -107,8 +107,9 @@
 // RESET hit (vid_seq), no error. fault= (dropclock, dupclock: core 1's record a line off, mended by the split or the
 // field's end; slip: the 6502 held a line in frame FRAME's loop 1, so its split in line 200 and its field end in
 // line 0, a resync, one VID_START more; missplit, dupsplit: core 1 misses the split's $D5F4 or counts it twice, so
-// the field's end leaves it on a bottom: the tag's check there, one step more to a top, a resync, one VID_START more,
-// never a frame begun on a bottom): errors in that frame and the next only. The summary ends with
+// the field's end leaves it on a bottom; missend: it misses the field end's, capped on the bottom's last record: the
+// tag's check there (record 0's tag or the last's), one step more to a top, a resync, one VID_START more, never a
+// frame begun on a bottom): errors in that frame and the next only. The summary ends with
 // /NESTIME.TXT's text. float= as a video's (below), the run's end at the OS's cold start.
 //
 // The cart's button (float=): from that beam position the cart answers
@@ -400,8 +401,8 @@ static void core1_write(uint8_t addr, uint8_t data)
 		since_write = 0, wsync_w = false;
 		imgs++;
 	} else if (addr == VID_REG_FIELD) {
-		if (nes && !BOT && fault_now("missplit"))
-			return;		// (fault=missplit: the split's write unseen)
+		if (nes && (BOT ? fault_now("missend") : fault_now("missplit")))
+			return;		// (fault=missplit: the split's write unseen; missend: the field end's)
 		for (int n = nes && !BOT && fault_now("dupsplit") ? 2 : 1; n--; )	// (fault=dupsplit: counted twice)
 			if (seq1 + 1 < vid_ready) {
 				vid_seq = ++seq1;
@@ -1061,7 +1062,9 @@ static void np_write(uint8_t r, uint8_t v)
 		if (aline != LN - 1 || in_w || pw || pg)
 			err("field %u: the tag's VID_FIELD in line %ld, inputs $%03X, PRIOR %d, POTGO %d", FLD, aline, in_w, pw, pg);
 		tags++, in_w = pw = pg = 0, wsn = 0, in_line = -1, st_n = 0, st_plain = false;
-	} else if (r == VID_REG_FIELD || r == VID_REG_START) {
+	} else if (r == VID_REG_FIELD && !wsn)		// (missend: the field end's tag step, core 1 left on the bottom's last record)
+		ftags++;
+	else if (r == VID_REG_FIELD || r == VID_REG_START) {
 		if (r == VID_REG_FIELD && (aline != LN - 1 || wsn != LN))
 			err("field %u: its end's VID_FIELD in line %ld after %ld WSYNC writes (%ld, %ld wanted)", FLD, aline, wsn, LN - 1, LN);
 		ftags += r == VID_REG_FIELD && wsn == split_wsn;
@@ -1378,15 +1381,17 @@ static int nes_end(int r)
 	// fault=: errors in its frame and the next only (dropclock, dupclock: core 1's record a line off, mended by the split
 	// or the field's end; slip: the 6502 a line late, the split in line 200, the end in line 0, a resync: one start more,
 	// sl); a RESET that found a bottom (rb): the tag's step and a field of DMA off, one start more. In every run: no
-	// frame begun on a bottom view, the eight views' lists nes_dlist's, each field's 10 trace entries (11 with a
+	// frame begun on a bottom view, the eight views' lists nes_dlist's, each field's 2 trace entries (3 with a
 	// VID_START), core 1's repeats of a top (reps) what ns_reps says and /NESTIME.TXT has (vid_underruns, at QUIT)
 	bool fok = !*fault ? errors == 0 : fault_frame >= 0 && (errors == 0 || (first_err >= fault_frame && last_err <= fault_frame + 1));
 	long sl = !strcmp(fault, "slip") && fault_frame >= 0;
-	// missplit, dupsplit (the split's $D5F4 unseen or counted twice): the field's end leaves core 1 on a bottom, its tag
-	// check steps it once more, to a top, and a resync follows (sp: one start more, one field end's tag step; the
-	// missed split's field one trace entry short)
-	long sp = (!strcmp(fault, "missplit") || !strcmp(fault, "dupsplit")) && fault_frame >= 0;
-	bool tok = !bot8 && !dl_bad && tr_n > 0 && tr_bad <= sp && ftags == sp && reps == (long)ns_reps() && vid_underruns == ns_reps() && vid_ready == ns_n
+	// missplit, dupsplit, missend (the split's $D5F4 unseen or counted twice, the field end's unseen): the field's end
+	// leaves core 1 on a bottom (its record 0, or its last), its tag check steps it once more, to a top, and a resync
+	// follows (sp: one start more, one field end's tag step; ms: the missed split's field one trace entry short, the
+	// others' none)
+	long sp = (!strcmp(fault, "missplit") || !strcmp(fault, "dupsplit") || !strcmp(fault, "missend")) && fault_frame >= 0;
+	long ms = !strcmp(fault, "missplit") && fault_frame >= 0;
+	bool tok = !bot8 && !dl_bad && tr_n > 0 && tr_bad == ms && ftags == sp && reps == (long)ns_reps() && vid_underruns == ns_reps() && vid_ready == ns_n
 		&& splits >= (long)(vid_seq >> 1) - 1;
 	// key='s buttons in the pads (key=key: $17 in the inputs); the pauses: one a P press, its first field made 1 to 3
 	// frames after it (seen at the next field's start, made at the one after), nes_frame back 0 to 2 after the press
