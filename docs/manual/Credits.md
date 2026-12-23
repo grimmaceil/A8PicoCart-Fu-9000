@@ -43,7 +43,7 @@ From the original A8PicoCart manual (revision 3, 30/9/2023):
   Service Manual; Peter Dell's (WUDSN) Atari 800 notes; the atari800
   emulator's and the MiSTer Atari 800 core's cartridge notes.
 
-## A8PicoNES (NES games)
+## NES games
 
 - **InfoNES** by Jay Kumogata (Jay's Factory): the NES emulator. Its
   v0.93J files are under the GNU GPL version 2 (its `readme.html`: "GPL2").
@@ -58,12 +58,44 @@ From the original A8PicoCart manual (revision 3, 30/9/2023):
   and CX80 manual, the driving controller from the Altirra Hardware
   Reference Manual (behaviour only).
 
+## Game Boy games
+
+All of it is under the MIT licence; what came from where is in the
+firmware's `gb/UPSTREAM.md`.
+
+- **Peanut-GB** by Mahyar Koshkouei: the emulator.
+  https://github.com/deltabeard/Peanut-GB
+- **SameBoy** by Lior Halphon: parts inside Peanut-GB.
+  https://github.com/LIJI32/SameBoy
+- **pico-gameboy** by Ilya Maslennikov: its sound code; the sprites, the
+  window's latch, the VBlank interrupt's delay.
+  https://github.com/xrip/pico-gameboy
+- **minigb_apu / MiniGBS** by Alex Baines and Mahyar Koshkouei: where that
+  sound code comes from. https://github.com/baines/MiniGBS
+- **CrankBoy** by its contributors, Risolvi Productions and Paul Sorensen:
+  the line by table lookup, the covered pixels skipped, the batches.
+  https://github.com/CrankBoyHQ/crankboy-app
+
+## Atari 2600 games
+
+- **Pi2600** by Ivan Vettori (GPL version 3): the emulator is this fork's
+  code in its shape, and under its licence.
+  https://github.com/ivanvddr/Pi2600
+- **Stella** by Bradford W. Mott, Stephen Anthony and the Stella Team (GPL
+  version 2 or later): what a 2600 does cycle by cycle, the byte patterns
+  that tell the cartridge boards apart (most of them MESS's), the pictures
+  to compare with. None of its code is copied.
+  https://github.com/stella-emu/stella
+- The sessions, the 6502 player and the picture's code of both machines by
+  grimmaceil, developed with Claude (Anthropic).
+
 ## Software the firmware and tools use
 
 - [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) 1.5.1
   (BSD-3-Clause), [TinyUSB](https://github.com/hathach/tinyusb) (MIT),
   [FatFs](http://elm-chan.org/fsw/ff/) R0.15 by ChaN (FatFs licence,
-  BSD-style).
+  BSD-style). The inflate decoder follows Mark Adler's puff.c
+  ([zlib](https://github.com/madler/zlib)).
 - [MADS](https://github.com/tebe6502/Mad-Assembler) by Tomasz Biela (the
   6502 code), the Arm GNU Toolchain, CMake.
 - Tests: [Altirra](https://www.virtualdub.org/altirra.html) by Avery Lee
@@ -79,9 +111,10 @@ Wizard Deluxe (Krzysztof "Amarok" Piotrowski, Adam Gilmore), Space Harrier
 
 ## Licence
 
-Upstream A8PicoCart has no licence file; its rights remain with its author.
-The NES core is under the GPL (above; the texts are in the firmware's
-`nes/infones/` folder); the licence of a firmware with it is the owner's to
-decide, and nothing is published before that.
+The fork's own files are under the MIT licence: `LICENSE` in the repository
+has the text and the list. Upstream A8PicoCart has no licence file; its
+rights remain with its author. The NES and 2600 cores are under the GPL. What
+that means for a firmware with all of it is open (`NOTICE`, section 7), and
+nothing with it is published before that is settled.
 How to cite the fork:
 [CITATION.cff](https://github.com/grimmaceil/A8PicoCart-Fu-9000/blob/main/CITATION.cff).
