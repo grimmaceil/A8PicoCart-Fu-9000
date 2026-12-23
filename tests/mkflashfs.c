@@ -13,7 +13,10 @@
  * per 512-byte FAT sector: flash sector << 3 | 512-byte slot), data from
  * sector 15. The FAT volume is made by the repo's FatFs (fatfs/ff.c) with the
  * firmware's settings and size (SECTOR_NUM, fatfs_disk.h: a sector per flash
- * slot), as create_fatfs_disk() would.
+ * slot), as create_fatfs_disk() would. A file's every sector has its slot, as the
+ * cart's writer gives it (flash_fs_write_FAT_sector), all zeros too: the cartridge
+ * engines' sector list wants one (Super Mario Bros 3 has such a sector); the
+ * volume's own all-zero sectors are left out, to keep the image small.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,7 +26,7 @@
 #include "fatfs_disk.h"
 
 #define MAP_SECTORS		15
-static uint8_t disk[SECTOR_NUM][512];
+static uint8_t disk[SECTOR_NUM][512], used[SECTOR_NUM], data;	// used: written while data (f_write below)
 
 DSTATUS disk_initialize(BYTE pdrv) { (void)pdrv; return 0; }
 DSTATUS disk_status(BYTE pdrv) { (void)pdrv; return 0; }
@@ -39,6 +42,7 @@ DRESULT disk_write(BYTE pdrv, const BYTE *buff, LBA_t sector, UINT count)
 	(void)pdrv;
 	if (sector + count > SECTOR_NUM) return RES_PARERR;
 	memcpy(disk[sector], buff, count * 512);
+	if (data) memset(used + sector, 1, count);
 	return RES_OK;
 }
 DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void *buff)
@@ -90,7 +94,9 @@ int main(int argc, char **argv)
 		size_t n;
 		while ((n = fread(buf, 1, sizeof buf, in)) > 0) {
 			UINT bw;
+			data = 1;
 			if ((r = f_write(&f, buf, (UINT)n, &bw)) != FR_OK || bw != n) die("f_write", r);
+			data = 0;
 		}
 		f_close(&f);
 		fclose(in);
@@ -106,7 +112,7 @@ int main(int argc, char **argv)
 	uint32_t slot = MAP_SECTORS * 8, last = 0;
 	static const uint8_t zero[512];
 	for (int s = 0; s < SECTOR_NUM; s++) {
-		if (!memcmp(disk[s], zero, 512)) continue;	// unmapped reads as zeros
+		if (!used[s] && !memcmp(disk[s], zero, 512)) continue;	// unmapped reads as zeros
 		uint16_t entry = (uint16_t)slot;	// (sector << 3) | offset
 		map[8 + 2 * s] = entry & 0xFF;
 		map[8 + 2 * s + 1] = entry >> 8;
