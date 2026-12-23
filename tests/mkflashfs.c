@@ -96,9 +96,9 @@ int main(int argc, char **argv)
 			UINT bw;
 			data = 1;
 			if ((r = f_write(&f, buf, (UINT)n, &bw)) != FR_OK || bw != n) die("f_write", r);
-			data = 0;
 		}
-		f_close(&f);
+		f_close(&f);			// (it writes the last sector, if part of one: data too, 16 bytes of zeros at a NES file's end)
+		data = 0;
 		fclose(in);
 	}
 	f_mount(0, "", 0);
