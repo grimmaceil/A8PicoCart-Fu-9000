@@ -30,11 +30,17 @@ __pycache__/
 /tests/altirra/roms/*
 !/tests/altirra/roms/README.md
 
-# games: NES ROMs (and FDS, NSF) never in the repo, nor anything made from one (tests/check_private.py fails on one)
+# games: NES (and FDS, NSF), Game Boy and Atari 2600 ROMs never in the repo, nor anything made from one (tests/check_private.py fails on one)
 *.nes
 *.NES
 *.fds
 *.nsf
+*.gb
+*.GB
+*.gbc
+*.GBC
+*.a26
+*.A26
 
 # video: source clips and preview renders stay local (copyrighted material)
 /previews/

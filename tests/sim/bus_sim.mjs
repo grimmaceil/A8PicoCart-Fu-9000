@@ -983,41 +983,33 @@ if (opts.includes('readertest') && !engine) {
 }
 
 /*
- nestest (fs=flashfs-n.img, run_tests.sh's made-up files: GAME.NES and tiny.nes, iNES files of a 16K program and 8K of
- graphics, the pattern's bytes; BAD.NES, an Atari cartridge renamed (ALPHA.CAR's bytes); GAME.ROM and GAME.BIN, 8K
- without a header; GAME.FDS and GAME.NSF): the menu lists the .NES files in either case and the ROM and the BIN, not
- the FDS or the NSF (five entries); OPEN_ITEM on BAD.NES answers 4 with nes_check's message, nothing started; on the
- ROM and the BIN the Atari loader's type list (9: never a NES game); on GAME.NES 6, the video's launch (nes_open: its
- sectors found, the emulator reset on them). nestest=ctl: a control, the FDS expected listed (six entries)
+ nestest (fs=flashfs-n.img, run_tests.sh's made-up files, no game of anyone's): the consoles' games in the menu. Listed, eleven
+ entries: GAME.NES and tiny.nes (iNES files of a 16K program and 8K of graphics), GAME.GB and GAME.GBC (32K, a Game Boy's
+ header), GAME.A26 (4K), a bad one of each, GAME.ROM and GAME.BIN (8K without a header); not GAME.FDS or GAME.NSF. Then
+ OPEN_ITEM on each, the folder read again before it as the menu does (a session's open takes cart_ram, the list's place, even
+ when the core then refuses the file): a good one answers 6, the video's launch (game_open: its sectors found, its core opened
+ on them), a bad one 4 with its core's message, nothing started, the ROM and the BIN 9, the Atari loader's type list, never a
+ console's. nestest=ctl: a control, the FDS expected listed (twelve entries)
 */
 const nesOpt = opts.find((x) => x === 'nestest' || x === 'nestest=ctl');
 if (nesOpt && !engine) {
 	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
 	const text = (a, str, what) => [...str].forEach((ch, i) => rd(a + i, ch.charCodeAt(0), `${what}[${i}]`));
 	const cmdN = (cmd, n, polls = 4000) => { add({ addr: 0xd500, region: 'cctl', rw: 0, data: n }); command(cmd, polls); };
-	const list = (what) => {
-		command(0x01);
-		rd(0x01, 0, `${what}: READ_CUR_DIR status`);
-		rd(0x02, nesOpt === 'nestest=ctl' ? 6 : 5, `${what}: entries, BAD.NES GAME.BIN GAME.NES GAME.ROM tiny.nes`);
-	};
+	const items = [['BAD.A26', 4, "Not a 2600 cartridge's size"], ['BAD.GB', 4, 'GB: bad header checksum'], ['BAD.GBC', 4, 'GB: for Game Boy Color only'],
+		['BAD.NES', 4, 'Not an iNES file'], ['GAME.A26', 6], ['GAME.BIN', 9], ['GAME.GB', 6], ['GAME.GBC', 6], ['GAME.NES', 6], ['GAME.ROM', 9], ['tiny.nes', 6]];
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
-	list('the folder');
-	[[0, 'BAD.NES'], [2, 'GAME.NES'], [4, 'tiny.nes']].forEach(([n, name]) => {
+	items.forEach(([name, answer, message], n) => {
+		command(0x01, 8000);
+		rd(0x01, 0, `before ${name}: READ_CUR_DIR status`);
+		rd(0x02, items.length + (nesOpt === 'nestest=ctl'), `before ${name}: entries, ${items.map((x) => x[0]).join(' ')}`);
 		cmdN(0x02, n);
 		rd(0x01, 0, `entry ${n}: a file`);
 		text(0x02, name + '\0', `entry ${n}: name`);
+		cmdN(0x00, n, 40000);
+		rd(0x01, answer, `OPEN_ITEM on ${name}: ${{ 4: 'an error', 6: 'the launch', 9: "the Atari loader's type list" }[answer]}`);
+		if (message) text(0x02, message + '\0', `${name}'s message`);
 	});
-	cmdN(0x00, 0, 40000);
-	rd(0x01, 4, 'OPEN_ITEM on BAD.NES (an Atari cartridge renamed): an error');
-	text(0x02, 'Not an iNES file\0', 'its message');
-	cmdN(0x00, 1, 40000);
-	rd(0x01, 9, 'OPEN_ITEM on GAME.BIN: the Atari loader\'s type list');
-	list('again');
-	cmdN(0x00, 3, 40000);
-	rd(0x01, 9, 'OPEN_ITEM on GAME.ROM: the Atari loader\'s type list');
-	list('and again');
-	cmdN(0x00, 2, 40000);
-	rd(0x01, 6, 'OPEN_ITEM on GAME.NES: the launch');
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 }
 
