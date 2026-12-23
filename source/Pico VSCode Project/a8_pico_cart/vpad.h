@@ -2,7 +2,7 @@
  * The virtual pad: the Atari's inputs as the 6502 writes them raw, the record (nplayer.asm: one register a blank
  * line, LN-11 to LN-2, to $D5E0-$D5E9; the Atari's scan is the same for every core) and the sticks every scan line
  * (Task E4: PORTA to $D5E0 in each step's tail), to the two ports' pads (vpad.c; pure C, no SDK: the firmware's
- * nes_session.h and atari_cart.c's vt_irq, the host tests). A core reads vpad_t through its own 8-byte map.
+ * session.h and atari_cart.c's vt_irq, the host tests). A core reads vpad_t through its own 8-byte map.
  */
 #ifndef __VPAD_H__
 #define __VPAD_H__
@@ -61,7 +61,7 @@ static inline __attribute__((always_inline)) void vpad_in(uint32_t r, uint32_t b
 void    vpad_scan(const uint8_t r[RAW_REGS], const volatile int16_t n[4], vpad_t p[2]);
 void    vpad_set(uint8_t k, vpad_t p[2]);
 uint8_t vpad_core(const vpad_t *p, const uint8_t m[8]);	// a core's pad: its bit i is vpad bit m[i] (0-7 b, 8-15 x)
-extern const uint8_t vpad_nes[8];						// the NES's: the identity (b) (nes_map is nes_video.h's function)
+extern const uint8_t vpad_nes[8], vpad_gb[8];			// the NES's: the identity (b) (nes_map is nes_video.h's function); the Game Boy's
 int nes_quit_key(const uint8_t r[RAW_REGS]);				// ESC down
 int nes_pause_key(const uint8_t r[RAW_REGS]);				// P down
 

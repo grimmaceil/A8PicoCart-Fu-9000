@@ -72,6 +72,7 @@ uint8_t vpad_core(const vpad_t *p, const uint8_t m[8])
 	return r;
 }
 const uint8_t vpad_nes[8] = {0, 1, 2, 3, 4, 5, 6, 7};	// the NES: b as it is (button 3, x bit 1, unused: the pad has two)
+const uint8_t vpad_gb[8] = {0, 1, 2, 3, 7, 6, 4, 5};	// the Game Boy: as its joypad register has them, A B Select Start, Right Left Up Down
 
 // a setting key newly down (decision 6: for the session; the menu ROM unchanged): J, T, D a port's device (stick,
 // trak-ball, driving controller), 1-8 its speed (8: a step a count, each lower half as fast); with CONTROL (KBCODE

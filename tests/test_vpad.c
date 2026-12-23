@@ -145,7 +145,7 @@ static void joy_cases(void)
 	pots(228, 228, 228, 228); CHECK(p[0].x == 0 && p[0].b == 0);	// a new session (ns_open): 228 not down
 }
 
-// vpad_core: bit i of a core's pad is vpad bit m[i] (b 0-7, x 8-15); the NES's map b as it is
+// vpad_core: bit i of a core's pad is vpad bit m[i] (b 0-7, x 8-15); the NES's map b as it is; the Game Boy's (gb_cases below)
 static void core_cases(void)
 {
 	static const uint8_t m[8] = {8, 9, 0, 1, 2, 3, 4, 5};
@@ -155,6 +155,23 @@ static void core_cases(void)
 		bad += vpad_core(&v, vpad_nes) != v.b || vpad_core(&v, m) != (uint8_t)((v.x & 3) | v.b << 2);
 	}
 	CHECK(bad == 0);
+}
+
+// the Game Boy's map: port 1's pad in the joypad register's order (cv.pad, cvideo.h: A B Select Start, Right Left Up Down from bit
+// 0), from the record: fire A, SHIFT or a Joy2B+'s button 2 B, SELECT, OPTION Start; never START (port 2's B), button 3 or port 2's
+static void gb_cases(void)
+{
+	static const struct { uint8_t r, v, gb; } c[] = {{RAW_TRIG0, 0, 0x01}, {RAW_SKSTAT, 0xF7, 0x02}, {RAW_CONSOL, 5, 0x04}, {RAW_CONSOL, 3, 0x08},
+		{RAW_PORTA, 0xF7, 0x10}, {RAW_PORTA, 0xFB, 0x20}, {RAW_PORTA, 0xFE, 0x40}, {RAW_PORTA, 0xFD, 0x80}, {RAW_PORTA, 0xF6, 0x50},
+		{RAW_PORTA, 0x0F, 0}, {RAW_TRIG1, 0, 0}, {RAW_CONSOL, 6, 0}, {RAW_PORTA, 0xFF, 0}};
+	for (unsigned i = 0; i < sizeof c / sizeof *c; i++) {
+		set(c[i].r, c[i].v);
+		CHECK(vpad_core(&p[0], vpad_gb) == c[i].gb);
+	}
+	memset(p, 0, sizeof p);
+	pots(1, 1, 1, 1); CHECK(vpad_core(&p[0], vpad_gb) == 0);			// a Joy2B+ in each port: up
+	pots(228, 1, 1, 1); CHECK(vpad_core(&p[0], vpad_gb) == 0x02);	// port 1's button 2
+	pots(1, 228, 228, 228); CHECK(vpad_core(&p[0], vpad_gb) == 0);	// its button 3; port 2's
 }
 
 // vpad_in (vt_irq's, inline): the decoders through the record's PORTA, every pair of samples (o, b) both ports, against
@@ -292,6 +309,7 @@ int main(void)
 	pair_cases();
 	joy_cases();
 	core_cases();
+	gb_cases();
 	enc_cases();
 	scan_cases();
 	set_cases();
