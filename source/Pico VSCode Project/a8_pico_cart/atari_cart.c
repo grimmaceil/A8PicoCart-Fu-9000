@@ -2456,8 +2456,8 @@ volatile bool diag_in_menu = true;
 
 static void video_fault_paint(void);
 
-// A fault on either core lets go of D0-D7 first (isr_hardfault before it, RAM code too, only finds the frame: 136 ns
-// in all by rp2040js's count, 12 sooner than with v0.0.22's core test, tests/sim fault1= and fault0, the Pico adds only SRAM bank waits). Every loop that
+// A fault on either core lets go of D0-D7 first (isr_hardfault before it, RAM code too, only finds the frame and keeps r4-r7: 192 ns
+// in all by rp2040js's count, 136 before v0.0.25's record of the fault, tests/sim fault1= and fault0, the Pico adds only SRAM bank waits). Every loop that
 // serves the bus sets them to outputs before it loads the byte it serves: core 1's (emulate_video: SET_DATA_MODE_OUT,
 // then lp[addr] or win[addr]) and core 0's own in the XEX/CAS feed and bank 3 (feed_XEX_loader, emulate_bank3:
 // ramPtr[addr], page[addr]; a CAS's page past SRAM after its program's $D500 write past the list, stale arena words),
@@ -2467,11 +2467,30 @@ static void video_fault_paint(void);
 // cartridge core 1 owns only D0-D7's direction, set while the cart is selected: the release costs a byte there too,
 // and the cart's bytes (core 0's GPIO_OUT) stop with core 0. The one
 // place this firmware's pins do other than the cart's, and only to release them (the user, 2026-12-20)
-void __no_inline_not_in_flash_func(hardfault_report)(const uint32_t *frame)
+// In a session the fault goes into the trace (vtrace_t's fault on), which the button's start writes to /VIDTRACE.TXT:
+// the registers, and the firmware read through the cache with no line allocated (a hit shows the line as the core
+// had it) against the flash itself: a word that differs is a bad 125 MHz read, not a bug. This code is in RAM, so it
+// evicts nothing. ~50 ms, once
+void __no_inline_not_in_flash_func(hardfault_report)(const uint32_t *frame, const uint32_t *r4)
 {
+	extern char __flash_binary_end;
 	sio_hw->gpio_oe_clr = DATA_GPIO_MASK;
 	if (diag_in_menu)
 		diag_reboot(DIAG_FAULT, frame[6]);	// the stacked PC
+	if (A8_LOG && vid_active) {
+		for (int i = 0; i < 12; i++)
+			vt->reg[i] = i < 4 ? r4[i] : frame[i - 4];
+		vt->reg[12] = (uintptr_t)frame;
+		vt->fault = sio_hw->cpuid + 1;
+		for (uintptr_t a = XIP_BASE; a < (uintptr_t)&__flash_binary_end; a += 4) {
+			uint32_t c = *(io_ro_32 *)(a - XIP_BASE + XIP_NOALLOC_BASE), f = *(io_ro_32 *)(a - XIP_BASE + XIP_NOCACHE_NOALLOC_BASE);
+			if (c != f) {
+				if (vt->nbad < 8)
+					vt->bad[vt->nbad][0] = a, vt->bad[vt->nbad][1] = c, vt->bad[vt->nbad][2] = f;
+				vt->nbad++;
+			}
+		}
+	}
 	if (vid_active)
 		video_fault_paint();
 	while (1) ;		// as the SDK's handler: this core stops
@@ -2490,8 +2509,10 @@ void __attribute__((naked)) __not_in_flash_func(isr_hardfault)(void)
 		"mrs r0, psp\n"
 		"b 2f\n"
 		"1: mrs r0, msp\n"
-		"2: ldr r1, =hardfault_report\n"
-		"bx r1\n"
+		"2: push {r4-r7}\n"		// (hardfault_report's r4)
+		"mov r1, sp\n"
+		"ldr r2, =hardfault_report\n"
+		"bx r2\n"
 		".ltorg\n");
 }
 

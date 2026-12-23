@@ -90,6 +90,9 @@ typedef struct {
 	uint32_t seen;				// core 1: the timer at each turn of raw
 	uint32_t e[VT_N][2];
 	uint32_t raw[RAW_N + 1];	// core 1: every bus cycle, the newest followed by RAW_MARK (raw[RAW_N]: past the last)
+	uint32_t fault;				// hardfault_report's, in a session: 0 none, else the core + 1, then ...
+	uint32_t reg[13];			// r4-r7; the frame: r0-r3, r12, lr, pc, psr; its address (the sp before it, less 32)
+	uint32_t nbad, bad[8][3];	// firmware words the flash cache held otherwise than a fresh read: how many, the first 8 (address, cache, flash)
 } vtrace_t;
 #if A8_LOG
 void timing_log(const char *map, const char *ram);	// timing_log.c: this menu start's line to /TIMING.TXT

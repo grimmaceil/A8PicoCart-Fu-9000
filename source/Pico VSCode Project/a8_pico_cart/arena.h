@@ -45,11 +45,11 @@
 #define AR_VID_STREAM	((AR_VID_IMG + 2 * VID_BLOCK + 3) & ~3u)			// 44,352 (tests/sim/video_sim.mjs's AR_VID_STREAM holds a copy)
 #define AR_VID_FIL		((AR_VID_STREAM + sizeof(vid_stream_t) + 7) & ~7u)	// 71,752
 #define AR_VID_END		(AR_VID_FIL + sizeof(FIL))							// 71,792
-#define AR_VT			AR_VID_END											// the trace (A8_LOG), 16,424: to 88,216 (tests/sim/usb_sim.mjs's VT_AT and video_sim.mjs's VTA hold copies)
+#define AR_VT			AR_VID_END											// the trace (A8_LOG), 16,580: to 88,372 (tests/sim/usb_sim.mjs's VT_AT and video_sim.mjs's VTA hold copies)
 // a video's own above the trace (with A8_LOG; else above bank 3's RAM: above every row's fixed places), core 0's
 // (video_open, video_run): the picture's COLBKs on the other standard's GTIA, the fade's start
-#define AR_VID_COLBK	(A8_LOG ? AR_VT + sizeof(vtrace_t) : AR_BANK3 + BANK3_SIZE)	// 88,216: VID_ROWS
-#define AR_VID_LAST		(AR_VID_COLBK + VID_ROWS)							// 88,408: 1
+#define AR_VID_COLBK	(A8_LOG ? AR_VT + sizeof(vtrace_t) : AR_BANK3 + BANK3_SIZE)	// 88,372: VID_ROWS
+#define AR_VID_LAST		(AR_VID_COLBK + VID_ROWS)							// 88,564: 1
 // the menu's work area at the arena's end (memmap_custom.ld's .arena_work, its size there too: atari_cart.c's
 // atr_buf, fno, namePath, errorBuf, real objects, bigcart.c writes errorBuf, the disks' bus loops atr_buf): made
 // and used inside one command, at start (main()'s strike of Remember, before vtrace_dump: above the trace), in the
@@ -58,7 +58,7 @@
 // feed's last errorBuf) to the session's end (nothing writes the work area in a session), the reader's index while
 // it is open (every command closes the reader first)
 #define AR_WORK_SIZE	3664
-#define AR_WORK			(ARENA_SIZE - AR_WORK_SIZE)							// 98,156
+#define AR_WORK			(ARENA_SIZE - AR_WORK_SIZE)							// 98,312
 // NES (A8_LOG only: its inputs come through the trace): the windows (the views' tops), the ring and nplayer's
 // image as the video's; the emulator's RAM and the flash clock's way back (bc_env_t: read while the SSI changes,
 // so RAM) where a video has its stream and file; above the trace the four bottoms' blocks (Task P2, nes_video.h:
@@ -72,10 +72,10 @@
 // the list copied here, nes_start, the windows). /NESTIME.TXT's text at 0 after the session, the windows dead
 #define AR_NES_HEAP		(AR_VID_IMG + 2 * VID_BLOCK)						// 44,352: nes_alloc's NES_HEAP
 #define AR_NES_ENV		(AR_NES_HEAP + NES_HEAP)							// 71,272: bc_env_t, to 71,620
-#define AR_NES_BOT		(AR_VT + sizeof(vtrace_t))							// 88,216: 4 x NES_BOT_SIZE, 9,504
-#define AR_NES_SEC		(AR_NES_BOT + 4 * NES_BOT_SIZE)						// 97,720: NES_SECTORS x 2, 4,098
-#define AR_NES_END		((AR_NES_SEC + NES_SECTORS * 2 + 3) & ~3u)			// 101,820 (in words: AR_WORK's)
-// cart_ram's size, the largest row: a NES session's with the logs (101,820), the menu's work area after a video's
+#define AR_NES_BOT		(AR_VT + sizeof(vtrace_t))							// 88,372: 4 x NES_BOT_SIZE, 9,504
+#define AR_NES_SEC		(AR_NES_BOT + 4 * NES_BOT_SIZE)						// 97,876: NES_SECTORS x 2, 4,098
+#define AR_NES_END		((AR_NES_SEC + NES_SECTORS * 2 + 3) & ~3u)			// 101,976 (in words: AR_WORK's)
+// cart_ram's size, the largest row: a NES session's with the logs (101,976), the menu's work area after a video's
 // own without (89,172); every other row's end is asserted below it
 #define ARENA_SIZE		(A8_LOG ? AR_NES_END : ((AR_VID_LAST + 4) & ~3u) + AR_WORK_SIZE)
 _Static_assert(AR_CART_END % 4 == 0 && AR_BANK3 + BANK3_SIZE <= ARENA_SIZE, "a cartridge, bank 3's RAM after it");
