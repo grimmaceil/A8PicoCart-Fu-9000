@@ -13,6 +13,7 @@ What each document is for. **Start a new session with
 
 | Doc | For |
 |---|---|
+| [SESSION-2026-12-23.md](SESSION-2026-12-23.md) | **Start here.** The NES merged (v0.3.22), Game Boy and Atari 2600 next (v0.3.23): state, measurements, the user's decisions. |
 | [SESSION-2026-12-21-NES.md](SESSION-2026-12-21-NES.md) | **A8PicoNES's hand-off** (kept current): where the NES builds stand, what is next, the licence question for the owner. |
 | [SESSION-2026-12-21.md](SESSION-2026-12-21.md) | The cart's last hand-off (v0.3.19): XEX on the 800 not a fault, the trial merge with the NES version, the docs to clean up. |
 | [SESSION-2026-12-20.md](SESSION-2026-12-20.md) | v0.3.13-v0.3.19: XEX from flash (the RAM design's step 3), the XEX fault on the 800 (closed by 12-21), the lockstep. |
