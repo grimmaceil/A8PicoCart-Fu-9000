@@ -31,7 +31,7 @@ static struct {
 	uint8_t set;				// the brightness
 	uint8_t lines;				// of the screen, drawn in this frame
 } *m;
-_Static_assert(sizeof *m <= CV_HEAP || sizeof(void *) == 8, "the core's state in the heap");
+_Static_assert(sizeof *m <= CV_HEAP, "the core's state in the heap");		// (on the PC, with its longer pointers, too: the harnesses)
 
 // The tables for m->set, 0.45 ms. A made-up pixel should be x, the mean of A's and B's luminance. It is the nearest of its line's
 // four, at the distance's square; or the two around x by turns, at (middle - x)^2 + 0.6 (gap / 2)^2: that is less exactly where x is
@@ -134,29 +134,48 @@ static bool gb_frame(void)
 	return quit;
 }
 
+// A multicart's game has the logo again, where the first one has it
+static bool logo(const uint8_t *h, const uint8_t *g)
+{
+	for (int i = 0x104; i < 0x134; i++)
+		if (h[i] != g[i])
+			return false;
+	return true;
+}
+
 const char *gb_open(void *heap, uint8_t *ram, const uint16_t *list, uintptr_t base, uint32_t size)
 {
-	// $0147, the cartridge's type: MBC | 8 when it has RAM; 0xFF: none of these
-	static const uint8_t type[0x1F] = {0, 1, 9, 9, 0xFF, 2, 2, 0xFF, 8, 8, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 3, 11, 3, 11, 11,
-		0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 5, 13, 13, 5, 13, 13};
-	const uint8_t *h = (const uint8_t *)(base + list[0] * 512);
+	// $0147, the cartridge's type: gb_s's mbc | 16 when it has RAM; 0xFF: none of these
+	static const uint8_t type[0x1F] = {0, 1, 17, 17, 0xFF, 2, 2, 0xFF, 16, 16, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 3, 19, 3, 19, 19,
+		0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 5, 21, 21, 5, 21, 21};
+	const uint8_t *h = (const uint8_t *)(base + list[0] * 512), *g;
 	uint8_t sum = 0;
 
 	if (size < 32768)
 		return "GB: file too short";
+	// An MMM01 starts in its last 32K, and that header counts: known by the logo there and its type, or MBC3's $11 (hhugboy, SameBoy)
+	g = (const uint8_t *)(base + list[((size >> 15) - 1) * 64] * 512);
+	bool mmm = size > 32768 && ((g[0x147] >= 0x0B && g[0x147] <= 0x0D) || g[0x147] == 0x11) && logo(h, g);
+	if (mmm)
+		h = g;
 	for (int i = 0x134; i < 0x14D; i++)
 		sum -= h[i] + 1;
 	if (sum != h[0x14D])
 		return "GB: bad header checksum";
 	if (h[0x143] == 0xC0)
 		return "GB: for Game Boy Color only";
-	if (h[0x147] >= sizeof type || type[h[0x147]] == 0xFF)
+	// No mapper and over 32K: Wisdom Tree's where the title is empty (mGBA) or theirs (Pan Docs; "WISD"), else an MBC3 (SameBoy). M161:
+	// MBC3's $10 and "TETRIS S" (hhugboy)
+	const uint32_t *n = (const uint32_t *)(h + 0x134);
+	uint8_t c = h[0x147], t = mmm ? MMM01 | (c >> 1 == 6) << 4 : c == 0xFF ? HUC1 | 16 : c == 0xFE ? HUC3 | 16 :
+		c == 0xC0 && h[0x14A] == 0xD1 ? WISDOM : !c && size > 32768 ? !*n || *n == 0x44534957 ? WISDOM : 3 :
+		c == 0x10 && n[0] == 0x52544554 && n[1] == 0x53205349 ? M161 : c < sizeof type ? type[c] : 0xFF;
+	if (t == 0xFF)
 		return "GB: cartridge not supported";
-	if (h[0x148] > 6)
-		return "GB: over 2 MB";
-	if (size != 32768u << h[0x148])
+	// The file's own size counts (session.c: 2 MB at most). A header may say less, or nothing (over 8)
+	if (size & (size - 1) || (h[0x148] < 9 && size >> 15 < 1u << h[0x148]))
 		return "GB: size not as its header says";
-	uint8_t t = type[h[0x147]], banks = !(t & 8) || !h[0x149] ? 0 : h[0x149] < 3 ? 1 : 4;
+	uint8_t banks = !(t & 16) || !h[0x149] ? 0 : h[0x149] < 3 ? 1 : 4;
 	if (banks && h[0x149] > 3)
 		return "GB: over 32K of cartridge RAM";
 
@@ -170,7 +189,9 @@ const char *gb_open(void *heap, uint8_t *ram, const uint16_t *list, uintptr_t ba
 	gb->list = list, gb->base = base, gb->ram = ram;
 	for (int i = 0; i < 128; i++)
 		gb->ones[i] = 0xFFFFFFFF;
-	gb->mbc = t & 7, gb->ram_banks = banks, gb->rom_mask = (2 << h[0x148]) - 1;
+	gb->mbc = t & 15, gb->ram_banks = banks, gb->rom_mask = (size >> 14) - 1;
+	// 1 MB with the logo again in bank $10: an MBC1 is a multicart then (SameBoy)
+	gb->mbc1_low = size == 1 << 20 && logo(h, (const uint8_t *)(base + list[0x10 * 32] * 512)) ? 0x0F : 0x1F;
 	for (int i = 0; i < 256; i++)
 		for (int b = 0; b < 8; b++)
 			if (i >> b & 1)
@@ -178,8 +199,10 @@ const char *gb_open(void *heap, uint8_t *ram, const uint16_t *list, uintptr_t ba
 	for (unsigned p = 64; p < 128; p++)		// video RAM; RAM and its echo, which ends at $FE00
 		gb->mem[p].r = gb->mem[p].w = p < 80 ? (uintptr_t)gb->vram - 0x8000 : (uintptr_t)gb->wram - (p < 112 ? 0xC000 : 0xE000);
 	gb->mem[127] = (struct piece){(uintptr_t)gb->oam - 0xFE00, 0};
-	rom_map(gb, 0, 0), rom_map(gb, 1, 1);
-	gb->mbc_reg[1] = gb->mbc == 5, gb->ram_key = 0xFE;
+	rom_map(gb, 0, -2 * mmm), rom_map(gb, 1, 1 - 2 * mmm);
+	gb->mbc_reg[1] = 1, gb->ram_key = 0xFE;		// (0 is 1 but on MBC5, HuC1 and HuC3)
+	if (gb->mbc == HUC1 || gb->mbc == HUC3)
+		gb->mbc_reg[0] = 0x0A, gb->rtc_latched[0] = 0xC0;
 	ram_map(gb, 0);
 
 	// what the boot ROM leaves: the registers of a DMG

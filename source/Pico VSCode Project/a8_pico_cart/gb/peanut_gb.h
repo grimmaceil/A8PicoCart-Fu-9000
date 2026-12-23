@@ -112,6 +112,9 @@
 #define OBJ_FLIP_X		0x20
 #define OBJ_PALETTE		0x10
 
+/* gb_s's mbc: 0 (no mapper), 1, 2, 3 and 5 are the MBC of that number, then these. mbc & 3 == 3: registers can be at $A000 */
+enum { MMM01 = 4, WISDOM = 6, HUC1, M161, HUC3 = 11 };
+
 /* r8's order: a CB opcode's register n (B C D E H L (HL) A) is r8[n ^ 1], m the place where (HL)'s byte is worked on */
 struct cpu_registers_s
 {
@@ -149,13 +152,16 @@ struct gb_s
 	uint32_t frame0;		/* the last frame's end (VBlank): the sound counts from there */
 	uint32_t rtc0;			/* the cartridge clock's last second */
 
-	/* The cartridge: MBC 0 (none), 1, 2, 3, 5; its four registers as written (RAM enable, bank, RAM bank or high bank,
-	   mode), MBC5's bank bit 8; what is mapped */
-	uint8_t mbc, mbc_reg[4], mbc_hi;
+	/* The cartridge: which (above); its four registers as written (RAM enable, bank, RAM bank or high bank, mode; HuC1's
+	   and HuC3's select is in the last, their first stays $0A: no RAM enable), MBC5's bank bit 8, MBC1's bank bits that are
+	   wired ($1F, a multicart's $0F); what is mapped */
+	uint8_t mbc, mbc_reg[4], mbc_hi, mbc1_low;
 	uint8_t ram_banks;		/* 8K each: 0, 1, 4 */
 	uint8_t ram_key;
 	uint16_t rom_mask, rom_bank[2];
-	uint8_t rtc_real[5], rtc_latched[5];	/* seconds, minutes, hours, days, days' bit 8 | stop << 6 | carry << 7 */
+	/* seconds, minutes, hours, days, days' bit 8 | stop << 6 | carry << 7. HuC1 and HuC3 have in latched what is read of the
+	   infrared, HuC3's answer, its access address, its command */
+	uint8_t rtc_real[5], rtc_latched[5];
 
 	/* the last: $0000 again after $FFFF. PC is cut to 16 bits only by jumps and between batches; the one at $0100 comes first */
 	struct piece mem[129];
@@ -169,6 +175,7 @@ struct gb_s
 	uint8_t vram[0x2000], wram[0x2000];
 	uint8_t oam[0x100];		/* $FE00, the last 96 bytes $FF */
 	uint8_t io[0x100];		/* $FF00: I/O, HRAM, IE. Right after oam: one piece of mem */
+	uint8_t huc3[8];		/* the first of the 256 half bytes in HuC3's clock chip: the time's */
 };
 
 /* The glue's (gb_core.c). Line l of the screen: 160 pixels in 10 words, the leftmost in the top bits, 3 - shade */
@@ -188,8 +195,8 @@ static void rom_map(struct gb_s *gb, int half, unsigned n)
 	gb->mem[128].r = gb->mem[0].r - 0x10000;
 }
 
-/* $A000-$BFFF by the MBC's registers: RAM bank n, or MBC3's clock register (8-12). Many games switch their RAM on and off
-   around every access: that is the 16 pieces alone */
+/* $A000-$BFFF by the MBC's registers: RAM bank n, or MBC3's clock register (8-12; HuC1's and HuC3's: mbc_write). Many
+   games switch their RAM on and off around every access: that is the 16 pieces alone */
 static void ram_map(struct gb_s *gb, unsigned n)
 {
 	uintptr_t page = (uintptr_t)gb->ones, flat = 0;
@@ -203,7 +210,7 @@ static void ram_map(struct gb_s *gb, unsigned n)
 		;
 	else if(gb->mbc == 2)				/* its 512 half bytes, over and over */
 		page = (uintptr_t)gb->ram;
-	else if(gb->mbc == 3 && n >= 8) {
+	else if((gb->mbc & 3) == 3 && n >= 8) {
 		if(n < 13) {
 			uint32_t v = gb->rtc_latched[n - 8] * 0x01010101u;
 			page = (uintptr_t)gb->rtc;
@@ -244,12 +251,14 @@ static void mbc_write(struct gb_s *gb, uint32_t a, uint8_t v, uint32_t now)
 	switch(gb->mbc) {
 	case 1:
 		r[n] = v;
-		bank = r[1] & 0x1F ? r[1] & 0x1F : 1, hi = r[2] & 3;
-		bank |= hi << 5;
+		/* A multicart (MBC1M: Pan Docs, mooneye) has bank bit 4 from $4000's register: its games are 256K. All five
+		   bits still say whether the bank is 0 */
+		bank = r[1] & 0x1F ? r[1] & gb->mbc1_low : 1, hi = r[2] & 3;
+		bank |= hi * (gb->mbc1_low + 1);
 		if(!(r[3] & 1))				/* mode 0: the two high bits are $4000's alone */
 			hi = 0;
-		if(hi << 5 != gb->rom_bank[0])
-			rom_map(gb, 0, hi << 5);
+		if(hi * (gb->mbc1_low + 1) != gb->rom_bank[0])
+			rom_map(gb, 0, hi * (gb->mbc1_low + 1));
 		ram_map(gb, hi);
 		break;
 	case 2:
@@ -277,6 +286,47 @@ static void mbc_write(struct gb_s *gb, uint32_t a, uint8_t v, uint32_t now)
 			r[n] = v;
 		ram_map(gb, r[2] & 0x0F);
 		bank = gb->mbc_hi << 8 | r[1];
+		break;
+	case MMM01: {				/* Pan Docs: an MBC1 in the part of the ROM that a menu gave it */
+		/* What holds: once a game is mapped (bit 6 of $0000's) all that isn't an MBC1's; before it too, the RAM bank's
+		   bits by $0000's bits 4-5, the ROM bank's but the lowest by $6000's 1-5, the mode by $4000's bit 6 */
+		unsigned held = (r[0] & 0x40 ? 0x7E7C6070 >> n * 8 : 0)
+			| (n == 1 ? r[3] >> 1 & 0x1E : n == 2 ? r[0] >> 4 & 3 : n ? r[2] >> 6 & 1 : 0);
+		r[n] = (r[n] & held) | (v & ~held);
+		if(!(r[0] & 0x40))
+			return;				/* the last 32K (gb_open) and no RAM, whatever is written */
+		/* $0000 has the bits that are held and 0 for the rest, $4000 all and never 0 in the rest. The ROM bank's bits 5-6
+		   are $2000's, the RAM bank is $4000's; $6000's bit 6 has them change places. (The bits above, for more than 2 MB
+		   and 32K of RAM, aren't looked at) */
+		unsigned mask = r[3] >> 1 & 0x1E, mid = r[1] >> 5 & 3, two = r[2] & 3, base = r[3] & 1 ? two : two & r[0] >> 4;
+		bool swap = r[3] & 0x40;
+		hi = (swap ? base : mid) << 5 | (r[1] & mask);
+		bank = (swap ? two : mid) << 5 | (r[1] & 0x1F) | !(r[1] & 0x1F & ~mask);
+		if(hi != gb->rom_bank[0])
+			rom_map(gb, 0, hi);
+		ram_map(gb, swap ? mid : base);
+		break;
+	}
+	case HUC1: case HUC3:			/* Pan Docs. $6000's does nothing; bank 0 can be at $4000 */
+		if(n == 3)
+			return;
+		r[n ? n : 3] = v;
+		n = r[3] & 0x0F, hi = r[2] & 3;
+		/* $E: the infrared, dark. The rest is HuC1's RAM; HuC3's is $A, 0 read only (4: another key for ram_map), $C the
+		   clock's answer, others $FF: that is $D's "ready" too */
+		ram_map(gb, n == 0x0E ? 8 : gb->mbc == HUC1 || n == 0x0A ? hi : !n ? hi | 4 : n == 0x0C ? 9 : 15);
+		if(gb->ram_key & 4)
+			for(unsigned p = 80; p < 96; p++)
+				gb->mem[p].w = 0;
+		bank = r[1];
+		break;
+	case M161:				/* Pan Docs: 32K by the value, once until the power goes */
+		if(r[0])
+			return;
+		r[0] = 1, a = v;		/* fall through */
+	case WISDOM:				/* Pan Docs: 32K by the address, whatever the value */
+		rom_map(gb, 0, a << 1);
+		bank = a << 1 | 1;
 		break;
 	default:
 		return;
@@ -551,6 +601,22 @@ static void __gb_write(struct gb_s *gb, uint32_t a, uint8_t v)
 			gb->rtc_real[gb->ram_key - 8] = v & bits[gb->ram_key - 8];
 			if(gb->ram_key == 8)
 				gb->rtc0 = now;
+		} else if(gb->mbc == HUC3) {		/* Pan Docs: $B takes a command, $D with bit 0 clear has it done */
+			uint8_t *l = gb->rtc_latched, x = l[3] & 0x0F, got = 1;
+			if((gb->mbc_reg[3] & 0x0F) == 0x0B)
+				l[3] = v, l[1] = 0x80 | (v & 0x70) | (l[1] & 0x0F);
+			else if((gb->mbc_reg[3] & 0x0F) == 0x0D && !(v & 1)) {
+				/* The clock stands still: the time is what the game wrote to $00-$06, so 6's 0 and 1, that take and set it, have
+				   nothing to do. The rest of its memory (the alarm, the tone) isn't kept and reads 0. 6's 2 must say 1, "ready",
+				   or no game starts */
+				switch(l[3] >> 4 & 7) {
+				case 1: got = l[2] < 8 ? gb->huc3[l[2]] : 0, l[2]++; break;
+				case 3: if(l[2] < 8) gb->huc3[l[2]] = x; l[2]++; break;
+				case 4: l[2] = (l[2] & 0xF0) | x; break;
+				case 5: l[2] = (l[2] & 0x0F) | x << 4; break;
+				}
+				l[1] = (l[1] & 0xF0) | got;
+			}
 		}
 		return;
 	}

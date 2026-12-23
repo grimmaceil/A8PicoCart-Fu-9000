@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The Game Boy core's made-up games (own code, no logo in the header), and what they must show and play, worked out here pixel by
 pixel and clock by clock from the console's documents (Pan Docs), not from the core (but for the frames things start in: see scenes, START).
-  mkgb.py DIR             DIR/mbc1.gb mbc2.gb mbc3.gb mbc5.gb   each: four shades, both sprite sizes by DMA, scroll, window, LYC splits, the
-                          LCD off for 5 frames, once from the middle of the screen, marks from every ROM and RAM bank, the timers and the
+  mkgb.py DIR             DIR/mbc1.gb mbc2.gb mbc3.gb mbc5.gb, and the rarer cartridges' (at the end of this file)
+                          each: four shades, both sprite sizes by DMA, scroll, window, LYC splits, the LCD off for 5
+                          frames, once from the middle of the screen, marks from every ROM and RAM bank, the timers and the
                           serial byte, four channels; last an opcode that doesn't exist
                           DIR/mbc1-FRAME.pgm ...        their pictures while DIR/keys.txt's keys are pressed: both layouts, the five
                           brightnesses; DIR/sound.txt: the hash of their sound (tests/cores)
@@ -65,20 +66,25 @@ def assemble(rom, at, text, names):
     return at
 
 
-def cart(kind, code, ram):
-    """a ROM of 32K << code with every bank's number at its $F0 and a mark at every sector's $1F0 (not bank 0's: the program's room)"""
-    rom = bytearray(32768 << code)
-    for n in range(2 << code):
+LOGO = bytes(range(0x90, 0xC0))                 # in the logo's place: not Nintendo's, but a multicart has it again where its real one is
+
+
+def cart(kind, code, ram, size=0):
+    """a ROM of 32K << code (or size: the header's code is wrong) with every bank's number at its $F0 and a mark at every sector's $1F0
+    (not bank 0's: the program's room)"""
+    rom = bytearray(size or 32768 << code)
+    for n in range(len(rom) >> 14):
         rom[n << 14 | 0xF0] = n
         for s in range(32) if n else ():
             rom[n << 14 | s << 9 | 0x1F0] = n * 37 + s * 11 & 255
     rom[0x100:0x104] = 0x00, 0xC3, 0x50, 0x01
+    rom[0x104:0x134] = LOGO
     rom[0x147:0x14A] = kind, code, ram
     return rom
 
 
-def done(rom):
-    rom[0x14D] = -sum(rom[0x134:0x14D]) - 25 & 255
+def done(rom, at=0):
+    rom[at + 0x14D] = -sum(rom[at + 0x134:at + 0x14D]) - 25 & 255
     return bytes(rom)
 
 
@@ -270,42 +276,105 @@ write: ld a,(hl+) : ld c,a : ld a,(hl+) : ld b,a : ld a,(hl+) : ld (bc),a : jr n
 PAD = 0x96                                      # held down all the time (cv.pad): B, Select, Right, Down
 
 
-def probes(mbc, rom):
-    """every bank of a ROM and of its RAM through its mapper, and the I/O: the list for PROBE, and the bytes it must find"""
+# MMM01's registers as Pan Docs has them, by address: a field, its first bit, how many, and what holds it as it is: 'map' (the game is mapped),
+# 'lock' (the mode's), or a mask, bit by bit (not by the lowest of rommask's five)
+MMM01 = {0: (('on', 0, 4, ''), ('rammask', 4, 2, 'map'), ('map', 6, 1, 'map')), 0x2100: (('low', 0, 5, 'rommask'), ('mid', 5, 2, 'map')),
+         0x4000: (('ramlow', 0, 2, 'rammask'), ('ramhigh', 2, 2, 'map'), ('high', 4, 2, 'map'), ('lock', 6, 1, 'map')),
+         0x6000: (('mode', 0, 1, 'lock'), ('rommask', 1, 5, 'map'), ('multi', 6, 1, 'map'))}
+
+
+def probes(mbc, rom, has=True, before=(), program=(0,)):
+    """every bank of a ROM and of its RAM through its mapper, and the I/O: the list for PROBE, and the bytes it must find. has: RAM. before: what
+    an MMM01's menu writes, the last of it maps the game. program: the banks that hold the program, so no marks"""
     ops, want, ram, banks = [], [], [bytearray(b'\xFF' * 8192) for _ in range(4)], len(rom) >> 14
     reg, clock = {0: 0, 0x2100: 1, 0x3000: 0, 0x4000: 0, 0x6000: 0}, [12, 34, 5, 0xA5, 0xC1]
     size, high = (512, 0xF0) if mbc == 2 else (8192, 0)     # MBC2: 512 half bytes, over and over
+    m = dict.fromkeys((f[0] for r in MMM01.values() for f in r), 0)
+    # HuC3's clock: the command, its answer, the access address, the half bytes (the core keeps $00-$07 alone)
+    huc3 = {'said': 0, 'got': 0, 'at': 0, 'mem': bytearray(256)}
+    wide = [0, 1]                               # the 32K banks' types: what is mapped, and whether it still can be changed (M161)
 
     def place():
-        """the ROM banks at $0000 and $4000, the RAM's at $A000: from 8 the clock's registers"""
-        lo, hi = reg[0x2100], reg[0x4000]
-        if mbc == 1:                            # 5 bits, never 0, under 2 more; mode 1: those two for $0000 and the RAM too
-            both = hi if reg[0x6000] else 0
-            return both << 5 & banks - 1, (hi << 5 | (lo & 31 or 1)) & banks - 1, both
+        """the ROM banks at $0000 and $4000, what is at $A000: a RAM bank; from 8 the clock's registers; from 256 a byte that is just read"""
+        lo, hi, on = reg[0x2100], reg[0x4000], reg[0] & 15
+        def on_a(r, on=on):
+            return r if on == 10 and (has or r > 7) else 0x1FF
+        if mbc in (1, '1m'):                    # 5 bits, never 0, under 2 more; mode 1: those two for $0000 and the RAM too. A multicart
+            both, w = hi if reg[0x6000] else 0, 32 if mbc == 1 else 16      # has only 4 of the 5 wired, and all 5 say whether it is 0
+            return both * w & banks - 1, (hi * w | (lo & w - 1 if lo & 31 else 1)) & banks - 1, on_a(both)
         if mbc == 2:                            # 4 bits, never 0, where the address has bit 8
-            return 0, lo & 15 or 1, 0
-        return 0, ((lo & 127 or 1) if mbc == 3 else reg[0x3000] << 8 | lo) & banks - 1, hi
+            return 0, lo & 15 or 1, on_a(0)
+        if mbc == 'mmm01':
+            if not m['map']:
+                return banks - 2, banks - 1, 0x1FF
+            two, mask = m['ramlow'], m['rommask'] & 30
+            base = two if m['mode'] else two & m['rammask']
+            mid0, mid1, r = (base, two, m['mid']) if m['multi'] else (m['mid'], m['mid'], base)
+            return ((m['high'] << 7 | mid0 << 5 | m['low'] & mask) & banks - 1,
+                    (m['high'] << 7 | mid1 << 5 | m['low'] | (not m['low'] & ~mask)) & banks - 1, on_a(r, m['on']))
+        if mbc == 'huc1':                       # bank 0 at $4000 too; its RAM is never off; $E: the infrared, dark
+            return 0, lo & 63 & banks - 1, 0x1C0 if on == 14 else hi & 3
+        if mbc == 'huc3':                       # 0: the RAM, read only; $C: the clock's answer
+            return 0, lo & 127 & banks - 1, {0: hi & 3, 10: hi & 3, 12: 0x180 | huc3['said'] & 0x70 | huc3['got'], 14: 0x1C0}.get(on, 0x1FF)
+        if mbc in ('wisdom', 'm161'):
+            return wide[0] * 2 & banks - 1, wide[0] * 2 + 1 & banks - 1, 0x1FF
+        return 0, ((lo & 127 or 1) if mbc == 3 else reg[0x3000] << 8 | lo) & banks - 1, on_a(hi)
 
     def write(a, v):
         ops.append(struct.pack('<BHB', 1, a, v))
-        if a in reg:
+        r, on = place()[2], reg[0] & 15
+        if a < 0x8000 and mbc == 'wisdom':      # by the address alone
+            wide[0] = a & 255
+        elif a < 0x8000 and mbc == 'm161':      # by the value, once until the power goes
+            wide[:] = (v & 7 if wide[1] else wide[0]), 0
+        elif a in reg and mbc == 'mmm01':
+            for f, at, n, by in MMM01[a]:
+                hold = m[by] & 30 if by == 'rommask' else m[by] if by == 'rammask' else -m[by] if by else 0
+                m[f] = m[f] & hold | v >> at & (1 << n) - 1 & ~hold
+        elif a in reg:
             reg[a] = v
-        elif place()[2] < 4:
-            ram[place()[2]][a & size - 1] = v | high
+        elif mbc == 'huc3' and on == 11:
+            huc3['said'] = v & 127
+        elif mbc == 'huc3' and on == 13 and not v & 1:      # done: 1 reads, 3 writes, both go on to the next; 4, 5 the address; 6 2: "ready"
+            c, x, at = huc3['said'] >> 4, huc3['said'] & 15, huc3['at']
+            if c == 3 and at < 8:
+                huc3['mem'][at] = x
+            huc3['got'] = huc3['mem'][at] if c == 1 else 1
+            huc3['at'] = {1: at + 1 & 255, 3: at + 1 & 255, 4: at & 0xF0 | x, 5: at & 15 | x << 4}.get(c, at)
+        elif r < 4 and not (mbc == 'huc3' and on == 0):
+            ram[r][a & size - 1] = v | high
 
     def read(*at):
         for a in at:
             ops.append(struct.pack('<BH', 2, a))
             b0, b1, r = place()
-            want.append(rom[(b1 if a & 0x4000 else b0) << 14 | a & 16383] if a < 0x8000 else 0xFF if reg[0] != 10 else
+            want.append(rom[(b1 if a & 0x4000 else b0) << 14 | a & 16383] if a < 0x8000 else r & 255 if r > 255 else
                         ram[r][a & size - 1] if r < 4 else clock[r - 8])
 
     read(0xA000)                                # switched off
+    if before:                                  # MMM01: the last 32K whatever is written, until the game is mapped
+        read(0x00F0)
+        for a, v in before:
+            write(a, v)
+            read(0x40F0)
+    if mbc == 'm161':
+        read(0x00F0, 0x40F0)
+        write(0x5555, 0xF8 | program[-1] >> 1)
+        read(0x00F0, 0x40F0, 0x4DF0)
+        write(0x2100, 1)
     for n in range(banks):
-        write(0x2100, n)
-        if mbc == 1:
-            write(0x4000, n >> 5)
-        read(0x40F0, 0x4000 | n % 32 << 9 | 0x1F0) if place()[1] else read(0x40F0)
+        if mbc == 'wisdom':
+            if n & 1:
+                continue
+            write((n * 37 & 127) << 8 | n >> 1 | 0xC0, ~n & 255)    # (the address bits past the ROM's end: the same banks again)
+            read(0x00F0, 0x0000 | (n >> 1) % 32 << 9 | 0x1F0) if n else read(0x00F0)
+        else:
+            write(0x2100, n)
+        if mbc in (1, '1m') or m['multi']:
+            write(0x4000, n >> (4 if mbc == '1m' else 5))
+        read(0x40F0, 0x4000 | n % 32 << 9 | 0x1F0) if place()[1] not in program else read(0x40F0)
+        if n % 32 == 0 and mbc not in (1, 2, 3, 5):
+            read(0x00F0)
     if mbc == 5:
         write(0x3000, 1)                        # bit 8: past the end, the same banks again
         read(0x40F0)
@@ -313,8 +382,11 @@ def probes(mbc, rom):
     else:
         write(0x2100, 0xE3 if mbc == 1 else 0x83)       # bits it doesn't have
         read(0x40F0)
+    if mbc == '1m':
+        write(0x2100, 0x10)                     # not 0, though the 4 bits that are wired are
+        read(0x40F0)
     write(0, 10)
-    if mbc == 1:
+    if mbc not in (2, 3, 5):
         write(0x6000, 1)
     for n in range(4):                          # the RAM: $FF at first; all four banks written, then read
         write(0x4000, n)
@@ -323,6 +395,37 @@ def probes(mbc, rom):
     for n in range(4):
         write(0x4000, n)
         read(0xA000, 0xBFFF, 0x00F0)
+    if mbc == 'mmm01':                          # mode 0
+        write(0x6000, 0)
+        for n in 1, 3:
+            write(0x4000, n)
+            read(0xA000, 0x00F0, 0x40F0)
+    if mbc == 'huc1':                           # the infrared: lit, seen by nobody, and the RAM under it left alone
+        write(0, 0xFE)
+        read(0xA000, 0xBFFF)
+        write(0xBFFF, 1)
+        write(0, 0xF0)
+        read(0xBFFF)
+    if mbc == 'huc3':
+        write(0, 0xF0)
+        write(0xBFFF, 0x77)
+        read(0xBFFF)
+        for v in 11, 13, 15, 1, 8, 14:          # (the command's place, "ready", three that are nothing, the infrared)
+            write(0, v)
+            read(0xA000)
+        write(0xA000, 1)
+
+        def ask(c, back=False):
+            write(0, 11), write(0xA000, c), write(0, 13), write(0xA000, 0xFF), write(0xA000, 0xFE), read(0xB123)    # (bit 0 set: not yet)
+            if back:
+                write(0, 12), read(0xA000)
+        ask(0x62, True)                         # is it there?
+        ask(0x4E), ask(0xDF)                    # address $FE (bit 7 of a command isn't there)
+        for v in 9, 6, 3, 12:                   # over the end, to $01 (what isn't kept reads 0)
+            ask(0x30 | v)
+        ask(0x40), ask(0x50), ask(0x10, True), ask(0x10, True), ask(0x4F), ask(0x5F), ask(0x10, True), ask(0x10, True)
+        write(0, 10)
+        read(0xBFFF)
     if mbc == 3:                                # the clock: stopped, set, taken, read
         for r, v in [(4, 0x40)] + [*enumerate(clock)]:
             write(0x4000, 8 + r), write(0xA000, v)
@@ -349,8 +452,9 @@ def probes(mbc, rom):
     io(0x80, 0, (0x0F, 0xEC), (0x04, 4656 >> 8), (0x05, 0xE8 + ((4748 >> 4) - (88 >> 4)) % 24)), io(0x07, 0)
     # LYC = LY = 0: not looked at while the LCD is off; at once when it is switched on, with the interrupt
     io(0x45, 0, (0x41, 0xC0)), io(0x0F, 0, (0x0F, 0xE0)), io(0x40, 0x80, (0x0F, 0xE2)), io(0x40, 0)
-    for a in 0x4000, 0x6000:                    # the program's bank 0 again
+    for a in 0x4000, 0x6000:                    # the program at $0000 again
         write(a, 0)
+    assert place()[0] in program
     return b''.join(ops) + b'\0', want
 
 
@@ -359,8 +463,14 @@ KEYS = {10: Z, 12: DARKER, 14: Z, 17: Z, 19: Z, 24: DARKER, 25: DARKER, 26: BRIG
         38: BRIGHTER, 39: BRIGHTER, 40: BRIGHTER, 41: BRIGHTER, 42: BRIGHTER, 43: DARKER, 44: DARKER, 96: BRIGHTER}
 
 
-def functional(name, mbc, kind, code):
-    rnd, rom = random.Random(mbc), cart(kind, code, 3)
+def functional(name, mbc, kind, code, ram=3, size=0, title=b'', dest=0, home=0, before=()):
+    """dest: $014A. home: the bank at $0000 after the probes, with the program in it too; an MMM01's program starts in the last bank but one, under
+    the only header that counts"""
+    rnd, rom = random.Random(mbc), cart(kind, code, ram, size)
+    menu = (len(rom) >> 14) - 2 if mbc == 'mmm01' else 0
+    rom[0x134:0x134 + len(title)], rom[0x14A] = title, dest
+    if mbc == '1m':
+        rom[0x40104:0x40134] = LOGO
     tiles = bytearray(rnd.choice((0, 255, rnd.randrange(256))) for _ in range(0x1800))
     tiles[0xFE0:0xFE4], tiles[0xFF0:0xFF4] = b'\xFF\0\x03\0', b'\x3F\xC0\0\xC0'        # see fill
     maps = [bytes(rnd.randrange(256) for _ in range(0x800)) for _ in range(2)]
@@ -398,12 +508,17 @@ def functional(name, mbc, kind, code):
     fill = bytes(t for t in rnd.sample(range(256), 17) for _ in range(20)) + b'\xFE' * 19 + b'\xFF'
     names['fill'] = 0x3E80
     rom[0x3E80:0x3E80 + 360] = fill
-    ops, want = probes(mbc, rom)
+    ops, want = probes(mbc, rom, ram > 0, before, (0, menu, home))
     rom[names['list']:names['list'] + len(ops)] = ops
     assert names['list'] + len(ops) < min(0x3E80, at + 0xE00)
     assert assemble(rom, 0x150, MAIN, names) <= 0x400
     assemble(rom, 0x40, 'jp vblank', names), assemble(rom, 0x48, 'jp stat', names)
-    save(f'{name}.gb', done(rom))
+    for b in {menu, home} - {0}:
+        rom[b << 14:b + 1 << 14] = rom[:0x4000]
+        rom[b << 14 | 0xF0] = b
+    if menu:                                    # the first game's own header: another type, a colour game's, a wrong sum
+        rom[0x143], rom[0x147], rom[0x14D] = 0xC0, 0x22, 0x55
+    save(f'{name}.gb', done(rom, menu << 14))
 
     found = bytearray(0x800)
     for i, v in enumerate(bytes(want) + fill[len(want):]):
@@ -466,9 +581,10 @@ def refuse():
     for i, (b, m) in enumerate((
             (good[:0x14D] + bytes((good[0x14D] ^ 1,)) + good[0x14E:], 'bad header checksum'), (good[:32256], 'file too short'),
             (head(0x143, 0xC0), 'for Game Boy Color only'), (head(0x147, 0x20), 'cartridge not supported'), (head(0x147, 0x0B), 'cartridge not supported'),
-            (head(0x147, 0xFF), 'cartridge not supported'), (head(0x148, 2), 'size not as its header says'), (good[:-512], 'size not as its header says'),
-            (head(0x148, 7), 'over 2 MB'), (head(0x148, 0x52), 'over 2 MB'), (head(0x149, 4), 'over 32K of cartridge RAM'),
-            (head(0x149, 0xFF), 'over 32K of cartridge RAM'))):
+            (head(0x147, 0xFD), 'cartridge not supported'), (head(0x148, 2), 'size not as its header says'), (good[:-512], 'size not as its header says'),
+            (head(0x148, 7), 'size not as its header says'), (head(0x147, 0xC0), 'cartridge not supported'), (head(0x149, 4), 'over 32K of cartridge RAM'),
+            (head(0x149, 0xFF), 'over 32K of cartridge RAM'),
+            (good[:32768] + bytes(0x104) + LOGO + bytes(0x13) + b'\x0B' + bytes(32768 - 0x148), 'bad header checksum'))):
         save(f'bad-{i}.gb', b)
         print(f'bad-{i}.gb GB: {m}', file=bad)
 
@@ -510,6 +626,19 @@ functional('mbc2', 2, 0x06, 3)
 functional('mbc3', 3, 0x10, 6)
 wave = functional('mbc5', 5, 0x1B, 5)
 assert len(used) == 40, f'made-up lines with every pair of greys: {sorted(used)}'
+functional('mbc1m', '1m', 0x03, 5)
+functional('huc1', 'huc1', 0xFF, 0, size=1 << 20)       # (the header says 32K, as one homebrew file's does)
+functional('huc3', 'huc3', 0xFE, 0x52, size=2 << 20)    # (... or nothing that means a size)
+functional('wisdom', 'wisdom', 0, 0, 0, 1 << 20)
+functional('wisdomc0', 'wisdom', 0xC0, 0, 0, 1 << 18, b'BIBLE', 0xD1)
+functional('m161', 'm161', 0x10, 3, title=b'TETRIS SET', home=10)
+functional('mbc3none', 3, 0, 4, 0, title=b'PLOT')       # no mapper and over 32K: an MBC3 without RAM, as SameBoy has it
+# MMM01: a game of 128K at bank 40 with RAM banks 2 and 3, the masks and the mode's lock tried before it is mapped; all 2 MB with one bank of
+# RAM, the mode locked; the upper half of them without RAM, in both modes
+functional('mmm01', 'mmm01', 0x0D, 5, home=40, before=((0x2100, 0x28), (0x6000, 0x31), (0x2100, 0x37), (0x4000, 2), (0, 0x20), (0x4000, 0x41),
+                                                      (0x6000, 0x30), (0x4000, 1), (0, 0x6A)))
+functional('mmm01x', 'mmm01', 0x0C, 6, before=((0x2100, 0x40), (0x6000, 0x41), (0x4000, 0x40), (0, 0x4A)))
+functional('mmm01y', 'mmm01', 0x11, 6, 0, home=64, before=((0x6000, 0x41), (0x4000, 2), (0, 0x20), (0, 0x6A)))
 save('keys.txt', ' '.join(f'{f}:k={k:X}' for f, k in KEYS.items()).encode())
 half = [v >> 4 * i & 15 for v in wave for i in (1, 0)]
 START = 37, 45, 85, 93                          # the frames the program comes to its sounds in, and to silence: read off a run too

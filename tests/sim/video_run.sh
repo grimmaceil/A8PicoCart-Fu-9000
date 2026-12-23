@@ -93,6 +93,7 @@ cvruns() {
 	$1 mbc1.gb 53 "10:k=17 13:k=E 17:k=17 23:k=F 26:k=17 36:k=E" machine=ntsc key=shift fields=46 keys=7:key,10:minus,14:key,20:equals,23:key,33:minus
 	$1 mbc5.gbc 22 "14:k=17" machine=pal key=joy2 fields=14 keys=11:key
 	$1 mbc3.gb 20 "" machine=ntsc xl key=fire fields=13		# (2 MB, the most there is)
+	$1 mmm01x.gb 44 "" machine=ntsc xl key=fire fields=37		# (an MMM01: starts in the last 32K; what its banks gave is on screen from 34)
 	$1 worst.gb 24 "15:k=17" machine=ntsc pause=12 keys=17:key key=up fields=24
 	$1 worst.gb 20 "" machine=ntsc miss=12
 	$1 worst.gb 14 "" machine=ntsc fault1=8
