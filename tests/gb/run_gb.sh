@@ -77,7 +77,7 @@ export BIN=$BINA
 [ -d "$GB_DIR" ] || echo "SKIP the user's games: no GB_DIR"
 run8 < <({
 	printf '%s\n' "$T/worst.gb" "$T/worst-top.gb"
-	for d in "$ROMS" "$GB_DIR"; do [ ! -d "$d" ] || find "$d" -path "$ROMS/suite" -prune -o -iname '*.gb' -print -o -iname '*.gbc' -print; done
+	for d in "$ROMS" "$GB_DIR"; do [ ! -d "$d" ] || find -H "$d" -path "$ROMS/suite" -prune -o -iname '*.gb' -print -o -iname '*.gbc' -print; done
 } | sed "s/'/'\\\\''/g; s/.*/gate '&'/")
 [ $bad = 0 ] && echo "run_gb.sh: PASS" || echo "run_gb.sh: FAILED"
 exit $bad

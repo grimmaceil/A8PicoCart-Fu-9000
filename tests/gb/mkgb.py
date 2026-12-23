@@ -632,7 +632,7 @@ functional('huc3', 'huc3', 0xFE, 0x52, size=2 << 20)    # (... or nothing that m
 functional('wisdom', 'wisdom', 0, 0, 0, 1 << 20)
 functional('wisdomc0', 'wisdom', 0xC0, 0, 0, 1 << 18, b'BIBLE', 0xD1)
 functional('m161', 'm161', 0x10, 3, title=b'TETRIS SET', home=10)
-functional('mbc3none', 3, 0, 4, 0, title=b'PLOT')       # no mapper and over 32K: an MBC3 without RAM, as SameBoy has it
+functional('mbc3none', 3, 0, 4, 0)      # no mapper, no title, and over 32K as its header says: an MBC3 without RAM, as SameBoy has it
 # MMM01: a game of 128K at bank 40 with RAM banks 2 and 3, the masks and the mode's lock tried before it is mapped; all 2 MB with one bank of
 # RAM, the mode locked; the upper half of them without RAM, in both modes
 functional('mmm01', 'mmm01', 0x0D, 5, home=40, before=((0x2100, 0x28), (0x6000, 0x31), (0x2100, 0x37), (0x4000, 2), (0, 0x20), (0x4000, 0x41),

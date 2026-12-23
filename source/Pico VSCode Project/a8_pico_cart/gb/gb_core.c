@@ -164,11 +164,11 @@ const char *gb_open(void *heap, uint8_t *ram, const uint16_t *list, uintptr_t ba
 		return "GB: bad header checksum";
 	if (h[0x143] == 0xC0)
 		return "GB: for Game Boy Color only";
-	// No mapper and over 32K: Wisdom Tree's where the title is empty (mGBA) or theirs (Pan Docs; "WISD"), else an MBC3 (SameBoy). M161:
-	// MBC3's $10 and "TETRIS S" (hhugboy)
+	// No mapper and over 32K: Wisdom Tree's where $0148 says 32K (both sources) and the title is empty (mGBA) or theirs (Pan Docs;
+	// "WISD"), else an MBC3 (SameBoy). M161: MBC3's $10 and "TETRIS S" (hhugboy)
 	const uint32_t *n = (const uint32_t *)(h + 0x134);
 	uint8_t c = h[0x147], t = mmm ? MMM01 | (c >> 1 == 6) << 4 : c == 0xFF ? HUC1 | 16 : c == 0xFE ? HUC3 | 16 :
-		c == 0xC0 && h[0x14A] == 0xD1 ? WISDOM : !c && size > 32768 ? !*n || *n == 0x44534957 ? WISDOM : 3 :
+		c == 0xC0 && h[0x14A] == 0xD1 ? WISDOM : !c && size > 32768 ? !h[0x148] && (!*n || *n == 0x44534957) ? WISDOM : 3 :
 		c == 0x10 && n[0] == 0x52544554 && n[1] == 0x53205349 ? M161 : c < sizeof type ? type[c] : 0xFF;
 	if (t == 0xFF)
 		return "GB: cartridge not supported";
