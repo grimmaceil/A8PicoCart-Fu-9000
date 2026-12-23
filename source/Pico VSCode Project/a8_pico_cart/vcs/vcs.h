@@ -583,7 +583,7 @@ struct vcs_t {
 			mov &= ~b;
 		if (!(mov & b))
 			return;
-		stars = n < m && n ? stars | b : stars & ~b;
+		stars = n < m && n ? stars | b : stars & ~b, dirty |= b;
 		move(i, pulses(m, o) - pulses(m, n >= m ? n : n ? STAR : m > 16 ? m : 16));
 	}
 	// a write, at its bus cycle's end: the pixels before it with the registers as they were, then the register

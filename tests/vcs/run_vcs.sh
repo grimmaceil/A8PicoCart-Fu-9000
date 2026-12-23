@@ -1,0 +1,93 @@
+#!/bin/bash
+# The 2600 core (vcs/) in tests/cores' harness, on the PC and on the Cortex-M0+:
+#   - mka26.py's made-up cartridges, every pixel of their lines against what the TIA's rules give: a colour a line, NUSIZ, RESP0 in mid-picture,
+#     HMOVE, the playfield, the 15 collisions, the switches, the paddles, two tones, a bank's mark for each board; on the four Ataris
+#   - with A26_DIR (a folder of the user's own games, *.bin or *.a26, never in the repo; without it SKIP): the speed gate's games, known by
+#     their CRC-32, 300 frames of random play: all pictures and all sound as below, the same on both, and THE SPEED GATE
+# Usage (Linux/WSL):  [A26_DIR=/path/to/games] tests/vcs/run_vcs.sh [host]       host: without the M0+'s runs
+set -e
+HERE="$(cd "$(dirname "$0")" && pwd)"
+RUN="$HERE/../cores/run.sh"
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+export PYTHONDONTWRITEBYTECODE=1 SCRIPT=
+
+fail() { echo "FAIL vcs $*"; exit 1; }
+# look NAME FRAME [KEY=VALUE ...]: a frame of a cartridge on the PC, checked (SCRIPT and MACH: run.sh's)
+look() {
+	local n=$1 f=$2; shift 2
+	BIN="$T/host" SHOTS=$f bash "$RUN" vcs host "$T/$n.a26" $((f + 1)) "$T/$n" > "$T/log" 2>&1 || { tail -20 "$T/log"; fail "$n: the harness"; }
+	! grep warning: "$T/log" || fail "a warning"
+	python3 "$HERE/mka26.py" "$n" "$T/$n/$(printf %05d $f).ppm" "$@" || exit 1
+}
+# both NAME ROM FRAMES: the PC and the M0+ (it exits 1 where the speed gate fails) have the same pictures and sound
+both() {
+	local w n=$1
+	for w in $ON; do
+		BIN="$T/$w" bash "$RUN" vcs $w "$2" $3 > "$T/$n.$w" 2>&1 || { tail -5 "$T/$n.$w"; fail "$n on $w"; }
+		grep -o "^$3 frames, pictures.*" "$T/$n.$w" > "$T/$n.$w.sum"
+	done
+	cmp "$T/$n.host.sum" "$T/$n.${ON##* }.sum" || fail "$n: the M0+'s pictures or sound are others"
+	echo "ok $n: $(cat "$T/$n.host.sum")$(sed -n 's/.*the gate, x 1.10/; the gate, x 1.10/p' "$T/$n.${ON##* }")"
+}
+
+names="$(python3 "$HERE/mka26.py" "$T")"
+for n in $names; do
+	[ $n = pal ] || look $n 9
+done
+python3 "$HERE/mka26.py" sound "$T/tia/sound.bin"
+# the sticks, the other button, START (RESET) and SELECT; the keys L, R, C flip both difficulties and the colour
+SCRIPT="1:0=A7 1:2=0 1:3=6 2:k=0 3:k=28 4:k=12" look tia 9 porta=A7 trig1=0 consol=6 sw=F7
+SCRIPT="1:0=5C 1:1=0 1:3=5 2:k=28 3:k=28" look tia 9 porta=5C trig0=0 consol=5
+SCRIPT="1:6=14 1:7=50 1:8=2 1:9=32" look pots 9 pot=14,50,02,32		# (the core has 127 cycles a count, not 126 2/3: a line late for some)
+# the four Ataris' rows and hues (the design's section 5): an NTSC game's, and a PAL one's, known by eight frames of 312 lines
+MACH=5 look tia 9
+for m in 0 1; do MACH=$m look tia 9 hues=0EF334567899AABD; done
+look pal 8
+look pal 9 first=46 hues=00FD2B4B5A697800
+MACH=5 look pal 9 first=40 hues=00FD2B4B5A697800
+MACH=0 look pal 9 first=46 hues=00DAF93949586700
+MACH=1 look pal 9 first=40 hues=00DAF93949586700
+# a size no board has
+head -c 8448 "$T/ef.a26" > "$T/tape"
+BIN="$T/host" bash "$RUN" vcs host "$T/tape" 1 > "$T/log" 2>&1 && fail "8448 bytes: played" || [ $? = 3 ] || fail "8448 bytes: not refused"
+
+ON="host arm"; [ "$1" != host ] || ON=host
+export SCRIPT="1:r=1"
+for n in tia dpc e7 3f512k; do both $n "$T/$n.a26" 60; done
+
+# CRC-32, pictures, sound, whose
+GAMES="
+FF7ED640 a4a5db9a 54ddb537 Congo Bongo
+B60AB310 da2ef623 89246902 Thwocker
+E127C012 d2c4633f 5ac29e07 Robot Tank
+3FEB39B1 5b94ba21 6ee52393 Activision Decathlon
+123F2A0B 4e79f018 7892847d Space Shuttle
+097CE7AD 7707c015 a9a7d5d8 Pitfall II
+5C5447B9 e2066a91 fdfb36eb Midnight Magic
+C183FBBC 9b5e81ef 41be12d8 BurgerTime
+D28AFB2C dc12881b fa424989 Tapper
+8B932A9E a61e0161 c77d632d Othello
+21827056 3235668f befc916c Track and Field
+2B87850E b35709eb 659c0144 Solaris
+9C326A97 cd7b6375 fb8baff7 Combat
+42AD47BF ead17ea1 056ff20d Pitfall!
+"
+[ -d "$A26_DIR" ] || { echo "SKIP vcs's games: set A26_DIR"; exit 0; }
+python3 -c '
+import glob, os, sys, zlib
+for f in sorted(glob.glob(os.path.join(glob.escape(sys.argv[1]), "*"))):
+    if f.lower().endswith((".bin", ".a26")): print("%08X %s" % (zlib.crc32(open(f, "rb").read()), f))' "$A26_DIR" > "$T/crcs"
+game() {
+	local f="$(sed -n "s/^$1 //p" "$T/crcs" | head -1)"
+	[ -n "$f" ] || { echo "SKIP $4: no file with CRC-32 $1"; return; }
+	both $1 "$f" 300 > "$T/$1.out" || { cat "$T/$1.out"; exit 1; }
+	[ "$(cat "$T/$1.host.sum")" = "300 frames, pictures $2, sound $3" ] || fail "$4: $(cat "$T/$1.host.sum"), want $2, $3"
+	sed "s/^ok $1/ok $4/" "$T/$1.out"
+}
+n=0; jobs=
+while read -r c p s g; do
+	[ -n "$c" ] || continue
+	game $c $p $s "$g" & jobs="$jobs $!"
+	n=$((n + 1)); [ $((n % 8)) != 0 ] || { for j in $jobs; do wait $j; done; jobs=; }		# (8 at once)
+done <<< "$GAMES"
+for j in $jobs; do wait $j; done

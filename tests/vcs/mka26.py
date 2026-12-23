@@ -1,0 +1,438 @@
+#!/usr/bin/env python3
+"""Made-up Atari 2600 cartridges and what they must show: nothing of anyone's game is in them.
+    mka26.py DIR                           writes DIR/NAME.a26 for each, prints the names
+    mka26.py NAME FRAME.ppm [KEY=VALUE..]  checks a frame that tests/cores/run.sh wrote of it. first=23 the TIA line of row 0; hues=, 16 hex digits,
+                                           the hue shown for each; the inputs it ran on, in hex: porta=FF trig0=1 trig1=1 consol=7 sw=3F pot=E4,E4,E4,E4
+    mka26.py sound sound.bin               checks the two tones of tia.a26
+What a line must be is worked out here by painting spans, from the TIA's documented rules and numbers, not the way the core makes it:
+a write that ends at CPU cycle T comes at pixel 3 T - 68; RESPx there puts a player 5 pixels on, RESMx and RESBL a missile or the ball 4;
+in the blank a player is at 3, the others at 2."""
+import sys
+
+VSYNC, VBLANK, WSYNC, NUSIZ0, NUSIZ1, COLUP0, COLUP1, COLUPF, COLUBK, CTRLPF, REFP0 = 0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11
+PF0, PF1, PF2, RESP0, RESP1, RESM0, RESM1, RESBL, AUDC0, AUDC1, AUDF0, AUDF1, AUDV0, AUDV1, GRP0, GRP1 = range(13, 29)
+ENAM0, ENAM1, ENABL, HMP0, HMP1, HMM0, HMM1, HMBL, VDELP0, VDELP1, VDELBL, RESMP0, RESMP1, HMOVE, HMCLR, CXCLR = range(29, 45)
+LDA, STA = 0xAD, 0x8D       # with an address
+
+
+class Rom:
+    """A program for the window from org on. It counts the cycles of its line and the lines since VSYNC's end, so a write can be put
+    at a cycle; want[line] is that line's 160 colours."""
+
+    def __init__(self, org):
+        self.org, self.code, self.want, self.line, self.t = org, bytearray(), {}, 0, 0
+        self.b(0x78, 0xD8, 0xA2, 0xFF, 0x9A, 0xE8, 0x8A, 0x95, 0, 0xE8, 0xD0, 0xFB)      # SEI CLD, the stack, the TIA and the RAM cleared
+
+    def b(self, *v):
+        self.code += bytes(v)
+
+    def op(self, op, a):        # an opcode with a 16-bit address, 4 cycles
+        self.b(op, a & 255, a >> 8)
+        self.t += 4
+
+    def here(self):
+        return self.org + len(self.code)
+
+    def pad(self, t):           # NOPs, a BIT $80 for an odd cycle, until cycle t
+        n = t - self.t
+        assert n == 0 or n > 1, (self.line, self.t, t)
+        if n & 1:
+            self.b(0x24, 0x80)
+        self.b(*[0xEA] * ((n - 3 * (n & 1)) // 2))
+        self.t = t
+
+    def strobe(self, reg, t=None):      # STA reg, its write ending at cycle t (none: at once)
+        self.pad(t - 3 if t else self.t)
+        self.b(0x85, reg)
+        self.t += 3
+
+    def poke(self, *rv, t=None):        # LDA #v STA reg, one after another
+        for reg, v in rv:
+            self.pad(t - 5 if t else self.t)
+            self.b(0xA9, v & 255, 0x85, reg)
+            self.t += 5
+
+    def next(self, *want):      # the line ends; what it was: a background, then spans (x, width, colour), the last on top
+        self.b(0x85, WSYNC)
+        assert self.t <= 73, (self.line, self.t)
+        if want:
+            self.want[self.line] = paint(*want)
+        self.line, self.t = self.line + 1, 0
+
+    def skip(self, to):         # to line `to`
+        self.b(0xA2, to - self.line, 0x85, WSYNC, 0xCA, 0xD0, 0xFB)
+        self.line, self.t = to, 4
+
+    def frame(self):            # VSYNC, three lines; the next line is 0
+        self.top = self.here()
+        self.poke((VSYNC, 2))
+        self.next(), self.next(), self.next()
+        self.poke((VSYNC, 0))
+        self.next()
+        self.line = 0
+
+    def end(self, lines=262):
+        self.skip(lines - 4)
+        self.b(0x4C, self.top & 255, self.top >> 8)
+
+    def put(self, rom, at):     # the program and the 6507's start address into a bank, whose last bytes are at `at` + $FFF
+        o = at + (self.org & 0xFFF)
+        assert len(self.code) <= 0xFD0 - (self.org & 0xFFF), len(self.code)
+        rom[o:o + len(self.code)] = self.code
+        rom[at + 0xFFC:at + 0xFFE] = bytes((self.org & 255, self.org >> 8))
+
+
+def paint(back, *spans):
+    row = [back & 0xFE] * 160
+    for x, w, c in spans:
+        for i in range(x, x + w):
+            row[i % 160] = c & 0xFE
+    return row
+
+
+def bits(x, v, c, w=1):         # a byte's set bits as spans of w pixels, bit 7 first
+    return [(x + i * w, w, c) for i in range(8) if v >> (7 - i) & 1]
+
+
+COPIES = [(0,), (0, 16), (0, 32), (0, 16, 32), (0, 64), (0,), (0, 32, 64), (0,)]       # NUSIZx's, in pixels
+CX = [(0, 2, 0x4000), (1, 2, 0x8000), (0, 3, 0x2000), (1, 3, 0x1000), (0, 5, 0x0800), (0, 4, 0x0400), (1, 5, 0x0200), (1, 4, 0x0100),
+      (2, 5, 0x0080), (2, 4, 0x0040), (3, 5, 0x0020), (3, 4, 0x0010), (4, 5, 0x0008), (0, 1, 0x0002), (2, 3, 0x0001)]
+# ... the 15 pairs of P0, P1, M0, M1, BL, PF, and each one's bit when bits 7, 6 of CXM0P ... CXPPMM are put together
+B, C0, C1, CF = 0x84, 0x46, 0xD8, 0x2A      # a background and the other three registers' colours
+TONES = (4, 3, 15), (1, 1, 8)               # AUDC, F, V
+
+
+def tia(inp):
+    r = Rom(0xF000)
+    for i, v in enumerate(TONES):
+        r.poke((AUDC0 + i, v[0]), (AUDF0 + i, v[1]), (AUDV0 + i, v[2]))
+    r.frame()
+    r.poke((VBLANK, 2), (NUSIZ0, 0), (NUSIZ1, 0), (CTRLPF, 0), (PF0, 0), (PF1, 0), (PF2, 0)), r.next()
+    r.poke((GRP0, 0), (GRP1, 0), (GRP0, 0), (ENAM0, 0), (ENAM1, 0), (ENABL, 0), (VDELP0, 0), (REFP0, 0)), r.strobe(HMCLR), r.next()
+    r.poke((COLUP0, C0), (COLUP1, C1), (COLUPF, CF), (COLUBK, B)), r.next()
+    r.skip(22), r.poke((VBLANK, 0)), r.next()
+
+    # a colour a line, all 16 hues (bit 0 is dropped)
+    for i in range(24):
+        r.poke((COLUBK, 0x10 + i * 0x2B)), r.next(0x10 + i * 0x2B & 255)
+
+    # each NUSIZ: a player's copies and widths, a missile's copies with a width of its own, the ball's widths
+    r.poke((COLUBK, B)), r.strobe(RESP0, 30), r.strobe(RESM1, 35), r.strobe(RESBL, 65), r.next(B)       # pixels 27, 41, 131
+    r.poke((GRP0, 0xC1), (ENAM1, 2), (ENABL, 2)), r.next()
+    for n in range(8):
+        w = 1 << (n & 3)
+        r.poke((NUSIZ0, n), (NUSIZ1, n | (n & 3) << 4), (CTRLPF, (n & 3) << 4))
+        r.next(B, (131, w, CF), *[(41 + d, w, C1) for d in COPIES[n]],
+               *[s for d in COPIES[n] for s in bits(27 + d + (n in (5, 7)), 0xC1, C0, {5: 2, 7: 4}.get(n, 1))])     # (the wide ones a pixel late)
+
+    # RESP0 in mid-picture: what has begun goes on, the other copies are the new place's, the new main one is the next line's first
+    r.poke((NUSIZ0, 1), (GRP0, 0xFF), (NUSIZ1, 0), (CTRLPF, 0), (ENAM1, 0), (ENABL, 0)), r.next()
+    r.strobe(RESP0, 50), r.next(B, (27, 8, C0), (43, 8, C0), (103, 8, C0))              # to 87
+    r.next(B, (87, 8, C0), (103, 8, C0))
+    r.strobe(RESP0, 53), r.next(B, (87, 8, C0), (112, 8, C0))                           # to 96, inside the copy at 87
+    r.next(B, (96, 8, C0), (112, 8, C0))
+    r.poke((GRP0, 0), (NUSIZ0, 0), (RESMP0, 2)), r.next(B)
+    r.poke((RESMP0, 0), (ENAM0, 2)), r.next(B, (100, 1, C0))                            # the missile let go in its player's middle
+
+    # HMOVE each way: 7, 1 left, 8, 1 right, none
+    r.strobe(RESP0, 30), r.strobe(RESP1, 36), r.strobe(RESM0, 42), r.strobe(RESM1, 48), r.strobe(RESBL, 54), r.next()
+    r.poke((HMP0, 0x70), (HMP1, 0x10), (HMM0, 0x80), (HMM1, 0xF0), (HMBL, 0), (GRP0, 0x80), (GRP1, 0x80), (ENAM1, 2), (ENABL, 2)), r.next()
+    r.next(B, (27, 1, C0), (45, 1, C1), (62, 1, C0), (80, 1, C1), (98, 1, CF))
+    moved = (20, 1, C0), (44, 1, C1), (70, 1, C0), (81, 1, C1), (98, 1, CF)
+    r.strobe(HMOVE), r.next(B, *moved)                          # (all four registers shown: no black for the longer blank)
+    r.next(B, *moved)
+    r.poke((GRP1, 0), (ENAM1, 0)), r.strobe(HMCLR), r.next()
+    r.strobe(HMOVE), r.next(B, *moved[::2], (0, 8, 0))          # nothing moves; the blank's 8 pixels more
+    r.strobe(HMOVE, 73), r.next(B, *moved[::2])                 # late: no longer blank, and all 8 further left from the next line on
+    r.poke((HMP0, 0x70), t=40), r.next(B, (12, 1, C0), (62, 1, C0), (90, 1, CF))
+    r.strobe(HMOVE, 40), r.next(B, (12, 1, C0), (62, 1, C0), (90, 1, CF))               # in mid-line: its pulses are over before the blank
+    r.poke((GRP0, 0), (ENABL, 0)), r.strobe(HMCLR), r.next(B, (62, 1, C0))
+    # HMM0 changed at the pulse before its last: it never stops, 17 pixels a line (Cosmic Ark's stars), in four shapes
+    r.poke((HMM0, 0x70)), r.strobe(RESM0, 54), r.next()                                 # 98
+    r.strobe(HMOVE), r.poke((HMM0, 0x60), t=24), r.next(B, (0, 8, 0))                   # 91: not seen
+    r.next(B, (74, 1, C0)), r.next(B, (57, 1, C0)), r.next(B, (39, 2, C0)), r.next(B)   # 74, 57, 40, 23
+    r.strobe(HMOVE), r.next(B, (13, 1, C0), (0, 8, 0))                                  # 4 pulses more, then 14 anew
+    r.poke((ENAM0, 0), (PF1, 0xFF)), r.strobe(HMCLR), r.next()
+
+    # colours changed in mid-line, the background's at pixel 52, the field's at 67: four in all
+    r.poke((COLUBK, 0x30), (COLUPF, 0x1C)), r.poke((COLUBK, 0x96), t=40), r.poke((COLUPF, 0xC6), t=45)
+    r.next(0x30, (52, 108, 0x96), (16, 32, 0x1C), (96, 32, 0xC6))
+    # the playfield: again, mirrored, as the score, its second half another, under and over a player
+    left = [(0, 4), (8, 4), (16, 4), (24, 4), (44, 4), (48, 8), (76, 4)]                # $50, $A1, $83
+    r.poke((COLUBK, B), (COLUPF, CF), (PF0, 0x50), (PF1, 0xA1), (PF2, 0x83)), r.next()
+    r.next(B, *[(x + d, w, CF) for x, w in left for d in (0, 80)])
+    r.poke((CTRLPF, 1)), r.next(B, *[s for x, w in left for s in ((x, w, CF), (160 - x - w, w, CF))])
+    r.poke((CTRLPF, 2)), r.next(B, *[s for x, w in left for s in ((x, w, C0), (x + 80, w, C1))])
+    r.poke((PF0, 0xF0), (PF1, 0xFF), (PF2, 0), (GRP0, 0xFF)), r.next()
+    r.poke((GRP1, 0xFF), (NUSIZ0, 4))                           # ... in a player's colour as high as that player: 0's over 1, 1's under 0
+    r.next(B, (36, 8, C1), (0, 48, C0), (80, 48, C1), (12, 8, C0), (76, 8, C0))
+    r.poke((PF0, 0x50), (PF1, 0xA1), (PF2, 0x83), (GRP0, 0), (GRP1, 0), (NUSIZ0, 0)), r.next()
+    r.poke((CTRLPF, 0)), r.poke((PF1, 0x18), t=50)
+    r.next(B, *[(x, w, CF) for x, w in left], *[(x + 80, w, CF) for x, w in left if not 16 <= x < 48], (108, 8, CF))
+    r.poke((PF1, 0xA1), (GRP0, 0xFF)), r.next(B, *[(x + d, w, CF) for x, w in left for d in (0, 80)], (12, 8, C0))
+    r.poke((CTRLPF, 4)), r.next(B, (12, 8, C0), *[(x + d, w, CF) for x, w in left for d in (0, 80)])
+    # a player mirrored; its old graphics
+    r.poke((CTRLPF, 0), (PF0, 0), (PF1, 0), (PF2, 0), (GRP0, 0x4F), (REFP0, 8)), r.next()
+    r.next(B, *bits(12, 0xF2, C0))
+    r.poke((REFP0, 0), (GRP1, 0), (GRP0, 0x33), (VDELP0, 1)), r.next()
+    r.next(B, *bits(12, 0x4F, C0))
+    r.poke((VDELP0, 0), (GRP0, 0)), r.next()
+
+    # the collisions: two objects of the six on each other at a time, then all eight registers' bits 7, 6 as two rows of a player
+    r.poke((NUSIZ0, 0x30), (NUSIZ1, 0x30), (CTRLPF, 0x30)), r.next()
+    for o in range(5):
+        r.strobe(RESP0 + o, 42), r.next(B)                      # 63, the missiles and the ball 62
+    r.b(0xA0, 0)                                                # LDY #0
+    loop, start, tables = r.here(), r.line, []
+    for reg in (GRP0, GRP1, ENAM0, ENAM1, ENABL, PF2):
+        tables.append(len(r.code) + 1)
+        r.op(0xB9, 0), r.strobe(reg)                            # LDA table,Y
+    r.strobe(CXCLR), r.next(), r.next()
+    r.poke((GRP0, 0))
+    for reg in (GRP1, ENAM0, ENAM1, ENABL, PF2):
+        r.strobe(reg)
+    for i in range(8):                                          # LDA CXr, twice ASL A, ROL $90 or $91
+        r.b(0xA5, i, 0x0A, 0x26, 0x90 + (i >> 2), 0x0A, 0x26, 0x90 + (i >> 2))
+    r.line, r.t = r.line + 2, 4
+    r.next()
+    for i in range(2):
+        r.b(0xA5, 0x90 + i, 0x85, GRP0), r.next()
+    r.b(0xC8, 0xC0, 15, 0xF0, 3, 0x4C, loop & 255, loop >> 8)   # INY, CPY #15, BEQ, JMP
+    n = r.line - start
+    for k, (_, _, bit) in enumerate(CX):
+        for i in range(2):
+            r.want[start + k * n + n - 2 + i] = paint(B, *bits(63, bit >> (8 - 8 * i) & 255, C0))
+    r.line, r.t = start + 15 * n, 7
+    r.poke((GRP0, 0)), r.next()
+
+    # WSYNC written across a line's end stops for all of the next one. The timer: down one every 8 cycles, first a cycle after its write
+    r.pad(75), r.b(0x85, WSYNC)
+    r.line, r.t = r.line + 2, 0
+    r.poke((COLUBK, 0x58)), r.next(0x58)
+    for d, n in (40, 5), (41, 6):
+        r.pad(8), r.b(0xA9, 0x6B), r.pad(8)
+        r.t = 10
+        r.op(STA, 0x295), r.pad(10 + d), r.op(LDA, 0x284), r.next()         # TIM8T, d cycles to INTIM's read
+        r.strobe(COLUBK), r.next(0x6B - n)
+
+    # the switches: each port's two halves, the buttons, as hues
+    a = (inp['porta'] << 4 | inp['porta'] >> 4) & 255
+    s = (inp['sw'] & 0xFC) | (inp['consol'] & 3)
+    for port, v in (0x280, a), (0x282, s):
+        r.op(LDA, port), r.b(0x29, 0xF0), r.strobe(COLUBK), r.next(v & 0xF0)
+        r.op(LDA, port), r.b(0x0A, 0x0A, 0x0A, 0x0A), r.strobe(COLUBK), r.next(v << 4 & 0xF0)
+    for i in range(2):
+        r.b(0xA5, 12 + i, 0x29, 0x80), r.strobe(COLUBK), r.next(inp['trig%d' % i] << 7)
+    r.poke((VBLANK, 2)), r.end()
+    for i, at in enumerate(tables):
+        r.code[at:at + 2] = bytes((r.here() & 255, r.here() >> 8))
+        r.b(*[(0xFF, 0xFF, 2, 2, 2, 0xFF)[i] if i in k[:2] else 0 for k in CX])
+    rom = bytearray(4096)
+    r.put(rom, 0)
+    return rom, r
+
+
+def pots(inp):
+    """The four paddles: VBLANK lets them go at line 30, cycle 5; then each line reads all, each a colour: the background, the field, the players"""
+    r = Rom(0xF000)
+    r.frame()
+    r.poke((VBLANK, 0x82), (PF1, 0xFF), (GRP0, 0xFF), (GRP1, 0xFF)), r.next()
+    r.strobe(RESP0, 54), r.strobe(RESP1, 60), r.next()          # 99, 117: over the field's second half
+    r.skip(29), r.next()
+    r.poke((VBLANK, 0)), r.next()
+    r.b(0xA2, 200)
+    loop = r.here()
+    for i, reg in enumerate((COLUBK, COLUPF, COLUP0, COLUP1)):
+        r.b(0xA5, 8 + i, 0x29, 0x80, 0x85, reg)                 # LDA INPTi, AND #$80
+    r.b(0x85, WSYNC, 0xCA, 0xD0, loop - r.here() - 5 & 255)
+    for y in range(200):                                        # a paddle (POT1, 0, 3, 2) is up after 5/3 lines a count, 228 never
+        c = [0x80 if pot < 228 and 76 * (y + 1) - 5 + (5 if y else 2) + 8 * i + 3 > pot * 76 * 5 / 3 else 0
+             for i, pot in enumerate(inp['pot'][p] for p in (1, 0, 3, 2))]
+        r.want[31 + y] = paint(c[0], (16, 32, c[1]), (96, 32, c[1]), (117, 8, c[3]), (99, 8, c[2]))
+    r.line, r.t = 231, 4
+    r.end()
+    rom = bytearray(4096)
+    r.put(rom, 0)
+    return rom, r
+
+
+def pal(_):
+    """312 lines, each pair of them a colour byte of its own: which line is row 0"""
+    r = Rom(0xF000)
+    r.frame()
+    r.b(0xA2, 0)
+    loop = r.here()
+    r.b(0x86, COLUBK, 0x85, WSYNC, 0xE8, 0xD0, loop - r.here() - 7 & 255)
+    for y in range(256):
+        r.want[y] = paint(y)
+    r.line, r.t = 256, 4
+    r.end(312)
+    rom = bytearray(4096)
+    r.put(rom, 0)
+    return rom, r
+
+
+def marks(size, org, where, steps, fill=()):
+    """A cartridge of banks: its program is in each of `where` (the file's place for the window's $1000), a step's code leaves a byte in A,
+    shown from line 40 on, 8 lines each: the bank's mark, or what its RAM had. fill: (offset, byte)..., the marks"""
+    r = Rom(org)
+    r.frame()
+    r.skip(39), r.next()
+    for code, v in steps:
+        for c in code:
+            r.b(*(c if isinstance(c, tuple) else (LDA, c & 255, c >> 8)))
+        r.t = 40
+        r.next(), r.b(0x85, COLUBK), r.next(v)
+        for _ in range(5):
+            r.next(v)
+        r.next()
+    r.end()
+    rom = bytearray(size)
+    rom[::4096] = b'\x01' * (-(-size // 4096))                   # (a bank whose first 256 bytes are alike has RAM there)
+    for o in where:
+        r.put(rom, o)
+    for o, v in fill:
+        rom[o] = v
+    return rom, r
+
+
+def sta(a, v=None):             # [LDA #v] STA a
+    return (0xA9, v, STA, a & 255, a >> 8) if v is not None else (STA, a & 255, a >> 8)
+
+
+M = [(0x12 + 0x1E * i) & 0xFE for i in range(256)]              # bank i's mark
+RAM = lambda w, rd, v: [sta(w, v), sta(w + 1, v ^ 0xF0), rd]    # a byte written, another beside it, the first read
+
+
+def banks4(n, hot, *more, ram=(), org=0xF200, extra=0):         # 4K banks, each chosen by its hotspot
+    order = [*range(0, n, 2), *range(1, n, 2)]
+    return marks(n * 4096 + extra, org, [i * 4096 for i in range(n)], [([*hot(i), 0xFFD0], M[i]) for i in order] + list(ram),
+                 [(i * 4096 + 0xFD0, M[i]) for i in range(n)])
+
+
+def dpc(_):
+    """The DPC's: a data fetcher down through its data, plain, swapped and mirrored, masked by its top and bottom; random numbers"""
+    data, top = bytes((i * 14 + 2) & 0xFE for i in range(2048)), 0x5A
+    g = lambda n: data[2047 - n]                                # (it is read backwards)
+    x, rnd = 1, []
+    for _ in range(12):                                         # 8 bits, shifted in the XNOR of bits 7, 5, 4, 3
+        x = x << 1 & 255 | (~(x >> 7 ^ x >> 5 ^ x >> 4 ^ x >> 3) & 1)
+        rnd.append(x)
+    setup = [sta(0xF041, top), sta(0xF049, top - 3), sta(0xF051, top + 1), sta(0xF059, 2)]          # fetcher 1: $25B, seen from $25A to $258
+    c = 0x200 + top
+    steps = [([(LDA, 0xF8, 0xFF), 0xFFD0], M[0]), ([(LDA, 0xF9, 0xFF), 0xFFD0], M[1]),
+             ([*setup, 0xF011], 0), ([0xF009], g(c)), ([0xF019], (g(c - 1) << 4 | g(c - 1) >> 4) & 255),
+             ([0xF021], int('{:08b}'.format(g(c - 2))[::-1], 2)), ([0xF011], 0), ([0xF009], g(c - 4)),
+             ([sta(0xF070), 0xF000], rnd[0]), ([0xF000] * 5, rnd[5]), ([0xF000] * 3, rnd[8]), ([0xF000] * 3, rnd[11])]
+    rom, r = marks(8192 + 2048 + 255, 0xF200, (0, 4096), steps, [(0xFD0, M[0]), (0x1FD0, M[1])])
+    rom[8192:10240] = data
+    return rom, r
+
+
+W = 0x100
+ROMS = {
+    'tia': tia, 'pots': pots, 'pal': pal, 'dpc': dpc,
+    '2k': lambda _: marks(2048 + 2048, 0xF800, (0,), [([0xF610], M[1]), ([0xFFF0], M[2])], [(0xE10, M[1]), (0xFF0, M[2])]),      # (make() takes its half)
+    '4k': lambda _: marks(4096, 0xF800, (0,), [([0xF010], M[1]), ([0xF7F0], M[2])], [(0x010, M[1]), (0x7F0, M[2])]),
+    'f8': lambda _: banks4(2, lambda i: [0xFFF8 + i]),
+    'f6': lambda _: banks4(4, lambda i: [0xFFF6 + i]),
+    'f4': lambda _: banks4(8, lambda i: [0xFFF4 + i]),
+    'ef': lambda _: banks4(16, lambda i: [0xFFE0 + i]),
+    'fa': lambda _: banks4(3, lambda i: [0xFFF8 + i], ram=[(RAM(0xF0A0, 0xF1A0, 0x74), 0x74)]),
+    # the extra 128 bytes of RAM: known by each bank's first 256 bytes, all alike
+    'f8sc': lambda _: sc(2, 0xFFF8), 'f6sc': lambda _: sc(4, 0xFFF6), 'f4sc': lambda _: sc(8, 0xFFF4),
+    'ua': lambda _: banks4(2, lambda i: [sta(0x220 + 0x20 * i)]),
+    '0840': lambda _: banks4(2, lambda i: [0x800 + 0x40 * i, 0x800 + 0x40 * i]),
+    # Parker's: three windows of 1K, each any of eight banks, and the last bank
+    'e0': lambda _: marks(8192, 0xFC00, (4096,), [([sta(0x1FE0 + 8 * w + b), 0xF3D0 + 1024 * w], M[b])
+                                                  for w, b in ((0, 3), (1, 5), (2, 1), (0, 0), (2, 6), (1, 2))] + [([0xF7D0], M[2])],
+                          [(1024 * b + 0x3D0, M[b]) for b in range(8)]),
+    # M Network's: seven banks of 2K or 1K of RAM, then 256 bytes of four RAM banks, the last 1.5K
+    'e7': lambda _: marks(16384, 0xFA00, (12288,), [([0xFFE0 + b, 0xF010], M[b]) for b in (2, 0, 6, 5)] + [
+        ([0xFFE7, *RAM(0xF020, 0xF420, 0x74)], 0x74), ([0xFFE8, *RAM(0xF805, 0xF905, 0x36)], 0x36),
+        ([0xFFEA, *RAM(0xF805, 0xF905, 0xA8)], 0xA8), ([0xFFE8, 0xF905], 0x36), ([0xFFE7, 0xF420], 0x74), ([0xFFE1, 0xF010], M[1])],
+        [(2048 * b + 16, M[b]) for b in range(8)]),
+    # Activision's: the bank is the address's bit 13. (JSR $D000, DEC $C5: how one of its games is told)
+    'fe': lambda _: marks(8192, 0xF200, (0,), [([(0x20, 0, 0xD0, 0xC6, 0xC5), 0xF010], M[0]), ([0xD010], M[1]), ([0xF010], M[0])],
+                          [(16, M[0]), (4096 + 16, M[1]), (4096, 0x60)]),
+    # CommaVid's: 1K of RAM, read below where it is written, and the last 2K
+    'cv2k': lambda _: cv(2048), 'cv4k': lambda _: cv(4096),
+    # Tigervision's: a bank of 2K by its number, written to $3F, and the last
+    '3f8k': lambda _: tiger(4, (0, 2, 1, 3)), '3f512k': lambda _: tiger(256, (0, 200, 17, 255, 128)),
+}
+
+
+def sc(n, hot):
+    rom, r = banks4(n, lambda i: [hot + i], ram=[(RAM(0xF020, 0xF0A0, 0x74), 0x74), ([hot, 0xF0A0], 0x74)])
+    rom[::4096] = bytes(n)
+    return rom, r
+
+
+def cv(size):
+    rom, r = marks(4096, 0xF800, (0,), [([(0xA2, 1, 0xA9, 0x74, 0x9D, 0xFF, 0xF3), sta(0xF7FF, 0x36), 0xF000], 0x74), ([0xF3FF], 0x36),
+                                        ([0xFFF0], M[2])], [(0xFF0, M[2])])
+    return rom[4096 - size:], r
+
+
+def tiger(n, order):
+    return marks(n * 2048, 0xF800, ((n - 2) * 2048,), [([(0xA9, b, 0x85, 0x3F), 0xF7D0], M[b]) for b in order], [(b * 2048 + 0x7D0, M[b]) for b in range(n)])
+
+
+INPUTS = {'porta': 0xFF, 'trig0': 1, 'trig1': 1, 'consol': 7, 'sw': 0x3F, 'pot': [228] * 4}
+
+
+def make(name, inp):
+    rom, r = ROMS[name](inp)
+    return (rom[2048:] if name == '2k' else rom), r
+
+
+def check(name, ppm, args):
+    inp, first, hues = dict(INPUTS), 23, range(16)
+    for k, v in (a.split('=') for a in args):
+        if k == 'first':
+            first = int(v)
+        elif k == 'hues':
+            hues = [int(c, 16) for c in v]
+        else:
+            inp[k] = [int(p, 16) for p in v.split(',')] if k == 'pot' else int(v, 16)
+    d = open(ppm, 'rb').read()
+    ny = int(d.split(b'\n')[1].split()[1])
+    d, seen = d[-ny * 480:], 0
+    for line, want in sorted(make(name, inp)[1].want.items()):
+        if 0 <= line - first < ny:
+            p = d[(line - first) * 480:][:480]
+            got = [(p[i] & 15) << 4 | p[i + 1] & 15 for i in range(0, 480, 3)]       # (host.c: a colour byte's hue and luminance)
+            want = [hues[c >> 4] << 4 | c & 15 for c in want]
+            if got != want:
+                x = [i for i in range(160) if got[i] != want[i]]
+                sys.exit('FAIL %s: line %d (row %d), pixels %s: %s, want %s' % (name, line, line - first, x[:12], ['%02X' % got[i] for i in x[:12]],
+                                                                               ['%02X' % want[i] for i in x[:12]]))
+            seen += 1
+    if not seen:
+        sys.exit('FAIL %s: no line to check' % name)
+    print('ok %s: %d lines, every pixel' % (name, seen))
+
+
+def sound(f):
+    """Channel 0: AUDC 4 halves its clock (31.4 kHz / 4): two lines up, two down. Channel 1: AUDC 1 is a 4-bit shift register's 15 bits, one
+    a line at AUDF 1. Two clocks a line, the level is the mean of both"""
+    d = open(f, 'rb').read()
+    a, b = d[-524:-262], d[-262:]
+    x, seq = 15, []
+    for _ in range(15):
+        x = x << 1 & 15 | (x >> 3 ^ x >> 2) & 1
+        seq.append(8 * (x & 1))
+    if not any(a == bytes([15, 15, 0, 0] * 67)[i:i + 262] for i in range(4)) or not any(b == bytes(seq * 19)[i:i + 262] for i in range(15)):
+        sys.exit('FAIL sound: %s | %s' % (a[:24].hex(' '), b[:24].hex(' ')))
+    print('ok sound: a square of 4 lines, 15 bits of noise, all 262 lines')
+
+
+if __name__ == '__main__':
+    if sys.argv[1] == 'sound':
+        sound(sys.argv[2])
+    elif len(sys.argv) > 2:
+        check(sys.argv[1], sys.argv[2], sys.argv[3:])
+    else:
+        for n in ROMS:
+            open('%s/%s.a26' % (sys.argv[1], n), 'wb').write(make(n, dict(INPUTS))[0])
+            print(n)
