@@ -374,7 +374,7 @@ static void __gb_draw_line(struct gb_s *gb)
 				y = h - 1 - y;
 			unsigned b = *(const uint16_t *)(gb->vram + (o[2] & ~(h >> 4)) * 16 + y * 2);
 			const uint16_t *s = gb->spread[o[3] & OBJ_FLIP_X ? 1 : 0];
-			uint32_t c = (s[b & 0xFF] | s[b >> 8] << 1) << 16, m = (c | c >> 1) & 0x55555555;
+			uint32_t c = (uint32_t)(s[b & 0xFF] | s[b >> 8] << 1) << 16, m = (c | c >> 1) & 0x55555555;
 			m |= m << 1;			/* where it has a colour */
 			c = shade(c, ~io[o[3] & OBJ_PALETTE ? IO_OBP1 : IO_OBP0]);
 			for(unsigned w = (x + 8) >> 4, mw = m >> sh, cw = c >> sh;; w++, mw = m << 1 << (31 - sh), cw = c << 1 << (31 - sh)) {
