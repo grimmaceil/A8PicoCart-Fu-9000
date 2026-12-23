@@ -4,8 +4,10 @@ None of these need an Atari.
 
 **From v0.3.23: Game Boy and Atari 2600 games.** Their tests are a section
 of their own: [The Game Boy's and the 2600's
-cores](#the-game-boys-and-the-2600s-cores-coresrunsh). The menu's part:
-`nestest`, at the end of [the bus simulation's](#bus-simulation-simrun_allsh)
+cores](#the-game-boys-and-the-2600s-cores-coresrunsh). Their sessions on the
+simulated Atari (`source=gb`, `source=a26`): at the end of
+[vsim's](#the-video-player-on-a-simulated-atari-videovsimc). The menu's
+part: `nestest`, at the end of [the bus simulation's](#bus-simulation-simrun_allsh)
 section.
 
 **From v0.3.19: the XIP cache fills a word a miss.** `sim/bus_sim.mjs`'s
@@ -785,6 +787,32 @@ and sound are checked too; `noexpect` for any other file). What it can't
 do: core 0 and core 1 are copies of the firmware's loops, not the loops
 themselves (the bus simulation runs the real UF2, but not a video: see
 below), and the Pico's timing isn't modelled, only the Atari's.
+
+**The consoles' sessions** (`source=nes`, `source=gb`, `source=a26`): a game in
+the clip's place, the cart's own `session.h` with the machine's real core, and
+its 6502 player (`nplayer.h`, `cplayer.h`) in `vplayer`'s. The core itself takes
+no Atari time (`slow=US` gives it some).
+
+    run_vsim.sh GAME.NES [FRAMES] source=nes [reset=FRAME[.LINE]] [pause=FRAME] [slow=US] [quit=FRAME] [key=NAME] [held]
+                [enc=t:X:Y[@F]|d:R[@F]] [enc2=...] [set=KEYS] [fault=...] [float=...] [machine=...] [gtia=...]
+    run_vsim.sh GAME.GB|GAME.A26 [FRAMES] source=gb|a26 [the same but enc=] [set=KEYS[@FRAME]]
+
+- **`source=nes`** needs a game of the user's (an empty name: `SKIP`); the other
+  two play made-up ones (`gb/mkgb.py DIR`, `vcs/mka26.py DIR`).
+- **`source=gb`, `source=a26`** check every line of every field: its registers
+  (six; four in the last 11 lines and line 0), each once, by value and, beside a
+  picture, on its cycle; the bytes ANTIC reads, the rows as the core left them; a
+  display list that goes with its picture; none of the three pictures drawn into
+  while it is shown; the inputs as the 6502 read them, once a field. The core's
+  state, the cartridge's RAM and `cv` are full of `$A5` before the open, as a
+  second session finds them.
+- **`set=KEYS`**: keys pressed one after the other, 10 frames each, from frame 30
+  (or `@FRAME`). NES: `j` `t` `d` a port's device, `1`-`8` its speed, `^` before one
+  for port 2 (CONTROL). Game Boy: `z` `-` `=`; 2600: `l` `r` `c`. Each of these must
+  reach the core once, in a pause for the next picture (`pause=400 set=z@505`).
+
+`run_tests.sh` runs all three (the NES with `NES_ROM`), and four controls of the
+new two that must fail. What each option checks: `vsim.c`'s head.
 
 ## The video player on the real firmware: `sim/video_sim.mjs`
 

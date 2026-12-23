@@ -25,11 +25,13 @@ notes: >-
   (electrotrains), with the XEX loader and OS modifications by Jonathan
   Halliday (flashjazzcat). Upstream A8PicoCart has no licence file;
   its rights remain with its author. Third-party components and sources are
-  listed in docs/400-800-PORT.md. A8PicoNES (this repository, private) adds
-  NES games to it: the InfoNES emulator by Jay Kumogata (Jay's Factory),
-  through Shuichi Takano's pico-infones and Frank Hoedemakers' /
-  PicoPlus-devel's pico-infonesPlus, under the GPL (references below; the
-  texts in source/Pico VSCode Project/a8_pico_cart/nes/infones/).
+  listed in docs/400-800-PORT.md. The source, not the release, also plays
+  games of three consoles. NES (from v0.3.22): the InfoNES emulator by Jay
+  Kumogata (Jay's Factory), through Shuichi Takano's pico-infones and Frank
+  Hoedemakers' / PicoPlus-devel's pico-infonesPlus, under the GPL. Game Boy
+  (from v0.3.23): Peanut-GB and the projects below it, MIT. Atari 2600 (from
+  v0.3.23): this fork's code in the shape of Pi2600, under its GPL version 3.
+  Whose work is where, and on what terms: NOTICE.
 references:
   - type: software
     title: "A8PicoCart (UnoCart on a Raspberry Pi Pico clone)"
@@ -48,8 +50,9 @@ references:
     notes: >-
       v0.93J's readme.html: the source may be reused, changed and
       redistributed under "GPL2" (no "or later"); its files reached this
-      repository through pico-infonesPlus. The author's later repository
-      (jay-kumogata/InfoNES, v0.97J) carries an Apache-2.0 LICENSE.
+      repository through pico-infonesPlus. The author's later repository,
+      https://github.com/jay-kumogata/InfoNES (v0.97J), carries an Apache-2.0
+      LICENSE.
   - type: software
     title: pico-infones
     authors:
@@ -71,6 +74,76 @@ references:
       The source of the InfoNES files here (pinned at this commit; every
       local edit in nes/infones/UPSTREAM.md); its top-level LICENSE, the GPL
       version 3, is nes/infones/LICENSE byte for byte.
+  - type: software
+    title: Peanut-GB
+    authors:
+      - given-names: Mahyar
+        family-names: Koshkouei
+    repository-code: "https://github.com/deltabeard/Peanut-GB"
+    commit: d0bcca7
+    license: MIT
+    notes: "The Game Boy core; every edit in gb/UPSTREAM.md."
+  - type: software
+    title: SameBoy
+    authors:
+      - given-names: Lior
+        family-names: Halphon
+    repository-code: "https://github.com/LIJI32/SameBoy"
+    license: MIT
+    notes: "Parts inside Peanut-GB."
+  - type: software
+    title: pico-gameboy
+    authors:
+      - given-names: Ilya
+        family-names: Maslennikov
+    repository-code: "https://github.com/xrip/pico-gameboy"
+    commit: ef43fce
+    license: MIT
+    notes: "Its minigb_apu, the Game Boy's sound."
+  - type: software
+    title: "minigb_apu / MiniGBS"
+    authors:
+      - given-names: Alex
+        family-names: Baines
+      - given-names: Mahyar
+        family-names: Koshkouei
+    repository-code: "https://github.com/baines/MiniGBS"
+    license: MIT
+    notes: "Where that sound code comes from."
+  - type: software
+    title: CrankBoy
+    authors:
+      - name: "CrankBoy's contributors"
+      - name: "Risolvi Productions"
+      - given-names: Paul
+        family-names: Sorensen
+    repository-code: "https://github.com/CrankBoyHQ/crankboy-app"
+    commit: ca3a78e
+    license: MIT
+    notes: "Ideas for the Game Boy core's speed (gb/UPSTREAM.md)."
+  - type: software
+    title: Pi2600
+    authors:
+      - given-names: Ivan
+        family-names: Vettori
+    repository-code: "https://github.com/ivanvddr/Pi2600"
+    commit: 74ed86f
+    license: GPL-3.0
+    notes: "The Atari 2600 core was written after it and follows its shape (vcs/UPSTREAM.md)."
+  - type: software
+    title: Stella
+    version: "7.0"
+    authors:
+      - given-names: Bradford W.
+        family-names: Mott
+      - given-names: Stephen
+        family-names: Anthony
+      - name: "The Stella Team"
+    repository-code: "https://github.com/stella-emu/stella"
+    license: GPL-2.0-or-later
+    notes: >-
+      What a 2600 does cycle by cycle, and the byte patterns that tell the
+      cartridge boards apart; none of its code is copied.
   - type: manual
     title: "Atari 400/800 Home Computer Field Service Manual, FD100001 rev 02"
     authors:

@@ -53,12 +53,21 @@ fire, to go on).
 | `Cart needs right slot empty` | An 800 with a cartridge in its right slot: take it out, and switch off and on |
 | `Right slot cart: 400/800 only` | A file whose CAR header says type 21 or 59, on an XL/XE |
 | `XEX too big (>4 MB)` | An XEX file over 4 MB (up to v0.3.13: `Cart file/XEX too big (>128k)`, over 128K) |
-| `Big cart: file not in flash`, `Flash check failed` | The cart couldn't read the file's place in its flash (a cartridge's or, from v0.3.14, an XEX's; up to v0.3.13 `Big cart: flash check failed`). Copy the file again; if it stays, a flash reset |
+| `Big cart: file not in flash`, `Flash check failed` | The cart couldn't read the file's place in its flash (a cartridge's, from v0.3.14 an XEX's, from v0.3.22 a console game's; up to v0.3.13 `Big cart: flash check failed`). Copy the file again; if it stays, a flash reset |
 | `CAS file has turbo data` | A turbo tape: not supported |
 | `No records in the CAS file`, `Bad CAS file`, `CAS boot record N is bad` | The tape image is empty or damaged |
 | `Not an A8V video`, `A8V: bad file` | The video file is damaged (cut short, or its picture data broken) |
 | `A8V: a newer version` | A video made for a later firmware (on v0.3: any file of today's converter) |
 | `A8V: bad header or record` (v0.3: `A8V: not NTSC APAC`) | A picture mode other than APAC, or a header or first record the cart can't play (no records, no sound rate, a first picture missing): a damaged file or another program's. On v0.3 also a PAL file |
+| `Not an iNES file`, `NES file too short`, `NES file is wrong size` | Not a NES cartridge's file, or a damaged one |
+| `NES file has a trainer` | 512 bytes of extra code before the game: not supported |
+| `NES: mapper 0 1 2 3 4 7 66 only`, `NES: ROM sizes wrong for mapper`, `NES: mapper not supported` | A cartridge the cart can't play ([NES Games](NES-Games.md#games)) |
+| `GB: file too short`, `GB: bad header checksum`, `GB: size not as its header says` | Not a Game Boy cartridge's file, or a damaged one |
+| `GB: for Game Boy Color only` | The game doesn't run on a plain Game Boy, which is what the cart plays |
+| `GB: cartridge not supported` | A mapper other than MBC1, 2, 3 and 5 ([Game Boy Games](Game-Boy-Games.md#games)) |
+| `Not a 2600 cartridge's size` | No 2600 cartridge has the file's size: another machine's file, or a damaged one |
+| `NES: file too big for the cart`, `GB: over 2 MB`, `GB: over 32K of cartridge RAM`, `A26: over 512K` | Too big for the cart (a NES game: over 1 MB) |
+| `Games need a build with logs` | This firmware was built without the logs (`A8_LOG=0`), and the consoles' games get their controls through them |
 | `Bad ATR file`, `Can't open ATR file` | The disk image is damaged or gone; with a drive list, its place first (`D2: Bad ATR file`) |
 | `Nothing remembered to start`, `Remembered file not found` | Remember's file was moved or deleted: the menu shows its folder |
 | `Can't open file`, `Can't read file`, `Can't read directory`, `Can't read flash memory`, `Problem searching flash` | The cart's drive is damaged: copy your files off, then a [flash reset](USB-Drive-and-Firmware.md#the-flash-reset) |

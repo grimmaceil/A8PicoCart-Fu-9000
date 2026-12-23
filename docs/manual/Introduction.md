@@ -93,8 +93,11 @@ tried on a PAL, mixed or SECAM Atari yet.
 3. [Cartridges](Cartridges.md)
 4. [Disks and Tapes](Disks-and-Tapes.md)
 5. [Printer, Text and Videos](Printer-Text-and-Videos.md)
-6. [The Atari 400 and 800](Atari-400-and-800.md)
-7. [USB Drive and Firmware](USB-Drive-and-Firmware.md): copying files, upgrading, flashing, diagnostics
-8. [Hardware](Hardware.md)
-9. [Troubleshooting](Troubleshooting.md): known issues and problem files
-10. [Credits](Credits.md)
+6. [NES Games](NES-Games.md): in the source from v0.3.22, not released
+7. [Game Boy Games](Game-Boy-Games.md): v0.3.23, the same
+8. [Atari 2600 Games](Atari-2600-Games.md): v0.3.23, the same
+9. [The Atari 400 and 800](Atari-400-and-800.md)
+10. [USB Drive and Firmware](USB-Drive-and-Firmware.md): copying files, upgrading, flashing, diagnostics
+11. [Hardware](Hardware.md)
+12. [Troubleshooting](Troubleshooting.md): known issues and problem files
+13. [Credits](Credits.md)

@@ -1,18 +1,18 @@
 # NES Games
 
-**A8PicoNES only** (test builds `v0.0.x`, v0.0.23 in the source; none
-released). The cart's Pico runs a NES and the Atari shows its picture and
-plays its sound; everything else in this manual works as before. Which
-build ran on which machine: the `v0.0.x` rows of the repository's
-`docs/TEST-LOG.md`.
+**In the source (from v0.3.22), not released.** The cart's Pico runs a NES
+and the Atari shows its picture and plays its sound; everything else in
+this manual works as before. Before v0.3.22 it was a fork of its own,
+A8PicoNES: which of its builds ran on which machine is in the `v0.0.x` rows
+of the repository's `docs/TEST-LOG.md`.
 
 ## Games
 
 - **Files:** iNES cartridge files, `.NES` (with the `NES\x1A` header), up
   to 1 MB, copied to the drive like any other. The menu lists them;
   RETURN or fire plays one. No `.FDS`, `.NSF` or `.UNF`.
-- **Mappers:** 0, 1 (MMC1), 2, 3, 4 (MMC3), 7 and 66. Any other gets the menu's
-  message and nothing starts.
+- **Mappers:** 0, 1 (MMC1), 2, 3, 4 (MMC3), 7 and 66. Any other gets
+  [a message](Troubleshooting.md#messages) and nothing starts.
 - **The picture:** grey (HIP: GTIA 9 and 10 on alternate fields), one NES
   line to one Atari line, 224 lines on NTSC, 239 on PAL, about 30 pictures
   a second (25 on PAL). **The sound:** POKEY.

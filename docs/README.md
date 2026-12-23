@@ -51,7 +51,7 @@ What each document is for. **Start a new session with
 |---|---|
 | [../README.md](../README.md) | The release v0.3 (and v0.3.1 in the source: videos on PAL), everything the fork adds to the original (the new cartridge types among it), what was tested, the known issues, how to use it; then Robin Edwards' original README; the attribution list. |
 | [../A8PicoCart Manual.pdf](../A8PicoCart%20Manual.pdf) | The user manual for v0.3 and v0.3.1: every key and feature, the screens, the cartridge types, the messages. Made from the pages in [manual/](manual/README.md) by `tools/mkmanual.py` (Edge or Chrome prints it). |
-| [manual/](manual/README.md) | The manual chapter by chapter: Quick Start, The Menu (every key), Cartridges (the 64 types), Disks and Tapes, Printer/Text/Videos, The Atari 400 and 800, USB Drive and Firmware, Hardware, Troubleshooting (every message), Credits. |
+| [manual/](manual/README.md) | The manual chapter by chapter: Quick Start, The Menu (every key), Cartridges (the 64 types), Disks and Tapes, Printer/Text/Videos, NES, Game Boy and Atari 2600 Games, The Atari 400 and 800, USB Drive and Firmware, Hardware, Troubleshooting (every message), Credits. |
 | [../firmware/README.md](../firmware/README.md) | The release, v0.3 (and v0.2.2 before it): the UF2s and their md5s, what's new, the upgrade steps, how to flash. |
 | [../CITATION.cff](../CITATION.cff) | How to cite the fork. |
 
@@ -77,6 +77,7 @@ with [400-800-PORT.md](400-800-PORT.md), that file wins.
 | [superpowers/specs/2026-12-19-nes-grey-first-build-design.md](superpowers/specs/2026-12-19-nes-grey-first-build-design.md) and [its plan](superpowers/plans/2026-12-19-nes-grey-first-build.md) | NES games, the first build (v0.0.1-v0.0.3) | `nes` |
 | [superpowers/specs/2026-12-21-nes-cycle-budget-notes.md](superpowers/specs/2026-12-21-nes-cycle-budget-notes.md) | the cycle budget of both cores and the 6502 (stages B, C) | `nes` |
 | [superpowers/specs/2026-12-21-nes-mapper-engine-notes.md](superpowers/specs/2026-12-21-nes-mapper-engine-notes.md), [superpowers/specs/2026-12-21-nes-mapper-engine-design.md](superpowers/specs/2026-12-21-nes-mapper-engine-design.md) | NES cartridges from flash, the mappers (stage D), with an as-built pointer | `nes` |
-| [superpowers/plans/2026-12-21-ram-then-nes-cartridges.md](superpowers/plans/2026-12-21-ram-then-nes-cartridges.md) | the plan in force: the RAM, then the NES cartridges, the inputs; a done note on each task | `nes` |
+| [superpowers/plans/2026-12-21-ram-then-nes-cartridges.md](superpowers/plans/2026-12-21-ram-then-nes-cartridges.md) | the RAM, then the NES cartridges, the inputs; a done note on each task | `nes` |
+| [superpowers/specs/2026-12-23-gb-2600-design.md](superpowers/specs/2026-12-23-gb-2600-design.md) and [its plan](superpowers/plans/2026-12-23-gb-2600.md) | **the plan in force:** Game Boy and Atari 2600 games (v0.3.23), every measurement, the credits and licences | `gb-2600` |
 
 The four branch notes come with their branches when they are merged.

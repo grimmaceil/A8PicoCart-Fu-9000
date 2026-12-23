@@ -23,7 +23,8 @@
   `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files, in any letter
   case (`.BIN` from v0.3.5; before it, rename a `.BIN` cartridge dump to
   `.ROM`). Not `.COM` files, not hidden or system files. Up to 255 entries
-  a folder. A8PicoNES lists `.NES` files too.
+  a folder. In the source also `.NES` (v0.3.22), `.GB`, `.GBC` and `.A26`
+  (v0.3.23).
 
 ## Keys in the file list
 
@@ -74,7 +75,9 @@ and 4 aren't read).
 | `.CAS` | Loads the tape's boot program, BASIC off |
 | `.TXT` | Opens the text reader ([Printer, Text and Videos](Printer-Text-and-Videos.md#the-text-reader)) |
 | `.A8V` | Plays the video ([Printer, Text and Videos](Printer-Text-and-Videos.md#videos)) |
-| `.NES` | A8PicoNES: plays the NES game ([NES Games](NES-Games.md)) |
+| `.NES` | (v0.3.22) Plays the NES game ([NES Games](NES-Games.md)) |
+| `.GB` `.GBC` | (v0.3.23) Plays the Game Boy game ([Game Boy Games](Game-Boy-Games.md)) |
+| `.A26` | (v0.3.23) Plays the Atari 2600 game ([Atari 2600 Games](Atari-2600-Games.md)) |
 
 Before a cartridge starts, the help line shows
 `Cartridge: 250 MHz, flash 125 MHz` for about a second.

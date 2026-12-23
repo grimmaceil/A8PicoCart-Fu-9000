@@ -17,10 +17,10 @@ alone is not).
 | Linux, or Windows with WSL | Ubuntu (WSL 2) | building and the host tests |
 | [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) with TinyUSB | 1.5.1 | the firmware |
 | CMake | 3.29.6 (3.13 or later) | the firmware |
-| [Arm GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads) (`arm-none-eabi`) | 12.3.Rel1 | the firmware |
+| [Arm GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads) (`arm-none-eabi`) | 12.3.Rel1 | the firmware, and the Game Boy's and the 2600's cores in `run_tests.sh` |
 | gcc, make, Python 3 | distribution's | host tests, tools |
 | [MADS](https://github.com/tebe6502/Mad-Assembler) (Mad Assembler) | 2.1.9 | the Atari menu ROM and the video player's 6502 code |
-| Node.js | 18 or later | the bus simulation (rp2040js and the RP2040 boot ROM are kept in `tests/sim/vendor/rp2040js`, with rp2040js's LICENSE: no `npm install`, no download) |
+| Node.js | 18 or later | the bus simulation, and those cores (rp2040js and the RP2040 boot ROM are kept in `tests/sim/vendor/rp2040js`, with rp2040js's LICENSE: no `npm install`, no download) |
 | [Altirra](https://www.virtualdub.org/altirra.html) | 4.40 | the 6502-side tests (Windows) |
 | Your own Atari OS ROMs | | the Altirra tests (not in the repo: copyrighted) |
 | Python 3 with numpy and opencv-python, ffmpeg | | the video converter (`tools/a8video`) |
@@ -84,7 +84,7 @@ that the commands ran, and each suite has controls that must fail.
 
 | Suite | Runs on | What it checks |
 |---|---|---|
-| `tests/run_tests.sh` | Linux/WSL, gcc | host unit tests of the firmware's portable parts: bus timing maths, the USB drive's flash layer (`test_flash_fs`), the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), and more. `SLED_TESTS=1` adds the reset sled's 8000-case test. On branches: `test_bigcart` (`bigcart1`), `test_bank3` (`bank3`), `test_prn_files` and `test_reader` (`printer-reader`), `test_atx`, `atx_replay` and `test_cas` (`formats`), `test_many` and `atr_dev_controls.sh`, the drive list's controls (`menu-disks`) |
+| `tests/run_tests.sh` | Linux/WSL: gcc, Python 3, `arm-none-eabi-gcc` and `node` (on `PATH`, or in `~/opt/arm-gnu/bin`, `~/.local/bin`) | host unit tests of the firmware's portable parts: bus timing maths, the USB drive's flash layer (`test_flash_fs`), the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), and more, the Game Boy's and the 2600's two rows below among it. `SLED_TESTS=1` adds the reset sled's 8000-case test. On branches: `test_bigcart` (`bigcart1`), `test_bank3` (`bank3`), `test_prn_files` and `test_reader` (`printer-reader`), `test_atx`, `atx_replay` and `test_cas` (`formats`), `test_many` and `atr_dev_controls.sh`, the drive list's controls (`menu-disks`) |
 | `tests/check_private.py` | Python | no personal paths (home folders, network shares) or e-mail addresses in the tracked files; run by `run_tests.sh`, which skips it where git can't list the checkout's files (a Windows worktree under WSL): run `python tests/check_private.py .` with the Windows git then |
 | `tests/xl_identity.sh` | Linux/WSL | the bus loops of upstream's that are still in the build (the menu's, the XEX feed's) compile to the same instructions as upstream's, and upstream's cartridge loops are gone (from v0.2.19 the cartridges run on `bc800.S` on both machines); builds upstream once |
 | `tests/ram_only.sh` | Linux/WSL | code that runs with the flash off calls and reads no flash |
@@ -197,8 +197,8 @@ has run on an Atari yet.
 - **RAM:** a core's code, constants and all, runs from RAM. The NES's, the
   Game Boy's and the 2600's lie at one address (`memmap_custom.ld`: `.ov_nes`,
   `.ov_gb`, `.ov_vcs`), and `game_open` copies in the one it starts
-  (`ov_load`). Both new cores are built at `-O2`, as their speed was measured;
-  at `-O3` they don't fit.
+  (`ov_load`). Both new cores are built at `-O2`, as the speed gates build and
+  measure them; `-O3` fits too.
 - **Tests** (Linux/WSL; [tests/README.md](../tests/README.md), "The Game
   Boy's and the 2600's cores"):
 
