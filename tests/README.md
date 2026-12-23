@@ -1104,6 +1104,7 @@ run, in minutes.
     [--hosts FILE]   # default .superpowers/bench-hosts.json
 
 From Git Bash on the notebook (Python's standard library, ssh, and bash for
+    python tests/bench.py video --uf2 FILE --runs FILE  # sim/video_sim.mjs, a console's game or a video on the real UF2: a line a run
 the sim's list). `--map` defaults to the UF2's name with `.elf.map`; the run
 stops if it isn't there. The Altirra suite needs the menu ROM,
 `build/rom/A8PicoCart.rom` (`tools/mkrom.py`): without it `altirra` and `all`

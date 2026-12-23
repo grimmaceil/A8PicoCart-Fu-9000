@@ -8,6 +8,8 @@
                                                        NTSC and PAL; --dry: the plan alone, no ssh, no log
   python tests/bench.py cores --core PROG --roms DIR   the speed gate (tests/cores/arm.mjs) of a Game Boy or 2600 core on every
                      [--frames N] [--only TEXT]        ROM in DIR (or those with TEXT in the name), a job each. PROG: run.sh's BIN
+  python tests/bench.py video --uf2 FILE --runs FILE   tests/sim/video_sim.mjs (a NES, Game Boy or 2600 game, a video, on the real UF2), a job a
+                                                       line: its arguments after the map, tab between (IMAGE GAME host=... machine=...)
   --hosts FILE: the bench's machines (default .superpowers/bench-hosts.json, outside git)
   --map: default the UF2's name with .elf.map
 
@@ -27,6 +29,9 @@ run: core.trace stays there; only check_video.py's text comes back).
 
 cores: PROG.bin and PROG.sym (made here: BIN=PROG tests/cores/run.sh gb|vcs arm ROM 2) and the ROMs go to each host's fw/, which
 the next run takes away. A ROM the core refuses is counted and named, not unexpected: read that list.
+
+video: every argument that is a file or folder here goes to the hosts' fw/v/<run>/ (a WSL path as //wsl.localhost/Ubuntu/...); of
+host=fNNN-a.pgm its -b.pgm too. A run is one thread for minutes: the host with the fastest thread stands first in the hosts file.
 """
 import argparse
 import datetime
@@ -96,12 +101,13 @@ def each(f, hosts):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('suite', choices=('sim', 'altirra', 'all', 'ghdl', 'cores'))
+    ap.add_argument('suite', choices=('sim', 'altirra', 'all', 'ghdl', 'cores', 'video'))
     ap.add_argument('--uf2')
     ap.add_argument('--map')
     ap.add_argument('--dry', action='store_true')
     ap.add_argument('--core')
     ap.add_argument('--roms')
+    ap.add_argument('--runs')
     ap.add_argument('--frames', default='600')
     ap.add_argument('--only', default='')
     ap.add_argument('--hosts', default=os.path.join(ROOT, '.superpowers', 'bench-hosts.json'))
@@ -111,12 +117,24 @@ def main():
     sys.stdout.reconfigure(line_buffering=True, errors='replace')	# (a job's output may hold what the code page hasn't)
     suites = ('sim', 'altirra') if a.suite == 'all' else (a.suite,)
     fw = []
-    if 'sim' in suites:
+    if 'sim' in suites or a.suite == 'video':
         if not a.uf2:
-            ap.error('the bus simulation needs --uf2')
+            ap.error('the simulation needs --uf2')
         fw = [(a.uf2, 'fw/fw.uf2'), (a.map or a.uf2[:-4] + '.elf.map', 'fw/fw.elf.map')]
         if not os.path.exists(fw[1][0]):
             sys.exit('bench: no map %s: give --map' % fw[1][0])
+    if a.suite == 'video':	# (its files by the run's and the argument's number: a game keeps its extension, host='s pair its names)
+        if not a.runs:
+            ap.error('video needs --runs')
+        names = [l.split('\t') for l in open(a.runs, encoding='utf-8').read().splitlines() if l]
+        runs = [list(r) for r in names]
+        for i, r in enumerate(runs):
+            for k, x in enumerate(r):
+                pre, f = ('host=', x[5:]) if x.startswith('host=') else ('', x)
+                if os.path.exists(f):
+                    to = 'fw/v/%d/%s' % (i, os.path.basename(f) if pre else '%d%s' % (k, os.path.splitext(f)[1]))
+                    fw += [(f, to)] + [(f[:-6] + '-b.pgm', to[:-6] + '-b.pgm')] * f.endswith('-a.pgm')
+                    r[k] = pre + '../../' + to
     if a.suite == 'cores':	# (the ROMs by number: no name has to pass a shell or a file system)
         if not (a.core and a.roms):
             ap.error('cores needs --core and --roms')
@@ -130,7 +148,7 @@ def main():
     if a.suite == 'ghdl' and not os.path.exists(rom):
         sys.exit('bench: no tests/altirra/roms/osb_ntsc.rom (the 400/800 OS rev B the core starts)')
     hosts = json.load(open(a.hosts))['hosts']
-    hosts = ghdl_hosts(hosts) if a.suite == 'ghdl' else [h for h in hosts if a.suite in ('sim', 'all', 'cores') or h.get('altirra_slots')]
+    hosts = ghdl_hosts(hosts) if a.suite == 'ghdl' else [h for h in hosts if a.suite in ('sim', 'all', 'cores', 'video') or h.get('altirra_slots')]
 
     # the sim's runs, listed here before the copy (the reader's bad page is made then)
     jobs = []
@@ -146,6 +164,9 @@ def main():
     if a.suite == 'cores':
         jobs = [dict(suite='cores', n=i + 1, key='cores ' + f, rom=f, argv=['node', 'arm.mjs', '../../fw/core', '../../fw/roms/%d' % i, a.frames, '4', '1:r=1'])
                 for i, f in enumerate(roms)]
+    if a.suite == 'video':
+        jobs = [dict(suite='video', n=i + 1, key='video ' + ' '.join(os.path.basename(x) for x in names[i]), argv=['node', 'video_sim.mjs', '../../fw/fw.uf2', '../../fw/fw.elf.map'] + r)
+                for i, r in enumerate(runs)]
     if a.dry:	# the plan: no ssh, the log not read or written
         for h in hosts:
             print('%s (%d): the copy to %s, then\n%s' % (h['name'], h['slots'], h['root'], ghdl_sh(h)))
@@ -178,7 +199,7 @@ def main():
         with open(LOG, 'a') as f:
             f.write('%s %s\n' % (now().isoformat(timespec='seconds'), s))
     event('START %s cart %s eta %s' % (rid, a.suite, (now() + datetime.timedelta(
-        seconds=last[-1] if last else dict(sim=360, altirra=2400, all=2400, ghdl=1200, cores=1200)[a.suite])).isoformat(timespec='seconds')))
+        seconds=last[-1] if last else dict(sim=360, altirra=2400, all=2400, ghdl=1200, cores=1200, video=600)[a.suite])).isoformat(timespec='seconds')))
     rc, procs = 'failed', []
     def take(h):	# an answer, and the host's old copy taken away
         rc, out, err = node(h, 'for (const d of ["source", "tests", "build", "fw"]) require("fs").rmSync(%s + "/" + d, {recursive: true, force: true})'
@@ -232,6 +253,8 @@ def main():
                 bad, what = int(rc != 0), ' '.join(x for x in j['argv'][2:] if not x.startswith('../../fw/'))
             elif j['suite'] == 'cores':	# (rc: arm.mjs's: 0 passed, 1 failed, 3 refused)
                 bad, what = int(rc not in (0, 3)), j['rom'][:60] + ' ' + ' '.join(x.split(': ', 1)[-1].strip() for x in out.splitlines()[1:3] or out.splitlines())[:200]
+            elif j['suite'] == 'video':
+                bad, what = int(rc != 0), j['key'][6:]
             elif j['suite'] == 'ghdl':	# (rc: check_video.py's, or 1 with GHDL's last lines)
                 bad, what = int(rc != 0), '%s: %s' % (j['std'], (out.strip().splitlines() or ['no result'])[-1])
             else:
@@ -240,7 +263,7 @@ def main():
             with lock:
                 res[j['id']] = (h['name'], rc, out, ms, bad)
                 open(os.path.join(OUT, j['suite'], '%d.txt' % j['n']), 'w', encoding='utf-8').write(
-                    (' '.join(j['argv']) if j['suite'] == 'sim' else j['key'] if j['suite'] in ('ghdl', 'cores') else 'run_all.py --part ' + j['part']) + '\n' + out)
+                    (' '.join(j['argv']) if j['suite'] == 'sim' else j['key'] if j['suite'] in ('ghdl', 'cores', 'video') else 'run_all.py --part ' + j['part']) + '\n' + out)
                 print('[%3d/%d] %6.1fs %-10s %s %3d %s  %s' % (len(res), len(jobs), ms / 1000, h['name'], j['suite'], j['n'],
                                                             'UNEXPECTED' if bad else 'ok', what))
                 if bad:
@@ -260,7 +283,7 @@ def main():
                             break
                         todo.remove(j)
                         out[j['id']] = j
-                        w = dict(id=j['id'], cwd='tests/' + j['suite'], argv=j['argv']) if j['suite'] in ('sim', 'cores') else dict(
+                        w = dict(id=j['id'], cwd='tests/' + j['suite'].replace('video', 'sim'), argv=j['argv']) if j['suite'] in ('sim', 'cores', 'video') else dict(
                             id=j['id'], cwd='tests/ghdl', argv=['sh', '-c', ghdl_sh(h, j['std'], j['cycles'])]) if j['suite'] == 'ghdl' else dict(
                             id=j['id'], cwd='tests/altirra', env=dict(ALTIRRA=h['altirra'], MADS=h['mads']),
                             argv=[h['python'], 'run_all.py', '--rom', '../../build/rom/A8PicoCart.rom', '--osdir', h['osdir'], '--part', j['part']])
@@ -300,6 +323,8 @@ def main():
         if 'cores' in suites:
             no = [j['rom'] for j in jobs if res[j['id']][1] == 3]
             print('cores: %d unexpected result(s) in %d runs; %d refused%s' % (bad['cores'], len(jobs), len(no), ''.join('\n  ' + f for f in no)))
+        if 'video' in suites:
+            print('video: %d unexpected result(s) in %d runs' % (bad['video'], len(jobs)))
         if 'ghdl' in suites:
             print('ghdl: %d failed check(s) in %d runs; the traces: <root>/ghdl/out/<std>/core.trace on the host' % (bad['ghdl'], len(jobs)))
         el = time.time() - t0
