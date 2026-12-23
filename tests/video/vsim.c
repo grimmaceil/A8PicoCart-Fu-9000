@@ -721,11 +721,12 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 		uint8_t w[2] = {vpad_core(&mp[0], vpad_nes), vpad_core(&mp[1], vpad_nes)};
 		if (cvm)		// (the Game Boy's from it, port 1's: A B Select Start, Right Left Up Down; the 2600's inputs are the record itself)
 			w[0] = (w[0] & 15) | (w[0] & 0x80) >> 3 | (w[0] & 0x40) >> 1 | (w[0] & 0x30) << 2, w[1] = 0, pad[0] = cv.pad;
-		if (memcmp(cvm ? cv.raw : vid_in, in_val, RAW_REGS) || memcmp(ns_pad, mp, sizeof mp) || pad[0] != w[0]
+		const uint8_t *in = cvm ? cv.raw : vid_in;
+		if (memcmp(in, in_val, RAW_REGS) || memcmp(ns_pad, mp, sizeof mp) || pad[0] != w[0]
 				|| pad[1] != w[1] || (!joy && (mp[0].x | mp[1].x))) {
 			char t[2][3 * RAW_REGS + 1];
 			for (int i = 0; i < RAW_REGS; i++)
-				sprintf(t[0] + 3 * i, " %02X", vid_in[i]), sprintf(t[1] + 3 * i, " %02X", in_val[i]);
+				sprintf(t[0] + 3 * i, " %02X", in[i]), sprintf(t[1] + 3 * i, " %02X", in_val[i]);
 			err("%s frame %ld: pads $%02X $%02X (x $%02X $%02X) of$%s, the 6502 read$%s (pads $%02X $%02X, x $%02X $%02X)", who[cvm], nframes,
 				pad[0], pad[1], ns_pad[0].x, ns_pad[1].x, t[0], t[1], mp[0].b, mp[1].b, mp[0].x, mp[1].x);
 		}
