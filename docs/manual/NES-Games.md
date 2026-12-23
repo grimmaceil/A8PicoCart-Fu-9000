@@ -32,10 +32,10 @@ believed.
 |---|---|
 | 0, 1, 2, 3, 4, 7, 66 | NROM, MMC1, UxROM, CNROM, MMC3, AxROM, GxROM: most of what was sold |
 | 9, 10 | MMC2 (Punch-Out) and MMC4 |
-| 11 | Color Dreams, Wisdom Tree (Crystal Mines, Bible Adventures) |
+| 11, 144 | Color Dreams, Wisdom Tree (Crystal Mines, Bible Adventures); Death Race (its header may say 11: known by the file's checksum) |
 | 34 | BNROM (Deadly Towers) and NINA-001 (Impossible Mission II) |
 | 41, 228 | Caltron 6-in-1; Cheetahmen II (Action 52 is bigger than 1 MB: not) |
-| 71, 232 | Camerica (Fire Hawk, Bee 52, Dizzy); the Quattro cartridges |
+| 71, 232 | Camerica (Fire Hawk, Bee 52, Dizzy); the Quattro cartridges, the Aladdin's too |
 | 79, 113, 146 | American Video Entertainment, Sachen (Krazy Kreatures, F-15 City War) |
 | 206 | DxROM, MMC3's forerunner |
 | 47, 118, 119 | MMC3 wired otherwise (Super Spike V'Ball with Nintendo World Cup; Goal! Two, Pro Sport Hockey; Pin-Bot, High Speed) |
@@ -49,7 +49,7 @@ bottom.
 
 Tried so far, on the PC and in the simulator: a made-up cartridge of every
 type, and games of 9, 11, 34 (NINA-001), 41, 47, 64, 69, 71, 79, 113, 118,
-119, 228 and 232. On an Atari: 0, 1, 2, 4 and 66.
+119, 144, 228 and 232. On an Atari: 0, 1, 2, 4 and 66.
 
 ## Controls
 

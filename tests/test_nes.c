@@ -168,11 +168,11 @@ static void level_cases(void)
 
 // nes_check: the boards nes_video.c plays, each with the sizes its register reaches, every
 // count a power of two, graphics ROM or RAM as the board has it (MMC1: either), the file exactly its header's sizes
-static uint8_t *hdr(uint8_t h[16], int m, unsigned p, unsigned c)	// "NES\x1A", p 16K, c 8K, mapper m, vertical
+static uint8_t *hdr(uint8_t h[16], int m, unsigned p, unsigned c)	// "NES\x1A", p 16K, c 8K, mapper m (+ 256 x submapper, NES 2.0), vertical
 {
 	memset(h, 0, 16);
 	memcpy(h, "NES\x1A", 4);
-	h[4] = p, h[5] = c, h[6] = (m & 15) << 4 | 1, h[7] = m & 0xF0;
+	h[4] = p, h[5] = c, h[6] = (m & 15) << 4 | 1, h[7] = (m & 0xF0) | (m >> 8 ? 8 : 0), h[8] = m >> 8 << 4;
 	return h;
 }
 #define LEN(p, c)	(16 + 16384u * (p) + 8192u * (c))
@@ -185,7 +185,7 @@ static void check_cases(void)
 		{11, 8, 16}, {11, 2, 4}, {11, 8, 0}, {34, 8, 0}, {34, 8, 1}, {34, 4, 8}, {38, 8, 4}, {41, 16, 16}, {70, 8, 16}, {71, 16, 0}, {71, 4, 0}, {79, 4, 8},
 		{79, 2, 4}, {86, 8, 8}, {87, 2, 4}, {89, 8, 16}, {93, 8, 0}, {94, 8, 0}, {101, 2, 4}, {113, 16, 16}, {140, 8, 16}, {146, 4, 8}, {152, 8, 16},
 		{180, 8, 0}, {184, 2, 4}, {206, 8, 8}, {228, 16, 16}, {232, 16, 0}, {240, 32, 16}, {118, 8, 16}, {119, 8, 8}, {119, 8, 16}, {47, 16, 32},
-		{9, 8, 16}, {10, 16, 16}, {64, 16, 32}, {65, 32, 32}, {69, 32, 32}};
+		{9, 8, 16}, {10, 16, 16}, {64, 16, 32}, {65, 32, 32}, {69, 32, 32}, {144, 4, 8}};
 	// (Contra's 2/8/0, SMB/Duck Hunt's 66/4/2, Tetris's 1/2/2, Super Mario Bros 3's 4/16/16; 1 MB: 2/64/0; MMC3's most: 4/32/32;
 	// Impossible Mission II's 34/4/8, Caltron's 41/16/16, the Quattros' 232/16/0, Cheetahmen II's 228/16/16)
 	int bad = 0;
@@ -317,6 +317,9 @@ static long model_chr(int m, unsigned v, unsigned g, unsigned p, unsigned c)
 }
 static int scr;								// the last InfoNES_Mirroring's number (the emulator's: nes_video.h)
 void InfoNES_Mirroring(int n) { scr = n; }
+static uint8_t oam[256];
+uint8_t *SPRRAM = oam;						// its sprites and the line of sprite 0's hit (mapper 71's: nes/test_fetch.cpp)
+void InfoNES_GetSprHitY(void) {}
 uint16_t PPU_Scanline, SCAN_VBLANK_END = 261;	// the emulator's, nes_hsync's (InfoNES.cpp, K6502.cpp): the line, the pre-render
 uint8_t PPU_R1, IRQ_State = 1;				// line, $2001, the IRQ line (bit 0 low: the APU's; bit 1: MMC3's)
 
@@ -339,6 +342,16 @@ uint8_t *PPUBANK[16];						// the emulator's, the PPU's 1K banks: 8-11 the name 
 static uint32_t now;						// the 6502's clock
 uint32_t K6502_Now(void) { return now; }
 static uint16_t list[NES_SECTORS];
+// a file of the checksum crc (the CRC-32 past the header, nes_map's): its last 4 bytes made to give it
+static uint32_t forge;
+static uint32_t crc_bits(uint32_t c, int n) { while (n--) c = c >> 1 ^ (c & 1 ? 0xEDB88320 : 0); return c; }
+static uint32_t crc_of(const uint8_t *d, unsigned n) { uint32_t c = ~0u; while (n--) c = crc_bits(c ^ *d++, 8); return c; }
+static void forge_end(uint8_t *end, uint32_t c, uint32_t want)	// c the register before them; want's bits run back 32
+{
+	want = ~want;
+	for (int i = 0; i < 32; i++) want = want >> 31 ? (want ^ 0xEDB88320) << 1 | 1 : want << 1;
+	for (int i = 0; i < 4; i++) end[i] = (c ^ want) >> 8 * i;
+}
 static void cart(int m, unsigned p, unsigned c, int four)
 {
 	unsigned len = LEN(p, c), ns = (len + 511) / 512;
@@ -346,6 +359,10 @@ static void cart(int m, unsigned p, unsigned c, int four)
 	img[16 + 16384 * (p - 1)] = 0xFF;		// (the last 16K's first byte: MMC1's $C000 at power-on, its INC)
 	hdr(img, m, p, c);
 	img[6] |= four << 3;
+	if (forge) {
+		forge_end(img + len - 4, crc_of(img + 16, len - 20), forge);
+		CHECK(~crc_of(img + 16, len - 16) == forge);
+	}
 	memset(pool, 0, sizeof pool);
 	for (unsigned k = 0; k < ns; k++) {
 		list[k] = (k * 37 + 11) % SLOTS;
@@ -451,9 +468,9 @@ static void board_cases(int m, unsigned p, unsigned c, int writes)
 	board_t b;
 	static uint8_t sp[256], sc[512];
 	int badp = 0, badc = 0, bads = 0, badt = 0, unseen = 0;
-	cart(m, p, c, 0);
+	cart(forge ? m == 144 ? 11 : 232 : m, p, c, 0);
 	void (*w)(uint16_t, uint8_t) = nes_on();
-	board_on(&b, m, p, c);
+	board_on(&b, m, p, c), b.img = img;
 	memset(sp, 0, sizeof sp), memset(sc, 0, sizeof sc);
 	srand(m * 1000 + p * 10 + c);
 	for (int n = 0; n <= writes; n++) {
@@ -656,13 +673,15 @@ int main(void)
 	mapper_cases(4, 8, 0, 800);		// TGROM 128K, 8K of graphics RAM (its 1K banks & 7)
 	mapper_cases(4 + 256, 8, 8, 500);	// TR1ROM 128K + 64K, four screens ($A000 nothing)
 	mmc3_cases();
-	static const uint8_t bc[][3] = {{11, 8, 16}, {11, 2, 4}, {11, 8, 0}, {34, 8, 0}, {34, 32, 0}, {34, 4, 8}, {38, 8, 4}, {41, 16, 16}, {70, 16, 16},
+	static const uint16_t bc[][3] = {{11, 8, 16}, {11, 2, 4}, {11, 8, 0}, {34, 8, 0}, {34, 32, 0}, {34, 4, 8}, {38, 8, 4}, {41, 16, 16}, {70, 16, 16},
 		{71, 16, 0}, {71, 4, 0}, {79, 4, 8}, {79, 2, 4}, {86, 8, 8}, {87, 2, 4}, {87, 1, 2}, {89, 8, 16}, {93, 8, 0}, {94, 8, 0}, {101, 2, 4},
 		{113, 16, 16}, {113, 4, 8}, {140, 8, 16}, {146, 4, 8}, {152, 8, 16}, {180, 8, 0}, {184, 2, 4}, {206, 8, 8}, {206, 2, 4},
 		{228, 16, 16}, {228, 32, 64}, {232, 16, 0}, {240, 32, 16}, {118, 8, 16}, {118, 16, 8}, {119, 8, 8}, {119, 8, 16}, {47, 16, 32},
-		{9, 8, 16}, {10, 8, 16}, {64, 8, 16}, {64, 16, 32}, {65, 16, 32}, {69, 8, 32}, {69, 32, 16}};
+		{9, 8, 16}, {10, 8, 16}, {64, 8, 16}, {64, 16, 32}, {65, 16, 32}, {69, 8, 32}, {69, 32, 16}, {144, 4, 8}, {232 + 256, 16, 0}};
 	for (unsigned i = 0; i < sizeof bc / sizeof *bc; i++)
 		board_cases(bc[i][0], bc[i][1], bc[i][2], bc[i][0] == 47 || (bc[i][0] >= 64 && bc[i][0] < 70) ? 16000 : bc[i][0] == 118 || bc[i][0] == 119 ? 8000 : 2500);	// (two stores a bank)
+	forge = 0x5CAA3E61, board_cases(144, 4, 8, 2500);			// Death Race under mapper 11, Quattro Sports (Aladdin) under a plain 232
+	forge = 0x62EF6C79, board_cases(232 + 256, 16, 0, 2500), forge = 0;
 	counter_cases();
 	time_cases();
 	player_cases();

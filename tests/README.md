@@ -1033,8 +1033,9 @@ a made-up cartridge of each through the 6502 core, whose stores must reach
 the latch at `$4100`, `$6000` or `$8000`, and `$2007`'s the graphics RAM
 and never the ROM. `nes/test_fetch.cpp` looks at made-up pictures: MMC2's
 and MMC4's latches switched by a tile and by a sprite, each on its line
-(above and past the edge of the screen too), and the cycle counters of
-RAMBO-1, H3001 and FME-7, each IRQ to the line its bank switch shows from.
+(above and past the edge of the screen too), the cycle counters of
+RAMBO-1, H3001 and FME-7, each IRQ to the line its bank switch shows from,
+and mapper 71's sprite 0 hit under a name table picked in the picture.
 
 ## The Game Boy's and the 2600's cores: `cores/run.sh`
 

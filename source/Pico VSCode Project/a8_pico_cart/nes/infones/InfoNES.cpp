@@ -2141,7 +2141,8 @@ static void NES_RAM(InfoNES_LatchLine)()
    tables and pattern banks. A game that changes any of these before the sprite
    0 line could make this miss, so -1 (no overlap found) keeps the first opaque
    row: a hit that comes early is a glitch, one that never comes hangs the game
-   in its $2002 loop. nFirstRow is that first opaque row. */
+   in its $2002 loop. nFirstRow is that first opaque row. (A8PicoNES, UPSTREAM.md
+   edit 21: from the line being run, so a mapper can ask again.) */
 static int InfoNES_SprHitBgLine(int nFirstRow)
 {
   // MMC5 extended attributes take each tile's bank from ExRAM; not modelled.
@@ -2187,7 +2188,7 @@ static int InfoNES_SprHitBgLine(int nFirstRow)
     }
     nYv += n;
   };
-  advance(nTop + nFirstRow);
+  advance(nTop + nFirstRow - PPU_Scanline);
 
   // Pixel 0 of the line, counted from the left edge of the horizontal name table in v
   const int nPos0 = ((PPU_Addr & 31) << 3) + PPU_Scr_H_Bit;

@@ -4,7 +4,8 @@
 //  the old bank; the 34th tile of a line; MMC2's $0000 latch by a tile's top row alone);
 //  the counters of RAMBO-1, H3001 and FME-7 (64, 65, 69): the NMI handler starts one, the IRQ handler turns the background white:
 //  from the line after the one the count ends in, by the chip's 113 2/3 cycles a line. RAMBO-1's scan line clock: as MMC3's
-//  (test_irq.cpp), the latch ORed with 1
+//  (test_irq.cpp), the latch ORed with 1;
+//  sprite 0's hit on mapper 71 (Fire Hawk): the name table picked on a line of the picture is the one the sprite then meets; the frame's length
 // Usage: test_fetch (exit 0: PASS)
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,19 +13,26 @@
 #include <vector>
 #include "nes_video.h"
 #include "InfoNES.h"
+#include "K6502.h"
 
 typedef std::vector<uint8_t> code;
 static uint8_t img[16 + 32768 + 131072];
 static uint16_t list[NES_SECTORS], pic[240][256];
-static int frames, latch;
+static int frames, latch, hit, hits[8];	// hits: a frame's line of sprite 0's hit, as the program saw it ($20)
+static uint32_t at[8];						// the 6502's cycle at each frame's end
 static uint8_t oam[256];
 void *nes_alloc(unsigned n) { return calloc(1, n); }
-void nes_line(int y, const uint16_t *px) { memcpy(pic[y], px, 512); }
+void nes_line(int y, const uint16_t *px) { memcpy(pic[y], px, 512); if (RAM[0x20] && !hits[frames]) hits[frames] = y; }
 void nes_sound(int) {}
 void nes_mark(int) {}
 int nes_frame(uint8_t pad[2], int)
 {
 	pad[0] = pad[1] = 0;
+	at[frames] = K6502_Now(), RAM[0x20] = 0;
+	if (hit) {										// tile 0: its last row alone; tile 1: whole; $2000's page tile 0, $2400's tile 1
+		memcpy(SPRRAM, oam, 256), memset(PPURAM, 0, 32), PPURAM[7] = 0xFF, memset(PPURAM + 16, 0xFF, 8);
+		memset(PPURAM + 0x2000, 0, 0x3C0), memset(PPURAM + 0x2400, 1, 0x3C0);
+	}
 	if (latch) {
 		memcpy(SPRRAM, oam, 256);
 		for (int i = 0; i < 0x800; i++) PPURAM[0x2000 + i] = 0;
@@ -36,11 +44,12 @@ int nes_frame(uint8_t pad[2], int)
 	return ++frames == 8;
 }
 
-// a file of mapper m, main at $E000, the NMI's handler at $E200, the IRQ's at $E300
+// a file of mapper m (71: graphics RAM), main at $E000, the NMI's handler at $E200, the IRQ's at $E300
 static void run(int m, const code &main, const code &nmi, const code &irq)
 {
 	memset(img, 0xEA, 16 + 32768), memset(img, 0, 16);
-	memcpy(img, "NES\x1A\x02\x10", 6), img[6] = m << 4 | 1, img[7] = m & 0xF0;
+	unsigned len = m == 71 ? 16 + 32768 : sizeof img;
+	memcpy(img, "NES\x1A\x02\x10", 6), img[5] = m == 71 ? 0 : 16, img[6] = m << 4 | 1, img[7] = m & 0xF0;
 	for (unsigned i = 0; i < 131072; i++)				// (1K bank 4k + n and 4K bank k: colour k & 3)
 		img[16 + 32768 + i] = i >> 12 & (i & 8 ? 2 : 1) ? 0xFF : 0;
 	uint8_t *e = img + 16 + 0x6000;
@@ -48,7 +57,7 @@ static void run(int m, const code &main, const code &nmi, const code &irq)
 	memcpy(e + 0x1FFA, "\x00\xE2\x00\xE0\x00\xE3", 6);
 	for (unsigned k = 0; k < (sizeof img + 511) / 512; k++) list[k] = k;
 	frames = 0;
-	if (nes_check(img, sizeof img) || nes_start(img, list, (uintptr_t)img))
+	if (nes_check(img, len) || nes_start(img, list, (uintptr_t)img))
 		printf("FAIL test_fetch: mapper %d's made-up file refused\n", m), exit(1);
 	nes_main();
 }
@@ -101,6 +110,22 @@ int main()
 		}
 	}
 
+	// 71: the NMI's handler picks $2000's page, LDX #8, LDY #0, DEY, BNE, DEX, BNE (10,286 cycles: line 69, the picture's), picks $2400's, waits for
+	// the hit, INC $20. Sprite 0, tile 1 on lines 100-107, meets tile 1 on its first line ($2000's tile 0 has the row of line 103 alone)
+	{
+		code c = setup, h;
+		st(c, 0x2000, 0x80), st(c, 0x2001, 0x1E), c.insert(c.end(), {0x4C, (uint8_t)c.size(), (uint8_t)(0xE0 + (c.size() >> 8))});
+		st(h, 0x9000, 0), h.insert(h.end(), {0xA2, 8, 0xA0, 0, 0x88, 0xD0, 0xFD, 0xCA, 0xD0, 0xFA}), st(h, 0x9000, 0x10);
+		h.insert(h.end(), {0x2C, 0x02, 0x20, 0x50, 0xFB, 0xE6, 0x20, 0x40});
+		memset(oam, 0xFF, 256), memcpy(oam, "\x63\x01\x00\x80", 4);
+		hit = 1, run(71, c, h, {0x40}), hit = 0;
+		for (int f = 3; f < 8; f++)									// (every other frame is drawn)
+			if (hits[f] && hits[f] != 100) printf("FAIL test_fetch: mapper 71, sprite 0's hit on line %d, not 100\n", hits[f]), fails++;
+		if (!hits[5] && !hits[6]) puts("FAIL test_fetch: mapper 71, no sprite 0 hit"), fails++;
+		long n = at[7] - at[1];										// (6 frames of 262 lines of 341 / 3 cycles; an instruction's odd ones)
+		if (labs(n - 178684) > 8) printf("FAIL test_fetch: mapper 71, 6 frames are %ld cycles, not 178,684\n", n), fails++;
+	}
+
 	auto white = [&]() { int y = 8; while (y < 232 && lum(y, 128) != 3) y++; return y; };
 	int runs = 0;
 	auto count = [&](const char *what, int m, int start, long n, const code &on, const code &irq, int before = 0) {
@@ -146,6 +171,6 @@ int main()
 				if (white() != w) printf("FAIL test_fetch: RAMBO-1 by lines, latch %d: white from line %d, not %d\n", l, white(), w), fails++;
 			}
 		}
-	printf("test_fetch: %s (MMC2's and MMC4's latches by tile and sprite, %d counts to their line)\n", fails ? "FAIL" : "PASS", runs);
+	printf("test_fetch: %s (MMC2's and MMC4's latches by tile and sprite, mapper 71's sprite 0, %d counts to their line)\n", fails ? "FAIL" : "PASS", runs);
 	return fails != 0;
 }

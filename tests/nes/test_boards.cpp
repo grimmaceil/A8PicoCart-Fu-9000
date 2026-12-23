@@ -61,23 +61,23 @@ int main()
 		0xCA, 0x8A, 0x0A, 0x0A, 0x8D, 0x06, 0x20, 0xA9, 0x10, 0x8D, 0x06, 0x20,	// DEX; TXA, ASL, ASL, STA $2006, LDA #$10, STA $2006
 		0xA5, 0x13, 0x8D, 0x07, 0x20, 0x8A, 0xD0, 0xEC,					// LDA $13, STA $2007; TXA, BNE DEX
 		0x84, 0x10, 0x4C, 0x04, 0xFF};									// STY $10, JMP $FF04
-	static const uint8_t bc[][3] = {{11, 8, 16}, {34, 8, 0}, {34, 4, 8}, {38, 8, 4}, {41, 16, 16}, {70, 16, 16}, {71, 16, 0}, {79, 4, 8},
+	static const uint16_t bc[][3] = {{11, 8, 16}, {34, 8, 0}, {34, 4, 8}, {38, 8, 4}, {41, 16, 16}, {70, 16, 16}, {71, 16, 0}, {79, 4, 8},
 		{86, 8, 8}, {87, 2, 4}, {89, 8, 16}, {93, 8, 0}, {94, 8, 0}, {101, 2, 4}, {113, 16, 16}, {140, 8, 16}, {146, 4, 8}, {152, 8, 16},
 		{180, 8, 0}, {184, 2, 4}, {206, 8, 8}, {228, 16, 16}, {232, 16, 0}, {240, 32, 16}, {118, 8, 16}, {119, 8, 8}, {47, 16, 32},
-		{9, 8, 16}, {10, 8, 16}, {64, 8, 16}, {65, 8, 16}, {69, 8, 16}};
+		{9, 8, 16}, {10, 8, 16}, {64, 8, 16}, {65, 8, 16}, {69, 8, 16}, {144, 4, 8}, {232 + 256, 16, 0}};
 	int fails = 0;
 	for (auto &t : bc) {
 		unsigned p = t[1], c = t[2], len = 16 + 16384 * p + 8192 * c;
 		M = t[0], N = 402, frames = bad = 0;
 		memset(img, 0xEA, len), memset(img, 0, 16);
-		memcpy(img, "NES\x1A", 4), img[4] = p, img[5] = c, img[6] = M << 4 | 1, img[7] = M & 0xF0;
+		memcpy(img, "NES\x1A", 4), img[4] = p, img[5] = c, img[6] = M << 4 | 1, img[7] = (M & 0xF0) | (M >> 8 ? 8 : 0), img[8] = M >> 8 << 4;
 		for (unsigned k = 0; k < 2 * p; k++) {
 			uint8_t *e = img + 16 + 8192 * k;
 			e[0] = k, memcpy(e + 0x1F00, code, sizeof code), memcpy(e + 0x1FFA, "\x00\xFF\x00\xFF\x00\xFF", 6);
 		}
 		for (unsigned k = 0; k < 8 * c; k++) img[16 + 16384 * p + 1024 * k] = k;
 		for (unsigned k = 0; k < (len + 511) / 512; k++) list[k] = k;
-		board_on(&b, M, p, c), srand(M);
+		board_on(&b, M, p, c), b.img = img, srand(M);
 		if (nes_check(img, len) || nes_start(img, list, (uintptr_t)img))
 			printf("FAIL test_boards: mapper %d's made-up file refused\n", M), fails++;
 		else

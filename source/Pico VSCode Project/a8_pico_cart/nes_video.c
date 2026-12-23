@@ -59,8 +59,9 @@ uintptr_t nes_prg[72], nes_chr[24];
  NES_MMC3: its own write, nes_mmc3, and its scan line counter, nes_hsync (pm its 512K, cm its 256K). pm and cm are the
  sizes' limits too (nes_check). A
  bank is the select masked by the file's count of such banks less 1, a power of two (nes_check): a board wires only the
- bits its size needs. Bus conflicts (the boards of 2, 3, 11, 34, 66, 70, 94, 152, and 7's AMROM and AOROM) not modelled: the
- licensed games are written round them.
+ bits its size needs. Bus conflicts (the boards of 2, 3, 11, 34, 66, 70, 89, 93, 94, 152, 180, 41 from $8000 on, and 7's AMROM
+ and AOROM: the ROM's byte ANDed into the store's) not modelled but 144's: the licensed games are written round them, and of the
+ user's 40 files of 11, 34 and 41 39 give the same 6,001 frames with them (measured; Free Fall's prototype doesn't).
    0 NROM   no latch: 16K (twice) or 32K, 8K of graphics ROM (mapper 0 is the latch path with no bits)
    1 MMC1   a serial port: nes_mmc1 below
    2 UxROM  xxxx pPPP (UNROM 2-0, UOROM 3-0; emulators all 8 bits, 6 the cart's 1 MB)
@@ -70,7 +71,8 @@ uintptr_t nes_prg[72], nes_chr[24];
    7 AxROM  xxxM xPPP: a 32K bank (bit 3 the oversize boards', 512K), M the one screen (CIRAM A10: InfoNES's 3, page
             $2000, for 0; 2, $2400, for 1); the others' name tables the header's (solder pads: InfoNES_SetupPPU's)
   66 GxROM  xxPP xxCC: a 32K bank, an 8K graphics bank (MHROM: 64K, bit 5 unused)
- Of one latch, 32K banks: 11 Color Dreams CCCC LLPP (LL the lockout's; graphics RAM: as the one dump that says so, Wally Bear); 34 BNROM (its page 2 bits, the rest oversize: 1 MB);
+ Of one latch, 32K banks: 11 Color Dreams CCCC LLPP (LL the lockout's; graphics RAM: as the one dump that says so, Wally Bear); 144 (Death
+ Race) the same with a resistor in D0: the ROM's bit 0 wins each bus conflict; 34 BNROM (its page 2 bits, the rest oversize: 1 MB);
  38 xxxx CCPP at $7000-$7FFF; 79 and 146 NINA-03/06 xxxx PCCC at 010x xxx1 xxxx xxxx ($4100); 113 the same, MCPP PCCC;
  86 xCPP xxCC at $6000-$6FFF (its speech chip at $7000 not played); 87 xxxx xxLH, 101 xxxx xxHL (no program bank), 140
  xxPP CCCC, all at $6000-$7FFF; 240 PPPP CCCC at $4020-$5FFF. Of 16K banks: 70 PPPP CCCC; 89 CPPP MCCC; 93 xPPP xxxE (E, the
@@ -88,6 +90,7 @@ static const nes_type_t nes_types[] = {
 	{9, 0, 0, 0, 7, 0, 0x0F, 0, 0, NES_LAT | NES_P16 | NES_CROM},
 	{10, 0, 0, 0, 0x0F, 0, 0x0F, 0, 0, NES_LAT | NES_P16 | NES_CROM},
 	{11, 0x80, 0x80, 0, 3, 4, 0x0F, 0, 0, NES_CROM | NES_CRAM},
+	{144, 0x80, 0x80, 0, 3, 4, 0x0F, 0, 0, NES_CROM},					// (the row after 11's: nes_map)
 	{34, 0x80, 0x80, 0, 0x1F, 0, 0, 0, 0, NES_CROM | NES_CRAM},			// BNROM; its page: graphics ROM past 8K is the row below
 	{34, 0xFF, 0x7F, 0, 1, 0, 7, 0, 0, NES_LOW | NES_CROM},				// NINA-001 (nes_type)
 	{38, 0xF0, 0x70, 0, 3, 2, 3, 0, 0, NES_LOW | NES_CROM},
@@ -98,7 +101,7 @@ static const nes_type_t nes_types[] = {
 	{66, 0x80, 0x80, 4, 3, 0, 3, 0, 0, NES_CROM},
 	{69, 0, 0, 0, 0x1F, 0, 0x1F, 0, 0, NES_CNT | NES_P16 | NES_CROM},
 	{70, 0x80, 0x80, 4, 0x0F, 0, 0x0F, 0, 0, NES_P16 | NES_CROM},
-	{71, 0x80, 0x80, 0, 0x0F, 0, 0, 0, 0, NES_P16 | NES_CRAM},
+	{71, 0x80, 0x80, 0, 0x0F, 0, 0, 0, 0, NES_P16 | NES_CRAM | NES_LEN},
 	{79, 0xE1, 0x41, 3, 1, 0, 7, 0, 0, NES_LOW | NES_CROM},
 	{86, 0xF0, 0x60, 4, 3, 0, 7, 0x40, 0, NES_LOW | NES_CROM},
 	{87, 0xE0, 0x60, 0, 0, 1, 3, 0x01, 0, NES_LOW | NES_CROM},
@@ -117,6 +120,7 @@ static const nes_type_t nes_types[] = {
 	{206, 0x80, 0x80, 0, 7, 0, 7, 0, 0, NES_MMC3 | NES_P16 | NES_CROM},
 	{228, 0x80, 0x80, 0, 0x3F, 0, 0x3F, 0, 0, NES_P16 | NES_CROM},
 	{232, 0x80, 0x80, 0, 0x0F, 0, 0, 0, 0, NES_P16 | NES_CRAM},
+	{232, 0x80, 0x80, 0, 0x0F, 0, 0, 0, 0, NES_P16 | NES_CRAM | NES_SWAP},	// submapper 1, the Aladdin Deck Enhancer's (nes_map)
 	{240, 0xE0, 0x40, 4, 0x0F, 0, 0x0F, 0, 0, NES_LOW | NES_CROM}};
 static const nes_type_t *nes_t;		// the cartridge's row (nes_map)
 uint16_t nes_f;						// its flags, for the 6502 (nes_video.h)
@@ -134,7 +138,7 @@ static uint32_t nes_at;				// the 6502's cycle nes_count is right at (nes_cycles
 extern uint32_t K6502_Now(void);	// its clock, right inside an instruction too
 extern uint8_t PPU_R1, IRQ_State;	// the emulator's (InfoNES.cpp, K6502.cpp): $2001; the 6502's IRQ line, bit 1 MMC3's (K6502.h)
 extern uint16_t PPU_Scanline, SCAN_VBLANK_END;	// the line, the pre-render line's number
-extern uint8_t *PPUBANK[];			// the PPU's 1K banks, 8-11 the name tables ($2000, $2400, $2800, $2C00)
+extern uint8_t *PPUBANK[], *SPRRAM;	// the PPU's 1K banks, 8-11 the name tables ($2000, $2400, $2800, $2C00); its sprites
 
 // the row of the header's mapper (flags 6 and 7's high nibbles; NES 2.0's byte 8 above them); NULL: none. An old tool's name
 // over bytes 7-15 ("DiskDude!") leaves flags 6's nibble alone: bytes 12-15 not all 0 without NES 2.0's mark say so (NESdev's
@@ -152,9 +156,21 @@ static const nes_type_t *nes_type(const uint8_t hdr[16])
 	return NULL;
 }
 
+// (Two games' headers name the plain board, theirs is the row after it: known by the CRC-32 of the file past its header, a bit at a
+// time, under 0.1 s for 256K, once: Death Race, Quattro Sports for the Aladdin; its submapper in a NES 2.0 header says it too)
 void nes_map(const uint8_t hdr[16], const uint16_t *list, uintptr_t base, uintptr_t vram)
 {
-	nes_t = nes_type(hdr), nes_f = nes_t->f | (hdr[6] & 8) << 3, nes_list = list, nes_base = base, nes_vram = vram, nes_wr = hdr[5] ? 0 : 0xFF;
+	nes_t = nes_type(hdr);
+	if (nes_t->no == 11 || nes_t->no == 232) {
+		uint32_t c = ~0u;
+		for (unsigned i = 16; i < 16 + 16384u * hdr[4] + 8192u * hdr[5]; i++) {
+			c ^= *(const uint8_t *)(base + list[i >> 9] * 512u + (i & 511));
+			for (int k = 0; k < 8; k++)
+				c = c >> 1 ^ (0xEDB88320 & -(c & 1));
+		}
+		nes_t += c == ~0x5CAA3E61u || c == ~0x62EF6C79u || (nes_t->no == 232 && (hdr[7] & 0x0C) == 8 && hdr[8] >> 4 == 1);
+	}
+	nes_f = nes_t->f | (hdr[6] & 8) << 3, nes_list = list, nes_base = base, nes_vram = vram, nes_wr = hdr[5] ? 0 : 0xFF;
 	nes_pm = 2 * hdr[4] - 1, nes_cm = hdr[5] ? 2 * hdr[5] - 1 : 1;
 	memset(nes_pb, 0xFF, 4), memset(nes_cb, 0xFF, 8);	// (no bank shown: the power-on write fills every slot)
 	nes_sr = 0x10, memset(nes_r, 0, sizeof nes_r);	// (MMC1: empty, its registers 0: nes_on's reset; MMC3's 0)
@@ -230,7 +246,10 @@ static void nes_show(unsigned lo, unsigned hi, unsigned c0, unsigned c1)
 //  41 Caltron 6-in-1: $6000-$67FF by the address, ..MC CEPP: a 32K bank, the 32K of graphics, M horizontal; while E (bank 4-7)
 //     $8000 on takes the 8K inside it
 //  71 BF9093: the bank at $C000 on; BF9097 (Fire Hawk) the one screen at $9000-$9FFF, bit 4 (other games write $00 to $8000 at
-//     their start: not there). 232 BF9096: the 64K block at $8000-$BFFF, bits 4-3, its 16K at $C000 on, the block's last fixed
+//     their start: not there): it does so lines into the picture, after InfoNES worked out sprite 0's hit from the other screen,
+//     so that again (UPSTREAM.md edit 21). 232 BF9096: the 64K block at $8000-$BFFF, bits 4-3 (the Aladdin's: 3-4, NESdev's NES 2.0
+//     submappers), its 16K at $C000 on, the block's last fixed
+// 144 the byte the board sees, ROM & (v | 1) (its page); the power-on's comes before any bank is shown
 // 180 UNROM's 74HC08 for 74HC32: the first 16K fixed at $8000, the select at $C000
 // 184 Sunsoft-1 .1HH .LLL: 4K graphics banks, the upper one of 4-7
 // 228 Active Enterprises: the address 1.MH HPPP PPS. CCCC and the data ..CC: a 16K bank twice (S) or its 32K, M horizontal
@@ -240,6 +259,8 @@ static void nes_write(uint16_t a, uint8_t v)
 	uint8_t *r = nes_r;
 	if ((a >> 8 & t->am) != t->ad)
 		return;
+	if (t->no == 144 && nes_pb[0] != 0xFF)
+		v = *(const uint8_t *)(nes_prg[((a - 0x7FF0) >> 9) + (a >> 13)] + a) & (v | 1);
 	unsigned lo = v >> t->ps & t->pm, hi = 0xFF, c = v >> t->cs & t->cm, m = !!(v & t->ms);
 	if (!(t->f & NES_P16))
 		lo *= 2, hi = lo + 1;
@@ -264,8 +285,11 @@ static void nes_write(uint16_t a, uint8_t v)
 		break;
 	case 71:
 		r[a >> 14 & 1] = v, lo = r[1];
-		if (a >> 12 == 9)
+		if (a >> 12 == 9) {
 			InfoNES_Mirroring(v & 0x10 ? 2 : 3);
+			if (PPU_Scanline <= SPRRAM[0])		// (above the sprite, Y + 1 its first line)
+				InfoNES_GetSprHitY();
+		}
 		break;
 	case 180: hi = lo, lo = 0; break;
 	case 184: c0 = v & 7, c1 = 4 | (v >> 4 & 3); break;
@@ -275,7 +299,9 @@ static void nes_write(uint16_t a, uint8_t v)
 			lo &= ~1u, hi |= 1;
 		InfoNES_Mirroring(!(a & 0x2000));
 		break;
-	case 232: r[a >> 14 & 1] = v, lo = (r[0] >> 1 & 12) | (r[1] & 3), hi = lo | 3; break;
+	case 232:
+		r[a >> 14 & 1] = v, lo = (t->f & NES_SWAP ? (r[0] & 8) | (r[0] >> 2 & 4) : r[0] >> 1 & 12) | (r[1] & 3), hi = lo | 3;
+		break;
 	}
 	nes_show(lo, hi, c0, c1);
 	if (t->ms)
@@ -551,7 +577,8 @@ void NES_RAM(nes_cycles)(void)
 // 6502's reset vector is read), and its write, MapperWrite: a latch's 0 (no page gives one: a 74161 with /Clear tied
 // high; emulators use 0); MMC1's registers 0 (nes_map) and a reset: Control $0C, the last 16K at $C000 (the page: every
 // version "seems to reliably power on in the last bank"), one screen $2000; MMC3's all 0 (nes_map; the page: unspecified, but
-// the last 8K at $E000), IRQs off, its views filled by R0's 0, the header's name tables until $A000
+// the last 8K at $E000), IRQs off, its views filled by R0's 0, the header's name tables until $A000; 206's R7 1: 32K then lies straight, as
+// on its boards without banks (3407, 3417, 3451: submapper 1; their games write a normal board's banks all the same, says its page)
 void (*nes_on(void))(uint16_t, uint8_t)
 {
 	if (nes_f & NES_MMC1) {
@@ -559,6 +586,7 @@ void (*nes_on(void))(uint16_t, uint8_t)
 		return nes_mmc1;
 	}
 	if (nes_f & NES_MMC3) {
+		nes_r[7] = nes_t->no == 206;
 		nes_mmc3(0x8001, 0);
 		return nes_mmc3;
 	}

@@ -428,8 +428,8 @@ int InfoNES_HSync();
 /* Render a scanline */
 void InfoNES_DrawLine();
 
-/* Get a position of scanline hits sprite #0 */
-void InfoNES_GetSprHitY();
+/* Get a position of scanline hits sprite #0 (A8PicoNES, UPSTREAM.md edit 21: C linkage, for nes_video.c's mapper 71) */
+extern "C" void InfoNES_GetSprHitY();
 
 /* Develop character data */
 void InfoNES_SetupChr();

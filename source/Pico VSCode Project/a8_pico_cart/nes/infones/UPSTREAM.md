@@ -268,7 +268,7 @@ Every change to the files above since the import commit
 19. A counter of the 6502's cycles (mappers 64, 65, 69; `NES_CNT`,
    2026-12-23): `Map0_Init` sets `MapperHSync` to `nes_cycles`
    (`nes_video.c`) and `SCANLINE_FRAC_NUM/DEN` to 1/3, the chip's 113 2/3
-   cycles a line (every other board keeps 114: v0.3.22's pictures).
+   cycles a line (every other board but edit 21's keeps 114: v0.3.22's pictures).
    `K6502.h`: `K6502_Now` has C linkage, for `nes_video.c`. An IRQ is taken
    at the start of the next line's slice, as edit 16's; a line is drawn
    after its slice, so a `$2006` pair at a line's end already moves that
@@ -289,6 +289,18 @@ Every change to the files above since the import commit
    - `sprLatchBuild` and `sprLatchLine` (in RAM, with its caller's two
      tests) give it the tile's row (address bits 1-3): MMC2's `$0000` latch
      takes the top row alone.
+21. Mapper 71 (Camerica; `NES_LEN`, 2026-12-23), for Fire Hawk, whose
+   missions froze or flashed black without either:
+   - `Map0_Init` gives it edit 19's 113 2/3 cycles a line: its split is
+     timed by the DMC's IRQ (NESdev's "Tricky-to-emulate games").
+   - Sprite 0's hit is worked out at line 0 from the name tables of that
+     moment, but the game picks its terrain's (`$9000`) on line 2-4, and
+     met the panel's row instead: line 187 for 180, and its wait for the
+     hit ended after the next NMI. `nes_video.c` asks again at that
+     write: `InfoNES_GetSprHitY` has C linkage, and
+     `InfoNES_SprHitBgLine` advances the scroll from the line being run,
+     not from 0 (at line 0 the same). A `$2006`, `$2005` or bank switch
+     above the sprite is still not seen, on any board.
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.

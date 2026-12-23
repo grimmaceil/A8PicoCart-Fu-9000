@@ -5,7 +5,8 @@
 // prg[s]: the 8K program bank at $8000 + $2000s; chr[n]: the 1K graphics bank at $0400n; nt: the name tables, InfoNES's
 // number (0 horizontal, 1 vertical mirroring, 2 one screen at CIRAM's second 1K, 3 at its first), -1 the header's, -2 pg's:
 // the CIRAM 1K each of the four shows. ram: bit n, slot n's bank is one of the 8K of graphics RAM (a file without graphics
-// ROM: all). A bank counts past the file's end round again: a board wires only the bits its size needs (the readers mask)
+// ROM: all). A bank counts past the file's end round again: a board wires only the bits its size needs (the readers mask).
+// A board's number m: the mapper's + 256 x its NES 2.0 submapper
 #include <stdlib.h>
 #include <string.h>
 
@@ -14,7 +15,9 @@ typedef struct {
 	int nt;
 	unsigned fe[2];										// MMC2, MMC4: latch h ($0000's, $1000's) is $FE
 	unsigned cnt, lat, count, ie, irq, cyc, kick, pre;	// 64, 65, 69: the counter, its latch, counting, IRQs on, the IRQ; 64: by the CPU's
-} board_t;												// cycles, $C001 written, the cycles since its clock
+														// cycles, $C001 written, the cycles since its clock
+	const unsigned char *img;							// the file, for 144's bus conflict (the test's, after board_on: none at power-on)
+} board_t;
 
 static void b_p32(board_t *b, unsigned k) { for (int s = 0; s < 4; s++) b->prg[s] = 4 * k + s; }
 static void b_p16(board_t *b, unsigned lo, unsigned hi) { for (int s = 0; s < 4; s++) b->prg[s] = 2 * (s < 2 ? lo : hi) + s % 2; }
@@ -139,6 +142,9 @@ static void board_write(board_t *b, int m, unsigned a, unsigned v)
 	unsigned *r = b->r, last = b->p - 1;
 	int rom = a >= 0x8000, ram = a >= 0x6000 && a < 0x8000, nina = (a & 0xE100) == 0x4100;	// (NINA-03/06: 010x xxx1 xxxx xxxx)
 	switch (m) {
+	case 144:																		// Death Race: Color Dreams, but the ROM's bit 0 wins
+		if (rom && b->img) v = b->img[16 + 8192 * (b->prg[(a >> 13) - 4] % (2 * b->p)) + a % 8192] & (v | 1);	// each conflict
+		// fall through
 	case 11: if (rom) b_p32(b, v & 3), b_c8(b, v >> 4); break;						// Color Dreams: CCCC LLPP
 	case 34:
 		if (b->c <= 1) {															// BNROM: a 32K bank
@@ -189,6 +195,10 @@ static void board_write(board_t *b, int m, unsigned a, unsigned v)
 		if (a >= 0xC000) r[1] = v & 3; else if (rom) r[0] = v >> 3 & 3;
 		b_p16(b, r[0] * 4 + r[1], r[0] * 4 + 3);
 		break;
+	case 232 + 256:																	// the Aladdin's: the block's two bits swapped
+		if (a >= 0xC000) r[1] = v & 3; else if (rom) r[0] = BIT(v, 3) * 2 + BIT(v, 4);
+		b_p16(b, r[0] * 4 + r[1], r[0] * 4 + 3);
+		break;
 	case 240: if (a >= 0x4020 && a < 0x6000) b_p32(b, v >> 4), b_c8(b, v & 15); break;	// PPPP CCCC
 	}
 }
@@ -215,6 +225,7 @@ static void board_on(board_t *b, int m, unsigned p, unsigned c)
 	if (m == 9 || m == 10 || (m >= 64 && m < 70))		// (the header's until the register is written; no counting)
 		b->nt = -1, b->count = b->ie = b->irq = b->kick = 0;
 	if (m == 65) b->r[9] = 1, board_65(b, 0x8000, 0);	// (its page: "$A000 = $01")
+	if (m == 206) b->r[7] = 1, board_mmc3(b, m, 0x8000, 0);	// (the boards of 32K, submapper 1, have no banks: 0 1 2 3)
 	if (m == 87 || m == 101 || m == 184)
 		b_p32(b, 0);								// (no program register: 16K twice or 32K)
 }

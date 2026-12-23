@@ -26,9 +26,10 @@ void Map0_Init()
 
   /* Callback at HSync */
   /* A8PicoNES: MMC3's scan line counter (UPSTREAM.md edit 16), a counter of cycles (edit 19: with that the frame is as long as
-     the chip's, a line 113 2/3 cycles: the count set in one line is to end in the right other) */
+     the chip's, a line 113 2/3 cycles: the count set in one line is to end in the right other; edit 21: mapper 71's
+     too, whose games time their splits by the DMC's IRQ) */
   MapperHSync = nes_f & NES_MMC3 ? nes_hsync : nes_f & NES_CNT ? nes_cycles : Map0_HSync;
-  if (nes_f & NES_CNT)
+  if (nes_f & (NES_CNT | NES_LEN))
     SCANLINE_FRAC_NUM = 1, SCANLINE_FRAC_DEN = 3;
 
   /* Callback at PPU */
