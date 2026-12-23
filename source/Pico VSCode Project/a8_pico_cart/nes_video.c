@@ -403,18 +403,18 @@ void nes_time_add(nes_time_t *t, uint32_t us)
 	t->hist[us < 32000 ? us / 1000 : 32]++;
 }
 
-// the summary /NESTIME.TXT holds: at most 903 characters (every number 10 digits), so n NES_TIME_TEXT always fits and
+// the summary /NESTIME.TXT holds (/GBTIME.TXT, /A26TIME.TXT the same): at most 903 characters (every number 10 digits, a name of 3), so n NES_TIME_TEXT always fits and
 // no snprintf below reaches its cap (k stays below n). The split's five lines (nes_video.h): a frame's means, drawn / not
-int nes_time_text(const nes_time_t *t, uint32_t fields, uint32_t underruns, char *buf, int n)
+int nes_time_text(const char *name, const nes_time_t *t, uint32_t fields, uint32_t underruns, char *buf, int n)
 {
 	unsigned long m[2][NES_SUMS];
 	for (int d = 0; d < 2; d++)
 		for (int i = 0; i < NES_SUMS; i++)
 			m[d][i] = t->s[d].n ? t->s[d].sum[i] / t->s[d].n : 0;
-	int k = snprintf(buf, n, "NES frames %lu, busy us: mean %lu min %lu max %lu\r\nfields %lu underruns %lu\r\n"
+	int k = snprintf(buf, n, "%s frames %lu, busy us: mean %lu min %lu max %lu\r\nfields %lu underruns %lu\r\n"
 		"frames drawn %lu / not %lu, a frame: flash cache misses %lu / %lu\r\ncpu and the rest us %lu / %lu\r\nsound us %lu / %lu\r\n"
 		"picture us %lu / %lu, pack us %lu / %lu\r\nwaits us %lu / %lu\r\nms frames\r\n",
-		(unsigned long)t->n, (unsigned long)(t->n ? t->sum / t->n : 0), (unsigned long)t->min, (unsigned long)t->max,
+		name, (unsigned long)t->n, (unsigned long)(t->n ? t->sum / t->n : 0), (unsigned long)t->min, (unsigned long)t->max,
 		(unsigned long)fields, (unsigned long)underruns, (unsigned long)t->s[1].n, (unsigned long)t->s[0].n,
 		m[1][NES_MISS], m[0][NES_MISS], m[1][NES_CPU], m[0][NES_CPU], m[1][NES_SOUND], m[0][NES_SOUND],
 		m[1][NES_PIC], m[0][NES_PIC], m[1][NES_PACK], m[0][NES_PACK], m[1][NES_WAIT], m[0][NES_WAIT]);

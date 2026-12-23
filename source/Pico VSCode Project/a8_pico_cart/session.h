@@ -1,5 +1,8 @@
 /**
- * A NES session's field loop: the emulator (nes/nes_port.cpp) drives, a NES frame a field, on the video
+ * A console game's field loop, one for the three machines (m, cvideo.h's CV_*): the core drives, a frame of its machine a
+ * field. The NES's first; what the Game Boy and the 2600 do otherwise: at the end of this.
+ *
+ * The NES: the emulator (nes/nes_port.cpp) drives, a NES frame a field, on the video
  * player's transport (video.h: the windows, the ring, core 1's emulate_video; the 6502's nplayer: vplayer with the
  * inputs written and no key stop). The bodies of its three hooks (nes_video.h: nes_line, nes_sound, nes_frame),
  * static inline over the vid_* state, in one copy for session.c (the cart's core 0) and tests/video/vsim.c
@@ -63,6 +66,18 @@
  * ns_open: sticks, a step a count, as keys J and 8), the NES's through its map (vpad_nes, the identity; button 3
  * none: the owner). A Joy2B+ press reaches the record a field after a stick's (the scan must run its 228 lines with
  * the line held), its release at once.
+ *
+ * The Game Boy and the 2600 (cvideo.h: cv is all that passes between a core and here; the 6502's cplayer.asm). The same fields, slots, waits,
+ * pause, fade and QUIT; other than the NES's:
+ *  - every frame is drawn, a picture of its own, and a field shows one picture, whole: three pictures in turn (vid_win[i] and ns_bot[i],
+ *    i 0-2; picture i of field n + 1 is field n - 2's). Three are enough: the core gets the next one when field n is made, which waits
+ *    until core 1 is in field n - 1, so it can show n - 1 and n only.
+ *  - a picture's display list goes with it into both its views (cv_dlist), for the rows the core drew: a zoom or a machine changes with a
+ *    whole picture, and the 6502 knows nothing of it.
+ *  - the records are cv_build_field's: a row's colours, the level's voices (the 2600: two channels, so the hold, the rise and the fade twice).
+ *  - a key newly down goes to the core as cv.key, not to vpad_set (J, T, D and the speeds are the NES's), once; in a pause too, for the next
+ *    picture, whose P press isn't one. The inputs go raw (cv.raw: the 2600's) and as port 1's pad (cv.pad: the Game Boy's). ESC, P the same.
+ *  - the frame's time is all the core's: no part is marked but the wait.
  */
 #ifndef __SESSION_H__
 #define __SESSION_H__
@@ -72,17 +87,16 @@
 #include "video.h"
 #include "nes_video.h"
 #include "vpad.h"
+#include "cvideo.h"
 #include "nplayer.h"
 
-static nes_time_t ns_time;				// /NESTIME.TXT's numbers
+static nes_time_t ns_time;				// /NESTIME.TXT's numbers (/GBTIME.TXT's, /A26TIME.TXT's)
 static uint32_t ns_t0;					// this frame's start (the timer)
 static uint32_t ns_lap;					// the timer at the split's last mark (ns_mark)
 static uint32_t ns_f[NES_SUMS];			// this frame's parts so far (nes_video.h's NES_CPU to NES_WAIT, us)
 static uint32_t ns_n;					// fields made (field n in pair n & 1)
-static uint8_t *ns_bot[4];				// the bottom views, a buffer's second (NES lines 192-238 at $B6B8; its block: ns_open)
-static uint16_t ns_k;					// this frame's samples so far ...
-static uint8_t ns_audio[VID_LINES];		// ... as levels
-static int32_t ns_m;					// the sound's running mean (nes_level)
+static uint8_t *ns_bot[4];				// the bottom views, a buffer's second (NES lines 192-238 at $B6B8; its block: ns_open); of three pictures 0-2
+static int32_t ns_m;					// the NES's sound: its running mean (nes_level); its levels cv.snd[0], cv.k so far this frame
 static uint8_t ns_in;					// the next field up from silence: the session's first, the first after a pause (its rest is level 30)
 static uint8_t ns_p, ns_kd;				// P down at the inputs' last read (a press is P down with this 0); the key down
 										// then (KBCODE, $FF none: a setting's press is a new one, vpad_set)
@@ -99,20 +113,21 @@ static inline uint32_t ns_reps(void)
 }
 
 // a session's start, after the transport's (game_open: vid_session_open; vsim: core0_open): the four tops are the 8K
-// windows it made (zeros and the player's part at $BE10, the ring zeroed, no field), and here the four bottoms
+// windows it made (zeros and the player's part at $BE10, the ring zeroed, no field), and here the n bottoms, the NES's four or three
 // (their blocks only, from bot, NES_BOT_SIZE each: zeros and the player's part, so a RESET that finds a bottom shown
 // boots; never 8K through an ns_bot pointer, whose view lies over the block before or the trace), the ring's links
 // (each pair top -> bottom -> top), no field, no sample, no time, every input up (vpad_irq: PORTA, TRIG0, TRIG1,
 // CONSOL, SKSTAT and its held copy, KBCODE; the pots 228, "nothing there": a 0 would mark a Joy2B+ seen; no count,
 // both ports' decoders sticks'; vt_irq takes it later, game_run's), no Joy2B+ seen, both ports sticks at a step a
-// count (ns_pad 0: keys J, 8), no key down. The display list comes with field 0 (ns_frame: the machine known then)
-static inline void ns_open(uint8_t *bot)
+// count (ns_pad 0: keys J, 8), no key down, cv as a core finds it (cv_start: so after the core's open; the first picture is 1, as vid_cur
+// is 0). bin: the player's window part. The display list comes with field 0 (ns_frame: the machine known then)
+static inline void ns_open(uint8_t *bot, const uint8_t *bin, int n)
 {
 	static const vpad_irq_t idle = {.raw = {0xFF, 1, 1, 7, 0xFF, 0xFF, VPAD_POT_OPEN, VPAD_POT_OPEN, VPAD_POT_OPEN, VPAD_POT_OPEN},
 		.sk = 0xFF};
-	for (int i = 0; i < 4; i++, bot += NES_BOT_SIZE) {
+	for (int i = 0; i < n; i++, bot += NES_BOT_SIZE) {
 		memset(bot, 0, NES_BOT_SIZE);
-		memcpy(bot + NES_BOT_SIZE - NP_LEN, nplayer_bin, NP_LEN);
+		memcpy(bot + NES_BOT_SIZE - NP_LEN, bin, NP_LEN);		// (every player's is as long: atari_cart.c)
 		ns_bot[i] = bot - NES_BOT_AT;
 	}
 	for (int i = 0; i < VID_RING; i++)
@@ -120,7 +135,8 @@ static inline void ns_open(uint8_t *bot)
 	ns_n = 0;
 	memcpy((void *)&vpad_irq, &idle, sizeof idle);
 	memset(ns_pad, 0, sizeof ns_pad);
-	ns_k = ns_p = 0, ns_m = 0, ns_in = 1, ns_kd = 0xFF;		// (none down: 0 is L's code)
+	cv_start(vid_win[1], ns_bot[1]);
+	ns_p = 0, ns_m = 0, ns_in = 1, ns_kd = 0xFF;		// (none down: 0 is L's code)
 	memset(&ns_time, 0, sizeof ns_time);
 }
 
@@ -152,15 +168,16 @@ static inline void ns_line(int y, const uint16_t *px)
 // nes_sound (the lines a field aren't known before the first nes_frame: VID_LINES kept at most)
 static inline void ns_sound(int raw)
 {
-	if (ns_k < VID_LINES)
-		ns_audio[ns_k++] = nes_level(&ns_m, raw);
+	if (cv.k < VID_LINES)
+		cv.snd[0][cv.k++] = nes_level(&ns_m, raw);
 }
 
-// nes_frame: the frame's field (video_run's loop, the emulator the source), ESC's fade and QUIT (1), a pause; the pads.
+// nes_frame, cv_frame: the frame's field (video_run's loop, the emulator the source), ESC's fade and QUIT (1), a pause; the pads (the
+// NES's into pad; the others' cv filled for their next frame).
 // The frame into its kind's split (drawn or not): the flash cache's misses since the last read (XIP_CTRL's counters,
 // accesses less hits, read and cleared: core 0's, core 1 reads no flash; vsim's read 0), its parts (its last, the
 // 6502's, marked here: ns_lap its end), the wait for the ring below (its own field's only: not a pause's or the fade's)
-static inline int ns_frame(uint8_t pad[2], int drawn)
+static int ns_frame(int m, uint8_t pad[2], int drawn)
 {
 	uint32_t a = xip_ctrl_hw->ctr_acc, hit = xip_ctrl_hw->ctr_hit;
 	xip_ctrl_hw->ctr_acc = 0, xip_ctrl_hw->ctr_hit = 0;		// (a write clears)
@@ -176,18 +193,28 @@ static inline int ns_frame(uint8_t pad[2], int drawn)
 	while (!vid_mstd && !vid_quit_req)		// the 6502's first VID_REG_START says the machine
 		__wfe();
 	int pal = vid_mstd & VID_M_PAL_ANTIC, lines = pal ? VID_LINES_PAL : VID_LINES_NTSC;	// ANTIC's
-	for (uint8_t v = ns_k ? ns_audio[ns_k - 1] : 0; ns_k < lines; ns_k++)
-		ns_audio[ns_k] = v;
-	if (!ns_n) {		// field 0: the machine's display list into the eight views (DMA off till the 6502's s0 after it)
+	int nc = m == CV_VCS ? 2 : 1;		// the sound's channels
+	for (int c = 0; c < nc; c++) {
+		uint8_t *a = cv.snd[c], v = cv.k ? a[cv.k - 1] : 0;
+		for (int k = cv.k; k < lines; k++)
+			a[k] = v;
+		if (ns_in)
+			vid_fade_in(a, lines);
+	}
+	ns_in = 0;
+	if (m != CV_NES) {		// the picture drawn, its list in both its views: the one to show
+		int n = cv_dlist(cv.top + NES_DL_AT, cv.y0, cv.ny);
+		memcpy(cv.bot + NES_DL_AT, cv.top + NES_DL_AT, n);
+		vid_cur = (vid_cur + 1) % 3;
+	} else if (!ns_n) {		// field 0: the machine's display list into the eight views (DMA off till the 6502's s0 after it)
 		uint8_t d[NES_DL_MAX];
 		int n = nes_dlist(d, pal);
 		for (int i = 0; i < 4; i++)
 			memcpy(vid_win[i] + NES_DL_AT, d, n), memcpy(ns_bot[i] + NES_DL_AT, d, n);
 	}
-	if (ns_in)
-		vid_fade_in(ns_audio, lines), ns_in = 0;
-	if (drawn)				// its lines are in the other pair (ns_line)
+	if (m == CV_NES && drawn)	// its lines are in the other pair (ns_line)
 		vid_cur ^= 1;
+	cv.key = 0xFF;
 	for (bool end = false, pause = false; ; ) {
 		uint32_t w = timer_hw->timerawl;
 		// room: field n = ns_n is made into pair n & 1 once core 1 has stepped into n - 1's top (its stamp: core 1 then
@@ -217,10 +244,15 @@ static inline int ns_frame(uint8_t pad[2], int drawn)
 		// capped there, so the tag read after it says bottom, as record 0's after a missed or doubled split; vsim's
 		// missend). The top ends at record NES_SPLIT (the split's WSYNC leaves the cart there: a dupclock in the top is
 		// capped there and mended by the split)
-		vid_build_field(t, lines, ns_colbk, ns_audio, swap ? VID_PRIOR_HIP10 : VID_PRIOR_LUM, false, false, end);
+		int i = vid_cur;		// the buffer: the picture, or the NES's of the pair
+		if (m == CV_NES) {
+			i = i * 2 + swap;
+			vid_build_field(t, lines, ns_colbk, cv.snd[0], swap ? VID_PRIOR_HIP10 : VID_PRIOR_LUM, false, false, end);
+		} else
+			cv_build_field(t, lines, m == CV_VCS, end);
 		memcpy(b->code, t->code + (NES_SPLIT + 1) * VID_STRIDE, (lines - NES_SPLIT) * VID_STRIDE);
 		t->lines = NES_SPLIT, b->lines = lines - NES_SPLIT - 1, b->code[6] = b->code[b->lines * VID_STRIDE + 6] = 1;
-		t->win = vid_win[vid_cur * 2 + swap], b->win = ns_bot[vid_cur * 2 + swap];
+		t->win = vid_win[i], b->win = ns_bot[i];
 		t->t = !ns_n;		// (0: core 1's stamp as it steps in is the progress; field 0 is entered by VID_START, no stamp)
 		b->next = t;		// (it held the last publish: field n - 2's top's)
 		__dmb();
@@ -237,26 +269,41 @@ static inline int ns_frame(uint8_t pad[2], int drawn)
 		// the inputs (above): the record as nplayer last wrote it, vt_irq's (never in the trace's ring), a byte at a
 		// time (vt_irq runs on this core between them: a stick a line newer at most; SKSTAT copied before KBCODE, so a
 		// pair vt_irq stores between them gives the pair before's SKSTAT with the new code: a press a frame late at
-		// most, never a key down with another's code); a key newly down there, a setting's (vpad_set), any other nothing
+		// most, never a key down with another's code); a key newly down there, a setting's (vpad_set), any other nothing; the other
+		// machines' own (cv.key), but P's: the press that ends a pause leaves a Z in it for the next picture
 		for (int i = 0; i < RAW_REGS; i++)
 			vid_in[i] = vpad_irq.raw[i];
-		uint8_t kd = vid_in[RAW_SKSTAT] & 4 ? 0xFF : vid_in[RAW_KBCODE];
-		if (kd != ns_kd)
-			vpad_set(ns_kd = kd, ns_pad);
-		uint8_t p = nes_pause_key(vid_in);
+		uint8_t kd = vid_in[RAW_SKSTAT] & 4 ? 0xFF : vid_in[RAW_KBCODE], p = nes_pause_key(vid_in);
+		if (kd != ns_kd) {
+			if (m == CV_NES)
+				vpad_set(kd, ns_pad);
+			else if (kd != 0xFF && !p)
+				cv.key = kd & 0x3F;		// (SHIFT is a button)
+			ns_kd = kd;
+		}
 		pause ^= p && !ns_p;	// a P press: paused, or on again
 		ns_p = p;
 		end = vid_stop_req || nes_quit_key(vid_in);
 		if (!end && !pause)
 			break;
-		ns_in = 1, vid_fade_audio(ns_audio, ns_audio[lines - 1], lines);	// the next field's sound: down to 0, or 0 (from 0)
+		ns_in = 1;
+		for (int c = 0; c < nc; c++)
+			vid_fade_audio(cv.snd[c], cv.snd[c][lines - 1], lines);	// the next field's sound: down to 0, or 0 (from 0)
 	}
 	vpad_scan(vid_in, vpad_irq.n, ns_pad);
-	pad[0] = vpad_core(&ns_pad[0], vpad_nes), pad[1] = vpad_core(&ns_pad[1], vpad_nes);
-	ns_k = 0;
+	if (m == CV_NES)
+		pad[0] = vpad_core(&ns_pad[0], vpad_nes), pad[1] = vpad_core(&ns_pad[1], vpad_nes);
+	else {		// the next frame's: the inputs, the machine, the third picture (above), its rows black till they are drawn
+		int i = (vid_cur + 1) % 3;
+		memcpy(cv.raw, vid_in, RAW_REGS);
+		cv.pad = vpad_core(&ns_pad[0], vpad_gb), cv.mach = vid_mstd;
+		cv.top = vid_win[i], cv.bot = ns_bot[i];
+		memset(cv.col, 0, sizeof cv.col);
+	}
+	cv.k = 0;
 	ns_lap = ns_t0 = timer_hw->timerawl;	// (the next frame's parts from here: they add up to its busy time)
 	return 0;
-quit:	// core 1 has left its loop (QUIT): its count is final. The session's fields and repeats for /NESTIME.TXT (game_run)
+quit:	// core 1 has left its loop (QUIT): its count is final. The session's fields and repeats for the time file (game_run)
 	vid_ready = ns_n, vid_underruns = ns_reps();
 	return 1;
 }

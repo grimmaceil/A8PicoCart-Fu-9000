@@ -455,35 +455,37 @@ static void time_cases(void)
 	nes_time_t t;
 	char buf[NES_TIME_TEXT];
 	memset(&t, 0, sizeof t);
-	CHECK(nes_time_text(&t, 0, 0, buf, sizeof buf) < NES_TIME_TEXT && strstr(buf, "mean 0"));	// no frame yet
+	CHECK(nes_time_text("NES", &t, 0, 0, buf, sizeof buf) < NES_TIME_TEXT && strstr(buf, "mean 0"));	// no frame yet
 	for (int i = 0; i < 100; i++) nes_time_add(&t, 12000);
 	nes_time_add(&t, 40000);
 	CHECK(t.n == 101 && t.sum == 1240000 && t.min == 12000 && t.max == 40000 && t.hist[12] == 100 && t.hist[32] == 1);
 	nes_time_add(&t, 100000); CHECK(t.max == 100000 && t.hist[32] == 2);		// a frame over 65 ms as it was
 	nes_time_add(&t, 999); CHECK(t.min == 999 && t.hist[0] == 1);
 	nes_time_add(&t, 31999); nes_time_add(&t, 32000); CHECK(t.hist[31] == 1 && t.hist[32] == 3 && t.n == 105);
-	int n = nes_time_text(&t, 210, 3, buf, sizeof buf);
+	int n = nes_time_text("NES", &t, 210, 3, buf, sizeof buf);
 	CHECK(n > 0 && n < NES_TIME_TEXT && strstr(buf, "mean") && strstr(buf, "min") && strstr(buf, "max") && strstr(buf, "underruns"));
 	CHECK(strstr(buf, "mean 13380") != NULL && strstr(buf, "max 100000") != NULL);	// (1,240,000 + 100,000 + 999 + 31,999 + 32,000) / 105
 	// a session over 18 minutes: 70,000 frames of 16 ms, one bucket past 16 bits (1,120,000,000 us in sum)
 	memset(&t, 0, sizeof t);
 	for (int i = 0; i < 70000; i++) nes_time_add(&t, 16000);
 	CHECK(t.n == 70000 && t.sum == 1120000000u && t.hist[16] == 70000);
-	nes_time_text(&t, 70000, 0, buf, sizeof buf);
+	nes_time_text("NES", &t, 70000, 0, buf, sizeof buf);
 	CHECK(strstr(buf, "NES frames 70000,") && strstr(buf, "mean 16000 ") && strstr(buf, "\n16 70000\r"));
 	// the split's five lines (nes_video.h), after the fields line, before the histogram: a frame's means, drawn / not
 	CHECK(strstr(buf, "underruns 0\r\nframes drawn 0 / not 0, a frame: flash cache misses 0 / 0\r\ncpu and the rest us 0 / 0\r\n"
 		"sound us 0 / 0\r\npicture us 0 / 0, pack us 0 / 0\r\nwaits us 0 / 0\r\nms frames\r\n"));	// none counted: 0s
+	nes_time_text("GB", &t, 70000, 0, buf, sizeof buf); CHECK(strncmp(buf, "GB frames 70000, busy us: mean 16000 ", 37) == 0);	// (session.c: each machine's own)
+	nes_time_text("A26", &t, 70000, 0, buf, sizeof buf); CHECK(strncmp(buf, "A26 frames 70000, busy us: mean 16000 ", 38) == 0);
 	t.s[1] = (nes_split_t){4, {39368, 21560, 3600, 24000, 12003, 4000}};	// 4 drawn: 9842 misses, 5390, 900, 6000, 3000.75, 1000 us
 	t.s[0] = (nes_split_t){3, {6621, 12780, 2700, 0, 0, 36002}};			// 3 not: 2207, 4260, 900, 0, 0, 12000.67 (rounded down)
-	nes_time_text(&t, 70000, 0, buf, sizeof buf);
+	nes_time_text("NES", &t, 70000, 0, buf, sizeof buf);
 	CHECK(strstr(buf, "underruns 0\r\nframes drawn 4 / not 3, a frame: flash cache misses 9842 / 2207\r\ncpu and the rest us 5390 / 4260\r\n"
 		"sound us 900 / 900\r\npicture us 6000 / 0, pack us 3000 / 0\r\nwaits us 1000 / 12000\r\nms frames\r\n16 70000\r\n"));
 	memset(&t, 0xFF, sizeof t);						// the longest text: every number at its widest but the three counts,
 	t.n = t.s[0].n = t.s[1].n = 1;					// 1 (every mean 10 digits): 903 characters less those counts' 27
-	CHECK(nes_time_text(&t, 0xFFFFFFFF, 0xFFFFFFFF, buf, sizeof buf) == 903 - 27 && 903 < NES_TIME_TEXT);
+	CHECK(nes_time_text("NES", &t, 0xFFFFFFFF, 0xFFFFFFFF, buf, sizeof buf) == 903 - 27 && 903 < NES_TIME_TEXT);
 	t.s[0].n = t.s[1].n = 0xFFFFFFFF;				// (the counts at 10 digits: their twelve means 1)
-	CHECK(nes_time_text(&t, 0xFFFFFFFF, 0xFFFFFFFF, buf, sizeof buf) == 903 - 9 - 12 * 9);
+	CHECK(nes_time_text("NES", &t, 0xFFFFFFFF, 0xFFFFFFFF, buf, sizeof buf) == 903 - 9 - 12 * 9);
 }
 
 // nplayer.h (tools/mkrom.py, from nplayer.asm): the sign-in page's bytes the menu and its reboot stub look for are

@@ -286,7 +286,7 @@ for u in infones/InfoNES infones/K6502 infones/InfoNES_pAPU nes_mapper0 nes_port
 	g++ -std=gnu++17 -O2 -DNDEBUG -I"$HERE/nes/shim" -I"$FW/nes" -I"$FW/nes/infones" -I"$FW/nes/shim" -I"$FW" \
 		-c "$FW/nes/$u.cpp" -o "$OUT/vsimo/${u#*/}.o"
 done
-for u in "$HERE/video/vsim.c" "$FW/nes_video.c" "$FW/vpad.c" "$FW/video.c" "$FW/inflate.c"; do
+for u in "$HERE/video/vsim.c" "$FW/nes_video.c" "$FW/cvideo.c" "$FW/vpad.c" "$FW/video.c" "$FW/inflate.c"; do
 	gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/vsimo/$(basename "$u" .c).o"
 done
 g++ "$OUT/vsimo"/*.o -lm -o "$OUT/vsim"

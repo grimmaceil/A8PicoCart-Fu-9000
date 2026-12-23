@@ -71,6 +71,7 @@
 #include "video.h"
 #include "vplayer.h"
 #include "nplayer.h"
+#include "cplayer.h"
 #include "bigcart.h"
 #include "bank3.h"
 #include "reader.h"
@@ -2075,13 +2076,14 @@ static int vid_seek(void *ctx, uint32_t off)
 }
 
 // A session's transport, its open's tail (video_open, game_open): the four windows from cart_ram's start, zeros and
-// the player's part at $BE10 (bin: vplayer's or nplayer's, VP_LEN bytes at VP_BASE, nplayer's the same), the 6502's
+// the player's part at $BE10 (bin: vplayer's, nplayer's or cplayer's, VP_LEN bytes at VP_BASE, the others' the same), the 6502's
 // RAM image img, the ring zeroed with slot 0 on window 0 (its links the session's), no field, no key, the trace
 // empty and kept until the run's end (video_run's, game_run's). In flash, once an open
 void __attribute__((noinline)) vid_session_open(const uint8_t *img, const uint8_t *bin)
 {
-	_Static_assert(VP_BASE == NP_BASE && VP_LEN == NP_LEN && VP_MARK == VID_MARK && NP_MARK == VID_MARK,
-		"vplayer.asm's and nplayer.asm's window part at one place, their MARK video.h's");
+	_Static_assert(VP_BASE == NP_BASE && VP_LEN == NP_LEN && VP_MARK == VID_MARK && NP_MARK == VID_MARK &&
+		GP_BASE == NP_BASE && GP_LEN == NP_LEN && GP_MARK == VID_MARK && AP_BASE == NP_BASE && AP_LEN == NP_LEN && AP_MARK == VID_MARK,
+		"vplayer.asm's, nplayer.asm's and both cplayer.asm's window part at one place, their MARK video.h's");
 	for (int w = 0; w < 4; w++) {
 		vid_win[w] = &cart_ram[w * VID_WIN_SIZE];
 		memset(vid_win[w], 0, VID_WIN_SIZE);
@@ -2146,7 +2148,8 @@ static int video_open(const char *path, char *msg)
 
 // a fault while a video plays (hardfault_report): every line of every
 // field in mode 9 with a red COLBK, so a frozen picture says which core
-// stopped: red, core 0 (core 1 still serves the fields)
+// stopped: red, core 0 (core 1 still serves the fields). (Game Boy, 2600:
+// these two bytes are COLPF0 and COLPF1, two of the picture's four colours: both red, $41 the darker)
 static void __not_in_flash_func(video_fault_paint)(void)
 {
 	for (int i = 0; i < VID_RING; i++)

@@ -134,7 +134,7 @@ SECTIONS
        __ram_deferred_func's, BC_RAM's, FT_RAM's and bc800.S's .ram_deferred.<f>) or, a game core's, its files. ld
        gives a section to its first match: the slots come before .data, whose *(.time_critical*) *(.ram_deferred*)
        keep the rest resident, crt0's copy: the fault path, the SDK's flash writes and mutexes (they run with XIP
-       off), bc_ssi, bc_leave, bc8_preflight (a cart's and an XEX's load, USB's flash test), and a RAM function given
+       off), bc_ssi, bc_leave, bc8_preflight (a cart's, an XEX's and a game's load, USB's flash test), and a RAM function given
        no set here (the games' slot comes after .data, so .data leaves their files out). NOCROSSREFS: a call from one
        set into another of its slot fails the link. Every input section here is 4-aligned (every bus loop's also
        a multiple of 4 long): each function keeps its address mod 4, so every pc-relative offset (tests/engine_identity.py) */

@@ -673,7 +673,7 @@ int nes_frame(uint8_t pad[2], int drawn)
 	xpic[n & 7] = npic - !drawn;
 	xmade = n + 1;
 	nlv = 0;
-	int r = ns_frame(pad, drawn);
+	int r = ns_frame(CV_NES, pad, drawn);
 	made();
 	if (in_pause && !r) {		// (the press that ended it: the emulator on)
 		if (pauses == 1)
@@ -1433,7 +1433,7 @@ static int nes_end(int r)
 		&& (under ? reps > 0 : reps == 0 && (long)(vid_seq >> 1) >= (miss_f < 0 ? key_at - 3 - 2 * (rs + rb + sl + sp) : miss_f - 5))	// (quit=: field 0 starts in frame 3 or 4)
 		&& kok && pok && aok && split && tok && eok;
 	char t[NES_TIME_TEXT], q[48] = "still in its session", rst[80] = "", pd[768];
-	nes_time_text(&ns_time, ns_n, ns_reps(), t, sizeof t);
+	nes_time_text("NES", &ns_time, ns_n, ns_reps(), t, sizeof t);
 	if (back_frame >= 0)
 		snprintf(q, sizeof q, "back %ld fields after it", back_frame - quit_frame);
 	if (rs)
@@ -1604,7 +1604,7 @@ int main(int argc, char **argv)
 		fpal = gpal;
 		pfirst = mpal ? 8 : 16, prows = mpal ? 239 : 224;		// (NES line y on scan line y + 8: NTSC 8-231, PAL 0-238)
 		core0_open(NULL);			// (vid_session_open's model: the windows, the ring, no field)
-		ns_open(cart_ram + 4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t));
+		ns_open(cart_ram + 4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t), nplayer_bin, 4);
 		memcpy(in_val, (const void *)vpad_irq.raw, RAW_REGS);	// (nothing read yet: ns_open's idle record)
 		if (nes_start(g, list, (uintptr_t)g)) { printf("%s: nes_start failed\n", file); return 2; }
 		core1_start();
