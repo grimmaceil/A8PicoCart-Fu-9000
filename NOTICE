@@ -1,0 +1,124 @@
+A8PicoCart Fu 9000: whose work is in this repository, and on what terms
+
+A fork of Robin Edwards's A8PicoCart, https://github.com/robinhedwards/A8PicoCart
+FW below is source/Pico VSCode Project/a8_pico_cart.
+
+
+1. A8PicoCart, the original: NO LICENCE GIVEN
+
+Robin Edwards (electrotrains). The hardware, the firmware this one builds on
+and the menu are his; upstream has no licence file, so all rights in them stay
+his. Inside them: the XEX loader and OS modifications by Jonathan Halliday
+(flashjazzcat), also without a licence, and three cartridge types by Abel
+(ascrnet). This fork changed many of these files; that gives them no licence.
+
+    .gitattributes, README.md (his text is in it), A8PicoCart Manual.pdf
+        (made again by this fork, his text and pictures in it), cartridge
+        shell 3d print files/, images/ (this fork's pictures among his), pcbs/
+    source/Atari Boot ROM/: A8PicoCart.asm, convert.bat, keytable.bin, and
+        xxd.exe (a program of others that upstream ships)
+    FW/: .vscode/, CMakeLists.txt, atari_cart.c, atari_cart.h,
+        fatfs_disk.c, fatfs_disk.h, flash_fs.c, flash_fs.h, main.c,
+        msc_disk.c, myboard.h, rom.h (A8PicoCart.asm assembled), and the bus
+        loops cart_engines.h and bank3_engines.h, this fork's files, which
+        hold or follow atari_cart.c's
+
+
+2. The NES core: GNU GPL, FW/nes/
+
+InfoNES v0.93J, (c) 1999-2004 Jay's Factory (Jay Kumogata). GPL version 2
+    ("GPL2" in its readme.html, no "or later"): FW/nes/infones/doc/GPL2.
+    The author's later repository, https://github.com/jay-kumogata/InfoNES,
+    carries the Apache License 2.0; nothing there says it covers v0.93J.
+pico-infones, Shuichi Takano. GPL version 3: FW/nes/infones/LICENSE.
+    https://github.com/shuichitakano/pico-infones
+pico-infonesPlus, Frank Hoedemakers and PicoPlus-devel. GPL version 3.
+    https://github.com/PicoPlus-devel/pico-infonesPlus commit 9be9fbf, where
+    the files come from; every edit is in FW/nes/infones/UPSTREAM.md.
+
+nes_port.cpp, nes_mapper0.cpp and shim/ are this fork's, written to these
+three projects' interfaces, and go under the GPL with them.
+
+
+3. The Game Boy core: MIT, FW/gb/ (every notice: FW/gb/LICENSE)
+
+Peanut-GB, (c) 2018-2023 Mahyar Koshkouei.
+    https://github.com/deltabeard/Peanut-GB commit d0bcca7: the core.
+SameBoy, (c) 2015-2019 Lior Halphon.
+    https://github.com/LIJI32/SameBoy: parts inside Peanut-GB.
+pico-gameboy, (c) 2023 Ilya Maslennikov.
+    https://github.com/xrip/pico-gameboy commit ef43fce: its minigb_apu; the
+    sprites, the window's latch, the VBlank interrupt's delay.
+minigb_apu / MiniGBS, (c) 2017 Alex Baines, (c) 2019 Mahyar Koshkouei.
+    https://github.com/baines/MiniGBS: where the sound code comes from.
+CrankBoy, (c) 2024-2025 its contributors, (c) 2023-2024 Risolvi Productions,
+    (c) 2023 Paul Sorensen, (c) 2018-2022 Mahyar Koshkouei, (c) 2015-2019
+    Lior Halphon. https://github.com/CrankBoyHQ/crankboy-app commit ca3a78e:
+    the line by table lookup, the covered-pixel skip, the batch idea.
+
+gb_core.c is this fork's, under the same licence. What was taken and what was
+changed: FW/gb/UPSTREAM.md.
+
+
+4. The Atari 2600 core: GNU GPL version 3, FW/vcs/ (FW/vcs/LICENSE)
+
+Pi2600, (C) 2026 Ivan Vettori. GPL version 3.
+    https://github.com/ivanvddr/Pi2600 commit 74ed86f. The core was written
+    after reading it and follows its shape, so it is under its licence.
+Stella, (c) 1995-2024 Bradford W. Mott, Stephen Anthony and the Stella Team.
+    GPL version 2 or any later version. https://github.com/stella-emu/stella
+    release 7.0: what a 2600 does cycle by cycle, the byte patterns that tell
+    the cartridge boards apart (most of them from MESS, Stella says), the test
+    for extra RAM. None of its code is copied.
+
+What is whose: FW/vcs/UPSTREAM.md.
+
+
+5. Libraries and pieces
+
+Raspberry Pi Pico SDK 1.5.1, (c) 2020 Raspberry Pi (Trading) Ltd.,
+    BSD-3-Clause, https://github.com/raspberrypi/pico-sdk: linked, and
+    FW/boot2_a8picocart.S, memmap_custom.ld and pico_sdk_import.cmake are its
+    files, the first two changed.
+TinyUSB, (c) Ha Thach, MIT, https://github.com/hathach/tinyusb: linked, and
+    FW/tusb_config.h and usb_descriptors.c come from its examples.
+FatFs R0.15, (C) 2022 ChaN, its own BSD-style licence (the head of each
+    file), http://elm-chan.org/fsw/ff/: FW/fatfs/.
+puff.c, Mark Adler, zlib licence, https://github.com/madler/zlib
+    (contrib/puff): FW/inflate.c and .h follow its structure.
+libgcc (GPL with the GCC Runtime Library Exception) and newlib (each part's
+    own notice), linked from the Arm GNU Toolchain.
+Two palettes, tools/a8video/ntsc.act and pal_vbxe126.act, from the MiSTer
+    Atari800 core, put there by Wojciech Mostowski,
+    https://github.com/MiSTer-devel/Atari800_MiSTer; FW/colortab.h is made
+    from them.
+tests/ghdl/tb_vplayer.vhd: from the same core's bench, itself from Mark
+    Watson's Atari800 core, (c) 2013 Mark Watson: free for non-commercial
+    use, ask him for any other.
+rp2040js, (c) 2021 Uri Shaked, MIT, https://github.com/wokwi/rp2040js, with
+    the RP2040's boot ROM, Raspberry Pi, BSD-3-Clause: tests/sim/vendor/, for
+    the tests only.
+video/SAMPLE.A8V: a clip that belongs to others; video/README.md says whose.
+
+
+6. This fork's own files: MIT
+
+grimmaceil, developed with Claude (Anthropic). LICENSE has the text and the
+list.
+
+
+7. The firmware as a whole
+
+firmware/a8_pico_cart-v0.3-6bdab837.uf2 is sections 1, 5 and 6 only: no NES,
+Game Boy or 2600. A firmware built from this source today is all of the above
+in one program. Building it and running it on your own cart asks for nothing.
+Giving it to others does, and two things stand in the way:
+
+- The GPL covers the whole program then, and section 1's authors have given
+  no licence; only they can. (The public v0.3 stands on their code too.)
+- GPL version 2 without "or later" (InfoNES) and GPL version 3 (pico-infones,
+  pico-infonesPlus, Pi2600) can't be combined in a program given to others:
+  https://www.gnu.org/licenses/gpl-faq.html#v2v3Compatibility
+
+The MIT licence on section 6 changes neither. The question is open, and
+nothing built from this source is published until it is settled.

@@ -1,0 +1,56 @@
+This licence covers the files listed at its end, and no others. Whose the
+rest of this repository is, and on what terms, is in NOTICE: some of it is
+under the GNU GPL, and some has no licence at all.
+
+MIT License
+
+Copyright (c) 2026 grimmaceil
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+The files (each checked against the upstream import, commit fb0b361):
+
+.gitignore  CITATION.cff  NES-to-Atari-display-spec.md  build.sh  index.html
+
+docs/
+    but what docs/manual/ quotes from the original's manual
+
+firmware/README.md
+
+source/Atari Boot ROM/
+    banner.asm  banner.inc  cplayer.asm  nplayer.asm  version.inc
+    vplayer.asm
+
+source/Pico VSCode Project/a8_pico_cart/
+    arena.h  atr_dev.c  atr_dev.h  atr_sio.c  atr_sio.h  atr_tpl.c
+    atr_tpl.h  atx.c  atx.h  bank3.h  banner.c  banner.h  basic_rom.c
+    basic_rom.h  bc800.S  bigcart.c  bigcart.h  bus_timing.h  cas.c  cas.h
+    cplayer.h  cvideo.c  cvideo.h  flash_test.c  flash_test.h
+    flash_verdict.h  menu_names.c  menu_names.h  nes_video.c  nes_video.h
+    nplayer.h  prn_files.c  prn_files.h  reader.c  reader.h  remember.c
+    remember.h  reset_sled.c  reset_sled.h  session.c  session.h
+    timing_log.c  video.c  video.h  vpad.c  vpad.h  vplayer.h
+
+tests/
+    but tests/sim/vendor/ and tests/ghdl/tb_vplayer.vhd
+
+tools/
+    but tools/a8video/ntsc.act and tools/a8video/pal_vbxe126.act
+
+video/README.md
