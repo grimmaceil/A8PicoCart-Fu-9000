@@ -966,6 +966,11 @@ the path from the RAM vector table to the release, `isr_hardfault` and
 `hardfault_report`, is RAM code, since md5 80abe109). `video_run.sh` runs
 it in a video and in a NES session.
 
+Game Boy and 2600 games: `video_run.sh` plays the made-up ones (`tests/gb/mkgb.py`,
+`tests/vcs/mka26.py`), and one of yours each with `GB_ROM=` and `A26_ROM=`. Every line's 160
+pixels and sound level are compared with `tests/cores` given the same keys; ANTIC's
+fetches are on cycles 20-98. RESET and the cart's button in such a session: `vsim` only.
+
 A NES game (`NES_ROM=GAME.NES`: the user's, never in the repo; without it
 `video_run.sh` prints a SKIP line): `video_sim.mjs` takes a `.NES` in an
 `.A8V`'s place. The menu opens it as a video (`$D501` = 6), the same launch

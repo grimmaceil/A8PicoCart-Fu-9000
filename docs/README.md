@@ -6,9 +6,8 @@
 [SESSION-2026-12-21.md](SESSION-2026-12-21.md). The rest of this page is from 2026-12-13, with
 rows added.
 
-What each document is for. **Start a new session with
-[SESSION-2026-12-13.md](SESSION-2026-12-13.md) and
-[400-800-PORT.md](400-800-PORT.md), "Start here".**
+What each document is for. How the 400/800 is served:
+[400-800-PORT.md](400-800-PORT.md), "Start here".
 
 ## The project's record (current state first)
 
