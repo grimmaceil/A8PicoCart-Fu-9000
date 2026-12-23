@@ -2,6 +2,12 @@
 
 None of these need an Atari.
 
+**From v0.3.23: Game Boy and Atari 2600 games.** Their tests are a section
+of their own: [The Game Boy's and the 2600's
+cores](#the-game-boys-and-the-2600s-cores-coresrunsh). The menu's part:
+`nestest`, at the end of [the bus simulation's](#bus-simulation-simrun_allsh)
+section.
+
 **From v0.3.19: the XIP cache fills a word a miss.** `sim/bus_sim.mjs`'s
 cache model (core 0's loads through the cached window, core 1's reads
 ahead) fills only the 4-byte word read, not its 8-byte line, as measured
@@ -936,8 +942,8 @@ A NES game (`NES_ROM=GAME.NES`: the user's, never in the repo; without it
 `video_run.sh` prints a SKIP line): `video_sim.mjs` takes a `.NES` in an
 `.A8V`'s place. The menu opens it as a video (`$D501` = 6), the same launch
 and player, and the firmware's emulator runs on core 0, a field a NES frame
-(`nes_run`: the flash at 125 MHz; rp2040js's SSI takes `bc_ssi`'s change
-as it is). Checked besides the pins: one VID_START, every record PRIOR
+(`game_run`; the flash at the menu's 62.5 MHz from v0.0.26, at 125 before).
+Checked besides the pins: one VID_START, every record PRIOR
 `$41` and COLBK 0, the sound volume only (the emulator's levels aren't
 expected), each display line's 40 bytes those of the window the field
 names (read out of the firmware's RAM as core 1 starts the field), field
@@ -984,6 +990,60 @@ Task D5's is `NES_SMB3` (Super Mario Bros 3 (U) (PRG 1), 393,232,
 core: every latch 0-255 to the line its handler's bank switch shows from,
 the level (left without `$E000`: entered again at once), I, `CLI`, `PLP`,
 `RTI`, and `$E000` taking a waiting one back.
+
+## The Game Boy's and the 2600's cores: `cores/run.sh`
+
+Linux/WSL; gcc, the Arm tools, Python 3 and Node. Nothing of anyone's game is
+in the repository: the test games are made up, by scripts, and each script
+works out what they must show by itself, from the consoles' documents, not from
+the core.
+
+    tests/cores/run.sh gb|vcs host|arm ROM [FRAMES] [OUTDIR]
+    tests/cores/run.sh self
+    tests/gb/run_gb.sh [gate]
+    [A26_DIR=DIR] tests/vcs/run_vcs.sh [host]
+    python3 tests/test_cplayer.py
+
+- **`cores/run.sh`**: the firmware's own core and `cvideo.c`, without the
+  cart, the ROM's sectors scattered as on the drive. `host`: on the PC with
+  the address sanitizer. `arm`: as Cortex-M0+ code in rp2040js, with the speed
+  gate. Both print a hash of all pictures and one of all sound, so the two
+  must say the same; the inputs are random play unless `SCRIPT` gives them.
+  `OUTDIR` gets pictures (`SHOTS`: which frames) and the sound. Exit 1: a rule
+  or the gate failed; 3: the core refused the file, with its message. `self`
+  is the harness's own test, on a made-up core: right and broken ones, each
+  of which must end as it should.
+- **The speed gate** (`cores/arm.mjs`): the core at 250 MHz, all code in RAM,
+  the game in flash at 62.5 MHz through the cache as measured on the
+  board (a miss fills one word, 112 clocks more than a hit). Each frame's time
+  and 10% on top, through the session's rule of one field ahead: no field
+  late, 15.0 ms or less on average. It is a simulated Pico: the real one's
+  verdict is the underruns in `/GBTIME.TXT` and `/A26TIME.TXT`.
+- **`gb/run_gb.sh`**: `mkgb.py`'s games, one a mapper (MBC1, 2, 3, 5), each
+  picture pixel by pixel in both views and all five brightnesses, all the
+  sound, on the PC and as M0+ code; the headers and sizes the core must
+  refuse, each with its message. With the free test ROMs in
+  `.superpowers/roms/gb` (git-ignored; without them `SKIP`): blargg's
+  `cpu_instrs` and `instr_timing`, dmg-acid2 and rtc3test, against their
+  pictures. Then the gate: two worst cases made for it, the free
+  games, and the user's own in `GB_DIR` (read only). `gate`: that alone.
+- **`vcs/run_vcs.sh`**: `mka26.py`'s cartridges, every pixel of their lines: a
+  colour a line, the sprites and their copies, `RESP0` in the middle of the
+  picture, `HMOVE`, the playfield, the collisions, the switches, the paddles,
+  two tones, a mark from every bank of every board; an NTSC and a PAL game on
+  the four Ataris. Then the gate, and with `A26_DIR` (the user's games, read
+  only; without it `SKIP`) on 14 games known by their CRC-32, 300 frames each,
+  whose pictures and sound must be the same on the PC and as M0+ code.
+  `host`: without the M0+.
+- **`test_cvideo.c`**: what the two share: the four display lists and the
+  record of every scan line, against bytes written out by hand.
+- **`test_cplayer.py`**: the 6502's side, `cplayer.h`'s own bytes cycle by
+  cycle with ANTIC's DMA: each of the six registers once a line, on its cycle;
+  every `WSYNC` by cycle 103; the split, the inputs, the end. 16 runs (both
+  players, NTSC and PAL, two pictures each, both `WSYNC` releases) and three
+  controls that must fail.
+
+Every game of a folder at once: the bench's `cores`, below.
 
 ## The bench: `bench.py`
 
@@ -1572,6 +1632,13 @@ and to compare with the hand-played core 1 of before, `echoc1`, `ppbsystick`, `c
 Each run's report ends with the Pico's time simulated and how long that took.
 (`bchot`, `bcacct`, `bigstats`, `b3rows` and `buf16`, described above as they were, went with the XL/XE's own engines in v0.2.19.)
 
+**The consoles' games in the menu: `nestest`** (`fs=flashfs-n.img`, on both
+buses). Made-up files, a good and a bad one of `.NES`, `.GB`, `.GBC` and `.A26`:
+listed; a good one opened answers 6 (the player's launch), a bad one 4 with its
+core's own message; an 8K `.ROM` and `.BIN` still get the Atari cartridges' type
+list (9); `.FDS` and `.NSF` are not listed. `nestest=ctl` expects one entry more
+and must fail.
+
 What the simulation can't do: rp2040js isn't cycle-exact and models no
 analogue effects or flash timing; it can't emulate flash writes (only
 `usb_sim.mjs` below does the firmware's writes itself); and it only knows
@@ -1804,7 +1871,8 @@ of room).
 
 Run by `run_tests.sh`. Every tracked text file is checked for a home folder
 (as Windows, WSL, Git Bash or Linux write it), a network share, and e-mail
-addresses other than GitHub's noreply ones; it lists the lines and exits 1
+addresses other than GitHub's noreply ones; and no game file may be tracked
+(`.nes`, `.fds`, `.nsf`, `.gb`, `.gbc`, `.a26`). It lists the lines and exits 1
 if it finds any. Binary files, the generated ROM headers and FatFs are
 skipped, and so are its own patterns. The rule (the user's): no personal
 paths or details in the repository; the docs say "a backup on the user's
