@@ -31,20 +31,27 @@ cp "$OUT/ALPHA.CAR" "$OUT/PACMAN.CAR"; cp "$OUT/SHORT.ATR" "$OUT/DISK1.ATR"; cp 
 "$OUT/mkflashfs" "$HERE/sim/flashfs-s.img" "$OUT/ALPHA.CAR" GAMES/ "$OUT/PACMAN.CAR" "$OUT/DISK1.ATR" "$LONG" > /dev/null
 # flashfs-n.img: a NES game in the menu (bus_sim.mjs nestest): GAME.NES and tiny.nes, made-up iNES files (a 16K program
 # and 8K of graphics, the pattern's bytes: no game of anyone's), BAD.NES (ALPHA.CAR's bytes: an Atari cartridge
-# renamed), GAME.ROM and GAME.BIN (8K without a header), GAME.FDS and GAME.NSF (not listed)
+# renamed), GAME.ROM and GAME.BIN (8K without a header), GAME.FDS and GAME.NSF (not listed); GAME.GB and GAME.GBC (32K, no
+# mapper, the header's sum right), GAME.A26 (4K), and what the menu refuses: BAD.GB (no such sum), BAD.GBC (for the colour
+# machine alone, $C0), BAD.A26 (ALPHA.CAR: no 2600 cartridge's size)
 python3 - "$OUT" <<'PY'
 import sys
 o = sys.argv[1] + '/'
-pat = bytes((((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff for p in range(24576))
+pat = bytes((((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff for p in range(32768))
 for n in ('GAME.NES', 'tiny.nes'):
-    open(o + n, 'wb').write(b'NES\x1a\x01\x01' + bytes(10) + pat)
+    open(o + n, 'wb').write(b'NES\x1a\x01\x01' + bytes(10) + pat[:24576])
 for n in ('GAME.ROM', 'GAME.BIN'):
     open(o + n, 'wb').write(pat[:8192])
 open(o + 'GAME.FDS', 'wb').write(b'FDS\x1a\x01' + bytes(11) + pat[:8192])
 open(o + 'GAME.NSF', 'wb').write(b'NESM\x1a\x01' + bytes(122) + pat[:8192])
+for n, colour in (('GAME.GB', 0), ('GAME.GBC', 0x80), ('BAD.GBC', 0xC0)):
+    h = pat[0x134:0x143] + bytes((colour, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+    open(o + n, 'wb').write(pat[:0x134] + h + bytes((-sum(h) - 25 & 255,)) + pat[0x14E:])
+open(o + 'BAD.GB', 'wb').write(pat)
+open(o + 'GAME.A26', 'wb').write(pat[:4096])
 PY
-cp "$OUT/ALPHA.CAR" "$OUT/BAD.NES"
-( cd "$OUT" && ./mkflashfs "$HERE/sim/flashfs-n.img" GAME.NES tiny.nes BAD.NES GAME.ROM GAME.BIN GAME.FDS GAME.NSF > /dev/null )
+cp "$OUT/ALPHA.CAR" "$OUT/BAD.NES"; cp "$OUT/ALPHA.CAR" "$OUT/BAD.A26"
+( cd "$OUT" && ./mkflashfs "$HERE/sim/flashfs-n.img" GAME.NES tiny.nes BAD.NES GAME.ROM GAME.BIN GAME.FDS GAME.NSF GAME.GB GAME.GBC GAME.A26 BAD.GB BAD.GBC BAD.A26 > /dev/null )
 # flashfs-big.img: seven made-up cartridges over 128K (CAR types 30, 31, 32, 42, 61, 64, 75:
 # bigcart.h), each payload byte BIGPAT of its place (bus_sim.mjs has the same
 # rule, so no file of anyone's is needed)
