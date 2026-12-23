@@ -1,8 +1,8 @@
 /**
  * The arena: cart_ram (atari_cart.c), one array for every session. Each session's places in it are here and
  * nowhere else, each session's proof beside them (docs/superpowers/specs/2026-12-19-cart-ram-shrink-design.md §6,
- * with the NES's row). A session is what the cart is doing; one session's pointers never reach into the next.
- * Offsets in bytes from cart_ram's start.
+ * with the NES's row; the Game Boy's and the 2600's: 2026-12-23-gb-2600-design.md §7). A session is what the cart
+ * is doing; one session's pointers never reach into the next. Offsets in bytes from cart_ram's start.
  *
  * Two places are fixed by the Atari side alone: timed loops hold them as literal words (tests/engine_identity.py
  * prints any such word that moves): bank 3's RAM right after the cartridge engine (emulate_bank3,
@@ -54,40 +54,53 @@
 // atr_buf, fno, namePath, errorBuf, real objects, bigcart.c writes errorBuf, the disks' bus loops atr_buf): made
 // and used inside one command, at start (main()'s strike of Remember, before vtrace_dump: above the trace), in the
 // menu (Remember's record after load_file: above a cartridge's bank 3 RAM) or in ATR mode (with bank 3's RAM),
-// never read across a state change. A NES game's sector list lies over it from OPEN_ITEM (copied there after the
-// feed's last errorBuf) to the session's end (nothing writes the work area in a session), the reader's index while
-// it is open (every command closes the reader first)
+// never read across a state change. A Game Boy cartridge's RAM lies over it (its last 3,664 bytes) from the core's
+// open, after the feed's last errorBuf and game_open's last use of its path, to the session's end: nothing reads the
+// work area after the open, nothing writes it in a session. The reader's index lies over it while it is open (every
+// command closes the reader first)
 #define AR_WORK_SIZE	3664
-#define AR_WORK			(ARENA_SIZE - AR_WORK_SIZE)							// 98,312
+#define AR_WORK			(ARENA_SIZE - AR_WORK_SIZE)							// 124,604 (without the logs 85,508)
 // NES (A8_LOG only: its inputs come through the trace): the windows (the views' tops), the ring and nplayer's
 // image as the video's; the emulator's RAM and the flash clock's way back (bc_env_t: read while the SSI changes,
 // so RAM) where a video has its stream and file; above the trace the four bottoms' blocks (Task P2, nes_video.h:
 // NES_BOT_SIZE each, a bottom view's $B6B8-$BFFF, its NES lines 192-238 and the player's part; the view itself
 // starts NES_BOT_AT before its block, over the block before or the trace, inside cart_ram, never written
 // through), the file's sector list (2 bytes a 512-byte sector, the slot bigcart_feed's list has: its place fixed
-// for every step of the cartridge engine, read all session), over a video's own and the menu's work area. The
-// program and the graphics are read in place in flash (nes_video.c's views: Task D2 took the 8K graphics copy out).
-// Nothing below the trace moved. At OPEN_ITEM the cart's feed makes the list at 0 and checks the file with its
+// for every step of the cartridge engine, read all session), over a video's own. The program and the graphics are
+// read in place in flash (nes_video.c's views: Task D2 took the 8K graphics copy out). At OPEN_ITEM the cart's feed makes the list at 0 and checks the file with its
 // bc_env_t at BC8_ENV_AT (bigcart.h): in the windows and the emulator's heap, both written only after it (game_open:
 // the list copied here, nes_start, the windows). /NESTIME.TXT's text at 0 after the session, the windows dead
 #define AR_NES_HEAP		(AR_VID_IMG + 2 * VID_BLOCK)						// 44,352: nes_alloc's NES_HEAP
 #define AR_NES_BOT		(AR_VT + sizeof(vtrace_t))							// 88,372: 4 x NES_BOT_SIZE, 9,504
 #define AR_NES_SEC		(AR_NES_BOT + 4 * NES_BOT_SIZE)						// 97,876: NES_SECTORS x 2, 4,098
-#define AR_NES_END		((AR_NES_SEC + NES_SECTORS * 2 + 3) & ~3u)			// 101,976 (in words: AR_WORK's)
-// cart_ram's size, the largest row: a NES session's with the logs (101,976), the menu's work area after a video's
-// own without (89,172); every other row's end is asserted below it
-#define ARENA_SIZE		(A8_LOG ? AR_NES_END : ((AR_VID_LAST + 4) & ~3u) + AR_WORK_SIZE)
+#define AR_NES_END		((AR_NES_SEC + NES_SECTORS * 2 + 3) & ~3u)			// 101,976
+// Game Boy, 2600 (cvideo.h; A8_LOG only, as the NES): the NES's places but these. Three pictures, in turn, not four:
+// core 1 can show the last two while the next is drawn. So the windows' fourth 8K holds the file's sector list, read
+// all session (2 bytes a 512-byte sector: a 2 MB game's 4,096 fill it), and the bottoms' blocks are three, the Game
+// Boy cartridge's RAM (32K; more is refused) right after them. The core's state lies at AR_NES_HEAP, CV_HEAP bytes
+// (cvideo.h), up to the trace. The feed makes the list at 0 and vid_session_open clears the windows, so it waits at
+// AR_GB_RAM in between, below the menu's work area, which the open still needs then
+#define AR_CV_SEC		(3 * VID_WIN_SIZE)									// 24,576: 8,192
+#define AR_CV_BOT		AR_NES_BOT											// 88,372: 3 x NES_BOT_SIZE, 7,128
+#define AR_GB_RAM		(AR_CV_BOT + 3 * NES_BOT_SIZE)						// 95,500: 32,768
+#define AR_CV_END		(AR_GB_RAM + 32768)									// 128,268
+// cart_ram's size, the largest row: a Game Boy session's with the logs (128,268), the menu's work area after a
+// video's own without (89,172); every other row's end is asserted below it
+#define ARENA_SIZE		(A8_LOG ? AR_CV_END : ((AR_VID_LAST + 4) & ~3u) + AR_WORK_SIZE)
 _Static_assert(AR_CART_END % 4 == 0 && AR_BANK3 + BANK3_SIZE <= ARENA_SIZE, "a cartridge, bank 3's RAM after it");
 _Static_assert(BIGCART_MAX_SECTORS * 2 <= AR_BANK3 && XEX_CAS_LIST + 64 * 2 <= AR_BANK3, "the feed below bank 3's RAM: an XEX's list; a CAS's file and its list");
 _Static_assert(AR_VT % 4 == 0 && AR_VT + A8_LOG * sizeof(vtrace_t) <= ARENA_SIZE, "the video, its trace after its file");
 _Static_assert(AR_VID_COLBK >= AR_VT + A8_LOG * sizeof(vtrace_t) && AR_VID_COLBK >= AR_BANK3 + BANK3_SIZE && AR_VID_LAST < ARENA_SIZE,
 	"a video's own above its trace and bank 3's RAM");
 _Static_assert(AR_WORK > AR_VID_LAST && AR_WORK % 4 == 0, "the menu's work area above a video's own (so above the trace and bank 3's RAM)");
-_Static_assert(AR_NES_HEAP % 4 == 0 && AR_NES_HEAP + NES_HEAP <= AR_VT && AR_NES_SEC % 4 == 0
+_Static_assert(AR_NES_HEAP % 4 == 0 && AR_NES_HEAP + NES_HEAP <= AR_VT && AR_NES_SEC % 4 == 0 && AR_NES_END <= AR_CV_END
 	&& NES_TIME_TEXT <= AR_VID_RING, "a NES session around the trace; /NESTIME.TXT's text over the windows");
 _Static_assert(BC8_SEC_AT + NES_SECTORS * 2 <= AR_VID_RING && BC8_ENV_AT >= AR_NES_HEAP && BC8_ENV_AT + sizeof(bc_env_t) <= AR_NES_HEAP + NES_HEAP,
 	"the feed's list for a NES file in the windows, its read check's bc_env_t in the emulator's heap: both after the check");
 _Static_assert(AR_NES_BOT % 4 == 0 && NES_BOT_SIZE % 4 == 0 && AR_NES_BOT >= NES_BOT_AT, "the bottoms' blocks in words, their views inside cart_ram");
+_Static_assert(AR_CV_END == 128268 && (!A8_LOG || ARENA_SIZE == AR_CV_END), "the Game Boy's row ends the arena (the release build's stays its own)");
+_Static_assert(AR_CV_SEC + (2 << 20) / 512 * 2 <= AR_VID_RING && AR_NES_HEAP + 27440 <= AR_VT && (!A8_LOG || AR_GB_RAM + (2 << 20) / 512 * 2 <= AR_WORK),
+	"a 2 MB game's list below the ring, on its way below the menu's work area; the core's state (cvideo.h's CV_HEAP, 27,440) below the trace");
 _Static_assert(AR_BANK3 == 68928 && AR_VT == 71792, "words in pinned loops (tests/engine_identity.py): bank 3's RAM and the trace stay put");
 // the sled and USB from 0: USB's make_text_file's copy, the flash test's hashes and its bc_env_t, its words
 // 16K-32K (flash_test.c); TinyUSB's .bss at 80K (memmap_custom.ld's .usb_bss, the number there, asserted against
