@@ -1,10 +1,11 @@
 #!/bin/bash
 # The Game Boy's and the 2600's cores outside the cart: the firmware's own files with cvideo.c, a ROM's sectors scattered behind a list.
 #   run.sh gb|vcs host ROM [FRAMES] [OUTDIR]   on the PC, the address sanitizer on: the frame rules (host.c), the hashes of all
-#                        pictures and all sound; in OUTDIR host.txt (frame, both hashes so far, sound lines) and frames as pictures
+#                        pictures and all sound; in OUTDIR host.txt (frame, both hashes so far, sound lines, the frame's own two hashes),
+#                        sound.bin (a frame's levels, a byte a line; the 2600's channel 1 after its channel 0) and frames as pictures
 #                        (Game Boy PGM, 2600 PPM: host.c, picture). Exits 0; 1 a rule broken; 3 the file is refused, with its message
 #   run.sh gb|vcs arm ROM [FRAMES] [OUTDIR]    for the Cortex-M0+ in rp2040js: the same checks and hashes, and THE SPEED GATE
-#                        (arm.mjs), exits 1 when it fails; in OUTDIR arm.txt (frame, both hashes so far, ms, misses)
+#                        (arm.mjs), exits 1 when it fails; in OUTDIR arm.txt (frame, both hashes so far, ms, misses, its own two)
 #   run.sh self          the harness's own test, with the core in host.c (DUMMY)
 # FRAMES: 600. From the environment:
 #   SCRIPT  the inputs, "FRAME:WHAT=HEX ...", set for that frame (from 1) on: WHAT 0-9 cv.raw's (0 PORTA, 1 2 TRIG0-1, 3 CONSOL, 4 SKSTAT,
@@ -41,44 +42,70 @@ for k in (8, 64, 12): open("%s/%d.rom" % (sys.argv[1], k), "wb").write(random.ra
 		mkdir -p "$T/$M"
 		words=2160; [ $M = gb ] || words=2240		# the words of a picture: 216 or 224 rows of 40 bytes, a row's less for row 20's
 		words=$((words - 10))
-		for k in 8 64; do
-			SCRIPT="3:0=5B 3:1=0 3:7=64 3:p=C9 3:k=17 5:3=6 9:0=FF" SHOTS="0 3 4 5 9 11"
-			BIN="$T/$M.host" is 0 "^12 frames, pictures" $M host "$T/$k.rom" 12 "$T/$M"; grep "^12 frames" "$T/log" > "$T/host"
-			BIN="$T/$M.arm" is 0 "misses a frame: mean $((k == 64 ? words : 0)), most $((k == 64 ? words : 0))$" $M arm "$T/$k.rom" 12 "$T/$M"
-			grep -qxF "$(cat "$T/host")" "$T/log" && cmp <(cut -d' ' -f1-3 "$T/$M/host.txt") <(cut -d' ' -f1-3 "$T/$M/arm.txt") \
+		for r in "8 260" "8 12" "64 12"; do		# (the 12 frames last: their arm.txt stay, 8.txt and 64.txt)
+			k=${r% *} N=${r#* } SHOTS="0 3 4 5 9 11"
+			export SCRIPT="3:0=5B 3:1=0 3:7=64 3:p=C9 3:k=17 5:3=6 9:0=FF"; [ $N = 12 ] || unset SCRIPT		# 260 frames: random play, the default
+			BIN="$T/$M.host" is 0 "^$N frames, pictures" $M host "$T/$k.rom" $N "$T/$M"; grep "^$N frames" "$T/log" > "$T/host"
+			BIN="$T/$M.arm" is 0 "misses a frame: mean $((k == 64 ? words : 0)), most $((k == 64 ? words : 0))$" $M arm "$T/$k.rom" $N "$T/$M"
+			grep -qxF "$(cat "$T/host")" "$T/log" && cmp <(cut -d' ' -f1-3,5,6 "$T/$M/host.txt") <(cut -d' ' -f1-3,6,7 "$T/$M/arm.txt") \
 				|| { echo "FAIL $M: the M0+ and the PC differ: $(cat "$T/host") / $(head -1 "$T/log")"; exit 1; }
-			python3 - "$T" $M $k "$HERE/../../tools/a8video/ntsc.act" <<'PY'
-# the written frames against the ROM and the script, from host.c's DUMMY words alone
+			python3 - "$T" $M $k $N "$HERE/../../tools/a8video/ntsc.act" <<'PY'
+# host.txt's hashes, sound.bin and the written frames against the ROM and the inputs, from host.c's DUMMY words alone
 import sys
-t, m, k, act = sys.argv[1:]
-rom, act, y0, ny = open(f'{t}/{k}.rom', 'rb').read(), open(act, 'rb').read(), 8 if m == 'vcs' else 12, 224 if m == 'vcs' else 216
-at = lambda n, y: [rom[((n << 14) + y * 40 + x) % len(rom)] for x in range(40)]
-for n in (0, 3, 4, 5, 9, 11):
-    raw = [0xFF if n < 3 or n >= 9 else 0x5B, int(n < 3), 1, 7 if n < 5 else 6, 0xFF, 0xFF, 228, 228 if n < 3 else 100, 228, 228]
-    top = raw + [0 if n < 3 else 0xC9, 0x17 if n == 3 else 0xFF, 0x84 if n else 0]
-    want = b''
+t, m, k, N, act = sys.argv[1:]
+N, vcs, FNV = int(N), m == 'vcs', 0x811C9DC5
+rom, act, y0, ny = open(f'{t}/{k}.rom', 'rb').read(), open(act, 'rb').read(), 8 if vcs else 12, 224 if vcs else 216
+at = lambda a, c: [rom[(a + x) % len(rom)] for x in range(c)]
+def fnv(h, b):
+    for v in b:
+        h = (h ^ v) * 0x01000193 & 0xFFFFFFFF
+    return h
+seed, so_far, log, sound = 12345, [FNV, FNV], [], b''
+for n in range(N):
+    seed = (seed * 1103515245 + 12345) & 0xFFFFFFFF
+    if N == 12:         # the script's
+        raw = [0xFF if n < 3 or n >= 9 else 0x5B, int(n < 3), 1, 7 if n < 5 else 6, 0xFF, 0xFF, 228, 228 if n < 3 else 100, 228, 228]
+        pad = 0 if n < 3 else 0xC9
+    elif n < 210:       # the study's random play (its host.cpp): RESET, Start
+        start = 100 <= n < 110 or 200 <= n < 205
+        raw, pad = [0xFF, 1, 1, 7 - start, 0xFF, 0xFF, 228, 228, 228, 228], start << 3
+    elif n % 16 == 0:   # ... and the sticks (SWCHA's: right, left, down, up from bit 7, 0 down), fire, B, paddle 0
+        q, d = seed >> 16, (0xF, 7, 0xB, 0xE, 0xD, 7, 0xB, 6, 9)
+        s, a, b = d[q % 9], int(q >> 9 & 3 != 0), q >> 11 & 1
+        raw[0], raw[1], raw[2], raw[7] = d[(q >> 5) % 9] << 4 | s, 1 - a, 1 - b, 12 + (q >> 3) % 108
+        pad = a | b << 1 | (not s & 8) << 4 | (not s & 4) << 5 | (not s & 1) << 6 | (not s & 2) << 7
+    pic, rows = b'', []
     for y in range(y0, y0 + ny):
-        b = [0xA5] * 40 if y == 20 else at(n, y)
+        b = [0xA5] * 40 if y == 20 and n else at((n << 14) + y * 40, 40)
+        col = [0] * 4 if y == 20 and n or not vcs else [v & 0xFE for v in b[:4]]
         if y == y0:
-            b[:13] = top
-        code = [b[x >> 2] >> (6 - 2 * (x & 3)) & 3 for x in range(160)]
-        if m == 'gb':
-            want += bytes((0, 4, 10, 14)[c] for c in code)
-        else:
-            col = [0] * 4 if y == 20 else [v & 0xFE for v in at(n, y)[:4]]
-            for c in code:
-                v = col[c]
-                want += bytes((act[3 * v] & 0xF0 | v >> 4, act[3 * v + 1] & 0xF0 | v & 15, act[3 * v + 2]))
-    f = open(f'{t}/{m}/{n:05d}.{"pgm" if m == "gb" else "ppm"}', 'rb').read()
-    head = b'P5\n160 %d\n14\n' % ny if m == 'gb' else b'P6\n160 %d\n255\n' % ny
-    if f != head + want:
-        i = next((i for i, (a, b) in enumerate(zip(f, head + want)) if a != b), -1)
-        sys.exit(f'FAIL {m} {k}K: frame {n} as a picture: byte {i} of {len(f)} (want {len(head + want)})')
+            b[:13] = raw + [pad, 0x17 if n == 3 and N == 12 else 0xFF, 0x84 if n else 0]
+        pic += bytes(col + (b if any(col) or not vcs else []))
+        rows.append((b, col if vcs else (0, 4, 10, 14)))
+    lev = bytes(v & 15 for c in range(1 + vcs) for v in at((n << 14) + 1000 + 1000 * c, 262))
+    sound += lev
+    so_far = [fnv(so_far[0], pic + b'\4\12'), fnv(so_far[1], lev)]
+    log.append('%d %08x %08x 262 %08x %08x\n' % (n, *so_far, fnv(FNV, pic + b'\4\12'), fnv(FNV, lev)))
+    if n in (0, 3, 4, 5, 9, 11):
+        f = open(f'{t}/{m}/{n:05d}.{"ppm" if vcs else "pgm"}', 'rb').read()
+        want = (b'P6\n160 %d\n255\n' if vcs else b'P5\n160 %d\n14\n') % ny
+        for b, col in rows:
+            for x in range(160):
+                v = col[b[x >> 2] >> (6 - 2 * (x & 3)) & 3]
+                want += bytes((act[3 * v] & 0xF0 | v >> 4, act[3 * v + 1] & 0xF0 | v & 15, act[3 * v + 2]) if vcs else (v,))
+        if f != want:
+            i = next((i for i, (a, b) in enumerate(zip(f, want)) if a != b), -1)
+            sys.exit(f'FAIL {m} {k}K: frame {n} as a picture: byte {i} of {len(f)} (want {len(want)})')
+for a, b in zip([*open(f'{t}/{m}/host.txt'), ''], log + ['']):
+    if a != b:
+        sys.exit(f'FAIL {m} {k}K, {N} frames: host.txt has "{a.strip()}", want "{b.strip()}"')
+if open(f'{t}/{m}/sound.bin', 'rb').read() != sound:
+    sys.exit(f'FAIL {m} {k}K, {N} frames: sound.bin')
 PY
 			mv "$T/$M/arm.txt" "$T/$M/$k.txt"; n=$((n + 1))
 		done
 		# the two runs differ by the 64K's misses alone: 112 cycles each at 250 MHz
-		paste -d' ' "$T/$M/8.txt" "$T/$M/64.txt" | awk 'NR > 1 { d = $9 - $4 - $10 * 112 / 250e3; if (d * d > 4e-6) { print "FAIL frame " $1 ": " $4 " ms, with " $10 " misses " $9; e = 1 } } END { exit e + (NR != 12) }' || exit 1
+		paste -d' ' "$T/$M/8.txt" "$T/$M/64.txt" | awk 'NR > 1 { d = $11 - $4 - $12 * 112 / 250e3; if (d * d > 4e-6) { print "FAIL frame " $1 ": " $4 " ms, with " $12 " misses " $11; e = 1 } } END { exit e + (NR != 12) }' || exit 1
 		SCRIPT= MACH=1 BIN="$T/$M.arm" is 0 "^4 frames" $M arm "$T/8.rom" 4
 		SCRIPT="7:q=1" BIN="$T/$M.host" is 0 "^7 frames" $M host "$T/8.rom" 12
 		SCRIPT="7:q=1" BIN="$T/$M.arm" is 0 "^7 frames" $M arm "$T/8.rom" 12
@@ -96,6 +123,7 @@ PY
 			SCRIPT="1:p=EE" is 1 "FAIL.*after it returned 1" $M $w "$T/8.rom" 4
 			SCRIPT="2:k=8" is 1 "unaligned|misaligned" $M $w "$T/8.rom" 4
 		done
+		[ $M = gb ] || SCRIPT="2:k=9" is 1 "FAIL frame 2: a sound level" $M arm "$T/8.rom" 4
 		SCRIPT="2:k=6" is 1 "FAIL frame 2: over 200 ms, in (gb|vcs)_main" $M arm "$T/8.rom" 4
 		export BIN="$T/$M.host"
 		SCRIPT="2:k=4" is 1 "SEGV.*|WRITE" $M host "$T/8.rom" 4

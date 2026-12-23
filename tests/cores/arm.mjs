@@ -89,7 +89,7 @@ const spent = new Float64Array(sym.length), ms = [], miss = [], log = [];
 let code = 0, on = false, t0 = 0, m0 = 0;
 c.onBreak = (n) => { code = n || 256; };
 c.PC = 0x20000000;
-const hex = (r) => (c.registers[r] >>> 0).toString(16).padStart(8, '0');
+const hash = (i) => mcu.sramView.getUint32(c.registers[0] - 0x20000000 + i * 4, true).toString(16).padStart(8, '0');	// host.c's, 0-3
 const text = () => { let a = c.registers[0] - 0x20000000, s = ''; while (mcu.sram[a]) s += String.fromCharCode(mcu.sram[a++]); return s; };
 for (;;) {
 	const pc = c.PC, t = now();
@@ -100,7 +100,7 @@ for (;;) {
 	}
 	if (!code) continue;
 	if (code === 1) {
-		if (ms.length) log.push(`${ms.length - 1} ${hex(0)} ${hex(1)} ${ms.at(-1).toFixed(3)} ${miss.at(-1)}`);
+		if (ms.length) log.push(`${ms.length - 1} ${hash(0)} ${hash(1)} ${ms.at(-1).toFixed(3)} ${miss.at(-1)} ${hash(2)} ${hash(3)}`);
 		on = true, t0 = now(), m0 = misses;
 	} else if (code === 2) {
 		on = false, ms.push((now() - t0) / MS), miss.push(misses - m0);
@@ -111,7 +111,7 @@ for (;;) {
 	code = 0;
 }
 const T = ms.slice(1), M = miss.slice(1), g = gate(T), mean = (a) => a.reduce((x, y) => x + y, 0) / a.length, most = (a) => a.reduce((x, y) => Math.max(x, y), 0);
-console.log(`${ms.length} frames, pictures ${hex(0)}, sound ${hex(1)}`);
+console.log(`${ms.length} frames, pictures ${hash(0)}, sound ${hash(1)}`);
 console.log(`${romFile.split('/').pop()}: ms a frame at 250 MHz: mean ${mean(T).toFixed(2)}, slowest ${most(T).toFixed(2)} (frame ${T.indexOf(most(T)) + 1}); misses a frame: mean ${mean(M).toFixed(0)}, most ${most(M)}`);
 console.log(`  the gate, x 1.10: mean ${g.mean.toFixed(2)} (15.00 at most), slowest ${(1.1 * most(T)).toFixed(2)}, late fields ${g.late}: ${g.ok ? 'PASS' : 'FAIL'}`);
 console.log(`  ms a frame by function: ${[...spent].map((v, i) => [v / T.length / MS, sym[i][1]]).filter((x) => x[0] >= 0.01).sort((a, b) => b[0] - a[0]).slice(0, 12).map((x) => `${x[1]} ${x[0].toFixed(2)}`).join(', ')}`);

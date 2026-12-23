@@ -12,7 +12,7 @@
 
 #ifdef DUMMY
 // Row y of frame n: the ROM's 40 bytes from n * 16K + y * 40, its colours the first four; the first row starts with the
-// inputs; row 20 isn't drawn. So an 8K file is all in the cache after a frame, of a 64K one every word is a miss again.
+// inputs; row 20 is drawn in frame 0 only. So an 8K file is all in the cache after a frame, of a 64K one every word is a miss again.
 // POT3 burns time: 0.2 ms a count under 228 (4 cycles a turn at 250 MHz). A key breaks one rule of the harness
 static const uint16_t *list;
 static uintptr_t base;
@@ -42,7 +42,7 @@ void gb_main(void)
 		int pal = cv.mach & VID_M_PAL_ANTIC;
 		cv.y0 = !VCS ? 12 : pal ? 0 : 8, cv.ny = !VCS ? 216 : pal ? 239 : 224, cv.grey[0] = 4, cv.grey[1] = 10;
 		for (uint32_t y = cv.y0, a; y < (uint32_t)cv.y0 + cv.ny; y++) {
-			if (y == 20)
+			if (y == 20 && n)
 				continue;
 			a = (n << 14) + y * 40;
 			for (int x = 0; x < 40; x++)
@@ -52,14 +52,15 @@ void gb_main(void)
 		}
 		memcpy(cv_row(cv.y0), cv.raw, RAW_REGS);
 		cv_row(cv.y0)[10] = cv.pad, cv_row(cv.y0)[11] = cv.key, cv_row(cv.y0)[12] = cv.mach;
-		for (cv.k = 0; cv.k < 262; cv.k++)
+		for (; cv.k < 262; cv.k++)
 			cv.snd[0][cv.k] = rom((n << 14) + 1000 + cv.k) & 15, cv.snd[1][cv.k] = rom((n << 14) + 2000 + cv.k) & 15;
 		for (uint32_t i = (228 - cv.raw[RAW_POT0 + 3]) * 12500; i; i--)
 			__asm volatile("");
 		switch (cv.key) {
 		case 1: cv.k = VID_LINES + 1; break;
 		case 2: cv.ny--; break;
-		case 3: cv.snd[0][9] = 61; break;
+		case 3: cv.snd[0][261] = VCS ? 16 : 61; break;
+		case 9: cv.snd[1][261] = 16; break;				// (2600)
 		case 4: *(uint8_t *)base = 0; break;			// the ROM
 		case 5: cv.top[NES_DL_AT] = 0; break;			// the display list's place
 		case 6: for (;;) __asm volatile("");
@@ -84,12 +85,12 @@ static uint16_t list[SLOTS];
 static int fr, frames, over;		// the frame being drawn, from 0; how many; cv_frame has returned 1
 static uint32_t mach;				// VID_M_*
 static const char *script;
-static uint32_t hp = 0x811C9DC5, hs = 0x811C9DC5;		// FNV-1a over every frame so far: pictures, sound
-static uint32_t fnv(uint32_t h, const void *p, int n)
+#define FNV			0x811C9DC5
+static uint32_t hash[2][2] = {{FNV, FNV}};		// FNV-1a of [every frame so far, this frame], each [picture, sound]
+static void fnv(int i, const void *p, int n)
 {
-	for (const uint8_t *b = p; n--; )
-		h = (h ^ *b++) * 0x01000193;
-	return h;
+	for (const uint8_t *b = p; n--; b++)
+		hash[0][i] = (hash[0][i] ^ *b) * 0x01000193, hash[1][i] = (hash[1][i] ^ *b) * 0x01000193;
 }
 
 // a picture's rows $A5 before it is drawn: a row the core leaves out shows as stripes (on the cart: what it showed
@@ -133,14 +134,15 @@ static const char *drawn(void)
 	for (int i = 0; i < cv.k; i++)
 		if (cv.snd[0][i] > (VCS ? 15 : 60) || (VCS && cv.snd[1][i] > 15))
 			return "a sound level is over 60 (2600: 15)";
+	hash[1][0] = hash[1][1] = FNV;
 	for (int y = cv.y0; y < cv.y0 + cv.ny; y++) {
-		hp = fnv(hp, &cv.col[y], 4);
+		fnv(0, &cv.col[y], 4);
 		if (!VCS || cv.col[y])
-			hp = fnv(hp, cv_row(y), 40);
+			fnv(0, cv_row(y), 40);
 	}
-	hp = fnv(hp, cv.grey, 2);
+	fnv(0, cv.grey, 2);
 	for (int i = 0; i <= VCS; i++)
-		hs = fnv(hs, cv.snd[i], cv.k);
+		fnv(1, cv.snd[i], cv.k);
 	return NULL;
 }
 
@@ -192,7 +194,7 @@ static int next(void)
 #include <sanitizer/asan_interface.h>
 
 static const char *shots, *out;		// frames to write, "10 20"; where ("": nowhere)
-static FILE *flog;					// out/host.txt: frame, both hashes so far, lines
+static FILE *flog, *fsnd;			// out/host.txt: frame, both hashes so far, lines, the frame's own two; out/sound.bin: its levels
 static uint8_t act[768];			// the GTIA's palette, entry hue * 16 + luminance (tools/a8video's)
 
 static FILE *make(const char *name)
@@ -230,7 +232,9 @@ int cv_frame(void)
 	if (e)
 		printf("FAIL frame %d: %s\n", fr, e), exit(1);
 	if (*out) {
-		fprintf(flog, "%d %08x %08x %d\n", fr, hp, hs, cv.k);
+		fprintf(flog, "%d %08x %08x %d %08x %08x\n", fr, hash[0][0], hash[0][1], cv.k, hash[1][0], hash[1][1]);
+		for (int i = 0; i <= VCS; i++)
+			fwrite(cv.snd[i], 1, cv.k, fsnd);
 		for (char *s = (char *)shots; *s; s += strspn(s, " "))
 			if (strtol(s, &s, 10) == fr)
 				picture();
@@ -258,7 +262,7 @@ int main(int c, char **v)		// ROM FRAMES MACH SCRIPT SHOTS OUTDIR PALETTE (run.s
 	}
 	frames = atoi(v[2]), mach = strtol(v[3], NULL, 16), script = v[4], shots = v[5], out = v[6];
 	if (*out)
-		flog = make("host.txt");
+		flog = make("host.txt"), fsnd = make("sound.bin");
 	alarm(5);
 	const char *e = start((uintptr_t)flash, size);
 	if (e) {
@@ -270,7 +274,7 @@ int main(int c, char **v)		// ROM FRAMES MACH SCRIPT SHOTS OUTDIR PALETTE (run.s
 #else
 	gb_main();
 #endif
-	printf("%d frames, pictures %08x, sound %08x\n", fr, hp, hs);
+	printf("%d frames, pictures %08x, sound %08x\n", fr, hash[0][0], hash[0][1]);
 	if (!over)
 		printf("FAIL: the core came back before a quit\n");
 	return !over;
