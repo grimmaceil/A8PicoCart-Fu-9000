@@ -18,8 +18,8 @@ copyright, and says it was modified and how (GPL-3 section 5a).
   (`rebuild`), a frame that ends when VSYNC falls.
 - From `tia.h`: the masks and `dirty`'s bits, the collision pairs word by word, the shadow registers of the vertical
   delay, the fire buttons' latch, the sound channel (a divider and the 4, 5 and 9 bit shift registers).
-- From `riot.h`: the timer kept as a start and a shift, nothing counted. From `cart.h`: the boards as windows into the ROM,
-  the first 128 bytes, there twice, that tell the extra RAM. From `cpu6502.h`: which bus accesses each opcode makes.
+- From `riot.h`: the timer kept as a start and a shift, nothing counted. From `cart.h`: the boards as windows into the ROM.
+  From `cpu6502.h`: which bus accesses each opcode makes.
 
 ## What is different, and why
 
@@ -43,7 +43,8 @@ Pi2600 draws for a display of its own, from a ROM in RAM. Here the host is an At
 ## Stella
 
 What the 2600 does, down to the cycle, was taken from what **Stella** does, and its table of the boards' byte patterns is
-used (`sigs` in `vcs_core.cpp`; Stella credits MESS for most of them):
+used (`sigs` in `vcs_core.cpp`; Stella credits MESS for most of them), and its test for the extra RAM, a bank's first 128
+bytes there twice (Pi2600 wants all 256 the same, which Dig Dug's aren't):
 
     https://github.com/stella-emu/stella
     Copyright (c) 1995-2024 by Bradford W. Mott, Stephen Anthony and the Stella Team, GNU General Public License v2
