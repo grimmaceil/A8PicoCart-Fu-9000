@@ -69,6 +69,8 @@
  *
  * The Game Boy and the 2600 (cvideo.h: cv is all that passes between a core and here; the 6502's cplayer.asm). The same fields, slots, waits,
  * pause, fade and QUIT; other than the NES's:
+ *  - the sticks come once a field, not a line: cplayer's loop has no cycle left, so PORTA is only the record's (LN-11), no newer than
+ *    the rest, and a wait that slept over its stamp wakes at step 2's marker read, 3 lines late, not at the next line's stick.
  *  - every frame is drawn, a picture of its own, and a field shows one picture, whole: three pictures in turn (vid_win[i] and ns_bot[i],
  *    i 0-2; picture i of field n + 1 is field n - 2's). Three are enough: the core gets the next one when field n is made, which waits
  *    until core 1 is in field n - 1, so it can show n - 1 and n only.
@@ -221,12 +223,12 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 		// reaches only n - 1's two slots and, once published, n's top), fields 0 and 1 at once: one field ahead, as
 		// v0.0.12's vid_seq + 2. The inputs read below are then those the 6502 wrote at n - 2's end (when this frame is
 		// late, n - 1's written so far, LN-11 to LN-2, and n - 2's rest: a field's mix, harmless for the pads; SKSTAT
-		// always with the KBCODE written after it, vpad_in's), the sticks the newest
+		// always with the KBCODE written after it, vpad_in's), the NES's sticks the newest
 		// line's: a press in the pads of the frame whose field is 2 or 3 after the one it was written in (vsim), press
 		// to screen 2.1-4.1 fields (INFERRED). It covers the windows too (ns_line).
 		// The wake: core 1's step does __sev() before its stamp, so this can wake, read t 0 and sleep again; vt_irq
 		// (this core's, every NES session: A8_LOG) takes the next traced access, the next line's stick write at its
-		// start, whose interrupt ends the WFE: under a line (64 us) late (it was 3 lines, step 2's marker read),
+		// start, whose interrupt ends the WFE: under a line (64 us) late (the other two's: 3 lines, step 2's marker read),
 		// inside the field's 262. A stamp of exactly 0 (the timer's, 1 in 2^32 a field) costs one repeat of field
 		// n - 1, then the next entry stamps
 		while (ns_n > 1 && !NS_TOP(ns_n - 1)->t && !vid_quit_req)

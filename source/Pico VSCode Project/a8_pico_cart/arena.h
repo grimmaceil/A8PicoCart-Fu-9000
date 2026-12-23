@@ -55,7 +55,7 @@
 // and used inside one command, at start (main()'s strike of Remember, before vtrace_dump: above the trace), in the
 // menu (Remember's record after load_file: above a cartridge's bank 3 RAM) or in ATR mode (with bank 3's RAM),
 // never read across a state change. A Game Boy cartridge's RAM lies over it (its last 3,664 bytes) from the core's
-// open, after the feed's last errorBuf and game_open's last use of its path, to the session's end: nothing reads the
+// open, after the feed's last errorBuf, to the session's end: nothing reads the
 // work area after the open, nothing writes it in a session. The reader's index lies over it while it is open (every
 // command closes the reader first)
 #define AR_WORK_SIZE	3664
@@ -79,7 +79,7 @@
 // all session (2 bytes a 512-byte sector: a 2 MB game's 4,096 fill it), and the bottoms' blocks are three, the Game
 // Boy cartridge's RAM (32K; more is refused) right after them. The core's state lies at AR_NES_HEAP, CV_HEAP bytes
 // (cvideo.h), up to the trace. The feed makes the list at 0 and vid_session_open clears the windows, so it waits at
-// AR_GB_RAM in between, below the menu's work area, which the open still needs then
+// AR_GB_RAM in between, below the menu's work area
 #define AR_CV_SEC		(3 * VID_WIN_SIZE)									// 24,576: 8,192
 #define AR_CV_BOT		AR_NES_BOT											// 88,372: 3 x NES_BOT_SIZE, 7,128
 #define AR_GB_RAM		(AR_CV_BOT + 3 * NES_BOT_SIZE)						// 95,500: 32,768

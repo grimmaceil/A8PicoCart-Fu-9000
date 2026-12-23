@@ -1,7 +1,7 @@
 /**
- * The virtual pad: the Atari's inputs as the 6502 writes them raw, the record (nplayer.asm: one register a blank
- * line, LN-11 to LN-2, to $D5E0-$D5E9; the Atari's scan is the same for every core) and the sticks every scan line
- * (Task E4: PORTA to $D5E0 in each step's tail), to the two ports' pads (vpad.c; pure C, no SDK: the firmware's
+ * The virtual pad: the Atari's inputs as the 6502 writes them raw, the record (nplayer.asm, cplayer.asm: one register a
+ * blank line, LN-11 to LN-2, to $D5E0-$D5E9; the Atari's scan is the same for every core) and, the NES's nplayer alone, the
+ * sticks every scan line (Task E4: PORTA to $D5E0 in each step's tail), to the two ports' pads (vpad.c; pure C, no SDK: the firmware's
  * session.h and atari_cart.c's vt_irq, the host tests). A core reads vpad_t through its own 8-byte map.
  */
 #ifndef __VPAD_H__
@@ -22,12 +22,12 @@ enum { RAW_PORTA, RAW_TRIG0, RAW_TRIG1, RAW_CONSOL, RAW_SKSTAT, RAW_KBCODE, RAW_
 // vpad_set), sp: its speed (a step 2^sp counts), c: the counts vpad_scan has taken (vpad_irq.n's x and y)
 typedef struct { uint8_t b, x, pot[2]; int8_t dx, dy; uint8_t dev, sp; int16_t c[2]; } vpad_t;
 
-// nplayer's writes to $D5E0-$D5E9 as core 0's interrupt takes them from core 1's FIFO (atari_cart.c, vt_irq), never
+// The player's writes to $D5E0-$D5E9 as core 0's interrupt takes them from core 1's FIFO (atari_cart.c, vt_irq), never
 // in the trace's ring (decision 5: a write a line would leave it 3.9 fields). raw: the record as last written, +0
-// PORTA every scan line (the steps'; the record's own at LN-11 one more); n: each encoder axis's count, x port 1, x
+// PORTA every scan line (nplayer's steps'; the record's own at LN-11 one more, cplayer's only one); n: each encoder axis's count, x port 1, x
 // port 2, y port 1, y port 2, free running, the interrupt's alone (vpad_scan keeps what it took in c: nothing
 // read-modify-written by both); sk: SKSTAT as written, held until the KBCODE written a line after it, then both in raw
-// together (a key raw shows down has its own code there, whenever ns_frame takes its snapshot: nplayer reads SKSTAT
+// together (a key raw shows down has its own code there, whenever ns_frame takes its snapshot: both players read SKSTAT
 // first for that, and a snapshot between the two writes had the new SKSTAT with the key before's code, a P after an
 // ESC a false quit); dec: each port's decoder (vpad.c's vpad_dev), 16 two-bit entries: entry (o << 2 | n) for an
 // axis's two lines in the last sample (o) and this one (n), 00 none, 01 +1, 11 -1

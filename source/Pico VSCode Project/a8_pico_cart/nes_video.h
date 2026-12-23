@@ -28,7 +28,7 @@ void nes_main(void);						// InfoNES_Cycle(): returns when nes_frame returned 1
 // InfoNES_HSync down to nes_pack and nes_level, from RAM in a NES session. In flash it and step() pushed each other
 // out of the 16K cache (v0.0.14 on the 800: 21,925 misses a drawn frame, ~56 cycles each). A function joins it by its
 // section, as upstream's __not_in_flash_func did (InfoNES's UPSTREAM.md, edits 1 and 13): memmap_custom.ld's
-// .nes_ram, past .bss, which nes_open copies in (ov_load) before any of it runs. Calls out of the set go through the
+// .nes_ram, past .bss, which game_open copies in (ov_load) before any of it runs. Calls out of the set go through the
 // linker's veneers; the host runs it where it lies
 #define NES_RAM(f)	__attribute__((section(".nes_ram." #f))) f
 // the program ROM read in place (the flat view, nes_video.c); defined in nes_video.c, read by K6502_rw.h (which includes
@@ -110,7 +110,7 @@ typedef struct { uint32_t n, sum, min, max, hist[33]; nes_split_t s[2]; } nes_ti
 void nes_time_add(nes_time_t *t, uint32_t us);
 #define NES_TIME_TEXT	928			// nes_time_text's n: its text is 903 characters at most (every number 10 digits)
 int  nes_time_text(const char *name, const nes_time_t *t, uint32_t fields, uint32_t underruns, char *buf, int n);	// name: the
-									// machine's, 3 characters at most (session.c: NES, GB, A26, their frames all drawn, all their time NES_CPU)
+									// machine's, 3 characters at most (session.c: NES, GB, A26; GB's and A26's frames all drawn, their busy time all NES_CPU)
 
 #ifdef __cplusplus
 }

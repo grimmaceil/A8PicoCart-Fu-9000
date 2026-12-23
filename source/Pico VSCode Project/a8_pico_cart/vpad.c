@@ -36,7 +36,7 @@ static const uint32_t vpad_dev[3] = {0, 0x00007070, 0x3443C11C};
  since the last over its speed (dx > 0 Right, < 0 Left; dy > 0 Down, < 0 Up), as Atari made the trak-ball a stick
  (the CX22's JS mode holds the direction while pulses come): none of the five games reads a ball, whose pulses read
  as a stick would be random directions; dx, dy stay for a core that reads counts. A stick's port: PORTA's lines,
- the newest sample (every scan line)
+ the newest sample (the NES's every scan line)
 */
 void vpad_scan(const uint8_t r[RAW_REGS], const volatile int16_t n[4], vpad_t p[2])
 {

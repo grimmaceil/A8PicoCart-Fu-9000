@@ -98,8 +98,8 @@ int cv_frame(void) { return frame(mach, NULL, 1); }
 // flash write until core 1 is stopped), so the list holds. 0, or -1 with a message in msg (31 characters).
 // A .GB, .GBC, .A26: the same feed; its list at AR_GB_RAM while the windows are cleared, then in the fourth window's
 // place (arena.h); the core whole in RAM (.ov_gb, .ov_vcs) before its open, which checks the file first and refuses it
-// with nothing written: then no session, so no trace. The menu's work area (errorBuf's message, path) lies under the
-// Game Boy cartridge's RAM: done with before gb_open. ns_open last: it clears cv, which a core's open doesn't write.
+// with nothing written: then no session, so no trace. The menu's work area (errorBuf's message; path is on the
+// menu's stack) lies under the Game Boy cartridge's RAM: done with before gb_open. ns_open last: it clears cv, which a core's open doesn't write.
 // Another file's, so never inlined (as load_file, noinline): its FIL stays out of atari_cart_main's frame
 int game_open(const char *path, char *msg)
 {

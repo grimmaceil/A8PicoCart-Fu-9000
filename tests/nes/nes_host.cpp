@@ -1,5 +1,5 @@
 // The NES emulator on the host (run_nes_host.sh): the firmware's core and nes_port.cpp driven through
-// nes_video.h's C interface, as nes_session.c drives them. The pads are let go but for Start at frames 310-319, and
+// nes_video.h's C interface, as session.c drives them. The pads are let go but for Start at frames 310-319, and
 // again every 300 frames (610-619, 910-919, ...: past a menu or a title into play, then a pause and play again; Task
 // D3): a title screen is silent, so the game starts and plays its tune (the sound's peak). The game's file sectors are
 // put at scattered places, read only, as the cart's flash file system may have them: a read that takes the file for

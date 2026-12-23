@@ -16,11 +16,11 @@
 # writes set the normal one), so every bl to bc_ssi or its veneer must come
 # from RAM code (the bc_ functions above, USB's flash test). atari_cart_main
 # is flash code from v0.0.6: this proves that none of its ACTIVATE paths
-# (atr400_run, the video, nes_run, emulate_cartridge: bigcart_run ->
+# (atr400_run, the video, game_run, emulate_cartridge: bigcart_run ->
 # bc8_enter, bigcart_feed_run -> bc_xex_enter, emulate_bank3) runs flash code
 # at the fast divider: bc8_enter and bc_xex_enter set it in RAM and go on into
-# their loops, RAM to RAM (above). (nes_run did to v0.0.25, whose ELF fails
-# here: the flash stopped answering on the user's 800.)
+# their loops, RAM to RAM (above). (game_run, then nes_run, did to v0.0.25, whose
+# ELF fails here: the flash stopped answering on the user's 800.)
 # (Until the merge of bank3 and bigcart1 this checked the flash read
 # measurement's fm_* functions too, USB 'M': removed then, for RAM.)
 # The engine (bc800.S; both machines' from v0.2.19) runs with nothing beside

@@ -82,7 +82,7 @@
 #define VID_BLOCK			256		// $D5xx's reads: the low 8 bits (a record, or a page of the image)
 #define VID_STRIDE			8		// a scan line's record
 #define VID_MARK			0xA8	// a record's +7 while a video plays (vplayer.asm's MARK)
-#define VID_RING			4		// fields core 0 keeps ready (a NES session: two pairs, a field's top and bottom: nes_session.h)
+#define VID_RING			4		// fields core 0 keeps ready (a NES session: two pairs, a field's top and bottom: session.h)
 #define VID_AVG				16		// fields the machine's field period is measured over (a power of 2)
 #define VID_REJ				8		// field times in a row that don't fit the measure: it starts again
 

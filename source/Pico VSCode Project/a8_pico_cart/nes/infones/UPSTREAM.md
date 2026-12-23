@@ -95,7 +95,7 @@ Every change to the files above since the import commit
    (`nes_video.h`, through `../shim/FrensHelpers.h`): the sound's part of
    `/NESTIME.TXT`'s split, the measuring build (v0.0.10). Each call takes
    the 1 us timer and books the time since the last mark (the firmware's
-   `nes_session.h`; the host test's does nothing).
+   `session.h`; the host test's does nothing).
 8. `InfoNES.cpp` (`InfoNES_DrawLine`): the sprite buffer's clear moves
    after the scan of the 64 sprites and, with `compositeSprite`, runs only
    when the scan found one (`nSprCnt`, declared and unused upstream, holds
@@ -165,7 +165,7 @@ Every change to the files above since the import commit
 13. The picture, sound and line code runs from RAM in a NES session (Task
    C1): its definitions are `NES_RAM(name)` (`../../nes_video.h`: the
    section `.nes_ram.<name>`, which `../../memmap_custom.ld` places in RAM
-   past `.bss` and `nes_open` copies in from flash), where edit 1 took
+   past `.bss` and `game_open` copies in from flash), where edit 1 took
    their `__not_in_flash_func(name)` away. `InfoNES.cpp`:
    `InfoNES_SetLineBuffer`, `InfoNES_HSyncDraw`, `InfoNES_Cycle`,
    `InfoNES_HSync`, `InfoNES_DrawLine`; `InfoNES_pAPU.cpp`:
