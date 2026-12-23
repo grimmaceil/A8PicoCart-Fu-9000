@@ -31,26 +31,23 @@ int cv_dlist(uint8_t d[NES_DL_MAX], int y0, int ny)
 	return p - d;
 }
 
-// record k: line k's writes 1-3, line k - 1's 4-6 (cvideo.h's table). Beside the picture every colour is 0: the TIA's
-// black, and nothing of the Game Boy's greys. +6, the session's tag (top, bottom), stays
+// record k: line k's writes 1-3, line k - 1's 4-6 (cvideo.h's table). Beside the picture every colour is 0, the TIA's black.
+// The Game Boy's black and white, codes 0 and 3, aren't sent: the 6502 set them once. +6, the session's tag (top, bottom), stays
 void cv_build_field(vid_field_t *f, int lines, int vcs, bool end)
 {
 	uint8_t *r = f->code, a[4];
 	f->lines = lines;
 	for (int k = 0; k < lines; k++, r += VID_STRIDE) {
 		unsigned y = k - 8;
-		bool pic = y - cv.y0 < cv.ny;			// (unsigned: above the picture is far past ny)
+		uint32_t c = y - cv.y0 < cv.ny ? cv.col[y] : 0;	// (unsigned: above the picture is far past ny)
+		r[0] = c >> 8, r[1] = c >> 16;
 		if (vcs) {
-			uint32_t c = pic ? cv.col[y] : 0;	// COLUBK in the low byte
-			r[0] = c >> 8, r[1] = c >> 16, r[2] = c >> 24;
-			r[VID_STRIDE + 3] = c;
+			r[2] = c >> 24, r[VID_STRIDE + 3] = c;		// (COLUBK in the low byte)
 			r[VID_STRIDE + 4] = 0x10 | cv.snd[0][k];	// AUDC: volume only
 			r[VID_STRIDE + 5] = 0x10 | cv.snd[1][k];
 		} else {
 			vid_audio_voices(cv.snd[0][k], a);
-			r[0] = pic ? cv.grey[0] : 0, r[1] = pic ? cv.grey[1] : 0;
-			r[2] = a[0];
-			r[VID_STRIDE + 3] = a[1], r[VID_STRIDE + 4] = a[2], r[VID_STRIDE + 5] = a[3];
+			r[2] = a[0], r[VID_STRIDE + 3] = a[1], r[VID_STRIDE + 4] = a[2], r[VID_STRIDE + 5] = a[3];
 		}
 		r[7] = VID_MARK;
 	}

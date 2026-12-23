@@ -77,15 +77,15 @@ for n in range(N):
     pic, rows = b'', []
     for y in range(y0, y0 + ny):
         b = [0xA5] * 40 if y == 20 and n else at((n << 14) + y * 40, 40)
-        col = [0] * 4 if y == 20 and n or not vcs else [v & 0xFE for v in b[:4]]
+        col = [0] * 4 if y == 20 and n else [v & 0xFE for v in b[:4]] if vcs else [0, b[1] & 14, b[2] & 14, 14]
         if y == y0:
             b[:13] = raw + [pad, 0x17 if n == 3 and N == 12 else 0xFF, 0x84 if n else 0]
-        pic += bytes(col + (b if any(col) or not vcs else []))
-        rows.append((b, col if vcs else (0, 4, 10, 14)))
+        pic += bytes(col + (b if any(col) else []))
+        rows.append((b, col))
     lev = bytes(v & 15 for c in range(1 + vcs) for v in at((n << 14) + 1000 + 1000 * c, 262))
     sound += lev
-    so_far = [fnv(so_far[0], pic + b'\4\12'), fnv(so_far[1], lev)]
-    log.append('%d %08x %08x 262 %08x %08x\n' % (n, *so_far, fnv(FNV, pic + b'\4\12'), fnv(FNV, lev)))
+    so_far = [fnv(so_far[0], pic), fnv(so_far[1], lev)]
+    log.append('%d %08x %08x 262 %08x %08x\n' % (n, *so_far, fnv(FNV, pic), fnv(FNV, lev)))
     if n in (0, 3, 4, 5, 9, 11):
         f = open(f'{t}/{m}/{n:05d}.{"ppm" if vcs else "pgm"}', 'rb').read()
         want = (b'P6\n160 %d\n255\n' if vcs else b'P5\n160 %d\n14\n') % ny

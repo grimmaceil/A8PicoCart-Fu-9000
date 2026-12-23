@@ -28,6 +28,7 @@ static void lcd_draw_line(int l, const uint32_t *px)
 	int y = cv.y0 + (3 * l + 1) / 2;
 	uint32_t *d = (uint32_t *)cv_row(y);
 
+	cv.col[y] = cv.col[y + 1] = 0x0E0A0400;
 	for (int i = 0; i < 10; i++)
 		d[i] = __builtin_bswap32(px[i]);
 	if (l & 1) {
@@ -113,7 +114,7 @@ const char *gb_open(void *heap, uint8_t *ram, const uint16_t *list, uintptr_t ba
 
 void gb_main(void)
 {
-	cv.y0 = 12, cv.ny = 216, cv.grey[0] = 0x04, cv.grey[1] = 0x0A;
+	cv.y0 = 12, cv.ny = 216;
 	audio_begin();
 	__gb_run(&m->gb);
 }

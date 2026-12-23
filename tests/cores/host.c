@@ -11,8 +11,9 @@
 #include "cvideo.h"
 
 #ifdef DUMMY
-// Row y of frame n: the ROM's 40 bytes from n * 16K + y * 40, its colours the first four; the first row starts with the
-// inputs; row 20 is drawn in frame 0 only. So an 8K file is all in the cache after a frame, of a 64K one every word is a miss again.
+// Row y of frame n: the ROM's 40 bytes from n * 16K + y * 40, its colours the first four (the Game Boy's greys the second and
+// third); the first row starts with the inputs; row 20 is drawn in frame 0 only. So an 8K file is all in the cache after a frame, of
+// a 64K one every word is a miss again.
 // POT3 burns time: 0.2 ms a count under 228 (4 cycles a turn at 250 MHz). A key breaks one rule of the harness
 static const uint16_t *list;
 static uintptr_t base;
@@ -40,15 +41,15 @@ void gb_main(void)
 	uint32_t n = 0;
 	do {
 		int pal = cv.mach & VID_M_PAL_ANTIC;
-		cv.y0 = !VCS ? 12 : pal ? 0 : 8, cv.ny = !VCS ? 216 : pal ? 239 : 224, cv.grey[0] = 4, cv.grey[1] = 10;
+		cv.y0 = !VCS ? 12 : pal ? 0 : 8, cv.ny = !VCS ? 216 : pal ? 239 : 224;
 		for (uint32_t y = cv.y0, a; y < (uint32_t)cv.y0 + cv.ny; y++) {
 			if (y == 20 && n)
 				continue;
 			a = (n << 14) + y * 40;
 			for (int x = 0; x < 40; x++)
 				cv_row(y)[x] = rom(a + x);
-			if (VCS)
-				cv.col[y] = (rom(a) | rom(a + 1) << 8 | rom(a + 2) << 16 | rom(a + 3) << 24) & 0xFEFEFEFE;
+			cv.col[y] = VCS ? (rom(a) | rom(a + 1) << 8 | rom(a + 2) << 16 | rom(a + 3) << 24) & 0xFEFEFEFE :
+				0x0E000000 | (rom(a + 1) & 14) << 8 | (rom(a + 2) & 14) << 16;
 		}
 		memcpy(cv_row(cv.y0), cv.raw, RAW_REGS);
 		cv_row(cv.y0)[10] = cv.pad, cv_row(cv.y0)[11] = cv.key, cv_row(cv.y0)[12] = cv.mach;
@@ -120,8 +121,8 @@ static const char *start(uintptr_t base, uint32_t size)
 	return e;
 }
 
-// the frame the core has drawn: NULL, or the rule of cvideo.h it breaks; and into the hashes (a 2600 row whose four
-// colours are 0 is black whatever its pixels: they don't count)
+// the frame the core has drawn: NULL, or the rule of cvideo.h it breaks; and into the hashes (a row whose four colours
+// are 0 is black whatever its pixels: they don't count)
 static const char *drawn(void)
 {
 	int pal = cv.mach & VID_M_PAL_ANTIC;
@@ -137,10 +138,9 @@ static const char *drawn(void)
 	hash[1][0] = hash[1][1] = FNV;
 	for (int y = cv.y0; y < cv.y0 + cv.ny; y++) {
 		fnv(0, &cv.col[y], 4);
-		if (!VCS || cv.col[y])
+		if (cv.col[y])
 			fnv(0, cv_row(y), 40);
 	}
-	fnv(0, cv.grey, 2);
 	for (int i = 0; i <= VCS; i++)
 		fnv(1, cv.snd[i], cv.k);
 	return NULL;
@@ -207,7 +207,7 @@ static FILE *make(const char *name)
 	return f;
 }
 
-// Game Boy: a PGM of 160 x ny, a pixel its GTIA luminance (0, the two greys, 14). 2600: a PPM, its colour in the palette;
+// Game Boy: a PGM of 160 x ny, a pixel its GTIA luminance (0, its row's two greys, 14). 2600: a PPM, its colour in the palette;
 // the low nibbles of red and green are the colour byte's own (hue, luminance), for a test to read back exactly
 static void picture(void)
 {
@@ -221,7 +221,7 @@ static void picture(void)
 			if (VCS)
 				fputc((act[3 * c] & 0xF0) | c >> 4, f), fputc((act[3 * c + 1] & 0xF0) | (c & 15), f), fputc(act[3 * c + 2], f);
 			else
-				fputc((uint8_t[]){0, cv.grey[0], cv.grey[1], 14}[code], f);
+				fputc(c, f);
 		}
 	fclose(f);
 }

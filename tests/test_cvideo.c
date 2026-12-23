@@ -44,12 +44,11 @@ static void test_dlist(const pic_t *p)
 	}
 }
 
-// row y's colours in code order: the 2600's four bytes, the Game Boy's black, its two greys, white; 0 beside the picture
+// row y's colours in code order: background, playfield, players; the Game Boy's black, two greys, white. 0 beside the picture
 static const uint8_t *shown(const pic_t *p, int y)
 {
-	static uint8_t black[4], g[4];
-	g[1] = cv.grey[0], g[2] = cv.grey[1];
-	return y < p->y0 || y >= p->y0 + p->ny ? black : p->vcs ? (const uint8_t *)&cv.col[y] : g;
+	static uint8_t black[4];
+	return y < p->y0 || y >= p->y0 + p->ny ? black : (const uint8_t *)&cv.col[y];
 }
 
 static void test_records(const pic_t *p, int lines, bool end)
@@ -64,7 +63,7 @@ static void test_records(const pic_t *p, int lines, bool end)
 	e.lines = lines;
 	for (int k = 0; k <= lines; k++) {			// record k: line k's writes 1-3, line k - 1's 4-6
 		uint8_t *r = e.code + 8 * k;
-		int l = cv.snd[0][k], v = k ? cv.snd[0][k - 1] : 0;
+		int l = k < lines ? cv.snd[0][k] : 0, v = k ? cv.snd[0][k - 1] : 0;
 		const uint8_t *c = shown(p, k - 8), *b = shown(p, k - 9);		// line k's four colours, line k - 1's
 		if (k < lines) {
 			r[0] = c[1];								// COLPF0: COLUPF, the dark grey
