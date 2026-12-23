@@ -19,7 +19,7 @@ copyright, and says it was modified and how (GPL-3 section 5a).
 - From `tia.h`: the masks and `dirty`'s bits, the collision pairs word by word, the shadow registers of the vertical
   delay, the fire buttons' latch, the sound channel (a divider and the 4, 5 and 9 bit shift registers).
 - From `riot.h`: the timer kept as a start and a shift, nothing counted. From `cart.h`: the boards as windows into the ROM,
-  the empty 256 bytes that tell the extra RAM. From `cpu6502.h`: which bus accesses each opcode makes.
+  the first 128 bytes, there twice, that tell the extra RAM. From `cpu6502.h`: which bus accesses each opcode makes.
 
 ## What is different, and why
 

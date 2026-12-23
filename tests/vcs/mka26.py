@@ -288,7 +288,7 @@ def marks(size, org, where, steps, fill=()):
         r.next()
     r.end()
     rom = bytearray(size)
-    rom[::4096] = b'\x01' * (-(-size // 4096))                   # (a bank whose first 256 bytes are alike has RAM there)
+    rom[::4096] = b'\x01' * (-(-size // 4096))                   # (banks that have their first 128 bytes twice have RAM there)
     for o in where:
         r.put(rom, o)
     for o, v in fill:
@@ -339,7 +339,7 @@ ROMS = {
     'f4': lambda _: banks4(8, lambda i: [0xFFF4 + i]),
     'ef': lambda _: banks4(16, lambda i: [0xFFE0 + i]),
     'fa': lambda _: banks4(3, lambda i: [0xFFF8 + i], ram=[(RAM(0xF0A0, 0xF1A0, 0x74), 0x74)]),
-    # the extra 128 bytes of RAM: known by each bank's first 256 bytes, all alike
+    # the extra 128 bytes of RAM: known by each bank's first 128 bytes, there twice
     'f8sc': lambda _: sc(2, 0xFFF8), 'f6sc': lambda _: sc(4, 0xFFF6), 'f4sc': lambda _: sc(8, 0xFFF4),
     'ua': lambda _: banks4(2, lambda i: [sta(0x220 + 0x20 * i)]),
     '0840': lambda _: banks4(2, lambda i: [0x800 + 0x40 * i, 0x800 + 0x40 * i]),
@@ -364,7 +364,8 @@ ROMS = {
 
 def sc(n, hot):
     rom, r = banks4(n, lambda i: [hot + i], ram=[(RAM(0xF020, 0xF0A0, 0x74), 0x74), ([hot, 0xF0A0], 0x74)])
-    rom[::4096] = bytes(n)
+    for b in range(n):
+        rom[4096 * b:4096 * b + 256] = bytes(range(b, b + 128)) * 2
     return rom, r
 
 

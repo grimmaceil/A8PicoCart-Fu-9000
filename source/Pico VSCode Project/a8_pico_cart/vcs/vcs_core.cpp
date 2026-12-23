@@ -317,10 +317,10 @@ static int board()		// -1: none has that size
 		return K_FA;
 	if (n - 10240 <= 256)			// 8K, the DPC's 2K, and sometimes its random numbers
 		return K_DPC;
-	if (k >= 0) {					// the extra RAM hides each bank's first 256 bytes: nothing is there
-		uint32_t o = 0;
-		while (o < n && vcs->rom(o) == vcs->rom(o & ~4095u))
-			o += (o & 255) == 255 ? 4096 - 255 : 1;
+	if (k >= 0) {					// the extra RAM hides each bank's first 256 bytes: the dump has the same 128 twice there
+		uint32_t o = 128;
+		while (o < n && vcs->rom(o) == vcs->rom(o - 128))
+			o += (o & 127) == 127 ? 4096 - 127 : 1;
 		if (o >= n) {
 			vcs->sc = 128;
 			return k;
