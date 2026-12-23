@@ -56,6 +56,9 @@ extern uintptr_t nes_chr[24];
 // $6000-$7FFF, and MapperApu, one to $4018-$5FFF, too)
 enum { NES_P16 = 1, NES_CROM = 2, NES_CRAM = 4, NES_ONE = 8, NES_MMC1 = 16, NES_MMC3 = 32, NES_4SCR = 64, NES_LOW = 128 };
 extern uint8_t nes_f;
+// bit n: graphics slot n shows graphics RAM, so a $2007 write to it is stored (K6502_rw.h): all or none, but a board with both
+// (mapper 119)
+extern uint8_t nes_wr;
 void nes_map(const uint8_t hdr[16], const uint16_t *list, uintptr_t base, uintptr_t vram);
 void (*nes_on(void))(uint16_t a, uint8_t v);
 void nes_hsync(void);

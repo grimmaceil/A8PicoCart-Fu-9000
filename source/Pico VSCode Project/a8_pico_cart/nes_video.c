@@ -75,7 +75,7 @@ uintptr_t nes_prg[72], nes_chr[24];
  86 xCPP xxCC at $6000-$6FFF (its speech chip at $7000 not played); 87 xxxx xxLH, 101 xxxx xxHL (no program bank), 140
  xxPP CCCC, all at $6000-$7FFF; 240 PPPP CCCC at $4020-$5FFF. Of 16K banks: 70 PPPP CCCC; 89 CPPP MCCC; 93 xPPP xxxE (E, the
  graphics RAM's enable, not modelled); 94 xxxP PPxx; 152 MPPP CCCC. What a row can't say is nes_write's switch: 34 NINA-001, 41,
- 71, 180, 184, 228, 232; 206 is MMC3's (nes_mmc3)
+ 71, 180, 184, 228, 232; 47, 118, 119 and 206 are MMC3's (nes_mmc3)
 */
 typedef struct { uint8_t no, am, ad, ps, pm, cs, cm, ch, ms, f; } nes_type_t;
 static const nes_type_t nes_types[] = {
@@ -90,6 +90,7 @@ static const nes_type_t nes_types[] = {
 	{34, 0xFF, 0x7F, 0, 1, 0, 7, 0, 0, NES_LOW | NES_CROM},				// NINA-001 (nes_type)
 	{38, 0xF0, 0x70, 0, 3, 2, 3, 0, 0, NES_LOW | NES_CROM},
 	{41, 0, 0, 0, 7, 0, 0x0F, 0, 0, NES_LOW | NES_CROM},
+	{47, 0, 0, 0, 0x0F, 0, 0x1F, 0, 0, NES_MMC3 | NES_LOW | NES_P16 | NES_CROM},
 	{66, 0x80, 0x80, 4, 3, 0, 3, 0, 0, NES_CROM},
 	{70, 0x80, 0x80, 4, 0x0F, 0, 0x0F, 0, 0, NES_P16 | NES_CROM},
 	{71, 0x80, 0x80, 0, 0x0F, 0, 0, 0, 0, NES_P16 | NES_CRAM},
@@ -101,6 +102,8 @@ static const nes_type_t nes_types[] = {
 	{94, 0x80, 0x80, 2, 7, 0, 0, 0, 0, NES_P16 | NES_CRAM},
 	{101, 0xE0, 0x60, 0, 0, 0, 3, 0, 0, NES_LOW | NES_CROM},
 	{113, 0xE1, 0x41, 3, 7, 0, 0x0F, 0x40, 0x80, NES_LOW | NES_CROM},
+	{118, 0x80, 0x80, 0, 0x1F, 0, 0x0F, 0, 0, NES_MMC3 | NES_4SCR | NES_P16 | NES_CROM},	// (4SCR: $A000 sets no name tables)
+	{119, 0x80, 0x80, 0, 0x1F, 0, 0x0F, 0, 0, NES_MMC3 | NES_P16 | NES_CROM},
 	{140, 0xE0, 0x60, 4, 3, 0, 0x0F, 0, 0, NES_LOW | NES_CROM},
 	{146, 0xE1, 0x41, 3, 1, 0, 7, 0, 0, NES_LOW | NES_CROM},
 	{152, 0x80, 0x80, 4, 7, 0, 0x0F, 0, 0x80, NES_P16 | NES_ONE | NES_CROM},
@@ -111,17 +114,18 @@ static const nes_type_t nes_types[] = {
 	{232, 0x80, 0x80, 0, 0x0F, 0, 0, 0, 0, NES_P16 | NES_CRAM},
 	{240, 0xE0, 0x40, 4, 0x0F, 0, 0x0F, 0, 0, NES_LOW | NES_CROM}};
 static const nes_type_t *nes_t;		// the cartridge's row (nes_map)
-uint8_t nes_f;						// its flags, for the 6502 (nes_video.h)
+uint8_t nes_f, nes_wr;				// its flags, the graphics slots that show RAM, for the 6502 (nes_video.h)
 static const uint16_t *nes_list;	// its sector list, the slots' base: nes_start's
-static uintptr_t nes_base, nes_vram;	// nes_vram: its graphics RAM (PPURAM), 0 for graphics ROM
+static uintptr_t nes_base, nes_vram;	// nes_vram: PPURAM, its graphics RAM (8K) if it has that, the name tables' 4K past it
 static uint8_t nes_pm, nes_cm;		// its 8K program banks less 1, its 4K graphics banks less 1 (each a power of two; RAM: 1)
 static uint8_t nes_pb[4], nes_cb[8];	// the 8K bank each program slot shows, the 4K bank each pattern table shows (MMC3: the
 									// 1K bank each graphics slot shows); 0xFF: none
-static uint8_t nes_sr, nes_r[8];	// MMC1: its shift register, its registers Control, CHR 0, CHR 1, PRG (nes_mmc1); MMC3's R0-R7;
-									// the registers of the boards in nes_write's switch
+static uint8_t nes_sr, nes_r[10];	// MMC1: its shift register, its registers Control, CHR 0, CHR 1, PRG (nes_mmc1); MMC3's R0-R7,
+									// $A001 and mapper 47's block; the registers of the boards in nes_write's switch
 static uint8_t nes_sel, nes_latch, nes_count, nes_ie;	// MMC3: $8000's value, the counter's latch and count, IRQs on (nes_mmc3)
 extern uint8_t PPU_R1, IRQ_State;	// the emulator's (InfoNES.cpp, K6502.cpp): $2001; the 6502's IRQ line, bit 1 MMC3's (K6502.h)
 extern uint16_t PPU_Scanline, SCAN_VBLANK_END;	// the line, the pre-render line's number
+extern uint8_t *PPUBANK[];			// the PPU's 1K banks, 8-11 the name tables ($2000, $2400, $2800, $2C00)
 
 // the row of the header's mapper (flags 6 and 7's high nibbles; NES 2.0's byte 8 above them); NULL: none. An old tool's name
 // over bytes 7-15 ("DiskDude!") leaves flags 6's nibble alone: bytes 12-15 not all 0 without NES 2.0's mark say so (NESdev's
@@ -141,10 +145,10 @@ static const nes_type_t *nes_type(const uint8_t hdr[16])
 
 void nes_map(const uint8_t hdr[16], const uint16_t *list, uintptr_t base, uintptr_t vram)
 {
-	nes_t = nes_type(hdr), nes_f = nes_t->f | (hdr[6] & 8) << 3, nes_list = list, nes_base = base, nes_vram = hdr[5] ? 0 : vram;
+	nes_t = nes_type(hdr), nes_f = nes_t->f | (hdr[6] & 8) << 3, nes_list = list, nes_base = base, nes_vram = vram, nes_wr = hdr[5] ? 0 : 0xFF;
 	nes_pm = 2 * hdr[4] - 1, nes_cm = hdr[5] ? 2 * hdr[5] - 1 : 1;
 	memset(nes_pb, 0xFF, 4), memset(nes_cb, 0xFF, 8);	// (no bank shown: the power-on write fills every slot)
-	nes_sr = 0x10, memset(nes_r, 0, 8);		// (MMC1: empty, its registers 0: nes_on's reset; MMC3's 0)
+	nes_sr = 0x10, memset(nes_r, 0, sizeof nes_r);	// (MMC1: empty, its registers 0: nes_on's reset; MMC3's 0)
 	nes_sel = nes_latch = nes_count = nes_ie = 0;
 }
 
@@ -175,7 +179,7 @@ static void nes_show(unsigned lo, unsigned hi, unsigned c0, unsigned c1)
 		if (b != nes_cb[t]) {
 			nes_cb[t] = b;
 			uintptr_t *w = nes_chr + 12 * t;
-			if (nes_vram)
+			if (nes_wr)
 				for (int k = 0; k < 12; k++)
 					w[k] = nes_vram + 4096 * b;
 			else {
@@ -289,18 +293,26 @@ static void nes_mmc1(uint16_t a, uint8_t v)
  RAM's enable and protect: not modelled, $6000-$7FFF always there (as many emulators: the page), no battery save.
  $C000 the counter's latch; $C001 the count to 0, which reloads at the next clock; $E000 IRQs off and the pending one
  acknowledged; $E001 on. In use a write pair ($8000, $8001) a bank: $8000 looks at the slots only if its bits 7-6 changed.
- Mapper 206 (DxROM, Namco 108, the chip before it): $8000's bits 2-0 and $8001 only, the header's name tables
+ Its relatives: 206 (DxROM, Namco 108, the chip before it): $8000's bits 2-0 and $8001 only, the header's name tables. 118 (TxSROM):
+ bit 7 of the graphics bank slot n (0-3) shows is which 1K of the NES's own RAM name table n is; $A000 nothing. 119 (TQROM):
+ a graphics bank's bit 6 picks the 8K of graphics RAM (nes_cb: 0x80 | its bank), else 64K of ROM. 47: two games of 128K and 128K,
+ the block bit 0 of a write to $6000-$7FFF while $A001 has the RAM on and not protected (%10xxxxxx)
 */
 static void nes_mmc3(uint16_t a, uint8_t v)
 {
-	if (nes_t->no == 206) {
+	unsigned no = nes_t->no, pm = nes_pm, cm = 4 * nes_cm + 3, po = 0, co = 0;
+	if (no == 206) {
 		if (a >= 0xA000)
 			return;
 		if (!(a & 1))
 			v &= 7;
 	}
 	uint8_t x = nes_sel ^ v;
-	switch ((a >> 12 & 6) | (a & 1)) {
+	if (a < 0x8000) {					// (47's alone: NES_LOW)
+		if (a < 0x6000 || nes_r[8] >> 6 != 2)
+			return;
+		nes_r[9] = v & 1;
+	} else switch ((a >> 12 & 6) | (a & 1)) {
 	case 0:
 		nes_sel = v;
 		if (!(x & 0xC0))
@@ -315,20 +327,29 @@ static void nes_mmc3(uint16_t a, uint8_t v)
 	case 5: nes_count = 0; return;
 	case 6: nes_ie = 0, IRQ_State &= ~2; return;
 	case 7: nes_ie = 1; return;
-	case 3: return;
+	case 3: nes_r[8] = v; return;
 	}
+	if (no == 47)
+		pm >>= 1, cm >>= 1, po = nes_r[9] ? pm + 1 : 0, co = nes_r[9] ? cm + 1 : 0;
 	for (unsigned s = 0; s < 4; s++) {
-		unsigned b = (s == 3 ? 0xFF : s == 1 ? nes_r[7] : s >> 1 == (nes_sel >> 6 & 1) ? nes_r[6] : 0xFE) & nes_pm;
+		unsigned b = ((s == 3 ? 0xFF : s == 1 ? nes_r[7] : s >> 1 == (nes_sel >> 6 & 1) ? nes_r[6] : 0xFE) & pm) | po;
 		if (b != nes_pb[s])
 			nes_pb[s] = b, nes_fill(nes_prg + 4 + 17 * s, nes_list + 16 * b, nes_base + 16 - 0x8000 - 0x2000 * s);
 	}
 	for (unsigned n = 0; n < 8; n++) {
-		unsigned k = n ^ (nes_sel >> 7 << 2), b = (k < 4 ? (nes_r[k >> 1] & ~1u) | (k & 1) : nes_r[k - 2]) & (4 * nes_cm + 3);
+		unsigned k = n ^ (nes_sel >> 7 << 2), v = k < 4 ? (nes_r[k >> 1] & ~1u) | (k & 1) : nes_r[k - 2], b = (v & cm) | co;
+		if (no == 118 && n < 4)
+			PPUBANK[8 + n] = (uint8_t *)nes_vram + 0x2000 + 1024 * (v >> 7);
+		if (no == 119) {
+			nes_wr &= ~(1 << n), b &= 0x3F;
+			if (v & 0x40)
+				nes_wr |= 1 << n, b = 0x80 | (v & 7);
+		}
 		if (b != nes_cb[n]) {
 			nes_cb[n] = b;
 			const uint16_t *l = nes_list + 16 * (nes_pm + 1) + 2 * b;
 			for (int r = 0; r < 3; r++)
-				nes_chr[3 * n + r] = nes_vram ? nes_vram + 1024 * b - 1024 * (n & 3) : nes_base + 16 - 1024 * (n & 3) + (uintptr_t)(l[r] - r) * 512;
+				nes_chr[3 * n + r] = nes_wr >> n & 1 ? nes_vram + 1024 * (b & 7) - 1024 * (n & 3) : nes_base + 16 - 1024 * (n & 3) + (uintptr_t)(l[r] - r) * 512;
 		}
 	}
 }

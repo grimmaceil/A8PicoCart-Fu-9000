@@ -27,7 +27,7 @@ the line ends are LF, by this repo's `.gitattributes`): `InfoNES.cpp`,
 
 Not taken: the other mappers, `InfoNES_Mapper.cpp` (its table: ours is
 `../nes_mapper0.cpp`: mapper 0 alone, whose init hooks the board
-`../../nes_video.c` plays, edits 14-17),
+`../../nes_video.c` plays, edits 14-18),
 `InfoNES_NSF.cpp`, `InfoNES_FDS.cpp`,
 `InfoNES_Region.cpp`, `InfoNES_pAPU_Vrc7.cpp`, and all of upstream's SD card,
 USB, DVI, menu and settings code. The three headers its submodules supply are
@@ -261,6 +261,10 @@ Every change to the files above since the import commit
    - `mapper/InfoNES_Mapper_000.cpp`: `Map0_Init` gives a board whose latch
      is below `$8000` (`NES_LOW`) its write as `MapperSram` (`$6000-$7FFF`,
      after the store to the RAM) and `MapperApu` (`$4018-$5FFF`) too.
+18. `K6502_rw.h`, a `$2007` write below `$2000` (2026-12-23): stored if
+   `nes_wr` (`nes_video.h`) has the bit of the address's 1K slot, in place
+   of `byVramWriteEnable` (edit 12): mapper 119 shows graphics ROM and RAM
+   side by side. Boards of one kind have all bits or none: as before.
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.

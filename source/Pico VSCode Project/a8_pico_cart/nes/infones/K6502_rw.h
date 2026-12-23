@@ -406,12 +406,12 @@ static inline void K6502_Write(WORD wAddr, BYTE byData, BYTE byOld)
         // its copy protection compares the first bytes of the pattern table
         // against a copy held in PRG.
         //
-        // A8PicoNES (UPSTREAM.md edit 12): through the graphics view (NES_PPU,
+        // A8PicoNES (UPSTREAM.md edits 12, 18): through the graphics view (NES_PPU,
         // nes_video.h), one for ROM and RAM, so the test is the cartridge's:
-        // byVramWriteEnable, no graphics ROM in its header (InfoNES_SetupPPU),
-        // when the view's words point into PPURAM. Upstream's per-bank test
+        // nes_wr's bit for the 1K slot, set while its words point into PPURAM
+        // (all or none; a slot at a time on mapper 119). Upstream's per-bank test
         // against VROM (NULL here) would pass every write, into the ROM's flash.
-        if (byVramWriteEnable)
+        if (nes_wr >> (addr >> 10) & 1)
           *NES_PPU(addr) = byData;
       }
       else if (addr < 0x3f00) /* 0x2000 - 0x3eff */

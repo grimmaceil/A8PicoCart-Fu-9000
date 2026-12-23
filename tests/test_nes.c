@@ -184,7 +184,7 @@ static void check_cases(void)
 		{1, 8, 16}, {1, 16, 16}, {1, 1, 1}, {1, 4, 0}, {4, 16, 16}, {4, 2, 2}, {4, 32, 32}, {4, 32, 0}, {4, 4, 4},
 		{11, 8, 16}, {11, 2, 4}, {11, 8, 0}, {34, 8, 0}, {34, 8, 1}, {34, 4, 8}, {38, 8, 4}, {41, 16, 16}, {70, 8, 16}, {71, 16, 0}, {71, 4, 0}, {79, 4, 8},
 		{79, 2, 4}, {86, 8, 8}, {87, 2, 4}, {89, 8, 16}, {93, 8, 0}, {94, 8, 0}, {101, 2, 4}, {113, 16, 16}, {140, 8, 16}, {146, 4, 8}, {152, 8, 16},
-		{180, 8, 0}, {184, 2, 4}, {206, 8, 8}, {228, 16, 16}, {232, 16, 0}, {240, 32, 16}};
+		{180, 8, 0}, {184, 2, 4}, {206, 8, 8}, {228, 16, 16}, {232, 16, 0}, {240, 32, 16}, {118, 8, 16}, {119, 8, 8}, {119, 8, 16}, {47, 16, 32}};
 	// (Contra's 2/8/0, SMB/Duck Hunt's 66/4/2, Tetris's 1/2/2, Super Mario Bros 3's 4/16/16; 1 MB: 2/64/0; MMC3's most: 4/32/32;
 	// Impossible Mission II's 34/4/8, Caltron's 41/16/16, the Quattros' 232/16/0, Cheetahmen II's 228/16/16)
 	int bad = 0;
@@ -216,7 +216,7 @@ static void check_cases(void)
 	static const uint8_t no[][3] = {{0, 1, 2}, {0, 0, 1}, {0, 4, 1}, {2, 8, 1}, {2, 6, 0}, {3, 2, 0}, {3, 2, 32}, {3, 2, 3},
 		{7, 8, 1}, {7, 64, 0}, {66, 4, 0}, {66, 16, 2}, {66, 4, 8}, {66, 12, 2}, {1, 32, 0}, {1, 2, 32}, {1, 3, 2}, {1, 0, 2},
 		{1, 8, 3}, {4, 64, 0}, {4, 8, 64}, {4, 12, 16}, {4, 8, 12}, {11, 32, 64}, {34, 4, 32}, {71, 8, 1}, {79, 8, 8}, {79, 2, 0}, {87, 2, 8},
-		{113, 32, 16}, {184, 4, 4}, {206, 16, 8}, {206, 8, 16}, {232, 16, 1}, {232, 32, 0}};
+			{113, 32, 16}, {184, 4, 4}, {206, 16, 8}, {206, 8, 16}, {232, 16, 1}, {232, 32, 0}, {118, 8, 32}, {119, 8, 0}, {47, 32, 32}};
 	for (unsigned i = 0; i < sizeof no / sizeof *no; i++)
 		bad += nes_check(hdr(h, no[i][0], no[i][1], no[i][2]), LEN(no[i][1], no[i][2])) != m[4];
 	CHECK(m[4] && bad == 0);
@@ -332,7 +332,8 @@ uint8_t PPU_R1, IRQ_State = 1;				// line, $2001, the IRQ line (bit 0 low: the A
 // alone has bit 7), the model the hardware's two writes (the second ignored but for its reset); every program and
 // graphics mode seen, and a reset by a new value's bit 7 after an old without it (Shinsenden's case)
 #define SLOTS 2111							// (a prime: 37 k + 11 mod it scatters 2,049 sectors over distinct slots)
-static uint8_t pool[SLOTS * 512], img[NES_FILE_MAX], vram[8192];
+static uint8_t pool[SLOTS * 512], img[NES_FILE_MAX], vram[16384];	// (vram: PPURAM's 8K of graphics, then the name tables')
+uint8_t *PPUBANK[16];						// the emulator's, the PPU's 1K banks: 8-11 the name tables
 static uint16_t list[NES_SECTORS];
 static void cart(int m, unsigned p, unsigned c, int four)
 {
@@ -435,7 +436,7 @@ static void mapper_cases(int m, unsigned p, unsigned c, int writes)	// (m + 256:
 	if (badp | badt | bada | bads | badw) printf("  (mapper %d, %u x 16K, %u x 8K: program %d, tiles %d, PPU %d, screen %d, RAM %d)\n", m, p, c, badp, badt, bada, bads, badw);
 }
 
-// The other boards (nes/boards.h's model, each from its page): random writes over $4018-$FFFF, a register's address most
+// The other boards (nes/boards.h's model, each from its page): random writes over $4020-$FFFF, a register's address most
 // of them, given to the board's write as K6502_Write does (below $8000 only a board with NES_LOW: Map0_Init's hooks);
 // after each every CPU address and every PPU address below $2000 through the views, and the name tables, against the
 // model; every program and graphics bank of the file seen in some slot before the end
@@ -451,10 +452,7 @@ static void board_cases(int m, unsigned p, unsigned c, int writes)
 	srand(m * 1000 + p * 10 + c);
 	for (int n = 0; n <= writes; n++) {
 		if (n) {
-			unsigned k = rand() % 4, v = rand() & 0xFF;
-			unsigned a = k < 2 ? 0x8000 + (rand() & 0x7FFF) : k == 2 ? 0x6000 + (rand() & 0x1FFF) : 0x4018 + rand() % 0x1FE8;
-			a |= k == 2 && rand() & 1 ? 0x1FFC : k == 3 ? rand() & 0x100 : 0;	// (NINA-001's three, NINA-03's A8)
-			if (k == 1 && m == 206) a &= 0x9FFF;
+			unsigned a = board_addr(m), v = rand() & 0xFF;
 			if (a >= 0x8000 || nes_f & NES_LOW) w(a, v);
 			board_write(&b, m, a, v);
 		}
@@ -463,14 +461,18 @@ static void board_cases(int m, unsigned p, unsigned c, int writes)
 			sp[k] = 1, badp += *(const uint8_t *)(nes_prg[((a - 0x7FF0) >> 9) + (a >> 13)] + a) != img[16 + 8192 * k + (a & 0x1FFF)];
 		}
 		for (uint16_t a = 0; a < 0x2000; a++) {
-			unsigned k = b.chr[a >> 10] & (c ? 8 * c - 1 : 7);
-			sc[k] = 1, badc += *NES_PPU(a) != (c ? img + 16 + 16384 * p : vram)[1024 * k + (a & 0x3FF)];
+			int ram = BIT(b.ram, a >> 10);
+			unsigned k = b.chr[a >> 10] & (ram ? 7 : 8 * c - 1);
+			sc[k] |= 1 << ram, badc += *NES_PPU(a) != (ram ? vram : img + 16 + 16384 * p)[1024 * k + (a & 0x3FF)];
 			badt += NES_TILE(a >> 4 & 0xFF, a >> 12 ? 12 : 0) + (a & 15) != NES_PPU(a);
 		}
-		bads += scr != b.nt;
+		badc += nes_wr != b.ram;
+		for (int i = 0; i < 4 && b.nt == -2; i++) bads += PPUBANK[8 + i] != vram + 0x2000 + 0x400 * b.pg[i];
+		bads += scr != (b.nt == -2 ? -1 : b.nt);
 	}
 	for (unsigned k = 0; k < 2 * p; k++) unseen += !sp[k];
-	for (unsigned k = 0; k < 8 * c; k++) unseen += !sc[k];
+	for (unsigned k = 0; k < (m == 119 ? 64 : 8 * c); k++) unseen += !(sc[k] & 1);
+	for (int k = 0; k < 8 && (!c || m == 119); k++) unseen += !(sc[k] & 2);
 	CHECK(badp == 0);
 	CHECK(badc == 0 && badt == 0);
 	CHECK(bads == 0);
@@ -610,9 +612,9 @@ int main(void)
 	static const uint8_t bc[][3] = {{11, 8, 16}, {11, 2, 4}, {11, 8, 0}, {34, 8, 0}, {34, 32, 0}, {34, 4, 8}, {38, 8, 4}, {41, 16, 16}, {70, 16, 16},
 		{71, 16, 0}, {71, 4, 0}, {79, 4, 8}, {79, 2, 4}, {86, 8, 8}, {87, 2, 4}, {87, 1, 2}, {89, 8, 16}, {93, 8, 0}, {94, 8, 0}, {101, 2, 4},
 		{113, 16, 16}, {113, 4, 8}, {140, 8, 16}, {146, 4, 8}, {152, 8, 16}, {180, 8, 0}, {184, 2, 4}, {206, 8, 8}, {206, 2, 4},
-		{228, 16, 16}, {228, 32, 64}, {232, 16, 0}, {240, 32, 16}};
+		{228, 16, 16}, {228, 32, 64}, {232, 16, 0}, {240, 32, 16}, {118, 8, 16}, {118, 16, 8}, {119, 8, 8}, {119, 8, 16}, {47, 16, 32}};
 	for (unsigned i = 0; i < sizeof bc / sizeof *bc; i++)
-		board_cases(bc[i][0], bc[i][1], bc[i][2], 2500);
+		board_cases(bc[i][0], bc[i][1], bc[i][2], bc[i][0] == 47 ? 16000 : bc[i][0] == 118 || bc[i][0] == 119 ? 8000 : 2500);	// (MMC3's: two stores a bank)
 	time_cases();
 	player_cases();
 	printf("test_nes: %s (%d cases, %d failures)\n", failures ? "FAIL" : "PASS", cases, failures);

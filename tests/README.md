@@ -1027,7 +1027,8 @@ the level (left without `$E000`: entered again at once), I, `CLI`, `PLP`,
 page: `test_nes.c` holds the engine's views to it under random writes until
 every bank of a full-size file has been seen, and `nes/test_boards.cpp` runs
 a made-up cartridge of each through the 6502 core, whose stores must reach
-the latch at `$4100`, `$6000` or `$8000`.
+the latch at `$4100`, `$6000` or `$8000`, and `$2007`'s the graphics RAM
+and never the ROM.
 
 ## The Game Boy's and the 2600's cores: `cores/run.sh`
 

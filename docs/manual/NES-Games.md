@@ -37,10 +37,11 @@ believed.
 | 71, 232 | Camerica (Fire Hawk, Bee 52, Dizzy); the Quattro cartridges |
 | 79, 113, 146 | American Video Entertainment, Sachen (Krazy Kreatures, F-15 City War) |
 | 206 | DxROM, MMC3's forerunner |
+| 47, 118, 119 | MMC3 wired otherwise (Super Spike V'Ball with Nintendo World Cup; Goal! Two, Pro Sport Hockey; Pin-Bot, High Speed) |
 | 38, 70, 86, 87, 89, 93, 94, 101, 140, 152, 180, 184, 240 | Japanese and Asian boards of one or two chips (86 without its speech chip) |
 
 Tried so far, on the PC and in the simulator: a made-up cartridge of every
-type, and games of 11, 34 (NINA-001), 41, 71, 79, 113, 228 and 232. On an
+type, and games of 11, 34 (NINA-001), 41, 47, 71, 79, 113, 118, 119, 228 and 232. On an
 Atari: 0, 1, 2, 4 and 66.
 
 ## Controls
