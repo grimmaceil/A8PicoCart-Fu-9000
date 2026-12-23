@@ -4,11 +4,11 @@
 
 ![A8PicoCart hardware installed in an Atari 800XL](images/atari-800xl-a8picocart.jpg)
 
-> **This repository is A8PicoNES** (private, branch `nes`): the Fu 9000's
-> firmware, with the Fu 9000's v0.3.19 merged in (not released), plus NES
-> games played through the Atari: [NES games](#nes-games). Its test builds
-> are `v0.0.x` (v0.0.24 in the source, none released). The text below
-> about the repository, the release and the version is the Fu 9000's.
+> **In the source, not released: v0.3.23.** It plays games of three
+> consoles on the Atari, picture and sound: [NES](#nes-games) in grey,
+> [Game Boy](#game-boy-games) and [Atari 2600](#atari-2600-games). NES
+> games run on the owner's 800 and 800XL; the Game Boy and the 2600 have
+> run in simulations only, not yet on an Atari.
 
 > **A8PicoCart Fu 9000 is a fork of Robin Edwards'
 > [A8PicoCart](https://github.com/robinhedwards/A8PicoCart)** (repository
@@ -23,13 +23,13 @@
 > md5 `6bdab83777352d39cfa4fbbb391a3d55`, the only firmware file in
 > [firmware/](firmware/README.md) (older releases: the repository's tags).
 > What it adds to the original: [What the fork adds](#what-the-fork-adds).
-> **v0.3.9** (2026-12-19) is in the source, not released, with no firmware
+> **v0.3.23** (2026-12-23) is in the source, not released, with no firmware
 > file yet. Since v0.3 the video player plays any `.A8V` on NTSC and PAL
 > Ataris, with packed sound and hi-res grey, and the cart's button during a
 > video brings the menu back ([Videos](#videos)); a cartridge file goes by
 > its CAR header whatever its name, `.BIN` is listed, and a dump without a
-> header gets a list of the types of its size. Version by version: the
-> [Changelog](#changelog).
+> header gets a list of the types of its size; and the three consoles
+> above. Version by version: the [Changelog](#changelog).
 >
 > **The manual:** [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf) (every
 > key and feature, with screenshots), also chapter by chapter in
@@ -40,7 +40,7 @@
 > plugging it into a PC by USB, and copy the UF2 to the `RPI-RP2` drive
 > that appears. The cart comes back as the `A8-PICOCART` drive: copy your
 > `.CAR`, `.ROM`, `.BIN` (from v0.3.5), `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files
-> there, in folders if you like, and eject it before unplugging. **Coming
+> there (from v0.3.23's source also `.NES`, `.GB`, `.GBC` and `.A26`), in folders if you like, and eject it before unplugging. **Coming
 > from v0.2.2, from upstream's firmware or from any build before v0.2.23,
 > take the [upgrade steps](#upgrading-to-v03) instead:** the drive is made
 > again once before the files go back. Full steps and the md5 check:
@@ -49,9 +49,9 @@
 
 ## NES games
 
-(A8PicoNES, v0.0.24 in the source. Every build's state:
-[docs/SESSION-2026-12-21-NES.md](docs/SESSION-2026-12-21-NES.md) and the
-`v0.0.x` rows of [docs/TEST-LOG.md](docs/TEST-LOG.md).)
+(In the source since v0.3.22. Before that it was a fork of its own,
+A8PicoNES, with builds `v0.0.x`: their rows are in
+[docs/TEST-LOG.md](docs/TEST-LOG.md).)
 
 Copy `.NES` files to the `A8-PICOCART` drive like any other; the menu lists
 them and RETURN plays one on the Atari. The Pico's core 0 runs the NES
@@ -68,9 +68,10 @@ core 1 serves its picture and sound through the cart's video transport to a
   alternate fields), about 30 pictures a second (25 on PAL); POKEY sound.
 - **On the owner's 800 and 800XL** (NTSC): mapper 0 games (Pac-Man,
   Galaga) up to v0.0.17, 0 underruns; Contra, Super Mario Bros / Duck Hunt
-  and Tetris (mappers 2, 66, 1) on the 800 with v0.0.23. Mapper 4 (v0.0.24:
-  Super Mario Bros 3), 3 and 7 have run only in the host emulator and the
-  simulations. No PAL machine has run it.
+  and Tetris (mappers 2, 66, 1) on the 800 with v0.0.23; Super Mario Bros 3
+  (mapper 4) on the 800 with v0.0.26, 15.8 minutes, 0 underruns. Mappers 3
+  and 7 have run only in the host emulator and the simulations. No PAL
+  machine has run it.
 - **Controls:** two NES pads, port 1's and port 2's.
 
   | NES | Atari |
@@ -95,15 +96,15 @@ core 1 serves its picture and sound through the cart's video transport to a
   one NES frame an Atari field (60 a second on NTSC, 50 on PAL): a PAL
   game runs a fifth fast on an NTSC Atari, an NTSC game a sixth slow on a
   PAL one; files up to 1 MB; a build with the logs (`A8_LOG=1`, the
-  default: `nes_open` refuses a game without them).
-- **Flash and go back:** no NES build is released; a `v0.0.x` UF2 from the
-  build goes on as any ([firmware/README.md](firmware/README.md)), and the
+  default: `game_open` refuses a game without them).
+- **Flash and go back:** no build with it is released; one built from the
+  source goes on as any ([firmware/README.md](firmware/README.md)), and the
   Fu 9000's v0.3 UF2 takes the cart back. Neither touches the drive (it
-  starts at 1 MB in the flash); v0.3 doesn't list `.NES` files.
+  starts at 1 MB in the flash); v0.3 doesn't list the consoles' files.
 - **Built and tested:** [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "NES
-  games (A8PicoNES)"; what each test checks:
+  games"; what each test checks:
   [tests/README.md](tests/README.md). A build goes on the cart only after
-  its gate: the cart's timed code instruction for instruction v0.3.19's
+  its gate: the cart's timed code instruction for instruction v0.3.22's
   (`tests/engine_identity.py`), the real UF2 in the bus simulation with
   every pin watched (`tests/sim/video_run.sh` with `NES_ROM`), vsim
   `source=nes`, the bench; then two minutes of play on the 800XL with 0
@@ -111,8 +112,88 @@ core 1 serves its picture and sound through the cart's video transport to a
   `docs/superpowers/plans/2026-12-19-nes-grey-first-build.md` and
   `docs/superpowers/plans/2026-12-21-ram-then-nes-cartridges.md`.
 - **Licence:** the NES core is GPL; nothing is published until the owner
-  settles the question in
-  [docs/SESSION-2026-12-21-NES.md](docs/SESSION-2026-12-21-NES.md#the-licence-question-for-the-owner).
+  settles the question: [NOTICE](NOTICE), section 7.
+
+## Game Boy games
+
+(In the source, v0.3.23. **Not on a real Atari yet:** what follows is what
+the simulations show.)
+
+Copy `.GB` files to the drive; RETURN plays one. A `.GBC` file plays too if
+it also runs on a plain Game Boy, in grey. The Pico runs the Game Boy
+(Peanut-GB: [Credits](#credits)) and the Atari shows its four greys, all 160
+pixels across, a new picture every field.
+
+| Game Boy | Atari (port 1) |
+|---|---|
+| d-pad | the stick |
+| A | the trigger |
+| B | SHIFT; a Joy2B+'s button 2 |
+| Select | SELECT |
+| Start | OPTION |
+
+| Key | What it does |
+|---|---|
+| `Z` | The other view: the normal one fills 216 lines, each two Game Boy lines made three, the made-up one a mix of its neighbours in greys of its own with a little dither; the other is the Game Boy's 144 lines as they are, in the middle of a black screen |
+| `-` `=` | Darker, brighter: five steps, each game starts at the middle one |
+| `P` | Pause; `P` again goes on, and shows what `Z`, `-` or `=` did in between |
+| `ESC` | Ends the game: the menu again (the cart's button does too) |
+
+- **What plays:** games without a mapper and with MBC1, MBC2, MBC3 (its
+  clock runs while the game does) and MBC5, up to 2 MB, with up to 32K of
+  RAM in the cartridge.
+- **Not there:** saves (a game's battery RAM is lost at `ESC`), Game Boy
+  Color, the link cable, bigger games, the rarer mappers (MMM01, MBC6, MBC7,
+  HuC1, HuC3, TAMA5, the camera), and changes a game makes inside a line.
+  The menu says why it refuses a file.
+- **Speed:** a Game Boy frame an Atari field: right on NTSC, a sixth slow
+  on PAL.
+- **Sound:** the four channels as one level a scan line on POKEY.
+- Like the NES it needs a build with the logs; `/GBTIME.TXT` on the drive
+  has the last game's frames, times and underruns.
+
+## Atari 2600 games
+
+(In the source, v0.3.23. **Not on a real Atari yet:** what follows is what
+the simulations show.)
+
+Copy the cartridge files to the drive **named `.A26`**. A `.BIN` stays an
+Atari 8-bit cartridge, whatever is in it, so rename copies of yours; in
+PowerShell, in their folder:
+
+    Get-ChildItem *.bin | Rename-Item -NewName { $_.BaseName + '.a26' }
+
+RETURN plays one, in full colour: the 8-bit Atari's GTIA has the 2600's own
+128 colours, four of them on a line, a new four on each. The core follows
+Pi2600: [Credits](#credits).
+
+| 2600 | Atari |
+|---|---|
+| Joysticks | the sticks and triggers, ports 1 and 2 |
+| A second button | a Joy2B+'s button 2; SHIFT (port 1), START (port 2) |
+| A third button | a Joy2B+'s button 3 |
+| Paddles | paddles, nothing to switch on |
+| RESET (it starts most games) | OPTION |
+| SELECT | SELECT |
+| Difficulty left, right | `L`, `R`: each press flips it; both start at B |
+| Colour or black and white | `C`; it starts at colour |
+| | `P` pauses and goes on; `ESC` ends the game, as the cart's button does |
+
+- **What plays:** 2K and 4K, F8, F6, F4 and EF (with the extra 128 bytes of
+  RAM or without), FA, E0, E7, FE, 3F up to 512K, UA, 0840, CV and DPC
+  (Pitfall II), told apart by size and content.
+- **Not there:** a fifth colour in one line (it shows as one of the four),
+  the black comb at the left of some games where no colour is free for it,
+  the Supercharger, ARM cartridges, 3E, the keypads, the light gun. In
+  Omega Race SHIFT or a Joy2B+ is the second button, not CBS's Booster Grip
+  itself; homebrew made for that grip only sees a Joy2B+ as both buttons held.
+- **NTSC and PAL:** 224 lines on NTSC, 239 on PAL. The cart knows a PAL
+  game by its lines and changes its colours to the machine's. A 2600 frame
+  an Atari field: an NTSC game runs a sixth slow on a PAL Atari, a PAL game a
+  fifth fast on an NTSC one.
+- **Sound:** the 2600's two voices, a level a scan line each.
+- Like the NES it needs a build with the logs; `/A26TIME.TXT` on the drive
+  has the last game's frames, times and underruns.
 
 ## What the fork adds
 
@@ -394,10 +475,9 @@ story, the hardware findings and the open work:
 OS modifications by Jonathan Halliday; Altirra LLE OS by Avery Lee, used
 by upstream's XL/XE ATR mode (no longer in this fork; see Credits below).
 This fork, A8PicoCart Fu 9000, by grimmaceil, developed with
-Claude (Anthropic). Upstream has no licence file. The NES games
-(A8PicoNES): InfoNES by Jay Kumogata (Jay's Factory), through Shuichi
-Takano's pico-infones and Frank Hoedemakers' / PicoPlus-devel's
-pico-infonesPlus, under the GPL (see Credits below). Citation:
+Claude (Anthropic). Upstream has no licence file. The NES, Game
+Boy and Atari 2600 emulators stand on other people's work: see Credits
+below and [NOTICE](NOTICE). Citation:
 [CITATION.cff](CITATION.cff); sources:
 [docs/400-800-PORT.md#references](docs/400-800-PORT.md#references).
 
@@ -480,6 +560,8 @@ From v0.2.23 or later, flashing is enough: the files stay.
   page, `Esc` or fire goes back to the list. The print files are text
   files, so a print can be read on the Atari.
 - **Videos (`.A8V`)**: see [Videos](#videos) below.
+- **Games of other consoles** (in the source): [NES](#nes-games),
+  [Game Boy](#game-boy-games) and [Atari 2600](#atari-2600-games), above.
 - **Remember: key R.** With REMEMBER on, the cart starts by itself, after
   a power-on, what was started last, with the same drive list and
   switches. The cart's button forgets it.
@@ -656,6 +738,8 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * 18 Dec 2026 - (Fu 9000) In the source: a video goes round without a pop (its sound ends at the level it starts at; `video/SAMPLE.A8V` patched to match), the converter writes the sound at 6 bits a sample (all the four voices play: a quarter less), and `-Grey` makes hi-res grey, 16 greys at 75 x 192. Not on real hardware yet.
 * 18 Dec 2026 - (Fu 9000) v0.3.1 fixed, still in the source: the player measures the machine's ANTIC (its lines a field) apart from its GTIA (its colours), so mixed PAL/NTSC machines play; the picture at the same lines on PAL as on NTSC; the converter places each frame at its own time and keeps the end's fade. Not on real hardware yet.
 * 19 Dec 2026 - (Fu 9000) v0.3.2 to v0.3.9, in the source (no firmware file yet): the cart converts a clip of the other standard by the colour each row shows (measured palettes), and the converter's search is 9x faster (v0.3.2); packed 6-bit sound, no pop at the loop, `video/SAMPLE.A8V` patched, hi-res grey (v0.3.3); the menu's error box closes on fire too, and the `/BASIC-ROM` README names the 1200XL (v0.3.4); cart files by content: a CAR header used in `.CAR`, `.ROM` and `.BIN` whatever the name, `.BIN` listed, a type list for a dump without a header, the guess first, Remember keeping the type (v0.3.5); a diagnostic video trace, `/VIDTRACE.TXT` (v0.3.6, v0.3.7); the video player's 6502 code in the Atari's RAM, so the cart's button during a video brings the menu back by itself (v0.3.8); the type list grouped by the engine's settings, under the inverse header `Select ROM/BIN type` (v0.3.9). On the user's NTSC 800 and 800XL: the packed sound and the grey, the `.BIN` and `.ROM` files, and the cart's button during a video work; v0.3.9 not tried yet, and no PAL machine.
+* 23 Dec 2026 - (Fu 9000) v0.3.22, in the source (no firmware file): the NES games of A8PicoNES merged in. Super Mario Bros 3 on the user's 800, 15.8 minutes with 0 underruns (its last build of its own, v0.0.26).
+* 23 Dec 2026 - (Fu 9000) v0.3.23, in the source (no firmware file): Game Boy (`.GB`, `.GBC`) and Atari 2600 (`.A26`) games from the menu; `LICENSE` and `NOTICE`. Not on real hardware yet.
 
 ## Credits
 
@@ -665,12 +749,15 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * A8PicoCart Fu 9000 (this fork: Atari 400/800 support, disk drives, printer, tests, docs) by grimmaceil, developed with Claude (Anthropic)
 * Video player and its converter (tools/a8video) by grimmaceil, developed with Claude (Anthropic); the converter's sound clean-up comes from the author's own atari-diag-cassettes tools/mkhello.py (MIT). video/SAMPLE.A8V is the retained sample clip, credited in video/README.md (behind a spoiler)
 * Carts over 128K from flash (XL/XE): the method follows ziggystar12's flash-served carts in ascrnet's fork (https://github.com/ascrnet/A8PicoCart, PR #1), reimplemented from its description (that code is GPL-3.0; none of it is copied). How the cart types bank: the Atari800 emulator's `DOC/cart.txt` and Altirra's Hardware Reference Manual (behaviour only)
-* NES emulator (A8PicoNES, in the firmware): InfoNES by Jay Kumogata (Jay's Factory), ported to the Raspberry Pi Pico by Shuichi Takano ([pico-infones](https://github.com/shuichitakano/pico-infones)), extended by Frank Hoedemakers and PicoPlus-devel ([pico-infonesPlus](https://github.com/PicoPlus-devel/pico-infonesPlus), commit 9be9fbf); its files and every local edit: `source/Pico VSCode Project/a8_pico_cart/nes/infones/UPSTREAM.md`. The NES session, player, views and virtual pad around it by grimmaceil, developed with Claude (Anthropic). The NES mappers from the NESdev wiki's pages; the trak-ball from Atari's CX22 service manual and CX80 manual, the driving controller from the Altirra Hardware Reference Manual (behaviour only)
+* NES emulator (in the firmware): InfoNES by Jay Kumogata (Jay's Factory), ported to the Raspberry Pi Pico by Shuichi Takano ([pico-infones](https://github.com/shuichitakano/pico-infones)), extended by Frank Hoedemakers and PicoPlus-devel ([pico-infonesPlus](https://github.com/PicoPlus-devel/pico-infonesPlus), commit 9be9fbf); its files and every local edit: `source/Pico VSCode Project/a8_pico_cart/nes/infones/UPSTREAM.md`. The NES session, player, views and virtual pad around it by grimmaceil, developed with Claude (Anthropic). The NES mappers from the NESdev wiki's pages; the trak-ball from Atari's CX22 service manual and CX80 manual, the driving controller from the Altirra Hardware Reference Manual (behaviour only)
+* Game Boy emulator (in the firmware), all MIT: [Peanut-GB](https://github.com/deltabeard/Peanut-GB) by Mahyar Koshkouei, commit d0bcca7, with parts of [SameBoy](https://github.com/LIJI32/SameBoy) by Lior Halphon in it; the sound is minigb_apu, by Alex Baines ([MiniGBS](https://github.com/baines/MiniGBS)) and Mahyar Koshkouei, from [pico-gameboy](https://github.com/xrip/pico-gameboy) by Ilya Maslennikov, commit ef43fce, which also showed the sprites, the window's latch and the VBlank interrupt's delay; the line by table lookup, the covered pixels skipped and the batches after [CrankBoy](https://github.com/CrankBoyHQ/crankboy-app) by its contributors, Risolvi Productions and Paul Sorensen, commit ca3a78e. What came from where: `source/Pico VSCode Project/a8_pico_cart/gb/UPSTREAM.md`
+* Atari 2600 emulator (in the firmware): this fork's code in the shape of [Pi2600](https://github.com/ivanvddr/Pi2600) by Ivan Vettori, commit 74ed86f, and under its licence, GPL version 3. What a 2600 does cycle by cycle, the byte patterns that tell the cartridge boards apart (most of them MESS's) and the pictures to compare with: [Stella](https://github.com/stella-emu/stella) by Bradford W. Mott, Stephen Anthony and the Stella Team (GPL version 2 or later; none of its code is copied). What came from where: `source/Pico VSCode Project/a8_pico_cart/vcs/UPSTREAM.md`
 
 **Attribution list** (this fork; the full list with sources is in [docs/400-800-PORT.md](docs/400-800-PORT.md#credits)):
 
-* Firmware libraries: [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) 1.5.1 (BSD-3-Clause), [TinyUSB](https://github.com/hathach/tinyusb) (MIT), [FatFs](http://elm-chan.org/fsw/ff/) R0.15 by ChaN (FatFs licence, BSD-style); the Arm GNU Toolchain's libgcc (GPL with the GCC Runtime Library Exception) and newlib (each part's own notice, in the toolchain's `license.txt`)
-* The NES core (A8PicoNES), GPL: InfoNES v0.93J's files under GPL version 2 (its `readme.html`: "GPL2", no "or later"); pico-infones' and pico-infonesPlus' changes under GPL version 3 (their `LICENSE`). The two texts are in `source/Pico VSCode Project/a8_pico_cart/nes/infones/` as upstream ships them: `LICENSE` byte for byte, `doc/GPL2` the same text (git stores it with LF line ends; upstream's has CRLF). This repository has no licence of its own: a firmware with the NES core given to anyone would be one program under the GPL's terms, and the A8PicoCart's own code has no licence to give; the owner decides before anything is published ([docs/SESSION-2026-12-21-NES.md](docs/SESSION-2026-12-21-NES.md#the-licence-question-for-the-owner))
+* **Licences:** this fork's own files are under the MIT licence ([LICENSE](LICENSE) has the text and the list). Robin Edwards's A8PicoCart and Jonathan Halliday's loader have no licence; the NES core is GPL version 2 and version 3, the 2600's GPL version 3, the Game Boy's MIT. [NOTICE](NOTICE) names every project, its terms and its repository, and what stands in the way of giving out a firmware with all of it: the owner decides before anything is published
+* Firmware libraries: [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) 1.5.1 (BSD-3-Clause), [TinyUSB](https://github.com/hathach/tinyusb) (MIT), [FatFs](http://elm-chan.org/fsw/ff/) R0.15 by ChaN (FatFs licence, BSD-style); the Arm GNU Toolchain's libgcc (GPL with the GCC Runtime Library Exception) and newlib (each part's own notice, in the toolchain's `license.txt`); the inflate decoder follows the structure of Mark Adler's puff.c ([zlib](https://github.com/madler/zlib))
+* The NES core, GPL: InfoNES v0.93J's files under GPL version 2 (its `readme.html`: "GPL2", no "or later"); pico-infones' and pico-infonesPlus' changes under GPL version 3 (their `LICENSE`). The two texts are in `source/Pico VSCode Project/a8_pico_cart/nes/infones/` as upstream ships them: `LICENSE` byte for byte, `doc/GPL2` the same text (git stores it with LF line ends; upstream's has CRLF)
 * Tools: [MADS](https://github.com/tebe6502/Mad-Assembler) by Tomasz Biela (the 6502 code), [Altirra](https://www.virtualdub.org/altirra.html) by Avery Lee (test emulator), Arm GNU Toolchain, CMake
 * Test-only: [rp2040js](https://github.com/wokwi/rp2040js) by Uri Shaked / Wokwi (MIT; 1.4.3 with a second core, kept in `tests/sim/vendor/rp2040js` with its LICENSE); the RP2040 B1 boot ROM data (Raspberry Pi, BSD-3-Clause; rp2040js's copy, in the same folder)
 * References (behaviour only, no code): Altirra Hardware Reference Manual (Avery Lee); the atari800 emulator's and the MiSTer Atari 800 core's cartridge notes; the Atari 400/800 Service Manual and Field Service Manual; Peter Dell's (WUDSN) Atari 800 notes
