@@ -10,8 +10,9 @@
  *   - the picture is ANTIC mode E's bytes, made once a line of two bit planes; a colour changed inside a line takes a
  *     register that line isn't using; the colour bytes go to the GTIA as they are
  *   - the sound is a level a scan line and channel, at the line's end, for POKEY
- *   - a write takes effect at its bus cycle's end, a playfield's at its next pixel; HMOVE by its pulses; RESPx leaves the
- *     main copy out of its line
+ *   - a write takes effect at its bus cycle's end or a clock later, a playfield's at its next pixel; HMOVE by its pulses, also
+ *     when HMxx or a strobe comes amid them; a strobe or NUSIZx lets the copy it finds begun go on, RESPx leaves the main copy out
+ *     of its line
  * What the TIA, the RIOT and the boards do, down to the cycle, is as Stella has it (its bank schemes' byte patterns are used):
  *     Copyright (c) 1995-2024 Bradford W. Mott, Stephen Anthony and the Stella Team, https://github.com/stella-emu/stella, GPL v2
  * This program is free software under the GNU General Public License v3.0 (LICENSE, beside this file), without any warranty.
@@ -31,11 +32,13 @@ static const struct { uint8_t at, n; } spots[K_0840 + 1] = {			// their hotspots
 	{0, 0}, {0, 0}, {0xF8, 2}, {0xF6, 4}, {0xF4, 8}, {0xF8, 3}, {0xE0, 16}, {0xF8, 2}, {0xE0, 24}, {0xE0, 12} };	// (E0, E7: hot())
 // what needs drawing again (dirty, skip): a mask each
 enum { P0 = 1, P1 = 2, M0 = 4, M1 = 8, BL = 16, PF = 32 };
+static constexpr int STAR = 0x7FFFFFFF;	// pulses of an object that never stops: motion()
 // the TIA's registers, written
 enum { VSYNC, VBLANK, WSYNC, RSYNC, NUSIZ0, NUSIZ1, COLUP0, COLUP1, COLUPF, COLUBK, CTRLPF, REFP0, REFP1, PF0, PF1, PF2,
 	RESP0, RESP1, RESM0, RESM1, RESBL, AUDC0, AUDC1, AUDF0, AUDF1, AUDV0, AUDV1, GRP0, GRP1, ENAM0, ENAM1, ENABL,
 	HMP0, HMP1, HMM0, HMM1, HMBL, VDELP0, VDELP1, VDELBL, RESMP0, RESMP1, HMOVE, HMCLR, CXCLR };
 
+static const uint8_t more[8] = {1, 3, 5, 7, 9, 1, 13, 1};		// NUSIZ's copies: bit 0 the main one, then 16, 32, 64 pixels on
 static const uint8_t rev4[16] = {0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15};		// four bits, mirrored
 static const uint16_t x4[16] = {0, 0xF, 0xF0, 0xFF, 0xF00, 0xF0F, 0xFF0, 0xFFF, 0xF000, 0xF00F, 0xF0F0, 0xF0FF, 0xFF00, 0xFF0F, 0xFFF0, 0xFFFF};	// each four times
 // 8 pixels' bits (bit 7 the leftmost) to the low bits of mode E's 8 pairs, as a little-endian halfword: the first byte low
@@ -51,12 +54,14 @@ static constexpr struct spread_t {
 struct vcs_t {
 	// Bytes within 31 of the start and words within 124 load in one instruction: what every bus cycle or line uses is here
 	uint8_t kind, sc, bank, bus;		// the board; its 128 bytes of RAM; the bank; the last byte written
-	uint8_t vblank, vsync, ctrl;		// VBLANK, VSYNC, CTRLPF as written
-	uint8_t dirty, skip;				// masks to make again; objects strobed inside this line, whose main copy waits for the next
+	uint8_t vblank, vsync, ctrl, mirror;	// VBLANK, VSYNC, CTRLPF as written; its bit 0 for this line's right half
+	uint8_t dirty, skip;				// masks to make again; those to make again for the next line
 	uint8_t rm, used, map[4];			// a colour changed inside this line: the registers taken, code -> register
 	uint8_t col[4] __attribute__((aligned(4)));	// COLUBK, COLUPF, COLUP0, COLUP1: a pixel's code, and cv.col's bytes
 	uint8_t reg[4] __attribute__((aligned(4)));	// ... with rm: the four registers' colours
-	uint8_t fell, frame;				// VSYNC's fall: the frame ends with this line; it has
+	uint8_t fell, frame;				// VSYNC's fall: the frame ends with this line; it has (2: without a VSYNC)
+	uint8_t comb;						// an early HMOVE made this line's blank 8 pixels longer (bit 0), the next one's (1)
+	uint8_t mov, stars;					// objects the last HMOVE may still move; those it won't stop moving (motion())
 	const uint8_t *v[8];				// the window in 512-byte views: address a's byte is v[a >> 9 & 7][a & 511]. NULL: slow()
 	int T;								// CPU cycles into the line; inside a bus access: that cycle's end
 	uint32_t t0;						// the cycle count at the line's start
@@ -66,7 +71,9 @@ struct vcs_t {
 	uint32_t obj[5][5], pf[5];			// the pixels of player 0, 1, missile 0, 1, ball; the playfield's
 	// the TIA's other registers: [0], [1] the two players'
 	uint8_t nus[2], refp[2], grp[2], old[2], en[2], enb, enbo, vd[3], resmp[2], hm[5], pos[5], pfr[3], lat[2];
-	uint8_t cx[8];						// the collision latches, as read
+	uint8_t cx[8] __attribute__((aligned(4)));	// the collision latches, as read
+	uint8_t now[4] __attribute__((aligned(4))), lim[4];	// after a strobe in this line: the copy begun (255: none), the first pixel for others
+	uint32_t mt;						// the last HMOVE's cycle
 	uint32_t dump;						// when VBLANK let the paddles' capacitors go
 	struct snd_t { uint8_t c, f, v, n, b, p4, p5, d3, d31; uint16_t p9; } ch[2];	// AUDCx, Fx, Vx; the divider, the output, the shift registers
 	// the RIOT: ports A and B (output, direction), port B's switches, the timer (its write, its shift, when, read since)
@@ -203,7 +210,7 @@ struct vcs_t {
 		}
 		uint32_t in = cv.raw[RAW_PORTA];
 		switch (a & 3) {
-		case 0: return (oa & da) | ((in << 4 | in >> 4) & 255 & ~da);		// SWCHA: the sticks, player 1's in the high half
+		case 0: return (in << 4 | in >> 4) & 255 & (oa | ~da);		// SWCHA: the pins, so a stick pulls an output low too; player 1's high
 		case 1: return da;
 		case 2: return (ob & db) | (((sw & 0xFC) | (cv.raw[RAW_CONSOL] & 3)) & ~db);	// SWCHB: START is RESET, SELECT SELECT: the same bits
 		default: return db;
@@ -234,22 +241,43 @@ struct vcs_t {
 		if (s)
 			m[i == 4 ? 0 : i + 1] |= pat << (32 - s);
 	}
-	void copies(int i, uint32_t pat, uint32_t x, uint32_t n)		// NUSIZ's copies; the main one not in its strobe's line
+	// NUSIZ's copies of object k (0-3), 0, 16, 32, 64 pixels on. In a line with a strobe: those from lim on, and the one it found begun
+	static INL uint32_t wrap(uint32_t x) { return x >= 160 ? x - 160 : x; }
+	void copies(int k, uint32_t pat, uint32_t late)
 	{
-		static const uint8_t at[8] = {0, 1, 2, 3, 4, 0, 6, 0};		// bits: 16, 32, 64 pixels on
-		uint32_t *m = obj[i];
-		if (!(skip >> i & 1))
-			put(m, pat, x);
-		for (uint32_t c = at[n], d = 16; c; c >>= 1, d <<= 1)
-			if (c & 1)
-				put(m, pat, x + d >= 160 ? x + d - 160 : x + d);
+		uint32_t *m = obj[k];
+		clear(m);
+		if (now[k] < 160)
+			put(m, pat, wrap(now[k] + late));
+		for (uint32_t c = more[nus[k & 1] & 7], d = 0; c; c >>= 1, d = d ? d * 2 : 16)
+			if (c & 1) {
+				uint32_t x = wrap(pos[k] + d);
+				if (x >= lim[k])
+					put(m, pat, wrap(x + late));
+			}
+	}
+	// RESPx, RESMx (to: where that puts it) or NUSIZx (to: 0) at pixel x. An object is a counter that starts a copy 5 clocks before its
+	// first pixel (a missile's 4): one begun goes on, unless less than 4 clocks into that a strobe times it anew; the rest of the
+	// line is the new counter's, whose main copy comes round in the next
+	NOINL void begun(int k, int x, int to)
+	{
+		int b = k < 2 ? 5 : 4, n = nus[k & 1] & 7, w = k > 1 ? 1 << (nus[k & 1] >> 4 & 3) : n == 5 ? 17 : n == 7 ? 33 : 8;
+		int u = now[k] + w > x ? now[k] : 255;
+		for (int c = more[n], d = 0; c; c >>= 1, d = d ? d * 2 : 16) {
+			int q = wrap(pos[k] + d);
+			if ((c & 1) && q >= lim[k] && q <= x + b && q + w > x)
+				u = q;
+		}
+		now[k] = to && u < 255 && u > x + b - 4 ? to : u;
+		lim[k] = x + b + 1, skip |= 1 << k, dirty |= 1 << k;
 	}
 	NOINL void player(int i)
 	{
-		uint32_t g = vd[i] ? old[i] : grp[i], n = nus[i] & 7, x = pos[i];
-		clear(obj[i]);
-		if (!g)
+		uint32_t g = vd[i] ? old[i] : grp[i], n = nus[i] & 7;
+		if (!g) {
+			clear(obj[i]);
 			return;
+		}
 		if (refp[i])
 			g = rev4[g & 15] << 4 | rev4[g >> 4];
 		if (n == 5)
@@ -258,15 +286,27 @@ struct vcs_t {
 			g = x4[g >> 4] << 16 | x4[g & 15];			// four times
 		else
 			g <<= 24;
-		if (n == 5 || n == 7)
-			x = x == 159 ? 0 : x + 1;					// the wide ones start a pixel late
-		copies(i, g, x, n);
+		copies(i, g, n == 5 || n == 7);					// (the wide ones start a pixel late)
 	}
-	NOINL void missile(int i)
+	// a missile or the ball (k), 1, 2, 4, 8 pixels wide. A star has its clocks mixed with the pulses: one on every fourth pixel starts
+	// a pixel early and is 2 wide at least, one before that isn't seen
+	NOINL void bar(int k, int on, int w)
 	{
-		clear(obj[2 + i]);
-		if ((en[i] & 2) && !(resmp[i] & 2))
-			copies(2 + i, ~(0xFFFFFFFFu >> (1 << (nus[i] >> 4 & 3))), pos[2 + i], nus[i] & 7);
+		int late = 0;
+		w = 1 << (w >> 4 & 3);
+		if ((stars >> k & 1) && pos[k] > 4) {			// (one begun in the blank is like any)
+			if ((pos[k] & 3) == 3)
+				on = 0;
+			if (!(pos[k] & 3) && w < 4)
+				late = 159, w = 2;
+		}
+		uint32_t pat = ~(0xFFFFFFFFu >> w);
+		if (!(on & 2))
+			clear(obj[k]);
+		else if (k < 4)
+			copies(k, pat, late);
+		else
+			clear(obj[4]), put(obj[4], pat, wrap(pos[4] + late));
 	}
 	NOINL void rebuild()
 	{
@@ -274,17 +314,13 @@ struct vcs_t {
 		dirty = 0;
 		if (d & P0) player(0);
 		if (d & P1) player(1);
-		if (d & M0) missile(0);
-		if (d & M1) missile(1);
-		if (d & BL) {
-			clear(obj[4]);
-			if ((vd[2] ? enbo : enb) & 2)
-				put(obj[4], ~(0xFFFFFFFFu >> (1 << (ctrl >> 4 & 3))), pos[4]);
-		}
+		if (d & M0) bar(2, en[0] & ~resmp[0], nus[0]);
+		if (d & M1) bar(3, en[1] & ~resmp[1], nus[1]);
+		if (d & BL) bar(4, vd[2] ? enbo : enb, ctrl);
 		if (d & PF) {		// PF0's high half from bit 4, PF1 from bit 7, PF2 from bit 0, four pixels a bit; then again, or mirrored
 			uint32_t a = x4[rev4[pfr[0] >> 4]], b = x4[pfr[1] >> 4], c = x4[pfr[1] & 15], e = x4[rev4[pfr[2] & 15]], f = x4[rev4[pfr[2] >> 4]];
 			pf[0] = a << 16 | b, pf[1] = c << 16 | e;
-			if (ctrl & 1) {
+			if (mirror) {
 				pf[2] = f << 16 | x4[pfr[2] >> 4], pf[3] = x4[pfr[2] & 15] << 16 | x4[rev4[pfr[1] & 15]];
 				pf[4] = x4[rev4[pfr[1] >> 4]] << 16 | x4[pfr[0] >> 4];
 			} else
@@ -358,8 +394,9 @@ struct vcs_t {
 				val &= 0xFFFFFFFFu << (31 - ((x - 1) & 31));
 			uint32_t p0 = obj[0][w], p1 = obj[1][w], m0 = obj[2][w], m1 = obj[3][w], bl = obj[4][w], f = pf[w] & val, h, l;
 			uint32_t left = w < 2 ? 0xFFFFFFFFu : w > 2 ? 0 : 0xFFFF0000;		// the picture's left half
-			if ((p0 | p1 | m0 | m1 | bl) & val) {
-				p0 &= val, p1 &= val, m0 &= val, m1 &= val, bl &= val;
+			uint32_t see = comb & 1 && !w ? val & 0x00FFFFFF : val;					// no object in a longer blank's 8 pixels
+			if ((p0 | p1 | m0 | m1 | bl) & see) {
+				p0 &= see, p1 &= see, m0 &= see, m1 &= see, bl &= see;
 				if (p0 & p1) cx[7] |= 0x80;
 				if (p0) {
 					if (p0 & f) cx[2] |= 0x80;
@@ -386,8 +423,8 @@ struct vcs_t {
 				p0 |= m0, p1 = (p1 | m1) & ~p0, h = p0 | p1;
 				if (ctrl & 4)						// the field and the ball over the players
 					f |= bl, h &= ~f, l = f | p1;
-				else if (ctrl & 2)					// score: the field in player 0's colour on the left, player 1's on the right
-					f &= ~h, h |= f, l = p1 | (f & ~left) | (bl & ~h);
+				else if (ctrl & 2)					// score: the field in player 0's colour on the left, player 1's on the right, and as
+					f &= ~p0, h |= f, l = (p1 & ~(f & left)) | (f & ~left) | (bl & ~h);		// high as that player
 				else
 					l = p1 | ((f | bl) & ~h);
 			} else if ((ctrl & 6) == 2)
@@ -439,6 +476,21 @@ struct vcs_t {
 		if (y < cv.ny && !(vblank & 2)) {
 			y += cv.y0;
 			uint32_t *o = (uint32_t *)cv_row(y), c = *(uint32_t *)(rm ? reg : col) & 0xFEFEFEFE;
+			if (comb & 1) {								// the longer blank's 8 pixels are black: the code of a black this line has, else of
+				uint32_t e[4] = {0, 0, 0, 0}, v = 0x00FFFFFF, k = 0;		// a colour it doesn't show (all four shown: they stay as they are)
+				for (int w = 0; w < 5; w++, v = 0xFFFFFFFF) {
+					uint32_t h = hi[w], l = lo[w];
+					e[0] |= v & ~(h | l), e[1] |= v & l & ~h, e[2] |= v & h & ~l, e[3] |= v & h & l;
+				}
+				while (k < 4 && (c >> 8 * k & 255)) k++;
+				if (k == 4)
+					for (k = 0; k < 4 && e[k]; k++);
+				if (k < 4) {
+					c &= ~(255u << 8 * k), hi[0] &= 0x00FFFFFF, lo[0] &= 0x00FFFFFF;
+					if (k & 2) hi[0] |= 0xFF000000;
+					if (k & 1) lo[0] |= 0xFF000000;
+				}
+			}
 			for (int w = 0; w < 5; w++, o += 2) {		// a word's 32 pixels: two words of mode E's
 				uint32_t h = hi[w], l = lo[w];
 				o[0] = (spread.t[h >> 24] << 1 | spread.t[l >> 24]) | (spread.t[h >> 16 & 255] << 1 | spread.t[l >> 16 & 255]) << 16;
@@ -450,7 +502,14 @@ struct vcs_t {
 		}
 		clear(hi), clear(lo);
 		rm = 0;
-		dirty |= skip, skip = 0;
+		if (skip)
+			dirty |= skip, skip = 0, *(uint32_t *)now = 0xFFFFFFFF, *(uint32_t *)lim = 0;
+		if ((mirror ^ ctrl) & 1)
+			mirror ^= 1, dirty |= PF;
+		comb >>= 1;
+		for (int i = 0; stars >> i; i++)				// a blank's 17 pulses
+			if (stars >> i & 1)
+				move(i, -17);
 		for (int i = 0; i < 2; i++) {					// a channel ticks twice a line: its level the mean of the two halves
 			snd_t &c = ch[i];
 			int b = c.b;
@@ -461,8 +520,8 @@ struct vcs_t {
 		if (cv.k < VID_LINES)
 			cv.k++;
 		t0 += 76, T -= 76;
-		if (fell || ++line >= 400)						// (no VSYNC: a frame all the same, for ESC and the sound)
-			fell = line = 0, frame = 1;
+		if (fell || ++line >= 330)						// (no VSYNC, as while RESET is held in many: a frame all the same, for ESC
+			frame = 2 - fell, fell = line = 0;			// and the sound)
 	}
 
 	// ---- the TIA's registers
@@ -479,30 +538,61 @@ struct vcs_t {
 			return ((vblank & 0x40) ? lat[r - 12] : cv.raw[RAW_TRIG0 + r - 12] << 7) | n;
 		return n;
 	}
-	// HMOVE: up to 15 pulses four clocks apart, each a pixel left, only those in the blank (which it makes 8 pixels longer when early)
+	// ---- HMOVE: 6 to 9 clocks after it a pulse every four, 0 to 15 an object (hm: HMxx >> 4 ^ 8), each moves it a pixel left, but only in
+	// the blank: what is left of this line's, and the next line's. An early one makes the blank 8 pixels longer, so all stand 8
+	// further right and HMxx 0 is no motion; from cycle 55 on an object moves without that, up to 15 left. No object is in the
+	// 8 pixels, and they are black if a register is free for it (eol)
+	int pulse0() { return (3 * (int)(mt - t0) + 9) & ~3; }				// the first one, in clocks from this line's start
+	int pulses(int m, int n)											// of number m to n - 1 those that move
+	{
+		int at = pulse0(), b = ((comb & 1 ? 76 : 68) - at) / 4, a = (228 - at) / 4;
+		if (n == STAR)
+			n = a;														// (all to this line's end; the next line's: eol)
+		return (n < b ? n : b) - (m < b ? m : b) + (n > a ? n : a) - (m > a ? m : a);
+	}
+	NOINL int togo(int i, int c)												// those still to come for object i, c clocks from now on
+	{
+		int m = (3 * T + 3 + c - pulse0()) >> 2, n = stars >> i & 1 ? STAR : hm[i];
+		return (mov >> i & 1) && m < n ? pulses(m, n) : 0;
+	}
+	void move(int i, int d)
+	{
+		int x = pos[i] + d;
+		if (d)
+			pos[i] = x < 0 ? x + 160 : x >= 160 ? x - 160 : x, dirty |= 1 << i;
+	}
 	NOINL void hmove()
 	{
-		int first = 3 * T + 4;
-		bool comb = T <= 22;
-		for (int i = 0; i < 5; i++) {
-			int n = hm[i] >> 4 ^ 8, k = n;
-			if (T > 3) {
-				k = 0;
-				for (int q = 1; q <= n; q++)
-					if (first + 4 * q < (comb ? 76 : 68) || first + 4 * q >= 228)
-						k++;
-			}
-			int x = pos[i] - k + (comb ? 8 : 0);
-			pos[i] = x < 0 ? x + 160 : x >= 160 ? x - 160 : x;
-		}
-		dirty |= P0 | P1 | M0 | M1 | BL;
+		int c = T <= 20 ? 1 : T == 75 ? 2 : 0, d = c & ~comb ? 8 : 0;	// (75: so late that it is an early one of the next line)
+		if (T > 20)
+			span(160);													// this line's pixels stay where they are
+		if (stars || t0 + T - mt < 24)
+			for (int i = 0; i < 5; i++)
+				move(i, togo(i, 6));									// the last one's pulses end here
+		comb |= c, mt = t0 + T, mov = 31, stars = 0;
+		for (int i = 0; i < 5; i++)
+			move(i, d - pulses(0, hm[i]));
+	}
+	// HMxx written, two clocks from now. An object stops at the pulse with its number: one still on its way gets the new number, and if
+	// that has passed, it never stops: 17 pixels a line, Cosmic Ark's stars (the pulses are counted to 15, then all are number 0)
+	NOINL void motion(int i, int n)
+	{
+		int m = (3 * T + 5 - pulse0()) >> 2, o = stars >> i & 1 ? STAR : hm[i], b = 1 << i;
+		hm[i] = n;
+		if (m > o)
+			mov &= ~b;
+		if (!(mov & b))
+			return;
+		stars = n < m && n ? stars | b : stars & ~b;
+		move(i, pulses(m, o) - pulses(m, n >= m ? n : n ? STAR : m > 16 ? m : 16));
 	}
 	// a write, at its bus cycle's end: the pixels before it with the registers as they were, then the register
 	NOINL void tia_wr(uint32_t r, uint32_t d)
 	{
-		if (r == WSYNC) {								// the 6507 stops until the line's end
-			if (T < 76)
-				T = 76;
+		if (r == WSYNC) {								// the 6507 stops until the line's end: the next one's, if this instruction
+			if (T > 76)									// already ran past it
+				eol();
+			T = 76;
 			return;
 		}
 		if (r - AUDC0 < 6) {
@@ -515,8 +605,11 @@ struct vcs_t {
 		}
 		if (T >= 76)
 			eol();										// (an instruction across the line's end)
-		static const uint8_t pfd[4] = {4, 5, 2, 3};		// the playfield's next pixel, for the write's phase
-		upto(r - PF0 < 3 ? pfd[T & 3] : 0);
+		static const uint8_t pfd[4] = {4, 5, 2, 3};		// the playfield's: at its next pixel, for the write's phase
+		if (r - PF0 < 3)
+			upto(pfd[T & 3]);
+		else
+			upto(r - GRP0 <= ENABL - GRP0 || r - REFP0 < 2 || r == VBLANK);		// these a clock later
 		int x = 3 * T - 68, i = r & 1, j = i ^ 1;		// the pixel the beam is at; the player: REFP0, ENAM0, VDELP0 have odd numbers
 		switch (r) {
 		case VSYNC:
@@ -531,12 +624,16 @@ struct vcs_t {
 				dump = t0 + T;
 			vblank = d;
 			return;
-		case NUSIZ0: case NUSIZ1: nus[i] = d, dirty |= (P0 | M0) << i; return;
+		case NUSIZ0: case NUSIZ1:
+			if (x > 0)
+				begun(i, x, 0), begun(2 + i, x, 0);
+			nus[i] = d, dirty |= (P0 | M0) << i;
+			return;
 		case COLUP0: case COLUP1: colour(2 + i, d); return;
 		case COLUPF: colour(1, d); return;
 		case COLUBK: colour(0, d); return;
 		case CTRLPF:
-			if ((ctrl ^ d) & 1) dirty |= PF;
+			if (done <= 80 && ((mirror ^ d) & 1)) mirror = d & 1, dirty |= PF;		// (mirrored or not: taken at the middle)
 			if ((ctrl ^ d) & 0x30) dirty |= BL;
 			ctrl = d;
 			return;
@@ -548,12 +645,14 @@ struct vcs_t {
 			if (pfr[r - PF0] != d) pfr[r - PF0] = d, dirty |= PF;
 			return;
 		case RESP0: case RESP1: case RESM0: case RESM1: case RESBL: {
-			int k = r - RESP0, q = x <= 0 ? 3 : (x > 160 ? 160 : x) + 5;		// a player's first pixel comes 5 after; in the blank 3
+			int k = r - RESP0, blank = comb & 1 ? 8 : 0, q = x + 5 > blank + 3 ? x + 5 : blank + 3;		// a player's first pixel
 			if (k > 1)
-				q--;														// the others' one earlier
-			pos[k] = q >= 160 ? q - 160 : q, dirty |= 1 << k;
-			if (x > 0 && k < 4)
-				skip |= 1 << k;												// not the ball: it starts at its strobe
+				q--;									// the others' one earlier
+			q = wrap(q);
+			if (k < 4)									// (the ball starts at its strobe)
+				begun(k, x > blank ? x : blank, q);
+			pos[k] = q, dirty |= 1 << k;
+			move(k, -togo(k, 0));							// (HMOVE under way: it moves from there)
 			return;
 		}
 		case GRP0:									// a player's old graphics follow the other's write
@@ -573,19 +672,19 @@ struct vcs_t {
 			if ((enb ^ d) & 2) dirty |= BL;
 			enb = d;
 			return;
-		case HMP0: case HMP1: case HMM0: case HMM1: case HMBL: hm[r - HMP0] = d; return;
+		case HMP0: case HMP1: case HMM0: case HMM1: case HMBL: motion(r - HMP0, d >> 4 ^ 8); return;
 		case VDELP0: case VDELP1: vd[j] = d & 1, dirty |= P0 << j; return;
 		case VDELBL: vd[2] = d & 1, dirty |= BL; return;
 		case RESMP0: case RESMP1:					// let go, the missile stands in its player's middle
 			if ((resmp[i] & 2) && !(d & 2)) {
-				uint32_t n = nus[i] & 7, q = pos[i] + (n == 5 ? 8 : n == 7 ? 11 : 4);
-				pos[2 + i] = q >= 160 ? q - 160 : q;
+				uint32_t n = nus[i] & 7;
+				pos[2 + i] = wrap(pos[i] + (n == 5 ? 8 : n == 7 ? 11 : 4)), move(2 + i, togo(i, 0) - togo(2 + i, 0));
 			}
 			resmp[i] = d, dirty |= M0 << i;
 			return;
 		case HMOVE: hmove(); return;
-		case HMCLR: memset(hm, 0, sizeof hm); return;
-		case CXCLR: memset(cx, 0, sizeof cx); return;
+		case HMCLR: for (int k = 0; k < 5; k++) motion(k, 8); return;
+		case CXCLR: ((uint32_t *)cx)[0] = ((uint32_t *)cx)[1] = 0; return;
 		}
 	}
 

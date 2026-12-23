@@ -35,8 +35,10 @@ Pi2600 draws for a display of its own, from a ROM in RAM. Here the host is an At
 | A level a scan line and channel, for two POKEY voices | 31.4 kHz samples over I2S |
 | The ROM in place, eight 512-byte views into the cart's sector list | the ROM copied to RAM, four 1K windows |
 | E7, FE, DPC, CV, UA and 0840 as well; E0 by eight patterns | 2K, 4K, F8, F6, F4, FA, E0, 3F, EF |
-| A write takes effect at its bus cycle's end; the playfield's at its next pixel | at the cycle's start, 3 pixels early |
-| HMOVE by its pulses, RESPx without the main copy in its line, paddles | the whole motion at once; none |
+| A write takes effect at its bus cycle's end or a clock later; the playfield's at its next pixel | at the cycle's start, 3 pixels early |
+| HMOVE by its pulses, also when HMxx or a strobe comes amid them (Cosmic Ark's stars); its 8 black pixels if a register is free | the whole motion at once, no black |
+| A copy that has begun goes on after a strobe or NUSIZx, RESPx leaves the main copy out of its line | the whole line anew |
+| Paddles, WSYNC past a line's end, a mirrored playfield told at the middle | none |
 
 ## Stella
 

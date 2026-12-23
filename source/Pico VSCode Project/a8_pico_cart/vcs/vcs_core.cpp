@@ -350,6 +350,7 @@ const char *vcs_open(void *heap, const uint16_t *list, uintptr_t base, uint32_t 
 	s->tsh = 10, s->tval = 255;
 	s->dirty = P0 | P1 | M0 | M1 | BL | PF;
 	s->drnd = 1;
+	memset(s->now, 255, sizeof s->now), memset(s->hm, 8, sizeof s->hm);
 	for (auto &c : s->ch)
 		c.p4 = 15, c.p5 = 31, c.p9 = 511;
 	s->remap();
@@ -375,7 +376,7 @@ void vcs_main(void)
 		for (int i = 0; i < 2; i++)
 			s->lat[i] &= cv.raw[RAW_TRIG0 + i] << 7;
 		s->run();
-		if ((cv.k >= 287) == s->pal)					// eight frames in a row of the other standard's length
+		if ((cv.k >= 287) == s->pal || s->frame > 1)	// eight frames in a row of the other standard's length
 			s->npal = 0;
 		else if (++s->npal == 8)
 			s->pal ^= 1, s->npal = 0;
