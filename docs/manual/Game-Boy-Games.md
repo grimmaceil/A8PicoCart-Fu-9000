@@ -13,6 +13,11 @@ this manual works as before.
 - **Mappers:** none, MBC1, MBC2, MBC3 (its clock runs while the game does)
   and MBC5, with up to 32K of RAM in the cartridge. Any other gets a
   message and nothing starts.
+- **Rarer ones:** MBC1 multicarts (1 MB), MMM01, HuC1, HuC3, Wisdom Tree's
+  and M161. No real cartridge's dump of these was tried, only made-up ones
+  and mooneye's test ROM. The infrared of HuC1 and HuC3 sees nothing, and
+  HuC3's clock stands still at the time the game sets. An MMM01 file must
+  have its menu in the last 32K, as the cartridge has.
 - **The picture:** all 160 pixels across, four greys on a line, a new
   picture every field. The normal view fills 216 lines: each two Game Boy
   lines are three on the Atari, the made-up one a mix of its neighbours, in
@@ -46,7 +51,7 @@ One player, port 1.
 
 | Message | What it means |
 |---|---|
-| `GB: file too short`, `GB: bad header checksum`, `GB: size not as its header says` | Not a Game Boy cartridge's file, or a damaged one |
+| `GB: file too short`, `GB: bad header checksum`, `GB: size not as its header says` | Not a Game Boy cartridge's file, or a damaged one: shorter than its header says, or no 32K, 64K, 128K and so on |
 | `GB: for Game Boy Color only` | The game doesn't run on a plain Game Boy |
 | `GB: cartridge not supported` | A mapper that isn't in the list above |
 | `GB: over 2 MB`, `GB: over 32K of cartridge RAM` | Too big for the cart |

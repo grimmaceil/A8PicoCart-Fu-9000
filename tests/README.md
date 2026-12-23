@@ -1052,13 +1052,16 @@ the core.
   and 10% on top, through the session's rule of one field ahead: no field
   late, 15.0 ms or less on average. It is a simulated Pico: the real one's
   verdict is the underruns in `/GBTIME.TXT` and `/A26TIME.TXT`.
-- **`gb/run_gb.sh`**: `mkgb.py`'s games, one a mapper (MBC1, 2, 3, 5), each
+- **`gb/run_gb.sh`**: `mkgb.py`'s games, one a mapper (MBC1 and its
+  multicart, 2, 3, 5, three MMM01s, HuC1, HuC3, Wisdom Tree's, M161: every
+  bank, the RAM, the bits a register doesn't have; Pan Docs' behaviour), each
   picture pixel by pixel in both views and all five brightnesses, all the
   sound, on the PC and as M0+ code; the headers and sizes the core must
   refuse, each with its message. With the free test ROMs in
   `.superpowers/roms/gb` (git-ignored; without them `SKIP`): blargg's
   `cpu_instrs` and `instr_timing`, dmg-acid2 and rtc3test, against their
-  pictures. Then the gate: two worst cases made for it, the free
+  pictures, and mooneye's MBC1 (with the multicart), MBC2 and MBC5 tests to
+  2 MB. Then the gate: two worst cases made for it, the free
   games, and the user's own in `GB_DIR` (read only). `gate`: that alone.
 - **`vcs/run_vcs.sh`**: `mka26.py`'s cartridges, every pixel of their lines: a
   colour a line, the sprites and their copies, `RESP0` in the middle of the

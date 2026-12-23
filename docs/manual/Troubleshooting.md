@@ -64,7 +64,7 @@ fire, to go on).
 | `NES: mapper 0 1 2 3 4 7 66 only`, `NES: ROM sizes wrong for mapper`, `NES: mapper not supported` | A cartridge the cart can't play ([NES Games](NES-Games.md#games)) |
 | `GB: file too short`, `GB: bad header checksum`, `GB: size not as its header says` | Not a Game Boy cartridge's file, or a damaged one |
 | `GB: for Game Boy Color only` | The game doesn't run on a plain Game Boy, which is what the cart plays |
-| `GB: cartridge not supported` | A mapper other than MBC1, 2, 3 and 5 ([Game Boy Games](Game-Boy-Games.md#games)) |
+| `GB: cartridge not supported` | A mapper that the cart doesn't have: MBC6, MBC7, TAMA5, the camera ([Game Boy Games](Game-Boy-Games.md#games)) |
 | `Not a 2600 cartridge's size` | No 2600 cartridge has the file's size: another machine's file, or a damaged one |
 | `NES: file too big for the cart`, `GB: over 2 MB`, `GB: over 32K of cartridge RAM`, `A26: over 512K` | Too big for the cart (a NES game: over 1 MB) |
 | `Games need a build with logs` | This firmware was built without the logs (`A8_LOG=0`), and the consoles' games get their controls through them |

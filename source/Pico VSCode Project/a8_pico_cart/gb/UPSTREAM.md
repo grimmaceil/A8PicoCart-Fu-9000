@@ -11,6 +11,13 @@ The design: `docs/superpowers/specs/2026-12-23-gb-2600-design.md`, section 4.
 | minigb_apu / MiniGBS | Alex Baines, 2017; Mahyar Koshkouei, 2019 | https://github.com/baines/MiniGBS | where that sound code comes from |
 | CrankBoy | its contributors, 2024-2025; Risolvi Productions, 2023-2024; Paul Sorensen, 2023 | https://github.com/CrankBoyHQ/crankboy-app `ca3a78e` | ideas named below; none of its assembly (a Cortex-M7's) |
 
+Read for how the cartridges bank and are told apart, no code taken:
+[Pan Docs](https://gbdev.io/pandocs/) (public domain), SameBoy's `Core/mbc.c`,
+[mGBA](https://github.com/mgba-emu/mgba) by Jeffrey Pfau (MPL 2.0),
+[hhugboy](https://github.com/tzlion/hhugboy) and the
+[Mooneye Test Suite](https://github.com/Gekkio/mooneye-test-suite) by Joonas
+Javanainen (MIT).
+
 ## The files
 
 Unchanged in the commit that imported them, 8c20c30, but for the line ends (LF,
@@ -29,7 +36,7 @@ shows every edit:
 
 ## What changed, and after whom
 
-`peanut_gb.h`, 4,045 lines to 945. What the cart doesn't use is out: the boot
+`peanut_gb.h`, 4,045 lines to 1,011. What the cart doesn't use is out: the boot
 ROM, interlace and frame skip, 12 colours, the serial and error callbacks, the
 library's own interface.
 
@@ -43,6 +50,8 @@ library's own interface.
 | The first ten sprites in OAM's order, whatever their X, then by X; drawn from the front, a pixel taken stays taken, also by one that hides behind the background | the ten leftmost, from the back | pico-gameboy; CrankBoy's mask of taken pixels |
 | The window starts at the line where LY is WY while it is on | from WY as it was at the frame's start, down | pico-gameboy |
 | VBlank's interrupt comes 32 clocks after LY is 144; the others wait for it, as the console takes it first | with it | pico-gameboy, which has no delay in HALT; the wait is ours |
+| MBC1's multicarts, MMM01, HuC1, HuC3, Wisdom Tree's, M161. HuC3's clock stands still at what the game writes to its first 8 half bytes (the time), the rest of its memory reads 0: no alarm, no tone; the infrared of both sees nothing | none of them | Pan Docs. An MMM01 is known as SameBoy and hhugboy know it, but a dump with its menu first, which SameBoy turns round, is refused; a multicart as SameBoy knows it; Wisdom Tree's after Pan Docs and mGBA; M161 after hhugboy |
+| The bank mask is the file's size; no mapper and over 32K is an MBC3 | the header's size | SameBoy (the second) |
 | A STAT interrupt comes when a condition starts to hold and none did; LYC is compared when the LCD is switched on | at each condition; at the next line | the hardware (Pan Docs; mooneye's and Gambatte's tests) |
 
 `gb_apu.c`, 776 lines to 330, on pico-gameboy's register behaviour:

@@ -77,6 +77,11 @@ firmware's `gb/UPSTREAM.md`.
 - **CrankBoy** by its contributors, Risolvi Productions and Paul Sorensen:
   the line by table lookup, the covered pixels skipped, the batches.
   https://github.com/CrankBoyHQ/crankboy-app
+- How the cartridges bank and are told apart, none of their code copied:
+  Pan Docs by the gbdev community (https://gbdev.io/pandocs/), SameBoy,
+  mGBA by Jeffrey Pfau (https://github.com/mgba-emu/mgba), hhugboy
+  (https://github.com/tzlion/hhugboy) and the Mooneye Test Suite by Joonas
+  Javanainen (https://github.com/Gekkio/mooneye-test-suite).
 
 ## Atari 2600 games
 
