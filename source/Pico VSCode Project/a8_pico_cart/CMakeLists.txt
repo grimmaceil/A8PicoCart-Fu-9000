@@ -108,8 +108,8 @@ set_source_files_properties(
 # SORT_BY_NAME's per-variable order for one input section: every RAM address after it may move (engine_identity)
 set_property(SOURCE ${CMAKE_CURRENT_LIST_DIR}/nes/infones/K6502.cpp APPEND PROPERTY COMPILE_OPTIONS "-fno-data-sections;-fsection-anchors")
 
-# the Game Boy's and the 2600's cores lie wholly in RAM (.ov_gb, .ov_vcs): -O2, as their speed was measured (tests/cores/run.sh); the
-# release build's -O3 makes them bigger than the RAM there is
+# the Game Boy's and the 2600's cores lie wholly in RAM (.ov_gb, .ov_vcs): -O2, as their speed gates build them (tests/cores/run.sh), not
+# the release build's -O3: that fits too (the 2600's then ends about 3K below 0x20040000), but the gates don't measure it
 set_source_files_properties(
     ${CMAKE_CURRENT_LIST_DIR}/gb/gb_core.c
     ${CMAKE_CURRENT_LIST_DIR}/gb/gb_apu.c
