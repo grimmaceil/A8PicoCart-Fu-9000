@@ -795,7 +795,7 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 int nes_frame(uint8_t pad[2], int drawn) { return frame(pad, drawn); }
 
 // source=gb, a26: a picture's rows $A5 before the core draws it (tests/cores' rule): one drawn while it still shows is seen as
-// stripes, a still picture or not, and a row the core leaves out too
+// stripes, a still picture or not. A row the core leaves out isn't: xp gets the stripes too (tests/gb and tests/vcs see that one)
 static void stripes(void)
 {
 	for (int y = 0; y < CV_ROWS; y++)
