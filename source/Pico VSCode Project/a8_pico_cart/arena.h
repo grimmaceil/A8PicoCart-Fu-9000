@@ -68,7 +68,7 @@
 // for every step of the cartridge engine, read all session), over a video's own and the menu's work area. The
 // program and the graphics are read in place in flash (nes_video.c's views: Task D2 took the 8K graphics copy out).
 // Nothing below the trace moved. At OPEN_ITEM the cart's feed makes the list at 0 and checks the file with its
-// bc_env_t at BC8_ENV_AT (bigcart.h): in the windows and the emulator's heap, both written only after it (nes_open:
+// bc_env_t at BC8_ENV_AT (bigcart.h): in the windows and the emulator's heap, both written only after it (game_open:
 // the list copied here, nes_start, the windows). /NESTIME.TXT's text at 0 after the session, the windows dead
 #define AR_NES_HEAP		(AR_VID_IMG + 2 * VID_BLOCK)						// 44,352: nes_alloc's NES_HEAP
 #define AR_NES_BOT		(AR_VT + sizeof(vtrace_t))							// 88,372: 4 x NES_BOT_SIZE, 9,504

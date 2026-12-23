@@ -133,7 +133,7 @@ SECTIONS
        FT_RAM's and bc800.S's .ram_deferred.<f>). ld gives a section to its first match: the slots come before
        .data, whose *(.time_critical*) *(.ram_deferred*) keep the rest resident, crt0's copy: the fault path, the
        SDK's flash writes and mutexes (they run with XIP off), bc_ssi, bc_leave, bc8_preflight (a cart's and an
-       XEX's load, nes_run, USB's flash test), and a RAM function given no set here. NOCROSSREFS: a call from one
+       XEX's load, game_run, USB's flash test), and a RAM function given no set here. NOCROSSREFS: a call from one
        set into another of its slot fails the link. Every input section here is 4-aligned (every bus loop's also
        a multiple of 4 long): each function keeps its address mod 4, so every pc-relative offset (tests/engine_identity.py) */
     OVERLAY : NOCROSSREFS {
@@ -154,7 +154,7 @@ SECTIONS
         /* the run slot: one run state's loops, loaded by the command that picks it, core 1 in reset (OPEN_ITEM:
            a cartridge, an XEX or CAS, a video, a NES game; RESUME, MOUNT_ATR_400, NO_CART). ACTIVATE copies nothing: a 400/800's OS wants
            bank 3's RAM 0.18 ms after the menu's jump. The video's holds vt_irq: replaced only with
-           SIO_IRQ_PROC0's handler removed (video_run's and nes_run's ends) */
+           SIO_IRQ_PROC0's handler removed (video_run's and game_run's ends) */
         .ov_cart { __slot_ov_cart = .; *(.ram_deferred.bc8_enter) *(.ram_deferred.bc_read8) *(.ram_deferred.bc_read16) }
         .ov_feed { __slot_ov_feed = .; *(.ram_deferred.bc_xex_enter) *(.ram_deferred.feed_XEX_loader*) *(.ram_deferred.emulate_bank3) }
         .ov_disks { __slot_ov_disks = .; *(.ram_deferred.atr400_core1) *(.ram_deferred.emulate_atr400*) }
@@ -278,7 +278,7 @@ SECTIONS
 
     /* A8PicoCart (Task C1): the NES's picture, sound and line set (nes_video.h's NES_RAM: input sections .nes_ram.<f>,
        a name neither .text*'s nor .data's *(.time_critical*) takes), in RAM past .bss and the empty heap
-       (PICO_HEAP_SIZE 0: no malloc, so nothing grows into it). Copied from flash by nes_open (ov_load(nes),
+       (PICO_HEAP_SIZE 0: no malloc, so nothing grows into it). Copied from flash by game_open (ov_load(nes),
        atari_cart.h), not by crt0 (its copy runs at the ring oscillator's clock before the 400/800's cartridge check):
        only a NES session runs it, never between bc_ssi and a bus loop. Its calls into flash (the 6502, the SDK's divide
        and memset, the once-a-frame code) go through ld's veneers, which ld puts here with it */

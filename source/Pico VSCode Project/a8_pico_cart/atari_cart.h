@@ -39,7 +39,7 @@ void atari_cart_clock(void);	// ... set (atari_cart_main; USB 'F' for its test)
 // while code of that slot runs on either core: setup, then the menu over it, at atari_cart_main's start; USB before
 // tud_init (main.c: a USB boot runs no Atari state); a run state's set by the command that picks it (core 1 is reset
 // at every command's start); never between bc_ssi and a loop (the copy reads flash). nes: the NES's picture, sound
-// and line set, no slot's (.nes_ram past .bss, nothing else there): nes_open's
+// and line set, no slot's (.nes_ram past .bss, nothing else there): game_open's
 #define OV_SET(s)	extern uint8_t __slot_ov_##s[], __load_start_ov_##s[], __load_stop_ov_##s[]
 OV_SET(setup); OV_SET(menu); OV_SET(usb); OV_SET(cart); OV_SET(feed); OV_SET(disks); OV_SET(video); OV_SET(nes);
 #define ov_load(s)	memcpy(__slot_ov_##s, __load_start_ov_##s, (size_t)(__load_stop_ov_##s - __load_start_ov_##s))
@@ -51,7 +51,7 @@ OV_SET(setup); OV_SET(menu); OV_SET(usb); OV_SET(cart); OV_SET(feed); OV_SET(dis
  in a video, which went black for good on the user's 800 and 800XL (a power cycle only) and not in
  the simulation. In cart_ram after the video's file (arena.h's AR_VT; atari_cart.c, vt), RAM that
  crt0 and the boot ROM leave alone, so the cart's button keeps it: vid_session_open sets magic and video_run's
- or nes_run's end clears it, so only a reset in mid-video leaves it, and the next start (atari_cart_main, before
+ or game_run's end clears it, so only a reset in mid-video leaves it, and the next start (atari_cart_main, before
  cart_ram is cleared) writes it to /VIDTRACE.TXT (vtrace_dump, timing_log.c) and clears it.
  Core 1 (emulate_video) passes an access on once its cycle's work is done, in PHI2's low half
  (into the inter-core FIFO; core 0 keeps the ring: atari_cart.c, vt_irq): a $D5xx read only of
@@ -102,11 +102,11 @@ void vtrace_dump(vtrace_t *t);	// ... and the video trace to /VIDTRACE.TXT
 #define vtrace_dump(t) ((void)0)		// (nor a video trace)
 #endif
 void banner_chunk(unsigned char *d5);	// banner.c: the menu's banner, chunk d5[0] (CART_CMD_BANNER)
-int is_nes_file(char *filename);			// nes_session.c: a NES game, by its name (the menu's list, OPEN_ITEM)
-int nes_open(const char *path, char *msg);	// ... OPEN_ITEM on it: 0, or -1 with the menu's message in msg
-void nes_run(void);							// ... ACTIVATE after it: the session, back at its QUIT
+int is_game_file(char *filename);			// session.c: a NES game, by its name (the menu's list, OPEN_ITEM)
+int game_open(const char *path, char *msg);	// ... OPEN_ITEM on it: 0, or -1 with the menu's message in msg
+void game_run(void);						// ... ACTIVATE after it: the session, back at its QUIT
 void cmd_watch(int cmd);					// atari_cart.c: the command watchdog on (CMD_WATCHDOG_MS, then "Pico stalled")
-void vid_session_open(const uint8_t *img, const uint8_t *bin);	// atari_cart.c, a session's transport (video_open, nes_open):
+void vid_session_open(const uint8_t *img, const uint8_t *bin);	// atari_cart.c, a session's transport (video_open, game_open):
 void video_core1(void);						// its open's tail, core 1's loop (emulate_video), the trace's core 0 half (A8_LOG)
 void vt_irq(void);
 void atari_cart_main();

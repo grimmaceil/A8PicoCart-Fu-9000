@@ -284,7 +284,7 @@ int boot_rom_atr_mode;
 
 #define CART_TYPE_NONE				0
 #define CART_TYPE_BIG				34	// a cartridge image: served from flash (bigcart.h, bc800.S)
-#define CART_TYPE_NES				251	// a .NES opened for its session (nes_open)
+#define CART_TYPE_GAME				251	// a .NES opened for its session (game_open)
 #define CART_TYPE_VIDEO				252	// an .A8V opened for the video player
 #define CART_TYPE_ATR_400			253	// ATR mounted for the 400/800 ATR mode
 #define CART_TYPE_ATR				254
@@ -397,7 +397,7 @@ int is_valid_file(char *filename) {
 	char *ext = get_filename_ext(filename);
 	if (strcasecmp(ext, "CAR") == 0 || strcasecmp(ext, "ROM") == 0 || strcasecmp(ext, "BIN") == 0
 			|| strcasecmp(ext, "XEX") == 0 || is_disk_file(filename) || is_cas_file(filename) || is_video_file(filename)
-			|| is_text_file(filename) || is_nes_file(filename))
+			|| is_text_file(filename) || is_game_file(filename))
 		return 1;
 	return 0;
 }
@@ -1231,7 +1231,7 @@ volatile bool vid_active;			// a video plays: a fault paints the screen red (vid
 // the last scan chose is kept, with no scan (CART_CMD_BUS_SCAN). It was
 // kept because the scan then started from the point in use and moved it
 // later each time; bus_scan starts from the measured start now, but the
-// video stays as it was tested on the 800. (vid_active and this: nes_session.c's too)
+// video stays as it was tested on the 800. (vid_active and this: session.c's too)
 bool scan_keep;
 
 // Bank 3 RAM (bank3.h): what the menu's RAM probe found in this run of the
@@ -1406,7 +1406,7 @@ static bool __attribute__((noinline)) bank3_cmd_switch(bool tested)
  second byte; in the sim the 6502 got the byte before). Core 0 keeps the ring, vt_irq, at SIO_IRQ_PROC0
  (video_run: from core 1's launch to the end): ~100 cycles a push, ~16,000 a second (a line's block
  start each), under 1% of core 0; the FIFO's 8 hold a burst while it's late. Each into its entry:
- counted on the newest if the same access (bits 9-31), else a new entry with the timer. (nes_run's too.)
+ counted on the newest if the same access (bits 9-31), else a new entry with the timer. (game_run's too.)
  nplayer's inputs, a write to $D5E0-$D5E9 (CCTL and R/W low: A0-A12 less $15E0 under RAW_REGS; a marker
  read, a window access and the hand-back's TOKEN_AT from $D5EB fall outside), are kept apart, never in the
  ring (decision 5, Task E4): the sticks a scan line (PORTA, every step's) and the record a field, into
@@ -2074,10 +2074,10 @@ static int vid_seek(void *ctx, uint32_t off)
 	return f_lseek((FIL *)ctx, off) == FR_OK ? 0 : -1;
 }
 
-// A session's transport, its open's tail (video_open, nes_open): the four windows from cart_ram's start, zeros and
+// A session's transport, its open's tail (video_open, game_open): the four windows from cart_ram's start, zeros and
 // the player's part at $BE10 (bin: vplayer's or nplayer's, VP_LEN bytes at VP_BASE, nplayer's the same), the 6502's
 // RAM image img, the ring zeroed with slot 0 on window 0 (its links the session's), no field, no key, the trace
-// empty and kept until the run's end (video_run's, nes_run's). In flash, once an open
+// empty and kept until the run's end (video_run's, game_run's). In flash, once an open
 void __attribute__((noinline)) vid_session_open(const uint8_t *img, const uint8_t *bin)
 {
 	_Static_assert(VP_BASE == NP_BASE && VP_LEN == NP_LEN && VP_MARK == VID_MARK && NP_MARK == VID_MARK,
@@ -2156,7 +2156,7 @@ static void __not_in_flash_func(video_fault_paint)(void)
 		}
 }
 
-void __ram_deferred_func(video_core1)(void)	// (video_run's and nes_run's)
+void __ram_deferred_func(video_core1)(void)	// (video_run's and game_run's)
 {
 	systick_hw->csr = 0;	// (as atr400_core1)
 	systick_hw->rvr = SYSTICK_MASK;
@@ -2176,7 +2176,7 @@ void __ram_deferred_func(video_core1)(void)	// (video_run's and nes_run's)
 // ACTIVATE after video_open: core 1 serves the player; core 0 keeps the
 // fields coming (the file over and over) until the 6502 quits, after a key
 // and a fade. Then back to the command loop: the menu is served at once.
-// (Its start and end are nes_run's too, nes_session.c: one function for both
+// (Its start and end are game_run's too, session.c: one function for both
 // re-laid emulate_atr400's spill slots in every arrangement tried, Task D1)
 static void video_run(void)
 {
@@ -2516,7 +2516,7 @@ void __attribute__((naked)) __not_in_flash_func(isr_hardfault)(void)
 		".ltorg\n");
 }
 
-// a command starts: if it doesn't finish in time, the watchdog says so (nes_run's way back to the menu's flash clock
+// a command starts: if it doesn't finish in time, the watchdog says so (game_run's way back to the menu's flash clock
 // too: bc_leave's last resort waits for it)
 void cmd_watch(int cmd)
 {
@@ -3088,14 +3088,14 @@ void atari_cart_main()
 						cartType = CART_TYPE_NONE;
 					}
 				}
-				else if (is_nes_file(entry[n].filename))
+				else if (is_game_file(entry[n].filename))
 				{	// a NES game: launched as a video is (the 6502 knows no file types: it acts on
 					// the answer). Never the Atari cartridge loader's, nor its type list. Not remembered
 					bigcart_forget();	// (the session uses cart_ram)
-					if (nes_open(path, (char *)&cart_d5xx[0x02]) == 0) {
-						ov_load(video);		// nes_run's, as video_run's (at the call, as the video's above)
+					if (game_open(path, (char *)&cart_d5xx[0x02]) == 0) {
+						ov_load(video);		// game_run's, as video_run's (at the call, as the video's above)
 						cart_d5xx[0x01] = 6;
-						cartType = CART_TYPE_NES;
+						cartType = CART_TYPE_GAME;
 					} else {
 						cart_d5xx[0x01] = 4;	// error, its message at $D502
 						cartType = CART_TYPE_NONE;
@@ -3472,9 +3472,9 @@ void atari_cart_main()
 				diag_in_menu = true;
 				cartType = CART_TYPE_NONE;
 			}
-			else if (cartType == CART_TYPE_NES) {
+			else if (cartType == CART_TYPE_GAME) {
 				diag_in_menu = false;
-				nes_run();			// (comes back: the menu next)
+				game_run();			// (comes back: the menu next)
 				diag_in_menu = true;
 				cartType = CART_TYPE_NONE;
 			}

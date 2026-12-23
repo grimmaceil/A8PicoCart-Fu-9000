@@ -1,6 +1,6 @@
 /**
- * A NES session on the cart, core 0's side (nes_video.h, nes_session.h): the menu's test for a NES file
- * (is_nes_file), OPEN_ITEM's open (nes_open), ACTIVATE's run (nes_run), the emulator's ends over nes_session.h's
+ * A NES session on the cart, core 0's side (nes_video.h, session.h): the menu's test for a NES file
+ * (is_game_file), OPEN_ITEM's open (game_open), ACTIVATE's run (game_run), the emulator's ends over session.h's
  * field loop. The emulator on core 0, the video player's transport. A file of its own, out of atari_cart.c (Task
  * MOVE): GCC numbers a file's constant labels (.LCn) in the order it makes them, the numbers of emulate_atr400's six
  * order its spill slots (D2's report), and every NES edit there moved them (tests/engine_identity.py). From
@@ -46,16 +46,16 @@ char *get_filename_ext(char *filename);
 #define vt	((vtrace_t *)(void *)&cart_ram[AR_VT])	// the video trace (atari_cart.h), atari_cart.c's name for it
 static uint8_t vid_in[RAW_REGS];	// the session's inputs, the record: a snapshot of vpad_irq.raw a frame (ns_frame)
 
-#include "nes_session.h"
+#include "session.h"
 
-// a NES game: the iNES cartridge file, .NES and nothing else (nes_open wants its NES\x1A too); an Atari file
+// a NES game: the iNES cartridge file, .NES and nothing else (game_open wants its NES\x1A too); an Atari file
 // is never one, whatever its bytes
-int is_nes_file(char *filename) {
+int is_game_file(char *filename) {
 	return strcasecmp(get_filename_ext(filename), "NES") == 0;
 }
 
 // the emulator's ends (nes_video.h): its RAM from AR_NES_HEAP on (arena.h: the session's places), never freed
-// (nes_open sets nes_heap); the rest nes_session.h's. The three a line calls in the picture, sound and line set
+// (game_open sets nes_heap); the rest session.h's. The three a line calls in the picture, sound and line set
 // (NES_RAM: RAM in a session), as their callers
 static uint8_t *nes_heap;
 void *nes_alloc(unsigned n) { void *p = nes_heap; nes_heap += n; return p; }
@@ -77,16 +77,16 @@ int nes_frame(uint8_t pad[2], int drawn)
 // place, the feed forgotten (no read-ahead for it), the emulator's RAM code copied in (ov_load(nes): .nes_ram, at the
 // menu's flash clock, before nes_start, the emulator's first code), the emulator reset on the list (nes_start: the
 // program's and the graphics' views, both read in place), then the transport (vid_session_open) and the NES's part
-// of it (ns_open: the bottoms, two slots a field, nes_session.h). The file isn't written while a session runs (no
+// of it (ns_open: the bottoms, two slots a field, session.h). The file isn't written while a session runs (no
 // flash write until core 1 is stopped), so the list holds. 0, or -1 with a message in msg (31 characters). Another
 // file's, so never inlined (as load_file, noinline): its FIL stays out of atari_cart_main's frame
-int nes_open(const char *path, char *msg)
+int game_open(const char *path, char *msg)
 {
 	uint16_t *list = (uint16_t *)(void *)&cart_ram[AR_NES_SEC];
 	uint8_t hdr[16];
 	FIL fil;
 	UINT br;
-	if (!A8_LOG) {		// the inputs come through the trace (nes_session.h): without it, a game nobody can control
+	if (!A8_LOG) {		// the inputs come through the trace (session.h): without it, a game nobody can control
 		strcpy(msg, "NES needs a build with logs");
 		return -1;
 	}
@@ -122,12 +122,12 @@ int nes_open(const char *path, char *msg)
 	return 0;
 }
 
-// ACTIVATE after nes_open: core 1 serves the player, core 0 runs the emulator until the session's QUIT; then
+// ACTIVATE after game_open: core 1 serves the player, core 0 runs the emulator until the session's QUIT; then
 // /NESTIME.TXT. The flash stays at the menu's 62.5 MHz: at 125 (to v0.0.25; the chip is rated 108) it stopped
 // answering minutes into a game on the user's 800, every read 0, and core 0 ran into a fault (/VIDTRACE.TXT,
 // 2026-12-23). An 8-byte cache miss is 28 flash clocks: ~0.22 us more each, ~1.2 ms a frame in Super Mario Bros 3
-// (5,000 misses; INFERRED). In flash, as nes_open
-void nes_run(void)
+// (5,000 misses; INFERRED). In flash, as game_open
+void game_run(void)
 {
 	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;	// core 1 first
 	vid_active = true;
@@ -146,7 +146,7 @@ void nes_run(void)
 	multicore_reset_core1();
 	bus_ctrl_hw->priority = 0;
 	scan_keep = true;	// the menu that comes back: keep the sample point
-	if (A8_LOG) {		// on nes_open's volume; the text in cart_ram, free now (the 6502 waits in RAM, polling once a field)
+	if (A8_LOG) {		// on game_open's volume; the text in cart_ram, free now (the 6502 waits in RAM, polling once a field)
 		FIL f;
 		UINT n;
 		char *t = (char *)cart_ram;

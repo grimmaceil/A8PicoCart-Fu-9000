@@ -17,7 +17,7 @@
 //        (key= also up|down|left|right|up2|down2|left2|right2: the sticks; esc, p; joy2, joy3, joy2b, joy3b: a
 //        Joy2B+'s buttons 2 and 3, port 1's, port 2's)
 //
-// source=nes: the NES cartridge's session (FW/nes_session.h, the cart's one copy of it) on the same
+// source=nes: the NES cartridge's session (FW/session.h, the cart's one copy of it) on the same
 // transport, the NES player (nplayer.h: no margin-mask players, GTIA 10's eight registers set once, no key stop,
 // the Atari's inputs raw to $D5E0-$D5E9, one a blank line, the sticks every line) in vplayer's place: the emulator (nes/infones, nes/nes_port.cpp, built
 // as the firmware has them) plays the file (NES_ROM: never in the repo; an empty name: SKIP) and drives, as on
@@ -63,7 +63,7 @@
 // gets vpad_core's with vpad_nes (the Atari's inputs at the last field's end: a field late at most; the sticks
 // newer), with no Joy2B+ no x bit ever (a plain stick: its pot lines
 // 228, never a B from them), and a press in the pads of the frame whose field is 2 or 3 after
-// the one core 1 played as the 6502 wrote it (nes_session.h's wait: field n made as core 1 starts n - 1; 3 when
+// the one core 1 played as the 6502 wrote it (session.h's wait: field n made as core 1 starts n - 1; 3 when
 // core 0 is ahead, 2 when late; v0.0.11's four-field wait gave 4 or 5), the sticks' the same (their write a line or
 // so fresher); key= (at FRAMES for 10 frames; held: from the start to frame
 // 60 too) must reach the pads (SHIFT, fire and stick 1 pad 1's B, A and its directions; START, fire2 and stick 2
@@ -559,15 +559,15 @@ static void core0_step(int budget)
 	}
 }
 
-// source=nes: core 0 is the emulator, as nes_session.c's nes_run, the session's field loop the cart's own
-// (nes_session.h, over the names above); where the cart's core 0 waits it runs the Atari a scan line
+// source=nes: core 0 is the emulator, as session.c's game_run, the session's field loop the cart's own
+// (session.h, over the names above); where the cart's core 0 waits it runs the Atari a scan line
 static void atari_line(void);
 #define __wfe()		atari_line()
 #define __dmb()		((void)0)
 #define timer_hw	(&(struct { uint32_t timerawl; }){ timer_now() })	// TIMERAWL: the modelled timer
 #define xip_ctrl_hw	(&(struct { uint32_t ctr_hit, ctr_acc; }){ 0, 0 })	// XIP_CTRL's counters: no flash cache, zeros
 static uint8_t vid_in[RAW_REGS];
-#include "nes_session.h"
+#include "session.h"
 static uint8_t lv[VID_LINES];		// this frame's levels so far
 static int32_t lvm;					// (nes_level's mean, the model's own)
 static bool rise = true;			// the next field up from silence: the first, the first after a pause
@@ -641,7 +641,7 @@ static void made(void)
 		}
 	}
 }
-// the emulator's ends (nes_video.h): nes_session.c's, each noting what it was given for the checks
+// the emulator's ends (nes_video.h): session.c's, each noting what it was given for the checks
 void *nes_alloc(unsigned n) { heap += n; return calloc(1, n); }
 void nes_line(int y, const uint16_t *px)
 {
@@ -1590,7 +1590,7 @@ int main(int argc, char **argv)
 	cyc_us = period ? period / (LN * 114) : 2e6 / (gpal ? 3546895 : 3579545);	// (twice the CPU clocks, Hz)
 	release = key_at + 10;
 	esc_at = strcmp(key, "esc") ? release : key_at;		// (source=nes: ESC after any other key)
-	if (nes) {		// as nes_open and nes_run: the file's sectors (in one piece here, list k = k: nes_host has them scattered)
+	if (nes) {		// as game_open and game_run: the file's sectors (in one piece here, list k = k: nes_host has them scattered)
 		static uint8_t g[NES_FILE_MAX + 1];
 		static uint16_t list[NES_SECTORS];
 		FILE *gf = fopen(file, "rb");

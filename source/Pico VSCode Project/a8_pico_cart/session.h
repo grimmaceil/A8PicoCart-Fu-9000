@@ -2,7 +2,7 @@
  * A NES session's field loop: the emulator (nes/nes_port.cpp) drives, a NES frame a field, on the video
  * player's transport (video.h: the windows, the ring, core 1's emulate_video; the 6502's nplayer: vplayer with the
  * inputs written and no key stop). The bodies of its three hooks (nes_video.h: nes_line, nes_sound, nes_frame),
- * static inline over the vid_* state, in one copy for nes_session.c (the cart's core 0) and tests/video/vsim.c
+ * static inline over the vid_* state, in one copy for session.c (the cart's core 0) and tests/video/vsim.c
  * (source=nes: the simulated Atari). The includer has vid_win, vid_ring, vid_seq, vid_ready, vid_underruns,
  * vid_stop_req, vid_quit_req, vid_mstd, vid_cur as atari_cart.c has them, vid_in (its own; the inputs themselves
  * vpad.c's vpad_irq, vt_irq's: vsim's trace model feeds it the same way), and __wfe(), __dmb(), timer_hw->timerawl
@@ -29,7 +29,7 @@
  * reach that field's two slots and n's top only), so a pair is never written while shown. /VIDTRACE.TXT in a
  * session: core 1's seq (the header's, an entry's field in A8-A12) counts slots, two a field; ready is ns_n,
  * underruns ns_reps() (one too many in the few cycles between core 1's ++seq and its stamp; exact once core 1
- * stops: at QUIT, when ns_frame returns 1, vid_ready and vid_underruns take ns_n and ns_reps() for nes_run's
+ * stops: at QUIT, when ns_frame returns 1, vid_ready and vid_underruns take ns_n and ns_reps() for game_run's
  * /NESTIME.TXT). The sound: the frame's
  * samples (262, one a NES scan line; the first frame's 242) through nes_level, the last held to the field's end
  * (a PAL ANTIC's 312), field 0 and the first after a pause up from silence (vid_fade_in: the rest is level 30). ESC (nes_quit_key, in the inputs below; or a
@@ -51,7 +51,7 @@
  * cart_engines.h's goto trace, VT, the cycle's pins into the inter-core FIFO). Core 1 is not edited for them: a
  * store of its own there (the plan's Task 6) gave emulate_video's whole loop new registers and moved its read paths
  * (critical_path: the XL/XE's 22 cycles to 19 or 20, the 400/800's 57 to 59 or 61, wherever in the chain), and the
- * cart's timed code stays as the cart compiles it. So the NES has inputs only with A8_LOG (nes_open refuses
+ * cart's timed code stays as the cart compiles it. So the NES has inputs only with A8_LOG (game_open refuses
  * without). vt_irq on this core keeps them apart, never in vt's ring (decision 5: a write a line would leave it 3.9
  * fields): each into vpad_irq.raw, PORTA's change through its port's decoder into vpad_irq.n, SKSTAT held until the
  * KBCODE written a line after it, then both (vpad.h, vpad_in: a key shown down always with its own code). So
@@ -64,8 +64,8 @@
  * none: the owner). A Joy2B+ press reaches the record a field after a stick's (the scan must run its 228 lines with
  * the line held), its release at once.
  */
-#ifndef __NES_SESSION_H__
-#define __NES_SESSION_H__
+#ifndef __SESSION_H__
+#define __SESSION_H__
 
 #include <string.h>
 #include "atari_cart.h"
@@ -98,13 +98,13 @@ static inline uint32_t ns_reps(void)
 	return ns_n ? (vid_seq >> 1) + 1 - ns_n + !NS_TOP(ns_n - 1)->t : 0;
 }
 
-// a session's start, after the transport's (nes_open: vid_session_open; vsim: core0_open): the four tops are the 8K
+// a session's start, after the transport's (game_open: vid_session_open; vsim: core0_open): the four tops are the 8K
 // windows it made (zeros and the player's part at $BE10, the ring zeroed, no field), and here the four bottoms
 // (their blocks only, from bot, NES_BOT_SIZE each: zeros and the player's part, so a RESET that finds a bottom shown
 // boots; never 8K through an ns_bot pointer, whose view lies over the block before or the trace), the ring's links
 // (each pair top -> bottom -> top), no field, no sample, no time, every input up (vpad_irq: PORTA, TRIG0, TRIG1,
 // CONSOL, SKSTAT and its held copy, KBCODE; the pots 228, "nothing there": a 0 would mark a Joy2B+ seen; no count,
-// both ports' decoders sticks'; vt_irq takes it later, nes_run's), no Joy2B+ seen, both ports sticks at a step a
+// both ports' decoders sticks'; vt_irq takes it later, game_run's), no Joy2B+ seen, both ports sticks at a step a
 // count (ns_pad 0: keys J, 8), no key down. The display list comes with field 0 (ns_frame: the machine known then)
 static inline void ns_open(uint8_t *bot)
 {
@@ -256,7 +256,7 @@ static inline int ns_frame(uint8_t pad[2], int drawn)
 	ns_k = 0;
 	ns_lap = ns_t0 = timer_hw->timerawl;	// (the next frame's parts from here: they add up to its busy time)
 	return 0;
-quit:	// core 1 has left its loop (QUIT): its count is final. The session's fields and repeats for /NESTIME.TXT (nes_run)
+quit:	// core 1 has left its loop (QUIT): its count is final. The session's fields and repeats for /NESTIME.TXT (game_run)
 	vid_ready = ns_n, vid_underruns = ns_reps();
 	return 1;
 }
