@@ -360,12 +360,12 @@ void NES_RAM(nes_pack)(const uint16_t px[256], uint8_t a[40], uint8_t b[40])	// 
 	}
 }
 
-// nes_sound's value to the player's level 0-60 (NES_RAW_FULL: nes_video.h), louder capped; a line's, so in RAM for a
-// session (the divide is the SDK's, in flash: a veneer)
-uint8_t NES_RAM(nes_level)(int raw)
+// nes_sound's value to the player's level (nes_video.h); a line's, so in RAM for a session
+uint8_t NES_RAM(nes_level)(int32_t *m, int raw)
 {
-	unsigned v = (unsigned)raw * 60 / NES_RAW_FULL;
-	return v > 60 ? 60 : v;
+	int d = raw - (*m >> 6), v = 30 + (d * 5 >> 9);		// (60 / NES_RAW_FULL)
+	*m += d;
+	return v < 0 ? 0 : v > 60 ? 60 : v;
 }
 
 // the iNES file the cart plays: "NES\x1A", a board of nes_types (the header's mapper), no trainer, its program's 16K

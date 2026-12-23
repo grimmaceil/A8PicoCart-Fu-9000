@@ -85,13 +85,13 @@ int  nes_dlist(uint8_t d[NES_DL_MAX], int pal);	// the machine's display list in
 									// nes_y0, nes_ny to match
 extern const uint8_t nes_grey[64];	// NES colour -> luminance 0-15
 void nes_pack(const uint16_t px[256], uint8_t a[40], uint8_t b[40]);	// field A: GTIA 9 nibbles; field B: GTIA 10 codes
-// nes_sound's full scale, level 60: the five voices with upstream's weights reach 9,375 at most (pulses 255 x 6
-// and x 3, triangle 255 x 5, noise 15 x 51, DPCM 63 x 80: InfoNES_pAPU.cpp). Measured on the host
-// (tests/nes/run_nes_host.sh, 600 frames, Start held at frames 310-319): Galaga's peak 3,570 (both pulses and the
-// triangle at full), Pac-Man's 2,295 (both pulses); Galaga's rounded up to a multiple of 256. Louder (noise, DPCM
-// on top) is capped
-#define NES_RAW_FULL	3584
-uint8_t nes_level(int raw);			// nes_sound's value -> 0-60
+// nes_sound's value to the player's level 0-60, 30 the rest: less its running mean m (x 64; 0 at a session's start),
+// 1/64 of the way a sample: a high-pass at 39 Hz, for the console's (its output has no DC). DPCM's level is an offset
+// under every voice: without it Super Mario Bros 3's passed the whole scale and took the music with it (39% of its
+// frames lost over 40% of their swing, World 1-1 on the host; now 3%, Super Mario Bros / Duck Hunt 4 -> 0, Contra
+// 6 -> 0, the others 0). Full scale NES_RAW_FULL (6,144 = 60 levels: x 5 >> 9), louder capped (SMB3 1.2% of samples)
+#define NES_RAW_FULL	6144
+uint8_t nes_level(int32_t *m, int raw);
 const char *nes_check(const uint8_t hdr[16], unsigned len);	// the file's first 16 bytes and its size: NULL ok, else the menu's
 									// message (<= 31 characters); the types and their sizes: nes_video.c's nes_types
 // /NESTIME.TXT's split (the measuring build, v0.0.10): a frame's sums, apart for frames drawn and not. The flash cache's

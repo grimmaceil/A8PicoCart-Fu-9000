@@ -26,12 +26,14 @@ void InfoNES_PadState(DWORD *p1, DWORD *p2, DWORD *sys)
 	drawn = 0;
 }
 
-// a sample a scan line (ApuQual[2]): the five voices with upstream's weights (its main.cpp); w6, expansion
-// sound, is a mapper's and mapper 0 has none
+// a sample a scan line (ApuQual[2]): the five voices by the chip's mixer, NESdev's linear form (APU Mixer: a step of a
+// pulse 0.00752, the triangle 0.00851, noise 0.00494, DPCM 0.00335), x 20,000: w1-w3 hold 17 a step, w4 1, w5 half
+// DPCM's 7 bits. (To v0.0.24 upstream's left channel, 6 3 5 51 80: pulse 2 at half pulse 1's.) w6, expansion sound, is
+// a mapper's: none here has it
 void NES_RAM(InfoNES_SoundOutput)(int samples, BYTE *w1, BYTE *w2, BYTE *w3, BYTE *w4, BYTE *w5, BYTE *)
 {
 	while (samples--)
-		nes_sound(*w1++ * 6 + *w2++ * 3 + *w3++ * 5 + *w4++ * 51 + *w5++ * 80);
+		nes_sound(*w1++ * 9 + *w2++ * 9 + *w3++ * 10 + *w4++ * 99 + *w5++ * 134);
 }
 
 void InfoNES_SoundInit() {}

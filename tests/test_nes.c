@@ -146,12 +146,23 @@ static void pack_cases(void)
 
 static void level_cases(void)
 {
-	CHECK(nes_level(0) == 0);
-	CHECK(nes_level(NES_RAW_FULL / 2) == 30);		// nes_level's full scale is nes_video.h's NES_RAW_FULL: half of it is level 30
-	int bad = 0;
-	for (int r = 0, p = 0; r < 40000; r += 7) { int v = nes_level(r); bad += v < p || v > 60; p = v; }
-	CHECK(bad == 0);
-	CHECK(nes_level(40000) == 60);
+	int32_t m = 0;
+	int bad = 0, lo = 60, hi = 0;
+	CHECK(nes_level(&m, 0) == 30);			// silence is the rest
+	for (int r = -NES_RAW_FULL, p = 0; r < 40000; r += 7) { m = 0; int v = nes_level(&m, r); bad += v < p || v > 60; p = v; }
+	CHECK(bad == 0);						// rising, 0-60, capped
+	m = 0;
+	CHECK(nes_level(&m, NES_RAW_FULL / 2) == 60);
+	m = 0;
+	CHECK(nes_level(&m, -NES_RAW_FULL / 2) == 0);
+	// a DPCM offset as large as the scale under a full pulse (17 x 15 x 9, 32 samples a wave): gone after 1,000 samples, the pulse whole
+	m = 0;
+	for (int k = 0; k < 2000; k++) {
+		int v = nes_level(&m, 63 * 134 + (k & 16 ? 2295 : 0));
+		if (k >= 1000)
+			lo = v < lo ? v : lo, hi = v > hi ? v : hi;
+	}
+	CHECK(lo > 0 && hi < 60 && hi - lo >= 22 && lo + hi >= 58 && lo + hi <= 62);
 }
 
 // nes_check: the boards nes_video.c plays (mappers 0, 1, 2, 3, 4, 7, 66), each with the sizes its register reaches, every

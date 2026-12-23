@@ -569,6 +569,8 @@ static void atari_line(void);
 static uint8_t vid_in[RAW_REGS];
 #include "nes_session.h"
 static uint8_t lv[VID_LINES];		// this frame's levels so far
+static int32_t lvm;					// (nes_level's mean, the model's own)
+static bool rise = true;			// the next field up from silence: the first, the first after a pause
 static int nlv;
 static uint32_t npic;				// pictures delivered: the next one's lines go to xp[npic & 7]
 static long nframes, heap, loud;	// nes_frame's calls; nes_alloc's bytes; frames with sound
@@ -652,7 +654,7 @@ void nes_sound(int raw)
 	if (!nframes)		// frame 0 full scale, to the checks and the session alike: a game's first frame is silent, vid_fade_in's ramp would never show
 		raw = NES_RAW_FULL;
 	if (nlv < VID_LINES)
-		lv[nlv++] = nes_level(raw);
+		lv[nlv++] = nes_level(&lvm, raw);
 	ns_sound(raw);
 }
 int nes_frame(uint8_t pad[2], int drawn)
@@ -663,9 +665,10 @@ int nes_frame(uint8_t pad[2], int drawn)
 	int s = 0;
 	for (long k = 0; k < LN; k++) {
 		int v = k < nlv ? lv[k] : nlv ? lv[nlv - 1] : 0;
-		xs[n & 7][k] = (uint8_t)(n ? v : v * k / (LN - 1));
+		xs[n & 7][k] = (uint8_t)(rise ? v * k / (LN - 1) : v);
 		s |= v;
 	}
+	rise = false;
 	loud += s != 0;
 	xpic[n & 7] = npic - !drawn;
 	xmade = n + 1;
@@ -675,7 +678,7 @@ int nes_frame(uint8_t pad[2], int drawn)
 	if (in_pause && !r) {		// (the press that ended it: the emulator on)
 		if (pauses == 1)
 			pz_to = frames;
-		in_pause = false;
+		in_pause = false, rise = true;
 	}
 	if (ns_n == n && !vid_quit_req)		// (QUIT with no stop: none)
 		err("NES frame %ld made no field", nframes);

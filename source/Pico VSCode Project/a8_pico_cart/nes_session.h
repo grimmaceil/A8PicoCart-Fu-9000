@@ -32,7 +32,7 @@
  * stops: at QUIT, when ns_frame returns 1, vid_ready and vid_underruns take ns_n and ns_reps() for nes_run's
  * /NESTIME.TXT). The sound: the frame's
  * samples (262, one a NES scan line; the first frame's 242) through nes_level, the last held to the field's end
- * (a PAL ANTIC's 312), field 0 up from silence (vid_fade_in). ESC (nes_quit_key, in the inputs below; or a
+ * (a PAL ANTIC's 312), field 0 and the first after a pause up from silence (vid_fade_in: the rest is level 30). ESC (nes_quit_key, in the inputs below; or a
  * VID_REG_STOP, which nplayer doesn't write): the frame's field, then the fade's (vid_fade_audio, its last record,
  * the bottom's, without the marker: the 6502 leaves), then QUIT ends it. P (nes_pause_key; a press: up at the last
  * read, down now, so P held is one pause): nes_frame keeps making fields until the next press or ESC, the emulator
@@ -82,6 +82,8 @@ static uint32_t ns_n;					// fields made (field n in pair n & 1)
 static uint8_t *ns_bot[4];				// the bottom views, a buffer's second (NES lines 192-238 at $B6B8; its block: ns_open)
 static uint16_t ns_k;					// this frame's samples so far ...
 static uint8_t ns_audio[VID_LINES];		// ... as levels
+static int32_t ns_m;					// the sound's running mean (nes_level)
+static uint8_t ns_in;					// the next field up from silence: the session's first, the first after a pause (its rest is level 30)
 static uint8_t ns_p, ns_kd;				// P down at the inputs' last read (a press is P down with this 0); the key down
 										// then (KBCODE, $FF none: a setting's press is a new one, vpad_set)
 static const uint8_t ns_colbk[VID_ROWS] = {0};
@@ -118,7 +120,7 @@ static inline void ns_open(uint8_t *bot)
 	ns_n = 0;
 	memcpy((void *)&vpad_irq, &idle, sizeof idle);
 	memset(ns_pad, 0, sizeof ns_pad);
-	ns_k = ns_p = 0, ns_kd = 0xFF;		// (none down: 0 is L's code)
+	ns_k = ns_p = 0, ns_m = 0, ns_in = 1, ns_kd = 0xFF;		// (none down: 0 is L's code)
 	memset(&ns_time, 0, sizeof ns_time);
 }
 
@@ -151,7 +153,7 @@ static inline void ns_line(int y, const uint16_t *px)
 static inline void ns_sound(int raw)
 {
 	if (ns_k < VID_LINES)
-		ns_audio[ns_k++] = nes_level(raw);
+		ns_audio[ns_k++] = nes_level(&ns_m, raw);
 }
 
 // nes_frame: the frame's field (video_run's loop, the emulator the source), ESC's fade and QUIT (1), a pause; the pads.
@@ -181,8 +183,9 @@ static inline int ns_frame(uint8_t pad[2], int drawn)
 		int n = nes_dlist(d, pal);
 		for (int i = 0; i < 4; i++)
 			memcpy(vid_win[i] + NES_DL_AT, d, n), memcpy(ns_bot[i] + NES_DL_AT, d, n);
-		vid_fade_in(ns_audio, lines);
 	}
+	if (ns_in)
+		vid_fade_in(ns_audio, lines), ns_in = 0;
 	if (drawn)				// its lines are in the other pair (ns_line)
 		vid_cur ^= 1;
 	for (bool end = false, pause = false; ; ) {
@@ -246,7 +249,7 @@ static inline int ns_frame(uint8_t pad[2], int drawn)
 		end = vid_stop_req || nes_quit_key(vid_in);
 		if (!end && !pause)
 			break;
-		vid_fade_audio(ns_audio, ns_audio[lines - 1], lines);	// the next field's sound: down to 0, or 0 (from 0)
+		ns_in = 1, vid_fade_audio(ns_audio, ns_audio[lines - 1], lines);	// the next field's sound: down to 0, or 0 (from 0)
 	}
 	vpad_scan(vid_in, vpad_irq.n, ns_pad);
 	pad[0] = vpad_core(&ns_pad[0], vpad_nes), pad[1] = vpad_core(&ns_pad[1], vpad_nes);
