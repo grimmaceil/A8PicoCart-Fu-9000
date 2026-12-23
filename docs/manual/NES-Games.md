@@ -30,7 +30,7 @@ believed.
 
 | Mapper | Board, games |
 |---|---|
-| 0, 1, 2, 3, 4, 7, 66 | NROM, MMC1, UxROM, CNROM, MMC3, AxROM, GxROM: most of what was sold |
+| 0, 1, 2, 3, 4, 7, 66 | NROM, MMC1, UxROM, CNROM, MMC3, AxROM, GxROM: most of what was sold (MMC1's 512K board too: Dragon Warrior III and IV) |
 | 9, 10 | MMC2 (Punch-Out) and MMC4 |
 | 11, 144 | Color Dreams, Wisdom Tree (Crystal Mines, Bible Adventures); Death Race (its header may say 11: known by the file's checksum) |
 | 34 | BNROM (Deadly Towers) and NINA-001 (Impossible Mission II) |
@@ -49,7 +49,7 @@ bottom.
 
 Tried so far, on the PC and in the simulator: a made-up cartridge of every
 type, and games of 9, 11, 34 (NINA-001), 41, 47, 64, 69, 71, 79, 113, 118,
-119, 144, 228 and 232. On an Atari: 0, 1, 2, 4 and 66.
+119, 144, 228 and 232. MMC1's 512K board: on the PC only. On an Atari: 0, 1, 2, 4 and 66.
 
 ## Controls
 

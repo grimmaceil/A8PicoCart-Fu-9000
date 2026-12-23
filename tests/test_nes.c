@@ -181,7 +181,7 @@ static void check_cases(void)
 	uint8_t h[16];
 	static const uint8_t ok[][3] = {{0, 1, 1}, {0, 2, 1}, {2, 8, 0}, {2, 16, 0}, {2, 2, 0}, {2, 64, 0}, {3, 2, 4}, {3, 1, 2},
 		{3, 2, 16}, {7, 8, 0}, {7, 4, 0}, {7, 16, 0}, {7, 32, 0}, {66, 4, 2}, {66, 8, 4}, {66, 2, 1}, {1, 2, 2}, {1, 16, 0},
-		{1, 8, 16}, {1, 16, 16}, {1, 1, 1}, {1, 4, 0}, {4, 16, 16}, {4, 2, 2}, {4, 32, 32}, {4, 32, 0}, {4, 4, 4},
+		{1, 8, 16}, {1, 16, 16}, {1, 1, 1}, {1, 4, 0}, {1, 32, 0}, {4, 16, 16}, {4, 2, 2}, {4, 32, 32}, {4, 32, 0}, {4, 4, 4},
 		{11, 8, 16}, {11, 2, 4}, {11, 8, 0}, {34, 8, 0}, {34, 8, 1}, {34, 4, 8}, {38, 8, 4}, {41, 16, 16}, {70, 8, 16}, {71, 16, 0}, {71, 4, 0}, {79, 4, 8},
 		{79, 2, 4}, {86, 8, 8}, {87, 2, 4}, {89, 8, 16}, {93, 8, 0}, {94, 8, 0}, {101, 2, 4}, {113, 16, 16}, {140, 8, 16}, {146, 4, 8}, {152, 8, 16},
 		{180, 8, 0}, {184, 2, 4}, {206, 8, 8}, {228, 16, 16}, {232, 16, 0}, {240, 32, 16}, {118, 8, 16}, {119, 8, 8}, {119, 8, 16}, {47, 16, 32},
@@ -204,7 +204,7 @@ static void check_cases(void)
 	hdr(h, 66, 4, 2); h[7] |= 0x08; h[12] = 1; CHECK(nes_check(h, LEN(4, 2)) == NULL);
 	// each refused with its own message: too short; bad magic; another mapper (5, 13, 105, and NES 2.0's 258, which
 	// is 2 in its low 8 bits); a trainer; sizes the board can't have (graphics ROM on a RAM board and none on
-	// a ROM board, a count not a power of two, past the register's bits: MMC1's 512K SUROM, 256K of graphics, MMC3's 1 MB, 512K of graphics; no
+	// a ROM board, a count not a power of two, past the register's bits: MMC1's 1 MB, 256K of graphics, MMC3's 1 MB, 512K of graphics; no
 	// program); a file of the wrong size
 	const char *m[6];
 	m[0] = nes_check(hdr(h, 0, 1, 1), 15);
@@ -215,7 +215,7 @@ static void check_cases(void)
 	hdr(h, 0, 1, 1); h[6] |= 0x04; m[3] = nes_check(h, LEN(1, 1) + 512);
 	m[4] = nes_check(hdr(h, 0, 1, 0), LEN(1, 0));
 	static const uint8_t no[][3] = {{0, 1, 2}, {0, 0, 1}, {0, 4, 1}, {2, 8, 1}, {2, 6, 0}, {3, 2, 0}, {3, 2, 32}, {3, 2, 3},
-		{7, 8, 1}, {7, 64, 0}, {66, 4, 0}, {66, 16, 2}, {66, 4, 8}, {66, 12, 2}, {1, 32, 0}, {1, 2, 32}, {1, 3, 2}, {1, 0, 2},
+		{7, 8, 1}, {7, 64, 0}, {66, 4, 0}, {66, 16, 2}, {66, 4, 8}, {66, 12, 2}, {1, 64, 0}, {1, 2, 32}, {1, 3, 2}, {1, 0, 2},
 		{1, 8, 3}, {4, 64, 0}, {4, 8, 64}, {4, 12, 16}, {4, 8, 12}, {11, 32, 64}, {34, 4, 32}, {71, 8, 1}, {79, 8, 8}, {79, 2, 0}, {87, 2, 8},
 			{113, 32, 16}, {184, 4, 4}, {206, 16, 8}, {206, 8, 16}, {232, 16, 1}, {232, 32, 0}, {118, 8, 32}, {119, 8, 0}, {47, 32, 32},
 		{9, 16, 16}, {9, 8, 0}, {10, 8, 32}, {64, 32, 16}, {64, 8, 0}, {65, 8, 0}, {69, 8, 0}, {69, 64, 32}};
@@ -294,8 +294,9 @@ static long model_prg(int m, unsigned v, unsigned a, unsigned p)
 		o += 32768 * (v >> 4 & 3);
 	if (m == 1 && p > 2) {					// MMC1: PRG's 16K (bits 3-0) by Control's PP: 0, 1 a 32K bank (PRG's bit 0
 		unsigned r = mm[3] & 15, pp = mm[0] >> 2 & 3;	// ignored), 2 the first 16K fixed at $8000, 3 the last at $C000;
-		o = 16384 * (pp < 2 ? (r & 14) + hi : pp == 2 ? (hi ? r : 0) : (hi ? p - 1 : r)) + (a & 0x3FFF);	// 32K: SEROM's
-	}										// A14 is the CPU's, unbanked
+		o = 16384 * (pp < 2 ? (r & 14) + hi : pp == 2 ? (hi ? r : 0) : (hi ? 15 : r)) + (a & 0x3FFF);	// 32K: SEROM's
+		if (p == 32) o += 262144 * (mm[1] >> 4 & 1);	// A14 is the CPU's, unbanked. SUROM: CHR 0's bit 4 which 256K
+	}
 	if (m == 4) {							// MMC3: $A000 R7, $E000 the last 8K; $8000 and $C000 R6 and the second-last
 		unsigned s = (a >> 13) - 4, last = 2 * p - 1;
 		o = 8192 * (s == 3 ? last : s == 1 ? m3.r[7] : (s == 2) == (m3.sel >> 6 & 1) ? m3.r[6] : last - 1) + (a & 0x1FFF);
@@ -356,7 +357,7 @@ static void cart(int m, unsigned p, unsigned c, int four)
 {
 	unsigned len = LEN(p, c), ns = (len + 511) / 512;
 	for (unsigned i = 0; i < len; i++) img[i] = (uint8_t)(((i * 131) ^ ((i >> 9) * 29) ^ ((i >> 13) * 7)) + 0x35);
-	img[16 + 16384 * (p - 1)] = 0xFF;		// (the last 16K's first byte: MMC1's $C000 at power-on, its INC)
+	img[16 + 16384 * ((m == 1 && p > 16 ? 16 : p) - 1)] = 0xFF;	// (MMC1's $C000 at power-on, its INC: the last 16K, of the first 256K)
 	hdr(img, m, p, c);
 	img[6] |= four << 3;
 	if (forge) {
@@ -664,6 +665,7 @@ int main(void)
 	mapper_cases(66, 8, 4, 200);	// GNROM 128K + 32K
 	mapper_cases(1, 2, 2, 1000);	// SEROM 32K + 16K: Tetris (U)'s board (the program unbanked)
 	mapper_cases(1, 16, 0, 1000);	// SNROM / SGROM 256K, 8K of graphics RAM (its 4K banks & 1)
+	mapper_cases(1, 32, 0, 1000);	// SUROM 512K: Dragon Warrior 3 and 4
 	mapper_cases(1, 8, 16, 1000);	// 128K + 128K (CHR A16)
 	mapper_cases(1, 4, 4, 500);		// SAROM-like 64K + 32K
 	mapper_cases(1, 1, 1, 500);		// 16K + 8K

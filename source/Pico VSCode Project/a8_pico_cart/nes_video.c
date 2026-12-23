@@ -51,7 +51,7 @@ uintptr_t nes_prg[72], nes_chr[24];
  upstream's mapper files). A row a type, in flash: no the mapper; am, ad where its latch is: a write whose address's high
  byte masked by am is ad ($8000-$FFFF; NES_LOW: below $8000, where K6502_rw.h's MapperSram and MapperApu bring it); ps, pm
  the program select's shift and mask (the
- latch's bits for it; MMC1: its PRG register's 4 bits), NES_P16 if it counts 16K banks (UxROM: the select's 16K at $8000,
+ latch's bits for it; MMC1: its PRG register's 4 bits and SUROM's fifth), NES_P16 if it counts 16K banks (UxROM: the select's 16K at $8000,
  the last 16K fixed at $C000), else 32K; cs, cm the graphics select's, an 8K bank (MMC1: 16 of 8K, the most its
  registers reach), ch the latch's bit that is the select's top one where the board wires that apart; ms the bit that sets
  the name tables: NES_ONE: which one screen, else 0 horizontal, 1 vertical mirroring; NES_CROM, NES_CRAM the graphics the board
@@ -82,7 +82,7 @@ uintptr_t nes_prg[72], nes_chr[24];
 typedef struct { uint8_t no, am, ad, ps, pm, cs, cm, ch, ms; uint16_t f; } nes_type_t;
 static const nes_type_t nes_types[] = {
 	{0, 0x80, 0x80, 0, 0, 0, 0, 0, 0, NES_CROM},
-	{1, 0x80, 0x80, 0, 0x0F, 0, 0x0F, 0, 0, NES_MMC1 | NES_P16 | NES_CROM | NES_CRAM},
+	{1, 0x80, 0x80, 0, 0x1F, 0, 0x0F, 0, 0, NES_MMC1 | NES_P16 | NES_CROM | NES_CRAM},
 	{2, 0x80, 0x80, 0, 0x3F, 0, 0, 0, 0, NES_P16 | NES_CRAM},
 	{3, 0x80, 0x80, 0, 0, 0, 0x0F, 0, 0, NES_CROM},
 	{4, 0x80, 0x80, 0, 0x1F, 0, 0x1F, 0, 0, NES_MMC3 | NES_P16 | NES_CROM | NES_CRAM},
@@ -317,8 +317,10 @@ static void nes_write(uint16_t a, uint8_t v)
  program (0, 1: a 32K bank, PRG's bit 0 ignored; 2: the first 16K at $8000, PRG's at $C000; 3: PRG's at $8000, the last
  at $C000); C the graphics (0: an 8K bank, CHR 0's bit 0 ignored; 1: CHR 0's 4K at $0000, CHR 1's at $1000). 32K of
  program (SEROM, SHROM, SH1ROM: Tetris's): PRG A14 not through the MMC1, the 32K unbanked: as PP 0 (any PRG, masked).
+ 512K (SUROM: Dragon Warrior 3 and 4): CHR 0's bit 4 is PRG A18, the 256K all of it is in, the fixed banks too (past
+ nes_show's mask in a smaller file).
  Not modelled: PRG's bit 4 (MMC1B: PRG-RAM off; $6000-$7FFF stays the emulator's SRAM, no battery save) and the SxROM
- boards' CHR bits for PRG-RAM banks or SUROM's 256K outer bank (nes_check: 256K of program at most). A read-modify-write
+ boards' CHR bits for PRG-RAM banks. A read-modify-write
  passes its old value here, then its new only where the new alone has bit 7 (K6502_rw.h, NES_MMC1): the port ignores the
  second, consecutive write, all but its reset. A load or a reset sets the banks and the name tables (InfoNES_Mirroring,
  42 cycles)
@@ -333,8 +335,8 @@ static void nes_mmc1(uint16_t a, uint8_t v)
 		nes_sr = nes_sr >> 1 | (v & 1) << 4;
 		return;
 	}
-	unsigned c = nes_r[0], p = nes_r[3], m = nes_pm > 3 ? c >> 2 & 3 : 0;	// (PRG's bit 4: past nes_show's mask at 256K)
-	nes_show(m < 2 ? p & ~1u : m == 2 ? 0 : p, m < 2 ? p | 1 : m == 2 ? p : 0xFF,
+	unsigned c = nes_r[0], o = nes_r[1] & 16, p = (nes_r[3] & 15) | o, m = nes_pm > 3 ? c >> 2 & 3 : 0;
+	nes_show(m < 2 ? p & ~1u : m == 2 ? o : p, m < 2 ? p | 1 : m == 2 ? p : o | 15,
 		c & 0x10 ? nes_r[1] : nes_r[1] & ~1u, c & 0x10 ? nes_r[2] : nes_r[1] | 1);
 	InfoNES_Mirroring((c & 3) ^ 3);
 }
