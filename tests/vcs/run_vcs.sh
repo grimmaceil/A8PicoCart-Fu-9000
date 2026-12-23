@@ -2,7 +2,8 @@
 # The 2600 core (vcs/) in tests/cores' harness, on the PC and on the Cortex-M0+:
 #   - mka26.py's made-up cartridges, every pixel of their lines against what the TIA's rules give: a colour a line, NUSIZ, RESP0 in mid-picture,
 #     HMOVE, the playfield, the 15 collisions, the switches, the paddles, all of AUDC's tones, a bank's mark for each board; on the four
-#     Ataris; and what the rules leave open or was wrong here at first ("odd"), as Stella 7.0 shows it (vcs/UPSTREAM.md: the comparison)
+#     Ataris; the 6507, the timer and the ports ("cpu"); how a PAL game is told; and what the rules leave open or was wrong here at first
+#     ("odd"), as Stella 7.0 shows it (vcs/UPSTREAM.md: the comparison)
 #   - with A26_DIR (a folder of the user's own games, *.bin or *.a26, never in the repo; without it SKIP): the speed gate's games, known by
 #     their CRC-32, 300 frames of random play: all pictures and all sound as below, the same on both, and THE SPEED GATE
 # Usage (Linux/WSL):  [A26_DIR=/path/to/games] tests/vcs/run_vcs.sh [host]       host: without the M0+'s runs
@@ -33,13 +34,15 @@ both() {
 
 names="$(python3 "$HERE/mka26.py" "$T")"
 for n in $names; do
-	[ $n = pal ] || look $n 9
+	case $n in pal | back | novs) ;; *) look $n 9 ;; esac
 done
-for n in tia tone2 tone3 tone6 tone8 tone12; do python3 "$HERE/mka26.py" sound $n "$T/$n/sound.bin"; done
+for n in tia tone0 tone2 tone3 tone5 tone6 tone8 tone12; do python3 "$HERE/mka26.py" sound $n "$T/$n/sound.bin"; done
 # the sticks, the other button, START (RESET) and SELECT; the keys L, R, C flip both difficulties and the colour
 SCRIPT="1:0=A7 1:2=0 1:3=6 2:k=0 3:k=28 4:k=12" look tia 9 porta=A7 trig1=0 consol=6 sw=F7
 SCRIPT="1:0=5C 1:1=0 1:3=5 2:k=28 3:k=28" look tia 9 porta=5C trig0=0 consol=5
 SCRIPT="1:6=14 1:7=50 1:8=2 1:9=32" look pots 9 pot=14,50,02,32		# (the core has 127 cycles a count, not 126 2/3: a line late for some)
+SCRIPT="1:6=14 1:7=50 1:8=2 1:9=32" look pots 36100 pot=14,50,02,32	# ten minutes after the last HMOVE, its age fits an int no longer
+SCRIPT="8:1=0 9:1=1" look cpu 9 lat0=0							# fire, let go before the frame: latched
 # the four Ataris' rows and hues (the design's section 5): an NTSC game's, and a PAL one's, known by eight frames of 312 lines
 MACH=5 look tia 9
 for m in 0 1; do MACH=$m look tia 9 hues=0EF334567899AABD; done
@@ -48,13 +51,18 @@ look pal 9 first=46 hues=00FD2B4B5A697800
 MACH=5 look pal 9 first=40 hues=00FD2B4B5A697800
 MACH=0 look pal 9 first=46 hues=00DAF93949586700
 MACH=1 look pal 9 first=40 hues=00DAF93949586700
+# ... and an NTSC one again. No VSYNC: 330 lines a frame, and no PAL game by that
+look back 15 first=46 hues=00FD2B4B5A697800
+look back 40
+look novs 9 at=90
+look novs 20 at=BE
 # a size no board has
 head -c 8448 "$T/ef.a26" > "$T/tape"
 BIN="$T/host" bash "$RUN" vcs host "$T/tape" 1 > "$T/log" 2>&1 && fail "8448 bytes: played" || [ $? = 3 ] || fail "8448 bytes: not refused"
 
 ON="host arm"; [ "$1" != host ] || ON=host
 export SCRIPT="1:r=1"
-for n in tia odd tone3 dpc e7 3f512k; do both $n "$T/$n.a26" 60; done
+for n in tia odd cpu tone3 dpc e7 3f512k; do both $n "$T/$n.a26" 60; done
 
 # CRC-32, pictures, sound, whose
 GAMES="

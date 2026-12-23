@@ -157,7 +157,7 @@ struct vcs_t {
 		} else if (kind == K_FC) {
 			if (k < 4)
 				return;
-			bank = e7;								// Amiga's: the number cwr() has put together
+			bank = e7 & ((size >> 12) - 1);			// Amiga's: the number cwr() has put together
 		} else
 			bank = k;
 		remap();
@@ -201,9 +201,8 @@ struct vcs_t {
 			if (o < 1024 && bank == 7) cram[o] = d;
 			if (o - 2048 < 256) cram[1024 + 256 * e7 + (o & 255)] = d;
 		} else if (kind == K_FC) {					// $1FF8: a bank's low two bits, $1FF9: the rest (or all of it, too high for that)
-			uint32_t n = size >> 12;
 			if (o == 0xFF8) e7 = d & 3;
-			if (o == 0xFF9) e7 = (d * 4 < n ? e7 + d * 4 : d) & (n - 1);
+			if (o == 0xFF9) e7 = d * 4 < size >> 12 ? e7 + d * 4 : d;
 		} else if (o < (kind == K_FA ? 256 : sc))	// (sc: 128)
 			cram[o] = d;
 		hot(o);
@@ -274,7 +273,7 @@ struct vcs_t {
 		clear(m);
 		if (now[k] < 255) {
 			int u = now[k] - NOW + late;
-			u < 0 ? put(m, pat << -u, 0) : put(m, pat, wrap(u), 4);
+			u < 0 ? put(m, pat << -u, 0) : put(m, pat, wrap(u), 4);		// (-u can be 33: an M0+'s shift by that gives 0)
 		}
 		for (uint32_t c = more[nus[k & 1] & 7], d = 0; c; c >>= 1, d = d ? d * 2 : 16)
 			if (c & 1) {
@@ -316,12 +315,8 @@ struct vcs_t {
 			rebuild();
 		int u = now[i] - NOW, q = at(i) - u, n = q + 2 - hb;
 		nus[i] = d, dirty |= (P0 | M0) << i;
-		if (now[i] == 255 || a == b || q < hb - 2 || (a && b && q < 1))
+		if (now[i] == 255 || a == b || q < hb - 2)
 			return;
-		if (!b && q < hb) {
-			now[i]++;
-			return;
-		}
 		if (a && b)
 			n = hb && (q & ((1 << a) - 1)) == 1 ? q : q + 1 + (1 << a) - ((q - 1) & ((1 << a) - 1));
 		if (n < 1)

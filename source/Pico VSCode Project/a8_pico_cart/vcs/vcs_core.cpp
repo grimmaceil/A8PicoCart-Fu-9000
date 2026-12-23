@@ -128,6 +128,7 @@ NOINL uint32_t vcs_t::indy(uint32_t z, uint32_t r, uint32_t w)
 #define INDY(w)		(ea = IMM(), ea = indy(ea, Y, w))
 #define R			read(ea)
 #define W(d)		write(ea, d)
+#define W1(d)		((ea & 0x10BF) == WSYNC ? (void)T++ : write(ea, d))	// a read-modify-write's first (WSYNC stops no write: once, after both)
 #define PUSH(d)		(write(0x100 | sp, d), sp--)
 #define PULL()		(sp++, read(0x100 | sp))
 // what an opcode does with its byte v
@@ -151,10 +152,10 @@ NOINL uint32_t vcs_t::indy(uint32_t z, uint32_t r, uint32_t w)
 	case o + 0x0D: ABS(); v = R; OP; break;		case o + 0x1D: ABSI(X, 0); v = R; OP; break;	case o + 0x19: ABSI(Y, 0); v = R; OP; break; \
 	case o + 0x01: INDX(); v = R; OP; break;	case o + 0x11: INDY(0); v = R; OP; break;
 #define RMW(o, OP)	case o + 0x06: ZP(); goto m##o;		case o + 0x16: ZPX(X); goto m##o;	case o + 0x0E: ABS(); goto m##o; \
-	case o + 0x1E: ABSI(X, 1); m##o: v = R; W(v); OP; W(v); break;
+	case o + 0x1E: ABSI(X, 1); m##o: v = R; W1(v); OP; W(v); break;
 #define RMA(o, OP)	case o + 0x07: ZP(); goto n##o;		case o + 0x17: ZPX(X); goto n##o;	case o + 0x0F: ABS(); goto n##o; \
 	case o + 0x1F: ABSI(X, 1); goto n##o;		case o + 0x1B: ABSI(Y, 1); goto n##o;		case o + 0x03: INDX(); goto n##o; \
-	case o + 0x13: INDY(1); n##o: v = R; W(v); OP; W(v); break;		// (undocumented: a read-modify-write and the ALU's in one)
+	case o + 0x13: INDY(1); n##o: v = R; W1(v); OP; W(v); break;		// (undocumented: a read-modify-write and the ALU's in one)
 
 // a frame: opcodes until the line in which VSYNC fell has ended
 void vcs_t::run()
@@ -237,10 +238,10 @@ void vcs_t::run()
 		case 0x08: T++; PUSH(GETP() | FB); break;
 		case 0x68: bus = read(PC), bus = read(0x100 | sp); NZ(A = PULL()); break;		// (the bits a TIA read leaves: these)
 		case 0x28: T += 2; v = PULL(); SETP(v); break;
-		case 0x20: ea = IMM(); T++; PUSH(PC >> 8); PUSH(PC); PC = ea | read(PC) << 8; break;
+		case 0x20: ea = IMM(); T++; PUSH(PC >> 8); PUSH(PC & 255); PC = ea | read(PC) << 8; break;
 		case 0x60: T += 3; PC = PULL(); PC |= PULL() << 8; PC = (PC + 1) & 0xFFFF; break;
 		case 0x40: T += 2; v = PULL(); SETP(v); PC = PULL(); PC |= PULL() << 8; break;
-		case 0x00: IMMS(); PUSH(PC >> 8); PUSH(PC); PUSH(GETP() | FB); f |= FI; PC = read(0xFFFE); PC |= read(0xFFFF) << 8; break;
+		case 0x00: IMMS(); PUSH(PC >> 8); PUSH(PC & 255); PUSH(GETP() | FB); f |= FI; PC = read(0xFFFE); PC |= read(0xFFFF) << 8; break;
 		case 0x4C: ABS(); PC = ea; break;
 		case 0x6C: ABS(); PC = R; PC |= (bus = read((ea & 0xFF00) | ((ea + 1) & 255))) << 8; break;
 		// the undocumented ones: SLO, RLA, SRE, RRA, DCP, ISC; NOPs that read; LAX, SAX; the immediates ANC, ALR, ARR, XAA, SBX;
@@ -315,8 +316,8 @@ static bool has(int kind)
 }
 static int board()		// -1: none has that size
 {
-	static const uint8_t order[] = {K_E0, K_UA, K_0FA0, K_F8, K_FE, K_JANE, K_E7, K_FC, K_3F, K_0840};	// 8K: any of them; 16K: from JANE on; more: from FC
-	uint32_t n = vcs->size, i = n == 8192 ? 0 : n == 16384 ? 5 : 7;
+	static const uint8_t order[] = {K_E0, K_UA, K_0FA0, K_F8, K_FE, K_E7, K_FC, K_3F, K_0840};	// 8K: any of them; 16K: JANE, then from E7 on; more: from FC
+	uint32_t n = vcs->size, i = n == 8192 ? 0 : n == 16384 ? 5 : 6;
 	int k = n == 8192 ? K_F8 : n == 16384 ? K_F6 : n == 32768 ? K_F4 : n != 65536 ? -1 : has(K_EF) ? K_EF : K_F0;
 	if (n == 2048 || n == 4096)
 		return has(K_CV) ? K_CV : n == 2048 ? K_2K : K_4K;
@@ -333,7 +334,9 @@ static int board()		// -1: none has that size
 			return k;
 		}
 	}
-	for (; i < (n == 8192 ? 10 : 9); i++)
+	if (n == 16384 && has(K_JANE))
+		return K_JANE;
+	for (; i < (n == 8192 ? 9 : 8); i++)
 		if (n % 2048 == 0 && n <= 524288 && has(order[i]))
 			return order[i];
 	return k;
@@ -349,7 +352,8 @@ const char *vcs_open(void *heap, const uint16_t *list, uintptr_t base, uint32_t 
 	if (k < 0)
 		return "Not a 2600 cartridge's size";
 	s->kind = k;
-	s->bank = spots[k].b;
+	int b = spots[k].b;
+	s->bank = b && s->rom(b * 4096 + 0xFFD) & 16 ? b : 0;	// (Racer's last bank has no start address in the window: its first has)
 	s->e0[0] = 4, s->e0[1] = 5, s->e0[2] = 6;
 	s->sw = 0x3F;								// both difficulties B, colour
 	s->lat[0] = s->lat[1] = 0x80;
@@ -381,6 +385,8 @@ void vcs_main(void)
 		s->sw ^= cv.key == 0x00 ? 0x40 : cv.key == 0x28 ? 0x80 : cv.key == 0x12 ? 8 : 0;	// L, R: difficulty; C: colour, black and white
 		for (int i = 0; i < 2; i++)
 			s->lat[i] &= cv.raw[RAW_TRIG0 + i] << 7;
+		if (s->t0 + s->T - s->mt > 99999)				// the last HMOVE's age, in clocks, would leave an int after ten minutes
+			s->mt += 65536;							// (a multiple of 4 cycles: the stars go by its pulses' phase)
 		s->run();
 		if ((cv.k >= 287) == s->pal || s->frame > 1)	// eight frames in a row of the other standard's length
 			s->npal = 0;

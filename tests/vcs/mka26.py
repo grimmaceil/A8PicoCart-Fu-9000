@@ -3,6 +3,7 @@
     mka26.py DIR                           writes DIR/NAME.a26 for each, prints the names
     mka26.py NAME FRAME.ppm [KEY=VALUE..]  checks a frame that tests/cores/run.sh wrote of it. first=23 the TIA line of row 0; hues=, 16 hex digits,
                                            the hue shown for each; the inputs it ran on, in hex: porta=FF trig0=1 trig1=1 consol=7 sw=3F pot=E4,E4,E4,E4
+                                           lat0=1 (0: fire was let go before the frame) at=00 (novs: the number of row 0)
     mka26.py sound NAME sound.bin          checks its two tones, all frames but the first two
 What a line must be is worked out here by painting spans, from the TIA's documented rules and numbers, not the way the core makes it:
 a write that ends at CPU cycle T comes at pixel 3 T - 68; RESPx there puts a player 5 pixels on, RESMx and RESBL a missile or the ball 4;
@@ -12,7 +13,9 @@ import sys
 VSYNC, VBLANK, WSYNC, RSYNC, NUSIZ0, NUSIZ1, COLUP0, COLUP1, COLUPF, COLUBK, CTRLPF, REFP0 = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
 PF0, PF1, PF2, RESP0, RESP1, RESM0, RESM1, RESBL, AUDC0, AUDC1, AUDF0, AUDF1, AUDV0, AUDV1, GRP0, GRP1 = range(13, 29)
 ENAM0, ENAM1, ENABL, HMP0, HMP1, HMM0, HMM1, HMBL, VDELP0, VDELP1, VDELBL, RESMP0, RESMP1, HMOVE, HMCLR, CXCLR = range(29, 45)
+REFP1 = 12
 LDA, STA = 0xAD, 0x8D       # with an address
+N, V, D, Z, C = 0x80, 0x40, 8, 2, 1     # the 6507's flags
 
 
 class Rom:
@@ -100,15 +103,16 @@ CX = [(0, 2, 0x4000), (1, 2, 0x8000), (0, 3, 0x2000), (1, 3, 0x1000), (0, 5, 0x0
 # ... the 15 pairs of P0, P1, M0, M1, BL, PF, and each one's bit when bits 7, 6 of CXM0P ... CXPPMM are put together
 B, C0, C1, CF = 0x84, 0x46, 0xD8, 0x2A      # a background and the other three registers' colours
 TONES = {'tia': ((4, 3, 15), (1, 1, 8)), 'tone2': ((2, 1, 15), (15, 1, 8)), 'tone3': ((3, 1, 15), (7, 1, 8)), 'tone6': ((6, 1, 15), (14, 1, 8)),
-         'tone8': ((8, 1, 15), (9, 1, 8)), 'tone12': ((12, 1, 15), (10, 1, 8))}               # each channel's AUDC, F, V
+         'tone8': ((8, 1, 15), (9, 1, 8)), 'tone12': ((12, 1, 15), (10, 1, 8)), 'tone0': ((0, 1, 15), (11, 1, 8)),
+         'tone5': ((5, 1, 15), (13, 1, 8))}                     # each channel's AUDC, F, V
 
 
-def black(r):                   # the lines to 22 with everything off
+def black(r, latch=0):          # the lines to 22 with everything off (latch: $40, VBLANK keeps the fire buttons latched)
     r.frame()
-    r.poke((VBLANK, 2), (NUSIZ0, 0), (NUSIZ1, 0), (CTRLPF, 0), (PF0, 0), (PF1, 0), (PF2, 0)), r.next()
+    r.poke((VBLANK, 2 | latch), (NUSIZ0, 0), (NUSIZ1, 0), (CTRLPF, 0), (PF0, 0), (PF1, 0), (PF2, 0)), r.next()
     r.poke((GRP0, 0), (GRP1, 0), (GRP0, 0), (ENAM0, 0), (ENAM1, 0), (ENABL, 0), (VDELP0, 0), (REFP0, 0)), r.strobe(HMCLR), r.next()
     r.poke((COLUP0, C0), (COLUP1, C1), (COLUPF, CF), (COLUBK, B)), r.next()
-    r.skip(22), r.poke((VBLANK, 0)), r.next()
+    r.skip(22), r.poke((VBLANK, latch)), r.next()
 
 
 def tia(inp):
@@ -182,6 +186,17 @@ def tia(inp):
     r.poke((REFP0, 0), (GRP1, 0), (GRP0, 0x33), (VDELP0, 1)), r.next()
     r.next(B, *bits(12, 0x4F, C0))
     r.poke((VDELP0, 0), (GRP0, 0)), r.next()
+    # ... player 1's, which follow a write of GRP0, and the ball's, which follow one of GRP1
+    r.poke((REFP1, 8), (GRP1, 0x4F)), r.next(B, *bits(36, 0xF2, C1))
+    r.poke((REFP1, 0), (GRP0, 0), (GRP1, 0x33), (VDELP1, 1)), r.next(B, *bits(36, 0x4F, C1))
+    r.poke((GRP0, 0)), r.next(B, *bits(36, 0x33, C1))
+    r.poke((VDELP1, 0), (GRP1, 0)), r.next()
+    r.poke((ENABL, 2), (GRP1, 0), (ENABL, 0), (VDELBL, 1)), r.next(B, (90, 1, CF))
+    r.poke((GRP1, 0)), r.next(B)
+    # the ball keeps the field's colour in a score, and is under a player or over it as the field is
+    r.poke((VDELBL, 0), (ENABL, 2), (CTRLPF, 2)), r.next(B, (90, 1, CF))
+    r.strobe(RESBL, 26), r.poke((GRP0, 0xFF), (CTRLPF, 0x30)), r.next(), r.next(B, (14, 8, CF), (12, 8, C0))
+    r.poke((CTRLPF, 0x34)), r.next(B, (12, 8, C0), (14, 8, CF)), r.poke((ENABL, 0), (GRP0, 0)), r.next()
 
     # the collisions: two objects of the six on each other at a time, then all eight registers' bits 7, 6 as two rows of a player
     r.poke((NUSIZ0, 0x30), (NUSIZ1, 0x30), (CTRLPF, 0x30)), r.next()
@@ -308,9 +323,159 @@ def odd(_):
     r.poke((COLUBK, B), (COLUPF, CF), (CTRLPF, 0), (PF1, 0)), r.next()
     for t, x in (30, 24), (31, 28), (32, 32), (33, 36):
         r.poke((PF1, 0)), r.poke((PF1, 0xFF), t=t), r.next(B, (x, 48 - x, CF), (96, 32, CF))
+    r.poke((PF1, 0)), r.next()
+    # a read-modify-write of WSYNC writes twice and stops the 6507 once: INC, SLO, a mirror's DEC; over the line's end, for all of the next one
+    for t, n, *code in (10, 1, 0xE6, WSYNC), (20, 1, 7, WSYNC), (30, 1, 0xCE, 0x42, 5), (72, 2, 0xE6, WSYNC), (73, 2, 0xE6, WSYNC), (74, 2, 0xE6, WSYNC):
+        r.poke((COLUBK, C0)), r.pad(t), r.b(*code)
+        r.want.update({r.line + i: paint(C0) for i in range(n)})
+        r.line, r.t = r.line + n, 0
+        r.poke((COLUBK, B)), r.next(B)
+    # a strobe at the last pixel of a copy twice, and four times as wide: it is whole; 4 clocks before a missile's: that one doesn't come
+    r.poke((NUSIZ0, 5), (GRP0, 0xFF)), r.strobe(RESP0, 30), r.next(), r.strobe(RESP0, 37), r.next(B, (28, 16, C0))
+    r.poke((NUSIZ0, 7), (HMP0, 0x10)), r.strobe(RESP0, 30), r.next(), r.strobe(HMOVE), r.next(), r.strobe(RESP0, 42), r.next(B, (27, 32, C0))
+    r.poke((NUSIZ0, 3), (GRP0, 0)), r.strobe(RESM0, 30), r.next(B)
+    r.poke((ENAM0, 2)), r.strobe(RESM0, 35), r.next(B, *[(x, 1, C0) for x in (26, 57, 73)]), r.poke((ENAM0, 0)), r.next(B)
+    # a missile let go by a player 4 wide: 11 pixels on
+    r.poke((NUSIZ1, 7), (RESMP1, 2)), r.strobe(RESP1, 30), r.next(B)
+    r.poke((RESMP1, 0), (ENAM1, 2)), r.next(B, (38, 1, C1)), r.poke((ENAM1, 0), (NUSIZ1, 0)), r.next()
+    # an HMOVE amid another's pulses: those end there. One at cycle 75 is the next line's, with its longer blank
+    r.poke((NUSIZ0, 0), (HMP0, 0x70), (GRP0, 0x80)), r.strobe(RESP0, 50), r.next(), r.strobe(HMOVE), r.strobe(HMOVE, 9), r.next(B, (80, 1, C0), (0, 8, 0))
+    r.strobe(RESP0, 50), r.next(), r.strobe(HMOVE, 75), r.b(0x85, WSYNC), r.want.update({r.line + 1: paint(B, (80, 1, C0), (0, 8, 0))})
+    r.line, r.t = r.line + 2, 0
+    r.next(B, (80, 1, C0)), r.poke((GRP0, 0)), r.strobe(HMCLR), r.next()
+    # a star stops when HMxx gets the number of no pulse to come: 8
+    r.poke((HMM0, 0x70), (ENAM0, 2)), r.strobe(RESM0, 54), r.next(), r.strobe(HMOVE), r.poke((HMM0, 0x60), t=24), r.next(), r.next()
+    r.poke((HMM0, 0x80), t=31), r.next(), r.next(B, (57, 1, C0)), r.next(B, (57, 1, C0))
+    # a fifth colour in a line: the host's four registers are taken, so it looks as the one before it, and those four stay
+    r.poke((ENAM0, 0), (COLUBK, 0x10)), r.next(), [r.poke((COLUBK, v), t=40 + 8 * i) for i, v in enumerate((0x36, 0x5C, 0xC6, 0xE8))]
+    r.next(0x10, (52, 108, 0x36), (76, 84, 0x5C), (100, 60, 0xC6)), r.poke((COLUBK, B)), r.next(B)
     r.end()
     rom = bytearray(4096)
     r.put(rom, 0)
+    return rom, r
+
+
+def bcd(n):
+    return n // 10 % 10 << 4 | n % 10
+
+
+def dec(b):
+    return (b >> 4) * 10 + (b & 15)
+
+
+def sums(sub, a, v, c, d):
+    """ADC or SBC #v: A and the flags. In decimal (d) as the NMOS chip has them: ADC's Z is the binary sum's, its N and V come before the high digit is
+    mended; SBC's are all the binary difference's"""
+    sg = lambda b, m=0x80: (b ^ m) - m                          # with its sign
+    s, t = (a - v - 1 + c, sg(a) - sg(v) - 1 + c) if sub else (a + v + c, sg(a) + sg(v) + c)
+    A, f = s & 255, N * (s >> 7 & 1) | Z * (s & 255 == 0) | V * (not -128 <= t <= 127) | C * (s >= 0 if sub else s > 255)
+    if d and sub:
+        A = bcd(dec(a) - dec(v) - 1 + c)
+    elif d:
+        s, low = dec(a) + dec(v) + c, (a & 15) + (v & 15) + c > 9
+        A, f = bcd(s), N * ((a >> 4) + (v >> 4) + low >> 3 & 1) | f & Z | V * (not -8 <= sg(a >> 4, 8) + sg(v >> 4, 8) + low <= 7) | C * (s > 99)
+    return A, f | D * d
+
+
+def cpu(inp):
+    """The 6507 (what each result must be: its data sheet and what is known of the NMOS chip's decimal mode and undocumented opcodes) and the RIOT.
+    Each result a row of player 0's pixels at 72, the flags one of player 1's at 81"""
+    r = Rom(0xF000)
+    black(r, 0x40)
+    # the fire buttons, latched: SCRIPT let one go before this frame (lat0=0); then not
+    for i in range(2):
+        r.b(0xA5, 12 + i, 0x29, 0x80), r.strobe(COLUBK), r.next((inp['lat0'], inp['trig1'])[i] << 7)
+    r.poke((VBLANK, 0)), r.b(0xA5, 12, 0x29, 0x80), r.strobe(COLUBK), r.next(inp['trig0'] << 7), r.poke((VBLANK, 0x40))
+    r.poke((COLUBK, B)), r.strobe(RESP0, 45), r.strobe(RESP1), r.next()
+
+    def poke(a, v):
+        r.b(0xA9, v), r.op(STA, a)
+
+    def show(v, *load):
+        r.b(*load), r.strobe(GRP0), r.poke((GRP1, 0)), r.next(B, *bits(72, v, C0))
+
+    def run(code, a, p, A, P, m=None, to=None):     # A, the flags and $80 before; after
+        r.b(*(() if m is None else (0xA9, m, 0x85, 0x80)), 0xA9, p, 0x48, 0xA9, a, 0x28, *code, 0x08), r.b(0x85, GRP0, 0x68, 0x85, GRP1)
+        r.t = 45
+        r.next(B, *bits(72, A, C0), *bits(81, P | 0x30, C1))    # (PHP's B and the bit that isn't there)
+        if to is not None:
+            show(to, 0xA5, 0x80)
+
+    r.t = 2
+    poke(0x297, 0x5B), r.next()                                 # T1024T, read 40 lines on
+    slow, r.t = r.line, 0
+    for d, sub, *avc in ((D, 0, 0x15, 0x27, 0), (D, 0, 0x58, 0x46, 1), (D, 0, 0x79, 0, 1), (D, 0, 0x99, 1, 0), (D, 0, 0x81, 0x92, 0), (D, 0, 0, 0, 0),
+                         (D, 1, 0x46, 0x12, 1), (D, 1, 0x40, 0x13, 1), (D, 1, 0x32, 2, 0), (D, 1, 0x12, 0x21, 1), (D, 1, 0x21, 0x34, 1), (D, 1, 0x50, 0x50, 1),
+                         (0, 0, 0x50, 0x50, 0), (0, 0, 0xD0, 0x90, 0), (0, 0, 0xFF, 0, 1), (0, 1, 0x50, 0xB0, 1), (0, 1, 0x10, 0x10, 0)):
+        run((0xE9 if sub else 0x69, avc[1]), avc[0], d | avc[2], *sums(sub, *avc, d > 0))
+    for code, m, a, p, A, P, to in (
+            ((0x07, 0x80), 0xC5, 0x21, 0, 0xAB, N | C, 0x8A),   # SLO: ASL, ORA
+            ((0x27, 0x80), 0x96, 0x3C, C, 0x2C, C, 0x2D),       # RLA: ROL, AND
+            ((0x47, 0x80), 0x5B, 0x2D, 0, 0, Z | C, 0x2D),      # SRE: LSR, EOR
+            ((0x67, 0x80), 0x43, 0x5E, 0, 0x80, N | V, 0x21),   # RRA: ROR, ADC
+            ((0xC7, 0x80), 0x31, 0x30, 0, 0x30, Z | C, 0x30),   # DCP: DEC, CMP
+            ((0xE7, 0x80), 0x0F, 0x05, C, 0xF5, N, 0x10),       # ISC: INC, SBC
+            ((0xA2, 0x5D, 0x87, 0x80), 0, 0xF3, C, 0xF3, C, 0x51),              # LDX #, SAX
+            ((0xA7, 0x80, 0xCA, 0x86, 0x80), 0x9C, 0, 0, 0x9C, N, 0x9B),        # LAX, DEX, STX
+            ((0xA2, 0x6F, 0xCB, 0x12, 0x86, 0x80), 0, 0xD5, 0, 0xD5, C, 0x33),  # LDX #, SBX, STX
+            ((0, 0), None, 0x12, V | C, V | C | 0x30, V | C, V | C | 0x30)):    # BRK, a byte left out; there PLA PHA STA $80 RTI
+        run(code, a, p, A, P, m, to)
+    assert r.line < slow + 39, r.line
+    r.skip(slow + 39), r.pad(39), r.op(LDA, 0x284), r.next()    # 3073 cycles after the write: down first a cycle after it, then every 1024
+    show(0x5B - 4)
+    for code, m, a, p, A, P in (
+            ((0x0B, 0x94), 0, 0xE7, 0, 0x84, N | C), ((0x4B, 0x5B), 0, 0xB7, 0, 0x09, C), ((0x6B, 0x7C), 0, 0xFF, C, 0xBE, N | V),              # ANC, ALR, ARR
+            ((0xEB, 0x10), 0, 0x30, C, 0x20, C), ((0x24, 0x80), 0xC1, 0x3E, 0, 0x3E, N | V | Z)):               # SBC again, BIT
+        run(code, a, p, A, P, m)
+    at = r.here() + 9                                           # JMP ($FEFF): its high byte is $FE00's
+    run((0x6C, 0xFF, 0xFE), 0x35, 0, 0x35, 0)
+    # the stack in the TIA: JSR leaves the four high bits of PC's two bytes in HMP1 and HMP0
+    r.strobe(HMCLR), r.b(0xA2, HMP1, 0x9A)
+    to = r.here() + 3
+    r.b(0x20, to & 255, to >> 8, 0xA2, 0xFF, 0x9A), r.poke((GRP0, 0x80), (GRP1, 0x80)), r.next()
+    x0, x1 = (x - (((v >> 4) ^ 8) - 8) for x, v in ((72, to - 1 & 255), (81, to >> 8)))
+    r.strobe(HMOVE), r.next(B, (x1, 1, C1), (x0, 1, C0), (0, 8, 0))
+    r.strobe(HMCLR), r.strobe(RESP0, 45), r.strobe(RESP1), r.next()
+
+    # cycles, by a timer that goes down each one (TIM1T): X, Y $10; $82, $84 point to $F0E0, $F0F0, $86 to $80
+    r.b(0xA2, 0x10, 0xA0, 0x10)
+    for i, v in enumerate((0xE0, 0xF0, 0xF0, 0xF0, 0x80, 0)):
+        r.b(0xA9, v, 0x85, 0x82 + i)
+    r.t = 40
+    r.next()
+    for n, *code in ((2, 0xEA), (4, 0xBD, 0xE0, 0xF0), (5, 0xBD, 0xF0, 0xF0), (4, 0xB9, 0xE0, 0xF0), (5, 0xB9, 0xF0, 0xF0), (4, 0x1C, 0xE0, 0xF0), (5, 0x1C, 0xF0, 0xF0),
+                     (5, 0xB1, 0x82), (6, 0xB1, 0x84), (5, 0x9D, 0x80, 0), (6, 0x91, 0x86), (5, 0xE6, 0x90), (6, 0xF6, 0x80), (6, 0xEE, 0x90, 0), (7, 0xFE, 0x80, 0),
+                     (8, 0x13, 0x86), (7, 0x48, 0x68), (12, 0x20, 2, 0xFE), (2, 0xF0, 0), (3, 0xD0, 0), (4, 0xD0, 2, 0xEA, 0xEA)):
+        if n == 4 and code[0] == 0xD0:                          # (its next page: the branch at $xxFC)
+            fill = (0xF7 - r.here() - 3) & 255
+            r.b(0x4C, r.here() + 3 + fill & 255, r.here() + 3 + fill >> 8, *[0] * fill)
+        poke(0x294, 0x7F), r.b(*code)
+        assert code[0] != 0xD0 or n == 4 or r.here() & 255 > 1
+        r.op(LDA, 0x284)
+        r.t = 40
+        show(0x7F - n - 4)
+    # TIM1T past 0: its flag, until it is read; TIM64T: down first a cycle after its write
+    poke(0x294, 10), r.op(LDA, 0x285), r.strobe(GRP0), r.pad(r.t + 8), r.op(LDA, 0x285), r.strobe(GRP1), r.next(B, (81, 1, C1))
+    r.op(LDA, 0x284), show(0, LDA, 0x85, 2)
+    for d, v in (64, 0x6A), (65, 0x69):
+        r.t = 2
+        poke(0x296, 0x6B), r.pad(2 + d), r.op(LDA, 0x284), r.next()
+        show(v)
+    # the RIOT's ports: a bit made an output reads as it was written (port A's: a stick pulls it down), the others as the pins are
+    a, s = (inp['porta'] << 4 | inp['porta'] >> 4) & 255, (inp['sw'] & 0xFC) | (inp['consol'] & 3)
+    for port, o, d, v in (0x280, 0xA5, 0xF0, a & (0xA5 | 0x0F)), (0x282, 0x10, 0x34, 0x10 | s & ~0x34):
+        poke(port + 1, d), poke(port, o), r.next()
+        show(v, LDA, port & 255, 2), show(d, LDA, port + 1 & 255, 2)
+        poke(port + 1, 0), poke(port, 0), r.next()
+    assert r.line < 247, r.line
+    r.end()
+    brk = r.here()
+    r.b(0x68, 0x48, 0x85, 0x80, 0x40)
+    rom = bytearray(4096)
+    assert len(r.code) < 0xE00, len(r.code)
+    r.put(rom, 0)
+    rom[0xEFF], rom[0xE00], rom[0xE02] = at & 255, at >> 8, 0x60
+    rom[0xFFE:] = brk & 255, brk >> 8
     return rom, r
 
 
@@ -344,6 +509,7 @@ def pots(inp):
              for i, pot in enumerate(inp['pot'][p] for p in (1, 0, 3, 2))]
         r.want[31 + y] = paint(c[0], (16, 32, c[1]), (96, 32, c[1]), (117, 8, c[3]), (99, 8, c[2]))
     r.line, r.t = 231, 4
+    r.poke((VBLANK, 0x80), (PF1, 0), (GRP0, 0), (GRP1, 0)), r.b(0xA5, 8, 0x29, 0x80), r.strobe(COLUBK), r.next(), r.next(0)    # held down, all read 0
     r.end()
     rom = bytearray(4096)
     r.put(rom, 0)
@@ -361,6 +527,29 @@ def pal(_):
         r.want[y] = paint(y)
     r.line, r.t = 256, 4
     r.end(312)
+    rom = bytearray(4096)
+    r.put(rom, 0)
+    return rom, r
+
+
+def back(_):
+    """20 frames of 312 lines, then of 262: PAL, and NTSC again"""
+    r = Rom(0xF000)
+    black(r), r.skip(50), r.next()
+    for i in range(24):
+        r.poke((COLUBK, 0x10 + i * 0x2B)), r.next(0x10 + i * 0x2B & 255)
+    r.b(0xE6, 0x80, 0xA9, 20, 0xC5, 0x80, 0x90, 7, 0xA2, 50, 0x85, WSYNC, 0xCA, 0xD0, 0xFB), r.next(), r.end()     # INC $80, LDA #20, CMP $80, BCC
+    rom = bytearray(4096)
+    r.put(rom, 0)
+    return rom, r
+
+
+def novs(inp):
+    """No VSYNC, ever: a line's colour is its number (at: row 0's), and a frame is 330 of them; it doesn't make the game PAL"""
+    r = Rom(0xF000)
+    at = r.here()
+    r.b(0x86, COLUBK, 0x85, WSYNC, 0xE8, 0x4C, at & 255, at >> 8)
+    r.want = {23 + y: paint(inp['at'] + y & 255) for y in range(224)}
     rom = bytearray(4096)
     r.put(rom, 0)
     return rom, r
@@ -398,26 +587,32 @@ M = [(0x12 + 0x1E * i) & 0xFE for i in range(256)]              # bank i's mark
 RAM = lambda w, rd, v: [sta(w, v), sta(w + 1, v ^ 0xF0), rd]    # a byte written, another beside it, the first read
 
 
-def banks4(n, hot, *more, ram=(), org=0xF200, extra=0):         # 4K banks, each chosen by its hotspot
-    order = [*range(0, n, 2), *range(1, n, 2)]
-    return marks(n * 4096 + extra, org, [i * 4096 for i in range(n)], [([*hot(i), 0xFFD0], M[i]) for i in order] + list(ram),
+def banks4(n, hot, ram=(), order=None):                         # 4K banks, each chosen by its hotspot (one past the last: round)
+    return marks(n * 4096, 0xF200, [i * 4096 for i in range(n)], [([*hot(i), 0xFFD0], M[i % n]) for i in order or [*range(0, n, 2), *range(1, n, 2)]] + list(ram),
                  [(i * 4096 + 0xFD0, M[i]) for i in range(n)])
 
 
 def dpc(_):
-    """The DPC's: a data fetcher down through its data, plain, swapped and mirrored, masked by its top and bottom; random numbers"""
-    data, top = bytes((i * 14 + 2) & 0xFE for i in range(2048)), 0x5A
+    """The DPC's: a data fetcher down through its data, plain, swapped and mirrored, masked by its top and bottom, turned; three voices; random numbers.
+    (Functions 3 to 6, swapped to turned, are 0 in Stella 7.0: these four rest on the patent the core names)"""
+    data, top = bytes((i * 14 + 3) & 0xFF for i in range(2048)), 0x5A
     g = lambda n: data[2047 - n]                                # (it is read backwards)
     x, rnd = 1, []
-    for _ in range(12):                                         # 8 bits, shifted in the XNOR of bits 7, 5, 4, 3
+    for _ in range(13):                                         # 8 bits, shifted in the XNOR of bits 7, 5, 4, 3
         x = x << 1 & 255 | (~(x >> 7 ^ x >> 5 ^ x >> 4 ^ x >> 3) & 1)
         rnd.append(x)
     setup = [sta(0xF041, top), sta(0xF049, top - 3), sta(0xF051, top + 1), sta(0xF059, 2)]          # fetcher 1: $25B, seen from $25A to $258
     c = 0x200 + top
-    steps = [([(LDA, 0xF8, 0xFF), 0xFFD0], M[0]), ([(LDA, 0xF9, 0xFF), 0xFFD0], M[1]),
+    # fetchers 5 to 7 as voices: up while the count, down from the top once in 60 CPU cycles and round, is over the bottom; read as one level (here twice it)
+    voice = lambda i, bottom: [sta(0xF040 + i, 200), sta(0xF048 + i, bottom), sta(0xF058 + i, 0x10), sta(0xF050 + i)]
+    level = 0xF004, (0x0A,)
+    steps = [([sta(0xF05E, 0), sta(0xF05F, 0), (LDA, 0xF8, 0xFF), 0xFFD0], M[0]), ([(LDA, 0xF9, 0xFF), 0xFFD0], M[1]), ([*voice(5, 0), *level], 8), ([*voice(6, 0), *level], 18),
+             ([*voice(7, 0), *level], 30), ([sta(0xF04D, 200), *level], 22), ([sta(0xF04E, 200), *level], 12),
+             ([0xF004, *voice(7, 100), *level], 12),            # up for 6000 cycles, 79 lines: 9 steps on still, 11 on no more
              ([*setup, 0xF011], 0), ([0xF009], g(c)), ([0xF019], (g(c - 1) << 4 | g(c - 1) >> 4) & 255),
              ([0xF021], int('{:08b}'.format(g(c - 2))[::-1], 2)), ([0xF011], 0), ([0xF009], g(c - 4)),
-             ([sta(0xF070), 0xF000], rnd[0]), ([0xF000] * 5, rnd[5]), ([0xF000] * 3, rnd[8]), ([0xF000] * 3, rnd[11])]
+             ([sta(0xF051, top), 0xF029], g(c) >> 1 | g(c) << 7 & 255), ([0xF031], g(c - 1) << 1 & 255 | g(c - 1) >> 7),     # turned right, left
+             (level, 12), ([sta(0xF070), 0xF000], rnd[0]), (level, 0), ([0xF000] * 5, rnd[6]), ([0xF000] * 3, rnd[9]), ([0xF000] * 3, rnd[12])]
     rom, r = marks(8192 + 2048 + 255, 0xF200, (0, 4096), steps, [(0xFD0, M[0]), (0x1FD0, M[1])])
     rom[8192:10240] = data
     return rom, r
@@ -425,7 +620,7 @@ def dpc(_):
 
 W = 0x100
 ROMS = {
-    'tia': tia, 'odd': odd, **{n: lambda _, n=n: tones(n) for n in TONES if n != 'tia'}, 'pots': pots, 'pal': pal, 'dpc': dpc,
+    'tia': tia, 'odd': odd, 'cpu': cpu, **{n: lambda _, n=n: tones(n) for n in TONES if n != 'tia'}, 'pots': pots, 'pal': pal, 'back': back, 'novs': novs, 'dpc': dpc,
     '2k': lambda _: marks(2048 + 2048, 0xF800, (0,), [([0xF610], M[1]), ([0xFFF0], M[2])], [(0xE10, M[1]), (0xFF0, M[2])]),      # (make() takes its half)
     '4k': lambda _: marks(4096, 0xF800, (0,), [([0xF010], M[1]), ([0xF7F0], M[2])], [(0x010, M[1]), (0x7F0, M[2])]),
     'f8': lambda _: banks4(2, lambda i: [0xFFF8 + i]),
@@ -435,8 +630,13 @@ ROMS = {
     'f0': lambda _: marks(65536, 0xF200, range(0, 65536, 4096), [([0xFFF0, 0xFFD0], M[i]) for i in range(16)],                 # each time the next bank
                           [(i * 4096 + 0xFD0, M[i]) for i in range(16)]),
     # Tarzan's four, known by a routine of its: a jump over that. 3-D Havoc's: the bank's low two bits, the others, then a read that switches
-    'jane': lambda _: banks4(4, lambda i: [(0xA9, 1, 0xD0, 4, 0xAD, 0xF1, 0xFF, 0x60), 0xFFF0 + (0, 1, 8, 9)[i]]),
+    'jane': lambda _: banks4(4, lambda i: [JANE, 0xFFF0 + (0, 1, 8, 9)[i]]),
     'fc': lambda _: banks4(8, lambda i: [(0xA9, i, 0x8D, 0xF8, 0x1F, 0x4A, 0x4A, 0x8D, 0xF9, 0x1F), 0xFFFC]),
+    # in 8K: that routine means nothing; and a bank there isn't
+    'f8jane': lambda _: banks4(2, lambda i: [JANE, 0xFFF8 + i]),
+    'fc8k': lambda _: banks4(2, lambda i: [(0xA9, i, 0x8D, 0xF8, 0x1F, 0x4A, 0x4A), 0xFFFC], order=(0, 3, 2, 1)),
+    # Racer's: the last bank's start address isn't in the window, so it starts in the first
+    'f8first': lambda _: first(),
     'fa': lambda _: banks4(3, lambda i: [0xFFF8 + i], ram=[(RAM(0xF0A0, 0xF1A0, 0x74), 0x74)]),
     # the extra 128 bytes of RAM: known by each bank's first 128 bytes, there twice
     'f8sc': lambda _: sc(2, 0xFFF8), 'f6sc': lambda _: sc(4, 0xFFF6), 'f4sc': lambda _: sc(8, 0xFFF4),
@@ -458,8 +658,17 @@ ROMS = {
     # CommaVid's: 1K of RAM, read below where it is written, and the last 2K
     'cv2k': lambda _: cv(2048), 'cv4k': lambda _: cv(4096),
     # Tigervision's: a bank of 2K by its number, written to $3F, and the last
-    '3f8k': lambda _: tiger(4, (0, 2, 1, 3)), '3f512k': lambda _: tiger(256, (0, 200, 17, 255, 128)),
+    '3f8k': lambda _: tiger(4, (0, 2, 1, 3, 6)), '3f512k': lambda _: tiger(256, (0, 200, 17, 255, 128)),
 }
+
+
+JANE = 0xA9, 1, 0xD0, 4, 0xAD, 0xF1, 0xFF, 0x60                # LDA #1, BNE over a routine: LDA $FFF1, RTS
+
+
+def first():
+    rom, r = banks4(2, lambda i: [0xFFF8 + i])
+    rom[0x1FFC:] = 0, 0, 0xF5, 0xFF
+    return rom, r
 
 
 def sc(n, hot):
@@ -476,10 +685,10 @@ def cv(size):
 
 
 def tiger(n, order):
-    return marks(n * 2048, 0xF800, ((n - 2) * 2048,), [([(0xA9, b, 0x85, 0x3F), 0xF7D0], M[b]) for b in order], [(b * 2048 + 0x7D0, M[b]) for b in range(n)])
+    return marks(n * 2048, 0xF800, ((n - 2) * 2048,), [([(0xA9, b, 0x85, 0x3F), 0xF7D0], M[b % n]) for b in order], [(b * 2048 + 0x7D0, M[b]) for b in range(n)])
 
 
-INPUTS = {'porta': 0xFF, 'trig0': 1, 'trig1': 1, 'consol': 7, 'sw': 0x3F, 'pot': [228] * 4}
+INPUTS = {'at': 0, 'lat0': 1, 'porta': 0xFF, 'trig0': 1, 'trig1': 1, 'consol': 7, 'sw': 0x3F, 'pot': [228] * 4}
 
 
 def make(name, inp):
@@ -529,7 +738,7 @@ def tone(c):
             out.append(p4[n % 15] if c == 3 else n // 3 & 1)
         return out[:465] if c == 3 else out[:93]
     return {1: p4, 2: [p4[i % 15] for i in range(30) for _ in range((18, 13)[i & 1])], 4: [1, 0], 6: [1] * 18 + [0] * 13, 7: [1 - b for b in p5], 8: p9,
-            9: p5, 10: [1] * 18 + [0] * 13, 12: [1] * 3 + [0] * 3, 14: [1] * 49 + [0] * 44}[c]
+            9: p5, 10: [1] * 18 + [0] * 13, 12: [1] * 3 + [0] * 3, 14: [1] * 49 + [0] * 44, 0: [1], 11: [1], 5: [1, 0], 13: [1] * 3 + [0] * 3}[c]
 
 
 def sound(name, f):
