@@ -9,10 +9,9 @@ FW below is source/Pico VSCode Project/a8_pico_cart.
 Robin Edwards (electrotrains). The hardware, the firmware this one builds on
 and the menu are Robin's work, published at the address above. Inside them: the
 XEX loader and OS modifications by Jonathan Halliday (flashjazzcat), and three
-cartridge types by Abel (ascrnet), https://github.com/ascrnet/A8PicoCart. None states a
-licence, so this fork, like the others on GitHub, credits them and links back;
-section 6's MIT licence doesn't cover these files, changed here or not. A word
-from an author is followed at once.
+cartridge types by Abel (ascrnet), https://github.com/ascrnet/A8PicoCart.
+No licence is known for these files: this fork credits their authors and links
+back. Section 6's MIT licence doesn't cover them, changed here or not.
 
     .gitattributes, README.md (Robin's text is in it), A8PicoCart Manual.pdf
         (made again by this fork, Robin's text and pictures in it), cartridge
