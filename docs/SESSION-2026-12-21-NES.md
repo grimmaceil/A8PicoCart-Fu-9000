@@ -1,6 +1,17 @@
 # A8PicoNES: hand-off, 2026-12-21
 
 **The plan in force (written later the same day, the user's order): `docs/superpowers/plans/2026-12-21-ram-then-nes-cartridges.md`.**
+**Newest (2026-12-22, it outranks the paragraph below):** the ESC run on
+v0.0.17 passed (the 800, Galaga: 0 underruns, misses a drawn frame 21,969 ->
+1,630, mean busy 13,179 -> 10,678 us, ESC back to the menu). **v0.0.23 (md5
+`082fd60b`) is on the NES cart, not played yet.** Next, the user: Contra,
+Super Mario Bros / Duck Hunt and Tetris two minutes each, each ended with ESC
+(`/NESTIME.TXT` holds only the last session: read it after each, or note the
+last game), 0 underruns; a plain stick, P, ESC; a Joy2B+ if there is one
+(`PRINT PADDLE(0),PADDLE(1)`, each button up and held). Open for the user:
+keep two 6502 players (E5's study says yes); the licence; the fault-release
+fix for the cart project (v0.3.19 has the gap); MMC3 (D5) needs a game named.
+
 **Where it stands (2026-12-22):** stages A, B, P, C1, D1-D4, E3, E4 and
 Tasks R and F2 are done in software, each reviewed and simulated (the plan marks each task with its
 commits). On hardware: v0.0.6 (A1-A3) and v0.0.14 (B2-B4, P1, P2: NES lines
