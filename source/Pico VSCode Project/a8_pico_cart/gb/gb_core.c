@@ -33,9 +33,10 @@ static struct {
 } *m;
 _Static_assert(sizeof *m <= CV_HEAP || sizeof(void *) == 8, "the core's state in the heap");
 
-// The tables for m->set, 0.45 ms. A made-up pixel is the mean x of A's and B's luminance: the nearest of the line's four; or, where x lies
-// within a tenth of the gap of the middle of the two around it, those two by turns, which costs (middle - x)^2 + 0.6 (gap / 2)^2. A = B
-// four times as dear: what stands still keeps its grey. (Every sum of two shades is even; the dearest, 320, 160 times fits 16 bits)
+// The tables for m->set, 0.45 ms. A made-up pixel should be x, the mean of A's and B's luminance. It is the nearest of its line's
+// four, at the distance's square; or the two around x by turns, at (middle - x)^2 + 0.6 (gap / 2)^2: that is less exactly where x is
+// within a tenth of the gap of their middle. A = B counts four times: what stands still keeps its grey. (All luminances are even, so
+// x is whole; the dearest pixel is 320, a line of them fits 16 bits)
 static void greys(void)
 {
 	const uint8_t *g = pairs[m->set];

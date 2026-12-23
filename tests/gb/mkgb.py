@@ -357,12 +357,14 @@ def functional(name, mbc, kind, code):
               bytes((0x25, 0xDB, 0x24, 0x35, 0x10, 0x3D, 0x11, 0x80, 0x12, 0xF1, 0x13, 0, 0x16, 0xC0 | 54, 0x17, 0x4A, 0x18, 0x83,
                      0x1A, 0x80, 0x1B, 156, 0x1C, 0x40, 0x1D, 0x21, 0x21, 0xA3, 0x22, 0x35, *(v for i in range(16) for v in (0x30 + i, wave[i])), 0,
                      0x14, 0x87, 0x19, 0xC5, 0x1E, 0xC6, 0x23, 0x80, 0)),
-              bytes((0x25, 0xFF, 0x24, 0x77, 0x10, 0, 0x11, 0x40, 0x12, 0xF0, 0x13, 0xFF, 0x16, 0, 0x17, 0xF0, 0x18, 0xEF, 0x1C, 0x20, 0x1D, 0xF7, 0x21, 0xF0, 0x22, 0, 0,
+              bytes((0x25, 0xFF, 0x24, 0x77, 0x10, 0, 0x11, 0x40, 0x12, 0xF0, 0x13, 0xFF, 0x16, 0, 0x17, 0xF0, 0x18, 0xEF,
+                     0x1C, 0x20, 0x1D, 0xF7, 0x21, 0xF0, 0x22, 0, 0,
                      0x14, 0x87, 0x19, 0x87, 0x1E, 0x87, 0x23, 0x80, 0))]
     names, at = {}, 0x400
     for k, b in (*((f'split{i + 1}', b''.join(bytes((*r[1:], s[j + 1][0] - 1 if j + 1 < len(s) else 200)) for j, r in enumerate(s)))
                    for i, s in enumerate(splits)),                  # (with the line before the next one's: written in its HBlank)
-                 ('sound1', sounds[0]), ('sound2', sounds[1]), ('sound3', sounds[2]), ('tiles', tiles), ('map1', maps[0]), ('map2', maps[1]), ('oam1', oams[0]), ('oam2', oams[1])):
+                 ('sound1', sounds[0]), ('sound2', sounds[1]), ('sound3', sounds[2]), ('tiles', tiles),
+                 ('map1', maps[0]), ('map2', maps[1]), ('oam1', oams[0]), ('oam2', oams[1])):
         names[k] = at
         rom[at:at + len(b)] = b
         at += len(b)
@@ -380,7 +382,7 @@ def functional(name, mbc, kind, code):
     save(f'{name}.gb', done(rom))
 
     found = bytearray(0x800)
-    for i, v in enumerate((bytes(want) + fill[len(want):])):
+    for i, v in enumerate(bytes(want) + fill[len(want):]):
         found[i // 20 * 32 + i % 20] = v
     one, two, three = (shades(tiles + m, o, s, wy, (0xE4, 0x1B)) for m, o, s, wy in zip([*maps, found], [*oams, bytes(160)], splits, (56, 0, 0)))
     white = [[3] * 160] * 144                   # the LCD off, and a line it doesn't come to any more
