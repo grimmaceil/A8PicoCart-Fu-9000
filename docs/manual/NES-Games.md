@@ -11,13 +11,14 @@ build ran on which machine: the `v0.0.x` rows of the repository's
 - **Files:** iNES cartridge files, `.NES` (with the `NES\x1A` header), up
   to 1 MB, copied to the drive like any other. The menu lists them;
   RETURN or fire plays one. No `.FDS`, `.NSF` or `.UNF`.
-- **Mappers:** 0, 1 (MMC1), 2, 3, 7 and 66. Any other gets the menu's
+- **Mappers:** 0, 1 (MMC1), 2, 3, 4 (MMC3), 7 and 66. Any other gets the menu's
   message and nothing starts.
 - **The picture:** grey (HIP: GTIA 9 and 10 on alternate fields), one NES
   line to one Atari line, 224 lines on NTSC, 239 on PAL, about 30 pictures
   a second (25 on PAL). **The sound:** POKEY.
-- **Not there:** colour, saves (a game's battery RAM is not kept), MMC3
-  (mapper 4). The emulator is always an NTSC NES, one NES frame an Atari
+- **Not there:** colour, saves (a game's battery RAM is not kept).
+  An MMC3 game that keeps its background's tiles at `$1000` can split its
+  screen on another line than a NES. The emulator is always an NTSC NES, one NES frame an Atari
   field (60 a second on NTSC, 50 on PAL): a PAL game runs a fifth fast on
   an NTSC Atari, an NTSC game a sixth slow on a PAL one.
 

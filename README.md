@@ -60,7 +60,7 @@ core 1 serves its picture and sound through the cart's video transport to a
 6502 player in the Atari's RAM. Every cart feature stays.
 
 - **What plays:** iNES files (`.NES` with the `NES\x1A` header) of mappers
-  0, 1 (MMC1), 2, 3, 7 and 66, up to 1 MB (1,048,592 bytes), read in place
+  0, 1 (MMC1), 2, 3, 4 (MMC3), 7 and 66, up to 1 MB (1,048,592 bytes), read in place
   from the cart's flash; other files get the menu's message. The picture
   one NES line to one Atari line: 224 lines on NTSC (NES lines 8-231), 239
   on PAL (0-238); across, NES columns 8-247 (240 of 256) to the line's 160
@@ -88,8 +88,10 @@ core 1 serves its picture and sound through the cart's video transport to a
   speed (8 moves on every count); with `CONTROL` for port 2. Nothing shows
   on a setting key. The Joy2B+'s button polarity is still to be read on
   the owner's pad (TEST-LOG, v0.0.21).
-- **Limits:** grey only; no saves (a game's battery RAM is not kept); no
-  MMC3 (mapper 4) yet; the emulator is always an NTSC NES (`nes_port.cpp`),
+- **Limits:** grey only; no saves (a game's battery RAM is not kept);
+  MMC3's scan line counter is right for the usual setup, the background's
+  tiles at `$0000` and the sprites' at `$1000`: a game with them the other
+  way round, or both in one, can split its screen on another line; the emulator is always an NTSC NES (`nes_port.cpp`),
   one NES frame an Atari field (60 a second on NTSC, 50 on PAL): a PAL
   game runs a fifth fast on an NTSC Atari, an NTSC game a sixth slow on a
   PAL one; files up to 1 MB; a build with the logs (`A8_LOG=1`, the

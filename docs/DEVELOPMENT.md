@@ -128,7 +128,7 @@ What it is and its controls: the README's [NES games](../README.md#nes-games).
 - **Where:** `FW/nes/infones/`, upstream's InfoNES files pinned at
   pico-infonesPlus 9be9fbf (`UPSTREAM.md`: the files, every local edit
   numbered, the licences); `FW/nes/nes_port.cpp` (InfoNES's platform
-  calls), `FW/nes/nes_mapper0.cpp` (the mapper table: 0, 1, 2, 3, 7, 66 on
+  calls), `FW/nes/nes_mapper0.cpp` (the mapper table: 0, 1, 2, 3, 4, 7, 66 on
   one init), `FW/nes/shim/` (three headers upstream's submodules supply);
   `FW/nes_video.c`/`.h` (pure C: the views over flash, the boards, grey,
   the packer, the sound level, the iNES check, the timing text),
@@ -153,11 +153,11 @@ What it is and its controls: the README's [NES games](../README.md#nes-games).
   (`superpowers/plans/2026-12-19-nes-grey-first-build.md`): every name
   `same` but those a task names (`vt_irq` from v0.0.22, decision 5).
 - **Tests:** `tests/run_tests.sh` runs `test_nes`, `test_vpad`,
-  `tests/nes/test_rmw.cpp` and vsim's NES cases (`source=nes`); with
-  `NES_ROM` (and `NES_CONTRA`, `NES_SMBDH`, `NES_TETRIS`, each taken only by
+  `tests/nes/test_rmw.cpp`, `tests/nes/test_irq.cpp` and vsim's NES cases (`source=nes`); with
+  `NES_ROM` (and `NES_CONTRA`, `NES_SMBDH`, `NES_TETRIS`, `NES_SMB3`, each taken only by
   its size and CRC-32) also `tests/nes/run_nes_host.sh`, the emulator on
   the PC with pictures as PGM. `tests/sim/video_run.sh` with `NES_ROM` to
-  `NES_ROM4` runs the real UF2 in rp2040js with every pin watched (lines
+  `NES_ROM5` runs the real UF2 in rp2040js with every pin watched (lines
   `{13-20, 26, 27}`); the bench is `tests/bench.py`. Games come from the
   user's own folder, never the repository (`check_private.py` fails on a
   tracked `.nes`).

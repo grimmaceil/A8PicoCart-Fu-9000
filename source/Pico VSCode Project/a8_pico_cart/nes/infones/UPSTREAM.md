@@ -26,8 +26,8 @@ the line ends are LF, by this repo's `.gitattributes`): `InfoNES.cpp`,
 `zapper.h`, `LICENSE`.
 
 Not taken: the other mappers, `InfoNES_Mapper.cpp` (its table: ours is
-`../nes_mapper0.cpp`: mappers 0, 1, 2, 3, 7 and 66 on mapper 0's init, edits
-14, 15),
+`../nes_mapper0.cpp`: mappers 0, 1, 2, 3, 4, 7 and 66 on mapper 0's init, edits
+14-16),
 `InfoNES_NSF.cpp`, `InfoNES_FDS.cpp`,
 `InfoNES_Region.cpp`, `InfoNES_pAPU_Vrc7.cpp`, and all of upstream's SD card,
 USB, DVI, menu and settings code. The three headers its submodules supply are
@@ -219,6 +219,36 @@ Every change to the files above since the import commit
      loads the old value into a register, and its size is v0.0.18's (Task
      D4's report counts it).
    - `InfoNES.h`: edit 14's comment names `nes_video.c`'s boards.
+
+16. MMC3, mapper 4 (Task D5), and the 6502's IRQ line as a level:
+   - `../nes_mapper0.cpp`'s `MapperTable` has 4 too, with `Map0_Init`;
+     `mapper/InfoNES_Mapper_000.cpp`: `Map0_Init` sets `MapperHSync` to
+     `nes_hsync` (`../../nes_video.c`, in RAM) when the board's row has
+     `NES_MMC3`, else to `Map0_HSync` as before (the other boards pay
+     nothing). `nes_on` gives `MapperWrite` `nes_mmc3`.
+   - The scan line counter: `InfoNES_Cycle` calls the hook after each
+     line's 6502 slice, drawn or not, and it clocks on lines 0-239 and the
+     pre-render line while `$2001` shows the background or the sprites. The
+     chip counts rises of PPU A12, which InfoNES hasn't: the same with the
+     background at `$0000` and the sprites at `$1000` (cycle 260 of each
+     line). **A known difference otherwise**: the tables the other way
+     round (the chip: cycle 324 of the line before), 8x16 sprites from both
+     tables (up to four clocks a line), both in one table (none), `$2006`
+     writes (each rise of A12 a clock).
+   - `K6502.h`, `K6502.cpp`, `InfoNES_pAPU.cpp`: `IRQ_State` is two wires in
+     a byte, asserted while it differs from `IRQ_Wiring` (1), so every test
+     of it is as it was. Bit 0 low is the APU's request (`IRQ_REQ` clears
+     that bit alone; taking the IRQ, `procNMI`, sets it again: a pulse, as
+     upstream's); bit 1 high is MMC3's, a level until its `$E000`:
+     a handler that leaves without it is entered again, and `$E000` takes
+     back one that waits behind I. The DMC's `ownsIrqLine` looks at bit 0.
+   - `K6502.cpp`: `CLI`, `PLP` and `RTI` that leave I clear with the line
+     asserted end the slice (`irqPoll`; `endSlice`, out of
+     `K6502_RaiseNmi`'s body), so `stepSliced` takes the IRQ there: `PLP`
+     and `RTI` waited for the next line's start, `CLI` had the entry written
+     out in `step()`. The chip takes it right after `RTI`, and one
+     instruction later after `PLP` and `CLI`: here at once after all three
+     (`CLI` as upstream). `step()` 19,636 -> 19,388 bytes.
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.

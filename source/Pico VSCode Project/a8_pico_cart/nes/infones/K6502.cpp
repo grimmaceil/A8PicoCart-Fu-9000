@@ -416,6 +416,27 @@ void K6502_BreakAt(bool enable, uint32_t cycle)
     applyBreak();
 }
 
+/* The slice ends after the running instruction; false: it does so by itself (A8PicoNES, UPSTREAM.md edit 16: out of
+   K6502_RaiseNmi()) */
+static __attribute__((noinline)) bool endSlice()
+{
+  int passed = g_wPassedClocks - SliceBias;
+  if (passed >= SliceLimit)
+    return false;
+  SliceBias = SliceLimit - passed;
+  g_wPassedClocks = SliceLimit;
+  return true;
+}
+
+/* CLI, PLP, RTI (A8PicoNES, UPSTREAM.md edit 16): with the IRQ line asserted the slice ends here, and stepSliced()
+   takes the IRQ if I is clear, not a scanline later. noinline: three rare calls, and the test inside step() at each site
+   had GCC lay it out 300 to 600 bytes longer (Task D5) */
+static __attribute__((noinline)) void irqPoll()
+{
+  if (IRQ_State != IRQ_Wiring)
+    endSlice();
+}
+
 /* An NMI raised by an instruction (a $2000 write that enables it during
    vblank). The slice ends after the instruction and stepSliced() takes the
    NMI there; NMI_REQ alone would wait for the next K6502_Step, up to a
@@ -423,16 +444,8 @@ void K6502_BreakAt(bool enable, uint32_t cycle)
 void K6502_RaiseNmi()
 {
   NMI_REQ;
-  if (!InSlice)
-    return;
-  int passed = g_wPassedClocks - SliceBias;
-  if (passed < SliceLimit)
-  {
-    int bias = SliceLimit - passed;
-    g_wPassedClocks += bias - SliceBias;
-    SliceBias = bias;
+  if (InSlice && endSlice())
     NmiBreak = true;
-  }
 }
 
 // A table for the test
@@ -636,7 +649,7 @@ static void procNMI()
     // Execute IRQ if an I flag isn't being set
     if (!(F & FLAG_I))
     {
-      IRQ_State = IRQ_Wiring;
+      IRQ_State |= IRQ_Wiring;  // (the APU's request; MMC3's stays: K6502.h, UPSTREAM.md edit 16)
       // Drop any carried-over overshoot before dispatching the IRQ. Without
       // this, the dispatch + handler runs at (prev_overshoot + 7 + ...)
       // cycles into the scanline, and the handler's $2006 writes can slip
@@ -1122,6 +1135,7 @@ static void step(int wClocks)
       POP(F);
       SETF(FLAG_R);
       CLK(4);
+      irqPoll();
       break;
 
     case 0x29: // AND #Oper
@@ -1193,6 +1207,7 @@ static void step(int wClocks)
       SETF(FLAG_R);
       POPW(PC);
       CLK(6);
+      irqPoll();
       break;
 
     case 0x41: // EOR (Zpg,X)
@@ -1280,22 +1295,9 @@ static void step(int wClocks)
       break;
 
     case 0x58: // CLI
-      byD0 = F;
       RSTF(FLAG_I);
       CLK(2);
-      if ((byD0 & FLAG_I) && IRQ_State != IRQ_Wiring)
-      {
-        IRQ_State = IRQ_Wiring;
-        CLK(7);
-
-        PUSHW(PC);
-        PUSH(F & ~FLAG_B);
-
-        RSTF(FLAG_D);
-        SETF(FLAG_I);
-
-        PC = K6502_ReadW(VECTOR_IRQ);
-      }
+      irqPoll();
       break;
 
     case 0x59: // EOR Abs,Y

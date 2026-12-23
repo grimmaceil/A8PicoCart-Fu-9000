@@ -225,9 +225,9 @@ gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bigcart.c" -o "$OUT/t
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bank3.c" -o "$OUT/test_bank3"
 "$OUT/test_bank3"
 # the NES cartridge's conversions (nes_video.c): the display list, the HIP packer, the sound level, the iNES check,
-# the boards (mappers 0, 1, 2, 3, 7, 66: the program's flat view and the graphics view over a sector list, ROM or RAM,
+# the boards (mappers 0, 1, 2, 3, 4, 7, 66: the program's flat view and the graphics view over a sector list, ROM or RAM,
 # against a model of each board from its NESdev page under random writes; MMC1's serial loads, resets, every mode,
-# read-modify-writes as the hardware's two writes), the busy-time statistics, the player's record pointers; the
+# read-modify-writes as the hardware's two writes; MMC3's scan line counter over whole frames), the busy-time statistics, the player's record pointers; the
 # virtual pad (vpad.c): the record (the ten registers, Task E3) to both ports' pads (v0.0.20's rule with no Joy2B+,
 # a Joy2B+'s buttons 2 and 3 on the pots: 228 down once the line read below it), a core's map, the keys
 gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_nes.c" "$FW/nes_video.c" -o "$OUT/test_nes"
@@ -235,20 +235,25 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_nes.c" "$FW/nes_video
 gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_vpad.c" "$FW/vpad.c" -o "$OUT/test_vpad"
 "$OUT/test_vpad"
 # ... and the emulator itself (nes/infones, nes/nes_port.cpp) on the host: the 6502 core's twelve read-modify-writes
-# on a mapper register (nes/test_rmw.cpp, made-up files: MMC1 takes the old value, UxROM the new); then a game of the
+# on a mapper register (nes/test_rmw.cpp, made-up files: MMC1 takes the old value, UxROM the new); MMC3's IRQ through it
+# (nes/test_irq.cpp: every latch's line, the level, I, the acknowledge); then a game of the
 # user's, its sectors scattered: every picture's lines in order, a sound sample a scan line (NES_ROM names the game;
-# SKIP without it); then the banked games of Tasks D3 and D4, each by its size and CRC-32 (SKIP without it), 1,500
+# SKIP without it); then the banked games of Tasks D3-D5, each by its size and CRC-32 (SKIP without it), 1,500
 # frames (Start at 310, 610, 910, 1210: into play, a pause, play): NES_CONTRA, Contra (U) (mapper 2, graphics RAM),
-# NES_SMBDH, Super Mario Bros - Duck Hunt (U) (mapper 66), NES_TETRIS, Tetris (U) [!] (mapper 1, MMC1)
+# NES_SMBDH, Super Mario Bros - Duck Hunt (U) (mapper 66), NES_TETRIS, Tetris (U) [!] (mapper 1, MMC1), NES_SMB3, Super
+# Mario Bros 3 (U) (PRG 1) (mapper 4, MMC3)
 gcc -std=c11 -O2 -c "$FW/nes_video.c" -o "$OUT/nes_video_rmw.o"
-g++ -std=gnu++17 -O2 -DNDEBUG -I"$HERE/nes/shim" -I"$FW/nes" -I"$FW/nes/infones" -I"$FW/nes/shim" -I"$FW" \
-	"$FW/nes/infones/InfoNES.cpp" "$FW/nes/infones/K6502.cpp" "$FW/nes/infones/InfoNES_pAPU.cpp" \
-	"$FW/nes/nes_mapper0.cpp" "$FW/nes/nes_port.cpp" "$HERE/nes/test_rmw.cpp" "$OUT/nes_video_rmw.o" -o "$OUT/test_rmw"
-"$OUT/test_rmw"
+for t in test_rmw test_irq; do
+	g++ -std=gnu++17 -O2 -DNDEBUG -I"$HERE/nes/shim" -I"$FW/nes" -I"$FW/nes/infones" -I"$FW/nes/shim" -I"$FW" \
+		"$FW/nes/infones/InfoNES.cpp" "$FW/nes/infones/K6502.cpp" "$FW/nes/infones/InfoNES_pAPU.cpp" \
+		"$FW/nes/nes_mapper0.cpp" "$FW/nes/nes_port.cpp" "$HERE/nes/$t.cpp" "$OUT/nes_video_rmw.o" -o "$OUT/$t"
+	"$OUT/$t"
+done
 "$HERE/nes/run_nes_host.sh" "$OUT/nes"
 NES_ROM="${NES_CONTRA:-}" NES_ID=131088:C50A8304 "$HERE/nes/run_nes_host.sh" "$OUT/contra" 1500
 NES_ROM="${NES_SMBDH:-}" NES_ID=81936:666EE28E "$HERE/nes/run_nes_host.sh" "$OUT/smbdh" 1500
 NES_ROM="${NES_TETRIS:-}" NES_ID=49168:0DD66846 "$HERE/nes/run_nes_host.sh" "$OUT/tetris" 1500
+NES_ROM="${NES_SMB3:-}" NES_ID=393232:0B742B33 "$HERE/nes/run_nes_host.sh" "$OUT/smb3" 1500
 # the video player: its deflate decoder against zlib's own streams; its file
 # reader and its rate against made-up clips (tests/video/mkclip.py: two
 # version 1 files, as release v0.3 made them, and eight version 2 files

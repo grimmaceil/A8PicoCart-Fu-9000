@@ -667,7 +667,7 @@ static void dmcFetch()
   else if (d.irqEnable && !d.irqFlag)
   {
     d.irqFlag = 1;
-    d.ownsIrqLine = (IRQ_State == IRQ_Wiring);
+    d.ownsIrqLine = IRQ_State & 1;  // (no request of the APU's yet: K6502.h's IRQ_REQ, UPSTREAM.md edit 16)
     IRQ_REQ;
   }
 }
@@ -681,7 +681,7 @@ static void dmcClearIrq()
   // The core has a single IRQ line. Release it only if the DMC pulled it and
   // no frame IRQ is pending.
   if (d.ownsIrqLine && !(APU_Reg[0x15] & 0x40))
-    IRQ_State = IRQ_Wiring;
+    IRQ_State |= IRQ_Wiring;  // (MMC3's bit as it was)
   d.ownsIrqLine = 0;
 }
 

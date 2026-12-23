@@ -977,6 +977,13 @@ and 1210: into play, a pause, play), each named by its own variable and
 taken only by its size and CRC-32 (`NES_ID`; SKIP for any other file):
 `NES_CONTRA` (Contra (U), 131,088 bytes, `C50A8304`: mapper 2, graphics RAM)
 and `NES_SMBDH` (Super Mario Bros - Duck Hunt (U), 81,936, `666EE28E`).
+Task D5's is `NES_SMB3` (Super Mario Bros 3 (U) (PRG 1), 393,232,
+`0B742B33`: mapper 4, MMC3), and `NES_ROM5` in `video_run.sh`: once on a
+400/800 with SELECT, its title's curtain at frame 41, split by MMC3's IRQ.
+`nes/test_irq.cpp` (no game: made-up files) runs that IRQ through the 6502
+core: every latch 0-255 to the line its handler's bank switch shows from,
+the level (left without `$E000`: entered again at once), I, `CLI`, `PLP`,
+`RTI`, and `$E000` taking a waiting one back.
 
 ## The bench: `bench.py`
 

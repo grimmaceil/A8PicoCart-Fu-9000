@@ -35,8 +35,10 @@
 # Hunt, mapper 66, switches its 8K of graphics twice a frame in its menu from
 # frame 9), once on an 800XL with SELECT; NES_ROM4, an MMC1 game if given
 # (Task D4: Tetris, mapper 1, its serial loads from frame 1, its legal screen
-# at frame 41), once on a PAL 400/800 with START:
-#   [NES_ROM=GAME.NES [NES_ROM2=GAME2.NES] [NES_ROM3=BANKED.NES] [NES_ROM4=MMC1.NES]] tests/sim/video_run.sh [FIELDS] [FIRMWARE.uf2]
+# at frame 41), once on a PAL 400/800 with START; NES_ROM5, an MMC3 game if given
+# (Task D5: Super Mario Bros 3, mapper 4, its banks from the reset, its title's
+# curtain and split at frame 41), once on a 400/800 with SELECT:
+#   [NES_ROM=GAME.NES [NES_ROM2=GAME2.NES] [NES_ROM3=BANKED.NES] [NES_ROM4=MMC1.NES] [NES_ROM5=MMC3.NES]] tests/sim/video_run.sh [FIELDS] [FIRMWARE.uf2]
 # FIELDS: the frame the key goes down (default 30: the firmware's own measure of
 # the machine sets the sound's rate from field 21 on, so a run must go past
 # that; a run is a minute or two, rp2040js runs ~100 s per simulated second).
@@ -66,7 +68,7 @@ if [ "${1:-}" = mk ] || [ ! -f "$IMGS/fs-k5.img" ]; then
 	for c in clip clipp c25 c30p c5 k30 g25p k5; do "$IMGS/mkflashfs" "$IMGS/fs-$c.img" "$IMGS/$c.A8V" > /dev/null; done
 fi
 NF=41		# the field compared with nes_host's picture
-for G in "${NES_ROM:-}" "${NES_ROM2:-}" "${NES_ROM3:-}" "${NES_ROM4:-}"; do	# each game's image and host pictures, by its file name
+for G in "${NES_ROM:-}" "${NES_ROM2:-}" "${NES_ROM3:-}" "${NES_ROM4:-}" "${NES_ROM5:-}"; do	# each game's image and host pictures, by its file name
 	NB="$(basename "$G")"
 	[ -f "$G" ] && { [ "${1:-}" = mk ] || [ ! -f "$IMGS/fs-$NB.img" ]; } || continue
 	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "$G" > /dev/null
@@ -118,6 +120,7 @@ if [ -f "${NES_ROM:-}" ]; then
 	[ ! -f "${NES_ROM2:-}" ] || nrun "$NES_ROM2" machine=ntsc key=joy2
 	[ ! -f "${NES_ROM3:-}" ] || nrun "$NES_ROM3" machine=ntsc xl key=select
 	[ ! -f "${NES_ROM4:-}" ] || nrun "$NES_ROM4" machine=pal key=start
+	[ ! -f "${NES_ROM5:-}" ] || nrun "$NES_ROM5" machine=ntsc key=select
 else
 	echo "SKIP video_run's NES game: set NES_ROM"
 fi

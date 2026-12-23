@@ -49,8 +49,10 @@ typedef unsigned char BYTE;
 // NMI Request
 #define NMI_REQ NMI_State = 0;
 
-// IRQ Request
-#define IRQ_REQ IRQ_State = 0;
+// IRQ Request: the APU's (A8PicoNES, UPSTREAM.md edit 16: the IRQ line is two wires in one byte, asserted while it differs
+// from IRQ_Wiring, 1. Bit 0 low: the APU's request, dropped when it is taken, as upstream's; bit 1 high: MMC3's, a level
+// till its $E000 (nes_video.c), so a handler that doesn't acknowledge is entered again)
+#define IRQ_REQ IRQ_State &= ~1;
 
 // Emulator Operation
 void K6502_Init();
