@@ -27,7 +27,7 @@ the line ends are LF, by this repo's `.gitattributes`): `InfoNES.cpp`,
 
 Not taken: the other mappers, `InfoNES_Mapper.cpp` (its table: ours is
 `../nes_mapper0.cpp`: mapper 0 alone, whose init hooks the board
-`../../nes_video.c` plays, edits 14-18),
+`../../nes_video.c` plays, edits 14-20),
 `InfoNES_NSF.cpp`, `InfoNES_FDS.cpp`,
 `InfoNES_Region.cpp`, `InfoNES_pAPU_Vrc7.cpp`, and all of upstream's SD card,
 USB, DVI, menu and settings code. The three headers its submodules supply are
@@ -265,6 +265,30 @@ Every change to the files above since the import commit
    `nes_wr` (`nes_video.h`) has the bit of the address's 1K slot, in place
    of `byVramWriteEnable` (edit 12): mapper 119 shows graphics ROM and RAM
    side by side. Boards of one kind have all bits or none: as before.
+19. A counter of the 6502's cycles (mappers 64, 65, 69; `NES_CNT`,
+   2026-12-23): `Map0_Init` sets `MapperHSync` to `nes_cycles`
+   (`nes_video.c`) and `SCANLINE_FRAC_NUM/DEN` to 1/3, the chip's 113 2/3
+   cycles a line (every other board keeps 114: v0.3.22's pictures).
+   `K6502.h`: `K6502_Now` has C linkage, for `nes_video.c`. An IRQ is taken
+   at the start of the next line's slice, as edit 16's; a line is drawn
+   after its slice, so a `$2006` pair at a line's end already moves that
+   line: Klax's line 214 is the next row's.
+20. MMC2's and MMC4's latches (mappers 9, 10; `NES_LAT`, 2026-12-23):
+   `Map0_Init` sets upstream's two hooks, `MapperPPU` and `MapperSprPPU`,
+   to `nes_fetch`. `InfoNES.cpp`:
+   - The hook gets tiles `$FD` and `$FE` only. The tile loop looks for the
+     next one ahead and draws the run up to it, then calls: with upstream's
+     test inside the loop a hooked line cost 23 cycles a tile more. The
+     loop, now without a test, is every board's: `InfoNES_DrawLine`
+     3,652 -> 2,840 bytes, the pictures byte for byte the same.
+   - It gets the line's 34th tile too, which the chip fetches and doesn't
+     show.
+   - `InfoNES_LatchLine`: the lines outside edit 10's 224 aren't drawn, but
+     their tiles and sprites still reach the hook: Punch-Out's sprite that
+     puts the latch back is on line 1.
+   - `sprLatchBuild` and `sprLatchLine` (in RAM, with its caller's two
+     tests) give it the tile's row (address bits 1-3): MMC2's `$0000` latch
+     takes the top row alone.
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.

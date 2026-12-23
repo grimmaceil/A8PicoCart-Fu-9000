@@ -90,7 +90,8 @@ extern WORD PC;
 WORD getPassedClocks();
 
 // Absolute CPU cycle (g_wCurrentClocks units), also valid inside an instruction
-uint32_t K6502_Now();
+// (A8PicoNES, UPSTREAM.md edit 19: C linkage, for nes_video.c's counters)
+extern "C" uint32_t K6502_Now();
 
 // End the running K6502_Step slice on this cycle (the DMC IRQ)
 void K6502_BreakAt(bool enable, uint32_t cycle);

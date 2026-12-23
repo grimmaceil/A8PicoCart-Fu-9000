@@ -53,15 +53,19 @@ extern uintptr_t nes_chr[24];
 // sets them. nes_f: the row's flags (nes_video.c's nes_types) and the header's four screens; the
 // 6502 core reads NES_MMC1 (K6502_rw.h: a read-modify-write passes MMC1 its old value), Map0_Init NES_MMC3 (MapperHSync is
 // nes_hsync, MMC3's scan line counter) and NES_LOW (a latch below $8000: the board's write is MapperSram, a write to
-// $6000-$7FFF, and MapperApu, one to $4018-$5FFF, too)
-enum { NES_P16 = 1, NES_CROM = 2, NES_CRAM = 4, NES_ONE = 8, NES_MMC1 = 16, NES_MMC3 = 32, NES_4SCR = 64, NES_LOW = 128 };
-extern uint8_t nes_f;
+// $6000-$7FFF, and MapperApu, one to $4018-$5FFF, too), NES_LAT (MMC2, MMC4: tiles $FD and $FE the picture fetches go to nes_fetch) and
+// NES_CNT (a counter of the 6502's cycles: MapperHSync is nes_cycles)
+enum { NES_P16 = 1, NES_CROM = 2, NES_CRAM = 4, NES_ONE = 8, NES_MMC1 = 16, NES_MMC3 = 32, NES_4SCR = 64, NES_LOW = 128, NES_LAT = 256,
+	NES_CNT = 512 };
+extern uint16_t nes_f;
 // bit n: graphics slot n shows graphics RAM, so a $2007 write to it is stored (K6502_rw.h): all or none, but a board with both
 // (mapper 119)
 extern uint8_t nes_wr;
 void nes_map(const uint8_t hdr[16], const uint16_t *list, uintptr_t base, uintptr_t vram);
 void (*nes_on(void))(uint16_t a, uint8_t v);
 void nes_hsync(void);
+void nes_fetch(uint16_t a);
+void nes_cycles(void);
 void InfoNES_Mirroring(int nType);	// InfoNES.cpp's name tables, its numbers (0 horizontal, 1 vertical, 2 one screen
 									// $2400, 3 one screen $2000, 4 four): C linkage for nes_video.c (UPSTREAM.md edit 14)
 

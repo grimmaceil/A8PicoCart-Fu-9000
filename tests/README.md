@@ -1028,7 +1028,10 @@ page: `test_nes.c` holds the engine's views to it under random writes until
 every bank of a full-size file has been seen, and `nes/test_boards.cpp` runs
 a made-up cartridge of each through the 6502 core, whose stores must reach
 the latch at `$4100`, `$6000` or `$8000`, and `$2007`'s the graphics RAM
-and never the ROM.
+and never the ROM. `nes/test_fetch.cpp` looks at made-up pictures: MMC2's
+and MMC4's latches switched by a tile and by a sprite, each on its line
+(above and past the edge of the screen too), and the cycle counters of
+RAMBO-1, H3001 and FME-7, each IRQ to the line its bank switch shows from.
 
 ## The Game Boy's and the 2600's cores: `cores/run.sh`
 

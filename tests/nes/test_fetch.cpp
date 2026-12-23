@@ -1,0 +1,151 @@
+// What the picture and the time do to a board, through the real core (linked as test_rmw.cpp; made-up iNES files, no game's):
+//  the latches of MMC2 and MMC4 (mappers 9, 10): 4K graphics banks 0-3, every tile of bank k colour k; tiles $FD and $FE in a row of
+//  the name table and as sprites switch the banks after themselves, on their lines (their NESdev pages: the switching tile in
+//  the old bank; the 34th tile of a line; MMC2's $0000 latch by a tile's top row alone);
+//  the counters of RAMBO-1, H3001 and FME-7 (64, 65, 69): the NMI handler starts one, the IRQ handler turns the background white:
+//  from the line after the one the count ends in, by the chip's 113 2/3 cycles a line. RAMBO-1's scan line clock: as MMC3's
+//  (test_irq.cpp), the latch ORed with 1
+// Usage: test_fetch (exit 0: PASS)
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <vector>
+#include "nes_video.h"
+#include "InfoNES.h"
+
+typedef std::vector<uint8_t> code;
+static uint8_t img[16 + 32768 + 131072];
+static uint16_t list[NES_SECTORS], pic[240][256];
+static int frames, latch;
+static uint8_t oam[256];
+void *nes_alloc(unsigned n) { return calloc(1, n); }
+void nes_line(int y, const uint16_t *px) { memcpy(pic[y], px, 512); }
+void nes_sound(int) {}
+void nes_mark(int) {}
+int nes_frame(uint8_t pad[2], int)
+{
+	pad[0] = pad[1] = 0;
+	if (latch) {
+		memcpy(SPRRAM, oam, 256);
+		for (int i = 0; i < 0x800; i++) PPURAM[0x2000 + i] = 0;
+		uint8_t *nt = PPURAM + 0x2000 + 32 * 10;		// row 10 of $2000 (lines 80-87): $FD at 5, $FE at 12, $FD at 20
+		nt[5] = 0xFD, nt[12] = 0xFE, nt[20] = 0xFD;
+		PPURAM[0x2000 + 5] = 0xFD;								// row 0: $FD, in the 8 lines over the Atari's 224
+		nt += 64, nt[5] = 0xFD, nt[12] = 0xFE, nt[20] = 0xFD, nt[0x401] = 0xFE;	// row 12: and $FE at 1 of $2400, the line's 34th
+	}
+	return ++frames == 8;
+}
+
+// a file of mapper m, main at $E000, the NMI's handler at $E200, the IRQ's at $E300
+static void run(int m, const code &main, const code &nmi, const code &irq)
+{
+	memset(img, 0xEA, 16 + 32768), memset(img, 0, 16);
+	memcpy(img, "NES\x1A\x02\x10", 6), img[6] = m << 4 | 1, img[7] = m & 0xF0;
+	for (unsigned i = 0; i < 131072; i++)				// (1K bank 4k + n and 4K bank k: colour k & 3)
+		img[16 + 32768 + i] = i >> 12 & (i & 8 ? 2 : 1) ? 0xFF : 0;
+	uint8_t *e = img + 16 + 0x6000;
+	memcpy(e, main.data(), main.size()), memcpy(e + 0x200, nmi.data(), nmi.size()), memcpy(e + 0x300, irq.data(), irq.size());
+	memcpy(e + 0x1FFA, "\x00\xE2\x00\xE0\x00\xE3", 6);
+	for (unsigned k = 0; k < (sizeof img + 511) / 512; k++) list[k] = k;
+	frames = 0;
+	if (nes_check(img, sizeof img) || nes_start(img, list, (uintptr_t)img))
+		printf("FAIL test_fetch: mapper %d's made-up file refused\n", m), exit(1);
+	nes_main();
+}
+static void st(code &c, unsigned a, unsigned v) { c.insert(c.end(), {0xA9, (uint8_t)v, 0x8D, (uint8_t)a, (uint8_t)(a >> 8)}); }	// LDA #v, STA a: 6 cycles
+
+int main()
+{
+	static const uint8_t pal[4] = {0x0F, 0x00, 0x10, 0x30};			// colour k's
+	int fails = 0;
+	code setup = {0x78, 0xA2, 0xFF, 0x9A};							// SEI, LDX #$FF, TXS; the palettes, the scroll 0
+	for (int s = 0; s < 32; s += 16)
+		for (int k = 0; k < 4; k++) st(setup, 0x2006, 0x3F), st(setup, 0x2006, s + k), st(setup, 0x2007, pal[k]);
+	st(setup, 0x2006, 0), st(setup, 0x2006, 0), st(setup, 0x2005, 0), st(setup, 0x2005, 0);
+
+	auto lum = [&](int y, int x) { for (int k = 0; k < 4; k++) if ((pic[y][x] & 15) == nes_grey[pal[k]]) return k; return -1; };
+	for (int m = 9; m < 11; m++) {
+		code c = setup;
+		st(c, 0xB000, 1), st(c, 0xC000, 2), st(c, 0xD000, 1), st(c, 0xE000, 2);
+		st(c, 0x2000, 0x10), st(c, 0x2001, 0x1E);					// the background's tiles at $1000, the sprites' at $0000, both shown
+		c.insert(c.end(), {0x4C, (uint8_t)c.size(), (uint8_t)(0xE0 + (c.size() >> 8))});
+		// sprites, x 8: tile 0; the triggers: $FD at 1 (over the Atari's lines, where Punch-Out has its own), $FE at 45 and 53, $FD at 50
+		// (that order), again $FE at 100
+		static const uint8_t sp[][4] = {{0, 0xFD, 0, 200}, {44, 0xFE, 0, 200}, {52, 0xFE, 0, 200}, {49, 0xFD, 0, 200}, {99, 0xFE, 0, 200}, {119, 0xFD, 0x80, 200}, {120, 0xFE, 0x80, 210},
+			{39, 0, 0, 8}, {47, 0, 0, 8}, {55, 0, 0, 8}, {63, 0, 0, 8}, {94, 0, 0, 8}, {102, 0, 0, 8}, {116, 0, 0, 8}, {124, 0, 0, 8}};
+		memset(oam, 0xFF, 256), memcpy(oam, sp, sizeof sp);
+		latch = 1, run(m, c, {0x40}, {0x40}), latch = 0;
+		// the background: colour 1 after $FD, 2 after $FE, each with the tile itself before
+		auto bg = [&](const char *what, int y, int first) {
+			int bad = -1;
+			for (int t = 3; t < 32; t++)							// (tiles 1 and 2: the sprites are there)
+				if (t < 25 || t > 27) { int w = t <= 5 ? first : t <= 12 ? 1 : t <= 20 ? 2 : 1; if (lum(y, 8 * t + 4) != w && bad < 0) bad = t; }
+			if (bad >= 0) printf("FAIL test_fetch: mapper %d, %s, line %d: tile %d of the row is colour %d\n", m, what, y, bad, lum(y, 8 * bad + 4)), fails++;
+		};
+		auto flat = [&](int y, int w) { for (int t = 3; t < 25; t++) if (lum(y, 8 * t + 4) != w) { printf("FAIL test_fetch: mapper %d, line %d, tile %d not colour %d ($FD in row 0)\n", m, y, t, w), fails++; return; } };
+		flat(8, 1), flat(79, 1);
+		for (int y = 80; y < 88; y++) bg("$FD at 5, $FE at 12, $FD at 20", y, 1);
+		bg("$FE the line's 34th: row 12's first line", 96, 1);
+		for (int y = 97; y < 104; y++) bg("$FE the line's 34th", y, 2);
+		// the sprites: x 8, by line. MMC2: $FD's top row on 50, $FE's on 53; MMC4: each on all its 8, $FD the later of the two
+		for (int y = 40; y < 71; y++) {
+			int w = y < 45 ? 1 : y < 50 ? 2 : m == 9 ? y < 53 ? 1 : 2 : y < 58 ? 1 : 2, k = lum(y, 12);
+			if (k != w) printf("FAIL test_fetch: mapper %d, the sprites on line %d colour %d, not %d\n", m, y, k, w), fails++;
+		}
+		for (int y = 95; y < 111; y++)								// (100: $FE again; still 2)
+			if (lum(y, 12) != 2) printf("FAIL test_fetch: mapper %d, the sprites on line %d colour %d\n", m, y, lum(y, 12)), fails++;
+		// upside down, $FD's from 120, $FE's from 121: the top row is the last, 127 and 128 for MMC2
+		for (int y = 117; y < 133; y++) {
+			int w = m == 9 ? y == 127 ? 1 : 2 : y == 120 ? 1 : 2, k = lum(y, 12);
+			if (k != w) printf("FAIL test_fetch: mapper %d, upside down, the sprites on line %d colour %d, not %d\n", m, y, k, w), fails++;
+		}
+	}
+
+	auto white = [&]() { int y = 8; while (y < 232 && lum(y, 128) != 3) y++; return y; };
+	int runs = 0;
+	auto count = [&](const char *what, int m, int start, long n, const code &on, const code &irq, int before = 0) {
+		// the NMI's 7 cycles and the handler's up to the store that starts it (start), n more; the vertical blank is line 241's start
+		double at = (7 + start + n) * 3 / 341.0;
+		int line = 241 + (int)at + 1 - 262;
+		// (an instruction from a line's edge: not looked at; the core drops the up to 6 cycles an instruction outran its line by at
+		// each IRQ, K6502.cpp's procNMI: with before of them the count may end that much sooner)
+		if (at - (int)at < 0.09 + before * 6 * 3 / 341.0 || at - (int)at > 0.91 || line < 9 || line > 230) return;
+		code c = setup, h = {0x48}, i = {0x48};
+		st(c, 0x2000, 0x80), st(c, 0x2001, 0x0A), c.insert(c.end(), {0x58, 0x4C, (uint8_t)(c.size() + 1), (uint8_t)(0xE0 + (c.size() >> 8))});
+		h.insert(h.end(), on.begin(), on.end()), h.insert(h.end(), {0x68, 0x40}), i.insert(i.end(), irq.begin(), irq.end()), i.insert(i.end(), {0x68, 0x40});
+		run(m, c, h, i), runs++;
+		if (white() != line) printf("FAIL test_fetch: mapper %d, %s, %ld cycles: white from line %d, not %d\n", m, what, n, white(), line), fails++;
+	};
+	for (long n = 2300; n < 29000; n += 331) {
+		code on, irq;												// FME-7: the graphics' bank 0 black, 12 white; $80 0: stop; then the count
+		st(on, 0x8000, 0), st(on, 0xA000, 0), st(on, 0x8000, 14), st(on, 0xA000, n), st(on, 0x8000, 15), st(on, 0xA000, n >> 8);
+		st(on, 0x8000, 13), st(on, 0xA000, 0x81);
+		st(irq, 0x8000, 0), st(irq, 0xA000, 12), st(irq, 0x8000, 13), st(irq, 0xA000, 0);
+		count("FME-7", 69, 3 + 48, n + 1, on, irq);
+		on.clear(), irq.clear();									// H3001
+		st(on, 0xB000, 0), st(on, 0x9005, n >> 8), st(on, 0x9006, n), st(on, 0x9004, 0), st(on, 0x9003, 0x80);
+		st(irq, 0xB000, 12), st(irq, 0x9003, 0);
+		count("H3001", 65, 3 + 30, n, on, irq);
+	}
+	for (int l = 1; l < 256; l++)
+		for (int cyc = 0; cyc < 2; cyc++) {
+			code on, irq;											// RAMBO-1
+			st(on, 0x8000, 0), st(on, 0x8001, 0), st(on, 0xC000, l), st(on, 0xC001, cyc), st(on, 0xE000, 0), st(on, 0xE001, 0);
+			st(irq, 0x8001, 12), st(irq, 0xE000, 0);
+			if (cyc && l > 120) {									// (1,024 cycles at most, but it goes on, an IRQ every latch + 1 clocks: the $10th turns white)
+				long n = 4 * ((l | 1) + 1), k = 1;
+				while (n < 2700 + 20 * l) n += 4 * (l + 1), k++;
+				on.insert(on.begin(), {0xA9, (uint8_t)k, 0x85, 0x10, 0xEA});	// LDA #k, STA $10, NOP
+				count("RAMBO-1, by cycles", 64, 3 + 7 + 24, n, on, {0xC6, 0x10, 0xD0, 0x05, 0xA9, 0x0C, 0x8D, 0x01, 0x80, 0x8D, 0x00, 0xE0, 0x8D, 0x01, 0xE0}, k - 1);
+			} else if (!cyc) {
+				code c = setup, h = {0x48}, i = {0x48};
+				st(c, 0x2000, 0x88), st(c, 0x2001, 0x0A), c.insert(c.end(), {0x58, 0x4C, (uint8_t)(c.size() + 1), (uint8_t)(0xE0 + (c.size() >> 8))});
+				h.insert(h.end(), on.begin(), on.end()), h.insert(h.end(), {0x68, 0x40}), i.insert(i.end(), irq.begin(), irq.end()), i.insert(i.end(), {0x68, 0x40});
+				run(64, c, h, i), runs++;
+				int w = (l | 1) < 8 ? 8 : (l | 1) < 232 ? l | 1 : 232;
+				if (white() != w) printf("FAIL test_fetch: RAMBO-1 by lines, latch %d: white from line %d, not %d\n", l, white(), w), fails++;
+			}
+		}
+	printf("test_fetch: %s (MMC2's and MMC4's latches by tile and sprite, %d counts to their line)\n", fails ? "FAIL" : "PASS", runs);
+	return fails != 0;
+}

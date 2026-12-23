@@ -31,6 +31,7 @@ believed.
 | Mapper | Board, games |
 |---|---|
 | 0, 1, 2, 3, 4, 7, 66 | NROM, MMC1, UxROM, CNROM, MMC3, AxROM, GxROM: most of what was sold |
+| 9, 10 | MMC2 (Punch-Out) and MMC4 |
 | 11 | Color Dreams, Wisdom Tree (Crystal Mines, Bible Adventures) |
 | 34 | BNROM (Deadly Towers) and NINA-001 (Impossible Mission II) |
 | 41, 228 | Caltron 6-in-1; Cheetahmen II (Action 52 is bigger than 1 MB: not) |
@@ -38,11 +39,17 @@ believed.
 | 79, 113, 146 | American Video Entertainment, Sachen (Krazy Kreatures, F-15 City War) |
 | 206 | DxROM, MMC3's forerunner |
 | 47, 118, 119 | MMC3 wired otherwise (Super Spike V'Ball with Nintendo World Cup; Goal! Two, Pro Sport Hockey; Pin-Bot, High Speed) |
+| 64 | Tengen's RAMBO-1 (Klax, Shinobi, Skull & Crossbones) |
+| 65, 69 | Irem H3001; Sunsoft FME-7 (Batman: Return of the Joker), without the sound chip of its 5B version |
 | 38, 70, 86, 87, 89, 93, 94, 101, 140, 152, 180, 184, 240 | Japanese and Asian boards of one or two chips (86 without its speech chip) |
 
+Not there: MMC5 (5: Castlevania III, Koei's games), Sunsoft-4 (68: After
+Burner) and the rest. Klax shows one wrong line, near the picture's
+bottom.
+
 Tried so far, on the PC and in the simulator: a made-up cartridge of every
-type, and games of 11, 34 (NINA-001), 41, 47, 71, 79, 113, 118, 119, 228 and 232. On an
-Atari: 0, 1, 2, 4 and 66.
+type, and games of 9, 11, 34 (NINA-001), 41, 47, 64, 69, 71, 79, 113, 118,
+119, 228 and 232. On an Atari: 0, 1, 2, 4 and 66.
 
 ## Controls
 

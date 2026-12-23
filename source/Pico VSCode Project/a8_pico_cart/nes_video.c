@@ -75,9 +75,9 @@ uintptr_t nes_prg[72], nes_chr[24];
  86 xCPP xxCC at $6000-$6FFF (its speech chip at $7000 not played); 87 xxxx xxLH, 101 xxxx xxHL (no program bank), 140
  xxPP CCCC, all at $6000-$7FFF; 240 PPPP CCCC at $4020-$5FFF. Of 16K banks: 70 PPPP CCCC; 89 CPPP MCCC; 93 xPPP xxxE (E, the
  graphics RAM's enable, not modelled); 94 xxxP PPxx; 152 MPPP CCCC. What a row can't say is nes_write's switch: 34 NINA-001, 41,
- 71, 180, 184, 228, 232; 47, 118, 119 and 206 are MMC3's (nes_mmc3)
+ 71, 180, 184, 228, 232; 47, 118, 119 and 206 are MMC3's (nes_mmc3); 9 and 10 nes_mmc2's; 64, 65 and 69 nes_regs's
 */
-typedef struct { uint8_t no, am, ad, ps, pm, cs, cm, ch, ms, f; } nes_type_t;
+typedef struct { uint8_t no, am, ad, ps, pm, cs, cm, ch, ms; uint16_t f; } nes_type_t;
 static const nes_type_t nes_types[] = {
 	{0, 0x80, 0x80, 0, 0, 0, 0, 0, 0, NES_CROM},
 	{1, 0x80, 0x80, 0, 0x0F, 0, 0x0F, 0, 0, NES_MMC1 | NES_P16 | NES_CROM | NES_CRAM},
@@ -85,13 +85,18 @@ static const nes_type_t nes_types[] = {
 	{3, 0x80, 0x80, 0, 0, 0, 0x0F, 0, 0, NES_CROM},
 	{4, 0x80, 0x80, 0, 0x1F, 0, 0x1F, 0, 0, NES_MMC3 | NES_P16 | NES_CROM | NES_CRAM},
 	{7, 0x80, 0x80, 0, 0x0F, 0, 0, 0, 0x10, NES_ONE | NES_CRAM},
+	{9, 0, 0, 0, 7, 0, 0x0F, 0, 0, NES_LAT | NES_P16 | NES_CROM},
+	{10, 0, 0, 0, 0x0F, 0, 0x0F, 0, 0, NES_LAT | NES_P16 | NES_CROM},
 	{11, 0x80, 0x80, 0, 3, 4, 0x0F, 0, 0, NES_CROM | NES_CRAM},
 	{34, 0x80, 0x80, 0, 0x1F, 0, 0, 0, 0, NES_CROM | NES_CRAM},			// BNROM; its page: graphics ROM past 8K is the row below
 	{34, 0xFF, 0x7F, 0, 1, 0, 7, 0, 0, NES_LOW | NES_CROM},				// NINA-001 (nes_type)
 	{38, 0xF0, 0x70, 0, 3, 2, 3, 0, 0, NES_LOW | NES_CROM},
 	{41, 0, 0, 0, 7, 0, 0x0F, 0, 0, NES_LOW | NES_CROM},
 	{47, 0, 0, 0, 0x0F, 0, 0x1F, 0, 0, NES_MMC3 | NES_LOW | NES_P16 | NES_CROM},
+	{64, 0, 0, 0, 0x0F, 0, 0x1F, 0, 0, NES_CNT | NES_P16 | NES_CROM},
+	{65, 0, 0, 0, 0x1F, 0, 0x1F, 0, 0, NES_CNT | NES_P16 | NES_CROM},
 	{66, 0x80, 0x80, 4, 3, 0, 3, 0, 0, NES_CROM},
+	{69, 0, 0, 0, 0x1F, 0, 0x1F, 0, 0, NES_CNT | NES_P16 | NES_CROM},
 	{70, 0x80, 0x80, 4, 0x0F, 0, 0x0F, 0, 0, NES_P16 | NES_CROM},
 	{71, 0x80, 0x80, 0, 0x0F, 0, 0, 0, 0, NES_P16 | NES_CRAM},
 	{79, 0xE1, 0x41, 3, 1, 0, 7, 0, 0, NES_LOW | NES_CROM},
@@ -114,15 +119,19 @@ static const nes_type_t nes_types[] = {
 	{232, 0x80, 0x80, 0, 0x0F, 0, 0, 0, 0, NES_P16 | NES_CRAM},
 	{240, 0xE0, 0x40, 4, 0x0F, 0, 0x0F, 0, 0, NES_LOW | NES_CROM}};
 static const nes_type_t *nes_t;		// the cartridge's row (nes_map)
-uint8_t nes_f, nes_wr;				// its flags, the graphics slots that show RAM, for the 6502 (nes_video.h)
+uint16_t nes_f;						// its flags, for the 6502 (nes_video.h)
+uint8_t nes_wr;						// the graphics slots that show RAM (nes_video.h)
 static const uint16_t *nes_list;	// its sector list, the slots' base: nes_start's
 static uintptr_t nes_base, nes_vram;	// nes_vram: PPURAM, its graphics RAM (8K) if it has that, the name tables' 4K past it
 static uint8_t nes_pm, nes_cm;		// its 8K program banks less 1, its 4K graphics banks less 1 (each a power of two; RAM: 1)
 static uint8_t nes_pb[4], nes_cb[8];	// the 8K bank each program slot shows, the 4K bank each pattern table shows (MMC3: the
 									// 1K bank each graphics slot shows); 0xFF: none
-static uint8_t nes_sr, nes_r[10];	// MMC1: its shift register, its registers Control, CHR 0, CHR 1, PRG (nes_mmc1); MMC3's R0-R7,
-									// $A001 and mapper 47's block; the registers of the boards in nes_write's switch
-static uint8_t nes_sel, nes_latch, nes_count, nes_ie;	// MMC3: $8000's value, the counter's latch and count, IRQs on (nes_mmc3)
+static uint8_t nes_sr, nes_r[16];	// MMC1: its shift register, its registers Control, CHR 0, CHR 1, PRG (nes_mmc1); MMC3's R0-R7,
+									// $A001 and mapper 47's block; the other boards' registers (nes_write, nes_mmc2, nes_regs)
+static uint8_t nes_sel, nes_ie;		// MMC3: $8000's value, IRQs on (nes_mmc3); nes_regs's: the same, 0x80 its counter runs
+static uint16_t nes_latch, nes_count;	// the counter's latch and count
+static uint32_t nes_at;				// the 6502's cycle nes_count is right at (nes_cycles)
+extern uint32_t K6502_Now(void);	// its clock, right inside an instruction too
 extern uint8_t PPU_R1, IRQ_State;	// the emulator's (InfoNES.cpp, K6502.cpp): $2001; the 6502's IRQ line, bit 1 MMC3's (K6502.h)
 extern uint16_t PPU_Scanline, SCAN_VBLANK_END;	// the line, the pre-render line's number
 extern uint8_t *PPUBANK[];			// the PPU's 1K banks, 8-11 the name tables ($2000, $2400, $2800, $2C00)
@@ -167,29 +176,51 @@ static __attribute__((noinline)) void nes_fill(uintptr_t *w, const uint16_t *l, 
 // file sector 16b + i of its 8K bank b at base + list * 512 + 16 - 512i - the CPU address; a pattern table's 12, its
 // 4K bank b's 1K slot n run r, the graphics' sector 8b + 2n + r (after the program's, 32 a 16K), less 1024n; graphics
 // RAM (8K, banks & 1): all 12 at vram + 4096b
+// slot s's 8K bank b
+static inline __attribute__((always_inline)) void nes_p8(unsigned s, unsigned b)
+{
+	b &= nes_pm;
+	if (b != nes_pb[s])
+		nes_pb[s] = b, nes_fill(nes_prg + 4 + 17 * s, nes_list + 16 * b, nes_base + 16 - 0x8000 - 0x2000 * s);
+}
+
+// graphics slot n's 1K bank b (the boards of 1K banks: nes_cb[n]): its own 3 words, of the RAM where nes_wr says so (0x80: a mark)
+static inline __attribute__((always_inline)) void nes_c1(unsigned n, unsigned b)
+{
+	unsigned ram = nes_wr >> n & 1;
+	b = ram ? 0x80 | (b & 7) : b & (4 * nes_cm + 3);
+	if (b != nes_cb[n]) {
+		nes_cb[n] = b;
+		const uint16_t *l = nes_list + 16 * (nes_pm + 1) + 2 * b;
+		for (int r = 0; r < 3; r++)
+			nes_chr[3 * n + r] = ram ? nes_vram + 1024 * (b & 7) - 1024 * (n & 3) : nes_base + 16 - 1024 * (n & 3) + (uintptr_t)(l[r] - r) * 512;
+	}
+}
+
+// pattern table t's 4K bank b (in RAM: nes_fetch's in the middle of a line)
+static void NES_RAM(nes_4k)(unsigned t, unsigned b)
+{
+	b &= nes_cm;
+	if (b == nes_cb[t])
+		return;
+	nes_cb[t] = b;
+	uintptr_t *w = nes_chr + 12 * t;
+	if (nes_wr)
+		for (int k = 0; k < 12; k++)
+			w[k] = nes_vram + 4096 * b;
+	else {
+		const uint16_t *l = nes_list + 16 * (nes_pm + 1) + 8 * b;
+		for (int n = 0; n < 4; n++, l += 2)
+			for (int r = 0; r < 3; r++)
+				w[3 * n + r] = nes_base + 16 - 1024 * n + (uintptr_t)(l[r] - r) * 512;
+	}
+}
+
 static void nes_show(unsigned lo, unsigned hi, unsigned c0, unsigned c1)
 {
-	for (unsigned s = 0; s < 4; s++) {
-		unsigned b = (2 * (s >> 1 ? hi : lo) + (s & 1)) & nes_pm;	// slot s's 8K bank
-		if (b != nes_pb[s])
-			nes_pb[s] = b, nes_fill(nes_prg + 4 + 17 * s, nes_list + 16 * b, nes_base + 16 - 0x8000 - 0x2000 * s);
-	}
-	for (unsigned t = 0; t < 2; t++) {
-		unsigned b = (t ? c1 : c0) & nes_cm;
-		if (b != nes_cb[t]) {
-			nes_cb[t] = b;
-			uintptr_t *w = nes_chr + 12 * t;
-			if (nes_wr)
-				for (int k = 0; k < 12; k++)
-					w[k] = nes_vram + 4096 * b;
-			else {
-				const uint16_t *l = nes_list + 16 * (nes_pm + 1) + 8 * b;
-				for (int n = 0; n < 4; n++, l += 2)
-					for (int r = 0; r < 3; r++)
-						w[3 * n + r] = nes_base + 16 - 1024 * n + (uintptr_t)(l[r] - r) * 512;
-			}
-		}
-	}
+	for (unsigned s = 0; s < 4; s++)
+		nes_p8(s, 2 * (s >> 1 ? hi : lo) + (s & 1));
+	nes_4k(0, c0), nes_4k(1, c1);
 }
 
 // a latch's write, MapperWrite (NES_LOW: MapperSram and MapperApu too), as its row says: the program select a 16K bank
@@ -295,7 +326,7 @@ static void nes_mmc1(uint16_t a, uint8_t v)
  acknowledged; $E001 on. In use a write pair ($8000, $8001) a bank: $8000 looks at the slots only if its bits 7-6 changed.
  Its relatives: 206 (DxROM, Namco 108, the chip before it): $8000's bits 2-0 and $8001 only, the header's name tables. 118 (TxSROM):
  bit 7 of the graphics bank slot n (0-3) shows is which 1K of the NES's own RAM name table n is; $A000 nothing. 119 (TQROM):
- a graphics bank's bit 6 picks the 8K of graphics RAM (nes_cb: 0x80 | its bank), else 64K of ROM. 47: two games of 128K and 128K,
+ a graphics bank's bit 6 picks the 8K of graphics RAM, else 64K of ROM. 47: two games of 128K and 128K,
  the block bit 0 of a write to $6000-$7FFF while $A001 has the RAM on and not protected (%10xxxxxx)
 */
 static void nes_mmc3(uint16_t a, uint8_t v)
@@ -331,26 +362,15 @@ static void nes_mmc3(uint16_t a, uint8_t v)
 	}
 	if (no == 47)
 		pm >>= 1, cm >>= 1, po = nes_r[9] ? pm + 1 : 0, co = nes_r[9] ? cm + 1 : 0;
-	for (unsigned s = 0; s < 4; s++) {
-		unsigned b = ((s == 3 ? 0xFF : s == 1 ? nes_r[7] : s >> 1 == (nes_sel >> 6 & 1) ? nes_r[6] : 0xFE) & pm) | po;
-		if (b != nes_pb[s])
-			nes_pb[s] = b, nes_fill(nes_prg + 4 + 17 * s, nes_list + 16 * b, nes_base + 16 - 0x8000 - 0x2000 * s);
-	}
+	for (unsigned s = 0; s < 4; s++)
+		nes_p8(s, ((s == 3 ? 0xFF : s == 1 ? nes_r[7] : s >> 1 == (nes_sel >> 6 & 1) ? nes_r[6] : 0xFE) & pm) | po);
 	for (unsigned n = 0; n < 8; n++) {
-		unsigned k = n ^ (nes_sel >> 7 << 2), v = k < 4 ? (nes_r[k >> 1] & ~1u) | (k & 1) : nes_r[k - 2], b = (v & cm) | co;
+		unsigned k = n ^ (nes_sel >> 7 << 2), b = k < 4 ? (nes_r[k >> 1] & ~1u) | (k & 1) : nes_r[k - 2];
 		if (no == 118 && n < 4)
-			PPUBANK[8 + n] = (uint8_t *)nes_vram + 0x2000 + 1024 * (v >> 7);
-		if (no == 119) {
-			nes_wr &= ~(1 << n), b &= 0x3F;
-			if (v & 0x40)
-				nes_wr |= 1 << n, b = 0x80 | (v & 7);
-		}
-		if (b != nes_cb[n]) {
-			nes_cb[n] = b;
-			const uint16_t *l = nes_list + 16 * (nes_pm + 1) + 2 * b;
-			for (int r = 0; r < 3; r++)
-				nes_chr[3 * n + r] = nes_wr >> n & 1 ? nes_vram + 1024 * (b & 7) - 1024 * (n & 3) : nes_base + 16 - 1024 * (n & 3) + (uintptr_t)(l[r] - r) * 512;
-		}
+			PPUBANK[8 + n] = (uint8_t *)nes_vram + 0x2000 + 1024 * (b >> 7);
+		if (no == 119)
+			nes_wr = (nes_wr & ~(1 << n)) | (b >> 6 & 1) << n, b &= 0x3F;
+		nes_c1(n, (b & cm) | co);
 	}
 }
 
@@ -372,6 +392,161 @@ void NES_RAM(nes_hsync)(void)
 	}
 }
 
+/*
+ MMC2 (9, Punch-Out) and MMC4 (10), from their NESdev pages: $A000 the program: MMC2 an 8K bank at $8000, the last three fixed;
+ MMC4 a 16K bank, the last fixed. $B000, $C000 the 4K graphics banks at $0000 while its latch is $FD, $FE; $D000, $E000 those at
+ $1000 (nes_r[1-4]); $F000 bit 0 the name tables, 1 horizontal mirroring. Power-on: the pages give none (0, latches $FD)
+*/
+static void nes_mmc2(uint16_t a, uint8_t v)
+{
+	unsigned k = (a >> 12) - 10, m2 = nes_t->no == 9;
+	if (k == 5)
+		InfoNES_Mirroring(~v & 1);
+	if (k > 4)
+		return;
+	nes_r[k] = v;
+	for (unsigned s = 0; s < 4; s++)
+		nes_p8(s, m2 ? s ? 0xFC + s : nes_r[0] : s < 2 ? 2 * nes_r[0] + s : 0xFC + s);
+	nes_4k(0, nes_r[1 + (nes_sel & 1)]), nes_4k(1, nes_r[3 + (nes_sel >> 1)]);
+}
+
+// the latches (nes_sel, bit t pattern table t's, 1: $FE), MapperPPU and MapperSprPPU: a is a tile $FD or $FE the picture fetches
+// (table << 12 | tile << 4 | row << 1, InfoNES.cpp's edit 20), given once it is drawn: the tile itself comes from the old bank. MMC2's
+// $0000 latch takes the tile's top row alone ("$0FD8"), the others every row. Not modelled: the $FF tiles the chip fetches for the
+// sprites a line hasn't (8x16 ones: $FE of $1000)
+void NES_RAM(nes_fetch)(uint16_t a)
+{
+	unsigned t = a >> 12, k = ~a >> 4 & 1;
+	if (!t && a & 0x0E && nes_t->no == 9)
+		return;
+	nes_sel = (nes_sel & ~(1 << t)) | k << t;
+	nes_4k(t, nes_r[1 + 2 * t + k]);
+}
+
+/*
+ The boards of 8K and 1K banks and a counter of the 6502's cycles, each from its NESdev page (RAMBO-1, INES_Mapper_065, Sunsoft_FME-7):
+ 64 Tengen RAMBO-1: MMC3 with more registers: $8000 CPK. RRRR, $8001 R0-R9 and RF, the third program bank; K: R8 and R9 the odd 1K
+    halves of R0's and R1's 2K. $C001 bit 0: the counter's clock, 0 the scan line (as MMC3's), 1 every fourth cycle
+ 65 Irem H3001: $8000, $A000 the program (bit 7 of $9000: $8000's at $C000, the last but one at $8000), $B000-$B007 the graphics,
+    $9001 the name tables, $9003 counts, $9004 reloads, $9005 and $9006 the reload's halves
+ 69 Sunsoft FME-7: a command to $8000, its value to $A000: 0-7 the graphics, 9-11 the program, 12 the name tables, 13 the counter's
+    switches, 14 and 15 its halves. Not modelled: 8, what $6000 shows (always the RAM here; Batman: Return of the Joker picks a ROM
+    bank at its start and never reads it), and the sound of the chip's 5B version ($C000, $E000)
+ nes_sr, 64's: bit 0 the clock, bit 1 $C001 written since the last one
+*/
+static void nes_regs(uint16_t a, uint8_t v)
+{
+	uint8_t *r = nes_r, p[3];
+	unsigned no = nes_t->no, k = a & 7;
+	if (no != 64 || nes_sr & 1)
+		nes_cycles();						// (the count up to this store)
+	if (no == 64) {
+		switch ((a >> 12 & 6) | (a & 1)) {
+		case 0: nes_sel = v; break;
+		case 1: r[nes_sel & 15] = v; break;
+		case 2: InfoNES_Mirroring(~v & 1); return;
+		case 3: return;
+		case 4: nes_latch = v; return;
+		case 5: nes_sr = 2 | (v & 1), nes_count = 0, nes_at = K6502_Now(); return;
+		case 6: nes_ie = 0, IRQ_State &= ~2; return;
+		case 7: nes_ie = 1; return;
+		}
+		k = nes_sel >> 5 & 2;
+		p[k] = r[6], p[1] = r[7], p[2 - k] = r[15];
+	} else if (no == 65) {
+		switch (a >> 12) {
+		case 8: r[8] = v; break;
+		case 9:
+			if (k == 1)
+				InfoNES_Mirroring(v & 0x40 ? 3 : ~v >> 7 & 1);
+			if (k == 3)
+				nes_ie = v & 0x80 ? 0x81 : 0;
+			if (k == 4)
+				nes_count = nes_latch;
+			if (k == 5)
+				nes_latch = (nes_latch & 0xFF) | v << 8;
+			if (k == 6)
+				nes_latch = (nes_latch & 0xFF00) | v;
+			if (k == 3 || k == 4)
+				IRQ_State &= ~2;
+			if (k)
+				return;
+			nes_sel = v;
+			break;
+		case 10: r[9] = v; break;
+		case 11: r[k] = v; break;
+		default: return;
+		}
+		k = nes_sel >> 6 & 2;
+		p[k] = r[8], p[1] = r[9], p[2 - k] = 0xFE;
+	} else {
+		k = nes_sel;
+		if (a < 0xA000)
+			nes_sel = v & 15;
+		if (a < 0xA000 || a >= 0xC000)
+			return;
+		if (k == 12)
+			InfoNES_Mirroring((v & 3) ^ 1);
+		if (k == 13)
+			nes_ie = v, IRQ_State &= ~2;
+		if (k == 14)
+			nes_count = (nes_count & 0xFF00) | v;
+		if (k == 15)
+			nes_count = (nes_count & 0xFF) | v << 8;
+		if (k > 11)
+			return;
+		r[k] = v;
+		memcpy(p, r + 9, 3);
+	}
+	for (unsigned s = 0; s < 4; s++)
+		nes_p8(s, s < 3 ? p[s] : 0xFF);
+	for (unsigned n = 0; n < 8; n++) {
+		k = n;
+		if (no == 64) {
+			k ^= nes_sel >> 7 << 2;
+			k = k > 3 ? k - 2 : k & 1 && nes_sel & 0x20 ? 8 + (k >> 1) : k >> 1;
+		}
+		nes_c1(n, no == 64 && k < 2 && !(nes_sel & 0x20) ? (r[k] & ~1u) | (n & 1) : r[k]);
+	}
+}
+
+// their counters, MapperHSync at a line's end and before a store to their registers: the cycles since the last time at once, so an
+// IRQ is taken as the next line's slice starts, as nes_hsync's is: the slices follow the vertical blank's NMI, a line's writes show
+// from it on, and the chip's in its blanking from the next. 65 stops at 0 and that is its IRQ, 69 goes on, 0 to $FFFF is its;
+// 64 (its page's rule): after $C001 the latch, ORed with 1 but for 0; at 0 the latch; else one less; then at 0 the IRQ. In RAM
+void NES_RAM(nes_cycles)(void)
+{
+	unsigned n = K6502_Now() - nes_at, no = nes_t->no, hit = 0;
+	if (no == 64) {
+		if (nes_sr & 1)
+			n >>= 2, nes_at += 4 * n;
+		else
+			n = PPU_R1 & 0x18 && (PPU_Scanline < 240 || PPU_Scanline == SCAN_VBLANK_END);
+		while (n) {
+			if (nes_sr & 2)
+				nes_sr &= 1, nes_count = nes_latch ? nes_latch | 1 : 0, n--;
+			else if (!nes_count)
+				nes_count = nes_latch, n = nes_latch ? n - 1 : 0;	// (a latch of 0: every clock the same)
+			else {
+				unsigned k = n < nes_count ? n : nes_count;
+				nes_count -= k, n -= k;
+			}
+			hit |= !nes_count;
+		}
+	} else {
+		nes_at += n;
+		if (!(nes_ie & 0x80))
+			return;
+		if (no == 65)
+			hit = nes_count && n >= nes_count, n = n < nes_count ? n : nes_count;
+		else
+			hit = n > nes_count;
+		nes_count -= n;
+	}
+	if (hit && nes_ie & 1)
+		IRQ_State |= 2;
+}
+
 // the board's power-on, from the mapper's init (Map0_Init: after InfoNES_SetupPPU's header name tables, before the
 // 6502's reset vector is read), and its write, MapperWrite: a latch's 0 (no page gives one: a 74161 with /Clear tied
 // high; emulators use 0); MMC1's registers 0 (nes_map) and a reset: Control $0C, the last 16K at $C000 (the page: every
@@ -386,6 +561,15 @@ void (*nes_on(void))(uint16_t, uint8_t)
 	if (nes_f & NES_MMC3) {
 		nes_mmc3(0x8001, 0);
 		return nes_mmc3;
+	}
+	if (nes_f & NES_LAT) {
+		nes_mmc2(0xA000, 0);
+		return nes_mmc2;
+	}
+	if (nes_f & NES_CNT) {
+		nes_r[9] = nes_t->no == 65;		// (65's page: "on powerup $A000 = $01"; the others' give nothing: 0)
+		nes_regs(nes_t->no == 69 ? 0xA000 : 0x8001, 0);
+		return nes_regs;
 	}
 	nes_write(nes_t->ad << 8, 0);		// (each latch's own address)
 	return nes_write;

@@ -998,6 +998,8 @@ void InfoNES_Main(int region)
 /*          InfoNES_HSyncDraw() : Render the current scanline        */
 /*                                                                   */
 /*===================================================================*/
+static void InfoNES_LatchLine();
+
 static void NES_RAM(InfoNES_HSyncDraw)()
 {
   /* The game moved the PPU address mid-frame (a $2006 pair) to select the row
@@ -1036,6 +1038,8 @@ static void NES_RAM(InfoNES_HSyncDraw)()
         InfoNES_DrawLine();
       InfoNES_PostDrawLine(PPU_Scanline);
     }
+    else if (MapperPPUActive)
+      InfoNES_LatchLine();  /* (edit 20) */
     // todo: 描画しないラインにもスプライトオーバーレジスタとかは反映する必要がある
   }
 }
@@ -1385,8 +1389,10 @@ namespace
      already filled the line would still fire here. A game relying on that
      would be broken on real hardware too, so nothing does.
 
-     Only bits 4-13 of the address survive the mapper's mask, so within a
-     tile the row only matters for picking the half of an 8x16 sprite. */
+     A8PicoNES (UPSTREAM.md edit 20): bits 1-3 of the address the hook gets
+     are the tile's row, as the background's: MMC2's $0000 latch takes row 0
+     alone. The event has the first line's (7 with a vertical flip), the line
+     counts from it. */
   struct SprLatchEvent
   {
     BYTE yStart; // first scanline this pattern is fetched for
@@ -1424,7 +1430,7 @@ namespace
         if (sprLatchCount == SPR_LATCH_MAX)
           break;
         sprLatchEvents[sprLatchCount++] = {
-            (BYTE)y, (BYTE)(y + spHeight), (WORD)(table8x8 | (ch << 4))};
+            (BYTE)y, (BYTE)(y + spHeight), (WORD)(table8x8 | (ch << 4) | (spr[SPR_ATTR] & SPR_ATTR_V_FLIP ? 14 : 0))};
         continue;
       }
 
@@ -1442,7 +1448,7 @@ namespace
           break;
         const int top = y + ((half ^ flip) ? 8 : 0);
         sprLatchEvents[sprLatchCount++] = {
-            (BYTE)top, (BYTE)(top + 8), (WORD)(table | (tile << 4))};
+            (BYTE)top, (BYTE)(top + 8), (WORD)(table | (tile << 4) | (flip ? 14 : 0))};
       }
     }
   }
@@ -1451,13 +1457,17 @@ namespace
      cycles 257-320, after that line's background fetches, so a trigger
      first takes effect on the next line - the caller passes
      PPU_Scanline + 1. */
-  void sprLatchLine(int line)
+  void NES_RAM(sprLatchLine)(int line)
   {
+    if (SprLatchDirty)
+      sprLatchBuild();
+    if (!(PPU_R1 & (R1_SHOW_SP | R1_SHOW_SCR)))
+      return;
     for (int i = 0; i < sprLatchCount; ++i)
     {
       const SprLatchEvent &e = sprLatchEvents[i];
       if (line >= e.yStart && line < e.yEnd)
-        MapperSprPPU(e.addr);
+        MapperSprPPU(e.addr ^ (line - e.yStart) << 1);
     }
   }
 }
@@ -1622,8 +1632,8 @@ void NES_RAM(InfoNES_DrawLine)()
     }
 #endif
 
-    // Callback at PPU read/write
-    if (MapperPPUActive)
+    // Callback at PPU read/write; A8PicoNES (UPSTREAM.md edit 20): of the two tiles MMC2 and MMC4 react to alone, here and below
+    if (MapperPPUActive && isLatchTile(*pbyNameTable))
       MapperPPU(bgPatBase | (*pbyNameTable << 4));
 
     ++nX;
@@ -1673,23 +1683,34 @@ void NES_RAM(InfoNES_DrawLine)()
     // Draw the tiles from nX up to nEnd, testing exAttr once for the whole run.
     auto drawTiles = [&](int nEnd) __attribute__((always_inline))
     {
-      auto loop = [&](auto exAttrT) __attribute__((always_inline))
+      auto loop = [&](auto exAttrT, int nStop) __attribute__((always_inline))
       {
-        for (; nX < nEnd; ++nX)
+        for (; nX < nStop; ++nX)
         {
-          const int chBG = putBG(nX, exAttrT);
-
-          // Callback at PPU read/write
-          if (MapperPPUActive)
-            MapperPPU(bgPatBase | (chBG << 4));
-
+          putBG(nX, exAttrT);
           ++pbyNameTable;
         }
       };
-      if (exAttr)
-        loop(std::true_type{});
-      else
-        loop(std::false_type{});
+      while (nX < nEnd)
+      {
+        // Callback at PPU read/write; A8PicoNES (UPSTREAM.md edit 20): after each tile $FD or $FE, looked for ahead of the run it ends:
+        // tested in the loop, upstream's place, it cost 23 cycles a tile (the loop's registers spilled)
+        int nStop = nEnd, chLatch = 0;
+        if (MapperPPUActive)
+          for (int n = 0; n < nEnd - nX; ++n)
+            if (isLatchTile(pbyNameTable[n]))
+            {
+              chLatch = pbyNameTable[n];
+              nStop = nX + n + 1;
+              break;
+            }
+        if (exAttr)
+          loop(std::true_type{}, nStop);
+        else
+          loop(std::false_type{}, nStop);
+        if (chLatch)
+          MapperPPU(bgPatBase | (chLatch << 4));
+      }
     };
 
     drawTiles(32);
@@ -1762,9 +1783,16 @@ void NES_RAM(InfoNES_DrawLine)()
     }
 #endif
 
-    // Callback at PPU read/write
+    // Callback at PPU read/write; A8PicoNES (UPSTREAM.md edit 20): and the 34th tile, which the chip fetches and never shows (NESdev's
+    // MMC2 page: "background switching tiles can be placed past the edge of the screen")
     if (MapperPPUActive)
-      MapperPPU(bgPatBase | (*pbyNameTable << 4));
+    {
+      const int past = PPU_Scr_H_Byte < 31 ? pbyNameTable[1] : PPUBANK[nNameTable ^ NAME_TABLE_H_MASK][nY * 32];
+      if (isLatchTile(*pbyNameTable))
+        MapperPPU(bgPatBase | (*pbyNameTable << 4));
+      if (isLatchTile(past))
+        MapperPPU(bgPatBase | (past << 4));
+    }
 
     /*-------------------------------------------------------------------*/
     /*  Backgroud Clipping                                               */
@@ -2077,12 +2105,28 @@ void NES_RAM(InfoNES_DrawLine)()
 
   /* MMC2/MMC4 CHR latch, sprite side. See sprLatchLine above. */
   if (MapperSprPPU)
+    sprLatchLine(PPU_Scanline + 1);
+}
+
+/* A8PicoNES (UPSTREAM.md edit 20): a line outside the Atari's 224, not drawn: MMC2's and MMC4's latches see its 34 tiles and its
+   sprites all the same (Punch-Out's sprite that puts the latch back is on line 1). The addresses are InfoNES_DrawLine's */
+static void NES_RAM(InfoNES_LatchLine)()
+{
+  if (PPU_R1 & R1_SHOW_SCR)
   {
-    if (SprLatchDirty)
-      sprLatchBuild();
-    if (sprLatchCount && (PPU_R1 & (R1_SHOW_SP | R1_SHOW_SCR)))
-      sprLatchLine(PPU_Scanline + 1);
+    const WORD base = (PPU_R0 & R0_BG_ADDR ? 0x1000 : 0) | (((PPU_Addr >> 12) & 7) << 1);
+    const int nRow = ((PPU_Addr >> 5) & 31) * 32;
+    int nNameTable = PPU_NameTableBank, nX = PPU_Scr_H_Byte;
+    for (int n = 0; n < 34; ++n)
+    {
+      const int ch = PPUBANK[nNameTable][nRow + nX];
+      if (isLatchTile(ch))
+        MapperPPU(base | (ch << 4));
+      if (++nX == 32)
+        nX = 0, nNameTable ^= NAME_TABLE_H_MASK;
+    }
   }
+  sprLatchLine(PPU_Scanline + 1);
 }
 
 /* The scanline on which sprite 0 really hits: the first one where an opaque

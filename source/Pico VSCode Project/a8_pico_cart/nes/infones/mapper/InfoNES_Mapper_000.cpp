@@ -25,10 +25,16 @@ void Map0_Init()
   MapperVSync = Map0_VSync;
 
   /* Callback at HSync */
-  MapperHSync = nes_f & NES_MMC3 ? nes_hsync : Map0_HSync;	/* A8PicoNES: MMC3's scan line counter (UPSTREAM.md edit 16) */
+  /* A8PicoNES: MMC3's scan line counter (UPSTREAM.md edit 16), a counter of cycles (edit 19: with that the frame is as long as
+     the chip's, a line 113 2/3 cycles: the count set in one line is to end in the right other) */
+  MapperHSync = nes_f & NES_MMC3 ? nes_hsync : nes_f & NES_CNT ? nes_cycles : Map0_HSync;
+  if (nes_f & NES_CNT)
+    SCANLINE_FRAC_NUM = 1, SCANLINE_FRAC_DEN = 3;
 
   /* Callback at PPU */
-  MapperPPU = Map0_PPU;
+  MapperPPU = nes_f & NES_LAT ? nes_fetch : Map0_PPU;	/* A8PicoNES: MMC2's and MMC4's latches, the sprites' too (edit 20) */
+  if (nes_f & NES_LAT)
+    MapperSprPPU = nes_fetch;
 
   /* Callback at Rendering Screen ( 1:BG, 0:Sprite ) */
   MapperRenderScreen = Map0_RenderScreen;
