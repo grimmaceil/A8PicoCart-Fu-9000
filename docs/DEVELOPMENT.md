@@ -34,9 +34,7 @@ adds `~/opt/cmake/bin` and `~/opt/arm-gnu/bin` to `PATH` if they exist.
     BUILD_DIR=~/my-build ./build.sh  # CMake build directory (default ~/a8picocart-build)
 
 Give every checkout (git worktree) its own `BUILD_DIR`: two checkouts
-sharing one build directory overwrite each other's builds. (A8PicoNES
-builds in `~/nes-build`, never in the cart project's folders: [NES
-games](#nes-games-a8picones).)
+sharing one build directory overwrite each other's builds.
 
     A8_LOG=0 ./build.sh               # without the logs written to the cart's flash (/TIMING.TXT): a release
 
@@ -44,11 +42,12 @@ games](#nes-games-a8picones).)
 [400-800-PORT.md](400-800-PORT.md#logs).
 
 **The menu ROM is not built by `build.sh`.** The Atari side (the menu, the
-disk trap, the video player) is 6502 assembly in `source/Atari Boot ROM/`;
-the firmware includes it as `rom.h` and `vplayer.h`. After any change to
+disk trap, the players of videos and of the consoles' games) is 6502 assembly in
+`source/Atari Boot ROM/`; the firmware includes it as `rom.h`, `vplayer.h`,
+`nplayer.h` and `cplayer.h`. After any change to
 the assembly, and after every merge (never merge `rom.h` by hand):
 
-    MADS=/path/to/mads python tools/mkrom.py          # writes build/rom/A8PicoCart.rom, rom.h, vplayer.h
+    MADS=/path/to/mads python tools/mkrom.py          # writes build/rom/A8PicoCart.rom and the four headers
     MADS=/path/to/mads python tools/mkrom.py --check  # compares only
 
 `rom.h` also gets `A8PicoCart_rom_diag_text`, from the menu's labels: where
@@ -90,6 +89,8 @@ that the commands ran, and each suite has controls that must fail.
 | `tests/xl_identity.sh` | Linux/WSL | the bus loops of upstream's that are still in the build (the menu's, the XEX feed's) compile to the same instructions as upstream's, and upstream's cartridge loops are gone (from v0.2.19 the cartridges run on `bc800.S` on both machines); builds upstream once |
 | `tests/ram_only.sh` | Linux/WSL | code that runs with the flash off calls and reads no flash |
 | `tests/sim/run_all.sh` | Node 18+ | the real UF2 in rp2040js against simulated XL/XE and 400/800 buses, and on USB; controls that must fail |
+| `tests/test_cvideo.c`, `tests/test_cplayer.py` | Linux/WSL, gcc; Python | what the Game Boy and the 2600 share: the display lists and the scan lines' records, every byte; the 6502 player, every write by value and cycle, on NTSC and PAL |
+| `tests/gb/run_gb.sh`, `tests/vcs/run_vcs.sh` | Linux/WSL, gcc, the Arm tools, Node | the Game Boy's and the 2600's cores on the PC and as Cortex-M0+ code: made-up games pixel by pixel, the files to refuse, and the speed gate |
 | `tests/altirra/run_all.py` | Windows, Altirra 4.40 | the menu and the disk trap's 6502 code with the real OS ROMs and a model of the cart |
 | `tests/altirra/survey.py --atrs DIR` | Windows, Altirra | a folder of disk images through the trap and from a plain drive |
 | `python -m unittest discover -s tools/a8video/tests` | Python | the video converter (branch `video-tools`: also `--smooth`, `--grey` and `mksample.py`) |
@@ -120,7 +121,7 @@ Start every Altirra run in a new `--out` folder (old flag files end runs at
 once). `tests/sim/run_all.sh` compares with an upstream build in
 `build/baseline/` for its controls.
 
-## NES games (A8PicoNES)
+## NES games
 
 What it is and its controls: the README's [NES games](../README.md#nes-games).
 `FW` = `source/Pico VSCode Project/a8_pico_cart`.
@@ -132,26 +133,19 @@ What it is and its controls: the README's [NES games](../README.md#nes-games).
   one init), `FW/nes/shim/` (three headers upstream's submodules supply);
   `FW/nes_video.c`/`.h` (pure C: the views over flash, the boards, grey,
   the packer, the sound level, the iNES check, the timing text),
-  `FW/nes_session.c`/`.h` (the session on core 0), `FW/vpad.c`/`.h` (the
+  `FW/session.c`/`.h` (the session on core 0, all three consoles'), `FW/vpad.c`/`.h` (the
   virtual pad and the encoders' decoders), `FW/arena.h` (the NES row of
   `cart_ram`), `source/Atari Boot ROM/nplayer.asm` (the 6502 player;
   `tools/mkrom.py` writes `FW/nplayer.h`).
-- **Build:** in WSL, `BUILD_DIR=~/nes-build ./build.sh`; the 6502 side by
-  `tools/mkrom.py` as above (`--check` after every change).
 - **Upstream's changes** are taken by hand: `UPSTREAM.md` names the pinned
   commit and every local edit (`git diff <import>.. -- nes/infones` shows
   them); a refresh is the listed files from the newer commit, the edits
   made again, the commit line changed, then the gate below.
-- **The cart's updates:** `git fetch cart`, `git merge cart/video-pal`
-  (the `cart` remote is fetch-only: its push URL is `DISABLED`). After a
-  merge the identity check's reference is the cart's own build of the
-  merged commit, from `git archive` in its own `BUILD_DIR` (now
-  `~/nes-ref19-build`, v0.3.19).
-- **The identity check:** `python3 tests/engine_identity.py
-  ~/nes-ref19-build/a8_pico_cart.elf ~/nes-build/a8_pico_cart.elf $L`, `L`
-  the 34 names in the first plan's Global Constraints
-  (`superpowers/plans/2026-12-19-nes-grey-first-build.md`): every name
-  `same` but those a task names (`vt_irq` from v0.0.22, decision 5).
+- **The identity check** (the consoles must leave the cart's timed code as
+  it is): `python3 tests/engine_identity.py REF.elf NEW.elf $L`, `REF` the
+  build of v0.3.22 (`git archive e4a6a96` in a folder and a `BUILD_DIR` of
+  its own), `L` the 34 names in the first plan's Global Constraints
+  (`superpowers/plans/2026-12-19-nes-grey-first-build.md`): every name `same`.
 - **Tests:** `tests/run_tests.sh` runs `test_nes`, `test_vpad`,
   `tests/nes/test_rmw.cpp`, `tests/nes/test_irq.cpp` and vsim's NES cases (`source=nes`); with
   `NES_ROM` (and `NES_CONTRA`, `NES_SMBDH`, `NES_TETRIS`, `NES_SMB3`, each taken only by
@@ -164,14 +158,65 @@ What it is and its controls: the README's [NES games](../README.md#nes-games).
 - **The gate** before a build goes on the cart (the second plan's Global
   Constraints): identity, the pin-watched simulation, vsim `source=nes`,
   the bench; then two minutes of play on the 800XL, 0 underruns in
-  `/NESTIME.TXT`, the busy mean recorded beside the last build's. Each
-  build is its own `v0.0.x` (`version.inc`), its md5 written in TEST-LOG
-  before it is flashed, over serial (`B`) with `?` checked after.
+  `/NESTIME.TXT`, the busy mean recorded beside the last build's. A
+  build's md5 is written in TEST-LOG before it is flashed, over serial
+  (`B`) with `?` checked after.
+- **The flash stays at the menu's 62.5 MHz in every session** (from
+  v0.0.26): at 125 it stopped answering in the middle of a game on the
+  user's 800.
 - **The plans and the record:** `superpowers/plans/2026-12-19-nes-grey-first-build.md`,
   `superpowers/plans/2026-12-21-ram-then-nes-cartridges.md` (a done note on
   each task), their designs in `superpowers/specs/`, the hand-off
   [SESSION-2026-12-21-NES.md](SESSION-2026-12-21-NES.md), every build's
-  result in [TEST-LOG.md](TEST-LOG.md) (the `v0.0.x` rows).
+  result in [TEST-LOG.md](TEST-LOG.md) (the `v0.0.x` rows: A8PicoNES's,
+  merged in v0.3.22).
+
+## Game Boy and Atari 2600 games
+
+How to play them: the README's [Game Boy](../README.md#game-boy-games) and
+[Atari 2600](../README.md#atari-2600-games). Why each thing is as it is, with
+the measurements: [the design](superpowers/specs/2026-12-23-gb-2600-design.md);
+the tasks: [the plan](superpowers/plans/2026-12-23-gb-2600.md). Nothing of it
+has run on an Atari yet.
+
+- **The way a frame goes:** core 0 runs the console and draws into
+  ANTIC mode E rows, 40 bytes each, four colours a line; `cvideo.c` makes the
+  8-byte record of every scan line (its colours and sound levels) and the
+  display list; core 1 serves both with the video player's engine, which
+  isn't edited; `cplayer.asm` on the 6502 writes six registers a line. One
+  console frame a field, one field ahead. A game is read in place from the
+  flash, sector by sector through a list.
+- **Where:** `FW/session.c`/`.h` (the session of all three consoles: open,
+  the field loop, pause, `ESC`, the time file), `FW/cvideo.c`/`.h` (what the
+  two share, and what a core gives and gets: `cv_row`, `cv_frame`, `cv.key`),
+  `FW/gb/` (`peanut_gb.h`, `gb_apu.c`, and `gb_core.c`, the glue with the
+  made-up lines), `FW/vcs/` (`vcs_core.cpp`), `source/Atari Boot ROM/cplayer.asm`
+  (assembled twice by `tools/mkrom.py` into `FW/cplayer.h`: `GP_` the Game
+  Boy's, `AP_` the 2600's), `FW/vpad.c` (`vpad_gb`), `FW/arena.h` (the
+  `AR_CV_` rows).
+- **RAM:** a core's code, constants and all, runs from RAM. The NES's, the
+  Game Boy's and the 2600's lie at one address (`memmap_custom.ld`: `.ov_nes`,
+  `.ov_gb`, `.ov_vcs`), and `game_open` copies in the one it starts
+  (`ov_load`). Both new cores are built at `-O2`, as their speed was measured;
+  at `-O3` they don't fit.
+- **Tests** (Linux/WSL; [tests/README.md](../tests/README.md), "The Game
+  Boy's and the 2600's cores"):
+
+      tests/gb/run_gb.sh                    # all of the Game Boy's; "gate": the speed gate alone
+      tests/vcs/run_vcs.sh                  # all of the 2600's; "host": without the speed gate
+      python3 tests/test_cplayer.py
+      tests/cores/run.sh gb host GAME.gb 600 OUT    # any game: its last picture and all its sound in OUT
+
+  Games of your own by their folder, read only: `GB_DIR`, `A26_DIR`. The free
+  Game Boy tests are looked for in `.superpowers/roms/gb` (git-ignored);
+  without either the scripts say `SKIP`.
+- **The speed gate:** the core's own code in rp2040js at 250 MHz with the
+  flash cache as measured on the board, each frame's time and 10% more:
+  no late field, 15.0 ms or less on average. Every game of a folder on the
+  bench: `tests/bench.py cores`.
+- **Whose code:** `FW/gb/UPSTREAM.md`, `FW/vcs/UPSTREAM.md` (every project with
+  its repository and commit, what was taken, what was changed), the licences
+  beside them, and [NOTICE](../NOTICE).
 
 ## Flash and diagnose
 
