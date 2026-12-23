@@ -1075,9 +1075,10 @@ the core.
 - **`vcs/run_vcs.sh`**: `mka26.py`'s cartridges, every pixel of their lines: a
   colour a line, the sprites and their copies, `RESP0` in the middle of the
   picture, `HMOVE`, the playfield, the collisions, the switches, the paddles,
-  two tones, a mark from every bank of every board; an NTSC and a PAL game on
-  the four Ataris. Then the gate, and with `A26_DIR` (the user's games, read
-  only; without it `SKIP`) on 14 games known by their CRC-32, 300 frames each,
+  the second buttons (SHIFT, START, a Joy2B+, held for 100 frames), two tones,
+  a mark from every bank of every board; an NTSC and a PAL game on the four
+  Ataris. Then the gate, and with `A26_DIR` (the user's games, read only;
+  without it `SKIP`) on 14 games known by their CRC-32, 300 frames each,
   whose pictures and sound must be the same on the PC and as M0+ code.
   `host`: without the M0+.
 - **`test_cvideo.c`**: what the two share: the four display lists and the
@@ -1104,10 +1105,10 @@ run, in minutes.
     python tests/bench.py all --uf2 FILE [--map FILE]   # both
     python tests/bench.py ghdl [--dry]                  # tests/ghdl: the video player on the fault core, NTSC and PAL
     python tests/bench.py cores --core PROG --roms DIR  # tests/cores: a core's speed gate, a job a ROM (Game Boy, 2600)
+    python tests/bench.py video --uf2 FILE --runs FILE  # sim/video_sim.mjs, a console's game or a video on the real UF2: a line a run
     [--hosts FILE]   # default .superpowers/bench-hosts.json
 
 From Git Bash on the notebook (Python's standard library, ssh, and bash for
-    python tests/bench.py video --uf2 FILE --runs FILE  # sim/video_sim.mjs, a console's game or a video on the real UF2: a line a run
 the sim's list). `--map` defaults to the UF2's name with `.elf.map`; the run
 stops if it isn't there. The Altirra suite needs the menu ROM,
 `build/rom/A8PicoCart.rom` (`tools/mkrom.py`): without it `altirra` and `all`

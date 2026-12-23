@@ -93,6 +93,8 @@ struct vcs_t {
 	int first;
 	const uint8_t *hue;
 	uint8_t pal, npal;
+	uint8_t pot[4], own;				// INPT0-3's lines this frame, as POKEY's counts (vcs_main); own, bits 0-3: a line goes by its own count,
+										// else it rests charged; bit 4: Omega Race's, the other way round
 	// the cartridge
 	const uint16_t *list;
 	uintptr_t base;
@@ -234,7 +236,7 @@ struct vcs_t {
 		switch (a & 3) {
 		case 0: return (in << 4 | in >> 4) & 255 & (oa | ~da);		// SWCHA: the pins, so a stick pulls an output low too; player 1's high
 		case 1: return da;
-		case 2: return (ob & db) | (((sw & 0xFC) | (cv.raw[RAW_CONSOL] & 3)) & ~db);	// SWCHB: START is RESET, SELECT SELECT: the same bits
+		case 2: return (ob & db) | (((sw & 0xFC) | (cv.raw[RAW_CONSOL] & 2) | (cv.raw[RAW_CONSOL] >> 2 & 1)) & ~db);	// SWCHB: OPTION is RESET, SELECT SELECT
 		default: return db;
 		}
 	}
@@ -627,8 +629,8 @@ struct vcs_t {
 			upto(0);
 			return cx[r] | n;
 		}
-		if (r < 12) {		// INPT0-3, a paddle charging since VBLANK let it go: 228 counts of POKEY's (a line each) are 380 lines here;
-			uint32_t p = cv.raw[RAW_POT0 + ((r & 3) ^ 1)];		// 228 itself: nothing there, never. (The pair swapped: the design)
+		if (r < 12) {		// INPT0-3, a line charging since VBLANK let it go: 228 counts of POKEY's (a line each) are 380 lines here;
+			uint32_t p = pot[r & 3];	// 228 itself, a line held to ground or with nothing on it: never
 			return (p < VPAD_POT_OPEN && !(vblank & 0x80) && t0 + T - dump > p * 127 ? 0x80 : 0) | n;
 		}
 		if (r < 14)			// INPT4-5, the fire buttons, latched if VBLANK bit 6 says so

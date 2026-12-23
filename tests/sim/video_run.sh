@@ -97,7 +97,9 @@ cvruns() {
 	$1 worst.gb 24 "15:k=17" machine=ntsc pause=12 keys=17:key key=up fields=24
 	$1 worst.gb 20 "" machine=ntsc miss=12
 	$1 worst.gb 14 "" machine=ntsc fault1=8
-	$1 tia.a26 18 "15:3=6 18:3=7" machine=ntsc key=start fields=12
+	$1 tia.a26 18 "15:3=3 18:3=7" machine=ntsc key=option fields=12		# (RESET)
+	$1 hb0.a26 18 "15:4=F7 18:4=FF" machine=ntsc key=shift fields=12		# (the second buttons by the keys: port 1's, port 2's)
+	$1 hb0.a26 18 "15:3=6 18:3=7" machine=ntsc xl key=start fields=12
 	$1 tia.a26 18 "15:1=0 18:1=1" machine=ntsc gtia=pal xl key=fire fields=12
 	$1 tia.a26 20 "7:k=0 10:k=28 13:k=12 17:0=FE 20:0=FF" machine=pal key=up fields=14 keys=4:l,7:r,10:c
 	$1 tia.a26 20 "11:k=12 16:2=0 19:2=1" machine=ntsc pause=8 keys=13:c key=fire2 fields=20
@@ -107,7 +109,7 @@ cvruns() {
 	$1 tia.a26 20 "" machine=ntsc miss=12
 	$1 tia.a26 14 "" machine=ntsc fault1=8
 	[ ! -f "${GB_ROM:-}" ] || $1 "$GB_ROM" 50 "46:p=8 49:p=0" machine=ntsc key=option fields=43
-	[ ! -f "${A26_ROM:-}" ] || $1 "$A26_ROM" 50 "46:3=6 49:3=7" machine=ntsc key=start fields=43
+	[ ! -f "${A26_ROM:-}" ] || $1 "$A26_ROM" 50 "46:3=3 49:3=7" machine=ntsc key=option fields=43
 	[ "$1" = cvmk ] || [ -n "${CONTROLS:-}" ] || return 0
 	# the controls: field 10's picture, its row 100's colours, its line 100's sound changed in the firmware's RAM (the harness alone sees
 	# it); pad 1's A wanted too; D0 an output in a cycle not the cart's; the display list's first byte; WSYNC released early

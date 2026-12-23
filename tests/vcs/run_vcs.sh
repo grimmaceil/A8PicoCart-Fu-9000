@@ -1,7 +1,7 @@
 #!/bin/bash
 # The 2600 core (vcs/) in tests/cores' harness, on the PC and on the Cortex-M0+:
 #   - mka26.py's made-up cartridges, every pixel of their lines against what the TIA's rules give: a colour a line, NUSIZ, RESP0 in mid-picture,
-#     HMOVE, the playfield, the 15 collisions, the switches, the paddles, all of AUDC's tones, a bank's mark for each board; on the four
+#     HMOVE, the playfield, the 15 collisions, the switches, the paddles, the second buttons, all of AUDC's tones, a bank's mark for each board; on the four
 #     Ataris; the 6507, the timer and the ports ("cpu"); how a PAL game is told; and what the rules leave open or was wrong here at first
 #     ("odd"), as Stella 7.0 shows it (vcs/UPSTREAM.md: the comparison)
 #   - with A26_DIR (a folder of the user's own games, *.bin or *.a26, never in the repo; without it SKIP): the speed gate's games, known by
@@ -37,12 +37,29 @@ for n in $names; do
 	case $n in pal | back | novs) ;; *) look $n 9 ;; esac
 done
 for n in tia tone0 tone2 tone3 tone5 tone6 tone8 tone12; do python3 "$HERE/mka26.py" sound $n "$T/$n/sound.bin"; done
-# the sticks, the other button, START (RESET) and SELECT; the keys L, R, C flip both difficulties and the colour
-SCRIPT="1:0=A7 1:2=0 1:3=6 2:k=0 3:k=28 4:k=12" look tia 9 porta=A7 trig1=0 consol=6 sw=F7
+# the sticks, the other fire button, OPTION (RESET) and SELECT; the keys L, R, C flip both difficulties and the colour
+SCRIPT="1:0=A7 1:2=0 1:3=3 2:k=0 3:k=28 4:k=12" look tia 9 porta=A7 trig1=0 consol=3 sw=F7
 SCRIPT="1:0=5C 1:1=0 1:3=5 2:k=28 3:k=28" look tia 9 porta=5C trig0=0 consol=5
 SCRIPT="1:6=14 1:7=50 1:8=2 1:9=32" look pots 9 pot=14,50,02,32		# (the core has 127 cycles a count, not 126 2/3: a line late for some)
 SCRIPT="1:6=14 1:7=50 1:8=2 1:9=32" look pots 36100 pot=14,50,02,32	# ten minutes after the last HMOVE, its age fits an int no longer
-SCRIPT="8:1=0 9:1=1" look cpu 9 lat0=0							# fire, let go before the frame: latched
+SCRIPT="8:1=0 9:1=1 9:3=6" look cpu 9 lat0=0 consol=6				# fire, let go before the frame: latched. START is no switch
+# the second buttons (the design's section 5), held for 100 frames: the lines (INPT0-3: bits 0-3, 1 up) of a program that looks for them, of one that
+# doesn't, and Omega Race's way, which is the first's the other way round. Plain sticks: up, SHIFT port 1's, START port 2's (in the second
+# program nothing: a plain stick stays one). Then two Joy2B+ (POT 1 at rest, 228 a button down): up, buttons 2 and 3 of both, SHIFT, and up again
+while read -r b n s; do
+	SCRIPT="$s" look hb0 119 btn=$b
+	SCRIPT="$s" look hbno 119 btn=$n
+	SCRIPT="$s" look hbfa 119 btn=$(printf %X $((0x$b ^ 15)))
+done <<< "F 0
+D 0 20:4=F7
+7 0 20:3=6
+F F 1:6=1 1:7=1 1:8=1 1:9=1
+D D 1:6=1 1:7=1 1:8=1 1:9=1 20:6=E4
+E E 1:6=1 1:7=1 1:8=1 1:9=1 20:7=E4
+7 7 1:6=1 1:7=1 1:8=1 1:9=1 20:8=E4
+B B 1:6=1 1:7=1 1:8=1 1:9=1 20:9=E4
+D D 1:6=1 1:7=1 1:8=1 1:9=1 20:4=F7
+F F 1:6=1 1:7=1 1:8=1 1:9=1 20:4=F7 20:3=6 60:4=FF 60:3=7"
 # the four Ataris' rows and hues (the design's section 5): an NTSC game's, and a PAL one's, known by eight frames of 312 lines
 MACH=5 look tia 9
 for m in 0 1; do MACH=$m look tia 9 hues=0EF334567899AABD; done

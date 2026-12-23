@@ -39,13 +39,13 @@ Pi2600 draws for a display of its own, from a ROM in RAM. Here the host is an At
 | HMOVE by its pulses, also when HMxx or a strobe comes amid them (Cosmic Ark's stars); its 8 black pixels if a register is free | the whole motion at once, no black |
 | A copy that has begun goes on after a strobe or NUSIZx (in its new size), RESPx leaves the main copy out of its line | the whole line anew |
 | AUDC 2, 6, 10, 14 clocked twice in 31, 18 and 13 apart; 15 by the 5-bit register's ones | once in 31; the register at a third |
-| Paddles, WSYNC past a line's end, a mirrored playfield told at the middle | none |
+| Paddles and second buttons (INPT0-3), WSYNC past a line's end, a mirrored playfield told at the middle | none |
 
 ## Stella
 
 **Stella** is the reference: what the 2600 does, down to the cycle, was taken from what it does, and its table of the boards'
 byte patterns is used (`sigs` in `vcs_core.cpp`), and its test for the extra RAM, a bank's first 128 bytes there twice (Pi2600
-wants all 256 the same, which Dig Dug's aren't):
+wants all 256 the same, which Dig Dug's aren't), and how it tells a program that looks for a Genesis pad's second button (INPT1):
 
     https://github.com/stella-emu/stella
     release 7.0
@@ -115,6 +115,8 @@ What still differs. Each original that isn't equal is in this list; the others w
 - An object that starts while a late HMOVE's pulses still run stands a pixel off: 2 pixels in 1 frame of Treasure Island. A ball
   that CTRLPF narrows while it is under way in the blank is a pixel too wide: Moon Patrol's, in the background's colour.
 - A register written between a line's two sound clocks counts for both: the level is one a line.
+- With nothing plugged in, INPT0-3 of a program that tests INPT1 read as charged, so that SHIFT and START can be its second buttons: 35 paddle
+  and keypad games of the collection look different while they have neither (added after the comparison above).
 - At power-on the fire buttons' latches read as not pressed, in Stella as pressed: Space Jockey reads them before it clears them.
 - What Stella makes up differs each time: Pitfall II's random numbers, a RAM's bytes at power-on (Video Life), a read of a
   cartridge RAM's write addresses (Crack'ed).

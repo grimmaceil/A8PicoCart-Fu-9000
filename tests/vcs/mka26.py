@@ -3,7 +3,8 @@
     mka26.py DIR                           writes DIR/NAME.a26 for each, prints the names
     mka26.py NAME FRAME.ppm [KEY=VALUE..]  checks a frame that tests/cores/run.sh wrote of it. first=23 the TIA line of row 0; hues=, 16 hex digits,
                                            the hue shown for each; the inputs it ran on, in hex: porta=FF trig0=1 trig1=1 consol=7 sw=3F pot=E4,E4,E4,E4
-                                           lat0=1 (0: fire was let go before the frame) at=00 (novs: the number of row 0)
+                                           lat0=1 (0: fire was let go before the frame) at=00 (novs: the number of row 0) btn=F (hb0..: INPT0-3 as
+                                           they must read, bits 0-3)
     mka26.py sound NAME sound.bin          checks its two tones, all frames but the first two
 What a line must be is worked out here by painting spans, from the TIA's documented rules and numbers, not the way the core makes it:
 a write that ends at CPU cycle T comes at pixel 3 T - 68; RESPx there puts a player 5 pixels on, RESMx and RESBL a missile or the ball 4;
@@ -113,6 +114,10 @@ def black(r, latch=0):          # the lines to 22 with everything off (latch: $4
     r.poke((GRP0, 0), (GRP1, 0), (GRP0, 0), (ENAM0, 0), (ENAM1, 0), (ENABL, 0), (VDELP0, 0), (REFP0, 0)), r.strobe(HMCLR), r.next()
     r.poke((COLUP0, C0), (COLUP1, C1), (COLUPF, CF), (COLUBK, B)), r.next()
     r.skip(22), r.poke((VBLANK, latch)), r.next()
+
+
+def switches(inp):              # SWCHB: RESET (bit 0) is OPTION, CONSOL's bit 2; SELECT is SELECT, bit 1 in both
+    return (inp['sw'] & 0xFC) | (inp['consol'] & 2) | (inp['consol'] >> 2 & 1)
 
 
 def tia(inp):
@@ -237,7 +242,7 @@ def tia(inp):
 
     # the switches: each port's two halves, the buttons, as hues
     a = (inp['porta'] << 4 | inp['porta'] >> 4) & 255
-    s = (inp['sw'] & 0xFC) | (inp['consol'] & 3)
+    s = switches(inp)
     for port, v in (0x280, a), (0x282, s):
         r.op(LDA, port), r.b(0x29, 0xF0), r.strobe(COLUBK), r.next(v & 0xF0)
         r.op(LDA, port), r.b(0x0A, 0x0A, 0x0A, 0x0A), r.strobe(COLUBK), r.next(v << 4 & 0xF0)
@@ -462,7 +467,7 @@ def cpu(inp):
         poke(0x296, 0x6B), r.pad(2 + d), r.op(LDA, 0x284), r.next()
         show(v)
     # the RIOT's ports: a bit made an output reads as it was written (port A's: a stick pulls it down), the others as the pins are
-    a, s = (inp['porta'] << 4 | inp['porta'] >> 4) & 255, (inp['sw'] & 0xFC) | (inp['consol'] & 3)
+    a, s = (inp['porta'] << 4 | inp['porta'] >> 4) & 255, switches(inp)
     for port, o, d, v in (0x280, 0xA5, 0xF0, a & (0xA5 | 0x0F)), (0x282, 0x10, 0x34, 0x10 | s & ~0x34):
         poke(port + 1, d), poke(port, o), r.next()
         show(v, LDA, port & 255, 2), show(d, LDA, port + 1 & 255, 2)
@@ -502,10 +507,10 @@ def pots(inp):
     r.b(0xA2, 200)
     loop = r.here()
     for i, reg in enumerate((COLUBK, COLUPF, COLUP0, COLUP1)):
-        r.b(0xA5, 8 + i, 0x29, 0x80, 0x85, reg)                 # LDA INPTi, AND #$80
+        r.b(0xA9, 0x80, 0x25, 8 + i, 0x85, reg)                 # LDA #$80, AND INPTi: no test of INPT1 as a button's (hb), so 228 is a line with nothing on it
     r.b(0x85, WSYNC, 0xCA, 0xD0, loop - r.here() - 5 & 255)
     for y in range(200):                                        # a paddle (POT1, 0, 3, 2) is up after 5/3 lines a count, 228 never
-        c = [0x80 if pot < 228 and 76 * (y + 1) - 5 + (5 if y else 2) + 8 * i + 3 > pot * 76 * 5 / 3 else 0
+        c = [0x80 if pot < 228 and 76 * (y + 1) - 5 + (5 if y else 2) + 8 * i + 5 > pot * 76 * 5 / 3 else 0
              for i, pot in enumerate(inp['pot'][p] for p in (1, 0, 3, 2))]
         r.want[31 + y] = paint(c[0], (16, 32, c[1]), (96, 32, c[1]), (117, 8, c[3]), (99, 8, c[2]))
     r.line, r.t = 231, 4
@@ -513,6 +518,33 @@ def pots(inp):
     r.end()
     rom = bytearray(4096)
     r.put(rom, 0)
+    return rom, r
+
+
+# How a program tests INPT1 for a second button: BIT, AND, LDY, LDA, LDX of $09 or $39, then BPL, BMI, AND #, ROR, STY, STA, STX (Stella's signatures
+# for a Genesis pad's); and what is near it: a table of numbers in Space Voyage has 24 29 30
+TESTS = (0x24, 0x09, 0x10), (0x25, 0x39, 0x30), (0xA4, 0x39, 0x29), (0xA5, 0x39, 0x6A), (0xA6, 0x09, 0x8C), (0x24, 0x39, 0x8D), (0xA5, 0x09, 0x8E)
+NEAR = bytes((0x24, 0x29, 0x30, 0xA5, 0x19, 0x10, 0x23, 9, 0x10, 0x26, 9, 0x10, 0xA3, 9, 0x30, 0xA7, 9, 0x30, 0xA5, 8, 0x30, 0xA5, 0x49, 0x30, 0xA5, 9, 0x50, 0xA5, 9, 0x8B, 0xA5, 9, 0x8F, 0xA5, 9, 0x85))
+
+
+def hb(inp, test, size=4096, rest=15):
+    """The second buttons, as homebrew reads them: INPT0-3, a line of the picture each, and VBLANK never lets the lines go, so one held down
+    must stay down. 12K: Omega Race's way, whose grip charges a line; there VBLANK does let them go, and the next cycles read them too"""
+    r = Rom(0xF300)
+    fa = size == 12288
+    b = inp.get('btn', rest)
+
+    def read(b):
+        for i in range(4):
+            r.b(0xA2, i, 0xB5, 8, 0x29, 0x80), r.strobe(COLUBK), r.next((b >> i & 1) << 7)         # LDX #i, LDA INPT0,X, AND #$80: no test either
+
+    black(r, 0x80 * fa)
+    if fa:
+        read(0), r.poke((VBLANK, 0))
+    read(b), r.skip(200), r.next(), read(b), r.end()
+    rom = bytearray(size)
+    r.put(rom, size - 4096)
+    rom[0x1FE:0x1FE + len(test)] = test                         # (across two sectors, in the first bank)
     return rom, r
 
 
@@ -621,6 +653,8 @@ def dpc(_):
 W = 0x100
 ROMS = {
     'tia': tia, 'odd': odd, 'cpu': cpu, **{n: lambda _, n=n: tones(n) for n in TONES if n != 'tia'}, 'pots': pots, 'pal': pal, 'back': back, 'novs': novs, 'dpc': dpc,
+    **{'hb%d' % i: lambda inp, t=t: hb(inp, bytes(t)) for i, t in enumerate(TESTS)},
+    'hbno': lambda inp: hb(inp, NEAR, rest=0), 'hbfa': lambda inp: hb(inp, bytes(TESTS[3]), 12288, 0),
     '2k': lambda _: marks(2048 + 2048, 0xF800, (0,), [([0xF610], M[1]), ([0xFFF0], M[2])], [(0xE10, M[1]), (0xFF0, M[2])]),      # (make() takes its half)
     '4k': lambda _: marks(4096, 0xF800, (0,), [([0xF010], M[1]), ([0xF7F0], M[2])], [(0x010, M[1]), (0x7F0, M[2])]),
     'f8': lambda _: banks4(2, lambda i: [0xFFF8 + i]),

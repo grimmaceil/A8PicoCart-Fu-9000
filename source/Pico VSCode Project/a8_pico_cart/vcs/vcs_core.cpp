@@ -353,6 +353,15 @@ const char *vcs_open(void *heap, const uint16_t *list, uintptr_t base, uint32_t 
 	if (k < 0)
 		return "Not a 2600 cartridge's size";
 	s->kind = k;
+	// Does the program look for a second button? BIT, AND, LDY, LDA, LDX of INPT1, $09 or $39, then BPL, BMI, AND #, ROR, STY, STA, STX (as Stella
+	// tells a Genesis pad's games). On CBS's board that is Omega Race, for the Booster Grip: its lines are open, and a button charges one
+	uint32_t w = 0, two = 0;
+	for (uint32_t i = 0; i < size && !two; i++) {
+		w = w << 8 | s->rom(i);
+		uint32_t o = w >> 16 & 255, n = w >> 8 & 255, t = w & 255;
+		two = (n == 9 || n == 0x39) && (o - 0x24 < 2 || o - 0xA4 < 3) && ((t & 0xDF) == 0x10 || t == 0x29 || t == 0x6A || t - 0x8C < 3);
+	}
+	s->own = !two ? 15 : k == K_FA ? 16 : 0;
 	int b = spots[k].b;
 	s->bank = b && s->rom(b * 4096 + 0xFFD) & 16 ? b : 0;	// (Racer's last bank has no start address in the window: its first has)
 	s->e0[0] = 4, s->e0[1] = 5, s->e0[2] = 6;
@@ -386,6 +395,16 @@ void vcs_main(void)
 		s->sw ^= cv.key == 0x00 ? 0x40 : cv.key == 0x28 ? 0x80 : cv.key == 0x12 ? 8 : 0;	// L, R: difficulty; C: colour, black and white
 		for (int i = 0; i < 2; i++)
 			s->lat[i] &= cv.raw[RAW_TRIG0 + i] << 7;
+		// INPT0-3 are POT1, 0, 3, 2: each port's pins 5 and 9, the same on both machines. A Joy2B+'s lines rest charged and its button grounds one: 2
+		// pin 9, 3 pin 5; SHIFT grounds port 1's pin 9, START port 2's. A plain stick's never charge: they count as charged if the program looks
+		// for that button, until a count says that something is there
+		uint32_t down = (~cv.raw[RAW_SKSTAT] >> 2 & 2) | (~cv.raw[RAW_CONSOL] & 1) << 3;
+		for (uint32_t i = 0; i < 4; i++) {
+			uint32_t p = cv.raw[RAW_POT0 + (i ^ 1)];
+			s->own |= (p < VPAD_POT_OPEN) << i;
+			p = down >> i & 1 ? VPAD_POT_OPEN : s->own >> i & 1 ? p : 0;
+			s->pot[i] = s->own & 16 ? (p < VPAD_POT_OPEN) * VPAD_POT_OPEN : p;
+		}
 		if (s->t0 + s->T - s->mt > 99999)				// the last HMOVE's age, in clocks, would leave an int after ten minutes
 			s->mt += 65536;							// (a multiple of 4 cycles: the stars go by its pulses' phase)
 		s->run();
