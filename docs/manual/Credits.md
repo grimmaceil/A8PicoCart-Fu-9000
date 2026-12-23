@@ -47,6 +47,8 @@ From the original A8PicoCart manual (revision 3, 30/9/2023):
 
 - **InfoNES** by Jay Kumogata (Jay's Factory): the NES emulator. Its
   v0.93J files are under the GNU GPL version 2 (its `readme.html`: "GPL2").
+  His repository, with a later version:
+  https://github.com/jay-kumogata/InfoNES
 - **pico-infones** by Shuichi Takano: InfoNES on the Raspberry Pi Pico
   (GPL version 3): https://github.com/shuichitakano/pico-infones
 - **pico-infonesPlus** by Frank Hoedemakers and PicoPlus-devel, where the
