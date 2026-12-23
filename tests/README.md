@@ -998,6 +998,7 @@ run, in minutes.
     python tests/bench.py altirra                       # tests/altirra/run_all.py, in parts
     python tests/bench.py all --uf2 FILE [--map FILE]   # both
     python tests/bench.py ghdl [--dry]                  # tests/ghdl: the video player on the fault core, NTSC and PAL
+    python tests/bench.py cores --core PROG --roms DIR  # tests/cores: a core's speed gate, a job a ROM (Game Boy, 2600)
     [--hosts FILE]   # default .superpowers/bench-hosts.json
 
 From Git Bash on the notebook (Python's standard library, ssh, and bash for
