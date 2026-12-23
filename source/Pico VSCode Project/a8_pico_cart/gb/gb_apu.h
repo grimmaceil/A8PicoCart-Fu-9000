@@ -1,60 +1,42 @@
 /**
- * minigb_apu is released under the terms listed within the LICENSE file.
- *
- * minigb_apu emulates the audio processing unit (APU) of the Game Boy. This
- * project is based on MiniGBS by Alex Baines: https://github.com/baines/MiniGBS
+ * The Game Boy's sound for POKEY: gb_apu.c, which has the use. From minigb_apu, (c) 2017 Alex Baines, (c) 2019 Mahyar Koshkouei,
+ * https://github.com/baines/MiniGBS, in pico-gameboy's version, (c) 2023 Ilya Maslennikov,
+ * https://github.com/xrip/pico-gameboy ef43fce. MIT: LICENSE. Modified 2026 for A8PicoCart
  */
-
-#pragma once
-#ifdef __cplusplus
-extern "C" {
-#endif
+#ifndef __GB_APU_H__
+#define __GB_APU_H__
 
 #include <stdint.h>
 
-#define AUDIO_SAMPLE_RATE	44100
+#define APU_LINES	262		// levels a frame, one an NTSC field's scan line
+#define APU_SAMPLE	268		// clocks of 4,194,304 Hz each: 70,216 of a frame's 70,224
 
-#define DMG_CLOCK_FREQ		4194304.0
-#define SCREEN_REFRESH_CYCLES	70224.0
-#define VERTICAL_SYNC		(DMG_CLOCK_FREQ/SCREEN_REFRESH_CYCLES)
+struct apu_chan {
+	uint8_t on;				// NR52's bit: started, and stopped by neither its length nor its sweep nor its DAC
+	uint8_t vol;			// 0-15, the envelope's now; the wave's: NR32's 0-3
+	uint8_t env;			// envelope steps until the next change
+	uint8_t pos;			// the duty's step, 0-7; the wave's, 0-31
+	uint8_t gain;			// 0-16: NR50's and NR51's share of it, both sides added
+	uint16_t len;			// 256 Hz ticks left
+	uint16_t freq;			// NR13 and NR14's 11 bits; the noise's NR43
+	int32_t left;			// clocks until its next step
+};
+struct apu {
+	uint8_t reg[0x30];		// $FF10-$FF3F as written
+	struct apu_chan ch[4];
+	uint16_t k;				// levels made of this frame
+	uint16_t seq_left;		// clocks until the 512 Hz sequencer's next step
+	uint8_t seq;			// its step, 0-7
+	uint8_t sweep, sweep_on;	// channel 1's: steps left, running
+	uint16_t sweep_freq;
+	uint16_t lfsr;
+};
 
-#define AUDIO_SAMPLES		((unsigned)(AUDIO_SAMPLE_RATE / VERTICAL_SYNC))
-#define AUDIO_BUFFER_SIZE_BYTES (AUDIO_SAMPLES*4)
+void audio_init(struct apu *mem);
+// t: clocks since the frame began. r: $FF00's register, 0x10-0x3F
+uint8_t audio_read(uint32_t t, uint8_t r);
+void audio_write(uint32_t t, uint8_t r, uint8_t v);
+void audio_frame(void);		// the frame's last levels, then cv.snd[0] and cv.k are ready
+void audio_begin(void);		// the next frame's cv is filled
 
-/**
- * Fill allocated buffer "data" with "len" number of 32-bit floating point
- * samples (native endian order) in stereo interleaved format.
- */
-void audio_callback(void *ptr, int16_t *data, size_t len);
-
-/* Synthesis synced to emulated CPU register writes (PCM / wave RAM). */
-extern uint32_t gb_audio_cycles;
-void audio_frame_begin(int16_t *data);
-void audio_frame_end(void);
-
-/**
- * Read audio register at given address "addr".
- */
-uint8_t audio_read(const uint16_t addr);
-
-/**
- * Write "val" to audio register at given address "addr".
- */
-void audio_write(const uint16_t addr, const uint8_t val);
-
-/**
- * Initialise audio driver.
- */
-void audio_init(void);
-
-#ifdef HWAY
-/**
- * Hardware AY-3-8910: the channel state to the chips (once a frame, after
- * audio_callback()).
- */
-void audio_hway_update(void);
-#endif
-
-#ifdef __cplusplus
-}
 #endif

@@ -22,3 +22,34 @@ shows every edit:
 - `LICENSE`: ours, the five projects' notices over the one licence text. The
   two e-mail addresses in minigb_apu's have `at` for the sign, as
   `tests/check_private.py` lets no address into the repository.
+- `gb_core.c`: ours, the glue to the cart (`cvideo.h`).
+
+## What changed, and after whom
+
+`peanut_gb.h`, 4,045 lines to 940. What the cart doesn't use is out: the boot
+ROM, interlace and frame skip, 12 colours, the serial and error callbacks, the
+library's own interface.
+
+| Now | Before | After |
+|---|---|---|
+| The address space is a table of 512-byte pieces, `mem`: a byte is one load from it, with the game's sectors in place in the flash, wherever the file has them. Only `$FF00` on is a function | a function for every access, its `switch` by address, a callback for the ROM | ours |
+| `__gb_run` runs from event to event (the LCD's next mode, TIMA's overflow, a serial byte). An opcode only counts down `left`; the time is `ev - left`, DIV and TIMA are worked out when they are read. An access to `$FF00-$FF7F` sees its own machine cycle | every opcode adds to the counters of all of them and tests each | CrankBoy's batch |
+| The flags are the last result and its operands, worked out when asked for | four bits stored by every opcode | ours |
+| The opcodes by macros, a line each; 11 that don't exist lock the processor up and the rest runs on | `gb_error`, then undefined | ours; the hardware (Pan Docs) |
+| A line is drawn 16 pixels at a time: two table lookups turn a tile's row into pixels (the second table mirrors it), the palette goes over a word at once | a pixel at a time | CrankBoy's lookup. Its table has the palette in it and is made again when that changes; ours needs no remaking, for games that change it every line |
+| The first ten sprites in OAM's order, whatever their X, then by X; drawn from the front, a pixel taken stays taken, also by one that hides behind the background | the ten leftmost, from the back | pico-gameboy; CrankBoy's mask of taken pixels |
+| The window starts at the line where LY is WY while it is on | from WY as it was at the frame's start, down | pico-gameboy |
+| VBlank's interrupt comes 32 clocks after LY is 144 | with it | pico-gameboy |
+| A STAT interrupt comes when a condition starts to hold and none did | at each condition | the hardware (Pan Docs) |
+
+`gb_apu.c`, 776 lines to 330, on pico-gameboy's register behaviour:
+
+| Now | Before | After |
+|---|---|---|
+| A mono level 0-60 a scan line, 262 a frame, for POKEY | 16-bit stereo | ours |
+| Lengths, envelopes and the sweep go by the 512 Hz sequencer | a counter each, every sample | the hardware (Pan Docs) |
+| A period in clocks | a frequency in Hz, by a division | ours |
+| A write takes effect at its own time in the frame | the same | pico-gameboy |
+| A level is a channel's mean over its scan line; a pitch over half of the lines' rate is its mean | a box over a few samples; the same | pico-gameboy |
+| A volume written while the channel plays ("zombie mode") | the same | minigb_apu |
+| pico-gameboy's AY and SN76489 output | out | |
