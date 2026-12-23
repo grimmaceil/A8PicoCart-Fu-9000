@@ -249,7 +249,7 @@ static bool reader_rom_ok(void)
 }
 
 #define CART_CMD_OPEN_ITEM			0x00	// $D501: 0 a folder, 1 a cartridge, 2 an XEX, 3 a disk, 4 an error (its text at $D502), 6 a
-											// video (a NES game too: the same launch), 7 a text, 8 a CAS, 9 the type list (cart_pick:
+											// video (a console's game too: the same launch), 7 a text, 8 a CAS, 9 the type list (cart_pick:
 											// $D502 how many, $D503 1)
 #define CART_CMD_READ_CUR_DIR		0x01
 #define CART_CMD_GET_DIR_ENTRY		0x02	// entry n's name at $D502, its margin; $D501 1: a type list's line of the line above's group
@@ -284,7 +284,7 @@ int boot_rom_atr_mode;
 
 #define CART_TYPE_NONE				0
 #define CART_TYPE_BIG				34	// a cartridge image: served from flash (bigcart.h, bc800.S)
-#define CART_TYPE_GAME				251	// a .NES opened for its session (game_open)
+#define CART_TYPE_GAME				251	// a console's game opened for its session (session.c: game_open)
 #define CART_TYPE_VIDEO				252	// an .A8V opened for the video player
 #define CART_TYPE_ATR_400			253	// ATR mounted for the 400/800 ATR mode
 #define CART_TYPE_ATR				254
@@ -3089,7 +3089,7 @@ void atari_cart_main()
 					}
 				}
 				else if (is_game_file(entry[n].filename))
-				{	// a NES game: launched as a video is (the 6502 knows no file types: it acts on
+				{	// a console's game (session.c): launched as a video is (the 6502 knows no file types: it acts on
 					// the answer). Never the Atari cartridge loader's, nor its type list. Not remembered
 					bigcart_forget();	// (the session uses cart_ram)
 					if (game_open(path, (char *)&cart_d5xx[0x02]) == 0) {

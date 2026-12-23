@@ -102,7 +102,7 @@ void vtrace_dump(vtrace_t *t);	// ... and the video trace to /VIDTRACE.TXT
 #define vtrace_dump(t) ((void)0)		// (nor a video trace)
 #endif
 void banner_chunk(unsigned char *d5);	// banner.c: the menu's banner, chunk d5[0] (CART_CMD_BANNER)
-int is_game_file(char *filename);			// session.c: a NES game, by its name (the menu's list, OPEN_ITEM)
+int is_game_file(char *filename);			// session.c: a console's game, by its name (the menu's list, OPEN_ITEM)
 int game_open(const char *path, char *msg);	// ... OPEN_ITEM on it: 0, or -1 with the menu's message in msg
 void game_run(void);						// ... ACTIVATE after it: the session, back at its QUIT
 void cmd_watch(int cmd);					// atari_cart.c: the command watchdog on (CMD_WATCHDOG_MS, then "Pico stalled")

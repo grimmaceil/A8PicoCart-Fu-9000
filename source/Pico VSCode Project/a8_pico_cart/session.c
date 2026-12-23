@@ -74,7 +74,7 @@ int nes_frame(uint8_t pad[2], int drawn)
 // FatFs's one-byte read a sector, FF_FS_TINY's fil.sect its place, 2 bytes a sector at cart_ram's start, the sums at
 // the menu's setup, then the cart's passes at 125 MHz through the uncached window: "Flash check failed" and the
 // rest are the cart's messages; its places, the list and bc_env_t, arena.h's assert), the list to the NES row's
-// place, the feed forgotten (no read-ahead for it), the emulator's RAM code copied in (ov_load(nes): .nes_ram, at the
+// place, the feed forgotten (no read-ahead for it), the emulator's RAM code copied in (ov_load(nes): .ov_nes, at the
 // menu's flash clock, before nes_start, the emulator's first code), the emulator reset on the list (nes_start: the
 // program's and the graphics' views, both read in place), then the transport (vid_session_open) and the NES's part
 // of it (ns_open: the bottoms, two slots a field, session.h). The file isn't written while a session runs (no
