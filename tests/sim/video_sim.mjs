@@ -73,7 +73,7 @@
  * 6), the same launch with the NES player (nplayer.h: its labels and bytes in vplayer's place here; it writes
  * the record, PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE and POT0-3, to $D5E0-$D5E9 a field, one a blank line,
  * and POTGO after the pots, and the sticks, PORTA to $D5E0, every scan line: Task E4; no key stop), the emulator on core 0
- * (nes_run: the flash at 125 MHz) a field a NES frame, one to one (Task P2: NES line y on scan line y + 8, NTSC's
+ * (nes_run: the flash at the menu's 62.5 MHz) a field a NES frame, one to one (Task P2: NES line y on scan line y + 8, NTSC's
  * 8-231 on 16-239, PAL's 0-238 on 8-246; the display list ANTIC fetches, every byte, the machine's as nes_dlist
  * makes it, written here from the design's table, the JVB on 240 or 247), a field over two ring slots: the slot core
  * 1 enters at each VID_FIELD the one of the four stamped within 2 us of the write (exactly one), its top for the

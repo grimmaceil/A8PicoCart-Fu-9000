@@ -2469,7 +2469,7 @@ static void video_fault_paint(void);
 // place this firmware's pins do other than the cart's, and only to release them (the user, 2026-12-20)
 // In a session the fault goes into the trace (vtrace_t's fault on), which the button's start writes to /VIDTRACE.TXT:
 // the registers, and the firmware read through the cache with no line allocated (a hit shows the line as the core
-// had it) against the flash itself: a word that differs is a bad 125 MHz read, not a bug. This code is in RAM, so it
+// had it) against the flash itself: a word that differs is a bad flash read, not a bug. This code is in RAM, so it
 // evicts nothing. ~50 ms, once
 void __no_inline_not_in_flash_func(hardfault_report)(const uint32_t *frame, const uint32_t *r4)
 {
@@ -2880,8 +2880,7 @@ static void right_slot_release(void)
 
 // Flash code (RAM until v0.0.5: 6,224 bytes and 77 veneers; the RAM design §7). Nothing of it runs with the flash off
 // its menu setup: the fast divider is set only in RAM functions that go on into their loops (bc8_enter,
-// bc_xex_enter) or back through bc_leave (bc8_preflight), and in nes_run, whose emulator runs from flash at it on
-// purpose (tests/ram_only.sh checks bc_ssi's callers); core 1 is in reset or in RAM between commands; flash writes
+// bc_xex_enter) or back through bc_leave (bc8_preflight; tests/ram_only.sh checks bc_ssi's callers); core 1 is in reset or in RAM between commands; flash writes
 // are the SDK's RAM code. ACTIVATE's way to a loop is a few dozen instructions more from flash, a few us of cache
 // misses at the menu's 62.5 MHz against the 0.18 ms a 400/800's OS gives bank 3 (bigcart_park)
 void atari_cart_main()

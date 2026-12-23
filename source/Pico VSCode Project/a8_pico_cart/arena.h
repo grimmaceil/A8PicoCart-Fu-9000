@@ -71,7 +71,6 @@
 // bc_env_t at BC8_ENV_AT (bigcart.h): in the windows and the emulator's heap, both written only after it (nes_open:
 // the list copied here, nes_start, the windows). /NESTIME.TXT's text at 0 after the session, the windows dead
 #define AR_NES_HEAP		(AR_VID_IMG + 2 * VID_BLOCK)						// 44,352: nes_alloc's NES_HEAP
-#define AR_NES_ENV		(AR_NES_HEAP + NES_HEAP)							// 71,272: bc_env_t, to 71,620
 #define AR_NES_BOT		(AR_VT + sizeof(vtrace_t))							// 88,372: 4 x NES_BOT_SIZE, 9,504
 #define AR_NES_SEC		(AR_NES_BOT + 4 * NES_BOT_SIZE)						// 97,876: NES_SECTORS x 2, 4,098
 #define AR_NES_END		((AR_NES_SEC + NES_SECTORS * 2 + 3) & ~3u)			// 101,976 (in words: AR_WORK's)
@@ -84,9 +83,9 @@ _Static_assert(AR_VT % 4 == 0 && AR_VT + A8_LOG * sizeof(vtrace_t) <= ARENA_SIZE
 _Static_assert(AR_VID_COLBK >= AR_VT + A8_LOG * sizeof(vtrace_t) && AR_VID_COLBK >= AR_BANK3 + BANK3_SIZE && AR_VID_LAST < ARENA_SIZE,
 	"a video's own above its trace and bank 3's RAM");
 _Static_assert(AR_WORK > AR_VID_LAST && AR_WORK % 4 == 0, "the menu's work area above a video's own (so above the trace and bank 3's RAM)");
-_Static_assert(AR_NES_HEAP % 4 == 0 && AR_NES_ENV % 4 == 0 && AR_NES_ENV + sizeof(bc_env_t) <= AR_VT && AR_NES_SEC % 4 == 0
+_Static_assert(AR_NES_HEAP % 4 == 0 && AR_NES_HEAP + NES_HEAP <= AR_VT && AR_NES_SEC % 4 == 0
 	&& NES_TIME_TEXT <= AR_VID_RING, "a NES session around the trace; /NESTIME.TXT's text over the windows");
-_Static_assert(BC8_SEC_AT + NES_SECTORS * 2 <= AR_VID_RING && BC8_ENV_AT >= AR_NES_HEAP && BC8_ENV_AT + sizeof(bc_env_t) <= AR_NES_ENV,
+_Static_assert(BC8_SEC_AT + NES_SECTORS * 2 <= AR_VID_RING && BC8_ENV_AT >= AR_NES_HEAP && BC8_ENV_AT + sizeof(bc_env_t) <= AR_NES_HEAP + NES_HEAP,
 	"the feed's list for a NES file in the windows, its read check's bc_env_t in the emulator's heap: both after the check");
 _Static_assert(AR_NES_BOT % 4 == 0 && NES_BOT_SIZE % 4 == 0 && AR_NES_BOT >= NES_BOT_AT, "the bottoms' blocks in words, their views inside cart_ram");
 _Static_assert(AR_BANK3 == 68928 && AR_VT == 71792, "words in pinned loops (tests/engine_identity.py): bank 3's RAM and the trace stay put");

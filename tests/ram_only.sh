@@ -14,14 +14,13 @@
 # fail the same check, or the check proves nothing.
 # The fast divider is set by bc_ssi alone (boot2 and the SDK's flash
 # writes set the normal one), so every bl to bc_ssi or its veneer must come
-# from RAM code (the bc_ functions above, USB's flash test) but nes_run's:
-# the emulator runs from flash at that clock on purpose. atari_cart_main is
-# flash code from v0.0.6: this proves that of its ACTIVATE paths (atr400_run,
-# the video, nes_run, emulate_cartridge: bigcart_run -> bc8_enter,
-# bigcart_feed_run -> bc_xex_enter, emulate_bank3) only the NES's runs flash
-# code at the fast divider: bc8_enter and bc_xex_enter set it in RAM and go
-# on into their loops, RAM to RAM (above). Its control: nes_run's call,
-# through a veneer, must be seen.
+# from RAM code (the bc_ functions above, USB's flash test). atari_cart_main
+# is flash code from v0.0.6: this proves that none of its ACTIVATE paths
+# (atr400_run, the video, nes_run, emulate_cartridge: bigcart_run ->
+# bc8_enter, bigcart_feed_run -> bc_xex_enter, emulate_bank3) runs flash code
+# at the fast divider: bc8_enter and bc_xex_enter set it in RAM and go on into
+# their loops, RAM to RAM (above). (nes_run did to v0.0.25, whose ELF fails
+# here: the flash stopped answering on the user's 800.)
 # (Until the merge of bank3 and bigcart1 this checked the flash read
 # measurement's fm_* functions too, USB 'M': removed then, for RAM.)
 # The engine (bc800.S; both machines' from v0.2.19) runs with nothing beside
@@ -94,14 +93,13 @@ caddr="$(grep -oE "^[0-9a-f]+ <$CONTROL>:" "$DIS" | cut -d' ' -f1)"
 if [ -z "$caddr" ] || [ -z "$(check "$caddr" "$CONTROL")" ]; then
 	echo "FAIL the control: $CONTROL (flash code) passes the check, or isn't in the build"; fails=$((fails+1))
 fi
-# bc_ssi's callers: RAM, or nes_run (its control)
-ssi_ram=0 ssi_nes=0
+# bc_ssi's callers: RAM
+ssi_ram=0
 while read -r addr name; do
 	case "$addr" in 20*) ssi_ram=$((ssi_ram+1)) ;; *)
-		if [ "$name" = nes_run ]; then ssi_nes=1; else echo "FAIL $name (flash, 0x$addr) calls bc_ssi: flash code at the fast divider"; fails=$((fails+1)); fi ;;
+		echo "FAIL ${name:-no function} (flash, 0x$addr) calls bc_ssi: flash code at the fast divider"; fails=$((fails+1)) ;;
 	esac
 done <<< "$(awk '/^[0-9a-f]+ <.+>:$/ { a = $1; f = substr($2, 2, length($2) - 3) } $2 == "bl" && $4 ~ /^<(__)?bc_ssi(_veneer)?>$/ { print a, f }' "$DIS" | sort -u)"
-[ "$ssi_nes" = 1 ] || { echo "FAIL the control: nes_run's call of bc_ssi (flash, through its veneer) not seen"; fails=$((fails+1)); }
 # the engine
 alone="$(python3 - "$DIS" <<'PY'
 import re, sys
@@ -178,7 +176,7 @@ PY
 )" || fails=$((fails+1))
 echo "$alone"
 if [ "$fails" -eq 0 ]; then
-	echo "ram_only: PASS ($checked bc_ functions in RAM call and read no flash; the control, $CONTROL, fails the check as it must; bc_ssi called by $ssi_ram RAM functions and, from flash, by nes_run alone)"
+	echo "ram_only: PASS ($checked bc_ functions in RAM call and read no flash; the control, $CONTROL, fails the check as it must; bc_ssi called by $ssi_ram RAM functions and none in flash)"
 else
 	echo "ram_only: FAIL ($fails)"; exit 1
 fi

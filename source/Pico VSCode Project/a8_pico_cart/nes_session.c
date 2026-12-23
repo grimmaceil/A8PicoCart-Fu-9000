@@ -122,18 +122,13 @@ int nes_open(const char *path, char *msg)
 	return 0;
 }
 
-// ACTIVATE after nes_open: the flash at 125 MHz (bigcart.h's divider: the emulator reads its code and the
-// game's program from flash all the time), core 1 serves the player, core 0 runs the emulator until the
-// session's QUIT; then the menu's setup again, and /NESTIME.TXT. Nothing may read flash while the SSI changes,
-// and core 1 enters its RAM loop through the SDK's flash trampoline: the clock changes while core 1 is still
-// in reset, with interrupts off (bigcart.c's bc8_preflight's way). In flash, as nes_open
+// ACTIVATE after nes_open: core 1 serves the player, core 0 runs the emulator until the session's QUIT; then
+// /NESTIME.TXT. The flash stays at the menu's 62.5 MHz: at 125 (to v0.0.25; the chip is rated 108) it stopped
+// answering minutes into a game on the user's 800, every read 0, and core 0 ran into a fault (/VIDTRACE.TXT,
+// 2026-12-23). An 8-byte cache miss is 28 flash clocks: ~0.22 us more each, ~1.2 ms a frame in Super Mario Bros 3
+// (5,000 misses; INFERRED). In flash, as nes_open
 void nes_run(void)
 {
-	bc_env_t *env = (bc_env_t *)(void *)&cart_ram[AR_NES_ENV];
-	bc_env_init(env);
-	uint32_t irq = save_and_disable_interrupts();
-	bc_ssi(BIGCART_FLASH_DIV, BIGCART_RX_DELAY);
-	restore_interrupts(irq);
 	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;	// core 1 first
 	vid_active = true;
 	multicore_launch_core1(video_core1);
@@ -149,11 +144,6 @@ void nes_run(void)
 	}
 	vid_active = false;
 	multicore_reset_core1();
-	cmd_watch(0xFF);	// ACTIVATE's (CART_CMD_ACTIVATE_CART), off at the loop's top after /NESTIME.TXT (cmd_done): a bc_leave
-						// that can't read flash again waits for it, a reboot and "Pico stalled", not a black screen for ever
-	irq = save_and_disable_interrupts();
-	bc_leave(env);		// the menu's 62.5 MHz, and its read check
-	restore_interrupts(irq);
 	bus_ctrl_hw->priority = 0;
 	scan_keep = true;	// the menu that comes back: keep the sample point
 	if (A8_LOG) {		// on nes_open's volume; the text in cart_ram, free now (the 6502 waits in RAM, polling once a field)
