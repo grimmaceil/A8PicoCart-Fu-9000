@@ -1100,7 +1100,7 @@ int __attribute__((noinline)) load_file(char *filename, uint8_t type, bool ask) 
 			pick_list(l, k);
 		}
 		else {	// no list: the type picked (allowed here), else the guess; refused here, the guess's message says why (never a
-			// silent start as another type: a 256K XEGS dump on an 800 with a right-slot cart isn't J(atari)Cart); no type that size
+			// silent start as another type: a remembered 256K XEGS dump on an 800 with a right-slot cart isn't J(atari)Cart); no type that size
 			if (!bt)
 				bt = bigcart_find(picked ? type : bigcart_guess(fsize));
 			const char *no = bt ? bigcart_refused(bt, right_slot_seen, !ras_mode) : "Unsupported ROM size ";

@@ -111,12 +111,14 @@ The list leaves out what can't run on this Atari:
   four (1, 44, 39, 104), 16K four (3, 45, 15, 105), 32K four (22, 52, 69,
   106), 64K seven (8, 9, 10, 11, 50, 70, 107), 128K five (43, 17, 41, 51,
   108), 1 MB two (42, 75); 256K and 512K one each (J(atari)Cart).
-  Where that takes the guess out, the first type left leads (a 16K lists
-  OSS 16K 034M first). Without a list the cart starts only the guess or
-  the type picked, never another type: so a 256K or 512K (only
-  J(atari)Cart left), a 40K, 2 MB or 4 MB (none left), and a Remember
-  start whose type this Atari now refuses get `Cart needs right slot
-  empty`.
+  Where that takes the guess out, the first type left leads and is
+  highlighted: OSS 16K 034M for a 16K, J(atari)Cart for a 256K or 512K
+  (before v0.3.23 those two got the message below). So RETURN twice starts
+  an XEGS dump as a type it isn't, and the list doesn't say why: take the
+  right slot's cartridge out. Without a list (a 40K, 2 MB or 4 MB: no type
+  left; a Remember start whose type this Atari now refuses) the cart
+  starts only the guess or the type remembered; if neither can run here:
+  `Cart needs right slot empty`.
 
 ## Supported cartridge types
 
