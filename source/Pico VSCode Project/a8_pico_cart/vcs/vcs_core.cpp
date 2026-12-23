@@ -3,8 +3,9 @@
  * is told, and cvideo.h's vcs_open and vcs_main. The TIA, the RIOT and the boards: vcs.h, whose head says what this follows:
  *     Pi2600, Copyright (C) 2026 Ivan Vettori, https://github.com/ivanvddr/Pi2600 (74ed86f), GNU General Public License v3.0;
  *     modified 2026 for A8PicoCart (vcs.h, UPSTREAM.md)
- *     Stella, Copyright (c) 1995-2024 Bradford W. Mott, Stephen Anthony and the Stella Team, https://github.com/stella-emu/stella,
- *     GPL v2: the boards' byte patterns (from MESS, it says), what the DPC does
+ *     Stella, Copyright (c) 1995-2024 Bradford W. Mott, Stephen Anthony and the Stella Team, https://github.com/stella-emu/stella
+ *     (release 7.0), GNU General Public License v2 or later: the boards' byte patterns, what the DPC does. Most of the patterns came to it
+ *     from MESS, by its own note: the MESS team's, now part of MAME, https://github.com/mamedev/mame
  * This program is free software under the GNU General Public License v3.0 (LICENSE, beside this file), without any warranty.
  *
  * All of this file, code and constants, runs from RAM (memmap_custom.ld's .ov_vcs); the state is in cvideo.h's heap.

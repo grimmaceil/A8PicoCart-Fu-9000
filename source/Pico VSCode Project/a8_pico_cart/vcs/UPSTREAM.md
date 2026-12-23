@@ -44,16 +44,22 @@ Pi2600 draws for a display of its own, from a ROM in RAM. Here the host is an At
 ## Stella
 
 **Stella** is the reference: what the 2600 does, down to the cycle, was taken from what it does, and its table of the boards'
-byte patterns is used (`sigs` in `vcs_core.cpp`; Stella credits MESS for most of them), and its test for the extra RAM, a bank's
-first 128 bytes there twice (Pi2600 wants all 256 the same, which Dig Dug's aren't):
+byte patterns is used (`sigs` in `vcs_core.cpp`), and its test for the extra RAM, a bank's first 128 bytes there twice (Pi2600
+wants all 256 the same, which Dig Dug's aren't):
 
     https://github.com/stella-emu/stella
-    Copyright (c) 1995-2024 by Bradford W. Mott, Stephen Anthony and the Stella Team, GNU General Public License v2
+    release 7.0
+    Copyright (c) 1995-2024 by Bradford W. Mott, Stephen Anthony and the Stella Team
+    GNU General Public License, version 2 or (at your option) any later version
+
+Stella credits most of the patterns to **MESS**, by the MESS team, since then part of MAME:
+
+    https://github.com/mamedev/mame
 
 None of its code is here: when a write takes effect, how HMOVE's motion and its longer blank depend on the cycle, where a
 strobed object appears, the DPC's functions and the boards F0, JANE, FC and 0FA0 are written anew from its behaviour.
 
-### Compared, 2026-12-23
+### Compared, 2026-12-23 (the core as it is here, after its review)
 
 The core was laid beside Stella 7.0 (build 8005, the released program, run without a window by its debugger's scripts): the same
 file, the same inputs (RESET, then both sticks and buttons at random for 400 frames), the same CPU cycle; at 54 moments of
@@ -66,6 +72,17 @@ versions, prototypes, hacks, copies):
 | Originals | 623 | 609 | 590 | 594 |
 | Others | 1,577 | 1,507 | 1,461 | 1,475 |
 
+For the two to run the same program, the core was built with four things as Stella has them, and the table is that build's:
+
+- The bank at power-on, which a real board leaves to chance: Stella's own choice for each file. Of 486 files with switched 4K banks
+  139 begin elsewhere here, nearly all of them F6, Stella in bank 0 and this core in 3. Those 139 were run on this core from its own
+  bank and from bank 0, 600 frames each with the same inputs: 133 show the same pictures, the 48 originals among them.
+- The timer and the status register at power-on: Stella's values.
+- The fire buttons' latches: looked at only when the program reads them, nearly as in Stella; this core looks once a frame as well.
+- On Tigervision's boards (3F) a write to $02 or $03 goes to the board alone in Stella and doesn't reach WSYNC or RSYNC. As the core
+  is, with the 6507 stopped there, Polaris and Springer have other registers in all their moments, another cycle in nearly all and
+  other RAM in 8 and 10, and still no pixel differs; the other five originals on that board are equal in everything.
+
 Not played: the Supercharger's tapes. "Equal" is what the core draws before its own two limits, which are the host's: a fifth
 colour in a line, and HMOVE's 8 black pixels where all four registers are taken. They change no pixel in 434 of the 609
 originals, under 1 % in 143, 1 to 3 % in 20 and more in 12 (Congo Bongo 6.5 %, Atari Video Cube 20 %, the colour bars of test
@@ -77,10 +94,21 @@ What was wrong here and was put right by it: NUSIZx, RESMx and RESPx amid a copy
 in a line with a late HMOVE; VBLANK amid a line; the collisions in the blank; Cosmic Ark's stars, a pixel off; the missile that
 a double-width player lets go; the bits of a TIA read that nothing drives; the timer past 0; a paddle that isn't there; two
 undocumented opcodes; four boards and some games' patterns; the tones of AUDC 2, 6, 7, 10, 14 and 15. `tests/vcs/mka26.py`
-("odd", the tones, the boards) keeps them.
+("odd", "cpu", the tones, the boards) has a line for each, but not for most of the patterns: only the games themselves show those.
+Its pictures were laid beside Stella's as well, and are the same but for these: a fifth colour and the blank without a free register
+(the host's limits); the DPC's functions 3 to 6, FE's bank and a picture without VSYNC (below); and 3F's and Racer's, where Stella
+shows none.
 
-What still differs, all of it known:
+What still differs. Each original that isn't equal is in this list; the others were put to it by their kind, not traced one by one:
 
+- The bank at power-on is the last, or the first where the last has no start address in the window (Racer). Five cartridges of several
+  games begin with another of them, and the prototype of Snow White starts only from its first: nothing in the file says so.
+- A copy of Zaxxon (PAL) is on UA's board and not known by its pattern here: black.
+- The DPC's functions 3 to 6 (a byte's halves swapped, mirrored, turned right, turned left) are 0 in Stella. Here they follow the
+  chip's patent, US 4,644,495, but weren't checked against its text. Pitfall II, the one game with the chip, has every pixel equal.
+- FE's bank is the address's bit 13 here, in Stella what the bus holds after an access to $01FE: the same for its games' JSR and RTS.
+- The frame a fire button is let go, where a game has it latched: Stella and the comparison's build disagree on whether the press still
+  counts, and the game's course differs from there. Traced to that very read: Golf, Indy 500, Sonar, two copies of Golf, one of Boxing.
 - Collisions in the blank are looked for at HMOVE's strobe, not after a write among its pulses or without one: a latch in 1 of
   54 frames of Seaquest, in 2 of Save the Whales.
 - NUSIZx on a wide copy's last pixels: 8 pixels in 2 frames of RealSports Boxing, 2 in 1 of Rocky & Bullwinkle.
@@ -90,7 +118,8 @@ What still differs, all of it known:
 - At power-on the fire buttons' latches read as not pressed, in Stella as pressed: Space Jockey reads them before it clears them.
 - What Stella makes up differs each time: Pitfall II's random numbers, a RAM's bytes at power-on (Video Life), a read of a
   cartridge RAM's write addresses (Crack'ed).
-- The picture's place while there is no VSYNC (RESET held down in some games, Maze Craze) is another.
+- The picture's place while there is no VSYNC is another: RESET held down (Threshold, Texas Chainsaw Massacre), Maze Craze, a frame of
+  Garfield, 20 lines higher. A moment of Smurf is one more: the core had just begun its next picture.
 - Stella's debugger, stopped often, disturbs a timer that has run out: Condor Attack, Sea Master, Super Challenge Baseball, Maze
   Craze (PAL) and Quadrun went another way in some runs. Traced over the frames where they did, stopped at the inputs alone, no
   instruction differed.

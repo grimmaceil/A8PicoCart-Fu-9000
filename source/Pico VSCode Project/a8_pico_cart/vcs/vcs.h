@@ -15,7 +15,8 @@
  *     of its line; RSYNC; the collisions the blank hides; the bits of a read that nothing drives; the timer past 0
  * What the TIA, the RIOT and the boards do, down to the cycle, is as Stella 7.0 has it, compared game by game (its bank schemes' byte
  * patterns are used; UPSTREAM.md: what was compared, and what still differs):
- *     Copyright (c) 1995-2024 Bradford W. Mott, Stephen Anthony and the Stella Team, https://github.com/stella-emu/stella, GPL v2
+ *     Copyright (c) 1995-2024 Bradford W. Mott, Stephen Anthony and the Stella Team, https://github.com/stella-emu/stella (release 7.0),
+ *     GNU General Public License v2 or later
  * This program is free software under the GNU General Public License v3.0 (LICENSE, beside this file), without any warranty.
  */
 #ifndef __VCS_H__
