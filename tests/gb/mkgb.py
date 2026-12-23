@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The Game Boy core's made-up games (own code, no logo in the header), and what they must show and play, worked out here pixel by
-pixel and clock by clock from the console's documents (Pan Docs), not from the core.
-  mkgb.py DIR             DIR/mbc1.gb mbc3.gb mbc5.gb   each: four shades, both sprite sizes, scroll, window, LYC splits, the LCD off for
-                          5 frames, once from the middle of the screen, marks from every ROM and RAM bank, four channels; last an
-                          opcode that doesn't exist
+pixel and clock by clock from the console's documents (Pan Docs), not from the core (but for the frames things start in: see scenes, START).
+  mkgb.py DIR             DIR/mbc1.gb mbc2.gb mbc3.gb mbc5.gb   each: four shades, both sprite sizes by DMA, scroll, window, LYC splits, the
+                          LCD off for 5 frames, once from the middle of the screen, marks from every ROM and RAM bank, the timers and the
+                          serial byte, four channels; last an opcode that doesn't exist
                           DIR/mbc1-FRAME.pgm ...        their pictures while DIR/keys.txt's keys are pressed: both layouts, the five
                           brightnesses; DIR/sound.txt: the hash of their sound (tests/cores)
                           DIR/worst.gb, worst-top.gb    the speed gate's
@@ -161,11 +161,12 @@ DUTY = [0, 0, 0, 0, 0, 0, 0, 1], [1, 0, 0, 0, 0, 0, 0, 1], [1, 0, 0, 0, 0, 1, 1,
 
 
 class Channel:
-    """period: clocks a step. wave: its values, a square's 0 and 1 (vol 0-15), the wave channel's 0-15 (vol 1); None: noise.
+    """period: clocks a step. wave: its values, a square's 0 and 1 (vol 0-15), the wave channel's 0-15 (vol 1); None: noise, (): of 7 bits.
     gain: 1-8 for each side it is on. env: +-its pace. length: in 1/256 s. sweep: NR10"""
     def __init__(self, period, wave, vol, gain, env=0, length=1 << 30, sweep=0):
         self.period, self.wave, self.vol, self.gain, self.env, self.length, self.sweep = period, wave, vol, gain, env, length, sweep
         self.pace, self.turn, self.pos, self.left, self.lfsr = abs(env), sweep >> 4, 0, period if wave else 0, 0x7FFF
+        self.taps = 0x4040 if wave == () else 0x4000
 
     def slide(self):
         """every pace-th 1/128 s the frequency a part of itself up or down; stopped when the next one would be past 11 bits"""
@@ -186,7 +187,7 @@ class Channel:
             while not self.left:
                 self.left, self.pos = self.period, self.pos + 1
                 b = (self.lfsr ^ self.lfsr >> 1) & 1
-                self.lfsr = self.lfsr >> 1 | b << 14
+                self.lfsr = self.lfsr >> 1 & ~self.taps | b * self.taps
             high += self.wave[self.pos % len(self.wave)] if self.wave else ~self.lfsr & 1
             self.left -= 1
         return self.vol * self.gain * high * 62 >> 16               # 62 / 65,536: 60 / (240 * 268)
@@ -218,16 +219,18 @@ def sound(starts, frames):
 MAIN = '''
 start: di : ld sp,$DFFE : call off
 	ld a,$E4 : ldh ($48),a : ld a,$1B : ldh ($49),a			; the sprites' palettes
+	ld hl,dma : ld de,$FF90 : ld bc,8 : call copy
 	ld hl,tiles : ld de,$8000 : ld bc,$1800 : call copy
-	ld hl,map1 : ld de,$9800 : ld bc,$800 : call copy : ld hl,oam1 : call sprites
+	ld hl,map1 : ld de,$9800 : ld bc,$800 : call copy : ld a,oam1>>8 : call $FF90
 	ld a,56 : ldh ($4A),a : ld a,split1&255 : ld b,8 : call show
 	ld c,77 : call offc												; in the middle of the screen: 77 lines of it are drawn
 	ld bc,12541 : lcd5: dec bc : ld a,b : or c : jr nz,lcd5			; 5 frames, 28 clocks a turn
-	ld hl,map2 : ld de,$9800 : ld bc,$800 : call copy : ld hl,oam2 : call sprites
+	ld hl,map2 : ld de,$9800 : ld bc,$800 : call copy : ld a,oam2>>8 : call $FF90
 	ld hl,fill : ld de,$C000 : ld bc,360 : call copy				; (the third scene's, where nothing is found)
 	ld a,0 : ldh ($4A),a : ld a,split2&255 : ld b,8 : call show
 	call off
-	ld hl,probe : ld de,$C800 : ld bc,$1000 : call copy				; into RAM: $0000 is switched too
+	ld hl,probe : ld de,$C800 : ld bc,$E00 : call copy				; into RAM: $0000 is switched too. (More than any list: the time it
+																	; takes brings all four games to the same frame)
 	ld hl,$C800+list-probe : ld de,$C000 : call $C800
 	ld hl,$C000 : ld de,$9800 : ld a,18								; what they found, 18 rows of 20: the tiles of those numbers
 rows: push af : ld bc,20 : call copy : ld a,e : add 12 : ld e,a : ld a,d : adc 0 : ld d,a : pop af : dec a : jr nz,rows
@@ -235,6 +238,7 @@ rows: push af : ld bc,20 : call copy : ld a,e : add 12 : ld e,a : ld a,d : adc 0
 	ld hl,sound1 : call sound : ld b,8 : call wait
 	ld hl,sound2 : call sound : ld b,40 : call wait
 	ld hl,sound3 : call sound : ld b,8 : call wait
+	ld hl,sound4 : call sound
 	db $D3															; no such opcode
 
 sound: ld b,$FF : ld a,(hl+) : ld c,a : or a : jr z,go				; registers of channels that are silent
@@ -246,7 +250,7 @@ show: ldh ($81),a : call vregs : ldh a,($82) : ldh ($40),a			; the LCD on with s
 	ld a,$40 : ldh ($41),a : ld a,3 : ldh ($FF),a : ld a,0 : ldh ($0F),a : ei
 wait: ld hl,$FF80 : ld (hl),0 : wait1: halt : nop : ld a,(hl) : cp b : jr nz,wait1 : ret				; b frames
 off: ld c,145 : offc: di : off1: ldh a,($44) : cp c : jr nz,off1 : ld a,0 : ldh ($40),a : ret			; the LCD off at line c
-sprites: ld de,$FE00 : ld bc,160
+dma: ldh ($46),a : ld a,40 : dma1: dec a : jr nz,dma1 : ret			; the sprites from page a, in HRAM: for 160 cycles there is no other memory
 copy: ld a,(hl+) : ld (de),a : inc de : dec bc : ld a,b : or c : jr nz,copy : ret
 
 vblank: push af : push hl : ldh a,($80) : inc a : ldh ($80),a : call vregs : ldh a,($82) : ldh ($40),a : pop hl : pop af : reti
@@ -267,16 +271,19 @@ PAD = 0x96                                      # held down all the time (cv.pad
 
 
 def probes(mbc, rom):
-    """every bank of a ROM and of 32K of RAM through its mapper, and the pad: the list for PROBE, and the bytes it must find"""
+    """every bank of a ROM and of its RAM through its mapper, and the I/O: the list for PROBE, and the bytes it must find"""
     ops, want, ram, banks = [], [], [bytearray(b'\xFF' * 8192) for _ in range(4)], len(rom) >> 14
-    reg, clock = {0: 0, 0x2000: 1, 0x3000: 0, 0x4000: 0, 0x6000: 0}, [12, 34, 5, 0xA5, 0xC1]
+    reg, clock = {0: 0, 0x2100: 1, 0x3000: 0, 0x4000: 0, 0x6000: 0}, [12, 34, 5, 0xA5, 0xC1]
+    size, high = (512, 0xF0) if mbc == 2 else (8192, 0)     # MBC2: 512 half bytes, over and over
 
     def place():
         """the ROM banks at $0000 and $4000, the RAM's at $A000: from 8 the clock's registers"""
-        lo, hi = reg[0x2000], reg[0x4000]
+        lo, hi = reg[0x2100], reg[0x4000]
         if mbc == 1:                            # 5 bits, never 0, under 2 more; mode 1: those two for $0000 and the RAM too
             both = hi if reg[0x6000] else 0
             return both << 5 & banks - 1, (hi << 5 | (lo & 31 or 1)) & banks - 1, both
+        if mbc == 2:                            # 4 bits, never 0, where the address has bit 8
+            return 0, lo & 15 or 1, 0
         return 0, ((lo & 127 or 1) if mbc == 3 else reg[0x3000] << 8 | lo) & banks - 1, hi
 
     def write(a, v):
@@ -284,18 +291,18 @@ def probes(mbc, rom):
         if a in reg:
             reg[a] = v
         elif place()[2] < 4:
-            ram[place()[2]][a & 8191] = v
+            ram[place()[2]][a & size - 1] = v | high
 
     def read(*at):
         for a in at:
             ops.append(struct.pack('<BH', 2, a))
             b0, b1, r = place()
             want.append(rom[(b1 if a & 0x4000 else b0) << 14 | a & 16383] if a < 0x8000 else 0xFF if reg[0] != 10 else
-                        ram[r][a & 8191] if r < 4 else clock[r - 8])
+                        ram[r][a & size - 1] if r < 4 else clock[r - 8])
 
     read(0xA000)                                # switched off
     for n in range(banks):
-        write(0x2000, n)
+        write(0x2100, n)
         if mbc == 1:
             write(0x4000, n >> 5)
         read(0x40F0, 0x4000 | n % 32 << 9 | 0x1F0) if place()[1] else read(0x40F0)
@@ -304,7 +311,7 @@ def probes(mbc, rom):
         read(0x40F0)
         write(0x3000, 0)
     else:
-        write(0x2000, 0xE3 if mbc == 1 else 0x83)       # bits it doesn't have
+        write(0x2100, 0xE3 if mbc == 1 else 0x83)       # bits it doesn't have
         read(0x40F0)
     write(0, 10)
     if mbc == 1:
@@ -327,9 +334,21 @@ def probes(mbc, rom):
         read(0xBFFF)
     write(0, 0)
     read(0xA000)
-    for row, down in (0x20, PAD >> 4), (0x10, PAD & 15):        # the pad: a row is read with its bit 0, a button down is 0
-        ops.append(struct.pack('<BHBBH', 1, 0xFF00, row, 2, 0xFF00))
-        want.append(0xC0 | row | 15 ^ down)
+
+    def io(r, v, *back):
+        """v to $FF00 + r, 88 clocks; then the registers to read, 92 each, and what they must say"""
+        ops.append(struct.pack('<BHB', 1, 0xFF00 | r, v))
+        for at, w in back:
+            ops.append(struct.pack('<BH', 2, 0xFF00 | at)), want.append(w)
+    io(0, 0x20, (0, 0xE0 | 15 ^ PAD >> 4)), io(0, 0x10, (0, 0xD0 | 15 ^ PAD & 15))      # the pad: a row's bit 0 reads it, a button down is 0
+    io(0x25, 0), io(0x12, 0xF0), io(0x14, 0x80, (0x26, 0xF1)), io(0x12, 0, (0x26, 0xF0))       # a channel on, unheard, and off by its converter
+    # a serial byte, then DIV from 0 and 88 clocks later TIMA from $E8 to $FF over and over, 16 clocks a count. The first read is 51 writes on,
+    # 4,564 clocks after DIV's 0: the byte (4,096) is over, DIV is read at 4,656, TIMA at 4,748
+    for r, v in (0x0F, 0), (0x06, 0xE8), (0x05, 0xE8), (0x02, 0x81), (0x04, 0), (0x07, 5), *[(0x80, 0)] * 49:
+        io(r, v)
+    io(0x80, 0, (0x0F, 0xEC), (0x04, 4656 >> 8), (0x05, 0xE8 + ((4748 >> 4) - (88 >> 4)) % 24)), io(0x07, 0)
+    # LYC = LY = 0: not looked at while the LCD is off; at once when it is switched on, with the interrupt
+    io(0x45, 0, (0x41, 0xC0)), io(0x0F, 0, (0x0F, 0xE0)), io(0x40, 0x80, (0x0F, 0xE2)), io(0x40, 0)
     for a in 0x4000, 0x6000:                    # the program's bank 0 again
         write(a, 0)
     return b''.join(ops) + b'\0', want
@@ -348,23 +367,28 @@ def functional(name, mbc, kind, code):
     # 40 sprites, on some lines more than ten, over every edge, every flip and palette, some behind the background
     oams = [bytes(v for i in range(40) for v in (rnd.choice((rnd.randrange(170), 60 + i // 4)), rnd.randrange(176), rnd.randrange(256),
                                                  rnd.randrange(16) << 4)) for _ in range(2)]
-    # in the first the window goes off at line 80 and comes back at 104, where it was; in the second the background goes off at 100
+    # in the first the window goes off at line 80 and comes back at 104, where it was; in the second it is the last 4 pixels from line 50 on and
+    # the background goes off at 100. The third's split is asked for at line 144, with VBlank: VBlank's handler goes first, or the split
+    # would be undone; its own waits for line 0's HBlank
     splits = [[(0, 0xF3, 5, 3, 0xE4, 100), (80, 0x8B, 77, 200, 0x1B, 100), (104, 0xB3, 254, 90, 0xD2, 37)],
-              [(0, 0xE7, 0, 0, 0xE4, 7), (50, 0x97, 131, 17, 0x6C, 0), (100, 0x86, 9, 9, 0xE4, 0)], [(0, 0x91, 0, 0, 0xE4, 0)]]
-    # a sweep up to the channel's stop; the four channels with a sweep down, envelopes and lengths; the highest pitches, one past hearing
+              [(0, 0xE7, 0, 0, 0xE4, 7), (50, 0xB7, 131, 17, 0x6C, 163), (100, 0x86, 9, 9, 0xE4, 0)],
+              [(0, 0x91, 0, 0, 0x1B, 0), (1, 0x91, 0, 0, 0xE4, 0)]]
+    # a sweep up to the channel's stop; the four channels with a sweep down, envelopes and lengths; the highest pitches, one past hearing;
+    # off
     wave = bytes(i * 29 + 7 & 255 for i in range(16))
     sounds = [bytes((0x26, 0x80, 0x25, 0xFF, 0x24, 0x77, 0x10, 0x14, 0x11, 0x80, 0x12, 0xF0, 0x13, 0, 0, 0x14, 0x85, 0)),
               bytes((0x25, 0xDB, 0x24, 0x35, 0x10, 0x3D, 0x11, 0x80, 0x12, 0xF1, 0x13, 0, 0x16, 0xC0 | 54, 0x17, 0x4A, 0x18, 0x83,
                      0x1A, 0x80, 0x1B, 156, 0x1C, 0x40, 0x1D, 0x21, 0x21, 0xA3, 0x22, 0x35, *(v for i in range(16) for v in (0x30 + i, wave[i])), 0,
                      0x14, 0x87, 0x19, 0xC5, 0x1E, 0xC6, 0x23, 0x80, 0)),
               bytes((0x25, 0xFF, 0x24, 0x77, 0x10, 0, 0x11, 0x40, 0x12, 0xF0, 0x13, 0xFF, 0x16, 0, 0x17, 0xF0, 0x18, 0xEF,
-                     0x1C, 0x20, 0x1D, 0xF7, 0x21, 0xF0, 0x22, 0, 0,
-                     0x14, 0x87, 0x19, 0x87, 0x1E, 0x87, 0x23, 0x80, 0))]
+                     0x1C, 0x20, 0x1D, 0xF7, 0x21, 0xF0, 0x22, 8, 0,
+                     0x14, 0x87, 0x19, 0x87, 0x1E, 0x87, 0x23, 0x80, 0)), bytes((0, 0x26, 0, 0))]
     names, at = {}, 0x400
-    for k, b in (*((f'split{i + 1}', b''.join(bytes((*r[1:], s[j + 1][0] - 1 if j + 1 < len(s) else 200)) for j, r in enumerate(s)))
+    for k, b in (('oam1', oams[0]),
+                 *((f'split{i + 1}', b''.join(bytes((*r[1:], 144 if i == 2 else s[j + 1][0] - 1 if j + 1 < len(s) else 200)) for j, r in enumerate(s)))
                    for i, s in enumerate(splits)),                  # (with the line before the next one's: written in its HBlank)
-                 ('sound1', sounds[0]), ('sound2', sounds[1]), ('sound3', sounds[2]), ('tiles', tiles),
-                 ('map1', maps[0]), ('map2', maps[1]), ('oam1', oams[0]), ('oam2', oams[1])):
+                 ('oam2', oams[1]), *((f'sound{i + 1}', b) for i, b in enumerate(sounds)), ('tiles', tiles), ('map1', maps[0]), ('map2', maps[1])):
+        at += -at % 256 if k == 'oam2' else 0                       # (a DMA's source is a page; the splits share one)
         names[k] = at
         rom[at:at + len(b)] = b
         at += len(b)
@@ -376,7 +400,7 @@ def functional(name, mbc, kind, code):
     rom[0x3E80:0x3E80 + 360] = fill
     ops, want = probes(mbc, rom)
     rom[names['list']:names['list'] + len(ops)] = ops
-    assert names['list'] + len(ops) < min(0x3E80, at + 0x1000)
+    assert names['list'] + len(ops) < min(0x3E80, at + 0xE00)
     assert assemble(rom, 0x150, MAIN, names) <= 0x400
     assemble(rom, 0x40, 'jp vblank', names), assemble(rom, 0x48, 'jp stat', names)
     save(f'{name}.gb', done(rom))
@@ -386,7 +410,9 @@ def functional(name, mbc, kind, code):
         found[i // 20 * 32 + i % 20] = v
     one, two, three = (shades(tiles + m, o, s, wy, (0xE4, 0x1B)) for m, o, s, wy in zip([*maps, found], [*oams, bytes(160)], splits, (56, 0, 0)))
     white = [[3] * 160] * 144                   # the LCD off, and a line it doesn't come to any more
-    scenes = {0: white, 8: one, 15: one[:77] + white[77:], 16: white, 23: two, 30: white, 34: three}       # from which frame on each shows
+    # From which frame on each shows. The numbers are read off a run of the core; that each comes a whole frame after the LCD is switched on is
+    # the console's, and the frame before each is compared too. From 94 on the processor is locked up: no VBlank handler inverts line 0
+    scenes = {0: white, 8: one, 15: one[:77] + white[77:], 16: white, 23: two, 30: white, 34: three, 94: [[3 - c for c in three[0]]] + three[1:]}
     setting, zoom = 2, False
     for f in range(100):
         lines, key = scenes.get(f) or lines, KEYS.get(f)
@@ -394,7 +420,7 @@ def functional(name, mbc, kind, code):
             zoom = not zoom
         elif key:
             setting = max(setting - 1, 0) if key == DARKER else min(setting + 1, 4)
-        if key or f in scenes or f == 99:
+        if key or f in scenes or f + 1 in scenes or f == 99:
             save(f'{name}-{f:05d}.pgm', pgm(lines, setting, zoom))
     return wave
 
@@ -480,16 +506,17 @@ if sys.argv[1] == 'png':
     print(f'{n} pixels unlike {sys.argv[3].split("/")[-1]}')
     sys.exit(n > 0)
 functional('mbc1', 1, 0x03, 5)
+functional('mbc2', 2, 0x06, 3)
 functional('mbc3', 3, 0x10, 6)
 wave = functional('mbc5', 5, 0x1B, 5)
 assert len(used) == 40, f'made-up lines with every pair of greys: {sorted(used)}'
 save('keys.txt', ' '.join(f'{f}:k={k:X}' for f, k in KEYS.items()).encode())
 half = [v >> 4 * i & 15 for v in wave for i in (1, 0)]
-START = 37, 45, 85                              # the frames the program comes to its sounds in
+START = 37, 45, 85, 93                          # the frames the program comes to its sounds in, and to silence: read off a run too
 save('sound.txt', b'%08x\n' % sound({START[0] * 262 + 34: [Channel((2048 - 0x500) * 4, DUTY[2], 15, 16, sweep=0x14)], START[1] * 262 + 34: [
     Channel((2048 - 0x700) * 4, DUTY[2], 15, 10, -1, sweep=0x3D), Channel((2048 - 0x583) * 4, DUTY[3], 4, 6, 2, 10),
     Channel((2048 - 0x621) * 2, [v >> 1 for v in half], 1, 4, 0, 100), Channel(80 << 3, None, 10, 10, -3)], START[2] * 262 + 34: [
-        Channel(4, DUTY[1], 15, 16), Channel(68, DUTY[0], 15, 16), Channel(18, half, 1, 16), Channel(8, None, 15, 16)]}, 100))
+        Channel(4, DUTY[1], 15, 16), Channel(68, DUTY[0], 15, 16), Channel(18, half, 1, 16), Channel(8, (), 15, 16)], START[3] * 262 + 34: []}, 100))
 worst('worst.gb', 0xEF, 0xF7)                   # just under what the core takes for past hearing: the most steps to follow
 worst('worst-top.gb', 0xFF, 0xFF)               # the highest there are
 with open(f'{sys.argv[1]}/bad.txt', 'w') as bad:
