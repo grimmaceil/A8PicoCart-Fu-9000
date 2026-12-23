@@ -69,7 +69,7 @@ and 4 aren't read).
 | File | What happens |
 |---|---|
 | folder | Opens it |
-| `.CAR` `.ROM` `.BIN` | Starts the cartridge as its CAR header says, whatever the file's name. Without a header: if two or more types of its size run on this Atari, [the type list](#the-type-list) first; a size with one type (2K, 40K, 4 MB) starts as that type ([Cartridges](Cartridges.md#car-rom-and-bin-files)) |
+| `.CAR` `.ROM` `.BIN` | Starts the cartridge as its CAR header says, whatever the file's name. Without a header [the type list](#the-type-list) first: the types of its size that run on this Atari, and `Atari 2600` last (v0.3.23); 4 MB, a size of one type, starts at once ([Cartridges](Cartridges.md#car-rom-and-bin-files)) |
 | `.XEX` | Loads and runs the program, BASIC off (up to 4 MB, served from the cart's flash: v0.3.14; up to 128K before) |
 | `.ATR` `.XFD` `.ATX` | Boots the disk as D1:. **If the drive list isn't empty, it boots the drive list instead**, whichever disk image is highlighted |
 | `.CAS` | Loads the tape's boot program, BASIC off |
@@ -77,7 +77,7 @@ and 4 aren't read).
 | `.A8V` | Plays the video ([Printer, Text and Videos](Printer-Text-and-Videos.md#videos)) |
 | `.NES` | (v0.3.22) Plays the NES game ([NES Games](NES-Games.md)) |
 | `.GB` `.GBC` | (v0.3.23) Plays the Game Boy game ([Game Boy Games](Game-Boy-Games.md)) |
-| `.A26` | (v0.3.23) Plays the Atari 2600 game ([Atari 2600 Games](Atari-2600-Games.md)) |
+| `.A26` | (v0.3.23) Plays the Atari 2600 game, after [the 2600's type list](#the-atari-2600s-list) ([Atari 2600 Games](Atari-2600-Games.md)) |
 
 Before a cartridge starts, the help line shows
 `Cartridge: 250 MHz, flash 125 MHz` for about a second.
@@ -101,8 +101,8 @@ results.
 
 ## The type list
 
-(v0.3.5) RETURN or fire on a cartridge file without a CAR header, when two
-or more types of its size run on this Atari, shows those types in the file
+(v0.3.5) RETURN or fire on a cartridge file without a CAR header shows the
+types of its size that run on this Atari in the file
 list's place: the header `Select ROM/BIN type` in inverse on row 5, then a
 line for each type from row 6, its name and its CAR number (`MegaCart 64K
 (28)`), the cart's guess first and highlighted, nothing left of the names,
@@ -125,6 +125,20 @@ list: [Cartridges](Cartridges.md#types-that-run-alike-are-one-choice).
 The switches (OPTION, `p`, `r`, `k`), `x`, `<` and `?` work as in a
 folder. With Remember on, the file is remembered with the type picked:
 after a power-on it starts as that type, with no list.
+
+### The Atari 2600's list
+
+(v0.3.23) For a file of a size that 2600 cartridges have (2K to 512K) the
+last line is `Atari 2600`, so a 2K and a 40K, which have one Atari
+computer's type and started at once before, now show two lines: RETURN
+twice starts what started before. That line opens a second list in the
+first one's place, with the same header and keys: the 2600's cartridge
+types of the file's size, the cart's guess first and highlighted. RETURN or
+fire plays the game as the highlighted type; `Esc` goes back to the folder.
+A `.A26` file shows the second list straight away, and so does a file of a
+size that only the 2600 has; a size with one 2600 type (10K, 12K) starts at
+once. The types: [Atari 2600 Games](Atari-2600-Games.md#cartridge-types).
+Remember doesn't keep a console's game: what it had stays.
 
 ## Messages
 

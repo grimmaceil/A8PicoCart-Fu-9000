@@ -48,7 +48,7 @@ fire, to go on).
 
 | Message | Why |
 |---|---|
-| `Unsupported ROM size` | A cartridge file without a CAR header whose size no type has: not 2K, 4K, 8K, 16K, 32K, 40K, 64K, 128K, 256K, 512K, 1 MB, 2 MB or 4 MB exactly ([Cartridges](Cartridges.md#car-rom-and-bin-files)). (Up to v0.3.4: a `.ROM` not 8, 16, 32, 64 or 128K, a `.ROM` with a header included) |
+| `Unsupported ROM size` | A cartridge file without a CAR header whose size no type has: not 2K, 4K, 8K, 16K, 32K, 40K, 64K, 128K, 256K, 512K, 1 MB, 2 MB or 4 MB exactly, nor a size a 2600 cartridge has ([Cartridges](Cartridges.md#car-rom-and-bin-files)). (Up to v0.3.4: a `.ROM` not 8, 16, 32, 64 or 128K, a `.ROM` with a header included) |
 | `CAR file is wrong size` | The file starts with `CART`, but the rest of its header doesn't fit: a type the cart doesn't have, or the file isn't 16 bytes longer than that type's image. (Up to v0.3.4 also `Unsupported CAR type` and `Bad CAR file`) |
 | `Cart needs right slot empty` | An 800 with a cartridge in its right slot: take it out, and switch off and on |
 | `Right slot cart: 400/800 only` | A file whose CAR header says type 21 or 59, on an XL/XE |
@@ -86,6 +86,10 @@ No message, but no BASIC on a 400/800 or a 1200XL: see `/BASIC-ROM` in
 - **A game that doesn't run after a pick from the type list:** it may be
   another type of that size. Back to the menu (the cart's button) and pick
   another; with Remember on, the button also forgets the wrong pick.
+- **An Atari 2600 `.BIN` or `.ROM`** that shows a black or garbled screen was
+  started as an Atari computer's cartridge: pick `Atari 2600`, the list's last line
+  (v0.3.23; no need to rename it `.A26`). A 2600 game that doesn't run: `ESC`, and
+  another line of [its list](Atari-2600-Games.md#cartridge-types).
 - **A file of nothing but $FF bytes** is a failed dump, not a game.
 - **ROM2CAR** (in the Ultimate Cart project,
   https://github.com/robinhedwards/UltimateCart/) converts ROM/BIN files to

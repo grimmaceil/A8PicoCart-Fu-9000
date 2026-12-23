@@ -74,6 +74,8 @@
 // GET_LONG_NAME length 0; ADD_DRIVE adds nothing. OPEN_ITEM n in the list
 // takes line n's group's type (picked) and answers 1; ACTIVATE then starts game.rom
 // as an 8K standard cartridge, as RESUME's, and reports the type (A8PC_PICK).
+// But on the line of type 200 (v0.3.23, "Atari 2600", bigcart.h's PICK_VCS) it answers 9 again: the 2600's list, picks'
+// other @NPICK2@ lines (pickat), in the first one's place.
 // They are chosen by RESUME (Remember, next), or the XEX by OPEN_ITEM: with
 // XEX = @XEX@ = 1 the menu's file is the XEX, and OPEN_ITEM answers 2 (an XEX,
 // loaded). With CART = @CART@ = 1 the model starts as the cartridge instead of
@@ -358,6 +360,7 @@ int pend;	// the item a power-on would start (PEND), until REMEMBER has said so
 int resumeok;	// ... then here, until RESUME
 int sel;	// what ACTIVATE starts: 1 the cartridge (RESUME, or the type list's OPEN_ITEM), 2 the XEX (RESUME, or OPEN_ITEM with XEX)
 int pickon;	// PICK: the type list is the directory (the firmware's cart_pick)
+int pickat;	// ... its first line in picks: 0, or the 2600's list's
 int picked;	// ... the type OPEN_ITEM took from it (ACTIVATE reports it), 0 none
 int cmode;	// 1 the cartridge runs, 2 the XEX loader is fed
 int xbank;	// feed_XEX_loader's page ($D500, $D501 bit 0)
@@ -1332,8 +1335,8 @@ function void menu_command() {
 	} else if (c == $02) {			// directory entry: a file, and its tag if it's in the drive list
 		d5.write_byte(1, 0);
 		if (pickon) {			// the type list's line n: its name, and 1 if it's of the line above's group
-			d5.copy(2, picks, 40 * n + 1, 38);
-			d5.write_byte(1, picks.read_byte(40 * n + 39));
+			d5.copy(2, picks, 40 * (n + pickat) + 1, 38);
+			d5.write_byte(1, picks.read_byte(40 * (n + pickat) + 39));
 		}
 		else if (n == 0)
 			d5.copy(2, sname, 0, 38);
@@ -1474,13 +1477,19 @@ function void menu_command() {
 		d5.write_byte(3, (($1000 + k - 1) >> 8) & $FF);
 		if (v > 0)
 			d5.copy(4, banner, k, v);
+	} else if (c == $00 && pickon && picks.read_byte(40 * (n + pickat)) == 200) {	// open item on "Atari 2600": its list
+		pickat = @NPICK@;
+		d5.write_byte(1, 9);
+		d5.write_byte(2, @NPICK2@);
+		d5.write_byte(3, 1);
 	} else if (c == $00 && pickon) {	// open item in the type list: row n's type, game.rom at ACTIVATE
 		pickon = 0;
-		picked = picks.read_byte(40 * n);
+		picked = picks.read_byte(40 * (n + pickat));
 		sel = 1;
 		d5.write_byte(1, 1);
 	} else if (c == $00 && @PICK@ && n == 0) {	// open item: the image without a header, the type list
 		pickon = 1;
+		pickat = 0;
 		d5.write_byte(1, 9);
 		d5.write_byte(2, @NPICK@);
 		d5.write_byte(3, 1);

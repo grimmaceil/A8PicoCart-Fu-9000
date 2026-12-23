@@ -8,7 +8,7 @@
 // this fail. And a file by its bytes (test_pick): the CAR header's rule, the
 // guess by size, the groups (v0.3.9: an oracle by engine settings proves each
 // link and that none is missing), the types a headerless file may be on each
-// machine, their names.
+// machine, their names; and the Atari 2600's line and list (test_vcs).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,6 +19,7 @@ static void poke(uint32_t addr, uint8_t v);
 #define BC8_POKE(a, v)	poke(a, v)
 #include "bigcart.h"
 #include "menu_names.h"	// (MENU_NAME_WIDTH: the type list's names)
+#include "cvideo.h"		// (the 2600's boards, K_*)
 
 static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -556,12 +557,52 @@ static void test_pick(void)
 		(unsigned)BIGCART_TYPES, (unsigned)(sizeof sizes / sizeof sizes[0]), named, lists, most, most_lines);
 }
 
+// The Atari 2600's cartridges (2026-12-23): the sizes that give the computer's list its line, and the second list by hand: each board of
+// the size, the guess first, the others in the table's order; the names, each with its board's code last
+static void test_vcs(void)
+{
+	static const struct { uint32_t size; int n; uint8_t k[VCS_LINES_MAX]; } lists[] = {
+		{ 2048, 2, { K_2K, K_CV } }, { 4096, 2, { K_4K, K_CV } }, { 8192, 9, { K_F8, K_E0, K_E7, K_FC, K_FE, K_3F, K_UA, K_0840, K_0FA0 } },
+		{ 10240, 1, { K_DPC } }, { 10495, 1, { K_DPC } }, { 10496, 1, { K_DPC } }, { 12288, 1, { K_FA } }, { 16384, 5, { K_F6, K_E7, K_JANE, K_FC, K_3F } },
+		{ 32768, 3, { K_F4, K_FC, K_3F } }, { 65536, 4, { K_EF, K_F0, K_FC, K_3F } }, { 131072, 2, { K_FC, K_3F } }, { 262144, 2, { K_FC, K_3F } },
+		{ 524288, 2, { K_FC, K_3F } }, { 6144, 2, { K_FC, K_3F } }, { 24576, 2, { K_FC, K_3F } }, { 40960, 2, { K_FC, K_3F } } };
+	static const uint32_t none[] = { 0, 1, 1024, 2047, 2049, 8191, 8193, 8208, 10239, 10497, 12289, 524289, 526336, 1048576, 2097152, 4194304 };
+	static const char *const code[] = { "2K", "4K", "F8", "F6", "F4", "FA", "EF", "DPC", "E0", "E7", "F0", "JANE", "FC", "FE", "CV", "3F", "UA", "0840", "0FA0" };
+	int most = 0;
+	for (size_t i = 0; i < sizeof none / sizeof none[0]; i++)
+		CHECK(!vcs_size(none[i]), "%u bytes: no 2600 cartridge", (unsigned)none[i]);
+	for (size_t i = 0; i < sizeof lists / sizeof lists[0]; i++)
+		for (int g = 0; g < lists[i].n; g++) {
+			uint8_t l[VCS_LINES_MAX + 1], want[VCS_LINES_MAX] = { PICK_VCS + 1 + lists[i].k[g] };
+			for (int j = 0, k = 1; j < lists[i].n; j++)
+				if (j != g) want[k++] = PICK_VCS + 1 + lists[i].k[j];
+			l[lists[i].n] = 0xEE;
+			int n = vcs_lines(lists[i].size, lists[i].k[g], l);
+			CHECK(vcs_size(lists[i].size) && n == lists[i].n && !memcmp(l, want, (size_t)n) && l[n] == 0xEE, "%u bytes, the guess %s: the list by hand (%d lines)", (unsigned)lists[i].size, code[lists[i].k[g]], n);
+			if (n > most) most = n;
+		}
+	CHECK(most == VCS_LINES_MAX && most <= 16 && BIGCART_LINES_MAX + 1 <= 16, "the most lines (8K's) are VCS_LINES_MAX (%d), and rows 6-21 hold every list", most);
+	CHECK(VCS_TYPES == K_0FA0 + 2 && sizeof code / sizeof code[0] == K_0FA0 + 1 && PICK_VCS + VCS_TYPES <= 256, "a line a board, after the machine's own, in a byte");
+	CHECK(!strcmp(vcs_types[0].name, "Atari 2600"), "the computer's list says Atari 2600");
+	for (size_t i = 0; i < BIGCART_TYPES; i++)
+		CHECK(bigcart_types[i].car_type < PICK_VCS, "type %d: below the 2600's numbers", bigcart_types[i].car_type);
+	for (int k = 0; k <= K_0FA0; k++) {
+		const char *name = vcs_types[1 + k].name;
+		char tail[8];
+		snprintf(tail, sizeof tail, " (%s)", code[k]);
+		CHECK(strlen(name) > strlen(tail) && strlen(name) <= MENU_NAME_WIDTH && !strcmp(name + strlen(name) - strlen(tail), tail), "board %s: its name \"%s\"", code[k], name);
+		for (int j = 0; j < k; j++) CHECK(strcmp(name, vcs_types[1 + j].name), "board %s: its name once", code[k]);
+	}
+	printf("  the 2600's: %u sizes' lists by hand, the longest %d lines\n", (unsigned)(sizeof lists / sizeof lists[0]), most);
+}
+
 int main(void)
 {
 	test_types();
 	test_sums();
 	test_bc8();
 	test_pick();	// (after the views: their random images as before)
+	test_vcs();
 	if (fails) { printf("test_bigcart: %d of %d checks FAILED\n", fails, checks); return 1; }
 	printf("test_bigcart: PASS (%d checks)\n", checks);
 	return 0;

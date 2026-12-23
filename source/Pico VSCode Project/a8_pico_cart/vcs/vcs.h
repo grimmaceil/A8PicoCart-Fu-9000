@@ -28,9 +28,7 @@
 #define INL		inline __attribute__((always_inline))
 #define NOINL	__attribute__((noinline))
 
-// the boards: how a cartridge's banks come into its 4K window ($1000-$1FFF). The last three switch by addresses outside it
-enum { K_2K, K_4K, K_F8, K_F6, K_F4, K_FA, K_EF, K_DPC, K_E0, K_E7, K_F0, K_JANE, K_FC, K_FE, K_CV, K_3F, K_UA, K_0840, K_0FA0 };
-static const struct { uint8_t at, n, b; } spots[K_0FA0 + 1] = {			// their hotspots in the window: $1F00 + at, how many; the first bank
+static const struct { uint8_t at, n, b; } spots[K_0FA0 + 1] = {			// the boards' hotspots in the window: $1F00 + at, how many; the first bank
 	{0, 0, 0}, {0, 0, 0}, {0xF8, 2, 1}, {0xF6, 4, 3}, {0xF4, 8, 7}, {0xF8, 3, 2}, {0xE0, 16, 15}, {0xF8, 2, 1},		// a bank each
 	{0xE0, 24, 0}, {0xE0, 12, 0}, {0xF0, 1, 15}, {0xF0, 10, 1}, {0xF8, 5, 0} };			// E0, E7, F0, JANE, FC: hot()
 // what needs drawing again (dirty, skip): a mask each
@@ -57,7 +55,7 @@ static constexpr struct spread_t {
 
 struct vcs_t {
 	// Bytes within 31 of the start and words within 124 load in one instruction: what every bus cycle or line uses is here
-	uint8_t kind, sc, bank, bus;		// the board; its 128 bytes of RAM; the bank; the last byte written, or an operand's
+	uint8_t kind, sc, bank, bus;		// the board (first: cvideo.h); its 128 bytes of RAM; the bank; the last byte written, or an operand's
 	uint8_t vblank, vsync, ctrl, mirror;	// VBLANK, VSYNC, CTRLPF as written; its bit 0 for this line's right half
 	uint8_t dirty, skip;				// masks to make again; those to make again for the next line
 	uint8_t rm, used, map[4];			// a colour changed inside this line: the registers taken, code -> register

@@ -272,6 +272,38 @@ static inline int bigcart_lines(const uint8_t *c, int n, uint8_t *out)
 	return k;
 }
 
+// ---- the Atari 2600's cartridges in the same lists (the user, 2026-12-23: "just make the computer list say Atari 2600", the 2600's own types "on a
+// secondary menu"): numbers past the CAR types'. PICK_VCS: the computer's list's last line, for every size a 2600 cartridge has; it opens the second
+// list, whose lines are PICK_VCS + 1 + K_* (cvideo.h's boards, vcs_types in their order). No dump has a header. A board's sizes are those the core
+// (vcs_core.cpp, board) looks for it in, so a pick is never one it can't bank; the extra RAM ("SC") it finds itself ----
+#define PICK_VCS	200
+// a file size's bit in a board's sizes: 1 the DPC's (8K, its 2K, sometimes its random numbers), 2 12K, 4 another number of 2K banks up to 512K,
+// 2K to 512K themselves >> 8; 0: no 2600 cartridge
+static inline uint32_t vcs_size(uint32_t n)
+{
+	return n - 10240 <= 256 ? 1 : n == 12288 ? 2 : n > 524288 || n % 2048 ? 0 : n & (n - 1) ? 4 : n >> 8;
+}
+static const struct { const char *name; uint16_t sizes; } vcs_types[] = {	// (36 characters at most: the menu's; the makers' names as Stella's manual has them)
+	{ "Atari 2600", 0 },
+	{ "Atari 2K (2K)", 2048 >> 8 }, { "Atari 4K (4K)", 4096 >> 8 }, { "Atari 8K (F8)", 8192 >> 8 }, { "Atari 16K (F6)", 16384 >> 8 }, { "Atari 32K (F4)", 32768 >> 8 },
+	{ "CBS RAM Plus 12K (FA)", 2 }, { "Homestar Runner 64K (EF)", 65536 >> 8 }, { "Pitfall II (DPC)", 1 }, { "Parker Bros 8K (E0)", 8192 >> 8 },
+	{ "M-Network (E7)", (8192 | 16384) >> 8 }, { "Dynacom Megaboy 64K (F0)", 65536 >> 8 }, { "Tarzan 16K (JANE)", 16384 >> 8 }, { "Amiga Power Play (FC)", 0xFE4 },
+	{ "Activision 8K (FE)", 8192 >> 8 }, { "CommaVid (CV)", (2048 | 4096) >> 8 }, { "Tigervision (3F)", 0xFE4 }, { "UA Limited 8K (UA)", 8192 >> 8 },
+	{ "EconoBanking 8K (0840)", 8192 >> 8 }, { "Fotomania 8K (0FA0)", 8192 >> 8 },
+};
+#define VCS_TYPES	(sizeof(vcs_types) / sizeof(vcs_types[0]))
+// the second list for a file size bytes long: the core's guess (K_*) first, then the size's other boards; returns how many
+#define VCS_LINES_MAX	9	// (8K's)
+static inline int vcs_lines(uint32_t size, int guess, uint8_t *out)
+{
+	int n = 1;
+	out[0] = (uint8_t)(PICK_VCS + 1 + guess);
+	for (size_t i = 1; i < VCS_TYPES; i++)
+		if ((vcs_types[i].sizes & vcs_size(size)) && PICK_VCS + i != out[0])
+			out[n++] = (uint8_t)(PICK_VCS + i);
+	return n;
+}
+
 // What an access does (v: the trigger's; BC_T_ADDR: only if its address counts): the new state, or -1: nothing
 static inline int32_t bc_rule(const bigcart_type_t *t, uint32_t v)
 {

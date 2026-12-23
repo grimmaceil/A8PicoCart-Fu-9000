@@ -60,7 +60,11 @@ int  cv_frame(void);				// the core calls it once a console frame, all lines dra
 // (31 characters at most). list[k]: file sector k is at base + list[k] * 512; list and heap stay put for the session
 const char *gb_open(void *heap, uint8_t *ram, const uint16_t *list, uintptr_t base, uint32_t size);
 void gb_main(void);					// returns when cv_frame returned 1
-const char *vcs_open(void *heap, const uint16_t *list, uintptr_t base, uint32_t size);
+// The 2600's boards: how a cartridge's banks come into its 4K window ($1000-$1FFF). The last three switch by addresses outside it. (The menu's names
+// and sizes of them: bigcart.h's vcs_types, in this order)
+enum { K_2K, K_4K, K_F8, K_F6, K_F4, K_FA, K_EF, K_DPC, K_E0, K_E7, K_F0, K_JANE, K_FC, K_FE, K_CV, K_3F, K_UA, K_0840, K_0FA0 };
+const char *vcs_open(void *heap, const uint16_t *list, uintptr_t base, uint32_t size, int board);	// board: K_*, the user's pick; below 0
+									// the core's guess by the bytes. heap's first byte is then the board
 void vcs_main(void);
 #define CV_HEAP			27440	// heap's bytes; each core asserts its state fits
 

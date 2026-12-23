@@ -763,7 +763,8 @@ def bar_on(path, bar, rows=1):
 # together): the guess's group (bigcart_guess: 26, Standard and MegaCart 16K's group, v0.3.9: its lines 2 and 26) first,
 # then bigcart_types[]'s other 16K groups in its order (test_bigcart.c checks the firmware's lines); the names and the
 # groups are bigcart.h's
-PICK_16K = (2, 26, 3, 45, 15, 40, 105)
+PICK_16K = (2, 26, 3, 45, 15, 40, 105, 200)	# (v0.3.23: "Atari 2600" the last, and what it opens: its 16K boards F6, E7, JANE, FC, 3F)
+PICK_VCS16K = (204, 210, 212, 213, 216)
 PICK_LABEL = ' X=Boot Esc=Back'		# the help line's end with the list (show_diag)
 PICK_HEAD = 'Select ROM/BIN type'	# ... and its header, row 5 (LIST_ROW) from column 4, in inverse: the names from row 6
 PICK_FILES = ('GAME16K.ROM', 'DISK2.ATR', 'FILE02.ATR')	# the folder: the model's entries 0 (menu_names), 1, 2
@@ -776,8 +777,9 @@ def pick_cmds(rom, d, how):
     'left' the stick's left (reader.joystick_rom's STICK_BYTE, let go once back), and in the folder again (mode 0,
     the first row) saved again (back); 'fire' down, saved again (pick2, the second group's line, 2), then fire
     (reader.joystick_rom's TRIG_BYTE); 'up' down, saved (pick2), up (into the first group's last line: the bar
-    goes to its first, 0), saved again (pick3), then RETURN. Returns the commands and the condition for "done":
-    the cartridge running (RETURN, fire, up) or the last step."""
+    goes to its first, 0), saved again (pick3), then RETURN; 'vcs' and 'vcsesc' a page on (the last line, "Atari
+    2600"), RETURN, the 2600's list saved (pick2, its first line), then RETURN or ESC. Returns the commands and the condition for "done":
+    the cartridge running (RETURN, fire, up, vcs) or the last step."""
     lab = rom_labels(rom)
     main = lab['START.MAIN_LOOP']
     at = lambda mode, item: 'db($%02X)=%d and db($%02X)=%d' % (lab['SEARCH_RESULTS_MODE'], mode, lab['CUR_ITEM'], item)
@@ -785,19 +787,21 @@ def pick_cmds(rom, d, how):
         os.path.join(d, name + '.bin'), SCREEN, os.path.join(d, name + '.pm'), PM_AT, PM_SIZE)
     key = lambda k: 'f 2fc L1 %02X' % KEY[k]
     stick = lambda v: 'f %04X L1 %02X' % (reader.STICK_BYTE, v)	# (STICK0: a bit 0 = that way, 4 left)
-    steps = [(at(0, 0), key('ret')), (at(2, 0), save('pick') + '; ' + (key('=') if how in ('fire', 'up') else stick(0x0B) if how == 'left' else key(how)))]
+    steps = [(at(0, 0), key('ret')), (at(2, 0), save('pick') + '; ' + (key('=') if how in ('fire', 'up') else key('*') if how in ('vcs', 'vcsesc') else stick(0x0B) if how == 'left' else key(how)))]
     if how == 'fire':
         steps.append((at(2, 2), save('pick2') + '; f %04X L1 00' % reader.TRIG_BYTE))
     elif how == 'up':
         steps += [(at(2, 2), save('pick2') + '; ' + key('-')), (at(2, 0), save('pick3') + '; ' + key('ret'))]
-    elif how != 'ret':
+    elif how in ('vcs', 'vcsesc'):
+        steps += [(at(2, len(PICK_16K) - 1), key('ret')), (at(2, 0), save('pick2') + '; ' + key('ret' if how == 'vcs' else 'esc'))]
+    if how in ('esc', 'b', 'left', 'vcsesc'):
         steps.append((at(0, 0), save('back') + ('; ' + stick(0x0F) if how == 'left' else '')))
     cmds = ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO']]
     if how in ('fire', 'left'):	# the stick at rest, fire up (when the menu starts: the OS has cleared RAM by then)
         cmds.append('bp -n $%04X "f %04X L1 0F; f %04X L1 01"' % (lab['START'], reader.STICK_BYTE, reader.TRIG_BYTE))
     for i, (cond, do) in enumerate(steps):
         cmds.append('bx -n "pc=$%04X and db($%04X)=%d and %s" "%s; f %04X L1 %02X"' % (main, STEP_BYTE, i, cond, do, STEP_BYTE, i + 1))
-    return cmds, CART_STARTED if how in ('ret', 'fire', 'up') else 'pc=$%04X and db($%04X)=%d' % (main, STEP_BYTE, len(steps))
+    return cmds, CART_STARTED if how in ('ret', 'fire', 'up', 'vcs') else 'pc=$%04X and db($%04X)=%d' % (main, STEP_BYTE, len(steps))
 
 
 def check_pick(r, d, how):
@@ -806,16 +810,19 @@ def check_pick(r, d, how):
     bar over the highlighted group's lines (6-7, the guess's two; after down 8 alone, the next group's; after up 6-7
     again), PICK_LABEL at the help line's end; RETURN starts the guess, fire the second group (the model's
     A8PC_PICK: a group's row, the test cartridge runs);
+    "Atari 2600" lists PICK_VCS16K in the same place (pick2), its first line barred, and RETURN there starts that;
     ESC, B and the stick's left bring the folder back (back: its names, the help line's own end, the bar on its first row; the
     directory read again without UP_DIR) and start nothing (no ACTIVATE). The menu's commands from the first
     OPEN_ITEM on are exactly those."""
     p = []
     names, groups = run_altirra.bigcart_names(), run_altirra.bigcart_groups()
     text = lambda b: ''.join(chr(v + 32 if v < 64 else v - 64 if v < 96 else v) for v in (c & 0x7F for c in b)).rstrip()
-    start = how in ('ret', 'fire', 'up')
+    start, vcs = how in ('ret', 'fire', 'up', 'vcs'), how in ('vcs', 'vcsesc')
     want = [('pick', [names[t] for t in PICK_16K], PICK_LABEL, LIST_ROW + 1, 2)]
     if how in ('fire', 'up'):
         want.append(('pick2', want[0][1], PICK_LABEL, LIST_ROW + 3, 1))
+    if vcs:
+        want.append(('pick2', [names[t] for t in PICK_VCS16K], PICK_LABEL, LIST_ROW + 1, 1))
     if how == 'up':
         want.append(('pick3', want[0][1], PICK_LABEL, LIST_ROW + 1, 2))
     if not start:
@@ -839,7 +846,7 @@ def check_pick(r, d, how):
         if not bar_on(os.path.join(d, f + '.pm'), bar, bars):
             p.append('%s: the cursor\'s players and missile aren\'t a bar on rows %d-%d alone' % (f, bar, bar + bars - 1))
     got = run_altirra.parse_reports(r['log'])
-    exp = [groups[PICK_16K[2 if how == 'fire' else 0]]] if start else []
+    exp = [PICK_VCS16K[0] if vcs else groups[PICK_16K[2 if how == 'fire' else 0]]] if start else []
     if got['A8PC_PICK'] != exp or got['A8PC_CART'] != [1] * start or got['A8PC_ACTIVATE'] != [1] * start:
         p.append('the model started types %s (A8PC_CART %s, ACTIVATE with sel %s), want %s'
                  % (got['A8PC_PICK'], got['A8PC_CART'], got['A8PC_ACTIVATE'], exp))
@@ -847,7 +854,7 @@ def check_pick(r, d, how):
     # (ACTIVATE goes from the reboot stub, not through wait_for_cart: the model's report above)
     sent = [c for c in menu_commands(r['log'])[1:] if c != 0x06]	# (GET_LONG_NAME: the scroll's, when it likes)
     sent = sent[sent.index(0x00):] if 0x00 in sent else sent
-    exp = [0x00] + [0x02] * len(PICK_16K) + ([0x00] if start else [0x01] + [0x02] * len(PICK_FILES))
+    exp = [0x00] + [0x02] * len(PICK_16K) + ([0x00] + [0x02] * len(PICK_VCS16K)) * vcs + ([0x00] if start else [0x01] + [0x02] * len(PICK_FILES))
     if sent != exp:
         p.append('menu commands from OPEN_ITEM on: %s, want %s' % (' '.join('$%02X' % c for c in sent),
                                                                    ' '.join('$%02X' % c for c in exp)))
@@ -1797,7 +1804,8 @@ def main():
     # row 6), a line a type, a group's lines under one bar (v0.3.10), the guess's group first and highlighted,
     # " X=Boot Esc=Back" at the help line's end; RETURN starts the guess, down and fire the second group (the model
     # starts game.rom and says which type), down and up the guess again (up lands on its last line: the bar takes its
-    # first); ESC, B and the stick's left bring the folder back and start nothing. The controls: a model that serves
+    # first); ESC, B and the stick's left bring the folder back and start nothing. "Atari 2600", the last line (v0.3.23),
+    # opens the 2600's list in the first one's place, with the same keys. The controls: a model that serves
     # the list with the guess's group second; one that marks no line (the bar one row) must fail
     for name, osname, how, types, marks in (
             ('type list RETURN starts the guess OS-B', 'OS-B NTSC', 'ret', PICK_16K, True),
@@ -1806,6 +1814,9 @@ def main():
             ('type list ESC goes back OS-B', 'OS-B NTSC', 'esc', PICK_16K, True),
             ('type list B goes back OS-B', 'OS-B NTSC', 'b', PICK_16K, True),
             ('type list stick left goes back OS-B', 'OS-B NTSC', 'left', PICK_16K, True),
+            ('type list Atari 2600, its list, RETURN OS-B', 'OS-B NTSC', 'vcs', PICK_16K + PICK_VCS16K, True),
+            ('type list Atari 2600, its list, ESC OS-B', 'OS-B NTSC', 'vcsesc', PICK_16K + PICK_VCS16K, True),
+            ('type list Atari 2600, its list, RETURN XL OS', 'XL OS', 'vcs', PICK_16K + PICK_VCS16K, True),
             ('type list RETURN starts the guess XL OS', 'XL OS', 'ret', PICK_16K, True),
             ('type list down and fire start the second XL OS', 'XL OS', 'fire', PICK_16K, True),
             ('type list down, up and RETURN: the guess XL OS', 'XL OS', 'up', PICK_16K, True),
@@ -1826,7 +1837,7 @@ def main():
                                 mem='64K' if xl else '48K', hardware='800xl' if xl else '800', basic=xl,
                                 nfiles=len(PICK_FILES), pick=types, pick_marks=marks, game_rom=game, extra_cmds=cmds, done_cond=cond)
         p = check_pick(r, d, how)
-        control = types != PICK_16K or not marks
+        control = types[:len(PICK_16K)] != PICK_16K or not marks
         ok = bool(p) if control else not p
         print('%-48s %s  (%s)' % (name, 'PASS' if ok else 'FAIL',
               ('fails as it must: %d problems, first: %s' % (len(p), p[0])) if control and p else

@@ -301,7 +301,7 @@ int boot_rom_atr_mode;
 // of 205 in each)
 typedef struct {
 	uint8_t isDir;			// a folder (a search's score while it sorts)
-	char filename[13];		// 8.3 (the type list: its group's CAR type in [0])
+	char filename[13];		// 8.3 (the type list: its group's type in [0], cart_pick)
 	char long_filename[MENU_NAME_WIDTH + 1];	// as the menu lists it (menu_short_name)
 	uint16_t at;			// a search result's folder: its offset in search_dirs; 0 the current folder (curPath)
 } DIR_ENTRY;
@@ -313,12 +313,12 @@ _Static_assert(sizeof(DIR_ENTRY) == 54, "a directory entry is 54 bytes");
 #define entry_dir(e, cur)	((e)->at ? search_dirs + (e)->at : (cur))
 
 int num_dir_entries = 0; // how many entries in the current directory
-// The list in cart_ram is the type list of a cartridge file without a header (load_file made it; OPEN_ITEM's
+// The list in cart_ram is the type list of a cartridge file without a header (pick_list; OPEN_ITEM's
 // answer 9): a line a type (bigcart_lines), its isDir 0, its name the type's (bigcart_types), its filename its group's
-// row's CAR type as a one-byte name (1-111: no folder code takes it for a file: no extension, no drive list's image),
-// the file in OPEN_ITEM's path. A group's lines follow each other (GET_DIR_ENTRY's mark: the menu's bar spans them).
-// OPEN_ITEM n starts the file as row n's type; a new list (read_directory, search_directory), UP_DIR, ROOT_DIR
-// end it
+// row's CAR type as a one-byte name (1-111, the 2600's from PICK_VCS: no folder code takes it for a file: no extension,
+// no drive list's image), the file in OPEN_ITEM's path. A group's lines follow each other (GET_DIR_ENTRY's mark: the
+// menu's bar spans them). OPEN_ITEM n starts the file as row n's type (PICK_VCS: the 2600's list in this one's place);
+// a new list (read_directory, search_directory), UP_DIR, ROOT_DIR end it
 static bool cart_pick;
 
 // The menu's drive list: the disk images MOUNT_ATR_400 mounts ('>' and '<'
@@ -1010,14 +1010,32 @@ extern bool bank3_next;
 extern uint8_t *const bank3_mem;
 static bool bank3_ready(void);
 
+// The type list in the folder's place, for the menu to pick from (cart_pick; OPEN_ITEM's answer 9 at $D501-$D503: 9, how many, 1), the
+// first line highlighted: load_file's for the computer's types, game_open's for the 2600's
+void pick_list(const uint8_t *l, int n)
+{
+	DIR_ENTRY *e = (DIR_ENTRY *)(void *)cart_ram;
+	memset(e, 0, n * sizeof *e);
+	for (int i = 0; i < n; i++) {	// each member of a group its line, its group's row the type (any line of a group starts it alike)
+		const bigcart_type_t *t = bigcart_find(l[i]);
+		e[i].filename[0] = t && t->as ? t->as : l[i];
+		strcpy(e[i].long_filename, t ? t->name : vcs_types[l[i] - PICK_VCS].name);
+	}
+	num_dir_entries = n;
+	cart_pick = true;
+	cart_d5xx[0x01] = 9;
+	cart_d5xx[0x02] = n;
+	cart_d5xx[0x03] = 1;	// (as READ_CUR_DIR in a folder; the menu's mode 2 sets back_ok anyway)
+}
+
 // The file the menu opened (OPEN_ITEM) or Remember's (RESUME): a CAS's boot file or an XEX in cart_ram for the
 // loader's feed, or a cartridge image made ready there. A cartridge image, a .CAR, .ROM or .BIN alike, is what its
 // bytes say (docs/superpowers/specs/2026-12-18-cart-type-pick-design.md): its CAR header's type; without one a type
 // of its size this machine serves, each as its group's row (bigcart_candidates; v0.3.9: an older record's member type,
 // 13, isn't one: the guess, 34, its group's row): type, if it's one of them (the user's pick, or Remember's);
-// else with ask and two or more of them, nothing yet: their list in cart_ram for the user to pick from (cart_pick,
-// and OPEN_ITEM's answer 9 at $D501-$D503: 9, how many, 1); else the first, the guess. Returns the CART_TYPE_* it is,
-// or NONE: errorBuf says why (or the list is there). Not inlined: its FATFS would join atari_cart_main's frame,
+// else with ask and two or more lines, "Atari 2600" the last for a size those cartridges have, nothing yet: their
+// list (pick_list); else the first, the guess. Returns the CART_TYPE_* it is, GAME for a size only a 2600's has (not
+// opened: game_open's), or NONE: errorBuf says why (or the list is there). Not inlined: its FATFS would join atari_cart_main's frame,
 // which is under every command's calls (tests/stack_room.sh: core 0's deepest is a flash write from the menu)
 int __attribute__((noinline)) load_file(char *filename, uint8_t type, bool ask) {
 	FATFS FatFs;
@@ -1071,31 +1089,24 @@ int __attribute__((noinline)) load_file(char *filename, uint8_t type, bool ask) 
 		const bigcart_type_t *bt = bigcart_header(h, fsize);
 		uint32_t hdr = bt ? BIGCART_CAR_HEADER : 0;
 		int n = bt ? 0 : bigcart_candidates(fsize, right_slot_seen, !ras_mode, c);
-		bool picked = memchr(c, type, n);	// (type 0, none: no candidate is 0)
+		bool picked = memchr(c, type, n), vcs = ask && vcs_size(fsize);	// (type 0, none: no candidate is 0)
 		if (!bt && !memcmp(h, "CART", 4))
 			strcpy(errorBuf, "CAR file is wrong size");		// a header with something wrong in it: bigcart_load's message
-		else if (!bt && !picked && ask && n > 1) {	// the list, in the folder's place: the guess's group first, as the menu highlights it
-			DIR_ENTRY *e = (DIR_ENTRY *)(void *)cart_ram;
-			uint8_t l[BIGCART_LINES_MAX];
+		else if (!bt && !picked && ask && n + vcs > 1) {	// the list: the guess's group first, as the menu highlights it
+			uint8_t l[BIGCART_LINES_MAX + 1];
 			int k = bigcart_lines(c, n, l);
-			memset(e, 0, k * sizeof *e);
-			for (int i = 0; i < k; i++) {	// each member its line, its group's row the type (any line of a group starts it alike)
-				const bigcart_type_t *t = bigcart_find(l[i]);
-				e[i].filename[0] = t->as ? t->as : t->car_type;
-				strcpy(e[i].long_filename, t->name);
-			}
-			num_dir_entries = k;
-			cart_pick = true;
-			cart_d5xx[0x01] = 9;
-			cart_d5xx[0x02] = k;
-			cart_d5xx[0x03] = 1;	// (as READ_CUR_DIR in a folder; the menu's mode 2 sets back_ok anyway)
+			if (vcs)
+				l[k++] = PICK_VCS;
+			pick_list(l, k);
 		}
 		else {	// no list: the type picked (allowed here), else the guess; refused here, the guess's message says why (never a
 			// silent start as another type: a 256K XEGS dump on an 800 with a right-slot cart isn't J(atari)Cart); no type that size
 			if (!bt)
 				bt = bigcart_find(picked ? type : bigcart_guess(fsize));
 			const char *no = bt ? bigcart_refused(bt, right_slot_seen, !ras_mode) : "Unsupported ROM size ";
-			if (no)
+			if (!bt && vcs)
+				cart_type = CART_TYPE_GAME;
+			else if (no)
 				strcpy(errorBuf, no);
 			else if (bigcart_load(&fil, bt, hdr, bank3_ready(), bank3_mem))
 				cart_type = CART_TYPE_BIG;
@@ -3052,7 +3063,7 @@ void atari_cart_main()
 				cart_d5xx[0x01] = 0; // path changed
 			}
 			else
-			{	// file/search result; with cart_pick a row of the type list: its type, the file in path (load_file)
+			{	// file/search result; with cart_pick a row of a type list: its type, the file in path (pick_list)
 				uint8_t type = cart_pick ? entry[n].filename[0] : 0;
 				cart_pick = false;
 				if (!type)
@@ -3091,22 +3102,21 @@ void atari_cart_main()
 						cartType = CART_TYPE_NONE;
 					}
 				}
-				else if (is_game_file(entry[n].filename))
-				{	// a console's game (session.c): launched as a video is (the 6502 knows no file types: it acts on
-					// the answer). Never the Atari cartridge loader's, nor its type list. Not remembered
+				else if (is_game_file(entry[n].filename) || type >= PICK_VCS || (cartType = load_file(path, type, true)) == CART_TYPE_GAME)
+				{	// a console's game (session.c), by its name, by a pick, or of a size no Atari cartridge has: launched as a video
+					// is (the 6502 knows no file types: it acts on the answer). Not remembered: Remember's record stays as it was
 					bigcart_forget();	// (the session uses cart_ram)
-					if (game_open(path, (char *)&cart_d5xx[0x02]) == 0) {
+					int r = game_open(path, type - PICK_VCS - 1, (char *)&cart_d5xx[0x02]);	// (PICK_VCS itself, a file: no board)
+					cartType = CART_TYPE_NONE;
+					if (r == 0) {
 						ov_load(video);		// game_run's, as video_run's (at the call, as the video's above)
 						cart_d5xx[0x01] = 6;
 						cartType = CART_TYPE_GAME;
-					} else {
+					} else if (r < 0)		// (1: the 2600's type list, answered 9)
 						cart_d5xx[0x01] = 4;	// error, its message at $D502
-						cartType = CART_TYPE_NONE;
-					}
 				}
 				else
-				{	// a cartridge image (CAR, ROM, BIN), XEX or CAS
-					cartType = load_file(path, type, true);
+				{	// a cartridge image (CAR, ROM, BIN), XEX or CAS: load_file's answer
 					if (cartType) {
 						cart_d5xx[0x01] = cartType != CART_TYPE_XEX ? 1 : cas_loaded ? 8 : 2;	// file was loaded
 						remember_started(cartType != CART_TYPE_XEX ? REMEMBER_CART : REMEMBER_XEX, path, type);

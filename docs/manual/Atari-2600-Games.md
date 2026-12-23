@@ -7,18 +7,11 @@ manual works as before.
 
 ## Games
 
-- **Files:** cartridge files named `.A26`, copied to the drive like any
-  other. RETURN or fire plays one. A `.BIN` stays an Atari 8-bit cartridge,
-  whatever is in it, so rename copies of yours. In Windows PowerShell, in
-  their folder:
-
-```
-Get-ChildItem *.bin | Rename-Item -NewName { $_.BaseName + '.a26' }
-```
-
-- **Cartridges:** 2K and 4K, F8, F6, F4 and EF (with the extra 128 bytes of
-  RAM or without), FA, E0, E7, FE, 3F up to 512K, UA, 0840, CV and DPC
-  (Pitfall II). The cart tells them apart by size and content.
+- **Files:** `.BIN`, `.ROM` or `.A26`, copied to the drive as they are.
+  RETURN on an `.A26` lists the cartridge types of its size ([below](#cartridge-types)),
+  the cart's guess first: RETURN again plays it. On a `.BIN` or `.ROM` the
+  Atari computer's types come first: the last line, `Atari 2600` (`*` or
+  cursor right goes there), opens the 2600's list.
 - **The picture:** full colour. The Atari's GTIA has the 2600's own 128
   colours: four on a line, a new four on each. 224 lines on NTSC, 239 on
   PAL; a PAL game is known by its lines, and its colours are changed to the
@@ -27,6 +20,31 @@ Get-ChildItem *.bin | Rename-Item -NewName { $_.BaseName + '.a26' }
   the Supercharger, ARM cartridges, 3E, the keypads, the light gun. One
   2600 frame an Atari field: an NTSC game runs a sixth slow on a PAL Atari,
   a PAL game a fifth fast on an NTSC one.
+
+## Cartridge types
+
+A 2600 file doesn't say which cartridge it is from. The cart guesses by its
+size and content. If the game doesn't run, or runs wrong, `ESC` brings the
+menu back: open the file again and pick another line; a wrong one can't harm
+anything. In brackets is the short name that emulators and
+file lists use.
+
+| Size | The types listed (the guess moves to the top) |
+|---|---|
+| 2K | `Atari 2K (2K)`, `CommaVid (CV)` |
+| 4K | `Atari 4K (4K)`, `CommaVid (CV)` |
+| 8K | `Atari 8K (F8)`, `Parker Bros 8K (E0)`, `M-Network (E7)`, `Amiga Power Play (FC)`, `Activision 8K (FE)`, `Tigervision (3F)`, `UA Limited 8K (UA)`, `EconoBanking 8K (0840)`, `Fotomania 8K (0FA0)` |
+| 10K | `Pitfall II (DPC)`: starts at once |
+| 12K | `CBS RAM Plus 12K (FA)`: starts at once |
+| 16K | `Atari 16K (F6)`, `M-Network (E7)`, `Tarzan 16K (JANE)`, `Amiga Power Play (FC)`, `Tigervision (3F)` |
+| 32K | `Atari 32K (F4)`, `Amiga Power Play (FC)`, `Tigervision (3F)` |
+| 64K | `Homestar Runner 64K (EF)`, `Dynacom Megaboy 64K (F0)`, `Amiga Power Play (FC)`, `Tigervision (3F)` |
+| other sizes in steps of 2K, up to 512K | `Tigervision (3F)`, `Amiga Power Play (FC)` |
+
+The versions with 128 bytes of extra RAM (`F8SC`, `F6SC`, `F4SC`) have no
+line of their own: the cart sees the RAM in the file. Remember doesn't keep
+a 2600 game or its type: after a power-on the menu comes up, or what
+Remember had before.
 
 ## Controls
 

@@ -197,3 +197,38 @@ after a three-line group, 64K's Williams; the control: no mark expected);
 Altirra (the bar over rows 6-7, the guess's two lines; after down row 8
 alone; after down and up rows 6-7 again; the control: a model with no
 marks, the bar one row).
+
+## 2026-12-23, v0.3.23: the Atari 2600's types, a second list
+
+The user: "Atari 2600, like bin, ROM, cart types, just be another selection
+on the cart menu. I mean, if you pick the wrong one, it crashes anyway."
+And: "look if there is a header and then prompt, and show the different
+kinds of options just on a secondary menu, so they don't get mixed in with
+the computer ones. Just make the computer list say Atari 2600."
+
+1. **The computer's list** gets one line, last: `Atari 2600`, for every size
+   a 2600 cartridge has (`vcs_size`: 2K to 512K in steps of 2K, and the DPC's
+   10K). The guess stays first: RETURN twice starts what started before. A
+   size with one Atari type (2K, 40K) now lists two lines; with a right-slot
+   cartridge a 256K or 512K lists J(atari)Cart and `Atari 2600` (it got the
+   guess's refusal). No Atari type that size: straight to 2. A CAR header: no
+   list, as before.
+2. **The 2600's list**, in the first one's place: the boards the core looks
+   for in a file of that size (`vcs_types`), its guess first. An `.A26`
+   shows it straight away; one board (10K, 12K): it starts. At a size only
+   3F and FC have, with neither found, 3F leads. The extra RAM ("SC") has no line: the core finds it under any pick.
+3. **Protocol** (no new command, the menu ROM unchanged): the one-byte names
+   go on past the CAR types: 200 the line, 201 + `K_*` (cvideo.h) a board's.
+   OPEN_ITEM on 200 answers 9 again, on a board 6 (or 4 and the message).
+   `vcs_open` gets the board, or -1 for its guess; the guess is asked for
+   before a session is made (the core writes its state alone).
+4. **Remember:** as an `.A26` before: not remembered, the record stays.
+
+Tests: `test_bigcart.c` (every size's list by hand, the names);
+`tests/vcs/run_vcs.sh` (each board of a size on every made-up cartridge: its
+own as the guess, any other ends its frames); the bus simulation
+(`nestest`: both lists, a pick's board in the core's state, ESC; every type
+list's last line); Altirra (the menu's own program from the first list
+into the second, RETURN and ESC there); the real UF2 with every pin watched (`video_run.sh`: a 4K
+and an 8K `.BIN` through both lists, an 8K `.A26` on another board, and on
+one it crashes on, ESC still answered).

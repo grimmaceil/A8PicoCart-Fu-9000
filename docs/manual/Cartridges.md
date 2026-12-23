@@ -22,15 +22,18 @@ cart goes by what is in the file, not by its name:
   wrong size`.
 - **A file without a header** (a `.CAR` without one too) can be any type of
   its size: an 8K dump could be a standard 8K cartridge, an OSS 8K, a
-  Phoenix ... If two or more types of its size run on this Atari, the menu
-  shows them in the file list's place under the header `Select ROM/BIN
+  Phoenix ..., or an Atari 2600's. The menu
+  shows the types of its size that run on this Atari in the file list's place under the header `Select ROM/BIN
   type`, the cart's guess first and highlighted, with `X=Boot Esc=Back` at
   the help line's end. **RETURN or fire starts the highlighted type**;
   `Esc`, `b`, or the stick left on the first row go back to the folder
   ([The type list](The-Menu.md#the-type-list)). Types that run alike are
   one choice, their lines highlighted together ([below](#types-that-run-alike-are-one-choice)).
-  A size with one type (2K, 40K, 4 MB) starts at once, with no list. A
-  size no type has gives `Unsupported ROM size`.
+  From v0.3.23 the last line, up to 512K, is `Atari 2600`: it opens
+  [the 2600's own list](The-Menu.md#the-atari-2600s-list). (So a 2K and a
+  40K, with one type here, show a list of two; before, they started at
+  once, as a 4 MB still does.) A size no type has, the 2600's
+  neither, gives `Unsupported ROM size`.
 - **Remember** keeps the type picked: after a power-on the file starts as
   that type again, with no list. (A file remembered by firmware before
   v0.3.5 starts as the guess.)
@@ -76,16 +79,17 @@ starts as the guess, which is that type's row.
 The sizes, the guess and the list (the names as the list shows them, a
 choice's lines joined by `+`; the sizes exact: 8K is 8,192 bytes, 1 MB
 1,048,576), on a 400/800 and on an XL/XE but where said below. Every list
-fits the screen (a 64K's, the longest, is eleven lines):
+fits the screen (a 64K's, the longest, is eleven lines). Up to 512K `Atari
+2600` follows as the last line (v0.3.23):
 
 | Size | The guess, first in the list | The rest of the list, in its order |
 |---|---|---|
-| 2K | 2K (57) | none: it starts at once |
+| 2K | 2K (57) | none |
 | 4K | 4K (58) | Blizzard 4K (46), Right slot 4K (59) |
 | 8K | Standard 8K (1) | OSS 8K (44), Phoenix 8K (39), J(atari)Cart 8K (104), Right slot 8K (21) + Low bank 8K (53) |
 | 16K | Standard 16K (2) + MegaCart 16K (26) | OSS 16K 034M (3), OSS 16K 043M (45), OSS 16K type B (15), Blizzard 16K (40), J(atari)Cart 16K (105) |
 | 32K | XEGS 32K (12) + Switchable XEGS 32K (33) | Williams 32K (22), MegaCart 32K (27), MicroCalc/Ultracart 32K (52), aDawliah 32K (69), J(atari)Cart 32K (106) |
-| 40K | Bounty Bob 40K (18) | none: it starts at once |
+| 40K | Bounty Bob 40K (18) | none |
 | 64K | XEGS 64K (13) + Switchable XEGS 64K (34) + XEGS 64K banks 8-15 (67) | Williams 64K (8), Express 64K (9), Diamond 64K (10), SpartaDOS X 64K (11), MegaCart 64K (28), Turbosoft 64K (50), aDawliah 64K (70), J(atari)Cart 64K (107) |
 | 128K | XEGS 128K (14) + Switchable XEGS 128K (35) | SpartaDOS X 128K (43), ATRAX 128K (17), MegaCart 128K (29), AtariMax 1 Mbit 128K (41), Turbosoft 128K (51), SIC!Cart 128K (54), J(atari)Cart 128K (108) |
 | 256K | XEGS 256K (23) + Switchable XEGS 256K (36) | MegaCart 256K (30), SIC!Cart 256K (55), J(atari)Cart 256K (109) |
@@ -202,7 +206,7 @@ drag and drop interface: https://github.com/robinhedwards/UltimateCart/
 ## Problem files
 
 - **`Unsupported ROM size`:** the file has no CAR header and its size is
-  none of the thirteen above.
+  none of the thirteen above, nor a 2600 cartridge's.
 - **`CAR file is wrong size`:** the file starts with `CART`, but the rest
   of its header doesn't fit: a type the cart doesn't have, or the file
   isn't 16 bytes longer than that type's image.

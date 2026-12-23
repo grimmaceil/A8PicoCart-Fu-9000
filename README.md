@@ -160,13 +160,13 @@ pixels across, a new picture every field.
 (In the source, v0.3.23. **Not on a real Atari yet:** what follows is what
 the simulations show.)
 
-Copy the cartridge files to the drive **named `.A26`**. A `.BIN` stays an
-Atari 8-bit cartridge, whatever is in it, so rename copies of yours; in
-PowerShell, in their folder:
+Copy the cartridge files to the drive as they are: `.BIN`, `.ROM` or
+`.A26`. A 2600 file doesn't say which cartridge it is from, so RETURN lists
+the types of its size, the cart's guess first (`Atari 8K (F8)`, `Parker Bros
+8K (E0)`): RETURN again plays it. For a `.BIN` or `.ROM` the Atari
+computer's types come first; their last line, `Atari 2600`, opens that list.
 
-    Get-ChildItem *.bin | Rename-Item -NewName { $_.BaseName + '.a26' }
-
-RETURN plays one, in full colour: the 8-bit Atari's GTIA has the 2600's own
+It plays in full colour: the 8-bit Atari's GTIA has the 2600's own
 128 colours, four of them on a line, a new four on each. The core follows
 Pi2600: [Credits](#credits).
 
@@ -267,8 +267,9 @@ too, every feature below included.
   header is used whatever the file is called. A dump without one shows
   the types of its size that run on that machine, the cart's guess first
   (8K and 16K standard, 32K-512K XEGS, 1 MB AtariMax 8 Mbit old, 2 MB
-  MegaCart), and RETURN or fire starts the highlighted one; a size with
-  one type (2K, 40K, 4 MB) starts at once. Remember keeps the type picked.
+  MegaCart), and RETURN or fire starts the highlighted one; 4 MB has
+  one type and starts at once. Up to 512K the last line is `Atari 2600`
+  (v0.3.23: [its games](#atari-2600-games)). Remember keeps the type picked.
   From v0.3.9 (not on a real Atari yet) types that run alike are one
   choice (XEGS with Switchable XEGS, Standard 16K with MegaCart 16K, two
   pairs of twins: a 64K dump has 9 choices, was 11), under the inverse
@@ -577,10 +578,10 @@ From v0.2.23 or later, flashing is enough: the files stay.
   53; the right-slot ones on a 400/800 only, the cart in the left slot). Not every type has been on a
   real machine yet: [docs/cart-survey.md](docs/cart-survey.md).
 - **Cartridge dumps without a header** (v0.3.5): RETURN on a `.ROM`,
-  `.BIN` or `.CAR` without a CAR header, when two or more types of its
-  size run on the machine, lists them under the inverse header `Select
-  ROM/BIN type` (v0.3.9; before it `[Pick cart type]` on the help line),
-  the cart's guess first; from v0.3.9 types that run alike are one choice
+  `.BIN` or `.CAR` without a CAR header lists the types of its size that
+  run on the machine, the cart's guess first and `Atari 2600` last
+  (v0.3.23), under the inverse header `Select ROM/BIN type` (v0.3.9;
+  before it `[Pick cart type]` on the help line); from v0.3.9 types that run alike are one choice
   (v0.3.10: their lines, `XEGS 64K (13)`, `Switchable XEGS 64K (34)`,
   `XEGS 64K banks 8-15 (67)`, under one highlight). RETURN or fire starts the
   highlighted type, `Esc`, `B` or the stick left on the first row go back
@@ -742,7 +743,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * 18 Dec 2026 - (Fu 9000) v0.3.1 fixed, still in the source: the player measures the machine's ANTIC (its lines a field) apart from its GTIA (its colours), so mixed PAL/NTSC machines play; the picture at the same lines on PAL as on NTSC; the converter places each frame at its own time and keeps the end's fade. Not on real hardware yet.
 * 19 Dec 2026 - (Fu 9000) v0.3.2 to v0.3.9, in the source (no firmware file yet): the cart converts a clip of the other standard by the colour each row shows (measured palettes), and the converter's search is 9x faster (v0.3.2); packed 6-bit sound, no pop at the loop, `video/SAMPLE.A8V` patched, hi-res grey (v0.3.3); the menu's error box closes on fire too, and the `/BASIC-ROM` README names the 1200XL (v0.3.4); cart files by content: a CAR header used in `.CAR`, `.ROM` and `.BIN` whatever the name, `.BIN` listed, a type list for a dump without a header, the guess first, Remember keeping the type (v0.3.5); a diagnostic video trace, `/VIDTRACE.TXT` (v0.3.6, v0.3.7); the video player's 6502 code in the Atari's RAM, so the cart's button during a video brings the menu back by itself (v0.3.8); the type list grouped by the engine's settings, under the inverse header `Select ROM/BIN type` (v0.3.9). On the user's NTSC 800 and 800XL: the packed sound and the grey, the `.BIN` and `.ROM` files, and the cart's button during a video work; v0.3.9 not tried yet, and no PAL machine.
 * 23 Dec 2026 - (Fu 9000) v0.3.22, in the source (no firmware file): the NES games of A8PicoNES merged in. Super Mario Bros 3 on the user's 800, 15.8 minutes with 0 underruns (its last build of its own, v0.0.26).
-* 23 Dec 2026 - (Fu 9000) v0.3.23, in the source (no firmware file): Game Boy (`.GB`, `.GBC`) and Atari 2600 (`.A26`) games from the menu; `LICENSE` and `NOTICE`. Not on real hardware yet.
+* 23 Dec 2026 - (Fu 9000) v0.3.23, in the source (no firmware file): Game Boy (`.GB`, `.GBC`) and Atari 2600 (`.A26`, `.BIN`, `.ROM`) games from the menu; `LICENSE` and `NOTICE`. Not on real hardware yet.
 
 ## Credits
 

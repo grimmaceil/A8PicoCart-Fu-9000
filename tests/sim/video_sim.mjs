@@ -109,7 +109,7 @@
  * erases and programs done at their SDK calls while the session lasts): its frames' busy time printed as
  * rp2040js counted it, its fields and underruns the firmware's; its split printed (0 misses: no XIP_CTRL here),
  * its frames drawn and not the frames', its parts before the waits the busy time (ns_time in RAM).
- * A Game Boy or Atari 2600 game (GAME.GB, GAME.GBC, GAME.A26 in FILE's place): the same session with cplayer in RAM (cplayer.h, its third
+ * A Game Boy or Atari 2600 game (GAME.GB, GAME.GBC, GAME.A26, and a 2600's GAME.BIN or .ROM through the Atari cartridges' type list, in FILE's place): the same session with cplayer in RAM (cplayer.h, its third
  * piece at $0500), so the same launch, slots, split, inputs, pause, stop, trace, time file (/GBTIME.TXT, /A26TIME.TXT) and pins; otherwise:
  * ANTIC's mode E, its 40 bytes at 20-98, a list for the picture's own rows; and every line of every field is compared whole (cvLine):
  * its 160 pixels through the four colours the 6502 wrote before it, black beside the picture, and the level AUDC1-4 hold, with frame N of
@@ -118,7 +118,7 @@
  * frame K + 3's. No colour written while the picture shows; what cplayer sets once (the players over the borders) still there at each
  * field's end. The Game Boy's pad (cv.pad: port 1's) as the NES's pads; frames count from the first field, so frame N shows field N.
  *
- * node video_sim.mjs FIRMWARE.uf2 FIRMWARE.elf.map FS.img FILE.A8V|GAME.NES|.GB|.GBC|.A26 [options]
+ * node video_sim.mjs FIRMWARE.uf2 FIRMWARE.elf.map FS.img FILE.A8V|GAME.NES|.GB|.GBC|.A26|.BIN|.ROM [options]
  *   machine=ntsc|pal   its ANTIC (default ntsc): 262 or 312 lines, VCOUNT
  *   gtia=ntsc|pal      its GTIA (default the ANTIC's): $D014, the hues, the
  *                      bus cycle (558.7 or 563.9 ns)
@@ -149,7 +149,9 @@
  *   host=DIR/fNNN-a.pgm  (a .NES: required) nes_host's field A of frame NNN, field NNN's window's
  *                      picture compared with it (it must not be blank), and field NNN - 1's too
  *                      when NNN is odd
- *   host=DIR           (a .GB, .GBC, .A26: required) tests/cores/run.sh's OUTDIR, every frame in SHOTS
+ *   host=DIR           (a .GB, .GBC, .A26, .BIN, .ROM: required) tests/cores/run.sh's OUTDIR, every frame in SHOTS
+ *   pick=CODE          (a 2600's) the board picked in the menu's list, by its line's end: F8, 0840 (default the first line, the
+ *                      guess); host='s pictures then are BOARD='s
  *   miss=F             the 6502's marker reads ($D507) in frame F give 0 (a glitch on its side: the
  *                      cart drove $A8): it leaves the player (gone) and writes VID_QUIT with no
  *                      VID_STOP; no key. The session must end by itself: core 1 reset within two
@@ -215,8 +217,8 @@ const opt = (n, d) => { const o = opts.find((x) => x.startsWith(n + '=')); retur
 const std = (n, d) => { const v = opt(n, d); if (v !== 'ntsc' && v !== 'pal') throw new Error(`${n}=${v}?`); return v === 'pal'; };
 const mpal = std('machine', 'ntsc'), gpal = std('gtia', mpal ? 'pal' : 'ntsc'), CTL = opt('ctl', ''), KEY = opt('key', 'option');
 const MISS = +opt('miss', -1), C1F = +opt('fault1', -1), KEY_AT = MISS >= 0 ? 1e9 : +opt('fields', opts.some((o) => o.startsWith('button=')) ? 1e9 : 24), KEY_FRAMES = +opt('keyframes', 3), LOOPS = +opt('loops', 0);
-// a console's session (session.h): a .NES, or a .GB, .GBC, .A26 (CV: cplayer.h's labels GP_*, AP_*; what is the NES's alone asks !CV)
-const CV = /\.gbc?$/i.test(clipPath) ? 'GP' : /\.a26$/i.test(clipPath) ? 'AP' : '', NES = !!CV || /\.nes$/i.test(clipPath), CVH = CV && opt('host', '');
+// a console's session (session.h): a .NES, or a .GB, .GBC, .A26, .BIN, .ROM (CV: cplayer.h's labels GP_*, AP_*; what is the NES's alone asks !CV)
+const CV = /\.gbc?$/i.test(clipPath) ? 'GP' : /\.(a26|bin|rom)$/i.test(clipPath) ? 'AP' : '', NES = !!CV || /\.nes$/i.test(clipPath), CVH = CV && opt('host', '');
 const HOST = !CV && opt('host', '') && { path: opt('host'), n: +(opt('host').match(/f(\d+)-a\.pgm$/) ?? fatal('host=fNNN-a.pgm'))[1] };
 // the keys (vsim.c's press(): 0 down, HRM): a console key (CONSOL), SHIFT (SKSTAT bit 3), a keyboard key (SKSTAT bit 2,
 // its code in KBCODE, kept after it as POKEY keeps the last: Z, ESC, P), a trigger, a stick (PORTA bits 0-7), a Joy2B+'s
@@ -977,7 +979,25 @@ function* atari() {
 	if ((yield 0xd501) !== 0 || (yield 0xd502) !== 1) fatal('READ_CUR_DIR');
 	yield wr(0xd500, 0);
 	yield* command(0x00);															// OPEN_ITEM on it
-	const ans = yield 0xd501;
+	let ans = yield 0xd501;
+	// a 2600 game's type lists (9): a .BIN's or .ROM's is the Atari computer's, "Atari 2600" its last line; then its size's boards (none: one alone)
+	for (const code of CV !== 'AP' ? [] : [...(/a26$/i.test(clipPath) ? [] : ['Atari 2600']), opt('pick', '')]) {
+		if (ans !== 9) break;
+		const names = [], n = yield 0xd502;
+		for (let i = 0; i < n; i++) {
+			yield wr(0xd500, i);
+			yield* command(0x02);
+			let s = '';
+			for (let a = 0xd502, c; (c = yield a); a++) s += String.fromCharCode(c);
+			names.push(s);
+		}
+		const i = names.findIndex((s) => s === code || !code || s.endsWith(`(${code})`));
+		if (i < 0 || code === 'Atari 2600' && i !== n - 1) fatal(`the type list has no "${code}" in its place: ${names.join(', ')}`);
+		console.log(`the type list: ${names.join(', ')}: "${names[i]}" picked`);
+		yield wr(0xd500, i);
+		yield* command(0x00);
+		ans = yield 0xd501;
+	}
 	if (ans !== 6) fatal(`OPEN_ITEM answered ${ans}, want 6 (the video player)${ans === 4 ? ': ' + String.fromCharCode(...mcu.sram.subarray(S.cart_d5xx + 2, S.cart_d5xx + 34)).replace(/\0.*/, '') : ''}`);
 	yield wr(0xd5df, 0xff);														// ACTIVATE_CART
 	for (let n = 0; ; n++) { if ((yield 0xd5fc) === 0x41 && (yield 0xd5fd) === 0x38) break; if (n > 20000) fatal("the reboot stub's 'A8' at $D5FC never came"); }		// (the Atari reboots: its stub waits for 'A8')

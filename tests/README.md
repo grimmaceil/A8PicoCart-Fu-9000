@@ -114,6 +114,8 @@ content", its v0.3.10 note). What changed:
   (`bar_on`'s rows), after down row 8 alone (fire starts 3), and a new
   case, down then up then RETURN: rows 6-7 again, the guess (26) started.
   A new control, a model with no marks: the bar one row, it fails.
+  From v0.3.23 `Atari 2600` is the last line (200), and three cases open its
+  list from there: its five lines, then RETURN (204 started) or ESC.
 
 **From v0.3.9 (from `video-pal`'s 9bbd037): the type list's groups and
 its header** ([../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Cart
@@ -969,7 +971,8 @@ it in a video and in a NES session.
 Game Boy and 2600 games: `video_run.sh` plays the made-up ones (`tests/gb/mkgb.py`,
 `tests/vcs/mka26.py`), and one of yours each with `GB_ROM=` and `A26_ROM=`. Every line's 160
 pixels and sound level are compared with `tests/cores` given the same keys; ANTIC's
-fetches are on cycles 20-98. RESET and the cart's button in such a session: `vsim` only.
+fetches are on cycles 20-98. A 2600's type lists are walked as the menu walks
+them: the guess, or `pick=CODE` (`F8`, `UA`), a `.BIN` through the Atari's list first. RESET and the cart's button in such a session: `vsim` only.
 
 A NES game (`NES_ROM=GAME.NES`: the user's, never in the repo; without it
 `video_run.sh` prints a SKIP line): `video_sim.mjs` takes a `.NES` in an
@@ -1077,7 +1080,8 @@ the core.
   picture, `HMOVE`, the playfield, the collisions, the switches, the paddles,
   the second buttons (SHIFT, START, a Joy2B+, held for 100 frames), two tones,
   a mark from every bank of every board; an NTSC and a PAL game on the four
-  Ataris. Then the gate, and with `A26_DIR` (the user's games, read only;
+  Ataris; and the menu's pick (`BOARD=`): every board of a size on its
+  cartridges, the right one as the guess, any other ending its frames. Then the gate, and with `A26_DIR` (the user's games, read only;
   without it `SKIP`) on 14 games known by their CRC-32, 300 frames each,
   whose pictures and sound must be the same on the PC and as M0+ code.
   `host`: without the M0+.
@@ -1469,19 +1473,20 @@ writes, and answers the menu's `$D5DF` command handshake.
   the list's file again); Remember starts the file after a power-on as the
   type picked (byte 15 of the record), with no list; the folder lists a
   `.BIN`. `load_file`'s other ways (`flashfs-pick.img`): a headerless 2K
-  (one type, 57) starts at once with no list; a headerless 40K with a
+  (one type, 57) lists it and `Atari 2600`, the last line of every list up
+  to 512K (v0.3.23); a headerless 40K with a
   right-slot cartridge (its one type refused there) gets `Cart needs right
-  slot empty`, a 12K `Unsupported ROM size `, a file that starts with
+  slot empty`, a 3K `Unsupported ROM size `, a file that starts with
   `CART` but doesn't fit (type 2's header in 16K) `CAR file is wrong
   size`, each with nothing read at the fast divider; a headerless 16K
   named `.CAR` gets the list. A headerless 256K with a right-slot cartridge
   (`bigcart=rom256`: J(atari)Cart 256K its one type allowed there, not the
-  guess) gets the guess's refusal, `Cart needs right slot empty`, nothing
-  read at the fast divider. Remember's type refused there (`bigcart=rom16
+  guess) lists that and `Atari 2600` (to v0.3.22 the guess's refusal).
+  Remember's type refused there (`bigcart=rom16
   rightslot resume pickrec=2`: Standard 16K; from v0.3.9 a member of 26's
   group) gets the guess's refusal too,
   nothing started, nothing written (a build that starts the first allowed
-  type instead, J(atari)Cart and OSS 16K 034M, fails both). Controls that
+  type instead, OSS 16K 034M, fails). Controls that
   must fail.
 - (branch `bigcart1`) carts over 128K (`fs=sim/flashfs-big.img bigcart=30|31|32|42|61|64|75`; the
   image has seven made-up CARs of those types (8 MB), made by `run_tests.sh`, each payload
@@ -1682,9 +1687,13 @@ Each run's report ends with the Pico's time simulated and how long that took.
 **The consoles' games in the menu: `nestest`** (`fs=flashfs-n.img`, on both
 buses). Made-up files, a good and a bad one of `.NES`, `.GB`, `.GBC` and `.A26`:
 listed; a good one opened answers 6 (the player's launch), a bad one 4 with its
-core's own message; an 8K `.ROM` and `.BIN` still get the Atari cartridges' type
-list (9); `.FDS` and `.NSF` are not listed. `nestest=ctl` expects one entry more
-and must fail.
+core's own message; `.FDS` and `.NSF` are not listed. A 2600's (v0.3.23): the 4K
+`.A26` lists its size's boards (9), the guess first, and starts (6) on the line
+picked: the core's state says which; an 8K `.ROM` and `.BIN` get the Atari
+cartridges' type list, its last line the 2600's nine; after either list the
+folder read again (ESC) is itself; a 12K `.ROM`, one board and no Atari type,
+starts at once. `nestest=ctl` expects one entry more, `nestest=board` the
+guess's board under another line picked: both must fail.
 
 What the simulation can't do: rp2040js isn't cycle-exact and models no
 analogue effects or flash timing; it can't emulate flash writes (only

@@ -59,8 +59,8 @@ static const struct { const char *time; uint32_t max; const char *big; } mc[3] =
 	{"/GBTIME.TXT", 2 << 20, "GB: over 2 MB"}, {"/A26TIME.TXT", 512 << 10, "A26: over 512K"}};
 static uint8_t mach;	// the session's, CV_*
 
-// a console's game, by its name alone: its machine + 1, else 0. An Atari file is never one, whatever its bytes: a .BIN
-// neither, though most 2600 files are (all their sizes are Atari cartridges' too): the user renames them
+// a console's game, by its name alone: its machine + 1, else 0. A .BIN or .ROM is the Atari computer's, though most 2600 files are named so (nearly
+// all their sizes are its cartridges' too): its type list has a line for them (bigcart.h's PICK_VCS)
 int is_game_file(char *filename) {
 	for (int i = 0; i < 4; i++)
 		if (strcasecmp(get_filename_ext(filename), ext[i]) == 0)
@@ -100,8 +100,10 @@ int cv_frame(void) { return frame(mach, NULL, 1); }
 // place (arena.h); the core whole in RAM (.ov_gb, .ov_vcs) before its open, which checks the file first and refuses it
 // with nothing written: then no session, so no trace. The menu's work area (errorBuf's message; path is on the
 // menu's stack) lies under the Game Boy cartridge's RAM: done with before gb_open. ns_open last: it clears cv, which a core's open doesn't write.
+// A 2600's file says nothing of its board: with none picked and more than one of its size, the core opened where the list waits (it writes its state
+// alone) tells its guess, and the answer is the list (1), nothing started. (No guess, a size of 3F's and FC's alone: 3F, the commoner, first)
 // Another file's, so never inlined (as load_file, noinline): its FIL stays out of atari_cart_main's frame
-int game_open(const char *path, char *msg)
+int game_open(const char *path, int board, char *msg)
 {
 	const uintptr_t base = XIP_BASE + HW_FLASH_STORAGE_BASE;	// (the cached window: a core reads its program and graphics again and again)
 	uint8_t hdr[16];
@@ -121,7 +123,8 @@ int game_open(const char *path, char *msg)
 		strcpy(msg, "Can't open file");
 		return -1;
 	}
-	mach = is_game_file((char *)path) - 1;
+	mach = is_game_file((char *)path);
+	mach = mach ? mach - 1 : CV_VCS;	// (another name: the menu's pick)
 	uint32_t size = f_size(&fil);
 	const char *m = size > mc[mach].max ? mc[mach].big : mach != CV_NES ? NULL : (f_read(&fil, hdr, 16, &br), nes_check(hdr, size));
 	if (!m && !bigcart_feed(&fil))
@@ -147,11 +150,18 @@ int game_open(const char *path, char *msg)
 		memcpy(ram, cart_ram, VID_WIN_SIZE);		// (the list whole, a 2 MB game's)
 		if (mach == CV_GB)
 			ov_load(gb);
-		else
+		else {
 			ov_load(vcs);
+			uint8_t l[VCS_LINES_MAX];
+			int n;
+			if (board < 0 && (n = vcs_lines(size, vcs_open(heap, (uint16_t *)(void *)ram, base, size, -1) ? K_3F : *heap, l)) > 1) {
+				pick_list(l, n);
+				return 1;
+			}
+		}
 		vid_session_open(mach == CV_GB ? gplayer_img : aplayer_img, bin);	// the colour player (cplayer.asm)
 		memcpy(list, ram, VID_WIN_SIZE);
-		m = mach == CV_GB ? gb_open(heap, ram, list, base, size) : vcs_open(heap, list, base, size);
+		m = mach == CV_GB ? gb_open(heap, ram, list, base, size) : vcs_open(heap, list, base, size, board);
 		if (m)
 			vt->magic = 0;
 		else

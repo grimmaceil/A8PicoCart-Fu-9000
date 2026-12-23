@@ -20,7 +20,7 @@ static uintptr_t base;
 static uint32_t size;
 static uint32_t rom(uint32_t a) { a &= size - 1; return *(const uint8_t *)(base + list[a >> 9] * 512 + (a & 511)); }
 #if VCS
-const char *vcs_open(void *heap, const uint16_t *l, uintptr_t b, uint32_t s)
+const char *vcs_open(void *heap, const uint16_t *l, uintptr_t b, uint32_t s, int k)
 #else
 const char *gb_open(void *heap, uint8_t *ram, const uint16_t *l, uintptr_t b, uint32_t s)
 #endif
@@ -30,6 +30,9 @@ const char *gb_open(void *heap, uint8_t *ram, const uint16_t *l, uintptr_t b, ui
 	memset(ram, 0xFF, 32768);
 #endif
 	list = l, base = b, size = s;
+#if VCS
+	(void)k;
+#endif
 	return s & (s - 1) ? "Not a power of 2" : NULL;
 }
 #if VCS
@@ -83,6 +86,9 @@ static uint8_t tops[3][VID_WIN_SIZE] __attribute__((aligned(8))), bots[3][NES_BO
 #define BOT(i)		((uint8_t *)((uintptr_t)bots[i] - NES_BOT_AT))	// a bottom view's start, as ns_bot's: before its block
 static uint8_t heap[CV_HEAP] __attribute__((aligned(8)));		// (the arena's, at a multiple of 4)
 static uint16_t list[SLOTS];
+#if VCS
+static int board = -1;				// the 2600's, K_* (BOARD), or the core's guess
+#endif
 static int fr, frames, over;		// the frame being drawn, from 0; how many; cv_frame has returned 1
 static uint32_t mach;				// VID_M_*
 static const char *script;
@@ -110,7 +116,7 @@ static const char *start(uintptr_t base, uint32_t size)
 	for (uint32_t k = 0; k * 512 < size; k++)
 		list[k] = SLOT(k);
 #if VCS
-	const char *e = vcs_open(heap, list, base, size);
+	const char *e = vcs_open(heap, list, base, size, board);
 #else
 	static uint8_t ram[32768] __attribute__((aligned(8)));
 	memset(ram, 0xA5, sizeof ram);
@@ -263,6 +269,10 @@ int main(int c, char **v)		// ROM FRAMES MACH SCRIPT SHOTS OUTDIR PALETTE (run.s
 	frames = atoi(v[2]), mach = strtol(v[3], NULL, 16), script = v[4], shots = v[5], out = v[6];
 	if (*out)
 		flog = make("host.txt"), fsnd = make("sound.bin");
+#if VCS
+	if (getenv("BOARD"))
+		board = atoi(getenv("BOARD"));
+#endif
 	alarm(5);
 	const char *e = start((uintptr_t)flash, size);
 	if (e) {

@@ -103,7 +103,9 @@ void vtrace_dump(vtrace_t *t);	// ... and the video trace to /VIDTRACE.TXT
 #endif
 void banner_chunk(unsigned char *d5);	// banner.c: the menu's banner, chunk d5[0] (CART_CMD_BANNER)
 int is_game_file(char *filename);			// session.c: a console's game, by its name (the menu's list, OPEN_ITEM)
-int game_open(const char *path, char *msg);	// ... OPEN_ITEM on it: 0, or -1 with the menu's message in msg
+int game_open(const char *path, int board, char *msg);	// ... OPEN_ITEM on it (another name: a 2600's; board: its K_*, below 0 none picked): 0,
+											// -1 with the menu's message in msg, or 1: the 2600's type list instead (pick_list)
+void pick_list(const uint8_t *l, int n);	// atari_cart.c: n types (bigcart.h's numbers) as the menu's list, OPEN_ITEM's answer 9
 void game_run(void);						// ... ACTIVATE after it: the session, back at its QUIT
 void cmd_watch(int cmd);					// atari_cart.c: the command watchdog on (CMD_WATCHDOG_MS, then "Pico stalled")
 void vid_session_open(const uint8_t *img, const uint8_t *bin);	// atari_cart.c, a session's transport (video_open, game_open):

@@ -401,20 +401,20 @@ run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom32 pick
 run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=40 bcas=26 $XL8 tads=140 maxms=6000
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=26 bcas=40 $B8 tads=180 maxms=6000
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-pick.img famfs bigcart=bin8 pick=53 bcas=1 $B8 tads=180 maxms=6000
-# load_file's other ways with a file without a header: one type of its size here (2K: 57) starts at once, no list;
+# load_file's other ways with a file without a header: one type of its size here (2K: 57): the list, with "Atari 2600";
 # every type of it refused here (40K, Bounty Bob, on an 800 with a right slot cartridge): that type's refusal, not
 # the size's; the guess refused here and one other type allowed (256K there: XEGS 256K, J(atari)Cart 256K): the
-# guess's refusal, never the other started unasked; no type that size (12K): "Unsupported ROM size "; a headerless 16K named .CAR: the list (its first row
+# list with that one, never started unasked; no type that size, no 2600's either (3K): "Unsupported ROM size "; a headerless 16K named .CAR: the list (its first row
 # served). And "CART" with a header that doesn't fit (W016.CAR: type 2's in 16K): "CAR file is wrong size", not the
 # list. Each refusal: nothing read at the fast divider, the menu goes on. Controls: another type's model (4K) for the
-# 2K; the size's message expected for the 40K and W016.CAR, the CAR's for the 12K
+# 2K; the size's message expected for the 40K and W016.CAR, the CAR's for the 3K
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-pick.img famfs bigcart=bin2 $XL8 tads=140 maxms=6000
 run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-pick.img famfs bigcart=bin2 bcas=58 $XL8 tads=140 maxms=6000
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-pick.img famfs bigcart=rom40 rightslot reset=por maxms=900
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-pick.img famfs bigcart=rom40 rightslot bcwant=size reset=por maxms=900
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-pick.img famfs bigcart=rom256 rightslot $B8 tads=140 maxms=6000
-run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-pick.img famfs bigcart=rom12 $XL8 tads=140 maxms=6000
-run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-pick.img famfs bigcart=rom12 bcwant=carsize $XL8 tads=140 maxms=6000
+run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-pick.img famfs bigcart=rom3 $XL8 tads=140 maxms=6000
+run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-pick.img famfs bigcart=rom3 bcwant=carsize $XL8 tads=140 maxms=6000
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-pick.img famfs bigcart=car16 $XL8 tads=140 maxms=6000
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-pick.img famfs bigcart=wcar16 $XL8 tads=140 maxms=6000
 run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-pick.img famfs bigcart=wcar16 bcwant=size $XL8 tads=140 maxms=6000
@@ -577,11 +577,12 @@ run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start b
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start koff b3want=on maxms=1400
 echo "### control: the XL/XE (= upstream) loop on a 400/800 bus must fail"
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_atr400 fn=emulate_atr400
-echo "### a NES game in the menu (run_tests.sh: flashfs-n.img): .NES listed in either case, .FDS and .NSF not; an Atari cartridge renamed .NES refused with nes_check's message; .ROM and .BIN the Atari loader's; GAME.NES answered 6"
-run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-n.img nestest
-run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-n.img nestest
-# control: the FDS expected listed
-run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-n.img nestest=ctl
+echo "### a NES game in the menu (run_tests.sh: flashfs-n.img): .NES listed in either case, .FDS and .NSF not; an Atari cartridge renamed .NES refused with nes_check's message; .ROM and .BIN the Atari loader's list, the 2600's boards in its last line's; GAME.NES answered 6"
+run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-n.img nestest maxms=3000
+run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-n.img nestest maxms=3000
+# controls: the FDS expected listed; a 2600's picked board expected to be the guess
+run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-n.img nestest=ctl maxms=3000
+run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-n.img nestest=board maxms=3000
 echo "### the text reader opens a file on a real flash file system: its page as reader.c gives it on a PC (run_tests.sh: flashfs-t.img, reader-page.bin)"
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-t.img readertest page=reader-page.bin maxms=900
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-t.img readertest page=reader-page.bin maxms=900

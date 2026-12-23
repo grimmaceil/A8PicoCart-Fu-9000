@@ -12,6 +12,7 @@
 #           5 KBCODE, 6-9 POT0-3), p cv.pad, k cv.key (that frame only), q quit before it, r random play from the next on (1, 0 off). Default
 #           "1:r=1"; "" none: every input up
 #   SHOTS   the frames to write, "10 20" (default: the last)
+#   BOARD   (vcs host) the 2600 cartridge's board, as picked in the menu: K_*'s number (cvideo.h); without it the core's guess
 #   MACH    the Atari, VID_M_* in hex: 4 (default) NTSC, 1 PAL ANTIC and GTIA, 0 and 5 the mixed ones
 #   CORE    the core's files, a:b:c, in place of the firmware's
 #   BIN     keep the built program here and use it again while it is there (many ROMs, one build)

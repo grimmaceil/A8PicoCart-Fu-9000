@@ -315,6 +315,14 @@ static bool has(int kind)
 			}
 	return false;
 }
+// the extra 128 bytes of RAM hide each 4K bank's first 256: the dump has the same 128 twice there (Stella's test)
+static bool extra()
+{
+	uint32_t o = 128;
+	while (o < vcs->size && vcs->rom(o) == vcs->rom(o - 128))
+		o += (o & 127) == 127 ? 4096 - 127 : 1;
+	return o >= vcs->size;
+}
 static int board()		// -1: none has that size
 {
 	static const uint8_t order[] = {K_E0, K_UA, K_0FA0, K_F8, K_FE, K_E7, K_FC, K_3F, K_0840};	// 8K: any of them; 16K: JANE, then from E7 on; more: from FC
@@ -326,15 +334,8 @@ static int board()		// -1: none has that size
 		return K_FA;
 	if (n - 10240 <= 256)			// 8K, the DPC's 2K, and sometimes its random numbers
 		return K_DPC;
-	if (k >= 0) {					// the extra RAM hides each bank's first 256 bytes: the dump has the same 128 twice there (Stella's test)
-		uint32_t o = 128;
-		while (o < n && vcs->rom(o) == vcs->rom(o - 128))
-			o += (o & 127) == 127 ? 4096 - 127 : 1;
-		if (o >= n) {
-			vcs->sc = 128;
-			return k;
-		}
-	}
+	if (k >= 0 && extra())
+		return k;
 	if (n == 16384 && has(K_JANE))
 		return K_JANE;
 	for (; i < (n == 8192 ? 9 : 8); i++)
@@ -343,16 +344,18 @@ static int board()		// -1: none has that size
 	return k;
 }
 
-const char *vcs_open(void *heap, const uint16_t *list, uintptr_t base, uint32_t size)
+const char *vcs_open(void *heap, const uint16_t *list, uintptr_t base, uint32_t size, int k)
 {
-	static_assert(sizeof(vcs_t) <= CV_HEAP, "the 2600's state in the core's heap");
+	static_assert(sizeof(vcs_t) <= CV_HEAP && offsetof(vcs_t, kind) == 0, "the 2600's state in the core's heap, the board first (cvideo.h)");
 	vcs_t *s = vcs = (vcs_t *)heap;
 	memset(s, 0, sizeof *s);
 	s->list = list, s->base = base, s->size = size;
-	int k = board();
+	if (k < 0)
+		k = board();
 	if (k < 0)
 		return "Not a 2600 cartridge's size";
 	s->kind = k;
+	s->sc = ((1 << K_F8 | 1 << K_F6 | 1 << K_F4 | 1 << K_EF | 1 << K_F0) >> k & 1) && extra() ? 128 : 0;	// (a picked board's too)
 	// Does the program look for a second button? BIT, AND, LDY, LDA, LDX of INPT1, $09 or $39, then BPL, BMI, AND #, ROR, STY, STA, STX (as Stella
 	// tells a Genesis pad's games). On CBS's board that is Omega Race, for the Booster Grip: its lines are open, and a button charges one
 	uint32_t w = 0, two = 0;
