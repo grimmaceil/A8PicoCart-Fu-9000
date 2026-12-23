@@ -4,17 +4,19 @@ A fork of Robin Edwards's A8PicoCart, https://github.com/robinhedwards/A8PicoCar
 FW below is source/Pico VSCode Project/a8_pico_cart.
 
 
-1. A8PicoCart, the original: NO LICENCE GIVEN
+1. A8PicoCart, the original: no licence stated; credited and linked
 
 Robin Edwards (electrotrains). The hardware, the firmware this one builds on
-and the menu are his; upstream has no licence file, so all rights in them stay
-his. Inside them: the XEX loader and OS modifications by Jonathan Halliday
-(flashjazzcat), also without a licence, and three cartridge types by Abel
-(ascrnet). This fork changed many of these files; that gives them no licence.
+and the menu are Robin's work, published at the address above. Inside them: the
+XEX loader and OS modifications by Jonathan Halliday (flashjazzcat), and three
+cartridge types by Abel (ascrnet), https://github.com/ascrnet/A8PicoCart. None states a
+licence, so this fork, like the others on GitHub, credits them and links back;
+section 6's MIT licence doesn't cover these files, changed here or not. A word
+from an author is followed at once.
 
-    .gitattributes, README.md (his text is in it), A8PicoCart Manual.pdf
-        (made again by this fork, his text and pictures in it), cartridge
-        shell 3d print files/, images/ (this fork's pictures among his), pcbs/
+    .gitattributes, README.md (Robin's text is in it), A8PicoCart Manual.pdf
+        (made again by this fork, Robin's text and pictures in it), cartridge
+        shell 3d print files/, images/ (this fork's pictures among Robin's), pcbs/
     source/Atari Boot ROM/: A8PicoCart.asm, convert.bat, keytable.bin, and
         xxd.exe (a program of others that upstream ships)
     FW/: .vscode/, CMakeLists.txt, atari_cart.c, atari_cart.h,
@@ -112,13 +114,11 @@ list.
 firmware/a8_pico_cart-v0.3-6bdab837.uf2 is sections 1, 5 and 6 only: no NES,
 Game Boy or 2600. A firmware built from this source today is all of the above
 in one program. Building it and running it on your own cart asks for nothing.
-Giving it to others does, and two things stand in the way:
+Where no licence is known, the author is credited and linked (section 1).
+One thing is still being looked into for a firmware file given to others:
 
-- The GPL covers the whole program then, and section 1's authors have given
-  no licence; only they can. (The public v0.3 stands on their code too.)
 - GPL version 2 without "or later" (InfoNES) and GPL version 3 (pico-infones,
   pico-infonesPlus, Pi2600) can't be combined in a program given to others:
   https://www.gnu.org/licenses/gpl-faq.html#v2v3Compatibility
 
-The MIT licence on section 6 changes neither. The question is open, and
-nothing built from this source is published until it is settled.
+The source is all here, each part under its own terms.

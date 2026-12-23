@@ -114,9 +114,8 @@ Wizard Deluxe (Krzysztof "Amarok" Piotrowski, Adam Gilmore), Space Harrier
 ## Licence
 
 The fork's own files are under the MIT licence: `LICENSE` in the repository
-has the text and the list. Upstream A8PicoCart has no licence file; its
-rights remain with its author. The NES and 2600 cores are under the GPL. What
-that means for a firmware with all of it is open (`NOTICE`, section 7), and
-nothing with it is published before that is settled.
+has the text and the list. Upstream A8PicoCart states no licence:
+it is credited and linked, as every project here is. The NES and 2600 cores are
+under the GPL (`NOTICE`).
 How to cite the fork:
 [CITATION.cff](https://github.com/grimmaceil/A8PicoCart-Fu-9000/blob/main/CITATION.cff).

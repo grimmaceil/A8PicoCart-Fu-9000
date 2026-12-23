@@ -475,7 +475,7 @@ story, the hardware findings and the open work:
 OS modifications by Jonathan Halliday; Altirra LLE OS by Avery Lee, used
 by upstream's XL/XE ATR mode (no longer in this fork; see Credits below).
 This fork, A8PicoCart Fu 9000, by grimmaceil, developed with
-Claude (Anthropic). Upstream has no licence file. The NES, Game
+Claude (Anthropic). Upstream states no licence: it is credited and linked. The NES, Game
 Boy and Atari 2600 emulators stand on other people's work: see Credits
 below and [NOTICE](NOTICE). Citation:
 [CITATION.cff](CITATION.cff); sources:
@@ -755,7 +755,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 
 **Attribution list** (this fork; the full list with sources is in [docs/400-800-PORT.md](docs/400-800-PORT.md#credits)):
 
-* **Licences:** this fork's own files are under the MIT licence ([LICENSE](LICENSE) has the text and the list). Robin Edwards's A8PicoCart and Jonathan Halliday's loader have no licence; the NES core is GPL version 2 and version 3, the 2600's GPL version 3, the Game Boy's MIT. [NOTICE](NOTICE) names every project, its terms and its repository, and what stands in the way of giving out a firmware with all of it: the owner decides before anything is published
+* **Licences:** this fork's own files are under the MIT licence ([LICENSE](LICENSE) has the text and the list). Robin Edwards's A8PicoCart and Jonathan Halliday's loader state none: they are credited and linked; the NES core is GPL version 2 and version 3, the 2600's GPL version 3, the Game Boy's MIT. [NOTICE](NOTICE) names every project, its terms and its repository
 * Firmware libraries: [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) 1.5.1 (BSD-3-Clause), [TinyUSB](https://github.com/hathach/tinyusb) (MIT), [FatFs](http://elm-chan.org/fsw/ff/) R0.15 by ChaN (FatFs licence, BSD-style); the Arm GNU Toolchain's libgcc (GPL with the GCC Runtime Library Exception) and newlib (each part's own notice, in the toolchain's `license.txt`); the inflate decoder follows the structure of Mark Adler's puff.c ([zlib](https://github.com/madler/zlib))
 * The NES core, GPL: InfoNES v0.93J's files under GPL version 2 (its `readme.html`: "GPL2", no "or later"); pico-infones' and pico-infonesPlus' changes under GPL version 3 (their `LICENSE`). The two texts are in `source/Pico VSCode Project/a8_pico_cart/nes/infones/` as upstream ships them: `LICENSE` byte for byte, `doc/GPL2` the same text (git stores it with LF line ends; upstream's has CRLF)
 * Tools: [MADS](https://github.com/tebe6502/Mad-Assembler) by Tomasz Biela (the 6502 code), [Altirra](https://www.virtualdub.org/altirra.html) by Avery Lee (test emulator), Arm GNU Toolchain, CMake
