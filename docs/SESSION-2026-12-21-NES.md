@@ -1,6 +1,15 @@
 # A8PicoNES: hand-off, 2026-12-21
 
 **The plan in force (written later the same day, the user's order): `docs/superpowers/plans/2026-12-21-ram-then-nes-cartridges.md`.**
+**Newest of all (2026-12-22):** v0.0.24 (md5 `9021648f`, MMC3, review clean) is
+on the NES cart with Super Mario Bros 3 (PRG 1), not played yet. The user, on
+the 800: SMB3 two minutes or more ended with ESC (0 underruns, the status bar
+steady, how the music sounds), then one earlier game. If the music is harsh:
+SMB3's DPCM level sits under the other voices and 36-46% of its samples are
+capped; the remedy the review found is a one-pole DC blocker before
+`nes_level` (a running mean, `NES_RAW_FULL` unchanged: the other games keep
+their loudness).
+
 **Newest (2026-12-22, it outranks the paragraph below):** the ESC run on
 v0.0.17 passed (the 800, Galaga: 0 underruns, misses a drawn frame 21,969 ->
 1,630, mean busy 13,179 -> 10,678 us, ESC back to the menu). **v0.0.23 (md5
