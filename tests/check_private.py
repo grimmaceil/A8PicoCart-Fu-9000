@@ -2,7 +2,8 @@
 """No personal paths in the repository: every tracked text file is checked for
 a user's home folder (C:\\Users\\..., /mnt/c/Users/..., /c/Users/..., /home/...),
 a network share (\\\\server\\share) and e-mail addresses other than GitHub's
-noreply ones. Run by run_tests.sh; exits 1 and lists the lines if it finds any.
+noreply ones; and no game file is tracked at all (.nes, .fds, .nsf: ROMs never in
+the repository). Run by run_tests.sh; exits 1 and lists the lines if it finds any.
 
   python3 tests/check_private.py [repo]
 """
@@ -49,7 +50,7 @@ if files is None:
     print('check_private: SKIPPED (git can\'t list the tracked files here; run it with the git that made this checkout)')
     sys.exit(0)
 
-found = []
+found = [f'{f}: a game file (ROMs never in the repository)' for f in files if re.search(r'\.(nes|fds|nsf)$', f, re.I)]
 for f in files:
     if SKIP.search(f):
         continue
@@ -64,7 +65,7 @@ for f in files:
             if m:
                 found.append(f'{f}:{n}: {what}: {m.group(0)}')
 if found:
-    print('check_private: FAIL, personal paths or addresses in the repository:')
+    print('check_private: FAIL, personal paths, addresses or game files in the repository:')
     print('\n'.join(found))
     sys.exit(1)
-print(f'check_private: PASS (no personal paths or addresses in the tracked files)')
+print(f'check_private: PASS (no personal paths, addresses or game files in the tracked files)')

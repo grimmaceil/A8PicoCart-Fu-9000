@@ -82,12 +82,13 @@
 #define VID_BLOCK			256		// $D5xx's reads: the low 8 bits (a record, or a page of the image)
 #define VID_STRIDE			8		// a scan line's record
 #define VID_MARK			0xA8	// a record's +7 while a video plays (vplayer.asm's MARK)
-#define VID_RING			4		// fields core 0 keeps ready
+#define VID_RING			4		// fields core 0 keeps ready (a NES session: two pairs, a field's top and bottom: nes_session.h)
 #define VID_AVG				16		// fields the machine's field period is measured over (a power of 2)
 #define VID_REJ				8		// field times in a row that don't fit the measure: it starts again
 
 #define VID_PRIOR_LUM		0x41	// GTIA mode 9, players over the playfield
 #define VID_PRIOR_HUE		0xC1	// GTIA mode 11
+#define VID_PRIOR_HIP10		0x81	// GTIA mode 10: a NES field B (HIP grey; nplayer.asm sets $D012-$D019 to $00-$0E: code c luminance 2c)
 
 // $D5xx writes (the low byte)
 #define VID_REG_QUIT		0xDF	// back to the menu
@@ -95,6 +96,7 @@
 #define VID_REG_STOP		0xF1	// a key: the fade's field, then the 6502 leaves (its last record: no marker)
 #define VID_REG_START		0xF2	// this field's record 0; the data: the machine, VID_M_* (vplayer.asm's MACH)
 #define VID_REG_FIELD		0xF4	// the next field's record 0
+#define VID_REG_IN			0xE0	// nplayer's record, $D5E0-$D5E9 (vpad.h's RAW_*): one register a blank line, LN-11 to LN-2
 // VID_REG_START's data: the 6502 measures ANTIC (VCOUNT) and reads GTIA ($D014) apart, as either can be
 // either standard (HRM ch. 4: ANTIC makes the frame, GTIA the colours). Core 1 keeps 0x80 | it in vid_mstd
 #define VID_M_PAL_ANTIC		0x01	// 312 lines a field (else 262)
@@ -140,12 +142,16 @@ void vid_audio_voices(uint8_t level, uint8_t audc[4]);
 
 // a field's records for `lines` lines (the machine's ANTIC's: VID_LINES_NTSC
 // or VID_LINES_PAL), the picture at VID_FIRST on both: COLBK from the picture
-// (its 192 values), the field's sound (a level a line); apac: mode 1, odd
-// picture lines GTIA mode 11 (else mode 9 on all: hi-res grey); swap (APAC's):
-// each row's two lines the other way round; end: the fade's field, its last
-// record without the marker (the 6502 leaves there)
+// (its 192 values), the field's sound (a level a line); prior: the picture
+// lines' PRIOR when not apac (a mode 2 video's VID_PRIOR_LUM; a NES session's
+// VID_PRIOR_LUM and VID_PRIOR_HIP10 a field each: HIP; nplayer reads only
+// record VID_FIRST's, once a field), the blank lines' VID_PRIOR_LUM; apac:
+// mode 1, odd picture lines GTIA mode 11, the rest mode 9 (prior not looked
+// at); swap (APAC's): each row's two lines the other way
+// round; end: the fade's field, its last record without the marker (the 6502
+// leaves there)
 void vid_build_field(vid_field_t *f, int lines, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
-	bool apac, bool swap, bool end);
+	uint8_t prior, bool apac, bool swap, bool end);
 // the sound from level `from` down to 0 over n lines: the last field, after a key
 void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from, int n);
 // a field's sound up from 0 to what it is over its n lines: a video's first
@@ -179,8 +185,9 @@ extern const uint8_t vid_colortab[2][VID_CT_ROWS + VID_CT_ROWS * 256];
 // at the flash's 62.5 MHz: 28 clocks and the chip select; under 2 ms). So
 // under 3 ms of the 33 a picture has at the fastest, by count: not measured
 // on a Pico. A field that shows the same picture again has none. A copy in
-// RAM (32,896 bytes) has no room: 12 KB of cart_ram are free beside the
-// windows, the ring and the stream, and 18 KB outside it
+// RAM (32,896 bytes) is not made: a video session leaves 9,036 bytes of
+// cart_ram (above the trace, arena.h), and it would take most of the 43,756
+// free outside the arena (v0.0.4)
 void vid_fill_screen(uint8_t *win, uint8_t *swp, const uint8_t payload[VID_PAYLOAD], const uint8_t *map);
 // a picture's 192 COLBKs for vid_build_field on the other standard's GTIA:
 // each row's tint (line 2r) and brightness (2r+1), both from the row's entry

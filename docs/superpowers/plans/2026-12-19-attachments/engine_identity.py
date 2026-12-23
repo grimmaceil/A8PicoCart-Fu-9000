@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+# engine_identity.py REF.elf NEW.elf name... : each function's instructions the same in both builds.
+# Addresses go: the address column, branch/call targets (kept as <symbol+offset>), and a literal that is an
+# address in flash or RAM (kept as <its symbol+offset>, from nm). Opcodes, registers, immediates, pc-relative
+# offsets, every other literal (peripherals, masks, struct offsets) and the size compare as they are.
+# Also: no clone of a name (.constprop/.isra/.part/.cold), and the same callers (a bl from the same functions).
+import bisect, difflib, re, subprocess, sys
+run = lambda *a: subprocess.run(a, capture_output=True, text=True, check=True).stdout
+def load(elf):
+    syms = sorted((int(p[0], 16), int(p[1], 16), p[3]) for l in run('arm-none-eabi-nm', '-S', elf).splitlines()
+                  if len(p := l.split()) == 4 and not p[3].startswith('$'))
+    starts = [s[0] for s in syms]
+    def name(v):
+        i = bisect.bisect_right(starts, v) - 1
+        if i >= 0 and syms[i][0] <= v < syms[i][0] + max(syms[i][1], 1):
+            return '<%s+0x%x>' % (syms[i][2], v - syms[i][0])
+        return '<?%08x>' % v	# an address with no symbol: shown, so it fails unless both have it
+    body, calls, cur = {}, {}, None
+    for l in run('arm-none-eabi-objdump', '-d', '--no-show-raw-insn', elf).splitlines():
+        if m := re.match(r'^[0-9a-f]+ <(.+)>:$', l):
+            cur = m[1]; body[cur] = []
+        elif cur and (m := re.match(r'^\s*[0-9a-f]+:\t(.*)$', l)):
+            i = re.sub(r'\b[0-9a-f]{5,8} <', '<', m[1])			# targets: the symbol and offset alone
+            i = re.sub(r'\t@ \(<', '\t@ (<', i)
+            if w := re.match(r'\.word\t0x([0-9a-f]{8})$', i):
+                v = int(w[1], 16)
+                if 0x10000000 <= v < 0x14000000 or 0x20000000 <= v < 0x20042000:
+                    i = '.word\t' + name(v)
+            body[cur].append(i)
+            if c := re.match(r'bl\t<([^+>]+)>', i):
+                calls.setdefault(c[1], set()).add(cur)
+    return body, calls
+(rb, rc), (nb, nc) = load(sys.argv[1]), load(sys.argv[2])
+fails = 0
+for f in sys.argv[3:]:
+    bad = []
+    if f not in rb or f not in nb: bad.append('missing in %s' % ('REF' if f not in rb else 'NEW'))
+    elif rb[f] != nb[f]: bad += list(difflib.unified_diff(rb[f], nb[f], 'REF', 'NEW', lineterm='', n=1))[:24]
+    clones = sorted(k for k in nb if k.startswith(f + '.'))
+    if clones: bad.append('clones: ' + ' '.join(clones))
+    if rc.get(f, set()) != nc.get(f, set()): bad.append('callers %s -> %s' % (sorted(rc.get(f, ())), sorted(nc.get(f, ()))))
+    print('%s %-28s %d lines' % ('DIFF' if bad else 'same', f, len(nb.get(f, ()))))
+    for b in bad: print('     ' + b)
+    fails += bool(bad)
+sys.exit(fails)

@@ -1,0 +1,552 @@
+// Host tests for nes_video.c, the NES cartridge's pure C side: the grey
+// table, the display list one to one (nes_dlist: NTSC's and PAL's byte for
+// byte, InfoNES's lines; NES_AT, a NES line's place in its view), the HIP packer
+// (NES columns 8-247 to field A's 80 GTIA 9 pixels and field B's 80 GTIA 10
+// codes, against the rule written out here and, on 200,000 random lines,
+// the packer before Task B3's word packer), the sound level, the iNES check
+// (the boards and their sizes), the boards (Tasks D3-D5: mappers 0, 1, 2, 3,
+// 4, 7, 66 against a model of their wiring, random writes, after each every CPU
+// address of the program's flat view and every tile and PPU address below
+// $2000 of the graphics view, ROM words and RAM words; MMC1's serial port,
+// its resets, modes and read-modify-writes; MMC3's scan line counter and its
+// IRQ line, frame by frame), the busy-time
+// statistics and /NESTIME.TXT's text (with the split's five lines), and the
+// NES player's image (nplayer.h) beside the video player's (its window part:
+// the list's room zeros, then vplayer's start and loader; the record's
+// pointers, Task E3). The pads: test_vpad.c.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "nes_video.h"
+#include "video.h"
+#include "vplayer.h"
+#include "nplayer.h"
+#include "vpad.h"
+
+static int failures, cases;
+#define CHECK(c) do { cases++; if (!(c)) { failures++; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
+
+static uint16_t px[256] __attribute__((aligned(4)));	// (nes_pack reads words: its line buffers are 4-aligned)
+static uint8_t a[40], b[40];
+static void fill(uint16_t *p, uint16_t v) { for (int i = 0; i < 256; i++) p[i] = v; }
+
+// the packer's rule, straight: A pixel i the rounded mean of px[8+3i .. +2]; B pixel i px[9+3i .. +3] weighted
+// 1,2,2,1 (half a colour clock right), rounded, its code (lum + 1) >> 1 up to 7; high nibble left; bit 15 not looked at
+static void pack_ref(const uint16_t *p, uint8_t *ra, uint8_t *rb)
+{
+	memset(ra, 0, 40);
+	memset(rb, 0, 40);
+	for (int i = 0; i < 80; i++) {
+		const uint16_t *q = p + 8 + 3 * i;
+		int A = ((q[0] & 15) + (q[1] & 15) + (q[2] & 15) + 1) / 3;
+		int L = ((q[1] & 15) + 2 * (q[2] & 15) + 2 * (q[3] & 15) + (q[4] & 15) + 3) / 6, c = (L + 1) >> 1;
+		if (c > 7) c = 7;
+		ra[i >> 1] |= A << (i & 1 ? 0 : 4);
+		rb[i >> 1] |= c << (i & 1 ? 0 : 4);
+	}
+}
+
+// nes_pack before Task B3 (v0.0.10's, word for word: one loop, a pixel a load): the word packer must give its bytes
+static void pack_old(const uint16_t px[256], uint8_t a[40], uint8_t b[40])
+{
+	const uint16_t *p = px + NES_X0;
+	unsigned p0 = p[0] & 15, p1 = p[1] & 15;
+	for (int j = 0; j < 40; j++, p += 6) {
+		unsigned p2 = p[2] & 15, p3 = p[3] & 15, p4 = p[4] & 15, p5 = p[5] & 15, p6 = p[6] & 15, p7 = p[7] & 15;
+		unsigned h = (p1 + 2 * (p2 + p3) + p4 + 9) * 171 >> 11, l = (p4 + 2 * (p5 + p6) + p7 + 9) * 171 >> 11;
+		a[j] = ((p0 + p1 + p2 + 1) * 171 >> 9) << 4 | (p3 + p4 + p5 + 1) * 171 >> 9;
+		b[j] = (h - (h >> 3)) << 4 | (l - (l >> 3));	// 8 (a white run) -> 7
+		p0 = p6;
+		p1 = p7;
+	}
+}
+
+// nes_grey: 0-15, white ($20, $30) 15, the blacks 0; $00 a grey, not 0 (InfoNES_RefreshPalTable takes an entry
+// of 0 for one the game has not written)
+static void grey_cases(void)
+{
+	int bad = 0;
+	for (int i = 0; i < 64; i++) bad += nes_grey[i] > 15 || ((i & 15) >= 14 && nes_grey[i] != 0);
+	CHECK(bad == 0);
+	CHECK(nes_grey[0x20] == 15 && nes_grey[0x30] == 15 && nes_grey[0x0D] == 0 && nes_grey[0x0F] == 0 && nes_grey[0x1D] == 0);
+	CHECK(nes_grey[0x00] > 0 && nes_grey[0x00] < nes_grey[0x10] && nes_grey[0x10] < nes_grey[0x20]);
+}
+
+// nes_dlist (nes_video.c): the machine's display list (Task P2), written out here as the design's table has it: NTSC
+// one instruction of 8 blank lines ($70), then NES 8-231 on scan lines 16-239; PAL NES 0-238 on 8-246; mode F a line,
+// an LMS ($4F) at the first line, at NES 102 ($B000: no 4K run crosses it) and NES 192 (the bottom view's $B6B8, scan
+// line 200), the JVB ($41) to $BE10 on scan line 240 / 247 (not a mode F line: HRM 4.6); 234 / 248 bytes from $BE10,
+// in one 1K block; InfoNES's lines set to match. NES_AT: lines 0-101 from $A000, 102-191 from $B000, 192-238 from
+// $B6B8, each line inside one 4K run and its part (the top's below $BE10, the bottom's from its block's start)
+static void dlist_cases(void)
+{
+	static const uint8_t ntsc[][4] = {{0, 0x70}, {1, 0x4F, 0x40, 0xA1}, {97, 0x4F, 0x00, 0xB0}, {189, 0x4F, 0xB8, 0xB6}, {231, 0x41, 0x10, 0xBE}};
+	static const uint8_t pal[][4] = {{0, 0x4F, 0x00, 0xA0}, {104, 0x4F, 0x00, 0xB0}, {196, 0x4F, 0xB8, 0xB6}, {245, 0x41, 0x10, 0xBE}};
+	uint8_t d[NES_DL_MAX];
+	for (int p = 0; p < 2; p++) {
+		int n = nes_dlist(d, p), k = p ? 4 : 5, bad = 0, lines = 0, at = 0, sl = 8;
+		const uint8_t (*t)[4] = p ? pal : ntsc;
+		CHECK(n == (p ? 248 : 234) && n <= NES_DL_MAX && (0xBE10 >> 10) == ((0xBE10 + n - 1) >> 10));
+		CHECK(nes_y0 == (p ? 0 : 8) && nes_ny == (p ? 239 : 224));
+		for (int i = 0; i < k; i++)		// the table's bytes
+			bad += d[t[i][0]] != t[i][1] || (t[i][1] != 0x70 && (d[t[i][0] + 1] != t[i][2] || d[t[i][0] + 2] != t[i][3]));
+		while (at < n && d[at] != 0x41) {		// the list walked as ANTIC walks it: scan lines from 8
+			uint8_t ins = d[at];
+			if (ins == 0x70) { sl += 8; at++; continue; }
+			int y = sl - 8;		// (NES line y on scan line y + 8: mode F, an LMS at the three, to NES_AT's place)
+			bad += (ins & 0xBF) != 0x0F || (ins == 0x4F) != (y == nes_y0 || y == 102 || y == 192)
+				|| (ins == 0x4F && (d[at + 1] | d[at + 2] << 8) != 0xA000 + NES_AT(y));
+			at += ins == 0x4F ? 3 : 1;
+			lines++, sl++;
+		}
+		bad += lines != nes_ny || sl != (p ? 247 : 240) || at != n - 3;
+		CHECK(bad == 0);
+	}
+	CHECK(NES_AT(0) == 0 && NES_AT(8) == 0x140 && NES_AT(101) == 0xFC8 && NES_AT(102) == 0x1000 && NES_AT(191) == 0x1DE8
+		&& NES_AT(192) == NES_BOT_AT && NES_BOT_AT == 0x16B8 && NES_AT(238) == 0x1DE8 && NES_BOT_SIZE == 2376 && NES_DL_AT == 0x1E10);
+	int bad = 0;
+	for (int y = 0; y < 239; y++) {
+		int a = NES_AT(y), lo = y < 102 ? 0 : y < 192 ? 0x1000 : NES_BOT_AT;
+		bad += a < lo || a + 40 > (y < 102 ? 0x1000 : NES_DL_AT) || (a >> 12) != ((a + 39) >> 12) || (y && y != 102 && y != 192 && a != NES_AT(y - 1) + 40);
+	}
+	CHECK(bad == 0);
+}
+
+static void pack_cases(void)
+{
+	// flat: every pixel luminance L -> A all (L << 4 | L); B all (c << 4 | c), c = (L + 1) >> 1 capped at 7
+	for (int L = 0; L < 16; L++) {
+		fill(px, L);
+		nes_pack(px, a, b);
+		int c = (L + 1) >> 1;
+		if (c > 7) c = 7;
+		for (int i = 0; i < 40; i++) CHECK(a[i] == (L << 4 | L) && b[i] == (c << 4 | c));
+	}
+	fill(px, 0x8000 | 9); nes_pack(px, a, b); CHECK(a[0] == 0x99);		// bit 15 (the backdrop mark) is ignored
+	// geometry: B pixel 0 reads px[9..12] = 15, 15, 0, 0: (15 + 30 + 3) / 6 = 8, code 4
+	fill(px, 0); px[8] = px[9] = px[10] = 15; nes_pack(px, a, b); CHECK(a[0] == 0xF0); CHECK((b[0] >> 4) == 4);
+	fill(px, 0); px[7] = 15; nes_pack(px, a, b); CHECK(a[0] == 0 && b[0] == 0);		// column 7 is not shown
+	fill(px, 0); px[248] = 15; nes_pack(px, a, b); CHECK(a[39] == 0);				// A stops at column 247
+	// 200,000 random lines (the backdrop mark at random too) against the rule and the packer before Task B3: every sum
+	// of either weighting met; a third of the lines every bit at random (the masks' work)
+	uint8_t ra[40], rb[40], oa[40], ob[40];
+	int bad = 0, old = 0;
+	srand(1);
+	for (int n = 0; n < 200000; n++) {
+		for (int i = 0; i < 256; i++) px[i] = n % 3 == 2 ? rand() & 0xFFFF : (rand() & 0x8000) | (n & 1 ? rand() & 15 : 12 + (rand() & 3));
+		nes_pack(px, a, b);
+		pack_ref(px, ra, rb);
+		pack_old(px, oa, ob);
+		bad += memcmp(a, ra, 40) != 0 || memcmp(b, rb, 40) != 0;
+		old += memcmp(a, oa, 40) != 0 || memcmp(b, ob, 40) != 0;
+	}
+	CHECK(bad == 0);
+	CHECK(old == 0);
+}
+
+static void level_cases(void)
+{
+	int32_t m = 0;
+	int bad = 0, lo = 60, hi = 0;
+	CHECK(nes_level(&m, 0) == 30);			// silence is the rest
+	for (int r = -NES_RAW_FULL, p = 0; r < 40000; r += 7) { m = 0; int v = nes_level(&m, r); bad += v < p || v > 60; p = v; }
+	CHECK(bad == 0);						// rising, 0-60, capped
+	m = 0;
+	CHECK(nes_level(&m, NES_RAW_FULL / 2) == 60);
+	m = 0;
+	CHECK(nes_level(&m, -NES_RAW_FULL / 2) == 0);
+	// a DPCM offset as large as the scale under a full pulse (17 x 15 x 9, 32 samples a wave): gone after 1,000 samples, the pulse whole
+	m = 0;
+	for (int k = 0; k < 2000; k++) {
+		int v = nes_level(&m, 63 * 134 + (k & 16 ? 2295 : 0));
+		if (k >= 1000)
+			lo = v < lo ? v : lo, hi = v > hi ? v : hi;
+	}
+	CHECK(lo > 0 && hi < 60 && hi - lo >= 22 && lo + hi >= 58 && lo + hi <= 62);
+}
+
+// nes_check: the boards nes_video.c plays (mappers 0, 1, 2, 3, 4, 7, 66), each with the sizes its register reaches, every
+// count a power of two, graphics ROM or RAM as the board has it (MMC1: either), the file exactly its header's sizes
+static uint8_t *hdr(uint8_t h[16], int m, unsigned p, unsigned c)	// "NES\x1A", p 16K, c 8K, mapper m, vertical
+{
+	memset(h, 0, 16);
+	memcpy(h, "NES\x1A", 4);
+	h[4] = p, h[5] = c, h[6] = (m & 15) << 4 | 1, h[7] = m & 0xF0;
+	return h;
+}
+#define LEN(p, c)	(16 + 16384u * (p) + 8192u * (c))
+static void check_cases(void)
+{
+	uint8_t h[16];
+	static const uint8_t ok[][3] = {{0, 1, 1}, {0, 2, 1}, {2, 8, 0}, {2, 16, 0}, {2, 2, 0}, {2, 64, 0}, {3, 2, 4}, {3, 1, 2},
+		{3, 2, 16}, {7, 8, 0}, {7, 4, 0}, {7, 16, 0}, {7, 32, 0}, {66, 4, 2}, {66, 8, 4}, {66, 2, 1}, {1, 2, 2}, {1, 16, 0},
+		{1, 8, 16}, {1, 16, 16}, {1, 1, 1}, {1, 4, 0}, {4, 16, 16}, {4, 2, 2}, {4, 32, 32}, {4, 32, 0}, {4, 4, 4}};
+	// (Contra's 2/8/0, SMB/Duck Hunt's 66/4/2, Tetris's 1/2/2, Super Mario Bros 3's 4/16/16; 1 MB: 2/64/0; MMC3's most: 4/32/32)
+	int bad = 0;
+	for (unsigned i = 0; i < sizeof ok / sizeof *ok; i++)
+		bad += nes_check(hdr(h, ok[i][0], ok[i][1], ok[i][2]), LEN(ok[i][1], ok[i][2])) != NULL;
+	CHECK(bad == 0);
+	hdr(h, 2, 8, 0); h[7] |= 0x08; CHECK(nes_check(h, LEN(8, 0)) == NULL);		// NES 2.0, mapper 2 (byte 8 0)
+	hdr(h, 4, 8, 8); h[6] |= 0x08; CHECK(nes_check(h, LEN(8, 8)) == NULL);		// four screens (TR1ROM, TVROM)
+	CHECK(NES_FILE_MAX == 16 + 1048576 && (NES_FILE_MAX + 511) / 512 == NES_SECTORS && LEN(64, 0) == NES_FILE_MAX);
+	// each refused with its own message: too short; bad magic; another mapper (9, 118, 34, and NES 2.0's 258, which
+	// InfoNES would run as its low 8 bits); a trainer; sizes the board can't have (graphics ROM on a RAM board and none on
+	// a ROM board, a count not a power of two, past the register's bits: MMC1's 512K SUROM, 256K of graphics, MMC3's 1 MB, 512K of graphics; no
+	// program); a file of the wrong size
+	const char *m[6];
+	m[0] = nes_check(hdr(h, 0, 1, 1), 15);
+	h[3] = 0x1B; m[1] = nes_check(h, LEN(1, 1));
+	m[2] = nes_check(hdr(h, 9, 8, 16), LEN(8, 16));
+	CHECK(m[2] && nes_check(hdr(h, 118, 8, 16), LEN(8, 16)) == m[2] && nes_check(hdr(h, 34, 4, 0), LEN(4, 0)) == m[2]);
+	hdr(h, 2, 8, 0); h[7] |= 0x08; h[8] = 1; CHECK(nes_check(h, LEN(8, 0)) == m[2]);
+	hdr(h, 0, 1, 1); h[6] |= 0x04; m[3] = nes_check(h, LEN(1, 1) + 512);
+	m[4] = nes_check(hdr(h, 0, 1, 0), LEN(1, 0));
+	static const uint8_t no[][3] = {{0, 1, 2}, {0, 0, 1}, {0, 4, 1}, {2, 8, 1}, {2, 6, 0}, {3, 2, 0}, {3, 2, 32}, {3, 2, 3},
+		{7, 8, 1}, {7, 64, 0}, {66, 4, 0}, {66, 16, 2}, {66, 4, 8}, {66, 12, 2}, {1, 32, 0}, {1, 2, 32}, {1, 3, 2}, {1, 0, 2},
+		{1, 8, 3}, {4, 64, 0}, {4, 8, 64}, {4, 12, 16}, {4, 8, 12}};
+	for (unsigned i = 0; i < sizeof no / sizeof *no; i++)
+		bad += nes_check(hdr(h, no[i][0], no[i][1], no[i][2]), LEN(no[i][1], no[i][2])) != m[4];
+	CHECK(m[4] && bad == 0);
+	m[5] = nes_check(hdr(h, 0, 1, 1), LEN(1, 1) + 1);
+	CHECK(m[5] && nes_check(h, LEN(1, 1) - 1) == m[5] && nes_check(hdr(h, 2, 8, 0), LEN(8, 0) + 8192) == m[5]
+		&& nes_check(hdr(h, 66, 4, 2), LEN(4, 1)) == m[5]);
+	for (int i = 0; i < 6; i++) {
+		if (!m[i] || strlen(m[i]) > 31) { bad++; continue; }		// every message fits the menu's 31 characters
+		for (int j = 0; j < i; j++) bad += m[j] && strcmp(m[i], m[j]) == 0;
+	}
+	CHECK(bad == 0);
+}
+
+// The boards (Tasks D3-D5) as the NESdev wiki's pages wire them (.superpowers/sdd/2026-12-21-ram-then-nes-cartridges/
+// D3-facts.md, D4-facts.md, D5-facts.md), written out here apart from nes_video.c's rows: with the latch at v (MMC1: its registers,
+// mm), the file offset CPU address a ($8000-$FFFF) reads, the one PPU address g ($0000-$1FFF) reads (graphics RAM, 8K:
+// -1 - its offset in it), the one screen or MMC1's name tables (InfoNES's numbers; -1: the header's, no call). p 16K
+// program banks, c 8K graphics banks, powers of two; a bank is the register's bits for it masked by the count less 1 (a
+// board wires only the bits its size needs).
+// MMC1 (its page): a port at $8000-$FFFF taking bit 0 of five writes, LSB first, into the register the fifth's address
+// bits 14-13 pick (Control, CHR 0, CHR 1, PRG); bit 7 resets it, the writes so far forgotten and Control ORed with $0C. A
+// write on the cycle after a write (a read-modify-write's second: the 6502 writes the old value, then the new) is
+// ignored, all but its reset, which is never ignored. Power-on: Control $0C, the rest 0 (what the page allows)
+static unsigned mm_n, mm_d, mm[4];			// MMC1: the writes so far and their bits; Control, CHR 0, CHR 1, PRG
+static void model_mmc1(unsigned a, unsigned v, int second)
+{
+	if (v & 0x80) {
+		mm_n = mm_d = 0, mm[0] |= 0x0C;
+		return;
+	}
+	if (second)
+		return;
+	mm_d |= (v & 1) << mm_n;
+	if (++mm_n == 5)
+		mm[(a - 0x8000) / 0x2000] = mm_d, mm_n = mm_d = 0;
+}
+// MMC3 (its page): four register pairs by A14, A13 and A0. $8000 bits 2-0 the register R0-R7 that $8001 writes, bit 6 the
+// program mode, bit 7 the graphics halves exchanged; $A000 bit 0 the name tables (0 vertical mirroring, 1 horizontal;
+// none on a four-screen board); $A001 the PRG RAM's (left out: always there); $C000 the counter's latch, $C001 its reload;
+// $E000 IRQs off and the pending one acknowledged, $E001 on. The counter's clock: 0 or a reload asked for: the latch, else
+// one less; then at 0 with IRQs on, the IRQ, which stays until $E000
+static struct { unsigned sel, r[8], latch, count, reload, on, irq; int scr; } m3;
+static void model_mmc3(unsigned a, unsigned v, int four)
+{
+	switch ((a & 0x6000) | (a & 1)) {
+	case 0x0000: m3.sel = v; break;
+	case 0x0001: m3.r[m3.sel & 7] = v; break;
+	case 0x2000: if (!four) m3.scr = v & 1 ? 0 : 1; break;
+	case 0x4000: m3.latch = v; break;
+	case 0x4001: m3.count = 0, m3.reload = 1; break;
+	case 0x6000: m3.on = m3.irq = 0; break;
+	case 0x6001: m3.on = 1; break;
+	}
+}
+static void model_clock(void)
+{
+	if (!m3.count || m3.reload)
+		m3.count = m3.latch, m3.reload = 0;
+	else
+		m3.count--;
+	if (!m3.count && m3.on)
+		m3.irq = 1;
+}
+static const int mm_scr[4] = {3, 2, 1, 0};	// Control's MM: one screen $2000, one screen $2400, vertical, horizontal
+static long model_prg(int m, unsigned v, unsigned a, unsigned p)
+{
+	unsigned o = a & 0x7FFF, hi = a >= 0xC000;	// NROM, CNROM: unbanked (16K twice)
+	if (m == 2)								// UxROM xxxx pPPP: the selected 16K at $8000, the last at $C000
+		o = 16384 * (hi ? p - 1 : v) + (a & 0x3FFF);
+	if (m == 7)								// AxROM xxxM xPPP (bit 3: the oversize boards'): a 32K bank
+		o += 32768 * (v & 15);
+	if (m == 66)							// GxROM xxPP xxCC: a 32K bank
+		o += 32768 * (v >> 4 & 3);
+	if (m == 1 && p > 2) {					// MMC1: PRG's 16K (bits 3-0) by Control's PP: 0, 1 a 32K bank (PRG's bit 0
+		unsigned r = mm[3] & 15, pp = mm[0] >> 2 & 3;	// ignored), 2 the first 16K fixed at $8000, 3 the last at $C000;
+		o = 16384 * (pp < 2 ? (r & 14) + hi : pp == 2 ? (hi ? r : 0) : (hi ? p - 1 : r)) + (a & 0x3FFF);	// 32K: SEROM's
+	}										// A14 is the CPU's, unbanked
+	if (m == 4) {							// MMC3: $A000 R7, $E000 the last 8K; $8000 and $C000 R6 and the second-last
+		unsigned s = (a >> 13) - 4, last = 2 * p - 1;
+		o = 8192 * (s == 3 ? last : s == 1 ? m3.r[7] : (s == 2) == (m3.sel >> 6 & 1) ? m3.r[6] : last - 1) + (a & 0x1FFF);
+	}
+	return 16 + (o & (16384 * p - 1));
+}
+static long model_chr(int m, unsigned v, unsigned g, unsigned p, unsigned c)
+{
+	unsigned o = g;							// NROM; UxROM's, AxROM's 8K of RAM
+	if (m == 3 || m == 66)					// CNROM ..DC ..BA (oversize DCBA), GxROM's CC: an 8K bank
+		o += 8192 * (v & (m == 3 ? 15 : 3));
+	if (m == 1)								// MMC1, Control's C: 0 an 8K bank (CHR 0, its bit 0 ignored), 1 two 4K (CHR 0
+		o = 4096 * (mm[0] & 0x10 ? mm[1 + (g >> 12)] : (mm[1] & 30) + (g >> 12)) + (g & 0xFFF);	// at $0000, CHR 1 at $1000)
+	if (m == 4) {							// MMC3: R0, R1 2K at $0000, $0800 (bit 0 ignored), R2-R5 1K at $1000-$1C00; bit 7: the
+		unsigned h = g ^ (m3.sel & 0x80 ? 0x1000 : 0);	// halves exchanged; 8K of RAM the same (TGROM: its 13 address lines)
+		o = h < 0x1000 ? 1024 * (m3.r[h >> 11] & 0xFE) + (g & 0x7FF) : 1024 * m3.r[(h >> 10) - 2] + (g & 0x3FF);
+	}
+	return c ? (long)(16 + 16384 * p + (o & (8192 * c - 1))) : -1 - (long)(o & 8191);
+}
+static int scr;								// the last InfoNES_Mirroring's number (the emulator's: nes_video.h)
+void InfoNES_Mirroring(int n) { scr = n; }
+uint16_t PPU_Scanline, SCAN_VBLANK_END = 261;	// the emulator's, nes_hsync's (InfoNES.cpp, K6502.cpp): the line, the pre-render
+uint8_t PPU_R1, IRQ_State = 1;				// line, $2001, the IRQ line (bit 0 low: the APU's; bit 1: MMC3's)
+
+// nes_map, nes_on and the board's write over a file's sector list, the cart's form (bigcart_feed's: a sector's slot, at
+// base + slot * 512), its sectors at scattered slots of one block as the flash file system may have them (one block: a
+// 64-bit host's words are base + slot * 512 as the Pico's); the power-on (Map0_Init's nes_on), then random writes (values
+// and addresses $8000-$FFFF, repeats among them: a slot whose bank didn't change keeps its words), and after each every
+// CPU address $8000-$FFFF read as K6502_Read does (the flat view's index 4 + 17 x slot + step, never outside words 4-71),
+// every tile 0-255 of both tables, rows 0-7, both planes (NES_TILE, the picture code's fetch; its index 3 x slot + run)
+// and every PPU address below $2000 (NES_PPU, $2007's read; its index from a >> 4 alone, the same word), against the
+// model; the name tables against it. A RAM board's words: into vram, where a store through NES_PPU lands. MMC1: two bits
+// in, INC on a $FF byte (the 6502's old value $FF, a reset; its new, $00, on the next cycle, ignored), PRG 1 and CHR 0 2
+// loaded; then writes with bit 7 one in 16, and one in four a read-modify-write of the ROM byte at its address (INC,
+// DEC, ASL, LSR, ROL, ROR): the port given what the 6502 core gives it (K6502_rw.h: the old value, then the new where it
+// alone has bit 7), the model the hardware's two writes (the second ignored but for its reset); every program and
+// graphics mode seen, and a reset by a new value's bit 7 after an old without it (Shinsenden's case)
+#define SLOTS 2111							// (a prime: 37 k + 11 mod it scatters 2,049 sectors over distinct slots)
+static uint8_t pool[SLOTS * 512], img[NES_FILE_MAX], vram[8192];
+static uint16_t list[NES_SECTORS];
+static void mapper_cases(int m, unsigned p, unsigned c, int writes)	// (m + 256: a four-screen header)
+{
+	int four = m >> 8;
+	m &= 255;
+	unsigned len = LEN(p, c), ns = (len + 511) / 512;
+	for (unsigned i = 0; i < len; i++) img[i] = (uint8_t)(((i * 131) ^ ((i >> 9) * 29) ^ ((i >> 13) * 7)) + 0x35);
+	img[16 + 16384 * (p - 1)] = 0xFF;		// (the last 16K's first byte: MMC1's $C000 at power-on, its INC)
+	hdr(img, m, p, c);
+	img[6] |= four << 3;
+	memset(pool, 0, sizeof pool);
+	for (unsigned k = 0; k < ns; k++) {
+		list[k] = (k * 37 + 11) % SLOTS;
+		memcpy(pool + 512 * list[k], img + 512 * k, len - 512 * k < 512 ? len - 512 * k : 512);
+	}
+	for (int i = 0; i < 8192; i++) vram[i] = (uint8_t)(i * 7 + (i >> 10) * 13 + 1);
+	CHECK(nes_check(img, len) == NULL);
+	memset(nes_prg, 0, sizeof nes_prg);
+	memset(nes_chr, 0, sizeof nes_chr);
+	scr = -1;
+	nes_map(img, list, (uintptr_t)pool, (uintptr_t)vram);
+	memset(mm, 0, sizeof mm), mm_n = mm_d = 0, model_mmc1(0x8000, 0x80, 0);	// MMC1's power-on
+	memset(&m3, 0, sizeof m3), m3.scr = -1, IRQ_State = 1;
+	void (*w)(uint16_t, uint8_t) = nes_on();
+	int badp = 0, badix = 0, badt = 0, bada = 0, bads = 0, badq = 0, seen = 0;
+	unsigned v = 0;							// the latch (its power-on 0)
+	srand(m * 1000 + p * 10 + c);
+	static const uint16_t sa[13] = {0x8000, 0x8000, 0xC000, 0xE000, 0xE000, 0xE000, 0xE000, 0xE000, 0xA000, 0xA000, 0xA000, 0xA000, 0xA000};
+	static const uint8_t sd[13] = {1, 1, 0xFF, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0};	// (sd[2]: the byte at $C000, INC's old value)
+	for (int n = 0; n <= writes; n++) {
+		unsigned a = 0x8000 + (rand() & 0x7FFF), d = rand() & (rand() & 15 ? 0x7F : 0xFF);
+		if (!n)
+			;								// (the power-on's views)
+		else if (m == 4) {					// (one in two a bank: $8000 or $8001; the scan lines between, the APU's line as it was)
+			if (n & 1)
+				a &= 0x9FFF;
+			d = rand() & 0xFF, w(a, d), model_mmc3(a, d, four);
+			seen |= 1 << (m3.sel >> 6);
+			PPU_Scanline = rand() % 262, PPU_R1 = rand(), IRQ_State = (IRQ_State & 2) | (rand() & 1);
+			int apu = IRQ_State & 1;
+			nes_hsync();
+			if ((PPU_R1 & 0x18) && (PPU_Scanline < 240 || PPU_Scanline == 261))
+				model_clock();
+			badq += IRQ_State != (apu | m3.irq << 1);
+		} else if (m != 1)
+			w(a, v = rand() & 0xFF);
+		else if (n <= 13) {
+			w(sa[n - 1], sd[n - 1]), model_mmc1(sa[n - 1], sd[n - 1], 0);
+			if (n == 3)
+				model_mmc1(0xC000, 0x00, 1);	// (INC's new value on the next cycle)
+		} else if (n % 4)
+			w(a, d), model_mmc1(a, d, 0);
+		else {
+			unsigned o = *(const uint8_t *)(nes_prg[((a - 0x7FF0) >> 9) + (a >> 13)] + a), k = rand() % 6, cy = rand() & 1;
+			unsigned nv = (k == 0 ? o + 1 : k == 1 ? o - 1 : k == 2 ? o << 1 : k == 3 ? o >> 1 : k == 4 ? o << 1 | cy : o >> 1 | cy << 7) & 0xFF;
+			w(a, o), model_mmc1(a, o, 0), model_mmc1(a, nv, 1);
+			if (nv & ~o & 0x80)
+				w(a, nv), seen |= 64;
+		}
+		if (m == 1)
+			seen |= 1 << (mm[0] >> 2 & 3) | 16 << (mm[0] >> 4 & 1);
+		for (unsigned ad = 0x8000; ad < 0x10000; ad++) {
+			unsigned ix = ((ad - 0x7FF0) >> 9) + (ad >> 13), o = ad & 0x1FFF;
+			badix += ix != 4 + 17 * ((ad >> 13) - 4) + ((o + 16) >> 9);
+			badp += *(const uint8_t *)(nes_prg[ix] + ad) != img[model_prg(m, v, ad, p)];
+		}
+		for (int t = 0; t < 2; t++)
+			for (int ch = 0; ch < 256; ch++)
+				for (int r = 0; r < 8; r++) {
+					const uint8_t *q = NES_TILE(ch, 12 * t) + r;
+					long g0 = model_chr(m, v, 4096 * t + 16 * ch + r, p, c), g1 = model_chr(m, v, 4096 * t + 16 * ch + 8 + r, p, c);
+					badt += q[0] != (g0 < 0 ? vram[-1 - g0] : img[g0]) || q[8] != (g1 < 0 ? vram[-1 - g1] : img[g1])
+						|| ((ch + 1) >> 5) + (ch >> 6) + 12 * t != 3 * (4 * t + (ch >> 6)) + (((ch & 63) + 1) >> 5);
+				}
+		for (uint16_t a = 0; a < 0x2000; a++) {	// (a WORD, as K6502_rw.h's addr)
+			long g = model_chr(m, v, a, p, c);
+			bada += NES_PPU(a) != (uint8_t *)(nes_chr[3 * (a >> 10) + (((a & 0x3FF) + 16) >> 9)] + (a & 0xFFF)) || *NES_PPU(a) != (g < 0 ? vram[-1 - g] : img[g]);
+		}
+		bads += scr != (m == 7 ? (v & 0x10 ? 2 : 3) : m == 1 ? mm_scr[mm[0] & 3] : m == 4 ? m3.scr : -1);
+	}
+	int badw = 0;
+	for (uint16_t a = 0; !c && a < 0x2000; a++) {
+		*NES_PPU(a) = (uint8_t)(a ^ 0x5A);
+		badw += vram[-1 - model_chr(m, v, a, p, c)] != (uint8_t)(a ^ 0x5A);
+	}
+	CHECK(m != 1 || seen == 0x7F);			// (MMC1: program modes 0-3, graphics modes 8K and 4K, a new value's reset)
+	CHECK(m != 4 || seen == 0x0F);			// (MMC3: both program modes with both graphics halves)
+	CHECK(badq == 0);
+	CHECK(badp == 0);
+	CHECK(badix == 0 && ((0x8000 - 0x7FF0) >> 9) + (0x8000 >> 13) == 4 && ((0xFFFF - 0x7FF0) >> 9) + (0xFFFF >> 13) == 71);
+	CHECK(sizeof nes_prg / sizeof nes_prg[0] == 72 && nes_prg[0] == 0 && nes_prg[3] == 0);	// (words 0-3 never filled nor read)
+	CHECK(badt == 0);
+	CHECK(bada == 0);
+	CHECK(bads == 0);
+	CHECK(badw == 0);
+	if (badp | badt | bada | bads | badw) printf("  (mapper %d, %u x 16K, %u x 8K: program %d, tiles %d, PPU %d, screen %d, RAM %d)\n", m, p, c, badp, badt, bada, bads, badw);
+}
+
+// MMC3's IRQ, whole frames of 262 lines as InfoNES runs them (the hook at each line's end, lines 0-261, 261 the pre-render
+// line) with the picture on: latch n and a reload written in the vertical blank, $E000 then $E001: the IRQ at the end of
+// line n - 1 (0: of the pre-render line), then, its handler's $E000, $E001 at once, n + 1 lines on (the page: the
+// period), clocked 241 times a frame; none with $E001 not written, none with the picture off
+static void mmc3_cases(void)
+{
+	void (*w)(uint16_t, uint8_t);
+	int bad = 0;
+	hdr(img, 4, 2, 1);
+	nes_map(img, list, (uintptr_t)pool, (uintptr_t)vram);
+	w = nes_on();
+	for (int mode = 0; mode < 3; mode++)
+		for (int n = 0; n < 256; n++) {
+			PPU_R1 = mode == 2 ? 0 : n & 1 ? 0x10 : 0x08, IRQ_State = 1;
+			w(0xC000, n), w(0xC001, 0), w(0xE000, 0);
+			if (mode != 1)
+				w(0xE001, 0);
+			int next = mode ? -1 : n, k = 0;		// (clocks from the pre-render line's, 0)
+			for (int l = 250; l < 250 + 3 * 262; l++) {
+				PPU_Scanline = l % 262;
+				nes_hsync();
+				int clock = PPU_Scanline < 240 || PPU_Scanline == 261;
+				bad += IRQ_State != (clock && k == next ? 3 : 1);
+				if (IRQ_State & 2)
+					next += n + 1, w(0xE000, 0), w(0xE001, 0), bad += IRQ_State != 1;
+				k += clock;
+			}
+			bad += k != 3 * 241;
+		}
+	CHECK(bad == 0);
+}
+
+static void time_cases(void)
+{
+	nes_time_t t;
+	char buf[NES_TIME_TEXT];
+	memset(&t, 0, sizeof t);
+	CHECK(nes_time_text(&t, 0, 0, buf, sizeof buf) < NES_TIME_TEXT && strstr(buf, "mean 0"));	// no frame yet
+	for (int i = 0; i < 100; i++) nes_time_add(&t, 12000);
+	nes_time_add(&t, 40000);
+	CHECK(t.n == 101 && t.sum == 1240000 && t.min == 12000 && t.max == 40000 && t.hist[12] == 100 && t.hist[32] == 1);
+	nes_time_add(&t, 100000); CHECK(t.max == 100000 && t.hist[32] == 2);		// a frame over 65 ms as it was
+	nes_time_add(&t, 999); CHECK(t.min == 999 && t.hist[0] == 1);
+	nes_time_add(&t, 31999); nes_time_add(&t, 32000); CHECK(t.hist[31] == 1 && t.hist[32] == 3 && t.n == 105);
+	int n = nes_time_text(&t, 210, 3, buf, sizeof buf);
+	CHECK(n > 0 && n < NES_TIME_TEXT && strstr(buf, "mean") && strstr(buf, "min") && strstr(buf, "max") && strstr(buf, "underruns"));
+	CHECK(strstr(buf, "mean 13380") != NULL && strstr(buf, "max 100000") != NULL);	// (1,240,000 + 100,000 + 999 + 31,999 + 32,000) / 105
+	// a session over 18 minutes: 70,000 frames of 16 ms, one bucket past 16 bits (1,120,000,000 us in sum)
+	memset(&t, 0, sizeof t);
+	for (int i = 0; i < 70000; i++) nes_time_add(&t, 16000);
+	CHECK(t.n == 70000 && t.sum == 1120000000u && t.hist[16] == 70000);
+	nes_time_text(&t, 70000, 0, buf, sizeof buf);
+	CHECK(strstr(buf, "NES frames 70000,") && strstr(buf, "mean 16000 ") && strstr(buf, "\n16 70000\r"));
+	// the split's five lines (nes_video.h), after the fields line, before the histogram: a frame's means, drawn / not
+	CHECK(strstr(buf, "underruns 0\r\nframes drawn 0 / not 0, a frame: flash cache misses 0 / 0\r\ncpu and the rest us 0 / 0\r\n"
+		"sound us 0 / 0\r\npicture us 0 / 0, pack us 0 / 0\r\nwaits us 0 / 0\r\nms frames\r\n"));	// none counted: 0s
+	t.s[1] = (nes_split_t){4, {39368, 21560, 3600, 24000, 12003, 4000}};	// 4 drawn: 9842 misses, 5390, 900, 6000, 3000.75, 1000 us
+	t.s[0] = (nes_split_t){3, {6621, 12780, 2700, 0, 0, 36002}};			// 3 not: 2207, 4260, 900, 0, 0, 12000.67 (rounded down)
+	nes_time_text(&t, 70000, 0, buf, sizeof buf);
+	CHECK(strstr(buf, "underruns 0\r\nframes drawn 4 / not 3, a frame: flash cache misses 9842 / 2207\r\ncpu and the rest us 5390 / 4260\r\n"
+		"sound us 900 / 900\r\npicture us 6000 / 0, pack us 3000 / 0\r\nwaits us 1000 / 12000\r\nms frames\r\n16 70000\r\n"));
+	memset(&t, 0xFF, sizeof t);						// the longest text: every number at its widest but the three counts,
+	t.n = t.s[0].n = t.s[1].n = 1;					// 1 (every mean 10 digits): 903 characters less those counts' 27
+	CHECK(nes_time_text(&t, 0xFFFFFFFF, 0xFFFFFFFF, buf, sizeof buf) == 903 - 27 && 903 < NES_TIME_TEXT);
+	t.s[0].n = t.s[1].n = 0xFFFFFFFF;				// (the counts at 10 digits: their twelve means 1)
+	CHECK(nes_time_text(&t, 0xFFFFFFFF, 0xFFFFFFFF, buf, sizeof buf) == 903 - 9 - 12 * 9);
+}
+
+// nplayer.h (tools/mkrom.py, from nplayer.asm): the sign-in page's bytes the menu and its reboot stub look for are
+// vplayer's (the hpos token at +0-+3, +7 WAIT, 'A8PC' at $FC), its +6 0 (the tag: page 0 reads "top"); the window's
+// part (Task P2): the display list's room, $BE10-$BF07, zeros (core 0 writes the list there), then the start (as
+// long as vplayer's), the loader (vplayer's byte for byte: the same rinit) and the header (CARTCS the start, the
+// cartridge byte and the options vplayer's, CARTAD its rts); the code within its 2 pages. The record (Task E3): its
+// pointers in the window part (zsrc, copied into zero page at RD by rinit's rz), RD+X the register and WR+X (RD+20+X)
+// its $D5Ex, X = 18 - 2r at the field end's line LN-11 + r: register r of vpad.h's RAW_* to VID_REG_IN + r, both
+// sides' order at once; the 40 bytes in zero page, after the player's LASTV-KEYS ($81-$84)
+static void player_cases(void)
+{
+	CHECK(memcmp(nplayer_img, vplayer_img, 8) == 0 && nplayer_img[7] == VP_WAIT && nplayer_img[6] == 0);
+	CHECK(memcmp(nplayer_img + 0xFC, vplayer_img + 0xFC, 4) == 0 && memcmp(nplayer_img + 0xFC, "A8PC", 4) == 0);
+	CHECK(NP_MARK == VID_MARK && NP_RAM_END <= 0x07FF);
+	int z = 0;
+	for (int i = 0; i < NES_DL_MAX; i++)
+		z |= nplayer_bin[i];
+	CHECK(NP_LEN == VP_LEN && NP_DLIST == 0xBE10 && z == 0 && NP_START == 0xBE10 + NES_DL_MAX && NP_RINIT == VP_RINIT);
+	CHECK(NP_LDSRC - NP_START == VP_LDSRC - VP_START && NP_LDR_END - NP_LDSRC == VP_LDR_END - VP_LDSRC
+		&& memcmp(nplayer_bin + (NP_LDSRC - NP_BASE), vplayer_bin + (VP_LDSRC - VP_BASE), VP_LDR_END - VP_LDSRC) == 0);
+	CHECK((nplayer_bin[0x1EA] | nplayer_bin[0x1EB] << 8) == NP_START && memcmp(nplayer_bin + 0x1EC, vplayer_bin + 0x1EC, 2) == 0
+		&& nplayer_bin[(nplayer_bin[0x1EE] | nplayer_bin[0x1EF] << 8) - NP_BASE] == 0x60);
+	static const uint16_t reg[RAW_REGS] = {0xD300, 0xD010, 0xD011, 0xD01F, 0xD20F, 0xD209, 0xD200, 0xD201, 0xD202, 0xD203};
+	const uint8_t *zs = nplayer_bin + (NP_ZSRC - NP_BASE);
+	for (int r = 0; r < RAW_REGS; r++)
+		CHECK((zs[18 - 2 * r] | zs[19 - 2 * r] << 8) == reg[r] && (zs[38 - 2 * r] | zs[39 - 2 * r] << 8) == (0xD500 | (VID_REG_IN + r)));
+	CHECK(NP_RD == 0x85 && NP_RD + 40 <= 0xFF && NP_ZSRC + 40 <= 0xBFFA);
+}
+
+int main(void)
+{
+	grey_cases();
+	dlist_cases();
+	pack_cases();
+	level_cases();
+	check_cases();
+	mapper_cases(0, 2, 1, 4);		// NROM 32K (a write changes nothing)
+	mapper_cases(0, 1, 1, 4);		// NROM 16K, at $8000 and $C000
+	mapper_cases(2, 8, 0, 200);		// UNROM 128K, graphics RAM: Contra (U)'s board
+	mapper_cases(2, 16, 0, 100);	// UOROM 256K
+	mapper_cases(2, 64, 0, 50);		// 1 MB, the cart's limit (2,049 sectors)
+	mapper_cases(3, 2, 4, 100);		// CNROM 32K + 32K
+	mapper_cases(3, 1, 2, 50);		// 16K + 16K
+	mapper_cases(3, 2, 16, 100);	// oversize, 128K of graphics
+	mapper_cases(7, 8, 0, 200);		// AMROM/ANROM 128K, graphics RAM, one screen
+	mapper_cases(7, 4, 0, 50);		// AN1ROM 64K
+	mapper_cases(7, 32, 0, 100);	// oversize 512K
+	mapper_cases(66, 4, 2, 200);	// MHROM 64K + 16K: Super Mario Bros - Duck Hunt (U)'s board
+	mapper_cases(66, 8, 4, 200);	// GNROM 128K + 32K
+	mapper_cases(1, 2, 2, 1000);	// SEROM 32K + 16K: Tetris (U)'s board (the program unbanked)
+	mapper_cases(1, 16, 0, 1000);	// SNROM / SGROM 256K, 8K of graphics RAM (its 4K banks & 1)
+	mapper_cases(1, 8, 16, 1000);	// 128K + 128K (CHR A16)
+	mapper_cases(1, 4, 4, 500);		// SAROM-like 64K + 32K
+	mapper_cases(1, 1, 1, 500);		// 16K + 8K
+	mapper_cases(4, 16, 16, 1500);	// TLROM / TSROM 256K + 128K: Super Mario Bros 3 (U)'s board
+	mapper_cases(4, 2, 2, 500);		// TEROM 32K + 16K
+	mapper_cases(4, 32, 32, 800);	// 512K + 256K, the registers' most
+	mapper_cases(4, 8, 0, 800);		// TGROM 128K, 8K of graphics RAM (its 1K banks & 7)
+	mapper_cases(4 + 256, 8, 8, 500);	// TR1ROM 128K + 64K, four screens ($A000 nothing)
+	mmc3_cases();
+	time_cases();
+	player_cases();
+	printf("test_nes: %s (%d cases, %d failures)\n", failures ? "FAIL" : "PASS", cases, failures);
+	return failures != 0;
+}

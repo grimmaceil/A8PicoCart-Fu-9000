@@ -78,7 +78,7 @@ check(d0 <= top0 - c1top, 'core 0: %d bytes deep, %d of room above core 1\'s sta
     % (d0, top0 - c1top, c1, c1top, ' '.join('%s %d' % (f, frame[f]) for f in p0 if frame[f] >= 64)))
 # core 1: SDK's wrapper, the entries, and a HardFault's frame and report on top
 d1 = frame['core1_wrapper'] + max(depth(f)[0] for f in ('atr400_core1', 'video_core1', 'reader_core1'))
-d1 += 32 + depth('hardfault_report')[0]
+d1 += 32 + 16 + depth('hardfault_report')[0]	# (isr_hardfault pushes r4-r7)
 check(d1 <= c1top - c1, 'core 1: %d bytes deep (a HardFault included), its stack %d' % (d1, c1top - c1))
 # the deepest stack at x's entry on a call path from f (None: no path)
 rmemo = {}

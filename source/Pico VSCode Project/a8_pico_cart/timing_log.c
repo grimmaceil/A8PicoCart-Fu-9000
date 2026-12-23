@@ -110,6 +110,18 @@ void vtrace_dump(vtrace_t *t)
 			(unsigned long)t->underruns, (long)(t->t - t0), ras_mode ? 'R' : 'X', (unsigned long)measured_s_low,
 			(unsigned long)measured_s_low_min, (unsigned long)measured_s_low_max, (unsigned long)measured_s_period, (unsigned long)k);
 		f_write(&f, b, n, &n);
+		if (t->fault) {		// a HardFault in the session (hardfault_report)
+			n = snprintf(b, sizeof b, "FAULT on core %lu: r4-r7, r0-r3, r12, lr, pc, psr, frame", (unsigned long)t->fault - 1);
+			for (int i = 0; i < 13; i++)
+				n += snprintf(b + n, sizeof b - n, " %08lX", (unsigned long)t->reg[i]);
+			f_write(&f, b, n, &n);
+			n = snprintf(b, sizeof b, "\r\nfirmware words the flash cache had wrong: %lu\r\n", (unsigned long)t->nbad);
+			f_write(&f, b, n, &n);
+			for (uint32_t i = 0; i < t->nbad && i < 8; i++) {
+				n = snprintf(b, sizeof b, "  %08lX: cache %08lX, flash %08lX\r\n", (unsigned long)t->bad[i][0], (unsigned long)t->bad[i][1], (unsigned long)t->bad[i][2]);
+				f_write(&f, b, n, &n);
+			}
+		}
 		for (uint32_t i = h + 1 - k; i != h + 1; i++) {
 			uint32_t *e = t->e[i % VT_N], w = e[1], a = w >> 9 & 0x1FFF;
 			n = snprintf(b, sizeof b, "%ld %s %c $%04lX $%02lX x%lu%s", (long)(e[0] - t0), w >> 31 ? "WIN" : "CCTL", w >> 30 & 1 ? 'W' : 'R',

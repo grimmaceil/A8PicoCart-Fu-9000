@@ -12,6 +12,15 @@
 # window's base (0x13000000), for the read under test.
 # The control: bigcart_load, which runs from flash and calls flash, must
 # fail the same check, or the check proves nothing.
+# The fast divider is set by bc_ssi alone (boot2 and the SDK's flash
+# writes set the normal one), so every bl to bc_ssi or its veneer must come
+# from RAM code (the bc_ functions above, USB's flash test). atari_cart_main
+# is flash code from v0.0.6: this proves that none of its ACTIVATE paths
+# (atr400_run, the video, nes_run, emulate_cartridge: bigcart_run ->
+# bc8_enter, bigcart_feed_run -> bc_xex_enter, emulate_bank3) runs flash code
+# at the fast divider: bc8_enter and bc_xex_enter set it in RAM and go on into
+# their loops, RAM to RAM (above). (nes_run did to v0.0.25, whose ELF fails
+# here: the flash stopped answering on the user's 800.)
 # (Until the merge of bank3 and bigcart1 this checked the flash read
 # measurement's fm_* functions too, USB 'M': removed then, for RAM.)
 # The engine (bc800.S; both machines' from v0.2.19) runs with nothing beside
@@ -22,7 +31,9 @@
 # rules below are checked on them where they are). They are held to more:
 # no call or return of any kind, no stack (sp is a pointer, set once), no
 # change of the interrupt state but core 1's one cpsid; every branch stays
-# inside the function. The read loop: every load is GPIO_IN (r4 + 4), the
+# inside the function (by its address: from v0.0.7 a slot's sets share
+# their addresses, memmap_custom.ld, and objdump may name a place in the
+# read loop after another set's symbol). The read loop: every load is GPIO_IN (r4 + 4), the
 # shared pointer (sp), the row's word (r6 + r2; 16K banks: r7 + r2 too),
 # its word 17 (r6 + 68 or r2), the byte (r2 + r0: the uncached XIP window,
 # or RAM a row names) or one of the four literals, the masks; every store
@@ -43,7 +54,7 @@ set -eo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -d "$HOME/opt/arm-gnu/bin" ] && export PATH="$HOME/opt/arm-gnu/bin:$PATH"
 ELF="${1:-$HERE/../build/a8_pico_cart.elf}"
-NEED="bc_ssi bc_leave bc8_preflight bc8_enter bc_read8 bc_read16"
+NEED="bc_ssi bc_leave bc8_preflight bc8_enter bc_xex_enter bc_read8 bc_read16"
 CONTROL="bigcart_load"
 
 DIS="$(mktemp)"
@@ -82,16 +93,24 @@ caddr="$(grep -oE "^[0-9a-f]+ <$CONTROL>:" "$DIS" | cut -d' ' -f1)"
 if [ -z "$caddr" ] || [ -z "$(check "$caddr" "$CONTROL")" ]; then
 	echo "FAIL the control: $CONTROL (flash code) passes the check, or isn't in the build"; fails=$((fails+1))
 fi
+# bc_ssi's callers: RAM
+ssi_ram=0
+while read -r addr name; do
+	case "$addr" in 20*) ssi_ram=$((ssi_ram+1)) ;; *)
+		echo "FAIL ${name:-no function} (flash, 0x$addr) calls bc_ssi: flash code at the fast divider"; fails=$((fails+1)) ;;
+	esac
+done <<< "$(awk '/^[0-9a-f]+ <.+>:$/ { a = $1; f = substr($2, 2, length($2) - 3) } $2 == "bl" && $4 ~ /^<(__)?bc_ssi(_veneer)?>$/ { print a, f }' "$DIS" | sort -u)"
 # the engine
 alone="$(python3 - "$DIS" <<'PY'
 import re, sys
-body, cur = {}, None
+body, span, cur = {}, {}, None
 for l in open(sys.argv[1]):
     m = re.match(r'^[0-9a-f]+ <(.+)>:$', l)
     if m:
         cur = m.group(1); body[cur] = []
-    elif cur and (m := re.match(r'^\s*[0-9a-f]+:\t(.*)$', l)):
-        body[cur].append(re.sub(r'\s*@.*', '', m.group(1)).strip())
+    elif cur and (m := re.match(r'^\s*([0-9a-f]+):\t(.*)$', l)):
+        body[cur].append(re.sub(r'\s*@.*', '', m.group(2)).strip())
+        span[cur] = (span.get(cur, (int(m.group(1), 16),))[0], int(m.group(1), 16))	# its first and last address
 OTHER = r'(lsls|lsrs|adds|subs|ands|eors|orrs|bics|mvns|negs|muls|tst|cmp|movs|mov|add|uxtb|nop|b\.n|b|b[a-z]{2}\.n)$'
 RULES = {
     'read': dict(
@@ -132,7 +151,8 @@ def check(f, kind):
         elif op in ('str', 'strb', 'strh', 'stmia', 'push'):
             if not any(re.fullmatch(p, i) for p in R['store']): bad.append(i)
         elif op in ('b.n', 'b') or re.fullmatch(r'b[a-z]{2}\.n', op):
-            if not re.search(r'<%s(\+0x[0-9a-f]+)?>$' % re.escape(f), i): bad.append(i)
+            t = re.search(r'\t([0-9a-f]+) <', i)
+            if not (t and span[f][0] <= int(t.group(1), 16) <= span[f][1]): bad.append(i)
         elif not re.fullmatch(OTHER, op) or re.search(r'\bpc\b', i):
             bad.append(i)
         elif re.match(r'(mov|add|subs?)\tsp\b', i):
@@ -156,7 +176,7 @@ PY
 )" || fails=$((fails+1))
 echo "$alone"
 if [ "$fails" -eq 0 ]; then
-	echo "ram_only: PASS ($checked bc_ functions in RAM call and read no flash; the control, $CONTROL, fails the check as it must)"
+	echo "ram_only: PASS ($checked bc_ functions in RAM call and read no flash; the control, $CONTROL, fails the check as it must; bc_ssi called by $ssi_ram RAM functions and none in flash)"
 else
 	echo "ram_only: FAIL ($fails)"; exit 1
 fi

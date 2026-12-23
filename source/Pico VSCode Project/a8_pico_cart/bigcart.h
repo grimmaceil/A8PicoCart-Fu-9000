@@ -374,8 +374,8 @@ static inline void bigcart_sum_add(bigcart_sum_t *sum, const uint8_t *p, uint32_
 #define BC8_LIVE_WORDS	(2u * BC8_ROW_WORDS)	// core 1's own view
 // cart_ram while a cartridge is ready or runs: the buffer, core 1's view, the switch table (what a
 // $D5xx access's v makes the shared pointer: a view, or 0: nothing), the views (257 of two rows: 41,120 bytes, was
-// 65,792), the flash setup's work area, the $FF block, the pieces: 68,928 bytes (BC8_END), all below bank 3's RAM
-// (cart_ram + 104K, 16K). While the image is made ready, where the file's sectors are (BC8_SEC_AT: 2 bytes a
+// 65,792), the flash setup's work area, the $FF block, the pieces: 68,928 bytes (BC8_END), bank 3's RAM right after
+// them (arena.h's AR_BANK3, 16K). While the image is made ready, where the file's sectors are (BC8_SEC_AT: 2 bytes a
 // sector, the flash FS map's entry: 16,386 bytes for 4 MB) lies over the buffer and core 1's view, read by
 // bc8_build and the preflight; bc8_preload writes them after both (bigcart_load's order)
 #define BC8_LUT_AT		(BC8_BUF_BYTES + BC8_LIVE_WORDS * 4u)
@@ -538,7 +538,7 @@ static inline uint32_t bc8_addr(const uint32_t *view, uint32_t two, uint32_t hdr
 #define BIGCART_RX_DELAY	2	// ... and the SSI's RX sample delay then (boot2's is 1; phase 0 at 125 MHz on this board: 1 and 2 clean, D0-D7 switching too; 2 by fm_pick_delay's rule)
 
 // The flash at another clock divider and RX sample delay, and back (RAM code,
-// .ram_deferred: bigcart.c; USB 'F' copies that section itself and uses them)
+// bigcart.c: resident, memmap_custom.ld; USB's 'F' and 'T' use them too)
 #define BC_SYNC_WORDS	16
 typedef struct {					// what the RAM code needs to get back to the normal setup
 	uint32_t div0, dly0;			// the normal flash clock divider and RX sample delay

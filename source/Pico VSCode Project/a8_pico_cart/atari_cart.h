@@ -35,23 +35,31 @@ void cart_files_init(void);		// /BASIC-ROM, its README and /PRINTER, if missing:
 #define CART_CLK_DIV1		6
 #define CART_CLK_DIV2		1
 void atari_cart_clock(void);	// ... set (atari_cart_main; USB 'F' for its test)
+// RAM code by state (memmap_custom.ld, the RAM design §13): a set's copy in flash into its slot, one memcpy. Never
+// while code of that slot runs on either core: setup, then the menu over it, at atari_cart_main's start; USB before
+// tud_init (main.c: a USB boot runs no Atari state); a run state's set by the command that picks it (core 1 is reset
+// at every command's start); never between bc_ssi and a loop (the copy reads flash). nes: the NES's picture, sound
+// and line set, no slot's (.nes_ram past .bss, nothing else there): nes_open's
+#define OV_SET(s)	extern uint8_t __slot_ov_##s[], __load_start_ov_##s[], __load_stop_ov_##s[]
+OV_SET(setup); OV_SET(menu); OV_SET(usb); OV_SET(cart); OV_SET(feed); OV_SET(disks); OV_SET(video); OV_SET(nes);
+#define ov_load(s)	memcpy(__slot_ov_##s, __load_start_ov_##s, (size_t)(__load_stop_ov_##s - __load_start_ov_##s))
 #ifndef A8_LOG
 #define A8_LOG 1	// the logs written to the cart's flash: CMake's A8_LOG, on by default
 #endif
 /*
  The video trace (A8_LOG; v0.3.6): what the 6502 did at the cart while a video played, for RESET
  in a video, which went black for good on the user's 800 and 800XL (a power cycle only) and not in
- the simulation. At cart_ram's end (atari_cart.c, vt: the reset sled's 8K too, which a video
- leaves alone and a start makes only after the dump), RAM that crt0 and the boot ROM leave alone,
- so the cart's button keeps it: video_open sets magic and video_run's end
- clears it, so only a reset in mid-video leaves it, and the next start (atari_cart_main, before
+ the simulation. In cart_ram after the video's file (arena.h's AR_VT; atari_cart.c, vt), RAM that
+ crt0 and the boot ROM leave alone, so the cart's button keeps it: vid_session_open sets magic and video_run's
+ or nes_run's end clears it, so only a reset in mid-video leaves it, and the next start (atari_cart_main, before
  cart_ram is cleared) writes it to /VIDTRACE.TXT (vtrace_dump, timing_log.c) and clears it.
  Core 1 (emulate_video) passes an access on once its cycle's work is done, in PHI2's low half
  (into the inter-core FIFO; core 0 keeps the ring: atari_cart.c, vt_irq): a $D5xx read only of
  the marker (a record's +7, every second line, as $D507 with the field played, vid_seq & 31, in
  A8-A12, and the byte: $A8 while a video plays, the sign-in page's $8A, 0 at the fade's end: a
  field is one entry), every $D5xx write but VID_REG_FIELD's (the next marker's entry shows the
- field): VID_REG_IMG, START, STOP, QUIT, the hand-back's; every window write, and window reads
+ field): VID_REG_IMG, START, STOP, QUIT, the hand-back's (core 0 keeps nplayer's $D5E0-$D5E9
+ apart: vt_irq, vpad.h's vpad_irq; the sticks a line); every window write, and window reads
  only at $BFF0-$BFFF (the OS's reads of the cart's header, an XL's checksum). Not every access:
  a field is ~2,000 (7 a line), which would push RESET out of the ring in a few ms; this way a
  field played is one entry and the ring holds ~1,000 (17-20 s). (v0.3.8: the 6502 runs from its
@@ -67,8 +75,8 @@ void atari_cart_clock(void);	// ... set (atari_cart_main; USB 'F' for its test)
  was just before PHI2 fell, CAPTURE_WRITE's sample; the cart's read: the byte it drove), CCTL
  bit 21, PHI2 22 (1), R/W 23, S4 24, S5 25 (low: selected), RD4/RD5 26-27. The newest is followed
  by RAW_MARK (a GPIO word has bits 30-31 clear); seen: the timer at each turn of the ring, so the
- dump can say how long the bus ran after the newest event. RAW_N 2,048 (1.1 ms), not 4,096: with
- the events' 8K, 16K doesn't fit in what the video leaves of cart_ram, the sled's 8K included
+ dump can say how long the bus ran after the newest event. RAW_N 2,048 (1.1 ms), not 4,096: the
+ NES's places lie after the trace (arena.h), so its every byte is a byte of the arena's size
 */
 #define VT_N		1024		// entries, a power of 2
 #define VT_MAGIC	0x56545243u	// 'VTRC'
@@ -82,6 +90,9 @@ typedef struct {
 	uint32_t seen;				// core 1: the timer at each turn of raw
 	uint32_t e[VT_N][2];
 	uint32_t raw[RAW_N + 1];	// core 1: every bus cycle, the newest followed by RAW_MARK (raw[RAW_N]: past the last)
+	uint32_t fault;				// hardfault_report's, in a session: 0 none, else the core + 1, then ...
+	uint32_t reg[13];			// r4-r7; the frame: r0-r3, r12, lr, pc, psr; its address (the sp before it, less 32)
+	uint32_t nbad, bad[8][3];	// firmware words the flash cache held otherwise than a fresh read: how many, the first 8 (address, cache, flash)
 } vtrace_t;
 #if A8_LOG
 void timing_log(const char *map, const char *ram);	// timing_log.c: this menu start's line to /TIMING.TXT
@@ -91,6 +102,13 @@ void vtrace_dump(vtrace_t *t);	// ... and the video trace to /VIDTRACE.TXT
 #define vtrace_dump(t) ((void)0)		// (nor a video trace)
 #endif
 void banner_chunk(unsigned char *d5);	// banner.c: the menu's banner, chunk d5[0] (CART_CMD_BANNER)
+int is_nes_file(char *filename);			// nes_session.c: a NES game, by its name (the menu's list, OPEN_ITEM)
+int nes_open(const char *path, char *msg);	// ... OPEN_ITEM on it: 0, or -1 with the menu's message in msg
+void nes_run(void);							// ... ACTIVATE after it: the session, back at its QUIT
+void cmd_watch(int cmd);					// atari_cart.c: the command watchdog on (CMD_WATCHDOG_MS, then "Pico stalled")
+void vid_session_open(const uint8_t *img, const uint8_t *bin);	// atari_cart.c, a session's transport (video_open, nes_open):
+void video_core1(void);						// its open's tail, core 1's loop (emulate_video), the trace's core 0 half (A8_LOG)
+void vt_irq(void);
 void atari_cart_main();
 
 #endif

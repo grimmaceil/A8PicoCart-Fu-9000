@@ -226,7 +226,7 @@ static int32_t model_src(const model_t *m, uint32_t half, uint32_t a)
 	}
 }
 
-#define B3_AT	(RAM + 0x1A000u)	// bank 3's 16K in the made-up RAM
+#define B3_AT	(RAM + 68928u)	// bank 3's 16K in the made-up RAM: right after the cartridge engine (arena.h's AR_BANK3)
 static uint32_t tab8[BC8_TAB_BYTES / 4], lut8[256];
 #define sec16	((uint16_t *)(void *)&ram[BC8_SEC_AT])	// the load's sector list where the firmware has it: over the buffer (bigcart_load)
 
@@ -257,8 +257,8 @@ static uint32_t view_check(const bigcart_type_t *t, const model_t *m, const uint
 static void test_bc8(void)
 {
 	// (v0.3.12, the RAM design's step 2: rows of 20 words, the sector list 2 bytes a sector over the buffer)
-	CHECK(BC8_TAB_AT == 16384 + 160 + 1024 && BC8_TAB_BYTES == 257 * 160 && BC8_END == BC8_PIECE_AT + 18 * 512 && BC8_END == 68928 && BC8_END <= 104 * 1024 && B3_AT == RAM + 104 * 1024,
-		"cart_ram: the buffer, core 1's view, the switch table, 257 views of two rows, the work area, the $FF block, the pieces: 68,928 bytes, below bank 3's RAM");
+	CHECK(BC8_TAB_AT == 16384 + 160 + 1024 && BC8_TAB_BYTES == 257 * 160 && BC8_END == BC8_PIECE_AT + 18 * 512 && BC8_END == 68928 && B3_AT == RAM + BC8_END,
+		"cart_ram: the buffer, core 1's view, the switch table, 257 views of two rows, the work area, the $FF block, the pieces: 68,928 bytes, bank 3's RAM right after them");
 	CHECK(BC8_SEC_AT == 0 && BIGCART_MAX_SECTORS * 2 <= BC8_LUT_AT, "the load's sector list (4 MB's 8,193 sectors) lies over the buffer and core 1's view alone");
 	CHECK(sizeof BC8_MSG_RUN == 41, "the menu's line is 40 characters");
 	uint32_t total = 0, pieces_max = 0;

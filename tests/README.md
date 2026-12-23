@@ -49,7 +49,8 @@ core 1's read holds the XIP port (`hitWaits`); `xexpages=N` (6), `xexall`
 and the bank 3 launches (`b3launch`) take the size from the answer and
 page 0 as the file's first bytes; `engine=feed_XEX_loader` and
 `emulate_bank3:1` get a list (k = k, in `atr_buf`) and base (`cart_ram`);
-the bank 3 feed script keeps its pages in the list's 512, and after a feed
+both keep their pages inside `cart_ram` (its length from the map: arena.h's
+`ARENA_SIZE`; `boot_rom` after it), and the bank 3 feed script after a feed
 write reads bank 3's RAM in the next cycle now and then (ANTIC's DMA);
 XL runs answer core 1's start with `tapetest` too. `ram_only.sh`: the rule
 for `xex_ahead` (GPIO, the FIFO, its SysTick, its parameters, the list and
@@ -901,6 +902,89 @@ hand-back writes (the first ends the sled), COLDSV 4.8 fields after the
 reboot, the menu's CARTCS 415 ms later; on the 800XL the same, CARTCS 1,282
 ms after COLDSV (its OS's cold start).
 
+The pins, in every run (a listener on each GPIO: every change rp2040js
+makes, not samples): GPIO 0-12, 21-25, 28 and 29 never outputs; D0-D7 made
+outputs only in a cycle that is a cart read (`$D5xx` with /CCTL low or the
+window with /S5 low, R/W high; and the OS's writes to the window with
+`reset=` and `button=`, which every engine serves as a read), and inputs
+again by PHI2 + 40 ns of every other cycle, the menu's command writes and
+the cycles after QUIT included; RD5 high and RD4 low on every cycle of the
+session; D0-D7 inputs as core 0 resets core 1 after VID_QUIT, and for 1,000
+cycles after the menu's ROM is read again (each of its bytes checked). Each
+run prints `pins: OE ever set on GPIO {...}` with those counts. `ctl=pin`
+puts one D0 output outside a cart read into the check's input (the
+firmware untouched): it must fail for that.
+
+`fault1=F`: core 1 faults in a read it serves. rp2040js raises no fault
+of its own (an unmapped read gives `$FFFFFFFF`), so the simulation makes
+one: in frame F, once core 1 has made D0-D7 outputs for a cart read, its
+next instruction is a HardFault instead (`exceptionEntry(3)`, 16 cycles),
+as a bus fault on its load of the byte would be. D0-D7 must be inputs
+again within 2 us (`hardfault_report`, core 1's) and never outputs again,
+the bus undriven in every cycle that isn't a cart read for the 3 fields
+the run goes on (the cart serves nothing more: the 6502 leaves at its next
+marker read and writes VID_QUIT a field, the menu never back: the cart's
+button's to end); before the fault every check as in any run. v0.0.1 as
+first built left them driven (the cart's handler): contention in 358,334
+checks of 119,464 cycles; now 136 ns (148 until v0.0.22, which tested the core first), then none (rp2040js's count: it
+models no flash cache, so a fetch from flash costs what one from RAM does;
+the path from the RAM vector table to the release, `isr_hardfault` and
+`hardfault_report`, is RAM code, since md5 80abe109). `video_run.sh` runs
+it in a video and in a NES session.
+
+A NES game (`NES_ROM=GAME.NES`: the user's, never in the repo; without it
+`video_run.sh` prints a SKIP line): `video_sim.mjs` takes a `.NES` in an
+`.A8V`'s place. The menu opens it as a video (`$D501` = 6), the same launch
+and player, and the firmware's emulator runs on core 0, a field a NES frame
+(`nes_run`: the flash at 125 MHz; rp2040js's SSI takes `bc_ssi`'s change
+as it is). Checked besides the pins: one VID_START, every record PRIOR
+`$41` and COLBK 0, the sound volume only (the emulator's levels aren't
+expected), each display line's 40 bytes those of the window the field
+names (read out of the firmware's RAM as core 1 starts the field), field
+N's window byte for byte `tests/nes/nes_host`'s field A of frame N
+(`host=DIR/fNNN-a.pgm`; a blank picture fails: nothing compared), and
+field N - 1's too when N is odd (a picture every other frame, FrameSkip 1:
+an odd frame shows the even one's again), underruns
+counted, not failed; after QUIT `/NESTIME.TXT` out of the file system (the
+session's flash erases and programs done at their SDK calls), its busy time
+a NES frame printed as rp2040js counted it (not cycle-exact, no flash cache
+misses: not the Pico's), its fields and underruns the firmware's.
+`miss=F`: the 6502's marker reads in frame F give 0 (a glitch on its
+side), so it leaves the player and writes VID_QUIT with no VID_STOP, no
+key: the session must end by itself (core 1 reset within two fields of
+the first VID_QUIT, the menu back within 6 fields of the miss,
+`/NESTIME.TXT` timing as many frames as fields were made: none after
+it). v0.0.1 as first built (md5 5b9f0bcd) failed it: the emulator waited
+for ever for room in the ring, the 6502 for the menu (vsim's `quit=FRAME`
+shows the same on the host). `video_run.sh` plays it on a 400/800 and an
+800XL, the key at frame 45, fields 40 and 41 compared (Pac-Man's first
+picture is its frame 36), once with `miss=47` and once with `fault1=8`;
+`NES_ROM2=GAME2.NES`, a second game if given (a 32K program, say), once
+on a 400/800; `CONTROLS=1`
+adds `pin` and `nespic` (a byte of field 41's window flipped in the
+firmware's RAM before core 1 shows it: not the host's picture). v0.0.1
+as first handed over (2026-12-20, md5 a77111dd; 80abe109 moves only
+`isr_hardfault` into RAM) with Pac-Man (16K program) on
+both buses: PASS, 45 fields, no underruns, under a minute a run; its 44
+timed frames busy 9,595 us on average, 5,108 to 14,589 by rp2040js's
+count (Galaga, 32K, `NES_ROM2`, on a 400/800: 9,659, 4,968 to 14,871).
+`NES_ROM3=BANKED.NES`, a banked game if given (Task D3: Super Mario Bros -
+Duck Hunt (U), mapper 66, whose menu switches its 8K of graphics twice a
+frame from frame 9, so fields 40 and 41 are drawn through switched slots),
+once on an 800XL with SELECT. `run_tests.sh` plays the two banked games of
+Task D3 on the host too (`nes_host`, 1,500 frames, Start at 310, 610, 910
+and 1210: into play, a pause, play), each named by its own variable and
+taken only by its size and CRC-32 (`NES_ID`; SKIP for any other file):
+`NES_CONTRA` (Contra (U), 131,088 bytes, `C50A8304`: mapper 2, graphics RAM)
+and `NES_SMBDH` (Super Mario Bros - Duck Hunt (U), 81,936, `666EE28E`).
+Task D5's is `NES_SMB3` (Super Mario Bros 3 (U) (PRG 1), 393,232,
+`0B742B33`: mapper 4, MMC3), and `NES_ROM5` in `video_run.sh`: once on a
+400/800 with SELECT, its title's curtain at frame 41, split by MMC3's IRQ.
+`nes/test_irq.cpp` (no game: made-up files) runs that IRQ through the 6502
+core: every latch 0-255 to the line its handler's bank switch shows from,
+the level (left without `$E000`: entered again at once), I, `CLI`, `PLP`,
+`RTI`, and `$E000` taking a waiting one back.
+
 ## The bench: `bench.py`
 
 **The suites run on the bench, single runs on the notebook.** The bench is
@@ -1113,7 +1197,9 @@ writes, and answers the menu's `$D5DF` command handshake.
   fail.
 - the cartridge loops (standard 8K, XEGS, Atarimax, MegaCart, XEX loader),
   white box: `cart_ram` is filled with a pattern and the CPU is pointed at
-  the loop
+  the loop (from v0.0.7 the loop's set is copied into its slot from its
+  load address first, as the command that picks its state would:
+  `memmap_custom.ld`'s RAM code by state)
 - the 400/800 ATR mode's bus loop (`emulate_atr400`, core 1's), white box,
   also at the timing margins: the boot ROM while visible and nothing while
   hidden (RD5 low), the $D5xx window (code $00-$E9, not writable) and its
@@ -1444,10 +1530,17 @@ writes, and answers the menu's `$D5DF` command handshake.
   looks like the RUN pin (rp2040js doesn't model CHIP_RESET); `reset=wd` a
   watchdog reboot after a power-on
 - `badcmd`: ACTIVATE_CART ($FF) with nothing chosen, as a misread command
-  byte would be, must be refused with a message, not switch the cart off
+  byte would be, must be refused with a message, not switch the cart off;
+  `badcmd=atr` (`fs=flashfs.img`): the same after a disk's OPEN_ITEM with no
+  MOUNT_ATR_400 (cartType ATR)
 - the reset sled: after the RUN pin (the cart's reset button; `reset=run`,
   the default) on a 400/800 bus, RD5 must stay low until the cart serves
-  (not before 1 ms), the sled's bytes must be read at $A000-$BFFF and
+  (it rises with core 0 in the sled's loop, `emulate_reset_sled_ras`: no
+  time bound since v0.0.6, whose shorter crt0 copy gets there before 1 ms;
+  from v0.0.7, whose sets share their slot's addresses, with the menu's set
+  in its slot too: a pc in a slot names a function only with its set there,
+  as the engine's guard and the cartridge checks ask too),
+  the sled's bytes must be read at $A000-$BFFF and
   $D5xx, other CCTL writes change nothing, and after the write to $D5DF the
   menu must be served within 20 bus cycles. Every 400/800 run without
   `reset=por` starts that way; `sled` reads more of it (also at the timing
@@ -1513,12 +1606,28 @@ byte after 14 flash clocks, so the run says nothing of what the chip does
 there, which is what `T` is for. It checks the report to its last line,
 `flash byte test done`, a memory-mapped read only in 32-bit frames or
 `T`'s 8-bit ones, and the same as for `F`: the SSI, `clk_sys` and the pins
-back afterwards, the main loop going on, no bus pin driven. Not one of
-`run_all.sh`'s runs: `node sim/usb_sim.mjs <uf2> <map> cmd=T`. On the real
+back afterwards, the main loop going on, no bus pin driven. One of `run_all.sh`'s runs since
+v0.0.23, after `cmd=F` (alone: `node sim/usb_sim.mjs <uf2> <map> cmd=T`). `bus_sim.mjs`'s `fault0`
+(v0.0.23): core 0's fault in the XEX/CAS feed (`engine=feed_XEX_loader`, `_ras`, or `emulate_bank3:1`), a CAS list's
+stale word sending the page past SRAM, the bus error modelled (rp2040js raises none): D0-D7 inputs after it and
+nothing driven, core 0 ending in `hardfault_report`. On the real
 cart `T` can hang at step `b`, with interrupts off: the line before it
 says so (`... the XIP waits for ever with 8-bit frames: unplug it`). Eject
 the drive first, as for `B`: the drive's sector map is written by a 250 ms
 alarm after the last write (`msc_disk.c`).
+
+`cmd=?` and `cmd=B` (both in `run_all.sh`) send `?` and `B` as a terminal
+does: rp2040js's host model of a CDC port (`USBCDC`) enumerates the cart's
+device and sends the key, so TinyUSB's RAM code runs (its interrupt, the
+endpoints). `?` must answer its boot line and the main loop go on; `B` its
+line, then the boot ROM's `reset_usb_boot`: the watchdog's reboot with the
+vectored-boot mark (scratch 4 `0xb007c0d3`) and an entry in the ROM
+(scratch 7), the ROM's USB boot (RPI-RP2). `B` is how a cart with its case
+closed is flashed: a USB boot without it means BOOTSEL and the case open.
+rp2040js has no frequency counter, which `?` times the ring oscillator
+with: the script answers FC0 at once. Their control (not in the suite): a
+UF2 whose `dcd_rp2040_irq` is `0xde` bytes in its load image fails both,
+nothing enumerates.
 
 ## The bus timing scan after RESET (branch `scan-drift`)
 
@@ -1713,6 +1822,36 @@ The emulator is instruction-accurate, not cycle-exact, and doesn't model the
 analogue side (bus capacitance, buffer delays beyond the fixed setup
 allowance), so a pass here is evidence, not proof: the real test is an
 Atari 400 or 800.
+
+## The timed code against the cart's: `engine_identity.py`
+
+`python3 tests/engine_identity.py REF.elf NEW.elf name...` (WSL, the ARM
+tools on PATH; the reference and the list of names are in the plans'
+Global Constraints) says one of four things for each function. **`same`**:
+every instruction, literal and caller as the reference's (addresses in
+flash or RAM compared as symbol+offset). **`literals`**: the same
+instructions in the same order with the same pc-relative offsets, and only
+literal-pool words differ, each printed `old -> new` (as symbol+offset when
+the word is an address in flash or RAM, as the numbers otherwise: an offset
+from a base held in a register is a number); a place moved, the code that
+reads it did not. **`callers`**: the body the same, a `bl` to it from other
+functions, both sets printed (`literals, callers` when both). **`DIFF`**:
+an instruction differs, a clone of the name exists or the name is missing
+(the whole diff; literals or callers that also differ never
+turn it into anything else). The exit code counts `DIFF`s only, so
+`literals` and `callers` are never accepted by the script: a task that
+moves a place or a call lists the names it accepts for each, and whoever
+reads the output checks the names and the printed words against that list
+(any literal counts, a mask as much as an address). `test_engine_identity.py`
+(in `run_tests.sh`) checks the four on made-up disassembly, no ELF needed.
+From v0.0.7 the RAM code is in sets that share a slot's addresses
+(`memmap_custom.ld`), and objdump names a place after the nearest symbol
+below it, maybe another set's: a branch target, an `ldr`'s word or a literal
+inside a function of the section being read is named from that section's
+functions, and a function's body ends at its `nm` size (the fill before a
+set's linker stubs is not its code). On builds without sets that names the
+same places as before: v0.0.6 against v0.3.19 prints A3's lines exactly.
+`ram_only.sh` checks the engine's branches by address for the same reason.
 
 ## The XL/XE's upstream loops: `xl_identity.sh`
 

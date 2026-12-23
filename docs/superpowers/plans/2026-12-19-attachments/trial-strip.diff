@@ -1,0 +1,489 @@
+diff --git a/source/Pico VSCode Project/a8_pico_cart/CMakeLists.txt b/source/Pico VSCode Project/a8_pico_cart/CMakeLists.txt
+index dc9e95b..0fc9e93 100644
+--- a/source/Pico VSCode Project/a8_pico_cart/CMakeLists.txt	
++++ b/source/Pico VSCode Project/a8_pico_cart/CMakeLists.txt	
+@@ -67,8 +67,7 @@ target_sources(a8_pico_cart PUBLIC
+     ${CMAKE_CURRENT_LIST_DIR}/timing_log.c
+     ${CMAKE_CURRENT_LIST_DIR}/banner.c
+     ${CMAKE_CURRENT_LIST_DIR}/flash_test.c
+-    ${CMAKE_CURRENT_LIST_DIR}/bigcart.c
+-    ${CMAKE_CURRENT_LIST_DIR}/bc800.S
++    ${CMAKE_CURRENT_LIST_DIR}/flashclk.c
+     ${CMAKE_CURRENT_LIST_DIR}/fatfs/ff.c
+     ${CMAKE_CURRENT_LIST_DIR}/fatfs/ffunicode.c
+     ${CMAKE_CURRENT_LIST_DIR}/fatfs/diskio.c
+diff --git a/source/Pico VSCode Project/a8_pico_cart/atari_cart.c b/source/Pico VSCode Project/a8_pico_cart/atari_cart.c
+index 69ffa7b..b729bba 100644
+--- a/source/Pico VSCode Project/a8_pico_cart/atari_cart.c	
++++ b/source/Pico VSCode Project/a8_pico_cart/atari_cart.c	
+@@ -1524,7 +1524,7 @@ static void __not_in_flash_func(vt_irq)(void)
+ } while (0)
+ 
+ #include "cart_engines.h"
+-#include "bank3_engines.h"	// 400/800 only: no XL/XE versions
++	// 400/800 only: no XL/XE versions
+ #undef ENGINE
+ #undef BUS_CYCLE_VARS
+ #undef WAIT_PHI2_HIGH
+@@ -1534,12 +1534,12 @@ static void __not_in_flash_func(vt_irq)(void)
+ void emulate_cartridge(int cartType) {
+ 	// every cartridge, on both machines: the one engine (on a 400/800 with bank 3's RAM in its views)
+ 	if (cartType == CART_TYPE_BIG) bigcart_run();
+-	else if (cartType == CART_TYPE_XEX && bank3_next) emulate_bank3(BANK3_XEX);
+-	else if (cartType == CART_TYPE_XEX) CALL_ENGINE(feed_XEX_loader);
++	
++	
+ 	else if (ras_mode || cartType == CART_TYPE_NONE)
+ 	{	// no cartridge (cartType = 0)
+ 		if (bank3_next)
+-			emulate_bank3(BANK3_ONLY);	// ... but the RAM at $8000-$BFFF (never returns)
++			;	// ... but the RAM at $8000-$BFFF (never returns)
+ 		RD4_LOW;
+ 		RD5_LOW;
+ 		while (1) ;
+@@ -1868,9 +1868,9 @@ static void __ram_deferred_func(atr400_core1)(void)
+ 	systick_hw->cvr = 0;
+ 	systick_hw->csr = 0x5;	// ENABLE | CLKSOURCE=processor
+ 	if (bank3_next)
+-		emulate_atr400_b3();	// (400/800 only) with the RAM at $8000-$BFFF
++		;	// (400/800 only) with the RAM at $8000-$BFFF
+ 	else
+-		CALL_ENGINE(emulate_atr400);
++		;
+ }
+ 
+ // core 0: start core 1 on the bus, then do the drives' and the printer's
+@@ -2355,7 +2355,7 @@ void __ram_deferred_func(reader_core1)(void)
+ 	systick_hw->rvr = SYSTICK_MASK;
+ 	systick_hw->cvr = 0;
+ 	systick_hw->csr = 0x5;
+-	CALL_ENGINE(emulate_reader);
++	;
+ 	// A menu command ended the serving: the 6502 is in the menu's wait code
+ 	// in RAM from here on, so a reboot can no longer take the ROM from under
+ 	// it. If core 0 doesn't take the command (stopped by a fault, or stuck in
+@@ -2898,9 +2898,7 @@ void __not_in_flash_func(atari_cart_main)()
+ 	// button none of that: Remember is off (and goes off in flash at the
+ 	// menu's CART_CMD_REMEMBER). Two CRCs either way: under 1ms
+ 	char curPath[256] = "";
+-	bool autostart_pending = remember_restore(curPath, button, power_on) && power_on;
+-	bool resume_ok = false;		// CART_CMD_REMEMBER said "pending": RESUME may follow
+-	bool path_restored = curPath[0] != 0;	// curPath is a remembered folder, not yet read
++	bool path_restored = false;
+ 	bool any_cmd = false;		// a command has come since this start
+ 
+ 	measured_at_ms = to_ms_since_boot(get_absolute_time());	// (the banner's tN: menu served)
+@@ -2934,20 +2932,13 @@ void __not_in_flash_func(atari_cart_main)()
+ 	uint8_t last_seq = 0;
+ 	// the menu's RAM probe runs (CART_CMD_RAM_PROBE): the menu loop that
+ 	// also logs the cycles in bank 3, until the next command
+-	bool probe_next = false;
+-	// ... and its test of bank 3's RAM after key K (CART_CMD_BANK3)
+-	bool test_next = false;
+-	bool reader_on = false;		// a text file is open: core 1 serves until the next command (reader_run)
++
+     while (1) {
+ 		cmd_done();
+ 		cart_d5xx[0xDD] = last_seq;
+ 		if (SHOW_BUS_TIMING_IN_MENU && cmd_count)
+ 			show_status_in_menu();
+-        int cmd = reader_on ? reader_run() : probe_next ? ram_probe_loop() : test_next ? bank3_selftest_loop() : CALL_ENGINE(emulate_boot_rom, boot_rom_atr_mode);
+-		if (cmd == BANK3_SELFTEST_GONE) {	// (no command: the self-test's menu didn't come back)
+-			test_next = false;
+-			continue;
+-		}
++        int cmd = CALL_ENGINE(emulate_boot_rom, boot_rom_atr_mode);
+ 
+ 		uint8_t seq = cart_d5xx[0xDE];
+ 		if (cart_d5xx[0xDC])
+@@ -2960,15 +2951,7 @@ void __not_in_flash_func(atari_cart_main)()
+ 		last_seq = seq;
+ 		// (a cartridge's core 1 waits for ACTIVATE alone: any other command may write flash, deep into core 1's bank,
+ 		// or start core 1 itself: core 1 back to its reset; ACTIVATE then starts it, as before v0.2.18)
+-		if (cmd != CART_CMD_ACTIVATE_CART)
+-			bigcart_unpark();
+-		bool probed = probe_next;	// this command ended the probe's loop
+-		bool tested = test_next;	// ... or the self-test's
+-		probe_next = test_next = false;
+-		if (reader_on) {	// any new command ends the reader
+-			reader_close();
+-			reader_on = false;
+-		}
++
+ 
+ 		if (diag) {
+ 			// after a watchdog reboot: the menu's (re-sent) command gets what
+@@ -3006,58 +2989,14 @@ void __not_in_flash_func(atari_cart_main)()
+ 				cart_d5xx[0x01] = 0; // path changed
+ 			}
+ 			else
+-			{	// file/search result; with cart_pick a row of the type list: its type, the file in path (load_file)
+-				uint8_t type = cart_pick ? entry[n].filename[0] : 0;
+-				cart_pick = false;
+-				if (!type)
+-					entry_path(path, sizeof path, curPath, &entry[n]);	// (a search result's folder, or the current one)
+-				if (is_disk_file(entry[n].filename))	// (a type's one-byte name is none of these)
+-				{	// a disk image: ATR or XFD: the menu then sends CART_CMD_MOUNT_ATR_400 (the SIO
+-					// trap, on every machine), which mounts the drive list, or
+-					// with an empty list this file as D1:
+-					cart_d5xx[0x01] = 3;	// ATR
+-					cartType = CART_TYPE_ATR;
+-				}
+-				else if (is_text_file(entry[n].filename))
+-				{	// a text file: the reader. The file is opened and its
+-					// first page drawn here; core 1 then serves it and the
+-					// menu's ROM (reader_run, the loop's next round), and
+-					// that answers the menu. Not remembered, and what
+-					// ACTIVATE would start stays
+-					if (reader_open(path, entry[n].long_filename, (char *)&cart_d5xx[0x02]) == 0) {
+-						cart_d5xx[0x01] = 7;
+-						reader_on = true;
+-					}
+-					else
+-						cart_d5xx[0x01] = 4;	// error, its message at $D502
+-				}
+-				else if (is_video_file(entry[n].filename))
+-				{	// a video: the menu then sends ACTIVATE (from its ATR
+-					// mode's reboot stub, which waits for 'A8' at $D5FC).
+-					// Not remembered: Remember's record stays as it was
+-					bigcart_forget();	// (the player uses cart_ram)
+-					if (video_open(path, (char *)&cart_d5xx[0x02]) == 0) {
+-						cart_d5xx[0x01] = 6;
+-						cartType = CART_TYPE_VIDEO;
+-					} else {
+-						cart_d5xx[0x01] = 4;	// error, its message at $D502
+-						cartType = CART_TYPE_NONE;
+-					}
+-				}
+-				else
+-				{	// a cartridge image (CAR, ROM, BIN), XEX or CAS
+-					cartType = load_file(path, type, true);
+-					if (cartType) {
+-						cart_d5xx[0x01] = cartType != CART_TYPE_XEX ? 1 : cas_loaded ? 8 : 2;	// file was loaded
+-						remember_started(cartType != CART_TYPE_XEX ? REMEMBER_CART : REMEMBER_XEX, path, type);
+-						bank3_prepare(bank3_image_size(cartType));
+-						bigcart_park();		// (last: a cartridge: core 1 waits for ACTIVATE)
+-					}
+-					else if (!cart_pick)	// (cart_pick: several types fit, load_file made their list and answered 9)
+-					{
+-						cart_d5xx[0x01] = 4;	// error
+-						strcpy((char*)&cart_d5xx[0x02], errorBuf);
+-					}
++			{
++				entry_path(path, sizeof path, curPath, &entry[n]);
++				if (video_open(path, (char *)&cart_d5xx[0x02]) == 0) {
++					cart_d5xx[0x01] = 6;
++					cartType = CART_TYPE_VIDEO;
++				} else {
++					cart_d5xx[0x01] = 4;
++					cartType = CART_TYPE_NONE;
+ 				}
+ 			}
+ 		}
+@@ -3066,12 +3005,7 @@ void __not_in_flash_func(atari_cart_main)()
+         {
+ 			// (the directory goes into cart_ram: a cartridge made ready
+ 			// there, bigcart.h, is gone)
+-			if (cartType == CART_TYPE_BIG) cartType = CART_TYPE_NONE;
+-			bigcart_forget();
+-			// the remembered item's folder, if it's still there
+-			if (path_restored && !dir_exists(curPath))
+-				curPath[0] = 0;
+-			path_restored = false;
++
+  			int ret = read_directory(curPath);
+ 			if (ret) {
+ 				cart_d5xx[0x01] = 0;	// ok
+@@ -3095,12 +3029,7 @@ void __not_in_flash_func(atari_cart_main)()
+ 			strcpy((char*)&cart_d5xx[0x02], entry[n].long_filename);
+ 			// left of the name: DIR, or for a file in the drive list D1:-D4:,
+ 			// then 5: to 9: and 0: (menu_margin)
+-			int drive = 0;
+-			if (!entry[n].isDir && drive_list.count) {
+-				entry_path(namePath, sizeof(namePath), curPath, &entry[n]);
+-				drive = drive_list_find(&drive_list, namePath);
+-			}
+-			menu_margin(entry[n].isDir, drive, (char*)&cart_d5xx[MENU_MARGIN_OFFSET]);
++			menu_margin(entry[n].isDir, 0, (char*)&cart_d5xx[MENU_MARGIN_OFFSET]);
+ 		}
+ 		// THE MENU'S BANNER: chunk n of it (banner.c)
+ 		else if (cmd == CART_CMD_BANNER)
+@@ -3122,47 +3051,8 @@ void __not_in_flash_func(atari_cart_main)()
+ 		}
+ 		// DRIVE LIST: entry n is the next disk / the last disk goes.
+ 		// $D501 = 1 if the list changed, $D502 = the number of disks
+-		else if (cmd == CART_CMD_ADD_DRIVE || cmd == CART_CMD_REMOVE_DRIVE)
+-		{
+-			int n = cart_d5xx[0x00];
+-			DIR_ENTRY *entry = (DIR_ENTRY *)&cart_ram[0];
+-			bool changed = false;
+-			if (cmd == CART_CMD_REMOVE_DRIVE)
+-				changed = drive_list_remove_last(&drive_list);
+-			else if (n < num_dir_entries && !entry[n].isDir) {	// (a type list's row: no image, nothing added)
+-				entry_path(namePath, sizeof(namePath), curPath, &entry[n]);
+-				changed = drive_list_add(&drive_list, namePath);
+-			}
+-			cart_d5xx[0x01] = changed;
+-			cart_d5xx[0x02] = drive_list.count;
+-			if (changed && remember_on)
+-				remember_store();
+-		}
+-		// BASIC FOR DISK IMAGES: $D500 = 1 switches it over (a tap of OPTION),
+-		// 0 leaves it (the menu asks when it starts). $D501 = 1 if it's on
+-		else if (cmd == CART_CMD_BASIC)
+-		{
+-			if (cart_d5xx[0x00] == 1) {
+-				basic_wanted = !basic_wanted;
+-				if (remember_on)
+-					remember_store();
+-			}
+-			cart_d5xx[0x01] = basic_wanted;
+-		}
+-		// THE CART'S PRINTER: $D500 = 1 switches it over (key P), 0 leaves it.
+-		// $D501 = 1 if it's on: P: prints to a file in /PRINTER; off, P: is the
+-		// real SIO bus's (atr400_run). Kept in RAM for the Pico's next start
+-		// (printer_kept), and in Remember's record
+-		else if (cmd == CART_CMD_PRINTER)
+-		{
+-			if (cart_d5xx[0x00] == 1) {
+-				printer_on = !printer_on;
+-				printer_keep_set(&printer_kept, printer_on);
+-				if (remember_on)
+-					remember_store();
+-			}
+-			cart_d5xx[0x01] = printer_on;
+-		}
++		else if (cmd == CART_CMD_ADD_DRIVE || cmd == CART_CMD_REMOVE_DRIVE || cmd == CART_CMD_BASIC || cmd == CART_CMD_PRINTER)
++			cart_d5xx[0x01] = 0;
+ 		// REMEMBER: $D500 = 1 switches it over (key R), 0 leaves it (the menu
+ 		// asks when it starts). $D501 = REMEMBER_ANSWER_*: Remember, the BASIC
+ 		// switch, the printer switch, and "auto-start pending" with the item's name at $D502: the
+@@ -3175,60 +3065,9 @@ void __not_in_flash_func(atari_cart_main)()
+ 		// menu waits before it sends the command again: the sequence number
+ 		// tells that it's the same one
+ 		else if (cmd == CART_CMD_REMEMBER)
+-		{
+-			if (remember_forget)
+-				remember_strike();
+-			remember_forget = false;
+-			if (cart_d5xx[0x00] == 1) {
+-				remember_on = !remember_on;
+-				if (!remember_on)
+-					remember_clear();
+-				autostart_pending = resume_ok = false;
+-				remember_store();
+-			}
+-			cart_d5xx[0x01] = (remember_on ? REMEMBER_ANSWER_ON : 0) | (basic_wanted ? REMEMBER_ANSWER_BASIC : 0) |
+-				(autostart_pending ? REMEMBER_ANSWER_PENDING : 0) | (printer_on ? REMEMBER_ANSWER_PRINTER : 0) |
+-				(bank3_offer && cart_d5xx[0x00] == 0 ? REMEMBER_ANSWER_BANK3 : 0);
+-			bank3_offer = false;
+-			cart_d5xx[0x02] = 0;
+-			if (autostart_pending)
+-				remember_title((char*)&cart_d5xx[0x02]);
+-			if (autostart_pending)
+-				resume_ok = true;
+-			autostart_pending = false;
+-		}
+-		// RESUME: start what was remembered, as RETURN on it would (OPEN_ITEM's
+-		// answers: 1 a cartridge, 2 an XEX, 3 a disk image: MOUNT_ATR_400
+-		// follows and mounts the drive list; 4 an error and its text), or
+-		// 5 for X=Boot (NO_CART follows). Only after CART_CMD_REMEMBER said
+-		// "pending": anything else is a misread command byte
++			cart_d5xx[0x01] = cart_d5xx[0x02] = 0;
+ 		else if (cmd == CART_CMD_RESUME)
+-		{
+ 			cart_d5xx[0x01] = 4;
+-			if (!resume_ok || remember_kind == REMEMBER_NOTHING)
+-				strcpy((char*)&cart_d5xx[0x02], "Nothing remembered to start");
+-			else if (remember_kind == REMEMBER_NO_CART)
+-				cart_d5xx[0x01] = RESUME_NO_CART;
+-			else {
+-				strcpy(path, remember_item);
+-				if (remember_kind == REMEMBER_DISKS && !is_cas_file(path)) {	// (a CAS remembered as a disk by an older build: as an XEX now)
+-					cart_d5xx[0x01] = 3;
+-					cartType = CART_TYPE_ATR;
+-				}
+-				else {	// (a file without a header: the type picked, or the guess; never the list)
+-					cartType = load_file(path, remember_state.car_type, false);
+-					if (cartType) {
+-						cart_d5xx[0x01] = cartType != CART_TYPE_XEX ? 1 : cas_loaded ? 8 : 2;
+-						bank3_prepare(bank3_image_size(cartType));
+-						bigcart_park();
+-					}
+-					else	// (Remember stays on: the file may be back after a USB session)
+-						strcpy((char*)&cart_d5xx[0x02], strcmp(errorBuf, "Can't open file") == 0 ?
+-							"Remembered file not found" : errorBuf);
+-				}
+-			}
+-			resume_ok = false;
+-		}
+ 		// UP A DIRECTORY LEVEL
+ 		else if (cmd == CART_CMD_UP_DIR)
+ 		{
+@@ -3251,8 +3090,7 @@ void __not_in_flash_func(atari_cart_main)()
+ 		else if (cmd == CART_CMD_SEARCH)
+ 		{
+ 			char searchStr[32];
+-			if (cartType == CART_TYPE_BIG) cartType = CART_TYPE_NONE;	// (cart_ram, as READ_CUR_DIR)
+-			bigcart_forget();
++
+ 			strcpy(searchStr, (char*)&cart_d5xx[0x00]);
+ 			int	ret = search_directory(curPath, searchStr);
+ 			if (ret) {
+@@ -3267,33 +3105,7 @@ void __not_in_flash_func(atari_cart_main)()
+ 		}
+ 		// MOUNT ATR FOR THE 400/800 ATR MODE (activated by CART_CMD_ACTIVATE_CART)
+ 		else if (cmd == CART_CMD_MOUNT_ATR_400)
+-		{
+-			// the drive list (D1: first), or with an empty list the file
+-			// OPEN_ITEM chose as D1:
+-			int ret = 4, failed = 0;
+-			if (cartType == CART_TYPE_ATR && atr400_rom_ok()) {
+-				doneFatFsInit = 0;	// the menu's directory reads unmount the volume
+-				ret = mount_drives(&drive_list, path, &failed);
+-			}
+-			if (ret == 0) {
+-				atr_basic_rom = load_basic_rom();
+-				cartType = CART_TYPE_ATR_400;
+-				cart_d5xx[0x01] = 0;
+-				remember_started(REMEMBER_DISKS, path, 0);
+-				bank3_prepare(0);	// (ATR mode's BASIC image is above bank 3's RAM)
+-			}
+-			else {
+-				cart_d5xx[0x01] = 1;	// error
+-				const char *msg = ret == 3 ? "Bad ATR file" : ret == 4 ? "No 400/800 ATR code in ROM" : "Can't open ATR file";
+-				if (ret != 4 && drive_list.count) {	// the disk as the list shows it: "D2:", " 7:"
+-					char tag[4];
+-					menu_margin(false, failed + 1, tag);
+-					snprintf((char*)&cart_d5xx[0x02], 31, "%s %s", tag[0] == ' ' ? tag + 1 : tag, msg);
+-				}
+-				else
+-					strcpy((char*)&cart_d5xx[0x02], msg);
+-			}
+-		}
++			cart_d5xx[0x01] = 1;
+ 		// BUS TIMING SCAN: the menu runs its echo loop meanwhile. An XL/XE
+ 		// (v0.2.26): its scan, a measurement: the map, nothing used
+ 		else if (cmd == CART_CMD_BUS_SCAN)
+@@ -3323,34 +3135,17 @@ void __not_in_flash_func(atari_cart_main)()
+ 		// command, which is the report; 0: not a 400/800, no probe, the
+ 		// diagnostics' line is at $D502
+ 		else if (cmd == CART_CMD_RAM_PROBE) {
+-			probe_next = bank3_cmd_probe();
+-			if (!probe_next)
+-				timing_log((const char *)&cart_d5xx[SCAN_MAP], (const char *)&cart_d5xx[0x02]);	// (an XL/XE: no report follows)
+-		}
+-		// ... ITS REPORT: the compares passed at $4000, $6000 and $8000, the
+-		// OS's RAMSIZ, bank 3's open bus reads and its compares with RD4 high
+-		// at $D510-$D517. With the log, the verdict ($D501, bank3_verdict_t)
+-		// and the diagnostics' line ($D502, 40 characters). Without the
+-		// probe's loop just before it (a misread command byte): no verdict
+-		else if (cmd == CART_CMD_RAM_REPORT) {
+-			bank3_cmd_report(probed);
+-			timing_log((const char *)&cart_d5xx[SCAN_MAP], (const char *)&cart_d5xx[0x02]);	// this menu start's line in /TIMING.TXT
++			cart_d5xx[0x01] = 0;
++			memset(&cart_d5xx[0x02], 0, 40);
++			strcpy((char*)&cart_d5xx[0x02], ras_mode ? "RAM: 400/800, not probed" : "RAM: XL/XE");
++			timing_log((const char *)&cart_d5xx[SCAN_MAP], (const char *)&cart_d5xx[0x02]);
+ 		}
+ 		// RESET FLASH FS (when boot with joystick 0 fire pressed)
+ 		// ... and nothing is remembered: the switches as a power-on with no
+ 		// record has them (BASIC off, the printer on). The menu asks for
+ 		// them again (CART_CMD_REMEMBER) to redraw its switch line
+ 		else if (cmd == CART_CMD_RESET_FLASH)
+-		{
+ 			create_fatfs_disk();
+-			cart_files_init();	// /BASIC-ROM, its README and /PRINTER on the fresh drive, as WELCOME.TXT
+-			flash_remember_erase();
+-			remember_clear();
+-			basic_wanted = false;
+-			printer_on = true;
+-			printer_keep_set(&printer_kept, printer_on);
+-			bank3_user_off = false;	// (bank 3 on by itself again: the default)
+-		}
+ 		// NO CART (X=Boot): no cartridge image, but the printer and BASIC as
+ 		// for a disk image: ATR mode with no drives (D1:-D4: are the real SIO
+ 		// bus's). $D501 = 3: the menu reboots as for an ATR (ACTIVATE_CART
+@@ -3365,27 +3160,12 @@ void __not_in_flash_func(atari_cart_main)()
+ 		{
+ 			cartType = CART_TYPE_NONE;
+ 			cart_d5xx[0x01] = 0;
+-			unmount_drives();
+-			doneFatFsInit = 0;	// the menu's directory reads unmount the volume
+-			if (atr400_rom_ok() && f_mount(&FatFs, "", 1) == FR_OK) {
+-				doneFatFsInit = 1;
+-				atr_basic_rom = load_basic_rom();
+-				if (!ras_mode || printer_on || (basic_wanted && atr_basic_rom)) {
+-					cartType = CART_TYPE_ATR_400;
+-					cart_d5xx[0x01] = 3;
+-				}
+-			}
+-			remember_started(REMEMBER_NO_CART, "", 0);
+-			bank3_prepare(0);
+-			// with bank 3 RAM the menu must cold start and not look at the
+-			// cart again, whether the cart stays in ATR mode (3) or only its
+-			// RAM does (0): both as before
+ 		}
+ 		// BANK 3 RAM AT THE NEXT LAUNCH (key K; bank3.h): $D500 = 1 switches it
+ 		// over, if the RAM probe's verdict lets it; 0 leaves it. $D501 the
+ 		// menu's mark, $D502 the RAM line's tail (bank3_tail)
+ 		else if (cmd == CART_CMD_BANK3)
+-			test_next = bank3_cmd_switch(tested);
++			cart_d5xx[0x01] = cart_d5xx[0x02] = 0;
+ 		// REBOOT TO CART
+ 		else if (cmd == CART_CMD_ACTIVATE_CART)
+ 		{
+@@ -3397,10 +3177,7 @@ void __not_in_flash_func(atari_cart_main)()
+ 				cart_d5xx[0x01] = 1;
+ 				snprintf((char*)&cart_d5xx[0x02], 31, "Ignored cmd FF n%lu, prev %02lX", (unsigned long)cmd_count, (unsigned long)(cmd_last4 >> 8 & 0xFF));
+ 			}
+-			else if (cartType == CART_TYPE_ATR_400) {
+-				diag_in_menu = false;
+-				atr400_run();
+-			}
++
+ 			else if (cartType == CART_TYPE_VIDEO) {
+ 				diag_in_menu = false;
+ 				video_run();		// (comes back: the menu next)
+@@ -3409,7 +3186,7 @@ void __not_in_flash_func(atari_cart_main)()
+ 			}
+ 			else {
+ 				diag_in_menu = false;
+-				emulate_cartridge(cartType);
++			RD4_LOW; RD5_LOW; while (1) ;
+ 			}
+ 		}
+     }
+diff --git a/source/Pico VSCode Project/a8_pico_cart/cart_engines.h b/source/Pico VSCode Project/a8_pico_cart/cart_engines.h
+index 932bba9..30e6e1a 100644
+--- a/source/Pico VSCode Project/a8_pico_cart/cart_engines.h	
++++ b/source/Pico VSCode Project/a8_pico_cart/cart_engines.h	
+@@ -63,6 +63,7 @@ int __not_in_flash_func(ENGINE(emulate_boot_rom))(int atrMode) {
+     return data;
+ }
+ 
++#if 0
+ // The cartridges' loops: the XL/XE's only. A 400/800 serves every cartridge
+ // with one engine (bc800.S, through bigcart.h's descriptions)
+ void __ram_deferred_func(ENGINE(feed_XEX_loader))() {
+@@ -183,6 +184,7 @@ void __ram_deferred_func(ENGINE(emulate_atr400))() {
+ 		}
+ 	}
+ }
++#endif
+ 
+ /*
+  * The video player, core 1 (video.h; "Video player" in atari_cart.c): the
+@@ -388,6 +390,7 @@ void __ram_deferred_func(ENGINE(emulate_reset_sled))() {
+ 	}
+ }
+ 
++#if 0
+ /*
+  * The text reader, core 1 ("The text reader" in atari_cart.c): the menu's
+  * loop, emulate_boot_rom, for as long as a text file is open, while core 0
+@@ -464,3 +467,4 @@ void __ram_deferred_func(ENGINE(emulate_reader))() {
+ 	rd_closed = 1;
+ 	__sev();
+ }
++#endif

@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NES to Atari mode mapper</title>
+<meta name="claude:search" content="A converter (with a batch GR.15 vs HIP comparison) that re-renders a NES screen image in Atari 8-bit ANTIC and GTIA graphics modes (GR.8, GR.15, GTIA 9/10/11, APAC, HIP) with bicubic downsampling, per-scanline palette fitting and dithering. Choose playfield width, line count and display list tricks, compare against the source at true TV aspect, rank every mode by perceptual error, and copy the display list, screen bytes and a color-change kernel. Like a retro image converter or palette quantizer for 8-bit computers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1c48a0;--pn:#163a85;--dk:#0d2660;--ink:#e6efff;--mu:#aac2ef;--ac:#ff6b3d;--ln:#3462c4}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Silkscreen,ui-monospace,monospace;font-weight:400;line-height:1.05;margin:0}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+button,select,input,textarea{font:inherit;font-size:16px}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header h1{font-size:clamp(30px,5vw,50px)}
+header p{color:var(--mu);max-width:68ch;margin:12px 0 0}
+</style>
+<header class="band"><div class="wrap">
+<h1>NES → Atari mode mapper</h1>
+<p>Fit a 256-pixel NES frame onto ANTIC and GTIA modes: filtered downsampling, palette fitting for each scanline, flicker and line-interlace tricks, all shown at true TV aspect next to the source.</p>
+</div></header>
+
+<style>
+.app{display:grid;gap:20px;grid-template-columns:minmax(0,1fr);padding-top:0}
+@media(min-width:980px){.app{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);align-items:start}.pv{position:sticky;top:12px}}
+.tv{background:#000;border-radius:14px;padding:12px;display:grid;gap:12px;position:relative}
+.tv canvas{display:block;max-width:100%;height:auto;image-rendering:auto}
+figure{margin:0;width:100%;display:grid;justify-items:center;gap:6px}
+figcaption{font-size:13px;color:#9fb3d9;text-align:center}
+#busy{position:absolute;top:10px;right:12px;background:var(--ac);color:#1a0d06;font-weight:600;font-size:13px;padding:2px 10px;border-radius:99px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:12px}
+.kpi{background:var(--dk);border-radius:10px;padding:10px 12px}
+.kpi b{display:block;font:24px/1.15 Silkscreen,monospace;color:#fff}
+.kpi span{font-size:13px;color:var(--mu)}
+#spec{margin:12px 0 0;color:var(--mu);font-size:14px}
+fieldset{border:0;background:var(--pn);border-radius:12px;padding:14px;margin:0 0 12px}
+legend{float:left;width:100%;font-weight:600;font-size:15px;color:#fff;margin-bottom:4px}
+label{display:grid;gap:4px;font-size:14px;color:var(--mu);margin:8px 0}
+label output{color:#fff;font-weight:600}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0 12px;clear:both}
+select{width:100%;min-height:44px;background:var(--dk);color:var(--ink);border:1px solid var(--ln);border-radius:8px;padding:0 10px}
+input[type=range]{width:100%;accent-color:var(--ac);min-height:32px}
+.ck{display:flex;align-items:center;gap:10px;min-height:44px;color:var(--ink);margin:0}
+.ck input{width:22px;height:22px;accent-color:var(--ac);flex:none}
+button,.btn{min-height:44px;border:0;border-radius:8px;padding:0 16px;background:var(--ac);color:#1a0d06;font-weight:600;cursor:pointer;display:inline-flex;align-items:center}
+button.alt,.btn.alt{background:var(--dk);color:var(--ink);border:1px solid var(--ln)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;clear:both}
+.btn input{position:absolute;width:1px;height:1px;opacity:0}
+.hint{font-size:13px;color:var(--mu);margin:6px 0 0;clear:both}
+</style>
+<main class="band wrap app">
+<section class="pv">
+ <div class="tv" id="drop">
+  <span id="busy" hidden>working</span>
+  <figure><canvas id="cvA" width="8" height="8"></canvas><figcaption id="capA">Atari output</figcaption></figure>
+  <figure><canvas id="cvS" width="8" height="8"></canvas><figcaption>NES source · 8:7 pixels at the same scale</figcaption></figure>
+ </div>
+ <div class="kpis">
+  <div class="kpi"><b id="kDE">–</b><span>perceptual error (ΔE×100, blurred)</span></div>
+  <div class="kpi"><b id="kWr">–</b><span>register writes per line, max / avg</span></div>
+  <div class="kpi"><b id="kCy">–</b><span>CPU cycles per line left after bitmap DMA</span></div>
+  <div class="kpi"><b id="kCol">–</b><span>distinct colors on screen</span></div>
+ </div>
+ <p id="spec"></p>
+</section>
+
+<section class="ctl">
+ <fieldset><legend>Source</legend>
+  <div class="btns">
+   <button type="button" class="alt" id="bScene">Test scene</button>
+   <button type="button" class="alt" id="bChart">Palette chart</button>
+   <label class="btn" for="file" style="margin:0;display:inline-flex">Upload screenshot<input type="file" id="file" accept="image/*"></label>
+  </div>
+  <p class="hint">Drop or upload a raw emulator capture (256×240 or any integer multiple). The test scene is original NES-palette art.</p>
+  <div class="row">
+   <label class="ck"><input type="checkbox" id="crop">Crop 8-line overscan</label>
+   <label class="ck"><input type="checkbox" id="corr">Already 8:7 corrected</label>
+  </div>
+ </fieldset>
+
+ <fieldset><legend>Mode</legend>
+  <label>Atari mode<select id="mode">
+   <option value="F">ANTIC F · GR.8 — 1 bit, hue + 2 lums</option>
+   <option value="E" selected>ANTIC E · GR.15 — 2 bit, 4 regs</option>
+   <option value="G9">GTIA 9 — 16 grays, 80 px</option>
+   <option value="G10">GTIA 10 — 9 regs, 80 px</option>
+   <option value="G11">GTIA 11 — 16 hues, 80 px</option>
+   <option value="APAC">APAC — 9/11 alternate lines, 256 colors</option>
+   <option value="HIP">HIP — 9/10 frame flicker, ~30 grays, 160 px</option>
+  </select></label>
+  <div class="row">
+   <label data-m="E G10 F">Color writes at each change <output id="oCh"></output><input type="range" id="ch" min="0" max="6" value="3"></label>
+   <label data-m="E G10 F G9l G11l">Change palette every<select id="band"><option value="1" selected>1 scanline</option><option value="2">2 scanlines</option><option value="4">4 scanlines</option><option value="8">8 scanlines (char row)</option></select></label>
+   <label data-m="G9">Tint (COLBK hue)<select id="g9"><option value="gray">Gray only</option><option value="global">Best single hue</option><option value="line" selected>Per scanline via kernel</option></select></label>
+   <label data-m="G11">Luminance (COLBK)<select id="g11"><option value="global" selected>Best single lum</option><option value="line">Per scanline via kernel</option><option value="fixed">Fixed</option></select></label>
+   <label data-m="G11f">Fixed lum <output id="oG11l"></output><input type="range" id="g11l" min="0" max="14" step="2" value="8"></label>
+   <label data-m="APAC">Hue-line luminance <output id="oHl"></output><input type="range" id="hl" min="0" max="14" step="2" value="0"></label>
+  </div>
+  <p class="hint" id="mhint"></p>
+ </fieldset>
+
+ <fieldset><legend>Geometry</legend>
+  <div class="row">
+   <label>Playfield (DMACTL)<select id="pf"><option value="256">Narrow · 128 cc</option><option value="320">Normal · 160 cc</option><option value="384" selected>Wide · 192 cc</option></select></label>
+   <label>Display lines<select id="lines"><option value="192">192</option><option value="224">224</option><option value="240" selected>240</option></select></label>
+   <label>Fit<select id="fit"><option value="tv" selected>TV-accurate 1:1</option><option value="fitw">Fit width, keep aspect</option><option value="stretch">Stretch to fill</option></select></label>
+  </div>
+  <p class="hint">On a TV the NES frame is about 171 color clocks wide, so a wide playfield holds it with small borders. A narrow GR.8 playfield is 256 pixels, one per NES pixel, but 25% squeezed.</p>
+ </fieldset>
+
+ <fieldset><legend>Resampling and dither</legend>
+  <div class="row">
+   <label>Filter<select id="filt"><option value="nearest">Nearest</option><option value="box">Box (area)</option><option value="bilinear">Bilinear</option><option value="bicubic" selected>Bicubic (Catmull-Rom)</option><option value="mitchell">Mitchell</option><option value="lanczos">Lanczos 3</option></select></label>
+   <label>Dither<select id="dith"><option value="none" selected>None</option><option value="knoll">Ordered (Knoll 4×4)</option><option value="fs">Floyd–Steinberg</option><option value="atk">Atkinson</option></select></label>
+   <label>Dither strength <output id="oDs"></output><input type="range" id="dstr" min="0" max="100" value="80"></label>
+   <label class="ck"><input type="checkbox" id="lin" checked>Filter in linear light</label>
+  </div>
+  <p class="hint">Ordered dither stays still from frame to frame, which matters once this is animating. HIP uses its own solver and ignores dither.</p>
+ </fieldset>
+
+ <fieldset><legend>Split screen (display list mode switch)</legend>
+  <label class="ck"><input type="checkbox" id="split">Different mode for the bottom</label>
+  <div class="row">
+   <label>Split at scanline <output id="oAt"></output><input type="range" id="at" min="8" max="216" step="2" value="32"></label>
+   <label>Bottom mode<select id="mode2">
+    <option value="F">ANTIC F · GR.8</option><option value="E" selected>ANTIC E · GR.15</option><option value="G9">GTIA 9</option><option value="G10">GTIA 10</option><option value="G11">GTIA 11</option><option value="APAC">APAC</option><option value="HIP">HIP</option>
+   </select></label>
+  </div>
+  <p class="hint">The top uses the mode above, for example GR.8 for a crisp status bar over a GR.15 playfield.</p>
+ </fieldset>
+
+ <fieldset><legend>View</legend>
+  <div class="row">
+   <label>Interlace / flicker<select id="view" class="v"><option value="blend" selected>Blended (what the eye sees)</option><option value="raw">Raw scanlines / frame A</option><option value="live">Live 60 Hz flicker</option></select></label>
+   <label class="ck"><input type="checkbox" id="crt" class="v" checked>CRT scanline gaps</label>
+  </div>
+ </fieldset>
+</section>
+</main>
+
+<style>
+.rk-sec{background:var(--dk)}
+.rk-sec h2,.ex h2{font-size:clamp(24px,3.4vw,34px);margin-bottom:12px}
+.rk{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 4.5em;gap:10px;align-items:center;min-height:44px;width:100%;background:none;border:0;color:var(--ink);padding:4px 0;font-weight:400;text-align:left;border-radius:6px}
+.rk:hover{background:#ffffff10}
+.rk i{display:block;height:14px;background:var(--ac);border-radius:3px}
+.rk em{font-style:normal;text-align:right;font-weight:600}
+.rk.best i{background:#7dfca0}
+</style>
+<section class="band rk-sec"><div class="wrap">
+ <h2>Which mode wins for this frame</h2>
+ <p class="hint" style="margin:0 0 12px">Runs every mode with the settings above and sorts by perceptual error, lowest first. Tap a row to switch to that mode.</p>
+ <div class="btns"><button type="button" id="bRank">Rank all modes</button></div>
+ <div id="ranks" style="margin-top:14px"></div>
+</div></section>
+
+<style>
+.ex textarea{width:100%;min-height:180px;background:#07163a;color:#cfe0ff;border:1px solid var(--ln);border-radius:10px;padding:10px;font:13px/1.45 ui-monospace,Menlo,monospace}
+.ex img{max-width:100%;margin-top:12px;border-radius:8px}
+</style>
+<style>
+.bt figure{background:#000;border-radius:10px;padding:8px;margin:0}
+.bt .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:18px}
+.bt canvas{width:100%;height:auto;display:block}
+.bt h3{font-size:15px;margin:0 0 6px;color:#fff;font-weight:600}
+</style>
+<section class="band bt"><div class="wrap">
+ <h2 style="font-size:clamp(24px,3.4vw,34px);margin-bottom:12px">Batch: GR.15 vs HIP</h2>
+ <p class="hint" style="margin:0 0 12px">Pick several screenshots at once. Each one is scaled to 256×240 first, so captures that were enlarged or stretched to 4:3 also work. Both modes use the geometry, filter and dither settings above.</p>
+ <div class="btns"><label class="btn" for="batch" style="margin:0">Choose screenshots<input type="file" id="batch" accept="image/*" multiple></label></div>
+ <p class="hint" id="bmsg"></p>
+ <div id="bout" style="margin-top:12px"></div>
+</div></section>
+
+<section class="band ex"><div class="wrap">
+ <h2>Take it to the hardware</h2>
+ <p class="hint" style="margin:0 0 12px">Screen bytes are laid out from $8000 (the cartridge window) without lines straddling a 4K boundary. The display list sits at $B000. The kernel is an unrolled sketch with immediate operands. Check its timing in Altirra before trusting it.</p>
+ <div class="btns">
+  <button type="button" id="bJson">Copy data (JSON)</button>
+  <button type="button" class="alt" id="bAsm">Copy kernel (.asm)</button>
+  <button type="button" class="alt" id="bPng">Make saveable image</button>
+ </div>
+ <p class="hint" id="cpMsg"></p>
+ <textarea id="out" readonly aria-label="Export text"></textarea>
+ <img id="pngOut" alt="Atari output snapshot" hidden>
+</div></section>
+
+<style>
+.notes{background:var(--pn)}
+.notes ul{margin:0;padding-left:1.2em;display:grid;gap:10px;max-width:80ch}
+.notes b{color:#fff}
+</style>
+<section class="band notes"><div class="wrap">
+ <h2 style="font-size:clamp(24px,3.4vw,34px);margin-bottom:14px">Hardware notes</h2>
+ <ul>
+  <li><b>Grays vs. resolution.</b> GTIA 9 gets 16 lums but only 80 pixels across, so each Atari pixel covers about three NES pixels. HIP doubles that to roughly 160 by flickering mode 9 against mode 10, which GTIA draws one color clock to the right.</li>
+  <li><b>Per-line color needs the 6502.</b> ANTIC can't write GTIA registers. With your device serving screen memory the CPU is otherwise idle, so it can run a WSYNC kernel down the whole screen. The fastest version: the device serves an unrolled kernel in cart space and rewrites the <code>lda #/ldx #/ldy #</code> operands each frame. That's about 22 cycles for three writes landing in HBLANK. A fourth write lands later and can tear at the left edge, especially on a wide playfield.</li>
+  <li><b>DMA budget.</b> Each line is 114 cycles. Refresh takes 9, and bitmap fetch takes 32/40/48 bytes for narrow/normal/wide. P/M DMA costs 5 more if you use players to add colors.</li>
+  <li><b>Flicker modes.</b> HIP swaps both data and PRIOR every VBLANK. A cart-port device can swap the bytes behind the same addresses instead of page-flipping, and the VBI only touches PRIOR and the mode 10 registers. APAC instead flips PRIOR between $40 and $C0 every scanline, which is one write per line.</li>
+  <li><b>Display list.</b> ANTIC can fetch both the display list and screen data from $8000–$BFFF. A list can't cross a 1K boundary without a jump, and screen data can't cross a 4K boundary without a new LMS. The export handles both.</li>
+  <li><b>Borders.</b> Wherever the playfield is wider or taller than the NES picture, the preview shows black and the data holds pixel value 0. Set that register to $00, or narrow the playfield.</li>
+  <li><b>Palette.</b> Colors here come from an approximate NTSC GTIA palette (16 hues × 16 lums). Normal modes only see the 8 even lums. Your TV and Altirra's palette setting will move hues a little.</li>
+ </ul>
+</div></section>
+
+<script id="engine">
+/* ---------- color math ---------- */
+const s2l=c=>c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4;
+const l2s=c=>{c=c<0?0:c>1?1:c;return c<=0.0031308?12.92*c:1.055*c**(1/2.4)-0.055};
+const LUT=new Float32Array(256);for(let i=0;i<256;i++)LUT[i]=s2l(i/255);
+function lab(r,g,b,o,i){
+ const l=Math.cbrt(0.4122214708*r+0.5363325363*g+0.0514459929*b),m=Math.cbrt(0.2119034982*r+0.6806995451*g+0.1073969566*b),s=Math.cbrt(0.0883024619*r+0.2817188376*g+0.6299787005*b);
+ o[i]=0.2104542553*l+0.7936177850*m-0.0040720468*s;o[i+1]=1.9779984951*l-2.4285922050*m+0.4505937099*s;o[i+2]=0.0259040371*l+0.7827717662*m-0.8086757660*s}
+function dist2(A,i,B,j){const x=A[i]-B[j],y=A[i+1]-B[j+1],z=A[i+2]-B[j+2];return x*x+y*y+z*z}
+
+/* ---------- Atari NTSC palette (approximate), index = hue*16 + lum ---------- */
+const AP=new Uint8Array(768),AL=new Float32Array(768),ALN=new Float32Array(768);
+for(let h=0;h<16;h++)for(let v=0;v<16;v++){
+ const c=h*16+v,y=(h===0&&v===0)?0:0.04+v/15*0.9;let i=0,q=0;
+ if(h){const a=(-15+(h-1)*25)*Math.PI/180;i=0.2*Math.cos(a);q=0.2*Math.sin(a)}
+ const g=[y+0.956*i+0.621*q,y-0.272*i-0.647*q,y-1.106*i+1.703*q];
+ for(let k=0;k<3;k++){const s=Math.min(1,Math.max(0,g[k]));AP[c*3+k]=Math.round(s*255);ALN[c*3+k]=s2l(s)}
+ lab(ALN[c*3],ALN[c*3+1],ALN[c*3+2],AL,c*3)}
+const EVEN=[...Array(128)].map((_,i)=>(i>>3)*16+(i&7)*2);
+const HUEPAL=[...Array(16)].map((_,h)=>[...Array(16)].map((_,v)=>h*16+v));
+const LUMPAL=[...Array(16)].map((_,l)=>[...Array(16)].map((_,h)=>h*16+l));
+function apacTable(hl){const T=new Float32Array(768),R=new Uint8Array(768);
+ for(let L=0;L<16;L++)for(let H=0;H<16;H++){const a=L*3,b=(H*16+hl)*3,k=L*16+H;
+  const r=(ALN[a]+ALN[b])/2,g=(ALN[a+1]+ALN[b+1])/2,bb=(ALN[a+2]+ALN[b+2])/2;
+  lab(r,g,bb,T,k*3);R[k*3]=Math.round(l2s(r)*255);R[k*3+1]=Math.round(l2s(g)*255);R[k*3+2]=Math.round(l2s(bb)*255)}
+ return{T,R}}
+
+/* ---------- geometry ---------- */
+function geom(S,src){
+ const P=S.pf,L=S.lines,Hf=src.h*256/src.w*(S.corr?8/7:1),crop=S.crop&&Math.abs(Hf-240)<8?8:0,Hn=Hf-2*crop;
+ let nx,ny;
+ if(S.fit==='tv'){nx=h=>(h-P/2)*0.75+128;ny=y=>y-L/2+Hn/2}
+ else if(S.fit==='fitw'){const k=P/(256*4/3);nx=h=>(h-P/2)*0.75/k+128;ny=y=>(y-L/2)/k+Hn/2}
+ else{nx=h=>h/P*256;ny=y=>y/L*Hn}
+ return{P,L,Hn,Hf,crop,sx:h=>nx(h)*src.w/256,sy:y=>(ny(y)+crop)*src.h/Hf}}
+
+/* ---------- resampling ---------- */
+function cub(B,C){return x=>{x=Math.abs(x);if(x<1)return((12-9*B-6*C)*x**3+(-18+12*B+6*C)*x*x+(6-2*B))/6;if(x<2)return((-B-6*C)*x**3+(6*B+30*C)*x*x+(-12*B-48*C)*x+(8*B+24*C))/6;return 0}}
+const KER={nearest:null,box:{r:0.5,f:x=>Math.abs(x)<=0.5?1:0},bilinear:{r:1,f:x=>{x=Math.abs(x);return x<1?1-x:0}},
+ bicubic:{r:2,f:cub(0,0.5)},mitchell:{r:2,f:cub(1/3,1/3)},
+ lanczos:{r:3,f:x=>{x=Math.abs(x);if(x<1e-6)return 1;if(x>=3)return 0;const p=Math.PI*x;return 3*Math.sin(p)*Math.sin(p/3)/(p*p)}}};
+function wts(n,off,sc,kn){const a=[],f=Math.max(1,Math.abs(sc));
+ for(let o=0;o<n;o++){const c=off+o*sc;
+  if(!kn){a.push({s:Math.floor(c),w:[1]});continue}
+  const r=kn.r*f,s=Math.ceil(c-r-0.5),e=Math.floor(c+r-0.5),w=[];let t=0;
+  for(let i=s;i<=e;i++){const v=kn.f((i+0.5-c)/f);w.push(v);t+=v}
+  if(Math.abs(t)<1e-9){a.push({s:Math.floor(c),w:[1]});continue}
+  a.push({s,w:w.map(v=>v/t)})}
+ return a}
+function grid(src,G,cols,rows,pw,ph,S){
+ const kn=KER[S.filt],sw=src.w,sh=src.h,SD=S.lin?src.lin:src.gam;
+ const x0=G.sx(0.5*pw),x1=G.sx(1.5*pw),y0=G.sy(0.5*ph),y1=G.sy(1.5*ph);
+ const wx=wts(cols,x0,x1-x0,kn),wy=wts(rows,y0,y1-y0,kn);
+ let r0=1e9,r1=-1e9;for(const t of wy){r0=Math.min(r0,t.s);r1=Math.max(r1,t.s+t.w.length-1)}
+ r0=Math.max(0,r0);r1=Math.min(sh-1,r1);
+ const nr=Math.max(0,r1-r0+1),H=new Float32Array(nr*cols*3);
+ for(let y=r0;y<=r1;y++)for(let o=0;o<cols;o++){const t=wx[o];let r=0,g=0,b=0;
+  for(let k=0;k<t.w.length;k++){const i=t.s+k;if(i<0||i>=sw)continue;const w=t.w[k],p=(y*sw+i)*3;r+=w*SD[p];g+=w*SD[p+1];b+=w*SD[p+2]}
+  const q=((y-r0)*cols+o)*3;H[q]=r;H[q+1]=g;H[q+2]=b}
+ const n=cols*rows,gam=new Float32Array(n*3),ln=new Float32Array(n*3),lb=new Float32Array(n*3);
+ for(let o=0;o<rows;o++){const t=wy[o];for(let c=0;c<cols;c++){let r=0,g=0,b=0;
+  for(let k=0;k<t.w.length;k++){const i=t.s+k;if(i<r0||i>r1)continue;const w=t.w[k],p=((i-r0)*cols+c)*3;r+=w*H[p];g+=w*H[p+1];b+=w*H[p+2]}
+  const q=(o*cols+c)*3,v=[r,g,b];
+  for(let k=0;k<3;k++){const x=Math.min(1,Math.max(0,v[k]));if(S.lin){ln[q+k]=x;gam[q+k]=l2s(x)}else{gam[q+k]=x;ln[q+k]=s2l(x)}}
+  lab(ln[q],ln[q+1],ln[q+2],lb,q)}}
+ const inX=Uint8Array.from(wx,(t,o)=>{const c=x0+o*(x1-x0);return c>=0&&c<sw?1:0}),inY=Uint8Array.from(wy,(t,o)=>{const c=y0+o*(y1-y0);return c>=0&&c<sh?1:0});
+ return{cols,rows,gam,lin:ln,lab:lb,mask:{x:inX,y:inY}}}
+
+/* ---------- palette fitting ---------- */
+let MASK=null;
+function ded(L,cols,r0,r1,q){const m=new Map();
+ for(let p=r0*cols;p<r1*cols;p++){if(MASK&&!(MASK.x[p%cols]&&MASK.y[(p/cols)|0]))continue;const o=p*3,a=L[o],b=L[o+1],c=L[o+2];
+  const k=Math.round(a*q)*1e6+Math.round((b+0.5)*q*2)*1000+Math.round((c+0.5)*q*2);
+  let e=m.get(k);if(!e){e=[0,0,0,0];m.set(k,e)}e[0]+=a;e[1]+=b;e[2]+=c;e[3]++}
+ const n=m.size,lb=new Float32Array(n*3),w=new Float32Array(n);let i=0;
+ for(const e of m.values()){lb[i*3]=e[0]/e[3];lb[i*3+1]=e[1]/e[3];lb[i*3+2]=e[2]/e[3];w[i]=e[3];i++}
+ return{n,lab:lb,w}}
+function cands(ent,allowed,extra,max){const sc=new Map();
+ for(let e=0;e<ent.n;e++){let b=1e9,bc=allowed[0];for(const c of allowed){const d=dist2(ent.lab,e*3,AL,c*3);if(d<b){b=d;bc=c}}sc.set(bc,(sc.get(bc)||0)+ent.w[e])}
+ const a=[...sc.entries()].sort((x,y)=>y[1]-x[1]).slice(0,max).map(x=>x[0]);
+ for(const c of extra)if(!a.includes(c))a.push(c);return a}
+function seg(P,o,ai,bi){const ax=AL[ai],ay=AL[ai+1],az=AL[ai+2],dx=AL[bi]-ax,dy=AL[bi+1]-ay,dz=AL[bi+2]-az,dd=dx*dx+dy*dy+dz*dz;
+ if(dd<1e-9)return 1e9;let t=((P[o]-ax)*dx+(P[o+1]-ay)*dy+(P[o+2]-az)*dz)/dd;t=t<0?0:t>1?1:t;
+ const x=P[o]-ax-t*dx,y=P[o+1]-ay-t*dy,z=P[o+2]-az-t*dz;return x*x+y*y+z*z+0.15*t*(1-t)*dd}
+function makeErr(ent,mix){const{lab:Lb,w,n}=ent;
+ return pal=>{let t=0;const K=pal.length;for(let e=0;e<n;e++){const o=e*3;let b=1e9;
+  for(let k=0;k<K;k++){const d=dist2(Lb,o,AL,pal[k]*3);if(d<b)b=d}
+  if(mix&&K>1&&b>1e-5)for(let i=0;i<K;i++)for(let j=i+1;j<K;j++){const d=seg(Lb,o,pal[i]*3,pal[j]*3);if(d<b)b=d}
+  t+=w[e]*b}return t}}
+function greedy(ent,cand,K,init,maxCh,mix){
+ const n=ent.n,Lb=ent.lab,W=ent.w,dc=new Map(),errMix=makeErr(ent,true);
+ const dcol=c=>{let a=dc.get(c);if(!a){a=new Float32Array(n);for(let e=0;e<n;e++)a[e]=dist2(Lb,e*3,AL,c*3);dc.set(c,a)}return a};
+ const excl=(pal,s)=>{const x=new Float32Array(n).fill(1e9);for(let k=0;k<pal.length;k++)if(k!==s){const d=dcol(pal[k]);for(let e=0;e<n;e++)if(d[e]<x[e])x[e]=d[e]}return x};
+ const ev=(pal,s,ex,c)=>{if(mix){const p=pal.slice();p[s]=c;return errMix(p)}const d=dcol(c);let t=0;for(let e=0;e<n;e++)t+=W[e]*(d[e]<ex[e]?d[e]:ex[e]);return t};
+ const total=pal=>{if(mix)return errMix(pal);const x=excl(pal,-1);let t=0;for(let e=0;e<n;e++)t+=W[e]*x[e];return t};
+ const refine=pal=>{for(let pass=0;pass<2;pass++){let imp=false;
+  for(let s=0;s<K;s++){const ex=mix?null:excl(pal,s);let cur=ev(pal,s,ex,pal[s]);
+   for(const c of cand){if(pal.includes(c))continue;const e=ev(pal,s,ex,c);if(e<cur-1e-9){cur=e;pal[s]=c;imp=true}}}
+  if(!imp)break}};
+ let pal;
+ if(!init){pal=[];for(let k=0;k<K;k++){const ex=mix?null:excl(pal,-1);let be=1e18,bc=null;
+   for(const c of cand){if(pal.includes(c))continue;const e=ev(pal,pal.length,ex,c);if(e<be){be=e;bc=c}}
+   pal.push(bc===null?pal[0]??0:bc)}refine(pal)}
+ else{pal=init.slice();
+  if(maxCh>=K)refine(pal);
+  else{const done=new Set();for(let m=0;m<maxCh;m++){const cur=total(pal);let be=cur,bs=-1,bc=0;
+   for(let s=0;s<K;s++){if(done.has(s))continue;const ex=mix?null:excl(pal,s);
+    for(const c of cand){if(pal.includes(c))continue;const e=ev(pal,s,ex,c);if(e<be){be=e;bs=s;bc=c}}}
+   if(bs<0||be>cur*0.97)break;pal[bs]=bc;done.add(bs)}}}
+ return pal}
+function bandPals(L,cols,rows,K,allowed,maxCh,band,mix){
+ const ext=mix?[0,14]:[];
+ if(maxCh===0){const ent=ded(L,cols,0,rows,40),p=greedy(ent,cands(ent,allowed,ext,48),K,null,K,mix);return Array(rows).fill(p)}
+ const out=[];let prev=null;
+ for(let r=0;r<rows;r+=band){const r1=Math.min(rows,r+band),ent=ded(L,cols,r,r1,100);
+  const p=greedy(ent,cands(ent,allowed,(prev||[]).concat(ext),32),K,prev,prev?maxCh:K,mix);
+  for(let y=r;y<r1;y++)out.push(p);prev=p}
+ return out}
+const FCOMBOS=[];for(let h=0;h<16;h++)for(let a=0;a<16;a+=2)for(let b=a+2;b<16;b+=2)FCOMBOS.push([h*16+a,h*16+b]);
+function fPals(L,cols,rows,per,band,mix){
+ const pick=ent=>{const err=makeErr(ent,mix);let be=1e18,bp=FCOMBOS[0];for(const c of FCOMBOS){const e=err(c);if(e<be){be=e;bp=c}}return bp};
+ if(!per)return Array(rows).fill(pick(ded(L,cols,0,rows,40)));
+ const out=[];for(let r=0;r<rows;r+=band){const r1=Math.min(rows,r+band),p=pick(ded(L,cols,r,r1,50));for(let y=r;y<r1;y++)out.push(p)}return out}
+function famPals(L,cols,rows,fam,opts,mode,band){
+ const best=ent=>{let bi=opts[0],be=1e18;for(const i of opts){const pal=fam[i];let e=0;
+  for(let k=0;k<ent.n;k++){let b=1e9;for(const c of pal){const d=dist2(ent.lab,k*3,AL,c*3);if(d<b)b=d}e+=ent.w[k]*b}
+  if(e<be){be=e;bi=i}}return fam[bi]};
+ if(mode==='global')return Array(rows).fill(best(ded(L,cols,0,rows,40)));
+ const out=[];for(let r=0;r<rows;r+=band){const r1=Math.min(rows,r+band),p=best(ded(L,cols,r,r1,60));for(let y=r;y<r1;y++)out.push(p)}return out}
+
+/* ---------- quantize + dither ---------- */
+function nearest(T,pal,a,b,c){let be=1e9,bi=0;for(let k=0;k<pal.length;k++){const o=pal[k]*3,x=a-T[o],y=b-T[o+1],z=c-T[o+2],d=x*x+y*y+z*z;if(d<be){be=d;bi=k}}return bi}
+const ED={fs:[[1,0,7/16],[-1,1,3/16],[0,1,5/16],[1,1,1/16]],atk:[[1,0,1/8],[2,0,1/8],[-1,1,1/8],[0,1,1/8],[1,1,1/8],[0,2,1/8]]};
+const BAY=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+function quant(L,cols,rows,pals,T,S){
+ const q=new Uint8Array(cols*rows),st=S.dstr;
+ if(S.dith==='none'||st===0){for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){const p=(y*cols+x)*3;q[y*cols+x]=nearest(T,pals[y],L[p],L[p+1],L[p+2])}return q}
+ if(S.dith==='knoll'){const cd=new Array(16);
+  for(let y=0;y<rows;y++){const pal=pals[y];for(let x=0;x<cols;x++){const p=(y*cols+x)*3,g0=L[p],g1=L[p+1],g2=L[p+2];let e0=0,e1=0,e2=0;
+   for(let i=0;i<16;i++){const k=nearest(T,pal,g0+e0*st,g1+e1*st,g2+e2*st);cd[i]=k;const o=pal[k]*3;e0+=g0-T[o];e1+=g1-T[o+1];e2+=g2-T[o+2]}
+   cd.sort((a,b)=>T[pal[a]*3]-T[pal[b]*3]);q[y*cols+x]=cd[BAY[(y&3)*4+(x&3)]]}}
+  return q}
+ const Wk=Float32Array.from(L),ker=ED[S.dith];
+ for(let y=0;y<rows;y++){const dir=y&1?-1:1,pal=pals[y];
+  for(let i=0;i<cols;i++){const x=dir>0?i:cols-1-i,p=(y*cols+x)*3;
+   const v0=Math.min(1.1,Math.max(-0.1,Wk[p])),v1=Math.min(0.5,Math.max(-0.5,Wk[p+1])),v2=Math.min(0.5,Math.max(-0.5,Wk[p+2]));
+   const k=nearest(T,pal,v0,v1,v2);q[y*cols+x]=k;const o=pal[k]*3,d0=(v0-T[o])*st,d1=(v1-T[o+1])*st,d2=(v2-T[o+2])*st;
+   for(const[dx,dy,w]of ker){const xx=x+dx*dir,yy=y+dy;if(xx<0||xx>=cols||yy>=rows)continue;const pp=(yy*cols+xx)*3;Wk[pp]+=d0*w;Wk[pp+1]+=d1*w;Wk[pp+2]+=d2*w}}}
+ return q}
+
+/* ---------- HIP solver ---------- */
+function hipSolve(gr){
+ const cols=gr.cols,rows=gr.rows,nA=cols>>1;
+ const yA=[...Array(16)].map((_,v)=>ALN[v*3]),yB=[...Array(8)].map((_,m)=>ALN[m*2*3]);
+ const A=new Uint8Array(rows*nA),B=new Uint8Array(rows*nA),T=new Float32Array(cols);
+ for(let r=0;r<rows;r++){
+  for(let x=0;x<cols;x++)T[x]=gr.lab[(r*cols+x)*3];
+  const a=A.subarray(r*nA,(r+1)*nA),b=B.subarray(r*nA,(r+1)*nA);
+  for(let j=0;j<nA;j++){const t=(T[2*j]+T[Math.min(cols-1,2*j+1)])/2;let be=1e9;for(let v=0;v<16;v++){const e=Math.abs(Math.cbrt(yA[v])-t);if(e<be){be=e;a[j]=v}}
+   const u=(T[Math.min(cols-1,2*j+1)]+T[Math.min(cols-1,2*j+2)])/2;be=1e9;for(let v=0;v<8;v++){const e=Math.abs(Math.cbrt(yB[v])-u);if(e<be){be=e;b[j]=v}}}
+  for(let sw=0;sw<4;sw++){
+   for(let j=0;j<nA;j++){let be=1e18,bv=a[j];for(let v=0;v<16;v++){let e=0;
+     for(const x of[2*j,2*j+1]){const bb=yB[b[x>=1?(x-1)>>1:0]],d=Math.cbrt((yA[v]+bb)/2)-T[x];e+=d*d}
+     if(e<be){be=e;bv=v}}a[j]=bv}
+   for(let k=0;k<nA;k++){let be=1e18,bv=b[k];for(let v=0;v<8;v++){let e=0;
+     for(const x of[2*k+1,2*k+2]){if(x>=cols)continue;const d=Math.cbrt((yA[a[x>>1]]+yB[v])/2)-T[x];e+=d*d}
+     if(e<be){be=e;bv=v}}b[k]=bv}}}
+ return{A,B,nA}}
+
+/* ---------- mode runner ---------- */
+const MODES={F:{pw:1,ph:1,n:'ANTIC F · GR.8'},E:{pw:2,ph:1,n:'ANTIC E · GR.15'},G9:{pw:4,ph:1,n:'GTIA 9 · 16 grays'},G10:{pw:4,ph:1,n:'GTIA 10 · 9 colors'},G11:{pw:4,ph:1,n:'GTIA 11 · 16 hues'},APAC:{pw:4,ph:2,n:'APAC · 9+11 lines'},HIP:{pw:2,ph:1,n:'HIP · 9/10 flicker'}};
+const G10REG=['COLPM0','COLPM1','COLPM2','COLPM3','COLPF0','COLPF1','COLPF2','COLPF3','COLBK'];
+function newImg(P,L){return new Uint8ClampedArray(P*L*4)}
+function fill(I,P,x0,x1,y0,y1,r,g,b){x0=Math.max(0,x0);x1=Math.min(P,x1);for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const p=(y*P+x)*4;I[p]=r;I[p+1]=g;I[p+2]=b;I[p+3]=255}}
+function pack(vals,bits){const ppb=8/bits,n=Math.ceil(vals.length/ppb),o=new Uint8Array(n),m=(1<<bits)-1;
+ for(let i=0;i<vals.length;i++)o[(i/ppb)|0]|=(vals[i]&m)<<(8-bits*((i%ppb)+1));return o}
+function avgImg(a,b){const o=new Uint8ClampedArray(a.length);for(let i=0;i<a.length;i+=4){for(let k=0;k<3;k++)o[i+k]=Math.round(l2s((LUT[a[i+k]]+LUT[b[i+k]])/2)*255);o[i+3]=255}return o}
+function runMode(m,S,src,G){
+ const P=G.P,L=G.L,D=MODES[m],cols=P/D.pw,rows=L/D.ph,mix=S.dith!=='none';
+ const gr=grid(src,G,cols,rows,D.pw,D.ph,S);
+ if(m==='HIP'){
+  const{A,B,nA}=hipSolve(gr),IA=newImg(P,L),IB=newImg(P,L),la=[],lb=[];
+  const regB={PRIOR:0x80,COLBK:0};for(let k=0;k<8;k++)regB[G10REG[k]]=k*2;
+  for(let y=0;y<L;y++){fill(IB,P,0,2,y,y+1,0,0,0);
+   for(let j=0;j<nA;j++){const a=A[y*nA+j]*3,b=B[y*nA+j]*2*3;fill(IA,P,4*j,4*j+4,y,y+1,AP[a],AP[a+1],AP[a+2]);fill(IB,P,4*j+2,4*j+6,y,y+1,AP[b],AP[b+1],AP[b+2])}
+   la.push({m:0x0F,b:pack(A.subarray(y*nA,(y+1)*nA),4),r:{PRIOR:0x40,COLBK:0}});
+   lb.push({m:0x0F,b:pack(B.subarray(y*nA,(y+1)*nA),4),r:regB})}
+  return{frames:[IA,IB],blend:avgImg(IA,IB),raw:IA,lines:[la,lb],info:`${nA}×${L} per frame, mode 10 offset one color clock → ~${cols} px, 16 + 8 lums mixed`}}
+ let pals,T=AL,RGB=AP;const band=S.band;MASK=gr.mask;
+ if(m==='F')pals=fPals(gr.lab,cols,rows,S.ch>0,band,mix);
+ else if(m==='E')pals=bandPals(gr.lab,cols,rows,4,EVEN,Math.min(4,S.ch),band,mix);
+ else if(m==='G10')pals=bandPals(gr.lab,cols,rows,9,EVEN,Math.min(9,S.ch),band,false);
+ else if(m==='G9')pals=S.g9==='gray'?Array(rows).fill(HUEPAL[0]):famPals(gr.lab,cols,rows,HUEPAL,[...Array(16).keys()],S.g9,band);
+ else if(m==='G11')pals=S.g11==='fixed'?Array(rows).fill(LUMPAL[S.g11l]):famPals(gr.lab,cols,rows,LUMPAL,[0,2,4,6,8,10,12,14],S.g11,band);
+ else{const t=apacTable(S.hl);T=t.T;RGB=t.R;pals=Array(rows).fill([...Array(256).keys()])}
+ MASK=null;const q=quant(gr.lab,cols,rows,pals,T,S),mk=gr.mask,ins=(x,y)=>mk.x[x]&&mk.y[y];
+ if(m==='APAC'){
+  const raw=newImg(P,L),bl=newImg(P,L),lines=[],lv=new Uint8Array(cols),hv=new Uint8Array(cols);
+  for(let r=0;r<rows;r++){for(let x=0;x<cols;x++){if(!ins(x,r)){lv[x]=0;hv[x]=0;fill(raw,P,4*x,4*x+4,2*r,2*r+2,0,0,0);fill(bl,P,4*x,4*x+4,2*r,2*r+2,0,0,0);continue}const e=q[r*cols+x],Lv=e>>4,H=e&15;lv[x]=Lv;hv[x]=H;
+    const a=Lv*3,b=(H*16+S.hl)*3,c=e*3;
+    fill(raw,P,4*x,4*x+4,2*r,2*r+1,AP[a],AP[a+1],AP[a+2]);fill(raw,P,4*x,4*x+4,2*r+1,2*r+2,AP[b],AP[b+1],AP[b+2]);
+    fill(bl,P,4*x,4*x+4,2*r,2*r+2,RGB[c],RGB[c+1],RGB[c+2])}
+   lines.push({m:0x0F,b:pack(lv,4),r:{PRIOR:0x40,COLBK:0}});lines.push({m:0x0F,b:pack(hv,4),r:{PRIOR:0xC0,COLBK:S.hl}})}
+  return{frames:[raw],blend:bl,raw,lines:[lines],info:`${cols}×${rows} logical pixels, lum line + hue line, PRIOR flipped every scanline`}}
+ const I=newImg(P,L),lines=[];
+ for(let oy=0;oy<rows;oy++){const pal=pals[oy];for(let ox=0;ox<cols;ox++){if(!ins(ox,oy)){q[oy*cols+ox]=0;fill(I,P,ox*D.pw,ox*D.pw+D.pw,oy*D.ph,oy*D.ph+D.ph,0,0,0);continue}const c=pal[q[oy*cols+ox]]*3;fill(I,P,ox*D.pw,ox*D.pw+D.pw,oy*D.ph,oy*D.ph+D.ph,RGB[c],RGB[c+1],RGB[c+2])}}
+ for(let y=0;y<L;y++){const p=pals[y],v=q.subarray(y*cols,(y+1)*cols);let r,b;
+  if(m==='F'){b=pack(v,1);r={PRIOR:0,COLPF2:p[0],COLPF1:p[1]&15}}
+  else if(m==='E'){b=pack(v,2);r={PRIOR:0,COLBK:p[0],COLPF0:p[1],COLPF1:p[2],COLPF2:p[3]}}
+  else if(m==='G9'){b=pack(v,4);r={PRIOR:0x40,COLBK:p[0]&0xF0}}
+  else if(m==='G11'){b=pack(v,4);r={PRIOR:0xC0,COLBK:p[0]&0x0F}}
+  else{b=pack(v,4);r={PRIOR:0x80};G10REG.forEach((n,k)=>r[n]=p[k])}
+  lines.push({m:m==='E'?0x0E:0x0F,b,r})}
+ const desc={F:`${cols}×${rows}, 2 lums of one hue ${S.ch>0?'per palette change':'for the whole screen'}`,E:`${cols}×${rows}, 4 colors from 128`,G9:`${cols}×${rows}, 16 lums of one hue`,G10:`${cols}×${rows}, 9 colors from 128`,G11:`${cols}×${rows}, 16 hues at one lum`}[m];
+ return{frames:[I],blend:I,raw:I,lines:[lines],info:desc}}
+function compose(a,b,sp,P){
+ const cut=(x,y)=>{const o=new Uint8ClampedArray(x.length);o.set(x.subarray(0,sp*P*4));o.set(y.subarray(sp*P*4),sp*P*4);return o};
+ const nf=Math.max(a.frames.length,b.frames.length),frames=[],lines=[];
+ for(let f=0;f<nf;f++){frames.push(cut(a.frames[f]||a.frames[0],b.frames[f]||b.frames[0]));const la=a.lines[f]||a.lines[0],lb=b.lines[f]||b.lines[0];lines.push(la.slice(0,sp).concat(lb.slice(sp)))}
+ return{frames,blend:cut(a.blend,b.blend),raw:cut(a.raw,b.raw),lines,info:`top: ${a.info} · bottom from line ${sp}: ${b.info}`}}
+
+/* ---------- scoring ---------- */
+function blur(a,P,L){const t=new Float32Array(a.length),o=new Float32Array(a.length),hk=[1,4,6,4,1];
+ for(let y=0;y<L;y++)for(let x=0;x<P;x++)for(let c=0;c<3;c++){let s=0;for(let k=-2;k<=2;k++){const xx=Math.min(P-1,Math.max(0,x+k));s+=hk[k+2]*a[(y*P+xx)*3+c]}t[(y*P+x)*3+c]=s/16}
+ for(let y=0;y<L;y++){const ym=Math.max(0,y-1),yp=Math.min(L-1,y+1);for(let x=0;x<P;x++)for(let c=0;c<3;c++)o[(y*P+x)*3+c]=(t[(ym*P+x)*3+c]+2*t[(y*P+x)*3+c]+t[(yp*P+x)*3+c])/4}
+ return o}
+function toLin(I){const n=I.length/4,o=new Float32Array(n*3);for(let i=0;i<n;i++){o[i*3]=LUT[I[i*4]];o[i*3+1]=LUT[I[i*4+1]];o[i*3+2]=LUT[I[i*4+2]]}return o}
+function labOf(a){const o=new Float32Array(a.length);for(let i=0;i<a.length;i+=3)lab(a[i],a[i+1],a[i+2],o,i);return o}
+function refLab(src,G,S){const g=grid(src,G,G.P,G.L,1,1,S),m=new Uint8Array(G.P*G.L);for(let y=0;y<G.L;y++)for(let x=0;x<G.P;x++)m[y*G.P+x]=g.mask.x[x]&g.mask.y[y];return{lab:labOf(blur(g.lin,G.P,G.L)),m}}
+function score(img,ref,P,L){const b=labOf(blur(toLin(img),P,L));let s=0,c=0;for(let i=0;i<P*L;i++)if(ref.m[i]){s+=Math.sqrt(dist2(b,i*3,ref.lab,i*3));c++}return s/Math.max(1,c)*100}
+function countColors(I){const s=new Set();for(let i=0;i<I.length;i+=4)s.add((I[i]<<16)|(I[i+1]<<8)|I[i+2]);return s.size}
+function writeStats(lines){let mx=0,sum=0;for(let y=1;y<lines.length;y++){let c=0;const a=lines[y-1].r,b=lines[y].r;for(const k in b)if(a[k]!==b[k])c++;mx=Math.max(mx,c);sum+=c}return[mx,sum/Math.max(1,lines.length-1)]}
+
+/* ---------- export ---------- */
+const REGADDR={COLPM0:0xD012,COLPM1:0xD013,COLPM2:0xD014,COLPM3:0xD015,COLPF0:0xD016,COLPF1:0xD017,COLPF2:0xD018,COLPF3:0xD019,COLBK:0xD01A,PRIOR:0xD01B};
+const hx=(v,n=2)=>'$'+v.toString(16).toUpperCase().padStart(n,'0');
+const hexs=b=>[...b].map(v=>v.toString(16).padStart(2,'0')).join('');
+function layout(G){const bpl=G.P/8,ad=[],lms=[];let a=0x8000;
+ for(let y=0;y<G.L;y++){let f=y===0;if((a&0xFFF)+bpl>0x1000){a=(a|0xFFF)+1;f=true}ad.push(a);lms.push(f);a+=bpl}return{bpl,ad,lms}}
+function displayList(G,lines,lo){const dl=[];let n=Math.max(0,120-G.L/2);while(n>=8){dl.push(0x70);n-=8}if(n>0)dl.push((n-1)<<4);
+ for(let y=0;y<G.L;y++){const m=lines[y].m;if(lo.lms[y])dl.push(m|0x40,lo.ad[y]&255,lo.ad[y]>>8);else dl.push(m)}
+ dl.push(0x41,0x00,0xB0);return dl}
+function exportJson(R,G,S){const lo=layout(G),dl=displayList(G,R.lines[0],lo);
+ return JSON.stringify({generator:'NES to Atari mode mapper',mode:S.split?`${S.mode} over ${S.mode2} at line ${S.at}`:S.mode,
+  dmactl:hx(0x20|{256:1,320:2,384:3}[G.P]),playfieldHiresPixels:G.P,lines:G.L,bytesPerLine:lo.bpl,
+  displayList:{address:'$B000',bytes:hexs(dl)},
+  frames:R.lines.map((ls,f)=>({frame:f,lines:ls.map((l,y)=>({y,addr:hx(lo.ad[y],4),data:hexs(l.b),regs:Object.fromEntries(Object.entries(l.r).map(([k,v])=>[k,hx(v)]))}))})),
+  note:R.lines.length>1?'Two frames: swap screen bytes and line-0 registers every VBLANK.':'Single frame.'},null,1)}
+function exportAsm(R,G){const L=R.lines[0],o=['; Per-scanline color kernel (sketch). Verify timing in Altirra.','WSYNC = $D40A'];
+ for(const k in REGADDR)o.push(`${k.padEnd(6)} = ${hx(REGADDR[k],4)}`);
+ R.lines.forEach((ls,f)=>{o.push('',`; frame ${f}: set in the VBI before line 0`,`init${f}:`);for(const k in ls[0].r)o.push(`  lda #${hx(ls[0].r[k])}`,`  sta ${k}`);o.push('  rts')});
+ o.push('','; Enter on the scanline before line 0. Each STA WSYNC waits for the next HBLANK.','kernel:');
+ for(let y=1;y<L.length;y++){const a=L[y-1].r,b=L[y].r,ch=Object.keys(b).filter(k=>a[k]!==b[k]);
+  o.push(`; line ${y}`);if(!ch.length){o.push('  sta WSYNC');continue}
+  const rg=['a','x','y'];ch.slice(0,3).forEach((k,i)=>o.push(`  ld${rg[i]} #${hx(b[k])}`));o.push('  sta WSYNC');
+  ch.slice(0,3).forEach((k,i)=>o.push(`  st${rg[i]} ${k}`));ch.slice(3).forEach(k=>o.push(`  lda #${hx(b[k])}`,`  sta ${k}   ; late write, may tear at left edge`))}
+ o.push('  rts');return o.join('\n')}
+</script>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const NES='7C7C7C 0000FC 0000BC 4428BC 940084 A80020 A81000 881400 503000 007800 006800 005800 004058 000000 000000 000000 BCBCBC 0078F8 0058F8 6844FC D800CC E40058 F83800 E45C10 AC7C00 00B800 00A800 00A844 008888 000000 000000 000000 F8F8F8 3CBCFC 6888FC 9878F8 F878F8 F85898 F87858 FCA044 F8B800 B8F818 58D854 58F898 00E8D8 787878 000000 000000 FCFCFC A4E4FC B8B8F8 D8B8F8 F8B8F8 F8A4C0 F0D0B0 FCE0A8 F8D878 D8F878 B8F8B8 B8F8D8 00FCFC F8D8F8 000000 000000'.split(' ').map(h=>'#'+h);
+const FONT={'0':'111101101101111','1':'010110010010111','2':'111001111100111','3':'111001111001111','4':'101101111001001','5':'111100111001111','6':'111100111101111','7':'111001001001001','8':'111101111101111','9':'111101111001111','U':'101101101101111','P':'111101111100100','H':'101101111101101','I':'111010010010111',' ':'000000000000000','S':'111100111001111','E':'111100110100111','N':'110101101101101','A':'010101111101101','T':'111010010010010','L':'100100100100111','B':'110101110101110','C':'111100100100111'};
+function mk(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
+function text(x,s,px,py,col,sc){x.fillStyle=col;[...s].forEach((ch,n)=>{const g=FONT[ch]||FONT[' '];for(let i=0;i<15;i++)if(g[i]==='1')x.fillRect(px+n*4*sc+(i%3)*sc,py+Math.floor(i/3)*sc,sc,sc)})}
+function scene(){const c=mk(256,240),x=c.getContext('2d'),N=i=>NES[i],R=(col,a,b,w,h)=>{x.fillStyle=col;x.fillRect(a,b,w,h)};
+ const disc=(cx,cy,r,col)=>{x.fillStyle=col;for(let dy=-r;dy<=r;dy++){const w=Math.floor(Math.sqrt(r*r-dy*dy));x.fillRect(cx-w,cy+dy,w*2+1,1)}};
+ R(N(15),0,0,256,240);R(N(33),0,32,256,168);
+ text(x,'1UP 004200',16,12,N(48),2);text(x,'HI 050000',152,12,N(48),2);
+ [[70,92],[150,70],[230,100]].forEach(([px,py])=>{for(let y=py;y<184;y++){const h=y-py;R(N(35),px-h,y,h,1);R(N(19),px,y,h+1,1);if(h<8)R(N(48),px-h,y,h*2+1,1)}});
+ [[40,56],[120,48],[200,64]].forEach(([cx,cy])=>{disc(cx,cy+2,9,N(49));disc(cx-10,cy+4,7,N(49));disc(cx+11,cy+4,7,N(49));disc(cx,cy,9,N(48));disc(cx-10,cy+3,6,N(48));disc(cx+11,cy+3,6,N(48))});
+ disc(30,196,26,N(10));disc(30,198,24,N(26));disc(190,200,34,N(10));disc(190,202,32,N(42));
+ [[96,150],[112,158],[214,146]].forEach(([tx,ty])=>{for(let y=0;y<30;y++){const w=Math.floor(y/2)+1;R(N(10),tx-w,ty+y,w*2,1);if(y%6===5)R(N(26),tx-w+1,ty+y,w,1)}R(N(7),tx-2,ty+30,4,12)});
+ for(let fx=120;fx<176;fx+=4)R(N(48),fx,178,1,14);R(N(48),118,181,60,1);R(N(48),118,187,60,1);
+ [140,156,172].forEach(cx=>{disc(cx,140,4,N(40));R(N(55),cx-1,137,1,5)});
+ R(N(41),0,192,256,4);R(N(26),0,196,256,3);R(N(23),0,199,256,41);
+ for(let gy=199;gy<240;gy+=8){R(N(7),0,gy+7,256,1);const off=((gy-199)/8)%2?8:0;for(let gx=-off;gx<256;gx+=16){R(N(7),gx+15,gy,1,7);R(N(39),gx,gy,15,1);R(N(39),gx,gy,1,7)}}
+ const SP=["....kkkkkkkk....","...kwwwwwwwwk...","...kwbbwwbbwk...","...kwbbwwbbwk...","...kwwwwwwwwk...","...kwwkkkkwwk...","....kkkkkkkk....","......kssk......","..kkkkkkkkkkkk..",".krrrrrrrrrrrrk.","krrrrwwwwwwrrrrk","krrkrwbbbbwrkrrk","krrkrwbbbbwrkrrk","krrkrwwwwwwrkrrk","kssk.krrrrk.kssk","kssk.krrrrk.kssk",".kk..krrrrk..kk.",".....krrkrrk....","....krrk.krrk...","....kkkk.kkkk..."];
+ const M={k:N(15),r:N(22),s:N(55),w:N(48),b:N(18)};SP.forEach((row,j)=>[...row].forEach((ch,i)=>{if(M[ch])R(M[ch],56+i,172+j,1,1)}));
+ return c}
+function chart(){const c=mk(256,240),x=c.getContext('2d'),R=(col,a,b,w,h)=>{x.fillStyle=col;x.fillRect(a,b,w,h)},W=NES[48];
+ R(NES[15],0,0,256,240);text(x,'NES PALETTE',16,12,W,2);
+ for(let r=0;r<4;r++)for(let k=0;k<14;k++)R(NES[r*16+k],16+k*16,34+r*28,15,26);
+ for(let i=16;i<80;i+=2)R(W,i,152,1,28);for(let i=96;i<160;i+=4)R(W,i,152,2,28);for(let i=176;i<240;i+=8)R(W,i,152,4,28);
+ for(let y=188;y<216;y+=2)R(W,16,y,64,1);for(let y=188;y<216;y++)for(let i=96;i<160;i++)if((i+y)&1)R(W,i,y,1,1);
+ [15,45,0,16,32,48].forEach((v,i)=>R(NES[v],176+i*11,188,11,28));
+ text(x,'0123456789 ABCDEHILNPSTU',16,224,W,1);text(x,'1 2 4 PX',176,224,W,1);
+ return c}
+
+let S,SRC,RES,G,REF=null,REFK='',srcId=0,live=0;
+const cvA=$('cvA'),cvS=$('cvS'),off=[mk(8,8),mk(8,8)];
+function makeSrc(c){const w=c.width,h=c.height,d=c.getContext('2d').getImageData(0,0,w,h).data,gam=new Float32Array(w*h*3),lin=new Float32Array(w*h*3);
+ for(let i=0,j=0;i<d.length;i+=4,j+=3)for(let k=0;k<3;k++){gam[j+k]=d[i+k]/255;lin[j+k]=LUT[d[i+k]]}return{w,h,gam,lin,canvas:c}}
+function setSource(cv){let c=cv;if(cv.width>1024){const k=1024/cv.width;c=mk(1024,Math.round(cv.height*k));c.getContext('2d').drawImage(cv,0,0,c.width,c.height)}
+ const w=c.width,h=c.height,d=c.getContext('2d').getImageData(0,0,w,h).data,gam=new Float32Array(w*h*3),lin=new Float32Array(w*h*3);
+ for(let i=0,j=0;i<d.length;i+=4,j+=3)for(let k=0;k<3;k++){gam[j+k]=d[i+k]/255;lin[j+k]=LUT[d[i+k]]}
+ SRC={w,h,gam,lin,canvas:c};srcId++;go()}
+function read(){return{mode:$('mode').value,ch:+$('ch').value,band:+$('band').value,g9:$('g9').value,g11:$('g11').value,g11l:+$('g11l').value,hl:+$('hl').value,
+ pf:+$('pf').value,lines:+$('lines').value,fit:$('fit').value,filt:$('filt').value,lin:$('lin').checked,dith:$('dith').value,dstr:+$('dstr').value/100,
+ split:$('split').checked,at:+$('at').value,mode2:$('mode2').value,view:$('view').value,crt:$('crt').checked,crop:$('crop').checked,corr:$('corr').checked}}
+const HINT={F:'Pixel 0 shows COLPF2, pixel 1 shows COLPF2’s hue at COLPF1’s lum. Any writes above 0 means both change at each palette step (2 writes). Dither does the heavy lifting.',
+ E:'Four registers: COLBK, COLPF0–2. The fitter keeps the previous line’s palette and replaces only as many registers as you allow.',
+ G9:'Pixel value is the luminance and COLBK supplies the hue. Retinting each line costs one write and gives a hand-tinted look.',
+ G10:'Nine registers (4 player colors, 4 playfield, background). Pixels are 2 color clocks wide.',
+ G11:'Pixel value is the hue and COLBK supplies a single luminance. Best for flat, saturated areas.',
+ APAC:'Each logical pixel is a mode 9 luminance line over a mode 11 hue line. A DLI or kernel flips PRIOR every scanline, halving vertical resolution.',
+ HIP:'Mode 9 and mode 10 alternate every frame. Mode 10 sits one color clock to the right, so the two frames together give about 160 gray columns. Live view shows the flicker.'};
+function syncUI(){const m=S.mode;
+ document.querySelectorAll('[data-m]').forEach(el=>{const t=el.dataset.m.split(' ');el.hidden=!(t.includes(m)||(m==='G9'&&S.g9==='line'&&t.includes('G9l'))||(m==='G11'&&S.g11==='line'&&t.includes('G11l'))||(m==='G11'&&S.g11==='fixed'&&t.includes('G11f')))});
+ $('mhint').textContent=HINT[m];$('oCh').textContent=S.ch;$('oDs').textContent=Math.round(S.dstr*100)+'%';$('oHl').textContent=S.hl;$('oG11l').textContent=S.g11l;
+ $('at').max=S.lines-8;$('oAt').textContent=Math.min(S.at,S.lines-8)}
+function go(){clearTimeout(go.t);go.t=setTimeout(run,60)}
+function run(){S=read();syncUI();if(!SRC)return;$('busy').hidden=false;
+ setTimeout(()=>{try{G=geom(S,SRC);let r=runMode(S.mode,S,SRC,G);
+  if(S.split){const sp=Math.min(S.at,G.L-8)&~1;r=compose(r,runMode(S.mode2,S,SRC,G),sp,G.P)}
+  RES=r;draw();stats()}catch(e){$('spec').textContent='Error: '+e.message}$('busy').hidden=true},30)}
+function getRef(){const k=[srcId,S.pf,S.lines,S.fit,S.filt,S.lin,S.crop,S.corr].join('|');if(k!==REFK){REF=refLab(SRC,G,S);REFK=k}return REF}
+function stats(){const P=G.P,L=G.L;$('kDE').textContent=score(RES.blend,getRef(),P,L).toFixed(1);
+ const[mx,av]=writeStats(RES.lines[0]);$('kWr').textContent=`${mx} / ${av.toFixed(1)}`;
+ $('kCy').textContent='≈'+(114-9-1-P/8);$('kCol').textContent=countColors(RES.blend);
+ const nm=S.split?`${MODES[S.mode].n} / ${MODES[S.mode2].n}`:MODES[S.mode].n;
+ $('capA').textContent=`${nm} · ${P/2} cc × ${L} lines`;$('spec').textContent=RES.info+'.'}
+function paintTo(cv,src,w,h,crt,lines){const x=cv.getContext('2d');x.imageSmoothingEnabled=false;x.drawImage(src,0,0,w,h);
+ if(crt){x.fillStyle='rgba(0,0,0,.38)';for(let y=0;y<lines;y++)x.fillRect(0,y*7+5,w,2)}}
+function draw(){const P=G.P,L=G.L;
+ const fr=S.view==='raw'?RES.raw:RES.blend;
+ const frames=S.view==='live'&&RES.frames.length>1?RES.frames:[fr];
+ frames.forEach((f,i)=>{off[i].width=P;off[i].height=L;off[i].getContext('2d').putImageData(new ImageData(f,P,L),0,0)});
+ cvA.width=P*6;cvA.height=L*7;cvA.style.width=(P*6/2304*100)+'%';
+ cancelAnimationFrame(live);
+ if(frames.length>1){const loop=t=>{paintTo(cvA,off[Math.floor(t/16.7)&1],P*6,L*7,S.crt,L);live=requestAnimationFrame(loop)};live=requestAnimationFrame(loop)}
+ else paintTo(cvA,off[0],P*6,L*7,S.crt,L);
+ const Hn=Math.round(G.Hn);cvS.width=2048;cvS.height=Hn*7;cvS.style.width=(2048/2304*100)+'%';
+ const x=cvS.getContext('2d');x.imageSmoothingEnabled=false;const sy0=G.crop*SRC.h/G.Hf,shh=G.Hn*SRC.h/G.Hf;
+ x.drawImage(SRC.canvas,0,sy0,SRC.w,shh,0,0,2048,Hn*7);
+ if(S.crt){x.fillStyle='rgba(0,0,0,.38)';for(let y=0;y<Hn;y++)x.fillRect(0,y*7+5,2048,2)}}
+
+/* events */
+document.querySelectorAll('select,input[type=range],input[type=checkbox]').forEach(el=>el.addEventListener(el.type==='range'?'input':'change',()=>{if(el.classList.contains('v')){S=read();if(RES)draw()}else go()}));
+$('bScene').onclick=()=>setSource(scene());
+$('bChart').onclick=()=>setSource(chart());
+function loadFile(f){if(!f||!f.type.startsWith('image/'))return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const c=mk(im.naturalWidth,im.naturalHeight);c.getContext('2d').drawImage(im,0,0);URL.revokeObjectURL(u);setSource(c)};im.src=u}
+$('file').onchange=e=>loadFile(e.target.files[0]);
+$('drop').addEventListener('dragover',e=>e.preventDefault());
+$('drop').addEventListener('drop',e=>{e.preventDefault();loadFile(e.dataTransfer.files[0])});
+$('bRank').onclick=async()=>{const box=$('ranks'),base=read(),Gx=geom(base,SRC),ref=(S=base,G=Gx,getRef()),out=[];box.textContent='Running…';
+ for(const m of Object.keys(MODES)){await new Promise(r=>setTimeout(r,20));const r=runMode(m,base,SRC,Gx);out.push([m,score(r.blend,ref,Gx.P,Gx.L)]);box.textContent=`Running… ${out.length}/7`}
+ out.sort((a,b)=>a[1]-b[1]);const mxv=out[out.length-1][1];
+ box.innerHTML=out.map(([m,s],i)=>`<button type="button" class="rk${i?'':' best'}" data-k="${m}"><span>${MODES[m].n}</span><i style="width:${(s/mxv*100).toFixed(1)}%"></i><em>${s.toFixed(1)}</em></button>`).join('');
+ box.querySelectorAll('.rk').forEach(b=>b.onclick=()=>{$('mode').value=b.dataset.k;$('split').checked=false;go();window.scrollTo({top:0,behavior:'smooth'})})};
+async function copy(t,what){$('out').value=t;try{await navigator.clipboard.writeText(t);$('cpMsg').textContent=what+' copied.'}catch(e){$('cpMsg').textContent='Clipboard blocked here. Select the text below and copy it.'}}
+$('bJson').onclick=()=>{if(RES)copy(exportJson(RES,G,S),'JSON')};
+$('bAsm').onclick=()=>{if(RES)copy(exportAsm(RES,G),'Kernel')};
+$('bPng').onclick=()=>{const im=$('pngOut');im.src=cvA.toDataURL('image/png');im.hidden=false;$('cpMsg').textContent='Long-press or right-click the image to save it.'};
+function fileCanvas(f){return new Promise((ok,no)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const c=mk(im.naturalWidth,im.naturalHeight);c.getContext('2d').drawImage(im,0,0);URL.revokeObjectURL(u);ok(c)};im.onerror=no;im.src=u})}
+function toNes(c){if(c.width===256&&c.height===240)return c;const o=mk(256,240),x=o.getContext('2d');x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(c,0,0,256,240);return o}
+function resCanvas(img,P,L){const s=mk(P,L);s.getContext('2d').putImageData(new ImageData(img,P,L),0,0);const c=mk(Math.round(P*3),Math.round(L*3.5)),x=c.getContext('2d');x.imageSmoothingEnabled=true;x.drawImage(s,0,0,c.width,c.height);return c}
+$('batch').onchange=async e=>{const fl=[...e.target.files],box=$('bout'),St=read();box.textContent='';
+ for(let i=0;i<fl.length;i++){$('bmsg').textContent=`Converting ${i+1} of ${fl.length}…`;await new Promise(r=>setTimeout(r,20));
+  try{const src=makeSrc(toNes(await fileCanvas(fl[i]))),Gb=geom(St,src),ref=refLab(src,Gb,St),wrap=document.createElement('div');
+   const h3=document.createElement('h3');h3.textContent=fl[i].name;wrap.append(h3);const pair=document.createElement('div');pair.className='pair';
+   for(const m of['E','HIP']){const r=runMode(m,St,src,Gb),fg=document.createElement('figure'),cap=document.createElement('figcaption');
+    fg.append(resCanvas(r.blend,Gb.P,Gb.L));cap.textContent=`${MODES[m].n} · ΔE ${score(r.blend,ref,Gb.P,Gb.L).toFixed(1)}`;fg.append(cap);pair.append(fg)}
+   wrap.append(pair);box.append(wrap)}catch(err){const p=document.createElement('p');p.className='hint';p.textContent=fl[i].name+': could not read';box.append(p)}}
+ $('bmsg').textContent=`${fl.length} converted.`};
+setSource(scene());
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body></html>

@@ -1,5 +1,8 @@
 # Firmware
 
+(A8PicoNES, 2026-12-22: no NES build is released; this folder is the Fu 9000's. The NES
+builds and their state: `docs/SESSION-2026-12-21-NES.md`.)
+
 **WARNING, Atari 800: never put this cart in the 800's RIGHT slot.** The right slot puts the 800's 5V clock (Ø2) on the pin where the cart's Pico drives RD4, a 3.3V pin wired straight to the cartridge edge: the Pico gets fried. (Nothing works there anyway: the right slot has no $A000-$BFFF select, so no menu.) Use the LEFT slot only, and keep the right slot empty: a cartridge there ties RD4 to +5V, which can damage the Pico too.
 
 **UPGRADING FROM THE ORIGINAL A8PICOCART FIRMWARE, FROM v0.2.2, OR FROM

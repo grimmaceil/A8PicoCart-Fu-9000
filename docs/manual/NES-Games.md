@@ -1,0 +1,60 @@
+# NES Games
+
+**A8PicoNES only** (test builds `v0.0.x`, v0.0.23 in the source; none
+released). The cart's Pico runs a NES and the Atari shows its picture and
+plays its sound; everything else in this manual works as before. Which
+build ran on which machine: the `v0.0.x` rows of the repository's
+`docs/TEST-LOG.md`.
+
+## Games
+
+- **Files:** iNES cartridge files, `.NES` (with the `NES\x1A` header), up
+  to 1 MB, copied to the drive like any other. The menu lists them;
+  RETURN or fire plays one. No `.FDS`, `.NSF` or `.UNF`.
+- **Mappers:** 0, 1 (MMC1), 2, 3, 4 (MMC3), 7 and 66. Any other gets the menu's
+  message and nothing starts.
+- **The picture:** grey (HIP: GTIA 9 and 10 on alternate fields), one NES
+  line to one Atari line, 224 lines on NTSC, 239 on PAL, about 30 pictures
+  a second (25 on PAL). **The sound:** POKEY.
+- **Not there:** colour, saves (a game's battery RAM is not kept).
+  An MMC3 game that keeps its background's tiles at `$1000` can split its
+  screen on another line than a NES. The emulator is always an NTSC NES, one NES frame an Atari
+  field (60 a second on NTSC, 50 on PAL): a PAL game runs a fifth fast on
+  an NTSC Atari, an NTSC game a sixth slow on a PAL one.
+
+## Controls
+
+Two NES pads: port 1's and port 2's.
+
+| NES | Atari |
+|---|---|
+| d-pad | the stick |
+| A | the trigger |
+| B | SHIFT (pad 1), START (pad 2); a Joy2B+'s button 2 |
+| Select | SELECT (both pads) |
+| Start | OPTION (both pads) |
+
+| Key | What it does |
+|---|---|
+| `P` | Pause; `P` again goes on |
+| `ESC` | Ends the game: the menu again (the cart's button does too) |
+| `J` | Port 1: a joystick (each game starts so) |
+| `T` | Port 1: an Atari trak-ball (CX22 or CX80, switched to trak-ball) |
+| `D` | Port 1: a driving controller (CX20) |
+| `1`-`8` | Port 1: the trak-ball's or controller's speed (8, the start, moves on every count; each lower digit needs twice the counts) |
+| `CONTROL` with any of these | The same for port 2 |
+
+The settings last for the game; nothing shows when a key is pressed.
+
+## Input devices
+
+- **A joystick** in either port: the d-pad and A; B and the NES buttons
+  from the keys above.
+- **Joy2B+** (a joystick with buttons 2 and 3 on the pot lines): button 2
+  is B, button 3 does nothing. Its polarity is still to be read on the
+  owner's pad (TEST-LOG, v0.0.21).
+- **Atari trak-ball** (`T`): rolling moves the d-pad (right is Right, down
+  is Down).
+- **Driving controller** (`D`): clockwise is Right.
+- **Commodore 1351 mouse** in its joystick mode (its right button held at
+  power-up): moves as a stick, no key. Not tried yet.

@@ -19,6 +19,12 @@ should stream from flash without a ram buffer"; "recover memory and shrink
 any buffers we can and share them without making a mess of memory. the
 goal is to gain back wasted space on the pico ram for more features".
 
+**As built in A8PicoNES (added 2026-12-22):** steps 4-7 and §13's sets were built there with a
+NES session as one of the arena's layouts (its plan `docs/superpowers/plans/2026-12-21-ram-then-nes-cartridges.md`,
+Tasks A1-A5). `ARENA_SIZE` is not this design's 88,216: 97,252 (A1), 106,756 (P2: the picture
+one to one), 110,020 (D1), 101,820 (D2, today's: `arena.h`), the NES row the largest; 89,172 without
+the logs. Free RAM 53,384 at v0.0.23. `fs_map` from flash (step 8) is not built (its Task F1).
+
 The code rule holds for every step: the fewest lines and layers, smallest
 types, constants in flash, one path, no defensive checks the hardware can't
 produce, dense comments.

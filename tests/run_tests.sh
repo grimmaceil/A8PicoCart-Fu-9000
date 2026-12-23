@@ -29,6 +29,22 @@ cp "$OUT/ALPHA.CAR" "$OUT/PACMAN.CAR"; cp "$OUT/SHORT.ATR" "$OUT/DISK1.ATR"; cp 
 # flashfs-s.img: a search's results in a folder (bus_sim.mjs searchtest): ALPHA.CAR in the root, GAMES/ with
 # PACMAN.CAR, DISK1.ATR and the long-named disk (there only)
 "$OUT/mkflashfs" "$HERE/sim/flashfs-s.img" "$OUT/ALPHA.CAR" GAMES/ "$OUT/PACMAN.CAR" "$OUT/DISK1.ATR" "$LONG" > /dev/null
+# flashfs-n.img: a NES game in the menu (bus_sim.mjs nestest): GAME.NES and tiny.nes, made-up iNES files (a 16K program
+# and 8K of graphics, the pattern's bytes: no game of anyone's), BAD.NES (ALPHA.CAR's bytes: an Atari cartridge
+# renamed), GAME.ROM and GAME.BIN (8K without a header), GAME.FDS and GAME.NSF (not listed)
+python3 - "$OUT" <<'PY'
+import sys
+o = sys.argv[1] + '/'
+pat = bytes((((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff for p in range(24576))
+for n in ('GAME.NES', 'tiny.nes'):
+    open(o + n, 'wb').write(b'NES\x1a\x01\x01' + bytes(10) + pat)
+for n in ('GAME.ROM', 'GAME.BIN'):
+    open(o + n, 'wb').write(pat[:8192])
+open(o + 'GAME.FDS', 'wb').write(b'FDS\x1a\x01' + bytes(11) + pat[:8192])
+open(o + 'GAME.NSF', 'wb').write(b'NESM\x1a\x01' + bytes(122) + pat[:8192])
+PY
+cp "$OUT/ALPHA.CAR" "$OUT/BAD.NES"
+( cd "$OUT" && ./mkflashfs "$HERE/sim/flashfs-n.img" GAME.NES tiny.nes BAD.NES GAME.ROM GAME.BIN GAME.FDS GAME.NSF > /dev/null )
 # flashfs-big.img: seven made-up cartridges over 128K (CAR types 30, 31, 32, 42, 61, 64, 75:
 # bigcart.h), each payload byte BIGPAT of its place (bus_sim.mjs has the same
 # rule, so no file of anyone's is needed)
@@ -135,7 +151,7 @@ python3 "$HERE/mkcas.py" "$OUT/TAPE.CAS" --boot "$OUT/BOOT.bin"
 python3 "$HERE/mkcas.py" "$OUT/VOID.CAS"
 { cat "$OUT/TAPE.CAS"; printf 'fsk \004\000\000\000\001\002\003\004'; } > "$OUT/TURBO.CAS"
 "$OUT/mkflashfs" "$HERE/sim/flashfs-f.img" "$OUT/ALPHA.CAR" "$OUT/PROT.ATX" "$OUT/SHORT.ATR" "$OUT/TAPE.CAS" "$OUT/TURBO.CAS" "$OUT/VOID.CAS" > /dev/null
-echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-big.img, flashfs-4m.img, flashfs-fam.img, flashfs-pick.img, flashfs-16.img, flashfs-m.img, flashfs-f.img"
+echo "flash FS images for the bus simulation: tests/sim/flashfs.img, flashfs-r.img, flashfs-big.img, flashfs-4m.img, flashfs-fam.img, flashfs-pick.img, flashfs-16.img, flashfs-m.img, flashfs-f.img, flashfs-n.img"
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_sio.c" "$FW/atr_sio.c" -o "$OUT/test_atr_sio"
 "$OUT/test_atr_sio"
 # the drive list (ten disks; the disk swap key and auto-flip move D1:'s), and the printer's records as text
@@ -208,6 +224,36 @@ gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bigcart.c" -o "$OUT/t
 # isn't whole)
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bank3.c" -o "$OUT/test_bank3"
 "$OUT/test_bank3"
+# the NES cartridge's conversions (nes_video.c): the display list, the HIP packer, the sound level, the iNES check,
+# the boards (mappers 0, 1, 2, 3, 4, 7, 66: the program's flat view and the graphics view over a sector list, ROM or RAM,
+# against a model of each board from its NESdev page under random writes; MMC1's serial loads, resets, every mode,
+# read-modify-writes as the hardware's two writes; MMC3's scan line counter over whole frames), the busy-time statistics, the player's record pointers; the
+# virtual pad (vpad.c): the record (the ten registers, Task E3) to both ports' pads (v0.0.20's rule with no Joy2B+,
+# a Joy2B+'s buttons 2 and 3 on the pots: 228 down once the line read below it), a core's map, the keys
+gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_nes.c" "$FW/nes_video.c" -o "$OUT/test_nes"
+"$OUT/test_nes"
+gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_vpad.c" "$FW/vpad.c" -o "$OUT/test_vpad"
+"$OUT/test_vpad"
+# ... and the emulator itself (nes/infones, nes/nes_port.cpp) on the host: the 6502 core's twelve read-modify-writes
+# on a mapper register (nes/test_rmw.cpp, made-up files: MMC1 takes the old value, UxROM the new); MMC3's IRQ through it
+# (nes/test_irq.cpp: every latch's line, the level, I, the acknowledge); then a game of the
+# user's, its sectors scattered: every picture's lines in order, a sound sample a scan line (NES_ROM names the game;
+# SKIP without it); then the banked games of Tasks D3-D5, each by its size and CRC-32 (SKIP without it), 1,500
+# frames (Start at 310, 610, 910, 1210: into play, a pause, play): NES_CONTRA, Contra (U) (mapper 2, graphics RAM),
+# NES_SMBDH, Super Mario Bros - Duck Hunt (U) (mapper 66), NES_TETRIS, Tetris (U) [!] (mapper 1, MMC1), NES_SMB3, Super
+# Mario Bros 3 (U) (PRG 1) (mapper 4, MMC3)
+gcc -std=c11 -O2 -c "$FW/nes_video.c" -o "$OUT/nes_video_rmw.o"
+for t in test_rmw test_irq; do
+	g++ -std=gnu++17 -O2 -DNDEBUG -I"$HERE/nes/shim" -I"$FW/nes" -I"$FW/nes/infones" -I"$FW/nes/shim" -I"$FW" \
+		"$FW/nes/infones/InfoNES.cpp" "$FW/nes/infones/K6502.cpp" "$FW/nes/infones/InfoNES_pAPU.cpp" \
+		"$FW/nes/nes_mapper0.cpp" "$FW/nes/nes_port.cpp" "$HERE/nes/$t.cpp" "$OUT/nes_video_rmw.o" -o "$OUT/$t"
+	"$OUT/$t"
+done
+"$HERE/nes/run_nes_host.sh" "$OUT/nes"
+NES_ROM="${NES_CONTRA:-}" NES_ID=131088:C50A8304 "$HERE/nes/run_nes_host.sh" "$OUT/contra" 1500
+NES_ROM="${NES_SMBDH:-}" NES_ID=81936:666EE28E "$HERE/nes/run_nes_host.sh" "$OUT/smbdh" 1500
+NES_ROM="${NES_TETRIS:-}" NES_ID=49168:0DD66846 "$HERE/nes/run_nes_host.sh" "$OUT/tetris" 1500
+NES_ROM="${NES_SMB3:-}" NES_ID=393232:0B742B33 "$HERE/nes/run_nes_host.sh" "$OUT/smb3" 1500
 # the video player: its deflate decoder against zlib's own streams; its file
 # reader and its rate against made-up clips (tests/video/mkclip.py: two
 # version 1 files, as release v0.3 made them, and eight version 2 files
@@ -234,7 +280,16 @@ python3 "$HERE/video/mkclip.py" "$OUT/g25p" pal fps=25 grey packed
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_video.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_video"
 "$OUT/test_video" "$OUT/clip" "$OUT/clipp" "$OUT/c25" "$OUT/c30p" "$OUT/c15" "$OUT/c24p" "$OUT/k30" "$OUT/k25p" "$OUT/g30" "$OUT/g25p" > "$OUT/test_video.log" || { grep FAIL "$OUT/test_video.log" | head -20; tail -1 "$OUT/test_video.log"; exit 1; }
 tail -1 "$OUT/test_video.log"
-gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/video/vsim.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/vsim"
+# (vsim links the NES emulator too, for source=nes below: its five units as run_nes_host.sh builds them)
+mkdir -p "$OUT/vsimo"
+for u in infones/InfoNES infones/K6502 infones/InfoNES_pAPU nes_mapper0 nes_port; do
+	g++ -std=gnu++17 -O2 -DNDEBUG -I"$HERE/nes/shim" -I"$FW/nes" -I"$FW/nes/infones" -I"$FW/nes/shim" -I"$FW" \
+		-c "$FW/nes/$u.cpp" -o "$OUT/vsimo/${u#*/}.o"
+done
+for u in "$HERE/video/vsim.c" "$FW/nes_video.c" "$FW/vpad.c" "$FW/video.c" "$FW/inflate.c"; do
+	gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/vsimo/$(basename "$u" .c).o"
+done
+g++ "$OUT/vsimo"/*.o -lm -o "$OUT/vsim"
 runs=0
 vsim() {
 	"$OUT/vsim" "$@" > "$OUT/vsim.log" || { echo "vsim $*: FAIL"; cat "$OUT/vsim.log"; exit 1; }
@@ -322,12 +377,48 @@ for machine in ntsc pal; do for ret in menu sled video; do for d in "" fdma; do
 	done
 done; done; done
 echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on NTSC and PAL ANTICs with NTSC and PAL GTIAs, every display line and every line's sound level checked against the file, three faults mended, seven keys: both ports' fire; packed sound and mode 2 (hi-res grey) clips on the same four machines; 15 to 29.97 pictures a second; machines 1% slow and fast; video/SAMPLE.A8V 600 fields on an NTSC and a PAL machine; the 6502 started on each of a line's 114 cycles on both ANTICs; $floats of them the cart's button in mid-video: the 6502 in its RAM, POKEY muted, the menu by itself)"
+# the NES cartridge's session (FW/nes_session.h) on the same Atari with the NES player (nplayer: the grey registers
+# and COLBK once, PRIOR once a field from the cart, the record to $D5E0-$D5E9 one a blank line and POTGO, the sticks
+# to $D5E0 every line, no key stop, the split, the tag again at the field's end), the
+# emulator driving with a game of the user's (NES_ROM; vsim says SKIP without it): a field a NES frame in HIP (field
+# A, GTIA 9, on even fields, B, GTIA 10, on odd), one to one over two slots (NTSC NES 8-231 on scan lines 16-239, PAL
+# 0-238 on 8-246; the split in line 199), its pictures and sound, ESC's fade, on an NTSC and a PAL ANTIC (312 lines:
+# the frame's 262 samples held to the field's end); RESET mid-game at a field's start and in its bottom half (the
+# tag's step: a field of DMA off, then the top), core 1's record a line off in each half (dropclock, dupclock) and
+# the 6502 a line late (slip: a resync, never a bottom view at the top), the image again, the same session on, and
+# the cart's button (the menu by itself); a producer slower than the Atari (20 ms a frame): underruns, its own busy
+# time; one near the field's time (16 ms): none (one field ahead holds it); the player gone at a marker it missed
+# (QUIT with no stop): the emulator back within two fields, the menu by itself; P held 100 fields (one pause: the
+# same picture, the sound faded out, the emulator stopped) and pressed again (on); P, then ESC while paused; the
+# inputs through vt_irq's vpad_irq, never the trace's ring (vpad.h's vpad_in: the sticks a line, the record a field,
+# SKSTAT with its KBCODE), to the pads (nes_session.h, vpad.c): each stick direction, trigger, console key,
+# SHIFT, a key (KBCODE) and a Joy2B+'s buttons 2 and 3 in each port (POKEY's pot scan modelled; button 3: x bit 1)
+# held, none of them a stop (ESC after it); core 1 missing the split's $D5F4 or counting it twice (missplit,
+# dupsplit), or missing the field end's (missend: the bottom's last record tagged too): the field end's tag check
+# steps it to a top, a resync; the encoders (Task E4: vt_irq's decoders on the
+# stick a line, vpad.c; vsim's own model of each device): a CX22 trak-ball rolled both ways and reversed at frame 300
+# (NTSC and PAL), at 7,000 counts a second (a rising edge every 2.2 lines: the decoder's top rate), on port 2 (CONTROL
+# T), at speed 3 (a step of 32 counts: none at 600 a second), and with no key (a stick: its lines the d-pad); a CX20
+# at 64 and -3,000 changes a second (NTSC and PAL); in every case a press in the pads of the frame
+# whose field is 2 or 3 after the one it was written in (ns_frame's two-field wait, v0.0.12), the sticks' too
+for args in "600 key=esc" "600 machine=pal key=esc" "600 reset=300 key=esc" "600 reset=300.230 key=esc" "600 float=100.50.37" \
+		"600 slow=20000 key=esc" "600 slow=16000 key=esc" "600 quit=100" "600 key=esc pause=400" "600 key=p" \
+		"600 key=esc fault=dropclock@100:150" "600 key=esc fault=dupclock@100:230" "600 key=esc fault=slip@100" \
+		"600 key=esc fault=missplit@100" "600 key=esc fault=dupsplit@100" "600 key=esc fault=missend@100" \
+		"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,option,key,joy2,joy3,joy2b,joy3b}" held" \
+		"600 enc=t:600:-400@300 set=t" "400 enc=t:7000:0 set=t" "600 enc=d:64 set=d" "400 enc=d:-3000 set=d" \
+		"600 enc2=t:-500:300 set=^t" "600 enc=t:600:0 set=t3" "300 enc=t:600:0" "400 enc=d:64 set=d machine=pal" \
+		"600 machine=pal enc=t:600:-400@300 set=t"; do
+	"$OUT/vsim" "$NES_ROM" $args source=nes > "$OUT/vsim.log" || { echo "vsim source=nes $args: FAIL"; cat "$OUT/vsim.log"; exit 1; }
+	grep -v "^frame [0-9]*:" "$OUT/vsim.log" | head -1		# (a fault's case: its own frames' errors first)
+done
 log=$(python3 -m unittest discover -s "$HERE/../tools/a8video/tests" -p "test_a8v*.py" 2>&1) || { echo "$log"; exit 1; }
 echo "test_a8v.py, test_a8vupgrade.py (the converter's file format, an old file made new): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
 python3 "$HERE/test_bench_ghdl.py" 2>/dev/null || { python3 "$HERE/test_bench_ghdl.py"; exit 1; }
 echo "test_bench_ghdl.py (the bench's ghdl suite: its hosts, jobs and scripts): PASS"
 log=$(python3 "$HERE/ghdl/test_check_video.py" 2>&1) || { echo "$log"; exit 1; }
 echo "test_check_video.py (the GHDL trace's checker: VCOUNT as the HRM has it, an ideal trace of each standard, broken ones fail): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
+python3 "$HERE/test_engine_identity.py"	# the identity check's four verdicts (no ELF, no toolchain)
 # no personal paths or addresses in the tracked files (public repository)
 python3 "$HERE/check_private.py" "$HERE/.."
 rm -rf "$OUT"

@@ -3,7 +3,12 @@
 # (the menu's emulate_boot_rom and the XEX loader's feed, feed_XEX_loader)
 # must compile to the same instructions in this fork's build, so that XL/XE
 # code is unchanged. Addresses are normalised (the fork links some loops
-# elsewhere); instructions, registers and immediates are compared as they are.
+# elsewhere; a branch target is its offset from the function's own start, as
+# ram_only.sh checks branches by address: from v0.0.7 a slot's sets share their
+# addresses, memmap_custom.ld, and objdump may name a target after another
+# set's symbol); instructions, registers and immediates are compared as they are.
+# feed_XEX_loader differs since the cart's v0.3.14 (its list and base: the feed
+# from flash), at v0.3.19 too: tests/engine_identity.py against v0.3.19 pins it.
 # From v0.2.19 upstream's cartridge loops (emulate_standard_8k, _16k, XEGS,
 # ... : GONE below) are not in the build: an XL/XE's cartridges run on the
 # one engine, bc800.S, as a 400/800's. They must be gone: one still in the
@@ -32,13 +37,14 @@ if [ ! -f "$UPB/a8_pico_cart.elf" ]; then
 	cmake --build "$UPB" -j"$(nproc)" > "$UPB.build.log" 2>&1 || { grep -E "error|Error" "$UPB.build.log" | head -20; exit 1; }
 fi
 
-# one function's instructions, without addresses: the address column, absolute
-# targets (keeping <symbol+offset>), literal-pool comments and literal words
-# that are flash or RAM addresses
+# one function's instructions, without addresses: the address column, a branch
+# target as <+offset> from the function's start, literal-pool comments and
+# literal words that are flash or RAM addresses
 dis() {
 	arm-none-eabi-objdump -d --no-show-raw-insn "$1" |
-	awk -v f="<$2>:" 'index($0, f) { on = 1; next } on && /^$/ { exit } on' |
-	sed -E 's/^ *[0-9a-f]+:\t//; s/\b[0-9a-f]{5,8} </</g; s/\t@.*//; s/^(\.word\t)0x[12]0[0-9a-f]{6}/\1ADDR/'
+	gawk -v f="<$2>:" 'index($0, f) { s = strtonum("0x" $1); on = 1; next } on && /^$/ { exit }
+		on && match($0, /\<([0-9a-f]{5,8}) <[^>]*>/, m) { $0 = substr($0, 1, RSTART - 1) sprintf("<+0x%x>", strtonum("0x" m[1]) - s) substr($0, RSTART + RLENGTH) } on' |
+	sed -E 's/^ *[0-9a-f]+:\t//; s/\t@.*//; s/^(\.word\t)0x[12]0[0-9a-f]{6}/\1ADDR/'
 }
 
 fails=0 same=0 gone=0

@@ -14,7 +14,8 @@
  * firmware's main loop goes on, that the data pins are driven only with
  * nothing on the bus, and that the report says what the model was told to
  * do (errors above a flash clock, no direct reads, a flash chip that leaves
- * its continuous read mode). What it can't show: anything about the real
+ * its continuous read mode); in every run, that the USB boot clears a video
+ * trace's magic left in RAM. What it can't show: anything about the real
  * flash chip or the real SSI. The times in the report are this model's
  * (clocks per transfer times the divider, plus xfer= cycles), not the chip's.
  *
@@ -24,6 +25,17 @@
  *                    answers a memory-mapped read in 8-bit frames with the right byte
  *                    after 14 flash clocks: what the chip does there is what T is to
  *                    measure, not what this shows
+ *   cmd=?            '?' as a terminal sends it: rp2040js's host CDC model (USBCDC)
+ *                    enumerates the cart's device and sends the key, so TinyUSB's RAM
+ *                    code runs (its interrupt, the endpoints: RAM code the firmware must
+ *                    have in place before tud_init). The boot line must come back and
+ *                    the main loop go on. rp2040js has no frequency counter: FC0 is
+ *                    done at once with ROSC_KHZ
+ *   cmd=B            'B' the same way: its line, then the boot ROM's reset_usb_boot,
+ *                    the watchdog's reboot into the ROM's USB boot (RPI-RP2: scratch 4
+ *                    the vectored-boot mark, scratch 7 an entry in the ROM). How a cart
+ *                    with its case closed is flashed: a USB boot without it means
+ *                    BOOTSEL, the case opened
  *   bus=free|board|connected|powered|later   nothing on the bus pins (they
  *                    follow the Pico's pulls: the default), parts on the
  *                    Pico's board only (GPIO 24 pulled up, GPIO 25 held low
@@ -59,7 +71,7 @@
  */
 import { readFileSync } from 'fs';
 // rp2040js 1.4.3 with a second core (PR #112) and this repo's fixes, kept here: vendor/rp2040js/README.md
-import { Simulator, ConsoleLogger, LogLevel } from './vendor/rp2040js/dist/esm/index.js';
+import { Simulator, ConsoleLogger, LogLevel, USBCDC } from './vendor/rp2040js/dist/esm/index.js';
 
 const [, , uf2Path, mapPath, ...opts] = process.argv;
 const opt = (name, def) => {
@@ -75,7 +87,8 @@ const DLY2 = opt('dly2', null)?.split('/').map((part, i) => {
 const dly2Clean = (dly) => DLY2.filter((d) => mcu.clkSys / 1e6 >= d.from - 0.5).pop().dlys.includes(dly);
 const STUCK = opts.includes('stuck'), KEY = Number(opt('key', '0').split(':')[0]);
 const KEYCHAR = opt('key', '').endsWith(':cr') ? 13 : 0x78, CMD = opt('cmd', 'F');
-if (CMD !== 'F' && CMD !== 'T') { console.log(`usb_sim.mjs: cmd=${CMD}: only F and T are in the firmware now`); process.exit(1); }
+if (!['F', 'T', '?', 'B'].includes(CMD)) { console.log(`usb_sim.mjs: cmd=${CMD}: only F, T, ? and B are in the firmware now`); process.exit(1); }
+const SERIAL = CMD === '?' || CMD === 'B';	// through TinyUSB and a host's CDC model, not the hooks F and T use
 const SKIP = opt('skip', '0') === 'direct' ? 0x8000 : Number(opt('skip', 0));
 const FREE = BUS === 'free' || BUS === 'board';	// the stress read may drive D0-D7
 let atariOn = false;	// bus=later: the Atari has been switched on
@@ -105,6 +118,10 @@ for (let off = 0; off + 512 <= uf2.length; off += 512) {
 mcu.flash.set(readFileSync(new URL('./flashfs.img', import.meta.url)), 1024 * 1024);
 mcu.core.PC = 0x10000000;
 mcu.peripherals[0x40064].readUint32 = (offset) => (offset === 8 ? 0x100 : 0);	// CHIP_RESET: a power-on
+// a video trace kept in RAM, as a reset in mid-video leaves it (atari_cart.h's vtrace_t: VT_MAGIC its first word, at
+// cart_ram + arena.h's AR_VT): the USB boot must clear the magic (main.c: TinyUSB's .bss lies in the trace's place)
+const VT_AT = symbolAt('cart_ram') - 0x20000000 + 71792;
+mcu.sramView.setUint32(VT_AT, 0x56545243, true);
 
 const failures = [];
 const fail = (msg) => { if (failures.length < 12 && !failures.includes(msg)) failures.push(msg); };
@@ -242,6 +259,18 @@ const cstr = (at) => {
 	return s;
 };
 const ret = () => { mcu.core.PC = mcu.core.LR & ~1; };
+// '?' and 'B': the host's CDC model sends the key once the port is up, what comes back is the report; FC0 (the
+// frequency counter '?' times the ring oscillator with: rp2040js has none) done at once; the watchdog's reboot kept
+const ROSC_KHZ = 6500, VECTORED_BOOT = 0xb007c0d3;
+let connected = false, rebooted = null;
+if (SERIAL) {
+	const cdc = new USBCDC(mcu.usbCtrl), wd = mcu.peripherals[0x40058], clk = mcu.clocks.readUint32.bind(mcu.clocks);
+	cdc.onDeviceConnected = () => { connected = true; cdc.sendSerialByte(CMD.charCodeAt(0)); };
+	cdc.onSerialData = (b) => { report += String.fromCharCode(...b); };
+	mcu.clocks.readUint32 = (offset) => (offset === 0x98 ? 0x10 : offset === 0x9c ? ROSC_KHZ << 5 : clk(offset));	// FC0_STATUS DONE, FC0_RESULT
+	// (the reboot stops the watchdog: rp2040js's alarm, left on, fires again at the same instant for ever)
+	wd.onWatchdogTrigger = () => { rebooted = { reason: wd.reason, scratch: [...wd.scratchData] }; wd.timer.enable = wd.alarm.enable = false; };
+}
 const LIMIT = 4e9;	// instructions
 let steps = 0;
 for (; steps < LIMIT; steps++) {
@@ -255,7 +284,7 @@ for (; steps < LIMIT; steps++) {
 		for (let i = 0; i < n; i++) mcu.flash[offs + i] &= mcu.sram[from - 0x20000000 + i];
 		ret(); continue;
 	}
-	if (pc === availAt && stage === 0) {
+	if (pc === availAt && stage === 0 && !SERIAL) {
 		// the main loop looks for a key (cdc_task, inlined in main): 'M' (or 'F') arrives
 		stage = 1; measuring = true;
 		normal = { ctrlr0: ssi.ctrlr0, ctrlr1: ssi.ctrlr1, baudr: ssi.baudr, dly: ssi.dly, spi: ssi.spi };
@@ -279,6 +308,8 @@ for (; steps < LIMIT; steps++) {
 		continue;
 	}
 	if (pc === availAt && stage === 2 && ++after > 3) { stage = 3; break; }	// the main loop goes round
+	if (SERIAL && stage === 0 && report.endsWith('\r\n')) stage = 2;	// '?': its line came back, the loop must go on
+	if (rebooted) { stage = 4; break; }	// 'B': the reboot
 	if (pc === PRINT_HOOK) {
 		const s = cstr(mcu.core.registers[0]);
 		report += s;
@@ -328,7 +359,7 @@ for (; steps < LIMIT; steps++) {
 // ---- checks ----
 const refused = /NOT RUN/.test(report);
 if (steps >= LIMIT) fail('the run did not end');
-if (stage === 0) fail('the firmware never reached its main loop on USB');
+if (stage === 0 && !SERIAL) fail('the firmware never reached its main loop on USB');
 if (died !== null) {
 	if (!STUCK) fail(`the measurement rebooted the Pico (watchdog scratch 0 = ${hex(died)})`);
 	else {
@@ -344,6 +375,14 @@ if (died !== null) {
 		if (D8 === 'desync' && (!direct || !/in the direct SSI reads \(1\)/.test(lastText ?? '')))
 			fail(`direct reads that desync the chip: watchdog scratch 2 = ${hex(sk)}, and '?' says "${lastText}"`);
 	}
+} else if (SERIAL) {
+	if (!connected) fail('the host never had the serial port: TinyUSB did not enumerate');
+	if (CMD === '?' && !/^A8PicoCart-400-800 boot: ring osc \d+ kHz \(\/\d+\); before main\(\) \d+ flash reads, .* flash JEDEC id [0-9a-f]{6}, RX sample delay \d+\r\n$/.test(report)) fail(`'?' answered "${report}"`);
+	if (CMD === '?' && stage !== 3) fail("the main loop did not go on after '?'");
+	if (CMD === 'B' && report !== 'rebooting into the USB bootloader (RPI-RP2)\r\n') fail(`'B' answered "${report}"`);
+	if (CMD === 'B' && !rebooted) fail("no reboot after 'B'");
+	else if (CMD === 'B' && !(rebooted.scratch[4] === VECTORED_BOOT && rebooted.scratch[7] < 0x4000)) fail(`the reboot after 'B' is not into the boot ROM: watchdog scratch 4 ${hex(rebooted.scratch[4])}, 7 ${hex(rebooted.scratch[7])}`);
+	lookAtPins();
 } else {
 	if (STUCK) fail('the flash chip stayed out of its continuous read mode, and the run went on');
 	if (stage !== 3) fail('the main loop did not go on after the measurement');
@@ -359,18 +398,20 @@ if (died !== null) {
 	for (let p = 0; p < BUS_PINS; p++) if (mcu.gpio[p].outputEnable) fail(`GPIO ${p} is still driven after the run`);
 }
 if (driven & ~0x1fe000) fail(`bus pins other than D0-D7 were driven: ${hex(driven)}`);
+if (mcu.sramView.getUint32(VT_AT, true)) fail(`the video trace's magic still ${hex(mcu.sramView.getUint32(VT_AT, true))} after the USB boot`);
 if (!FREE && driven) fail(`D0-D7 were driven with the bus ${BUS}: ${hex(driven)}`);
 if (BUS === 'later' && !atariOn) fail('the Atari was never switched on (no divider-2 setting)');
 if (refused && ssiWrites) fail(`the SSI was written ${ssiWrites} times in a run that was refused`);
 if (CMD === 'M' && FREE && READS && died === null && KEY === 0 && !(drivenSio && drivenPwm)) fail(`the stress read drove D0-D7 from the SIO: ${drivenSio}, from the PWM: ${drivenPwm}`);
-if (CMD !== 'M' && driven) fail(`the flash read test drove bus pins: ${hex(driven)}`);
+if (CMD !== 'M' && driven) fail(`the ${SERIAL ? `'${CMD}' run` : 'flash read test'} drove bus pins: ${hex(driven)}`);
 const desyncs = DESYNC < 1e9 || D8 === 'desync';
 if (desyncs && !setups) fail('the flash chip left its continuous read mode and was never set up again');
 if (!desyncs && setups) fail(`the flash was set up again ${setups} times without a cause`);
 for (const w of wants) if (!w.test(report)) fail(`the report does not match /${w.source}/`);
 for (const n of nots) if (n.test(report)) fail(`the report matches /${n.source}/`);
 
-console.log(`${uf2Path.split(/[\\/]/).pop()}  ${CMD === 'F' ? 'flash read test' : CMD === 'T' ? 'flash byte test' : 'flash measurement'} on USB: ${opts.filter((x) => !/^(want|not)=/.test(x)).join(' ') || 'defaults'}`);
+console.log(`${uf2Path.split(/[\\/]/).pop()}  ${CMD === 'F' ? 'flash read test' : CMD === 'T' ? 'flash byte test' : `'${CMD}' on the serial port`} on USB: ${opts.filter((x) => !/^(want|not)=/.test(x)).join(' ') || 'defaults'}`);
+if (SERIAL) console.log(`  | ${report.replace(/\r\n$/, '')}${rebooted ? `\n  watchdog reboot: reason ${rebooted.reason}, scratch 4 ${hex(rebooted.scratch[4])}, 7 ${hex(rebooted.scratch[7])}` : ''}`);
 console.log(`  ${report.split('\r\n').length - 1} report lines, ${reads} flash reads modelled, ${(steps / 1e6).toFixed(0)}M instructions; D0-D7 driven: ${driven ? `yes (SIO ${drivenSio}, PWM ${drivenPwm})` : 'never'}; flash set up again ${setups}x`);
 for (const f of failures) console.log('    ' + f);
 console.log(`  => ${failures.length ? 'FAIL' : 'PASS'}`);

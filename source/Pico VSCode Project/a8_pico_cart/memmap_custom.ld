@@ -1,5 +1,7 @@
-/* A8PicoCart linker script: the Pico SDK 1.5.1 memmap_default.ld plus the
-   .ram_deferred section (search for A8PicoCart). Selected in CMakeLists.txt. */
+/* A8PicoCart linker script: the Pico SDK 1.5.1 memmap_default.ld plus RAM
+   code by state, TinyUSB's .bss and the menu's work area in the arena, the
+   NES's RAM code past .bss (search for A8PicoCart).
+   Selected in CMakeLists.txt. */
 
 /* Based on GCC ARM embedded samples.
    Defines the following symbols for use by code:
@@ -124,11 +126,47 @@ SECTIONS
         *(.ram_vector_table)
     } > RAM
 
+    /* A8PicoCart: RAM code by state (docs/superpowers/specs/2026-12-19-cart-ram-shrink-design.md §13). Two slots,
+       each an OVERLAY: its sets share its address and load from their own place in flash; ov_load (atari_cart.h)
+       copies a set in before any of it runs, never while code of that slot runs on either core. A set is picked by
+       its functions' input sections (__not_in_flash_func's .time_critical.<f>; __ram_deferred_func's, BC_RAM's,
+       FT_RAM's and bc800.S's .ram_deferred.<f>). ld gives a section to its first match: the slots come before
+       .data, whose *(.time_critical*) *(.ram_deferred*) keep the rest resident, crt0's copy: the fault path, the
+       SDK's flash writes and mutexes (they run with XIP off), bc_ssi, bc_leave, bc8_preflight (a cart's and an
+       XEX's load, nes_run, USB's flash test), and a RAM function given no set here. NOCROSSREFS: a call from one
+       set into another of its slot fails the link. Every input section here is 4-aligned (every bus loop's also
+       a multiple of 4 long): each function keeps its address mod 4, so every pc-relative offset (tests/engine_identity.py) */
+    OVERLAY : NOCROSSREFS {
+        /* the menu slot. The menu's loops (boot ROM, bus scans, RAM probe, K's self-test, reader, sled): loaded
+           by atari_cart_main after setup's measure_bus_timing, never written again in an Atari's run (a video's
+           and a NES session's end come back to it). USB (TinyUSB's interrupt and endpoints, by file and
+           .time_critical.tinyusb; the flash test): a boot that never runs the Atari's states, loaded before
+           tud_init (main.c). An SDK that renames TinyUSB's files puts its code back in .data:
+           bigger, not broken (the map says) */
+        .ov_menu { __slot_ov_menu = .; *(.time_critical.emulate_boot_rom*) *(.time_critical.bus_scan_loop*) *(.time_critical.scan_xl_cycles)
+            *(.ram_deferred.ram_probe_loop) *(.ram_deferred.bank3_selftest_loop) *(.ram_deferred.emulate_reader*) *(.ram_deferred.reader_core1)
+            *(.ram_deferred.emulate_reset_sled*) }
+        .ov_setup { __slot_ov_setup = .; *(.time_critical.measure_bus_timing) }
+        .ov_usb { __slot_ov_usb = .; *dcd_rp2040.c.obj(.time_critical*) *rp2040_usb.c.obj(.time_critical*) *(.time_critical.tinyusb)
+            *(.time_critical.hash_blocks) *(.ram_deferred.ft_*) }
+    } > RAM AT > FLASH
+    OVERLAY : NOCROSSREFS {
+        /* the run slot: one run state's loops, loaded by the command that picks it, core 1 in reset (OPEN_ITEM:
+           a cartridge, an XEX or CAS, a video, a NES game; RESUME, MOUNT_ATR_400, NO_CART). ACTIVATE copies nothing: a 400/800's OS wants
+           bank 3's RAM 0.18 ms after the menu's jump. The video's holds vt_irq: replaced only with
+           SIO_IRQ_PROC0's handler removed (video_run's and nes_run's ends) */
+        .ov_cart { __slot_ov_cart = .; *(.ram_deferred.bc8_enter) *(.ram_deferred.bc_read8) *(.ram_deferred.bc_read16) }
+        .ov_feed { __slot_ov_feed = .; *(.ram_deferred.bc_xex_enter) *(.ram_deferred.feed_XEX_loader*) *(.ram_deferred.emulate_bank3) }
+        .ov_disks { __slot_ov_disks = .; *(.ram_deferred.atr400_core1) *(.ram_deferred.emulate_atr400*) }
+        .ov_video { __slot_ov_video = .; *(.ram_deferred.video_core1) *(.ram_deferred.emulate_video*) *(.time_critical.vt_irq) }
+    } > RAM AT > FLASH
+
     .data : {
         __data_start__ = .;
         *(vtable)
 
         *(.time_critical*)
+        *(.ram_deferred*)	/* A8PicoCart: what no set above took (bigcart.c's bc_ssi, bc_leave, bc8_preflight): resident */
 
         /* remaining .text and .rodata; i.e. stuff we exclude above because we want it in RAM */
         *(.text*)
@@ -178,20 +216,31 @@ SECTIONS
 
     .uninitialized_data (NOLOAD): {
         . = ALIGN(4);
+        *(.uninitialized_data.cart_ram)	/* A8PicoCart: the arena first, its end for .usb_bss's check */
+        __arena_end = .;
         *(.uninitialized_data*)
     } > RAM
 
-    /* A8PicoCart: RAM code that crt0 does NOT copy at power-on. The firmware
-       copies it itself once the clock is up (atari_cart.c, atari_cart_main),
-       so the Pico serves the menu ROM sooner after power-on. Code here must
-       not run before that copy. */
-    .ram_deferred : {
-        __ram_deferred_start__ = .;	/* = LOADADDR's start: no ALIGN before it */
-        *(.ram_deferred*)
-        . = ALIGN(4);
-        __ram_deferred_end__ = .;
-    } > RAM AT> FLASH
-    __ram_deferred_source__ = LOADADDR(.ram_deferred);
+    /* A8PicoCart: TinyUSB's .bss (usb_descriptors.c's and msc_disk.c's too) in the arena's USB row (arena.h), by
+       file as .ov_usb: a USB boot runs no Atari state, an Atari boot no USB. Not crt0's .bss: main.c zeroes it
+       before tud_init. At 80K: above every arena place a pinned function names (video_core1's word into the trace,
+       80,020, the highest), so tests/engine_identity.py names those words <cart_ram+n> as before; below 85,312, the
+       smallest arena's end (A8_LOG=0). No region: RAM's next place stays after .uninitialized_data, for .bss (ld
+       checks no VMA overlap in a script with overlays) */
+    .usb_bss (cart_ram + 81920) (NOLOAD) : {
+        __usb_bss_start = .;
+        *dcd_rp2040.c.obj(.bss*) *rp2040_usb.c.obj(.bss*) *usbd.c.obj(.bss*) *usbd_control.c.obj(.bss*)
+        *cdc_device.c.obj(.bss*) *msc_device.c.obj(.bss*) *usb_descriptors.c.obj(.bss*) *msc_disk.c.obj(.bss*)
+        __usb_bss_end = .;
+    }
+    ASSERT(__usb_bss_end <= __arena_end, "TinyUSB's .bss runs past the arena (.usb_bss)")
+
+    /* A8PicoCart: the menu's work area (atari_cart.c's errorBuf, fno, atr_buf, namePath: section .arena_work) at the
+       arena's end (arena.h's AR_WORK; 3664 its AR_WORK_SIZE, asserted to end the arena), not crt0's to zero. Above
+       every arena place a pinned function names, as .usb_bss; real symbols: a bus loop's word for atr_buf keeps its
+       name */
+    .arena_work (__arena_end - 3664) (NOLOAD) : { *(.arena_work) __arena_work_end = .; }
+    ASSERT(__arena_work_end == __arena_end, "the menu's work area must end at the arena's end (arena.h's AR_WORK_SIZE)")
 
     /* Start and end symbols must be word-aligned */
     .scratch_x : {
@@ -226,6 +275,21 @@ SECTIONS
         KEEP(*(.heap*))
         __HeapLimit = .;
     } > RAM
+
+    /* A8PicoCart (Task C1): the NES's picture, sound and line set (nes_video.h's NES_RAM: input sections .nes_ram.<f>,
+       a name neither .text*'s nor .data's *(.time_critical*) takes), in RAM past .bss and the empty heap
+       (PICO_HEAP_SIZE 0: no malloc, so nothing grows into it). Copied from flash by nes_open (ov_load(nes),
+       atari_cart.h), not by crt0 (its copy runs at the ring oscillator's clock before the 400/800's cartridge check):
+       only a NES session runs it, never between bc_ssi and a bus loop. Its calls into flash (the 6502, the SDK's divide
+       and memset, the once-a-frame code) go through ld's veneers, which ld puts here with it */
+    .nes_ram : {
+        __slot_ov_nes = .;
+        *(.nes_ram.*)
+        . = ALIGN(4);
+    } > RAM AT > FLASH
+    __load_start_ov_nes = LOADADDR(.nes_ram);
+    __load_stop_ov_nes = LOADADDR(.nes_ram) + SIZEOF(.nes_ram);
+    ASSERT(ADDR(.nes_ram) + SIZEOF(.nes_ram) <= ORIGIN(RAM) + LENGTH(RAM), "the NES's RAM code (.nes_ram) runs past RAM into SCRATCH_X: core 1's and core 0's stacks")
 
     /* .stack*_dummy section doesn't contains any symbols. It is only
      * used for linker to calculate size of stack sections, and assign
