@@ -129,8 +129,8 @@ What it is and its controls: the README's [NES games](../README.md#nes-games).
 - **Where:** `FW/nes/infones/`, upstream's InfoNES files pinned at
   pico-infonesPlus 9be9fbf (`UPSTREAM.md`: the files, every local edit
   numbered, the licences); `FW/nes/nes_port.cpp` (InfoNES's platform
-  calls), `FW/nes/nes_mapper0.cpp` (the mapper table: 0, 1, 2, 3, 4, 7, 66 on
-  one init), `FW/nes/shim/` (three headers upstream's submodules supply);
+  calls), `FW/nes/nes_mapper0.cpp` (the mapper table: one init, whatever the
+  board: `nes_video.c`'s `nes_types` has them, a row a mapper), `FW/nes/shim/` (three headers upstream's submodules supply);
   `FW/nes_video.c`/`.h` (pure C: the views over flash, the boards, grey,
   the packer, the sound level, the iNES check, the timing text),
   `FW/session.c`/`.h` (the session on core 0, all three consoles'), `FW/vpad.c`/`.h` (the

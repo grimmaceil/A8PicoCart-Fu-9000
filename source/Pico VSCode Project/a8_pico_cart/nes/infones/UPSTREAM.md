@@ -26,8 +26,8 @@ the line ends are LF, by this repo's `.gitattributes`): `InfoNES.cpp`,
 `zapper.h`, `LICENSE`.
 
 Not taken: the other mappers, `InfoNES_Mapper.cpp` (its table: ours is
-`../nes_mapper0.cpp`: mappers 0, 1, 2, 3, 4, 7 and 66 on mapper 0's init, edits
-14-16),
+`../nes_mapper0.cpp`: mapper 0 alone, whose init hooks the board
+`../../nes_video.c` plays, edits 14-17),
 `InfoNES_NSF.cpp`, `InfoNES_FDS.cpp`,
 `InfoNES_Region.cpp`, `InfoNES_pAPU_Vrc7.cpp`, and all of upstream's SD card,
 USB, DVI, menu and settings code. The three headers its submodules supply are
@@ -249,6 +249,18 @@ Every change to the files above since the import commit
      out in `step()`. The chip takes it right after `RTI`, and one
      instruction later after `PLP` and `CLI`: here at once after all three
      (`CLI` as upstream). `step()` 19,636 -> 19,388 bytes.
+
+17. The other boards of one latch, and DxROM (2026-12-23; the numbers:
+   `../../nes_video.c`'s `nes_types`):
+   - The mapper's number is read in one place, `nes_type` in `nes_video.c`:
+     `nes_start` clears it in `NesHeader`, so `InfoNES_Reset` always finds
+     mapper 0 and `../nes_mapper0.cpp`'s `MapperTable` has only that. (An
+     old tool's name over bytes 7-15, "DiskDude!", made mapper 1 a 65:
+     bytes 12-15 not all 0 in a header without NES 2.0's mark, and the
+     number is flags 6's four bits, as NESdev's INES page says.)
+   - `mapper/InfoNES_Mapper_000.cpp`: `Map0_Init` gives a board whose latch
+     is below `$8000` (`NES_LOW`) its write as `MapperSram` (`$6000-$7FFF`,
+     after the store to the RAM) and `MapperApu` (`$4018-$5FFF`) too.
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.

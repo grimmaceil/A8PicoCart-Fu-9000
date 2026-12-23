@@ -61,7 +61,7 @@ fire, to go on).
 | `A8V: bad header or record` (v0.3: `A8V: not NTSC APAC`) | A picture mode other than APAC, or a header or first record the cart can't play (no records, no sound rate, a first picture missing): a damaged file or another program's. On v0.3 also a PAL file |
 | `Not an iNES file`, `NES file too short`, `NES file is wrong size` | Not a NES cartridge's file, or a damaged one |
 | `NES file has a trainer` | 512 bytes of extra code before the game: not supported |
-| `NES: mapper 0 1 2 3 4 7 66 only`, `NES: ROM sizes wrong for mapper`, `NES: mapper not supported` | A cartridge the cart can't play ([NES Games](NES-Games.md#games)) |
+| `NES: mapper not supported` (v0.3.22: `NES: mapper 0 1 2 3 4 7 66 only`), `NES: ROM sizes wrong for mapper` | A cartridge the cart can't play ([NES Games](NES-Games.md#cartridge-types)), or a header with a wrong number |
 | `GB: file too short`, `GB: bad header checksum`, `GB: size not as its header says` | Not a Game Boy cartridge's file, or a damaged one |
 | `GB: for Game Boy Color only` | The game doesn't run on a plain Game Boy, which is what the cart plays |
 | `GB: cartridge not supported` | A mapper that the cart doesn't have: MBC6, MBC7, TAMA5, the camera ([Game Boy Games](Game-Boy-Games.md#games)) |

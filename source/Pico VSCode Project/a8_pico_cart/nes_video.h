@@ -44,16 +44,17 @@ extern uintptr_t nes_prg[72];
 extern uintptr_t nes_chr[24];
 #define NES_TILE(ch, t12)	((const uint8_t *)(nes_chr[(((ch) + 1) >> 5) + ((ch) >> 6) + (t12)] + ((ch) << 4)))
 #define NES_PPU(a)			((uint8_t *)(nes_chr[((((a) >> 4) + 1) >> 5) + ((a) >> 10)] + ((a) & 0xFFF)))
-// The cartridge (nes_video.c, Tasks D3-D5): its board's type from the header (mappers 0, 2, 3, 7, 66: one latch at
-// $8000-$FFFF each; 1: MMC1's serial port; 4: MMC3's registers), over the file's sector list (nes_start's). nes_map takes the type, the list
+// The cartridge (nes_video.c, Tasks D3-D5): its board's type from the header (nes_types: most of them one latch;
+// 1: MMC1's serial port; 4: MMC3's registers), over the file's sector list (nes_start's). nes_map takes the type, the list
 // and, for a board with graphics RAM, vram (PPURAM's first 8K, which the graphics view's words then point into); it
 // fills no word: the mapper's init (Map0_Init, inside InfoNES_Reset after the name tables' setup) calls nes_on, the
 // board's power-on, which fills the views and returns the board's write: MapperWrite, a 6502 write to $8000-$FFFF
 // (K6502_rw.h), the banks, each slot whose bank changed refilled from the list, and the name tables where the board
-// sets them (mapper 7, MMC1, MMC3). nes_f: the row's flags (nes_video.c's nes_types) and the header's four screens; the
+// sets them. nes_f: the row's flags (nes_video.c's nes_types) and the header's four screens; the
 // 6502 core reads NES_MMC1 (K6502_rw.h: a read-modify-write passes MMC1 its old value), Map0_Init NES_MMC3 (MapperHSync is
-// nes_hsync, MMC3's scan line counter)
-enum { NES_P16 = 1, NES_CROM = 2, NES_CRAM = 4, NES_ONE = 8, NES_MMC1 = 16, NES_MMC3 = 32, NES_4SCR = 64 };
+// nes_hsync, MMC3's scan line counter) and NES_LOW (a latch below $8000: the board's write is MapperSram, a write to
+// $6000-$7FFF, and MapperApu, one to $4018-$5FFF, too)
+enum { NES_P16 = 1, NES_CROM = 2, NES_CRAM = 4, NES_ONE = 8, NES_MMC1 = 16, NES_MMC3 = 32, NES_4SCR = 64, NES_LOW = 128 };
 extern uint8_t nes_f;
 void nes_map(const uint8_t hdr[16], const uint16_t *list, uintptr_t base, uintptr_t vram);
 void (*nes_on(void))(uint16_t a, uint8_t v);

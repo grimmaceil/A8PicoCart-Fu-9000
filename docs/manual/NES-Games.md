@@ -11,7 +11,7 @@ of the repository's `docs/TEST-LOG.md`.
 - **Files:** iNES cartridge files, `.NES` (with the `NES\x1A` header), up
   to 1 MB, copied to the drive like any other. The menu lists them;
   RETURN or fire plays one. No `.FDS`, `.NSF` or `.UNF`.
-- **Mappers:** 0, 1 (MMC1), 2, 3, 4 (MMC3), 7 and 66. Any other gets
+- **Mappers:** the [cartridge types](#cartridge-types) below. Any other gets
   [a message](Troubleshooting.md#messages) and nothing starts.
 - **The picture:** grey (HIP: GTIA 9 and 10 on alternate fields), one NES
   line to one Atari line, 224 lines on NTSC, 239 on PAL, about 30 pictures
@@ -21,6 +21,27 @@ of the repository's `docs/TEST-LOG.md`.
   screen on another line than a NES. The emulator is always an NTSC NES, one NES frame an Atari
   field (60 a second on NTSC, 50 on PAL): a PAL game runs a fifth fast on
   an NTSC Atari, an NTSC game a sixth slow on a PAL one.
+
+## Cartridge types
+
+The iNES header's mapper number says which board the game was on. An old
+tool's name in the header ("DiskDude!") is seen and its false number not
+believed.
+
+| Mapper | Board, games |
+|---|---|
+| 0, 1, 2, 3, 4, 7, 66 | NROM, MMC1, UxROM, CNROM, MMC3, AxROM, GxROM: most of what was sold |
+| 11 | Color Dreams, Wisdom Tree (Crystal Mines, Bible Adventures) |
+| 34 | BNROM (Deadly Towers) and NINA-001 (Impossible Mission II) |
+| 41, 228 | Caltron 6-in-1; Cheetahmen II (Action 52 is bigger than 1 MB: not) |
+| 71, 232 | Camerica (Fire Hawk, Bee 52, Dizzy); the Quattro cartridges |
+| 79, 113, 146 | American Video Entertainment, Sachen (Krazy Kreatures, F-15 City War) |
+| 206 | DxROM, MMC3's forerunner |
+| 38, 70, 86, 87, 89, 93, 94, 101, 140, 152, 180, 184, 240 | Japanese and Asian boards of one or two chips (86 without its speech chip) |
+
+Tried so far, on the PC and in the simulator: a made-up cartridge of every
+type, and games of 11, 34 (NINA-001), 41, 71, 79, 113, 228 and 232. On an
+Atari: 0, 1, 2, 4 and 66.
 
 ## Controls
 

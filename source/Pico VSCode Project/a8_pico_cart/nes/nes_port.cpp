@@ -54,6 +54,7 @@ int nes_start(const uint8_t hdr[16], const uint16_t *list, uintptr_t base)
 	InfoNES_SetRegion(INFONES_REGION_NTSC);
 	InfoNES_Init();						// RAM, SRAM, PPURAM, SPRRAM: nes_alloc (the reset below takes the sound's 40 bytes)
 	memcpy(&NesHeader, hdr, 16);
+	NesHeader.byInfo1 &= 15, NesHeader.byInfo2 = 0;	// mapper 0 for InfoNES_Reset: nes_map alone reads the number (nes_type's rules)
 	// the cartridge (nes_video.c): its type and list for the views, the program in place, the graphics in place or, a
 	// board with graphics RAM, PPURAM's first 8K (InfoNES_SetupPPU's pattern tables, cleared by the reset below); the
 	// views filled by the reset's mapper init (Map0_Init: nes_on, the board's power-on: a latch's 0, MMC1's reset), before

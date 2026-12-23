@@ -60,7 +60,8 @@ core 1 serves its picture and sound through the cart's video transport to a
 6502 player in the Atari's RAM. Every cart feature stays.
 
 - **What plays:** iNES files (`.NES` with the `NES\x1A` header) of mappers
-  0, 1 (MMC1), 2, 3, 4 (MMC3), 7 and 66, up to 1 MB (1,048,592 bytes), read in place
+  0, 1 (MMC1), 2, 3, 4 (MMC3), 7 and 66, and since 2026-12-23 of
+  [these too](docs/manual/NES-Games.md#cartridge-types), up to 1 MB (1,048,592 bytes), read in place
   from the cart's flash; other files get the menu's message. The picture
   one NES line to one Atari line: 224 lines on NTSC (NES lines 8-231), 239
   on PAL (0-238); across, NES columns 8-247 (240 of 256) to the line's 160
@@ -69,8 +70,8 @@ core 1 serves its picture and sound through the cart's video transport to a
 - **On the owner's 800 and 800XL** (NTSC): mapper 0 games (Pac-Man,
   Galaga) up to v0.0.17, 0 underruns; Contra, Super Mario Bros / Duck Hunt
   and Tetris (mappers 2, 66, 1) on the 800 with v0.0.23; Super Mario Bros 3
-  (mapper 4) on the 800 with v0.0.26, 15.8 minutes, 0 underruns. Mappers 3
-  and 7 have run only in the host emulator and the simulations. No PAL
+  (mapper 4) on the 800 with v0.0.26, 15.8 minutes, 0 underruns. The other
+  mappers have run only in the host emulator and the simulations. No PAL
   machine has run it.
 - **Controls:** two NES pads, port 1's and port 2's.
 

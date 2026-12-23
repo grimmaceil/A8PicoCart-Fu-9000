@@ -37,11 +37,13 @@ void Map0_Init()
   SRAMBANK = SRAM;
 
   /* ROM Banks and PPU Banks: none, the program ROM is read through nes_prg and the graphics through nes_chr (ROM in
-     place or the cartridge's graphics RAM). Write to Mapper: the board's (A8PicoNES, UPSTREAM.md edits 14, 15:
-     nes_video.c's engine, mappers 0, 1, 2, 3, 4, 7, 66 through this init), after its power-on (nes_on: a latch's 0,
-     MMC1's reset), which fills the views and sets mapper 7's one screen or MMC1's name tables (after
-     InfoNES_SetupPPU's header mirroring) */
+     place or the cartridge's graphics RAM). Write to Mapper: the board's (A8PicoNES, UPSTREAM.md edits 14, 15, 17:
+     nes_video.c's engine, every mapper of its through this init), after its power-on (nes_on: a latch's 0,
+     MMC1's reset), which fills the views and sets the name tables where the board does (after
+     InfoNES_SetupPPU's header mirroring); a latch below $8000: the writes to $6000-$7FFF and $4018-$5FFF too */
   MapperWrite = nes_on();
+  if (nes_f & NES_LOW)
+    MapperSram = MapperApu = MapperWrite;
 
   /* Set up wiring of the interrupt pin */
   K6502_Set_Int_Wiring(1, 1);

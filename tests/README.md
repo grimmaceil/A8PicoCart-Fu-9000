@@ -1023,6 +1023,11 @@ Task D5's is `NES_SMB3` (Super Mario Bros 3 (U) (PRG 1), 393,232,
 core: every latch 0-255 to the line its handler's bank switch shows from,
 the level (left without `$E000`: entered again at once), I, `CLI`, `PLP`,
 `RTI`, and `$E000` taking a waiting one back.
+`nes/boards.h` is a model of the other boards, each written from its NESdev
+page: `test_nes.c` holds the engine's views to it under random writes until
+every bank of a full-size file has been seen, and `nes/test_boards.cpp` runs
+a made-up cartridge of each through the 6502 core, whose stores must reach
+the latch at `$4100`, `$6000` or `$8000`.
 
 ## The Game Boy's and the 2600's cores: `cores/run.sh`
 

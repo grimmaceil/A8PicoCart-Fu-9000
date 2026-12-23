@@ -232,7 +232,7 @@ gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bigcart.c" -o "$OUT/t
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bank3.c" -o "$OUT/test_bank3"
 "$OUT/test_bank3"
 # the NES cartridge's conversions (nes_video.c): the display list, the HIP packer, the sound level, the iNES check,
-# the boards (mappers 0, 1, 2, 3, 4, 7, 66: the program's flat view and the graphics view over a sector list, ROM or RAM,
+# the boards (mappers 0, 1, 2, 3, 4, 7, 66 and nes/boards.h's: the program's flat view and the graphics view over a sector list, ROM or RAM,
 # against a model of each board from its NESdev page under random writes; MMC1's serial loads, resets, every mode,
 # read-modify-writes as the hardware's two writes; MMC3's scan line counter over whole frames), the busy-time statistics, the player's record pointers; the
 # virtual pad (vpad.c): the record (the ten registers, Task E3) to both ports' pads (v0.0.20's rule with no Joy2B+,
@@ -254,14 +254,14 @@ for t in "cores/run.sh self" gb/run_gb.sh vcs/run_vcs.sh; do
 done
 # ... and the emulator itself (nes/infones, nes/nes_port.cpp) on the host: the 6502 core's twelve read-modify-writes
 # on a mapper register (nes/test_rmw.cpp, made-up files: MMC1 takes the old value, UxROM the new); MMC3's IRQ through it
-# (nes/test_irq.cpp: every latch's line, the level, I, the acknowledge); then a game of the
+# (nes/test_irq.cpp: every latch's line, the level, I, the acknowledge); a store to each other board's latch (nes/test_boards.cpp); then a game of the
 # user's, its sectors scattered: every picture's lines in order, a sound sample a scan line (NES_ROM names the game;
 # SKIP without it); then the banked games of Tasks D3-D5, each by its size and CRC-32 (SKIP without it), 1,500
 # frames (Start at 310, 610, 910, 1210: into play, a pause, play): NES_CONTRA, Contra (U) (mapper 2, graphics RAM),
 # NES_SMBDH, Super Mario Bros - Duck Hunt (U) (mapper 66), NES_TETRIS, Tetris (U) [!] (mapper 1, MMC1), NES_SMB3, Super
 # Mario Bros 3 (U) (PRG 1) (mapper 4, MMC3)
 gcc -std=c11 -O2 -c "$FW/nes_video.c" -o "$OUT/nes_video_rmw.o"
-for t in test_rmw test_irq; do
+for t in test_rmw test_irq test_boards; do
 	g++ -std=gnu++17 -O2 -DNDEBUG -I"$HERE/nes/shim" -I"$FW/nes" -I"$FW/nes/infones" -I"$FW/nes/shim" -I"$FW" \
 		"$FW/nes/infones/InfoNES.cpp" "$FW/nes/infones/K6502.cpp" "$FW/nes/infones/InfoNES_pAPU.cpp" \
 		"$FW/nes/nes_mapper0.cpp" "$FW/nes/nes_port.cpp" "$HERE/nes/$t.cpp" "$OUT/nes_video_rmw.o" -o "$OUT/$t"
