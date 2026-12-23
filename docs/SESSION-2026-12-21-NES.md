@@ -3,8 +3,8 @@
 **The plan in force (written later the same day, the user's order): `docs/superpowers/plans/2026-12-21-ram-then-nes-cartridges.md`.**
 **Newest (2026-12-23):** the lock-up's record says the flash stopped answering
 (all zeros) with a session at 125 MHz. v0.0.26 (md5 `ab194800`, on the cart)
-keeps it at 62.5: TEST-LOG's top row. Next: a long SMB3 session on the 800,
-ESC, then `/NESTIME.TXT`; if it locks up again, `/VIDTRACE.TXT`'s `FAULT`.
+keeps it at 62.5: 15.8 minutes of SMB3 on the user's 800, 0 underruns, no
+lock-up (TEST-LOG's top row).
 
 **Before it (2026-12-22, evening):** Super Mario Bros 3 locks up core 0 on the 800
 (v0.0.24, three times; a HardFault's shape, cause not known). v0.0.25 (md5
