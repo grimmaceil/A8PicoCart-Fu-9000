@@ -6,7 +6,8 @@ v0.0.17 passed (the 800, Galaga: 0 underruns, misses a drawn frame 21,969 ->
 1,630, mean busy 13,179 -> 10,678 us, ESC back to the menu). **v0.0.23 (md5
 `082fd60b`) is on the NES cart; Super Mario
 Bros / Duck Hunt ran 6 min on the 800 with 0 underruns (mean 8,943 us).**
-Still to be confirmed by the user, how they looked and played: Contra,
+The user: all three played fine (a one-button joystick: B is SHIFT). Done:
+Contra,
 Super Mario Bros / Duck Hunt and Tetris two minutes each, each ended with ESC
 (`/NESTIME.TXT` holds only the last session: read it after each, or note the
 last game), 0 underruns; a plain stick, P, ESC; a Joy2B+ if there is one
