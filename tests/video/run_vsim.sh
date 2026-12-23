@@ -7,7 +7,8 @@
 # FILE.expect beside it (tests/video/mkclip.py); noexpect, for any other .A8V,
 # checks the structure alone. run_tests.sh runs it on the made-up clips and
 # video/SAMPLE.A8V. The NES cartridge's session: run_vsim.sh "$NES_ROM" 600 source=nes [reset=FRAME] [pause=FRAME]
-# [slow=US] [quit=FRAME] [key=...] [float=...] (without NES_ROM: SKIP).
+# [slow=US] [quit=FRAME] [key=...] [float=...] (without NES_ROM: SKIP). The Game Boy's and the 2600's: GAME.gb 600 source=gb,
+# GAME.a26 600 source=a26, the same options and set=z-=lrc[@FRAME] (made-up games: tests/gb/mkgb.py DIR, tests/vcs/mka26.py DIR).
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 FW="$HERE/../../source/Pico VSCode Project/a8_pico_cart"
@@ -20,6 +21,7 @@ done
 for u in "$HERE/vsim.c" "$FW/nes_video.c" "$FW/cvideo.c" "$FW/vpad.c" "$FW/video.c" "$FW/inflate.c"; do
 	gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/$(basename "$u" .c).o"
 done
+for u in "$FW"/gb/*.c "$FW"/vcs/*.cpp; do gcc -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/$(basename "${u%.*}").o"; done	# (the two cores)
 g++ "$OUT"/*.o -lm -o "$OUT/vsim"
 "$OUT/vsim" "$@"
 rm -rf "$OUT"
