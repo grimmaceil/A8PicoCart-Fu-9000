@@ -1,8 +1,9 @@
 # A8PicoCart Fu 9000: the docs
 
-**Corrected 2026-12-22 (A8PicoNES):** start a session with
-[SESSION-2026-12-21-NES.md](SESSION-2026-12-21-NES.md), the NES version's hand-off; the cart's last
-is [SESSION-2026-12-21.md](SESSION-2026-12-21.md). The rest of this page is from 2026-12-13, with
+**Corrected 2026-12-23:** start a session with
+[SESSION-2026-12-23.md](SESSION-2026-12-23.md). Before it: the NES version's hand-off,
+[SESSION-2026-12-21-NES.md](SESSION-2026-12-21-NES.md), and the cart's,
+[SESSION-2026-12-21.md](SESSION-2026-12-21.md). The rest of this page is from 2026-12-13, with
 rows added.
 
 What each document is for. **Start a new session with
