@@ -1,7 +1,8 @@
 #!/bin/bash
 # The 2600 core (vcs/) in tests/cores' harness, on the PC and on the Cortex-M0+:
 #   - mka26.py's made-up cartridges, every pixel of their lines against what the TIA's rules give: a colour a line, NUSIZ, RESP0 in mid-picture,
-#     HMOVE, the playfield, the 15 collisions, the switches, the paddles, two tones, a bank's mark for each board; on the four Ataris
+#     HMOVE, the playfield, the 15 collisions, the switches, the paddles, all of AUDC's tones, a bank's mark for each board; on the four
+#     Ataris; and what the rules leave open or was wrong here at first ("odd"), as Stella 7.0 shows it (vcs/UPSTREAM.md: the comparison)
 #   - with A26_DIR (a folder of the user's own games, *.bin or *.a26, never in the repo; without it SKIP): the speed gate's games, known by
 #     their CRC-32, 300 frames of random play: all pictures and all sound as below, the same on both, and THE SPEED GATE
 # Usage (Linux/WSL):  [A26_DIR=/path/to/games] tests/vcs/run_vcs.sh [host]       host: without the M0+'s runs
@@ -34,7 +35,7 @@ names="$(python3 "$HERE/mka26.py" "$T")"
 for n in $names; do
 	[ $n = pal ] || look $n 9
 done
-python3 "$HERE/mka26.py" sound "$T/tia/sound.bin"
+for n in tia tone2 tone3 tone6 tone8 tone12; do python3 "$HERE/mka26.py" sound $n "$T/$n/sound.bin"; done
 # the sticks, the other button, START (RESET) and SELECT; the keys L, R, C flip both difficulties and the colour
 SCRIPT="1:0=A7 1:2=0 1:3=6 2:k=0 3:k=28 4:k=12" look tia 9 porta=A7 trig1=0 consol=6 sw=F7
 SCRIPT="1:0=5C 1:1=0 1:3=5 2:k=28 3:k=28" look tia 9 porta=5C trig0=0 consol=5
@@ -53,24 +54,24 @@ BIN="$T/host" bash "$RUN" vcs host "$T/tape" 1 > "$T/log" 2>&1 && fail "8448 byt
 
 ON="host arm"; [ "$1" != host ] || ON=host
 export SCRIPT="1:r=1"
-for n in tia dpc e7 3f512k; do both $n "$T/$n.a26" 60; done
+for n in tia odd tone3 dpc e7 3f512k; do both $n "$T/$n.a26" 60; done
 
 # CRC-32, pictures, sound, whose
 GAMES="
-FF7ED640 a4a5db9a 54ddb537 Congo Bongo
-B60AB310 da2ef623 89246902 Thwocker
-E127C012 d2c4633f 5ac29e07 Robot Tank
-3FEB39B1 5b94ba21 6ee52393 Activision Decathlon
-123F2A0B 4e79f018 7892847d Space Shuttle
-097CE7AD 7707c015 a9a7d5d8 Pitfall II
-5C5447B9 e2066a91 fdfb36eb Midnight Magic
-C183FBBC 9b5e81ef 41be12d8 BurgerTime
-D28AFB2C dc12881b fa424989 Tapper
-8B932A9E a61e0161 c77d632d Othello
-21827056 3235668f befc916c Track and Field
-2B87850E b35709eb 659c0144 Solaris
-9C326A97 cd7b6375 fb8baff7 Combat
-42AD47BF ead17ea1 056ff20d Pitfall!
+FF7ED640 0cfa4167 295d3687 Congo Bongo
+B60AB310 3d919d91 a7d06962 Thwocker
+E127C012 d2c4633f e241214a Robot Tank
+3FEB39B1 0e2f68e9 ffc98be3 Activision Decathlon
+123F2A0B e9707ab8 e5d18f4d Space Shuttle
+097CE7AD aa85afa2 e07f1ed0 Pitfall II
+5C5447B9 e2066a91 7b6c093b Midnight Magic
+C183FBBC 9b5e81ef 5c727bc8 BurgerTime
+D28AFB2C 2e89475d 7720bba9 Tapper
+8B932A9E 9483f7a1 970a618d Othello
+21827056 3235668f 236118f4 Track and Field
+2B87850E b35709eb 8e76e98c Solaris
+9C326A97 cd7b6375 96f2a109 Combat
+42AD47BF ead17ea1 499f029d Pitfall!
 "
 [ -d "$A26_DIR" ] || { echo "SKIP vcs's games: set A26_DIR"; exit 0; }
 python3 -c '

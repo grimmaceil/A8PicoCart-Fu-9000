@@ -3,13 +3,13 @@
     mka26.py DIR                           writes DIR/NAME.a26 for each, prints the names
     mka26.py NAME FRAME.ppm [KEY=VALUE..]  checks a frame that tests/cores/run.sh wrote of it. first=23 the TIA line of row 0; hues=, 16 hex digits,
                                            the hue shown for each; the inputs it ran on, in hex: porta=FF trig0=1 trig1=1 consol=7 sw=3F pot=E4,E4,E4,E4
-    mka26.py sound sound.bin               checks the two tones of tia.a26
+    mka26.py sound NAME sound.bin          checks its two tones, all frames but the first two
 What a line must be is worked out here by painting spans, from the TIA's documented rules and numbers, not the way the core makes it:
 a write that ends at CPU cycle T comes at pixel 3 T - 68; RESPx there puts a player 5 pixels on, RESMx and RESBL a missile or the ball 4;
 in the blank a player is at 3, the others at 2."""
 import sys
 
-VSYNC, VBLANK, WSYNC, NUSIZ0, NUSIZ1, COLUP0, COLUP1, COLUPF, COLUBK, CTRLPF, REFP0 = 0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11
+VSYNC, VBLANK, WSYNC, RSYNC, NUSIZ0, NUSIZ1, COLUP0, COLUP1, COLUPF, COLUBK, CTRLPF, REFP0 = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
 PF0, PF1, PF2, RESP0, RESP1, RESM0, RESM1, RESBL, AUDC0, AUDC1, AUDF0, AUDF1, AUDV0, AUDV1, GRP0, GRP1 = range(13, 29)
 ENAM0, ENAM1, ENABL, HMP0, HMP1, HMM0, HMM1, HMBL, VDELP0, VDELP1, VDELBL, RESMP0, RESMP1, HMOVE, HMCLR, CXCLR = range(29, 45)
 LDA, STA = 0xAD, 0x8D       # with an address
@@ -99,18 +99,23 @@ CX = [(0, 2, 0x4000), (1, 2, 0x8000), (0, 3, 0x2000), (1, 3, 0x1000), (0, 5, 0x0
       (2, 5, 0x0080), (2, 4, 0x0040), (3, 5, 0x0020), (3, 4, 0x0010), (4, 5, 0x0008), (0, 1, 0x0002), (2, 3, 0x0001)]
 # ... the 15 pairs of P0, P1, M0, M1, BL, PF, and each one's bit when bits 7, 6 of CXM0P ... CXPPMM are put together
 B, C0, C1, CF = 0x84, 0x46, 0xD8, 0x2A      # a background and the other three registers' colours
-TONES = (4, 3, 15), (1, 1, 8)               # AUDC, F, V
+TONES = {'tia': ((4, 3, 15), (1, 1, 8)), 'tone2': ((2, 1, 15), (15, 1, 8)), 'tone3': ((3, 1, 15), (7, 1, 8)), 'tone6': ((6, 1, 15), (14, 1, 8)),
+         'tone8': ((8, 1, 15), (9, 1, 8)), 'tone12': ((12, 1, 15), (10, 1, 8))}               # each channel's AUDC, F, V
 
 
-def tia(inp):
-    r = Rom(0xF000)
-    for i, v in enumerate(TONES):
-        r.poke((AUDC0 + i, v[0]), (AUDF0 + i, v[1]), (AUDV0 + i, v[2]))
+def black(r):                   # the lines to 22 with everything off
     r.frame()
     r.poke((VBLANK, 2), (NUSIZ0, 0), (NUSIZ1, 0), (CTRLPF, 0), (PF0, 0), (PF1, 0), (PF2, 0)), r.next()
     r.poke((GRP0, 0), (GRP1, 0), (GRP0, 0), (ENAM0, 0), (ENAM1, 0), (ENABL, 0), (VDELP0, 0), (REFP0, 0)), r.strobe(HMCLR), r.next()
     r.poke((COLUP0, C0), (COLUP1, C1), (COLUPF, CF), (COLUBK, B)), r.next()
     r.skip(22), r.poke((VBLANK, 0)), r.next()
+
+
+def tia(inp):
+    r = Rom(0xF000)
+    for i, v in enumerate(TONES['tia']):
+        r.poke((AUDC0 + i, v[0]), (AUDF0 + i, v[1]), (AUDV0 + i, v[2]))
+    black(r)
 
     # a colour a line, all 16 hues (bit 0 is dropped)
     for i in range(24):
@@ -145,12 +150,12 @@ def tia(inp):
     r.strobe(HMOVE), r.next(B, *moved[::2], (0, 8, 0))          # nothing moves; the blank's 8 pixels more
     r.strobe(HMOVE, 73), r.next(B, *moved[::2])                 # late: no longer blank, and all 8 further left from the next line on
     r.poke((HMP0, 0x70), t=40), r.next(B, (12, 1, C0), (62, 1, C0), (90, 1, CF))
-    r.strobe(HMOVE, 40), r.next(B, (12, 1, C0), (62, 1, C0), (90, 1, CF))               # in mid-line: its pulses are over before the blank
+    r.strobe(HMOVE, 44), r.next(B, (12, 1, C0), (62, 1, C0), (90, 1, CF))               # in mid-line: its pulses are over before the blank
     r.poke((GRP0, 0), (ENABL, 0)), r.strobe(HMCLR), r.next(B, (62, 1, C0))
     # HMM0 changed at the pulse before its last: it never stops, 17 pixels a line (Cosmic Ark's stars), in four shapes
     r.poke((HMM0, 0x70)), r.strobe(RESM0, 54), r.next()                                 # 98
-    r.strobe(HMOVE), r.poke((HMM0, 0x60), t=24), r.next(B, (0, 8, 0))                   # 91: not seen
-    r.next(B, (74, 1, C0)), r.next(B, (57, 1, C0)), r.next(B, (39, 2, C0)), r.next(B)   # 74, 57, 40, 23
+    r.strobe(HMOVE), r.poke((HMM0, 0x60), t=24), r.next(B, (0, 8, 0), (90, 2, C0))      # 91: one at 4 n + 3 starts a pixel early
+    r.next(B), r.next(B, (57, 1, C0)), r.next(B, (40, 1, C0)), r.next(B, (22, 2, C0))   # 74: one at 4 n + 2 isn't seen; 57, 40, 23
     r.strobe(HMOVE), r.next(B, (13, 1, C0), (0, 8, 0))                                  # 4 pulses more, then 14 anew
     r.poke((ENAM0, 0), (PF1, 0xFF)), r.strobe(HMCLR), r.next()
 
@@ -227,6 +232,95 @@ def tia(inp):
     for i, at in enumerate(tables):
         r.code[at:at + 2] = bytes((r.here() & 255, r.here() >> 8))
         r.b(*[(0xFF, 0xFF, 2, 2, 2, 0xFF)[i] if i in k[:2] else 0 for k in CX])
+    rom = bytearray(4096)
+    r.put(rom, 0)
+    return rom, r
+
+
+def odd(_):
+    """What the books don't say, or was wrong here at first: each line as Stella 7.0 shows it"""
+    r = Rom(0xF000)
+    black(r)
+    r.poke((COLUBK, B)), r.strobe(RESP0, 30), r.strobe(RESM1, 35), r.next(B)            # pixels 27, 41
+    # NUSIZ0 changed inside the copy: its bits, $B5, go on in the new size, on the grid of the old start
+    r.poke((GRP0, 0xB5)), r.next(B, *bits(27, 0xB5, C0))
+    for n, m, t, *px in ((0, 5, 33, (27, 1), (29, 2), (32, 1), (34, 2)), (0, 7, 34, (27, 1), (29, 2), (32, 1), (34, 1)),
+                         (5, 0, 34, (28, 2), (32, 4), (37, 1), (39, 1)), (7, 0, 36, (28, 4), (36, 7), (44, 1), (46, 1)),
+                         (5, 7, 35, (28, 2), (32, 4), (38, 2), (44, 4)), (7, 5, 37, (28, 4), (36, 8), (46, 2), (50, 2))):
+        r.poke((NUSIZ0, n)), r.poke((NUSIZ0, m), t=t), r.next(B, *[(x, w, C0) for x, w in px])
+    r.poke((NUSIZ0, 0), (GRP0, 0)), r.next(B)
+    # a missile's strobe while it shows: 8 pixels start again at the half they are in, 4 at once; then the strobe's own
+    for n, t, w in (0x30, 37, 10), (0x30, 38, 9), (0x20, 37, 6), (0x30, 40, 8):
+        r.poke((NUSIZ1, n), (ENAM1, 2)), r.strobe(RESM1, t), r.next(B, (41, w, C1))
+        r.next(B, (3 * t - 64, 1 << (n >> 4), C1)), r.poke((ENAM1, 0)), r.strobe(RESM1, 35), r.next(B)
+    # a strobe near the line's end: the new copy isn't begun in that line, so its rest isn't in the next one
+    r.poke((NUSIZ1, 0), (GRP0, 0xFF)), r.strobe(RESP0, 73), r.next(B, (27, 8, C0))      # 156
+    r.poke((COLUPF, C0)), r.next(B, (156, 4, C0))
+    r.poke((COLUPF, CF)), r.next(B, (156, 8, C0))               # (a colour changed: else Stella shows the line before again)
+    # ... unless it was on its way there already, or NUSIZ0 comes in the next line: that one's own rest is seen
+    r.poke((NUSIZ0, 5), t=40), r.strobe(RESP0, 73), r.next(B, (0, 4, C0), (157, 3, C0))
+    r.poke((COLUPF, C0)), r.next(B, (0, 13, C0), (157, 3, C0))
+    r.poke((COLUPF, CF)), r.poke((NUSIZ0, 0), t=40), r.strobe(RESP0, 60), r.next(B, (0, 13, C0)), r.next(B, (117, 8, C0))
+    r.strobe(RESP0, 73), r.next(B, (117, 8, C0)), r.poke((NUSIZ0, 5), t=40), r.next(B, (157, 3, C0))
+    r.poke((COLUPF, C0)), r.next(B, (0, 13, C0), (157, 3, C0)), r.poke((COLUPF, CF)), r.poke((NUSIZ0, 0), t=40), r.next()
+    # an HMOVE late in the line: 3 of its 15 pulses come in the next blank; this line goes on where it was, with what is written after it
+    r.strobe(RESP0, 66), r.poke((GRP0, 0)), r.next(), r.poke((HMP0, 0x70)), r.strobe(HMOVE, 58), r.poke((GRP0, 0xFF)), r.poke((COLUBK, 0x30))
+    r.next(B, (136, 24, 0x30), (135, 8, C0)), r.poke((COLUBK, B)), r.next(B, (132, 8, C0)), r.strobe(HMCLR), r.next()
+    # VBLANK amid a line: what it blanks is black
+    r.poke((VBLANK, 2), t=40), r.next(B, (53, 107, 0)), r.poke((VBLANK, 0), t=50), r.next(B, (0, 83, 0), (132, 8, C0))
+    # the ball strobed near the longer blank's end, amid an HMOVE's pulses: three are still to come, for this very line
+    r.poke((HMBL, 0x70), (CTRLPF, 0x20)), r.next()
+    r.strobe(HMOVE), r.poke((ENABL, 2)), r.strobe(RESBL, 21), r.next(B, (7, 4, CF), (0, 8, 0), (132, 8, C0))
+    r.poke((CTRLPF, 0), (ENABL, 0)), r.strobe(HMCLR), r.next()
+    # RSYNC: the line ends there, and the objects have moved left by what it lacks
+    r.strobe(RESP0, 60), r.next(B), r.next(B, (117, 8, C0))
+    r.strobe(RSYNC, 50), r.want.update({r.line: paint(B, (85, 75, 0))})
+    r.line, r.t = r.line + 1, -1
+    r.next(B, (32, 8, C0)), r.poke((GRP0, 0)), r.next(B)
+    # a missile let go by a player 2 wide: 7 pixels on
+    r.poke((NUSIZ0, 5), (RESMP0, 2)), r.strobe(RESP0, 30), r.next(B)
+    r.poke((RESMP0, 0), (ENAM0, 2)), r.next(B, (34, 1, C0)), r.poke((ENAM0, 0), (NUSIZ0, 0)), r.next()
+    # the longer blank's 8 pixels: no object is seen there, but the pulses take each through its first pixels, and they collide
+    r.strobe(RESP0, 10), r.strobe(RESP1), r.next(B)             # both 3
+    r.pad(40), r.poke((GRP0, 0x80), (GRP1, 0x80)), r.strobe(CXCLR), r.next(B)
+    r.strobe(HMOVE), r.pad(30), r.poke((GRP0, 0), (GRP1, 0)), r.next(B, (0, 8, 0))
+    r.b(0xA5, 7, 0x29, 0x80), r.strobe(COLUBK), r.next(0x80)    # LDA CXPPMM, AND #$80
+    # the timer: past 0 it is down one a cycle; once read, one every 8 cycles again, in step with its start
+    r.b(0xA9, 1), r.op(STA, 0x295), r.pad(40), r.op(LDA, 0x284), r.next()               # TIM8T
+    for t, v in (3, 0xE0), (9, 0xDA), (16, 0xD0):
+        r.strobe(COLUBK), r.pad(t), r.op(LDA, 0x284), r.next(v)
+    r.strobe(COLUBK), r.next(0xC6)
+    # ... and set in the very cycle it passes 0 it goes on by the cycle, until read
+    r.b(0xA9, 1, 0xA2, 0x60), r.op(STA, 0x295)
+    r.t = 0
+    r.pad(5), r.op(0x8E, 0x295), r.pad(20), r.op(LDA, 0x284), r.next()                  # STX TIM8T 9 cycles later
+    r.strobe(COLUBK), r.next(0x60 - 15)
+    # two of the opcodes nobody meant to be: LXA, ANE with the 6507's usual constant
+    r.b(0xA9, 0, 0xAB, 0x5A), r.strobe(COLUBK), r.next(0x4A), r.b(0xA9, 0, 0xA2, 0xFE, 0x8B, 0x76), r.strobe(COLUBK), r.next(0x66)
+    # a read of the TIA leaves its low 6 bits as they were on the bus: a pointer's last byte, an address's
+    for a in 0x2502, 0x2C02:
+        r.b(0xA9, a & 255, 0x85, 0x90, 0xA9, a >> 8, 0x85, 0x91, 0xA0, 0, 0xB1, 0x90, 0x29, 0x3F), r.next()                 # LDA ($90),Y
+        r.strobe(COLUBK), r.next(a >> 8)
+    r.b(0xA5, 0x0E, 0x29, 0x3F), r.strobe(COLUBK), r.next(0x0E)
+    # a paddle that isn't there never charges (VBLANK lets none go here)
+    r.b(0xA5, 8, 0x29, 0x80), r.strobe(COLUBK), r.next(0)
+    # the playfield written amid PF1's own pixels, at each phase of its 4-pixel steps
+    r.poke((COLUBK, B), (COLUPF, CF), (CTRLPF, 0), (PF1, 0)), r.next()
+    for t, x in (30, 24), (31, 28), (32, 32), (33, 36):
+        r.poke((PF1, 0)), r.poke((PF1, 0xFF), t=t), r.next(B, (x, 48 - x, CF), (96, 32, CF))
+    r.end()
+    rom = bytearray(4096)
+    r.put(rom, 0)
+    return rom, r
+
+
+def tones(name):
+    """Two tones, a colour to know the frame by"""
+    r = Rom(0xF000)
+    for i, v in enumerate(TONES[name]):
+        r.poke((AUDC0 + i, v[0]), (AUDF0 + i, v[1]), (AUDV0 + i, v[2]))
+    black(r)
+    r.poke((COLUBK, B)), r.next(B), r.end()
     rom = bytearray(4096)
     r.put(rom, 0)
     return rom, r
@@ -331,18 +425,24 @@ def dpc(_):
 
 W = 0x100
 ROMS = {
-    'tia': tia, 'pots': pots, 'pal': pal, 'dpc': dpc,
+    'tia': tia, 'odd': odd, **{n: lambda _, n=n: tones(n) for n in TONES if n != 'tia'}, 'pots': pots, 'pal': pal, 'dpc': dpc,
     '2k': lambda _: marks(2048 + 2048, 0xF800, (0,), [([0xF610], M[1]), ([0xFFF0], M[2])], [(0xE10, M[1]), (0xFF0, M[2])]),      # (make() takes its half)
     '4k': lambda _: marks(4096, 0xF800, (0,), [([0xF010], M[1]), ([0xF7F0], M[2])], [(0x010, M[1]), (0x7F0, M[2])]),
     'f8': lambda _: banks4(2, lambda i: [0xFFF8 + i]),
     'f6': lambda _: banks4(4, lambda i: [0xFFF6 + i]),
     'f4': lambda _: banks4(8, lambda i: [0xFFF4 + i]),
     'ef': lambda _: banks4(16, lambda i: [0xFFE0 + i]),
+    'f0': lambda _: marks(65536, 0xF200, range(0, 65536, 4096), [([0xFFF0, 0xFFD0], M[i]) for i in range(16)],                 # each time the next bank
+                          [(i * 4096 + 0xFD0, M[i]) for i in range(16)]),
+    # Tarzan's four, known by a routine of its: a jump over that. 3-D Havoc's: the bank's low two bits, the others, then a read that switches
+    'jane': lambda _: banks4(4, lambda i: [(0xA9, 1, 0xD0, 4, 0xAD, 0xF1, 0xFF, 0x60), 0xFFF0 + (0, 1, 8, 9)[i]]),
+    'fc': lambda _: banks4(8, lambda i: [(0xA9, i, 0x8D, 0xF8, 0x1F, 0x4A, 0x4A, 0x8D, 0xF9, 0x1F), 0xFFFC]),
     'fa': lambda _: banks4(3, lambda i: [0xFFF8 + i], ram=[(RAM(0xF0A0, 0xF1A0, 0x74), 0x74)]),
     # the extra 128 bytes of RAM: known by each bank's first 128 bytes, there twice
     'f8sc': lambda _: sc(2, 0xFFF8), 'f6sc': lambda _: sc(4, 0xFFF6), 'f4sc': lambda _: sc(8, 0xFFF4),
-    'ua': lambda _: banks4(2, lambda i: [sta(0x220 + 0x20 * i)]),
+    'ua': lambda _: banks4(2, lambda i: [0x220 + 0x20 * i]),    # (read: written they are HMP0 and VSYNC too)
     '0840': lambda _: banks4(2, lambda i: [0x800 + 0x40 * i, 0x800 + 0x40 * i]),
+    '0fa0': lambda _: banks4(2, lambda i: [sta(0xFA0 + 0x20 * i)]),
     # Parker's: three windows of 1K, each any of eight banks, and the last bank
     'e0': lambda _: marks(8192, 0xFC00, (4096,), [([sta(0x1FE0 + 8 * w + b), 0xF3D0 + 1024 * w], M[b])
                                                   for w, b in ((0, 3), (1, 5), (2, 1), (0, 0), (2, 6), (1, 2))] + [([0xF7D0], M[2])],
@@ -414,23 +514,40 @@ def check(name, ppm, args):
     print('ok %s: %d lines, every pixel' % (name, seen))
 
 
-def sound(f):
-    """Channel 0: AUDC 4 halves its clock (31.4 kHz / 4): two lines up, two down. Channel 1: AUDC 1 is a 4-bit shift register's 15 bits, one
-    a line at AUDF 1. Two clocks a line, the level is the mean of both"""
+def tone(c):
+    """AUDC c's levels, a step each, once round: the shift registers' bits, plain, or what a counter by 31 (18 and 13), by 2 and by 6 makes of them;
+    as Stella 7.0 plays them, all 16 at many AUDFs"""
+    x, y, z, p4, p5, p9 = 15, 31, 511, [], [], []
+    for _ in range(511):
+        x, y, z = x << 1 & 15 | (x >> 3 ^ x >> 2) & 1, y << 1 & 31 | (y >> 4 ^ y >> 2) & 1, z << 1 & 511 | (z >> 8 ^ z >> 4) & 1
+        p4.append(x & 1), p5.append(y & 1), p9.append(z & 1)
+    p4, p5 = p4[:15], p5[:31]
+    if c in (3, 15):                                            # the 5 bits' ones clock the 4 bits, or the counter by 6
+        n, out = 0, []
+        for i in range(31 * 15 * 2):
+            n += p5[i % 31]
+            out.append(p4[n % 15] if c == 3 else n // 3 & 1)
+        return out[:465] if c == 3 else out[:93]
+    return {1: p4, 2: [p4[i % 15] for i in range(30) for _ in range((18, 13)[i & 1])], 4: [1, 0], 6: [1] * 18 + [0] * 13, 7: [1 - b for b in p5], 8: p9,
+            9: p5, 10: [1] * 18 + [0] * 13, 12: [1] * 3 + [0] * 3, 14: [1] * 49 + [0] * 44}[c]
+
+
+def sound(name, f):
+    """Two clocks a line, the level is the mean of both: at AUDF 1 a step a line"""
     d = open(f, 'rb').read()
-    a, b = d[-524:-262], d[-262:]
-    x, seq = 15, []
-    for _ in range(15):
-        x = x << 1 & 15 | (x >> 3 ^ x >> 2) & 1
-        seq.append(8 * (x & 1))
-    if not any(a == bytes([15, 15, 0, 0] * 67)[i:i + 262] for i in range(4)) or not any(b == bytes(seq * 19)[i:i + 262] for i in range(15)):
-        sys.exit('FAIL sound: %s | %s' % (a[:24].hex(' '), b[:24].hex(' ')))
-    print('ok sound: a square of 4 lines, 15 bits of noise, all 262 lines')
+    for i, (c, n, v) in enumerate(TONES[name]):
+        got = b''.join(d[o + 262 * i:][:262] for o in range(len(d) % 524 + 524, len(d), 524))       # (the first frame is a short one)
+        want = bytes(v * b for b in tone(c) for _ in range((n + 1) // 2))
+        k = len(got) // len(want) + 2
+        both = want, bytes(v - b for b in want)                 # (what toggles may have begun with either level)
+        if not any((w * k)[o:o + len(got)] == got for w in both[:1 + (c > 11)] for o in range(len(w))):
+            sys.exit('FAIL sound %s: AUDC %d: %s, want %s' % (name, c, got[:48].hex(' '), want[:48].hex(' ')))
+    print('ok sound %s: AUDC %d and %d, %d lines each' % (name, *(t[0] for t in TONES[name]), len(got)))
 
 
 if __name__ == '__main__':
     if sys.argv[1] == 'sound':
-        sound(sys.argv[2])
+        sound(*sys.argv[2:])
     elif len(sys.argv) > 2:
         check(sys.argv[1], sys.argv[2], sys.argv[3:])
     else:

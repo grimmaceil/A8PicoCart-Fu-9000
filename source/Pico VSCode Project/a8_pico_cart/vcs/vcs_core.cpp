@@ -85,40 +85,43 @@ NOINL uint32_t vcs_t::abs16(uint32_t a)
 	const uint8_t *q = v[a << 20 >> 29];
 	if (q && (a & 0x1000) && (a & 511) != 511) {
 		T += 2, q += a & 511;
+		bus = q[1];
 		return q[0] | q[1] << 8;
 	}
 	uint32_t l = read(a);
-	return l | read(a + 1) << 8;
+	return l | (bus = read(a + 1)) << 8;
 }
 NOINL uint32_t vcs_t::zp16(uint32_t z)
 {
 	if (z >= 0x80 && z < 0xFF) {
 		T += 2;
-		return ram[z - 128] | ram[z - 127] << 8;
+		bus = ram[z - 127];
+		return ram[z - 128] | bus << 8;
 	}
-	uint32_t l = read(z);
-	return l | read((z + 1) & 255) << 8;
+	bus = z;
+	uint32_t l = bus = read(z);
+	return l | (bus = read((z + 1) & 255)) << 8;
 }
 NOINL uint32_t vcs_t::absi(uint32_t a, uint32_t r, uint32_t w)
 {
 	uint32_t b = abs16(a), e = (b + r) & 0xFFFF;
 	if (w || ((b ^ e) & 0xFF00))
-		read((b & 0xFF00) | (e & 255));
+		bus = read((b & 0xFF00) | (e & 255));
 	return e;
 }
 NOINL uint32_t vcs_t::indy(uint32_t z, uint32_t r, uint32_t w)
 {
 	uint32_t b = zp16(z), e = (b + r) & 0xFFFF;
 	if (w || ((b ^ e) & 0xFF00))
-		read((b & 0xFF00) | (e & 255));
+		bus = read((b & 0xFF00) | (e & 255));
 	return e;
 }
 
 // operands: an immediate byte inline, the rarer opcodes' by a call; then ea, the address
 #define IMM()		fetch(PC++)
 #define IMMS()		read(PC++)
-#define ZP()		(ea = IMM())
-#define ZPX(r)		(ea = IMM(), T++, ea = (ea + (r)) & 255)
+#define ZP()		(ea = bus = IMM())
+#define ZPX(r)		(ea = bus = IMM(), T++, ea += (r), ea > 255 ? ea &= 255, bus = ram[(ea - (r)) & 127] : 0)	// (read before r is added)
 #define ABS()		(ea = abs16(PC), PC += 2)
 #define ABSI(r, w)	(ea = absi(PC, r, w), PC += 2)
 #define INDX()		(ea = IMMS(), T++, ea = zp16((ea + X) & 255))
@@ -232,14 +235,14 @@ void vcs_t::run()
 		// the stack and the jumps
 		case 0x48: T++; PUSH(A); break;
 		case 0x08: T++; PUSH(GETP() | FB); break;
-		case 0x68: T += 2; NZ(A = PULL()); break;
+		case 0x68: bus = read(PC), bus = read(0x100 | sp); NZ(A = PULL()); break;		// (the bits a TIA read leaves: these)
 		case 0x28: T += 2; v = PULL(); SETP(v); break;
 		case 0x20: ea = IMM(); T++; PUSH(PC >> 8); PUSH(PC); PC = ea | read(PC) << 8; break;
 		case 0x60: T += 3; PC = PULL(); PC |= PULL() << 8; PC = (PC + 1) & 0xFFFF; break;
 		case 0x40: T += 2; v = PULL(); SETP(v); PC = PULL(); PC |= PULL() << 8; break;
 		case 0x00: IMMS(); PUSH(PC >> 8); PUSH(PC); PUSH(GETP() | FB); f |= FI; PC = read(0xFFFE); PC |= read(0xFFFF) << 8; break;
 		case 0x4C: ABS(); PC = ea; break;
-		case 0x6C: ABS(); PC = R; PC |= read((ea & 0xFF00) | ((ea + 1) & 255)) << 8; break;
+		case 0x6C: ABS(); PC = R; PC |= (bus = read((ea & 0xFF00) | ((ea + 1) & 255))) << 8; break;
 		// the undocumented ones: SLO, RLA, SRE, RRA, DCP, ISC; NOPs that read; LAX, SAX; the immediates ANC, ALR, ARR, XAA, SBX;
 		// LAS; SHY, SHX, AHX, TAS (they store with the address's high byte + 1)
 		RMA(0x00, ASL(v); NZ(A |= v)) RMA(0x20, ROL(v); NZ(A &= v)) RMA(0x40, LSR(v); NZ(A ^= v)) RMA(0x60, ROR(v); ADC())
@@ -257,7 +260,7 @@ void vcs_t::run()
 		case 0xA3: INDX(); goto lax;
 		case 0xB3: INDY(0);
 		lax: NZ(A = X = R); break;
-		case 0xAB: NZ(A = X = IMMS()); break;
+		case 0xAB: NZ(A = X = (A | 0xEE) & IMMS()); break;
 		case 0x87: ZP(); goto sax;
 		case 0x97: ZPX(Y); goto sax;
 		case 0x8F: ABS(); goto sax;
@@ -266,7 +269,7 @@ void vcs_t::run()
 		case 0x0B: case 0x2B: NZ(A &= IMMS()); f = (f & ~FC) | A >> 7; break;
 		case 0x4B: A &= IMMS(); LSR(A); break;
 		case 0x6B: A &= IMMS(); ROR(A); f = (f & ~(FC | FV)) | (A >> 6 & 1) | ((A >> 6 ^ A >> 5) & 1) << 6; break;
-		case 0x8B: NZ(A = X & IMMS()); break;
+		case 0x8B: NZ(A = (A | 0xEE) & X & IMMS()); break;
 		case 0xCB: v = IMMS(), X &= A; CMP(X); X = nz; break;
 		case 0xBB: ABSI(Y, 0); NZ(A = X = sp = R & sp); break;
 		case 0x9C: ABSI(X, 1); W(Y & ((ea >> 8) + 1)); break;
@@ -291,7 +294,11 @@ static const struct { uint8_t kind, n, b[5]; } sigs[] = {
 	{K_E7, 3, {0x0C, 0xE7, 0x1F}}, {K_E7, 3, {0x8D, 0xE7, 0xFF}}, {K_E7, 3, {0x8D, 0xE7, 0x1F}},
 	{K_FE, 5, {0x20, 0x00, 0xD0, 0xC6, 0xC5}}, {K_FE, 5, {0x20, 0xC3, 0xF8, 0xA5, 0x82}},		// Decathlon, Robot Tank
 	{K_FE, 5, {0xD0, 0xFB, 0x20, 0x73, 0xFE}}, {K_FE, 5, {0x20, 0x00, 0xF0, 0x84, 0xD6}},		// Space Shuttle, Thwocker
+	{K_FE, 5, {0xD0, 0xFB, 0x20, 0x68, 0xFE}}, {K_F8, 3, {0x8D, 0xF9, 0xFF}},		// the first in SECAM; Robot Tank again, on another board
+	{K_EF, 3, {0x0C, 0xE0, 0xFF}}, {K_EF, 3, {0xAD, 0xE0, 0xFF}}, {K_EF, 3, {0x0C, 0xE0, 0x1F}}, {K_EF, 3, {0xAD, 0xE0, 0x1F}},
+	{K_JANE, 4, {0xAD, 0xF1, 0xFF, 0x60}}, {K_FC, 5, {0x8D, 0xF8, 0x1F, 0x4A, 0x4A}}, {K_FC, 5, {0x8C, 0xF9, 0xFF, 0xAD, 0xFC}},	// Tarzan; 3-D Havoc
 	{K_UA, 3, {0x8D, 0x40, 0x02}}, {K_UA, 3, {0xAD, 0x40, 0x02}}, {K_UA, 3, {0xBD, 0x1F, 0x02}},
+	{K_UA, 3, {0x2C, 0xC0, 0x02}}, {K_UA, 3, {0x8D, 0xC0, 0x02}}, {K_0FA0, 3, {0x8D, 0xA0, 0x0F}},
 	{K_CV, 3, {0x9D, 0xFF, 0xF3}}, {K_CV, 3, {0x99, 0x00, 0xF4}},
 	{K_3F, 2, {0x85, 0x3F}}, {K_0840, 3, {0xAD, 0x00, 0x08}}, {K_0840, 3, {0xAD, 0x40, 0x08}} };
 static bool has(int kind)
@@ -308,9 +315,9 @@ static bool has(int kind)
 }
 static int board()		// -1: none has that size
 {
-	static const uint8_t order[] = {K_E0, K_UA, K_FE, K_E7, K_3F, K_0840};		// 8K: any of them; 16K: E7, 3F; more: 3F
-	uint32_t n = vcs->size, i = n == 8192 ? 0 : n == 16384 ? 3 : 4;
-	int k = n == 8192 ? K_F8 : n == 16384 ? K_F6 : n == 32768 ? K_F4 : n == 65536 ? K_EF : -1;
+	static const uint8_t order[] = {K_E0, K_UA, K_0FA0, K_F8, K_FE, K_JANE, K_E7, K_FC, K_3F, K_0840};	// 8K: any of them; 16K: from JANE on; more: from FC
+	uint32_t n = vcs->size, i = n == 8192 ? 0 : n == 16384 ? 5 : 7;
+	int k = n == 8192 ? K_F8 : n == 16384 ? K_F6 : n == 32768 ? K_F4 : n != 65536 ? -1 : has(K_EF) ? K_EF : K_F0;
 	if (n == 2048 || n == 4096)
 		return has(K_CV) ? K_CV : n == 2048 ? K_2K : K_4K;
 	if (n == 12288)
@@ -326,7 +333,7 @@ static int board()		// -1: none has that size
 			return k;
 		}
 	}
-	for (; i < (n == 8192 ? 6 : 5); i++)
+	for (; i < (n == 8192 ? 10 : 9); i++)
 		if (n % 2048 == 0 && n <= 524288 && has(order[i]))
 			return order[i];
 	return k;
@@ -342,8 +349,7 @@ const char *vcs_open(void *heap, const uint16_t *list, uintptr_t base, uint32_t 
 	if (k < 0)
 		return "Not a 2600 cartridge's size";
 	s->kind = k;
-	if (spots[k].n && k != K_E0 && k != K_E7)
-		s->bank = spots[k].n - 1;				// starts in its last bank
+	s->bank = spots[k].b;
 	s->e0[0] = 4, s->e0[1] = 5, s->e0[2] = 6;
 	s->sw = 0x3F;								// both difficulties B, colour
 	s->lat[0] = s->lat[1] = 0x80;
