@@ -33,7 +33,7 @@ for k in (8, 64, 12): open("%s/%d.rom" % (sys.argv[1], k), "wb").write(random.ra
 	n=0
 	is() {		# is WANTED-EXIT WANTED-TEXT gb|vcs host|arm ROM ...: a run ends as it should, built without a warning
 		local want=$1 text=$2 got=0; shift 2
-		"$0" "$@" > "$T/log" 2>&1 || got=$?
+		bash "$0" "$@" > "$T/log" 2>&1 || got=$?
 		[ "$got" = "$want" ] && grep -qE -- "$text" "$T/log" && ! grep -q warning: "$T/log" || { echo "FAIL run.sh $* (SCRIPT=$SCRIPT): exit $got, want $want and \"$text\":"; tail -25 "$T/log"; exit 1; }
 		n=$((n + 1))
 	}
