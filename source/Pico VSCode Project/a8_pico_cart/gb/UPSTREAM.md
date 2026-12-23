@@ -29,7 +29,7 @@ shows every edit:
 
 ## What changed, and after whom
 
-`peanut_gb.h`, 4,045 lines to 940. What the cart doesn't use is out: the boot
+`peanut_gb.h`, 4,045 lines to 945. What the cart doesn't use is out: the boot
 ROM, interlace and frame skip, 12 colours, the serial and error callbacks, the
 library's own interface.
 
@@ -42,8 +42,8 @@ library's own interface.
 | A line is drawn 16 pixels at a time: two table lookups turn a tile's row into pixels (the second table mirrors it), the palette goes over a word at once | a pixel at a time | CrankBoy's lookup. Its table has the palette in it and is made again when that changes; ours needs no remaking, for games that change it every line |
 | The first ten sprites in OAM's order, whatever their X, then by X; drawn from the front, a pixel taken stays taken, also by one that hides behind the background | the ten leftmost, from the back | pico-gameboy; CrankBoy's mask of taken pixels |
 | The window starts at the line where LY is WY while it is on | from WY as it was at the frame's start, down | pico-gameboy |
-| VBlank's interrupt comes 32 clocks after LY is 144 | with it | pico-gameboy |
-| A STAT interrupt comes when a condition starts to hold and none did | at each condition | the hardware (Pan Docs) |
+| VBlank's interrupt comes 32 clocks after LY is 144; the others wait for it, as the console takes it first | with it | pico-gameboy, which has no delay in HALT; the wait is ours |
+| A STAT interrupt comes when a condition starts to hold and none did; LYC is compared when the LCD is switched on | at each condition; at the next line | the hardware (Pan Docs; mooneye's and Gambatte's tests) |
 
 `gb_apu.c`, 776 lines to 330, on pico-gameboy's register behaviour:
 

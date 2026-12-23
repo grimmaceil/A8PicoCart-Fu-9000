@@ -66,7 +66,8 @@
 #define LCD_MODE3_CYCLES	172		/* drawing, at its shortest (the console's sprites and window lengthen it) */
 #define LCD_MODE0_CYCLES	(LCD_LINE_CYCLES - LCD_MODE2_CYCLES - LCD_MODE3_CYCLES)		/* HBlank */
 /* pico-gameboy's: LY is 144 for a while before the interrupt, or a loop that waits for it with the interrupt on (RoboCop
-   2's: 32 clocks a turn, before it switches the LCD off) never sees it */
+   2's: 32 clocks a turn, before it switches the LCD off) never sees it. On the console it comes with STAT's for that line and
+   goes first: so no other is taken while it is due (__gb_run) */
 #define VBLANK_IRQ_DELAY	32
 
 /* I/O registers, $FF00 + */
@@ -597,7 +598,11 @@ static void __gb_write(struct gb_s *gb, uint32_t a, uint8_t v)
 		if(!(t & LCDC_ENABLE))
 			return;
 		/* on or off: LY 0, mode 0. Off, the frames go on in time; on, it starts with a line without its modes */
-		io[IO_LY] = gb->window_clear = gb->wy_hit = gb->vblank = gb->stat_line = 0;
+		io[IO_LY] = gb->window_clear = gb->wy_hit = gb->vblank = 0;
+		/* LYC isn't looked at while it is off: STAT's bit and the interrupt's condition stay as they were. On, it is at once, and
+		   it alone, as no HBlank has begun: so by mode 3, which has no interrupt */
+		if(v & LCDC_ENABLE)
+			stat_set(gb, 3);
 		io[IO_STAT] &= ~STAT_MODE;
 		gb->lcd_blank = true;
 		gb->lcd_ev = v & LCDC_ENABLE ? now + LCD_LINE_CYCLES : gb->frame0 + LCD_FRAME_CYCLES;
@@ -715,7 +720,7 @@ static void __gb_run(struct gb_s *gb)
 		if(gb->quit)
 			return;
 		i = io[IO_IF] & io[IO_IE] & ANY_INTR;
-		if(i) {
+		if(__builtin_expect(i, 0) && !(gb->vblank && io[IO_IE] & VBLANK_INTR)) {		/* (VBLANK_IRQ_DELAY) */
 			gb->halt = false;
 			if(gb->ime) {
 				uint32_t v = 0x40;
