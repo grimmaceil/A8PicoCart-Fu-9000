@@ -521,10 +521,14 @@ def pots(inp):
     return rom, r
 
 
-# How a program tests INPT1 for a second button: BIT, AND, LDY, LDA, LDX of $09 or $39, then BPL, BMI, AND #, ROR, STY, STA, STX (Stella's signatures
-# for a Genesis pad's); and what is near it: a table of numbers in Space Voyage has 24 29 30
-TESTS = (0x24, 0x09, 0x10), (0x25, 0x39, 0x30), (0xA4, 0x39, 0x29), (0xA5, 0x39, 0x6A), (0xA6, 0x09, 0x8C), (0x24, 0x39, 0x8D), (0xA5, 0x09, 0x8E)
-NEAR = bytes((0x24, 0x29, 0x30, 0xA5, 0x19, 0x10, 0x23, 9, 0x10, 0x26, 9, 0x10, 0xA3, 9, 0x30, 0xA7, 9, 0x30, 0xA5, 8, 0x30, 0xA5, 0x49, 0x30, 0xA5, 9, 0x50, 0xA5, 9, 0x8B, 0xA5, 9, 0x8F, 0xA5, 9, 0x85))
+# How a program that has a second button tests INPT1 ($09, $39) and the fire button, INPT4 ($0C, $3C), in either order: BIT, AND, LDY, LDA, LDX, then
+# BPL, BMI, BNE, AND #, ROL, ROR, STY, STA, STX (Stella's signatures for a Genesis pad's games and for a joystick's). NEAR: fire, and what is near INPT1's
+# (24 29 30: a table of numbers in Space Voyage; 24 39 F0: Bump 'n' Jump). PADDLE: INPT1, and what the paddle games have near fire's: Astroblast's
+# LDA INPT4, AND INPT5, BPL; a shape in Demons to Diamonds; LDA INPT4,X, BMI
+TESTS = [bytes.fromhex(t) for t in ('240910 240C10', '253930 253C30', 'A43929 A40CD0', 'A5396A A53C2A', 'A60C8C A6098C', '243C8D 24398D', 'A50C8E A5098E',
+                                    'A50C29 A509D0', 'A50C6A A5392A')]
+NEAR = bytes.fromhex('240C10 242930 A51910 230910 260910 A30930 A70930 A50830 A54930 A50950 2439F0 A5098B A5098F A50985')
+PADDLE = bytes.fromhex('240910 A50C250D10 243C7E B53C30')
 
 
 def hb(inp, test, size=4096, rest=15):
@@ -653,8 +657,8 @@ def dpc(_):
 W = 0x100
 ROMS = {
     'tia': tia, 'odd': odd, 'cpu': cpu, **{n: lambda _, n=n: tones(n) for n in TONES if n != 'tia'}, 'pots': pots, 'pal': pal, 'back': back, 'novs': novs, 'dpc': dpc,
-    **{'hb%d' % i: lambda inp, t=t: hb(inp, bytes(t)) for i, t in enumerate(TESTS)},
-    'hbno': lambda inp: hb(inp, NEAR, rest=0), 'hbfa': lambda inp: hb(inp, bytes(TESTS[3]), 12288, 0),
+    **{'hb%d' % i: lambda inp, t=t: hb(inp, t) for i, t in enumerate(TESTS)},
+    'hbno': lambda inp: hb(inp, NEAR, rest=0), 'hbpad': lambda inp: hb(inp, PADDLE, rest=0), 'hbfa': lambda inp: hb(inp, TESTS[3], 12288, 0),
     '2k': lambda _: marks(2048 + 2048, 0xF800, (0,), [([0xF610], M[1]), ([0xFFF0], M[2])], [(0xE10, M[1]), (0xFF0, M[2])]),      # (make() takes its half)
     '4k': lambda _: marks(4096, 0xF800, (0,), [([0xF010], M[1]), ([0xF7F0], M[2])], [(0x010, M[1]), (0x7F0, M[2])]),
     'f8': lambda _: banks4(2, lambda i: [0xFFF8 + i]),

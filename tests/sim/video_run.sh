@@ -134,7 +134,7 @@ cvmk() {
 	[ -n "$MK" ] || [ ! -f "$H/host.txt" ] || return 0
 	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "$R" > /dev/null
 	case "$NB" in *.[aA]26 | *.[bB][iI][nN]) C=vcs;; *) C=gb;; esac
-	unset BOARD; [ -z "$P" ] || export BOARD=$(($(sed -n 's/^enum { \(K_2K.*\) };$/\1/p' "$FW/cvideo.h" | tr -d , | tr ' ' '\n' | grep -nx "K_$P" | cut -d: -f1) - 1))
+	unset BOARD; [ -z "$P" ] || export BOARD=$(($(sed -n 's/^enum { \(K_2K.*\) };.*/\1/p' "$FW/cvideo.h" | tr -d , | tr ' ' '\n' | grep -nx "K_$P" | cut -d: -f1) - 1))
 	SCRIPT="$3" MACH=$M SHOTS="$(seq -s ' ' 0 $(($2 - 1)))" BIN="$IMGS/cv/$C.host" bash "$HERE/../cores/run.sh" $C host "$R" $2 "$H" > /dev/null
 }
 MK=; [ "${1:-}" != mk ] && [ -d "$IMGS/cv" ] || MK=1

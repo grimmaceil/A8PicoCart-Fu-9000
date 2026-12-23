@@ -356,15 +356,18 @@ const char *vcs_open(void *heap, const uint16_t *list, uintptr_t base, uint32_t 
 		return "Not a 2600 cartridge's size";
 	s->kind = k;
 	s->sc = ((1 << K_F8 | 1 << K_F6 | 1 << K_F4 | 1 << K_EF | 1 << K_F0) >> k & 1) && extra() ? 128 : 0;	// (a picked board's too)
-	// Does the program look for a second button? BIT, AND, LDY, LDA, LDX of INPT1, $09 or $39, then BPL, BMI, AND #, ROR, STY, STA, STX (as Stella
-	// tells a Genesis pad's games). On CBS's board that is Omega Race, for the Booster Grip: its lines are open, and a button charges one
+	// Does the program look for a second button? Then it tests INPT1, $09 or $39, and the fire button, INPT4, $0C or $3C (two's bits 0, 1): BIT, AND, LDY,
+	// LDA, LDX, then BPL, BMI, BNE, AND #, ROL, ROR, STY, STA, STX (as Stella tells a Genesis pad's games). Without fire it is a paddle game: a paddle at
+	// its far stop is 228, as an empty line is, and Astroblast takes a line that charges for a paddle (its LDA INPT4, AND INPT5 isn't in the list; nor is
+	// LDA INPT4,X, in a 4 in 1 with two paddle games). On CBS's board it is Omega Race, for the Booster Grip: its lines are open, and a button charges one
 	uint32_t w = 0, two = 0;
-	for (uint32_t i = 0; i < size && !two; i++) {
+	for (uint32_t i = 0; i < size && two < 3; i++) {
 		w = w << 8 | s->rom(i);
 		uint32_t o = w >> 16 & 255, n = w >> 8 & 255, t = w & 255;
-		two = (n == 9 || n == 0x39) && (o - 0x24 < 2 || o - 0xA4 < 3) && ((t & 0xDF) == 0x10 || t == 0x29 || t == 0x6A || t - 0x8C < 3);
+		if ((o - 0x24 < 2 || o - 0xA4 < 3) && ((t & 0xDF) == 0x10 || t == 0xD0 || t == 0x29 || (t & 0xBF) == 0x2A || t - 0x8C < 3))
+			two |= (n == 9 || n == 0x39) | (n == 12 || n == 0x3C) << 1;
 	}
-	s->own = !two ? 15 : k == K_FA ? 16 : 0;
+	s->own = two < 3 ? 15 : k == K_FA ? 16 : 0;
 	int b = spots[k].b;
 	s->bank = b && s->rom(b * 4096 + 0xFFD) & 16 ? b : 0;	// (Racer's last bank has no start address in the window: its first has)
 	s->e0[0] = 4, s->e0[1] = 5, s->e0[2] = 6;

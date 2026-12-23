@@ -45,7 +45,7 @@ Pi2600 draws for a display of its own, from a ROM in RAM. Here the host is an At
 
 **Stella** is the reference: what the 2600 does, down to the cycle, was taken from what it does, and its table of the boards'
 byte patterns is used (`sigs` in `vcs_core.cpp`), and its test for the extra RAM, a bank's first 128 bytes there twice (Pi2600
-wants all 256 the same, which Dig Dug's aren't), and how it tells a program that looks for a Genesis pad's second button (INPT1):
+wants all 256 the same, which Dig Dug's aren't), and how it tells a program that looks for a Genesis pad's second button (INPT1, and fire):
 
     https://github.com/stella-emu/stella
     release 7.0
@@ -115,8 +115,8 @@ What still differs. Each original that isn't equal is in this list; the others w
 - An object that starts while a late HMOVE's pulses still run stands a pixel off: 2 pixels in 1 frame of Treasure Island. A ball
   that CTRLPF narrows while it is under way in the blank is a pixel too wide: Moon Patrol's, in the background's colour.
 - A register written between a line's two sound clocks counts for both: the level is one a line.
-- With nothing plugged in, INPT0-3 of a program that tests INPT1 read as charged, so that SHIFT and START can be its second buttons: 35 paddle
-  and keypad games of the collection look different while they have neither (added after the comparison above).
+- With nothing plugged in, INPT0-3 of a program that tests INPT1 and the fire button read as charged, so that SHIFT and START can be its second
+  buttons: 19 keypad games of the collection look different without their keypad (added after the comparison above).
 - At power-on the fire buttons' latches read as not pressed, in Stella as pressed: Space Jockey reads them before it clears them.
 - What Stella makes up differs each time: Pitfall II's random numbers, a RAM's bytes at power-on (Video Life), a read of a
   cartridge RAM's write addresses (Crack'ed).

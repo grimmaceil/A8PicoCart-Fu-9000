@@ -44,12 +44,14 @@ SCRIPT="1:0=5C 1:1=0 1:3=5 2:k=28 3:k=28" look tia 9 porta=5C trig0=0 consol=5
 SCRIPT="1:6=14 1:7=50 1:8=2 1:9=32" look pots 9 pot=14,50,02,32		# (the core has 127 cycles a count, not 126 2/3: a line late for some)
 SCRIPT="1:6=14 1:7=50 1:8=2 1:9=32" look pots 36100 pot=14,50,02,32	# ten minutes after the last HMOVE, its age fits an int no longer
 SCRIPT="8:1=0 9:1=1 9:3=6" look cpu 9 lat0=0 consol=6				# fire, let go before the frame: latched. START is no switch
-# the second buttons (the design's section 5), held for 100 frames: the lines (INPT0-3: bits 0-3, 1 up) of a program that looks for them, of one that
-# doesn't, and Omega Race's way, which is the first's the other way round. Plain sticks: up, SHIFT port 1's, START port 2's (in the second
-# program nothing: a plain stick stays one). Then two Joy2B+ (POT 1 at rest, 228 a button down): up, buttons 2 and 3 of both, SHIFT, and up again
+# the second buttons (the design's section 5), held for 100 frames: the lines (INPT0-3: bits 0-3, 1 up) of a program that looks for them, of two that
+# don't (a paddle game tests INPT1 too, but not fire), and Omega Race's way, which is the first's the other way round. Plain sticks: up, SHIFT port 1's,
+# START port 2's (in the two nothing: a plain stick stays one, and a paddle at its far stop, 228 as well, at its far stop). Then two Joy2B+ (POT 1 at
+# rest, 228 a button down): up, buttons 2 and 3 of both, SHIFT, and up again
 while read -r b n s; do
 	SCRIPT="$s" look hb0 119 btn=$b
 	SCRIPT="$s" look hbno 119 btn=$n
+	SCRIPT="$s" look hbpad 119 btn=$n
 	SCRIPT="$s" look hbfa 119 btn=$(printf %X $((0x$b ^ 15)))
 done <<< "F 0
 D 0 20:4=F7
@@ -80,7 +82,7 @@ BIN="$T/host" bash "$RUN" vcs host "$T/tape" 1 > "$T/log" 2>&1 && fail "8448 byt
 
 # the board picked in the menu (vcs_open's; bigcart.h's vcs_lines, here by hand): the cartridge's own gives the guess's pictures and sound, the extra
 # RAM found under it too; any other of its size plays on whatever it finds, 120 frames of random play: every frame ends, no read past the file
-K=($(sed -n 's/^enum { \(K_2K.*\) };$/\1/p' "$HERE/../../source/Pico VSCode Project/a8_pico_cart/cvideo.h" | tr -d ,))
+K=($(sed -n 's/^enum { \(K_2K.*\) };.*/\1/p' "$HERE/../../source/Pico VSCode Project/a8_pico_cart/cvideo.h" | tr -d ,))
 picked() {		# picked NAME [BOARD]: the run's last line
 	local i b=; for i in ${!K[@]}; do [ "${K[i]}" != "K_$2" ] || b="BOARD=$i"; done
 	[ -n "$b" ] || [ -z "$2" ] || fail "no board $2"
