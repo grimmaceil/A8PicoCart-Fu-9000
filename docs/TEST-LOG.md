@@ -8,7 +8,7 @@ result wins, is [400-800-PORT.md](400-800-PORT.md), "Status"; this file
 keeps the history, superseded builds included.
 
 **Corrected 2026-12-22** (A8PicoNES): this file holds two series under the cart's title, the NES
-version's `v0.0.x` rows first (from "NES, v0.0.23" down to "NES: the cart's v0.3.19 merged" and
+version's `v0.0.x` rows first (from "NES, v0.0.24" down to "NES: the cart's v0.3.19 merged" and
 "NES, v0.0.1") and the cart's own (v0.3.21 and before) after them. For the NES rows the current
 state is [SESSION-2026-12-21-NES.md](SESSION-2026-12-21-NES.md), not 400-800-PORT.md's Status
 (which stops at v0.3.9).
@@ -25,6 +25,10 @@ state is [SESSION-2026-12-21-NES.md](SESSION-2026-12-21-NES.md), not 400-800-POR
   NES branch `xl_identity` (branch targets by offset from v0.0.23) shows
   `emulate_boot_rom` the same and `feed_XEX_loader` DIFF, the cart's own
   v0.3.14 feed, at v0.3.19 too: `engine_identity` against v0.3.19 pins both.
+
+## NES, v0.0.24: MMC3 (Super Mario Bros 3)
+
+**`210e92f`, `817ff07`, `176708c` (2026-12-22, plan `2026-12-21-ram-then-nes-cartridges.md` Task D5): v0.0.24, md5 `9021648f`; not flashed yet** (it follows v0.0.23). **The cart plays MMC3 cartridges** (mapper 4), written from the NESdev page: 512K of program in 8K banks, 256K of graphics in 1K and 2K banks (or 8K of RAM), the name tables by register or the header's four screens, 8K of RAM at `$6000` always there (no save), and the scan line counter with its IRQ, clocked once a line, drawn or not, on lines 0-239 and the pre-render line while the picture is on. The emulator has no PPU A12, so the counter is right for the usual setup (background tiles at `$0000`, sprites at `$1000`); a game with another can split its screen on another line. The 6502's IRQ line holds MMC3's request until the game acknowledges it, and `CLI`, `PLP` and `RTI` let a waiting one in at once. Checked: 34 pinned functions same as v0.0.23's, the output against v0.3.19 v0.0.23's byte for byte; test_nes 955 (the boards against a model from the page), test_irq (every latch 0-255 to its line, through the real 6502 core), 25 broken engines caught; Pac-Man, Galaga, Contra, Super Mario Bros / Duck Hunt and Tetris on the host byte for byte as before, picture and sound; Super Mario Bros 3 (U) (PRG 1), 393,232 bytes, `0B742B33`, on the host: the title, the World 1 map, World 1-1, the status bar whole and still; vsim 312 NES runs, 0 failed; the pin-watched simulation 35 of 35 (Super Mario Bros 3's again after a fix of the test's image maker, `mkflashfs`: it left the game's one all-zero sector out, which the cart's writer never does), pins {13-20, 26, 27}, 0 underruns; the bench 510 runs, 0 unexpected. Super Mario Bros 3's title in the simulator (no flash cache there): mean busy 8,673 us, the slowest frame 13.0 ms; Pac-Man, Galaga and Tetris 11-65 us less than v0.0.23's, Super Mario Bros / Duck Hunt 40 more (the 6502 core's new layout). Free RAM 53,272 (53,384). **Seen on the host, not changed:** in World 1-1 36% of Super Mario Bros 3's sound samples are over the player's full scale and are capped (it plays samples through the NES's DPCM channel; Contra 2%, Tetris none), so its music may sound harsh. **To check:** Super Mario Bros 3 on the 800, two minutes of play ended with ESC: 0 underruns in `/NESTIME.TXT`, the status bar steady while the level scrolls, how the music sounds; then one earlier game still plays.
 
 ## NES, v0.0.23: the whole-branch review's fixes (a fault on either core lets go of the data bus)
 

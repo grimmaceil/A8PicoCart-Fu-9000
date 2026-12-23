@@ -255,6 +255,8 @@ The user, 2026-12-21: "Disk, printer, cassette, xex loaders and Atari specific r
 
 ### Task D5: mapper 4 (MMC3)
 
+**Done in software 2026-12-22** (210e92f, 817ff07, 176708c; not reviewed yet): v0.0.24, md5 `9021648f`. The owner named the game: Super Mario Bros 3 (U) (PRG 1), 393,232 bytes, `0B742B33`. Facts from the NESdev pages (`D5-facts.md`); `nes_mmc3` (8K program and 1K graphics slots, 12 bytes of state and 6 more of shown banks), `nes_hsync` as `MapperHSync` for mapper 4 alone (~33 cycles a line), the IRQ a level on a second bit of `IRQ_State`, `CLI`/`PLP`/`RTI` polling it (InfoNES edit 16; `step()` 19,636 -> 19,388 bytes). SMB3's split is where the chip has it: latch 192, the IRQ at the end of line 191, the picture off for line 193 alone. `test_irq` new; 25 broken engines caught; `video_run.sh` 35/35. Free RAM 53,272. Open: SMB3's sound is over `NES_RAW_FULL` for 36% of World 1-1 (DPCM), capped.
+
 - [ ] First the NESdev page. The line renderer has no A12: the counter is clocked at `MapperHSync` once a visible line (0-239, and the pre-render line as the page says) of **every** frame, drawn or not, while `PPU_R1` shows background or sprites: right for the usual setup (background at `$0000`, sprites at `$1000`), a known difference otherwise, said in the README. State about 13 bytes. No game of the first three needs it: started on the user's word, with the game they name. It holds nothing else up.
 
 ---

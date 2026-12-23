@@ -7,7 +7,7 @@
 > **This repository is A8PicoNES** (private, branch `nes`): the Fu 9000's
 > firmware, with the Fu 9000's v0.3.19 merged in (not released), plus NES
 > games played through the Atari: [NES games](#nes-games). Its test builds
-> are `v0.0.x` (v0.0.23 in the source, none released). The text below
+> are `v0.0.x` (v0.0.24 in the source, none released). The text below
 > about the repository, the release and the version is the Fu 9000's.
 
 > **A8PicoCart Fu 9000 is a fork of Robin Edwards'
@@ -49,7 +49,7 @@
 
 ## NES games
 
-(A8PicoNES, v0.0.23 in the source. Every build's state:
+(A8PicoNES, v0.0.24 in the source. Every build's state:
 [docs/SESSION-2026-12-21-NES.md](docs/SESSION-2026-12-21-NES.md) and the
 `v0.0.x` rows of [docs/TEST-LOG.md](docs/TEST-LOG.md).)
 
@@ -67,10 +67,10 @@ core 1 serves its picture and sound through the cart's video transport to a
   colour clocks, 3 to 2 (`nes_video.c`); HIP grey (GTIA 9 and 10 on
   alternate fields), about 30 pictures a second (25 on PAL); POKEY sound.
 - **On the owner's 800 and 800XL** (NTSC): mapper 0 games (Pac-Man,
-  Galaga) up to v0.0.17, 0 underruns. Mappers 2, 3, 7, 66 (from v0.0.18),
-  1 (from v0.0.19) and the raw inputs (from v0.0.21) have run only in the
-  host emulator and the simulations: v0.0.18-v0.0.23 are not flashed yet. No
-  PAL machine has run it.
+  Galaga) up to v0.0.17, 0 underruns; Contra, Super Mario Bros / Duck Hunt
+  and Tetris (mappers 2, 66, 1) on the 800 with v0.0.23. Mapper 4 (v0.0.24:
+  Super Mario Bros 3), 3 and 7 have run only in the host emulator and the
+  simulations. No PAL machine has run it.
 - **Controls:** two NES pads, port 1's and port 2's.
 
   | NES | Atari |

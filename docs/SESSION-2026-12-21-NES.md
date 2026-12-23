@@ -13,7 +13,9 @@ Super Mario Bros / Duck Hunt and Tetris two minutes each, each ended with ESC
 last game), 0 underruns; a plain stick, P, ESC; a Joy2B+ if there is one
 (`PRINT PADDLE(0),PADDLE(1)`, each button up and held). Open for the user:
 keep two 6502 players (E5's study says yes); the licence; the fault-release
-fix for the cart project (v0.3.19 has the gap); MMC3 (D5) needs a game named.
+fix for the cart project (v0.3.19 has the gap). **D5 (MMC3, Super Mario Bros
+3) is done in software: v0.0.24, md5 `9021648f`, not flashed yet**
+(TEST-LOG's top row: what to check).
 
 **Where it stands (2026-12-22):** stages A, B, P, C1, D1-D4, E3, E4 and
 Tasks R and F2 are done in software, each reviewed and simulated (the plan marks each task with its
