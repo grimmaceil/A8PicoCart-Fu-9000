@@ -234,6 +234,17 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_nes.c" "$FW/nes_video
 "$OUT/test_nes"
 gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_vpad.c" "$FW/vpad.c" -o "$OUT/test_vpad"
 "$OUT/test_vpad"
+# what the Game Boy and the 2600 share (cvideo.c: the lists, the records), their player (cplayer.asm: every write by value and
+# cycle), then the cores (FW/gb, FW/vcs) on the host and as Cortex-M0+ code in rp2040js, the speed gate too: made-up games against
+# models; the free test ROMs, the user's games (GB_DIR, A26_DIR): SKIP without them. The arm compiler and node: tests/cores/run.sh
+gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_cvideo.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_cvideo"
+"$OUT/test_cvideo"
+python3 "$HERE/test_cplayer.py"
+for t in "cores/run.sh self" gb/run_gb.sh vcs/run_vcs.sh; do
+	bash "$HERE"/$t > "$OUT/core.log" 2>&1 || { echo "$t: FAIL"; cat "$OUT/core.log"; exit 1; }
+	grep SKIP "$OUT/core.log" || true
+	echo "$t: PASS"
+done
 # ... and the emulator itself (nes/infones, nes/nes_port.cpp) on the host: the 6502 core's twelve read-modify-writes
 # on a mapper register (nes/test_rmw.cpp, made-up files: MMC1 takes the old value, UxROM the new); MMC3's IRQ through it
 # (nes/test_irq.cpp: every latch's line, the level, I, the acknowledge); then a game of the
@@ -280,7 +291,7 @@ python3 "$HERE/video/mkclip.py" "$OUT/g25p" pal fps=25 grey packed
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_video.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_video"
 "$OUT/test_video" "$OUT/clip" "$OUT/clipp" "$OUT/c25" "$OUT/c30p" "$OUT/c15" "$OUT/c24p" "$OUT/k30" "$OUT/k25p" "$OUT/g30" "$OUT/g25p" > "$OUT/test_video.log" || { grep FAIL "$OUT/test_video.log" | head -20; tail -1 "$OUT/test_video.log"; exit 1; }
 tail -1 "$OUT/test_video.log"
-# (vsim links the NES emulator too, for source=nes below: its five units as run_nes_host.sh builds them)
+# (vsim links the NES emulator too, for source=nes below: its five units as run_nes_host.sh builds them; and the two cores)
 mkdir -p "$OUT/vsimo"
 for u in infones/InfoNES infones/K6502 infones/InfoNES_pAPU nes_mapper0 nes_port; do
 	g++ -std=gnu++17 -O2 -DNDEBUG -I"$HERE/nes/shim" -I"$FW/nes" -I"$FW/nes/infones" -I"$FW/nes/shim" -I"$FW" \
@@ -289,6 +300,7 @@ done
 for u in "$HERE/video/vsim.c" "$FW/nes_video.c" "$FW/cvideo.c" "$FW/vpad.c" "$FW/video.c" "$FW/inflate.c"; do
 	gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/vsimo/$(basename "$u" .c).o"
 done
+for u in "$FW"/gb/*.c "$FW"/vcs/*.cpp; do gcc -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/vsimo/$(basename "${u%.*}").o"; done
 g++ "$OUT/vsimo"/*.o -lm -o "$OUT/vsim"
 runs=0
 vsim() {
@@ -377,7 +389,7 @@ for machine in ntsc pal; do for ret in menu sled video; do for d in "" fdma; do
 	done
 done; done; done
 echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on NTSC and PAL ANTICs with NTSC and PAL GTIAs, every display line and every line's sound level checked against the file, three faults mended, seven keys: both ports' fire; packed sound and mode 2 (hi-res grey) clips on the same four machines; 15 to 29.97 pictures a second; machines 1% slow and fast; video/SAMPLE.A8V 600 fields on an NTSC and a PAL machine; the 6502 started on each of a line's 114 cycles on both ANTICs; $floats of them the cart's button in mid-video: the 6502 in its RAM, POKEY muted, the menu by itself)"
-# the NES cartridge's session (FW/nes_session.h) on the same Atari with the NES player (nplayer: the grey registers
+# the NES cartridge's session (FW/session.h) on the same Atari with the NES player (nplayer: the grey registers
 # and COLBK once, PRIOR once a field from the cart, the record to $D5E0-$D5E9 one a blank line and POTGO, the sticks
 # to $D5E0 every line, no key stop, the split, the tag again at the field's end), the
 # emulator driving with a game of the user's (NES_ROM; vsim says SKIP without it): a field a NES frame in HIP (field
@@ -391,7 +403,7 @@ echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on
 # (QUIT with no stop): the emulator back within two fields, the menu by itself; P held 100 fields (one pause: the
 # same picture, the sound faded out, the emulator stopped) and pressed again (on); P, then ESC while paused; the
 # inputs through vt_irq's vpad_irq, never the trace's ring (vpad.h's vpad_in: the sticks a line, the record a field,
-# SKSTAT with its KBCODE), to the pads (nes_session.h, vpad.c): each stick direction, trigger, console key,
+# SKSTAT with its KBCODE), to the pads (session.h, vpad.c): each stick direction, trigger, console key,
 # SHIFT, a key (KBCODE) and a Joy2B+'s buttons 2 and 3 in each port (POKEY's pot scan modelled; button 3: x bit 1)
 # held, none of them a stop (ESC after it); core 1 missing the split's $D5F4 or counting it twice (missplit,
 # dupsplit), or missing the field end's (missend: the bottom's last record tagged too): the field end's tag check
@@ -412,6 +424,43 @@ for args in "600 key=esc" "600 machine=pal key=esc" "600 reset=300 key=esc" "600
 	"$OUT/vsim" "$NES_ROM" $args source=nes > "$OUT/vsim.log" || { echo "vsim source=nes $args: FAIL"; cat "$OUT/vsim.log"; exit 1; }
 	grep -v "^frame [0-9]*:" "$OUT/vsim.log" | head -1		# (a fault's case: its own frames' errors first)
 done
+# the Game Boy's and the 2600's sessions on the same Atari (vsim.c, source=gb, a26): the real cores and session.h, the colour player,
+# on made-up games. First four controls, a line of the firmware changed in a copy, each to fail with its own message: cv_start
+# left out, two pictures in turn, two colours swapped in the records, the other zoom's list. Then both on the four machines, and on
+# both ANTICs what source=nes has above, RESET, the button and the slips in the bottom half too, core 1's first VID_START missed,
+# the core's keys: Z, - and = in play, Z in a pause
+mkdir "$OUT/cv"
+python3 "$HERE/gb/mkgb.py" "$OUT/cv" > /dev/null
+python3 "$HERE/vcs/mka26.py" "$OUT/cv" > /dev/null
+control() {		# FILE SED MESSAGE
+	rm -rf "$OUT/ctl"; mkdir "$OUT/ctl"; cp "$OUT/vsimo"/*.o "$OUT/ctl"; cp "$FW/cvideo.c" "$OUT/ctl"; sed "$2" "$FW/$1" > "$OUT/ctl/$1"
+	for u in "$HERE/video/vsim.c" "$OUT/ctl/cvideo.c"; do gcc -std=c11 -O2 -I"$OUT/ctl" -I"$FW" -c "$u" -o "$OUT/ctl/$(basename "$u" .c).o"; done
+	g++ "$OUT/ctl"/*.o -lm -o "$OUT/ctl/vsim"
+	for g in "mbc5.gb 200 source=gb" "tia.a26 200 source=a26"; do
+		if "$OUT/ctl/vsim" "$OUT/cv/"$g > "$OUT/vsim.log" || ! head -1 "$OUT/vsim.log" | grep -q "$3"; then
+			echo "vsim's control $1 $2, $g: \"$3\" wanted: FAIL"; cat "$OUT/vsim.log"; exit 1
+		fi
+	done
+}
+control session.h '/cv_start(vid_win\[1\]/d' "cv isn't as the core's first frame needs it"
+control session.h 's/(vid_cur + 1) % 3/(vid_cur + 1) % 2/' "is given to the core while field"
+control cvideo.c 's/r\[0\] = c >> 8, r\[1\] = c >> 16/r[0] = c >> 16, r[1] = c >> 8/' 'D016 gets .* wanted'
+control session.h 's/cv_dlist(cv.top + NES_DL_AT, cv.y0, cv.ny)/cv_dlist(cv.top + NES_DL_AT, 48, 144)/' "display list isn't cv_dlist's"
+runs=0
+for machine in ntsc pal; do
+	for gtia in ntsc pal; do for g in mbc1.gb mbc3.gb mbc5.gb worst.gb tia.a26 pal.a26 pots.a26 dpc.a26; do
+		s=${g##*.}
+		vsim "$OUT/cv/$g" 600 key=esc source=$s machine=$machine gtia=$gtia
+	done; done
+	for g in "worst.gb source=gb" "tia.a26 source=a26"; do
+		for args in "600 key=esc "{reset=300{,.120,.230},slow={20000,16000},pause=400{,\ set=z@505},fault={missstart,{drop,dup}clock@100:{150,230},slip@100{,:201},{missplit,dupsplit,missend}@100}} \
+				"600 "{float={100.50.37,"100.210.90 ret=sled fdma","100.230.5 ret=video"},quit=100,key=p} "300 key=esc set="{z-z=l=r=c-,-l-l-z=r=} \
+				"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,option,key,joy2,joy3,joy2b,joy3b}" held"; do
+			vsim "$OUT/cv/${g% *}" $args ${g#* } machine=$machine
+		done
+	done
+done
+echo "vsim source=gb, source=a26: PASS ($runs runs on both ANTICs with both GTIAs; the four controls fail)"
 log=$(python3 -m unittest discover -s "$HERE/../tools/a8video/tests" -p "test_a8v*.py" 2>&1) || { echo "$log"; exit 1; }
 echo "test_a8v.py, test_a8vupgrade.py (the converter's file format, an old file made new): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
 python3 "$HERE/test_bench_ghdl.py" 2>/dev/null || { python3 "$HERE/test_bench_ghdl.py"; exit 1; }
