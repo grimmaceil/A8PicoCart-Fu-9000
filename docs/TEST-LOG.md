@@ -8,7 +8,7 @@ result wins, is [400-800-PORT.md](400-800-PORT.md), "Status"; this file
 keeps the history, superseded builds included.
 
 **Corrected 2026-12-22** (A8PicoNES): this file holds two series under the cart's title, the NES
-version's `v0.0.x` rows first (from "NES, v0.0.24" down to "NES: the cart's v0.3.19 merged" and
+version's `v0.0.x` rows first (from "NES, v0.0.25" down to "NES: the cart's v0.3.19 merged" and
 "NES, v0.0.1") and the cart's own (v0.3.21 and before) after them. For the NES rows the current
 state is [SESSION-2026-12-21-NES.md](SESSION-2026-12-21-NES.md), not 400-800-PORT.md's Status
 (which stops at v0.3.9).
@@ -25,6 +25,10 @@ state is [SESSION-2026-12-21-NES.md](SESSION-2026-12-21-NES.md), not 400-800-POR
   NES branch `xl_identity` (branch targets by offset from v0.0.23) shows
   `emulate_boot_rom` the same and `feed_XEX_loader` DIFF, the cart's own
   v0.3.14 feed, at v0.3.19 too: `engine_identity` against v0.3.19 pins both.
+
+## NES, v0.0.25: the crash recorder, the sound's balance
+
+**v0.0.25, md5 `5cfe975c` (2026-12-22, it follows v0.0.24).** On the user's 800, v0.0.24's Super Mario Bros 3 locked up three times (ESC dead, the cart's button the way out); a shorter run ended with ESC: 6,592 fields, 0 underruns. `/VIDTRACE.TXT` of one lock-up: core 0 stopped at field 14,482 (4 minutes), about 14 ms into its frame, its interrupts too (a HardFault's shape), 0 underruns before it; core 1 served the same field for 18.8 s more, so not the 800's bus timing. **The cause is not known yet.** Ruled out: the emulator's own logic on the host (240,000 random frames, then 256,000 over all eight worlds, address, alignment and bounds sanitizers: clean); the file on the cart (md5 right); the flash at 125 MHz on USB (the cart's F test twice: 0 bad blocks at delays 1 and 2; not proven warm in the 800). **The recorder:** a fault in a session puts its registers and every firmware word the flash cache held otherwise than the flash into the trace; the button's start writes them at the top of `/VIDTRACE.TXT` (`FAULT on core ...`). A core 0 fault made in the simulator with one cache word changed: the address and the word right. D0-D7 let go 192 ns after a fault (136). **The sound** (the user: it comes and goes and isn't well equalized in Super Mario Bros, Super Mario Bros 3 and Contra): DPCM's level lay under every voice and took them past the player's scale, and pulse 2 was at half pulse 1 (upstream's left channel used as mono). Now NESdev's mixer weights and a 39 Hz high-pass, the rest at level 30, up from silence after a pause. Frames losing over 40% of their swing on the host: SMB3 39% -> 3%, SMB / Duck Hunt 4 -> 0, Contra 6 -> 0, Tetris, Galaga, Pac-Man 0. Checked: 34 pinned functions same as v0.0.24's; run_tests; the pin-watched simulation 35 of 35, pins {13-20, 26, 27}, 0 underruns; the bench, 0 unexpected. **To check:** Super Mario Bros 3 until it locks up, the cart's button, then `/VIDTRACE.TXT`; the music in the three games.
 
 ## NES, v0.0.24: MMC3 (Super Mario Bros 3)
 

@@ -1,7 +1,14 @@
 # A8PicoNES: hand-off, 2026-12-21
 
 **The plan in force (written later the same day, the user's order): `docs/superpowers/plans/2026-12-21-ram-then-nes-cartridges.md`.**
-**Newest of all (2026-12-22):** v0.0.24 (md5 `9021648f`, MMC3, review clean) is
+**Newest (2026-12-22, evening):** Super Mario Bros 3 locks up core 0 on the 800
+(v0.0.24, three times; a HardFault's shape, cause not known). v0.0.25 (md5
+`5cfe975c`) records the fault in `/VIDTRACE.TXT` and mends the sound's balance:
+TEST-LOG's top row. Next: the user plays SMB3 to a lock-up, presses the cart's
+button, plugs the cart in; read the `FAULT` lines against v0.0.25's ELF
+(`.superpowers/keep-2026-12-21/builds/`).
+
+**Before it (2026-12-22):** v0.0.24 (md5 `9021648f`, MMC3, review clean) is
 on the NES cart with Super Mario Bros 3 (PRG 1), not played yet. The user, on
 the 800: SMB3 two minutes or more ended with ESC (0 underruns, the status bar
 steady, how the music sounds), then one earlier game. If the music is harsh:
