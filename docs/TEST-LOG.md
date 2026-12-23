@@ -8,7 +8,7 @@ result wins, is [400-800-PORT.md](400-800-PORT.md), "Status"; this file
 keeps the history, superseded builds included.
 
 **Corrected 2026-12-22** (A8PicoNES): this file holds two series under the cart's title, the NES
-version's `v0.0.x` rows first (from "NES, v0.0.25" down to "NES: the cart's v0.3.19 merged" and
+version's `v0.0.x` rows first (from "NES, v0.0.26" down to "NES: the cart's v0.3.19 merged" and
 "NES, v0.0.1") and the cart's own (v0.3.21 and before) after them. For the NES rows the current
 state is [SESSION-2026-12-21-NES.md](SESSION-2026-12-21-NES.md), not 400-800-PORT.md's Status
 (which stops at v0.3.9).
@@ -25,6 +25,10 @@ state is [SESSION-2026-12-21-NES.md](SESSION-2026-12-21-NES.md), not 400-800-POR
   NES branch `xl_identity` (branch targets by offset from v0.0.23) shows
   `emulate_boot_rom` the same and `feed_XEX_loader` DIFF, the cart's own
   v0.3.14 feed, at v0.3.19 too: `engine_identity` against v0.3.19 pins both.
+
+## NES, v0.0.26: the flash at 62.5 MHz in a NES session
+
+**v0.0.26, md5 `ab194800` (2026-12-23, it follows v0.0.25); on the NES cart 2026-12-23, not played yet.** v0.0.25 on the user's 800: the sound "much" better; Super Mario Bros 3 locked up again, this time on the map (never at one place). `/VIDTRACE.TXT`: `FAULT on core 0`, 2,443 firmware words where the flash cache and the flash differ; the eight listed have the build's words in the cache and 0 from the flash, 0 underruns. So the flash had stopped answering and core 0 ran on from its cache into zeros. Why it stopped is INFERRED: a session ran it at 125 MHz (the chip is rated 108), and one garbled mode byte takes it out of continuous read; a dip of the supply would look the same. **The change:** nes_run leaves the flash at the menu's 62.5 MHz (no bc_ssi, no bc_leave). Cost, INFERRED: ~1.2 ms a frame in Super Mario Bros 3 (11.1 ms mean before). ram_only.sh now fails any flash code that sets the fast divider (v0.0.25's ELF fails it). Checked: 34 pinned functions same as v0.0.25's; run_tests; the pin-watched simulation 35 of 35, 0 underruns; the bench 510 runs, 0 unexpected. **To check:** Super Mario Bros 3 for a long session, ESC, then `/NESTIME.TXT` (underruns, the busy mean). **For the cart project:** its cartridges over 128K read at 125 MHz too.
 
 ## NES, v0.0.25: the crash recorder, the sound's balance
 
