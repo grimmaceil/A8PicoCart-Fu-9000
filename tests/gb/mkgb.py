@@ -2,16 +2,19 @@
 """The Game Boy core's made-up games (own code, no logo in the header), and what they must show and play, worked out here pixel by
 pixel and clock by clock from the console's documents (Pan Docs), not from the core.
   mkgb.py DIR             DIR/mbc1.gb mbc3.gb mbc5.gb   each: four shades, both sprite sizes, scroll, window, LYC splits, the LCD off for
-                          5 frames, marks from every ROM and RAM bank, four channels; last an opcode that doesn't exist
-                          DIR/mbc1-FRAME.pgm ...        their pictures; DIR/mbc5.txt: the hash of its sound (tests/cores)
+                          5 frames, once from the middle of the screen, marks from every ROM and RAM bank, four channels; last an
+                          opcode that doesn't exist
+                          DIR/mbc1-FRAME.pgm ...        their pictures while DIR/keys.txt's keys are pressed: both layouts, the five
+                          brightnesses; DIR/sound.txt: the hash of their sound (tests/cores)
                           DIR/worst.gb, worst-top.gb    the speed gate's
                           DIR/bad-N.gb, bad.txt         headers and sizes to refuse: FILE MESSAGE
-  mkgb.py png PGM PNG     a picture's 144 lines (not its mixed rows) against a screenshot in $00 $55 $AA $FF: exits 1 when unlike"""
+  mkgb.py png PGM PNG     a picture's 144 lines (not the made-up ones) against a screenshot in $00 $55 $AA $FF: exits 1 when unlike"""
 import random
 import re
 import struct
 import sys
 import zlib
+from collections import Counter
 
 # ---------------------------------------------------------------- the assembler: opcodes by their text; n a byte, nn a word, e a jump
 R, OPS = 'b c d e h l (hl) a'.split(), {}
@@ -119,13 +122,38 @@ def shades(vram, oam, regs, wy, obp):
     return out
 
 
-def pgm(lines):
-    """two lines to three rows, the middle one their mean: a half goes up on every other pixel, and on the others in the next"""
-    rows = []
-    for t in range(72):
-        a, b = lines[2 * t:2 * t + 2]
-        rows += [a, [p + q + ((x ^ t) & 1) >> 1 for x, (p, q) in enumerate(zip(a, b))], b]
-    return b'P5\n160 216\n14\n' + bytes((0, 4, 10, 14)[c] for r in rows for c in r)
+# a brightness setting's pairs of greys, dark/light in GTIA luminances: its own first, then seven for the made-up lines (the design's table)
+GREYS = [[tuple(map(int, p.split('/'))) for p in s.split()] for s in (
+    '2/6 6/10 2/8 4/10 2/10 6/8 4/6 2/4', '2/8 8/10 4/8 10/12 2/10 6/8 6/10 4/6', '4/10 6/12 6/10 4/12 10/12 4/8 6/8 2/4',
+    '6/10 6/12 10/12 4/8 8/10 6/8 4/6 4/10', '8/12 4/8 10/12 6/12 6/8 4/10 4/6 8/10')]
+used = set()                                    # (setting, pair) of every made-up line there was
+
+
+def made_up(a, b, t, setting):
+    """the luminances of the t-th made-up line, between lines a and b: of the eight pairs the one that costs the fewest squares (here x 5)"""
+    own, kinds, best = (0, *GREYS[setting][0], 14), Counter(tuple(sorted(k)) for k in zip(a, b)), None
+    for greys in GREYS[setting]:
+        cost, codes = 0, {}
+        for (p, q), n in kinds.items():
+            mean, have = (own[p] + own[q]) // 2, (0, *greys, 14)
+            lo, hi = max(v for v in have if v <= mean), min(v for v in have if v >= mean)
+            near = lo if mean - lo <= hi - mean else hi
+            one, two = 5 * (near - mean) ** 2, 5 * ((lo + hi) // 2 - mean) ** 2 + 3 * ((hi - lo) // 2) ** 2
+            codes[p, q] = codes[q, p] = (lo, hi) if two < one else (near, near)
+            cost += n * min(one, two) * (4 if p == q else 1)
+        if not best or cost < best[0]:
+            best = cost, codes, greys
+    used.add((setting, best[2]))
+    return [best[1][k][x + t & 1] for x, k in enumerate(zip(a, b))]
+
+
+def pgm(lines, setting, zoom):
+    """the picture as it shows: two lines to three rows, the middle one made up; or (Z) the 144 lines alone"""
+    own = (0, *GREYS[setting][0], 14)
+    rows = [[own[c] for c in r] for r in lines]
+    if not zoom:
+        rows = [r for t in range(72) for r in (rows[2 * t], made_up(*lines[2 * t:2 * t + 2], t, setting), rows[2 * t + 1])]
+    return b'P5\n160 %d\n14\n' % len(rows) + bytes(v for r in rows for v in r)
 
 
 # ---------------------------------------------------------------- the sound
@@ -134,10 +162,20 @@ DUTY = [0, 0, 0, 0, 0, 0, 0, 1], [1, 0, 0, 0, 0, 0, 0, 1], [1, 0, 0, 0, 0, 1, 1,
 
 class Channel:
     """period: clocks a step. wave: its values, a square's 0 and 1 (vol 0-15), the wave channel's 0-15 (vol 1); None: noise.
-    gain: 1-8 for each side it is on. env: +-its pace. length: in 1/256 s"""
-    def __init__(self, period, wave, vol, gain, env=0, length=1 << 30):
-        self.period, self.wave, self.vol, self.gain, self.env, self.length = period, wave, vol, gain, env, length
-        self.pace, self.pos, self.left, self.lfsr = abs(env), 0, period if wave else 0, 0x7FFF
+    gain: 1-8 for each side it is on. env: +-its pace. length: in 1/256 s. sweep: NR10"""
+    def __init__(self, period, wave, vol, gain, env=0, length=1 << 30, sweep=0):
+        self.period, self.wave, self.vol, self.gain, self.env, self.length, self.sweep = period, wave, vol, gain, env, length, sweep
+        self.pace, self.turn, self.pos, self.left, self.lfsr = abs(env), sweep >> 4, 0, period if wave else 0, 0x7FFF
+
+    def slide(self):
+        """every pace-th 1/128 s the frequency a part of itself up or down; stopped when the next one would be past 11 bits"""
+        self.turn -= 1
+        if self.sweep and not self.turn:
+            f, part = 2048 - self.period // 4, self.sweep & 7
+            f += -(f >> part) if self.sweep & 8 else f >> part
+            self.turn, self.period = self.sweep >> 4, (2048 - f) * 4
+            if not self.sweep & 8 and f + (f >> part) > 2047:
+                self.length = 0
 
     def level(self):
         """a scan line of 268 clocks, a clock at a time, in quarters of a level: 15 * 16 all the time are 60"""
@@ -164,8 +202,10 @@ def sound(starts, frames):
             now = starts[n]
         h = (h ^ sum(c.level() for c in now if c.length > 0) + 2 >> 2) * 0x01000193 & 0xFFFFFFFF
         clock += 268
-        if clock >= 8192 * (step + 1):          # the 512 Hz sequencer: lengths, and every eighth step the envelopes
+        if clock >= 8192 * (step + 1):          # the 512 Hz sequencer: lengths, every fourth step the sweep, every eighth the envelopes
             for c in now:
+                if step & 3 == 2:
+                    c.slide()
                 c.length -= not step & 1
                 c.pace -= step & 7 == 7
                 if c.env and not c.pace:
@@ -181,9 +221,10 @@ start: di : ld sp,$DFFE : call off
 	ld hl,tiles : ld de,$8000 : ld bc,$1800 : call copy
 	ld hl,map1 : ld de,$9800 : ld bc,$800 : call copy : ld hl,oam1 : call sprites
 	ld a,56 : ldh ($4A),a : ld a,split1&255 : ld b,8 : call show
-	call off
+	ld c,77 : call offc												; in the middle of the screen: 77 lines of it are drawn
 	ld bc,12541 : lcd5: dec bc : ld a,b : or c : jr nz,lcd5			; 5 frames, 28 clocks a turn
 	ld hl,map2 : ld de,$9800 : ld bc,$800 : call copy : ld hl,oam2 : call sprites
+	ld hl,fill : ld de,$C000 : ld bc,360 : call copy				; (the third scene's, where nothing is found)
 	ld a,0 : ldh ($4A),a : ld a,split2&255 : ld b,8 : call show
 	call off
 	ld hl,probe : ld de,$C800 : ld bc,$1000 : call copy				; into RAM: $0000 is switched too
@@ -191,8 +232,9 @@ start: di : ld sp,$DFFE : call off
 	ld hl,$C000 : ld de,$9800 : ld a,18								; what they found, 18 rows of 20: the tiles of those numbers
 rows: push af : ld bc,20 : call copy : ld a,e : add 12 : ld e,a : ld a,d : adc 0 : ld d,a : pop af : dec a : jr nz,rows
 	ld a,split3&255 : ld b,4 : call show
-	ld hl,sound1 : call sound : ld b,40 : call wait
-	ld hl,sound2 : call sound : ld b,8 : call wait
+	ld hl,sound1 : call sound : ld b,8 : call wait
+	ld hl,sound2 : call sound : ld b,40 : call wait
+	ld hl,sound3 : call sound : ld b,8 : call wait
 	db $D3															; no such opcode
 
 sound: ld b,$FF : ld a,(hl+) : ld c,a : or a : jr z,go				; registers of channels that are silent
@@ -203,7 +245,7 @@ trig: ld a,(hl+) : ld c,a : or a : ret z : ld a,(hl+) : ld (bc),a : jr trig
 show: ldh ($81),a : call vregs : ldh a,($82) : ldh ($40),a			; the LCD on with split list a
 	ld a,$40 : ldh ($41),a : ld a,3 : ldh ($FF),a : ld a,0 : ldh ($0F),a : ei
 wait: ld hl,$FF80 : ld (hl),0 : wait1: halt : nop : ld a,(hl) : cp b : jr nz,wait1 : ret				; b frames
-off: di : off1: ldh a,($44) : cp 145 : jr nz,off1 : ld a,0 : ldh ($40),a : ret
+off: ld c,145 : offc: di : off1: ldh a,($44) : cp c : jr nz,off1 : ld a,0 : ldh ($40),a : ret			; the LCD off at line c
 sprites: ld de,$FE00 : ld bc,160
 copy: ld a,(hl+) : ld (de),a : inc de : dec bc : ld a,b : or c : jr nz,copy : ret
 
@@ -293,10 +335,15 @@ def probes(mbc, rom):
     return b''.join(ops) + b'\0', want
 
 
-def functional(name, mbc, kind, code, shots):
-    """shots: a frame of each scene, and the last"""
+Z, DARKER, BRIGHTER = 0x17, 0x0E, 0x0F          # KBCODEs: Z - =
+KEYS = {10: Z, 12: DARKER, 14: Z, 17: Z, 19: Z, 24: DARKER, 25: DARKER, 26: BRIGHTER, 27: BRIGHTER, 28: Z, 29: Z, 36: DARKER, 37: DARKER,
+        38: BRIGHTER, 39: BRIGHTER, 40: BRIGHTER, 41: BRIGHTER, 42: BRIGHTER, 43: DARKER, 44: DARKER, 96: BRIGHTER}
+
+
+def functional(name, mbc, kind, code):
     rnd, rom = random.Random(mbc), cart(kind, code, 3)
-    tiles = bytes(rnd.choice((0, 255, rnd.randrange(256))) for _ in range(0x1800))
+    tiles = bytearray(rnd.choice((0, 255, rnd.randrange(256))) for _ in range(0x1800))
+    tiles[0xFE0:0xFE4], tiles[0xFF0:0xFF4] = b'\xFF\0\x03\0', b'\x3F\xC0\0\xC0'        # see fill
     maps = [bytes(rnd.randrange(256) for _ in range(0x800)) for _ in range(2)]
     # 40 sprites, on some lines more than ten, over every edge, every flip and palette, some behind the background
     oams = [bytes(v for i in range(40) for v in (rnd.choice((rnd.randrange(170), 60 + i // 4)), rnd.randrange(176), rnd.randrange(256),
@@ -304,34 +351,49 @@ def functional(name, mbc, kind, code, shots):
     # in the first the window goes off at line 80 and comes back at 104, where it was; in the second the background goes off at 100
     splits = [[(0, 0xF3, 5, 3, 0xE4, 100), (80, 0x8B, 77, 200, 0x1B, 100), (104, 0xB3, 254, 90, 0xD2, 37)],
               [(0, 0xE7, 0, 0, 0xE4, 7), (50, 0x97, 131, 17, 0x6C, 0), (100, 0x86, 9, 9, 0xE4, 0)], [(0, 0x91, 0, 0, 0xE4, 0)]]
-    # the four channels: with envelopes and lengths; then the highest pitches, one of them past hearing
+    # a sweep up to the channel's stop; the four channels with a sweep down, envelopes and lengths; the highest pitches, one past hearing
     wave = bytes(i * 29 + 7 & 255 for i in range(16))
-    sounds = [bytes((0x26, 0x80, 0x25, 0xDB, 0x24, 0x35, 0x10, 0, 0x11, 0x80, 0x12, 0xF1, 0x13, 0, 0x16, 0xC0 | 54, 0x17, 0x4A, 0x18, 0x83,
+    sounds = [bytes((0x26, 0x80, 0x25, 0xFF, 0x24, 0x77, 0x10, 0x14, 0x11, 0x80, 0x12, 0xF0, 0x13, 0, 0, 0x14, 0x85, 0)),
+              bytes((0x25, 0xDB, 0x24, 0x35, 0x10, 0x3D, 0x11, 0x80, 0x12, 0xF1, 0x13, 0, 0x16, 0xC0 | 54, 0x17, 0x4A, 0x18, 0x83,
                      0x1A, 0x80, 0x1B, 156, 0x1C, 0x40, 0x1D, 0x21, 0x21, 0xA3, 0x22, 0x35, *(v for i in range(16) for v in (0x30 + i, wave[i])), 0,
                      0x14, 0x87, 0x19, 0xC5, 0x1E, 0xC6, 0x23, 0x80, 0)),
-              bytes((0x25, 0xFF, 0x24, 0x77, 0x11, 0x40, 0x12, 0xF0, 0x13, 0xFF, 0x16, 0, 0x17, 0xF0, 0x18, 0xEF, 0x1C, 0x20, 0x1D, 0xF7, 0x21, 0xF0, 0x22, 0, 0,
+              bytes((0x25, 0xFF, 0x24, 0x77, 0x10, 0, 0x11, 0x40, 0x12, 0xF0, 0x13, 0xFF, 0x16, 0, 0x17, 0xF0, 0x18, 0xEF, 0x1C, 0x20, 0x1D, 0xF7, 0x21, 0xF0, 0x22, 0, 0,
                      0x14, 0x87, 0x19, 0x87, 0x1E, 0x87, 0x23, 0x80, 0))]
     names, at = {}, 0x400
     for k, b in (*((f'split{i + 1}', b''.join(bytes((*r[1:], s[j + 1][0] - 1 if j + 1 < len(s) else 200)) for j, r in enumerate(s)))
                    for i, s in enumerate(splits)),                  # (with the line before the next one's: written in its HBlank)
-                 ('sound1', sounds[0]), ('sound2', sounds[1]), ('tiles', tiles), ('map1', maps[0]), ('map2', maps[1]), ('oam1', oams[0]), ('oam2', oams[1])):
+                 ('sound1', sounds[0]), ('sound2', sounds[1]), ('sound3', sounds[2]), ('tiles', tiles), ('map1', maps[0]), ('map2', maps[1]), ('oam1', oams[0]), ('oam2', oams[1])):
         names[k] = at
         rom[at:at + len(b)] = b
         at += len(b)
     names['probe'], names['list'] = at, assemble(rom, at, PROBE, {})
+    # a tile a row: made-up lines of few kinds, for every pair of greys. The last row is for a tie: under 10/12 the two pixels of dark on dark
+    # are as far from black as a checker of black and 10 would be, and stay black
+    fill = bytes(t for t in rnd.sample(range(256), 17) for _ in range(20)) + b'\xFE' * 19 + b'\xFF'
+    names['fill'] = 0x3E80
+    rom[0x3E80:0x3E80 + 360] = fill
     ops, want = probes(mbc, rom)
     rom[names['list']:names['list'] + len(ops)] = ops
-    assert names['list'] + len(ops) < min(0x4000, at + 0x1000)
+    assert names['list'] + len(ops) < min(0x3E80, at + 0x1000)
     assert assemble(rom, 0x150, MAIN, names) <= 0x400
     assemble(rom, 0x40, 'jp vblank', names), assemble(rom, 0x48, 'jp stat', names)
     save(f'{name}.gb', done(rom))
 
     found = bytearray(0x800)
-    for i, v in enumerate(want):
+    for i, v in enumerate((bytes(want) + fill[len(want):])):
         found[i // 20 * 32 + i % 20] = v
-    pics = [pgm(shades(tiles + m, o, s, wy, (0xE4, 0x1B))) for m, o, s, wy in zip([*maps, found], [*oams, bytes(160)], splits, (56, 0, 0))]
-    for f, p in zip(shots, pics + pics[2:]):
-        save(f'{name}-{f:05d}.pgm', p)
+    one, two, three = (shades(tiles + m, o, s, wy, (0xE4, 0x1B)) for m, o, s, wy in zip([*maps, found], [*oams, bytes(160)], splits, (56, 0, 0)))
+    white = [[3] * 160] * 144                   # the LCD off, and a line it doesn't come to any more
+    scenes = {0: white, 8: one, 15: one[:77] + white[77:], 16: white, 23: two, 30: white, 34: three}       # from which frame on each shows
+    setting, zoom = 2, False
+    for f in range(100):
+        lines, key = scenes.get(f) or lines, KEYS.get(f)
+        if key == Z:
+            zoom = not zoom
+        elif key:
+            setting = max(setting - 1, 0) if key == DARKER else min(setting + 1, 4)
+        if key or f in scenes or f == 99:
+            save(f'{name}-{f:05d}.pgm', pgm(lines, setting, zoom))
     return wave
 
 
@@ -415,14 +477,16 @@ if sys.argv[1] == 'png':
     n = sum(p[(3 * y + 1) // 2 * 160 + x] != (0, 4, 10, 14)[r[y][x] // 85] for y in range(144) for x in range(160))
     print(f'{n} pixels unlike {sys.argv[3].split("/")[-1]}')
     sys.exit(n > 0)
-functional('mbc1', 1, 0x03, 5, (8, 22, 33, 99))
-functional('mbc3', 3, 0x10, 6, (8, 22, 33, 99))
-wave = functional('mbc5', 5, 0x1B, 5, (8, 22, 33, 99))
+functional('mbc1', 1, 0x03, 5)
+functional('mbc3', 3, 0x10, 6)
+wave = functional('mbc5', 5, 0x1B, 5)
+assert len(used) == 40, f'made-up lines with every pair of greys: {sorted(used)}'
+save('keys.txt', ' '.join(f'{f}:k={k:X}' for f, k in KEYS.items()).encode())
 half = [v >> 4 * i & 15 for v in wave for i in (1, 0)]
-START = 36, 76                                  # the frames the program comes to its sounds in
-save('mbc5.txt', b'%08x\n' % sound({START[0] * 262 + 34: [
-    Channel((2048 - 0x700) * 4, DUTY[2], 15, 10, -1), Channel((2048 - 0x583) * 4, DUTY[3], 4, 6, 2, 10),
-    Channel((2048 - 0x621) * 2, [v >> 1 for v in half], 1, 4, 0, 100), Channel(80 << 3, None, 10, 10, -3)], START[1] * 262 + 34: [
+START = 37, 45, 85                              # the frames the program comes to its sounds in
+save('sound.txt', b'%08x\n' % sound({START[0] * 262 + 34: [Channel((2048 - 0x500) * 4, DUTY[2], 15, 16, sweep=0x14)], START[1] * 262 + 34: [
+    Channel((2048 - 0x700) * 4, DUTY[2], 15, 10, -1, sweep=0x3D), Channel((2048 - 0x583) * 4, DUTY[3], 4, 6, 2, 10),
+    Channel((2048 - 0x621) * 2, [v >> 1 for v in half], 1, 4, 0, 100), Channel(80 << 3, None, 10, 10, -3)], START[2] * 262 + 34: [
         Channel(4, DUTY[1], 15, 16), Channel(68, DUTY[0], 15, 16), Channel(18, half, 1, 16), Channel(8, None, 15, 16)]}, 100))
 worst('worst.gb', 0xEF, 0xF7)                   # just under what the core takes for past hearing: the most steps to follow
 worst('worst-top.gb', 0xFF, 0xFF)               # the highest there are

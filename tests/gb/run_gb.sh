@@ -17,11 +17,11 @@ run8() { xargs -P 8 -d '\n' -n 1 bash -c 'eval "$1"' _ || bad=1; }
 made() {		# NAME host|arm: a made-up game: its pictures, both sides' hashes, the sound, 100 frames and the quit after its lock-up
 	local d="$T/$1.$2" shots=() f
 	for f in "$T/$1"-*.pgm; do f="${f%.pgm}"; shots+=($((10#${f##*-}))); done
-	SCRIPT="1:p=96 100:q=1" SHOTS="${shots[*]}" bash "$RUN" gb $2 "$T/$1.gb" 200 "$d" > "$d.log" 2>&1 || { echo "FAIL $1 $2:"; tail -5 "$d.log"; return 1; }
+	SCRIPT="1:p=96 $(cat "$T/keys.txt") 100:q=1" SHOTS="${shots[*]}" bash "$RUN" gb $2 "$T/$1.gb" 200 "$d" > "$d.log" 2>&1 || { echo "FAIL $1 $2:"; tail -5 "$d.log"; return 1; }
 	for f in "$T/$1"-*.pgm; do
 		[ $2 = arm ] || cmp "$f" "$d/${f##*-}" || { echo "FAIL $1: the picture of frame ${f##*-}"; return 1; }
 	done
-	grep -q "^100 frames, .* sound $(cat "$T/mbc5.txt")$" "$d.log" || { echo "FAIL $1 $2: $(head -1 "$d.log"), want 100 and sound $(cat "$T/mbc5.txt")"; return 1; }
+	grep -q "^100 frames, .* sound $(cat "$T/sound.txt")$" "$d.log" || { echo "FAIL $1 $2: $(head -1 "$d.log"), want 100 and sound $(cat "$T/sound.txt")"; return 1; }
 	echo "$1 $2: $(head -1 "$d.log"): as they should be"
 }
 same() {		# NAME: the M0+ code's pictures are the PC's

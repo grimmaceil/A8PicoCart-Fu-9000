@@ -13,8 +13,8 @@ The design: `docs/superpowers/specs/2026-12-23-gb-2600-design.md`, section 4.
 
 ## The files
 
-Unchanged in the commit that imported them, but for the line ends (LF, by this
-repository's `.gitattributes`) and two names, so `git diff <import>.. -- .`
+Unchanged in the commit that imported them, 8c20c30, but for the line ends (LF,
+by this repository's `.gitattributes`) and two names, so `git diff 8c20c30 -- .`
 shows every edit:
 
 - `peanut_gb.h`: Peanut-GB's `peanut_gb.h`.
@@ -22,7 +22,10 @@ shows every edit:
 - `LICENSE`: ours, the five projects' notices over the one licence text. The
   two e-mail addresses in minigb_apu's have `at` for the sign, as
   `tests/check_private.py` lets no address into the repository.
-- `gb_core.c`: ours, the glue to the cart (`cvideo.h`).
+- `gb_core.c`: ours, the glue to the cart (`cvideo.h`): the header's checks,
+  the rows of the screen on ANTIC's lines with the made-up line between two of
+  them (the greys of its own and the little dither are the user's choice), the
+  brightness and Z keys, the frame's end.
 
 ## What changed, and after whom
 
