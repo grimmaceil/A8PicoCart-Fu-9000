@@ -53,6 +53,9 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 - Disks: Ali Baba replaces the OS's serial interrupt; Bruce Lee's ATX (a duplicate
   sector); Lemmings stops part way on the 800 ([atr-survey.md](atr-survey.md)).
 - `/TIMING.TXT` starts over at 16K. SIC!'s register can't be read back at `$D5xx`.
+- **Experiment, branch `zoom` (v0.3.Z1), not merged, not tried on an Atari:** a NES game's `Z` shows columns 48-207, one a colour
+  clock (`nes_pack2`). On the PC: the two fields differ as much as before; scrolling detail changes brightness less (0.13 steps of 15
+  on average over the speeds, normal 0.51), but 3 columns a picture was perfect and isn't. Next: the user's eyes on the 800.
 - NES: one wrong line in Klax; no 5B sound; battery saves are lost at ESC; no fade-in after a pause.
 - XL/XE: a `$D5xx` access right after another isn't counted (CAR 52, 69, 70). In the menu the cart
   drives D0-D7 while the 6502 writes to $A000-$BFFF (upstream's; nothing does).
