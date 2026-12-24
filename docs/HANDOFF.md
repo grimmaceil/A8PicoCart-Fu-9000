@@ -8,7 +8,7 @@
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch `fu9000`. Everything is merged back into it, `release-rc` and the NES version too, and the local `main` follows it (some 300 commits ahead of GitHub's `main`, **not pushed**) |
 | Newest build | **v0.3.26**, commit `7af1575`, UF2 md5 `a7ed640c`: the NES sound's own tables, nothing else. Every gate passed 2026-12-24 |
 | On the user's cart | v0.3.26, flashed 2026-12-24; the user on the 800: the NES sound "is good", a bit scratchy like the last |
-| Last build the user tried | v0.3.25 on the 800 (2026-12-24): BIGRAND108 crashed ([Open](#open)). v0.3.24 (2026-12-23): Mr. Robot, the console keys and the type list's suggestion right; the 2600's second list not wanted, so v0.3.25 has none |
+| Last build the user tried | v0.3.26 on the 800 (2026-12-24): the NES sound good; BIGRAND108 crashed, as on v0.3.25 ([Open](#open)). v0.3.24 (2026-12-23): Mr. Robot, the console keys and the type list's suggestion right; the 2600's second list not wanted, so v0.3.25 has none |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
 
 ## Scope
@@ -42,25 +42,22 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
   the flash stopped answering in mid-game (SMB3's lock-ups); at 62.5 MHz they ran 15.8
   minutes clean. If a cartridge or an XEX locks up (a big one first: it reads the most), suspect
   this first.
-- **Two crashes on the 800 that look alike** (the user, 2026-12-24): BIGRAND108 (v0.3.25) and a Game
-  Boy game (build not known): after a while large random text, locked, only the power switch helps.
-  Not repeatable: BIGRAND108 then ran 42 passes (PASS $2A) and more. The cause isn't known. The user: be
-  careful with changes, it works well nearly always. **No engine is changed for this without evidence.**
-  - The two share no serving code: a cartridge's bytes come from flash at 125 MHz, a console's
-    picture and player from the Pico's RAM, its game from flash at 62.5. They share the slot's
-    contacts, the supply, the start's bus measurement and the 800. So the flash at 125 MHz can't be all of it.
-  - Large text: the program's own lines are small, so the 6502 had run wild and changed the
-    display. The power switch: a jammed 6502 ignores the 800's RESET (hardware findings 12 and 13), whatever the cause.
-  - INFERRED, first to look at: the contacts. Pressing the button moves the cart (pulling on it made test
-    errors, 2026-11-30), and the user links the crashes to a few presses. Second: the third RAM
-    card, in at every start of v0.3.25 (`card` in `/TIMING.TXT`), not in from v0.3 to v0.0.26.
-  - Measured: the program alone, 2,700 passes, no error; 94 starts since December, always 139 cycles and
+- **BIGRAND108 and a Game Boy game crash alike on the 800** (the user, 2026-12-24): after a while the screen
+  rolls with large random characters, locked; the cart's button changes nothing on the screen, only the
+  power switch helps. BIGRAND108 on v0.3.25, and on v0.3.26 at about PASS $29 (some 5 minutes); on
+  v0.3.25 it also ran to PASS $2A and more. The Game Boy game's build isn't known. **The cause isn't known.**
+  Nobody touched the cart and it sits firmly (the user): not the slot. **The user: be careful with
+  changes, it works well nearly always. No engine is changed for this without evidence.**
+  - The two share no serving code: a cartridge's bytes come from flash at 125 MHz, a console's picture and
+    player from the Pico's RAM, its game from flash at 62.5. They share the Pico's clock, 250 MHz at 1.10 V
+    (the SDK's certified setting ends at 200 MHz and 1.15 V), and the start's bus measurement.
+  - The button: a jammed 6502 ignores the 800's RESET (hardware findings 12 and 13), whatever the cause.
+  - Measured: the test program alone, 2,700 passes, no error; 94 starts since December, always 139 cycles and
     sample point 53; on the simulated 800 bus (250,000 cycles) the bytes come 99 ns before the
     cycle's end, 75 with the flash 24 ns slower.
-  - **Next time in a NES, Game Boy or 2600 game: press the cart's button once, wait five seconds, then
-    the power switch.** The button's start writes `/VIDTRACE.TXT`, the last accesses before the crash; switching
-    off first loses it. A cartridge leaves no such record. Until then: seat the cart afresh, and leave
-    BIGRAND108 running without touching the button.
+  - The cart after the v0.3.26 crash held no record: a cartridge writes none. A NES, Game Boy or 2600 game
+    does: press the cart's button once, wait five seconds, then the power switch, and `/VIDTRACE.TXT` has
+    the last accesses before the crash; switching off first loses it.
 - **Mr. Robot froze once on the 800** (v0.3.23) and works with v0.3.24; the disk code is
   the same in both, so the cause isn't known. If it freezes again: the 800 off and on,
   Mr. Robot first; then the same cart in the 800XL
