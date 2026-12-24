@@ -12,6 +12,7 @@ Build first: `./build.sh` (Linux/WSL, Pico SDK 1.5.1) puts `build/a8_pico_cart.u
 | Unit tests on the PC | [run_tests.sh](#unit-tests-run_testssh) |
 | Videos and the consoles' games on a simulated Atari | [vsim](#the-video-player-on-a-simulated-atari-videovsimc), [the real UF2](#the-video-player-on-the-real-firmware-simvideo_simmjs) |
 | The Game Boy's and the 2600's cores | [cores](#the-game-boys-and-the-2600s-cores-coresrunsh) |
+| The Master System's core and its Z80 | [sms](#the-master-systems-core-smsrun_smssh) |
 | The real UF2 on simulated buses, and on USB | [sim](#bus-simulation-simrun_allsh), [USB](#on-usb-simusb_simmjs-in-simrun_allsh) |
 | The 6502's side in Altirra | [altirra](#the-atr-mode-in-altirra-altirrarun_allpy) |
 | All of these on other machines | [the bench](#the-bench-benchpy) |
@@ -485,17 +486,21 @@ do: core 0 and core 1 are copies of the firmware's loops, not the loops
 themselves (the bus simulation runs the real UF2, but not a video: see
 below), and the Pico's timing isn't modelled, only the Atari's.
 
-**The consoles' sessions** (`source=nes`, `source=gb`, `source=a26`): a game in
+**The consoles' sessions** (`source=nes`, `source=sms`, `source=gb`, `source=a26`): a game in
 the clip's place, the cart's own `session.h` with the machine's real core, and
 its 6502 player (`nplayer.h`, `cplayer.h`) in `vplayer`'s. The core itself takes
 no Atari time (`slow=US` gives it some).
 
     run_vsim.sh GAME.NES [FRAMES] source=nes [reset=FRAME[.LINE]] [pause=FRAME] [slow=US] [quit=FRAME] [key=NAME] [held]
                 [enc=t:X:Y[@F]|d:R[@F]] [enc2=...] [set=KEYS] [fault=...] [float=...] [machine=...] [gtia=...]
+    run_vsim.sh GAME.SMS [FRAMES] source=sms [as source=nes]
     run_vsim.sh GAME.GB|GAME.A26 [FRAMES] source=gb|a26 [the same but enc=] [set=KEYS[@FRAME]]
 
-- **`source=nes`** needs a game of the user's (an empty name: `SKIP`); the other
-  two play made-up ones (`gb/mkgb.py DIR`, `vcs/mka26.py DIR`).
+- **`source=nes`** needs a game of the user's (an empty name: `SKIP`); the others
+  play made-up ones (`sms/mksms.py DIR`, `gb/mkgb.py DIR`, `vcs/mka26.py DIR`).
+- **`source=sms`** is `source=nes` in every check (the player, HIP, the inputs), with
+  the Master System's core; the rows its picture leaves out must be black. The state
+  and the cartridge's RAM are full of `$A5` before the open.
 - **`source=gb`, `source=a26`** check every line of every field: its registers
   (six; four in the last 11 lines and line 0), each once, by value and, beside a
   picture, on its cycle; the bytes ANTIC reads, the rows as the core left them; a
@@ -669,8 +674,13 @@ pixels and sound level are compared with `tests/cores` given the same keys; ANTI
 fetches are on cycles 20-98. A 2600's type lists are walked as the menu walks
 them: a `.BIN` through the Atari's list and its `Atari 2600` first (`f8.bin`), an `.A26` at once. RESET and the cart's button in such a session: `vsim` only.
 
-All of it at once: `tests/sim/video_run.sh [FIELDS] UF2` (57 runs with all the games given), `CONTROLS=1` with
-its 37 controls. On the bench: `LIST=FILE` writes the runs to a file instead, for `bench.py video --runs FILE`,
+Master System games (branch `sms`): a `.SMS` in the `.NES`'s place, below, with the same player and checks.
+`video_run.sh` plays the made-up ones (`tests/sms/mksms.py`), and one of yours with `SMS_ROM=`. `host=` is
+`tests/sms/host.c`'s picture. Its core draws the odd frames, not the even: a picture shows in fields N - 1 and N of an
+even N. On a PAL machine the rows above and below its 224 must be black. The pads are read as the core has them.
+
+All of it at once: `tests/sim/video_run.sh [FIELDS] UF2` (57 runs with all the games given, `CONTROLS=1` with
+its 37 controls; the Master System's come on top). On the bench: `LIST=FILE` writes the runs to a file instead, for `bench.py video --runs FILE`,
 which sends the clips with their `.expect` and the two OS ROMs along.
 
 A NES game (`NES_ROM=GAME.NES`: the user's, never in the repo; without it
@@ -797,6 +807,50 @@ the core.
 
 Every game of a folder at once: the bench's `cores`, below.
 
+## The Master System's core: `sms/run_sms.sh`
+
+(Branch `sms`, v0.3.S1, an experiment.) Linux/WSL; gcc, the Arm tools, Python 3
+and Node. The core draws and plays through the NES's hooks (`nes_video.h`), so
+it has a harness of its own, on the PC and as Cortex-M0+ code. No game nor
+anything made from one is in the repository; games are named by their CRC-32.
+
+    [SMS_ROM=GAME.SMS] [SMS_DIR=FOLDER] [SCRIPT=PADS] tests/sms/run_sms.sh [FRAMES [OUTDIR]]
+    tests/sms/run_sms.sh arm GAME.SMS|FOLDER [FRAMES]
+    [ZEX=FOLDER] tests/sms/run_zex.sh
+
+- **`host.c`**: `sms_open` and `sms_main` on a file whose sectors lie scattered
+  and read-only, as on the drive; list, state and cartridge RAM of the session's
+  sizes, each before a page that isn't there. It holds the core to what
+  `session.h` relies on: 262 `nes_sound` a frame, `nes_frame` as the blank
+  starts, every second frame drawn, its lines once each and in order, none in the
+  others. First its own test: a made-up core breaks each rule once, and must be
+  told so by the rule's name.
+- **`mksms.py`**: 14 made-up games. Each one's picture names what it tests and
+  shows, line by line, the value a Master System gives (from the documents) and
+  the one it got: the three mappers, 48K, the cartridge's RAM, line interrupts,
+  224 lines, the 64 colours, the sprites' limits and collisions, both pads,
+  PAUSE and RESET, the sound. Looked at by eye once; `run_sms.sh` keeps the
+  hashes of picture and sound.
+- **The Pico:** the same games through `cores/arm.mjs`: the PC's hashes, and the
+  Game Boy's speed gate. Its control, a core whose lines are packed 8 times,
+  must fail it. Code and tables together: 32,000 bytes at most.
+- **`arm`**: that gate alone, on a game or a folder.
+- **The user's games** (read only; without them `SKIP`): `SMS_ROM` one, `SMS_DIR`
+  all of a folder, zipped or not: a line each (greys, lines, samples cut, any
+  rule broken) and contact sheets, 112 to a sheet, to look at. `SCRIPT`
+  (`FRAME:P=XX`, the NES's byte for pad `P`) in place of the made-up presses.
+  `fNNN-a.pgm` and `-b.pgm` are the Atari's two fields as `nes_host` writes them.
+- **`run_zex.sh`**: the Z80 alone. It calls the core and no library (it runs
+  from RAM); where a run ends, the interrupt after `EI`, `HALT`, the NMI. With
+  `ZEX` (the folder `roms` of https://github.com/superzazu/z80; without it
+  `SKIP`): zexdoc, 67 of 67 groups in z80emu's very number of clocks; zexall, 62,
+  the other five being the undocumented bits 3 and 5 of F. The control, one flag
+  table entry wrong, must fail in the groups of that opcode and no others.
+
+What this can't show: core 1 beside it, and the session. Those are `vsim`'s
+`source=sms` and `sim/video_sim.mjs`, above; the real speed is
+`/SMSTIME.TXT`'s.
+
 ## The bench: `bench.py`
 
 **The suites run on the bench, single runs on the notebook.** The bench is
@@ -810,7 +864,7 @@ run, in minutes.
     python tests/bench.py altirra                       # tests/altirra/run_all.py, in parts
     python tests/bench.py all --uf2 FILE [--map FILE]   # both
     python tests/bench.py ghdl [--dry]                  # tests/ghdl: the video player on the fault core, NTSC and PAL
-    python tests/bench.py cores --core PROG --roms DIR  # tests/cores: a core's speed gate, a job a ROM (Game Boy, 2600)
+    python tests/bench.py cores --core PROG --roms DIR  # tests/cores: a core's speed gate, a job a ROM (Game Boy, 2600, Master System)
     python tests/bench.py video --uf2 FILE --runs FILE  # sim/video_sim.mjs, a console's game or a video on the real UF2: a line a run
                                                         # (all of video_run.sh's: LIST=FILE tests/sim/video_run.sh writes them)
     [--hosts FILE]   # default .superpowers/bench-hosts.json
@@ -1391,7 +1445,7 @@ Each run's report ends with the Pico's time simulated and how long that took.
 (`bchot`, `bcacct`, `bigstats`, `b3rows` and `buf16`, described above as they were, went with the XL/XE's own engines in v0.2.19.)
 
 **The consoles' games in the menu: `nestest`** (`fs=flashfs-n.img`, on both
-buses). Made-up files, a good and a bad one of `.NES`, `.GB`, `.GBC` and `.A26`:
+buses). Made-up files, a good and a bad one of `.NES`, `.GB`, `.GBC`, `.A26` and `.SMS`:
 listed; a good one opened answers 6 (the player's launch), a bad one 4 with its
 core's own message; `.FDS` and `.NSF` are not listed. A 2600's (v0.3.25): the
 `.A26` starts at once (6), the core's state says on which board; an 8K `.ROM` and
@@ -1646,7 +1700,7 @@ of room).
 Run by `run_tests.sh`. Every tracked text file is checked for a home folder
 (as Windows, WSL, Git Bash or Linux write it), a network share, and e-mail
 addresses other than GitHub's noreply ones; and no game file may be tracked
-(`.nes`, `.fds`, `.nsf`, `.gb`, `.gbc`, `.a26`). It lists the lines and exits 1
+(`.nes`, `.fds`, `.nsf`, `.gb`, `.gbc`, `.a26`, `.sms`). It lists the lines and exits 1
 if it finds any. Binary files, the generated ROM headers and FatFs are
 skipped, and so are its own patterns. The rule (the user's): no personal
 paths or details in the repository; the docs say "a backup on the user's
@@ -2191,6 +2245,8 @@ of the cartridge's real bus timing.
 Each as it was written then, newest first; where one disagrees with a section above, the section is
 right. From v0.3.22 on the sections above are kept current instead.
 
+- **v0.3.S1** (branch `sms`): Master System games: [a section of their
+  own](#the-master-systems-core-smsrun_smssh), `source=sms` in `vsim`, a `.SMS` in `video_sim.mjs`, three files more in `nestest`.
 - **v0.3.25:** `Atari 2600` starts the game, no list after it: `PICK_16K` is 2, 26, 40, 15, 3, 45, 105,
   200 (the most common first), and Altirra's two "Atari 2600" cases see type 200 started. In the bus
   simulation the control `pickcar` (the CAR numbers' order expected) and the control `nostart` (now on
