@@ -49,12 +49,19 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
   Nobody touched the cart and it sits firmly (the user): not the slot. **The user: be careful with
   changes, it works well nearly always. No engine is changed for this without evidence.**
   - The two share no serving code: a cartridge's bytes come from flash at 125 MHz, a console's picture and
-    player from the Pico's RAM, its game from flash at 62.5. They share the Pico's clock, 250 MHz at 1.10 V
-    (the SDK's certified setting ends at 200 MHz and 1.15 V), and the start's bus measurement.
+    player from the Pico's RAM, its game from flash at 62.5. They share the Pico's clock, 250 MHz at 1.10 V to
+    v0.3.26 (the SDK's certified setting ends at 200 MHz and 1.15 V), and the start's bus measurement.
+  - **Found 2026-12-24, on the user's Pico on USB** ([measured](measurements/2026-12-24-margin.txt)): at 1.10 V with D0-D7
+    switching hard a core stops within seconds (7 runs of 8), at 1.15 V never (6 runs, 107 s). **v0.3.27 runs at
+    1.15 V, nothing else changed.** INFERRED that this is the 800's crash: with the cart's own pin drive and
+    nothing plugged in 1.10 V ran clean too. The 800 decides: BIGRAND108 well past PASS $29.
+  - **If it still crashes on v0.3.27, next:** the flash at 125 MHz (cartridges, XEX) lost its read mode under the same
+    load, 268 times in 45 s, at 62.5 MHz never. One change at a time.
+  - Not heat: the chip's own sensor read 33-42 C with both cores busy.
   - The button: a jammed 6502 ignores the 800's RESET (hardware findings 12 and 13), whatever the cause.
   - Measured: the test program alone, 2,700 passes, no error; 94 starts since December, always 139 cycles and
-    sample point 53; on the simulated 800 bus (250,000 cycles) the bytes come 99 ns before the
-    cycle's end, 75 with the flash 24 ns slower.
+    sample point 53; on the simulated 800 bus the real firmware runs passes $26 to $2D
+    without an error, the bytes 99 ns before the cycle's end, 75 with the flash 24 ns slower.
   - The cart after the v0.3.26 crash held no record: a cartridge writes none. A NES, Game Boy or 2600 game
     does: press the cart's button once, wait five seconds, then the power switch, and `/VIDTRACE.TXT` has
     the last accesses before the crash; switching off first loses it.

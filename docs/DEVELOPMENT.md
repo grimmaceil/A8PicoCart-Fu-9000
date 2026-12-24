@@ -92,6 +92,7 @@ that the commands ran, and each suite has controls that must fail.
 | `tests/test_cvideo.c`, `tests/test_cplayer.py` | Linux/WSL, gcc; Python | what the Game Boy and the 2600 share: the display lists and the scan lines' records, every byte; the 6502 player, every write by value and cycle, on NTSC and PAL |
 | `tests/gb/run_gb.sh`, `tests/vcs/run_vcs.sh` | Linux/WSL, gcc, the Arm tools, Node | the Game Boy's and the 2600's cores on the PC and as Cortex-M0+ code: made-up games pixel by pixel, the files to refuse, and the speed gate |
 | `tests/altirra/run_all.py` | Windows, Altirra 4.40 | the menu and the disk trap's 6502 code with the real OS ROMs and a model of the cart |
+| `tests/margin/` | the user's Pico on USB, nothing plugged in; Windows, PowerShell | how far the Pico is from failing at the cart's clock, voltage and flash speed: a program for its RAM only (nothing written to flash), a step at a time from `run.ps1`; how to read it: [measurements/2026-12-24-margin.txt](measurements/2026-12-24-margin.txt) |
 | `tests/altirra/survey.py --atrs DIR` | Windows, Altirra | a folder of disk images through the trap and from a plain drive |
 | `python -m unittest discover -s tools/a8video/tests` | Python | the video converter, `mksample.py` included |
 | `python tests/altirra/formats.py --rom ... --images DIR` | Windows, Altirra | real ATX and CAS images through the trap against Altirra's own 810 and recorder (the made-up ones run in `run_all.py`) |
