@@ -1001,14 +1001,15 @@ if (opts.includes('readertest') && !engine) {
 }
 
 /*
- nestest (fs=flashfs-n.img, run_tests.sh's made-up files, no game of anyone's): the consoles' games in the menu. Listed, fourteen
+ nestest (fs=flashfs-n.img, run_tests.sh's made-up files, no game of anyone's): the consoles' games in the menu. Listed, seventeen
  entries: GAME.NES and tiny.nes (iNES files of a 16K program and 8K of graphics), GAME.GB and GAME.GBC (32K, a Game Boy's
- header), GAME.A26 (4K), a bad one of each, GAME.ROM and GAME.BIN (8K without a header), GAME12.ROM (12K), NES.BIN and GB.ROM (a NES and a Game Boy game by their headers alone: 6 at once); not GAME.FDS or GAME.NSF. Then
+ header), GAME.A26 (4K), GAME.SMS (32K without a header: by its name alone), a bad one of each, GAME.ROM and GAME.BIN (8K without a header), GAME12.ROM (12K), NES.BIN, GB.ROM and SMS.BIN
+ (a NES, a Game Boy and a Master System game by their headers alone: 6 at once); not GAME.FDS or GAME.NSF. Then
  OPEN_ITEM on each, the folder read again before it as the menu does (a session's open takes cart_ram, the list's place, even
  when the core then refuses the file): a good one answers 6, the video's launch (game_open: its sectors found, its core opened
  on them), a bad one 4 with its core's message, nothing started. The ROM and the BIN 9, the Atari loader's type list, its line "Atari 2600" 6; the 12K,
  a size no Atari cartridge has, 6 at once. A 2600's plays on the board the core finds (its state's first byte), nothing asked (the user, 2026-12-23).
- nestest=ctl: a control, the FDS expected listed (fifteen entries); nestest=board: a control, the A26's board expected CommaVid's
+ nestest=ctl: a control, the FDS expected listed (eighteen entries); nestest=board: a control, the A26's board expected CommaVid's
 */
 const nesOpt = opts.find((x) => /^nestest(=ctl|=board)?$/.test(x));
 if (nesOpt && !engine) {
@@ -1017,8 +1018,8 @@ if (nesOpt && !engine) {
 	const cmdN = (cmd, n, polls = 4000) => { add({ addr: 0xd500, region: 'cctl', rw: 0, data: n }); command(cmd, polls); };
 	// (the board by hand, vcs.h's K_*: 4K, F8, FA)
 	const items = [['BAD.A26', 4, "Not a 2600 cartridge's size"], ['BAD.GB', 4, 'GB: bad header checksum'], ['BAD.GBC', 4, 'GB: for Game Boy Color only'],
-		['BAD.NES', 4, 'Not an iNES file'], ['GAME.A26', 6, , nesOpt === 'nestest=board' ? 14 : 1], ['GAME.BIN', 9, , 2], ['GAME.GB', 6], ['GAME.GBC', 6], ['GAME.NES', 6], ['GAME.ROM', 9, , 2],
-		['GAME12.ROM', 6, , 5], ['GB.ROM', 6], ['NES.BIN', 6], ['tiny.nes', 6]];
+		['BAD.NES', 4, 'Not an iNES file'], ['BAD.SMS', 4, "SMS: not a cartridge's size"], ['GAME.A26', 6, , nesOpt === 'nestest=board' ? 14 : 1], ['GAME.BIN', 9, , 2], ['GAME.GB', 6], ['GAME.GBC', 6], ['GAME.NES', 6], ['GAME.ROM', 9, , 2],
+		['GAME.SMS', 6], ['GAME12.ROM', 6, , 5], ['GB.ROM', 6], ['NES.BIN', 6], ['SMS.BIN', 6], ['tiny.nes', 6]];
 	const kind = () => mcu.sram[symbolAt('cart_ram') - 0x20000000 + 44352];	// (arena.h's AR_NES_HEAP: the core's state, the board its first byte)
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 	items.forEach(([name, answer, message, board], n) => {
