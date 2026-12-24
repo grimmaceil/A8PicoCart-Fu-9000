@@ -82,8 +82,8 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
     size, every timing constant and pad the same (the voltage and SCLK apart); core 1's `bc8_bank` differs in Bounty Bob's part, a view's size
     and literals; code and data lie at other RAM addresses. `A8_LOG` on or off: both read loops the same. The CAR on the cart is byte for byte
     the original. The test log has no long BIGRAND108 run on v0.3. v0.3 itself then had one at PASS $1E (below).
-  - **v0.3.29 (SCLK softer) on the 800, 2026-12-24: the first BAD SUM at about PASS $5C.** One run: some 4 times better, not cured. So the
-    flash's 125 MHz takes part (INFERRED: nothing else in the cartridge's way changed).
+  - **v0.3.29 (SCLK softer) on the 800, 2026-12-24: a BAD SUM seen at PASS $5C; the released v0.3: one seen at $1E.** The passes are when the user
+    looked (their word: "not exact, just when I noticed"): the error came then or before. So no build is shown to be better than another; all have it.
   - **The flash under the hard load, two carts (2026-12-24;** [measured](measurements/2026-12-24-margin.txt), the end; blocks of 4,096 reads lost, 10-12 s a step):
 
     | Flash | Cart 1, SCLK as v0.3 / softer | Cart 2, as v0.3 / softer |

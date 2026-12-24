@@ -542,7 +542,9 @@ static inline uint32_t bc8_addr(const uint32_t *view, uint32_t two, uint32_t hdr
 }
 
 // ---- the Pico side (bigcart.c) ----
-#define BIGCART_FLASH_DIV	2	// the flash clock divider while a big cart runs: clk_sys 250 MHz / 2 = 125 MHz
+#define BIGCART_FLASH_DIV	2	// the flash clock divider while a big cart runs: clk_sys 214.3 MHz / 2 = 107.1 MHz (the feed: 250 / 2)
+#define BIGCART_CLK_DIV1	7	// ... and clk_sys then: the 1500 MHz VCO / 7 (bc_clk); the feed and everything else: / CART_CLK_DIV1
+#define BC_CYC(c)	((c) * CART_CLK_DIV1 / BIGCART_CLK_DIV1)	// cycles of 250 MHz in the cartridges' own
 // Times the whole image is read at that setup before a launch: ~0.25 s each for 1 MB, so 2 s for 2 MB's four;
 // the command's watchdog is 4 s and the menu waits. An image over 2 MB (Flash MegaCart 4 MB) is read once: ~1 s,
 // 4 M byte reads, as many as a 1 MB image gets

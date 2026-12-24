@@ -33,6 +33,8 @@
 #include "hardware/structs/scb.h"
 #include "hardware/structs/sio.h"
 #include "hardware/structs/ssi.h"
+#include "hardware/structs/pll.h"
+#include "hardware/clocks.h"
 #include "hardware/structs/xip_ctrl.h"
 #include "hardware/structs/psm.h"
 #include "hardware/structs/systick.h"
@@ -45,6 +47,7 @@
 #include "flash_fs.h"
 #include "fatfs_disk.h"
 #include "bus_timing.h"
+#include "atari_cart.h"
 #include "bigcart.h"
 #include "bank3.h"
 
@@ -99,6 +102,18 @@ void BC_RAM(bc_ssi)(uint32_t div, uint32_t dly)
 	ssi_hw->ssienr = 1;
 }
 
+// THE CARTRIDGES' OWN CLOCK (2026-12-24): clk_sys = the 1500 MHz VCO / div1: 7: 214.3 MHz, the flash at 107.1 (rated 108; at 125 it
+// loses reads: docs/measurements/2026-12-24-margin.txt), 6: everybody else's 250. The PLL stays locked: only its post divider
+// changes, with clk_sys on clk_ref (12 MHz) meanwhile, some 2 us. Nothing may read flash between this and its bc_ssi
+static inline __attribute__((always_inline)) void bc_clk(uint32_t div1)
+{
+	hw_clear_bits(&clocks_hw->clk[clk_sys].ctrl, CLOCKS_CLK_SYS_CTRL_SRC_BITS);
+	while (!(clocks_hw->clk[clk_sys].selected & 1u)) ;
+	pll_sys_hw->prim = div1 << PLL_PRIM_POSTDIV1_LSB | CART_CLK_DIV2 << PLL_PRIM_POSTDIV2_LSB;
+	hw_set_bits(&clocks_hw->clk[clk_sys].ctrl, CLOCKS_CLK_SYS_CTRL_SRC_BITS);
+	while (!(clocks_hw->clk[clk_sys].selected & 2u)) ;
+}
+
 // Back to the normal setup, and a look whether flash still reads: if not
 // (the chip took a garbled mode byte and left its continuous read mode), set
 // it up again as the SDK does after a flash write. If that doesn't help
@@ -130,11 +145,13 @@ static void BC_RAM(bc8_preflight)(bc_env_t *e, const uint16_t *sec, uint32_t bas
 	uint32_t s1 = 0, s2 = 0;
 	uint32_t irq = save_and_disable_interrupts();
 	base |= BC_NOCACHE;
+	bc_clk(BIGCART_CLK_DIV1);
 	bc_ssi(BIGCART_FLASH_DIV, BIGCART_RX_DELAY);
 	for (; q != end; q++) {
 		s1 += *(const volatile uint8_t *)(uintptr_t)(base + ((uint32_t)sec[q / BIGCART_SECTOR] << 9) + q % BIGCART_SECTOR);
 		s2 += s1;
 	}
+	bc_clk(CART_CLK_DIV1);
 	bc_leave(e);
 	restore_interrupts(irq);
 	sum->s1 = s1;
@@ -342,6 +359,7 @@ static inline __attribute__((always_inline)) bool bc8_word(uint32_t w)
 // 0: one row a view, 1: two). RAM code from here on, on both cores
 static void BC_RAM(bc8_enter)(uint32_t loop, uint32_t **shared, uint32_t hdr, volatile uint32_t *go)
 {
+	bc_clk(BIGCART_CLK_DIV1);
 	bc_ssi(BIGCART_FLASH_DIV, BIGCART_RX_DELAY);
 	xip_ctrl_hw->flush = 1;				// the cache empty: nothing read at another clock, or of another file's time, is in it
 	(void)xip_ctrl_hw->flush;			// (a read waits until it is)
@@ -414,6 +432,7 @@ void bigcart_park(void)
 		uint32_t **shared = (uint32_t **)BC8_SHARED_AT;
 		bc8_bank_t *par = bc8_par();
 		uint32_t per = ras_mode || measured_s_period - BUS_PERIOD_MIN_CYCLES <= BUS_PERIOD_MAX_CYCLES - BUS_PERIOD_MIN_CYCLES ? measured_s_period : BC8_XL_PERIOD;
+		smp = BC_CYC(smp), per = BC_CYC(per);	// (measured at 250 MHz)
 		*shared = (uint32_t *)(void *)&cart_ram[BC8_BUF_BYTES];
 		if (ras_mode)
 			memcpy((void *)BC8_BANK_AT, bc8_bank_start, (size_t)(bc8_bank_end - bc8_bank_start));
