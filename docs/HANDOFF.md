@@ -10,9 +10,9 @@
 | | |
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch `fu9000`. Everything is merged back into it, `release-rc` and the NES version too, and the local `main` follows it (some 300 commits ahead of GitHub's `main`, **not pushed**) |
-| Newest build | **v0.3.26**, commit `7af1575`, UF2 md5 `a7ed640c`: the NES sound's own tables, nothing else. Every gate passed 2026-12-24; not flashed, waiting for the user's yes |
-| On the user's cart | v0.3.25, commit `395fe18`, UF2 md5 `80b28d54`, **not tried on an Atari yet** |
-| Last build the user tried | v0.3.24 on the 800 (2026-12-23): Mr. Robot, the console keys and the type list's suggestion right; the 2600's second list not wanted, so v0.3.25 has none |
+| Newest build | **v0.3.27**, commit `2c27ac5`, UF2 md5 `9e7e4421`: the core at 1.15 V, nothing else. Unit tests and build checks passed; the bench (2026-12-24, 13:25 on): the end of `~/.atari-bench/runs.log` |
+| On the user's cart | v0.3.27, flashed 2026-12-24 on their yes, its 242 files the same. **To try: BIGRAND108 on the 800, long, well past PASS $29** ([Open](#open)) |
+| Last build the user tried | v0.3.26 on the 800 (2026-12-24): the NES sound good; BIGRAND108 crashed, as on v0.3.25 ([Open](#open)). v0.3.24 (2026-12-23): Mr. Robot, the console keys and the type list's suggestion right; the 2600's second list not wanted, so v0.3.25 has none |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
 
 ## Scope
@@ -61,6 +61,29 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
   the flash stopped answering in mid-game (SMB3's lock-ups); at 62.5 MHz they ran 15.8
   minutes clean. If a cartridge or an XEX locks up (a big one first: it reads the most), suspect
   this first.
+- **BIGRAND108 and a Game Boy game crash alike on the 800** (the user, 2026-12-24): after a while the screen
+  rolls with large random characters, locked; the cart's button changes nothing on the screen, only the
+  power switch helps. BIGRAND108 on v0.3.25, and on v0.3.26 at about PASS $29 (some 5 minutes); on
+  v0.3.25 it also ran to PASS $2A and more. The Game Boy game's build isn't known. **The cause isn't known.**
+  Nobody touched the cart and it sits firmly (the user): not the slot. **The user: be careful with
+  changes, it works well nearly always. No engine is changed for this without evidence.**
+  - The two share no serving code: a cartridge's bytes come from flash at 125 MHz, a console's picture and
+    player from the Pico's RAM, its game from flash at 62.5. They share the Pico's clock, 250 MHz at 1.10 V to
+    v0.3.26 (the SDK's certified setting ends at 200 MHz and 1.15 V), and the start's bus measurement.
+  - **Found 2026-12-24, on the user's Pico on USB** ([measured](measurements/2026-12-24-margin.txt)): at 1.10 V with D0-D7
+    switching hard a core stops within seconds (7 runs of 8), at 1.15 V never (6 runs, 107 s). **v0.3.27 runs at
+    1.15 V, nothing else changed.** INFERRED that this is the 800's crash: with the cart's own pin drive and
+    nothing plugged in 1.10 V ran clean too. The 800 decides: BIGRAND108 well past PASS $29.
+  - **If it still crashes on v0.3.27, next:** the flash at 125 MHz (cartridges, XEX) lost its read mode under the same
+    load, 268 times in 45 s, at 62.5 MHz never. One change at a time.
+  - Not heat: the chip's own sensor read 33-42 C with both cores busy.
+  - The button: a jammed 6502 ignores the 800's RESET (hardware findings 12 and 13), whatever the cause.
+  - Measured: the test program alone, 2,700 passes, no error; 94 starts since December, always 139 cycles and
+    sample point 53; on the simulated 800 bus the real firmware runs passes $26 to $2D
+    without an error, the bytes 99 ns before the cycle's end, 75 with the flash 24 ns slower.
+  - The cart after the v0.3.26 crash held no record: a cartridge writes none. A NES, Game Boy or 2600 game
+    does: press the cart's button once, wait five seconds, then the power switch, and `/VIDTRACE.TXT` has
+    the last accesses before the crash; switching off first loses it.
 - **Mr. Robot froze once on the 800** (v0.3.23) and works with v0.3.24; the disk code is
   the same in both, so the cause isn't known. If it freezes again: the 800 off and on,
   Mr. Robot first; then the same cart in the 800XL
@@ -99,6 +122,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 
 - Sega Master System games in 16 greys, as the NES's: branch `sms`, `..\A8PicoCart-sms`; in this branch too, [above](#the-experiment-master-system-games-v03s1).
 - The 2:1 zoom (Z), an experiment: this branch, above.
+- **v0.3.Z3 = v0.3.Z2 with `fu9000` merged in (the core at 1.15 V, v0.3.27).** v0.3.S1 and v0.3.Z2 run at 1.10 V: don't flash them. The user's twelve games for it are in `..\A8PicoCart-400-800\.superpowers\sms12`, 3,840K; the cart has 308K free.
 
 **Next, in the user's order when it comes up**
 
@@ -117,7 +141,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 **Before v0.4 goes out** (the user, 2026-12-23: "maybe get a release out soon", and "don't jump to v0.4
 until we have a good v0.3 build!")
 
-1. **A good v0.3.N first:** v0.3.26 tried on the 800; what fails is fixed in the next v0.3.N, each through the
+1. **A good v0.3.N first:** v0.3.27 tried on the 800; what fails is fixed in the next v0.3.N, each through the
    [gates](DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart) and the user's yes to the flash.
    The build that passes is the one released.
 2. The user's test of that build: [the whole list](HARDWARE-TEST.md#the-whole-list), on the 800, then the 800XL.

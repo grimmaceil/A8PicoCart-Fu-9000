@@ -67,7 +67,8 @@ As they were written, by date; each says what was built and what changed since.
 
 From the user's machines, as they came: the flash read test ([USB `M`](measurements/2026-11-29-flash-M.txt),
 [`F` at 250 MHz](measurements/2026-12-03-flash-F-250.txt),
-[`T`, cached](measurements/2026-12-12-flash-T-cached.txt)), the bus timing at every start of v0.2.x
+[`T`, cached](measurements/2026-12-12-flash-T-cached.txt)), [the Pico's margins of clock, voltage
+and flash](measurements/2026-12-24-margin.txt) (`tests/margin`), the bus timing at every start of v0.2.x
 ([TIMING.TXT](measurements/2026-12-06-timing-v0.2.x.txt)) and
 [v0.2.4's bus capture](measurements/2026-12-06-buslog-v0.2.4.txt).
 

@@ -1,0 +1,68 @@
+The Pico's margins at the cart's clock (tests/margin), on the user's Pico (RP2040, Boya flash 684018), the cart on USB
+alone, nothing plugged in, 2026-12-24. Memory only, nothing written to flash. Steps in the order they ran.
+
+In a step both cores work without a pause: core 0 a loop with a known answer (cpu0 wrong/runs) and 4096 byte reads at
+random places of the flash (flash wrong/blocks; "lost": the next block wrong too: the chip had left its continuous read
+mode and was set up again); core 1 the same loop, or random bytes to D0-D7 (4 mA: the pins as the cart has them; 12 mA
+fast: a harder load), "core 1 reads" with 32-bit flash reads between, as the cart's bank side.
+
+What it shows:
+1. 250 MHz at 1.10 V (the cart to v0.3.26), D0-D7 switching at 12 mA fast: 7 of 8 runs of 9-16 s ended with a core
+   stopped (both, or core 1 alone at 5.2 s), at 62.5 and at 125 MHz of flash. At 1.15 V: 0 of 6, 107 s in all.
+2. With D0-D7 as the cart drives them (4 mA, no load on them here) 1.10 V and 1.05 V ran clean, 9-12 s each. So on
+   the desk the cart's own way does not fail; what the 800's bus adds to the load is not measured.
+3. D0-D7 quiet: 1.10 V is clean to 300 MHz, 250 MHz is clean at 1.05 V and hangs at once at 1.00 V.
+4. The flash at 125 MHz under 1.'s load: 268 of 28,219 blocks lost in 45 s, at 1.15 V. None at 62.5 MHz. None at
+   125 MHz with D0-D7 at 4 mA. SD0-SD3 at 8 mA fast is worse, not better: lost from 129 MHz on.
+5. The chip's own sensor (rough): 33-42 C with both cores busy. Not heat.
+
+Not counted: steps B to E at 13:14 (core 1 was dead from A on and not started again), 133 MHz at 13:14:02 (the test's
+own way back from a lost chip while core 1 reads it), "idle-ish" at 13:22 (a divider the PLL doesn't have).
+
+13:09:35 250 MHz 1.10 V flash/2 (the cart's own) : done cpu0 0/6356 cpu1 0/23812 flash 0/6356 lost 0 after 0
+13:09:39 250 MHz 1.15 V flash/2 : done cpu0 0/2543 cpu1 0/9527 flash 0/2543 lost 0 after 0
+13:09:44 250 MHz 1.10 V flash/2 pads 8 mA : done cpu0 0/2543 cpu1 0/9527 flash 0/2543 lost 0 after 0
+13:09:48 250 MHz 1.10 V flash/4 : done cpu0 0/1770 cpu1 0/9563 flash 0/1770 lost 0 after 0
+13:09:52 258 MHz 1.10 V flash/4 : done cpu0 0/1826 cpu1 0/9866 flash 0/1826 lost 0 after 0
+13:09:56 266 MHz 1.10 V flash/4 : done cpu0 0/1883 cpu1 0/10174 flash 0/1883 lost 0 after 0
+13:10:00 276 MHz 1.10 V flash/4 : done cpu0 0/1954 cpu1 0/10558 flash 0/1954 lost 0 after 0
+13:10:12 258 MHz 1.10 V flash/2 (129) : done cpu0 0/2624 cpu1 0/9830 flash 0/2624 lost 0 after 0
+13:10:16 258 MHz 1.10 V flash/2 (129) pads 8 mA : done cpu0 0/2339 cpu1 0/9835 flash 190/2339 lost 190 after 0
+13:10:21 266 MHz 1.10 V flash/2 (133) : done cpu0 0/2705 cpu1 0/10134 flash 0/2705 lost 0 after 0
+13:10:25 266 MHz 1.10 V flash/2 (133) pads 8 mA : done cpu0 0/1083 cpu1 0/10171 flash 1083/1083 lost 1083 after 0
+13:10:29 250 MHz 1.05 V flash/4 : done cpu0 0/1770 cpu1 0/9563 flash 0/1770 lost 0 after 0
+13:10:33 250 MHz 1.05 V flash/2 : done cpu0 0/2543 cpu1 0/9527 flash 0/2543 lost 0 after 0
+13:10:37 288 MHz 1.10 V flash/4 : done cpu0 0/2039 cpu1 0/11017 flash 0/2039 lost 0 after 0
+13:10:41 300 MHz 1.10 V flash/4 : done cpu0 0/2124 cpu1 0/11476 flash 0/2124 lost 0 after 0
+13:11:03 250 MHz 1.00 V flash/4 : HUNG (TimeoutException)
+13:11:19 250 MHz 1.00 V flash/2 : HUNG (TimeoutException)
+13:11:31 250 MHz 0.95 V flash/4 : HUNG (IOException)
+13:13:13 125 MHz d2, D0-D7 switching 4 mA : done cpu0 0/7633 cpu1 0/155932 flash 0/7633 lost 0 after 0
+13:13:25 125 MHz d2, D0-D7 switching + core 1 reads : done cpu0 0/7211 cpu1 0/118982 flash 0/7211 lost 0 after 0
+13:13:34 125 MHz d2, D0-D7 switching 12 mA fast : HUNG (IOException)
+13:13:50 125 MHz d1, D0-D7 switching + core 1 reads : done cpu0 0/4874 cpu1 0/79432 flash 0/4874 lost 0 after 0
+13:13:58 129 MHz d2, D0-D7 switching + core 1 reads : done cpu0 0/4961 cpu1 0/81857 flash 0/4961 lost 0 after 0
+13:14:02 133 MHz d2, D0-D7 switching + core 1 reads : HUNG (IOException)
+13:14:34 A 250 MHz 1.10 V flash/4, D0-D7 12 mA fast : done cpu0 0/3551 cpu1 0/37696 flash 0/3551 lost 0 after 0
+13:14:42 B 250 MHz 1.15 V flash/2, D0-D7 12 mA fast : done cpu0 0/5125 cpu1 0/0 flash 0/5125 lost 0 after 0
+13:14:50 C 250 MHz 1.10 V flash/2, D0-D7 12 mA fast : done cpu0 0/5125 cpu1 0/0 flash 0/5125 lost 0 after 0
+13:14:58 D 200 MHz 1.10 V flash/4, D0-D7 12 mA fast : done cpu0 0/2846 cpu1 0/0 flash 0/2846 lost 0 after 0
+13:15:06 E 250 MHz 1.15 V flash/4, D0-D7 12 mA fast : done cpu0 0/3557 cpu1 0/0 flash 0/3557 lost 0 after 0
+13:15:56 250 MHz 1.10 V, D0-D7 12 mA fast, flash/4 : done cpu0 0/3982 cpu1 0/117534 flash 0/3982 lost 0 after 0 core1 ran 9000 ms
+13:16:05 250 MHz 1.15 V, D0-D7 12 mA fast, flash/4 : done cpu0 0/3982 cpu1 0/117534 flash 0/3982 lost 0 after 0 core1 ran 9000 ms
+13:16:09 250 MHz 1.10 V, D0-D7 12 mA fast, flash/4 (2) : HUNG (IOException)
+13:16:26 250 MHz 1.15 V, D0-D7 12 mA fast, flash/4 (2) : done cpu0 0/3982 cpu1 0/117534 flash 0/3982 lost 0 after 0 core1 ran 9000 ms
+13:16:35 250 MHz 1.10 V, D0-D7 4 mA slow, flash/2 : done cpu0 0/5724 cpu1 0/116940 flash 0/5724 lost 0 after 0 core1 ran 9000 ms
+13:16:44 250 MHz 1.05 V, D0-D7 4 mA slow, flash/2 : done cpu0 0/5724 cpu1 0/116940 flash 0/5724 lost 0 after 0 core1 ran 9000 ms
+13:17:16 1.10 V, 12 mA fast #3 : done cpu0 0/7102 cpu1 0/68093 flash 0/7102 lost 0 after 0 core1 DIED at 5215 ms
+13:17:32 1.15 V, 12 mA fast #3 : done cpu0 0/7079 cpu1 0/208946 flash 0/7079 lost 0 after 0 core1 ran 16000 ms
+13:17:38 1.10 V, 12 mA fast #4 : HUNG IOException, hung (the watchdog)
+13:17:57 1.15 V, 12 mA fast #4 : done cpu0 0/7079 cpu1 0/208946 flash 0/7079 lost 0 after 0 core1 ran 16000 ms
+13:18:56 1.15 V, 12 mA fast, flash/2, long : done cpu0 0/28219 cpu1 0/584764 flash 268/28219 lost 268 after 0 core1 ran 45000 ms
+13:19:14 1.10 V, 12 mA fast, flash/2 #5 : HUNG IOException, hung (the watchdog)
+13:19:32 1.15 V, 4 mA, core 1 reads too, flash/2 : done cpu0 0/9015 cpu1 0/148748 flash 0/9015 lost 0 after 0 core1 ran 15000 ms
+13:22:46 idle-ish: 125 MHz 1.10 V : HUNG IOException, hung (the watchdog)
+13:23:04 250 MHz 1.10 V, both cores busy : done cpu0 0/6628 cpu1 0/35818 flash 0/6628 lost 0 after 0 core1 ran 15000 ms, chip 33.4 to 38.2 C
+13:23:34 250 MHz 1.15 V, both cores busy : done cpu0 0/13255 cpu1 0/71630 flash 0/13255 lost 0 after 0 core1 ran 30000 ms, chip 36.3 to 39.6 C
+13:23:45 250 MHz 1.10 V, 12 mA fast #6 : HUNG IOException, hung (the watchdog)
+13:24:00 250 MHz 1.15 V, 12 mA fast #6 : done cpu0 0/5309 cpu1 0/156702 flash 0/5309 lost 0 after 0 core1 ran 12000 ms, chip 34.4 to 41.8 C

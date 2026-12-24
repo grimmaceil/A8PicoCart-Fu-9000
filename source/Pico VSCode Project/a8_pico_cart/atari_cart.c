@@ -157,6 +157,9 @@ void atari_cart_power_on(void)
 // main() found no Atari clock: we're on USB, so stop driving RD4/RD5
 void atari_cart_clock(void)
 {
+	// the core at 1.15 V first: it is there while the PLL locks. At the reset's 1.10 V a core stopped within seconds with
+	// D0-D7 switching hard (docs/measurements/2026-12-24-margin.txt). The button's reset puts it back to 1.10 V, the watchdog's doesn't
+	hw_write_masked(&vreg_and_chip_reset_hw->vreg, 0x0Cu << VREG_AND_CHIP_RESET_VREG_VSEL_LSB, VREG_AND_CHIP_RESET_VREG_VSEL_BITS);
 	set_sys_clock_pll(CART_CLK_VCO_MHZ * MHZ, CART_CLK_DIV1, CART_CLK_DIV2);
 }
 
