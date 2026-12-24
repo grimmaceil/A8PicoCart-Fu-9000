@@ -186,7 +186,7 @@ What it is and its controls: the README's [NES games](../README.md#nes-games).
   board: `nes_video.c`'s `nes_types` has them, a row a mapper), `FW/nes/shim/` (three headers upstream's submodules supply);
   `FW/nes_video.c`/`.h` (pure C: the views over flash, the boards, grey,
   the packer, the sound level, the iNES check, the timing text),
-  `FW/session.c`/`.h` (the session on core 0, all three consoles'), `FW/vpad.c`/`.h` (the
+  `FW/session.c`/`.h` (the session on core 0, all the consoles'), `FW/vpad.c`/`.h` (the
   virtual pad and the encoders' decoders), `FW/arena.h` (the NES row of
   `cart_ram`), `source/Atari Boot ROM/nplayer.asm` (the 6502 player;
   `tools/mkrom.py` writes `FW/nplayer.h`).
@@ -234,7 +234,7 @@ since v0.3.23: 0 underruns, a frame 3.2 ms on average (Game Boy) and 7.1 (2600),
   isn't edited; `cplayer.asm` on the 6502 writes six registers a line. One
   console frame a field, one field ahead. A game is read in place from the
   flash, sector by sector through a list.
-- **Where:** `FW/session.c`/`.h` (the session of all three consoles: open,
+- **Where:** `FW/session.c`/`.h` (the session of all the consoles: open,
   the field loop, pause, `ESC`, the time file), `FW/cvideo.c`/`.h` (what the
   two share, and what a core gives and gets: `cv_row`, `cv_frame`, `cv.key`),
   `FW/gb/` (`peanut_gb.h`, `gb_apu.c`, and `gb_core.c`, the glue with the
@@ -243,8 +243,8 @@ since v0.3.23: 0 underruns, a frame 3.2 ms on average (Game Boy) and 7.1 (2600),
   Boy's, `AP_` the 2600's), `FW/vpad.c` (`vpad_gb`), `FW/arena.h` (the
   `AR_CV_` rows).
 - **RAM:** a core's code, constants and all, runs from RAM. The NES's, the
-  Game Boy's and the 2600's lie at one address (`memmap_custom.ld`: `.ov_nes`,
-  `.ov_gb`, `.ov_vcs`), and `game_open` copies in the one it starts
+  Game Boy's, the 2600's and the Master System's lie at one address (`memmap_custom.ld`: `.ov_nes`,
+  `.ov_gb`, `.ov_vcs`, `.ov_sms`), and `game_open` copies in the one it starts
   (`ov_load`). Both new cores are built at `-O2`, as the speed gates build and
   measure them; `-O3` fits too.
 - **Tests** (Linux/WSL; [tests/README.md](../tests/README.md), "The Game
