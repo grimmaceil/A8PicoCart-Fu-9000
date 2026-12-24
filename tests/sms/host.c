@@ -7,7 +7,8 @@
  *   the rest  the PC's: the file's sectors read-only; list, heap and cartridge RAM of the session's sizes, each before a page
  *             that isn't there; the pictures
  * The contract: 262 nes_sound a frame, nes_frame as the blank starts (line 192, or 224); drawn 0, 1, 0, 1; in a drawn frame rows 24-215
- * or 8-231 once each and in order, in the others none; px 4-aligned (nes_pack reads words); back after nes_frame's 1, not before
+ * or 8-231 once each and in order, in the others none; rows 8-23 and 216-231 black in the buffers that show 192 lines (they hold what an
+ * earlier picture left: the core may draw them, after row 215); px 4-aligned (nes_pack reads words); back after nes_frame's 1, not before
  */
 #include <stdlib.h>
 #include <string.h>
@@ -31,10 +32,13 @@ const char *sms_open(void *heap, uint8_t *ram, uint16_t *list, uintptr_t base, u
 void sms_main(void)
 {
 	static uint16_t px[258] __attribute__((aligned(4)));
+	static const uint16_t grey8[256] __attribute__((aligned(4))) = {[8] = 15};
 	uint8_t p[2] = {0};
 	for (int v = 0, d = 0; ; v = v == 261 ? 0 : v + 1) {
 		int b = v == 100 ? p[0] : 0;
 		if (v == 192) {
+			for (int y = 8; d && p[0] == 15 && y < 232; y += y == 23 ? 193 : 1)
+				nes_line(y, grey8);
 			if (nes_frame(p, d) && p[0] != 13)
 				return;
 			d ^= p[0] != 4;
@@ -71,7 +75,8 @@ static uint8_t grey[240][256];			// the picture as the core gave it
 static uint32_t used;					// its greys, a bit each
 static long cut;						// the samples over nes_level's scale: it stops at level 0 and 60
 #endif
-static uint8_t view[2][240][40];		// the picture's two fields, a row 40 bytes, as nes_pack makes them for the Atari
+static uint8_t view[2][2][240][40];		// two pairs of buffers, in turn (session.h's); a pair the picture's two fields, a row 40 bytes, as nes_pack makes them
+#define VIEW	view[(fr - 1) >> 1 & 1]	// the last drawn frame's (they are the odd ones)
 static uint8_t snd[VID_LINES];			// the levels since the last nes_frame
 static int32_t mean;					// nes_level's
 static int fr, frames, y0, n, k, v0;	// the frame, from 0; how many; its first row and its rows so far; its sounds, and the first one's line
@@ -92,11 +97,11 @@ void nes_line(int y, const uint16_t *px)
 {
 	if (!n)
 		y0 = y;
-	fail((uintptr_t)px & 3 ? "px isn't 4-aligned" : (unsigned)y > 231 ? "a line outside rows 8-231" :
-		y < y0 + n ? "a line twice" : y > y0 + n ? "a line missing" : NULL);
+	int w = y0 != 24 || n < 192 ? y0 + n : n < 208 ? n - 184 : n + 8;		// (24-215, 8-23, 216-231)
+	fail((uintptr_t)px & 3 ? "px isn't 4-aligned" : (unsigned)y > 231 ? "a line outside rows 8-231" : y < w ? "a line twice" : y > w ? "a line missing" : NULL);
 	n++;
 	for (int i = 0; i < SLOW; i++)
-		nes_pack(px, view[0][y], view[1][y]);
+		nes_pack(px, VIEW[0][y], VIEW[1][y]);
 #ifndef __arm__
 	for (int x = 0; x < 256; x++)
 		used |= 1 << (grey[y][x] = px[x] & 15);
@@ -116,14 +121,17 @@ void nes_sound(int raw)
 // the frame just made against the contract, then its picture and sound into the hashes
 static void check(int drawn)
 {
-	int v = v0 + k;						// the line nes_frame comes at
+	int v = v0 + k, left = 0;			// the line nes_frame comes at; what shows beside 192 lines
+	for (int i = 0; drawn && y0 == 24 && i < 32 * 80; i++)
+		left |= VIEW[i & 1][i / 80 + (i < 16 * 80 ? 8 : 200)][i / 2 % 40];
 	fail(fr == frames ? "nes_frame called after it returned 1" :
 		drawn != (fr & 1) ? "drawn isn't 0, 1 in turn" :
 		!drawn && n ? "a line in a frame not drawn" :
-		drawn && !(y0 == 24 && n == 192) && !(y0 == 8 && n == 224) ? "not rows 24-215 or 8-231" :
+		drawn && !(y0 == 24 && n == 192) && n != 224 ? "not rows 24-215 or 8-231" :
+		left ? "a row beside 192 lines isn't black" :
 		v != (drawn ? 240 - 2 * y0 : v < 208 ? 192 : 224) ? "not 262 sounds a frame, or nes_frame isn't at the blank's start" : NULL);
 	if (drawn)
-		fnv(hash, view[0][8], 224 * 40), fnv(hash, view[1][8], 224 * 40);
+		fnv(hash, VIEW[0][8], 224 * 40), fnv(hash, VIEW[1][8], 224 * 40);
 	fnv(hash + 1, snd, k);
 	n = k = 0, v0 = v - 262;
 }
@@ -246,7 +254,7 @@ int nes_frame(uint8_t pad[2], int drawn)
 		for (int b = 0; b < 2; b++)
 			for (int y = 0; y < 224; y++)
 				for (int x = 0; x < 80; x++)
-					f[b][y][x] = (view[b][y + 8][x >> 1] >> (x & 1 ? 0 : 4) & 15) * (b ? 34 : 17);
+					f[b][y][x] = (VIEW[b][y + 8][x >> 1] >> (x & 1 ? 0 : 4) & 15) * (b ? 34 : 17);
 		pgm("-a", 80, 255, f[0][0]), pgm("-b", 80, 255, f[1][0]), pgm("", 256, 15, grey[8]);
 	}
 	pads(pad);

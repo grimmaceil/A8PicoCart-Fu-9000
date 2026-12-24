@@ -13,6 +13,7 @@ gives (WANT, from the documents: the design's section 10) and the value the core
     split         line interrupts: where they come, and two that scroll a third of the picture each, from the next line on
     locks         R0's bits: columns 24-31 keep still, rows 0-1 too, column 0 is blank, sprites 8 to the left, one half out; sprites of 8 x 16, below twice the size
     tall          224 lines: the name table's place, its wrap at 256, the frame interrupt's line, V's jump, a sprite after one at $D0
+    drop          224 lines and 192 in turn, 16 frames each: the smaller picture must leave nothing of the larger above and below it
     colours       all 64, half of them put in by a line interrupt
     sprites       8 and 9 on a line, two side by side, two that touch, two that do in the blank column 0, in frames drawn and not; which one is in
                   front, and behind what
@@ -283,6 +284,13 @@ ir1:    out ($BF),a : ld a,$81 : out ($BF),a : pop af : ei : ret
         call wait : ld a,0
 ta1:    ld b,a : in a,($7E) : cp b : jr nc,ta1 : ld a,b : call hex
 stop:   jr stop
+''', table=0x3700))
+
+    save('drop', cart(32768, ''.join(f'\nsay 0,{y},{("[" * 8 + f"{y:02X}  ") * 2}[[[[[[[[' for y in range(32)) + '''
+        say 3,14, 224 LINES, THEN 192 
+        call show                                               ; (a name table of 224 lines is 4 rows above one of 192)
+loop:   call wait : ld a,($C100) : and 16 : ld hl,$81F0 : jr z,dr1 : ld l,$E0
+dr1:    call addr : jr loop
 ''', table=0x3700))
 
     save('colours', cart(32768, '''

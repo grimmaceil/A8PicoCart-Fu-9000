@@ -823,12 +823,12 @@ anything made from one is in the repository; games are named by their CRC-32.
   sizes, each before a page that isn't there. It holds the core to what
   `session.h` relies on: 262 `nes_sound` a frame, `nes_frame` as the blank
   starts, every second frame drawn, its lines once each and in order, none in the
-  others. First its own test: a made-up core breaks each rule once, and must be
+  others; black above and below 192 lines, also right after 224. First its own test: a made-up core breaks each rule once, and must be
   told so by the rule's name.
-- **`mksms.py`**: 14 made-up games. Each one's picture names what it tests and
+- **`mksms.py`**: 15 made-up games. Each one's picture names what it tests and
   shows, line by line, the value a Master System gives (from the documents) and
   the one it got: the three mappers, 48K, the cartridge's RAM, line interrupts,
-  224 lines, the 64 colours, the sprites' limits and collisions, both pads,
+  224 lines, 224 and 192 in turn, the 64 colours, the sprites' limits and collisions, both pads,
   PAUSE and RESET, the sound. Looked at by eye once; `run_sms.sh` keeps the
   hashes of picture and sound.
 - **The Pico:** the same games through `cores/arm.mjs`: the PC's hashes, and the

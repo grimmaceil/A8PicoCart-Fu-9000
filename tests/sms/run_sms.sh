@@ -104,6 +104,7 @@ told 1 "3:1=0B" "frame 3: the core came back before a quit"
 told 1 "3:1=0C" "frame 3: no nes_frame in 5 s"
 told 1 "1:1=0D" "frame 10: nes_frame called after it returned 1"
 told 1 "3:1=0E" "frame 3: a read outside the file"
+told 1 "3:1=0F" "frame 3: a row beside 192 lines isn't black"
 told 2 "" "the heap or the cartridge's RAM was written"
 told 3 "" "a message of over 31 characters"
 END
@@ -128,6 +129,7 @@ made k48 90 2eb09241 79678a5d
 made split 90 53ab9bf2 79678a5d
 made locks 90 72ecb808 79678a5d
 made tall 90 f4895b01 cd22e6dd
+made drop 90 c8a07971 cd22e6dd
 made colours 90 7a00ba8e 79678a5d
 made sprites 90 97c492f9 79678a5d
 made keys 90 4590c87a 79678a5d "30:1=01 34:1=02 38:1=04 42:1=08 50:1=00 54:1=08 58:1=10 62:1=20 66:1=40 70:1=80 74:1=00 78:2=FF 82:2=00"

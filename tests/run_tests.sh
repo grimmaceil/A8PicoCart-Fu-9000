@@ -452,14 +452,14 @@ mkdir "$OUT/cv"
 python3 "$HERE/sms/mksms.py" "$OUT/cv" > /dev/null
 runs=0
 for machine in ntsc pal; do
-	for gtia in ntsc pal; do for g in split tall keys pak4; do vsim "$OUT/cv/$g.sms" 600 key=esc source=sms machine=$machine gtia=$gtia; done; done
+	for gtia in ntsc pal; do for g in split tall drop keys pak4; do vsim "$OUT/cv/$g.sms" 600 key=esc source=sms machine=$machine gtia=$gtia; done; done
 	for args in "600 key=esc "{reset=300{,.230},slow={20000,16000},pause=400,fault={{drop,dup}clock@100:{150,230},slip@100,{missplit,dupsplit,missend}@100}} \
 			"600 "{float=100.50.37,quit=100,key=p} "600 enc=t:600:-400@300 set=t" "600 enc=d:64 set=d" \
 			"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,option,key,joy2,joy3,joy2b,joy3b}" held"; do
 		vsim "$OUT/cv/split.sms" $args source=sms machine=$machine
 	done
 done
-echo "vsim source=sms: PASS ($runs runs on both ANTICs, four games with both GTIAs)"
+echo "vsim source=sms: PASS ($runs runs on both ANTICs, five games with both GTIAs)"
 # the Game Boy's and the 2600's sessions on the same Atari (vsim.c, source=gb, a26): the real cores and session.h, the colour player,
 # on made-up games. First four controls, a line of the firmware changed in a copy, each to fail with its own message: cv_start
 # left out, two pictures in turn, two colours swapped in the records, the other zoom's list. Then both on the four machines, and on

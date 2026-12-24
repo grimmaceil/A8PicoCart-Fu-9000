@@ -312,7 +312,7 @@ void sms_main(void)
 {
 	sms_t *const s = sms;
 	int t = 0, drawn = 0, nmi = 0;						// the Z80's clocks left, 0 or below at a line's end; this frame is drawn; PAUSE is to come
-	uint8_t start = 0;									// PAUSE was down
+	uint8_t start = 0, tall = 0;						// PAUSE was down; pictures of 192 lines to come that go over one of 224
 	for (;;)
 		for (int v = 0; v < 262; v++) {
 			if (!v)										// the Y scroll and the height hold for a frame. 224 lines: R0 bits 2 and 1, R1 bit 4 without 3
@@ -341,6 +341,16 @@ void sms_main(void)
 					nes_mark(NES_PIC);
 			} else if (v == s->h) {
 				uint8_t p[2];
+				// Two pairs of buffers take the drawn frames in turn: after 224 lines the next two pictures of 192 black the 16 rows above and below
+				if (v == 224)
+					tall = 2;
+				else if (drawn && tall) {
+					for (int x = 0; x < 256; x++)
+						((volatile uint16_t *)s->line)[x] = 0;		// (volatile, or it is a memset: in flash)
+					for (int y = 8; y < 232; y += y == 23 ? 193 : 1)
+						nes_line(y, s->line);
+					tall--;
+				}
 				if (nes_frame(p, drawn))
 					return;
 				drawn ^= 1;
