@@ -151,7 +151,7 @@ int main(void) {
 		else if (l[0] == '?') printf("margin2 unsure %d pads %02lx cpu %08lx\n", unsure, (unsigned long)pads_qspi_hw->io[1], (unsigned long)cpu);
 #ifdef PLAYER
 		else if (l[0] == 'h' && nums(l + 1, a, 16) == 3) { if (a[0] < 1024) want[a[0]][0] = a[1], want[a[0]][1] = a[2]; }
-		else if (l[0] == 'g' && nums(l + 1, a, 10) == 2) { play.size = a[0]; play.frames = a[1]; play.mach = 4; char *q = strchr(l + 2, ' '); q = strchr(q + 1, ' '); strcpy(play.script, q ? q + 1 : ""); printf("found %lu of %u\n", (unsigned long)find((a[0] + 511) / 512), (a[0] + 511) / 512); }
+		else if (l[0] == 'g' && nums(l + 1, a, 10) >= 2) { play.size = a[0]; play.frames = a[1]; play.mach = 4; char *q = strchr(l + 2, ' '); q = strchr(q + 1, ' '); strcpy(play.script, q ? q + 1 : ""); printf("found %lu of %u\n", (unsigned long)find((a[0] + 511) / 512), (a[0] + 511) / 512); }
 #endif
 		else if (nums(l, a, 10) == 8 && a[2] <= VREG_VOLTAGE_1_15) step(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]);
 		else printf("bad line\n");
