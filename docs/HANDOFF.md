@@ -3,15 +3,15 @@
 **Start a session here.** One page, kept current: what was true once goes to
 [history/](history/README.md). Last updated 2026-12-24.
 
-**This folder is the branch `zoom`, experiments, v0.3.Z2:** v0.3.26 with [the fourth console](#the-experiment-master-system-games-v03s1)
-(branch `sms`) and the aspect view, key `Z` ([below](#open)). Not merged into `fu9000`, not tried on an Atari. The rest of this page is
+**This folder is the branch `zoom`, experiments, v0.3.Z5:** v0.3.28 with [the fourth console](#the-experiment-master-system-games-v03s1)
+(branch `sms`) and the aspect view, key `Z` ([below](#open)). Not merged into `fu9000`. The rest of this page is
 `fu9000`'s.
 
 | | |
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch `fu9000`. Everything is merged back into it, `release-rc` and the NES version too, and the local `main` follows it (some 300 commits ahead of GitHub's `main`, **not pushed**) |
 | Newest build | **v0.3.27**, commit `2c27ac5`, UF2 md5 `9e7e4421`: the core at 1.15 V, nothing else. Every gate and the full bench passed 2026-12-24 |
-| On the user's cart | v0.3.27, flashed 2026-12-24 on their yes, its 242 files the same; since then four Game Boy games off (Mega Man Xtreme, Pokemon Pinball, Zelda DX, Wario Land; kept in `.superpowers/cart-2026-12-24/drive`) and the twelve Master System games on, in `/SMS`: v0.3.Z3 plays them. **To try: BIGRAND108 on the 800, long, well past PASS $29** ([Open](#open)) |
+| On the user's cart | **v0.3.Z3** (`zoom`; md5 `0547c7b4`), flashed 2026-12-24 on their word, 250 files the same; the twelve Master System games in `/SMS`. Not yet run on the 800 |
 | Last build the user tried | v0.3.26 on the 800 (2026-12-24): the NES sound good; BIGRAND108 crashed, as on v0.3.25 ([Open](#open)). v0.3.24 (2026-12-23): Mr. Robot, the console keys and the type list's suggestion right; the 2600's second list not wanted, so v0.3.25 has none |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
 
@@ -72,10 +72,16 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
     v0.3.26 (the SDK's certified setting ends at 200 MHz and 1.15 V), and the start's bus measurement.
   - **Found 2026-12-24, on the user's Pico on USB** ([measured](measurements/2026-12-24-margin.txt)): at 1.10 V with D0-D7
     switching hard a core stops within seconds (7 runs of 8), at 1.15 V never (6 runs, 107 s). **v0.3.27 runs at
-    1.15 V, nothing else changed.** INFERRED that this is the 800's crash: with the cart's own pin drive and
+    1.15 V, nothing else changed.** The Game Boy player itself, on the same Pico under that load: 4 of 4 games
+    crash at 1.10 V, 4 of 4 run right at 1.15 V. INFERRED that this is the 800's crash: with the cart's own pin drive and
     nothing plugged in 1.10 V ran clean too. The 800 decides: BIGRAND108 well past PASS $29.
-  - **If it still crashes on v0.3.27, next:** the flash at 125 MHz (cartridges, XEX) lost its read mode under the same
-    load, 268 times in 45 s, at 62.5 MHz never. One change at a time.
+  - **v0.3.27 on the 800, 2026-12-24: BIGRAND108 past PASS $44 with BAD SUM 2, later 3, then a black screen: 1.15 V isn't
+    the cure.** A bad sum: a bank's own code, run from flash, came back with a wrong result: the 6502 got a wrong byte and lived;
+    a wrong byte in an opcode is the crash. The same evening a Game Boy and a 2600 game ran over 2 minutes each on it, 0 underruns.
+  - **The flash at 125 MHz has 3 to 6 % of room** ([measured](measurements/2026-12-24-margin.txt), the end): clean at 129,
+    broken at 133. `boot2`'s SCLK, 8 mA fast, is too hard: 8 mA slow or 4 mA slow is clean at 138. Under the hard D0-D7 load
+    that only halves the loss at 125; at 62.5 there was none. **Next: a v0.3.28 with SCLK softer (`boot2_a8picocart.S`), its own
+    build and nothing else, BIGRAND108 on the 800 again.** Not measured: 100 and 110 MHz under the hard load, and the bus side.
   - The button: a jammed 6502 ignores the 800's RESET (hardware findings 12 and 13), whatever the cause.
   - Measured: the test program alone, 2,700 passes, no error; 94 starts since December, always 139 cycles and
     sample point 53; on the simulated 800 bus the real firmware runs passes $26 to $2D
@@ -116,7 +122,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 
 - Sega Master System games in 16 greys, as the NES's: branch `sms`, `..\A8PicoCart-sms`; in this branch too, [above](#the-experiment-master-system-games-v03s1).
 - The aspect view (Z), an experiment: this branch, above.
-- **v0.3.Z3 = v0.3.Z2 with `fu9000` merged in (the core at 1.15 V, v0.3.27).** v0.3.S1 and v0.3.Z2 run at 1.10 V: don't flash them. The user's twelve games for it are on the cart, in `/SMS`.
+- **v0.3.Z5 = v0.3.Z4 with `fu9000` merged in (the flash's clock pin softer, v0.3.28).** On the cart: v0.3.Z3, since 2026-12-24. v0.3.S1 and v0.3.Z2 run at 1.10 V: don't flash them. The user's twelve games are on the cart, in `/SMS`.
 
 **Next, in the user's order when it comes up**
 

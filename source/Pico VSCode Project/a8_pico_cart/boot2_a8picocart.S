@@ -1,5 +1,5 @@
 // ----------------------------------------------------------------------------
-// A8PicoCart-400-800: the SDK 1.5.1 boot2_w25q080.S with two changes, marked
+// A8PicoCart-400-800: the SDK 1.5.1 boot2_w25q080.S with three changes, marked
 // "A8PicoCart" below:
 // - the ring oscillator divider goes from its reset /16 to /2 first, so
 //   everything up to main() (above all crt0 copying .data from flash) runs
@@ -122,11 +122,12 @@ regular_func _stage2_boot
     str r0, [r3]
 
     // Set pad configuration:
-    // - SCLK 8mA drive, no slew limiting
+    // - SCLK 4mA drive, slow edges (A8PicoCart; the SDK's: 8mA, fast): on the user's Pico the cartridges' 125 MHz
+    //   reads then stay clean to 138 MHz, not 129 (docs/measurements/2026-12-24-margin.txt)
     // - SDx disable input Schmitt to reduce delay
 
     ldr r3, =PADS_QSPI_BASE
-    movs r0, #(2 << PADS_QSPI_GPIO_QSPI_SCLK_DRIVE_LSB | PADS_QSPI_GPIO_QSPI_SCLK_SLEWFAST_BITS)
+    movs r0, #(1 << PADS_QSPI_GPIO_QSPI_SCLK_DRIVE_LSB)
     str r0, [r3, #PADS_QSPI_GPIO_QSPI_SCLK_OFFSET]
     ldr r0, [r3, #PADS_QSPI_GPIO_QSPI_SD0_OFFSET]
     movs r1, #PADS_QSPI_GPIO_QSPI_SD0_SCHMITT_BITS

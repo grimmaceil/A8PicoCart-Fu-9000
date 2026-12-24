@@ -66,3 +66,123 @@ own way back from a lost chip while core 1 reads it), "idle-ish" at 13:22 (a div
 13:23:34 250 MHz 1.15 V, both cores busy : done cpu0 0/13255 cpu1 0/71630 flash 0/13255 lost 0 after 0 core1 ran 30000 ms, chip 36.3 to 39.6 C
 13:23:45 250 MHz 1.10 V, 12 mA fast #6 : HUNG IOException, hung (the watchdog)
 13:24:00 250 MHz 1.15 V, 12 mA fast #6 : done cpu0 0/5309 cpu1 0/156702 flash 0/5309 lost 0 after 0 core1 ran 12000 ms, chip 34.4 to 41.8 C
+
+The same day, the consoles' players themselves (v0.3.Z3's, tests/margin/build.sh, branch zoom) on the same Pico, 250 MHz, 1.15 V, flash at
+62.5 MHz: the user's games read from the cart's own drive in flash, 600 frames of made-up presses, D0-D7 switching from core 1
+as the cart drives them; SAME: pictures and sound are the PC's, bit for bit. 36 of 36 games. "HARD": D0-D7 at 12 mA fast: at 1.15 V
+4 of 4 the same, at 1.10 V 0 of 4: three hangs, one dead core 1. The times are the player's alone, a field is 16,683 us.
+
+13:55:59 sms-Alex Kidd in Miracle World.sms : SAME done ok: 600 frames, pictures ca77613e, sound 7236c809, 4881 us a frame, 8384 at most, 0 late; after 0
+13:56:08 sms-Castle of Illusion.sms : SAME done ok: 600 frames, pictures d7cc0935, sound e6aee5df, 4786 us a frame, 9263 at most, 0 late; after 0
+13:56:17 sms-Fantasy Zone.sms : SAME done ok: 600 frames, pictures e879adbe, sound acb2760f, 5249 us a frame, 9556 at most, 0 late; after 0
+13:56:41 sms-Golden Axe.sms : SAME done ok: 600 frames, pictures bffb6f37, sound 2d554d97, 5545 us a frame, 10882 at most, 0 late; after 0
+13:56:51 sms-OutRun.sms : SAME done ok: 600 frames, pictures 165a9f01, sound 8b54e1d9, 5893 us a frame, 9575 at most, 0 late; after 0
+13:57:02 sms-Phantasy Star.sms : SAME done ok: 600 frames, pictures ee6f1c86, sound 18133fa3, 5208 us a frame, 9658 at most, 0 late; after 0
+13:57:13 sms-R-Type.sms : SAME done ok: 600 frames, pictures 30228c27, sound 7c102ed2, 5381 us a frame, 8880 at most, 0 late; after 0
+13:57:22 sms-Shinobi.sms : SAME done ok: 600 frames, pictures 2ced4794, sound b4f1aef1, 4813 us a frame, 8580 at most, 0 late; after 0
+13:57:34 sms-Sonic 2.sms : SAME done ok: 600 frames, pictures 6516416a, sound 9cfc6b4f, 5933 us a frame, 11964 at most, 0 late; after 0
+13:57:44 sms-Sonic.sms : SAME done ok: 600 frames, pictures 27d7c562, sound cc867c12, 6039 us a frame, 10281 at most, 0 late; after 0
+13:57:53 sms-Space Harrier.sms : SAME done ok: 600 frames, pictures aff5638d, sound 7ef250c0, 5309 us a frame, 9326 at most, 0 late; after 0
+13:58:03 sms-Wonder Boy III - The Dragon's Trap.sms : SAME done ok: 600 frames, pictures f363d2be, sound e6ec722d, 5764 us a frame, 9558 at most, 0 late; after 0
+13:59:27 gb-Castlevania II - Belmont's Revenge.gb : SAME done ok: 600 frames, pictures dda34bb0, sound 56e0c605, 3855 us a frame, 4777 at most, 0 late; after 0
+13:59:38 gb-Donkey Kong.gb : SAME done ok: 600 frames, pictures 512ad17a, sound e4308bbd, 4298 us a frame, 5506 at most, 0 late; after 0
+13:59:45 gb-Dr. Mario.gb : SAME done ok: 600 frames, pictures 6e4eec13, sound 6263f5b5, 3374 us a frame, 4739 at most, 0 late; after 0
+13:59:52 gb-DuckTales.gb : SAME done ok: 600 frames, pictures 59969cf5, sound 38ecdd28, 3862 us a frame, 4843 at most, 0 late; after 0
+14:00:01 gb-Kirby's Dream Land.gb : SAME done ok: 600 frames, pictures 42d1879d, sound 980cb7fd, 4542 us a frame, 5299 at most, 0 late; after 0
+14:00:10 gb-Metroid II - Return of Samus.gb : SAME done ok: 600 frames, pictures 8b6b966f, sound 3d61bc7d, 3594 us a frame, 4648 at most, 0 late; after 0
+14:00:17 gb-Pac-Man.gb : SAME done ok: 600 frames, pictures f82a970c, sound 4e9624d2, 3507 us a frame, 4566 at most, 0 late; after 0
+14:00:26 gb-R-Type.gb : SAME done ok: 600 frames, pictures 6e906daf, sound f7fb44ca, 4585 us a frame, 4833 at most, 0 late; after 0
+14:00:36 gb-Super Mario Land 2 - 6 Golden Coins.gb : SAME done ok: 600 frames, pictures c9456f8c, sound 8d5db10e, 3541 us a frame, 4863 at most, 0 late; after 0
+14:00:43 gb-Super Mario Land.gb : SAME done ok: 600 frames, pictures 75fbbcf1, sound 5704cfb7, 3035 us a frame, 4259 at most, 0 late; after 0
+14:00:53 gb-Tetris DX.gbc : SAME done ok: 600 frames, pictures 18cc0c78, sound b5a5eb93, 3290 us a frame, 4623 at most, 0 late; after 0
+14:01:01 gb-Tetris.gb : SAME done ok: 600 frames, pictures 68ff4a11, sound 1c4c017b, 4416 us a frame, 4999 at most, 0 late; after 0
+14:01:19 vcs-Adventure.a26 : SAME done ok: 600 frames, pictures c3e8fc74, sound dc71a9c5, 3772 us a frame, 6303 at most, 0 late; after 0
+14:01:27 vcs-Asteroids.a26 : SAME done ok: 600 frames, pictures f6d2f7f1, sound d1351f75, 4814 us a frame, 6852 at most, 0 late; after 0
+14:01:35 vcs-Berzerk.a26 : SAME done ok: 600 frames, pictures e585900d, sound 9af86165, 4394 us a frame, 5831 at most, 0 late; after 0
+14:01:43 vcs-Centipede.a26 : SAME done ok: 600 frames, pictures 5bcdf604, sound 8bc3853b, 5811 us a frame, 7612 at most, 0 late; after 0
+14:01:51 vcs-Defender.a26 : SAME done ok: 600 frames, pictures 733ebdba, sound 80b7d7cc, 4211 us a frame, 4369 at most, 0 late; after 0
+14:01:59 vcs-Donkey Kong.a26 : SAME done ok: 600 frames, pictures ebf37c14, sound b099b87b, 6139 us a frame, 6184 at most, 0 late; after 0
+14:02:08 vcs-Enduro.a26 : SAME done ok: 600 frames, pictures 49702479, sound da99d63e, 6631 us a frame, 6704 at most, 0 late; after 0
+14:02:16 vcs-Frogger.a26 : SAME done ok: 600 frames, pictures 3263c1cb, sound 210842b9, 4189 us a frame, 4316 at most, 0 late; after 0
+14:02:25 vcs-H.E.R.O.a26 : SAME done ok: 600 frames, pictures ce08a4a9, sound de0db8d6, 6868 us a frame, 8296 at most, 0 late; after 0
+14:02:33 vcs-Pitfall!.a26 : SAME done ok: 600 frames, pictures f7060471, sound 01362cd5, 6279 us a frame, 7594 at most, 0 late; after 0
+14:02:42 vcs-Space Invaders.a26 : SAME done ok: 600 frames, pictures 36353066, sound 85b71898, 5623 us a frame, 5719 at most, 0 late; after 0
+14:02:49 vcs-Yars' Revenge.a26 : SAME done ok: 600 frames, pictures f01d6dc7, sound fcd7b7f2, 4323 us a frame, 5950 at most, 0 late; after 0
+14:03:09 gb-Castlevania II - Belmont's Revenge.gb HARD 1.15 V : SAME done ok: 600 frames, pictures dda34bb0, sound 56e0c605, 3855 us a frame, 4778 at most, 0 late; after 0
+14:03:20 gb-Donkey Kong.gb HARD 1.15 V : SAME done ok: 600 frames, pictures 512ad17a, sound e4308bbd, 4298 us a frame, 5507 at most, 0 late; after 0
+14:03:27 gb-Dr. Mario.gb HARD 1.15 V : SAME done ok: 600 frames, pictures 6e4eec13, sound 6263f5b5, 3374 us a frame, 4739 at most, 0 late; after 0
+14:03:35 gb-DuckTales.gb HARD 1.15 V : SAME done ok: 600 frames, pictures 59969cf5, sound 38ecdd28, 3862 us a frame, 4844 at most, 0 late; after 0
+14:03:46 gb-Castlevania II - Belmont's Revenge.gb HARD 1.10 V : HUNG IOException, hung (the watchdog)
+14:04:03 gb-Donkey Kong.gb HARD 1.10 V : HUNG IOException, hung (the watchdog)
+14:04:10 gb-Dr. Mario.gb HARD 1.10 V : WRONG, want 6e4eec13 6263f5b5: done core 1 DIED: 600 frames, pictures 00000000, sound 00000000, 374 us a frame, 4226 at most, 0 late; after 0
+14:04:21 gb-DuckTales.gb HARD 1.10 V : HUNG IOException, hung (the watchdog)
+
+The same day, 14:33 to 14:37, after BIGRAND108 on v0.3.27 had 3 bad sums and a black screen on the 800: the flash as a cartridge
+is read (clk_sys / 2), D0-D7 switching at the cart's 4 mA (HARD: 12 mA fast). "dN": the RX delay, the engine uses 2.
+"as now": boot2's pads, SCLK 8 mA fast, SD0-SD3 4 mA slow, their Schmitt triggers off. What it shows:
+1. As now the flash is clean to 129 MHz and fails at 133, at both voltages: 125 has 3 to 6 % of room. RX delays 1 and 2 only.
+2. SCLK is driven too hard: at 12 mA every block is lost at 133 MHz; at 8 mA slow or 4 mA slow none, and with delay 2 none at 138.
+3. Under HARD at 125 MHz the softer SCLK only halves the loss (62 blocks in 12 s, then 45 and 30): a help, not the cure.
+
+14:33:50 W 1.15 V, flash 100 MHz, delay 1 : done cpu0 0/622 cpu1 0/12535 flash 0/622 lost 0 after 0 core1 ran 1200 ms
+14:33:52 W 1.15 V, flash 100 MHz, delay 2 : done cpu0 0/611 cpu1 0/12481 flash 0/611 lost 0 after 0 core1 ran 1200 ms
+14:33:53 W 1.15 V, flash 110 MHz, delay 1 : done cpu0 0/684 cpu1 0/13784 flash 0/684 lost 0 after 0 core1 ran 1200 ms
+14:33:54 W 1.15 V, flash 110 MHz, delay 2 : done cpu0 0/672 cpu1 0/13727 flash 0/672 lost 0 after 0 core1 ran 1200 ms
+14:33:56 W 1.15 V, flash 125 MHz, delay 1 : done cpu0 0/777 cpu1 0/15658 flash 0/777 lost 0 after 0 core1 ran 1200 ms
+14:33:57 W 1.15 V, flash 125 MHz, delay 2 : done cpu0 0/764 cpu1 0/15606 flash 0/764 lost 0 after 0 core1 ran 1200 ms
+14:33:58 W 1.15 V, flash 129 MHz, delay 1 : done cpu0 0/802 cpu1 0/16162 flash 0/802 lost 0 after 0 core1 ran 1200 ms
+14:34:00 W 1.15 V, flash 129 MHz, delay 2 : done cpu0 0/788 cpu1 0/16096 flash 0/788 lost 0 after 0 core1 ran 1200 ms
+14:34:01 W 1.15 V, flash 133 MHz, delay 1 : done cpu0 0/812 cpu1 0/16666 flash 10/812 lost 10 after 0 core1 ran 1200 ms
+14:34:02 W 1.15 V, flash 133 MHz, delay 2 : done cpu0 0/700 cpu1 0/16610 flash 75/700 lost 75 after 0 core1 ran 1200 ms
+14:34:04 W 1.10 V, flash 100 MHz, delay 1 : done cpu0 0/622 cpu1 0/12535 flash 0/622 lost 0 after 0 core1 ran 1200 ms
+14:34:05 W 1.10 V, flash 100 MHz, delay 2 : done cpu0 0/611 cpu1 0/12481 flash 0/611 lost 0 after 0 core1 ran 1200 ms
+14:34:06 W 1.10 V, flash 110 MHz, delay 1 : done cpu0 0/684 cpu1 0/13784 flash 0/684 lost 0 after 0 core1 ran 1200 ms
+14:34:08 W 1.10 V, flash 110 MHz, delay 2 : done cpu0 0/672 cpu1 0/13727 flash 0/672 lost 0 after 0 core1 ran 1200 ms
+14:34:09 W 1.10 V, flash 125 MHz, delay 1 : done cpu0 0/777 cpu1 0/15658 flash 0/777 lost 0 after 0 core1 ran 1200 ms
+14:34:10 W 1.10 V, flash 125 MHz, delay 2 : done cpu0 0/764 cpu1 0/15606 flash 0/764 lost 0 after 0 core1 ran 1200 ms
+14:34:12 W 1.10 V, flash 129 MHz, delay 1 : done cpu0 0/802 cpu1 0/16162 flash 0/802 lost 0 after 0 core1 ran 1200 ms
+14:34:13 W 1.10 V, flash 129 MHz, delay 2 : done cpu0 0/788 cpu1 0/16096 flash 0/788 lost 0 after 0 core1 ran 1200 ms
+14:34:14 W 1.10 V, flash 133 MHz, delay 1 : done cpu0 0/332 cpu1 0/16739 flash 332/332 lost 332 after 0 core1 ran 1200 ms
+14:34:16 W 1.10 V, flash 133 MHz, delay 2 : done cpu0 0/325 cpu1 0/16653 flash 325/325 lost 325 after 0 core1 ran 1200 ms
+14:34:17 W 1.15 V, flash 125 MHz, delay 0 : done cpu0 0/314 cpu1 0/15721 flash 314/314 lost 314 after 0 core1 ran 1200 ms
+14:34:18 W 1.15 V, flash 125 MHz, delay 3 : done cpu0 0/306 cpu1 0/15680 flash 306/306 lost 306 after 0 core1 ran 1200 ms
+14:35:12 P 133 MHz d1, as now : done cpu0 0/825 cpu1 0/16656 flash 1/825 lost 1 after 0 core1 ran 1200 ms
+14:35:14 P 133 MHz d2, as now : done cpu0 0/756 cpu1 0/16613 flash 38/756 lost 38 after 0 core1 ran 1200 ms
+14:35:15 P 133 MHz d1, clock 12 mA fast : done cpu0 0/332 cpu1 0/16739 flash 332/332 lost 332 after 0 core1 ran 1200 ms
+14:35:16 P 133 MHz d2, clock 12 mA fast : done cpu0 0/325 cpu1 0/16653 flash 325/325 lost 325 after 0 core1 ran 1200 ms
+14:35:18 P 133 MHz d1, clock 4 mA fast : done cpu0 0/826 cpu1 0/16646 flash 0/826 lost 0 after 0 core1 ran 1200 ms
+14:35:19 P 133 MHz d2, clock 4 mA fast : done cpu0 0/813 cpu1 0/16607 flash 0/813 lost 0 after 0 core1 ran 1200 ms
+14:35:20 P 133 MHz d1, clock 8 mA slow : done cpu0 0/826 cpu1 0/16646 flash 0/826 lost 0 after 0 core1 ran 1200 ms
+14:35:22 P 133 MHz d2, clock 8 mA slow : done cpu0 0/813 cpu1 0/16607 flash 0/813 lost 0 after 0 core1 ran 1200 ms
+14:35:23 P 133 MHz d1, data 2 mA : done cpu0 0/812 cpu1 0/16666 flash 10/812 lost 10 after 0 core1 ran 1200 ms
+14:35:24 P 133 MHz d2, data 2 mA : done cpu0 0/731 cpu1 0/16627 flash 55/731 lost 55 after 0 core1 ran 1200 ms
+14:35:26 P 133 MHz d1, data 8 mA : done cpu0 0/825 cpu1 0/16656 flash 1/825 lost 1 after 0 core1 ran 1200 ms
+14:35:27 P 133 MHz d2, data 8 mA : done cpu0 0/799 cpu1 0/16598 flash 9/799 lost 9 after 0 core1 ran 1200 ms
+14:35:28 P 133 MHz d1, data 12 mA : done cpu0 0/816 cpu1 0/16656 flash 7/816 lost 7 after 0 core1 ran 1200 ms
+14:35:30 P 133 MHz d2, data 12 mA : done cpu0 0/757 cpu1 0/16603 flash 37/757 lost 37 after 0 core1 ran 1200 ms
+14:35:31 P 133 MHz d1, data 4 mA fast : done cpu0 0/332 cpu1 0/16739 flash 332/332 lost 332 after 0 core1 ran 1200 ms
+14:35:32 P 133 MHz d2, data 4 mA fast : done cpu0 0/325 cpu1 0/16653 flash 325/325 lost 325 after 0 core1 ran 1200 ms
+14:35:34 P 133 MHz d1, data Schmitt on : done cpu0 0/794 cpu1 0/16667 flash 22/794 lost 22 after 0 core1 ran 1200 ms
+14:35:35 P 133 MHz d2, data Schmitt on : done cpu0 0/619 cpu1 0/16619 flash 129/619 lost 129 after 0 core1 ran 1200 ms
+14:35:58 H 125 MHz d2, HARD, as now : done cpu0 0/7540 cpu1 0/155922 flash 62/7540 lost 62 after 0 core1 ran 12000 ms
+14:36:11 H 125 MHz d2, HARD, clock 4 mA fast : done cpu0 0/7549 cpu1 0/155921 flash 56/7549 lost 56 after 0 core1 ran 12000 ms
+14:36:23 H 125 MHz d2, HARD, clock 8 mA slow : done cpu0 0/7566 cpu1 0/155929 flash 45/7566 lost 45 after 0 core1 ran 12000 ms
+14:36:35 H 125 MHz d2, HARD, clock 4 mA slow : done cpu0 0/7588 cpu1 0/155916 flash 30/7588 lost 30 after 0 core1 ran 12000 ms
+14:36:36 E 138 MHz d1, clock 4 mA fast : done cpu0 0/287 cpu1 0/14470 flash 287/287 lost 287 after 0 core1 ran 1000 ms
+14:36:37 E 138 MHz d2, clock 4 mA fast : done cpu0 0/282 cpu1 0/14450 flash 282/282 lost 282 after 0 core1 ran 1000 ms
+14:36:38 E 144 MHz d1, clock 4 mA fast : done cpu0 0/300 cpu1 0/15126 flash 300/300 lost 300 after 0 core1 ran 1000 ms
+14:36:39 E 144 MHz d2, clock 4 mA fast : done cpu0 0/294 cpu1 0/15065 flash 294/294 lost 294 after 0 core1 ran 1000 ms
+14:36:41 E 150 MHz d1, clock 4 mA fast : done cpu0 0/312 cpu1 0/15731 flash 312/312 lost 312 after 0 core1 ran 1000 ms
+14:36:42 E 150 MHz d2, clock 4 mA fast : done cpu0 0/306 cpu1 0/15680 flash 306/306 lost 306 after 0 core1 ran 1000 ms
+14:36:43 E 138 MHz d1, clock 8 mA slow : done cpu0 0/360 cpu1 0/14496 flash 281/360 lost 141 after 0 core1 ran 1000 ms
+14:36:44 E 138 MHz d2, clock 8 mA slow : done cpu0 0/703 cpu1 0/14360 flash 0/703 lost 0 after 0 core1 ran 1000 ms
+14:36:45 E 144 MHz d1, clock 8 mA slow : done cpu0 0/300 cpu1 0/15126 flash 300/300 lost 300 after 0 core1 ran 1000 ms
+14:36:46 E 144 MHz d2, clock 8 mA slow : done cpu0 0/294 cpu1 0/15065 flash 294/294 lost 294 after 0 core1 ran 1000 ms
+14:36:47 E 150 MHz d1, clock 8 mA slow : done cpu0 0/312 cpu1 0/15731 flash 312/312 lost 312 after 0 core1 ran 1000 ms
+14:36:49 E 150 MHz d2, clock 8 mA slow : done cpu0 0/306 cpu1 0/15680 flash 306/306 lost 306 after 0 core1 ran 1000 ms
+14:36:50 E 138 MHz d1, clock 4 mA slow : done cpu0 0/662 cpu1 0/14401 flash 68/662 lost 0 after 0 core1 ran 1000 ms
+14:36:51 E 138 MHz d2, clock 4 mA slow : done cpu0 0/703 cpu1 0/14360 flash 0/703 lost 0 after 0 core1 ran 1000 ms
+14:36:52 E 144 MHz d1, clock 4 mA slow : done cpu0 0/300 cpu1 0/15126 flash 300/300 lost 300 after 0 core1 ran 1000 ms
+14:36:53 E 144 MHz d2, clock 4 mA slow : done cpu0 0/294 cpu1 0/15065 flash 294/294 lost 294 after 0 core1 ran 1000 ms
+14:36:54 E 150 MHz d1, clock 4 mA slow : done cpu0 0/312 cpu1 0/15731 flash 312/312 lost 312 after 0 core1 ran 1000 ms
+14:36:55 E 150 MHz d2, clock 4 mA slow : done cpu0 0/306 cpu1 0/15680 flash 306/306 lost 306 after 0 core1 ran 1000 ms
