@@ -17,7 +17,7 @@ extern "C" {
 // called by nes_port.cpp; defined in session.c (firmware) and tests/nes/nes_host.cpp (host)
 void *nes_alloc(unsigned n);				// the emulator's RAM, from cart_ram; never freed
 void nes_line(int y, const uint16_t *px);	// a drawn NES line (y nes_y0 on, below), 256 grey levels 0-15 (bit 15: backdrop mark)
-void nes_line2(int y, const uint16_t *px);	// ... the same line while nes_zoom is set (nes_pack2)
+void nes_line2(int y, const uint16_t *px);	// ... the same line while nes_aspect is set (nes_pack2)
 void nes_sound(int raw);					// one sample a NES scan line: upstream's mix weights, no DC blocker
 int  nes_frame(uint8_t pad[2], int drawn);	// once a NES frame: publishes a field, waits for room; 1 = quit
 // called by the firmware; defined in nes_port.cpp
@@ -96,8 +96,8 @@ int  nes_dlist(uint8_t d[NES_DL_MAX], int pal);	// the machine's display list in
 									// nes_y0, nes_ny to match
 extern const uint8_t nes_grey[64];	// NES colour -> luminance 0-15
 void nes_pack(const uint16_t px[256], uint8_t a[40], uint8_t b[40]);	// field A: GTIA 9 nibbles; field B: GTIA 10 codes
-void nes_pack2(const uint16_t px[256], uint8_t a[40], uint8_t b[40]);	// ... of columns 48-207, one a colour clock: the zoomed view
-extern uint8_t nes_zoom;			// 1: the zoomed view. Read a drawn line (InfoNES_HSyncDraw, sms_main), so it changes only between pictures (ns_frame: Z)
+void nes_pack2(const uint16_t px[256], uint8_t a[40], uint8_t b[40]);	// ... of columns 48-207, one a colour clock: the aspect view
+extern uint8_t nes_aspect;			// 1: the aspect view. Read a drawn line (InfoNES_HSyncDraw, sms_main), so it changes only between pictures (ns_frame: Z)
 // nes_sound's value to the player's level 0-60, 30 the rest: less its running mean m (x 64; 0 at a session's start),
 // 1/64 of the way a sample: a high-pass at 39 Hz, for the console's (its output has no DC). DPCM's level is an offset
 // under every voice: without it Super Mario Bros 3's passed the whole scale and took the music with it (39% of its

@@ -29,7 +29,7 @@
 # frame 47 instead (VID_QUIT with no stop: the session ends by it), once with
 # core 1 faulting at frame 8, and once with P pressed at frame 45 and again at
 # 52 (a pause and its end) before stick 2's up (pad 2's Up) at 56, and once with
-# Z at 20 (nes_host's zoom pictures); NES_ROM2, a
+# Z at 20 (nes_host's aspect pictures); NES_ROM2, a
 # second game if given (a 32K program, say), once on a 400/800 with a Joy2B+ in
 # port 1, its button 2 (pad 1's B: Task E3, the pot line POKEY scans); NES_ROM3,
 # a banked game if given (Task D3: Super Mario Bros - Duck
@@ -87,14 +87,14 @@ for G in "${NES_ROM:-}" "${NES_ROM2:-}" "${NES_ROM3:-}" "${NES_ROM4:-}" "${NES_R
 	NES_ROM="$G" "$HERE/../nes/run_nes_host.sh" "$IMGS/$NB.host" > /dev/null
 	"$IMGS/$NB.host/nes_host" "$G" $((NF + 1)) "$IMGS/$NB.host" > /dev/null		# (its picture of frame NF: fNNN-a.pgm)
 	mkdir -p "$IMGS/$NB.host/pal" && "$IMGS/$NB.host/nes_host" "$G" $((NF + 1)) "$IMGS/$NB.host/pal" pal > /dev/null	# (PAL's lines, 0-238)
-	mkdir -p "$IMGS/$NB.host/zoom" && "$IMGS/$NB.host/nes_host" "$G" $((NF + 1)) "$IMGS/$NB.host/zoom" zoom > /dev/null	# (the zoomed view's)
+	mkdir -p "$IMGS/$NB.host/aspect" && "$IMGS/$NB.host/nes_host" "$G" $((NF + 1)) "$IMGS/$NB.host/aspect" aspect > /dev/null	# (the aspect view's)
 done
 # the Game Boy's, the 2600's and the Master System's runs, as the function $1 takes them (first cvmk, the PC's part of each, then cvrun): GAME, FRAMES the core makes
 # in it, INPUTS the harness's (tests/cores/run.sh's SCRIPT), the run's options. A key down in field K, read at its end, is in frame K + 3's
 # inputs and out of frame K + 6's (keys=: a new key's, that frame's alone); P at field F: fields F + 3 to F + 9 are the pause's, so from
 # then on frame N is field N + 7's, and a key pressed in it is frame F + 3's. ESC goes down 3 fields after key=. (mkgb.py's games show no pad:
 # key= is then video_sim's to check alone, in the core's inputs.) A Master System's INPUTS are tests/sms/host.c's ("FRAME:P=XX", XX the NES's
-# byte; Z: the zoomed view's pictures, keys=20:key in the run), its FRAMES 43: host.c writes the last picture drawn, frame 41's, as f042, and it shows in fields 41 and 42.
+# byte; Z: the aspect view's pictures, keys=20:key in the run), its FRAMES 43: host.c writes the last picture drawn, frame 41's, as f042, and it shows in fields 41 and 42.
 cvruns() {
 	# all of mbc1's first 50 frames: the LCD off, off from mid-screen, splits, both layouts, darker and brighter, its first sound at 37
 	$1 mbc1.gb 53 "10:k=17 13:k=E 17:k=17 23:k=F 26:k=17 36:k=E" machine=ntsc key=shift fields=46 keys=7:key,10:minus,14:key,20:equals,23:key,33:minus
@@ -121,7 +121,7 @@ cvruns() {
 	[ ! -f "${GB_ROM:-}" ] || $1 "$GB_ROM" 50 "46:p=8 49:p=0" machine=ntsc key=start fields=43
 	[ ! -f "${A26_ROM:-}" ] || $1 "$A26_ROM" 50 "46:3=6 49:3=7" machine=ntsc key=start fields=43
 	$1 split.sms 43 "" machine=ntsc key=joy2 fields=46		# (line interrupts; a picture that moves: another frame's isn't this one's)
-	$1 split.sms 43 Z machine=ntsc key=joy2 fields=46 keys=20:key		# (Z at field 20: the zoomed view's two fields)
+	$1 split.sms 43 Z machine=ntsc key=joy2 fields=46 keys=20:key		# (Z at field 20: the aspect view's two fields)
 	# every button of both pads, RESET, two PAUSEs: the game shows what it saw of them, and where in the frame a PAUSE came
 	$1 keys.sms 43 "20:1=11 20:2=11 22:1=00 22:2=00 23:1=22 23:2=22 25:1=00 25:2=00 26:1=48 26:2=48 28:1=00 28:2=00 29:1=84 29:2=84 31:1=00 31:2=00 32:1=08 32:2=08 34:1=00 34:2=00" machine=ntsc xl key=fire fields=46 \
 		keys=17:up,17:fire,17:up2,17:fire2,20:down,20:shift,20:down2,20:option,23:left,23:start,23:left2,26:right,26:select,26:right2,29:start
@@ -204,14 +204,14 @@ run clipp machine=pal button=12:250:5 hold=300
 run clip machine=ntsc fields="$FIELDS" fault1=8
 # a NES game: the emulator on core 0 a field a NES frame, every pin on every cycle, field NF's picture the host's
 if [ -f "${NES_ROM:-}" ]; then
-	nrun() {		# (machine=pal: the host's PAL picture; keys=20:key: Z, its zoomed one)
-		NB="$(basename "$1")"; H="$IMGS/$NB.host"; case " $* " in *" machine=pal "*) H="$H/pal";; *" keys=20:key "*) H="$H/zoom";; esac
+	nrun() {		# (machine=pal: the host's PAL picture; keys=20:key: Z, its aspect one)
+		NB="$(basename "$1")"; H="$IMGS/$NB.host"; case " $* " in *" machine=pal "*) H="$H/pal";; *" keys=20:key "*) H="$H/aspect";; esac
 		sim "$NB ${*:2}" "$IMGS/fs-$NB.img" "$@" host="$H/$(printf 'f%03d' $NF)-a.pgm" fields=$((NF + 4))
 	}
 	nrun "$NES_ROM" machine=ntsc
 	nrun "$NES_ROM" machine=pal			# (PAL ANTIC: 239 lines, 8-246; the JVB on 247)
 	nrun "$NES_ROM" machine=ntsc xl key=fire
-	nrun "$NES_ROM" machine=ntsc keys=20:key			# Z at field 20: the compared fields are the zoomed view's
+	nrun "$NES_ROM" machine=ntsc keys=20:key			# Z at field 20: the compared fields are the aspect view's
 	nrun "$NES_ROM" machine=ntsc miss=$((NF + 6))		# the player gone at a marker it missed: QUIT with no stop ends the session
 	nrun "$NES_ROM" machine=ntsc fault1=8				# core 1 faulting in a read it serves: D0-D7 let go
 	nrun "$NES_ROM" machine=ntsc pause=$((NF + 4)) key=up2 fields=$((NF + 15))		# P: a pause and its end, after the compared fields

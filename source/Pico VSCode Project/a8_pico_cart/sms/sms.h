@@ -3,7 +3,7 @@
  * share. sms_z80.c is the processor, sms_core.c the rest: memory, ports, VDP, PSG. What came from where: UPSTREAM.md.
  * Design: docs/superpowers/specs/2026-12-23-sms-design.md.
  *
- * The picture, the sound and the clock are the NES's (nes_video.h): the core calls nes_mark, nes_line (nes_line2 while nes_zoom), nes_sound and nes_frame.
+ * The picture, the sound and the clock are the NES's (nes_video.h): the core calls nes_mark, nes_line (nes_line2 while nes_aspect), nes_sound and nes_frame.
  * Both files run wholly from RAM, their constants with them (.ov_sms, memmap_custom.ld): the flash's cache is the game's
  */
 #ifndef __SMS_H__

@@ -309,7 +309,7 @@ Every change to the files above since the import commit
    mixer (`../nes_port.cpp`) and the high-pass (`nes_level`) are as they were.
    `tests/nes/test_apu.cpp` holds the three to the documented behaviour.
 23. `InfoNES.cpp` (`InfoNES_HSyncDraw`; branch `zoom`): a drawn line's test of `IsNSF`
-   (always false here: no NSF) is `nes_zoom`'s: set, the line goes to `nes_line2`
+   (always false here: no NSF) is `nes_aspect`'s: set, the line goes to `nes_line2`
    (`../../session.c`), not `InfoNES_PostDrawLine`. The normal view pays nothing for it.
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes

@@ -119,7 +119,7 @@ It ends 6,244 below the menu's work area. Nothing pinned moves. The core's only 
 - Rows 24-215 on the NES's own display lists, NTSC and PAL. An undrawn row is black.
 - `nes_pack` shows columns 8 to 249, so about 6 columns at the right are lost (INFERRED). 275 games blank the left 8 themselves.
 - **The zoom** is the `zoom` branch's: columns 48-207, two to a GTIA pixel, key Z. When it is merged the core's one call becomes
-  `if (nes_zoom) nes_line2(y, px); else nes_line(y, px);` (`stack_room.sh` follows no pointer); `.ov_hip`'s patterns take `nes_line2` and `nes_pack2` by themselves. So every one of the 256
+  `if (nes_aspect) nes_line2(y, px); else nes_line(y, px);` (`stack_room.sh` follows no pointer); `.ov_hip`'s patterns take `nes_line2` and `nes_pack2` by themselves. So every one of the 256
   columns must be right, the blanked 8 included. That branch measured less shimmer at an even number of columns a picture, more at an odd one.
 
 ## 6. Pads

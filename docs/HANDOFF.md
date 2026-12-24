@@ -4,7 +4,7 @@
 [history/](history/README.md). Last updated 2026-12-24.
 
 **This folder is the branch `zoom`, experiments, v0.3.Z2:** v0.3.26 with [the fourth console](#the-experiment-master-system-games-v03s1)
-(branch `sms`) and the 2:1 zoom, key `Z` ([below](#open)). Not merged into `fu9000`, not tried on an Atari. The rest of this page is
+(branch `sms`) and the aspect view, key `Z` ([below](#open)). Not merged into `fu9000`, not tried on an Atari. The rest of this page is
 `fu9000`'s.
 
 | | |
@@ -42,7 +42,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
   flash, [their test](HARDWARE-TEST.md#the-master-system-experiment-v03s1).
 - **Left out:** TMS9918 pictures, FM sound, light gun, paddle, sports pad, saves; two games stay black, 2D48C1D3 and
   78BBB2EC ([section 9](superpowers/specs/2026-12-23-sms-design.md#9-not-supported)).
-- **In this branch `Z` is the zoomed view here too** (v0.3.Z2; what it does to the shimmer: [Open](#open)). `sms_main` calls `nes_line`
+- **In this branch `Z` is the aspect view here too** (v0.3.Z2; what it does to the shimmer: [Open](#open)). `sms_main` calls `nes_line`
   or `nes_line2`: 7 cycles a drawn line in the normal view, 1 a line not drawn. This branch holds both experiments.
 
 ## To try on the 800
@@ -96,15 +96,10 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 - Disks: Ali Baba replaces the OS's serial interrupt; Bruce Lee's ATX (a duplicate
   sector); Lemmings stops part way on the 800 ([atr-survey.md](atr-survey.md)).
 - `/TIMING.TXT` starts over at 16K. SIC!'s register can't be read back at `$D5xx`.
-- **Experiment, branch `zoom` (v0.3.Z2), not merged, not tried on an Atari:** a NES or Master System game's `Z` shows columns 48-207, one a colour
-  clock (`nes_pack2`). On the PC, a still picture's two fields differ as much as before on average (edges 1.3-1.5 times as much). A
-  scroll's shimmer (a detail's change from a field to the same field a picture later, which flickers under 30 Hz; steps of 15): none at
-  an even number of columns a picture (Contra, 2: 0.00, normal 1.25), more at an odd one, which swaps the two fields' columns (Super
-  Mario Bros. walking, 3: 2.92, normal 0.00; running, 5: 2.94, normal 1.42). The same in seven Master System games, right held: 0.00 at an even number (normal 1.13), 2.22 at an odd one
-  (normal 0.97; 0.00 at 3). So it is each game's speed: less in 73705C02, 0C6FAC4E, 65D7E4E0 and 5B3B922C, more in B519E833, BB54B6B0
-  and 97993479. A second measure, written apart and right on made-up patterns worked out by hand, 13 games with other pads: less in nine
-  (0C6FAC4E 1.92 to 0.27), more in the same three and in D6F43DDA (BB54B6B0 1.80 to 2.64). A hero who walks to the side leaves the picture
-  (17A40E29). Next: the user's eyes on the 800.
+- **Experiment, branch `zoom` (v0.3.Z4), not merged:** the **aspect view**, a NES or Master System game's `Z`: all 256 columns averaged
+  two to one, 128 of the line's 160 colour clocks, black beside them (`nes_pack2`). The start stays the normal view, 256 to 160, which
+  "is right" (the user, 2026-12-24). They asked for this from the start: to v0.3.Z3 `Z` cropped to columns 48-207, a misreading. Nothing is ever cropped
+  for a view; the word is aspect, not zoom.
 - NES: one wrong line in Klax; no 5B sound; battery saves are lost at ESC; no fade-in after a pause.
 - XL/XE: a `$D5xx` access right after another isn't counted (CAR 52, 69, 70). In the menu the cart
   drives D0-D7 while the 6502 writes to $A000-$BFFF (upstream's; nothing does).
@@ -120,7 +115,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 **Being made, each on a branch and folder of its own (the user, 2026-12-23); nothing of them goes into a v0.3.N**
 
 - Sega Master System games in 16 greys, as the NES's: branch `sms`, `..\A8PicoCart-sms`; in this branch too, [above](#the-experiment-master-system-games-v03s1).
-- The 2:1 zoom (Z), an experiment: this branch, above.
+- The aspect view (Z), an experiment: this branch, above.
 - **v0.3.Z3 = v0.3.Z2 with `fu9000` merged in (the core at 1.15 V, v0.3.27).** v0.3.S1 and v0.3.Z2 run at 1.10 V: don't flash them. The user's twelve games for it are on the cart, in `/SMS`.
 
 **Next, in the user's order when it comes up**

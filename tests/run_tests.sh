@@ -243,7 +243,7 @@ gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bigcart.c" -o "$OUT/t
 # isn't whole)
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bank3.c" -o "$OUT/test_bank3"
 "$OUT/test_bank3"
-# the NES cartridge's conversions (nes_video.c): the display list, the HIP packer, the zoomed view's, the sound level, the iNES check,
+# the NES cartridge's conversions (nes_video.c): the display list, the HIP packer, the aspect view's, the sound level, the iNES check,
 # the boards (mappers 0, 1, 2, 3, 4, 7, 66 and nes/boards.h's: the program's flat view and the graphics view over a sector list, ROM or RAM,
 # against a model of each board from its NESdev page under random writes; MMC1's serial loads, resets, every mode,
 # read-modify-writes as the hardware's two writes; MMC3's scan line counter over whole frames), the busy-time statistics, the player's record pointers; the
@@ -448,7 +448,7 @@ for args in "600 key=esc" "600 machine=pal key=esc" "600 reset=300 key=esc" "600
 	grep -v "^frame [0-9]*:" "$OUT/vsim.log" | head -1		# (a fault's case: its own frames' errors first)
 done
 # the Master System's on the same Atari (vsim.c, source=sms): the NES's player and checks with the real core, on made-up games: line
-# interrupts, 224 lines, both pads and the 1 MB on the four machines; then, on both ANTICs, what source=nes has above, the zoomed view too
+# interrupts, 224 lines, both pads and the 1 MB on the four machines; then, on both ANTICs, what source=nes has above, the aspect view too
 mkdir "$OUT/cv"
 python3 "$HERE/sms/mksms.py" "$OUT/cv" > /dev/null
 runs=0

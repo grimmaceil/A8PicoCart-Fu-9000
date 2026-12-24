@@ -8,7 +8,7 @@
 #   SMS_ROM=GAME.SMS run_sms.sh [FRAMES [OUTDIR]]     ... and one game: 600 frames, SCRIPT its pads ("FRAME:P=XX ...": host.c; without it made-up
 #                                                     presses); OUTDIR/fNNN-a.pgm and -b.pgm, the Atari's two fields as nes_host writes them, and
 #                                                     fNNN.pgm, 256 x 224 greys, of every 300th frame and the last. SCRIPT=Z..., here and in
-#                                                     both the others: the zoomed view (nes_pack2), then the pads as without the Z
+#                                                     both the others: the aspect view (nes_pack2), then the pads as without the Z
 #   SMS_DIR=FOLDER run_sms.sh [FRAMES [OUTDIR]]       ... and all of a folder's, .sms or in .zip, read only: 6 at a time, a line each by its CRC-32,
 #                                                     OUTDIR/games.txt, CRC-32/fNNN.pgm (the last frame), sheet1.png ... of 112 each
 # The made-up games' pictures: OUTDIR/made.png, OUTDIR/NAME. CORE: the core's files, a:b, in place of the firmware's. Exits 1 when a rule is broken
@@ -64,7 +64,7 @@ pico() {		# ROM FRAMES [SCRIPT]: the Pico's pictures and sound are the PC's, and
 	echo "${got#*$'\n'}"; return $e
 }
 made() {		# NAME FRAMES PIXELS SOUND [SCRIPT]
-	local got n=$1; [[ $5 != Z* ]] || n+=-zoom; mkdir -p "$OUT/$n"
+	local got n=$1; [[ $5 != Z* ]] || n+=-aspect; mkdir -p "$OUT/$n"
 	got="$("$T/host" "$T/$1.sms" $2 "$5" $2 "$OUT/$n" 2>&1)"
 	[[ $got == "$2 frames, "*", sound $4"$'\n'"pixels $3, "* ]] || { echo "FAIL $n: want pixels $3, sound $4, got $got"; return 1; }
 	got="$(pico "$T/$1.sms" $2 "$5")" && echo "$n: as it was looked at, on the Pico too;$(grep "the gate" <<< "$got")" || { echo "$got"; return 1; }

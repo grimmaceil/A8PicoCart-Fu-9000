@@ -1813,7 +1813,7 @@ int main(int argc, char **argv)
 		fpal = gpal;
 		pfirst = mpal ? 8 : 16, prows = mpal ? 239 : 224;		// (NES line y on scan line y + 8: NTSC 8-231, PAL 0-238)
 		core0_open(NULL);			// (vid_session_open's model: the windows, the ring, no field)
-		memset(state, 0xA5, sizeof state), memset(cram, 0xA5, sizeof cram), memset(&cv, 0xA5, sizeof cv), nes_zoom = 1;	// as a second session finds them: the last one's
+		memset(state, 0xA5, sizeof state), memset(cram, 0xA5, sizeof cram), memset(&cv, 0xA5, sizeof cv), nes_aspect = 1;	// as a second session finds them: the last one's
 		if (sms)
 			m = sms_open(state, cram, list, (uintptr_t)g, size);
 		if (cvm) {

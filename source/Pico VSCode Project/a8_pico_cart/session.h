@@ -62,7 +62,7 @@
  * fields). ns_frame takes a snapshot of vpad_irq.raw after each field it makes (vid_in: the record as last written,
  * the sticks under a line old), and a key newly down there (SKSTAT bit 2, KBCODE) goes to vpad_set (J, T, D a port's
  * device, 1-8 its speed, with CONTROL port 2's: decision 6, kept for the session; in a pause too) and, Z, turns the view
- * (nes_zoom: the next picture drawn is packed by nes_pack2, whole; the lists, the lines and the 6502 the same); vpad_scan makes
+ * (nes_aspect: the next picture drawn is packed by nes_pack2, whole; the lists, the lines and the 6502 the same); vpad_scan makes
  * both ports' pads of it and the counts (ns_pad: its Joy2B+ seen bits, devices and speeds the session's, cleared by
  * ns_open: sticks, a step a count, as keys J and 8), the NES's through its map (vpad_nes, the identity; button 3
  * none: the owner). A Joy2B+ press reaches the record a field after a stick's (the scan must run its 228 lines with
@@ -139,7 +139,7 @@ static inline void ns_open(uint8_t *bot, const uint8_t *bin, int n)
 	memcpy((void *)&vpad_irq, &idle, sizeof idle);
 	memset(ns_pad, 0, sizeof ns_pad);
 	cv_start(vid_win[1], ns_bot[1]);
-	ns_p = 0, ns_m = 0, ns_in = 1, ns_kd = 0xFF, nes_zoom = 0;		// (none down: 0 is L's code; every game starts in the normal view)
+	ns_p = 0, ns_m = 0, ns_in = 1, ns_kd = 0xFF, nes_aspect = 0;		// (none down: 0 is L's code; every game starts in the normal view)
 	memset(&ns_time, 0, sizeof ns_time);
 }
 
@@ -281,7 +281,7 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 		if (kd != ns_kd) {
 			if (m == CV_NES) {
 				vpad_set(kd, ns_pad);
-				nes_zoom ^= (kd & 0x3F) == 0x17;	// Z ($17, no setting's): the other view, from the next picture's first line: none is drawn in here
+				nes_aspect ^= (kd & 0x3F) == 0x17;	// Z ($17, no setting's): the other view, from the next picture's first line: none is drawn in here
 			} else if (kd != 0xFF && !p)
 				cv.key = kd & 0x3F;		// (SHIFT is a button)
 			ns_kd = kd;

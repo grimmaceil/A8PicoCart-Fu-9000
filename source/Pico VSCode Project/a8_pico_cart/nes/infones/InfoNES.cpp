@@ -1031,7 +1031,7 @@ static void NES_RAM(InfoNES_HSyncDraw)()
     {
       InfoNES_PreDrawLine(PPU_Scanline);
       InfoNES_DrawLine();
-      if (!nes_zoom)  /* the view (nes_video.h), in place of upstream's test of IsNSF, never true here: edit 23 */
+      if (!nes_aspect)  /* the view (nes_video.h), in place of upstream's test of IsNSF, never true here: edit 23 */
         InfoNES_PostDrawLine(PPU_Scanline);
       else
         nes_line2(PPU_Scanline, WorkLine);

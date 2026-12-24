@@ -336,7 +336,7 @@ void sms_main(void)
 				if (drawn) {
 					for (int x = 0, n = !on ? 256 : s->reg[0] & 0x20 ? 8 : 0; x < n; x++)		// all backdrop, or the left 8 (R0 bit 5)
 						s->line[x] = back;
-					if (!nes_zoom)		// (the view, key Z: it turns in nes_frame alone, so a picture is whole in one; no pointer: stack_room.sh follows bl)
+					if (!nes_aspect)		// (the view, key Z: it turns in nes_frame alone, so a picture is whole in one; no pointer: stack_room.sh follows bl)
 						nes_line(v + 120 - s->h / 2, s->line);									// in the middle of the NES's 240
 					else
 						nes_line2(v + 120 - s->h / 2, s->line);

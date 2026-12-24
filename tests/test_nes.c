@@ -3,7 +3,7 @@
 // byte, InfoNES's lines; NES_AT, a NES line's place in its view), the HIP packer
 // (NES columns 8-247 to field A's 80 GTIA 9 pixels and field B's 80 GTIA 10
 // codes, against the rule written out here and, on 200,000 random lines,
-// the packer before Task B3's word packer; the zoomed view's, columns 48-207,
+// the packer before Task B3's word packer; the aspect view's, 256 columns to 128,
 // against its own rule), the sound level, the iNES check
 // (the boards and their sizes), the boards (Tasks D3-D5: mappers 0, 1, 2, 3,
 // 4, 7, 66 against a model of their wiring, random writes, after each every CPU
@@ -63,18 +63,20 @@ static void pack_old(const uint16_t px[256], uint8_t a[40], uint8_t b[40])
 	}
 }
 
-// the zoomed packer's rule (nes_pack2), straight: a colour clock a column from 48: A pixel i (clocks 2i, 2i + 1) the rounded mean of
-// columns 48+2i and 49+2i; B pixel i (clocks 2i + 1, 2i + 2) of 49+2i and 50+2i, its code as nes_pack's
+// the aspect view's packer's rule (nes_pack2), straight: all 256 columns, two to a colour clock, 128 of the 160, in the middle: A pixel i
+// (clocks 16 + 2i, 17 + 2i) the rounded mean of columns 4i to 4i + 3, B pixel i a clock on, of 4i + 2 to 4i + 5, its code as nes_pack's;
+// B's -1 and 63 have half of theirs in the black beside the picture
 static void pack2_ref(const uint16_t *p, uint8_t *ra, uint8_t *rb)
 {
 	memset(ra, 0, 40);
 	memset(rb, 0, 40);
-	for (int i = 0; i < 80; i++) {
-		const uint16_t *q = p + 48 + 2 * i;
-		int A = ((q[0] & 15) + (q[1] & 15) + 1) / 2, L = ((q[1] & 15) + (q[2] & 15) + 1) / 2, c = (L + 1) / 2;
-		if (c > 7) c = 7;
-		ra[i >> 1] |= A << (i & 1 ? 0 : 4);
-		rb[i >> 1] |= c << (i & 1 ? 0 : 4);
+	for (int i = -1; i < 64; i++) {
+		int A = 2, B = 2, at = 8 + i, up = at & 1 ? 0 : 4;
+		for (int x = 4 * i; x < 4 * i + 4; x++)
+			A += x < 0 ? 0 : p[x] & 15, B += x + 2 < 0 || x + 2 > 255 ? 0 : p[x + 2] & 15;
+		int c = (B / 4 + 1) / 2;
+		ra[at >> 1] |= A / 4 << up;
+		rb[at >> 1] |= (c > 7 ? 7 : c) << up;
 	}
 }
 
@@ -161,9 +163,9 @@ static void pack_cases(void)
 	CHECK(old == 0);
 }
 
-// the zoomed packer (nes_pack2) against its rule: a flat line of each luminance; a column alone at the picture's edges (47 and 209 not
-// shown, 48 A's first, 207 the last of both, 208 B's last alone); every two luminances with their step at every column, the edges'
-// too; 200,000 random lines, a third every bit at random (the backdrop mark and the bits above it not looked at)
+// the aspect view's packer (nes_pack2) against its rule: a flat line of each luminance, black beside it; a column alone at the picture's
+// edges: every one of the 256 shows; every two luminances with their step at every column, the edges' too; 200,000 random lines, a
+// third every bit at random (the backdrop mark and the bits above it not looked at)
 static void pack2_cases(void)
 {
 	uint8_t ra[40], rb[40];
@@ -173,14 +175,14 @@ static void pack2_cases(void)
 		fill(px, L);
 		bad += PACK2();
 		int c = L == 15 ? 7 : (L + 1) >> 1;
-		for (int i = 0; i < 40; i++) CHECK(a[i] == L * 17 && b[i] == c * 17);
+		for (int i = 0; i < 40; i++) CHECK(a[i] == (i > 3 && i < 36 ? L * 17 : 0) && (i == 3 || i == 35 || b[i] == (i > 3 && i < 35 ? c * 17 : 0)));
 	}
-	static const struct { uint8_t x, a0, a39, b0, b39; } e[6] = {{47, 0, 0, 0, 0}, {48, 0x80, 0, 0, 0}, {49, 0x80, 0, 0x40, 0},
-		{207, 0, 8, 0, 4}, {208, 0, 0, 0, 4}, {209, 0, 0, 0, 0}};
+	static const struct { uint8_t x, a4, a35, b3, b4, b35; } e[6] = {{0, 0x40, 0, 2, 0, 0}, {1, 0x40, 0, 2, 0, 0}, {2, 0x40, 0, 0, 0x20, 0},
+		{253, 0, 4, 0, 0, 0x20}, {254, 0, 4, 0, 0, 2}, {255, 0, 4, 0, 0, 2}};
 	for (int i = 0; i < 6; i++) {
 		fill(px, 0), px[e[i].x] = 15;
 		bad += PACK2();
-		CHECK(a[0] == e[i].a0 && a[39] == e[i].a39 && b[0] == e[i].b0 && b[39] == e[i].b39);
+		CHECK(a[4] == e[i].a4 && a[35] == e[i].a35 && b[3] == e[i].b3 && b[4] == e[i].b4 && b[35] == e[i].b35);
 	}
 	for (int l = 0; l < 256; l++)
 		for (int x = 0; x <= 256; x++) {
