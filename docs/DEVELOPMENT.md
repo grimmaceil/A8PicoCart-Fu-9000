@@ -1,14 +1,9 @@
 # A8PicoCart Fu 9000: development environment and tests
 
-How to build the firmware and the menu ROM, run the tests, and flash a
-cart. The detailed description of every test is in
-[../tests/README.md](../tests/README.md); the project's working record
-(status, hardware findings, open work) is
-[400-800-PORT.md](400-800-PORT.md), every build's hardware result
-[TEST-LOG.md](TEST-LOG.md), and the list of all docs [README.md](README.md).
-Some suites and tools below say which branch they came from: on branch
-`merge-all` (2026-12-01) all of those branches are merged (`xl-robot`
-alone is not).
+How to build the firmware and the menu ROM, run the tests, and flash a cart. What each
+test checks, in detail: [../tests/README.md](../tests/README.md). Where the project stands:
+[HANDOFF.md](HANDOFF.md). How the parts work and what the hardware taught:
+[400-800-PORT.md](400-800-PORT.md). Every build's result: [TEST-LOG.md](TEST-LOG.md).
 
 ## What you need
 
@@ -67,12 +62,13 @@ The firmware embeds the build date, so two builds of the same commit on
 different days differ by one byte.
 
 **The version** is set in one place, `source/Atari Boot ROM/version.inc`
-(seven characters at most, e.g. `v0.2.11`). The cart draws it into the menu's
+(seven characters at most, e.g. `v0.3.25`). The cart draws it into the menu's
 banner (top left: `banner.c`), and
-`build.sh` also writes the UF2 as `build/a8_pico_cart-v0.2.uf2`; a release
-in `firmware/` takes that name. It goes up by 0.1 with each push to GitHub,
-and a push happens only on the user's explicit OK after a test (or for docs
-only). v0.2 is the first.
+`build.sh` also writes the UF2 as `build/a8_pico_cart-v0.3.25.uf2`; a release
+in `firmware/` takes that name. A test build is one up in the last number; a
+release is a plain version of the user's choosing (v0.2.2, v0.3; next v0.4), pushed
+only on the user's explicit OK after a test. Every build that was flashed is kept outside
+git with its ELF and map, named by version and md5.
 
 ## Tests
 
@@ -84,32 +80,37 @@ that the commands ran, and each suite has controls that must fail.
 
 | Suite | Runs on | What it checks |
 |---|---|---|
-| `tests/run_tests.sh` | Linux/WSL: gcc, Python 3, `arm-none-eabi-gcc` and `node` (on `PATH`, or in `~/opt/arm-gnu/bin`, `~/.local/bin`) | host unit tests of the firmware's portable parts: bus timing maths, the USB drive's flash layer (`test_flash_fs`), the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), and more, the Game Boy's and the 2600's two rows below among it. `SLED_TESTS=1` adds the reset sled's 8000-case test. On branches: `test_bigcart` (`bigcart1`), `test_bank3` (`bank3`), `test_prn_files` and `test_reader` (`printer-reader`), `test_atx`, `atx_replay` and `test_cas` (`formats`), `test_many` and `atr_dev_controls.sh`, the drive list's controls (`menu-disks`) |
+| `tests/run_tests.sh` | Linux/WSL: gcc, Python 3, `arm-none-eabi-gcc` and `node` (on `PATH`, or in `~/opt/arm-gnu/bin`, `~/.local/bin`) | host unit tests of the firmware's portable parts: bus timing maths, the USB drive's flash layer (`test_flash_fs`), the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), and more, the Game Boy's and the 2600's two rows below among it; cartridges and the type list (`test_bigcart`), bank 3, the print files and the reader, ATX and tapes, the drive list with its controls, NES. `SLED_TESTS=1` adds the reset sled's 8000-case test. A game of the user's it isn't given is a `SKIP` line |
 | `tests/check_private.py` | Python | no personal paths (home folders, network shares) or e-mail addresses in the tracked files; run by `run_tests.sh`, which skips it where git can't list the checkout's files (a Windows worktree under WSL): run `python tests/check_private.py .` with the Windows git then |
-| `tests/xl_identity.sh` | Linux/WSL | the bus loops of upstream's that are still in the build (the menu's, the XEX feed's) compile to the same instructions as upstream's, and upstream's cartridge loops are gone (from v0.2.19 the cartridges run on `bc800.S` on both machines); builds upstream once |
+| `tests/xl_identity.sh` | Linux/WSL | the bus loops of upstream's that are still in the build (the menu's, the XEX feed's) compile to the same instructions as upstream's, and upstream's cartridge loops are gone (from v0.2.19 the cartridges run on `bc800.S` on both machines); builds upstream once. The XEX feed differs since v0.3.14 (from flash): the day to day check is `engine_identity.py` |
+| `tests/engine_identity.py` | Linux/WSL | 34 functions with timing (every bus loop, the engine, the video's) are the same instructions as in the previous build |
+| `tests/stack_room.sh` | Linux/WSL | core 0's deepest call path stays above core 1's stack, core 1's in its own |
 | `tests/ram_only.sh` | Linux/WSL | code that runs with the flash off calls and reads no flash |
 | `tests/sim/run_all.sh` | Node 18+ | the real UF2 in rp2040js against simulated XL/XE and 400/800 buses, and on USB; controls that must fail |
+| `tests/sim/video_run.sh` | Linux/WSL, Node | the real UF2 playing videos and NES, Game Boy and 2600 games on a simulated Atari, every line, colour and sound compared with the core on the PC; `CONTROLS=1` for the controls |
+| `tests/bench.py` | Python, ssh | the suites on other machines ([below](#the-bench)) |
 | `tests/test_cvideo.c`, `tests/test_cplayer.py` | Linux/WSL, gcc; Python | what the Game Boy and the 2600 share: the display lists and the scan lines' records, every byte; the 6502 player, every write by value and cycle, on NTSC and PAL |
 | `tests/gb/run_gb.sh`, `tests/vcs/run_vcs.sh` | Linux/WSL, gcc, the Arm tools, Node | the Game Boy's and the 2600's cores on the PC and as Cortex-M0+ code: made-up games pixel by pixel, the files to refuse, and the speed gate |
 | `tests/altirra/run_all.py` | Windows, Altirra 4.40 | the menu and the disk trap's 6502 code with the real OS ROMs and a model of the cart |
 | `tests/altirra/survey.py --atrs DIR` | Windows, Altirra | a folder of disk images through the trap and from a plain drive |
-| `python -m unittest discover -s tools/a8video/tests` | Python | the video converter (branch `video-tools`: also `--smooth`, `--grey` and `mksample.py`) |
-| `python tests/altirra/formats.py --rom ... --images DIR` | Windows, Altirra | branch `formats`: real ATX and CAS images through the trap against Altirra's own 810 and recorder (the made-up ones run in `run_all.py`) |
+| `python -m unittest discover -s tools/a8video/tests` | Python | the video converter, `mksample.py` included |
+| `python tests/altirra/formats.py --rom ... --images DIR` | Windows, Altirra | real ATX and CAS images through the trap against Altirra's own 810 and recorder (the made-up ones run in `run_all.py`) |
 
 **Test media to try on the real machines** (made by scripts, never in
 git):
 
-| Tool | Branch | Makes |
-|---|---|---|
-| `python tests/mkbigtest.py [--out DIR] [--rand]` (MADS) | `bigcart1` | `BIGTEST<type>.CAR`, bank-walking test cartridges for every big cart type, and with `--rand` `BIGRAND<type>.CAR`, random-access tests that run code from the banks: [400-800-PORT.md](400-800-PORT.md), "Our own test cartridges" |
-| `python tests/mkdisktest.py DIR --count N` (MADS) | `menu-disks` | `DTnn-01.ATR` ...: a set of N quick test disks for the drive list, each showing which disk each drive has |
-| `python tests/mkatx.py OUT.atx`, `python tests/mkcas.py OUT.cas` | `formats` | a made-up protected ATX and a made-up tape (no program of anyone's), used by the tests |
+| Tool | Makes |
+|---|---|
+| `python tests/mkbigtest.py [--out DIR] [--rand]` (MADS) | `BIGTEST<type>.CAR`, bank-walking test cartridges for every big cart type, and with `--rand` `BIGRAND<type>.CAR`, random-access tests that run code from the banks: [400-800-PORT.md](400-800-PORT.md), "Our own test cartridges" |
+| `python tests/mkdisktest.py DIR --count N` (MADS) | `DTnn-01.ATR` ...: a set of N quick test disks for the drive list, each showing which disk each drive has |
+| `python tests/mkatx.py OUT.atx`, `python tests/mkcas.py OUT.cas` | a made-up protected ATX and a made-up tape (no program of anyone's), used by the tests |
 
 **Tools** beside the firmware: `tools/mkrom.py` (the menu ROM and `rom.h`,
 above), `tools/mkbanner.py` (the menu's banner and `banner.h`, above), `tools/dis6502.py` (a small 6502 disassembler), `tools/a8video`
-(the video converter; on branch `video-tools` also `convert.ps1`,
-`convert.sh` and `convert.bat`, which set up a Python environment on first
-use, and `mksample.py`, which can make an optional demo clip).
+(the video converter; `convert.ps1`,
+`convert.sh` and `convert.bat` set up a Python environment on first
+use; `mksample.py` makes an optional demo clip), `tools/mkmanual.py` (the manual's PDF from `docs/manual/`;
+Edge or Chrome prints it).
 
 The Altirra tests need your own OS ROM dumps in `tests/altirra/roms/` (see
 its README for the CRCs) and environment variables:
@@ -120,6 +121,54 @@ its README for the CRCs) and environment variables:
 Start every Altirra run in a new `--out` folder (old flag files end runs at
 once). `tests/sim/run_all.sh` compares with an upstream build in
 `build/baseline/` for its controls.
+
+### The gates before a build goes on the cart
+
+All of them, on the UF2 that will be flashed, built in a clean tree (`git archive`) with a build
+folder of its own. For a change of documents only: `check_private.py`.
+
+1. `./build.sh` twice, the logs on (the one that is flashed) and `A8_LOG=0`. After a change to the
+   6502 side: `tools/mkrom.py --check`, `tools/mkbanner.py --check`.
+2. `python3 tests/engine_identity.py PREVIOUS.elf NEW.elf $L`: every name `same`, or the change
+   is one that was meant. `L`: the 34 names in the first NES plan's
+   [Global Constraints](superpowers/plans/2026-12-19-nes-grey-first-build.md#global-constraints).
+3. `tests/ram_only.sh`, `tests/stack_room.sh`, `tests/check_private.py`.
+4. `tests/run_tests.sh`, `tests/gb/run_gb.sh`, `tests/vcs/run_vcs.sh`, with the user's games by
+   environment variable, read from their own folder (each one missing is a `SKIP` line; read them):
+
+   | Variable | Game |
+   |---|---|
+   | `NES_ROM`, `NES_ROM2` | a 32K or smaller one: Pac-Man, Galaga |
+   | `NES_ROM3` = `NES_SMBDH` | Super Mario Bros / Duck Hunt (mapper 66) |
+   | `NES_ROM4` = `NES_TETRIS` | Tetris (MMC1) |
+   | `NES_ROM5` = `NES_SMB3` | Super Mario Bros 3 (MMC3) |
+   | `NES_CONTRA` | Contra (mapper 2) |
+   | `GB_ROM`, `A26_ROM` | a game each for `video_run.sh` |
+   | `GB_DIR`, `A26_DIR` | folders for `run_gb.sh`, `run_vcs.sh` |
+
+5. The bench, one suite after the other: `sim`, `altirra`, `video`. `video`'s list:
+   `CONTROLS=1 LIST=runs.txt tests/sim/video_run.sh 30 NEW.uf2`. It needs the two OS ROMs in
+   `tests/altirra/roms/`: a new tree hasn't got them.
+6. The UF2's md5 and the results in [TEST-LOG.md](TEST-LOG.md), then the user's yes, then the flash.
+7. On the Atari: what changed, and what failed before. For a console's game: 0 underruns in its
+   time file after two minutes.
+
+v0.3.25's counts, all as expected: `video` 94 runs (57, and 37 controls), `sim` 516 in 264 s,
+`altirra` 200 cases in 519 s.
+
+### The bench
+
+`python tests/bench.py SUITE --hosts FILE` spreads a suite over the user's other machines by ssh and
+prints a line a job; an unexpected result comes with its output. The setup and the hosts file:
+[tests/README.md](../tests/README.md#the-bench-benchpy).
+
+- **Every suite that can runs there, on every host**; single runs stay on the PC. The Windows host
+  (hal9000) has the fastest thread and is the only one with Altirra: it stands first in the hosts
+  file, since a `video` run is one thread for minutes.
+- **One suite after the other**, not `all`. The machines are shared with the diagnostics project
+  through one run log, `~/.atari-bench/runs.log`: start only when its last line is an `END`.
+- Suites: `sim`, `altirra`, `video`, `cores` (a core's speed gate on a folder of games), `ghdl` (the
+  video player on the MiSTer fault core).
 
 ## NES games
 
@@ -143,8 +192,7 @@ What it is and its controls: the README's [NES games](../README.md#nes-games).
   made again, the commit line changed, then the gate below.
 - **The identity check** (the consoles must leave the cart's timed code as
   it is): `python3 tests/engine_identity.py REF.elf NEW.elf $L`, `REF` the
-  build of v0.3.22 (`git archive e4a6a96` in a folder and a `BUILD_DIR` of
-  its own), `L` the 34 names in the first plan's Global Constraints
+  previous build (its ELF is kept with its UF2), `L` the 34 names in the first plan's Global Constraints
   (`superpowers/plans/2026-12-19-nes-grey-first-build.md`): every name `same`.
 - **Tests:** `tests/run_tests.sh` runs `test_nes`, `test_vpad`,
   `tests/nes/test_rmw.cpp`, `tests/nes/test_irq.cpp` and vsim's NES cases (`source=nes`); with
@@ -155,19 +203,15 @@ What it is and its controls: the README's [NES games](../README.md#nes-games).
   `{13-20, 26, 27}`); the bench is `tests/bench.py`. Games come from the
   user's own folder, never the repository (`check_private.py` fails on a
   tracked `.nes`).
-- **The gate** before a build goes on the cart (the second plan's Global
-  Constraints): identity, the pin-watched simulation, vsim `source=nes`,
-  the bench; then two minutes of play on the 800XL, 0 underruns in
-  `/NESTIME.TXT`, the busy mean recorded beside the last build's. A
-  build's md5 is written in TEST-LOG before it is flashed, over serial
-  (`B`) with `?` checked after.
+- **The gate:** [as for every build](#the-gates-before-a-build-goes-on-the-cart); the busy mean in
+  `/NESTIME.TXT` is recorded beside the last build's.
 - **The flash stays at the menu's 62.5 MHz in every session** (from
   v0.0.26): at 125 it stopped answering in the middle of a game on the
   user's 800.
 - **The plans and the record:** `superpowers/plans/2026-12-19-nes-grey-first-build.md`,
   `superpowers/plans/2026-12-21-ram-then-nes-cartridges.md` (a done note on
   each task), their designs in `superpowers/specs/`, the hand-off
-  [SESSION-2026-12-21-NES.md](SESSION-2026-12-21-NES.md), every build's
+  [SESSION-2026-12-21-NES.md](history/SESSION-2026-12-21-NES.md), every build's
   result in [TEST-LOG.md](TEST-LOG.md) (the `v0.0.x` rows: A8PicoNES's,
   merged in v0.3.22).
 
@@ -176,8 +220,8 @@ What it is and its controls: the README's [NES games](../README.md#nes-games).
 How to play them: the README's [Game Boy](../README.md#game-boy-games) and
 [Atari 2600](../README.md#atari-2600-games). Why each thing is as it is, with
 the measurements: [the design](superpowers/specs/2026-12-23-gb-2600-design.md);
-the tasks: [the plan](superpowers/plans/2026-12-23-gb-2600.md). Nothing of it
-has run on an Atari yet.
+the tasks: [the plan](superpowers/plans/2026-12-23-gb-2600.md). On the user's 800
+since v0.3.23: 0 underruns, a frame 3.2 ms on average (Game Boy) and 7.1 (2600), of 16.6.
 
 - **The way a frame goes:** core 0 runs the console and draws into
   ANTIC mode E rows, 40 bytes each, four colours a line; `cvideo.c` makes the
@@ -210,6 +254,11 @@ has run on an Atari yet.
   Games of your own by their folder, read only: `GB_DIR`, `A26_DIR`. The free
   Game Boy tests are looked for in `.superpowers/roms/gb` (git-ignored);
   without either the scripts say `SKIP`.
+- **Which file is which** (`load_file`, `atari_cart.c`): a known header wins over the name (CAR:
+  `bigcart_header`; NES, Game Boy: `game_magic`). Without one, a `.bin` or `.rom` of a 2600
+  cartridge's size has `Atari 2600` in its type list, on top if no Atari type's start block is in the
+  file (`bigcart_first`). RETURN on it plays, as on an `.a26`: the core finds the board by itself, no
+  second list (v0.3.25).
 - **The speed gate:** the core's own code in rp2040js at 250 MHz with the
   flash cache as measured on the board, each frame's time and 10% more:
   no late field, 15.0 ms or less on average. Every game of a folder on the
@@ -243,7 +292,7 @@ has run on an Atari yet.
   polled, then with a fixed wait (the shortest wait in nops from which
   every byte is right, and a line with one more); from v0.2.28, before `b`:
   `d` an `ldrb` through the cached XIP window with the cache flushed (a
-  miss: a line of 8 bytes from flash) and `e` the same place read twice
+  miss: from flash) and `e` the same place read twice
   (the second a hit). The last lines say
   whether the SSI is back as before (`restored: ... (as before)`) and
   `flash byte test done`. **It can hang at step `b`**, with interrupts off:

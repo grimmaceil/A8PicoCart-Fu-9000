@@ -1,0 +1,147 @@
+# Hand-off: where A8PicoCart Fu 9000 stands
+
+**Start a session here.** One page, kept current: what was true once goes to
+[history/](history/README.md). Last updated 2026-12-23.
+
+| | |
+|---|---|
+| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch `fu9000` (some 300 commits ahead of GitHub's `main`, not pushed) |
+| Newest build | **v0.3.25**, commit `395fe18`, UF2 md5 `80b28d54`: on the user's cart, **not tried on an Atari yet** |
+| Last build the user tried | v0.3.24 on the 800 (2026-12-23): Mr. Robot, the console keys and the type list's suggestion right; the 2600's second list not wanted, so v0.3.25 has none |
+| Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
+
+## Scope
+
+One cartridge (a purple Pico clone, RP2040, 16 MB flash) for the Atari 400/800
+and the XL/XE:
+
+- **The Atari's own:** cartridge images of 64 CAR types, 2K to 4 MB; disks (ATR,
+  XFD, ATX; ten in a list, D1: to D4:); XEX to 4 MB; one-part tapes; the printer
+  to files; a text reader; videos; Remember; 48K for a 32K 400/800.
+- **Other consoles' games**, by an emulator on the Pico and a small player on the
+  6502: NES (from v0.3.22), classic Game Boy and Atari 2600 (from v0.3.23). Read
+  in place from flash; 0 underruns is the bar.
+- **Out** (the user): Game Boy Advance; colour for Game Boy Color games. If
+  Color-only games ever come (they are refused now), it is in 16 greys, and only when
+  the user asks. Light guns, mice of the ST and Amiga. No games in the repository.
+
+## To try on the 800 with v0.3.25
+
+1. An `.a26`: RETURN plays it.
+2. `\2600\HERO.bin`: `Atari 2600` is highlighted, RETURN plays it, no second list.
+3. An Atari `.rom` or `.bin` without a header: the suggestion on top, then the most
+   common types first.
+
+## Open
+
+**To watch**
+
+- **Cartridges and XEX files run the flash at 125 MHz.** The NES sessions did too, until
+  the flash stopped answering in mid-game (SMB3's lock-ups); at 62.5 MHz they ran 15.8
+  minutes clean. If a cartridge or an XEX locks up (a big one first: it reads the most), suspect
+  this first.
+- **Mr. Robot froze once on the 800** (v0.3.23) and works with v0.3.24; the disk code is
+  the same in both, so the cause isn't known. If it freezes again: the 800 off and on,
+  Mr. Robot first; then the same cart in the 800XL
+  ([what is ruled out](history/SESSION-2026-12-23.md#open-mr-robot-froze-on-the-800-v0323-it-works-with-v0324)).
+
+**Faults known**
+
+- **Finding 22:** the trap starves a disk's deferred VBI, which crashes Mr. Robot after its
+  title in 14 of 68 Altirra starts. The old fix (branch `xl-robot`) broke Summer Games,
+  why isn't known ([finding 22](400-800-PORT.md#hardware-findings)).
+- Disks: Ali Baba replaces the OS's serial interrupt; Bruce Lee's ATX (a duplicate
+  sector); Lemmings stops part way on the 800 ([atr-survey.md](atr-survey.md)).
+- `/TIMING.TXT` starts over at 16K. SIC!'s register can't be read back at `$D5xx`.
+- NES: one wrong line in Klax; no 5B sound; battery saves are lost at ESC; no fade-in after a pause.
+- XL/XE: a `$D5xx` access right after another isn't counted (CAR 52, 69, 70). In the menu the cart
+  drives D0-D7 while the 6502 writes to $A000-$BFFF (upstream's; nothing does).
+
+**Seen once, not again, or not tried since**
+
+- `NO DRIVE` for D2: in the ten-disk test with bank 3 (2026-12-01).
+- RESET on the computer in a big cartridge crashed on v0.2.6; CAR 53, 59, 69, 70 on a real machine; the
+  29 survey disks on the 800XL with BASIC off.
+- The Joy2B+'s button 2 polarity: not read on a real pad (the user plans to rewire a Genesis pad).
+
+**Next, in the user's order when it comes up**
+
+- Tapes in two parts: no loader yet (serve the cassette's SIO from the `.CAS` through the
+  trap), its own branch.
+- Videos: one file kind prepared for NTSC and PAL; the picture rate on a PAL machine.
+- More CAR types, an engine change each: AST (47), DCart (112), Blizzard 32K (60), the
+  scrambled Atrax (48, 49, 68).
+- A real SIO disk on the two spare pins (GPIO 28, 29): waits for the user to say where
+  COMMAND goes.
+- More of the Pico's RAM: the drive's map read from flash (about 53K), only when a feature
+  needs it (plan `2026-12-21-ram-then-nes-cartridges.md`, F1).
+- NES: MMC5 (8 of the user's games) and the other boards refused:
+  [the list](history/SESSION-2026-12-23.md#what-is-built-v0323-9c331d8-uf2-md5-eae0ed93-in-documentsa8picocart-builds).
+
+**Before v0.4 goes out**
+
+- The user's test, then **one push** with everything, `LICENSE` and `NOTICE` in it.
+- The pulse waves and two more tables in the NES sound come from DarcNES (no commercial
+  use): rewrite them from the NES's documented behaviour, on the user's word.
+- InfoNES v0.93J is GPL-2 only, its Pico ports GPL-3; its author's repository is
+  Apache-2.0 now. One question to them would settle it; not asked
+  ([the facts](history/SESSION-2026-12-21-NES.md#the-licence-question-for-the-owner)).
+- `version.inc`, `firmware/`, `CITATION.cff`, the README's "current release" and the PDF.
+
+**Waiting on others:** Robin Edwards' answer to [the drive's bug](https://github.com/robinhedwards/A8PicoCart/issues/26), reported 2026-12-13.
+
+**Never tried on hardware:** a PAL, mixed or SECAM machine; a 400 or an XE since v0.2.2;
+the Joy2B+'s second button, trak-ball and driving controller; the printer, text reader
+and Remember since 2026-12-01.
+
+## The user's decisions in force
+
+- **No push at all until v0.4 has been tested; then one push.**
+- **Ask before every flash**, each time; never leave a script waiting for the cart. The
+  user flashes from other projects too.
+- **Choose for the user:** what the cart can tell by itself, it does (a 2600 game's
+  board); a list only where it can't, the suggestion first, then the most common.
+- The type list is for the Atari's own dumps. A known header (CAR, NES, Game Boy) wins
+  over a file's name.
+- Console keys: START is Start (the 2600's RESET), SELECT is Select, fire is A, SHIFT or a
+  Joy2B+'s button 2 is B, OPTION is port 2's.
+- Game Boy: the made-up lines have greys of their own; **Z** is 1:1; no other view. NES:
+  grey, lines 1:1. The 2600: full colour, two POKEY voices.
+- Licence: as open as possible with attribution; the user's own code MIT. An unknown
+  licence is credited and linked, not a blocker.
+- Documents short and current. The older standing decisions (one path, one engine, no
+  buffers, never delete the user's files, ...):
+  [400-800-PORT.md](400-800-PORT.md#standing-decisions-the-users).
+
+## How the work is done
+
+- **Rules:** one path, the simplest; tight code, dense comments (say so in every brief for
+  an agent that writes code); the real machines decide; retest only what failed.
+- **Before a build goes on the cart:** the gates in
+  [DEVELOPMENT.md](DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart), then the
+  user's yes.
+- **The bench** takes every suite it can (hal9000 is the fastest), one after the other:
+  [DEVELOPMENT.md](DEVELOPMENT.md#the-bench).
+- **After a build:** its entry on top of [TEST-LOG.md](TEST-LOG.md), this page, the README's
+  changelog and the manual's page.
+- Commits on the work branch only, small, the reason in the message.
+
+## The carts
+
+| Cart | State |
+|---|---|
+| The one worked with (drive `A8-PICOCART`, `A8-PICONES` until 2026-12-23) | v0.3.25. 244 files, compared by md5 after the flash. `\2600`: 103 originals as `.a26` and `HERO.bin`; `\GB`: 36 popular games, the user's own; `\NES`: nine |
+| The user's other cart | not touched; last known v0.3.21, a diagnostic build. Both carts have the same drive name now: ask if two could be attached |
+
+## Where things are
+
+| What | Where |
+|---|---|
+| Every build that was flashed (UF2, ELF, map) | `Documents\A8PicoCart-builds` |
+| WSL `Ubuntu`: v0.3.25's clean tree, build and gate logs; the reference build | `~/v0325` (`src`, `build`, `gates/`); `~/v0324` |
+| Studies, prototypes, tools of a session (git-ignored) | `.superpowers/sdd/`, `.superpowers/tools-2026-12-23` |
+| Free Game Boy test ROMs; the cores we took from (git-ignored) | `.superpowers/roms/gb` (`SOURCES.md`); `.superpowers/upstream-2026-12-23` |
+| The cart's drive as it was before | `.superpowers/cart-2026-12-23`; the NES folder's `.superpowers/cart-backup-2026-12-21` |
+| The bench's hosts file | `..\A8PicoCart-release\.superpowers\bench-hosts.json` |
+| `source\A8PicoCart-NES` | the NES version's old repository: merged here in v0.3.22, retired |
+| `..\A8PicoCart-branches` | old branches' worktrees, history |

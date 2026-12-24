@@ -12,7 +12,7 @@ case and Pico, with new firmware.
 
 **The current release is v0.3** (13 December 2026):
 [download the firmware](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/firmware)
-(`a8_pico_cart-v0.3-6bdab837.uf2`). The source is at **v0.3.24**
+(`a8_pico_cart-v0.3-6bdab837.uf2`). The source is at **v0.3.25**
 and has no firmware file yet: it adds videos on PAL Ataris, cartridge files
 by what is in them, NES, Game Boy and Atari 2600 games, and the rest below. These pages are
 the cart's manual, for both; the same pages make `A8PicoCart Manual.pdf`
@@ -28,6 +28,8 @@ in the repository.
   disk routine, up to four drives and a list of ten disks, BASIC on or off
   ([Disks and Tapes](Disks-and-Tapes.md)).
 - **Tapes** (`.CAS`) and **programs** (`.XEX`).
+- **Games of three other consoles**: [NES](NES-Games.md), [Game Boy](Game-Boy-Games.md) and
+  [Atari 2600](Atari-2600-Games.md) (in the source).
 - **A printer** that writes text files on the cart, a **text reader**, and
   **video clips** with sound ([Printer, Text and Videos](Printer-Text-and-Videos.md)).
 - **Remember**: the cart starts what you played last at power-on.
@@ -35,10 +37,20 @@ in the repository.
   runs on a 400/800 too, and gives a 32K machine 48K
   ([The Atari 400 and 800](Atari-400-and-800.md)).
 
-## New in v0.3.2 to v0.3.9 (in the source)
+## New in v0.3.14 to v0.3.25 (in the source)
 
 No firmware file yet. "Tried" marks what has worked on a real Atari (an
 NTSC 800 and 800XL); no PAL Atari has run it yet.
+
+- **Games of three other consoles** (tried): [NES](NES-Games.md) in grey (v0.3.22),
+  [Game Boy](Game-Boy-Games.md) and [Atari 2600](Atari-2600-Games.md) (v0.3.23).
+- **Programs (`.XEX`)** are read from the cart's flash (tried), so up to 4 MB, 128K before (v0.3.14).
+- **A game goes by its header** whatever its name: a NES or Game Boy game called `.BIN` or
+  `.ROM` plays at once (v0.3.24). For a dump without one the type its start block fits is
+  highlighted (v0.3.24; tried), and the rest follow with the most common first (v0.3.25; not tried yet).
+- **An Atari 2600 game** starts at once: the cart finds its cartridge type by itself (v0.3.25; not tried yet).
+
+## New in v0.3.2 to v0.3.10 (in the source)
 
 - **Cartridge files by what is in them** (v0.3.5; tried with `.BIN` and
   `.ROM` files): a CAR header counts whatever the file is called, `.BIN`
@@ -47,7 +59,7 @@ NTSC 800 and 800XL); no PAL Atari has run it yet.
   type picked ([Cartridges](Cartridges.md#car-rom-and-bin-files)). From
   v0.3.9 types that run alike are one choice, under the header `Select
   ROM/BIN type`; from v0.3.10 every type its own line, a choice's lines
-  highlighted together (not tried yet).
+  highlighted together.
 - **The cart's button while a video plays** brings the menu back by itself
   (v0.3.8; tried on both machines; before it the Atari locked up until it
   was switched off and on).

@@ -103,12 +103,8 @@ core 1 serves its picture and sound through the cart's video transport to a
   starts at 1 MB in the flash); v0.3 doesn't list the consoles' files.
 - **Built and tested:** [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "NES
   games"; what each test checks:
-  [tests/README.md](tests/README.md). A build goes on the cart only after
-  its gate: the cart's timed code instruction for instruction v0.3.22's
-  (`tests/engine_identity.py`), the real UF2 in the bus simulation with
-  every pin watched (`tests/sim/video_run.sh` with `NES_ROM`), vsim
-  `source=nes`, the bench; then two minutes of play on the 800XL with 0
-  underruns in `/NESTIME.TXT`. The plans, a done note on each task:
+  [tests/README.md](tests/README.md). A build goes on the cart only after its
+  [gates](docs/DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart). The plans, a done note on each task:
   `docs/superpowers/plans/2026-12-19-nes-grey-first-build.md` and
   `docs/superpowers/plans/2026-12-21-ram-then-nes-cartridges.md`.
 - **Licence:** the NES core is GPL; nothing is published until the owner
@@ -345,12 +341,11 @@ too, every feature below included.
 ### Tests and docs
 
 - The firmware runs in an RP2040 emulator against simulated XL/XE and
-  400/800 buses (445 runs), the disk, tape and cartridge modes in Altirra
-  with the real OS ROMs (184 cases), plus unit tests; the menu's and the
-  XEX loader's bus loops are checked instruction by instruction against
-  the original's. [tests/README.md](tests/README.md).
-- The project's record, every hardware result and the development guide:
-  [docs/README.md](docs/README.md).
+  400/800 buses (516 runs, and 94 that play videos and the consoles' games), the
+  disk, tape and cartridge modes in Altirra with the real OS ROMs (200 cases), plus unit tests; every
+  loop with timing is checked instruction by instruction against the build before. [tests/README.md](tests/README.md).
+- Where the project stands and what is open: [docs/HANDOFF.md](docs/HANDOFF.md). The record, every
+  hardware result, the development guide: [docs/README.md](docs/README.md).
 
 ## What was tested
 
@@ -389,9 +384,18 @@ that must each fail for their own reason (`tests/sim/video_sim.mjs`), and
 the 6502 player on the MiSTer core's logic in GHDL, NTSC and PAL
 (`tests/ghdl`). [docs/TEST-LOG.md](docs/TEST-LOG.md).
 
-**Cartridge files by content** (v0.3.5): the user's `.BIN` and `.ROM`
-files work (2026-12-19). v0.3.9, the type list grouped by the engine's
-settings, is on the user's cart, not tried yet.
+**Since v0.3, in the source, on the same two machines** (2026-12-19 to 2026-12-23):
+
+- Cartridge files without a header: `.BIN` and `.ROM` files work (v0.3.5); the right type is
+  highlighted (v0.3.24). v0.3.25's list (the most common first) is on the cart, not tried yet.
+- XEX files from flash, to 4 MB: every one tried works on the 800XL (v0.3.19), Blue Max and Alien Swarm
+  on the 800 (v0.3.21). Those that fail on an 800 are made for an XL/XE's memory.
+- NES games: Super Mario Bros 3 on the 800 for 15.8 minutes, no picture late (v0.0.26); Contra, Super
+  Mario Bros / Duck Hunt, Tetris, Galaga and Pac-Man too. Game Boy and Atari 2600 games on the 800:
+  "Everything is working well" (v0.3.23), the console keys right (v0.3.24).
+- Mr. Robot (a disk) froze once on the 800 with v0.3.23 and works with v0.3.24; the cause isn't known.
+
+Each feature's last result, machine by machine: [docs/400-800-PORT.md](docs/400-800-PORT.md#status).
 
 ## Known issues and limits
 
@@ -420,8 +424,7 @@ settings, is on the user's cart, not tried yet.
 - **The cart's button on a 400/800 with less than 48K** can lock a
   cartridge game until a power cycle ([The cart's
   button](#using-the-fu-9000-firmware), below).
-- Everything else that is open: [docs/400-800-PORT.md](docs/400-800-PORT.md),
-  "Open problems".
+- Everything else that is open: [docs/HANDOFF.md](docs/HANDOFF.md#open).
 
 ## The 400/800 port
 
@@ -465,7 +468,8 @@ during CPU writes to RAM: the garbled menu, freezes and crashes reported on
 **On an XL/XE** the cartridges run on the same engine as on a 400/800
 (`bc800.S`) since v0.2.19; upstream's cartridge loops are gone. Only the
 menu's bus loop and the XEX loader's are upstream's, instruction for
-instruction (`tests/xl_identity.sh` checks those two).
+instruction, at v0.3 (`tests/xl_identity.sh`); since v0.3.14 the XEX loader reads from flash, by a loop
+of the fork's own.
 
 A 400 or 800 with the "PHI2 on pin S" modification (or an Incognito/RAMROM
 board that provides PHI2) is detected as an XL and works as one. The whole
@@ -491,7 +495,7 @@ attribution list is under [Credits](#credits) below.
 
 ## Using the Fu 9000 firmware
 
-How to use what the fork adds, as of v0.3 (videos and cartridge dumps without a header: v0.3.9, in the source). The full manual, with every
+How to use what the fork adds, as of v0.3 (videos, cartridge dumps without a header and the consoles' games: v0.3.25, in the source). The full manual, with every
 key, the screens and every message: [docs/manual/](docs/manual/README.md)
 (also as [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf)).
 

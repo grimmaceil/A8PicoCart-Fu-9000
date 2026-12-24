@@ -1,5 +1,7 @@
 # A8PicoNES: hand-off, 2026-12-21
 
+**History, as it was written. Where things stand now: [../HANDOFF.md](../HANDOFF.md).**
+
 **The plan in force (written later the same day, the user's order): `docs/superpowers/plans/2026-12-21-ram-then-nes-cartridges.md`.**
 **Newest (2026-12-23):** the lock-up's record says the flash stopped answering
 (all zeros) with a session at 125 MHz. v0.0.26 (md5 `ab194800`, on the cart)

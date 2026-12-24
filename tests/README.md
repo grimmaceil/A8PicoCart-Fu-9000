@@ -1,329 +1,24 @@
 # Tests
 
-None of these need an Atari.
+None of these need an Atari. What each suite checks and how it is told apart from one that only ran:
+its controls, which must fail. **How to run them all, and which must pass before a build goes on the
+cart: [../docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart).**
 
-**From v0.3.23: Game Boy and Atari 2600 games.** Their tests are a section
-of their own: [The Game Boy's and the 2600's
-cores](#the-game-boys-and-the-2600s-cores-coresrunsh). Their sessions on the
-simulated Atari (`source=gb`, `source=a26`): at the end of
-[vsim's](#the-video-player-on-a-simulated-atari-videovsimc). The menu's
-part: `nestest`, at the end of [the bus simulation's](#bus-simulation-simrun_allsh)
-section.
+Build first: `./build.sh` (Linux/WSL, Pico SDK 1.5.1) puts `build/a8_pico_cart.uf2` and its
+`.elf.map` in `build/`.
 
-**From v0.3.19: the XIP cache fills a word a miss.** `sim/bus_sim.mjs`'s
-cache model (core 0's loads through the cached window, core 1's reads
-ahead) fills only the 4-byte word read, not its 8-byte line, as measured
-on the user's 800XL (v0.3.18): a line's other word is a miss of its own.
-With the read-ahead of v0.3.14-v0.3.18 (a word a line) `bigcart=xex` on
-the XL bus has 192 misses (one a line) and fails, as the 800XL did.
+| Suite | Section |
+|---|---|
+| Unit tests on the PC | [run_tests.sh](#unit-tests-run_testssh) |
+| Videos and the consoles' games on a simulated Atari | [vsim](#the-video-player-on-a-simulated-atari-videovsimc), [the real UF2](#the-video-player-on-the-real-firmware-simvideo_simmjs) |
+| The Game Boy's and the 2600's cores | [cores](#the-game-boys-and-the-2600s-cores-coresrunsh) |
+| The real UF2 on simulated buses, and on USB | [sim](#bus-simulation-simrun_allsh), [USB](#on-usb-simusb_simmjs-in-simrun_allsh) |
+| The 6502's side in Altirra | [altirra](#the-atr-mode-in-altirra-altirrarun_allpy) |
+| All of these on other machines | [the bench](#the-bench-benchpy) |
+| The built code itself | [RAM only](#ram-only-check-ram_onlysh), [stack](#stack-room-stack_roomsh), [identity](#the-timed-code-against-the-carts-engine_identitypy) |
 
-**The lockstep** (from the `cosim` branch, merged for v0.3.19):
-`bus_sim.mjs ... lockstep` is driven by the diag repo's `tools/sim.py
---cycles --pico UF2 --picofs IMG --picosim bus_sim.mjs` (the real OS, the
-menu's 6502 code and a cartridge's or an XEX's own program on a simulated
-Atari, every bus cycle answered by the firmware: see that repo's
-`docs/design/cycle-trace-format.md`). With `bigcart=xex xexcheck=FILE`
-(the XEX alone in `fs=`) it checks every byte the feed serves at $D5xx
-from ACTIVATE on against the file (the page as the loader's $D500/$D501
-writes set it) and reports core 0's cache hits and misses. `sim.py` takes
-a `.xex` with `--pico` only with a change of its own (in this session a
-scratch copy: skip its own XEX loading, pass `bigcart=xex xexcheck=` for
-`bigcart=`/`bcimg=`). About 50-140 wall seconds an Atari second.
-
-**From v0.3.15: Bounty Bob as the game switches.** `sim/bus_sim.mjs`'s
-cartridge script for type 18 switches by writes too (`STA $8FF6` .. `STA
-$9FF9` from the game's table at $A001, each with its `RTS`: the fourth
-cycle of the STA, then the RAM cycles of the stack), then reads the 4K
-just switched a few cycles on; and 400 switches right after cycles that
-aren't the cart's (the game's `LDA $9FF9` run from RAM at $0DF0), with
-1-12 RAM cycles before most and hundreds before some, so that the fill
-is at every kind of step there. v0.3.14 on the XL bus: 200 bytes wrong
-(core 1's late path took the switch's sample and skipped `.L_sel`); the
-400/800 bus and v0.3.15: none.
-
-**From v0.3.14: an XEX from flash** (the RAM design's step 3).
-`run_tests.sh` makes `sim/flashfs-x.img` (BIGXEX.XEX: 135,468 bytes of
-BIGPAT, over the old 128K limit, its last page part of one).
-`sim/bus_sim.mjs` `bigcart=xex`: the cartridge harness with the feed's
-loop as core 0's code (`emulate_bank3` with `b3on`), `xex_ahead` as core
-1's, core 1's reads through the cached window putting lines into the
-cache model (`fill1`): OPEN_ITEM's preflight and answer (2, the size),
-ACTIVATE, then the loader's pages as ReadBuffer reads them (SetSegment
-from RAM, $FFFF first; each page's bytes in a burst with 13 RAM cycles
-each): every byte the file's, core 0's every load a cache hit, none while
-core 1's read holds the XIP port (`hitWaits`); `xexpages=N` (6), `xexall`
-(all 530 pages). Controls: `xexjump` (page 2 then 7: never read ahead) and
-`cachemiss` (every read a miss) fail. The XEX runs elsewhere: `rtest=xex`
-and the bank 3 launches (`b3launch`) take the size from the answer and
-page 0 as the file's first bytes; `engine=feed_XEX_loader` and
-`emulate_bank3:1` get a list (k = k, in `atr_buf`) and base (`cart_ram`);
-both keep their pages inside `cart_ram` (its length from the map: arena.h's
-`ARENA_SIZE`; `boot_rom` after it), and the bank 3 feed script after a feed
-write reads bank 3's RAM in the next cycle now and then (ANTIC's DMA);
-XL runs answer core 1's start with `tapetest` too. `ram_only.sh`: the rule
-for `xex_ahead` (GPIO, the FIFO, its SysTick, its parameters, the list and
-its line). `altirra/`: `xex.bin` is the file alone (filled to whole
-pages); the model answers 2 with the size at $D502-$D505 (`xex_size`), its
-page register 16 bits.
-
-**From v0.3.12: the engine's views packed, the sector list 2 bytes a
-sector** (the RAM design's step 2). `test_bigcart.c`: the layout (rows of
-20 words; the table 257 x 160; the engine's area to 68,928; the list over
-the buffer and core 1's view alone); the views of every type built with
-the list in the model's RAM where the firmware has it (`sec16`: the map
-entries, `base` the window), then preloaded over it; core 1's own view
-within its 40 words; Bounty Bob's 16 states' views where `bc8_view_at`
-puts them (v0.3.13: packed alike, as core 1's table has them).
-`sim/bus_sim.mjs`: core 1 may write the buffer and its own view, 16,384 +
-160 bytes (was + 256). `ram_only.sh`: core 1 may load its Bounty Bob
-table's word (`ldr r1, [r1, r3]`); the `$FF6` literal is gone.
-
-**From v0.3.11: the menu's list entries 54 bytes, a search's folders in a
-table** (the RAM design's step 1). What changed: `run_tests.sh` makes
-`sim/flashfs-s.img` (ALPHA.CAR; GAMES/ with PACMAN.CAR, DISK1.ATR and the
-long-named disk, there only); `sim/bus_sim.mjs` `searchtest`: SEARCH "disk"
-from the root gives two results in /GAMES, DISK1.ATR first; GET_LONG_NAME
-of the long one reads its whole name in /GAMES; RETURN on it with an empty
-drive list mounts `/GAMES/LONGNA~1.ATR`; ADD_DRIVE of DISK1.ATR puts
-`/GAMES/DISK1.ATR` in the list and its margin says `D1:`; "zzz" finds
-none. `run_all.sh`: on both buses, and the control `searchtest=ctl` (the
-long name expected missing, as if looked for in the root) fails.
-
-**From v0.3.10: every type on its own line, a group under one bar**
-([../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Cart files by
-content", its v0.3.10 note). What changed:
-- `test_bigcart.c` (`test_pick`): every row has a name, at most 36
-  characters, its own CAR number last as ` (N)`, each once; for every size
-  on the three machines `bigcart_lines` gives each choice's group, every
-  member once, in ascending CAR numbers, nothing past the count;
-  `BIGCART_LINES_MAX` 11 (64K's) and at most 16 (rows 6-21); the 13 sizes'
-  lines on a 400/800 by hand (16K: 2, 26, 3, 45, 15, 40, 105; 64K: 13,
-  34, 67, 8, 9, 10, 11, 28, 50, 70, 107). It prints `64 rows named ... (the
-  longest 9 choices, 11 lines)`. Two breaks in a copy of `bigcart.h` each
-  fail: 67's row before 13's (the order), the lines without `as` (the
-  members missing).
-- `sim/bus_sim.mjs`: `pickLines` (each choice's members, the table's
-  order), `pickLine` (a group's first line, OPEN_ITEM's n); `pickList`
-  checks the lines' count, each line's name and its `$D501` mark (1 on a
-  group's line after its first). `run_all.sh`: `bigcart=rom64 pick=8`
-  (Williams, the line after XEGS 64K's three); the control `pickmark`
-  (every mark expected 0) fails on lines 1 and 2.
-- `altirra/`: the model's picks are lines (40 bytes: the group's type, the
-  name, the mark at byte 39; `run_altirra.bigcart_groups` reads `as`);
-  `PICK_16K` is 2, 26, 3, 45, 15, 40, 105; the bar must cover rows 6-7
-  (`bar_on`'s rows), after down row 8 alone (fire starts 3), and a new
-  case, down then up then RETURN: rows 6-7 again, the guess (26) started.
-  A new control, a model with no marks: the bar one row, it fails.
-  From v0.3.23 `Atari 2600` is the last line (200), and three cases open its
-  list from there: its five lines, then RETURN (204 started) or ESC.
-
-**From v0.3.9 (from `video-pal`'s 9bbd037): the type list's groups and
-its header** ([../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Cart
-files by content", its v0.3.9 note: types that run alike share a row, the
-fuller one served; `Select ROM/BIN type` on row 5). What changed:
-- `test_bigcart.c` (`test_pick`): an oracle by engine settings (`serves`:
-  the same size, layout, banks, power-on state and fixed bank, the
-  member's trigger at the same addresses or none, and from every state the
-  member can reach every trigger value 0-255 leaves both alike, but that
-  the served row may switch off on a data write with D7 set) proves every
-  `as` link and that none is missing (every pair it relates is in one
-  group), and must not relate eight pairs (104/1, 40/2, 2/26, 75/42,
-  106/22, 61/64, 69/52, 52/69); the guess for each size is a group's row;
-  the candidates are the groups of the size (each at its first row, the
-  refusal the group's row's); all 13 sizes' lists on a 400/800, an 800
-  with a right-slot cartridge and an XL/XE by hand (16K: 26, 3, 45, 15,
-  40, 105; 64K: 34, 8, 9, 10, 11, 28, 50, 70, 107); the names: a group's
-  row has one, 36 characters at most (`MENU_NAME_WIDTH`), its own and each
-  member's number once in its `(a, b)`, a member none; `BIGCART_PICK_MAX`
-  9. It prints `the pick: 64 types' headers, 13 sizes' guesses, 54 groups'
-  rows named, 27 lists of two or more on three machines (the longest 9)`.
-  Ten breaks, each in a copy of `bigcart.h` compiled against the real
-  test: a wrong link (45 as 3), a missing one (67 alone), the candidates
-  not through `as`, not once each, the guess a member (16K: 2), a name over
-  36, a member's number left out of a name, a member named,
-  `BIGCART_PICK_MAX` 11: each fails. The tenth, the refusal tested on the
-  member's row, changes no list (each group's row is itself a row of its
-  size and comes in on its own): an equivalent change, which no test can
-  see. The copies aren't kept.
-- `test_remember.c`: unchanged (the record keeps the row picked).
-- `sim/bus_sim.mjs`: `BC_TYPES` reads each row's `.as` (and rows with no
-  name); `pickCands` lists each row as its group's row, once, the guess
-  (`BC_GUESS`, by size, as before) through its group (`bcGuess`).
-  `run_all.sh`: the picks other than the guess are 15 and 40 (26 is the
-  guess now); the controls `pick=40 bcas=26`, `pick=26 bcas=40`;
-  Remember's runs and their control pick 40; a new run, `bigcart=rom64
-  resume pickrec=13` (an older record's member type: the guess, 34).
-- `altirra/run_all.py`: `PICK_16K` is 26, 3, 45, 15, 40, 105; the list's
-  screen must have the header `Select ROM/BIN type` in inverse on row 5
-  from column 4, the names from row 6, the bar on row 6 (7 after down),
-  and ` X=Boot Esc=Back` at the help line's end. Three broken ROMs (the
-  header blank; the list on row 5; the old `[Pick cart type]`) each fail
-  "type list down and fire start the second OS-B" for their reason.
-
-**From v0.3.5 (branch `video-pal`): a cartridge file is what its bytes
-say, and a file without a header gets a type list** (OPEN_ITEM answers 9:
-[../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Cart files by
-content"). What changed in the tests:
-- `test_bigcart.c` (`test_pick`): the header rule on made-up headers of
-  all 64 types (right; the checksum random or 0, not looked at; the file
-  one byte over or under, or without its 16 bytes; each of bytes 0-6
-  wrong; 16 types the cart doesn't have); the guess for each of the 13
-  sizes, a type of that size, a guess for every row's size and none for
-  15 other sizes; the candidates for every size on a 400/800, an 800 with
-  a right-slot cartridge and an XL/XE (as many as the rows served there,
-  the guess first, the rest in the table's order, each once, nothing
-  written past the count, none for other sizes), and six lists by hand
-  (16K with a right-slot cartridge: 3, 45, 15, 105; 64K: 13, 8, 9, 10, 11,
-  67, 34, 28, 50, 70, 107; 40K with a right-slot cartridge: none); the
-  refusal messages; the names (30 characters at most, plain ASCII, their
-  own number last, no two alike). "Type 67 is type 13's row" ignores the
-  name too. It prints `the pick: 64 types' headers, 13 sizes' guesses, 27
-  lists of two or more on three machines (the longest 11), 64 names`.
-- `test_remember.c`: the record's byte 15, the type picked: a round trip
-  for every kind with types 0-255 in steps of 15, nonzero for a cartridge
-  only, the CRC right; a record from before reads 0; Remember off writes
-  0; another type is a new write, the same type none. `same_state`
-  compares the type, so every round trip and version 1 record checks it
-  too.
-- Both checked by 21 breaks, each made in a copy of `bigcart.h` or
-  `remember.c` and compiled against the real tests (the header, the
-  guess, the candidates, the messages, the names; byte 15 not written, not
-  read, written for every kind, an old record not 0, the type at byte 11):
-  every one fails. The copies aren't kept.
-- `sim/bus_sim.mjs`: the runs that open a headerless image (`famfs`
-  `bigcart=rom16`, `rom32`, `rom64`, `rom128`; `cart16`, `launch16`) get
-  the list first, answer 9 where it was 1 (on v0.3.5's UF2 as built,
-  `bigcart=rom16` failed with `OPEN_ITEM: a cartridge, ready to start:
-  data $9, want $1`), and must pick from it; with a right-slot cartridge
-  a headerless 16K now gets the list 3, 45, 15, 105 where it got `Cart
-  needs right slot empty`. The new runs: "the type list" under [Bus
-  simulation](#bus-simulation-simrun_allsh); Altirra's under [The ATR mode
-  in Altirra](#the-atr-mode-in-altirra-altirrarun_allpy).
-
-**From v0.2.19 (branch `bigcart-all`): an XL/XE's cartridges run on the
-same engine as a 400/800's** (`bc800.S`), and upstream's cartridge loops
-and the XL/XE's own big-cart engines, hot sectors and counters are not in
-the build. What changed in the tests:
-- `xl_identity.sh` is **cut down**: it used to compare every bus loop
-  upstream has (20, the cartridge loops among them); those loops are gone,
-  so it now checks that the two that stay, the menu's `emulate_boot_rom`
-  and the XEX feed's `feed_XEX_loader`, are instruction-identical to
-  upstream's, and that the 19 cartridge loops are **not** in the build
-  (one still there fails it). The disks', the video player's, the sled's
-  and the reader's loops are this fork's own and were never in it.
-- `test_bigcart.c`: the XL/XE engines' tests (bank arithmetic, the hot
-  sectors, the table, the counters' line) are gone with what they tested;
-  every type's views are now built three ways: a 400/800's, one with bank
-  3's RAM, and an XL/XE's (no bank 3, no $9FFC patch: the image's own
-  byte).
-- `ram_only.sh`: the bank side is checked twice, `bc8_bank` (a 400/800's)
-  and `bc8_bankx` (an XL/XE's), where they are in flash (`bigcart_park`
-  copies this machine's one to core 1's RAM bank); the engines' control is
-  `bc_leave` (the XL/XE engine it used is gone).
-- `sim/bus_sim.mjs`: `bigcart=` on an **`xl` bus** runs the same two-core
-  script against `cartModel` as on a 400/800 bus (core 1 rp2040js's own on
-  both: see the 400/800 bus under "carts over 128K" below; the launch line, the
-  power-on view from the buffer, the type's switches, off and on, Bounty
-  Bob's bank reads; the image's own 0 at $9FFC: no patch there; no `b3on`
-  and no `delay=`: the sample point is the firmware's fixed one). The old
-  XL/XE script and its options are gone: `bchot`, `bcacct`, `b3rows`,
-  `bigstats`. The XL/XE bus for it: `settle=20 s5clean` (the MMU's selects
-  follow the address; the address lines change together), `tads=100` and
-  `140`, `xip=7`. Without `settle=` the simulation's address is a new
-  random value every 10 ns for up to 120 ns, and now and then shows the
-  same wrong address at two samples 36 ns apart, which the read loop (as
-  the old engine) takes for a settled one: that bus is the control that
-  must fail. `cart16 launch16` and `rtest=cart` have no second core on
-  either bus: they check that core 0 is in the engine with RD4/RD5 right
-  (the bytes are `bigcart=`'s to read). Core 1's fall is reported on both
-  buses (an XL/XE's limit: 40 cycles; PHI2 is low for 70).
-- `sim/run_all.sh`: the XL/XE's cartridge runs rewritten for the engine
-  (every type at 100 and 140 ns), the white-box runs of upstream's
-  cartridge loops removed; it was not run whole on this build.
-
-**From v0.2.16: a 400/800's cartridges are all served
-by one engine** (`bc800.S`, fed by the type descriptions in `bigcart.h`),
-not by upstream's loops, and no cartridge image is loaded into `cart_ram`
-there. What checks it:
-- `test_bigcart.c`: every type's description against a model of the
-  cartridge written apart from it (from upstream's loops), through the
-  views and the switch table `bc8_build` makes; with and without a
-  header, with and without bank 3's RAM; the $9FFC patch; a control (a
-  wrong rule must fail).
-- `sim/bus_sim.mjs`: `bigcart=<type>` runs the engine's two cores against
-  `cartModel` (the same model in JavaScript). `famfs` with
-  `fs=flashfs-fam.img` (made by `run_tests.sh`: a CAR of each type up to
-  128K and of the new larger ones (v0.2.21: 21, 53, 59, 67, 69, 70,
-  104-111 too; the directory's index is by sorted name), and files without a header:
-  `bigcart=rom16`, `rom32`, `rom64`, `rom128`); `b3on` sets bank 3 on for
-  the launch (the RAM read and written under the cartridge and while it
-  is off); `bcimg=` with `bcrun=` and `bcmax=` runs a `BIGRAND` image's
-  own program for any type. The old option `buf16` is gone: there is one
-  build. A cartridge started any other way on a 400/800 bus (`rtest=cart`)
-  has no second core in the simulation: that run checks that core 0 is at
-  the engine's start with the right file's view.
-- `bus_sim.mjs`, from v0.2.18: `oscold` plays the 400/800 OS's cold start
-  on the cartridge's side cycle for cycle after ACTIVATE (the RAM-or-ROM
-  test of $BFFC, the RAM sizing at its real time, $9FFC, the init
-  vector, a copy loop run from the cartridge), `c1delay=<us>` makes the
-  second core take that long to start (a real one's reset and start are
-  not instant; since core 1 is rp2040js's own, it is held that long at
-  its entry), `launchprobe launchby=<cycles>` reports when $BFFC is
-  first answered right after ACTIVATE. On a 400/800 bus without
-  `bigcart=` the second core's start sequence is answered, and no core
-  runs.
-- `bus_sim.mjs`, from v0.2.20: `ref4=r|w` (with `oscold b3on`) puts a cycle of
-  ANTIC's at $8000-$9FFF, a read or one with R/W low, before each cycle of
-  the cold start's copy loop in turn: bank 3's RAM answers or takes it, and
-  every read of the cartridge after it is still right.
-- `altirra/launchdl.py`, from v0.2.20: a cartridge's start from the real menu
-  ROM on an 800 (OS rev. B), with bank 3 under it and without: the menu
-  must turn ANTIC's display list DMA off itself in scan lines 8-23 before
-  the cold start (so that ANTIC repeats a blank line and not the menu's JVB
-  as a jump: [../docs/cart-survey.md](../docs/cart-survey.md), "v0.2.20"),
-  and the cartridge's display list must run; it reports the scan line and
-  cycle of the cartridge's write to DMACTL. `--car` takes an image of
-  yours (TheCart's test images: cycle 3 with bank 3, 101 without). It
-  fails on v0.2.18's menu ROM. Altirra doesn't show the lost display
-  itself.
-- `ram_only.sh`: the rules for the two loops' loads and stores, with the
-  switch table, the views' flags and Bounty Bob's copy.
-- `mkbigtest.py --rand`: `BIGRAND<type>.CAR` for 35 types (the seven over
-  128K, and Williams, Express, Diamond, SpartaDOS X, XEGS and switchable
-  XEGS 32K-1 MB, MegaCart 32K-128K, Atarimax 128K, Atrax, Turbosoft,
-  SIC!). Not for OSS, Bounty Bob, Microcalc, Phoenix, Blizzard and the
-  images without banks: the test's banks are 8K or 16K, switched to a
-  number.
-- (v0.2.16 to v0.2.18: `xl_identity.sh` unchanged, the XL/XE's cartridge
-  loops upstream's; from v0.2.19 see above.)
-
-**Branches.** This file describes the tests on `main` and on the branches.
-A part marked **(branch `name`)** came from that branch; **on branch
-`merge-all` (2026-12-01) `scan-drift`, `bigcart1`, `bank3`, `menu-disks`,
-`printer-reader`, `video-tools` and `formats` are all merged**, so every
-such part is there (only `xl-robot`'s isn't). Where a branch changed what a
-`main` test checks, `main`'s is said beside it. The branches and their
-state: [../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Start here".
-How to run every suite: [../docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md).
-
-What the merge changed in the tests: the diagnostics are on **row 5**
-(the ten-disk menu's list starts on row 6), so where this file says row 6
-for them, `merge-all` has row 5. On `menu-48k` bank 3's line there is gone
-(its mark, "K=48K" in the logo's top line, and the RAM line's tail are
-checked instead) and **the list starts on row 5, 17 rows a page**: `?`
-draws over its first row, "[Search results]" is on row 4 in the credit's
-place, and the list run pages at 17 (`LIST_ROW` 5); the formats' flash image
-is **`flashfs-f.img`** (`flashfs-t.img` is the text reader's); `drivetest`
-expects a mounted disk's entry to be small (an open file has no sector
-buffer: `FF_FS_TINY`); `tapetest` reads the list's tag at $D526; and
-`check_private.py` must be run with the git that made the checkout (under
-WSL `run_tests.sh` skips it for a Windows worktree).
- They check the firmware's bus timing, which is
-what differs between the XL/XE and the 400/800 (see
-`source/Pico VSCode Project/a8_pico_cart/bus_timing.h`).
-
-Build first: `./build.sh` (Linux/WSL, Pico SDK 1.5.1) puts
-`build/a8_pico_cart.uf2` and its `.elf.map` in `build/`.
+A part marked "(branch `name`)" came from that branch; all of them are merged but `xl-robot`. What
+changed in the tests from version to version: [at the end](#what-changed-by-version-history).
 
 ## Unit tests: `run_tests.sh`
 
@@ -972,7 +667,11 @@ Game Boy and 2600 games: `video_run.sh` plays the made-up ones (`tests/gb/mkgb.p
 `tests/vcs/mka26.py`), and one of yours each with `GB_ROM=` and `A26_ROM=`. Every line's 160
 pixels and sound level are compared with `tests/cores` given the same keys; ANTIC's
 fetches are on cycles 20-98. A 2600's type lists are walked as the menu walks
-them: the guess, or `pick=CODE` (`F8`, `UA`), a `.BIN` through the Atari's list first. RESET and the cart's button in such a session: `vsim` only.
+them: a `.BIN` through the Atari's list and its `Atari 2600` first (`f8.bin`), an `.A26` at once. RESET and the cart's button in such a session: `vsim` only.
+
+All of it at once: `tests/sim/video_run.sh [FIELDS] UF2` (57 runs with all the games given), `CONTROLS=1` with
+its 37 controls. On the bench: `LIST=FILE` writes the runs to a file instead, for `bench.py video --runs FILE`,
+which sends the clips with their `.expect` and the two OS ROMs along.
 
 A NES game (`NES_ROM=GAME.NES`: the user's, never in the repo; without it
 `video_run.sh` prints a SKIP line): `video_sim.mjs` takes a `.NES` in an
@@ -1079,10 +778,9 @@ the core.
 - **`vcs/run_vcs.sh`**: `mka26.py`'s cartridges, every pixel of their lines: a
   colour a line, the sprites and their copies, `RESP0` in the middle of the
   picture, `HMOVE`, the playfield, the collisions, the switches, the paddles,
-  the second buttons (SHIFT, START, a Joy2B+, held for 100 frames), two tones,
+  the second buttons (SHIFT, OPTION, a Joy2B+, held for 100 frames), two tones,
   a mark from every bank of every board; an NTSC and a PAL game on the four
-  Ataris; and the menu's pick (`BOARD=`): every board of a size on its
-  cartridges, the right one as the guess, any other ending its frames. Then the gate, and with `A26_DIR` (the user's games, read only;
+  Ataris; every board found by the core from the file's bytes. Then the gate, and with `A26_DIR` (the user's games, read only;
   without it `SKIP`) on 14 games known by their CRC-32, 300 frames each,
   whose pictures and sound must be the same on the PC and as M0+ code.
   `host`: without the M0+.
@@ -1148,7 +846,10 @@ names or paths in the repository). JSON:
   From the morning of 2026-12-12 an Altirra there waited 65-70 s before its
   debugger started (two ~30 s waits in its input and game controller
   start-up, with no CPU), where a case had taken 11 s: the machine's, not
-  Altirra's own; with it the suite takes ~40 min at 6 wide.
+  Altirra's own; with it the suite takes ~40 min at 6 wide. **The cause** (2026-12-23): USB devices that
+  no longer answer a request for their name; Altirra asks each at its start (DirectInput), 5 s a
+  device. The two hubs plugged in again: 519 s for v0.3.25's 200 cases. Look there first if cases time out
+  with nothing on the screen.
 
 - GHDL hosts (the Linux servers) add `ghdl_core` (the MiSTer fault core's tree
   there, an absolute path: only ever read) and `ghdl_slots` (the most GHDL
@@ -1689,19 +1390,31 @@ Each run's report ends with the Pico's time simulated and how long that took.
 **The consoles' games in the menu: `nestest`** (`fs=flashfs-n.img`, on both
 buses). Made-up files, a good and a bad one of `.NES`, `.GB`, `.GBC` and `.A26`:
 listed; a good one opened answers 6 (the player's launch), a bad one 4 with its
-core's own message; `.FDS` and `.NSF` are not listed. A 2600's (v0.3.23): the 4K
-`.A26` lists its size's boards (9), the guess first, and starts (6) on the line
-picked: the core's state says which; an 8K `.ROM` and `.BIN` get the Atari
-cartridges' type list, its last line the 2600's nine; after either list the
-folder read again (ESC) is itself; a 12K `.ROM`, one board and no Atari type,
-starts at once. `nestest=ctl` expects one entry more, `nestest=board` the
-guess's board under another line picked: both must fail.
+core's own message; `.FDS` and `.NSF` are not listed. A 2600's (v0.3.25): the
+`.A26` starts at once (6), the core's state says on which board; an 8K `.ROM` and
+`.BIN` get the Atari cartridges' type list, and its `Atari 2600` starts the game,
+no list after it; after the list the folder read again (ESC) is itself.
+`nestest=ctl` expects one entry more, `nestest=board` another board (14,
+CommaVid's): both must fail.
 
 What the simulation can't do: rp2040js isn't cycle-exact and models no
 analogue effects or flash timing; it can't emulate flash writes (only
 `usb_sim.mjs` below does the firmware's writes itself); and it only knows
 the bus timing you give it. A bus where CCTL settled with the address
 passed here while a real 800 hung, until `cctl=` existed.
+
+**The lockstep** (from the `cosim` branch, merged for v0.3.19):
+`bus_sim.mjs ... lockstep` is driven by the diag repo's `tools/sim.py
+--cycles --pico UF2 --picofs IMG --picosim bus_sim.mjs` (the real OS, the
+menu's 6502 code and a cartridge's or an XEX's own program on a simulated
+Atari, every bus cycle answered by the firmware: see that repo's
+`docs/design/cycle-trace-format.md`). With `bigcart=xex xexcheck=FILE`
+(the XEX alone in `fs=`) it checks every byte the feed serves at $D5xx
+from ACTIVATE on against the file (the page as the loader's $D500/$D501
+writes set it) and reports core 0's cache hits and misses. `sim.py` takes
+a `.xex` with `--pico` only with a change of its own (in this session a
+scratch copy: skip its own XEX loading, pass `bigcart=xex xexcheck=` for
+`bigcart=`/`bcimg=`). About 50-140 wall seconds an Atari second.
 
 ## On USB: `sim/usb_sim.mjs` (in `sim/run_all.sh`)
 
@@ -2469,3 +2182,309 @@ stopped if an error box appears. `build/rom/A8PicoCart.rom` and `.lab` come
 from MADS (`mads A8PicoCart.asm -o:... -t:...`); `$ALTIRRA` and `$MADS`
 locate the tools. Altirra checks the 6502 and OS side only: it knows nothing
 of the cartridge's real bus timing.
+
+## What changed, by version (history)
+
+Each as it was written then, newest first; where one disagrees with a section above, the section is
+right. From v0.3.22 on the sections above are kept current instead.
+
+- **v0.3.25:** `Atari 2600` starts the game, no list after it: `PICK_16K` is 2, 26, 40, 15, 3, 45, 105,
+  200 (the most common first), and Altirra's two "Atari 2600" cases see type 200 started. In the bus
+  simulation the control `pickcar` (the CAR numbers' order expected) and the control `nostart` (now on
+  `rom64`: the size's guess expected where a start block leads) fail; `nestest` as below. `video_run.sh`
+  has `LIST=` for the bench's `video`.
+
+**From v0.3.23: Game Boy and Atari 2600 games.** Their tests are a section
+of their own: [The Game Boy's and the 2600's
+cores](#the-game-boys-and-the-2600s-cores-coresrunsh). Their sessions on the
+simulated Atari (`source=gb`, `source=a26`): at the end of
+[vsim's](#the-video-player-on-a-simulated-atari-videovsimc). The menu's
+part: `nestest`, at the end of [the bus simulation's](#bus-simulation-simrun_allsh)
+section.
+
+**From v0.3.19: the XIP cache fills a word a miss.** `sim/bus_sim.mjs`'s
+cache model (core 0's loads through the cached window, core 1's reads
+ahead) fills only the 4-byte word read, not its 8-byte line, as measured
+on the user's 800XL (v0.3.18): a line's other word is a miss of its own.
+With the read-ahead of v0.3.14-v0.3.18 (a word a line) `bigcart=xex` on
+the XL bus has 192 misses (one a line) and fails, as the 800XL did.
+
+**From v0.3.15: Bounty Bob as the game switches.** `sim/bus_sim.mjs`'s
+cartridge script for type 18 switches by writes too (`STA $8FF6` .. `STA
+$9FF9` from the game's table at $A001, each with its `RTS`: the fourth
+cycle of the STA, then the RAM cycles of the stack), then reads the 4K
+just switched a few cycles on; and 400 switches right after cycles that
+aren't the cart's (the game's `LDA $9FF9` run from RAM at $0DF0), with
+1-12 RAM cycles before most and hundreds before some, so that the fill
+is at every kind of step there. v0.3.14 on the XL bus: 200 bytes wrong
+(core 1's late path took the switch's sample and skipped `.L_sel`); the
+400/800 bus and v0.3.15: none.
+
+**From v0.3.14: an XEX from flash** (the RAM design's step 3).
+`run_tests.sh` makes `sim/flashfs-x.img` (BIGXEX.XEX: 135,468 bytes of
+BIGPAT, over the old 128K limit, its last page part of one).
+`sim/bus_sim.mjs` `bigcart=xex`: the cartridge harness with the feed's
+loop as core 0's code (`emulate_bank3` with `b3on`), `xex_ahead` as core
+1's, core 1's reads through the cached window putting lines into the
+cache model (`fill1`): OPEN_ITEM's preflight and answer (2, the size),
+ACTIVATE, then the loader's pages as ReadBuffer reads them (SetSegment
+from RAM, $FFFF first; each page's bytes in a burst with 13 RAM cycles
+each): every byte the file's, core 0's every load a cache hit, none while
+core 1's read holds the XIP port (`hitWaits`); `xexpages=N` (6), `xexall`
+(all 530 pages). Controls: `xexjump` (page 2 then 7: never read ahead) and
+`cachemiss` (every read a miss) fail. The XEX runs elsewhere: `rtest=xex`
+and the bank 3 launches (`b3launch`) take the size from the answer and
+page 0 as the file's first bytes; `engine=feed_XEX_loader` and
+`emulate_bank3:1` get a list (k = k, in `atr_buf`) and base (`cart_ram`);
+both keep their pages inside `cart_ram` (its length from the map: arena.h's
+`ARENA_SIZE`; `boot_rom` after it), and the bank 3 feed script after a feed
+write reads bank 3's RAM in the next cycle now and then (ANTIC's DMA);
+XL runs answer core 1's start with `tapetest` too. `ram_only.sh`: the rule
+for `xex_ahead` (GPIO, the FIFO, its SysTick, its parameters, the list and
+its line). `altirra/`: `xex.bin` is the file alone (filled to whole
+pages); the model answers 2 with the size at $D502-$D505 (`xex_size`), its
+page register 16 bits.
+
+**From v0.3.12: the engine's views packed, the sector list 2 bytes a
+sector** (the RAM design's step 2). `test_bigcart.c`: the layout (rows of
+20 words; the table 257 x 160; the engine's area to 68,928; the list over
+the buffer and core 1's view alone); the views of every type built with
+the list in the model's RAM where the firmware has it (`sec16`: the map
+entries, `base` the window), then preloaded over it; core 1's own view
+within its 40 words; Bounty Bob's 16 states' views where `bc8_view_at`
+puts them (v0.3.13: packed alike, as core 1's table has them).
+`sim/bus_sim.mjs`: core 1 may write the buffer and its own view, 16,384 +
+160 bytes (was + 256). `ram_only.sh`: core 1 may load its Bounty Bob
+table's word (`ldr r1, [r1, r3]`); the `$FF6` literal is gone.
+
+**From v0.3.11: the menu's list entries 54 bytes, a search's folders in a
+table** (the RAM design's step 1). What changed: `run_tests.sh` makes
+`sim/flashfs-s.img` (ALPHA.CAR; GAMES/ with PACMAN.CAR, DISK1.ATR and the
+long-named disk, there only); `sim/bus_sim.mjs` `searchtest`: SEARCH "disk"
+from the root gives two results in /GAMES, DISK1.ATR first; GET_LONG_NAME
+of the long one reads its whole name in /GAMES; RETURN on it with an empty
+drive list mounts `/GAMES/LONGNA~1.ATR`; ADD_DRIVE of DISK1.ATR puts
+`/GAMES/DISK1.ATR` in the list and its margin says `D1:`; "zzz" finds
+none. `run_all.sh`: on both buses, and the control `searchtest=ctl` (the
+long name expected missing, as if looked for in the root) fails.
+
+**From v0.3.10: every type on its own line, a group under one bar**
+([../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Cart files by
+content", its v0.3.10 note). What changed:
+- `test_bigcart.c` (`test_pick`): every row has a name, at most 36
+  characters, its own CAR number last as ` (N)`, each once; for every size
+  on the three machines `bigcart_lines` gives each choice's group, every
+  member once, in ascending CAR numbers, nothing past the count;
+  `BIGCART_LINES_MAX` 11 (64K's) and at most 16 (rows 6-21); the 13 sizes'
+  lines on a 400/800 by hand (16K: 2, 26, 3, 45, 15, 40, 105; 64K: 13,
+  34, 67, 8, 9, 10, 11, 28, 50, 70, 107). It prints `64 rows named ... (the
+  longest 9 choices, 11 lines)`. Two breaks in a copy of `bigcart.h` each
+  fail: 67's row before 13's (the order), the lines without `as` (the
+  members missing).
+- `sim/bus_sim.mjs`: `pickLines` (each choice's members, the table's
+  order), `pickLine` (a group's first line, OPEN_ITEM's n); `pickList`
+  checks the lines' count, each line's name and its `$D501` mark (1 on a
+  group's line after its first). `run_all.sh`: `bigcart=rom64 pick=8`
+  (Williams, the line after XEGS 64K's three); the control `pickmark`
+  (every mark expected 0) fails on lines 1 and 2.
+- `altirra/`: the model's picks are lines (40 bytes: the group's type, the
+  name, the mark at byte 39; `run_altirra.bigcart_groups` reads `as`);
+  `PICK_16K` is 2, 26, 3, 45, 15, 40, 105; the bar must cover rows 6-7
+  (`bar_on`'s rows), after down row 8 alone (fire starts 3), and a new
+  case, down then up then RETURN: rows 6-7 again, the guess (26) started.
+  A new control, a model with no marks: the bar one row, it fails.
+  From v0.3.23 `Atari 2600` is the last line (200), and three cases open its
+  list from there: its five lines, then RETURN (204 started) or ESC.
+
+**From v0.3.9 (from `video-pal`'s 9bbd037): the type list's groups and
+its header** ([../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Cart
+files by content", its v0.3.9 note: types that run alike share a row, the
+fuller one served; `Select ROM/BIN type` on row 5). What changed:
+- `test_bigcart.c` (`test_pick`): an oracle by engine settings (`serves`:
+  the same size, layout, banks, power-on state and fixed bank, the
+  member's trigger at the same addresses or none, and from every state the
+  member can reach every trigger value 0-255 leaves both alike, but that
+  the served row may switch off on a data write with D7 set) proves every
+  `as` link and that none is missing (every pair it relates is in one
+  group), and must not relate eight pairs (104/1, 40/2, 2/26, 75/42,
+  106/22, 61/64, 69/52, 52/69); the guess for each size is a group's row;
+  the candidates are the groups of the size (each at its first row, the
+  refusal the group's row's); all 13 sizes' lists on a 400/800, an 800
+  with a right-slot cartridge and an XL/XE by hand (16K: 26, 3, 45, 15,
+  40, 105; 64K: 34, 8, 9, 10, 11, 28, 50, 70, 107); the names: a group's
+  row has one, 36 characters at most (`MENU_NAME_WIDTH`), its own and each
+  member's number once in its `(a, b)`, a member none; `BIGCART_PICK_MAX`
+  9. It prints `the pick: 64 types' headers, 13 sizes' guesses, 54 groups'
+  rows named, 27 lists of two or more on three machines (the longest 9)`.
+  Ten breaks, each in a copy of `bigcart.h` compiled against the real
+  test: a wrong link (45 as 3), a missing one (67 alone), the candidates
+  not through `as`, not once each, the guess a member (16K: 2), a name over
+  36, a member's number left out of a name, a member named,
+  `BIGCART_PICK_MAX` 11: each fails. The tenth, the refusal tested on the
+  member's row, changes no list (each group's row is itself a row of its
+  size and comes in on its own): an equivalent change, which no test can
+  see. The copies aren't kept.
+- `test_remember.c`: unchanged (the record keeps the row picked).
+- `sim/bus_sim.mjs`: `BC_TYPES` reads each row's `.as` (and rows with no
+  name); `pickCands` lists each row as its group's row, once, the guess
+  (`BC_GUESS`, by size, as before) through its group (`bcGuess`).
+  `run_all.sh`: the picks other than the guess are 15 and 40 (26 is the
+  guess now); the controls `pick=40 bcas=26`, `pick=26 bcas=40`;
+  Remember's runs and their control pick 40; a new run, `bigcart=rom64
+  resume pickrec=13` (an older record's member type: the guess, 34).
+- `altirra/run_all.py`: `PICK_16K` is 26, 3, 45, 15, 40, 105; the list's
+  screen must have the header `Select ROM/BIN type` in inverse on row 5
+  from column 4, the names from row 6, the bar on row 6 (7 after down),
+  and ` X=Boot Esc=Back` at the help line's end. Three broken ROMs (the
+  header blank; the list on row 5; the old `[Pick cart type]`) each fail
+  "type list down and fire start the second OS-B" for their reason.
+
+**From v0.3.5 (branch `video-pal`): a cartridge file is what its bytes
+say, and a file without a header gets a type list** (OPEN_ITEM answers 9:
+[../docs/400-800-PORT.md](../docs/400-800-PORT.md), "Cart files by
+content"). What changed in the tests:
+- `test_bigcart.c` (`test_pick`): the header rule on made-up headers of
+  all 64 types (right; the checksum random or 0, not looked at; the file
+  one byte over or under, or without its 16 bytes; each of bytes 0-6
+  wrong; 16 types the cart doesn't have); the guess for each of the 13
+  sizes, a type of that size, a guess for every row's size and none for
+  15 other sizes; the candidates for every size on a 400/800, an 800 with
+  a right-slot cartridge and an XL/XE (as many as the rows served there,
+  the guess first, the rest in the table's order, each once, nothing
+  written past the count, none for other sizes), and six lists by hand
+  (16K with a right-slot cartridge: 3, 45, 15, 105; 64K: 13, 8, 9, 10, 11,
+  67, 34, 28, 50, 70, 107; 40K with a right-slot cartridge: none); the
+  refusal messages; the names (30 characters at most, plain ASCII, their
+  own number last, no two alike). "Type 67 is type 13's row" ignores the
+  name too. It prints `the pick: 64 types' headers, 13 sizes' guesses, 27
+  lists of two or more on three machines (the longest 11), 64 names`.
+- `test_remember.c`: the record's byte 15, the type picked: a round trip
+  for every kind with types 0-255 in steps of 15, nonzero for a cartridge
+  only, the CRC right; a record from before reads 0; Remember off writes
+  0; another type is a new write, the same type none. `same_state`
+  compares the type, so every round trip and version 1 record checks it
+  too.
+- Both checked by 21 breaks, each made in a copy of `bigcart.h` or
+  `remember.c` and compiled against the real tests (the header, the
+  guess, the candidates, the messages, the names; byte 15 not written, not
+  read, written for every kind, an old record not 0, the type at byte 11):
+  every one fails. The copies aren't kept.
+- `sim/bus_sim.mjs`: the runs that open a headerless image (`famfs`
+  `bigcart=rom16`, `rom32`, `rom64`, `rom128`; `cart16`, `launch16`) get
+  the list first, answer 9 where it was 1 (on v0.3.5's UF2 as built,
+  `bigcart=rom16` failed with `OPEN_ITEM: a cartridge, ready to start:
+  data $9, want $1`), and must pick from it; with a right-slot cartridge
+  a headerless 16K now gets the list 3, 45, 15, 105 where it got `Cart
+  needs right slot empty`. The new runs: "the type list" under [Bus
+  simulation](#bus-simulation-simrun_allsh); Altirra's under [The ATR mode
+  in Altirra](#the-atr-mode-in-altirra-altirrarun_allpy).
+
+**From v0.2.19 (branch `bigcart-all`): an XL/XE's cartridges run on the
+same engine as a 400/800's** (`bc800.S`), and upstream's cartridge loops
+and the XL/XE's own big-cart engines, hot sectors and counters are not in
+the build. What changed in the tests:
+- `xl_identity.sh` is **cut down**: it used to compare every bus loop
+  upstream has (20, the cartridge loops among them); those loops are gone,
+  so it now checks that the two that stay, the menu's `emulate_boot_rom`
+  and the XEX feed's `feed_XEX_loader`, are instruction-identical to
+  upstream's, and that the 19 cartridge loops are **not** in the build
+  (one still there fails it). The disks', the video player's, the sled's
+  and the reader's loops are this fork's own and were never in it.
+- `test_bigcart.c`: the XL/XE engines' tests (bank arithmetic, the hot
+  sectors, the table, the counters' line) are gone with what they tested;
+  every type's views are now built three ways: a 400/800's, one with bank
+  3's RAM, and an XL/XE's (no bank 3, no $9FFC patch: the image's own
+  byte).
+- `ram_only.sh`: the bank side is checked twice, `bc8_bank` (a 400/800's)
+  and `bc8_bankx` (an XL/XE's), where they are in flash (`bigcart_park`
+  copies this machine's one to core 1's RAM bank); the engines' control is
+  `bc_leave` (the XL/XE engine it used is gone).
+- `sim/bus_sim.mjs`: `bigcart=` on an **`xl` bus** runs the same two-core
+  script against `cartModel` as on a 400/800 bus (core 1 rp2040js's own on
+  both: see the 400/800 bus under "carts over 128K" below; the launch line, the
+  power-on view from the buffer, the type's switches, off and on, Bounty
+  Bob's bank reads; the image's own 0 at $9FFC: no patch there; no `b3on`
+  and no `delay=`: the sample point is the firmware's fixed one). The old
+  XL/XE script and its options are gone: `bchot`, `bcacct`, `b3rows`,
+  `bigstats`. The XL/XE bus for it: `settle=20 s5clean` (the MMU's selects
+  follow the address; the address lines change together), `tads=100` and
+  `140`, `xip=7`. Without `settle=` the simulation's address is a new
+  random value every 10 ns for up to 120 ns, and now and then shows the
+  same wrong address at two samples 36 ns apart, which the read loop (as
+  the old engine) takes for a settled one: that bus is the control that
+  must fail. `cart16 launch16` and `rtest=cart` have no second core on
+  either bus: they check that core 0 is in the engine with RD4/RD5 right
+  (the bytes are `bigcart=`'s to read). Core 1's fall is reported on both
+  buses (an XL/XE's limit: 40 cycles; PHI2 is low for 70).
+- `sim/run_all.sh`: the XL/XE's cartridge runs rewritten for the engine
+  (every type at 100 and 140 ns), the white-box runs of upstream's
+  cartridge loops removed; it was not run whole on this build.
+
+**From v0.2.16: a 400/800's cartridges are all served
+by one engine** (`bc800.S`, fed by the type descriptions in `bigcart.h`),
+not by upstream's loops, and no cartridge image is loaded into `cart_ram`
+there. What checks it:
+- `test_bigcart.c`: every type's description against a model of the
+  cartridge written apart from it (from upstream's loops), through the
+  views and the switch table `bc8_build` makes; with and without a
+  header, with and without bank 3's RAM; the $9FFC patch; a control (a
+  wrong rule must fail).
+- `sim/bus_sim.mjs`: `bigcart=<type>` runs the engine's two cores against
+  `cartModel` (the same model in JavaScript). `famfs` with
+  `fs=flashfs-fam.img` (made by `run_tests.sh`: a CAR of each type up to
+  128K and of the new larger ones (v0.2.21: 21, 53, 59, 67, 69, 70,
+  104-111 too; the directory's index is by sorted name), and files without a header:
+  `bigcart=rom16`, `rom32`, `rom64`, `rom128`); `b3on` sets bank 3 on for
+  the launch (the RAM read and written under the cartridge and while it
+  is off); `bcimg=` with `bcrun=` and `bcmax=` runs a `BIGRAND` image's
+  own program for any type. The old option `buf16` is gone: there is one
+  build. A cartridge started any other way on a 400/800 bus (`rtest=cart`)
+  has no second core in the simulation: that run checks that core 0 is at
+  the engine's start with the right file's view.
+- `bus_sim.mjs`, from v0.2.18: `oscold` plays the 400/800 OS's cold start
+  on the cartridge's side cycle for cycle after ACTIVATE (the RAM-or-ROM
+  test of $BFFC, the RAM sizing at its real time, $9FFC, the init
+  vector, a copy loop run from the cartridge), `c1delay=<us>` makes the
+  second core take that long to start (a real one's reset and start are
+  not instant; since core 1 is rp2040js's own, it is held that long at
+  its entry), `launchprobe launchby=<cycles>` reports when $BFFC is
+  first answered right after ACTIVATE. On a 400/800 bus without
+  `bigcart=` the second core's start sequence is answered, and no core
+  runs.
+- `bus_sim.mjs`, from v0.2.20: `ref4=r|w` (with `oscold b3on`) puts a cycle of
+  ANTIC's at $8000-$9FFF, a read or one with R/W low, before each cycle of
+  the cold start's copy loop in turn: bank 3's RAM answers or takes it, and
+  every read of the cartridge after it is still right.
+- `altirra/launchdl.py`, from v0.2.20: a cartridge's start from the real menu
+  ROM on an 800 (OS rev. B), with bank 3 under it and without: the menu
+  must turn ANTIC's display list DMA off itself in scan lines 8-23 before
+  the cold start (so that ANTIC repeats a blank line and not the menu's JVB
+  as a jump: [../docs/cart-survey.md](../docs/cart-survey.md), "v0.2.20"),
+  and the cartridge's display list must run; it reports the scan line and
+  cycle of the cartridge's write to DMACTL. `--car` takes an image of
+  yours (TheCart's test images: cycle 3 with bank 3, 101 without). It
+  fails on v0.2.18's menu ROM. Altirra doesn't show the lost display
+  itself.
+- `ram_only.sh`: the rules for the two loops' loads and stores, with the
+  switch table, the views' flags and Bounty Bob's copy.
+- `mkbigtest.py --rand`: `BIGRAND<type>.CAR` for 35 types (the seven over
+  128K, and Williams, Express, Diamond, SpartaDOS X, XEGS and switchable
+  XEGS 32K-1 MB, MegaCart 32K-128K, Atarimax 128K, Atrax, Turbosoft,
+  SIC!). Not for OSS, Bounty Bob, Microcalc, Phoenix, Blizzard and the
+  images without banks: the test's banks are 8K or 16K, switched to a
+  number.
+- (v0.2.16 to v0.2.18: `xl_identity.sh` unchanged, the XL/XE's cartridge
+  loops upstream's; from v0.2.19 see above.)
+
+**The merge of 2026-12-01** (`merge-all`). What the merge changed in the tests: the diagnostics are on **row 5**
+(the ten-disk menu's list starts on row 6), so where this file says row 6
+for them, `merge-all` has row 5. On `menu-48k` bank 3's line there is gone
+(its mark, "K=48K" in the logo's top line, and the RAM line's tail are
+checked instead) and **the list starts on row 5, 17 rows a page**: `?`
+draws over its first row, "[Search results]" is on row 4 in the credit's
+place, and the list run pages at 17 (`LIST_ROW` 5); the formats' flash image
+is **`flashfs-f.img`** (`flashfs-t.img` is the text reader's); `drivetest`
+expects a mounted disk's entry to be small (an open file has no sector
+buffer: `FF_FS_TINY`); `tapetest` reads the list's tag at $D526; and
+`check_private.py` must be run with the git that made the checkout (under
+WSL `run_tests.sh` skips it for a Windows worktree).

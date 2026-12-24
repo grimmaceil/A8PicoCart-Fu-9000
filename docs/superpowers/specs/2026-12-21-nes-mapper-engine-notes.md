@@ -15,7 +15,7 @@ what was reasoned, not read or measured. Line numbers are of branch `nes` at
 ## What was asked
 
 The owner, 2026-12-21: "get ready to start working on a flash based cart
-engine like the atari cart engine" (`docs/SESSION-2026-12-21-NES.md:74-87`).
+engine like the atari cart engine" (`docs/history/SESSION-2026-12-21-NES.md:74-87`).
 That is: NES games with bank-switching mappers, their ROM read in place from
 the cart's flash file system (512-byte sectors scattered in flash), the way
 `FW/bc800.S` and `FW/bigcart.h` serve Atari cartridges.
@@ -417,7 +417,7 @@ themselves take drive space: the three on the cart are 262,192 bytes.
 
 **Speed.** One core. Measured on the owner's 800XL with v0.0.1, mapper 0:
 mean 13,692 us busy of a 16,683 us frame, **about 3.0 ms (18%) to spare**,
-skipped frames 6-8 ms, drawn 18-23 ms (`docs/SESSION-2026-12-21-NES.md:21-25`).
+skipped frames 6-8 ms, drawn 18-23 ms (`docs/history/SESSION-2026-12-21-NES.md:21-25`).
 v0.0.3 added the line blend and its own timing file has not been read. At
 250 MHz 0.1 ms is 25,000 cycles. Against the 3.0 ms, all INFERRED:
 

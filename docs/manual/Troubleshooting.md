@@ -8,7 +8,7 @@ In this order, before switching off:
 2. **Press RESET on the Atari, twice.** The menu comes back.
 3. Only if it still doesn't: **switch the Atari off and on.**
 
-## Known issues and limits (v0.3 and v0.3.9)
+## Known issues and limits (v0.3 and v0.3.25)
 
 - **Atari 800: the cart in the right slot fries the Pico.** Left slot only:
   [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge-slot).
@@ -38,7 +38,7 @@ In this order, before switching off:
   cart writes the file only when it's missing: delete it on USB for the
   new one.)
 - What v0.3 was tested on: the developer's 800 (32K plus the cart's 48K
-  feature) and 800XL. The release before it was also reported working on a
+  feature) and 800XL; so was what the source adds since. The release before it was also reported working on a
   400 and an XE.
 
 ## Messages

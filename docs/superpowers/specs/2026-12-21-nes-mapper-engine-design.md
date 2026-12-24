@@ -3,7 +3,7 @@
 Design, 2026-12-21. Approved by the owner 2026-12-21 with the gate at the end; nothing here is built or measured. (As built, added 2026-12-22: Tasks D1-D4 of `docs/superpowers/plans/2026-12-21-ram-then-nes-cartridges.md`, v0.0.15-v0.0.20; the gate passed on v0.0.16; mappers 0, 1, 2, 3, 7, 66; each task's done note says what differs.) Where the last section ("Settled by the survey") differs from the text above it, the last section holds. Groundwork with the
 source cites and the census of the owner's games:
 `2026-12-21-nes-mapper-engine-notes.md` (same folder). State of the fork:
-`docs/SESSION-2026-12-21-NES.md`.
+`docs/history/SESSION-2026-12-21-NES.md`.
 
 ## Intent
 

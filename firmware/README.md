@@ -1,7 +1,7 @@
 # Firmware
 
-(A8PicoNES, 2026-12-22: no NES build is released; this folder is the Fu 9000's. The NES
-builds and their state: `docs/SESSION-2026-12-21-NES.md`.)
+The releases only: v0.3 is the newest. The source is further on (v0.3.25: videos on PAL, NES, Game Boy
+and Atari 2600 games) and has no firmware file here yet: [where it stands](../docs/HANDOFF.md).
 
 **WARNING, Atari 800: never put this cart in the 800's RIGHT slot.** The right slot puts the 800's 5V clock (Ø2) on the pin where the cart's Pico drives RD4, a 3.3V pin wired straight to the cartridge edge: the Pico gets fried. (Nothing works there anyway: the right slot has no $A000-$BFFF select, so no menu.) Use the LEFT slot only, and keep the right slot empty: a cartridge there ties RD4 to +5V, which can damage the Pico too.
 
@@ -81,8 +81,7 @@ RETURN plays it (v0.3: NTSC Ataris only, and only files of its own
 format, version 1, as the sample; any key, START, SELECT, OPTION or fire
 goes back to the menu). PAL machines (mixed PAL/NTSC ones and SECAM ones
 too) need v0.3.1 or later, and the converter's current files (version 2,
-packed sound) v0.3.3 or later; the source is at v0.3.9, with no UF2 here
-yet.
+packed sound) v0.3.3 or later: in the source, with no UF2 here yet.
 
 - A short sample clip is in [../video/SAMPLE.A8V](../video/SAMPLE.A8V)
   (its notes and credit: [../video/README.md](../video/README.md)).

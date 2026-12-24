@@ -4,7 +4,7 @@
 nothing in the repo was changed.** Three read-only surveys (core 0, core 1,
 the 6502 player), with the numbers the ranking rests on counted again at the
 disassembly and the profiles by the writer. State of the fork:
-`docs/SESSION-2026-12-21-NES.md`. The mapper design these notes feed:
+`docs/history/SESSION-2026-12-21-NES.md`. The mapper design these notes feed:
 `2026-12-21-nes-mapper-engine-design.md` (same folder).
 
 `FW` = `source/Pico VSCode Project/a8_pico_cart`. The build read is v0.0.3

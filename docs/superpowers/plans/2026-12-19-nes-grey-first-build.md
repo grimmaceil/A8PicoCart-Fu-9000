@@ -450,7 +450,7 @@ Cancelled by the user on 2026-12-21 ("yes cancel the strip, keep the full cart p
 **Done in the second plan's Task F2 (2026-12-22)**: the README's "NES games", DEVELOPMENT's NES
 section, the manual's NES chapter, TEST-LOG's intro, the credits (README, CITATION.cff, the manual,
 400-800-PORT.md) and the GPL texts left in `FW/nes/infones/` (`doc/GPL2`, `LICENSE`); the licence
-question asked in `docs/SESSION-2026-12-21-NES.md`. Step 1's limits below are v0.0.3's (corrected:
+question asked in `docs/history/SESSION-2026-12-21-NES.md`. Step 1's limits below are v0.0.3's (corrected:
 now mappers 0, 1, 2, 3, 7, 66 up to 1,048,592 bytes, NTSC and PAL machines, the picture one to one).
 
 **Files:**

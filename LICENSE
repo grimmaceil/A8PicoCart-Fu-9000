@@ -26,7 +26,7 @@ SOFTWARE.
 
 The files (each checked against the upstream import, commit fb0b361):
 
-.gitignore  CITATION.cff  NES-to-Atari-display-spec.md  build.sh  index.html
+.gitignore  CITATION.cff  build.sh
 
 docs/
     but what docs/manual/ quotes from the original's manual
