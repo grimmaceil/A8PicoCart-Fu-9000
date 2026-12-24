@@ -53,7 +53,8 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
     v0.3.26 (the SDK's certified setting ends at 200 MHz and 1.15 V), and the start's bus measurement.
   - **Found 2026-12-24, on the user's Pico on USB** ([measured](measurements/2026-12-24-margin.txt)): at 1.10 V with D0-D7
     switching hard a core stops within seconds (7 runs of 8), at 1.15 V never (6 runs, 107 s). **v0.3.27 runs at
-    1.15 V, nothing else changed.** INFERRED that this is the 800's crash: with the cart's own pin drive and
+    1.15 V, nothing else changed.** The Game Boy player itself, on the same Pico under that load: 4 of 4 games
+    crash at 1.10 V, 4 of 4 run right at 1.15 V. INFERRED that this is the 800's crash: with the cart's own pin drive and
     nothing plugged in 1.10 V ran clean too. The 800 decides: BIGRAND108 well past PASS $29.
   - **If it still crashes on v0.3.27, next:** the flash at 125 MHz (cartridges, XEX) lost its read mode under the same
     load, 268 times in 45 s, at 62.5 MHz never. One change at a time.
@@ -92,7 +93,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 **Being made, each on a branch and folder of its own (the user, 2026-12-23); nothing of them goes into a v0.3.N**
 
 - Sega Master System games in 16 greys, as the NES's: branch `sms`, `..\A8PicoCart-sms`. Designed (`docs/superpowers/specs/2026-12-23-sms-design.md` there): our own core. Built (v0.3.S1, md5 `c5931afb`), every gate passed, not tried on an Atari.
-- **Next for these two: v0.3.Z3**, `zoom` with `fu9000` merged in for the 1.15 V (v0.3.S1 and v0.3.Z2 still run at 1.10 V: don't flash them). The user's twelve games for it ("top 12 sms games, sonic", 2026-12-24) are on the cart (`.superpowers/sms12`). v0.3.27 doesn't play them.
+- **Next for these two: v0.3.Z3** (md5 `0547c7b4`, built from `3fd3099`; every gate and the full bench passed 2026-12-24, and 36 games on the user's Pico the same as on the PC, by `tests/margin` there; not on a cart: flash it once BIGRAND108 has run on v0.3.27, on the user's yes), `zoom` with `fu9000` merged in for the 1.15 V (v0.3.S1 and v0.3.Z2 still run at 1.10 V: don't flash them). The user's twelve games for it ("top 12 sms games, sonic", 2026-12-24) are on the cart (`.superpowers/sms12`). v0.3.27 doesn't play them.
 - A 2:1 zoom (Z) for NES and Master System games, an experiment against the shimmer: branch `zoom`, `..\A8PicoCart-zoom`. v0.3.Z2 (md5 `8fb388c0`) has it for both and the Master System player with it, every gate and the bench passed 2026-12-24, not tried on an Atari. On the PC a scroll of 2, 4 or 6 columns a picture loses its shimmer (Contra), one of 1, 3 or 5 gets more (Mario's walk). The user's eyes on the 800 decide.
 
 **Next, in the user's order when it comes up**
