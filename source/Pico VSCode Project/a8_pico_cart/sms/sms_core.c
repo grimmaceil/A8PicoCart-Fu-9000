@@ -197,6 +197,7 @@ static __attribute__((noinline)) void sprites(sms_t *s, uint32_t y)
 {
 	const uint8_t *sat = s->vram + ((s->reg[5] & 0x7E) << 7), *gen = s->vram + ((s->reg[6] & 4) << 11), *l = s->lum + 16;
 	uint32_t r1 = s->reg[1], z = r1 & 1, h = (r1 & 2 ? 16 : 8) << z;		// z: twice the size
+	uint32_t left = s->reg[0] >> 2 & 8;									// 8 where the left column is blank: no sprite there, nor a collision (MAME)
 	uint32_t taken[8];
 	uint8_t hit[8];
 	int n = 0;
@@ -219,7 +220,7 @@ static __attribute__((noinline)) void sprites(sms_t *s, uint32_t y)
 		for (w = PIXELS(spread[0], w); w; w >>= 4, x += 1 + z)
 			for (uint32_t X = x, q = w & 15 ? 1 + z : 0; q; q--, X++) {
 				uint32_t b = 1u << (X & 31);
-				if (X > 255)												// (left of 0 too: R0 bit 3 has them all 8 further left)
+				if (X - left > 255 - left)									// (left of 0 too: R0 bit 3 has them all 8 further left)
 					continue;
 				if (taken[X >> 5] & b) {
 					s->st |= 0x20;

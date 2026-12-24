@@ -3,7 +3,8 @@
 gives (WANT, from the documents: the design's section 10) and the value the core gave (GOT). run_sms.sh keeps their hashes; looked at by eye first.
   mksms.py DIR    DIR/NAME.sms, prints the names:
     plain         32K: the BIOS's stack and its mark at $C000, the RAM's mirror, the video RAM's read buffer, tiles turned round, the Y scroll's wrap
-                  at 224, a count of frames
+                  at 224, a count of frames; no interrupt between EI and DI, and the status polled with interrupts on, which now and then has the
+                  frame's flag before the interrupt does
     sega          128K: every bank in every slot, its 32 sectors in their order; the first 1K stays; numbers past the size; $DFFF
     ram           the cartridge's RAM by $FFFC, over a ROM whose bank still changes
     code          128K, Codemasters' mapper and header: $0000, $4000, $8000, the first 1K moves, $FFFF is RAM
@@ -11,11 +12,15 @@ gives (WANT, from the documents: the design's section 10) and the value the core
     k48           48K: the banks past its end are the first again
     split         line interrupts: where they come, and two that scroll a third of the picture each, from the next line on
     locks         R0's bits: columns 24-31 keep still, rows 0-1 too, column 0 is blank, sprites 8 to the left, one half out; sprites of 8 x 16, below twice the size
-    tall          224 lines: the name table's place, its wrap at 256, the frame interrupt's line, a sprite after one at $D0
+    tall          224 lines: the name table's place, its wrap at 256, the frame interrupt's line, V's jump, a sprite after one at $D0
     colours       all 64, half of them put in by a line interrupt
-    sprites       8 and 9 on a line, two side by side and two that touch, in frames drawn and not; which one is in front, and behind what
+    sprites       8 and 9 on a line, two side by side, two that touch, two that do in the blank column 0, in frames drawn and not; which one is in
+                  front, and behind what
     keys          every button of two pads (run_sms.sh presses them), PAUSE and its line, RESET, the region's levels, no FM
-    tone          the PSG: three tones, both noises, all at once, a period of 1 and with it the 16 volumes"""
+    tone          the PSG: three tones, both noises, all at once, a period of 1 and with it the 16 volumes
+    worst         for the speed gate, the dearest picture: every tile before the sprites, eight of them on every line at twice the size; under it a
+                  loop that copies. (Over the gate, and in no game: with 224 lines 15.04 ms, no field late; with nothing but DAA, the dearest
+                  opcode for its clocks, 15.6, none late; with both 16.6 and 9 fields of 240 late)"""
 import random
 import re
 import struct
@@ -178,7 +183,7 @@ def banks(title, registers, start, tests, number=range(8), seen=range(8)):
 def sprites(*s):
     """the sprite table: (line, x, tile) each"""
     out = lambda b: ''.join(f'ld a,{v} : out ($BE),a\n' for v in b)
-    return '\nld hl,$7F00 : call addr\n' + out([y - 1 for y, _, _ in s] + [0xD0]) + 'ld hl,$7F80 : call addr\n' + out([v for _, x, t in s for v in (x, t)])
+    return '\nld hl,$7F00 : call addr\n' + out([y - 1 & 255 for y, _, _ in s] + [0xD0]) + 'ld hl,$7F80 : call addr\n' + out([v for _, x, t in s for v in (x, t)])
 
 
 def games():
@@ -188,6 +193,8 @@ def games():
          ''.join(f' : ld a,70 : out ($BE),a : ld a,{v} : out ($BE),a' for v in (0, 2, 4, 6)) + '''
         say 2,27,ROW 27 IS ABOVE ROW 0
         ld hl,$89D8 : call addr : call show                     ; the Y scroll 216: from row 27 on
+''' + want(13, 'TAKEN AT EI,DI', 0, 'call wait : ld a,($C100) : ld b,a : di : pl2: in a,($7E) : cp $C0 : jr nz,pl2 : pl4: inc a : jr nz,pl4 : ei : di : ld a,($C100) : sub b : ei') +
+         want(14, 'POLLED FOR', 0x80, 'pl3: in a,($BF) : and $80 : jr z,pl3') + '''
 loop:   call wait
 ''' + want(8, 'V BEFORE D5', 0xDA, 'ld a,0 : pl1: ld b,a : in a,($7E) : cp b : jr nc,pl1 : ld a,b') + '''
         say 2,9,FRAME
@@ -272,6 +279,9 @@ ir1:    out ($BF),a : ld a,$81 : out ($BF),a : pop af : ei : ret
         ld hl,$89F8 : call addr : ld hl,$81F0 : call shw : call wait : call wait
         say 6,3,FRAME WANT E1 GOT
         ld a,($C104) : call hex
+        say 6,4,V BEFORE E5 WANT EA GOT
+        call wait : ld a,0
+ta1:    ld b,a : in a,($7E) : cp b : jr nc,ta1 : ld a,b : call hex
 stop:   jr stop
 ''', table=0x3700))
 
@@ -295,10 +305,12 @@ ir1:    xor a : out ($BF),a : ld a,$C0 : out ($BF),a : ld bc,$20BE : otir : pop 
 ''', bytes(range(64))))
 
     line = lambda y, n: [(y, 16 + 24 * i, 49 + i) for i in range(n)]
-    save('sprites', cart(32768, '\nsay 2,1,SPRITES, STATUS OF TWO FRAMES\ncall show\n' + ''.join('call wait' + sprites(*s) + 'call wait : call wait\n' +
-         want(3 + i, name, v, 'call both') for i, (name, v, s) in enumerate((
-             ('8 ON A LINE', 0, line(80, 8)), ('9 ON A LINE', 0x44, line(80, 9)), ('SIDE BY SIDE', 0, ((80, 100, 15), (80, 108, 15))),
-             ('TOUCH BY ONE', 0x22, ((80, 100, 15), (80, 107, 15)))))) + '''
+    save('sprites', cart(32768, '\nsay 2,1,SPRITES, STATUS OF TWO FRAMES\ncall show\n' + ''.join(f'ld hl,{r0} : call addr : call wait' + sprites(*s) +
+         'call wait : call wait\n' + want(3 + i, name, v, 'call both') for i, (name, v, s, r0) in enumerate((
+             ('8 ON A LINE', 0, line(80, 8), 0x8006), ('9 ON A LINE', 0x44, line(80, 9), 0x8006),
+             ('SIDE BY SIDE', 0, ((80, 100, 15), (80, 108, 15)), 0x8006), ('TOUCH BY ONE', 0x22, ((80, 100, 15), (80, 107, 15)), 0x8006),
+             ('IN BLANK COL 0', 0, ((80, 0, 15), (80, 0, 15)), 0x8026)))) + '''
+        ld hl,$8006 : call addr
         say 2,8,EIGHT
         say 2,11,NINE, THE LAST IS LOST
         say 2,14,THE FIRST IN FRONT
@@ -339,6 +351,13 @@ stop:   jr stop
     data = b''.join(bytes((len(s) // 2,)) + bytes.fromhex(s) for _, s in steps)
     rom[0x2D00:0x2D00 + len(data)] = data
     save('tone', rom)
+
+    save('worst', cart(32768, '''
+        ld hl,$7800 : call addr : ld de,896
+wo1:    ld a,e : and 7 : add a,65 : out ($BE),a : ld a,$10 : out ($BE),a : dec de : ld a,d : or e : jr nz,wo1
+''' + sprites(*((y, 16 + 24 * i, 14) for y in range(0, 192, 32) for i in range(8))) + '''
+        ld hl,$8813 : call addr : ld hl,$81E3 : call shw : ld hl,$2000 : ld de,$C800
+stop:   ''' + 'ld a,(hl) : inc l : ld (de),a : inc e : ' * 25 + 'jp stop\n'))
 
 
 if __name__ == '__main__':

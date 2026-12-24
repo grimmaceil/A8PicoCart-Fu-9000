@@ -119,7 +119,7 @@ slow="$(node "$HERE/../cores/arm.mjs" "$T/slow" "$T/tall.sms" 90 4 "" | grep "th
 [[ $slow =~ mean\ 1[5-9][.0-9]*\ \(.*late\ fields\ [1-9].*FAIL ]] && echo "the gate's control, each line packed 8 times, fails as it should:$slow" || {
 	echo "FAIL the gate's control:$slow"; bad=1; }
 run6 <<'END'
-made plain 90 582b0b66 79678a5d
+made plain 90 2b157dc6 79678a5d
 made sega 90 e0e69c4e 79678a5d
 made ram 90 b768beb4 79678a5d
 made code 90 18cb9cbd 79678a5d
@@ -127,11 +127,12 @@ made pak4 90 3da12469 79678a5d
 made k48 90 2eb09241 79678a5d
 made split 90 53ab9bf2 79678a5d
 made locks 90 72ecb808 79678a5d
-made tall 90 4d1ad889 cd22e6dd
+made tall 90 f4895b01 cd22e6dd
 made colours 90 7a00ba8e 79678a5d
-made sprites 90 4895bf12 79678a5d
+made sprites 90 97c492f9 79678a5d
 made keys 90 4590c87a 79678a5d "30:1=01 34:1=02 38:1=04 42:1=08 50:1=00 54:1=08 58:1=10 62:1=20 66:1=40 70:1=80 74:1=00 78:2=FF 82:2=00"
 made tone 160 d6fe9105 1db5cf18
+made worst 240 0a2d8885 fcfe5a6d
 END
 P=(); for n in $NAMES; do P+=("$OUT/$n"/f???.pgm); done; python3 "$HERE/sheet.py" "$OUT/made.png" 4 "${P[@]}"
 
