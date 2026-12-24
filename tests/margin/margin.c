@@ -18,7 +18,6 @@
 #include "hardware/structs/pads_qspi.h"
 #include "hardware/structs/vreg_and_chip_reset.h"
 #include "hardware/gpio.h"
-#include "hardware/adc.h"
 #include "hardware/structs/sio.h"
 
 #define BLOCKS	32			// known answers: blocks of 4096 random reads
@@ -72,13 +71,9 @@ static void __attribute__((noinline, section(".scratch_x.back"))) back(void) {	/
 	vreg_and_chip_reset_hw->vreg = VREG_VOLTAGE_1_10 << VREG_AND_CHIP_RESET_VREG_VSEL_LSB | VREG_AND_CHIP_RESET_VREG_EN_BITS;
 	((reset_usb_boot_fn)rom_func_lookup_inline(ROM_FUNC_RESET_USB_BOOT))(0, 0);
 }
-static int temp(void) {	// the chip's own sensor, tenths of a degree C (datasheet 4.9.5; rough: 1 % of the 3.3 V is 4 degrees)
-	uint32_t v = 0; adc_select_input(4); for (int i = 0; i < 64; i++) v += adc_read();
-	return 270 - (int)(((int64_t)v * 3300000 / 64 / 4096 - 706000) * 10 / 1721);
-}
 static void step(uint32_t vco, uint32_t d1, uint32_t vsel, uint32_t pad, uint32_t div, uint32_t dly, uint32_t ms, uint32_t c1) {
 	if (c1) { if (!bus_free()) { printf("D0-D7 not free\n"); return; } for (int g = 13; g < 21; g++) { gpio_disable_pulls(g); gpio_set_drive_strength(g, c1 == 2 ? GPIO_DRIVE_STRENGTH_12MA : GPIO_DRIVE_STRENGTH_4MA); gpio_set_slew_rate(g, c1 == 2 ? GPIO_SLEW_RATE_FAST : GPIO_SLEW_RATE_SLOW); } sio_hw->gpio_oe_set = 0xFFu << 13; }
-	uint32_t bad0 = 0, loops0 = 0, flash = 0, lost = 0, n = 0, seen = 0, seen_at = 0, died = 0, pc = (uintptr_t)back | 1; int t0 = temp();
+	uint32_t bad0 = 0, loops0 = 0, flash = 0, lost = 0, n = 0, seen = 0, seen_at = 0, died = 0, pc = (uintptr_t)back | 1;
 #ifndef SIM	// (the emulator's package has one core)
 	multicore_reset_core1(); multicore_launch_core1(core1);	// (a core 1 that died in the step before)
 #endif
@@ -92,13 +87,13 @@ static void step(uint32_t vco, uint32_t d1, uint32_t vsel, uint32_t pad, uint32_
 		uint32_t l = loops1, now = time_us_32(); if (l != seen) { seen = l; seen_at = now; } else if (!died && now - seen_at > 20000) died = (seen_at - from) / 1000 + 1;	// (a loop of core 1's: under 1 ms)
 		watchdog_update();
 	}
-	go1 = 0; int t1 = temp(); busy_wait_us(1000); sio_hw->gpio_oe_clr = 0xFFu << 13; uint32_t l1 = loops1, b1 = bad1; vreg_set_voltage(VREG_VOLTAGE_1_15); sleep_ms(2);
+	go1 = 0; busy_wait_us(1000); sio_hw->gpio_oe_clr = 0xFFu << 13; uint32_t l1 = loops1, b1 = bad1; vreg_set_voltage(VREG_VOLTAGE_1_15); sleep_ms(2);
 	ssi(4, 1); set_sys_clock_khz(125000, true); vreg_set_voltage(VREG_VOLTAGE_1_10); pads(0); sleep_ms(5); watchdog_hw->ctrl = 0;
 	int again = work(area[0]) != cpu; for (uint32_t b = 0; b < BLOCKS; b++) again += reads(b) != sum[b];
-	printf("done cpu0 %lu/%lu cpu1 %lu/%lu flash %lu/%lu lost %lu after %d core1 %s %lu ms, chip %d.%d to %d.%d C\n", (unsigned long)bad0, (unsigned long)loops0, (unsigned long)b1, (unsigned long)l1, (unsigned long)flash, (unsigned long)n, (unsigned long)lost, again, died ? "DIED at" : "ran", (unsigned long)(died ? died : ms), t0 / 10, t0 % 10, t1 / 10, t1 % 10);
+	printf("done cpu0 %lu/%lu cpu1 %lu/%lu flash %lu/%lu lost %lu after %d core1 %s %lu ms\n", (unsigned long)bad0, (unsigned long)loops0, (unsigned long)b1, (unsigned long)l1, (unsigned long)flash, (unsigned long)n, (unsigned long)lost, again, died ? "DIED at" : "ran", (unsigned long)(died ? died : ms));
 }
 int main(void) {
-	vreg_set_voltage(VREG_VOLTAGE_1_10); watchdog_hw->ctrl = 0; stdio_init_all(); flash_up(); adc_init(); adc_set_temp_sensor_enabled(true);
+	vreg_set_voltage(VREG_VOLTAGE_1_10); watchdog_hw->ctrl = 0; stdio_init_all(); flash_up();
 	cpu = work(area[0]); for (uint32_t b = 0; b < BLOCKS; b++) sum[b] = reads(b);
 	for (uint32_t b = 0; b < BLOCKS; b++) sum1[b] = word1(b);
 	int unsure = cpu != work(area[0]); for (uint32_t b = 0; b < BLOCKS; b++) unsure += (sum[b] != reads(b)) + (sum1[b] != word1(b));

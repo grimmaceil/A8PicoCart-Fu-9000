@@ -147,7 +147,8 @@ folder of its own. For a change of documents only: `check_private.py`.
    | `GB_ROM`, `A26_ROM` | a game each for `video_run.sh` |
    | `GB_DIR`, `A26_DIR` | folders for `run_gb.sh`, `run_vcs.sh` |
 
-5. The bench, one suite after the other: `sim`, `altirra`, `video`. `video`'s list:
+5. The bench, one suite after the other: `sim`, `altirra`, `video`. `altirra` only when the 6502 side, the disk code or
+   the picture changed (the user, 2026-12-24): the players run on the Pico alone, and Altirra doesn't run them. `video`'s list:
    `CONTROLS=1 LIST=runs.txt tests/sim/video_run.sh 30 NEW.uf2`. It needs the two OS ROMs in
    `tests/altirra/roms/`: a new tree hasn't got them (only its README). Run it by `bash -lc`: node is on the login shell's PATH.
 6. The UF2's md5 and the results in [TEST-LOG.md](TEST-LOG.md), then the user's yes, then the flash.
