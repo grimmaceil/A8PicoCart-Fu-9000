@@ -56,6 +56,11 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
     1.15 V, nothing else changed.** The Game Boy player itself, on the same Pico under that load: 4 of 4 games
     crash at 1.10 V, 4 of 4 run right at 1.15 V. INFERRED that this is the 800's crash: with the cart's own pin drive and
     nothing plugged in 1.10 V ran clean too. The 800 decides: BIGRAND108 well past PASS $29.
+  - **v0.3.27 on the 800, 2026-12-24: BIGRAND108 past PASS $44 (68, some 8 minutes), no crash, but BAD SUM 2.** A bad
+    sum: a bank's own code, run from flash, came back with a wrong result, so the 6502 got a wrong byte and lived; a
+    wrong byte in an opcode is the crash. So 1.15 V isn't the whole cure. From flash (125 MHz, over the chip's rated 108; of
+    the RX delays only 1 and 2 read right at 1.10 V, the engine uses 2; not measured at 1.15 V) or from the bus side:
+    not known. To do: ERRORS, FIRST BANK and WRONG BANK off that screen; the delays' window at 1.15 V, by `tests/margin`.
   - **If it still crashes on v0.3.27, next:** the flash at 125 MHz (cartridges, XEX) lost its read mode under the same
     load, 268 times in 45 s, at 62.5 MHz never. One change at a time.
   - The button: a jammed 6502 ignores the 800's RESET (hardware findings 12 and 13), whatever the cause.
