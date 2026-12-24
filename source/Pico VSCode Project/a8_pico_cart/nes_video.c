@@ -692,6 +692,30 @@ void NES_RAM(nes_pack)(const uint16_t px[256], uint8_t a[40], uint8_t b[40])	// 
 	}
 }
 
+/*
+ The zoomed view (nes_zoom, key Z: session.h; an experiment, branch zoom): one column a colour clock, the 160 in the middle, 48-207, so
+ 2 columns to every GTIA pixel, none shared by thirds, and each field's pixel lies exactly over the columns it is the mean of: A's i
+ over clocks 2i, 2i + 1: px[48+2i], px[49+2i]; B's a clock on: px[49+2i], px[50+2i] (the last px[208]). Rounded, and B's code, as
+ nes_pack's: (lum + 1) >> 1 of (sum + 1) >> 1 is (sum + 3) >> 2, 8 -> 7. Any line of 256 greys in bits 0-3, 4-aligned: the Master
+ System's too. One loop for both fields here (no factors, two words a step): 55 cycles a byte pair, nes_pack 91 (counted in the
+ disassembly)
+*/
+uint8_t nes_zoom;
+
+void NES_RAM(nes_pack2)(const uint16_t px[256], uint8_t a[40], uint8_t b[40])
+{
+	const uint32_t __attribute__((may_alias)) *p = (const uint32_t *)(px + 48);
+	const uint32_t M = 0x000F000F;
+	uint32_t w0 = p[0] & M;									// p0 | p1 << 16: the step before's p4 | p5 << 16
+	for (int j = 0; j < 40; j++, p += 2) {
+		uint32_t w1 = p[1] & M, w2 = p[2] & M;				// p2 | p3 << 16, p4 | p5 << 16
+		a[j] = (uint16_t)(w0 + (w0 >> 16) + 1) >> 1 << 4 | (uint16_t)(w1 + (w1 >> 16) + 1) >> 1;
+		unsigned h = ((w0 >> 16) + (uint16_t)w1 + 3) >> 2, l = ((w1 >> 16) + (uint16_t)w2 + 3) >> 2;
+		b[j] = (h - (h >> 3)) << 4 | (l - (l >> 3));
+		w0 = w2;
+	}
+}
+
 // nes_sound's value to the player's level (nes_video.h); a line's, so in RAM for a session
 uint8_t NES_RAM(nes_level)(int32_t *m, int raw)
 {

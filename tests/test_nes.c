@@ -3,7 +3,8 @@
 // byte, InfoNES's lines; NES_AT, a NES line's place in its view), the HIP packer
 // (NES columns 8-247 to field A's 80 GTIA 9 pixels and field B's 80 GTIA 10
 // codes, against the rule written out here and, on 200,000 random lines,
-// the packer before Task B3's word packer), the sound level, the iNES check
+// the packer before Task B3's word packer; the zoomed view's, columns 48-207,
+// against its own rule), the sound level, the iNES check
 // (the boards and their sizes), the boards (Tasks D3-D5: mappers 0, 1, 2, 3,
 // 4, 7, 66 against a model of their wiring, random writes, after each every CPU
 // address of the program's flat view and every tile and PPU address below
@@ -59,6 +60,21 @@ static void pack_old(const uint16_t px[256], uint8_t a[40], uint8_t b[40])
 		b[j] = (h - (h >> 3)) << 4 | (l - (l >> 3));	// 8 (a white run) -> 7
 		p0 = p6;
 		p1 = p7;
+	}
+}
+
+// the zoomed packer's rule (nes_pack2), straight: a colour clock a column from 48: A pixel i (clocks 2i, 2i + 1) the rounded mean of
+// columns 48+2i and 49+2i; B pixel i (clocks 2i + 1, 2i + 2) of 49+2i and 50+2i, its code as nes_pack's
+static void pack2_ref(const uint16_t *p, uint8_t *ra, uint8_t *rb)
+{
+	memset(ra, 0, 40);
+	memset(rb, 0, 40);
+	for (int i = 0; i < 80; i++) {
+		const uint16_t *q = p + 48 + 2 * i;
+		int A = ((q[0] & 15) + (q[1] & 15) + 1) / 2, L = ((q[1] & 15) + (q[2] & 15) + 1) / 2, c = (L + 1) / 2;
+		if (c > 7) c = 7;
+		ra[i >> 1] |= A << (i & 1 ? 0 : 4);
+		rb[i >> 1] |= c << (i & 1 ? 0 : 4);
 	}
 }
 
@@ -143,6 +159,40 @@ static void pack_cases(void)
 	}
 	CHECK(bad == 0);
 	CHECK(old == 0);
+}
+
+// the zoomed packer (nes_pack2) against its rule: a flat line of each luminance; a column alone at the picture's edges (47 and 209 not
+// shown, 48 A's first, 207 the last of both, 208 B's last alone); every two luminances with their step at every column, the edges'
+// too; 200,000 random lines, a third every bit at random (the backdrop mark and the bits above it not looked at)
+static void pack2_cases(void)
+{
+	uint8_t ra[40], rb[40];
+	int bad = 0;
+#define PACK2() (nes_pack2(px, a, b), pack2_ref(px, ra, rb), memcmp(a, ra, 40) || memcmp(b, rb, 40))
+	for (int L = 0; L < 16; L++) {
+		fill(px, L);
+		bad += PACK2();
+		int c = L == 15 ? 7 : (L + 1) >> 1;
+		for (int i = 0; i < 40; i++) CHECK(a[i] == L * 17 && b[i] == c * 17);
+	}
+	static const struct { uint8_t x, a0, a39, b0, b39; } e[6] = {{47, 0, 0, 0, 0}, {48, 0x80, 0, 0, 0}, {49, 0x80, 0, 0x40, 0},
+		{207, 0, 8, 0, 4}, {208, 0, 0, 0, 4}, {209, 0, 0, 0, 0}};
+	for (int i = 0; i < 6; i++) {
+		fill(px, 0), px[e[i].x] = 15;
+		bad += PACK2();
+		CHECK(a[0] == e[i].a0 && a[39] == e[i].a39 && b[0] == e[i].b0 && b[39] == e[i].b39);
+	}
+	for (int l = 0; l < 256; l++)
+		for (int x = 0; x <= 256; x++) {
+			for (int i = 0; i < 256; i++) px[i] = i < x ? l >> 4 : l & 15;
+			bad += PACK2();
+		}
+	srand(2);
+	for (int n = 0; n < 200000; n++) {
+		for (int i = 0; i < 256; i++) px[i] = n % 3 == 2 ? rand() & 0xFFFF : (rand() & 0x8000) | (n & 1 ? rand() & 15 : 12 + (rand() & 3));
+		bad += PACK2();
+	}
+	CHECK(bad == 0);
 }
 
 static void level_cases(void)
@@ -648,6 +698,7 @@ int main(void)
 	grey_cases();
 	dlist_cases();
 	pack_cases();
+	pack2_cases();
 	level_cases();
 	check_cases();
 	mapper_cases(0, 2, 1, 4);		// NROM 32K (a write changes nothing)
