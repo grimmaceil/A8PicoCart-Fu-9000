@@ -1,7 +1,7 @@
-# The A8PicoCart Fu 9000 manual (v0.3 and v0.3.25)
+# The A8PicoCart Fu 9000 manual (v0.3 and v0.3.26)
 
-The release is v0.3. The source (v0.3.25, not released) adds more: each page says from which
-version. The PDF was last made at v0.3.25.
+The release is v0.3. The source (v0.3.26, not released) adds more: each page says from which
+version. The PDF was last made at v0.3.26.
 
 > **WARNING, Atari 800: never put this cart in the 800's RIGHT slot.** The right slot puts the 800's 5V clock (Ø2) on the pin where the cart's Pico drives RD4, a 3.3V pin wired straight to the cartridge edge: the Pico gets fried. (Nothing works there anyway: the right slot has no $A000-$BFFF select, so no menu.) Use the LEFT slot only, and keep the right slot empty: a cartridge there ties RD4 to +5V, which can damage the Pico too.
 
