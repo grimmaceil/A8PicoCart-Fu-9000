@@ -6,8 +6,8 @@
 | | |
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch `fu9000`. Everything is merged back into it, `release-rc` and the NES version too, and the local `main` follows it (some 300 commits ahead of GitHub's `main`, **not pushed**) |
-| Newest build | **v0.3.26**, commit `7af1575`, UF2 md5 `a7ed640c`: the NES sound's own tables, nothing else. Every gate passed 2026-12-24 |
-| On the user's cart | v0.3.26, flashed 2026-12-24; the user on the 800: the NES sound "is good", a bit scratchy like the last |
+| Newest build | **v0.3.27**, commit `2c27ac5`, UF2 md5 `9e7e4421`: the core at 1.15 V, nothing else. Unit tests and build checks passed; the bench (2026-12-24, 13:25 on): the end of `~/.atari-bench/runs.log` |
+| On the user's cart | v0.3.27, flashed 2026-12-24 on their yes, its 242 files the same. **To try: BIGRAND108 on the 800, long, well past PASS $29** ([Open](#open)) |
 | Last build the user tried | v0.3.26 on the 800 (2026-12-24): the NES sound good; BIGRAND108 crashed, as on v0.3.25 ([Open](#open)). v0.3.24 (2026-12-23): Mr. Robot, the console keys and the type list's suggestion right; the 2600's second list not wanted, so v0.3.25 has none |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
 
@@ -112,7 +112,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 **Before v0.4 goes out** (the user, 2026-12-23: "maybe get a release out soon", and "don't jump to v0.4
 until we have a good v0.3 build!")
 
-1. **A good v0.3.N first:** v0.3.26 tried on the 800; what fails is fixed in the next v0.3.N, each through the
+1. **A good v0.3.N first:** v0.3.27 tried on the 800; what fails is fixed in the next v0.3.N, each through the
    [gates](DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart) and the user's yes to the flash.
    The build that passes is the one released.
 2. The user's test of that build: [the whole list](HARDWARE-TEST.md#the-whole-list), on the 800, then the 800XL.
