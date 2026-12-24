@@ -7,8 +7,8 @@
 #define BANNER_VER_X	15	// the version, drawn by the cart: from this mode E pixel, lines 0-4,
 #define BANNER_VER_VALUE	1	// ... in this colour register (COLPF0 + value - 1),
 #define BANNER_VER_W	23	// ... in at most this many pixels (black in the art)
-#define BANNER_GLYPHS	"0123456789V."	// its font: each glyph's width, then its 5 rows (bit 0 the rightmost pixel)
-static const unsigned char banner_glyph[12][6] = {
+#define BANNER_GLYPHS	"0123456789VSZ."	// its font: each glyph's width, then its 5 rows (bit 0 the rightmost pixel)
+static const unsigned char banner_glyph[14][6] = {
   { 3, 0x07, 0x05, 0x05, 0x05, 0x07 },	// 0
   { 3, 0x02, 0x06, 0x02, 0x02, 0x07 },	// 1
   { 3, 0x07, 0x01, 0x07, 0x04, 0x07 },	// 2
@@ -20,6 +20,8 @@ static const unsigned char banner_glyph[12][6] = {
   { 3, 0x07, 0x05, 0x07, 0x05, 0x07 },	// 8
   { 3, 0x07, 0x05, 0x07, 0x01, 0x07 },	// 9
   { 3, 0x05, 0x05, 0x05, 0x05, 0x02 },	// V
+  { 3, 0x03, 0x04, 0x02, 0x01, 0x06 },	// S
+  { 3, 0x07, 0x01, 0x02, 0x04, 0x07 },	// Z
   { 1, 0x00, 0x00, 0x00, 0x00, 0x01 },	// .
 };
 static const unsigned char banner_bin[BANNER_LEN] = {

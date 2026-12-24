@@ -19,6 +19,7 @@ static int fails, left, test = -1;	// the case running, frames left of it
 
 void *nes_alloc(unsigned n) { return calloc(1, n); }
 void nes_line(int, const uint16_t *) {}
+void nes_line2(int, const uint16_t *) {}
 void nes_mark(int) {}
 void nes_sound(int raw) { s.push_back(raw); }
 static void reg(int a, int v) { if (a == 0x15) { InfoNES_pAPUWriteControl(0x4015, v); } else pAPUSoundRegs[a](0x4000 + a, v); }

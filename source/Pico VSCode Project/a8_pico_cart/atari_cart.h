@@ -38,10 +38,12 @@ void atari_cart_clock(void);	// ... set (atari_cart_main; USB 'F' for its test)
 // RAM code by state (memmap_custom.ld, the RAM design §13): a set's copy in flash into its slot, one memcpy. Never
 // while code of that slot runs on either core: setup, then the menu over it, at atari_cart_main's start; USB before
 // tud_init (main.c: a USB boot runs no Atari state); a run state's set by the command that picks it (core 1 is reset
-// at every command's start); never between bc_ssi and a loop (the copy reads flash). nes, gb, vcs: a game's set (the
-// NES's picture, sound and line set; the Game Boy's and the 2600's cores), a slot of their own past .bss: game_open's
+// at every command's start); never between bc_ssi and a loop (the copy reads flash). Past .bss, game_open's: hip, the
+// line, sound and clock of HIP's picture (the NES's, the Master System's), alone in its slot; nes, gb, vcs, sms: a
+// game's set (the rest of the NES's picture, sound and line set; the other three's cores), the slot after it
 #define OV_SET(s)	extern uint8_t __slot_ov_##s[], __load_start_ov_##s[], __load_stop_ov_##s[]
-OV_SET(setup); OV_SET(menu); OV_SET(usb); OV_SET(cart); OV_SET(feed); OV_SET(disks); OV_SET(video); OV_SET(nes); OV_SET(gb); OV_SET(vcs);
+OV_SET(setup); OV_SET(menu); OV_SET(usb); OV_SET(cart); OV_SET(feed); OV_SET(disks); OV_SET(video);
+OV_SET(hip); OV_SET(nes); OV_SET(gb); OV_SET(vcs); OV_SET(sms);
 #define ov_load(s)	memcpy(__slot_ov_##s, __load_start_ov_##s, (size_t)(__load_stop_ov_##s - __load_start_ov_##s))
 #ifndef A8_LOG
 #define A8_LOG 1	// the logs written to the cart's flash: CMake's A8_LOG, on by default

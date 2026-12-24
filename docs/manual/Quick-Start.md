@@ -21,7 +21,8 @@ slot only (why: [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge
    `.BIN` (cartridges; `.BIN` from v0.3.5), `.XEX` (programs), `.ATR`, `.XFD` and `.ATX` (disks),
    `.CAS` (tapes), `.TXT` (text) and `.A8V` (videos); in the source also games of
    other consoles: [`.NES`](NES-Games.md) (v0.3.22), [`.GB`, `.GBC`](Game-Boy-Games.md) and
-   [`.A26`, or a 2600's `.BIN`](Atari-2600-Games.md) (v0.3.23). You can make folders to sort them.
+   [`.A26`, or a 2600's `.BIN`](Atari-2600-Games.md) (v0.3.23), and as an experiment
+   [`.SMS`](Master-System-Games.md) (v0.3.S1). You can make folders to sort them.
 3. **Eject the drive** on the PC before unplugging the cable: the cart writes
    its file table a moment after the last copy.
 4. **Insert the cart with the Atari switched off.** On an XL or a 400/800,

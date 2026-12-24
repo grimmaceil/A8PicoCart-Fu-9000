@@ -3,7 +3,8 @@
 // byte, InfoNES's lines; NES_AT, a NES line's place in its view), the HIP packer
 // (NES columns 8-247 to field A's 80 GTIA 9 pixels and field B's 80 GTIA 10
 // codes, against the rule written out here and, on 200,000 random lines,
-// the packer before Task B3's word packer), the sound level, the iNES check
+// the packer before Task B3's word packer; the aspect view's, 256 columns to 128,
+// against its own rule), the sound level, the iNES check
 // (the boards and their sizes), the boards (Tasks D3-D5: mappers 0, 1, 2, 3,
 // 4, 7, 66 against a model of their wiring, random writes, after each every CPU
 // address of the program's flat view and every tile and PPU address below
@@ -59,6 +60,23 @@ static void pack_old(const uint16_t px[256], uint8_t a[40], uint8_t b[40])
 		b[j] = (h - (h >> 3)) << 4 | (l - (l >> 3));	// 8 (a white run) -> 7
 		p0 = p6;
 		p1 = p7;
+	}
+}
+
+// the aspect view's packer's rule (nes_pack2), straight: all 256 columns, two to a colour clock, 128 of the 160, in the middle: A pixel i
+// (clocks 16 + 2i, 17 + 2i) the rounded mean of columns 4i to 4i + 3, B pixel i a clock on, of 4i + 2 to 4i + 5, its code as nes_pack's;
+// B's -1 and 63 have half of theirs in the black beside the picture
+static void pack2_ref(const uint16_t *p, uint8_t *ra, uint8_t *rb)
+{
+	memset(ra, 0, 40);
+	memset(rb, 0, 40);
+	for (int i = -1; i < 64; i++) {
+		int A = 2, B = 2, at = 8 + i, up = at & 1 ? 0 : 4;
+		for (int x = 4 * i; x < 4 * i + 4; x++)
+			A += x < 0 ? 0 : p[x] & 15, B += x + 2 < 0 || x + 2 > 255 ? 0 : p[x + 2] & 15;
+		int c = (B / 4 + 1) / 2;
+		ra[at >> 1] |= A / 4 << up;
+		rb[at >> 1] |= (c > 7 ? 7 : c) << up;
 	}
 }
 
@@ -143,6 +161,40 @@ static void pack_cases(void)
 	}
 	CHECK(bad == 0);
 	CHECK(old == 0);
+}
+
+// the aspect view's packer (nes_pack2) against its rule: a flat line of each luminance, black beside it; a column alone at the picture's
+// edges: every one of the 256 shows; every two luminances with their step at every column, the edges' too; 200,000 random lines, a
+// third every bit at random (the backdrop mark and the bits above it not looked at)
+static void pack2_cases(void)
+{
+	uint8_t ra[40], rb[40];
+	int bad = 0;
+#define PACK2() (nes_pack2(px, a, b), pack2_ref(px, ra, rb), memcmp(a, ra, 40) || memcmp(b, rb, 40))
+	for (int L = 0; L < 16; L++) {
+		fill(px, L);
+		bad += PACK2();
+		int c = L == 15 ? 7 : (L + 1) >> 1;
+		for (int i = 0; i < 40; i++) CHECK(a[i] == (i > 3 && i < 36 ? L * 17 : 0) && (i == 3 || i == 35 || b[i] == (i > 3 && i < 35 ? c * 17 : 0)));
+	}
+	static const struct { uint8_t x, a4, a35, b3, b4, b35; } e[6] = {{0, 0x40, 0, 2, 0, 0}, {1, 0x40, 0, 2, 0, 0}, {2, 0x40, 0, 0, 0x20, 0},
+		{253, 0, 4, 0, 0, 0x20}, {254, 0, 4, 0, 0, 2}, {255, 0, 4, 0, 0, 2}};
+	for (int i = 0; i < 6; i++) {
+		fill(px, 0), px[e[i].x] = 15;
+		bad += PACK2();
+		CHECK(a[4] == e[i].a4 && a[35] == e[i].a35 && b[3] == e[i].b3 && b[4] == e[i].b4 && b[35] == e[i].b35);
+	}
+	for (int l = 0; l < 256; l++)
+		for (int x = 0; x <= 256; x++) {
+			for (int i = 0; i < 256; i++) px[i] = i < x ? l >> 4 : l & 15;
+			bad += PACK2();
+		}
+	srand(2);
+	for (int n = 0; n < 200000; n++) {
+		for (int i = 0; i < 256; i++) px[i] = n % 3 == 2 ? rand() & 0xFFFF : (rand() & 0x8000) | (n & 1 ? rand() & 15 : 12 + (rand() & 3));
+		bad += PACK2();
+	}
+	CHECK(bad == 0);
 }
 
 static void level_cases(void)
@@ -648,6 +700,7 @@ int main(void)
 	grey_cases();
 	dlist_cases();
 	pack_cases();
+	pack2_cases();
 	level_cases();
 	check_cases();
 	mapper_cases(0, 2, 1, 4);		// NROM 32K (a write changes nothing)

@@ -25,13 +25,31 @@ On the 800, then on the 800XL (not the lines marked 800).
 | XEX | a small one, one over 128K | both play |
 | Tape | a one-part CAS | loads |
 | Video | the sample, RESET in it, the button | picture and sound steady; the clip starts again; the menu |
-| Consoles | a `.nes`, a `.gb`, an `.a26`, two minutes each; START, SELECT, P, ESC | plays, the keys right, ESC brings the menu |
+| Consoles | a `.nes`, a `.gb`, an `.a26` (v0.3.S1: a `.sms`), two minutes each; START, SELECT, P, ESC | plays, the keys right, ESC brings the menu |
 | The rest | a print to file, the text reader, Remember over a power cycle | as the manual says |
 
 "Memo pad" means the OS found no cartridge at the start: note it apart from a crash in a run.
 
+## The Master System experiment (v0.3.S1)
+
+Its first time on an Atari. Two minutes each, ended with ESC. A game is named by its CRC-32, which a zip's listing shows
+(`unzip -v`, 7-Zip).
+
+| On | What | Look for |
+|---|---|---|
+| 800 | B519E833 | a steady picture, its greys, the right edge; the score standing still over the moving picture |
+| 800 | 5B3B922C (it has the slowest frame), 66388128 (line interrupts) | no hitch; the split holds still |
+| 800 | 0F8287EC (800K) | sprites that vanish or never blink; button 2 by SHIFT and by a Joy2B+ |
+| 800 | 29822980 | 224 lines: nothing cut at the top or the bottom |
+| 800 | any, then a NES game | as loud as each other |
+| 800XL | one of them | the same picture |
+| 800 | Super Mario Bros 3, briefly | the NES still plays: its line code has moved |
+
+`/SMSTIME.TXT` has the last game's times alone: read it on the PC after each, or at least after 5B3B922C. Right: `underruns 0`,
+a mean of about 5.0 to 6.5 ms and at most about 12.8 (worked out, not measured on an Atari).
+
 ## After
 
 Plug the cart into the PC (not BOOTSEL) and keep its files: `/TIMING.TXT` (a line a start: version, bus
-timing, sample point, the RAM found), `/NESTIME.TXT`, `/GBTIME.TXT`, `/A26TIME.TXT` (the last session's
+timing, sample point, the RAM found), `/NESTIME.TXT`, `/GBTIME.TXT`, `/A26TIME.TXT`, `/SMSTIME.TXT` (the last session's
 fields and underruns: 0), and `/VIDTRACE.TXT` if a video or a game hung and the button was pressed.

@@ -692,6 +692,32 @@ void NES_RAM(nes_pack)(const uint16_t px[256], uint8_t a[40], uint8_t b[40])	// 
 	}
 }
 
+/*
+ The aspect view (nes_aspect, key Z: session.h; an experiment, branch zoom): the whole line, all 256 columns, two to a colour clock:
+ 128 of the 160, clocks 16-143, black beside them. No thirds: A's pixel i (clocks 16 + 2i, 17 + 2i) is the mean of px[4i .. 4i+3], B's, a
+ clock on, of px[4i+2 .. 4i+5]; B's -1 and 63 are half in the black. Rounded, and B's code, as nes_pack's: (lum + 1) >> 1 of (sum + 2) >> 2
+ is (sum + 6) >> 3, 8 -> 7. Any line of 256 greys in bits 0-3, 4-aligned: the Master System's too. From the right, so that the pair B
+ shares with the byte after is at hand (black at first) and nothing past px is read. a and b 4-aligned: the black is four words
+*/
+uint8_t nes_aspect;
+
+void NES_RAM(nes_pack2)(const uint16_t px[256], uint8_t a[40], uint8_t b[40])
+{
+	typedef uint32_t __attribute__((may_alias)) word;
+	const word *p = (const word *)(px + 256);
+	((word *)a)[0] = ((word *)a)[9] = ((word *)b)[0] = ((word *)b)[9] = 0;
+	unsigned s4 = 0;
+	for (int j = 36; j-- > 4; ) {
+		uint32_t w3 = *--p & 0x000F000F, w2 = *--p & 0x000F000F, w1 = *--p & 0x000F000F, w0 = *--p & 0x000F000F;	// two columns each
+		unsigned s3 = (uint16_t)(w3 + (w3 >> 16)), s2 = (uint16_t)(w2 + (w2 >> 16)), s1 = (uint16_t)(w1 + (w1 >> 16)), s0 = (uint16_t)(w0 + (w0 >> 16));
+		unsigned h = (s1 + s2 + 6) >> 3, l = (s3 + s4 + 6) >> 3;
+		a[j] = (s0 + s1 + 2) >> 2 << 4 | (s2 + s3 + 2) >> 2;
+		b[j] = (h - (h >> 3)) << 4 | (l - (l >> 3));
+		s4 = s0;
+	}
+	b[3] = (s4 + 6) >> 3;		// (30 at most: 4)
+}
+
 // nes_sound's value to the player's level (nes_video.h); a line's, so in RAM for a session
 uint8_t NES_RAM(nes_level)(int32_t *m, int raw)
 {

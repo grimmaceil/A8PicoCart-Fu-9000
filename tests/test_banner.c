@@ -47,8 +47,10 @@ int main(void)
 	unsigned x = BANNER_VER_X, chars = 0;
 	for (const char *s = A8_VERSION; *s; s++) {
 		const char *g = strchr(BANNER_GLYPHS, *s >= 'a' ? *s - 32 : *s);
-		if (!g)
+		if (!g) {
+			CHECK(0, "no glyph for the version's '%c'", *s);
 			continue;
+		}
 		const unsigned char *f = banner_glyph[g - BANNER_GLYPHS];
 		for (unsigned i = 0; i < f[0]; i++, x++)
 			for (unsigned y = 0; y < 5; y++)

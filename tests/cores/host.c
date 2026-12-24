@@ -78,7 +78,9 @@ void gb_main(void)
 // 4 MB of 512-byte slots, and file sector k's (arm.mjs has the same): far from sector k - 1's, but two sectors share the
 // cache's sets only when they are a multiple of 16 (8K) apart, as in a file written in one piece: the same misses
 #define SLOTS		8192
+#ifndef SLOT
 #define SLOT(k)		(((k) * 2657 + 11) & (SLOTS - 1))
+#endif
 static uint8_t tops[3][VID_WIN_SIZE] __attribute__((aligned(8))), bots[3][NES_BOT_SIZE] __attribute__((aligned(8)));
 #define BOT(i)		((uint8_t *)((uintptr_t)bots[i] - NES_BOT_AT))	// a bottom view's start, as ns_bot's: before its block
 static uint8_t heap[CV_HEAP] __attribute__((aligned(8)));		// (the arena's, at a multiple of 4)

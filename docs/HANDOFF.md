@@ -1,7 +1,11 @@
 # Hand-off: where A8PicoCart Fu 9000 stands
 
 **Start a session here.** One page, kept current: what was true once goes to
-[history/](history/README.md). Last updated 2026-12-23.
+[history/](history/README.md). Last updated 2026-12-24.
+
+**This folder is the branch `zoom`, experiments, v0.3.Z5:** v0.3.28 with [the fourth console](#the-experiment-master-system-games-v03s1)
+(branch `sms`) and the aspect view, key `Z` ([below](#open)). Not merged into `fu9000`. The rest of this page is
+`fu9000`'s.
 
 | | |
 |---|---|
@@ -25,6 +29,21 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 - **Out** (the user): Game Boy Advance; colour for Game Boy Color games. If
   Color-only games ever come (they are refused now), it is in 16 greys, and only when
   the user asks. Light guns, mice of the ST and Amiga. No games in the repository.
+
+## The experiment: Master System games (v0.3.S1)
+
+- **What it is:** `.SMS` files start from the menu as `.NES` files do, on every machine, 400 to XE: 16 greys, all 192 lines, two
+  pads. A core of our own; the picture, the player and the session are the NES's. [Design](superpowers/specs/2026-12-23-sms-design.md),
+  [plan](superpowers/plans/2026-12-23-sms.md), [where the code is](DEVELOPMENT.md#master-system-games).
+- **Known, on the PC and the simulated Pico:** 332 of the user's 334 games show a picture (2,400 frames, made-up presses;
+  nobody has played one through); 0 late fields in 24 games. v0.3.26's timed code is unchanged (34 names the same).
+- **Not known:** everything on an Atari. It stays an experiment, on this branch, until the user has played it.
+- **Next:** the plan's Task 9: the gates, the build's md5 in [TEST-LOG.md](TEST-LOG.md); then, on the user's yes to the
+  flash, [their test](HARDWARE-TEST.md#the-master-system-experiment-v03s1).
+- **Left out:** TMS9918 pictures, FM sound, light gun, paddle, sports pad, saves; two games stay black, 2D48C1D3 and
+  78BBB2EC ([section 9](superpowers/specs/2026-12-23-sms-design.md#9-not-supported)).
+- **In this branch `Z` is the aspect view here too** (v0.3.Z2; what it does to the shimmer: [Open](#open)). `sms_main` calls `nes_line`
+  or `nes_line2`: 7 cycles a drawn line in the normal view, 1 a line not drawn. This branch holds both experiments.
 
 ## To try on the 800
 
@@ -83,6 +102,10 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 - Disks: Ali Baba replaces the OS's serial interrupt; Bruce Lee's ATX (a duplicate
   sector); Lemmings stops part way on the 800 ([atr-survey.md](atr-survey.md)).
 - `/TIMING.TXT` starts over at 16K. SIC!'s register can't be read back at `$D5xx`.
+- **Experiment, branch `zoom` (v0.3.Z4), not merged:** the **aspect view**, a NES or Master System game's `Z`: all 256 columns averaged
+  two to one, 128 of the line's 160 colour clocks, black beside them (`nes_pack2`). The start stays the normal view, 256 to 160, which
+  "is right" (the user, 2026-12-24). They asked for this from the start: to v0.3.Z3 `Z` cropped to columns 48-207, a misreading. Nothing is ever cropped
+  for a view; the word is aspect, not zoom.
 - NES: one wrong line in Klax; no 5B sound; battery saves are lost at ESC; no fade-in after a pause.
 - XL/XE: a `$D5xx` access right after another isn't counted (CAR 52, 69, 70). In the menu the cart
   drives D0-D7 while the 6502 writes to $A000-$BFFF (upstream's; nothing does).
@@ -97,9 +120,9 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 
 **Being made, each on a branch and folder of its own (the user, 2026-12-23); nothing of them goes into a v0.3.N**
 
-- Sega Master System games in 16 greys, as the NES's: branch `sms`, `..\A8PicoCart-sms`. Designed (`docs/superpowers/specs/2026-12-23-sms-design.md` there): our own core. Built (v0.3.S1, md5 `c5931afb`), every gate passed, not tried on an Atari.
-- **Next for these two: v0.3.Z3** (md5 `0547c7b4`, built from `3fd3099`; every gate and the full bench passed 2026-12-24, and 36 games on the user's Pico the same as on the PC, by `tests/margin` there; not on a cart: flash it once BIGRAND108 has run on v0.3.27, on the user's yes), `zoom` with `fu9000` merged in for the 1.15 V (v0.3.S1 and v0.3.Z2 still run at 1.10 V: don't flash them). The user's twelve games for it ("top 12 sms games, sonic", 2026-12-24) are on the cart (`.superpowers/sms12`). v0.3.27 doesn't play them.
-- A 2:1 zoom (Z) for NES and Master System games, an experiment against the shimmer: branch `zoom`, `..\A8PicoCart-zoom`. v0.3.Z2 (md5 `8fb388c0`) has it for both and the Master System player with it, every gate and the bench passed 2026-12-24, not tried on an Atari. On the PC a scroll of 2, 4 or 6 columns a picture loses its shimmer (Contra), one of 1, 3 or 5 gets more (Mario's walk). The user's eyes on the 800 decide.
+- Sega Master System games in 16 greys, as the NES's: branch `sms`, `..\A8PicoCart-sms`; in this branch too, [above](#the-experiment-master-system-games-v03s1).
+- The aspect view (Z), an experiment: this branch, above.
+- **v0.3.Z5 = v0.3.Z4 with `fu9000` merged in (the flash's clock pin softer, v0.3.28).** On the cart: v0.3.Z3, since 2026-12-24. v0.3.S1 and v0.3.Z2 run at 1.10 V: don't flash them. The user's twelve games are on the cart, in `/SMS`.
 
 **Next, in the user's order when it comes up**
 

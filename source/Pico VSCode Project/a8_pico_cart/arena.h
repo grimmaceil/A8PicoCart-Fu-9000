@@ -70,6 +70,9 @@
 // read in place in flash (nes_video.c's views: Task D2 took the 8K graphics copy out). At OPEN_ITEM the cart's feed makes the list at 0 and checks the file with its
 // bc_env_t at BC8_ENV_AT (bigcart.h): in the windows and the emulator's heap, both written only after it (game_open:
 // the list copied here, nes_start, the windows). /NESTIME.TXT's text at 0 after the session, the windows dead
+// Master System (sms/sms.h; A8_LOG only): the NES's row, since its picture is the NES's, HIP. The core's state at AR_NES_HEAP (CV_HEAP bytes, to the
+// trace), the list at AR_NES_SEC (a 1 MB game's 2,048 sectors, a smaller odd size filled up to a power of two in it), and past it, from AR_NES_END,
+// the cartridge's RAM (SMS_RAM, 16K: to 118,360, below the menu's work area)
 #define AR_NES_HEAP		(AR_VID_IMG + 2 * VID_BLOCK)						// 44,352: nes_alloc's NES_HEAP
 #define AR_NES_BOT		(AR_VT + sizeof(vtrace_t))							// 88,372: 4 x NES_BOT_SIZE, 9,504
 #define AR_NES_SEC		(AR_NES_BOT + 4 * NES_BOT_SIZE)						// 97,876: NES_SECTORS x 2, 4,098
@@ -95,6 +98,8 @@ _Static_assert(AR_VID_COLBK >= AR_VT + A8_LOG * sizeof(vtrace_t) && AR_VID_COLBK
 _Static_assert(AR_WORK > AR_VID_LAST && AR_WORK % 4 == 0, "the menu's work area above a video's own (so above the trace and bank 3's RAM)");
 _Static_assert(AR_NES_HEAP % 4 == 0 && AR_NES_HEAP + NES_HEAP <= AR_VT && AR_NES_SEC % 4 == 0 && AR_NES_END <= AR_CV_END
 	&& NES_TIME_TEXT <= AR_VID_RING, "a NES session around the trace; /NESTIME.TXT's text over the windows");
+_Static_assert((!A8_LOG || AR_NES_END + 16384 <= AR_WORK) && (1 << 20) / 512 <= NES_SECTORS,
+	"a Master System cartridge's RAM (sms.h's SMS_RAM, 16,384) below the menu's work area, a 1 MB game's list in the NES's place");
 _Static_assert(BC8_SEC_AT + NES_SECTORS * 2 <= AR_VID_RING && BC8_ENV_AT >= AR_NES_HEAP && BC8_ENV_AT + sizeof(bc_env_t) <= AR_NES_HEAP + NES_HEAP,
 	"the feed's list for a NES file in the windows, its read check's bc_env_t in the emulator's heap: both after the check");
 _Static_assert(AR_NES_BOT % 4 == 0 && NES_BOT_SIZE % 4 == 0 && AR_NES_BOT >= NES_BOT_AT, "the bottoms' blocks in words, their views inside cart_ram");

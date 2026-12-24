@@ -574,7 +574,7 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t, uint32_t hdr, bool b3, uint
 // An XEX made ready for the loader's feed, from flash (the RAM design's step 3, v0.3.14): its sector list (as a
 // cartridge's: 2 bytes a sector, over the buffer) and the preflight; up to 4 MB. False: errorBuf says why
 bool bigcart_feed(FIL *fil);
-int game_magic(FIL *f);		// session.c: a NES or Game Boy game by its header: its CV_* + 1, or 0 (load_file, game_open)
+int game_magic(FIL *f);		// session.c: a NES, Game Boy or Master System game by its header: its CV_* + 1, or 0 (load_file, game_open)
 #endif
 // THE FEED (an XEX's, or a CAS's boot file's): page n, what the loader reads at $D500-$D5FF after writing n to
 // $D500 (low) and $D501 (high), is xex_base + (xex_list[n >> 1] << 9) + ((n & 1) << 8): an XEX's in flash, through

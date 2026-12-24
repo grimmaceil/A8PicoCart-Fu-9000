@@ -1030,13 +1030,11 @@ static void NES_RAM(InfoNES_HSyncDraw)()
     if ((unsigned)(PPU_Scanline - nes_y0) < nes_ny)  /* the Atari's lines (nes_video.h): UPSTREAM.md edit 10 */
     {
       InfoNES_PreDrawLine(PPU_Scanline);
-      /* NSF mode has no PPU work — InfoNES_PostDrawLine paints the
-         NSF VU-meter overlay over the line buffer, so skipping the
-         PPU pixel pipeline buys back a large slice of CPU time
-         (Akumajou1.nsf and other heavy NSFs). */
-      if (!IsNSF)
-        InfoNES_DrawLine();
-      InfoNES_PostDrawLine(PPU_Scanline);
+      InfoNES_DrawLine();
+      if (!nes_aspect)  /* the view (nes_video.h), in place of upstream's test of IsNSF, never true here: edit 23 */
+        InfoNES_PostDrawLine(PPU_Scanline);
+      else
+        nes_line2(PPU_Scanline, WorkLine);
     }
     else if (MapperPPUActive)
       InfoNES_LatchLine();  /* (edit 20) */
