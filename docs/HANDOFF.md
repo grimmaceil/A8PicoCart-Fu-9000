@@ -83,6 +83,8 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
     and literals; code and data lie at other RAM addresses. `A8_LOG` on or off: both read loops the same. The CAR on the cart is byte for byte
     the original. The test log has no long BIGRAND108 run on v0.3. **Next: v0.3 itself on the same cart and 800, to PASS $C8 (25 minutes).
     Clean: ours, bisect with the kept builds. Not clean: older than v0.3, the flash's 125 MHz first; then v0.3.29.**
+  - **v0.3.29 (SCLK softer) on the 800, 2026-12-24: the first BAD SUM at about PASS $5C.** One run: some 4 times better, not cured. So the
+    flash's 125 MHz takes part (INFERRED: nothing else in the cartridge's way changed).
   - The button: a jammed 6502 ignores the 800's RESET (hardware findings 12 and 13), whatever the cause.
   - Measured: the test program alone, 2,700 passes, no error; 94 starts since December, always 139 cycles and
     sample point 53; on the simulated 800 bus the real firmware runs passes $26 to $2D
@@ -105,7 +107,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 - `/TIMING.TXT` starts over at 16K. SIC!'s register can't be read back at `$D5xx`.
 - **The aspect view**, a NES or Master System game's `Z` (v0.3.29): all 256 columns averaged two to one, 128 of the line's 160 colour
   clocks, black beside them (`nes_pack2`), nothing cropped. The start is the normal view, 256 to 160, which "is right" (the user). To
-  v0.3.Z3 `Z` cropped to columns 48-207, a misreading of their wish. Not seen on an Atari yet; on the PC the user finds it good.
+  v0.3.Z3 `Z` cropped to columns 48-207, a misreading of their wish. On the 800 it works (the user, 2026-12-24: perhaps not necessary, leave it for now).
 - NES: one wrong line in Klax; no 5B sound; battery saves are lost at ESC; no fade-in after a pause.
 - XL/XE: a `$D5xx` access right after another isn't counted (CAR 52, 69, 70). In the menu the cart
   drives D0-D7 while the 6502 writes to $A000-$BFFF (upstream's; nothing does).
