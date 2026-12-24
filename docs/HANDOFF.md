@@ -7,8 +7,8 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch `fu9000`. Everything is merged back into it, `release-rc` and the NES version too, and the local `main` follows it (some 300 commits ahead of GitHub's `main`, **not pushed**) |
 | Newest build | **v0.3.29**, commit `14e2f6b`, UF2 md5 `e60c7d1c`: v0.3.28 (the flash's clock pin at 4 mA, slow edges) with the branch `zoom` merged in: Master System games and the aspect view. State: [TEST-LOG.md](TEST-LOG.md) |
-| On the user's cart | **v0.3.29**, flashed 2026-12-24 on their word for a quick test, 251 files the same; next, on their word, the released v0.3 for the long BIGRAND108 run. The twelve Master System games in `/SMS` |
-| Last build the user tried | v0.3.Z3 on the 800 (2026-12-24): Master System games "seem to run well"; BIGRAND108 one BAD SUM between PASS $17 and $35, then a crash, the screen still, with random characters ([Open](#open)) |
+| On the user's cart | **The released v0.3** (md5 `6bdab837`), flashed 2026-12-24 about 16:25 on their word, 251 files the same: BIGRAND108 runs on it on the 800, to PASS $C8 or more ([Open](#open)). No console games start on it: v0.3.29 (`build/a8_pico_cart-v0.3.29.uf2`) goes back after. **A second cart is on USB for tests, any version, the user's word** |
+| Last build the user tried | v0.3.29 on the 800 (2026-12-24): `Z` works; a Master System game 8,236 fields, 0 underruns; BIGRAND108's first BAD SUM at about PASS $5C ([Open](#open)) |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
 
 ## Scope
@@ -75,7 +75,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
   - **The flash at 125 MHz has 3 to 6 % of room** ([measured](measurements/2026-12-24-margin.txt), the end): clean at 129,
     broken at 133. `boot2`'s SCLK, 8 mA fast, is too hard: 8 mA slow or 4 mA slow is clean at 138. Under the hard D0-D7 load
     that only halves the loss at 125; at 62.5 there was none. v0.3.28 has it at 4 mA slow, nothing else; v0.3.29 too.
-    Not measured: 100 and 110 MHz under the hard load, and the bus side.
+    Not measured: the bus side.
   - **v0.3.Z3 on the 800, 2026-12-24:** one BAD SUM between PASS $17 and $35, then the crash. With v0.3.27's run: a bad sum or a crash
     about every 20 passes (7 s each). The user: these cartridges worked on v0.3, "find what you broke".
   - **v0.3 against v0.3.28, compared the same day:** `bc_read8` (BIGRAND108's read loop) the same instructions, `bc_read16` but for a row's
