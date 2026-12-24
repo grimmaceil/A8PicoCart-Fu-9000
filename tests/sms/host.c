@@ -1,6 +1,7 @@
 /**
  * The Master System's core outside the cart, on the NES's hooks (nes_video.h): run_sms.sh has the use. One file:
  *   DUMMY     the self-test's core in place of the real one: it breaks the contract's rules, one a run
+ *   SLOW=n    the speed gate's control: nes_line packs each line n times (lines drawn twice would break the contract, not the clock)
  *   shared    the four hooks, the contract (each rule told by name), the hashes, the pads
  *   __arm__   the Cortex-M0+'s end (tests/cores/arm.mjs runs it: BKPT 1 a frame starts, 2 ends, 3 done, 4 a broken rule, 5 refused)
  *   the rest  the PC's: the file's sectors read-only; list, heap and cartridge RAM of the session's sizes, each before a page
@@ -11,6 +12,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include "sms/sms.h"
+
+#ifndef SLOW
+#define SLOW 1
+#endif
 
 #ifdef DUMMY
 // Every rule kept, until pad 1 names the one the next frame breaks
@@ -90,7 +95,8 @@ void nes_line(int y, const uint16_t *px)
 	fail((uintptr_t)px & 3 ? "px isn't 4-aligned" : (unsigned)y > 231 ? "a line outside rows 8-231" :
 		y < y0 + n ? "a line twice" : y > y0 + n ? "a line missing" : NULL);
 	n++;
-	nes_pack(px, view[0][y], view[1][y]);
+	for (int i = 0; i < SLOW; i++)
+		nes_pack(px, view[0][y], view[1][y]);
 #ifndef __arm__
 	for (int x = 0; x < 256; x++)
 		used |= 1 << (grey[y][x] = px[x] & 15);
