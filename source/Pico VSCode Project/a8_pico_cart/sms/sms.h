@@ -37,7 +37,7 @@ typedef struct sms_t {
 	uint8_t pad[2];							// $DC, $DD before $3F's levels, 0 down
 	uint8_t io3e, io3f;
 	// VDP
-	uint8_t v, h, vs;						// the line, 0-261; the picture's height, 192 or 224, and the Y scroll, both line 0's
+	uint8_t v, h, vs;						// the line as V is read (00-DA, D5-FF, or 00-EA, E5-FF); the picture's height, 192 or 224, and the Y scroll, both line 0's
 	uint8_t st, lirq;						// the status: $80 frame, $40 overflow, $20 collision; $10 while the line interrupt's flag is up
 	uint8_t lc;								// the line counter
 	uint8_t early;							// 1: this line's status read ran past the frame event and has had its flag
