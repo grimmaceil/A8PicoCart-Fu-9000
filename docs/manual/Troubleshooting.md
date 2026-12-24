@@ -38,8 +38,8 @@ In this order, before switching off:
   cart writes the file only when it's missing: delete it on USB for the
   new one.)
 - What v0.3 was tested on: the developer's 800 (32K plus the cart's 48K
-  feature) and 800XL; so was what the source adds since. The release before it was also reported working on a
-  400 and an XE.
+  feature) and 800XL; so was what the source adds since. A user runs v0.3 on a 48K Atari 400: everything
+  they tried works. An XE: v0.2.2 was reported working, nothing since.
 
 ## Messages
 

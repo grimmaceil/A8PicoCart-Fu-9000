@@ -376,8 +376,9 @@ on the 800.
 
 The release before, v0.2.2, was reported working on the Atari 400, 800,
 XL and XE (2026-12-05). The cartridge engine of v0.3 has been tried on the
-800 and the 800XL only, not on a 400 or an XE; the printer, the text
-reader and Remember were last tried on 2026-12-01.
+800 and the 800XL, and by a user on a 48K Atari 400 ([issue 1](https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues/1):
+"it ran everything I tried", 1 MB cartridges too); not on an XE. The
+printer, the text reader and Remember were last tried on 2026-12-01.
 
 **The video player in the source has played on the user's NTSC 800 and
 800XL** (2026-12-19): clips on v0.3.3 to v0.3.5, the packed sound and the

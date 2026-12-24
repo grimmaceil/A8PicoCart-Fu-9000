@@ -78,19 +78,29 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 - NES: MMC5 (8 of the user's games) and the other boards refused:
   [the list](history/SESSION-2026-12-23.md#what-is-built-v0323-9c331d8-uf2-md5-eae0ed93-in-documentsa8picocart-builds).
 
-**Before v0.4 goes out**
+**Before v0.4 goes out** (the user, 2026-12-23: "maybe get a release out soon"; this comes next)
 
-- The user's test, then **one push** with everything, `LICENSE` and `NOTICE` in it.
+1. The firmware: the DarcNES tables (below) replaced, `version.inc` says v0.4, the
+   [gates](DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart), the user's yes, the flash.
+2. The user's test: [the whole list](HARDWARE-TEST.md#the-whole-list), on the 800, then the 800XL.
+3. The papers: the UF2 with its md5 in the name into `firmware/`, v0.3's out (it stays in its tag);
+   README ("current release", the flashing steps, the changelog), `firmware/README.md`,
+   `CITATION.cff`'s version and date, the manual's "in the source" lines and cover, the PDF.
+4. The user's OK: `main`, the tag `v0.4` and a GitHub release in **one push**, `LICENSE` and `NOTICE` in it.
+   With it the repository's description on GitHub, which still says "aiming to support the Atari 400/800".
+
+What 1 and 4 rest on:
+
 - The pulse waves and two more tables in the NES sound come from DarcNES (no commercial
   use): rewrite them from the NES's documented behaviour, on the user's word.
 - InfoNES v0.93J is GPL-2 only, its Pico ports GPL-3; its author's repository is
   Apache-2.0 now. One question to them would settle it; not asked
   ([the facts](history/SESSION-2026-12-21-NES.md#the-licence-question-for-the-owner)).
-- `version.inc`, `firmware/`, `CITATION.cff`, the README's "current release" and the PDF.
 
 **Waiting on others:** Robin Edwards' answer to [the drive's bug](https://github.com/robinhedwards/A8PicoCart/issues/26), reported 2026-12-13.
 
-**Never tried on hardware:** a PAL, mixed or SECAM machine; a 400 or an XE since v0.2.2;
+**Never tried on hardware:** a PAL, mixed or SECAM machine; an XE since v0.2.2; anything after v0.3 on a
+400 (v0.3 runs on a user's 48K one, and they offered to test: [issue 1](https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues/1));
 the Joy2B+'s second button, trak-ball and driving controller; the printer, text reader
 and Remember since 2026-12-01.
 
