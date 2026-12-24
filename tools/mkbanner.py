@@ -79,7 +79,7 @@ GLYPH = {
     'T': '###.#..#..#..#.', 'V': '#.##.##.##.#.#.', '.': '....#', ' ': '.....',
     '0': '####.##.##.####', '1': '.#.##..#..#.###', '2': '###..#####..###', '3': '###..####..####',
     '4': '#.##.####..#..#', '5': '####..###..####', '6': '####..####.####', '7': '###..#..#..#..#',
-    '8': '####.#####.####', '9': '####.####..####', 's': '.###...#...###.',	# (s: the version's S, the art's is the 5's very pixels)
+    '8': '####.#####.####', '9': '####.####..####', 'Z': '###..#.#.#..###', 's': '.###...#...###.',	# (s: the version's S, the art's is the 5's very pixels)
 }
 
 
@@ -449,7 +449,7 @@ def c_bytes(data):
 
 
 def banner_h(bin, ver_value):
-    font = '0123456789Vs.'
+    font = '0123456789VsZ.'
     lines = ["// The menu's banner (CART_CMD_BANNER): made by tools/mkbanner.py from",
              "// tools/banner/banner-320x40.png and source/Atari Boot ROM/banner.asm. Don't edit.",
              '#ifndef BANNER_H', '#define BANNER_H',
