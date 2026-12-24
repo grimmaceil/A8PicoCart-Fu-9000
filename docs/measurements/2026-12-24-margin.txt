@@ -213,3 +213,17 @@ At 115, 108 and 100 MHz nothing was lost. The 120 MHz step hung (core clock 240 
 16:27:58 U cart 2, 1500/7 flash 107 d2, HARD, 4 mA slow : done cpu0 0/4907 cpu1 0/100230 flash 0/4907 lost 0 after 0 core1 ran 9000 ms
 16:28:00 U cart 2, 1500/7 flash 107 d0, HARD, 4 mA slow : done cpu0 0/336 cpu1 0/16823 flash 336/336 lost 336 after 0 core1 ran 1500 ms
 16:28:01 U cart 2, 1500/7 flash 107 d3, HARD, 4 mA slow : done cpu0 0/328 cpu1 0/16808 flash 328/328 lost 328 after 0 core1 ran 1500 ms
+
+16:37, the second cart: one uncached read in core cycles, the two SysTick reads' 2 in it (RAM 4 = 2 + 2; GPIO_IN 3 = 1 + 2), the flash at clk_sys / 2; then the SSI's
+frame cut to 16 and 8 bits: 8 and 12 cycles less, but the address is always the word's, so a byte gets the word's first bytes: no use for a byte.
+1500/6 dly 1: byte 52-54 word 52-53 gpio 3-3 ram 4
+1500/6 dly 2: byte 53-2107 word 53-887 gpio 3-3 ram 4
+1500/7 dly 1: byte 52-54 word 52-729 gpio 3-3 ram 4
+1500/7 dly 2: byte 53-55 word 53-54 gpio 3-3 ram 4
+frame 32 bits: bytes 00 20 04 20 f7 01 00 10  words 20042000 100001f7  cycles byte 54 54 54 54 word 54
+frame 16 bits: bytes 00 00 00 20 00 00 f7 01  words 20000000 01f70000  cycles byte 46 46 46 46 word 46
+frame 8 bits: bytes 00 00 00 00 00 00 00 f7  words 00000000 f7000000  cycles byte 42 42 42 42 word 42
+
+16:41, the second cart, 250 / 125 MHz, delay 2, SCLK as v0.3: D0-D7 (12 mA, fast, nothing plugged in) switched once in a read, 0 to 80 cycles after its start (21 moments, 4 apart):
+0 of 192 blocks of 2,048 reads spoiled at every moment, 0 of 320 with the pins still. (That the pins moved was not checked.) One switch a read is not what spoils it on the desk.
+16:43, the second cart, 125 MHz, delay 1, HARD, as v0.3: HUNG in the first step, USB dead, no loader from the watchdog. The delay 1 steps have no result.

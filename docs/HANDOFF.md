@@ -97,7 +97,9 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
   - **THE PLAN (the user, 2026-12-24):** "optimize code cycles rather than overclock"; "the Atari cart engine may need to be all its own optimized version
     with no shared code". Today `bc800.S` shares no timed code with the consoles or disks; the 400/800 and the XL/XE share core 0's
     `bc_read8`/`bc_read16`, core 1's are two (`bc8_bank`, `bc8_bankx`); the clock, 250 MHz, is everybody's.
-    1. DONE: **the released v0.3 on the same cart and 800 has a BAD SUM at PASS $1E (2026-12-24): the fault is older than v0.3**, no bisecting.
+    1. DONE: **the released v0.3 on the same cart and 800 has the whole fault (2026-12-24): one BAD SUM seen at PASS $1E, still the only one at $5F, a crash
+       after $70. It is older than v0.3**, no bisecting. **A second fault is likely:** the RAM-only test hung twice at 240-250 MHz, 1.15 V, with D0-D7
+       switching hard (cart 1 at 16:14, cart 2 at 16:43: USB dead, the watchdog no help; not explained): the core, not the flash. A slower clock helps both.
     2. The cartridge engine at its own clock, **216 MHz, flash 108**, switched at a cartridge's start; the consoles stay at 250 with the flash at 62.5.
        A read is 81 cycles: 375 ns of the 411 there are (CALCULATED; 324 now). Sample point, end of cycle and core 1's constants again in cycles of 4.63 ns.
     3. Cycles cut from the read loop to win back the margin, the 400/800's loop its own if that saves any.
