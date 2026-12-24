@@ -353,226 +353,25 @@ static const BYTE ApuS5B_VolTable[16] = {
 /*-------------------------------------------------------------------*/
 /*  Wave Data                                                        */
 /*-------------------------------------------------------------------*/
-const BYTE pulse_25[0x20] = {
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-};
+/* A8PicoCart: this project's own, from the NES's documented behaviour (NESdev wiki: APU Pulse, APU Triangle, APU
+   Length Counter; tests/nes/test_apu.cpp). A wave is 0-255 at full volume: 17 a step, the volume 0-15 */
+#define H 17
+const BYTE ApuDuty[4][8] = { /* the sequencer's 8 steps by $4000's bits 6-7: 1/8, 1/4, 1/2, 1/4 upside down */
+    {0, H, 0, 0, 0, 0, 0, 0},
+    {0, H, H, 0, 0, 0, 0, 0},
+    {0, H, H, H, H, 0, 0, 0},
+    {H, 0, 0, H, H, H, H, H}};
+const BYTE ApuTriangle[32] = { /* 15 down to 0, 0 up to 15 */
+    15*H, 14*H, 13*H, 12*H, 11*H, 10*H, 9*H, 8*H, 7*H, 6*H, 5*H, 4*H, 3*H, 2*H, 1*H, 0,
+    0, 1*H, 2*H, 3*H, 4*H, 5*H, 6*H, 7*H, 8*H, 9*H, 10*H, 11*H, 12*H, 13*H, 14*H, 15*H};
+#undef H
 
-const BYTE pulse_50[0x20] = {
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-};
-
-const BYTE pulse_75[0x20] = {
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-};
-
-const BYTE pulse_87[0x20] = {
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x11,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-};
-
-const BYTE triangle_50[0x20] = {
-    0x00,
-    0x10,
-    0x20,
-    0x30,
-    0x40,
-    0x50,
-    0x60,
-    0x70,
-    0x80,
-    0x90,
-    0xa0,
-    0xb0,
-    0xc0,
-    0xd0,
-    0xe0,
-    0xf0,
-    0xff,
-    0xef,
-    0xdf,
-    0xcf,
-    0xbf,
-    0xaf,
-    0x9f,
-    0x8f,
-    0x7f,
-    0x6f,
-    0x5f,
-    0x4f,
-    0x3f,
-    0x2f,
-    0x1f,
-    0x0f,
-};
-
-const BYTE *const pulse_waves[4] = {
-    pulse_87,
-    pulse_75,
-    pulse_50,
-    pulse_25,
-};
-
-/*-------------------------------------------------------------------*/
-/*  Active Time Left Data                                            */
-/*-------------------------------------------------------------------*/
-const BYTE ApuAtl[0x20] =
-    {
-        5,
-        127,
-        10,
-        1,
-        19,
-        2,
-        40,
-        3,
-        80,
-        4,
-        30,
-        5,
-        7,
-        6,
-        13,
-        7,
-        6,
-        8,
-        12,
-        9,
-        24,
-        10,
-        48,
-        11,
-        96,
-        12,
-        36,
-        13,
-        8,
-        14,
-        16,
-        15,
-};
+/* A note's length by $4003's bits 3-7: the documented half frames, halved as InfoNES_pAPUVsync counts frames */
+#define L(a, b, c, d, e, f, g, h) a / 2, b / 2, c / 2, d / 2, e / 2, f / 2, g / 2, h / 2
+const BYTE ApuAtl[32] = {
+    L(10, 254, 20, 2, 40, 4, 80, 6), L(160, 8, 60, 10, 14, 12, 26, 14),
+    L(12, 16, 24, 18, 48, 20, 96, 22), L(192, 24, 72, 26, 16, 28, 32, 30)};
+#undef L
 
 /*-------------------------------------------------------------------*/
 /* Frequency Limit of Rectangle Channels                             */
@@ -869,7 +668,7 @@ int NES_RAM(ApuWriteWave1)(int cycles, int event)
       {
       case 0:
         ApuC1a = ApuEventQueue[event].data;
-        ApuC1Wave = pulse_waves[ApuC1DutyCycle >> 6];
+        ApuC1Wave = ApuDuty[ApuC1DutyCycle >> 6];
         break;
 
       case 1:
@@ -927,7 +726,7 @@ void NES_RAM(ApuRenderingWave1)(int n)
       /* Wave Rendering */
       ApuC1Index += ApuC1Skip;
       ApuC1Index &= 0x1fffffff;
-      wave_buffers[0][i] = ApuC1Wave[ApuC1Index >> 24] * vol;
+      wave_buffers[0][i] = ApuC1Wave[ApuC1Index >> 26] * vol;
     }
   }
   else
@@ -957,7 +756,7 @@ int NES_RAM(ApuWriteWave2)(int cycles, int event)
       {
       case 0:
         ApuC2a = ApuEventQueue[event].data;
-        ApuC2Wave = pulse_waves[ApuC2DutyCycle >> 6];
+        ApuC2Wave = ApuDuty[ApuC2DutyCycle >> 6];
         break;
 
       case 1:
@@ -1014,7 +813,7 @@ void NES_RAM(ApuRenderingWave2)(int n)
       /* Wave Rendering */
       ApuC2Index += ApuC2Skip;
       ApuC2Index &= 0x1fffffff;
-      wave_buffers[1][i] = ApuC2Wave[ApuC2Index >> 24] * vol;
+      wave_buffers[1][i] = ApuC2Wave[ApuC2Index >> 26] * vol;
     }
   }
   else
@@ -1115,7 +914,7 @@ void NES_RAM(ApuRenderingWave3)(int n)
       /* Wave Rendering */
       ApuC3Index += ApuC3Skip;
       ApuC3Index &= 0x1fffffff;
-      wave_buffers[2][i] = triangle_50[ApuC3Index >> 24];
+      wave_buffers[2][i] = ApuTriangle[ApuC3Index >> 24];
     }
   }
   else
@@ -1390,7 +1189,7 @@ int ApuWriteMmc5Wave1(int cycles, int event)
       {
       case 0:
         ApuMmc5P1a = ApuEventQueue[event].data;
-        ApuMmc5P1Wave = pulse_waves[ApuMmc5P1DutyCycle >> 6];
+        ApuMmc5P1Wave = ApuDuty[ApuMmc5P1DutyCycle >> 6];
         break;
       case 2:
         ApuMmc5P1c = ApuEventQueue[event].data;
@@ -1444,7 +1243,7 @@ void ApuRenderingMmc5Pulse1(int n)
     {
       ApuMmc5P1Index += ApuMmc5P1Skip;
       ApuMmc5P1Index &= 0x1fffffff;
-      mmc5_wave_buffers[0][i] = ApuMmc5P1Wave[ApuMmc5P1Index >> 24] * vol;
+      mmc5_wave_buffers[0][i] = ApuMmc5P1Wave[ApuMmc5P1Index >> 26] * vol;
     }
   }
   else
@@ -1469,7 +1268,7 @@ int ApuWriteMmc5Wave2(int cycles, int event)
       {
       case 0:
         ApuMmc5P2a = ApuEventQueue[event].data;
-        ApuMmc5P2Wave = pulse_waves[ApuMmc5P2DutyCycle >> 6];
+        ApuMmc5P2Wave = ApuDuty[ApuMmc5P2DutyCycle >> 6];
         break;
       case 2:
         ApuMmc5P2c = ApuEventQueue[event].data;
@@ -1523,7 +1322,7 @@ void ApuRenderingMmc5Pulse2(int n)
     {
       ApuMmc5P2Index += ApuMmc5P2Skip;
       ApuMmc5P2Index &= 0x1fffffff;
-      mmc5_wave_buffers[1][i] = ApuMmc5P2Wave[ApuMmc5P2Index >> 24] * vol;
+      mmc5_wave_buffers[1][i] = ApuMmc5P2Wave[ApuMmc5P2Index >> 26] * vol;
     }
   }
   else
@@ -2347,8 +2146,8 @@ void InfoNES_pAPUInit(void)
   /* Initialize Rectangular, Noise Wave's Regs                         */
   /*-------------------------------------------------------------------*/
   ApuCtrl = ApuCtrlNew = 0;
-  ApuC1Wave = pulse_50;
-  ApuC2Wave = pulse_50;
+  ApuC1Wave = ApuDuty[2];
+  ApuC2Wave = ApuDuty[2];
 
   ApuC1a = ApuC1b = ApuC1c = ApuC1d = 0;
   ApuC2a = ApuC2b = ApuC2c = ApuC2d = 0;
@@ -2397,8 +2196,8 @@ void InfoNES_pAPUInit(void)
   /*-------------------------------------------------------------------*/
   ApuMmc5Enable = 0;
   ApuMmc5Ctrl = ApuMmc5CtrlNew = 0;
-  ApuMmc5P1Wave = pulse_50;
-  ApuMmc5P2Wave = pulse_50;
+  ApuMmc5P1Wave = ApuDuty[2];
+  ApuMmc5P2Wave = ApuDuty[2];
   ApuMmc5P1a = ApuMmc5P1c = ApuMmc5P1d = 0;
   ApuMmc5P2a = ApuMmc5P2c = ApuMmc5P2d = 0;
   ApuMmc5P1Skip = ApuMmc5P2Skip = 0;

@@ -300,6 +300,14 @@ Every change to the files above since the import commit
      `InfoNES_SprHitBgLine` advances the scroll from the line being run,
      not from 0 (at line 0 the same). A `$2006`, `$2005` or bank switch
      above the sprite is still not seen, on any board.
+22. `InfoNES_pAPU.cpp`, the wave and length tables (v0.3.26): `pulse_25/50/75/87`,
+   `pulse_waves`, `triangle_50` and `ApuAtl`'s values were DarcNES's (its `nes_psg.c`:
+   no commercial use). In their place, written from NESdev's pages: `ApuDuty` (the four
+   duties' eight steps, so `Index >> 26` for `>> 24`), `ApuTriangle` (steps of 17, not
+   of 16 with one of 15) and `ApuAtl` (the documented half frames, halved: code 4 is 20
+   frames, was 19). The pulses are no longer upside down; the levels (0-255), the
+   mixer (`../nes_port.cpp`) and the high-pass (`nes_level`) are as they were.
+   `tests/nes/test_apu.cpp` holds the three to the documented behaviour.
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.

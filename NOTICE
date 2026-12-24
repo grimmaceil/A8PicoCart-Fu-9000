@@ -53,8 +53,8 @@ InfoNES v0.93J, (c) 1999-2004 Jay's Factory (Jay Kumogata). GPL version 2
     copy: https://github.com/pqrs-org/NesterDC); DarcNES, (c) 1998-2001
     Alastair Bridgewater: commercial use only with the author's written
     permission, anyone else as they like with credit (a copy:
-    https://github.com/iPodLinux-Community/iDarcNES). The pulse waves and two
-    more tables in InfoNES_pAPU.cpp are DarcNES's.
+    https://github.com/iPodLinux-Community/iDarcNES). Its wave and length
+    tables in InfoNES_pAPU.cpp are replaced by this project's own (v0.3.26).
 pico-infones, Shuichi Takano. GPL version 3: FW/nes/infones/LICENSE.
     https://github.com/shuichitakano/pico-infones
 pico-infonesPlus, Frank Hoedemakers and PicoPlus-devel. GPL version 3.
@@ -140,14 +140,12 @@ firmware/a8_pico_cart-v0.3-6bdab837.uf2 is sections 1, 5 and 6 only: no NES,
 Game Boy or 2600. A firmware built from this source today is all of the above
 in one program. Building it and running it on your own cart asks for nothing.
 Where no licence is known, the author is credited and linked (section 1).
-Two things are open for a firmware file given to others, both in the NES core:
+One thing is open for a firmware file given to others, in the NES core:
 
 - GPL version 2 without "or later" (InfoNES) and GPL version 3 (pico-infones,
   pico-infonesPlus, Pi2600) can't be combined in a program given to others:
   https://www.gnu.org/licenses/gpl-faq.html#v2v3Compatibility
   Under the Apache License 2.0, which InfoNES's author uses now, it could.
-- DarcNES's tables: no commercial use without its author's permission, a
-  condition the GPL doesn't allow to be added.
 
 The source is all here, each part under its own terms.
 
