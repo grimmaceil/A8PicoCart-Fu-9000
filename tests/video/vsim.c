@@ -16,6 +16,7 @@
 //        [enc=t:X:Y[@F]|d:R[@F]] [enc2=...] [set=KEYS]
 //        (key= also up|down|left|right|up2|down2|left2|right2: the sticks; esc, p; joy2, joy3, joy2b, joy3b: a
 //        Joy2B+'s buttons 2 and 3, port 1's, port 2's)
+//   vsim GAME.SMS [FRAMES] source=sms [as source=nes]
 //   vsim GAME.GB|GAME.A26 [FRAMES] source=gb|a26 [as source=nes, but enc=] [set=KEYS[@FRAME]]
 //
 // source=nes: the NES cartridge's session (FW/session.h, the cart's one copy of it) on the same
@@ -113,6 +114,12 @@
 // frame begun on a bottom): errors in that frame and the next only. The summary ends with
 // /NESTIME.TXT's text. float= as a video's (below), the run's end at the OS's cold start. RESET before the split: the
 // rest of that frame's picture isn't due.
+//
+// source=sms: the Master System's session, source=nes's in all of the above, the player, HIP, the inputs and the checks, but for the
+// emulator: its real core (FW/sms: sms_open, sms_main), the state and the cartridge's RAM full of $A5 before the open, as a second
+// session finds the last one's. It draws the odd frames, not the even: field 0 shows black, a picture's fields are its B, then its A.
+// Its 192 lines are rows 24-215, its 224 rows 8-231; the rows a picture leaves out must be black, whatever the one before had there.
+// In frames 310-319 fire is down (button 1, most games' start), not START, its PAUSE. What the core draws and plays: tests/sms, not here.
 //
 // source=gb, source=a26: the Game Boy's and the 2600's sessions, the same session.h with their real cores (FW/gb, FW/vcs) and
 // the colour player's two images (cplayer.h: mode E, six colour and sound writes a line). The core state, the cartridge's RAM and
@@ -233,12 +240,14 @@
 #include "nplayer.h"
 #include "cplayer.h"
 #include "cvideo.h"
+#include "sms/sms.h"
 #include "vpos.h"
 #include "vpad.h"
 
-static int ses, nes, cvm;				// a console game's session (0: a video); source=nes; its machine (cvideo.h: CV_NES, 0; CV_GB, CV_VCS)
+static int ses, nes, sms, cvm;			// a console game's session (0: a video); on the NES's path (HIP, nplayer): source=nes, sms; source=sms; the
+										// colour path's machine (cvideo.h: CV_GB, CV_VCS), else CV_NES, 0, as session.c gives it for both
 #define PL(n)	(cvm == CV_GB ? GP_##n : cvm ? AP_##n : nes ? NP_##n : VP_##n)	// its player's image and labels
-static const char *const who[3] = {"NES", "GB", "A26"};
+static const char *who = "NES";			// ... its name, in the time file too
 static long frames, line = 200, cyc = 0;	// the beam: scan line 0-261 (PAL 0-311), cycle 0-113
 static uint64_t ncyc;					// its cycles since the start
 static double cyc_us;					// a cycle in the Pico's microseconds
@@ -709,7 +718,7 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 		in_pause = false, rise = true;
 	}
 	if (ns_n == n && !vid_quit_req)		// (QUIT with no stop: none)
-		err("%s frame %ld made no field", who[cvm], nframes);
+		err("%s frame %ld made no field", who, nframes);
 	// what the session took from the trace: the record as the 6502 last read it, both ports scanned of it (the model's
 	// own, one scan a frame as the session's: their seen bits carried), the NES's pads through vpad_nes; with no
 	// Joy2B+ no x bit ever (a plain stick: 228, never B from the pots); key='s there
@@ -727,7 +736,7 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 			char t[2][3 * RAW_REGS + 1];
 			for (int i = 0; i < RAW_REGS; i++)
 				sprintf(t[0] + 3 * i, " %02X", in[i]), sprintf(t[1] + 3 * i, " %02X", in_val[i]);
-			err("%s frame %ld: pads $%02X $%02X (x $%02X $%02X) of$%s, the 6502 read$%s (pads $%02X $%02X, x $%02X $%02X)", who[cvm], nframes,
+			err("%s frame %ld: pads $%02X $%02X (x $%02X $%02X) of$%s, the 6502 read$%s (pads $%02X $%02X, x $%02X $%02X)", who, nframes,
 				pad[0], pad[1], ns_pad[0].x, ns_pad[1].x, t[0], t[1], mp[0].b, mp[1].b, mp[0].x, mp[1].x);
 		}
 	}
@@ -744,7 +753,7 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 		int d0, s0, d1, s1;
 		set_state(frames - 3, q, &d0, &s0), set_state(frames, q, &d1, &s1);
 		if (!((ns_pad[q].dev == d0 && ns_pad[q].sp == s0) || (ns_pad[q].dev == d1 && ns_pad[q].sp == s1)))
-			err("%s frame %ld: port %d's device %d, speed %d (the keys': %d, %d or by now %d, %d)", who[cvm], nframes, q + 1, ns_pad[q].dev, ns_pad[q].sp, d0, s0, d1, s1);
+			err("%s frame %ld: port %d's device %d, speed %d (the keys': %d, %d or by now %d, %d)", who, nframes, q + 1, ns_pad[q].dev, ns_pad[q].sp, d0, s0, d1, s1);
 		// an encoder once its port's device is its own: at speed 0 the sum of dx (dy) the model's counts since within 1
 		// (the decoder's last sample under a line old: an edge or none at either end; every edge seen, each level over
 		// a line), at sp its dx within a count at either end of the frame's over 2^sp toward 0, its d-pad their signs
@@ -764,7 +773,7 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 			e->last[j] = e->cnt[j];
 			if (e->kind == 'd' && j) {
 				if (dx)
-					err("NES frame %ld: port %d's CX20 dy %ld", nframes, q + 1, dx);
+					err("%s frame %ld: port %d's CX20 dy %ld", who, nframes, q + 1, dx);
 				continue;
 			}
 			if (!v->sp) {
@@ -775,7 +784,7 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 					ok = dx == (d + k < 0 ? -(-(d + k) >> v->sp) : (d + k) >> v->sp);
 			unsigned b = v->b >> 4 & (j ? 3 : 12), pl = j ? 2 : 8, mi = j ? 1 : 4;
 			if (w > (v->sp ? 0 : 1) || (!v->sp && ((d >= 2 && b != pl) || (d <= -2 && b != mi))))
-				err("NES frame %ld: port %d's %c (%s) %s %ld (sum %ld), the model's %ld this frame (%ld since), its d-pad $%X", nframes, q + 1,
+				err("%s frame %ld: port %d's %c (%s) %s %ld (sum %ld), the model's %ld this frame (%ld since), its d-pad $%X", who, nframes, q + 1,
 					j ? 'y' : 'x', e->arg, j ? "dy" : "dx", dx, e->sum[j], d, e->cnt[j] - e->base[j], b);
 		}
 	}
@@ -785,11 +794,13 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 		uint8_t **v = y < 192 ? vid_win : ns_bot;
 		if (memcmp(v[vid_cur * 2] + NES_AT(y), xp[npic & 7] + y * VID_LINE_BYTES, VID_LINE_BYTES)
 				|| memcmp(v[vid_cur * 2 + 1] + NES_AT(y), xb[npic & 7] + y * VID_LINE_BYTES, VID_LINE_BYTES)) {
-			err("NES frame %ld: NES line %d isn't in its views", nframes, y);
+			err("%s frame %ld: NES line %d isn't in its views", who, nframes, y);
 			break;
 		}
 	}
 	npic += drawn;
+	if (drawn)			// (the next one's rows black till the core draws them)
+		memset(xp[npic & 7], 0, sizeof *xp), memset(xb[npic & 7], 0, sizeof *xb);
 	nframes++;
 	return r;
 }
@@ -812,7 +823,7 @@ int cv_frame(void)
 	uint8_t pad[2] = {0};
 	int p = npic & 7, big = cvm == CV_VCS && nframes && mpal, y0 = cvm == CV_GB ? zoom ? 48 : 12 : big ? 0 : 8, ny = cvm == CV_GB ? zoom ? 144 : 216 : big ? 239 : 224;
 	if (cv.y0 != y0 || cv.ny != ny || (cvm == CV_GB && cv.col[y0] != (0x0E000000u | greys[grey][1] << 16 | greys[grey][0] << 8)))
-		err("%s frame %ld: %d rows from %d, the first's colours $%08X: %d from %d wanted, brightness %d", who[cvm], nframes, cv.ny, cv.y0, cv.col[cv.y0], ny, y0, grey);
+		err("%s frame %ld: %d rows from %d, the first's colours $%08X: %d from %d wanted, brightness %d", who, nframes, cv.ny, cv.y0, cv.col[cv.y0], ny, y0, grey);
 	xc[p].y0 = cv.y0, xc[p].ny = cv.ny;
 	memset(xc[p].col, 0, sizeof xc[p].col);
 	for (int y = cv.y0; y < cv.y0 + cv.ny; y++)
@@ -826,14 +837,14 @@ int cv_frame(void)
 	for (int y = 0; y < CV_ROWS; y++)
 		left |= cv.col[y];
 	if (left || cv.k || cv.mach != (0x80 | mpal * VID_M_PAL_ANTIC | !gpal * VID_M_NTSC_GTIA) || cv.bot != ns_bot[i])
-		err("%s frame %ld starts with %d sound lines, machine $%02X, colours left over $%08X, the bottom %d", who[cvm], nframes, cv.k, cv.mach, left, cv.bot == ns_bot[i]);
+		err("%s frame %ld starts with %d sound lines, machine $%02X, colours left over $%08X, the bottom %d", who, nframes, cv.k, cv.mach, left, cv.bot == ns_bot[i]);
 	for (uint32_t n = FLD; n < ns_n; n++)
 		if (xc[xpic[n & 7] & 7].win == i)
 			err("picture %d is given to the core while field %u shows it (core 1 plays field %u)", i, n, FLD);
 	stripes();
 	if (cv.key != 0xFF) {
 		if (cv.key != (nkeys < set_n ? set_k[nkeys].code : kz ? 0x17 : 0xFF))
-			err("%s frame %ld: key %d given to the core is $%02X", who[cvm], nframes, nkeys + 1, cv.key);
+			err("%s frame %ld: key %d given to the core is $%02X", who, nframes, nkeys + 1, cv.key);
 		nkeys++, zoom ^= cv.key == 0x17;
 		grey += cv.key == 0x0F ? grey < 4 : -(cv.key == 0x0E && grey);
 	}
@@ -1437,7 +1448,7 @@ static int atari_step(void)
 	if (pause_f >= 0 && ((frames >= pause_f && frames < pause_f + 100) || (frames >= pause_f + 120 && frames < pause_f + 130)))
 		press("p");
 	if (nes && frames >= 310 && frames < 320)
-		consol &= 6;			// (NES Start: START, the Atari's)
+		sms ? (trig0 = 0) : (consol &= 6);		// (the game's start: button 1, fire; NES Start: START, the Atari's)
 	if (frames >= set_at && (frames - set_at) / 10 < set_n)		// set=: a setting key down, 10 frames
 		skstat &= 0xFB, kbcode = set_k[(frames - set_at) / 10].code;
 	for (int q = 0; q < 2; q++) {		// enc=, enc2=: the encoders' lines now, from the beam's time (mirrored at rev)
@@ -1562,12 +1573,12 @@ static int ses_end(int r)
 	int keys = set_n + kz * (1 + held), listed = 1;
 	for (int k = 0; cvm && k < VID_WIN_SIZE / 2; k++)
 		listed &= ((uint16_t *)vid_win[3])[k] == k;
-	bool ok = r == 1 && safety == 0 && fok && (cvm ? landed && checked && nkeys == keys && listed : pblank && heap == NES_HEAP) && back && starts == 1 + rs + rb + sl + sp && imgs == 2 + 2 * rs && (!rs || (reset_at >= 0 && vid_seq > reset_seq))
+	bool ok = r == 1 && safety == 0 && fok && (cvm ? landed && checked && nkeys == keys && listed : pblank && (sms || heap == NES_HEAP)) && back && starts == 1 + rs + rb + sl + sp && imgs == 2 + 2 * rs && (!rs || (reset_at >= 0 && vid_seq > reset_seq))
 		&& busy && (miss_f < 0 ? stop_frame >= esc_at && fade_done : stop_frame < 0 && quit_frame >= miss_f)
 		&& (under ? reps > 0 : reps == 0 && (long)(vid_seq >> 1) >= (miss_f < 0 ? key_at - 3 - 2 * (rs + rb + sl + sp) : miss_f - 5))	// (quit=: field 0 starts in frame 3 or 4)
 		&& kok && pok && aok && split && tok && eok;
 	char t[NES_TIME_TEXT], q[48] = "still in its session", rst[80] = "", pd[768];
-	nes_time_text(who[cvm], &ns_time, ns_n, ns_reps(), t, sizeof t);
+	nes_time_text(who, &ns_time, ns_n, ns_reps(), t, sizeof t);
 	if (back_frame >= 0)
 		snprintf(q, sizeof q, "back %ld fields after it", back_frame - quit_frame);
 	if (rs)
@@ -1579,7 +1590,7 @@ static int ses_end(int r)
 		printf("%s on a machine of %s ANTIC, %s GTIA%s: %s, %ld frames (%ld with sound%s), %u fields made, %u played (%ld frames), %ld display lines checked, "
 			"%ld lines' registers by value and cycle; %d keys given to the core (%d wanted), the list %s; VID_START %ld%s (%ld on a bottom), the split %ld times, "
 			"a tag's step %ld (at a field's end %ld), underruns %ld%s (ns_reps %u), frames begun on a bottom %ld, lists wrong %ld, trace entries a field right %ld "
-			"(not %ld), late WSYNC %ld, errors %ld; busy %u us a frame%s%s; QUIT at frame %ld, the core %s\n%s%s%s\n", who[cvm], mpal ? "PAL" : "NTSC", gpal ? "PAL" : "NTSC",
+			"(not %ld), late WSYNC %ld, errors %ld; busy %u us a frame%s%s; QUIT at frame %ld, the core %s\n%s%s%s\n", who, mpal ? "PAL" : "NTSC", gpal ? "PAL" : "NTSC",
 			slow ? " (slow)" : "", r == 1 ? "back to the menu" : "STOPPED", nframes, loud, pd, ns_n, vid_seq >> 1, frames, checked, landed, nkeys, keys,
 			listed ? "whole" : "WRITTEN OVER", starts, rst, rb, splits, tags, ftags, reps, under ? " (wanted)" : "", ns_reps(), bot8, dl_bad, tr_n, tr_bad, late_wsync, errors,
 			mean, busy ? "" : " (not the producer's own)", split ? "" : ", the split NOT its parts", quit_frame, q, fade_done || miss_f >= 0 ? "" : "(the fade didn't end at 0)\n",
@@ -1590,14 +1601,17 @@ static int ses_end(int r)
 	}
 	snprintf(pd + strlen(pd), sizeof pd - strlen(pd), "; the sticks %ld writes, one a line (%ld field ends of %ld), in the pads of the frame whose "
 		"field is %ld to %ld on; set=%d keys; port 1 %s; port 2 %s%s", st_all, st_ends, LN, st_lo, st_hi, set_n, et[0], et[1], eok ? "" : " (an encoder NOT checked)");
-	printf("NES on a machine of %s ANTIC, %s GTIA%s: %s, %ld NES frames (%ld with sound%s), %u fields made, %u played (%ld frames), %ld "
+	char hp[64] = "";
+	if (!sms)
+		snprintf(hp, sizeof hp, "the emulator's RAM %ld bytes (%d wanted); ", heap, NES_HEAP);
+	printf("%s on a machine of %s ANTIC, %s GTIA%s: %s, %ld %s frames (%ld with sound%s), %u fields made, %u played (%ld frames), %ld "
 		"display lines checked; VID_START %ld time%s%s (%ld on a bottom), the split %ld times, a tag's step %ld (at a field's end %ld), underruns %ld%s (ns_reps %u), "
 		"frames begun on a bottom %ld, views' lists wrong %ld, trace entries a field right %ld (not %ld), PRIOR writes %ld (once a field: the "
-		"field's on every line, %ld blank lines of GTIA 10 fields at $81), late WSYNC %ld, errors %ld; the emulator's "
-		"RAM %ld bytes (%d wanted); busy %u us a frame%s%s; QUIT at frame %ld%s, the emulator %s\n%s%s%s\n", mpal ? "PAL" : "NTSC",
-		gpal ? "PAL" : "NTSC", slow ? " (slow)" : "", r == 1 ? "back to the menu" : "STOPPED", nframes, loud, pd, ns_n, vid_seq >> 1, frames,
+		"field's on every line, %ld blank lines of GTIA 10 fields at $81), late WSYNC %ld, errors %ld; %s"
+		"busy %u us a frame%s%s; QUIT at frame %ld%s, the emulator %s\n%s%s%s\n", who, mpal ? "PAL" : "NTSC",
+		gpal ? "PAL" : "NTSC", slow ? " (slow)" : "", r == 1 ? "back to the menu" : "STOPPED", nframes, who, loud, pd, ns_n, vid_seq >> 1, frames,
 		checked, starts, starts == 1 ? "" : "s", rst, rb, splits, tags, ftags, reps, under ? " (wanted)" : "", ns_reps(), bot8, dl_bad, tr_n, tr_bad,
-		prior_writes, pblank, late_wsync, errors, heap, NES_HEAP,
+		prior_writes, pblank, late_wsync, errors, hp,
 		mean, busy ? "" : " (not the producer's own)", split ? ", the split its parts" : ", the split NOT its parts", quit_frame, miss_f < 0 ? "" : " with no STOP (quit=: the marker missed)", q,
 		fade_done || miss_f >= 0 ? "" : "(the fade didn't end at 0)\n", t, ok ? "PASS" : "FAIL");
 	if (*fault)
@@ -1674,10 +1688,12 @@ int main(int argc, char **argv)
 			cyc = atol(argv[i] + 3) % 114;
 		else if (!strcmp(argv[i], "source=nes"))
 			ses = nes = 1, vid_img = nplayer_img, vid_bin = nplayer_bin;
+		else if (!strcmp(argv[i], "source=sms"))
+			ses = nes = sms = 1, who = "SMS", vid_img = nplayer_img, vid_bin = nplayer_bin;
 		else if (!strcmp(argv[i], "source=gb"))
-			ses = 1, cvm = CV_GB, vid_img = gplayer_img, vid_bin = gplayer_bin;
+			ses = 1, cvm = CV_GB, who = "GB", vid_img = gplayer_img, vid_bin = gplayer_bin;
 		else if (!strcmp(argv[i], "source=a26"))
-			ses = 1, cvm = CV_VCS, vid_img = aplayer_img, vid_bin = aplayer_bin;
+			ses = 1, cvm = CV_VCS, who = "A26", vid_img = aplayer_img, vid_bin = aplayer_bin;
 		else if (!strncmp(argv[i], "slow=", 5))
 			slow = atol(argv[i] + 5);
 		else if (!strncmp(argv[i], "quit=", 5))
@@ -1732,7 +1748,7 @@ int main(int argc, char **argv)
 			memcpy(kpad, pk[i].p, 2);
 	kz = !strcmp(key, "key");
 	if (nes && !*file) {
-		printf("SKIP vsim source=nes: set NES_ROM\n");
+		printf("SKIP vsim source=%s_ROM\n", sms ? "sms: set SMS" : "nes: set NES");
 		return 0;
 	}
 	if (!ses) {
@@ -1759,7 +1775,7 @@ int main(int argc, char **argv)
 		FILE *gf = fopen(file, "rb");
 		if (!gf) { perror(file); return 2; }
 		uint32_t size = (uint32_t)fread(g, 1, sizeof g, gf);
-		const char *m = cvm ? NULL : nes_check(g, size);
+		const char *m = cvm | sms ? NULL : nes_check(g, size);
 		fclose(gf);
 		if (m) { printf("%s: %s\n", file, m); return 2; }
 		for (int k = 0; k < NES_SECTORS; k++)
@@ -1768,14 +1784,16 @@ int main(int argc, char **argv)
 		fpal = gpal;
 		pfirst = mpal ? 8 : 16, prows = mpal ? 239 : 224;		// (NES line y on scan line y + 8: NTSC 8-231, PAL 0-238)
 		core0_open(NULL);			// (vid_session_open's model: the windows, the ring, no field)
-		if (cvm) {					// as a second session finds them: the state, the cartridge's RAM and cv full of the last one's
+		memset(state, 0xA5, sizeof state), memset(cram, 0xA5, sizeof cram), memset(&cv, 0xA5, sizeof cv);	// as a second session finds them: the last one's
+		if (sms)
+			m = sms_open(state, cram, list, (uintptr_t)g, size);
+		if (cvm) {
 			uint16_t *l = (uint16_t *)(void *)vid_win[3];
 			for (int k = 0; k < VID_WIN_SIZE / 2; k++)
 				l[k] = k;
-			memset(state, 0xA5, sizeof state), memset(cram, 0xA5, sizeof cram), memset(&cv, 0xA5, sizeof cv);
 			m = cvm == CV_GB ? gb_open(state, cram, l, (uintptr_t)g, size) : vcs_open(state, l, (uintptr_t)g, size);
-			if (m) { printf("%s: %s\n", file, m); return 2; }
 		}
+		if (m) { printf("%s: %s\n", file, m); return 2; }
 		ns_open(bot, vid_bin, cvm ? 3 : 4);
 		memcpy(in_val, (const void *)vpad_irq.raw, RAW_REGS);	// (nothing read yet: ns_open's idle record)
 		if (cvm) {
@@ -1783,11 +1801,11 @@ int main(int argc, char **argv)
 			memcpy(w.raw, in_val, RAW_REGS);
 			if (memcmp(&cv, &w, sizeof w)) { printf("%s: cv isn't as the core's first frame needs it (cv_start)\nFAIL\n", file); return 1; }
 			stripes();
-		} else if (nes_start(g, list, (uintptr_t)g)) { printf("%s: nes_start failed\n", file); return 2; }
+		} else if (!sms && nes_start(g, list, (uintptr_t)g)) { printf("%s: nes_start failed\n", file); return 2; }
 		core1_start();
 		pc = PL(START);
 		S = 0xF0;
-		cvm == CV_GB ? gb_main() : cvm ? vcs_main() : nes_main();	// back once the session has seen QUIT
+		cvm == CV_GB ? gb_main() : cvm ? vcs_main() : sms ? sms_main() : nes_main();	// back once the session has seen QUIT
 		back_frame = frames;
 		for (;;)
 			atari_line();		// on to the OS's cold start: the report
