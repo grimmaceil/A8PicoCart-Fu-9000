@@ -7,7 +7,7 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch `fu9000`. Everything is merged back into it, `release-rc` and the NES version too, and the local `main` follows it (some 300 commits ahead of GitHub's `main`, **not pushed**) |
 | Newest build | **v0.3.29**, commit `14e2f6b`, UF2 md5 `e60c7d1c`: v0.3.28 (the flash's clock pin at 4 mA, slow edges) with the branch `zoom` merged in: Master System games and the aspect view. State: [TEST-LOG.md](TEST-LOG.md) |
-| On the user's cart | **The released v0.3** (md5 `6bdab837`), flashed 2026-12-24 about 16:25 on their word, 251 files the same: BIGRAND108 runs on it on the 800, to PASS $C8 or more ([Open](#open)). No console games start on it: v0.3.29 (`build/a8_pico_cart-v0.3.29.uf2`) goes back after. **The second cart, on USB for any test or build (the user's word): v0.3.29**, 110 files, saved in `.superpowers/cart2-2026-12-24`; the v0.3.21 it had was bad, v0.3.20 too (the user) |
+| On the user's cart | **The released v0.3** (md5 `6bdab837`), flashed 2026-12-24 about 16:18 on their word, 251 files the same: BIGRAND108 runs on it on the 800, to PASS $C8 or more ([Open](#open)). No console games start on it: v0.3.29 (`build/a8_pico_cart-v0.3.29.uf2`) goes back after. **The second cart, on USB for any test or build (the user's word): v0.3.29**, 110 files, saved in `.superpowers/cart2-2026-12-24`; the v0.3.21 it had was bad, v0.3.20 too (the user) |
 | Last build the user tried | v0.3.29 on the 800 (2026-12-24): `Z` works; a Master System game 8,236 fields, 0 underruns; BIGRAND108's first BAD SUM at about PASS $5C ([Open](#open)) |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
 
