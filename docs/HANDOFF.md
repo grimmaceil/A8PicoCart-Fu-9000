@@ -86,7 +86,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 **Being made, each on a branch and folder of its own (the user, 2026-12-23); nothing of them goes into a v0.3.N**
 
 - Sega Master System games in 16 greys, as the NES's: branch `sms`, `..\A8PicoCart-sms`. Designed (`docs/superpowers/specs/2026-12-23-sms-design.md` there): our own core. Built (v0.3.S1, md5 `c5931afb`), every gate passed, not tried on an Atari.
-- A 2:1 zoom (Z) for NES and Master System games, an experiment against the shimmer: branch `zoom`, `..\A8PicoCart-zoom`. Built for the NES (v0.3.Z1, md5 `a2d36618`), every gate passed, not tried on an Atari. On the PC a scroll of 2, 4 or 6 columns a picture loses its shimmer (Contra), one of 1, 3 or 5 gets more (Mario's walk). The user's eyes on the 800 decide.
+- A 2:1 zoom (Z) for NES and Master System games, an experiment against the shimmer: branch `zoom`, `..\A8PicoCart-zoom`. v0.3.Z2 (md5 `8fb388c0`) has it for both and the Master System player with it, every gate and the bench passed 2026-12-24, not tried on an Atari. On the PC a scroll of 2, 4 or 6 columns a picture loses its shimmer (Contra), one of 1, 3 or 5 gets more (Mario's walk). The user's eyes on the 800 decide.
 
 **Next, in the user's order when it comes up**
 
