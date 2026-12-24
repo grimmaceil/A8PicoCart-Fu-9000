@@ -3,7 +3,7 @@ message: >-
   A8PicoCart Fu 9000 is a fork of Robin Edwards' A8PicoCart. It began with
   Atari 400/800 support and went on to one cartridge engine for every Atari
   8-bit computer, disks, a printer and videos, and in the source games of
-  three consoles. If you refer to it, please cite this fork and the original
+  three consoles, a fourth as an experiment. If you refer to it, please cite this fork and the original
   A8PicoCart below.
 title: "A8PicoCart Fu 9000: a multi-cart for the Atari 400, 800, XL and XE"
 type: software
@@ -33,6 +33,9 @@ notes: >-
   Hoedemakers' / PicoPlus-devel's pico-infonesPlus, under the GPL. Game Boy
   (from v0.3.23): Peanut-GB and the projects below it, MIT. Atari 2600 (from
   v0.3.23): this fork's code in the shape of Pi2600, under its GPL version 3.
+  Sega Master System (an experiment, v0.3.S1): this fork's code, its Z80 in
+  the shape of A8Pico-CPM's (MIT), the rest written after reading PiSMS and
+  Gearsystem (GPL version 3).
   Whose work is where, and on what terms: NOTICE.
 references:
   - type: software
@@ -146,6 +149,86 @@ references:
     notes: >-
       What a 2600 does cycle by cycle, and the byte patterns that tell the
       cartridge boards apart; none of its code is copied.
+  - type: software
+    title: A8Pico-CPM
+    authors:
+      - given-names: Juergen
+        family-names: Leber
+    repository-code: "https://github.com/JuergenLeber/A8Pico-CPM"
+    commit: 5b93664
+    license: MIT
+    notes: "The Master System's Z80 is in the shape of its engine/z80.c (sms/UPSTREAM.md)."
+  - type: software
+    title: PiSMS
+    authors:
+      - given-names: Ivan
+        family-names: Vettori
+    repository-code: "https://github.com/ivanvddr/PiSMS"
+    commit: e4e6f8a
+    license: GPL-3.0
+    notes: "The idea of the Master System's tile table."
+  - type: software
+    title: Gearsystem
+    authors:
+      - given-names: Ignacio
+        family-names: Sanchez
+    repository-code: "https://github.com/drhelius/Gearsystem"
+    commit: 113f02e
+    license: GPL-3.0-or-later
+    notes: "Read for the Master System: the order of a line, RESET, PAUSE."
+  - type: software
+    title: MAME
+    authors:
+      - name: "MAME's developers"
+    repository-code: "https://github.com/mamedev/mame"
+    license: BSD-3-Clause
+    notes: "Read for the Master System's VDP and mappers; none of its code is copied."
+  - type: software
+    title: TotalSMS
+    authors:
+      - name: ITotalJustice
+    repository-code: "https://github.com/ITotalJustice/TotalSMS"
+    commit: 05bbb8b
+    license: MIT
+    notes: "The Master System's behaviour compared with it."
+  - type: software
+    title: z80
+    authors:
+      - given-names: Nicolas
+        family-names: Allemand
+        alias: superzazu
+    repository-code: "https://github.com/superzazu/z80"
+    commit: d64fe10
+    license: MIT
+    notes: >-
+      For the Z80's tests only, with the zexdoc and zexall in it, by Frank D.
+      Cringle and J.G. Harston (GPL-2.0-or-later).
+  - type: software
+    title: z80emu
+    authors:
+      - name: "Lin Ke-Fong"
+    repository-code: "https://github.com/anotherlin/z80emu"
+    commit: 1c418fa
+    notes: "zexdoc's clocks, for the Z80's tests only."
+  - type: software
+    title: smsbioses
+    authors:
+      - name: Maxim
+    repository-code: "https://github.com/maxim-zhao/smsbioses"
+    commit: c273af6
+    notes: "The state a Master System's game starts in."
+  - type: webpage
+    title: "SMS Power! Development"
+    authors:
+      - name: "SMS Power!'s authors"
+    url: "https://www.smspower.org/Development/"
+  - type: webpage
+    title: "SMS display timing"
+    authors:
+      - given-names: Charles
+        family-names: MacDonald
+    url: "https://www.smspower.org/forums/8161-SMSDisplayTiming"
+    notes: "And his VDP document, https://www.smspower.org/uploads/Development/msvdp-20021112.txt."
   - type: manual
     title: "Atari 400/800 Home Computer Field Service Manual, FD100001 rev 02"
     authors:

@@ -32,9 +32,9 @@ cp "$OUT/ALPHA.CAR" "$OUT/PACMAN.CAR"; cp "$OUT/SHORT.ATR" "$OUT/DISK1.ATR"; cp 
 # flashfs-n.img: a NES game in the menu (bus_sim.mjs nestest): GAME.NES and tiny.nes, made-up iNES files (a 16K program
 # and 8K of graphics, the pattern's bytes: no game of anyone's), BAD.NES (ALPHA.CAR's bytes: an Atari cartridge
 # renamed), GAME.ROM and GAME.BIN (8K without a header), GAME12.ROM (12K: a 2600's size alone), GAME.FDS and GAME.NSF (not listed); GAME.GB and GAME.GBC (32K, no
-# mapper, the header's sum right), GAME.A26 (4K), and what the menu refuses: BAD.GB (no such sum), BAD.GBC (for the colour
-# machine alone, $C0), BAD.A26 (ALPHA.CAR: no 2600 cartridge's size). By their bytes, whatever the name (v0.3.24): NES.BIN (GAME.NES's), GB.ROM
-# (GAME.GB's with the logo's first bytes)
+# mapper, the header's sum right), GAME.A26 (4K), GAME.SMS (32K), and what the menu refuses: BAD.GB (no such sum), BAD.GBC (for the colour
+# machine alone, $C0), BAD.A26, BAD.SMS (ALPHA.CAR: no 2600 cartridge's size, no multiple of 8K). By their bytes, whatever the name (v0.3.24): NES.BIN
+# (GAME.NES's), GB.ROM (GAME.GB's with the logo's first bytes), SMS.BIN (GAME.SMS's with TMR SEGA at $7FF0)
 python3 - "$OUT" <<'PY'
 import sys
 o = sys.argv[1] + '/'
@@ -54,9 +54,11 @@ open(o + 'GB.ROM', 'wb').write(g[:0x104] + bytes.fromhex('CEED6666CC0D000B') + g
 open(o + 'NES.BIN', 'wb').write(open(o + 'GAME.NES', 'rb').read())
 open(o + 'BAD.GB', 'wb').write(pat)
 open(o + 'GAME.A26', 'wb').write(pat[:4096])
+open(o + 'GAME.SMS', 'wb').write(pat)
+open(o + 'SMS.BIN', 'wb').write(pat[:0x7FF0] + b'TMR SEGA' + pat[0x7FF8:])
 PY
-cp "$OUT/ALPHA.CAR" "$OUT/BAD.NES"; cp "$OUT/ALPHA.CAR" "$OUT/BAD.A26"
-( cd "$OUT" && ./mkflashfs "$HERE/sim/flashfs-n.img" GAME.NES tiny.nes BAD.NES GAME.ROM GAME.BIN GAME12.ROM GAME.FDS GAME.NSF GAME.GB GAME.GBC GAME.A26 BAD.GB BAD.GBC BAD.A26 NES.BIN GB.ROM > /dev/null )
+for n in BAD.NES BAD.A26 BAD.SMS; do cp "$OUT/ALPHA.CAR" "$OUT/$n"; done
+( cd "$OUT" && ./mkflashfs "$HERE/sim/flashfs-n.img" GAME.NES tiny.nes BAD.NES GAME.ROM GAME.BIN GAME12.ROM GAME.FDS GAME.NSF GAME.GB GAME.GBC GAME.A26 GAME.SMS BAD.GB BAD.GBC BAD.A26 BAD.SMS NES.BIN GB.ROM SMS.BIN > /dev/null )
 # flashfs-big.img: seven made-up cartridges over 128K (CAR types 30, 31, 32, 42, 61, 64, 75:
 # bigcart.h), each payload byte BIGPAT of its place (bus_sim.mjs has the same
 # rule, so no file of anyone's is needed)
@@ -253,11 +255,12 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_vpad.c" "$FW/vpad.c" 
 "$OUT/test_vpad"
 # what the Game Boy and the 2600 share (cvideo.c: the lists, the records), their player (cplayer.asm: every write by value and
 # cycle), then the cores (FW/gb, FW/vcs) on the host and as Cortex-M0+ code in rp2040js, the speed gate too: made-up games against
-# models; the free test ROMs, the user's games (GB_DIR, A26_DIR): SKIP without them. The arm compiler and node: tests/cores/run.sh
+# models; the free test ROMs, the user's games (GB_DIR, A26_DIR): SKIP without them. The arm compiler and node: tests/cores/run.sh.
+# The Master System's (FW/sms) the same way: its Z80 (ZEX: zexdoc and zexall), its core on the NES's hooks (SMS_ROM, SMS_DIR)
 gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_cvideo.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_cvideo"
 "$OUT/test_cvideo"
 python3 "$HERE/test_cplayer.py"
-for t in "cores/run.sh self" gb/run_gb.sh vcs/run_vcs.sh; do
+for t in "cores/run.sh self" gb/run_gb.sh vcs/run_vcs.sh sms/run_zex.sh sms/run_sms.sh; do
 	bash "$HERE"/$t > "$OUT/core.log" 2>&1 || { echo "$t: FAIL"; cat "$OUT/core.log"; exit 1; }
 	grep SKIP "$OUT/core.log" || true
 	echo "$t: PASS"
@@ -310,7 +313,7 @@ python3 "$HERE/video/mkclip.py" "$OUT/g25p" pal fps=25 grey packed
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_video.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_video"
 "$OUT/test_video" "$OUT/clip" "$OUT/clipp" "$OUT/c25" "$OUT/c30p" "$OUT/c15" "$OUT/c24p" "$OUT/k30" "$OUT/k25p" "$OUT/g30" "$OUT/g25p" > "$OUT/test_video.log" || { grep FAIL "$OUT/test_video.log" | head -20; tail -1 "$OUT/test_video.log"; exit 1; }
 tail -1 "$OUT/test_video.log"
-# (vsim links the NES emulator too, for source=nes below: its five units as run_nes_host.sh builds them; and the two cores)
+# (vsim links the NES emulator too, for source=nes below: its five units as run_nes_host.sh builds them; and the other three cores)
 mkdir -p "$OUT/vsimo"
 for u in infones/InfoNES infones/K6502 infones/InfoNES_pAPU nes_mapper0 nes_port; do
 	g++ -std=gnu++17 -O2 -DNDEBUG -I"$HERE/nes/shim" -I"$FW/nes" -I"$FW/nes/infones" -I"$FW/nes/shim" -I"$FW" \
@@ -319,7 +322,7 @@ done
 for u in "$HERE/video/vsim.c" "$FW/nes_video.c" "$FW/cvideo.c" "$FW/vpad.c" "$FW/video.c" "$FW/inflate.c"; do
 	gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/vsimo/$(basename "$u" .c).o"
 done
-for u in "$FW"/gb/*.c "$FW"/vcs/*.cpp; do gcc -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/vsimo/$(basename "${u%.*}").o"; done
+for u in "$FW"/gb/*.c "$FW"/sms/*.c "$FW"/vcs/*.cpp; do gcc -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/vsimo/$(basename "${u%.*}").o"; done
 g++ "$OUT/vsimo"/*.o -lm -o "$OUT/vsim"
 runs=0
 vsim() {
@@ -444,12 +447,25 @@ for args in "600 key=esc" "600 machine=pal key=esc" "600 reset=300 key=esc" "600
 	"$OUT/vsim" "$NES_ROM" $args source=nes > "$OUT/vsim.log" || { echo "vsim source=nes $args: FAIL"; cat "$OUT/vsim.log"; exit 1; }
 	grep -v "^frame [0-9]*:" "$OUT/vsim.log" | head -1		# (a fault's case: its own frames' errors first)
 done
+# the Master System's on the same Atari (vsim.c, source=sms): the NES's player and checks with the real core, on made-up games: line
+# interrupts, 224 lines, both pads and the 1 MB on the four machines; then, on both ANTICs, what source=nes has above
+mkdir "$OUT/cv"
+python3 "$HERE/sms/mksms.py" "$OUT/cv" > /dev/null
+runs=0
+for machine in ntsc pal; do
+	for gtia in ntsc pal; do for g in split tall drop keys pak4; do vsim "$OUT/cv/$g.sms" 600 key=esc source=sms machine=$machine gtia=$gtia; done; done
+	for args in "600 key=esc "{reset=300{,.230},slow={20000,16000},pause=400,fault={{drop,dup}clock@100:{150,230},slip@100,{missplit,dupsplit,missend}@100}} \
+			"600 "{float=100.50.37,quit=100,key=p} "600 enc=t:600:-400@300 set=t" "600 enc=d:64 set=d" \
+			"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,option,key,joy2,joy3,joy2b,joy3b}" held"; do
+		vsim "$OUT/cv/split.sms" $args source=sms machine=$machine
+	done
+done
+echo "vsim source=sms: PASS ($runs runs on both ANTICs, five games with both GTIAs)"
 # the Game Boy's and the 2600's sessions on the same Atari (vsim.c, source=gb, a26): the real cores and session.h, the colour player,
 # on made-up games. First four controls, a line of the firmware changed in a copy, each to fail with its own message: cv_start
 # left out, two pictures in turn, two colours swapped in the records, the other zoom's list. Then both on the four machines, and on
 # both ANTICs what source=nes has above, RESET, the button and the slips in the bottom half too, core 1's first VID_START missed,
 # the core's keys: Z, - and = in play, Z in a pause
-mkdir "$OUT/cv"
 python3 "$HERE/gb/mkgb.py" "$OUT/cv" > /dev/null
 python3 "$HERE/vcs/mka26.py" "$OUT/cv" > /dev/null
 control() {		# FILE SED MESSAGE

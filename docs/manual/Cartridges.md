@@ -21,7 +21,8 @@ cart goes by what is in the file, not by its name:
   file that starts with `CART` but doesn't fit that gives `CAR file is
   wrong size`.
 - **A NES or Game Boy game** named `.BIN`, `.ROM` or `.CAR` is known by its own
-  header and plays at once (v0.3.24).
+  header and plays at once (v0.3.24); in v0.3.S1, an experiment, also
+  [a Master System game](Master-System-Games.md).
 - **A file without a header** (a `.CAR` without one too) can be any type of
   its size: an 8K dump could be a standard 8K cartridge, an OSS 8K, a
   Phoenix ..., or an Atari 2600's. The menu

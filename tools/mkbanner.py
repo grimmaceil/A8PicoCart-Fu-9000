@@ -79,7 +79,7 @@ GLYPH = {
     'T': '###.#..#..#..#.', 'V': '#.##.##.##.#.#.', '.': '....#', ' ': '.....',
     '0': '####.##.##.####', '1': '.#.##..#..#.###', '2': '###..#####..###', '3': '###..####..####',
     '4': '#.##.####..#..#', '5': '####..###..####', '6': '####..####.####', '7': '###..#..#..#..#',
-    '8': '####.#####.####', '9': '####.####..####',
+    '8': '####.#####.####', '9': '####.####..####', 's': '.###...#...###.',	# (s: the version's S, the art's is the 5's very pixels)
 }
 
 
@@ -449,7 +449,7 @@ def c_bytes(data):
 
 
 def banner_h(bin, ver_value):
-    font = '0123456789V.'
+    font = '0123456789Vs.'
     lines = ["// The menu's banner (CART_CMD_BANNER): made by tools/mkbanner.py from",
              "// tools/banner/banner-320x40.png and source/Atari Boot ROM/banner.asm. Don't edit.",
              '#ifndef BANNER_H', '#define BANNER_H',
@@ -458,12 +458,12 @@ def banner_h(bin, ver_value):
              '#define BANNER_VER_X\t%d\t// the version, drawn by the cart: from this mode E pixel, lines 0-4,' % VER_X,
              '#define BANNER_VER_VALUE\t%d\t// ... in this colour register (COLPF0 + value - 1),' % ver_value,
              '#define BANNER_VER_W\t%d\t// ... in at most this many pixels (black in the art)' % VER_W,
-             "#define BANNER_GLYPHS\t\"%s\"\t// its font: each glyph's width, then its 5 rows (bit 0 the rightmost pixel)" % font,
+             "#define BANNER_GLYPHS\t\"%s\"\t// its font: each glyph's width, then its 5 rows (bit 0 the rightmost pixel)" % font.upper(),
              'static const unsigned char banner_glyph[%d][6] = {' % len(font)]
     for ch in font:
         w, g = gw(ch), GLYPH[ch]
         rows = [int(g[r * w:(r + 1) * w].replace('#', '1').replace('.', '0'), 2) for r in range(5)]
-        lines.append('  { %d, %s },\t// %s' % (w, ', '.join('0x%02x' % v for v in rows), ch))
+        lines.append('  { %d, %s },\t// %s' % (w, ', '.join('0x%02x' % v for v in rows), ch.upper()))
     lines += ['};', 'static const unsigned char banner_bin[BANNER_LEN] = {'] + c_bytes(bin)
     lines[-1] = lines[-1].rstrip(',')
     lines += ['};', '#endif', '']

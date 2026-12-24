@@ -6,9 +6,9 @@
   python tests/bench.py all --uf2 FILE [--map FILE]    both
   python tests/bench.py ghdl [--dry]                   the video player on the MiSTer fault core in GHDL (tests/ghdl),
                                                        NTSC and PAL; --dry: the plan alone, no ssh, no log
-  python tests/bench.py cores --core PROG --roms DIR   the speed gate (tests/cores/arm.mjs) of a Game Boy or 2600 core on every
+  python tests/bench.py cores --core PROG --roms DIR   the speed gate (tests/cores/arm.mjs) of a Game Boy, 2600 or Master System core on every
                      [--frames N] [--only TEXT]        ROM in DIR (or those with TEXT in the name), a job each. PROG: run.sh's BIN
-  python tests/bench.py video --uf2 FILE --runs FILE   tests/sim/video_sim.mjs (a NES, Game Boy or 2600 game, a video, on the real UF2), a job a
+  python tests/bench.py video --uf2 FILE --runs FILE   tests/sim/video_sim.mjs (a NES, Game Boy, 2600 or Master System game, a video, on the real UF2), a job a
                                                        line: its arguments after the map, tab between (IMAGE GAME host=... machine=...)
   --hosts FILE: the bench's machines (default .superpowers/bench-hosts.json, outside git)
   --map: default the UF2's name with .elf.map
@@ -28,7 +28,8 @@ it in the cart's own <root>/ghdl: core (a fresh copy of the tree), llvm (the bui
 run: core.trace stays there; only check_video.py's text comes back).
 
 cores: PROG.bin and PROG.sym (made here: BIN=PROG tests/cores/run.sh gb|vcs arm ROM 2) and the ROMs go to each host's fw/, which
-the next run takes away. A ROM the core refuses is counted and named, not unexpected: read that list.
+the next run takes away. For .sms files PROG is the program tests/sms/run_sms.sh builds, m0.bin and m0.sym (it doesn't keep them yet).
+A ROM the core refuses is counted and named, not unexpected: read that list.
 
 video: every argument that is a file or folder here goes to the hosts' fw/v/<run>/ (a WSL path as //wsl.localhost/Ubuntu/...); of
 host=fNNN-a.pgm its -b.pgm too, of a clip its .expect; and the two OS ROMs (reset=, button=: the OS's own cold start). A run is one thread for minutes: the host with the fastest thread stands first in the hosts file.
@@ -139,7 +140,7 @@ def main():
     if a.suite == 'cores':	# (the ROMs by number: no name has to pass a shell or a file system)
         if not (a.core and a.roms):
             ap.error('cores needs --core and --roms')
-        roms = [f for f in sorted(os.listdir(a.roms)) if a.only in f and f.lower().endswith(('.gb', '.gbc', '.a26', '.bin'))]
+        roms = [f for f in sorted(os.listdir(a.roms)) if a.only in f and f.lower().endswith(('.gb', '.gbc', '.a26', '.bin', '.sms'))]
         if not roms:
             sys.exit('bench: no ROM in %s' % a.roms)
         fw = [(a.core + x, 'fw/core' + x) for x in ('.bin', '.sym')] + [(os.path.join(a.roms, f), 'fw/roms/%d' % i) for i, f in enumerate(roms)]
@@ -163,8 +164,8 @@ def main():
     if a.suite == 'ghdl':
         jobs = [dict(suite='ghdl', n=i + 1, key='ghdl %s %d' % g, std=g[0], cycles=g[1]) for i, g in enumerate(GHDL)]
     if a.suite == 'cores':
-        jobs = [dict(suite='cores', n=i + 1, key='cores ' + f, rom=f, argv=['node', 'arm.mjs', '../../fw/core', '../../fw/roms/%d' % i, a.frames, '4', '1:r=1'])
-                for i, f in enumerate(roms)]
+        jobs = [dict(suite='cores', n=i + 1, key='cores ' + f, rom=f, argv=['node', 'arm.mjs', '../../fw/core', '../../fw/roms/%d' % i, a.frames, '4',
+                '' if f.lower().endswith('.sms') else '1:r=1']) for i, f in enumerate(roms)]	# (random play: sms/host.c's own is no script)
     if a.suite == 'video':
         jobs = [dict(suite='video', n=i + 1, key='video ' + ' '.join(os.path.basename(x) for x in names[i]), argv=['node', 'video_sim.mjs', '../../fw/fw.uf2', '../../fw/fw.elf.map'] + r)
                 for i, r in enumerate(runs)]

@@ -1,7 +1,7 @@
 /**
  * A console's game on the cart, core 0's side (session.h; the NES's nes_video.h, the Game Boy's and the 2600's
- * cvideo.h): the menu's test for its file (is_game_file), OPEN_ITEM's open (game_open), ACTIVATE's run (game_run), the
- * cores' ends over session.h's field loop. The core on core 0, the video player's transport. A file of its own, out of atari_cart.c (Task
+ * cvideo.h, the Master System's sms/sms.h): the menu's test for its file (is_game_file), OPEN_ITEM's open
+ * (game_open), ACTIVATE's run (game_run), the cores' ends over session.h's field loop. The core on core 0, the video player's transport. A file of its own, out of atari_cart.c (Task
  * MOVE): GCC numbers a file's constant labels (.LCn) in the order it makes them, the numbers of emulate_atr400's six
  * order its spill slots (D2's report), and every NES edit there moved them (tests/engine_identity.py). From
  * atari_cart.c: the arena, the volume, errorBuf, the transport (the vid_* state, vid_session_open, video_core1,
@@ -29,6 +29,7 @@
 #include "cplayer.h"
 #include "arena.h"
 #include "vpad.h"
+#include "sms/sms.h"
 
 // atari_cart.c's (vsim.c has its own of the vid_* set: no header has them). cart_ram is a word as defined (GCC aligns
 // an ARM global array to 4, arena.h's places are words); an extern of chars alone, and the M0+ (no unaligned access)
@@ -50,25 +51,27 @@ static uint8_t vid_in[RAW_REGS];	// the session's inputs, the record: a snapshot
 
 #include "session.h"
 
-_Static_assert(AR_NES_HEAP + CV_HEAP <= AR_VT, "a core's state below the trace (arena.h has only a copy of the number)");
+_Static_assert(AR_NES_HEAP + CV_HEAP <= AR_VT && SMS_RAM == 16384,
+	"a core's state below the trace, a Master System cartridge's RAM below the menu's work area (arena.h has only copies of the numbers)");
 
-// The machines, in CV_*'s order: their files' extension (a fourth: the Game Boy's other), in the time file their name;
-// that file; the biggest game, and what the menu says of a bigger one (the other refusals: nes_check, gb_open, vcs_open)
-static const char ext[4][4] = {"NES", "GB", "A26", "GBC"};
-static const struct { const char *time; uint32_t max; const char *big; } mc[3] = {{"/NESTIME.TXT", NES_FILE_MAX, "NES: file too big for the cart"},
-	{"/GBTIME.TXT", 2 << 20, "GB: over 2 MB"}, {"/A26TIME.TXT", 512 << 10, "A26: over 512K"}};
+// The machines, in CV_*'s order: their files' extension (a fifth: the Game Boy's other), in the time file their name;
+// that file; the biggest game, and what the menu says of a bigger one (the other refusals: nes_check, gb_open, vcs_open, sms_open)
+static const char ext[5][4] = {"NES", "GB", "A26", "SMS", "GBC"};
+static const struct { const char *time; uint32_t max; const char *big; } mc[4] = {{"/NESTIME.TXT", NES_FILE_MAX, "NES: file too big for the cart"},
+	{"/GBTIME.TXT", 2 << 20, "GB: over 2 MB"}, {"/A26TIME.TXT", 512 << 10, "A26: over 512K"}, {"/SMSTIME.TXT", 1 << 20, "SMS: over 1 MB"}};
 static uint8_t mach;	// the session's, CV_*
 
 // a console's game, by its name alone: its machine + 1, else 0. A .BIN or .ROM is the Atari computer's, though most 2600 files are named so (nearly
 // all their sizes are its cartridges' too): its type list has a line for them (bigcart.h's PICK_VCS)
 int is_game_file(char *filename) {
-	for (int i = 0; i < 4; i++)
+	for (int i = 0; i < 5; i++)
 		if (strcasecmp(get_filename_ext(filename), ext[i]) == 0)
-			return i < 3 ? i + 1 : CV_GB + 1;
+			return i < 4 ? i + 1 : CV_GB + 1;
 	return 0;
 }
 
-// ... a file of another name, by its bytes (v0.3.24): "NES", $1A, or a Game Boy's logo at $104, its first eight; at the file's start again after it
+// ... a file of another name, by its bytes (v0.3.24): "NES", $1A, a Game Boy's logo at $104, its first eight, or a Master System's
+// "TMR SEGA" at $7FF0 (a shorter file: nothing is read there, b stays as it was); at the file's start again after it
 int game_magic(FIL *f)
 {
 	uint8_t b[8] = {0};
@@ -78,13 +81,16 @@ int game_magic(FIL *f)
 	int m = !memcmp(b, "NES\x1A", 4) ? CV_NES + 1 : 0;
 	f_lseek(f, 0x104);
 	f_read(f, b, 8, &br);
+	m = m ? m : !memcmp(b, "\xCE\xED\x66\x66\xCC\x0D\x00\x0B", 8) ? CV_GB + 1 : 0;
+	f_lseek(f, 0x7FF0);
+	f_read(f, b, 8, &br);
 	f_rewind(f);
-	return m ? m : !memcmp(b, "\xCE\xED\x66\x66\xCC\x0D\x00\x0B", 8) ? CV_GB + 1 : 0;
+	return m ? m : !memcmp(b, "TMR SEGA", 8) ? CV_SMS + 1 : 0;
 }
 
 // the emulator's ends (nes_video.h): its RAM from AR_NES_HEAP on (arena.h: the session's places), never freed
 // (game_open sets nes_heap); the rest session.h's. The four a line calls in the picture, sound and line set
-// (NES_RAM: RAM in a session), as their callers
+// (NES_RAM: RAM in a session), as their callers. The Master System's core calls the same (.ov_hip, memmap_custom.ld): to the field loop it is a NES
 static uint8_t *nes_heap;
 void *nes_alloc(unsigned n) { void *p = nes_heap; nes_heap += n; return p; }
 void NES_RAM(nes_line)(int y, const uint16_t *px) { ns_line(y, px, nes_pack); }
@@ -106,11 +112,13 @@ int cv_frame(void) { return frame(mach, NULL, 1); }
 // FatFs's one-byte read a sector, FF_FS_TINY's fil.sect its place, 2 bytes a sector at cart_ram's start, the sums at
 // the menu's setup, then the cart's passes at 125 MHz through the uncached window: "Flash check failed" and the
 // rest are the cart's messages; its places, the list and bc_env_t, arena.h's assert), the list to the NES row's
-// place, the feed forgotten (no read-ahead for it), the emulator's RAM code copied in (ov_load(nes): .ov_nes, at the
+// place, the feed forgotten (no read-ahead for it), the emulator's RAM code copied in (ov_load: .ov_hip, .ov_nes, at the
 // menu's flash clock, before nes_start, the emulator's first code), the emulator reset on the list (nes_start: the
 // program's and the graphics' views, both read in place), then the transport (vid_session_open) and the NES's part
 // of it (ns_open: the bottoms, two slots a field, session.h). The file isn't written while a session runs (no
 // flash write until core 1 is stopped), so the list holds. 0, or -1 with a message in msg (31 characters).
+// A .SMS: the same way, places and player; for .ov_nes its core whole in RAM (.ov_sms), for nes_start sms_open, which refuses a file with only the
+// list written; the cartridge's RAM behind the list.
 // A .GB, .GBC, .A26: the same feed; its list at AR_GB_RAM while the windows are cleared, then in the fourth window's
 // place (arena.h); the core whole in RAM (.ov_gb, .ov_vcs) before its open, which checks the file first and refuses it
 // with nothing written: then no session, so no trace. The menu's work area (errorBuf's message; path is on the
@@ -146,14 +154,20 @@ int game_open(const char *path, char *msg)
 	bigcart_forget();
 	f_close(&fil);
 	uint8_t *heap = &cart_ram[AR_NES_HEAP];
-	if (!m && mach == CV_NES) {
+	if (!m && (mach == CV_NES || mach == CV_SMS)) {
 		uint16_t *list = (uint16_t *)(void *)&cart_ram[AR_NES_SEC];
 		memcpy(list, cart_ram, NES_SECTORS * 2);	// (before the windows go over it)
-		nes_heap = heap;
-		ov_load(nes);		// the picture, sound and line set (nes_video.h's NES_RAM) into RAM before the emulator runs any of it
-		if (nes_start(hdr, list, base))
-			m = "NES: mapper not supported";
-		else {
+		ov_load(hip);		// the picture, sound and line set (nes_video.h's NES_RAM) into RAM before the emulator runs any of it
+		if (mach == CV_SMS) {
+			ov_load(sms);
+			m = sms_open(heap, &cart_ram[AR_NES_END], list, base, size);
+		} else {
+			nes_heap = heap;
+			ov_load(nes);
+			if (nes_start(hdr, list, base))
+				m = "NES: mapper not supported";
+		}
+		if (!m) {
 			vid_session_open(nplayer_img, nplayer_bin);		// the NES player (nplayer.asm: HIP's registers, the inputs, no key stop, the split)
 			ns_open(&cart_ram[AR_NES_BOT], nplayer_bin, 4);
 		}
@@ -180,7 +194,7 @@ int game_open(const char *path, char *msg)
 }
 
 // ACTIVATE after game_open: core 1 serves the player, core 0 runs the game's core until the session's QUIT; then
-// /NESTIME.TXT, /GBTIME.TXT or /A26TIME.TXT. The flash stays at the menu's 62.5 MHz: at 125 (to v0.0.25; the chip is rated 108) it stopped
+// /NESTIME.TXT, /GBTIME.TXT, /A26TIME.TXT or /SMSTIME.TXT. The flash stays at the menu's 62.5 MHz: at 125 (to v0.0.25; the chip is rated 108) it stopped
 // answering minutes into a game on the user's 800, every read 0, and core 0 ran into a fault (/VIDTRACE.TXT,
 // 2026-12-23). An 8-byte cache miss is 28 flash clocks: ~0.22 us more each, ~1.2 ms a frame in Super Mario Bros 3
 // (5,000 misses; INFERRED). In flash, as game_open
@@ -197,6 +211,7 @@ void game_run(void)
 	case CV_NES: nes_main(); break;
 	case CV_GB: gb_main(); break;
 	case CV_VCS: vcs_main(); break;
+	case CV_SMS: sms_main(); break;
 	}
 	if (A8_LOG) {		// the normal end: no trace for the next start, the FIFO the SDK's again
 		irq_set_enabled(SIO_IRQ_PROC0, false);

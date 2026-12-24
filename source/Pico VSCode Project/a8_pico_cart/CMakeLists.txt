@@ -48,7 +48,7 @@ endif()
 pico_define_boot_stage2(a8_boot2 ${CMAKE_CURRENT_SOURCE_DIR}/boot2_a8picocart.S)
 pico_set_boot_stage2(a8_pico_cart a8_boot2)
 
-# memmap_custom.ld = SDK default + RAM code by state (three slots, a set loaded when its state starts: atari_cart.h's ov_load)
+# memmap_custom.ld = SDK default + RAM code by state (four slots, a set loaded when its state starts: atari_cart.h's ov_load)
 pico_set_linker_script(a8_pico_cart ${CMAKE_CURRENT_SOURCE_DIR}/memmap_custom.ld)
 
 target_sources(a8_pico_cart PUBLIC
@@ -91,6 +91,8 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/gb/gb_core.c
     ${CMAKE_CURRENT_LIST_DIR}/gb/gb_apu.c
     ${CMAKE_CURRENT_LIST_DIR}/vcs/vcs_core.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/sms/sms_core.c
+    ${CMAKE_CURRENT_LIST_DIR}/sms/sms_z80.c
 ) 
 
 # the emulator's units as upstream builds them: NDEBUG and its four warnings off (its CMakeLists.txt)
@@ -108,12 +110,14 @@ set_source_files_properties(
 # SORT_BY_NAME's per-variable order for one input section: every RAM address after it may move (engine_identity)
 set_property(SOURCE ${CMAKE_CURRENT_LIST_DIR}/nes/infones/K6502.cpp APPEND PROPERTY COMPILE_OPTIONS "-fno-data-sections;-fsection-anchors")
 
-# the Game Boy's and the 2600's cores lie wholly in RAM (.ov_gb, .ov_vcs): -O2, as their speed gates build them (tests/cores/run.sh), not
-# the release build's -O3: that fits too (the 2600's then ends about 3K below 0x20040000), but the gates don't measure it
+# the Game Boy's, the 2600's and the Master System's cores lie wholly in RAM (.ov_gb, .ov_vcs, .ov_sms): -O2, as their speed gates build them
+# (tests/cores/run.sh, tests/sms/run_sms.sh), not the release build's -O3, which the gates don't measure
 set_source_files_properties(
     ${CMAKE_CURRENT_LIST_DIR}/gb/gb_core.c
     ${CMAKE_CURRENT_LIST_DIR}/gb/gb_apu.c
     ${CMAKE_CURRENT_LIST_DIR}/vcs/vcs_core.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/sms/sms_core.c
+    ${CMAKE_CURRENT_LIST_DIR}/sms/sms_z80.c
     PROPERTIES COMPILE_OPTIONS "-O2"
 )
 

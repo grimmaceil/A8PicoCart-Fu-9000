@@ -72,9 +72,9 @@ SECTIONS
         /* TODO revisit this now memset/memcpy/float in ROM */
         /* bit of a hack right now to exclude all floating point and time critical (e.g. memset, memcpy) code from
          * FLASH ... we will include any thing excluded here in .data below by default
-         * (A8PicoCart: the game cores' files are left out here, in .rodata and in .data: .ov_gb and .ov_vcs take them) */
+         * (A8PicoCart: the game cores' files are left out here, in .rodata and in .data: .ov_gb, .ov_vcs and .ov_sms take them) */
         *(.init)
-        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj) .text*)
+        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj) .text*)
         *(.fini)
         /* Pull all c'tors into .text */
         *crtbegin.o(.ctors)
@@ -94,7 +94,7 @@ SECTIONS
     } > FLASH
 
     .rodata : {
-        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj) .rodata*)
+        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj) .rodata*)
         . = ALIGN(4);
         *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.flashdata*)))
         . = ALIGN(4);
@@ -128,14 +128,14 @@ SECTIONS
     } > RAM
 
     /* A8PicoCart: RAM code by state (docs/superpowers/specs/2026-12-19-cart-ram-shrink-design.md §13). Two slots
-       (the games' is a third, past .bss), each an OVERLAY: its sets share its address and load from their own place in
+       (the games' two are past .bss), each an OVERLAY: its sets share its address and load from their own place in
        flash; ov_load (atari_cart.h) copies a set in before any of it runs, never while code of that slot runs on
        either core. A set is picked by its functions' input sections (__not_in_flash_func's .time_critical.<f>;
        __ram_deferred_func's, BC_RAM's, FT_RAM's and bc800.S's .ram_deferred.<f>) or, a game core's, its files. ld
        gives a section to its first match: the slots come before .data, whose *(.time_critical*) *(.ram_deferred*)
        keep the rest resident, crt0's copy: the fault path, the SDK's flash writes and mutexes (they run with XIP
        off), bc_ssi, bc_leave, bc8_preflight (a cart's, an XEX's and a game's load, USB's flash test), and a RAM function given
-       no set here (the games' slot comes after .data, so .data leaves their files out). NOCROSSREFS: a call from one
+       no set here (the games' slots come after .data, so .data leaves their files out). NOCROSSREFS: a call from one
        set into another of its slot fails the link. Every input section here is 4-aligned (every bus loop's also
        a multiple of 4 long): each function keeps its address mod 4, so every pc-relative offset (tests/engine_identity.py) */
     OVERLAY : NOCROSSREFS {
@@ -171,9 +171,9 @@ SECTIONS
         *(.ram_deferred*)	/* A8PicoCart: what no set above took (bigcart.c's bc_ssi, bc_leave, bc8_preflight): resident */
 
         /* remaining .text and .rodata; i.e. stuff we exclude above because we want it in RAM */
-        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj) .text*)
+        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj) .text*)
         . = ALIGN(4);
-        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj) .rodata*)
+        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj) .rodata*)
         . = ALIGN(4);
 
         *(.data*)
@@ -278,23 +278,29 @@ SECTIONS
         __HeapLimit = .;
     } > RAM
 
-    /* A8PicoCart: the game slot, a third as the two above, in RAM past .bss and the empty heap (PICO_HEAP_SIZE 0: no
-       malloc, so nothing grows into it): one machine's set, copied from flash by game_open (ov_load, atari_cart.h),
+    /* A8PicoCart: the games' two slots, as the two above, in RAM past .bss and the empty heap (PICO_HEAP_SIZE 0: no
+       malloc, so nothing grows into it): HIP's set, then one machine's, copied from flash by game_open (ov_load, atari_cart.h),
        not by crt0 (its copy runs at the ring oscillator's clock before the 400/800's cartridge check): only that
-       machine's session runs it, never between bc_ssi and a bus loop. Calls into flash (the NES's 6502, the SDK's
+       machine's session runs them, never between bc_ssi and a bus loop. Calls into flash (the NES's 6502, the SDK's
        divide and memset, the once-a-frame code) go through ld's veneers, which ld puts in the set that calls */
+    OVERLAY : {
+        /* the line, sound and clock of HIP's picture (nes_video.h's NES_RAM), the NES's and the Master System's: a slot of its own in front of the
+           machines', since sets of one slot may not call each other */
+        .ov_hip { __slot_ov_hip = .; *(.nes_ram.nes_line*) *(.nes_ram.nes_pack*) *(.nes_ram.nes_sound) *(.nes_ram.nes_mark) *(.nes_ram.nes_level) . = ALIGN(4); }
+    } > RAM AT > FLASH
     OVERLAY : NOCROSSREFS {
-        /* the NES's picture, sound and line set (Task C1; nes_video.h's NES_RAM: input sections .nes_ram.<f>, a name
+        /* the rest of the NES's picture, sound and line set (Task C1; nes_video.h's NES_RAM: input sections .nes_ram.<f>, a name
            neither .text*'s nor .data's *(.time_critical*) takes) */
         .ov_nes { __slot_ov_nes = .; *(.nes_ram.*) . = ALIGN(4); }
-        /* the Game Boy's and the 2600's cores whole, code and constants, by file as .ov_usb (so left out of .text,
+        /* the Game Boy's, the 2600's and the Master System's cores whole, code and constants, by file as .ov_usb (so left out of .text,
            .rodata and .data above). Their variables are everyone's (.data, .bss: crt0 sets them once, not each
            session); no C++ constructor: crt0 would run it before the set is in */
         .ov_gb { __slot_ov_gb = .; *gb_core.c.obj(.text* .rodata*) *gb_apu.c.obj(.text* .rodata*) . = ALIGN(4); }
         .ov_vcs { __slot_ov_vcs = .; *vcs_core.cpp.obj(.text* .rodata*) . = ALIGN(4); }
+        .ov_sms { __slot_ov_sms = .; *sms_core.c.obj(.text* .rodata*) *sms_z80.c.obj(.text* .rodata*) . = ALIGN(4); }
     } > RAM AT > FLASH
     /* (. after an overlay is its largest set's end, whichever that is) */
-    ASSERT(. <= ORIGIN(RAM) + LENGTH(RAM), "a game's RAM code (.ov_nes, .ov_gb, .ov_vcs) runs past RAM into SCRATCH_X: core 1's and core 0's stacks")
+    ASSERT(. <= ORIGIN(RAM) + LENGTH(RAM), "a game's RAM code (.ov_hip, then .ov_nes, .ov_gb, .ov_vcs or .ov_sms) runs past RAM into SCRATCH_X: core 1's and core 0's stacks")
 
     /* .stack*_dummy section doesn't contains any symbols. It is only
      * used for linker to calculate size of stack sections, and assign

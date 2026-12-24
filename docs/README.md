@@ -61,6 +61,7 @@ As they were written, by date; each says what was built and what changed since.
 | NES games, the first build | [2026-12-19](superpowers/specs/2026-12-19-nes-grey-first-build-design.md); [the display conversion it started from](nes-display/NES-to-Atari-display-spec.md) | [2026-12-19](superpowers/plans/2026-12-19-nes-grey-first-build.md) |
 | NES cartridges: cycles, boards | [cycles](superpowers/specs/2026-12-21-nes-cycle-budget-notes.md), [board notes](superpowers/specs/2026-12-21-nes-mapper-engine-notes.md), [design](superpowers/specs/2026-12-21-nes-mapper-engine-design.md) | [2026-12-21](superpowers/plans/2026-12-21-ram-then-nes-cartridges.md) |
 | Game Boy and Atari 2600 games | [2026-12-23](superpowers/specs/2026-12-23-gb-2600-design.md) | [2026-12-23](superpowers/plans/2026-12-23-gb-2600.md) |
+| Master System games (branch `sms`, an experiment) | [2026-12-23](superpowers/specs/2026-12-23-sms-design.md) | [2026-12-23](superpowers/plans/2026-12-23-sms.md) |
 
 ## Measurements
 

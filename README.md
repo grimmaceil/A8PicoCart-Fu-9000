@@ -13,6 +13,7 @@ a 400/800, and that was just the beginning:**
 | 5 December, v0.2.2 (released) | On the XL/XE as on the 400/800: disks through the computer's own OS, ten in a list; a printer to files, a text reader, videos, Remember; cartridges over 128K. 48K for a 32K 400/800 |
 | 13 December, v0.3 (released) | One cartridge engine for all machines: 64 types, 2K to 4 MB. The USB drive no longer damages files |
 | 24 December, v0.3.26 (in the source) | Three more consoles: NES, Game Boy and Atari 2600 games. Programs to 4 MB, videos on NTSC and PAL, cartridge files known by what is in them |
+| v0.3.S1, an experiment (branch `sms`) | A fourth console: [Sega Master System games](#master-system-games) in 16 greys, on every machine, 400 to XE. Not tried on an Atari yet |
 
 > **In the source, not released: v0.3.26.** It plays games of three
 > consoles on the Atari, picture and sound: [NES](#nes-games) in grey,
@@ -49,7 +50,7 @@ a 400/800, and that was just the beginning:**
 > plugging it into a PC by USB, and copy the UF2 to the `RPI-RP2` drive
 > that appears. The cart comes back as the `A8-PICOCART` drive: copy your
 > `.CAR`, `.ROM`, `.BIN` (from v0.3.5), `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files
-> there (from v0.3.23's source also `.NES`, `.GB`, `.GBC` and `.A26`), in folders if you like, and eject it before unplugging. **Coming
+> there (from v0.3.23's source also `.NES`, `.GB`, `.GBC` and `.A26`; `.SMS` in v0.3.S1's), in folders if you like, and eject it before unplugging. **Coming
 > from v0.2.2, from upstream's firmware or from any build before v0.2.23,
 > take the [upgrade steps](#upgrading-to-v03) instead:** the drive is made
 > again once before the files go back. Full steps and the md5 check:
@@ -118,7 +119,7 @@ core 1 serves its picture and sound through the cart's video transport to a
   `docs/superpowers/plans/2026-12-19-nes-grey-first-build.md` and
   `docs/superpowers/plans/2026-12-21-ram-then-nes-cartridges.md`.
 - **Licence:** the NES core is GPL; nothing is published until the owner
-  settles the question: [NOTICE](NOTICE), section 7.
+  settles the question: [NOTICE](NOTICE), section 8.
 
 ## Game Boy games
 
@@ -200,6 +201,37 @@ Pi2600: [Credits](#credits).
 - **Sound:** the 2600's two voices, a level a scan line each.
 - Like the NES it needs a build with the logs; `/A26TIME.TXT` on the drive
   has the last game's frames, times and underruns.
+
+## Master System games
+
+(**An experiment**, v0.3.S1, in the source on the branch `sms`: not released,
+**not tried on an Atari yet**.)
+
+Copy `.SMS` files to the drive, unzipped; RETURN plays one, on a 400/800 and
+an XL/XE alike. The Pico runs the Master System (this fork's own code:
+[Credits](#credits)) and the Atari shows it as it shows the NES: 16 greys,
+about 30 pictures a second, all 192 lines.
+
+| Master System | Atari |
+|---|---|
+| d-pads | the sticks, ports 1 and 2 |
+| Button 1 (START in most games) | the trigger |
+| Button 2 | SHIFT (pad 1), OPTION (pad 2); a Joy2B+'s button 2 |
+| PAUSE, RESET on the console | START, SELECT |
+| | `P` pauses and goes on; `ESC` ends the game, as the cart's button does |
+
+- **What plays:** games up to 1 MB on Sega's, Codemasters' and the 4 PAK's
+  cartridge types. On a PC 332 of the 334 games tried show a picture; on a
+  simulated Pico none of the 24 tried was late. Nobody has played one
+  through.
+- **Not there:** colour, saves, FM sound, the light gun, the paddle, the
+  sports pad, the SG-1000's kind of picture; Game Gear games.
+- **Speed:** a frame an Atari field: a PAL game runs a fifth fast on an NTSC
+  Atari, any other a sixth slow on a PAL one.
+- Like the NES it needs a build with the logs; `/SMSTIME.TXT` on the drive
+  has the last game's frames, times and underruns.
+- **More:** [the manual's page](docs/manual/Master-System-Games.md);
+  [the design](docs/superpowers/specs/2026-12-23-sms-design.md).
 
 ## What the fork adds
 
@@ -495,7 +527,7 @@ OS modifications by Jonathan Halliday; Altirra LLE OS by Avery Lee, used
 by upstream's XL/XE ATR mode (no longer in this fork; see Credits below).
 This fork, A8PicoCart Fu 9000, by grimmaceil, developed with
 Claude (Anthropic). Upstream states no licence: it is credited and linked. The NES, Game
-Boy and Atari 2600 emulators stand on other people's work: see Credits
+Boy, Atari 2600 and Master System emulators stand on other people's work: see Credits
 below and [NOTICE](NOTICE). Citation:
 [CITATION.cff](CITATION.cff); sources:
 [docs/400-800-PORT.md#references](docs/400-800-PORT.md#references).
@@ -580,7 +612,8 @@ From v0.2.23 or later, flashing is enough: the files stay.
   files, so a print can be read on the Atari.
 - **Videos (`.A8V`)**: see [Videos](#videos) below.
 - **Games of other consoles** (in the source): [NES](#nes-games),
-  [Game Boy](#game-boy-games) and [Atari 2600](#atari-2600-games), above.
+  [Game Boy](#game-boy-games) and [Atari 2600](#atari-2600-games), and as an experiment the
+  [Master System](#master-system-games), above.
 - **Remember: key R.** With REMEMBER on, the cart starts by itself, after
   a power-on, what was started last, with the same drive list and
   switches. The cart's button forgets it.
@@ -762,6 +795,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * 23 Dec 2026 - (Fu 9000) v0.3.24, in the source (no firmware file): a NES or Game Boy game named `.BIN` or `.ROM` plays by its header; the type list's guess goes by the start block Atari cartridges have, with `Atari 2600` first when there is none. In console games START is Start (the 2600's RESET) and SELECT Select; port 2's B or second button is OPTION. Works on the owner's 800.
 * 23 Dec 2026 - (Fu 9000) v0.3.25, in the source (no firmware file): an Atari 2600 game starts at once as the cartridge type the cart finds in it, with no second list; the Atari computer's type list has the most common types first. Not on real hardware yet.
 * 24 Dec 2026 - (Fu 9000) v0.3.26, in the source (no firmware file): the NES sound's wave and length tables are this project's own, from the NES's documented behaviour, in place of DarcNES's; the balance stays as it was. Not on real hardware yet.
+* 24 Dec 2026 - (Fu 9000, branch `sms`) v0.3.S1, an experiment, in the source (no firmware file): Sega Master System games (`.SMS`) from the menu, in 16 greys. Not on real hardware yet.
 
 ## Credits
 
@@ -774,10 +808,11 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * NES emulator (in the firmware): InfoNES v0.93J by Jay Kumogata (Jay's Factory; his repository, with a later version: [InfoNES](https://github.com/jay-kumogata/InfoNES); based on pNesX by Racoon, NesterJ and nester by Darren Ranalli, DarcNES by Alastair Bridgewater), ported to the Raspberry Pi Pico by Shuichi Takano ([pico-infones](https://github.com/shuichitakano/pico-infones)), extended by Frank Hoedemakers and PicoPlus-devel ([pico-infonesPlus](https://github.com/PicoPlus-devel/pico-infonesPlus), commit 9be9fbf); its files and every local edit: `source/Pico VSCode Project/a8_pico_cart/nes/infones/UPSTREAM.md`. The NES session, player, views and virtual pad around it by grimmaceil, developed with Claude (Anthropic). The NES mappers from the NESdev wiki's pages; the trak-ball from Atari's CX22 service manual and CX80 manual, the driving controller from the Altirra Hardware Reference Manual (behaviour only)
 * Game Boy emulator (in the firmware), all MIT: [Peanut-GB](https://github.com/deltabeard/Peanut-GB) by Mahyar Koshkouei, commit d0bcca7, with parts of [SameBoy](https://github.com/LIJI32/SameBoy) by Lior Halphon in it; the sound is minigb_apu, by Alex Baines ([MiniGBS](https://github.com/baines/MiniGBS)) and Mahyar Koshkouei, from [pico-gameboy](https://github.com/xrip/pico-gameboy) by Ilya Maslennikov, commit ef43fce, which also showed the sprites, the window's latch and the VBlank interrupt's delay; the line by table lookup, the covered pixels skipped and the batches after [CrankBoy](https://github.com/CrankBoyHQ/crankboy-app) by its contributors, Risolvi Productions and Paul Sorensen, commit ca3a78e. How the cartridges bank and are told apart (behaviour only, no code): [Pan Docs](https://gbdev.io/pandocs/), SameBoy, [mGBA](https://github.com/mgba-emu/mgba), [hhugboy](https://github.com/tzlion/hhugboy) and the [Mooneye Test Suite](https://github.com/Gekkio/mooneye-test-suite). What came from where: `source/Pico VSCode Project/a8_pico_cart/gb/UPSTREAM.md`
 * Atari 2600 emulator (in the firmware): this fork's code in the shape of [Pi2600](https://github.com/ivanvddr/Pi2600) by Ivan Vettori, commit 74ed86f, and under its licence, GPL version 3. What a 2600 does cycle by cycle, the byte patterns that tell the cartridge boards apart (most of them MESS's) and the pictures to compare with: [Stella](https://github.com/stella-emu/stella) by Bradford W. Mott, Stephen Anthony and the Stella Team (GPL version 2 or later; none of its code is copied). What came from where: `source/Pico VSCode Project/a8_pico_cart/vcs/UPSTREAM.md`
+* Master System emulator (in the source of v0.3.S1, an experiment): this fork's code. The Z80 is in the shape of [A8Pico-CPM](https://github.com/JuergenLeber/A8Pico-CPM)'s by Juergen Leber, commit 5b93664, and under its MIT licence. The rest was written after reading [PiSMS](https://github.com/ivanvddr/PiSMS) by Ivan Vettori, commit e4e6f8a (GPL version 3; a tile drawn by a table), and [Gearsystem](https://github.com/drhelius/Gearsystem) by Ignacio Sanchez, commit 113f02e (GPL version 3 or later; the order of a line, RESET, PAUSE), and is under GPL version 3. Read, no code copied: [MAME](https://github.com/mamedev/mame) by its developers (BSD-3-Clause; the picture chip, the cartridge types); to compare with: [TotalSMS](https://github.com/ITotalJustice/TotalSMS) by ITotalJustice, commit 05bbb8b (MIT). Facts: Charles MacDonald's [VDP document](https://www.smspower.org/uploads/Development/msvdp-20021112.txt) and [display timing](https://www.smspower.org/forums/8161-SMSDisplayTiming), [SMS Power!](https://www.smspower.org/Development/) and its authors, Maxim's [smsbioses](https://github.com/maxim-zhao/smsbioses), commit c273af6. For the Z80's tests only: [z80](https://github.com/superzazu/z80) by Nicolas Allemand (superzazu), commit d64fe10 (MIT), and the zexdoc and zexall that come with it, by Frank D. Cringle and J.G. Harston (GPL version 2 or later); [z80emu](https://github.com/anotherlin/z80emu) by Lin Ke-Fong, commit 1c418fa. What came from where: `source/Pico VSCode Project/a8_pico_cart/sms/UPSTREAM.md`
 
 **Attribution list** (this fork; the full list with sources is in [docs/400-800-PORT.md](docs/400-800-PORT.md#credits)):
 
-* **Licences:** this fork's own files are under the MIT licence ([LICENSE](LICENSE) has the text and the list). Robin Edwards's A8PicoCart states none: it is credited and linked. Its XEX loader (Jonathan Halliday, Robin Edwards) was published before in the [Ultimate Cart](https://github.com/robinhedwards/UltimateCart) under GPL version 2 or later, and part of `atari_cart.c` in the [UnoCart](https://github.com/robinhedwards/UnoCart) under GPL version 3 or later; the NES core is GPL version 2 and version 3, the 2600's GPL version 3, the Game Boy's MIT. [NOTICE](NOTICE) names every project, its terms and its repository
+* **Licences:** this fork's own files are under the MIT licence ([LICENSE](LICENSE) has the text and the list). Robin Edwards's A8PicoCart states none: it is credited and linked. Its XEX loader (Jonathan Halliday, Robin Edwards) was published before in the [Ultimate Cart](https://github.com/robinhedwards/UltimateCart) under GPL version 2 or later, and part of `atari_cart.c` in the [UnoCart](https://github.com/robinhedwards/UnoCart) under GPL version 3 or later; the NES core is GPL version 2 and version 3, the 2600's GPL version 3, the Game Boy's MIT, the Master System's GPL version 3 with an MIT Z80. [NOTICE](NOTICE) names every project, its terms and its repository
 * Firmware libraries: [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) 1.5.1 (BSD-3-Clause), [TinyUSB](https://github.com/hathach/tinyusb) (MIT), [FatFs](http://elm-chan.org/fsw/ff/) R0.15 by ChaN (FatFs licence, BSD-style); the Arm GNU Toolchain's libgcc (GPL with the GCC Runtime Library Exception) and newlib (each part's own notice, in the toolchain's `license.txt`); the inflate decoder follows the structure of Mark Adler's puff.c ([zlib](https://github.com/madler/zlib))
 * The NES core, GPL: InfoNES v0.93J's files under GPL version 2 (its `readme.html`: "GPL2", no "or later"); pico-infones' and pico-infonesPlus' changes under GPL version 3 (their `LICENSE`). The two texts are in `source/Pico VSCode Project/a8_pico_cart/nes/infones/` as upstream ships them: `LICENSE` byte for byte, `doc/GPL2` the same text (git stores it with LF line ends; upstream's has CRLF)
 * Tools: [MADS](https://github.com/tebe6502/Mad-Assembler) by Tomasz Biela (the 6502 code), [Altirra](https://www.virtualdub.org/altirra.html) by Avery Lee (test emulator), Arm GNU Toolchain, CMake

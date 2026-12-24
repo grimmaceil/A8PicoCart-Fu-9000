@@ -12,7 +12,7 @@ test checks, in detail: [../tests/README.md](../tests/README.md). Where the proj
 | Linux, or Windows with WSL | Ubuntu (WSL 2) | building and the host tests |
 | [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) with TinyUSB | 1.5.1 | the firmware |
 | CMake | 3.29.6 (3.13 or later) | the firmware |
-| [Arm GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads) (`arm-none-eabi`) | 12.3.Rel1 | the firmware, and the Game Boy's and the 2600's cores in `run_tests.sh` |
+| [Arm GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads) (`arm-none-eabi`) | 12.3.Rel1 | the firmware, and the Game Boy's, the 2600's and the Master System's cores in `run_tests.sh` |
 | gcc, make, Python 3 | distribution's | host tests, tools |
 | [MADS](https://github.com/tebe6502/Mad-Assembler) (Mad Assembler) | 2.1.9 | the Atari menu ROM and the video player's 6502 code |
 | Node.js | 18 or later | the bus simulation, and those cores (rp2040js and the RP2040 boot ROM are kept in `tests/sim/vendor/rp2040js`, with rp2040js's LICENSE: no `npm install`, no download) |
@@ -91,6 +91,7 @@ that the commands ran, and each suite has controls that must fail.
 | `tests/bench.py` | Python, ssh | the suites on other machines ([below](#the-bench)) |
 | `tests/test_cvideo.c`, `tests/test_cplayer.py` | Linux/WSL, gcc; Python | what the Game Boy and the 2600 share: the display lists and the scan lines' records, every byte; the 6502 player, every write by value and cycle, on NTSC and PAL |
 | `tests/gb/run_gb.sh`, `tests/vcs/run_vcs.sh` | Linux/WSL, gcc, the Arm tools, Node | the Game Boy's and the 2600's cores on the PC and as Cortex-M0+ code: made-up games pixel by pixel, the files to refuse, and the speed gate |
+| `tests/sms/run_zex.sh`, `tests/sms/run_sms.sh` | the same | the Master System's Z80 by zexdoc and zexall, and its core: the NES's hooks held to their contract, made-up games by their hashes, the speed gate |
 | `tests/altirra/run_all.py` | Windows, Altirra 4.40 | the menu and the disk trap's 6502 code with the real OS ROMs and a model of the cart |
 | `tests/altirra/survey.py --atrs DIR` | Windows, Altirra | a folder of disk images through the trap and from a plain drive |
 | `python -m unittest discover -s tools/a8video/tests` | Python | the video converter, `mksample.py` included |
@@ -133,7 +134,8 @@ folder of its own. For a change of documents only: `check_private.py`.
    is one that was meant. `L`: the 34 names in the first NES plan's
    [Global Constraints](superpowers/plans/2026-12-19-nes-grey-first-build.md#global-constraints).
 3. `tests/ram_only.sh`, `tests/stack_room.sh`, `tests/check_private.py`.
-4. `tests/run_tests.sh`, `tests/gb/run_gb.sh`, `tests/vcs/run_vcs.sh`, with the user's games by
+4. `tests/run_tests.sh`, `tests/gb/run_gb.sh`, `tests/vcs/run_vcs.sh`, on the branch `sms` also
+   `tests/sms/run_zex.sh` and `tests/sms/run_sms.sh`, with the user's games by
    environment variable, read from their own folder (each one missing is a `SKIP` line; read them):
 
    | Variable | Game |
@@ -145,6 +147,8 @@ folder of its own. For a change of documents only: `check_private.py`.
    | `NES_CONTRA` | Contra (mapper 2) |
    | `GB_ROM`, `A26_ROM` | a game each for `video_run.sh` |
    | `GB_DIR`, `A26_DIR` | folders for `run_gb.sh`, `run_vcs.sh` |
+   | `SMS_ROM`, `SMS_DIR` | a Master System game; a folder of them, zipped or not (`run_sms.sh`; `SMS_ROM` for `video_run.sh` too) |
+   | `ZEX` | not a game: the folder `roms` of superzazu's z80, for `run_zex.sh` |
 
 5. The bench, one suite after the other: `sim`, `altirra`, `video`. `video`'s list:
    `CONTROLS=1 LIST=runs.txt tests/sim/video_run.sh 30 NEW.uf2`. It needs the two OS ROMs in
@@ -182,7 +186,7 @@ What it is and its controls: the README's [NES games](../README.md#nes-games).
   board: `nes_video.c`'s `nes_types` has them, a row a mapper), `FW/nes/shim/` (three headers upstream's submodules supply);
   `FW/nes_video.c`/`.h` (pure C: the views over flash, the boards, grey,
   the packer, the sound level, the iNES check, the timing text),
-  `FW/session.c`/`.h` (the session on core 0, all three consoles'), `FW/vpad.c`/`.h` (the
+  `FW/session.c`/`.h` (the session on core 0, all the consoles'), `FW/vpad.c`/`.h` (the
   virtual pad and the encoders' decoders), `FW/arena.h` (the NES row of
   `cart_ram`), `source/Atari Boot ROM/nplayer.asm` (the 6502 player;
   `tools/mkrom.py` writes `FW/nplayer.h`).
@@ -230,7 +234,7 @@ since v0.3.23: 0 underruns, a frame 3.2 ms on average (Game Boy) and 7.1 (2600),
   isn't edited; `cplayer.asm` on the 6502 writes six registers a line. One
   console frame a field, one field ahead. A game is read in place from the
   flash, sector by sector through a list.
-- **Where:** `FW/session.c`/`.h` (the session of all three consoles: open,
+- **Where:** `FW/session.c`/`.h` (the session of all the consoles: open,
   the field loop, pause, `ESC`, the time file), `FW/cvideo.c`/`.h` (what the
   two share, and what a core gives and gets: `cv_row`, `cv_frame`, `cv.key`),
   `FW/gb/` (`peanut_gb.h`, `gb_apu.c`, and `gb_core.c`, the glue with the
@@ -239,8 +243,8 @@ since v0.3.23: 0 underruns, a frame 3.2 ms on average (Game Boy) and 7.1 (2600),
   Boy's, `AP_` the 2600's), `FW/vpad.c` (`vpad_gb`), `FW/arena.h` (the
   `AR_CV_` rows).
 - **RAM:** a core's code, constants and all, runs from RAM. The NES's, the
-  Game Boy's and the 2600's lie at one address (`memmap_custom.ld`: `.ov_nes`,
-  `.ov_gb`, `.ov_vcs`), and `game_open` copies in the one it starts
+  Game Boy's, the 2600's and the Master System's lie at one address (`memmap_custom.ld`: `.ov_nes`,
+  `.ov_gb`, `.ov_vcs`, `.ov_sms`), and `game_open` copies in the one it starts
   (`ov_load`). Both new cores are built at `-O2`, as the speed gates build and
   measure them; `-O3` fits too.
 - **Tests** (Linux/WSL; [tests/README.md](../tests/README.md), "The Game
@@ -266,6 +270,36 @@ since v0.3.23: 0 underruns, a frame 3.2 ms on average (Game Boy) and 7.1 (2600),
 - **Whose code:** `FW/gb/UPSTREAM.md`, `FW/vcs/UPSTREAM.md` (every project with
   its repository and commit, what was taken, what was changed), the licences
   beside them, and [NOTICE](../NOTICE).
+
+## Master System games
+
+**An experiment, v0.3.S1, on the branch `sms`; not tried on an Atari.** How to play them: the README's
+[Master System](../README.md#master-system-games). Why each thing is as it is, with the measurements:
+[the design](superpowers/specs/2026-12-23-sms-design.md); the tasks: [the plan](superpowers/plans/2026-12-23-sms.md).
+
+- **The way a frame goes:** the NES's. The core gives `nes_line` a line of 256 greys, `nes_sound` a level a line and
+  `nes_frame` the end of a frame, and gets the pads from it; HIP, the four buffers, `session.h`, `nplayer.asm` and
+  `vpad.c` are the NES's, unchanged. Every second frame is drawn, strictly; sprites are looked at in all of them, since
+  games read overflow and collision.
+- **Where:** `FW/sms/`: `sms_core.c` (memory, mappers, ports, VDP, PSG, `sms_open`, `sms_main`), `sms_z80.c`, `sms.h`
+  (the state and the interface, all of it). In `FW/session.c` the NES's branch of `game_open` serves both.
+- **Which file is which:** `.sms`, or `TMR SEGA` at `$7FF0` under another name (`game_magic`). `sms_open` finds the mapper;
+  it refuses only a size that is no multiple of 8K.
+- **RAM:** the core and its tables are the set `.ov_sms` (30,544 bytes), in the games' slot with `.ov_nes`, `.ov_gb` and
+  `.ov_vcs`. Sets of one slot may not call each other, so what the NES's core and this one both call, `nes_line`,
+  `nes_pack`, `nes_sound`, `nes_mark` and `nes_level`, is a set in front of it, `.ov_hip` (520 bytes), loaded for either. The
+  state lies in the NES's heap, the cartridge's 16K of RAM behind the sector list (`FW/arena.h`).
+- **Tests** (Linux/WSL; [tests/README.md](../tests/README.md#the-master-systems-core-smsrun_smssh)):
+
+      tests/sms/run_zex.sh                            # the Z80; ZEX=FOLDER: zexdoc and zexall too
+      tests/sms/run_sms.sh                            # the core: made-up games on the PC and the simulated Pico
+      SMS_DIR=FOLDER tests/sms/run_sms.sh 2400 OUT    # ... and every game of a folder, contact sheets in OUT
+      tests/sms/run_sms.sh arm GAME.SMS 600           # the speed gate alone, a game's or a folder's
+
+- **The speed gate** is the Game Boy's. MEASURED on the simulated Pico, 24 games, 600 frames each: a mean of 4.45 to 5.87 ms
+  a field, the slowest 11.71, none late. INFERRED for the 800, whose core 1 takes its share of the RAM: 5.0 to 6.5, and
+  12.8. `/SMSTIME.TXT` has the real ones.
+- **Whose code:** `FW/sms/UPSTREAM.md`, and [NOTICE](../NOTICE), section 5.
 
 ## Flash and diagnose
 

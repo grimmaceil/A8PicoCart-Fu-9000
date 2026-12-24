@@ -101,6 +101,34 @@ firmware's `gb/UPSTREAM.md`.
 - The sessions, the 6502 player and the picture's code of both machines by
   grimmaceil, developed with Claude (Anthropic).
 
+## Master System games
+
+An experiment, v0.3.S1. The emulator is this fork's own code; what came from
+where is in the firmware's `sms/UPSTREAM.md`.
+
+- **A8Pico-CPM** by Juergen Leber (MIT licence): the Z80 is in the shape of
+  its engine, and under its licence.
+  https://github.com/JuergenLeber/A8Pico-CPM
+- **PiSMS** by Ivan Vettori (GPL version 3): the idea of drawing a tile by a
+  table. https://github.com/ivanvddr/PiSMS
+- **Gearsystem** by Ignacio Sanchez (GPL version 3 or later): what happens
+  when in a line, RESET and PAUSE. https://github.com/drhelius/Gearsystem.
+  The rest of the console was written after reading it and PiSMS, and is
+  under GPL version 3.
+- **MAME** by its developers (BSD licence): the picture chip and the
+  cartridge types, read, not copied. https://github.com/mamedev/mame
+- **TotalSMS** by ITotalJustice (MIT licence): to compare with.
+  https://github.com/ITotalJustice/TotalSMS
+- **How a Master System behaves:** Charles MacDonald's document on its picture chip
+  (https://www.smspower.org/uploads/Development/msvdp-20021112.txt) and his
+  display timing (https://www.smspower.org/forums/8161-SMSDisplayTiming);
+  SMS Power! and its authors (https://www.smspower.org/Development/); Maxim's
+  smsbioses (https://github.com/maxim-zhao/smsbioses).
+- **For the Z80's tests alone:** z80 by Nicolas Allemand, superzazu (MIT licence;
+  https://github.com/superzazu/z80), with zexdoc and zexall by Frank D.
+  Cringle and J.G. Harston (GPL version 2 or later); z80emu by Lin Ke-Fong
+  (https://github.com/anotherlin/z80emu).
+
 ## Software the firmware and tools use
 
 - [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) 1.5.1
@@ -125,7 +153,7 @@ Wizard Deluxe (Krzysztof "Amarok" Piotrowski, Adam Gilmore), Space Harrier
 
 The fork's own files are under the MIT licence: `LICENSE` in the repository
 has the text and the list. Upstream A8PicoCart states no licence:
-it is credited and linked, as every project here is. The NES and 2600 cores are
-under the GPL (`NOTICE`).
+it is credited and linked, as every project here is. The NES and 2600 cores, and the
+Master System's but for its Z80, are under the GPL (`NOTICE`).
 How to cite the fork:
 [CITATION.cff](https://github.com/grimmaceil/A8PicoCart-Fu-9000/blob/main/CITATION.cff).

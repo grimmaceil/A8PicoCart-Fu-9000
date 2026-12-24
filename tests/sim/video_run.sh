@@ -44,8 +44,10 @@
 # every line of every field, its 160 pixels' colours and its sound, compared with
 # tests/cores' harness (the firmware's own core on the PC) given the same keys
 # (cvruns), NTSC, PAL and mixed, on a 400/800 and an 800XL, miss=, fault1= and a
-# pause with a key in it:
-#   [NES_ROM=GAME.NES [NES_ROM2=GAME2.NES] [NES_ROM3=BANKED.NES] [NES_ROM4=MMC1.NES] [NES_ROM5=MMC3.NES]] [GB_ROM=GAME.GB] [A26_ROM=GAME.A26] tests/sim/video_run.sh [FIELDS] [FIRMWARE.uf2]
+# pause with a key in it; and the Master System's (nplayer, HIP: as the NES's), on
+# the made-up games of tests/sms/mksms.py (SMS_ROM: a game of the user's, if
+# given), fields 41 and 42's windows compared with tests/sms/host.c's picture:
+#   [NES_ROM=GAME.NES [NES_ROM2=GAME2.NES] [NES_ROM3=BANKED.NES] [NES_ROM4=MMC1.NES] [NES_ROM5=MMC3.NES]] [GB_ROM=GAME.GB] [A26_ROM=GAME.A26] [SMS_ROM=GAME.SMS] tests/sim/video_run.sh [FIELDS] [FIRMWARE.uf2]
 # FIELDS: the frame the key goes down (default 30: the firmware's own measure of
 # the machine sets the sound's rate from field 21 on, so a run must go past
 # that; a run is a minute or two, rp2040js runs ~100 s per simulated second).
@@ -87,11 +89,12 @@ for G in "${NES_ROM:-}" "${NES_ROM2:-}" "${NES_ROM3:-}" "${NES_ROM4:-}" "${NES_R
 	mkdir -p "$IMGS/$NB.host/pal" && "$IMGS/$NB.host/nes_host" "$G" $((NF + 1)) "$IMGS/$NB.host/pal" pal > /dev/null	# (PAL's lines, 0-238)
 	mkdir -p "$IMGS/$NB.host/zoom" && "$IMGS/$NB.host/nes_host" "$G" $((NF + 1)) "$IMGS/$NB.host/zoom" zoom > /dev/null	# (the zoomed view's)
 done
-# the Game Boy's and the 2600's runs, as the function $1 takes them (first cvmk, the PC's part of each, then cvrun): GAME, FRAMES the core makes
+# the Game Boy's, the 2600's and the Master System's runs, as the function $1 takes them (first cvmk, the PC's part of each, then cvrun): GAME, FRAMES the core makes
 # in it, INPUTS the harness's (tests/cores/run.sh's SCRIPT), the run's options. A key down in field K, read at its end, is in frame K + 3's
 # inputs and out of frame K + 6's (keys=: a new key's, that frame's alone); P at field F: fields F + 3 to F + 9 are the pause's, so from
 # then on frame N is field N + 7's, and a key pressed in it is frame F + 3's. ESC goes down 3 fields after key=. (mkgb.py's games show no pad:
-# key= is then video_sim's to check alone, in the core's inputs.)
+# key= is then video_sim's to check alone, in the core's inputs.) A Master System's INPUTS are tests/sms/host.c's ("FRAME:P=XX", XX the NES's
+# byte), its FRAMES 43: host.c writes the last picture drawn, frame 41's, as f042, and it shows in fields 41 and 42.
 cvruns() {
 	# all of mbc1's first 50 frames: the LCD off, off from mid-screen, splits, both layouts, darker and brighter, its first sound at 37
 	$1 mbc1.gb 53 "10:k=17 13:k=E 17:k=17 23:k=F 26:k=17 36:k=E" machine=ntsc key=shift fields=46 keys=7:key,10:minus,14:key,20:equals,23:key,33:minus
@@ -117,11 +120,21 @@ cvruns() {
 	$1 tia.a26 14 "" machine=ntsc fault1=8
 	[ ! -f "${GB_ROM:-}" ] || $1 "$GB_ROM" 50 "46:p=8 49:p=0" machine=ntsc key=start fields=43
 	[ ! -f "${A26_ROM:-}" ] || $1 "$A26_ROM" 50 "46:3=6 49:3=7" machine=ntsc key=start fields=43
+	$1 split.sms 43 "" machine=ntsc key=joy2 fields=46		# (line interrupts; a picture that moves: another frame's isn't this one's)
+	# every button of both pads, RESET, two PAUSEs: the game shows what it saw of them, and where in the frame a PAUSE came
+	$1 keys.sms 43 "20:1=11 20:2=11 22:1=00 22:2=00 23:1=22 23:2=22 25:1=00 25:2=00 26:1=48 26:2=48 28:1=00 28:2=00 29:1=84 29:2=84 31:1=00 31:2=00 32:1=08 32:2=08 34:1=00 34:2=00" machine=ntsc xl key=fire fields=46 \
+		keys=17:up,17:fire,17:up2,17:fire2,20:down,20:shift,20:down2,20:option,23:left,23:start,23:left2,26:right,26:select,26:right2,29:start
+	$1 tall.sms 43 "" machine=pal key=select fields=46		# (224 lines, on a PAL ANTIC's 239)
+	$1 drop.sms 43 "" machine=ntsc xl key=select fields=46		# (192 lines, 14 frames after 224: black above and below)
+	$1 pak4.sms 43 "" machine=ntsc miss=48		# (1 MB, the most there is)
+	$1 split.sms 43 "" machine=ntsc pause=46 key=up2 fields=57
+	[ ! -f "${SMS_ROM:-}" ] || $1 "$SMS_ROM" 43 "" machine=ntsc key=start fields=46
 	[ "$1" = cvmk ] || [ -n "${CONTROLS:-}" ] || return 0
 	# the controls: field 10's picture, its row 100's colours, its line 100's sound changed in the firmware's RAM (the harness alone sees
 	# it); pad 1's A wanted too; D0 an output in a cycle not the cart's; the display list's first byte; WSYNC released early
 	for ctl in cvpic cvcol cvsnd pads pin; do $1 mbc5.gbc 18 "" machine=ntsc key=shift fields=12 ctl=$ctl; done
 	for ctl in cvpic cvcol cvsnd dlist wsync; do $1 tia.a26 18 "" machine=ntsc key=joy2 fields=12 maxms=900 ctl=$ctl; done
+	for ctl in nespic hip pads "nesbot maxms=1100"; do $1 split.sms 43 "" machine=ntsc fields=46 ctl=$ctl; done		# (the NES's, below)
 }
 cvname() {		# R the game's file, M the machine (VID_M_*), H where its pictures are: by the file, the frames, the inputs and the machine
 	R="$1"; [ -f "$R" ] || R="$IMGS/cv/$1"
@@ -133,7 +146,7 @@ cvmk() {
 	cvname "$@"
 	[ -n "$MK" ] || [ ! -f "$H/host.txt" ] || return 0
 	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "$R" > /dev/null
-	case "$NB" in *.[aA]26 | *.[bB][iI][nN]) C=vcs;; *) C=gb;; esac
+	case "$NB" in *.[aA]26 | *.[bB][iI][nN]) C=vcs;; *.[sS][mM][sS]) mkdir -p "$H"; "$IMGS/cv/sms.host" "$R" $2 "$3" $2 "$H" > "$H/host.txt"; return;; *) C=gb;; esac
 	SCRIPT="$3" MACH=$M SHOTS="$(seq -s ' ' 0 $(($2 - 1)))" BIN="$IMGS/cv/$C.host" bash "$HERE/../cores/run.sh" $C host "$R" $2 "$H" > /dev/null
 }
 MK=; [ "${1:-}" != mk ] && [ -d "$IMGS/cv" ] || MK=1
@@ -141,6 +154,8 @@ if [ -n "$MK" ]; then
 	mkdir -p "$IMGS/cv"; rm -f "$IMGS/cv/gb.host" "$IMGS/cv/vcs.host"		# (the cores as they are now)
 	python3 "$HERE/../gb/mkgb.py" "$IMGS/cv" > /dev/null
 	python3 "$HERE/../vcs/mka26.py" "$IMGS/cv" > /dev/null
+	python3 "$HERE/../sms/mksms.py" "$IMGS/cv" > /dev/null
+	gcc -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$FW" "$HERE/../sms/host.c" "$FW"/sms/*.c "$FW/nes_video.c" -o "$IMGS/cv/sms.host"
 	mv "$IMGS/cv/mbc5.gb" "$IMGS/cv/mbc5.gbc"
 	for g in tia f8; do cp "$IMGS/cv/$g.a26" "$IMGS/cv/$g.bin"; done
 fi
@@ -159,7 +174,7 @@ sim() {		# "WHAT IT'S CALLED" IMAGE FILE [options]: a run, JOBS at once
 }
 end() { [ -z "${LIST:-}" ] || exit 0; while [ $up -gt 0 ]; do wait1; done; [ $bad = 0 ] && echo "video_run: PASS" || { echo "video_run: FAIL"; exit 1; }; }
 run() { c="$1"; shift; sim "$c $*" "$IMGS/fs-$c.img" "$IMGS/$c.A8V" "$@"; }
-cvrun() { cvname "$@"; shift 3; sim "$NB $*" "$IMGS/fs-$NB.img" "$R" "$@" host="$H"; }
+cvrun() { cvname "$@"; [ ! -f "$H/f042-a.pgm" ] || H="$H/f042-a.pgm"; shift 3; sim "$NB $*" "$IMGS/fs-$NB.img" "$R" "$@" host="$H"; }
 for c in clip clipp c25 c30p k30 g25p; do		# (k30: the sound packed; g25p: mode 2, on NTSC its luminances mapped)
 	for m in ntsc pal; do
 		run $c machine=$m fields="$FIELDS"
@@ -207,6 +222,7 @@ else
 fi
 [ -f "${GB_ROM:-}" ] || echo "SKIP video_run's Game Boy game: set GB_ROM"
 [ -f "${A26_ROM:-}" ] || echo "SKIP video_run's 2600 game: set A26_ROM"
+[ -f "${SMS_ROM:-}" ] || echo "SKIP video_run's Master System game: set SMS_ROM"
 cvruns cvrun
 [ -n "${CONTROLS:-}" ] || { end; exit 0; }
 # The controls, each at settings an unbroken run passes in the time it is
