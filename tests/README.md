@@ -1111,6 +1111,7 @@ run, in minutes.
     python tests/bench.py ghdl [--dry]                  # tests/ghdl: the video player on the fault core, NTSC and PAL
     python tests/bench.py cores --core PROG --roms DIR  # tests/cores: a core's speed gate, a job a ROM (Game Boy, 2600)
     python tests/bench.py video --uf2 FILE --runs FILE  # sim/video_sim.mjs, a console's game or a video on the real UF2: a line a run
+                                                        # (all of video_run.sh's: LIST=FILE tests/sim/video_run.sh writes them)
     [--hosts FILE]   # default .superpowers/bench-hosts.json
 
 From Git Bash on the notebook (Python's standard library, ssh, and bash for

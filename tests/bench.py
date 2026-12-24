@@ -31,7 +31,7 @@ cores: PROG.bin and PROG.sym (made here: BIN=PROG tests/cores/run.sh gb|vcs arm 
 the next run takes away. A ROM the core refuses is counted and named, not unexpected: read that list.
 
 video: every argument that is a file or folder here goes to the hosts' fw/v/<run>/ (a WSL path as //wsl.localhost/Ubuntu/...); of
-host=fNNN-a.pgm its -b.pgm too. A run is one thread for minutes: the host with the fastest thread stands first in the hosts file.
+host=fNNN-a.pgm its -b.pgm too, of a clip its .expect; and the two OS ROMs (reset=, button=: the OS's own cold start). A run is one thread for minutes: the host with the fastest thread stands first in the hosts file.
 """
 import argparse
 import datetime
@@ -128,12 +128,13 @@ def main():
             ap.error('video needs --runs')
         names = [l.split('\t') for l in open(a.runs, encoding='utf-8').read().splitlines() if l]
         runs = [list(r) for r in names]
+        fw += [(os.path.join(ROOT, x), x) for x in ('tests/altirra/roms/osb_ntsc.rom', 'tests/altirra/roms/xl_rev2.rom')]
         for i, r in enumerate(runs):
             for k, x in enumerate(r):
                 pre, f = ('host=', x[5:]) if x.startswith('host=') else ('', x)
                 if os.path.exists(f):
                     to = 'fw/v/%d/%s' % (i, os.path.basename(f) if pre else '%d%s' % (k, os.path.splitext(f)[1]))
-                    fw += [(f, to)] + [(f[:-6] + '-b.pgm', to[:-6] + '-b.pgm')] * f.endswith('-a.pgm')
+                    fw += [(f, to)] + [(f[:-6] + '-b.pgm', to[:-6] + '-b.pgm')] * f.endswith('-a.pgm') + [(f[:-3] + 'expect', to[:-3] + 'expect')] * f.endswith('.A8V')
                     r[k] = pre + '../../' + to
     if a.suite == 'cores':	# (the ROMs by number: no name has to pass a shell or a file system)
         if not (a.core and a.roms):

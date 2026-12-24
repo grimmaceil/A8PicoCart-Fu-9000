@@ -49,6 +49,8 @@
 # the machine sets the sound's rate from field 21 on, so a run must go past
 # that; a run is a minute or two, rp2040js runs ~100 s per simulated second).
 # JOBS=N (default 4) runs go at once, a node of ~0.5 GB each; a run's lines are printed whole as it ends.
+# LIST=FILE: no run here, their arguments to FILE, a line each, for the bench (tests/bench.py video --runs FILE; from
+# WSL, / at a path's start to //wsl.localhost/Ubuntu/): 387 s on the PC alone, the bench has 64 slots.
 # CONTROLS=1 also runs the controls (video_sim.mjs's CTLS: the firmware's RAM,
 # the 6502's or a check broken on purpose): each must fail, and for its own
 # reason (its message), not for another (a run out of time is another). Needs
@@ -146,12 +148,14 @@ FIELDS="${1:-30}"
 UF2="${2:-$HERE/../../build/a8_pico_cart.uf2}"
 JOBS="${JOBS:-4}" up=0 bad=0
 wait1() { wait -n || bad=1; up=$((up - 1)); }
+[ -z "${LIST:-}" ] || : > "$LIST"
 sim() {		# "WHAT IT'S CALLED" IMAGE FILE [options]: a run, JOBS at once
+	[ -z "${LIST:-}" ] || { (IFS=$'\t'; echo "${*:2}") >> "$LIST"; return 0; }
 	[ $up -lt $JOBS ] || wait1
 	{ r=0; o="$(node "$HERE/video_sim.mjs" "$UF2" "${UF2%.uf2}.elf.map" "${@:2}" 2>&1)" || r=1; printf '### %s\n%s\n' "$1" "$o"; exit $r; } &
 	up=$((up + 1))
 }
-end() { while [ $up -gt 0 ]; do wait1; done; [ $bad = 0 ] && echo "video_run: PASS" || { echo "video_run: FAIL"; exit 1; }; }
+end() { [ -z "${LIST:-}" ] || exit 0; while [ $up -gt 0 ]; do wait1; done; [ $bad = 0 ] && echo "video_run: PASS" || { echo "video_run: FAIL"; exit 1; }; }
 run() { c="$1"; shift; sim "$c $*" "$IMGS/fs-$c.img" "$IMGS/$c.A8V" "$@"; }
 cvrun() { cvname "$@"; shift 3; sim "$NB $*" "$IMGS/fs-$NB.img" "$R" "$@" host="$H"; }
 for c in clip clipp c25 c30p k30 g25p; do		# (k30: the sound packed; g25p: mode 2, on NTSC its luminances mapped)
