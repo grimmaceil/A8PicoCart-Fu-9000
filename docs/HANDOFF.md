@@ -85,10 +85,24 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
     Clean: ours, bisect with the kept builds. Not clean: older than v0.3, the flash's 125 MHz first; then v0.3.29.**
   - **v0.3.29 (SCLK softer) on the 800, 2026-12-24: the first BAD SUM at about PASS $5C.** One run: some 4 times better, not cured. So the
     flash's 125 MHz takes part (INFERRED: nothing else in the cartridge's way changed).
-  - **Under the hard load, 12 s a step (2026-12-24, 16:12):** 125 MHz loses 27 to 62 blocks of 7,500 with either SCLK setting (the softer one is not
-    shown to help there), **115, 108 and 100 MHz none**. A step at 120 MHz (core 240) hung, not explained. **The user wants a slower clock and fewer cycles
-    a read, not overclocking.** At 216 MHz the flash is at its rated 108; a read's 81 cycles are then 375 ns of the 411 there are (CALCULATED).
-    Order: v0.3 on the 800 first (above), then this.
+  - **The flash under the hard load, two carts (2026-12-24;** [measured](measurements/2026-12-24-margin.txt), the end; blocks of 4,096 reads lost, 10-12 s a step):
+
+    | Flash | Cart 1, SCLK as v0.3 / softer | Cart 2, as v0.3 / softer |
+    |---|---|---|
+    | 125 MHz | 27 and 62 of 7,500 / 30 and 42 | 486 of 5,600 / 228 of 6,000 |
+    | 120 MHz | hung (core 240 MHz, softer; not explained) | 133 of 5,900 / - |
+    | 115 MHz | 0 / - | 0 / - |
+    | 108 MHz (the chip's rating) | 0 / - | 0 / 0 |
+
+    So 125 MHz is too fast for both under this load and 115 isn't. The softer SCLK alone is no cure.
+  - **THE PLAN (the user, 2026-12-24):** "optimize code cycles rather than overclock"; "the Atari cart engine may need to be all its own optimized version
+    with no shared code". Today `bc800.S` shares no timed code with the consoles or disks; the 400/800 and the XL/XE share core 0's
+    `bc_read8`/`bc_read16`, core 1's are two (`bc8_bank`, `bc8_bankx`); the clock, 250 MHz, is everybody's.
+    1. The result of v0.3 on the 800 (BIGRAND108 to PASS $C8 or more): bad sums there too: the fault is older than v0.3; none: bisect as well.
+    2. The cartridge engine at its own clock, **216 MHz, flash 108**, switched at a cartridge's start; the consoles stay at 250 with the flash at 62.5.
+       A read is 81 cycles: 375 ns of the 411 there are (CALCULATED; 324 now). Sample point, end of cycle and core 1's constants again in cycles of 4.63 ns.
+    3. Cycles cut from the read loop to win back the margin, the 400/800's loop its own if that saves any.
+    4. Simulator and bench first, then cart 2, then the user's 800. The build is asked for before it goes on cart 1.
   - The button: a jammed 6502 ignores the 800's RESET (hardware findings 12 and 13), whatever the cause.
   - Measured: the test program alone, 2,700 passes, no error; 94 starts since December, always 139 cycles and
     sample point 53; on the simulated 800 bus the real firmware runs passes $26 to $2D

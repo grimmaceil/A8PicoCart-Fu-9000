@@ -197,3 +197,11 @@ At 115, 108 and 100 MHz nothing was lost. The 120 MHz step hung (core clock 240 
 16:14:09 S 125 MHz d2, HARD, 4 mA slow : done cpu0 0/7570 cpu1 0/155918 flash 42/7570 lost 42 after 0 core1 ran 12000 ms
 16:14:56 S 120 MHz d2, HARD, 4 mA slow : HUNG TimeoutException, nothing on USB
 16:15:26 S 115 MHz d2, HARD, 4 mA slow : HUNG InvalidOperationException, nothing on USB
+
+16:22, the user's second cart (it had v0.3.21), the same load, 10 s a step: worse at 125 MHz than the first, clean at the same speeds, 115 and 108.
+16:22:27 T cart 2, 125 MHz d2, HARD, as v0.3 : done cpu0 0/5633 cpu1 0/130035 flash 486/5633 lost 486 after 0 core1 ran 10000 ms
+16:22:37 T cart 2, 125 MHz d2, HARD, 4 mA slow : done cpu0 0/6019 cpu1 0/129969 flash 228/6019 lost 228 after 0 core1 ran 10000 ms
+16:22:48 T cart 2, 115 MHz d2, HARD, as v0.3 : done cpu0 0/5852 cpu1 0/119532 flash 0/5852 lost 0 after 0 core1 ran 10000 ms
+16:22:58 T cart 2, 108 MHz d2, HARD, as v0.3 : done cpu0 0/5496 cpu1 0/112261 flash 0/5496 lost 0 after 0 core1 ran 10000 ms
+16:23:08 T cart 2, 108 MHz d2, HARD, 4 mA slow : done cpu0 0/5496 cpu1 0/112261 flash 0/5496 lost 0 after 0 core1 ran 10000 ms
+16:23:18 T cart 2, 120 MHz d2, HARD, as v0.3 : done cpu0 0/5907 cpu1 0/124754 flash 133/5907 lost 133 after 0 core1 ran 10000 ms
