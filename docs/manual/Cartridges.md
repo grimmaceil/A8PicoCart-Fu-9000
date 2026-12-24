@@ -31,13 +31,14 @@ cart goes by what is in the file, not by its name:
   `Esc`, `b`, or the stick left on the first row go back to the folder
   ([The type list](The-Menu.md#the-type-list)). Types that run alike are
   one choice, their lines highlighted together ([below](#types-that-run-alike-are-one-choice)).
-  From v0.3.23 one line, up to 512K, is `Atari 2600`: it opens
-  [the 2600's own list](The-Menu.md#the-atari-2600s-list).
+  From v0.3.23 one line, up to 512K, is `Atari 2600`: it plays
+  [an Atari 2600 game](Atari-2600-Games.md).
   **The guess** (v0.3.24): an Atari cartridge has a start block, six bytes
   the Atari reads at power-on, and each type has it at a known place in the file. The first
   type that finds a valid one there leads the list; when none does, `Atari
   2600` leads. Types with the block at the same place (Williams, Express,
-  Diamond, SpartaDOS X 64K) can't be told apart: pick from the list. (So a 2K and a
+  Diamond, SpartaDOS X 64K) can't be told apart: the most common one leads. The rest of the
+  list is in that order too, the most common types first (v0.3.25). (So a 2K and a
   40K, with one type here, show a list of two; before, they started at
   once, as a 4 MB still does.) A size no type has, the 2600's
   neither, gives `Unsupported ROM size`.
@@ -79,7 +80,7 @@ plain type never writes the off switch, so the choice runs it as its own
 type would. A file with a CAR header still starts as
 the type its header names. Remember keeps the row picked; a file
 remembered by v0.3.5-v0.3.8 as one of the folded types (2, 12, 13 ...)
-starts as the guess, which is that type's row.
+starts as that type's row.
 
 ### The sizes and their lists
 
@@ -88,21 +89,23 @@ choice's lines joined by `+`; the sizes exact: 8K is 8,192 bytes, 1 MB
 1,048,576), on a 400/800 and on an XL/XE but where said below. Every list
 fits the screen (a 64K's, the longest, is eleven lines). Up to 512K `Atari
 2600` follows as the last line (v0.3.23). From v0.3.24 the type whose start block the file has
-moves to the top, or `Atari 2600` if none has (above):
+moves to the top, or `Atari 2600` if none has (above). From v0.3.25 the most
+common types come first, by how many cartridges of each MAME's catalogue
+has; the homebrew types, which it doesn't count, are last by our own judgement:
 
 | Size | The size's guess, first in the list | The rest of the list, in its order |
 |---|---|---|
 | 2K | 2K (57) | none |
 | 4K | 4K (58) | Blizzard 4K (46), Right slot 4K (59) |
-| 8K | Standard 8K (1) | OSS 8K (44), Phoenix 8K (39), J(atari)Cart 8K (104), Right slot 8K (21) + Low bank 8K (53) |
-| 16K | Standard 16K (2) + MegaCart 16K (26) | OSS 16K 034M (3), OSS 16K 043M (45), OSS 16K type B (15), Blizzard 16K (40), J(atari)Cart 16K (105) |
-| 32K | XEGS 32K (12) + Switchable XEGS 32K (33) | Williams 32K (22), MegaCart 32K (27), MicroCalc/Ultracart 32K (52), aDawliah 32K (69), J(atari)Cart 32K (106) |
+| 8K | Standard 8K (1) | Right slot 8K (21) + Low bank 8K (53), Phoenix 8K (39), OSS 8K (44), J(atari)Cart 8K (104) |
+| 16K | Standard 16K (2) + MegaCart 16K (26) | Blizzard 16K (40), OSS 16K type B (15), OSS 16K 034M (3), OSS 16K 043M (45), J(atari)Cart 16K (105) |
+| 32K | XEGS 32K (12) + Switchable XEGS 32K (33) | aDawliah 32K (69), MicroCalc/Ultracart 32K (52), Williams 32K (22), MegaCart 32K (27), J(atari)Cart 32K (106) |
 | 40K | Bounty Bob 40K (18) | none |
-| 64K | XEGS 64K (13) + Switchable XEGS 64K (34) + XEGS 64K banks 8-15 (67) | Williams 64K (8), Express 64K (9), Diamond 64K (10), SpartaDOS X 64K (11), MegaCart 64K (28), Turbosoft 64K (50), aDawliah 64K (70), J(atari)Cart 64K (107) |
-| 128K | XEGS 128K (14) + Switchable XEGS 128K (35) | SpartaDOS X 128K (43), ATRAX 128K (17), MegaCart 128K (29), AtariMax 1 Mbit 128K (41), Turbosoft 128K (51), SIC!Cart 128K (54), J(atari)Cart 128K (108) |
+| 64K | Williams 64K (8) | XEGS 64K (13) + Switchable XEGS 64K (34) + XEGS 64K banks 8-15 (67), SpartaDOS X 64K (11), Diamond 64K (10), Turbosoft 64K (50), Express 64K (9), MegaCart 64K (28), aDawliah 64K (70), J(atari)Cart 64K (107) |
+| 128K | XEGS 128K (14) + Switchable XEGS 128K (35) | ATRAX 128K (17), Turbosoft 128K (51), SpartaDOS X 128K (43), AtariMax 1 Mbit 128K (41), MegaCart 128K (29), SIC!Cart 128K (54), J(atari)Cart 128K (108) |
 | 256K | XEGS 256K (23) + Switchable XEGS 256K (36) | MegaCart 256K (30), SIC!Cart 256K (55), J(atari)Cart 256K (109) |
 | 512K | XEGS 512K (24) + Switchable XEGS 512K (37) | MegaCart 512K (31), SIC!Cart 512K (56), J(atari)Cart 512K (110) |
-| 1 MB | AtariMax 8 Mbit 1 MB old (42) | XEGS 1 MB (25) + Switchable XEGS 1 MB (38), MegaCart 1 MB (32), AtariMax 8 Mbit 1 MB new (75) + J(atari)Cart 1 MB (111) |
+| 1 MB | AtariMax 8 Mbit 1 MB old (42) | AtariMax 8 Mbit 1 MB new (75) + J(atari)Cart 1 MB (111), MegaCart 1 MB (32), XEGS 1 MB (25) + Switchable XEGS 1 MB (38) |
 | 2 MB | MegaCart 2 MB (64) | MegaMax 2 MB (61) |
 | 4 MB | Flash MegaCart 4 MB (63) | none: it starts at once |
 
@@ -116,11 +119,11 @@ The list leaves out what can't run on this Atari:
   [below](#on-an-atari-400-or-800)): every type that shows $8000-$9FFF
   (Standard/MegaCart, XEGS, MegaMax, Flash MegaCart, SIC!Cart, Blizzard
   16K, Bounty Bob, Right slot and Low bank). The lists left: 4K two, 8K
-  four (1, 44, 39, 104), 16K four (3, 45, 15, 105), 32K four (22, 52, 69,
-  106), 64K seven (8, 9, 10, 11, 50, 70, 107), 128K five (43, 17, 41, 51,
+  four (1, 39, 44, 104), 16K four (15, 3, 45, 105), 32K four (69, 52, 22,
+  106), 64K seven (8, 11, 10, 50, 9, 70, 107), 128K five (17, 51, 43, 41,
   108), 1 MB two (42, 75); 256K and 512K one each (J(atari)Cart).
   Where that takes the guess out, the first type left leads and is
-  highlighted: OSS 16K 034M for a 16K, J(atari)Cart for a 256K or 512K
+  highlighted: OSS 16K type B for a 16K, J(atari)Cart for a 256K or 512K
   (before v0.3.23 those two got the message below). So RETURN twice starts
   an XEGS dump as a type it isn't, and the list doesn't say why: take the
   right slot's cartridge out. Without a list (a 40K, 2 MB or 4 MB: no type

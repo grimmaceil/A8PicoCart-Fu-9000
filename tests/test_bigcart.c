@@ -8,7 +8,7 @@
 // this fail. And a file by its bytes (test_pick): the CAR header's rule, the
 // guess by size, the groups (v0.3.9: an oracle by engine settings proves each
 // link and that none is missing), the types a headerless file may be on each
-// machine, their names; and the Atari 2600's line and list (test_vcs).
+// machine, their names; and the Atari 2600's line (test_vcs).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,7 +19,6 @@ static void poke(uint32_t addr, uint8_t v);
 #define BC8_POKE(a, v)	poke(a, v)
 #include "bigcart.h"
 #include "menu_names.h"	// (MENU_NAME_WIDTH: the type list's names)
-#include "cvideo.h"		// (the 2600's boards, K_*)
 
 static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -439,10 +438,9 @@ static void test_pick(void)
 		for (size_t i = 0; i < sizeof no / sizeof no[0]; i++)
 			CHECK(!serves(bigcart_find(no[i][0]), bigcart_find(no[i][1])), "type %d doesn't serve type %d", no[i][0], no[i][1]);
 	}
-	// ---- the guess by size, a group's row: 8-128K as before, 256K and 512K XEGS, through their groups; 1 MB
-	// Atarimax old (42), 2 MB 64 ----
+	// ---- the guess by size, the most common of it (v0.3.25: 64K Williams's), a group's row ----
 	static const uint32_t sizes[] = { 2048, 4096, 8192, 16384, 32768, 40960, 65536, 131072, 262144, 524288, 1048576, 2097152, 4194304 };
-	static const int guess[] = { 57, 58, 1, 26, 33, 18, 34, 35, 36, 37, 42, 64, 63 };
+	static const int guess[] = { 57, 58, 1, 26, 33, 18, 8, 35, 36, 37, 42, 64, 63 };
 	for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
 		const bigcart_type_t *g = bigcart_find(bigcart_guess(sizes[i]));
 		CHECK(bigcart_guess(sizes[i]) == guess[i] && g && g->size == sizes[i] && !g->as, "%u bytes: the guess is %d, a group's row of that size", (unsigned)sizes[i], guess[i]);
@@ -515,15 +513,15 @@ static void test_pick(void)
 		static const struct { uint32_t size; int n[3]; uint8_t c[3][BIGCART_PICK_MAX]; int nl; uint8_t l[BIGCART_LINES_MAX]; } by_hand[] = {
 			{ 2048,    { 1, 1, 1 }, { { 57 }, { 57 }, { 57 } }, 1, { 57 } },
 			{ 4096,    { 3, 2, 2 }, { { 58, 46, 59 }, { 58, 46 }, { 58, 46 } }, 3, { 58, 46, 59 } },					// 59 shows $9000-$9FFF; no 59 on an XL/XE
-			{ 8192,    { 5, 4, 5 }, { { 1, 44, 39, 104, 53 }, { 1, 44, 39, 104 }, { 1, 44, 39, 104, 53 } }, 6, { 1, 44, 39, 104, 21, 53 } },	// 53 for 21 too: on an XL/XE as well
-			{ 16384,   { 6, 4, 6 }, { { 26, 3, 45, 15, 40, 105 }, { 3, 45, 15, 105 }, { 26, 3, 45, 15, 40, 105 } }, 7, { 2, 26, 3, 45, 15, 40, 105 } },
-			{ 32768,   { 6, 4, 6 }, { { 33, 22, 27, 52, 69, 106 }, { 22, 52, 69, 106 }, { 33, 22, 27, 52, 69, 106 } }, 7, { 12, 33, 22, 27, 52, 69, 106 } },
+			{ 8192,    { 5, 4, 5 }, { { 1, 53, 39, 44, 104 }, { 1, 39, 44, 104 }, { 1, 53, 39, 44, 104 } }, 6, { 1, 21, 53, 39, 44, 104 } },	// 53 for 21 too: on an XL/XE as well
+			{ 16384,   { 6, 4, 6 }, { { 26, 40, 15, 3, 45, 105 }, { 15, 3, 45, 105 }, { 26, 40, 15, 3, 45, 105 } }, 7, { 2, 26, 40, 15, 3, 45, 105 } },
+			{ 32768,   { 6, 4, 6 }, { { 33, 69, 52, 22, 27, 106 }, { 69, 52, 22, 106 }, { 33, 69, 52, 22, 27, 106 } }, 7, { 12, 33, 69, 52, 22, 27, 106 } },
 			{ 40960,   { 1, 0, 1 }, { { 18 }, { 0 }, { 18 } }, 1, { 18 } },						// (with a right slot cartridge load_file gives the guess's refusal)
-			{ 65536,   { 9, 7, 9 }, { { 34, 8, 9, 10, 11, 28, 50, 70, 107 }, { 8, 9, 10, 11, 50, 70, 107 }, { 34, 8, 9, 10, 11, 28, 50, 70, 107 } }, 11, { 13, 34, 67, 8, 9, 10, 11, 28, 50, 70, 107 } },
-			{ 131072,  { 8, 5, 8 }, { { 35, 43, 17, 29, 41, 51, 54, 108 }, { 43, 17, 41, 51, 108 }, { 35, 43, 17, 29, 41, 51, 54, 108 } }, 9, { 14, 35, 43, 17, 29, 41, 51, 54, 108 } },
+			{ 65536,   { 9, 7, 9 }, { { 8, 34, 11, 10, 50, 9, 28, 70, 107 }, { 8, 11, 10, 50, 9, 70, 107 }, { 8, 34, 11, 10, 50, 9, 28, 70, 107 } }, 11, { 8, 13, 34, 67, 11, 10, 50, 9, 28, 70, 107 } },
+			{ 131072,  { 8, 5, 8 }, { { 35, 17, 51, 43, 41, 29, 54, 108 }, { 17, 51, 43, 41, 108 }, { 35, 17, 51, 43, 41, 29, 54, 108 } }, 9, { 14, 35, 17, 51, 43, 41, 29, 54, 108 } },
 			{ 262144,  { 4, 1, 4 }, { { 36, 30, 55, 109 }, { 109 }, { 36, 30, 55, 109 } }, 5, { 23, 36, 30, 55, 109 } },
 			{ 524288,  { 4, 1, 4 }, { { 37, 31, 56, 110 }, { 110 }, { 37, 31, 56, 110 } }, 5, { 24, 37, 31, 56, 110 } },
-			{ 1048576, { 4, 2, 4 }, { { 42, 38, 32, 75 }, { 42, 75 }, { 42, 38, 32, 75 } }, 6, { 42, 25, 38, 32, 75, 111 } },
+			{ 1048576, { 4, 2, 4 }, { { 42, 75, 32, 38 }, { 42, 75 }, { 42, 75, 32, 38 } }, 6, { 42, 75, 111, 32, 25, 38 } },
 			{ 2097152, { 2, 0, 2 }, { { 64, 61 }, { 0 }, { 64, 61 } }, 2, { 64, 61 } },
 			{ 4194304, { 1, 0, 1 }, { { 63 }, { 0 }, { 63 } }, 1, { 63 } },
 		};
@@ -586,43 +584,16 @@ static void test_start(void)
 	printf("  the start blocks: %u types' places by hand\n", seen);
 }
 
-// The Atari 2600's cartridges (2026-12-23): the sizes that give the computer's list its line, and the second list by hand: each board of
-// the size, the guess first, the others in the table's order; the names, each with its board's code last
+// The Atari 2600's cartridges (2026-12-23): the sizes that give the computer's list its line, its name and number
 static void test_vcs(void)
 {
-	static const struct { uint32_t size; int n; uint8_t k[VCS_LINES_MAX]; } lists[] = {
-		{ 2048, 2, { K_2K, K_CV } }, { 4096, 2, { K_4K, K_CV } }, { 8192, 9, { K_F8, K_E0, K_E7, K_FC, K_FE, K_3F, K_UA, K_0840, K_0FA0 } },
-		{ 10240, 1, { K_DPC } }, { 10495, 1, { K_DPC } }, { 10496, 1, { K_DPC } }, { 12288, 1, { K_FA } }, { 16384, 5, { K_F6, K_E7, K_JANE, K_FC, K_3F } },
-		{ 32768, 3, { K_F4, K_FC, K_3F } }, { 65536, 4, { K_EF, K_F0, K_FC, K_3F } }, { 131072, 2, { K_FC, K_3F } }, { 262144, 2, { K_FC, K_3F } },
-		{ 524288, 2, { K_FC, K_3F } }, { 6144, 2, { K_FC, K_3F } }, { 24576, 2, { K_FC, K_3F } }, { 40960, 2, { K_FC, K_3F } } };
+	static const uint32_t some[] = { 2048, 4096, 6144, 8192, 10240, 10495, 10496, 12288, 16384, 24576, 32768, 40960, 65536, 131072, 262144, 524288 };
 	static const uint32_t none[] = { 0, 1, 1024, 2047, 2049, 8191, 8193, 8208, 10239, 10497, 12289, 524289, 526336, 1048576, 2097152, 4194304 };
-	static const char *const code[] = { "2K", "4K", "F8", "F6", "F4", "FA", "EF", "DPC", "E0", "E7", "F0", "JANE", "FC", "FE", "CV", "3F", "UA", "0840", "0FA0" };
-	int most = 0;
-	for (size_t i = 0; i < sizeof none / sizeof none[0]; i++)
-		CHECK(!vcs_size(none[i]), "%u bytes: no 2600 cartridge", (unsigned)none[i]);
-	for (size_t i = 0; i < sizeof lists / sizeof lists[0]; i++)
-		for (int g = 0; g < lists[i].n; g++) {
-			uint8_t l[VCS_LINES_MAX + 1], want[VCS_LINES_MAX] = { PICK_VCS + 1 + lists[i].k[g] };
-			for (int j = 0, k = 1; j < lists[i].n; j++)
-				if (j != g) want[k++] = PICK_VCS + 1 + lists[i].k[j];
-			l[lists[i].n] = 0xEE;
-			int n = vcs_lines(lists[i].size, lists[i].k[g], l);
-			CHECK(vcs_size(lists[i].size) && n == lists[i].n && !memcmp(l, want, (size_t)n) && l[n] == 0xEE, "%u bytes, the guess %s: the list by hand (%d lines)", (unsigned)lists[i].size, code[lists[i].k[g]], n);
-			if (n > most) most = n;
-		}
-	CHECK(most == VCS_LINES_MAX && most <= 16 && BIGCART_LINES_MAX + 1 <= 16, "the most lines (8K's) are VCS_LINES_MAX (%d), and rows 6-21 hold every list", most);
-	CHECK(VCS_TYPES == K_0FA0 + 2 && sizeof code / sizeof code[0] == K_0FA0 + 1 && PICK_VCS + VCS_TYPES <= 256, "a line a board, after the machine's own, in a byte");
-	CHECK(!strcmp(vcs_types[0].name, "Atari 2600"), "the computer's list says Atari 2600");
+	for (size_t i = 0; i < sizeof some / sizeof some[0]; i++)
+		CHECK(vcs_size(some[i]) && !vcs_size(none[i]), "%u bytes: a 2600 cartridge's size; %u: none", (unsigned)some[i], (unsigned)none[i]);
+	CHECK(BIGCART_LINES_MAX + 1 <= 16 && !strcmp(PICK_VCS_NAME, "Atari 2600"), "the computer's list, rows 6-21, says Atari 2600");
 	for (size_t i = 0; i < BIGCART_TYPES; i++)
-		CHECK(bigcart_types[i].car_type < PICK_VCS, "type %d: below the 2600's numbers", bigcart_types[i].car_type);
-	for (int k = 0; k <= K_0FA0; k++) {
-		const char *name = vcs_types[1 + k].name;
-		char tail[8];
-		snprintf(tail, sizeof tail, " (%s)", code[k]);
-		CHECK(strlen(name) > strlen(tail) && strlen(name) <= MENU_NAME_WIDTH && !strcmp(name + strlen(name) - strlen(tail), tail), "board %s: its name \"%s\"", code[k], name);
-		for (int j = 0; j < k; j++) CHECK(strcmp(name, vcs_types[1 + j].name), "board %s: its name once", code[k]);
-	}
-	printf("  the 2600's: %u sizes' lists by hand, the longest %d lines\n", (unsigned)(sizeof lists / sizeof lists[0]), most);
+		CHECK(bigcart_types[i].car_type < PICK_VCS, "type %d: below the 2600's number", bigcart_types[i].car_type);
 }
 
 int main(void)

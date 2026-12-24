@@ -270,14 +270,10 @@ def bigcart_msg(name):
     return re.search(r'#define\s+%s\s+"([^"]*)"' % name, h).group(1)
 
 
-PICK_VCS = 200	# bigcart.h: the computer's list's "Atari 2600"; its boards' lines follow
-
-
 def bigcart_names():
-    """{type: its name in the menu's type lists}, from bigcart.h's bigcart_types[] (CAR types) and vcs_types[] (the 2600's)."""
+    """{type: its name in the menu's type list}, from bigcart.h's bigcart_types[] (CAR types); 200 its PICK_VCS."""
     h = open(os.path.join(HERE, '..', '..', 'source', 'Pico VSCode Project', 'a8_pico_cart', 'bigcart.h')).read()
-    vcs = re.findall(r'\{ "([^"]*)"', h.split('vcs_types[] = {')[1].split('\n};')[0])
-    return {int(t): n for t, n in re.findall(r'^\s*\{\s*(\d+),[^\n]*\.name = "([^"]*)"', h, re.M)} | {PICK_VCS + i: n for i, n in enumerate(vcs)}
+    return {int(t): n for t, n in re.findall(r'^\s*\{\s*(\d+),[^\n]*\.name = "([^"]*)"', h, re.M)} | {200: re.search(r'PICK_VCS_NAME\s+"([^"]*)"', h).group(1)}
 
 
 def bigcart_groups():
@@ -303,8 +299,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
                 atx=False, atx_timed=True, tape=0, cas_trap=True, folder=False, pick=(), pick_marks=True):
     """pick: the menu's first file is a cartridge image without a CAR header
     that may be any of these types (CAR numbers, the type list's lines, the
-    guess's group first; what follows PICK_VCS is the 2600's list, which
-    that line opens): OPEN_ITEM on it answers with their list (PICK;
+    guess's group first): OPEN_ITEM on it answers with their list (PICK;
     empty: no such file); a line of the line above's group (bigcart.h's as)
     has $D501 1 (v0.3.10: the menu's bar spans a group), none with
     pick_marks False (a control); OPEN_ITEM n starts line n's group's row.
@@ -351,8 +346,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
     disksize2, secsize2, nsec2 = disk2 or (128, 128, 1)	# (a placeholder the model never serves)
     text = open(os.path.join(HERE, 'a8pc400.atdevice.in')).read()
     names = bigcart_names()
-    groups = {t: t for t in names} | bigcart_groups()	# (a 2600's line is its own group)
-    npick = pick.index(PICK_VCS) + 1 if PICK_VCS in pick else len(pick)
+    groups = {200: 200} | bigcart_groups()
     subs = {'DISKSIZE': disksize, 'SECSIZE': secsize, 'NSEC': nsec, 'BUSY': busy, 'WBUSY': wbusy,
             'STAT0': status0(nsec, secsize), 'MENU': int(menu), 'BASIC': int(basic), 'WANT': int(want),
             'CORRUPT': int(corrupt), 'WCORRUPT': int(wcorrupt), 'CSEC': int(csec),
@@ -374,7 +368,7 @@ def make_device(path, disksize, secsize, nsec, busy, wbusy, menu=False, basic=Fa
             'TAPE': int(bool(tape)), 'TAPESIZE': tape or 16, 'CASTRAP': int(cas_trap),
             'BANNERSIZE': len(open(os.path.join(os.path.dirname(path), 'banner.bin'), 'rb').read()),
             'FOLDER': int(folder),
-            'PICK': int(bool(pick)), 'NPICK': npick, 'NPICK2': len(pick) - npick, 'PICKSIZE': 40 * max(len(pick), 1),
+            'PICK': int(bool(pick)), 'NPICK': len(pick), 'PICKSIZE': 40 * max(len(pick), 1),
             # (picks: 40 bytes a line: its group's CAR type, its name NUL-padded, the mark last)
             'PICKS': ', '.join('$%02X' % b for i, t in enumerate(pick) for b in bytes([groups[t]]) + names[t].encode('ascii').ljust(38, b'\0')
                                + bytes([int(pick_marks and i > 0 and groups[pick[i - 1]] == groups[t])])) or '0',

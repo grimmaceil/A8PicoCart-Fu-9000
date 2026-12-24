@@ -261,3 +261,48 @@ lead with `Atari 2600`; 173 look like an Atari type.
 Tests: `test_bigcart.c` (every type's place by hand, nine blocks on each); the bus
 simulation (`nestest`: a NES and a Game Boy game named `.BIN` and `.ROM`; `wil64`: Williams leads
 by its block, the control the size's order; every list's first line).
+
+## 2026-12-23, v0.3.25: no second list for the 2600; the most common types first
+
+The user, after v0.3.24 on the 800: "it highlights it but it seems like I'm
+seeing a bunch of cart type options I never saw before"; "Before the carts were
+auto selected for the 2600 now I see more options"; "sort the list by most
+popular or common first if you cannot make a suggestion".
+
+1. **The 2600's list is gone** (the sections above: `vcs_types`, `vcs_lines`, a board
+   picked by hand). An `.A26`, and `Atari 2600` in the computer's list, plays on the board
+   the core finds (`board`), as an `.A26` did before v0.3.23's list. Of the user's 2,201 files
+   the core takes the size of 2,116, and finds a board for every one; the
+   other 85 it refuses by size.
+2. **The computer's list** keeps the suggestion on top (the start block's type,
+   `Atari 2600`, or the size's guess); the rest is in the order of `bigcart_types[]`,
+   now by size and then by how common a type is. The table's first row of a size is
+   the size's guess (`bigcart_guess` has no list of its own any more). 64K's is
+   Williams 64K, was XEGS 64K.
+3. **How common:** MAME's software lists `a800.xml` (479 parts) and `xegs.xml` (44),
+   counted by size and slot type:
+
+   | Size | Cartridges counted |
+   |---|---|
+   | 8K | standard 160, right slot 5, Phoenix 4, OSS 8K 1 |
+   | 16K | standard 185, Blizzard 9, OSS type B 6, OSS 034M 4, OSS 043M 3 |
+   | 32K | XEGS 10, aDawliah 4, Ultracart 1 |
+   | 64K | Williams 34, XEGS 18, SpartaDOS X 6, Diamond 3, Turbosoft 2, Express 1 |
+   | 128K | XEGS 15, ATRAX 15, Turbosoft 9, SpartaDOS X 8 |
+   | 256K, 512K | SIC! 1 each |
+   | 1 MB | AtariMax 2 |
+
+   Then the user's own CAR files (AtariMax 128K before MegaCart 128K; AtariMax 1 MB
+   first). MegaCart, SIC!Cart, J(atari)Cart and Switchable XEGS are homebrew types
+   that nobody counted: their places are INFERRED.
+4. **Remember** from before v0.3.9 may have a folded type (13): it is now looked up as
+   its group's row (34) itself, since the size's guess no longer is that row.
+
+On 161 different `.car` files, headers ignored, the first line is right for 105 (v0.3.24's
+order: 103).
+
+Tests: `test_bigcart.c` (every size's list by hand in the new order), `nestest` (an
+`.A26` answers 6, and so does `Atari 2600` in a `.BIN`'s list, on the board known by hand),
+`pickcar` (the control: the CAR numbers' order must fail), `rom64` with
+`nostart` (the control of the start block: XEGS leads by it, Williams by the size), Altirra (`Atari 2600`, the
+list's last line, picked), `video_run.sh` (a 4K and an 8K `.BIN`).

@@ -106,12 +106,9 @@ cvruns() {
 	$1 pots.a26 18 "3:6=1 3:7=1 15:6=E4 18:6=1" machine=ntsc key=joy2 fields=12		# (a Joy2B+: its two pot lines up from the first read on)
 	$1 pal.a26 20 "17:3=6 20:3=7" machine=pal gtia=ntsc key=start fields=14		# (known as a PAL game by its frame 8: other rows, other hues)
 	$1 3f512k.a26 16 "" machine=ntsc key=shift fields=10		# (512K: banks from all of it)
-	# (the menu's type lists: a 4K and an 8K .BIN, "Atari 2600" and then the guess; an 8K .A26 on another board than its guess's, each bank's mark now
-	# bank 0's; and on one it can't run on: it crashes, BRK after BRK, 57 lines a frame, and the player and ESC still answer)
+	# (the menu's type list: a 4K and an 8K .BIN, "Atari 2600")
 	$1 tia.bin 18 "15:3=6 18:3=7" machine=ntsc key=start fields=12
-	$1 f8.bin 16 "" machine=ntsc xl key=shift fields=10
-	$1 f8.a26 16 "" machine=ntsc key=shift fields=10 pick=UA
-	$1 e0.a26 16 "" machine=ntsc key=esc fields=12 pick=FE
+	$1 f8.bin 16 "" machine=ntsc xl key=esc fields=12
 	$1 tia.a26 20 "" machine=ntsc miss=12
 	$1 tia.a26 14 "" machine=ntsc fault1=8
 	[ ! -f "${GB_ROM:-}" ] || $1 "$GB_ROM" 50 "46:p=8 49:p=0" machine=ntsc key=start fields=43
@@ -122,19 +119,17 @@ cvruns() {
 	for ctl in cvpic cvcol cvsnd pads pin; do $1 mbc5.gbc 18 "" machine=ntsc key=shift fields=12 ctl=$ctl; done
 	for ctl in cvpic cvcol cvsnd dlist wsync; do $1 tia.a26 18 "" machine=ntsc key=joy2 fields=12 maxms=900 ctl=$ctl; done
 }
-cvname() {		# R the game's file, M the machine (VID_M_*), P the board picked, H where its pictures are: by the file, the frames, the inputs, both
+cvname() {		# R the game's file, M the machine (VID_M_*), H where its pictures are: by the file, the frames, the inputs and the machine
 	R="$1"; [ -f "$R" ] || R="$IMGS/cv/$1"
 	NB="$(basename "$R")" M=4; case " $* " in *" machine=pal "*) M=1;; esac
 	case " $* " in *" gtia=pal "*) M=$((M & 1));; *" gtia=ntsc "*) M=$((M | 4));; esac
-	P=; for a; do case "$a" in pick=*) P="${a#pick=}";; esac; done
-	H="$IMGS/cv/$NB-$(echo "$2 $M $3$P" | cksum | cut -d' ' -f1)"
+	H="$IMGS/cv/$NB-$(echo "$2 $M $3" | cksum | cut -d' ' -f1)"
 }
 cvmk() {
 	cvname "$@"
 	[ -n "$MK" ] || [ ! -f "$H/host.txt" ] || return 0
 	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "$R" > /dev/null
 	case "$NB" in *.[aA]26 | *.[bB][iI][nN]) C=vcs;; *) C=gb;; esac
-	unset BOARD; [ -z "$P" ] || export BOARD=$(($(sed -n 's/^enum { \(K_2K.*\) };.*/\1/p' "$FW/cvideo.h" | tr -d , | tr ' ' '\n' | grep -nx "K_$P" | cut -d: -f1) - 1))
 	SCRIPT="$3" MACH=$M SHOTS="$(seq -s ' ' 0 $(($2 - 1)))" BIN="$IMGS/cv/$C.host" bash "$HERE/../cores/run.sh" $C host "$R" $2 "$H" > /dev/null
 }
 MK=; [ "${1:-}" != mk ] && [ -d "$IMGS/cv" ] || MK=1

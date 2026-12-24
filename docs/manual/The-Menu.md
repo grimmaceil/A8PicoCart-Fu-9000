@@ -77,7 +77,7 @@ and 4 aren't read).
 | `.A8V` | Plays the video ([Printer, Text and Videos](Printer-Text-and-Videos.md#videos)) |
 | `.NES` | (v0.3.22) Plays the NES game ([NES Games](NES-Games.md)) |
 | `.GB` `.GBC` | (v0.3.23) Plays the Game Boy game ([Game Boy Games](Game-Boy-Games.md)) |
-| `.A26` | (v0.3.23) Plays the Atari 2600 game, after [the 2600's type list](#the-atari-2600s-list) ([Atari 2600 Games](Atari-2600-Games.md)) |
+| `.A26` | (v0.3.23) Plays the Atari 2600 game ([Atari 2600 Games](Atari-2600-Games.md)) |
 
 Before a cartridge starts, the help line shows
 `Cartridge: 250 MHz, flash 125 MHz` for about a second.
@@ -109,10 +109,10 @@ line for each type from row 6, its name and its CAR number (`MegaCart 64K
 and `X=Boot Esc=Back` at the help line's right (v0.3.9; before it
 `[Pick cart type]`, the list from row 5). Types that run alike are one
 choice (v0.3.9): from v0.3.10 their lines follow each other and one
-highlight covers them all (a 64K's first choice is three lines: `XEGS 64K
+highlight covers them all (one of a 64K's is three lines: `XEGS 64K
 (13)`, `Switchable XEGS 64K (34)`, `XEGS 64K banks 8-15 (67)`); a 16K has
-seven lines, six choices, a 64K eleven lines, nine choices. Every size's
-list: [Cartridges](Cartridges.md#types-that-run-alike-are-one-choice).
+seven lines, six choices, a 64K eleven lines, nine choices. The most common types come first
+(v0.3.25). Every size's list: [Cartridges](Cartridges.md#types-that-run-alike-are-one-choice).
 
 | Key | What it does |
 |---|---|
@@ -126,18 +126,15 @@ The switches (OPTION, `p`, `r`, `k`), `x`, `<` and `?` work as in a
 folder. With Remember on, the file is remembered with the type picked:
 after a power-on it starts as that type, with no list.
 
-### The Atari 2600's list
+### Atari 2600 games in the list
 
 (v0.3.23) For a file of a size that 2600 cartridges have (2K to 512K) one
 line is `Atari 2600`: the first when the file has no Atari computer's start block (v0.3.24: most 2600
 games), else the last. So a 2K and a 40K, which have one Atari
-computer's type and started at once before, now show two lines. That line opens a second list in the
-first one's place, with the same header and keys: the 2600's cartridge
-types of the file's size, the cart's guess first and highlighted. RETURN or
-fire plays the game as the highlighted type; `Esc` goes back to the folder.
-A `.A26` file shows the second list straight away, and so does a file of a
-size that only the 2600 has; a size with one 2600 type (10K, 12K) starts at
-once. The types: [Atari 2600 Games](Atari-2600-Games.md#cartridge-types).
+computer's type and started at once before, now show two lines. RETURN or fire
+on that line plays the game; the cart finds out by itself which 2600 cartridge it is
+(v0.3.25; v0.3.23 and v0.3.24 showed a second list). An `.A26` file, and a file of a
+size that only the 2600 has, plays at once: [Atari 2600 Games](Atari-2600-Games.md).
 Remember doesn't keep a console's game: what it had stays.
 
 ## Messages

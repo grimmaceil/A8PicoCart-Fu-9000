@@ -4,7 +4,6 @@
 #     HMOVE, the playfield, the 15 collisions, the switches, the paddles, the second buttons, all of AUDC's tones, a bank's mark for each board; on the four
 #     Ataris; the 6507, the timer and the ports ("cpu"); how a PAL game is told; and what the rules leave open or was wrong here at first
 #     ("odd"), as Stella 7.0 shows it (vcs/UPSTREAM.md: the comparison)
-#   - the board picked in the menu: each of a size's, on the made-up cartridges
 #   - with A26_DIR (a folder of the user's own games, *.bin or *.a26, never in the repo; without it SKIP): the speed gate's games, known by
 #     their CRC-32, 300 frames of random play: all pictures and all sound as below, the same on both, and THE SPEED GATE
 # Usage (Linux/WSL):  [A26_DIR=/path/to/games] tests/vcs/run_vcs.sh [host]       host: without the M0+'s runs
@@ -79,58 +78,6 @@ look novs 20 at=BE
 # a size no board has
 head -c 8448 "$T/ef.a26" > "$T/tape"
 BIN="$T/host" bash "$RUN" vcs host "$T/tape" 1 > "$T/log" 2>&1 && fail "8448 bytes: played" || [ $? = 3 ] || fail "8448 bytes: not refused"
-
-# the board picked in the menu (vcs_open's; bigcart.h's vcs_lines, here by hand): the cartridge's own gives the guess's pictures and sound, the extra
-# RAM found under it too; any other of its size plays on whatever it finds, 120 frames of random play: every frame ends, no read past the file
-K=($(sed -n 's/^enum { \(K_2K.*\) };.*/\1/p' "$HERE/../../source/Pico VSCode Project/a8_pico_cart/cvideo.h" | tr -d ,))
-picked() {		# picked NAME [BOARD]: the run's last line
-	local i b=; for i in ${!K[@]}; do [ "${K[i]}" != "K_$2" ] || b="BOARD=$i"; done
-	[ -n "$b" ] || [ -z "$2" ] || fail "no board $2"
-	env $b SCRIPT="1:r=1" BIN="$T/host" bash "$RUN" vcs host "$T/$1.a26" 120 > "$T/log" 2>&1 || { tail -5 "$T/log"; fail "$1 on the board $2"; }
-	tail -1 "$T/log"
-}
-n=0 d=0
-while read -r name own; do
-	case $(stat -c %s "$T/$name.a26") in
-	2048) l="2K CV" ;; 4096) l="4K CV" ;; 8192) l="F8 E0 E7 FC FE 3F UA 0840 0FA0" ;; 16384) l="F6 E7 JANE FC 3F" ;; 32768) l="F4 FC 3F" ;;
-	65536) l="EF F0 FC 3F" ;; 524288) l="FC 3F" ;; 12288) l=FA ;; *) l=DPC ;;
-	esac
-	guess="$(picked $name)" || { echo "$guess"; exit 1; }
-	for b in $l; do
-		got="$(picked $name $b)" || { echo "$got"; exit 1; }
-		[ $b != $own ] || [ "$got" = "$guess" ] || fail "$name on its own board $b: $got, the guess's $guess"
-		n=$((n + 1)); [ "$got" = "$guess" ] || d=$((d + 1))
-	done
-	[[ " $l " = *" $own "* ]] || fail "$name: $own isn't in its size's list"
-done <<< "2k 2K
-cv2k CV
-4k 4K
-tia 4K
-cv4k CV
-f8 F8
-f8sc F8
-f8first F8
-ua UA
-0840 0840
-0fa0 0FA0
-e0 E0
-fe FE
-3f8k 3F
-fc8k FC
-f6 F6
-f6sc F6
-jane JANE
-e7 E7
-f4 F4
-f4sc F4
-fc FC
-ef EF
-f0 F0
-3f512k 3F
-fa FA
-dpc DPC"
-[ $d -gt $((n / 2)) ] || fail "the picked boards: only $d of $n runs unlike the guess's"
-echo "ok the picked boards: $n runs, $d unlike the guess's"
 
 ON="host arm"; [ "$1" != host ] || ON=host
 export SCRIPT="1:r=1"

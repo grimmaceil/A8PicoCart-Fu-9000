@@ -100,7 +100,9 @@ static const uint8_t bc_map_mcalc[8] = { 0, 1, 2, 3, BC_OFF, 0, 0, 0 };							//
 // Atarimax 1 MB starts in bank $7F, the new one in bank 0. The groups (as; the user, 2026-12-19: "merge based on
 // cart engine settings"): Standard 16K is MegaCart 16K less its D7 off switch, XEGS is Switchable XEGS less its,
 // 67 is 13's twin, J(atari)Cart 1 MB is new Atarimax 1 MB's, Right slot 8K is Low bank 8K's. A group's rows in the
-// order of their CAR numbers: the type list's lines in that order (bigcart_lines)
+// order of their CAR numbers. Of a size the most common first (v0.3.25; the user: "sort the list by most popular or common first"): the type list's
+// order (bigcart_lines), its first row the guess (bigcart_guess). Counted: MAME's Atari 800 and XEGS cartridges by size and board, then the user's CAR
+// files; the homebrew's (MegaCart, SIC!Cart, J(atari)Cart, aDawliah 64K, Switchable XEGS alone), which neither counts, last, INFERRED
 #define BC_K8(n)	8192, (n) * 1024u, BC_L8
 #define BC_K16(n)	16384, (n) * 1024u, BC_L16
 #define BC_XEGS(n)	8192, (n) * 1024u, BC_LXEGS, BC_T_DATA
@@ -108,79 +110,11 @@ static const uint8_t bc_map_mcalc[8] = { 0, 1, 2, 3, BC_OFF, 0, 0, 0 };							//
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"	// (what a type doesn't name is 0)
 static const bigcart_type_t bigcart_types[] = {
 //	 CAR  start mask  bank, size, layout  trigger    amask aval inv   off_lo off_hi
-	{  1, 0, 0x00, BC_K8(8),    BC_T_NONE, .name = "Standard 8K (1)" },
-	{  2, 0, 0x00, BC_K16(16),  BC_T_NONE, .as = 26, .name = "Standard 16K (2)" },
-	{  3, 0, 0x03, 4096, 16384, BC_LOSS, BC_T_ADDR, .fixed = 3, .map_mask = 15, .map = bc_map_oss034, .name = "OSS 16K 034M (3)" },
-	{ 45, 0, 0x03, 4096, 16384, BC_LOSS, BC_T_ADDR, .fixed = 3, .map_mask = 15, .map = bc_map_oss043, .name = "OSS 16K 043M (45)" },
-	{ 15, 1, 0x03, 4096, 16384, BC_LOSS, BC_T_ADDR, .fixed = 0, .map_mask = 9, .map = bc_map_ossb, .name = "OSS 16K type B (15)" },
-	{ 44, 1, 0x01, 4096, 8192,  BC_LOSS, BC_T_ADDR, .fixed = 0, .map_mask = 9, .map = bc_map_oss8, .name = "OSS 8K (44)" },
-	{  8, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0xF0, 0x00, 0x00, 0x08, 0x08, .name = "Williams 64K (8)" },
-	{ 22, 0, 0x03, BC_K8(32),   BC_T_ADDR, 0xF0, 0x00, 0x00, 0x08, 0x08, .name = "Williams 32K (22)" },
-	{  9, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0xF0, 0x70, 0x07, 0x08, 0x08, .name = "Express 64K (9)" },
-	{ 10, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0xF0, 0xD0, 0x07, 0x08, 0x08, .name = "Diamond 64K (10)" },
-	{ 11, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0xF0, 0xE0, 0x07, 0x08, 0x08, .name = "SpartaDOS X 64K (11)" },
-	{ 43, 0, 0x0F, BC_K8(128),  BC_T_ADDR, 0xE0, 0xE0, .map_mask = 31, .map = bc_map_sdx128, .name = "SpartaDOS X 128K (43)" },
-	{ 12, 0, 0x03, BC_XEGS(32), .as = 33, .name = "XEGS 32K (12)" },
-	{ 13, 0, 0x07, BC_XEGS(64), .as = 34, .name = "XEGS 64K (13)" },
-	{ 14, 0, 0x0F, BC_XEGS(128), .as = 35, .name = "XEGS 128K (14)" },
-	{ 23, 0, 0x1F, BC_XEGS(256), .as = 36, .name = "XEGS 256K (23)" },
-	{ 24, 0, 0x3F, BC_XEGS(512), .as = 37, .name = "XEGS 512K (24)" },
-	{ 25, 0, 0x7F, BC_XEGS(1024), .as = 38, .name = "XEGS 1 MB (25)" },
-	{ 33, 0, 0x03, BC_XEGS(32),   0, 0, 0, 0x80, 0x80, .name = "Switchable XEGS 32K (33)" },	// Switchable XEGS: D7: off
-	{ 34, 0, 0x07, BC_XEGS(64),   0, 0, 0, 0x80, 0x80, .name = "Switchable XEGS 64K (34)" },
-	// XEGS 64K, banks 8-15 (67). atari800 (set_map/access_D5 of CARTRIDGE_XEGS_8F_64): a write to $D5xx, state =
-	// byte & $0F; $8000 = bank state & 7 while bit 3 is set, else $FF (power-on too); $A000 = the image's last 8K.
-	// Here it is 13's row: $8000 shows bank byte & 7 always. Its software writes 8-15, which pick the same banks
-	{ 67, 0, 0x07, BC_XEGS(64), .as = 34, .name = "XEGS 64K banks 8-15 (67)" },
-	{ 35, 0, 0x0F, BC_XEGS(128),  0, 0, 0, 0x80, 0x80, .name = "Switchable XEGS 128K (35)" },
-	{ 36, 0, 0x1F, BC_XEGS(256),  0, 0, 0, 0x80, 0x80, .name = "Switchable XEGS 256K (36)" },
-	{ 37, 0, 0x3F, BC_XEGS(512),  0, 0, 0, 0x80, 0x80, .name = "Switchable XEGS 512K (37)" },
-	{ 38, 0, 0x7F, BC_XEGS(1024), 0, 0, 0, 0x80, 0x80, .name = "Switchable XEGS 1 MB (38)" },
-	{ 17, 0, 0x0F, BC_K8(128),  BC_T_DATA, 0, 0, 0, 0x80, 0x80, .name = "ATRAX 128K (17)" },
-	{ 18, 0, 0x0F, 4096, 40960, BC_LBB, BC_T_S4, .name = "Bounty Bob 40K (18)" },
-	{ 26, 0, 0x00, BC_K16(16),  BC_T_DATA, 0, 0, 0, 0x80, 0x80, .name = "MegaCart 16K (26)" },
-	{ 27, 0, 0x01, BC_K16(32),  BC_T_DATA, 0, 0, 0, 0x80, 0x80, .name = "MegaCart 32K (27)" },
-	{ 28, 0, 0x03, BC_K16(64),  BC_T_DATA, 0, 0, 0, 0x80, 0x80, .name = "MegaCart 64K (28)" },
-	{ 29, 0, 0x07, BC_K16(128), BC_T_DATA, 0, 0, 0, 0x80, 0x80, .name = "MegaCart 128K (29)" },
-	{ 30, 0, 0x0F, BC_K16(256), BC_T_DATA, 0, 0, 0, 0x80, 0x80, .name = "MegaCart 256K (30)" },
-	{ 31, 0, 0x1F, BC_K16(512), BC_T_DATA, 0, 0, 0, 0x80, 0x80, .name = "MegaCart 512K (31)" },
-	{ 32, 0, 0x3F, BC_K16(1024), BC_T_DATA, 0, 0, 0, 0x80, 0x80, .name = "MegaCart 1 MB (32)" },
-	{ 64, 0, 0x7F, BC_K16(2048), BC_T_DATA, 0, 0, 0, 0x80, 0x80, .name = "MegaCart 2 MB (64)" },
-	{ 61, 0, 0x7F, BC_K16(2048), BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "MegaMax 2 MB (61)" },
-	// Flash MegaCart 4 MB (63). atari800 (access_D5 / set_map of CARTRIDGE_MEGA_4096): 256 16K banks at
-	// $8000-$BFFF; a WRITE to $D500-$D51F ((addr & $E0) == 0): state = the byte, the bank; state $FF: the cart
-	// off, both 8Ks (the image's bank 255 is never shown); power-on state 254. atari800 answers a read of
-	// $D500-$D51F with the state: not here (the engine drives nothing in a $D5xx read)
-	{ 63, 254, 0xFF, BC_K16(4096), BC_T_DATA, 0xE0, 0x00, 0, 0, 0, .ff_off = 1, .name = "Flash MegaCart 4 MB (63)" },	// (sf2)
-	{ 39, 0, 0x00, BC_K8(8),    BC_T_ADDR, .map = bc_map_off, .name = "Phoenix 8K (39)" },
-	{ 40, 0, 0x00, BC_K16(16),  BC_T_ADDR, .map = bc_map_off, .name = "Blizzard 16K (40)" },
-	{ 46, 0, 0x00, 4096, 4096,  BC_LM4, BC_T_ADDR, .map = bc_map_off, .name = "Blizzard 4K (46)" },
-	{ 41, 0, 0x0F, BC_K8(128),  BC_T_ADDR, 0xE0, 0x00, 0x00, 0x10, 0x10, .name = "AtariMax 1 Mbit 128K (41)" },
-	{ 42, 0x7F, 0x7F, BC_K8(1024), BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "AtariMax 8 Mbit 1 MB old (42)" },
-	{ 75, 0, 0x7F, BC_K8(1024), BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "AtariMax 8 Mbit 1 MB new (75)" },
-	{ 50, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0, 0, 0, 0x10, 0x10, .name = "Turbosoft 64K (50)" },
-	{ 51, 0, 0x0F, BC_K8(128),  BC_T_ADDR, 0, 0, 0, 0x10, 0x10, .name = "Turbosoft 128K (51)" },
-	{ 52, 0, 0x03, BC_K8(32),   BC_T_COUNT, .map_mask = 4, .map = bc_map_mcalc, .name = "MicroCalc/Ultracart 32K (52)" },
-	// aDawliah 32K, 64K (69, 70). atari800 (access_D5, reads and writes alike): state = (state + 1) & 3 / & 7, the
-	// bank at $A000-$BFFF; never off; power-on 0. The engine's count wraps at map_mask + 1, and with no map the
-	// count is the bank (bc_rule: v & bank_mask, no off bit)
-	{ 69, 0, 0x03, BC_K8(32),   BC_T_COUNT, .map_mask = 3, .name = "aDawliah 32K (69)" },
-	{ 70, 0, 0x07, BC_K8(64),   BC_T_COUNT, .map_mask = 7, .name = "aDawliah 64K (70)" },
-	{ 54, 0, 0x07, BC_K16(128), BC_T_DATA, 0xE0, 0x00, 0x20, 0x20, 0x40, .start_off = 1, .name = "SIC!Cart 128K (54)" },	// SIC!Cart: D5: lo on, D6: hi off
-	{ 55, 0, 0x0F, BC_K16(256), BC_T_DATA, 0xE0, 0x00, 0x20, 0x20, 0x40, .start_off = 1, .name = "SIC!Cart 256K (55)" },
-	{ 56, 0, 0x1F, BC_K16(512), BC_T_DATA, 0xE0, 0x00, 0x20, 0x20, 0x40, .start_off = 1, .name = "SIC!Cart 512K (56)" },
-	// J(atari)Cart 8K to 1 MB (104-111). atari800 (access_D5, reads and writes alike, all of $D500-$D5FF): state =
-	// the address's low byte; $A000-$BFFF = bank state & (banks - 1), off while state & $80; $8000 never; power-on
-	// 0. Atarimax 1 MB's (75) rule with fewer bank bits
-	{ 104, 0, 0x00, BC_K8(8),    BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "J(atari)Cart 8K (104)" },
-	{ 105, 0, 0x01, BC_K8(16),   BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "J(atari)Cart 16K (105)" },
-	{ 106, 0, 0x03, BC_K8(32),   BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "J(atari)Cart 32K (106)" },
-	{ 107, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "J(atari)Cart 64K (107)" },
-	{ 108, 0, 0x0F, BC_K8(128),  BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "J(atari)Cart 128K (108)" },
-	{ 109, 0, 0x1F, BC_K8(256),  BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "J(atari)Cart 256K (109)" },
-	{ 110, 0, 0x3F, BC_K8(512),  BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "J(atari)Cart 512K (110)" },	// (Flicky)
-	{ 111, 0, 0x7F, BC_K8(1024), BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .as = 75, .name = "J(atari)Cart 1 MB (111)" },
 	{ 57, 0, 0x00, 2048, 2048,  BC_L2, BC_T_NONE, .name = "2K (57)" },
+	{ 58, 0, 0x00, 4096, 4096,  BC_L4, BC_T_NONE, .name = "4K (58)" },
+	{ 46, 0, 0x00, 4096, 4096,  BC_LM4, BC_T_ADDR, .map = bc_map_off, .name = "Blizzard 4K (46)" },
+	{ 59, 0, 0x00, 4096, 4096,  BC_LLO, BC_T_NONE, .name = "Right slot 4K (59)" },
+	{  1, 0, 0x00, BC_K8(8),    BC_T_NONE, .name = "Standard 8K (1)" },
 	// An image at $8000-$9FFF only, $A000-$BFFF never the cartridge's (RD5 low; with bank 3 on a 400/800 its RAM
 	// there). atari800 (set_map): Right slot 8K (21): the image at $8000-$9FFF, on an 800 only; Low bank 8K (53):
 	// the same on every machine; Right slot 4K (59): $FF at $8000-$8FFF, the image at $9000-$9FFF. $9FFC is never
@@ -188,8 +122,76 @@ static const bigcart_type_t bigcart_types[] = {
 	// at $F23C). The XL OS has neither: 21 and 59 are refused there (BIGCART_MSG_RIGHT), 53 is served
 	{ 21, 0, 0x00, 8192, 8192,  BC_LLO, BC_T_NONE, .as = 53, .name = "Right slot 8K (21)" },
 	{ 53, 0, 0x00, 8192, 8192,  BC_LLO, BC_T_NONE, .name = "Low bank 8K (53)" },
-	{ 59, 0, 0x00, 4096, 4096,  BC_LLO, BC_T_NONE, .name = "Right slot 4K (59)" },
-	{ 58, 0, 0x00, 4096, 4096,  BC_L4, BC_T_NONE, .name = "4K (58)" },
+	{ 39, 0, 0x00, BC_K8(8),    BC_T_ADDR, .map = bc_map_off, .name = "Phoenix 8K (39)" },
+	{ 44, 1, 0x01, 4096, 8192,  BC_LOSS, BC_T_ADDR, .fixed = 0, .map_mask = 9, .map = bc_map_oss8, .name = "OSS 8K (44)" },
+	// J(atari)Cart 8K to 1 MB (104-111). atari800 (access_D5, reads and writes alike, all of $D500-$D5FF): state =
+	// the address's low byte; $A000-$BFFF = bank state & (banks - 1), off while state & $80; $8000 never; power-on
+	// 0. Atarimax 1 MB's (75) rule with fewer bank bits
+	{ 104, 0, 0x00, BC_K8(8),    BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "J(atari)Cart 8K (104)" },
+	{  2, 0, 0x00, BC_K16(16),  BC_T_NONE, .as = 26, .name = "Standard 16K (2)" },
+	{ 26, 0, 0x00, BC_K16(16),  BC_T_DATA, 0, 0, 0, 0x80, 0x80, .name = "MegaCart 16K (26)" },
+	{ 40, 0, 0x00, BC_K16(16),  BC_T_ADDR, .map = bc_map_off, .name = "Blizzard 16K (40)" },
+	{ 15, 1, 0x03, 4096, 16384, BC_LOSS, BC_T_ADDR, .fixed = 0, .map_mask = 9, .map = bc_map_ossb, .name = "OSS 16K type B (15)" },
+	{  3, 0, 0x03, 4096, 16384, BC_LOSS, BC_T_ADDR, .fixed = 3, .map_mask = 15, .map = bc_map_oss034, .name = "OSS 16K 034M (3)" },
+	{ 45, 0, 0x03, 4096, 16384, BC_LOSS, BC_T_ADDR, .fixed = 3, .map_mask = 15, .map = bc_map_oss043, .name = "OSS 16K 043M (45)" },
+	{ 105, 0, 0x01, BC_K8(16),   BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "J(atari)Cart 16K (105)" },
+	{ 12, 0, 0x03, BC_XEGS(32), .as = 33, .name = "XEGS 32K (12)" },
+	{ 33, 0, 0x03, BC_XEGS(32),   0, 0, 0, 0x80, 0x80, .name = "Switchable XEGS 32K (33)" },	// Switchable XEGS: D7: off
+	// aDawliah 32K, 64K (69, 70). atari800 (access_D5, reads and writes alike): state = (state + 1) & 3 / & 7, the
+	// bank at $A000-$BFFF; never off; power-on 0. The engine's count wraps at map_mask + 1, and with no map the
+	// count is the bank (bc_rule: v & bank_mask, no off bit)
+	{ 69, 0, 0x03, BC_K8(32),   BC_T_COUNT, .map_mask = 3, .name = "aDawliah 32K (69)" },
+	{ 52, 0, 0x03, BC_K8(32),   BC_T_COUNT, .map_mask = 4, .map = bc_map_mcalc, .name = "MicroCalc/Ultracart 32K (52)" },
+	{ 22, 0, 0x03, BC_K8(32),   BC_T_ADDR, 0xF0, 0x00, 0x00, 0x08, 0x08, .name = "Williams 32K (22)" },
+	{ 27, 0, 0x01, BC_K16(32),  BC_T_DATA, 0, 0, 0, 0x80, 0x80, .name = "MegaCart 32K (27)" },
+	{ 106, 0, 0x03, BC_K8(32),   BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "J(atari)Cart 32K (106)" },
+	{ 18, 0, 0x0F, 4096, 40960, BC_LBB, BC_T_S4, .name = "Bounty Bob 40K (18)" },
+	{  8, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0xF0, 0x00, 0x00, 0x08, 0x08, .name = "Williams 64K (8)" },
+	{ 13, 0, 0x07, BC_XEGS(64), .as = 34, .name = "XEGS 64K (13)" },
+	{ 34, 0, 0x07, BC_XEGS(64),   0, 0, 0, 0x80, 0x80, .name = "Switchable XEGS 64K (34)" },
+	// XEGS 64K, banks 8-15 (67). atari800 (set_map/access_D5 of CARTRIDGE_XEGS_8F_64): a write to $D5xx, state =
+	// byte & $0F; $8000 = bank state & 7 while bit 3 is set, else $FF (power-on too); $A000 = the image's last 8K.
+	// Here it is 13's row: $8000 shows bank byte & 7 always. Its software writes 8-15, which pick the same banks
+	{ 67, 0, 0x07, BC_XEGS(64), .as = 34, .name = "XEGS 64K banks 8-15 (67)" },
+	{ 11, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0xF0, 0xE0, 0x07, 0x08, 0x08, .name = "SpartaDOS X 64K (11)" },
+	{ 10, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0xF0, 0xD0, 0x07, 0x08, 0x08, .name = "Diamond 64K (10)" },
+	{ 50, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0, 0, 0, 0x10, 0x10, .name = "Turbosoft 64K (50)" },
+	{  9, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0xF0, 0x70, 0x07, 0x08, 0x08, .name = "Express 64K (9)" },
+	{ 28, 0, 0x03, BC_K16(64),  BC_T_DATA, 0, 0, 0, 0x80, 0x80, .name = "MegaCart 64K (28)" },
+	{ 70, 0, 0x07, BC_K8(64),   BC_T_COUNT, .map_mask = 7, .name = "aDawliah 64K (70)" },
+	{ 107, 0, 0x07, BC_K8(64),   BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "J(atari)Cart 64K (107)" },
+	{ 14, 0, 0x0F, BC_XEGS(128), .as = 35, .name = "XEGS 128K (14)" },
+	{ 35, 0, 0x0F, BC_XEGS(128),  0, 0, 0, 0x80, 0x80, .name = "Switchable XEGS 128K (35)" },
+	{ 17, 0, 0x0F, BC_K8(128),  BC_T_DATA, 0, 0, 0, 0x80, 0x80, .name = "ATRAX 128K (17)" },
+	{ 51, 0, 0x0F, BC_K8(128),  BC_T_ADDR, 0, 0, 0, 0x10, 0x10, .name = "Turbosoft 128K (51)" },
+	{ 43, 0, 0x0F, BC_K8(128),  BC_T_ADDR, 0xE0, 0xE0, .map_mask = 31, .map = bc_map_sdx128, .name = "SpartaDOS X 128K (43)" },
+	{ 41, 0, 0x0F, BC_K8(128),  BC_T_ADDR, 0xE0, 0x00, 0x00, 0x10, 0x10, .name = "AtariMax 1 Mbit 128K (41)" },
+	{ 29, 0, 0x07, BC_K16(128), BC_T_DATA, 0, 0, 0, 0x80, 0x80, .name = "MegaCart 128K (29)" },
+	{ 54, 0, 0x07, BC_K16(128), BC_T_DATA, 0xE0, 0x00, 0x20, 0x20, 0x40, .start_off = 1, .name = "SIC!Cart 128K (54)" },	// SIC!Cart: D5: lo on, D6: hi off
+	{ 108, 0, 0x0F, BC_K8(128),  BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "J(atari)Cart 128K (108)" },
+	{ 23, 0, 0x1F, BC_XEGS(256), .as = 36, .name = "XEGS 256K (23)" },
+	{ 36, 0, 0x1F, BC_XEGS(256),  0, 0, 0, 0x80, 0x80, .name = "Switchable XEGS 256K (36)" },
+	{ 30, 0, 0x0F, BC_K16(256), BC_T_DATA, 0, 0, 0, 0x80, 0x80, .name = "MegaCart 256K (30)" },
+	{ 55, 0, 0x0F, BC_K16(256), BC_T_DATA, 0xE0, 0x00, 0x20, 0x20, 0x40, .start_off = 1, .name = "SIC!Cart 256K (55)" },
+	{ 109, 0, 0x1F, BC_K8(256),  BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "J(atari)Cart 256K (109)" },
+	{ 24, 0, 0x3F, BC_XEGS(512), .as = 37, .name = "XEGS 512K (24)" },
+	{ 37, 0, 0x3F, BC_XEGS(512),  0, 0, 0, 0x80, 0x80, .name = "Switchable XEGS 512K (37)" },
+	{ 31, 0, 0x1F, BC_K16(512), BC_T_DATA, 0, 0, 0, 0x80, 0x80, .name = "MegaCart 512K (31)" },
+	{ 56, 0, 0x1F, BC_K16(512), BC_T_DATA, 0xE0, 0x00, 0x20, 0x20, 0x40, .start_off = 1, .name = "SIC!Cart 512K (56)" },
+	{ 110, 0, 0x3F, BC_K8(512),  BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "J(atari)Cart 512K (110)" },	// (Flicky)
+	{ 42, 0x7F, 0x7F, BC_K8(1024), BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "AtariMax 8 Mbit 1 MB old (42)" },
+	{ 75, 0, 0x7F, BC_K8(1024), BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "AtariMax 8 Mbit 1 MB new (75)" },
+	{ 111, 0, 0x7F, BC_K8(1024), BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .as = 75, .name = "J(atari)Cart 1 MB (111)" },
+	{ 32, 0, 0x3F, BC_K16(1024), BC_T_DATA, 0, 0, 0, 0x80, 0x80, .name = "MegaCart 1 MB (32)" },
+	{ 25, 0, 0x7F, BC_XEGS(1024), .as = 38, .name = "XEGS 1 MB (25)" },
+	{ 38, 0, 0x7F, BC_XEGS(1024), 0, 0, 0, 0x80, 0x80, .name = "Switchable XEGS 1 MB (38)" },
+	{ 64, 0, 0x7F, BC_K16(2048), BC_T_DATA, 0, 0, 0, 0x80, 0x80, .name = "MegaCart 2 MB (64)" },
+	{ 61, 0, 0x7F, BC_K16(2048), BC_T_ADDR, 0, 0, 0, 0x80, 0x80, .name = "MegaMax 2 MB (61)" },
+	// Flash MegaCart 4 MB (63). atari800 (access_D5 / set_map of CARTRIDGE_MEGA_4096): 256 16K banks at
+	// $8000-$BFFF; a WRITE to $D500-$D51F ((addr & $E0) == 0): state = the byte, the bank; state $FF: the cart
+	// off, both 8Ks (the image's bank 255 is never shown); power-on state 254. atari800 answers a read of
+	// $D500-$D51F with the state: not here (the engine drives nothing in a $D5xx read)
+	{ 63, 254, 0xFF, BC_K16(4096), BC_T_DATA, 0xE0, 0x00, 0, 0, 0, .ff_off = 1, .name = "Flash MegaCart 4 MB (63)" },	// (sf2)
 };
 #pragma GCC diagnostic pop
 #define BIGCART_TYPES	(sizeof(bigcart_types) / sizeof(bigcart_types[0]))
@@ -217,15 +219,14 @@ static inline const bigcart_type_t *bigcart_header(const uint8_t *h, uint32_t si
 	return t && size == BIGCART_CAR_HEADER + t->size ? t : NULL;
 }
 
-// A file without a header: the type the cart guesses by its size (0: no type that size), a group's row (as 0): 8-128K
-// as before the pick, through its group (Standard 16K's 26, XEGS's 33-35); 256K, 512K XEGS too (36, 37); 1 MB
-// Atarimax old (42: the user's pick of 42/75, the more common: 75 only since 2022); 2 MB the weakest guess (64); 2K,
-// 40K, 4 MB each its size's one type
+// A file without a header: the type the cart guesses by its size alone, the table's first, the most common (v0.3.25), as its group's row; 0: no
+// type that size
 static inline int bigcart_guess(uint32_t size)
 {
-	return size == 2048 ? 57 : size == 4096 ? 58 : size == 8192 ? 1 : size == 16384 ? 26 : size == 32768 ? 33 : size == 40960 ? 18 :
-		size == 65536 ? 34 : size == 131072 ? 35 : size == 262144 ? 36 : size == 524288 ? 37 : size == 1048576 ? 42 :
-		size == 2097152 ? 64 : size == 4194304 ? 63 : 0;
+	for (size_t i = 0; i < BIGCART_TYPES; i++)
+		if (bigcart_types[i].size == size)
+			return bigcart_types[i].as ? bigcart_types[i].as : bigcart_types[i].car_type;
+	return 0;
 }
 
 // What this machine can't serve: the menu's message, or NULL. right: an 800 with a cartridge in its right slot
@@ -238,18 +239,14 @@ static inline const char *bigcart_refused(const bigcart_type_t *t, bool right, b
 }
 
 // The types a file without a header, size bytes long, may be on this machine (bigcart_refused's right, xl), for the
-// user to pick: the guess first (unless refused here: then the first allowed leads), then the rest in the table's
-// order, each row as its group's (as), each once, the refusal the group's row's, as CAR numbers in out. Returns how
+// user to pick: in the table's order, the guess first (unless refused here), each row as its group's (as), each once, the refusal the group's row's, as CAR numbers in out. Returns how
 // many: BIGCART_PICK_MAX at most (64K's nine); 0: no type that size, or every one refused here
 #define BIGCART_PICK_MAX	9
 static inline int bigcart_candidates(uint32_t size, bool right, bool xl, uint8_t *out)
 {
-	const bigcart_type_t *t = bigcart_find(bigcart_guess(size));
 	int n = 0;
-	if (t && !bigcart_refused(t, right, xl))
-		out[n++] = t->car_type;
 	for (size_t i = 0; i < BIGCART_TYPES; i++) {
-		t = bigcart_types[i].as ? bigcart_find(bigcart_types[i].as) : &bigcart_types[i];
+		const bigcart_type_t *t = bigcart_types[i].as ? bigcart_find(bigcart_types[i].as) : &bigcart_types[i];
 		if (bigcart_types[i].size == size && !memchr(out, t->car_type, n) && !bigcart_refused(t, right, xl))
 			out[n++] = t->car_type;
 	}
@@ -272,37 +269,12 @@ static inline int bigcart_lines(const uint8_t *c, int n, uint8_t *out)
 	return k;
 }
 
-// ---- the Atari 2600's cartridges in the same lists (the user, 2026-12-23: "just make the computer list say Atari 2600", the 2600's own types "on a
-// secondary menu"): numbers past the CAR types'. PICK_VCS: the computer's list's last line, for every size a 2600 cartridge has; it opens the second
-// list, whose lines are PICK_VCS + 1 + K_* (cvideo.h's boards, vcs_types in their order). No dump has a header. A board's sizes are those the core
-// (vcs_core.cpp, board) looks for it in, so a pick is never one it can't bank; the extra RAM ("SC") it finds itself ----
+// ---- the Atari 2600's cartridges in the same list (the user, 2026-12-23: "just make the computer list say Atari 2600"): a line past the CAR types'
+// numbers, for every size a 2600 cartridge has. No dump has a header: its board is what the core finds in its bytes (vcs_core.cpp, board: of the 2,116
+// files here of a size it takes every one has a board), and nothing is asked (the user, of v0.3.23's list of boards: "before the carts were auto selected") ----
 #define PICK_VCS	200
-// a file size's bit in a board's sizes: 1 the DPC's (8K, its 2K, sometimes its random numbers), 2 12K, 4 another number of 2K banks up to 512K,
-// 2K to 512K themselves >> 8; 0: no 2600 cartridge
-static inline uint32_t vcs_size(uint32_t n)
-{
-	return n - 10240 <= 256 ? 1 : n == 12288 ? 2 : n > 524288 || n % 2048 ? 0 : n & (n - 1) ? 4 : n >> 8;
-}
-static const struct { const char *name; uint16_t sizes; } vcs_types[] = {	// (36 characters at most: the menu's; the makers' names as Stella's manual has them)
-	{ "Atari 2600", 0 },
-	{ "Atari 2K (2K)", 2048 >> 8 }, { "Atari 4K (4K)", 4096 >> 8 }, { "Atari 8K (F8)", 8192 >> 8 }, { "Atari 16K (F6)", 16384 >> 8 }, { "Atari 32K (F4)", 32768 >> 8 },
-	{ "CBS RAM Plus 12K (FA)", 2 }, { "Homestar Runner 64K (EF)", 65536 >> 8 }, { "Pitfall II (DPC)", 1 }, { "Parker Bros 8K (E0)", 8192 >> 8 },
-	{ "M-Network (E7)", (8192 | 16384) >> 8 }, { "Dynacom Megaboy 64K (F0)", 65536 >> 8 }, { "Tarzan 16K (JANE)", 16384 >> 8 }, { "Amiga Power Play (FC)", 0xFE4 },
-	{ "Activision 8K (FE)", 8192 >> 8 }, { "CommaVid (CV)", (2048 | 4096) >> 8 }, { "Tigervision (3F)", 0xFE4 }, { "UA Limited 8K (UA)", 8192 >> 8 },
-	{ "EconoBanking 8K (0840)", 8192 >> 8 }, { "Fotomania 8K (0FA0)", 8192 >> 8 },
-};
-#define VCS_TYPES	(sizeof(vcs_types) / sizeof(vcs_types[0]))
-// the second list for a file size bytes long: the core's guess (K_*) first, then the size's other boards; returns how many
-#define VCS_LINES_MAX	9	// (8K's)
-static inline int vcs_lines(uint32_t size, int guess, uint8_t *out)
-{
-	int n = 1;
-	out[0] = (uint8_t)(PICK_VCS + 1 + guess);
-	for (size_t i = 1; i < VCS_TYPES; i++)
-		if ((vcs_types[i].sizes & vcs_size(size)) && PICK_VCS + i != out[0])
-			out[n++] = (uint8_t)(PICK_VCS + i);
-	return n;
-}
+#define PICK_VCS_NAME	"Atari 2600"
+static inline bool vcs_size(uint32_t n) { return n - 10240 <= 256 || (n && n <= 524288 && !(n % 2048)); }	// 2K banks, or the DPC's: 8K, its 2K, sometimes its random numbers
 
 // What an access does (v: the trigger's; BC_T_ADDR: only if its address counts): the new state, or -1: nothing
 static inline int32_t bc_rule(const bigcart_type_t *t, uint32_t v)

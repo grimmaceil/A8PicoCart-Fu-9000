@@ -315,14 +315,6 @@ static bool has(int kind)
 			}
 	return false;
 }
-// the extra 128 bytes of RAM hide each 4K bank's first 256: the dump has the same 128 twice there (Stella's test)
-static bool extra()
-{
-	uint32_t o = 128;
-	while (o < vcs->size && vcs->rom(o) == vcs->rom(o - 128))
-		o += (o & 127) == 127 ? 4096 - 127 : 1;
-	return o >= vcs->size;
-}
 static int board()		// -1: none has that size
 {
 	static const uint8_t order[] = {K_E0, K_UA, K_0FA0, K_F8, K_FE, K_E7, K_FC, K_3F, K_0840};	// 8K: any of them; 16K: JANE, then from E7 on; more: from FC
@@ -334,8 +326,15 @@ static int board()		// -1: none has that size
 		return K_FA;
 	if (n - 10240 <= 256)			// 8K, the DPC's 2K, and sometimes its random numbers
 		return K_DPC;
-	if (k >= 0 && extra())
-		return k;
+	if (k >= 0) {					// the extra RAM hides each bank's first 256 bytes: the dump has the same 128 twice there (Stella's test)
+		uint32_t o = 128;
+		while (o < n && vcs->rom(o) == vcs->rom(o - 128))
+			o += (o & 127) == 127 ? 4096 - 127 : 1;
+		if (o >= n) {
+			vcs->sc = 128;
+			return k;
+		}
+	}
 	if (n == 16384 && has(K_JANE))
 		return K_JANE;
 	for (; i < (n == 8192 ? 9 : 8); i++)
@@ -344,18 +343,16 @@ static int board()		// -1: none has that size
 	return k;
 }
 
-const char *vcs_open(void *heap, const uint16_t *list, uintptr_t base, uint32_t size, int k)
+const char *vcs_open(void *heap, const uint16_t *list, uintptr_t base, uint32_t size)
 {
-	static_assert(sizeof(vcs_t) <= CV_HEAP && offsetof(vcs_t, kind) == 0, "the 2600's state in the core's heap, the board first (cvideo.h)");
+	static_assert(sizeof(vcs_t) <= CV_HEAP && offsetof(vcs_t, kind) == 0, "the 2600's state in the core's heap, the board first (bus_sim.mjs, nestest)");
 	vcs_t *s = vcs = (vcs_t *)heap;
 	memset(s, 0, sizeof *s);
 	s->list = list, s->base = base, s->size = size;
-	if (k < 0)
-		k = board();
+	int k = board();
 	if (k < 0)
 		return "Not a 2600 cartridge's size";
 	s->kind = k;
-	s->sc = ((1 << K_F8 | 1 << K_F6 | 1 << K_F4 | 1 << K_EF | 1 << K_F0) >> k & 1) && extra() ? 128 : 0;	// (a picked board's too)
 	// Does the program look for a second button? Then it tests INPT1, $09 or $39, and the fire button, INPT4, $0C or $3C (two's bits 0, 1): BIT, AND, LDY,
 	// LDA, LDX, then BPL, BMI, BNE, AND #, ROL, ROR, STY, STA, STX (as Stella tells a Genesis pad's games). Without fire it is a paddle game: a paddle at
 	// its far stop is 228, as an empty line is, and Astroblast takes a line that charges for a paddle (its LDA INPT4, AND INPT5 isn't in the list; nor is

@@ -1773,7 +1773,7 @@ int main(int argc, char **argv)
 			for (int k = 0; k < VID_WIN_SIZE / 2; k++)
 				l[k] = k;
 			memset(state, 0xA5, sizeof state), memset(cram, 0xA5, sizeof cram), memset(&cv, 0xA5, sizeof cv);
-			m = cvm == CV_GB ? gb_open(state, cram, l, (uintptr_t)g, size) : vcs_open(state, l, (uintptr_t)g, size, -1);
+			m = cvm == CV_GB ? gb_open(state, cram, l, (uintptr_t)g, size) : vcs_open(state, l, (uintptr_t)g, size);
 			if (m) { printf("%s: %s\n", file, m); return 2; }
 		}
 		ns_open(bot, vid_bin, cvm ? 3 : 4);

@@ -150,8 +150,6 @@
  *                      picture compared with it (it must not be blank), and field NNN - 1's too
  *                      when NNN is odd
  *   host=DIR           (a .GB, .GBC, .A26, .BIN, .ROM: required) tests/cores/run.sh's OUTDIR, every frame in SHOTS
- *   pick=CODE          (a 2600's) the board picked in the menu's list, by its line's end: F8, 0840 (default the first line, the
- *                      guess); host='s pictures then are BOARD='s
  *   miss=F             the 6502's marker reads ($D507) in frame F give 0 (a glitch on its side: the
  *                      cart drove $A8): it leaves the player (gone) and writes VID_QUIT with no
  *                      VID_STOP; no key. The session must end by itself: core 1 reset within two
@@ -980,9 +978,8 @@ function* atari() {
 	yield wr(0xd500, 0);
 	yield* command(0x00);															// OPEN_ITEM on it
 	let ans = yield 0xd501;
-	// a 2600 game's type lists (9): a .BIN's or .ROM's is the Atari computer's, "Atari 2600" its first line (its last if the file has an Atari's start block); then its size's boards (none: one alone)
-	for (const code of CV !== 'AP' ? [] : [...(/a26$/i.test(clipPath) ? [] : ['Atari 2600']), opt('pick', '')]) {
-		if (ans !== 9) break;
+	// a 2600 game's .BIN or .ROM: the Atari computer's type list (9), "Atari 2600" its first line (its last if the file has an Atari's start block)
+	if (ans === 9 && CV === 'AP' && !/a26$/i.test(clipPath)) {
 		const names = [], n = yield 0xd502;
 		for (let i = 0; i < n; i++) {
 			yield wr(0xd500, i);
@@ -991,8 +988,8 @@ function* atari() {
 			for (let a = 0xd502, c; (c = yield a); a++) s += String.fromCharCode(c);
 			names.push(s);
 		}
-		const i = names.findIndex((s) => s === code || !code || s.endsWith(`(${code})`));
-		if (i < 0 || code === 'Atari 2600' && i && i !== n - 1) fatal(`the type list has no "${code}" in its place: ${names.join(', ')}`);
+		const i = names.indexOf('Atari 2600');
+		if (i && i !== n - 1) fatal(`the type list has no "Atari 2600" in its place: ${names.join(', ')}`);
 		console.log(`the type list: ${names.join(', ')}: "${names[i]}" picked`);
 		yield wr(0xd500, i);
 		yield* command(0x00);

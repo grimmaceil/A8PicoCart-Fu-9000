@@ -384,9 +384,9 @@ run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-pick.img famfs bigcart=hbin45 bca
 # every type its line by its own name, a group's lines together, $D501 1 on each but its first: the menu's bar spans
 # them; the groups as bigcart.h's as), the guess's group first, and a type other than the guess picked (OPEN_ITEM of
 # its group's first line), served as that type: OSS 16K type B and Blizzard 16K (15, 40), an 8K .BIN as Low bank 8K
-# (53: on a 400/800 the OS's cold start finds it by its $9FFC), Williams 64K (8: its line after XEGS 64K's three).
-# Controls: the image expected to open at once (no list); every $D501 0 expected (no group marked); the table's order
-# expected (the guess not first: 32K's is XEGS's group, 33, the table has Williams first); the guess's model expected
+# (53: on a 400/800 the OS's cold start finds it by its $9FFC), Williams 64K (8).
+# Controls: the image expected to open at once (no list); every $D501 0 expected (no group marked); the CAR numbers' order
+# expected (32K's list has the most common first); the guess's model expected
 # where another type was picked, and the picked type's where the guess was
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom64 pick=8 $XL8 tads=140 maxms=6000
 for t in 15 40; do
@@ -397,15 +397,16 @@ run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-pick.img famfs bigcart=bin8 pick=
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-pick.img famfs bigcart=bin8 pick=53 $B8 tads=180 oscold c1delay=400 maxms=6000
 run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 nolist $XL8 tads=140 maxms=6000
 run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom64 pickmark $XL8 tads=140 maxms=6000
-run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom32 picktable $B8 tads=180 maxms=6000
+run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom32 pickcar $B8 tads=180 maxms=6000
 run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=40 bcas=26 $XL8 tads=140 maxms=6000
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=26 bcas=40 $B8 tads=180 maxms=6000
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-pick.img famfs bigcart=bin8 pick=53 bcas=1 $B8 tads=180 maxms=6000
 # the guess by the start block (v0.3.24): W064.ROM has it where the 8K banks' types show it at power-on: Williams 64K (8) leads, and its first
-# line starts that. (The runs above and below without one, R002, R040, R256: "Atari 2600" leads.) The control: XEGS, the size's, expected first
+# line starts that. R064.ROM, above, has it at its end: XEGS leads, not Williams, the size's (v0.3.25): the control expects that. (The runs above and
+# below without one, R002, R040, R256: "Atari 2600" leads.)
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-pick.img famfs bigcart=wil64 $XL8 tads=140 maxms=6000
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-pick.img famfs bigcart=wil64 $B8 tads=180 oscold c1delay=400 maxms=6000
-run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-pick.img famfs bigcart=wil64 nostart $XL8 tads=140 maxms=6000
+run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom64 nostart $XL8 tads=140 maxms=6000
 # load_file's other ways with a file without a header: one type of its size here (2K: 57): the list, with "Atari 2600";
 # every type of it refused here (40K, Bounty Bob, on an 800 with a right slot cartridge): that type's refusal, not
 # the size's; the guess refused here and one other type allowed (256K there: XEGS 256K, J(atari)Cart 256K): the
@@ -582,10 +583,10 @@ run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start b
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start koff b3want=on maxms=1400
 echo "### control: the XL/XE (= upstream) loop on a 400/800 bus must fail"
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_atr400 fn=emulate_atr400
-echo "### a NES game in the menu (run_tests.sh: flashfs-n.img): .NES listed in either case, .FDS and .NSF not; an Atari cartridge renamed .NES refused with nes_check's message; .ROM and .BIN the Atari loader's list, the 2600's boards in its last line's; GAME.NES answered 6"
+echo "### a NES game in the menu (run_tests.sh: flashfs-n.img): .NES listed in either case, .FDS and .NSF not; an Atari cartridge renamed .NES refused with nes_check's message; .ROM and .BIN the Atari loader's list, with "Atari 2600"; GAME.NES and GAME.A26 answered 6"
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-n.img nestest maxms=3000
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-n.img nestest maxms=3000
-# controls: the FDS expected listed; a 2600's picked board expected to be the guess
+# controls: the FDS expected listed; the 2600's board expected another
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-n.img nestest=ctl maxms=3000
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-n.img nestest=board maxms=3000
 echo "### the text reader opens a file on a real flash file system: its page as reader.c gives it on a PC (run_tests.sh: flashfs-t.img, reader-page.bin)"

@@ -4,7 +4,7 @@
 
 ![A8PicoCart hardware installed in an Atari 800XL](images/atari-800xl-a8picocart.jpg)
 
-> **In the source, not released: v0.3.24.** It plays games of three
+> **In the source, not released: v0.3.25.** It plays games of three
 > consoles on the Atari, picture and sound: [NES](#nes-games) in grey,
 > [Game Boy](#game-boy-games) and [Atari 2600](#atari-2600-games). All
 > three run on the owner's 800, NES games on an 800XL too.
@@ -22,7 +22,7 @@
 > md5 `6bdab83777352d39cfa4fbbb391a3d55`, the only firmware file in
 > [firmware/](firmware/README.md) (older releases: the repository's tags).
 > What it adds to the original: [What the fork adds](#what-the-fork-adds).
-> **v0.3.24** (2026-12-23) is in the source, not released, with no firmware
+> **v0.3.25** (2026-12-23) is in the source, not released, with no firmware
 > file yet. Since v0.3 the video player plays any `.A8V` on NTSC and PAL
 > Ataris, with packed sound and hi-res grey, and the cart's button during a
 > video brings the menu back ([Videos](#videos)); a cartridge file goes by
@@ -158,11 +158,10 @@ pixels across, a new picture every field.
 (In the source since v0.3.23, not released. Runs on the owner's 800.)
 
 Copy the cartridge files to the drive as they are: `.BIN`, `.ROM` or
-`.A26`. A 2600 file doesn't say which cartridge it is from, so RETURN lists
-the types of its size, the cart's guess first (`Atari 8K (F8)`, `Parker Bros
-8K (E0)`): RETURN again plays it. For a `.BIN` or `.ROM` the
-list has the Atari computer's types too: its line `Atari 2600`, first for most
-games (v0.3.24), opens that list.
+`.A26`. RETURN on an `.A26` plays it; for a `.BIN` or `.ROM` the menu lists the
+Atari computer's cartridge types too, and RETURN on `Atari 2600`, first for most
+games (v0.3.24), plays it. A 2600 file doesn't say which cartridge it is
+from: the cart finds out by its size and content.
 
 It plays in full colour: the 8-bit Atari's GTIA has the 2600's own
 128 colours, four of them on a line, a new four on each. The core follows
@@ -264,8 +263,8 @@ too, every feature below included.
   menu lists `.BIN` beside `.CAR` and `.ROM`. A CAR
   header is used whatever the file is called. A dump without one shows
   the types of its size that run on that machine, the cart's guess first
-  (8K and 16K standard, 32K-512K XEGS, 1 MB AtariMax 8 Mbit old, 2 MB
-  MegaCart), and RETURN or fire starts the highlighted one; 4 MB has
+  (8K and 16K standard, 64K Williams, 32K and 128K-512K XEGS, 1 MB AtariMax 8 Mbit old, 2 MB
+  MegaCart), then the most common types first (v0.3.25), and RETURN or fire starts the highlighted one; 4 MB has
   one type and starts at once. Up to 512K the last line is `Atari 2600`
   (v0.3.23: [its games](#atari-2600-games)). Remember keeps the type picked.
   From v0.3.9 (not on a real Atari yet) types that run alike are one
@@ -742,7 +741,8 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * 19 Dec 2026 - (Fu 9000) v0.3.2 to v0.3.9, in the source (no firmware file yet): the cart converts a clip of the other standard by the colour each row shows (measured palettes), and the converter's search is 9x faster (v0.3.2); packed 6-bit sound, no pop at the loop, `video/SAMPLE.A8V` patched, hi-res grey (v0.3.3); the menu's error box closes on fire too, and the `/BASIC-ROM` README names the 1200XL (v0.3.4); cart files by content: a CAR header used in `.CAR`, `.ROM` and `.BIN` whatever the name, `.BIN` listed, a type list for a dump without a header, the guess first, Remember keeping the type (v0.3.5); a diagnostic video trace, `/VIDTRACE.TXT` (v0.3.6, v0.3.7); the video player's 6502 code in the Atari's RAM, so the cart's button during a video brings the menu back by itself (v0.3.8); the type list grouped by the engine's settings, under the inverse header `Select ROM/BIN type` (v0.3.9). On the user's NTSC 800 and 800XL: the packed sound and the grey, the `.BIN` and `.ROM` files, and the cart's button during a video work; v0.3.9 not tried yet, and no PAL machine.
 * 23 Dec 2026 - (Fu 9000) v0.3.22, in the source (no firmware file): the NES games of A8PicoNES merged in. Super Mario Bros 3 on the user's 800, 15.8 minutes with 0 underruns (its last build of its own, v0.0.26).
 * 23 Dec 2026 - (Fu 9000) v0.3.23, in the source (no firmware file): Game Boy (`.GB`, `.GBC`) and Atari 2600 (`.A26`, `.BIN`, `.ROM`) games from the menu; `LICENSE` and `NOTICE`. Works on the owner's 800.
-* 23 Dec 2026 - (Fu 9000) v0.3.24, in the source (no firmware file): a NES or Game Boy game named `.BIN` or `.ROM` plays by its header; the type list's guess goes by the start block Atari cartridges have, with `Atari 2600` first when there is none. In console games START is Start (the 2600's RESET) and SELECT Select; port 2's B or second button is OPTION. Not on real hardware yet.
+* 23 Dec 2026 - (Fu 9000) v0.3.24, in the source (no firmware file): a NES or Game Boy game named `.BIN` or `.ROM` plays by its header; the type list's guess goes by the start block Atari cartridges have, with `Atari 2600` first when there is none. In console games START is Start (the 2600's RESET) and SELECT Select; port 2's B or second button is OPTION. Works on the owner's 800.
+* 23 Dec 2026 - (Fu 9000) v0.3.25, in the source (no firmware file): an Atari 2600 game starts at once as the cartridge type the cart finds in it, with no second list; the Atari computer's type list has the most common types first. Not on real hardware yet.
 
 ## Credits
 
