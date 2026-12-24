@@ -10,7 +10,7 @@ gives (WANT, from the documents: the design's section 10) and the value the core
     pak4          1 MB without a header, the 4PAK's mapper: $3FFE moves the third slot too
     k48           48K: the banks past its end are the first again
     split         line interrupts: where they come, and two that scroll a third of the picture each, from the next line on
-    locks         R0's bits: columns 24-31 keep still, rows 0-1 too, column 0 is blank, sprites 8 to the left; sprites of 8 x 16, below twice the size
+    locks         R0's bits: columns 24-31 keep still, rows 0-1 too, column 0 is blank, sprites 8 to the left, one half out; sprites of 8 x 16, below twice the size
     tall          224 lines: the name table's place, its wrap at 256, the frame interrupt's line, a sprite after one at $D0
     colours       all 64, half of them put in by a line interrupt
     sprites       8 and 9 on a line, two side by side and two that touch, in frames drawn and not; which one is in front, and behind what
@@ -255,7 +255,7 @@ lo2:    ld a,b : and 7 : ld c,91 : jr z,lo3 : ld c,d : cp 2 : jr z,lo3 : ld c,32
 lo3:    ld a,c : call put : djnz lo2 : inc d : dec e : jr nz,lo1
         say 2,3,R0 BITS 7,6,5,3
         ld hl,$80FE : call addr : ld hl,$8810 : call addr : ld hl,$8914 : call addr : ld hl,$8A5F : call addr   ; X 16, Y 20, line 95
-''' + sprites((40, 100, 67), (120, 100, 67)) + '''
+''' + sprites((40, 100, 67), (120, 100, 67), (40, 4, 67)) + '''
         ld hl,$81E2 : call shw
 stop:   jr stop
 irq:    push af : in a,($BF) : rlca : ld a,$E3 : jr nc,ir1 : dec a                      ; R1: sprites twice the size from line 96 on

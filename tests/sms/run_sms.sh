@@ -74,7 +74,7 @@ made code 90 18cb9cbd 79678a5d
 made pak4 90 3da12469 79678a5d
 made k48 90 2eb09241 79678a5d
 made split 90 53ab9bf2 79678a5d
-made locks 90 b139ecc9 79678a5d
+made locks 90 72ecb808 79678a5d
 made tall 90 4d1ad889 cd22e6dd
 made colours 90 7a00ba8e 79678a5d
 made sprites 90 4895bf12 79678a5d
