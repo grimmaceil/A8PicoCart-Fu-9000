@@ -1,7 +1,11 @@
 # Hand-off: where A8PicoCart Fu 9000 stands
 
 **Start a session here.** One page, kept current: what was true once goes to
-[history/](history/README.md). Last updated 2026-12-23.
+[history/](history/README.md). Last updated 2026-12-24.
+
+**This folder is the branch `sms`, an experiment: Sega Master System games, v0.3.S1.** It is v0.3.26 with
+[the fourth console](#the-experiment-master-system-games-v03s1), not merged and not tried on an Atari. The rest of this page is
+`fu9000`'s.
 
 | | |
 |---|---|
@@ -25,6 +29,21 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 - **Out** (the user): Game Boy Advance; colour for Game Boy Color games. If
   Color-only games ever come (they are refused now), it is in 16 greys, and only when
   the user asks. Light guns, mice of the ST and Amiga. No games in the repository.
+
+## The experiment: Master System games (v0.3.S1)
+
+- **What it is:** `.SMS` files start from the menu as `.NES` files do, on every machine, 400 to XE: 16 greys, all 192 lines, two
+  pads. A core of our own; the picture, the player and the session are the NES's. [Design](superpowers/specs/2026-12-23-sms-design.md),
+  [plan](superpowers/plans/2026-12-23-sms.md), [where the code is](DEVELOPMENT.md#master-system-games).
+- **Known, on the PC and the simulated Pico:** 332 of the user's 334 games show a picture (2,400 frames, made-up presses;
+  nobody has played one through); 0 late fields in 24 games. v0.3.26's timed code is unchanged (34 names the same).
+- **Not known:** everything on an Atari. It stays an experiment, on this branch, until the user has played it.
+- **Next:** the plan's Task 9: the version, the gates, the build's md5 in [TEST-LOG.md](TEST-LOG.md); then, on the user's yes to the
+  flash, [their test](HARDWARE-TEST.md#the-master-system-experiment-v03s1).
+- **Left out:** TMS9918 pictures, FM sound, light gun, paddle, sports pad, saves; two games stay black, 2D48C1D3 and
+  78BBB2EC ([section 9](superpowers/specs/2026-12-23-sms-design.md#9-not-supported)).
+- **With the branch `zoom`:** the one merged second changes the core's one call of `nes_line`
+  ([section 5](superpowers/specs/2026-12-23-sms-design.md#5-the-picture)).
 
 ## To try on the 800
 
@@ -69,7 +88,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 
 **Being made, each on a branch and folder of its own (the user, 2026-12-23); nothing of them goes into a v0.3.N**
 
-- Sega Master System games in 16 greys, as the NES's: branch `sms`, `..\A8PicoCart-sms`.
+- Sega Master System games in 16 greys, as the NES's: this branch, [above](#the-experiment-master-system-games-v03s1).
 - A 2:1 zoom (Z) for NES and Master System games, an experiment against the shimmer: branch `zoom`, `..\A8PicoCart-zoom`.
 
 **Next, in the user's order when it comes up**
