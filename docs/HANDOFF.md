@@ -6,9 +6,9 @@
 | | |
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch `fu9000`. Everything is merged back into it, `release-rc` and the NES version too, and the local `main` follows it (some 300 commits ahead of GitHub's `main`, **not pushed**) |
-| Newest build | **v0.3.26**, commit `7af1575`, UF2 md5 `a7ed640c`: the NES sound's own tables, nothing else. Every gate passed 2026-12-24; not flashed, waiting for the user's yes |
-| On the user's cart | v0.3.25, commit `395fe18`, UF2 md5 `80b28d54`, **not tried on an Atari yet** |
-| Last build the user tried | v0.3.24 on the 800 (2026-12-23): Mr. Robot, the console keys and the type list's suggestion right; the 2600's second list not wanted, so v0.3.25 has none |
+| Newest build | **v0.3.26**, commit `7af1575`, UF2 md5 `a7ed640c`: the NES sound's own tables, nothing else. Every gate passed 2026-12-24 |
+| On the user's cart | v0.3.26, flashed 2026-12-24 for the user's test of the NES sound |
+| Last build the user tried | v0.3.25 on the 800 (2026-12-24): BIGRAND108 crashed ([Open](#open)). v0.3.24 (2026-12-23): Mr. Robot, the console keys and the type list's suggestion right; the 2600's second list not wanted, so v0.3.25 has none |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
 
 ## Scope
@@ -42,6 +42,17 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
   the flash stopped answering in mid-game (SMB3's lock-ups); at 62.5 MHz they ran 15.8
   minutes clean. If a cartridge or an XEX locks up (a big one first: it reads the most), suspect
   this first.
+- **BIGRAND108 crashed on the 800** (v0.3.25, the user, 2026-12-24): the screen scrambled and
+  locked after a while; after a power cycle it reached PASS $2A, 42 passes. Perhaps only
+  after a few of the cart's own resets, and seen once in an emulator too (which one isn't
+  known). The cause isn't known. Measured: the program alone, 2,700 passes on a perfect
+  cartridge, no error; the 800's timing at 94 starts since December, always 139 cycles and
+  sample point 53; v0.3.26 on the simulated 800 bus (250,000 cycles), the bytes 99 ns before
+  the cycle's end, 75 with the flash 24 ns slower. So a slow drift is unlikely, and the
+  flash at 125 MHz is the suspect: 42 passes are some 110 million reads, as many as phase 0's
+  longest test. The Pico drives the flash's data lines at their reset setting (4 mA, slew
+  limited), its clock at 8 mA fast (`boot2_a8picocart.S`): not tested as a cause. Next: a
+  long read test over USB at both settings.
 - **Mr. Robot froze once on the 800** (v0.3.23) and works with v0.3.24; the disk code is
   the same in both, so the cause isn't known. If it freezes again: the 800 off and on,
   Mr. Robot first; then the same cart in the 800XL
