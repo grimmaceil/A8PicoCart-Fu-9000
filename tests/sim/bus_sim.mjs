@@ -4216,6 +4216,10 @@ if ((opts.includes('scan') || LOCKSTEP) && mapPath) {
 		const bad = symbolAt('scan_bad') - 0x20000000;
 		console.log(`  wrong echoes per delay: ${Array.from({ length: 32 }, (_, i) => mcu.sramView.getUint16(bad + 2 * i, true)).join(' ')}`);
 	}
+	if (mode === 'ras' && /\sscan_moved\s*$/m.test(readFileSync(mapPath, 'utf8'))) {	// (v0.3.30: the reads whose address still moved after the step's look, as /TIMING.TXT's settle line has them)
+		const mv = symbolAt('scan_moved') - 0x20000000, first = mcu.sramView.getUint32(symbolAt('scan_first') - 0x20000000, true);
+		console.log(`  settle ns ${Array.from({ length: 14 }, (_, i) => `${(first + 2 * i - 42 + 19) * 4}:${mcu.sramView.getUint16(mv + 2 * i + 2, true)}`).join(' ')}`);
+	}
 	scanChoices.forEach(([d, map], i) => console.log(`  ${i ? `scan after RESET ${i}` : 'first scan'}: chose ${d}, "${map}"`));
 }
 for (const f of failures) console.log('    ' + f);

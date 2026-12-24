@@ -2606,11 +2606,18 @@ uint32_t scan_ok[SCAN_STEPS];		// per step: the echoes that were right
 uint16_t scan_bad[SCAN_STEPS];		// ... and wrong (seen: the two; at most ~1400)
 uint32_t scan_first, scan_chosen;	// for the banner
 int scan_steps;						// the steps the last scan ran (timing_log: an XL/XE's per step)
+// WHEN THE ADDRESS IS IN (v0.3.30, a measurement: for the cartridge engine's sample, bigcart.h's BC_AT_RAS): in every cycle of a
+// 400/800's scan a look at the bus some 23 cycles before the step's sample, and here the cart's reads whose A0-A12, S4, S5, CCTL or R/W
+// still moved between the two: 0 from where the address is in (/TIMING.TXT's " settle" line). It drives nothing. The look of a step
+// is timed in ns after PHI2's fall there (the bus simulation, address times of 120 to 200 ns: right to a step; none before 115 ns)
+#define SCAN_BACK	42
+uint16_t scan_moved[SCAN_STEPS + 1];	// [step + 1] (0: the warm-up)
 
 static uint8_t scan_pattern(int i) { return (uint8_t)(0x5A ^ (i * 0x3B)); }
 
 // a read answered: keep driving until pin S falls (as WAIT_PHI2_LOW)
 #define SCAN_END_OF_READ() do { \
+	if ((early ^ pins) & (ADDR_GPIO_MASK | BUS_SELECT_MASK | RW_GPIO_MASK)) scan_moved[step + 1]++; \
 	while (gpio_get_all() & PHI2_GPIO_MASK) ; \
 	t_fall = systick_hw->cvr; fell = true; \
 	SET_DATA_MODE_IN; \
@@ -2626,10 +2633,10 @@ static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int step
 	for (int i = 0; i < 16; i++)
 		cart_d5xx[SCAN_PAT_CCTL + i] = scan_pattern(i);
 	for (int i = 0; i < SCAN_STEPS; i++)
-		scan_ok[i] = scan_bad[i] = 0;
+		scan_ok[i] = scan_bad[i] = scan_moved[i + 1] = 0;
 	uint32_t irq = save_and_disable_interrupts();
 	uint32_t delay = base, late = base + BUS_SAMPLE_LATE_CYCLES;
-	uint32_t left = SCAN_WARMUP_CYCLES, pins, t_fall = 0;
+	uint32_t left = SCAN_WARMUP_CYCLES, pins, early, t_fall = 0;
 	int step = -1;
 	bool fell = false;
 	while (1) {
@@ -2647,6 +2654,9 @@ static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int step
 			if (late > limit) late = limit;
 			left = SCAN_STEP_CYCLES;
 		}
+		uint32_t t = (t_fall - systick_hw->cvr) & SYSTICK_MASK;
+		if (t < delay - SCAN_BACK) busy_wait_at_least_cycles(delay - SCAN_BACK - t);	// (to 3 cycles; a poll of SysTick's is 9)
+		early = gpio_get_all();
 		// as WAIT_PHI2_HIGH in RAS mode, with this step's delay
 		while (((t_fall - systick_hw->cvr) & SYSTICK_MASK) < delay) ;
 		pins = gpio_get_all();

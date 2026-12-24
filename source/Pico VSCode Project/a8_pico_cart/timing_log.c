@@ -17,7 +17,7 @@ extern bool ras_mode, measured_stable;
 extern uint32_t ras_sample_delay, measured_s_low, measured_s_period, measured_s_low_min, measured_s_low_max;
 extern uint32_t measured_early_low, measured_tries, measured_at_ms;
 extern uint32_t scan_ok[], scan_first;
-extern uint16_t scan_bad[], scan_cseen[], scan_cbad[];
+extern uint16_t scan_bad[], scan_cseen[], scan_cbad[], scan_moved[];
 extern int scan_steps;
 
 // /TIMING.TXT on the cart's drive (the user: "save timing on the pico flash
@@ -67,6 +67,14 @@ void timing_log(const char *map, const char *ram)
 				unsigned cs = scan_cseen[k], cb = scan_cbad[k];
 				n = snprintf(b, sizeof b, " %lu:%lu/%lu,%u/%u", (unsigned long)(scan_first + 2 * k),	/* (SCAN_STEP) */
 					(unsigned long)(scan_bad[k] - cb), (unsigned long)(scan_ok[k] + scan_bad[k] - cs), cb, cs);
+				f_write(&f, b, n, &n);
+			}
+			f_write(&f, "\r\n", 2, &n);
+		}
+		if (ras_mode && scan_steps > 0) {	// (ns after PHI2's fall : the cart's reads whose address still moved after that)
+			f_write(&f, "  settle ns", 11, &n);
+			for (int k = 0; k < scan_steps; k++) {
+				n = snprintf(b, sizeof b, " %lu:%u", (unsigned long)(scan_first + 2 * k - 42 + 19) * 4, scan_moved[k + 1]);	/* (SCAN_BACK; 19 cycles of the look's own) */
 				f_write(&f, b, n, &n);
 			}
 			f_write(&f, "\r\n", 2, &n);
