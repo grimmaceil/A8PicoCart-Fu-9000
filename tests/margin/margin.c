@@ -97,9 +97,9 @@ static void flash_up(void) {	// as the SDK after a flash write: the chip out of 
 	if (!boot2[0]) { ((rom_flash_enter_cmd_xip_fn)rom_func_lookup_inline(ROM_FUNC_FLASH_ENTER_CMD_XIP))(); memcpy(boot2, (void *)XIP_BASE, 256); ((rom_flash_exit_xip_fn)rom_func_lookup_inline(ROM_FUNC_FLASH_EXIT_XIP))(); }
 	((void (*)(void))((uintptr_t)boot2 + 1))(); restore_interrupts(irq);
 }
-static void pads(int fast) {
-	static uint32_t was; if (!was) was = pads_qspi_hw->io[1];	// io[0] SCLK, 1-4 SD0-SD3, 5 SS
-	for (int i = 1; i < 5; i++) pads_qspi_hw->io[i] = fast ? (was & ~PADS_QSPI_GPIO_QSPI_SD0_DRIVE_BITS) | 2u << PADS_QSPI_GPIO_QSPI_SD0_DRIVE_LSB | PADS_QSPI_GPIO_QSPI_SD0_SLEWFAST_BITS : was;
+static void pads(uint32_t p) {	// 0: as the cart's boot code left them; else SCLK's register << 8 | SD0-SD3's (drive 5:4, Schmitt 1, fast edges 0)
+	static uint32_t was[2]; if (!was[0]) was[0] = pads_qspi_hw->io[0], was[1] = pads_qspi_hw->io[1];	// io[0] SCLK, 1-4 SD0-SD3, 5 SS
+	pads_qspi_hw->io[0] = p ? p >> 8 : was[0]; for (int i = 1; i < 5; i++) pads_qspi_hw->io[i] = p ? p & 0xFF : was[1];
 }
 static void __attribute__((noinline, section(".scratch_x.back"))) back(void) {	// (the watchdog leaves the regulator as it was)
 	vreg_and_chip_reset_hw->vreg = VREG_VOLTAGE_1_10 << VREG_AND_CHIP_RESET_VREG_VSEL_LSB | VREG_AND_CHIP_RESET_VREG_EN_BITS;
@@ -148,7 +148,7 @@ int main(void) {
 		if (c != '\n') { if (n < sizeof l - 1) l[n++] = c; continue; }
 		l[n] = 0; n = 0; unsigned a[8];
 		if (l[0] == 'q') watchdog_reboot(0, 0, 10);
-		else if (l[0] == '?') printf("margin2 unsure %d pads %02lx cpu %08lx\n", unsure, (unsigned long)pads_qspi_hw->io[1], (unsigned long)cpu);
+		else if (l[0] == '?') printf("margin2 unsure %d pads %02lx %02lx cpu %08lx\n", unsure, (unsigned long)pads_qspi_hw->io[0], (unsigned long)pads_qspi_hw->io[1], (unsigned long)cpu);
 #ifdef PLAYER
 		else if (l[0] == 'h' && nums(l + 1, a, 16) == 3) { if (a[0] < 1024) want[a[0]][0] = a[1], want[a[0]][1] = a[2]; }
 		else if (l[0] == 'g' && nums(l + 1, a, 10) >= 2) { play.size = a[0]; play.frames = a[1]; play.mach = 4; char *q = strchr(l + 2, ' '); q = strchr(q + 1, ' '); strcpy(play.script, q ? q + 1 : ""); printf("found %lu of %u\n", (unsigned long)find((a[0] + 511) / 512), (a[0] + 511) / 512); }
