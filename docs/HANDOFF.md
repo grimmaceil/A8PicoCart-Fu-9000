@@ -38,7 +38,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 - **Known, on the PC and the simulated Pico:** 332 of the user's 334 games show a picture (2,400 frames, made-up presses;
   nobody has played one through); 0 late fields in 24 games. v0.3.26's timed code is unchanged (34 names the same).
 - **Not known:** everything on an Atari. It stays an experiment, on this branch, until the user has played it.
-- **Next:** the plan's Task 9: the version, the gates, the build's md5 in [TEST-LOG.md](TEST-LOG.md); then, on the user's yes to the
+- **Next:** the plan's Task 9: the gates, the build's md5 in [TEST-LOG.md](TEST-LOG.md); then, on the user's yes to the
   flash, [their test](HARDWARE-TEST.md#the-master-system-experiment-v03s1).
 - **Left out:** TMS9918 pictures, FM sound, light gun, paddle, sports pad, saves; two games stay black, 2D48C1D3 and
   78BBB2EC ([section 9](superpowers/specs/2026-12-23-sms-design.md#9-not-supported)).

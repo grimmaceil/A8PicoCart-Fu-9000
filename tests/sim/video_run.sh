@@ -123,6 +123,7 @@ cvruns() {
 	$1 keys.sms 43 "20:1=11 20:2=11 22:1=00 22:2=00 23:1=22 23:2=22 25:1=00 25:2=00 26:1=48 26:2=48 28:1=00 28:2=00 29:1=84 29:2=84 31:1=00 31:2=00 32:1=08 32:2=08 34:1=00 34:2=00" machine=ntsc xl key=fire fields=46 \
 		keys=17:up,17:fire,17:up2,17:fire2,20:down,20:shift,20:down2,20:option,23:left,23:start,23:left2,26:right,26:select,26:right2,29:start
 	$1 tall.sms 43 "" machine=pal key=select fields=46		# (224 lines, on a PAL ANTIC's 239)
+	$1 drop.sms 43 "" machine=ntsc xl key=select fields=46		# (192 lines, 14 frames after 224: black above and below)
 	$1 pak4.sms 43 "" machine=ntsc miss=48		# (1 MB, the most there is)
 	$1 split.sms 43 "" machine=ntsc pause=46 key=up2 fields=57
 	[ ! -f "${SMS_ROM:-}" ] || $1 "$SMS_ROM" 43 "" machine=ntsc key=start fields=46

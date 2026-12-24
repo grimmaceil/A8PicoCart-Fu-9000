@@ -285,7 +285,7 @@ since v0.3.23: 0 underruns, a frame 3.2 ms on average (Game Boy) and 7.1 (2600),
   (the state and the interface, all of it). In `FW/session.c` the NES's branch of `game_open` serves both.
 - **Which file is which:** `.sms`, or `TMR SEGA` at `$7FF0` under another name (`game_magic`). `sms_open` finds the mapper;
   it refuses only a size that is no multiple of 8K.
-- **RAM:** the core and its tables are the set `.ov_sms` (30,424 bytes), in the games' slot with `.ov_nes`, `.ov_gb` and
+- **RAM:** the core and its tables are the set `.ov_sms` (30,544 bytes), in the games' slot with `.ov_nes`, `.ov_gb` and
   `.ov_vcs`. Sets of one slot may not call each other, so what the NES's core and this one both call, `nes_line`,
   `nes_pack`, `nes_sound`, `nes_mark` and `nes_level`, is a set in front of it, `.ov_hip` (520 bytes), loaded for either. The
   state lies in the NES's heap, the cartridge's 16K of RAM behind the sector list (`FW/arena.h`).
