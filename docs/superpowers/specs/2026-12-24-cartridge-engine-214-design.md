@@ -1,4 +1,4 @@
-# The 400/800's own cartridge engine at 214.3 MHz
+# The cartridge engine at 214.3 MHz
 
 Branch `cartclock` (from `fu9000`). The user, 2026-12-24: "optimize code cycles rather than overclock"; "the Atari cart engine may
 need to be all its own optimized version with no shared code"; "redo all the timings if it means we get stability".
@@ -14,17 +14,26 @@ the XEX feed and the consoles stay at 250.
 address is there 180 ns after the fall before it: 308 ns, 66 cycles. The loop that polls for a moved address and samples it twice
 (`bc_read8`/`16`) needs 76-82: the simulation fails with the address at 180 ns, passes at 100.
 
-**The read loop, timed** (core 0, `bc_ras8`, `bc_ras16`; a 400/800 only; the XL/XE keeps its loops):
+**The read loop, timed** (core 0, `bc_read`; one loop for both machines and every type):
 1. Polls pin S 3 cycles apart; at its fall D0-D7 are inputs at once (core 0 always sees the fall; core 1 may be in a flash read).
 2. In the wait: the shared pointer is loaded (core 1 has stored a switch by then).
-3. One sample of the address at a fixed time after the fall, where the menu's scan has shown it settled. No second sample, no select
+3. One sample of the address, `at` cycles after the fall: 37 on a 400/800 (173 ns), 32 on an XL/XE (149 ns). No second sample, no select
    test before the load: a load in a cycle that isn't the cart's is wasted, no more; core 1 alone drives D0-D7's direction.
-4. The lookup, the load, the byte to GPIO_OUT: 61 cycles from the sample (16K banks: 64).
-5. Then what nothing waits for: R/W (a write to RAM in the view), an address that came late (a byte from RAM only).
+4. INTERP0 makes the table word's address of the sample, S5 with it; the load, the byte to GPIO_OUT: 8 cycles and the flash's 50-52
+   from the sample, for 8K and 16K banks alike (the polled loops: 19-28 and the flash's).
+5. Then what nothing waits for: R/W (a write to RAM in the view).
+
+**The table:** a view is 40 words for every type: flags, the two 8Ks' RAM, their rows' words in turn (`bigcart.h`). Every switch, Bounty
+Bob's too, is one store of the shared pointer.
 
 The input synchronizers stay (the datasheet's advice): 2 cycles that the simulation doesn't count.
 
-**Core 1** (`bc8_bank`) stays, its times in cycles of the new clock. Its flash read comes behind core 0's load in every cycle.
+**Core 1** (`bc8_bank`, an XL/XE's `bc8_bankx`) samples the cycle 2 cycles later than `at` on its own clock (`BC_AT1`), not at the
+scan's point: its steps must end inside 120 cycles, where they had 140. A step that ended past the fall made the next one late too, and
+writes to $D5xx in cycles on end were lost (the simulation). Its flash read comes behind core 0's load in every cycle.
+
+**`at` from a measurement** (to do): the menu samples the bus at each delay and again where it has surely settled, drives nothing, and
+logs the differences; `at` is the settled point and a margin. It needs the user's machines.
 
 **Order:** the loop, the simulation at 100, 140 and 180 ns, the whole bench; the second cart (flash, clock, a long run of the engine's
-reads); then the user's 800, on their word. After that the XL/XE and the feed.
+reads); then the user's 800 and 800XL, on their word. After that the feed.

@@ -274,10 +274,10 @@ for t in 30 31 32 42 61 64 75; do
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=$t $XL8 tads=140 maxms=6000
 done
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 $XL8 tads=140 period="$PAL" maxms=6000
-# controls: the address valid only at 260 ns (flash bytes late); and a
-# bus whose address lines wander for 80 ns with the selects garbage too
+# control: the address valid only at 260 ns (flash bytes late). And a bus whose address lines wander for 80 ns with the
+# selects garbage too: a control until v0.3.29's polled loop; the timed one (v0.3.30) samples after it and must pass
 run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 $XL8 tads=260 maxms=6000
-run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=30 xip=7 tads=140 maxms=6000
+run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 xip=7 tads=140 maxms=6000
 for t in 1 2 3 8 9 10 11 12 13 14 15 17 18 22 23 24 25 26 27 28 29 33 34 35 36 37 38 39 40 41 43 44 45 46 50 51 52 54 55 56 57 58 67 69 70 104 110 111 rom16 rom32 rom64 rom128; do
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $XL8 tads=100 maxms=6000
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $XL8 tads=140 maxms=6000

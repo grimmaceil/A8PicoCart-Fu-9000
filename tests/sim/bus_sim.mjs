@@ -1209,13 +1209,13 @@ if (rOpt && !engine) {
 		{
 			// the cartridge runs on the engine's two cores (bc800.S, both machines; bigcart= has a second core and
 			// reads its bytes on the bus): here, that core 0 is at the engine's start with this file's view in the
-			// shared pointer: its first word names the file's first sector in flash, 16 bytes of header in
+			// shared pointer: its word 4 ($A000's first piece) names the file's first sector in flash, 16 bytes of header in
 			for (let i = 0; i < 400; i++) add(idle(i));
 			add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
 				const pc = mcu.core.PC;
 				// (no second core here: core 0 waits in bc8_enter for core 1's answer, the flash at the engine's divider)
-				if (!inFn('bc8_enter', pc) && !inFn(ras ? 'bc_ras8' : 'bc_read8', pc)) return `the remembered cartridge: core 0 isn't in the engine's start or its read loop (PC 0x${pc.toString(16)})`;
-				const view = mcu.sramView.getUint32(0x41000, true), w0 = mcu.sramView.getUint32(view - 0x20000000, true);
+				if (!inFn('bc8_enter', pc) && !inFn('bc_read', pc)) return `the remembered cartridge: core 0 isn't in the engine's start or its read loop (PC 0x${pc.toString(16)})`;
+				const view = mcu.sramView.getUint32(0x41000, true), w0 = mcu.sramView.getUint32(view + 16 - 0x20000000, true);
 				// (the power-on view is in the buffer, v0.2.17: the word names RAM)
 				const at = (o) => ((w0 >>> 24) === 0x13 || (w0 >>> 24) === 0x10 ? mcu.flash[(w0 & 0xffffff) + o] : mcu.sramView.getUint8(w0 - 0x20000000 + o));
 				for (let o = 0; o < 40; o++) if (at(o) !== 'A8PC'.charCodeAt(o % 5) && !(o % 5 === 4 && at(o) === 10)) return 'the view in the shared pointer is not the file of ALPHA.CAR';
@@ -1527,7 +1527,7 @@ if (rOpt && !engine) {
    slot      (a 400/800 bus with rightslot, a cartridge in the 800's right
              slot): 4 with BIGCART_MSG_SLOT, the SSI untouched.
    On a 400/800 bus (ras) the same run, on the 400/800 engines (bc800.S):
-   the read loop on core 0 (bc_ras8, bc_ras16; it writes GPIO_OE_CLR too, at pin S's fall) and the bank side on core
+   the read loop on core 0 (bc_read; it writes GPIO_OE_CLR and INTERP0 too) and the bank side on core
    1 (bc8_bank). Core 1 is real: rp2040js's own second core
    (vendor/rp2040js), in the boot ROM from power-on, started by the
    firmware's own launch (the inter-core FIFO, SEV and WFE) and reset by
@@ -2438,7 +2438,7 @@ if (bigOpt && !engine) {
 	const b3on = opts.includes('b3on');
 	const M = xexMode ? { lo: false, hi: false } : cartModel(BT.type, BT.size, (p) => BIGPAT(p), ras);
 	const everLo = M.lo || (BT.type >= 54 && BT.type <= 56), lo0 = M.lo, hi0 = M.hi;	// (what it shows at power-on)
-	BT.fn = xexMode ? (b3on ? 'emulate_bank3' : ras ? 'feed_XEX_loader_ras' : 'feed_XEX_loader') : (ras ? 'bc_ras' : 'bc_read') + (everLo || b3on ? '16' : '8');
+	BT.fn = xexMode ? (b3on ? 'emulate_bank3' : ras ? 'feed_XEX_loader_ras' : 'feed_XEX_loader') : 'bc_read';
 	if (!BT.fam) { BT.fam = everLo ? 's4s5' : 's5'; BT.bank = 8192; BT.banks = 1; BT.start = 0; }
 	const want = (opts.find((x) => x.startsWith('bcwant=')) || '').slice(7) || BT.want || (mode !== 'xl' && opts.includes('rightslot') && everLo ? (BT.size > 131072 ? 'slot' : 'slot16') : mode === 'xl' && (BT.type === 21 || BT.type === 59) ? 'right' : opts.includes('bcbad') ? 'check' : hasSym(BT.fn) ? 'run' : 'noengine');
 	const refused = ['slot', 'slot16', 'right', 'size', 'carsize'].includes(want);	// (load_file's message, nothing loaded)
@@ -2596,10 +2596,10 @@ if (bigOpt && !engine) {
 	// (bigcart=xex: core 1 reads the inter-core FIFO and the cached window; core 0's feed loop reads GPIO_OUT (its
 	// masked put) and on a 400/800 its SysTick, and writes GPIO_OUT_XOR, D0-D7's direction and the FIFO)
 	const okRead = (a) => (c1.cur ? a === 0xd0000004 || a === 0xe000e018 || isRam(a) || (buf16 && (a >>> 24) === 0x13) || (xexMode && (a === 0xd0000050 || a === 0xd0000058 || (a >>> 24) === 0x10))
-		: a === 0xd0000004 || (a >>> 24) === 0x13 || (a >>> 24) === 0x10 || isRam(a) || (xexMode && (a === 0xd0000010 || a === 0xe000e018)));
+		: a === 0xd0000004 || (!xexMode && a === 0xd00000a8) || (a >>> 24) === 0x13 || (a >>> 24) === 0x10 || isRam(a) || (xexMode && (a === 0xd0000010 || a === 0xe000e018)));
 	// (core 1 writes the buffer and its own view: 16384 + 160 bytes, bigcart.h's BC8_LIVE_WORDS 40, v0.3.12)
 	const okWrite = (a) => (c1.cur ? a === 0x20041000 || a === 0xd0000024 || a === 0xd0000028 || (a >= 0xe000e010 && a <= 0xe000e018) || (a >= c1.lo && a < c1.hi) || a === 0x400140d4 || a === 0x400140dc || (buf16 && a >= cartRam && a < cartRam + 16384 + 160)
-		: a === 0xd0000010 || (ras && a === 0xd0000028) || (xexMode && (a === 0xd0000014 || a === 0xd0000018 || a === 0xd000001c || a === 0xd0000024 || a === 0xd0000028 || a === 0xd0000054 || (a >= 0x20041000 && a < 0x20042000))));	// (the feed's loop is C: its stack, SCRATCH_Y)
+		: a === 0xd0000010 || (!xexMode && (a === 0xd0000028 || a === 0xd0000080 || a === 0xd0000090 || a === 0xd00000b4)) || (xexMode && (a === 0xd0000014 || a === 0xd0000018 || a === 0xd000001c || a === 0xd0000024 || a === 0xd0000028 || a === 0xd0000054 || (a >= 0x20041000 && a < 0x20042000))));	// (the feed's loop is C: its stack, SCRATCH_Y)
 	// core 1's own SysTick (rp2040js has one, shared, counting with core 0's time): its value written: it counts down from 0 at the core's clock
 	const syst1 = (a, v) => {
 		if (v === undefined) return a === 0xe000e018 ? (0x1000000 - Math.round((c1.t - c1.sbase) * mcu.clkSys / 1e9)) & 0xffffff : a === 0xe000e014 ? c1.rvr : 5;
@@ -2805,7 +2805,7 @@ if (bigOpt && !engine) {
 	pollGroup++;
 	{
 		const poll = { addr: 0xd500, region: 'cctl', rw: 1, poll: 0x11, group: pollGroup };
-		const polls = refused ? 4000 : want === 'check' ? Math.round(BT.size / 1048576 * 700000) + 80000 : Math.round(BT.size / 1048576 * 700000 * PASSES) + 80000;
+		const polls = refused ? 4000 : want === 'check' ? Math.round(BT.size / 1048576 * 820000) + 80000 : Math.round(BT.size / 1048576 * 820000 * PASSES) + 80000;	// (bus cycles a MB, at 214 MHz)
 		for (let i = 0; i < polls; i++) add(poll);
 	}	// OPEN_ITEM: the views, the preload, the preflight
 	const msg = { noengine: 'BIGCART_MSG_NO_ENGINE', check: 'BIGCART_MSG_CHECK', slot: 'BIGCART_MSG_SLOT', right: 'BIGCART_MSG_RIGHT' }[want];
@@ -3723,7 +3723,7 @@ if (opts.includes('cart16')) {
 		// famfs's to read. Here: core 0 is in the engine's start or its read loop for two rows)
 		add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
 			const pc = mcu.core.PC;
-			return inFn('bc8_enter', pc) || inFn(ras ? 'bc_ras16' : 'bc_read16', pc) ? null : `the 16K cartridge: core 0 isn't in the engine's start or its read loop (PC 0x${pc.toString(16)})`;
+			return inFn('bc8_enter', pc) || inFn('bc_read', pc) ? null : `the 16K cartridge: core 0 isn't in the engine's start or its read loop (PC 0x${pc.toString(16)})`;
 		} });
 	}
 }

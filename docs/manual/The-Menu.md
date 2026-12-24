@@ -81,7 +81,7 @@ and 4 aren't read).
 | `.SMS` | (v0.3.29) Plays the Master System game ([Master System Games](Master-System-Games.md)) |
 
 Before a cartridge starts, the help line shows
-`Cartridge: 250 MHz, flash 125 MHz` for about a second.
+`Cartridge: 214.3 MHz, flash 107.1 MHz` for about a second.
 
 ## Search
 

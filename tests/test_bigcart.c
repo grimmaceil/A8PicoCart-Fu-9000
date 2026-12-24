@@ -103,7 +103,7 @@ static void test_types(void)
 	for (int c = 0; c < 3; c++) {
 		static const int llo[] = { 21, 53, 59 };
 		t = bigcart_find(llo[c]);
-		CHECK(t && bc_lo(t) && t->trig == BC_T_NONE && t->size == (llo[c] == 59 ? 4096u : 8192u) && bc_views(t) * bc8_view_words(t, false) * 4 == 2 * 2 * BC8_ROW_WORDS * 4, "type %d: at $8000-$9FFF only, no switch", llo[c]);
+		CHECK(t && bc_lo(t) && t->trig == BC_T_NONE && t->size == (llo[c] == 59 ? 4096u : 8192u) && bc_views(t) == 2, "type %d: at $8000-$9FFF only, no switch", llo[c]);
 		CHECK(t && bc8_flags(t, false, 0) == 1 && bc8_flags(t, true, 0) == 3, "type %d: RD4 high, RD5 only with bank 3's RAM", llo[c]);
 		CHECK(t && bc_src(t, 0, 1, 0) == BC_SRC_NONE && bc_src(t, 0, 1, 8191) == BC_SRC_NONE, "type %d: $A000-$BFFF is not the cartridge's", llo[c]);
 	}
@@ -231,18 +231,19 @@ static uint32_t tab8[BC8_TAB_BYTES / 4], lut8[256];
 #define sec16	((uint16_t *)(void *)&ram[BC8_SEC_AT])	// the load's sector list where the firmware has it: over the buffer (bigcart_load)
 
 // a view's two 8Ks against the model: n = bytes compared. The bytes at every word's ends, and some between
-static uint32_t view_check(const bigcart_type_t *t, const model_t *m, const uint32_t *view, uint32_t hdr, bool b3, bool patched, uint32_t *n)
+static uint32_t view_check(const model_t *m, const uint32_t *view, uint32_t hdr, bool b3, bool patched, uint32_t *n)
 {
-	uint32_t bad = 0, two = bc8_two(t, b3), flags = view[BC8_ROW_FLAGS];
+	uint32_t bad = 0, flags = view[BC8_FLAGS];
 	for (uint32_t half = 0; half < 2; half++) {
-		const uint32_t *row = view + (two ? half : 0) * BC8_ROW_WORDS;
+		uint32_t r = view[BC8_RAM(half)];
 		bool shown = model_src(m, half, 0) != -2;
-		if (!half && !two) { if (shown) bad++; continue; }		// (no row for $8000-$9FFF: the type never shows it)
 		if (((flags >> half) & 1) != (shown || b3)) bad++;
-		if ((row[BC8_ROW_RAM] != 0) != (!shown && b3) || (row[BC8_ROW_RAM] && row[BC8_ROW_RAM] != B3_AT + half * 8192)) bad++;
+		if (r != (!shown && b3 ? B3_AT + half * 8192 - BC8_LESS(half) : 0)) bad++;
 		for (uint32_t a = 0; a < 8192; a += ((a + hdr) & 511) >= 500 || ((a + hdr) & 511) < 12 || (a & 2047) >= 2040 || (a & 2047) < 8 ? 1 : 29) {
 			int32_t src = model_src(m, half, a);
-			uint32_t at = bc8_addr(view, two, hdr, half, a);
+			uint32_t at = bc8_addr(view, hdr, half, a);
+			// (the read loop's index, as INTERP0 makes it of the sample: bits 9-13 of A0-A12 + hdr + 1024, and S5, high in $8000's 8K)
+			if (BC8_ROW(half, (a + hdr) >> 9) != ((a + hdr + 1024) >> 9 & 31) * 2 + !half) bad++;
 			uint8_t want = src >= 0 ? image[hdr + (uint32_t)src] : 0xFF;
 			if (patched && !half && a == 0x1FFC && src >= 0 && !want) want = 0xFF;
 			(*n)++;
@@ -256,9 +257,9 @@ static uint32_t view_check(const bigcart_type_t *t, const model_t *m, const uint
 
 static void test_bc8(void)
 {
-	// (v0.3.12, the RAM design's step 2: rows of 20 words, the sector list 2 bytes a sector over the buffer)
+	// (v0.3.12, the RAM design's step 2: the views, sector list 2 bytes a sector over the buffer)
 	CHECK(BC8_TAB_AT == 16384 + 160 + 1024 && BC8_TAB_BYTES == 257 * 160 && BC8_END == BC8_PIECE_AT + 18 * 512 && BC8_END == 68928 && B3_AT == RAM + BC8_END,
-		"cart_ram: the buffer, core 1's view, the switch table, 257 views of two rows, the work area, the $FF block, the pieces: 68,928 bytes, bank 3's RAM right after them");
+		"cart_ram: the buffer, core 1's view, the switch table, 257 views of 40 words, the work area, the $FF block, the pieces: 68,928 bytes, bank 3's RAM right after them");
 	CHECK(BC8_SEC_AT == 0 && BIGCART_MAX_SECTORS * 2 <= BC8_LUT_AT, "the load's sector list (4 MB's 8,193 sectors) lies over the buffer and core 1's view alone");
 	CHECK(sizeof BC8_MSG_RUN == 41, "the menu's line is 40 characters");
 	uint32_t total = 0, pieces_max = 0;
@@ -272,7 +273,7 @@ static void test_bc8(void)
 					// it): what is expected; bc8_build is asked for the patch on every 400/800 and leaves these out itself
 					bool pat = !xl && t->car_type != 21 && t->car_type != 53 && t->car_type != 59;
 					static uint16_t where[FLASH_SECTORS];
-					uint32_t n = bigcart_sectors(t, hdr), vw = bc8_view_words(t, b3), bad = 0, bytes = 0, states = 0;
+					uint32_t n = bigcart_sectors(t, hdr), vw = BC8_VIEW_WORDS, bad = 0, bytes = 0, states = 0;
 					model_t m;
 					for (uint32_t i = 0; i < t->size + hdr; i++) image[i] = (uint8_t)(rnd() ^ (i * 5)) | 1;
 					// $9FFC at power-on: 0 or not; and the same place in other banks 0 always
@@ -306,18 +307,18 @@ static void test_bc8(void)
 						for (uint32_t i = 0; i < BC8_LIVE_WORDS + 4; i++) live[i] = 0xDEAD0001u;
 						bc8_preload(&b, live, RAM);
 						flash_reads = 0;
-						pre = view_check(t, &m, live, hdr, b3, pat, &n0);
+						pre = view_check(&m, live, hdr, b3, pat, &n0);
 						CHECK(pre == 0 && flash_reads == 0, "type %d: the power-on view preloaded: the model's bytes, none from flash (%u wrong, %d from flash)", t->car_type, (unsigned)pre, flash_reads);
-						for (uint32_t i = 0; i < bc8_view_words(t, b3); i++) if (i % BC8_ROW_WORDS <= 16 && !live[i / BC8_ROW_WORDS * BC8_ROW_WORDS + 17]) CHECK(live[i] == RAM || live[i] == RAM + 8192, "type %d: a preloaded row's word names the buffer", t->car_type);
+						for (uint32_t i = 0; i < 34; i++) if (!live[BC8_RAM(i & 1)]) CHECK(live[BC8_ROW(i & 1, i >> 1)] == RAM + (i & 1 ? 0 : 8192) - BC8_LESS(i & 1), "type %d: a preloaded row's word names the buffer", t->car_type);
 						CHECK(live[BC8_LIVE_WORDS] == 0xDEAD0001u, "type %d: core 1's own view within its 40 words", t->car_type);
 					}
 					uint32_t cnt = 0, bbst = 0;
-					bad += view_check(t, &m, view, hdr, b3, pat, &bytes);
+					bad += view_check(&m, view, hdr, b3, pat, &bytes);
 					// Flash MegaCart 4 MB starts in bank 254: the $9FFC patch is that view's, and no other bank's
 					if (t->car_type == 63) for (uint32_t v = 0; v < 256; v++)
-						CHECK(mem(bc8_addr(tab8 + v * vw, 1, hdr, 0, 0x1FFC)) == (v == 254 && zero && !xl ? 0xFF : image[hdr + v * 16384 + 0x1FFC]), "type 63: bank %u's $9FFC", (unsigned)v);
-					if (!pat && !xl) CHECK(mem(bc8_addr(view, 1, hdr, 0, 0x1FFC)) == (zero ? 0 : 0x90), "type %d: $9FFC is the image's own byte: no patch", t->car_type);
-					if (t->car_type == 59) CHECK(mem(bc8_addr(view, 1, hdr, 0, 0)) == 0xFF && mem(bc8_addr(view, 1, hdr, 0, 4095)) == 0xFF && mem(bc8_addr(view, 1, hdr, 0, 4096)) == image[hdr], "type 59: $FF at $8000-$8FFF, the image at $9000");
+						CHECK(mem(bc8_addr(tab8 + v * vw, hdr, 0, 0x1FFC)) == (v == 254 && zero && !xl ? 0xFF : image[hdr + v * 16384 + 0x1FFC]), "type 63: bank %u's $9FFC", (unsigned)v);
+					if (!pat && !xl) CHECK(mem(bc8_addr(view, hdr, 0, 0x1FFC)) == (zero ? 0 : 0x90), "type %d: $9FFC is the image's own byte: no patch", t->car_type);
+					if (t->car_type == 59) CHECK(mem(bc8_addr(view, hdr, 0, 0)) == 0xFF && mem(bc8_addr(view, hdr, 0, 4095)) == 0xFF && mem(bc8_addr(view, hdr, 0, 4096)) == image[hdr], "type 59: $FF at $8000-$8FFF, the image at $9000");
 					for (int step = 0; step < 400; step++) {
 						uint32_t a = rnd() & 0xFF, d = rnd() & 0xFF, e = 0, r = rnd();
 						bool w = rnd() & 1;
@@ -326,7 +327,7 @@ static void test_bc8(void)
 						if (t->trig == BC_T_S4) {
 							uint32_t ad = r % 4 ? 0x0FF4 + (rnd() % 8) + (rnd() & 0x1000) : rnd() & 0x1FFF;
 							model_s4(&m, ad);
-							if ((ad & 0xFFF) - 0xFF6 < 4) { bbst = ad & 0x1000 ? (bbst & 3) | ((ad & 0xFFF) - 0xFF6) << 2 : (bbst & 12) | ((ad & 0xFFF) - 0xFF6); e = bc8_view_at(t, b3, RAM + BC8_TAB_AT, bbst); }	// (its 16 states' views: core 1's table, bigcart_park)
+							if ((ad & 0xFFF) - 0xFF6 < 4) { bbst = ad & 0x1000 ? (bbst & 3) | ((ad & 0xFFF) - 0xFF6) << 2 : (bbst & 12) | ((ad & 0xFFF) - 0xFF6); e = bc8_view_at(t, RAM + BC8_TAB_AT, bbst); }	// (its 16 states' views: core 1's table, bigcart_park)
 						}
 						else {
 							model_cctl(&m, a, w, d);
@@ -337,7 +338,7 @@ static void test_bc8(void)
 						if (e) { view = tab8 + (e - RAM - BC8_TAB_AT) / 4; states++; }
 						CHECK((size_t)(view - tab8) % vw == 0 && (size_t)(view - tab8) / vw < bc_views(t), "type %d: the switch table names a view", t->car_type);
 						// (the patch is the power-on view's: bank 0's $9FFC wherever that view is shown)
-						bad += view_check(t, &m, view, hdr, b3, pat && (t->layout == BC_LBB ? (size_t)(view - tab8) / vw < 4 : view == tab8 + bc_view(t, bc_start(t)) * vw), &bytes);
+						bad += view_check(&m, view, hdr, b3, pat && (t->layout == BC_LBB ? (size_t)(view - tab8) / vw < 4 : view == tab8 + bc_view(t, bc_start(t)) * vw), &bytes);
 					}
 					CHECK(bad == 0, "type %d, header %u, bank 3 %d, XL/XE %d: every view's bytes are the model's (%u wrong of %u, %u switches)", t->car_type, (unsigned)hdr, b3, xl, (unsigned)bad, (unsigned)bytes, (unsigned)states);
 					CHECK(t->trig == BC_T_NONE || states > 20, "type %d: its switches were tried (%u)", t->car_type, (unsigned)states);
@@ -358,7 +359,7 @@ static void test_bc8(void)
 		bc8_build(&b);
 		model_init(&m, 8, wrong.size);
 		model_cctl(&m, 2, false, 0);
-		bad = view_check(&wrong, &m, tab8 + (lut8[2] - RAM - BC8_TAB_AT) / 4, 16, false, false, &bytes);
+		bad = view_check(&m, tab8 + (lut8[2] - RAM - BC8_TAB_AT) / 4, 16, false, false, &bytes);
 		CHECK(bad > 500, "a wrong rule in a description shows (%u wrong bytes)", (unsigned)bad);
 	}
 }

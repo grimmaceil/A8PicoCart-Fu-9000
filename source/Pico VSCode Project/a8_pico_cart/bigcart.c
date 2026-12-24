@@ -33,6 +33,7 @@
 #include "hardware/structs/scb.h"
 #include "hardware/structs/sio.h"
 #include "hardware/structs/ssi.h"
+#include "hardware/structs/interp.h"
 #include "hardware/structs/pll.h"
 #include "hardware/clocks.h"
 #include "hardware/structs/xip_ctrl.h"
@@ -63,20 +64,9 @@ extern unsigned char cart_d5xx[256];					// the menu's $D5xx window
 
 #define BC_RAM(name)	__attribute__((noinline, section(".ram_deferred." #name))) name
 #define BC_SYNC_AT		0x100	// words of the firmware's own image (its vector table), read back after the fast reads
-// AN XL/XE: THE READ LOOP'S BYTES COME THROUGH THE XIP CACHE (2026-12-12): the views' words for pieces in flash are in the cached
-// window (XIP_BASE, 0x10......). Measured on the user's board at 250 MHz with the flash at 125 (USB T): a byte the
-// cache has: 2 cycles, as from RAM; one it hasn't: 56-57, 2-3 more than through the uncached window (52-55), and
-// its line of 8 bytes is in the cache from then on (16K in all, 2 ways). So what the 6502 and ANTIC read again
-// and again (a display list, a screen's rows and character sets every frame, a loop's code) comes at RAM's speed
-// from any bank, before the 16K buffer has it and when it never gets it. The bank side's reads for the buffer and
-// the preflight go around the cache (the uncached window that allocates nothing: these three bits more): they
-// must not push the read loop's lines out, and the preflight must read the chip. The cache is on from reset
-// (XIP_CTRL's EN; nothing here turns it off or uses its RAM) and emptied at the engine's start (bc8_enter).
-// A 400/800 KEEPS THE UNCACHED WINDOW: a byte the cache hasn't comes 2-3 cycles (8-12 ns) later through it, and
-// at the user's 800's bus timing a read after a read from flash has 5 ns to spare in the bus simulation (the
-// byte 75 ns before the cycle's end; BIGRAND30 fails there with the cached window). Its bank side has no BC8_NOC
-#define BC_NOCACHE		(XIP_NOCACHE_NOALLOC_BASE - XIP_BASE)
-_Static_assert(BC_NOCACHE == 0x03000000u, "bc800.S has these bits in its code (BC8_NOC)");
+// The engine's flash reads go through the uncached window that allocates nothing (XIP_NOCACHE_NOALLOC_BASE) on both machines: every byte
+// has the same time (v0.2.26 to v0.3.29 an XL/XE's came through the XIP cache)
+#define BC_NOCACHE		(XIP_NOCACHE_NOALLOC_BASE - XIP_BASE)	// (the feed's base is the cached window; the preflight must read the chip)
 
 // bc_env_t (bigcart.h: what the RAM code needs to get back to the normal
 // setup) lives in cart_ram, at BC8_ENV_AT (RAM is short: nothing of a
@@ -254,7 +244,7 @@ bool bigcart_first(FIL *fil, uint8_t *c, int n)
 // but that view and the pieces bc8_build puts together
 bool bigcart_load(FIL *fil, const bigcart_type_t *t, uint32_t hdr, bool b3, uint8_t *ram)
 {
-	uint32_t base = (ras_mode ? XIP_NOCACHE_NOALLOC_BASE : XIP_BASE) + HW_FLASH_STORAGE_BASE;	// an XL/XE: the CACHED window (BC_NOCACHE, above): the views' words are made of these
+	uint32_t base = XIP_NOCACHE_NOALLOC_BASE + HW_FLASH_STORAGE_BASE;	// the views' words are made of these
 	uint32_t total = t->size + hdr;
 	bigcart_sum_t want = { 0, 0 };
 
@@ -269,7 +259,7 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t, uint32_t hdr, bool b3, uint
 		.tab = (uint32_t *)(void *)&cart_ram[BC8_TAB_AT], .tab_at = (uint32_t)(uintptr_t)&cart_ram[BC8_TAB_AT],
 		.lut = (uint32_t *)(void *)&cart_ram[BC8_LUT_AT], .fill = (uint32_t)(uintptr_t)&cart_ram[BC8_FILL_AT],
 		.piece = (uint32_t)(uintptr_t)&cart_ram[BC8_PIECE_AT], .piece_end = (uint32_t)(uintptr_t)&cart_ram[BC8_END] };
-	if (bc_views(t) * bc8_view_words(t, b3) * 4 > BC8_TAB_BYTES || !bc8_build(&b)) {
+	if (!bc8_build(&b)) {
 		strcpy(errorBuf, BIGCART_MSG_NO_ENGINE);
 		return false;
 	}
@@ -286,8 +276,7 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t, uint32_t hdr, bool b3, uint
 
 // ---------------------------------------------------------------------------
 // bc800.S has the engine: RAM code, entered once and never left (the cart's
-// button resets the Pico): the read loop on core 0 (bc_read8: one row a view,
-// $A000-$BFFF; bc_read16: two) and the bank side on core 1 (bc8_bank for a
+// button resets the Pico): the read loop on core 0 (bc_read) and the bank side on core 1 (bc8_bank for a
 // 400/800, bc8_bankx for an XL/XE: the same code but for the wait for PHI2's
 // rise), which bigcart_park copies from flash, with its parameters, to the
 // 4K RAM bank at 0x20040000. The shared pointer, the one
@@ -302,7 +291,7 @@ typedef struct {				// bc8_bank's parameters (bc800.S: P_*)
 	const uint32_t *lut;		// the switch table
 	uint32_t **shared;
 	uint32_t mask;				// by address: bit 31; by data: 0x3fc
-	uint32_t row_size;			// a view: 80 bytes or 160
+	uint32_t comp;				// (its own)
 	uint32_t sel;				// the selects that count at the start: S4's and S5's bits in GPIO_IN
 	uint32_t cc_hi, cc_lo;		// a $D5xx access counts while cc_lo < core 1's SysTick <= cc_hi
 	uint32_t end;				// core 1's SysTick at the cycle's end
@@ -325,7 +314,7 @@ typedef struct {				// bc8_bank's parameters (bc800.S: P_*)
 	uint32_t bbv[16];			// Bounty Bob: its 16 states' views, whole addresses (bc8_view_at), as the switch table's; its
 								// own (its trigger is a read of its $8FF6-$8FF9/$9FF6-$9FF9, never $D5xx), in core 1's bank
 } bc8_bank_t;
-_Static_assert(offsetof(bc8_bank_t, shared) == 4 && offsetof(bc8_bank_t, mask) == 8 && offsetof(bc8_bank_t, row_size) == 12 &&
+_Static_assert(offsetof(bc8_bank_t, shared) == 4 && offsetof(bc8_bank_t, mask) == 8 && offsetof(bc8_bank_t, comp) == 12 &&
 	offsetof(bc8_bank_t, sel) == 16 && offsetof(bc8_bank_t, cc_hi) == 20 && offsetof(bc8_bank_t, cc_lo) == 24 &&
 	offsetof(bc8_bank_t, end) == 28 && offsetof(bc8_bank_t, buf) == 32 && offsetof(bc8_bank_t, live) == 36 && offsetof(bc8_bank_t, half) == 40 &&
 	offsetof(bc8_bank_t, row) == 44 && offsetof(bc8_bank_t, copy) == 48 && offsetof(bc8_bank_t, word) == 52 && offsetof(bc8_bank_t, smp) == 56 &&
@@ -335,12 +324,9 @@ _Static_assert(offsetof(bc8_bank_t, shared) == 4 && offsetof(bc8_bank_t, mask) =
 _Static_assert(BIGCART_CAR_HEADER == 16 && BIGCART_SECTOR == 512, "the engine has these in its code");
 _Static_assert(BC8_ENV_AT + BC_ENV_SIZE <= BC8_FILL_AT, "the work area fits its 512 bytes");	// (bank 3's RAM right after BC8_END: arena.h's AR_BANK3)
 _Static_assert(BC8_SEC_AT + BIGCART_MAX_SECTORS * 2u <= BC8_LUT_AT, "the load's sector list (2 bytes a sector) lies over the buffer and core 1's view alone");
-_Static_assert(BC8_ROW_RAM * 4 == 68 && BC8_ROW_FLAGS * 4 == 72 && BC8_ROW_WORDS * 4 == 80 && BC8_ROW_WORDS % 4 == 0, "bc800.S has a row's size (ROW2) and its words 17 and 18 in its code; a view is core 1's 4-word copy steps");
+_Static_assert(BC8_FLAGS == 0 && BC8_RAM(1) == 2 && BC8_RAM(0) == 3 && BC8_ROW(1, 0) == 4 && BC8_ROW(0, 0) == 5 && BC8_VIEW_WORDS == 40 && BC8_LESS(0) == 1u << 25, "bc800.S has a view's layout in its code");
 
-void bc_read8(uint32_t **shared, uint32_t hdr) __attribute__((noreturn));
-void bc_read16(uint32_t **shared, uint32_t hdr) __attribute__((noreturn));
-void bc_ras8(uint32_t **shared, uint32_t hdr) __attribute__((noreturn));	// a 400/800's
-void bc_ras16(uint32_t **shared, uint32_t hdr) __attribute__((noreturn));
+void bc_read(uint32_t **shared, uint32_t hdr, uint32_t at) __attribute__((noreturn));
 extern const uint8_t bc8_bank_start[], bc8_bank_par[], bc8_bank_end[], bc8_bankx_start[], bc8_bankx_par[], bc8_bankx_end[];
 // core 1's parameters, where its code has them in its RAM bank
 static inline bc8_bank_t *bc8_par(void) { return (bc8_bank_t *)(BC8_BANK_AT + (uint32_t)(ras_mode ? bc8_bank_par - bc8_bank_start : bc8_bankx_par - bc8_bankx_start)); }
@@ -357,23 +343,15 @@ static inline __attribute__((always_inline)) bool bc8_word(uint32_t w)
 }
 
 // ACTIVATE: the flash to its fast divider, core 1 let go (it
-// waits at bc8_bank's start: bigcart_park), core 0 into the read loop (loop:
-// 0: one row a view, 1: two). RAM code from here on, on both cores
-static void BC_RAM(bc8_enter)(uint32_t loop, uint32_t **shared, uint32_t hdr, volatile uint32_t *go)
+// waits at bc8_bank's start: bigcart_park), core 0 into the read loop. RAM code from here on, on both cores
+static void BC_RAM(bc8_enter)(uint32_t **shared, uint32_t hdr, uint32_t at, volatile uint32_t *go)
 {
 	bc_clk(BIGCART_CLK_DIV1);
 	bc_ssi(BIGCART_FLASH_DIV, BIGCART_RX_DELAY);
 	xip_ctrl_hw->flush = 1;				// the cache empty: nothing read at another clock, or of another file's time, is in it
 	(void)xip_ctrl_hw->flush;			// (a read waits until it is)
 	*go = 1;
-	if (ras_mode) {
-		if (loop)
-			bc_ras16(shared, hdr);
-		bc_ras8(shared, hdr);
-	}
-	if (loop)
-		bc_read16(shared, hdr);
-	bc_read8(shared, hdr);
+	bc_read(shared, hdr, at);
 }
 
 // Core 1 started into the bank side, where it waits for ACTIVATE: its code
@@ -419,17 +397,17 @@ void bigcart_park(void)
 		return;
 	uint32_t rvr = 0x00FFFFFFu;		// core 1's SysTick: it counts down from here after the fall
 	uint32_t smp = ras_mode ? ras_sample_delay : BC8_XL_SAMPLE;
-	uint32_t *tab = (uint32_t *)(void *)&cart_ram[BC8_TAB_AT], *view = t ? (uint32_t *)bc8_view_at(t, bc_b3, (uint32_t)tab, bc_start(t)) : NULL;
+	uint32_t *tab = (uint32_t *)(void *)&cart_ram[BC8_TAB_AT], *view = t ? (uint32_t *)bc8_view_at(t, (uint32_t)tab, bc_start(t)) : NULL;
 
 	// An image at $8000 only (BC_LLO) over bank 3's RAM: $FF at the RAM's $BFFC (docs/DEVELOPMENT.md,
 	// "Compatibility patches"). The 400/800's OS (rev B, $F1AC: LDX RAMSIZ / CPX #$B0 / BCS / LDX $BFFC / BNE /
 	// JSR ($BFFE)) looks for a left cartridge whenever RAM ends below $B000, as it does under a cartridge at
 	// $8000, and has no RAM test there: the cleared RAM's 0 would be a left cartridge with its init at $0000.
 	// (A real 48K 800's RAM there has whatever it powered up with, hardly ever 0.) Here, not in bigcart_load:
-	// bank3_prepare clears the RAM after every load, and this is called after it (the view's second row is
-	// the RAM's $A000-$BFFF: its word 17 the address). The program may write the byte: it is RAM
+	// bank3_prepare clears the RAM after every load, and this is called after it (the view's word 2 is
+	// the RAM's $A000-$BFFF). The program may write the byte: it is RAM
 	if (t && bc_b3 && t->layout == BC_LLO)
-		*(uint8_t *)(uintptr_t)(view[BC8_ROW_WORDS + BC8_ROW_RAM] + 0x1FFC) = 0xFF;
+		*(uint8_t *)(uintptr_t)(view[BC8_RAM(1)] + 0x1FFC) = 0xFF;
 	multicore_reset_core1();
 	uint32_t irq = save_and_disable_interrupts();
 	if (!t) {
@@ -439,13 +417,13 @@ void bigcart_park(void)
 		uint32_t **shared = (uint32_t **)BC8_SHARED_AT;
 		bc8_bank_t *par = bc8_par();
 		uint32_t per = ras_mode || measured_s_period - BUS_PERIOD_MIN_CYCLES <= BUS_PERIOD_MAX_CYCLES - BUS_PERIOD_MIN_CYCLES ? measured_s_period : BC8_XL_PERIOD;
-		smp = BC_CYC(smp), per = BC_CYC(per);	// (measured at 250 MHz)
+		smp = (ras_mode ? BC_AT_RAS : BC_AT_XL) + BC_AT1, per = BC_CYC(per);	// (per: measured at 250 MHz)
 		*shared = (uint32_t *)(void *)&cart_ram[BC8_BUF_BYTES];
 		if (ras_mode)
 			memcpy((void *)BC8_BANK_AT, bc8_bank_start, (size_t)(bc8_bank_end - bc8_bank_start));
 		else
 			memcpy((void *)BC8_BANK_AT, bc8_bankx_start, (size_t)(bc8_bankx_end - bc8_bankx_start));
-		*par = (bc8_bank_t){ .lut = (const uint32_t *)(void *)&cart_ram[BC8_LUT_AT], .shared = shared, .row_size = bc8_view_words(t, bc_b3) * 4, .sel = view[BC8_ROW_FLAGS] << 24,
+		*par = (bc8_bank_t){ .lut = (const uint32_t *)(void *)&cart_ram[BC8_LUT_AT], .shared = shared, .sel = view[BC8_FLAGS] << 24,
 			.mask = t->trig == BC_T_DATA ? 0x3fcu : 0x80000000u,
 			// $D5xx: from the scan's sample point to BIGCART_RAS_END before the cycle's end
 			.cc_hi = rvr + 1 - smp, .cc_lo = rvr + 1 - (per - BIGCART_RAS_END),
@@ -454,7 +432,7 @@ void bigcart_park(void)
 			.cntn = t->trig == BC_T_COUNT ? t->map_mask + 1u : 0, .bb = t->trig == BC_T_S4 ? par->bbv : NULL,
 		};
 		for (uint32_t st = 0; par->bb && st < 16; st++)
-			par->bbv[st] = bc8_view_at(t, bc_b3, (uint32_t)tab, st);
+			par->bbv[st] = bc8_view_at(t, (uint32_t)tab, st);
 	}
 	uint32_t vtor = scb_hw->vtor;
 	while (1) {
@@ -488,13 +466,16 @@ static void bc_alone(void)
 // outputs while the cart is selected)
 static void bc8_run(const bigcart_type_t *t)
 {
-	const uint32_t *view = (const uint32_t *)bc8_view_at(t, bc_b3, (uint32_t)(uintptr_t)&cart_ram[BC8_TAB_AT], bc_start(t));
+	const uint32_t *view = (const uint32_t *)bc8_view_at(t, (uint32_t)(uintptr_t)&cart_ram[BC8_TAB_AT], bc_start(t));
 
 	bc_alone();
 	// RD4 and RD5 as bigcart_run has put them: 3 = driven high, 2 = low
-	hw_write_masked(&iobank0_hw->io[26].ctrl, (2u | (view[BC8_ROW_FLAGS] & 1)) << IO_BANK0_GPIO0_CTRL_OUTOVER_LSB, IO_BANK0_GPIO0_CTRL_OUTOVER_BITS);
-	hw_write_masked(&iobank0_hw->io[27].ctrl, (2u | (view[BC8_ROW_FLAGS] >> 1)) << IO_BANK0_GPIO0_CTRL_OUTOVER_LSB, IO_BANK0_GPIO0_CTRL_OUTOVER_BITS);
-	bc8_enter(bc8_two(t, bc_b3), (uint32_t **)BC8_SHARED_AT, bc_hdr, &bc8_par()->go);
+	hw_write_masked(&iobank0_hw->io[26].ctrl, (2u | (view[BC8_FLAGS] & 1)) << IO_BANK0_GPIO0_CTRL_OUTOVER_LSB, IO_BANK0_GPIO0_CTRL_OUTOVER_BITS);
+	hw_write_masked(&iobank0_hw->io[27].ctrl, (2u | (view[BC8_FLAGS] >> 1)) << IO_BANK0_GPIO0_CTRL_OUTOVER_LSB, IO_BANK0_GPIO0_CTRL_OUTOVER_BITS);
+	// the read loop's lookup: INTERP0's result = the view (BASE2) + lane 0, the accumulator's bits 9-13 * 8, + lane 1, its bit 25 (S5) * 4
+	interp0_hw->ctrl[0] = 6u | 3u << SIO_INTERP0_CTRL_LANE0_MASK_LSB_LSB | 7u << SIO_INTERP0_CTRL_LANE0_MASK_MSB_LSB;
+	interp0_hw->ctrl[1] = 23u | 2u << SIO_INTERP0_CTRL_LANE1_MASK_LSB_LSB | 2u << SIO_INTERP0_CTRL_LANE1_MASK_MSB_LSB | SIO_INTERP0_CTRL_LANE1_CROSS_INPUT_BITS;
+	bc8_enter((uint32_t **)BC8_SHARED_AT, bc_hdr + 2u * 512, ras_mode ? BC_AT_RAS : BC_AT_XL, &bc8_par()->go);	// (2 * 512: a view's rows are 4 words in)
 }
 
 // cart_ram is being used for something else (a directory, another file):

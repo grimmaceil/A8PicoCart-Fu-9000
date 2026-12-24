@@ -365,36 +365,37 @@ static inline void bigcart_sum_add(bigcart_sum_t *sum, const uint8_t *p, uint32_
 }
 
 // ---- the engine (bc800.S): every cartridge, every byte from flash, through views in cart order ----
-// A view: what one state shows: a row for $A000-$BFFF, or two (BC8 "two": the type shows $8000-$9FFF, or bank 3's
-// RAM is there): $8000-$9FFF's, then $A000-$BFFF's. A row: 20 words (80 bytes; 32 before the RAM design's step 2,
-// v0.3.12: 19 is unused, so that a view is 4-word steps for core 1's copy). Word i, 0-16: where the 512 bytes that have
-// the 8K's offsets i * 512 - hdr on are, less that offset: the byte at offset o is row[(o + hdr) >> 9] + o. (hdr:
-// the file's header, 16 for a CAR, 0 without: a CAR's 8K starts 16 bytes into its first file sector and ends 16
-// bytes into a 17th.) The 512 bytes are a file sector in flash, the block of $FF, a piece put together in RAM (two
-// 4K banks meet inside it, or a byte of it is patched), or the RAM itself.
-#define BC8_ROW_WORDS	20u
-// A row's word 17: 0: its 8K is a ROM. Not 0: RAM (bank 3), it and the row's 17 words = the RAM's address: the
-// read loop reads it through the same lookup, and stores the 6502's writes there
-#define BC8_ROW_RAM		17u
-// A view's word 18: bit 0: $8000-$9FFF is the cart's (its ROM or its RAM: S4 counts, RD4 high), bit 1: $A000-$BFFF
-#define BC8_ROW_FLAGS	18u
+// A view: what one state shows: 40 words (160 bytes). Word 0: bit 0: $8000-$9FFF is the cart's (its ROM or its RAM: S4 counts, RD4
+// high), bit 1: $A000-$BFFF. Words 2, 3: where $A000's and $8000's 8K is RAM (bank 3), its address: the read loop stores the 6502's
+// writes there; 0: a ROM. Words 4-37: the two 8Ks' rows, a word of $A000's, one of $8000's in turn. A row's word i, 0-16: where the
+// 512 bytes that have the 8K's offsets i * 512 - hdr on are, less that offset: the byte at offset o is row[(o + hdr) >> 9] + o. (hdr:
+// the file's header, 16 for a CAR, 0 without: a CAR's 8K starts 16 bytes into its first file sector and ends 16 bytes into a 17th.)
+// The 512 bytes are a file sector in flash, the block of $FF, a piece put together in RAM (two 4K banks meet inside it, or a byte of
+// it is patched), or the RAM itself. EVERY ADDRESS OF $8000's 8K IS 0x02000000 LESS (BC8_LESS; its RAM's too): the read loop leaves S5
+// (high there, bit 25 of its sample) in the offset it adds. A type that shows nothing there has $FF there, not driven
+#define BC8_VIEW_WORDS	40u
+#define BC8_FLAGS		0u
+#define BC8_RAM(half)	(2u + !(half))
+#define BC8_ROW(half, i)	(4u + 2u * (i) + !(half))
+#define BC8_LESS(half)	((half) ? 0u : 0x02000000u)
+#define BC8_ROW_LAST	16u
 #define BC8_VIEWS_MAX	257u	// 256 banks and "off" (Flash MegaCart 4 MB)
 
 // A cartridge is checked and runs at the cart's one clock
 // (atari_cart.h: 250 MHz at 1.10 V) with the Boya flash at clk_sys / 2 =
 // 125 MHz (BIGCART_FLASH_DIV); the menu's is clk_sys / 4
-#define BC8_MSG_RUN		"   Cartridge: 250 MHz, flash 125 MHz    "	// the menu's line before the start (40 characters)
+#define BC8_MSG_RUN		"  Cartridge: 214.3 MHz, flash 107.1 MHz "	// the menu's line before the start (40 characters)
 #define BC8_BUF_BYTES	16384u	// the buffer for the bank in sight
-#define BC8_LIVE_WORDS	(2u * BC8_ROW_WORDS)	// core 1's own view
+#define BC8_LIVE_WORDS	BC8_VIEW_WORDS	// core 1's own view
 // cart_ram while a cartridge is ready or runs: the buffer, core 1's view, the switch table (what a
-// $D5xx access's v makes the shared pointer: a view, or 0: nothing), the views (257 of two rows: 41,120 bytes, was
+// $D5xx access's v makes the shared pointer: a view, or 0: nothing), the views (257: 41,120 bytes, was
 // 65,792), the flash setup's work area, the $FF block, the pieces: 68,928 bytes (BC8_END), bank 3's RAM right after
 // them (arena.h's AR_BANK3, 16K). While the image is made ready, where the file's sectors are (BC8_SEC_AT: 2 bytes a
 // sector, the flash FS map's entry: 16,386 bytes for 4 MB) lies over the buffer and core 1's view, read by
 // bc8_build and the preflight; bc8_preload writes them after both (bigcart_load's order)
 #define BC8_LUT_AT		(BC8_BUF_BYTES + BC8_LIVE_WORDS * 4u)
 #define BC8_TAB_AT		(BC8_LUT_AT + 256u * 4u)
-#define BC8_TAB_BYTES	(BC8_VIEWS_MAX * 2u * BC8_ROW_WORDS * 4u)
+#define BC8_TAB_BYTES	(BC8_VIEWS_MAX * BC8_VIEW_WORDS * 4u)
 #define BC8_ENV_AT		(BC8_TAB_AT + BC8_TAB_BYTES)
 #define BC8_FILL_AT		(BC8_ENV_AT + 512u)
 #define BC8_PIECE_AT	(BC8_FILL_AT + 512u)
@@ -433,30 +434,28 @@ typedef struct {
 	uint32_t piece, piece_end;	// room for the pieces: 512 bytes each
 } bc8_build_t;
 
-static inline bool bc8_two(const bigcart_type_t *t, bool b3) { return b3 || bc_lo(t); }
-static inline uint32_t bc8_view_words(const bigcart_type_t *t, bool b3) { return bc8_two(t, b3) ? 2 * BC8_ROW_WORDS : BC8_ROW_WORDS; }
 // Where state st's view is, the table at tab_at: every type's views packed alike, and every switch takes a whole
 // address made by this one rule (the switch table's words, Bounty Bob's 16 states', the power-on view)
 // (out of line: a load's, never a bus loop's; inlined, Bounty Bob's 16 in bigcart_park were unrolled: 1.4K more)
-static __attribute__((noinline, unused)) uint32_t bc8_view_at(const bigcart_type_t *t, bool b3, uint32_t tab_at, uint32_t st) { return tab_at + bc_view(t, st) * bc8_view_words(t, b3) * 4u; }
+static __attribute__((noinline, unused)) uint32_t bc8_view_at(const bigcart_type_t *t, uint32_t tab_at, uint32_t st) { return tab_at + bc_view(t, st) * BC8_VIEW_WORDS * 4u; }
 static inline uint32_t bc8_flags(const bigcart_type_t *t, bool b3, uint32_t view)
 {
-	return (bc8_two(t, b3) && (b3 || bc_shown(t, view, 0)) ? 1u : 0) | (b3 || bc_shown(t, view, 1) ? 2u : 0);
+	return (b3 || bc_shown(t, view, 0) ? 1u : 0) | (b3 || bc_shown(t, view, 1) ? 2u : 0);
 }
 static inline uint32_t bc8_img(const bc8_build_t *b, uint32_t o) { o += b->hdr; return b->base + ((uint32_t)b->sec[o >> 9] << 9) + (o & 511); }	// where the image's byte o is
 
-// The 512 bytes of row's word i (first: the offset of the first) in RAM, in a new piece: from: as that word has
+// The 512 bytes of a row's word i, at w (first: the offset of the first) in RAM, in a new piece: from: as that word has
 // them now; else as the view's 8K has them. False: no room
-static inline bool bc8_piece(bc8_build_t *b, uint32_t *row, uint32_t i, int32_t first, bool from, uint32_t view, uint32_t half)
+static inline bool bc8_piece(bc8_build_t *b, uint32_t *w, int32_t first, bool from, uint32_t view, uint32_t half)
 {
-	uint32_t p = b->piece, was = row[i];
+	uint32_t p = b->piece, was = *w + BC8_LESS(half);
 	if (p + 512 > b->piece_end)
 		return false;
 	for (int32_t j = 0; j < 512; j++) {
 		int32_t a = first + j, s = a < 0 || a > 8191 ? BC_SRC_FILL : bc_src(b->t, view, half, (uint32_t)a);
 		BC8_POKE(p + (uint32_t)j, from ? BC8_PEEK(was + (uint32_t)a) : s < 0 ? 0xFF : BC8_PEEK(bc8_img(b, (uint32_t)s)));
 	}
-	row[i] = p - (uint32_t)first;
+	*w = p - (uint32_t)first - BC8_LESS(half);
 	b->piece = p + 512;
 	return true;
 }
@@ -465,49 +464,50 @@ static inline bool bc8_piece(bc8_build_t *b, uint32_t *row, uint32_t i, int32_t 
 static inline bool bc8_build(bc8_build_t *b)
 {
 	const bigcart_type_t *t = b->t;
-	uint32_t two = bc8_two(t, b->b3), vw = bc8_view_words(t, b->b3), piece0 = b->piece;
+	uint32_t piece0 = b->piece;
 	for (uint32_t i = 0; i < 512; i++)
 		BC8_POKE(b->fill + i, 0xFF);
-	for (uint32_t view = 0; view < bc_views(t); view++)
-		for (uint32_t r = 0; r <= two; r++) {
-			uint32_t *row = b->tab + view * vw + r * BC8_ROW_WORDS, half = two ? r : 1;
-			bool ram = b->b3 && !bc_shown(t, view, half);
-			for (uint32_t i = 0; i < BC8_ROW_WORDS; i++)
-				row[i] = 0;
-			for (uint32_t i = 0; i <= 16; i++) {
+	for (uint32_t view = 0; view < bc_views(t); view++) {
+		uint32_t *v = b->tab + view * BC8_VIEW_WORDS;
+		for (uint32_t i = 0; i < BC8_VIEW_WORDS; i++)
+			v[i] = 0;
+		v[BC8_FLAGS] = bc8_flags(t, b->b3, view);
+		for (uint32_t half = 0; half < 2; half++) {
+			uint32_t ram = b->b3 && !bc_shown(t, view, half) ? b->ram + half * 8192 - BC8_LESS(half) : 0;
+			v[BC8_RAM(half)] = ram;
+			for (uint32_t i = 0; i <= BC8_ROW_LAST; i++) {
+				uint32_t *w = &v[BC8_ROW(half, i)];
 				int32_t first = (int32_t)(i * 512) - (int32_t)b->hdr, a0 = first < 0 ? 0 : first, a1 = first + 511 > 8191 ? 8191 : first + 511;
 				int32_t s0 = a0 > 8191 ? BC_SRC_FILL : bc_src(t, view, half, (uint32_t)a0), s1 = a0 > 8191 ? BC_SRC_FILL : bc_src(t, view, half, (uint32_t)a1);
 				if (ram)
-					row[i] = b->ram + half * 8192;
+					*w = ram;
 				else if (s0 < 0 && s1 < 0)
-					row[i] = b->fill - (uint32_t)first;
+					*w = b->fill - (uint32_t)first - BC8_LESS(half);
 				else if (s0 >= 0 && s1 - s0 == a1 - a0)
-					row[i] = bc8_img(b, (uint32_t)s0) - (uint32_t)a0;
-				else if (!bc8_piece(b, row, i, first, false, view, half))
+					*w = bc8_img(b, (uint32_t)s0) - (uint32_t)a0 - BC8_LESS(half);
+				else if (!bc8_piece(b, w, first, false, view, half))
 					return false;
 			}
-			if (ram)
-				row[BC8_ROW_RAM] = b->ram + half * 8192;
-			if (!r)
-				row[BC8_ROW_FLAGS] = bc8_flags(t, b->b3, view);
 		}
+	}
 	// $9FFC of the view at power-on, if it is the cartridge's and 0: $FF, in a piece in RAM. Not for an image at
 	// $8000 only (BC_LLO): its 0 there is the right slot cartridge's own, how the OS finds it
 	if (b->patch && t->layout != BC_LLO && bc_shown(t, bc_view(t, bc_start(t)), 0)) {
-		uint32_t *row = b->tab + bc_view(t, bc_start(t)) * vw, i = (0x1FFC + b->hdr) >> 9;
+		uint32_t i = (0x1FFC + b->hdr) >> 9, *w = b->tab + bc_view(t, bc_start(t)) * BC8_VIEW_WORDS + BC8_ROW(0, i);
 		int32_t first = (int32_t)(i * 512) - (int32_t)b->hdr;
-		if (!BC8_PEEK(row[i] + 0x1FFC)) {
-			if ((row[i] + (uint32_t)first < piece0 || row[i] + (uint32_t)first >= b->piece) && !bc8_piece(b, row, i, first, true, 0, 0))
+		uint32_t at = *w + BC8_LESS(0) + (uint32_t)first;
+		if (!BC8_PEEK(at + 0x1FFC - (uint32_t)first)) {
+			if ((at < piece0 || at >= b->piece) && !bc8_piece(b, w, first, true, 0, 0))
 				return false;
-			BC8_POKE(row[i] + 0x1FFC, 0xFF);
+			BC8_POKE(*w + BC8_LESS(0) + 0x1FFC, 0xFF);
 			if (t->layout == BC_LBB)		// (the byte is $9000's 4K bank 0's: the same in the views of every $8000 bank with it)
 				for (uint32_t v = 1; v < 4; v++)
-					b->tab[v * vw + i] = row[i];
+					b->tab[v * BC8_VIEW_WORDS + BC8_ROW(0, i)] = *w;
 		}
 	}
 	for (uint32_t v = 0; v < 256; v++) {
 		int32_t st = t->trig == BC_T_NONE || t->trig == BC_T_S4 || (t->trig == BC_T_COUNT && v > t->map_mask) ? -1 : bc_rule(t, v);
-		b->lut[v] = st < 0 ? 0 : bc8_view_at(t, b->b3, b->tab_at, (uint32_t)st);
+		b->lut[v] = st < 0 ? 0 : bc8_view_at(t, b->tab_at, (uint32_t)st);
 	}
 	return true;
 }
@@ -520,25 +520,24 @@ static inline bool bc8_build(bc8_build_t *b)
 static inline void bc8_preload(const bc8_build_t *b, uint32_t *live, uint32_t buf)
 {
 	const bigcart_type_t *t = b->t;
-	uint32_t two = bc8_two(t, b->b3);
-	const uint32_t *view = b->tab + bc_view(t, bc_start(t)) * bc8_view_words(t, b->b3);
-	for (uint32_t i = 0; i < bc8_view_words(t, b->b3); i++)
+	const uint32_t *view = b->tab + bc_view(t, bc_start(t)) * BC8_VIEW_WORDS;
+	for (uint32_t i = 0; i < BC8_VIEW_WORDS; i++)
 		live[i] = view[i];
-	for (uint32_t r = 0; r <= two; r++) {
-		uint32_t *row = live + r * BC8_ROW_WORDS, at = buf + (two && !r ? 8192 : 0);
-		if (row[BC8_ROW_RAM])
+	for (uint32_t half = 0; half < 2; half++) {
+		uint32_t at = buf + (half ? 0 : 8192);
+		if (live[BC8_RAM(half)])
 			continue;
 		for (uint32_t a = 0; a < 8192; a++)
-			BC8_POKE(at + a, BC8_PEEK(row[(a + b->hdr) >> 9] + a));
-		for (uint32_t i = 0; i <= 16; i++)
-			row[i] = at;
+			BC8_POKE(at + a, BC8_PEEK(live[BC8_ROW(half, (a + b->hdr) >> 9)] + BC8_LESS(half) + a));
+		for (uint32_t i = 0; i <= BC8_ROW_LAST; i++)
+			live[BC8_ROW(half, i)] = at - BC8_LESS(half);
 	}
 }
 
 // Where a view's byte is read: the engines' lookup (half: 0: $8000-$9FFF)
-static inline uint32_t bc8_addr(const uint32_t *view, uint32_t two, uint32_t hdr, uint32_t half, uint32_t o)
+static inline uint32_t bc8_addr(const uint32_t *view, uint32_t hdr, uint32_t half, uint32_t o)
 {
-	return view[(two ? half : 0) * BC8_ROW_WORDS + ((o + hdr) >> 9)] + o;
+	return view[BC8_ROW(half, (o + hdr) >> 9)] + BC8_LESS(half) + o;
 }
 
 // ---- the Pico side (bigcart.c) ----
@@ -550,6 +549,16 @@ static inline uint32_t bc8_addr(const uint32_t *view, uint32_t two, uint32_t hdr
 // 4 M byte reads, as many as a 1 MB image gets
 #define BIGCART_PREFLIGHT_PASSES	4
 #define BIGCART_PREFLIGHT_PASSES_BIG	1
+// THE READ LOOP'S SAMPLE (bc800.S, bc_read): so many of those cycles after the poll that sees pin S low. Its byte is on D0-D7 60 later at
+// the latest (62 with the poll). A 400/800: 173 ns, and RASTIME falls 10 ns after PHI2: the 6502's address is in 180 ns after PHI2's fall
+// by its specification; the byte some 490 ns after it, where the user's 800 still takes it (its scan's late edge). An XL/XE: 149 ns: a
+// 6502C's 140, the 800XL's scan clean from 100 on
+#define BC_AT_RAS			37u
+#define BC_AT_XL			32u
+// CORE 1'S SAMPLE of the cycle: so many later than \at, on its own clock, which starts 3-12 cycles after the fall: 7 or more behind core
+// 0's sample. Its steps must be done 24 cycles before a cycle of 120 ends (v0.2.x's scan point, 45-56 of these cycles, left some of them
+// past the fall, and each late one made the next late: bank writes in cycles on end were lost, in the simulation at 214 MHz)
+#define BC_AT1				2u
 #define BIGCART_RAS_END		8	// a $D5xx access is looked for until this many cycles before the bus cycle's end
 #define BIGCART_RX_DELAY	2	// ... and the SSI's RX sample delay then (boot2's is 1; phase 0 at 125 MHz on this board: 1 and 2 clean, D0-D7 switching too; 2 by fm_pick_delay's rule)
 
