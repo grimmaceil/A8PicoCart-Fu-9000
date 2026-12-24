@@ -136,7 +136,7 @@ folder of its own. For a change of documents only: `check_private.py`.
    is one that was meant. `L`: the 34 names in the first NES plan's
    [Global Constraints](superpowers/plans/2026-12-19-nes-grey-first-build.md#global-constraints).
 3. `tests/ram_only.sh`, `tests/stack_room.sh`, `tests/check_private.py`.
-4. `tests/run_tests.sh`, `tests/gb/run_gb.sh`, `tests/vcs/run_vcs.sh`, on the branch `sms` also
+4. `tests/run_tests.sh`, `tests/gb/run_gb.sh`, `tests/vcs/run_vcs.sh`,
    `tests/sms/run_zex.sh` and `tests/sms/run_sms.sh`, with the user's games by
    environment variable, read from their own folder (each one missing is a `SKIP` line; read them):
 
@@ -276,7 +276,7 @@ since v0.3.23: 0 underruns, a frame 3.2 ms on average (Game Boy) and 7.1 (2600),
 
 ## Master System games
 
-**An experiment, v0.3.S1, on the branch `sms`; not tried on an Atari.** How to play them: the README's
+Since v0.3.29. How to play them: the README's
 [Master System](../README.md#master-system-games). Why each thing is as it is, with the measurements:
 [the design](superpowers/specs/2026-12-23-sms-design.md); the tasks: [the plan](superpowers/plans/2026-12-23-sms.md).
 
@@ -290,7 +290,7 @@ since v0.3.23: 0 underruns, a frame 3.2 ms on average (Game Boy) and 7.1 (2600),
   it refuses only a size that is no multiple of 8K.
 - **RAM:** the core and its tables are the set `.ov_sms` (30,576 bytes), in the games' slot with `.ov_nes`, `.ov_gb` and
   `.ov_vcs`. Sets of one slot may not call each other, so what the NES's core and this one both call, `nes_line`,
-  `nes_pack`, `nes_sound`, `nes_mark` and `nes_level`, is a set in front of it, `.ov_hip` (828 bytes, `nes_line2` and `nes_pack2` for the zoomed view with them), loaded for either. The
+  `nes_pack`, `nes_sound`, `nes_mark` and `nes_level`, is a set in front of it, `.ov_hip` (828 bytes, `nes_line2` and `nes_pack2` for the aspect view with them), loaded for either. The
   state lies in the NES's heap, the cartridge's 16K of RAM behind the sector list (`FW/arena.h`).
 - **Tests** (Linux/WSL; [tests/README.md](../tests/README.md#the-master-systems-core-smsrun_smssh)):
 

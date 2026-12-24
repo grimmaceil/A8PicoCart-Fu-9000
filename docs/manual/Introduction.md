@@ -32,9 +32,8 @@ in the repository.
   disk routine, up to four drives and a list of ten disks, BASIC on or off
   ([Disks and Tapes](Disks-and-Tapes.md)).
 - **Tapes** (`.CAS`) and **programs** (`.XEX`).
-- **Games of three other consoles**: [NES](NES-Games.md), [Game Boy](Game-Boy-Games.md) and
-  [Atari 2600](Atari-2600-Games.md) (in the source). As an experiment, a fourth's:
-  [Sega Master System](Master-System-Games.md).
+- **Games of four other consoles** (in the source): [NES](NES-Games.md), [Game Boy](Game-Boy-Games.md),
+  [Atari 2600](Atari-2600-Games.md) and [Sega Master System](Master-System-Games.md).
 - **A printer** that writes text files on the cart, a **text reader**, and
   **video clips** with sound ([Printer, Text and Videos](Printer-Text-and-Videos.md)).
 - **Remember**: the cart starts what you played last at power-on.
@@ -42,10 +41,10 @@ in the repository.
   runs on a 400/800 too, and gives a 32K machine 48K
   ([The Atari 400 and 800](Atari-400-and-800.md)).
 
-## An experiment: v0.3.S1
+## New in v0.3.29 (in the source)
 
-[Sega Master System games](Master-System-Games.md) in 16 greys, in the source
-on a branch of its own (`sms`). Not tried on an Atari yet.
+[Sega Master System games](Master-System-Games.md) in 16 greys (tried on an 800), and
+`Z` in a NES or Master System game: the aspect view, the whole picture two to one.
 
 ## New in v0.3.14 to v0.3.26 (in the source)
 
@@ -118,7 +117,7 @@ tried on a PAL, mixed or SECAM Atari yet.
 6. [NES Games](NES-Games.md): in the source from v0.3.22, not released
 7. [Game Boy Games](Game-Boy-Games.md): v0.3.23, the same
 8. [Atari 2600 Games](Atari-2600-Games.md): v0.3.23, the same
-9. [Master System Games](Master-System-Games.md): v0.3.S1, an experiment
+9. [Master System Games](Master-System-Games.md)
 10. [The Atari 400 and 800](Atari-400-and-800.md)
 11. [USB Drive and Firmware](USB-Drive-and-Firmware.md): copying files, upgrading, flashing, diagnostics
 12. [Hardware](Hardware.md)

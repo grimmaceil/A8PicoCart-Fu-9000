@@ -19,9 +19,21 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
   [../tests/README.md](../tests/README.md) says what each checks. From v0.3.14 on `xl_identity` shows
   `feed_XEX_loader` DIFF, the cart's own feed: `engine_identity` against the build before pins it.
 
+## v0.3.29: Master System games and the aspect view merged in
+
+**Branch `fu9000`, commit `14e2f6b`, not pushed, md5 `e60c7d1c`; not on a cart** (v0.3.28 and the branch `zoom`, on the user's word; the source of v0.3.Z5, `9c5cf92`, md5 `591dc410`, but for the version). Suites: `run_tests`, `run_sms`, `run_gb`, `run_vcs`, `engine_identity` against v0.3.28 (34 names the same), `ram_only`, `stack_room`, an `A8_LOG=0` build, `check_private` pass; not set: `SMS_DIR`, `GB_DIR`, `A26_DIR`, `ZEX`. The bench: 2026-12-24, `sim` 516 and `video` 108, 0 unexpected (the first `sim` had 2, the menu test on this folder's old, git-ignored `flashfs-n.img`, made before `.SMS`: after a merge copy the images `run_tests` makes); `altirra` not run on it.
+
+## v0.3.28: the flash's clock pin at 4 mA with slow edges
+
+**Branch `fu9000`, commit `67f39f0`, not pushed, md5 `6efb636f`; not on a cart** (it follows v0.3.27). One constant of `boot2` (it was 8 mA, fast): on the user's Pico the 125 MHz reads are then clean to 138 MHz, not 129 ([measurements/2026-12-24-margin.txt](measurements/2026-12-24-margin.txt)). 8 bytes differ from v0.3.27: the constant, boot2's checksum, the version. The same suites pass but `run_sms` (no Master System in it). The bench 2026-12-24: `sim` 516, `video` 94, 0 unexpected; `altirra` not run, nothing of the Atari's side changed.
+
+## v0.3.Z4: Z is the aspect view (the branch `zoom`)
+
+**Commit `568fe0b`, not pushed, md5 `264ee35e`; not on a cart, superseded by v0.3.29.** `nes_pack2` averages all 256 columns to 128 (v0.3.Z1 to Z3 cropped to columns 48-207: not what the user had asked for). `test_nes` failed on the old packer, passes on the new; the same suites pass; the bench 2026-12-24: `sim` 516, `video` 108, 0 unexpected.
+
 ## v0.3.Z3: v0.3.Z2 with the core at 1.15 V (an experiment, branch `zoom`)
 
-**Commit `3fd3099`, not pushed, md5 `0547c7b4`; not on a cart.** v0.3.27 merged in, nothing else. Suites: `run_tests`, `run_sms`, `run_gb`, `run_vcs`, `engine_identity` against v0.3.27 (34 names the same), `ram_only`, `stack_room`, an `A8_LOG=0` build pass; not set: `SMS_DIR`, `GB_DIR`, `A26_DIR`, `ZEX`. The bench 2026-12-24: `sim` 516, `video` 108, 0 unexpected; `altirra` 0 failures in 6 parts. **On the user's Pico** (`tests/margin`, from its RAM): 12 Master System, 12 Game Boy and 12 2600 games, 600 frames each, pictures and sound as on the PC, no frame late, the slowest 12.0 ms.
+**Commit `3fd3099`, not pushed, md5 `0547c7b4`; on the cart 2026-12-24, on the 800: Master System games "seem to run well"; BIGRAND108 one BAD SUM between PASS $17 and $35, then a crash ([HANDOFF.md](HANDOFF.md#open)).** v0.3.27 merged in, nothing else. Suites: `run_tests`, `run_sms`, `run_gb`, `run_vcs`, `engine_identity` against v0.3.27 (34 names the same), `ram_only`, `stack_room`, an `A8_LOG=0` build pass; not set: `SMS_DIR`, `GB_DIR`, `A26_DIR`, `ZEX`. The bench 2026-12-24: `sim` 516, `video` 108, 0 unexpected; `altirra` 0 failures in 6 parts. **On the user's Pico** (`tests/margin`, from its RAM): 12 Master System, 12 Game Boy and 12 2600 games, 600 frames each, pictures and sound as on the PC, no frame late, the slowest 12.0 ms.
 
 ## v0.3.Z2: Master System games and the zoomed view in one build (an experiment, branch `zoom`)
 

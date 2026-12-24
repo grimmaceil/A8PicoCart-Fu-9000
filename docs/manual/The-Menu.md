@@ -24,7 +24,7 @@
   case (`.BIN` from v0.3.5; before it, rename a `.BIN` cartridge dump to
   `.ROM`). Not `.COM` files, not hidden or system files. Up to 255 entries
   a folder. In the source also `.NES` (v0.3.22), `.GB`, `.GBC` and `.A26`
-  (v0.3.23), and `.SMS` (v0.3.S1, an experiment).
+  (v0.3.23), and `.SMS` (v0.3.29).
 
 ## Keys in the file list
 
@@ -69,7 +69,7 @@ and 4 aren't read).
 | File | What happens |
 |---|---|
 | folder | Opens it |
-| `.CAR` `.ROM` `.BIN` | Starts the cartridge as its CAR header says, whatever the file's name; a NES or Game Boy game's header counts too (v0.3.24), a Master System's in v0.3.S1. Without a header [the type list](#the-type-list) first: the types of its size that run on this Atari, and `Atari 2600` (v0.3.23); 4 MB, a size of one type, starts at once ([Cartridges](Cartridges.md#car-rom-and-bin-files)) |
+| `.CAR` `.ROM` `.BIN` | Starts the cartridge as its CAR header says, whatever the file's name; a NES or Game Boy game's header counts too (v0.3.24), a Master System's in v0.3.29. Without a header [the type list](#the-type-list) first: the types of its size that run on this Atari, and `Atari 2600` (v0.3.23); 4 MB, a size of one type, starts at once ([Cartridges](Cartridges.md#car-rom-and-bin-files)) |
 | `.XEX` | Loads and runs the program, BASIC off (up to 4 MB, served from the cart's flash: v0.3.14; up to 128K before) |
 | `.ATR` `.XFD` `.ATX` | Boots the disk as D1:. **If the drive list isn't empty, it boots the drive list instead**, whichever disk image is highlighted |
 | `.CAS` | Loads the tape's boot program, BASIC off |
@@ -78,7 +78,7 @@ and 4 aren't read).
 | `.NES` | (v0.3.22) Plays the NES game ([NES Games](NES-Games.md)) |
 | `.GB` `.GBC` | (v0.3.23) Plays the Game Boy game ([Game Boy Games](Game-Boy-Games.md)) |
 | `.A26` | (v0.3.23) Plays the Atari 2600 game ([Atari 2600 Games](Atari-2600-Games.md)) |
-| `.SMS` | (v0.3.S1, an experiment) Plays the Master System game ([Master System Games](Master-System-Games.md)) |
+| `.SMS` | (v0.3.29) Plays the Master System game ([Master System Games](Master-System-Games.md)) |
 
 Before a cartridge starts, the help line shows
 `Cartridge: 250 MHz, flash 125 MHz` for about a second.

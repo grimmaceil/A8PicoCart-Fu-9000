@@ -25,14 +25,14 @@ On the 800, then on the 800XL (not the lines marked 800).
 | XEX | a small one, one over 128K | both play |
 | Tape | a one-part CAS | loads |
 | Video | the sample, RESET in it, the button | picture and sound steady; the clip starts again; the menu |
-| Consoles | a `.nes`, a `.gb`, an `.a26` (v0.3.S1: a `.sms`), two minutes each; START, SELECT, P, ESC | plays, the keys right, ESC brings the menu |
+| Consoles | a `.nes`, a `.gb`, an `.a26`, a `.sms`, two minutes each; START, SELECT, P, ESC | plays, the keys right, ESC brings the menu |
 | The rest | a print to file, the text reader, Remember over a power cycle | as the manual says |
 
 "Memo pad" means the OS found no cartridge at the start: note it apart from a crash in a run.
 
-## The Master System experiment (v0.3.S1)
+## Master System games
 
-Its first time on an Atari. Two minutes each, ended with ESC. A game is named by its CRC-32, which a zip's listing shows
+Two minutes each, ended with ESC. A game is named by its CRC-32, which a zip's listing shows
 (`unzip -v`, 7-Zip).
 
 | On | What | Look for |

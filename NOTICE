@@ -103,7 +103,7 @@ What is whose: FW/vcs/UPSTREAM.md.
 
 5. The Master System core: MIT and GNU GPL version 3, FW/sms/
 
-This fork's code, an experiment (v0.3.S1).
+This fork's code (in the source since v0.3.29).
 
 A8Pico-CPM, (c) 2026 Juergen Leber. MIT: FW/sms/LICENSE.
     https://github.com/JuergenLeber/A8Pico-CPM commit 5b93664. sms_z80.c is in

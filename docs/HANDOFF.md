@@ -3,16 +3,12 @@
 **Start a session here.** One page, kept current: what was true once goes to
 [history/](history/README.md). Last updated 2026-12-24.
 
-**This folder is the branch `zoom`, experiments, v0.3.Z5:** v0.3.28 with [the fourth console](#the-experiment-master-system-games-v03s1)
-(branch `sms`) and the aspect view, key `Z` ([below](#open)). Not merged into `fu9000`. The rest of this page is
-`fu9000`'s.
-
 | | |
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch `fu9000`. Everything is merged back into it, `release-rc` and the NES version too, and the local `main` follows it (some 300 commits ahead of GitHub's `main`, **not pushed**) |
-| Newest build | **v0.3.27**, commit `2c27ac5`, UF2 md5 `9e7e4421`: the core at 1.15 V, nothing else. Every gate and the full bench passed 2026-12-24 |
-| On the user's cart | **v0.3.Z3** (`zoom`; md5 `0547c7b4`), flashed 2026-12-24 on their word, 250 files the same; the twelve Master System games in `/SMS`. Not yet run on the 800 |
-| Last build the user tried | v0.3.26 on the 800 (2026-12-24): the NES sound good; BIGRAND108 crashed, as on v0.3.25 ([Open](#open)). v0.3.24 (2026-12-23): Mr. Robot, the console keys and the type list's suggestion right; the 2600's second list not wanted, so v0.3.25 has none |
+| Newest build | **v0.3.29**, commit `14e2f6b`, UF2 md5 `e60c7d1c`: v0.3.28 (the flash's clock pin at 4 mA, slow edges) with the branch `zoom` merged in: Master System games and the aspect view. State: [TEST-LOG.md](TEST-LOG.md) |
+| On the user's cart | **v0.3.Z3** (md5 `0547c7b4`), flashed 2026-12-24 on their word; the twelve Master System games in `/SMS` |
+| Last build the user tried | v0.3.Z3 on the 800 (2026-12-24): Master System games "seem to run well"; BIGRAND108 one BAD SUM between PASS $17 and $35, then a crash, the screen still, with random characters ([Open](#open)) |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
 
 ## Scope
@@ -30,20 +26,18 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
   Color-only games ever come (they are refused now), it is in 16 greys, and only when
   the user asks. Light guns, mice of the ST and Amiga. No games in the repository.
 
-## The experiment: Master System games (v0.3.S1)
+## Master System games
 
 - **What it is:** `.SMS` files start from the menu as `.NES` files do, on every machine, 400 to XE: 16 greys, all 192 lines, two
   pads. A core of our own; the picture, the player and the session are the NES's. [Design](superpowers/specs/2026-12-23-sms-design.md),
   [plan](superpowers/plans/2026-12-23-sms.md), [where the code is](DEVELOPMENT.md#master-system-games).
 - **Known, on the PC and the simulated Pico:** 332 of the user's 334 games show a picture (2,400 frames, made-up presses;
   nobody has played one through); 0 late fields in 24 games. v0.3.26's timed code is unchanged (34 names the same).
-- **Not known:** everything on an Atari. It stays an experiment, on this branch, until the user has played it.
-- **Next:** the plan's Task 9: the gates, the build's md5 in [TEST-LOG.md](TEST-LOG.md); then, on the user's yes to the
-  flash, [their test](HARDWARE-TEST.md#the-master-system-experiment-v03s1).
+- **On the 800, v0.3.Z3 (2026-12-24):** "sms seems to run well, merge it in" (the user): merged in v0.3.29. Not tried on an XL/XE;
+  the list: [HARDWARE-TEST.md](HARDWARE-TEST.md#master-system-games).
 - **Left out:** TMS9918 pictures, FM sound, light gun, paddle, sports pad, saves; two games stay black, 2D48C1D3 and
   78BBB2EC ([section 9](superpowers/specs/2026-12-23-sms-design.md#9-not-supported)).
-- **In this branch `Z` is the aspect view here too** (v0.3.Z2; what it does to the shimmer: [Open](#open)). `sms_main` calls `nes_line`
-  or `nes_line2`: 7 cycles a drawn line in the normal view, 1 a line not drawn. This branch holds both experiments.
+- `Z` is the aspect view, as in a NES game ([Open](#open)).
 
 ## To try on the 800
 
@@ -80,8 +74,15 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
     a wrong byte in an opcode is the crash. The same evening a Game Boy and a 2600 game ran over 2 minutes each on it, 0 underruns.
   - **The flash at 125 MHz has 3 to 6 % of room** ([measured](measurements/2026-12-24-margin.txt), the end): clean at 129,
     broken at 133. `boot2`'s SCLK, 8 mA fast, is too hard: 8 mA slow or 4 mA slow is clean at 138. Under the hard D0-D7 load
-    that only halves the loss at 125; at 62.5 there was none. **Next: a v0.3.28 with SCLK softer (`boot2_a8picocart.S`), its own
-    build and nothing else, BIGRAND108 on the 800 again.** Not measured: 100 and 110 MHz under the hard load, and the bus side.
+    that only halves the loss at 125; at 62.5 there was none. v0.3.28 has it at 4 mA slow, nothing else; v0.3.29 too.
+    Not measured: 100 and 110 MHz under the hard load, and the bus side.
+  - **v0.3.Z3 on the 800, 2026-12-24:** one BAD SUM between PASS $17 and $35, then the crash. With v0.3.27's run: a bad sum or a crash
+    about every 20 passes (7 s each). The user: these cartridges worked on v0.3, "find what you broke".
+  - **v0.3 against v0.3.28, compared the same day:** `bc_read8` (BIGRAND108's read loop) the same instructions, `bc_read16` but for a row's
+    size, every timing constant and pad the same (the voltage and SCLK apart); core 1's `bc8_bank` differs in Bounty Bob's part, a view's size
+    and literals; code and data lie at other RAM addresses. `A8_LOG` on or off: both read loops the same. The CAR on the cart is byte for byte
+    the original. The test log has no long BIGRAND108 run on v0.3. **Next: v0.3 itself on the same cart and 800, to PASS $C8 (25 minutes).
+    Clean: ours, bisect with the kept builds. Not clean: older than v0.3, the flash's 125 MHz first; then v0.3.29.**
   - The button: a jammed 6502 ignores the 800's RESET (hardware findings 12 and 13), whatever the cause.
   - Measured: the test program alone, 2,700 passes, no error; 94 starts since December, always 139 cycles and
     sample point 53; on the simulated 800 bus the real firmware runs passes $26 to $2D
@@ -102,10 +103,9 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 - Disks: Ali Baba replaces the OS's serial interrupt; Bruce Lee's ATX (a duplicate
   sector); Lemmings stops part way on the 800 ([atr-survey.md](atr-survey.md)).
 - `/TIMING.TXT` starts over at 16K. SIC!'s register can't be read back at `$D5xx`.
-- **Experiment, branch `zoom` (v0.3.Z4), not merged:** the **aspect view**, a NES or Master System game's `Z`: all 256 columns averaged
-  two to one, 128 of the line's 160 colour clocks, black beside them (`nes_pack2`). The start stays the normal view, 256 to 160, which
-  "is right" (the user, 2026-12-24). They asked for this from the start: to v0.3.Z3 `Z` cropped to columns 48-207, a misreading. Nothing is ever cropped
-  for a view; the word is aspect, not zoom.
+- **The aspect view**, a NES or Master System game's `Z` (v0.3.29): all 256 columns averaged two to one, 128 of the line's 160 colour
+  clocks, black beside them (`nes_pack2`), nothing cropped. The start is the normal view, 256 to 160, which "is right" (the user). To
+  v0.3.Z3 `Z` cropped to columns 48-207, a misreading of their wish. Not seen on an Atari yet; on the PC the user finds it good.
 - NES: one wrong line in Klax; no 5B sound; battery saves are lost at ESC; no fade-in after a pause.
 - XL/XE: a `$D5xx` access right after another isn't counted (CAR 52, 69, 70). In the menu the cart
   drives D0-D7 while the 6502 writes to $A000-$BFFF (upstream's; nothing does).
@@ -117,12 +117,6 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
   29 survey disks on the 800XL with BASIC off.
 - The NES noise channel's note length is twice the documented one (InfoNES's own, `ApuC4LengthCounter`): heard by nobody yet, not changed.
 - The Joy2B+'s button 2 polarity: not read on a real pad (the user plans to rewire a Genesis pad).
-
-**Being made, each on a branch and folder of its own (the user, 2026-12-23); nothing of them goes into a v0.3.N**
-
-- Sega Master System games in 16 greys, as the NES's: branch `sms`, `..\A8PicoCart-sms`; in this branch too, [above](#the-experiment-master-system-games-v03s1).
-- The aspect view (Z), an experiment: this branch, above.
-- **v0.3.Z5 = v0.3.Z4 with `fu9000` merged in (the flash's clock pin softer, v0.3.28).** On the cart: v0.3.Z3, since 2026-12-24. v0.3.S1 and v0.3.Z2 run at 1.10 V: don't flash them. The user's twelve games are on the cart, in `/SMS`.
 
 **Next, in the user's order when it comes up**
 

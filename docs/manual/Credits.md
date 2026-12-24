@@ -103,7 +103,7 @@ firmware's `gb/UPSTREAM.md`.
 
 ## Master System games
 
-An experiment, v0.3.S1. The emulator is this fork's own code; what came from
+In the source since v0.3.29. The emulator is this fork's own code; what came from
 where is in the firmware's `sms/UPSTREAM.md`.
 
 - **A8Pico-CPM** by Juergen Leber (MIT licence): the Z80 is in the shape of

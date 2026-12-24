@@ -66,7 +66,7 @@ Two NES pads: port 1's and port 2's.
 | Key | What it does |
 |---|---|
 | `P` | Pause; `P` again goes on |
-| `Z` | **An experiment** (branch `zoom`, v0.3.Z2; not tried on an Atari): the middle 160 of the 240 columns fill the width, and back (pressed in a pause: once `P` goes on); each game starts in the normal view. Some games' scrolling shimmers less (Contra), some more (Super Mario Bros.), still pictures flicker about the same; everything is 1.5 times too wide, and what games show at the sides is cut off |
+| `Z` | The aspect view, and back (pressed in a pause: once `P` goes on): the whole picture, all 256 columns averaged two to one, with black at both sides. Each game starts in the normal view, which fills the width. In the source since v0.3.29; not seen on an Atari yet |
 | `ESC` | Ends the game: the menu again (the cart's button does too) |
 | `J` | Port 1: a joystick (each game starts so) |
 | `T` | Port 1: an Atari trak-ball (CX22 or CX80, switched to trak-ball) |
