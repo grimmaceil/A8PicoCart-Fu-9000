@@ -20,8 +20,8 @@ void sms_main(void);						// returns when nes_frame returned 1. Called by name (
 // The state, in heap. The Z80's bytes first: a byte's short load (Thumb) reaches 31, a word's 124
 typedef struct sms_t {
 	// the Z80
-	union { uint16_t w[3]; uint8_t r[6]; struct { uint16_t bc, de, hl; }; };	// an opcode's register i (B C D E H L) is r[i ^ 1]
-	uint16_t sp, x[2], bc2, de2, hl2, pc;	// x: IX, IY; ..2: the second set
+	union { uint16_t w[4]; uint8_t r[6]; struct { uint16_t bc, de, hl, sp; }; };	// an opcode's register i (B C D E H L) is r[i ^ 1]
+	uint16_t x[2], bc2, de2, hl2, pc;		// x: IX, IY; ..2: the second set
 	uint8_t a, f, a2, f2, i;
 	uint8_t iff;							// bit 0 IFF1 (interrupts on), 1 IFF2, 2 halted
 	int32_t rest;							// inside z80_run: clocks put aside, to end the run early
