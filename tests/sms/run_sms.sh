@@ -7,7 +7,8 @@
 #                                                     THE SPEED GATE: its times x 1.10, 15.0 ms a frame at most on average and no field late
 #   SMS_ROM=GAME.SMS run_sms.sh [FRAMES [OUTDIR]]     ... and one game: 600 frames, SCRIPT its pads ("FRAME:P=XX ...": host.c; without it made-up
 #                                                     presses); OUTDIR/fNNN-a.pgm and -b.pgm, the Atari's two fields as nes_host writes them, and
-#                                                     fNNN.pgm, 256 x 224 greys, of every 300th frame and the last
+#                                                     fNNN.pgm, 256 x 224 greys, of every 300th frame and the last. SCRIPT=Z..., here and in
+#                                                     both the others: the zoomed view (nes_pack2), then the pads as without the Z
 #   SMS_DIR=FOLDER run_sms.sh [FRAMES [OUTDIR]]       ... and all of a folder's, .sms or in .zip, read only: 6 at a time, a line each by its CRC-32,
 #                                                     OUTDIR/games.txt, CRC-32/fNNN.pgm (the last frame), sheet1.png ... of 112 each
 # The made-up games' pictures: OUTDIR/made.png, OUTDIR/NAME. CORE: the core's files, a:b, in place of the firmware's. Exits 1 when a rule is broken
@@ -63,14 +64,14 @@ pico() {		# ROM FRAMES [SCRIPT]: the Pico's pictures and sound are the PC's, and
 	echo "${got#*$'\n'}"; return $e
 }
 made() {		# NAME FRAMES PIXELS SOUND [SCRIPT]
-	local got; mkdir -p "$OUT/$1"
-	got="$("$T/host" "$T/$1.sms" $2 "$5" $2 "$OUT/$1" 2>&1)"
-	[[ $got == "$2 frames, "*", sound $4"$'\n'"pixels $3, "* ]] || { echo "FAIL $1: want pixels $3, sound $4, got $got"; return 1; }
-	got="$(pico "$T/$1.sms" $2 "$5")" && echo "$1: as it was looked at, on the Pico too;$(grep "the gate" <<< "$got")" || { echo "$got"; return 1; }
+	local got n=$1; [[ $5 != Z* ]] || n+=-zoom; mkdir -p "$OUT/$n"
+	got="$("$T/host" "$T/$1.sms" $2 "$5" $2 "$OUT/$n" 2>&1)"
+	[[ $got == "$2 frames, "*", sound $4"$'\n'"pixels $3, "* ]] || { echo "FAIL $n: want pixels $3, sound $4, got $got"; return 1; }
+	got="$(pico "$T/$1.sms" $2 "$5")" && echo "$n: as it was looked at, on the Pico too;$(grep "the gate" <<< "$got")" || { echo "$got"; return 1; }
 }
 game() {		# CRC-32
 	local e got; mkdir -p "$OUT/$1"
-	got="$("$T/host" "$T/roms/$1.sms" $FRAMES "" $FRAMES "$OUT/$1" 2>&1)"; e=$?
+	got="$("$T/host" "$T/roms/$1.sms" $FRAMES "$SCRIPT" $FRAMES "$OUT/$1" 2>&1)"; e=$?
 	[ $e = 0 ] || [ $e = 3 ] || got="FAIL ${got#FAIL }"			# (3: refused)
 	echo "$1 ${got//$'\n'/, }"; [[ $got != FAIL* ]]
 }
@@ -105,6 +106,7 @@ told 1 "3:1=0C" "frame 3: no nes_frame in 5 s"
 told 1 "1:1=0D" "frame 10: nes_frame called after it returned 1"
 told 1 "3:1=0E" "frame 3: a read outside the file"
 told 1 "3:1=0F" "frame 3: a row beside 192 lines isn't black"
+told 1 "Z" "frame 1: a line in the other view"
 told 2 "" "the heap or the cartridge's RAM was written"
 told 3 "" "a message of over 31 characters"
 END
@@ -135,6 +137,10 @@ made sprites 90 97c492f9 79678a5d
 made keys 90 4590c87a 79678a5d "30:1=01 34:1=02 38:1=04 42:1=08 50:1=00 54:1=08 58:1=10 62:1=20 66:1=40 70:1=80 74:1=00 78:2=FF 82:2=00"
 made tone 160 d6fe9105 1db5cf18
 made worst 240 0a2d8885 fcfe5a6d
+made split 90 53ab9bf2 79678a5d Z
+made tall 90 f4895b01 cd22e6dd Z
+made drop 90 49ea685d cd22e6dd Z
+made worst 240 0a2d8885 fcfe5a6d Z
 END
 P=(); for n in $NAMES; do P+=("$OUT/$n"/f???.pgm); done; python3 "$HERE/sheet.py" "$OUT/made.png" 4 "${P[@]}"
 

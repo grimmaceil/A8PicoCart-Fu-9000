@@ -448,16 +448,19 @@ for args in "600 key=esc" "600 machine=pal key=esc" "600 reset=300 key=esc" "600
 	grep -v "^frame [0-9]*:" "$OUT/vsim.log" | head -1		# (a fault's case: its own frames' errors first)
 done
 # the Master System's on the same Atari (vsim.c, source=sms): the NES's player and checks with the real core, on made-up games: line
-# interrupts, 224 lines, both pads and the 1 MB on the four machines; then, on both ANTICs, what source=nes has above
+# interrupts, 224 lines, both pads and the 1 MB on the four machines; then, on both ANTICs, what source=nes has above, the zoomed view too
 mkdir "$OUT/cv"
 python3 "$HERE/sms/mksms.py" "$OUT/cv" > /dev/null
 runs=0
 for machine in ntsc pal; do
 	for gtia in ntsc pal; do for g in split tall drop keys pak4; do vsim "$OUT/cv/$g.sms" 600 key=esc source=sms machine=$machine gtia=$gtia; done; done
-	for args in "600 key=esc "{reset=300{,.230},slow={20000,16000},pause=400,fault={{drop,dup}clock@100:{150,230},slip@100,{missplit,dupsplit,missend}@100}} \
+	for args in "600 key=esc "{reset=300{,.230},slow={20000,16000},pause=400,set=z1z8z@100,"pause=300 set=z@405",fault={{drop,dup}clock@100:{150,230},slip@100,{missplit,dupsplit,missend}@100}} \
 			"600 "{float=100.50.37,quit=100,key=p} "600 enc=t:600:-400@300 set=t" "600 enc=d:64 set=d" \
 			"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,option,key,joy2,joy3,joy2b,joy3b}" held"; do
 		vsim "$OUT/cv/split.sms" $args source=sms machine=$machine
+	done
+	for args in "tall 105" drop\ {90..93}; do		# (Z with 224 lines; about drop's step to 192 in frame 93, whose next two pictures black the rows)
+		vsim "$OUT/cv/${args% *}.sms" 600 key=esc set=z8z@${args#* } source=sms machine=$machine
 	done
 done
 echo "vsim source=sms: PASS ($runs runs on both ANTICs, five games with both GTIAs)"

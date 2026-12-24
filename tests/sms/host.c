@@ -1,14 +1,15 @@
 /**
  * The Master System's core outside the cart, on the NES's hooks (nes_video.h): run_sms.sh has the use. One file:
  *   DUMMY     the self-test's core in place of the real one: it breaks the contract's rules, one a run
- *   SLOW=n    the speed gate's control: nes_line packs each line n times (lines drawn twice would break the contract, not the clock)
- *   shared    the four hooks, the contract (each rule told by name), the hashes, the pads
+ *   SLOW=n    the speed gate's control: each line is packed n times (lines drawn twice would break the contract, not the clock)
+ *   shared    the hooks, the contract (each rule told by name), the hashes, the pads
  *   __arm__   the Cortex-M0+'s end (tests/cores/arm.mjs runs it: BKPT 1 a frame starts, 2 ends, 3 done, 4 a broken rule, 5 refused)
  *   the rest  the PC's: the file's sectors read-only; list, heap and cartridge RAM of the session's sizes, each before a page
  *             that isn't there; the pictures
  * The contract: 262 nes_sound a frame, nes_frame as the blank starts (line 192, or 224); drawn 0, 1, 0, 1; in a drawn frame rows 24-215
  * or 8-231 once each and in order, in the others none; rows 8-23 and 216-231 black in the buffers that show 192 lines (they hold what an
- * earlier picture left: the core may draw them, after row 215); px 4-aligned (nes_pack reads words); back after nes_frame's 1, not before
+ * earlier picture left: the core may draw them, after row 215); each by the hook of the view (nes_line2 while nes_zoom is set, else nes_line), so a
+ * picture is whole in one; px 4-aligned (nes_pack reads words); back after nes_frame's 1, not before
  */
 #include <stdlib.h>
 #include <string.h>
@@ -81,7 +82,7 @@ static uint8_t snd[VID_LINES];			// the levels since the last nes_frame
 static int32_t mean;					// nes_level's
 static int fr, frames, y0, n, k, v0;	// the frame, from 0; how many; its first row and its rows so far; its sounds, and the first one's line
 static const char *script;				// the pads, "FRAME:P=XX ...": pad P (1, 2) is XX (hex: A B Select Start Up Down Left Right from bit 0)
-										// from that frame (1 on) on. "": made-up presses
+										// from that frame (1 on) on. "": made-up presses. A Z in front (start takes it): the zoomed view
 static uint32_t hash[4] = {0x811C9DC5, 0x811C9DC5};		// FNV-1a of all pictures (rows 8-231, both fields) and of all sound; arm.mjs reads four
 
 static void fnv(uint32_t *h, const uint8_t *p, int c)
@@ -93,20 +94,23 @@ static void fail(const char *e);		// NULL: nothing is wrong
 
 void nes_mark(int part) { (void)part; }
 
-void nes_line(int y, const uint16_t *px)
+static inline __attribute__((always_inline)) void line(int y, const uint16_t *px, int zoom)
 {
 	if (!n)
 		y0 = y;
 	int w = y0 != 24 || n < 192 ? y0 + n : n < 208 ? n - 184 : n + 8;		// (24-215, 8-23, 216-231)
-	fail((uintptr_t)px & 3 ? "px isn't 4-aligned" : (unsigned)y > 231 ? "a line outside rows 8-231" : y < w ? "a line twice" : y > w ? "a line missing" : NULL);
+	fail((uintptr_t)px & 3 ? "px isn't 4-aligned" : (unsigned)y > 231 ? "a line outside rows 8-231" : y < w ? "a line twice" : y > w ? "a line missing" :
+		zoom != nes_zoom ? "a line in the other view" : NULL);
 	n++;
 	for (int i = 0; i < SLOW; i++)
-		nes_pack(px, VIEW[0][y], VIEW[1][y]);
+		(zoom ? nes_pack2 : nes_pack)(px, VIEW[0][y], VIEW[1][y]);
 #ifndef __arm__
 	for (int x = 0; x < 256; x++)
 		used |= 1 << (grey[y][x] = px[x] & 15);
 #endif
 }
+void nes_line(int y, const uint16_t *px) { line(y, px, 0); }
+void nes_line2(int y, const uint16_t *px) { line(y, px, 1); }
 
 void nes_sound(int raw)
 {
@@ -161,6 +165,7 @@ static void pads(uint8_t pad[2])
 static const char *start(uintptr_t base, uint32_t size)
 {
 	memset(heap, 0xA5, CV_HEAP), memset(ram, 0xA5, SMS_RAM);
+	nes_zoom = *script == 'Z', script += nes_zoom;
 	for (uint32_t i = 0; i < NES_SECTORS; i++)
 		list[i] = i * 512 < size ? SLOT(i) : NOWHERE;
 	return sms_open(heap, ram, list, base, size);

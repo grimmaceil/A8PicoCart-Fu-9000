@@ -336,7 +336,10 @@ void sms_main(void)
 				if (drawn) {
 					for (int x = 0, n = !on ? 256 : s->reg[0] & 0x20 ? 8 : 0; x < n; x++)		// all backdrop, or the left 8 (R0 bit 5)
 						s->line[x] = back;
-					nes_line(v + 120 - s->h / 2, s->line);										// in the middle of the NES's 240
+					if (nes_zoom)		// (the view, key Z: it turns in nes_frame alone, so a picture is whole in one; no pointer: stack_room.sh follows bl)
+						nes_line2(v + 120 - s->h / 2, s->line);									// in the middle of the NES's 240
+					else
+						nes_line(v + 120 - s->h / 2, s->line);
 				} else
 					nes_mark(NES_PIC);
 			} else if (v == s->h) {
@@ -348,7 +351,10 @@ void sms_main(void)
 					for (int x = 0; x < 256; x++)
 						((volatile uint16_t *)s->line)[x] = 0;		// (volatile, or it is a memset: in flash)
 					for (int y = 8; y < 232; y += y == 23 ? 193 : 1)
-						nes_line(y, s->line);
+						if (nes_zoom)
+							nes_line2(y, s->line);
+						else
+							nes_line(y, s->line);
 					tall--;
 				}
 				if (nes_frame(p, drawn))

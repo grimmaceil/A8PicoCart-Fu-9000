@@ -94,7 +94,7 @@ done
 # inputs and out of frame K + 6's (keys=: a new key's, that frame's alone); P at field F: fields F + 3 to F + 9 are the pause's, so from
 # then on frame N is field N + 7's, and a key pressed in it is frame F + 3's. ESC goes down 3 fields after key=. (mkgb.py's games show no pad:
 # key= is then video_sim's to check alone, in the core's inputs.) A Master System's INPUTS are tests/sms/host.c's ("FRAME:P=XX", XX the NES's
-# byte), its FRAMES 43: host.c writes the last picture drawn, frame 41's, as f042, and it shows in fields 41 and 42.
+# byte; Z: the zoomed view's pictures, keys=20:key in the run), its FRAMES 43: host.c writes the last picture drawn, frame 41's, as f042, and it shows in fields 41 and 42.
 cvruns() {
 	# all of mbc1's first 50 frames: the LCD off, off from mid-screen, splits, both layouts, darker and brighter, its first sound at 37
 	$1 mbc1.gb 53 "10:k=17 13:k=E 17:k=17 23:k=F 26:k=17 36:k=E" machine=ntsc key=shift fields=46 keys=7:key,10:minus,14:key,20:equals,23:key,33:minus
@@ -121,10 +121,12 @@ cvruns() {
 	[ ! -f "${GB_ROM:-}" ] || $1 "$GB_ROM" 50 "46:p=8 49:p=0" machine=ntsc key=start fields=43
 	[ ! -f "${A26_ROM:-}" ] || $1 "$A26_ROM" 50 "46:3=6 49:3=7" machine=ntsc key=start fields=43
 	$1 split.sms 43 "" machine=ntsc key=joy2 fields=46		# (line interrupts; a picture that moves: another frame's isn't this one's)
+	$1 split.sms 43 Z machine=ntsc key=joy2 fields=46 keys=20:key		# (Z at field 20: the zoomed view's two fields)
 	# every button of both pads, RESET, two PAUSEs: the game shows what it saw of them, and where in the frame a PAUSE came
 	$1 keys.sms 43 "20:1=11 20:2=11 22:1=00 22:2=00 23:1=22 23:2=22 25:1=00 25:2=00 26:1=48 26:2=48 28:1=00 28:2=00 29:1=84 29:2=84 31:1=00 31:2=00 32:1=08 32:2=08 34:1=00 34:2=00" machine=ntsc xl key=fire fields=46 \
 		keys=17:up,17:fire,17:up2,17:fire2,20:down,20:shift,20:down2,20:option,23:left,23:start,23:left2,26:right,26:select,26:right2,29:start
 	$1 tall.sms 43 "" machine=pal key=select fields=46		# (224 lines, on a PAL ANTIC's 239)
+	$1 tall.sms 43 Z machine=pal key=select fields=46 keys=20:key
 	$1 drop.sms 43 "" machine=ntsc xl key=select fields=46		# (192 lines, 14 frames after 224: black above and below)
 	$1 pak4.sms 43 "" machine=ntsc miss=48		# (1 MB, the most there is)
 	$1 split.sms 43 "" machine=ntsc pause=46 key=up2 fields=57
