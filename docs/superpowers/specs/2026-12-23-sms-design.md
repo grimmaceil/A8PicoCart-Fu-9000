@@ -14,7 +14,7 @@ linear blending. grey of course." And a zoom "where the horizontal res is matche
 - **The picture is the NES's, unchanged**: HIP, 16 greys, 256 pixels blended by `nes_pack`, a new picture every second field, the same 6502 player.
   All 192 lines show, black above and below: no overscan setting.
 - **The core is our own**: a Z80 in the shape of A8Pico-CPM's (MIT), our VDP, PSG and mappers. The game is read in place from flash.
-- **It fits.** Time: mean 4.5 to 5.9 ms a field, slowest 11.7, of 16.7 (MEASURED, simulated Pico, 24 games). RAM: a set of its own in the games' slot.
+- **It fits.** Time: mean 4.5 to 5.9 ms a field, slowest 11.7, of 16.7 (MEASURED, simulated Pico, 24 games); about 0.6 more on the cart (section 3). RAM: a set of its own in the games' slot.
 - **It plays the user's folder.** Of its 334 different images the prototype shows pictures for 332 (MEASURED on the PC, made-up button presses, more than three greys
   within 1,200 or 2,400 frames; 112 looked at by eye, small). The other two: section 9. Playing them through is not tested.
 - **Nothing here has run on an Atari.**
@@ -45,15 +45,17 @@ waits: no other instruction pays. A status read whose instruction ends past the 
 
 **Sprites are looked at in every frame, the background only in a drawn one.** Overflow and collision are read by games whether we show the frame or not.
 
-**The start state is the BIOS's** (READ, the 1.0, 1.3 and 2.0 BIOS sources, https://github.com/maxim-zhao/smsbioses): SP $DFF0, IM 1, RAM 0 but
-$C000 = $AB, R0-R10 = 36 A0 FF FF FF FF FB 00 00 00 FF. The line counter starts at 255 too: at 0 it asks for an interrupt no BIOS leaves behind. R1 = $80, as
-Gearsystem has it, would trade one dark game for another: D9096263 for 78BBB2EC (MEASURED, 333 games). The machine's own value stays.
+**The start state is the 1.3 and 2.0 BIOS's** (READ, their sources, https://github.com/maxim-zhao/smsbioses): SP $DFF0, IM 1, RAM 0 but
+$C000 = $AB, R0-R10 = 36 A0 FF FF FF FF FB 00 00 00 FF: their register table. (They start the game with the display on, $E0; our VRAM is empty, so it shows the same black, INFERRED.) The
+line counter starts at 255 too: at 0 it asks for an interrupt no BIOS leaves behind. R1 = $80, the 1.0 BIOS's and Gearsystem's, has the frame interrupt off and
+would trade one dark game for another: D9096263 for 78BBB2EC (MEASURED, 333 games). $A0 stays.
 
 **Mappers**, never refused by header or checksum (4 games on Codemasters' and 1 on 4PAK's: MEASURED, survey):
 
 1. Codemasters: the words at $7FE6 and $7FE8 add up to 0 (mod 65,536), the first not 0. Writes to $0000, $4000, $8000; banks 0, 1, 0 at the start.
-2. 4PAK: over 512K and no `TMR SEGA` at $7FF0 (A67F2A5C). Writes to $3FFE, $7FFF, $BFFF; the third adds the first's bits 4 and 5.
-3. All else: Sega's. $FFFC-$FFFF, the first 1K fixed.
+2. 4PAK: over 512K and no `TMR SEGA` at $7FF0 (A67F2A5C, the folder's only one). Writes to $3FFE, $7FFF, $BFFF; banks 0, 1, 2 at the start. The third
+   slot shows its own number plus the first's bits 4 and 5, so **a write to $3FFE moves the third too** (READ, MAME `rom.cpp`, Gearsystem).
+3. All else: Sega's. $FFFC-$FFFF, the first 1K fixed (in 1 and 2 it is not).
 
 Cartridge RAM is one 16K bank. Eleven games have it; ten turned it on and none picked the second bank (MEASURED, survey, 3,600 frames).
 A size that is no power of two (48K, 800K) repeats its sectors in the list, once, at the start.
@@ -75,6 +77,11 @@ study's 24 games, 600 frames each.
 | the gate (as the Game Boy's) | 15.0 at most | no late field: **0 in 24 games** |
 
 Where it goes, B519E833, a mean field: `nes_pack` 1.42, background 1.29, Z80 1.19, sprites 0.88, sound 0.36, the line loop 0.29.
+**What the simulator lacks is core 1.** It runs from RAM too and wins every clash at the four banks: core 0 makes 0.57 accesses a clock (MEASURED, four of the
+games), core 1 about 0.5, so 7% more time (INFERRED). It reads no flash: the cache is core 0's alone. Then about 0.25 ms a field for the stick's interrupt, one a
+line, `nes_mark` and `nes_frame`'s own work (INFERRED, instructions counted). Together 1.12 on a mean, 1.09 on the slowest: 1.10 is fair, with nothing to spare in it.
+**Expected on the 800: means 5.0 to 6.5, slowest 12.8.** Not measured there. The sprites of the undrawn frames are in all these numbers.
+
 Beside it on the user's 800: NES mean 10.8, most 16.7, no underrun. So there is room for the zoom.
 
 ## 4. RAM
@@ -112,7 +119,7 @@ It ends 6,244 below the menu's work area. Nothing pinned moves. The core's only 
 - Rows 24-215 on the NES's own display lists, NTSC and PAL. An undrawn row is black.
 - `nes_pack` shows columns 8 to 249, so about 6 columns at the right are lost (INFERRED). 275 games blank the left 8 themselves.
 - **The zoom** is the `zoom` branch's: columns 48-207, two to a GTIA pixel, key Z. When it is merged the core's one call becomes
-  `(nes_zoom ? nes_line2 : nes_line)(y, px)`; `.ov_hip`'s patterns take `nes_line2` and `nes_pack2` by themselves. So every one of the 256
+  `if (nes_zoom) nes_line2(y, px); else nes_line(y, px);` (`stack_room.sh` follows no pointer); `.ov_hip`'s patterns take `nes_line2` and `nes_pack2` by themselves. So every one of the 256
   columns must be right, the blanked 8 included. That branch measured less shimmer at an even number of columns a picture, more at an odd one.
 
 ## 6. Pads
@@ -170,7 +177,7 @@ Extension `SMS`; a file of another name by `TMR SEGA` at $7FF0. `/SMSTIME.TXT`. 
 ## 11. What only the user's machines can say
 
 1. The picture stands still and looks like the NES's: greys, shape, the right edge.
-2. 0 underruns in two minutes in `/SMSTIME.TXT`; its mean beside section 3's.
+2. 0 underruns in two minutes in `/SMSTIME.TXT`; its mean beside the 5.0 to 6.5 of section 3.
 3. Split screens (a fixed score over a moving picture) hold still.
 4. Sprites that vanish or never blink.
 5. Loudness beside a NES game's.
