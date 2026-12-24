@@ -116,8 +116,8 @@ def black(r, latch=0):          # the lines to 22 with everything off (latch: $4
     r.skip(22), r.poke((VBLANK, latch)), r.next()
 
 
-def switches(inp):              # SWCHB: RESET (bit 0) is OPTION, CONSOL's bit 2; SELECT is SELECT, bit 1 in both
-    return (inp['sw'] & 0xFC) | (inp['consol'] & 2) | (inp['consol'] >> 2 & 1)
+def switches(inp):              # SWCHB: RESET (bit 0) is START, SELECT (bit 1) SELECT: CONSOL's own bits
+    return (inp['sw'] & 0xFC) | (inp['consol'] & 3)
 
 
 def tia(inp):

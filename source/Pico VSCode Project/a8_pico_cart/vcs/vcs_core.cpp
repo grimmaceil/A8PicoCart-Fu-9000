@@ -402,9 +402,9 @@ void vcs_main(void)
 		for (int i = 0; i < 2; i++)
 			s->lat[i] &= cv.raw[RAW_TRIG0 + i] << 7;
 		// INPT0-3 are POT1, 0, 3, 2: each port's pins 5 and 9, the same on both machines. A Joy2B+'s lines rest charged and its button grounds one: 2
-		// pin 9, 3 pin 5; SHIFT grounds port 1's pin 9, START port 2's. A plain stick's never charge: they count as charged if the program looks
+		// pin 9, 3 pin 5; SHIFT grounds port 1's pin 9, OPTION port 2's. A plain stick's never charge: they count as charged if the program looks
 		// for that button, until a count says that something is there
-		uint32_t down = (~cv.raw[RAW_SKSTAT] >> 2 & 2) | (~cv.raw[RAW_CONSOL] & 1) << 3;
+		uint32_t down = (~cv.raw[RAW_SKSTAT] >> 2 & 2) | (~cv.raw[RAW_CONSOL] & 4) << 1;
 		for (uint32_t i = 0; i < 4; i++) {
 			uint32_t p = cv.raw[RAW_POT0 + (i ^ 1)];
 			s->own |= (p < VPAD_POT_OPEN) << i;

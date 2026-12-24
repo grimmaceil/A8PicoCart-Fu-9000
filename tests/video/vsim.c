@@ -23,7 +23,7 @@
 // the Atari's inputs raw to $D5E0-$D5E9, one a blank line, the sticks every line) in vplayer's place: the emulator (nes/infones, nes/nes_port.cpp, built
 // as the firmware has them) plays the file (NES_ROM: never in the repo; an empty name: SKIP) and drives, as on
 // the cart's core 0: its waits run the simulated Atari a scan line each (__wfe()), so the emulator itself takes
-// no Atari time. NES Start is down at Atari frames 310-319 (OPTION, its CONSOL: the game's tune; a title screen
+// no Atari time. NES Start is down at Atari frames 310-319 (START, its CONSOL: the game's tune; a title screen
 // is silent). Core 1 keeps none of the inputs: each goes as the firmware's does, its trace's push (VT: every
 // $D5xx write but VID_REG_FIELD's and QUIT's, and the marker reads) to vt_irq's model (vt_push: core 0 takes each
 // push at once here): nplayer's inputs ($D5E0-$D5E9) through vpad.h's vpad_in, the firmware's own inline, into
@@ -67,8 +67,8 @@
 // the one core 1 played as the 6502 wrote it (session.h's wait: field n made as core 1 starts n - 1; 3 when
 // core 0 is ahead, 2 when late; v0.0.11's four-field wait gave 4 or 5), the sticks' the same (their write a line or
 // so fresher); key= (at FRAMES for 10 frames; held: from the start to frame
-// 60 too) must reach the pads (SHIFT, fire and stick 1 pad 1's B, A and its directions; START, fire2 and stick 2
-// pad 2's; SELECT and OPTION both pads' Select and Start; joy2, joy2b a Joy2B+'s button 2, port 1's or port 2's
+// 60 too) must reach the pads (SHIFT, fire and stick 1 pad 1's B, A and its directions; OPTION, fire2 and stick 2
+// pad 2's; SELECT and START both pads' Select and Start; joy2, joy2b a Joy2B+'s button 2, port 1's or port 2's
 // B; joy3, joy3b its button 3, no NES button: ns_pad's x bit 1), key's KBCODE $17 (Z, after the menu's RETURN, $0C,
 // as POKEY keeps the last) the session's inputs. The pots (HRM 5.9): POTGO starts a scan, a count a line; a Joy2B+
 // line whose button is up latches at once (1), any other 228 at the scan's end (its button held, nothing there);
@@ -1397,7 +1397,7 @@ static bool press(const char *k)
 // Left, Right, bits 0-7; a Joy2B+'s button 2 B; its button 3 none: kx)
 static const struct { char k[7]; uint8_t p[2]; } pk[16] = {{"up", {0x10, 0}}, {"down", {0x20, 0}}, {"left", {0x40, 0}},
 	{"right", {0x80, 0}}, {"up2", {0, 0x10}}, {"down2", {0, 0x20}}, {"left2", {0, 0x40}}, {"right2", {0, 0x80}}, {"fire", {1, 0}},
-	{"fire2", {0, 1}}, {"shift", {2, 0}}, {"start", {0, 2}}, {"select", {4, 4}}, {"option", {8, 8}}, {"joy2", {2, 0}}, {"joy2b", {0, 2}}};
+	{"fire2", {0, 1}}, {"shift", {2, 0}}, {"start", {8, 8}}, {"select", {4, 4}}, {"option", {0, 2}}, {"joy2", {2, 0}}, {"joy2b", {0, 2}}};
 
 // a 6502 instruction and the checks after it: 0, or the run's end (1 the OS's cold start, -1 stopped)
 static long key_at, release, quit_frame = -1, back_frame = -1;	// (back: source=nes, nes_main returned)
@@ -1437,7 +1437,7 @@ static int atari_step(void)
 	if (pause_f >= 0 && ((frames >= pause_f && frames < pause_f + 100) || (frames >= pause_f + 120 && frames < pause_f + 130)))
 		press("p");
 	if (nes && frames >= 310 && frames < 320)
-		consol &= 3;			// (NES Start: OPTION, the Atari's)
+		consol &= 6;			// (NES Start: START, the Atari's)
 	if (frames >= set_at && (frames - set_at) / 10 < set_n)		// set=: a setting key down, 10 frames
 		skstat &= 0xFB, kbcode = set_k[(frames - set_at) / 10].code;
 	for (int q = 0; q < 2; q++) {		// enc=, enc2=: the encoders' lines now, from the beam's time (mirrored at rev)

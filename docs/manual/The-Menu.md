@@ -69,7 +69,7 @@ and 4 aren't read).
 | File | What happens |
 |---|---|
 | folder | Opens it |
-| `.CAR` `.ROM` `.BIN` | Starts the cartridge as its CAR header says, whatever the file's name. Without a header [the type list](#the-type-list) first: the types of its size that run on this Atari, and `Atari 2600` last (v0.3.23); 4 MB, a size of one type, starts at once ([Cartridges](Cartridges.md#car-rom-and-bin-files)) |
+| `.CAR` `.ROM` `.BIN` | Starts the cartridge as its CAR header says, whatever the file's name; a NES or Game Boy game's header counts too (v0.3.24). Without a header [the type list](#the-type-list) first: the types of its size that run on this Atari, and `Atari 2600` (v0.3.23); 4 MB, a size of one type, starts at once ([Cartridges](Cartridges.md#car-rom-and-bin-files)) |
 | `.XEX` | Loads and runs the program, BASIC off (up to 4 MB, served from the cart's flash: v0.3.14; up to 128K before) |
 | `.ATR` `.XFD` `.ATX` | Boots the disk as D1:. **If the drive list isn't empty, it boots the drive list instead**, whichever disk image is highlighted |
 | `.CAS` | Loads the tape's boot program, BASIC off |
@@ -105,7 +105,7 @@ results.
 types of its size that run on this Atari in the file
 list's place: the header `Select ROM/BIN type` in inverse on row 5, then a
 line for each type from row 6, its name and its CAR number (`MegaCart 64K
-(28)`), the cart's guess first and highlighted, nothing left of the names,
+(28)`), the cart's guess first and highlighted ([how it guesses](Cartridges.md#car-rom-and-bin-files)), nothing left of the names,
 and `X=Boot Esc=Back` at the help line's right (v0.3.9; before it
 `[Pick cart type]`, the list from row 5). Types that run alike are one
 choice (v0.3.9): from v0.3.10 their lines follow each other and one
@@ -128,10 +128,10 @@ after a power-on it starts as that type, with no list.
 
 ### The Atari 2600's list
 
-(v0.3.23) For a file of a size that 2600 cartridges have (2K to 512K) the
-last line is `Atari 2600`, so a 2K and a 40K, which have one Atari
-computer's type and started at once before, now show two lines: RETURN
-twice starts what started before. That line opens a second list in the
+(v0.3.23) For a file of a size that 2600 cartridges have (2K to 512K) one
+line is `Atari 2600`: the first when the file has no Atari computer's start block (v0.3.24: most 2600
+games), else the last. So a 2K and a 40K, which have one Atari
+computer's type and started at once before, now show two lines. That line opens a second list in the
 first one's place, with the same header and keys: the 2600's cartridge
 types of the file's size, the cart's guess first and highlighted. RETURN or
 fire plays the game as the highlighted type; `Esc` goes back to the folder.

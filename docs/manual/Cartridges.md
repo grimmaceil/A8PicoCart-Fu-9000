@@ -20,6 +20,8 @@ cart goes by what is in the file, not by its name:
   longer than that type's image. The header's checksum isn't checked. A
   file that starts with `CART` but doesn't fit that gives `CAR file is
   wrong size`.
+- **A NES or Game Boy game** named `.BIN`, `.ROM` or `.CAR` is known by its own
+  header and plays at once (v0.3.24).
 - **A file without a header** (a `.CAR` without one too) can be any type of
   its size: an 8K dump could be a standard 8K cartridge, an OSS 8K, a
   Phoenix ..., or an Atari 2600's. The menu
@@ -29,8 +31,13 @@ cart goes by what is in the file, not by its name:
   `Esc`, `b`, or the stick left on the first row go back to the folder
   ([The type list](The-Menu.md#the-type-list)). Types that run alike are
   one choice, their lines highlighted together ([below](#types-that-run-alike-are-one-choice)).
-  From v0.3.23 the last line, up to 512K, is `Atari 2600`: it opens
-  [the 2600's own list](The-Menu.md#the-atari-2600s-list). (So a 2K and a
+  From v0.3.23 one line, up to 512K, is `Atari 2600`: it opens
+  [the 2600's own list](The-Menu.md#the-atari-2600s-list).
+  **The guess** (v0.3.24): an Atari cartridge has a start block, six bytes
+  the Atari reads at power-on, and each type has it at a known place in the file. The first
+  type that finds a valid one there leads the list; when none does, `Atari
+  2600` leads. Types with the block at the same place (Williams, Express,
+  Diamond, SpartaDOS X 64K) can't be told apart: pick from the list. (So a 2K and a
   40K, with one type here, show a list of two; before, they started at
   once, as a 4 MB still does.) A size no type has, the 2600's
   neither, gives `Unsupported ROM size`.
@@ -80,9 +87,10 @@ The sizes, the guess and the list (the names as the list shows them, a
 choice's lines joined by `+`; the sizes exact: 8K is 8,192 bytes, 1 MB
 1,048,576), on a 400/800 and on an XL/XE but where said below. Every list
 fits the screen (a 64K's, the longest, is eleven lines). Up to 512K `Atari
-2600` follows as the last line (v0.3.23):
+2600` follows as the last line (v0.3.23). From v0.3.24 the type whose start block the file has
+moves to the top, or `Atari 2600` if none has (above):
 
-| Size | The guess, first in the list | The rest of the list, in its order |
+| Size | The size's guess, first in the list | The rest of the list, in its order |
 |---|---|---|
 | 2K | 2K (57) | none |
 | 4K | 4K (58) | Blizzard 4K (46), Right slot 4K (59) |

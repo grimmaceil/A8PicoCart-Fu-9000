@@ -92,7 +92,7 @@
  * inputs, the real path end to end (nplayer's writes, core 1's trace pushes through the inter-core FIFO,
  * vt_irq's ring, the session): the emulator's pads (InfoNES's PAD1_Latch, PAD2_Latch, read out of RAM by
  * their map symbols each frame) no button before the key, the key's buttons in the 3 frames it is down and the
- * 3 after (SHIFT, fire and stick 1 pad 1's; START, fire2 and stick 2 pad 2's; SELECT and OPTION both's; joy2,
+ * 3 after (SHIFT, fire and stick 1 pad 1's; OPTION, fire2 and stick 2 pad 2's; SELECT and START both's; joy2,
  * joy2b a Joy2B+'s button 2, port 1's or 2's B; joy3, joy3b its button 3, no NES button); the pots as POKEY
  * scans them (HRM 5.9: POTGO starts a scan, a count a line; a Joy2B+ line whose button is up latches 1 at once,
  * any other 228 at the scan's end: a button held, nothing there; key=joy* puts the Joy2B+ in that port from the
@@ -215,7 +215,7 @@ const [, , uf2Path, mapPath, fsPath, clipPath, ...opts] = process.argv;
 const WALL0 = performance.now();
 const opt = (n, d) => { const o = opts.find((x) => x.startsWith(n + '=')); return o ? o.slice(n.length + 1) : d; };
 const std = (n, d) => { const v = opt(n, d); if (v !== 'ntsc' && v !== 'pal') throw new Error(`${n}=${v}?`); return v === 'pal'; };
-const mpal = std('machine', 'ntsc'), gpal = std('gtia', mpal ? 'pal' : 'ntsc'), CTL = opt('ctl', ''), KEY = opt('key', 'option');
+const mpal = std('machine', 'ntsc'), gpal = std('gtia', mpal ? 'pal' : 'ntsc'), CTL = opt('ctl', ''), KEY = opt('key', 'start');
 const MISS = +opt('miss', -1), C1F = +opt('fault1', -1), KEY_AT = MISS >= 0 ? 1e9 : +opt('fields', opts.some((o) => o.startsWith('button=')) ? 1e9 : 24), KEY_FRAMES = +opt('keyframes', 3), LOOPS = +opt('loops', 0);
 // a console's session (session.h): a .NES, or a .GB, .GBC, .A26, .BIN, .ROM (CV: cplayer.h's labels GP_*, AP_*; what is the NES's alone asks !CV)
 const CV = /\.gbc?$/i.test(clipPath) ? 'GP' : /\.(a26|bin|rom)$/i.test(clipPath) ? 'AP' : '', NES = !!CV || /\.nes$/i.test(clipPath), CVH = CV && opt('host', '');
@@ -225,7 +225,7 @@ const HOST = !CV && opt('host', '') && { path: opt('host'), n: +(opt('host').mat
 // button 2 or 3 (jdown: its pot line never charges); a .NES's buttons each must reach, pad 1's and pad 2's (vpad_t's b:
 // A, B, Select, Start, Up, Down, Left, Right, bits 0-7; a Joy2B+'s button 3 none)
 const STICK = ['up', 'down', 'left', 'right', 'up2', 'down2', 'left2', 'right2'], KB = { key: 0x17, esc: 0x1c, p: 0x0a, minus: 0x0e, equals: 0x0f, l: 0, r: 0x28, c: 0x12 };
-const PADS = { ...Object.fromEntries(STICK.map((k, i) => [k, i < 4 ? [0x10 << i, 0] : [0, 0x10 << (i - 4)]])), fire: [1, 0], fire2: [0, 1], shift: [2, 0], start: [0, 2], select: [4, 4], option: [8, 8],
+const PADS = { ...Object.fromEntries(STICK.map((k, i) => [k, i < 4 ? [0x10 << i, 0] : [0, 0x10 << (i - 4)]])), fire: [1, 0], fire2: [0, 1], shift: [2, 0], start: [8, 8], select: [4, 4], option: [0, 2],
 	joy2: [2, 0], joy3: [0, 0], joy2b: [0, 2], joy3b: [0, 0] };
 const JOY = KEY.startsWith('joy') ? 1 << +(KEY[4] === 'b') : 0;	// key=joy*: a Joy2B+ in that port (bit p) from the start
 if (!(KEY in PADS || KEY in KB)) fatal(`key=${KEY}?`);
@@ -260,7 +260,7 @@ const CTLS = {
 	pin: /D0-D7 made outputs in cycle \d+: .*not a cart read/,	// the pin check's input: D0 made an output in a cycle not the cart's, once the player runs (the firmware untouched)
 	nespic: /isn't the host's/,						// a .NES: a byte of field N's window flipped in the firmware's RAM once core 0 has built it, before core 1 shows it
 	hip: /PRIOR \$81 once a field, the field wants \$41/,	// a .NES: the checks want GTIA 9 on odd fields too (field A alone, as before HIP)
-	pads: /the pads/,								// a .NES: the checks want pad 1's A with the key's buttons (video_run's control: OPTION's, no A)
+	pads: /the pads/,								// a .NES: the checks want pad 1's A with the key's buttons (video_run's control: START's, no A)
 	nesbot: /from a bottom view/,					// a .NES: field N's bottom's next made itself in the firmware's RAM once N + 1 is published: the frame after begins on a bottom view
 	cvpic: /field 10, row 100, pixel 80 is/,		// a .GB, .A26: a byte of field 10's picture turned over in the firmware's RAM once made, before it's shown (what ANTIC reads is still what's there)
 	cvcol: /field 10, row 100, pixel \d+ is/,		// ... the three colours of that row's record
@@ -980,7 +980,7 @@ function* atari() {
 	yield wr(0xd500, 0);
 	yield* command(0x00);															// OPEN_ITEM on it
 	let ans = yield 0xd501;
-	// a 2600 game's type lists (9): a .BIN's or .ROM's is the Atari computer's, "Atari 2600" its last line; then its size's boards (none: one alone)
+	// a 2600 game's type lists (9): a .BIN's or .ROM's is the Atari computer's, "Atari 2600" its first line (its last if the file has an Atari's start block); then its size's boards (none: one alone)
 	for (const code of CV !== 'AP' ? [] : [...(/a26$/i.test(clipPath) ? [] : ['Atari 2600']), opt('pick', '')]) {
 		if (ans !== 9) break;
 		const names = [], n = yield 0xd502;
@@ -992,7 +992,7 @@ function* atari() {
 			names.push(s);
 		}
 		const i = names.findIndex((s) => s === code || !code || s.endsWith(`(${code})`));
-		if (i < 0 || code === 'Atari 2600' && i !== n - 1) fatal(`the type list has no "${code}" in its place: ${names.join(', ')}`);
+		if (i < 0 || code === 'Atari 2600' && i && i !== n - 1) fatal(`the type list has no "${code}" in its place: ${names.join(', ')}`);
 		console.log(`the type list: ${names.join(', ')}: "${names[i]}" picked`);
 		yield wr(0xd500, i);
 		yield* command(0x00);

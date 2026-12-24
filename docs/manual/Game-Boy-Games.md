@@ -1,7 +1,7 @@
 # Game Boy Games
 
-**In the source (v0.3.23), not released, and not on a real Atari yet:**
-this page says what the simulations show. The cart's Pico runs a Game Boy
+**In the source since v0.3.23, not released.** Runs on the owner's NTSC
+800. The cart's Pico runs a Game Boy
 and the Atari shows its picture and plays its sound; everything else in
 this manual works as before.
 
@@ -38,7 +38,7 @@ One player, port 1.
 | A | the trigger |
 | B | SHIFT; a Joy2B+'s button 2 |
 | Select | SELECT |
-| Start | OPTION |
+| Start | START |
 
 | Key | What it does |
 |---|---|

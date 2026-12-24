@@ -206,6 +206,24 @@ static bool bc_check(uint32_t base, uint32_t hdr, uint32_t total, const bigcart_
 	return ok;
 }
 
+// A file without a header, for load_file's list: of its n possible types c the first whose start block it has goes to the front; false: none
+bool bigcart_first(FIL *fil, uint8_t *c, int n)
+{
+	uint8_t b[6];
+	UINT br;
+	for (int i = 0; i < n; i++) {
+		const bigcart_type_t *t = bigcart_find(c[i]);
+		f_lseek(fil, bigcart_start_at(t));
+		f_read(fil, b, sizeof b, &br);
+		if (bigcart_starts(t, b)) {
+			memmove(c + 1, c, i);
+			c[0] = t->car_type;
+			return true;
+		}
+	}
+	return false;
+}
+
 // Makes cart_ram ready for the cartridge in fil (an open file of type t,
 // with hdr bytes of header: 16 for a CAR, 0 without). True if it can be
 // launched; else errorBuf says why. cart_ram is overwritten either way (the

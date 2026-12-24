@@ -1,7 +1,7 @@
 # Atari 2600 Games
 
-**In the source (v0.3.23), not released, and not on a real Atari yet:**
-this page says what the simulations show. The cart's Pico runs a 2600 and
+**In the source since v0.3.23, not released.** Runs on the owner's NTSC
+800. The cart's Pico runs a 2600 and
 the Atari shows its picture and plays its sound; everything else in this
 manual works as before.
 
@@ -10,8 +10,8 @@ manual works as before.
 - **Files:** `.BIN`, `.ROM` or `.A26`, copied to the drive as they are.
   RETURN on an `.A26` lists the cartridge types of its size ([below](#cartridge-types)),
   the cart's guess first: RETURN again plays it. On a `.BIN` or `.ROM` the
-  Atari computer's types come first: the last line, `Atari 2600` (`*` or
-  cursor right goes there), opens the 2600's list.
+  list has the Atari computer's types too: `Atari 2600`, highlighted for most games (v0.3.24; else the
+  last line: `*` or cursor right goes there), opens the 2600's list.
 - **The picture:** full colour. The Atari's GTIA has the 2600's own 128
   colours: four on a line, a new four on each. 224 lines on NTSC, 239 on
   PAL; a PAL game is known by its lines, and its colours are changed to the
@@ -51,10 +51,10 @@ Remember had before.
 | 2600 | Atari |
 |---|---|
 | Joysticks | the sticks and triggers, ports 1 and 2 |
-| A second button | a Joy2B+'s button 2; SHIFT (port 1), START (port 2) |
+| A second button | a Joy2B+'s button 2; SHIFT (port 1), OPTION (port 2) |
 | A third button | a Joy2B+'s button 3 |
 | Paddles | paddles, nothing to switch on |
-| RESET (it starts most games) | OPTION |
+| RESET (it starts most games) | START |
 | SELECT | SELECT |
 
 | Key | What it does |

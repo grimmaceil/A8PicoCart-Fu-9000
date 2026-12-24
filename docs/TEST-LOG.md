@@ -26,9 +26,21 @@ state is [SESSION-2026-12-21-NES.md](SESSION-2026-12-21-NES.md), not 400-800-POR
   `emulate_boot_rom` the same and `feed_XEX_loader` DIFF, the cart's own
   v0.3.14 feed, at v0.3.19 too: `engine_identity` against v0.3.19 pins both.
 
+## v0.3.24: known cart headers first, START and SELECT on the consoles
+
+**Branch `gb-2600`, not pushed, md5 `83a1e3fe`; built 2026-12-23, not flashed yet** (it follows v0.3.23). A `.BIN`, `.ROM` or `.CAR` with a CAR, NES or Game Boy header is that; without one the type list's first line is the type whose start block the file has, else `Atari 2600`. START is the NES's and the Game Boy's Start and the 2600's RESET, SELECT is Select; port 2's B or second button moved from START to OPTION. The menu ROM is unchanged. Suites: `run_tests`, `engine_identity` against v0.3.23 (34 names the same), `ram_only`, `stack_room` pass; `video_run` 59 of 59; the bus simulation 516 runs, 0 unexpected; Altirra: 22 cases timed out on a slow bench machine and pass run alone, no other failure. **Mr. Robot's freeze on the 800 (met on v0.3.23) is not mended by it**: [SESSION-2026-12-23.md](SESSION-2026-12-23.md), "Open".
+
 ## v0.3.23: Game Boy and Atari 2600 games, more NES mappers
 
-**`9c331d8` (branch `gb-2600`, not pushed), md5 `eae0ed93`; on the NES cart 2026-12-23, not tried on the 800 yet.** The cart and the NES version are one firmware again. New: the Game Boy, the Atari 2600, the 2600 in the type list, more NES mappers. Suites: `run_tests`, `engine_identity` against v0.3.22 (34 names the same), `ram_only`, `stack_room` pass; the bus simulation 513 runs, 0 unexpected; Altirra: four cases timed out on a loaded machine and pass alone, no other failure; `video_run` 59 of 59; eleven real games on the real UF2, 0 underruns; the user's 2,200 2600 files, 0 unexpected, 84 Supercharger tapes refused. What to try: [SESSION-2026-12-23.md](SESSION-2026-12-23.md), "Now".
+**`9c331d8` (branch `gb-2600`, not pushed), md5 `eae0ed93`; on the NES cart 2026-12-23. PASSED on the user's 800 the same day: "Everything is working well."** The time files' last session of each kind, 0 underruns in all three (busy: core 0's time a frame):
+
+| | Frames | Busy, mean | Busy, most |
+|---|---|---|---|
+| Game Boy | 1,527 | 3.2 ms | 4.6 ms |
+| 2600 | 5,850 | 7.1 ms | 8.5 ms |
+| NES | 4,911 | 10.8 ms | 16.7 ms |
+
+Which games, and whether the paddles and second buttons were tried, the user didn't say. The cart and the NES version are one firmware again. New: the Game Boy, the Atari 2600, the 2600 in the type list, more NES mappers. Suites: `run_tests`, `engine_identity` against v0.3.22 (34 names the same), `ram_only`, `stack_room` pass; the bus simulation 513 runs, 0 unexpected; Altirra: four cases timed out on a loaded machine and pass alone, no other failure; `video_run` 59 of 59; eleven real games on the real UF2, 0 underruns; the user's 2,200 2600 files, 0 unexpected, 84 Supercharger tapes refused. What to try: [SESSION-2026-12-23.md](SESSION-2026-12-23.md), "Now".
 
 ## NES, v0.0.26: the flash at 62.5 MHz in a NES session
 

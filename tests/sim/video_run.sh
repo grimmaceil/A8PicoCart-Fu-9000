@@ -24,7 +24,7 @@
 # by tests/nes/run_nes_host.sh; Pac-Man's first picture is its frame 36; one to
 # one since v0.0.14: NTSC's NES lines 8-231, PAL's 0-238 in a second run on a
 # PAL machine, nes_host's pal pictures; a field over two slots), the
-# key at frame 45 whatever FIELDS (OPTION: both pads' Start; on the 800XL fire:
+# key at frame 45 whatever FIELDS (START: both pads' Start; on the 800XL fire:
 # pad 1's A), then ESC, the stop; once with the player's marker read missed at
 # frame 47 instead (VID_QUIT with no stop: the session ends by it), once with
 # core 1 faulting at frame 8, and once with P pressed at frame 45 and again at
@@ -97,25 +97,25 @@ cvruns() {
 	$1 worst.gb 24 "15:k=17" machine=ntsc pause=12 keys=17:key key=up fields=24
 	$1 worst.gb 20 "" machine=ntsc miss=12
 	$1 worst.gb 14 "" machine=ntsc fault1=8
-	$1 tia.a26 18 "15:3=3 18:3=7" machine=ntsc key=option fields=12		# (RESET)
+	$1 tia.a26 18 "15:3=6 18:3=7" machine=ntsc key=start fields=12		# (RESET)
 	$1 hb0.a26 18 "15:4=F7 18:4=FF" machine=ntsc key=shift fields=12		# (the second buttons by the keys: port 1's, port 2's)
-	$1 hb0.a26 18 "15:3=6 18:3=7" machine=ntsc xl key=start fields=12
+	$1 hb0.a26 18 "15:3=3 18:3=7" machine=ntsc xl key=option fields=12
 	$1 tia.a26 18 "15:1=0 18:1=1" machine=ntsc gtia=pal xl key=fire fields=12
 	$1 tia.a26 20 "7:k=0 10:k=28 13:k=12 17:0=FE 20:0=FF" machine=pal key=up fields=14 keys=4:l,7:r,10:c
 	$1 tia.a26 20 "11:k=12 16:2=0 19:2=1" machine=ntsc pause=8 keys=13:c key=fire2 fields=20
 	$1 pots.a26 18 "3:6=1 3:7=1 15:6=E4 18:6=1" machine=ntsc key=joy2 fields=12		# (a Joy2B+: its two pot lines up from the first read on)
-	$1 pal.a26 20 "17:3=3 20:3=7" machine=pal gtia=ntsc key=option fields=14		# (known as a PAL game by its frame 8: other rows, other hues)
+	$1 pal.a26 20 "17:3=6 20:3=7" machine=pal gtia=ntsc key=start fields=14		# (known as a PAL game by its frame 8: other rows, other hues)
 	$1 3f512k.a26 16 "" machine=ntsc key=shift fields=10		# (512K: banks from all of it)
 	# (the menu's type lists: a 4K and an 8K .BIN, "Atari 2600" and then the guess; an 8K .A26 on another board than its guess's, each bank's mark now
 	# bank 0's; and on one it can't run on: it crashes, BRK after BRK, 57 lines a frame, and the player and ESC still answer)
-	$1 tia.bin 18 "15:3=3 18:3=7" machine=ntsc key=option fields=12
+	$1 tia.bin 18 "15:3=6 18:3=7" machine=ntsc key=start fields=12
 	$1 f8.bin 16 "" machine=ntsc xl key=shift fields=10
 	$1 f8.a26 16 "" machine=ntsc key=shift fields=10 pick=UA
 	$1 e0.a26 16 "" machine=ntsc key=esc fields=12 pick=FE
 	$1 tia.a26 20 "" machine=ntsc miss=12
 	$1 tia.a26 14 "" machine=ntsc fault1=8
-	[ ! -f "${GB_ROM:-}" ] || $1 "$GB_ROM" 50 "46:p=8 49:p=0" machine=ntsc key=option fields=43
-	[ ! -f "${A26_ROM:-}" ] || $1 "$A26_ROM" 50 "46:3=3 49:3=7" machine=ntsc key=option fields=43
+	[ ! -f "${GB_ROM:-}" ] || $1 "$GB_ROM" 50 "46:p=8 49:p=0" machine=ntsc key=start fields=43
+	[ ! -f "${A26_ROM:-}" ] || $1 "$A26_ROM" 50 "46:3=6 49:3=7" machine=ntsc key=start fields=43
 	[ "$1" = cvmk ] || [ -n "${CONTROLS:-}" ] || return 0
 	# the controls: field 10's picture, its row 100's colours, its line 100's sound changed in the firmware's RAM (the harness alone sees
 	# it); pad 1's A wanted too; D0 an output in a cycle not the cart's; the display list's first byte; WSYNC released early
@@ -198,7 +198,7 @@ if [ -f "${NES_ROM:-}" ]; then
 	nrun "$NES_ROM" machine=ntsc pause=$((NF + 4)) key=up2 fields=$((NF + 15))		# P: a pause and its end, after the compared fields
 	[ ! -f "${NES_ROM2:-}" ] || nrun "$NES_ROM2" machine=ntsc key=joy2
 	[ ! -f "${NES_ROM3:-}" ] || nrun "$NES_ROM3" machine=ntsc xl key=select
-	[ ! -f "${NES_ROM4:-}" ] || nrun "$NES_ROM4" machine=pal key=start
+	[ ! -f "${NES_ROM4:-}" ] || nrun "$NES_ROM4" machine=pal key=option
 	[ ! -f "${NES_ROM5:-}" ] || nrun "$NES_ROM5" machine=ntsc key=select
 else
 	echo "SKIP video_run's NES game: set NES_ROM"

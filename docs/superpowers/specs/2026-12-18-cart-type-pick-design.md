@@ -232,3 +232,32 @@ list's last line); Altirra (the menu's own program from the first list
 into the second, RETURN and ESC there); the real UF2 with every pin watched (`video_run.sh`: a 4K
 and an 8K `.BIN` through both lists, an 8K `.A26` on another board, and on
 one it crashes on, ESC still answered).
+
+## 2026-12-23, v0.3.24: known headers first, the guess by the start block
+
+The user: "The bin and rom files should still look for known cart headers to
+match carts for all systems, especially the Atari ones."
+
+1. **Headers**, in a `.BIN`, `.ROM` or `.CAR`: a CAR header, as before; then
+   `NES`, `$1A`; then the Game Boy's logo (its first eight bytes, at `$104`):
+   those two play at once (`game_magic`). A 2600 file has none. `.NES`, `.GB`,
+   `.GBC` and `.A26` go by their name, as before.
+2. **No header:** the same list, but the first line is the first candidate (the size's
+   guess, then the table's order) whose **start block** the file has: the six bytes
+   the Atari's OS reads at `$BFFA` (a right slot's: `$9FFA`), at the place where that type
+   shows them at power-on (`bigcart_start_at`, from the engine's own table).
+   Valid (`bigcart_starts`): 0 at `$BFFC`; the init address, and with
+   `$BFFD`'s D2 the run address, in what the type shows.
+3. **None valid:** `Atari 2600` leads, if the size is one of its; else the size's guess.
+4. **Without a list** (Remember, one type) nothing changes: the size's guess.
+   The menu ROM is unchanged: it highlights the first line.
+
+Measured on the user's files, headers ignored: of 48 `.car` files (mostly type tests, few
+games) the size alone leads with the right choice for 26, the start block
+for 38. Not told apart: types with the block at one place (9, 10 and 11 from 8; 41
+and 17 from 43; 56 from 31; 38 and 25 from 42; 61 from 64). Of 2,200 2600 files 2,027
+lead with `Atari 2600`; 173 look like an Atari type.
+
+Tests: `test_bigcart.c` (every type's place by hand, nine blocks on each); the bus
+simulation (`nestest`: a NES and a Game Boy game named `.BIN` and `.ROM`; `wil64`: Williams leads
+by its block, the control the size's order; every list's first line).

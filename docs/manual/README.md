@@ -1,6 +1,6 @@
 # The A8PicoCart Fu 9000 manual (v0.3 and v0.3.9)
 
-The source (v0.3.23, not released) adds games of three other consoles:
+The source (v0.3.24, not released) adds games of three other consoles:
 NES, Game Boy and Atari 2600, a page each below. They are not yet in the
 PDF, last made at v0.3.3.
 

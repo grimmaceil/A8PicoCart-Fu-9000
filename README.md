@@ -4,11 +4,10 @@
 
 ![A8PicoCart hardware installed in an Atari 800XL](images/atari-800xl-a8picocart.jpg)
 
-> **In the source, not released: v0.3.23.** It plays games of three
+> **In the source, not released: v0.3.24.** It plays games of three
 > consoles on the Atari, picture and sound: [NES](#nes-games) in grey,
-> [Game Boy](#game-boy-games) and [Atari 2600](#atari-2600-games). NES
-> games run on the owner's 800 and 800XL; the Game Boy and the 2600 have
-> run in simulations only, not yet on an Atari.
+> [Game Boy](#game-boy-games) and [Atari 2600](#atari-2600-games). All
+> three run on the owner's 800, NES games on an 800XL too.
 
 > **A8PicoCart Fu 9000 is a fork of Robin Edwards'
 > [A8PicoCart](https://github.com/robinhedwards/A8PicoCart)** (repository
@@ -23,7 +22,7 @@
 > md5 `6bdab83777352d39cfa4fbbb391a3d55`, the only firmware file in
 > [firmware/](firmware/README.md) (older releases: the repository's tags).
 > What it adds to the original: [What the fork adds](#what-the-fork-adds).
-> **v0.3.23** (2026-12-23) is in the source, not released, with no firmware
+> **v0.3.24** (2026-12-23) is in the source, not released, with no firmware
 > file yet. Since v0.3 the video player plays any `.A8V` on NTSC and PAL
 > Ataris, with packed sound and hi-res grey, and the cart's button during a
 > video brings the menu back ([Videos](#videos)); a cartridge file goes by
@@ -79,9 +78,9 @@ core 1 serves its picture and sound through the cart's video transport to a
   |---|---|
   | d-pad | the stick |
   | A | the trigger |
-  | B | SHIFT (pad 1), START (pad 2); a Joy2B+'s button 2 |
+  | B | SHIFT (pad 1), OPTION (pad 2); a Joy2B+'s button 2 |
   | Select | SELECT (both pads) |
-  | Start | OPTION (both pads) |
+  | Start | START (both pads) |
 
   `P` pauses and resumes; `ESC` ends the game (the menu again), as does
   the cart's button. Setting keys, for the session (each game starts with
@@ -117,8 +116,7 @@ core 1 serves its picture and sound through the cart's video transport to a
 
 ## Game Boy games
 
-(In the source, v0.3.23. **Not on a real Atari yet:** what follows is what
-the simulations show.)
+(In the source since v0.3.23, not released. Runs on the owner's 800.)
 
 Copy `.GB` files to the drive; RETURN plays one. A `.GBC` file plays too if
 it also runs on a plain Game Boy, in grey. The Pico runs the Game Boy
@@ -131,7 +129,7 @@ pixels across, a new picture every field.
 | A | the trigger |
 | B | SHIFT; a Joy2B+'s button 2 |
 | Select | SELECT |
-| Start | OPTION |
+| Start | START |
 
 | Key | What it does |
 |---|---|
@@ -157,14 +155,14 @@ pixels across, a new picture every field.
 
 ## Atari 2600 games
 
-(In the source, v0.3.23. **Not on a real Atari yet:** what follows is what
-the simulations show.)
+(In the source since v0.3.23, not released. Runs on the owner's 800.)
 
 Copy the cartridge files to the drive as they are: `.BIN`, `.ROM` or
 `.A26`. A 2600 file doesn't say which cartridge it is from, so RETURN lists
 the types of its size, the cart's guess first (`Atari 8K (F8)`, `Parker Bros
-8K (E0)`): RETURN again plays it. For a `.BIN` or `.ROM` the Atari
-computer's types come first; their last line, `Atari 2600`, opens that list.
+8K (E0)`): RETURN again plays it. For a `.BIN` or `.ROM` the
+list has the Atari computer's types too: its line `Atari 2600`, first for most
+games (v0.3.24), opens that list.
 
 It plays in full colour: the 8-bit Atari's GTIA has the 2600's own
 128 colours, four of them on a line, a new four on each. The core follows
@@ -173,10 +171,10 @@ Pi2600: [Credits](#credits).
 | 2600 | Atari |
 |---|---|
 | Joysticks | the sticks and triggers, ports 1 and 2 |
-| A second button | a Joy2B+'s button 2; SHIFT (port 1), START (port 2) |
+| A second button | a Joy2B+'s button 2; SHIFT (port 1), OPTION (port 2) |
 | A third button | a Joy2B+'s button 3 |
 | Paddles | paddles, nothing to switch on |
-| RESET (it starts most games) | OPTION |
+| RESET (it starts most games) | START |
 | SELECT | SELECT |
 | Difficulty left, right | `L`, `R`: each press flips it; both start at B |
 | Colour or black and white | `C`; it starts at colour |
@@ -579,8 +577,8 @@ From v0.2.23 or later, flashing is enough: the files stay.
   real machine yet: [docs/cart-survey.md](docs/cart-survey.md).
 - **Cartridge dumps without a header** (v0.3.5): RETURN on a `.ROM`,
   `.BIN` or `.CAR` without a CAR header lists the types of its size that
-  run on the machine, the cart's guess first and `Atari 2600` last
-  (v0.3.23), under the inverse header `Select ROM/BIN type` (v0.3.9;
+  run on the machine and `Atari 2600` (v0.3.23), the cart's guess first (v0.3.24: by the
+  start block an Atari cartridge has; without one `Atari 2600`; a NES or Game Boy header plays at once), under the inverse header `Select ROM/BIN type` (v0.3.9;
   before it `[Pick cart type]` on the help line); from v0.3.9 types that run alike are one choice
   (v0.3.10: their lines, `XEGS 64K (13)`, `Switchable XEGS 64K (34)`,
   `XEGS 64K banks 8-15 (67)`, under one highlight). RETURN or fire starts the
@@ -743,7 +741,8 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * 18 Dec 2026 - (Fu 9000) v0.3.1 fixed, still in the source: the player measures the machine's ANTIC (its lines a field) apart from its GTIA (its colours), so mixed PAL/NTSC machines play; the picture at the same lines on PAL as on NTSC; the converter places each frame at its own time and keeps the end's fade. Not on real hardware yet.
 * 19 Dec 2026 - (Fu 9000) v0.3.2 to v0.3.9, in the source (no firmware file yet): the cart converts a clip of the other standard by the colour each row shows (measured palettes), and the converter's search is 9x faster (v0.3.2); packed 6-bit sound, no pop at the loop, `video/SAMPLE.A8V` patched, hi-res grey (v0.3.3); the menu's error box closes on fire too, and the `/BASIC-ROM` README names the 1200XL (v0.3.4); cart files by content: a CAR header used in `.CAR`, `.ROM` and `.BIN` whatever the name, `.BIN` listed, a type list for a dump without a header, the guess first, Remember keeping the type (v0.3.5); a diagnostic video trace, `/VIDTRACE.TXT` (v0.3.6, v0.3.7); the video player's 6502 code in the Atari's RAM, so the cart's button during a video brings the menu back by itself (v0.3.8); the type list grouped by the engine's settings, under the inverse header `Select ROM/BIN type` (v0.3.9). On the user's NTSC 800 and 800XL: the packed sound and the grey, the `.BIN` and `.ROM` files, and the cart's button during a video work; v0.3.9 not tried yet, and no PAL machine.
 * 23 Dec 2026 - (Fu 9000) v0.3.22, in the source (no firmware file): the NES games of A8PicoNES merged in. Super Mario Bros 3 on the user's 800, 15.8 minutes with 0 underruns (its last build of its own, v0.0.26).
-* 23 Dec 2026 - (Fu 9000) v0.3.23, in the source (no firmware file): Game Boy (`.GB`, `.GBC`) and Atari 2600 (`.A26`, `.BIN`, `.ROM`) games from the menu; `LICENSE` and `NOTICE`. Not on real hardware yet.
+* 23 Dec 2026 - (Fu 9000) v0.3.23, in the source (no firmware file): Game Boy (`.GB`, `.GBC`) and Atari 2600 (`.A26`, `.BIN`, `.ROM`) games from the menu; `LICENSE` and `NOTICE`. Works on the owner's 800.
+* 23 Dec 2026 - (Fu 9000) v0.3.24, in the source (no firmware file): a NES or Game Boy game named `.BIN` or `.ROM` plays by its header; the type list's guess goes by the start block Atari cartridges have, with `Atari 2600` first when there is none. In console games START is Start (the 2600's RESET) and SELECT Select; port 2's B or second button is OPTION. Not on real hardware yet.
 
 ## Credits
 

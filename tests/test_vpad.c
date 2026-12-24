@@ -17,13 +17,13 @@
 static int failures, cases;
 #define CHECK(c) do { cases++; if (!(c)) { failures++; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
-// v0.0.20's nes_pads (bit 0 A, 1 B, 2 Select, 3 Start, 4-7 Up, Down, Left, Right; every Atari input 0 = down): the
+// v0.0.20's nes_pads, START and OPTION changed over (v0.3.24) (bit 0 A, 1 B, 2 Select, 3 Start, 4-7 Up, Down, Left, Right; every Atari input 0 = down): the
 // rule b keeps with no Joy2B+ (the pots 228)
 static void old_pads(const uint8_t *in, uint8_t pad[2])
 {
-	unsigned c = ~in[3] & 7, s = (c & 6) << 1;
+	unsigned s = (in[3] & 2 ? 0 : 4) + (in[3] & 1 ? 0 : 8);
 	pad[0] = (~in[0] & 0x0F) << 4 | s | (~in[4] & 8) >> 2 | (~in[1] & 1);
-	pad[1] = (~in[0] & 0xF0) | s | (c & 1) << 1 | (~in[2] & 1);
+	pad[1] = (~in[0] & 0xF0) | s | (in[3] & 4 ? 0 : 2) | (~in[2] & 1);
 }
 static const uint8_t idle[RAW_REGS] = {0xFF, 1, 1, 7, 0xFF, 0xFF, 228, 228, 228, 228};	// ns_open's
 static uint8_t in[RAW_REGS];
@@ -53,16 +53,16 @@ static void pad_cases(void)
 	set(RAW_TRIG0, 0); CHECK(p[0].b == 0x01 && p[1].b == 0);		// the triggers: A
 	set(RAW_TRIG1, 0); CHECK(p[1].b == 0x01 && p[0].b == 0);
 	set(RAW_SKSTAT, 0xF7); CHECK(p[0].b == 0x02 && p[1].b == 0);	// SHIFT (SKSTAT bit 3 low): port 1's B
-	set(RAW_CONSOL, 6); CHECK(p[1].b == 0x02 && p[0].b == 0);		// START (CONSOL bit 0 low): port 2's B
+	set(RAW_CONSOL, 6); CHECK(p[0].b == 0x08 && p[1].b == 0x08);	// START (CONSOL bit 0 low): NES Start, both
 	set(RAW_CONSOL, 5); CHECK(p[0].b == 0x04 && p[1].b == 0x04);	// SELECT (bit 1): NES Select, both
-	set(RAW_CONSOL, 3); CHECK(p[0].b == 0x08 && p[1].b == 0x08);	// OPTION (bit 2): NES Start, both
+	set(RAW_CONSOL, 3); CHECK(p[1].b == 0x02 && p[0].b == 0);		// OPTION (bit 2): port 2's B
 	memcpy(in, idle, RAW_REGS); in[RAW_CONSOL] = 0; in[RAW_SKSTAT] = 0xF7; in[RAW_TRIG0] = in[RAW_TRIG1] = 0;
 	memset(p, 0, sizeof p); vpad_scan(in, n0, p);
 	CHECK(p[0].b == 0x0F && p[1].b == 0x0F);						// everything held at once reads
 	set(RAW_PORTA, 0); CHECK(p[0].b == 0xF0 && p[1].b == 0xF0);
 	// the upper bits of TRIG and CONSOL are not looked at
 	set(RAW_TRIG0, 0xFE); CHECK(p[0].b == 0x01);
-	set(RAW_CONSOL, 0xFE); CHECK(p[1].b == 0x02 && p[0].b == 0);
+	set(RAW_CONSOL, 0xFE); CHECK(p[0].b == 0x08 && p[1].b == 0x08);
 	// v0.0.20's rule bit for bit on 100,000 random records with the pots idle: x 0, the pots raw
 	int bad = 0;
 	srand(1);
@@ -158,12 +158,12 @@ static void core_cases(void)
 }
 
 // the Game Boy's map: port 1's pad in the joypad register's order (cv.pad, cvideo.h: A B Select Start, Right Left Up Down from bit
-// 0), from the record: fire A, SHIFT or a Joy2B+'s button 2 B, SELECT, OPTION Start; never START (port 2's B), button 3 or port 2's
+// 0), from the record: fire A, SHIFT or a Joy2B+'s button 2 B, SELECT, START; never OPTION (port 2's B), button 3 or port 2's
 static void gb_cases(void)
 {
-	static const struct { uint8_t r, v, gb; } c[] = {{RAW_TRIG0, 0, 0x01}, {RAW_SKSTAT, 0xF7, 0x02}, {RAW_CONSOL, 5, 0x04}, {RAW_CONSOL, 3, 0x08},
+	static const struct { uint8_t r, v, gb; } c[] = {{RAW_TRIG0, 0, 0x01}, {RAW_SKSTAT, 0xF7, 0x02}, {RAW_CONSOL, 5, 0x04}, {RAW_CONSOL, 6, 0x08},
 		{RAW_PORTA, 0xF7, 0x10}, {RAW_PORTA, 0xFB, 0x20}, {RAW_PORTA, 0xFE, 0x40}, {RAW_PORTA, 0xFD, 0x80}, {RAW_PORTA, 0xF6, 0x50},
-		{RAW_PORTA, 0x0F, 0}, {RAW_TRIG1, 0, 0}, {RAW_CONSOL, 6, 0}, {RAW_PORTA, 0xFF, 0}};
+		{RAW_PORTA, 0x0F, 0}, {RAW_TRIG1, 0, 0}, {RAW_CONSOL, 3, 0}, {RAW_PORTA, 0xFF, 0}};
 	for (unsigned i = 0; i < sizeof c / sizeof *c; i++) {
 		set(c[i].r, c[i].v);
 		CHECK(vpad_core(&p[0], vpad_gb) == c[i].gb);

@@ -12,7 +12,7 @@ case and Pico, with new firmware.
 
 **The current release is v0.3** (13 December 2026):
 [download the firmware](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/firmware)
-(`a8_pico_cart-v0.3-6bdab837.uf2`). The source is at **v0.3.23**
+(`a8_pico_cart-v0.3-6bdab837.uf2`). The source is at **v0.3.24**
 and has no firmware file yet: it adds videos on PAL Ataris, cartridge files
 by what is in them, NES, Game Boy and Atari 2600 games, and the rest below. These pages are
 the cart's manual, for both; the same pages make `A8PicoCart Manual.pdf`

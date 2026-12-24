@@ -87,7 +87,7 @@ No message, but no BASIC on a 400/800 or a 1200XL: see `/BASIC-ROM` in
   another type of that size. Back to the menu (the cart's button) and pick
   another; with Remember on, the button also forgets the wrong pick.
 - **An Atari 2600 `.BIN` or `.ROM`** that shows a black or garbled screen was
-  started as an Atari computer's cartridge: pick `Atari 2600`, the list's last line
+  started as an Atari computer's cartridge: pick `Atari 2600`, first or last in the list
   (v0.3.23; no need to rename it `.A26`). A 2600 game that doesn't run: `ESC`, and
   another line of [its list](Atari-2600-Games.md#cartridge-types).
 - **A file of nothing but $FF bytes** is a failed dump, not a game.

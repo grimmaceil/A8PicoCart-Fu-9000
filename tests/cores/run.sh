@@ -67,9 +67,9 @@ for n in range(N):
     if N == 12:         # the script's
         raw = [0xFF if n < 3 or n >= 9 else 0x5B, int(n < 3), 1, 7 if n < 5 else 6, 0xFF, 0xFF, 228, 228 if n < 3 else 100, 228, 228]
         pad = 0 if n < 3 else 0xC9
-    elif n < 210:       # the study's random play (its host.cpp): RESET, Start
+    elif n < 210:       # the study's random play (its host.cpp): RESET, Start: START
         start = 100 <= n < 110 or 200 <= n < 205
-        raw, pad = [0xFF, 1, 1, 7 - 4 * start, 0xFF, 0xFF, 228, 228, 228, 228], start << 3
+        raw, pad = [0xFF, 1, 1, 7 - start, 0xFF, 0xFF, 228, 228, 228, 228], start << 3
     elif n % 16 == 0:   # ... and the sticks (SWCHA's: right, left, down, up from bit 7, 0 down), fire, B, paddle 0
         q, d = seed >> 16, (0xF, 7, 0xB, 0xE, 0xD, 7, 0xB, 6, 9)
         s, a, b = d[q % 9], int(q >> 9 & 3 != 0), q >> 11 & 1

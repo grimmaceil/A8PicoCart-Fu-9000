@@ -368,10 +368,10 @@ run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-4m.img bigcart=63 $B8 tads=140 m
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-4m.img bigcart=63 $B8 tads=180 b3on oscold c1delay=400 maxms=6000
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-4m.img bigcart=63 bcbad b3on td=148 delay=53 reset=por maxms=3000
 echo "### a cartridge image by its bytes: a CAR header whatever the name, the type list for one without (flashfs-pick.img, flashfs-fam.img)"
-# (docs/superpowers/specs/2026-12-18-cart-type-pick-design.md.) The menu lists .BIN (flashfs-pick.img: nine files,
+# (docs/superpowers/specs/2026-12-18-cart-type-pick-design.md.) The menu lists .BIN (flashfs-pick.img: ten files,
 # H45.BIN second); the control: what the menu listed before v0.3.5, the .CAR and .ROM files alone
-run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-pick.img dirtest=9:H45.BIN:1 reset=por
-run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-pick.img dirtest=9:H45.BIN:1
+run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-pick.img dirtest=10:H45.BIN:1 reset=por
+run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-pick.img dirtest=10:H45.BIN:1
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-pick.img dirtest=6:H33.ROM reset=por
 # a .BIN and a .ROM with a CAR header (OSS 043M 16K, Switchable XEGS 32K): opened at once as their type, on both
 # machines. The control: another 16K type's model (Standard 16K's) expected
@@ -401,6 +401,11 @@ run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom32 pick
 run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=40 bcas=26 $XL8 tads=140 maxms=6000
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-fam.img famfs bigcart=rom16 pick=26 bcas=40 $B8 tads=180 maxms=6000
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-pick.img famfs bigcart=bin8 pick=53 bcas=1 $B8 tads=180 maxms=6000
+# the guess by the start block (v0.3.24): W064.ROM has it where the 8K banks' types show it at power-on: Williams 64K (8) leads, and its first
+# line starts that. (The runs above and below without one, R002, R040, R256: "Atari 2600" leads.) The control: XEGS, the size's, expected first
+run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-pick.img famfs bigcart=wil64 $XL8 tads=140 maxms=6000
+run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-pick.img famfs bigcart=wil64 $B8 tads=180 oscold c1delay=400 maxms=6000
+run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-pick.img famfs bigcart=wil64 nostart $XL8 tads=140 maxms=6000
 # load_file's other ways with a file without a header: one type of its size here (2K: 57): the list, with "Atari 2600";
 # every type of it refused here (40K, Bounty Bob, on an 800 with a right slot cartridge): that type's refusal, not
 # the size's; the guess refused here and one other type allowed (256K there: XEGS 256K, J(atari)Cart 256K): the

@@ -68,6 +68,20 @@ int is_game_file(char *filename) {
 	return 0;
 }
 
+// ... a file of another name, by its bytes (v0.3.24): "NES", $1A, or a Game Boy's logo at $104, its first eight; at the file's start again after it
+int game_magic(FIL *f)
+{
+	uint8_t b[8] = {0};
+	UINT br;
+	f_rewind(f);
+	f_read(f, b, 4, &br);
+	int m = !memcmp(b, "NES\x1A", 4) ? CV_NES + 1 : 0;
+	f_lseek(f, 0x104);
+	f_read(f, b, 8, &br);
+	f_rewind(f);
+	return m ? m : !memcmp(b, "\xCE\xED\x66\x66\xCC\x0D\x00\x0B", 8) ? CV_GB + 1 : 0;
+}
+
 // the emulator's ends (nes_video.h): its RAM from AR_NES_HEAP on (arena.h: the session's places), never freed
 // (game_open sets nes_heap); the rest session.h's. The three a line calls in the picture, sound and line set
 // (NES_RAM: RAM in a session), as their callers
@@ -124,7 +138,8 @@ int game_open(const char *path, int board, char *msg)
 		return -1;
 	}
 	mach = is_game_file((char *)path);
-	mach = mach ? mach - 1 : CV_VCS;	// (another name: the menu's pick)
+	mach = mach ? mach : game_magic(&fil);
+	mach = mach ? mach - 1 : CV_VCS;	// (another name and no header: the menu's pick)
 	uint32_t size = f_size(&fil);
 	const char *m = size > mc[mach].max ? mc[mach].big : mach != CV_NES ? NULL : (f_read(&fil, hdr, 16, &br), nes_check(hdr, size));
 	if (!m && !bigcart_feed(&fil))

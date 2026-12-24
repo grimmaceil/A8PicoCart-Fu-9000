@@ -153,7 +153,7 @@ static const char *drawn(void)
 }
 
 // the next frame's cv, as session.c fills it: the next of three pictures, colours and lines 0, the machine, the inputs. Random
-// play (r=1) is the study's, its numbers at its frames: RESET (OPTION; the Game Boy's Start) down at 100-109 and 200-204, from
+// play (r=1) is the study's, its numbers at its frames: RESET (START; the Game Boy's Start) down at 100-109 and 200-204, from
 // 210 another stick, fire, B and paddle every 16 frames. SCRIPT's for this frame after it. 1: quit
 static int next(void)
 {
@@ -170,7 +170,7 @@ static int next(void)
 	if (play) {
 		bool down = fr == 100 || fr == 200;
 		if (down || fr == 110 || fr == 205)
-			cv.raw[RAW_CONSOL] = 7 - 4 * down, cv.pad = (cv.pad & ~8) | down << 3;
+			cv.raw[RAW_CONSOL] = 7 - down, cv.pad = (cv.pad & ~8) | down << 3;
 		if (fr >= 210 && !(fr & 15)) {
 			unsigned d = dir[q % 9], n = ~d;
 			cv.raw[RAW_PORTA] = dir[(q >> 5) % 9] << 4 | d;

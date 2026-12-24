@@ -362,6 +362,16 @@ static inline int32_t bc_src(const bigcart_type_t *t, uint32_t view, uint32_t ha
 	}
 }
 
+// The start block the Atari's OS reads at power-on: $BFFA-$BFFF (a right slot's at $9FFA-$9FFF): the run address, 0, the options, the init
+// address. Where type t's is in its image, and whether the six bytes b there are one: 0 at $BFFC, the init address and, with the options' D2,
+// the run address in what t shows. A dump without a header can only be a type that has one there: load_file's guess
+static inline uint32_t bigcart_start_at(const bigcart_type_t *t) { return (uint32_t)bc_src(t, bc_view(t, bc_start(t)), t->layout != BC_LLO, 8186); }
+static inline bool bigcart_starts(const bigcart_type_t *t, const uint8_t *b)
+{
+	uint32_t lo = bc_lo(t) ? 0x8000 : 0xA000, n = (t->layout == BC_LLO ? 0xA000 : 0xC000) - lo;
+	return !b[2] && (b[4] | b[5] << 8) - lo < n && (!(b[3] & 4) || (b[0] | b[1] << 8) - lo < n);
+}
+
 static inline uint32_t bigcart_sectors(const bigcart_type_t *t, uint32_t header)
 {
 	return (t->size + header + BIGCART_SECTOR - 1) / BIGCART_SECTOR;
@@ -587,10 +597,12 @@ void bc_leave(bc_env_t *e);				// the normal setup again; the flash set up again
 #ifdef FF_DEFINED	// (ff.h)
 // The open file fil of type t made ready in cart_ram (hdr: its header's bytes; b3: a 400/800, with bank 3's
 // RAM, ram). False: errorBuf says why
+bool bigcart_first(FIL *fil, uint8_t *c, int n);	// the types c of a file without a header: the one whose start block it has first
 bool bigcart_load(FIL *fil, const bigcart_type_t *t, uint32_t hdr, bool b3, uint8_t *ram);
 // An XEX made ready for the loader's feed, from flash (the RAM design's step 3, v0.3.14): its sector list (as a
 // cartridge's: 2 bytes a sector, over the buffer) and the preflight; up to 4 MB. False: errorBuf says why
 bool bigcart_feed(FIL *fil);
+int game_magic(FIL *f);		// session.c: a NES or Game Boy game by its header: its CV_* + 1, or 0 (load_file, game_open)
 #endif
 // THE FEED (an XEX's, or a CAS's boot file's): page n, what the loader reads at $D500-$D5FF after writing n to
 // $D500 (low) and $D501 (high), is xex_base + (xex_list[n >> 1] << 9) + ((n & 1) << 8): an XEX's in flash, through

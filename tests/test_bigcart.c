@@ -557,6 +557,35 @@ static void test_pick(void)
 		(unsigned)BIGCART_TYPES, (unsigned)(sizeof sizes / sizeof sizes[0]), named, lists, most, most_lines);
 }
 
+// A dump without a header (v0.3.24): the start block the Atari's OS reads at $BFFA-$BFFF (a right slot's at $9FFA-$9FFF): where each
+// type has it in the file at power-on, by hand, and which six bytes are one: 0 at $BFFC, the init address and, with $BFFD's
+// D2, the run address in what the type shows
+static void test_start(void)
+{
+	static const struct { uint32_t at; uint8_t t[33]; } by_hand[] = {
+		{ 2042, { 57 } }, { 4090, { 58, 46, 59, 44, 15 } },		// (the OSS ones with their first 4K at $B000)
+		{ 8186, { 1, 39, 21, 53, 8, 9, 10, 11, 17, 22, 41, 43, 50, 51, 52, 69, 70, 75, 104, 105, 106, 107, 108, 109, 110, 111 } },	// bank 0 of 8K banks
+		{ 16378, { 2, 3, 45, 26, 27, 28, 29, 30, 31, 32, 40, 54, 55, 56, 61, 64 } },	// bank 0 of 16K banks; OSS's last 4K
+		{ 32762, { 12, 33 } }, { 40954, { 18 } }, { 65530, { 13, 34, 67 } }, { 131066, { 14, 35 } }, { 262138, { 23, 36 } }, { 524282, { 24, 37 } },
+		{ 1048570, { 25, 38, 42 } }, { 254 * 16384 + 16378, { 63 } } };		// XEGS: the last 8K; old Atarimax: bank $7F; Flash MegaCart: 254
+	unsigned seen = 0;
+	for (size_t i = 0; i < sizeof by_hand / sizeof by_hand[0]; i++)
+		for (const uint8_t *k = by_hand[i].t; *k; k++, seen++) {
+			const bigcart_type_t *t = bigcart_find(*k);
+			uint32_t lo = *k == 59 || *k == 21 || *k == 53 || bc_lo(t) ? 0x8000 : 0xA000, hi = *k == 59 || *k == 21 || *k == 53 ? 0xA000 : 0xC000;
+			CHECK(bigcart_start_at(t) == by_hand[i].at, "type %d: its start block at %u in the file, want %u", *k, (unsigned)bigcart_start_at(t), (unsigned)by_hand[i].at);
+			for (int c = 0; c < 9; c++) {	// the run address, $BFFC, $BFFD, the init address: a start or not
+				const struct { uint32_t run; uint8_t zero, opt; uint32_t init; bool ok; } b[] = {
+					{ lo, 0, 4, hi - 1, true }, { hi - 1, 0, 5, lo, true }, { 0, 0, 0, lo, true }, { 0xFFFF, 0, 0x80, hi - 1, true },	// (no D2: the run address isn't used)
+					{ lo, 1, 4, lo, false }, { lo - 1, 0, 4, lo, false }, { hi, 0, 4, lo, false }, { lo, 0, 4, lo - 1, false }, { lo, 0, 4, hi, false } };
+				const uint8_t six[6] = { (uint8_t)b[c].run, (uint8_t)(b[c].run >> 8), b[c].zero, b[c].opt, (uint8_t)b[c].init, (uint8_t)(b[c].init >> 8) };
+				CHECK(bigcart_starts(t, six) == b[c].ok, "type %d: block %d is %sa start", *k, c, b[c].ok ? "" : "not ");
+			}
+		}
+	CHECK(seen == BIGCART_TYPES, "every type by hand (%u of %u)", seen, (unsigned)BIGCART_TYPES);
+	printf("  the start blocks: %u types' places by hand\n", seen);
+}
+
 // The Atari 2600's cartridges (2026-12-23): the sizes that give the computer's list its line, and the second list by hand: each board of
 // the size, the guess first, the others in the table's order; the names, each with its board's code last
 static void test_vcs(void)
@@ -602,6 +631,7 @@ int main(void)
 	test_sums();
 	test_bc8();
 	test_pick();	// (after the views: their random images as before)
+	test_start();
 	test_vcs();
 	if (fails) { printf("test_bigcart: %d of %d checks FAILED\n", fails, checks); return 1; }
 	printf("test_bigcart: PASS (%d checks)\n", checks);

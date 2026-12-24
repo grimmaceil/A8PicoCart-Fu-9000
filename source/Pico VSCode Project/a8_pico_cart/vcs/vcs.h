@@ -234,7 +234,7 @@ struct vcs_t {
 		switch (a & 3) {
 		case 0: return (in << 4 | in >> 4) & 255 & (oa | ~da);		// SWCHA: the pins, so a stick pulls an output low too; player 1's high
 		case 1: return da;
-		case 2: return (ob & db) | (((sw & 0xFC) | (cv.raw[RAW_CONSOL] & 2) | (cv.raw[RAW_CONSOL] >> 2 & 1)) & ~db);	// SWCHB: OPTION is RESET, SELECT SELECT
+		case 2: return (ob & db) | (((sw & 0xFC) | (cv.raw[RAW_CONSOL] & 3)) & ~db);	// SWCHB: START is RESET, SELECT SELECT: CONSOL's own bits
 		default: return db;
 		}
 	}

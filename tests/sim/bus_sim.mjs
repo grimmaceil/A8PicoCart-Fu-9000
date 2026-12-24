@@ -608,11 +608,12 @@ const command = (cmd, polls = 40000) => {
 };
 // A cartridge image is what its bytes say (bigcart.h; docs/superpowers/specs/2026-12-18-cart-type-pick-design.md).
 // One without a CAR header: OPEN_ITEM answers 9 and lists the types of its size this machine serves, in the folder's
-// place: the guess first (BC_GUESS, the spec's, by K, as its group's row), the rest in the order of bigcart.h's table
+// place: the guess first (the first type whose start block the file has, startIn; with none "Atari 2600" leads, then BC_GUESS,
+// the spec's, by K, as its group's row), the rest in the order of bigcart.h's table
 // (BC_TYPES: each row's CAR number, size, whether it shows $8000-$9FFF (bc_lo), its group's row (as, v0.3.9: the row
 // listed and served in its place), name), each row as its group's, each once. Left out: what shows $8000-$9FFF on an
 // 800 with a right slot cartridge; Right slot 8K and 4K (21, 59) on an XL/XE (the group's row's refusal). Controls:
-// picktable, the table's order expected (the guess not moved first); pickall, nothing left out. The menu's lines
+// picktable, the table's order expected (the guess not moved first); nostart, the size's guess expected first whatever the bytes; pickall, nothing left out. The menu's lines
 // (v0.3.10, bigcart_lines): each group's members, each on its own line by its own name, in the table's order; then, up to 512K,
 // "Atari 2600" (VCS_TYPES: vcs_types' names, that line's and the boards'), whose own list is nestest's to open
 const BC_H = readFileSync(new URL('../../source/Pico VSCode Project/a8_pico_cart/bigcart.h', import.meta.url), 'latin1');
@@ -627,13 +628,27 @@ const BC_GUESS = { 2: 57, 4: 58, 8: 1, 16: 2, 32: 12, 40: 18, 64: 13, 128: 14, 2
 const bcGroup = (t) => (t && t.as ? BC_TYPES.find((x) => x.type === t.as) : t);
 const bcGuess = (k) => (bcGroup(BC_TYPES.find((t) => t.type === BC_GUESS[k])) || { type: 0 }).type;	// (0: no type that size)
 // flashfs-pick.img (run_tests.sh), as the menu lists it (sorted by name)
-const PICK_NAMES = ['H33.ROM', 'H45.BIN', 'R002.BIN', 'R003.ROM', 'R008.BIN', 'R016.CAR', 'R040.ROM', 'R256.ROM', 'W016.CAR'];
-const pickCands = (size) => {
+const PICK_NAMES = ['H33.ROM', 'H45.BIN', 'R002.BIN', 'R003.ROM', 'R008.BIN', 'R016.CAR', 'R040.ROM', 'R256.ROM', 'W016.CAR', 'W064.ROM'];
+const bigPat = (p) => (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff;	// (the made-up files' bytes, run_tests.sh's pat)
+const R008 = { 0x1ffc: 0, 0x1ffe: 0x10, 0x1fff: 0x80 };
+// The six bytes the Atari's OS reads at power-on at $BFFA (a right slot's image: $9FFA), where a group's row has them in its file, by hand; are they a
+// start: 0 at $BFFC, the init address, and with $BFFD's D2 the run address, in what the type shows (at: the file's byte at a place)
+const startAt = (t) => ([15, 44].includes(t.type) ? 4090 : t.type === 63 ? 254 * 16384 + 16378 : [26, 27, 28, 29, 30, 31, 32, 40, 54, 55, 56, 61, 64].includes(t.type) ? 16378
+	: t.size < 8192 || [3, 45, 18, 33, 34, 35, 36, 37, 38, 42].includes(t.type) ? t.size - 6 : 8186);
+const startIn = (t, at) => {
+	const b = [0, 1, 2, 3, 4, 5].map((i) => at(startAt(t) + i)), shown = (i) => { const a = b[i] | b[i + 1] << 8; return a >= (t.lo ? 0x8000 : 0xa000) && a < ([53, 59].includes(t.type) ? 0xa000 : 0xc000); };
+	return !b[2] && shown(4) && (!(b[3] & 4) || shown(0));
+};
+const pickCands = (size, at) => {
 	const ok = (t) => opts.includes('pickall') || !(rightSlot && mode !== 'xl' && t.lo) && !(mode === 'xl' && (t.type === 21 || t.type === 59));
 	const g = opts.includes('picktable') ? null : BC_TYPES.find((t) => t.type === bcGuess(size >> 10) && ok(t));
-	return [...new Set([...(g ? [g] : []), ...BC_TYPES.filter((t) => t.size === size).map(bcGroup).filter(ok)])];
+	const l = [...new Set([...(g ? [g] : []), ...BC_TYPES.filter((t) => t.size === size).map(bcGroup).filter(ok)])];
+	const i = opts.includes('picktable') || opts.includes('nostart') ? 0 : l.findIndex((t) => startIn(t, at));
+	if (i > 0) l.unshift(...l.splice(i, 1));
+	l.vcs = i < 0 && size <= 524288;	// (no start block: "Atari 2600" the first line)
+	return l;
 };
-const pickLines = (cands) => [...cands.flatMap((g) => BC_TYPES.filter((t) => bcGroup(t) === g)), ...(cands[0].size <= 524288 ? [VCS_TYPES[0]] : [])];
+const pickLines = (cands) => [...(cands.vcs ? [VCS_TYPES[0]] : []), ...cands.flatMap((g) => BC_TYPES.filter((t) => bcGroup(t) === g)), ...(!cands.vcs && cands[0].size <= 524288 ? [VCS_TYPES[0]] : [])];
 const pickLine = (cands, type) => pickLines(cands).findIndex((t) => bcGroup(t).type === type);	// a group's first line: OPEN_ITEM's n
 // ... that list, after the OPEN_ITEM just sent: 9, its lines' count, the menu's back_ok 1; each line as GET_DIR_ENTRY
 // gives it ($D501 1 on a group's line after its first, the menu's bar over them; the type's name, no margin); no whole
@@ -985,15 +1000,15 @@ if (opts.includes('readertest') && !engine) {
 }
 
 /*
- nestest (fs=flashfs-n.img, run_tests.sh's made-up files, no game of anyone's): the consoles' games in the menu. Listed, twelve
+ nestest (fs=flashfs-n.img, run_tests.sh's made-up files, no game of anyone's): the consoles' games in the menu. Listed, fourteen
  entries: GAME.NES and tiny.nes (iNES files of a 16K program and 8K of graphics), GAME.GB and GAME.GBC (32K, a Game Boy's
- header), GAME.A26 (4K), a bad one of each, GAME.ROM and GAME.BIN (8K without a header), GAME12.ROM (12K); not GAME.FDS or GAME.NSF. Then
+ header), GAME.A26 (4K), a bad one of each, GAME.ROM and GAME.BIN (8K without a header), GAME12.ROM (12K), NES.BIN and GB.ROM (a NES and a Game Boy game by their headers alone: 6 at once); not GAME.FDS or GAME.NSF. Then
  OPEN_ITEM on each, the folder read again before it as the menu does (a session's open takes cart_ram, the list's place, even
  when the core then refuses the file): a good one answers 6, the video's launch (game_open: its sectors found, its core opened
  on them), a bad one 4 with its core's message, nothing started. A 2600's: the A26 9, its size's boards, its guess (4K) first, a
  line of it 6; the ROM and the BIN 9, the Atari loader's type list, its last line "Atari 2600" 9 again, the 8K boards, a line of
  those 6, each on the board picked (the core's state's first byte), or the folder again after it as after ESC; the 12K, a size of
- one board and no Atari cartridge, 6 at once. nestest=ctl: a control, the FDS expected listed (thirteen entries); nestest=board:
+ one board and no Atari cartridge, 6 at once. nestest=ctl: a control, the FDS expected listed (fifteen entries); nestest=board:
  a control, the A26 picked as CommaVid's expected on the guess's board
 */
 const nesOpt = opts.find((x) => /^nestest(=ctl|=board)?$/.test(x));
@@ -1005,7 +1020,7 @@ if (nesOpt && !engine) {
 	const K4 = [1, 14], K8 = [2, 8, 9, 12, 13, 15, 16, 17, 18];
 	const items = [['BAD.A26', 4, "Not a 2600 cartridge's size"], ['BAD.GB', 4, 'GB: bad header checksum'], ['BAD.GBC', 4, 'GB: for Game Boy Color only'],
 		['BAD.NES', 4, 'Not an iNES file'], ['GAME.A26', 9, , K4, 1], ['GAME.BIN', 9, , K8, 1], ['GAME.GB', 6], ['GAME.GBC', 6], ['GAME.NES', 6], ['GAME.ROM', 9, , K8, -1], ['GAME12.ROM', 6, , [5], 0],
-		['tiny.nes', 6], ['GAME.A26', 9, , K4, 0], ['GAME.BIN', 9, , K8, 0], ['GAME.ROM', 9, , K8, 8]], names = items.slice(0, 12).map((x) => x[0]);
+		['GB.ROM', 6], ['NES.BIN', 6], ['tiny.nes', 6], ['GAME.A26', 9, , K4, 0], ['GAME.BIN', 9, , K8, 0], ['GAME.ROM', 9, , K8, 8]], names = items.slice(0, 14).map((x) => x[0]);
 	const kind = () => mcu.sram[symbolAt('cart_ram') - 0x20000000 + 44352];	// (arena.h's AR_NES_HEAP: the core's state, the board its first byte)
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 	items.forEach(([name, answer, message, boards, line]) => {
@@ -1020,7 +1035,7 @@ if (nesOpt && !engine) {
 		rd(0x01, answer, `OPEN_ITEM on ${name}: ${{ 4: 'an error', 6: 'the launch', 9: 'a type list' }[answer]}`);
 		if (message) text(0x02, message + '\0', `${name}'s message`);
 		if (answer === 9) {
-			if (!/A26$/.test(name)) { const l = pickCands(8192); pickList(l, name); cmdN(0x00, pickLines(l).length - 1, 100000); }		// (8K: nine boards' byte patterns looked for)
+			if (!/A26$/.test(name)) { const l = pickCands(8192, bigPat); pickList(l, name); cmdN(0x00, pickLines(l).indexOf(VCS_TYPES[0]), 100000); }		// (8K: nine boards' byte patterns looked for)
 			pickShown(boards.map((k) => VCS_TYPES[1 + k]), `${name}, the 2600's list`);
 			if (line >= 0) { cmdN(0x00, line, 100000); rd(0x01, 6, `${name} as ${VCS_TYPES[1 + boards[line]].name}: the launch`); }
 		}
@@ -1410,7 +1425,7 @@ if (rOpt && !engine) {
 	} else if (name === 'pickwrite') {
 		// (fs=flashfs-pick.img: PICK_NAMES.) R008.BIN has no header: the type list (pickList), the type picked in the
 		// record's byte 15; H45.BIN's header says its type: 0 there
-		const b8 = pickCands(8192), pr = opts.some((x) => x.startsWith('pickrec=')), nf = PICK_NAMES.length;
+		const b8 = pickCands(8192, (p) => R008[p] ?? bigPat(p)), pr = opts.some((x) => x.startsWith('pickrec=')), nf = PICK_NAMES.length;
 		remember(1, 1, '', 'R: on');
 		writes(1, 0, {}, 'R: on');
 		const pick = (t, count, sector, what) => {
@@ -2369,8 +2384,8 @@ if (bigOpt && !engine) {
 	// to F111.CAR, then files without a header, R016.ROM to R128.ROM), or fs=flashfs-pick.img (PICK_NAMES: a CAR named
 	// .BIN, H45.BIN, and one named .ROM, H33.ROM: each opened at once as its header says; files without one: R008.BIN, 8K,
 	// made as a Low bank 8K image; R002.BIN, 2K; R003.ROM, 3K; R016.CAR, R016.ROM's bytes named .CAR; R040.ROM, 40K;
-	// R256.ROM, 256K; and W016.CAR, 16K that starts with type 2's CAR header): bigcart= that type, or the file's key: rom16,
-	// rom32, rom64, rom128, rom256, bin8, bin2, rom3, car16, rom40, wcar16; hbin45, hrom33. A file without a header: with
+	// R256.ROM, 256K; W064.ROM, 64K with its start block in its first 8K; and W016.CAR, 16K that starts with type 2's CAR header): bigcart= that type, or the file's key: rom16,
+	// wil64, rom32, rom64, rom128, rom256, bin8, bin2, rom3, car16, rom40, wcar16; hbin45, hrom33. A file without a header: with
 	// a type of its size here the type list (pickList: its rows' names, "Atari 2600" the last), then OPEN_ITEM of the row of pick=T
 	// (default the first: the guess; rom256 with rightslot: J(atari)Cart 256K, the one allowed), and the cartridge must be that
 	// type; with none the guess's refusal (rightslot on a 400/800, BIGCART_MSG_SLOT: rom40's Bounty Bob), or with no type of the
@@ -2385,7 +2400,7 @@ if (bigOpt && !engine) {
 		[50, 64], [51, 128], [52, 32], [54, 128], [55, 256], [56, 512], [57, 2], [58, 4],
 		[21, 8], [53, 8], [59, 4], [67, 64], [69, 32], [70, 64], [104, 8], [105, 16], [106, 32], [107, 64], [108, 128], [109, 256], [110, 512], [111, 1024]];
 	const RAW = { bin2: [2, 'R002.BIN'], bin8: [8, 'R008.BIN'], rom3: [3, 'R003.ROM'], rom16: [16, 'R016.ROM'], car16: [16, 'R016.CAR'], wcar16: [16, 'W016.CAR'],
-		rom32: [32, 'R032.ROM'], rom40: [40, 'R040.ROM'], rom64: [64, 'R064.ROM'], rom128: [128, 'R128.ROM'], rom256: [256, 'R256.ROM'] };
+		rom32: [32, 'R032.ROM'], rom40: [40, 'R040.ROM'], rom64: [64, 'R064.ROM'], wil64: [64, 'W064.ROM'], rom128: [128, 'R128.ROM'], rom256: [256, 'R256.ROM'] };
 	const HDR = { hbin45: [45, 16, 'H45.BIN'], hrom33: [33, 32, 'H33.ROM'] };
 	// (the menu's directory is sorted by name: F104.CAR comes after F10.CAR)
 	const famNames = (fsOpt && fsOpt.endsWith('flashfs-pick.img') ? PICK_NAMES
@@ -2401,10 +2416,13 @@ if (bigOpt && !engine) {
 			// (its bytes: the pattern, 0 at the place the OS reads as $9FFC; R008.BIN a start address there, $8010 at $9FFE.)
 			// None here: no list (cands null), the guess's refusal (want below), or no type: 'size'.
 			// RESUME: no list, pickrec's type if one of the size's here, else the guess
-			const [k, file] = RAW[name], cands = name === 'wcar16' ? [] : pickCands(k * 1024), rec = optNum('pickrec', 0);
+			// The start block ($A010, 0, 4, $A010) at the end of R016 to R128, of W064.ROM's first 8K; the others have none
+			const [k, file] = RAW[name], raw = k === 8 ? R008 : { 0x1ffc: 0 };
+			if (/^(rom16|car16|rom32|rom64|wil64|rom128)$/.test(name)) [0x10, 0xa0, 0, 4, 0x10, 0xa0].forEach((b, i) => { raw[(name === 'wil64' ? 8192 : k * 1024) - 6 + i] = b; });
+			const cands = name === 'wcar16' ? [] : pickCands(k * 1024, (p) => raw[p] ?? bigPat(p)), rec = optNum('pickrec', 0);
 			const pick = optNum('pick', resume && cands.some((t) => t.type === rec) ? rec : !resume && cands.length ? cands[0].type : bcGuess(k)), row = cands.length ? pickLine(cands, pick) : -1;
 			if (!resume && cands.length && row < 0) throw new Error(`pick=${pick}: not in ${file}'s type list here`);
-			famBT = { idx: at(file), file, size: k * 1024, type: pick, pick, cands: cands.length ? cands : null, row, raw: k === 8 ? { 0x1ffc: 0, 0x1ffe: 0x10, 0x1fff: 0x80 } : { 0x1ffc: 0 },
+			famBT = { idx: at(file), file, size: k * 1024, type: pick, pick, cands: cands.length ? cands : null, row, raw,
 				want: name === 'wcar16' ? 'carsize' : pick ? '' : 'size' };
 			bcHdr = 0;
 		} else if (HDR[name]) famBT = { idx: at(HDR[name][2]), file: HDR[name][2], size: HDR[name][1] * 1024, type: HDR[name][0], car: HDR[name][0] };
@@ -2444,7 +2462,6 @@ if (bigOpt && !engine) {
 	// (the file's own bytes: a CAR's as run_tests.sh made it for its header's type, car; a file without a header's: raw)
 	const car = famBT ? famBT.car : 0, carLlo = [21, 53, 59].includes(car);
 	const zeroAt = car && cartModel(car, BT.size, () => 0, false).lo ? (car === 18 ? 0x4ffc : carLlo ? BT.size - 4 : 0x1ffc) : -1;
-	const bigPat = (p) => (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff;
 	const BIGPAT = bcFile ? (p) => bcFile[16 + p] : XCHK ? (p) => XCHK[p] ?? 0 : famBT && famBT.raw ? (p) => famBT.raw[p] ?? bigPat(p)
 		: (p) => (p === zeroAt ? 0 : carLlo && p === zeroAt + 2 ? 0x10 : carLlo && p === zeroAt + 3 ? 0xa0 - (BT.size >> 8) : bigPat(p));
 	// (nothing of the image is kept in RAM: every byte the preflight reads is a flash read)
@@ -3689,6 +3706,7 @@ if (diagCmd && diagOpt) {
 // rightslot on a 400/800 (a cartridge in the 800's right slot, RD4 high at the cart's start) the list has only the
 // types that leave $8000-$9FFF to that cartridge, OSS 034M first
 if (opts.includes('cart16')) {
+	const big16 = (p) => (p === 0x1ffc ? 0 : 0xff);	// BIG16K.ROM
 	const answer = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
 	for (const [n, what] of [[0, 'ALPHA.CAR (8K)'], [1, 'BIG16K.ROM (16K)']]) {
 		// (the directory again each time: a loaded image overwrites it)
@@ -3696,12 +3714,12 @@ if (opts.includes('cart16')) {
 		answer(0x01, 0, 'READ_CUR_DIR status');
 		add({ addr: 0xd500, region: 'cctl', rw: 0, data: n });
 		command(0x00, 20000);
-		if (n) { pickList(pickCands(16384), what); add({ addr: 0xd500, region: 'cctl', rw: 0, data: 0 }); command(0x00, 20000); }
+		if (n) { const l = pickCands(16384, big16); pickList(l, what); add({ addr: 0xd500, region: 'cctl', rw: 0, data: pickLine(l, l[0].type) }); command(0x00, 20000); }	// (no start block: after "Atari 2600")
 		answer(0x01, 1, `OPEN_ITEM ${what}: opened`);
 	}
 	// launch16 (where the first row shows $8000-$9FFF: not with a right slot cartridge): ACTIVATE, and the 16K
 	// cartridge maps: RD4 and RD5 driven high. On an XL/XE whatever RD4 read at the cart's start
-	if (opts.includes('launch16') && pickCands(16384)[0].lo) {
+	if (opts.includes('launch16') && pickCands(16384, big16)[0].lo) {
 		add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff });	// ACTIVATE_CART
 		for (let i = 0; i < 64; i++) add(idle(i));
 		add({ addr: 0x0600, region: 'ram', rw: 1, action: () => ([RD4, RD5].every((g) => mcu.gpio[g].outputEnable && mcu.gpio[g].outputValue) ? null : `the 16K cartridge: RD4 ${mcu.gpio[RD4].outputEnable ? (mcu.gpio[RD4].outputValue ? 'high' : 'low') : 'not driven'}, RD5 ${mcu.gpio[RD5].outputEnable ? (mcu.gpio[RD5].outputValue ? 'high' : 'low') : 'not driven'}: want both driven high`) });

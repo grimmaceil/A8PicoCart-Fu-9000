@@ -33,7 +33,8 @@ cp "$OUT/ALPHA.CAR" "$OUT/PACMAN.CAR"; cp "$OUT/SHORT.ATR" "$OUT/DISK1.ATR"; cp 
 # and 8K of graphics, the pattern's bytes: no game of anyone's), BAD.NES (ALPHA.CAR's bytes: an Atari cartridge
 # renamed), GAME.ROM and GAME.BIN (8K without a header), GAME12.ROM (12K: a 2600's size alone), GAME.FDS and GAME.NSF (not listed); GAME.GB and GAME.GBC (32K, no
 # mapper, the header's sum right), GAME.A26 (4K), and what the menu refuses: BAD.GB (no such sum), BAD.GBC (for the colour
-# machine alone, $C0), BAD.A26 (ALPHA.CAR: no 2600 cartridge's size)
+# machine alone, $C0), BAD.A26 (ALPHA.CAR: no 2600 cartridge's size). By their bytes, whatever the name (v0.3.24): NES.BIN (GAME.NES's), GB.ROM
+# (GAME.GB's with the logo's first bytes)
 python3 - "$OUT" <<'PY'
 import sys
 o = sys.argv[1] + '/'
@@ -48,11 +49,14 @@ open(o + 'GAME.NSF', 'wb').write(b'NESM\x1a\x01' + bytes(122) + pat[:8192])
 for n, colour in (('GAME.GB', 0), ('GAME.GBC', 0x80), ('BAD.GBC', 0xC0)):
     h = pat[0x134:0x143] + bytes((colour, 0, 0, 0, 0, 0, 0, 0, 0, 0))
     open(o + n, 'wb').write(pat[:0x134] + h + bytes((-sum(h) - 25 & 255,)) + pat[0x14E:])
+g = open(o + 'GAME.GB', 'rb').read()
+open(o + 'GB.ROM', 'wb').write(g[:0x104] + bytes.fromhex('CEED6666CC0D000B') + g[0x10C:])
+open(o + 'NES.BIN', 'wb').write(open(o + 'GAME.NES', 'rb').read())
 open(o + 'BAD.GB', 'wb').write(pat)
 open(o + 'GAME.A26', 'wb').write(pat[:4096])
 PY
 cp "$OUT/ALPHA.CAR" "$OUT/BAD.NES"; cp "$OUT/ALPHA.CAR" "$OUT/BAD.A26"
-( cd "$OUT" && ./mkflashfs "$HERE/sim/flashfs-n.img" GAME.NES tiny.nes BAD.NES GAME.ROM GAME.BIN GAME12.ROM GAME.FDS GAME.NSF GAME.GB GAME.GBC GAME.A26 BAD.GB BAD.GBC BAD.A26 > /dev/null )
+( cd "$OUT" && ./mkflashfs "$HERE/sim/flashfs-n.img" GAME.NES tiny.nes BAD.NES GAME.ROM GAME.BIN GAME12.ROM GAME.FDS GAME.NSF GAME.GB GAME.GBC GAME.A26 BAD.GB BAD.GBC BAD.A26 NES.BIN GB.ROM > /dev/null )
 # flashfs-big.img: seven made-up cartridges over 128K (CAR types 30, 31, 32, 42, 61, 64, 75:
 # bigcart.h), each payload byte BIGPAT of its place (bus_sim.mjs has the same
 # rule, so no file of anyone's is needed)
@@ -82,7 +86,7 @@ PY
 # flashfs-fam.img: a made-up CAR of every type up to 128K and of the new larger ones (bigcart.h: the 400/800 serves
 # them all with one engine), F01.CAR to F111.CAR, and four files without a header (16K; 32K, 64K, 128K: XEGS by
 # size). The same pattern; where the type shows $8000-$9FFF at power-on, 0 at the place the OS reads as $9FFC
-# (the 400/800's patch: docs/DEVELOPMENT.md)
+# (the 400/800's patch: docs/DEVELOPMENT.md). Those without a header end in a start block, as a dump of their guess does
 python3 - "$OUT" <<'PY'
 import sys
 pat = lambda p: (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff
@@ -105,6 +109,7 @@ for t, k in FAM:
 for k in (16, 32, 64, 128):
     body = bytearray(pat(p) for p in range(k * 1024))
     body[0x1ffc] = 0
+    body[-6:] = bytes([0x10, 0xa0, 0, 4, 0x10, 0xa0])
     names.append('R%03d.ROM' % k)
     open('%s/%s' % (sys.argv[1], names[-1]), 'wb').write(body)
 open(sys.argv[1] + '/fam.list', 'w').write('\n'.join(names))
@@ -119,7 +124,8 @@ PY
 # a right slot cartridge none: its refusal), 256K (R256.ROM: with a right slot cartridge J(atari)Cart alone, never
 # started unpicked: the list, with the 2600's line); and W016.CAR, "CART" with type 2's header but 16K in all
 # (16 + 16K wanted: "CAR file is wrong size", not the list). The same pattern; 16K and over 0 at the place the OS reads
-# as $9FFC
+# as $9FFC. The start block (v0.3.24): R016.CAR's as R016.ROM's; W064.ROM, 64K, has it at the end of its first 8K, where the 8K
+# banks' types show it at power-on (Williams first of them); the others none
 python3 - "$OUT" <<'PY'
 import sys
 pat = lambda p: (((p * 131) ^ ((p >> 9) * 29) ^ ((p >> 13) * 7)) + 0x35) & 0xff
@@ -132,14 +138,17 @@ body = bytearray(pat(p) for p in range(8192))
 body[0x1ffc] = 0
 body[0x1ffe:0x2000] = bytes([0x10, 0x80])
 open(sys.argv[1] + '/R008.BIN', 'wb').write(body)
-for k, name in ((2, 'R002.BIN'), (3, 'R003.ROM'), (16, 'R016.CAR'), (40, 'R040.ROM'), (256, 'R256.ROM')):
+for k, name in ((2, 'R002.BIN'), (3, 'R003.ROM'), (16, 'R016.CAR'), (40, 'R040.ROM'), (64, 'W064.ROM'), (256, 'R256.ROM')):
     body = bytearray(pat(p) for p in range(k * 1024))
     if k >= 16:
         body[0x1ffc] = 0
+    if k in (16, 64):
+        at = 0x3ffa if k == 16 else 0x1ffa
+        body[at:at + 6] = bytes([0x10, 0xa0, 0, 4, 0x10, 0xa0])
     open('%s/%s' % (sys.argv[1], name), 'wb').write(body)
 open(sys.argv[1] + '/W016.CAR', 'wb').write(b'CART' + (2).to_bytes(4, 'big') + bytes(8) + bytes(pat(p) for p in range(16368)))
 PY
-"$OUT/mkflashfs" "$HERE/sim/flashfs-pick.img" "$OUT/H33.ROM" "$OUT/H45.BIN" "$OUT/R002.BIN" "$OUT/R003.ROM" "$OUT/R008.BIN" "$OUT/R016.CAR" "$OUT/R040.ROM" "$OUT/R256.ROM" "$OUT/W016.CAR" > /dev/null
+"$OUT/mkflashfs" "$HERE/sim/flashfs-pick.img" "$OUT/H33.ROM" "$OUT/H45.BIN" "$OUT/R002.BIN" "$OUT/R003.ROM" "$OUT/R008.BIN" "$OUT/R016.CAR" "$OUT/R040.ROM" "$OUT/R256.ROM" "$OUT/W016.CAR" "$OUT/W064.ROM" > /dev/null
 # flashfs-16.img: the 8K CAR and a 16K ROM (all $FF, no header: the type
 # list), for the right slot test: on an 800 with a cartridge there, the
 # list has only the 16K types that leave $8000-$9FFF to it
