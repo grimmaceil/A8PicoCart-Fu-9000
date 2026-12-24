@@ -25,7 +25,7 @@
 # measurement's fm_* functions too, USB 'M': removed then, for RAM.)
 # The engine (bc800.S; both machines' from v0.2.19) runs with nothing beside
 # it from the menu's start of a cart to the cart's button: the read loop on
-# core 0 (bc_read8, bc_read16) and the bank side on core 1 (bc8_bank for a
+# core 0 (bc_read8, bc_read16; a 400/800's bc_ras8, bc_ras16) and the bank side on core 1 (bc8_bank for a
 # 400/800, bc8_bankx for an XL/XE: in flash, where bigcart_park copies the
 # machine's one from to core 1's RAM bank: position-independent, so the
 # rules below are checked on them where they are). They are held to more:
@@ -54,7 +54,7 @@ set -eo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -d "$HOME/opt/arm-gnu/bin" ] && export PATH="$HOME/opt/arm-gnu/bin:$PATH"
 ELF="${1:-$HERE/../build/a8_pico_cart.elf}"
-NEED="bc_ssi bc_leave bc8_preflight bc8_enter bc_xex_enter bc_read8 bc_read16"
+NEED="bc_ssi bc_leave bc8_preflight bc8_enter bc_xex_enter bc_read8 bc_read16 bc_ras8 bc_ras16"
 CONTROL="bigcart_load"
 
 DIS="$(mktemp)"
@@ -117,6 +117,12 @@ RULES = {
         load=[r'ldr\tr[0-3], \[r4, #4\]', r'ldr\tr6, \[sp, #0\]', r'ldr\tr[23], \[r[67], r2\]', r'ldr\tr2, \[r6, #68\]', r'ldrb\tr2, \[r[23], r0\]', r'ldr\tr[01], \[pc, #\d+\]'],
         store=[r'str\tr2, \[r4, #16\]', r'strb\tr6, \[r2(, #0)?\]'],
         words={0x00001fff, 0x02001fff, 0x01001fff, 0x03801fff}, once=[]),
+    # a 400/800's timed read loop (v0.3.30): GPIO_IN, the shared pointer, the rows' words (r6, r7), the byte; it writes
+    # GPIO_OUT, D0-D7's direction off (GPIO_OE_CLR) and a byte to the RAM a row names
+    'ras': dict(
+        load=[r'ldr\tr[0-367], \[r4, #4\]', r'ldr\tr6, \[sp, #0\]', r'ldr\tr7, \[r[67], r2\]', r'ldr\tr2, \[r6, #68\]', r'ldrb\tr2, \[r7, r0\]', r'ldr\tr[01], \[pc, #\d+\]'],
+        store=[r'str\tr2, \[r4, #16\]', r'str\tr3, \[r4, #40\]', r'strb\tr0, \[r2, r3\]'],
+        words={0x00001fff, 0x03801fff}, once=[]),
     'bank': dict(
         load=[r'ldr\tr[0-3], \[r4, #4\]', r'ldr\tr[0-7], \[sp, #(0|4|8|12|16|20|24|28|32|36|40|44|48|52|56|60|64|68|72|76|80|84|88|92|96|100)]', r'ldr\tr1, \[r1, #8\]', r'ldr\tr[0-3], \[pc, #\d+\]',
             r'ldr\tr[12], \[r5(, #0)?\]', r'ldmia\tr2!, \{r0, r1\}', r'ldr\tr2, \[r3, (r0|#0|#68)\]', r'ldr\tr3, \[r2, r1\]', r'ldr\tr3, \[r3, (r2|#0)\]', r'ldr\tr2, \[r[02], #8\]', r'ldr\tr1, \[r1, #0\]', r'ldr\tr3, \[r1, #72\]', r'ldmia\tr1!, \{r0, r2, r6\}',
@@ -161,6 +167,7 @@ def check(f, kind):
     return bad
 fails = 0
 for f, kind, what in (('bc_read8', 'read', 'GPIO, the shared pointer, the row and the byte'), ('bc_read16', 'read', 'GPIO, the shared pointer, the row and the byte'),
+        ('bc_ras8', 'ras', 'GPIO, the shared pointer, the row and the byte'), ('bc_ras16', 'ras', 'GPIO, the shared pointer, the row and the byte'),
         ('bc8_bank', 'bank', 'GPIO, its SysTick, its parameters and the shared pointer'), ('bc8_bankx', 'bank', 'GPIO, its SysTick, its parameters and the shared pointer'),
         ('xex_ahead', 'ahead', 'GPIO, the inter-core FIFO, its SysTick, its parameters, the list and its line')):
     bad = check(f, kind)

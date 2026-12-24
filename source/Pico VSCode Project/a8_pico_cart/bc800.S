@@ -495,6 +495,172 @@
 	BC8_READ	bc_read16, 1
 
 @ =========================================================================
+@ core 0 on a 400/800: THE TIMED READ LOOP (2026-12-24; docs/superpowers/specs/2026-12-24-cartridge-engine-214-design.md), at the
+@ cartridges' own clock: 214.3 MHz, 4.667 ns a cycle, a bus cycle 119.7 of them, the flash at 107.1, a byte from it 50-52 (X).
+@ It doesn't look for a moved address: every bus cycle has ONE sample of it, RAS_AT cycles after the poll that sees pin S low
+@ (where the menu's scan starts: 180 ns), then the lookup, the load, the byte. Whether the cycle is the cart's isn't asked
+@ first: a load for nothing is thrown away, and D0-D7's direction is core 1's. From the sample to the byte on D0-D7:
+@   ldr 1, ands adds lsrs lsls 4, ldr 2, ldrb X, lsls str 2 = 9 + X; two selects: lsls bcc 2-3 more
+@ and 0-2 for the poll that sees the fall. The address 180 ns after PHI2's fall: the byte 75-90 ns before the next.
+@ The cycle, from that poll: D0-D7 inputs 5 on (this core always sees the fall; core 1 may be in a flash read); the shared
+@ pointer RAS_AT - 2 on (core 1's store of a switch by data is 15 after the fall at the latest); the sample. After the byte: R/W:
+@ a write goes on at _wr; a byte from flash: the polls for the fall, 10 cycles before it at the least; one from RAM: polls for
+@ an address that comes late (a new lookup), then those.
+@ r0 the sample, then its A0-A12; r1 (lr) 0x1fff; r2 the piece's place, the byte; r3 the sample after it; r4 SIO; r5 16 or 0
+@ (the CAR header); r6 the bank's row (r7 \two: $A000-$BFFF's); r7 the piece's word; r8 D0-D7; r10
+@ A0-A12, R/W, S4, S5; sp the shared pointer's address
+#define RAS_AT		38
+	.macro	RAS_BYTE name, row
+	ands	r0, r1					@ A0-A12
+	BC8_PIECE
+	ldr	r7, [\row, r2]
+	ldrb	r2, [r7, r0]			@ the byte (the core waits for the flash)
+	lsls	r2, r2, #13
+	str	r2, [r4, #GPIO_OUT]
+	.endm
+@ void \name(uint32_t **shared, uint32_t hdr)
+	.macro	RAS_READ name, two
+	.section	.ram_deferred.\name, "ax", %progbits
+	.align	2
+	.global	\name
+	.thumb_func
+	.type	\name, %function
+\name:
+	mov	sp, r0
+	movs	r5, r1
+	movs	r4, #0xd0
+	lsls	r4, r4, #24				@ SIO
+	ldr	r1, =0x00001fff
+	mov	lr, r1
+	movs	r0, #0xff
+	lsls	r0, r0, #13
+	mov	r8, r0
+	ldr	r0, =0x03801fff
+	mov	r10, r0
+@ ---- pin S high: its fall, polls 3 cycles apart ----
+.L\name\()_high:
+	.rept	12						@ (36 cycles: from the byte to the fall are 23 at the most)
+	ldr	r3, [r4, #GPIO_IN]
+	lsls	r3, r3, #10				@ C = pin S
+	bcc	.L\name\()_fell
+	.endr
+	b	.L\name\()_high
+.L\name\()_fell:
+	mov	r3, r8
+	str	r3, [r4, #OE_CLR]			@ the cycle is over: D0-D7 inputs
+	.rept	9						@ 6 cycles from the poll to here
+	nop
+	.endr
+.L\name\()_put:						@ (from a write: 15)
+	.rept	RAS_AT - 17 - 2 * \two
+	nop
+	.endr
+	ldr	r6, [sp]				@ the bank's row: the shared pointer
+	.if	\two
+	movs	r7, r6
+	adds	r7, #ROW2				@ $A000-$BFFF's
+	.endif
+	ldr	r0, [r4, #GPIO_IN]			@ THE SAMPLE
+.L\name\()_new:
+	.if	\two
+	lsls	r3, r0, #7				@ C = S5
+	bcc	5f
+	RAS_BYTE	\name, r6
+	b	.L\name\()_post
+5:	RAS_BYTE	\name, r7
+	.else
+	RAS_BYTE	\name, r6
+	.endif
+@ ---- the byte is out ----
+.L\name\()_post:
+	ldr	r3, [r4, #GPIO_IN]
+	lsls	r2, r3, #9				@ C = R/W
+	bcc	.L\name\()_wr
+	lsls	r2, r7, #3				@ C: the piece is in RAM (0x20......)
+	bcc	.L\name\()_high
+@ from RAM: early in the cycle. An address (or select) that moves now: its byte. 7 polls 6 apart, to some 100 cycles after the fall
+	movs	r2, r3
+	ands	r2, r1
+	cmp	r2, r0
+	bne	.L\name\()_late
+	mov	r7, r10
+	.rept	7
+	ldr	r0, [r4, #GPIO_IN]
+	lsls	r2, r0, #10
+	bcc	.L\name\()_fell
+	movs	r2, r0
+	eors	r2, r3
+	tst	r2, r7
+	bne	.L\name\()_late0
+	.endr
+	b	.L\name\()_high
+.L\name\()_late0:
+	movs	r3, r0
+.L\name\()_late:
+	movs	r0, r3
+	.if	\two
+	movs	r7, r6
+	adds	r7, #ROW2
+	.endif
+	b	.L\name\()_new
+@ ---- a write (r3: the sample with R/W low) ----
+@ To RAM in the view, the select low: r2 = that 8K's place; anything else: the fall. Polls 3 cycles apart, four registers in turn:
+@ the sample three before the one with pin S low (9 cycles, 42 ns) has the 6502's byte and its address
+.L\name\()_wr:
+	lsls	r2, r3, #7				@ C = S5, N = S4
+	.if	\two
+	bcc	1f
+	bmi	9f
+	ldr	r2, [r6, #ROW_RAM]
+	b	2f
+1:	adds	r6, #ROW2
+	ldr	r2, [r6, #ROW_RAM]
+2:
+	.else
+	bcs	9f
+	ldr	r2, [r6, #ROW_RAM]
+	.endif
+	cmp	r2, #0
+	bne	1f
+9:	b	.L\name\()_high
+1:	ldr	r0, [r4, #GPIO_IN]
+	movs	r3, r0
+	movs	r6, r0
+	movs	r7, r0
+3:	ldr	r0, [r4, #GPIO_IN]
+	lsls	r1, r0, #10				@ C = pin S
+	bcc	4f
+	ldr	r3, [r4, #GPIO_IN]
+	lsls	r1, r3, #10
+	bcc	5f
+	ldr	r6, [r4, #GPIO_IN]
+	lsls	r1, r6, #10
+	bcc	6f
+	ldr	r7, [r4, #GPIO_IN]
+	lsls	r1, r7, #10
+	bcs	3b
+	b	8f
+4:	movs	r0, r3
+	b	7f
+5:	movs	r0, r6
+	b	7f
+6:	movs	r0, r7
+8:	nop
+	nop
+7:	mov	r1, lr						@ 7 cycles from the poll, each way
+	movs	r3, r0
+	ands	r3, r1
+	lsrs	r0, r0, #13				@ D0-D7
+	strb	r0, [r2, r3]
+	b	.L\name\()_put
+	.pool
+	.size	\name, . - \name
+	.endm
+
+	RAS_READ	bc_ras8, 0
+	RAS_READ	bc_ras16, 1
+
+@ =========================================================================
 @ core 1: the bank side. Position-independent, in flash: bigcart.c copies
 @ bc8_bank_start..bc8_bank_end (an XL/XE: bc8_bankx_...) to the RAM bank at
 @ 0x20040000, fills in the parameters at its end (bc8_bank_par) and starts

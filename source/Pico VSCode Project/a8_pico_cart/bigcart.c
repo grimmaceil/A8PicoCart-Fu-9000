@@ -339,6 +339,8 @@ _Static_assert(BC8_ROW_RAM * 4 == 68 && BC8_ROW_FLAGS * 4 == 72 && BC8_ROW_WORDS
 
 void bc_read8(uint32_t **shared, uint32_t hdr) __attribute__((noreturn));
 void bc_read16(uint32_t **shared, uint32_t hdr) __attribute__((noreturn));
+void bc_ras8(uint32_t **shared, uint32_t hdr) __attribute__((noreturn));	// a 400/800's
+void bc_ras16(uint32_t **shared, uint32_t hdr) __attribute__((noreturn));
 extern const uint8_t bc8_bank_start[], bc8_bank_par[], bc8_bank_end[], bc8_bankx_start[], bc8_bankx_par[], bc8_bankx_end[];
 // core 1's parameters, where its code has them in its RAM bank
 static inline bc8_bank_t *bc8_par(void) { return (bc8_bank_t *)(BC8_BANK_AT + (uint32_t)(ras_mode ? bc8_bank_par - bc8_bank_start : bc8_bankx_par - bc8_bankx_start)); }
@@ -364,6 +366,11 @@ static void BC_RAM(bc8_enter)(uint32_t loop, uint32_t **shared, uint32_t hdr, vo
 	xip_ctrl_hw->flush = 1;				// the cache empty: nothing read at another clock, or of another file's time, is in it
 	(void)xip_ctrl_hw->flush;			// (a read waits until it is)
 	*go = 1;
+	if (ras_mode) {
+		if (loop)
+			bc_ras16(shared, hdr);
+		bc_ras8(shared, hdr);
+	}
 	if (loop)
 		bc_read16(shared, hdr);
 	bc_read8(shared, hdr);

@@ -157,7 +157,7 @@ SECTIONS
            a cartridge, an XEX or CAS, a video, a console's game; RESUME, MOUNT_ATR_400, NO_CART). ACTIVATE copies
            nothing: a 400/800's OS wants bank 3's RAM 0.18 ms after the menu's jump. The video's holds vt_irq:
            replaced only with SIO_IRQ_PROC0's handler removed (video_run's and game_run's ends) */
-        .ov_cart { __slot_ov_cart = .; *(.ram_deferred.bc8_enter) *(.ram_deferred.bc_read8) *(.ram_deferred.bc_read16) }
+        .ov_cart { __slot_ov_cart = .; *(.ram_deferred.bc8_enter) *(.ram_deferred.bc_read8) *(.ram_deferred.bc_read16) *(.ram_deferred.bc_ras8) *(.ram_deferred.bc_ras16) }
         .ov_feed { __slot_ov_feed = .; *(.ram_deferred.bc_xex_enter) *(.ram_deferred.feed_XEX_loader*) *(.ram_deferred.emulate_bank3) }
         .ov_disks { __slot_ov_disks = .; *(.ram_deferred.atr400_core1) *(.ram_deferred.emulate_atr400*) }
         .ov_video { __slot_ov_video = .; *(.ram_deferred.video_core1) *(.ram_deferred.emulate_video*) *(.time_critical.vt_irq) }
