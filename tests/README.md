@@ -1259,7 +1259,7 @@ writes, and answers the menu's `$D5DF` command handshake.
     loop's 55, and the runs at 140 and 180 ns pass with it too. `buf16`
     with the build that has the buffer (`BIGCART_BUF16=1 ./build.sh`).
     Checked in every run: the preflight, the menu after it and the loops at
-    the one clock, 250 MHz and 1.10 V (the regulator's register), the launch line
+    the one clock, 250 MHz and 1.15 V (the regulator's register), the launch line
     at $D5A0; that both loops **run alone**: each PC in its own code,
     interrupts off, core 0 reading GPIO_IN, RAM and the uncached XIP
     window and writing GPIO_OUT only, core 1 reading GPIO_IN, its SysTick
