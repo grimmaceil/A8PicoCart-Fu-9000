@@ -11,8 +11,7 @@ Licences: `doc/GPL2` (InfoNES, GPL version 2), `LICENSE` (pico-infonesPlus,
 GPL version 3: its top-level `LICENSE`). Both stay here, beside the files
 they cover (`LICENSE` byte for byte upstream's; `doc/GPL2` the same text,
 stored by git with LF line ends, upstream's with CRLF), not in a top-level
-folder: the repository has no licence of its own (the owner's to decide),
-and a copy elsewhere could be read as one. InfoNES v0.93J's terms are in
+folder: the repository's own LICENSE is MIT and doesn't cover them (`NOTICE`). InfoNES v0.93J's terms are in
 upstream's `infones/doc/readme.html` (not copied): "GPL2", no "or later".
 
 ## The files

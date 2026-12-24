@@ -10,7 +10,10 @@ From the original A8PicoCart manual (revision 3, 30/9/2023):
   https://github.com/robinhedwards/A8PicoCart. If you build an A8PicoCart,
   his project page has his donation link.
 - XEX loader and OS modifications by Jonathan Halliday (flashjazzcat at
-  atariage). The fork still uses his XEX loader.
+  atariage). The fork still uses his XEX loader, first published in the
+  Ultimate Cart: https://github.com/robinhedwards/UltimateCart. Part of the
+  firmware comes from Robin Edwards's UnoCart:
+  https://github.com/robinhedwards/UnoCart
 - Altirra LLE OS used with permission from Avery Lee (phaeron at atariage).
   The fork's disk mode no longer installs it (it traps the computer's own OS
   instead), but the original's ATR mode was built on it.
@@ -48,7 +51,8 @@ From the original A8PicoCart manual (revision 3, 30/9/2023):
 - **InfoNES** by Jay Kumogata (Jay's Factory): the NES emulator. Its
   v0.93J files are under the GNU GPL version 2 (its `readme.html`: "GPL2").
   His repository, with a later version:
-  https://github.com/jay-kumogata/InfoNES
+  https://github.com/jay-kumogata/InfoNES. It is based on pNesX by Racoon,
+  NesterJ and nester by Darren Ranalli, and DarcNES by Alastair Bridgewater.
 - **pico-infones** by Shuichi Takano: InfoNES on the Raspberry Pi Pico
   (GPL version 3): https://github.com/shuichitakano/pico-infones
 - **pico-infonesPlus** by Frank Hoedemakers and PicoPlus-devel, where the
