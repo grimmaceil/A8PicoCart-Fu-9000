@@ -7,7 +7,7 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch `fu9000`. Everything is merged back into it, `release-rc` and the NES version too, and the local `main` follows it (some 300 commits ahead of GitHub's `main`, **not pushed**) |
 | Newest build | **v0.3.29**, commit `14e2f6b`, UF2 md5 `e60c7d1c`: v0.3.28 (the flash's clock pin at 4 mA, slow edges) with the branch `zoom` merged in: Master System games and the aspect view. State: [TEST-LOG.md](TEST-LOG.md) |
-| On the user's cart | **v0.3.Z3** (md5 `0547c7b4`), flashed 2026-12-24 on their word; the twelve Master System games in `/SMS` |
+| On the user's cart | **v0.3.29**, flashed 2026-12-24 on their word for a quick test, 251 files the same; next, on their word, the released v0.3 for the long BIGRAND108 run. The twelve Master System games in `/SMS` |
 | Last build the user tried | v0.3.Z3 on the 800 (2026-12-24): Master System games "seem to run well"; BIGRAND108 one BAD SUM between PASS $17 and $35, then a crash, the screen still, with random characters ([Open](#open)) |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
 
