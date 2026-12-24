@@ -1,5 +1,9 @@
 # A8PicoCart Fu 9000: the docs
 
+The fork began by making the cart run on an Atari 400/800. **That was just the beginning:** it is a
+cartridge, drive, printer and video player for every Atari 8-bit computer now, and plays games of three
+other consoles.
+
 **Start a session with [HANDOFF.md](HANDOFF.md):** the scope, where things stand, what is open, the
 user's decisions. A fact has one home below; when an old design disagrees with the record, the record
 wins.
@@ -9,7 +13,7 @@ wins.
 | Doc | For |
 |---|---|
 | [HANDOFF.md](HANDOFF.md) | **Now:** the newest build, what to try, the one open list, the rules, where things are |
-| [400-800-PORT.md](400-800-PORT.md) | each feature's last result on the real machines, the standing decisions, the hardware findings, how each part works, the lessons, credits |
+| [400-800-PORT.md](400-800-PORT.md) | the whole project's record, named after how it began: each feature's last result on the real machines, the standing decisions, the hardware findings, how each part works, the lessons, credits |
 | [TEST-LOG.md](TEST-LOG.md) | every build made for the real machines, newest first: what it changed, its suites, what the user saw |
 | [HARDWARE-TEST.md](HARDWARE-TEST.md) | the list of things to try on the machines |
 | [cart-survey.md](cart-survey.md) | every cartridge type, build by build, and the OS code behind the 800's faults |

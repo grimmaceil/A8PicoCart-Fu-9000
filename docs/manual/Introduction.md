@@ -8,6 +8,10 @@ on a purple Raspberry Pi Pico clone. It is a fork of Robin Edwards'
 [A8PicoCart](https://github.com/robinhedwards/A8PicoCart): the same PCB,
 case and Pico, with new firmware.
 
+The fork began by making the cart run on an Atari 400 and 800. **That was just
+the beginning.** Everything below works on an XL/XE too, and in the source the
+cart plays games of three other consoles.
+
 ![The menu](../../images/manual/menu-root.png)
 
 **The current release is v0.3** (13 December 2026):

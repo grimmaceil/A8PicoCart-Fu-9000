@@ -22,7 +22,7 @@ From the original A8PicoCart manual (revision 3, 30/9/2023):
 
 ## A8PicoCart Fu 9000 (this fork)
 
-- **A8PicoCart Fu 9000** (the Atari 400/800 port, the cartridge engine,
+- **A8PicoCart Fu 9000** (the Atari 400/800 port, where it began; the cartridge engine,
   disks, tapes, the printer and text reader, videos, Remember, bank 3 RAM,
   the tests and the docs) by grimmaceil, developed with Claude (Anthropic):
   https://github.com/grimmaceil/A8PicoCart-Fu-9000

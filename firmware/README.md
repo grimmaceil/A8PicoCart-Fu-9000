@@ -38,8 +38,9 @@ is made again, so it has to be erased once.
 From v0.2.23 or later, flashing is enough: the files stay.
 
 The firmware of A8PicoCart Fu 9000, a fork of Robin Edwards'
-[A8PicoCart](https://github.com/robinhedwards/A8PicoCart) with Atari
-400/800 support, for the same purple Pico clone and PCB as the original.
+[A8PicoCart](https://github.com/robinhedwards/A8PicoCart), for the Atari 400,
+800, XL and XE, on the same purple Pico clone and PCB as the original.
+Running on a 400/800 was just the beginning: [how it grew](../README.md).
 (The cart's USB drive keeps the original's name, `A8-PICOCART`.)
 
 ## Release v0.3 (2026-12-13)

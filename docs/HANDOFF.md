@@ -5,15 +5,15 @@
 
 | | |
 |---|---|
-| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch `fu9000` (some 300 commits ahead of GitHub's `main`, not pushed) |
+| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch `fu9000`. Everything is merged back into it, `release-rc` and the NES version too, and the local `main` follows it (some 300 commits ahead of GitHub's `main`, **not pushed**) |
 | Newest build | **v0.3.25**, commit `395fe18`, UF2 md5 `80b28d54`: on the user's cart, **not tried on an Atari yet** |
 | Last build the user tried | v0.3.24 on the 800 (2026-12-23): Mr. Robot, the console keys and the type list's suggestion right; the 2600's second list not wanted, so v0.3.25 has none |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
 
 ## Scope
 
-One cartridge (a purple Pico clone, RP2040, 16 MB flash) for the Atari 400/800
-and the XL/XE:
+One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit computer, 400 to XE.
+**Running on a 400/800 was just the beginning**; every feature is for the XL/XE as much:
 
 - **The Atari's own:** cartridge images of 64 CAR types, 2K to 4 MB; disks (ATR,
   XFD, ATX; ten in a list, D1: to D4:); XEX to 4 MB; one-part tapes; the printer
@@ -109,6 +109,8 @@ and Remember since 2026-12-01.
   grey, lines 1:1. The 2600: full colour, two POKEY voices.
 - Licence: as open as possible with attribution; the user's own code MIT. An unknown
   licence is credited and linked, not a blocker.
+- **The documents say that the 400/800 was just the beginning** (2026-12-23): lead with what the cart does
+  on every machine.
 - Documents short and current. The older standing decisions (one path, one engine, no
   buffers, never delete the user's files, ...):
   [400-800-PORT.md](400-800-PORT.md#standing-decisions-the-users).

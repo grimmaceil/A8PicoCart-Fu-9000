@@ -1,9 +1,11 @@
 cff-version: 1.2.0
 message: >-
-  A8PicoCart Fu 9000 is a fork of Robin Edwards' A8PicoCart that adds Atari
-  400/800 support. If you refer to it, please cite this fork and the original
+  A8PicoCart Fu 9000 is a fork of Robin Edwards' A8PicoCart. It began with
+  Atari 400/800 support and went on to one cartridge engine for every Atari
+  8-bit computer, disks, a printer and videos, and in the source games of
+  three consoles. If you refer to it, please cite this fork and the original
   A8PicoCart below.
-title: "A8PicoCart Fu 9000: A8PicoCart with Atari 400/800 support"
+title: "A8PicoCart Fu 9000: a multi-cart for the Atari 400, 800, XL and XE"
 type: software
 authors:
   - alias: grimmaceil

@@ -4,6 +4,16 @@
 
 ![A8PicoCart hardware installed in an Atari 800XL](images/atari-800xl-a8picocart.jpg)
 
+**One cartridge for every Atari 8-bit computer, 400 to XE. It began as a fix, to make the A8PicoCart run on
+a 400/800, and that was just the beginning:**
+
+| | |
+|---|---|
+| 27 November 2026 | **The beginning:** the cart runs on the Atari 400 and 800 |
+| 5 December, v0.2.2 (released) | On the XL/XE as on the 400/800: disks through the computer's own OS, ten in a list; a printer to files, a text reader, videos, Remember; cartridges over 128K. 48K for a 32K 400/800 |
+| 13 December, v0.3 (released) | One cartridge engine for all machines: 64 types, 2K to 4 MB. The USB drive no longer damages files |
+| 23 December, v0.3.25 (in the source) | Three more consoles: NES, Game Boy and Atari 2600 games. Programs to 4 MB, videos on NTSC and PAL, cartridge files known by what is in them |
+
 > **In the source, not released: v0.3.25.** It plays games of three
 > consoles on the Atari, picture and sound: [NES](#nes-games) in grey,
 > [Game Boy](#game-boy-games) and [Atari 2600](#atari-2600-games). All
@@ -201,7 +211,7 @@ A8PicoCart (upstream's last firmware, 2023-10-29).
 
 ### The Atari 400 and 800
 
-The original works on the XL/XE only; the fork runs on the 400 and 800
+Where the fork began. The original works on the XL/XE only; the fork runs on the 400 and 800
 too, every feature below included.
 
 - **The bus timing of a 400/800.** On those machines cartridge pin S
@@ -427,6 +437,9 @@ Each feature's last result, machine by machine: [docs/400-800-PORT.md](docs/400-
 - Everything else that is open: [docs/HANDOFF.md](docs/HANDOFF.md#open).
 
 ## The 400/800 port
+
+The fork's first step, and the ground for the rest: the same timing work carries the cartridge engine, the
+videos and the consoles' games on every machine.
 
 **Why the original fails on a 400/800.** On the XL/XE, cartridge pin S is
 PHI2, the clock the cart times every bus cycle from. On a stock 400 or 800,
@@ -753,7 +766,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * Design, hardware and firmware by Robin Edwards (electrotrains at atariage)
 * XEX loader and OS modifications by Jonathan Halliday (flashjazzcat at atariage)
 * Altirra LLE OS used with permision from Avery Lee (phaeron at atariage)
-* A8PicoCart Fu 9000 (this fork: Atari 400/800 support, disk drives, printer, tests, docs) by grimmaceil, developed with Claude (Anthropic)
+* A8PicoCart Fu 9000 (this fork: Atari 400/800 support, the cartridge engine, disk drives, printer, text reader, videos, the consoles' sessions and players, tests, docs) by grimmaceil, developed with Claude (Anthropic)
 * Video player and its converter (tools/a8video) by grimmaceil, developed with Claude (Anthropic); the converter's sound clean-up comes from the author's own atari-diag-cassettes tools/mkhello.py (MIT). video/SAMPLE.A8V is the retained sample clip, credited in video/README.md (behind a spoiler)
 * Carts over 128K from flash (XL/XE): the method follows ziggystar12's flash-served carts in ascrnet's fork (https://github.com/ascrnet/A8PicoCart, PR #1), reimplemented from its description (that code is GPL-3.0; none of it is copied). How the cart types bank: the Atari800 emulator's `DOC/cart.txt` and Altirra's Hardware Reference Manual (behaviour only)
 * NES emulator (in the firmware): InfoNES v0.93J by Jay Kumogata (Jay's Factory; his repository, with a later version: [InfoNES](https://github.com/jay-kumogata/InfoNES); based on pNesX by Racoon, NesterJ and nester by Darren Ranalli, DarcNES by Alastair Bridgewater), ported to the Raspberry Pi Pico by Shuichi Takano ([pico-infones](https://github.com/shuichitakano/pico-infones)), extended by Frank Hoedemakers and PicoPlus-devel ([pico-infonesPlus](https://github.com/PicoPlus-devel/pico-infonesPlus), commit 9be9fbf); its files and every local edit: `source/Pico VSCode Project/a8_pico_cart/nes/infones/UPSTREAM.md`. The NES session, player, views and virtual pad around it by grimmaceil, developed with Claude (Anthropic). The NES mappers from the NESdev wiki's pages; the trak-ball from Atari's CX22 service manual and CX80 manual, the driving controller from the Altirra Hardware Reference Manual (behaviour only)
