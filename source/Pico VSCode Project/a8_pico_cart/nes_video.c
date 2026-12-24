@@ -697,8 +697,9 @@ void NES_RAM(nes_pack)(const uint16_t px[256], uint8_t a[40], uint8_t b[40])	// 
  2 columns to every GTIA pixel, none shared by thirds, and each field's pixel lies exactly over the columns it is the mean of: A's i
  over clocks 2i, 2i + 1: px[48+2i], px[49+2i]; B's a clock on: px[49+2i], px[50+2i] (the last px[208]). Rounded, and B's code, as
  nes_pack's: (lum + 1) >> 1 of (sum + 1) >> 1 is (sum + 3) >> 2, 8 -> 7. Any line of 256 greys in bits 0-3, 4-aligned: the Master
- System's too. One loop for both fields here (no factors, two words a step): 55 cycles a byte pair, nes_pack 91 (counted in the
- disassembly)
+ System's too. Moved an even number of columns a picture, a detail keeps its pixels; an odd number swaps A's pairs and B's, so what the
+ two fields differ by there changes sign every picture: 15 Hz, not 30 (nes_pack's thirds are calm at every 3). One loop for both
+ fields here (no factors, two words a step): 55 cycles a byte pair, nes_pack 91 (counted in the disassembly)
 */
 uint8_t nes_zoom;
 
