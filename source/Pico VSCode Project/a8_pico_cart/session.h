@@ -61,7 +61,8 @@
  * a field makes 2 entries (the top's marker reads, the bottom's), 3 with a VID_START; the ring holds 1,024 (512
  * fields). ns_frame takes a snapshot of vpad_irq.raw after each field it makes (vid_in: the record as last written,
  * the sticks under a line old), and a key newly down there (SKSTAT bit 2, KBCODE) goes to vpad_set (J, T, D a port's
- * device, 1-8 its speed, with CONTROL port 2's: decision 6, kept for the session; in a pause too); vpad_scan makes
+ * device, 1-8 its speed, with CONTROL port 2's: decision 6, kept for the session; in a pause too) and, Z, turns the view
+ * (nes_zoom: the next picture drawn is packed by nes_pack2, whole; the lists, the lines and the 6502 the same); vpad_scan makes
  * both ports' pads of it and the counts (ns_pad: its Joy2B+ seen bits, devices and speeds the session's, cleared by
  * ns_open: sticks, a step a count, as keys J and 8), the NES's through its map (vpad_nes, the identity; button 3
  * none: the owner). A Joy2B+ press reaches the record a field after a stick's (the scan must run its 228 lines with
@@ -138,7 +139,7 @@ static inline void ns_open(uint8_t *bot, const uint8_t *bin, int n)
 	memcpy((void *)&vpad_irq, &idle, sizeof idle);
 	memset(ns_pad, 0, sizeof ns_pad);
 	cv_start(vid_win[1], ns_bot[1]);
-	ns_p = 0, ns_m = 0, ns_in = 1, ns_kd = 0xFF;		// (none down: 0 is L's code)
+	ns_p = 0, ns_m = 0, ns_in = 1, ns_kd = 0xFF, nes_zoom = 0;		// (none down: 0 is L's code; every game starts in the normal view)
 	memset(&ns_time, 0, sizeof ns_time);
 }
 
@@ -157,13 +158,14 @@ static inline uint32_t ns_mark(int k)
 // nes_line: the picture's part ends (InfoNES_DrawLine, from InfoNES_PreDrawLine's mark), nes_pack's begins: NES line y
 // (InfoNES draws nes_y0 on) into the other pair, its view's (top below 192, bottom from it) NES_AT(y). No wait: the
 // pair was last shown by the field before the last picture's first, and core 1 has entered the last picture's first
-// field (FrameSkip 1, nes_start's, never reset: a drawn frame follows a frame not drawn, whose ns_frame waited for it)
-static inline void ns_line(int y, const uint16_t *px)
+// field (FrameSkip 1, nes_start's, never reset: a drawn frame follows a frame not drawn, whose ns_frame waited for it).
+// pack: the view's, nes_pack or nes_pack2 (a constant in each caller, nes_line and nes_line2: a direct call)
+static inline void ns_line(int y, const uint16_t *px, void (*pack)(const uint16_t *, uint8_t *, uint8_t *))
 {
 	ns_mark(NES_PIC);
 	uint8_t **v = y < 192 ? vid_win : ns_bot;
 	int b = (vid_cur ^ 1) * 2, at = NES_AT(y);
-	nes_pack(px, v[b] + at, v[b + 1] + at);
+	pack(px, v[b] + at, v[b + 1] + at);
 	ns_mark(NES_PACK);
 }
 
@@ -277,9 +279,10 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 			vid_in[i] = vpad_irq.raw[i];
 		uint8_t kd = vid_in[RAW_SKSTAT] & 4 ? 0xFF : vid_in[RAW_KBCODE], p = nes_pause_key(vid_in);
 		if (kd != ns_kd) {
-			if (m == CV_NES)
+			if (m == CV_NES) {
 				vpad_set(kd, ns_pad);
-			else if (kd != 0xFF && !p)
+				nes_zoom ^= (kd & 0x3F) == 0x17;	// Z ($17, no setting's): the other view, from the next picture's first line: none is drawn in here
+			} else if (kd != 0xFF && !p)
 				cv.key = kd & 0x3F;		// (SHIFT is a button)
 			ns_kd = kd;
 		}

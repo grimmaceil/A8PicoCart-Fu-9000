@@ -83,7 +83,8 @@
 // its y lines 11. set=KEYS presses the setting keys, each down 10 frames from frame 30, the next at 40, ... (j t d
 // a port's device, 1-8 its speed; ^ before one: with CONTROL, port 2's; KBCODE and SKSTAT bit 2): each port's device
 // and speed in ns_pad the last pressed key's within 3 frames of it, and kept (none: stick and a step a count, as
-// keys j and 8). Once a port's device is its encoder's: every frame at speed 0 the sum of its dx (dy) since then the
+// keys j and 8); z the view, the zoomed one (nes_line2, nes_pack2) and back: every picture whole in the view the presses 5 frames
+// before it or by now leave, a pause's too (key=key the same). Once a port's device is its encoder's: every frame at speed 0 the sum of its dx (dy) since then the
 // model's counts within 1 (no drift, no wrong sign, a reversal too), at speed sp its dx the frame's counts (one
 // more or less: an edge at either end) over 2^sp toward 0, its d-pad their signs (a frame of 2 counts or more: Right, Down for +; Left, Up for -); a CX20's
 // dy 0. Before it the port is a stick: its lines the d-pad (the model scan). The stop: ESC alone (key=esc at FRAMES; any other key= at FRAMES,
@@ -626,7 +627,8 @@ static void set_state(long f, int q, int *dev, int *sp)		// port q's device and 
 		}
 }
 static uint8_t kpad[2];				// key='s NES buttons, pad 1's and pad 2's (none: key, esc, p)
-static bool kz;						// key=key: its KBCODE ($17) must reach the session's inputs
+static bool kz, held;				// key=key: its KBCODE ($17) must reach the session's inputs; held: key='s key also down from the start to frame 60
+static long key_at;					// FRAMES: key='s key down for 10 frames
 static int kx, joy;					// key=joy3, joy3b: port 1, 2 (+1), its button 3 must reach ns_pad's x bit 1; a Joy2B+ in port p: bit p
 static long key_on;					// NES frames whose pads had key='s buttons (key=key: whose inputs had $17)
 static long esc_at, stop_frame = -1;	// ESC down from frame esc_at for 10; the frame the session made the stop's fade in
@@ -669,10 +671,26 @@ static void made(void)
 }
 // the emulator's ends (nes_video.h): session.c's, each noting what it was given for the checks
 void *nes_alloc(unsigned n) { heap += n; return calloc(1, n); }
+static uint8_t views;				// the views this picture's lines came in so far: 1 the normal one, 2 the zoomed
+static long zpics;					// zoomed pictures
 void nes_line(int y, const uint16_t *px)
 {
+	views |= 1;
 	nes_pack(px, xp[npic & 7] + y * VID_LINE_BYTES, xb[npic & 7] + y * VID_LINE_BYTES);		// (by NES line)
-	ns_line(y, px);
+	ns_line(y, px, nes_pack);
+}
+void nes_line2(int y, const uint16_t *px)
+{
+	views |= 2;
+	nes_pack2(px, xp[npic & 7] + y * VID_LINE_BYTES, xb[npic & 7] + y * VID_LINE_BYTES);
+	ns_line(y, px, nes_pack2);
+}
+static int view(long f)				// the view the Z presses by frame f leave, as views has it (key=key: held from frame 0, down again at FRAMES)
+{
+	int z = kz * ((held && f >= 0) + (f >= key_at));
+	for (int i = 0; i < set_n && set_at + 10 * i <= f; i++)
+		z += set_k[i].code == 0x17;
+	return 1 << (z & 1);
 }
 void nes_mark(int part) { ns_mark(part); }
 void nes_sound(int raw)
@@ -701,6 +719,11 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 	xpic[n & 7] = npic - !drawn;
 	xmade = n + 1;
 	nlv = 0;
+	if (nes && drawn) {			// the picture whole in one view, the keys'
+		if (views != view(frames - 5) && views != view(frames))
+			err("NES frame %ld: the picture's views %d, the keys' %d or by now %d", nframes, views, view(frames - 5), view(frames));
+		zpics += views == 2, views = 0;
+	}
 	int r = ns_frame(cvm, pad, drawn);
 	made();
 	if (in_pause && !r) {		// (the press that ended it: the emulator on)
@@ -1400,11 +1423,10 @@ static const struct { char k[7]; uint8_t p[2]; } pk[16] = {{"up", {0x10, 0}}, {"
 	{"fire2", {0, 1}}, {"shift", {2, 0}}, {"start", {8, 8}}, {"select", {4, 4}}, {"option", {0, 2}}, {"joy2", {2, 0}}, {"joy2b", {0, 2}}};
 
 // a 6502 instruction and the checks after it: 0, or the run's end (1 the OS's cold start, -1 stopped)
-static long key_at, release, quit_frame = -1, back_frame = -1;	// (back: source=nes, nes_main returned)
+static long release, quit_frame = -1, back_frame = -1;	// (back: source=nes, nes_main returned)
 static long reset_f = -1, reset_l, reset_at = -1;	// reset=: the frame and line asked for; the frame RESET came in
 static long pause_f = -1;				// pause=: P down there for 100 frames, then up 20 and down 10 (the press that resumes)
 static uint32_t reset_seq;				// the field it hit
-static bool held;
 static int atari_step(void)
 {
 	if (frames == reset_f && line >= reset_l && reset_at < 0) {		// RESET: the OS's warm start, as the 6502 sees it
@@ -1535,7 +1557,7 @@ static int ses_end(int r)
 	// key='s buttons in the pads (key=key: $17 in the inputs); the pauses: one a P press, its first field made 1 to 3
 	// frames after it (seen at the next field's start, made at the one after), nes_frame back 0 to 2 after the press
 	// that ends it (pause=: 120 frames on; key=p: none, ESC ends the session paused)
-	bool kok = !(kpad[0] | kpad[1] | kz | kx) || key_on > 0 || miss_f >= 0;
+	bool kok = (!(kpad[0] | kpad[1] | kz | kx) || key_on > 0 || miss_f >= 0) && (cvm || view(esc_at - 60) == 1 || zpics);
 	long pp = pause_f >= 0 ? pause_f : key_at;
 	bool pok = pauses == (pause_f >= 0 || !strcmp(key, "p")) && (!pauses || (pz_from > pp && pz_from <= pp + 3
 		&& (pause_f >= 0 ? pz_to >= pp + 120 && pz_to <= pp + 122 : pz_to < 0)));
@@ -1589,7 +1611,7 @@ static int ses_end(int r)
 		return !ok;
 	}
 	snprintf(pd + strlen(pd), sizeof pd - strlen(pd), "; the sticks %ld writes, one a line (%ld field ends of %ld), in the pads of the frame whose "
-		"field is %ld to %ld on; set=%d keys; port 1 %s; port 2 %s%s", st_all, st_ends, LN, st_lo, st_hi, set_n, et[0], et[1], eok ? "" : " (an encoder NOT checked)");
+		"field is %ld to %ld on; set=%d keys, %ld pictures zoomed; port 1 %s; port 2 %s%s", st_all, st_ends, LN, st_lo, st_hi, set_n, zpics, et[0], et[1], eok ? "" : " (an encoder NOT checked)");
 	printf("NES on a machine of %s ANTIC, %s GTIA%s: %s, %ld NES frames (%ld with sound%s), %u fields made, %u played (%ld frames), %ld "
 		"display lines checked; VID_START %ld time%s%s (%ld on a bottom), the split %ld times, a tag's step %ld (at a field's end %ld), underruns %ld%s (ns_reps %u), "
 		"frames begun on a bottom %ld, views' lists wrong %ld, trace entries a field right %ld (not %ld), PRIOR writes %ld (once a field: the "

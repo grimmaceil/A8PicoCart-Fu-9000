@@ -13,7 +13,8 @@
 // HIP). And all of it, to compare two builds byte for byte (Task B3: a change meant to keep the picture and sound):
 // pic.raw, every picture's A then B (nes_ny x 40 bytes each, in order), and snd.raw, every sample (int16, the host's
 // byte order).
-// Usage: nes_host game.nes N OUTDIR [pal]
+// zoom: the 2:1 view (nes_zoom, the session's key Z) from the first picture on: NES columns 48-207 for 8-247 (nes_line2, nes_pack2).
+// Usage: nes_host game.nes N OUTDIR [pal] [zoom]
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,12 +30,9 @@ void *nes_alloc(unsigned n) { return calloc(1, n); }
 void nes_mark(int) {}		// (no timer: the split is the firmware's and vsim's)
 
 // next: the line due (nes_y0 at a frame's start)
-void nes_line(int y, const uint16_t *px)
-{
-	badline += y != next;
-	next = y + 1;
-	nes_pack(px, A[y], B[y]);
-}
+static void row(int y) { badline += y != next, next = y + 1; }
+void nes_line(int y, const uint16_t *px) { row(y), nes_pack(px, A[y], B[y]); }
+void nes_line2(int y, const uint16_t *px) { row(y), nes_pack2(px, A[y], B[y]); }
 
 void nes_sound(int raw)
 {
@@ -103,7 +101,10 @@ int main(int argc, char **argv)
 	if (const char *m = nes_check(file, len))
 		return printf("nes_host: %s\n", m), 1;
 	uint8_t d[NES_DL_MAX];
-	nes_dlist(d, argc > 4 && !strcmp(argv[4], "pal"));		// (the machine's lines: InfoNES draws them, frame 0 too)
+	bool pal = false;
+	for (int i = 4; i < argc; i++)
+		pal |= !strcmp(argv[i], "pal"), nes_zoom |= !strcmp(argv[i], "zoom");
+	nes_dlist(d, pal);		// (the machine's lines: InfoNES draws them, frame 0 too)
 	next = nes_y0;
 	// sector k (512 bytes, the last holds 16) at slot 2 (ns - 1 - k) of one block (the list's form, the cart's: a
 	// slot a 512-byte step from base): reverse order, a slot of zeros after each; then read only, as the cart's flash

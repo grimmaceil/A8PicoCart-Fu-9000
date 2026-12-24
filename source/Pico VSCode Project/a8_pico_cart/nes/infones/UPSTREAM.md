@@ -308,6 +308,9 @@ Every change to the files above since the import commit
    frames, was 19). The pulses are no longer upside down; the levels (0-255), the
    mixer (`../nes_port.cpp`) and the high-pass (`nes_level`) are as they were.
    `tests/nes/test_apu.cpp` holds the three to the documented behaviour.
+23. `InfoNES.cpp` (`InfoNES_HSyncDraw`; branch `zoom`): a drawn line's test of `IsNSF`
+   (always false here: no NSF) is `nes_zoom`'s: set, the line goes to `nes_line2`
+   (`../../session.c`), not `InfoNES_PostDrawLine`. The normal view pays nothing for it.
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.

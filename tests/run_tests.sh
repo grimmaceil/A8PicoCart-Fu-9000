@@ -241,7 +241,7 @@ gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bigcart.c" -o "$OUT/t
 # isn't whole)
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bank3.c" -o "$OUT/test_bank3"
 "$OUT/test_bank3"
-# the NES cartridge's conversions (nes_video.c): the display list, the HIP packer, the sound level, the iNES check,
+# the NES cartridge's conversions (nes_video.c): the display list, the HIP packer, the zoomed view's, the sound level, the iNES check,
 # the boards (mappers 0, 1, 2, 3, 4, 7, 66 and nes/boards.h's: the program's flat view and the graphics view over a sector list, ROM or RAM,
 # against a model of each board from its NESdev page under random writes; MMC1's serial loads, resets, every mode,
 # read-modify-writes as the hardware's two writes; MMC3's scan line counter over whole frames), the busy-time statistics, the player's record pointers; the
@@ -431,7 +431,8 @@ echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on
 # (NTSC and PAL), at 7,000 counts a second (a rising edge every 2.2 lines: the decoder's top rate), on port 2 (CONTROL
 # T), at speed 3 (a step of 32 counts: none at 600 a second), and with no key (a stick: its lines the d-pad); a CX20
 # at 64 and -3,000 changes a second (NTSC and PAL); in every case a press in the pads of the frame
-# whose field is 2 or 3 after the one it was written in (ns_frame's two-field wait, v0.0.12), the sticks' too
+# whose field is 2 or 3 after the one it was written in (ns_frame's two-field wait, v0.0.12), the sticks' too; the zoomed
+# view (Z: key=key held, set=z): on, off and on in play, on in a pause: every picture whole in the view its keys left
 for args in "600 key=esc" "600 machine=pal key=esc" "600 reset=300 key=esc" "600 reset=300.230 key=esc" "600 float=100.50.37" \
 		"600 slow=20000 key=esc" "600 slow=16000 key=esc" "600 quit=100" "600 key=esc pause=400" "600 key=p" \
 		"600 key=esc fault=dropclock@100:150" "600 key=esc fault=dupclock@100:230" "600 key=esc fault=slip@100" \
@@ -439,7 +440,7 @@ for args in "600 key=esc" "600 machine=pal key=esc" "600 reset=300 key=esc" "600
 		"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,option,key,joy2,joy3,joy2b,joy3b}" held" \
 		"600 enc=t:600:-400@300 set=t" "400 enc=t:7000:0 set=t" "600 enc=d:64 set=d" "400 enc=d:-3000 set=d" \
 		"600 enc2=t:-500:300 set=^t" "600 enc=t:600:0 set=t3" "300 enc=t:600:0" "400 enc=d:64 set=d machine=pal" \
-		"600 machine=pal enc=t:600:-400@300 set=t"; do
+		"600 machine=pal enc=t:600:-400@300 set=t" "600 key=esc set=z1z8z@100" "600 machine=pal key=esc pause=300 set=z@405"; do
 	"$OUT/vsim" "$NES_ROM" $args source=nes > "$OUT/vsim.log" || { echo "vsim source=nes $args: FAIL"; cat "$OUT/vsim.log"; exit 1; }
 	grep -v "^frame [0-9]*:" "$OUT/vsim.log" | head -1		# (a fault's case: its own frames' errors first)
 done

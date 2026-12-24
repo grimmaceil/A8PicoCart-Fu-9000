@@ -83,11 +83,12 @@ int game_magic(FIL *f)
 }
 
 // the emulator's ends (nes_video.h): its RAM from AR_NES_HEAP on (arena.h: the session's places), never freed
-// (game_open sets nes_heap); the rest session.h's. The three a line calls in the picture, sound and line set
+// (game_open sets nes_heap); the rest session.h's. The four a line calls in the picture, sound and line set
 // (NES_RAM: RAM in a session), as their callers
 static uint8_t *nes_heap;
 void *nes_alloc(unsigned n) { void *p = nes_heap; nes_heap += n; return p; }
-void NES_RAM(nes_line)(int y, const uint16_t *px) { ns_line(y, px); }
+void NES_RAM(nes_line)(int y, const uint16_t *px) { ns_line(y, px, nes_pack); }
+void NES_RAM(nes_line2)(int y, const uint16_t *px) { ns_line(y, px, nes_pack2); }
 void NES_RAM(nes_sound)(int raw) { ns_sound(raw); }
 void NES_RAM(nes_mark)(int part) { ns_mark(part); }
 // a frame's end, every machine's
