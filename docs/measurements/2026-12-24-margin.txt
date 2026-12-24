@@ -116,3 +116,73 @@ as the cart drives them; SAME: pictures and sound are the PC's, bit for bit. 36 
 14:04:03 gb-Donkey Kong.gb HARD 1.10 V : HUNG IOException, hung (the watchdog)
 14:04:10 gb-Dr. Mario.gb HARD 1.10 V : WRONG, want 6e4eec13 6263f5b5: done core 1 DIED: 600 frames, pictures 00000000, sound 00000000, 374 us a frame, 4226 at most, 0 late; after 0
 14:04:21 gb-DuckTales.gb HARD 1.10 V : HUNG IOException, hung (the watchdog)
+
+The same day, 14:33 to 14:37, after BIGRAND108 on v0.3.27 had 3 bad sums and a black screen on the 800: the flash as a cartridge
+is read (clk_sys / 2), D0-D7 switching at the cart's 4 mA (HARD: 12 mA fast). "dN": the RX delay, the engine uses 2.
+"as now": boot2's pads, SCLK 8 mA fast, SD0-SD3 4 mA slow, their Schmitt triggers off. What it shows:
+1. As now the flash is clean to 129 MHz and fails at 133, at both voltages: 125 has 3 to 6 % of room. RX delays 1 and 2 only.
+2. SCLK is driven too hard: at 12 mA every block is lost at 133 MHz; at 8 mA slow or 4 mA slow none, and with delay 2 none at 138.
+3. Under HARD at 125 MHz the softer SCLK only halves the loss (62 blocks in 12 s, then 45 and 30): a help, not the cure.
+
+14:33:50 W 1.15 V, flash 100 MHz, delay 1 : done cpu0 0/622 cpu1 0/12535 flash 0/622 lost 0 after 0 core1 ran 1200 ms
+14:33:52 W 1.15 V, flash 100 MHz, delay 2 : done cpu0 0/611 cpu1 0/12481 flash 0/611 lost 0 after 0 core1 ran 1200 ms
+14:33:53 W 1.15 V, flash 110 MHz, delay 1 : done cpu0 0/684 cpu1 0/13784 flash 0/684 lost 0 after 0 core1 ran 1200 ms
+14:33:54 W 1.15 V, flash 110 MHz, delay 2 : done cpu0 0/672 cpu1 0/13727 flash 0/672 lost 0 after 0 core1 ran 1200 ms
+14:33:56 W 1.15 V, flash 125 MHz, delay 1 : done cpu0 0/777 cpu1 0/15658 flash 0/777 lost 0 after 0 core1 ran 1200 ms
+14:33:57 W 1.15 V, flash 125 MHz, delay 2 : done cpu0 0/764 cpu1 0/15606 flash 0/764 lost 0 after 0 core1 ran 1200 ms
+14:33:58 W 1.15 V, flash 129 MHz, delay 1 : done cpu0 0/802 cpu1 0/16162 flash 0/802 lost 0 after 0 core1 ran 1200 ms
+14:34:00 W 1.15 V, flash 129 MHz, delay 2 : done cpu0 0/788 cpu1 0/16096 flash 0/788 lost 0 after 0 core1 ran 1200 ms
+14:34:01 W 1.15 V, flash 133 MHz, delay 1 : done cpu0 0/812 cpu1 0/16666 flash 10/812 lost 10 after 0 core1 ran 1200 ms
+14:34:02 W 1.15 V, flash 133 MHz, delay 2 : done cpu0 0/700 cpu1 0/16610 flash 75/700 lost 75 after 0 core1 ran 1200 ms
+14:34:04 W 1.10 V, flash 100 MHz, delay 1 : done cpu0 0/622 cpu1 0/12535 flash 0/622 lost 0 after 0 core1 ran 1200 ms
+14:34:05 W 1.10 V, flash 100 MHz, delay 2 : done cpu0 0/611 cpu1 0/12481 flash 0/611 lost 0 after 0 core1 ran 1200 ms
+14:34:06 W 1.10 V, flash 110 MHz, delay 1 : done cpu0 0/684 cpu1 0/13784 flash 0/684 lost 0 after 0 core1 ran 1200 ms
+14:34:08 W 1.10 V, flash 110 MHz, delay 2 : done cpu0 0/672 cpu1 0/13727 flash 0/672 lost 0 after 0 core1 ran 1200 ms
+14:34:09 W 1.10 V, flash 125 MHz, delay 1 : done cpu0 0/777 cpu1 0/15658 flash 0/777 lost 0 after 0 core1 ran 1200 ms
+14:34:10 W 1.10 V, flash 125 MHz, delay 2 : done cpu0 0/764 cpu1 0/15606 flash 0/764 lost 0 after 0 core1 ran 1200 ms
+14:34:12 W 1.10 V, flash 129 MHz, delay 1 : done cpu0 0/802 cpu1 0/16162 flash 0/802 lost 0 after 0 core1 ran 1200 ms
+14:34:13 W 1.10 V, flash 129 MHz, delay 2 : done cpu0 0/788 cpu1 0/16096 flash 0/788 lost 0 after 0 core1 ran 1200 ms
+14:34:14 W 1.10 V, flash 133 MHz, delay 1 : done cpu0 0/332 cpu1 0/16739 flash 332/332 lost 332 after 0 core1 ran 1200 ms
+14:34:16 W 1.10 V, flash 133 MHz, delay 2 : done cpu0 0/325 cpu1 0/16653 flash 325/325 lost 325 after 0 core1 ran 1200 ms
+14:34:17 W 1.15 V, flash 125 MHz, delay 0 : done cpu0 0/314 cpu1 0/15721 flash 314/314 lost 314 after 0 core1 ran 1200 ms
+14:34:18 W 1.15 V, flash 125 MHz, delay 3 : done cpu0 0/306 cpu1 0/15680 flash 306/306 lost 306 after 0 core1 ran 1200 ms
+14:35:12 P 133 MHz d1, as now : done cpu0 0/825 cpu1 0/16656 flash 1/825 lost 1 after 0 core1 ran 1200 ms
+14:35:14 P 133 MHz d2, as now : done cpu0 0/756 cpu1 0/16613 flash 38/756 lost 38 after 0 core1 ran 1200 ms
+14:35:15 P 133 MHz d1, clock 12 mA fast : done cpu0 0/332 cpu1 0/16739 flash 332/332 lost 332 after 0 core1 ran 1200 ms
+14:35:16 P 133 MHz d2, clock 12 mA fast : done cpu0 0/325 cpu1 0/16653 flash 325/325 lost 325 after 0 core1 ran 1200 ms
+14:35:18 P 133 MHz d1, clock 4 mA fast : done cpu0 0/826 cpu1 0/16646 flash 0/826 lost 0 after 0 core1 ran 1200 ms
+14:35:19 P 133 MHz d2, clock 4 mA fast : done cpu0 0/813 cpu1 0/16607 flash 0/813 lost 0 after 0 core1 ran 1200 ms
+14:35:20 P 133 MHz d1, clock 8 mA slow : done cpu0 0/826 cpu1 0/16646 flash 0/826 lost 0 after 0 core1 ran 1200 ms
+14:35:22 P 133 MHz d2, clock 8 mA slow : done cpu0 0/813 cpu1 0/16607 flash 0/813 lost 0 after 0 core1 ran 1200 ms
+14:35:23 P 133 MHz d1, data 2 mA : done cpu0 0/812 cpu1 0/16666 flash 10/812 lost 10 after 0 core1 ran 1200 ms
+14:35:24 P 133 MHz d2, data 2 mA : done cpu0 0/731 cpu1 0/16627 flash 55/731 lost 55 after 0 core1 ran 1200 ms
+14:35:26 P 133 MHz d1, data 8 mA : done cpu0 0/825 cpu1 0/16656 flash 1/825 lost 1 after 0 core1 ran 1200 ms
+14:35:27 P 133 MHz d2, data 8 mA : done cpu0 0/799 cpu1 0/16598 flash 9/799 lost 9 after 0 core1 ran 1200 ms
+14:35:28 P 133 MHz d1, data 12 mA : done cpu0 0/816 cpu1 0/16656 flash 7/816 lost 7 after 0 core1 ran 1200 ms
+14:35:30 P 133 MHz d2, data 12 mA : done cpu0 0/757 cpu1 0/16603 flash 37/757 lost 37 after 0 core1 ran 1200 ms
+14:35:31 P 133 MHz d1, data 4 mA fast : done cpu0 0/332 cpu1 0/16739 flash 332/332 lost 332 after 0 core1 ran 1200 ms
+14:35:32 P 133 MHz d2, data 4 mA fast : done cpu0 0/325 cpu1 0/16653 flash 325/325 lost 325 after 0 core1 ran 1200 ms
+14:35:34 P 133 MHz d1, data Schmitt on : done cpu0 0/794 cpu1 0/16667 flash 22/794 lost 22 after 0 core1 ran 1200 ms
+14:35:35 P 133 MHz d2, data Schmitt on : done cpu0 0/619 cpu1 0/16619 flash 129/619 lost 129 after 0 core1 ran 1200 ms
+14:35:58 H 125 MHz d2, HARD, as now : done cpu0 0/7540 cpu1 0/155922 flash 62/7540 lost 62 after 0 core1 ran 12000 ms
+14:36:11 H 125 MHz d2, HARD, clock 4 mA fast : done cpu0 0/7549 cpu1 0/155921 flash 56/7549 lost 56 after 0 core1 ran 12000 ms
+14:36:23 H 125 MHz d2, HARD, clock 8 mA slow : done cpu0 0/7566 cpu1 0/155929 flash 45/7566 lost 45 after 0 core1 ran 12000 ms
+14:36:35 H 125 MHz d2, HARD, clock 4 mA slow : done cpu0 0/7588 cpu1 0/155916 flash 30/7588 lost 30 after 0 core1 ran 12000 ms
+14:36:36 E 138 MHz d1, clock 4 mA fast : done cpu0 0/287 cpu1 0/14470 flash 287/287 lost 287 after 0 core1 ran 1000 ms
+14:36:37 E 138 MHz d2, clock 4 mA fast : done cpu0 0/282 cpu1 0/14450 flash 282/282 lost 282 after 0 core1 ran 1000 ms
+14:36:38 E 144 MHz d1, clock 4 mA fast : done cpu0 0/300 cpu1 0/15126 flash 300/300 lost 300 after 0 core1 ran 1000 ms
+14:36:39 E 144 MHz d2, clock 4 mA fast : done cpu0 0/294 cpu1 0/15065 flash 294/294 lost 294 after 0 core1 ran 1000 ms
+14:36:41 E 150 MHz d1, clock 4 mA fast : done cpu0 0/312 cpu1 0/15731 flash 312/312 lost 312 after 0 core1 ran 1000 ms
+14:36:42 E 150 MHz d2, clock 4 mA fast : done cpu0 0/306 cpu1 0/15680 flash 306/306 lost 306 after 0 core1 ran 1000 ms
+14:36:43 E 138 MHz d1, clock 8 mA slow : done cpu0 0/360 cpu1 0/14496 flash 281/360 lost 141 after 0 core1 ran 1000 ms
+14:36:44 E 138 MHz d2, clock 8 mA slow : done cpu0 0/703 cpu1 0/14360 flash 0/703 lost 0 after 0 core1 ran 1000 ms
+14:36:45 E 144 MHz d1, clock 8 mA slow : done cpu0 0/300 cpu1 0/15126 flash 300/300 lost 300 after 0 core1 ran 1000 ms
+14:36:46 E 144 MHz d2, clock 8 mA slow : done cpu0 0/294 cpu1 0/15065 flash 294/294 lost 294 after 0 core1 ran 1000 ms
+14:36:47 E 150 MHz d1, clock 8 mA slow : done cpu0 0/312 cpu1 0/15731 flash 312/312 lost 312 after 0 core1 ran 1000 ms
+14:36:49 E 150 MHz d2, clock 8 mA slow : done cpu0 0/306 cpu1 0/15680 flash 306/306 lost 306 after 0 core1 ran 1000 ms
+14:36:50 E 138 MHz d1, clock 4 mA slow : done cpu0 0/662 cpu1 0/14401 flash 68/662 lost 0 after 0 core1 ran 1000 ms
+14:36:51 E 138 MHz d2, clock 4 mA slow : done cpu0 0/703 cpu1 0/14360 flash 0/703 lost 0 after 0 core1 ran 1000 ms
+14:36:52 E 144 MHz d1, clock 4 mA slow : done cpu0 0/300 cpu1 0/15126 flash 300/300 lost 300 after 0 core1 ran 1000 ms
+14:36:53 E 144 MHz d2, clock 4 mA slow : done cpu0 0/294 cpu1 0/15065 flash 294/294 lost 294 after 0 core1 ran 1000 ms
+14:36:54 E 150 MHz d1, clock 4 mA slow : done cpu0 0/312 cpu1 0/15731 flash 312/312 lost 312 after 0 core1 ran 1000 ms
+14:36:55 E 150 MHz d2, clock 4 mA slow : done cpu0 0/306 cpu1 0/15680 flash 306/306 lost 306 after 0 core1 ran 1000 ms
