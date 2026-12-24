@@ -8,7 +8,7 @@ In this order, before switching off:
 2. **Press RESET on the Atari, twice.** The menu comes back.
 3. Only if it still doesn't: **switch the Atari off and on.**
 
-## Known issues and limits (v0.3 and v0.3.25)
+## Known issues and limits (v0.3 and v0.3.26)
 
 - **Atari 800: the cart in the right slot fries the Pico.** Left slot only:
   [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge-slot).

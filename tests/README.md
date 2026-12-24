@@ -735,6 +735,9 @@ and MMC4's latches switched by a tile and by a sprite, each on its line
 (above and past the edge of the screen too), the cycle counters of
 RAMBO-1, H3001 and FME-7, each IRQ to the line its bank switch shows from,
 and mapper 71's sprite 0 hit under a name table picked in the picture.
+`nes/test_apu.cpp` plays the sound's core by its registers: the four duties
+(1, 2, 4 and 6 of 8 steps high), the triangle's 16 even levels and the 32
+note lengths, each against NESdev's.
 
 ## The Game Boy's and the 2600's cores: `cores/run.sh`
 

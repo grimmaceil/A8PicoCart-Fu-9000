@@ -6,7 +6,8 @@
 | | |
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch `fu9000`. Everything is merged back into it, `release-rc` and the NES version too, and the local `main` follows it (some 300 commits ahead of GitHub's `main`, **not pushed**) |
-| Newest build | **v0.3.25**, commit `395fe18`, UF2 md5 `80b28d54`: on the user's cart, **not tried on an Atari yet** |
+| Newest build | **v0.3.26**, commit `7af1575`, UF2 md5 `a7ed640c`: the NES sound's own tables, nothing else. Every gate passed 2026-12-24; not flashed, waiting for the user's yes |
+| On the user's cart | v0.3.25, commit `395fe18`, UF2 md5 `80b28d54`, **not tried on an Atari yet** |
 | Last build the user tried | v0.3.24 on the 800 (2026-12-23): Mr. Robot, the console keys and the type list's suggestion right; the 2600's second list not wanted, so v0.3.25 has none |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
 
@@ -25,12 +26,13 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
   Color-only games ever come (they are refused now), it is in 16 greys, and only when
   the user asks. Light guns, mice of the ST and Amiga. No games in the repository.
 
-## To try on the 800 with v0.3.25
+## To try on the 800
 
 1. An `.a26`: RETURN plays it.
 2. `\2600\HERO.bin`: `Atari 2600` is highlighted, RETURN plays it, no second list.
 3. An Atari `.rom` or `.bin` without a header: the suggestion on top, then the most
    common types first.
+4. A NES game you know well, with v0.3.26: the sound as before or better.
 
 ## Open
 
@@ -62,7 +64,13 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 - `NO DRIVE` for D2: in the ten-disk test with bank 3 (2026-12-01).
 - RESET on the computer in a big cartridge crashed on v0.2.6; CAR 53, 59, 69, 70 on a real machine; the
   29 survey disks on the 800XL with BASIC off.
+- The NES noise channel's note length is twice the documented one (InfoNES's own, `ApuC4LengthCounter`): heard by nobody yet, not changed.
 - The Joy2B+'s button 2 polarity: not read on a real pad (the user plans to rewire a Genesis pad).
+
+**Being made, each on a branch and folder of its own (the user, 2026-12-23); nothing of them goes into a v0.3.N**
+
+- Sega Master System games in 16 greys, as the NES's: branch `sms`, `..\A8PicoCart-sms`.
+- A 2:1 zoom (Z) for NES and Master System games, an experiment against the shimmer: branch `zoom`, `..\A8PicoCart-zoom`.
 
 **Next, in the user's order when it comes up**
 
@@ -81,9 +89,9 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 **Before v0.4 goes out** (the user, 2026-12-23: "maybe get a release out soon", and "don't jump to v0.4
 until we have a good v0.3 build!")
 
-1. **A good v0.3.N first:** v0.3.25 tried on the 800; what fails is fixed in the next v0.3.N, each through the
-   [gates](DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart) and the user's yes to the flash. The
-   DarcNES tables (below) are replaced in a v0.3.N too, so the build that passes is the one released.
+1. **A good v0.3.N first:** v0.3.26 tried on the 800; what fails is fixed in the next v0.3.N, each through the
+   [gates](DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart) and the user's yes to the flash.
+   The build that passes is the one released.
 2. The user's test of that build: [the whole list](HARDWARE-TEST.md#the-whole-list), on the 800, then the 800XL.
 3. Only when the user calls it good: `version.inc` says v0.4, nothing else in the firmware changes. The papers: the UF2 with its md5 in the name into `firmware/`, v0.3's out (it stays in its tag);
    README ("current release", the flashing steps, the changelog), `firmware/README.md`,
@@ -93,8 +101,7 @@ until we have a good v0.3 build!")
 
 What 1 and 4 rest on:
 
-- The pulse waves and two more tables in the NES sound come from DarcNES (no commercial
-  use): rewrite them from the NES's documented behaviour, on the user's word.
+- The NES sound's DarcNES tables (no commercial use) are out since v0.3.26: our own, from NESdev's pages.
 - InfoNES v0.93J is GPL-2 only, its Pico ports GPL-3; its author's repository is
   Apache-2.0 now. One question to them would settle it; not asked
   ([the facts](history/SESSION-2026-12-21-NES.md#the-licence-question-for-the-owner)).
@@ -152,7 +159,7 @@ and Remember since 2026-12-01.
 | What | Where |
 |---|---|
 | Every build that was flashed (UF2, ELF, map) | `Documents\A8PicoCart-builds` |
-| WSL `Ubuntu`: v0.3.25's clean tree, build and gate logs; the reference build | `~/v0325` (`src`, `build`, `gates/`); `~/v0324` |
+| WSL `Ubuntu`: v0.3.26's clean tree, build and gate logs; the reference build | `~/v0326` (`src`, `build`, `gates/`); `~/v0325` |
 | Studies, prototypes, tools of a session (git-ignored) | `.superpowers/sdd/`, `.superpowers/tools-2026-12-23` |
 | Free Game Boy test ROMs; the cores we took from (git-ignored) | `.superpowers/roms/gb` (`SOURCES.md`); `.superpowers/upstream-2026-12-23` |
 | The cart's drive as it was before | `.superpowers/cart-2026-12-23`; the NES folder's `.superpowers/cart-backup-2026-12-21` |

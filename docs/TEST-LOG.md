@@ -19,6 +19,10 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
   [../tests/README.md](../tests/README.md) says what each checks. From v0.3.14 on `xl_identity` shows
   `feed_XEX_loader` DIFF, the cart's own feed: `engine_identity` against the build before pins it.
 
+## v0.3.26: the NES sound's tables are our own
+
+**Branch `fu9000`, commit `7af1575`, not pushed, md5 `a7ed640c`; not on a cart yet** (it follows v0.3.25). DarcNES's pulse waves, triangle and length table (no commercial use) replaced from NESdev's pages; the mixer and the high-pass unchanged. `nes/test_apu.cpp` failed on the old tables (the duties upside down, the triangle uneven, length code 4 a frame short) and passes. Seven games, 1,800 frames each, old against new: the same pictures; loudness within 0.45 dB, 500 Hz and up within 0.11 dB; the largest shift Galaga's 62-125 Hz, 2.9 dB less. Suites: `run_tests`, `run_gb`, `run_vcs` pass; `engine_identity` against v0.3.25: 34 names the same; the Game Boy's code the same bytes, the 2600's too but for calls to addresses that moved by 16; `ram_only`, `stack_room`, an `A8_LOG=0` build, `check_private` pass; the bench: `video` 94 of 94, `sim` 516 runs, 0 unexpected, `altirra` 0 failures.
+
 ## v0.3.25: a 2600 game starts by itself, the most common types first in the list
 
 **Branch `fu9000`, not pushed, md5 `80b28d54`; on the cart 2026-12-23 (it answers on USB, its 244 files the same), not tried on the 800 yet** (it follows v0.3.24). An `.A26`, and `Atari 2600` in the type list, plays at once on the board the core finds: the 2600's own list (v0.3.23) is gone. The Atari computer's list has the most common types first after the suggestion. The menu ROM is unchanged. Suites: `run_tests`, `engine_identity` against v0.3.24 (34 names the same), `ram_only`, `stack_room`, an `A8_LOG=0` build, `check_private` pass; `video_run` 57 of 57, on the bench again with its 37 controls: 94 of 94; the user's 2,201 2600 files, 60 frames each on v0.3.24's core and this one: 2,116 the same pictures and sound, 85 refused by both; the bus simulation 516 runs, 0 unexpected; Altirra 0 failures.
