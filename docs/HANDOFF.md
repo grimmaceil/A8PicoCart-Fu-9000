@@ -78,12 +78,14 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 - NES: MMC5 (8 of the user's games) and the other boards refused:
   [the list](history/SESSION-2026-12-23.md#what-is-built-v0323-9c331d8-uf2-md5-eae0ed93-in-documentsa8picocart-builds).
 
-**Before v0.4 goes out** (the user, 2026-12-23: "maybe get a release out soon"; this comes next)
+**Before v0.4 goes out** (the user, 2026-12-23: "maybe get a release out soon", and "don't jump to v0.4
+until we have a good v0.3 build!")
 
-1. The firmware: the DarcNES tables (below) replaced, `version.inc` says v0.4, the
-   [gates](DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart), the user's yes, the flash.
-2. The user's test: [the whole list](HARDWARE-TEST.md#the-whole-list), on the 800, then the 800XL.
-3. The papers: the UF2 with its md5 in the name into `firmware/`, v0.3's out (it stays in its tag);
+1. **A good v0.3.N first:** v0.3.25 tried on the 800; what fails is fixed in the next v0.3.N, each through the
+   [gates](DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart) and the user's yes to the flash. The
+   DarcNES tables (below) are replaced in a v0.3.N too, so the build that passes is the one released.
+2. The user's test of that build: [the whole list](HARDWARE-TEST.md#the-whole-list), on the 800, then the 800XL.
+3. Only when the user calls it good: `version.inc` says v0.4, nothing else in the firmware changes. The papers: the UF2 with its md5 in the name into `firmware/`, v0.3's out (it stays in its tag);
    README ("current release", the flashing steps, the changelog), `firmware/README.md`,
    `CITATION.cff`'s version and date, the manual's "in the source" lines and cover, the PDF.
 4. The user's OK: `main`, the tag `v0.4` and a GitHub release in **one push**, `LICENSE` and `NOTICE` in it.
