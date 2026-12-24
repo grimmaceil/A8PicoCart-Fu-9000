@@ -823,7 +823,7 @@ anything made from one is in the repository; games are named by their CRC-32.
   sizes, each before a page that isn't there. It holds the core to what
   `session.h` relies on: 262 `nes_sound` a frame, `nes_frame` as the blank
   starts, every second frame drawn, its lines once each and in order, none in the
-  others; black above and below 192 lines, also right after 224; every line in the view `nes_zoom` says. First its own test: a made-up core breaks each rule once, and must be
+  others; black above and below 192 lines, also right after 224; a picture whole in the view `nes_zoom` says. First its own test: a made-up core breaks each rule once, and must be
   told so by the rule's name.
 - **`mksms.py`**: 15 made-up games. Each one's picture names what it tests and
   shows, line by line, the value a Master System gives (from the documents) and

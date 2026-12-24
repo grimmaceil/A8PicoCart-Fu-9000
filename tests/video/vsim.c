@@ -680,17 +680,24 @@ static void made(void)
 }
 // the emulator's ends (nes_video.h): session.c's, each noting what it was given for the checks
 void *nes_alloc(unsigned n) { heap += n; return calloc(1, n); }
-static uint8_t views;				// the views this picture's lines came in so far: 1 the normal one, 2 the zoomed
+static uint8_t views;				// the views this picture's lines came in so far: 1 the normal one, 2 the zoomed; a black line's 0: it is the same in both
 static long zpics;					// zoomed pictures
+static int lit(const uint16_t *px)
+{
+	int v = 0;
+	for (int x = 0; x < 256; x++)
+		v |= px[x] & 15;
+	return v != 0;
+}
 void nes_line(int y, const uint16_t *px)
 {
-	views |= 1;
+	views |= lit(px);
 	nes_pack(px, xp[npic & 7] + y * VID_LINE_BYTES, xb[npic & 7] + y * VID_LINE_BYTES);		// (by NES line)
 	ns_line(y, px, nes_pack);
 }
 void nes_line2(int y, const uint16_t *px)
 {
-	views |= 2;
+	views |= lit(px) << 1;
 	nes_pack2(px, xp[npic & 7] + y * VID_LINE_BYTES, xb[npic & 7] + y * VID_LINE_BYTES);
 	ns_line(y, px, nes_pack2);
 }
@@ -729,7 +736,7 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 	xmade = n + 1;
 	nlv = 0;
 	if (nes && drawn) {			// the picture whole in one view, the keys'
-		if (views != view(frames - 5) && views != view(frames))
+		if (views && views != view(frames - 5) && views != view(frames))
 			err("%s frame %ld: the picture's views %d, the keys' %d or by now %d", who, nframes, views, view(frames - 5), view(frames));
 		zpics += views == 2, views = 0;
 	}
@@ -1806,7 +1813,7 @@ int main(int argc, char **argv)
 		fpal = gpal;
 		pfirst = mpal ? 8 : 16, prows = mpal ? 239 : 224;		// (NES line y on scan line y + 8: NTSC 8-231, PAL 0-238)
 		core0_open(NULL);			// (vid_session_open's model: the windows, the ring, no field)
-		memset(state, 0xA5, sizeof state), memset(cram, 0xA5, sizeof cram), memset(&cv, 0xA5, sizeof cv);	// as a second session finds them: the last one's
+		memset(state, 0xA5, sizeof state), memset(cram, 0xA5, sizeof cram), memset(&cv, 0xA5, sizeof cv), nes_zoom = 1;	// as a second session finds them: the last one's
 		if (sms)
 			m = sms_open(state, cram, list, (uintptr_t)g, size);
 		if (cvm) {
