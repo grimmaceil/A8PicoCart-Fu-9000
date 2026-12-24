@@ -5,8 +5,11 @@
  */
 #include "host.c"
 
+#ifndef TELL	// (tests/margin/play.h has its own, for the real Pico)
+#define BASE	0x10400000
 #define CFG		((const struct { uint32_t size, frames, mach; char script[]; } *)0x13000000)	// arm.mjs's, read past the cache
 #define TELL(n, a) do { register uint32_t r0 __asm("r0") = (uint32_t)(a); __asm volatile("bkpt " #n : : "r"(r0) : "memory"); } while (0)
+#endif
 
 static vid_field_t field;
 
@@ -29,7 +32,7 @@ int cv_frame(void)
 int main(void)
 {
 	frames = CFG->frames, mach = CFG->mach, script = CFG->script;
-	const char *e = start(0x10400000, CFG->size);
+	const char *e = start(BASE, CFG->size);
 	if (e)
 		TELL(5, e);
 	TELL(1, hash);

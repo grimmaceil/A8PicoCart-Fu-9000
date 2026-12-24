@@ -64,7 +64,9 @@ void sms_main(void)
 // 4 MB of 512-byte slots, and file sector k's (arm.mjs has the same): scattered, as the cart's file system may have them. The list's rest
 // is NOWHERE: past those slots, no one's
 #define SLOTS		8192
+#ifndef SLOT
 #define SLOT(k)		(((k) * 2657 + 11) & (SLOTS - 1))
+#endif
 #define NOWHERE		0x3FFF
 #ifdef __arm__
 static uint8_t heap[CV_HEAP] __attribute__((aligned(8))), ram[SMS_RAM] __attribute__((aligned(8)));
@@ -172,8 +174,11 @@ static const char *start(uintptr_t base, uint32_t size)
 }
 
 #ifdef __arm__
+#ifndef TELL	// (tests/margin/play.h has its own, for the real Pico)
+#define BASE	0x10400000
 #define CFG		((const struct { uint32_t size, frames, mach; char script[]; } *)0x13000000)	// arm.mjs's, read past the cache
 #define TELL(c, a) do { register uint32_t r0 __asm("r0") = (uint32_t)(a); __asm volatile("bkpt " #c : : "r"(r0) : "memory"); } while (0)
+#endif
 static vid_field_t field;
 
 static void fail(const char *e)
@@ -196,7 +201,7 @@ int nes_frame(uint8_t pad[2], int drawn)
 int main(void)
 {
 	frames = CFG->frames, script = CFG->script;
-	const char *e = start(0x10400000, CFG->size);
+	const char *e = start(BASE, CFG->size);
 	if (e)
 		TELL(5, e);
 	TELL(1, hash);
