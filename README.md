@@ -12,9 +12,9 @@ a 400/800, and that was just the beginning:**
 | 27 November 2026 | **The beginning:** the cart runs on the Atari 400 and 800 |
 | 5 December, v0.2.2 (released) | On the XL/XE as on the 400/800: disks through the computer's own OS, ten in a list; a printer to files, a text reader, videos, Remember; cartridges over 128K. 48K for a 32K 400/800 |
 | 13 December, v0.3 (released) | One cartridge engine for all machines: 64 types, 2K to 4 MB. The USB drive no longer damages files |
-| 23 December, v0.3.25 (in the source) | Three more consoles: NES, Game Boy and Atari 2600 games. Programs to 4 MB, videos on NTSC and PAL, cartridge files known by what is in them |
+| 24 December, v0.3.26 (in the source) | Three more consoles: NES, Game Boy and Atari 2600 games. Programs to 4 MB, videos on NTSC and PAL, cartridge files known by what is in them |
 
-> **In the source, not released: v0.3.25.** It plays games of three
+> **In the source, not released: v0.3.26.** It plays games of three
 > consoles on the Atari, picture and sound: [NES](#nes-games) in grey,
 > [Game Boy](#game-boy-games) and [Atari 2600](#atari-2600-games). All
 > three run on the owner's 800, NES games on an 800XL too.
@@ -32,7 +32,7 @@ a 400/800, and that was just the beginning:**
 > md5 `6bdab83777352d39cfa4fbbb391a3d55`, the only firmware file in
 > [firmware/](firmware/README.md) (older releases: the repository's tags).
 > What it adds to the original: [What the fork adds](#what-the-fork-adds).
-> **v0.3.25** (2026-12-23) is in the source, not released, with no firmware
+> **v0.3.26** (2026-12-24) is in the source, not released, with no firmware
 > file yet. Since v0.3 the video player plays any `.A8V` on NTSC and PAL
 > Ataris, with packed sound and hi-res grey, and the cart's button during a
 > video brings the menu back ([Videos](#videos)); a cartridge file goes by
@@ -509,7 +509,7 @@ attribution list is under [Credits](#credits) below.
 
 ## Using the Fu 9000 firmware
 
-How to use what the fork adds, as of v0.3 (videos, cartridge dumps without a header and the consoles' games: v0.3.25, in the source). The full manual, with every
+How to use what the fork adds, as of v0.3 (videos, cartridge dumps without a header and the consoles' games: v0.3.26, in the source). The full manual, with every
 key, the screens and every message: [docs/manual/](docs/manual/README.md)
 (also as [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf)).
 
@@ -761,6 +761,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * 23 Dec 2026 - (Fu 9000) v0.3.23, in the source (no firmware file): Game Boy (`.GB`, `.GBC`) and Atari 2600 (`.A26`, `.BIN`, `.ROM`) games from the menu; `LICENSE` and `NOTICE`. Works on the owner's 800.
 * 23 Dec 2026 - (Fu 9000) v0.3.24, in the source (no firmware file): a NES or Game Boy game named `.BIN` or `.ROM` plays by its header; the type list's guess goes by the start block Atari cartridges have, with `Atari 2600` first when there is none. In console games START is Start (the 2600's RESET) and SELECT Select; port 2's B or second button is OPTION. Works on the owner's 800.
 * 23 Dec 2026 - (Fu 9000) v0.3.25, in the source (no firmware file): an Atari 2600 game starts at once as the cartridge type the cart finds in it, with no second list; the Atari computer's type list has the most common types first. Not on real hardware yet.
+* 24 Dec 2026 - (Fu 9000) v0.3.26, in the source (no firmware file): the NES sound's wave and length tables are this project's own, from the NES's documented behaviour, in place of DarcNES's; the balance stays as it was. Not on real hardware yet.
 
 ## Credits
 

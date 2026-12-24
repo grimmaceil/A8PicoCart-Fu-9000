@@ -62,9 +62,9 @@ The firmware embeds the build date, so two builds of the same commit on
 different days differ by one byte.
 
 **The version** is set in one place, `source/Atari Boot ROM/version.inc`
-(seven characters at most, e.g. `v0.3.25`). The cart draws it into the menu's
+(seven characters at most, e.g. `v0.3.26`). The cart draws it into the menu's
 banner (top left: `banner.c`), and
-`build.sh` also writes the UF2 as `build/a8_pico_cart-v0.3.25.uf2`; a release
+`build.sh` also writes the UF2 as `build/a8_pico_cart-v0.3.26.uf2`; a release
 in `firmware/` takes that name. A test build is one up in the last number; a
 release is a plain version of the user's choosing (v0.2.2, v0.3; next v0.4), pushed
 only on the user's explicit OK after a test. Every build that was flashed is kept outside
@@ -148,13 +148,13 @@ folder of its own. For a change of documents only: `check_private.py`.
 
 5. The bench, one suite after the other: `sim`, `altirra`, `video`. `video`'s list:
    `CONTROLS=1 LIST=runs.txt tests/sim/video_run.sh 30 NEW.uf2`. It needs the two OS ROMs in
-   `tests/altirra/roms/`: a new tree hasn't got them.
+   `tests/altirra/roms/`: a new tree hasn't got them (only its README). Run it by `bash -lc`: node is on the login shell's PATH.
 6. The UF2's md5 and the results in [TEST-LOG.md](TEST-LOG.md), then the user's yes, then the flash.
 7. On the Atari: what changed, and what failed before. For a console's game: 0 underruns in its
    time file after two minutes.
 
-v0.3.25's counts, all as expected: `video` 94 runs (57, and 37 controls), `sim` 516 in 264 s,
-`altirra` 200 cases in 519 s.
+v0.3.26's counts, all as expected: `video` 94 runs (57, and 37 controls) in 344 s, `sim` 516 in 270 s,
+`altirra` 200 cases in 594 s.
 
 ### The bench
 

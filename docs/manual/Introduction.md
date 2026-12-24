@@ -16,7 +16,7 @@ cart plays games of three other consoles.
 
 **The current release is v0.3** (13 December 2026):
 [download the firmware](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/firmware)
-(`a8_pico_cart-v0.3-6bdab837.uf2`). The source is at **v0.3.25**
+(`a8_pico_cart-v0.3-6bdab837.uf2`). The source is at **v0.3.26**
 and has no firmware file yet: it adds videos on PAL Ataris, cartridge files
 by what is in them, NES, Game Boy and Atari 2600 games, and the rest below. These pages are
 the cart's manual, for both; the same pages make `A8PicoCart Manual.pdf`
@@ -41,7 +41,7 @@ in the repository.
   runs on a 400/800 too, and gives a 32K machine 48K
   ([The Atari 400 and 800](Atari-400-and-800.md)).
 
-## New in v0.3.14 to v0.3.25 (in the source)
+## New in v0.3.14 to v0.3.26 (in the source)
 
 No firmware file yet. "Tried" marks what has worked on a real Atari (an
 NTSC 800 and 800XL); no PAL Atari has run it yet.

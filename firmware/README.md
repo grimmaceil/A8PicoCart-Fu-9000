@@ -1,6 +1,6 @@
 # Firmware
 
-The releases only: v0.3 is the newest. The source is further on (v0.3.25: videos on PAL, NES, Game Boy
+The releases only: v0.3 is the newest. The source is further on (v0.3.26: videos on PAL, NES, Game Boy
 and Atari 2600 games) and has no firmware file here yet: [where it stands](../docs/HANDOFF.md).
 
 **WARNING, Atari 800: never put this cart in the 800's RIGHT slot.** The right slot puts the 800's 5V clock (Ø2) on the pin where the cart's Pico drives RD4, a 3.3V pin wired straight to the cartridge edge: the Pico gets fried. (Nothing works there anyway: the right slot has no $A000-$BFFF select, so no menu.) Use the LEFT slot only, and keep the right slot empty: a cartridge there ties RD4 to +5V, which can damage the Pico too.
