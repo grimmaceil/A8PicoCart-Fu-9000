@@ -36,6 +36,7 @@ Two pads: port 1's and port 2's.
 | Key | What it does |
 |---|---|
 | `P` | Stops everything, in any game; `P` again goes on |
+| `Z` | **An experiment** (branch `zoom`, v0.3.Z2; not tried on an Atari): the middle 160 columns fill the width, [as in a NES game](NES-Games.md#controls), and back. Scrolling shimmers less in some games (Shinobi, Wonder Boy, Fantasy Zone), more in others (Sonic The Hedgehog, R-Type); the sides are cut off, now and then with your hero in them |
 | `ESC` | Ends the game: the menu again (the cart's button does too) |
 
 A trak-ball or a driving controller can be the d-pad: the keys `J`, `T`,

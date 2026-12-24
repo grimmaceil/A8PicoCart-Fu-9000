@@ -823,7 +823,7 @@ anything made from one is in the repository; games are named by their CRC-32.
   sizes, each before a page that isn't there. It holds the core to what
   `session.h` relies on: 262 `nes_sound` a frame, `nes_frame` as the blank
   starts, every second frame drawn, its lines once each and in order, none in the
-  others; black above and below 192 lines, also right after 224. First its own test: a made-up core breaks each rule once, and must be
+  others; black above and below 192 lines, also right after 224; every line in the view `nes_zoom` says. First its own test: a made-up core breaks each rule once, and must be
   told so by the rule's name.
 - **`mksms.py`**: 15 made-up games. Each one's picture names what it tests and
   shows, line by line, the value a Master System gives (from the documents) and
@@ -838,7 +838,8 @@ anything made from one is in the repository; games are named by their CRC-32.
 - **The user's games** (read only; without them `SKIP`): `SMS_ROM` one, `SMS_DIR`
   all of a folder, zipped or not: a line each (greys, lines, samples cut, any
   rule broken) and contact sheets, 112 to a sheet, to look at. `SCRIPT`
-  (`FRAME:P=XX`, the NES's byte for pad `P`) in place of the made-up presses.
+  (`FRAME:P=XX`, the NES's byte for pad `P`) in place of the made-up presses; a `Z` in front of it, or alone, is the
+  zoomed view from the start (for `arm` too). Four of the made-up games run in it each time.
   `fNNN-a.pgm` and `-b.pgm` are the Atari's two fields as `nes_host` writes them.
 - **`run_zex.sh`**: the Z80 alone. It calls the core and no library (it runs
   from RAM); where a run ends, the interrupt after `EI`, `HALT`, the NMI. With

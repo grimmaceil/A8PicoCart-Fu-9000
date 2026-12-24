@@ -19,6 +19,10 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
   [../tests/README.md](../tests/README.md) says what each checks. From v0.3.14 on `xl_identity` shows
   `feed_XEX_loader` DIFF, the cart's own feed: `engine_identity` against the build before pins it.
 
+## v0.3.Z2: Master System games and the zoomed view in one build (an experiment, branch `zoom`)
+
+**Not merged, not pushed, md5 `6dcc18a3`; not on a cart** (v0.3.S1 and v0.3.Z1; `Z` works in a Master System game too). A picture is whole in one view, 224 lines and the rows blacked after them too: `run_sms.sh`'s four games with `SCRIPT=Z`, `vsim source=sms` with Z in play, in a pause and about the step from 224 lines to 192, two of `video_run`'s with Z at field 20 (each failed before the core knew `nes_zoom`). Normal view: 7 cycles a drawn line more; `engine_identity` against v0.3.S1: 34 names the same. Speed zoomed, seven of the user's games, 1,800 frames, x 1.10: the slowest (5B3B922C) mean 6.33 ms, most 11.51 (normal 6.94 and 12.73), 0 late fields. `run_tests`, `ram_only`, `stack_room`, an `A8_LOG=0` build, `check_private` pass; `video_run`'s NES and Master System cases 16 of 16 on the PC. The bench (`video`, `sim`, `altirra`): not run on this build yet. Shimmer: [HANDOFF.md](HANDOFF.md#open).
+
 ## v0.3.Z1: a NES game's Z, two columns to a GTIA pixel (an experiment, branch `zoom`)
 
 **Not merged, not pushed, md5 `a2d36618`; not on a cart** (v0.3.26 and the zoom). Normal view: 25 games, 900 frames, NTSC and PAL, pictures and sound byte for byte v0.3.26's; `nes_line` and `nes_pack` the same instructions; `engine_identity` 34 names the same. `ram_only`, `stack_room`, an `A8_LOG=0` build, `run_tests`, `check_private` pass. The bench, 2026-12-24: `video` 95 of 95 (one presses Z at field 20: the picture is the PC's zoomed one, byte for byte), `sim` 514 runs, 0 unexpected (v0.3.26's 516 less the two on the old menu ROM's file, which this folder hasn't got), `altirra` 0 failures. Shimmer: [HANDOFF.md](HANDOFF.md#open).
