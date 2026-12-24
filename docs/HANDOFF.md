@@ -81,8 +81,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
   - **v0.3 against v0.3.28, compared the same day:** `bc_read8` (BIGRAND108's read loop) the same instructions, `bc_read16` but for a row's
     size, every timing constant and pad the same (the voltage and SCLK apart); core 1's `bc8_bank` differs in Bounty Bob's part, a view's size
     and literals; code and data lie at other RAM addresses. `A8_LOG` on or off: both read loops the same. The CAR on the cart is byte for byte
-    the original. The test log has no long BIGRAND108 run on v0.3. **Next: v0.3 itself on the same cart and 800, to PASS $C8 (25 minutes).
-    Clean: ours, bisect with the kept builds. Not clean: older than v0.3, the flash's 125 MHz first; then v0.3.29.**
+    the original. The test log has no long BIGRAND108 run on v0.3. v0.3 itself then had one at PASS $1E (below).
   - **v0.3.29 (SCLK softer) on the 800, 2026-12-24: the first BAD SUM at about PASS $5C.** One run: some 4 times better, not cured. So the
     flash's 125 MHz takes part (INFERRED: nothing else in the cartridge's way changed).
   - **The flash under the hard load, two carts (2026-12-24;** [measured](measurements/2026-12-24-margin.txt), the end; blocks of 4,096 reads lost, 10-12 s a step):
@@ -98,7 +97,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
   - **THE PLAN (the user, 2026-12-24):** "optimize code cycles rather than overclock"; "the Atari cart engine may need to be all its own optimized version
     with no shared code". Today `bc800.S` shares no timed code with the consoles or disks; the 400/800 and the XL/XE share core 0's
     `bc_read8`/`bc_read16`, core 1's are two (`bc8_bank`, `bc8_bankx`); the clock, 250 MHz, is everybody's.
-    1. The result of v0.3 on the 800 (BIGRAND108 to PASS $C8 or more): bad sums there too: the fault is older than v0.3; none: bisect as well.
+    1. DONE: **the released v0.3 on the same cart and 800 has a BAD SUM at PASS $1E (2026-12-24): the fault is older than v0.3**, no bisecting.
     2. The cartridge engine at its own clock, **216 MHz, flash 108**, switched at a cartridge's start; the consoles stay at 250 with the flash at 62.5.
        A read is 81 cycles: 375 ns of the 411 there are (CALCULATED; 324 now). Sample point, end of cycle and core 1's constants again in cycles of 4.63 ns.
     3. Cycles cut from the read loop to win back the margin, the 400/800's loop its own if that saves any.
