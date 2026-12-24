@@ -186,3 +186,14 @@ is read (clk_sys / 2), D0-D7 switching at the cart's 4 mA (HARD: 12 mA fast). "d
 14:36:53 E 144 MHz d2, clock 4 mA slow : done cpu0 0/294 cpu1 0/15065 flash 294/294 lost 294 after 0 core1 ran 1000 ms
 14:36:54 E 150 MHz d1, clock 4 mA slow : done cpu0 0/312 cpu1 0/15731 flash 312/312 lost 312 after 0 core1 ran 1000 ms
 14:36:55 E 150 MHz d2, clock 4 mA slow : done cpu0 0/306 cpu1 0/15680 flash 306/306 lost 306 after 0 core1 ran 1000 ms
+
+16:12-16:15, v0.3.29 on the cart: the flash at sys / 2 under HARD (D0-D7 at 12 mA, fast), 12 s a step, 1.15 V. "as v0.3": SCLK 8 mA fast; "4 mA slow": v0.3.28's.
+At 125 MHz the same setting lost 62 and 27 (as v0.3), 30 and 42 (4 mA slow): the runs differ more than the settings, so under this load the softer SCLK is not shown to help.
+At 115, 108 and 100 MHz nothing was lost. The 120 MHz step hung (core clock 240 MHz) and USB with it, the watchdog did not bring the loader; the cause is not known.
+16:12:05 S 108 MHz d2, HARD, as v0.3 : done cpu0 0/6595 cpu1 0/134709 flash 0/6595 lost 0 after 0 core1 ran 12000 ms
+16:13:21 S 125 MHz d2, HARD, as v0.3 : done cpu0 0/7593 cpu1 0/155926 flash 27/7593 lost 27 after 0 core1 ran 12000 ms
+16:13:34 S 115 MHz d2, HARD, as v0.3 : done cpu0 0/7023 cpu1 0/143451 flash 0/7023 lost 0 after 0 core1 ran 12000 ms
+16:13:46 S 100 MHz d2, HARD, as v0.3 : done cpu0 0/6107 cpu1 0/124741 flash 0/6107 lost 0 after 0 core1 ran 12000 ms
+16:14:09 S 125 MHz d2, HARD, 4 mA slow : done cpu0 0/7570 cpu1 0/155918 flash 42/7570 lost 42 after 0 core1 ran 12000 ms
+16:14:56 S 120 MHz d2, HARD, 4 mA slow : HUNG TimeoutException, nothing on USB
+16:15:26 S 115 MHz d2, HARD, 4 mA slow : HUNG InvalidOperationException, nothing on USB

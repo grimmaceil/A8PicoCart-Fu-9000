@@ -85,6 +85,10 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
     Clean: ours, bisect with the kept builds. Not clean: older than v0.3, the flash's 125 MHz first; then v0.3.29.**
   - **v0.3.29 (SCLK softer) on the 800, 2026-12-24: the first BAD SUM at about PASS $5C.** One run: some 4 times better, not cured. So the
     flash's 125 MHz takes part (INFERRED: nothing else in the cartridge's way changed).
+  - **Under the hard load, 12 s a step (2026-12-24, 16:12):** 125 MHz loses 27 to 62 blocks of 7,500 with either SCLK setting (the softer one is not
+    shown to help there), **115, 108 and 100 MHz none**. A step at 120 MHz (core 240) hung, not explained. **The user wants a slower clock and fewer cycles
+    a read, not overclocking.** At 216 MHz the flash is at its rated 108; a read's 81 cycles are then 375 ns of the 411 there are (CALCULATED).
+    Order: v0.3 on the 800 first (above), then this.
   - The button: a jammed 6502 ignores the 800's RESET (hardware findings 12 and 13), whatever the cause.
   - Measured: the test program alone, 2,700 passes, no error; 94 starts since December, always 139 cycles and
     sample point 53; on the simulated 800 bus the real firmware runs passes $26 to $2D
