@@ -29,7 +29,7 @@ extern "C" {
 #endif
 
 #define CV_ROWS			239		// row y is scan line y + 8, its 40 bytes at NES_AT(y) (nes_video.h)
-enum { CV_NES, CV_GB, CV_VCS };	// the session's machine
+enum { CV_NES, CV_GB, CV_VCS, CV_SMS };	// the session's machine (the Master System's core: sms/sms.h)
 typedef struct {
 	uint32_t col[CV_ROWS];		// row y's GTIA colours, a byte a code, code 0's the lowest: 2600 COLUBK, COLUPF, COLUP0, COLUP1; Game
 								// Boy black, dark, light, white ($0E000000 | light << 16 | dark << 8). All 0 when a frame starts

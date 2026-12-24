@@ -1012,7 +1012,7 @@ static bool bank3_ready(void);
 
 // The file the menu opened (OPEN_ITEM) or Remember's (RESUME): a CAS's boot file or an XEX in cart_ram for the
 // loader's feed, or a cartridge image made ready there. A cartridge image, a .CAR, .ROM or .BIN alike, is what its
-// bytes say (docs/superpowers/specs/2026-12-18-cart-type-pick-design.md): its CAR header's type; a NES or Game Boy game's
+// bytes say (docs/superpowers/specs/2026-12-18-cart-type-pick-design.md): its CAR header's type; a console game's
 // header (session.c's game_magic): GAME; without one a type
 // of its size this machine serves, each as its group's row (bigcart_candidates; a record from before v0.3.9 may have a
 // member's, 13: its group's, 34): type, if it's one of them (the user's pick, or Remember's);
