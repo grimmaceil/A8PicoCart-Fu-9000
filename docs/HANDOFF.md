@@ -58,6 +58,8 @@ at the PC, not before; add to this list instead of asking.
 1. May v0.3.32 go on cart 1, in place of v0.3? Then on the 800 the menu alone first, once: `/TIMING.TXT` gets the settle line. (The first of [the next steps](#open).)
 2. Cart 2: its power off and on (unplugged and plugged in), when they have it again.
 3. One clock for the whole cart: is [the design](superpowers/specs/2026-12-24-one-clock-design.md) right? (It is what they asked for; its work waits for v0.3.32's test on the 800.)
+4. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do). No schematic of this board is on the web
+   (searched 2026-12-24); other clones have a plain regulator (an AP2112 on a green one) where a real Pico has a buck-boost.
 
 **Sessions start in `source\A8PicoCart-NES`:** the user's remote can't change folders. That folder's `CLAUDE.md` points here; every command begins with
 a `cd` to this folder.
