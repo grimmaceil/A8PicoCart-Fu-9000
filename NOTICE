@@ -33,7 +33,8 @@ taken it out (it is still in the history). The files:
         (made again by this fork, Robin's text and pictures in it), cartridge
         shell 3d print files/, images/ (this fork's pictures among Robin's), pcbs/
     source/Atari Boot ROM/: A8PicoCart.asm, convert.bat, keytable.bin, and
-        xxd.exe (a program of others that upstream ships)
+        xxd.exe (V1.10, by Juergen Weigert, https://github.com/vim/vim:
+        upstream ships it)
     FW/: .vscode/, CMakeLists.txt, atari_cart.c, atari_cart.h,
         fatfs_disk.c, fatfs_disk.h, flash_fs.c, flash_fs.h, main.c,
         msc_disk.c, myboard.h, rom.h (A8PicoCart.asm assembled), and the bus
@@ -55,6 +56,7 @@ InfoNES v0.93J, (c) 1999-2004 Jay's Factory (Jay Kumogata). GPL version 2
     permission, anyone else as they like with credit (a copy:
     https://github.com/iPodLinux-Community/iDarcNES). Its wave and length
     tables in InfoNES_pAPU.cpp are replaced by this project's own (v0.3.26).
+    K6502.cpp thanks VirtuaNES, by Norix, for the unlisted instructions.
 pico-infones, Shuichi Takano. GPL version 3: FW/nes/infones/LICENSE.
     https://github.com/shuichitakano/pico-infones
 pico-infonesPlus, Frank Hoedemakers and PicoPlus-devel. GPL version 3.
@@ -114,8 +116,8 @@ Gearsystem, (C) 2013 Ignacio Sanchez. GPL version 3 or any later version.
     https://github.com/drhelius/Gearsystem commit 113f02e: the order of a line,
     RESET, PAUSE. sms_core.c was written after reading these two, so it is
     under GPL version 3 (the text: FW/vcs/LICENSE).
-MAME, its developers, BSD-3-Clause, https://github.com/mamedev/mame: read for
-    the VDP and the mappers. None of its code is copied.
+MAME, its developers, https://github.com/mamedev/mame (GPL version 2 or later as
+    a whole, the files read BSD-3-Clause): read for the VDP and the mappers. None of its code is copied.
 TotalSMS, (c) 2021 ITotalJustice, MIT.
     https://github.com/ITotalJustice/TotalSMS commit 05bbb8b: compared with.
 Facts, no code: Charles MacDonald's VDP document (credit asked for),
@@ -139,25 +141,30 @@ Raspberry Pi Pico SDK 1.5.1, (c) 2020 Raspberry Pi (Trading) Ltd.,
     BSD-3-Clause (section 9), https://github.com/raspberrypi/pico-sdk: linked,
     and FW/boot2_a8picocart.S, memmap_custom.ld and pico_sdk_import.cmake are
     its files, the first two changed.
-TinyUSB, (c) Ha Thach, MIT, https://github.com/hathach/tinyusb: linked, and
+TinyUSB, (c) Ha Thach, MIT (section 10), https://github.com/hathach/tinyusb: linked, and
     FW/tusb_config.h and usb_descriptors.c come from its examples.
 FatFs R0.15, (C) 2022 ChaN, its own BSD-style licence (the head of each
     file), http://elm-chan.org/fsw/ff/: FW/fatfs/.
 puff.c 2.3, (C) 2002-2013 Mark Adler, zlib licence, https://github.com/madler/zlib
-    (contrib/puff): FW/inflate.c and .h follow its structure.
+    (contrib/puff): FW/inflate.c and .h are an altered version of it; its
+    licence is at the head of inflate.c.
 libgcc (GPL with the GCC Runtime Library Exception) and newlib (each part's
-    own notice), linked from the Arm GNU Toolchain.
+    own notice: https://sourceware.org/newlib/COPYING.NEWLIB), linked from the
+    Arm GNU Toolchain.
 Two palettes, tools/a8video/ntsc.act and pal_vbxe126.act, from the MiSTer
     Atari800 core, put there by Wojciech Mostowski,
     https://github.com/MiSTer-devel/Atari800_MiSTer; FW/colortab.h is made
-    from them.
-tests/ghdl/tb_vplayer.vhd: from the same core's bench, itself from Mark
+    from them. No terms are stated for these two files there (the core's own
+    notice is about Mark Watson's VHDL: free for non-commercial use).
+tests/ghdl/tb_vplayer.vhd and vid_probe_pkg.vhd: from the same core's bench, itself from Mark
     Watson's Atari800 core, (c) 2013 Mark Watson: free for non-commercial
     use, ask him for any other.
-rp2040js, (c) 2021 Uri Shaked, MIT, https://github.com/wokwi/rp2040js, with
+rp2040js, (c) 2021 Uri Shaked, MIT, https://github.com/wokwi/rp2040js, with its
+    second core by mingpepe (pull request 112) and
     the RP2040's boot ROM, Raspberry Pi, BSD-3-Clause (section 9): tests/sim/vendor/, for
     the tests only.
-video/SAMPLE.A8V and SAMPLE GREY.A8V: a clip that belongs to others; video/README.md says whose.
+video/SAMPLE.A8V and SAMPLE GREY.A8V: a clip that belongs to others, all
+    rights theirs: credited in video/README.md, no licence for it.
 
 Read or followed, none of their code copied:
 Carts over 128K from flash, the method: ziggystar12's, in ascrnet's fork (GPL
@@ -176,7 +183,10 @@ The Game Boy's cartridges: Pan Docs, https://gbdev.io/pandocs/; mGBA by
     https://github.com/tzlion/hhugboy; the Mooneye Test Suite by Joonas
     Javanainen, https://github.com/Gekkio/mooneye-test-suite.
 Tools, not in the firmware: MADS by Tomasz Biela,
-    https://github.com/tebe6502/Mad-Assembler; Altirra by Avery Lee.
+    https://github.com/tebe6502/Mad-Assembler; Altirra by Avery Lee; GHDL by
+    Tristan Gingold, https://github.com/ghdl/ghdl; Superpowers by Jesse Vincent
+    (obra), MIT, https://github.com/obra/superpowers: the way of working
+    (designs, plans, debugging, reviews) Claude followed here.
 
 
 7. This fork's own files: MIT
@@ -189,14 +199,20 @@ list.
 
 firmware/a8_pico_cart-v0.4-e487c1ae.uf2 is all of the above in one program (v0.3 and before: sections 1, 6 and 7 only). Building it and running it on your own cart asks for nothing.
 Where no licence is known, the author is credited and linked (section 1).
-One thing is open in the firmware file, in the NES core:
+Two things are open in the firmware file:
 
-- GPL version 2 without "or later" (InfoNES) and GPL version 3 (pico-infones,
+- In the NES core: GPL version 2 without "or later" (InfoNES) and GPL version 3 (pico-infones,
   pico-infonesPlus, Pi2600, PiSMS) can't be combined in a program given to others:
   https://www.gnu.org/licenses/gpl-faq.html#v2v3Compatibility
   Under the Apache License 2.0, which InfoNES's author uses now, it could.
+- The GPL's cores are one program with the original's files that state no
+  licence (section 1: flash_fs, fatfs_disk, main.c, msc_disk.c, myboard.h).
+  The GPL asks for terms on the whole; for these none are known.
 
-The source is all here, each part under its own terms.
+The source is all here, each part under its own terms. The licence texts, for
+the firmware file too: LICENSE; sections 9 and 10 below; FW/nes/infones/doc/GPL2
+and LICENSE; FW/gb/LICENSE; FW/vcs/LICENSE; FW/sms/LICENSE; FW/inflate.c;
+FW/fatfs/ (the head of each file).
 
 
 9. The Pico SDK's licence
@@ -222,3 +238,27 @@ SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PRO
 SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
 WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+10. TinyUSB's licence
+
+The MIT License (MIT)
+
+Copyright (c) 2018, hathach (tinyusb.org)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

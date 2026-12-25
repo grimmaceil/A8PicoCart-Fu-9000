@@ -48,7 +48,7 @@ source/Pico VSCode Project/a8_pico_cart/
     timing_log.c  video.c  video.h  vpad.c  vpad.h  vplayer.h
 
 tests/
-    but tests/sim/vendor/ and tests/ghdl/tb_vplayer.vhd
+    but tests/sim/vendor/, tests/ghdl/tb_vplayer.vhd and tests/ghdl/vid_probe_pkg.vhd
 
 tools/
     but tools/a8video/ntsc.act and tools/a8video/pal_vbxe126.act

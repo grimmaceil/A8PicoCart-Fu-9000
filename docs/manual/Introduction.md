@@ -50,8 +50,8 @@ Atari has run it yet. In brackets the test build that had it first.
   v0.3.9 types that run alike are one choice, under the header `Select
   ROM/BIN type`; from v0.3.10 every type its own line, a choice's lines
   highlighted together.
-- **Cartridges** run inside the flash chip's limits (v0.3.32; tried: hours of the
-  hardest memory test without an error).
+- **Cartridges** run inside the flash chip's limits (v0.3.32; tried: the hardest
+  memory test, over an hour on each machine without an error).
 - **The drive** outlives a power cut while the cart writes (v0.3.34; tried).
 - **Programs (`.XEX`)** are read from the cart's flash (tried), so up to 4 MB, 128K before (v0.3.14).
 - **Tapes in two parts** load, and no tape waits for its leader (v0.3.34; tried).

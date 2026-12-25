@@ -7,6 +7,9 @@ PicoPlus-devel project (pico-infonesPlus). The copies here are pinned to:
     https://github.com/PicoPlus-devel/pico-infonesPlus
     commit 9be9fbf3babef69373e4054bfe3d29edd8fc9c73 (2026-12-19)
 
+The sampled sound (DMC) follows Mesen2, by Sour (GPL version 3 or later, https://github.com/SourMesen/Mesen2). Every file
+changed here says so on its first line.
+
 Licences: `doc/GPL2` (InfoNES, GPL version 2), `LICENSE` (pico-infonesPlus,
 GPL version 3: its top-level `LICENSE`). Both stay here, beside the files
 they cover (`LICENSE` byte for byte upstream's; `doc/GPL2` the same text,

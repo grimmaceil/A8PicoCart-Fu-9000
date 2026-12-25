@@ -15,9 +15,11 @@
 Asked for once, done once; the user's word is needed for it.
 
 1. `git fetch . fu9000:main`; push `main` and the tag `v0.4`.
-2. A GitHub release `v0.4` with the UF2, `LICENSE` and `NOTICE`.
+2. A GitHub release `v0.4` with the UF2, `LICENSE` and `NOTICE` (its section 8 lists every licence text and where it is; GitHub's source archive beside it has them all).
+   In the pushed commit: "Nothing is pushed since v0.3" here and "its push waits" in 400-800-PORT.md go.
 3. The repository's description on GitHub still says "aiming to support the Atari 400/800".
-4. Say plainly: InfoNES v0.93J is GPL-2 only, its Pico ports GPL-3 ([NOTICE](../NOTICE), section 8;
+4. Open, said in `NOTICE` section 8: files of the original's without a known licence are linked with the GPL's cores.
+5. Say plainly: InfoNES v0.93J is GPL-2 only, its Pico ports GPL-3 ([NOTICE](../NOTICE), section 8;
    [the facts](history/SESSION-2026-12-21-NES.md#the-licence-question-for-the-owner)). One question to its author would settle it; not asked.
 
 ## The next release

@@ -1,7 +1,7 @@
 /**
  * Raw deflate (RFC 1951) decoder, memory to memory, no allocation: the
- * video player's pictures (video.c). Written for this project after the
- * structure of Mark Adler's puff.c (zlib contrib). No SDK headers.
+ * video player's pictures (video.c). An altered version of
+ * Mark Adler's puff.c (zlib's contrib/puff; its licence: inflate.c). No SDK headers.
  */
 #ifndef __INFLATE_H__
 #define __INFLATE_H__

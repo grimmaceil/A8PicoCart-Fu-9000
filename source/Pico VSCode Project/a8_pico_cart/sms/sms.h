@@ -1,6 +1,6 @@
 /**
  * The Sega Master System of a .SMS session: the core's interface (session.c, vsim, tests/sms), its state, and what its two files
- * share. sms_z80.c is the processor, sms_core.c the rest: memory, ports, VDP, PSG. What came from where: UPSTREAM.md.
+ * share. sms_z80.c is the processor, sms_core.c the rest: memory, ports, VDP, PSG. What came from where, and the licences: UPSTREAM.md, LICENSE.
  * Design: docs/superpowers/specs/2026-12-23-sms-design.md.
  *
  * The picture, the sound and the clock are the NES's (nes_video.h): the core calls nes_mark, nes_line (nes_line2 while nes_aspect), nes_sound and nes_frame.

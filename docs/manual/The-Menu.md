@@ -6,7 +6,7 @@
 
 | Rows | What's there |
 |---|---|
-| 0-4 | The banner, with the firmware's version (`V0.3`) at its top left |
+| 0-4 | The banner, with the firmware's version (`V0.4`) at its top left |
 | 5-21 | The files: 17 to a page, folders first, then by name ([the type list](#the-type-list): its header on row 5, the types from row 6) |
 | 22 | The help line: `Ret=Run < >=Drive B=Back X=Boot Esc=Find` (`[Search results]` at its right after a search, `X=Boot Esc=Back` in [the type list](#the-type-list)) |
 | 23 | The switch line: `Option=BASIC P=PRINTER R=REMEMBER K=48K` |
@@ -17,8 +17,11 @@
 - **Long names** (over 36 characters) are shortened with a `~` before the
   extension; the highlighted one scrolls after about a second.
 - **The switch line:** each word is in inverse while its switch is on:
-  BASIC, PRINTER, REMEMBER, and `48K` (the `K=48K` part shows only on a
+  BASIC (`OPTION`), PRINTER (`p`), REMEMBER (`r`), and `48K` (`k`; the `K=48K` part shows only on a
   400/800 with 32K: [The Atari 400 and 800](Atari-400-and-800.md)).
+
+  ![All four switches on, on an 800 with 32K: BASIC, PRINTER, REMEMBER and 48K in inverse](../../images/manual/menu-options.png)
+
 - **Which files are listed:** folders and `.CAR`, `.ROM`, `.BIN`, `.XEX`,
   `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files, in any letter
   case (`.BIN` from v0.3.5; before it, rename a `.BIN` cartridge dump to
@@ -102,6 +105,8 @@ results.
 
 ## The type list
 
+![A 16K file without a header: its types, the likeliest first and highlighted](../../images/manual/menu-type-list.png)
+
 (v0.3.5) RETURN or fire on a cartridge file without a CAR header shows the
 types of its size that run on this Atari in the file
 list's place: the header `Select ROM/BIN type` in inverse on row 5, then a
@@ -129,6 +134,8 @@ after a power-on it starts as that type, with no list.
 
 ### Atari 2600 games in the list
 
+![A 4K file that is no Atari computer's cartridge: Atari 2600 leads the list](../../images/manual/menu-type-list-2600.png)
+
 (v0.3.23) For a file of a size that 2600 cartridges have (2K to 512K) one
 line is `Atari 2600`: the first when the file has no Atari computer's start block (v0.3.24: most 2600
 games), else the last. So a 2K and a 40K, which have one Atari
@@ -140,7 +147,7 @@ Remember doesn't keep a console's game: what it had stays.
 
 ## Messages
 
-![An error message](../../images/manual/menu-error.png)
+![RETURN on `Dig Dug (bad header).rom`: the file has a CAR header that doesn't fit it](../../images/manual/menu-error.png)
 
 - **An error** shows in a box: `Error:`, the message, and `Press a key`.
   **Press a key on the keyboard, or fire** (v0.3.4 on); the menu then

@@ -55,7 +55,7 @@ What's new since v0.3:
 
 - **cartridges**: a file is known by what is in it, `.BIN` files are listed, and a
   dump without a header gets a list of the types of its size. They run inside the flash
-  chip's limits: hours of the hardest memory test without an error;
+  chip's limits: the hardest memory test ran over an hour on each machine without an error;
 - **disks and tapes**: Mr. Robot starts right on the 800 and the 800XL; tapes in two parts,
   no wait for a tape's leader;
 - **programs** (`.XEX`) up to 4 MB;

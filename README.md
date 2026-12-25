@@ -34,7 +34,7 @@ a 400/800, and that was just the beginning:**
 >
 > - **Cartridges:** a file goes by its CAR header whatever its name, `.BIN` is listed, and a dump
 >   without a header gets a list of the types of its size, the likeliest first. They run inside the
->   flash chip's limits now: hours of the hardest memory test without an error.
+>   flash chip's limits now: the hardest memory test ran over an hour on each machine without an error.
 > - **Disks, tapes, programs:** Mr. Robot starts right on the 800 and the 800XL; tapes in two parts;
 >   no wait for a tape's leader; programs to 4 MB.
 > - **Videos** on NTSC and PAL Ataris, with packed sound and hi-res grey; the cart's button brings the menu back.
@@ -131,7 +131,7 @@ too, every feature below included.
   MegaCart), then the most common types first (v0.3.25), and RETURN or fire starts the highlighted one; 4 MB has
   one type and starts at once. Up to 512K the last line is `Atari 2600`
   (v0.3.23: [its games](docs/manual/Console-Games.md#atari-2600-cartridges)). Remember keeps the type picked.
-  From v0.3.9 (not on a real Atari yet) types that run alike are one
+  From v0.3.9 types that run alike are one
   choice (XEGS with Switchable XEGS, Standard 16K with MegaCart 16K, two
   pairs of twins: a 64K dump has 9 choices, was 11), under the inverse
   header `Select ROM/BIN type`; from v0.3.10 each type keeps its own line,
@@ -233,8 +233,7 @@ keys, which cartridges play, and **whose work the emulators are, with links:
 
 ## What was tested
 
-**v0.4** on the user's 800 (OS rev. B NTSC, 32K in two RAM cards plus the
-cart's bank 3) and 800XL (64K, XL OS rev. 2), 2026-12-25: **everything tried
+**v0.4** on the user's 800 (OS rev. B NTSC) and 800XL (64K, XL OS rev. 2), 2026-12-25: **everything tried
 works on both machines**: Mr. Robot, a cartridge, a video, a console's game, a
 tape in two parts, and paddles by `S` without unplugging. It is test build v0.3.36 under
 its release name (the two builds' symbols and their sizes are identical), on
@@ -637,6 +636,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 
 * Design, hardware and firmware by Robin Edwards (electrotrains at atariage)
 * XEX loader and OS modifications by Jonathan Halliday (flashjazzcat at atariage)
+* Three XL/XE cartridge types by Abel ([ascrnet](https://github.com/ascrnet/A8PicoCart))
 * Altirra LLE OS used with permision from Avery Lee (phaeron at atariage)
 * A8PicoCart Fu 9000 (this fork: Atari 400/800 support, the cartridge engine, disk drives, printer, text reader, videos, the consoles' sessions and players, tests, docs) by grimmaceil, developed with Claude (Anthropic)
 * Video player and its converter (tools/a8video) by grimmaceil, developed with Claude (Anthropic); the converter's sound clean-up comes from the author's own atari-diag-cassettes tools/mkhello.py (MIT). video/SAMPLE.A8V and SAMPLE GREY.A8V are the sample clip, credited in video/README.md (behind a spoiler)
@@ -651,8 +651,9 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * **Licences:** this fork's own files are under the MIT licence ([LICENSE](LICENSE) has the text and the list). Robin Edwards's A8PicoCart states none: it is credited and linked. Its XEX loader (Jonathan Halliday, Robin Edwards) was published before in the [Ultimate Cart](https://github.com/robinhedwards/UltimateCart) under GPL version 2 or later, and part of `atari_cart.c` in the [UnoCart](https://github.com/robinhedwards/UnoCart) under GPL version 3 or later; the NES core is GPL version 2 and version 3, the 2600's GPL version 3, the Game Boy's MIT, the Master System's GPL version 3 with an MIT Z80. [NOTICE](NOTICE) names every project, its terms and its repository
 * Firmware libraries: [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) 1.5.1 (BSD-3-Clause), [TinyUSB](https://github.com/hathach/tinyusb) (MIT), [FatFs](http://elm-chan.org/fsw/ff/) R0.15 by ChaN (FatFs licence, BSD-style); the Arm GNU Toolchain's libgcc (GPL with the GCC Runtime Library Exception) and newlib (each part's own notice, in the toolchain's `license.txt`); the inflate decoder follows the structure of Mark Adler's puff.c ([zlib](https://github.com/madler/zlib))
 * The NES core, GPL: InfoNES v0.93J's files under GPL version 2 (its `readme.html`: "GPL2", no "or later"); pico-infones' and pico-infonesPlus' changes under GPL version 3 (their `LICENSE`). The two texts are in `source/Pico VSCode Project/a8_pico_cart/nes/infones/` as upstream ships them: `LICENSE` byte for byte, `doc/GPL2` the same text (git stores it with LF line ends; upstream's has CRLF)
-* Tools: [MADS](https://github.com/tebe6502/Mad-Assembler) by Tomasz Biela (the 6502 code), [Altirra](https://www.virtualdub.org/altirra.html) by Avery Lee (test emulator), Arm GNU Toolchain, CMake
-* Test-only: [rp2040js](https://github.com/wokwi/rp2040js) by Uri Shaked / Wokwi (MIT; 1.4.3 with a second core, kept in `tests/sim/vendor/rp2040js` with its LICENSE); the RP2040 B1 boot ROM data (Raspberry Pi, BSD-3-Clause; rp2040js's copy, in the same folder)
+* Tools: [MADS](https://github.com/tebe6502/Mad-Assembler) by Tomasz Biela (the 6502 code), [Altirra](https://www.virtualdub.org/altirra.html) by Avery Lee (test emulator), [GHDL](https://github.com/ghdl/ghdl) by Tristan Gingold, Arm GNU Toolchain, CMake
+* Way of working: [Superpowers](https://github.com/obra/superpowers) by Jesse Vincent (obra), MIT: the skills Claude followed for the designs, plans, debugging and reviews (`docs/superpowers`)
+* Test-only: [rp2040js](https://github.com/wokwi/rp2040js) by Uri Shaked / Wokwi (MIT; 1.4.3 with a second core by mingpepe, [pull request 112](https://github.com/wokwi/rp2040js/pull/112), kept in `tests/sim/vendor/rp2040js` with its LICENSE); the RP2040 B1 boot ROM data (Raspberry Pi, BSD-3-Clause; rp2040js's copy, in the same folder)
 * References (behaviour only, no code): Altirra Hardware Reference Manual (Avery Lee); the atari800 emulator's and the MiSTer Atari 800 core's cartridge notes; the Atari 400/800 Service Manual and Field Service Manual; Peter Dell's (WUDSN) Atari 800 notes
 * Disk and tape image formats (behaviour only, no code): ATX is Jorge Cwik's (ijor) VAPI format, read from its public description and Altirra's Hardware Reference Manual on how an 810 reads, steps and retries; CAS is Ernest R. Schreurs' cassette format, read from its description in the atari800 emulator's documentation and A8CAS (Tomasz Krasuski). Altirra's own 810 and recorder are what our tests compare with
 * Test cartridges used on hardware (not in the repo): WUDSN's The!Cart Studio unit tests (Peter Dell), menu4car (GienekP), Time Wizard Deluxe (Krzysztof "Amarok" Piotrowski, Adam Gilmore), Space Harrier (Chris Hutt)

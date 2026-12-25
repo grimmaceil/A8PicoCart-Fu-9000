@@ -36,6 +36,7 @@ notes: >-
   Sega Master System (from v0.3.29): this fork's code, its Z80 in
   the shape of A8Pico-CPM's (MIT), the rest written after reading PiSMS and
   Gearsystem (GPL version 3).
+  Way of working: Superpowers by Jesse Vincent (obra), MIT.
   Whose work is where, and on what terms: NOTICE.
 references:
   - type: software

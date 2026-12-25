@@ -21,7 +21,7 @@ PATTERNS = [
     (re.compile(r'/mnt/[a-z]/Users/[^/\s`\'"]+', re.I), 'a Windows home folder seen from WSL'),
     (re.compile(r'(?<![\w.])/c/Users/[^/\s`\'"]+', re.I), 'a Windows home folder seen from Git Bash'),
     (re.compile(r'(?<![\w.])/home/(?!runner\b)[a-z_][\w-]*/', re.I), 'a Linux home folder'),
-    (re.compile(r'[\w.+-]+@(?!users\.noreply\.github\.com|anthropic\.com)[\w-]+\.[\w.]+'), 'an e-mail address'),
+    (re.compile(r'[\w.+-]+@(?!users\.noreply\.github\.com|anthropic\.com|alumni\.caltech\.edu)[\w-]+\.[\w.]+'), 'an e-mail address'),
 ]
 # network shares, only in prose and scripts (C sources hold escaped strings
 # such as "\\hit\n" that look like one)

@@ -11,7 +11,23 @@ RAM and ran on the XL/XE only.)
 
 A CAR file starts with a 16-byte header that names the cartridge type; a
 ROM or BIN file is usually a plain dump with no header. From v0.3.5 the
-cart goes by what is in the file, not by its name:
+cart goes by what is in the file, not by its name. A `.ROM` or `.BIN` with a header in it is
+found out, and so is a `.CAR` without one:
+
+![`.car`, `.rom` and `.bin` files side by side in the menu](../../images/manual/menu-cartridges.png)
+
+| What the cart finds in a `.CAR`, `.ROM` or `.BIN` file | What RETURN does |
+|---|---|
+| A CAR header that fits the file | Starts it at once, as the type the header names |
+| A NES, Game Boy or Master System game's header | Plays the game at once |
+| No header | Shows the types of its size to pick from, the likeliest first (one possible type: starts at once) |
+| `CART` at its start, but the rest doesn't fit | `CAR file is wrong size` |
+| No header, and a size no cartridge has | `Unsupported ROM size` |
+
+Every other file goes by its name's ending: `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT`, `.A8V`, and the consoles'
+`.NES`, `.GB`, `.GBC`, `.A26` and `.SMS`.
+
+The same in full:
 
 - **A file with a CAR header** starts as its header says, whether it is
   named `.CAR`, `.ROM` or `.BIN`. The header counts when the file starts
@@ -52,6 +68,8 @@ standard, 32K-128K XEGS), a `.ROM` with a header gave `Unsupported ROM
 size`, and `.BIN` files weren't listed.
 
 ### Types that run alike are one choice
+
+![A 64K file's types: the three XEGS lines under one highlight](../../images/manual/menu-type-list-64k.png)
 
 Where one type's settings run another's every bank switch, the two are one
 choice, and the cart serves the fuller one. (The user, 2026-12-19:

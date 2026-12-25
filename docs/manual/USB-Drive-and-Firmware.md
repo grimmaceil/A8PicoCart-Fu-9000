@@ -77,7 +77,7 @@ machine, this file tells the developers about that machine's bus.
 
 `/NESTIME.TXT`, `/GBTIME.TXT`, `/A26TIME.TXT`, `/SMSTIME.TXT` (a console game's speed), `/TAPE.TXT` and
 `/VIDTRACE.TXT` are logs too. Delete any of them when you like; the next release
-won't write them.
+is meant not to write them.
 
 ## USB serial
 

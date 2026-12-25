@@ -35,8 +35,7 @@ In this order, before switching off:
   switch line "the second row from the bottom": it is the bottom row. (The
   cart writes the file only when it's missing: delete it on USB for the
   new one.)
-- What v0.4 was tested on: the developer's 800 (32K plus the cart's 48K
-  feature) and 800XL. A user runs v0.3 on a 48K Atari 400: everything
+- What v0.4 was tested on: the developer's 800 and 800XL (both NTSC). A user runs v0.3 on a 48K Atari 400: everything
   they tried works. An XE: v0.2.2 was reported working, nothing since.
 
 ## Messages

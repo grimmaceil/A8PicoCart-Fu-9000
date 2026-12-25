@@ -19,8 +19,7 @@ $8000-$BFFF. The cart can be that RAM ("bank 3"), making the machine 48K:
 - **`k`** switches it off (`48K` in normal letters) and on again (after the
   test). With Remember on, "off" is kept over power-off.
 - **What gets it:** disk images and X=Boot; any XEX file (up to 4 MB,
-  served from the cart's flash: v0.3.14; up to 104K before) and tapes (a
-  boot program up to 32K);
+  served from the cart's flash: v0.3.14; up to 104K before) and tapes;
   and cartridges, wherever the cartridge shows nothing (an 8K cartridge
   leaves $8000-$9FFF free, so a program sees RAM there).
 - **Not on** a 16K or 48K machine, an XL/XE, or with a cartridge in the

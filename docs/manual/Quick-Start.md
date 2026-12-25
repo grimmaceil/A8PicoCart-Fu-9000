@@ -38,6 +38,9 @@ slot only (why: [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge
   `*` and `+`, or the stick right/left. **Start:** RETURN or fire.
   **Up a folder:** `B`. **Search:** `Esc`. All keys: [The Menu](The-Menu.md).
 - **Letter keys work unshifted only** (`b`, not SHIFT+B).
+- **Cartridges:** RETURN on a `.CAR`, `.ROM` or `.BIN`. The cart looks inside the file: with a
+  header it starts at once, without one you pick its type from a list, the likeliest first:
+  RETURN again starts it. [Cartridges](Cartridges.md#car-rom-and-bin-files).
 - **Disks:** RETURN on a disk image boots it as D1:. To use several disks,
   press `>` on each to build the drive list (D1:-D4:, up to ten disks), then
   RETURN. **Hold SELECT** while a program reads the disk to change to the next

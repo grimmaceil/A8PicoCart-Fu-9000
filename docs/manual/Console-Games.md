@@ -207,7 +207,7 @@ where is in the firmware's `sms/UPSTREAM.md`.
   when in a line, RESET and PAUSE. https://github.com/drhelius/Gearsystem.
   The rest of the console was written after reading it and PiSMS, and is
   under GPL version 3.
-- **MAME** by its developers (BSD licence): the picture chip and the
+- **MAME** by its developers (GPL version 2 or later; the files read, BSD): the picture chip and the
   cartridge types, read, not copied. https://github.com/mamedev/mame
 - **TotalSMS** by ITotalJustice (MIT licence): to compare with.
   https://github.com/ITotalJustice/TotalSMS

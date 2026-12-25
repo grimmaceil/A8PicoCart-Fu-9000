@@ -58,14 +58,18 @@ Whose work the NES, Game Boy, Atari 2600 and Master System emulators are, with l
 - [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) 1.5.1
   (BSD-3-Clause), [TinyUSB](https://github.com/hathach/tinyusb) (MIT),
   [FatFs](http://elm-chan.org/fsw/ff/) R0.15 by ChaN (FatFs licence,
-  BSD-style). The inflate decoder follows Mark Adler's puff.c
+  BSD-style). The inflate decoder is an altered version of Mark Adler's puff.c
   ([zlib](https://github.com/madler/zlib)).
 - [MADS](https://github.com/tebe6502/Mad-Assembler) by Tomasz Biela (the
   6502 code), the Arm GNU Toolchain, CMake.
 - Tests: [Altirra](https://www.virtualdub.org/altirra.html) by Avery Lee
-  (the test emulator), [rp2040js](https://github.com/wokwi/rp2040js) by Uri
-  Shaked / Wokwi (MIT), with the RP2040 boot ROM data (Raspberry Pi,
+  (the test emulator), [GHDL](https://github.com/ghdl/ghdl) by Tristan Gingold,
+  [rp2040js](https://github.com/wokwi/rp2040js) by Uri
+  Shaked / Wokwi (MIT), its second core by mingpepe, with the RP2040 boot ROM data (Raspberry Pi,
   BSD-3-Clause).
+- Way of working: [Superpowers](https://github.com/obra/superpowers) by Jesse
+  Vincent (obra), MIT: the skills Claude followed for the designs, plans,
+  debugging and reviews.
 
 ## Test cartridges used on real machines
 

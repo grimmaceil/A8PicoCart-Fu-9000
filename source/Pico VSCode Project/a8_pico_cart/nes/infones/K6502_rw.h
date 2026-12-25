@@ -1,4 +1,4 @@
-/*===================================================================*/
+/*===================================================================*/ // Modified for A8PicoCart Fu 9000, 2026: UPSTREAM.md
 /*                                                                   */
 /*  K6502_RW.h : 6502 Reading/Writing Operation for NES              */
 /*               This file is included in K6502.cpp                  */

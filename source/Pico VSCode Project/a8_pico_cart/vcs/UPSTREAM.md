@@ -129,5 +129,4 @@ What still differs. Each original that isn't equal is in this list; the others w
 
 ## The user's part
 
-The rest is A8PicoCart's own. The licence questions are open until something is published: the 2600 design, section 10
-(`docs/superpowers/specs/2026-12-23-gb-2600-design.md`).
+The rest is A8PicoCart's own. The licences: `NOTICE`, sections 4 and 8.
