@@ -180,7 +180,7 @@ until we have a good v0.3 build!")
 
 1. **A good v0.3.N first:** v0.3.34 is the candidate (the user, 2026-12-25), `sim`, `altirra` and `video` clean. **Passed: power cuts on the 800XL (about 13 starts, all 237
    files equal), Archon v1, Blue Max.** Boulder Dash's tunnels were the game's own effect (the user agrees). Failed: Mr. Robot, mended in
-   v0.3.35. To try: Mr. Robot with the stick after an ESC, the 800XL's tapes, a video, a game of each console, Bounty Bob, Pac-Man. Fixes only; game saves after the release, if the user agrees; what fails is fixed in the next v0.3.N, each through the
+   v0.3.35. The four consoles ran on the 800XL with v0.3.34, 0 underruns (the cart's logs, 2026-12-25). To try: Mr. Robot with the stick after an ESC, the 800XL's tapes, a video, Bounty Bob, Pac-Man. Fixes only; game saves after the release, if the user agrees; what fails is fixed in the next v0.3.N, each through the
    [gates](DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart) and the user's yes to the flash.
    The build that passes is the one released.
 2. The user's test of that build: [the whole list](HARDWARE-TEST.md#the-whole-list), on the 800, then the 800XL.
