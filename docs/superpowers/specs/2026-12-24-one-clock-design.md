@@ -27,4 +27,7 @@ wherever no cartridge runs. 250 everywhere: the flash back at 125, over its rati
 | NES, Game Boy, 2600, Master System | everything takes 1.17 times as long: SMB3's mean on the 800 11.65 ms, so 13.6 of 16.7 (INFERRED). Not run |
 | The tests | forced sample points are in cycles of 250 MHz: 53 becomes 45 |
 
+**The menu and the text reader work:** the user has never seen either fail (2026-12-24). They are no fault to fix; they change only as far as the
+lower clock needs it.
+
 **Order.** The cartridges first: v0.3.31 on the 800. This page's work only after it.
