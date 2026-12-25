@@ -19,6 +19,19 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
   [../tests/README.md](../tests/README.md) says what each checks. From v0.3.14 on `xl_identity` shows
   `feed_XEX_loader` DIFF, the cart's own feed: `engine_identity` against the build before pins it.
 
+## v0.3.34: tapes in two parts, a record at a time from flash
+
+**Branch `cartclock`, commit `bb613f0`, not pushed, md5 `4f7e74bb`; not on a cart yet.** v0.3.33 with the branch `tapes` ([design](superpowers/specs/2026-12-24-tape-loader-design.md)).
+
+- **Part 2:** the cart answers the program's own reads of the tape, from flash; the 32K copy in RAM is gone. The record after part 1 is kept as the OS keeps it.
+- **The OS's 9.6 s wait for a leader** ends in its first frame (the user's wish): the cart sets the OS's timer 3 to its last frame, once, when CDTMF3 holds the 3 that only that wait puts there.
+  In a 6502 interpreter with the OS's ROMs, from the menu's start of the tape to NECROMANCER's last record: 14.2 -> 4.6 s (OS A, B), 15.1 -> 5.5 s (XL).
+- **`/TAPE.TXT`:** a tape's session in numbers, written at the next start after the cart's button (not after a power-off).
+
+Gates: `run_tests`, `ram_only`, `stack_room`, an `A8_LOG=0` build pass. `engine_identity` against v0.3.33: 32 of 33 the same; `emulate_atr400_ras` differs in stack slots alone (272
+instructions, compared one by one). The bench 2026-12-25 00:09: `sim` 536 runs, 0 unexpected. Not run: `altirra`, `video`, the consoles' suites. **Never on a real machine:** a hook of the same
+kind did not work on the real 800 and 800XL on 2026-12-01, cause unknown.
+
 ## v0.3.33: the drive survives a power cut, the unused blocks are off
 
 **Branch `cartclock`, commit `a2b8ad5`, not pushed, md5 `34f9db89`; not on a cart yet.** The cartridges' engine is v0.3.32's (`engine_identity`: 33 of 33 the same).
