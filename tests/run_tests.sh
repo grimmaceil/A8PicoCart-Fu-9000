@@ -454,7 +454,7 @@ for args in "600 key=esc" "600 machine=pal key=esc" "600 reset=300 key=esc" "600
 		"600 key=esc fault=dropclock@100:150" "600 key=esc fault=dupclock@100:230" "600 key=esc fault=slip@100" \
 		"600 key=esc fault=missplit@100" "600 key=esc fault=dupsplit@100" "600 key=esc fault=missend@100" \
 		"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,space,key,joy2,joy3,joy2b,joy3b}" held" \
-		"200 key="{up,right2,fire,fire2,shift,space,start,joy2,joy2b}" set=s" "200 key=fire set=s1s" "600 key=esc pause=400 set=s@405" "600 enc=t:600:-400@300 set=ts" \
+		"200 key="{up,right2,fire,fire2,shift,space,start,joy2,joy2b}" set=s" "200 key=fire set=s1s" "600 key=esc pause=400 set=s@505" "600 enc=t:600:-400@300 set=ts" \
 		"600 enc=t:600:-400@300 set=t" "400 enc=t:7000:0 set=t" "600 enc=d:64 set=d" "400 enc=d:-3000 set=d" \
 		"600 enc2=t:-500:300 set=^t" "600 enc=t:600:0 set=t3" "300 enc=t:600:0" "400 enc=d:64 set=d machine=pal" \
 		"600 machine=pal enc=t:600:-400@300 set=t" "600 key=esc set=z1z8z@100" "600 machine=pal key=esc pause=300 set=z@405"; do
@@ -508,7 +508,7 @@ for machine in ntsc pal; do
 	for g in "worst.gb source=gb" "tia.a26 source=a26"; do
 		for args in "600 key=esc "{reset=300{,.120,.230},slow={20000,16000},pause=400{,\ set=z@505},fault={missstart,{drop,dup}clock@100:{150,230},slip@100{,:201},{missplit,dupsplit,missend}@100}} \
 				"600 "{float={100.50.37,"100.210.90 ret=sled fdma","100.230.5 ret=video"},quit=100,key=p} "300 key=esc set="{z-z=l=r=c-,-l-l-z=r=} \
-				"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,space,key,joy2,joy3,joy2b,joy3b}" held" "200 key="{up2,fire,fire2}" set=s"; do
+				"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,space,key,joy2,joy3,joy2b,joy3b}" held" "200 key="{up2,fire,fire2}" set=s" "600 key=esc pause=400 set=s@505"; do
 			vsim "$OUT/cv/${g% *}" $args ${g#* } machine=$machine
 		done
 	done
