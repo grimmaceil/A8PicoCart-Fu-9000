@@ -6,7 +6,7 @@
 | | |
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`cartclock`** (checked out; its work tree clean): `fu9000` and the cartridge engine redone. It goes back into `fu9000` when the 800 has passed it. `fu9000` = the local `main` = `e64182a`, some 380 commits ahead of GitHub's `main`; **nothing is pushed** |
-| To try next | **v0.3.32**, branch `cartclock`, commit `9c01130`, md5 `7c842dfa` (`build/a8_pico_cart-v0.3.32.uf2`): v0.3.31 with the two faults the review found cured; **on cart 2 since 2026-12-24, and on the 800 BIGRAND108 ran an hour, PASS $1D5, no errors** (the user). 529 simulations, all as expected ([TEST-LOG.md](TEST-LOG.md)). **Never flash v0.3.30 or v0.3.31: no cartridge would start on them** |
+| To try next | **v0.3.33**, branch `cartclock`, commit `a2b8ad5`, md5 `34f9db89` (`build/a8_pico_cart-v0.3.33.uf2`): v0.3.32 with the drive safe against a power cut and the unused blocks off; 531 simulations, 0 unexpected ([TEST-LOG.md](TEST-LOG.md)); not on a cart yet. After it the tapes (branch `tapes`, reviewed). **Never flash v0.3.30 or v0.3.31: no cartridge would start on them** |
 | Newest build on `fu9000` | **v0.3.29**, commit `14e2f6b`, UF2 md5 `e60c7d1c`: v0.3.28 (the flash's clock pin at 4 mA, slow edges) with the branch `zoom` merged in: Master System games and the aspect view. State: [TEST-LOG.md](TEST-LOG.md) |
 | On the carts | **v0.3.32 on both** since 2026-12-24, their yes each time ([The carts](#the-carts)); a folder `1 TEST` at the top: BIGRAND108, Boulder Dash, Bounty Bob, Pac-Man |
 | Last builds the user tried | **v0.3.32 on the 800 (2026-12-24, late evening): BIGRAND108 about an hour, PASS $1D5, no errors; on the 800XL about 15 minutes, no errors.** Before it: v0.3.29 on the 800 (2026-12-24): `Z` works; a Master System game 8,236 fields, 0 underruns; BIGRAND108 a BAD SUM. Then the released v0.3: a BAD SUM, a crash ([Open](#open)) |
@@ -32,10 +32,8 @@ The user's words, 2026-12-24, for the session after this hand-off. No cart and n
 
 1. **The review by Fable: done 2026-12-24**, the whole firmware and the known issues; six reports in `.superpowers/review-2026-12-24/` (git-ignored). Cured in
    v0.3.32: the lookup's 24-bit adder, the buffer's late flash read. **What is left, in this order**, each checked against the code before it is changed:
-   1. **The drive's map**, [design](superpowers/specs/2026-12-24-drive-power-cut-design.md), branch `drivesafe` (report 3, C1; checked, real, in v0.3 too): one copy, erased and rewritten in place; power off in that tenth of a second loses every
-      file, and the next USB start formats the drive without a word. The windows: the menu's start (`/TIMING.TXT`), a disk's write, 2 s after a
-      print, a copy from the PC. With it: `sync_callback` returns nothing (USB may stop answering some 80 minutes after a copy: `return 0;`), and
-      `/TIMING.TXT` written only when its line changed.
+   1. **The drive's map: done in v0.3.33**, [design](superpowers/specs/2026-12-24-drive-power-cut-design.md) (reviewed; `drivesafe` merged). Up to v0.3.32 a power cut in the
+      menu's first second, a disk's write, 2 s after a print or during a copy can lose every file. To see on a cart: a copy, an eject, a start after a cut.
    2. **The power question** ([Settled](#settled-read-before-any-talk-of-clocks)): the code is done, for v0.3.33; the low-voltage test waits for the 800.
    3. Tapes in two parts from flash, then the game saves (both under [Open](#open)).
    4. Small ones, checked by the reviewers only: Bruce Lee (CHKSUM one too low after the trap: report 3, I4); a console game's start runs the cartridge's flash

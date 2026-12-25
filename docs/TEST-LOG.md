@@ -19,6 +19,18 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
   [../tests/README.md](../tests/README.md) says what each checks. From v0.3.14 on `xl_identity` shows
   `feed_XEX_loader` DIFF, the cart's own feed: `engine_identity` against the build before pins it.
 
+## v0.3.33: the drive survives a power cut, the unused blocks are off
+
+**Branch `cartclock`, commit `a2b8ad5`, not pushed, md5 `34f9db89`; not on a cart yet.** The cartridges' engine is v0.3.32's (`engine_identity`: 33 of 33 the same).
+
+- **The drive** ([design](superpowers/specs/2026-12-24-drive-power-cut-design.md)): a journal under every erase of a block that holds something. `test_power_cut`: v0.3.32's code loses up to
+  24 of 24 other files; this code nothing in about 5,000 whole-step cuts, 8,800 half-programmed record pages, 2,300 cuts in the mount's repair and a soak of 40,000. The first version
+  failed the review's soak (a record half struck out named another block): the record has its number's complement now. With it: `sync_callback` returns 0, the eject syncs first.
+- **15 blocks off in Atari mode** ([design](superpowers/specs/2026-12-24-power-design.md)); the simulation ends a run that touches one (control: the timer's gate off, caught).
+
+Gates: `run_tests`, `ram_only`, `stack_room` (216 bytes left, in the drive's format), an `A8_LOG=0` build pass. The bench 2026-12-24 23:12: `sim` 531 runs, 0 unexpected. Not run: `altirra`,
+`video`, the consoles' suites. **Not tested on a cart:** the journal on the real flash chip, USB's alarm and eject, the start with the blocks off.
+
 ## v0.3.32: two faults of the redone engine, found by the review
 
 **On the user's 800, 2026-12-24 (cart 2): BIGRAND108 about an hour, PASS $1D5 (469 passes), no errors, still running when they looked.** The first run of the
