@@ -19,6 +19,14 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
   [../tests/README.md](../tests/README.md) says what each checks. From v0.3.14 on `xl_identity` shows
   `feed_XEX_loader` DIFF, the cart's own feed: `engine_identity` against the build before pins it.
 
+## v0.3.35: a disk doesn't start with ESC still in KBCODE
+
+**Branch `cartclock`, commit `259fb3e`, not pushed, md5 `b2c48b01`; on cart 3 2026-12-25 03:17 (their yes; its 252 files the same); not yet run on a machine.** v0.3.34 and one change in the menu: with ESC the last key
+pressed, a disk waits for RETURN (Mr. Robot's missing player, [finding 25](400-800-PORT.md)). `run_tests`, ram_only, stack_room, the A8_LOG=0 build pass, engine_identity 33 of 33; bench: `sim` 536 runs and `video` with
+the consoles 63 runs, 0 unexpected; `altirra` 0 failures in 6 parts. Fable's review: no critical, no important finding.
+**The first Altirra run was void: `build/rom` held v0.3.33's menu, and "menu esc key" failed as it must. v0.3.34's Altirra run had that old menu too, so its "0 failures" say nothing of v0.3.34's own menu; the second run of
+v0.3.35 covers both. `bench.py` refuses a menu that isn't `rom.h`'s now.**
+
 ## v0.3.34: tapes in two parts, a record at a time from flash
 
 **Branch `cartclock`, commit `bb613f0`, not pushed, md5 `4f7e74bb`; on cart 3 since 2026-12-25, not tried in an Atari yet.** On USB: 237 files copied in 69 s, each read back past Windows' cache and equal; the eject went through. v0.3.33 with the branch `tapes` ([design](superpowers/specs/2026-12-24-tape-loader-design.md)).

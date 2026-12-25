@@ -6,9 +6,9 @@
 | | |
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`cartclock`** (checked out; its work tree clean): `fu9000` and the cartridge engine redone. It goes back into `fu9000` when the 800 has passed it. `fu9000` = the local `main` = `e64182a`, some 380 commits ahead of GitHub's `main`; **nothing is pushed** |
-| To try next | **v0.3.34**, branch `cartclock`, commit `bb613f0`, md5 `4f7e74bb` (`build/a8_pico_cart-v0.3.34.uf2`): v0.3.32 with the drive safe against a power cut, the unused blocks off and tapes in two parts; 536 simulations, 0 unexpected ([TEST-LOG.md](TEST-LOG.md)). On cart 3 since 2026-12-25: **on the 800 it starts, two-part tapes load for the first time (NECROMANCER, the diag suite's 8K RAM check), Boulder Dash plays**, but its dug tunnels' lines are the game's bonus-life effect (settled); the user thinks of this build as a release candidate (2026-12-25); to do: power cuts, Bounty Bob, Pac-Man, the 800XL; Fable's review of the last four tape commits: nothing critical or important. **Never flash v0.3.30 or v0.3.31: no cartridge would start on them** |
+| To try next | **v0.3.35** (commit `259fb3e`, md5 `b2c48b01`, `build/a8_pico_cart-v0.3.35.uf2`), on cart 3 since 2026-12-25 03:17: v0.3.34 and Mr. Robot's fix, all suites clean. Before it v0.3.34, branch `cartclock`, commit `bb613f0`, md5 `4f7e74bb` (`build/a8_pico_cart-v0.3.34.uf2`): v0.3.32 with the drive safe against a power cut, the unused blocks off and tapes in two parts; 536 simulations, 0 unexpected ([TEST-LOG.md](TEST-LOG.md)). On cart 3 since 2026-12-25: **on the 800 it starts, two-part tapes load for the first time (NECROMANCER, the diag suite's 8K RAM check), Boulder Dash plays**, but its dug tunnels' lines are the game's bonus-life effect (settled); the user thinks of this build as a release candidate (2026-12-25); to do: power cuts, Bounty Bob, Pac-Man, the 800XL; Fable's review of the last four tape commits: nothing critical or important. **Never flash v0.3.30 or v0.3.31: no cartridge would start on them** |
 | Newest build on `fu9000` | **v0.3.29**, commit `14e2f6b`, UF2 md5 `e60c7d1c`: v0.3.28 (the flash's clock pin at 4 mA, slow edges) with the branch `zoom` merged in: Master System games and the aspect view. State: [TEST-LOG.md](TEST-LOG.md) |
-| On the carts | **v0.3.34 on cart 3** (2026-12-25); **v0.3.32 on carts 1 and 2** since 2026-12-24, their yes each time ([The carts](#the-carts)); a folder `1 TEST` at the top: BIGRAND108, Boulder Dash, Bounty Bob, Pac-Man |
+| On the carts | **v0.3.35 on cart 3** (2026-12-25); **v0.3.32 on carts 1 and 2** since 2026-12-24, their yes each time ([The carts](#the-carts)); a folder `1 TEST` at the top: BIGRAND108, Boulder Dash, Bounty Bob, Pac-Man |
 | Last builds the user tried | **v0.3.32 on the 800 (2026-12-24, late evening): BIGRAND108 about an hour, PASS $1D5, no errors; on the 800XL about 15 minutes, no errors.** Before it: v0.3.29 on the 800 (2026-12-24): `Z` works; a Master System game 8,236 fields, 0 underruns; BIGRAND108 a BAD SUM. Then the released v0.3: a BAD SUM, a crash ([Open](#open)) |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
 
@@ -128,7 +128,7 @@ First v0.3.30's list, on top of [TEST-LOG.md](TEST-LOG.md). Then, not tried yet:
     5. Cart 2, when it is back: a long run of the engine's reads at 214.3/107.1, and why the test program hangs at 240-250 MHz.
   - After a crash in a NES, Game Boy or 2600 game: the cart's button once, five seconds, then the power switch, and `/VIDTRACE.TXT` has the last
     accesses; switching off first loses it. A cartridge writes no record.
-- **Mr. Robot's missing player: found, mended in v0.3.35, not on a cart yet; the user confirms: it works started with keys, fails with the stick** (the user, 2026-12-25, v0.3.34, the 800XL). It is the game's pause: ESC was the
+- **Mr. Robot's missing player: found, mended in v0.3.35, on cart 3, the fix not yet tried on a machine; the user confirms: it works started with keys, fails with the stick** (the user, 2026-12-25, v0.3.34, the 800XL). It is the game's pause: ESC was the
   last key before the disk was started with the stick, and POKEY keeps it ([finding 25](400-800-PORT.md#hardware-findings)). Seen in Altirra on both machines, from a
   plain drive too; that ESC was the last key at the user's is a guess. **To ask the user:** when it happens again, press SPACE: the player must appear.
   The menu then asks "Press RETURN" before it starts a disk; the SIO trap is unchanged.
@@ -178,7 +178,7 @@ First v0.3.30's list, on top of [TEST-LOG.md](TEST-LOG.md). Then, not tried yet:
 **Before v0.4 goes out** (the user, 2026-12-23: "maybe get a release out soon", and "don't jump to v0.4
 until we have a good v0.3 build!")
 
-1. **A good v0.3.N first:** v0.3.34 is the candidate (the user, 2026-12-25), `sim`, `altirra` and `video` clean. **Passed: power cuts on the 800XL (about 13 starts, all 237
+1. **A good v0.3.N first:** v0.3.35 is the candidate (v0.3.34 by the user's word, 2026-12-25, and Mr. Robot's fix), `sim`, `altirra` and `video` clean. **Passed: power cuts on the 800XL (about 13 starts, all 237
    files equal), Archon v1, Blue Max.** Boulder Dash's tunnels were the game's own effect (the user agrees). Failed: Mr. Robot, mended in
    v0.3.35. The four consoles ran on the 800XL with v0.3.34, 0 underruns (the cart's logs, 2026-12-25). To try: Mr. Robot with the stick after an ESC, the 800XL's tapes, a video, Bounty Bob, Pac-Man. Fixes only; game saves after the release, if the user agrees; what fails is fixed in the next v0.3.N, each through the
    [gates](DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart) and the user's yes to the flash.
@@ -250,7 +250,7 @@ and Remember since 2026-12-01.
 |---|---|
 | **1, the user's** (drive `A8-PICOCART`) | v0.3.32; 254 files (BIGRAND30 taken off for `1 TEST`). `\2600`: 103 originals as `.a26` and `HERO.bin`; `\GB`: 36 popular games; `\NES`: nine; `\SMS`: 12. **A new yes for every flash** |
 | **2** (the same drive name, 110 files) | "go ahead and use it for any needed further testing", any version (the user). **v0.3.32 in flash since 2026-12-24** (their yes), 110 files the same after it; with the user for the test on the 800. Its drive is backed up |
-| **3** | **v0.3.34** since 2026-12-25 00:15 (their yes, that build once); 237 test files, the list in `1 TEST\TESTS.TXT`. Before it: Mean Hamster's HamsterOS firmware 1.6.35, not saved (back with their `A8Pico-Factory-1.6.35.uf2`); its 11 files are in `.superpowers/cart3-2026-12-25`, ten of them still on the cart |
+| **3** | **v0.3.35** since 2026-12-25 03:17, v0.3.34 before it (their yes each time, that build once); 237 test files, the list in `1 TEST\TESTS.TXT`. Before it: Mean Hamster's HamsterOS firmware 1.6.35, not saved (back with their `A8Pico-Factory-1.6.35.uf2`); its 11 files are in `.superpowers/cart3-2026-12-25`, ten of them still on the cart |
 
 ## Where things are
 
