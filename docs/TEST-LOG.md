@@ -21,7 +21,7 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
 
 ## v0.3.34: tapes in two parts, a record at a time from flash
 
-**Branch `cartclock`, commit `bb613f0`, not pushed, md5 `4f7e74bb`; not on a cart yet.** v0.3.33 with the branch `tapes` ([design](superpowers/specs/2026-12-24-tape-loader-design.md)).
+**Branch `cartclock`, commit `bb613f0`, not pushed, md5 `4f7e74bb`; on cart 3 since 2026-12-25, not tried in an Atari yet.** On USB: 237 files copied in 69 s, each read back past Windows' cache and equal; the eject went through. v0.3.33 with the branch `tapes` ([design](superpowers/specs/2026-12-24-tape-loader-design.md)).
 
 - **Part 2:** the cart answers the program's own reads of the tape, from flash; the 32K copy in RAM is gone. The record after part 1 is kept as the OS keeps it.
 - **The OS's 9.6 s wait for a leader** ends in its first frame (the user's wish): the cart sets the OS's timer 3 to its last frame, once, when CDTMF3 holds the 3 that only that wait puts there.

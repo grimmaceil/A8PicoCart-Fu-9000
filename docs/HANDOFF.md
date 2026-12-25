@@ -6,9 +6,9 @@
 | | |
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`cartclock`** (checked out; its work tree clean): `fu9000` and the cartridge engine redone. It goes back into `fu9000` when the 800 has passed it. `fu9000` = the local `main` = `e64182a`, some 380 commits ahead of GitHub's `main`; **nothing is pushed** |
-| To try next | **v0.3.34**, branch `cartclock`, commit `bb613f0`, md5 `4f7e74bb` (`build/a8_pico_cart-v0.3.34.uf2`): v0.3.32 with the drive safe against a power cut, the unused blocks off and tapes in two parts; 536 simulations, 0 unexpected ([TEST-LOG.md](TEST-LOG.md)). **For cart 3, the user's yes is given (2026-12-24)**, once Fable's review of the last four tape commits is in; then the test files, ready in the scratchpad's `cart3`. **Never flash v0.3.30 or v0.3.31: no cartridge would start on them** |
+| To try next | **v0.3.34**, branch `cartclock`, commit `bb613f0`, md5 `4f7e74bb` (`build/a8_pico_cart-v0.3.34.uf2`): v0.3.32 with the drive safe against a power cut, the unused blocks off and tapes in two parts; 536 simulations, 0 unexpected ([TEST-LOG.md](TEST-LOG.md)). On cart 3 since 2026-12-25, not tried in an Atari yet; Fable's review of the last four tape commits: nothing critical or important. **Never flash v0.3.30 or v0.3.31: no cartridge would start on them** |
 | Newest build on `fu9000` | **v0.3.29**, commit `14e2f6b`, UF2 md5 `e60c7d1c`: v0.3.28 (the flash's clock pin at 4 mA, slow edges) with the branch `zoom` merged in: Master System games and the aspect view. State: [TEST-LOG.md](TEST-LOG.md) |
-| On the carts | **v0.3.32 on both** since 2026-12-24, their yes each time ([The carts](#the-carts)); a folder `1 TEST` at the top: BIGRAND108, Boulder Dash, Bounty Bob, Pac-Man |
+| On the carts | **v0.3.34 on cart 3** (2026-12-25); **v0.3.32 on carts 1 and 2** since 2026-12-24, their yes each time ([The carts](#the-carts)); a folder `1 TEST` at the top: BIGRAND108, Boulder Dash, Bounty Bob, Pac-Man |
 | Last builds the user tried | **v0.3.32 on the 800 (2026-12-24, late evening): BIGRAND108 about an hour, PASS $1D5, no errors; on the 800XL about 15 minutes, no errors.** Before it: v0.3.29 on the 800 (2026-12-24): `Z` works; a Master System game 8,236 fields, 0 underruns; BIGRAND108 a BAD SUM. Then the released v0.3: a BAD SUM, a crash ([Open](#open)) |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
 
@@ -246,7 +246,7 @@ and Remember since 2026-12-01.
 |---|---|
 | **1, the user's** (drive `A8-PICOCART`) | v0.3.32; 254 files (BIGRAND30 taken off for `1 TEST`). `\2600`: 103 originals as `.a26` and `HERO.bin`; `\GB`: 36 popular games; `\NES`: nine; `\SMS`: 12. **A new yes for every flash** |
 | **2** (the same drive name, 110 files) | "go ahead and use it for any needed further testing", any version (the user). **v0.3.32 in flash since 2026-12-24** (their yes), 110 files the same after it; with the user for the test on the 800. Its drive is backed up |
-| **3** | attached in BOOTSEL mode 2026-12-24 late evening; the user's yes: "flash the build with the tapes when it's ready" (that build, once). What was on it isn't known |
+| **3** | **v0.3.34** since 2026-12-25 00:15 (their yes, that build once); 237 test files, the list in `1 TEST\TESTS.TXT`. Before it: Mean Hamster's HamsterOS firmware 1.6.35, not saved (back with their `A8Pico-Factory-1.6.35.uf2`); its 11 files are in `.superpowers/cart3-2026-12-25`, ten of them still on the cart |
 
 ## Where things are
 
