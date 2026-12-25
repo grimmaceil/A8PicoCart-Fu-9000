@@ -94,7 +94,8 @@ core 1 serves its picture and sound through the cart's video transport to a
   | Start | START (both pads) |
 
   `P` pauses and resumes; `S` swaps the two joystick ports, as if the plugs
-  were swapped (SHIFT stays pad 1's B, SPACE pad 2's), and back; `Z` is the aspect view, all 256 columns averaged two
+  were swapped (SHIFT stays pad 1's B, SPACE pad 2's), and back; while SPACE is
+  held the Atari sees no other key but SHIFT; `Z` is the aspect view, all 256 columns averaged two
   to one with black at the sides, and back; `ESC` ends the game (the menu again), as does
   the cart's button. Setting keys, for the session (each game starts with
   sticks at 8): `J` a stick, `T` an Atari trak-ball (CX22 or CX80,

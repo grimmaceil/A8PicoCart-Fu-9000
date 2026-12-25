@@ -61,7 +61,7 @@ Remember had before.
 | `L` `R` | The left and the right difficulty switch: each press flips it (both start at B) |
 | `C` | Colour, or black and white (it starts at colour) |
 | `P` | Pause; `P` again goes on |
-| `S` | Swaps the two joystick ports, as if you swapped the plugs; `S` again swaps them back. SHIFT stays player 1's button and SPACE player 2's |
+| `S` | Swaps the two joystick ports, as if you swapped the plugs; `S` again swaps them back. SHIFT stays player 1's button and SPACE player 2's. While SPACE is held, no other key but SHIFT works |
 | `ESC` | Ends the game: the menu again (the cart's button does too) |
 
 In Omega Race SHIFT or a Joy2B+ is the second button; CBS's Booster Grip

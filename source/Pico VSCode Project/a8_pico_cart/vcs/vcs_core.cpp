@@ -403,8 +403,8 @@ void vcs_main(void)
 		// for that button, until a count says that something is there
 		uint32_t down = vpad_b(cv.raw);
 		down = (down & 1) << 1 | (down & 2) << 2;
-		if (cv.key == 0x3E)							// S, the ports changed over: which lines have something on them is seen again
-			s->own &= 16;
+		if (cv.key == 0x3E)							// S, the ports changed over: what their lines were seen to have goes with them
+			s->own = (s->own & 16) | (s->own & 3) << 2 | (s->own >> 2 & 3);
 		for (uint32_t i = 0; i < 4; i++) {
 			uint32_t p = cv.raw[RAW_POT0 + (i ^ 1)];
 			s->own |= (p < VPAD_POT_OPEN) << i;
