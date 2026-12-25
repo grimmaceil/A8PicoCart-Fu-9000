@@ -300,13 +300,38 @@ static void set_cases(void)
 	bad = 0;
 	for (int k = 0; k < 256; k++) {		// every other code: nothing
 		static const uint8_t keys[11] = {0x01, 0x2D, 0x3A, 0x1F, 0x1E, 0x1A, 0x18, 0x1D, 0x1B, 0x33, 0x35};
-		int any = 0;
+		int any = (k & 0x3F) == 0x3E;		// (S: swap_cases)
 		for (int i = 0; i < 11; i++) any |= (k & 0x3F) == keys[i];
 		vpad_t q[2] = {p[0], p[1]};
 		vpad_set((uint8_t)k, q);
 		bad += !any && memcmp(q, p, sizeof q);
 	}
 	CHECK(bad == 0);
+}
+
+// S ($3E, any of SHIFT and CONTROL with it): the ports changed over, as if the two plugs were: the stick, the trigger, the Joy2B+
+// (its lines' seen bits too) and the encoder with its device and speed go to the other pad; the keys stay (SHIFT pad 1's B, SPACE
+// pad 2's); again: back. The record is changed over (vpad_ports) before a scan, the counts by sw
+static void swapped(uint8_t r[RAW_REGS], const int16_t n[4]) { if (p[0].sw) vpad_ports(r); vpad_scan(r, n, p); }
+static void swap_cases(void)
+{
+	static const uint8_t rec[RAW_REGS] = {0x7E, 0, 1, 7, 0xFF, 0xFF, 1, 2, 228, 4};	// port 1: up, fire, a Joy2B+, up; port 2: right, a plain stick's pin 9
+	memset(p, 0, sizeof p); memset((void *)&vpad_irq, 0, sizeof vpad_irq);
+	memcpy(in, rec, RAW_REGS); swapped(in, n0); CHECK(p[0].b == 0x11 && p[1].b == 0x80 && p[0].x == 0xC0 && p[1].x == 0x80);
+	vpad_set(0x3E, p);
+	memcpy(in, rec, RAW_REGS); swapped(in, n0); CHECK(p[1].b == 0x11 && p[0].b == 0x80 && p[1].x == 0xC0 && p[0].x == 0x80);
+	CHECK(in[0] == 0xE7 && in[1] == 1 && in[2] == 0 && in[3] == 7 && in[6] == 228 && in[7] == 4 && in[8] == 1 && in[9] == 2);	// the 2600's
+	memcpy(in, rec, RAW_REGS); in[RAW_POT0] = 228; swapped(in, n0); CHECK(p[1].b == 0x13 && p[0].b == 0x80);	// port 1's button 2: pad 2's B
+	memcpy(in, idle, RAW_REGS); in[RAW_POT0] = in[RAW_POT0 + 1] = in[RAW_POT0 + 3] = 1;
+	in[RAW_SKSTAT] = 0xF7; swapped(in, n0); CHECK(p[0].b == 0x02 && p[1].b == 0);						// SHIFT: still pad 1's
+	in[RAW_SKSTAT] = 0xFB, in[RAW_KBCODE] = 0x21; swapped(in, n0); CHECK(p[1].b == 0x02 && p[0].b == 0);	// SPACE: pad 2's
+	vpad_set(0x2D, p); vpad_set(0x1E, p); vpad_set(0x80 | 0x3A, p);		// T, 2: port 1's still, so pad 2; CONTROL D: port 2's, pad 1
+	CHECK(p[1].dev == 1 && p[1].sp == 6 && p[0].dev == 2 && p[0].sp == 0 && vpad_irq.dec[0] == TB && vpad_irq.dec[1] == CX);
+	const int16_t n[4] = {128, -3, -64, 0};								// port 1's x, port 2's x, port 1's y, port 2's
+	memcpy(in, idle, RAW_REGS); swapped(in, n); CHECK(p[1].dx == 2 && p[1].dy == -1 && p[0].dx == -3 && p[0].dy == 0);
+	vpad_set(0xFE, p);
+	memcpy(in, idle, RAW_REGS); swapped(in, n); CHECK(p[0].dev == 1 && p[1].dev == 2 && !p[0].dx && !p[0].dy && !p[1].dx);	// no count twice
+	vpad_set(0xFF, p); CHECK(p[0].sw == 0 && p[1].sw == 0);				// no key ($FF: A's low bits, not S's)
 }
 
 int main(void)
@@ -320,6 +345,7 @@ int main(void)
 	enc_cases();
 	scan_cases();
 	set_cases();
+	swap_cases();
 	printf("test_vpad: %s (%d cases, %d failures)\n", failures ? "FAIL" : "PASS", cases, failures);
 	return failures != 0;
 }

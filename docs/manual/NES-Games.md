@@ -67,6 +67,7 @@ Two NES pads: port 1's and port 2's.
 |---|---|
 | `P` | Pause; `P` again goes on |
 | `Z` | The aspect view, and back (pressed in a pause: once `P` goes on): the whole picture, all 256 columns averaged two to one, with black at both sides. Each game starts in the normal view, which fills the width. In the source since v0.3.29; not seen on an Atari yet |
+| `S` | Swaps the two joystick ports, as if you swapped the plugs; `S` again swaps them back. SHIFT stays player 1's button and SPACE player 2's |
 | `ESC` | Ends the game: the menu again (the cart's button does too) |
 | `J` | Port 1: a joystick (each game starts so) |
 | `T` | Port 1: an Atari trak-ball (CX22 or CX80, switched to trak-ball) |

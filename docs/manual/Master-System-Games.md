@@ -36,6 +36,7 @@ Two pads: port 1's and port 2's.
 |---|---|
 | `P` | Stops everything, in any game; `P` again goes on |
 | `Z` | The aspect view, [as in a NES game](NES-Games.md#controls), and back |
+| `S` | Swaps the two joystick ports, as if you swapped the plugs; `S` again swaps them back. SHIFT stays player 1's button and SPACE player 2's |
 | `ESC` | Ends the game: the menu again (the cart's button does too) |
 
 A trak-ball or a driving controller can be the d-pad: the keys `J`, `T`,

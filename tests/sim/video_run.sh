@@ -106,7 +106,7 @@ cvruns() {
 	$1 worst.gb 14 "" machine=ntsc fault1=8
 	$1 tia.a26 18 "15:3=6 18:3=7" machine=ntsc key=start fields=12		# (RESET)
 	$1 hb0.a26 18 "15:4=F7 18:4=FF" machine=ntsc key=shift fields=12		# (the second buttons by the keys: port 1's, port 2's)
-	$1 hb0.a26 18 "15:3=3 18:3=7" machine=ntsc xl key=space fields=12
+	$1 hb0.a26 18 "15:4=FB 15:5=21 18:4=FF" machine=ntsc xl key=space fields=12
 	$1 tia.a26 18 "15:1=0 18:1=1" machine=ntsc gtia=pal xl key=fire fields=12
 	$1 tia.a26 20 "7:k=0 10:k=28 13:k=12 17:0=FE 20:0=FF" machine=pal key=up fields=14 keys=4:l,7:r,10:c
 	$1 tia.a26 20 "11:k=12 16:2=0 19:2=1" machine=ntsc pause=8 keys=13:c key=fire2 fields=20

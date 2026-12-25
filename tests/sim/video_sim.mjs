@@ -92,7 +92,7 @@
  * inputs, the real path end to end (nplayer's writes, core 1's trace pushes through the inter-core FIFO,
  * vt_irq's ring, the session): the emulator's pads (InfoNES's PAD1_Latch, PAD2_Latch, read out of RAM by
  * their map symbols each frame) no button before the key, the key's buttons in the 3 frames it is down and the
- * 3 after (SHIFT, fire and stick 1 pad 1's; OPTION, fire2 and stick 2 pad 2's; SELECT and START both's; joy2,
+ * 3 after (SHIFT, fire and stick 1 pad 1's; SPACE, fire2 and stick 2 pad 2's; SELECT and START both's; joy2,
  * joy2b a Joy2B+'s button 2, port 1's or 2's B; joy3, joy3b its button 3, no NES button); the pots as POKEY
  * scans them (HRM 5.9: POTGO starts a scan, a count a line; a Joy2B+ line whose button is up latches 1 at once,
  * any other 228 at the scan's end: a button held, nothing there; key=joy* puts the Joy2B+ in that port from the
@@ -228,11 +228,11 @@ const TWO = HOST ? (HOST.n ^ SMS) & 1 : 0;		// 1: field N - 1 shows host='s pict
 // its code in KBCODE, kept after it as POKEY keeps the last: Z, ESC, P), a trigger, a stick (PORTA bits 0-7), a Joy2B+'s
 // button 2 or 3 (jdown: its pot line never charges); a .NES's buttons each must reach, pad 1's and pad 2's (vpad_t's b:
 // A, B, Select, Start, Up, Down, Left, Right, bits 0-7; a Joy2B+'s button 3 none)
-const STICK = ['up', 'down', 'left', 'right', 'up2', 'down2', 'left2', 'right2'], KB = { key: 0x17, esc: 0x1c, p: 0x0a, minus: 0x0e, equals: 0x0f, l: 0, r: 0x28, c: 0x12 };
-const PADS = { ...Object.fromEntries(STICK.map((k, i) => [k, i < 4 ? [0x10 << i, 0] : [0, 0x10 << (i - 4)]])), fire: [1, 0], fire2: [0, 1], shift: [2, 0], start: [8, 8], select: [4, 4], option: [0, 2],
+const STICK = ['up', 'down', 'left', 'right', 'up2', 'down2', 'left2', 'right2'], KB = { key: 0x17, esc: 0x1c, p: 0x0a, minus: 0x0e, equals: 0x0f, l: 0, r: 0x28, c: 0x12, space: 0x21, s: 0x3e };
+const PADS = { ...Object.fromEntries(STICK.map((k, i) => [k, i < 4 ? [0x10 << i, 0] : [0, 0x10 << (i - 4)]])), fire: [1, 0], fire2: [0, 1], shift: [2, 0], start: [8, 8], select: [4, 4], space: [0, 2],
 	joy2: [2, 0], joy3: [0, 0], joy2b: [0, 2], joy3b: [0, 0] };
 // a .SMS's: the key's bit in $DC (0-7) and $DD (8-15): pad 1's up, down, left, right, buttons 1 and 2, pad 2's, RESET
-const PORT = { up: 0, down: 1, left: 2, right: 3, fire: 4, shift: 5, joy2: 5, up2: 6, down2: 7, left2: 8, right2: 9, fire2: 10, option: 11, joy2b: 11, select: 12 };
+const PORT = { up: 0, down: 1, left: 2, right: 3, fire: 4, shift: 5, joy2: 5, up2: 6, down2: 7, left2: 8, right2: 9, fire2: 10, space: 11, joy2b: 11, select: 12 };
 const JOY = KEY.startsWith('joy') ? 1 << +(KEY[4] === 'b') : 0;	// key=joy*: a Joy2B+ in that port (bit p) from the start
 if (!(KEY in PADS || KEY in KB)) fatal(`key=${KEY}?`);
 const ESC_AT = KEY === 'esc' ? KEY_AT : KEY_AT + KEY_FRAMES, PAUSE = +opt('pause', -1);	// (a console's: ESC ends it, after any other key)

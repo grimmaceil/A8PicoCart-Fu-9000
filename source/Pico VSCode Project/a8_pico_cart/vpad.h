@@ -20,7 +20,8 @@ enum { RAW_PORTA, RAW_TRIG0, RAW_TRIG1, RAW_CONSOL, RAW_SKSTAT, RAW_KBCODE, RAW_
 // there: then 228 is its button down). pot: the two pots, raw. dx, dy: an encoder's counts this frame (x right +,
 // y down +) over its speed, 0 for a stick. dev: the port's device (0 stick, 1 trak-ball, 2 driving controller:
 // vpad_set), sp: its speed (a step 2^sp counts), c: the counts vpad_scan has taken (vpad_irq.n's x and y)
-typedef struct { uint8_t b, x, pot[2]; int8_t dx, dy; uint8_t dev, sp; int16_t c[2]; } vpad_t;
+// sw: 1 while S has the two joystick ports changed over (both pads' the same): the lines, counts and device are the other port's
+typedef struct { uint8_t b, x, pot[2]; int8_t dx, dy; uint8_t dev, sp, sw; int16_t c[2]; } vpad_t;
 
 // The player's writes to $D5E0-$D5E9 as core 0's interrupt takes them from core 1's FIFO (atari_cart.c, vt_irq), never
 // in the trace's ring (decision 5: a write a line would leave it 3.9 fields). raw: the record as last written, +0
@@ -60,8 +61,15 @@ static inline __attribute__((always_inline)) void vpad_in(uint32_t r, uint32_t b
 // a setting, any other key nothing
 void    vpad_scan(const uint8_t r[RAW_REGS], const volatile int16_t n[4], vpad_t p[2]);
 void    vpad_set(uint8_t k, vpad_t p[2]);
+void    vpad_ports(uint8_t r[RAW_REGS]);					// the record with the two joystick ports changed over (S), before a scan
 uint8_t vpad_core(const vpad_t *p, const uint8_t m[8]);	// a core's pad: its bit i is vpad bit m[i] (0-7 b, 8-15 x)
 extern const uint8_t vpad_nes[8], vpad_gb[8];			// the NES's: the identity (b) (nes_map is nes_video.h's function); the Game Boy's
+// the second buttons' keys, 1 down: bit 0 SHIFT (pad 1: SKSTAT bit 3, a bit of its own), bit 1 SPACE (pad 2: KBCODE $21, $61 when
+// pressed with SHIFT; down while SKSTAT bit 2 is low, the code stays after it). Every core's, the 2600's from the record too
+static inline unsigned vpad_b(const uint8_t r[RAW_REGS])
+{
+	return (~r[RAW_SKSTAT] >> 3 & 1) | (!(r[RAW_SKSTAT] & 4) && (r[RAW_KBCODE] & 0x3F) == 0x21) << 1;
+}
 int nes_quit_key(const uint8_t r[RAW_REGS]);				// ESC down
 int nes_pause_key(const uint8_t r[RAW_REGS]);				// P down
 

@@ -635,6 +635,13 @@ static void set_state(long f, int q, int *dev, int *sp)		// port q's device and 
 			if (set_k[i].sp >= 0) *sp = set_k[i].sp;
 		}
 }
+static int swaps(long f)			// the S presses by frame f, odd: the ports changed over
+{
+	int z = 0;
+	for (int i = 0; i < set_n && set_at + 10 * i <= f; i++)
+		z += set_k[i].code == 0x3E;
+	return z & 1;
+}
 static uint8_t kpad[2];				// key='s NES buttons, pad 1's and pad 2's (none: key, esc, p)
 static bool kz, held;				// key=key: its KBCODE ($17) must reach the session's inputs; held: key='s key also down from the start to frame 60
 static long key_at;					// FRAMES: key='s key down for 10 frames
@@ -754,18 +761,26 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 	// Joy2B+ no x bit ever (a plain stick: 228, never B from the pots); key='s there
 	static vpad_t mp[2];
 	if (!r) {
+		uint8_t rec[RAW_REGS];
+		memcpy(rec, in_val, RAW_REGS);
+		if (mp[0].sw != ns_pad[0].sw)	// (S: within 3 frames of the press, the ports' lines and seen bits with it)
+			vpad_set(0x3E, mp);
+		if (mp[0].sw != swaps(frames) && mp[0].sw != swaps(frames - 3))
+			err("%s frame %ld: the ports changed over %d", who, nframes, mp[0].sw);
+		if (mp[0].sw)
+			vpad_ports(rec);
 		for (int q = 0; q < 2; q++)		// (the session's devices and speeds: checked on their own below)
 			mp[q].dev = ns_pad[q].dev, mp[q].sp = ns_pad[q].sp;
-		vpad_scan(in_val, vpad_irq.n, mp);
+		vpad_scan(rec, vpad_irq.n, mp);
 		uint8_t w[2] = {vpad_core(&mp[0], vpad_nes), vpad_core(&mp[1], vpad_nes)};
 		if (cvm)		// (the Game Boy's from it, port 1's: A B Select Start, Right Left Up Down; the 2600's inputs are the record itself)
 			w[0] = (w[0] & 15) | (w[0] & 0x80) >> 3 | (w[0] & 0x40) >> 1 | (w[0] & 0x30) << 2, w[1] = 0, pad[0] = cv.pad;
 		const uint8_t *in = cvm ? cv.raw : vid_in;
-		if (memcmp(in, in_val, RAW_REGS) || memcmp(ns_pad, mp, sizeof mp) || pad[0] != w[0]
+		if (memcmp(in, rec, RAW_REGS) || memcmp(ns_pad, mp, sizeof mp) || pad[0] != w[0]
 				|| pad[1] != w[1] || (!joy && (mp[0].x | mp[1].x))) {
 			char t[2][3 * RAW_REGS + 1];
 			for (int i = 0; i < RAW_REGS; i++)
-				sprintf(t[0] + 3 * i, " %02X", in[i]), sprintf(t[1] + 3 * i, " %02X", in_val[i]);
+				sprintf(t[0] + 3 * i, " %02X", in[i]), sprintf(t[1] + 3 * i, " %02X", rec[i]);
 			err("%s frame %ld: pads $%02X $%02X (x $%02X $%02X) of$%s, the 6502 read$%s (pads $%02X $%02X, x $%02X $%02X)", who, nframes,
 				pad[0], pad[1], ns_pad[0].x, ns_pad[1].x, t[0], t[1], mp[0].b, mp[1].b, mp[0].x, mp[1].x);
 		}
@@ -781,15 +796,15 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 	for (int q = 0; q < 2 && !r; q++) {
 		// set=: each port's device and speed the last key's within 3 frames of it, and kept (none: a stick, a step a count)
 		int d0, s0, d1, s1;
+		vpad_t *v = &ns_pad[q ^ ns_pad[0].sw];
 		set_state(frames - 3, q, &d0, &s0), set_state(frames, q, &d1, &s1);
-		if (!((ns_pad[q].dev == d0 && ns_pad[q].sp == s0) || (ns_pad[q].dev == d1 && ns_pad[q].sp == s1)))
-			err("%s frame %ld: port %d's device %d, speed %d (the keys': %d, %d or by now %d, %d)", who, nframes, q + 1, ns_pad[q].dev, ns_pad[q].sp, d0, s0, d1, s1);
+		if (!((v->dev == d0 && v->sp == s0) || (v->dev == d1 && v->sp == s1)))
+			err("%s frame %ld: port %d's device %d, speed %d (the keys': %d, %d or by now %d, %d)", who, nframes, q + 1, v->dev, v->sp, d0, s0, d1, s1);
 		// an encoder once its port's device is its own: at speed 0 the sum of dx (dy) the model's counts since within 1
 		// (the decoder's last sample under a line old: an edge or none at either end; every edge seen, each level over
 		// a line), at sp its dx within a count at either end of the frame's over 2^sp toward 0, its d-pad their signs
 		// (2 or more: the + way alone, Right or Down; the - way, Left or Up); a CX20's dy 0
 		struct enc_s *e = &enc[q];
-		vpad_t *v = &ns_pad[q];
 		bool on = e->kind && v->dev == (e->kind == 't' ? 1 : 2);
 		if (!on || !e->on || v->sp != e->sp) {		// (from here: the counts' baseline, the decoder set in this frame)
 			e->on = on, e->sp = v->sp;
@@ -1594,9 +1609,9 @@ static int ses_end(int r)
 		eok &= !enc[q].kind || d != (enc[q].kind == 't' ? 1 : 2) || enc[q].nf > 0;
 		if (enc[q].kind)
 			snprintf(et[q], sizeof et[q], "enc=%s (device %d, speed %d at the end): %ld frames checked, at speed 0 the counts within %ld",
-				enc[q].arg, ns_pad[q].dev, ns_pad[q].sp, enc[q].nf, enc[q].worst);
+				enc[q].arg, ns_pad[q ^ ns_pad[0].sw].dev, ns_pad[q ^ ns_pad[0].sw].sp, enc[q].nf, enc[q].worst);
 		else
-			snprintf(et[q], sizeof et[q], "a stick (device %d, speed %d)", ns_pad[q].dev, ns_pad[q].sp);
+			snprintf(et[q], sizeof et[q], "a stick (device %d, speed %d)", ns_pad[q ^ ns_pad[0].sw].dev, ns_pad[q ^ ns_pad[0].sw].sp);
 	}
 	// source=gb, a26: every key given to the core once, the file's list in the fourth window's place as it was put there
 	int keys = set_n + kz * (1 + held), listed = 1;
@@ -1744,7 +1759,7 @@ int main(int argc, char **argv)
 			if (at)
 				e->rev = atol(at + 1);
 		} else if (!strncmp(argv[i], "set=", 4)) {		// j t d 1-8, ^ before one: CONTROL (HRM key table)
-			static const char dg[] = "\x1F\x1E\x1A\x18\x1D\x1B\x33\x35", jtd[] = "jtd", core[] = "z-=lrc";		// (the cores' keys: the design's sections 4, 5)
+			static const char dg[] = "\x1F\x1E\x1A\x18\x1D\x1B\x33\x35", jtd[] = "jtd", core[] = "z-=lrcs";		// (the cores' keys: the design's sections 4, 5)
 			for (const char *k = argv[i] + 4; *k && set_n < 16; k++) {
 				const char *q = strchr(core, *k);
 				if (*k == '@') {
@@ -1752,7 +1767,7 @@ int main(int argc, char **argv)
 					break;
 				}
 				if (q) {
-					set_k[set_n].code = (uint8_t)"\x17\x0E\x0F\0\x28\x12"[q - core], set_k[set_n].dev = -1, set_k[set_n++].sp = -1;
+					set_k[set_n].code = (uint8_t)"\x17\x0E\x0F\0\x28\x12\x3E"[q - core], set_k[set_n].dev = -1, set_k[set_n++].sp = -1;
 					continue;
 				}
 				int c = *k == '^' ? (k++, 0x80) : 0;
@@ -1775,6 +1790,8 @@ int main(int argc, char **argv)
 	for (int i = 0; i < (int)(sizeof pk / sizeof *pk); i++)
 		if (!strcmp(key, pk[i].k))
 			memcpy(kpad, pk[i].p, 2);
+	if (swaps(LONG_MAX) && strcmp(key, "shift") && strcmp(key, "space"))	// (S down before it: the other pad, but for the keyboard's)
+		kpad[0] ^= kpad[1], kpad[1] ^= kpad[0], kpad[0] ^= kpad[1];
 	kz = !strcmp(key, "key");
 	if (nes && !*file) {
 		printf("SKIP vsim source=%s_ROM\n", sms ? "sms: set SMS" : "nes: set NES");

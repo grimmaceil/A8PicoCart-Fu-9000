@@ -295,6 +295,10 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 		for (int c = 0; c < nc; c++)
 			vid_fade_audio(cv.snd[c], cv.snd[c][lines - 1], lines);	// the next field's sound: down to 0, or 0 (from 0)
 	}
+	if (cv.key == 0x3E)			// S: not the NES's (vpad_set has had it), and here, so that the ports change over in the picture
+		vpad_set(0x3E, ns_pad);	// whose core has the key: the 2600's forgets its lines by it
+	if (ns_pad[0].sw)
+		vpad_ports(vid_in);
 	vpad_scan(vid_in, vpad_irq.n, ns_pad);
 	if (m == CV_NES)
 		pad[0] = vpad_core(&ns_pad[0], vpad_nes), pad[1] = vpad_core(&ns_pad[1], vpad_nes);

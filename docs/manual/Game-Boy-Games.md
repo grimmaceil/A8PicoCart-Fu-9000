@@ -45,6 +45,7 @@ One player, port 1.
 | `Z` | The other view, and back; each game starts in the normal one |
 | `-` `=` | Darker, brighter: five steps; each game starts at the middle one |
 | `P` | Pause; `P` again goes on, and shows what `Z`, `-` or `=` did in between |
+| `S` | Swaps the two joystick ports: the stick in port 2 plays; `S` again swaps them back |
 | `ESC` | Ends the game: the menu again (the cart's button does too) |
 
 ## Messages

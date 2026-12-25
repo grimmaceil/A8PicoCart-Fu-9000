@@ -93,7 +93,8 @@ core 1 serves its picture and sound through the cart's video transport to a
   | Select | SELECT (both pads) |
   | Start | START (both pads) |
 
-  `P` pauses and resumes; `Z` is the aspect view, all 256 columns averaged two
+  `P` pauses and resumes; `S` swaps the two joystick ports, as if the plugs
+  were swapped (SHIFT stays pad 1's B, SPACE pad 2's), and back; `Z` is the aspect view, all 256 columns averaged two
   to one with black at the sides, and back; `ESC` ends the game (the menu again), as does
   the cart's button. Setting keys, for the session (each game starts with
   sticks at 8): `J` a stick, `T` an Atari trak-ball (CX22 or CX80,
@@ -144,6 +145,7 @@ pixels across, a new picture every field.
 | `Z` | The other view: the normal one fills 216 lines, each two Game Boy lines made three, the made-up one a mix of its neighbours in greys of its own with a little dither; the other is the Game Boy's 144 lines as they are, in the middle of a black screen |
 | `-` `=` | Darker, brighter: five steps, each game starts at the middle one |
 | `P` | Pause; `P` again goes on, and shows what `Z`, `-` or `=` did in between |
+| `S` | Swaps the two joystick ports: the stick in port 2 plays; `S` again swaps them back |
 | `ESC` | Ends the game: the menu again (the cart's button does too) |
 
 - **What plays:** games without a mapper and with MBC1, MBC2, MBC3 (its
@@ -185,6 +187,7 @@ Pi2600: [Credits](#credits).
 | SELECT | SELECT |
 | Difficulty left, right | `L`, `R`: each press flips it; both start at B |
 | Colour or black and white | `C`; it starts at colour |
+| | `S` swaps the two joystick ports, as if the plugs were swapped, and back |
 | | `P` pauses and goes on; `ESC` ends the game, as the cart's button does |
 
 - **What plays:** 2K and 4K, F8, F6, F4 and EF (with the extra 128 bytes of
@@ -219,6 +222,7 @@ about 30 pictures a second, all 192 lines.
 | Button 2 | SHIFT (pad 1), SPACE (pad 2); a Joy2B+'s button 2 |
 | PAUSE, RESET on the console | START, SELECT |
 | | `Z`: the aspect view, as in a NES game, and back |
+| | `S` swaps the two joystick ports, as if the plugs were swapped, and back |
 | | `P` pauses and goes on; `ESC` ends the game, as the cart's button does |
 
 - **What plays:** games up to 1 MB on Sega's, Codemasters' and the 4 PAK's

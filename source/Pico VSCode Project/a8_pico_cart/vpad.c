@@ -23,8 +23,7 @@ static const uint32_t vpad_dev[3] = {0, 0x00007070, 0x3443C11C};
 /*
  The record to both ports' pads (HRM: PORTA, TRIG, CONSOL, SKSTAT, every one 0 = down). Sticks: PORTA's low
  nibble port 1's up, down, left, right, its high nibble port 2's. A: the port's trigger (bit 0). B: its Joy2B+
- button 2, or SHIFT (port 1: SKSTAT bit 3, a bit of its own) / SPACE (port 2: KBCODE $21, bits 6-7 not looked at: $61
- when pressed with SHIFT; down while SKSTAT bit 2 is low, the code stays after it). NES Select and Start: SELECT and START
+ button 2, or SHIFT (pad 1) / SPACE (pad 2), vpad_b. NES Select and Start: SELECT and START
  (CONSOL bits 1, 0), both ports'. Joy2B+ (github.com/ascrnet/Joy2Bplus: its wiring picture, TestJ2b.asm;
  E3-facts.md, part 1): buttons 2 and 3 short pin 9 (POT0; port 2 POT2) and pin 5 (POT1; POT3) to ground against a
  330 ohm pull-up from pin 7: up, the line charges at once (a count of about 1); down, never (228). 228 is also a
@@ -42,7 +41,7 @@ static const uint32_t vpad_dev[3] = {0, 0x00007070, 0x3443C11C};
 void vpad_scan(const uint8_t r[RAW_REGS], const volatile int16_t n[4], vpad_t p[2])
 {
 	unsigned c = ~r[RAW_CONSOL], s = (c & 2) << 1 | (c & 1) << 3;	// the console keys down; SELECT, START -> bits 2, 3
-	unsigned k = (~r[RAW_SKSTAT] >> 3 & 1) | (!(r[RAW_SKSTAT] & 4) && (r[RAW_KBCODE] & 0x3F) == 0x21) << 1;	// B's keys: SHIFT, SPACE
+	unsigned k = vpad_b(r);
 	for (int i = 0; i < 2; i++) {
 		vpad_t *v = &p[i];
 		uint8_t a = r[RAW_POT0 + 2 * i], b = r[RAW_POT0 + 2 * i + 1];
@@ -51,7 +50,7 @@ void vpad_scan(const uint8_t r[RAW_REGS], const volatile int16_t n[4], vpad_t p[
 		v->x = x;
 		int d[2];
 		for (int j = 0; j < 2; j++) {		// an encoder axis: the counts since the last scan, all taken, over 2^sp toward
-			int q = (int16_t)(n[2 * j + i] - v->c[j]);	// 0 (a rest under a step dropped: a roll slower than the
+			int q = (int16_t)(n[2 * j + (i ^ v->sw)] - v->c[j]);	// 0 (a rest under a step dropped: a roll slower than the
 			v->c[j] += q;								// speed is none, a resting ball's jitter too)
 			q = q < 0 ? -(-q >> v->sp) : q >> v->sp;
 			d[j] = q > 127 ? 127 : q < -127 ? -127 : q;	// (a fast ball, a late frame: 156 a PAL field at most)
@@ -81,16 +80,34 @@ const uint8_t vpad_gb[8] = {0, 1, 2, 3, 7, 6, 4, 5};	// the Game Boy: as its joy
 // value, no cycling: the last pressed is the setting. Codes (HRM table 11): J $01, T $2D, D $3A; 1 $1F, 2 $1E, 3 $1A,
 // 4 $18, 5 $1D, 6 $1B, 7 $33, 8 $35: none ESC's, P's or a NES button's ($FF, no key, none). Port p's decoder word is
 // set here too (vt_irq reads it: one aligned word store)
+// S $3E (the user, 2026-12-25): the two joystick ports changed over, as if their plugs were, and back: all a pad keeps of its port
+// goes to the other pad; SHIFT stays pad 1's B, SPACE pad 2's. J, T, D and 1-8 go on naming the ports, not the pads
 void vpad_set(uint8_t k, vpad_t p[2])
 {
+	if ((k & 0x3F) == 0x3E) {
+		vpad_t t = p[0];
+		p[0] = p[1], p[1] = t;
+		p[0].sw = p[1].sw ^= 1;
+	}
+	vpad_t *v = &p[k >> 7 ^ p->sw];
 	static const uint8_t key[11] = {0x01, 0x2D, 0x3A, 0x1F, 0x1E, 0x1A, 0x18, 0x1D, 0x1B, 0x33, 0x35};
 	for (int i = 0; i < 11; i++)
 		if ((k & 0x3F) == key[i]) {
 			if (i < 3)
-				p[k >> 7].dev = i, vpad_irq.dec[k >> 7] = vpad_dev[i];
+				v->dev = i, vpad_irq.dec[k >> 7] = vpad_dev[i];
 			else
-				p[k >> 7].sp = 10 - i;
+				v->sp = 10 - i;
 		}
+}
+
+void vpad_ports(uint8_t r[RAW_REGS])
+{
+	static const uint8_t a[3] = {RAW_TRIG0, RAW_POT0, RAW_POT0 + 1}, b[3] = {RAW_TRIG1, RAW_POT0 + 2, RAW_POT0 + 3};
+	r[RAW_PORTA] = r[RAW_PORTA] << 4 | r[RAW_PORTA] >> 4;
+	for (int i = 0; i < 3; i++) {
+		uint8_t t = r[a[i]];
+		r[a[i]] = r[b[i]], r[b[i]] = t;
+	}
 }
 
 // a key down (SKSTAT bit 2 low, read a line before KBCODE and taken with it: a down key's own code) and its code
