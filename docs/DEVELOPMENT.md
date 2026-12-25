@@ -420,14 +420,21 @@ a sector being written the old one or the new one:
 - `flash_replace(block, new4k)` is the only way a block that holds something
   is erased (the map's blocks at a sync; a data block when no block is free:
   a 4K buffer on the stack, which `stack_room.sh` counts). The new 4K go to a
-  journal block, a record of 8 bytes (the block's number, the 4K's CRC-32
-  with the number in it) commits them, then the block is erased and
-  programmed and the record struck out (zeros). 34 pages and a 4K erase.
+  journal block, a record of 8 bytes commits them (the block's number with
+  its complement above it, the 4K's CRC-32: half programmed or half struck
+  it is no record), then the block is erased and programmed and the record
+  struck out (zeros). 34 pages and a 4K erase. First it looks at the journal
+  block: one that isn't all $FF (from a cut, or from another program that was
+  in the flash) is passed over, its record with it.
 - The journal is below Remember's sectors: 16 blocks at `0x0E0000`, erased
   together (64K) every 16th use, and 512 records at `0x0F0000`, erased when
   they are used up. `memmap_custom.ld` asserts that the firmware ends below.
-- `flash_fs_mount` looks there first: a last record not struck out, its CRC
-  right, is carried out again.
+- `flash_fs_mount` looks there first: a last record not struck out, its
+  halves and its CRC right, is carried out again.
+- A new drive or the flash reset (`create_fatfs_disk`): the header goes first,
+  with the map's block 0 (`flash_fs_create`), and comes last, when the volume
+  is finished (`flash_fs_created`): a cut in between leaves no header, and the
+  next USB start formats.
 - A sector's old slot is free only when the map that names the new one is in
   flash: `flash_fs_sync` makes `used_bitmap` again from the map. It writes the
   map's last block first, block 0 (the FATs, the root folder) at the end.
@@ -438,9 +445,10 @@ a sector being written the old one or the new one:
 
 The drive's layout is what it was: older firmware reads it, and the other way
 round. `tests/test_power_cut.c` cuts the power at every flash step of a disk
-sector, a file, a 32 KB copy, a print and a log line, on a fresh drive and on
-one whose slots were all used, at every step of the mount's own repair, and
-some 9,600 times at random in the middle of a step.
+sector, a file, a 32 KB copy, a print, a log line and the flash reset, on a
+fresh drive and on one whose slots were all used, at every step of the mount's
+own repair, in the middle of each record, and 40,000 times at random in the
+middle of a step.
 
 **The bug** (upstream's, found 2026-12-12, fixed in v0.2.23): the drive had
 30,716 sectors, one per map entry, but there are only (3840 - 15) x 8 =

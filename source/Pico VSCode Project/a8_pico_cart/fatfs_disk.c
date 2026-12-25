@@ -58,6 +58,7 @@ void create_fatfs_disk()
     f_puts("Atari 8-bit PicoCart\r\n(c)2023 Electrotrains\r\nDrag ROM,CAR & XEX files in here!\r\n", &fil);
     f_close(&fil);
     f_mount(0, "", 0);
+    flash_fs_created();
 }
 
 uint32_t fatfs_disk_read(uint8_t* buff, uint32_t sector, uint32_t count)

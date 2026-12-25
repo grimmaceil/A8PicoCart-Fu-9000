@@ -28,7 +28,8 @@
 #define NUM_FAT_SECTORS 30716
 
 int flash_fs_mount();	// 0: there is one. First it mends what a power cut left half done: flash writes
-void flash_fs_create();
+void flash_fs_create();		// an empty one, with no header yet: a mount fails ...
+void flash_fs_created();	// ... until this, when the volume is on it
 void flash_fs_sync();	// what was written since the last one is kept from here on. Not from an interrupt that may meet a write
 void flash_fs_read_FAT_sector(uint16_t fat_sector, void *buffer);
 bool flash_fs_write_FAT_sector(uint16_t fat_sector, const void *buffer);	// false: no free slot, nothing written

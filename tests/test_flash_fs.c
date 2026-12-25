@@ -104,6 +104,7 @@ int main(void)
 	}
 	memset(flash, 0xFF, FLASH_BYTES + FLASH_SECTOR_SIZE);
 	flash_fs_create();
+	flash_fs_created();
 	check("a new file system", 0);
 	for (uint32_t s = 0; s < SECTOR_NUM; s++)
 		put(s), put(rnd(s + 1));

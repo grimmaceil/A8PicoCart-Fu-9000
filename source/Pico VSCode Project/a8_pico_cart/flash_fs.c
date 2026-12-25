@@ -72,10 +72,12 @@ static void flash_program(uint32_t offset, const void *buffer, uint32_t size)
 }
 
 /*
- The journal, below Remember's sectors: 16 blocks of 4K, erased in one go (64K: some 12 ms a use, where a 4K erase is
- 50) at every 16th use, and a block of 512 records, 8 bytes each: the number of the block to replace, and the CRC of
- its new 4K, the number in it by an exclusive or (a record cut half way in is none). Record n goes with journal block
- n & 15. $FF: not used yet; 0: struck out, done with. At most the last one is neither: flash_fs_mount does it again.
+ The journal, below Remember's sectors: 16 blocks of 4K, erased in one go (64K: by the data sheets 150-250 ms, some
+ 10-16 a use, where a 4K erase is 50) at every 16th use, and a block of 512 records, 8 bytes each: the number of the
+ block to replace with its complement above it, and the CRC of its new 4K. A page or a strike cut half way leaves no
+ record: of each of the number's bits just one of the two is 0, so one bit too many or too few and the halves are no
+ complements. Record n goes with journal block n & 15. $FF: not used yet; 0: struck out, done with. At most the last one
+ is neither: flash_fs_mount does it again.
 */
 #define JOURNAL         0x0E0000    // (memmap_custom.ld: the firmware ends before it)
 #define JOURNAL_RECORDS 0x0F0000
@@ -83,11 +85,11 @@ _Static_assert(JOURNAL_RECORDS + FLASH_SECTOR_SIZE <= REMEMBER_FLASH_OFFSET, "th
 static uint16_t jn;     // the next record: found by flash_fs_mount, which comes before every write
 
 // Record jn's 8 bytes; the $FFs around them program nothing. Not inlined: its page is on the stack only while it runs
-static void __attribute__((noinline)) journal_record(uint32_t block, uint32_t sum)
+static void __attribute__((noinline)) journal_record(uint32_t number, uint32_t sum)
 {
     uint32_t page[FLASH_PAGE_SIZE / 4];
     memset(page, 0xFF, sizeof page);
-    page[jn * 2 & 63] = block;
+    page[jn * 2 & 63] = number;
     page[(jn * 2 & 63) + 1] = sum;
     flash_program(JOURNAL_RECORDS + (jn * 8 & ~255), page, sizeof page);
 }
@@ -105,6 +107,11 @@ static void journal_apply(uint32_t block, const void *new4k)
 // new, once the drive is mounted. new4k in RAM. 34 pages, a 4K erase, 1/16 of a 64K one
 static void flash_replace(uint32_t block, const void *new4k)
 {
+    // A journal block with bytes in it is passed over, its record with it: a cut before the commit left them, or another
+    // program that was in this flash
+    const uint32_t *j;
+    while (jn & 15 && (*(j = IN_FLASH(JOURNAL + (jn & 15) * FLASH_SECTOR_SIZE)) != 0xFFFFFFFF || memcmp(j, j + 1, FLASH_SECTOR_SIZE - 4)))
+        jn++;
     if (jn == 512) {
         flash_erase(JOURNAL_RECORDS, FLASH_SECTOR_SIZE);    // (all struck: nothing is lost with them)
         jn = 0;
@@ -112,7 +119,7 @@ static void flash_replace(uint32_t block, const void *new4k)
     if (!(jn & 15))
         flash_erase(JOURNAL, 16 * FLASH_SECTOR_SIZE);
     flash_program(JOURNAL + (jn & 15) * FLASH_SECTOR_SIZE, new4k, FLASH_SECTOR_SIZE);
-    journal_record(block, remember_crc32(new4k, FLASH_SECTOR_SIZE) ^ block);    // from here on it is the new 4K
+    journal_record(block | ~block << 16, remember_crc32(new4k, FLASH_SECTOR_SIZE));     // from here on it is the new 4K
     journal_apply(block, new4k);
 }
 
@@ -150,21 +157,18 @@ static void init_used_bitmap() {
 
 int flash_fs_mount()
 {
-    // First of all what a power cut left in the journal: a last record that isn't struck, its CRC right: its block may
-    // be anything, and is written again. (fs_map is the 4K of RAM for it: read from flash below)
-    const uint32_t *r = IN_FLASH(JOURNAL_RECORDS), *j;
+    // First of all what a power cut left in the journal: a last record that isn't struck, its halves and its CRC right:
+    // its block may be anything, and is written again. (fs_map is the 4K of RAM for it: read from flash below)
+    const uint32_t *r = IN_FLASH(JOURNAL_RECORDS);
     for (jn = 512; jn && (r[jn * 2 - 2] & r[jn * 2 - 1]) == 0xFFFFFFFF; jn--) ;
-    if (jn && r[jn * 2 - 1]) {
+    if (jn && (uint16_t)(r[jn * 2 - 2] ^ r[jn * 2 - 2] >> 16) == 0xFFFF) {
         jn--;
         memcpy(&fs_map, IN_FLASH(JOURNAL + (jn & 15) * FLASH_SECTOR_SIZE), FLASH_SECTOR_SIZE);
-        if ((remember_crc32((uint8_t *)&fs_map, FLASH_SECTOR_SIZE) ^ r[jn * 2]) == r[jn * 2 + 1])
-            journal_apply(r[jn * 2], &fs_map);
+        if (remember_crc32((uint8_t *)&fs_map, FLASH_SECTOR_SIZE) == r[jn * 2 + 1])
+            journal_apply(r[jn * 2] & 0xFFFF, &fs_map);
         else
             jn++;
     }
-    // ... and a journal block with bytes in it but no record (cut before the commit) is passed over, its record with it
-    while (jn & 15 && (*(j = IN_FLASH(JOURNAL + (jn & 15) * FLASH_SECTOR_SIZE)) != 0xFFFFFFFF || memcmp(j, j + 1, FLASH_SECTOR_SIZE - 4)))
-        jn++;
 
     map_dirty = 0;
     memcpy(&fs_map, IN_FLASH(HW_FLASH_STORAGE_BASE), sizeof fs_map);
@@ -176,12 +180,22 @@ int flash_fs_mount()
     return 0;
 }
 
+// A new file system. Its header goes first, with the map's block 0, and comes last, when the volume is made
+// (create_fatfs_disk): a power cut in between leaves no header, and the next USB start formats (main.c). Not the old
+// files with their bytes gone, nor a header with no volume, which nothing would format
 void flash_fs_create()
 {
     printf("flash_fs_create()\n");
     memset(&fs_map, 0, sizeof(fs_map));
+    flash_replace(0, &fs_map);
+    map_dirty = 0x7FFE;
+    flash_fs_sync();
+}
+
+void flash_fs_created()
+{
     memcpy(fs_map.header, MAGIC_8_BYTES, 8);    // (strcpy put its NUL in sectors[0])
-    map_dirty = 0x7FFF;
+    map_dirty |= 1;
     flash_fs_sync();
 }
 
