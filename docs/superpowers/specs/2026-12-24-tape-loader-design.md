@@ -47,6 +47,8 @@ then calls LOAD+6. So the tape stands at record NREC + 2 when the program starts
   over" = nothing left but that one and 5 s without a request. Until then the cart's button can jam the 6502, as a VBI runs through the window.
 - The window: `TapeVbi` takes all 61 bytes before `hooked`, `TapeRun` 27 of the 40 from $D5C0 (13 left). No RAM of the Pico's (`cas_t` lies where a disk
   session has its ATX state), no change in the bus loops.
+- For the test on the real 800 the session's requests are counted beside `cas_t` and written to /TAPE.TXT at the start after the cart's button (`A8_LOG`):
+  the serial `?` can't show them, as the way from the Atari to a USB port takes the cart's power.
 
 **Not covered:** turbo tapes; programs that read POKEY themselves, or replace VVBLKI or keep interrupts off while they load; records over 512 bytes; a
 program that loads more after RESET (the OS puts VVBLKI back), or reads its last end-of-file record over 5 s after the data (SIO's time-out); disks and P: from the cart beside a tape (the real bus has them).

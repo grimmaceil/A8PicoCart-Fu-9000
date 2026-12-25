@@ -29,6 +29,7 @@
 // disks (ATR, ATX, X=Boot): prn_scan at 0 over the dead list; the rest above the list (a failed mount keeps it)
 #define AR_ATRS			AR_MENU_END											// mountedATRs, 600
 #define AR_ATX			(AR_ATRS + ATR_MAX_DISKS * sizeof(MountedATR))		// 18,980: an atx_t a disk; a tape's cas_t (no disks then, its file the first's)
+#define AR_TAPE_LOG		(AR_ATX + sizeof(cas_t))							// 19,020: tape_log_t (bus_sim.mjs's TAPE_LOG holds a copy)
 #define AR_ATX_CACHE	(AR_ATX + ATR_MAX_DISKS * sizeof(atx_t))			// 20,820: the one track kept
 #define AR_ATX_SEC		(AR_ATX_CACHE + sizeof(atx_cache_t))				// 21,604: 256
 #define AR_BASIC		(AR_ATX_SEC + 256)									// 21,860: BASIC's 8K, to 30,052
@@ -114,7 +115,7 @@ _Static_assert(AR_SLED + RESET_SLED_SIZE <= ARENA_SIZE && 32768 <= ARENA_SIZE, "
 #define AR_ASSERTS \
 	_Static_assert(AR_MENU_END <= AR_BANK3 && AR_RD_INDEX % 4 == 0 && AR_RD_INDEX + 4 <= ARENA_SIZE, \
 		"the menu: the list, its folders and the probe's log below K's RAM; the reader above them, its index in words"); \
-	_Static_assert(AR_ATRS % 4 == 0 && sizeof(atx_t) % 4 == 0 && sizeof(cas_t) <= ATR_MAX_DISKS * sizeof(atx_t) && AR_ATR_RUN + sizeof(atr_run_t) <= AR_BANK3 && sizeof(atr_prn_scan_t) <= AR_ATRS, \
+	_Static_assert(AR_ATRS % 4 == 0 && sizeof(atx_t) % 4 == 0 && sizeof(cas_t) + sizeof(tape_log_t) <= ATR_MAX_DISKS * sizeof(atx_t) && AR_ATR_RUN + sizeof(atr_run_t) <= AR_BANK3 && sizeof(atr_prn_scan_t) <= AR_ATRS, \
 		"the disks: drives, ATX, BASIC, ATR mode's own above the list, below bank 3's RAM; the print numbers over the list")
 
 #endif

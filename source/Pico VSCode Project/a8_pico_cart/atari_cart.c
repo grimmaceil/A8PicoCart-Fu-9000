@@ -784,6 +784,7 @@ int doneFatFsInit = 0;
 #define atx_cache		(*(atx_cache_t *)(void *)&cart_ram[AR_ATX_CACHE])
 #define atx_sec			(&cart_ram[AR_ATX_SEC])	// 256 bytes
 #define tape			(*(cas_t *)(void *)&cart_ram[AR_ATX])	// a tape has no ATX; its file is mountedATRs[0].fil
+#define tape_log		((tape_log_t *)(void *)&cart_ram[AR_TAPE_LOG])
 
 // An ATX image's bytes (atx_read_fn; ctx: its MountedATR)
 static int atx_file_read(void *ctx, uint32_t off, void *buf, uint32_t n)
@@ -1946,6 +1947,8 @@ void atr400_run(void)
 		memcpy(&atr_win[A8PicoCart_rom_TapeTail], &boot_rom[A8PicoCart_rom_TapeTailAt], A8PicoCart_rom_TapeEndAt - A8PicoCart_rom_TapeTailAt);
 		memcpy(&atr_win[A8PicoCart_rom_TapeRunAt], &run, 2);
 		memcpy(&atr_win[AW_DCB], tape.boot, sizeof(tape.boot));
+		if (A8_LOG)
+			*tape_log = (tape_log_t){ .magic = TAPE_MAGIC, .records = tape.records, .nrec = tape.boot[1] };
 	}
 	uint64_t over_us = 0;	// when it goes back (0: a record is to come)
 	atr_win[AW_GO] = 0;
@@ -2065,6 +2068,10 @@ void atr400_run(void)
 				status = cas_next(&tape, atr_buf, &dbuf, &dbyt, &err_data);
 				dstats = 0x40;
 				over_us = cas_over(&tape) ? now_us + TAPE_OVER_US : 0;
+				if (A8_LOG) {
+					tape_log->asked++, tape_log->served = tape.served, tape_log->status = status;
+					memcpy(tape_log->dcb, &atr_win[AW_DCB], sizeof(tape_log->dcb));
+				}
 			}
 			else if (unit >= 0) {
 				atr_disk_t *disk = &disks[drives.image[unit]];
@@ -3007,6 +3014,8 @@ void atari_cart_main()
 	// (up to ~45 KB, a second or two of flash writes, this start only; never after a power-on, whose RAM is noise)
 	if (A8_LOG && !power_on && vt->magic == VT_MAGIC)
 		vtrace_dump(vt);
+	if (A8_LOG && !power_on && tape_log->magic == TAPE_MAGIC)	// (a tape's session, ended by the button)
+		tape_dump(tape_log);
 	// (cart_ram cleared before reset_sled_build below makes the sled at its start: whatever the run before
 	// the button left there, a big file's sector list included (bigcart.c), is gone: this order is the proof)
 	memset(cart_ram, 0, sizeof(cart_ram));

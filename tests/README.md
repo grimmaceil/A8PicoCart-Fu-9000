@@ -2209,7 +2209,10 @@ ATR, `mkcas.py`'s tape, that tape with an `fsk ` chunk, one with no boot file)
 runs the firmware's own path on both buses: the refusals, the window with the
 pieces in it, part 1 to LOAD and its $88, the program's reads, and VVBLKI's way
 out 5 s after the last record (the Pico's timer put on; `tapetest=early`, a
-control, expects it after 4). No core 1 runs there: the test plays its part.
+control, expects it after 4), and the log's numbers. No core 1 runs there: the
+test plays its part. `tapelog` starts the cart with such numbers in its RAM, as
+its button leaves them: the line of /TAPE.TXT must be in the flash; after a
+power-on (`reset=por`, a control) there is none.
 None of this is a POKEY, an ANTIC or a real bus: the 800 and the 800XL decide.
 
 **Image formats: `altirra/formats.py`** (branch `formats`; its made-up cases run in

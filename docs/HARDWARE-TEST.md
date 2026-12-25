@@ -53,4 +53,5 @@ a mean of about 5.0 to 6.5 ms and at most about 12.8 (worked out, not measured o
 
 Plug the cart into the PC (not BOOTSEL) and keep its files: `/TIMING.TXT` (a line a start: version, bus
 timing, sample point, the RAM found), `/NESTIME.TXT`, `/GBTIME.TXT`, `/A26TIME.TXT`, `/SMSTIME.TXT` (the last session's
-fields and underruns: 0), and `/VIDTRACE.TXT` if a video or a game hung and the button was pressed.
+fields and underruns: 0), and `/VIDTRACE.TXT` if a video or a game hung and the button was pressed. A tape that doesn't start: a minute's
+wait, the cart's button, five seconds, then the power switch; `/TAPE.TXT` has a line.

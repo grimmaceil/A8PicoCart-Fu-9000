@@ -54,6 +54,9 @@ import { TraceReader } from './trace.mjs';	// (replay=: the Atari simulator's cy
 
 const [, , uf2Path, mode = 'ras', expectation = 'expect-pass', mapPath, ...opts] = process.argv;
 const tapeOpt = opts.find((x) => x.startsWith('tapetest'));
+// tapelog, with fs= and reset=run: the tape session's numbers (tape_log_t, in cart_ram; tapetest checks their place) as
+// the cart's button leaves them: their line must be in the flash at the end, in /TAPE.TXT; reset=por: must fail
+const TAPE_LOG = 19020;
 const WALL0 = performance.now();	// (the report's last line: the Pico's time simulated, and how long that took here)
 // bigcart=: core 1 is rp2040js's own (vendor/rp2040js), from the boot ROM on. echoc1, to compare: the hand-played
 // core 1 of before (the boot ROM's side of the launch echoed here, a core of this file's). (realc1, the spike's
@@ -146,6 +149,10 @@ const prnKeptAt = () => {
 	if (!m) throw new Error(`symbol printer_kept not in ${mapPath}`);
 	return parseInt(m[1], 16) - 0x20000000;
 };
+if (opts.includes('tapelog')) {
+	const m = readFileSync(mapPath, 'utf8').match(/^\s+0x([0-9a-f]+)\s+cart_ram\s*$/m);
+	mcu.sram.set([0x45, 0x50, 0x41, 0x54, 9, 0, 7, 0, 134, 0, 4, 0x8a, 0x60, 0, 0x52, 0x40, 0xfd, 3, 3, 0, 131, 0, 0, 0], parseInt(m[1], 16) - 0x20000000 + TAPE_LOG);
+}
 if (prnKeepOpt) {
 	const value = { on: PRN_ON, off: PRN_OFF, bad: 0x12345678 }[prnKeepOpt];
 	if (value === undefined) throw new Error(`no prnkeep=${prnKeepOpt}`);
@@ -3215,9 +3222,9 @@ const probeOptEarly = opts.some((x) => x.startsWith('ramprobe='));
 let flashHooks = null, bigLogText = null;
 // ramprobe= with fs=: the RAM probe's last command writes the menu start's
 // line to /TIMING.TXT (timing_log): the flash writes are done here as well,
-// and the line is printed. (disktest diskwrite: a disk's sector)
+// and the line is printed. (disktest diskwrite: a disk's sector; tapelog: /TAPE.TXT)
 const timingLines = [];
-if ((probeOptEarly || LOCKSTEP || opts.includes('diskwrite')) && fsOpt && mapPath) flashHooks = { erase: symbolAt('flash_range_erase') & ~1, program: symbolAt('flash_range_program') & ~1, fwrite: symbolAt('f_write') & ~1, erased: 0, programmed: 0 };
+if ((probeOptEarly || LOCKSTEP || opts.includes('diskwrite') || opts.includes('tapelog')) && fsOpt && mapPath) flashHooks = { erase: symbolAt('flash_range_erase') & ~1, program: symbolAt('flash_range_program') & ~1, fwrite: symbolAt('f_write') & ~1, erased: 0, programmed: 0 };
 
 /*
  tapetest - with fs=flashfs-f.img (run_tests.sh: ALPHA.CAR, PROT.ATX,
@@ -3337,6 +3344,8 @@ if (tapeOpt && !engine) {
 	look(() => same(at('atr_win') + WORK + 3, END, 'TapeEnd'));
 	ask(0x03fd, 131, 0x8a, [], 'past the tape\'s end');
 	chain(0xe4, 'TapeVbi after a request');
+	// /TAPE.TXT's numbers: 12 requests, 11 of 11 records read (part 1: 2; the last request found none), the last status, its DCB
+	look(() => same(at('cart_ram') + TAPE_LOG, [0x45, 0x50, 0x41, 0x54, 12, 0, 11, 0, 11, 0, 2, 0x8a, 0x60, 0, 0x52, 0x40, 0xfd, 3, 3, 0, 131, 0, 0, 0], 'the log\'s numbers'));
 }
 
 // disktest (fs=flashfs-m.img: DISK01.ATR to DISK11.ATR, each sector's bytes
@@ -4289,6 +4298,11 @@ if (readyAt !== null && readyAt > READY_BY) fail(`menu served at ${(readyAt / 1e
 if (rd5At !== null && rd5At > RD5_BY) fail(`RD5 high at ${(rd5At / 1e6).toFixed(2)}ms, want by ${RD5_BY / 1e6}ms`);
 const cpuErr = cpuRun ? cpuRun.errors() : null;
 const cpuOk = !cpuRun || (cpuRun.done && !cpuRun.err && (cpuRun.cut || cpuRun.passes >= optNum('bcrun', 0)) && cpuErr.every((e) => e === 0) && !cpuRun.floats && !(big && big.c1 && big.c1.c0waits));	// (a wait: core 1's flash read ran into core 0's: v0.3.31)
+if (opts.includes('tapelog')) {
+	const text = Buffer.from(mcu.flash.subarray(1024 * 1024)).toString('latin1'), line = /v\S+ tape: [^\r\n]*\r\n/.exec(text);
+	console.log(`  /TAPE.TXT: ${line ? line[0].trim() : 'nothing'}`);
+	if (!line || !text.includes('TAPE    TXT') || !line[0].endsWith(' tape: 9 requests, 7 of 134 records (part 1: 4), the last: status $8A, DDEVIC $60 DCOMND $52 DBUF $03FD DBYT 131\r\n')) results.actionsBad++, fail('/TAPE.TXT\'s line');
+}
 const ok = cpuRun && cpuRun.replay ? timingOk && cpuRun.passed() && results.readsBad === 0 && results.contention === 0 && results.actionsBad === 0 && (cpuRun.menu || results.pollAnswered)
 	: cpuRun ? timingOk && cpuOk && results.readsBad === 0 && results.contention === 0 && results.actionsBad === 0 && results.pollAnswered
 	: timingOk && (readyOnly || (results.readsBad === 0 && results.contention === 0 && results.actionsBad === 0 && actionsRun === actions && (engine || results.pollAnswered) && results.pollBad === 0 && results.readsOk === 2 * reads));

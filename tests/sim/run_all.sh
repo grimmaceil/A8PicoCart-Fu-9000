@@ -186,6 +186,10 @@ run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-f.img tapetest maxms=900
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-f.img tapetest maxms=900
 # control: TapeVbi expected out 4 s after the last record, not 5: must fail
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-f.img tapetest=early maxms=900
+# its numbers as the cart's button leaves them: a line in /TAPE.TXT at the start; not after a power-on: must fail
+run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-f.img tapelog reset=run maxms=900
+run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-f.img tapelog reset=run maxms=900
+run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-f.img tapelog reset=por maxms=900
 echo "### Remember: a record in flash; what a power-on starts; the button forgets; what is written (flashfs.img, flashfs-r.img)"
 # after a power-on the item is pending and RESUME starts it; RD5 and the
 # menu as early as without a record
