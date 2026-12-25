@@ -220,7 +220,7 @@ and Remember since 2026-12-01.
 - The type list is for the Atari's own dumps. A known header (CAR, NES, Game Boy) wins
   over a file's name.
 - Console keys: START is Start (the 2600's RESET), SELECT is Select, fire is A, SHIFT or a
-  Joy2B+'s button 2 is B, OPTION is port 2's.
+  Joy2B+'s button 2 is B, SPACE is port 2's (OPTION before v0.3.36).
 - Game Boy: the made-up lines have greys of their own; **Z** is 1:1; no other view. NES:
   grey, lines 1:1. The 2600: full colour, two POKEY voices.
 - Licence: as open as possible with attribution; the user's own code MIT. An unknown

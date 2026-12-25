@@ -28,7 +28,7 @@ Two pads: port 1's and port 2's.
 |---|---|
 | d-pad | the stick |
 | Button 1 (START in most games) | the trigger |
-| Button 2 | SHIFT (pad 1), OPTION (pad 2); a Joy2B+'s button 2 |
+| Button 2 | SHIFT (pad 1), SPACE (pad 2); a Joy2B+'s button 2 |
 | PAUSE, on the console | START |
 | RESET, on the console | SELECT: the few games that look at it start over |
 

@@ -809,7 +809,7 @@ the core.
 - **`vcs/run_vcs.sh`**: `mka26.py`'s cartridges, every pixel of their lines: a
   colour a line, the sprites and their copies, `RESP0` in the middle of the
   picture, `HMOVE`, the playfield, the collisions, the switches, the paddles,
-  the second buttons (SHIFT, OPTION, a Joy2B+, held for 100 frames), two tones,
+  the second buttons (SHIFT, SPACE, a Joy2B+, held for 100 frames), two tones,
   a mark from every bank of every board; an NTSC and a PAL game on the four
   Ataris; every board found by the core from the file's bytes. Then the gate, and with `A26_DIR` (the user's games, read only;
   without it `SKIP`) on 14 games known by their CRC-32, 300 frames each,

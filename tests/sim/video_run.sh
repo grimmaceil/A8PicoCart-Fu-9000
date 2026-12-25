@@ -106,7 +106,7 @@ cvruns() {
 	$1 worst.gb 14 "" machine=ntsc fault1=8
 	$1 tia.a26 18 "15:3=6 18:3=7" machine=ntsc key=start fields=12		# (RESET)
 	$1 hb0.a26 18 "15:4=F7 18:4=FF" machine=ntsc key=shift fields=12		# (the second buttons by the keys: port 1's, port 2's)
-	$1 hb0.a26 18 "15:3=3 18:3=7" machine=ntsc xl key=option fields=12
+	$1 hb0.a26 18 "15:3=3 18:3=7" machine=ntsc xl key=space fields=12
 	$1 tia.a26 18 "15:1=0 18:1=1" machine=ntsc gtia=pal xl key=fire fields=12
 	$1 tia.a26 20 "7:k=0 10:k=28 13:k=12 17:0=FE 20:0=FF" machine=pal key=up fields=14 keys=4:l,7:r,10:c
 	$1 tia.a26 20 "11:k=12 16:2=0 19:2=1" machine=ntsc pause=8 keys=13:c key=fire2 fields=20
@@ -124,7 +124,7 @@ cvruns() {
 	$1 split.sms 43 Z machine=ntsc key=joy2 fields=46 keys=20:key		# (Z at field 20: the aspect view's two fields)
 	# every button of both pads, RESET, two PAUSEs: the game shows what it saw of them, and where in the frame a PAUSE came
 	$1 keys.sms 43 "20:1=11 20:2=11 22:1=00 22:2=00 23:1=22 23:2=22 25:1=00 25:2=00 26:1=48 26:2=48 28:1=00 28:2=00 29:1=84 29:2=84 31:1=00 31:2=00 32:1=08 32:2=08 34:1=00 34:2=00" machine=ntsc xl key=fire fields=46 \
-		keys=17:up,17:fire,17:up2,17:fire2,20:down,20:shift,20:down2,20:option,23:left,23:start,23:left2,26:right,26:select,26:right2,29:start
+		keys=17:up,17:fire,17:up2,17:fire2,20:down,20:shift,20:down2,20:space,23:left,23:start,23:left2,26:right,26:select,26:right2,29:start
 	$1 tall.sms 43 "" machine=pal key=select fields=46		# (224 lines, on a PAL ANTIC's 239)
 	$1 tall.sms 43 Z machine=pal key=select fields=46 keys=20:key
 	$1 drop.sms 43 "" machine=ntsc xl key=select fields=46		# (192 lines, 14 frames after 224: black above and below)
@@ -217,7 +217,7 @@ if [ -f "${NES_ROM:-}" ]; then
 	nrun "$NES_ROM" machine=ntsc pause=$((NF + 4)) key=up2 fields=$((NF + 15))		# P: a pause and its end, after the compared fields
 	[ ! -f "${NES_ROM2:-}" ] || nrun "$NES_ROM2" machine=ntsc key=joy2
 	[ ! -f "${NES_ROM3:-}" ] || nrun "$NES_ROM3" machine=ntsc xl key=select
-	[ ! -f "${NES_ROM4:-}" ] || nrun "$NES_ROM4" machine=pal key=option
+	[ ! -f "${NES_ROM4:-}" ] || nrun "$NES_ROM4" machine=pal key=space
 	[ ! -f "${NES_ROM5:-}" ] || nrun "$NES_ROM5" machine=ntsc key=select
 else
 	echo "SKIP video_run's NES game: set NES_ROM"

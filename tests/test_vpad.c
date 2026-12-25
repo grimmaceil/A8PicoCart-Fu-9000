@@ -4,9 +4,9 @@
 // vpad_in, each port's decoder against a model of the device (the CX22 trak-ball's rising edges signed by the
 // direction its 4013 latched there; the CX20's Gray code, every change), the counts over a speed into the d-pad
 // (vpad_scan), the setting keys (vpad_set: J, T, D, 1-8, CONTROL port 2's). The buttons (the user,
-// 2026-12-20): A = the trigger; B = SHIFT for port 1, the START console key for port 2, or a Joy2B+'s button 2 on
-// either; NES Select = SELECT and NES Start = OPTION, both ports'; P pauses, ESC ends the session. No pad button is
-// an ordinary key, so every button can be held with every other. Joy2B+ (E3-facts.md, part 1: its wiring, its own
+// 2026-12-25): A = the trigger; B = SHIFT for port 1, SPACE for port 2, or a Joy2B+'s button 2 on either; NES Select
+// = SELECT and NES Start = START, both ports'; P pauses, ESC ends the session. SPACE is the one ordinary key (POKEY
+// has one at a time), and SHIFT has a bit of its own, so every button can be held with every other. Joy2B+ (E3-facts.md, part 1: its wiring, its own
 // test program): a button up charges its pot line at once (about 1), down never (228); 228 is also a line with
 // nothing on it, so 228 is a button down only on a line that read below 228 before (the seen bits, a session's)
 #include <stdio.h>
@@ -17,13 +17,13 @@
 static int failures, cases;
 #define CHECK(c) do { cases++; if (!(c)) { failures++; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
-// v0.0.20's nes_pads, START and OPTION changed over (v0.3.24) (bit 0 A, 1 B, 2 Select, 3 Start, 4-7 Up, Down, Left, Right; every Atari input 0 = down): the
+// v0.0.20's nes_pads, START the NES's Start (v0.3.24), SPACE port 2's B (2026-12-25) (bit 0 A, 1 B, 2 Select, 3 Start, 4-7 Up, Down, Left, Right; every Atari input 0 = down): the
 // rule b keeps with no Joy2B+ (the pots 228)
 static void old_pads(const uint8_t *in, uint8_t pad[2])
 {
 	unsigned s = (in[3] & 2 ? 0 : 4) + (in[3] & 1 ? 0 : 8);
 	pad[0] = (~in[0] & 0x0F) << 4 | s | (~in[4] & 8) >> 2 | (~in[1] & 1);
-	pad[1] = (~in[0] & 0xF0) | s | (in[3] & 4 ? 0 : 2) | (~in[2] & 1);
+	pad[1] = (~in[0] & 0xF0) | s | (!(in[4] & 4) && (in[5] & 0x3F) == 0x21 ? 2 : 0) | (~in[2] & 1);
 }
 static const uint8_t idle[RAW_REGS] = {0xFF, 1, 1, 7, 0xFF, 0xFF, 228, 228, 228, 228};	// ns_open's
 static uint8_t in[RAW_REGS];
@@ -55,8 +55,15 @@ static void pad_cases(void)
 	set(RAW_SKSTAT, 0xF7); CHECK(p[0].b == 0x02 && p[1].b == 0);	// SHIFT (SKSTAT bit 3 low): port 1's B
 	set(RAW_CONSOL, 6); CHECK(p[0].b == 0x08 && p[1].b == 0x08);	// START (CONSOL bit 0 low): NES Start, both
 	set(RAW_CONSOL, 5); CHECK(p[0].b == 0x04 && p[1].b == 0x04);	// SELECT (bit 1): NES Select, both
-	set(RAW_CONSOL, 3); CHECK(p[1].b == 0x02 && p[0].b == 0);		// OPTION (bit 2): port 2's B
-	memcpy(in, idle, RAW_REGS); in[RAW_CONSOL] = 0; in[RAW_SKSTAT] = 0xF7; in[RAW_TRIG0] = in[RAW_TRIG1] = 0;
+	set(RAW_CONSOL, 3); CHECK(p[0].b == 0 && p[1].b == 0);			// OPTION (bit 2): none
+	memcpy(in, idle, RAW_REGS); in[RAW_KBCODE] = 0x21;				// SPACE let go (SKSTAT bit 2 high): POKEY keeps its code
+	memset(p, 0, sizeof p); vpad_scan(in, n0, p); CHECK(p[0].b == 0 && p[1].b == 0);
+	in[RAW_SKSTAT] = 0xFB; vpad_scan(in, n0, p); CHECK(p[1].b == 0x02 && p[0].b == 0);	// down: port 2's B
+	in[RAW_KBCODE] = 0x61; vpad_scan(in, n0, p); CHECK(p[1].b == 0x02 && p[0].b == 0);	// pressed with SHIFT, SHIFT let go since
+	in[RAW_SKSTAT] = 0xF3; vpad_scan(in, n0, p); CHECK(p[1].b == 0x02 && p[0].b == 0x02);	// both held, SHIFT first ...
+	in[RAW_KBCODE] = 0x21; vpad_scan(in, n0, p); CHECK(p[1].b == 0x02 && p[0].b == 0x02);	// ... or SPACE first
+	in[RAW_SKSTAT] = 0xF7; vpad_scan(in, n0, p); CHECK(p[1].b == 0 && p[0].b == 0x02);	// SPACE let go, SHIFT still held
+	memcpy(in, idle, RAW_REGS); in[RAW_CONSOL] = 0; in[RAW_SKSTAT] = 0xF3; in[RAW_KBCODE] = 0x61; in[RAW_TRIG0] = in[RAW_TRIG1] = 0;
 	memset(p, 0, sizeof p); vpad_scan(in, n0, p);
 	CHECK(p[0].b == 0x0F && p[1].b == 0x0F);						// everything held at once reads
 	set(RAW_PORTA, 0); CHECK(p[0].b == 0xF0 && p[1].b == 0xF0);
@@ -158,7 +165,7 @@ static void core_cases(void)
 }
 
 // the Game Boy's map: port 1's pad in the joypad register's order (cv.pad, cvideo.h: A B Select Start, Right Left Up Down from bit
-// 0), from the record: fire A, SHIFT or a Joy2B+'s button 2 B, SELECT, START; never OPTION (port 2's B), button 3 or port 2's
+// 0), from the record: fire A, SHIFT or a Joy2B+'s button 2 B, SELECT, START; never OPTION, button 3 or port 2's
 static void gb_cases(void)
 {
 	static const struct { uint8_t r, v, gb; } c[] = {{RAW_TRIG0, 0, 0x01}, {RAW_SKSTAT, 0xF7, 0x02}, {RAW_CONSOL, 5, 0x04}, {RAW_CONSOL, 6, 0x08},

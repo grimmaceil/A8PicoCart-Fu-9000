@@ -59,7 +59,7 @@ Two NES pads: port 1's and port 2's.
 |---|---|
 | d-pad | the stick |
 | A | the trigger |
-| B | SHIFT (pad 1), OPTION (pad 2); a Joy2B+'s button 2 |
+| B | SHIFT (pad 1), SPACE (pad 2); a Joy2B+'s button 2 |
 | Select | SELECT (both pads) |
 | Start | START (both pads) |
 

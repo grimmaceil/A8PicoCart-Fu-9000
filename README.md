@@ -89,7 +89,7 @@ core 1 serves its picture and sound through the cart's video transport to a
   |---|---|
   | d-pad | the stick |
   | A | the trigger |
-  | B | SHIFT (pad 1), OPTION (pad 2); a Joy2B+'s button 2 |
+  | B | SHIFT (pad 1), SPACE (pad 2); a Joy2B+'s button 2 |
   | Select | SELECT (both pads) |
   | Start | START (both pads) |
 
@@ -178,7 +178,7 @@ Pi2600: [Credits](#credits).
 | 2600 | Atari |
 |---|---|
 | Joysticks | the sticks and triggers, ports 1 and 2 |
-| A second button | a Joy2B+'s button 2; SHIFT (port 1), OPTION (port 2) |
+| A second button | a Joy2B+'s button 2; SHIFT (port 1), SPACE (port 2) |
 | A third button | a Joy2B+'s button 3 |
 | Paddles | paddles, nothing to switch on |
 | RESET (it starts most games) | START |
@@ -216,7 +216,7 @@ about 30 pictures a second, all 192 lines.
 |---|---|
 | d-pads | the sticks, ports 1 and 2 |
 | Button 1 (START in most games) | the trigger |
-| Button 2 | SHIFT (pad 1), OPTION (pad 2); a Joy2B+'s button 2 |
+| Button 2 | SHIFT (pad 1), SPACE (pad 2); a Joy2B+'s button 2 |
 | PAUSE, RESET on the console | START, SELECT |
 | | `Z`: the aspect view, as in a NES game, and back |
 | | `P` pauses and goes on; `ESC` ends the game, as the cart's button does |

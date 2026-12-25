@@ -23,14 +23,15 @@ static const uint32_t vpad_dev[3] = {0, 0x00007070, 0x3443C11C};
 /*
  The record to both ports' pads (HRM: PORTA, TRIG, CONSOL, SKSTAT, every one 0 = down). Sticks: PORTA's low
  nibble port 1's up, down, left, right, its high nibble port 2's. A: the port's trigger (bit 0). B: its Joy2B+
- button 2, or SHIFT (SKSTAT bit 3, port 1) / OPTION (CONSOL bit 2, port 2). NES Select and Start: SELECT and START
+ button 2, or SHIFT (port 1: SKSTAT bit 3, a bit of its own) / SPACE (port 2: KBCODE $21, bits 6-7 not looked at: $61
+ when pressed with SHIFT; down while SKSTAT bit 2 is low, the code stays after it). NES Select and Start: SELECT and START
  (CONSOL bits 1, 0), both ports'. Joy2B+ (github.com/ascrnet/Joy2Bplus: its wiring picture, TestJ2b.asm;
  E3-facts.md, part 1): buttons 2 and 3 short pin 9 (POT0; port 2 POT2) and pin 5 (POT1; POT3) to ground against a
  330 ohm pull-up from pin 7: up, the line charges at once (a count of about 1); down, never (228). 228 is also a
  line with nothing on it (a plain stick), so a line is a Joy2B+'s only once it has read below 228 this session
  (TestJ2b's rule; ns_open clears it), and then 228 is its button down. A paddle reads as such a line (down at
- 228): paddles are paddles only in the 2600 core (the owner). None of these is an ordinary key, so every button
- holds with every other. (The owner's words, "228 is open", say the other polarity: the owner's own pad, read in
+ 228): paddles are paddles only in the 2600 core (the owner). SPACE is the one ordinary key here (POKEY has
+ one at a time: ESC and P wait until it is let go), so every button holds with every other. (The owner's words, "228 is open", say the other polarity: the owner's own pad, read in
  BASIC as PADDLE(0) and (1) with each button up and held, settles it before this goes on the cart: E3-design.md 0.4.)
  An encoder's port (dev, vpad_set; Task E4): its d-pad as a stick would push it, each frame the signs of its counts
  since the last over its speed (dx > 0 Right, < 0 Left; dy > 0 Down, < 0 Up), as Atari made the trak-ball a stick
@@ -40,8 +41,8 @@ static const uint32_t vpad_dev[3] = {0, 0x00007070, 0x3443C11C};
 */
 void vpad_scan(const uint8_t r[RAW_REGS], const volatile int16_t n[4], vpad_t p[2])
 {
-	unsigned c = ~r[RAW_CONSOL] & 7, s = (c & 2) << 1 | (c & 1) << 3;	// the console keys down; SELECT, START -> bits 2, 3
-	unsigned k = (~r[RAW_SKSTAT] >> 3 & 1) | (c >> 1 & 2);	// B's keys: SHIFT (bit 0: port 1), OPTION (bit 1: port 2)
+	unsigned c = ~r[RAW_CONSOL], s = (c & 2) << 1 | (c & 1) << 3;	// the console keys down; SELECT, START -> bits 2, 3
+	unsigned k = (~r[RAW_SKSTAT] >> 3 & 1) | (!(r[RAW_SKSTAT] & 4) && (r[RAW_KBCODE] & 0x3F) == 0x21) << 1;	// B's keys: SHIFT, SPACE
 	for (int i = 0; i < 2; i++) {
 		vpad_t *v = &p[i];
 		uint8_t a = r[RAW_POT0 + 2 * i], b = r[RAW_POT0 + 2 * i + 1];

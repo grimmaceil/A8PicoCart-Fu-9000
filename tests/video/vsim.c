@@ -68,7 +68,7 @@
 // the one core 1 played as the 6502 wrote it (session.h's wait: field n made as core 1 starts n - 1; 3 when
 // core 0 is ahead, 2 when late; v0.0.11's four-field wait gave 4 or 5), the sticks' the same (their write a line or
 // so fresher); key= (at FRAMES for 10 frames; held: from the start to frame
-// 60 too) must reach the pads (SHIFT, fire and stick 1 pad 1's B, A and its directions; OPTION, fire2 and stick 2
+// 60 too) must reach the pads (SHIFT, fire and stick 1 pad 1's B, A and its directions; SPACE, fire2 and stick 2
 // pad 2's; SELECT and START both pads' Select and Start; joy2, joy2b a Joy2B+'s button 2, port 1's or port 2's
 // B; joy3, joy3b its button 3, no NES button: ns_pad's x bit 1), key's KBCODE $17 (Z, after the menu's RETURN, $0C,
 // as POKEY keeps the last) the session's inputs. The pots (HRM 5.9): POTGO starts a scan, a count a line; a Joy2B+
@@ -1414,7 +1414,7 @@ static bool keys_down(void) { return consol != 7 || (skstat & 0x0C) != 0x0C || t
 static bool press(const char *k)
 {
 	static const char stick[8][7] = {"up", "down", "left", "right", "up2", "down2", "left2", "right2"};
-	static const struct { char k[4]; uint8_t code; } kb[3] = {{"key", 0x17}, {"esc", 0x1C}, {"p", 0x0A}};
+	static const struct { char k[6]; uint8_t code; } kb[4] = {{"key", 0x17}, {"esc", 0x1C}, {"p", 0x0A}, {"space", 0x21}};
 	if (!strcmp(k, "option")) consol &= 3;
 	else if (!strcmp(k, "select")) consol &= 5;
 	else if (!strcmp(k, "start")) consol &= 6;
@@ -1424,7 +1424,7 @@ static bool press(const char *k)
 	else if (!strncmp(k, "joy", 3) && (k[3] == '2' || k[3] == '3') && (!k[4] || (k[4] == 'b' && !k[5])))
 		jdown |= 1 << ((k[4] == 'b') * 2 + k[3] - '2');
 	else {
-		for (int i = 0; i < 3; i++)
+		for (int i = 0; i < 4; i++)
 			if (!strcmp(k, kb[i].k))
 				return skstat &= 0xFB, kbcode = kb[i].code, true;
 		for (int i = 0; i < 8; i++)
@@ -1438,7 +1438,7 @@ static bool press(const char *k)
 // Left, Right, bits 0-7; a Joy2B+'s button 2 B; its button 3 none: kx)
 static const struct { char k[7]; uint8_t p[2]; } pk[16] = {{"up", {0x10, 0}}, {"down", {0x20, 0}}, {"left", {0x40, 0}},
 	{"right", {0x80, 0}}, {"up2", {0, 0x10}}, {"down2", {0, 0x20}}, {"left2", {0, 0x40}}, {"right2", {0, 0x80}}, {"fire", {1, 0}},
-	{"fire2", {0, 1}}, {"shift", {2, 0}}, {"start", {8, 8}}, {"select", {4, 4}}, {"option", {0, 2}}, {"joy2", {2, 0}}, {"joy2b", {0, 2}}};
+	{"fire2", {0, 1}}, {"shift", {2, 0}}, {"start", {8, 8}}, {"select", {4, 4}}, {"space", {0, 2}}, {"joy2", {2, 0}}, {"joy2b", {0, 2}}};
 
 // a 6502 instruction and the checks after it: 0, or the run's end (1 the OS's cold start, -1 stopped)
 static long release, quit_frame = -1, back_frame = -1;	// (back: source=nes, nes_main returned)

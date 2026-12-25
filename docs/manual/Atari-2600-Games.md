@@ -50,7 +50,7 @@ Remember had before.
 | 2600 | Atari |
 |---|---|
 | Joysticks | the sticks and triggers, ports 1 and 2 |
-| A second button | a Joy2B+'s button 2; SHIFT (port 1), OPTION (port 2) |
+| A second button | a Joy2B+'s button 2; SHIFT (port 1), SPACE (port 2) |
 | A third button | a Joy2B+'s button 3 |
 | Paddles | paddles, nothing to switch on |
 | RESET (it starts most games) | START |

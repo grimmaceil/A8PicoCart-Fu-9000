@@ -14,7 +14,7 @@
 enum { RAW_PORTA, RAW_TRIG0, RAW_TRIG1, RAW_CONSOL, RAW_SKSTAT, RAW_KBCODE, RAW_POT0, RAW_REGS = RAW_POT0 + 4 };
 #define VPAD_POT_OPEN	228		// POKEY's count's end: a line that never charged (nothing on it; a Joy2B+ button down)
 
-// a port's pad. b: down, NES order: 0 A (fire), 1 B (Joy2B+ button 2; SHIFT port 1, OPTION port 2), 2 Select
+// a port's pad. b: down, NES order: 0 A (fire), 1 B (Joy2B+ button 2; SHIFT port 1, SPACE port 2), 2 Select
 // (SELECT), 3 Start (START), 4-7 Up, Down, Left, Right: a stick's lines, an encoder's counts' signs. x: 0 Joy2B+
 // button 2 down, 1 button 3 down (no NES button: the owner); 6, 7 pot A, pot B seen below 228 this session (a Joy2B+
 // there: then 228 is its button down). pot: the two pots, raw. dx, dy: an encoder's counts this frame (x right +,
