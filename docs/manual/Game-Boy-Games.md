@@ -1,7 +1,7 @@
 # Game Boy Games
 
-**In the source since v0.3.23, not released.** Runs on the owner's NTSC
-800. The cart's Pico runs a Game Boy
+(Since v0.3.23.) Runs on the owner's NTSC
+800 and 800XL. The cart's Pico runs a Game Boy
 and the Atari shows its picture and plays its sound; everything else in
 this manual works as before.
 

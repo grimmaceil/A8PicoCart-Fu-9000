@@ -12,13 +12,12 @@ a 400/800, and that was just the beginning:**
 | 27 November 2026 | **The beginning:** the cart runs on the Atari 400 and 800 |
 | 5 December, v0.2.2 (released) | On the XL/XE as on the 400/800: disks through the computer's own OS, ten in a list; a printer to files, a text reader, videos, Remember; cartridges over 128K. 48K for a 32K 400/800 |
 | 13 December, v0.3 (released) | One cartridge engine for all machines: 64 types, 2K to 4 MB. The USB drive no longer damages files |
-| 24 December, v0.3.26 (in the source) | Three more consoles: NES, Game Boy and Atari 2600 games. Programs to 4 MB, videos on NTSC and PAL, cartridge files known by what is in them |
-| v0.3.29 | A fourth console: [Sega Master System games](#master-system-games) in 16 greys, on every machine, 400 to XE; `Z` in a NES or Master System game: the aspect view |
+| 25 December, v0.4 (released) | Four consoles: [NES](#nes-games), [Game Boy](#game-boy-games), [Atari 2600](#atari-2600-games) and [Sega Master System](#master-system-games) games, on every machine, 400 to XE. Programs to 4 MB, tapes in two parts, videos on NTSC and PAL, cartridge files known by what is in them |
 
-> **In the source, not released: v0.3.26.** It plays games of three
-> consoles on the Atari, picture and sound: [NES](#nes-games) in grey,
-> [Game Boy](#game-boy-games) and [Atari 2600](#atari-2600-games). All
-> three run on the owner's 800, NES games on an 800XL too.
+> **New in v0.4:** the cart plays games of four consoles on the Atari,
+> picture and sound, in grey ([NES](#nes-games), [Game Boy](#game-boy-games),
+> [Master System](#master-system-games)) and in colour
+> ([Atari 2600](#atari-2600-games)).
 
 > **A8PicoCart Fu 9000 is a fork of Robin Edwards'
 > [A8PicoCart](https://github.com/robinhedwards/A8PicoCart)** (repository
@@ -28,18 +27,18 @@ a 400/800, and that was just the beginning:**
 > follows below. Same PCB and purple Pico clone as the original: only the
 > firmware changes.
 >
-> **The release is v0.3** (2026-12-13):
-> [`firmware/a8_pico_cart-v0.3-6bdab837.uf2`](firmware/a8_pico_cart-v0.3-6bdab837.uf2),
-> md5 `6bdab83777352d39cfa4fbbb391a3d55`, the only firmware file in
+> **The release is v0.4** (2026-12-25):
+> [`firmware/a8_pico_cart-v0.4-e487c1ae.uf2`](firmware/a8_pico_cart-v0.4-e487c1ae.uf2),
+> md5 `e487c1aeabc74adcbe46ba6d0c9e648a`, the only firmware file in
 > [firmware/](firmware/README.md) (older releases: the repository's tags).
 > What it adds to the original: [What the fork adds](#what-the-fork-adds).
-> **v0.3.26** (2026-12-24) is in the source, not released, with no firmware
-> file yet. Since v0.3 the video player plays any `.A8V` on NTSC and PAL
-> Ataris, with packed sound and hi-res grey, and the cart's button during a
-> video brings the menu back ([Videos](#videos)); a cartridge file goes by
-> its CAR header whatever its name, `.BIN` is listed, and a dump without a
-> header gets a list of the types of its size; and the three consoles
-> above. Version by version: the [Changelog](#changelog).
+> New since v0.3: the four consoles above; the video player plays any `.A8V`
+> on NTSC and PAL Ataris, with packed sound and hi-res grey, and the cart's
+> button during a video brings the menu back ([Videos](#videos)); a cartridge
+> file goes by its CAR header whatever its name, `.BIN` is listed, and a dump
+> without a header gets a list of the types of its size; programs to 4 MB;
+> tapes in two parts; a drive that a power cut doesn't damage. Version by
+> version: the [Changelog](#changelog).
 >
 > **The manual:** [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf) (every
 > key and feature, with screenshots), also chapter by chapter in
@@ -49,17 +48,17 @@ a 400/800, and that was just the beginning:**
 > **To flash:** cart out of the Atari, hold the Pico's BOOTSEL button while
 > plugging it into a PC by USB, and copy the UF2 to the `RPI-RP2` drive
 > that appears. The cart comes back as the `A8-PICOCART` drive: copy your
-> `.CAR`, `.ROM`, `.BIN` (from v0.3.5), `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files
-> there (from v0.3.23's source also `.NES`, `.GB`, `.GBC` and `.A26`; `.SMS` in v0.3.29's), in folders if you like, and eject it before unplugging. **Coming
+> `.CAR`, `.ROM`, `.BIN`, `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files
+> and the consoles' `.NES`, `.GB`, `.GBC`, `.A26` and `.SMS` there, in folders if you like, and eject it before unplugging. **Coming
 > from v0.2.2, from upstream's firmware or from any build before v0.2.23,
-> take the [upgrade steps](#upgrading-to-v03) instead:** the drive is made
+> take the [upgrade steps](#upgrading-to-v04) instead:** the drive is made
 > again once before the files go back. Full steps and the md5 check:
 > [firmware/README.md](firmware/README.md); how to use it: [Using the Fu
 > 9000 firmware](#using-the-fu-9000-firmware).
 
 ## NES games
 
-(In the source since v0.3.22. Before that it was a fork of its own,
+(Since v0.3.22. Before that it was a fork of its own,
 A8PicoNES, with builds `v0.0.x`: their rows are in
 [docs/TEST-LOG.md](docs/TEST-LOG.md).)
 
@@ -111,22 +110,18 @@ core 1 serves its picture and sound through the cart's video transport to a
   game runs a fifth fast on an NTSC Atari, an NTSC game a sixth slow on a
   PAL one; files up to 1 MB; a build with the logs (`A8_LOG=1`, the
   default: `game_open` refuses a game without them).
-- **Flash and go back:** no build with it is released; one built from the
-  source goes on as any ([firmware/README.md](firmware/README.md)), and the
-  Fu 9000's v0.3 UF2 takes the cart back. Neither touches the drive (it
-  starts at 1 MB in the flash); v0.3 doesn't list the consoles' files.
 - **Built and tested:** [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "NES
   games"; what each test checks:
   [tests/README.md](tests/README.md). A build goes on the cart only after its
   [gates](docs/DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart). The plans, a done note on each task:
   `docs/superpowers/plans/2026-12-19-nes-grey-first-build.md` and
   `docs/superpowers/plans/2026-12-21-ram-then-nes-cartridges.md`.
-- **Licence:** the NES core is GPL; nothing is published until the owner
-  settles the question: [NOTICE](NOTICE), section 8.
+- **Licence:** the NES core is GPL; whose work it is and the one question
+  still open: [NOTICE](NOTICE), sections 2 and 8.
 
 ## Game Boy games
 
-(In the source since v0.3.23, not released. Runs on the owner's 800.)
+(Since v0.3.23. Runs on the owner's 800 and 800XL.)
 
 Copy `.GB` files to the drive; RETURN plays one. A `.GBC` file plays too if
 it also runs on a plain Game Boy, in grey. The Pico runs the Game Boy
@@ -166,7 +161,7 @@ pixels across, a new picture every field.
 
 ## Atari 2600 games
 
-(In the source since v0.3.23, not released. Runs on the owner's 800.)
+(Since v0.3.23. Runs on the owner's 800 and 800XL.)
 
 Copy the cartridge files to the drive as they are: `.BIN`, `.ROM` or
 `.A26`. RETURN on an `.A26` plays it; for a `.BIN` or `.ROM` the menu lists the
@@ -209,7 +204,7 @@ Pi2600: [Credits](#credits).
 
 ## Master System games
 
-(In the source since v0.3.29, not released yet; tried on an 800.)
+(Since v0.3.29. Runs on the owner's 800 and 800XL.)
 
 Copy `.SMS` files to the drive, unzipped; RETURN plays one, on a 400/800 and
 an XL/XE alike. The Pico runs the Master System (this fork's own code:
@@ -241,10 +236,9 @@ about 30 pictures a second, all 192 lines.
 
 ## What the fork adds
 
-![The v0.3 menu after power-on, on an 800XL](images/manual/menu-root.png)
+![The menu after power-on, on an 800XL](images/manual/menu-root.png)
 
-Everything below is in v0.3 (videos on PAL: v0.3.1; cartridge files by
-content: v0.3.5) and not in the original
+Everything below is in v0.4 and not in the original
 A8PicoCart (upstream's last firmware, 2023-10-29).
 
 ### The Atari 400 and 800
@@ -302,7 +296,7 @@ too, every feature below included.
   in the original (8K, 16K, 32K XEGS, 64K XEGS, 128K XEGS). Which types have been on a real
   machine so far: [docs/cart-survey.md](docs/cart-survey.md) (53, 59, 69
   and 70 only in the bus simulation: no image to try).
-- **Cartridge files by what is in them** (v0.3.5, in the source; the
+- **Cartridge files by what is in them** (v0.3.5; the
   user's `.BIN` and `.ROM` files work on a real Atari, 2026-12-19). The
   menu lists `.BIN` beside `.CAR` and `.ROM`. A CAR
   header is used whatever the file is called. A dump without one shows
@@ -336,7 +330,7 @@ too, every feature below included.
   image from `/BASIC-ROM` on its drive.
 - **`X` boots the Atari with no cartridge image** (the printer and BASIC
   still work).
-- **Cassette images (`.CAS`)**: tapes in one part and in two load from the cart, without the wait for a real tape's leader (two parts: v0.3.34 on, tried on an 800).
+- **Cassette images (`.CAS`)**: tapes in one part and in two load from the cart, without the wait for a real tape's leader (two parts: v0.3.34 on; tried on an 800 and an 800XL).
 
 ### Printer, text, videos, Remember
 
@@ -346,8 +340,7 @@ too, every feature below included.
   the SIO bus.
 - **A text reader:** `.TXT` files open in the menu, print files included.
 - **Video clips with sound (`.A8V`)**, and the converter that makes them
-  from any clip (Windows, Linux, macOS): on NTSC machines in v0.3; in
-  v0.3.1 any file on NTSC and PAL machines (and on a mixed one, an NTSC
+  from any clip (Windows, Linux, macOS): any file on NTSC and PAL machines (and on a mixed one, an NTSC
   ANTIC with a PAL GTIA or the other way round; a SECAM machine plays as
   PAL), at the right speed and pitch on all (the cart measures the
   machine's field time), a file of the other standard with the machine's
@@ -373,7 +366,7 @@ too, every feature below included.
   full drive a write could land on another file's sector, without an
   error. The drive is now 30,600 sectors, and a write that finds no room
   fails with a write error on the PC. (This is why the drive must be made
-  again once when upgrading: [the steps](#upgrading-to-v03).)
+  again once when upgrading: [the steps](#upgrading-to-v04).)
 - A new drive gets the folders `/BASIC-ROM` and `/PRINTER`.
 
 ### Diagnostics
@@ -397,28 +390,24 @@ too, every feature below included.
 
 ## What was tested
 
-**v0.3 is test build v0.2.32 under its release name:** the same code (the
-two builds' symbols are identical; only the version text and the build
-date differ). On the user's 800 (OS rev. B NTSC, 32K in two RAM cards plus
-the cart's bank 3) and 800XL (64K, XL OS rev. 2), 2026-12-13:
-**everything the user tried works on both machines**, the games put on
-the cart for the test included (five disks: Mr. Robot, Zaxxon, Airwolf,
-Arkanoid, Elite). The one failure, Galaxian, was a blank image (8 KB of
-$FF), not the cart. Before it: the long big-cartridge tests with bank 3 on
-and off, disks and a tape on the 800, and Street Fighter II (sf2, Flash
-MegaCart 4 MB) on the 800XL, whose corrupt text was fixed in the builds
-of 2026-12-12 ([docs/TEST-LOG.md](docs/TEST-LOG.md)). **The v0.3 UF2
-itself** (2026-12-13): `v0.3` in `/TIMING.TXT`, a few cartridges, a few
-disks and a cassette work, sf2 on the 800XL, the memory test with bank 3
-on the 800.
+**v0.4 is test build v0.3.36 under its release name:** the same code (the
+two builds' symbols and their sizes are identical; only the version text
+and the build date differ). On the user's 800 (OS rev. B NTSC, 32K in two
+RAM cards plus the cart's bank 3) and 800XL (64K, XL OS rev. 2),
+2026-12-25: **"everything is working"**: disks (Mr. Robot, Summer Games
+through its disk change), cartridges, programs, a two-part tape, a video and
+games of all four consoles, on the builds v0.3.34 to v0.3.36. The hardest
+cartridge memory test (BIGRAND108) ran for an hour on the 800 without an
+error on v0.3.32, whose cartridge engine v0.4 has. The power was cut about
+13 times on the 800XL (v0.3.34): all 237 files on the drive stayed whole.
 
-The release before, v0.2.2, was reported working on the Atari 400, 800,
-XL and XE (2026-12-05). The cartridge engine of v0.3 has been tried on the
-800 and the 800XL, and by a user on a 48K Atari 400 ([issue 1](https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues/1):
-"it ran everything I tried", 1 MB cartridges too); not on an XE. The
-printer, the text reader and Remember were last tried on 2026-12-01.
+The release before, v0.3 (2026-12-13), worked on both machines, and for a
+user on a 48K Atari 400 ([issue 1](https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues/1):
+"it ran everything I tried", 1 MB cartridges too); v0.2.2 was reported
+working on the Atari 400, 800, XL and XE (2026-12-05). An XE has not run
+anything later yet.
 
-**The video player in the source has played on the user's NTSC 800 and
+**The video player has played on the user's NTSC 800 and
 800XL** (2026-12-19): clips on v0.3.3 to v0.3.5, the packed sound and the
 hi-res grey (mode 2) included; on v0.3.7 RESET during a video started the
 clip again (the 800XL); on v0.3.8 the cart's button during a video brings
@@ -433,10 +422,10 @@ that must each fail for their own reason (`tests/sim/video_sim.mjs`), and
 the 6502 player on the MiSTer core's logic in GHDL, NTSC and PAL
 (`tests/ghdl`). [docs/TEST-LOG.md](docs/TEST-LOG.md).
 
-**Since v0.3, in the source, on the same two machines** (2026-12-19 to 2026-12-23):
+**Since v0.3, on the same two machines** (2026-12-19 to 2026-12-23):
 
 - Cartridge files without a header: `.BIN` and `.ROM` files work (v0.3.5); the right type is
-  highlighted (v0.3.24). v0.3.25's list (the most common first) is on the cart, not tried yet.
+  highlighted (v0.3.24).
 - XEX files from flash, to 4 MB: every one tried works on the 800XL (v0.3.19), Blue Max and Alien Swarm
   on the 800 (v0.3.21). Those that fail on an 800 are made for an XL/XE's memory.
 - NES games: Super Mario Bros 3 on the 800 for 15.8 minutes, no picture late (v0.0.26); Contra, Super
@@ -458,16 +447,14 @@ Each feature's last result, machine by machine: [docs/400-800-PORT.md](docs/400-
   loaders, much copy protection) can't be served from the cartridge port
   on any Atari: use an SIO device (SIO2PC, FujiNet, SDrive) for those.
   Disks that replace the computer's serial interrupt handler (Ali Baba and
-  the Forty Thieves) don't load past their first part yet. Disks that need
+  the Forty Thieves) don't load past their first part. Disks that need
   BASIC run on a 400/800 too, with the menu's BASIC switch and an 8K BASIC
   image in `/BASIC-ROM` (Alice in Wonderland on the 800).
   ([docs/atr-survey.md](docs/atr-survey.md))
-- **Tapes:** a tape in two parts is not tried on an XL/XE yet, and a program that
-  reads the tape without the OS's SIO can't load its second part.
-- **Videos:** v0.3 plays them on NTSC machines only, and refuses a file of
-  today's converter (`A8V: a newer version`). The source (v0.3.3 and
-  later: today's converter writes packed sound) plays every file on both
-  standards; on the other standard's machine the cart converts the
+- **Tapes:** a program that reads the tape without the OS's SIO can't load
+  its second part; turbo tapes are refused.
+- **Videos** play on NTSC and PAL machines, whatever standard the file was
+  made for; on the other standard's machine the cart converts the
   colours as it plays (close, not exact). A SECAM Atari plays a video as
   PAL, in SECAM's colours; with the SECAM GTIA (the FGTIA; some have a PAL
   one) the pictures' brightness lines get 8 brightnesses of 16 (the
@@ -549,20 +536,20 @@ attribution list is under [Credits](#credits) below.
 
 ## Using the Fu 9000 firmware
 
-How to use what the fork adds, as of v0.3 (videos, cartridge dumps without a header and the consoles' games: v0.3.26, in the source). The full manual, with every
+How to use what the fork adds, as of v0.4. The full manual, with every
 key, the screens and every message: [docs/manual/](docs/manual/README.md)
 (also as [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf)).
 
-### Upgrading to v0.3
+### Upgrading to v0.4
 
 From v0.2.2, from upstream's own firmware, or from any build before
-v0.2.23 (their drive has 30,716 sectors; v0.3's has 30,600), the drive
+v0.2.23 (their drive has 30,716 sectors; v0.3's and later ones 30,600), the drive
 must be made again once:
 
 1. **Copy everything off the cart's drive** to the PC. (A file the old
    drive already damaged stays damaged in the copy: take a file you doubt
    from its original.)
-2. **Flash** v0.3 ([firmware/README.md](firmware/README.md), "Flashing",
+2. **Flash** v0.4 ([firmware/README.md](firmware/README.md), "Flashing",
    steps 1-3; copy no files yet).
 3. **The flash reset:** with the cart in the Atari, hold fire on joystick 1
    while switching the Atari on, then press `R` at `Reset flash memory?`.
@@ -619,8 +606,8 @@ From v0.2.23 or later, flashing is enough: the files stay.
   page, `Esc` or fire goes back to the list. The print files are text
   files, so a print can be read on the Atari.
 - **Videos (`.A8V`)**: see [Videos](#videos) below.
-- **Games of other consoles** (in the source): [NES](#nes-games),
-  [Game Boy](#game-boy-games) and [Atari 2600](#atari-2600-games), and as an experiment the
+- **Games of other consoles**: [NES](#nes-games),
+  [Game Boy](#game-boy-games), [Atari 2600](#atari-2600-games) and
   [Master System](#master-system-games), above.
 - **Remember: key R.** With REMEMBER on, the cart starts by itself, after
   a power-on, what was started last, with the same drive list and
@@ -646,7 +633,7 @@ From v0.2.23 or later, flashing is enough: the files stay.
   picked, with no list.
 - **The drive** is 30,600 sectors from v0.2.23 (the fix for upstream's
   flash layer): after flashing over an older build it must be made again
-  once, by the [upgrade steps](#upgrading-to-v03). Until then a
+  once, by the [upgrade steps](#upgrading-to-v04). Until then a
   write that finds no room fails (a write error on the PC) and never lands
   on another file.
 - **A 400/800 with 32K gets 48K by itself.** If the menu finds no RAM at
@@ -707,7 +694,7 @@ If you build an A8PicoCart consider donating to help fund this and my future pro
 (Robin Edwards' own donation link, from his original A8PicoCart README: it goes to him, for the A8PicoCart hardware and original firmware.)
 
 <img src="./images/800xl.jpg" alt="Cased A8PicoCart in a 800xl" width="600">
-<img src="./images/manual/menu-root.png" alt="The A8PicoCart Fu 9000 v0.3 menu" width="600">
+<img src="./images/manual/menu-root.png" alt="The A8PicoCart Fu 9000 menu" width="600">
 
 ## Quick Start
 
@@ -727,9 +714,9 @@ cartridge is inserted in an Atari.
 
 ## Videos
 
-The cart plays short video clips with sound, on NTSC and PAL machines alike (v0.3.1 and later, in the source; the released v0.3: NTSC machines and its own files only; on real hardware so far the user's NTSC 800 and 800XL, no PAL machine). Copy an `.A8V` file to the cart's drive like any other file: the menu lists it, RETURN plays it, and any key, START, SELECT, OPTION or the fire button of either joystick goes back to the menu. RESET starts the clip again; the cart's button during a clip brings the menu back by itself (v0.3.8; before it the Atari locked up until switched off and on). A file made for the other standard plays too, at the right speed and pitch: the player measures the machine (its ANTIC chip says how many lines a TV field has, its GTIA chip whose colours it shows, so a mixed PAL/NTSC machine plays too, and a SECAM one plays as PAL), the cart measures how long its fields take (the mean of 16) and fits the sound to that, and each picture comes in with its sound. Its colours are true only on the standard it was made for (`--standard pal`); on the other the cart looks up the machine's nearest hues, an approximation.
+The cart plays short video clips with sound, on NTSC and PAL machines alike (on real hardware so far the user's NTSC 800 and 800XL, no PAL machine). Copy an `.A8V` file to the cart's drive like any other file: the menu lists it, RETURN plays it, and any key, START, SELECT, OPTION or the fire button of either joystick goes back to the menu. RESET starts the clip again; the cart's button during a clip brings the menu back by itself (v0.3.8; before it the Atari locked up until switched off and on). A file made for the other standard plays too, at the right speed and pitch: the player measures the machine (its ANTIC chip says how many lines a TV field has, its GTIA chip whose colours it shows, so a mixed PAL/NTSC machine plays too, and a SECAM one plays as PAL), the cart measures how long its fields take (the mean of 16) and fits the sound to that, and each picture comes in with its sound. Its colours are true only on the standard it was made for (`--standard pal`); on the other the cart looks up the machine's nearest hues, an approximation.
 
-- **Try it:** [video/SAMPLE.A8V](video/SAMPLE.A8V) in colour and [video/SAMPLE GREY.A8V](video/SAMPLE%20GREY.A8V) in the sharper grey (v0.3.3 or later).
+- **Try it:** [video/SAMPLE.A8V](video/SAMPLE.A8V) in colour and [video/SAMPLE GREY.A8V](video/SAMPLE%20GREY.A8V) in the sharper grey.
 - **Make your own** from any clip your PC can open (mp4, avi, mov ...): the scripts in [tools/a8video](tools/a8video/) set up what they need on the first run (Python 3 is the only thing to install; ffmpeg, for the sound, is optional).
 
   Windows (PowerShell, from this folder; or drag the clip onto `tools\a8video\convert.bat`):
@@ -794,16 +781,18 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * 1 Dec 2026 - (Fu 9000, branch `merge-all`) The tested branches in one build: the ten-disk menu, print files and the text reader, the video tools, ATX images, carts over 128K on the XL/XE, 48K on a 32K 400/800. See "Using the Fu 9000 firmware" above.
 * 5 Dec 2026 - (Fu 9000) Release v0.2.2: the 400/800 port with disks, tapes, the printer and the text reader, videos, Remember, 48K for a 32K 400/800, and carts over 128K on every machine.
 * 13 Dec 2026 - (Fu 9000) Release v0.3: one cartridge engine for every image, 2K to 4 MB, served from flash on the 400/800 and the XL/XE; 30 more CAR types (64 in all); bank 3 RAM under cartridges; the USB drive no longer damages files (upgrading needs the drive made again once); Street Fighter II's text on the XL/XE fixed; the bus scan on the XL/XE as a measurement. See "What the fork adds" above.
-* 15 Dec 2026 - (Fu 9000) v0.3.1, in the source (no firmware file yet): the video player plays any .A8V on NTSC and PAL machines, the sound's rate fitted to the machine's measured field time, a file of the other standard with the nearest colours; .A8V format version 2 (the clip's own frames, up to 29.97 a second NTSC, 25 PAL; version 1 still plays; a8vupgrade.py); the converter's `--standard`. Not on real hardware yet.
+* 15 Dec 2026 - (Fu 9000) v0.3.1: the video player plays any .A8V on NTSC and PAL machines, the sound's rate fitted to the machine's measured field time, a file of the other standard with the nearest colours; .A8V format version 2 (the clip's own frames, up to 29.97 a second NTSC, 25 PAL; version 1 still plays; a8vupgrade.py); the converter's `--standard`. Not on real hardware yet.
 * 18 Dec 2026 - (Fu 9000) In the source: a video goes round without a pop (its sound ends at the level it starts at; `video/SAMPLE.A8V` patched to match), the converter writes the sound at 6 bits a sample (all the four voices play: a quarter less), and `-Grey` makes hi-res grey, 16 greys at 75 x 192. Not on real hardware yet.
-* 18 Dec 2026 - (Fu 9000) v0.3.1 fixed, still in the source: the player measures the machine's ANTIC (its lines a field) apart from its GTIA (its colours), so mixed PAL/NTSC machines play; the picture at the same lines on PAL as on NTSC; the converter places each frame at its own time and keeps the end's fade. Not on real hardware yet.
-* 19 Dec 2026 - (Fu 9000) v0.3.2 to v0.3.9, in the source (no firmware file yet): the cart converts a clip of the other standard by the colour each row shows (measured palettes), and the converter's search is 9x faster (v0.3.2); packed 6-bit sound, no pop at the loop, `video/SAMPLE.A8V` patched, hi-res grey (v0.3.3); the menu's error box closes on fire too, and the `/BASIC-ROM` README names the 1200XL (v0.3.4); cart files by content: a CAR header used in `.CAR`, `.ROM` and `.BIN` whatever the name, `.BIN` listed, a type list for a dump without a header, the guess first, Remember keeping the type (v0.3.5); a diagnostic video trace, `/VIDTRACE.TXT` (v0.3.6, v0.3.7); the video player's 6502 code in the Atari's RAM, so the cart's button during a video brings the menu back by itself (v0.3.8); the type list grouped by the engine's settings, under the inverse header `Select ROM/BIN type` (v0.3.9). On the user's NTSC 800 and 800XL: the packed sound and the grey, the `.BIN` and `.ROM` files, and the cart's button during a video work; v0.3.9 not tried yet, and no PAL machine.
-* 23 Dec 2026 - (Fu 9000) v0.3.22, in the source (no firmware file): the NES games of A8PicoNES merged in. Super Mario Bros 3 on the user's 800, 15.8 minutes with 0 underruns (its last build of its own, v0.0.26).
-* 23 Dec 2026 - (Fu 9000) v0.3.23, in the source (no firmware file): Game Boy (`.GB`, `.GBC`) and Atari 2600 (`.A26`, `.BIN`, `.ROM`) games from the menu; `LICENSE` and `NOTICE`. Works on the owner's 800.
-* 23 Dec 2026 - (Fu 9000) v0.3.24, in the source (no firmware file): a NES or Game Boy game named `.BIN` or `.ROM` plays by its header; the type list's guess goes by the start block Atari cartridges have, with `Atari 2600` first when there is none. In console games START is Start (the 2600's RESET) and SELECT Select; port 2's B or second button is OPTION. Works on the owner's 800.
-* 23 Dec 2026 - (Fu 9000) v0.3.25, in the source (no firmware file): an Atari 2600 game starts at once as the cartridge type the cart finds in it, with no second list; the Atari computer's type list has the most common types first. Not on real hardware yet.
-* 24 Dec 2026 - (Fu 9000) v0.3.26, in the source (no firmware file): the NES sound's wave and length tables are this project's own, from the NES's documented behaviour, in place of DarcNES's; the balance stays as it was. Not on real hardware yet.
-* 24 Dec 2026 - (Fu 9000) v0.3.29, in the source (no firmware file): Sega Master System games (`.SMS`) from the menu, in 16 greys; `Z` in a NES or Master System game shows all 256 columns two to one (the aspect view).
+* 18 Dec 2026 - (Fu 9000) v0.3.1 fixed: the player measures the machine's ANTIC (its lines a field) apart from its GTIA (its colours), so mixed PAL/NTSC machines play; the picture at the same lines on PAL as on NTSC; the converter places each frame at its own time and keeps the end's fade. Not on real hardware yet.
+* 19 Dec 2026 - (Fu 9000) v0.3.2 to v0.3.9: the cart converts a clip of the other standard by the colour each row shows (measured palettes), and the converter's search is 9x faster (v0.3.2); packed 6-bit sound, no pop at the loop, `video/SAMPLE.A8V` patched, hi-res grey (v0.3.3); the menu's error box closes on fire too, and the `/BASIC-ROM` README names the 1200XL (v0.3.4); cart files by content: a CAR header used in `.CAR`, `.ROM` and `.BIN` whatever the name, `.BIN` listed, a type list for a dump without a header, the guess first, Remember keeping the type (v0.3.5); a diagnostic video trace, `/VIDTRACE.TXT` (v0.3.6, v0.3.7); the video player's 6502 code in the Atari's RAM, so the cart's button during a video brings the menu back by itself (v0.3.8); the type list grouped by the engine's settings, under the inverse header `Select ROM/BIN type` (v0.3.9). On the user's NTSC 800 and 800XL: the packed sound and the grey, the `.BIN` and `.ROM` files, and the cart's button during a video work; v0.3.9 not tried yet, and no PAL machine.
+* 23 Dec 2026 - (Fu 9000) v0.3.22: the NES games of A8PicoNES merged in. Super Mario Bros 3 on the user's 800, 15.8 minutes with 0 underruns (its last build of its own, v0.0.26).
+* 23 Dec 2026 - (Fu 9000) v0.3.23: Game Boy (`.GB`, `.GBC`) and Atari 2600 (`.A26`, `.BIN`, `.ROM`) games from the menu; `LICENSE` and `NOTICE`. Works on the owner's 800.
+* 23 Dec 2026 - (Fu 9000) v0.3.24: a NES or Game Boy game named `.BIN` or `.ROM` plays by its header; the type list's guess goes by the start block Atari cartridges have, with `Atari 2600` first when there is none. In console games START is Start (the 2600's RESET) and SELECT Select; port 2's B or second button is OPTION. Works on the owner's 800.
+* 23 Dec 2026 - (Fu 9000) v0.3.25: an Atari 2600 game starts at once as the cartridge type the cart finds in it, with no second list; the Atari computer's type list has the most common types first. Not on real hardware yet.
+* 24 Dec 2026 - (Fu 9000) v0.3.26: the NES sound's wave and length tables are this project's own, from the NES's documented behaviour, in place of DarcNES's; the balance stays as it was. Not on real hardware yet.
+* 24 Dec 2026 - (Fu 9000) v0.3.29: Sega Master System games (`.SMS`) from the menu, in 16 greys; `Z` in a NES or Master System game shows all 256 columns two to one (the aspect view).
+* 25 Dec 2026 - (Fu 9000) v0.3.30 to v0.3.36: cartridges run at 214 MHz with the flash inside its limit, an hour of the hardest memory test without an error; the drive outlives a power cut; tapes in two parts, without the wait for a leader; Mr. Robot (an old ESC no longer pauses it, and a fast disk load leaves a program its deferred VBI); SPACE is player 2's button 2 and `S` swaps the joystick ports in the consoles' games.
+* 25 Dec 2026 - (Fu 9000) Release v0.4: v0.3.36 under its release name. NES, Game Boy, Atari 2600 and Master System games, and everything since v0.3 above.
 
 ## Credits
 
@@ -811,12 +800,12 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * XEX loader and OS modifications by Jonathan Halliday (flashjazzcat at atariage)
 * Altirra LLE OS used with permision from Avery Lee (phaeron at atariage)
 * A8PicoCart Fu 9000 (this fork: Atari 400/800 support, the cartridge engine, disk drives, printer, text reader, videos, the consoles' sessions and players, tests, docs) by grimmaceil, developed with Claude (Anthropic)
-* Video player and its converter (tools/a8video) by grimmaceil, developed with Claude (Anthropic); the converter's sound clean-up comes from the author's own atari-diag-cassettes tools/mkhello.py (MIT). video/SAMPLE.A8V is the retained sample clip, credited in video/README.md (behind a spoiler)
+* Video player and its converter (tools/a8video) by grimmaceil, developed with Claude (Anthropic); the converter's sound clean-up comes from the author's own atari-diag-cassettes tools/mkhello.py (MIT). video/SAMPLE.A8V and SAMPLE GREY.A8V are the sample clip, credited in video/README.md (behind a spoiler)
 * Carts over 128K from flash (XL/XE): the method follows ziggystar12's flash-served carts in ascrnet's fork (https://github.com/ascrnet/A8PicoCart, PR #1), reimplemented from its description (that code is GPL-3.0; none of it is copied). How the cart types bank: the Atari800 emulator's `DOC/cart.txt` and Altirra's Hardware Reference Manual (behaviour only)
 * NES emulator (in the firmware): InfoNES v0.93J by Jay Kumogata (Jay's Factory; his repository, with a later version: [InfoNES](https://github.com/jay-kumogata/InfoNES); based on pNesX by Racoon, NesterJ and nester by Darren Ranalli, DarcNES by Alastair Bridgewater), ported to the Raspberry Pi Pico by Shuichi Takano ([pico-infones](https://github.com/shuichitakano/pico-infones)), extended by Frank Hoedemakers and PicoPlus-devel ([pico-infonesPlus](https://github.com/PicoPlus-devel/pico-infonesPlus), commit 9be9fbf); its files and every local edit: `source/Pico VSCode Project/a8_pico_cart/nes/infones/UPSTREAM.md`. The NES session, player, views and virtual pad around it by grimmaceil, developed with Claude (Anthropic). The NES mappers from the NESdev wiki's pages; the trak-ball from Atari's CX22 service manual and CX80 manual, the driving controller from the Altirra Hardware Reference Manual (behaviour only)
 * Game Boy emulator (in the firmware), all MIT: [Peanut-GB](https://github.com/deltabeard/Peanut-GB) by Mahyar Koshkouei, commit d0bcca7, with parts of [SameBoy](https://github.com/LIJI32/SameBoy) by Lior Halphon in it; the sound is minigb_apu, by Alex Baines ([MiniGBS](https://github.com/baines/MiniGBS)) and Mahyar Koshkouei, from [pico-gameboy](https://github.com/xrip/pico-gameboy) by Ilya Maslennikov, commit ef43fce, which also showed the sprites, the window's latch and the VBlank interrupt's delay; the line by table lookup, the covered pixels skipped and the batches after [CrankBoy](https://github.com/CrankBoyHQ/crankboy-app) by its contributors, Risolvi Productions and Paul Sorensen, commit ca3a78e. How the cartridges bank and are told apart (behaviour only, no code): [Pan Docs](https://gbdev.io/pandocs/), SameBoy, [mGBA](https://github.com/mgba-emu/mgba), [hhugboy](https://github.com/tzlion/hhugboy) and the [Mooneye Test Suite](https://github.com/Gekkio/mooneye-test-suite). What came from where: `source/Pico VSCode Project/a8_pico_cart/gb/UPSTREAM.md`
 * Atari 2600 emulator (in the firmware): this fork's code in the shape of [Pi2600](https://github.com/ivanvddr/Pi2600) by Ivan Vettori, commit 74ed86f, and under its licence, GPL version 3. What a 2600 does cycle by cycle, the byte patterns that tell the cartridge boards apart (most of them MESS's) and the pictures to compare with: [Stella](https://github.com/stella-emu/stella) by Bradford W. Mott, Stephen Anthony and the Stella Team (GPL version 2 or later; none of its code is copied). What came from where: `source/Pico VSCode Project/a8_pico_cart/vcs/UPSTREAM.md`
-* Master System emulator (in the source since v0.3.29): this fork's code. The Z80 is in the shape of [A8Pico-CPM](https://github.com/JuergenLeber/A8Pico-CPM)'s by Juergen Leber, commit 5b93664, and under its MIT licence. The rest was written after reading [PiSMS](https://github.com/ivanvddr/PiSMS) by Ivan Vettori, commit e4e6f8a (GPL version 3; a tile drawn by a table), and [Gearsystem](https://github.com/drhelius/Gearsystem) by Ignacio Sanchez, commit 113f02e (GPL version 3 or later; the order of a line, RESET, PAUSE), and is under GPL version 3. Read, no code copied: [MAME](https://github.com/mamedev/mame) by its developers (BSD-3-Clause; the picture chip, the cartridge types); to compare with: [TotalSMS](https://github.com/ITotalJustice/TotalSMS) by ITotalJustice, commit 05bbb8b (MIT). Facts: Charles MacDonald's [VDP document](https://www.smspower.org/uploads/Development/msvdp-20021112.txt) and [display timing](https://www.smspower.org/forums/8161-SMSDisplayTiming), [SMS Power!](https://www.smspower.org/Development/) and its authors, Maxim's [smsbioses](https://github.com/maxim-zhao/smsbioses), commit c273af6. For the Z80's tests only: [z80](https://github.com/superzazu/z80) by Nicolas Allemand (superzazu), commit d64fe10 (MIT), and the zexdoc and zexall that come with it, by Frank D. Cringle and J.G. Harston (GPL version 2 or later); [z80emu](https://github.com/anotherlin/z80emu) by Lin Ke-Fong, commit 1c418fa. What came from where: `source/Pico VSCode Project/a8_pico_cart/sms/UPSTREAM.md`
+* Master System emulator (in the firmware): this fork's code. The Z80 is in the shape of [A8Pico-CPM](https://github.com/JuergenLeber/A8Pico-CPM)'s by Juergen Leber, commit 5b93664, and under its MIT licence. The rest was written after reading [PiSMS](https://github.com/ivanvddr/PiSMS) by Ivan Vettori, commit e4e6f8a (GPL version 3; a tile drawn by a table), and [Gearsystem](https://github.com/drhelius/Gearsystem) by Ignacio Sanchez, commit 113f02e (GPL version 3 or later; the order of a line, RESET, PAUSE), and is under GPL version 3. Read, no code copied: [MAME](https://github.com/mamedev/mame) by its developers (BSD-3-Clause; the picture chip, the cartridge types); to compare with: [TotalSMS](https://github.com/ITotalJustice/TotalSMS) by ITotalJustice, commit 05bbb8b (MIT). Facts: Charles MacDonald's [VDP document](https://www.smspower.org/uploads/Development/msvdp-20021112.txt) and [display timing](https://www.smspower.org/forums/8161-SMSDisplayTiming), [SMS Power!](https://www.smspower.org/Development/) and its authors, Maxim's [smsbioses](https://github.com/maxim-zhao/smsbioses), commit c273af6. For the Z80's tests only: [z80](https://github.com/superzazu/z80) by Nicolas Allemand (superzazu), commit d64fe10 (MIT), and the zexdoc and zexall that come with it, by Frank D. Cringle and J.G. Harston (GPL version 2 or later); [z80emu](https://github.com/anotherlin/z80emu) by Lin Ke-Fong, commit 1c418fa. What came from where: `source/Pico VSCode Project/a8_pico_cart/sms/UPSTREAM.md`
 
 **Attribution list** (this fork; the full list with sources is in [docs/400-800-PORT.md](docs/400-800-PORT.md#credits)):
 

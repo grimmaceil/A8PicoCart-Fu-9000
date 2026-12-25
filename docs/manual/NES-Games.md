@@ -1,6 +1,6 @@
 # NES Games
 
-**In the source (from v0.3.22), not released.** The cart's Pico runs a NES
+(Since v0.3.22.) The cart's Pico runs a NES
 and the Atari shows its picture and plays its sound; everything else in
 this manual works as before. Before v0.3.22 it was a fork of its own,
 A8PicoNES: which of its builds ran on which machine is in the `v0.0.x` rows

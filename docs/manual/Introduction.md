@@ -9,18 +9,15 @@ on a purple Raspberry Pi Pico clone. It is a fork of Robin Edwards'
 case and Pico, with new firmware.
 
 The fork began by making the cart run on an Atari 400 and 800. **That was just
-the beginning.** Everything below works on an XL/XE too, and in the source the
-cart plays games of three other consoles.
+the beginning.** Everything below works on an XL/XE too, and the cart plays games
+of four other consoles.
 
 ![The menu](../../images/manual/menu-root.png)
 
-**The current release is v0.3** (13 December 2026):
+**The current release is v0.4** (25 December 2026):
 [download the firmware](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/firmware)
-(`a8_pico_cart-v0.3-6bdab837.uf2`). The source is at **v0.3.26**
-and has no firmware file yet: it adds videos on PAL Ataris, cartridge files
-by what is in them, NES, Game Boy and Atari 2600 games, and the rest below. These pages are
-the cart's manual, for both; the same pages make `A8PicoCart Manual.pdf`
-in the repository.
+(`a8_pico_cart-v0.4-e487c1ae.uf2`). These pages are its manual; the same pages make
+`A8PicoCart Manual.pdf` in the repository.
 
 ## What it does
 
@@ -32,7 +29,7 @@ in the repository.
   disk routine, up to four drives and a list of ten disks, BASIC on or off
   ([Disks and Tapes](Disks-and-Tapes.md)).
 - **Tapes** (`.CAS`) and **programs** (`.XEX`).
-- **Games of four other consoles** (in the source): [NES](NES-Games.md), [Game Boy](Game-Boy-Games.md),
+- **Games of four other consoles**: [NES](NES-Games.md), [Game Boy](Game-Boy-Games.md),
   [Atari 2600](Atari-2600-Games.md) and [Sega Master System](Master-System-Games.md).
 - **A printer** that writes text files on the cart, a **text reader**, and
   **video clips** with sound ([Printer, Text and Videos](Printer-Text-and-Videos.md)).
@@ -41,26 +38,26 @@ in the repository.
   runs on a 400/800 too, and gives a 32K machine 48K
   ([The Atari 400 and 800](Atari-400-and-800.md)).
 
-## New in v0.3.29 (in the source)
+## New in v0.4
 
-[Sega Master System games](Master-System-Games.md) in 16 greys (tried on an 800), and
-`Z` in a NES or Master System game: the aspect view, the whole picture two to one.
+"Tried" marks what has worked on a real Atari (an NTSC 800 and 800XL); no PAL
+Atari has run it yet. In brackets the test build that had it first.
 
-## New in v0.3.14 to v0.3.26 (in the source)
-
-No firmware file yet. "Tried" marks what has worked on a real Atari (an
-NTSC 800 and 800XL); no PAL Atari has run it yet.
-
-- **Games of three other consoles** (tried): [NES](NES-Games.md) in grey (v0.3.22),
-  [Game Boy](Game-Boy-Games.md) and [Atari 2600](Atari-2600-Games.md) (v0.3.23).
+- **Games of four other consoles** (tried): [NES](NES-Games.md) (v0.3.22),
+  [Game Boy](Game-Boy-Games.md) and [Atari 2600](Atari-2600-Games.md) (v0.3.23),
+  [Sega Master System](Master-System-Games.md) (v0.3.29). `Z` in a NES or Master System
+  game: the aspect view, the whole picture two to one. SHIFT is player 1's second
+  button, SPACE player 2's, and `S` swaps the two joystick ports (v0.3.36).
+- **Cartridges** run inside the flash chip's limits (v0.3.32; tried: an hour of the
+  hardest memory test without an error).
+- **The drive** outlives a power cut while the cart writes (v0.3.34; tried).
 - **Programs (`.XEX`)** are read from the cart's flash (tried), so up to 4 MB, 128K before (v0.3.14).
+- **Tapes in two parts** load, and no tape waits for its leader (v0.3.34; tried).
+- **Mr. Robot** (a disk) starts right on the 800 and the 800XL (v0.3.36; tried).
 - **A game goes by its header** whatever its name: a NES or Game Boy game called `.BIN` or
   `.ROM` plays at once (v0.3.24). For a dump without one the type its start block fits is
-  highlighted (v0.3.24; tried), and the rest follow with the most common first (v0.3.25; not tried yet).
-- **An Atari 2600 game** starts at once: the cart finds its cartridge type by itself (v0.3.25; not tried yet).
-
-## New in v0.3.2 to v0.3.10 (in the source)
-
+  highlighted (v0.3.24; tried), and the rest follow with the most common first (v0.3.25).
+- **An Atari 2600 game** starts at once: the cart finds its cartridge type by itself (v0.3.25; tried).
 - **Cartridge files by what is in them** (v0.3.5; tried with `.BIN` and
   `.ROM` files): a CAR header counts whatever the file is called, `.BIN`
   files are listed, and a dump without a header gets a list of the types
@@ -80,13 +77,6 @@ NTSC 800 and 800XL); no PAL Atari has run it yet.
   converts the colour each row shows (v0.3.2).
 - **Fire closes an error box** too, as a key does (v0.3.4).
 - The `/BASIC-ROM/README.TXT` the cart writes names the 1200XL (v0.3.4).
-
-## New in v0.3.1
-
-Videos only ([Printer, Text and Videos](Printer-Text-and-Videos.md#videos));
-no firmware file yet. From v0.3.3 clips play on an NTSC 800 and 800XL; not
-tried on a PAL, mixed or SECAM Atari yet.
-
 - Any `.A8V` plays on NTSC and PAL Ataris, at the right speed and pitch on
   both: the cart measures the machine. Mixed machines (an NTSC ANTIC with a
   PAL GTIA or the other way round) play too, and SECAM ones as PAL. A file
@@ -103,7 +93,7 @@ tried on a PAL, mixed or SECAM Atari yet.
 - Bank 3 RAM under cartridges too, on a 32K 400/800.
 - The USB drive no longer damages files on a much-used, nearly full drive.
   **Coming from v0.2.2, the original firmware or a build before v0.2.23,
-  follow the [upgrade steps](USB-Drive-and-Firmware.md#upgrading-to-v03)**:
+  follow the [upgrade steps](USB-Drive-and-Firmware.md#upgrading-to-v04)**:
   the drive is made again once.
 - Street Fighter II (sf2) runs right on the XL/XE.
 
@@ -114,9 +104,9 @@ tried on a PAL, mixed or SECAM Atari yet.
 3. [Cartridges](Cartridges.md)
 4. [Disks and Tapes](Disks-and-Tapes.md)
 5. [Printer, Text and Videos](Printer-Text-and-Videos.md)
-6. [NES Games](NES-Games.md): in the source from v0.3.22, not released
-7. [Game Boy Games](Game-Boy-Games.md): v0.3.23, the same
-8. [Atari 2600 Games](Atari-2600-Games.md): v0.3.23, the same
+6. [NES Games](NES-Games.md)
+7. [Game Boy Games](Game-Boy-Games.md)
+8. [Atari 2600 Games](Atari-2600-Games.md)
 9. [Master System Games](Master-System-Games.md)
 10. [The Atari 400 and 800](Atari-400-and-800.md)
 11. [USB Drive and Firmware](USB-Drive-and-Firmware.md): copying files, upgrading, flashing, diagnostics

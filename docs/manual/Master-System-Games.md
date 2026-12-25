@@ -1,6 +1,6 @@
 # Master System Games
 
-**In the source since v0.3.29, not released yet; tried on an 800.** The cart's Pico runs a Sega Master
+(Since v0.3.29.) Runs on the owner's NTSC 800 and 800XL. The cart's Pico runs a Sega Master
 System and the Atari, a 400, 800, XL or XE, shows its picture and plays its
 sound; everything else in this manual works as before.
 

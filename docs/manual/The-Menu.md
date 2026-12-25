@@ -23,7 +23,7 @@
   `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files, in any letter
   case (`.BIN` from v0.3.5; before it, rename a `.BIN` cartridge dump to
   `.ROM`). Not `.COM` files, not hidden or system files. Up to 255 entries
-  a folder. In the source also `.NES` (v0.3.22), `.GB`, `.GBC` and `.A26`
+  a folder. Also `.NES` (v0.3.22), `.GB`, `.GBC` and `.A26`
   (v0.3.23), and `.SMS` (v0.3.29).
 
 ## Keys in the file list

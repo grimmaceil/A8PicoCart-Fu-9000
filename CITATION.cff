@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: >-
   A8PicoCart Fu 9000 is a fork of Robin Edwards' A8PicoCart. It began with
   Atari 400/800 support and went on to one cartridge engine for every Atari
-  8-bit computer, disks, a printer and videos, and in the source games of
-  three consoles, a fourth as an experiment. If you refer to it, please cite this fork and the original
+  8-bit computer, disks, a printer and videos, and games of four
+  consoles. If you refer to it, please cite this fork and the original
   A8PicoCart below.
 title: "A8PicoCart Fu 9000: a multi-cart for the Atari 400, 800, XL and XE"
 type: software
@@ -13,8 +13,8 @@ authors:
     family-names: Edwards
     alias: electrotrains
 repository-code: "https://github.com/grimmaceil/A8PicoCart-Fu-9000"
-version: "0.3"
-date-released: "2026-12-13"
+version: "0.4"
+date-released: "2026-12-25"
 keywords:
   - Atari 8-bit
   - Atari 400
@@ -27,13 +27,13 @@ notes: >-
   (electrotrains), with the XEX loader and OS modifications by Jonathan
   Halliday (flashjazzcat). Upstream A8PicoCart has no licence file;
   its rights remain with its author. Third-party components and sources are
-  listed in docs/400-800-PORT.md. The source, not the release, also plays
-  games of three consoles. NES (from v0.3.22): the InfoNES emulator by Jay
+  listed in docs/400-800-PORT.md. It also plays
+  games of four consoles. NES (from v0.3.22): the InfoNES emulator by Jay
   Kumogata (Jay's Factory), through Shuichi Takano's pico-infones and Frank
   Hoedemakers' / PicoPlus-devel's pico-infonesPlus, under the GPL. Game Boy
   (from v0.3.23): Peanut-GB and the projects below it, MIT. Atari 2600 (from
   v0.3.23): this fork's code in the shape of Pi2600, under its GPL version 3.
-  Sega Master System (an experiment, v0.3.S1): this fork's code, its Z80 in
+  Sega Master System (from v0.3.29): this fork's code, its Z80 in
   the shape of A8Pico-CPM's (MIT), the rest written after reading PiSMS and
   Gearsystem (GPL version 3).
   Whose work is where, and on what terms: NOTICE.

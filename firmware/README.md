@@ -1,7 +1,6 @@
 # Firmware
 
-The releases only: v0.3 is the newest. The source is further on (v0.3.26: videos on PAL, NES, Game Boy
-and Atari 2600 games; on the branch `sms`, an experiment, Master System games) and has no firmware file here yet: [where it stands](../docs/HANDOFF.md).
+The releases only: v0.4 is the newest. Older ones are in the repository's tags (`v0.3`, `v0.2.2`).
 
 **WARNING, Atari 800: never put this cart in the 800's RIGHT slot.** The right slot puts the 800's 5V clock (Ø2) on the pin where the cart's Pico drives RD4, a 3.3V pin wired straight to the cartridge edge: the Pico gets fried. (Nothing works there anyway: the right slot has no $A000-$BFFF select, so no menu.) Use the LEFT slot only, and keep the right slot empty: a cartridge there ties RD4 to +5V, which can damage the Pico too.
 
@@ -26,7 +25,7 @@ is made again, so it has to be erased once.
 1. **Copy everything off the cart's drive** to the PC. (A file the old
    drive already damaged stays damaged in the copy: take a file you doubt
    from its original.)
-2. **Flash v0.3** ([Flashing](#flashing), steps 1-3, below; copy no files
+2. **Flash v0.4** ([Flashing](#flashing), steps 1-3, below; copy no files
    yet).
 3. **The flash reset:** put the cart in the Atari, hold the fire button on
    joystick 1 while switching the Atari on, then press `R` at
@@ -43,36 +42,36 @@ The firmware of A8PicoCart Fu 9000, a fork of Robin Edwards'
 Running on a 400/800 was just the beginning: [how it grew](../README.md).
 (The cart's USB drive keeps the original's name, `A8-PICOCART`.)
 
-## Release v0.3 (2026-12-13)
+## Release v0.4 (2026-12-25)
 
-Download [`a8_pico_cart-v0.3-6bdab837.uf2`](a8_pico_cart-v0.3-6bdab837.uf2)
-(md5 `6bdab83777352d39cfa4fbbb391a3d55`), the only firmware file here.
-Older releases are in the repository's tags (`v0.2.2`).
+Download [`a8_pico_cart-v0.4-e487c1ae.uf2`](a8_pico_cart-v0.4-e487c1ae.uf2)
+(md5 `e487c1aeabc74adcbe46ba6d0c9e648a`), the only firmware file here.
 
-v0.3 is test build v0.2.32 under its release name (the same code; only
-the version text and the build date differ), tried on the user's 800 and
-800XL: everything works on both; the v0.3 UF2 itself was checked on both
-before the release ([../README.md](../README.md#what-was-tested)).
+v0.4 is test build v0.3.36 under its release name (the same code; only the
+version text and the build date differ), tried on the user's 800 and 800XL:
+everything works on both ([../README.md](../README.md#what-was-tested)).
 
-What's new since v0.2.2:
+What's new since v0.3:
 
-- one cartridge engine for both machines: every cartridge image, 2K to
-  4 MB, served from the cart's flash on a 400/800 and on an XL/XE;
-- bank 3 RAM (48K for a 32K 400/800) under cartridges too;
-- 30 more cartridge types than the original, 64 in all: J(atari)Cart 8K
-  to 1 MB, Flash MegaCart 4 MB, aDawliah, XEGS 64K banks 8-15, Right slot
-  8K and 4K (the cart in the left slot) and Low bank 8K among the newest (the table:
-  [../README.md](../README.md#cartridges));
-- the USB drive no longer damages files (the bug above);
-- Street Fighter II (sf2) runs right on the XL/XE (its text was corrupt);
-- the menu's bus scan runs on the XL/XE too, as a measurement (`?`,
-  `/TIMING.TXT`).
+- **games of four consoles**: [NES](../README.md#nes-games), [Game Boy](../README.md#game-boy-games),
+  [Atari 2600](../README.md#atari-2600-games) and [Master System](../README.md#master-system-games),
+  picture and sound, on every machine, 400 to XE;
+- cartridges run inside the flash chip's limits: an hour of the hardest memory
+  test without an error;
+- a power cut while the cart writes no longer damages its drive;
+- programs (`.XEX`) up to 4 MB, tapes in two parts;
+- a cartridge file is known by what is in it: `.BIN` files are listed, and a
+  dump without a header gets a list of the types of its size;
+- videos on PAL machines too, packed sound, hi-res grey; the cart's button
+  during a video brings the menu back;
+- Mr. Robot (a disk) starts right on the 800 and the 800XL.
 
 Everything the fork adds to the original:
 [../README.md](../README.md#what-the-fork-adds).
 
 Known issues: Flicky and sf2 are XL/XE-only games (they switch the OS ROM
-out for the RAM under it, which a 400/800 doesn't have); the rest:
+out for the RAM under it, which a 400/800 doesn't have); the consoles' games
+don't keep their saves yet; the rest:
 [../README.md](../README.md#known-issues-and-limits).
 
 ## Sample video
@@ -85,10 +84,8 @@ plays it (any key, START, SELECT, OPTION or fire goes back to the menu).
   hi-res grey, twice the rows
   (notes and credit: [../video/README.md](../video/README.md)).
 
-**They need v0.3.3 or later** (in the source, with no UF2 here yet), which
-plays them on NTSC and PAL machines. The released v0.3 plays only the first
-file format, on NTSC machines, and answers `A8V: a newer version`: its own
-sample is under the repository's tag `v0.3`, `video/SAMPLE.A8V`.
+They play on NTSC and PAL machines. The release before, v0.3, can't play
+them (`A8V: a newer version`): its own sample is under the tag `v0.3`.
 
 To make your own: [../tools/a8video/README.md](../tools/a8video/README.md).
 
@@ -100,14 +97,15 @@ To make your own: [../tools/a8video/README.md](../tools/a8video/README.md).
    let go. A drive called `RPI-RP2` appears.
    - Already running this firmware? Then it goes without the button, and the
      case stays shut: [Flashing without BOOTSEL](#flashing-without-bootsel).
-3. **Copy the release's UF2, `a8_pico_cart-v0.3-6bdab837.uf2`, to
+3. **Copy the release's UF2, `a8_pico_cart-v0.4-e487c1ae.uf2`, to
    `RPI-RP2`.** The Pico restarts by itself and comes back as a drive
    called `A8-PICOCART`. Files already on the cart stay there: flashing
-   doesn't touch them. (Going from a build before v0.2.23 to v0.3, the
+   doesn't touch them. (Going from a build before v0.2.23 to v0.4, the
    drive must be made again once: the upgrade steps above, with the flash
    reset before any file goes back.)
-4. **Copy your files to `A8-PICOCART`**: `.CAR`, `.ROM`, `.XEX`, `.ATR`,
-   `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V`, in folders if you like.
+4. **Copy your files to `A8-PICOCART`**: `.CAR`, `.ROM`, `.BIN`, `.XEX`, `.ATR`,
+   `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V`, and the consoles' `.NES`, `.GB`,
+   `.GBC`, `.A26` and `.SMS`, in folders if you like.
 5. **Eject the drive before unplugging** (in Windows: right-click, Eject).
    The cart writes its file table a moment after the last copy; pulling it
    out too soon can lose files.
@@ -136,9 +134,9 @@ BOOTSEL as above: that always works.
 `B` to the cart's serial port (`/dev/ttyACM0` or `/dev/cu.usbmodem...`, any
 speed), copy the UF2 to `RPI-RP2`.
 
-To check the download: `certutil -hashfile a8_pico_cart-v0.3-6bdab837.uf2 MD5`
-(Windows) or `md5sum a8_pico_cart-v0.3-6bdab837.uf2` (Linux/macOS) should
-print `6bdab83777352d39cfa4fbbb391a3d55`.
+To check the download: `certutil -hashfile a8_pico_cart-v0.4-e487c1ae.uf2 MD5`
+(Windows) or `md5sum a8_pico_cart-v0.4-e487c1ae.uf2` (Linux/macOS) should
+print `e487c1aeabc74adcbe46ba6d0c9e648a`.
 
 ## Using it
 

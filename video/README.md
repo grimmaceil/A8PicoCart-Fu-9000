@@ -8,8 +8,8 @@
 Copy them to the cart's drive with your games; the menu lists them and RETURN
 plays one (any key, START, SELECT, OPTION or fire goes back to the menu).
 Credit below. Both are made for NTSC; on a PAL machine they play with close
-colours, mapped by the cart. **They need firmware v0.3.3 or later** (version 2
-files with packed sound). The released v0.3 plays only version 1: its sample
+colours, mapped by the cart. **They need firmware v0.4** (version 2
+files with packed sound; its test builds from v0.3.3). v0.3 plays only version 1: its sample
 is under the tag `v0.3`.
 
 Since 2026-12-25 both are what today's converter makes of the clip: `--smooth

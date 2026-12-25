@@ -7,9 +7,9 @@ tinted) and a hue line (mode 11, with its own brightness); or, with
 `--grey`, 16 greys at 75 x 192. The sound is a level of 0 to 60 a scan line
 (15.7 kHz NTSC, 15.56 kHz PAL), what POKEY's four voices' volumes add up
 to, written four levels in three bytes. The files it writes (format
-version 2, the sound packed; `--grey`: mode 2) need the firmware of
-v0.3.3 or later (v0.3.1 and v0.3.2, never released, play packed sound as
-noise and refuse mode 2); the released v0.3 plays only its own
+version 2, the sound packed; `--grey`: mode 2) need v0.4 (its test builds:
+v0.3.3 or later; v0.3.1 and v0.3.2, never released, play packed sound as
+noise and refuse mode 2); v0.3 plays only its own
 (version 1, NTSC) and refuses these with `A8V: a newer
 version`.
 

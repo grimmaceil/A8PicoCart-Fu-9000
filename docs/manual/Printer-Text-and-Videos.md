@@ -55,10 +55,9 @@ until it was switched off and on). The sound comes up from silence
 when a clip starts and goes down when a key stops it; in between the clip
 goes round without a pop (its sound ends at the level it starts at).
 
-> **This is firmware v0.3.9, in the source.** The released v0.3 plays
-> videos on NTSC Ataris only, and only the first file format:
-> it refuses today's samples and a file from today's converter with `A8V: a
-> newer version`.
+> The release before, v0.3, plays videos on NTSC Ataris only, and only the first
+> file format: it refuses these samples and a file from today's converter with
+> `A8V: a newer version`.
 
 - **Try it:** `SAMPLE.A8V` (colour) and `SAMPLE GREY.A8V` (the sharper
   grey) in the repository's

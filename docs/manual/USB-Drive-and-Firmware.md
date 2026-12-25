@@ -18,7 +18,7 @@ cart pulled out too soon can lose what was just copied.
   writing. To be sure the cart has it, eject, unplug and plug in again
   before comparing.
 
-## Upgrading to v0.3
+## Upgrading to v0.4
 
 From **v0.2.2, the original A8PicoCart firmware, or any build before
 v0.2.23**, the drive must be made again once (its size changed: 30,716
@@ -27,7 +27,7 @@ sectors before, 30,600 now):
 1. **Copy everything off the cart's drive** to the PC. (A file the old
    drive already damaged stays damaged in the copy: take a file you doubt
    from its original.)
-2. **Flash v0.3** ([below](#flashing); copy no files yet).
+2. **Flash v0.4** ([below](#flashing); copy no files yet).
 3. **The flash reset:** with the cart in the Atari, hold fire on joystick 1
    while switching the Atari on, then press `R` at `Reset flash memory?`.
    This erases the cart's drive.
@@ -47,16 +47,16 @@ From v0.2.23 or later, flashing is enough: the files stay.
      shut (another UF2: drag it onto `flash.bat`). By hand, on any system:
      eject the `A8-PICOCART` drive, open the cart's USB serial port (`COM4`
      or similar on Windows, any speed) and send `B`. It restarts as `RPI-RP2`.
-3. **Copy the UF2 file, `a8_pico_cart-v0.3-6bdab837.uf2`, to `RPI-RP2`.**
+3. **Copy the UF2 file, `a8_pico_cart-v0.4-e487c1ae.uf2`, to `RPI-RP2`.**
    The Pico restarts by itself and comes back as `A8-PICOCART`, with all
    its files.
 4. Eject the drive, unplug, put the cart in the Atari (switched off), and
-   switch on. The banner shows `V0.3`.
+   switch on. The banner shows `V0.4`.
 
 The firmware: [firmware/](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/firmware)
 in the repository. To check the download, `certutil -hashfile
-a8_pico_cart-v0.3-6bdab837.uf2 MD5` (Windows) or `md5sum` (Linux, macOS)
-should print `6bdab83777352d39cfa4fbbb391a3d55`.
+a8_pico_cart-v0.4-e487c1ae.uf2 MD5` (Windows) or `md5sum` (Linux, macOS)
+should print `e487c1aeabc74adcbe46ba6d0c9e648a`.
 
 ## The flash reset
 

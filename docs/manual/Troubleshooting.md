@@ -8,7 +8,7 @@ In this order, before switching off:
 2. **Press RESET on the Atari, twice.** The menu comes back.
 3. Only if it still doesn't: **switch the Atari off and on.**
 
-## Known issues and limits (v0.3 and v0.3.26)
+## Known issues and limits (v0.4)
 
 - **Atari 800: the cart in the right slot fries the Pico.** Left slot only:
   [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge-slot).
@@ -20,16 +20,14 @@ In this order, before switching off:
   device. [Disks and Tapes](Disks-and-Tapes.md).
 - **Disks that replace the computer's serial interrupt handler** (Ali
   Baba and the Forty Thieves) don't load past their first part: their later
-  reads go past the cart. Not supported yet.
-- **Tapes in more than one part** have no loader yet; turbo tapes are
-  refused.
-- **Videos:** v0.3 plays them on NTSC Ataris only. v0.3.1 and later play
-  any file on NTSC, PAL and mixed machines (a SECAM one as PAL; its FGTIA
+  reads go past the cart. Not supported.
+- **Tapes:** a program that reads the tape without the computer's own tape
+  routine can't load its second part; turbo tapes are refused.
+- **Videos** play on NTSC, PAL and mixed machines (a SECAM one as PAL; its FGTIA
   shows 8 brightnesses of 16 in the pictures' brightness lines); a clip
   made for the other standard has close colours, not true ones. The player
   has run on an NTSC 800 and 800XL, not yet on a PAL, mixed or SECAM Atari
-  (its simulations pass); a file made by today's converter needs v0.3.3 or
-  later ([Videos](Printer-Text-and-Videos.md#videos)).
+  (its simulations pass) ([Videos](Printer-Text-and-Videos.md#videos)).
 - **The cart's button on a 400/800 with less than 48K** can lock a game up
   until the Atari is switched off and on:
   [The Atari 400 and 800](Atari-400-and-800.md#the-carts-button).
@@ -37,8 +35,8 @@ In this order, before switching off:
   switch line "the second row from the bottom": it is the bottom row. (The
   cart writes the file only when it's missing: delete it on USB for the
   new one.)
-- What v0.3 was tested on: the developer's 800 (32K plus the cart's 48K
-  feature) and 800XL; so was what the source adds since. A user runs v0.3 on a 48K Atari 400: everything
+- What v0.4 was tested on: the developer's 800 (32K plus the cart's 48K
+  feature) and 800XL. A user runs v0.3 on a 48K Atari 400: everything
   they tried works. An XE: v0.2.2 was reported working, nothing since.
 
 ## Messages
