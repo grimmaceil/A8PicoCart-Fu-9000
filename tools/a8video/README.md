@@ -10,7 +10,7 @@ to, written four levels in three bytes. The files it writes (format
 version 2, the sound packed; `--grey`: mode 2) need the firmware of
 v0.3.3 or later (v0.3.1 and v0.3.2, never released, play packed sound as
 noise and refuse mode 2); the released v0.3 plays only its own
-(version 1, NTSC: `video/SAMPLE.A8V`) and refuses these with `A8V: a newer
+(version 1, NTSC) and refuses these with `A8V: a newer
 version`.
 
 **Frames.** The file has the clip's own frames, each once, with the sound
@@ -144,7 +144,7 @@ NTSC and one for PAL, read from then on; delete them freely). It is plain
 numpy: no compiler, no graphics card. The sound is a fixed 11.5 KB a second (11.4 PAL: 6 bits a scan line;
 it was 15.3 at 8, of which the cart played 6), the pictures
 what they compress to: `video/SAMPLE.A8V`, 8.4 s at 25 a second (210
-pictures, the first format: its sound 8 bits), is 734 KB, 604 KB of it picture and 129 KB sound.
+pictures, `--smooth 3`), is 668 KB, 97 KB of it sound; `video/SAMPLE GREY.A8V`, the same clip with `--grey`, 579 KB.
 The sound starts and ends at the middle level (its first and last 5 ms faded
 in and out), so a clip goes round without a pop; the cart fades it up from
 silence at the start and down at a key.
@@ -161,7 +161,7 @@ ball, big text, a fade) with OpenCV and makes the sound (a rising tone, a
 short tune, a blip at each bounce: sine waves with smooth envelopes, no
 noise) with numpy, then runs a8video.py on both. It writes
 `firmware/DEMO.A8V` unless `-o` says where; the file isn't in the
-repository or the release (`video/SAMPLE.A8V` is the sample).
+repository or the release (`video/SAMPLE.A8V` and `SAMPLE GREY.A8V` are the samples).
 
     python tools/a8video/mksample.py [-o DEMO.A8V] [--preview] [--keep DIR]
 

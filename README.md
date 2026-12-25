@@ -729,7 +729,7 @@ cartridge is inserted in an Atari.
 
 The cart plays short video clips with sound, on NTSC and PAL machines alike (v0.3.1 and later, in the source; the released v0.3: NTSC machines and its own files only; on real hardware so far the user's NTSC 800 and 800XL, no PAL machine). Copy an `.A8V` file to the cart's drive like any other file: the menu lists it, RETURN plays it, and any key, START, SELECT, OPTION or the fire button of either joystick goes back to the menu. RESET starts the clip again; the cart's button during a clip brings the menu back by itself (v0.3.8; before it the Atari locked up until switched off and on). A file made for the other standard plays too, at the right speed and pitch: the player measures the machine (its ANTIC chip says how many lines a TV field has, its GTIA chip whose colours it shows, so a mixed PAL/NTSC machine plays too, and a SECAM one plays as PAL), the cart measures how long its fields take (the mean of 16) and fits the sound to that, and each picture comes in with its sound. Its colours are true only on the standard it was made for (`--standard pal`); on the other the cart looks up the machine's nearest hues, an approximation.
 
-- **Try it:** [video/SAMPLE.A8V](video/SAMPLE.A8V), the sample clip retained in the repository.
+- **Try it:** [video/SAMPLE.A8V](video/SAMPLE.A8V) in colour and [video/SAMPLE GREY.A8V](video/SAMPLE%20GREY.A8V) in the sharper grey (v0.3.3 or later).
 - **Make your own** from any clip your PC can open (mp4, avi, mov ...): the scripts in [tools/a8video](tools/a8video/) set up what they need on the first run (Python 3 is the only thing to install; ffmpeg, for the sound, is optional).
 
   Windows (PowerShell, from this folder; or drag the clip onto `tools\a8video\convert.bat`):

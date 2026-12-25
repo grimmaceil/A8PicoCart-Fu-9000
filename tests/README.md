@@ -419,12 +419,11 @@ the sound packed and two in mode 2 (one of them packed, one not), on the
 same four pairs: 600 frames, a clock counted twice, a key (48); the other
 two clips (15 and 24 pictures a second) and machines 1% slow and fast, a
 packed and a mode 2 clip among them (13);
-`video/SAMPLE.A8V`, release v0.3's real file (its sound's ends patched on
-2026-12-18), 600 frames with `noexpect`
-on an NTSC and a PAL machine (2); and a clip started on each of a line's
+the repository's samples, `video/SAMPLE.A8V` and `SAMPLE GREY.A8V`, 600
+frames with `noexpect` on an NTSC and a PAL machine (4); and a clip started on each of a line's
 114 cycles (`at=CYCLE`; every other run starts on the same one) on an NTSC
 and a PAL ANTIC, so the measure of the machine meets VCOUNT on every
-cycle, NTSC's 131 on line 261's cycle 111 among them (228): 499 runs.
+cycle, NTSC's 131 on line 261's cycle 111 among them (228): 501 runs.
 Every run must go back to the menu (the OS's cold start) with every key
 up and the sound faded to 0, with exactly one VID_START (a slip of the
 cart's records needs no resync). Each line's step (its writes after its

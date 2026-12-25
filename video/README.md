@@ -1,15 +1,22 @@
 # Sample video
 
-- `SAMPLE.A8V` (md5 `bb28d3b79bb0bcf68152585007c5f1d0`, 734 KB, 8 s): a short sample
-  clip for the cart's video player (made for NTSC, in the first file format: on a PAL machine it plays with close colours, mapped by the cart). Copy it to the cart's drive with your
-  games; the menu lists it and RETURN plays it (any key,
-  START, SELECT, OPTION or fire goes back to the menu). Credit below.
-  (Since 2026-12-18 its sound starts and ends at the middle level, so it goes
-  round without a pop: 236 of its 132,048 sound bytes were changed, its
-  pictures not; before, md5 `d56ad89e8493b74f8b951ec45cfcf4fb`, as release
-  v0.3 has it. What was changed: `docs/400-800-PORT.md`.)
+- `SAMPLE.A8V` (md5 `afdf12e66d3ebf039e1e7c66a6a7fba7`, 668 KB, 8.4 s): a short
+  sample clip for the cart's video player, in colour (mode 1).
+- `SAMPLE GREY.A8V` (md5 `93f5d6a42548cfff65d333ed98217860`, 579 KB): the same clip
+  in hi-res grey (mode 2), 16 greys at twice the rows.
 
-The separate generated demo clip is no longer bundled; `SAMPLE.A8V` remains the repository's sample.
+Copy them to the cart's drive with your games; the menu lists them and RETURN
+plays one (any key, START, SELECT, OPTION or fire goes back to the menu).
+Credit below. Both are made for NTSC; on a PAL machine they play with close
+colours, mapped by the cart. **They need firmware v0.3.3 or later** (version 2
+files with packed sound). The released v0.3 plays only version 1: its sample
+is under the tag `v0.3`.
+
+Since 2026-12-25 both are what today's converter makes of the clip: `--smooth
+3` for the colour one, `--grey` for the other (before, `SAMPLE.A8V` was v0.3's
+version 1 file, md5 `bb28d3b79bb0bcf68152585007c5f1d0`, its sound's ends mended).
+
+The separate generated demo clip is no longer bundled; the two above are the repository's samples.
 To make your own: [../tools/a8video/README.md](../tools/a8video/README.md).
 
 ## The file
@@ -32,8 +39,8 @@ released: v0.3.3 is the first that reads them.)
 | 5 | TV standard | 0: NTSC, 1: PAL: whose colours the pictures have | 0: NTSC, 1: PAL |
 | 6 | picture mode | 1: APAC with a palette per line; 2: hi-res grey | 1 |
 | 7 | flags | bit 0: the sound is packed; bits 1-7: 0 | 0 |
-| 8-11 | records | the clip's frames | its fields (`SAMPLE.A8V`: 504) |
-| 12-15 | | the sound's rate in mHz (samples in 1,000 seconds) | pictures (`SAMPLE.A8V`: 210) |
+| 8-11 | records | the clip's frames | its fields (v0.3's sample: 504) |
+| 12-15 | | the sound's rate in mHz (samples in 1,000 seconds) | pictures (v0.3's sample: 210) |
 | 16-63 | reserved | zeros | zeros |
 
 **Version 2** is what the converter writes: the clip's own frames, each
@@ -85,7 +92,7 @@ is a sample a scan line of the file's standard (15,699.759 Hz NTSC,
 15,556.557 Hz PAL: 15699759 and 15556557 in the header), packed; `--grey`
 makes mode 2.
 
-**Version 1** is the format of release v0.3 (`SAMPLE.A8V` here): a chunk a
+**Version 1** is the format of release v0.3 (its `SAMPLE.A8V`): a chunk a
 TV field of the file's standard, each a u16 picture length (0: the picture
 before stays), 262 (NTSC) or 312 (PAL) sound bytes, one a scan line, then
 the picture's stream; mode 1, no flags. Nothing writes it any more;
@@ -131,7 +138,7 @@ levels the mean Lab distance is 9.7 not converted, 4.0 (NTSC on PAL) and 4.6
 
 The converter writes the file (`tools/a8video/a8v.py`).
 
-<details><summary>Credit for SAMPLE.A8V (spoiler)</summary>
+<details><summary>Credit for both samples (spoiler)</summary>
 
 A short excerpt of Rick Astley's "Never Gonna Give You Up" music video (1987), credited to him and the rights holders. It is included only as a short sample demonstration of the player.
 

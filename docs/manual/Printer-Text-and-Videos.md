@@ -56,15 +56,14 @@ when a clip starts and goes down when a key stops it; in between the clip
 goes round without a pop (its sound ends at the level it starts at).
 
 > **This is firmware v0.3.9, in the source.** The released v0.3 plays
-> videos on NTSC Ataris only, and only the first file format
-> (`SAMPLE.A8V`): it refuses a file from today's converter with `A8V: a
+> videos on NTSC Ataris only, and only the first file format:
+> it refuses today's samples and a file from today's converter with `A8V: a
 > newer version`.
 
-- **Try it:** the repository's
-  [video/SAMPLE.A8V](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/video)
-  (8 seconds, made for NTSC). The copy there since 2026-12-18 goes round
-  without a pop; the one of release v0.3 pops each time (its sound dropped
-  to silence at the end and came back at the start).
+- **Try it:** `SAMPLE.A8V` (colour) and `SAMPLE GREY.A8V` (the sharper
+  grey) in the repository's
+  [video folder](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/video)
+  (8 seconds, made for NTSC; v0.3.3 or later).
 - **PAL and NTSC:** a clip plays on either, and on a mixed machine (an
   NTSC ANTIC chip with a PAL GTIA, or the other way round): the player
   takes the TV lines from the ANTIC and the colours from the GTIA. A SECAM
@@ -104,7 +103,7 @@ goes round without a pop (its sound ends at the level it starts at).
   has, and converts in seconds. (Before 2026-12-18 `-Grey` made a darker
   picture of 96 rows with black lines between them; that kind is gone.)
 - **The file's header** carries its format version: 2 now, 1 for the files
-  of v0.3 (`SAMPLE.A8V`), which play as before; `a8vupgrade.py OLD.A8V
+  of v0.3, which play as before; `a8vupgrade.py OLD.A8V
   NEW.A8V` in the converter's folder rewrites an old file in the new format
   (the same pictures and sound). It also says which kind of picture the
   file has (colour or the sharper grey) and how its sound is stored (the

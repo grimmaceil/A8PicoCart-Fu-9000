@@ -307,7 +307,8 @@ Since v0.3.29. How to play them: the README's
 ## Flash and diagnose
 
 - **Flash:** hold BOOTSEL while plugging the Pico into USB (or, with the cart
-  on USB, eject its drive and send `B` over its USB serial port). Copy the
+  on USB, eject its drive and send `B` over its USB serial port; on Windows
+  `firmware\flash.ps1 FILE.uf2` does all of it). Copy the
   UF2 to the `RPI-RP2` drive; the cart comes back as the `A8-PICOCART`
   drive. Eject it before unplugging: the drive's sector map is written by
   a 250 ms alarm after the last write (`msc_disk.c`), so a cart pulled out

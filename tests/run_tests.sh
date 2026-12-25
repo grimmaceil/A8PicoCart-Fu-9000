@@ -401,10 +401,10 @@ c30p.A8V 600 machine=pal period=19855
 k30.A8V 600 machine=pal period=19855
 g25p.A8V 600 machine=ntsc period=16855
 RUNS
-# the real file of release v0.3 (no .expect: the structure alone): one start,
+# the repository's samples, colour and grey (no .expect: the structure alone): one start,
 # no underrun, every block in its line, the display list and its DMA in every
 # frame, the first field's sound from 0, the key's stop, the fade and the menu
-for machine in ntsc pal; do vsim "$HERE/../video/SAMPLE.A8V" 600 noexpect machine=$machine; done
+for machine in ntsc pal; do for f in SAMPLE "SAMPLE GREY"; do vsim "$HERE/../video/$f.A8V" 600 noexpect machine=$machine; done; done
 # the 6502 started on each cycle of a line (at=), on both ANTICs: the measure
 # of the machine whatever cycle its VCOUNT reads land on (NTSC's 131 on line
 # 261's cycle 111 among them; every other run starts on the same one)

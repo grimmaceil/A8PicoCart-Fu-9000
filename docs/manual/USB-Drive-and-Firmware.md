@@ -42,9 +42,11 @@ From v0.2.23 or later, flashing is enough: the files stay.
 2. **Hold the Pico's BOOTSEL button and plug it into the PC by USB**, then
    let go. A drive called `RPI-RP2` appears. (The button is on the purple
    Pico: unscrew the case if it has one.)
-   - Already running this firmware? Instead of BOOTSEL: eject the
-     `A8-PICOCART` drive, open the cart's USB serial port (`COM4` or similar
-     on Windows, any speed) and send `B`. It restarts as `RPI-RP2`.
+   - Already running this firmware? On Windows, double-click `flash.bat` in
+     the `firmware` folder instead of steps 2 and 3: no button, the case stays
+     shut (another UF2: drag it onto `flash.bat`). By hand, on any system:
+     eject the `A8-PICOCART` drive, open the cart's USB serial port (`COM4`
+     or similar on Windows, any speed) and send `B`. It restarts as `RPI-RP2`.
 3. **Copy the UF2 file, `a8_pico_cart-v0.3-6bdab837.uf2`, to `RPI-RP2`.**
    The Pico restarts by itself and comes back as `A8-PICOCART`, with all
    its files.

@@ -77,15 +77,18 @@ out for the RAM under it, which a 400/800 doesn't have); the rest:
 
 ## Sample video
 
-Copy this to the cart's drive with your games; the menu lists it and
-RETURN plays it (v0.3: NTSC Ataris only, and only files of its own
-format, version 1, as the sample; any key, START, SELECT, OPTION or fire
-goes back to the menu). PAL machines (mixed PAL/NTSC ones and SECAM ones
-too) need v0.3.1 or later, and the converter's current files (version 2,
-packed sound) v0.3.3 or later: in the source, with no UF2 here yet.
+Copy one to the cart's drive with your games; the menu lists it and RETURN
+plays it (any key, START, SELECT, OPTION or fire goes back to the menu).
 
-- A short sample clip is in [../video/SAMPLE.A8V](../video/SAMPLE.A8V)
-  (its notes and credit: [../video/README.md](../video/README.md)).
+- [../video/SAMPLE.A8V](../video/SAMPLE.A8V): a short sample clip in colour;
+- [../video/SAMPLE GREY.A8V](../video/SAMPLE%20GREY.A8V): the same clip in
+  hi-res grey, twice the rows
+  (notes and credit: [../video/README.md](../video/README.md)).
+
+**They need v0.3.3 or later** (in the source, with no UF2 here yet), which
+plays them on NTSC and PAL machines. The released v0.3 plays only the first
+file format, on NTSC machines, and answers `A8V: a newer version`: its own
+sample is under the repository's tag `v0.3`, `video/SAMPLE.A8V`.
 
 To make your own: [../tools/a8video/README.md](../tools/a8video/README.md).
 
@@ -95,9 +98,8 @@ To make your own: [../tools/a8video/README.md](../tools/a8video/README.md).
    is in a powered Atari.
 2. **Hold the Pico's BOOTSEL button and plug it into the PC by USB**, then
    let go. A drive called `RPI-RP2` appears.
-   - Already running this firmware? Instead of BOOTSEL you can eject the
-     `A8-PICOCART` drive, open the cart's USB serial port (e.g. `COM4` on
-     Windows, any speed) and send `B`: it restarts into `RPI-RP2`.
+   - Already running this firmware? Then it goes without the button, and the
+     case stays shut: [Flashing without BOOTSEL](#flashing-without-bootsel).
 3. **Copy the release's UF2, `a8_pico_cart-v0.3-6bdab837.uf2`, to
    `RPI-RP2`.** The Pico restarts by itself and comes back as a drive
    called `A8-PICOCART`. Files already on the cart stay there: flashing
@@ -111,6 +113,28 @@ To make your own: [../tools/a8video/README.md](../tools/a8video/README.md).
    out too soon can lose files.
 6. **With the Atari switched off, insert the cart, then switch on.** The menu
    comes up.
+
+### Flashing without BOOTSEL
+
+For a cart that runs this firmware already (any Fu 9000 build; not a new Pico
+or the original firmware: those need the button once).
+
+**Windows:** the cart out of the Atari and on USB, then double-click
+[`flash.bat`](flash.bat). It flashes the newest `.uf2` beside it; to flash
+another one, drag that file onto `flash.bat`. It works through
+[`flash.ps1`](flash.ps1) (from PowerShell: `.\flash.ps1 FILE.uf2`), which
+
+1. ejects the `A8-PICOCART` drive, so the cart has written its file table;
+2. sends `B` to the cart's USB serial port: the cart restarts as `RPI-RP2`;
+3. copies the UF2 there and waits until the cart is back as `A8-PICOCART`.
+
+The files on the cart stay. Eject the drive before unplugging. With more than
+one cart on USB it stops and says so. If the cart doesn't answer, use
+BOOTSEL as above: that always works.
+
+**Linux and macOS:** the same by hand: eject the `A8-PICOCART` drive, send
+`B` to the cart's serial port (`/dev/ttyACM0` or `/dev/cu.usbmodem...`, any
+speed), copy the UF2 to `RPI-RP2`.
 
 To check the download: `certutil -hashfile a8_pico_cart-v0.3-6bdab837.uf2 MD5`
 (Windows) or `md5sum a8_pico_cart-v0.3-6bdab837.uf2` (Linux/macOS) should
