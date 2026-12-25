@@ -19,6 +19,10 @@
   minimum unless the read loop loses cycles. 125 and 250 MHz are overclocking and are on their way out. Too slow means fewer cycles, never a faster clock.
 - **The simulation can't show the crash if it is power** (the user): it knows timing, not voltage or noise. A pass there is never evidence that the
   crash is cured; only the 800 is.
+- **The power question, the user's go-ahead 2026-12-24** (after the cartridge review, in the build after v0.3.31): what the cart doesn't use is
+  switched off, if it all comes back without trouble; and a stress test for low voltage in the Atari itself, to settle or rule out power. Plan:
+  a cartridge that reads hard, the chip's own brown-out detector (core voltage), and its temperature diode read by the ADC, whose reference is the
+  3.3 V: a reading that jumps is the 3.3 V sagging (slow sags only; not tried yet).
 - **One clock, never switched**, is the user's wish: branch `oneclock`, [its design](superpowers/specs/2026-12-24-one-clock-design.md), work in progress.
 - **A cart is plugged in and hung, the user is away:** no flash, no looking for it, no asking.
 
@@ -183,6 +187,8 @@ and Remember since 2026-12-01.
 
 ## The user's decisions in force
 
+- **Not faults (2026-12-24):** an XEX that puts its screen where a small machine has no memory needs more RAM: not compatible, nothing to fix.
+  Programs with a disk loader of their own (Ali Baba, Ballblazer v1): probably not fixable by the trap; a real SIO disk on the spare pins would be the way.
 - **No push at all until v0.4 has been tested; then one push.**
 - **Ask before every flash**, each time; never leave a script waiting for the cart. The
   user flashes from other projects too.
