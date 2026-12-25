@@ -20,8 +20,9 @@
 - **The simulation can't show the crash if it is power** (the user): it knows timing, not voltage or noise. A pass there is never evidence that the
   crash is cured; only the 800 is.
 - **The power question, the user's go-ahead 2026-12-24**, [design](superpowers/specs/2026-12-24-power-design.md): the 15 blocks no Atari mode uses are off
-  from v0.3.33 on (any reset puts them on). The low-voltage test: once BIGRAND108 has run clean on the 800, the same build with the core at 1.05 V
-  for an hour; clean there, the core's supply is ruled out. The 3.3 V rail the firmware can't lower: the regulator's marking first.
+  from v0.3.33 on (any reset puts them on). The low-voltage test: once BIGRAND108 has run clean on the 800, the same build with the core at 1.10 V
+  for an hour; clean there, the core's supply is ruled out. On the desk, cart 1 at 214/107 ([measured](measurements/2026-12-24-margin-214.txt)): clean at 1.15 and
+  1.10 V under the hard load, a core stops at 1.05; the old 250/125 loses flash reads at 1.15 V and hangs at 1.10 on the same cart. The 3.3 V rail the firmware can't lower: the regulator's marking first.
 - **One clock, never switched**, is the user's wish: branch `oneclock`, [its design](superpowers/specs/2026-12-24-one-clock-design.md), work in progress.
 - **A cart is plugged in and hung, the user is away:** no flash, no looking for it, no asking.
 

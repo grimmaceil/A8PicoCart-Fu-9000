@@ -8,11 +8,12 @@ WAKE_EN0/1 and the four clocks' enables. Starting again: nothing to do, any rese
 watchdog's reset doesn't. On the PC (USB) nothing is switched off. An access to a block without its clock hangs the bus: the bus simulation ends any run that does it, and its
 `gates` run fails if none is off. The review's estimate is 11 mA less; not measured.
 
-**2. The low-voltage test: v0.3.33 with the core at 1.05 V, one build, BIGRAND108 for an hour on the 800.** The core's supply is the one the firmware can lower. The cart runs at
-1.15 V: a clean hour at 1.05 V means 100 mV of room with the 800's own bus load and noise: the core's supply is ruled out. Bad sums or a stop, where 1.15 V ran clean: it is short
-of room there, and it is the supply that needs work. Only after BIGRAND108 has run clean at 1.15 V on the 800: before that a failure says nothing.
-On the desk 1.05 V ran clean at 250 MHz with D0-D7 as the cart drives them; at 214 MHz it has more room, so a failure on the 800 would be the 800's load.
-The build: the one constant in `atari_cart_clock`, `0x0C` to `0x0A`, and the version `v0.3.33L`; it is not kept in the repository, and not for play.
+**2. The low-voltage test: v0.3.33 with the core at 1.10 V, one build, BIGRAND108 for an hour on the 800.** The core's supply is the one the firmware can lower. The cart runs at
+1.15 V. On the desk at 214 MHz ([measured](../../measurements/2026-12-24-margin-214.txt)) 1.10 V is clean under a load harder than the cart's own and 1.05 V isn't: a stop at 1.05 V
+on the 800 would only show the chip's own limit, 1.10 V is the lowest step that says something. A clean hour at 1.10 V means 50 mV of room with the 800's own bus load and noise:
+the core's supply is ruled out. A stop, where 1.15 V ran clean: the 800 loads the chip harder than anything on the desk, and the supply needs work. Only after BIGRAND108 has run
+clean at 1.15 V on the 800: before that a failure says nothing.
+The build: the one constant in `atari_cart_clock`, `0x0C` to `0x0B`, and the version `v0.3.33L`; it is not kept in the repository, and not for play.
 
 **Not covered:** the board's 3.3 V, which feeds the flash and the pins. The firmware can't lower it, and the chip's own detector watches the core's supply. If the test at 1.15 V
 still shows bad sums, that rail is next: the regulator's marking (the hand-off's question), then a meter on it.
