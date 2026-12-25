@@ -12,11 +12,19 @@
 | Last builds the user tried | v0.3.29 on the 800 (2026-12-24): `Z` works; a Master System game 8,236 fields, 0 underruns; BIGRAND108 a BAD SUM. Then the released v0.3: a BAD SUM, a crash ([Open](#open)) |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
 
+## Settled: read before any talk of clocks
+
+- **The crashes are in the cartridges.** They come first, before anything else on this page.
+- **The clock, decided 2026-12-24, not to be reopened:** a cartridge runs with the flash at 107 MHz (rated 108) and the core at 214.3. That is the
+  minimum unless the read loop loses cycles. 125 and 250 MHz are overclocking and are on their way out. Too slow means fewer cycles, never a faster clock.
+- **One clock, never switched**, is the user's wish: branch `oneclock`, [its design](superpowers/specs/2026-12-24-one-clock-design.md), work in progress.
+- **A cart is plugged in and hung, the user is away:** no flash, no looking for it, no asking.
+
 ## The next session's work
 
 The user's words, 2026-12-24, for the session after this hand-off. No cart and no user needed:
 
-1. **"Get a code review from Fable ultra high."** An agent with `model: fable`, `effort: xhigh` (Fable is released for this review). The change to review:
+1. (Started 2026-12-24, evening.) **"Get a code review from Fable ultra high."** An agent with `model: fable`, `effort: xhigh` (Fable is released for this review). The change to review:
    `git diff e64182a..f1143b5 -- source tests`, the cartridge engine at 214.3 MHz and the feed; it needs the
    [design](superpowers/specs/2026-12-24-cartridge-engine-214-design.md) and the rules under [How the work is done](#how-the-work-is-done). Read only: check
    what it finds against the code and the simulation before changing anything. (`/code-review ultra` is another thing, only the user can start it.)
@@ -37,6 +45,7 @@ at the PC, not before; add to this list instead of asking.
 
 1. May the newest build (v0.3.31) go on cart 1, in place of v0.3? (The first of [the next steps](#open).)
 2. Cart 2: its power off and on (unplugged and plugged in), when they have it again.
+3. One clock for the whole cart: is [the design](superpowers/specs/2026-12-24-one-clock-design.md) right? (It is what they asked for; its work waits for v0.3.31's test on the 800.)
 
 **Sessions start in `source\A8PicoCart-NES`:** the user's remote can't change folders. That folder's `CLAUDE.md` points here; every command begins with
 a `cd` to this folder.
