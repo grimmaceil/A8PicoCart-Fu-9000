@@ -53,18 +53,17 @@ everything works on both ([../README.md](../README.md#what-was-tested)).
 
 What's new since v0.3:
 
-- **games of four consoles**: [NES](../README.md#nes-games), [Game Boy](../README.md#game-boy-games),
-  [Atari 2600](../README.md#atari-2600-games) and [Master System](../README.md#master-system-games),
-  picture and sound, on every machine, 400 to XE;
-- cartridges run inside the flash chip's limits: an hour of the hardest memory
-  test without an error;
-- a power cut while the cart writes no longer damages its drive;
-- programs (`.XEX`) up to 4 MB, tapes in two parts;
-- a cartridge file is known by what is in it: `.BIN` files are listed, and a
-  dump without a header gets a list of the types of its size;
-- videos on PAL machines too, packed sound, hi-res grey; the cart's button
+- **cartridges**: a file is known by what is in it, `.BIN` files are listed, and a
+  dump without a header gets a list of the types of its size. They run inside the flash
+  chip's limits: hours of the hardest memory test without an error;
+- **disks and tapes**: Mr. Robot starts right on the 800 and the 800XL; tapes in two parts,
+  no wait for a tape's leader;
+- **programs** (`.XEX`) up to 4 MB;
+- **the drive**: a power cut while the cart writes no longer damages it;
+- **videos** on PAL machines too, packed sound, hi-res grey; the cart's button
   during a video brings the menu back;
-- Mr. Robot (a disk) starts right on the 800 and the 800XL.
+- **games of four other consoles**: NES, Game Boy, Atari 2600 and Sega Master System,
+  [their keys](../docs/manual/Console-Games.md).
 
 Everything the fork adds to the original:
 [../README.md](../README.md#what-the-fork-adds).

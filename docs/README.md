@@ -1,8 +1,8 @@
 # A8PicoCart Fu 9000: the docs
 
 The fork began by making the cart run on an Atari 400/800. **That was just the beginning:** it is a
-cartridge, drive, printer and video player for every Atari 8-bit computer now, and plays games of three
-other consoles.
+cartridge, drive, printer and video player for every Atari 8-bit computer now, and plays games of four
+other consoles besides.
 
 **Start a session with [HANDOFF.md](HANDOFF.md):** the scope, where things stand, what is open, the
 user's decisions. A fact has one home below; when an old design disagrees with the record, the record
@@ -35,7 +35,7 @@ wins.
 | Doc | For |
 |---|---|
 | [../README.md](../README.md) | what the cart does, what was tested, the known issues, how to use it, the changelog, credits; Robin Edwards' original README |
-| [manual/](manual/README.md) | the manual, a page a chapter; [../A8PicoCart Manual.pdf](../A8PicoCart%20Manual.pdf) is made from it |
+| [manual/](manual/README.md) | the manual, a page a chapter, the four consoles on one: [Console-Games.md](manual/Console-Games.md); [../A8PicoCart Manual.pdf](../A8PicoCart%20Manual.pdf) is made from it |
 | [../firmware/README.md](../firmware/README.md) | the releases: UF2s, md5s, how to flash and upgrade |
 
 ## Designs and plans
@@ -75,5 +75,5 @@ and flash](measurements/2026-12-24-margin.txt) (`tests/margin`), the bus timing 
 
 ## History
 
-[history/](history/README.md): the hand-offs of 2026-12-05 to 2026-12-23 and the record's old status,
+[history/](history/README.md): the hand-offs of 2026-12-05 to 2026-12-25 and the record's old status,
 as they were written.

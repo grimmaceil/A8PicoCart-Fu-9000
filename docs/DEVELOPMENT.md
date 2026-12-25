@@ -31,9 +31,10 @@ adds `~/opt/cmake/bin` and `~/opt/arm-gnu/bin` to `PATH` if they exist.
 Give every checkout (git worktree) its own `BUILD_DIR`: two checkouts
 sharing one build directory overwrite each other's builds.
 
-    A8_LOG=0 ./build.sh               # without the logs written to the cart's flash (/TIMING.TXT): a release
+    A8_LOG=0 ./build.sh               # without the logs written to the cart's flash (/TIMING.TXT, ...)
 
-`A8_LOG` is on by default (CMake's option): the list of what it covers is
+`A8_LOG` is on by default (CMake's option), in v0.4 too: without it the consoles' games are refused, since their pads
+come through the trace ([to be changed](HANDOFF.md#the-next-release)). The list of what it covers is
 [400-800-PORT.md](400-800-PORT.md#logs).
 
 **The menu ROM is not built by `build.sh`.** The Atari side (the menu, the
@@ -66,7 +67,7 @@ different days differ by one byte.
 banner (top left: `banner.c`), and
 `build.sh` also writes the UF2 as `build/a8_pico_cart-v0.3.26.uf2`; a release
 in `firmware/` takes that name. A test build is one up in the last number; a
-release is a plain version of the user's choosing (v0.2.2, v0.3; next v0.4), pushed
+release is a plain version of the user's choosing (v0.2.2, v0.3, v0.4), pushed
 only on the user's explicit OK after a test. Every build that was flashed is kept outside
 git with its ELF and map, named by version and md5.
 
@@ -179,7 +180,7 @@ prints a line a job; an unexpected result comes with its output. The setup and t
 
 ## NES games
 
-What it is and its controls: the README's [NES games](../README.md#nes-games).
+How to play them: [manual/Console-Games.md](manual/Console-Games.md).
 `FW` = `source/Pico VSCode Project/a8_pico_cart`.
 
 - **Where:** `FW/nes/infones/`, upstream's InfoNES files pinned at
@@ -224,11 +225,10 @@ What it is and its controls: the README's [NES games](../README.md#nes-games).
 
 ## Game Boy and Atari 2600 games
 
-How to play them: the README's [Game Boy](../README.md#game-boy-games) and
-[Atari 2600](../README.md#atari-2600-games). Why each thing is as it is, with
+How to play them: [manual/Console-Games.md](manual/Console-Games.md). Why each thing is as it is, with
 the measurements: [the design](superpowers/specs/2026-12-23-gb-2600-design.md);
 the tasks: [the plan](superpowers/plans/2026-12-23-gb-2600.md). On the user's 800
-since v0.3.23: 0 underruns, a frame 3.2 ms on average (Game Boy) and 7.1 (2600), of 16.6.
+since v0.3.23 and 800XL (v0.3.34): 0 underruns, a frame 3.2 ms on average (Game Boy) and 7.1 (2600), of 16.6.
 
 - **The way a frame goes:** core 0 runs the console and draws into
   ANTIC mode E rows, 40 bytes each, four colours a line; `cvideo.c` makes the
@@ -276,8 +276,7 @@ since v0.3.23: 0 underruns, a frame 3.2 ms on average (Game Boy) and 7.1 (2600),
 
 ## Master System games
 
-Since v0.3.29. How to play them: the README's
-[Master System](../README.md#master-system-games). Why each thing is as it is, with the measurements:
+Since v0.3.29. How to play them: [manual/Console-Games.md](manual/Console-Games.md). Why each thing is as it is, with the measurements:
 [the design](superpowers/specs/2026-12-23-sms-design.md); the tasks: [the plan](superpowers/plans/2026-12-23-sms.md).
 
 - **The way a frame goes:** the NES's. The core gives `nes_line` a line of 256 greys, `nes_sound` a level a line and

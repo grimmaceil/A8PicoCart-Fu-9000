@@ -19,6 +19,25 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
   [../tests/README.md](../tests/README.md) says what each checks. From v0.3.14 on `xl_identity` shows
   `feed_XEX_loader` DIFF, the cart's own feed: `engine_identity` against the build before pins it.
 
+## v0.4: the release, v0.3.36 under its name
+
+**Commit `5374042`, md5 `e487c1ae`; on two carts 2026-12-25 (the user's yes; 255 files the same on each; by `firmware/flash.bat`). Passed by the user the same day on
+the 800 and the 800XL:** the menu's V0.4, Mr. Robot, a cartridge, a console's game, a video ("I have tested everything in your list with success on both
+machines and a two stage cassette"); `S` with a paddle game: "it worked great, that way there is no need to keep plugging and unplugging controllers".
+For the next release: `Press RETURN` before the disk, the logs ([HANDOFF.md](HANDOFF.md#the-next-release)).
+
+Only `version.inc` differs from v0.3.36: all 1,327 symbols have the same sizes, `engine_identity` 33 of 33. `run_tests` rc 0; the A8_LOG=0 build, `ram_only`,
+`stack_room` pass; Altirra 210 of 210 on this PC; bench `sim` 536 runs, `video` with the consoles 64 runs, 0 unexpected.
+
+## v0.3.36: a program gets its deferred VBI during a disk load; SPACE and S
+
+**Commit `2fbb64c`, md5 `3b869bda`; on two carts 2026-12-25 (their yes). The user: Mr. Robot 3 of 3 on the 800XL (1 in 5 before), Summer Games works,
+"everything is working"; BIGRAND108 over $50 passes on the 800, $A0 on the 800XL, no errors.** The trap's exit waits for the VBI in every 8th frame
+([finding 22](400-800-PORT.md#hardware-findings)). In the consoles' games SPACE is player 2's button 2 (OPTION before) and `S` swaps the joystick ports.
+
+`run_tests` rc 0, `engine_identity` 33 of 33; `sim` 536 runs, `video` 64 runs, 0 unexpected. **Altirra on hal9000 is void, twice:** 12, then 16 cases timed out with nothing run,
+2 of them the same; the same suite on this PC: 210 of 210 (v0.4). Fable's reviews: the wait, nothing important; the keys, one important finding, mended.
+
 ## v0.3.35: a disk doesn't start with ESC still in KBCODE
 
 **Branch `cartclock`, commit `259fb3e`, not pushed, md5 `b2c48b01`; on cart 3 2026-12-25 03:17 (their yes; its 252 files the same); on the user's machines the same night: "Mr. Robot works on the 800 but seldom on the 800xl. Everything else worked"; on the 800XL "the second is black before gameplay", joystick or START alike: finding 22; later that day "Summer games works. Everything I've tested works except mr. robot only works once every 5 trys on the 800xl" (the list: Necromancer and the two-part memory check on the 800XL, a video, Bounty Bob, Pac-Man).** v0.3.34 and one change in the menu: with ESC the last key

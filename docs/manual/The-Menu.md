@@ -75,10 +75,10 @@ and 4 aren't read).
 | `.CAS` | Loads the tape's boot program, BASIC off |
 | `.TXT` | Opens the text reader ([Printer, Text and Videos](Printer-Text-and-Videos.md#the-text-reader)) |
 | `.A8V` | Plays the video ([Printer, Text and Videos](Printer-Text-and-Videos.md#videos)) |
-| `.NES` | (v0.3.22) Plays the NES game ([NES Games](NES-Games.md)) |
-| `.GB` `.GBC` | (v0.3.23) Plays the Game Boy game ([Game Boy Games](Game-Boy-Games.md)) |
-| `.A26` | (v0.3.23) Plays the Atari 2600 game ([Atari 2600 Games](Atari-2600-Games.md)) |
-| `.SMS` | (v0.3.29) Plays the Master System game ([Master System Games](Master-System-Games.md)) |
+| `.NES` `.GB` `.GBC` `.A26` `.SMS` | Plays the NES, Game Boy, Atari 2600 or Master System game ([Games of Other Consoles](Console-Games.md)) |
+
+**`Press RETURN`** when you start a disk: `ESC` was the last key you pressed, and some games (Mr.
+Robot) would take it for their own pause key. Press RETURN and the disk starts.
 
 Before a cartridge starts, the help line shows
 `Cartridge: 214.3 MHz, flash 107.1 MHz` for about a second.
@@ -135,7 +135,7 @@ games), else the last. So a 2K and a 40K, which have one Atari
 computer's type and started at once before, now show two lines. RETURN or fire
 on that line plays the game; the cart finds out by itself which 2600 cartridge it is
 (v0.3.25; v0.3.23 and v0.3.24 showed a second list). An `.A26` file, and a file of a
-size that only the 2600 has, plays at once: [Atari 2600 Games](Atari-2600-Games.md).
+size that only the 2600 has, plays at once: [Games of Other Consoles](Console-Games.md#atari-2600-cartridges).
 Remember doesn't keep a console's game: what it had stays.
 
 ## Messages
@@ -195,7 +195,7 @@ and they show the menu's start, not what happens later.
   XL/XE: `RAM: XL/XE, no bank 3 RAM`.
 
 The same measurements are written to `/TIMING.TXT` on the cart's drive at
-every menu start ([USB Drive and Firmware](USB-Drive-and-Firmware.md#timingtxt)).
+every menu start ([USB Drive and Firmware](USB-Drive-and-Firmware.md#the-log-files)).
 
 ## The cart's reset button
 

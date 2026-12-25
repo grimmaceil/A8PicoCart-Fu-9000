@@ -67,13 +67,17 @@ while switching the Atari on, then press **`R`** at `Reset flash memory?`
 `WELCOME.TXT`, `/BASIC-ROM` and `/PRINTER`, and Remember, BASIC and the
 printer switch go back to their defaults. More: [The Menu](The-Menu.md#the-flash-reset-prompt).
 
-## /TIMING.TXT
+## The log files
 
 At every menu start the cart adds a line to `/TIMING.TXT` on its drive:
 the firmware's version, the bus timing it measured (as `?` shows it), the
 bus scan's map and the sample point it chose, and the RAM line. It starts
 over after 16 KB. It's for finding faults: if your cart misbehaves on a
 machine, this file tells the developers about that machine's bus.
+
+`/NESTIME.TXT`, `/GBTIME.TXT`, `/A26TIME.TXT`, `/SMSTIME.TXT` (a console game's speed), `/TAPE.TXT` and
+`/VIDTRACE.TXT` are logs too. Delete any of them when you like; the next release
+won't write them.
 
 ## USB serial
 

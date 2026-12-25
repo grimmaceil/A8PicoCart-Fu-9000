@@ -22,7 +22,7 @@ cart goes by what is in the file, not by its name:
   wrong size`.
 - **A NES or Game Boy game** named `.BIN`, `.ROM` or `.CAR` is known by its own
   header and plays at once (v0.3.24); from v0.3.29 also
-  [a Master System game](Master-System-Games.md).
+  [a Master System game](Console-Games.md).
 - **A file without a header** (a `.CAR` without one too) can be any type of
   its size: an 8K dump could be a standard 8K cartridge, an OSS 8K, a
   Phoenix ..., or an Atari 2600's. The menu
@@ -33,7 +33,7 @@ cart goes by what is in the file, not by its name:
   ([The type list](The-Menu.md#the-type-list)). Types that run alike are
   one choice, their lines highlighted together ([below](#types-that-run-alike-are-one-choice)).
   From v0.3.23 one line, up to 512K, is `Atari 2600`: it plays
-  [an Atari 2600 game](Atari-2600-Games.md).
+  [an Atari 2600 game](Console-Games.md#atari-2600-cartridges).
   **The guess** (v0.3.24): an Atari cartridge has a start block, six bytes
   the Atari reads at power-on, and each type has it at a known place in the file. The first
   type that finds a valid one there leads the list; when none does, `Atari

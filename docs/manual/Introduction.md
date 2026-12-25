@@ -9,8 +9,7 @@ on a purple Raspberry Pi Pico clone. It is a fork of Robin Edwards'
 case and Pico, with new firmware.
 
 The fork began by making the cart run on an Atari 400 and 800. **That was just
-the beginning.** Everything below works on an XL/XE too, and the cart plays games
-of four other consoles.
+the beginning.** Everything below works on an XL/XE too.
 
 ![The menu](../../images/manual/menu-root.png)
 
@@ -29,35 +28,20 @@ of four other consoles.
   disk routine, up to four drives and a list of ten disks, BASIC on or off
   ([Disks and Tapes](Disks-and-Tapes.md)).
 - **Tapes** (`.CAS`) and **programs** (`.XEX`).
-- **Games of four other consoles**: [NES](NES-Games.md), [Game Boy](Game-Boy-Games.md),
-  [Atari 2600](Atari-2600-Games.md) and [Sega Master System](Master-System-Games.md).
 - **A printer** that writes text files on the cart, a **text reader**, and
   **video clips** with sound ([Printer, Text and Videos](Printer-Text-and-Videos.md)).
 - **Remember**: the cart starts what you played last at power-on.
 - **The Atari 400 and 800**: the original works on the XL/XE only; this one
   runs on a 400/800 too, and gives a 32K machine 48K
   ([The Atari 400 and 800](Atari-400-and-800.md)).
+- **Games of four other consoles**: NES, Game Boy, Atari 2600 and Sega Master System
+  ([Games of Other Consoles](Console-Games.md)).
 
 ## New in v0.4
 
 "Tried" marks what has worked on a real Atari (an NTSC 800 and 800XL); no PAL
 Atari has run it yet. In brackets the test build that had it first.
 
-- **Games of four other consoles** (tried): [NES](NES-Games.md) (v0.3.22),
-  [Game Boy](Game-Boy-Games.md) and [Atari 2600](Atari-2600-Games.md) (v0.3.23),
-  [Sega Master System](Master-System-Games.md) (v0.3.29). `Z` in a NES or Master System
-  game: the aspect view, the whole picture two to one. SHIFT is player 1's second
-  button, SPACE player 2's, and `S` swaps the two joystick ports (v0.3.36).
-- **Cartridges** run inside the flash chip's limits (v0.3.32; tried: an hour of the
-  hardest memory test without an error).
-- **The drive** outlives a power cut while the cart writes (v0.3.34; tried).
-- **Programs (`.XEX`)** are read from the cart's flash (tried), so up to 4 MB, 128K before (v0.3.14).
-- **Tapes in two parts** load, and no tape waits for its leader (v0.3.34; tried).
-- **Mr. Robot** (a disk) starts right on the 800 and the 800XL (v0.3.36; tried).
-- **A game goes by its header** whatever its name: a NES or Game Boy game called `.BIN` or
-  `.ROM` plays at once (v0.3.24). For a dump without one the type its start block fits is
-  highlighted (v0.3.24; tried), and the rest follow with the most common first (v0.3.25).
-- **An Atari 2600 game** starts at once: the cart finds its cartridge type by itself (v0.3.25; tried).
 - **Cartridge files by what is in them** (v0.3.5; tried with `.BIN` and
   `.ROM` files): a CAR header counts whatever the file is called, `.BIN`
   files are listed, and a dump without a header gets a list of the types
@@ -66,6 +50,12 @@ Atari has run it yet. In brackets the test build that had it first.
   v0.3.9 types that run alike are one choice, under the header `Select
   ROM/BIN type`; from v0.3.10 every type its own line, a choice's lines
   highlighted together.
+- **Cartridges** run inside the flash chip's limits (v0.3.32; tried: hours of the
+  hardest memory test without an error).
+- **The drive** outlives a power cut while the cart writes (v0.3.34; tried).
+- **Programs (`.XEX`)** are read from the cart's flash (tried), so up to 4 MB, 128K before (v0.3.14).
+- **Tapes in two parts** load, and no tape waits for its leader (v0.3.34; tried).
+- **Mr. Robot** (a disk) starts right on the 800 and the 800XL (v0.3.36; tried).
 - **The cart's button while a video plays** brings the menu back by itself
   (v0.3.8; tried on both machines; before it the Atari locked up until it
   was switched off and on).
@@ -85,6 +75,9 @@ Atari has run it yet. In brackets the test build that had it first.
   clip's own rate up to 29.97 a second (NTSC) or 25 (PAL). v0.3's files
   still play.
 - The converter's `--standard ntsc|pal`.
+- **Games of four other consoles** (tried): NES (v0.3.22), Game Boy and Atari 2600 (v0.3.23),
+  Sega Master System (v0.3.29). `ESC` ends a game, `P` pauses, `S` swaps the joystick
+  ports, paddles too: [Games of Other Consoles](Console-Games.md).
 
 ## New in v0.3
 
@@ -104,12 +97,9 @@ Atari has run it yet. In brackets the test build that had it first.
 3. [Cartridges](Cartridges.md)
 4. [Disks and Tapes](Disks-and-Tapes.md)
 5. [Printer, Text and Videos](Printer-Text-and-Videos.md)
-6. [NES Games](NES-Games.md)
-7. [Game Boy Games](Game-Boy-Games.md)
-8. [Atari 2600 Games](Atari-2600-Games.md)
-9. [Master System Games](Master-System-Games.md)
-10. [The Atari 400 and 800](Atari-400-and-800.md)
-11. [USB Drive and Firmware](USB-Drive-and-Firmware.md): copying files, upgrading, flashing, diagnostics
-12. [Hardware](Hardware.md)
-13. [Troubleshooting](Troubleshooting.md): known issues and problem files
-14. [Credits](Credits.md)
+6. [The Atari 400 and 800](Atari-400-and-800.md)
+7. [Games of Other Consoles](Console-Games.md): their keys, what plays, credits and links
+8. [USB Drive and Firmware](USB-Drive-and-Firmware.md): copying files, upgrading, flashing, diagnostics
+9. [Hardware](Hardware.md)
+10. [Troubleshooting](Troubleshooting.md): known issues and problem files
+11. [Credits](Credits.md)

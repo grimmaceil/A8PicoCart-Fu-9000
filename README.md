@@ -12,12 +12,11 @@ a 400/800, and that was just the beginning:**
 | 27 November 2026 | **The beginning:** the cart runs on the Atari 400 and 800 |
 | 5 December, v0.2.2 (released) | On the XL/XE as on the 400/800: disks through the computer's own OS, ten in a list; a printer to files, a text reader, videos, Remember; cartridges over 128K. 48K for a 32K 400/800 |
 | 13 December, v0.3 (released) | One cartridge engine for all machines: 64 types, 2K to 4 MB. The USB drive no longer damages files |
-| 25 December, v0.4 (released) | Four consoles: [NES](#nes-games), [Game Boy](#game-boy-games), [Atari 2600](#atari-2600-games) and [Sega Master System](#master-system-games) games, on every machine, 400 to XE. Programs to 4 MB, tapes in two parts, videos on NTSC and PAL, cartridge files known by what is in them |
+| 25 December, v0.4 (released) | Cartridge files known by what is in them, with a list to pick from; programs to 4 MB, tapes in two parts, videos on NTSC and PAL; a drive that outlives a power cut. And [games of four other consoles](#games-of-other-consoles) |
 
-> **New in v0.4:** the cart plays games of four consoles on the Atari,
-> picture and sound, in grey ([NES](#nes-games), [Game Boy](#game-boy-games),
-> [Master System](#master-system-games)) and in colour
-> ([Atari 2600](#atari-2600-games)).
+> **For the Atari, 400 to XE:** [64 cartridge types](#cartridges), 2K to 4 MB, 30 more than the
+> original; [disks, tapes and programs](#disks-tapes-and-programs); a printer, a text reader and
+> [videos](#videos); 48K for a 32K 400/800. All of it: [What the fork adds](#what-the-fork-adds).
 
 > **A8PicoCart Fu 9000 is a fork of Robin Edwards'
 > [A8PicoCart](https://github.com/robinhedwards/A8PicoCart)** (repository
@@ -31,14 +30,19 @@ a 400/800, and that was just the beginning:**
 > [`firmware/a8_pico_cart-v0.4-e487c1ae.uf2`](firmware/a8_pico_cart-v0.4-e487c1ae.uf2),
 > md5 `e487c1aeabc74adcbe46ba6d0c9e648a`, the only firmware file in
 > [firmware/](firmware/README.md) (older releases: the repository's tags).
-> What it adds to the original: [What the fork adds](#what-the-fork-adds).
-> New since v0.3: the four consoles above; the video player plays any `.A8V`
-> on NTSC and PAL Ataris, with packed sound and hi-res grey, and the cart's
-> button during a video brings the menu back ([Videos](#videos)); a cartridge
-> file goes by its CAR header whatever its name, `.BIN` is listed, and a dump
-> without a header gets a list of the types of its size; programs to 4 MB;
-> tapes in two parts; a drive that a power cut doesn't damage. Version by
-> version: the [Changelog](#changelog).
+> New since v0.3:
+>
+> - **Cartridges:** a file goes by its CAR header whatever its name, `.BIN` is listed, and a dump
+>   without a header gets a list of the types of its size, the likeliest first. They run inside the
+>   flash chip's limits now: hours of the hardest memory test without an error.
+> - **Disks, tapes, programs:** Mr. Robot starts right on the 800 and the 800XL; tapes in two parts;
+>   no wait for a tape's leader; programs to 4 MB.
+> - **Videos** on NTSC and PAL Ataris, with packed sound and hi-res grey; the cart's button brings the menu back.
+> - **The drive** isn't damaged by a power cut.
+> - **Games of four other consoles:** NES, Game Boy, Atari 2600 and Sega Master System
+>   ([keys](#games-of-other-consoles)).
+>
+> Version by version: the [Changelog](#changelog).
 >
 > **The manual:** [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf) (every
 > key and feature, with screenshots), also chapter by chapter in
@@ -55,184 +59,6 @@ a 400/800, and that was just the beginning:**
 > again once before the files go back. Full steps and the md5 check:
 > [firmware/README.md](firmware/README.md); how to use it: [Using the Fu
 > 9000 firmware](#using-the-fu-9000-firmware).
-
-## NES games
-
-(Since v0.3.22. Before that it was a fork of its own,
-A8PicoNES, with builds `v0.0.x`: their rows are in
-[docs/TEST-LOG.md](docs/TEST-LOG.md).)
-
-Copy `.NES` files to the `A8-PICOCART` drive like any other; the menu lists
-them and RETURN plays one on the Atari. The Pico's core 0 runs the NES
-(InfoNES, through pico-infones and pico-infonesPlus: [Credits](#credits));
-core 1 serves its picture and sound through the cart's video transport to a
-6502 player in the Atari's RAM. Every cart feature stays.
-
-- **What plays:** iNES files (`.NES` with the `NES\x1A` header) of mappers
-  0, 1 (MMC1), 2, 3, 4 (MMC3), 7 and 66, and since 2026-12-23 of
-  [these too](docs/manual/NES-Games.md#cartridge-types), up to 1 MB (1,048,592 bytes), read in place
-  from the cart's flash; other files get the menu's message. The picture
-  one NES line to one Atari line: 224 lines on NTSC (NES lines 8-231), 239
-  on PAL (0-238); across, NES columns 8-247 (240 of 256) to the line's 160
-  colour clocks, 3 to 2 (`nes_video.c`); HIP grey (GTIA 9 and 10 on
-  alternate fields), about 30 pictures a second (25 on PAL); POKEY sound.
-- **On the owner's 800 and 800XL** (NTSC): mapper 0 games (Pac-Man,
-  Galaga) up to v0.0.17, 0 underruns; Contra, Super Mario Bros / Duck Hunt
-  and Tetris (mappers 2, 66, 1) on the 800 with v0.0.23; Super Mario Bros 3
-  (mapper 4) on the 800 with v0.0.26, 15.8 minutes, 0 underruns. The other
-  mappers have run only in the host emulator and the simulations. No PAL
-  machine has run it.
-- **Controls:** two NES pads, port 1's and port 2's.
-
-  | NES | Atari |
-  |---|---|
-  | d-pad | the stick |
-  | A | the trigger |
-  | B | SHIFT (pad 1), SPACE (pad 2); a Joy2B+'s button 2 |
-  | Select | SELECT (both pads) |
-  | Start | START (both pads) |
-
-  `P` pauses and resumes; `S` swaps the two joystick ports, as if the plugs
-  were swapped (SHIFT stays pad 1's B, SPACE pad 2's), and back; while SPACE is
-  held the Atari sees no other key but SHIFT; `Z` is the aspect view, all 256 columns averaged two
-  to one with black at the sides, and back; `ESC` ends the game (the menu again), as does
-  the cart's button. Setting keys, for the session (each game starts with
-  sticks at 8): `J` a stick, `T` an Atari trak-ball (CX22 or CX80,
-  switched to trak-ball), `D` a driving controller (CX20), `1`-`8` an encoder's
-  speed (8 moves on every count); with `CONTROL` for port 2. Nothing shows
-  on a setting key. The Joy2B+'s button polarity is still to be read on
-  the owner's pad (TEST-LOG, v0.0.21).
-- **Limits:** grey only; no saves (a game's battery RAM is not kept);
-  MMC3's scan line counter is right for the usual setup, the background's
-  tiles at `$0000` and the sprites' at `$1000`: a game with them the other
-  way round, or both in one, can split its screen on another line; the emulator is always an NTSC NES (`nes_port.cpp`),
-  one NES frame an Atari field (60 a second on NTSC, 50 on PAL): a PAL
-  game runs a fifth fast on an NTSC Atari, an NTSC game a sixth slow on a
-  PAL one; files up to 1 MB; a build with the logs (`A8_LOG=1`, the
-  default: `game_open` refuses a game without them).
-- **Built and tested:** [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "NES
-  games"; what each test checks:
-  [tests/README.md](tests/README.md). A build goes on the cart only after its
-  [gates](docs/DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart). The plans, a done note on each task:
-  `docs/superpowers/plans/2026-12-19-nes-grey-first-build.md` and
-  `docs/superpowers/plans/2026-12-21-ram-then-nes-cartridges.md`.
-- **Licence:** the NES core is GPL; whose work it is and the one question
-  still open: [NOTICE](NOTICE), sections 2 and 8.
-
-## Game Boy games
-
-(Since v0.3.23. Runs on the owner's 800 and 800XL.)
-
-Copy `.GB` files to the drive; RETURN plays one. A `.GBC` file plays too if
-it also runs on a plain Game Boy, in grey. The Pico runs the Game Boy
-(Peanut-GB: [Credits](#credits)) and the Atari shows its four greys, all 160
-pixels across, a new picture every field.
-
-| Game Boy | Atari (port 1) |
-|---|---|
-| d-pad | the stick |
-| A | the trigger |
-| B | SHIFT; a Joy2B+'s button 2 |
-| Select | SELECT |
-| Start | START |
-
-| Key | What it does |
-|---|---|
-| `Z` | The other view: the normal one fills 216 lines, each two Game Boy lines made three, the made-up one a mix of its neighbours in greys of its own with a little dither; the other is the Game Boy's 144 lines as they are, in the middle of a black screen |
-| `-` `=` | Darker, brighter: five steps, each game starts at the middle one |
-| `P` | Pause; `P` again goes on, and shows what `Z`, `-` or `=` did in between |
-| `S` | Swaps the two joystick ports: the stick in port 2 plays; `S` again swaps them back |
-| `ESC` | Ends the game: the menu again (the cart's button does too) |
-
-- **What plays:** games without a mapper and with MBC1, MBC2, MBC3 (its
-  clock runs while the game does) and MBC5, up to 2 MB, with up to 32K of
-  RAM in the cartridge. Also MBC1 multicarts, MMM01, HuC1, HuC3 (its clock
-  stands still, no infrared), Wisdom Tree's and M161, tried only on made-up
-  cartridges and mooneye's test ROM, never on a real one's dump.
-- **Not there:** saves (a game's battery RAM is lost at `ESC`), Game Boy
-  Color, the link cable, bigger games, the last mappers (MBC6, MBC7, TAMA5,
-  the camera), and changes a game makes inside a line.
-  The menu says why it refuses a file.
-- **Speed:** a Game Boy frame an Atari field: right on NTSC, a sixth slow
-  on PAL.
-- **Sound:** the four channels as one level a scan line on POKEY.
-- Like the NES it needs a build with the logs; `/GBTIME.TXT` on the drive
-  has the last game's frames, times and underruns.
-
-## Atari 2600 games
-
-(Since v0.3.23. Runs on the owner's 800 and 800XL.)
-
-Copy the cartridge files to the drive as they are: `.BIN`, `.ROM` or
-`.A26`. RETURN on an `.A26` plays it; for a `.BIN` or `.ROM` the menu lists the
-Atari computer's cartridge types too, and RETURN on `Atari 2600`, first for most
-games (v0.3.24), plays it. A 2600 file doesn't say which cartridge it is
-from: the cart finds out by its size and content.
-
-It plays in full colour: the 8-bit Atari's GTIA has the 2600's own
-128 colours, four of them on a line, a new four on each. The core follows
-Pi2600: [Credits](#credits).
-
-| 2600 | Atari |
-|---|---|
-| Joysticks | the sticks and triggers, ports 1 and 2 |
-| A second button | a Joy2B+'s button 2; SHIFT (port 1), SPACE (port 2) |
-| A third button | a Joy2B+'s button 3 |
-| Paddles | paddles, nothing to switch on |
-| RESET (it starts most games) | START |
-| SELECT | SELECT |
-| Difficulty left, right | `L`, `R`: each press flips it; both start at B |
-| Colour or black and white | `C`; it starts at colour |
-| | `S` swaps the two joystick ports, as if the plugs were swapped, and back |
-| | `P` pauses and goes on; `ESC` ends the game, as the cart's button does |
-
-- **What plays:** 2K and 4K, F8, F6, F4 and EF (with the extra 128 bytes of
-  RAM or without), FA, E0, E7, FE, 3F up to 512K, UA, 0840, CV and DPC
-  (Pitfall II), told apart by size and content.
-- **Not there:** a fifth colour in one line (it shows as one of the four),
-  the black comb at the left of some games where no colour is free for it,
-  the Supercharger, ARM cartridges, 3E, the keypads, the light gun. In
-  Omega Race SHIFT or a Joy2B+ is the second button, not CBS's Booster Grip
-  itself; homebrew made for that grip only sees a Joy2B+ as both buttons held.
-- **NTSC and PAL:** 224 lines on NTSC, 239 on PAL. The cart knows a PAL
-  game by its lines and changes its colours to the machine's. A 2600 frame
-  an Atari field: an NTSC game runs a sixth slow on a PAL Atari, a PAL game a
-  fifth fast on an NTSC one.
-- **Sound:** the 2600's two voices, a level a scan line each.
-- Like the NES it needs a build with the logs; `/A26TIME.TXT` on the drive
-  has the last game's frames, times and underruns.
-
-## Master System games
-
-(Since v0.3.29. Runs on the owner's 800 and 800XL.)
-
-Copy `.SMS` files to the drive, unzipped; RETURN plays one, on a 400/800 and
-an XL/XE alike. The Pico runs the Master System (this fork's own code:
-[Credits](#credits)) and the Atari shows it as it shows the NES: 16 greys,
-about 30 pictures a second, all 192 lines.
-
-| Master System | Atari |
-|---|---|
-| d-pads | the sticks, ports 1 and 2 |
-| Button 1 (START in most games) | the trigger |
-| Button 2 | SHIFT (pad 1), SPACE (pad 2); a Joy2B+'s button 2 |
-| PAUSE, RESET on the console | START, SELECT |
-| | `Z`: the aspect view, as in a NES game, and back |
-| | `S` swaps the two joystick ports, as if the plugs were swapped, and back |
-| | `P` pauses and goes on; `ESC` ends the game, as the cart's button does |
-
-- **What plays:** games up to 1 MB on Sega's, Codemasters' and the 4 PAK's
-  cartridge types. On a PC 332 of the 334 games tried show a picture; on a
-  simulated Pico none of the 24 tried was late. Nobody has played one
-  through.
-- **Not there:** colour, saves, FM sound, the light gun, the paddle, the
-  sports pad, the SG-1000's kind of picture; Game Gear games.
-- **Speed:** a frame an Atari field: a PAL game runs a fifth fast on an NTSC
-  Atari, any other a sixth slow on a PAL one.
-- Like the NES it needs a build with the logs; `/SMSTIME.TXT` on the drive
-  has the last game's frames, times and underruns.
-- **More:** [the manual's page](docs/manual/Master-System-Games.md);
-  [the design](docs/superpowers/specs/2026-12-23-sms-design.md).
 
 ## What the fork adds
 
@@ -304,7 +130,7 @@ too, every feature below included.
   (8K and 16K standard, 64K Williams, 32K and 128K-512K XEGS, 1 MB AtariMax 8 Mbit old, 2 MB
   MegaCart), then the most common types first (v0.3.25), and RETURN or fire starts the highlighted one; 4 MB has
   one type and starts at once. Up to 512K the last line is `Atari 2600`
-  (v0.3.23: [its games](#atari-2600-games)). Remember keeps the type picked.
+  (v0.3.23: [its games](docs/manual/Console-Games.md#atari-2600-cartridges)). Remember keeps the type picked.
   From v0.3.9 (not on a real Atari yet) types that run alike are one
   choice (XEGS with Switchable XEGS, Standard 16K with MegaCart 16K, two
   pairs of twins: a 64K dump has 9 choices, was 11), under the inverse
@@ -349,6 +175,23 @@ too, every feature below included.
 - **Remember** (`R`): after a power-on the cart starts by itself what was
   started last, with the same drive list and switches.
 
+### Games of other consoles
+
+`.NES`, `.GB`, `.GBC`, `.A26` (a 2600's `.BIN` and `.ROM` too) and `.SMS` files play from the menu
+like the Atari's own, picture and sound, on every machine. The keys are the same in all of them:
+
+| Key | What it does |
+|---|---|
+| `ESC` | Ends the game: the menu again |
+| `P` | Pause; `P` again goes on |
+| `S` | Swaps the two joystick ports, sticks and paddles alike: leave a joystick in one and paddles in the other, no plugging and unplugging |
+| START, SELECT | The console's Start (a 2600's RESET) and Select |
+| SHIFT, SPACE | The second button of player 1, of player 2 |
+
+The Atari 2600 plays in full colour, the others in grey; saves aren't kept. Each console's own
+keys, which cartridges play, and **whose work the emulators are, with links:
+[Games of Other Consoles](docs/manual/Console-Games.md)**.
+
 ### The menu
 
 - A banner with the fork's name and the version.
@@ -382,24 +225,22 @@ too, every feature below included.
 ### Tests and docs
 
 - The firmware runs in an RP2040 emulator against simulated XL/XE and
-  400/800 buses (516 runs, and 94 that play videos and the consoles' games), the
-  disk, tape and cartridge modes in Altirra with the real OS ROMs (200 cases), plus unit tests; every
+  400/800 buses (536 runs, and more that play videos and the consoles' games), the
+  disk, tape and cartridge modes in Altirra with the real OS ROMs (210 cases), plus unit tests; every
   loop with timing is checked instruction by instruction against the build before. [tests/README.md](tests/README.md).
 - Where the project stands and what is open: [docs/HANDOFF.md](docs/HANDOFF.md). The record, every
   hardware result, the development guide: [docs/README.md](docs/README.md).
 
 ## What was tested
 
-**v0.4 is test build v0.3.36 under its release name:** the same code (the
-two builds' symbols and their sizes are identical; only the version text
-and the build date differ). On the user's 800 (OS rev. B NTSC, 32K in two
-RAM cards plus the cart's bank 3) and 800XL (64K, XL OS rev. 2),
-2026-12-25: **"everything is working"**: disks (Mr. Robot, Summer Games
-through its disk change), cartridges, programs, a two-part tape, a video and
-games of all four consoles, on the builds v0.3.34 to v0.3.36. The hardest
-cartridge memory test (BIGRAND108) ran for an hour on the 800 without an
-error on v0.3.32, whose cartridge engine v0.4 has. The power was cut about
-13 times on the 800XL (v0.3.34): all 237 files on the drive stayed whole.
+**v0.4** on the user's 800 (OS rev. B NTSC, 32K in two RAM cards plus the
+cart's bank 3) and 800XL (64K, XL OS rev. 2), 2026-12-25: **everything tried
+works on both machines**: Mr. Robot, a cartridge, a video, a console's game, a
+tape in two parts, and paddles by `S` without unplugging. It is test build v0.3.36 under
+its release name (the two builds' symbols and their sizes are identical), on
+which the hardest cartridge memory test (BIGRAND108) went over 80 passes on
+the 800 and 160 on the 800XL without an error. The power was cut about 13 times on the
+800XL (v0.3.34): all 237 files on the drive stayed whole.
 
 The release before, v0.3 (2026-12-13), worked on both machines, and for a
 user on a 48K Atari 400 ([issue 1](https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues/1):
@@ -430,7 +271,7 @@ the 6502 player on the MiSTer core's logic in GHDL, NTSC and PAL
   on the 800 (v0.3.21). Those that fail on an 800 are made for an XL/XE's memory.
 - NES games: Super Mario Bros 3 on the 800 for 15.8 minutes, no picture late (v0.0.26); Contra, Super
   Mario Bros / Duck Hunt, Tetris, Galaga and Pac-Man too. Game Boy and Atari 2600 games on the 800:
-  "Everything is working well" (v0.3.23), the console keys right (v0.3.24).
+  "Everything is working well" (v0.3.23). All four consoles on the 800XL, no picture late (v0.3.34).
 - Mr. Robot (a disk) stands still without its player if ESC was the last key pressed before it started: that is
   its pause, from a drive too. Press any other key; the menu asks for RETURN first.
 
@@ -606,9 +447,7 @@ From v0.2.23 or later, flashing is enough: the files stay.
   page, `Esc` or fire goes back to the list. The print files are text
   files, so a print can be read on the Atari.
 - **Videos (`.A8V`)**: see [Videos](#videos) below.
-- **Games of other consoles**: [NES](#nes-games),
-  [Game Boy](#game-boy-games), [Atari 2600](#atari-2600-games) and
-  [Master System](#master-system-games), above.
+- **Games of other consoles**: [their keys](#games-of-other-consoles), above.
 - **Remember: key R.** With REMEMBER on, the cart starts by itself, after
   a power-on, what was started last, with the same drive list and
   switches. The cart's button forgets it.

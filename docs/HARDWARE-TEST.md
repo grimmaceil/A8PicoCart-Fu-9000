@@ -1,7 +1,7 @@
 # The hardware test
 
 **After a build: only what it changed, and what failed or is in doubt** (its row in
-[TEST-LOG.md](TEST-LOG.md) and [HANDOFF.md](HANDOFF.md#to-try-on-the-800) name it). What a
+[TEST-LOG.md](TEST-LOG.md) and [HANDOFF.md](HANDOFF.md) name it). What a
 real machine has shown working needs no retest. **The whole list is for a release.** Write down anything
 odd, even if a second try passes, and in which order things were started.
 

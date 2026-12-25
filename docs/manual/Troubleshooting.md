@@ -59,11 +59,11 @@ fire, to go on).
 | `A8V: bad header or record` (v0.3: `A8V: not NTSC APAC`) | A picture mode other than APAC, or a header or first record the cart can't play (no records, no sound rate, a first picture missing): a damaged file or another program's. On v0.3 also a PAL file |
 | `Not an iNES file`, `NES file too short`, `NES file is wrong size` | Not a NES cartridge's file, or a damaged one |
 | `NES file has a trainer` | 512 bytes of extra code before the game: not supported |
-| `NES: mapper not supported` (v0.3.22: `NES: mapper 0 1 2 3 4 7 66 only`), `NES: ROM sizes wrong for mapper` | A cartridge the cart can't play ([NES Games](NES-Games.md#cartridge-types)), or a header with a wrong number |
+| `NES: mapper not supported` (v0.3.22: `NES: mapper 0 1 2 3 4 7 66 only`), `NES: ROM sizes wrong for mapper` | A cartridge the cart can't play ([NES cartridges](Console-Games.md#nes-cartridges)), or a header with a wrong number |
 | `GB: file too short`, `GB: bad header checksum`, `GB: size not as its header says` | Not a Game Boy cartridge's file, or a damaged one |
 | `GB: for Game Boy Color only` | The game doesn't run on a plain Game Boy, which is what the cart plays |
-| `GB: cartridge not supported` | A mapper that the cart doesn't have: MBC6, MBC7, TAMA5, the camera ([Game Boy Games](Game-Boy-Games.md#games)) |
-| `SMS: not a cartridge's size` | Not a Master System cartridge's file, or a damaged one ([Master System Games](Master-System-Games.md#messages)) |
+| `GB: cartridge not supported` | A mapper that the cart doesn't have: MBC6, MBC7, TAMA5, the camera ([Game Boy cartridges](Console-Games.md#game-boy-cartridges)) |
+| `SMS: not a cartridge's size` | Not a Master System cartridge's file, or a damaged one: a cartridge is a multiple of 8K. Some old files have 512 bytes of a copier's in front |
 | `Not a 2600 cartridge's size` | No 2600 cartridge has the file's size: another machine's file, or a damaged one |
 | `NES: file too big for the cart`, `GB: over 2 MB`, `GB: over 32K of cartridge RAM`, `A26: over 512K`, `SMS: over 1 MB` | Too big for the cart (a NES game: over 1 MB) |
 | `Games need a build with logs` | This firmware was built without the logs (`A8_LOG=0`), and the consoles' games get their controls through them |

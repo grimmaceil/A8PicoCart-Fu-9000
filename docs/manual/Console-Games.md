@@ -1,0 +1,219 @@
+# Games of Other Consoles
+
+Beside the Atari's own software the cart plays cartridge files of four consoles, on
+every machine, 400 to XE: **NES, Game Boy, Atari 2600 and Sega Master System**. Copy
+the files to the drive; RETURN or fire plays one. Whose work the emulators are:
+[Credits and links](#credits-and-links).
+
+## Keys in every game
+
+| Key | What it does |
+|---|---|
+| `ESC` | **Ends the game:** the menu again (the cart's button does too) |
+| `P` | **Pause;** `P` again goes on |
+| `S` | **Swaps the two joystick ports,** as if you swapped the plugs: sticks, triggers and paddles. **Leave a joystick in one port and paddles in the other,** and `S` picks which one plays: no plugging and unplugging (tried with a paddle game on a real Atari). `S` again swaps them back |
+| START | Start. On a 2600 its RESET, which starts most games; on a Master System its PAUSE |
+| SELECT | Select. On a Master System its RESET |
+| SHIFT | Player 1's second button |
+| SPACE | Player 2's second button. While it is held, no other key but SHIFT works |
+
+SHIFT stays player 1's and SPACE player 2's after an `S`. Nothing shows on the screen
+when a key is pressed. What you change lasts until the game ends.
+
+## Keys of one console
+
+| Console | Key | What it does |
+|---|---|---|
+| NES, Master System | `Z` | The aspect view and back: the whole picture at its right width, black at both sides |
+| Game Boy | `Z` | The Game Boy's 144 lines as they are, in the middle of the screen, and back |
+| Game Boy | `-` `=` | Darker, brighter: five steps |
+| Atari 2600 | `L` `R` | The left and the right difficulty switch; both start at B |
+| Atari 2600 | `C` | Colour, or black and white |
+| NES, Master System | `J` `T` `D` | What is in port 1: a joystick (the start), an Atari trak-ball, a driving controller |
+| NES, Master System | `1`-`8` | The trak-ball's or controller's speed: 8, the start, moves on every count; each lower digit needs twice the counts |
+| NES, Master System | CONTROL with `J` `T` `D` `1`-`8` | The same for port 2 |
+
+In a pause, `Z`, `-`, `=`, `L`, `R` and `C` show once `P` goes on. On the Game Boy and the
+2600 only the last key pressed in a pause counts, `S` included.
+
+## Sticks and buttons
+
+| Atari | NES | Game Boy | Atari 2600 | Master System |
+|---|---|---|---|---|
+| Stick | d-pad | d-pad | joystick | d-pad |
+| Trigger | A | A | fire | button 1 (Start in most games) |
+| SHIFT (player 1), SPACE (player 2), a Joy2B+'s button 2 | B | B | second button | button 2 |
+| A Joy2B+'s button 3 | | | third button | |
+| START | Start | Start | RESET | PAUSE |
+| SELECT | Select | Select | SELECT | RESET |
+| Paddles | | | paddles, nothing to switch on | |
+| Players | 2 | 1 (port 1) | 2 | 2 |
+
+- **Joy2B+**, a joystick with more buttons on the paddle lines: not tried on a real one yet.
+- **Trak-ball** (CX22 or CX80, switched to trak-ball) and **driving controller** (CX20): they move
+  the d-pad. Not tried on real ones yet. A Commodore 1351 mouse in its joystick mode is a
+  stick, no key.
+
+## What plays
+
+| | NES | Game Boy | Atari 2600 | Master System |
+|---|---|---|---|---|
+| Files | `.NES` | `.GB`, `.GBC` | `.A26`, `.BIN`, `.ROM` | `.SMS` |
+| Up to | 1 MB | 2 MB | 512K | 1 MB |
+| Picture | grey | four greys | **full colour** | 16 greys |
+| Pictures a second (NTSC) | about 30 | 60 | 60 | about 30 |
+
+- **A file goes by its header** whatever its name: a NES, Game Boy or Master System game called
+  `.BIN` or `.ROM` plays at once. A 2600 file has none: RETURN on its `.BIN` or `.ROM` shows
+  [the type list](The-Menu.md#the-type-list), with `Atari 2600` highlighted for most games.
+- **Not there:** saves (a game's battery RAM is lost at `ESC`), colour but the 2600's, light guns.
+- **Speed:** one frame an Atari field. A game made for NTSC runs a sixth slow on a PAL
+  Atari, one made for PAL a fifth fast on an NTSC one.
+- **Sound:** POKEY plays each console's own voices.
+- **A game that doesn't start** says why: [Messages](Troubleshooting.md#messages).
+
+### NES cartridges
+
+The iNES header's mapper number says which board the game was on.
+
+| Mapper | Board, games |
+|---|---|
+| 0, 1, 2, 3, 4, 7, 66 | NROM, MMC1, UxROM, CNROM, MMC3, AxROM, GxROM: most of what was sold |
+| 9, 10 | MMC2 (Punch-Out), MMC4 |
+| 11, 144 | Color Dreams, Wisdom Tree; Death Race |
+| 34 | BNROM (Deadly Towers), NINA-001 (Impossible Mission II) |
+| 41, 228 | Caltron 6-in-1; Cheetahmen II (Action 52 is over 1 MB: not) |
+| 71, 232 | Camerica (Fire Hawk, Bee 52, Dizzy); the Quattro cartridges |
+| 79, 113, 146 | American Video Entertainment, Sachen |
+| 206 | DxROM, MMC3's forerunner |
+| 47, 118, 119 | MMC3 wired otherwise (Super Spike V'Ball, Goal! Two, Pin-Bot, High Speed) |
+| 64 | Tengen's RAMBO-1 (Klax, Shinobi) |
+| 65, 69 | Irem H3001; Sunsoft FME-7 (Batman: Return of the Joker), without the 5B's sound |
+| 38, 70, 86, 87, 89, 93, 94, 101, 140, 152, 180, 184, 240 | Japanese and Asian boards of one or two chips |
+
+Not there: MMC5 (Castlevania III, Koei's games), Sunsoft-4 (After Burner) and the rest; `.FDS`,
+`.NSF` and `.UNF` files. Klax shows one wrong line near the bottom. An MMC3 game that keeps its
+background's tiles at `$1000` can split its screen on another line than a NES. On an Atari
+mappers 0, 1, 2, 4 and 66 have played; the others in tests on a PC.
+
+### Game Boy cartridges
+
+No mapper, MBC1, MBC2, MBC3 (its clock runs while the game does), MBC5, with up to 32K of RAM.
+Also MBC1 multicarts, MMM01, HuC1, HuC3, Wisdom Tree's and M161, tried only with made-up
+cartridges. A `.GBC` file plays, in grey, if it also runs on a plain Game Boy. The normal view fills 216
+lines: each two Game Boy lines are three here, the made-up one a mix of its neighbours. Not
+there: Color-only games, the link cable, MBC6, MBC7, TAMA5, the camera, changes a game makes
+inside a line.
+
+### Atari 2600 cartridges
+
+The Atari's GTIA has the 2600's own 128 colours: four on a line, a new four on each. The cart
+finds out by size and content which cartridge a file is from (in brackets the emulators' short name):
+
+| Size | Types |
+|---|---|
+| 2K, 4K | Atari 2K and 4K, CommaVid (CV) |
+| 8K | Atari (F8), Parker Bros (E0), M-Network (E7), Amiga Power Play (FC), Activision (FE), Tigervision (3F), UA Limited (UA), EconoBanking (0840), Fotomania (0FA0) |
+| 10K, 12K | Pitfall II (DPC); CBS RAM Plus (FA) |
+| 16K, 32K | Atari (F6, F4), M-Network (E7), Tarzan (JANE), Amiga Power Play (FC), Tigervision (3F) |
+| 64K | Homestar Runner (EF), Dynacom Megaboy (F0), Amiga Power Play (FC), Tigervision (3F) |
+| to 512K | Tigervision (3F), Amiga Power Play (FC) |
+
+The Atari types also with 128 bytes of extra RAM. Not there: a fifth colour in one line (it shows as
+one of the four), the Supercharger, ARM cartridges, 3E, the keypads. In Omega Race SHIFT is the
+second button; CBS's Booster Grip itself doesn't work. Remember doesn't keep a console's game.
+
+### Master System cartridges
+
+Sega's own type, Codemasters' and the 4 PAK's, with up to 16K of RAM; the cart finds out which. All
+192 lines show; the 8 columns at the left edge, which most games leave blank, and about 6 at
+the right don't in the normal view. Not there: Game Gear and SG-1000 games, the paddle, the sports pad,
+the FM sound. Two colours of the same brightness look the same, something that blinks every other
+frame is always there or never, and a few games stay black.
+
+## Credits and links
+
+The full terms of each: [NOTICE](https://github.com/grimmaceil/A8PicoCart-Fu-9000/blob/main/NOTICE).
+
+### NES
+
+- **InfoNES** by Jay Kumogata (Jay's Factory): the NES emulator. Its
+  v0.93J files are under the GNU GPL version 2 (its `readme.html`: "GPL2").
+  His repository, with a later version:
+  https://github.com/jay-kumogata/InfoNES. It is based on pNesX by Racoon,
+  NesterJ and nester by Darren Ranalli, and DarcNES by Alastair Bridgewater.
+- **pico-infones** by Shuichi Takano: InfoNES on the Raspberry Pi Pico
+  (GPL version 3): https://github.com/shuichitakano/pico-infones
+- **pico-infonesPlus** by Frank Hoedemakers and PicoPlus-devel, where the
+  firmware's InfoNES files come from (GPL version 3):
+  https://github.com/PicoPlus-devel/pico-infonesPlus
+- The NES session, the 6502 player, the views over flash and the virtual
+  pad by grimmaceil, developed with Claude (Anthropic). The mappers from
+  the NESdev wiki's pages (https://www.nesdev.org/wiki/Mapper; several of
+  them are Disch's notes); the trak-ball from Atari's CX22 service manual
+  and CX80 manual, the driving controller from the Altirra Hardware
+  Reference Manual (behaviour only).
+
+### Game Boy
+
+All of it is under the MIT licence; what came from where is in the
+firmware's `gb/UPSTREAM.md`.
+
+- **Peanut-GB** by Mahyar Koshkouei: the emulator.
+  https://github.com/deltabeard/Peanut-GB
+- **SameBoy** by Lior Halphon: parts inside Peanut-GB.
+  https://github.com/LIJI32/SameBoy
+- **pico-gameboy** by Ilya Maslennikov: its sound code; the sprites, the
+  window's latch, the VBlank interrupt's delay.
+  https://github.com/xrip/pico-gameboy
+- **minigb_apu / MiniGBS** by Alex Baines and Mahyar Koshkouei: where that
+  sound code comes from. https://github.com/baines/MiniGBS
+- **CrankBoy** by its contributors, Risolvi Productions and Paul Sorensen:
+  the line by table lookup, the covered pixels skipped, the batches.
+  https://github.com/CrankBoyHQ/crankboy-app
+- How the cartridges bank and are told apart, none of their code copied:
+  Pan Docs by the gbdev community (https://gbdev.io/pandocs/), SameBoy,
+  mGBA by Jeffrey Pfau (https://github.com/mgba-emu/mgba), hhugboy
+  (https://github.com/tzlion/hhugboy) and the Mooneye Test Suite by Joonas
+  Javanainen (https://github.com/Gekkio/mooneye-test-suite).
+
+### Atari 2600
+
+- **Pi2600** by Ivan Vettori (GPL version 3): the emulator is this fork's
+  code in its shape, and under its licence.
+  https://github.com/ivanvddr/Pi2600
+- **Stella** by Bradford W. Mott, Stephen Anthony and the Stella Team (GPL
+  version 2 or later): what a 2600 does cycle by cycle, the byte patterns
+  that tell the cartridge boards apart (most of them MESS's), the pictures
+  to compare with. None of its code is copied.
+  https://github.com/stella-emu/stella
+- The sessions, the 6502 player and the picture's code of both machines by
+  grimmaceil, developed with Claude (Anthropic).
+
+### Sega Master System
+
+The emulator is this fork's own code; what came from
+where is in the firmware's `sms/UPSTREAM.md`.
+
+- **A8Pico-CPM** by Juergen Leber (MIT licence): the Z80 is in the shape of
+  its engine, and under its licence.
+  https://github.com/JuergenLeber/A8Pico-CPM
+- **PiSMS** by Ivan Vettori (GPL version 3): the idea of drawing a tile by a
+  table. https://github.com/ivanvddr/PiSMS
+- **Gearsystem** by Ignacio Sanchez (GPL version 3 or later): what happens
+  when in a line, RESET and PAUSE. https://github.com/drhelius/Gearsystem.
+  The rest of the console was written after reading it and PiSMS, and is
+  under GPL version 3.
+- **MAME** by its developers (BSD licence): the picture chip and the
+  cartridge types, read, not copied. https://github.com/mamedev/mame
+- **TotalSMS** by ITotalJustice (MIT licence): to compare with.
+  https://github.com/ITotalJustice/TotalSMS
+- **How a Master System behaves:** Charles MacDonald's document on its picture chip
+  (https://www.smspower.org/uploads/Development/msvdp-20021112.txt) and his
+  display timing (https://www.smspower.org/forums/8161-SMSDisplayTiming);
+  SMS Power! and its authors (https://www.smspower.org/Development/); Maxim's
+  smsbioses (https://github.com/maxim-zhao/smsbioses).
+- **For the Z80's tests alone:** z80 by Nicolas Allemand, superzazu (MIT licence;
+  https://github.com/superzazu/z80), with zexdoc and zexall by Frank D.
+  Cringle and J.G. Harston (GPL version 2 or later); z80emu by Lin Ke-Fong
+  (https://github.com/anotherlin/z80emu).

@@ -19,10 +19,8 @@ slot only (why: [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge
    instead.
 2. **Copy your files to `A8-PICOCART`** from the PC: `.CAR`, `.ROM` and
    `.BIN` (cartridges), `.XEX` (programs), `.ATR`, `.XFD` and `.ATX` (disks),
-   `.CAS` (tapes), `.TXT` (text) and `.A8V` (videos), and games of
-   other consoles: [`.NES`](NES-Games.md), [`.GB`, `.GBC`](Game-Boy-Games.md),
-   [`.A26`, or a 2600's `.BIN`](Atari-2600-Games.md), and
-   [`.SMS`](Master-System-Games.md). You can make folders to sort them.
+   `.CAS` (tapes), `.TXT` (text) and `.A8V` (videos), and [games of
+   other consoles](Console-Games.md): `.NES`, `.GB`, `.GBC`, `.A26` (or a 2600's `.BIN`) and `.SMS`. You can make folders to sort them.
 3. **Eject the drive** on the PC before unplugging the cable: the cart writes
    its file table a moment after the last copy.
 4. **Insert the cart with the Atari switched off.** On an XL or a 400/800,
@@ -34,7 +32,7 @@ slot only (why: [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge
 
 ![The menu after power-on](../../images/manual/menu-root.png)
 
-## The ten things to know
+## The things to know
 
 - **Up/down:** the cursor keys, `-` and `=`, or the stick. **A page on/back:**
   `*` and `+`, or the stick right/left. **Start:** RETURN or fire.
@@ -58,5 +56,7 @@ slot only (why: [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge
 - **Back to the menu** from a game, or **a lock-up**: the cart's reset
   button, then RESET on the Atari twice; only if the menu still doesn't
   come, switch the Atari off and on.
+- **In a game of another console:** `ESC` ends it, `P` pauses, `S` swaps the two
+  joystick ports, paddles too. All its keys: [Games of Other Consoles](Console-Games.md).
 - **A damaged drive:** hold fire on joystick 1 while switching on, then
   press `R` at `Reset flash memory?` (this erases the cart's files).
