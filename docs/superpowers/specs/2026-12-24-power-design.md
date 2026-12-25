@@ -9,9 +9,9 @@ watchdog's reset doesn't. On the PC (USB) nothing is switched off. An access to 
 `gates` run fails if none is off. The review's estimate is 11 mA less; not measured.
 
 **2. The low-voltage test: v0.3.33 with the core at 1.10 V, one build, BIGRAND108 for an hour on the 800.** The core's supply is the one the firmware can lower. The cart runs at
-1.15 V. On the desk at 214 MHz ([measured](../../measurements/2026-12-24-margin-214.txt)) 1.10 V is clean under a load harder than the cart's own and 1.05 V isn't: a stop at 1.05 V
-on the 800 would only show the chip's own limit, 1.10 V is the lowest step that says something. A clean hour at 1.10 V means 50 mV of room with the 800's own bus load and noise:
-the core's supply is ruled out. A stop, where 1.15 V ran clean: the 800 loads the chip harder than anything on the desk, and the supply needs work. Only after BIGRAND108 has run
+1.15 V. On the desk at 214 MHz ([measured](../../measurements/2026-12-24-margin-214.txt)) under a load harder than the cart's own 1.15 V ran clean for 30 minutes, 1.10 V hung
+within 10 and 1.05 V at once; under the cart's own load 1.00 V was still clean (30 s). So at 1.10 V the 800's bus is told apart from the desk's hard load, at 1.05 V it isn't. A clean hour at 1.10 V means 50 mV of room with the 800's own bus load and noise:
+the core's supply is ruled out. A stop, where 1.15 V ran clean: the 800 loads the chip about as hard as the desk's hard load, and 1.15 V has less than 50 mV to spare there: the supply, or the load, needs work. Only after BIGRAND108 has run
 clean at 1.15 V on the 800: before that a failure says nothing.
 The build: the one constant in `atari_cart_clock`, `0x0C` to `0x0B`, and the version `v0.3.33L`; it is not kept in the repository, and not for play.
 
