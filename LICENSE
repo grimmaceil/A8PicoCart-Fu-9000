@@ -31,7 +31,7 @@ The files (each checked against the upstream import, commit fb0b361):
 docs/
     but what docs/manual/ quotes from the original's manual
 
-firmware/README.md
+firmware/README.md  firmware/flash.bat  firmware/flash.ps1
 
 source/Atari Boot ROM/
     banner.asm  banner.inc  cplayer.asm  nplayer.asm  version.inc

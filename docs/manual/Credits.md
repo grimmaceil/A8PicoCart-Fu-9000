@@ -31,6 +31,8 @@ From the original A8PicoCart manual (revision 3, 30/9/2023):
   from the author's own atari-diag-cassettes project (`tools/mkhello.py`,
   MIT). The repository's sample clip is credited in its
   [video/README.md](https://github.com/grimmaceil/A8PicoCart-Fu-9000/blob/main/video/README.md).
+- **The videos' colours:** two measured palettes from the MiSTer Atari800 core, put there by Wojciech
+  Mostowski (the core itself is Mark Watson's): https://github.com/MiSTer-devel/Atari800_MiSTer
 - **Carts over 128K from flash:** the method follows ziggystar12's
   flash-served carts in ascrnet's fork (https://github.com/ascrnet/A8PicoCart,
   PR #1), reimplemented from its description (that code is GPL-3.0; none of

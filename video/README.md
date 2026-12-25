@@ -24,9 +24,9 @@ To make your own: [../tools/a8video/README.md](../tools/a8video/README.md).
 Every `.A8V` file starts with 64 bytes (numbers little-endian), then its
 records. There are two versions, and the cart (`video.c`, firmware v0.3.1)
 plays both, NTSC or PAL: version 1 in mode 1, version 2 in modes 1 and 2,
-its sound packed or not (the released v0.3:
-version 1 NTSC files on NTSC machines only; v0.3.1's player has passed its
-simulations and has not run on a real Atari yet): any other file gets a message in the menu
+its sound packed or not (release v0.3:
+version 1 NTSC files on NTSC machines only). It has played on an NTSC 800 and 800XL,
+on PAL in simulation only. Any other file gets a message in the menu
 (`A8V: a newer version` for a version, a mode or a flag bit the firmware
 doesn't know; `A8V: bad header or record`), never a misread picture. (v0.3.1
 and v0.3.2 don't look at the flags and call mode 2 a bad header; neither was

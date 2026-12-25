@@ -107,9 +107,9 @@ completely.)
 ## Tapes (`.CAS`)
 
 RETURN on a `.CAS` file loads the tape's boot program at once (no tape
-timing) and runs it with BASIC off. Tapes in **one part** load; a tape whose program reads **more parts**
-afterwards has no loader yet. Turbo tapes are refused (`CAS file has turbo
-data`).
+timing, no wait for the leader) and runs it with BASIC off. A tape in **two parts** loads too: when the
+program reads its second part through the computer's own tape routine, the cart answers from the file. A
+program with a tape routine of its own can't load more parts. Turbo tapes are refused (`CAS file has turbo data`).
 
 ## Programs (`.XEX`)
 

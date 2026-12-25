@@ -826,7 +826,7 @@ Every game of a folder at once: the bench's `cores`, below.
 
 ## The Master System's core: `sms/run_sms.sh`
 
-(Branch `sms`, v0.3.S1, an experiment.) Linux/WSL; gcc, the Arm tools, Python 3
+(In the firmware since v0.3.29.) Linux/WSL; gcc, the Arm tools, Python 3
 and Node. The core draws and plays through the NES's hooks (`nes_video.h`), so
 it has a harness of its own, on the PC and as Cortex-M0+ code. No game nor
 anything made from one is in the repository; games are named by their CRC-32.

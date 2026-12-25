@@ -146,7 +146,10 @@ The full terms of each: [NOTICE](https://github.com/grimmaceil/A8PicoCart-Fu-900
   (GPL version 3): https://github.com/shuichitakano/pico-infones
 - **pico-infonesPlus** by Frank Hoedemakers and PicoPlus-devel, where the
   firmware's InfoNES files come from (GPL version 3):
-  https://github.com/PicoPlus-devel/pico-infonesPlus
+  https://github.com/PicoPlus-devel/pico-infonesPlus. Its sampled sound (DMC) follows **Mesen2** by Sour
+  (GPL version 3 or later): https://github.com/SourMesen/Mesen2
+- **Joy2B+** by ascrnet, the joystick with more buttons: read from its published wiring and test
+  program: https://github.com/ascrnet/Joy2Bplus
 - The NES session, the 6502 player, the views over flash and the virtual
   pad by grimmaceil, developed with Claude (Anthropic). The mappers from
   the NESdev wiki's pages (https://www.nesdev.org/wiki/Mapper; several of

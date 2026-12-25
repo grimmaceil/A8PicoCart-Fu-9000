@@ -157,7 +157,26 @@ tests/ghdl/tb_vplayer.vhd: from the same core's bench, itself from Mark
 rp2040js, (c) 2021 Uri Shaked, MIT, https://github.com/wokwi/rp2040js, with
     the RP2040's boot ROM, Raspberry Pi, BSD-3-Clause (section 9): tests/sim/vendor/, for
     the tests only.
-video/SAMPLE.A8V: a clip that belongs to others; video/README.md says whose.
+video/SAMPLE.A8V and SAMPLE GREY.A8V: a clip that belongs to others; video/README.md says whose.
+
+Read or followed, none of their code copied:
+Carts over 128K from flash, the method: ziggystar12's, in ascrnet's fork (GPL
+    version 3), https://github.com/ascrnet/A8PicoCart PR #1.
+How cartridges bank and an Atari behaves: the atari800 emulator's
+    documentation, https://github.com/atari800/atari800; Avery Lee's Altirra
+    Hardware Reference Manual, https://www.virtualdub.org/altirra.html; Peter
+    Dell's Atari 800 notes, https://www.wudsn.com; Atari's service manuals.
+ATX is Jorge Cwik's VAPI format; CAS is Ernest R. Schreurs', read from
+    atari800's documentation and Tomasz Krasuski's A8CAS. An ATR's write
+    protect bit: https://x868k.com/retro/a8/atr.html.
+The Joy2B+ joystick: ascrnet, https://github.com/ascrnet/Joy2Bplus.
+The NES's boards: the NESdev wiki, https://www.nesdev.org/wiki/Mapper.
+The Game Boy's cartridges: Pan Docs, https://gbdev.io/pandocs/; mGBA by
+    Jeffrey Pfau, https://github.com/mgba-emu/mgba; hhugboy,
+    https://github.com/tzlion/hhugboy; the Mooneye Test Suite by Joonas
+    Javanainen, https://github.com/Gekkio/mooneye-test-suite.
+Tools, not in the firmware: MADS by Tomasz Biela,
+    https://github.com/tebe6502/Mad-Assembler; Altirra by Avery Lee.
 
 
 7. This fork's own files: MIT
