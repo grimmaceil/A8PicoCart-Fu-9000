@@ -29,8 +29,11 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
 - **`/TAPE.TXT`:** a tape's session in numbers, written at the next start after the cart's button (not after a power-off).
 
 Gates: `run_tests`, `ram_only`, `stack_room`, an `A8_LOG=0` build pass. `engine_identity` against v0.3.33: 32 of 33 the same; `emulate_atr400_ras` differs in stack slots alone (272
-instructions, compared one by one). The bench 2026-12-25 00:09: `sim` 536 runs, 0 unexpected. Not run: `altirra`, `video`, the consoles' suites. **Never on a real machine:** a hook of the same
-kind did not work on the real 800 and 800XL on 2026-12-01, cause unknown.
+instructions, compared one by one). The bench 2026-12-25 00:09: `sim` 536 runs, 0 unexpected. Not run: `altirra`, `video`, the consoles' suites. A hook of the same kind did not
+work on the real 800 and 800XL on 2026-12-01, cause unknown.
+
+**On the user's 800, 2026-12-25 (cart 3):** it starts (the unused blocks off). **NECROMANCER.CAS loads, "for the very first time"; the diag suite's two-part 8K RAM check runs both parts, for the
+first time too.** Open: Boulder Dash (`1 TEST`), "a little corruption on the screen"; the user thinks of the ANTIC tests (BIGANTIC). Not tried yet: power cuts, the 800XL.
 
 ## v0.3.33: the drive survives a power cut, the unused blocks are off
 
@@ -47,7 +50,8 @@ Gates: `run_tests`, `ram_only`, `stack_room` (216 bytes left, in the drive's for
 ## v0.3.32: two faults of the redone engine, found by the review
 
 **On the user's 800, 2026-12-24 (cart 2): BIGRAND108 about an hour, PASS $1D5 (469 passes), no errors, still running when they looked.** The first run of the
-redone engine on a real machine. v0.3.29 and the released v0.3 had a bad sum or a crash within minutes there on the same day. **On the 800XL, the same evening: BIGRAND108 about 15 minutes, no errors** (the user). Not tried yet: games.
+redone engine on a real machine. v0.3.29 and the released v0.3 had a bad sum or a crash within minutes there on the same day. **On the 800XL, the same evening: BIGRAND108 about 15 minutes, no errors** (the user). Not tried yet: games. **The 800 again, cart 1, 2026-12-25: PASS $197, no errors.** Its ` settle ns` line (744-751 of `/TIMING.TXT`): 0 from the first look at 88 ns on, so the 6502's
+address is in by then; `BC_AT_RAS` samples at 173 ns. ANTIC's own cycles aren't in that measurement.
 
 **Branch `cartclock`, commit `9c01130`, not pushed, md5 `7c842dfa`; not on a cart yet.** **v0.3.30 and v0.3.31 must not go on a cart:**
 
