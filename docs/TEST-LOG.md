@@ -34,9 +34,10 @@ work on the real 800 and 800XL on 2026-12-01, cause unknown.
 
 **On the user's 800, 2026-12-25 (cart 3):** it starts (the unused blocks off). **NECROMANCER.CAS loads, "for the very first time"; the diag suite's two-part 8K RAM check runs both parts, for the
 first time too.** **Open: Boulder Dash.** It
-plays, but "the dug tiles change color and get lines through them, only that tile"; "nothing to do with score and goes away when I move again" (the user). It is NOT the game's sparkle for a
-bonus life ($A57D, $AAB7), as first written here. In Altirra (800, OS B, 48K, the same file, no cart of ours) Rockford stands still for 100 s and nothing changes: the empty tile's four
-characters ($2B00, in RAM) stay 0, the background ($02C8) $20, the picture clean. In a cave ANTIC reads its list, rows and characters from RAM. The cause isn't known.
+plays, but "the dug tiles change color and get lines through them, only that tile"; "nothing to do with score and goes away when I move again" (the user). Not settled: the game has an effect
+that looks just like it, on that tile alone, for 128 frames (2.1 s): random dots in two lines of each of its characters ($AAB7, while $07D0 counts down). It starts with a life won: at 500
+points, at each new thousand ($A58B), after a bonus cave ($B47B), and at no other time. In Altirra (800, OS B, 48K, the same file, no cart of ours), standing still for 100 s at 0 points
+changes nothing; with $07D0 set by hand the picture is what the user describes. Asked with that picture (2026-12-25): is it the same?
 `/TAPE.TXT`: NECROMANCER 133 of 134 records, status $01; the RAM check 67 of 67. All 237 test files equal after the session. Not tried yet: power cuts, the 800XL.
 
 ## v0.3.33: the drive survives a power cut, the unused blocks are off
