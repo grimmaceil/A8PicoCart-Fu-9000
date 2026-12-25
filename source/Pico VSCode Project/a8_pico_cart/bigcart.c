@@ -301,7 +301,7 @@ typedef struct {				// bc8_bank's parameters (bc800.S: P_*)
 	uint32_t *row;				// ... that 8K's row,
 	int32_t copy;				// ... the view's words still to copy,
 	uint32_t word;				// ... four bytes on their way to the buffer)
-	uint32_t smp;				// cycles from the fall to the scan's sample point
+	uint32_t stay;				// the bus cycles another view must still stay before the buffer is its
 	const uint32_t *bank;		// the view the buffer is for
 	int32_t adj;				// the file's header less 16
 	uint32_t amask;				// by data: the $D5xx addresses that count: amask, aval << 8
@@ -310,16 +310,16 @@ typedef struct {				// bc8_bank's parameters (bc800.S: P_*)
 	uint32_t bbst;				// ... the state: $8000's 4K bank, $9000's << 2
 	const uint32_t *pend;		// (its own: a view switched to in this cycle)
 	volatile uint32_t go;		// 0: core 1 waits at its start; ACTIVATE sets it
-	uint32_t save, stay;		// (its own: the fill's state aside and the count while another view than the buffer's is in sight)
+	uint32_t save;				// (its own: the fill's state aside while another view than the buffer's is in sight)
 	uint32_t bbv[16];			// Bounty Bob: its 16 states' views, whole addresses (bc8_view_at), as the switch table's; its
 								// own (its trigger is a read of its $8FF6-$8FF9/$9FF6-$9FF9, never $D5xx), in core 1's bank
 } bc8_bank_t;
 _Static_assert(offsetof(bc8_bank_t, shared) == 4 && offsetof(bc8_bank_t, mask) == 8 && offsetof(bc8_bank_t, comp) == 12 &&
 	offsetof(bc8_bank_t, sel) == 16 && offsetof(bc8_bank_t, cc_hi) == 20 && offsetof(bc8_bank_t, cc_lo) == 24 &&
 	offsetof(bc8_bank_t, end) == 28 && offsetof(bc8_bank_t, buf) == 32 && offsetof(bc8_bank_t, live) == 36 && offsetof(bc8_bank_t, half) == 40 &&
-	offsetof(bc8_bank_t, row) == 44 && offsetof(bc8_bank_t, copy) == 48 && offsetof(bc8_bank_t, word) == 52 && offsetof(bc8_bank_t, smp) == 56 &&
+	offsetof(bc8_bank_t, row) == 44 && offsetof(bc8_bank_t, copy) == 48 && offsetof(bc8_bank_t, word) == 52 && offsetof(bc8_bank_t, stay) == 56 &&
 	offsetof(bc8_bank_t, bank) == 60 && offsetof(bc8_bank_t, adj) == 64 && offsetof(bc8_bank_t, amask) == 68 && offsetof(bc8_bank_t, cntn) == 72 &&
-	offsetof(bc8_bank_t, cnt) == 76 && offsetof(bc8_bank_t, bb) == 80 && offsetof(bc8_bank_t, bbst) == 84 && offsetof(bc8_bank_t, pend) == 88 && offsetof(bc8_bank_t, go) == 92 && offsetof(bc8_bank_t, save) == 96 && offsetof(bc8_bank_t, stay) == 100 && offsetof(bc8_bank_t, bbv) == 104 && sizeof(bc8_bank_t) == 168,
+	offsetof(bc8_bank_t, cnt) == 76 && offsetof(bc8_bank_t, bb) == 80 && offsetof(bc8_bank_t, bbst) == 84 && offsetof(bc8_bank_t, pend) == 88 && offsetof(bc8_bank_t, go) == 92 && offsetof(bc8_bank_t, save) == 96 && offsetof(bc8_bank_t, bbv) == 100 && sizeof(bc8_bank_t) == 164,
 	"bc800.S has bc8_bank_t's offsets in its code");
 _Static_assert(BIGCART_CAR_HEADER == 16 && BIGCART_SECTOR == 512, "the engine has these in its code");
 _Static_assert(BC8_ENV_AT + BC_ENV_SIZE <= BC8_FILL_AT, "the work area fits its 512 bytes");	// (bank 3's RAM right after BC8_END: arena.h's AR_BANK3)
@@ -428,7 +428,7 @@ void bigcart_park(void)
 			// $D5xx: from the scan's sample point to BIGCART_RAS_END before the cycle's end
 			.cc_hi = rvr + 1 - smp, .cc_lo = rvr + 1 - (per - BIGCART_RAS_END),
 			.end = rvr + 1 - per, .buf = cart_ram, .live = (uint32_t *)(void *)&cart_ram[BC8_BUF_BYTES],
-			.smp = smp, .bank = view, .adj = (int32_t)bc_hdr - 16, .amask = t->amask | (uint32_t)t->aval << 8,
+			.bank = view, .adj = (int32_t)bc_hdr - 16, .amask = t->amask | (uint32_t)t->aval << 8,
 			.cntn = t->trig == BC_T_COUNT ? t->map_mask + 1u : 0, .bb = t->trig == BC_T_S4 ? par->bbv : NULL,
 		};
 		for (uint32_t st = 0; par->bb && st < 16; st++)

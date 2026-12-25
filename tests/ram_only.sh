@@ -43,7 +43,7 @@
 # nine); stores GPIO_OE_SET and _CLR, the shared pointer (r5), SysTick's
 # registers, RD4's and RD5's pad control, the buffer, its own view, its own
 # parameters (sp + 40 to 60, the count, Bounty Bob's banks, the view to
-# take up after the fall: 76, 84, 88). No literal is
+# take up after the fall, the fill put aside: 76, 84, 88, 96). No literal is
 # a flash address, the SSI or any other peripheral. Their control: bc_leave,
 # which calls and keeps a stack, must fail both.
 # Run ./build.sh first.
@@ -113,13 +113,13 @@ OTHER = r'(lsls|lsrs|adds|subs|ands|eors|orrs|bics|mvns|negs|muls|tst|cmp|movs|m
 RULES = {
     'read': dict(
         load=[r'ldr\tr[0-367], \[r4, #4\]', r'ldr\tr6, \[sp, #0\]', r'ldr\tr2, \[r3, #40\]', r'ldr\tr7, \[r2(, #0)?\]', r'ldr\tr2, \[r6, #(8|12)\]', r'ldrb\tr2, \[r7, r0\]', r'ldr\tr1, \[pc, #\d+\]'],
-        store=[r'str\tr2, \[r4, #16\]', r'str\tr3, \[r4, #40\]', r'str\tr5, \[r3(, #0)?\]', r'str\tr6, \[r3, #16\]', r'str\tr0, \[r3, #52\]', r'strb\tr0, \[r2, r3\]'],
+        store=[r'str\tr2, \[r4, #16\]', r'str\tr3, \[r4, #40\]', r'str\tr2, \[r3(, #0)?\]', r'str\tr6, \[r3, #16\]', r'strb\tr0, \[r2, r3\]'],
         words={0x02001fff}, once=[r'add\tr0, pc, #\d+', r'mov\tpc, r9', r'mov\tpc, (r11|fp)']),
     'bank': dict(
-        load=[r'ldr\tr[0-3], \[r4, #4\]', r'ldr\tr[0-7], \[sp, #(0|4|8|12|16|20|24|28|32|36|40|44|48|52|56|60|64|68|72|76|80|84|88|92|96|100)]', r'ldr\tr1, \[r[13], #8\]', r'ldr\tr[0-3], \[pc, #\d+\]',
+        load=[r'ldr\tr[0-3], \[r4, #4\]', r'ldr\tr[0-7], \[sp, #(0|4|8|12|16|20|24|28|32|36|40|44|48|52|56|60|64|68|72|76|80|84|88|92|96)]', r'ldr\tr1, \[r[13], #8\]', r'ldr\tr[0-3], \[pc, #\d+\]',
             r'ldr\tr[12], \[r5(, #0)?\]', r'ldmia\tr2!, \{r0, r1\}', r'ldr\tr2, \[r3, (r0|#0|#8)\]', r'ldr\tr1, \[r3(, #0)?\]', r'ldr\tr3, \[r2, r1\]', r'ldr\tr3, \[r3, (r2|#0)\]', r'ldr\tr2, \[r[02], #8\]', r'ldr\tr1, \[r1, #0\]', r'ldr\tr3, \[r1(, #0)?\]',
             r'ldr\tr1, \[r1, r3\]'],	# (Bounty Bob's state's view: its table in the parameters, P_BB + state * 4: v0.3.13)
-        store=[r'str\tr2, \[r4, #(36|40)\]', r'str\tr[1-3], \[r5(, #0)?\]', r'str\tr[0-3], \[sp, #(12|40|44|48|52|60|76|84|88|96|100)]', r'str\tr0, \[r1, #(0|4|8)\]', r'str\tr1, \[r1, #8\]', r'str\tr2, \[r2, #8\]', r'str\tr0, \[r0, #8\]',
+        store=[r'str\tr2, \[r4, #(36|40)\]', r'str\tr[1-3], \[r5(, #0)?\]', r'str\tr[0-3], \[sp, #(12|40|44|48|52|56|60|76|84|88|96)]', r'str\tr0, \[r1, #(0|4|8)\]', r'str\tr1, \[r1, #8\]', r'str\tr2, \[r2, #8\]', r'str\tr0, \[r0, #8\]',
             r'str\tr[01], \[r2, #0\]', r'str\tr3, \[r2, #8\]', r'stmia\tr3!, \{r0, r1\}', r'str\tr3, \[r2, r1\]', r'str\tr2, \[r3, r0\]'],
         words={0x400140d4, 0xe000e010, 0x00ffffff, 0x00e000ff, 0x00002010, 0xfe000010}, once=[r'cpsid\ti', r'add\tr0, pc, #\d+']),
     # the feed's read-ahead (xex_ahead, v0.3.14): GPIO_IN, the inter-core FIFO's status and word, its SysTick, its

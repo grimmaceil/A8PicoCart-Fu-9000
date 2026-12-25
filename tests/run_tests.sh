@@ -71,6 +71,10 @@ for t, size in ((30, 262144), (31, 524288), (32, 1048576), (42, 1048576), (61, 2
     open('%s/BIG%d.CAR' % (sys.argv[1], t), 'wb').write(head + body)
 PY
 "$OUT/mkflashfs" "$HERE/sim/flashfs-big.img" "$OUT/BIG30.CAR" "$OUT/BIG31.CAR" "$OUT/BIG32.CAR" "$OUT/BIG42.CAR" "$OUT/BIG61.CAR" "$OUT/BIG64.CAR" "$OUT/BIG75.CAR" > /dev/null
+# flashfs-rand*.img: BIGRAND of three types, each alone, and its CAR beside it: bcrun='s, whose program stays in a bank long enough for the
+# buffer to fill (the scripted runs switch every few dozen cycles: core 1 never reads the flash in them)
+# (the CARs need MADS, once: MADS=... python tests/mkbigtest.py --rand --types 12,30,108 --out tests/sim; run_all.sh says so if they aren't there)
+for t in 12 30 108; do [ ! -f "$HERE/sim/BIGRAND$t.CAR" ] || "$OUT/mkflashfs" "$HERE/sim/flashfs-rand$t.img" "$HERE/sim/BIGRAND$t.CAR" > /dev/null; done
 # flashfs-x.img: an XEX over the old 128K limit (v0.3.14: an XEX runs from flash, the feed's pages read ahead
 # into the XIP cache by core 1), 135,468 bytes (its last page part of one), each byte BIGPAT of its place, alone
 python3 - "$OUT" <<'PY'

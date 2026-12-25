@@ -2615,10 +2615,16 @@ if (bigOpt && !engine) {
 		} else if (a === 0xe000e014) { c1.rvr = v; c1.falls = 0; c1.fallMax = 0; c1.fallLate = 0; c1.fallAt = []; }
 		return 0;
 	};
-	// (core 1 at the fall: a 400/800's pin S is low for 37 cycles, an XL/XE's PHI2 for 70. Its time set without the
-	// fall, after a step whose flash read ran past it: D0-D7 are let go there, and on a 400/800 by 48 cycles, 200 ns
-	// after PHI2's fall, well before its rise; the next sample point is reckoned from the cycle's length)
-	const FALL_LATE = ras ? 26 : 40, REREF_LATE = ras ? 48 : 40;
+	// (core 1 at the fall: a 400/800's pin S is low for 32 cycles, an XL/XE's PHI2 for 60. Its time set without the
+	// fall, after a step whose flash read ran past it: by 48 cycles, 224 ns, before PHI2's rise at 279 (core 0 has let D0-D7 go at the
+	// fall); the next sample point is reckoned from the cycle's length)
+	const FALL_LATE = ras ? 26 : 40, REREF_LATE = 48;
+	// stay=N: the bus cycles a view stays before the buffer is its (bc800.S, BC8_STAY 2048: movs r3, #8; lsls r3, r3, #8), 255 at most: the
+	// scripts switch every few dozen cycles, so with 8 the fill runs among their switches. In core 1's copy, as it starts
+	const STAY = optNum('stay', 0), stayPatch = () => { for (let a = 0x40000, n = 0; ; a += 2) {
+		if (a >= 0x40000 + c1.hi - c1.lo) { if (n !== 1) throw new Error(`stay=: ${n} places in core 1's code`); return; }
+		if (mcu.sramView.getUint32(a, true) === 0x021b2308) { n++; mcu.sramView.setUint32(a, 0x46c02300 | STAY, true); }
+	} };
 	const isSyst = (a) => c1.cur && a >= 0xe000e010 && a <= 0xe000e01c;
 	const guarded = () => (c1.cur ? c1.on : guard.on);
 	const read16 = mcu.readUint16.bind(mcu), write8 = mcu.writeUint8.bind(mcu), write16 = mcu.writeUint16.bind(mcu), write32 = mcu.writeUint32.bind(mcu);
@@ -2704,6 +2710,7 @@ if (bigOpt && !engine) {
 		if (c1.real && !c1.on) {
 			if (pc >= c1.lo && pc < c1.hi) {
 				c1.on = true; c1.started++;
+				if (STAY) stayPatch();
 				console.log(`  [core 1] reached its entry 0x${pc.toString(16)} at ${(c1.t / 1e6).toFixed(4)} ms (VTOR 0x${c1.core.VTOR.toString(16)}, SP 0x${c1.core.SP.toString(16)}; FIFO words: core 0 wrote ${c1.fifo.w[0]}, read ${c1.fifo.r[0]}; core 1 wrote ${c1.fifo.w[1]}, read ${c1.fifo.r[1]}; core 1 reset ${c1.resets}x, resumed from WFE or reset ${c1.wakes}x)${c1.delay ? `; held there ${c1.delay / 1000} us more (c1delay)` : ''}`);
 				if (pc !== c1.lo) fail(`core 1 started at 0x${pc.toString(16)}, want 0x${c1.lo.toString(16)}`);
 				if (c1.delay) { c1.t += c1.delay; return; }	// (its first instruction once core 0's time is there)
@@ -4167,7 +4174,7 @@ const timingOk = sledOk && readyAt !== null && readyAt <= READY_BY && rd5At !== 
 if (readyAt !== null && readyAt > READY_BY) fail(`menu served at ${(readyAt / 1e6).toFixed(2)}ms, want by ${READY_BY / 1e6}ms`);
 if (rd5At !== null && rd5At > RD5_BY) fail(`RD5 high at ${(rd5At / 1e6).toFixed(2)}ms, want by ${RD5_BY / 1e6}ms`);
 const cpuErr = cpuRun ? cpuRun.errors() : null;
-const cpuOk = !cpuRun || (cpuRun.done && !cpuRun.err && (cpuRun.cut || cpuRun.passes >= optNum('bcrun', 0)) && cpuErr.every((e) => e === 0) && !cpuRun.floats);
+const cpuOk = !cpuRun || (cpuRun.done && !cpuRun.err && (cpuRun.cut || cpuRun.passes >= optNum('bcrun', 0)) && cpuErr.every((e) => e === 0) && !cpuRun.floats && !c1.c0waits);	// (a wait: core 1's flash read ran into core 0's: v0.3.31)
 const ok = cpuRun && cpuRun.replay ? timingOk && cpuRun.passed() && results.readsBad === 0 && results.contention === 0 && results.actionsBad === 0 && (cpuRun.menu || results.pollAnswered)
 	: cpuRun ? timingOk && cpuOk && results.readsBad === 0 && results.contention === 0 && results.actionsBad === 0 && results.pollAnswered
 	: timingOk && (readyOnly || (results.readsBad === 0 && results.contention === 0 && results.actionsBad === 0 && actionsRun === actions && (engine || results.pollAnswered) && results.pollBad === 0 && results.readsOk === 2 * reads));

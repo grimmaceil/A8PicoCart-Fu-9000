@@ -16,15 +16,15 @@
  * together in RAM, the buffer, the RAM itself) less the piece's offset in the 8K. The shared pointer names the view in sight: core 1
  * writes it, core 0 reads it. A read is
  *     byte = view[4 + 2 * ((A + hdr) >> 9) + S5][A]      (S5 high: $8000-$9FFF)
- * and INTERP0 does all of the index: the sample's A0-A12 and S5 are added to its accumulator (the header there already), its result is
- * the word's address. S5 stays in A as bit 25: the words of $8000's row are 0x02000000 less. So every type, 8K or 16K, ROM, buffer or
+ * and INTERP0 does all of the index: the sample's A0-A12 and S5, and the header, go into its accumulator (added here: its own adder,
+ * ACCUM0_ADD, has 24 bits, and S5 is bit 25), its result is the word's address. S5 stays in A as bit 25: the words of $8000's row are 0x02000000 less. So every type, 8K or 16K, ROM, buffer or
  * RAM, takes the same instructions.
  *
  * CORE 0: THE READ LOOP (bc_read; both machines). It looks for nothing: every bus cycle has ONE sample of the address, \at cycles after
  * the poll that sees pin S fall (where the address is in: bigcart.h, BC_AT_RAS, BC_AT_XL), the lookup, the load, the byte. Whether the
  * cycle is the cart's isn't asked: a load for nothing is thrown away, D0-D7's direction is core 1's. From the sample, X the flash's
- * byte (50-52 measured):
- *   ands 1, str 1, ldr 1 (INTERP0), ldr 2 (the word), ldrb X, lsls 1, str 1, the sample's own 1:  8 + X = 60
+ * byte (51-53: 50-52 measured with RX delay 1, the run has 2):
+ *   ands 1, adds 1, str 1, ldr 1 (INTERP0), ldr 2 (the word), ldrb X, lsls 1, str 1, the sample's own 1:  9 + X = 62
  * and 0-2 for the poll. The cycle, from that poll: D0-D7 inputs 5 on (this core sees every fall; core 1 may be in a flash read); the
  * shared pointer \at - 3 on (core 1's store of a switch by data is 17 after the fall at the latest). After the byte: R/W: a write to
  * RAM in the view takes the 6502's byte at the fall; else the polls for pin S.
@@ -73,11 +73,10 @@
 #define IN_ACCUM0	0x00	/* INTERP0, from r3 = SIO + 0x80 */
 #define IN_BASE2	0x10
 #define IN_FULL		0x28
-#define IN_ADD0		0x34
 
 @ =========================================================================
 @ core 0: the read loop: void bc_read(uint32_t **shared, uint32_t hdr, uint32_t at) (hdr: the header + 1024: a view's rows are 4 words
-@ in; at: 13 to 41)
+@ in; at: 19 to 40)
 @ r0 the sample, its A0-A12 and S5; r1 (lr) that mask; r2 the word's address, the byte; r3 (r12) INTERP0; r4 SIO; r5 hdr; r6 the view;
 @ r7 the piece's word; r8 D0-D7; r9 the way into the nops, r11 from a write; sp the shared pointer's address
 	.section	.ram_deferred.bc_read, "ax", %progbits
@@ -98,7 +97,7 @@ bc_read:
 	movs	r0, #0xff
 	lsls	r0, r0, #13
 	mov	r8, r0
-	subs	r2, #13					@ the nops: at less the 13 cycles between the poll and the sample beside them
+	subs	r2, #12					@ the nops: at less the 12 cycles between the poll and the sample beside them
 	lsls	r2, r2, #1
 	adr	r0, .L_view
 	subs	r0, r0, r2
@@ -121,7 +120,6 @@ bc_read:
 	mov	r3, r8
 	str	r3, [r4, #OE_CLR]			@ the cycle is over: D0-D7 inputs
 	mov	r3, r12
-	str	r5, [r3, #IN_ACCUM0]
 	mov	pc, r9
 	.rept	28
 	nop
@@ -132,7 +130,8 @@ bc_read:
 	str	r6, [r3, #IN_BASE2]
 	ldr	r0, [r4, #GPIO_IN]			@ THE SAMPLE
 	ands	r0, r1					@ A0-A12, S5
-	str	r0, [r3, #IN_ADD0]
+	adds	r2, r0, r5
+	str	r2, [r3, #IN_ACCUM0]
 	ldr	r2, [r3, #IN_FULL]			@ where the piece's word is
 	ldr	r7, [r2]
 	ldrb	r2, [r7, r0]			@ the byte (the core waits for the flash)
@@ -183,7 +182,6 @@ bc_read:
 	lsrs	r0, r0, #13				@ D0-D7
 	strb	r0, [r2, r3]
 	mov	r3, r12
-	str	r5, [r3, #IN_ACCUM0]
 	mov	pc, r11					@ (7 cycles later than from .L_fell: 7 nops fewer)
 	.pool
 	.size	bc_read, . - bc_read
@@ -219,7 +217,7 @@ bc_read:
 #define P_ROW		44		/* ... its row, in core 1's own */
 #define P_COPY		48		/* words of the view still to copy, negative */
 #define P_WORD		52		/* four bytes read, on their way to the buffer */
-#define P_SMP		56		/* cycles from the fall, as core 1 has it, to the scan's sample point */
+#define P_STAY		56		/* the bus cycles another view than the buffer's must still stay before the buffer is its */
 #define P_BANK		60		/* the view (in the table) the buffer is for */
 #define P_ADJ		64		/* the file's header less 16: 0 or -16 */
 #define P_AMASK		68		/* by data: the $D5xx addresses that count: amask, aval << 8 */
@@ -230,10 +228,9 @@ bc_read:
 #define P_PEND		88		/* a view switched to in this cycle, to be taken up after its fall (0: none) */
 #define P_GO		92		/* 0: wait (core 1 is started when the cartridge is made ready); not 0: ACTIVATE: go */
 #define P_SAVE		96		/* the fill's state (r11) put aside while another view than the buffer's is in sight */
-#define P_STAY		100		/* ... and the bus cycles that view must still stay before the buffer is its */
 #define BC8_STAY	2048	/* (sf2's music call, a bank away once a frame: 492-787 bus cycles in all); every bus cycle counts but a $D5xx access (.L_sel) */
-#define P_BBV		104		/* Bounty Bob: its 16 states' views, whole addresses as the switch table's (bigcart.h, bc8_view_at) */
-#define P_SIZE		168
+#define P_BBV		100		/* Bounty Bob: its 16 states' views, whole addresses as the switch table's (bigcart.h, bc8_view_at) */
+#define P_SIZE		164
 
 @ D0-D7 outputs, if in the sample r0 a select that counts is low and R/W
 @ high (r1, r2)
@@ -408,7 +405,8 @@ bc_read:
 	BC8_OE
 @ ---- BC8_BUF: one step for the buffer, in a cycle that isn't the cart's ----
 @ r0 = the scan's sample. S4, S5 and CCTL high (and not $x5xx: a bank write
-@ whose CCTL is still to come): core 0 loads nothing in this cycle. Four
+@ whose CCTL is still to come): core 0's load is for nothing, but it is one, and first at the flash (v0.3.31 forgot it: this read, behind it,
+@ ended past the cycle, and the next one, by a clock set late, ran into core 0's: a late byte). Four
 @ bytes from flash, at a (r1): 12 cycles to the read, 12 from its end to the
 @ polls for pin S. (A 400/800 leaves CCTL out of the first test: a $D5xx
 @ access with CCTL low is sent to the polls by the $x5xx test, 13 cycles from
@@ -439,14 +437,9 @@ bc_read:
 	ldr	r2, [sp, #P_END]
 	cmp	r1, r2
 	bhi	.L\name\()_high
-	subs	r2, r2, r1				@ past its end (the read had to wait), by so many cycles: the fall has been.
-	BC8_FELL							@ Its time: now; and what is left to the scan's sample point of this cycle
-	ldr	r1, [sp, #P_SMP]
-	subs	r1, r1, r2
-	ble	2f
-1:	subs	r1, #3					@ (3 cycles a turn)
-	bhi	1b
-2:	b	.L\name\()_smp
+	movs	r2, r1					@ past its end (the read had to wait): as after a step's read in the cart's own cycle
+	BC8_FELL							@ (.L_late3): this cycle's sample and D0-D7, NO step; the polls take its fall
+	b	.L\name\()_late3
 8:	b	.L\name\()_other
 	.if	\xl
 @ ---- an XL/XE: pin S is PHI2, still low at the sample: its rise first, then the polls for its fall. By the time: until 80 cycles after
@@ -741,9 +734,7 @@ bc_read:
 	.endif
 @ (both machines: after a step's flash read in the cart's own cycle, r2 = SysTick before it was set from now)
 .L\name\()_late3:
-	.if	\xl
 	ldr	r3, [sp, #P_BB]			@ (in the wait for the sample below)
-	.endif
 	ldr	r1, [sp, #P_END]
 	subs	r2, r1, r2				@ past the end by so many cycles, then
 	ldr	r1, [sp, #P_CC_HI]
@@ -755,18 +746,14 @@ bc_read:
 	bhi	1b
 	ldr	r0, [r4, #GPIO_IN]
 	BC8_OE
-	.if	\xl
 @ Bounty Bob: this sample to .L_sel, where alone its switches are seen (an access to $8FF6-$9FF9 here was lost
 @ before v0.3.15, and the wrong 4K served from then on: the game's JSR $A001 (STA $8FF6), then LDA $9FF9 run from
-@ RAM, a late step of the fill in a RAM cycle between; the XL/XE alone, found 2026-12-20). .L_sel takes no step
+@ RAM, a late step of the fill in a RAM cycle between; found 2026-12-20 on an XL/XE; a 400/800 comes here too since v0.3.32). .L_sel takes no step
 @ for it, as here. The other types: 2 cycles more here, after D0-D7, long before PHI2's rise: no pin later
 	cmp	r3, #0
 	bne	2f
-	.endif
 	b	.L\name\()_rise
-	.if	\xl
 2:	b	.L\name\()_sel
-	.endif
 @ ---- the steps that read no flash (r1 = the state) ----
 .L\name\()_other:
 	cmp	r1, #16

@@ -12,6 +12,8 @@
 /tests/sim/flashfs.img
 /tests/sim/flashfs-r.img
 /tests/sim/flashfs-big.img
+/tests/sim/flashfs-rand*.img
+/tests/sim/BIGRAND*.CAR
 /tests/sim/flashfs-16.img
 /tests/sim/flashfs-m.img
 /tests/sim/flashfs-t.img

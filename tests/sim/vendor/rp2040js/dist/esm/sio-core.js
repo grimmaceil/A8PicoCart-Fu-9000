@@ -272,11 +272,11 @@ export class RPSIOCore {
                 this.interp0.update();
                 break;
             case INTERP0_ACCUM0_ADD:
-                this.interp0.accum0 += value;
+                this.interp0.accum0 += value & 0xffffff; // 24 bits (the SDK's sio.h, SIO_INTERP0_ACCUM0_ADD_BITS)
                 this.interp0.update();
                 break;
             case INTERP0_ACCUM1_ADD:
-                this.interp0.accum1 += value;
+                this.interp0.accum1 += value & 0xffffff; // 24 bits (the SDK's sio.h, SIO_INTERP0_ACCUM1_ADD_BITS)
                 this.interp0.update();
                 break;
             case INTERP0_BASE_1AND0:
@@ -311,11 +311,11 @@ export class RPSIOCore {
                 this.interp1.update();
                 break;
             case INTERP1_ACCUM0_ADD:
-                this.interp1.accum0 += value;
+                this.interp1.accum0 += value & 0xffffff; // 24 bits (the SDK's sio.h, SIO_INTERP1_ACCUM0_ADD_BITS)
                 this.interp1.update();
                 break;
             case INTERP1_ACCUM1_ADD:
-                this.interp1.accum1 += value;
+                this.interp1.accum1 += value & 0xffffff; // 24 bits (the SDK's sio.h, SIO_INTERP1_ACCUM1_ADD_BITS)
                 this.interp1.update();
                 break;
             case INTERP1_BASE_1AND0:

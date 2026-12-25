@@ -549,8 +549,8 @@ static inline uint32_t bc8_addr(const uint32_t *view, uint32_t hdr, uint32_t hal
 // 4 M byte reads, as many as a 1 MB image gets
 #define BIGCART_PREFLIGHT_PASSES	4
 #define BIGCART_PREFLIGHT_PASSES_BIG	1
-// THE READ LOOP'S SAMPLE (bc800.S, bc_read): so many of those cycles after the poll that sees pin S low. Its byte is on D0-D7 60 later at
-// the latest (62 with the poll). A 400/800: 173 ns, and RASTIME falls 10 ns after PHI2: the 6502's address is in 180 ns after PHI2's fall
+// THE READ LOOP'S SAMPLE (bc800.S, bc_read): so many of those cycles after the poll that sees pin S low. Its byte is on D0-D7 62 later at
+// the latest (64 with the poll). A 400/800: 173 ns, and RASTIME falls 10 ns after PHI2: the 6502's address is in 180 ns after PHI2's fall
 // by its specification; the byte some 490 ns after it, where the user's 800 still takes it (its scan's late edge). An XL/XE: 149 ns: a
 // 6502C's 140, the 800XL's scan clean from 100 on
 #define BC_AT_RAS			37u

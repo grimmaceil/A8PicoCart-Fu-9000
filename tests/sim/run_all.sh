@@ -10,7 +10,7 @@ OLD="${2:-../../build/baseline/a8_pico_cart.uf2}"
 # (rp2040js and the boot ROM are in vendor/rp2040js: no npm install, no download)
 PAL=$(node -e 'console.log(1e9/1773447)')
 # the flash images and pages tests/run_tests.sh makes: every run below needs its own; none may be skipped quietly
-missing=$(for f in flashfs-16.img flashfs-4m.img flashfs-big.img flashfs-f.img flashfs-fam.img flashfs-m.img flashfs-n.img flashfs-pick.img flashfs-r.img flashfs-s.img flashfs-t.img flashfs-x.img flashfs.img reader-page.bin; do [ -f "$f" ] || printf ' %s' "$f"; done)
+missing=$(for f in flashfs-16.img flashfs-4m.img flashfs-big.img flashfs-f.img flashfs-fam.img flashfs-m.img flashfs-n.img flashfs-pick.img flashfs-r.img flashfs-rand12.img flashfs-rand30.img flashfs-rand108.img flashfs-s.img flashfs-t.img flashfs-x.img flashfs.img reader-page.bin; do [ -f "$f" ] || printf ' %s' "$f"; done)
 [ -z "$missing" ] || { echo "run_all.sh: missing$missing: run tests/run_tests.sh first" >&2; exit 2; }
 fails=0
 # job SCRIPT ARGS: one run. BENCH_LIST=1 (tests/bench.py): instead its line, the script and its
@@ -264,11 +264,11 @@ echo "### carts over 128K (bigcart.h; flashfs-big.img, its flash sectors scatter
 # preflight at the fast divider) and ACTIVATE on, against the model of
 # the cartridge. The bus: selects that follow the address (s5clean: the
 # MMU's), address lines that change together (settle=20), valid 100 and
-# 140 ns into the cycle; NTSC and PAL. xip=7: the flash byte's time as
-# measured on the user's board (48-49 cycles). Every read in time (70 ns
+# 140 ns into the cycle; NTSC and PAL. xip=11: the flash byte takes 53 cycles, the
+# board's longest (50-52 measured with RX delay 1, the run has 2; 7, 49 cycles, until v0.3.31: too fast, it hid 4 cycles). Every read in time (70 ns
 # before PHI2 falls), nothing driven in any other cycle, both loops alone
 # in their code, core 0 never waiting for core 1's flash read
-XL8="settle=20 s5clean xip=7"
+XL8="settle=20 s5clean xip=11"
 for t in 30 31 32 42 61 64 75; do
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=$t $XL8 tads=100 maxms=6000
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=$t $XL8 tads=140 maxms=6000
@@ -277,7 +277,7 @@ run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 $XL8 tads=140 
 # control: the address valid only at 260 ns (flash bytes late). And a bus whose address lines wander for 80 ns with the
 # selects garbage too: a control until v0.3.29's polled loop; the timed one (v0.3.30) samples after it and must pass
 run "$NEW" xl expect-fail "$NEWMAP" fs=flashfs-big.img bigcart=42 $XL8 tads=260 maxms=6000
-run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 xip=7 tads=140 maxms=6000
+run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 xip=11 tads=140 maxms=6000
 for t in 1 2 3 8 9 10 11 12 13 14 15 17 18 22 23 24 25 26 27 28 29 33 34 35 36 37 38 39 40 41 43 44 45 46 50 51 52 54 55 56 57 58 67 69 70 104 110 111 rom16 rom32 rom64 rom128; do
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $XL8 tads=100 maxms=6000
 	run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $XL8 tads=140 maxms=6000
@@ -298,9 +298,8 @@ run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 bcreuse maxms=
 # a 400/800 (the same engine: the read loop bc_read8 / bc_read16 on core
 # 0, the bank side bc8_bank on core 1): the user's 800 (pin S low 148 ns, the
 # scan's sample point 53), selects that follow the address, the address
-# valid at 100, 140 and 180 ns; by address 8K and 16K, by data. xip=7:
-# the flash byte's time as phase 0 measured it on the user's board (48-49
-# cycles; the default, 13, is the measurement loop's 55). Every run
+# valid at 100, 140 and 180 ns; by address 8K and 16K, by data. xip=11:
+# the board's longest flash byte (see above). Every run
 # checks the preflight and the loops at the one clock (250 MHz, 1.10
 # V, nothing switches it), the launch line, and that both loops run alone: each
 # PC in its own code, interrupts off, core 0 writing GPIO_OUT only, core
@@ -311,8 +310,17 @@ run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 bcreuse maxms=
 # whatever RD4 read.
 # (There is one build: the engine has its 16K buffer always.)
 # bcrun=N with bcimg=BIGRANDnn.CAR (tests/mkbigtest.py --rand) runs the
-# cartridge's own program on this bus for N passes: hours each, not here
-B8="td=148 delay=53 settle=20 s5clean reset=por xip=7"
+# cartridge's own program on this bus for N passes: hours each. Here its first 60,000 bus cycles, which have the buffer's fill in them
+# (2,048 after the first switch on): 16K and 8K banks, an XEGS, an XL/XE. (v0.3.31 jammed at 18,447 and passed all else here)
+for t in 30 12 108; do run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-rand$t.img bigcart=$t bcimg=BIGRAND$t.CAR bcrun=1 bcmax=60000 td=148 delay=53 settle=20 s5clean reset=por tads=180 xip=11; done
+run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-rand30.img bigcart=30 bcimg=BIGRAND30.CAR bcrun=1 bcmax=60000 settle=20 s5clean tads=140 xip=11
+# ... and the scripts with the fill among their switches (stay=8: the buffer is a view's after 8 bus cycles, not 2,048): a switch in the
+# cycle after a late flash read. 18, Bounty Bob, switches by reading (the first cure of v0.3.31's fault lost its switches on a 400/800)
+for t in 12 18 33 54; do run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $B8 tads=180 stay=8 maxms=6000; done
+run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=180 stay=8 maxms=6000
+for t in 12 18 33; do run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $XL8 tads=140 stay=8 maxms=6000; done
+run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $XL8 tads=140 stay=8 maxms=6000
+B8="td=148 delay=53 settle=20 s5clean reset=por xip=11"
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 $B8 tads=100 maxms=3000
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 $B8 tads=140 maxms=3000
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=75 $B8 tads=180 maxms=4500
