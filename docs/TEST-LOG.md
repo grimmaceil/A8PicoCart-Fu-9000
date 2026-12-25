@@ -21,7 +21,7 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
 
 ## v0.3.35: a disk doesn't start with ESC still in KBCODE
 
-**Branch `cartclock`, commit `259fb3e`, not pushed, md5 `b2c48b01`; on cart 3 2026-12-25 03:17 (their yes; its 252 files the same); not yet run on a machine.** v0.3.34 and one change in the menu: with ESC the last key
+**Branch `cartclock`, commit `259fb3e`, not pushed, md5 `b2c48b01`; on cart 3 2026-12-25 03:17 (their yes; its 252 files the same); on the user's machines the same night: "Mr. Robot works on the 800 but seldom on the 800xl. Everything else worked" (the list: Necromancer and the two-part memory check on the 800XL, a video, Bounty Bob, Pac-Man).** v0.3.34 and one change in the menu: with ESC the last key
 pressed, a disk waits for RETURN (Mr. Robot's missing player, [finding 25](400-800-PORT.md)). `run_tests`, ram_only, stack_room, the A8_LOG=0 build pass, engine_identity 33 of 33; bench: `sim` 536 runs and `video` with
 the consoles 63 runs, 0 unexpected; `altirra` 0 failures in 6 parts. Fable's review: no critical, no important finding.
 **The first Altirra run was void: `build/rom` held v0.3.33's menu, and "menu esc key" failed as it must. v0.3.34's Altirra run had that old menu too, so its "0 failures" say nothing of v0.3.34's own menu; the second run of

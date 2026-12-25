@@ -128,7 +128,7 @@ First v0.3.30's list, on top of [TEST-LOG.md](TEST-LOG.md). Then, not tried yet:
     5. Cart 2, when it is back: a long run of the engine's reads at 214.3/107.1, and why the test program hangs at 240-250 MHz.
   - After a crash in a NES, Game Boy or 2600 game: the cart's button once, five seconds, then the power switch, and `/VIDTRACE.TXT` has the last
     accesses; switching off first loses it. A cartridge writes no record.
-- **Mr. Robot's missing player: found, mended in v0.3.35, on cart 3, the fix not yet tried on a machine; the user confirms: it works started with keys, fails with the stick** (the user, 2026-12-25, v0.3.34, the 800XL). It is the game's pause: ESC was the
+- **Mr. Robot's missing player: found, mended in v0.3.35, on cart 3: it works on the 800, but "seldom on the 800xl" (2026-12-25): that is most likely finding 22, being worked on in `diskvbi`, the last thing before the release; the user confirms: it works started with keys, fails with the stick** (the user, 2026-12-25, v0.3.34, the 800XL). It is the game's pause: ESC was the
   last key before the disk was started with the stick, and POKEY keeps it ([finding 25](400-800-PORT.md#hardware-findings)). Seen in Altirra on both machines, from a
   plain drive too; that ESC was the last key at the user's is a guess. **To ask the user:** when it happens again, press SPACE: the player must appear.
   The menu then asks "Press RETURN" before it starts a disk; the SIO trap is unchanged.
@@ -180,7 +180,7 @@ until we have a good v0.3 build!")
 
 1. **A good v0.3.N first:** v0.3.35 is the candidate (v0.3.34 by the user's word, 2026-12-25, and Mr. Robot's fix), `sim`, `altirra` and `video` clean. **Passed: power cuts on the 800XL (about 13 starts, all 237
    files equal), Archon v1, Blue Max.** Boulder Dash's tunnels were the game's own effect (the user agrees). Failed: Mr. Robot, mended in
-   v0.3.35. The four consoles ran on the 800XL with v0.3.34, 0 underruns (the cart's logs, 2026-12-25). To try: Mr. Robot with the stick after an ESC, the 800XL's tapes, a video, Bounty Bob, Pac-Man. Fixes only; game saves after the release, if the user agrees; what fails is fixed in the next v0.3.N, each through the
+   v0.3.35. The four consoles ran on the 800XL with v0.3.34, 0 underruns (the cart's logs, 2026-12-25). Everything on the list passed with v0.3.35 but Mr. Robot on the 800XL. Fixes only; game saves after the release, if the user agrees; what fails is fixed in the next v0.3.N, each through the
    [gates](DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart) and the user's yes to the flash.
    The build that passes is the one released.
 2. The user's test of that build: [the whole list](HARDWARE-TEST.md#the-whole-list), on the 800, then the 800XL.
