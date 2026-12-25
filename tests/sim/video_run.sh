@@ -110,6 +110,7 @@ cvruns() {
 	$1 tia.a26 18 "15:1=0 18:1=1" machine=ntsc gtia=pal xl key=fire fields=12
 	$1 tia.a26 20 "7:k=0 10:k=28 13:k=12 17:0=FE 20:0=FF" machine=pal key=up fields=14 keys=4:l,7:r,10:c
 	$1 tia.a26 20 "11:k=12 16:2=0 19:2=1" machine=ntsc pause=8 keys=13:c key=fire2 fields=20
+	$1 tia.a26 20 "7:k=3E 17:0=FE 20:0=FF" machine=ntsc key=up2 fields=14 keys=4:s		# (S: port 2's stick is player 1's)
 	$1 pots.a26 18 "3:6=1 3:7=1 15:6=E4 18:6=1" machine=ntsc key=joy2 fields=12		# (a Joy2B+: its two pot lines up from the first read on)
 	$1 pal.a26 20 "17:3=6 20:3=7" machine=pal gtia=ntsc key=start fields=14		# (known as a PAL game by its frame 8: other rows, other hues)
 	$1 3f512k.a26 16 "" machine=ntsc key=shift fields=10		# (512K: banks from all of it)
