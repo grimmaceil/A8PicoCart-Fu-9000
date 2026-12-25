@@ -2527,6 +2527,9 @@ if (bigOpt && !engine) {
 	// the cartridges' own clock: the 1500 MHz VCO / 7 (bigcart.c, bc_clk); the feed's and the menu's 250 MHz
 	const CART_CLK = 1500e6 / 7, clkIs = (hz, want) => Math.abs(hz - want) < 1e5;
 	const XIP_OWN = optNum('xip', 13);
+	// the SSI while the loops run: a cartridge's own setup; the feed's (v0.3.31) is the menu's, 62.5 MHz
+	const runSsi = () => { const [d, y] = xexMode ? [big.normal.baudr, big.normal.dly] : [BIG_DIV, RX_DELAY];
+		return ssi.baudr !== d || ssi.dly !== y || ssi.ssienr !== 1 ? `the loops' SSI: divider ${ssi.baudr}, RX delay ${ssi.dly}, want ${d} and ${y}` : null; };
 	const c1 = { on: false, core: null, t: 0, extra: 0, cur: false, sbase: 0, rvr: 0, flash: 0, waits: 0, c0waits: 0, lo: 0x20040000, hi: 0, bad: 0, reads: 0, writes: 0, ptr: [],
 		pinS: 1, rerefs: 0, rerefMax: 0, rerefLate: 0, rel: 0, relMax: 0, rel100: 0, rel150: 0, x0max: -1, x1min: Infinity, x1max: -1, x1end: -1 };
 	let flashFree = 0;
@@ -2543,7 +2546,7 @@ if (bigOpt && !engine) {
 			big.fast++;
 			big.fastClk = mcu.clkSys; big.fastVreg = (big.vreg >> 4) & 15;
 			if (opts.includes('bcbad') && (Math.imul(big.fast, 2654435761) >>> 24) < 5) { v ^= 0x04; big.bad++; }
-		} else if (big.active) big.slowDuring++;
+		} else if (big.active && !xexMode) big.slowDuring++;
 		return v >>> 0;
 	};
 	// The 400/800 engines (bc800.S), once the cores are in them. Core 0, the read loop: GPIO_IN, RAM and the
@@ -2570,6 +2573,7 @@ if (bigOpt && !engine) {
 		const f = xcFind(address);
 		if (!xc.all && f.hit) {
 			guard.fromCache++;
+			if (xexMode) { const ph = sim.clock.nanos % T; if (!(ph > guard.c0min)) guard.c0min = ph; }
 			if (xexMode && sim.clock.nanos < flashFree) c1.hitWaits = (c1.hitWaits | 0) + 1;	// (a hit waits behind a read on the XIP port)
 			return mcu.flash[address & 0xffffff];
 		}
@@ -2725,7 +2729,7 @@ if (bigOpt && !engine) {
 			endCheck: () => {
 				if (!guard.on || !c1.on) return `the loops never ran: core 0 ${guard.on ? 'in' : 'not in'} ${BT.fn}, core 1 ${c1.on ? 'started' : 'not started'}`;
 				if (big.slowDuring) return `${big.slowDuring} flash reads at the menu's divider after ACTIVATE`;
-				if (ssi.baudr !== BIG_DIV || ssi.dly !== RX_DELAY || ssi.ssienr !== 1) return `the engines' SSI at the end: divider ${ssi.baudr}, RX delay ${ssi.dly}`;
+				if (runSsi()) return runSsi();
 				if (!clkIs(mcu.clkSys, xexMode ? 250e6 : CART_CLK) || ((big.vreg >> 4) & 15) !== 0xc) return `the engines' clk_sys ${mcu.clkSys / 1e6} MHz, VSEL ${(big.vreg >> 4) & 15}: want ${xexMode ? 250 : 214.3} MHz and 12 (1.15 V)`;
 				if (big.flashCode) return 'flash code ran at the fast divider';
 				if (guard.bad || c1.bad) return 'a loop left its code or its memory';
@@ -2884,7 +2888,7 @@ if (bigOpt && !engine) {
 			else for (let i = 0; i < 400; i++) add(idle(i));	// the menu's reboot: the cart's bytes aren't read at once
 		}
 		if (!replayOpt) act(() => {
-			if (ssi.baudr !== BIG_DIV || ssi.dly !== RX_DELAY || ssi.ssienr !== 1) return `the engine's SSI: divider ${ssi.baudr}, RX delay ${ssi.dly}, want ${BIG_DIV} and ${RX_DELAY}`;
+			if (runSsi()) return runSsi();
 			if (!clkIs(mcu.clkSys, xexMode ? 250e6 : CART_CLK) || ((big.vreg >> 4) & 15) !== 0xc) return `the engine's clk_sys ${mcu.clkSys / 1e6} MHz, VSEL ${(big.vreg >> 4) & 15}: want ${xexMode ? 250 : 214.3} MHz and 12 (1.15 V)`;
 			if (!c1.on || !guard.on) return `the loops aren't running: core 0 ${guard.on ? 'in' : 'not in'} ${BT.fn}, core 1 ${c1.on ? 'started' : 'not started'}`;
 			if ((mcu.gpio[RD5].outputValue === true) !== (hi0 || b3on) || (mcu.gpio[RD4].outputValue === true) !== (lo0 || b3on)) return 'RD4/RD5 at the start';
@@ -2912,7 +2916,7 @@ if (bigOpt && !engine) {
 			}
 			act(() => {
 				if (big.slowDuring) return `${big.slowDuring} flash reads at the menu's divider after ACTIVATE`;
-				if (ssi.baudr !== BIG_DIV || ssi.dly !== RX_DELAY) return `the feed's SSI at the end: divider ${ssi.baudr}, RX delay ${ssi.dly}`;
+				if (runSsi()) return runSsi();
 				if (big.flashCode) return 'flash code ran at the fast divider';
 				if (guard.bad || c1.bad) return 'a loop left its code or its memory';
 				if (c1.c0waits) return `core 0 waited ${c1.c0waits} times for core 1's flash read`;
@@ -2920,7 +2924,7 @@ if (bigOpt && !engine) {
 				if (guard.fromFlash) return `core 0 loaded ${guard.fromFlash} of the XEX's bytes past the cache (misses: late)`;
 				return null;
 			});
-			big.switches = () => `the XEX: ${pages} pages, core 1 read ${c1.lines | 0} lines ahead, core 0 ${guard.fromCache} hits and ${guard.fromFlash} misses`;
+			big.switches = () => `the XEX: ${pages} pages, core 1 read ${c1.lines | 0} lines ahead, core 0 ${guard.fromCache} hits and ${guard.fromFlash} misses; core 0's bytes at ${guard.c0min | 0} ns at the earliest, core 1's reads over ${c1.x1end | 0} ns after their cycle's fall at the latest (a cycle ${T | 0})`;
 		}
 		else if (replayOpt) {
 			if (!bcFile) throw new Error('replay= with bigcart=: bcimg=FILE, the image the trace ran (alone in fs=)');
@@ -2928,7 +2932,7 @@ if (bigOpt && !engine) {
 			cpuRun = makeReplay({ model: cartModel(BT.type, BT.size, BIGPAT, ras), from: replayCold(), endCheck: () => {
 				if (!guard.on || !c1.on) return `the loops never ran: core 0 ${guard.on ? 'in' : 'not in'} ${BT.fn}, core 1 ${c1.on ? 'started' : 'not started'}`;
 				if (big.slowDuring) return `${big.slowDuring} flash reads at the menu's divider after ACTIVATE`;
-				if (ssi.baudr !== BIG_DIV || ssi.dly !== RX_DELAY || ssi.ssienr !== 1) return `the engines' SSI at the end: divider ${ssi.baudr}, RX delay ${ssi.dly}`;
+				if (runSsi()) return runSsi();
 				if (!clkIs(mcu.clkSys, xexMode ? 250e6 : CART_CLK) || ((big.vreg >> 4) & 15) !== 0xc) return `the engines' clk_sys ${mcu.clkSys / 1e6} MHz, VSEL ${(big.vreg >> 4) & 15}: want ${xexMode ? 250 : 214.3} MHz and 12 (1.15 V)`;
 				if (big.flashCode) return 'flash code ran at the fast divider';
 				if (guard.bad || c1.bad) return 'a loop left its code or its memory';

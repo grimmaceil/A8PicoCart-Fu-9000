@@ -553,11 +553,10 @@ void feed_XEX_loader(void) __attribute__((noreturn));
 void feed_XEX_loader_ras(void) __attribute__((noreturn));
 void emulate_bank3(int mode) __attribute__((noreturn));
 
-// ACTIVATE, RAM code from here on: the flash at the engines' setup, the cache empty (nothing of another clock or
-// file's time in it), core 1's read-ahead let go, the loop (loop: 0 an XL/XE's, 1 a 400/800's, 2 with bank 3's RAM)
+// ACTIVATE, RAM code from here on: the flash as the menu has it, 62.5 MHz (v0.3.31; at 125 until then, where it loses reads under a
+// hard load), the cache empty (nothing of another file's time in it), core 1's read-ahead let go, the loop (loop: 0 an XL/XE's, 1 a 400/800's, 2 with bank 3's RAM)
 static void BC_RAM(bc_xex_enter)(uint32_t loop, volatile uint32_t *go)
 {
-	bc_ssi(BIGCART_FLASH_DIV, BIGCART_RX_DELAY);
 	xip_ctrl_hw->flush = 1;
 	(void)xip_ctrl_hw->flush;			// (a read waits until it is)
 	*go = 1;
