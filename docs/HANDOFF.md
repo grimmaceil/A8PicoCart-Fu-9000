@@ -6,7 +6,7 @@
 | | |
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`cartclock`** (checked out; its work tree clean): `fu9000` and the cartridge engine redone. It goes back into `fu9000` when the 800 has passed it. `fu9000` = the local `main` = `e64182a`, some 380 commits ahead of GitHub's `main`; **nothing is pushed** |
-| To try next | **v0.3.31**, branch `cartclock`, commit `f1143b5`, md5 `fcd5f348` (`build/a8_pico_cart-v0.3.31.uf2`): the cartridge engine redone (v0.3.30), the XEX and tape feed's flash at 62.5 MHz; not on a cart yet. **Its bench and gates: see [TEST-LOG.md](TEST-LOG.md); run them if it doesn't say passed** |
+| To try next | **v0.3.31**, branch `cartclock`, commit `f1143b5`, md5 `fcd5f348` (`build/a8_pico_cart-v0.3.31.uf2`): the cartridge engine redone (v0.3.30), the XEX and tape feed's flash at 62.5 MHz; not on a cart yet. 516 simulations, 0 unexpected, every gate passes ([TEST-LOG.md](TEST-LOG.md)) |
 | Newest build on `fu9000` | **v0.3.29**, commit `14e2f6b`, UF2 md5 `e60c7d1c`: v0.3.28 (the flash's clock pin at 4 mA, slow edges) with the branch `zoom` merged in: Master System games and the aspect view. State: [TEST-LOG.md](TEST-LOG.md) |
 | On the carts | **Cart 1, the user's:** the released v0.3 (md5 `6bdab837`), 251 files. No console game starts on it: v0.3.30, or v0.3.29, goes on with their yes. **Cart 2:** v0.3.29 in flash, away since 2026-12-24 ([The carts](#the-carts)) |
 | Last builds the user tried | v0.3.29 on the 800 (2026-12-24): `Z` works; a Master System game 8,236 fields, 0 underruns; BIGRAND108 a BAD SUM. Then the released v0.3: a BAD SUM, a crash ([Open](#open)) |
@@ -26,7 +26,7 @@ The user's words, 2026-12-24, for the session after this hand-off. No cart and n
    - A worktree and branch of its own, so the firmware's tree stays still for the bench; agents side by side, each with its own files.
    - One home a fact ([README.md](README.md)); what is superseded goes, git keeps it (name the commit). Measurements, hardware findings, the
      user's decisions, credits and licences stay.
-   - After every step `python .superpowers/tools-2026-12-24/docs26/lnk.py .` (697 links, 0 bad) and `python tests/check_private.py`. Source files
+   - After every step `python .superpowers/tools-2026-12-24/docs26/lnk.py .` (700 links, 0 bad) and `python tests/check_private.py`. Source files
      name these documents too: `git grep -l "400-800-PORT\|TEST-LOG\|atr-400-800"`; `tests/run_tests.sh` and `engine_identity`'s list read some.
    - `engine_identity`'s list of names is the line `L="…"` in `superpowers/plans/2026-12-19-nes-grey-first-build.md`: move it to the script first.
 
@@ -93,7 +93,7 @@ First v0.3.30's list, on top of [TEST-LOG.md](TEST-LOG.md). Then, not tried yet:
     every gate passes. The 400/800 has next to no room when the address comes as late as 180 ns (a flash byte of 54 cycles passes, 56 not; the board's is
     50-52, and 2 more that the simulation leaves out); an XL/XE has 58 and more.
   - **The XEX and tape feed: done in v0.3.31**, the flash at the menu's 62.5 MHz; its loops didn't change. In the simulation a 135 KB file is read whole on both
-    machines, every byte in time, 240 ns to spare. Nothing of the cart runs the flash at 125 MHz any more.
+    machines, every byte in time, 240 ns to spare. Only the USB test `T` still runs the flash at 125 MHz.
   - **NEXT with the user there:**
     1. v0.3.31 or later on cart 1 (their yes). On the 800: BIGRAND108, left running.
     2. `/TIMING.TXT` after it, the line ` settle ns`: pairs of ns after PHI2's fall and the reads whose address still moved after that. Where the zeros
