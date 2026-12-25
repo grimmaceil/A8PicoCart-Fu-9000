@@ -54,8 +54,8 @@ The user's words, 2026-12-24, for the session after this hand-off. No cart and n
 Saved up while they are away (their word, 2026-12-24: "save all your questions like that for when I'm there"). Ask them together when they say they are
 at the PC, not before; add to this list instead of asking.
 
-1. May v0.3.32 go on cart 1, in place of v0.3? Then on the 800 the menu alone first, once: `/TIMING.TXT` gets the settle line. (The first of [the next steps](#open).)
-2. Cart 2: its power off and on (unplugged and plugged in), when they have it again.
+1. (Answered 2026-12-24: v0.3.32 is on cart 2, with the user for the 800; the files on both carts may be moved off and on freely.) When it is back: `/TIMING.TXT`'s settle line.
+2. May cart 1 have v0.3.32 too, once cart 2 has passed on the 800?
 3. One clock for the whole cart: is [the design](superpowers/specs/2026-12-24-one-clock-design.md) right? (It is what they asked for; its work waits for v0.3.32's test on the 800.)
 4. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do). No schematic of this board is on the web
    (searched 2026-12-24); other clones have a plain regulator (an AP2112 on a green one) where a real Pico has a buck-boost.
@@ -244,7 +244,7 @@ and Remember since 2026-12-01.
 | Cart | State |
 |---|---|
 | **1, the user's** (drive `A8-PICOCART`) | the released v0.3; 251 files, compared by md5 after each flash. `\2600`: 103 originals as `.a26` and `HERO.bin`; `\GB`: 36 popular games; `\NES`: nine; `\SMS`: 12. **A new yes for every flash** |
-| **2** (the same drive name, 110 files) | "go ahead and use it for any needed further testing", any version (the user). v0.3.29 in flash; its RAM test program hangs since 2026-12-24 (COM5 is listed and doesn't open), and it "isn't coming back anytime soon" (the user). It needs its power off and on, then v0.3.29 starts by itself. Its drive is backed up |
+| **2** (the same drive name, 110 files) | "go ahead and use it for any needed further testing", any version (the user). **v0.3.32 in flash since 2026-12-24** (their yes), 110 files the same after it; with the user for the test on the 800. Its drive is backed up |
 
 ## Where things are
 
