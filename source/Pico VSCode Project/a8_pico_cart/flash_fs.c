@@ -222,12 +222,11 @@ bool flash_fs_write_FAT_sector(uint16_t fat_sector, const void *buffer)
     return true;
 }
 
+// The sector's bytes are in flash. (Never written is not: it reads as zeros, but a cartridge's sector list wants a slot)
 bool flash_fs_verify_FAT_sector(uint16_t fat_sector, const void *buffer)
 {
-    uint8_t read_buf[512];
-    flash_fs_read_FAT_sector(fat_sector, read_buf);
-    if (memcmp(buffer, read_buf, 512) == 0) return true;
-    return false;
+    uint32_t offset = flash_fs_sector_offset(fat_sector);
+    return offset && memcmp(buffer, (const void *)(XIP_BASE + offset), 512) == 0;
 }
 
 /* Low level flash functions */
