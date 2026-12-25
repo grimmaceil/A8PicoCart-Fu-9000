@@ -12,6 +12,17 @@
 | Last builds the user tried | v0.3.29 on the 800 (2026-12-24): `Z` works; a Master System game 8,236 fields, 0 underruns; BIGRAND108 a BAD SUM. Then the released v0.3: a BAD SUM, a crash ([Open](#open)) |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
 
+## Questions for the user
+
+Saved up while they are away (their word, 2026-12-24: "save all your questions like that for when I'm there"). Ask them together when they say they are
+at the PC, not before; add to this list instead of asking.
+
+1. May the newest build go on cart 1, in place of v0.3? (The first of [the next steps](#open).)
+2. Cart 2: its power off and on (unplugged and plugged in), when they have it again.
+
+**Sessions start in `source\A8PicoCart-NES`:** the user's remote can't change folders. That folder's `CLAUDE.md` points here; every command begins with
+a `cd` to this folder.
+
 ## Scope
 
 One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit computer, 400 to XE.
@@ -63,15 +74,16 @@ First v0.3.30's list, on top of [TEST-LOG.md](TEST-LOG.md). Then, not tried yet:
     the flash at 107.1, by one timed read loop for both machines and every type; everything else runs as before. **Simulated only:** 516 runs, 0 unexpected,
     every gate passes. The 400/800 has next to no room when the address comes as late as 180 ns (a flash byte of 54 cycles passes, 56 not; the board's is
     50-52, and 2 more that the simulation leaves out); an XL/XE has 58 and more.
-  - **NEXT, in this order:**
-    1. The user's yes, then v0.3.30 on cart 1. On the 800: BIGRAND108, left running.
+  - **NEXT without a cart** (the user is away: "just keep working"): the XEX and tape feed, still at 250 MHz with the flash at 125, so the same fault
+    is possible there: the cartridges' clock for it too, its loops' timing again, the simulation, the bench.
+  - **NEXT with the user there:**
+    1. v0.3.30 or later on cart 1 (their yes). On the 800: BIGRAND108, left running.
     2. `/TIMING.TXT` after it, the line ` settle ns`: pairs of ns after PHI2's fall and the reads whose address still moved after that. Where the zeros
        begin the address is in. `BC_AT_RAS` (`bigcart.h`, 37 cycles) is right for 180 ns in the simulation; each 4.7 ns less is a cycle more for the flash.
        Leave 2-3 cycles, then the simulation with `tads=` that number. It is one 800's number: other machines' aren't known.
     3. The 800XL: BIGRAND108, a 16K game, a bank-switching one, Bounty Bob.
     4. Merge `cartclock` into `fu9000`, then `git fetch . fu9000:main`.
-    5. The XEX and tape feed: still 250 MHz and the flash at 125, so the same fault is possible there. This can be done without a cart, in the simulation.
-    6. Cart 2, when it is back: a long run of the engine's reads at 214.3/107.1, and why the test program hangs at 240-250 MHz.
+    5. Cart 2, when it is back: a long run of the engine's reads at 214.3/107.1, and why the test program hangs at 240-250 MHz.
   - After a crash in a NES, Game Boy or 2600 game: the cart's button once, five seconds, then the power switch, and `/VIDTRACE.TXT` has the last
     accesses; switching off first loses it. A cartridge writes no record.
 - **Mr. Robot froze once on the 800** (v0.3.23) and works with v0.3.24; the disk code is
