@@ -88,6 +88,24 @@ const ADDR_MASK = 0x1fff, DATA_SHIFT = 13, CCTL = 21, PIN_S = 22, RW = 23, S4 = 
 // ---- load firmware ----
 const sim = new Simulator();
 const mcu = sim.rp2040;
+// The blocks whose clocks the firmware takes away for the Atari (CLOCKS WAKE_EN0/1, atari_cart_main): on the chip an access to one hangs the bus, here
+// it ends the run. clk_sys's gate is each block's here; the two PLLs' and the memories' are not looked at. "gates": the run fails if none was taken away
+{
+	const at = [[2, 0x4004c], [5, 0x50000], [6, 0x40044], [7, 0x40048], [12, 0x50200], [13, 0x50300], [15, 0x4002c], [17, 0x40050], [20, 0x40060], [22, 0x4005c], [25, 0x4003c], [27, 0x40040],
+		[36, 0x4006c], [39, 0x40034], [41, 0x40038], [42, 0x50110], [3, 0x40030], [8, 0x40014], [8, 0x40018], [10, 0x40064], [11, 0x4001c], [11, 0x40020], [14, 0x40028], [16, 0x40010],
+		[18, 0x4000c], [34, 0x40004], [35, 0x40000], [37, 0x40054], [44, 0x40058], [46, 0x40024]];
+	const ck = mcu.clocks, write = ck.writeUint32.bind(ck);
+	let off = 0;
+	ck.writeUint32 = (offset, value) => {
+		if (offset !== 0xa0 && offset !== 0xa4) return write(offset, value);
+		for (const [bit, addr] of at) if (bit >> 5 === (offset & 4) >> 2 && !(value >>> (bit & 31) & 1)) {
+			const dead = () => { throw new Error(`the firmware touched the block at 0x${addr.toString(16)}000, whose clock it had taken away (PC 0x${mcu.core.PC.toString(16)})`); };
+			const p = mcu.peripherals[addr];
+			p.readUint32 = p.writeUint32 = p.writeUint32Atomic = dead, off++;
+		}
+	};
+	if (opts.includes('gates')) process.on('exit', () => { if (!off) console.log('  FAIL: no unused block was switched off'), process.exitCode = 1; else console.log(`  ${off} unused blocks off`); });
+}
 mcu.logger = new ConsoleLogger(LogLevel.Error);
 const bootromSrc = readFileSync(new URL('./vendor/rp2040js/demo/bootrom.ts', import.meta.url), 'utf8');
 mcu.loadBootrom(new Uint32Array([...bootromSrc.matchAll(/0x[0-9a-f]{8}/g)].map((m) => Number(m[0]))));

@@ -1,0 +1,18 @@
+# Is the board short of power? Less current, and one test on the 800 (2026-12-24)
+
+**The user's question and go-ahead:** the board may be short of power when it works hard; what is unused may be switched off if it starts again without trouble; a low-voltage
+stress test in the Atari can rule power in or out. What is known: [the desk's margins](../../measurements/2026-12-24-margin.txt), the review's report 6.
+
+**1. The unused parts are off** (`atari_cart_main`, v0.3.33). No Atari mode uses USB and its PLL, the ADC, the RTC, UART, SPI, I2C, PIO, DMA, PWM or TBMAN: 15 blocks, by CLOCKS
+WAKE_EN0/1 and the four clocks' enables. Starting again: nothing to do, any reset (power, the button, the watchdog) puts them on; the ring oscillator stays on because the
+watchdog's reset doesn't. On the PC (USB) nothing is switched off. An access to a block without its clock hangs the bus: the bus simulation ends any run that does it, and its
+`gates` run fails if none is off. The review's estimate is 11 mA less; not measured.
+
+**2. The low-voltage test: v0.3.33 with the core at 1.05 V, one build, BIGRAND108 for an hour on the 800.** The core's supply is the one the firmware can lower. The cart runs at
+1.15 V: a clean hour at 1.05 V means 100 mV of room with the 800's own bus load and noise: the core's supply is ruled out. Bad sums or a stop, where 1.15 V ran clean: it is short
+of room there, and it is the supply that needs work. Only after BIGRAND108 has run clean at 1.15 V on the 800: before that a failure says nothing.
+On the desk 1.05 V ran clean at 250 MHz with D0-D7 as the cart drives them; at 214 MHz it has more room, so a failure on the 800 would be the 800's load.
+The build: the one constant in `atari_cart_clock`, `0x0C` to `0x0A`, and the version `v0.3.33L`; it is not kept in the repository, and not for play.
+
+**Not covered:** the board's 3.3 V, which feeds the flash and the pins. The firmware can't lower it, and the chip's own detector watches the core's supply. If the test at 1.15 V
+still shows bad sums, that rail is next: the regulator's marking (the hand-off's question), then a meter on it.

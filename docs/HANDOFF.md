@@ -19,10 +19,9 @@
   minimum unless the read loop loses cycles. 125 and 250 MHz are overclocking and are on their way out. Too slow means fewer cycles, never a faster clock.
 - **The simulation can't show the crash if it is power** (the user): it knows timing, not voltage or noise. A pass there is never evidence that the
   crash is cured; only the 800 is.
-- **The power question, the user's go-ahead 2026-12-24** (after the cartridge review, in a build after v0.3.32): what the cart doesn't use is
-  switched off, if it all comes back without trouble; and a stress test for low voltage in the Atari itself, to settle or rule out power. Plan:
-  a cartridge that reads hard, the chip's own brown-out detector (core voltage), and its temperature diode read by the ADC, whose reference is the
-  3.3 V: a reading that jumps is the 3.3 V sagging (slow sags only; not tried yet).
+- **The power question, the user's go-ahead 2026-12-24**, [design](superpowers/specs/2026-12-24-power-design.md): the 15 blocks no Atari mode uses are off
+  from v0.3.33 on (any reset puts them on). The low-voltage test: once BIGRAND108 has run clean on the 800, the same build with the core at 1.05 V
+  for an hour; clean there, the core's supply is ruled out. The 3.3 V rail the firmware can't lower: the regulator's marking first.
 - **One clock, never switched**, is the user's wish: branch `oneclock`, [its design](superpowers/specs/2026-12-24-one-clock-design.md), work in progress.
 - **A cart is plugged in and hung, the user is away:** no flash, no looking for it, no asking.
 
@@ -36,7 +35,7 @@ The user's words, 2026-12-24, for the session after this hand-off. No cart and n
       file, and the next USB start formats the drive without a word. The windows: the menu's start (`/TIMING.TXT`), a disk's write, 2 s after a
       print, a copy from the PC. With it: `sync_callback` returns nothing (USB may stop answering some 80 minutes after a copy: `return 0;`), and
       `/TIMING.TXT` written only when its line changed.
-   2. **The power question** ([Settled](#settled-read-before-any-talk-of-clocks)): the unused blocks off, the low-voltage test.
+   2. **The power question** ([Settled](#settled-read-before-any-talk-of-clocks)): the code is done, for v0.3.33; the low-voltage test waits for the 800.
    3. Tapes in two parts from flash, then the game saves (both under [Open](#open)).
    4. Small ones, checked by the reviewers only: Bruce Lee (CHKSUM one too low after the trap: report 3, I4); a console game's start runs the cartridge's flash
       check for nothing, 1.3 s a MB (report 4, I1); Klax's line and SMS 78BBB2EC (cures tried on the PC: report 4); RESET inside an XEX (2 bytes: report 5, I1).

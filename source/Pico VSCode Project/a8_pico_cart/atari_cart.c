@@ -46,6 +46,7 @@
 #include "hardware/structs/systick.h"
 #include "hardware/structs/timer.h"
 #include "hardware/clocks.h"
+#include "hardware/pll.h"
 #include "hardware/structs/bus_ctrl.h"
 #include "hardware/structs/xip_ctrl.h"
 #include "hardware/watchdog.h"
@@ -2924,6 +2925,15 @@ void atari_cart_main()
 	// overclocking isn't necessary for most functions - but XEGS carts weren't working without it
 	// I guess we might as well have it on all the time.
 	atari_cart_clock();	// 250 MHz, the one clock from here on
+
+	// What no Atari mode uses goes off: less current, less noise on the supply. Four clocks (the serial blocks', USB's, the
+	// ADC's, the RTC's), USB's PLL, and by its gate every block but those named. An access to one hangs the bus (bus_sim.mjs
+	// ends such a run). Nothing switches them on again but a reset, which does it by itself: power, the cart's button, and the
+	// watchdog, whose reset takes all but the two oscillators: so the ring oscillator, which the chip starts from, stays on
+	clocks_hw->clk[clk_peri].ctrl = clocks_hw->clk[clk_usb].ctrl = clocks_hw->clk[clk_adc].ctrl = clocks_hw->clk[clk_rtc].ctrl = 0;
+	pll_usb_hw->pwr = PLL_PWR_BITS;
+	clocks_hw->wake_en0 = 0xF09D4D19;	// SRAM0-3, SIO, ROSC, ROM, RESETS, PSM, PLL_SYS, PADS, VREG, IO, BUSFABRIC, BUSCTRL, CLOCKS
+	clocks_hw->wake_en1 = 0x702F;		// XOSC, XIP, WATCHDOG, TIMER, SYSINFO, SYSCFG, SRAM5, SRAM4
 
 	// RAM that crt0 left alone to get here sooner (see "Power-on" above)
 	_Static_assert(sizeof(A8PicoCart_rom) == sizeof(boot_rom), "rom.h must be an 8K ROM");

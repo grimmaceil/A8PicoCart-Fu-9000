@@ -23,7 +23,7 @@ echo "### this firmware"
 # RD5 high first thing in main(), and kept high until the menu is served;
 # reset=por: after a power-on the cart measures until 200ms, then serves
 run "$NEW" ras expect-pass "$NEWMAP" rd5by=1 reset=por readyby=300
-run "$NEW" ras expect-pass "$NEWMAP" td=70
+run "$NEW" ras expect-pass "$NEWMAP" td=70 gates
 run "$NEW" ras expect-pass "$NEWMAP" td=130
 run "$NEW" ras expect-pass "$NEWMAP" period="$PAL"
 run "$NEW" ras expect-pass "$NEWMAP" tads=200
