@@ -149,6 +149,9 @@ First v0.3.30's list, on top of [TEST-LOG.md](TEST-LOG.md). Then, not tried yet:
 
 **Next, in the user's order when it comes up**
 
+- **Game saves for the NES, the Game Boy and the Master System** (the user, 2026-12-24: "for all the consoles except 2600"; the 2600's games have none).
+  A game with save RAM: `NAME.SAV` beside it, read at the start, written at ESC once core 1 is stopped (the RAM is whole then: review 4, known
+  fault 2). After the drive map's fix: a save is one more write to a drive that a power cut can lose today.
 - **Tapes in two parts, straight from flash** (asked for 2026-12-24): [the design](superpowers/specs/2026-12-24-tape-loader-design.md): the headers
   say where part 1 ends; the tape stops there and moves a record at a time as the program asks. After the cartridges and the drive map's fix.
 - Videos: one file kind prepared for NTSC and PAL; the picture rate on a PAL machine.
