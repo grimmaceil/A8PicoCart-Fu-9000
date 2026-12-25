@@ -1181,7 +1181,7 @@ cleanup:
             - two operands, once, before core 1 starts: the number of
               drives (the trap takes D1: to Dn: and leaves the others to
               the real SIO bus) and the printer's device ($40, as it is);
-            - the work area ($5C-$99): a routine for each command, while
+            - the work area ($5C-$8C): a routine for each command, while
               the 6502 waits for the status in the fixed part: no data, or
               a copy loop to or from DBUF with the command's addresses and
               length patched in

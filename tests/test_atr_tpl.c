@@ -23,7 +23,7 @@ static int fails = 0, cases = 0;
 #define AW_REWIND	0xD5FB
 #define GO			0xD54D	// AtrIrq.go: STA AW_GO
 #define WORK		0xD55C	// AtrIrq.work
-#define DONE		0xD59A	// AtrIrq.done
+#define DONE		0xD58D	// AtrIrq.done
 #define PDRV		0xD51D	// AtrIrq.pdrv: CMP #1 (the number of drives)
 #define PPRN		0xD517	// AtrIrq.pprn: CMP #$40 (the printer's device)
 #define HEADER		6		// the table's header; the routines' entries follow
@@ -96,6 +96,7 @@ static uint16_t run6502(void)
 		case 0x8D: wr(abs, A); pc += 3; break;						// STA abs
 		case 0x99: wr((uint16_t)(abs + Y), A); pc += 3; break;		// STA abs,Y
 		case 0x85: wr(lo, A); pc += 2; break;						// STA zp
+		case 0x84: wr(lo, Y); pc += 2; break;						// STY zp
 		case 0x65: {												// ADC zp
 			unsigned t = (unsigned)A + rd(lo) + (unsigned)C;
 			A = (uint8_t)t; C = (int)(t >> 8); nz(A); pc += 2;
@@ -247,7 +248,7 @@ static void test_table(void)
 		{ 3, 0x20, "work area smaller than a routine" },
 		{ 4, 0xE8, "the drives operand in the registers" },
 		{ 4, 0x5C, "the drives operand in the work area" },
-		{ 5, 0x99, "the printer operand in the work area" },
+		{ 5, 0x8C, "the printer operand in the work area" },
 		{ 5, 0xFF, "the printer operand outside the code" },
 		{ 5, 0x1E, "one operand for the drives and the printer" },
 		{ HEADER + 8 * 1 + 1, 0x3F, "a routine longer than the work area" },
@@ -255,8 +256,8 @@ static void test_table(void)
 		{ HEADER + 8 * 1 + 2, 0x27, "LDY # operand outside the routine" },
 		{ HEADER + 8 * 1 + 3, 0x26, "buffer address half outside the routine" },
 		{ HEADER + 8 * 2 + 4, 0xFF, "the two-loop read without loop 2's LDY #" },
-		{ HEADER + 8 * 2 + 5, 0x35, "loop 2's buffer address half outside the routine" },
-		{ HEADER + 8 * 2 + 6, 0x36, "sum operand outside the routine" },
+		{ HEADER + 8 * 2 + 5, 0x30, "loop 2's buffer address half outside the routine" },
+		{ HEADER + 8 * 2 + 6, 0x31, "sum operand outside the routine" },
 		{ HEADER + 8 * 1 + 6, 0xFF, "a read without a sum" },
 		{ HEADER + 8 * 3 + 4, 0x10, "the one-loop send with a loop 2" },
 		{ HEADER + 8 * 4 + 7, 1, "entry not ending in 0" },

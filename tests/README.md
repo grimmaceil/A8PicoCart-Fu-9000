@@ -18,7 +18,7 @@ Build first: `./build.sh` (Linux/WSL, Pico SDK 1.5.1) puts `build/a8_pico_cart.u
 | All of these on other machines | [the bench](#the-bench-benchpy) |
 | The built code itself | [RAM only](#ram-only-check-ram_onlysh), [stack](#stack-room-stack_roomsh), [identity](#the-timed-code-against-the-carts-engine_identitypy) |
 
-A part marked "(branch `name`)" came from that branch; all of them are merged but `xl-robot`. What
+A part marked "(branch `name`)" came from that branch; all of them are merged but `xl-robot` (given up). What
 changed in the tests from version to version: [at the end](#what-changed-by-version-history).
 
 ## Unit tests: `run_tests.sh`
@@ -2107,18 +2107,18 @@ at power-on with the cart as the RAM at $8000 (RAMSIZ $A0; $40 on a 16K
   test disk reports exactly those. On an 800 (OS rev. B, SD and DD) and an
   800XL.
 
-- (branch `xl-robot`) the deferred VBI during a fast load (`altirra/vbitest.asm`, "deferred
-  VBI" runs): 160 reads of one sector back to back, with a deferred VBI
-  routine that counts. The OS skips a VBI's deferred part for the whole of
-  an SIO call, so through the trap such a load got it in 0 to 2 of its 41
-  to 50 frames (Mr. Robot's title needs one while its second part loads,
-  and the game crashed without it). The trap's exit waits for the next VBI
-  when one came during a command: the routine must have run in an eighth
-  of the frames or more (it's every second to fourth). Then 8 reads with
-  the VBI off, and 8 with a VBI routine of the program's own that leaves
-  RTCLOK alone: the trap must not wait for a VBI there. On an 800 (OS rev.
-  A and B) and an 800XL, each with three answer times of the model's.
-
+- the deferred VBI during a fast load (`altirra/vbitest.asm`, "deferred VBI"
+  runs): 160 reads of one sector back to back, with a deferred VBI routine that
+  counts. The OS skips a VBI's deferred part for the whole of an SIO call, so
+  through the trap such a load got it in 0 to 6 of its 38 to 48 frames, and Mr.
+  Robot, whose title needs one while its second part loads, crashed. The trap's
+  exit waits for one in every 8th frame: the routine must have run that often.
+  Then 8 reads with the VBI off and 8 with a VBI routine of the program's own,
+  both with RTCLOK stopped at 0: the wait must end by itself. Last, 160 reads of
+  a sector the disk hasn't, with a deferred routine that calls SIO itself: every
+  outer call must come back with its own status (the wait of branch `xl-robot`,
+  inside SIO, failed that in 1 to 40 calls). An 800 with OS rev. A and B and an
+  800XL, each with three answer times of the model's.
 - the cart's reset button (`altirra/resetbutton.py`, "reset button" runs;
   the game is `altirra/resettest.asm`, built as a boot disk, an XEX file
   and a cartridge). The model's button (a write of $B7 to $D7FF, by the

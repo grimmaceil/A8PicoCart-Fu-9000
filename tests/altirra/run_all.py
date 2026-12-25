@@ -132,6 +132,7 @@ import itertools
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import zlib
@@ -2208,6 +2209,40 @@ def main():
               % (name, 'PASS' if not p else 'FAIL', len(r['all_commands']),
                  sum(c[1] in (0x50, 0x57) and c[3] == 0x90 for c in r['all_commands']),
                  r['res'][8] if r['res'] else 0, ', D2: $%02X' % r['res'][31] if r['res'] and atr2 else ''))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
+
+    # the deferred VBI during a fast load (vbitest.asm), at three answer times:
+    # the cart's own, and two that put the reads elsewhere against the frame
+    vbi_atr = None
+    for name, osname, busy in [('%s %s deferred VBI, answer in %d' % (hw, o, busy), o, busy)
+                               for o, hw in (('OS-B NTSC', '800'), ('OS-A NTSC', '800'), ('XL OS', '800XL')) for busy in (25, 500, 1600)]:
+        if osname not in oses or not pick(name):
+            continue
+        if not vbi_atr:
+            vbi_atr, obj, lab = (os.path.join(out, 'vbitest.' + e) for e in ('atr', 'obj', 'lab'))
+            subprocess.run([MADS, os.path.join(HERE, 'vbitest.asm'), '-o:' + obj, '-t:' + lab], check=True, stdout=subprocess.DEVNULL)
+            img = open(obj, 'rb').read().ljust(720 * 128, b'\xE5')
+            open(vbi_atr, 'wb').write(mkatrtest.atr_header(len(img), 128) + img)
+        path, ostype = oses[osname]
+        xl = ostype == 'xl'
+        r = run_altirra.run(a.rom, path, ostype, vbi_atr, mem='64K' if xl else '48K', done=rom_labels(vbi_atr[:-3] + 'rom')['DONE'], frames=1500,
+                            timeout=150, keep=os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name)), hardware='800xl' if xl else '800', basic=xl, busy=busy)
+        res, p = r['res'], []
+        if r['state'] != 'done' or not res or res[0] != ord('V'):
+            p.append('did not finish (%s)' % r['state'])
+        else:
+            for what, frames, n in ('the deferred VBI', res[1], res[2]), ("the deferred VBI's own reads", res[6], res[7]):
+                if n < frames // 8:	# one in every 8th frame
+                    p.append('%s: %d in %d frames of reads, want %d or more' % (what, n, frames, frames // 8))
+            if res[3] != 8 or res[4] != 8 or not res[5]:
+                p.append("%d good reads of 8 with the VBI off, %d with the program's own, which ran %d times" % (res[3], res[4], res[5]))
+            if res[8]:
+                p.append("%d of 160 calls came back with another status than theirs: the deferred VBI's own SIO call was inside them" % res[8])
+            if r['missed']:
+                p.append('%d D1: commands went to the real SIO bus, past the trap' % r['missed'])
+        print('%-48s %s  (%s)' % (name, 'PASS' if not p else 'FAIL', 'deferred VBI %d in %d frames, with SIO %d in %d' % (res[2], res[1], res[7], res[6]) if res else r['state']))
         for x in p:
             print('    ' + x)
         fails += bool(p)

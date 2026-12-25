@@ -135,8 +135,9 @@ First v0.3.30's list, on top of [TEST-LOG.md](TEST-LOG.md). Then, not tried yet:
 
 **Faults known** (first check what a game needs, RAM, OS, BASIC, NTSC or PAL, against the machine it failed on: the user, 2026-12-24)
 
-- **Finding 22:** Mr. Robot can crash to a black screen after START: its own race, a plain drive in Altirra does it too, the trap more often on the XL OS (15 of 44
-  timings, a drive 3 of 22). Start it again. The old fix (branch `xl-robot`) broke Summer Games, why isn't known ([finding 22](400-800-PORT.md#hardware-findings)).
+- **Finding 22:** Mr. Robot crashes to a black screen after the title in most starts on the 800XL (the user, v0.3.35). Mended on branch `diskvbi`, in Altirra only: the
+  trap's exit lets a deferred VBI run in every 8th frame of a load. **To try on both machines: Mr. Robot, several starts, and Summer Games through a disk change into an
+  event**, first on v0.3.35 (no merged build has a Summer Games result written down since 2026-11-29), then on the new build: the old wait broke it and Altirra never showed why ([finding 22](400-800-PORT.md#hardware-findings)).
 - Disks: Ali Baba has never worked, on any build (the user); it replaces the OS's serial interrupt; Bruce Lee's ATX (a duplicate
   sector); Lemmings stops part way on the 800 ([atr-survey.md](atr-survey.md)).
 - `/TIMING.TXT` starts over at 16K. SIC!'s register can't be read back at `$D5xx`.
