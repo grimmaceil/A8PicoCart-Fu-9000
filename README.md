@@ -437,7 +437,8 @@ the 6502 player on the MiSTer core's logic in GHDL, NTSC and PAL
 - NES games: Super Mario Bros 3 on the 800 for 15.8 minutes, no picture late (v0.0.26); Contra, Super
   Mario Bros / Duck Hunt, Tetris, Galaga and Pac-Man too. Game Boy and Atari 2600 games on the 800:
   "Everything is working well" (v0.3.23), the console keys right (v0.3.24).
-- Mr. Robot (a disk) froze once on the 800 with v0.3.23 and works with v0.3.24; the cause isn't known.
+- Mr. Robot (a disk) stands still without its player if ESC was the last key pressed before it started: that is
+  its pause, from a drive too. Press any other key; the menu asks for RETURN first.
 
 Each feature's last result, machine by machine: [docs/400-800-PORT.md](docs/400-800-PORT.md#status).
 

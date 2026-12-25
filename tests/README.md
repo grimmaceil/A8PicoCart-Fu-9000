@@ -1842,6 +1842,10 @@ at power-on with the cart as the RAM at $8000 (RAMSIZ $A0; $40 on a 16K
   then INSERT must show `D1:` left of the name, CLEAR take it away, `>`
   put it back, and RETURN boot the disk. The
   model's menu answers GET_LONG_NAME, ADD_DRIVE and REMOVE_DRIVE for this;
+- with ESC the last key in POKEY's KBCODE and the disk started as the stick does
+  it ("menu esc key", on an 800): no disk command before another key, and "Press
+  RETURN" on the screen; then the disk boots. The run's ROM reads a RAM byte for
+  KBCODE. A ROM without the wait (v0.3.34's) fails it;
 - the menu's timing and diagnostic lines ("menu diagnostics key", on an
   800). They are hidden until `?` (SHIFT and `/`) is pressed in the menu,
   and `?` hides them again (how to read them:

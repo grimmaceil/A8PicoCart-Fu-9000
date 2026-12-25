@@ -173,7 +173,12 @@ used. The 800XL column still waits to be redone with it.)
   wait (`ef32447`, `8ac787fc…`, the user, 2026-11-30): Mr. Robot, Zaxxon,
   Airwolf and Alice in Wonderland are fine, but Summer Games broke on the
   800 and the 800XL**, so the branch isn't merged yet (being fixed).
-  Other disks whose later part failed on the 800XL (#09, #14, #17) were
+- **The missing player** (the user, 2026-12-23 and 2026-12-25) looks
+  like neither, but the game's own pause, entered when ESC was the last key
+  before the disk was started ([finding 25](400-800-PORT.md#hardware-findings);
+  in Altirra, not confirmed on hardware). A plain drive shows both that and
+  the black screen.
+- Other disks whose later part failed on the 800XL (#09, #14, #17) were
   seen with BASIC on; they may be this too, or BASIC.
 
 ## In Altirra: how to read it
