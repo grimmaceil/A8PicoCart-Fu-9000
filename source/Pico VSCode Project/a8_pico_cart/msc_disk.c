@@ -18,6 +18,8 @@
 // whether host does safe-eject
 static bool ejected = false;
 
+// the map's sync, 250 ms after the PC's last write
+static alarm_id_t alarm_id = -1;
 
 // Invoked when received SCSI_CMD_INQUIRY
 // Application fill vendor id, product id and revision with string up to 8, 16, 4 characters respectively
@@ -77,6 +79,10 @@ bool tud_msc_start_stop_cb(uint8_t lun, uint8_t power_condition, bool start, boo
     {
       // unload disk storage
       ejected = true;
+      // the PC says the cart may go once this is answered: what it wrote is in flash first, not 250 ms later
+      if(alarm_id >= 0)
+          cancel_alarm(alarm_id);
+      fatfs_disk_sync();
     }
   }
 
@@ -105,10 +111,10 @@ bool tud_msc_is_writable_cb (uint8_t lun)
 
 // Callback invoked when received WRITE10 command.
 // Process data in buffer to disk's storage and return number of written bytes
-alarm_id_t alarm_id = -1;
 int64_t sync_callback(alarm_id_t id, void *user_data)
 {
    	fatfs_disk_sync();
+   	return 0;	// (not again: the value is the time to the next one)
 }
 
 int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset, uint8_t* buffer, uint32_t bufsize)
@@ -118,11 +124,11 @@ int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset, uint8_t* 
   if(offset != 0) return -1;	
   if(bufsize != SECTOR_SIZE) return -1;	
 
-  uint32_t status = fatfs_disk_write(buffer, lba, 1);
-
   // we need to sync the flash but only do it when activity dies down :-)
+  // (cancelled before the write: a sync, an interrupt's, must not land in the middle of one: one journal)
   if(alarm_id >= 0)
       cancel_alarm(alarm_id);
+  uint32_t status = fatfs_disk_write(buffer, lba, 1);
   alarm_id = add_alarm_in_ms(250, sync_callback, NULL, false);
 
   if(status != 0) return -1;

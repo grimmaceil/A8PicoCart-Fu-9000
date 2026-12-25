@@ -11,8 +11,12 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bus_timing.c" -o "$OUT/te
 # flash_fs.c, the USB drive's sectors in the flash's 4K blocks, on a fake flash
 # (the SDK headers it includes are empty here: the test has what it uses of them)
 mkdir -p "$OUT/sdk/pico" "$OUT/sdk/hardware" && touch "$OUT/sdk/pico/stdlib.h" "$OUT/sdk/hardware/flash.h" "$OUT/sdk/hardware/sync.h"
-gcc -std=c11 -O2 -Wall -Wextra -Werror -Wno-int-to-pointer-cast -I"$FW" -I"$OUT/sdk" "$HERE/test_flash_fs.c" -o "$OUT/test_flash_fs"
+gcc -std=c11 -O2 -Wall -Wextra -Werror -Wno-int-to-pointer-cast -I"$FW" -I"$OUT/sdk" "$HERE/test_flash_fs.c" "$FW/remember.c" -o "$OUT/test_flash_fs"
 "$OUT/test_flash_fs"
+# ... and the drive through a power cut at every flash step, with FatFs and the log line as the cart has them
+gcc -O2 -w -I"$FW/fatfs" -c "$FW/fatfs/ff.c" -o "$OUT/ff.o" && gcc -O2 -w -I"$FW/fatfs" -c "$FW/fatfs/ffunicode.c" -o "$OUT/ffunicode.o"
+gcc -std=c11 -O2 -Wall -Wextra -Werror -Wno-int-to-pointer-cast -I"$FW" -I"$FW/fatfs" -I"$OUT/sdk" "$HERE/test_power_cut.c" "$FW/remember.c" "$OUT/ff.o" "$OUT/ffunicode.o" -o "$OUT/test_power_cut"
+"$OUT/test_power_cut"
 # flash FS image: five files the menu lists, sorted ALPHA.CAR first (CAR, ROM,
 # XEX, and two blank single density ATRs, one with a name longer than the
 # menu's line: the simulation's drivetest). The CAR is an 8K cartridge of

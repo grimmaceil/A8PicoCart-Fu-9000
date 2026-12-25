@@ -324,10 +324,10 @@ SECTIONS
         PROVIDE(__flash_binary_end = .);
     } > FLASH
 
-    /* A8PicoCart: Remember's two flash sectors are at 0x0FE000 and 0x0FF000
-       (remember.h), just below the file system at 1MB (flash_fs.c): the
-       firmware must end before them */
-    ASSERT(__flash_binary_end <= 0x100FE000, "the firmware runs into Remember's flash sectors (remember.h)")
+    /* A8PicoCart: the drive's journal is at 0x0E0000-0x0F0FFF (flash_fs.c),
+       Remember's two flash sectors at 0x0FE000 and 0x0FF000 (remember.h),
+       just below the file system at 1MB: the firmware must end before them */
+    ASSERT(__flash_binary_end <= 0x100E0000, "the firmware runs into the drive's journal (flash_fs.c)")
 
     /* stack limit is poorly named, but historically is maximum heap ptr */
     __StackLimit = ORIGIN(RAM) + LENGTH(RAM);
