@@ -163,11 +163,11 @@ int main(void)
 		run_from((uint16_t)a);
 	// where the OS and programs come in: the cartridge's init and start
 	// addresses, the SIO trap's IRQ and RESET hooks (AtrIrq $D500, AtrReset
-	// $D5C0); the menu's RESET routine is somewhere in the ROM, covered above
+	// $D5BF); the menu's RESET routine is somewhere in the ROM, covered above
 	run_from(init);
 	run_from(start);
 	run_from(0xD500);
-	run_from(0xD5C0);
+	run_from(0xD5BF);
 
 	// ROMs the firmware must not make a sled from
 	static uint8_t bad[RESET_SLED_SIZE], out[RESET_SLED_SIZE];
