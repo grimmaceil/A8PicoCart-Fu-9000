@@ -6,18 +6,36 @@
 | | |
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`cartclock`** (checked out; its work tree clean): `fu9000` and the cartridge engine redone. It goes back into `fu9000` when the 800 has passed it. `fu9000` = the local `main` = `e64182a`, some 380 commits ahead of GitHub's `main`; **nothing is pushed** |
-| To try next | **v0.3.30**, branch `cartclock`, commit `6d2524b`, md5 `31a12c49` (`build/a8_pico_cart-v0.3.30.uf2`): the cartridge engine redone ([Open](#open)); not on a cart yet |
+| To try next | **v0.3.31**, branch `cartclock`, commit `f1143b5`, md5 `fcd5f348` (`build/a8_pico_cart-v0.3.31.uf2`): the cartridge engine redone (v0.3.30), the XEX and tape feed's flash at 62.5 MHz; not on a cart yet. **Its bench and gates: see [TEST-LOG.md](TEST-LOG.md); run them if it doesn't say passed** |
 | Newest build on `fu9000` | **v0.3.29**, commit `14e2f6b`, UF2 md5 `e60c7d1c`: v0.3.28 (the flash's clock pin at 4 mA, slow edges) with the branch `zoom` merged in: Master System games and the aspect view. State: [TEST-LOG.md](TEST-LOG.md) |
 | On the carts | **Cart 1, the user's:** the released v0.3 (md5 `6bdab837`), 251 files. No console game starts on it: v0.3.30, or v0.3.29, goes on with their yes. **Cart 2:** v0.3.29 in flash, away since 2026-12-24 ([The carts](#the-carts)) |
 | Last builds the user tried | v0.3.29 on the 800 (2026-12-24): `Z` works; a Master System game 8,236 fields, 0 underruns; BIGRAND108 a BAD SUM. Then the released v0.3: a BAD SUM, a crash ([Open](#open)) |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
+
+## The next session's work
+
+The user's words, 2026-12-24, for the session after this hand-off. No cart and no user needed:
+
+1. **"Get a code review from Fable ultra high."** An agent with `model: fable`, `effort: xhigh` (Fable is released for this review). The change to review:
+   `git diff e64182a..f1143b5 -- source tests`, the cartridge engine at 214.3 MHz and the feed; it needs the
+   [design](superpowers/specs/2026-12-24-cartridge-engine-214-design.md) and the rules under [How the work is done](#how-the-work-is-done). Read only: check
+   what it finds against the code and the simulation before changing anything. (`/code-review ultra` is another thing, only the user can start it.)
+2. **"Be agentic and figure out how to sort the documents and dedupe, make terse to shorten. Make use of power tools too."** 83 `.md` files, 1.9 MB. The
+   biggest: `400-800-PORT.md` 266K (52K of it the video player, some 80K cartridge engines that are gone), `TEST-LOG.md` 258K, `tests/README.md` 175K,
+   `history/400-800-PORT-to-2026-12-19.md` 89K, `atr-400-800.md` 72K, `README.md` 64K. Known to matter:
+   - A worktree and branch of its own, so the firmware's tree stays still for the bench; agents side by side, each with its own files.
+   - One home a fact ([README.md](README.md)); what is superseded goes, git keeps it (name the commit). Measurements, hardware findings, the
+     user's decisions, credits and licences stay.
+   - After every step `python .superpowers/tools-2026-12-24/docs26/lnk.py .` (697 links, 0 bad) and `python tests/check_private.py`. Source files
+     name these documents too: `git grep -l "400-800-PORT\|TEST-LOG\|atr-400-800"`; `tests/run_tests.sh` and `engine_identity`'s list read some.
+   - `engine_identity`'s list of names is the line `L="…"` in `superpowers/plans/2026-12-19-nes-grey-first-build.md`: move it to the script first.
 
 ## Questions for the user
 
 Saved up while they are away (their word, 2026-12-24: "save all your questions like that for when I'm there"). Ask them together when they say they are
 at the PC, not before; add to this list instead of asking.
 
-1. May the newest build go on cart 1, in place of v0.3? (The first of [the next steps](#open).)
+1. May the newest build (v0.3.31) go on cart 1, in place of v0.3? (The first of [the next steps](#open).)
 2. Cart 2: its power off and on (unplugged and plugged in), when they have it again.
 
 **Sessions start in `source\A8PicoCart-NES`:** the user's remote can't change folders. That folder's `CLAUDE.md` points here; every command begins with
@@ -74,10 +92,10 @@ First v0.3.30's list, on top of [TEST-LOG.md](TEST-LOG.md). Then, not tried yet:
     the flash at 107.1, by one timed read loop for both machines and every type; everything else runs as before. **Simulated only:** 516 runs, 0 unexpected,
     every gate passes. The 400/800 has next to no room when the address comes as late as 180 ns (a flash byte of 54 cycles passes, 56 not; the board's is
     50-52, and 2 more that the simulation leaves out); an XL/XE has 58 and more.
-  - **NEXT without a cart** (the user is away: "just keep working"): the XEX and tape feed, still at 250 MHz with the flash at 125, so the same fault
-    is possible there: the cartridges' clock for it too, its loops' timing again, the simulation, the bench.
+  - **The XEX and tape feed: done in v0.3.31**, the flash at the menu's 62.5 MHz; its loops didn't change. In the simulation a 135 KB file is read whole on both
+    machines, every byte in time, 240 ns to spare. Nothing of the cart runs the flash at 125 MHz any more.
   - **NEXT with the user there:**
-    1. v0.3.30 or later on cart 1 (their yes). On the 800: BIGRAND108, left running.
+    1. v0.3.31 or later on cart 1 (their yes). On the 800: BIGRAND108, left running.
     2. `/TIMING.TXT` after it, the line ` settle ns`: pairs of ns after PHI2's fall and the reads whose address still moved after that. Where the zeros
        begin the address is in. `BC_AT_RAS` (`bigcart.h`, 37 cycles) is right for 180 ns in the simulation; each 4.7 ns less is a cycle more for the flash.
        Leave 2-3 cycles, then the simulation with `tads=` that number. It is one 800's number: other machines' aren't known.

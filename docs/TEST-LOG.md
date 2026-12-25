@@ -19,6 +19,14 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
   [../tests/README.md](../tests/README.md) says what each checks. From v0.3.14 on `xl_identity` shows
   `feed_XEX_loader` DIFF, the cart's own feed: `engine_identity` against the build before pins it.
 
+## v0.3.31: the XEX and tape feed's flash at 62.5 MHz
+
+**Branch `cartclock`, commit `f1143b5`, not pushed, md5 `fcd5f348`; not on a cart yet** (it follows v0.3.30). One line less: the feed keeps the menu's flash clock
+instead of 125 MHz. `ram_only`, `stack_room`, an `A8_LOG=0` build pass; `engine_identity` against v0.3.27: v0.3.30's names and `bc_xex_enter`. The simulator's eight
+XEX runs as they should be. **The whole bench and the other gates: not run yet.**
+
+To try on the 800: v0.3.30's list below, and one XEX, a big one if there is one, and a one-part tape.
+
 ## v0.3.30: the cartridge engine redone at 214.3 MHz
 
 **Branch `cartclock`, commit `6d2524b`, not merged, not pushed, md5 `31a12c49`; not on a cart yet.** v0.3.29 with the cartridges at 214.3 MHz and the flash at
