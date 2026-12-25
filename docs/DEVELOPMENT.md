@@ -319,7 +319,7 @@ Since v0.3.29. How to play them: the README's
   were removed at the merge of `bank3` and `bigcart1`, for RAM.)
 - **`T`, the flash byte test** (`flash_test.c`, from v0.2.2; about 10
   seconds). It measures how one byte is read from flash at the cart's
-  clock (250 MHz) with the big carts' flash divider (2), at RX sample
+  menu clock (250 MHz) with the flash divider 2 (what an XEX runs at; a cartridge from v0.3.30: 214.3 MHz), at RX sample
   delays 1 and 2: 4096 places in the drive's first 4 MB, each compared with
   its word read first at the USB setup, 256 rounds of 4096 reads a line
   (one round if the way reads wrong), each round with interrupts off. A

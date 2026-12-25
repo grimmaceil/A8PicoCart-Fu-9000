@@ -52,6 +52,7 @@ As they were written, by date; each says what was built and what changed since.
 | Print files and the text reader | [2026-11-29](superpowers/specs/2026-11-29-printer-reader-design.md) | |
 | Videos | [2026-11-29](superpowers/specs/2026-11-29-video-player-design.md); [its RAM, 2026-12-19](superpowers/specs/2026-12-19-video-player-ram-design.md) | [the converter](superpowers/plans/2026-11-29-video-converter.md) |
 | Cartridges over 128K | [2026-11-29](superpowers/specs/2026-11-29-bigcart1-design.md); [timing first, 2026-12-01](superpowers/specs/2026-12-01-timing-first-design.md) | |
+| The cartridge engine at 214.3 MHz (v0.3.30) | [2026-12-24](superpowers/specs/2026-12-24-cartridge-engine-214-design.md) | |
 | More cartridge types | [2026-12-07](superpowers/specs/2026-12-07-more-cart-types-design.md) | [2026-12-07](superpowers/plans/2026-12-07-more-cart-types.md) |
 | One engine, one reserved space | [2026-12-07](superpowers/specs/2026-12-07-unified-space-design.md) | |
 | Cartridge files by content, the type list | [2026-12-18](superpowers/specs/2026-12-18-cart-type-pick-design.md) | |

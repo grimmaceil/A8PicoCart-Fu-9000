@@ -5,11 +5,11 @@
 
 | | |
 |---|---|
-| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch `fu9000`. Everything is merged back into it, `release-rc` and the NES version too, and the local `main` follows it (some 300 commits ahead of GitHub's `main`, **not pushed**) |
+| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`cartclock`** (checked out; its work tree clean): `fu9000` and the cartridge engine redone. It goes back into `fu9000` when the 800 has passed it. `fu9000` = the local `main` = `e64182a`, some 380 commits ahead of GitHub's `main`; **nothing is pushed** |
 | To try next | **v0.3.30**, branch `cartclock`, commit `6d2524b`, md5 `31a12c49` (`build/a8_pico_cart-v0.3.30.uf2`): the cartridge engine redone ([Open](#open)); not on a cart yet |
 | Newest build on `fu9000` | **v0.3.29**, commit `14e2f6b`, UF2 md5 `e60c7d1c`: v0.3.28 (the flash's clock pin at 4 mA, slow edges) with the branch `zoom` merged in: Master System games and the aspect view. State: [TEST-LOG.md](TEST-LOG.md) |
-| On the user's cart | **The released v0.3** (md5 `6bdab837`), flashed 2026-12-24 about 16:18 on their word, 251 files the same: BIGRAND108 runs on it on the 800, to PASS $C8 or more ([Open](#open)). No console games start on it: v0.3.29 (`build/a8_pico_cart-v0.3.29.uf2`) goes back after. **The second cart, on USB for any test or build (the user's word): v0.3.29**, 110 files, saved in `.superpowers/cart2-2026-12-24`; the v0.3.21 it had was bad, v0.3.20 too (the user) |
-| Last build the user tried | v0.3.29 on the 800 (2026-12-24): `Z` works; a Master System game 8,236 fields, 0 underruns; BIGRAND108's first BAD SUM at about PASS $5C ([Open](#open)) |
+| On the carts | **Cart 1, the user's:** the released v0.3 (md5 `6bdab837`), 251 files. No console game starts on it: v0.3.30, or v0.3.29, goes on with their yes. **Cart 2:** v0.3.29 in flash, away since 2026-12-24 ([The carts](#the-carts)) |
+| Last builds the user tried | v0.3.29 on the 800 (2026-12-24): `Z` works; a Master System game 8,236 fields, 0 underruns; BIGRAND108 a BAD SUM. Then the released v0.3: a BAD SUM, a crash ([Open](#open)) |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
 
 ## Scope
@@ -42,77 +42,38 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 
 ## To try on the 800
 
+First v0.3.30's list, on top of [TEST-LOG.md](TEST-LOG.md). Then, not tried yet:
+
 1. An `.a26`: RETURN plays it.
 2. `\2600\HERO.bin`: `Atari 2600` is highlighted, RETURN plays it, no second list.
 3. An Atari `.rom` or `.bin` without a header: the suggestion on top, then the most
    common types first.
-4. A NES game you know well, with v0.3.26: the sound as before or better.
 
 ## Open
 
 **To watch**
 
-- **Cartridges and XEX files run the flash at 125 MHz.** The NES sessions did too, until
-  the flash stopped answering in mid-game (SMB3's lock-ups); at 62.5 MHz they ran 15.8
-  minutes clean. If a cartridge or an XEX locks up (a big one first: it reads the most), suspect
-  this first.
-- **BIGRAND108 and a Game Boy game crash alike on the 800** (the user, 2026-12-24): after a while the screen
-  rolls with large random characters, locked; the cart's button changes nothing on the screen, only the
-  power switch helps. BIGRAND108 on v0.3.25, and on v0.3.26 at about PASS $29 (some 5 minutes); on
-  v0.3.25 it also ran to PASS $2A and more. The Game Boy game's build isn't known. **The cause isn't known.**
-  Nobody touched the cart and it sits firmly (the user): not the slot. **The user: be careful with
-  changes, it works well nearly always. No engine is changed for this without evidence.**
-  - The two share no serving code: a cartridge's bytes come from flash at 125 MHz, a console's picture and
-    player from the Pico's RAM, its game from flash at 62.5. They share the Pico's clock, 250 MHz at 1.10 V to
-    v0.3.26 (the SDK's certified setting ends at 200 MHz and 1.15 V), and the start's bus measurement.
-  - **Found 2026-12-24, on the user's Pico on USB** ([measured](measurements/2026-12-24-margin.txt)): at 1.10 V with D0-D7
-    switching hard a core stops within seconds (7 runs of 8), at 1.15 V never (6 runs, 107 s). **v0.3.27 runs at
-    1.15 V, nothing else changed.** The Game Boy player itself, on the same Pico under that load: 4 of 4 games
-    crash at 1.10 V, 4 of 4 run right at 1.15 V. INFERRED that this is the 800's crash: with the cart's own pin drive and
-    nothing plugged in 1.10 V ran clean too. The 800 decides: BIGRAND108 well past PASS $29.
-  - **v0.3.27 on the 800, 2026-12-24: BIGRAND108 past PASS $44 with BAD SUM 2, later 3, then a black screen: 1.15 V isn't
-    the cure.** A bad sum: a bank's own code, run from flash, came back with a wrong result: the 6502 got a wrong byte and lived;
-    a wrong byte in an opcode is the crash. The same evening a Game Boy and a 2600 game ran over 2 minutes each on it, 0 underruns.
-  - **The flash at 125 MHz has 3 to 6 % of room** ([measured](measurements/2026-12-24-margin.txt), the end): clean at 129,
-    broken at 133. `boot2`'s SCLK, 8 mA fast, is too hard: 8 mA slow or 4 mA slow is clean at 138. Under the hard D0-D7 load
-    that only halves the loss at 125; at 62.5 there was none. v0.3.28 has it at 4 mA slow, nothing else; v0.3.29 too.
-    Not measured: the bus side.
-  - **v0.3.Z3 on the 800, 2026-12-24:** one BAD SUM between PASS $17 and $35, then the crash. With v0.3.27's run: a bad sum or a crash
-    about every 20 passes (7 s each). The user: these cartridges worked on v0.3, "find what you broke".
-  - **v0.3 against v0.3.28, compared the same day:** `bc_read8` (BIGRAND108's read loop) the same instructions, `bc_read16` but for a row's
-    size, every timing constant and pad the same (the voltage and SCLK apart); core 1's `bc8_bank` differs in Bounty Bob's part, a view's size
-    and literals; code and data lie at other RAM addresses. `A8_LOG` on or off: both read loops the same. The CAR on the cart is byte for byte
-    the original. The test log has no long BIGRAND108 run on v0.3. v0.3 itself then had one at PASS $1E (below).
-  - **v0.3.29 (SCLK softer) on the 800, 2026-12-24: a BAD SUM seen at PASS $5C; the released v0.3: one seen at $1E.** The passes are when the user
-    looked (their word: "not exact, just when I noticed"): the error came then or before. So no build is shown to be better than another; all have it.
-  - **The flash under the hard load, two carts (2026-12-24;** [measured](measurements/2026-12-24-margin.txt), the end; blocks of 4,096 reads lost, 10-12 s a step):
-
-    | Flash | Cart 1, SCLK as v0.3 / softer | Cart 2, as v0.3 / softer |
-    |---|---|---|
-    | 125 MHz | 27 and 62 of 7,500 / 30 and 42 | 486 of 5,600 / 228 of 6,000 |
-    | 120 MHz | hung (core 240 MHz, softer; not explained) | 133 of 5,900 / - |
-    | 115 MHz | 0 / - | 0 / - |
-    | 108 MHz (the chip's rating) | 0 / - | 0 / 0 |
-
-    So 125 MHz is too fast for both under this load and 115 isn't. The softer SCLK alone is no cure.
-  - **The released v0.3 has the whole fault too** (2026-12-24, the same cart and 800): one BAD SUM seen at PASS $1E, still the only one at $5F, a crash
-    after $70. No bisecting. **A second fault is likely:** the RAM-only test hung twice at 240-250 MHz, 1.15 V, with D0-D7 switching hard (each cart
-    once: USB dead, the watchdog no help; not explained): the core, not the flash. A slower clock helps both.
-  - **THE ENGINE REDONE (the user: "optimize code cycles rather than overclock"; "redo all the timings if it means we get stability"): v0.3.30, branch
-    `cartclock`, not merged, not tried on any cart.** A cartridge runs at 214.3 MHz with the flash at 107.1, everything else as before. One timed read
-    loop for both machines and all types ([design](superpowers/specs/2026-12-24-cartridge-engine-214-design.md)). The simulation: 516 runs, all as they
-    should be; with a flash byte of 54 cycles (the board's 50-52 and 2 the simulation leaves out) a 400/800 still passes with the address at 180 ns,
-    at 56 not; an XL/XE has 58 and more.
-  - **NEXT:** 1. cart 2 (its test program hangs: unplug it, plug it in): a long run of the engine's reads at 214.3/107.1. 2. On the user's word cart 1 and
-    the 800: BIGRAND108, and the new `settle ns` line in `/TIMING.TXT`: where its zeros begin the address is in; `BC_AT_RAS` (`bigcart.h`, 37) comes down to
-    it with 2-3 cycles more: room for the byte. 3. The 800XL. 4. Merge into `fu9000`. 5. The XEX and tape feed, still at 125 MHz.
-  - The button: a jammed 6502 ignores the 800's RESET (hardware findings 12 and 13), whatever the cause.
-  - Measured: the test program alone, 2,700 passes, no error; 94 starts since December, always 139 cycles and
-    sample point 53; on the simulated 800 bus the real firmware runs passes $26 to $2D
-    without an error, the bytes 99 ns before the cycle's end, 75 with the flash 24 ns slower.
-  - The cart after the v0.3.26 crash held no record: a cartridge writes none. A NES, Game Boy or 2600 game
-    does: press the cart's button once, wait five seconds, then the power switch, and `/VIDTRACE.TXT` has
-    the last accesses before the crash; switching off first loses it.
+- **CARTRIDGES CRASH, RARELY, ON THE 800: the work in hand** (the user: "I want it stable"). BIGRAND108 gets a BAD SUM now and then and crashes
+  after minutes: a black screen, or random characters, locked; only the power switch helps. **Every build has it, the released v0.3 too** (2026-12-24: a
+  bad sum seen at PASS $1E, a crash after $70). The pass numbers are when the user looked: never compare builds by them. It is not the slot and not
+  their handling (their word). [Every run, measurement and what is ruled out](history/CRASHES-2026-12-24.md).
+  - **Most likely, not proven:** the flash at 125 MHz. Under a hard load on D0-D7 both carts lose reads at 125, cart 2 at 120 too; neither at 115 or 108
+    ([measured](measurements/2026-12-24-margin.txt)). A second one: the RAM-only test program hung twice, once on each cart, at 240-250 MHz and 1.15 V.
+  - **The answer built: v0.3.30, branch `cartclock`** ([design](superpowers/specs/2026-12-24-cartridge-engine-214-design.md)). A cartridge runs at 214.3 MHz with
+    the flash at 107.1, by one timed read loop for both machines and every type; everything else runs as before. **Simulated only:** 516 runs, 0 unexpected,
+    every gate passes. The 400/800 has next to no room when the address comes as late as 180 ns (a flash byte of 54 cycles passes, 56 not; the board's is
+    50-52, and 2 more that the simulation leaves out); an XL/XE has 58 and more.
+  - **NEXT, in this order:**
+    1. The user's yes, then v0.3.30 on cart 1. On the 800: BIGRAND108, left running.
+    2. `/TIMING.TXT` after it, the line ` settle ns`: pairs of ns after PHI2's fall and the reads whose address still moved after that. Where the zeros
+       begin the address is in. `BC_AT_RAS` (`bigcart.h`, 37 cycles) is right for 180 ns in the simulation; each 4.7 ns less is a cycle more for the flash.
+       Leave 2-3 cycles, then the simulation with `tads=` that number. It is one 800's number: other machines' aren't known.
+    3. The 800XL: BIGRAND108, a 16K game, a bank-switching one, Bounty Bob.
+    4. Merge `cartclock` into `fu9000`, then `git fetch . fu9000:main`.
+    5. The XEX and tape feed: still 250 MHz and the flash at 125, so the same fault is possible there. This can be done without a cart, in the simulation.
+    6. Cart 2, when it is back: a long run of the engine's reads at 214.3/107.1, and why the test program hangs at 240-250 MHz.
+  - After a crash in a NES, Game Boy or 2600 game: the cart's button once, five seconds, then the power switch, and `/VIDTRACE.TXT` has the last
+    accesses; switching off first loses it. A cartridge writes no record.
 - **Mr. Robot froze once on the 800** (v0.3.23) and works with v0.3.24; the disk code is
   the same in both, so the cause isn't known. If it freezes again: the 800 off and on,
   Mr. Robot first; then the same cart in the 800XL
@@ -158,7 +119,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 **Before v0.4 goes out** (the user, 2026-12-23: "maybe get a release out soon", and "don't jump to v0.4
 until we have a good v0.3 build!")
 
-1. **A good v0.3.N first:** v0.3.27 tried on the 800; what fails is fixed in the next v0.3.N, each through the
+1. **A good v0.3.N first:** v0.3.30 is the next to try on the 800; what fails is fixed in the next v0.3.N, each through the
    [gates](DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart) and the user's yes to the flash.
    The build that passes is the one released.
 2. The user's test of that build: [the whole list](HARDWARE-TEST.md#the-whole-list), on the 800, then the 800XL.
@@ -220,18 +181,18 @@ and Remember since 2026-12-01.
 
 | Cart | State |
 |---|---|
-| The one worked with (drive `A8-PICOCART`, `A8-PICONES` until 2026-12-23) | v0.3.25. 244 files, compared by md5 after the flash. `\2600`: 103 originals as `.a26` and `HERO.bin`; `\GB`: 36 popular games, the user's own; `\NES`: nine |
-| The user's other cart | not touched; last known v0.3.21, a diagnostic build. Both carts have the same drive name now: ask if two could be attached |
+| **1, the user's** (drive `A8-PICOCART`) | the released v0.3; 251 files, compared by md5 after each flash. `\2600`: 103 originals as `.a26` and `HERO.bin`; `\GB`: 36 popular games; `\NES`: nine; `\SMS`: 12. **A new yes for every flash** |
+| **2** (the same drive name, 110 files) | "go ahead and use it for any needed further testing", any version (the user). v0.3.29 in flash; its RAM test program hangs since 2026-12-24 (COM5 is listed and doesn't open), and it "isn't coming back anytime soon" (the user). It needs its power off and on, then v0.3.29 starts by itself. Its drive is backed up |
 
 ## Where things are
 
 | What | Where |
 |---|---|
-| Every build that was flashed (UF2, ELF, map) | `Documents\A8PicoCart-builds` |
-| WSL `Ubuntu`: v0.3.26's clean tree, build and gate logs; the reference build | `~/v0326` (`src`, `build`, `gates/`); `~/v0325` |
-| Studies, prototypes, tools of a session (git-ignored) | `.superpowers/sdd/`, `.superpowers/tools-2026-12-23` |
+| Every build that was flashed (UF2, ELF, map) | `Documents\A8PicoCart-builds`; the newest in `build\` too (git-ignored) |
+| WSL `Ubuntu`: v0.3.30's clean tree, build and gate logs; the reference build of `engine_identity` | `~/v0330b` (`src`, `build`, `gates/`); `~/v0327` |
+| Studies, prototypes, tools of a session (git-ignored) | `.superpowers/sdd/`, `.superpowers/tools-2026-12-23`; **`.superpowers/tools-2026-12-24`: the quick build, single runs, margin sweep, trace, flash scripts, the Pico's test programs (its `README.md`)** |
 | Free Game Boy test ROMs; the cores we took from (git-ignored) | `.superpowers/roms/gb` (`SOURCES.md`); `.superpowers/upstream-2026-12-23` |
-| The cart's drive as it was before | `.superpowers/cart-2026-12-23`; the NES folder's `.superpowers/cart-backup-2026-12-21` |
+| The carts' drives as they were | cart 1: `.superpowers/cart-2026-12-23`, `cart-2026-12-24*`; cart 2: `.superpowers/cart2-2026-12-24`; the NES folder's `.superpowers/cart-backup-2026-12-21` |
 | The bench's hosts file | `..\A8PicoCart-release\.superpowers\bench-hosts.json` |
 | `source\A8PicoCart-NES` | the NES version's old repository: merged here in v0.3.22, retired |
 | `..\A8PicoCart-branches` | old branches' worktrees, history |

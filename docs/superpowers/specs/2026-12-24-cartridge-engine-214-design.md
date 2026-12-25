@@ -32,8 +32,14 @@ The input synchronizers stay (the datasheet's advice): 2 cycles that the simulat
 scan's point: its steps must end inside 120 cycles, where they had 140. A step that ended past the fall made the next one late too, and
 writes to $D5xx in cycles on end were lost (the simulation). Its flash read comes behind core 0's load in every cycle.
 
-**`at` from a measurement** (to do): the menu samples the bus at each delay and again where it has surely settled, drives nothing, and
-logs the differences; `at` is the settled point and a margin. It needs the user's machines.
+**`at` from a measurement:** built in v0.3.30 for a 400/800, the measuring only: in every cycle of the menu's scan a look at the bus before the
+step's sample; it counts the reads whose address moved between the two, drives nothing, and logs a line ` settle ns` (`/TIMING.TXT`). In the
+simulation, addresses from 120 to 200 ns after PHI2's fall show to a step of 8 ns. `at` then becomes the settled point and a margin; the
+constants stay until the 800 has said its number. The XL/XE has no such line yet, and needs it less.
+
+**Margins** (simulation, the flash's byte made slower): a 400/800 with the address at 180 ns passes at 54 cycles, fails at 56; an XL/XE at 140 ns
+passes at 58, the slowest tried. Core 0 never waited for core 1.
 
 **Order:** the loop, the simulation at 100, 140 and 180 ns, the whole bench; the second cart (flash, clock, a long run of the engine's
-reads); then the user's 800 and 800XL, on their word. After that the feed.
+reads); then the user's 800 and 800XL, on their word. After that the feed. **State, 2026-12-24:** the loop and the whole bench done (516 runs,
+0 unexpected); the second cart is away, so the 800 comes first.

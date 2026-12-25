@@ -6,6 +6,7 @@ What was true when it was written, newest first. Nothing here is current: that i
 
 | Hand-off | Builds | What |
 |---|---|---|
+| [2026-12-24, the crashes](CRASHES-2026-12-24.md) | v0.3.25-v0.3.29, v0.3 | the cartridges' bad sums and crashes on the 800: every run, the measurements, what is ruled out |
 | [2026-12-23](SESSION-2026-12-23.md) | v0.3.22-v0.3.25 | Game Boy and Atari 2600, more NES boards, known cart headers, the console keys, the type list by commonness; Mr. Robot's freeze; hal9000's slow Altirra; what the scout found on licences |
 | [2026-12-21, NES](SESSION-2026-12-21-NES.md) | v0.0.1-v0.0.26 | the NES version, its own repository until v0.3.22; how it is built, the input side, **the licence question's facts** |
 | [2026-12-21](SESSION-2026-12-21.md) | v0.3.19-v0.3.21 | XEX on the 800 was no fault; the trial merge with the NES version |

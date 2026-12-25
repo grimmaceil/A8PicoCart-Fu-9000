@@ -1294,7 +1294,7 @@ writes, and answers the menu's `$D5DF` command handshake.
     menu answers again at its own divider; the control, the same flash
     with the cart expected to start (`bcwant=run`), must fail;
   - a 400/800 bus (branch `bigcart-800c`: `bc800.S`, the read loop
-    `bc_read8` / `bc_read16` on core 0 and the bank side `bc8_bank` on
+    `bc_read` on core 0 and the bank side `bc8_bank` (an XL/XE's `bc8_bankx`) on
     core 1, **a real one** since `sim-core1-spike`: rp2040js's own second
     core (`sim/vendor/rp2040js`), in the boot ROM from power-on, started by
     the firmware's own launch (`bigcart.c`'s `bc8_word`: the inter-core
@@ -1306,15 +1306,15 @@ writes, and answers the menu's `$D5DF` command handshake.
     1 on rp2040js's one SysTick (shared, counting with core 0's time)
     instead of the script's per-core one; `c1trace`: core 1's FIFO
     writes): the same run at the user's 800's timing
-    (`td=148 delay=53` at the cart's 250 MHz, `s5clean settle=20`): types 42, 30, 61 at 100 and
+    (`td=148 delay=53` at the menu's 250 MHz, `s5clean settle=20`): types 42, 30, 61 at 100 and
     140 ns, 30, 31, 32, 64 and 75 at 140 and 180 ns, the control at 260 ns;
     with `rightslot` 4 with `Big carts: right slot empty` and no SSI
     access. `xip=7`: the flash byte's time as phase 0 measured it on the
     user's board (48-49 cycles); the default, 13, is that measurement
     loop's 55, and the runs at 140 and 180 ns pass with it too. `buf16`
     with the build that has the buffer (`BIGCART_BUF16=1 ./build.sh`).
-    Checked in every run: the preflight, the menu after it and the loops at
-    the one clock, 250 MHz and 1.15 V (the regulator's register), the launch line
+    Checked in every run: the menu at 250 MHz, the preflight and the loops at
+    214.3 (v0.3.30), 1.15 V (the regulator's register), the launch line
     at $D5A0; that both loops **run alone**: each PC in its own code,
     interrupts off, core 0 reading GPIO_IN, RAM and the uncached XIP
     window and writing GPIO_OUT only, core 1 reading GPIO_IN, its SysTick
@@ -1659,15 +1659,15 @@ the check before a big cart starts, `bc_enter` and the engines `bc_run_s5`,
 symbols, so each is one body in the disassembly) while it runs. The
 control: `bigcart_load`, flash code, must fail the same check.
 
-**The 400/800 engines** (`bc800.S`: the read loop `bc_read8` and
-`bc_read16` on core 0, the bank side `bc8_bank` on core 1) are held to
+**The 400/800 engines** (`bc800.S`: the read loop `bc_read` on
+core 0, the bank side `bc8_bank` and an XL/XE's `bc8_bankx` on core 1) are held to
 more, since nothing may run or touch the flash beside them from a cart's
 start to the cart's button: no call or return of any kind, no stack (sp
 is a pointer, set once), every branch inside the function. The read
-loop: every load one of GPIO_IN, the shared pointer, the row's word, its
-word 17, the byte itself (the uncached XIP window, or RAM a row names)
-or its one literal; every store GPIO_OUT, or a written byte to the RAM a
-row names. The bank side: loads GPIO_IN, its parameters, SysTick's value
+loop: every load one of GPIO_IN, the shared pointer, INTERP0's result, the view's
+word, its RAM words, the byte itself (the uncached XIP window, or RAM the view names)
+or a literal; every store GPIO_OUT, D0-D7's direction off, INTERP0's inputs, or a written
+byte to the RAM the view names. The bank side: loads GPIO_IN, its parameters, SysTick's value
 and literals, stores GPIO_OE_SET and _CLR, the shared pointer, the
 bank's number, SysTick's registers and RD4's and RD5's pad control (the
 build with a buffer: the row's words and four bytes of flash through

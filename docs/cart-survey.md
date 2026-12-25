@@ -58,7 +58,7 @@ everything below is to test on the 800** (the 800XL once, for "nothing
 changed").
 
 Before a cartridge starts the menu shows `Cartridge: 250 MHz, flash 125
-MHz` for a second: now for every cartridge, small ones too.
+MHz` (from v0.3.30 `214.3 MHz, flash 107.1 MHz`) for a second: now for every cartridge, small ones too.
 
 **BIGRAND** (`tests/mkbigtest.py --rand`; the images are in the builds
 folder's `bigrand-v0.2.16`): our random-access test, the cartridge's own
