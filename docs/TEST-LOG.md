@@ -21,6 +21,9 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
 
 ## v0.3.32: two faults of the redone engine, found by the review
 
+**On the user's 800, 2026-12-24 (cart 2): BIGRAND108 about an hour, PASS $1D5 (469 passes), no errors, still running when they looked.** The first run of the
+redone engine on a real machine. v0.3.29 and the released v0.3 had a bad sum or a crash within minutes there on the same day. Not tried yet: games, the 800XL.
+
 **Branch `cartclock`, commit `9c01130`, not pushed, md5 `7c842dfa`; not on a cart yet.** **v0.3.30 and v0.3.31 must not go on a cart:**
 
 - **The lookup's adder.** The read loop gave the address and S5 (bit 25) to INTERP0's `ACCUM0_ADD`, which has 24 bits (the SDK's `sio.h`): on a chip every cycle with

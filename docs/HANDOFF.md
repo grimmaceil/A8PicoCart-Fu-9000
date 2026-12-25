@@ -6,10 +6,10 @@
 | | |
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`cartclock`** (checked out; its work tree clean): `fu9000` and the cartridge engine redone. It goes back into `fu9000` when the 800 has passed it. `fu9000` = the local `main` = `e64182a`, some 380 commits ahead of GitHub's `main`; **nothing is pushed** |
-| To try next | **v0.3.32**, branch `cartclock`, commit `9c01130`, md5 `7c842dfa` (`build/a8_pico_cart-v0.3.32.uf2`): v0.3.31 with the two faults the review found cured; not on a cart yet. 529 simulations, all as expected ([TEST-LOG.md](TEST-LOG.md)). **Never flash v0.3.30 or v0.3.31: no cartridge would start on them** |
+| To try next | **v0.3.32**, branch `cartclock`, commit `9c01130`, md5 `7c842dfa` (`build/a8_pico_cart-v0.3.32.uf2`): v0.3.31 with the two faults the review found cured; **on cart 2 since 2026-12-24, and on the 800 BIGRAND108 ran an hour, PASS $1D5, no errors** (the user). 529 simulations, all as expected ([TEST-LOG.md](TEST-LOG.md)). **Never flash v0.3.30 or v0.3.31: no cartridge would start on them** |
 | Newest build on `fu9000` | **v0.3.29**, commit `14e2f6b`, UF2 md5 `e60c7d1c`: v0.3.28 (the flash's clock pin at 4 mA, slow edges) with the branch `zoom` merged in: Master System games and the aspect view. State: [TEST-LOG.md](TEST-LOG.md) |
 | On the carts | **Cart 1, the user's:** the released v0.3 (md5 `6bdab837`), 251 files. No console game starts on it: v0.3.30, or v0.3.29, goes on with their yes. **Cart 2:** v0.3.29 in flash, away since 2026-12-24 ([The carts](#the-carts)) |
-| Last builds the user tried | v0.3.29 on the 800 (2026-12-24): `Z` works; a Master System game 8,236 fields, 0 underruns; BIGRAND108 a BAD SUM. Then the released v0.3: a BAD SUM, a crash ([Open](#open)) |
+| Last builds the user tried | **v0.3.32 on the 800 (2026-12-24, late evening): BIGRAND108 about an hour, PASS $1D5, no errors, still running.** Before it: v0.3.29 on the 800 (2026-12-24): `Z` works; a Master System game 8,236 fields, 0 underruns; BIGRAND108 a BAD SUM. Then the released v0.3: a BAD SUM, a crash ([Open](#open)) |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
 
 ## Settled: read before any talk of clocks
@@ -117,8 +117,10 @@ First v0.3.30's list, on top of [TEST-LOG.md](TEST-LOG.md). Then, not tried yet:
     address comes as late as 180 ns (a flash byte of 53 cycles, the board's longest, passes, 55 not); an XL/XE has more.
   - **The XEX and tape feed: done in v0.3.31**, the flash at the menu's 62.5 MHz; its loops didn't change. In the simulation a 135 KB file is read whole on both
     machines, every byte in time, 240 ns to spare. Only the USB test `T` still runs the flash at 125 MHz.
+  - **v0.3.32 on the 800: an hour of BIGRAND108 without an error** (2026-12-24, the user), where every build before it had a bad sum or a crash within minutes.
+    Not yet: games, the 800XL, `/TIMING.TXT`'s settle line (cart 2 has it once it is back on USB).
   - **NEXT with the user there:**
-    1. v0.3.32 or later on cart 1 (their yes). On the 800 the MENU ALONE first: every flash byte is there some 77 ns before the cycle's end in the simulation,
+    1. (Done but for reading the log.) On the 800 the MENU ALONE first: every flash byte is there some 77 ns before the cycle's end in the simulation,
        and code with 70 crashed on this 800, with 85 it ran (finding 23): a BAD SUM now wouldn't say whether it was a late byte or the flash.
     2. `/TIMING.TXT`, the line ` settle ns`: pairs of ns after PHI2's fall and the reads whose address still moved after that. Where the zeros
        begin the address is in. `BC_AT_RAS` (`bigcart.h`, 37 cycles) is right for 180 ns in the simulation; each 4.7 ns less is a cycle more for the flash.
