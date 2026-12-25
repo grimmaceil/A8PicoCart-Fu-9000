@@ -146,8 +146,8 @@ First v0.3.30's list, on top of [TEST-LOG.md](TEST-LOG.md). Then, not tried yet:
 
 **Next, in the user's order when it comes up**
 
-- Tapes in two parts: no loader yet (serve the cassette's SIO from the `.CAS` through the
-  trap), its own branch.
+- **Tapes in two parts, straight from flash** (asked for 2026-12-24): [the design](superpowers/specs/2026-12-24-tape-loader-design.md): the headers
+  say where part 1 ends; the tape stops there and moves a record at a time as the program asks. After the cartridges and the drive map's fix.
 - Videos: one file kind prepared for NTSC and PAL; the picture rate on a PAL machine.
 - More CAR types, an engine change each: AST (47), DCart (112), Blizzard 32K (60), the
   scrambled Atrax (48, 49, 68).
@@ -191,7 +191,8 @@ and Remember since 2026-12-01.
   Programs with a disk loader of their own (Ali Baba, Ballblazer v1): probably not fixable by the trap; a real SIO disk on the spare pins would be the way.
 - **XEX files and cassettes are read from flash, no buffer** (2026-12-24, again). XEX: so since v0.3.14 (core 1 reads the next page ahead into the
   chip's cache, no copy in RAM). **Cassettes still break it:** a CAS's boot file, 32K at most, is copied to RAM (`bigcart_feed_ram`), because its data
-  lies between the records' headers. To do: the raw file through the XEX feed, the Atari's loader skips the headers; then `bigcart_feed_ram` goes.
+  lies between the records' headers. To do, with the
+  two-part loader: [design](superpowers/specs/2026-12-24-tape-loader-design.md).
 - **No push at all until v0.4 has been tested; then one push.**
 - **Ask before every flash**, each time; never leave a script waiting for the cart. The
   user flashes from other projects too.
