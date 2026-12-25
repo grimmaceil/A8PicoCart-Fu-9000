@@ -33,10 +33,11 @@ instructions, compared one by one). The bench 2026-12-25 00:09: `sim` 536 runs, 
 work on the real 800 and 800XL on 2026-12-01, cause unknown.
 
 **On the user's 800, 2026-12-25 (cart 3):** it starts (the unused blocks off). **NECROMANCER.CAS loads, "for the very first time"; the diag suite's two-part 8K RAM check runs both parts, for the
-first time too.** Boulder Dash plays; "the dug tiles
-change color and get lines through them, only that tile": **the game's own sparkle for a bonus life, no fault.** Its code: $A57D counts a life up ($C8) and sets $07D0 to $80; while that
-counts down, $AAB7 writes RANDOM ($D20A) into two lines of each character of the empty space's tile ($2B00, in RAM), and clears it at the end. Its title screen's lower part is read by
-ANTIC straight from the cartridge ($8000, $9C00). Not tried yet: power cuts, the 800XL.
+first time too.** **Open: Boulder Dash.** It
+plays, but "the dug tiles change color and get lines through them, only that tile"; "nothing to do with score and goes away when I move again" (the user). It is NOT the game's sparkle for a
+bonus life ($A57D, $AAB7), as first written here. In Altirra (800, OS B, 48K, the same file, no cart of ours) Rockford stands still for 100 s and nothing changes: the empty tile's four
+characters ($2B00, in RAM) stay 0, the background ($02C8) $20, the picture clean. In a cave ANTIC reads its list, rows and characters from RAM. The cause isn't known.
+`/TAPE.TXT`: NECROMANCER 133 of 134 records, status $01; the RAM check 67 of 67. All 237 test files equal after the session. Not tried yet: power cuts, the 800XL.
 
 ## v0.3.33: the drive survives a power cut, the unused blocks are off
 
