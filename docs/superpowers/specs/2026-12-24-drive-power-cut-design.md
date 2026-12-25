@@ -30,8 +30,8 @@ programmed, or it is another program's that was in the flash) is passed over. An
 - No free, erased slot: the sector's own block, or for a sector without one the first with room, with the 512 new bytes in it, by `flash_replace`. The map doesn't change for a
   sector that has a slot. `flash_erase_with_copy_sector` goes.
 
-**With it, small:** `fatfs_disk_write` leaves a sector alone whose bytes are in flash already; `/TIMING.TXT` is written only when its line differs from the last one but for the run's
-number; `sync_callback` returns 0 (it returned nothing: USB could stop answering some 80 minutes after a copy); the PC's eject cancels the alarm and syncs before it answers.
+**With it, small:** `fatfs_disk_write` leaves a sector alone whose bytes are in flash already; `sync_callback` returns 0 (it returned nothing: USB could stop answering some 80 minutes after a copy); the PC's eject cancels the alarm and syncs before it answers.
+(`/TIMING.TXT` stays as it was, a line at every menu start: in our logs only 1 start in 5 repeats its line, and with the journal the write is safe.)
 
 **Test, on the PC first:** the firmware's own `flash_fs.c`, `fatfs_disk.c` and FatFs on a made-up flash (NOR's rule: a program only clears bits), power cut after every erase and
 every 256-byte page of: a mount, a sector written, a file written, 32 KB copied, a print, a log line; the flash reset; and a cut within the mount's own repair, and in the middle of a record's page. Drives: fresh, one whose slots were

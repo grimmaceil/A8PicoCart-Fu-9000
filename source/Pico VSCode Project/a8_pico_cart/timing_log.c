@@ -8,11 +8,9 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <stdbool.h>
-#include <string.h>
 #include "ff.h"
 #include "fatfs_disk.h"
 #include "atari_cart.h"
-#include "remember.h"
 #if A8_LOG
 
 extern bool ras_mode, measured_stable;
@@ -42,15 +40,13 @@ extern int scan_steps;
 //   XL scan: 25:612/612,611/611 27:...
 // (before, so that the last line is still the run's, whose number the next
 // start reads)
-// Nothing is written when the line is the last one's again but for its number: a machine that measures the same at
-// every start costs the flash nothing (compared by their CRCs: no room for a second line on the stack)
 #define TIMING_MAX	16384
 void timing_log(const char *map, const char *ram)
 {
 	FATFS fs;
 	FIL f;
 	UINT n = 0, i;
-	char b[200], s[48];	// (a line is under 170 characters, a scan's step under 48)
+	char b[200];	// (a line is under 170 characters)
 	static const char name[] = "/TIMING.TXT";
 	if (f_mount(&fs, "", 1) != FR_OK)
 		return;
@@ -63,7 +59,26 @@ void timing_log(const char *map, const char *ram)
 		unsigned long run = 0;
 		while (b[i] >= '0' && b[i] <= '9') run = run * 10 + (unsigned)(b[i++] - '0');
 		run++;
-		uint32_t last = remember_crc32((uint8_t *)b + i, n - i);
+		if (size > TIMING_MAX && (f_close(&f), f_open(&f, name, FA_WRITE | FA_CREATE_ALWAYS)) != FR_OK)
+			goto out;
+		if (!ras_mode && scan_steps > 0) {
+			f_write(&f, "  XL scan:", 10, &n);
+			for (int k = 0; k < scan_steps; k++) {
+				unsigned cs = scan_cseen[k], cb = scan_cbad[k];
+				n = snprintf(b, sizeof b, " %lu:%lu/%lu,%u/%u", (unsigned long)(scan_first + 2 * k),	/* (SCAN_STEP) */
+					(unsigned long)(scan_bad[k] - cb), (unsigned long)(scan_ok[k] + scan_bad[k] - cs), cb, cs);
+				f_write(&f, b, n, &n);
+			}
+			f_write(&f, "\r\n", 2, &n);
+		}
+		if (ras_mode && scan_steps > 0) {	// (ns after PHI2's fall : the cart's reads whose address still moved after that)
+			f_write(&f, "  settle ns", 11, &n);
+			for (int k = 0; k < scan_steps; k++) {
+				n = snprintf(b, sizeof b, " %lu:%u", (unsigned long)(scan_first + 2 * k - 42 + 19) * 4, scan_moved[k + 1]);	/* (SCAN_BACK; 19 cycles of the look's own) */
+				f_write(&f, b, n, &n);
+			}
+			f_write(&f, "\r\n", 2, &n);
+		}
 		int ml = 40;
 		while (ml && map[ml - 1] == ' ') ml--;
 		n = snprintf(b, sizeof b, "%lu " A8_VERSION " %c%lu/%lu-%lu %lu %c%lu t%lu %u.%uMHz | %.*s | s%lu %luns | %.40s\r\n", run, ras_mode ? 'R' : 'X',
@@ -73,23 +88,6 @@ void timing_log(const char *map, const char *ram)
 			(unsigned long)measured_at_ms, CART_CLK_VCO_MHZ / (CART_CLK_DIV1 * CART_CLK_DIV2), CART_CLK_VCO_MHZ * 10 / (CART_CLK_DIV1 * CART_CLK_DIV2) % 10,
 			ml, map, (unsigned long)ras_sample_delay,
 			(unsigned long)(ras_sample_delay * (1000 * CART_CLK_DIV1 * CART_CLK_DIV2) / CART_CLK_VCO_MHZ), ram);
-		i = strchr(b, ' ') - b;
-		if (remember_crc32((uint8_t *)b + i, strlen(b + i)) == last)
-			goto out;
-		if (size > TIMING_MAX && (f_close(&f), f_open(&f, name, FA_WRITE | FA_CREATE_ALWAYS)) != FR_OK)
-			goto out;
-		if (scan_steps > 0) {	// (a 400/800's: ns after PHI2's fall : the cart's reads whose address still moved after that)
-			f_write(&f, ras_mode ? "  settle ns" : "  XL scan:", ras_mode ? 11 : 10, &i);
-			for (int k = 0; k < scan_steps; k++) {
-				unsigned cs = scan_cseen[k], cb = scan_cbad[k];
-				i = ras_mode ?
-					snprintf(s, sizeof s, " %lu:%u", (unsigned long)(scan_first + 2 * k - 42 + 19) * 4, scan_moved[k + 1]) :	/* (SCAN_BACK; 19 cycles of the look's own) */
-					snprintf(s, sizeof s, " %lu:%lu/%lu,%u/%u", (unsigned long)(scan_first + 2 * k),	/* (SCAN_STEP) */
-						(unsigned long)(scan_bad[k] - cb), (unsigned long)(scan_ok[k] + scan_bad[k] - cs), cb, cs);
-				f_write(&f, s, i, &i);
-			}
-			f_write(&f, "\r\n", 2, &i);
-		}
 		f_write(&f, b, n < sizeof b ? n : sizeof b - 1, &n);
 		f_close(&f);
 	}
