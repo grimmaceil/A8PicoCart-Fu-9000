@@ -53,6 +53,7 @@ import { Simulator, ConsoleLogger, LogLevel } from './vendor/rp2040js/dist/esm/i
 import { TraceReader } from './trace.mjs';	// (replay=: the Atari simulator's cycle trace)
 
 const [, , uf2Path, mode = 'ras', expectation = 'expect-pass', mapPath, ...opts] = process.argv;
+const tapeOpt = opts.find((x) => x.startsWith('tapetest'));
 const WALL0 = performance.now();	// (the report's last line: the Pico's time simulated, and how long that took here)
 // bigcart=: core 1 is rp2040js's own (vendor/rp2040js), from the boot ROM on. echoc1, to compare: the hand-played
 // core 1 of before (the boot ROM's side of the launch echoed here, a core of this file's). (realc1, the spike's
@@ -185,13 +186,13 @@ const ramFn = (f) => {
 const setIn = (s) => !s || mcu.sram.subarray(s.vma - 0x20000000, s.vma - 0x20000000 + s.size).every((b, i) => b === mcu.flash[s.lma - 0x10000000 + i]);
 const inFn = (f, pc) => { const r = ramFn(f); return !!r && pc >= r.lo && pc < r.hi && setIn(r.set); };
 
-// Without bigcart=: a cartridge made ready starts core 1 (bigcart_park), and so does an XEX or a CAS (v0.3.14:
+// Without bigcart=: a cartridge made ready starts core 1 (bigcart_park), and so does an XEX (v0.3.14:
 // the feed's read-ahead): the boot ROM's side of the start sequence is answered here (each word comes back); no
 // second core runs, and the feed's pages written to its FIFO go nowhere. (An XL/XE bus: only in the runs that
-// make one ready, cart16, tapetest and rtest=cart, button, write, pickwrite: its other runs keep core 0 waiting in
+// make one ready or start ATR mode, cart16, tapetest and rtest=cart, tape, button, write, pickwrite: its other runs keep core 0 waiting in
 // multicore_launch_core1. From v0.2.19 an XL/XE's cartridge is parked too: rtest=button and write never got
 // OPEN_ITEM's answer there until this list had them)
-if ((mode !== 'xl' || opts.includes('cart16') || opts.includes('tapetest') || ['cart', 'button', 'write', 'pickwrite'].some((n) => opts.includes('rtest=' + n))) && !opts.some((x) => x.startsWith('bigcart='))) {
+if ((mode !== 'xl' || opts.includes('cart16') || tapeOpt || ['cart', 'tape', 'button', 'write', 'pickwrite'].some((n) => opts.includes('rtest=' + n))) && !opts.some((x) => x.startsWith('bigcart='))) {
 	const sio = mcu.sio, srd = sio.readUint32.bind(sio), swr = sio.writeUint32.bind(sio), echo = [];
 	sio.readUint32 = (off) => (off === 0x50 ? (echo.length ? 1 : 0) | 2 : off === 0x58 ? (echo.length ? echo.shift() : 0) : srd(off));
 	sio.writeUint32 = (off, v) => (off === 0x54 ? void echo.push(v >>> 0) : swr(off, v));
@@ -289,8 +290,9 @@ const RD_PAGE = 0x1400, RD_PAGE_SIZE = 960, RD_REG_MOVE = 0xe0;	// emulate_reade
 const PG = (i) => (i * 7 + 0x83) & 0xff;	// emulate_reader: the page
 const D5 = (a) => (a * 5 + 0x21) & 0xff;	// emulate_reader: cart_d5xx
 // fault0 (engine=feed_XEX_loader or emulate_bank3:1): core 0 faults where it serves D0-D7 itself (the branch review's
-// pins finding 1). A CAS's feed: base cart_ram, a list of 64 entries (bigcart.c, XEX_CAS_LIST), past them the arena's
-// stale words, here a video ring record's (AUDC1 $18, AUDC2 $1A: list[64-255] 0x1A18, a page past SRAM); diag_in_menu
+// pins finding 1). The fault made here is the old CAS feed's, the one a file could cause (tapes left the feed since; the
+// handler is what's tested): base cart_ram, a list of 64 entries, past them the arena's stale words, a video ring
+// record's (AUDC1 $18, AUDC2 $1A: list[64-255] 0x1A18, a page past SRAM); diag_in_menu
 // false, as ACTIVATE leaves it. The program reads pages 0-127, writes $82 to $D500 as a cartridge-aware program's
 // bank write ($D501 0: list[65]), then reads $D5xx: the feed makes D0-D7 outputs, then loads its byte past SRAM. The
 // RP2040 raises a bus error there (datasheet 2.2: "Unmapped address ranges raise a bus error when accessed"; the M0+'s
@@ -1069,6 +1071,8 @@ if (nesOpt && !engine) {
      answering 3. Nothing may be written (the state is the one in flash).
      cart has a newer record cut short in the other sector, xex an older
      valid one: the right one must win.
+   tape (reset=por, fs=flashfs-f.img): TAPE.CAS remembered: RESUME answers 8,
+     and after ACTIVATE the ATR mode's window starts with the tape's piece.
    missing (reset=por): the item's file and folder aren't there: an error,
      Remember stays on, the menu opens in the root.
    notpower (reset=wd): a watchdog reboot: nothing pending, RESUME refused,
@@ -1251,6 +1255,14 @@ if (rOpt && !engine) {
 		// ... and the loader gets the file: page 0 its first bytes, from flash (no size in front, v0.3.14)
 		activate();
 		[...'XEX\nXEX\n'].map((c) => c.charCodeAt(0)).forEach((b, i) => rd(i, b, `XEX loader byte ${i}`));
+	} else if (name === 'tape') {
+		place(0, { kind: K_XEX, item: '/TAPE.CAS' }, 3);
+		remember(0, 5, 'TAPE.CAS', 'asked after a power-on');
+		resume(8, 'a tape');
+		noWrites('a tape started again');
+		activate();
+		for (let i = 0; i < 20000; i++) add(idle(i));
+		act(() => { const w = sramAt('atr_win'), p = parseInt(romH.match(/TapeHeadAt 0x([0-9A-F]+)/)[1], 16), i = rom.slice(p, p + 16).findIndex((b, k) => mcu.sram[w + k] !== b); return i < 0 ? null : `the window's byte ${i} isn't TapeVbi's`; });
 	} else if (name === 'disks') {
 		place(0, { kind: K_DISKS, item: '/SHORT.ATR', drives: [LONG_PATH, '/SHORT.ATR'] }, 3);
 		remember(0, 5, LONG_TITLE, 'asked after a power-on');	// D1:'s name, shortened to the row's rest
@@ -1516,7 +1528,7 @@ if (rOpt && !engine) {
 		}
 	} else throw new Error(`no Remember test ${name}`);
 	if (name !== 'button' && name !== 'prnbutton') act(() => (rStrikes.length ? `records struck out (sectors ${rStrikes.join(' ')}) without the cart's button and Remember on` : null));
-	if (name !== 'cart' && name !== 'xex') for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
+	if (!['cart', 'xex', 'tape'].includes(name)) for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 }
 
 /*
@@ -3211,15 +3223,19 @@ if ((probeOptEarly || LOCKSTEP) && fsOpt && mapPath) flashHooks = { erase: symbo
  tapetest - with fs=flashfs-f.img (run_tests.sh: ALPHA.CAR, PROT.ATX,
  SHORT.ATR, TAPE.CAS, TURBO.CAS, VOID.CAS, entries 0 to 5): the image formats
  beyond ATR against the real file system. The drive list takes the ATX and
- not a tape; the ATX alone mounts as D1:. A tape is only a container for a
- boot file, loaded by the cart like an XEX (since 1d8eade): OPEN_ITEM on
- TAPE.CAS answers 8 with the boot file's bytes (tests/mkcas.py --boot, made
- up: header $00 $02 LOAD $3000 INIT $3006, then (11i + 3) & $FF) at
- cart_ram's start; TURBO.CAS (TAPE.CAS with an 'fsk ' chunk: a turbo tape)
- and VOID.CAS (no boot file: the end-of-file record first) are refused with
- their messages, answer 4.
+ not a tape; the ATX alone mounts as D1:. TURBO.CAS (TAPE.CAS with an 'fsk '
+ chunk: a turbo tape) and VOID.CAS (no boot file: the end-of-file record
+ first) are refused with their messages, answer 4; TAPE.CAS (tests/mkcas.py
+ --boot: a two-record part 1, header $00 $02 LOAD $3000 INIT $3006, then
+ (11i + 3) & $FF) answers 8, and after ACTIVATE atr400_run has the window with
+ the boot ROM's tape pieces and gives each request, played here as disktest
+ plays the disks', the tape's next record: part 1 to LOAD and on, whatever
+ the request says; $88 for the record after it; then the program's reads.
+ With the tape at its end and 5 s without a request (the Pico's timer put on)
+ TapeVbi's last jmp leads to TapeEnd. tapetest=early: a control, the window
+ expected so after 4 s: must fail.
 */
-if (opts.includes('tapetest') && !engine) {
+if (tapeOpt && !engine) {
 	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
 	const text = (a, str, what) => [...str].forEach((ch, i) => rd(a + i, ch.charCodeAt(0), `${what}[${i}]`));
 	const cmdN = (cmd, n, polls = 4000) => { add({ addr: 0xd500, region: 'cctl', rw: 0, data: n }); command(cmd, polls); };
@@ -3249,8 +3265,7 @@ if (opts.includes('tapetest') && !engine) {
 	command(0x24);
 	rd(0x01, 0, 'MOUNT_ATR_400 with the ATX');
 	drives(1, 'the ATX mounted');
-	// tapes (cas.c through load_file): a turbo tape and one with no boot file refused at the open, with
-	// their messages; the boot file of TAPE.CAS at cart_ram's start, byte for byte
+	// a turbo tape and one with no boot file: refused at the open, with their messages
 	cmdN(0x00, 4, 4000);
 	rd(0x01, 4, 'OPEN_ITEM on TURBO.CAS: refused');
 	text(0x02, 'CAS file has turbo data\0', 'its message');
@@ -3258,14 +3273,69 @@ if (opts.includes('tapetest') && !engine) {
 	rd(0x01, 4, 'OPEN_ITEM on VOID.CAS: refused');
 	text(0x02, 'CAS boot record 1 is bad\0', 'its message');
 	cmdN(0x00, 3, 4000);
-	rd(0x01, 8, 'OPEN_ITEM on TAPE.CAS: its boot file loaded');
+	rd(0x01, 8, 'OPEN_ITEM on TAPE.CAS: a tape');
+	drives(0, 'the tape open');
+	add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff });	// ACTIVATE_CART
+	const wait = (n) => { for (let i = 0; i < n; i++) add({ addr: 0x0600, region: 'ram', rw: 1 }); };
+	const look = (f) => add({ addr: 0x0600, region: 'ram', rw: 1, action: f });
+	const h = (v) => '$' + v.toString(16).toUpperCase().padStart(2, '0');
+	const at = (name) => symbolAt(name) - 0x20000000, label = (l) => parseInt(romH.match(new RegExp(`A8PicoCart_rom_${l} 0x([0-9A-F]+)`))[1], 16);
+	const same = (a, want, what) => {	// the Pico's RAM at a
+		const i = want.findIndex((v, k) => mcu.sram[a + k] !== v);
+		return i < 0 ? null : `${what}[${i}]: ${h(mcu.sram[a + i])}, want ${h(want[i])}`;
+	};
 	const boot = [0x00, 0x02, 0x00, 0x30, 0x06, 0x30, ...Array.from({ length: 250 }, (_, i) => (11 * i + 3) & 0xff)];
-	add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
-		const at = symbolAt('cart_ram') - 0x20000000;
-		for (let i = 0; i < boot.length; i++)
-			if (mcu.sram[at + i] !== boot[i]) return `TAPE.CAS's boot file: cart_ram[${i}] is $${mcu.sram[at + i].toString(16)}, want $${boot[i].toString(16)}`;
-		return null;
-	} });
+	const HEAD = rom.slice(label('TapeHeadAt'), label('TapeTailAt')), TAIL = rom.slice(label('TapeTailAt'), label('TapeEndAt')), END = rom.slice(label('TapeEndAt'), label('TapePiecesEnd'));
+	const RUN = label('TapeRunAt'), CHAIN = label('TapeChainHi'), WORK = rom[0x1d02], READ1 = 0x1d00 + 6 + 8;
+	TAIL.splice(RUN - label('TapeTail'), 2, 0x06, 0x30);	// LOAD + 6
+	wait(20000);
+	look(() => same(at('atr_win'), HEAD, 'the window, TapeVbi') || same(at('atr_win') + label('TapeTail'), TAIL, 'the window, TapeRun') ||
+		same(at('atr_win') + 0x3d, rom.slice(0x1e3d, 0x1ec0), 'the window, the hand-over') || same(at('atr_win') + 0xec, boot.slice(0, 6), 'the header for CasBoot'));
+	// a request: the DCB's dbuf and n; the status, the bytes in atr_buf and where the copy routine puts them
+	const ask = (dbuf, n, status, data, what, to = dbuf) => {
+		look(() => {
+			const win = at('atr_win'), seq = at('atr_go_seq');
+			[0x60, 0, 0x52, 0x40, dbuf & 255, dbuf >> 8, 3, 0, n & 255, n >> 8, 0, 0].forEach((b, i) => { mcu.sram[win + 0xec + i] = b; });
+			mcu.sram[win + 0xf9] = 0;
+			mcu.sram[at('atr_go_arg')] = 0x87;
+			mcu.sram[seq]++;
+			mcu.core.eventRegistered = true, mcu.core.waiting = false;
+			return null;
+		});
+		wait(6000);
+		look(() => {
+			const win = at('atr_win'), st = mcu.sram[win + 0xf9], buf = win + WORK + rom[READ1 + 3], end = (to + data.length - 256) & 0xffff;
+			if (st !== status) return `${what}: status ${h(st)}, want ${h(status)}`;
+			return data.length ? same(at('atr_buf'), data, what) || same(buf, [end & 255, end >> 8], `${what}: its address`) :
+				same(win + WORK, rom.slice(0x1d2e, 0x1d31), `${what}: no data`);
+		});
+	};
+	const pat = (p) => Array.from({ length: 128 }, (_, i) => (37 * p + 5 * i) & 0xff), rec = (c, d) => [0x55, 0x55, c, ...d];
+	ask(0x1234, 0, 1, boot.slice(0, 128), 'part 1, record 1', 0x3000);
+	ask(0x1234, 0, 1, boot.slice(128), 'part 1, record 2', 0x3080);
+	ask(0x1234, 0, 0x88, [], 'the end-of-file record: part 1 is over');
+	ask(0x03fd, 131, 1, rec(0xfc, pat(1)), 'the program\'s first read');
+	ask(0x4000, 131, 0x8f, rec(0xfc, pat(2)), 'a wrong sum');
+	ask(0x4100, 40, 1, Array.from({ length: 40 }, (_, i) => 7 + 3 * i), 'a record of 40 bytes');
+	ask(0x4100, 40, 0x8a, [], 'a record of another length');
+	ask(0x03fd, 131, 1, rec(0xfc, pat(4)), 'the record after it');
+	ask(0x03fd, 131, 1, rec(0xfa, [...pat(5).slice(0, 50), ...Array(77).fill(0), 50]), 'a part record');
+	ask(0x03fd, 131, 1, rec(0xfe, pat(0).map(() => 0)), 'the C: file\'s end');
+	const tm = mcu.peripherals[0x40054], tr = tm.readUint32.bind(tm);
+	let skip = 0;	// us
+	tm.readUint32 = (off) => (off === 0x28 ? (tr(off) + skip) >>> 0 : tr(off));
+	const later = (s) => { look(() => { skip += s * 1e6; mcu.core.eventRegistered = true, mcu.core.waiting = false; return null; }); wait(2000); };
+	const chain = (hi, what) => look(() => same(at('atr_win') + CHAIN, [hi], what));
+	later(60);
+	chain(0xe4, 'TapeVbi with a record to come');
+	ask(0x03fd, 131, 1, rec(0xfc, pat(6)), 'the last record');
+	later(4);
+	chain(tapeOpt === 'tapetest=early' ? 0xd5 : 0xe4, 'TapeVbi 4 s after it');
+	later(1.1);
+	chain(0xd5, 'TapeVbi 5 s after it');
+	look(() => same(at('atr_win') + WORK + 3, END, 'TapeEnd'));
+	ask(0x03fd, 131, 0x8a, [], 'past the tape\'s end');
+	chain(0xe4, 'TapeVbi after a request');
 }
 
 // disktest (fs=flashfs-m.img: DISK01.ATR to DISK11.ATR, each sector's bytes
@@ -3339,7 +3409,7 @@ if (opts.includes('disktest') && !engine) {
 }
 
 // 1. menu ROM reads in a 6502-like stream, with RAM reads and writes between
-if (!engine && !dirOpt && !bannerOpt && !opts.includes('drivetest') && !opts.includes('readertest') && !opts.includes('tapetest') && !opts.includes('disktest') && !rOpt && !bigOpt && !replayOpt) {
+if (!engine && !dirOpt && !bannerOpt && !opts.includes('drivetest') && !opts.includes('readertest') && !tapeOpt && !opts.includes('disktest') && !rOpt && !bigOpt && !replayOpt) {
 for (let i = 0; i < 64; i++) {
 	cartRead(rnd() & 0x1fff);
 	if (i % 3 === 0) add({ addr: 0x0600 + i, region: 'ram', rw: 0, data: rnd() & 0xff });	// CPU write to RAM
@@ -4086,7 +4156,7 @@ while (sim.clock.nanos < maxNanos) {
 			const base = symbolAt('cart_ram') - 0x20000000;
 			for (let i = 0, n = arenaSize(); i < n; i++) mcu.sram[base + i] = PAT(i);	// (not past it: boot_rom, emulate_atr400's ROM)
 			// the feed's pages (bigcart.h, "the feed": base + (list[n >> 1] << 9) + ((n & 1) << 8)): here cart_ram's
-			// pages in order (FEED_PAGES of them), as a CAS's copy has them, their list (k = k) in boot_rom, which the feed doesn't read (atr_buf, its place before v0.0.9, is in cart_ram now)
+			// pages in order (FEED_PAGES of them), a copy in cart_ram, their list (k = k) in boot_rom, which the feed doesn't read (atr_buf, its place before v0.0.9, is in cart_ram now)
 			if (engine.name === 'feed_XEX_loader' || engine.name === 'emulate_bank3') {
 				const list = symbolAt('boot_rom') - 0x20000000;
 				for (let k = 0; k < 256; k++) mcu.sramView.setUint16(list + 2 * k, k, true);

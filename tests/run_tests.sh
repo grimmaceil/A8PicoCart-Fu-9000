@@ -200,6 +200,10 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/atx_replay.c" "$FW/atx.c" -o "
 # CAS (cassette) images: chunks, records, SIO's checksum, what is refused
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_cas.c" "$FW/cas.c" -o "$OUT/test_cas"
 "$OUT/test_cas"
+# ... and a tape in two parts against the real OS ROMs (yours, tests/altirra/roms: without them it isn't run), the boot ROM's
+# tape code in a 6502: part 1 by CasBoot, part 2 through the OS's C: and SIOV with a VBI a frame
+gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_tape.c" "$FW/cas.c" "$FW/atr_tpl.c" -o "$OUT/test_tape"
+"$OUT/test_tape" "$HERE/altirra/roms"
 # the work area routines, run in a small 6502 from the real boot ROM (rom.h)
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_tpl.c" "$FW/atr_tpl.c" -o "$OUT/test_atr_tpl"
 "$OUT/test_atr_tpl"

@@ -345,7 +345,7 @@ static bool basic_wanted = false;
 // after a power-on, unless Remember has it off; kept through every other
 // reset of the Pico, the cart's button too, in printer_kept (remember.h,
 // printer_start: RAM that start-up leaves alone)
-static bool cas_loaded;			// load_file: the image is a CAS file's boot file (the menu's answer 8)
+static bool cas_loaded;			// ATR mode has a tape (tape_open), no drives and no printer: the menu's answer 8
 static bool printer_on = true;
 printer_keep_t __uninitialized_ram(printer_kept);	// (not static: the bus simulation finds it in the map file)
 
@@ -392,7 +392,7 @@ int is_text_file(char *filename) {
 	return strcasecmp(get_filename_ext(filename), "TXT") == 0 && reader_rom_ok();
 }
 
-// a CAS file (cas.h): the cart loads its boot file like an XEX (load_file)
+// a CAS file (cas.h): a tape for ATR mode (tape_open)
 int is_cas_file(const char *filename) {
 	return strcasecmp(get_filename_ext((char *)filename), "CAS") == 0;
 }
@@ -768,7 +768,7 @@ typedef struct {
 // atr400_run serves them: the first four as D1:-D4:, and all of them to D1:
 // in turn (atr_dev.h). (The name is from when every disk was a drive.) In
 // the arena above the menu's list (AR_ATRS): a session after a mount that
-// wasn't started (the reader, a cartridge, a CAS) writes over them, so they
+// wasn't started (the reader, a cartridge, a tape) writes over them, so they
 // are forgotten, never closed (unmount_drives)
 _Static_assert(DRIVE_LIST_MAX == ATR_MAX_DISKS && DRIVE_LIST_DRIVES == ATR_MAX_DRIVES, "the menu's drive list is ATR mode's disks");
 #define mountedATRs		((MountedATR *)(void *)&cart_ram[AR_ATRS])	// (only the first num_drives are ever used)
@@ -783,6 +783,7 @@ int doneFatFsInit = 0;
 #define mounted_atx(m)	(&((atx_t *)(void *)&cart_ram[AR_ATX])[(m) - mountedATRs])
 #define atx_cache		(*(atx_cache_t *)(void *)&cart_ram[AR_ATX_CACHE])
 #define atx_sec			(&cart_ram[AR_ATX_SEC])	// 256 bytes
+#define tape			(*(cas_t *)(void *)&cart_ram[AR_ATX])	// a tape has no ATX; its file is mountedATRs[0].fil
 
 // An ATX image's bytes (atx_read_fn; ctx: its MountedATR)
 static int atx_file_read(void *ctx, uint32_t off, void *buf, uint32_t n)
@@ -865,11 +866,38 @@ static int cas_file_read(void *ctx, uint32_t off, void *buf, uint32_t n)
 // a reboot), so these disks were never written (and ATR mode syncs each
 // write at once: write_atr_sector, atr400_format), and FF_FS_LOCK is 0 (no
 // open count to drop). And the bytes may no longer be a FIL: the reader's
-// state, a cartridge's views or a CAS's file may lie there now, and f_close
+// state, a cartridge's views or a tape's file may lie there now, and f_close
 // would follow their words as a pointer (validate: obj->fs->fs_type)
 static void unmount_drives(void)
 {
 	num_drives = 0;
+	cas_loaded = false;
+}
+
+// A CAS file (OPEN_ITEM, RESUME) as ATR mode's tape: its file stays open in D1:'s place, part 1 is looked through and
+// the tape rewound (cas.h); atr400_run hands its records over. CART_TYPE_ATR_400, or NONE: errorBuf says why
+static int __attribute__((noinline)) tape_open(const char *path)
+{
+	FIL *fil = &mountedATRs[0].fil;
+	int bad;
+	bigcart_forget();	// (cart_ram gets the tape)
+	unmount_drives();
+	doneFatFsInit = 0;	// the menu's directory reads unmount the volume
+	if (f_mount(&FatFs, "", 1) != FR_OK || f_open(fil, path, FA_READ) != FR_OK) {
+		strcpy(errorBuf, "Can't open file");
+		return CART_TYPE_NONE;
+	}
+	doneFatFsInit = 1;
+	int r = cas_mount(&tape, cas_file_read, fil, f_size(fil));
+	if (r == CAS_OK && cas_boot(&tape, atr_buf, &bad)) {
+		cas_loaded = true;
+		return CART_TYPE_ATR_400;
+	}
+	if (r == CAS_OK)
+		snprintf(errorBuf, sizeof errorBuf, "CAS boot record %d is bad", bad);
+	else
+		strcpy(errorBuf, r == CAS_TURBO ? "CAS file has turbo data" : r == CAS_NO_DATA ? "No records in the CAS file" : "Bad CAS file");
+	return CART_TYPE_NONE;
 }
 
 // Mounts the drive list, D1: first, or with an empty list the one image as
@@ -1014,9 +1042,9 @@ extern bool bank3_next;
 extern uint8_t *const bank3_mem;
 static bool bank3_ready(void);
 
-// The file the menu opened (OPEN_ITEM) or Remember's (RESUME): a CAS's boot file or an XEX in cart_ram for the
-// loader's feed, or a cartridge image made ready there. A cartridge image, a .CAR, .ROM or .BIN alike, is what its
-// bytes say (docs/superpowers/specs/2026-12-18-cart-type-pick-design.md): its CAR header's type; a console game's
+// The file the menu opened (OPEN_ITEM) or Remember's (RESUME): an XEX for the loader's feed, or a cartridge
+// image made ready in cart_ram (a tape: tape_open). A cartridge image, a .CAR, .ROM or .BIN alike, is what its bytes say
+// (docs/superpowers/specs/2026-12-18-cart-type-pick-design.md): its CAR header's type; a console game's
 // header (session.c's game_magic): GAME; without one a type
 // of its size this machine serves, each as its group's row (bigcart_candidates; a record from before v0.3.9 may have a
 // member's, 13: its group's, 34): type, if it's one of them (the user's pick, or Remember's);
@@ -1034,7 +1062,6 @@ int __attribute__((noinline)) load_file(char *filename, uint8_t type, bool ask) 
 
 	bigcart_forget();	// (cart_ram gets this file)
 	bank3_next = false;
-	cas_loaded = is_cas_file(filename);
 	if (strncasecmp(filename+strlen(filename)-4, ".XEX", 4) == 0)
 		xex_file = 1;
 
@@ -1047,24 +1074,6 @@ int __attribute__((noinline)) load_file(char *filename, uint8_t type, bool ask) 
 		strcpy(errorBuf, "Can't open file");
 		goto cleanup;
 	}
-	// a CAS file: its boot file at cart_ram's start, for the XEX loader's
-	// feed; the menu's CasBoot copies it to its address and runs it
-	// (A8PicoCart.asm, "CAS FILES")
-	if (cas_loaded) {
-		cas_t cas;
-		int bad, r = cas_mount(&cas, cas_file_read, &fil, f_size(&fil));
-		uint32_t loaded_size;	// the boot file's bytes at cart_ram's start
-		if (r == CAS_OK && (loaded_size = cas_boot(&cas, cart_ram, &bad)) != 0) {
-			bigcart_feed_ram(loaded_size);	// (the feed's pages from this copy: CasBoot can't take records out of the file)
-			cart_type = CART_TYPE_XEX;
-		}
-		else if (r == CAS_OK)
-			snprintf(errorBuf, sizeof errorBuf, "CAS boot record %d is bad", bad);
-		else
-			strcpy(errorBuf, r == CAS_TURBO ? "CAS file has turbo data" : r == CAS_NO_DATA ? "No records in the CAS file" : "Bad CAS file");
-		goto closefile;
-	}
-
 	// Every cartridge image, with a CAR header or without, is served from
 	// flash by the one engine on both machines (bigcart.h, bc800.S), on a
 	// 400/800 with bank 3's RAM where it shows nothing (bank3_ready). Nothing
@@ -1192,6 +1201,9 @@ cleanup:
             BASIC is wanted (basic_wanted, the menu's switch)
    $FB      AW_REWIND: write: AW_DATA back to the first byte
    $FC-$FF  'A8PC'
+ A tape (tape_open) is a session of its own with the same hand-over: the ROM's
+ pieces for it lie over the trap's start and its RESET hook ("the window's
+ pieces for a tape" there), and every command is a request for the next record
 */
 #define ATR_WIN_ROM_OFFSET	0x1E00
 #define ATR_TPL_ROM_OFFSET	0x1D00	// the work area routines' table (atr_tpl.h)
@@ -1289,7 +1301,7 @@ static bool bank3_offer;
 // ... and this launch has it (bank3_prepare): the loops are the *_b3 ones
 bool bank3_next;
 // Its 16K: at AR_BANK3, right after the cartridge engine (arena.h), above every image a launch has (a
-// cartridge's views, which hold this address; an XEX's sector list; a CAS's boot file): no image can take it.
+// cartridge's views, which hold this address; an XEX's sector list; a tape's state): no image can take it.
 // Three timed loops have the address as a literal word, so it never moves with another session's layout
 uint8_t *const bank3_mem = &cart_ram[AR_BANK3];
 
@@ -1539,7 +1551,7 @@ void __not_in_flash_func(vt_irq)(void)
 void emulate_cartridge(int cartType) {
 	// every cartridge, on both machines: the one engine (on a 400/800 with bank 3's RAM in its views)
 	if (cartType == CART_TYPE_BIG) bigcart_run();
-	else if (cartType == CART_TYPE_XEX) bigcart_feed_run(bank3_next);	// (an XEX's or a CAS's pages: bigcart.h, "the feed")
+	else if (cartType == CART_TYPE_XEX) bigcart_feed_run(bank3_next);	// (an XEX's pages: bigcart.h, "the feed")
 	else if (ras_mode || cartType == CART_TYPE_NONE)
 	{	// no cartridge (cartType = 0)
 		if (bank3_next)
@@ -1891,7 +1903,9 @@ static void __ram_deferred_func(atr400_core1)(void)
 
 // core 0: start core 1 on the bus, then do the drives' and the printer's
 // commands. Never returns. With num_drives = 0 (X=Boot) the trap takes no
-// drive, only the printer.
+// drive, only the printer; with a tape (cas_loaded) there is no trap, and each
+// request gets the tape's next record.
+#define TAPE_OVER_US	5000000		// the tape over and no request for so long: VVBLKI goes back to the OS
 void atr400_run(void)
 {
 	// the mounted images (up to ten), and which is in each drive (four at
@@ -1926,6 +1940,14 @@ void atr400_run(void)
 	// that follows it (AtrIrq: sbc #$30)
 	atr_win[ATR_TPL_DRIVES_AT(tpl)] = num_drives > 0 ? drives.n : 0;
 	atr_win[ATR_TPL_PRINTER_AT(tpl)] = printer_on ? SIO_DEVICE_PRINTER : 0xFF;
+	if (cas_loaded) {	// (CasBoot reads INIT and LOAD + 6 here, before its first request)
+		uint16_t run = tape.at + 6;
+		memcpy(atr_win, &boot_rom[A8PicoCart_rom_TapeHeadAt], A8PicoCart_rom_TapeTailAt - A8PicoCart_rom_TapeHeadAt);
+		memcpy(&atr_win[A8PicoCart_rom_TapeTail], &boot_rom[A8PicoCart_rom_TapeTailAt], A8PicoCart_rom_TapeEndAt - A8PicoCart_rom_TapeTailAt);
+		memcpy(&atr_win[A8PicoCart_rom_TapeRunAt], &run, 2);
+		memcpy(&atr_win[AW_DCB], tape.boot, sizeof(tape.boot));
+	}
+	uint64_t over_us = 0;	// when it goes back (0: a record is to come)
 	atr_win[AW_GO] = 0;
 	atr_win[AW_SHOW] = basic_rom_show_bits(atr_basic_rom != NULL, basic_wanted);	// (writes don't change it)
 	uint32_t done_seq = atr_go_seq;
@@ -1949,8 +1971,16 @@ void atr400_run(void)
 		if (seq == done_seq) {
 			// nothing to do: sleep until core 1's SEV. With text waiting
 			// for the print file, watch the clock instead (no interrupt
-			// needed), for 2 s at most
-			if (!prn_len && !prn_unsynced)
+			// needed), for 2 s at most; so with a tape that is over
+			if (over_us) {
+				if (now_us >= over_us) {	// TapeEnd into the idle work area, then TapeVbi's last jmp there: one byte, any VBI may read it
+					over_us = 0;
+					memcpy(work + 3, &boot_rom[A8PicoCart_rom_TapeEndAt], A8PicoCart_rom_TapePiecesEnd - A8PicoCart_rom_TapeEndAt);
+					__dmb();
+					atr_win[A8PicoCart_rom_TapeChainHi] = 0xD5;
+				}
+			}
+			else if (!prn_len && !prn_unsynced)
 				__wfe();
 			else if (time_us_64() - prn_last_us >= PRN_IDLE_US)
 				prn_write(true);
@@ -1981,7 +2011,9 @@ void atr400_run(void)
 			// auto-flip: a search or a probe that starts again gets the next disk (X=Boot: no drives, nothing to flip)
 			if (num_drives > 0)
 				atr_drives_search(&drives, cfb, disks, (uint32_t)(time_us_64() / 1000));
-			if ((num_drives == 0 || atr_drives_unit(&drives, cfb[0]) < 0) && !(printer_on && cfb[0] == SIO_DEVICE_PRINTER))
+			if (cas_loaded)
+				run = true;
+			else if ((num_drives == 0 || atr_drives_unit(&drives, cfb[0]) < 0) && !(printer_on && cfb[0] == SIO_DEVICE_PRINTER))
 				status = SIO_TIMEOUT;	// no such device (the trap doesn't pass these on)
 			else if ((dstats & 0xC0) && (dbyt == 0 || dbyt > ATR_TPL_MAX_BYTES))
 				status = SIO_TIMEOUT;	// a real drive would leave SIO waiting for bytes
@@ -2028,7 +2060,13 @@ void atr400_run(void)
 		uint8_t sum = 0;
 		if (run) {
 			int unit = num_drives > 0 ? atr_drives_unit(&drives, cfb[0]) : -1;
-			if (unit >= 0) {
+			if (cas_loaded) {
+				atr_win[A8PicoCart_rom_TapeChainHi] = 0xE4;	// (before the work area changes under a VBI)
+				status = cas_next(&tape, atr_buf, &dbuf, &dbyt, &err_data);
+				dstats = 0x40;
+				over_us = cas_over(&tape) ? now_us + TAPE_OVER_US : 0;
+			}
+			else if (unit >= 0) {
 				atr_disk_t *disk = &disks[drives.image[unit]];
 				MountedATR *m = &mountedATRs[drives.image[unit]];
 				disk->unit = unit;	// (where the swap key has put it)
@@ -2479,8 +2517,8 @@ static void video_fault_paint(void);
 // A fault on either core lets go of D0-D7 first (isr_hardfault before it, RAM code too, only finds the frame and keeps r4-r7: 192 ns
 // in all by rp2040js's count, 136 before v0.0.25's record of the fault, tests/sim fault1= and fault0, the Pico adds only SRAM bank waits). Every loop that
 // serves the bus sets them to outputs before it loads the byte it serves: core 1's (emulate_video: SET_DATA_MODE_OUT,
-// then lp[addr] or win[addr]) and core 0's own in the XEX/CAS feed and bank 3 (feed_XEX_loader, emulate_bank3:
-// ramPtr[addr], page[addr]; a CAS's page past SRAM after its program's $D500 write past the list, stale arena words),
+// then lp[addr] or win[addr]) and core 0's own in the XEX feed and bank 3 (feed_XEX_loader, emulate_bank3:
+// ramPtr[addr], page[addr]),
 // so a fault on that load would leave the Pico driving the data bus against the Atari until the cart's button or
 // power-off (this core loops below). Where core 1 serves (a video, a NES game, ATR mode) a core 0 fault
 // costs at most one read's byte: core 1 sets OE again on its next read, and video_fault_paint still runs. In a
@@ -3127,7 +3165,8 @@ void atari_cart_main()
 						cartType = CART_TYPE_NONE;
 					}
 				}
-				else if (is_game_file(entry[n].filename) || type == PICK_VCS || (cartType = load_file(path, type, true)) == CART_TYPE_GAME)
+				else if (is_game_file(entry[n].filename) || type == PICK_VCS ||
+					(cartType = is_cas_file(entry[n].filename) ? tape_open(path) : load_file(path, type, true)) == CART_TYPE_GAME)
 				{	// a console's game (session.c), by its name, its header, by a pick, or of a size no Atari cartridge has: launched as a video
 					// is (the 6502 knows no file types: it acts on the answer). Not remembered: Remember's record stays as it was
 					bigcart_forget();	// (the session uses cart_ram)
@@ -3141,11 +3180,11 @@ void atari_cart_main()
 					}
 				}
 				else
-				{	// a cartridge image (CAR, ROM, BIN), XEX or CAS: load_file's answer
+				{	// a cartridge image (CAR, ROM, BIN), XEX or CAS: load_file's answer, or tape_open's
 					if (cartType) {
-						cart_d5xx[0x01] = cartType != CART_TYPE_XEX ? 1 : cas_loaded ? 8 : 2;	// file was loaded
-						remember_started(cartType != CART_TYPE_XEX ? REMEMBER_CART : REMEMBER_XEX, path, type);
-						cartType == CART_TYPE_XEX ? ov_load(feed) : ov_load(cart);	// (core 1 parks in SCRATCH_X's copy)
+						cart_d5xx[0x01] = cartType == CART_TYPE_BIG ? 1 : cartType == CART_TYPE_XEX ? 2 : 8;	// file was loaded
+						remember_started(cartType == CART_TYPE_BIG ? REMEMBER_CART : REMEMBER_XEX, path, type);
+						cartType == CART_TYPE_BIG ? ov_load(cart) : cartType == CART_TYPE_XEX ? ov_load(feed) : ov_load(disks);	// (core 1 parks in SCRATCH_X's copy)
 						bank3_prepare();
 						bigcart_park();		// (last: a cartridge: core 1 waits for ACTIVATE)
 					}
@@ -3312,10 +3351,10 @@ void atari_cart_main()
 					cartType = CART_TYPE_ATR;
 				}
 				else {	// (a file without a header: the type picked, or the guess; never the list)
-					cartType = load_file(path, remember_state.car_type, false);
+					cartType = is_cas_file(path) ? tape_open(path) : load_file(path, remember_state.car_type, false);
 					if (cartType) {
-						cart_d5xx[0x01] = cartType != CART_TYPE_XEX ? 1 : cas_loaded ? 8 : 2;
-						cartType == CART_TYPE_XEX ? ov_load(feed) : ov_load(cart);
+						cart_d5xx[0x01] = cartType == CART_TYPE_BIG ? 1 : cartType == CART_TYPE_XEX ? 2 : 8;
+						cartType == CART_TYPE_BIG ? ov_load(cart) : cartType == CART_TYPE_XEX ? ov_load(feed) : ov_load(disks);
 						bank3_prepare();
 						bigcart_park();
 					}

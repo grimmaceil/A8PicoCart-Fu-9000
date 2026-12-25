@@ -609,7 +609,7 @@ file_loaded
 	jmp reboot_to_selected_cart
 xex_loaded
 	jmp launch_xex
-; a CAS file: the cartridge has its boot file ready in the XEX feed (CasBoot)
+; a CAS file: the cartridge has the tape at its first record (CasBoot)
 cas_loaded
 	jsr disable_pmg
 	jsr copy_XEX_loader
@@ -2439,7 +2439,7 @@ LoaderSize	.dword 0	; the file's size: launch_xex puts it here (ClearRAM and the
 	sei
 	lda #CART_CMD_ACTIVATE_CART
 	sta $D5DF
-
+on					; (CasBoot comes in here)
 	jsr SetGintlk
 	jsr BasicOff
 	cli
@@ -2729,40 +2729,52 @@ x	rts
 ; ************************ CAS FILES ****************************
 /*
  A CAS file is a program for the OS's cassette boot in a container ('data'
- chunks of 128-byte records: cas.h). The cartridge loads it like an XEX:
- nothing waits for, plays or times a tape, and none of the OS's cassette
- code runs. OPEN_ITEM takes the boot file out of the file (cas.c, cas_boot):
- the first record's data starts with the boot header (flags, NREC, LOAD,
- INIT), and the data bytes of the first NREC records (128 each, the header
- included, as stored; NREC 0 = 256, the OS's count) go to cart_ram from 0,
- for the XEX loader's feed: their page n is at $D500-$D5FF once n is
- written to $D500. It answers 8; cas_loaded copies the XEX loader to $0700
- and CasBoot to $0100 and runs CasBoot. That sets the machine up with the
- XEX loader's InitLoader (the feed on, GINTLK, BASIC off, E: again, RAM
- cleared), copies the boot file to LOAD and does what the OS does after a
- cassette boot's last record (OS rev. A and B / XL OS rev. 2: the same
- code at other addresses):
-   DOSINI = INIT, from the header        $F323 / $C5DE
-   JSR LOAD+6 (CLC, LOAD+6 to $04/$05,   $F361, $F36C / $C61E, $C629
-     JMP ($0004))
-   carry set: no boot                    $F364 / $C621 (the OS: BOOT ERROR)
-   JSR (DOSINI)                          $F366 / $C623
-   BOOT? = 2 (INC, then ASL)             $F369, $F3D6 / $C626, $C695
-   CASINI = DOSINI                       $F3D8 / $C697
-   JMP (DOSVEC), the cold start's end    $F220 / $C426
- BOOT? is 0 until then, as after the OS's cold start (the menu leaves 3,
- with CASINI at its RESET routine, gone with the menu). Most boot files
- never return from LOAD+6. CasBoot is at the bottom of the stack page: no
- boot file loads there, and the stack would have to be some 140 bytes deep
- to reach it before LOAD+6 returns. See docs/400-800-PORT.md, "CAS files".
+ chunks of 128-byte records: cas.h). Nothing waits for, plays or times a
+ tape: the cartridge hands the records over one at a time, straight from the
+ file, through the disk trap's hand-over in the $D5xx window (AtrIrq.hooked
+ to its rts), and the tape stands still in between. OPEN_ITEM looks part 1
+ through and answers 8; cas_loaded runs CasBoot from page 6 (page 1 is the
+ stack's, and no record has come yet: LOAD may be anywhere). It sends
+ ACTIVATE, hides the cartridge once the window is there, sets the machine up
+ with the XEX loader's InitLoader (copied to $0700: GINTLK, BASIC off, E:
+ again, RAM cleared), puts VVBLKI on TapeVbi and goes into the window, which
+ has all that runs from here on:
+ 1. Part 1, the boot file: TapeVbi.load asks for a record until the status has
+    bit 7. The cartridge says where each goes, LOAD and on (atr_tpl.c's copy
+    routine has the address in it); after NREC records it reads one more, the
+    end-of-file record, as the OS does ($F354 / $C60D), and ends the loop.
+ 2. TapeRun: what the OS does after a cassette boot's last record (OS rev. A
+    and B / XL OS rev. 2: the same code at other addresses):
+      DOSINI = INIT, from the header        $F323 / $C5DE (CasBoot)
+      JSR LOAD+6 (CLC, LOAD+6 to $04/$05,   $F361, $F36C / $C61E, $C629
+        JMP ($0004))
+      carry set: no boot                    $F364 / $C621 (the OS: BOOT ERROR)
+      JSR (DOSINI)                          $F366 / $C623
+      BOOT? = 2 (INC, then ASL)             $F369, $F3D6 / $C626, $C695
+      CASINI = DOSINI                       $F3D8 / $C697
+      JMP (DOSVEC), the cold start's end    $F220 / $C426
+    BOOT? is 0 until then, as after the OS's cold start (the menu leaves 3,
+    with CASINI at its RESET routine, gone with the menu). Most boot files
+    never return from LOAD+6.
+ 3. Part 2 is the program's own business: it reads C: or calls SIOV with
+    device $60. SIO sends no command frame for a tape, so nothing like the
+    disk trap's VIMIRQ sees it; it sets CASFLG to $FF (a read alone does,
+    after STACKP and CRITIC: $EBB3 / $EBD4) and then waits 10 or 120 frames
+    for the tape to run ($EBCB / $EBEC). TapeVbi finds it there.
+ See docs/atr-400-800.md, "Tapes".
 */
 DOSVEC		= $0A
-DBSECT		= $0241		; the OS's count of boot records left (0 at the end)
+CASFLG		= $030F		; SIO: $FF once it reads a cassette record, 0 for any other device
+DAUX2		= $030B
+VVBLKI		= $0222
+PACTL		equ $D302	; PIA CA2 = the cassette's motor: $34 on, $3C off
+SYSVBV		equ $E45F
+SETVBV		equ $E45C
 
 ; ---- the text reader's page, $B400-$B7BF (reader) ----
 ; The cartridge keeps the page here in its copy of this ROM. 'TXT1' tells
-; the firmware that this ROM has a reader, and where. CasBoot's copy follows
-; it: the ROM is laid out in the order of its addresses
+; the firmware that this ROM has a reader, and where. CasBoot and the window's
+; pieces for a tape follow it: the ROM is laid out in the order of its addresses
 	.if * > READER_PAGE
 	.error "the code runs into the text reader's page"
 	.endif
@@ -2775,69 +2787,121 @@ DBSECT		= $0241		; the OS's count of boot records left (0 at the end)
 	.byte $FF
 CasBootAt
 	opt f-
-	org $0100
+	org AtrStubAddress
 	opt f+
-.local	CasBoot			; (run at $0100, stored after the reader's page)
+.local	CasBoot			; (run at $0600)
 	ldx #$FF		; the stack as the OS's cold start leaves it
 	txs
-	jsr InitLoader		; the XEX loader's: this ROM is gone from here on
-	lda #0
-	sta BOOT
-	lda $D504		; DOSINI = INIT
-	sta DOSINI
-	lda $D505
-	sta DOSINI+1
-	lda $D501		; NREC
-	sta DBSECT
-	lda $D502		; LOAD
-	sta $04
-	lda $D503
-	sta $05
-	pha
-	ldx #0			; record X: page X/2, its second half if X is odd
-rec	txa
-	lsr
-	sta $D500
-	ldy #0
-	bcc @+
-	ldy #$80
-@	lda $D500,y
-	sta ($04),y
-	iny
-	tya
-	asl
-	bne @-			; (to Y = $80, or round to 0)
-	tya
-	bne @+
-	inc $05			; (an odd record ends the page)
-@	inx
-	dec DBSECT
-	bne rec
-	clc			; JSR LOAD+6, as $F36C
-	lda $04
-	adc #6
-	sta $04
-	pla
-	adc #0
-	sta $05
-	jsr jmp4
-	bcs x
-	jsr jmpini		; JSR (DOSINI)
-	lda #2
-	sta BOOT
-	lda DOSINI
-	sta CASINI
-	lda DOSINI+1
-	sta CASINI+1
-x	jmp (DOSVEC)
-jmp4	jmp ($0004)
-jmpini	jmp (DOSINI)
+	sei			; to InitLoader's cli: no deferred VBI may look at GINTLK
+	lda #CART_CMD_ACTIVATE_CART
+	sta $D5DF
+@	lda AW_SIG		; (as RebootToAtr400Code)
+	cmp #'A'
+	bne @-
+	lda AW_SIG+1
+	cmp #'8'
+	bne @-
+	inx
+	stx AW_SHOW		; RD5 low: this ROM is gone from here on
+	stx BOOT
+	stx CASFLG
+	jsr InitLoader.on
+	mwa AW_DCB+4 DOSINI	; the header is there until the first request: INIT
+	mwa TapeRun.at+1 $04	; LOAD+6
+	lda #$FD		; load's jsr, on the empty stack, for done's rts
+	sta STACKP
+	ldy #<TapeVbi
+	ldx #>TapeVbi
+	lda #6
+	jsr SETVBV
+	jmp TapeVbi.load
 .endl
 	opt f-
 	org CasBootAt + .len[CasBoot]
 	opt f+
-	.if CasBoot + .len[CasBoot] > $0180 || * > $BCFF
-	.error "CasBoot: over $0180, or into the work area's routines"
+
+; ---- the window's pieces for a tape ----
+; The firmware lays them over its copy of the window (atr400_run): TapeVbi in
+; the place of AtrIrq's start, up to hooked, TapeRun in AtrReset's and
+; AtrInstall's: a tape session takes no disk, and RESET isn't hooked
+TapeHeadAt
+	opt f-
+	org AtrIrq
+	opt f+
+.local	TapeVbi			; VVBLKI
+	tsx			; over an IRQ or a DLI (I set) it leaves things alone,
+	lda $0104,x		; as the OS's deferred VBI does ($0104,X: P, the return
+	and #4			; address after it: the NMI has pushed A, X, Y too)
+	bne chain
+	lda DDEVIC		; is SIO waiting for a tape's record? (DDEVIC: a
+	cmp #$60		; game that keeps the OS's VBI may use the rest of
+	bne chain		; page 3 for its own)
+	ldy CASFLG
+	iny
+	bne chain
+	lda Critic
+	beq chain
+	sty CASFLG		; once a record; CRITIC off now, so that a load has
+	sty Critic		; its deferred VBIs
+	lda #<AtrIrq.hooked	; the NMI's RTI goes to the hand-over, not back
+	sta $0105,x		; into SIO: done leaves by STACKP, as SIO does. Its
+	lda #>AtrIrq.hooked	; timer runs out later and sets TIMFLG, unread
+	sta $0106,x
+	lda DAUX2		; the motor as SIO leaves it: on for short gaps
+	bmi chain
+	lda #$3C
+	sta PACTL
+chain	jmp SYSVBV		; the OS's VBI, always
+
+load	jsr AtrIrq.hooked	; part 1, a record a time (N: the status's bit 7)
+	bpl load
+	jmp TapeRun
+.endl
+	opt f-
+	org TapeHeadAt + .len[TapeVbi]
+	opt f+
+
+TapeTailAt
+	opt f-
+	org AtrReset
+	opt f+
+.local	TapeRun
+	clc			; (as the OS's sum leaves it)
+at	jsr $FFFF		; LOAD+6: the firmware writes it in
+	bcs x
+	jsr ini
+	lda #2
+	sta BOOT
+	mwa DOSINI CASINI
+x	jmp (DOSVEC)
+ini	jmp (DOSINI)
+.endl
+	opt f-
+	org TapeTailAt + .len[TapeRun]
+	opt f+
+
+; The tape is over (nothing left but an end-of-file record, and no request for
+; a while): the firmware puts this into the work area, idle then, and with one
+; byte sends TapeVbi's last jmp here, to $D55F from $E45F. VVBLKI is the OS's
+; again, unless the program has put its own in front: a VBI that ran on through
+; the window would run into an empty bus, and jam, at the cartridge's button
+TapeEndAt
+	opt f-
+	org AtrIrq.work+3
+	opt f+
+.local	TapeEnd
+	lda VVBLKI+1
+	cmp #>TapeVbi
+	bne x
+	mwa #SYSVBV VVBLKI
+x	jmp SYSVBV
+.endl
+	opt f-
+	org TapeEndAt + .len[TapeEnd]
+	opt f+
+TapePiecesEnd
+	.if .len[TapeVbi] > AtrIrq.hooked - AtrIrq || .len[TapeRun] > AW_DCB - AtrReset || <TapeEnd <> <SYSVBV || .len[TapeEnd] > AW_WORKSIZE - 3 || * > $BCFF
+	.error "the tape's pieces: over their places in the window, or into the work area's routines"
 	.endif
 
 

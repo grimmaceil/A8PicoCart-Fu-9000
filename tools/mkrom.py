@@ -79,7 +79,14 @@ def main():
     lines = ['const unsigned char A8PicoCart_rom[] = {'] + c_array('A8PicoCart_rom', rom)
     lines += ['};', 'unsigned int A8PicoCart_rom_len = 8192;',
               # the 22 blanks the firmware writes its diagnostic line over (show_status_in_menu)
-              '#define A8PicoCart_rom_diag_text 0x%04X' % (lab['DIAG_TEXT'] - 0xA000), '']
+              '#define A8PicoCart_rom_diag_text 0x%04X' % (lab['DIAG_TEXT'] - 0xA000)]
+    # the window's pieces for a tape, one after another (atr400_run); in the window, the second's place, LOAD + 6's in it and the
+    # high byte of TapeVbi's last jmp; the menu's start of a tape (test_tape)
+    lines += ['#define A8PicoCart_rom_%s 0x%04X' % (l, lab[l.upper()] - 0xA000) for l in ('TapeHeadAt', 'TapeTailAt', 'TapeEndAt', 'TapePiecesEnd')]
+    lines += ['#define A8PicoCart_rom_TapeTail 0x%02X' % (lab['TAPERUN'] - 0xD500),
+              '#define A8PicoCart_rom_TapeRunAt 0x%02X' % (lab['TAPERUN.AT'] + 1 - 0xD500),
+              '#define A8PicoCart_rom_TapeChainHi 0x%02X' % (lab['TAPEVBI.CHAIN'] + 2 - 0xD500),
+              '#define A8PicoCart_rom_cas_loaded 0x%04X' % (lab['START.CAS_LOADED'] - 0xA000), '']
     ok &= write(os.path.join(FW, 'rom.h'), '\r\n'.join(lines), check)
 
     # the labels each header has (nplayer's split, its way into stepb's tail and its field-end write: vsim and video_sim's;

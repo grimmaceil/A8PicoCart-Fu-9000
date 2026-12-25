@@ -28,13 +28,13 @@
 #define AR_RD_INDEX		(AR_MENU_END + sizeof(reader_state_t))				// 20,132: a line start a word
 // disks (ATR, ATX, X=Boot): prn_scan at 0 over the dead list; the rest above the list (a failed mount keeps it)
 #define AR_ATRS			AR_MENU_END											// mountedATRs, 600
-#define AR_ATX			(AR_ATRS + ATR_MAX_DISKS * sizeof(MountedATR))		// 18,980: an atx_t a disk
+#define AR_ATX			(AR_ATRS + ATR_MAX_DISKS * sizeof(MountedATR))		// 18,980: an atx_t a disk; a tape's cas_t (no disks then, its file the first's)
 #define AR_ATX_CACHE	(AR_ATX + ATR_MAX_DISKS * sizeof(atx_t))			// 20,820: the one track kept
 #define AR_ATX_SEC		(AR_ATX_CACHE + sizeof(atx_cache_t))				// 21,604: 256
 #define AR_BASIC		(AR_ATX_SEC + 256)									// 21,860: BASIC's 8K, to 30,052
 #define AR_ATR_RUN		((AR_BASIC + BASIC_ROM_SIZE + 7) & ~7u)				// 30,056: atr400_run's own (atr_run_t), 296
 // cartridge: the engine from 0 (bigcart.h's BC8_*_AT, the load's sector list at BC8_SEC_AT); the feed: an XEX's
-// list at 0, a CAS's boot file at 0 and its list at XEX_CAS_LIST
+// list at 0
 #define AR_CART_END		BC8_END												// 68,928
 #define AR_BANK3		AR_CART_END											// bank 3's RAM (16K) in every session that has it: to 85,312
 // video: four windows from 0, the ring, the 6502 player's image (core 1 reads it as it serves: RAM, not flash),
@@ -91,7 +91,7 @@
 // video's own without (89,172); every other row's end is asserted below it
 #define ARENA_SIZE		(A8_LOG ? AR_CV_END : ((AR_VID_LAST + 4) & ~3u) + AR_WORK_SIZE)
 _Static_assert(AR_CART_END % 4 == 0 && AR_BANK3 + BANK3_SIZE <= ARENA_SIZE, "a cartridge, bank 3's RAM after it");
-_Static_assert(BIGCART_MAX_SECTORS * 2 <= AR_BANK3 && XEX_CAS_LIST + 64 * 2 <= AR_BANK3, "the feed below bank 3's RAM: an XEX's list; a CAS's file and its list");
+_Static_assert(BIGCART_MAX_SECTORS * 2 <= AR_BANK3, "the feed below bank 3's RAM: an XEX's list");
 _Static_assert(AR_VT % 4 == 0 && AR_VT + A8_LOG * sizeof(vtrace_t) <= ARENA_SIZE, "the video, its trace after its file");
 _Static_assert(AR_VID_COLBK >= AR_VT + A8_LOG * sizeof(vtrace_t) && AR_VID_COLBK >= AR_BANK3 + BANK3_SIZE && AR_VID_LAST < ARENA_SIZE,
 	"a video's own above its trace and bank 3's RAM");
@@ -114,7 +114,7 @@ _Static_assert(AR_SLED + RESET_SLED_SIZE <= ARENA_SIZE && 32768 <= ARENA_SIZE, "
 #define AR_ASSERTS \
 	_Static_assert(AR_MENU_END <= AR_BANK3 && AR_RD_INDEX % 4 == 0 && AR_RD_INDEX + 4 <= ARENA_SIZE, \
 		"the menu: the list, its folders and the probe's log below K's RAM; the reader above them, its index in words"); \
-	_Static_assert(AR_ATRS % 4 == 0 && sizeof(atx_t) % 4 == 0 && AR_ATR_RUN + sizeof(atr_run_t) <= AR_BANK3 && sizeof(atr_prn_scan_t) <= AR_ATRS, \
+	_Static_assert(AR_ATRS % 4 == 0 && sizeof(atx_t) % 4 == 0 && sizeof(cas_t) <= ATR_MAX_DISKS * sizeof(atx_t) && AR_ATR_RUN + sizeof(atr_run_t) <= AR_BANK3 && sizeof(atr_prn_scan_t) <= AR_ATRS, \
 		"the disks: drives, ATX, BASIC, ATR mode's own above the list, below bank 3's RAM; the print numbers over the list")
 
 #endif

@@ -178,15 +178,18 @@ run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-m.img disktest maxms=3000
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-m.img disktest maxms=3000
 # control: D2: expected to move with D1: must fail
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-m.img disktest d2moves maxms=3000
-echo "### ATX and CAS: the drive list, a tape's mount, its window (flashfs-f.img)"
+echo "### ATX and CAS: the drive list, a tape's records through its window, TapeVbi taken out at its end (flashfs-f.img)"
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-f.img tapetest maxms=900
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-f.img tapetest maxms=900
+# control: TapeVbi expected out 4 s after the last record, not 5: must fail
+run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-f.img tapetest=early maxms=900
 echo "### Remember: a record in flash; what a power-on starts; the button forgets; what is written (flashfs.img, flashfs-r.img)"
 # after a power-on the item is pending and RESUME starts it; RD5 and the
 # menu as early as without a record
 for t in cart xex disks xboot missing; do
 	run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs.img rtest=$t reset=por rd5by=1 readyby=300 maxms=900
 done
+run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-f.img rtest=tape reset=por rd5by=1 readyby=300 maxms=900
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img rtest=cart reset=por rd5by=1 readyby=300 maxms=900
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs.img rtest=disks reset=por rd5by=1 readyby=300 maxms=900
 # a watchdog reboot: nothing starts, Remember stays as it is
@@ -496,8 +499,8 @@ run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_atr400_b3 fn=emulate_atr400_
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_atr400_b3 nobasic
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_bank3:1 fn=feed_XEX_loader_ras
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_bank3:0 cardreads
-# a fault on core 0 where it drives D0-D7 itself, the feed (feed_XEX_loader, emulate_bank3's): a CAS's program writes $82
-# to $D500, past its list; a stale word there puts the page past SRAM, and the load after D0-D7 are made outputs
+# a fault on core 0 where it drives D0-D7 itself, the feed (feed_XEX_loader, emulate_bank3's): the program writes $82
+# to $D500, past a short list as the old CAS feed had; a stale word there puts the page past SRAM, and the load after D0-D7 are made outputs
 # bus-faults (bus_sim.mjs fault0). hardfault_report lets D0-D7 go on either core: never driven after it
 run "$NEW" ras expect-pass "$NEWMAP" engine=feed_XEX_loader fault0
 run "$NEW" xl expect-pass "$NEWMAP" engine=feed_XEX_loader fault0
