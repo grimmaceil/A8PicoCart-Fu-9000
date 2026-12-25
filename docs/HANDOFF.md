@@ -176,7 +176,8 @@ First v0.3.30's list, on top of [TEST-LOG.md](TEST-LOG.md). Then, not tried yet:
 **Before v0.4 goes out** (the user, 2026-12-23: "maybe get a release out soon", and "don't jump to v0.4
 until we have a good v0.3 build!")
 
-1. **A good v0.3.N first:** v0.3.30 is the next to try on the 800; what fails is fixed in the next v0.3.N, each through the
+1. **A good v0.3.N first:** v0.3.34 is the candidate (the user, 2026-12-25), `sim`, `altirra` and `video` clean. To try on it: power cuts, the 800XL's tapes, a disk, an XEX, a video, a game of
+   each console, Bounty Bob, Pac-Man; Boulder Dash's tunnels need the user's answer (TEST-LOG). Fixes only; game saves after the release, if the user agrees; what fails is fixed in the next v0.3.N, each through the
    [gates](DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart) and the user's yes to the flash.
    The build that passes is the one released.
 2. The user's test of that build: [the whole list](HARDWARE-TEST.md#the-whole-list), on the 800, then the 800XL.

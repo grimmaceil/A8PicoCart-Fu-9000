@@ -29,7 +29,8 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
 - **`/TAPE.TXT`:** a tape's session in numbers, written at the next start after the cart's button (not after a power-off).
 
 Gates: `run_tests`, `ram_only`, `stack_room`, an `A8_LOG=0` build pass. `engine_identity` against v0.3.33: 32 of 33 the same; `emulate_atr400_ras` differs in stack slots alone (272
-instructions, compared one by one). The bench 2026-12-25 00:09: `sim` 536 runs, 0 unexpected. Not run: `altirra`, `video`, the consoles' suites. A hook of the same kind did not
+instructions, compared one by one). The bench 2026-12-25 00:09: `sim` 536 runs, 0 unexpected; `altirra` (01:10) 0 failures; `video` with
+the consoles (01:19; Pac-Man, Tetris, Sonic and a 2600 game besides the made-up ones) 63 runs, 0 unexpected. Not run: the whole libraries (`SMS_DIR`, `GB_DIR`, `A26_DIR`), `video`'s controls. A hook of the same kind did not
 work on the real 800 and 800XL on 2026-12-01, cause unknown.
 
 **On the user's 800, 2026-12-25 (cart 3):** it starts (the unused blocks off). **NECROMANCER.CAS loads, "for the very first time"; the diag suite's two-part 8K RAM check runs both parts, for the
