@@ -474,6 +474,43 @@ static void made_up(const char *dir, const char *name)
 	cut = CUTS;
 }
 
+// What the OS's C: handler has when LOAD + 6 is called: BPTR, FTYPE, FEOF, WMODE, BLIM, its buffer
+static void handler(uint8_t *h)
+{
+	memcpy(h, &ram[0x3D], 3), memcpy(h + 3, &ram[0x289], 2), memcpy(h + 5, &ram[0x3FD], CAS_BOOT_RECORD);
+}
+
+// The record after part 1, against what the OS's cassette boot makes of it: its own RBLOKV ($E47A), run on the same tape
+static void after_part1(const char *dir, const char *name)
+{
+	static const struct { uint8_t control, spoil; } after[] = { { 0xFC, 0 }, { 0xFA, 0 }, { CAS_EOF, 0 }, { CAS_EOF, 1 }, { 0, 0 } };	// (0: none)
+	static const uint8_t boot[128] = { 0, 1, 0x00, 0x30, 0x09, 0x30, 0x4C, 0x06, 0x30 };	// LOAD $3000; $3006 jmp *
+	for (unsigned i = 0; i < sizeof after / sizeof after[0]; i++) {
+		uint8_t got[5 + CAS_BOOT_RECORD], want[sizeof got];
+		bool data;
+		file_bytes = 0;
+		chunk("FUJI", NULL, 0);
+		record(0xFC, 0, 128, boot, false);
+		if (after[i].control)
+			record(after[i].control, 9, 128, NULL, after[i].spoil);
+		if (!cold(dir, name, file, file_bytes))
+			return;
+		while (PC != 0x3006 && !jam && cyc < 60ull * 60 * FRAME)
+			step();
+		handler(got);
+		cas_mount(&tape, file_read, file, file_bytes);
+		cas_read_record(&tape, CAS_BOOT_RECORD, &ram[0x3FD], &data);
+		ram[0x3D] = 1, ram[0x3E] = 0x80, ram[0x3F] = 0, ram[0x289] = 0, ram[0x28A] = 0x80;	// (as after part 1's last)
+		memcpy(&ram[0x600], (const uint8_t[]){ 0x20, 0x7A, 0xE4, 0x4C, 0x03, 0x06 }, 6);	// jsr $E47A; jmp *
+		over_at = 0, PC = 0x600;
+		while (PC != 0x603 && !jam && cyc < 120ull * 60 * FRAME)
+			step();
+		handler(want);
+		CHECK(PC == 0x603 && !memcmp(got, want, after[i].control ? sizeof got : 5), "a $%02X record after part 1%s: BPTR, FTYPE, FEOF, WMODE, BLIM %02X %02X %02X %02X %02X, the OS's %02X %02X %02X %02X %02X",
+			after[i].control, after[i].spoil ? ", its sum wrong" : "", got[0], got[1], got[2], got[3], got[4], want[0], want[1], want[2], want[3], want[4]);
+	}
+}
+
 int main(int argc, char **argv)
 {
 	static const char *roms[] = { "osa_ntsc.rom", "osb_ntsc.rom", "xl_rev2.rom" };
@@ -505,8 +542,9 @@ int main(int argc, char **argv)
 		int before = fails;
 		os_name = NULL;
 		made_up(argv[1], roms[k]);
+		after_part1(argv[1], roms[k]);
 		if (os_name)
-			printf("test_tape: %s: %s\n", os_name, fails > before ? "FAIL" : "both parts, and not without each of TapeVbi's lines");
+			printf("test_tape: %s: %s\n", os_name, fails > before ? "FAIL" : "both parts, and not without each of TapeVbi's lines; the record after part 1 as the OS has it");
 	}
 	if (!cyc)
 		printf("test_tape: no OS ROM in %s: not run\n", argv[1]);

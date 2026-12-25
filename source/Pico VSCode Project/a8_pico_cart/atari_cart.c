@@ -1940,7 +1940,7 @@ void atr400_run(void)
 	// that follows it (AtrIrq: sbc #$30)
 	atr_win[ATR_TPL_DRIVES_AT(tpl)] = num_drives > 0 ? drives.n : 0;
 	atr_win[ATR_TPL_PRINTER_AT(tpl)] = printer_on ? SIO_DEVICE_PRINTER : 0xFF;
-	if (cas_loaded) {	// (CasBoot reads INIT and LOAD + 6 here, before its first request)
+	if (cas_loaded) {	// (CasBoot reads INIT, LOAD + 6 and the C: handler's bytes here, before its first request)
 		uint16_t run = tape.at + 6;
 		memcpy(atr_win, &boot_rom[A8PicoCart_rom_TapeHeadAt], A8PicoCart_rom_TapeTailAt - A8PicoCart_rom_TapeHeadAt);
 		memcpy(&atr_win[A8PicoCart_rom_TapeTail], &boot_rom[A8PicoCart_rom_TapeTailAt], A8PicoCart_rom_TapeEndAt - A8PicoCart_rom_TapeTailAt);

@@ -95,10 +95,18 @@ int cas_boot(cas_t *c, uint8_t *r, int *bad)
 		if (cas_read_record(c, CAS_BOOT_RECORD, r, &data) != SIO_OK || r[2] == CAS_EOF)
 			return 0;
 		if (i == 0) {
-			memcpy(c->boot, r + 3, sizeof(c->boot));
+			memcpy(c->boot, r + 3, 6);
 			n = r[4] ? r[4] : 256;
 		}
 	}
+	// the one after them, as the OS's RBLOKV leaves the C: handler (OS rev. B $EFE9, XL OS $FD8D): it goes on into the
+	// handler's get-byte, so BPTR is 1; $FE: 0, FEOF on; $FA: its count in BLIM; none, or a bad one: as after the last
+	uint8_t *h = c->boot + 6;
+	bool ok = cas_read_record(c, CAS_BOOT_RECORD, r, &data) == SIO_OK, eof = ok && r[2] == CAS_EOF;
+	h[0] = !eof;
+	h[1] = 0x80;
+	h[2] = eof ? 0xFF : 0;
+	h[3] = ok && r[2] == 0xFA ? r[130] : 128;
 	c->pos = c->served = 0;
 	c->left = (uint16_t)(n + 1);
 	c->at = (uint16_t)(c->boot[2] | c->boot[3] << 8);
@@ -109,10 +117,13 @@ uint8_t cas_next(cas_t *c, uint8_t *buf, uint16_t *dbuf, uint16_t *n, bool *has_
 {
 	if (!c->left)
 		return cas_read_record(c, *n, buf, has_data);
-	cas_read_record(c, CAS_BOOT_RECORD, buf, has_data);	// (part 1's are good: cas_boot; the one after them may be anything)
-	*has_data = false;
-	if (!--c->left)
+	uint8_t s = cas_read_record(c, CAS_BOOT_RECORD, buf, has_data);	// (part 1's are good: cas_boot)
+	if (!--c->left) {
+		*has_data |= s == SIO_OK;
+		*dbuf = CAS_BUF;
+		*n = CAS_BOOT_RECORD;
 		return CAS_PART1_END;
+	}
 	memmove(buf, buf + 3, 128);
 	*dbuf = c->at;
 	*n = 128;

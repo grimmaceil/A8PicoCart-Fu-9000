@@ -2742,7 +2742,9 @@ x	rts
  1. Part 1, the boot file: TapeVbi.load asks for a record until the status has
     bit 7. The cartridge says where each goes, LOAD and on (atr_tpl.c's copy
     routine has the address in it); after NREC records it reads one more, the
-    end-of-file record, as the OS does ($F354 / $C60D), and ends the loop.
+    end-of-file record, as the OS does ($F35E / $C61B), into the C: handler's
+    buffer at $03FD, and ends the loop. The handler's variables for it are at
+    AW_DCB+6 from the start: CasBoot stores them.
  2. TapeRun: what the OS does after a cassette boot's last record (OS rev. A
     and B / XL OS rev. 2: the same code at other addresses):
       DOSINI = INIT, from the header        $F323 / $C5DE (CasBoot)
@@ -2764,6 +2766,8 @@ x	rts
  See docs/atr-400-800.md, "Tapes".
 */
 DOSVEC		= $0A
+BPTR		= $3D		; the C: handler's: BPTR, FTYPE, FEOF
+BLIM		= $028A
 CASFLG		= $030F		; SIO: $FF once it reads a cassette record, 0 for any other device
 DAUX2		= $030B
 VVBLKI		= $0222
@@ -2808,6 +2812,12 @@ CasBootAt
 	jsr InitLoader.on
 	mwa AW_DCB+4 DOSINI	; the header is there until the first request: INIT
 	mwa TapeRun.at+1 $04	; LOAD+6
+	ldx #2			; the C: handler's with the record after part 1
+@	lda AW_DCB+6,x
+	sta BPTR,x
+	dex
+	bpl @-
+	mva AW_DCB+9 BLIM
 	lda #$FD		; load's jsr, on the empty stack, for done's rts
 	sta STACKP
 	ldy #<TapeVbi

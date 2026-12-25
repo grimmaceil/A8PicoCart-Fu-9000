@@ -38,6 +38,9 @@ then calls LOAD+6. So the tape stands at record NREC + 2 when the program starts
   the OS's VBI, so the clock loses nothing.
 - Part 1's records go straight to LOAD, not through a buffer of the Atari's: the cart writes LOAD + 128n into the copy routine. `CasBoot` asks from the main
   program, with no SIO, VBI, key press or leader in it; status $88 ends part 1.
+- The record after part 1 isn't thrown away: it goes where the OS has it, into the C: handler's buffer ($03FD), with BPTR, FTYPE, FEOF and BLIM as the
+  OS's RBLOKV leaves them (run beside it in `test_tape`): a tape with no end-of-file record there keeps its first data record. The DCB isn't the OS's: it
+  leaves device $60's there, the cart leaves it empty.
 - Nothing of the Atari's RAM is kept: `CasBoot` runs in page 6 before the first record comes, the rest in the window. The stack page is never used (the
   user, 2026-12-02).
 - VVBLKI goes back to the OS after the last record (the user, 2026-12-02): both tapes' programs never read the last end-of-file record, so "the tape is

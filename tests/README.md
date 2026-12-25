@@ -2195,8 +2195,12 @@ the real OS ROMs (`altirra/roms`: OS A, OS B, XL rev. 2; left out where they
 aren't) in a 6502 on the PC, a VBI a frame, the cart's side by `cas.c`: a tape in
 two parts, its part 1 loaded over page 6, whose program reads "C:" to its end,
 then through SIOV a record of 40 bytes, one with a wrong sum, and past the end;
-status, stack, CRITIC, the motor, BOOT?, CASINI and VVBLKI are checked. A control
-without `TapeVbi` must end in $8A. Real tapes by hand:
+status, stack, CRITIC, the motor, BOOT?, CASINI and VVBLKI are checked, and that
+CRITIC set by the program takes no record, that a key's IRQ under the VBI ends,
+and that the VBI's second stage runs while records load. Controls, each must fail:
+no `TapeVbi`; without its I test, its `sty CASFLG`, its `sty Critic`. The record
+after part 1 is compared with what the OS's own RBLOKV makes of it. Real tapes by
+hand:
 
     test_tape ROMDIR -secs 60 TAPE.CAS
 

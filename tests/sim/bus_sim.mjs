@@ -3230,7 +3230,8 @@ if ((probeOptEarly || LOCKSTEP || opts.includes('diskwrite')) && fsOpt && mapPat
  (11i + 3) & $FF) answers 8, and after ACTIVATE atr400_run has the window with
  the boot ROM's tape pieces and gives each request, played here as disktest
  plays the disks', the tape's next record: part 1 to LOAD and on, whatever
- the request says; $88 for the record after it; then the program's reads.
+ the request says; $88 with the record after it, for the C: handler's buffer;
+ then the program's reads.
  With the tape at its end and 5 s without a request (the Pico's timer put on)
  TapeVbi's last jmp leads to TapeEnd. tapetest=early: a control, the window
  expected so after 4 s: must fail.
@@ -3290,7 +3291,7 @@ if (tapeOpt && !engine) {
 	TAIL.splice(RUN - label('TapeTail'), 2, 0x06, 0x30);	// LOAD + 6
 	wait(20000);
 	look(() => same(at('atr_win'), HEAD, 'the window, TapeVbi') || same(at('atr_win') + label('TapeTail'), TAIL, 'the window, TapeRun') ||
-		same(at('atr_win') + 0x3d, rom.slice(0x1e3d, 0x1ec0), 'the window, the hand-over') || same(at('atr_win') + 0xec, boot.slice(0, 6), 'the header for CasBoot'));
+		same(at('atr_win') + 0x3d, rom.slice(0x1e3d, 0x1ec0), 'the window, the hand-over') || same(at('atr_win') + 0xec, [...boot.slice(0, 6), 0, 0x80, 0xff, 0x80], 'the header and BPTR, FTYPE, FEOF, BLIM for CasBoot'));
 	// a request: the DCB's dbuf and n; the status, the bytes in atr_buf and where the copy routine puts them
 	const ask = (dbuf, n, status, data, what, to = dbuf) => {
 		look(() => {
@@ -3313,7 +3314,7 @@ if (tapeOpt && !engine) {
 	const pat = (p) => Array.from({ length: 128 }, (_, i) => (37 * p + 5 * i) & 0xff), rec = (c, d) => [0x55, 0x55, c, ...d];
 	ask(0x1234, 0, 1, boot.slice(0, 128), 'part 1, record 1', 0x3000);
 	ask(0x1234, 0, 1, boot.slice(128), 'part 1, record 2', 0x3080);
-	ask(0x1234, 0, 0x88, [], 'the end-of-file record: part 1 is over');
+	ask(0x1234, 0, 0x88, rec(0xfe, pat(0).map(() => 0)), 'the end-of-file record, for the C: handler: part 1 is over', 0x03fd);
 	ask(0x03fd, 131, 1, rec(0xfc, pat(1)), 'the program\'s first read');
 	ask(0x4000, 131, 0x8f, rec(0xfc, pat(2)), 'a wrong sum');
 	ask(0x4100, 40, 1, Array.from({ length: 40 }, (_, i) => 7 + 3 * i), 'a record of 40 bytes');
