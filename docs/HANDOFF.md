@@ -17,6 +17,8 @@
 - **The crashes are in the cartridges.** They come first, before anything else on this page.
 - **The clock, decided 2026-12-24, not to be reopened:** a cartridge runs with the flash at 107 MHz (rated 108) and the core at 214.3. That is the
   minimum unless the read loop loses cycles. 125 and 250 MHz are overclocking and are on their way out. Too slow means fewer cycles, never a faster clock.
+- **The simulation can't show the crash if it is power** (the user): it knows timing, not voltage or noise. A pass there is never evidence that the
+  crash is cured; only the 800 is.
 - **One clock, never switched**, is the user's wish: branch `oneclock`, [its design](superpowers/specs/2026-12-24-one-clock-design.md), work in progress.
 - **A cart is plugged in and hung, the user is away:** no flash, no looking for it, no asking.
 
