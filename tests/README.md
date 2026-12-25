@@ -2197,8 +2197,10 @@ two parts, its part 1 loaded over page 6, whose program reads "C:" to its end,
 then through SIOV a record of 40 bytes, one with a wrong sum, and past the end;
 status, stack, CRITIC, the motor, BOOT?, CASINI and VVBLKI are checked, and that
 CRITIC set by the program takes no record, that a key's IRQ under the VBI ends,
-and that the VBI's second stage runs while records load. Controls, each must fail:
-no `TapeVbi`; without its I test, its `sty CASFLG`, its `sty Critic`. The record
+that the VBI's second stage runs while records load, that C:'s open doesn't wait
+for a leader, and that the program's own CDTMF3 ($FF, 1) is left alone. Controls,
+each must fail: no `TapeVbi`; without its I test, its `sty CASFLG`, its `sty
+Critic`, its end of the leader's wait. The record
 after part 1 is compared with what the OS's own RBLOKV makes of it. Real tapes by
 hand:
 

@@ -2763,6 +2763,15 @@ x	rts
     disk trap's VIMIRQ sees it; it sets CASFLG to $FF (a read alone does,
     after STACKP and CRITIC: $EBB3 / $EBD4) and then waits 10 or 120 frames
     for the tape to run ($EBCB / $EBEC). TapeVbi finds it there.
+    C:'s open for reading beeps, takes its key and then waits 576 frames for
+    the leader, on timer 3, with 3 in its flag ($EF74-$EF7F / $FD13-$FD1E):
+    TapeRun.lead ends that wait in its first frame. The flag alone won't: the
+    OS's VBI sets it to $FF in each frame that the timer runs, 0 in the last
+    ($E85B-$E866 / $E836-$E841 / $C18F-$C19A). So the 3 is there for one VBI
+    only, and that one puts the timer on its last frame: flag and timer are
+    then 0, as after the whole wait. No other place in the three ROMs has 3
+    there (the open for writing: $FF), and a program's own timer 3 goes on
+    unless it starts with just that.
  See docs/atr-400-800.md, "Tapes".
 */
 DOSVEC		= $0A
@@ -2770,6 +2779,8 @@ BPTR		= $3D		; the C: handler's: BPTR, FTYPE, FEOF
 BLIM		= $028A
 CASFLG		= $030F		; SIO: $FF once it reads a cassette record, 0 for any other device
 DAUX2		= $030B
+CDTMV3		= $021C		; the OS's timer 3, frames
+CDTMF3		= $022A		; its flag: 0 once it has run out
 VVBLKI		= $0222
 PACTL		equ $D302	; PIA CA2 = the cassette's motor: $34 on, $3C off
 SYSVBV		equ $E45F
@@ -2861,7 +2872,7 @@ TapeHeadAt
 	bmi chain
 	lda #$3C
 	sta PACTL
-chain	jmp SYSVBV		; the OS's VBI, always
+chain	jmp TapeRun.lead	; (there: no room here)
 
 load	jsr AtrIrq.hooked	; part 1, a record a time (N: the status's bit 7)
 	bpl load
@@ -2880,11 +2891,22 @@ TapeTailAt
 at	jsr $FFFF		; LOAD+6: the firmware writes it in
 	bcs x
 	jsr ini
-	lda #2
-	sta BOOT
-	mwa DOSINI CASINI
+	ldx #2
+	stx BOOT
+@	lda DOSINI-1,x
+	sta CASINI-1,x
+	dex
+	bne @-
 x	jmp (DOSVEC)
 ini	jmp (DOSINI)
+lead	lda CDTMF3		; TapeVbi's end. 3: the first VBI of C:'s wait for
+	eor #3			; the leader, 9.6 seconds; there is none here: the
+	bne vbi			; timer's last frame, and the OS's VBI ends it
+	sta CDTMV3+1
+	lda #1
+	sta CDTMV3
+vbi	jmp SYSVBV		; the OS's VBI, always (up to AW_DCB: AW_SAVEIRQ and
+				; AW_SAVEINI are AtrIrq's and AtrInstall's alone)
 .endl
 	opt f-
 	org TapeTailAt + .len[TapeRun]
@@ -2892,7 +2914,7 @@ ini	jmp (DOSINI)
 
 ; The tape is over (nothing left but an end-of-file record, and no request for
 ; a while): the firmware puts this into the work area, idle then, and with one
-; byte sends TapeVbi's last jmp here, to $D55F from $E45F. VVBLKI is the OS's
+; byte sends TapeRun.vbi's jmp here, to $D55F from $E45F. VVBLKI is the OS's
 ; again, unless the program has put its own in front: a VBI that ran on through
 ; the window would run into an empty bus, and jam, at the cartridge's button
 TapeEndAt

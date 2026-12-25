@@ -45,8 +45,12 @@ then calls LOAD+6. So the tape stands at record NREC + 2 when the program starts
   user, 2026-12-02).
 - VVBLKI goes back to the OS after the last record (the user, 2026-12-02): both tapes' programs never read the last end-of-file record, so "the tape is
   over" = nothing left but that one and 5 s without a request. Until then the cart's button can jam the 6502, as a VBI runs through the window.
-- The window: `TapeVbi` takes all 61 bytes before `hooked`, `TapeRun` 27 of the 40 from $D5C0 (13 left). No RAM of the Pico's (`cas_t` lies where a disk
+- The window: `TapeVbi` takes all 61 bytes before `hooked`, `TapeRun` all 44 from $D5C0 to `AW_DCB` (the disk trap's
+  two saved vectors, $D5E8-$D5EB, among them): none left. No RAM of the Pico's (`cas_t` lies where a disk
   session has its ATX state), no change in the bus loops.
+- C:'s open for reading no longer waits 9.6 s for the leader (the user, 2026-12-24: pointless here, and it must not break compatibility). Its flag, CDTMF3 =
+  3, can't just be cleared: the OS's VBI sets it to $FF in every frame its timer runs. `TapeRun.lead` puts the timer on its last frame instead, in the one
+  VBI that sees the 3, and the OS ends its own wait; timer and flag are left as after the whole one. Beep and key stay.
 - For the test on the real 800 the session's requests are counted beside `cas_t` and written to /TAPE.TXT at the start after the cart's button (`A8_LOG`):
   the serial `?` can't show them, as the way from the Atari to a USB port takes the cart's power.
 

@@ -1185,7 +1185,7 @@ cleanup:
               the 6502 waits for the status in the fixed part: no data, or
               a copy loop to or from DBUF with the command's addresses and
               length patched in
-   $E8-$EB  AW_SAVEIRQ, AW_SAVEINI: bytes the 6502 writes and reads back
+   $E8-$EB  AW_SAVEIRQ, AW_SAVEINI: bytes the 6502 writes and reads back (a tape: TapeRun's end)
             (saved vectors)
    $EC-$F7  AW_DCB: the 6502's copy of the DCB, DDEVIC..DAUX2 ($0300-$030B):
             device, unit, command, direction, buffer, timeout, length, aux

@@ -85,7 +85,7 @@ def main():
     lines += ['#define A8PicoCart_rom_%s 0x%04X' % (l, lab[l.upper()] - 0xA000) for l in ('TapeHeadAt', 'TapeTailAt', 'TapeEndAt', 'TapePiecesEnd')]
     lines += ['#define A8PicoCart_rom_TapeTail 0x%02X' % (lab['TAPERUN'] - 0xD500),
               '#define A8PicoCart_rom_TapeRunAt 0x%02X' % (lab['TAPERUN.AT'] + 1 - 0xD500),
-              '#define A8PicoCart_rom_TapeChainHi 0x%02X' % (lab['TAPEVBI.CHAIN'] + 2 - 0xD500),
+              '#define A8PicoCart_rom_TapeChainHi 0x%02X' % (lab['TAPERUN.VBI'] + 2 - 0xD500),
               '#define A8PicoCart_rom_cas_loaded 0x%04X' % (lab['START.CAS_LOADED'] - 0xA000), '']
     ok &= write(os.path.join(FW, 'rom.h'), '\r\n'.join(lines), check)
 
