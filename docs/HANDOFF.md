@@ -8,8 +8,8 @@
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`cartclock`** (checked out; its work tree clean): `fu9000` and the cartridge engine redone. It goes back into `fu9000` when the 800 has passed it. `fu9000` = the local `main` = `e64182a`, some 380 commits ahead of GitHub's `main`; **nothing is pushed** |
 | To try next | **v0.3.32**, branch `cartclock`, commit `9c01130`, md5 `7c842dfa` (`build/a8_pico_cart-v0.3.32.uf2`): v0.3.31 with the two faults the review found cured; **on cart 2 since 2026-12-24, and on the 800 BIGRAND108 ran an hour, PASS $1D5, no errors** (the user). 529 simulations, all as expected ([TEST-LOG.md](TEST-LOG.md)). **Never flash v0.3.30 or v0.3.31: no cartridge would start on them** |
 | Newest build on `fu9000` | **v0.3.29**, commit `14e2f6b`, UF2 md5 `e60c7d1c`: v0.3.28 (the flash's clock pin at 4 mA, slow edges) with the branch `zoom` merged in: Master System games and the aspect view. State: [TEST-LOG.md](TEST-LOG.md) |
-| On the carts | **Cart 1, the user's:** the released v0.3 (md5 `6bdab837`), 251 files. No console game starts on it: v0.3.30, or v0.3.29, goes on with their yes. **Cart 2:** v0.3.29 in flash, away since 2026-12-24 ([The carts](#the-carts)) |
-| Last builds the user tried | **v0.3.32 on the 800 (2026-12-24, late evening): BIGRAND108 about an hour, PASS $1D5, no errors, still running.** Before it: v0.3.29 on the 800 (2026-12-24): `Z` works; a Master System game 8,236 fields, 0 underruns; BIGRAND108 a BAD SUM. Then the released v0.3: a BAD SUM, a crash ([Open](#open)) |
+| On the carts | **v0.3.32 on both** since 2026-12-24, their yes each time ([The carts](#the-carts)); a folder `1 TEST` at the top: BIGRAND108, Boulder Dash, Bounty Bob, Pac-Man |
+| Last builds the user tried | **v0.3.32 on the 800 (2026-12-24, late evening): BIGRAND108 about an hour, PASS $1D5, no errors; on the 800XL about 15 minutes, no errors.** Before it: v0.3.29 on the 800 (2026-12-24): `Z` works; a Master System game 8,236 fields, 0 underruns; BIGRAND108 a BAD SUM. Then the released v0.3: a BAD SUM, a crash ([Open](#open)) |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
 
 ## Settled: read before any talk of clocks
@@ -56,7 +56,7 @@ Saved up while they are away (their word, 2026-12-24: "save all your questions l
 at the PC, not before; add to this list instead of asking.
 
 1. (Answered 2026-12-24: v0.3.32 is on cart 2, with the user for the 800; the files on both carts may be moved off and on freely.) When it is back: `/TIMING.TXT`'s settle line.
-2. May cart 1 have v0.3.32 too, once cart 2 has passed on the 800?
+2. (Answered: v0.3.32 is on cart 1 too since 2026-12-24.)
 3. One clock for the whole cart: is [the design](superpowers/specs/2026-12-24-one-clock-design.md) right? (It is what they asked for; its work waits for v0.3.32's test on the 800.)
 4. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do). No schematic of this board is on the web
    (searched 2026-12-24); other clones have a plain regulator (an AP2112 on a green one) where a real Pico has a buck-boost.
@@ -118,7 +118,7 @@ First v0.3.30's list, on top of [TEST-LOG.md](TEST-LOG.md). Then, not tried yet:
   - **The XEX and tape feed: done in v0.3.31**, the flash at the menu's 62.5 MHz; its loops didn't change. In the simulation a 135 KB file is read whole on both
     machines, every byte in time, 240 ns to spare. Only the USB test `T` still runs the flash at 125 MHz.
   - **v0.3.32 on the 800: an hour of BIGRAND108 without an error** (2026-12-24, the user), where every build before it had a bad sum or a crash within minutes.
-    Not yet: games, the 800XL, `/TIMING.TXT`'s settle line (cart 2 has it once it is back on USB).
+    The 800XL: 15 minutes, no errors. Not yet: games, `/TIMING.TXT`'s settle line (cart 2 has it once it is back on USB).
   - **NEXT with the user there:**
     1. (Done but for reading the log.) On the 800 the MENU ALONE first: every flash byte is there some 77 ns before the cycle's end in the simulation,
        and code with 70 crashed on this 800, with 85 it ran (finding 23): a BAD SUM now wouldn't say whether it was a late byte or the flash.
@@ -246,7 +246,7 @@ and Remember since 2026-12-01.
 
 | Cart | State |
 |---|---|
-| **1, the user's** (drive `A8-PICOCART`) | the released v0.3; 251 files, compared by md5 after each flash. `\2600`: 103 originals as `.a26` and `HERO.bin`; `\GB`: 36 popular games; `\NES`: nine; `\SMS`: 12. **A new yes for every flash** |
+| **1, the user's** (drive `A8-PICOCART`) | v0.3.32; 254 files (BIGRAND30 taken off for `1 TEST`). `\2600`: 103 originals as `.a26` and `HERO.bin`; `\GB`: 36 popular games; `\NES`: nine; `\SMS`: 12. **A new yes for every flash** |
 | **2** (the same drive name, 110 files) | "go ahead and use it for any needed further testing", any version (the user). **v0.3.32 in flash since 2026-12-24** (their yes), 110 files the same after it; with the user for the test on the 800. Its drive is backed up |
 
 ## Where things are
