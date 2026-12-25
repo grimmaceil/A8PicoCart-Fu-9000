@@ -34,7 +34,7 @@ ALTIRRA = os.environ.get('ALTIRRA', 'Altirra64.exe')	# on PATH, or set ALTIRRA
 
 # window code addresses the trace breakpoints use (A8PicoCart.asm AtrIrq)
 TRAP_HOOKED = 0xD53D	# AtrIrq.hooked: a command of ours, before it goes to the cartridge
-TRAP_DONE = 0xD59A	# AtrIrq.done: STATUS set
+TRAP_DONE = 0xD58D	# AtrIrq.done: STATUS set
 
 
 def is_atx(path):

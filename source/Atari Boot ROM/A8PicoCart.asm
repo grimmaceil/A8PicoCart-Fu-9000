@@ -174,6 +174,7 @@ LoaderAddress	equ $700
 VER_MAJ		equ $01
 VER_MIN		equ $02
 FMSZPG		equ $43
+RTCLOK		equ $12
 Critic		equ $42
 IOPtr		equ FMSZPG
 FileSize	equ FMSZPG+2 ; .ds 4
@@ -2961,11 +2962,11 @@ TapePiecesEnd
 ; ---- the work area's routines (stored at $BD00) ----
 /*
  The window ($D5xx) keeps a fixed part: AtrIrq's head, the hand-over (the
- DCB to the cartridge, AW_GO), the wait for the cartridge, SIO's exit, and
- the RESET hook. Its work area, AtrIrq.work, the cartridge rewrites for
- each command while the 6502 waits in AtrIrq.wait: a copy of one of the
- routines below, its operands patched for the command (atr_tpl.c). The 6502
- never runs bytes that change: it writes AW_GO only from the fixed part,
+ DCB to the cartridge, AW_GO), the wait for the cartridge, SIO's exit with
+ the wait for a VBI, and the RESET hook. Its work area, AtrIrq.work, the
+ cartridge rewrites for each command while the 6502 waits in AtrIrq.wait: a
+ copy of one of the routines below, its operands patched for the command
+ (atr_tpl.c). The 6502 never runs bytes that change: it writes AW_GO only from the fixed part,
  and goes into the work area only once the status is there.
    TplNoData  no data phase, or the command failed: SIO's exit
    TplRead1   AW_DATA -> DBUF, 1-256 bytes, adding them up; on a sum that
@@ -2986,7 +2987,7 @@ TapePiecesEnd
  patch, $FF for none: loop 1's ldy # and buffer address, loop 2's, the
  sum's cmp #; and a 0.
 */
-AW_WORKSIZE	= 62
+AW_WORKSIZE	= 49		; TplRead2, which runs on into AtrIrq.done
 
 	org $BCFF		; (a byte here makes MADS fill up to it)
 	.byte $FF
@@ -3045,10 +3046,9 @@ TplRead2At
 .local	TplRead2
 	ldx #3			; tries
 again	sta AW_REWIND
-	lda #0
-	sta CHKSUM
 	clc
 pneg	ldy #0			; 0: 256 bytes
+	sty CHKSUM
 loop	lda AW_DATA
 pbuf	sta $FFFF,y		; DBUF
 	adc CHKSUM
@@ -3068,7 +3068,7 @@ psum	cmp #0			; the cartridge's sum
 	bne again
 	lda #$8F
 	sta STATUS
-ok	jmp AtrIrq.done
+ok				; AtrIrq.done is next: the work area is this long
 .endl
 	opt f-
 	org TplRead2At + .len[TplRead2]
@@ -3136,8 +3136,8 @@ pbuf2	lda $FFFF,y		; DBUF + 256 less that
 	.if .len[TplRead1] > AW_WORKSIZE
 	.error "TplRead1 is longer than the work area"
 	.endif
-	.if .len[TplRead2] > AW_WORKSIZE
-	.error "TplRead2 is longer than the work area"
+	.if .len[TplRead2] <> AW_WORKSIZE
+	.error "TplRead2 doesn't end where the work area does"
 	.endif
 	.if .len[TplSend1] > AW_WORKSIZE
 	.error "TplSend1 is longer than the work area"
@@ -3217,7 +3217,17 @@ done	lda POKMSK		; leave SIO as SIO leaves (ROM $EA0D): serial
 	ldy STATUS
 	sty DSTATS
 	cli
-	rts
+vbi	lda RTCLOK+2		; SIO is over but for the rts. The OS runs a VBI's
+	and #7			; deferred part only between two calls: from a slow
+	bne out			; drive one lands there now and then, but a load
+	bit VCOUNT		; from here is over in a few frames and may get none
+	bvs vbi			; (Mr. Robot, 175 sectors: a crash). So in every 8th
+out	tya			; frame the first call that ends in lines 128-255
+	rts			; (VCOUNT bit 6) waits for the VBI, at line 248. Back
+				; to back a sector takes 46 to 113 lines: one does.
+				; VCOUNT ends the wait with the VBI off, too. Y holds
+				; the status, whatever that VBI's own SIO calls leave
+				; in STATUS and DSTATS; tya: its N and Z
 	.endp
 
 .proc	AtrReset		; DOSINI: hook SIO again, then the program's DOSINI

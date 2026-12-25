@@ -3298,7 +3298,7 @@ if (tapeOpt && !engine) {
 	TAIL.splice(RUN - label('TapeTail'), 2, 0x06, 0x30);	// LOAD + 6
 	wait(20000);
 	look(() => same(at('atr_win'), HEAD, 'the window, TapeVbi') || same(at('atr_win') + label('TapeTail'), TAIL, 'the window, TapeRun') ||
-		same(at('atr_win') + 0x3d, rom.slice(0x1e3d, 0x1ec0), 'the window, the hand-over') || same(at('atr_win') + 0xec, [...boot.slice(0, 6), 0, 0x80, 0xff, 0x80], 'the header and BPTR, FTYPE, FEOF, BLIM for CasBoot'));
+		same(at('atr_win') + 0x3d, rom.slice(0x1e3d, 0x1e00 + label('TapeTail')), 'the window, the hand-over') || same(at('atr_win') + 0xec, [...boot.slice(0, 6), 0, 0x80, 0xff, 0x80], 'the header and BPTR, FTYPE, FEOF, BLIM for CasBoot'));
 	// a request: the DCB's dbuf and n; the status, the bytes in atr_buf and where the copy routine puts them
 	const ask = (dbuf, n, status, data, what, to = dbuf) => {
 		look(() => {
