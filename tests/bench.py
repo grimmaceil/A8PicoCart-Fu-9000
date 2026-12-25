@@ -100,6 +100,13 @@ def each(f, hosts):
     return list(ThreadPoolExecutor(len(hosts) or 1).map(f, hosts))
 
 
+def menu_rom_ok(path):
+    """The menu ROM is the one in the firmware (rom.h): git keeps rom.h only, and a merge leaves build/rom old
+    (v0.3.35's first Altirra run tested the menu of the day before)."""
+    h = open(os.path.join(ROOT, 'source', 'Pico VSCode Project', 'a8_pico_cart', 'rom.h')).read()
+    return os.path.exists(path) and ','.join('0x%02x' % b for b in open(path, 'rb').read()) in ''.join(h.split())
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('suite', choices=('sim', 'altirra', 'all', 'ghdl', 'cores', 'video'))
@@ -144,8 +151,8 @@ def main():
         if not roms:
             sys.exit('bench: no ROM in %s' % a.roms)
         fw = [(a.core + x, 'fw/core' + x) for x in ('.bin', '.sym')] + [(os.path.join(a.roms, f), 'fw/roms/%d' % i) for i, f in enumerate(roms)]
-    if 'altirra' in suites and not os.path.exists(os.path.join(ROOT, 'build', 'rom', 'A8PicoCart.rom')):
-        sys.exit('bench: no build/rom/A8PicoCart.rom (the menu ROM Altirra runs): make it with tools/mkrom.py')
+    if 'altirra' in suites and not menu_rom_ok(os.path.join(ROOT, 'build', 'rom', 'A8PicoCart.rom')):
+        sys.exit("bench: build/rom/A8PicoCart.rom (the menu ROM Altirra runs) is missing or not rom.h's: make it with tools/mkrom.py")
     rom = os.path.join(ROOT, 'tests', 'altirra', 'roms', 'osb_ntsc.rom')
     if a.suite == 'ghdl' and not os.path.exists(rom):
         sys.exit('bench: no tests/altirra/roms/osb_ntsc.rom (the 400/800 OS rev B the core starts)')
