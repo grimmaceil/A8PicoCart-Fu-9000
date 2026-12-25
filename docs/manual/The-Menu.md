@@ -117,7 +117,7 @@ and `X=Boot Esc=Back` at the help line's right (v0.3.9; before it
 choice (v0.3.9): from v0.3.10 their lines follow each other and one
 highlight covers them all (one of a 64K's is three lines: `XEGS 64K
 (13)`, `Switchable XEGS 64K (34)`, `XEGS 64K banks 8-15 (67)`); a 16K has
-seven lines, six choices, a 64K eleven lines, nine choices. The most common types come first
+seven lines, six choices, a 64K eleven lines, nine choices, and `Atari 2600` one more. The most common types come first
 (v0.3.25). Every size's list: [Cartridges](Cartridges.md#types-that-run-alike-are-one-choice).
 
 | Key | What it does |

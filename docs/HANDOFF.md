@@ -22,6 +22,8 @@ Asked for once, done once; the user's word is needed for it.
 5. Say plainly: InfoNES v0.93J is GPL-2 only, its Pico ports GPL-3 ([NOTICE](../NOTICE), section 8;
    [the facts](history/SESSION-2026-12-21-NES.md#the-licence-question-for-the-owner)). One question to its author would settle it; not asked.
 
+The manual's menu pictures come from the real menu program in Altirra: `.superpowers/tools-2026-12-24/shots/` (`shots.py`, then `conv.py`).
+
 ## The next release
 
 The user, 2026-12-25, on v0.4: "It had me press return on Mr. Robot atr. There is also logging and other stuff. It works so let's just

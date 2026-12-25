@@ -72,9 +72,7 @@ size`, and `.BIN` files weren't listed.
 ![A 64K file's types: the three XEGS lines under one highlight](../../images/manual/menu-type-list-64k.png)
 
 Where one type's settings run another's every bank switch, the two are one
-choice, and the cart serves the fuller one. (The user, 2026-12-19:
-"shorten the list by combining the options that use the same engine to one
-shared option. The user will often be guessing.") From v0.3.10 each type
+choice, and the cart serves the fuller one. From v0.3.10 each type
 still has its own line, by its own name, and a choice's lines follow each
 other, one under the other with no indent, under one highlight: up and
 down move a choice at a time. (v0.3.9 showed a choice as one row named

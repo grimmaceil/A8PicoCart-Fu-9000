@@ -136,6 +136,9 @@ too, every feature below included.
   pairs of twins: a 64K dump has 9 choices, was 11), under the inverse
   header `Select ROM/BIN type`; from v0.3.10 each type keeps its own line,
   a choice's lines highlighted together and moved through as one.
+
+  <img src="./images/manual/menu-type-list.png" alt="A 16K file without a header: its types, the likeliest first" width="450">
+
   [docs/manual/Cartridges.md](docs/manual/Cartridges.md#car-rom-and-bin-files).
 
 ### Disks, tapes and programs
