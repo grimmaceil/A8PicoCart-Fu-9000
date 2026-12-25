@@ -32,7 +32,7 @@ The user's words, 2026-12-24, for the session after this hand-off. No cart and n
 
 1. **The review by Fable: done 2026-12-24**, the whole firmware and the known issues; six reports in `.superpowers/review-2026-12-24/` (git-ignored). Cured in
    v0.3.32: the lookup's 24-bit adder, the buffer's late flash read. **What is left, in this order**, each checked against the code before it is changed:
-   1. **The drive's map** (report 3, C1; checked, real, in v0.3 too): one copy, erased and rewritten in place; power off in that tenth of a second loses every
+   1. **The drive's map**, [design](superpowers/specs/2026-12-24-drive-power-cut-design.md), branch `drivesafe` (report 3, C1; checked, real, in v0.3 too): one copy, erased and rewritten in place; power off in that tenth of a second loses every
       file, and the next USB start formats the drive without a word. The windows: the menu's start (`/TIMING.TXT`), a disk's write, 2 s after a
       print, a copy from the PC. With it: `sync_callback` returns nothing (USB may stop answering some 80 minutes after a copy: `return 0;`), and
       `/TIMING.TXT` written only when its line changed.
