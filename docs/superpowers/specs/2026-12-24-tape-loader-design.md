@@ -1,10 +1,11 @@
 # Tapes in two parts, straight from flash (2026-12-24)
 
 **The user:** "Xex shouldn't be using a buffer and read from flash! Cassettes too!" and "The cassette needs the two stage loader fixed and the headers
-have the information we need to know where to stop and wait for the next cassette read." Not built yet; after the cartridges and the drive map's fix.
+have the information we need to know where to stop and wait for the next cassette read." Built on branch `tapes` (2026-12-24), not on a machine yet;
+what differs from the plan below is under "As built".
 
-**Today:** `cas_boot` copies the boot's records to RAM (32K at most, `bigcart_feed_ram`), the XEX feed hands them over, and nothing answers the
-program's own tape reads afterwards: SIO waits for a recorder, error $8A.
+**Before:** `cas_boot` copied the boot's records to RAM (32K at most, `bigcart_feed_ram`), the XEX feed handed them over, and nothing answered the
+program's own tape reads afterwards: SIO waited for a recorder, error $8A.
 
 **What the tape says** (read from the files): the first record's boot header has the number of records of part 1 (NREC, 0 = 256). A record's control
 byte is $FC (full), $FA (short) or $FE (end of file). Each 'data' chunk has its length and the gap before it.
@@ -19,8 +20,8 @@ then calls LOAD+6. So the tape stands at record NREC + 2 when the program starts
 
 **Design: one way for both parts, a record at a time.**
 
-1. The cart keeps the file open and one position in it (`cas_t`, written and tested). A request gives the next record, straight from flash, checked by
-   `cas_read_record` (written, nothing calls it yet). Nothing is copied ahead. `bigcart_feed_ram` and `cas_boot`'s 32K copy go.
+1. The cart keeps the file open and one position in it (`cas_t`). A request gives the next record, straight from flash, checked by
+   `cas_read_record`. Nothing is copied ahead. `bigcart_feed_ram` and `cas_boot`'s 32K copy go.
 2. Part 1: `CasBoot` asks for NREC + 1 records through the disk mode's `$D5xx` window (as a sector), then starts the program as the OS does.
 3. There the tape stops. It moves only when the program asks SIO for the next record (device $60); gaps aren't waited for.
 4. The program's reads: SIO sends no command frame for a tape, so the disk trap (VIMIRQ) never sees them. The one RAM vector the OS passes through
@@ -28,6 +29,25 @@ then calls LOAD+6. So the tape stands at record NREC + 2 when the program starts
    the disk trap does. It takes the disk trap's place in the window (9 bytes are free beside it, and a tape needs no disk).
 5. At $FE the program's own loader sees its end of file; at the tape's end SIO's time-out, as on a recorder.
 
-**Not covered:** turbo tapes, and programs that read POKEY themselves or replace VVBLKI while they load.
+**As built**
 
-**Tests:** `tests/test_cas.c` (stop after NREC + 1, the next record is part 2's first); Altirra with the two tapes above; then the 800 and the 800XL.
+- Point 4 holds, by the code of OS A, OS B and the XL OS rev. 2: SIO sets STACKP, CRITIC and then CASFLG ($030F, $FF for a cassette read only), and
+  waits 10 or 120 frames with interrupts on: at least ten VBIs see it. Both tapes read part 2 through the OS (one through C:, one through SIOV itself
+  with device $60); neither reads POKEY nor writes VVBLKI.
+- `TapeVbi` ($D500) doesn't leave the VBI early as `CasTake` did: it points the NMI's return address at the hand-over (`AtrIrq.hooked`) and always runs
+  the OS's VBI, so the clock loses nothing.
+- Part 1's records go straight to LOAD, not through a buffer of the Atari's: the cart writes LOAD + 128n into the copy routine. `CasBoot` asks from the main
+  program, with no SIO, VBI, key press or leader in it; status $88 ends part 1.
+- Nothing of the Atari's RAM is kept: `CasBoot` runs in page 6 before the first record comes, the rest in the window. The stack page is never used (the
+  user, 2026-12-02).
+- VVBLKI goes back to the OS after the last record (the user, 2026-12-02): both tapes' programs never read the last end-of-file record, so "the tape is
+  over" = nothing left but that one and 5 s without a request. Until then the cart's button can jam the 6502, as a VBI runs through the window.
+- The window: `TapeVbi` takes all 61 bytes before `hooked`, `TapeRun` 27 of the 40 from $D5C0 (13 left). No RAM of the Pico's (`cas_t` lies where a disk
+  session has its ATX state), no change in the bus loops.
+
+**Not covered:** turbo tapes; programs that read POKEY themselves, or replace VVBLKI or keep interrupts off while they load; records over 512 bytes; a
+program that loads more after RESET (the OS puts VVBLKI back), or reads its last end-of-file record over 5 s after the data (SIO's time-out); disks and P: from the cart beside a tape (the real bus has them).
+
+**Tests:** `tests/test_cas.c` (stop after NREC + 1, the next record is part 2's first); `tests/test_tape.c` (the boot ROM's code and the real OS ROMs in a
+6502 on the PC, a made-up tape in two parts, and the two tapes above given by hand); `tapetest` in the bus simulation; then the 800 and the 800XL,
+which decide. No tape in Altirra (the user's rule): the old way loaded there and never on a machine.

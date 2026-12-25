@@ -92,10 +92,11 @@ and never the stack page. The cassette buffer is no free spot for CAS
 files: every multi-part loader of the user's (Necromancer, Blue Max,
 Boulder Dash, diag-400-01-ram) reads its records through it.
 
-- **CAS files** (next after the big carts): the routine that answers a
+- **CAS files** (built on branch `tapes`, 2026-12-24:
+  [its design](2026-12-24-tape-loader-design.md)): the routine that answers a
   loader's requests for more records runs in the $D5xx window; the
   vertical-blank vector points there only while the file is loading and
-  is put back after the last record. `CasBoot` (today at $0100-$016F for
+  is put back after the last record. `CasBoot` (was at $0100-$016F for
   the boot's copy) moves into the window too.
 - **Later:** the XEX loader's copy code (today at $0700-$083A) the same
   way, where the program being loaded allows it.

@@ -1505,8 +1505,8 @@ there, which is what `T` is for. It checks the report to its last line,
 `T`'s 8-bit ones, and the same as for `F`: the SSI, `clk_sys` and the pins
 back afterwards, the main loop going on, no bus pin driven. One of `run_all.sh`'s runs since
 v0.0.23, after `cmd=F` (alone: `node sim/usb_sim.mjs <uf2> <map> cmd=T`). `bus_sim.mjs`'s `fault0`
-(v0.0.23): core 0's fault in the XEX/CAS feed (`engine=feed_XEX_loader`, `_ras`, or `emulate_bank3:1`), a CAS list's
-stale word sending the page past SRAM, the bus error modelled (rp2040js raises none): D0-D7 inputs after it and
+(v0.0.23): core 0's fault in the XEX feed (`engine=feed_XEX_loader`, `_ras`, or `emulate_bank3:1`), a stale word past
+a short list (the old CAS feed's) sending the page past SRAM, the bus error modelled (rp2040js raises none): D0-D7 inputs after it and
 nothing driven, core 0 ending in `hardfault_report`. On the real
 cart `T` can hang at step `b`, with interrupts off: the line before it
 says so (`... the XIP waits for ever with 8-bit frames: unplug it`). Eject
@@ -2163,47 +2163,33 @@ screenshots side by side, 8 disks per sheet. A disk that stops from the
 plain drive too is the image or the game. Results:
 [../docs/atr-survey.md](../docs/atr-survey.md).
 
+**Tapes** (`docs/atr-400-800.md`, "Tapes") never run in Altirra (the user,
+2026-12-01: it loads tapes the real 800 never does); the tape cases still in
+`formats.py` and `resetbutton.py` are the first way's, not run. `test_cas.c`
+covers `cas.c` on tapes made in the test: SIO's checksum, part 1's NREC + 1
+records and the next request getting part 2's first, records past `baud` and
+unknown chunks, a wrong checksum, short records and a program's own lengths up
+to 512, the tape's end, and the refusals. `test_tape.c` runs the boot ROM's own
+tape code (`CasBoot`, the window's pieces, the copy routine `atr_tpl.c` makes) and
+the real OS ROMs (`altirra/roms`: OS A, OS B, XL rev. 2; left out where they
+aren't) in a 6502 on the PC, a VBI a frame, the cart's side by `cas.c`: a tape in
+two parts, its part 1 loaded over page 6, whose program reads "C:" to its end,
+then through SIOV a record of 40 bytes, one with a wrong sum, and past the end;
+status, stack, CRITIC, the motor, BOOT?, CASINI and VVBLKI are checked. A control
+without `TapeVbi` must end in $8A. Real tapes by hand:
+
+    test_tape ROMDIR -secs 60 TAPE.CAS
+
+The bus simulation's `tapetest` (`flashfs-f.img`: a CAR, `mkatx.py`'s ATX, an
+ATR, `mkcas.py`'s tape, that tape with an `fsk ` chunk, one with no boot file)
+runs the firmware's own path on both buses: the refusals, the window with the
+pieces in it, part 1 to LOAD and its $88, the program's reads, and VVBLKI's way
+out 5 s after the last record (the Pico's timer put on; `tapetest=early`, a
+control, expects it after 4). No core 1 runs there: the test plays its part.
+None of this is a POKEY, an ANTIC or a real bus: the 800 and the 800XL decide.
+
 **Image formats: `altirra/formats.py`** (branch `formats`; its made-up cases run in
-`run_all.py`). CAS: the made-up tape of `mkcas.py` (no program of
-anyone's) with `altirra/castest.asm` as its boot file. The model (`TAPE`)
-lays the boot ROM's `CasPatch` pieces over the window as the firmware
-does and serves the file's records; the OS's cassette boot must load the
-program through the VBI trap (the harness presses the key the OS waits
-for after its beep: SPACE into `CH` while the OS's cassette boot flag is
-set), and the program then reads through SIOV a full record, one with a
-wrong checksum (`$8F`, the bytes delivered) and one of 40 bytes; opens
-"C:" through CIO and reads a file of two and a half records to its end
-(136); jumps to WARMSV as RESET does, and must find the trap hooked again
-(through CASINI) for one more record; and gets `$8A` at the tape's end.
-On OS rev. A, rev. B and the XL OS. A control must fail, and does: a cart
-without the tape's trap (no record is ever served). `test_cas.c`
-(`run_tests.sh`) covers `cas.c` on tapes made in the test: SIO's
-checksum, records in order past `baud` and unknown chunks, a wrong
-checksum, a program's own record lengths up to 512, the tape's end, a
-rewind at the mount, and the refusals (no `FUJI`, a chunk cut short, no
-record, `fsk ` and the four `pwm` chunks, a file that can't be read).
-The reset button's cases (`altirra/resetbutton.py`) have the same program
-as a tape's boot file ("tape game, RESET", on OS-A, OS-B and the XL OS):
-with a tape the VBI is the trap's, so the cart's button must not find its
-routine in the window; with `838eb7a`'s ROM, where it was, all three jam
-within a frame. The bus simulation's `tapetest` (`sim/run_all.sh`, with
-`flashfs-f.img` (`flashfs-t.img` on branch `formats`): a CAR, `mkatx.py`'s ATX, an ATR, `mkcas.py`'s tape and
-that tape with an `fsk ` chunk) runs the firmware's own tape path, which
-Altirra's model only imitates: the drive list takes the ATX and not the
-tape, the ATX mounts as D1:, the `fsk ` tape is refused with "Tape needs a
-turbo loader", the tape mounts with no drives, and after ACTIVATE the
-firmware's copy of the window is the ROM's with the `CasPatch` pieces over
-it, and `$D5FA` reads bit 3. Then core 0's own command loop runs (no core
-1 runs there, so the test echoes the inter-core FIFO, which is what
-`multicore_launch_core1` waits for, and plays core 1's part of a write to
-AW_GO in the Pico's RAM): two cassette reads as the trap hands them over
-must be answered with status 1, the records in `atr_buf` and TplRead in
-the work area.
-Each `.cas` in `--images` runs through the trap and in Altirra's own
-recorder (`/casautoboot`, at the tape's real speed: `--tapesecs`); a
-pass: the records served (all but two at most), the run not stopped, at most 2% of the RAM
-differing. Not automated: BASIC's CLOAD (it would need a BASIC and typed
-keys; CIO's "C:" is what CLOAD uses). ATX: the made-up protected disk (`mkatx.py`) with
+`run_all.py`). ATX: the made-up protected disk (`mkatx.py`) with
 `altirra/atxtest.asm` in its boot sectors boots through the trap on OS
 rev. A, rev. B and the XL OS, and the program must get what a protected
 disk's loader asks for: `$90` with the data and the FDC status for the CRC
