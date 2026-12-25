@@ -19,6 +19,17 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
   [../tests/README.md](../tests/README.md) says what each checks. From v0.3.14 on `xl_identity` shows
   `feed_XEX_loader` DIFF, the cart's own feed: `engine_identity` against the build before pins it.
 
+## v0.3.30: the cartridge engine redone at 214.3 MHz
+
+**Branch `cartclock`, commit `6d2524b`, not merged, not pushed, md5 `31a12c49`; not on a cart yet.** v0.3.29 with the cartridges at 214.3 MHz and the flash at
+107.1 (they were 250 and 125), one timed read loop for both machines and every type ([design](superpowers/specs/2026-12-24-cartridge-engine-214-design.md)),
+and the 400/800's scan logging when the address is in. Suites: `run_tests`, `run_sms`, `run_gb`, `run_vcs`, `ram_only`, `stack_room`, an `A8_LOG=0` build,
+`check_private` pass; not set: `SMS_DIR`, `GB_DIR`, `A26_DIR`, `ZEX`. `engine_identity` against v0.3.27: 26 names the same; the cartridge engine's five and the
+scan changed, and `emulate_atr400_ras` in three stack slots' numbers alone. The bench 2026-12-24: `sim` 516, 0 unexpected; `video` and `altirra` not run.
+
+To try on the 800, one thing at a time: (1) BIGRAND108, left running: any BAD SUM, a crash. (2) `/TIMING.TXT` after it: the ` settle ns` line. (3) A 16K game, a
+bank-switching one, Bounty Bob. Then the 800XL: (1) and (3).
+
 ## v0.3.29: Master System games and the aspect view merged in
 
 **Branch `fu9000`, commit `14e2f6b`, not pushed, md5 `e60c7d1c`; on the cart 2026-12-24 (its 251 files the same), on the 800: BIGRAND108 a BAD SUM, noticed at PASS $5C (the released v0.3 the same day: noticed at $1E; when it came isn't known): not cured. `Z` works, "I don't know if it's necessary": it stays for now (324 bytes)** (v0.3.28 and the branch `zoom`, on the user's word; the source of v0.3.Z5, `9c5cf92`, md5 `591dc410`, but for the version). Suites: `run_tests`, `run_sms`, `run_gb`, `run_vcs`, `engine_identity` against v0.3.28 (34 names the same), `ram_only`, `stack_room`, an `A8_LOG=0` build, `check_private` pass; not set: `SMS_DIR`, `GB_DIR`, `A26_DIR`, `ZEX`. The bench: 2026-12-24, `sim` 516 and `video` 108, 0 unexpected (the first `sim` had 2, the menu test on this folder's old, git-ignored `flashfs-n.img`, made before `.SMS`: after a merge copy the images `run_tests` makes); `altirra` not run on it.

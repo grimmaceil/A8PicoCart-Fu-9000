@@ -6,7 +6,8 @@
 | | |
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch `fu9000`. Everything is merged back into it, `release-rc` and the NES version too, and the local `main` follows it (some 300 commits ahead of GitHub's `main`, **not pushed**) |
-| Newest build | **v0.3.29**, commit `14e2f6b`, UF2 md5 `e60c7d1c`: v0.3.28 (the flash's clock pin at 4 mA, slow edges) with the branch `zoom` merged in: Master System games and the aspect view. State: [TEST-LOG.md](TEST-LOG.md) |
+| To try next | **v0.3.30**, branch `cartclock`, commit `6d2524b`, md5 `31a12c49` (`build/a8_pico_cart-v0.3.30.uf2`): the cartridge engine redone ([Open](#open)); not on a cart yet |
+| Newest build on `fu9000` | **v0.3.29**, commit `14e2f6b`, UF2 md5 `e60c7d1c`: v0.3.28 (the flash's clock pin at 4 mA, slow edges) with the branch `zoom` merged in: Master System games and the aspect view. State: [TEST-LOG.md](TEST-LOG.md) |
 | On the user's cart | **The released v0.3** (md5 `6bdab837`), flashed 2026-12-24 about 16:18 on their word, 251 files the same: BIGRAND108 runs on it on the 800, to PASS $C8 or more ([Open](#open)). No console games start on it: v0.3.29 (`build/a8_pico_cart-v0.3.29.uf2`) goes back after. **The second cart, on USB for any test or build (the user's word): v0.3.29**, 110 files, saved in `.superpowers/cart2-2026-12-24`; the v0.3.21 it had was bad, v0.3.20 too (the user) |
 | Last build the user tried | v0.3.29 on the 800 (2026-12-24): `Z` works; a Master System game 8,236 fields, 0 underruns; BIGRAND108's first BAD SUM at about PASS $5C ([Open](#open)) |
 | Released | v0.3 (2026-12-13), the only UF2 in `firmware/`. The next release is v0.4 |
@@ -94,16 +95,17 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
     | 108 MHz (the chip's rating) | 0 / - | 0 / 0 |
 
     So 125 MHz is too fast for both under this load and 115 isn't. The softer SCLK alone is no cure.
-  - **THE PLAN (the user, 2026-12-24):** "optimize code cycles rather than overclock"; "the Atari cart engine may need to be all its own optimized version
-    with no shared code". Today `bc800.S` shares no timed code with the consoles or disks; the 400/800 and the XL/XE share core 0's
-    `bc_read8`/`bc_read16`, core 1's are two (`bc8_bank`, `bc8_bankx`); the clock, 250 MHz, is everybody's.
-    1. DONE: **the released v0.3 on the same cart and 800 has the whole fault (2026-12-24): one BAD SUM seen at PASS $1E, still the only one at $5F, a crash
-       after $70. It is older than v0.3**, no bisecting. **A second fault is likely:** the RAM-only test hung twice at 240-250 MHz, 1.15 V, with D0-D7
-       switching hard (cart 1 at 16:14, cart 2 at 16:43: USB dead, the watchdog no help; not explained): the core, not the flash. A slower clock helps both.
-    2. The cartridge engine at its own clock, **216 MHz, flash 108**, switched at a cartridge's start; the consoles stay at 250 with the flash at 62.5.
-       A read is 81 cycles: 375 ns of the 411 there are (CALCULATED; 324 now). Sample point, end of cycle and core 1's constants again in cycles of 4.63 ns.
-    3. Cycles cut from the read loop to win back the margin, the 400/800's loop its own if that saves any.
-    4. Simulator and bench first, then cart 2, then the user's 800. The build is asked for before it goes on cart 1.
+  - **The released v0.3 has the whole fault too** (2026-12-24, the same cart and 800): one BAD SUM seen at PASS $1E, still the only one at $5F, a crash
+    after $70. No bisecting. **A second fault is likely:** the RAM-only test hung twice at 240-250 MHz, 1.15 V, with D0-D7 switching hard (each cart
+    once: USB dead, the watchdog no help; not explained): the core, not the flash. A slower clock helps both.
+  - **THE ENGINE REDONE (the user: "optimize code cycles rather than overclock"; "redo all the timings if it means we get stability"): v0.3.30, branch
+    `cartclock`, not merged, not tried on any cart.** A cartridge runs at 214.3 MHz with the flash at 107.1, everything else as before. One timed read
+    loop for both machines and all types ([design](superpowers/specs/2026-12-24-cartridge-engine-214-design.md)). The simulation: 516 runs, all as they
+    should be; with a flash byte of 54 cycles (the board's 50-52 and 2 the simulation leaves out) a 400/800 still passes with the address at 180 ns,
+    at 56 not; an XL/XE has 58 and more.
+  - **NEXT:** 1. cart 2 (its test program hangs: unplug it, plug it in): a long run of the engine's reads at 214.3/107.1. 2. On the user's word cart 1 and
+    the 800: BIGRAND108, and the new `settle ns` line in `/TIMING.TXT`: where its zeros begin the address is in; `BC_AT_RAS` (`bigcart.h`, 37) comes down to
+    it with 2-3 cycles more: room for the byte. 3. The 800XL. 4. Merge into `fu9000`. 5. The XEX and tape feed, still at 125 MHz.
   - The button: a jammed 6502 ignores the 800's RESET (hardware findings 12 and 13), whatever the cause.
   - Measured: the test program alone, 2,700 passes, no error; 94 starts since December, always 139 cycles and
     sample point 53; on the simulated 800 bus the real firmware runs passes $26 to $2D
