@@ -1081,7 +1081,9 @@ writes, and answers the menu's `$D5DF` command handshake.
   byte, the count, the SEV): D1:'s filler and marker, SELECT held at every
   other pass, then D2:-D4:; D1: must go through the ten disks, D2:-D4:
   keep disks 2-4. Control: `d2moves` (D2: expected to move with D1:) must
-  fail.
+  fail. `diskwrite`: one pass, then a sector written to D1: and read back,
+  `flash_range_erase` and `_program` done by the script: one map block through
+  the drive's journal; the same bytes again must program nothing.
 - the cartridge loops (standard 8K, XEGS, Atarimax, MegaCart, XEX loader),
   white box: `cart_ram` is filled with a pattern and the CPU is pointed at
   the loop (from v0.0.7 the loop's set is copied into its slot from its

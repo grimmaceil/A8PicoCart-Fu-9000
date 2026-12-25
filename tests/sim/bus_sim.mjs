@@ -3185,9 +3185,9 @@ const probeOptEarly = opts.some((x) => x.startsWith('ramprobe='));
 let flashHooks = null, bigLogText = null;
 // ramprobe= with fs=: the RAM probe's last command writes the menu start's
 // line to /TIMING.TXT (timing_log): the flash writes are done here as well,
-// and the line is printed
+// and the line is printed. (disktest diskwrite: a disk's sector)
 const timingLines = [];
-if ((probeOptEarly || LOCKSTEP) && fsOpt && mapPath) flashHooks = { erase: symbolAt('flash_range_erase') & ~1, program: symbolAt('flash_range_program') & ~1, fwrite: symbolAt('f_write') & ~1, erased: 0, programmed: 0 };
+if ((probeOptEarly || LOCKSTEP || opts.includes('diskwrite')) && fsOpt && mapPath) flashHooks = { erase: symbolAt('flash_range_erase') & ~1, program: symbolAt('flash_range_program') & ~1, fwrite: symbolAt('f_write') & ~1, erased: 0, programmed: 0 };
 
 /*
  tapetest - with fs=flashfs-f.img (run_tests.sh: ALPHA.CAR, PROT.ATX,
@@ -3258,7 +3258,11 @@ if (opts.includes('tapetest') && !engine) {
 // with SELECT held at D1:'s first read. D1: must go through the ten disks,
 // D2:-D4: keep disks 2-4 (the user's 800, merge-all, bank 3 on: after the
 // first SELECT the set's D2: said NO DRIVE; here, core 0 alone, it
-// doesn't). d2moves: a control, D2: expected to move with D1:: must fail
+// doesn't). d2moves: a control, D2: expected to move with D1:: must fail.
+// diskwrite: one pass, then a sector written to D1: ('P', then 'W' with the same
+// bytes) and read back: FatFs and flash_fs.c in the firmware itself, the flash's
+// part done here (flashHooks). In flash after it: the journal's first record
+// struck out (one map block replaced), and nothing for the same bytes again
 if (opts.includes('disktest') && !engine) {
 	const rd = (a, expect, what) => add({ addr: 0xd500 | a, region: 'cctl', rw: 1, expect, what });
 	const cmdN = (cmd, n, polls = 4000) => { add({ addr: 0xd500, region: 'cctl', rw: 0, data: n }); command(cmd, polls); };
@@ -3292,7 +3296,7 @@ if (opts.includes('disktest') && !engine) {
 	// sleeps in __wfe with no print text waiting). Then the status and, for
 	// a read, the sector's first byte (its disk's number)
 	const sev = () => { mcu.core.eventRegistered = true; mcu.core.waiting = false; };
-	const sio = (unit, cmd, sector, go, want, what) => {
+	const sio = (unit, cmd, sector, go, want, what, cycles = 6000) => {
 		add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
 			const win = sramAt('atr_win');
 			[0x31, unit, cmd, cmd === 0x52 ? 0x40 : 0x80, 0x00, 0x04, 0x03, 0x00, 0x80, 0x00, sector, 0].forEach((b, i) => { mcu.sram[win + 0xec + i] = b; });
@@ -3302,7 +3306,7 @@ if (opts.includes('disktest') && !engine) {
 			sev();
 			return null;
 		} });
-		for (let i = 0; i < 6000; i++) add({ addr: 0x0600, region: 'ram', rw: 1 });
+		for (let i = 0; i < cycles; i++) add({ addr: 0x0600, region: 'ram', rw: 1 });
 		add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
 			const st = mcu.sram[sramAt('atr_win') + 0xf9], got = mcu.sram[sramAt('atr_buf')];
 			if (st !== 1) return `${what}: status ${h2(st)}, want $01`;
@@ -3311,12 +3315,33 @@ if (opts.includes('disktest') && !engine) {
 	};
 	const GO = 0x87, SELECT = 0x85;
 	let d1 = 1;
-	for (let pass = 0; pass < 22; pass++) {
+	const dw = opts.includes('diskwrite');
+	for (let pass = 0; pass < (dw ? 1 : 22); pass++) {
 		const sel = pass % 2 === 1;
 		if (sel) d1 = d1 % 10 + 1;
 		sio(1, 0x52, 17 + (pass & 1), sel ? SELECT : GO, d1, `pass ${pass}: D1:'s filler${sel ? ' (SELECT)' : ''}`);
 		sio(1, 0x52, 16, GO, d1, `pass ${pass}: D1:`);
 		for (let u = 2; u <= 4; u++) sio(u, 0x52, 16, GO, opts.includes('d2moves') ? (d1 + u - 2) % 10 + 1 : u, `pass ${pass}: D${u}:`);
+	}
+	if (dw) {
+		let programmed = 0;
+		const act = (action) => add({ addr: 0x0600, region: 'ram', rw: 1, action });
+		const records = () => Buffer.from(mcu.flash.subarray(0xf0000, 0xf0010)).toString('hex');
+		for (const cmd of [0x50, 0x57]) {
+			// (the 6502's part: the command; its data, $EE and 127 zeros, and their sum; AW_GO = 0, the data is in)
+			act(() => { const buf = sramAt('atr_buf'); mcu.sram.fill(0, buf, buf + 128); mcu.sram[buf] = mcu.sram[buf + 128] = 0xee; return null; });
+			sio(1, cmd, 20, GO, 0xee, `D1:'s sector 20, command ${h2(cmd)}`);
+			sio(1, cmd, 20, 0, 0xee, `D1:'s sector 20, command ${h2(cmd)}, its data`, 40000);
+			act(() => {
+				const n = flashHooks.programmed - programmed;
+				programmed += n;
+				if (cmd === 0x57) return n ? `the same bytes again: ${n} bytes programmed, want none` : null;
+				return n && records() === '00'.repeat(8) + 'ff'.repeat(8) ? null : `a sector written: ${n} bytes programmed, the journal's first two records ${records()}, want one struck out`;
+			});
+		}
+		sio(1, 0x52, 21, GO, 1, "D1:'s sector 21");
+		sio(1, 0x52, 20, GO, 0xee, "D1:'s sector 20 read back");
+		sio(2, 0x52, 20, GO, 2, "D2:'s sector 20");
 	}
 }
 
