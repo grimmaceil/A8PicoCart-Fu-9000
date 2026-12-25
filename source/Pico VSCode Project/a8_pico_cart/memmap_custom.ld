@@ -154,7 +154,7 @@ SECTIONS
     } > RAM AT > FLASH
     OVERLAY : NOCROSSREFS {
         /* the run slot: one run state's loops, loaded by the command that picks it, core 1 in reset (OPEN_ITEM:
-           a cartridge, an XEX or CAS, a video, a console's game; RESUME, MOUNT_ATR_400, NO_CART). ACTIVATE copies
+           a cartridge, an XEX, a tape, a video, a console's game; RESUME, MOUNT_ATR_400, NO_CART). ACTIVATE copies
            nothing: a 400/800's OS wants bank 3's RAM 0.18 ms after the menu's jump. The video's holds vt_irq:
            replaced only with SIO_IRQ_PROC0's handler removed (video_run's and game_run's ends) */
         .ov_cart { __slot_ov_cart = .; *(.ram_deferred.bc8_enter) *(.ram_deferred.bc_read) }

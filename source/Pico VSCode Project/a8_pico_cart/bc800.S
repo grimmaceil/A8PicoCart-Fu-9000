@@ -889,7 +889,7 @@ bc_read:
 	BC8_BANK	bc8_bankx, 1
 
 @ =========================================================================
-@ core 1 beside THE FEED (the XEX loader's, a CAS's: bigcart.h; the RAM design's step 3, v0.3.14): the read-ahead.
+@ core 1 beside THE FEED (the XEX loader's: bigcart.h; the RAM design's step 3, v0.3.14): the read-ahead.
 @ Core 0's feed loop (feed_XEX_loader, its _ras, emulate_bank3) loads each byte the 6502 reads at $D5xx from the
 @ page's place in flash through the CACHED window: a hit is 2 cycles, as from RAM; a miss some 97 (the flash at the menu's 62.5 MHz: v0.3.31; 57 at 125 before), too late. So
 @ this core puts the page after the one in sight into the cache, a 4-byte word in each bus cycle that isn't
@@ -908,7 +908,7 @@ bc_read:
 #define FIFO_ST		0x50
 #define FIFO_RD		0x58
 #define X_LIST		0		/* the sector list: the flash FS map's entries, 2 bytes a sector (bigcart.h) */
-#define X_BASE		4		/* the window's address of the flash FS's slot 0 (the cached window; a CAS's copy in RAM) */
+#define X_BASE		4		/* the window's address of the flash FS's slot 0 (the cached window) */
 #define X_PAGES		8		/* the file's pages: none past them is read ahead */
 #define X_SMP		12		/* SysTick's value at the sample point (it counts down from the fall) */
 #define X_GO		16		/* 0: wait (core 1 is started when the file is made ready); ACTIVATE sets it */

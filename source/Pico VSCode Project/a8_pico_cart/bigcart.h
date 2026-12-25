@@ -587,14 +587,12 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t, uint32_t hdr, bool b3, uint
 bool bigcart_feed(FIL *fil);
 int game_magic(FIL *f);		// session.c: a NES, Game Boy or Master System game by its header: its CV_* + 1, or 0 (load_file, game_open)
 #endif
-// THE FEED (an XEX's, or a CAS's boot file's): page n, what the loader reads at $D500-$D5FF after writing n to
-// $D500 (low) and $D501 (high), is xex_base + (xex_list[n >> 1] << 9) + ((n & 1) << 8): an XEX's in flash, through
-// the CACHED window, every byte the 6502 reads a cache hit (core 1 reads the next page ahead: bc800.S, xex_ahead);
-// a CAS's boot file in RAM (bigcart_feed_ram: its own list, k = k). The feed's loops (atari_cart.c) take them
+// THE FEED (an XEX's): page n, what the loader reads at $D500-$D5FF after writing n to
+// $D500 (low) and $D501 (high), is xex_base + (xex_list[n >> 1] << 9) + ((n & 1) << 8): in flash, through
+// the CACHED window, every byte the 6502 reads a cache hit (core 1 reads the next page ahead: bc800.S, xex_ahead).
+// The feed's loops (atari_cart.c) take them
 extern const uint16_t *xex_list;
 extern const uint8_t *xex_base;
-#define XEX_CAS_LIST	32768u	// a CAS's boot file (32K at most: 256 records of 128) at cart_ram's start, its list here
-void bigcart_feed_ram(uint32_t size);			// a CAS's boot file, size bytes at cart_ram's start, for the feed
 void bigcart_feed_run(bool bank3);				// ACTIVATE: the feed (with bank 3's RAM on a 400/800); never returns
 void bigcart_run(void);							// starts the cart bigcart_load made ready; never returns
 void bigcart_park(void);						// core 1 started and waiting, so that ACTIVATE starts nothing (bigcart.c)

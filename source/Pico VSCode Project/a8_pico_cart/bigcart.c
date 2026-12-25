@@ -372,10 +372,10 @@ static void BC_RAM(bc8_enter)(uint32_t **shared, uint32_t hdr, uint32_t at, vola
 // THE BUS TIMING is in the parameters: the sample point (a 400/800: the
 // scan's; an XL/XE: BC8_XL_SAMPLE, bigcart.h) and the cycle as measured at
 // the start (an XL/XE without a measurement: BC8_XL_PERIOD)
-// THE FEED's read-ahead (an XEX's, a CAS's: bigcart.h) is parked the same way: xex_ahead (bc800.S, one for both
+// THE FEED's read-ahead (an XEX's: bigcart.h) is parked the same way: xex_ahead (bc800.S, one for both
 // machines: the sample point is its parameter) copied to the bank, its parameters filled in
 static bool bc_parked;
-static bool bc_xex;				// the feed is ready (bigcart_feed, bigcart_feed_ram): its read-ahead is core 1's
+static bool bc_xex;				// the feed is ready (bigcart_feed): its read-ahead is core 1's
 static uint32_t xex_pages;		// ... its pages: none past them is read ahead
 const uint16_t *xex_list;
 const uint8_t *xex_base;
@@ -517,8 +517,7 @@ void bigcart_run(void)
 }
 
 // ---------------------------------------------------------------------------
-// THE FEED (bigcart.h): the XEX loader's pages, an XEX's from flash (the RAM design's step 3: no copy of it in RAM),
-// a CAS's boot file's from its copy in RAM
+// THE FEED (bigcart.h): the XEX loader's pages, from flash (the RAM design's step 3: no copy of it in RAM)
 
 bool bigcart_feed(FIL *fil)
 {
@@ -535,17 +534,6 @@ bool bigcart_feed(FIL *fil)
 	xex_pages = (total + 255) >> 8;
 	bc_xex = true;
 	return true;
-}
-
-void bigcart_feed_ram(uint32_t size)
-{
-	uint16_t *list = (uint16_t *)(void *)&cart_ram[XEX_CAS_LIST];
-	for (uint32_t k = 0; k < XEX_CAS_LIST / BIGCART_SECTOR; k++)
-		list[k] = (uint16_t)k;
-	xex_list = list;
-	xex_base = cart_ram;
-	xex_pages = (size + 255) >> 8;
-	bc_xex = true;
 }
 
 // The feed's loops (atari_cart.c, cart_engines.h and bank3_engines.h): RAM code
