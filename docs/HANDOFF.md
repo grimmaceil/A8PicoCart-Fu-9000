@@ -132,7 +132,10 @@ First v0.3.30's list, on top of [TEST-LOG.md](TEST-LOG.md). Then, not tried yet:
 - **The aspect view**, a NES or Master System game's `Z` (v0.3.29): all 256 columns averaged two to one, 128 of the line's 160 colour
   clocks, black beside them (`nes_pack2`), nothing cropped. The start is the normal view, 256 to 160, which "is right" (the user). To
   v0.3.Z3 `Z` cropped to columns 48-207, a misreading of their wish. On the 800 it works (the user, 2026-12-24: perhaps not necessary, leave it for now).
-- NES: one wrong line in Klax; no 5B sound; battery saves are lost at ESC; no fade-in after a pause.
+- **The Game Boy player works** (the user, 2026-12-24: "worked fine before"): its one crash isn't the player's (the review found nothing in it either).
+  It came on a build up to v0.3.27, not known which; the same evening v0.3.27 (1.15 V) ran a game over 2 minutes with 0 underruns, and on the bare
+  Pico under the hard load 4 of 4 games crash at 1.10 V, 4 of 4 run at 1.15 V ([the hunt](history/CRASHES-2026-12-24.md)). Not to be hunted as a Game Boy fault.
+- NES: one wrong line in Klax; no 5B sound; a game's own saves (Zelda's) are lost at ESC: they would go to a file on the drive (the cart has no battery and needs none).
 - XL/XE: a `$D5xx` access right after another isn't counted (CAR 52, 69, 70). In the menu the cart
   drives D0-D7 while the 6502 writes to $A000-$BFFF (upstream's; nothing does).
 
