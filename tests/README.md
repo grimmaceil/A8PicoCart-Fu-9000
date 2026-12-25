@@ -210,6 +210,20 @@ before v0.2.23): its 116 sectors past the slots, on a full flash, each
 refused, changing nothing, and 4,096 rewrites after them. On v0.2.22's code it
 fails: 116 sectors in another's slot ([../docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md),
 "The flash layer under the USB drive").
+And the drive through a power cut (`test_power_cut.c`, half a minute on 12
+processes): `flash_fs.c`, `fatfs_disk.c`, `timing_log.c` and FatFs on the
+same kind of flash. A mount, a disk's sector, a file, 32 KB from the PC, a
+print and a log line, each whole once, its erases and pages recorded; then
+the flash with only the first k of them, for every k, mounted in a process
+of its own: every sector what it was at the last sync or a later write to
+it, 24 other files whole, the operation's own file old or new; where the
+mount writes (its repair), cut at each of those steps too. On a fresh drive
+and on one whose slots were all used. Then a soak on each: 4,800 cuts in
+the middle of a step (random bits of an erase or a page done), the drive
+going on after each. And no flash step for the same sector or log line
+again, nor for a mount with nothing to mend. On v0.3.32's code every
+operation that writes fails. `make FILE KIND` and `read FILE`: a drive
+written by one build's code read by another's.
 And of `flash_verdict.h` (`test_flash_verdict.c`): the decision table the
 flash read measurement (USB serial `M`, big carts phase 0) ends with, on
 tables made by hand: engine A at the lowest clock with a good address
@@ -1690,7 +1704,7 @@ prologue's `push`, `sub sp` and `add sp` of a literal) and calls (`bl`, a
 veneer to its target; not through a pointer); the deepest path from `main`
 must fit between `__StackTop` and core 1's stack (`__StackOneBottom` plus
 `core1_stack`'s size), and core 1's deepest (its entries, a HardFault's
-frame and report) in its own. The control: `flash_erase_with_copy_sector`
+frame and report) in its own. The control: `flash_fs_write_FAT_sector`
 must show its 4K buffer. Fails on `main` `e59962e` (7432 bytes deep, 4096
 of room).
 

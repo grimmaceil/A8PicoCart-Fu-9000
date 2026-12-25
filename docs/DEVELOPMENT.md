@@ -80,7 +80,7 @@ that the commands ran, and each suite has controls that must fail.
 
 | Suite | Runs on | What it checks |
 |---|---|---|
-| `tests/run_tests.sh` | Linux/WSL: gcc, Python 3, `arm-none-eabi-gcc` and `node` (on `PATH`, or in `~/opt/arm-gnu/bin`, `~/.local/bin`) | host unit tests of the firmware's portable parts: bus timing maths, the USB drive's flash layer (`test_flash_fs`), the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), and more, the Game Boy's and the 2600's two rows below among it; cartridges and the type list (`test_bigcart`), bank 3, the print files and the reader, ATX and tapes, the drive list with its controls, NES. `SLED_TESTS=1` adds the reset sled's 8000-case test. A game of the user's it isn't given is a `SKIP` line |
+| `tests/run_tests.sh` | Linux/WSL: gcc, Python 3, `arm-none-eabi-gcc` and `node` (on `PATH`, or in `~/opt/arm-gnu/bin`, `~/.local/bin`) | host unit tests of the firmware's portable parts: bus timing maths, the USB drive's flash layer (`test_flash_fs`, and through power cuts `test_power_cut`), the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), and more, the Game Boy's and the 2600's two rows below among it; cartridges and the type list (`test_bigcart`), bank 3, the print files and the reader, ATX and tapes, the drive list with its controls, NES. `SLED_TESTS=1` adds the reset sled's 8000-case test. A game of the user's it isn't given is a `SKIP` line |
 | `tests/check_private.py` | Python | no personal paths (home folders, network shares) or e-mail addresses in the tracked files; run by `run_tests.sh`, which skips it where git can't list the checkout's files (a Windows worktree under WSL): run `python tests/check_private.py .` with the Windows git then |
 | `tests/xl_identity.sh` | Linux/WSL | the bus loops of upstream's that are still in the build (the menu's, the XEX feed's) compile to the same instructions as upstream's, and upstream's cartridge loops are gone (from v0.2.19 the cartridges run on `bc800.S` on both machines); builds upstream once. The XEX feed differs since v0.3.14 (from flash): the day to day check is `engine_identity.py` |
 | `tests/engine_identity.py` | Linux/WSL | 34 functions with timing (every bus loop, the engine, the video's) are the same instructions as in the previous build |
@@ -404,12 +404,43 @@ The USB drive and the cart's FatFs see a disk of 512-byte sectors;
 upstream's `flash_fs.c` puts each in a slot of the flash. From 1 MB to the
 16 MB end there are 3840 blocks of 4K: the first 15 hold the map (an 8-byte
 header, then a 16-bit entry per sector, block << 3 | slot, 0 for none),
-each of the others 8 slots. A write goes to a free slot (in an erased
-block, or one erased with its live slots copied back: a 4K buffer on the
-stack, which `stack_room.sh` counts) and frees the sector's old one. The
-layer knows nothing of FAT, and FatFs and USB send no TRIM: a deleted
-file's sectors keep their slots, so once every sector has been written,
-every slot is taken.
+each of the others 8 slots. A write goes to an erased slot of the open
+block (a block no map names, erased for it); when no block is free any more
+to the sector's own slot, its block written anew. The layer knows nothing
+of FAT, and FatFs and USB send no TRIM: a deleted file's sectors keep their
+slots, so once every sector has been written, every slot is taken.
+
+**A power cut** (the switch, the cart's button, the USB cable; design:
+[2026-12-24-drive-power-cut-design.md](superpowers/specs/2026-12-24-drive-power-cut-design.md)):
+up to v0.3.32 a block was erased and programmed again in place, and a cut in
+between lost the map, or seven sectors of other files. Now a cut at any
+flash step leaves a drive that mounts, every file not being written whole,
+a sector being written the old one or the new one:
+
+- `flash_replace(block, new4k)` is the only way a block that holds something
+  is erased (the map's blocks at a sync; a data block when no block is free:
+  a 4K buffer on the stack, which `stack_room.sh` counts). The new 4K go to a
+  journal block, a record of 8 bytes (the block's number, the 4K's CRC-32
+  with the number in it) commits them, then the block is erased and
+  programmed and the record struck out (zeros). 34 pages and a 4K erase.
+- The journal is below Remember's sectors: 16 blocks at `0x0E0000`, erased
+  together (64K) every 16th use, and 512 records at `0x0F0000`, erased when
+  they are used up. `memmap_custom.ld` asserts that the firmware ends below.
+- `flash_fs_mount` looks there first: a last record not struck out, its CRC
+  right, is carried out again.
+- A sector's old slot is free only when the map that names the new one is in
+  flash: `flash_fs_sync` makes `used_bitmap` again from the map. It writes the
+  map's last block first, block 0 (the FATs, the root folder) at the end.
+- One journal: a sync must not land in the middle of a write. The PC's sync
+  is an alarm's (250 ms after its last sector), cancelled before each write
+  and at the eject, which syncs before it answers.
+- `fatfs_disk_write` leaves a sector alone whose bytes are there already.
+
+The drive's layout is what it was: older firmware reads it, and the other way
+round. `tests/test_power_cut.c` cuts the power at every flash step of a disk
+sector, a file, a 32 KB copy, a print and a log line, on a fresh drive and on
+one whose slots were all used, at every step of the mount's own repair, and
+some 9,600 times at random in the middle of a step.
 
 **The bug** (upstream's, found 2026-12-12, fixed in v0.2.23): the drive had
 30,716 sectors, one per map entry, but there are only (3840 - 15) x 8 =

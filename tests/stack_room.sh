@@ -12,7 +12,7 @@
 # code and parameters at 0x20040000 (SCRATCH_X: core 1 is in reset then) and
 # the shared pointer at 0x20041000, SCRATCH_Y's first word: core 0's stack,
 # where bc8_run and what it calls run, must stay above that word.
-# The control: flash_fs.c's flash_erase_with_copy_sector must show its 4K
+# The control: flash_fs.c's flash_fs_write_FAT_sector must show its 4K
 # buffer, or the frames aren't being read.
 # Run ./build.sh first.
 # Usage (Linux/WSL):  tests/stack_room.sh [this-build.elf]
@@ -68,8 +68,8 @@ def check(ok, what):
     global fails
     print(('ok   ' if ok else 'FAIL ') + what)
     fails += not ok
-check(frame.get('flash_erase_with_copy_sector', 0) >= 4096,
-    'the control: flash_erase_with_copy_sector\'s frame %d bytes (its 4K buffer)' % frame.get('flash_erase_with_copy_sector', 0))
+check(frame.get('flash_fs_write_FAT_sector', 0) >= 4096,
+    'the control: flash_fs_write_FAT_sector\'s frame %d bytes (its 4K buffer)' % frame.get('flash_fs_write_FAT_sector', 0))
 top0 = sym['__StackTop'][0]
 c1 = sym['__StackOneBottom'][0]
 c1top = c1 + sym['core1_stack'][1]

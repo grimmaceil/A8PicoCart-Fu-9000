@@ -7,7 +7,9 @@
 // written to it, and no write programs over data. Then the map read back
 // from flash, and a drive formatted at the old size (30716 sectors, before
 // v0.2.23): its sectors past the slots, with every slot used, get none: each
-// write is refused and changes nothing.
+// write is refused and changes nothing. Last a map torn by a power cut in
+// older firmware, half a block of it $FF: those sectors read as never written,
+// and written again they get slots.
 // flash_fs.c is built in here, on a fake 16 MB flash where the Pico's is
 // (0x10000000: flash_fs.c keeps addresses in 32 bits); run_tests.sh makes
 // the SDK headers it includes empty, and this has what it uses of them.
@@ -25,8 +27,10 @@
 static uint8_t *const flash = (uint8_t *)(uintptr_t)XIP_BASE;
 static int fails, faults, refused;
 // erase: all 1s; program: bits only go from 1 to 0. A fault: a program onto
-// bytes that aren't erased (another sector's slot), anything past the
-// flash's end (on the cart: flash offset 0, the boot code), or misaligned
+// bytes that aren't erased (another sector's slot; the journal's records,
+// below the file system, are programmed one by one, $FF around them, and
+// struck out with zeros), anything past the flash's end (on the cart: flash
+// offset 0, the boot code), or misaligned
 static void flash_range_erase(uint32_t off, size_t n)
 {
 	if (off % FLASH_SECTOR_SIZE || n % FLASH_SECTOR_SIZE || off + n > FLASH_BYTES) { faults++; return; }
@@ -37,7 +41,7 @@ static void flash_range_program(uint32_t off, const uint8_t *d, size_t n)
 	if (off % FLASH_PAGE_SIZE || n % FLASH_PAGE_SIZE || off + n > FLASH_BYTES) { faults++; return; }
 	bool dirty = false;
 	for (size_t i = 0; i < n; i++)
-		dirty |= flash[off + i] != 0xFF, flash[off + i] &= d[i];
+		dirty |= flash[off + i] != 0xFF && (off >= 1 << 20 || (d[i] && d[i] != 0xFF)), flash[off + i] &= d[i];
 	faults += dirty;
 }
 static uint32_t save_and_disable_interrupts(void) { return 0; }
@@ -124,6 +128,15 @@ int main(void)
 	for (int k = 0; k < 4096; k++)
 		put(rnd(SECTOR_NUM));
 	check("rewrites after them", 0);
+	flash_fs_sync();
+	memset(flash + HW_FLASH_STORAGE_BASE + 3 * 4096 + 2048, 0xFF, 2048);
+	flash_fs_mount();
+	for (uint32_t s = (3 * 4096 + 2048 - 8) / 2, k = 0; k < 1024; k++)
+		gen[s + k] = 0;
+	check("a torn map", 0);
+	for (uint32_t s = (3 * 4096 + 2048 - 8) / 2, k = 0; k < 1024; k++)
+		put(s + k), put(rnd(SECTOR_NUM));
+	check("writes after it", 0);
 	if (!fails)
 		printf("test_flash_fs: PASS (%d sectors in %d slots, each written once and %d rewrites; %d writes with no slot refused)\n",
 			SECTOR_NUM, (NUM_FLASH_SECTORS - 15) * 8, SECTOR_NUM + 9 * 4096, NUM_FAT_SECTORS - SECTOR_NUM);
