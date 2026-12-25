@@ -63,9 +63,9 @@ int __not_in_flash_func(ENGINE(emulate_boot_rom))(int atrMode) {
     return data;
 }
 
-// The XEX loader's feed (and a CAS's: CasBoot), both machines: page n at $D500-$D5FF after n is written to $D500
-// (low) and $D501 (high): xex_base + (xex_list[n >> 1] << 9) + ((n & 1) << 8) (bigcart.h, "the feed": an XEX's in
-// flash through the cached window, every read a hit; a CAS's in RAM). The page also to core 1 at $D501 (the
+// The XEX loader's feed, both machines: page n at $D500-$D5FF after n is written to $D500
+// (low) and $D501 (high): xex_base + (xex_list[n >> 1] << 9) + ((n & 1) << 8) (bigcart.h, "the feed": in
+// flash through the cached window, every read a hit). The page also to core 1 at $D501 (the
 // inter-core FIFO, one store): its read-ahead (bc800.S, xex_ahead). Entered from bc_xex_enter (bigcart.c)
 void __ram_deferred_func(ENGINE(feed_XEX_loader))() {
 	RD4_LOW;

@@ -96,12 +96,23 @@ typedef struct {
 	uint32_t reg[13];			// r4-r7; the frame: r0-r3, r12, lr, pc, psr; its address (the sp before it, less 32)
 	uint32_t nbad, bad[8][3];	// firmware words the flash cache held otherwise than a fresh read: how many, the first 8 (address, cache, flash)
 } vtrace_t;
+// A tape's session in numbers (A8_LOG), for a tape that doesn't start on the real machine: in cart_ram after the tape
+// (arena.h's AR_TAPE_LOG), which the cart's button keeps; the next start (atari_cart_main) adds a line to /TAPE.TXT.
+// asked over nrec + 1: the program's own reads came to the cart; 0: the 6502 never asked
+#define TAPE_MAGIC	0x54415045u	// 'EPAT'
+typedef struct {
+	uint32_t magic;
+	uint16_t asked, served, records;	// requests; the records read, of the file's
+	uint8_t nrec, status, dcb[12];		// part 1's (0: 256); the last request's status, and $0300-$030B at it
+} tape_log_t;
 #if A8_LOG
 void timing_log(const char *map, const char *ram);	// timing_log.c: this menu start's line to /TIMING.TXT
 void vtrace_dump(vtrace_t *t);	// ... and the video trace to /VIDTRACE.TXT
+void tape_dump(const tape_log_t *t);	// ... and a tape's numbers to /TAPE.TXT
 #else
 #define timing_log(map, ram) ((void)0)	// (A8_LOG=0: no /TIMING.TXT)
 #define vtrace_dump(t) ((void)0)		// (nor a video trace)
+#define tape_dump(t) ((void)0)		// (nor a tape's numbers)
 #endif
 void banner_chunk(unsigned char *d5);	// banner.c: the menu's banner, chunk d5[0] (CART_CMD_BANNER)
 int is_game_file(char *filename);			// session.c: a console's game, by its name (the menu's list, OPEN_ITEM)

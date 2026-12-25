@@ -24,6 +24,7 @@ On the 800, then on the 800XL (not the lines marked 800).
 | | several disks in the drive list; a write to one | D1: to D4: as listed; the write is there after a power cycle |
 | XEX | a small one, one over 128K | both play |
 | Tape | a one-part CAS | loads |
+| | a CAS in two parts, on the 800 and the 800XL; then the button, 10 s after it loaded | part 1 starts with no key pressed, part 2 follows; the menu |
 | Video | the sample, RESET in it, the button | picture and sound steady; the clip starts again; the menu |
 | Consoles | a `.nes`, a `.gb`, an `.a26`, a `.sms`, two minutes each; START, SELECT, P, ESC | plays, the keys right, ESC brings the menu |
 | The rest | a print to file, the text reader, Remember over a power cycle | as the manual says |
@@ -52,4 +53,5 @@ a mean of about 5.0 to 6.5 ms and at most about 12.8 (worked out, not measured o
 
 Plug the cart into the PC (not BOOTSEL) and keep its files: `/TIMING.TXT` (a line a start: version, bus
 timing, sample point, the RAM found), `/NESTIME.TXT`, `/GBTIME.TXT`, `/A26TIME.TXT`, `/SMSTIME.TXT` (the last session's
-fields and underruns: 0), and `/VIDTRACE.TXT` if a video or a game hung and the button was pressed.
+fields and underruns: 0), and `/VIDTRACE.TXT` if a video or a game hung and the button was pressed. A tape that doesn't start: a minute's
+wait, the cart's button, five seconds, then the power switch; `/TAPE.TXT` has a line.

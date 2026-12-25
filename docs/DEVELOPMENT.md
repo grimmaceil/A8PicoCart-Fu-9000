@@ -97,7 +97,7 @@ that the commands ran, and each suite has controls that must fail.
 | `tests/margin/build.sh`, `games.py`, `run.ps1` | the same Pico | **the Master System, Game Boy and 2600 players themselves on the real Pico**, from its RAM: the user's games where they are in the cart's flash, D0-D7 switching, 600 frames of made-up presses, pictures and sound against the PC's checksums, a frame's time. Before a build with a changed player goes out |
 | `tests/altirra/survey.py --atrs DIR` | Windows, Altirra | a folder of disk images through the trap and from a plain drive |
 | `python -m unittest discover -s tools/a8video/tests` | Python | the video converter, `mksample.py` included |
-| `python tests/altirra/formats.py --rom ... --images DIR` | Windows, Altirra | real ATX and CAS images through the trap against Altirra's own 810 and recorder (the made-up ones run in `run_all.py`) |
+| `python tests/altirra/formats.py --rom ... --images DIR` | Windows, Altirra | real ATX images through the trap against Altirra's own 810 (the made-up one runs in `run_all.py`); tapes never run in Altirra: `tests/test_tape.c` |
 
 **Test media to try on the real machines** (made by scripts, never in
 git):

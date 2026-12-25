@@ -48,7 +48,7 @@ As they were written, by date; each says what was built and what changed since.
 | Disks chosen by name (looked into, not built) | [2026-11-28](superpowers/specs/2026-11-28-name-lookup-findings.md) | |
 | Remember | [2026-11-28](superpowers/specs/2026-11-28-remember-design.md) | |
 | Bank 3 RAM | [2026-11-29](superpowers/specs/2026-11-29-bank3-design.md) | |
-| ATX disks and tapes | [2026-11-29](superpowers/specs/2026-11-29-formats-design.md) | |
+| ATX disks and tapes | [2026-11-29](superpowers/specs/2026-11-29-formats-design.md); tapes in two parts [2026-12-24](superpowers/specs/2026-12-24-tape-loader-design.md) | |
 | Print files and the text reader | [2026-11-29](superpowers/specs/2026-11-29-printer-reader-design.md) | |
 | Videos | [2026-11-29](superpowers/specs/2026-11-29-video-player-design.md); [its RAM, 2026-12-19](superpowers/specs/2026-12-19-video-player-ram-design.md) | [the converter](superpowers/plans/2026-11-29-video-converter.md) |
 | Cartridges over 128K | [2026-11-29](superpowers/specs/2026-11-29-bigcart1-design.md); [timing first, 2026-12-01](superpowers/specs/2026-12-01-timing-first-design.md) | |

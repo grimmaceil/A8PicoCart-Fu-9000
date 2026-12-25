@@ -1,8 +1,8 @@
 /*
- * Host unit tests for cas.c: CAS files' chunks, records and boot file, on
+ * Host unit tests for cas.c: CAS files' chunks, records and two parts, on
  * files made here (no file of anyone's). Given CAS files as arguments
- * (`test_cas A.cas B.cas`), it also checks the boot file cas_boot takes out
- * of each against the file's own records, and prints its header.
+ * (`test_cas A.cas B.cas`), it checks what cas_next hands out of each
+ * against the file's own records, and prints the boot header.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -99,19 +99,27 @@ static void boot_tape(tape_t *t, int n, uint8_t nrec, int spoil_at, int eof_at)
 	}
 }
 
-static bool boot_ok(const uint8_t *out, int n)
+// Part 1 handed out: n records' 128 data bytes, each to its place from
+// LOAD on, then the record after them (control; 0: none) for the C: handler's
+// buffer at $03FD, CAS_PART1_END
+static bool part1_ok(cas_t *c, int n, uint8_t control)
 {
-	if (out[0] != 0 || out[2] != 0x00 || out[3] != 0x08 || out[4] != 0x7E || out[5] != 0x0D)
-		return false;
-	for (int i = 0; i < n; i++)
+	uint8_t buf[CAS_MAX_RECORD + 1];
+	uint16_t at, len;
+	bool data;
+	for (int i = 0; i < n; i++) {
+		at = 0x3FD, len = 131;	// (what the 6502 asks for doesn't count in part 1)
+		if (cas_next(c, buf, &at, &len, &data) != SIO_OK || data || at != 0x0800 + 128 * i || len != 128)
+			return false;
 		for (int k = i ? 0 : 6; k < 128; k++)
-			if (out[128 * i + k] != (uint8_t)(3 * i + k))
+			if (buf[k] != (uint8_t)(3 * i + k))
 				return false;
-	return true;
+	}
+	return cas_next(c, buf, &at, &len, &data) == CAS_PART1_END && data == !!control && (!data || (at == 0x3FD && len == 131 && buf[2] == control));
 }
 
-// A real CAS file: cas_boot's copy against the file's own 'data' chunks
-static int real_file(const char *path, tape_t *t, uint8_t *out)
+// A real CAS file: what cas_next hands out, against the file's own 'data' chunks
+static int real_file(const char *path, tape_t *t)
 {
 	FILE *f = fopen(path, "rb");
 	if (!f) {
@@ -123,27 +131,31 @@ static int real_file(const char *path, tape_t *t, uint8_t *out)
 	fclose(f);
 	cas_t c;
 	int bad = 0;
-	if (cas_mount(&c, tape_read, t, t->bytes) != CAS_OK) {
-		printf("FAIL %s: doesn't mount\n", path);
+	uint8_t buf[CAS_MAX_RECORD + 1];
+	if (cas_mount(&c, tape_read, t, t->bytes) != CAS_OK || !cas_boot(&c, buf, &bad)) {
+		printf("FAIL %s: doesn't mount, or boot record %d is bad\n", path, bad);
 		return 1;
 	}
-	uint32_t got = cas_boot(&c, out, &bad);
 	// the records as the file has them
-	const uint8_t *rec[257];
-	int nrec = 0;
-	for (uint32_t pos = 0; pos + 8 <= t->bytes && nrec < 257; ) {
+	static const uint8_t *rec[4096];
+	int n = 0;
+	for (uint32_t pos = 0; pos + 8 <= t->bytes && n < 4096; ) {
 		const uint8_t *p = t->data + pos;
 		uint32_t len = p[4] | p[5] << 8;
 		if (memcmp(p, "data", 4) == 0 && len)
-			rec[nrec++] = p + 8;
+			rec[n++] = p + 8;
 		pos += 8 + len;
 	}
-	int want = rec[0][4] ? rec[0][4] : 256;
-	int ok = got == (uint32_t)want * 128;
-	for (int i = 0; ok && i < want; i++)
-		ok = memcmp(out + 128 * i, rec[i] + 3, 128) == 0;
-	printf("%s %s: NREC %d, LOAD $%02X%02X, INIT $%02X%02X: %u bytes copied (%u records in the file)\n",
-		ok ? "ok  " : "FAIL", path, rec[0][4], rec[0][6], rec[0][5], rec[0][8], rec[0][7], got, c.records);
+	int nrec = rec[0][4] ? rec[0][4] : 256, load = rec[0][5] | rec[0][6] << 8, i;
+	uint16_t at, len;
+	bool data, ok = true;
+	for (i = 0; ok && i < nrec; i++)
+		ok = cas_next(&c, buf, &at, &len, &data) == SIO_OK && at == load + 128 * i && len == 128 && !memcmp(buf, rec[i] + 3, 128);
+	ok = ok && cas_next(&c, buf, &at, &len, &data) == CAS_PART1_END && data && at == 0x3FD && len == 131 && !memcmp(buf, rec[i], 131);
+	for (i++; ok && i < n; i++)
+		at = 0x3FD, len = 131, ok = cas_next(&c, buf, &at, &len, &data) == SIO_OK && at == 0x3FD && len == 131 && !memcmp(buf, rec[i], 131);
+	ok = ok && cas_next(&c, buf, &at, &len, &data) == SIO_TIMEOUT;
+	printf("%s %s: NREC %d, LOAD $%04X, INIT $%02X%02X, %d records\n", ok ? "ok  " : "FAIL", path, rec[0][4], load, rec[0][8], rec[0][7], n);
 	return !ok;
 }
 
@@ -151,7 +163,7 @@ int main(int argc, char **argv)
 {
 	static tape_t t;
 	static uint8_t buf[CAS_MAX_RECORD + 1];
-	static uint8_t out[256 * 128 + 128];
+	uint16_t at, len;
 	cas_t c;
 	bool has_data;
 	int bad;
@@ -159,7 +171,7 @@ int main(int argc, char **argv)
 	if (argc > 1) {
 		int f = 0;
 		for (int i = 1; i < argc; i++)
-			f += real_file(argv[i], &t, out);
+			f += real_file(argv[i], &t);
 		return f != 0;
 	}
 
@@ -255,34 +267,61 @@ int main(int argc, char **argv)
 	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_NOT_CAS, "a mount while it can't");
 	t.fail = 0;
 
-	// the boot file: NREC records' data bytes, header included, as stored;
-	// the file is then at the record after them
+	// two parts: part 1 stops after NREC + 1 records, the end-of-file record
+	// the last (for the C: handler); the next one is part 2's first
 	boot_tape(&t, 5, 5, 0, 0);
 	record(&t, CAS_EOF, 0, 0);
 	record(&t, 0xFC, 77, 0);
-	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK, "a boot file mounts");
-	memset(out, 0xEE, sizeof(out));
-	CHECK(cas_boot(&c, out, &bad) == 5 * 128 && boot_ok(out, 5), "five records to out, header first");
-	CHECK(out[5 * 128] == 0xEE, "nothing after them");
-	CHECK(cas_read_record(&c, 131, buf, &has_data) == SIO_OK && is_record(buf, CAS_EOF, 0), "next: the end-of-file record");
-	CHECK(cas_read_record(&c, 131, buf, &has_data) == SIO_OK && is_record(buf, 0xFC, 77), "... then the record after it");
-	// NREC fewer than the records: only NREC
+	record(&t, CAS_EOF, 78, 0);
+	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && cas_boot(&c, buf, &bad), "a boot tape");
+	CHECK(!cas_over(&c), "not over");
+	CHECK(c.served == 0 && c.boot[1] == 5 && c.boot[3] == 0x08 && c.boot[4] == 0x7E, "rewound, its header kept");
+	CHECK(part1_ok(&c, 5, CAS_EOF) && c.served == 6, "part 1: five records and the one after them, %u", c.served);
+	CHECK(!cas_over(&c), "part 2 to come");
+	at = 0x3FD, len = 131;
+	CHECK(cas_next(&c, buf, &at, &len, &has_data) == SIO_OK && is_record(buf, 0xFC, 77) && at == 0x3FD && len == 131, "part 2's first, whole, where the program wants it");
+	CHECK(cas_over(&c) && c.served + 1 == c.records, "only an end-of-file record left: over, and the tape not moved");
+	CHECK(cas_next(&c, buf, &at, &len, &has_data) == SIO_OK && is_record(buf, CAS_EOF, 78) && c.served == c.records, "its end-of-file record, the tape's last");
+	CHECK(cas_over(&c), "at its end: over");
+	CHECK(cas_next(&c, buf, &at, &len, &has_data) == SIO_TIMEOUT && !has_data, "the tape's end");
+	// part 2's records have the length the program asks for, and its sum's errors
+	boot_tape(&t, 1, 1, 0, 0);
+	record(&t, CAS_EOF, 0, 0);
+	chunk(&t, "data", 100, own, 41);
+	record(&t, 0xFC, 3, 1);
+	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && cas_boot(&c, buf, &bad) && part1_ok(&c, 1, CAS_EOF), "a one-record part 1");
+	len = 40;
+	CHECK(cas_next(&c, buf, &at, &len, &has_data) == SIO_OK && !memcmp(buf, own, 40), "a short record");
+	len = 131;
+	CHECK(cas_next(&c, buf, &at, &len, &has_data) == SIO_CHECKSUM_ERROR && has_data && is_record(buf, 0xFC, 3), "a wrong sum: the bytes all the same");
+	// NREC fewer than the records, no end-of-file record: the OS reads the one after all the same
 	boot_tape(&t, 6, 2, 0, 0);
-	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && cas_boot(&c, out, &bad) == 2 * 128 && boot_ok(out, 2), "NREC 2 of six records");
+	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && cas_boot(&c, buf, &bad) && part1_ok(&c, 2, 0xFC) && c.served == 3, "NREC 2 of six records");
+	// one part, and the tape ends with it
+	boot_tape(&t, 2, 2, 0, 0);
+	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && cas_boot(&c, buf, &bad) && part1_ok(&c, 2, 0), "no record after part 1");
+	// what the C: handler has of the record after part 1, with the header: BPTR, FTYPE, FEOF, BLIM (test_tape: the OS's own)
+	static const struct { uint8_t control, spoil, want[4]; } after[] = {
+		{ 0xFC, 0, { 1, 0x80, 0, 128 } }, { 0xFA, 0, { 1, 0x80, 0, 50 } }, { CAS_EOF, 0, { 0, 0x80, 0xFF, 128 } }, { CAS_EOF, 1, { 1, 0x80, 0, 128 } } };
+	for (int i = 0; i < 4; i++) {
+		boot_tape(&t, 1, 1, 0, 0);
+		record(&t, after[i].control, (uint8_t)(50 - 127), after[i].spoil);
+		CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && cas_boot(&c, buf, &bad) && !memcmp(c.boot + 6, after[i].want, 4) && part1_ok(&c, 1, after[i].control), "a $%02X record after part 1%s", after[i].control, after[i].spoil ? ", its sum wrong" : "");
+	}
 	// NREC 0: 256 records, as the OS counts
 	boot_tape(&t, 256, 0, 0, 0);
-	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && cas_boot(&c, out, &bad) == 256 * 128 && boot_ok(out, 256), "NREC 0: 256 records");
+	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && cas_boot(&c, buf, &bad) && part1_ok(&c, 256, 0), "NREC 0: 256 records");
 	// a file with fewer than NREC: the first one missing
 	boot_tape(&t, 3, 4, 0, 0);
-	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && cas_boot(&c, out, &bad) == 0 && bad == 4, "NREC 4 of three records: record 4, got %d", bad);
+	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && !cas_boot(&c, buf, &bad) && bad == 4, "NREC 4 of three records: record 4, got %d", bad);
 	// a wrong sum, an end-of-file record, a record of another length: refused
 	boot_tape(&t, 4, 4, 2, 0);
-	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && cas_boot(&c, out, &bad) == 0 && bad == 2, "a wrong sum in record 2, got %d", bad);
+	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && !cas_boot(&c, buf, &bad) && bad == 2, "a wrong sum in record 2, got %d", bad);
 	boot_tape(&t, 4, 4, 0, 3);
-	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && cas_boot(&c, out, &bad) == 0 && bad == 3, "the end-of-file record as record 3, got %d", bad);
+	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && !cas_boot(&c, buf, &bad) && bad == 3, "the end-of-file record as record 3, got %d", bad);
 	boot_tape(&t, 1, 2, 0, 0);
 	chunk(&t, "data", 100, own, 41);
-	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && cas_boot(&c, out, &bad) == 0 && bad == 2, "a record of 40 bytes as record 2, got %d", bad);
+	CHECK(cas_mount(&c, tape_read, &t, t.bytes) == CAS_OK && !cas_boot(&c, buf, &bad) && bad == 2, "a record of 40 bytes as record 2, got %d", bad);
 
 	if (fails) {
 		printf("test_cas: %d FAILED\n", fails);

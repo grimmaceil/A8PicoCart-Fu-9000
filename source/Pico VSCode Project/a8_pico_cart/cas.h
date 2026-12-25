@@ -1,8 +1,8 @@
 /**
  * CAS files: a program for the OS's cassette boot in a container. The cart
- * loads it like an XEX (atari_cart.c, load_file; A8PicoCart.asm, "CAS
- * FILES"; docs/400-800-PORT.md, "CAS files"): cas_boot takes out the boot
- * file, the data bytes of its first records.
+ * hands its records over one at a time, straight from the file: part 1, the
+ * boot file, at the start (A8PicoCart.asm, "CAS FILES"), then one for each
+ * read the program itself asks SIO for (docs/atr-400-800.md, "Tapes").
  *
  * The format, from the atari800 emulator's and A8CAS's descriptions of it
  * (behaviour only): chunks of a 4-byte type, a length (2 bytes) and an aux
@@ -37,6 +37,10 @@ typedef struct {
 	uint32_t pos;		// file offset of the next chunk
 	uint32_t records;	// 'data' chunks in the file
 	uint32_t served;	// ... of them read so far
+	uint16_t left;		// part 1's records still to go, the one after them too (0: the program's own reads)
+	uint16_t at;		// ... the next one's address in the Atari
+	uint8_t boot[10];	// part 1's header: flags, NREC, LOAD, INIT (OS rev. B $F30E, XL OS $C5C9); then what the OS's C:
+						// handler has when the program starts: BPTR, FTYPE, FEOF, BLIM (CasBoot stores them)
 } cas_t;
 
 enum { CAS_OK, CAS_NOT_CAS, CAS_TURBO, CAS_NO_DATA };
@@ -59,16 +63,28 @@ uint8_t cas_read_record(cas_t *c, uint32_t n, uint8_t *buf, bool *has_data);
 
 #define CAS_BOOT_RECORD		131		// an OS record without its sum: $55 $55, the control byte, 128 bytes
 #define CAS_EOF				0xFE	// the control byte of the OS's end-of-file record
+#define CAS_BUF				0x03FD	// the C: handler's buffer, a whole record
 
-// The boot file into out (32K of room): the first record's data starts
-// with the boot header (flags, NREC, LOAD, INIT: OS rev. B $F30E, XL OS
-// $C5C9), and the data bytes (128) of the first NREC records (0: 256, as
-// the OS counts), header included, go to out one after another, as the OS
-// moves them to LOAD ($F32D / $C5E8). Each must be an OS record whose sum
-// is right and which isn't the end-of-file record (the OS: BOOT ERROR).
-// Returns NREC * 128, or 0 with *bad = the record (1 = the first) that
-// isn't, and the file is past it.
-uint32_t cas_boot(cas_t *c, uint8_t *out, int *bad);
+// Part 1 looked through, only c->boot kept: the first NREC records
+// (0: 256, as the OS counts) must each be an OS record whose sum is right and
+// which isn't the end-of-file record (the OS: BOOT ERROR). Returns how many,
+// the tape rewound for cas_next, or 0 with *bad = the record (1 = the first)
+// that isn't. r: CAS_MAX_RECORD + 1 bytes of room.
+int cas_boot(cas_t *c, uint8_t *r, int *bad);
+
+// The answer to the 6502's next request, into buf (CAS_MAX_RECORD + 1 bytes
+// of room). In part 1, whatever it asked for: the next record's 128 data
+// bytes (*n) for their place from LOAD on (*dbuf; header included, as the OS
+// moves them: $F32D / $C5E8); after NREC of them one more record, as the OS
+// reads it ($F35E / $C61B: the end-of-file record, or the program's first),
+// for the C: handler's buffer (*has_data: there is one): CAS_PART1_END. There the tape stops: from then on cas_read_record of *n
+// bytes, a record for each read the program asks for.
+uint8_t cas_next(cas_t *c, uint8_t *buf, uint16_t *dbuf, uint16_t *n, bool *has_data);
+#define CAS_PART1_END		0x88	// (bit 7: the window's load loop ends, A8PicoCart.asm)
+
+// Nothing left, or only an end-of-file record: many programs count their
+// records and never read it.
+bool cas_over(const cas_t *c);
 
 // SIO's checksum of n bytes: each added with the carry of the addition
 // brought round.

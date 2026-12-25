@@ -1,5 +1,5 @@
 /**
- * The menu start's line in /TIMING.TXT and the video trace's /VIDTRACE.TXT
+ * The menu start's line in /TIMING.TXT, the video trace's /VIDTRACE.TXT and a tape's line in /TAPE.TXT
  * (atari_cart.c calls them). Their own file, so that atari_cart.c's bus
  * loops compile as they did without them. Built only with A8_LOG (CMake's,
  * on by default; atari_cart.h).
@@ -166,5 +166,23 @@ void vtrace_dump(vtrace_t *t)
 	}
 	f_mount(0, "", 1);
 	t->magic = 0;
+}
+
+// /TAPE.TXT: a line a tape's session that the cart's button ended (atari_cart.h's tape_log_t; the disk not yet mounted):
+//   v0.3.33 tape: 9 requests, 7 of 134 records (part 1: 4), the last: status $8A, DDEVIC $60 DCOMND $52 DBUF $03FD DBYT 131
+void tape_dump(const tape_log_t *t)
+{
+	FATFS fs;
+	FIL f;
+	UINT n;
+	char b[160];	// (a line is under 140 characters)
+	const uint8_t *d = t->dcb;
+	if (mount_fatfs_disk() && f_mount(&fs, "", 1) == FR_OK && f_open(&f, "/TAPE.TXT", FA_WRITE | FA_OPEN_APPEND) == FR_OK) {
+		n = snprintf(b, sizeof b, A8_VERSION " tape: %u requests, %u of %u records (part 1: %u), the last: status $%02X, DDEVIC $%02X DCOMND $%02X DBUF $%02X%02X DBYT %u\r\n",
+			t->asked, t->served, t->records, t->nrec, t->status, d[0], d[2], d[5], d[4], d[8] | d[9] << 8);
+		f_write(&f, b, n, &n);
+		f_close(&f);
+	}
+	f_mount(0, "", 1);
 }
 #endif
