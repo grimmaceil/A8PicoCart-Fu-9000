@@ -15,11 +15,10 @@
 Done 2026-12-25: `main`, the tag `v0.4`, and the release with the UF2, `LICENSE` and `NOTICE` (its section 8 lists every licence text and
 where it is). `gh` here defaults to Robin's repository: always `-R grimmaceil/A8PicoCart-Fu-9000`. The next push needs the user's word again. Left:
 
-1. The repository's description on GitHub still says "aiming to support the Atari 400/800": the user's yes first.
-2. InfoNES v0.93J is GPL-2 only, its Pico ports GPL-3 ([the facts](history/SESSION-2026-12-21-NES.md#the-licence-question-for-the-owner)); one
+1. InfoNES v0.93J is GPL-2 only, its Pico ports GPL-3 ([the facts](history/SESSION-2026-12-21-NES.md#the-licence-question-for-the-owner)); one
    question to its author would settle it; not asked. And files of the original's without a known licence are linked with the GPL's cores.
    Both are said in [NOTICE](../NOTICE), section 8.
-3. The sample video is a clip of others', without a licence: the user knows and published it.
+2. The sample video is a clip of others', without a licence: the user knows and published it.
 
 The manual's menu pictures come from the real menu program in Altirra: `.superpowers/tools-2026-12-24/shots/` (`shots.py`, then `conv.py`).
 
