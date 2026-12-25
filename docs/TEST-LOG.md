@@ -50,7 +50,7 @@ Gates: `run_tests`, `ram_only`, `stack_room` (216 bytes left, in the drive's for
 ## v0.3.32: two faults of the redone engine, found by the review
 
 **On the user's 800, 2026-12-24 (cart 2): BIGRAND108 about an hour, PASS $1D5 (469 passes), no errors, still running when they looked.** The first run of the
-redone engine on a real machine. v0.3.29 and the released v0.3 had a bad sum or a crash within minutes there on the same day. **On the 800XL, the same evening: BIGRAND108 about 15 minutes, no errors** (the user). Not tried yet: games. **The 800 again, cart 1, 2026-12-25: PASS $197, no errors.** Its ` settle ns` line (744-751 of `/TIMING.TXT`): 0 from the first look at 88 ns on, so the 6502's
+redone engine on a real machine. v0.3.29 and the released v0.3 had a bad sum or a crash within minutes there on the same day. **On the 800XL, the same evening: BIGRAND108 about 15 minutes, no errors** (the user); **a later run there, 2026-12-25: PASS $31D (797 passes), no errors.** Not tried yet: games. **The 800 again, cart 1, 2026-12-25: PASS $197, no errors.** Its ` settle ns` line (744-751 of `/TIMING.TXT`): 0 from the first look at 88 ns on, so the 6502's
 address is in by then; `BC_AT_RAS` samples at 173 ns. ANTIC's own cycles aren't in that measurement.
 
 **Branch `cartclock`, commit `9c01130`, not pushed, md5 `7c842dfa`; not on a cart yet.** **v0.3.30 and v0.3.31 must not go on a cart:**
