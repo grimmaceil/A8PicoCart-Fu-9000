@@ -246,6 +246,7 @@ and Remember since 2026-12-01.
 |---|---|
 | **1, the user's** (drive `A8-PICOCART`) | v0.3.32; 254 files (BIGRAND30 taken off for `1 TEST`). `\2600`: 103 originals as `.a26` and `HERO.bin`; `\GB`: 36 popular games; `\NES`: nine; `\SMS`: 12. **A new yes for every flash** |
 | **2** (the same drive name, 110 files) | "go ahead and use it for any needed further testing", any version (the user). **v0.3.32 in flash since 2026-12-24** (their yes), 110 files the same after it; with the user for the test on the 800. Its drive is backed up |
+| **3** | attached in BOOTSEL mode 2026-12-24 late evening; the user's yes: "flash the build with the tapes when it's ready" (that build, once). What was on it isn't known |
 
 ## Where things are
 
