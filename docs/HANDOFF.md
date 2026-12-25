@@ -6,7 +6,7 @@
 | | |
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`cartclock`** (checked out; its work tree clean): `fu9000` and the cartridge engine redone. It goes back into `fu9000` when the 800 has passed it. `fu9000` = the local `main` = `e64182a`, some 380 commits ahead of GitHub's `main`; **nothing is pushed** |
-| To try next | **v0.3.31**, branch `cartclock`, commit `f1143b5`, md5 `fcd5f348` (`build/a8_pico_cart-v0.3.31.uf2`): the cartridge engine redone (v0.3.30), the XEX and tape feed's flash at 62.5 MHz; not on a cart yet. 516 simulations, 0 unexpected, every gate passes ([TEST-LOG.md](TEST-LOG.md)) |
+| To try next | **v0.3.32**, branch `cartclock`, commit `9c01130`, md5 `7c842dfa` (`build/a8_pico_cart-v0.3.32.uf2`): v0.3.31 with the two faults the review found cured; not on a cart yet. 529 simulations, all as expected ([TEST-LOG.md](TEST-LOG.md)). **Never flash v0.3.30 or v0.3.31: no cartridge would start on them** |
 | Newest build on `fu9000` | **v0.3.29**, commit `14e2f6b`, UF2 md5 `e60c7d1c`: v0.3.28 (the flash's clock pin at 4 mA, slow edges) with the branch `zoom` merged in: Master System games and the aspect view. State: [TEST-LOG.md](TEST-LOG.md) |
 | On the carts | **Cart 1, the user's:** the released v0.3 (md5 `6bdab837`), 251 files. No console game starts on it: v0.3.30, or v0.3.29, goes on with their yes. **Cart 2:** v0.3.29 in flash, away since 2026-12-24 ([The carts](#the-carts)) |
 | Last builds the user tried | v0.3.29 on the 800 (2026-12-24): `Z` works; a Master System game 8,236 fields, 0 underruns; BIGRAND108 a BAD SUM. Then the released v0.3: a BAD SUM, a crash ([Open](#open)) |
@@ -19,7 +19,7 @@
   minimum unless the read loop loses cycles. 125 and 250 MHz are overclocking and are on their way out. Too slow means fewer cycles, never a faster clock.
 - **The simulation can't show the crash if it is power** (the user): it knows timing, not voltage or noise. A pass there is never evidence that the
   crash is cured; only the 800 is.
-- **The power question, the user's go-ahead 2026-12-24** (after the cartridge review, in the build after v0.3.31): what the cart doesn't use is
+- **The power question, the user's go-ahead 2026-12-24** (after the cartridge review, in a build after v0.3.32): what the cart doesn't use is
   switched off, if it all comes back without trouble; and a stress test for low voltage in the Atari itself, to settle or rule out power. Plan:
   a cartridge that reads hard, the chip's own brown-out detector (core voltage), and its temperature diode read by the ADC, whose reference is the
   3.3 V: a reading that jumps is the 3.3 V sagging (slow sags only; not tried yet).
@@ -30,10 +30,16 @@
 
 The user's words, 2026-12-24, for the session after this hand-off. No cart and no user needed:
 
-1. (Running since 2026-12-24, evening, wider: "Fable should review everything", the known issues too. Six reviewers; reports in `.superpowers/review-2026-12-24/`, 1 to 6, their `BRIEF.md` beside them. A missing report: start that one again.) **"Get a code review from Fable ultra high."** An agent with `model: fable`, `effort: xhigh` (Fable is released for this review). The change to review:
-   `git diff e64182a..f1143b5 -- source tests`, the cartridge engine at 214.3 MHz and the feed; it needs the
-   [design](superpowers/specs/2026-12-24-cartridge-engine-214-design.md) and the rules under [How the work is done](#how-the-work-is-done). Read only: check
-   what it finds against the code and the simulation before changing anything. (`/code-review ultra` is another thing, only the user can start it.)
+1. **The review by Fable: done 2026-12-24**, the whole firmware and the known issues; six reports in `.superpowers/review-2026-12-24/` (git-ignored). Cured in
+   v0.3.32: the lookup's 24-bit adder, the buffer's late flash read. **What is left, in this order**, each checked against the code before it is changed:
+   1. **The drive's map** (report 3, C1; checked, real, in v0.3 too): one copy, erased and rewritten in place; power off in that tenth of a second loses every
+      file, and the next USB start formats the drive without a word. The windows: the menu's start (`/TIMING.TXT`), a disk's write, 2 s after a
+      print, a copy from the PC. With it: `sync_callback` returns nothing (USB may stop answering some 80 minutes after a copy: `return 0;`), and
+      `/TIMING.TXT` written only when its line changed.
+   2. **The power question** ([Settled](#settled-read-before-any-talk-of-clocks)): the unused blocks off, the low-voltage test.
+   3. Tapes in two parts from flash, then the game saves (both under [Open](#open)).
+   4. Small ones, checked by the reviewers only: Bruce Lee (CHKSUM one too low after the trap: report 3, I4); a console game's start runs the cartridge's flash
+      check for nothing, 1.3 s a MB (report 4, I1); Klax's line and SMS 78BBB2EC (cures tried on the PC: report 4); RESET inside an XEX (2 bytes: report 5, I1).
 2. **"Be agentic and figure out how to sort the documents and dedupe, make terse to shorten. Make use of power tools too."** 83 `.md` files, 1.9 MB. The
    biggest: `400-800-PORT.md` 266K (52K of it the video player, some 80K cartridge engines that are gone), `TEST-LOG.md` 258K, `tests/README.md` 175K,
    `history/400-800-PORT-to-2026-12-19.md` 89K, `atr-400-800.md` 72K, `README.md` 64K. Known to matter:
@@ -49,9 +55,9 @@ The user's words, 2026-12-24, for the session after this hand-off. No cart and n
 Saved up while they are away (their word, 2026-12-24: "save all your questions like that for when I'm there"). Ask them together when they say they are
 at the PC, not before; add to this list instead of asking.
 
-1. May the newest build (v0.3.31) go on cart 1, in place of v0.3? (The first of [the next steps](#open).)
+1. May v0.3.32 go on cart 1, in place of v0.3? Then on the 800 the menu alone first, once: `/TIMING.TXT` gets the settle line. (The first of [the next steps](#open).)
 2. Cart 2: its power off and on (unplugged and plugged in), when they have it again.
-3. One clock for the whole cart: is [the design](superpowers/specs/2026-12-24-one-clock-design.md) right? (It is what they asked for; its work waits for v0.3.31's test on the 800.)
+3. One clock for the whole cart: is [the design](superpowers/specs/2026-12-24-one-clock-design.md) right? (It is what they asked for; its work waits for v0.3.32's test on the 800.)
 
 **Sessions start in `source\A8PicoCart-NES`:** the user's remote can't change folders. That folder's `CLAUDE.md` points here; every command begins with
 a `cd` to this folder.
@@ -105,15 +111,16 @@ First v0.3.30's list, on top of [TEST-LOG.md](TEST-LOG.md). Then, not tried yet:
     ([measured](measurements/2026-12-24-margin.txt)). A second one: the RAM-only test program hung twice, once on each cart, at 240-250 MHz and 1.15 V.
   - **The answer built: v0.3.30, branch `cartclock`** ([design](superpowers/specs/2026-12-24-cartridge-engine-214-design.md)). A cartridge runs at 214.3 MHz with
     the flash at 107.1, by one timed read loop for both machines and every type; everything else runs as before. **Simulated only:** 516 runs, 0 unexpected,
-    every gate passes. The 400/800 has next to no room when the address comes as late as 180 ns (a flash byte of 54 cycles passes, 56 not; the board's is
-    50-52, and 2 more that the simulation leaves out); an XL/XE has 58 and more.
+    every gate passes, and still it had two faults, cured in v0.3.32 (no cartridge would have started on a chip). The 400/800 has next to no room when the
+    address comes as late as 180 ns (a flash byte of 53 cycles, the board's longest, passes, 55 not); an XL/XE has more.
   - **The XEX and tape feed: done in v0.3.31**, the flash at the menu's 62.5 MHz; its loops didn't change. In the simulation a 135 KB file is read whole on both
     machines, every byte in time, 240 ns to spare. Only the USB test `T` still runs the flash at 125 MHz.
   - **NEXT with the user there:**
-    1. v0.3.31 or later on cart 1 (their yes). On the 800: BIGRAND108, left running.
-    2. `/TIMING.TXT` after it, the line ` settle ns`: pairs of ns after PHI2's fall and the reads whose address still moved after that. Where the zeros
+    1. v0.3.32 or later on cart 1 (their yes). On the 800 the MENU ALONE first: every flash byte is there some 77 ns before the cycle's end in the simulation,
+       and code with 70 crashed on this 800, with 85 it ran (finding 23): a BAD SUM now wouldn't say whether it was a late byte or the flash.
+    2. `/TIMING.TXT`, the line ` settle ns`: pairs of ns after PHI2's fall and the reads whose address still moved after that. Where the zeros
        begin the address is in. `BC_AT_RAS` (`bigcart.h`, 37 cycles) is right for 180 ns in the simulation; each 4.7 ns less is a cycle more for the flash.
-       Leave 2-3 cycles, then the simulation with `tads=` that number. It is one 800's number: other machines' aren't known.
+       (35 is too soon at 180.) Leave 2-3 cycles, then the simulation with `tads=` that number, then BIGRAND108 on the 800, left running. It is one 800's number: other machines' aren't known.
     3. The 800XL: BIGRAND108, a 16K game, a bank-switching one, Bounty Bob.
     4. Merge `cartclock` into `fu9000`, then `git fetch . fu9000:main`.
     5. Cart 2, when it is back: a long run of the engine's reads at 214.3/107.1, and why the test program hangs at 240-250 MHz.

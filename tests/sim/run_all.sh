@@ -309,10 +309,11 @@ run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 bcreuse maxms=
 # the right slot: refused on the 800, the SSI untouched; an XL/XE runs it
 # whatever RD4 read.
 # (There is one build: the engine has its 16K buffer always.)
+B8="td=148 delay=53 settle=20 s5clean reset=por xip=11"
 # bcrun=N with bcimg=BIGRANDnn.CAR (tests/mkbigtest.py --rand) runs the
 # cartridge's own program on this bus for N passes: hours each. Here its first 60,000 bus cycles, which have the buffer's fill in them
 # (2,048 after the first switch on): 16K and 8K banks, an XEGS, an XL/XE. (v0.3.31 jammed at 18,447 and passed all else here)
-for t in 30 12 108; do run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-rand$t.img bigcart=$t bcimg=BIGRAND$t.CAR bcrun=1 bcmax=60000 td=148 delay=53 settle=20 s5clean reset=por tads=180 xip=11; done
+for t in 30 12 108; do run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-rand$t.img bigcart=$t bcimg=BIGRAND$t.CAR bcrun=1 bcmax=60000 $B8 tads=180; done
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-rand30.img bigcart=30 bcimg=BIGRAND30.CAR bcrun=1 bcmax=60000 settle=20 s5clean tads=140 xip=11
 # ... and the scripts with the fill among their switches (stay=8: the buffer is a view's after 8 bus cycles, not 2,048): a switch in the
 # cycle after a late flash read. 18, Bounty Bob, switches by reading (the first cure of v0.3.31's fault lost its switches on a 400/800)
@@ -320,7 +321,6 @@ for t in 12 18 33 54; do run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-fam.img
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $B8 tads=180 stay=8 maxms=6000
 for t in 12 18 33; do run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-fam.img famfs bigcart=$t $XL8 tads=140 stay=8 maxms=6000; done
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 $XL8 tads=140 stay=8 maxms=6000
-B8="td=148 delay=53 settle=20 s5clean reset=por xip=11"
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 $B8 tads=100 maxms=3000
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=42 $B8 tads=140 maxms=3000
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=75 $B8 tads=180 maxms=4500

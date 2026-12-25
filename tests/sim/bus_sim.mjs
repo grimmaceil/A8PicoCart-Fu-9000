@@ -4174,7 +4174,7 @@ const timingOk = sledOk && readyAt !== null && readyAt <= READY_BY && rd5At !== 
 if (readyAt !== null && readyAt > READY_BY) fail(`menu served at ${(readyAt / 1e6).toFixed(2)}ms, want by ${READY_BY / 1e6}ms`);
 if (rd5At !== null && rd5At > RD5_BY) fail(`RD5 high at ${(rd5At / 1e6).toFixed(2)}ms, want by ${RD5_BY / 1e6}ms`);
 const cpuErr = cpuRun ? cpuRun.errors() : null;
-const cpuOk = !cpuRun || (cpuRun.done && !cpuRun.err && (cpuRun.cut || cpuRun.passes >= optNum('bcrun', 0)) && cpuErr.every((e) => e === 0) && !cpuRun.floats && !c1.c0waits);	// (a wait: core 1's flash read ran into core 0's: v0.3.31)
+const cpuOk = !cpuRun || (cpuRun.done && !cpuRun.err && (cpuRun.cut || cpuRun.passes >= optNum('bcrun', 0)) && cpuErr.every((e) => e === 0) && !cpuRun.floats && !(big && big.c1 && big.c1.c0waits));	// (a wait: core 1's flash read ran into core 0's: v0.3.31)
 const ok = cpuRun && cpuRun.replay ? timingOk && cpuRun.passed() && results.readsBad === 0 && results.contention === 0 && results.actionsBad === 0 && (cpuRun.menu || results.pollAnswered)
 	: cpuRun ? timingOk && cpuOk && results.readsBad === 0 && results.contention === 0 && results.actionsBad === 0 && results.pollAnswered
 	: timingOk && (readyOnly || (results.readsBad === 0 && results.contention === 0 && results.actionsBad === 0 && actionsRun === actions && (engine || results.pollAnswered) && results.pollBad === 0 && results.readsOk === 2 * reads));

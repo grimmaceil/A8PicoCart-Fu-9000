@@ -19,6 +19,24 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
   [../tests/README.md](../tests/README.md) says what each checks. From v0.3.14 on `xl_identity` shows
   `feed_XEX_loader` DIFF, the cart's own feed: `engine_identity` against the build before pins it.
 
+## v0.3.32: two faults of the redone engine, found by the review
+
+**Branch `cartclock`, commit `9c01130`, not pushed, md5 `7c842dfa`; not on a cart yet.** **v0.3.30 and v0.3.31 must not go on a cart:**
+
+- **The lookup's adder.** The read loop gave the address and S5 (bit 25) to INTERP0's `ACCUM0_ADD`, which has 24 bits (the SDK's `sio.h`): on a chip every cycle with
+  S5 high would have loaded from outside memory, and no cartridge started. rp2040js added all 32 bits, so 516 runs passed. Now the sum goes to `ACCUM0`: 1 cycle more.
+- **The buffer's late flash read.** Core 0 loads in every cycle since v0.3.30, so a free cycle's read ended past the cycle, core 1's clock was set 30 cycles late and its next
+  read ran into core 0's. A 400/800 only, views with $8000-$9FFF from flash (16K banks, XEGS): jammed after 18,447 cycles in the simulation. Such a cycle ends in `.L_late3` now,
+  which looks for Bounty Bob's switch on both machines (without that the cure lost it on a 400/800: `r18` with `stay=8`).
+
+The simulation: 24-bit adders in the vendored rp2040js; `xip=11` (the flash byte 53 cycles, the board's longest) where it was 7 (49); BIGRAND's own program with the fill in it (types
+12, 30, 108; an XL/XE's 30); `stay=8`, the fill among the scripts' switches. Controls: v0.3.31 fails types 1 and 30; the build with the first cure only fails `bcrun` 12 and 30.
+Every flash byte 77 ns before the cycle's end on a 400/800 with the address at 180 ns, 111 on an XL/XE.
+Gates: `ram_only`, `stack_room`, `run_tests`, an `A8_LOG=0` build pass; `engine_identity` against v0.3.30: `bc_read`, both `bc8_bank`s and v0.3.31's `bc_xex_enter` differ, no more. The
+bench 2026-12-24: `sim` 529, 4 unexpected: the new `bcrun` runs, by a slip in their verdict; with it mended the four pass, run here. `altirra`, `video` and the consoles' suites not run.
+
+**First on the 800: the menu alone** (`/TIMING.TXT`'s ` settle ns`), then v0.3.30's list below.
+
 ## v0.3.31: the XEX and tape feed's flash at 62.5 MHz
 
 **Branch `cartclock`, commit `f1143b5`, not pushed, md5 `fcd5f348`; not on a cart yet** (it follows v0.3.30). One line less: the feed keeps the menu's flash clock
