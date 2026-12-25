@@ -24,7 +24,7 @@
 
 The user's words, 2026-12-24, for the session after this hand-off. No cart and no user needed:
 
-1. (Started 2026-12-24, evening.) **"Get a code review from Fable ultra high."** An agent with `model: fable`, `effort: xhigh` (Fable is released for this review). The change to review:
+1. (Running since 2026-12-24, evening, wider: "Fable should review everything", the known issues too. Six reviewers; reports in `.superpowers/review-2026-12-24/`, 1 to 6, their `BRIEF.md` beside them. A missing report: start that one again.) **"Get a code review from Fable ultra high."** An agent with `model: fable`, `effort: xhigh` (Fable is released for this review). The change to review:
    `git diff e64182a..f1143b5 -- source tests`, the cartridge engine at 214.3 MHz and the feed; it needs the
    [design](superpowers/specs/2026-12-24-cartridge-engine-214-design.md) and the rules under [How the work is done](#how-the-work-is-done). Read only: check
    what it finds against the code and the simulation before changing anything. (`/code-review ultra` is another thing, only the user can start it.)
