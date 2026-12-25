@@ -331,7 +331,7 @@ too, every feature below included.
   image from `/BASIC-ROM` on its drive.
 - **`X` boots the Atari with no cartridge image** (the printer and BASIC
   still work).
-- **Cassette images (`.CAS`)**: one-part tapes load like an XEX.
+- **Cassette images (`.CAS`)**: tapes in one part and in two load from the cart, without the wait for a real tape's leader (two parts: v0.3.34 on, tried on an 800).
 
 ### Printer, text, videos, Remember
 
@@ -456,7 +456,8 @@ Each feature's last result, machine by machine: [docs/400-800-PORT.md](docs/400-
   BASIC run on a 400/800 too, with the menu's BASIC switch and an 8K BASIC
   image in `/BASIC-ROM` (Alice in Wonderland on the 800).
   ([docs/atr-survey.md](docs/atr-survey.md))
-- **Tapes:** a tape in two parts has no loader yet.
+- **Tapes:** a tape in two parts is not tried on an XL/XE yet, and a program that
+  reads the tape without the OS's SIO can't load its second part.
 - **Videos:** v0.3 plays them on NTSC machines only, and refuses a file of
   today's converter (`A8V: a newer version`). The source (v0.3.3 and
   later: today's converter writes packed sound) plays every file on both
@@ -598,7 +599,7 @@ From v0.2.23 or later, flashing is enough: the files stay.
   can't be reached from the cartridge port.
 - **Protected disks (`.ATX`)** are listed and started like ATRs, read-only,
   and load at a real drive's speed, because the timing is the protection.
-- **Cassette images (`.CAS`):** supported boot files load on real machines; the cart loads them like an XEX. A tape in two parts has no loader yet.
+- **Cassette images (`.CAS`):** boot tapes load on real machines, a record at a time from flash. A program that reads its second part through the OS gets it from the cart (v0.3.34 on).
 - **Printer: key P.** With PRINTER on (the default) what a disk program
   (or one started by `X`) prints to P: goes to the cart (cartridges, XEX
   files and tapes print to the SIO bus), **a file per print**: `/PRINTER/TEXTFILE0001.TXT`,
