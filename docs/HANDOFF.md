@@ -5,22 +5,21 @@
 
 | | |
 |---|---|
-| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Nothing is pushed since v0.3**: GitHub's `main` is an ancestor, so the push is a plain one |
+| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-25** as `main`, tag and release `v0.4`, on the user's word |
 | The release | **v0.4**, firmware commit `5374042`, UF2 `firmware/a8_pico_cart-v0.4-e487c1ae.uf2` (md5 `e487c1aeabc74adcbe46ba6d0c9e648a`): v0.3.36 under its release name |
 | Tested | **Passed by the user on the 800 and the 800XL (2026-12-25)**: Mr. Robot, a cartridge, a console's game, a video, a tape in two parts, paddles swapped by `S`. The suites: [TEST-LOG.md](TEST-LOG.md). The user is trying bank 3's RAM too |
-| Next | **The one push, with the user's OK**: [the steps](#the-push). Then [the next release](#the-next-release) |
+| Next | [The next release](#the-next-release); [what the push left](#the-push) |
 
 ## The push
 
-Asked for once, done once; the user's word is needed for it.
+Done 2026-12-25: `main`, the tag `v0.4`, and the release with the UF2, `LICENSE` and `NOTICE` (its section 8 lists every licence text and
+where it is). `gh` here defaults to Robin's repository: always `-R grimmaceil/A8PicoCart-Fu-9000`. The next push needs the user's word again. Left:
 
-1. `git fetch . fu9000:main`; push `main` and the tag `v0.4`.
-2. A GitHub release `v0.4` with the UF2, `LICENSE` and `NOTICE` (its section 8 lists every licence text and where it is; GitHub's source archive beside it has them all).
-   In the pushed commit: "Nothing is pushed since v0.3" here and "its push waits" in 400-800-PORT.md go.
-3. The repository's description on GitHub still says "aiming to support the Atari 400/800".
-4. Open, said in `NOTICE` section 8: files of the original's without a known licence are linked with the GPL's cores.
-5. Say plainly: InfoNES v0.93J is GPL-2 only, its Pico ports GPL-3 ([NOTICE](../NOTICE), section 8;
-   [the facts](history/SESSION-2026-12-21-NES.md#the-licence-question-for-the-owner)). One question to its author would settle it; not asked.
+1. The repository's description on GitHub still says "aiming to support the Atari 400/800": the user's yes first.
+2. InfoNES v0.93J is GPL-2 only, its Pico ports GPL-3 ([the facts](history/SESSION-2026-12-21-NES.md#the-licence-question-for-the-owner)); one
+   question to its author would settle it; not asked. And files of the original's without a known licence are linked with the GPL's cores.
+   Both are said in [NOTICE](../NOTICE), section 8.
+3. The sample video is a clip of others', without a licence: the user knows and published it.
 
 The manual's menu pictures come from the real menu program in Altirra: `.superpowers/tools-2026-12-24/shots/` (`shots.py`, then `conv.py`).
 
