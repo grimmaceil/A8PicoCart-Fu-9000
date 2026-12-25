@@ -45,7 +45,7 @@ SCRIPT="1:6=14 1:7=50 1:8=2 1:9=32" look pots 36100 pot=14,50,02,32	# ten minute
 SCRIPT="8:1=0 9:1=1 9:3=3" look cpu 9 lat0=0 consol=3				# fire, let go before the frame: latched. OPTION is no switch
 # the second buttons (the design's section 5), held for 100 frames: the lines (INPT0-3: bits 0-3, 1 up) of a program that looks for them, of two that
 # don't (a paddle game tests INPT1 too, but not fire), and Omega Race's way, which is the first's the other way round. Plain sticks: up, SHIFT port 1's,
-# OPTION port 2's (in the two nothing: a plain stick stays one, and a paddle at its far stop, 228 as well, at its far stop). Then two Joy2B+ (POT 1 at
+# SPACE port 2's, both (in the two nothing: a plain stick stays one, and a paddle at its far stop, 228 as well, at its far stop). Then two Joy2B+ (POT 1 at
 # rest, 228 a button down): up, buttons 2 and 3 of both, SHIFT, and up again
 while read -r b n s; do
 	SCRIPT="$s" look hb0 119 btn=$b
@@ -54,14 +54,15 @@ while read -r b n s; do
 	SCRIPT="$s" look hbfa 119 btn=$(printf %X $((0x$b ^ 15)))
 done <<< "F 0
 D 0 20:4=F7
-7 0 20:3=3
+7 0 20:4=FB 20:5=21
+5 0 20:4=F3 20:5=61
 F F 1:6=1 1:7=1 1:8=1 1:9=1
 D D 1:6=1 1:7=1 1:8=1 1:9=1 20:6=E4
 E E 1:6=1 1:7=1 1:8=1 1:9=1 20:7=E4
 7 7 1:6=1 1:7=1 1:8=1 1:9=1 20:8=E4
 B B 1:6=1 1:7=1 1:8=1 1:9=1 20:9=E4
 D D 1:6=1 1:7=1 1:8=1 1:9=1 20:4=F7
-F F 1:6=1 1:7=1 1:8=1 1:9=1 20:4=F7 20:3=3 60:4=FF 60:3=7"
+F F 1:6=1 1:7=1 1:8=1 1:9=1 20:4=F3 20:5=61 60:4=FF"
 # the four Ataris' rows and hues (the design's section 5): an NTSC game's, and a PAL one's, known by eight frames of 312 lines
 MACH=5 look tia 9
 for m in 0 1; do MACH=$m look tia 9 hues=0EF334567899AABD; done

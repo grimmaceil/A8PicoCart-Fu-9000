@@ -643,6 +643,7 @@ static int swaps(long f)			// the S presses by frame f, odd: the ports changed o
 	return z & 1;
 }
 static uint8_t kpad[2];				// key='s NES buttons, pad 1's and pad 2's (none: key, esc, p)
+static uint8_t kc;					// key='s code where a core gets it as a key of its own, once a press (cv.key): key=key, space; 0 none
 static bool kz, held;				// key=key: its KBCODE ($17) must reach the session's inputs; held: key='s key also down from the start to frame 60
 static long key_at;					// FRAMES: key='s key down for 10 frames
 static int kx, joy;					// key=joy3, joy3b: port 1, 2 (+1), its button 3 must reach ns_pad's x bit 1; a Joy2B+ in port p: bit p
@@ -888,7 +889,7 @@ int cv_frame(void)
 			err("picture %d is given to the core while field %u shows it (core 1 plays field %u)", i, n, FLD);
 	stripes();
 	if (cv.key != 0xFF) {
-		if (cv.key != (nkeys < set_n ? set_k[nkeys].code : kz ? 0x17 : 0xFF))
+		if (cv.key != (nkeys < set_n ? set_k[nkeys].code : kc ? kc : 0xFF))
 			err("%s frame %ld: key %d given to the core is $%02X", who, nframes, nkeys + 1, cv.key);
 		nkeys++, zoom ^= cv.key == 0x17;
 		grey += cv.key == 0x0F ? grey < 4 : -(cv.key == 0x0E && grey);
@@ -1614,7 +1615,7 @@ static int ses_end(int r)
 			snprintf(et[q], sizeof et[q], "a stick (device %d, speed %d)", ns_pad[q ^ ns_pad[0].sw].dev, ns_pad[q ^ ns_pad[0].sw].sp);
 	}
 	// source=gb, a26: every key given to the core once, the file's list in the fourth window's place as it was put there
-	int keys = set_n + kz * (1 + held), listed = 1;
+	int keys = set_n + !!kc * (1 + held), listed = 1;
 	for (int k = 0; cvm && k < VID_WIN_SIZE / 2; k++)
 		listed &= ((uint16_t *)vid_win[3])[k] == k;
 	bool ok = r == 1 && safety == 0 && fok && (cvm ? landed && checked && nkeys == keys && listed : pblank && (sms || heap == NES_HEAP)) && back && starts == 1 + rs + rb + sl + sp && imgs == 2 + 2 * rs && (!rs || (reset_at >= 0 && vid_seq > reset_seq))
@@ -1793,6 +1794,7 @@ int main(int argc, char **argv)
 	if (swaps(LONG_MAX) && strcmp(key, "shift") && strcmp(key, "space"))	// (S down before it: the other pad, but for the keyboard's)
 		kpad[0] ^= kpad[1], kpad[1] ^= kpad[0], kpad[0] ^= kpad[1];
 	kz = !strcmp(key, "key");
+	kc = kz ? 0x17 : !strcmp(key, "space") ? 0x21 : 0;
 	if (nes && !*file) {
 		printf("SKIP vsim source=%s_ROM\n", sms ? "sms: set SMS" : "nes: set NES");
 		return 0;
