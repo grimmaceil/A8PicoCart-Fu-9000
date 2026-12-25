@@ -113,17 +113,14 @@ First v0.3.30's list, on top of [TEST-LOG.md](TEST-LOG.md). Then, not tried yet:
     5. Cart 2, when it is back: a long run of the engine's reads at 214.3/107.1, and why the test program hangs at 240-250 MHz.
   - After a crash in a NES, Game Boy or 2600 game: the cart's button once, five seconds, then the power switch, and `/VIDTRACE.TXT` has the last
     accesses; switching off first loses it. A cartridge writes no record.
-- **Mr. Robot froze once on the 800** (v0.3.23) and works with v0.3.24; the disk code is
-  the same in both, so the cause isn't known. If it freezes again: the 800 off and on,
-  Mr. Robot first; then the same cart in the 800XL
-  ([what is ruled out](history/SESSION-2026-12-23.md#open-mr-robot-froze-on-the-800-v0323-it-works-with-v0324)).
+- **Mr. Robot works** (the user, 2026-12-24: "works, last I tried and we fixed the atr"): settled, not to be hunted. What was looked at:
+  [the freeze of v0.3.23](history/SESSION-2026-12-23.md#open-mr-robot-froze-on-the-800-v0323-it-works-with-v0324).
 
-**Faults known**
+**Faults known** (first check what a game needs, RAM, OS, BASIC, NTSC or PAL, against the machine it failed on: the user, 2026-12-24)
 
-- **Finding 22:** the trap starves a disk's deferred VBI, which crashes Mr. Robot after its
-  title in 14 of 68 Altirra starts. The old fix (branch `xl-robot`) broke Summer Games,
-  why isn't known ([finding 22](400-800-PORT.md#hardware-findings)).
-- Disks: Ali Baba replaces the OS's serial interrupt; Bruce Lee's ATX (a duplicate
+- **Finding 22:** the trap starves a disk's deferred VBI. Seen in Altirra only (Mr. Robot, 14 of 68 starts; on the real machine it works). The old
+  fix (branch `xl-robot`) broke Summer Games, why isn't known ([finding 22](400-800-PORT.md#hardware-findings)).
+- Disks: Ali Baba has never worked, on any build (the user); it replaces the OS's serial interrupt; Bruce Lee's ATX (a duplicate
   sector); Lemmings stops part way on the 800 ([atr-survey.md](atr-survey.md)).
 - `/TIMING.TXT` starts over at 16K. SIC!'s register can't be read back at `$D5xx`.
 - **The aspect view**, a NES or Master System game's `Z` (v0.3.29): all 256 columns averaged two to one, 128 of the line's 160 colour
