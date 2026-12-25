@@ -200,6 +200,38 @@ def option_key_rom(rom, d):
     return out
 
 
+KBCODE_BYTE = 0x06FD	# esc_key_rom: POKEY's KBCODE, the last key pressed (nothing clears it but another key)
+
+
+def esc_key_rom(rom, d):
+    """A copy of the ROM that reads KBCODE_BYTE for every lda KBCODE, with its labels: the harness has ESC there
+    as POKEY keeps it after a console's game, the text reader or Find, and presses RETURN by writing $0C."""
+    os.makedirs(d, exist_ok=True)
+    out = os.path.join(d, 'esc-key.rom')
+    open(out, 'wb').write(open(rom, 'rb').read().replace(b'\xAD\x09\xD2', b'\xAD' + KBCODE_BYTE.to_bytes(2, 'little')))
+    shutil.copy(os.path.splitext(rom)[0] + '.lab', os.path.splitext(out)[0] + '.lab')
+    return out
+
+
+def esc_menu_cmds(rom, osrom, d, frame=1500):
+    """The disk started as the stick's fire does it (CH, no key of POKEY's) with ESC the last key; at that frame,
+    if it still is, the screen is saved (esc.bin) and RETURN pressed."""
+    nmi = (lambda o: o[-6] | o[-5] << 8)(open(osrom, 'rb').read())
+    return ['bp -n $%04X "f 2fc L1 0c; f %04X L1 1c"' % (rom_labels(rom)['START.MAIN_LOOP'], KBCODE_BYTE),
+            'bx -n "pc=$%04X and @frame>=%d and db($%04X)=$1c" ".writemem %s %04X L3C0; .echo A8PC_ESC_KEY; f %04X L1 0c"' % (
+                nmi, frame, KBCODE_BYTE, os.path.join(d, 'esc.bin'), SCREEN, KBCODE_BYTE)]
+
+
+def check_esc_menu(r, d):
+    """No D1: command before the key, and the menu asked for it: a program that polls KBCODE takes an old ESC for
+    a new one (Mr. Robot's pause: a level without its player)."""
+    path = os.path.join(d, 'esc.bin')
+    key = r['log'].find('A8PC_ESC_KEY')
+    if key < 0 or not os.path.exists(path) or run_altirra.parse_trace(r['log'][:key]):
+        return ['the disk started with ESC still in KBCODE']
+    return [] if screen_codes('Press RETURN') in open(path, 'rb').read() else ['no "Press RETURN" on the screen']
+
+
 def basic_menu_cmds(rom, d, key, tap=True, screen=None):
     """A menu run with the BASIC switch: with tap, OPTION up, then held (for
     option_key_rom's ROM), and once the menu has BASIC on (and has drawn the
@@ -1431,6 +1463,19 @@ def main():
         p = check_testdisk(r, 'sd', '48K') + check_names(r, d)
         print('%-28s %s  (menu commands %s; %d D1: commands)' % (name, 'PASS' if not p else 'FAIL',
               ' '.join('$%02X' % c for c in menu_commands(r['log'])), len(r['commands'])))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
+    # ESC the last key pressed (POKEY's KBCODE keeps it) and the disk started with the stick: another key first
+    name = 'menu esc key OS-B'
+    if 'OS-B NTSC' in oses and pick(name):
+        path, ostype = oses['OS-B NTSC']
+        d = os.path.join(out, name.replace(' ', '_'))
+        rom = esc_key_rom(a.rom, d)
+        r = run_altirra.run(rom, path, ostype, disks['sd'], done=done, frames=5000, timeout=300, keep=d,
+                            menu=True, extra_cmds=esc_menu_cmds(rom, path, d))
+        p = check_testdisk(r, 'sd', '48K') + check_esc_menu(r, d)
+        print('%-28s %s  (%d D1: commands)' % (name, 'PASS' if not p else 'FAIL', len(r['commands'])))
         for x in p:
             print('    ' + x)
         fails += bool(p)

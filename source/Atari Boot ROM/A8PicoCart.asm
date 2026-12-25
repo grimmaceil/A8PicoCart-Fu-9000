@@ -188,6 +188,7 @@ VCOUNT		equ $D40B
 WSYNC		equ $D40A
 GINTLK		equ $03FA
 BASICF		equ $03F8	; XL/XE OS: 0 = BASIC on after RESET, 1 = off
+KBCODE		equ $D209	; the last key pressed: read only, and nothing clears it but the next key
 CONSOL		equ $D01F	; bit 2 = 0 while OPTION is held (the menu: a tap switches BASIC over)
 TRIG3		equ $D013
 SDLSTL		equ $230
@@ -859,7 +860,24 @@ launch_xex
 	jmp LoadBinaryFile
 	
 launch_atr
-	jsr disable_pmg
+	; ESC still in KBCODE (out of a console's game, the text reader or Find, and the disk started with the stick):
+	; it stays there through the cold start, and a program that polls it takes it for a new one. Mr. Robot's main
+	; loop ($3FCE) then sits in its pause before it has drawn the player, from a real drive too. The cart can't
+	; write it: another key first
+	lda KBCODE
+	cmp #$1C
+	bne @+
+	jsr hide_pmg_cursor
+	jsr clear_screen
+	mva #14 text_out_x
+	mva #9 text_out_y
+	mwa #esc_text text_out_ptr
+	mva #(.len esc_text) text_out_len
+	jsr output_text
+esc_on	lda KBCODE
+	cmp #$1C
+	beq esc_on
+@	jsr disable_pmg
 	; every machine, XL/XE too: the cartridge traps the ROM OS's own SIO
 	; (no replacement OS in the RAM under the ROM, which programs may use)
 launch_atr_400
@@ -2234,6 +2252,9 @@ Loop
 	
 	.local searching_text
 	.byte 'Searching....'
+	.endl
+	.local esc_text			; (launch_atr)
+	.byte 'Press RETURN'
 	.endl
 	
 	.local cursor_text
