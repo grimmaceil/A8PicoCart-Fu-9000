@@ -189,6 +189,9 @@ and Remember since 2026-12-01.
 
 - **Not faults (2026-12-24):** an XEX that puts its screen where a small machine has no memory needs more RAM: not compatible, nothing to fix.
   Programs with a disk loader of their own (Ali Baba, Ballblazer v1): probably not fixable by the trap; a real SIO disk on the spare pins would be the way.
+- **XEX files and cassettes are read from flash, no buffer** (2026-12-24, again). XEX: so since v0.3.14 (core 1 reads the next page ahead into the
+  chip's cache, no copy in RAM). **Cassettes still break it:** a CAS's boot file, 32K at most, is copied to RAM (`bigcart_feed_ram`), because its data
+  lies between the records' headers. To do: the raw file through the XEX feed, the Atari's loader skips the headers; then `bigcart_feed_ram` goes.
 - **No push at all until v0.4 has been tested; then one push.**
 - **Ask before every flash**, each time; never leave a script waiting for the cart. The
   user flashes from other projects too.
