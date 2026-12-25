@@ -23,7 +23,8 @@
 #include "rom.h"
 
 static int fails = 0;
-#define CHECK(cond, ...) do { if (!(cond)) { fails++; printf("FAIL %s: ", os_name); printf(__VA_ARGS__); printf("\n"); } } while (0)
+static bool quiet;		// (a control: it must fail)
+#define CHECK(cond, ...) do { if (!(cond)) { fails++; if (!quiet) printf("FAIL %s: ", os_name), printf(__VA_ARGS__), printf("\n"); } } while (0)
 
 // ---- the machine ----
 #define FRAME		(262 * 114)
@@ -32,12 +33,12 @@ static int fails = 0;
 #define TAPE_VBI	0xD500		// TapeVbi: the window's start
 static const char *os_name;
 static uint8_t ram[65536], os[16384];
-static bool xl, hook = true;	// hook false: TapeVbi only the OS's VBI, the control that must fail
+static bool xl;
 static uint8_t A, X, Y, S, P;
 static uint16_t PC;
 static uint64_t cyc, vbi_at, ser_load, ser_end;
-static uint8_t portb, orb, ddrb, pactl, pbctl, nmien, irqen, irqst, consol;
-static bool nmi, jam;
+static uint8_t portb, orb, ddrb, pactl, pbctl, nmien, nmist, irqen, irqst, consol;
+static bool nmi, jam, key;	// key: one is pressed in SIO's wait for the last record
 static uint32_t rnd;
 
 // ---- the cart: atr400_run's part for a tape ----
@@ -60,6 +61,12 @@ static int file_read(void *ctx, uint32_t off, void *b, uint32_t n)
 	return 0;
 }
 
+// The controls: TapeVbi without a line, its first two bytes and its length made NOPs. The first is without all of it
+static const struct { const char *what; uint8_t b[2], n; } cuts[] = {
+	{ "TapeVbi", { 0xBA, 0xBD }, 0 }, { "its I test", { 0x29, 0x04 }, 4 }, { "its sty CASFLG", { 0x8C, 0x0F }, 3 }, { "its sty Critic", { 0x84, 0x42 }, 2 } };
+#define CUTS	(int)(sizeof cuts / sizeof cuts[0])
+static int cut = CUTS;	// (CUTS: none)
+
 static void window_up(void)
 {
 	memcpy(win, &A8PicoCart_rom[0x1E00], sizeof(win));
@@ -69,8 +76,14 @@ static void window_up(void)
 	win[A8PicoCart_rom_TapeRunAt] = (uint8_t)(tape.at + 6);
 	win[A8PicoCart_rom_TapeRunAt + 1] = (uint8_t)((tape.at + 6) >> 8);
 	win[AW_GO] = 0;
-	if (!hook)
-		memcpy(win, (const uint8_t[]){ 0x4C, 0x5F, 0xE4 }, 3);	// JMP SYSVBV
+	if (cut < CUTS) {
+		uint8_t *p = win;
+		while (memcmp(p, cuts[cut].b, 2))
+			p++;
+		memset(p, 0xEA, cuts[cut].n);
+		if (!cut)
+			memcpy(win, (const uint8_t[]){ 0x4C, 0x5F, 0xE4 }, 3);	// JMP SYSVBV
+	}
 }
 
 static void answer(void)
@@ -121,7 +134,7 @@ static uint8_t rd(uint16_t a)
 		case 0xD300:
 			return (a & 3) == 1 ? portb : (a & 3) == 2 ? pactl : (a & 3) == 3 ? pbctl : 0xFF;
 		case 0xD400:
-			return (a & 15) == 11 ? (uint8_t)(cyc / 114 % 262 / 2) : (a & 15) == 15 ? 0x5F : 0xFF;
+			return (a & 15) == 11 ? (uint8_t)(cyc / 114 % 262 / 2) : (a & 15) == 15 ? nmist | 0x1F : 0xFF;	// (NMIST: OS A's SETVBV runs a VBI it kept out)
 		default:
 			return 0xFF;
 		}
@@ -161,6 +174,7 @@ static void wr(uint16_t a, uint8_t v)
 		case 0xD302: pactl = v; break;
 		case 0xD40A: cyc += 114 - cyc % 114; break;
 		case 0xD40E: nmien = v; break;
+		case 0xD40F: nmist = 0; break;
 		}
 	else if (a < 0xC000 ? !(rd5 && a >= 0xA000) : xl)
 		ram[a] = v;
@@ -213,8 +227,10 @@ static void cmp(uint8_t r, uint8_t v) { flag(C_, r >= v); nz((uint8_t)(r - v)); 
 
 static void step(void)
 {
+	if (key && tape.served == 12 && ram[0x30F] == 0xFF)
+		key = false, irqst &= (uint8_t)~0x40;
 	if (cyc >= vbi_at)
-		vbi_at += FRAME, nmi = nmien & 0x40;
+		vbi_at += FRAME, nmist = 0x40, nmi = nmien & 0x40;
 	if (nmi)
 		nmi = false, interrupt(0xFFFA, 0);
 	else if (!(P & I_) && (uint8_t)~rd(0xD20E) & irqen)
@@ -338,7 +354,7 @@ static bool cold(const char *dir, const char *name, const uint8_t *file, uint32_
 	up_at = go_at = last_read = over_at = ser_load = ser_end = cyc = 0;
 	vbi_at = 248 * 114;
 	nmi = jam = false;
-	nmien = irqen = orb = ddrb = pbctl = 0, irqst = portb = 0xFF, consol = 7, pactl = 0;
+	nmien = nmist = irqen = orb = ddrb = pbctl = 0, irqst = portb = 0xFF, consol = 7, pactl = 0;
 	rd5 = true;
 	P = I_, S = 0xFF;
 	PC = rd16(0xFFFC);
@@ -347,29 +363,38 @@ static bool cold(const char *dir, const char *name, const uint8_t *file, uint32_
 
 // The made-up tape's program: LOAD $0480 (its end over the page CasBoot ran in), LOAD + 6 comes back to the boot with
 // DOSVEC set, INIT is an RTS; then main reads C: (400 bytes asked for at $3000) and three records by SIOV itself
-// (rec: Y the length, A the page), then one more. What came of each at R: Y as SIO or CIO left it
+// (rec: Y the length, A the page), then one more. What came of each at R: Y as SIO or CIO left it. Around the first of the
+// three, the frames it took and what CDTMV3 counted of them (the VBI's second stage: not with CRITIC on); after it, CRITIC on
+// for two frames with DDEVIC still $60; in the wait for the last, a key, whose IRQ (key) lasts until a VBI has come over it
 #define R	0x5000
 static const uint8_t prog[] = {
 	0x00, 0x05, 0x80, 0x04, 0x98, 0x04, 0x08, 0x68, 0x8D, 0x00, 0x50, 0xA9, 0x9C,	// .byte 0,5; .word $0480,init; php ; $0486, LOAD + 6; pla; sta r; lda #<main
 	0x85, 0x0A, 0xA9, 0x04, 0x85, 0x0B, 0xEE, 0x01, 0x50, 0x18, 0x60,	// sta $0A; lda #>main; sta $0B; inc r+1; clc; rts
 	0xEE, 0x02, 0x50, 0x60,	// init inc r+2; rts
-	0xA9, 0x0C, 0x8D, 0xFC, 0x02, 0xA2, 0x10, 0xA9, 0x5C, 0x8D, 0x54, 0x03,	// main lda #12; sta $02FC; ldx #$10; lda #<name; sta $0354
+	0xA9, 0x0C, 0x8D, 0xFC, 0x02, 0xA2, 0x10, 0xA9, 0xA0, 0x8D, 0x54, 0x03,	// main lda #12; sta $02FC; ldx #$10; lda #<name; sta $0354
 	0xA9, 0x05, 0x8D, 0x55, 0x03, 0xA9, 0x04, 0x8D, 0x5A, 0x03, 0xA9, 0x80,	// lda #>name; sta $0355; lda #4; sta $035A; lda #$80
 	0x8D, 0x5B, 0x03, 0xA9, 0x03, 0x8D, 0x52, 0x03, 0x20, 0x56, 0xE4, 0x8C, 0x03, 0x50,	// sta $035B; lda #3; sta $0352; jsr $E456; sty r+3
 	0xA9, 0x00, 0x8D, 0x54, 0x03, 0xA9, 0x30, 0x8D, 0x55, 0x03, 0xA9, 0x90,	// lda #0; sta $0354; lda #$30; sta $0355; lda #<400
 	0x8D, 0x58, 0x03, 0xA9, 0x01, 0x8D, 0x59, 0x03, 0xA9, 0x07, 0x8D, 0x52, 0x03,	// sta $0358; lda #>400; sta $0359; lda #7; sta $0352
 	0x20, 0x56, 0xE4, 0x8C, 0x04, 0x50, 0xAD, 0x58, 0x03, 0x8D, 0x05, 0x50,	// jsr $E456; sty r+4; lda $0358; sta r+5
 	0xAD, 0x59, 0x03, 0x8D, 0x06, 0x50, 0xA9, 0x0C, 0x8D, 0x52, 0x03, 0x20, 0x56, 0xE4,	// lda $0359; sta r+6; lda #12; sta $0352; jsr $E456
-	0xA0, 0x28, 0xA9, 0x40, 0x20, 0x3A, 0x05, 0x8C, 0x07, 0x50, 0x8E, 0x08, 0x50,	// ldy #40; lda #$40; jsr rec; sty r+7; stx r+8
-	0xAD, 0x02, 0xD3, 0x8D, 0x09, 0x50, 0xA0, 0x83, 0xA9, 0x41, 0x20, 0x3A, 0x05,	// lda $D302; sta r+9; ldy #131; lda #$41; jsr rec
-	0x8C, 0x0A, 0x50, 0xA0, 0x83, 0xA9, 0x42, 0x20, 0x3A, 0x05, 0x8C, 0x0B, 0x50,	// sty r+10; ldy #131; lda #$42; jsr rec; sty r+11
+	0xA9, 0x95, 0x8D, 0x08, 0x02, 0xA9, 0x05, 0x8D, 0x09, 0x02, 0x20, 0x8E, 0x05,	// lda #<key; sta $0208; lda #>key; sta $0209; jsr frame
+	0xA9, 0xC8, 0x8D, 0x1C, 0x02, 0xA5, 0x14, 0x8D, 0x11, 0x50, 0xA0, 0x28,	// lda #200; sta $021C; lda $14; sta r+17; ldy #40
+	0xA9, 0x40, 0x20, 0x6C, 0x05, 0x8C, 0x07, 0x50, 0x8E, 0x08, 0x50, 0xA5, 0x14,	// lda #$40; jsr rec; sty r+7; stx r+8; lda $14
+	0x38, 0xED, 0x11, 0x50, 0x8D, 0x11, 0x50, 0xA9, 0xC8, 0xED, 0x1C, 0x02,	// sec; sbc r+17; sta r+17; lda #200; sbc $021C
+	0x8D, 0x12, 0x50, 0xAD, 0x02, 0xD3, 0x8D, 0x09, 0x50, 0xE6, 0x42, 0x20, 0x8E, 0x05,	// sta r+18; lda $D302; sta r+9; inc $42; jsr frame
+	0x20, 0x8E, 0x05, 0xC6, 0x42, 0xA0, 0x83, 0xA9, 0x41, 0x20, 0x6C, 0x05,	// jsr frame; dec $42; ldy #131; lda #$41; jsr rec
+	0x8C, 0x0A, 0x50, 0xA0, 0x83, 0xA9, 0x42, 0x20, 0x6C, 0x05, 0x8C, 0x0B, 0x50,	// sty r+10; ldy #131; lda #$42; jsr rec; sty r+11
 	0xAD, 0x22, 0x02, 0x8D, 0x0C, 0x50, 0xAD, 0x23, 0x02, 0x8D, 0x0D, 0x50,	// lda $0222; sta r+12; lda $0223; sta r+13
-	0xA0, 0x83, 0xA9, 0x43, 0x20, 0x3A, 0x05, 0x8C, 0x0E, 0x50, 0xA9, 0xA5,	// ldy #131; lda #$43; jsr rec; sty r+14; lda #$A5
-	0x8D, 0x0F, 0x50, 0x4C, 0x37, 0x05,	// sta r+15; jmp *
-	0x8C, 0x67, 0x05, 0x8D, 0x64, 0x05, 0xA2, 0x0B, 0xBD, 0x5F, 0x05, 0x9D, 0x00, 0x03,	// rec sty dcb+8; sta dcb+5; ldx #11; @ lda dcb,x; sta $0300,x
+	0xA0, 0x83, 0xA9, 0x43, 0x20, 0x6C, 0x05, 0x8C, 0x0E, 0x50, 0xA9, 0xA5,	// ldy #131; lda #$43; jsr rec; sty r+14; lda #$A5
+	0x8D, 0x0F, 0x50, 0x4C, 0x69, 0x05,	// sta r+15; jmp *
+	0x8C, 0xAB, 0x05, 0x8D, 0xA8, 0x05, 0xA2, 0x0B, 0xBD, 0xA3, 0x05, 0x9D, 0x00, 0x03,	// rec sty dcb+8; sta dcb+5; ldx #11; @ lda dcb,x; sta $0300,x
 	0xCA, 0x10, 0xF7, 0xBA, 0x8E, 0x10, 0x50, 0x20, 0x59, 0xE4, 0x8A, 0xBA,	// dex; bpl @-; tsx; stx r+16; jsr $E459; txa; tsx
-	0xEC, 0x10, 0x50, 0xF0, 0x02, 0xA2, 0x00, 0x60, 0x43, 0x3A, 0x9B, 0x60, 0x00, 0x52, 0x40,	// cpx r+16; beq @+; ldx #0; @ rts; name .byte 'C:',$9B; dcb .byte $60,0,'R',$40
-	0x00, 0x40, 0x03, 0x00, 0x83, 0x00, 0x00, 0x00,	// .word $4000; .byte 3,0; .word 131; .byte 0,0
+	0xEC, 0x10, 0x50, 0xF0, 0x02, 0xA2, 0x00, 0x60,	// cpx r+16; beq @+; ldx #0; @ rts
+	0xA5, 0x14, 0xC5, 0x14, 0xF0, 0xFC, 0x60,	// frame lda $14; @ cmp $14; beq @-; rts
+	0xEE, 0x13, 0x50, 0x20, 0x8E, 0x05, 0xEE, 0x14, 0x50, 0x68, 0x40,	// key inc r+19; jsr frame; inc r+20; pla; rti
+	0x43, 0x3A, 0x9B, 0x60, 0x00, 0x52, 0x40, 0x00, 0x40, 0x03, 0x00, 0x83, 0x00,	// name .byte 'C:',$9B; dcb .byte $60,0,'R',$40; .word $4000; .byte 3,0; .word 131
+	0x00, 0x00,	// .byte 0,0
 };
 
 static uint8_t file[1 << 20];
@@ -421,14 +446,13 @@ static void made_up(const char *dir, const char *name)
 	record(0, 4, 40, NULL, false);
 	record(0xFC, 5, 128, NULL, true);
 	record(0xFC, 6, 128, NULL, false);
-	for (hook = false; cold(dir, name, file, file_bytes); hook = true) {
+	for (cut = 0; cut <= CUTS && cold(dir, name, file, file_bytes); cut++) {
+		int before = fails;
+		quiet = cut < CUTS;
+		key = true;
 		run(60ull * 60 * FRAME);
 		const uint8_t *r = &ram[R];
 		CHECK(!jam && r[1] == 1 && r[2] == 1 && !(r[0] & C_), "part 1: LOAD + 6 %d times, INIT %d times, P $%02X, PC $%04X", r[1], r[2], r[0], PC);
-		if (!hook) {	// the control: SIO waits for a recorder
-			CHECK(tape.served == 6 && r[3] == 1 && r[4] == SIO_TIMEOUT, "control: %u records, open %d, get %d", tape.served, r[3], r[4]);
-			continue;
-		}
 		CHECK(r[15] == 0xA5, "the program isn't through: PC $%04X, %u records", PC, tape.served);
 		CHECK(r[3] == 1 && r[4] == 0x88 && (r[5] | r[6] << 8) == 306, "C: open %d, get %d, %d bytes", r[3], r[4], r[5] | r[6] << 8);
 		CHECK(is_data(0x3000, 1, 128) && is_data(0x3080, 2, 128) && is_data(0x3100, 3, 50), "C:'s data");
@@ -439,9 +463,15 @@ static void made_up(const char *dir, const char *name)
 		CHECK(r[13] == TAPE_VBI >> 8 && ram[0x223] == 0xE4 && ram[0x222] == 0x5F, "VVBLKI after it $%02X%02X, in the end $%02X%02X", r[13], r[12], ram[0x223], ram[0x222]);
 		CHECK(r[14] == SIO_TIMEOUT, "past the tape's end: %d", r[14]);
 		CHECK(!ram[0x42] && ram[9] == 2 && ram[2] == 0x98 && ram[3] == 4, "CRITIC %d, BOOT? %d, CASINI $%02X%02X", ram[0x42], ram[9], ram[3], ram[2]);
-		printf("test_tape: %s: %s\n", name, fails ? "FAIL" : "both parts, and the control without TapeVbi stops at part 2");
-		return;
+		CHECK(r[17] && r[17] == r[18], "the VBI's second stage in %d of a record's %d frames", r[18], r[17]);
+		CHECK(r[19] == 1 && r[20] == 1, "the key's IRQ: %d begun, %d ended", r[19], r[20]);
+		if (quiet) {
+			bool failed = fails > before;
+			quiet = false, fails = before;
+			CHECK(failed, "all is well without %s", cuts[cut].what);
+		}
 	}
+	cut = CUTS;
 }
 
 int main(int argc, char **argv)
@@ -471,9 +501,14 @@ int main(int argc, char **argv)
 				fwrite(ram, 1, sizeof ram, f), fclose(f);
 		}
 	}
-	for (int k = 0; !tapes && k < 3; k++)
+	for (int k = 0; !tapes && k < 3; k++) {
+		int before = fails;
+		os_name = NULL;
 		made_up(argv[1], roms[k]);
-	if (!os_name)
+		if (os_name)
+			printf("test_tape: %s: %s\n", os_name, fails > before ? "FAIL" : "both parts, and not without each of TapeVbi's lines");
+	}
+	if (!cyc)
 		printf("test_tape: no OS ROM in %s: not run\n", argv[1]);
 	if (fails)
 		printf("test_tape: %d FAILED\n", fails);
