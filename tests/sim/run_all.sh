@@ -178,6 +178,9 @@ run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-m.img disktest maxms=3000
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-m.img disktest maxms=3000
 # control: D2: expected to move with D1: must fail
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-m.img disktest d2moves maxms=3000
+# a sector written and read back: its slot, the map through the drive's journal; the same bytes again: nothing written
+run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-m.img disktest diskwrite maxms=3000
+run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-m.img disktest diskwrite maxms=3000
 echo "### ATX and CAS: the drive list, a tape's records through its window, TapeVbi taken out at its end (flashfs-f.img)"
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-f.img tapetest maxms=900
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-f.img tapetest maxms=900

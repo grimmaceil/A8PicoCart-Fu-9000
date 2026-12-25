@@ -1,0 +1,26 @@
+The cartridges' new clock against lower core voltages (tests/margin), the user's cart 1 (RP2040, Boya flash 684018), on USB alone, 2026-12-24.
+Memory only: the cart's flash not written. Clocks: core/flash in MHz. HARD: D0-D7 switched by core 1 without a pause at 12 mA, fast edges, nothing
+plugged in; "as the cart": 4 mA, slow, with flash reads between. The flash's clock pin at 4 mA, slow, RX delay 2, as v0.3.32 has them (v0.3: its own).
+
+1. 214/107 HARD, 1.15 V: clean for 30 minutes (981,341 flash blocks, 20 million of core 1's loops, 0 wrong). 1.10 V: clean for a minute, then in a run of 10
+   minutes a hang, when in it isn't known; the watchdog didn't bring it back (COM5 listed, doesn't open), as twice before on 2026-12-24. 1.05 V: core 1
+   stops after 6 ms; 1.00: 2 ms; 0.95: 1 ms. So under this load 1.15 V has LESS than 50 mV of room, and a minute's run shows nothing about ten.
+2. 214/107 as the cart (20-60 s a step): clean down to 1.00 V, core 1 stops at 0.95 V.
+3. The old clocks on the same cart, the same evening: 250/125 at 1.15 V (v0.3.29) loses 187 of 25,162 flash blocks in 40 s; 250/125 at 1.10 V (v0.3) hangs within 17 s.
+4. Seen here: too low a core voltage stops a core, with no wrong answer before it; 125 MHz gives wrong flash bytes even at 1.15 V.
+5. Not measured: the load of the 800's bus, its 5 V, and the board's 3.3 V.
+
+21:55:10 cart 1, 214/107, 1.15 V, HARD : done cpu0 0/32712 cpu1 0/668169 flash 0/32712 lost 0 after 0 core1 ran 60000 ms
+21:56:10 cart 1, 214/107, 1.15 V, as the cart : done cpu0 0/30873 cpu1 0/509405 flash 0/30873 lost 0 after 0 core1 ran 60000 ms
+21:57:10 cart 1, 214/107, 1.10 V, HARD : done cpu0 0/32712 cpu1 0/668169 flash 0/32712 lost 0 after 0 core1 ran 60000 ms
+21:58:10 cart 1, 214/107, 1.05 V, HARD : done cpu0 0/32943 cpu1 0/56 flash 0/32943 lost 0 after 0 core1 DIED at 6 ms
+21:59:10 cart 1, 214/107, 1.00 V, HARD : done cpu0 0/32943 cpu1 0/20 flash 0/32943 lost 0 after 0 core1 DIED at 2 ms
+22:00:10 cart 1, 214/107, 0.95 V, HARD : done cpu0 0/32943 cpu1 0/0 flash 0/32943 lost 0 after 0 core1 DIED at 1 ms
+22:01:07 cart 1, 214/107, 1.05 V, as the cart : done cpu0 0/15437 cpu1 0/254711 flash 0/15437 lost 0 after 0 core1 ran 30000 ms
+22:01:37 cart 1, 214/107, 1.00 V, as the cart : done cpu0 0/15437 cpu1 0/254711 flash 0/15437 lost 0 after 0 core1 ran 30000 ms
+22:01:57 cart 1, 214/107, 0.95 V, as the cart : done cpu0 0/10981 cpu1 0/0 flash 0/10981 lost 0 after 0 core1 DIED at 1 ms
+22:02:38 cart 1, 250/125, 1.15 V, HARD (v0.3.29) : done cpu0 0/25162 cpu1 0/519717 flash 187/25162 lost 187 after 0 core1 ran 40000 ms
+22:02:55 cart 1, 250/125, 1.10 V, HARD (v0.3) : HUNG IOException, hung (the watchdog)
+22:33:23 cart 1, 214/107, 1.15 V, HARD, 30 min : done cpu0 0/981341 cpu1 0/20044682 flash 0/981341 lost 0 after 0 core1 ran 1800000 ms
+22:44:02 cart 1, 214/107, 1.10 V, HARD, 10 min : HUNG TimeoutException, nothing on USB
+(1.15 V as the cart, 15 min: not run, the cart was hung)

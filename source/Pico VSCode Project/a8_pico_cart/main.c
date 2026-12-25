@@ -117,11 +117,7 @@ int main(void)
 // Invoked when device is mounted
 void tud_mount_cb(void)
 {
-  printf("Device mounted\n"); 
-  if (!mount_fatfs_disk()) {
-    create_fatfs_disk();
-    cart_files_init();	// /BASIC-ROM, its README and /PRINTER on the fresh drive, as WELCOME.TXT
-  }
+  printf("Device mounted\n"); 	// (the drive has been since main(): a mount here lost what a sync was still to come for)
 }
 
 // Invoked when device is unmounted
