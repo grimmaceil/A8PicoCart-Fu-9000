@@ -128,7 +128,8 @@ First v0.3.30's list, on top of [TEST-LOG.md](TEST-LOG.md). Then, not tried yet:
     5. Cart 2, when it is back: a long run of the engine's reads at 214.3/107.1, and why the test program hangs at 240-250 MHz.
   - After a crash in a NES, Game Boy or 2600 game: the cart's button once, five seconds, then the power switch, and `/VIDTRACE.TXT` has the last
     accesses; switching off first loses it. A cartridge writes no record.
-- **Mr. Robot works** (the user, 2026-12-24: "works, last I tried and we fixed the atr"): settled, not to be hunted. What was looked at:
+- **Mr. Robot: OPEN again** (the user, 2026-12-25, v0.3.34: "The Mr. Robot atr error has resurfaced. The player is missing again"; it worked on 2026-12-24). The disk on the cart is the good one
+  (md5 `143080d6`). Being looked at on branch `diskvbi`, with finding 22. What was looked at before:
   [the freeze of v0.3.23](history/SESSION-2026-12-23.md#open-mr-robot-froze-on-the-800-v0323-it-works-with-v0324).
 
 **Faults known** (first check what a game needs, RAM, OS, BASIC, NTSC or PAL, against the machine it failed on: the user, 2026-12-24)
@@ -176,8 +177,8 @@ First v0.3.30's list, on top of [TEST-LOG.md](TEST-LOG.md). Then, not tried yet:
 **Before v0.4 goes out** (the user, 2026-12-23: "maybe get a release out soon", and "don't jump to v0.4
 until we have a good v0.3 build!")
 
-1. **A good v0.3.N first:** v0.3.34 is the candidate (the user, 2026-12-25), `sim`, `altirra` and `video` clean. To try on it: power cuts, the 800XL's tapes, a disk, an XEX, a video, a game of
-   each console, Bounty Bob, Pac-Man; Boulder Dash's tunnels need the user's answer (TEST-LOG). Fixes only; game saves after the release, if the user agrees; what fails is fixed in the next v0.3.N, each through the
+1. **A good v0.3.N first:** v0.3.34 is the candidate (the user, 2026-12-25), `sim`, `altirra` and `video` clean. **Passed: power cuts on the 800XL (about 13 starts, all 237
+   files equal), Archon v1, Blue Max.** Failed: Mr. Robot. To try: the 800XL's tapes, a video, a game of each console, Bounty Bob, Pac-Man; Boulder Dash's tunnels need the user's answer (TEST-LOG). Fixes only; game saves after the release, if the user agrees; what fails is fixed in the next v0.3.N, each through the
    [gates](DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart) and the user's yes to the flash.
    The build that passes is the one released.
 2. The user's test of that build: [the whole list](HARDWARE-TEST.md#the-whole-list), on the 800, then the 800XL.

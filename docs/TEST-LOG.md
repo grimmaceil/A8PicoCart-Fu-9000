@@ -39,7 +39,8 @@ plays, but "the dug tiles change color and get lines through them, only that til
 that looks just like it, on that tile alone, for 128 frames (2.1 s): random dots in two lines of each of its characters ($AAB7, while $07D0 counts down). It starts with a life won: at 500
 points, at each new thousand ($A58B), after a bonus cave ($B47B), and at no other time. In Altirra (800, OS B, 48K, the same file, no cart of ours), standing still for 100 s at 0 points
 changes nothing; with $07D0 set by hand the picture is what the user describes. Asked with that picture (2026-12-25): is it the same?
-`/TAPE.TXT`: NECROMANCER 133 of 134 records, status $01; the RAM check 67 of 67. All 237 test files equal after the session. Not tried yet: power cuts, the 800XL.
+`/TAPE.TXT`: NECROMANCER 133 of 134 records, status $01; the RAM check 67 of 67. All 237 test files equal after the session. **Power cuts, 2026-12-25: about 13 starts on the 800XL (`/TIMING.TXT` 16-28), then all 237 test files equal on the PC.** Archon v1 works, Blue Max loads; **Mr. Robot: the player is missing again**; Ali
+Baba doesn't load (never did).
 
 ## v0.3.33: the drive survives a power cut, the unused blocks are off
 
