@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The colour player, the 6502's side of a Game Boy or 2600 session (FW/cplayer.h, from cplayer.asm), cycle by cycle:
-its own bytes on a 6502 that makes its bus cycles, ANTIC's DMA stealing some, and core 1's records. 16 runs: both
-players, NTSC and PAL ANTIC, each machine's two pictures, WSYNC's release at 104 and at 105. From the OS's jump to
+"""The colour player, the 6502's side of a Game Boy, 2600 or music session (FW/cplayer.h, from cplayer.asm), cycle by cycle:
+its own bytes on a 6502 that makes its bus cycles, ANTIC's DMA stealing some, and core 1's records. 20 runs: the three
+players, NTSC and PAL ANTIC, each machine's two pictures (music has one), WSYNC's release at 104 and at 105. From the OS's jump to
 START through the loader and rinit, three fields, the last with the end marker, to gone's mute. Checked against the
 hardware's register numbers, typed in here, never the player's own labels:
  - set once: the players over the 2600's border, the colours, PRIOR, POKEY, exactly these registers and values;
@@ -23,12 +23,15 @@ DEF = {n: int(v, 0) for n, v in re.findall(r'#define (\w+)\s+(0x[0-9A-F]+|\d+)',
 ARR = {n: bytes(int(b, 16) for b in re.findall(r'0x(\w\w)', t)) for n, t in re.findall(r'(\w+)\[\w+\] = \{(.*?)\}', H, re.S)}
 
 # record +0 to +5: COLPF0, COLPF1, then the 2600's COLPF2, COLBK, AUDC1, AUDC2 or the Game Boy's AUDC1-4
-REG = {'AP': (0xD016, 0xD017, 0xD018, 0xD01A, 0xD201, 0xD203), 'GP': (0xD016, 0xD017, 0xD201, 0xD203, 0xD205, 0xD207)}
-COLOURS = {'AP': 4, 'GP': 2}
+REG = {'AP': (0xD016, 0xD017, 0xD018, 0xD01A, 0xD201, 0xD203), 'GP': (0xD016, 0xD017, 0xD201, 0xD203, 0xD205, 0xD207),
+       'MP': (0xD01B, 0xD01A, 0xD201, 0xD203, 0xD205, 0xD207)}		# music: PRIOR, COLBK, AUDC1-4
+COLOURS = {'AP': 4, 'GP': 2, 'MP': 2}
 # ... and where each lands on a picture line, WSYNC's release at 105 and at 104 (minus: the line before's, less 114)
 LAND = {'line': ((-6, -7), (-2, -3), (3, 2), (11, 10), (19, 18), (47, 43)),
         'lms': ((-6, -7), (-2, -3), (3, 2), (13, 12), (23, 21), (55, 51)),		# ANTIC's address fetch at 6-7
         'split': ((-2, -3), (3, 2), (9, 8), (17, 16), (39, 35), (65, 63))}		# scan line 200: VID_FIELD first
+# music's: its line 200 has a plain instruction (one view, one list); a view's lines whose instruction has an address
+LANDS = {'AP': LAND, 'GP': LAND, 'MP': {**LAND, 'split': ((-2, -3), (3, 2), (7, 6), (15, 14), (31, 27), (61, 59))}}
 # rinit's: HPOSP0-3, SIZEP0-3 (quad: 32 clocks each: 16-47 and 208-239, the border to the picture's 48-207), GRAFP0-3,
 # GRAFM, COLPM0-3 (black), COLPF2 (the Game Boy's white), COLBK, PRIOR (players in front, no GTIA mode), GRACTL,
 # CONSOL, AUDC1-4 (volume only, 0), AUDCTL, SKCTL (keyboard, slow pots), DMACTL, NMIEN
@@ -36,6 +39,7 @@ ONCE = {0xD000: 16, 0xD001: 208, 0xD002: 16, 0xD003: 208, **dict.fromkeys(range(
         **dict.fromkeys(range(0xD00D, 0xD011), 0xFF), 0xD011: 0, **dict.fromkeys(range(0xD012, 0xD016), 0), 0xD018: 14,
         0xD01A: 0, 0xD01B: 1, 0xD01D: 0, 0xD01F: 8, 0xD201: 16, 0xD203: 16, 0xD205: 16, 0xD207: 16, 0xD208: 0,
         0xD20F: 3, 0xD400: 0, 0xD40E: 0}
+ONCES = {'AP': ONCE, 'GP': ONCE, 'MP': {**ONCE, 0xD017: 14, 0xD018: 0}}		# music: COLPF1, COLPF2: white text on black
 MUTE = {0xD201: 16, 0xD203: 16, 0xD205: 16, 0xD207: 16, 0xD400: 0, 0xD01A: 0, 0xD01B: 0, **dict.fromkeys(range(0xD00D, 0xD011), 0)}
 INPUTS = (0xD300, 0xD010, 0xD011, 0xD01F, 0xD20F, 0xD209, 0xD200, 0xD201, 0xD202, 0xD203)	# vpad.h's RAW_*: to $D5E0-$D5E9
 MARK, WAIT = 0xA8, 0x8A
@@ -48,7 +52,8 @@ BR = {0xD0: 'Z0', 0xF0: 'Z1', 0x30: 'N1', 0x10: 'N0', 0xB0: 'C1', 0x90: 'C0'}
 
 def run(p, pal, y0, ny, early, fault=None, stop=None, F=3):
     """the errors, and the latest WSYNC write's cycle; stop: the field and record the marker is gone from"""
-    name = {'AP': 'aplayer', 'GP': 'gplayer'}[p]
+    name = {'AP': 'aplayer', 'GP': 'gplayer', 'MP': 'mplayer'}[p]
+    LMS = (32, 134) if p == 'MP' else (y0 + 8, 110, 200)
     D = {n[3:]: v for n, v in DEF.items() if n.startswith(p)}
     LN, first = 312 if pal else 262, y0 + 8
     img, m, r = ARR[name + '_img'], bytearray(65536), dict(A=0, X=0, Y=0, N=0, Z=0, C=0)
@@ -62,7 +67,7 @@ def run(p, pal, y0, ny, early, fault=None, stop=None, F=3):
         pic = first <= l < first + ny
         if 25 <= c <= 57 and c % 4 == 1:
             return 1
-        if dl and 8 <= l <= first + ny and (c == 1 and (l >= first or l % 8 == 0) or c in (6, 7) and l in (first, 110, 200, first + ny)
+        if dl and 8 <= l <= first + ny and (c == 1 and (l >= first or l % 8 == 0) or c in (6, 7) and l in LMS + (first + ny,)
                                             and l >= first or pic and 20 <= c <= 98 and c % 2 == 0):
             return 2
         return 0
@@ -215,8 +220,8 @@ def run(p, pal, y0, ny, early, fault=None, stop=None, F=3):
 
     on = [j for j, w in enumerate(wr) if w[1] == 0xD5F2]	# the VID_STARTs: the second has a field
     once = {a: v for t, a, v in wr[:on[0]] if a < 0xD500}
-    if once != ONCE:
-        bad.append(('set once', {hex(a): (once.get(a), ONCE.get(a)) for a in once.keys() | ONCE if once.get(a) != ONCE.get(a)}))
+    if once != ONCES[p]:
+        bad.append(('set once', {hex(a): (once.get(a), ONCES[p].get(a)) for a in once.keys() | ONCES[p] if once.get(a) != ONCES[p].get(a)}))
     if [wr[j][2] for j in on] != [1 if pal else 4] * 2:
         bad.append(('VID_START', [wr[j] for j in on]))
     mute = {a: v for t, a, v in wr[gone:]}
@@ -243,7 +248,7 @@ def run(p, pal, y0, ny, early, fault=None, stop=None, F=3):
         want += [(b + LN - 11 + i, 0xD5E0 + i, i * 16 + 9) for i in range(10)] + [(b + LN - 1, 0xD5F4, None)] * (f < F - 1)
         for l in range(LN):
             pic = first <= l < first + ny
-            kind = 'split' if l == 200 else 'lms' if l in (first, 110) else 'line'
+            kind = 'split' if l == 200 else 'lms' if l in LMS else 'line'
             for i in range(6):
                 w = got.pop((b + l, i), [])
                 if i < 2 and not 1 <= l <= LN - 12:		# the field's end (step): COLPF0, COLPF1 show nothing there
@@ -254,7 +259,7 @@ def run(p, pal, y0, ny, early, fault=None, stop=None, F=3):
                     bad.append(('value', i, f, l, w[0][1], rec(f, l + (i > 2), i)))
                     continue
                 else:		# a blank line: a colour before the picture's first clock (cycle 24)
-                    ok = w[0][0] == LAND[kind][i][early] if pic else i >= COLOURS[p] or w[0][0] < 24
+                    ok = w[0][0] == LANDS[p][kind][i][early] if pic else i >= COLOURS[p] or w[0][0] < 24
                 if not ok:
                     bad.append(('lands', i, f, l, w))
     if got or rest != want:
@@ -263,12 +268,12 @@ def run(p, pal, y0, ny, early, fault=None, stop=None, F=3):
 
 
 def main():
-    for p, name in (('AP', 'aplayer'), ('GP', 'gplayer')):
+    for p, name in (('AP', 'aplayer'), ('GP', 'gplayer'), ('MP', 'mplayer')):
         img = ARR[name + '_img']
         assert len(img) == 512 and img[7] == WAIT and img[0xFC:0x100] == b'A8PC' and DEF[p + '_MARK'] == MARK, name
         assert DEF[p + '_LEN'] == len(ARR[name + '_bin']) == 0xC000 - DEF[p + '_BASE'], name
     fails, latest = 0, 0
-    for p, y0, ny in (('AP', 8, 224), ('AP', 0, 239), ('GP', 12, 216), ('GP', 48, 144)):
+    for p, y0, ny in (('AP', 8, 224), ('AP', 0, 239), ('GP', 12, 216), ('GP', 48, 144), ('MP', 24, 192)):
         for pal in (0, 1):
             for early in (0, 1):
                 bad, late = run(p, pal, y0, ny, early)
@@ -276,7 +281,7 @@ def main():
                 if bad:
                     fails += 1
                     print(p, 'PAL' if pal else 'NTSC', ny, 'lines, release', 105 - early, ':', len(bad), 'errors:', bad[:3])
-    for p, y0, ny in (('AP', 8, 224), ('GP', 12, 216)):
+    for p, y0, ny in (('AP', 8, 224), ('GP', 12, 216), ('MP', 24, 192)):
         for k in (100, 220):
             bad = run(p, 0, y0, ny, 0, stop=(1, k))[0]
             if bad:
@@ -285,14 +290,14 @@ def main():
     if fails:
         sys.exit('test_cplayer.py: FAIL')
     for fault, want in (('nops', 'WSYNC late'), ('rec0', ('value', 0)), ('rec1', ('value', 1))):
-        for p, y0, ny in (('AP', 8, 224), ('GP', 12, 216)):
+        for p, y0, ny in (('AP', 8, 224), ('GP', 12, 216), ('MP', 24, 192)):
             bad = run(p, 0, y0, ny, 0, fault)[0]
             if not (bad and bad[0][0] == want if fault == 'nops' else [b[:2] for b in bad] == [want]):
                 fails += 1
                 print('control', fault, p, 'not caught:', bad[:3])
     if fails:
         sys.exit('test_cplayer.py: FAIL')
-    print(f'test_cplayer.py (the colour player, 16 runs: every write by value and cycle, the latest WSYNC at {latest} of 103; 3 controls fail): PASS')
+    print(f'test_cplayer.py (the colour player, 20 runs: every write by value and cycle, the latest WSYNC at {latest} of 103; 3 controls fail): PASS')
 
 
 if __name__ == '__main__':

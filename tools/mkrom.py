@@ -9,8 +9,8 @@ headers from it (never edit those by hand):
   source/Atari Boot ROM/nplayer.asm    -> nplayer.h: the NES player's, the
       same way (NP_)
   source/Atari Boot ROM/cplayer.asm    -> cplayer.h: the colour player's,
-      assembled twice, for the Game Boy (gplayer_*, GP_) and the 2600
-      (aplayer_*, AP_)
+      assembled three times, for the Game Boy (gplayer_*, GP_), the 2600
+      (aplayer_*, AP_) and music (mplayer_*, MP_)
 
   python tools/mkrom.py [repo] [--check]   (--check: compare, write nothing)
 
@@ -96,7 +96,8 @@ def main():
     for pl, what, parts, more in (
             ('vplayer', 'video', (('vplayer', 'VP'),), ()),
             ('nplayer', 'NES', (('nplayer', 'NP'),), ('SPLIT', 'STB', 'FS', 'RD', 'ZSRC')),
-            ('cplayer', 'Game Boy and 2600', (('gplayer', 'GP', '-d:GB=1'), ('aplayer', 'AP', '-d:GB=0')),
+            ('cplayer', 'Game Boy, 2600 and music', (('gplayer', 'GP', '-d:GB=1', '-d:MUS=0'), ('aplayer', 'AP', '-d:GB=0', '-d:MUS=0'),
+                                                     ('mplayer', 'MP', '-d:GB=1', '-d:MUS=1')),
              ('SPLIT', 'FS', 'RD', 'ZSRC', 'L2SRC', 'L2END', 'L2RAM'))):
         lines = ['// The %s player\'s 6502 side: $BE10-$BFFF (the display list, the start, the header) and' % what,
                  '// its RAM image (2 pages at $0600, served at $D5xx: VID_REG_IMG). Made by tools/mkrom.py',

@@ -1,7 +1,9 @@
-; A8PicoCart: the colour player, the 6502's side of a Game Boy or Atari 2600
-; session: nplayer.asm (the NES's) with vplayer.asm's line loop back in it.
-; tools/mkrom.py assembles it twice, GB=1 for the Game Boy, GB=0 for the
-; 2600: only four register addresses differ (REG2 to REG5, below).
+; A8PicoCart: the colour player, the 6502's side of a Game Boy, Atari 2600 or
+; music session: nplayer.asm (the NES's) with vplayer.asm's line loop back in it.
+; tools/mkrom.py assembles it three times, GB=1 for the Game Boy, GB=0 for the
+; 2600: only four register addresses differ (REG2 to REG5, below); GB=1 with MUS=1
+; for music: +0 is PRIOR (the line's GTIA mode), +1 COLBK (its colour), +2 to +5
+; AUDC1-4, over 192 lines of ANTIC mode F, both views from one window.
 ;
 ; The picture is ANTIC mode E: 160 pixels, four colours a line, a pixel's
 ; code 0-3 COLBK, COLPF0, COLPF1, COLPF2. The cart serves an 8-byte record a
@@ -95,8 +97,13 @@ POTGO	= $D20B		; (write) the pots' next scan: SKCTL 3's slow scan, a count a lin
 COLDSV	= $E477
 
 ; the six registers, a record's +0 to +5 (the header's table)
+	.if MUS			; music: the line's GTIA mode and its colour, as vplayer
+REG0	= PRIOR
+REG1	= COLBK
+	.else
 REG0	= COLPF0
 REG1	= COLPF1
+	.endif
 	.if GB
 REG2	= AUDC1
 REG3	= AUDC2
@@ -138,9 +145,25 @@ RAM	= $0600		; the image, 2 pages
 ; 4.6)
 	org $BE10
 dlist
+	.if MUS			; music: vplayer's list, 192 lines of mode F at scan line 32, but from $A010: so the
+	.byte $70,$70,$70	; picture is one piece of 7,680 bytes, $A010-$BE0F, its row 102 at $B000 (the
+	.byte $4F,$10,$A0	; screen counter can't cross $B000: the second address)
+	.rept 101
+	.byte $0F
+	.endr
+	.byte $4F,$00,$B0
+	.rept 89
+	.byte $0F
+	.endr
+	.byte $41,<dlist,>dlist
+	.rept 248-(3+3+101+3+89+3)
+	.byte 0
+	.endr
+	.else
 	.rept 248
 	.byte 0
 	.endr
+	.endif
 
 ; ---- the OS starts us (CARTCS), after a cold start and after RESET: the
 ; only cart code the 6502 runs (~0.25 ms); the loader to RAM, which takes
@@ -393,6 +416,9 @@ rinit	lda #0
 	sta AUDCTL
 	sta GRAFM
 	sta COLBK		; (the Game Boy's for good: no step writes it)
+	.if MUS
+	sta COLPF2		; (music: the text lines' ground)
+	.endif
 	lda #8			; the console keys readable (speaker bit as the OS keeps it)
 	sta CONSOL
 	lda #$10		; volume only, level 0: silent
@@ -416,8 +442,12 @@ c2	lda l2src-1,x
 	sta L2RAM-1,x
 	dex
 	bne c2
-	lda #$0E		; the Game Boy's white
+	lda #$0E		; the Game Boy's white; music: the text's luminance
+	.if MUS
+	sta COLPF1
+	.else
 	sta COLPF2
+	.endif
 	lda #1			; players in front of the playfield, no GTIA mode
 	sta PRIOR
 	lda #0

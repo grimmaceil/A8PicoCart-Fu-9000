@@ -1,0 +1,100 @@
+/**
+ * Music on the cart: one session (session.h's fields, slots, pause, fade and QUIT as the Game Boy's: cv, cv_frame), a tune in place
+ * of a game. Design: docs/superpowers/specs/2026-12-25-music-player-design.md. Three parties meet in mu and nowhere else:
+ *   a core      a format's player, one overlay set (.ov_*), code and constants in RAM: checks the file, makes the outputs
+ *   the session music.c, in flash: the file's sector list, the levels, the text, the keys, the folder's next tune
+ *   the pictures vis.c, in flash too (the core leaves the cache to them, but for the tune): draw one field
+ * A field: x_play(mu.mix, mu.lines), mus_level (to cv.snd[0], 0-60), mus_voices, vis_frame, mus_text, cv_frame.
+ *
+ * The picture: 192 lines of ANTIC mode F at scan lines 32-223 on NTSC and PAL, 40 bytes each, in one piece ($A010-$BE0F: the
+ * player's own display list, mplayer in cplayer.asm). Three buffers in turn; the one cv.top names is drawn whole every field. Lines
+ * 0-159 are vis_frame's, 160-191 the text's. Every line has its own word mu_line[y] (cv_build_field takes it as it is: the places
+ * of a Game Boy row's two greys):
+ *   MU_LUM(h)  GTIA 9:  80 pixels, a nibble each (the left one in bits 7-4), luminance 0-15 of hue h
+ *   MU_HUE(l)  GTIA 11: 80 pixels, hue 1-15 at luminance l (even, 0-14); 0 is black whatever l
+ *   MU_TEXT    GTIA off: 320 pixels, a bit each (bit 7 left), white on black
+ * All 80 pixels show (black players lie over the border beside them, not over the picture).
+ */
+#ifndef __MUSIC_H__
+#define __MUSIC_H__
+
+#include "cvideo.h"
+
+#define MU_LUM(h)	((uint32_t)VID_PRIOR_LUM << 8 | (uint32_t)(h) << 20)
+#define MU_HUE(l)	((uint32_t)VID_PRIOR_HUE << 8 | (uint32_t)(l) << 16)
+#define MU_TEXT		(1u << 8)		// PRIOR $01: the players (the black border) in front, no GTIA mode
+#define MU_ROWS		160				// the pictures' lines
+#define MU_TROWS	32				// the text's, under them
+#define mu_row(y)	((uint32_t *)(void *)(cv.top + 16) + 10 * (y))	// line y's 40 bytes, word aligned; y + 1 is 40 on
+#define mu_line		(cv.col + 24)	// line y is scan line y + 32, cv's row y + 24 (cv.y0 = 24, cv.ny = 192 for good)
+#define MU_V		8				// voices shown at most
+#define MU_POINTS	(VID_LINES / 2)	// a voice's points a field: every second output, mu.lines / 2 of them (131 NTSC, 156 PAL)
+#define MU_SECTORS	4096			// the biggest file, in 512-byte sectors: 2 MB
+#define MU_BEAT		1				// mu.beat's bits
+#define MU_BEATS	0x80
+
+typedef struct {
+	// the session's, before x_open
+	uintptr_t base;					// the drive's slots in flash, the cached window
+	uint32_t size;					// the file's bytes
+	uint16_t rate, lines;			// outputs a second and a field: 15,700 and 262 (NTSC ANTIC), 15,557 and 312 (PAL)
+	// the core's: x_open's; x_song may write them again
+	char title[40], author[40];		// the file's bytes as they are, NUL-ended; 36 show, bit 7 ignored, under a space a space. Empty: the
+									// session puts the file's name for a title
+	char kind[16];					// "SID 6581", "MOD 4 voices"
+	uint8_t songs, song;			// tunes in the file, 1 at least; the one to start with, then the one playing (from 0)
+	uint8_t voices;					// 1-8, those with wave (more in the tune: the first 8, or mixed in pairs); 0: none known, the
+									// session puts the whole mix in wave[0]
+	uint16_t len;					// a tune's seconds where the file says, else 0
+	uint8_t end;					// x_play: 1 the tune is over (its end or its loop's start reached)
+	uint8_t beat;					// x_play: MU_BEATS the core knows the beat (a tracker's rows), MU_BEAT one begins in this field
+	uint8_t note[MU_V];				// x_play: the pitch as a MIDI number (60 middle C, mu_note); 0 none, noise, not known
+	int8_t wave[MU_V][MU_POINTS];	// x_play: each voice alone after its volume, 0 its rest, output 2i at [i]
+	int32_t mix[VID_LINES];			// x_play's outputs: 32,767 full scale, 2^21 at most, any offset (a high-pass follows, then a gain)
+	// the pictures', every field (mus_voices), read only for them, as cv.snd[0] and cv.k are
+	uint8_t vol[MU_V];				// 0-63: the highest of |wave|
+	uint8_t hit;					// bit v: voice v got louder by an eighth of the scale in this field: a note began
+	uint32_t vis[768];				// vis.c's: 3,072 bytes, cleared when the session starts and never again: a tune's change is no
+									// change of picture
+	// the session's
+	int32_t mean, peak;				// mus_level's
+	uint32_t at;					// outputs made of this second
+	uint16_t sec;
+	uint8_t core, quiet, held;		// the core loaded; silent fields in a row; the pad's bits last field
+	char path[256];					// the file's: folder and 8.3 name
+} mu_t;
+extern mu_t mu;						// the arena, from AR_NES_HEAP on: behind the player's image
+extern uint16_t mu_list[MU_SECTORS];	// the arena's fourth window: file sector k is at mu.base + mu_list[k] * 512
+
+// the file's bytes at pos: a pointer good to the next multiple of 512; or n of them copied (a core sees to pos < mu.size)
+static inline const uint8_t *mu_at(uint32_t pos) { return (const uint8_t *)(mu.base + ((uintptr_t)mu_list[pos >> 9] << 9) + (pos & 511)); }
+void mu_read(void *to, uint32_t pos, uint32_t n);
+uint8_t mu_note(uint32_t hz16);		// 16 x Hz to a MIDI number
+
+// A core, x its name; called by name from music.c's switches (no pointers: tests/stack_room.sh). Its static variables lie behind mu in the
+// arena (memmap_custom.ld, a NOLOAD section a core), cleared before x_open; ram is what is left behind them, n bytes, word aligned, not
+// cleared. Core 1 serves the last, silent field again and again while x_open and x_song run: they may take their time (0.2 s is not
+// noticed)
+//   const char *x_open(uint8_t *ram, uint32_t n);	the file (mu.size, mu_at) checked, read as far as needed, mu's fields filled; NULL,
+//											or the menu's message (31 characters at most)
+//   void x_song(int k);					tune k from its start, at mu.rate; again and again
+//   void x_play(int32_t *out, int n);		the next n outputs (n = mu.lines); its own tick count inside; wave, note, end, beat
+// At most 8.6 ms a field on NTSC, 10.8 on PAL, in the simulator with the cache emptied before each field.
+const char *trk_open(uint8_t *ram, uint32_t n);	// MOD, MED, S3M, XM, IT (trk/)
+void trk_song(int k), trk_play(int32_t *out, int n);
+const char *hvl_open(uint8_t *ram, uint32_t n);	// AHX, Hively (trk/hvl.c), in the same overlay
+void hvl_song(int k), hvl_play(int32_t *out, int n);
+
+// The pictures (vis.c)
+void vis_open(void);				// once a session, after cv.mach: mu.vis is cleared
+void vis_frame(void);				// a field: mu_row(0 .. 159) and mu_line[0 .. 159] written, all of them (the buffer has what it had
+									// three fields ago); at most 2.9 ms
+void vis_next(void);				// fire: the next picture
+void vis_colour(void);				// C: the next palette
+
+// music.c, for session.c and the menu
+int is_music_file(const char *name);	// the core's number (from 1), 0: not music
+const char *mus_open(void);			// mu.path's file: its list, its core loaded and its x_open; NULL or the message
+void mus_main(void);				// returns when cv_frame returned 1
+
+#endif
