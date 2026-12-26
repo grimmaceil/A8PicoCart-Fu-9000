@@ -65,6 +65,8 @@ made-up games' sound and pictures as before.
 The build with both: 117 simulated video and music sessions on the three bench machines, 0 unexpected (6 min 43 s); ram_only, stack_room and the PC suite pass (289 s).
 That build is commit `2977881`, md5 `9227d75b`, **on the user's cart since the morning of 2026-12-26**, all its files the same after the flash. **The user, the same day: "Everything seems to work fine"** (which machine: not said; no `.MP3` or `.AY` was on the cart). It is the release's build. Bench `sim`: 532 runs, 2 unexpected, both `nestest`, which didn't know that the menu lists a `.NSF` now; put right (4d0b221), its four
 runs as they must be. `altirra`: 18 cases ran out of wall clock on hal9000 (its known hang at the start), the same 18 on this PC all pass, the rest pass there.
+On cart 2 (volume 56217749) too since the same afternoon, on the user's word: one tune of each type, 34 and two sample files, all 269 files read back the same. Each of the 34 starts in the PC's copy of the
+player; MED 2 to 4 files are refused there (`Not a module`), as designed: two such are on cart 3. **`.MP3` and `.AY`: not tried on an Atari yet**, both on cart 2 now. **Published 2026-12-26, tag `v0.4.1`.**
 
 ## v0.4: the release, v0.3.36 under its name
 

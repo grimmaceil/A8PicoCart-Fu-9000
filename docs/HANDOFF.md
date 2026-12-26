@@ -6,9 +6,9 @@
 | | |
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-26** as `main`, tag and release `v0.4.1`, on the user's word |
-| The release | **v0.4.1**, firmware commit `2977881`, UF2 `firmware/a8_pico_cart-v0.4.1-9227d75b.uf2` (md5 `9227d75bce864ccfbbd56f78a639d500`), the very build on the user's cart; the user, 2026-12-26: "Everything seems to work fine" (which machine: not said). Before it: v0.4 (tag `v0.4`) |
-| Tested, v0.4 | **Passed by the user on the 800 and the 800XL (2026-12-25)**: Mr. Robot, a cartridge, a console's game, a video, a tape in two parts, paddles swapped by `S`. The suites: [TEST-LOG.md](TEST-LOG.md). Bank 3's RAM too (the user, 2026-12-25: "works fine in v0.4"): settled |
-| Next | [The next release](#the-next-release); [what the push left](#the-push) |
+| The release | **v0.4.1**, firmware commit `2977881`, UF2 `firmware/a8_pico_cart-v0.4.1-9227d75b.uf2` (md5 `9227d75bce864ccfbbd56f78a639d500`): the music player, no logs, no RETURN prompt. The one before: tag `v0.4` |
+| Tested | **v0.4.1 by the user, 2026-12-26: "Everything seems to work fine"** (which machine: not said). v0.4 on the 800 and the 800XL, 2026-12-25, bank 3's RAM too: settled. The suites: [TEST-LOG.md](TEST-LOG.md) |
+| Next | [Atari 5200 games](#1-atari-5200-games), after the user's look at four stills; then [game saves](#2-game-saves-v042). [What the push left](#the-push) |
 
 ## The push
 
@@ -24,56 +24,33 @@ The manual's menu pictures come from the real menu program in Altirra: `.superpo
 
 ## The next release
 
-**Items 1, 2, 3 and 5 are done and out in v0.4.1.** Left: [Atari 5200 games](#the-next-release), below, then 4 (saves, v0.4.2) and 6.
+In the user's order. Test builds are v0.4.1.N or v0.4.N until they call one good.
 
-The user, 2026-12-25, on v0.4: "It had me press return on Mr. Robot atr. There is also logging and other stuff. It works so let's just
-remember to remove it in the next release."
+### 1. Atari 5200 games
 
-1. **The logs out.** What they are: [400-800-PORT.md](400-800-PORT.md#logs). **`A8_LOG=0` alone won't do:** it refuses every console's game
-   (`game_open`, `session.c`), because the pads' record ($D5E0-$D5E9) reaches core 0 through the trace (core 1's pushes, `vt_irq`). So first
-   the inputs get a way of their own, then the trace and the files go: `/TIMING.TXT`, `/VIDTRACE.TXT`, `/TAPE.TXT`, `/NESTIME.TXT`,
-   `/GBTIME.TXT`, `/A26TIME.TXT`, `/SMSTIME.TXT`. It touches core 1's timed loops: the gates and a review. `?` in the menu stays. The manual's
-   "The log files", "Reporting a problem" and `Games need a build with logs` go with them.
-2. **`Press RETURN` before a disk out** (`launch_atr`, `A8PicoCart.asm`). It is there since v0.3.35 because POKEY keeps an `ESC` and Mr. Robot takes it
-   for its pause ([finding 25](400-800-PORT.md#hardware-findings)). KBCODE can't be written, so **it needs another cure first**: taken out alone, the missing player is back.
-3. The help line's `Cartridge: 214.3 MHz, flash 107.1 MHz` before a cartridge starts: a developer's line too ("other stuff").
-4. **Game saves** for the NES, the Game Boy and the Master System (the user, 2026-12-24: "for all the consoles except 2600"): `NAME.SAV` beside
-   the game, read at the start, written at `ESC` once core 1 is stopped.
-5. **A music player with visuals, v0.4.1** (the user, 2026-12-25): SID and MOD files, on the video's path (a level a scan line, 60 levels), pictures that move to
-   the music ("chroma", flying toasters, an equalizer, "surprise me"), palettes that change, in the Atari's own modes; from well-known open source.
-   Approved the same day, with "all the formats including Amiga and Atari formats. Popular 8 an 16 bit era". The logs come out first (a C64's 64K needs the
-   trace's room); game saves then go to v0.4.2. State: a study measures the formats, the display and the inputs: `.superpowers/sdd/2026-12-25-music/`
-   (`BRIEF.md`, `research-*.md`, `check-*.md`); then the spec, the plan, the build.
-   The computers' formats come first; a console's only if the firmware doesn't grow much (the user, 2026-12-25: "I don't think of the console as much as
-   PCs but if we aren't growing the size too much then ok"). Atari ST: **no 68000 on the cart**, a C player
-   that emulates the sound chip only (the user: "find a c player and port it directly to the pico! only emulate the sound chip. You can test emulate
-   something better on the pc to verify proper playback"): YM files as they are, SNDH converted on the PC (`research-sndh.md`). Six pictures and seven palettes are drawn (`tmp/visuals/`; the user has seen all but the
-   surprise: don't tell); to redo: the toasters silver, their wings smaller.
-6. Small ones from the reviews, each checked against the code first: Bruce Lee's ATX (CHKSUM one too low after the trap); a console game's start runs the
-   cartridge's flash check for nothing, 1.3 s a MB; Klax's line; Master System 78BBB2EC; RESET inside an XEX (2 bytes); on the Game Boy and the 2600
-   only the last key of a pause counts.
-
-**The music player, where it stands (2026-12-25):** design [spec](superpowers/specs/2026-12-25-music-player-design.md), plan 1 of 4 [here](superpowers/plans/2026-12-25-music-1-player-and-trackers.md) (logs out,
-player, pictures, MOD/MED/S3M/XM/IT/AHX). Done and committed: items 1 to 3 of the list above (v0.4.1's base: logs, prompt and clock line out; gates passed, not flashed), the third player `mplayer`, `music.h`, the session (`music.c`), the pictures (`vis.c`), the trackers (`trk/`): plan 1 but for the release build.
-Plan 2 (`mos/`: SID, SAP, NSF, 16 Atari trackers' formats) is on the user's cart ("really cool. seems to work fine"). In since, on the branch only: GBS (`gbs/`), VGZ/VGM of the Atari ST, YM, VTX,
-PT3, AY (`vgm/`, `ay/`; KSS built in but without a name: no real file). SPC (`spc/`), MP3 (`mp3/`), the Mega Drive's YM2612 and the SN76489 for VGM/VGZ (`vgm/fm.c`). All formats of the plan are in, tested and on the cart; the user, 2026-12-26: "Everything seems to work fine": settled, no retest. Released as v0.4.1 the same day.
-Heavy runs on the bench machines, not on this PC (the user, 2026-12-25).
-
-**On the user's cart since 2026-12-26, morning, by their word ("flash and copy over test files"):** v0.4.1 of commit 2977881 (md5 9227d75b, `.superpowers/v0.4.1-2977881.uf2`): every format. `\MUSIC` has 126 files (two of them can't play: `Synth-a-sysmic.med` and `march of wonders.med` are MED 4, which the player refuses),
-41 of them the new formats' (`.superpowers/cart-music-new/`; no MP3); `CARTS\TYPES` (21 test cartridges, in the backup below) went off for them. The user, the same day: "Everything seems to work fine". Before it:
-from 01:10 v0.4.1 of commit 93220e3 (md5 c4e33068): trackers, SID, SAP, NSF. `\MUSIC` has 85 files (all kinds that build plays), `\1 TEST\5200` the four stills; `BIGTEST` went off for it. The whole
-cart before that: `.superpowers/cart-backup/2026-12-26/`. **SPC and MP3 are in since too**: SPC checked on seven real tunes the user let be downloaded (2026-12-26; `.superpowers/sdd/2026-12-25-music/tmp/spc/`), MP3 by [plan 5](superpowers/plans/2026-12-26-music-5-mp3.md) ("Add native pico arm mp3 support").
-
-**After it: Atari 5200 games, passthru** (the user, 2026-12-25: "the same as the a8 but they remapped the memory"; "emulate it passthru and use more screen modes, sound
+**Atari 5200 games, passthru** (the user, 2026-12-25: "the same as the a8 but they remapped the memory"; "emulate it passthru and use more screen modes, sound
 maybe do more directly on the machine"). The study is done (`.superpowers/sdd/2026-12-25-a5200/`: `research-*.md`, `check-bus.md`, `check-judge.md`): **the Pico runs the game's 6502; the Atari's
 own 6502 does each GTIA, ANTIC and POKEY write at the game's cycle from a stream at $BE00, and ANTIC fetches from a window at $8000.** In PC models all 71 of the user's games run, 68 or 69 with
 99% of the fields right or more (Montezuma's Revenge 76-81%); at most 5.9 ms of core 0 (Bounty Bob 13.9); PAL and XL too. The other way, patched games on the Atari's own 6502, needs a list a game and fails for 8.
 Nothing of it ran on a real machine and no firmware is written.
 
-1. **First, stills on the real machines, no flash:** `.superpowers/sdd/2026-12-25-a5200/stills/`, four ordinary `.car` files with their pictures. Colours or players at another place in a line, or jumping, end the idea.
+1. **First, stills on the real machines, no flash:** four ordinary `.car` files, on cart 3 in `\1 TEST\5200`; how each must look: `.superpowers/sdd/2026-12-25-a5200/stills/*.png`. **No word on them from the user yet.** Colours or players at another place in a line, or jumping, end the idea.
 2. Then the design; what the checks found belongs in it: core 1 puts `pg[30]`, `pg[31]` back at `$BFF6` (a late field jams the 6502 otherwise); the RAM under the window filled with `$AA` before the start (the button; on 32K the
    button jams it as with any cartridge, so 48K isn't demanded); RESET and the start send every register again; `STA POTGO` a field; the inputs also between a game's writes (RealSports Baseball); -Os only,
    2,048 bytes to spare; the way back to the menu through a loop in RAM; the field from line 248; Bounty Bob's bank copy faster.
+
+### 2. Game saves (v0.4.2)
+
+**Game saves** for the NES, the Game Boy and the Master System (the user, 2026-12-24: "for all the consoles except 2600"): `NAME.SAV` beside
+the game, read at the start, written at `ESC` once core 1 is stopped.
+
+### 3. Small ones
+
+Small ones from the reviews, each checked against the code first: Bruce Lee's ATX (CHKSUM one too low after the trap); a console game's start runs the
+cartridge's flash check for nothing, 1.3 s a MB; Klax's line; Master System 78BBB2EC; RESET inside an XEX (2 bytes); on the Game Boy and the 2600
+only the last key of a pause counts.
+
+The music player is done ([its session](history/SESSION-2026-12-26.md)); KSS is built in without a name until a real file is at hand.
 
 ## Settled: read before any talk of clocks
 
@@ -91,7 +68,8 @@ Saved up while they are away; ask them together when they are at the PC.
 
 1. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 2. One clock for the whole cart: is [the design](superpowers/specs/2026-12-24-one-clock-design.md) right?
-3. The 5200 stills on the 800 and the 800XL (the item above): copy the four `.car` files to the cart, start each, compare with its picture: the same, and steady for a minute?
+3. **First of all:** the 5200 stills on the 800 and the 800XL: cart 3, `\1 TEST\5200`, start each: the picture steady for a minute, colours and shapes in their places?
+4. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari; the release page and the manual say so and change with the answer.
 
 **Sessions start in `source\A8PicoCart-NES`:** the user's remote can't change folders. That folder's `CLAUDE.md` points here; every command begins with
 a `cd` to this folder.
@@ -103,7 +81,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 
 - **The Atari's own:** cartridge images of 64 CAR types, 2K to 4 MB; disks (ATR,
   XFD, ATX; ten in a list, D1: to D4:); XEX to 4 MB; tapes in two parts; the printer
-  to files; a text reader; videos; Remember; 48K for a 32K 400/800.
+  to files; a text reader; videos; **music** (v0.4.1, 44 file types, pictures); Remember; 48K for a 32K 400/800.
 - **Other consoles' games** come second (the user, 2026-12-25: "the atari computers is more important than the emulators"), by an emulator on the Pico and a small player on the
   6502: NES (from v0.3.22), classic Game Boy and Atari 2600 (v0.3.23), Master System (v0.3.29). Read
   in place from flash; 0 underruns is the bar.
@@ -142,7 +120,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 **Waiting on others:** Robin Edwards' answer to [the drive's bug](https://github.com/robinhedwards/A8PicoCart/issues/26), reported 2026-12-13.
 
 **Never tried on hardware:** a PAL, mixed or SECAM machine; an XE since v0.2.2; anything after v0.3 on a 400 (a user with a 48K one offered to test:
-[issue 1](https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues/1)); the Joy2B+'s second button, trak-ball and driving controller; the printer, text reader
+[issue 1](https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues/1)); an `.MP3` or `.AY`; the Joy2B+'s second button, trak-ball and driving controller; the printer, text reader
 and Remember since 2026-12-01.
 
 ## The user's decisions in force
@@ -150,7 +128,9 @@ and Remember since 2026-12-01.
 - **Not faults (2026-12-24):** an XEX that puts its screen where a small machine has no memory needs more RAM: not compatible, nothing to fix.
   Programs with a disk loader of their own (Ali Baba, Ballblazer v1): probably not fixable by the trap; a real SIO disk on the spare pins would be the way.
 - **XEX files and cassettes are read from flash, no buffer** (2026-12-24): so since v0.3.14 and v0.3.34.
-- **No push at all until v0.4 has been tested; then one push.** Tested 2026-12-25; the push still needs the user's OK.
+- **A push needs the user's word, each time**, and only what they have tested goes out.
+- **Music (2026-12-25):** all popular 8- and 16-bit formats, the computers' first; **no 68000 on the cart**, only the sound chip is emulated (SNDH by the PC
+  converter). **The sixth picture is a surprise: never tell or show the user what it is.**
 - **Ask before every flash**, each time; never leave a script waiting for the cart. The
   user flashes from other projects too.
 - **Choose for the user:** what the cart can tell by itself, it does (a 2600 game's
@@ -183,7 +163,7 @@ and Remember since 2026-12-01.
 - **The bench** takes every suite it can (hal9000 is the fastest), one after the other:
   [DEVELOPMENT.md](DEVELOPMENT.md#the-bench).
 - **After a build:** its entry on top of [TEST-LOG.md](TEST-LOG.md), this page, the README's
-  changelog and the manual's page.
+  changelog and the manual's page. At a release, read the known issues through: only what is still true ([Troubleshooting](manual/Troubleshooting.md), README).
 - Commits on the work branch only, small, the reason in the message.
 
 ## The carts
@@ -192,7 +172,7 @@ All three have the drive name `A8-PICOCART`. **A new yes for every flash**; the 
 
 | Cart | State |
 |---|---|
-| **3** (volume 562177BD) | **v0.4** since 2026-12-25, 255 files, the list in `1 TEST\TESTS.TXT`. Before it: Mean Hamster's HamsterOS firmware 1.6.35 (back with their `A8Pico-Factory-1.6.35.uf2`); its files are in `.superpowers/cart3-2026-12-25` |
+| **3** (volume 562177BD) | **v0.4.1** (md5 9227d75b) since 2026-12-26, on the user's word: the one they tried it on. `\MUSIC` has 126 files; two can't play, `Synth-a-sysmic.med` and `march of wonders.med` (MED 4): take them off when it is on USB. `\1 TEST\5200`: the stills. `BIGTEST` and `CARTS\TYPES` went off. All of it before: `.superpowers/cart-backup/2026-12-26/`; Mean Hamster's HamsterOS files, its first contents: `.superpowers/cart3-2026-12-25` |
 | **2nd** (volume 56217749; the user's or the test one of 2026-12-24) | **v0.4.1** (md5 9227d75b) since 2026-12-26, on the user's word. `\MUSIC` has one tune of each type, 36 files (`.superpowers/cart2-music/`), an `.MP3` and an `.AY` among them; `CARTS\TYPES` went off for them. All of it before: `.superpowers/cart-backup/2026-12-26-cart2/` |
 | The remaining one | v0.3.32 since 2026-12-24 |
 
@@ -201,9 +181,10 @@ All three have the drive name `A8-PICOCART`. **A new yes for every flash**; the 
 | What | Where |
 |---|---|
 | Every build that was flashed (UF2, ELF, map) | `Documents\A8PicoCart-builds`; the newest in `build\` too (git-ignored) |
-| WSL `Ubuntu`: v0.4's tree, build and test log | `~/v040` |
+| WSL `Ubuntu`: v0.4.1's tree and build, **the reference for the next `engine_identity`** (`new.elf`); v0.4's | `~/music/build/d2`; `~/v040` |
 | WSL `Ubuntu`: v0.3.30's clean tree, build and gate logs; the reference build of `engine_identity` | `~/v0330b` (`src`, `build`, `gates/`); `~/v0327` |
-| Studies, prototypes, tools of a session (git-ignored) | `.superpowers/sdd/`, `.superpowers/tools-2026-12-23`; **`.superpowers/tools-2026-12-24`: the quick build, single runs, margin sweep, trace, flash scripts, the Pico's test programs (its `README.md`)** |
+| Studies, prototypes, tools of a session (git-ignored) | `.superpowers/sdd/`, `.superpowers/tools-2026-12-23`; **`.superpowers/tools-2026-12-26`: build, stage and bench a tree, the rerun of hung Altirra cases, tunes through the PC's player (its `README.md`)**; the music's and the 5200's studies: `.superpowers/sdd/2026-12-25-music`, `2026-12-25-a5200`; **`.superpowers/tools-2026-12-24`: the quick build, single runs, margin sweep, trace, flash scripts, the Pico's test programs (its `README.md`)** |
+| The tunes on the carts | cart 3: `.superpowers/cart-music-new` (41), the rest from the studies in `.superpowers/sdd/2026-12-25-music/tmp`; cart 2: `.superpowers/cart2-music` (`cart2-music.py`: where each is from) |
 | Free Game Boy test ROMs; the cores we took from (git-ignored) | `.superpowers/roms/gb` (`SOURCES.md`); `.superpowers/upstream-2026-12-23` |
 | The carts' drives as they were | cart 1: `.superpowers/cart-2026-12-23`, `cart-2026-12-24*`; cart 2: `.superpowers/cart2-2026-12-24`; the NES folder's `.superpowers/cart-backup-2026-12-21` |
 | The bench's hosts file | `..\A8PicoCart-release\.superpowers\bench-hosts.json` |
