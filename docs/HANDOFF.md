@@ -47,11 +47,7 @@ remember to remove it in the next release."
    that emulates the sound chip only (the user: "find a c player and port it directly to the pico! only emulate the sound chip. You can test emulate
    something better on the pc to verify proper playback"): YM files as they are, SNDH converted on the PC (`research-sndh.md`). Six pictures and seven palettes are drawn (`tmp/visuals/`; the user has seen all but the
    surprise: don't tell); to redo: the toasters silver, their wings smaller.
-6. **The 2600's sound is harsh** (the user, 2026-12-25: "the 2600 hurts my ears"). Part of it is ours: a level is the plain mean of the TIA's two ticks a
-   line (`vcs.h`), so what lies over 7.8 kHz folds back. In a model of the TIA's waveforms the false tones are 5 to 24 dB under a buzz, an engine or noise,
-   worst at AUDF 0; pure tones are clean. A short filter on the ticks before the one level a line brings them to 47 dB (MEASURED on the PC, not on the core).
-   To do: that filter, both voices as one stream over the two POKEY voices (31 levels), its time in the speed gate, then the user's ears.
-7. Small ones from the reviews, each checked against the code first: Bruce Lee's ATX (CHKSUM one too low after the trap); a console game's start runs the
+6. Small ones from the reviews, each checked against the code first: Bruce Lee's ATX (CHKSUM one too low after the trap); a console game's start runs the
    cartridge's flash check for nothing, 1.3 s a MB; Klax's line; Master System 78BBB2EC; RESET inside an XEX (2 bytes); on the Game Boy and the 2600
    only the last key of a pause counts.
 
@@ -140,7 +136,8 @@ and Remember since 2026-12-01.
   Joy2B+'s button 2 is B, SPACE is pad 2's (OPTION before v0.3.36). S swaps the two
   joystick ports as if the plugs were, and back; SHIFT and SPACE stay (`vpad.c`, the user 2026-12-25). The 2600's button 2 and the Joy2B+ matter least (the user).
 - Game Boy: the made-up lines have greys of their own; **Z** is 1:1; no other view. NES:
-  grey, lines 1:1. The 2600: full colour, two POKEY voices.
+  grey, lines 1:1. The 2600: full colour, two POKEY voices. Its sound stays as it is
+  (the user, 2026-12-25: "the 2600 is not capable, leave it be").
 - Licence: as open as possible with attribution; the user's own code MIT. An unknown
   licence is credited and linked, not a blocker.
 - **The documents say that the 400/800 was just the beginning** (2026-12-23): lead with what the cart does
