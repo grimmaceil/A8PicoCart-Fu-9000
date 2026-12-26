@@ -18,21 +18,16 @@ static struct apu *apu;
 #define REG(r)		apu->reg[(r) - 0x10]
 #define NR52		REG(0x26)
 #define DAC(i)		(i == 2 ? REG(0x1A) & 0x80 : REG(0x12 + i * 5) & 0xF8)
-_Static_assert(offsetof(cv_t, snd) % 4 == 0 && APU_LINES < VID_LINES - 2, "cv.snd[0] cleared and scaled by words");
-
-// The levels are added up in quarters: a channel's 15 * gain 16 / 4 is 60, four 240. AMP turns volume * gain * clocks of a
-// sample into them: 65,536 / (4 * 268), rounded up, that full volume is 60
-#define AMP			62
 
 // n levels of a channel, a its volume * gain: a sample's clocks high, times a. duty: its 8 steps, a bit each
 static void square(struct apu_chan *c, uint8_t *out, int n, uint32_t duty)
 {
 	uint32_t a = c->vol * c->gain, high = duty >> c->pos & 1;
-	int32_t step = (2048 - c->freq) * 4, left = c->left;
+	int32_t step = APU_T((2048 - c->freq) * 4, 0), left = c->left;
 
 	if (step < APU_SAMPLE / 4) {		// over 7.7 kHz, half our rate: only its mean is left (Gauntlet II plays samples so)
 		a = a * ((duty & 1) + (duty >> 1 & 1) + (duty >> 2 & 1) + (duty >> 3 & 1) + (duty >> 4 & 1) + (duty >> 5 & 1)
-			+ (duty >> 6 & 1) + (duty >> 7 & 1)) >> 5;
+			+ (duty >> 6 & 1) + (duty >> 7 & 1)) / (1920 / APU_FULL);
 		while (n--)
 			*out++ += a;
 		return;
@@ -63,12 +58,12 @@ static void wave(struct apu_chan *c, uint8_t *out, int n)
 {
 	static const uint8_t shift[4] = {4, 0, 1, 2};
 	uint32_t sh = shift[c->vol], v = nibble(c->pos) >> sh, sum = 0;
-	int32_t step = (2048 - c->freq) * 2, left = c->left;
+	int32_t step = APU_T((2048 - c->freq) * 2, 0), left = c->left;
 
 	if (step < APU_SAMPLE / 16) {		// 32 steps: over 7.8 kHz
 		for (int i = 0; i < 32; i++)
 			sum += nibble(i) >> sh;
-		sum = sum * c->gain >> 7;
+		sum = sum * c->gain / (7680 / APU_FULL);
 		while (n--)
 			*out++ += sum;
 		return;
@@ -91,7 +86,7 @@ static void wave(struct apu_chan *c, uint8_t *out, int n)
 static void noise(struct apu_chan *c, uint8_t *out, int n)
 {
 	uint32_t a = c->vol * c->gain, l = apu->lfsr, nr43 = c->freq;
-	int32_t step = (nr43 & 7 ? (nr43 & 7) * 16 : 8) << (nr43 >> 4), left = c->left;
+	int32_t step = APU_T(nr43 & 7 ? (nr43 & 7) * 16 : 8, nr43 >> 4), left = c->left;
 
 	for (; n; n--, out++) {
 		int32_t t = APU_SAMPLE, up = 0;
@@ -161,27 +156,27 @@ static void sequence(void)
 static void audio_sync(uint32_t t)
 {
 	static const uint8_t duty[4] = {0x80, 0x81, 0xE1, 0x7E};
-	int todo = t * 489 >> 17;		// / 268
+	int todo = APU_AT(t);
 
 	todo = (todo > APU_LINES ? APU_LINES : todo) - apu->k;
 	while (todo > 0) {
-		int n = (apu->seq_left * 244 >> 16) + 1;		// / 268: up to the sequencer's step
+		int n = APU_N(apu->seq_left) + 1;		// up to the sequencer's step
 		struct apu_chan *c = apu->ch;
-		uint8_t *out = &cv.snd[0][apu->k];
+		uint8_t *out = &APU_OUT[apu->k];
 		if (n > todo)
 			n = todo;
 		for (int i = 0; i < 2; i++)
 			if (c[i].on && c[i].vol && c[i].gain)
-				square(&c[i], out, n, duty[REG(0x11 + i * 5) >> 6]);
+				square(&c[i], out + APU_APART * i, n, duty[REG(0x11 + i * 5) >> 6]);
 		if (c[2].on && c[2].vol && c[2].gain)
-			wave(&c[2], out, n);
+			wave(&c[2], out + APU_APART * 2, n);
 		if (c[3].on && c[3].vol && c[3].gain && c[3].freq < 0xE0)		// (shifts of 14 and 15: no clock)
-			noise(&c[3], out, n);
+			noise(&c[3], out + APU_APART * 3, n);
 		apu->k += n, todo -= n;
 		int32_t left = apu->seq_left - n * APU_SAMPLE;
 		if (left <= 0) {
 			sequence();
-			left += 8192;
+			left += APU_T(8192, 0);
 		}
 		apu->seq_left = left;
 	}
@@ -195,7 +190,7 @@ static void trigger(int i)
 	c->on = DAC(i) != 0;
 	if (!c->len)
 		c->len = i == 2 ? 256 : 64;
-	c->left = i == 2 ? (2048 - c->freq) * 2 : i == 3 ? 0 : (2048 - c->freq) * 4;
+	c->left = i == 2 ? APU_T((2048 - c->freq) * 2, 0) : i == 3 ? 0 : APU_T((2048 - c->freq) * 4, 0);
 	if (i == 2)
 		c->pos = 0;
 	else
@@ -295,6 +290,9 @@ void audio_write(uint32_t t, uint8_t r, uint8_t v)
 	}
 }
 
+#ifdef APU_GAME
+_Static_assert(offsetof(cv_t, snd) % 4 == 0 && APU_LINES < VID_LINES - 2, "cv.snd[0] cleared and scaled by words");
+
 void audio_begin(void)
 {
 	for (int i = 0; i < (APU_LINES + 3) / 4; i++)
@@ -309,6 +307,7 @@ void audio_frame(void)
 		((uint32_t *)cv.snd[0])[i] = (((uint32_t *)cv.snd[0])[i] + 0x02020202) >> 2 & 0x3F3F3F3F;
 	cv.k = APU_LINES;
 }
+#endif
 
 void audio_init(struct apu *mem)
 {
@@ -320,7 +319,7 @@ void audio_init(struct apu *mem)
 	apu = mem;
 	for (unsigned i = 0; i < sizeof *mem; i++)
 		((uint8_t *)mem)[i] = 0;
-	NR52 = 0x80, apu->seq_left = 8192;
+	NR52 = 0x80, apu->seq_left = APU_T(8192, 0);
 	for (int i = 0; i < 0x17; i++)
 		audio_write(0, 0x10 + i, boot[i]);
 	for (int i = 0; i < 16; i++)

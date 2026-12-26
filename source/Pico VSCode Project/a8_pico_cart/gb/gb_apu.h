@@ -8,8 +8,20 @@
 
 #include <stdint.h>
 
+#ifndef APU_LINES			// (the music player's gbs/gbs.c compiles gb_apu.c a second time, with numbers of its own)
+#define APU_GAME
 #define APU_LINES	262		// levels a frame, one an NTSC field's scan line
 #define APU_SAMPLE	268		// clocks of 4,194,304 Hz each: 70,216 of a frame's 70,224
+#define APU_AT(t)	((t) * 489 >> 17)		// the level at clock t: / 268
+#define APU_T(n, s)	((n) << (s))			// n << s clocks in APU_SAMPLE's unit
+#define APU_N(t)	((t) * 244 >> 16)		// ... and back in levels: / 268
+#define APU_OUT		cv.snd[0]
+#define APU_APART	0		// from a channel's levels to the next one's: all in one
+// The levels are added up in quarters: a channel's 15 * gain 16 / 4 is 60, four 240. AMP turns volume * gain * clocks of a
+// sample into them: 65,536 / (4 * 268), rounded up, that full volume is 60
+#define APU_FULL	60
+#define AMP			62
+#endif
 
 struct apu_chan {
 	uint8_t on;				// NR52's bit: started, and stopped by neither its length nor its sweep nor its DAC

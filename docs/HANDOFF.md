@@ -57,7 +57,7 @@ Plan 2 (`mos/`: SID, SAP, NSF, 16 Atari trackers' formats) is wired in and in te
 (GBS, VGM, SPC), the release build, and the question for the flash. Heavy runs on the bench machines, not on this PC (the user, 2026-12-25). Nine tunes as WAV went to the user the same day, no word yet.
 
 **On the user's cart since 2026-12-26, 01:10, by their word:** v0.4.1 of commit 93220e3 (md5 c4e33068): trackers, SID, SAP, NSF. `\MUSIC` has 85 files (all kinds that build plays), `\1 TEST\5200` the four stills; `BIGTEST` went off for it. The whole
-cart before that: `.superpowers/cart-backup/2026-12-26/`. **MP3 is wanted too** ("Add native pico arm mp3 support"): [plan 5](superpowers/plans/2026-12-26-music-5-mp3.md).
+cart before that: `.superpowers/cart-backup/2026-12-26/`. **GBS is in since (not on the cart); SPC waits for real tunes, whose download needs the user's yes (seven files, `emu-rs/snes-apu`, `Optiroc/libSFX`; the core and `tmp/spc_wire.py` are ready).** **MP3 is wanted too** ("Add native pico arm mp3 support"): [plan 5](superpowers/plans/2026-12-26-music-5-mp3.md).
 
 **After it: Atari 5200 games, passthru** (the user, 2026-12-25: "the same as the a8 but they remapped the memory"; "emulate it passthru and use more screen modes, sound
 maybe do more directly on the machine"). The study is done (`.superpowers/sdd/2026-12-25-a5200/`: `research-*.md`, `check-bus.md`, `check-judge.md`): **the Pico runs the game's 6502; the Atari's

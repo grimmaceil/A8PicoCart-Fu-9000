@@ -43,6 +43,7 @@ kind of file with the tune's number and the time.
 | Amiga | `.MOD` (4 to 16 channels), `.NST`, `.MED`, `.MMD0` to `.MMD3`, `.AHX`, `.THX`, `.HVL` |
 | PC | `.S3M`, `.XM`, `.IT` |
 | NES | `.NSF`, `.NSFE` |
+| Game Boy | `.GBS` |
 
 - An Amiga's names work too: `mod.name`, `med.name`, `ahx.name`.
 - A file may have up to 2 MB.

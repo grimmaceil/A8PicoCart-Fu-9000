@@ -87,6 +87,8 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/mos/mos_open.c
     ${CMAKE_CURRENT_LIST_DIR}/mos/mos_mod.c
     ${CMAKE_CURRENT_LIST_DIR}/mos/mos_wave.c
+    ${CMAKE_CURRENT_LIST_DIR}/gbs/gbs.c
+    ${CMAKE_CURRENT_LIST_DIR}/gbs/gbs_open.c
     ${CMAKE_CURRENT_LIST_DIR}/vpad.c
     ${CMAKE_CURRENT_LIST_DIR}/nes/infones/InfoNES.cpp
     ${CMAKE_CURRENT_LIST_DIR}/nes/infones/K6502.cpp
@@ -105,6 +107,9 @@ set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/vis.c PROPERTIES COMPILE_O
 # SID, SAP, NSF and the Atari trackers (mos/UPSTREAM.md): the core in RAM (.ov_mos) as its times were measured (tests/music/run_mos.sh), the loaders small
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/mos/mos.c PROPERTIES COMPILE_OPTIONS "-O2")
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/mos/mos_open.c ${CMAKE_CURRENT_LIST_DIR}/mos/mos_mod.c PROPERTIES COMPILE_OPTIONS "-Os")
+# GBS (gbs/UPSTREAM.md): gb/'s processor and sound a second time, in RAM (.ov_gbs) as its times were measured (tests/music/run_gbs.sh)
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/gbs/gbs.c PROPERTIES COMPILE_OPTIONS "-O2")
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/gbs/gbs_open.c PROPERTIES COMPILE_OPTIONS "-Os")
 
 # the emulator's units as upstream builds them: NDEBUG and its four warnings off (its CMakeLists.txt)
 set_source_files_properties(

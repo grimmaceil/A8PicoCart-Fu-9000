@@ -21,7 +21,7 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
 
 ## v0.4.1, in work: no logs, Mr. Robot without the prompt, a music player
 
-**Not flashed yet.** The base, commit `8a6fef6`, md5 `b05c3f4f` (the logs, the trace, the RETURN prompt and the clock line out): `run_tests`, the Game Boy, 2600 and Master System
+**On the user's cart since 2026-12-26, 01:10: the third build below, `c4e33068`,** with 83 tunes in `\MUSIC`; the user, the same night: "the player in v0.4.1 is really cool. seems to work fine" (which machine: not said). The base, commit `8a6fef6`, md5 `b05c3f4f` (the logs, the trace, the RETURN prompt and the clock line out): `run_tests`, the Game Boy, 2600 and Master System
 suites rc 0, `ram_only`, `stack_room`, `engine_identity` pass; bench: Altirra 209 cases, 190 on hal9000 and the 19 whose wall clock ran out there on this PC, all pass; `sim` 532 runs,
 4 of them again here for files the bench tree lacked, `video` 106 runs, 0 unexpected.
 
@@ -31,6 +31,10 @@ level off the PC's here and there: `-ffast-math` in the trackers' build, taken o
 With SID, SAP, NSF and the Atari trackers' files (`mos/`), md5 `c4e33068`: `run_mos` and `run_mod6` on debianai: 92 checks, 142 runs and 212 songs bit for bit the references', 2,484
 spoiled copies without a fault; `ram_only`, `stack_room`, `engine_identity` pass; bench `video` 106 runs, 0 unexpected. Found on the way: a PAL Atari's first tune would have run 0.9%
 slow (the core's numbers worked out before the standard is known); a test for it fails on the old code.
+
+With GBS (`gbs/`: the Game Boy core's processor and sound a second time), md5 `77bffd8a`, **not flashed:** 80 tunes ripped from free Game Boy games against Game_Music_Emu with two faults of its own
+mended: 69 write the same to the sound's registers, call by call; 10 are bad rips, silent or stopped in both; one takes its notes from address 0, where the two differ. At most 2.21 ms a field on NTSC, 2.62 on PAL (made up:
+3.90, 4.74). The Game Boy's own objects are byte for byte as before; `engine_identity`, `ram_only`, `stack_room` pass; bench `video` 108 runs, 0 unexpected.
 
 ## v0.4: the release, v0.3.36 under its name
 

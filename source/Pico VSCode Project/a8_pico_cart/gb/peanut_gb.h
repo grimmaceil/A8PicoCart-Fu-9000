@@ -130,6 +130,13 @@ struct cpu_registers_s
    more than store, or nothing (ROM, cartridge RAM absent or switched off, MBC2's, the clock's registers, $FE00 on) */
 struct piece { uintptr_t r, w; };
 
+#ifdef GB_MACHINE
+/* The music player's gbs/ (gbs.c) puts a machine of its own round the processor below: struct gb_s with what the opcodes use, __gb_read,
+   __gb_write, gb_next, which gives the clocks to run until it is asked again, 0 or less to come back, and gb_page, which finds a piece whose
+   r is 0 */
+#include GB_MACHINE
+#else
+
 /* The first 31 bytes are in a Thumb byte load's reach, the first 124 in a word load's: so the registers come first, mem
    starts below 124 */
 struct gb_s
@@ -694,6 +701,7 @@ stat:		if(io[IO_LCDC] & LCDC_ENABLE)
 	batch_end(gb);
 }
 
+#endif
 /* ---------------------------------------------------------------- the processor */
 
 /* The flags in one word, the last result and what made it, not worked out until asked for (a game asks for Z or C now and
@@ -720,7 +728,12 @@ static uint32_t flags_set(uint32_t f)
 
 #define R		gb->cpu_reg
 #define T(n)		left -= (n);
+#ifdef GB_MACHINE
+#define MEM(a)		({ uint32_t m_ = (a); uintptr_t r_ = gb->mem[m_ >> 9].r; \
+				if(__builtin_expect(!r_, 0)) { SLOW(r_ = gb_page(gb, m_)) } *(const uint8_t *)(r_ + m_); })
+#else
 #define MEM(a)		(*(const uint8_t *)(gb->mem[(a) >> 9].r + (a)))
+#endif
 #define IMM8()		({ uint32_t a_ = pc++; MEM(a_); })
 #define IMM16()		({ uint32_t l_ = IMM8(); l_ | IMM8() << 8; })
 #define SLOW(x)		gb->left = left; x; left = gb->left;
@@ -775,6 +788,17 @@ static uint32_t flags_set(uint32_t f)
 /* The machine until cv_frame says quit. PC, the flags and the clocks left stay in registers */
 static void __gb_run(struct gb_s *gb)
 {
+#ifdef GB_MACHINE
+	uint32_t pc = gb->pc, fl = gb->fl;
+	int32_t left = 0;
+
+	for(;;) {
+		gb->left = left, left = gb_next(gb);
+		if(left <= 0) {
+			gb->pc = pc, gb->fl = fl;
+			return;
+		}
+#else
 	uint32_t pc = 0x0100, fl = flags_set(0xB0);
 	int32_t left = 0;
 
@@ -808,6 +832,7 @@ static void __gb_run(struct gb_s *gb)
 			left = 0;
 			continue;
 		}
+#endif
 
 		do switch((uint8_t)IMM8()) {
 		case 0x00: T(4) break;

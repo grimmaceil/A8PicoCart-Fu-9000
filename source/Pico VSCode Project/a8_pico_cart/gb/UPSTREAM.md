@@ -65,3 +65,9 @@ library's own interface.
 | A level is a channel's mean over its scan line; a pitch over half of the lines' rate is its mean | a box over a few samples; the same | pico-gameboy |
 | A volume written while the channel plays ("zombie mode") | the same | minigb_apu |
 | pico-gameboy's AY and SN76489 output | out | |
+
+## Compiled a second time
+
+The music player's GBS core (`../gbs/gbs.c`) includes `peanut_gb.h` and `gb_apu.c` with macros of its own: `GB_MACHINE`, a header that puts
+another machine round the processor, and `APU_LINES`, `APU_SAMPLE` and those beside them in `gb_apu.h`. Without them both files compile to
+the same bytes as before the macros were there (2026-12-26, `gb_core.c.obj` and `gb_apu.c.obj` compared).
