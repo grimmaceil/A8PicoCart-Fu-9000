@@ -44,7 +44,15 @@ Nothing of it ran on a real machine and no firmware is written.
 **Game saves** for the NES, the Game Boy and the Master System (the user, 2026-12-24: "for all the consoles except 2600"): `NAME.SAV` beside
 the game, read at the start, written at `ESC` once core 1 is stopped.
 
-### 3. Small ones
+### 3. A short log, in every release from the next on
+
+The user, 2026-12-26, on what to ask someone who reports a bug: "releases should keep short logs in future release versions". v0.4.1 writes none, so a report on it is
+a photo of the menu after `?` and after a second. Not v0.4's seven files and no trace back (16,580 bytes of the arena): **one file, `/LOG.TXT`, at most 4K, then it starts over; one line a menu
+start.** The line: a running number, the version, `R` or `X`, the bus measurement, the sample point, the RAM (v0.4's `timing_log`, `git show v0.4:"source/Pico VSCode Project/a8_pico_cart/timing_log.c"`), and
+what ran before it: the file's name and type, how it ended (`ESC`, the button, power), a console's fields and underruns, a tape's records, a fault's core and pc. That needs a few bytes kept
+over the button. Written in the menu only, never while something runs. The manual's "Reporting a problem" then asks for that one file.
+
+### 4. Small ones
 
 Small ones from the reviews, each checked against the code first: Bruce Lee's ATX (CHKSUM one too low after the trap); a console game's start runs the
 cartridge's flash check for nothing, 1.3 s a MB; Klax's line; Master System 78BBB2EC; RESET inside an XEX (2 bytes); on the Game Boy and the 2600
@@ -129,6 +137,7 @@ and Remember since 2026-12-01.
   Programs with a disk loader of their own (Ali Baba, Ballblazer v1): probably not fixable by the trap; a real SIO disk on the spare pins would be the way.
 - **XEX files and cassettes are read from flash, no buffer** (2026-12-24): so since v0.3.14 and v0.3.34.
 - **A push needs the user's word, each time**, and only what they have tested goes out.
+- **Releases keep a short log** (2026-12-26; before it, 2026-12-25, all logs were to go, and v0.4.1 has none): [what it holds](#3-a-short-log-in-every-release-from-the-next-on).
 - **Music (2026-12-25):** all popular 8- and 16-bit formats, the computers' first; **no 68000 on the cart**, only the sound chip is emulated (SNDH by the PC
   converter). **The sixth picture is a surprise: never tell or show the user what it is.**
 - **Ask before every flash**, each time; never leave a script waiting for the cart. The
