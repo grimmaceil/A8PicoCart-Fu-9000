@@ -38,7 +38,12 @@ mended: 69 write the same to the sound's registers, call by call; 10 are bad rip
 
 With the AY and the YM2149 (`vgm/`, `ay/`: VGZ, VGM, YM, VTX, PT3, AY), md5 `dc9ebe5d`, **not flashed:** 211 checks on made-up files; 38 VGZs, 27 YMs and 13 VTXs bit for bit the references';
 15 PT3s and the same tunes as AY with Bulba's own Z80 player: every write Game_Music_Emu's; 25,756 cut or spoiled copies without a fault (one found first: a spoiled -lh5- table wrote past
-an array). At most 4.88 ms a field on NTSC, 5.73 on PAL. KSS is built in but has no name: no real file of it was at hand.
+an array). At most 4.88 ms a field on NTSC, 5.73 on PAL. KSS is built in but has no name: no real file of it was at hand. Bench `video` 111 runs, 0 unexpected.
+`tools/sndh2vgz` writes the texts before the music since (a file opens at once): its test, 39 real tunes, 104 files, the same music as before.
+
+With MP3 (`mp3/`, MPEG 1, 2, 2.5 Layer III, files to 8 MB), md5 `261e2828`, **not flashed:** 262 files beside minimp3's float output, on NTSC's and PAL's rate: no 65 ms more than -63.8 dB
+apart, but for a band at the low-pass's edge and places over twice full scale, which are not compared; 44 checks of texts, cuts and joined files; 4,532 cut or spoiled copies without a fault.
+At 320 kbit at most 3.65 ms a field on NTSC, 3.75 on PAL; the worst made-up file 6.52 and 6.64. Encoders tried: LAME, and minimp3's test vectors.
 
 ## v0.4: the release, v0.3.36 under its name
 

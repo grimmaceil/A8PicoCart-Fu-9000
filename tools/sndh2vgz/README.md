@@ -65,8 +65,8 @@ builds it if a source is newer, then tries it on tunes the test makes up: every
 register write and its time, a timer's writes, names, tag and lengths, 0, 1 and
 99 subtunes, packed, cut and spoiled files, programs that never come back. With
 `MUS_DIR` set to a folder with real tunes (`tunes/sndh/`) and what the first
-Linux build made of them (`vgz/`), it compares those too, byte for byte
-unpacked: 39 tunes, 104 files, about 2 minutes. No tune is in the repository.
+Linux build made of them (`vgz/`), it compares those too, unpacked, byte for
+byte but for the tag's place: 39 tunes, 104 files, half a minute on 16 cores. No tune is in the repository.
 
 ## Whose code
 
