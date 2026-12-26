@@ -201,7 +201,7 @@ const MISS = +opt('miss', -1), C1F = +opt('fault1', -1), KEY_AT = MISS >= 0 ? 1e
 // a console's session (session.h): a .NES, a .SMS (SMS; what is said of a .NES below is its too), or a .GB, .GBC, .A26, .BIN, .ROM (CV: cplayer.h's
 // labels GP_*, AP_*; what is the NES's and the Master System's alone asks !CV)
 // (a tune, MUS: CV too, MP_*)
-const MUS = /(\.(mod|nst|med|mmd[0-3]?|s3m|xm|it|ahx|thx|hvl|[pr]?sid|sap|nsfe?|gbs|vg[mz]|ym|vtx|pt3|ay|cm[c3rs]|dmc|dlt|mp[td]|md[12]|rmt|tm[c82]|fc)|(^|[\\/])(mod|med|ahx|thx|hvl)\.[^\\/]+)$/i.test(clipPath);
+const MUS = /(\.(mod|nst|med|mmd[0-3]?|s3m|xm|it|ahx|thx|hvl|[pr]?sid|sap|nsfe?|gbs|vg[mz]|ym|vtx|pt3|ay|cm[c3rs]|dmc|dlt|mp[td3]|spc|md[12]|rmt|tm[c82]|fc)|(^|[\\/])(mod|med|ahx|thx|hvl)\.[^\\/]+)$/i.test(clipPath);
 const SMS = /\.sms$/i.test(clipPath), CV = MUS ? 'MP' : /\.gbc?$/i.test(clipPath) ? 'GP' : /\.(a26|bin|rom)$/i.test(clipPath) ? 'AP' : '', NES = !!CV || SMS || /\.nes$/i.test(clipPath), CVH = CV && opt('host', '');
 const HOST = !CV && opt('host', '') && { path: opt('host'), n: +(opt('host').match(/f(\d+)-a\.pgm$/) ?? fatal('host=fNNN-a.pgm'))[1] };
 const TWO = HOST ? (HOST.n ^ SMS) & 1 : 0;		// 1: field N - 1 shows host='s picture too, drawn in frame N - 1 (the NES draws the even frames, the Master System's core the odd)

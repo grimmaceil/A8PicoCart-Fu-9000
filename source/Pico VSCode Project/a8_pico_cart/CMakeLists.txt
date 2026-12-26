@@ -95,6 +95,10 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/ay/ay_open.c
     ${CMAKE_CURRENT_LIST_DIR}/ay/ym.c
     ${CMAKE_CURRENT_LIST_DIR}/ay/pt3.c
+    ${CMAKE_CURRENT_LIST_DIR}/spc/spc.c
+    ${CMAKE_CURRENT_LIST_DIR}/spc/spc_open.c
+    ${CMAKE_CURRENT_LIST_DIR}/mp3/mp3.c
+    ${CMAKE_CURRENT_LIST_DIR}/mp3/mp3_open.c
     ${CMAKE_CURRENT_LIST_DIR}/gbs/gbs.c
     ${CMAKE_CURRENT_LIST_DIR}/gbs/gbs_open.c
     ${CMAKE_CURRENT_LIST_DIR}/vpad.c
@@ -118,6 +122,14 @@ set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/mos/mos_open.c ${CMAKE_CUR
 # GBS (gbs/UPSTREAM.md): gb/'s processor and sound a second time, in RAM (.ov_gbs) as its times were measured (tests/music/run_gbs.sh)
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/gbs/gbs.c PROPERTIES COMPILE_OPTIONS "-O2")
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/gbs/gbs_open.c PROPERTIES COMPILE_OPTIONS "-Os")
+
+# SPC (spc/UPSTREAM.md): the core in RAM (.ov_spc), measured so (tests/music/run_spc.sh arm)
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/spc/spc.c PROPERTIES COMPILE_OPTIONS "-O2")
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/spc/spc_open.c PROPERTIES COMPILE_OPTIONS "-Os")
+
+# MP3 (mp3/UPSTREAM.md): the decoder in RAM (.ov_mp3), measured so (tests/music/run_mp3.sh arm)
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/mp3/mp3.c PROPERTIES COMPILE_OPTIONS "-O2")
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/mp3/mp3_open.c PROPERTIES COMPILE_OPTIONS "-Os")
 
 # VGM, YM, VTX, PT3, AY, KSS (ay/UPSTREAM.md): the two cores in RAM (.ov_vgm, .ov_ay), measured so (tests/music/run_ay.sh arm); the loaders and Pro Tracker small
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/vgm/vgm.c ${CMAKE_CURRENT_LIST_DIR}/ay/ay.c ${CMAKE_CURRENT_LIST_DIR}/ay/z80run.c PROPERTIES COMPILE_OPTIONS "-O2")

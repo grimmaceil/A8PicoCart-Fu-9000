@@ -46,13 +46,16 @@ kind of file with the tune's number and the time.
 | PC | `.S3M`, `.XM`, `.IT` |
 | NES | `.NSF`, `.NSFE` |
 | Game Boy | `.GBS` |
+| Super Nintendo | `.SPC` |
+| Any | `.MP3` |
 
 - An Amiga's names work too: `mod.name`, `med.name`, `ahx.name`.
-- A file may have up to 2 MB.
+- A file may have up to 2 MB, an `.MP3` up to 8 MB.
 - **Not played:** packed Amiga modules (PowerPacker and the like: unpack them
   on a PC first). In an `.S3M` the AdLib instruments are silent.
   `.NSF` files for a cartridge with a sound chip of its own, and C64 tunes in
   BASIC. Of a tune for two or three SIDs only the first is heard.
+  MP2, and MP3 in the rare "free format".
 - An `.MD1` or `.MD2` takes its samples from the `.D15` or `.D8` of the same
   name beside it; without that file it plays without them.
 - A file the cart can't play is passed over when it is the next in the folder;

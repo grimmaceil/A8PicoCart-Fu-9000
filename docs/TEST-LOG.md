@@ -45,6 +45,16 @@ With MP3 (`mp3/`, MPEG 1, 2, 2.5 Layer III, files to 8 MB), md5 `261e2828`, **no
 apart, but for a band at the low-pass's edge and places over twice full scale, which are not compared; 44 checks of texts, cuts and joined files; 4,532 cut or spoiled copies without a fault.
 At 320 kbit at most 3.65 ms a field on NTSC, 3.75 on PAL; the worst made-up file 6.52 and 6.64. Encoders tried: LAME, and minimp3's test vectors.
 
+With SPC (`spc/`), **not flashed:** seven real tunes (from GitHub, `emu-rs/snes-apu` and `Optiroc/libSFX`; not in the repository) and the made-up ones, 48 runs, beside snes_spc's accurate DSP:
+every field within 0.39 dB. The real ones: at most 7.01 ms a field on NTSC, 8.47 on PAL (600 fields each; the limits 8.6 and 10.8), opened in 9 ms.
+
+**A fault in the build on the user's cart (93220e3), cured since:** the menu opens a tune by its 8.3 name, and the player took the kind and the title from that: `.psid`, `.rsid`, `mod.x` and
+`thx.x` were not known for what they are, a long name without a title in the file showed as `ANOTHE~1.MOD`. Now by the folder's entry (`mus_entry`, music.c); `tests/test_music.c` by_alias: 4 of 6 names wrong before, none after.
+
+The build with both and that cure (md5 36a33dcd): 115 simulated video and music sessions on the three bench machines, 0 unexpected (4 min 39 s); ram_only, stack_room and the PC suite pass.
+The PC suite runs its independent parts side by side now: 285 s for 829. A rare hang of it is cured too: node 24.14 sometimes never ends while its helper threads compile (57 of 3,000 runs at 48 at
+once; with `--single-threaded` 0 of 3,000).
+
 ## v0.4: the release, v0.3.36 under its name
 
 **Commit `5374042`, md5 `e487c1ae`; on two carts 2026-12-25 (the user's yes; 255 files the same on each; by `firmware/flash.bat`). Passed by the user the same day on

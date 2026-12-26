@@ -54,11 +54,11 @@ remember to remove it in the next release."
 **The music player, where it stands (2026-12-25):** design [spec](superpowers/specs/2026-12-25-music-player-design.md), plan 1 of 4 [here](superpowers/plans/2026-12-25-music-1-player-and-trackers.md) (logs out,
 player, pictures, MOD/MED/S3M/XM/IT/AHX). Done and committed: items 1 to 3 of the list above (v0.4.1's base: logs, prompt and clock line out; gates passed, not flashed), the third player `mplayer`, `music.h`, the session (`music.c`), the pictures (`vis.c`), the trackers (`trk/`): plan 1 but for the release build.
 Plan 2 (`mos/`: SID, SAP, NSF, 16 Atari trackers' formats) is on the user's cart ("really cool. seems to work fine"). In since, on the branch only: GBS (`gbs/`), VGZ/VGM of the Atari ST, YM, VTX,
-PT3, AY (`vgm/`, `ay/`; KSS built in but without a name: no real file). At work: the Sega chips for VGM/VGZ (plan 4, task 2) and MP3 (plan 5). Then the release build, and the question for the flash.
+PT3, AY (`vgm/`, `ay/`; KSS built in but without a name: no real file). SPC (`spc/`), MP3 (`mp3/`). At work: the Sega chips for VGM/VGZ (plan 4, task 2). Then the release build, and the question for the flash.
 Heavy runs on the bench machines, not on this PC (the user, 2026-12-25).
 
 **On the user's cart since 2026-12-26, 01:10, by their word:** v0.4.1 of commit 93220e3 (md5 c4e33068): trackers, SID, SAP, NSF. `\MUSIC` has 85 files (all kinds that build plays), `\1 TEST\5200` the four stills; `BIGTEST` went off for it. The whole
-cart before that: `.superpowers/cart-backup/2026-12-26/`. **SPC waits for real tunes, whose download needs the user's yes (seven files, `emu-rs/snes-apu`, `Optiroc/libSFX`; the core and `tmp/spc_wire.py` are ready).** **MP3 is wanted too** ("Add native pico arm mp3 support"): [plan 5](superpowers/plans/2026-12-26-music-5-mp3.md).
+cart before that: `.superpowers/cart-backup/2026-12-26/`. **SPC and MP3 are in since too (not on the cart)**: SPC checked on seven real tunes the user let be downloaded (2026-12-26; `.superpowers/sdd/2026-12-25-music/tmp/spc/`), MP3 by [plan 5](superpowers/plans/2026-12-26-music-5-mp3.md) ("Add native pico arm mp3 support").
 
 **After it: Atari 5200 games, passthru** (the user, 2026-12-25: "the same as the a8 but they remapped the memory"; "emulate it passthru and use more screen modes, sound
 maybe do more directly on the machine"). The study is done (`.superpowers/sdd/2026-12-25-a5200/`: `research-*.md`, `check-bus.md`, `check-judge.md`): **the Pico runs the game's 6502; the Atari's
@@ -88,8 +88,6 @@ Saved up while they are away; ask them together when they are at the PC.
 1. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 2. One clock for the whole cart: is [the design](superpowers/specs/2026-12-24-one-clock-design.md) right?
 3. The 5200 stills on the 800 and the 800XL (the item above): copy the four `.car` files to the cart, start each, compare with its picture: the same, and steady for a minute?
-4. May I download seven real `.spc` tunes (about 460 KB, from GitHub `emu-rs/snes-apu` and `Optiroc/libSFX`) to this PC, to test the Super Nintendo player? Until then it stays out (`spc/`, finished,
-   checked only on made-up tunes). They stay out of the repository.
 
 **Sessions start in `source\A8PicoCart-NES`:** the user's remote can't change folders. That folder's `CLAUDE.md` points here; every command begins with
 a `cd` to this folder.

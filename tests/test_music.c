@@ -9,11 +9,12 @@
 #undef ov_load
 #define ov_load(s)	((void)0)
 #include "music.c"
+#include "mp3/mp3.h"
 #include "diskio.h"
 
 // the arena's symbols (memmap_custom.ld's): a core's statics, then what is left
 uint8_t blk[80000] __asm__("__mu_trk_start") __attribute__((aligned(8)));
-__asm__(".globl __mu_trk_end, __arena_end, __mu_mos_start, __mu_mos_end, __mu_gbs_start, __mu_gbs_end, __mu_vgm_start, __mu_vgm_end, __mu_ay_start, __mu_ay_end\n.set __mu_vgm_start, __mu_trk_start\n.set __mu_vgm_end, __mu_trk_start + 4096\n.set __mu_ay_start, __mu_trk_start\n.set __mu_ay_end, __mu_trk_start + 4096\n.set __mu_gbs_start, __mu_trk_start\n.set __mu_gbs_end, __mu_trk_start + 4096\n.set __mu_mos_start, __mu_trk_start\n.set __mu_mos_end, __mu_trk_start + 4096\n.set __mu_trk_end, __mu_trk_start + 4096\n.set __arena_end, __mu_trk_start + 80000");
+__asm__(".globl __mu_trk_end, __arena_end, __mu_mos_start, __mu_mos_end, __mu_gbs_start, __mu_gbs_end, __mu_vgm_start, __mu_vgm_end, __mu_ay_start, __mu_ay_end, __mu_mp3_start, __mu_mp3_end, __mu_spc_start, __mu_spc_end\n.set __mu_spc_start, __mu_trk_start\n.set __mu_spc_end, __mu_trk_start + 4096\n.set __mu_mp3_start, __mu_trk_start\n.set __mu_mp3_end, __mu_trk_start + 4096\n.set __mu_vgm_start, __mu_trk_start\n.set __mu_vgm_end, __mu_trk_start + 4096\n.set __mu_ay_start, __mu_trk_start\n.set __mu_ay_end, __mu_trk_start + 4096\n.set __mu_gbs_start, __mu_trk_start\n.set __mu_gbs_end, __mu_trk_start + 4096\n.set __mu_mos_start, __mu_trk_start\n.set __mu_mos_end, __mu_trk_start + 4096\n.set __mu_trk_end, __mu_trk_start + 4096\n.set __arena_end, __mu_trk_start + 80000");
 FILINFO fno;
 int is_valid_file(char *f) { char *e = strrchr(f, '.'); return e && (!strcasecmp(e, ".TXT") || !strcasecmp(e, ".XEX")); }
 
@@ -23,6 +24,7 @@ static int bad;
 // ---- the volume
 #define N 30715
 static BYTE disk[N][512];
+uint16_t fs_map[4 + N];			// the drive's map: each sector where its number says
 uint32_t flash_fs_sector_offset(uint32_t s) { return HW_FLASH_STORAGE_BASE + s * 512; }
 DSTATUS disk_initialize(BYTE p) { (void)p; return 0; }
 DSTATUS disk_status(BYTE p) { (void)p; return 0; }
@@ -74,6 +76,12 @@ void vgm_play(int32_t *o, int n) { trk_play(o, n); }
 const char *ay_open(uint8_t *ram, uint32_t n) { return trk_open(ram, n); }
 void ay_song(int k) { trk_song(k); }
 void ay_play(int32_t *o, int n) { trk_play(o, n); }
+const char *spc_open(uint8_t *ram, uint32_t n) { return trk_open(ram, n); }
+void spc_song(int k) { trk_song(k); }
+void spc_play(int32_t *o, int n) { trk_play(o, n); }
+const char *mp3_open(uint8_t *ram, uint32_t n) { return trk_open(ram, n); }
+void mp3_song(int k) { trk_song(k); }
+void mp3_play(int32_t *o, int n) { trk_play(o, n); }
 const char *gbs_open(uint8_t *ram, uint32_t n) { return trk_open(ram, n); }
 void gbs_song(int k) { trk_song(k); }
 void gbs_play(int32_t *o, int n) { trk_play(o, n); }
@@ -239,6 +247,38 @@ static void file_list(void)				// a file in pieces: written in turn with another
 	CHECK(!strcmp(mu.title, "BIG.MOD"), "a file without a title: %s", mu.title);
 	f_open(&f, "/BIG.MOD", FA_WRITE | FA_OPEN_APPEND), f_write(&f, buf, 512, &n), f_close(&f);
 	CHECK(mus_open(), "over 2 MB taken");
+	// an MP3 over 2 MB, by pieces of 2 KB: every sector of it, then one too many
+	f_open(&f, "/BIG.MP3", FA_CREATE_ALWAYS | FA_WRITE), f_open(&g, "/OTHER2", FA_CREATE_ALWAYS | FA_WRITE);
+	for (int i = 0; i < 16384; i++) {
+		memcpy(buf, &i, 4), f_write(&f, buf, i == 16383 ? 300 : 512, &n);
+		if (i % 9 == 0) f_write(&g, buf, 512, &n);
+	}
+	f_close(&f), f_close(&g);
+	for (int i = 0; i < N; i++) fs_map[4 + i] = i;
+	strcpy(mu.path, "/BIG.MP3");
+	const char *m = mus_open();
+	CHECK(!m && mu.size == 16383 * 512 + 300, "an 8 MB MP3: %s, %u", m, (unsigned)mu.size);
+	for (int i = 0; i < 16384; i++)
+		CHECK(!memcmp(mp3_at(i * 512), &i, 4), "an MP3's sector %d", i);
+	f_open(&f, "/BIG.MP3", FA_WRITE | FA_OPEN_APPEND), f_write(&f, buf, 512, &n), f_close(&f);
+	CHECK((m = mus_open()) && !strcmp(m, "Music: over 8 MB"), "over 8 MB: %s", m);
+}
+// opened as the menu does, by the 8.3 name: the core is the long name's, which also stands for a title
+static void by_alias(void)
+{
+	static const struct { const char *n; int core; } t[] = {{"mod.echoing", C_TRK}, {"A long name.psid", C_MOS}, {"b.rsid", C_MOS}, {"thx.y and z", C_HVL}, {"Another long name.mod", C_TRK}, {"small.spc", C_SPC}};
+	f_mkdir("/N");
+	for (unsigned i = 0; i < sizeof t / sizeof *t; i++) {
+		char p[40];
+		FILINFO a;
+		DIR d;
+		sprintf(p, "/N/%s", t[i].n), file(p, "S");
+		for (f_opendir(&d, "/N"); f_readdir(&d, &a) == FR_OK && a.fname[0] && strcmp(a.fname, t[i].n); ) ;
+		f_closedir(&d);
+		strcpy(mu.path, "/N/"), strcat(mu.path, a.altname[0] ? a.altname : a.fname), mu.base = (uintptr_t)disk;
+		const char *m = mus_open();
+		CHECK(!m && mu.core == t[i].core && !strcmp(mu.title, t[i].n), "%s by %s: %s, core %d, title %s", t[i].n, mu.path, m ? m : "opened", mu.core, mu.title);
+	}
 }
 static void notes(void)
 {
@@ -251,7 +291,7 @@ int main(void)
 	static FATFS fs;
 	f_mkfs("", 0, work, sizeof work), f_mount(&fs, "", 1);
 	cv.top = win[0];
-	level_quiet(), level_never_clips(), names(), notes(), file_list(), step_order(), changes(), pal_first_field();
+	level_quiet(), level_never_clips(), names(), notes(), by_alias(), file_list(), step_order(), changes(), pal_first_field();
 	puts(bad ? "test_music: FAIL" : "test_music (levels, names, notes, a file's list, the folder's order both ways, changes of tune, PAL): PASS");
 	return !!bad;
 }

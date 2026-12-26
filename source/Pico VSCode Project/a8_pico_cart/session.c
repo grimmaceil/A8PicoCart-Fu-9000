@@ -127,7 +127,7 @@ int game_open(const char *path, char *msg)
 		return -1;
 	}
 	doneFatFsInit = 1;
-	f_stat(path, &fno);		// (its long name)
+	mus_entry((char *)path);			// (fno: its long name)
 	if (is_music_file(fno.fname)) {		// a tune: no feed, no read check; its core refuses it with nothing running yet, the arena gone
 		mach = CV_MUS;
 		vid_session_open(mplayer_img, mplayer_bin);

@@ -64,7 +64,7 @@ typedef struct {
 	char path[256];					// the file's: folder and 8.3 name
 } mu_t;
 extern mu_t mu;						// the arena, from AR_NES_HEAP on: behind the player's image
-extern uint16_t mu_list[MU_SECTORS];	// the arena's fourth window: file sector k is at mu.base + mu_list[k] * 512
+extern uint16_t mu_list[MU_SECTORS];	// the arena's fourth window: file sector k is at mu.base + mu_list[k] * 512; an MP3 over 2 MB: the FAT sector of each 2 KB (mp3_at)
 
 // the file's bytes at pos: a pointer good to the next multiple of 512; or n of them copied (a core sees to pos < mu.size)
 static inline const uint8_t *mu_at(uint32_t pos) { return (const uint8_t *)(mu.base + ((uintptr_t)mu_list[pos >> 9] << 9) + (pos & 511)); }
@@ -92,6 +92,10 @@ const char *ay_open(uint8_t *ram, uint32_t n);	// YM, VTX, PT3, AY (ay/); KSS to
 void ay_song(int k), ay_play(int32_t *out, int n);
 const char *gbs_open(uint8_t *ram, uint32_t n);	// GBS (gbs/)
 void gbs_song(int k), gbs_play(int32_t *out, int n);
+const char *spc_open(uint8_t *ram, uint32_t n);	// SPC (spc/)
+void spc_song(int k), spc_play(int32_t *out, int n);
+const char *mp3_open(uint8_t *ram, uint32_t n);	// MP3 (mp3/)
+void mp3_song(int k), mp3_play(int32_t *out, int n);
 
 // The pictures (vis.c)
 void vis_open(void);				// once a session, after cv.mach: mu.vis is cleared
@@ -101,6 +105,7 @@ void vis_next(void);				// fire: the next picture
 void vis_colour(void);				// C: the next palette
 
 // music.c, for session.c (and is_music_file: atari_cart.h)
+void mus_entry(char *path);			// fno: path's file, with its long name
 const char *mus_open(void);			// mu.path's file: its list, its core loaded and its x_open; NULL or the message
 void mus_main(void);				// returns when cv_frame returned 1
 

@@ -29,7 +29,7 @@ void trk_loop(const uint8_t *b, uint32_t p, int step, int vol, int32_t *o, int n
 FILINFO fno;
 int is_valid_file(char *f) { char *e = strrchr(f, '.'); return e && (!strcasecmp(e, ".TXT") || !strcasecmp(e, ".XEX")); }	// (mod.txt is a text)
 
-static uint8_t img[NUM_FLASH_SECTORS * 4096];		// the flash from HW_FLASH_STORAGE_BASE on: the map, a sector's slot from byte 8 on (0: all zeros), then the slots
+uint8_t img[NUM_FLASH_SECTORS * 4096] __asm__("fs_map") __attribute__((aligned(8)));	// (mp3/mp3.h reads the map by its name) the flash from HW_FLASH_STORAGE_BASE on: the map, a sector's slot from byte 8 on (0: all zeros), then the slots
 uint32_t flash_fs_sector_offset(uint32_t s) { return HW_FLASH_STORAGE_BASE + (img[8 + 2 * s] | img[9 + 2 * s] << 8) * 512; }
 DSTATUS disk_initialize(BYTE p) { (void)p; return 0; }
 DSTATUS disk_status(BYTE p) { (void)p; return 0; }
