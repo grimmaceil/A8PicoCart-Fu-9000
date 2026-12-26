@@ -91,8 +91,8 @@ The iNES header's mapper number says which board the game was on.
 | 65, 69 | Irem H3001; Sunsoft FME-7 (Batman: Return of the Joker), without the 5B's sound |
 | 38, 70, 86, 87, 89, 93, 94, 101, 140, 152, 180, 184, 240 | Japanese and Asian boards of one or two chips |
 
-Not there: MMC5 (Castlevania III, Koei's games), Sunsoft-4 (After Burner) and the rest; `.FDS`,
-`.NSF` and `.UNF` files. Klax shows one wrong line near the bottom. An MMC3 game that keeps its
+Not there: MMC5 (Castlevania III, Koei's games), Sunsoft-4 (After Burner) and the rest; `.FDS`
+and `.UNF` files. (`.NSF` files are [music](Music.md).) Klax shows one wrong line near the bottom. An MMC3 game that keeps its
 background's tiles at `$1000` can split its screen on another line than a NES. On an Atari
 mappers 0, 1, 2, 4 and 66 have played; the others in tests on a PC.
 

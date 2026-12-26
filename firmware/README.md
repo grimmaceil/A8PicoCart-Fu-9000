@@ -76,10 +76,7 @@ New in v0.4, since v0.3:
 Everything the fork adds to the original:
 [../README.md](../README.md#what-the-fork-adds).
 
-Known issues: Flicky and sf2 are XL/XE-only games (they switch the OS ROM
-out for the RAM under it, which a 400/800 doesn't have); the consoles' games
-don't keep their saves yet; the rest:
-[../README.md](../README.md#known-issues-and-limits).
+Known issues: [../README.md](../README.md#known-issues-and-limits).
 
 ## Sample video
 

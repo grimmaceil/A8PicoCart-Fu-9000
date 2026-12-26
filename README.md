@@ -126,8 +126,7 @@ too, every feature below included.
 
   The original's 34 types (1, 2, 3, 8-15, 17, 18, 22, 26-29, 33-35, 39-41,
   43-46, 50-52, 54, 57, 58) are all kept, now on the 400/800 as well.
-  Up to v0.3.4 `.ROM` files without a header are typed by their size, as
-  in the original (8K, 16K, 32K XEGS, 64K XEGS, 128K XEGS). Which types have been on a real
+  Which types have been on a real
   machine so far: [docs/cart-survey.md](docs/cart-survey.md) (53, 59, 69
   and 70 only in the bus simulation: no image to try).
 - **Cartridge files by what is in them** (v0.3.5; the
@@ -306,31 +305,23 @@ Each feature's last result, machine by machine: [docs/400-800-PORT.md](docs/400-
 
 ## Known issues and limits
 
-- **Games written for an XL/XE's memory don't run on a 400/800**, from
-  this cart or any other: Flicky and sf2 switch the OS ROM out for the RAM
-  under it, which a 400/800 doesn't have. **Prince of Persia needs 128K**
-  (a 130XE or an upgraded XL/XE), so it runs on neither a 400/800 nor a
-  64K XL.
-- **Disks:** programs with their own disk loader (custom SIO code, fast
-  loaders, much copy protection) can't be served from the cartridge port
-  on any Atari: use an SIO device (SIO2PC, FujiNet, SDrive) for those.
-  Disks that replace the computer's serial interrupt handler (Ali Baba and
-  the Forty Thieves) don't load past their first part. Disks that need
-  BASIC run on a 400/800 too, with the menu's BASIC switch and an 8K BASIC
-  image in `/BASIC-ROM` (Alice in Wonderland on the 800).
-  ([docs/atr-survey.md](docs/atr-survey.md))
-- **Tapes:** a program that reads the tape without the OS's SIO can't load
-  its second part; turbo tapes are refused.
-- **Videos** play on NTSC and PAL machines, whatever standard the file was
-  made for; on the other standard's machine the cart converts the
-  colours as it plays (close, not exact). A SECAM Atari plays a video as
-  PAL, in SECAM's colours; with the SECAM GTIA (the FGTIA; some have a PAL
-  one) the pictures' brightness lines get 8 brightnesses of 16 (the
-  Altirra Hardware Reference Manual; not tried).
-- **The cart's button on a 400/800 with less than 48K** can lock a
-  cartridge game until a power cycle ([The cart's
-  button](#using-the-fu-9000-firmware), below).
-- Everything else that is open: [docs/HANDOFF.md](docs/HANDOFF.md#open).
+In v0.4.1:
+
+- **Games for an XL/XE** don't run on a 400/800, from any cartridge: Flicky and Street Fighter II (sf2)
+  use the RAM under the OS ROM, which a 400/800 doesn't have. **Prince of Persia needs 128K** (a 130XE or an
+  upgraded XL/XE).
+- **Disks with a loader of their own** (fast loaders, much copy protection, high-speed SIO) can't load from
+  a cartridge on any Atari: use a real SIO device (SIO2PC, FujiNet, SDrive). Ali Baba and the Forty
+  Thieves is one. Bruce Lee's protected `.ATX` stops part way. Disk by disk: [the survey](docs/atr-survey.md).
+- **Tapes:** turbo tapes are refused, and a program with a tape routine of its own can't load its second part.
+- **Games of other consoles:** a game's saves are lost at `ESC`; no light guns; only the 2600's are in colour.
+  Some NES cartridges are refused (MMC5 among them), Klax shows one wrong line, and two
+  Master System games stay black ([Games of Other Consoles](docs/manual/Console-Games.md)).
+- **Music:** [what isn't played](docs/manual/Music.md#the-files).
+- **Videos** made for the other TV standard (NTSC or PAL) have close colours, not exact ones.
+- **The cart's button on a 400/800 with less than 48K** can lock a cartridge game up until the Atari is
+  switched off and on ([why](docs/manual/Atari-400-and-800.md#the-carts-button)).
+- **Not tried on a real one:** a PAL or SECAM Atari; an XE since v0.2.2, an Atari 400 since v0.3 (both worked then).
 
 ## The 400/800 port
 
