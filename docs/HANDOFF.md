@@ -5,15 +5,14 @@
 
 | | |
 |---|---|
-| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-25** as `main`, tag and release `v0.4`, on the user's word |
-| The release | **v0.4**, firmware commit `5374042`, UF2 `firmware/a8_pico_cart-v0.4-e487c1ae.uf2` (md5 `e487c1aeabc74adcbe46ba6d0c9e648a`): v0.3.36 under its release name |
-| The next one, ready | **v0.4.1**, firmware commit `2977881`, UF2 `firmware/a8_pico_cart-v0.4.1-9227d75b.uf2` (md5 `9227d75bce864ccfbbd56f78a639d500`), the very build on the user's cart; the user, 2026-12-26: "Everything seems to work fine" (which machine: not said). Its papers are committed here; **the push waits for the user's word** |
+| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-26** as `main`, tag and release `v0.4.1`, on the user's word |
+| The release | **v0.4.1**, firmware commit `2977881`, UF2 `firmware/a8_pico_cart-v0.4.1-9227d75b.uf2` (md5 `9227d75bce864ccfbbd56f78a639d500`), the very build on the user's cart; the user, 2026-12-26: "Everything seems to work fine" (which machine: not said). Before it: v0.4 (tag `v0.4`) |
 | Tested, v0.4 | **Passed by the user on the 800 and the 800XL (2026-12-25)**: Mr. Robot, a cartridge, a console's game, a video, a tape in two parts, paddles swapped by `S`. The suites: [TEST-LOG.md](TEST-LOG.md). Bank 3's RAM too (the user, 2026-12-25: "works fine in v0.4"): settled |
 | Next | [The next release](#the-next-release); [what the push left](#the-push) |
 
 ## The push
 
-Done 2026-12-25: `main`, the tag `v0.4`, and the release with the UF2, `LICENSE` and `NOTICE` (its section 8 lists every licence text and
+Done 2026-12-26: `main`, the tag `v0.4.1`, and the release with the UF2, `LICENSE` and `NOTICE` (its section 8 lists every licence text and
 where it is). `gh` here defaults to Robin's repository: always `-R grimmaceil/A8PicoCart-Fu-9000`. The next push needs the user's word again. Left:
 
 1. InfoNES v0.93J is GPL-2 only, its Pico ports GPL-3 ([the facts](history/SESSION-2026-12-21-NES.md#the-licence-question-for-the-owner)); one
@@ -55,7 +54,7 @@ remember to remove it in the next release."
 **The music player, where it stands (2026-12-25):** design [spec](superpowers/specs/2026-12-25-music-player-design.md), plan 1 of 4 [here](superpowers/plans/2026-12-25-music-1-player-and-trackers.md) (logs out,
 player, pictures, MOD/MED/S3M/XM/IT/AHX). Done and committed: items 1 to 3 of the list above (v0.4.1's base: logs, prompt and clock line out; gates passed, not flashed), the third player `mplayer`, `music.h`, the session (`music.c`), the pictures (`vis.c`), the trackers (`trk/`): plan 1 but for the release build.
 Plan 2 (`mos/`: SID, SAP, NSF, 16 Atari trackers' formats) is on the user's cart ("really cool. seems to work fine"). In since, on the branch only: GBS (`gbs/`), VGZ/VGM of the Atari ST, YM, VTX,
-PT3, AY (`vgm/`, `ay/`; KSS built in but without a name: no real file). SPC (`spc/`), MP3 (`mp3/`), the Mega Drive's YM2612 and the SN76489 for VGM/VGZ (`vgm/fm.c`). All formats of the plan are in, tested and on the cart; the user, 2026-12-26: "Everything seems to work fine": settled, no retest. The release papers are done; next: the push.
+PT3, AY (`vgm/`, `ay/`; KSS built in but without a name: no real file). SPC (`spc/`), MP3 (`mp3/`), the Mega Drive's YM2612 and the SN76489 for VGM/VGZ (`vgm/fm.c`). All formats of the plan are in, tested and on the cart; the user, 2026-12-26: "Everything seems to work fine": settled, no retest. Released as v0.4.1 the same day.
 Heavy runs on the bench machines, not on this PC (the user, 2026-12-25).
 
 **On the user's cart since 2026-12-26, morning, by their word ("flash and copy over test files"):** v0.4.1 of commit 2977881 (md5 9227d75b, `.superpowers/v0.4.1-2977881.uf2`): every format. `\MUSIC` has 126 files (two of them can't play: `Synth-a-sysmic.med` and `march of wonders.med` are MED 4, which the player refuses),
