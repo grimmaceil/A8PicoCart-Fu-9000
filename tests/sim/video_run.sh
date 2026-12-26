@@ -45,7 +45,13 @@
 # (cvruns), NTSC, PAL and mixed, on a 400/800 and an 800XL, miss=, fault1= and a
 # pause with a key in it; and the Master System's (nplayer, HIP: as the NES's), on
 # the made-up games of tests/sms/mksms.py (SMS_ROM: a game of the user's, if
-# given), fields 41 and 42's windows compared with tests/sms/host.c's picture:
+# given), fields 41 and 42's windows compared with tests/sms/host.c's picture;
+# and the music session (cplayer's third) on the made-up tunes of
+# tests/music/mkmod.py, a folder of five files and one of a tune alone: every
+# line's bytes, PRIOR, COLBK and level compared with tests/music's harness given
+# the same keys (each once: right, left, up, down, fire, SPACE, C, P, ESC), a
+# change of tune over a file its core refuses, RESET with core 1 on a top and on a
+# bottom slot, the cart's button:
 #   [NES_ROM=GAME.NES [NES_ROM2=GAME2.NES] [NES_ROM3=BANKED.NES] [NES_ROM4=MMC1.NES] [NES_ROM5=MMC3.NES]] [GB_ROM=GAME.GB] [A26_ROM=GAME.A26] [SMS_ROM=GAME.SMS] tests/sim/video_run.sh [FIELDS] [FIRMWARE.uf2]
 # FIELDS: the frame the key goes down (default 30: the firmware's own measure of
 # the machine sets the sound's rate from field 21 on, so a run must go past
@@ -131,12 +137,27 @@ cvruns() {
 	$1 pak4.sms 43 "" machine=ntsc miss=48		# (1 MB, the most there is)
 	$1 split.sms 43 "" machine=ntsc pause=46 key=up2 fields=57
 	[ ! -f "${SMS_ROM:-}" ] || $1 "$SMS_ROM" 43 "" machine=ntsc key=start fields=46
+	# music: INPUTS tests/music/run.sh's SCRIPT; a key's pad (p) is up again in frame K + 5 (keys=) or K + 6 (key=). A change of tune: frame K + 3 fades, K + 4 is
+	# silent, however long the next one takes to open (video_sim counts the fields shown)
+	$1 tune1.mod 42 "8:p=1 10:p=0 13:k=21 18:k=12 23:p=10 25:p=0" machine=ntsc key=esc fields=36 keys=5:fire,10:space,15:c,20:right		# (right: over tune1b.mod, refused, to tune2.mod)
+	$1 tune1.mod 38 "9:p=40 11:p=0 21:p=80 23:p=0 33:p=1 36:p=0" machine=pal key=fire fields=30 keys=6:up,18:down		# (the file's second song and back)
+	$1 tune1.mod 34 "11:p=20 13:p=0 29:k=21" machine=ntsc gtia=pal xl key=space fields=26 keys=8:left		# (round the folder's end: tune3.ahx, the other core)
+	$1 tune3.ahx 32 "8:k=12 12:p=10 14:p=0 27:p=1 30:p=0" machine=pal xl key=fire fields=24 keys=5:c,9:right		# (alone in its folder: itself again)
+	$1 tune1.mod 26 "11:k=12 18:p=1 21:p=0" machine=ntsc pause=8 keys=13:c key=fire fields=22
+	$1 tune1.mod 26 "" machine=ntsc xl key=esc fields=20 reset=8:100		# (RESET in line 100: core 1 on a top slot)
+	$1 tune1.mod 26 "" machine=ntsc xl key=esc fields=20 reset=8:230 odd		# (on a bottom one)
+	$1 tune1.mod 26 "" machine=ntsc key=esc fields=20 reset=8 odd
+	$1 tune1.mod 26 "" machine=ntsc button=12:150:37 hold=60
+	$1 tune1.mod 26 "" machine=ntsc xl button=12:150:37 hold=60
 	[ "$1" = cvmk ] || [ -n "${CONTROLS:-}" ] || return 0
 	# the controls: field 10's picture, its row 100's colours, its line 100's sound changed in the firmware's RAM (the harness alone sees
 	# it); pad 1's A wanted too; D0 an output in a cycle not the cart's; the display list's first byte; WSYNC released early
 	for ctl in cvpic cvcol cvsnd pads pin; do $1 mbc5.gbc 18 "" machine=ntsc key=shift fields=12 ctl=$ctl; done
 	for ctl in cvpic cvcol cvsnd dlist wsync; do $1 tia.a26 18 "" machine=ntsc key=joy2 fields=12 maxms=900 ctl=$ctl; done
 	for ctl in nespic hip pads "nesbot maxms=1100"; do $1 split.sms 43 "" machine=ntsc fields=46 ctl=$ctl; done		# (the NES's, below)
+	# a tune's field 10: a byte of its picture, line 100's PRIOR, an AUDC; field 10 played twice, sound and all (an underrun); a RESET on a bottom slot with nothing let off
+	for ctl in cvpic cvcol cvsnd again pin; do $1 tune1.mod 18 "" machine=ntsc key=esc fields=12 maxms=900 ctl=$ctl; done
+	$1 tune1.mod 26 "" machine=ntsc key=esc fields=20 reset=8 odd ctl=strict
 }
 cvname() {		# R the game's file, M the machine (VID_M_*), H where its pictures are: by the file, the frames, the inputs and the machine
 	R="$1"; [ -f "$R" ] || R="$IMGS/cv/$1"
@@ -146,17 +167,22 @@ cvname() {		# R the game's file, M the machine (VID_M_*), H where its pictures a
 }
 cvmk() {
 	cvname "$@"
-	[ -n "$MK" ] || [ ! -f "$H/host.txt" ] || return 0
+	[ -n "$MK" ] || { [ ! -f "$H/host.txt" ] && [ ! -f "$H" ]; } || return 0
+	case "$NB" in tune*)		# (tune1.mod's folder: a refused file and a text too; H the harness's records, a file)
+		F=("$R"); [ $NB != tune1.mod ] || F=("$IMGS"/cv/{tune1.mod,tune1b.mod,tune2.mod,tune3.ahx,tunes.txt})
+		"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "${F[@]}" > /dev/null
+		SCRIPT="$3" MACH=$M BIN="$IMGS/cv/mus.host" bash "$HERE/../music/run.sh" "$IMGS/fs-$NB.img" "/$NB" $2 "$H" > /dev/null; return;; esac
 	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "$R" > /dev/null
 	case "$NB" in *.[aA]26 | *.[bB][iI][nN]) C=vcs;; *.[sS][mM][sS]) mkdir -p "$H"; "$IMGS/cv/sms.host" "$R" $2 "$3" $2 "$H" > "$H/host.txt"; return;; *) C=gb;; esac
 	SCRIPT="$3" MACH=$M SHOTS="$(seq -s ' ' 0 $(($2 - 1)))" BIN="$IMGS/cv/$C.host" bash "$HERE/../cores/run.sh" $C host "$R" $2 "$H" > /dev/null
 }
 MK=; [ "${1:-}" != mk ] && [ -d "$IMGS/cv" ] || MK=1
 if [ -n "$MK" ]; then
-	mkdir -p "$IMGS/cv"; rm -f "$IMGS/cv/gb.host" "$IMGS/cv/vcs.host"		# (the cores as they are now)
+	mkdir -p "$IMGS/cv"; rm -f "$IMGS"/cv/{gb,vcs,mus}.host		# (the cores as they are now)
 	python3 "$HERE/../gb/mkgb.py" "$IMGS/cv" > /dev/null
 	python3 "$HERE/../vcs/mka26.py" "$IMGS/cv" > /dev/null
 	python3 "$HERE/../sms/mksms.py" "$IMGS/cv" > /dev/null
+	python3 "$HERE/../music/mkmod.py" "$IMGS/cv" > /dev/null
 	gcc -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$FW" "$HERE/../sms/host.c" "$FW"/sms/*.c "$FW/nes_video.c" -o "$IMGS/cv/sms.host"
 	mv "$IMGS/cv/mbc5.gb" "$IMGS/cv/mbc5.gbc"
 	for g in tia f8; do cp "$IMGS/cv/$g.a26" "$IMGS/cv/$g.bin"; done

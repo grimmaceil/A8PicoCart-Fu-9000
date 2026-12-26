@@ -42,6 +42,14 @@ pico_set_boot_stage2(a8_pico_cart a8_boot2)
 # memmap_custom.ld = SDK default + RAM code by state (four slots, a set loaded when its state starts: atari_cart.h's ov_load)
 pico_set_linker_script(a8_pico_cart ${CMAKE_CURRENT_SOURCE_DIR}/memmap_custom.ld)
 
+# the music player's trackers (trk/UPSTREAM.md): for size, but for what trk.h puts into the overlay
+set(TRK trk.c trk_mix.c trk_loop.S hvl.c player.c read_event.c effects.c virtual.c lfo.c period.c flow.c filter.c med_extras.c extras.c
+    rng.c scan.c load_helpers.c loaders/common.c loaders/mod_load.c loaders/st_load.c loaders/flt.c loaders/xm_load.c loaders/s3m_load.c
+    loaders/it_load.c loaders/mmd_common.c loaders/mmd1_load.c loaders/mmd3_load.c)
+list(TRANSFORM TRK PREPEND ${CMAKE_CURRENT_LIST_DIR}/trk/)
+set_source_files_properties(${TRK} PROPERTIES COMPILE_OPTIONS "-Os;-include;${CMAKE_CURRENT_LIST_DIR}/trk/trk.h;-fsingle-precision-constant;-ffast-math;-w")
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/trk/trk_loop.S PROPERTIES COMPILE_OPTIONS "")
+
 target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/main.c
     ${CMAKE_CURRENT_LIST_DIR}/atari_cart.c
@@ -72,6 +80,9 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/fatfs/diskio.c
     ${CMAKE_CURRENT_LIST_DIR}/nes_video.c
     ${CMAKE_CURRENT_LIST_DIR}/cvideo.c
+    ${CMAKE_CURRENT_LIST_DIR}/music.c
+    ${CMAKE_CURRENT_LIST_DIR}/vis.c
+    ${TRK}
     ${CMAKE_CURRENT_LIST_DIR}/vpad.c
     ${CMAKE_CURRENT_LIST_DIR}/nes/infones/InfoNES.cpp
     ${CMAKE_CURRENT_LIST_DIR}/nes/infones/K6502.cpp
@@ -84,6 +95,9 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/sms/sms_core.c
     ${CMAKE_CURRENT_LIST_DIR}/sms/sms_z80.c
 ) 
+
+# the music player's pictures: 7K smaller than -O3's and no slower (measured)
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/vis.c PROPERTIES COMPILE_OPTIONS "-O2")
 
 # the emulator's units as upstream builds them: NDEBUG and its four warnings off (its CMakeLists.txt)
 set_source_files_properties(

@@ -22,6 +22,14 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -Wno-int-to-pointer-cast -I"$FW" -I"$FW/f
 # menu's line: the simulation's drivetest). The CAR is an 8K cartridge of
 # "A8PC" lines and the XEX 300 bytes of "XEX" lines: the simulation's Remember
 # tests look for them on the bus. flashfs-r.img has a folder, for those tests.
+# a music session's part on core 0 (music.c), with a made-up core, over FatFs on a volume in memory
+gcc -std=gnu11 -O1 -Wall -Wextra -Werror -fno-pie -no-pie -I"$FW" -I"$FW/fatfs" -o "$OUT/test_music" "$HERE/test_music.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" "$FW/vpad.c" "$FW/menu_names.c" "$OUT/ff.o" "$OUT/ffunicode.o" -lm
+"$OUT/test_music"
+# its pictures (vis.c): every row written, no flashing, both standards, all palettes
+gcc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize=shift -fno-sanitize-recover=all -D_DEFAULT_SOURCE -I"$FW" "$HERE/test_vis.c" -lm -o "$OUT/test_vis"
+"$OUT/test_vis" "$HERE/../tools/a8video"
+# the trackers against libxmp and Hively Tracker, about a minute; SKIP without them (MUS_DIR)
+bash "$HERE/music/run_trk.sh"
 gcc -O1 -w -I"$FW" -I"$FW/fatfs" -o "$OUT/mkflashfs" "$HERE/mkflashfs.c" "$FW/fatfs/ff.c" "$FW/fatfs/ffunicode.c"
 { printf 'CART\000\000\000\001\000\000\000\000\000\000\000\000'; yes A8PC | head -c 8192; } > "$OUT/ALPHA.CAR"
 head -c 8192 /dev/zero > "$OUT/beta.rom"; yes XEX | head -c 300 > "$OUT/GAMMA.XEX"

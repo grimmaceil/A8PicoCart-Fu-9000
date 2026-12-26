@@ -82,6 +82,8 @@
 #define AR_CV_END		(AR_GB_RAM + 32768)									// 111,688
 // cart_ram's size: v0.4's, whose largest row was a Game Boy session's with the trace in it. Kept, so the menu's work area and
 // the disks' loops' word for it stay put; the music's row will fill it. Every row's end is asserted below it
+// Music (music.h; memmap_custom.ld places the three): the windows and the list (mu_list, 8,192 bytes) as the Game Boy's, the ring and the player's
+// image, then mu from AR_NES_HEAP on, the core's static variables and its memory, all the rest: over the menu's work area too, dead in a session
 #define ARENA_SIZE		128268u
 _Static_assert(AR_CART_END % 4 == 0 && AR_BANK3 + BANK3_SIZE <= ARENA_SIZE, "a cartridge, bank 3's RAM after it");
 _Static_assert(BIGCART_MAX_SECTORS * 2 <= AR_BANK3, "the feed below bank 3's RAM: an XEX's list");
@@ -94,6 +96,7 @@ _Static_assert(BC8_SEC_AT + NES_SECTORS * 2 <= AR_VID_RING && BC8_ENV_AT >= AR_N
 _Static_assert(AR_NES_BOT % 4 == 0 && NES_BOT_SIZE % 4 == 0 && AR_NES_BOT >= NES_BOT_AT, "the bottoms' blocks in words, their views inside cart_ram");
 _Static_assert(AR_CV_SEC + (2 << 20) / 512 * 2 <= AR_VID_RING && AR_CV_END <= AR_WORK,
 	"a 2 MB game's list below the ring; a Game Boy cartridge's RAM (the list's place on its way) below the menu's work area");
+_Static_assert(AR_CV_SEC == 24576 && AR_NES_HEAP == 44352, "memmap_custom.ld's .mu_list and .mu_state");
 _Static_assert(AR_BANK3 == 68928 && AR_WORK == 124604, "words in pinned loops (tests/engine_identity.py): bank 3's RAM and atr_buf stay put");
 // the sled and USB from 0: USB's make_text_file's copy, the flash test's hashes and its bc_env_t, its words
 // 16K-32K (flash_test.c); TinyUSB's .bss at 80K (memmap_custom.ld's .usb_bss, the number there, asserted against

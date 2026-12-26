@@ -29,6 +29,7 @@
 #include "arena.h"
 #include "vpad.h"
 #include "sms/sms.h"
+#include "music.h"
 
 // atari_cart.c's (vsim.c has its own of the vid_* set: no header has them). cart_ram is a word as defined (GCC aligns
 // an ARM global array to 4, arena.h's places are words); an extern of chars alone, and the M0+ (no unaligned access)
@@ -44,6 +45,7 @@ extern volatile uint8_t vid_stop_req, vid_quit_req, vid_mstd;
 extern int vid_cur;
 extern volatile bool vid_active;
 extern bool scan_keep;
+extern FILINFO fno;
 char *get_filename_ext(char *filename);
 static uint8_t vid_in[RAW_REGS];	// the session's inputs, the record: a snapshot of vpad_irq.raw a frame (ns_frame)
 
@@ -111,6 +113,7 @@ int cv_frame(void) { return ns_frame(mach, NULL, 1); }
 // A .GB, .GBC, .A26: the same feed; its list at AR_GB_RAM while the windows are cleared, then in the fourth window's
 // place (arena.h); the core whole in RAM (.ov_gb, .ov_vcs) before its open, which checks the file first and refuses it
 // with nothing written: then no session. ns_open last: it clears cv, which a core's open doesn't write.
+// A tune: mus_open (music.c), its list and mu where the Game Boy's list and heap are, its core's memory to the arena's end.
 // Another file's, so never inlined (as load_file, noinline): its FIL stays out of atari_cart_main's frame
 int game_open(const char *path, char *msg)
 {
@@ -124,6 +127,23 @@ int game_open(const char *path, char *msg)
 		return -1;
 	}
 	doneFatFsInit = 1;
+	f_stat(path, &fno);		// (its long name)
+	if (is_music_file(fno.fname)) {		// a tune: no feed, no read check; its core refuses it with nothing running yet, the arena gone
+		mach = CV_MUS;
+		vid_session_open(mplayer_img, mplayer_bin);
+		memset(&mu, 0, sizeof mu);
+		mu.base = base, mu.rate = 15700;		// (a core sizes its memory by the rate: the higher one, till mus_main knows the machine's)
+		strcpy(mu.path, path);
+		const char *m = mus_open();
+		if (m) {
+			strcpy(msg, m);
+			return -1;
+		}
+		ns_open(NULL, mplayer_bin, 0);
+		for (int i = 0; i < 3; i++)
+			ns_bot[i] = vid_win[i];		// one view a picture (its list has all 192 lines)
+		return 0;
+	}
 	if (f_open(&fil, path, FA_READ) != FR_OK) {
 		strcpy(msg, "Can't open file");
 		return -1;
@@ -192,6 +212,12 @@ void game_run(void)
 	case CV_GB: gb_main(); break;
 	case CV_VCS: vcs_main(); break;
 	case CV_SMS: sms_main(); break;
+	case CV_MUS:
+		while (!vid_mstd && !vid_quit_req)		// the machine first: a field's lines, the pictures' hues
+			__wfe();
+		cv.mach = vid_mstd;
+		mus_main();
+		break;
 	}
 	irq_set_enabled(SIO_IRQ_PROC0, false);	// the FIFO the SDK's again
 	irq_remove_handler(SIO_IRQ_PROC0, vid_in_irq);

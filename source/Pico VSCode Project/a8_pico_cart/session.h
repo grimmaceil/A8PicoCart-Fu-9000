@@ -67,6 +67,7 @@
  *  - a picture's display list goes with it into both its views (cv_dlist), for the rows the core drew: a zoom or a machine changes with a
  *    whole picture, and the 6502 knows nothing of it.
  *  - the records are cv_build_field's: a row's colours, the level's voices (the 2600: two channels, so the hold, the rise and the fade twice).
+ *  - music (music.h) is a Game Boy to this file, but for its list (mode F, one for good) and its bottoms: a picture's two views are its one window.
  *  - a key newly down goes to the core as cv.key, not to vpad_set (J, T, D and the speeds are the NES's), once; in a pause too, for the next
  *    picture, whose P press isn't one. The inputs go raw (cv.raw: the 2600's) and as port 1's pad (cv.pad: the Game Boy's). ESC, P the same.
  */
@@ -161,9 +162,11 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 			vid_fade_in(a, lines);
 	}
 	ns_in = 0;
-	if (m != CV_NES) {		// the picture drawn, its list in both its views: the one to show
-		int n = cv_dlist(cv.top + NES_DL_AT, cv.y0, cv.ny);
-		memcpy(cv.bot + NES_DL_AT, cv.top + NES_DL_AT, n);
+	if (m != CV_NES) {		// the picture drawn, its list in both its views (music's is the player's own, for good): the one to show
+		if (m != CV_MUS) {
+			int n = cv_dlist(cv.top + NES_DL_AT, cv.y0, cv.ny);
+			memcpy(cv.bot + NES_DL_AT, cv.top + NES_DL_AT, n);
+		}
 		vid_cur = (vid_cur + 1) % 3;
 	} else if (!ns_n) {		// field 0: the machine's display list into the eight views (DMA off till the 6502's s0 after it)
 		uint8_t d[NES_DL_MAX];

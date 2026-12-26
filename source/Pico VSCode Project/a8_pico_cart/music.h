@@ -44,9 +44,9 @@ typedef struct {
 	char kind[16];					// "SID 6581", "MOD 4 voices"
 	uint8_t songs, song;			// tunes in the file, 1 at least; the one to start with, then the one playing (from 0)
 	uint8_t voices;					// 1-8, those with wave (more in the tune: the first 8, or mixed in pairs); 0: none known, the
-									// session puts the whole mix in wave[0]
-	uint16_t len;					// a tune's seconds where the file says, else 0
-	uint8_t end;					// x_play: 1 the tune is over (its end or its loop's start reached)
+									// session puts the whole mix in wave[0] and says 1
+	uint16_t len;					// a tune's seconds where the file says, $FFFF: end will come; 0: neither, 3 minutes then
+	uint8_t end;					// x_play: 1, and it stays, once the tune is over (its end or its loop's start reached)
 	uint8_t beat;					// x_play: MU_BEATS the core knows the beat (a tracker's rows), MU_BEAT one begins in this field
 	uint8_t note[MU_V];				// x_play: the pitch as a MIDI number (60 middle C, mu_note); 0 none, noise, not known
 	int8_t wave[MU_V][MU_POINTS];	// x_play: each voice alone after its volume, 0 its rest, output 2i at [i]
@@ -60,7 +60,7 @@ typedef struct {
 	int32_t mean, peak;				// mus_level's
 	uint32_t at;					// outputs made of this second
 	uint16_t sec;
-	uint8_t core, quiet, held;		// the core loaded; silent fields in a row; the pad's bits last field
+	uint8_t core, quiet, held, whole;	// the core loaded; silent fields in a row; the pad's bits last field; 1: wave[0] is the whole mix
 	char path[256];					// the file's: folder and 8.3 name
 } mu_t;
 extern mu_t mu;						// the arena, from AR_NES_HEAP on: behind the player's image
@@ -92,8 +92,7 @@ void vis_frame(void);				// a field: mu_row(0 .. 159) and mu_line[0 .. 159] writ
 void vis_next(void);				// fire: the next picture
 void vis_colour(void);				// C: the next palette
 
-// music.c, for session.c and the menu
-int is_music_file(const char *name);	// the core's number (from 1), 0: not music
+// music.c, for session.c (and is_music_file: atari_cart.h)
 const char *mus_open(void);			// mu.path's file: its list, its core loaded and its x_open; NULL or the message
 void mus_main(void);				// returns when cv_frame returned 1
 

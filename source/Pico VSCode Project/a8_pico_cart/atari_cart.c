@@ -439,7 +439,7 @@ int scan_files(char *path, char *search)
 				if (res != FR_OK) break;
 				path[i] = 0;
 			}
-			else if (is_valid_file(fno.fname))
+			else if (is_valid_file(fno.fname) || is_music_file(fno.fname))
 			{
 				char *match = stristr(fno.fname, search);
 				if (match) {
@@ -517,7 +517,7 @@ int read_directory(char *path) {
 					continue;
 				dst->isDir = fno.fattrib & AM_DIR ? 1 : 0;
 				if (!dst->isDir)
-					if (!is_valid_file(fno.fname)) continue;
+					if (!is_valid_file(fno.fname) && !is_music_file(fno.fname)) continue;
 				// copy file record to first ram block
 				// long file name
 				menu_short_name(fno.fname, dst->long_filename);
@@ -2102,8 +2102,9 @@ static int vid_seek(void *ctx, uint32_t off)
 void __attribute__((noinline)) vid_session_open(const uint8_t *img, const uint8_t *bin)
 {
 	_Static_assert(VP_BASE == NP_BASE && VP_LEN == NP_LEN && VP_MARK == VID_MARK && NP_MARK == VID_MARK &&
-		GP_BASE == NP_BASE && GP_LEN == NP_LEN && GP_MARK == VID_MARK && AP_BASE == NP_BASE && AP_LEN == NP_LEN && AP_MARK == VID_MARK,
-		"vplayer.asm's, nplayer.asm's and both cplayer.asm's window part at one place, their MARK video.h's");
+		GP_BASE == NP_BASE && GP_LEN == NP_LEN && GP_MARK == VID_MARK && AP_BASE == NP_BASE && AP_LEN == NP_LEN && AP_MARK == VID_MARK &&
+		MP_BASE == NP_BASE && MP_LEN == NP_LEN && MP_MARK == VID_MARK,
+		"vplayer.asm's, nplayer.asm's and the three cplayer.asm's window part at one place, their MARK video.h's");
 	for (int w = 0; w < 4; w++) {
 		vid_win[w] = &cart_ram[w * VID_WIN_SIZE];
 		memset(vid_win[w], 0, VID_WIN_SIZE);
@@ -3065,9 +3066,9 @@ void atari_cart_main()
 						cartType = CART_TYPE_NONE;
 					}
 				}
-				else if (is_game_file(entry[n].filename) || type == PICK_VCS ||
+				else if (is_game_file(entry[n].filename) || type == PICK_VCS || is_music_file(entry[n].long_filename) ||
 					(cartType = is_cas_file(entry[n].filename) ? tape_open(path) : load_file(path, type, true)) == CART_TYPE_GAME)
-				{	// a console's game (session.c), by its name, its header, by a pick, or of a size no Atari cartridge has: launched as a video
+				{	// a tune (music.c), or a console's game (session.c), by its name, its header, by a pick, or of a size no Atari cartridge has: launched as a video
 					// is (the 6502 knows no file types: it acts on the answer). Not remembered: Remember's record stays as it was
 					bigcart_forget();	// (the session uses cart_ram)
 					if (game_open(path, (char *)&cart_d5xx[0x02]) == 0) {

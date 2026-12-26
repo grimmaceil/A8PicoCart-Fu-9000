@@ -667,8 +667,18 @@ Master System games (branch `sms`): a `.SMS` in the `.NES`'s place, below, with 
 `tests/sms/host.c`'s picture. Its core draws the odd frames, not the even: a picture shows in fields N - 1 and N of an
 even N. On a PAL machine the rows above and below its 224 must be black. The pads are read as the core has them.
 
+Music: a `.MOD`, `.AHX` or any other tune the menu takes in the `.NES`'s place, with `host=` the file
+`tests/music/run.sh IMG /TUNE.MOD FRAMES OUT` writes (`host.c`: the firmware's `music.c`, `vis.c`, `trk/` and `cvideo.c` on the PC,
+given the same inputs by the frame in `SCRIPT`). Every line of every field: the 40 bytes ANTIC reads, PRIOR and COLBK in force on it, the
+sum of the four AUDC; no GTIA register written while a line shows. A change of tune shows its silent field again while the next opens: counted,
+not failed; any other repeat is an underrun and fails. A tune's frames are the field shown, so a key's place doesn't depend on that wait.
+`video_run.sh` plays the made-up ones of `tests/music/mkmod.py` (two MODs of two songs, an AHX, a file the core must refuse, a text; nothing
+of a real tune): 10 runs, every key in one of them, and 6 controls (a picture byte, a line's PRIOR, an AUDC, field 10 twice, a pin, `strict`).
+`reset=F:L odd`: a RESET that finds core 1 on a bottom slot makes the player start there and resync, a field with DMA off and no sound (v0.4
+too): only those lines, a field's at most, and one VID_START more are let off; `ctl=strict` lets nothing off.
+
 All of it at once: `tests/sim/video_run.sh [FIELDS] UF2` (57 runs with all the games given, `CONTROLS=1` with
-its 37 controls; the Master System's come on top). On the bench: `LIST=FILE` writes the runs to a file instead, for `bench.py video --runs FILE`,
+its 37 controls; the Master System's and the music's come on top). A `VIDEO_IMGS` folder from before the music needs `mk` once more. On the bench: `LIST=FILE` writes the runs to a file instead, for `bench.py video --runs FILE`,
 which sends the clips with their `.expect` and the two OS ROMs along.
 
 A NES game (`NES_ROM=GAME.NES`: the user's, never in the repo; without it

@@ -262,3 +262,20 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+
+11. The music player: FW/trk/, FW/font8.h
+
+- MOD, MED, S3M, XM and IT: libxmp's player and loaders, by Claudio Matsuoka and
+  Hipolito Carraro Jr, https://github.com/libxmp/libxmp, MIT (FW/trk/LICENSE).
+  Its reader of packed IT samples, which ours is written after: itsex.c by
+  Olivier Lapicque, public domain, with Alice Rowan's changes, MIT.
+- AHX and Hively: Hively Tracker's replayer, by Pete Gordon,
+  https://github.com/pete-gordon/hivelytracker, BSD, 3 clauses
+  (FW/trk/LICENSE.hively: Copyright (c) 2006-2018, Pete Gordon).
+- The text's characters: font8x8 by Daniel Hepper,
+  https://github.com/dhepper/font8x8, public domain.
+
+What is whose, file by file: FW/trk/UPSTREAM.md. The pictures (FW/vis.c, ear.h,
+visart.h) and the session (FW/music.c) are this fork's own. "Diamonds" is drawn
+after the Atari Video Music of 1977, with nothing taken from it.
