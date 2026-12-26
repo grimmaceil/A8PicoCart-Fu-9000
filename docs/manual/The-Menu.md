@@ -27,7 +27,7 @@
   case (`.BIN` from v0.3.5; before it, rename a `.BIN` cartridge dump to
   `.ROM`). Not `.COM` files, not hidden or system files. Up to 255 entries
   a folder. Also `.NES` (v0.3.22), `.GB`, `.GBC` and `.A26`
-  (v0.3.23), and `.SMS` (v0.3.29).
+  (v0.3.23), and `.SMS` (v0.3.29). And [music files](Music.md#the-files) (v0.4.1).
 
 ## Keys in the file list
 
@@ -79,6 +79,7 @@ and 4 aren't read).
 | `.TXT` | Opens the text reader ([Printer, Text and Videos](Printer-Text-and-Videos.md#the-text-reader)) |
 | `.A8V` | Plays the video ([Printer, Text and Videos](Printer-Text-and-Videos.md#videos)) |
 | `.NES` `.GB` `.GBC` `.A26` `.SMS` | Plays the NES, Game Boy, Atari 2600 or Master System game ([Games of Other Consoles](Console-Games.md)) |
+| `.SAP` `.SID` `.MOD` `.MP3` and the other music files | Plays the tune, then the folder's next ([Music](Music.md)) |
 
 ## Search
 

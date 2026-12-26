@@ -58,7 +58,7 @@ Plan 2 (`mos/`: SID, SAP, NSF, 16 Atari trackers' formats) is on the user's cart
 PT3, AY (`vgm/`, `ay/`; KSS built in but without a name: no real file). SPC (`spc/`), MP3 (`mp3/`), the Mega Drive's YM2612 and the SN76489 for VGM/VGZ (`vgm/fm.c`). All formats of the plan are in, tested and on the cart; the user, 2026-12-26: "Everything seems to work fine": settled, no retest. The release papers are done; next: the push.
 Heavy runs on the bench machines, not on this PC (the user, 2026-12-25).
 
-**On the user's cart since 2026-12-26, morning, by their word ("flash and copy over test files"):** v0.4.1 of commit 2977881 (md5 9227d75b, `.superpowers/v0.4.1-2977881.uf2`): every format. `\MUSIC` has 126 files,
+**On the user's cart since 2026-12-26, morning, by their word ("flash and copy over test files"):** v0.4.1 of commit 2977881 (md5 9227d75b, `.superpowers/v0.4.1-2977881.uf2`): every format. `\MUSIC` has 126 files (two of them can't play: `Synth-a-sysmic.med` and `march of wonders.med` are MED 4, which the player refuses),
 41 of them the new formats' (`.superpowers/cart-music-new/`; no MP3); `CARTS\TYPES` (21 test cartridges, in the backup below) went off for them. The user, the same day: "Everything seems to work fine". Before it:
 from 01:10 v0.4.1 of commit 93220e3 (md5 c4e33068): trackers, SID, SAP, NSF. `\MUSIC` has 85 files (all kinds that build plays), `\1 TEST\5200` the four stills; `BIGTEST` went off for it. The whole
 cart before that: `.superpowers/cart-backup/2026-12-26/`. **SPC and MP3 are in since too**: SPC checked on seven real tunes the user let be downloaded (2026-12-26; `.superpowers/sdd/2026-12-25-music/tmp/spc/`), MP3 by [plan 5](superpowers/plans/2026-12-26-music-5-mp3.md) ("Add native pico arm mp3 support").
@@ -192,7 +192,7 @@ All three have the drive name `A8-PICOCART`. **A new yes for every flash**; the 
 | Cart | State |
 |---|---|
 | **3** (volume 562177BD) | **v0.4** since 2026-12-25, 255 files, the list in `1 TEST\TESTS.TXT`. Before it: Mean Hamster's HamsterOS firmware 1.6.35 (back with their `A8Pico-Factory-1.6.35.uf2`); its files are in `.superpowers/cart3-2026-12-25` |
-| **2nd** (volume 56217749; the user's or the test one of 2026-12-24) | **v0.4** since 2026-12-25, 255 files |
+| **2nd** (volume 56217749; the user's or the test one of 2026-12-24) | **v0.4.1** (md5 9227d75b) since 2026-12-26, on the user's word. `\MUSIC` has one tune of each type, 36 files (`.superpowers/cart2-music/`), an `.MP3` and an `.AY` among them; `CARTS\TYPES` went off for them. All of it before: `.superpowers/cart-backup/2026-12-26-cart2/` |
 | The remaining one | v0.3.32 since 2026-12-24 |
 
 ## Where things are

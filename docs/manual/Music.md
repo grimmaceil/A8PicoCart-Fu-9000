@@ -20,7 +20,7 @@ first: a folder of tunes is a playlist.
 | `P` | Pause, and on again |
 | `Esc` | Back to the menu, in the same folder |
 
-RESET and the cart's button do what they do in a [console's game](Console-Games.md).
+RESET and the cart's button do what they do in a [console's game](Console-Games.md). Remember doesn't keep a tune.
 
 ## The pictures
 
@@ -55,15 +55,20 @@ kind of file with the tune's number and the time.
 - An Amiga's names work too: `mod.name`, `med.name`, `ahx.name`.
 - A file may have up to 2 MB, an `.MP3` up to 8 MB.
 - **Not played:** packed Amiga modules (PowerPacker and the like: unpack them
-  on a PC first). In an `.S3M` the AdLib instruments are silent.
+  on a PC first), and `.MED` files older than OctaMED's MMD0 (MED 2 to 4:
+  `Not a module`). In an `.S3M` the AdLib instruments are silent.
   `.NSF` files for a cartridge with a sound chip of its own, and C64 tunes in
-  BASIC. Of a tune for two or three SIDs only the first is heard.
+  BASIC. Of a tune for two or three SIDs only the first is heard. A `.PT3` for
+  more than one chip, `.YM` files with samples (Digimix, YM Tracker), and a
+  `.VGM` or `.VGZ` for two chips of a kind.
   MP2, and MP3 in the rare "free format". A Mega Drive's `.VGZ` with sampled
   drums or voices: unpack it on a PC first (it is a gzip file) and name it `.VGM`.
 - An `.MD1` or `.MD2` takes its samples from the `.D15` or `.D8` of the same
   name beside it; without that file it plays without them.
 - A file the cart can't play is passed over when it is the next in the folder;
-  picked in the menu, it says why.
+  picked in the menu, it says why ([Messages](Troubleshooting.md#messages)).
+
+Whose work the players are, with links: [Credits](Credits.md#the-music-player).
 
 A tune with no known length plays for 3 minutes; 3 seconds of silence end one
 too.

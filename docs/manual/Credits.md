@@ -53,6 +53,26 @@ From the original A8PicoCart manual (revision 3, 30/9/2023):
 Whose work the NES, Game Boy, Atari 2600 and Master System emulators are, with links:
 [Games of Other Consoles](Console-Games.md#credits-and-links).
 
+## The music player
+
+The session, the pictures and the glue by grimmaceil, developed with Claude (Anthropic). What plays each kind of file
+stands on:
+
+- `.MOD`, `.MED`, `.S3M`, `.XM`, `.IT`: [libxmp](https://github.com/libxmp/libxmp) by Claudio Matsuoka and Hipolito Carraro Jr.
+- `.AHX`, `.HVL`: [Hively Tracker](https://github.com/pete-gordon/hivelytracker) by Pete Gordon.
+- `.SAP`, the Atari trackers' files, `.NSF`: [ASAP](https://github.com/pfusik/asap) by Piotr Fusik.
+- `.SID`: cRSID by Hermit (Mihaly Horvath), by way of [Rockbox](https://github.com/Rockbox/rockbox).
+- `.YM`, `.VTX`, `.AY`, the Atari ST's `.VGZ`: [AtariAudio](https://github.com/arnaud-carre/AtariAudio) by Arnaud Carré; the Z80 after
+  [A8Pico-CPM](https://github.com/JuergenLeber/A8Pico-CPM) by Juergen Leber.
+- `.PT3`: [pt3player](https://github.com/Volutar/pt3player) by Volutar, after Sergey Bulba.
+- `.GBS`: the Game Boy's credits ([Games of Other Consoles](Console-Games.md#credits-and-links)).
+- `.SPC`: [snes_spc](https://github.com/blarggs-audio-libraries/snes_spc) by Shay Green.
+- The Mega Drive's `.VGM`: written after MAME's `fm.cpp` (Jarek Burczynski, Tatsuyuki Satoh), in [libvgm](https://github.com/ValleyBell/libvgm).
+- `.MP3`: [minimp3](https://github.com/lieff/minimp3) by lieff.
+- The text under the pictures: [font8x8](https://github.com/dhepper/font8x8) by Daniel Hepper.
+
+Each one's terms: [NOTICE](https://github.com/grimmaceil/A8PicoCart-Fu-9000/blob/main/NOTICE), section 11.
+
 ## Software the firmware and tools use
 
 - [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) 1.5.1

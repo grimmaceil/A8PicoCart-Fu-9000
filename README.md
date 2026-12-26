@@ -466,6 +466,7 @@ From v0.2.23 or later, flashing is enough: the files stay.
   files, so a print can be read on the Atari.
 - **Videos (`.A8V`)**: see [Videos](#videos) below.
 - **Games of other consoles**: [their keys](#games-of-other-consoles), above.
+- **Music**: [what plays](#music), above; [the keys](docs/manual/Music.md#keys).
 - **Remember: key R.** With REMEMBER on, the cart starts by itself, after
   a power-on, what was started last, with the same drive list and
   switches. The cart's button forgets it.
