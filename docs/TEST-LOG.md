@@ -63,7 +63,7 @@ it uses the envelopes' SSG-EG shapes, which aren't in. No real Master System tun
 made-up games' sound and pictures as before.
 
 The build with both: 117 simulated video and music sessions on the three bench machines, 0 unexpected (6 min 43 s); ram_only, stack_room and the PC suite pass (289 s).
-That build is commit `2977881`, md5 `9227d75b`, **not flashed.** Bench `sim`: 532 runs, 2 unexpected, both `nestest`, which didn't know that the menu lists a `.NSF` now; put right (4d0b221), its four
+That build is commit `2977881`, md5 `9227d75b`, **on the user's cart since the morning of 2026-12-26**, all its files the same after the flash; not tried on an Atari yet. Bench `sim`: 532 runs, 2 unexpected, both `nestest`, which didn't know that the menu lists a `.NSF` now; put right (4d0b221), its four
 runs as they must be. `altirra`: 18 cases ran out of wall clock on hal9000 (its known hang at the start), the same 18 on this PC all pass, the rest pass there.
 
 ## v0.4: the release, v0.3.36 under its name

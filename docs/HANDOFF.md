@@ -54,12 +54,13 @@ remember to remove it in the next release."
 **The music player, where it stands (2026-12-25):** design [spec](superpowers/specs/2026-12-25-music-player-design.md), plan 1 of 4 [here](superpowers/plans/2026-12-25-music-1-player-and-trackers.md) (logs out,
 player, pictures, MOD/MED/S3M/XM/IT/AHX). Done and committed: items 1 to 3 of the list above (v0.4.1's base: logs, prompt and clock line out; gates passed, not flashed), the third player `mplayer`, `music.h`, the session (`music.c`), the pictures (`vis.c`), the trackers (`trk/`): plan 1 but for the release build.
 Plan 2 (`mos/`: SID, SAP, NSF, 16 Atari trackers' formats) is on the user's cart ("really cool. seems to work fine"). In since, on the branch only: GBS (`gbs/`), VGZ/VGM of the Atari ST, YM, VTX,
-PT3, AY (`vgm/`, `ay/`; KSS built in but without a name: no real file). SPC (`spc/`), MP3 (`mp3/`), the Mega Drive's YM2612 and the SN76489 for VGM/VGZ (`vgm/fm.c`). All formats of the plan are in; next: the release build, and the question for the flash.
-The build on the cart takes a tune's kind from its 8.3 name: `.psid`, `.rsid` and `mod.x` don't play there (cured in 68ba1d7).
+PT3, AY (`vgm/`, `ay/`; KSS built in but without a name: no real file). SPC (`spc/`), MP3 (`mp3/`), the Mega Drive's YM2612 and the SN76489 for VGM/VGZ (`vgm/fm.c`). All formats of the plan are in, tested and on the cart; next: the user's word on them, then the release papers and the question for the push.
 Heavy runs on the bench machines, not on this PC (the user, 2026-12-25).
 
-**On the user's cart since 2026-12-26, 01:10, by their word:** v0.4.1 of commit 93220e3 (md5 c4e33068): trackers, SID, SAP, NSF. `\MUSIC` has 85 files (all kinds that build plays), `\1 TEST\5200` the four stills; `BIGTEST` went off for it. The whole
-cart before that: `.superpowers/cart-backup/2026-12-26/`. **SPC and MP3 are in since too (not on the cart)**: SPC checked on seven real tunes the user let be downloaded (2026-12-26; `.superpowers/sdd/2026-12-25-music/tmp/spc/`), MP3 by [plan 5](superpowers/plans/2026-12-26-music-5-mp3.md) ("Add native pico arm mp3 support").
+**On the user's cart since 2026-12-26, morning, by their word ("flash and copy over test files"):** v0.4.1 of commit 2977881 (md5 9227d75b, `.superpowers/v0.4.1-2977881.uf2`): every format. `\MUSIC` has 126 files,
+41 of them the new formats' (`.superpowers/cart-music-new/`; no MP3); `CARTS\TYPES` (21 test cartridges, in the backup below) went off for them. Not tried on an Atari yet. Before it:
+from 01:10 v0.4.1 of commit 93220e3 (md5 c4e33068): trackers, SID, SAP, NSF. `\MUSIC` has 85 files (all kinds that build plays), `\1 TEST\5200` the four stills; `BIGTEST` went off for it. The whole
+cart before that: `.superpowers/cart-backup/2026-12-26/`. **SPC and MP3 are in since too**: SPC checked on seven real tunes the user let be downloaded (2026-12-26; `.superpowers/sdd/2026-12-25-music/tmp/spc/`), MP3 by [plan 5](superpowers/plans/2026-12-26-music-5-mp3.md) ("Add native pico arm mp3 support").
 
 **After it: Atari 5200 games, passthru** (the user, 2026-12-25: "the same as the a8 but they remapped the memory"; "emulate it passthru and use more screen modes, sound
 maybe do more directly on the machine"). The study is done (`.superpowers/sdd/2026-12-25-a5200/`: `research-*.md`, `check-bus.md`, `check-judge.md`): **the Pico runs the game's 6502; the Atari's
@@ -89,8 +90,6 @@ Saved up while they are away; ask them together when they are at the PC.
 1. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 2. One clock for the whole cart: is [the design](superpowers/specs/2026-12-24-one-clock-design.md) right?
 3. The 5200 stills on the 800 and the 800XL (the item above): copy the four `.car` files to the cart, start each, compare with its picture: the same, and steady for a minute?
-4. May v0.4.1 of commit 2977881 (md5 9227d75b, `.superpowers/v0.4.1-2977881.uf2`: MP3, SPC, GBS, the ST's, Spectrum's and Sega's, the long names cured) go on the cart, and the 41 tunes of
-   `.superpowers/cart-music-new/` into `\MUSIC`? Tested: PC suite, `video` 117 runs, 0 unexpected; `sim` and `altirra` clean too (TEST-LOG). The cart wasn't attached to the PC at 03:25.
 
 **Sessions start in `source\A8PicoCart-NES`:** the user's remote can't change folders. That folder's `CLAUDE.md` points here; every command begins with
 a `cd` to this folder.
