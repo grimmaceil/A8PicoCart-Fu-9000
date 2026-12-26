@@ -55,6 +55,12 @@ __pycache__/
 
 # a8video: the converter scripts' Python environment
 /tools/a8video/.venv/
+
+# sndh2vgz: the compiler's output; tunes and what is made from them
+/tools/sndh2vgz/build/
+*.sndh
+*.vgz
+
 /tests/sim/flashfs-fam.img
 /tests/sim/flashfs-4m.img
 /tests/sim/flashfs-pick.img
