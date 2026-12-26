@@ -1,6 +1,6 @@
 # Firmware
 
-The releases only: v0.4 is the newest. Older ones are in the repository's tags (`v0.3`, `v0.2.2`).
+The releases only: v0.4.1 is the newest. Older ones are in the repository's tags (`v0.4`, `v0.3`, `v0.2.2`).
 
 **WARNING, Atari 800: never put this cart in the 800's RIGHT slot.** The right slot puts the 800's 5V clock (Ø2) on the pin where the cart's Pico drives RD4, a 3.3V pin wired straight to the cartridge edge: the Pico gets fried. (Nothing works there anyway: the right slot has no $A000-$BFFF select, so no menu.) Use the LEFT slot only, and keep the right slot empty: a cartridge there ties RD4 to +5V, which can damage the Pico too.
 
@@ -25,7 +25,7 @@ is made again, so it has to be erased once.
 1. **Copy everything off the cart's drive** to the PC. (A file the old
    drive already damaged stays damaged in the copy: take a file you doubt
    from its original.)
-2. **Flash v0.4** ([Flashing](#flashing), steps 1-3, below; copy no files
+2. **Flash v0.4.1** ([Flashing](#flashing), steps 1-3, below; copy no files
    yet).
 3. **The flash reset:** put the cart in the Atari, hold the fire button on
    joystick 1 while switching the Atari on, then press `R` at
@@ -42,16 +42,24 @@ The firmware of A8PicoCart Fu 9000, a fork of Robin Edwards'
 Running on a 400/800 was just the beginning: [how it grew](../README.md).
 (The cart's USB drive keeps the original's name, `A8-PICOCART`.)
 
-## Release v0.4 (2026-12-25)
+## Release v0.4.1 (2026-12-26)
 
-Download [`a8_pico_cart-v0.4-e487c1ae.uf2`](a8_pico_cart-v0.4-e487c1ae.uf2)
-(md5 `e487c1aeabc74adcbe46ba6d0c9e648a`), the only firmware file here.
+Download [`a8_pico_cart-v0.4.1-9227d75b.uf2`](a8_pico_cart-v0.4.1-9227d75b.uf2)
+(md5 `9227d75bce864ccfbbd56f78a639d500`), the only firmware file here.
 
-v0.4 is test build v0.3.36 under its release name (the same code; only the
-version text and the build date differ), tried on the user's 800 and 800XL:
-everything works on both ([../README.md](../README.md#what-was-tested)).
+The very build tried on the user's Atari: "Everything seems to work fine"
+([../README.md](../README.md#what-was-tested)).
 
-What's new since v0.3:
+What's new since v0.4:
+
+- **music**: RETURN on a tune plays it, with pictures that move to it: the Atari's own, C64, Amiga,
+  Atari ST, Spectrum, PC and console tunes, and MP3 ([the files, the keys](../docs/manual/Music.md));
+- **Mr. Robot** starts without asking for RETURN;
+- the cart writes no log files any more (delete the old ones on USB: `/TIMING.TXT`, `/VIDTRACE.TXT`,
+  `/TAPE.TXT`, `/NESTIME.TXT`, `/GBTIME.TXT`, `/A26TIME.TXT`, `/SMSTIME.TXT`);
+- **Master System games**: hi-hats that were silent are heard.
+
+New in v0.4, since v0.3:
 
 - **cartridges**: a file is known by what is in it, `.BIN` files are listed, and a
   dump without a header gets a list of the types of its size. They run inside the flash
@@ -96,15 +104,15 @@ To make your own: [../tools/a8video/README.md](../tools/a8video/README.md).
    let go. A drive called `RPI-RP2` appears.
    - Already running this firmware? Then it goes without the button, and the
      case stays shut: [Flashing without BOOTSEL](#flashing-without-bootsel).
-3. **Copy the release's UF2, `a8_pico_cart-v0.4-e487c1ae.uf2`, to
+3. **Copy the release's UF2, `a8_pico_cart-v0.4.1-9227d75b.uf2`, to
    `RPI-RP2`.** The Pico restarts by itself and comes back as a drive
    called `A8-PICOCART`. Files already on the cart stay there: flashing
-   doesn't touch them. (Going from a build before v0.2.23 to v0.4, the
+   doesn't touch them. (Going from a build before v0.2.23 to v0.4.1, the
    drive must be made again once: the upgrade steps above, with the flash
    reset before any file goes back.)
 4. **Copy your files to `A8-PICOCART`**: `.CAR`, `.ROM`, `.BIN`, `.XEX`, `.ATR`,
    `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V`, and the consoles' `.NES`, `.GB`,
-   `.GBC`, `.A26` and `.SMS`, in folders if you like.
+   `.GBC`, `.A26` and `.SMS`, and music, in folders if you like.
 5. **Eject the drive before unplugging** (in Windows: right-click, Eject).
    The cart writes its file table a moment after the last copy; pulling it
    out too soon can lose files.
@@ -133,9 +141,9 @@ BOOTSEL as above: that always works.
 `B` to the cart's serial port (`/dev/ttyACM0` or `/dev/cu.usbmodem...`, any
 speed), copy the UF2 to `RPI-RP2`.
 
-To check the download: `certutil -hashfile a8_pico_cart-v0.4-e487c1ae.uf2 MD5`
-(Windows) or `md5sum a8_pico_cart-v0.4-e487c1ae.uf2` (Linux/macOS) should
-print `e487c1aeabc74adcbe46ba6d0c9e648a`.
+To check the download: `certutil -hashfile a8_pico_cart-v0.4.1-9227d75b.uf2 MD5`
+(Windows) or `md5sum a8_pico_cart-v0.4.1-9227d75b.uf2` (Linux/macOS) should
+print `9227d75bce864ccfbbd56f78a639d500`.
 
 ## Using it
 

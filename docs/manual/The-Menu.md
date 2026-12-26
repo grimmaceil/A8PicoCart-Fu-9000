@@ -6,7 +6,7 @@
 
 | Rows | What's there |
 |---|---|
-| 0-4 | The banner, with the firmware's version (`V0.4`) at its top left |
+| 0-4 | The banner, with the firmware's version (`V0.4.1`) at its top left |
 | 5-21 | The files: 17 to a page, folders first, then by name ([the type list](#the-type-list): its header on row 5, the types from row 6) |
 | 22 | The help line: `Ret=Run < >=Drive B=Back X=Boot Esc=Find` (`[Search results]` at its right after a search, `X=Boot Esc=Back` in [the type list](#the-type-list)) |
 | 23 | The switch line: `Option=BASIC P=PRINTER R=REMEMBER K=48K` |

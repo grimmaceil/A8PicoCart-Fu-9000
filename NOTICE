@@ -197,7 +197,7 @@ list.
 
 8. The firmware as a whole
 
-firmware/a8_pico_cart-v0.4-e487c1ae.uf2 is all of the above in one program (v0.3 and before: sections 1, 6 and 7 only). Building it and running it on your own cart asks for nothing.
+firmware/a8_pico_cart-v0.4.1-9227d75b.uf2 is all of the above and the music player (section 11) in one program (v0.3 and before: sections 1, 6 and 7 only; v0.4: no section 11). Building it and running it on your own cart asks for nothing.
 Where no licence is known, the author is credited and linked (section 1).
 Two things are open in the firmware file:
 

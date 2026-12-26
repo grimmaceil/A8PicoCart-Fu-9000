@@ -13,6 +13,7 @@ a 400/800, and that was just the beginning:**
 | 5 December, v0.2.2 (released) | On the XL/XE as on the 400/800: disks through the computer's own OS, ten in a list; a printer to files, a text reader, videos, Remember; cartridges over 128K. 48K for a 32K 400/800 |
 | 13 December, v0.3 (released) | One cartridge engine for all machines: 64 types, 2K to 4 MB. The USB drive no longer damages files |
 | 25 December, v0.4 (released) | Cartridge files known by what is in them, with a list to pick from; programs to 4 MB, tapes in two parts, videos on NTSC and PAL; a drive that outlives a power cut. And [games of four other consoles](#games-of-other-consoles) |
+| 26 December, v0.4.1 (released) | [Music](#music): the Atari's own, C64, Amiga, Atari ST, Spectrum, PC and console tunes, and MP3, with pictures that move to them |
 
 > **For the Atari, 400 to XE:** [64 cartridge types](#cartridges), 2K to 4 MB, 30 more than the
 > original; [disks, tapes and programs](#disks-tapes-and-programs); a printer, a text reader and
@@ -26,11 +27,18 @@ a 400/800, and that was just the beginning:**
 > follows below. Same PCB and purple Pico clone as the original: only the
 > firmware changes.
 >
-> **The release is v0.4** (2026-12-25):
-> [`firmware/a8_pico_cart-v0.4-e487c1ae.uf2`](firmware/a8_pico_cart-v0.4-e487c1ae.uf2),
-> md5 `e487c1aeabc74adcbe46ba6d0c9e648a`, the only firmware file in
+> **The release is v0.4.1** (2026-12-26):
+> [`firmware/a8_pico_cart-v0.4.1-9227d75b.uf2`](firmware/a8_pico_cart-v0.4.1-9227d75b.uf2),
+> md5 `9227d75bce864ccfbbd56f78a639d500`, the only firmware file in
 > [firmware/](firmware/README.md) (older releases: the repository's tags).
-> New since v0.3:
+> New since v0.4:
+>
+> - **Music:** RETURN on a tune plays it, with pictures that move to it: `.SAP`, `.SID`, `.MOD`, `.MED`, `.YM`, `.PT3`, `.NSF`,
+>   `.SPC`, `.MP3` and [many more](#music).
+> - **Mr. Robot** starts without asking for RETURN, and the cart writes no log files any more.
+> - **Master System games:** hi-hats that were silent are heard.
+>
+> New in v0.4, since v0.3:
 >
 > - **Cartridges:** a file goes by its CAR header whatever its name, `.BIN` is listed, and a dump
 >   without a header gets a list of the types of its size, the likeliest first. They run inside the
@@ -53,9 +61,9 @@ a 400/800, and that was just the beginning:**
 > plugging it into a PC by USB, and copy the UF2 to the `RPI-RP2` drive
 > that appears. The cart comes back as the `A8-PICOCART` drive: copy your
 > `.CAR`, `.ROM`, `.BIN`, `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files
-> and the consoles' `.NES`, `.GB`, `.GBC`, `.A26` and `.SMS` there, in folders if you like, and eject it before unplugging. **Coming
+> the consoles' `.NES`, `.GB`, `.GBC`, `.A26` and `.SMS`, and your music there, in folders if you like, and eject it before unplugging. **Coming
 > from v0.2.2, from upstream's firmware or from any build before v0.2.23,
-> take the [upgrade steps](#upgrading-to-v04) instead:** the drive is made
+> take the [upgrade steps](#upgrading-to-v041) instead:** the drive is made
 > again once before the files go back. Full steps and the md5 check:
 > [firmware/README.md](firmware/README.md); how to use it: [Using the Fu
 > 9000 firmware](#using-the-fu-9000-firmware).
@@ -64,7 +72,7 @@ a 400/800, and that was just the beginning:**
 
 ![The menu after power-on, on an 800XL](images/manual/menu-root.png)
 
-Everything below is in v0.4 and not in the original
+Everything below is in v0.4.1 and not in the original
 A8PicoCart (upstream's last firmware, 2023-10-29).
 
 ### The Atari 400 and 800
@@ -178,10 +186,12 @@ too, every feature below included.
 - **Remember** (`R`): after a power-on the cart starts by itself what was
   started last, with the same drive list and switches.
 
-### Music (v0.4.1, not released yet)
+### Music
 
 RETURN on a music file plays it, with pictures that move to it, and then the folder's next. On every Atari, 400 to XE,
 through POKEY's four volume registers, as the videos' sound.
+
+![The music player's pictures](images/manual/music.png)
 
 - **The Atari's own:** `.SAP` and the trackers' files (`.CMC`, `.TMC`, `.MPT`, `.RMT` and more).
 - **Other computers':** C64 (`.SID`), Amiga (`.MOD`, `.MED`, `.AHX`, `.HVL`), Atari ST (`.VGZ`, `.YM`; `.SNDH` through
@@ -225,7 +235,7 @@ keys, which cartridges play, and **whose work the emulators are, with links:
   full drive a write could land on another file's sector, without an
   error. The drive is now 30,600 sectors, and a write that finds no room
   fails with a write error on the PC. (This is why the drive must be made
-  again once when upgrading: [the steps](#upgrading-to-v04).)
+  again once when upgrading: [the steps](#upgrading-to-v041).)
 - A new drive gets the folders `/BASIC-ROM` and `/PRINTER`.
 
 ### Diagnostics
@@ -247,6 +257,9 @@ keys, which cartridges play, and **whose work the emulators are, with links:
   hardware result, the development guide: [docs/README.md](docs/README.md).
 
 ## What was tested
+
+**v0.4.1** on the user's Atari, 2026-12-26, with 126 tunes on the cart (no `.MP3` or `.AY` among them): "Everything seems to
+work fine". Its simulated sessions, 117 of video and music and 532 of cartridges, and the 209 Altirra cases pass.
 
 **v0.4** on the user's 800 (OS rev. B NTSC) and 800XL (64K, XL OS rev. 2), 2026-12-25: **everything tried
 works on both machines**: Mr. Robot, a cartridge, a video, a console's game, a
@@ -391,11 +404,11 @@ attribution list is under [Credits](#credits) below.
 
 ## Using the Fu 9000 firmware
 
-How to use what the fork adds, as of v0.4. The full manual, with every
+How to use what the fork adds, as of v0.4.1. The full manual, with every
 key, the screens and every message: [docs/manual/](docs/manual/README.md)
 (also as [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf)).
 
-### Upgrading to v0.4
+### Upgrading to v0.4.1
 
 From v0.2.2, from upstream's own firmware, or from any build before
 v0.2.23 (their drive has 30,716 sectors; v0.3's and later ones 30,600), the drive
@@ -404,7 +417,7 @@ must be made again once:
 1. **Copy everything off the cart's drive** to the PC. (A file the old
    drive already damaged stays damaged in the copy: take a file you doubt
    from its original.)
-2. **Flash** v0.4 ([firmware/README.md](firmware/README.md), "Flashing",
+2. **Flash** v0.4.1 ([firmware/README.md](firmware/README.md), "Flashing",
    steps 1-3; copy no files yet).
 3. **The flash reset:** with the cart in the Atari, hold fire on joystick 1
    while switching the Atari on, then press `R` at `Reset flash memory?`.
@@ -486,7 +499,7 @@ From v0.2.23 or later, flashing is enough: the files stay.
   picked, with no list.
 - **The drive** is 30,600 sectors from v0.2.23 (the fix for upstream's
   flash layer): after flashing over an older build it must be made again
-  once, by the [upgrade steps](#upgrading-to-v04). Until then a
+  once, by the [upgrade steps](#upgrading-to-v041). Until then a
   write that finds no room fails (a write error on the PC) and never lands
   on another file.
 - **A 400/800 with 32K gets 48K by itself.** If the menu finds no RAM at
@@ -646,6 +659,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * 24 Dec 2026 - (Fu 9000) v0.3.29: Sega Master System games (`.SMS`) from the menu, in 16 greys; `Z` in a NES or Master System game shows all 256 columns two to one (the aspect view).
 * 25 Dec 2026 - (Fu 9000) v0.3.30 to v0.3.36: cartridges run at 214 MHz with the flash inside its limit, an hour of the hardest memory test without an error; the drive outlives a power cut; tapes in two parts, without the wait for a leader; Mr. Robot (an old ESC no longer pauses it, and a fast disk load leaves a program its deferred VBI); SPACE is player 2's button 2 and `S` swaps the joystick ports in the consoles' games.
 * 25 Dec 2026 - (Fu 9000) Release v0.4: v0.3.36 under its release name. NES, Game Boy, Atari 2600 and Master System games, and everything since v0.3 above.
+* 26 Dec 2026 - (Fu 9000) Release v0.4.1: a music player with pictures (SAP and the Atari trackers, SID, MOD, MED, AHX, HVL, S3M, XM, IT, YM, VGM, PT3, AY, VTX, NSF, GBS, SPC, MP3; SNDH through `tools/sndh2vgz` on a PC); Mr. Robot without the RETURN prompt; no log files; the Master System's fastest noise (hi-hats) heard.
 
 ## Credits
 

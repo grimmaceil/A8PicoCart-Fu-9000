@@ -28,6 +28,8 @@ Six, in fire's order: an **equalizer**, **flowing colour**, **flying
 toasters**, a **scope** for each voice, **diamonds** after the Atari Video
 Music of 1977, and one to find out for yourself.
 
+![The pictures, the sixth left out](../../images/manual/music.png)
+
 Seven sets of colours: Atari, rainbow, fire, ice, C64, glow and grey. They
 change by themselves after 64 beats; `C` changes them at once.
 

@@ -8,7 +8,7 @@ In this order, before switching off:
 2. **Press RESET on the Atari, twice.** The menu comes back.
 3. Only if it still doesn't: **switch the Atari off and on.**
 
-## Known issues and limits (v0.4)
+## Known issues and limits (v0.4.1)
 
 - **Atari 800: the cart in the right slot fries the Pico.** Left slot only:
   [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge-slot).
@@ -28,6 +28,8 @@ In this order, before switching off:
   made for the other standard has close colours, not true ones. The player
   has run on an NTSC 800 and 800XL, not yet on a PAL, mixed or SECAM Atari
   (its simulations pass) ([Videos](Printer-Text-and-Videos.md#videos)).
+- **Music:** what isn't played, and what sounds a little different:
+  [Music](Music.md#the-files).
 - **The cart's button on a 400/800 with less than 48K** can lock a game up
   until the Atari is switched off and on:
   [The Atari 400 and 800](Atari-400-and-800.md#the-carts-button).
@@ -35,7 +37,7 @@ In this order, before switching off:
   switch line "the second row from the bottom": it is the bottom row. (The
   cart writes the file only when it's missing: delete it on USB for the
   new one.)
-- What v0.4 was tested on: the developer's 800 and 800XL (both NTSC). A user runs v0.3 on a 48K Atari 400: everything
+- What v0.4 and v0.4.1 were tested on: the developer's 800 and 800XL (both NTSC). A user runs v0.3 on a 48K Atari 400: everything
   they tried works. An XE: v0.2.2 was reported working, nothing since.
 
 ## Messages

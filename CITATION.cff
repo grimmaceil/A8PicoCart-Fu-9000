@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: >-
   A8PicoCart Fu 9000 is a fork of Robin Edwards' A8PicoCart. It began with
   Atari 400/800 support and went on to one cartridge engine for every Atari
-  8-bit computer, disks, a printer and videos, and games of four
+  8-bit computer, disks, a printer, videos and music, and games of four
   consoles. If you refer to it, please cite this fork and the original
   A8PicoCart below.
 title: "A8PicoCart Fu 9000: a multi-cart for the Atari 400, 800, XL and XE"
@@ -13,8 +13,8 @@ authors:
     family-names: Edwards
     alias: electrotrains
 repository-code: "https://github.com/grimmaceil/A8PicoCart-Fu-9000"
-version: "0.4"
-date-released: "2026-12-25"
+version: "0.4.1"
+date-released: "2026-12-26"
 keywords:
   - Atari 8-bit
   - Atari 400
@@ -36,6 +36,8 @@ notes: >-
   Sega Master System (from v0.3.29): this fork's code, its Z80 in
   the shape of A8Pico-CPM's (MIT), the rest written after reading PiSMS and
   Gearsystem (GPL version 3).
+  The music player (from v0.4.1) stands on libxmp, Hively Tracker, ASAP,
+  cRSID, AtariAudio, pt3player, snes_spc and minimp3 (NOTICE, section 11).
   Way of working: Superpowers by Jesse Vincent (obra), MIT.
   Whose work is where, and on what terms: NOTICE.
 references:
@@ -230,6 +232,81 @@ references:
         family-names: MacDonald
     url: "https://www.smspower.org/forums/8161-SMSDisplayTiming"
     notes: "And his VDP document, https://www.smspower.org/uploads/Development/msvdp-20021112.txt."
+  - type: software
+    title: "libxmp"
+    authors:
+      - name: "Claudio Matsuoka"
+      - name: "Hipolito Carraro Jr"
+    repository-code: "https://github.com/libxmp/libxmp"
+    commit: 5c63c2f7
+    license: MIT
+    notes: "The music player: MOD, MED, S3M, XM and IT (trk/UPSTREAM.md)."
+  - type: software
+    title: "Hively Tracker"
+    authors:
+      - name: "Pete Gordon"
+    repository-code: "https://github.com/pete-gordon/hivelytracker"
+    commit: f393ca7c
+    license: BSD-3-Clause
+    notes: "AHX and HVL."
+  - type: software
+    title: "ASAP"
+    authors:
+      - name: "Piotr Fusik"
+    repository-code: "https://github.com/pfusik/asap"
+    commit: 466f966
+    license: GPL-2.0-or-later
+    notes: "SAP, NSF, SID: the 6502, POKEY's rules, the Atari trackers' players (mos/UPSTREAM.md)."
+  - type: software
+    title: "cRSID, in Rockbox"
+    authors:
+      - name: "Hermit (Mihaly Horvath)"
+    repository-code: "https://github.com/Rockbox/rockbox"
+    commit: a1cae5c
+    license: WTFPL
+    notes: "The SID's tables and filter."
+  - type: software
+    title: "AtariAudio"
+    authors:
+      - name: "Arnaud Carré"
+    repository-code: "https://github.com/arnaud-carre/AtariAudio"
+    commit: c05942f
+    license: MIT
+    notes: "The YM2149's rules and mix, YM files (ay/UPSTREAM.md); tools/sndh2vgz."
+  - type: software
+    title: "pt3player"
+    authors:
+      - name: "Volutar"
+    repository-code: "https://github.com/Volutar/pt3player"
+    commit: aaa5c32
+    license: MIT
+    notes: "PT3."
+  - type: software
+    title: "libvgm (its copy of MAME's fm.cpp)"
+    authors:
+      - name: "Jarek Burczynski"
+      - name: "Tatsuyuki Satoh"
+      - name: "Valley Bell"
+    repository-code: "https://github.com/ValleyBell/libvgm"
+    commit: faa326b
+    license: GPL-2.0-or-later
+    notes: "What a YM2612 does; read before vgm/fm.c was written (vgm/UPSTREAM.md)."
+  - type: software
+    title: "snes_spc"
+    authors:
+      - name: "Shay Green"
+    repository-code: "https://github.com/blarggs-audio-libraries/snes_spc"
+    commit: ec8ee2b
+    license: LGPL-2.1-or-later
+    notes: "SPC (spc/UPSTREAM.md)."
+  - type: software
+    title: "minimp3"
+    authors:
+      - name: "lieff"
+    repository-code: "https://github.com/lieff/minimp3"
+    commit: 43ca0d8
+    license: CC0-1.0
+    notes: "MP3 (mp3/UPSTREAM.md)."
   - type: manual
     title: "Atari 400/800 Home Computer Field Service Manual, FD100001 rev 02"
     authors:

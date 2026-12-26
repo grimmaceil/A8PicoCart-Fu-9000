@@ -1,13 +1,14 @@
 # Hand-off: where A8PicoCart Fu 9000 stands
 
 **Start a session here.** One page, kept current: what was true once goes to
-[history/](history/README.md). Last updated 2026-12-25.
+[history/](history/README.md). Last updated 2026-12-26.
 
 | | |
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-25** as `main`, tag and release `v0.4`, on the user's word |
 | The release | **v0.4**, firmware commit `5374042`, UF2 `firmware/a8_pico_cart-v0.4-e487c1ae.uf2` (md5 `e487c1aeabc74adcbe46ba6d0c9e648a`): v0.3.36 under its release name |
-| Tested | **Passed by the user on the 800 and the 800XL (2026-12-25)**: Mr. Robot, a cartridge, a console's game, a video, a tape in two parts, paddles swapped by `S`. The suites: [TEST-LOG.md](TEST-LOG.md). Bank 3's RAM too (the user, 2026-12-25: "works fine in v0.4"): settled |
+| The next one, ready | **v0.4.1**, firmware commit `2977881`, UF2 `firmware/a8_pico_cart-v0.4.1-9227d75b.uf2` (md5 `9227d75bce864ccfbbd56f78a639d500`), the very build on the user's cart; the user, 2026-12-26: "Everything seems to work fine" (which machine: not said). Its papers are committed here; **the push waits for the user's word** |
+| Tested, v0.4 | **Passed by the user on the 800 and the 800XL (2026-12-25)**: Mr. Robot, a cartridge, a console's game, a video, a tape in two parts, paddles swapped by `S`. The suites: [TEST-LOG.md](TEST-LOG.md). Bank 3's RAM too (the user, 2026-12-25: "works fine in v0.4"): settled |
 | Next | [The next release](#the-next-release); [what the push left](#the-push) |
 
 ## The push
@@ -20,7 +21,7 @@ where it is). `gh` here defaults to Robin's repository: always `-R grimmaceil/A8
    Both are said in [NOTICE](../NOTICE), section 8.
 2. The sample video is a clip of others', without a licence: the user knows and published it.
 
-The manual's menu pictures come from the real menu program in Altirra: `.superpowers/tools-2026-12-24/shots/` (`shots.py`, then `conv.py`).
+The manual's menu pictures come from the real menu program in Altirra: `.superpowers/tools-2026-12-24/shots/` (`shots.py`, then `conv.py`); the music player's from `tools/mkmusicshot.py`. A release's new version goes into them with `tools/mkmenupics.py`.
 
 ## The next release
 
@@ -54,11 +55,11 @@ remember to remove it in the next release."
 **The music player, where it stands (2026-12-25):** design [spec](superpowers/specs/2026-12-25-music-player-design.md), plan 1 of 4 [here](superpowers/plans/2026-12-25-music-1-player-and-trackers.md) (logs out,
 player, pictures, MOD/MED/S3M/XM/IT/AHX). Done and committed: items 1 to 3 of the list above (v0.4.1's base: logs, prompt and clock line out; gates passed, not flashed), the third player `mplayer`, `music.h`, the session (`music.c`), the pictures (`vis.c`), the trackers (`trk/`): plan 1 but for the release build.
 Plan 2 (`mos/`: SID, SAP, NSF, 16 Atari trackers' formats) is on the user's cart ("really cool. seems to work fine"). In since, on the branch only: GBS (`gbs/`), VGZ/VGM of the Atari ST, YM, VTX,
-PT3, AY (`vgm/`, `ay/`; KSS built in but without a name: no real file). SPC (`spc/`), MP3 (`mp3/`), the Mega Drive's YM2612 and the SN76489 for VGM/VGZ (`vgm/fm.c`). All formats of the plan are in, tested and on the cart; next: the user's word on them, then the release papers and the question for the push.
+PT3, AY (`vgm/`, `ay/`; KSS built in but without a name: no real file). SPC (`spc/`), MP3 (`mp3/`), the Mega Drive's YM2612 and the SN76489 for VGM/VGZ (`vgm/fm.c`). All formats of the plan are in, tested and on the cart; the user, 2026-12-26: "Everything seems to work fine": settled, no retest. The release papers are done; next: the push.
 Heavy runs on the bench machines, not on this PC (the user, 2026-12-25).
 
 **On the user's cart since 2026-12-26, morning, by their word ("flash and copy over test files"):** v0.4.1 of commit 2977881 (md5 9227d75b, `.superpowers/v0.4.1-2977881.uf2`): every format. `\MUSIC` has 126 files,
-41 of them the new formats' (`.superpowers/cart-music-new/`; no MP3); `CARTS\TYPES` (21 test cartridges, in the backup below) went off for them. Not tried on an Atari yet. Before it:
+41 of them the new formats' (`.superpowers/cart-music-new/`; no MP3); `CARTS\TYPES` (21 test cartridges, in the backup below) went off for them. The user, the same day: "Everything seems to work fine". Before it:
 from 01:10 v0.4.1 of commit 93220e3 (md5 c4e33068): trackers, SID, SAP, NSF. `\MUSIC` has 85 files (all kinds that build plays), `\1 TEST\5200` the four stills; `BIGTEST` went off for it. The whole
 cart before that: `.superpowers/cart-backup/2026-12-26/`. **SPC and MP3 are in since too**: SPC checked on seven real tunes the user let be downloaded (2026-12-26; `.superpowers/sdd/2026-12-25-music/tmp/spc/`), MP3 by [plan 5](superpowers/plans/2026-12-26-music-5-mp3.md) ("Add native pico arm mp3 support").
 

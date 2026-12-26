@@ -3,7 +3,7 @@
 > **WARNING, Atari 800: never put this cart in the 800's RIGHT slot.** The right slot puts the 800's 5V clock (Ø2) on the pin where the cart's Pico drives RD4, a 3.3V pin wired straight to the cartridge edge: the Pico gets fried. (Nothing works there anyway: the right slot has no $A000-$BFFF select, so no menu.) Use the LEFT slot only, and keep the right slot empty: a cartridge there ties RD4 to +5V, which can damage the Pico too.
 
 A8PicoCart Fu 9000 is a cartridge for the **Atari 400, 800, XL and XE**: a
-multi-cart, disk drive, cassette player, printer and video player in one,
+multi-cart, disk drive, cassette player, printer, video and music player in one,
 on a purple Raspberry Pi Pico clone. It is a fork of Robin Edwards'
 [A8PicoCart](https://github.com/robinhedwards/A8PicoCart): the same PCB,
 case and Pico, with new firmware.
@@ -13,9 +13,9 @@ the beginning.** Everything below works on an XL/XE too.
 
 ![The menu](../../images/manual/menu-root.png)
 
-**The current release is v0.4** (25 December 2026):
+**The current release is v0.4.1** (26 December 2026):
 [download the firmware](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/firmware)
-(`a8_pico_cart-v0.4-e487c1ae.uf2`). These pages are its manual; the same pages make
+(`a8_pico_cart-v0.4.1-9227d75b.uf2`). These pages are its manual; the same pages make
 `A8PicoCart Manual.pdf` in the repository.
 
 ## What it does
@@ -36,6 +36,16 @@ the beginning.** Everything below works on an XL/XE too.
   ([The Atari 400 and 800](Atari-400-and-800.md)).
 - **Games of four other consoles**: NES, Game Boy, Atari 2600 and Sega Master System
   ([Games of Other Consoles](Console-Games.md)).
+- **Music**: the tunes of the Atari and of the other computers and consoles
+  of its time, and MP3, with pictures that move to them ([Music](Music.md)).
+
+## New in v0.4.1
+
+- **The music player** (tried; no `.MP3` or `.AY` was among the files).
+- **Mr. Robot** (a disk) starts without asking for RETURN (v0.4 asked).
+- **No log files** any more: the seven v0.4 wrote (`/TIMING.TXT`,
+  `/VIDTRACE.TXT`, `/TAPE.TXT` and four that end in `TIME.TXT`) can be deleted on USB.
+- **Master System games**: hi-hats that were silent are heard.
 
 ## New in v0.4
 
@@ -86,7 +96,7 @@ Atari has run it yet. In brackets the test build that had it first.
 - Bank 3 RAM under cartridges too, on a 32K 400/800.
 - The USB drive no longer damages files on a much-used, nearly full drive.
   **Coming from v0.2.2, the original firmware or a build before v0.2.23,
-  follow the [upgrade steps](USB-Drive-and-Firmware.md#upgrading-to-v04)**:
+  follow the [upgrade steps](USB-Drive-and-Firmware.md#upgrading-to-v041)**:
   the drive is made again once.
 - Street Fighter II (sf2) runs right on the XL/XE.
 

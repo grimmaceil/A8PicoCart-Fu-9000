@@ -19,7 +19,7 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
   [../tests/README.md](../tests/README.md) says what each checks. From v0.3.14 on `xl_identity` shows
   `feed_XEX_loader` DIFF, the cart's own feed: `engine_identity` against the build before pins it.
 
-## v0.4.1, in work: no logs, Mr. Robot without the prompt, a music player
+## v0.4.1: no logs, Mr. Robot without the prompt, a music player
 
 **On the user's cart since 2026-12-26, 01:10: the third build below, `c4e33068`,** with 83 tunes in `\MUSIC`; the user, the same night: "the player in v0.4.1 is really cool. seems to work fine" (which machine: not said). The base, commit `8a6fef6`, md5 `b05c3f4f` (the logs, the trace, the RETURN prompt and the clock line out): `run_tests`, the Game Boy, 2600 and Master System
 suites rc 0, `ram_only`, `stack_room`, `engine_identity` pass; bench: Altirra 209 cases, 190 on hal9000 and the 19 whose wall clock ran out there on this PC, all pass; `sim` 532 runs,
@@ -63,7 +63,7 @@ it uses the envelopes' SSG-EG shapes, which aren't in. No real Master System tun
 made-up games' sound and pictures as before.
 
 The build with both: 117 simulated video and music sessions on the three bench machines, 0 unexpected (6 min 43 s); ram_only, stack_room and the PC suite pass (289 s).
-That build is commit `2977881`, md5 `9227d75b`, **on the user's cart since the morning of 2026-12-26**, all its files the same after the flash; not tried on an Atari yet. Bench `sim`: 532 runs, 2 unexpected, both `nestest`, which didn't know that the menu lists a `.NSF` now; put right (4d0b221), its four
+That build is commit `2977881`, md5 `9227d75b`, **on the user's cart since the morning of 2026-12-26**, all its files the same after the flash. **The user, the same day: "Everything seems to work fine"** (which machine: not said; no `.MP3` or `.AY` was on the cart). It is the release's build. Bench `sim`: 532 runs, 2 unexpected, both `nestest`, which didn't know that the menu lists a `.NSF` now; put right (4d0b221), its four
 runs as they must be. `altirra`: 18 cases ran out of wall clock on hal9000 (its known hang at the start), the same 18 on this PC all pass, the rest pass there.
 
 ## v0.4: the release, v0.3.36 under its name
