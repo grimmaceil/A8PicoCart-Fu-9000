@@ -38,8 +38,10 @@ remember to remove it in the next release."
 4. **Game saves** for the NES, the Game Boy and the Master System (the user, 2026-12-24: "for all the consoles except 2600"): `NAME.SAV` beside
    the game, read at the start, written at `ESC` once core 1 is stopped.
 5. **A music player with visuals, v0.4.1** (the user, 2026-12-25): SID and MOD files, on the video's path (a level a scan line, 60 levels), pictures that move to
-   the music ("chroma", flying toasters, an equalizer, "surprise me"), palettes that change, in the Atari's own modes; other formats: suggestions asked for.
-   From well-known open source. State: the design is proposed, not approved; nothing built.
+   the music ("chroma", flying toasters, an equalizer, "surprise me"), palettes that change, in the Atari's own modes; from well-known open source.
+   Approved the same day, with "all the formats including Amiga and Atari formats. Popular 8 an 16 bit era". The logs come out first (a C64's 64K needs the
+   trace's room); game saves then go to v0.4.2. State: a study measures the formats, the display and the inputs: `.superpowers/sdd/2026-12-25-music/`
+   (`BRIEF.md`, `research-*.md`, `check-*.md`); then the spec, the plan, the build.
 6. Small ones from the reviews, each checked against the code first: Bruce Lee's ATX (CHKSUM one too low after the trap); a console game's start runs the
    cartridge's flash check for nothing, 1.3 s a MB; Klax's line; Master System 78BBB2EC; RESET inside an XEX (2 bytes); on the Game Boy and the 2600
    only the last key of a pause counts.
