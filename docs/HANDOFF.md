@@ -56,9 +56,16 @@ player, pictures, MOD/MED/S3M/XM/IT/AHX). Done and committed: items 1 to 3 of th
 Plan 2 (`mos/`: SID, SAP, NSF, 16 Atari trackers' formats) is wired in and in test. At work: plan 3 (YM, VGZ, PT3, AY, KSS; `tools/sndh2vgz` for SNDH). Then plan 4, not written yet
 (GBS, VGM, SPC), the release build, and the question for the flash. Heavy runs on the bench machines, not on this PC (the user, 2026-12-25). Nine tunes as WAV went to the user the same day, no word yet.
 
-**After it: Atari 5200 games** (the user, 2026-12-25: "the same as the a8 but they remapped the memory"; "emulate it passthru and use more screen modes, sound
-maybe do more directly on the machine"): the real ANTIC, GTIA and POKEY do the picture and the sound. A study runs: `.superpowers/sdd/2026-12-25-a5200/`
-(`BRIEF.md`; the game on the Pico with the real chips fed, against the game on the Atari itself, patched). Nothing built. 71 games on the NAS, read only.
+**After it: Atari 5200 games, passthru** (the user, 2026-12-25: "the same as the a8 but they remapped the memory"; "emulate it passthru and use more screen modes, sound
+maybe do more directly on the machine"). The study is done (`.superpowers/sdd/2026-12-25-a5200/`: `research-*.md`, `check-bus.md`, `check-judge.md`): **the Pico runs the game's 6502; the Atari's
+own 6502 does each GTIA, ANTIC and POKEY write at the game's cycle from a stream at $BE00, and ANTIC fetches from a window at $8000.** In PC models all 71 of the user's games run, 68 or 69 with
+99% of the fields right or more (Montezuma's Revenge 76-81%); at most 5.9 ms of core 0 (Bounty Bob 13.9); PAL and XL too. The other way, patched games on the Atari's own 6502, needs a list a game and fails for 8.
+Nothing of it ran on a real machine and no firmware is written.
+
+1. **First, stills on the real machines, no flash:** `.superpowers/sdd/2026-12-25-a5200/stills/`, four ordinary `.car` files with their pictures. Colours or players at another place in a line, or jumping, end the idea.
+2. Then the design; what the checks found belongs in it: core 1 puts `pg[30]`, `pg[31]` back at `$BFF6` (a late field jams the 6502 otherwise); the RAM under the window filled with `$AA` before the start (the button; on 32K the
+   button jams it as with any cartridge, so 48K isn't demanded); RESET and the start send every register again; `STA POTGO` a field; the inputs also between a game's writes (RealSports Baseball); -Os only,
+   2,048 bytes to spare; the way back to the menu through a loop in RAM; the field from line 248; Bounty Bob's bank copy faster.
 
 ## Settled: read before any talk of clocks
 
@@ -76,6 +83,7 @@ Saved up while they are away; ask them together when they are at the PC.
 
 1. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 2. One clock for the whole cart: is [the design](superpowers/specs/2026-12-24-one-clock-design.md) right?
+3. The 5200 stills on the 800 and the 800XL (the item above): copy the four `.car` files to the cart, start each, compare with its picture: the same, and steady for a minute?
 
 **Sessions start in `source\A8PicoCart-NES`:** the user's remote can't change folders. That folder's `CLAUDE.md` points here; every command begins with
 a `cd` to this folder.
