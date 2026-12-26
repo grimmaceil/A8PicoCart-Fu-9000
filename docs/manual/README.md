@@ -15,6 +15,7 @@ The user manual, chapter by chapter. The same pages, in this order, make
 - [Printer, Text and Videos](Printer-Text-and-Videos.md)
 - [The Atari 400 and 800](Atari-400-and-800.md)
 - [Games of Other Consoles](Console-Games.md)
+- [Music](Music.md)
 - [USB Drive and Firmware](USB-Drive-and-Firmware.md)
 - [Hardware](Hardware.md)
 - [Troubleshooting](Troubleshooting.md)

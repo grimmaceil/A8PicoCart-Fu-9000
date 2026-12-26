@@ -41,7 +41,7 @@ kind of file with the tune's number and the time.
 | Atari 400 to XE | `.SAP`, and the trackers' own files: `.CMC`, `.CM3`, `.CMR`, `.CMS`, `.DMC`, `.DLT`, `.FC`, `.MPT`, `.MPD`, `.MD1`, `.MD2`, `.RMT`, `.TMC`, `.TM8`, `.TM2` |
 | Commodore 64 | `.SID`, `.PSID`, `.RSID` |
 | Amiga | `.MOD` (4 to 16 channels), `.NST`, `.MED`, `.MMD0` to `.MMD3`, `.AHX`, `.THX`, `.HVL` |
-| Atari ST | `.VGZ`, `.VGM`, `.YM` (`.SNDH`: made into `.VGZ` on a PC first) |
+| Atari ST | `.VGZ`, `.VGM`, `.YM` (`.SNDH`: [made into `.VGZ` on a PC first](#atari-st-tunes-sndh)) |
 | Spectrum, Amstrad CPC | `.PT3`, `.AY`, `.VTX` |
 | PC | `.S3M`, `.XM`, `.IT` |
 | NES | `.NSF`, `.NSFE` |
@@ -60,6 +60,14 @@ kind of file with the tune's number and the time.
 
 A tune with no known length plays for 3 minutes; 3 seconds of silence end one
 too.
+
+## Atari ST tunes (SNDH)
+
+An `.SNDH` file is a program for the ST's 68000, which the cart doesn't have.
+`tools/sndh2vgz` runs it once on a Windows PC and writes down what reaches the
+ST's sound chip: drop `.sndh` files, or a folder of them, on `sndh2vgz.exe`,
+and copy the `.vgz` files that come beside them, one for each subtune, to the
+cart. How to make the program, and more: `tools/sndh2vgz/README.md`.
 
 ## The sound
 
