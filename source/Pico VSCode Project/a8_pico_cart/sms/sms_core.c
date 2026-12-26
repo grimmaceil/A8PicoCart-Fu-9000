@@ -235,7 +235,7 @@ static __attribute__((noinline)) void sprites(sms_t *s, uint32_t y)
 
 // ---- the sound: the PSG's four outputs over a line, each the part of it that it was high x its volume. A tick is 16 clocks, so 57 in 4 lines: 14, 14, 14, 15.
 // A channel's step comes after its period in ticks; the noise's after two of them, one of the 16-bit register whose lowest bit it plays. A tone of period 0 or 1
-// is high for good: samples are played by its volume. Full volume is 2,048, a third of nes_level's scale (NES_RAW_FULL); 2 dB a step
+// is high for good: samples are played by its volume; the noise it clocks is the fastest there is: hi-hats. Full volume is 2,048, a third of nes_level's scale (NES_RAW_FULL); 2 dB a step
 static const uint16_t att[16] = {2048, 1627, 1292, 1026, 815, 648, 514, 409, 325, 258, 205, 163, 129, 103, 82, 0};
 
 static __attribute__((noinline)) int psg(sms_t *s)
@@ -247,8 +247,11 @@ static __attribute__((noinline)) int psg(sms_t *s)
 		uint32_t p = c < 3 ? s->per[c] : (s->noise & 3) == 3 ? s->per[2] : 16u << (s->noise & 3);		// (the noise's 3: the third tone's)
 		int n = ticks, x = s->cnt[c];		// left of the line; to the next step
 		if (p < 2) {
-			sum += v * n;
-			continue;
+			if (c < 3) {
+				sum += v * n;
+				continue;
+			}
+			p = 1;
 		}
 		while (x <= n) {
 			n -= x;

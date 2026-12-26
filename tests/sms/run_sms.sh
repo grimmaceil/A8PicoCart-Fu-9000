@@ -136,6 +136,7 @@ made colours 90 7a00ba8e 79678a5d
 made sprites 90 97c492f9 79678a5d
 made keys 90 4590c87a 79678a5d "30:1=01 34:1=02 38:1=04 42:1=08 50:1=00 54:1=08 58:1=10 62:1=20 66:1=40 70:1=80 74:1=00 78:2=FF 82:2=00"
 made tone 160 d6fe9105 1db5cf18
+made hihat 30 98dc45fd 5c212a19
 made worst 240 0a2d8885 fcfe5a6d
 made split 90 53ab9bf2 79678a5d Z
 made tall 90 f4895b01 cd22e6dd Z

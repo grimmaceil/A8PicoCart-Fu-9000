@@ -18,6 +18,7 @@ gives (WANT, from the documents: the design's section 10) and the value the core
     sprites       8 and 9 on a line, two side by side, two that touch, two that do in the blank column 0, in frames drawn and not; which one is in
                   front, and behind what
     keys          every button of two pads (run_sms.sh presses them), PAUSE and its line, RESET, the region's levels, no FM
+    hihat         the noise at its fastest: clocked by a third tone of period 1, itself silent
     tone          the PSG: three tones, both noises, all at once, a period of 1 and with it the 16 volumes
     worst         for the speed gate, the dearest picture: every tile before the sprites, eight of them on every line at twice the size; under it a
                   loop that copies. (Over the gate, and in no game: with 224 lines 15.04 ms, no field late; with nothing but DAA, the dearest
@@ -359,6 +360,12 @@ stop:   jr stop
     data = b''.join(bytes((len(s) // 2,)) + bytes.fromhex(s) for _, s in steps)
     rom[0x2D00:0x2D00 + len(data)] = data
     save('tone', rom)
+
+    save('hihat', cart(32768, '''
+        say 2,1,THE NOISE BY TONE 2 AT PERIOD 1
+        ld a,$C1 : out ($7F),a : xor a : out ($7F),a : ld a,$E7 : out ($7F),a : ld a,$F0 : out ($7F),a : call show
+stop:   jr stop
+'''))
 
     save('worst', cart(32768, '''
         ld hl,$7800 : call addr : ld de,896
