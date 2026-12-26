@@ -7,7 +7,7 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-25** as `main`, tag and release `v0.4`, on the user's word |
 | The release | **v0.4**, firmware commit `5374042`, UF2 `firmware/a8_pico_cart-v0.4-e487c1ae.uf2` (md5 `e487c1aeabc74adcbe46ba6d0c9e648a`): v0.3.36 under its release name |
-| Tested | **Passed by the user on the 800 and the 800XL (2026-12-25)**: Mr. Robot, a cartridge, a console's game, a video, a tape in two parts, paddles swapped by `S`. The suites: [TEST-LOG.md](TEST-LOG.md). The user is trying bank 3's RAM too |
+| Tested | **Passed by the user on the 800 and the 800XL (2026-12-25)**: Mr. Robot, a cartridge, a console's game, a video, a tape in two parts, paddles swapped by `S`. The suites: [TEST-LOG.md](TEST-LOG.md). Bank 3's RAM too (the user, 2026-12-25: "works fine in v0.4"): settled |
 | Next | [The next release](#the-next-release); [what the push left](#the-push) |
 
 ## The push
@@ -37,7 +37,10 @@ remember to remove it in the next release."
 3. The help line's `Cartridge: 214.3 MHz, flash 107.1 MHz` before a cartridge starts: a developer's line too ("other stuff").
 4. **Game saves** for the NES, the Game Boy and the Master System (the user, 2026-12-24: "for all the consoles except 2600"): `NAME.SAV` beside
    the game, read at the start, written at `ESC` once core 1 is stopped.
-5. Small ones from the reviews, each checked against the code first: Bruce Lee's ATX (CHKSUM one too low after the trap); a console game's start runs the
+5. **A music player with visuals, v0.4.1** (the user, 2026-12-25): SID and MOD files, on the video's path (a level a scan line, 60 levels), pictures that move to
+   the music ("chroma", flying toasters, an equalizer, "surprise me"), palettes that change, in the Atari's own modes; other formats: suggestions asked for.
+   From well-known open source. State: the design is proposed, not approved; nothing built.
+6. Small ones from the reviews, each checked against the code first: Bruce Lee's ATX (CHKSUM one too low after the trap); a console game's start runs the
    cartridge's flash check for nothing, 1.3 s a MB; Klax's line; Master System 78BBB2EC; RESET inside an XEX (2 bytes); on the Game Boy and the 2600
    only the last key of a pause counts.
 
