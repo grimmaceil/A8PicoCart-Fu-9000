@@ -78,6 +78,8 @@ Saved up while they are away; ask them together when they are at the PC.
 2. One clock for the whole cart: is [the design](superpowers/specs/2026-12-24-one-clock-design.md) right?
 3. **First of all:** the 5200 stills on the 800 and the 800XL: cart 3, `\1 TEST\5200`, start each: the picture steady for a minute, colours and shapes in their places?
 4. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari; the release page and the manual say so and change with the answer.
+5. [Issue 2](https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues/2), opened 2026-12-26, unanswered: which licence has the code added to the original's own files (the text reader in
+   `A8PicoCart.asm` is the example)? They suggest files of its own for it, or `ivop/PicoRAMCart` (BSD, they say) as a base. The user's own code is MIT; the answer and any change are the user's word.
 
 **Sessions start in `source\A8PicoCart-NES`:** the user's remote can't change folders. That folder's `CLAUDE.md` points here; every command begins with
 a `cd` to this folder.
@@ -103,6 +105,8 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 
 - **Ali Baba is shelved** (the user, 2026-12-25: "never worked on the cart, shelve it"): no work on it. Bruce Lee's ATX: a duplicate sector. Lemmings stops
   part way on the 800 ([atr-survey.md](atr-survey.md)).
+- **8K machines: the menu stays black** (Altirra, 800 with 8K, v0.4.1, 2026-12-26): the banner at $1000-$1E20 lies over the OS's screen there. In the manual since; nobody has asked for more.
+  CTIA machines: no GTIA modes, so videos, NES, Master System and the music's pictures are wrong there (by the chip; not tried).
 - SIC!'s register can't be read back at `$D5xx`. XL/XE: a `$D5xx` access right after another isn't counted (CAR 52, 69, 70).
 - NES: one wrong line in Klax; no 5B sound; the noise channel's note length is twice the documented one (InfoNES's own; heard by nobody yet).
 - Master System: two games stay black, 2D48C1D3 and 78BBB2EC ([what is left out](superpowers/specs/2026-12-23-sms-design.md#9-not-supported)).

@@ -27,6 +27,19 @@ $8000-$BFFF. The cart can be that RAM ("bank 3"), making the machine 48K:
 
 The `?` diagnostics show why it is or isn't on ([below](#the-ram-line)).
 
+## The least it needs: 16K, and a GTIA for some pictures
+
+- **16K of RAM.** On an 8K machine the menu's screen stays black (seen in an emulator, v0.4.1).
+- **An early Atari has a CTIA, not a GTIA.** The CTIA hasn't the GTIA's three extra
+  modes, so videos, NES and Master System games and the music player's pictures can't
+  look right there; the sound doesn't need them. Cartridges, disks, programs, Game Boy
+  and 2600 games use none of them. Not tried on a real CTIA machine. To find
+  out which yours has: in BASIC, `POKE 623,64`. The screen goes black: GTIA; it stays
+  blue: CTIA.
+- **A 400 or 800 brought to 48K** is a 48K machine for the cart if its upgrade switches the RAM off
+  for a cartridge (the slot's RD4 and RD5). `?` twice shows it: `card d0` is right,
+  `d16` means that RD4 doesn't switch it off.
+
 ## The right cartridge slot
 
 **Never put this cart in the 800's right slot.** The right slot's pin A
