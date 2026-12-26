@@ -24,6 +24,8 @@ The manual's menu pictures come from the real menu program in Altirra: `.superpo
 
 ## The next release
 
+**Items 1, 2, 3 and 5 are done and out in v0.4.1.** Left: [Atari 5200 games](#the-next-release), below, then 4 (saves, v0.4.2) and 6.
+
 The user, 2026-12-25, on v0.4: "It had me press return on Mr. Robot atr. There is also logging and other stuff. It works so let's just
 remember to remove it in the next release."
 
