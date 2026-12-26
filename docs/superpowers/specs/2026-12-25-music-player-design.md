@@ -54,11 +54,15 @@ silence or, with no length known, 3 minutes: on to the next. A file that is refu
 | 2 | | SAP B C D S R; RMT, CMC, MPT, TMC, DLT and their kin | ASAP 466f966 (GPL-2+) | 7.7 | 35K |
 | 2 | | NSF, NSFe | own 2A03 | 3.5 | in mos |
 | 3 | ay | YM (packed too), VTX, PT3, Spectrum/CPC AY, MSX KSS | AtariAudio, pt3player (MIT), the cart's Z80 | 1.4 to 3, INFERRED | about 50K |
-| 3 | | SNDH, converted on the PC | `research-sndh.md`, still at work | | |
+| 3 | ay | Atari ST: SNDH, converted on the PC to a packed VGM (.VGZ), a file a song | own YM2149 with AtariAudio's mix table (MIT) | 6.2, the next 3.7 | 6.2K + a 6K table, YM's too |
 | 4 | consoles | GBS, VGM/VGZ (Master System, Mega Drive), SPC | the cart's cores; MAME's FM (GPL-2+); snes_spc (LGPL) | 4 to 7.9 | about 63K |
 
 Without the 68000 and the VGZ drum scratch all of it is about 265K; 538K are free after the logs (READ, link map). **A format counts as in only when a real file of it has played** against
-another player: steps 3 and 4 have had none yet.
+another player: step 4 and, but for the ST's YM and SNDH, step 3 have had none yet.
+
+**The Atari ST** (`research-sndh.md`, MEASURED on the PC): the converter runs the tune's 68000 once and writes down what reaches the sound chip; 39 tunes played by the cart's code are 0.991 alike or better
+against AtariAudio, 31 YM files at least 99.9% of the lines the same. Plain tunes take 2-12K a minute, those with SID voices up to 214K, with samples up to 714K. The converter comes as an .exe with the PC tools.
+A write must land on its exact chip tick: rounded to a 65536th of a line two tunes sounded different.
 
 **Said on the screen, not played:** packed Amiga modules (PowerPacker, ProWizard's), a VGZ with drum samples (unpack it to .VGM), NSF with expansion chips, RSIDs in BASIC, Startrekker's AM.
 **Silent for now:** AdLib instruments in an S3M. **Later:** AdLib/OPL2 formats, TFMX, Future Composer, STM and Oktalyzer (cheap: libxmp's loaders), PC Engine HES. MIDI: out (needs an instrument bank).

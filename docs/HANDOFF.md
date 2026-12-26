@@ -51,6 +51,10 @@ remember to remove it in the next release."
    cartridge's flash check for nothing, 1.3 s a MB; Klax's line; Master System 78BBB2EC; RESET inside an XEX (2 bytes); on the Game Boy and the 2600
    only the last key of a pause counts.
 
+**The music player, where it stands (2026-12-25):** design [spec](superpowers/specs/2026-12-25-music-player-design.md), plan 1 of 4 [here](superpowers/plans/2026-12-25-music-1-player-and-trackers.md) (logs out,
+player, pictures, MOD/MED/S3M/XM/IT/AHX). Done and committed: items 1 to 3 of the list above (v0.4.1's base: logs, prompt and clock line out; gates passed, not flashed), the third player `mplayer`, `music.h`.
+At work: `music.c` (the session), `vis.c` (pictures), `trk/` (trackers). Then plans 2 (SID, SAP, NSF), 3 (YM, SNDH by a PC converter, AY, PT3, KSS), 4 (GBS, VGM, SPC).
+
 **After it: Atari 5200 games** (the user, 2026-12-25: "the same as the a8 but they remapped the memory"; "emulate it passthru and use more screen modes, sound
 maybe do more directly on the machine"): the real ANTIC, GTIA and POKEY do the picture and the sound. A study runs: `.superpowers/sdd/2026-12-25-a5200/`
 (`BRIEF.md`; the game on the Pico with the real chips fed, against the game on the Atari itself, patched). Nothing built. 71 games on the NAS, read only.
