@@ -1,0 +1,58 @@
+# Music
+
+RETURN on a music file plays it, on any Atari from the 400 to the XE, NTSC or
+PAL, with a picture that moves to it. The cart plays the tune and draws the
+picture; the Atari shows them, and the sound comes from its own TV or monitor.
+
+At a tune's end the next one in the folder starts, and after the last the
+first: a folder of tunes is a playlist.
+
+## Keys
+
+| Key / stick | What it does |
+|---|---|
+| cursor right, `*`, stick right | The folder's next tune |
+| cursor left, `+`, stick left | The folder's previous tune |
+| cursor up, `-`, stick up | The file's next tune, where it has more than one |
+| cursor down, `=`, stick down | The file's previous tune |
+| fire, SPACE, RETURN | The next picture |
+| `C` | The next colours |
+| `P` | Pause, and on again |
+| `Esc` | Back to the menu, in the same folder |
+
+RESET and the cart's button do what they do in a [console's game](Console-Games.md).
+
+## The pictures
+
+Six, in fire's order: an **equalizer**, **flowing colour**, **flying
+toasters**, a **scope** for each voice, **diamonds** after the Atari Video
+Music of 1977, and one to find out for yourself.
+
+Seven sets of colours: Atari, rainbow, fire, ice, C64, glow and grey. They
+change by themselves after 64 beats; `C` changes them at once.
+
+Three lines under the picture say what plays: the title, the author, and the
+kind of file with the tune's number and the time.
+
+## The files
+
+| From | Files |
+|---|---|
+| Amiga | `.MOD` (4 to 16 channels), `.NST`, `.MED`, `.MMD0` to `.MMD3`, `.AHX`, `.THX`, `.HVL` |
+| PC | `.S3M`, `.XM`, `.IT` |
+
+- An Amiga's names work too: `mod.name`, `med.name`, `ahx.name`.
+- A file may have up to 2 MB.
+- **Not played:** packed Amiga modules (PowerPacker and the like: unpack them
+  on a PC first). In an `.S3M` the AdLib instruments are silent.
+- A file the cart can't play is passed over when it is the next in the folder;
+  picked in the menu, it says why.
+
+A tune with no known length plays for 3 minutes; 3 seconds of silence end one
+too.
+
+## The sound
+
+As in the videos: 60 loudness levels at 15,700 a second (NTSC) or 15,557
+(PAL), made from POKEY's four volume registers. Quiet tunes are made louder by
+themselves. Stereo is mixed into one.
