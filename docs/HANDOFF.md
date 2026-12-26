@@ -47,7 +47,11 @@ remember to remove it in the next release."
    that emulates the sound chip only (the user: "find a c player and port it directly to the pico! only emulate the sound chip. You can test emulate
    something better on the pc to verify proper playback"): YM files as they are, SNDH converted on the PC (`research-sndh.md`). Six pictures and seven palettes are drawn (`tmp/visuals/`; the user has seen all but the
    surprise: don't tell); to redo: the toasters silver, their wings smaller.
-6. Small ones from the reviews, each checked against the code first: Bruce Lee's ATX (CHKSUM one too low after the trap); a console game's start runs the
+6. **The 2600's sound is harsh** (the user, 2026-12-25: "the 2600 hurts my ears"). Part of it is ours: a level is the plain mean of the TIA's two ticks a
+   line (`vcs.h`), so what lies over 7.8 kHz folds back. In a model of the TIA's waveforms the false tones are 5 to 24 dB under a buzz, an engine or noise,
+   worst at AUDF 0; pure tones are clean. A short filter on the ticks before the one level a line brings them to 47 dB (MEASURED on the PC, not on the core).
+   To do: that filter, both voices as one stream over the two POKEY voices (31 levels), its time in the speed gate, then the user's ears.
+7. Small ones from the reviews, each checked against the code first: Bruce Lee's ATX (CHKSUM one too low after the trap); a console game's start runs the
    cartridge's flash check for nothing, 1.3 s a MB; Klax's line; Master System 78BBB2EC; RESET inside an XEX (2 bytes); on the Game Boy and the 2600
    only the last key of a pause counts.
 
