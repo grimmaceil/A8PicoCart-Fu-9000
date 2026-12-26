@@ -42,6 +42,8 @@ remember to remove it in the next release."
    Approved the same day, with "all the formats including Amiga and Atari formats. Popular 8 an 16 bit era". The logs come out first (a C64's 64K needs the
    trace's room); game saves then go to v0.4.2. State: a study measures the formats, the display and the inputs: `.superpowers/sdd/2026-12-25-music/`
    (`BRIEF.md`, `research-*.md`, `check-*.md`); then the spec, the plan, the build.
+   The computers' formats come first; a console's only if the firmware doesn't grow much (the user, 2026-12-25: "I don't think of the console as much as
+   PCs but if we aren't growing the size too much then ok").
 6. Small ones from the reviews, each checked against the code first: Bruce Lee's ATX (CHKSUM one too low after the trap); a console game's start runs the
    cartridge's flash check for nothing, 1.3 s a MB; Klax's line; Master System 78BBB2EC; RESET inside an XEX (2 bytes); on the Game Boy and the 2600
    only the last key of a pause counts.
