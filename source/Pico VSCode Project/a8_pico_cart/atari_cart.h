@@ -43,7 +43,7 @@ void atari_cart_clock(void);	// ... set (atari_cart_main; USB 'F' for its test)
 // game's set (the rest of the NES's picture, sound and line set; the other three's cores), the slot after it
 #define OV_SET(s)	extern uint8_t __slot_ov_##s[], __load_start_ov_##s[], __load_stop_ov_##s[]
 OV_SET(setup); OV_SET(menu); OV_SET(usb); OV_SET(cart); OV_SET(feed); OV_SET(disks); OV_SET(video);
-OV_SET(hip); OV_SET(nes); OV_SET(gb); OV_SET(vcs); OV_SET(sms); OV_SET(trk);
+OV_SET(hip); OV_SET(nes); OV_SET(gb); OV_SET(vcs); OV_SET(sms); OV_SET(trk); OV_SET(mos);
 #define ov_load(s)	memcpy(__slot_ov_##s, __load_start_ov_##s, (size_t)(__load_stop_ov_##s - __load_start_ov_##s))
 void banner_chunk(unsigned char *d5);	// banner.c: the menu's banner, chunk d5[0] (CART_CMD_BANNER)
 int is_game_file(char *filename);			// session.c: a console's game, by its name (the menu's list, OPEN_ITEM)

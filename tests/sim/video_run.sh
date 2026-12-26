@@ -47,7 +47,8 @@
 # the made-up games of tests/sms/mksms.py (SMS_ROM: a game of the user's, if
 # given), fields 41 and 42's windows compared with tests/sms/host.c's picture;
 # and the music session (cplayer's third) on the made-up tunes of
-# tests/music/mkmod.py, a folder of five files and one of a tune alone: every
+# tests/music/mkmod.py and mkmos.py, a folder of six files, one of a tune alone
+# and one of a SID, a SAP and an NSF (the simulated Atari starts a folder's first file): every
 # line's bytes, PRIOR, COLBK and level compared with tests/music's harness given
 # the same keys (each once: right, left, up, down, fire, SPACE, C, P, ESC), a
 # change of tune over a file its core refuses, RESET with core 1 on a top and on a
@@ -141,8 +142,10 @@ cvruns() {
 	# silent, however long the next one takes to open (video_sim counts the fields shown)
 	$1 tune1.mod 42 "8:p=1 10:p=0 13:k=21 18:k=12 23:p=10 25:p=0" machine=ntsc key=esc fields=36 keys=5:fire,10:space,15:c,20:right		# (right: over tune1b.mod, refused, to tune2.mod)
 	$1 tune1.mod 38 "9:p=40 11:p=0 21:p=80 23:p=0 33:p=1 36:p=0" machine=pal key=fire fields=30 keys=6:up,18:down		# (the file's second song and back)
-	$1 tune1.mod 34 "11:p=20 13:p=0 29:k=21" machine=ntsc gtia=pal xl key=space fields=26 keys=8:left		# (round the folder's end: tune3.ahx, the other core)
+	$1 tune1.mod 34 "11:p=20 13:p=0 29:k=21" machine=ntsc gtia=pal xl key=space fields=26 keys=8:left		# (round the folder's end: tune4.sid, the other overlay)
 	$1 tune3.ahx 32 "8:k=12 12:p=10 14:p=0 27:p=1 30:p=0" machine=pal xl key=fire fields=24 keys=5:c,9:right		# (alone in its folder: itself again)
+	$1 tune4.sid 34 "11:p=10 13:p=0 22:p=10 24:p=0 30:k=21" machine=ntsc key=space fields=27 keys=8:right,19:right		# (to tune5.sap, then tune6.nsf)
+	$1 tune5.sap 26 "11:p=20 13:p=0 22:p=1 25:p=0" machine=pal xl key=fire fields=19 keys=8:left		# (round the end to the NSF; a PAL machine's 312 lines)
 	$1 tune1.mod 26 "11:k=12 18:p=1 21:p=0" machine=ntsc pause=8 keys=13:c key=fire fields=22
 	$1 tune1.mod 26 "" machine=ntsc xl key=esc fields=20 reset=8:100		# (RESET in line 100: core 1 on a top slot)
 	$1 tune1.mod 26 "" machine=ntsc xl key=esc fields=20 reset=8:230 odd		# (on a bottom one)
@@ -169,7 +172,7 @@ cvmk() {
 	cvname "$@"
 	[ -n "$MK" ] || { [ ! -f "$H/host.txt" ] && [ ! -f "$H" ]; } || return 0
 	case "$NB" in tune*)		# (tune1.mod's folder: a refused file and a text too; H the harness's records, a file)
-		F=("$R"); [ $NB != tune1.mod ] || F=("$IMGS"/cv/{tune1.mod,tune1b.mod,tune2.mod,tune3.ahx,tunes.txt})
+		F=("$R"); case $NB in tune1.mod) F=("$IMGS"/cv/{tune1.mod,tune1b.mod,tune2.mod,tune3.ahx,tune4.sid,tunes.txt});; tune4*) F=("$IMGS"/cv/{tune4.sid,tune5.sap,tune6.nsf});; tune5*) F=("$IMGS"/cv/{tune5.sap,tune6.nsf});; esac
 		"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "${F[@]}" > /dev/null
 		SCRIPT="$3" MACH=$M BIN="$IMGS/cv/mus.host" bash "$HERE/../music/run.sh" "$IMGS/fs-$NB.img" "/$NB" $2 "$H" > /dev/null; return;; esac
 	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "$R" > /dev/null
@@ -183,6 +186,7 @@ if [ -n "$MK" ]; then
 	python3 "$HERE/../vcs/mka26.py" "$IMGS/cv" > /dev/null
 	python3 "$HERE/../sms/mksms.py" "$IMGS/cv" > /dev/null
 	python3 "$HERE/../music/mkmod.py" "$IMGS/cv" > /dev/null
+	mkdir -p "$IMGS/mos"; python3 "$HERE/../music/mkmos.py" "$IMGS/mos"; cp "$IMGS/mos/three.sid" "$IMGS/cv/tune4.sid"; cp "$IMGS/mos/b.sap" "$IMGS/cv/tune5.sap"; cp "$IMGS/mos/bank.nsf" "$IMGS/cv/tune6.nsf"
 	gcc -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$FW" "$HERE/../sms/host.c" "$FW"/sms/*.c "$FW/nes_video.c" -o "$IMGS/cv/sms.host"
 	mv "$IMGS/cv/mbc5.gb" "$IMGS/cv/mbc5.gbc"
 	for g in tia f8; do cp "$IMGS/cv/$g.a26" "$IMGS/cv/$g.bin"; done

@@ -30,6 +30,9 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitiz
 "$OUT/test_vis" "$HERE/../tools/a8video"
 # the trackers against libxmp and Hively Tracker, about a minute; SKIP without them (MUS_DIR)
 bash "$HERE/music/run_trk.sh"
+# SID, SAP and NSF, made-up and spoiled files (with MUS_DIR the real ones); the Atari trackers against ASAP (SKIP without)
+bash "$HERE/music/run_mos.sh"
+bash "$HERE/music/run_mod6.sh"
 gcc -O1 -w -I"$FW" -I"$FW/fatfs" -o "$OUT/mkflashfs" "$HERE/mkflashfs.c" "$FW/fatfs/ff.c" "$FW/fatfs/ffunicode.c"
 { printf 'CART\000\000\000\001\000\000\000\000\000\000\000\000'; yes A8PC | head -c 8192; } > "$OUT/ALPHA.CAR"
 head -c 8192 /dev/zero > "$OUT/beta.rom"; yes XEX | head -c 300 > "$OUT/GAMMA.XEX"

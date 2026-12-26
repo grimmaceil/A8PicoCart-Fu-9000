@@ -47,7 +47,7 @@ set(TRK trk.c trk_mix.c trk_loop.S hvl.c player.c read_event.c effects.c virtual
     rng.c scan.c load_helpers.c loaders/common.c loaders/mod_load.c loaders/st_load.c loaders/flt.c loaders/xm_load.c loaders/s3m_load.c
     loaders/it_load.c loaders/mmd_common.c loaders/mmd1_load.c loaders/mmd3_load.c)
 list(TRANSFORM TRK PREPEND ${CMAKE_CURRENT_LIST_DIR}/trk/)
-set_source_files_properties(${TRK} PROPERTIES COMPILE_OPTIONS "-Os;-include;${CMAKE_CURRENT_LIST_DIR}/trk/trk.h;-fsingle-precision-constant;-ffast-math;-w")
+set_source_files_properties(${TRK} PROPERTIES COMPILE_OPTIONS "-Os;-include;${CMAKE_CURRENT_LIST_DIR}/trk/trk.h;-fsingle-precision-constant;-w")
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/trk/trk_loop.S PROPERTIES COMPILE_OPTIONS "")
 
 target_sources(a8_pico_cart PUBLIC
@@ -83,6 +83,10 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/music.c
     ${CMAKE_CURRENT_LIST_DIR}/vis.c
     ${TRK}
+    ${CMAKE_CURRENT_LIST_DIR}/mos/mos.c
+    ${CMAKE_CURRENT_LIST_DIR}/mos/mos_open.c
+    ${CMAKE_CURRENT_LIST_DIR}/mos/mos_mod.c
+    ${CMAKE_CURRENT_LIST_DIR}/mos/mos_wave.c
     ${CMAKE_CURRENT_LIST_DIR}/vpad.c
     ${CMAKE_CURRENT_LIST_DIR}/nes/infones/InfoNES.cpp
     ${CMAKE_CURRENT_LIST_DIR}/nes/infones/K6502.cpp
@@ -98,6 +102,9 @@ target_sources(a8_pico_cart PUBLIC
 
 # the music player's pictures: 7K smaller than -O3's and no slower (measured)
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/vis.c PROPERTIES COMPILE_OPTIONS "-O2")
+# SID, SAP, NSF and the Atari trackers (mos/UPSTREAM.md): the core in RAM (.ov_mos) as its times were measured (tests/music/run_mos.sh), the loaders small
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/mos/mos.c PROPERTIES COMPILE_OPTIONS "-O2")
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/mos/mos_open.c ${CMAKE_CURRENT_LIST_DIR}/mos/mos_mod.c PROPERTIES COMPILE_OPTIONS "-Os")
 
 # the emulator's units as upstream builds them: NDEBUG and its four warnings off (its CMakeLists.txt)
 set_source_files_properties(

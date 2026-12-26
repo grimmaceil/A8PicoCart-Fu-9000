@@ -264,7 +264,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 
-11. The music player: FW/trk/, FW/font8.h
+11. The music player: FW/trk/, FW/mos/, FW/font8.h
 
 - MOD, MED, S3M, XM and IT: libxmp's player and loaders, by Claudio Matsuoka and
   Hipolito Carraro Jr, https://github.com/libxmp/libxmp, MIT (FW/trk/LICENSE).
@@ -273,9 +273,29 @@ THE SOFTWARE.
 - AHX and Hively: Hively Tracker's replayer, by Pete Gordon,
   https://github.com/pete-gordon/hivelytracker, BSD, 3 clauses
   (FW/trk/LICENSE.hively: Copyright (c) 2006-2018, Pete Gordon).
+- SID, SAP, NSF and the Atari trackers' files, FW/mos/: GNU GPL version 2 or any
+  later version (FW/mos/LICENSE). The 6502, POKEY's rules and the loaders after
+  ASAP, by Piotr Fusik, https://github.com/pfusik/asap. The trackers' 6502
+  players it carries: Janusz Pelc and Marcin Lewandowski (CMC, MPT, TMC, TM2),
+  Radek Sterba (RMT), Marek Konopka (DLT), David Spilka (CMS), Henryk Karpowicz
+  (CM3), Jerzy Kut (FC, disassembled). The SID's tables, filter and KERNAL
+  bytes: cRSID, by Hermit (Mihaly Horvath), the original author, WTFPL, from
+  https://github.com/Rockbox/rockbox.
 - The text's characters: font8x8 by Daniel Hepper,
   https://github.com/dhepper/font8x8, public domain.
 
-What is whose, file by file: FW/trk/UPSTREAM.md. The pictures (FW/vis.c, ear.h,
+What is whose, file by file: FW/trk/UPSTREAM.md, FW/mos/UPSTREAM.md. The pictures (FW/vis.c, ear.h,
 visart.h) and the session (FW/music.c) are this fork's own. "Diamonds" is drawn
 after the Atari Video Music of 1977, with nothing taken from it.
+
+
+12. The Atari ST converter: tools/sndh2vgz/ (a PC program, nothing of it is in the firmware)
+
+- AtariAudio, by Arnaud Carré, https://github.com/arnaud-carre/AtariAudio, MIT
+  (tools/sndh2vgz/atariaudio/LICENSE: Copyright (c) 2026 Arnaud Carré). Inside it:
+  Musashi, by Karl Stenerud, https://github.com/kstenerud/Musashi, MIT
+  (external/Musashi/m68k.h); the ICE unpacker by Hans Wessels, public domain; LZH
+  by Haruhiko Okumura and Kerwin F. Medina; the tunes' lengths by Benjamin Gerard
+  and the SNDH community.
+- zlib 1.3.2, by Jean-loup Gailly and Mark Adler, https://github.com/madler/zlib,
+  zlib licence (tools/sndh2vgz/zlib/zlib.h).

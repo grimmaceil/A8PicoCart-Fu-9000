@@ -38,13 +38,20 @@ kind of file with the tune's number and the time.
 
 | From | Files |
 |---|---|
+| Atari 400 to XE | `.SAP`, and the trackers' own files: `.CMC`, `.CM3`, `.CMR`, `.CMS`, `.DMC`, `.DLT`, `.FC`, `.MPT`, `.MPD`, `.MD1`, `.MD2`, `.RMT`, `.TMC`, `.TM8`, `.TM2` |
+| Commodore 64 | `.SID`, `.PSID`, `.RSID` |
 | Amiga | `.MOD` (4 to 16 channels), `.NST`, `.MED`, `.MMD0` to `.MMD3`, `.AHX`, `.THX`, `.HVL` |
 | PC | `.S3M`, `.XM`, `.IT` |
+| NES | `.NSF`, `.NSFE` |
 
 - An Amiga's names work too: `mod.name`, `med.name`, `ahx.name`.
 - A file may have up to 2 MB.
 - **Not played:** packed Amiga modules (PowerPacker and the like: unpack them
   on a PC first). In an `.S3M` the AdLib instruments are silent.
+  `.NSF` files for a cartridge with a sound chip of its own, and C64 tunes in
+  BASIC. Of a tune for two or three SIDs only the first is heard.
+- An `.MD1` or `.MD2` takes its samples from the `.D15` or `.D8` of the same
+  name beside it; without that file it plays without them.
 - A file the cart can't play is passed over when it is the next in the folder;
   picked in the menu, it says why.
 

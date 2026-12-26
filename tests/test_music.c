@@ -13,7 +13,7 @@
 
 // the arena's symbols (memmap_custom.ld's): a core's statics, then what is left
 uint8_t blk[80000] __asm__("__mu_trk_start") __attribute__((aligned(8)));
-__asm__(".globl __mu_trk_end, __arena_end\n.set __mu_trk_end, __mu_trk_start + 4096\n.set __arena_end, __mu_trk_start + 80000");
+__asm__(".globl __mu_trk_end, __arena_end, __mu_mos_start, __mu_mos_end\n.set __mu_mos_start, __mu_trk_start\n.set __mu_mos_end, __mu_trk_start + 4096\n.set __mu_trk_end, __mu_trk_start + 4096\n.set __arena_end, __mu_trk_start + 80000");
 FILINFO fno;
 int is_valid_file(char *f) { char *e = strrchr(f, '.'); return e && (!strcasecmp(e, ".TXT") || !strcasecmp(e, ".XEX")); }
 
@@ -65,6 +65,9 @@ void trk_play(int32_t *out, int n)
 	mu.end = does == 'E';
 }
 const char *hvl_open(uint8_t *ram, uint32_t n) { return trk_open(ram, n); }
+const char *mos_open(uint8_t *ram, uint32_t n) { return trk_open(ram, n); }
+void mos_song(int k) { trk_song(k); }
+void mos_play(int32_t *o, int n) { trk_play(o, n); }
 void hvl_song(int k) { trk_song(k); }
 void hvl_play(int32_t *out, int n) { trk_play(out, n); }
 
@@ -136,7 +139,7 @@ static void level_never_clips(void)		// from silence to full scale and to the in
 static void names(void)
 {
 	static const struct { const char *n; int core; } t[] = {{"a.mod", C_TRK}, {"A.MOD", C_TRK}, {"mod.echoing", C_TRK}, {"MOD.a.b", C_TRK}, {"x.med", C_TRK},
-		{"x.mmd1", C_TRK}, {"x.s3m", C_TRK}, {"x.xm", C_TRK}, {"x.it", C_TRK}, {"x.ahx", C_HVL}, {"thx.y", C_HVL}, {"x.hvl", C_HVL}, {"mod.txt", 0}, {"mod.xex", 0},
+		{"x.mmd1", C_TRK}, {"x.s3m", C_TRK}, {"x.xm", C_TRK}, {"x.it", C_TRK}, {"x.ahx", C_HVL}, {"thx.y", C_HVL}, {"x.hvl", C_HVL}, {"x.sid", C_MOS}, {"x.nsfe", C_MOS}, {"X.FC", C_MOS}, {"fc.x", 0}, {"sap.txt", 0}, {"mod.txt", 0}, {"mod.xex", 0},
 		{"mod", 0}, {"MODERN.TX", 0}, {"model.dat", 0}, {"x.modx", 0}, {"nosuffix", 0}, {".mod", C_TRK}};
 	for (unsigned i = 0; i < sizeof t / sizeof *t; i++)
 		CHECK(is_music_file(t[i].n) == t[i].core, "%s: %d", t[i].n, is_music_file(t[i].n));

@@ -84,6 +84,8 @@ const char *trk_open(uint8_t *ram, uint32_t n);	// MOD, MED, S3M, XM, IT (trk/)
 void trk_song(int k), trk_play(int32_t *out, int n);
 const char *hvl_open(uint8_t *ram, uint32_t n);	// AHX, Hively (trk/hvl.c), in the same overlay
 void hvl_song(int k), hvl_play(int32_t *out, int n);
+const char *mos_open(uint8_t *ram, uint32_t n);	// SID, SAP, NSF, the Atari trackers' files (mos/)
+void mos_song(int k), mos_play(int32_t *out, int n);
 
 // The pictures (vis.c)
 void vis_open(void);				// once a session, after cv.mach: mu.vis is cleared

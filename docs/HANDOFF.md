@@ -52,8 +52,9 @@ remember to remove it in the next release."
    only the last key of a pause counts.
 
 **The music player, where it stands (2026-12-25):** design [spec](superpowers/specs/2026-12-25-music-player-design.md), plan 1 of 4 [here](superpowers/plans/2026-12-25-music-1-player-and-trackers.md) (logs out,
-player, pictures, MOD/MED/S3M/XM/IT/AHX). Done and committed: items 1 to 3 of the list above (v0.4.1's base: logs, prompt and clock line out; gates passed, not flashed), the third player `mplayer`, `music.h`.
-At work: `music.c` (the session), `vis.c` (pictures), `trk/` (trackers). Then plans 2 (SID, SAP, NSF), 3 (YM, SNDH by a PC converter, AY, PT3, KSS), 4 (GBS, VGM, SPC).
+player, pictures, MOD/MED/S3M/XM/IT/AHX). Done and committed: items 1 to 3 of the list above (v0.4.1's base: logs, prompt and clock line out; gates passed, not flashed), the third player `mplayer`, `music.h`, the session (`music.c`), the pictures (`vis.c`), the trackers (`trk/`): plan 1 but for the release build.
+Plan 2 (`mos/`: SID, SAP, NSF, 16 Atari trackers' formats) is wired in and in test. At work: plan 3 (YM, VGZ, PT3, AY, KSS; `tools/sndh2vgz` for SNDH). Then plan 4, not written yet
+(GBS, VGM, SPC), the release build, and the question for the flash. Heavy runs on the bench machines, not on this PC (the user, 2026-12-25). Nine tunes as WAV went to the user the same day, no word yet.
 
 **After it: Atari 5200 games** (the user, 2026-12-25: "the same as the a8 but they remapped the memory"; "emulate it passthru and use more screen modes, sound
 maybe do more directly on the machine"): the real ANTIC, GTIA and POKEY do the picture and the sound. A study runs: `.superpowers/sdd/2026-12-25-a5200/`

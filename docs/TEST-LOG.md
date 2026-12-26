@@ -19,6 +19,19 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
   [../tests/README.md](../tests/README.md) says what each checks. From v0.3.14 on `xl_identity` shows
   `feed_XEX_loader` DIFF, the cart's own feed: `engine_identity` against the build before pins it.
 
+## v0.4.1, in work: no logs, Mr. Robot without the prompt, a music player
+
+**Not flashed yet.** The base, commit `8a6fef6`, md5 `b05c3f4f` (the logs, the trace, the RETURN prompt and the clock line out): `run_tests`, the Game Boy, 2600 and Master System
+suites rc 0, `ram_only`, `stack_room`, `engine_identity` pass; bench: Altirra 209 cases, 190 on hal9000 and the 19 whose wall clock ran out there on this PC, all pass; `sim` 532 runs,
+4 of them again here for files the bench tree lacked, `video` 106 runs, 0 unexpected.
+
+With the player and the trackers, commit `804ac3a`, md5 `ced052c0`: the same suites pass, `engine_identity` 28 of 28 against the base. Its simulated sessions found the cart's sound a
+level off the PC's here and there: `-ffast-math` in the trackers' build, taken out (0.03 ms a field); then all 16 as they must be.
+
+With SID, SAP, NSF and the Atari trackers' files (`mos/`), md5 `c4e33068`: `run_mos` and `run_mod6` on debianai: 92 checks, 142 runs and 212 songs bit for bit the references', 2,484
+spoiled copies without a fault; `ram_only`, `stack_room`, `engine_identity` pass; bench `video` 106 runs, 0 unexpected. Found on the way: a PAL Atari's first tune would have run 0.9%
+slow (the core's numbers worked out before the standard is known); a test for it fails on the old code.
+
 ## v0.4: the release, v0.3.36 under its name
 
 **Commit `5374042`, md5 `e487c1ae`; on two carts 2026-12-25 (the user's yes; 255 files the same on each; by `firmware/flash.bat`). Passed by the user the same day on
