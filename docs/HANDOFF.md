@@ -43,8 +43,9 @@ remember to remove it in the next release."
    trace's room); game saves then go to v0.4.2. State: a study measures the formats, the display and the inputs: `.superpowers/sdd/2026-12-25-music/`
    (`BRIEF.md`, `research-*.md`, `check-*.md`); then the spec, the plan, the build.
    The computers' formats come first; a console's only if the firmware doesn't grow much (the user, 2026-12-25: "I don't think of the console as much as
-   PCs but if we aren't growing the size too much then ok"). SNDH stays in (the user: "try sndh, you can optimize it"):
-   a small 68000 instead of the study's 159K one (`research-sndh.md`). Six pictures and seven palettes are drawn (`tmp/visuals/`; the user has seen all but the
+   PCs but if we aren't growing the size too much then ok"). Atari ST: **no 68000 on the cart**, a C player
+   that emulates the sound chip only (the user: "find a c player and port it directly to the pico! only emulate the sound chip. You can test emulate
+   something better on the pc to verify proper playback"): YM files as they are, SNDH converted on the PC (`research-sndh.md`). Six pictures and seven palettes are drawn (`tmp/visuals/`; the user has seen all but the
    surprise: don't tell); to redo: the toasters silver, their wings smaller.
 6. Small ones from the reviews, each checked against the code first: Bruce Lee's ATX (CHKSUM one too low after the trap); a console game's start runs the
    cartridge's flash check for nothing, 1.3 s a MB; Klax's line; Master System 78BBB2EC; RESET inside an XEX (2 bytes); on the Game Boy and the 2600
