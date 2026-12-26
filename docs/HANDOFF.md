@@ -90,7 +90,7 @@ Saved up while they are away; ask them together when they are at the PC.
 2. One clock for the whole cart: is [the design](superpowers/specs/2026-12-24-one-clock-design.md) right?
 3. The 5200 stills on the 800 and the 800XL (the item above): copy the four `.car` files to the cart, start each, compare with its picture: the same, and steady for a minute?
 4. May v0.4.1 of commit 2977881 (md5 9227d75b, `.superpowers/v0.4.1-2977881.uf2`: MP3, SPC, GBS, the ST's, Spectrum's and Sega's, the long names cured) go on the cart, and the 41 tunes of
-   `.superpowers/cart-music-new/` into `\MUSIC`? Tested: PC suite, `video` 117 runs, 0 unexpected; `sim` and `altirra` in the queue since 03:25 (`d2/sim.txt`, `altirra.txt`).
+   `.superpowers/cart-music-new/` into `\MUSIC`? Tested: PC suite, `video` 117 runs, 0 unexpected; `sim` and `altirra` clean too (TEST-LOG). The cart wasn't attached to the PC at 03:25.
 
 **Sessions start in `source\A8PicoCart-NES`:** the user's remote can't change folders. That folder's `CLAUDE.md` points here; every command begins with
 a `cd` to this folder.
