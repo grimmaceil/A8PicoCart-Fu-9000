@@ -39,7 +39,7 @@ a status line (the name, the line number, how far into the file, and
 
 Plain text (PC or Mac line ends, tabs) and ATASCII files are both read; long
 lines wrap. Characters the Atari doesn't have show as an inverse dot.
-`WELCOME.TXT`, `/TIMING.TXT` and `/BASIC-ROM/README.TXT` open here too.
+`WELCOME.TXT` and `/BASIC-ROM/README.TXT` open here too.
 
 ## Videos
 

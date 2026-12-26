@@ -94,7 +94,6 @@ static void fnv(uint32_t *h, const uint8_t *p, int c)
 }
 static void fail(const char *e);		// NULL: nothing is wrong
 
-void nes_mark(int part) { (void)part; }
 
 static inline __attribute__((always_inline)) void line(int y, const uint16_t *px, int zoom)
 {

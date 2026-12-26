@@ -15,7 +15,6 @@ void *nes_alloc(unsigned n) { return calloc(1, n); }
 void nes_line(int, const uint16_t *) {}
 void nes_line2(int, const uint16_t *) {}
 void nes_sound(int) {}
-void nes_mark(int) {}
 
 static uint8_t img[NES_FILE_MAX];
 static uint16_t list[NES_SECTORS];

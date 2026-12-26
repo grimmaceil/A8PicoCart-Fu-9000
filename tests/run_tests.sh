@@ -13,7 +13,7 @@ gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bus_timing.c" -o "$OUT/te
 mkdir -p "$OUT/sdk/pico" "$OUT/sdk/hardware" && touch "$OUT/sdk/pico/stdlib.h" "$OUT/sdk/hardware/flash.h" "$OUT/sdk/hardware/sync.h"
 gcc -std=c11 -O2 -Wall -Wextra -Werror -Wno-int-to-pointer-cast -I"$FW" -I"$OUT/sdk" "$HERE/test_flash_fs.c" "$FW/remember.c" -o "$OUT/test_flash_fs"
 "$OUT/test_flash_fs"
-# ... and the drive through a power cut at every flash step, with FatFs and the log line as the cart has them
+# ... and the drive through a power cut at every flash step, with FatFs as the cart has it
 gcc -O2 -w -I"$FW/fatfs" -c "$FW/fatfs/ff.c" -o "$OUT/ff.o" && gcc -O2 -w -I"$FW/fatfs" -c "$FW/fatfs/ffunicode.c" -o "$OUT/ffunicode.o"
 gcc -std=c11 -O2 -Wall -Wextra -Werror -Wno-int-to-pointer-cast -I"$FW" -I"$FW/fatfs" -I"$OUT/sdk" "$HERE/test_power_cut.c" "$FW/remember.c" "$OUT/ff.o" "$OUT/ffunicode.o" -o "$OUT/test_power_cut"
 "$OUT/test_power_cut"
@@ -432,16 +432,16 @@ echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on
 # the frame's 262 samples held to the field's end); RESET mid-game at a field's start and in its bottom half (the
 # tag's step: a field of DMA off, then the top), core 1's record a line off in each half (dropclock, dupclock) and
 # the 6502 a line late (slip: a resync, never a bottom view at the top), the image again, the same session on, and
-# the cart's button (the menu by itself); a producer slower than the Atari (20 ms a frame): underruns, its own busy
-# time; one near the field's time (16 ms): none (one field ahead holds it); the player gone at a marker it missed
+# the cart's button (the menu by itself); a producer slower than the Atari (20 ms a frame): underruns;
+# one near the field's time (16 ms): none (one field ahead holds it); the player gone at a marker it missed
 # (QUIT with no stop): the emulator back within two fields, the menu by itself; P held 100 fields (one pause: the
 # same picture, the sound faded out, the emulator stopped) and pressed again (on); P, then ESC while paused; the
-# inputs through vt_irq's vpad_irq, never the trace's ring (vpad.h's vpad_in: the sticks a line, the record a field,
+# inputs through vid_in_irq's vpad_irq (vpad.h's vpad_in: the sticks a line, the record a field,
 # SKSTAT with its KBCODE), to the pads (session.h, vpad.c): each stick direction, trigger, console key,
 # SHIFT, a key (KBCODE) and a Joy2B+'s buttons 2 and 3 in each port (POKEY's pot scan modelled; button 3: x bit 1)
 # held, none of them a stop (ESC after it); core 1 missing the split's $D5F4 or counting it twice (missplit,
 # dupsplit), or missing the field end's (missend: the bottom's last record tagged too): the field end's tag check
-# steps it to a top, a resync; the encoders (Task E4: vt_irq's decoders on the
+# steps it to a top, a resync; the encoders (Task E4: vid_in_irq's decoders on the
 # stick a line, vpad.c; vsim's own model of each device): a CX22 trak-ball rolled both ways and reversed at frame 300
 # (NTSC and PAL), at 7,000 counts a second (a rising edge every 2.2 lines: the decoder's top rate), on port 2 (CONTROL
 # T), at speed 3 (a step of 32 counts: none at 600 a second), and with no key (a stick: its lines the d-pad); a CX20

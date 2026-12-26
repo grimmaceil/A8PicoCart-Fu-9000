@@ -92,12 +92,8 @@ Every change to the files above since the import commit
    `InfoNES_pAPU.h`) with `ApuC4c` just set to 0: it zeroes entry 0 of the
    region's table (upstream's behaviour, kept: the noise at period 0 then
    does not run, `ApuC4Skip` 0).
-7. `InfoNES.cpp` (`InfoNES_HSync`): `InfoNES_pAPUHsync(!APU_Mute);` has
-   `nes_mark(NES_CPU);` before it and `nes_mark(NES_SOUND);` after it
-   (`nes_video.h`, through `../shim/FrensHelpers.h`): the sound's part of
-   `/NESTIME.TXT`'s split, the measuring build (v0.0.10). Each call takes
-   the 1 us timer and books the time since the last mark (the firmware's
-   `session.h`; the host test's does nothing).
+7. (Two time marks round the sound in `InfoNES_HSync`, v0.0.10 to v0.4: taken
+   out again with the logs.)
 8. `InfoNES.cpp` (`InfoNES_DrawLine`): the sprite buffer's clear moves
    after the scan of the 64 sprites and, with `compositeSprite`, runs only
    when the scan found one (`nSprCnt`, declared and unused upstream, holds

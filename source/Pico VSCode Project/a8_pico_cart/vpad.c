@@ -79,7 +79,7 @@ const uint8_t vpad_gb[8] = {0, 1, 2, 3, 7, 6, 4, 5};	// the Game Boy: as its joy
 // bit 7) port 2's; SHIFT (bit 6) not looked at (SHIFT is port 1's B: a setting works with B held). Each key sets one
 // value, no cycling: the last pressed is the setting. Codes (HRM table 11): J $01, T $2D, D $3A; 1 $1F, 2 $1E, 3 $1A,
 // 4 $18, 5 $1D, 6 $1B, 7 $33, 8 $35: none ESC's, P's or a NES button's ($FF, no key, none). Port p's decoder word is
-// set here too (vt_irq reads it: one aligned word store)
+// set here too (vid_in_irq reads it: one aligned word store)
 // S $3E (the user, 2026-12-25): the two joystick ports changed over, as if their plugs were, and back: all a pad keeps of its port
 // goes to the other pad; SHIFT stays pad 1's B, SPACE pad 2's. J, T, D and 1-8 go on naming the ports, not the pads
 void vpad_set(uint8_t k, vpad_t p[2])

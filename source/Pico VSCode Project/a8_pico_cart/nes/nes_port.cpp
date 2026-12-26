@@ -1,5 +1,5 @@
 // GPL version 3, as the emulator it serves (infones/LICENSE). The emulator's platform side (InfoNES_System.h's callbacks) on nes_video.h's C interface: the firmware's
-// (session.c) or the host test's (tests/nes/nes_host.cpp) nes_alloc, nes_line, nes_sound, nes_frame and nes_mark
+// (session.c) or the host test's (tests/nes/nes_host.cpp) nes_alloc, nes_line, nes_sound and nes_frame
 #include <string.h>
 #include "InfoNES.h"
 #include "InfoNES_System.h"
@@ -12,7 +12,7 @@ static uint8_t drawn;		// a picture was finished since the last pad read (InfoNE
 
 // a drawn line's two ends and the sound's per line calls: in the picture, sound and line set (nes_video.h's NES_RAM), as
 // their callers, so no line leaves RAM through a veneer for them
-void NES_RAM(InfoNES_PreDrawLine)(int) { InfoNES_SetLineBuffer(buf, 256); nes_mark(NES_CPU); }	// (the picture's part from here: nes_video.h)
+void NES_RAM(InfoNES_PreDrawLine)(int) { InfoNES_SetLineBuffer(buf, 256); }
 void NES_RAM(InfoNES_PostDrawLine)(int line) { nes_line(line, buf); }
 int InfoNES_LoadFrame() { drawn = 1; return 0; }
 

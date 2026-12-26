@@ -2,7 +2,7 @@
  * The virtual pad: the Atari's inputs as the 6502 writes them raw, the record (nplayer.asm, cplayer.asm: one register a
  * blank line, LN-11 to LN-2, to $D5E0-$D5E9; the Atari's scan is the same for every core) and, the NES's nplayer alone, the
  * sticks every scan line (Task E4: PORTA to $D5E0 in each step's tail), to the two ports' pads (vpad.c; pure C, no SDK: the firmware's
- * session.h and atari_cart.c's vt_irq, the host tests). A core reads vpad_t through its own 8-byte map.
+ * session.h and atari_cart.c's vid_in_irq, the host tests). A core reads vpad_t through its own 8-byte map.
  */
 #ifndef __VPAD_H__
 #define __VPAD_H__
@@ -23,8 +23,8 @@ enum { RAW_PORTA, RAW_TRIG0, RAW_TRIG1, RAW_CONSOL, RAW_SKSTAT, RAW_KBCODE, RAW_
 // sw: 1 while S has the two joystick ports changed over (both pads' the same): the lines, counts and device are the other port's
 typedef struct { uint8_t b, x, pot[2]; int8_t dx, dy; uint8_t dev, sp, sw; int16_t c[2]; } vpad_t;
 
-// The player's writes to $D5E0-$D5E9 as core 0's interrupt takes them from core 1's FIFO (atari_cart.c, vt_irq), never
-// in the trace's ring (decision 5: a write a line would leave it 3.9 fields). raw: the record as last written, +0
+// The player's writes to $D5E0-$D5E9 as core 0's interrupt takes them from core 1's FIFO (atari_cart.c, vid_in_irq).
+// raw: the record as last written, +0
 // PORTA every scan line (nplayer's steps'; the record's own at LN-11 one more, cplayer's only one); n: each encoder axis's count, x port 1, x
 // port 2, y port 1, y port 2, free running, the interrupt's alone (vpad_scan keeps what it took in c: nothing
 // read-modify-written by both); sk: SKSTAT as written, held until the KBCODE written a line after it, then both in raw
@@ -37,7 +37,7 @@ extern volatile vpad_irq_t vpad_irq;
 
 // one write r (< RAW_REGS) of byte b; PORTA's (r 0) also through the decoders when it changed: an axis's lines then
 // and now as its entry's number in m's nibbles, x port 1, x port 2 ((o & 0x33) << 2 | (b & 0x33)), y port 1, y
-// port 2 (bits 2-3, 6-7 the same, from bit 8); SKSTAT's into sk, KBCODE's with it. Inline in vt_irq (every scan
+// port 2 (bits 2-3, 6-7 the same, from bit 8); SKSTAT's into sk, KBCODE's with it. Inline in vid_in_irq (every scan
 // line: about 120 cycles an interrupt, PORTA unchanged; about 77 more changed) and in vsim's model of it. PORTA's
 // test first: the line's write takes no other
 static inline __attribute__((always_inline)) void vpad_in(uint32_t r, uint32_t b)

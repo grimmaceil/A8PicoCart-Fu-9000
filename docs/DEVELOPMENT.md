@@ -31,12 +31,6 @@ adds `~/opt/cmake/bin` and `~/opt/arm-gnu/bin` to `PATH` if they exist.
 Give every checkout (git worktree) its own `BUILD_DIR`: two checkouts
 sharing one build directory overwrite each other's builds.
 
-    A8_LOG=0 ./build.sh               # without the logs written to the cart's flash (/TIMING.TXT, ...)
-
-`A8_LOG` is on by default (CMake's option), in v0.4 too: without it the consoles' games are refused, since their pads
-come through the trace ([to be changed](HANDOFF.md#the-next-release)). The list of what it covers is
-[400-800-PORT.md](400-800-PORT.md#logs).
-
 **The menu ROM is not built by `build.sh`.** The Atari side (the menu, the
 disk trap, the players of videos and of the consoles' games) is 6502 assembly in
 `source/Atari Boot ROM/`; the firmware includes it as `rom.h`, `vplayer.h`,
@@ -131,7 +125,7 @@ once). `tests/sim/run_all.sh` compares with an upstream build in
 All of them, on the UF2 that will be flashed, built in a clean tree (`git archive`) with a build
 folder of its own. For a change of documents only: `check_private.py`.
 
-1. `./build.sh` twice, the logs on (the one that is flashed) and `A8_LOG=0`. After a change to the
+1. `./build.sh`. After a change to the
    6502 side: `tools/mkrom.py --check`, `tools/mkbanner.py --check`.
 2. `python3 tests/engine_identity.py PREVIOUS.elf NEW.elf $L`: every name `same`, or the change
    is one that was meant. `L`: the 34 names in the first NES plan's
@@ -211,8 +205,7 @@ How to play them: [manual/Console-Games.md](manual/Console-Games.md).
   `{13-20, 26, 27}`); the bench is `tests/bench.py`. Games come from the
   user's own folder, never the repository (`check_private.py` fails on a
   tracked `.nes`).
-- **The gate:** [as for every build](#the-gates-before-a-build-goes-on-the-cart); the busy mean in
-  `/NESTIME.TXT` is recorded beside the last build's.
+- **The gate:** [as for every build](#the-gates-before-a-build-goes-on-the-cart).
 - **The flash stays at the menu's 62.5 MHz in every session** (from
   v0.0.26): at 125 it stopped answering in the middle of a game on the
   user's 800.
@@ -289,7 +282,7 @@ Since v0.3.29. How to play them: [manual/Console-Games.md](manual/Console-Games.
   it refuses only a size that is no multiple of 8K.
 - **RAM:** the core and its tables are the set `.ov_sms` (30,576 bytes), in the games' slot with `.ov_nes`, `.ov_gb` and
   `.ov_vcs`. Sets of one slot may not call each other, so what the NES's core and this one both call, `nes_line`,
-  `nes_pack`, `nes_sound`, `nes_mark` and `nes_level`, is a set in front of it, `.ov_hip` (828 bytes, `nes_line2` and `nes_pack2` for the aspect view with them), loaded for either. The
+  `nes_pack`, `nes_sound` and `nes_level`, is a set in front of it, `.ov_hip` (828 bytes, `nes_line2` and `nes_pack2` for the aspect view with them), loaded for either. The
   state lies in the NES's heap, the cartridge's 16K of RAM behind the sector list (`FW/arena.h`).
 - **Tests** (Linux/WSL; [tests/README.md](../tests/README.md#the-master-systems-core-smsrun_smssh)):
 
@@ -300,7 +293,7 @@ Since v0.3.29. How to play them: [manual/Console-Games.md](manual/Console-Games.
 
 - **The speed gate** is the Game Boy's. MEASURED on the simulated Pico, 24 games, 600 frames each: a mean of 4.45 to 5.87 ms
   a field, the slowest 11.71, none late. INFERRED for the 800, whose core 1 takes its share of the RAM: 5.0 to 6.5, and
-  12.8. `/SMSTIME.TXT` has the real ones.
+  12.8.
 - **Whose code:** `FW/sms/UPSTREAM.md`, and [NOTICE](../NOTICE), section 5.
 
 ## Flash and diagnose

@@ -104,7 +104,7 @@ for (;;) {
 		on = true, t0 = now(), m0 = misses;
 	} else if (code === 2) {
 		on = false, ms.push((now() - t0) / MS), miss.push(misses - m0);
-		if (ms.length === 1) spent.fill(0);		// (the first frame: the session's start, not under the rule, not counted: as /NESTIME.TXT)
+		if (ms.length === 1) spent.fill(0);		// (the first frame: the session's start, not under the rule, not counted)
 	} else if (code === 3) break;
 	else if (code === 5) { console.log(`refused: ${text()}`); process.exit(3); }
 	else die(`frame ${ms.length - 1}: ${code === 4 ? text() : `a trap (${code}) at 0x${pc.toString(16)}`}`);

@@ -27,7 +27,6 @@ static const char *dir;
 static FILE *pics, *snds;				// pic.raw, snd.raw
 
 void *nes_alloc(unsigned n) { return calloc(1, n); }
-void nes_mark(int) {}		// (no timer: the split is the firmware's and vsim's)
 
 // next: the line due (nes_y0 at a frame's start)
 static void row(int y) { badline += y != next, next = y + 1; }

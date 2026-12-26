@@ -218,8 +218,7 @@ keys, which cartridges play, and **whose work the emulators are, with links:
 ### Diagnostics
 
 - **On the Atari:** `?` in the menu shows the bus timing and the sample
-  point scan's map, and (twice) the RAM probe. `/TIMING.TXT` on the cart's drive logs the
-  bus timing of every menu start.
+  point scan's map, and (twice) the RAM probe.
 - **Over USB serial** (any terminal, any speed; the original's port only
   echoed): `?` the boot diagnostics and the flash chip's ID, `F` a flash
   read test, `T` a flash byte test, and `B` a restart into the bootloader,
@@ -338,8 +337,8 @@ during CPU writes to RAM: the garbled menu, freezes and crashes reported on
 - At menu start, on a 400/800, it **scans its bus sample point** with the
   menu's help (the menu echoes test reads back) and uses the middle of the
   window that works on that machine (the 800: 53 core cycles, 212 ns after
-  PHI2's fall). On an XL/XE the scan is a measurement only (the map in `?`
-  and `/TIMING.TXT`); the sample point there is fixed at the same 53.
+  PHI2's fall). On an XL/XE the scan is a measurement only (the map in
+  `?`); the sample point there is fixed at the same 53.
   The menu re-sends any command the cart missed.
 - **Disk images through the OS's own SIO routine.** Upstream's XL/XE ATR
   mode loaded a patched OS into the RAM under the OS ROM, which a 400/800

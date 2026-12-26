@@ -107,23 +107,6 @@ extern uint8_t nes_aspect;			// 1: the aspect view. Read a drawn line (InfoNES_H
 uint8_t nes_level(int32_t *m, int raw);
 const char *nes_check(const uint8_t hdr[16], unsigned len);	// the file's first 16 bytes and its size: NULL ok, else the menu's
 									// message (<= 31 characters); the types and their sizes: nes_video.c's nes_types
-// /NESTIME.TXT's split (the measuring build, v0.0.10): a frame's sums, apart for frames drawn and not. The flash cache's
-// misses (XIP_CTRL's counters, session.h's ns_frame) and a frame's time in parts by the 1 us timer, each mark taking
-// the time since the last into its part (session.h's ns_mark; nes_mark from the emulator): the 6502 and the rest
-// (the frame less the others), the sound (InfoNES_pAPUHsync, marked around its call in InfoNES.cpp), the picture
-// (InfoNES_PreDrawLine to InfoNES_PostDrawLine: InfoNES_DrawLine), nes_pack (ns_line), the wait (ns_frame's for the
-// ring's room, which also covers the windows: not in the busy time). The four before the wait add up to the frame's
-// busy time
-enum { NES_MISS, NES_CPU, NES_SOUND, NES_PIC, NES_PACK, NES_WAIT, NES_SUMS };
-void nes_mark(int part);			// the emulator's mark (InfoNES.cpp, nes_port.cpp; defined beside nes_line): the time since
-									// the last mark into part (NES_CPU or NES_SOUND)
-typedef struct { uint32_t n, sum[NES_SUMS]; } nes_split_t;	// frames, the sums (NES_MISS misses, the parts us)
-typedef struct { uint32_t n, sum, min, max, hist[33]; nes_split_t s[2]; } nes_time_t;	// busy us; hist[k]: frames of k to
-									// k+1 ms, [32] the rest; s[1] the split of frames drawn, s[0] of frames not
-void nes_time_add(nes_time_t *t, uint32_t us);
-#define NES_TIME_TEXT	928			// nes_time_text's n: its text is 903 characters at most (every number 10 digits)
-int  nes_time_text(const char *name, const nes_time_t *t, uint32_t fields, uint32_t underruns, char *buf, int n);	// name: the
-									// machine's, 3 characters at most (session.c: NES, GB, A26; GB's and A26's frames all drawn, their busy time all NES_CPU)
 
 #ifdef __cplusplus
 }

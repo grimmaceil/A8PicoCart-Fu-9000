@@ -784,7 +784,6 @@ int doneFatFsInit = 0;
 #define atx_cache		(*(atx_cache_t *)(void *)&cart_ram[AR_ATX_CACHE])
 #define atx_sec			(&cart_ram[AR_ATX_SEC])	// 256 bytes
 #define tape			(*(cas_t *)(void *)&cart_ram[AR_ATX])	// a tape has no ATX; its file is mountedATRs[0].fil
-#define tape_log		((tape_log_t *)(void *)&cart_ram[AR_TAPE_LOG])
 
 // An ATX image's bytes (atx_read_fn; ctx: its MountedATR)
 static int atx_file_read(void *ctx, uint32_t off, void *buf, uint32_t n)
@@ -1426,63 +1425,23 @@ static bool __attribute__((noinline)) bank3_cmd_switch(bool tested)
 	cart_d5xx[0x01] = bank3_wanted ? BANK3_MARK_ON : answer;
 	return answer == 2;
 }
-// The video trace (atari_cart.h): at AR_VT, after the video's file (arena.h)
-#define vt	((vtrace_t *)(void *)&cart_ram[AR_VT])
 /*
- The trace's two halves. Core 1 (emulate_video) pushes a traced access into the inter-core FIFO once its
- cycle's work is done: VT, one store to SIO (whose address the loop has in a register), as the pins were
- (A0-A12, CCTL bit 21: 0 for $D5xx, R/W bit 23) with the byte in D0-D7's place (the 6502's, or the cart's:
- VT_DATA, still in SIO's GPIO_OUT). Not the ring's work there: ~35 cycles, after which a 400/800's next
- sample (ras_delay, ~45 after the fall) came late, and the next cycle is often a cart read (a block's
- second byte; in the sim the 6502 got the byte before). Core 0 keeps the ring, vt_irq, at SIO_IRQ_PROC0
- (video_run: from core 1's launch to the end): ~100 cycles a push, ~16,000 a second (a line's block
- start each), under 1% of core 0; the FIFO's 8 hold a burst while it's late. Each into its entry:
- counted on the newest if the same access (bits 9-31), else a new entry with the timer. (game_run's too.)
- nplayer's inputs, a write to $D5E0-$D5E9 (CCTL and R/W low: A0-A12 less $15E0 under RAW_REGS; a marker
- read, a window access and the hand-back's TOKEN_AT from $D5EB fall outside), are kept apart, never in the
- ring (decision 5, Task E4): the sticks a scan line (PORTA, every step's) and the record a field, into
- vpad_irq (vpad.h: vpad_in, inline, PORTA's change through the encoders' decoders, SKSTAT held for the
- KBCODE written after it), about 122 cycles a write with PORTA unchanged, 77 more changed: a field 262
- (PAL 312) more interrupts, 0.77% of core 0 at 250 MHz with idle sticks, 1.25% at the decoders' top rate.
- In the ring a write a line would leave 3.9 fields; so a NES field is 2 entries (the top's markers, the
- bottom's), 3 with a VID_START
+ A game's inputs (nplayer's, cplayer's writes to $D5E0-$D5E9: vpad.h's RAW_*), core 0's half: core 1
+ (emulate_video) puts a write it has no use for into the inter-core FIFO as the cycle's pins, one store to SIO, and
+ this, at SIO_IRQ_PROC0 while game_run runs, keeps it in vpad_irq (vpad_in, inline: PORTA's change through the
+ encoders' decoders, SKSTAT held for the KBCODE written after it). An interrupt a write: the decoders need the
+ sticks of every scan line. The hand-back's writes ($D5EB on) fall outside RAW_REGS. A video has no inputs and no
+ handler: its hand-back's writes fill the FIFO's 8 and are dropped there (no stall), and the next launch drains it
 */
-void __not_in_flash_func(vt_irq)(void)
+void __not_in_flash_func(vid_in_irq)(void)
 {
-	vtrace_t *t = vt;
 	while (sio_hw->fifo_st & SIO_FIFO_ST_VLD_BITS) {
-		uint32_t v = sio_hw->fifo_rd, r = (v & (ADDR_GPIO_MASK | CCTL_GPIO_MASK | RW_GPIO_MASK)) - (0x1500 | VID_REG_IN);
-		if (r < RAW_REGS) {		// nplayer's inputs ($D5E0-$D5E9 written: CCTL, R/W low): kept apart (vpad.h), not in the ring
+		uint32_t v = sio_hw->fifo_rd, r = (v & 0xFF) - VID_REG_IN;
+		if (r < RAW_REGS)
 			vpad_in(r, (uint8_t)(v >> 13));
-			continue;
-		}
-		uint32_t *e = t->e[t->head % VT_N];
-		uint32_t k = (v & (ADDR_GPIO_MASK | DATA_GPIO_MASK)) << 9 | (~v & RW_GPIO_MASK) << 7 | (v & CCTL_GPIO_MASK) << 10;
-		if ((e[1] ^ k) >> 9)
-			e = t->e[++t->head % VT_N], e[0] = timer_hw->timerawl, e[1] = k;
-		else if ((e[1] + 1) & 511)
-			e[1]++;
 	}
 	sio_hw->fifo_st = 0xFF;		// (its sticky flags)
 }
-#if A8_LOG
-#define VT(k)			(sio_hw->fifo_wr = (k))
-#define VT_DATA			(sio_hw->gpio_out & DATA_GPIO_MASK)
-#define VT_NOTE(f, v)	(vt->f = (v))	// the header's snapshot
-#define VT_HIDE(k)		__asm volatile ("" : "+l"(k))	// k's value unknown to the compiler from here
-// core 1's raw ring, a bus cycle's word w: the slot's address from its own interpolator 0 (video_core1 sets it:
-// lane 0 adds 4 a pop, masked to the ring's bytes; POP_FULL is BASE2 = raw plus that), one IOPORT load and no
-// register kept through the loop; w, and RAW_MARK after it; at a turn of the ring (ACCUM0 reached RAW_N * 4)
-// the timer into seen. ~11 cycles
-#define RAW(w) do { uint32_t *_p = (uint32_t *)sio_hw->interp[0].pop[2]; _p[0] = (w); _p[1] = RAW_MARK; \
-	if (__builtin_expect(sio_hw->interp[0].accum[0] & RAW_N * 4, 0)) vt->seen = timer_hw->timerawl; } while (0)
-#else
-#define VT(k)			((void)(k))
-#define VT_DATA			0
-#define VT_NOTE(f, v)	((void)0)
-#define VT_HIDE(k)		((void)0)
-#define RAW(w)			((void)(w))
-#endif
 
 /* ---- Pass 1, XL/XE: pin S is PHI2. Exactly the original loops. ---- */
 #define ENGINE(name)				name
@@ -1947,8 +1906,6 @@ void atr400_run(void)
 		memcpy(&atr_win[A8PicoCart_rom_TapeTail], &boot_rom[A8PicoCart_rom_TapeTailAt], A8PicoCart_rom_TapeEndAt - A8PicoCart_rom_TapeTailAt);
 		memcpy(&atr_win[A8PicoCart_rom_TapeRunAt], &run, 2);
 		memcpy(&atr_win[AW_DCB], tape.boot, sizeof(tape.boot));
-		if (A8_LOG)
-			*tape_log = (tape_log_t){ .magic = TAPE_MAGIC, .records = tape.records, .nrec = tape.boot[1] };
 	}
 	uint64_t over_us = 0;	// when it goes back (0: a record is to come)
 	atr_win[AW_GO] = 0;
@@ -2068,10 +2025,6 @@ void atr400_run(void)
 				status = cas_next(&tape, atr_buf, &dbuf, &dbyt, &err_data);
 				dstats = 0x40;
 				over_us = cas_over(&tape) ? now_us + TAPE_OVER_US : 0;
-				if (A8_LOG) {
-					tape_log->asked++, tape_log->served = tape.served, tape_log->status = status;
-					memcpy(tape_log->dcb, &atr_win[AW_DCB], sizeof(tape_log->dcb));
-				}
 			}
 			else if (unit >= 0) {
 				atr_disk_t *disk = &disks[drives.image[unit]];
@@ -2139,8 +2092,8 @@ static int vid_seek(void *ctx, uint32_t off)
 
 // A session's transport, its open's tail (video_open, game_open): the four windows from cart_ram's start, zeros and
 // the player's part at $BE10 (bin: vplayer's, nplayer's or cplayer's, VP_LEN bytes at VP_BASE, the others' the same), the 6502's
-// RAM image img, the ring zeroed with slot 0 on window 0 (its links the session's), no field, no key, the trace
-// empty and kept until the run's end (video_run's, game_run's). In flash, once an open
+// RAM image img, the ring zeroed with slot 0 on window 0 (its links the session's), no field, no key.
+// In flash, once an open
 void __attribute__((noinline)) vid_session_open(const uint8_t *img, const uint8_t *bin)
 {
 	_Static_assert(VP_BASE == NP_BASE && VP_LEN == NP_LEN && VP_MARK == VID_MARK && NP_MARK == VID_MARK &&
@@ -2163,10 +2116,6 @@ void __attribute__((noinline)) vid_session_open(const uint8_t *img, const uint8_
 	vid_stop_req = 0;
 	vid_quit_req = 0;
 	vid_cur = 0;
-	if (A8_LOG) {
-		memset(vt, 0, sizeof *vt);
-		vt->magic = VT_MAGIC, vt->bus = (uint32_t)ras_mode << 31 | ras_sample_delay;
-	}
 }
 
 // OPEN_ITEM on an .A8V: the file open, its first picture in window 0 and
@@ -2227,12 +2176,6 @@ void __ram_deferred_func(video_core1)(void)	// (video_run's and game_run's)
 	systick_hw->rvr = SYSTICK_MASK;
 	systick_hw->cvr = 0;
 	systick_hw->csr = 0x5;
-	if (A8_LOG) {		// the raw ring's slots (RAW): lane 0 counts in bytes, masked to bits 2-12 (RAW_N words), lane 1 adds 0
-		interp_hw_t *ip = &sio_hw->interp[0];	// (this core's own)
-		ip->accum[0] = ip->accum[1] = ip->base[1] = ip->ctrl[1] = 0;
-		ip->base[0] = 4, ip->base[2] = (uintptr_t)vt->raw;
-		ip->ctrl[0] = 2 << SIO_INTERP0_CTRL_LANE0_MASK_LSB_LSB | (__builtin_ctz(RAW_N) + 1) << SIO_INTERP0_CTRL_LANE0_MASK_MSB_LSB;
-	}
 	CALL_ENGINE(emulate_video);
 	while (1)
 		__wfe();			// (core 0 resets this core)
@@ -2248,10 +2191,6 @@ static void video_run(void)
 	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;	// core 1 first
 	vid_active = true;
 	multicore_launch_core1(video_core1);
-	if (A8_LOG) {		// the trace: core 1's pushes (after the launch's own use of the FIFO)
-		irq_set_exclusive_handler(SIO_IRQ_PROC0, vt_irq);
-		irq_set_enabled(SIO_IRQ_PROC0, true);
-	}
 	int stopping = 0;	// 1: the fade next (its last record has no marker: the 6502 leaves, QUIT), 2: made
 	uint8_t audio[VID_LINES];
 	while (!vid_quit_req) {
@@ -2310,13 +2249,6 @@ static void video_run(void)
 		}
 		__dmb();
 		vid_ready++;
-		if (A8_LOG)
-			vt->ready = vid_ready, vt->underruns = vid_underruns, vt->t = timer_hw->timerawl;
-	}
-	if (A8_LOG) {		// the normal end: no trace for the next start, the FIFO the SDK's again
-		irq_set_enabled(SIO_IRQ_PROC0, false);
-		irq_remove_handler(SIO_IRQ_PROC0, vt_irq);
-		vt->magic = 0;
 	}
 	vid_active = false;
 	multicore_reset_core1();
@@ -2521,8 +2453,8 @@ volatile bool diag_in_menu = true;
 
 static void video_fault_paint(void);
 
-// A fault on either core lets go of D0-D7 first (isr_hardfault before it, RAM code too, only finds the frame and keeps r4-r7: 192 ns
-// in all by rp2040js's count, 136 before v0.0.25's record of the fault, tests/sim fault1= and fault0, the Pico adds only SRAM bank waits). Every loop that
+// A fault on either core lets go of D0-D7 first (isr_hardfault before it, RAM code too, only finds the frame: 136 ns
+// in all by rp2040js's count, tests/sim fault1= and fault0, the Pico adds only SRAM bank waits). Every loop that
 // serves the bus sets them to outputs before it loads the byte it serves: core 1's (emulate_video: SET_DATA_MODE_OUT,
 // then lp[addr] or win[addr]) and core 0's own in the XEX feed and bank 3 (feed_XEX_loader, emulate_bank3:
 // ramPtr[addr], page[addr]),
@@ -2532,30 +2464,11 @@ static void video_fault_paint(void);
 // cartridge core 1 owns only D0-D7's direction, set while the cart is selected: the release costs a byte there too,
 // and the cart's bytes (core 0's GPIO_OUT) stop with core 0. The one
 // place this firmware's pins do other than the cart's, and only to release them (the user, 2026-12-20)
-// In a session the fault goes into the trace (vtrace_t's fault on), which the button's start writes to /VIDTRACE.TXT:
-// the registers, and the firmware read through the cache with no line allocated (a hit shows the line as the core
-// had it) against the flash itself: a word that differs is a bad flash read, not a bug. This code is in RAM, so it
-// evicts nothing. ~50 ms, once
-void __no_inline_not_in_flash_func(hardfault_report)(const uint32_t *frame, const uint32_t *r4)
+void __no_inline_not_in_flash_func(hardfault_report)(const uint32_t *frame)
 {
-	extern char __flash_binary_end;
 	sio_hw->gpio_oe_clr = DATA_GPIO_MASK;
 	if (diag_in_menu)
 		diag_reboot(DIAG_FAULT, frame[6]);	// the stacked PC
-	if (A8_LOG && vid_active) {
-		for (int i = 0; i < 12; i++)
-			vt->reg[i] = i < 4 ? r4[i] : frame[i - 4];
-		vt->reg[12] = (uintptr_t)frame;
-		vt->fault = sio_hw->cpuid + 1;
-		for (uintptr_t a = XIP_BASE; a < (uintptr_t)&__flash_binary_end; a += 4) {
-			uint32_t c = *(io_ro_32 *)(a - XIP_BASE + XIP_NOALLOC_BASE), f = *(io_ro_32 *)(a - XIP_BASE + XIP_NOCACHE_NOALLOC_BASE);
-			if (c != f) {
-				if (vt->nbad < 8)
-					vt->bad[vt->nbad][0] = a, vt->bad[vt->nbad][1] = c, vt->bad[vt->nbad][2] = f;
-				vt->nbad++;
-			}
-		}
-	}
 	if (vid_active)
 		video_fault_paint();
 	while (1) ;		// as the SDK's handler: this core stops
@@ -2574,10 +2487,8 @@ void __attribute__((naked)) __not_in_flash_func(isr_hardfault)(void)
 		"mrs r0, psp\n"
 		"b 2f\n"
 		"1: mrs r0, msp\n"
-		"2: push {r4-r7}\n"		// (hardfault_report's r4)
-		"mov r1, sp\n"
-		"ldr r2, =hardfault_report\n"
-		"bx r2\n"
+		"2: ldr r1, =hardfault_report\n"
+		"bx r1\n"
 		".ltorg\n");
 }
 
@@ -2613,7 +2524,7 @@ static void cmd_done(void)
  or less of the screen's stolen cycles: on the 800 the count went up and
  down every other step, 45 -+--+-*-#-#--- 71, and the old rule, the middle
  of the widest run within 1/256 of the best count, chose 51-57 by the
- frame's phase; 2026-12-06's /TIMING.TXT, 132 starts). A step is clean when
+ frame's phase; 132 starts' logs of 2026-12-06). A step is clean when
  every echo it saw was right and it saw at least half the echoes the
  busiest step saw (DMA alone moves the count by ~1.4x, by the screen's mode
  2 lines). The new sample point is the middle of the widest run of clean
@@ -2651,19 +2562,10 @@ static void cmd_done(void)
 uint32_t scan_ok[SCAN_STEPS];		// per step: the echoes that were right
 uint16_t scan_bad[SCAN_STEPS];		// ... and wrong (seen: the two; at most ~1400)
 uint32_t scan_first, scan_chosen;	// for the banner
-int scan_steps;						// the steps the last scan ran (timing_log: an XL/XE's per step)
-// WHEN THE ADDRESS IS IN (v0.3.30, a measurement: for the cartridge engine's sample, bigcart.h's BC_AT_RAS): in every cycle of a
-// 400/800's scan a look at the bus some 23 cycles before the step's sample, and here the cart's reads whose A0-A12, S4, S5, CCTL or R/W
-// still moved between the two: 0 from where the address is in (/TIMING.TXT's " settle" line). It drives nothing. The look of a step
-// is timed in ns after PHI2's fall there (the bus simulation, address times of 120 to 200 ns: right to a step; none before 115 ns)
-#define SCAN_BACK	42
-uint16_t scan_moved[SCAN_STEPS + 1];	// [step + 1] (0: the warm-up)
-
 static uint8_t scan_pattern(int i) { return (uint8_t)(0x5A ^ (i * 0x3B)); }
 
 // a read answered: keep driving until pin S falls (as WAIT_PHI2_LOW)
 #define SCAN_END_OF_READ() do { \
-	if ((early ^ pins) & (ADDR_GPIO_MASK | BUS_SELECT_MASK | RW_GPIO_MASK)) scan_moved[step + 1]++; \
 	while (gpio_get_all() & PHI2_GPIO_MASK) ; \
 	t_fall = systick_hw->cvr; fell = true; \
 	SET_DATA_MODE_IN; \
@@ -2679,10 +2581,10 @@ static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int step
 	for (int i = 0; i < 16; i++)
 		cart_d5xx[SCAN_PAT_CCTL + i] = scan_pattern(i);
 	for (int i = 0; i < SCAN_STEPS; i++)
-		scan_ok[i] = scan_bad[i] = scan_moved[i + 1] = 0;
+		scan_ok[i] = scan_bad[i] = 0;
 	uint32_t irq = save_and_disable_interrupts();
 	uint32_t delay = base, late = base + BUS_SAMPLE_LATE_CYCLES;
-	uint32_t left = SCAN_WARMUP_CYCLES, pins, early, t_fall = 0;
+	uint32_t left = SCAN_WARMUP_CYCLES, pins, t_fall = 0;
 	int step = -1;
 	bool fell = false;
 	while (1) {
@@ -2700,9 +2602,6 @@ static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int step
 			if (late > limit) late = limit;
 			left = SCAN_STEP_CYCLES;
 		}
-		uint32_t t = (t_fall - systick_hw->cvr) & SYSTICK_MASK;
-		if (t < delay - SCAN_BACK) busy_wait_at_least_cycles(delay - SCAN_BACK - t);	// (to 3 cycles; a poll of SysTick's is 9)
-		early = gpio_get_all();
 		// as WAIT_PHI2_HIGH in RAS mode, with this step's delay
 		while (((t_fall - systick_hw->cvr) & SYSTICK_MASK) < delay) ;
 		pins = gpio_get_all();
@@ -2768,9 +2667,7 @@ static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int step
  XL_SCAN_SURE (a half-moved address) lets go of D0-D7 there: no RAM cycle
  driven past 256 ns. The echoes (the writes) are taken from the sample at
  XL_SCAN_SURE, or the delay's if later: the same at every delay. scan_ok and
- scan_bad count both kinds as on a 400/800; the CCTL echoes alone in
- scan_cseen and scan_cbad as well (on the XL/XE CCTL may come later than
- S5: /TIMING.TXT's second line has both, per step)
+ scan_bad count both kinds as on a 400/800
 */
 #define XL_SCAN_FIRST	25		// 100 ns after the fall
 #define XL_SCAN_LAST	57		// the last: this loop's own limit is at ~59-61 (the bus simulation: from there its byte
@@ -2778,7 +2675,6 @@ static int __no_inline_not_in_flash_func(bus_scan_loop)(uint32_t first, int step
 								// its late side is the loop's, not the bus's: what it measures is the early edge
 #define XL_SCAN_SURE	64		// 256 ns: the address and the selects are in (the engine samples at 53 and works)
 #define XL_SCAN_KEY		(ADDR_GPIO_MASK | CCTL_GPIO_MASK | RW_GPIO_MASK | S5_GPIO_MASK)
-uint16_t scan_cseen[SCAN_STEPS], scan_cbad[SCAN_STEPS];
 // n bus cycles at delay; the echoes counted at step i (i < 0: the warm-up).
 // Entered and left in a cycle's middle, past its sample at XL_SCAN_SURE
 // (xl_fall: that cycle's fall, xl_last: its bus there), so that a step's
@@ -2791,7 +2687,8 @@ uint16_t scan_cseen[SCAN_STEPS], scan_cbad[SCAN_STEPS];
 // the cart (in a step only with another address than the cycle before's,
 // which ScanLoop never reads twice in a row; the warm-up, at the engine's
 // 53, answers the handshake's polls, which the bus simulation makes back to
-// back); at XL_SCAN_SURE D0-D7 let go if the bus moved since
+// back); at XL_SCAN_SURE D0-D7 let go if the bus moved since. No room for more in here: a cycle with an answered read
+// takes nearly the bus cycle's 140, and how near is the compiler's doing: after any change run the bus simulation's XL scan, at PAL's period too
 static uint32_t xl_fall, xl_last;
 static void __no_inline_not_in_flash_func(scan_xl_cycles)(uint32_t delay, uint32_t n, int i)
 {
@@ -2804,8 +2701,8 @@ static void __no_inline_not_in_flash_func(scan_xl_cycles)(uint32_t delay, uint32
 			s = XL_SCAN_KEY;
 		}
 		else {
-			if (e < 90)
-				while (!(sio_hw->gpio_in & PHI2_GPIO_MASK)) ;
+			if (e < 90)				// (its last look counts as a poll: a write's cycle comes here at 86-90, and one poll may be all that fits after it)
+				while (!((p1 = p2 = sio_hw->gpio_in) & PHI2_GPIO_MASK)) ;
 			while ((p = sio_hw->gpio_in) & PHI2_GPIO_MASK) { p2 = p1; p1 = p; }
 			t_fall = systick_hw->cvr;
 		}
@@ -2813,8 +2710,7 @@ static void __no_inline_not_in_flash_func(scan_xl_cycles)(uint32_t delay, uint32
 		if (!(s & (CCTL_GPIO_MASK | RW_GPIO_MASK)) && i >= 0) {	// a write of $D5xx: an echo
 			uint8_t a = s & 0xFF, d = (p2 & DATA_GPIO_MASK) >> 13;
 			if ((a & 0xF0) == SCAN_ECHO_CCTL) {
-				scan_cseen[i]++;
-				if (d == cart_d5xx[SCAN_PAT_CCTL + (a & 15)]) scan_ok[i]++; else { scan_bad[i]++; scan_cbad[i]++; }
+				if (d == cart_d5xx[SCAN_PAT_CCTL + (a & 15)]) scan_ok[i]++; else scan_bad[i]++;
 			}
 			else if ((a & 0xF0) == SCAN_ECHO_ROM) {
 				if (d == boot_rom[SCAN_PAT_ROM + (a & 15)]) scan_ok[i]++; else scan_bad[i]++;
@@ -2838,6 +2734,10 @@ static void __no_inline_not_in_flash_func(scan_xl_cycles)(uint32_t delay, uint32
 	} while (--n);
 	xl_fall = t_fall;
 	xl_last = last;
+	if (sio_hw->gpio_oe & DATA_GPIO_MASK) {		// the last read's byte is still out: to the cycle's fall (PHI2 is high by now), then let go,
+		while (sio_hw->gpio_in & PHI2_GPIO_MASK) ;	// or it would stay there through the step's change, in the next cycle
+		sio_hw->gpio_oe_clr = DATA_GPIO_MASK;
+	}
 }
 static int __no_inline_not_in_flash_func(bus_scan_loop_xl)(uint32_t first, int steps)	// (RAM: a step's change runs between two cycles)
 {
@@ -2845,7 +2745,7 @@ static int __no_inline_not_in_flash_func(bus_scan_loop_xl)(uint32_t first, int s
 	for (int i = 0; i < 16; i++)
 		cart_d5xx[SCAN_PAT_CCTL + i] = scan_pattern(i);
 	for (int i = 0; i < SCAN_STEPS; i++)
-		scan_ok[i] = scan_bad[i] = scan_cseen[i] = scan_cbad[i] = 0;
+		scan_ok[i] = scan_bad[i] = 0;
 	uint32_t irq = save_and_disable_interrupts();
 	while (!(sio_hw->gpio_in & PHI2_GPIO_MASK)) ;	// PHI2 high: the first call's first poll is for its fall
 	xl_fall = (systick_hw->cvr + 100) & SYSTICK_MASK;
@@ -2857,13 +2757,6 @@ static int __no_inline_not_in_flash_func(bus_scan_loop_xl)(uint32_t first, int s
 		if (scan_ok[step] > best_so_far) best_so_far = scan_ok[step];
 		else if (scan_ok[step] * 2 < best_so_far && ++past_edge >= SCAN_PAST_EDGE) { step++; break; }
 	}
-	uint32_t e = (xl_fall - systick_hw->cvr) & SYSTICK_MASK;	// (left in a cycle's middle: to its fall, by the time
-	if (e < 135) {													// as in scan_xl_cycles, then D0-D7 let go)
-		if (e < 90)
-			while (!(sio_hw->gpio_in & PHI2_GPIO_MASK)) ;
-		while (sio_hw->gpio_in & PHI2_GPIO_MASK) ;
-	}
-	sio_hw->gpio_oe_clr = DATA_GPIO_MASK;
 	restore_interrupts(irq);
 	return step;
 }
@@ -2932,7 +2825,6 @@ static uint32_t bus_scan(void)
 	memcpy(&cart_d5xx[SCAN_MAP], line, n < 40 ? n : 40);
 	scan_first = first;
 	scan_chosen = chosen;
-	scan_steps = steps;
 	return chosen;
 }
 
@@ -3010,12 +2902,6 @@ void atari_cart_main()
 	// after the 6502 starts), and this takes a few ms. The menu's loops over
 	// setup's: never written again in this start (the sled is one of them)
 	ov_load(menu);
-	// a reset in mid-video (the cart's button, a watchdog reboot) left the video trace: to /VIDTRACE.TXT first
-	// (up to ~45 KB, a second or two of flash writes, this start only; never after a power-on, whose RAM is noise)
-	if (A8_LOG && !power_on && vt->magic == VT_MAGIC)
-		vtrace_dump(vt);
-	if (A8_LOG && !power_on && tape_log->magic == TAPE_MAGIC)	// (a tape's session, ended by the button)
-		tape_dump(tape_log);
 	// (cart_ram cleared before reset_sled_build below makes the sled at its start: whatever the run before
 	// the button left there, a big file's sector list included (bigcart.c), is gone: this order is the proof)
 	memset(cart_ram, 0, sizeof(cart_ram));
@@ -3166,7 +3052,7 @@ void atari_cart_main()
 					// Not remembered: Remember's record stays as it was
 					bigcart_forget();	// (the player uses cart_ram)
 					if (video_open(path, (char *)&cart_d5xx[0x02]) == 0) {
-						ov_load(video);		// video_run's: video_core1, emulate_video(_ras), vt_irq
+						ov_load(video);		// video_run's: video_core1, emulate_video(_ras), vid_in_irq
 						cart_d5xx[0x01] = 6;
 						cartType = CART_TYPE_VIDEO;
 					} else {
@@ -3470,8 +3356,6 @@ void atari_cart_main()
 		// diagnostics' line is at $D502
 		else if (cmd == CART_CMD_RAM_PROBE) {
 			probe_next = bank3_cmd_probe();
-			if (!probe_next)
-				timing_log((const char *)&cart_d5xx[SCAN_MAP], (const char *)&cart_d5xx[0x02]);	// (an XL/XE: no report follows)
 		}
 		// ... ITS REPORT: the compares passed at $4000, $6000 and $8000, the
 		// OS's RAMSIZ, bank 3's open bus reads and its compares with RD4 high
@@ -3480,7 +3364,6 @@ void atari_cart_main()
 		// probe's loop just before it (a misread command byte): no verdict
 		else if (cmd == CART_CMD_RAM_REPORT) {
 			bank3_cmd_report(probed);
-			timing_log((const char *)&cart_d5xx[SCAN_MAP], (const char *)&cart_d5xx[0x02]);	// this menu start's line in /TIMING.TXT
 		}
 		// RESET FLASH FS (when boot with joystick 0 fire pressed)
 		// ... and nothing is remembered: the switches as a power-on with no

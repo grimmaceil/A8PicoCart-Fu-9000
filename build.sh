@@ -5,8 +5,7 @@
 # or the ~/opt layout used by the maintainer's WSL setup. BUILD_DIR picks the
 # CMake build directory (default ~/a8picocart-build). (One build: the 400/800's
 # cartridge engine, bc800.S, has its 16K buffer always; BIGCART_BUF16 is no
-# longer looked at.) A8_LOG=0
-# builds without the logs written to the cart's flash (/TIMING.TXT): a release.
+# longer looked at.)
 set -eo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -d "$HOME/opt/cmake/bin" ] && export PATH="$HOME/opt/cmake/bin:$PATH"
@@ -14,9 +13,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 export PICO_SDK_PATH="${PICO_SDK_PATH:-$HOME/opt/pico-sdk}"
 BUILD="${BUILD_DIR:-$HOME/a8picocart-build}"
 rm -f "$BUILD/a8_pico_cart.uf2" "$BUILD/a8_pico_cart.elf"	# never report a stale binary
-# the version (source/Atari Boot ROM/version.inc): in /TIMING.TXT's lines and in the flash file's name
+# the version (source/Atari Boot ROM/version.inc): in the menu's banner and in the flash file's name
 V=$(sed -n 's/^[[:space:]]*\.byte "[[:space:]]*\(v[^"]*\)".*/\1/p' "$HERE/source/Atari Boot ROM/version.inc")
-cmake -S "$HERE/source/Pico VSCode Project/a8_pico_cart" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DA8_LOG="${A8_LOG:-1}" -DA8_VERSION="$V" > "$BUILD.cmake.log" 2>&1 || { cat "$BUILD.cmake.log"; exit 1; }
+cmake -S "$HERE/source/Pico VSCode Project/a8_pico_cart" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DA8_VERSION="$V" > "$BUILD.cmake.log" 2>&1 || { cat "$BUILD.cmake.log"; exit 1; }
 if grep -q "CMake Error" "$BUILD.cmake.log"; then cat "$BUILD.cmake.log"; exit 1; fi
 cmake --build "$BUILD" -j"$(nproc)" > "$BUILD.build.log" 2>&1 || { grep -E "error|Error" "$BUILD.build.log" | head -40; exit 1; }
 grep -E "warning" "$BUILD.build.log" || true

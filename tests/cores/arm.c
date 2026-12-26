@@ -14,8 +14,7 @@
 static vid_field_t field;
 
 // a frame's time ends after what session.c makes of it, the lists of its two views and the records (0.16 ms; the 2600's 0.10): a field
-// is late on them too. The NES's busy times behind the gate's x 1.10 leave them out (session.h, ns_frame), as /GBTIME.TXT and
-// /A26TIME.TXT will
+// is late on them too. The NES's busy times behind the gate's x 1.10 leave them out (session.h, ns_frame)
 int cv_frame(void)
 {
 	cv_dlist(cv.top + NES_DL_AT, cv.y0, cv.ny), cv_dlist(cv.bot + NES_DL_AT, cv.y0, cv.ny);

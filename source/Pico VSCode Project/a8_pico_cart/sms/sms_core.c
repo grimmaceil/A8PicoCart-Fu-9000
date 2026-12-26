@@ -328,7 +328,6 @@ void sms_main(void)
 
 			if (v < s->h) {
 				uint32_t on = s->reg[1] & 0x40 && s->reg[0] & 4, back = s->lum[16 + (s->reg[7] & 15)];		// the display on, and mode 4
-				nes_mark(NES_CPU);
 				if (on && drawn)
 					background(s, v);
 				if (on)
@@ -340,8 +339,7 @@ void sms_main(void)
 						nes_line(v + 120 - s->h / 2, s->line);									// in the middle of the NES's 240
 					else
 						nes_line2(v + 120 - s->h / 2, s->line);
-				} else
-					nes_mark(NES_PIC);
+				}
 			} else if (v == s->h) {
 				uint8_t p[2];
 				// Two pairs of buffers take the drawn frames in turn: after 224 lines the next two pictures of 192 black the 16 rows above and below
@@ -371,8 +369,6 @@ void sms_main(void)
 					z80_int(s, 0x38), t -= 13;
 				else
 					t = z80_run(s, t);
-			nes_mark(NES_CPU);
 			nes_sound(psg(s));
-			nes_mark(NES_SOUND);
 		}
 }

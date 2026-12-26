@@ -45,7 +45,7 @@ source/Pico VSCode Project/a8_pico_cart/
     flash_verdict.h  menu_names.c  menu_names.h  nes_video.c  nes_video.h
     nplayer.h  prn_files.c  prn_files.h  reader.c  reader.h  remember.c
     remember.h  reset_sled.c  reset_sled.h  session.c  session.h
-    timing_log.c  video.c  video.h  vpad.c  vpad.h  vplayer.h
+    video.c  video.h  vpad.c  vpad.h  vplayer.h
 
 tests/
     but tests/sim/vendor/, tests/ghdl/tb_vplayer.vhd and tests/ghdl/vid_probe_pkg.vhd

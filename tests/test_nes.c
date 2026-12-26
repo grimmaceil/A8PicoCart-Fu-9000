@@ -10,8 +10,7 @@
 // address of the program's flat view and every tile and PPU address below
 // $2000 of the graphics view, ROM words and RAM words; MMC1's serial port,
 // its resets, modes and read-modify-writes; MMC3's scan line counter and its
-// IRQ line, frame by frame), the busy-time
-// statistics and /NESTIME.TXT's text (with the split's five lines), and the
+// IRQ line, frame by frame), and the
 // NES player's image (nplayer.h) beside the video player's (its window part:
 // the list's room zeros, then vplayer's start and loader; the record's
 // pointers, Task E3). The pads: test_vpad.c.
@@ -592,44 +591,6 @@ static void mmc3_cases(void)
 	CHECK(bad == 0);
 }
 
-static void time_cases(void)
-{
-	nes_time_t t;
-	char buf[NES_TIME_TEXT];
-	memset(&t, 0, sizeof t);
-	CHECK(nes_time_text("NES", &t, 0, 0, buf, sizeof buf) < NES_TIME_TEXT && strstr(buf, "mean 0"));	// no frame yet
-	for (int i = 0; i < 100; i++) nes_time_add(&t, 12000);
-	nes_time_add(&t, 40000);
-	CHECK(t.n == 101 && t.sum == 1240000 && t.min == 12000 && t.max == 40000 && t.hist[12] == 100 && t.hist[32] == 1);
-	nes_time_add(&t, 100000); CHECK(t.max == 100000 && t.hist[32] == 2);		// a frame over 65 ms as it was
-	nes_time_add(&t, 999); CHECK(t.min == 999 && t.hist[0] == 1);
-	nes_time_add(&t, 31999); nes_time_add(&t, 32000); CHECK(t.hist[31] == 1 && t.hist[32] == 3 && t.n == 105);
-	int n = nes_time_text("NES", &t, 210, 3, buf, sizeof buf);
-	CHECK(n > 0 && n < NES_TIME_TEXT && strstr(buf, "mean") && strstr(buf, "min") && strstr(buf, "max") && strstr(buf, "underruns"));
-	CHECK(strstr(buf, "mean 13380") != NULL && strstr(buf, "max 100000") != NULL);	// (1,240,000 + 100,000 + 999 + 31,999 + 32,000) / 105
-	// a session over 18 minutes: 70,000 frames of 16 ms, one bucket past 16 bits (1,120,000,000 us in sum)
-	memset(&t, 0, sizeof t);
-	for (int i = 0; i < 70000; i++) nes_time_add(&t, 16000);
-	CHECK(t.n == 70000 && t.sum == 1120000000u && t.hist[16] == 70000);
-	nes_time_text("NES", &t, 70000, 0, buf, sizeof buf);
-	CHECK(strstr(buf, "NES frames 70000,") && strstr(buf, "mean 16000 ") && strstr(buf, "\n16 70000\r"));
-	// the split's five lines (nes_video.h), after the fields line, before the histogram: a frame's means, drawn / not
-	CHECK(strstr(buf, "underruns 0\r\nframes drawn 0 / not 0, a frame: flash cache misses 0 / 0\r\ncpu and the rest us 0 / 0\r\n"
-		"sound us 0 / 0\r\npicture us 0 / 0, pack us 0 / 0\r\nwaits us 0 / 0\r\nms frames\r\n"));	// none counted: 0s
-	nes_time_text("GB", &t, 70000, 0, buf, sizeof buf); CHECK(strncmp(buf, "GB frames 70000, busy us: mean 16000 ", 37) == 0);	// (session.c: each machine's own)
-	nes_time_text("A26", &t, 70000, 0, buf, sizeof buf); CHECK(strncmp(buf, "A26 frames 70000, busy us: mean 16000 ", 38) == 0);
-	t.s[1] = (nes_split_t){4, {39368, 21560, 3600, 24000, 12003, 4000}};	// 4 drawn: 9842 misses, 5390, 900, 6000, 3000.75, 1000 us
-	t.s[0] = (nes_split_t){3, {6621, 12780, 2700, 0, 0, 36002}};			// 3 not: 2207, 4260, 900, 0, 0, 12000.67 (rounded down)
-	nes_time_text("NES", &t, 70000, 0, buf, sizeof buf);
-	CHECK(strstr(buf, "underruns 0\r\nframes drawn 4 / not 3, a frame: flash cache misses 9842 / 2207\r\ncpu and the rest us 5390 / 4260\r\n"
-		"sound us 900 / 900\r\npicture us 6000 / 0, pack us 3000 / 0\r\nwaits us 1000 / 12000\r\nms frames\r\n16 70000\r\n"));
-	memset(&t, 0xFF, sizeof t);						// the longest text: every number at its widest but the three counts,
-	t.n = t.s[0].n = t.s[1].n = 1;					// 1 (every mean 10 digits): 903 characters less those counts' 27
-	CHECK(nes_time_text("NES", &t, 0xFFFFFFFF, 0xFFFFFFFF, buf, sizeof buf) == 903 - 27 && 903 < NES_TIME_TEXT);
-	t.s[0].n = t.s[1].n = 0xFFFFFFFF;				// (the counts at 10 digits: their twelve means 1)
-	CHECK(nes_time_text("NES", &t, 0xFFFFFFFF, 0xFFFFFFFF, buf, sizeof buf) == 903 - 9 - 12 * 9);
-}
-
 // nplayer.h (tools/mkrom.py, from nplayer.asm): the sign-in page's bytes the menu and its reboot stub look for are
 // vplayer's (the hpos token at +0-+3, +7 WAIT, 'A8PC' at $FC), its +6 0 (the tag: page 0 reads "top"); the window's
 // part (Task P2): the display list's room, $BE10-$BF07, zeros (core 0 writes the list there), then the start (as
@@ -738,7 +699,6 @@ int main(void)
 	forge = 0x5CAA3E61, board_cases(144, 4, 8, 2500);			// Death Race under mapper 11, Quattro Sports (Aladdin) under a plain 232
 	forge = 0x62EF6C79, board_cases(232 + 256, 16, 0, 2500), forge = 0;
 	counter_cases();
-	time_cases();
 	player_cases();
 	printf("test_nes: %s (%d cases, %d failures)\n", failures ? "FAIL" : "PASS", cases, failures);
 	return failures != 0;

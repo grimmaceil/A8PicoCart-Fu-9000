@@ -155,12 +155,12 @@ SECTIONS
     OVERLAY : NOCROSSREFS {
         /* the run slot: one run state's loops, loaded by the command that picks it, core 1 in reset (OPEN_ITEM:
            a cartridge, an XEX, a tape, a video, a console's game; RESUME, MOUNT_ATR_400, NO_CART). ACTIVATE copies
-           nothing: a 400/800's OS wants bank 3's RAM 0.18 ms after the menu's jump. The video's holds vt_irq:
-           replaced only with SIO_IRQ_PROC0's handler removed (video_run's and game_run's ends) */
+           nothing: a 400/800's OS wants bank 3's RAM 0.18 ms after the menu's jump. The video's holds vid_in_irq:
+           replaced only with SIO_IRQ_PROC0's handler removed (game_run's end) */
         .ov_cart { __slot_ov_cart = .; *(.ram_deferred.bc8_enter) *(.ram_deferred.bc_read) }
         .ov_feed { __slot_ov_feed = .; *(.ram_deferred.bc_xex_enter) *(.ram_deferred.feed_XEX_loader*) *(.ram_deferred.emulate_bank3) }
         .ov_disks { __slot_ov_disks = .; *(.ram_deferred.atr400_core1) *(.ram_deferred.emulate_atr400*) }
-        .ov_video { __slot_ov_video = .; *(.ram_deferred.video_core1) *(.ram_deferred.emulate_video*) *(.time_critical.vt_irq) }
+        .ov_video { __slot_ov_video = .; *(.ram_deferred.video_core1) *(.ram_deferred.emulate_video*) *(.time_critical.vid_in_irq) }
     } > RAM AT > FLASH
 
     .data : {
@@ -225,9 +225,8 @@ SECTIONS
 
     /* A8PicoCart: TinyUSB's .bss (usb_descriptors.c's and msc_disk.c's too) in the arena's USB row (arena.h), by
        file as .ov_usb: a USB boot runs no Atari state, an Atari boot no USB. Not crt0's .bss: main.c zeroes it
-       before tud_init. At 80K: above every arena place a pinned function names (video_core1's word into the trace,
-       80,020, the highest), so tests/engine_identity.py names those words <cart_ram+n> as before; below 85,312, the
-       smallest arena's end (A8_LOG=0). No region: RAM's next place stays after .uninitialized_data, for .bss (ld
+       before tud_init. At 80K: above every arena place a pinned function names (bank 3's RAM, 68,928), so
+       tests/engine_identity.py names those words <cart_ram+n> as before. No region: RAM's next place stays after .uninitialized_data, for .bss (ld
        checks no VMA overlap in a script with overlays) */
     .usb_bss (cart_ram + 81920) (NOLOAD) : {
         __usb_bss_start = .;
@@ -286,7 +285,7 @@ SECTIONS
     OVERLAY : {
         /* the line, sound and clock of HIP's picture (nes_video.h's NES_RAM), the NES's and the Master System's: a slot of its own in front of the
            machines', since sets of one slot may not call each other */
-        .ov_hip { __slot_ov_hip = .; *(.nes_ram.nes_line*) *(.nes_ram.nes_pack*) *(.nes_ram.nes_sound) *(.nes_ram.nes_mark) *(.nes_ram.nes_level) . = ALIGN(4); }
+        .ov_hip { __slot_ov_hip = .; *(.nes_ram.nes_line*) *(.nes_ram.nes_pack*) *(.nes_ram.nes_sound) *(.nes_ram.nes_level) . = ALIGN(4); }
     } > RAM AT > FLASH
     OVERLAY : NOCROSSREFS {
         /* the rest of the NES's picture, sound and line set (Task C1; nes_video.h's NES_RAM: input sections .nes_ram.<f>, a name

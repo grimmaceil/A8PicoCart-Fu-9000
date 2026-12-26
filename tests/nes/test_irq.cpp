@@ -20,7 +20,6 @@ static int white, bad, frames, irqs, first[2];		// the running picture's first w
 void nes_line(int y, const uint16_t *px) { if ((px[128] & 15) == 15 && y < white) white = y; else if ((px[128] & 15) == 0 && y > white) bad++; }
 void nes_line2(int, const uint16_t *) {}
 void nes_sound(int) {}
-void nes_mark(int) {}
 int nes_frame(uint8_t pad[2], int drawn)
 {
 	pad[0] = pad[1] = 0;

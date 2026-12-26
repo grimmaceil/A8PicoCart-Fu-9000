@@ -82,6 +82,7 @@ run "$NEW" ras expect-pass "$NEWMAP" scan maxms=600
 run "$NEW" ras expect-pass "$NEWMAP" scan maxms=600 td=130
 run "$NEW" ras expect-pass "$NEWMAP" scan maxms=600 tads=200
 run "$NEW" xl expect-pass "$NEWMAP" scan maxms=600
+run "$NEW" xl expect-pass "$NEWMAP" scan maxms=600 period="$PAL"	# (to v0.4 a step that ended on a read of the cart left D0-D7 on in the next cycle)
 # RESET in the menu three times, the Pico not restarted: each scan again
 # from the measurement's starting point, choosing what the first chose, not
 # later each time (finding 11). The control must fail: each of those scans
@@ -186,10 +187,6 @@ run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-f.img tapetest maxms=900
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-f.img tapetest maxms=900
 # control: TapeVbi expected out 4 s after the last record, not 5: must fail
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-f.img tapetest=early maxms=900
-# its numbers as the cart's button leaves them: a line in /TAPE.TXT at the start; not after a power-on: must fail
-run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-f.img tapelog reset=run maxms=900
-run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-f.img tapelog reset=run maxms=900
-run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs-f.img tapelog reset=por maxms=900
 echo "### Remember: a record in flash; what a power-on starts; the button forgets; what is written (flashfs.img, flashfs-r.img)"
 # after a power-on the item is pending and RESUME starts it; RD5 and the
 # menu as early as without a record

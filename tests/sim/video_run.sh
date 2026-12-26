@@ -10,16 +10,15 @@
 # samples) and a mode 2 clip (hi-res grey, PAL, packed), each on an NTSC and a
 # PAL machine; and a packed clip of 5 pictures that must go round twice (its
 # last group's spare samples, then the first record again, no fade); RESET in
-# mid-video on a 400/800 and an 800XL (the real OS ROMs: tests/altirra/roms),
-# with the video trace (vtrace: its events, its raw ring, the file the next
-# start writes); and the cart's button in mid-video (button=: the Pico in
+# mid-video on a 400/800 and an 800XL (the real OS ROMs: tests/altirra/roms);
+# and the cart's button in mid-video (button=: the Pico in
 # reset with the bus floating, then a second Pico from its SRAM) on a 400/800
 # (the reset sled first), an 800XL and a PAL 400/800: the 6502 in its RAM,
 # POKEY muted, the menu by itself; core 1 faulting in a read it serves
 # (fault1=): D0-D7 let go at once, never driven again; and a NES game (NES_ROM:
 # the user's, never in the repo; a SKIP line without it) played in HIP through
-# the NES player (nplayer: its inputs through core 1's trace, the inter-core
-# FIFO and vt_irq's ring to the emulator's pads) on a 400/800 and an 800XL,
+# the NES player (nplayer: its inputs through the inter-core
+# FIFO and vid_in_irq to the emulator's pads) on a 400/800 and an 800XL,
 # fields 40 and 41's windows compared with nes_host's frame 41's A and B (built
 # by tests/nes/run_nes_host.sh; Pac-Man's first picture is its frame 36; one to
 # one since v0.0.14: NTSC's NES lines 8-231, PAL's 0-238 in a second run on a
@@ -192,10 +191,9 @@ run clipp machine=pal period=19855 fields="$FIELDS"
 # the file's end, twice: from its first record again, the sound's position and fraction back to 0
 run c5 machine=pal fields="$FIELDS" loops=2
 run k5 machine=ntsc fields="$FIELDS" loops=2
-# RESET at frame 8, held 150 ms (the player back from the OS's warm start, the field it was in again), and the trace; the trace alone
-run clip machine=ntsc fields="$FIELDS" reset=8 vtrace
-run clip machine=ntsc xl fields="$FIELDS" reset=8 vtrace
-run clip machine=ntsc fields="$FIELDS" vtrace
+# RESET at frame 8, held 150 ms: the player back from the OS's warm start, the field it was in again
+run clip machine=ntsc fields="$FIELDS" reset=8
+run clip machine=ntsc xl fields="$FIELDS" reset=8
 # the cart's button in mid-picture (60 ms; on PAL 300 ms at a blank line): the menu back by the real OS's cold start
 run clip machine=ntsc button=12:150:37 hold=60
 run clip machine=ntsc xl button=12:150:37 hold=60
@@ -257,11 +255,10 @@ run clip machine=pal fields=24 maxms=900 ctl=norate
 run c30p machine=ntsc fields=24 maxms=900 ctl=norate
 run c25 machine=ntsc period=16855 fields=24 maxms=900 ctl=nominal
 run clipp machine=pal period=19855 fields=24 maxms=900 ctl=nominal
-# RESET with the cart gone from the OS's sight ($BFFC $FF: the player never comes back); the raw ring's word flipped; the
+# RESET with the cart gone from the OS's sight ($BFFC $FF: the player never comes back); the
 # cart's button with gone's jump through the window (cart code at the button, as every line was before v0.3.8: the 6502
 # runs the floating bus), with gone's mute left out, and with the hand-back left out (COLDSV with the menu not served)
 run clip machine=ntsc fields=24 reset=8 ctl=nocart
-run clip machine=ntsc fields=10 maxms=1500 vtrace ctl=raw
 for ctl in fromcart nomute nohand; do
 	run clip machine=ntsc button=12:150:37 hold=60 ctl=$ctl
 done

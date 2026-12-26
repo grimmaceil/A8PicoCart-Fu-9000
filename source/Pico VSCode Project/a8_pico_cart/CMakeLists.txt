@@ -29,21 +29,12 @@ target_compile_definitions(a8_pico_cart PRIVATE
     PICO_HEAP_SIZE=0
 )
 
-# -DA8_VERSION=v0.2: the firmware's version, in /TIMING.TXT's lines (timing_log.c).
+# -DA8_VERSION=v0.2: the firmware's version, in the menu's banner (banner.c).
 # build.sh passes what source/Atari Boot ROM/version.inc has: the one place it is set
 if (NOT A8_VERSION)
     set(A8_VERSION "v?")
 endif()
 target_compile_definitions(a8_pico_cart PRIVATE A8_VERSION="${A8_VERSION}")
-# -DA8_LOG=0: no log written to the cart's flash (/TIMING.TXT, timing_log.c),
-# for a release; on by default (build.sh: A8_LOG=0 ./build.sh)
-option(A8_LOG "the logs written to the cart's flash" ON)
-if (A8_LOG)
-    target_compile_definitions(a8_pico_cart PRIVATE A8_LOG=1)
-else()
-    target_compile_definitions(a8_pico_cart PRIVATE A8_LOG=0)
-endif()
-
 # boot2_a8picocart.S = SDK boot2_w25q080 + ring oscillator /2 for a faster power-on
 pico_define_boot_stage2(a8_boot2 ${CMAKE_CURRENT_SOURCE_DIR}/boot2_a8picocart.S)
 pico_set_boot_stage2(a8_pico_cart a8_boot2)
@@ -72,7 +63,6 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/usb_descriptors.c
     ${CMAKE_CURRENT_LIST_DIR}/fatfs_disk.c
     ${CMAKE_CURRENT_LIST_DIR}/flash_fs.c
-    ${CMAKE_CURRENT_LIST_DIR}/timing_log.c
     ${CMAKE_CURRENT_LIST_DIR}/banner.c
     ${CMAKE_CURRENT_LIST_DIR}/flash_test.c
     ${CMAKE_CURRENT_LIST_DIR}/bigcart.c

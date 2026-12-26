@@ -1,6 +1,6 @@
 // Host test: power cut at any flash step, the drive must live
 // (docs/superpowers/specs/2026-12-24-drive-power-cut-design.md). The firmware's own flash_fs.c, fatfs_disk.c,
-// timing_log.c and FatFs on a fake 16 MB flash at the Pico's address (NOR's rule: a program only clears bits).
+// and FatFs on a fake 16 MB flash at the Pico's address (NOR's rule: a program only clears bits).
 //
 // 1. Every cut: each operation below once whole, its flash steps (an erase, a 256-byte page) recorded; then for
 //    every k the flash as it was with the first k of them done, a mount in fresh RAM (a process of its own), and:
@@ -101,14 +101,7 @@ static void restore_interrupts(uint32_t s) { (void)s; }
 #pragma GCC diagnostic ignored "-Wunused-but-set-variable"
 #include "flash_fs.c"
 #include "fatfs_disk.c"
-#include "timing_log.c"
 #pragma GCC diagnostic pop
-bool ras_mode = true, measured_stable = true;
-uint32_t ras_sample_delay = 53, measured_s_low = 37, measured_s_period = 139, measured_s_low_min = 25, measured_s_low_max = 44;
-uint32_t measured_early_low = 37, measured_tries, measured_at_ms = 210, scan_ok[40], scan_first = 30;
-uint16_t scan_bad[40], scan_cseen[40], scan_cbad[40], scan_moved[40];
-int scan_steps = 3;
-
 // ---- FatFs's disk: the firmware's, each write noted ----
 static bool pc;				// the PC writes: no sync until 250 ms after its last sector (msc_disk.c)
 DSTATUS disk_initialize(BYTE p) { (void)p; return 0; }
@@ -162,7 +155,6 @@ static void put(const char *name, int mode, uint32_t f, uint32_t from, uint32_t 
 	for (uint32_t i = 0; i < n; i++) b[i] = pat(f, from + i);
 	if (f_open(&fil, name, FA_WRITE | mode) || f_lseek(&fil, f_size(&fil)) || f_write(&fil, b, n, &w) || w != n || f_close(&fil)) abort();
 }
-static void log_line(void) { timing_log("#####*#####..", "RAM 16+16+0 S80 free d0 W16+16 r0"); }
 enum { FRESH, USED, TIGHT };
 #define NEVER	19		// the tight drive's sectors never written, its last
 static void build(int kind)
@@ -173,7 +165,6 @@ static void build(int kind)
 	for (int f = 0; f < FILES; f++) put(fname(f), FA_CREATE_NEW, f, 0, BIG);
 	put("/DISK.ATR", FA_CREATE_NEW, 50, 0, 92176);
 	put("/PRINT.TXT", FA_CREATE_NEW, 51, 0, 700);
-	log_line();
 	f_mount(&vol, "", 1);
 	uint8_t b[512];
 	if (kind == TIGHT) used_bitmap[NUM_FLASH_SECTORS - 1] = used_bitmap[NUM_FLASH_SECTORS - 2] = 0xFF;	// (kept free, till the sync below)
@@ -209,10 +200,10 @@ static void other_bytes(int o)
 }
 
 // ---- the operations ----
-enum { MOUNT, ATR, FILE_, COPY, PRINT, LOG, RESET, FULL, OPS };
-static const char *const op_name[OPS] = { "a mount", "an ATR sector written", "a file written", "the PC copies 32 KB", "a print's sync", "a menu start's log line",
+enum { MOUNT, ATR, FILE_, COPY, PRINT, RESET, FULL, OPS };
+static const char *const op_name[OPS] = { "a mount", "an ATR sector written", "a file written", "the PC copies 32 KB", "a print's sync",
 	"the flash reset", "the PC fills the last slots" };
-static const char *const op_file[OPS] = { "/F00.BIN", "/DISK.ATR", "/NEW.TXT", "/COPY.BIN", "/PRINT.TXT", "/TIMING.TXT", "/WELCOME.TXT", "/F00.BIN" };
+static const char *const op_file[OPS] = { "/F00.BIN", "/DISK.ATR", "/NEW.TXT", "/COPY.BIN", "/PRINT.TXT", "/WELCOME.TXT", "/F00.BIN" };
 static void run(int op)
 {
 	FIL f;
@@ -231,7 +222,6 @@ static void run(int op)
 		disk_ioctl(0, CTRL_SYNC, NULL);
 		break;
 	case PRINT: put("/PRINT.TXT", FA_OPEN_EXISTING, 51, 700, 300); break;
-	case LOG: log_line(); break;
 	case RESET: create_fatfs_disk(); break;
 	case FULL:		// one sector 20 times: the two free blocks, then in place; then 16 new ones: 3 slots, and none free before a sync
 		pc = true;

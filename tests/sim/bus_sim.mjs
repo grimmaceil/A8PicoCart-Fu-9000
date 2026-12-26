@@ -54,9 +54,6 @@ import { TraceReader } from './trace.mjs';	// (replay=: the Atari simulator's cy
 
 const [, , uf2Path, mode = 'ras', expectation = 'expect-pass', mapPath, ...opts] = process.argv;
 const tapeOpt = opts.find((x) => x.startsWith('tapetest'));
-// tapelog, with fs= and reset=run: the tape session's numbers (tape_log_t, in cart_ram; tapetest checks their place) as
-// the cart's button leaves them: their line must be in the flash at the end, in /TAPE.TXT; reset=por: must fail
-const TAPE_LOG = 19020;
 const WALL0 = performance.now();	// (the report's last line: the Pico's time simulated, and how long that took here)
 // bigcart=: core 1 is rp2040js's own (vendor/rp2040js), from the boot ROM on. echoc1, to compare: the hand-played
 // core 1 of before (the boot ROM's side of the launch echoed here, a core of this file's). (realc1, the spike's
@@ -149,10 +146,6 @@ const prnKeptAt = () => {
 	if (!m) throw new Error(`symbol printer_kept not in ${mapPath}`);
 	return parseInt(m[1], 16) - 0x20000000;
 };
-if (opts.includes('tapelog')) {
-	const m = readFileSync(mapPath, 'utf8').match(/^\s+0x([0-9a-f]+)\s+cart_ram\s*$/m);
-	mcu.sram.set([0x45, 0x50, 0x41, 0x54, 9, 0, 7, 0, 134, 0, 4, 0x8a, 0x60, 0, 0x52, 0x40, 0xfd, 3, 3, 0, 131, 0, 0, 0], parseInt(m[1], 16) - 0x20000000 + TAPE_LOG);
-}
 if (prnKeepOpt) {
 	const value = { on: PRN_ON, off: PRN_OFF, bad: 0x12345678 }[prnKeepOpt];
 	if (value === undefined) throw new Error(`no prnkeep=${prnKeepOpt}`);
@@ -3220,11 +3213,8 @@ if (bigOpt && !engine) {
 
 const probeOptEarly = opts.some((x) => x.startsWith('ramprobe='));
 let flashHooks = null, bigLogText = null;
-// ramprobe= with fs=: the RAM probe's last command writes the menu start's
-// line to /TIMING.TXT (timing_log): the flash writes are done here as well,
-// and the line is printed. (disktest diskwrite: a disk's sector; tapelog: /TAPE.TXT)
-const timingLines = [];
-if ((probeOptEarly || LOCKSTEP || opts.includes('diskwrite') || opts.includes('tapelog')) && fsOpt && mapPath) flashHooks = { erase: symbolAt('flash_range_erase') & ~1, program: symbolAt('flash_range_program') & ~1, fwrite: symbolAt('f_write') & ~1, erased: 0, programmed: 0 };
+// (disktest diskwrite: a disk's sector is written: the flash writes are done here)
+if ((probeOptEarly || LOCKSTEP || opts.includes('diskwrite')) && fsOpt && mapPath) flashHooks = { erase: symbolAt('flash_range_erase') & ~1, program: symbolAt('flash_range_program') & ~1, fwrite: symbolAt('f_write') & ~1, erased: 0, programmed: 0 };
 
 /*
  tapetest - with fs=flashfs-f.img (run_tests.sh: ALPHA.CAR, PROT.ATX,
@@ -3344,8 +3334,6 @@ if (tapeOpt && !engine) {
 	look(() => same(at('atr_win') + WORK + 3, END, 'TapeEnd'));
 	ask(0x03fd, 131, 0x8a, [], 'past the tape\'s end');
 	chain(0xe4, 'TapeVbi after a request');
-	// /TAPE.TXT's numbers: 12 requests, 11 of 11 records read (part 1: 2; the last request found none), the last status, its DCB
-	look(() => same(at('cart_ram') + TAPE_LOG, [0x45, 0x50, 0x41, 0x54, 12, 0, 11, 0, 11, 0, 2, 0x8a, 0x60, 0, 0x52, 0x40, 0xfd, 3, 3, 0, 131, 0, 0, 0], 'the log\'s numbers'));
 }
 
 // disktest (fs=flashfs-m.img: DISK01.ATR to DISK11.ATR, each sector's bytes
@@ -3575,7 +3563,7 @@ if (probeOpt) {
 	const text = (str) => { [...str].forEach((ch, i) => rd(2 + i, ch.charCodeAt(0), `RAM line[${i}]`)); rd(2 + str.length, 0, 'RAM line ends'); };
 	const pin = (g, want, what) => add({ addr: 0x0600, region: 'ram', rw: 1, action: () => (!!mcu.gpio[g].outputValue === want ? null : what) });
 	const probeRun = () => {
-	command(0x31, fsOpt ? 60000 : 4000);	// (an XL/XE's line in /TIMING.TXT is written here)
+	command(0x31, 4000);
 	rd(0x01, mode === 'xl' ? 0 : 1, 'RAM_PROBE: probe wanted (400/800 only)');
 	if (mode === 'xl') text('RAM: XL/XE, no bank 3 RAM');
 	else {
@@ -4132,7 +4120,6 @@ while (sim.clock.nanos < maxNanos) {
 			if (from >= 0 && from + r[2] <= mcu.sram.length) {
 				const text = Buffer.from(mcu.sram.buffer, mcu.sram.byteOffset + from, r[2]).toString('latin1');
 				if (text.startsWith('A8PicoCart Fu 9000 big cart log')) bigLogText = text;
-				if (text.includes('MHz | ')) timingLines.push(text.trim());
 			}
 		} else if (pc === flashHooks.program) {
 			const from = r[1] - 0x20000000;
@@ -4298,11 +4285,6 @@ if (readyAt !== null && readyAt > READY_BY) fail(`menu served at ${(readyAt / 1e
 if (rd5At !== null && rd5At > RD5_BY) fail(`RD5 high at ${(rd5At / 1e6).toFixed(2)}ms, want by ${RD5_BY / 1e6}ms`);
 const cpuErr = cpuRun ? cpuRun.errors() : null;
 const cpuOk = !cpuRun || (cpuRun.done && !cpuRun.err && (cpuRun.cut || cpuRun.passes >= optNum('bcrun', 0)) && cpuErr.every((e) => e === 0) && !cpuRun.floats && !(big && big.c1 && big.c1.c0waits));	// (a wait: core 1's flash read ran into core 0's: v0.3.31)
-if (opts.includes('tapelog')) {
-	const text = Buffer.from(mcu.flash.subarray(1024 * 1024)).toString('latin1'), line = /v\S+ tape: [^\r\n]*\r\n/.exec(text);
-	console.log(`  /TAPE.TXT: ${line ? line[0].trim() : 'nothing'}`);
-	if (!line || !text.includes('TAPE    TXT') || !line[0].endsWith(' tape: 9 requests, 7 of 134 records (part 1: 4), the last: status $8A, DDEVIC $60 DCOMND $52 DBUF $03FD DBYT 131\r\n')) results.actionsBad++, fail('/TAPE.TXT\'s line');
-}
 const ok = cpuRun && cpuRun.replay ? timingOk && cpuRun.passed() && results.readsBad === 0 && results.contention === 0 && results.actionsBad === 0 && (cpuRun.menu || results.pollAnswered)
 	: cpuRun ? timingOk && cpuOk && results.readsBad === 0 && results.contention === 0 && results.actionsBad === 0 && results.pollAnswered
 	: timingOk && (readyOnly || (results.readsBad === 0 && results.contention === 0 && results.actionsBad === 0 && actionsRun === actions && (engine || results.pollAnswered) && results.pollBad === 0 && results.readsOk === 2 * reads));
@@ -4318,7 +4300,6 @@ if (actions) console.log(`  firmware state checks: ${actionsRun - results.action
 if (F0) console.log(`  fault0: ${F0.at < 0 ? 'no fault' : `core 0's HardFault in cycle ${Math.floor(F0.at / T) - kStart} (its load past SRAM at 0x${F0.pc.toString(16)}): D0-D7 ${F0.off < 0 ? 'NEVER let go' : `inputs ${(F0.off - F0.at).toFixed(0)} ns after it`}`}; core 0 at 0x${mcu.core.PC.toString(16)} at the end`);
 if (sioFifoReads) console.log(`  after ACTIVATE: ${sioFifoReads} reads of the SIO FIFO (multicore_launch_core1; no core 1 runs here)`);
 if (big) console.log(`  big cart (CAR ${big.type}, ${big.want}): ${big.fast} flash reads at divider ${BIG_DIV}, ${big.slowDuring} at another divider after ACTIVATE; SSI now divider ${big.ssi.baudr}, RX delay ${big.ssi.dly}`);
-for (const l of timingLines) console.log(`  /TIMING.TXT: "${l}"`);
 if (big && big.b3 && !LOCKSTEP) console.log(`  bank 3's RAM in the views: ${big.b3writes} writes and ${big.b3reads} reads of it`);
 if (big && opts.includes('launchprobe')) { console.log(`  launch: $BFFC answered right from cycle ${big.firstServed} after ACTIVATE (${big.firstServed === undefined ? '-' : (big.firstServed * T / 1000).toFixed(0)} us)`); if (!(big.firstServed <= optNum('launchby', 1e9))) { fail('the cartridge is served later after ACTIVATE than launchby='); } }
 if (big && big.switches) console.log(`  the script: ${big.switches()}`);
@@ -4354,10 +4335,6 @@ if ((opts.includes('scan') || LOCKSTEP) && mapPath) {
 	if (/\sscan_bad\s*$/m.test(readFileSync(mapPath, 'utf8'))) {	// the wrong ones (from v0.2.10: a step's quality is right/seen)
 		const bad = symbolAt('scan_bad') - 0x20000000;
 		console.log(`  wrong echoes per delay: ${Array.from({ length: 32 }, (_, i) => mcu.sramView.getUint16(bad + 2 * i, true)).join(' ')}`);
-	}
-	if (mode === 'ras' && /\sscan_moved\s*$/m.test(readFileSync(mapPath, 'utf8'))) {	// (v0.3.30: the reads whose address still moved after the step's look, as /TIMING.TXT's settle line has them)
-		const mv = symbolAt('scan_moved') - 0x20000000, first = mcu.sramView.getUint32(symbolAt('scan_first') - 0x20000000, true);
-		console.log(`  settle ns ${Array.from({ length: 14 }, (_, i) => `${(first + 2 * i - 42 + 19) * 4}:${mcu.sramView.getUint16(mv + 2 * i + 2, true)}`).join(' ')}`);
 	}
 	scanChoices.forEach(([d, map], i) => console.log(`  ${i ? `scan after RESET ${i}` : 'first scan'}: chose ${d}, "${map}"`));
 }

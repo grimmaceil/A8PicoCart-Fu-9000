@@ -65,7 +65,6 @@ fire, to go on).
 | `SMS: not a cartridge's size` | Not a Master System cartridge's file, or a damaged one: a cartridge is a multiple of 8K. Some old files have 512 bytes of a copier's in front |
 | `Not a 2600 cartridge's size` | No 2600 cartridge has the file's size: another machine's file, or a damaged one |
 | `NES: file too big for the cart`, `GB: over 2 MB`, `GB: over 32K of cartridge RAM`, `A26: over 512K`, `SMS: over 1 MB` | Too big for the cart (a NES game: over 1 MB) |
-| `Games need a build with logs` | This firmware was built without the logs (`A8_LOG=0`), and the consoles' games get their controls through them |
 | `Bad ATR file`, `Can't open ATR file` | The disk image is damaged or gone; with a drive list, its place first (`D2: Bad ATR file`) |
 | `Nothing remembered to start`, `Remembered file not found` | Remember's file was moved or deleted: the menu shows its folder |
 | `Can't open file`, `Can't read file`, `Can't read directory`, `Can't read flash memory`, `Problem searching flash` | The cart's drive is damaged: copy your files off, then a [flash reset](USB-Drive-and-Firmware.md#the-flash-reset) |
@@ -95,5 +94,6 @@ No message, but no BASIC on a 400/800 or a 1200XL: see `/BASIC-ROM` in
 ## Reporting a problem
 
 Say which Atari (400, 800, XL, XE; its RAM), what you started, what the
-screen showed, and attach `/TIMING.TXT` from the cart's drive. Issues:
+screen showed, and add a photo of the menu after one `?` and after a second ([what they
+show](The-Menu.md)). Issues:
 https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues

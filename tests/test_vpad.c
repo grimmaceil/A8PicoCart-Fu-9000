@@ -1,6 +1,6 @@
 // Host tests for vpad.c, the virtual pad (Tasks E3, E4): the record (the ten registers the 6502 writes raw, vpad.h's
 // RAW_*) to both ports' pads (vpad_scan), a core's map (vpad_core), the session's keys (SKSTAT taken with the KBCODE
-// written after it: vt_irq's vpad_in, Task R); the encoders (E4): vt_irq's
+// written after it: vid_in_irq's vpad_in, Task R); the encoders (E4):
 // vpad_in, each port's decoder against a model of the device (the CX22 trak-ball's rising edges signed by the
 // direction its 4013 latched there; the CX20's Gray code, every change), the counts over a speed into the d-pad
 // (vpad_scan), the setting keys (vpad_set: J, T, D, 1-8, CONTROL port 2's). The buttons (the user,
@@ -103,7 +103,7 @@ static void key_cases(void)
 	CHECK(nes_quit_key(in) == 1);
 }
 
-// vpad_in (vt_irq's) pairs SKSTAT with the KBCODE written a line after it: raw, as a snapshot between the two writes
+// vpad_in (vid_in_irq's) pairs SKSTAT with the KBCODE written a line after it: raw, as a snapshot between the two writes
 // takes it, has the pair before, never a key newly down with the key before's code (an ESC's $1C left in POKEY, then
 // P: a false quit, the branch review); the other registers at once
 static void pair_cases(void)
@@ -181,7 +181,7 @@ static void gb_cases(void)
 	pots(1, 228, 228, 228); CHECK(vpad_core(&p[0], vpad_gb) == 0);	// its button 3; port 2's
 }
 
-// vpad_in (vt_irq's, inline): the decoders through the record's PORTA, every pair of samples (o, b) both ports, against
+// vpad_in (vid_in_irq's, inline): the decoders through the record's PORTA, every pair of samples (o, b) both ports, against
 // each device's model of an axis (two lines: bit 0 the first, bit 1 the second). The trak-ball: the second line the
 // motion, its rising edge a count, signed by the first (the direction its 4013 latched at that edge: 1 right or down
 // +1, 0 -1); a falling edge, or no edge, none. The CX20 (x only: y's lines read 11): its position by the Gray code

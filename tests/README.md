@@ -211,9 +211,9 @@ refused, changing nothing, and 4,096 rewrites after them. On v0.2.22's code it
 fails: 116 sectors in another's slot ([../docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md),
 "The flash layer under the USB drive").
 And the drive through a power cut (`test_power_cut.c`, a minute on 8
-processes): `flash_fs.c`, `fatfs_disk.c`, `timing_log.c` and FatFs on the
+processes): `flash_fs.c`, `fatfs_disk.c` and FatFs on the
 same kind of flash. A mount, a disk's sector, a file, 32 KB from the PC, a
-print, a log line and the flash reset, each whole once, its erases and pages
+print and the flash reset, each whole once, its erases and pages
 recorded; then the flash with only the first k of them, for every k, mounted
 in a process of its own: every sector what it was at the last sync or a later
 write to it, 24 other files whole, the operation's own file old or new (of the
@@ -595,55 +595,26 @@ rate on a machine 1% off, the first field's sound expected as the file has
 it (not up from silence), a packed file's flag cleared in the firmware's RAM
 (its sound read a byte a sample), and a mode 2 file's mode made 1 there
 (played as APAC: lines swapped, mode 11); RESET with `$BFFC` made `$FF`
-(the OS finds no cartridge: the player never comes back), the trace's raw
-word flipped (`raw`), and on the cart's button gone's jump through the
+(the OS finds no cartridge: the player never comes back), and on the cart's button gone's jump through the
 window (`fromcart`: cart code at the button, as every line was before
 v0.3.8: the 6502 jams on the floating bus), gone's mute left out
 (`nomute`) and the hand-back left out (`nohand`: the cold start with the
 menu not served); each at settings an unbroken run passes in the time it
 is given. `video_run.sh` also runs RESET at frame 8 on a 400/800 and an
-800XL with the trace (`reset=8 vtrace`), the trace alone, and the cart's
+800XL (`reset=8`), and the cart's
 button on a 400/800, an 800XL and a PAL 400/800 (below). Needs gcc and python3 for the clips and flash images, node for
 the runs; where they aren't together (Git Bash on Windows) make the images
 first where gcc and python3 are: `VIDEO_IMGS=DIR tests/sim/video_run.sh mk`
 (WSL), then `VIDEO_IMGS=DIR tests/sim/video_run.sh` with node. Not in
 `run_all.sh`.
 
-`vtrace` (with any run, `reset=` too) checks the video trace (v0.3.6,
-`atari_cart.h`'s `vtrace_t`: what the 6502 did at the cart, kept through the
-cart's button and written to `/VIDTRACE.TXT` at the next start): at the end
-its header against the firmware's variables, and its entries, decoded here,
-in order: the OS's read of `$BFFC`, the loader's VID_IMG `$01`, VID_START
-with the machine's data, a whole field of marker reads (`$D507 $A8`, LN / 2
-of them: one entry, the field in A8-A12); with `reset=` that after the
-press, and a marker read before it; a VID_STOP after the key. Its raw ring
-(v0.3.7, every bus cycle core 1 saw): each of its 2,047 cycles must be the
-one this simulation made at that place (A0-A12, R/W, CCTL, S4, S5, and
-D0-D7 where the cart sampled them: a cart read's byte, an XL/XE's cycle not
-the cart's; so a read not the cart's has the memory's or chip's byte on
-D0-D7 from PHI2 + 100 ns), up to VID_QUIT's cycle or core 1's place at the
-end, and its last-seen time within a turn of the newest; on an XL with
-`reset=` the bytes that are the OS ROM's at their address are counted, and
-the newest cycles printed. `ctl=raw` (a raw word's A5 flipped in the
-firmware's RAM before the check) must fail for that. Then the cart's
-button: a second rp2040js with
-the first one's SRAM and flash (CHIP_RESET HAD_RUN), the trace's magic as a
-reset in mid-video leaves it (`video_run`'s end clears it), pin S running
-and the bus idle, flash erases and programs done at `flash_range_erase` and
-`_program` (as `bus_sim.mjs`'s `fs=`); its start must clear the magic and
-leave `/VIDTRACE.TXT` in the file system (read back here through the flash
-map, the MBR and FAT16) with the header line and every event and raw line
-as decoded here. The decoded entries are printed. (The raw ring's check
-compares up to VID_QUIT's cycle: the simulation's own record of the bus
-stops there, the hand-back runs on for fields after it.)
-
 `button=F[:L[:C]] [hold=MS]`: the cart's button at frame F, line L, cycle C
 of the player: the Pico held in reset MS ms (default 150; the bus floating,
 every cart read a random byte, ANTIC's checks off from there), then a second
 rp2040js with the first one's SRAM and flash (CHIP_RESET HAD_RUN, its timer
 from 0 again: `main` waits 100 ms for PHI2 before it serves; on a 400/800
-the reset sled first, an XL/XE's menu at once; its start writes
-`/VIDTRACE.TXT`, its flash erases and programs done at their SDK calls). The
+the reset sled first, an XL/XE's menu at once; its start's
+flash erases and programs done at their SDK calls). The
 6502 must stay in its RAM (the PC check), POKEY be muted within 8 lines of
 the button (gone's AUDC writes; the steps' writes before it counted) and not
 written again before the cold start, the hand-back's `$D5DF` writes be
@@ -713,16 +684,12 @@ N's window byte for byte `tests/nes/nes_host`'s field A of frame N
 (`host=DIR/fNNN-a.pgm`; a blank picture fails: nothing compared), and
 field N - 1's too when N is odd (a picture every other frame, FrameSkip 1:
 an odd frame shows the even one's again), underruns
-counted, not failed; after QUIT `/NESTIME.TXT` out of the file system (the
-session's flash erases and programs done at their SDK calls), its busy time
-a NES frame printed as rp2040js counted it (not cycle-exact, no flash cache
-misses: not the Pico's), its fields and underruns the firmware's.
+counted, not failed (rp2040js isn't cycle-exact, no flash cache misses: not
+the Pico's).
 `miss=F`: the 6502's marker reads in frame F give 0 (a glitch on its
 side), so it leaves the player and writes VID_QUIT with no VID_STOP, no
 key: the session must end by itself (core 1 reset within two fields of
-the first VID_QUIT, the menu back within 6 fields of the miss,
-`/NESTIME.TXT` timing as many frames as fields were made: none after
-it). v0.0.1 as first built (md5 5b9f0bcd) failed it: the emulator waited
+the first VID_QUIT, the menu back within 6 fields of the miss). v0.0.1 as first built (md5 5b9f0bcd) failed it: the emulator waited
 for ever for room in the ring, the 6502 for the menu (vsim's `quit=FRAME`
 shows the same on the host). `video_run.sh` plays it on a 400/800 and an
 800XL, the key at frame 45, fields 40 and 41 compared (Pac-Man's first
@@ -792,8 +759,7 @@ the core.
   the game in flash at 62.5 MHz through the cache as measured on the
   board (a miss fills one word, 112 clocks more than a hit). Each frame's time
   and 10% on top, through the session's rule of one field ahead: no field
-  late, 15.0 ms or less on average. It is a simulated Pico: the real one's
-  verdict is the underruns in `/GBTIME.TXT` and `/A26TIME.TXT`.
+  late, 15.0 ms or less on average. It is a simulated Pico.
 - **`gb/run_gb.sh`**: `mkgb.py`'s games, one a mapper (MBC1 and its
   multicart, 2, 3, 5, three MMM01s, HuC1, HuC3, Wisdom Tree's, M161: every
   bank, the RAM, the bits a register doesn't have; Pan Docs' behaviour), each
@@ -866,8 +832,7 @@ anything made from one is in the repository; games are named by their CRC-32.
   table entry wrong, must fail in the groups of that opcode and no others.
 
 What this can't show: core 1 beside it, and the session. Those are `vsim`'s
-`source=sms` and `sim/video_sim.mjs`, above; the real speed is
-`/SMSTIME.TXT`'s.
+`source=sms` and `sim/video_sim.mjs`, above.
 
 ## The bench: `bench.py`
 
@@ -2214,10 +2179,8 @@ ATR, `mkcas.py`'s tape, that tape with an `fsk ` chunk, one with no boot file)
 runs the firmware's own path on both buses: the refusals, the window with the
 pieces in it, part 1 to LOAD and its $88, the program's reads, and VVBLKI's way
 out 5 s after the last record (the Pico's timer put on; `tapetest=early`, a
-control, expects it after 4), and the log's numbers. No core 1 runs there: the
-test plays its part. `tapelog` starts the cart with such numbers in its RAM, as
-its button leaves them: the line of /TAPE.TXT must be in the flash; after a
-power-on (`reset=por`, a control) there is none.
+control, expects it after 4). No core 1 runs there: the
+test plays its part.
 None of this is a POKEY, an ANTIC or a real bus: the 800 and the 800XL decide.
 
 **Image formats: `altirra/formats.py`** (branch `formats`; its made-up cases run in

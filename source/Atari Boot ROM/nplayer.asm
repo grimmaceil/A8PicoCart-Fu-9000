@@ -94,10 +94,8 @@
 ;    26: 7); the cycle before each write the sty's operand fetch (RAM): no
 ;    cart read before it. LN-11 to LN-2 carry two $D5Ex writes, the stick's
 ;    at 6, the record's 50 or more cycles on (the record's own PORTA at
-;    LN-11 stays: one sample more). Core 0's vt_irq keeps all ten out of the
-;    trace's ring (vpad.h's vpad_irq: a write a line would leave the ring
-;    3.9 fields); core 1's FIFO 3 pushes a line at most (the stick, the
-;    record's write, a marker read).
+;    LN-11 stays: one sample more). Core 1's FIFO 2 pushes a line at most
+;    (the stick, the record's write), core 0's vid_in_irq takes them.
 ;  - nothing else: step, resync, the loader, the start and the hand-back
 ;    are vplayer's code but for the above (the addresses moved).
 ; Design: docs/superpowers/specs/2026-12-19-nes-grey-first-build-design.md;

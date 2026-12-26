@@ -5,7 +5,7 @@
  * MOVE): GCC numbers a file's constant labels (.LCn) in the order it makes them, the numbers of emulate_atr400's six
  * order its spill slots (D2's report), and every NES edit there moved them (tests/engine_identity.py). From
  * atari_cart.c: the arena, the volume, errorBuf, the transport (the vid_* state, vid_session_open, video_core1,
- * vt_irq) and the two flags a session sets (vid_active, scan_keep); atari_cart.h has this file's three entries
+ * vid_in_irq) and the two flags a session sets (vid_active, scan_keep); atari_cart.h has this file's three entries
  */
 #include <string.h>
 
@@ -15,7 +15,6 @@
 #include "hardware/irq.h"
 #include "hardware/structs/timer.h"
 #include "hardware/structs/bus_ctrl.h"
-#include "hardware/structs/xip_ctrl.h"
 
 #include "atari_cart.h"
 #include "ff.h"
@@ -33,7 +32,7 @@
 
 // atari_cart.c's (vsim.c has its own of the vid_* set: no header has them). cart_ram is a word as defined (GCC aligns
 // an ARM global array to 4, arena.h's places are words); an extern of chars alone, and the M0+ (no unaligned access)
-// would get every word of the trace this file writes (ready, underruns, t, magic) by four byte stores
+// would get every word this file writes there by four byte stores
 extern unsigned char cart_ram[] __attribute__((aligned(4)));
 extern FATFS FatFs;
 extern int doneFatFsInit;
@@ -46,19 +45,17 @@ extern int vid_cur;
 extern volatile bool vid_active;
 extern bool scan_keep;
 char *get_filename_ext(char *filename);
-#define vt	((vtrace_t *)(void *)&cart_ram[AR_VT])	// the video trace (atari_cart.h), atari_cart.c's name for it
 static uint8_t vid_in[RAW_REGS];	// the session's inputs, the record: a snapshot of vpad_irq.raw a frame (ns_frame)
 
 #include "session.h"
 
-_Static_assert(AR_NES_HEAP + CV_HEAP <= AR_VT && SMS_RAM == 16384,
-	"a core's state below the trace, a Master System cartridge's RAM below the menu's work area (arena.h has only copies of the numbers)");
+_Static_assert(AR_NES_HEAP + CV_HEAP <= AR_NES_BOT && SMS_RAM == 16384,
+	"a core's state below the bottoms, a Master System cartridge's RAM below the menu's work area (arena.h has only copies of the numbers)");
 
-// The machines, in CV_*'s order: their files' extension (a fifth: the Game Boy's other), in the time file their name;
-// that file; the biggest game, and what the menu says of a bigger one (the other refusals: nes_check, gb_open, vcs_open, sms_open)
+// The machines, in CV_*'s order: their files' extension (a fifth: the Game Boy's other); the biggest game, and what the menu says of a bigger one (the other refusals: nes_check, gb_open, vcs_open, sms_open)
 static const char ext[5][4] = {"NES", "GB", "A26", "SMS", "GBC"};
-static const struct { const char *time; uint32_t max; const char *big; } mc[4] = {{"/NESTIME.TXT", NES_FILE_MAX, "NES: file too big for the cart"},
-	{"/GBTIME.TXT", 2 << 20, "GB: over 2 MB"}, {"/A26TIME.TXT", 512 << 10, "A26: over 512K"}, {"/SMSTIME.TXT", 1 << 20, "SMS: over 1 MB"}};
+static const struct { uint32_t max; const char *big; } mc[4] = {{NES_FILE_MAX, "NES: file too big for the cart"},
+	{2 << 20, "GB: over 2 MB"}, {512 << 10, "A26: over 512K"}, {1 << 20, "SMS: over 1 MB"}};
 static uint8_t mach;	// the session's, CV_*
 
 // a console's game, by its name alone: its machine + 1, else 0. A .BIN or .ROM is the Atari computer's, though most 2600 files are named so (nearly
@@ -96,17 +93,9 @@ void *nes_alloc(unsigned n) { void *p = nes_heap; nes_heap += n; return p; }
 void NES_RAM(nes_line)(int y, const uint16_t *px) { ns_line(y, px, nes_pack); }
 void NES_RAM(nes_line2)(int y, const uint16_t *px) { ns_line(y, px, nes_pack2); }
 void NES_RAM(nes_sound)(int raw) { ns_sound(raw); }
-void NES_RAM(nes_mark)(int part) { ns_mark(part); }
 // a frame's end, every machine's
-static int frame(int m, uint8_t pad[2], int drawn)
-{
-	int r = ns_frame(m, pad, drawn);
-	if (A8_LOG)		// core 0's side of the trace, as video_run's loop: a RESET's /VIDTRACE.TXT tells a stuck emulator from a stuck transport
-		vt->ready = ns_n, vt->underruns = ns_reps(), vt->t = timer_hw->timerawl;
-	return r;
-}
-int nes_frame(uint8_t pad[2], int drawn) { return frame(CV_NES, pad, drawn); }
-int cv_frame(void) { return frame(mach, NULL, 1); }
+int nes_frame(uint8_t pad[2], int drawn) { return ns_frame(CV_NES, pad, drawn); }
+int cv_frame(void) { return ns_frame(mach, NULL, 1); }
 
 // OPEN_ITEM on a .NES: the file checked (nes_check), the cart's own sector list and read check (bigcart_feed:
 // FatFs's one-byte read a sector, FF_FS_TINY's fil.sect its place, 2 bytes a sector at cart_ram's start, the sums at
@@ -121,8 +110,7 @@ int cv_frame(void) { return frame(mach, NULL, 1); }
 // list written; the cartridge's RAM behind the list.
 // A .GB, .GBC, .A26: the same feed; its list at AR_GB_RAM while the windows are cleared, then in the fourth window's
 // place (arena.h); the core whole in RAM (.ov_gb, .ov_vcs) before its open, which checks the file first and refuses it
-// with nothing written: then no session, so no trace. The menu's work area (errorBuf's message; path is on the
-// menu's stack) lies under the Game Boy cartridge's RAM: done with before gb_open. ns_open last: it clears cv, which a core's open doesn't write.
+// with nothing written: then no session. ns_open last: it clears cv, which a core's open doesn't write.
 // Another file's, so never inlined (as load_file, noinline): its FIL stays out of atari_cart_main's frame
 int game_open(const char *path, char *msg)
 {
@@ -130,10 +118,6 @@ int game_open(const char *path, char *msg)
 	uint8_t hdr[16];
 	FIL fil;
 	UINT br;
-	if (!A8_LOG) {		// the inputs come through the trace (session.h): without it, a game nobody can control
-		strcpy(msg, "Games need a build with logs");
-		return -1;
-	}
 	doneFatFsInit = 0;	// the menu's directory reads unmount the volume
 	if (f_mount(&FatFs, "", 1) != FR_OK) {
 		strcpy(msg, "Can't read flash memory");
@@ -183,9 +167,7 @@ int game_open(const char *path, char *msg)
 		vid_session_open(mach == CV_GB ? gplayer_img : aplayer_img, bin);	// the colour player (cplayer.asm)
 		memcpy(list, ram, VID_WIN_SIZE);
 		m = mach == CV_GB ? gb_open(heap, ram, list, base, size) : vcs_open(heap, list, base, size);
-		if (m)
-			vt->magic = 0;
-		else
+		if (!m)
 			ns_open(&cart_ram[AR_CV_BOT], bin, 3);
 	}
 	if (m)
@@ -193,9 +175,9 @@ int game_open(const char *path, char *msg)
 	return m ? -1 : 0;
 }
 
-// ACTIVATE after game_open: core 1 serves the player, core 0 runs the game's core until the session's QUIT; then
-// /NESTIME.TXT, /GBTIME.TXT, /A26TIME.TXT or /SMSTIME.TXT. The flash stays at the menu's 62.5 MHz: at 125 (to v0.0.25; the chip is rated 108) it stopped
-// answering minutes into a game on the user's 800, every read 0, and core 0 ran into a fault (/VIDTRACE.TXT,
+// ACTIVATE after game_open: core 1 serves the player, core 0 runs the game's core until the session's QUIT.
+// The flash stays at the menu's 62.5 MHz: at 125 (to v0.0.25; the chip is rated 108) it stopped
+// answering minutes into a game on the user's 800, every read 0, and core 0 ran into a fault (the trace of
 // 2026-12-23). An 8-byte cache miss is 28 flash clocks: ~0.22 us more each, ~1.2 ms a frame in Super Mario Bros 3
 // (5,000 misses; INFERRED). In flash, as game_open
 void game_run(void)
@@ -203,31 +185,18 @@ void game_run(void)
 	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;	// core 1 first
 	vid_active = true;
 	multicore_launch_core1(video_core1);
-	if (A8_LOG) {		// the trace: core 1's pushes (after the launch's own use of the FIFO)
-		irq_set_exclusive_handler(SIO_IRQ_PROC0, vt_irq);
-		irq_set_enabled(SIO_IRQ_PROC0, true);
-	}
+	irq_set_exclusive_handler(SIO_IRQ_PROC0, vid_in_irq);	// the inputs, core 1's pushes (after the launch's own use of the FIFO)
+	irq_set_enabled(SIO_IRQ_PROC0, true);
 	switch (mach) {			// (called by name: tests/stack_room.sh follows no pointer)
 	case CV_NES: nes_main(); break;
 	case CV_GB: gb_main(); break;
 	case CV_VCS: vcs_main(); break;
 	case CV_SMS: sms_main(); break;
 	}
-	if (A8_LOG) {		// the normal end: no trace for the next start, the FIFO the SDK's again
-		irq_set_enabled(SIO_IRQ_PROC0, false);
-		irq_remove_handler(SIO_IRQ_PROC0, vt_irq);
-		vt->magic = 0;
-	}
+	irq_set_enabled(SIO_IRQ_PROC0, false);	// the FIFO the SDK's again
+	irq_remove_handler(SIO_IRQ_PROC0, vid_in_irq);
 	vid_active = false;
 	multicore_reset_core1();
 	bus_ctrl_hw->priority = 0;
 	scan_keep = true;	// the menu that comes back: keep the sample point
-	if (A8_LOG) {		// on game_open's volume; the text in cart_ram, free now (the 6502 waits in RAM, polling once a field)
-		FIL f;
-		UINT n;
-		char *t = (char *)cart_ram;
-		f_open(&f, mc[mach].time, FA_WRITE | FA_CREATE_ALWAYS);	// (if it fails f_write and f_close do nothing)
-		f_write(&f, t, nes_time_text(ext[mach], &ns_time, vid_ready, vid_underruns, t, NES_TIME_TEXT), &n);	// (ns_frame's ns_n, ns_reps() at QUIT)
-		f_close(&f);
-	}
 }

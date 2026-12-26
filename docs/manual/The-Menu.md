@@ -201,9 +201,6 @@ and they show the menu's start, not what happens later.
   switch: [The Atari 400 and 800](Atari-400-and-800.md#the-ram-line)). On an
   XL/XE: `RAM: XL/XE, no bank 3 RAM`.
 
-The same measurements are written to `/TIMING.TXT` on the cart's drive at
-every menu start ([USB Drive and Firmware](USB-Drive-and-Firmware.md#the-log-files)).
-
 ## The cart's reset button
 
 The button on the cart (on the Pico's RUN pin) resets the Pico. The Atari
