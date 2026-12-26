@@ -88,6 +88,7 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/mos/mos_mod.c
     ${CMAKE_CURRENT_LIST_DIR}/mos/mos_wave.c
     ${CMAKE_CURRENT_LIST_DIR}/vgm/vgm.c
+    ${CMAKE_CURRENT_LIST_DIR}/vgm/fm.c
     ${CMAKE_CURRENT_LIST_DIR}/vgm/vgm_open.c
     ${CMAKE_CURRENT_LIST_DIR}/vgm/ay_mix.c
     ${CMAKE_CURRENT_LIST_DIR}/ay/ay.c
@@ -132,7 +133,7 @@ set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/mp3/mp3.c PROPERTIES COMPI
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/mp3/mp3_open.c PROPERTIES COMPILE_OPTIONS "-Os")
 
 # VGM, YM, VTX, PT3, AY, KSS (ay/UPSTREAM.md): the two cores in RAM (.ov_vgm, .ov_ay), measured so (tests/music/run_ay.sh arm); the loaders and Pro Tracker small
-set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/vgm/vgm.c ${CMAKE_CURRENT_LIST_DIR}/ay/ay.c ${CMAKE_CURRENT_LIST_DIR}/ay/z80run.c PROPERTIES COMPILE_OPTIONS "-O2")
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/vgm/vgm.c ${CMAKE_CURRENT_LIST_DIR}/vgm/fm.c ${CMAKE_CURRENT_LIST_DIR}/ay/ay.c ${CMAKE_CURRENT_LIST_DIR}/ay/z80run.c PROPERTIES COMPILE_OPTIONS "-O2")
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/vgm/vgm_open.c ${CMAKE_CURRENT_LIST_DIR}/ay/ay_open.c ${CMAKE_CURRENT_LIST_DIR}/ay/ym.c ${CMAKE_CURRENT_LIST_DIR}/ay/pt3.c PROPERTIES COMPILE_OPTIONS "-Os")
 
 # the emulator's units as upstream builds them: NDEBUG and its four warnings off (its CMakeLists.txt)

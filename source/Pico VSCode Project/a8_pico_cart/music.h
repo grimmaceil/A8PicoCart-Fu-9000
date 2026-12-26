@@ -86,7 +86,7 @@ const char *hvl_open(uint8_t *ram, uint32_t n);	// AHX, Hively (trk/hvl.c), in t
 void hvl_song(int k), hvl_play(int32_t *out, int n);
 const char *mos_open(uint8_t *ram, uint32_t n);	// SID, SAP, NSF, the Atari trackers' files (mos/)
 void mos_song(int k), mos_play(int32_t *out, int n);
-const char *vgm_open(uint8_t *ram, uint32_t n);	// VGM, VGZ with an AY-3-8910 or a YM2149 (vgm/)
+const char *vgm_open(uint8_t *ram, uint32_t n);	// VGM, VGZ with an AY-3-8910 or a YM2149, with a YM2612 and an SN76489 (vgm/)
 void vgm_song(int k), vgm_play(int32_t *out, int n);
 const char *ay_open(uint8_t *ram, uint32_t n);	// YM, VTX, PT3, AY (ay/); KSS too, which no name in music.c leads to: no real file of it has been played
 void ay_song(int k), ay_play(int32_t *out, int n);

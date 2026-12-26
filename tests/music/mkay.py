@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Made-up VGM, YM, VTX, PT3, AY and KSS files for run_ay.sh: headers, register lists and Z80 code written here, nothing of a real tune.
+"""Made-up VGM (the AY's; the YM2612's and the SN76489's), YM, VTX, PT3, AY and KSS files for run_ay.sh: headers, register lists and Z80 code written here, nothing of a real tune.
   mkay.py DIR    writes DIR/vgm/NAME, DIR/ay/NAME (by the core) and DIR/list, run_ay.sh's checks, a line each, ay_host.c's words:
 	vgm|ay FILE t SONG FROM LEN HZ...	what is heard		vgm|ay FILE i TEXT	texts, or the refusal		vgm|ay FILE e N	fields to its end (NTSC)"""
 import gzip
@@ -16,15 +16,17 @@ W, B4 = lambda v: struct.pack('<H', v & 0xFFFF), lambda v: struct.pack('>I', v &
 def T(song, start, ms, *hz):
 	return 't %d %d %d %s' % (song, start, ms, ' '.join('%.2f' % h for h in hz))
 
-# ---------------------------------------------------------------- VGM: (sample, bytes) in order
-def vgm(events, total, clock=2000000, kind=0x10, tags=('Made up', 'a test', '2026'), other=(), dma=False, end=b'\x66', first=False):
-	d, at = b'', 0
-	for t, b in events:
+# ---------------------------------------------------------------- VGM: (sample, bytes) in order; a third: the samples its bytes themselves wait
+def vgm(events, total, clock=2000000, kind=0x10, tags=('Made up', 'a test', '2026'), other=(), dma=False, end=b'\x66', first=False, loop=None, ver=0x151):
+	d, at, again = b'', 0, None
+	for t, b, *own in events:
 		while t > at:
 			n = min(t - at, 65535)
 			d += bytes([0x70 + n - 1]) if n <= 16 else b'\x61' + W(n)
 			at += n
-		d += b
+		if t == loop and again is None:		# played again from the first event at that time on
+			again = len(d)
+		d += b; at += sum(own)
 	while total > at:
 		d += b'\x61' + W(min(total - at, 65535)); at += min(total - at, 65535)
 	d += end
@@ -33,11 +35,13 @@ def vgm(events, total, clock=2000000, kind=0x10, tags=('Made up', 'a test', '202
 	g = b'Gd3 \0\1\0\0' + struct.pack('<I', len(g)) + g if tags else b''
 	h = bytearray(256)
 	body = g + d if first else d + g
-	struct.pack_into('<4sII', h, 0, b'Vgm ', 252 + len(body), 0x151)
+	struct.pack_into('<4sII', h, 0, b'Vgm ', 252 + len(body), ver)
 	struct.pack_into('<I', h, 0x14, 0 if not tags else 256 - 0x14 + (0 if first else len(d)))
 	struct.pack_into('<I', h, 0x18, total)
 	struct.pack_into('<I', h, 0x34, 256 - 0x34 + (len(g) if first else 0))
 	struct.pack_into('<IB', h, 0x74, clock, kind)
+	if again is not None:
+		struct.pack_into('<II', h, 0x1C, 256 - 0x1C + (len(g) if first else 0) + again, total - loop)
 	if dma:
 		struct.pack_into('<I', h, 0x2C, 7670454)
 	for at, v in other:
@@ -63,10 +67,9 @@ make('vgm/dma.vgz', gzip.compress(vgm(dma, 2 * S, dma=True), mtime=0), T(0, 100,
 make('vgm/noend.vgm', vgm(chord, 3 * S, tags=None, end=b''), T(0, 100, 800, hz(284)), 'e 180')
 others = b'\x4F\0\x50\x9F\x51\1\2\x55\0\0\x62\x63\x67\x66\0\5\0\0\0hello\x80\xB3\0\0\xC0\0\0\0\xD0\0\0\0\xE0\0\0\0\0\x90\0\0\0\0\x92\0\0\0\0\0\x94\0\x95\0\0\0\0\x30\0\x41\0\0'		# 62 and 63: 1,617 samples
 make('vgm/others.vgm', vgm([(0, others)] + chord, 3 * S), T(0, 150, 800, hz(284), hz(100)), 'e 182')
-for at, n in ((0x0C, 'SN76489'), (0x10, 'YM2413'), (0x30, 'YM2151'), (0x80, 'Game Boy'), (0x9C, 'SCC')):
+for at, n in ((0x10, 'YM2413'), (0x30, 'YM2151'), (0x70, '32X PWM'), (0x80, 'Game Boy'), (0x9C, 'SCC')):
 	make('vgm/x%02x.vgm' % at, vgm(chord, S, clock=0, other=((at, 3579545),)), 'i refused: VGM: %s, not played' % n)
 	make('vgm/y%02x.vgm' % at, vgm(chord, S, other=((at, 3579545),)), 'i refused: VGM: %s, not played' % n)
-make('vgm/x2c.vgz', gzip.compress(vgm(chord, S, clock=0, dma=True), mtime=0), 'i refused: VGM: YM2612, not played')
 make('vgm/none.vgm', vgm(chord, S, clock=0), 'i refused: VGM: no chip the cart has')
 make('vgm/two.vgm', vgm(chord, S, clock=0x40000000 | 1789772), 'i refused: VGM: two AY8910, not played')
 make('vgm/junk.vgm', wild, 'i refused: Not a VGM file'); make('vgm/short.vgm', b'Vgm ', 'i refused: VGM: cut short'); make('vgm/empty.vgz', b'', 'i refused: VGM: cut short')
@@ -78,6 +81,77 @@ make('vgm/spoilt.vgz', z[:200] + bytes(300) + z[500:]); make('vgm/type3.vgz', z[
 make('vgm/block.vgm', vgm([(0, b'\x67\x66\0\xFF\xFF\xFF\xFF')], S)); make('vgm/still.vgm', vgm(chord, S)[:256] + w(8, 15) * 200000)		# a list with no time in it
 make('vgm/bomb.vgz', gzip.compress(vgm(chord, S)[:256] + w(8, 15) * 20000000, 1, mtime=0))		# ... of 60 MB: a field takes 8,192 of them and goes on
 make('vgm/skip.vgm', vgm([(0, b'\x67\x66\0' + struct.pack('<I', 100000) + bytes(100000))] + chord, 3 * S), T(0, 400, 700, hz(284), hz(100)))	# samples passed over: 13 fields
+make('vgm/loop.vgm', vgm(chord[:2] + [(2 * S, tone(0, 200))], 3 * S, loop=S), T(0, 1100, 850, hz(142), hz(100)), T(0, 3100, 850, hz(142), hz(100)), T(0, 6100, 850, hz(200), hz(100)), 'i Made up|a test, 2026|VGM YM2149|1|0|3|6')
+
+# ---------------------------------------------------------------- VGM: the Mega Drive's YM2612, the Master System's SN76489
+SN, FM = 3579545, 7670454
+def sega(events, total, sn=SN, fm=FM, other=(), **k):
+	return vgm(events, total, clock=0, other=((0x0C, sn), (0x2C, fm), *other), **k)
+def ps(ch, p, v=0):					# a tone of the PSG's, v 0 loud to 15 off
+	return bytes([0x50, 0x80 | ch << 5 | p & 15, 0x50, p >> 4, 0x50, 0x90 | ch << 5 | v])
+psz = lambda p: SN / 32 / p
+f2 = lambda ch, r, v: bytes([0x52 + ch // 3, r + ch % 3, v])
+fkey = lambda ch, on=15: bytes([0x52, 0x28, on << 4 | ch % 3 | ch // 3 << 2])
+def fm(ch, hertz, tl=(127, 127, 127, 0), alg=7, fb=0, mul=(1, 1, 1, 1), pan=0xC0, key=True):		# a channel's sound and note: its operators in the registers' order, 1 3 2 4
+	b, n = 1, hertz * 2 ** 20 / (FM / 144)
+	while n >= 2048: n /= 2; b += 1
+	n = round(n); d = fkey(ch, 0) + f2(ch, 0xB0, fb << 3 | alg) + f2(ch, 0xB4, pan)
+	for o in range(4):
+		d += b''.join(f2(ch, r + o * 4, v) for r, v in ((0x30, mul[o]), (0x40, tl[o]), (0x50, 31), (0x60, 0), (0x70, 0), (0x80, 15)))
+	return d + f2(ch, 0xA4, b << 3 | n >> 8) + f2(ch, 0xA0, n & 255) + (fkey(ch) if key else b'')
+def three(z, ext, snd, **k):		# as .vgm and .vgz
+	make('vgm/%s.vgm' % ext, z, *snd); make('vgm/%s.vgz' % ext, gzip.compress(z, k.get('level', 9), mtime=0), *snd)
+beg = b'\x50\x9F\x50\xBF\x50\xDF\x50\xFF'
+psg = [(0, beg + ps(0, 254) + ps(1, 101, 2) + ps(2, 0, 3)), (S, ps(0, 127)), (2 * S, beg)]		# (the third one's period 0: no tone)
+three(sega(psg, 3 * S, fm=0), 'sms', (T(0, 100, 800, psz(254), psz(101), -psz(127)), T(0, 1050, 900, psz(127), psz(101)), T(0, 0, 1000, psz(254)), 'i Made up|a test, 2026|VGM SN76489|1|0|1|4', 'e 180'))
+make('vgm/fmpac.vgm', sega([(0, b'\x51\x30\x10' * 9)] + psg, 3 * S, fm=0, other=((0x10, SN),)), T(0, 100, 800, psz(254), psz(101)))		# the YM2413 beside it: without
+make('vgm/noise.vgm', sega([(0, beg + b'\x50\xE0\x50\xF0'), (S, b'\x50\xE1'), (2 * S, ps(2, 60, 15) + b'\x50\xE3'), (3 * S, b'\x50\xE4')], 4 * S, fm=0), T(0, 100, 850, SN / 8192), T(0, 1100, 850, SN / 16384), T(0, 2100, 850, SN / 32 / 16 / 60))		# its short turn, 16 steps, at three speeds; then white (run_ay.sh sega)
+make('vgm/gg.vgm', sega([(0, beg + b'\x4F\xFE' + ps(0, 254) + ps(1, 101)), (S, b'\x4F\xEE')], 2 * S, fm=0), T(0, 100, 850, psz(254), psz(101)), T(0, 1100, 850, -psz(254), psz(101)))		# the Game Gear's sides
+notes = (262, 330, 392, 523, 659, 784)
+md = [(0, beg + b''.join(fm(c, h) for c, h in enumerate(notes)) + ps(0, 101)), (S, b''.join(fm(c, h * 1.5) for c, h in enumerate(notes))), (2 * S, beg + b''.join(fkey(c, 0) for c in range(6)))]
+three(sega(md, 3 * S), 'md', (T(0, 100, 800, *notes, psz(101)), T(0, 1050, 900, *(h * 1.5 for h in notes), psz(101), -262), 'i Made up|a test, 2026|VGM YM2612+PSG|1|0|8|4', 'e 180'))
+make('vgm/fm.vgz', gzip.compress(sega(md, 3 * S, sn=0), mtime=0), T(0, 100, 800, *notes, -psz(101)), 'i Made up|a test, 2026|VGM YM2612|1|0|7|4')
+make('vgm/old.vgm', sega(md, 3 * S, fm=0, other=((0x10, FM),), ver=0x101)[:0x34] + bytes(12) + sega(md, 3 * S, fm=0, tags=None)[256:], T(0, 100, 800, *notes, psz(101)))		# version 1.01: the clock in the YM2413's place, the list at 40h
+make('vgm/algs.vgm', sega([(k * S // 2, fm(c, 300 + 10 * c, tl=(40, 40, 40, 20), alg=k, fb=k & 7, mul=(1, 2, 3, 1), key=True)) for k in range(8) for c in range(6)], 4 * S), *(T(0, k * 500 + 100, 380, 300) for k in range(8)))
+own = [(0, beg + fm(2, 400, tl=(0, 0, 0, 0)) + b'\x52\x27\x40' + b''.join(bytes([0x52, r + 4, 0x20 | n >> 8, 0x52, r, n & 255]) for r, n in ((0xA9, 700), (0xA8, 900), (0xAA, 1100))))]
+fnz = lambda n: n * 8 * (FM / 144) / 2 ** 20
+make('vgm/three.vgm', sega(own, S), T(0, 100, 850, 400, fnz(700), fnz(900), fnz(1100)))			# the third channel's own notes
+make('vgm/sides.vgm', sega([(0, beg + fm(0, 300, pan=0x80) + fm(1, 410, pan=0x40) + fm(2, 520, pan=0))], S), T(0, 100, 850, 300, 410, -520))
+# the DAC: 63 samples a turn at 11,025 a second, 175 Hz; by $8n; by a stream
+wav = lambda per, n: bytes(128 + int(100 * math.sin(i / per * 2 * math.pi)) for i in range(n))
+data = lambda b, n=None, t=0: b'\x67\x66' + bytes([t]) + struct.pack('<I', len(b) if n is None else n) + b
+D4 = lambda v: struct.pack('<I', v)
+on = b'\x52\x2B\x80'
+drums = [(0, beg + data(wav(63, 6300)) + data(b'other' * 9, t=2) + data(wav(21, 6300)) + on + ps(0, 101, 6)), (100, b'\xE0' + D4(0) + b'\x84' * 12600, 50400)]		# (from one block into the next)
+make('vgm/pcm.vgm', sega(drums, 50500), T(0, 50, 480, 175, psz(101)), T(0, 640, 450, 525, psz(101)), 'i Made up|a test, 2026|VGM YM2612+PSG|1|0|8|2')
+stream = lambda k, f: b'\x90' + bytes([k, 2, 0, 0x2A]) + b'\x91' + bytes([k, 0, 1, 0]) + b'\x92' + bytes([k]) + D4(f)
+streams = [(0, beg + data(wav(63, 6300)) + data(wav(21, 6300)) + on + stream(0, 11025) + b'\x90\1\0\0\x50\x93\0' + D4(0) + b'\x81' + D4(6300)), (S // 2, b'\x93\1' + D4(6300) + b'\1' + D4(100)), (S, b'\x95\0\1\0\1'), (2 * S, b'\x92\0' + D4(22050)), (3 * S, b'\x94\0'), (4 * S, b'\x93\0' + D4(0) + b'\x02' + D4(500)), (5 * S, b'\x93\0' + D4(6300 + 63) + b'\3' + D4(0))]
+make('vgm/stream.vgm', sega(streams, 6 * S), T(0, 50, 900, 175), T(0, 1050, 900, 525), T(0, 2050, 900, 1050), T(0, 3050, 900, -175, -525, -1050), T(0, 4050, 400, 350), T(0, 4550, 400, -350), T(0, 5030, 240, 1050), T(0, 5330, 600, -1050))		# (on, off, faster, stopped; for half a second; to the end)
+make('vgm/samples.vgz', gzip.compress(sega(streams, S), mtime=0), 'i refused: VGZ with samples: unpack to VGM'); make('vgm/late.vgz', gzip.compress(sega(md + [(2 * S, data(b'x'))], 3 * S), mtime=0), 'i refused: VGZ with samples: unpack to VGM')
+make('vgm/foreign.vgz', gzip.compress(sega([(0, data(bytes(9000), t=4))] + md, 3 * S), mtime=0), T(0, 200, 700, *notes))
+# the loop: a tone through it, another one in turns; the .vgz's begins in the midst of its one block
+turns = [(0, beg + fm(0, 300) + ps(0, 101)), (S, fm(1, 500)), (2 * S, fm(1, 700))] + [(2 * S + k * 441, f2(2, 0x40, k)) for k in range(100)]
+snd = T(0, 1100, 850, 300, 500, psz(101), -700), T(0, 2600, 800, 300, psz(101)), T(0, 3100, 850, 300, 500, psz(101), -700), T(0, 4100, 850, 300, 700, psz(101), -500), T(0, 7100, 850, 300, 500, psz(101), -700), 'i Made up|a test, 2026|VGM YM2612+PSG|1|0|8|6'
+three(sega(turns, 3 * S, loop=S), 'again', snd); make('vgm/again0.vgz', gzip.compress(sega(turns, 3 * S, loop=S), 0, mtime=0), *snd)
+long = [(k * 441, f2(2, 0x40, k * 77 & 127) + f2(4, 0x30 + (k & 3) * 4, k * 31 & 127)) for k in range(3000)]		# 30 s, 36K: more than the window
+three(sega(sorted([(0, beg), (29 * S, fm(0, 300)), (30 * S, fm(0, 500))] + [(t + S, b) for t, b in long], key=lambda e: e[0]), 31 * S, loop=S * 29), 'far', (T(0, 29100, 850, 300), T(0, 30100, 850, 500), T(0, 31100, 850, 300), T(0, 32100, 850, 500)))
+make('vgm/drumloop.vgm', sega([(0, beg + on), (S, data(wav(63, 6300)) + b'\xE0' + D4(0) + b'\x84' * 6300, 25200)], S + 25200, loop=S), T(0, 1050, 450, 175), T(0, 1620, 450, 175), T(0, 5100, 400, 175))		# a block inside it: read once
+for i, (at, v) in enumerate(((0x1C, 0xFFFFFFF0), (0x1C, 0x10), (0x1C, 0x7FFFFFFF), (0x20, 0), (0x20, 0xFFFFFFFF), (0x34, 0xFFFF), (0x18, 0), (0x0C, SN | 1 << 31))):
+	b = bytearray(sega(turns, 3 * S, loop=S)); struct.pack_into('<I', b, at, v); make('vgm/out%d.vgm' % i, bytes(b), *(['e 180'] if at == 0x1C or v == 0 and at == 0x20 else [])); make('vgm/out%d.vgz' % i, gzip.compress(bytes(b), mtime=0))
+make('vgm/longer.vgm', sega([(0, beg + ps(0, 101) + data(b'x' * 100, 0x7FFFFFFF) + b'\xE0\xFF\xFF\xFF\xFF' + b'\x81' * 500, 500)], S)); make('vgm/longer1.vgm', sega([(0, beg + data(b'', 0xFFFFFFFF, 0x40))], S))
+make('vgm/blocks.vgm', sega([(0, data(b'x') * 5000 + on + b'\xE0' + D4(4000) + b'\x81' * 9000, 9000)], S)); b = bytearray(sega([(0, beg + ps(0, 101)), (S, b'')], S, loop=S)); struct.pack_into('<I', b, 0x20, 1); make('vgm/idle.vgm', bytes(b), T(0, 1500, 900, psz(101))); make('vgm/idle.vgz', gzip.compress(bytes(b), mtime=0), T(0, 1500, 900, psz(101)))		# a loop with no time in it: its tone stays
+make('vgm/busy.vgm', sega([(0, fkey(0) * 300000)], S)); make('vgm/busy.vgz', gzip.compress(sega([(0, fkey(0) * 5000000)], S), 1, mtime=0)); make('vgm/busy1.vgm', sega([(0, b'\x67\x66\0\1\0\0\0\x99' + stream(0, 0xFFFFFFFF) + b'\x93\0' + D4(0) + b'\x83' + bytes(4)), (0, stream(0, 0))], S))
+make('vgm/fast.vgm', sega([(0, beg + ps(0, 1) + ps(1, 2) + ps(2, 2) + b'\x50\xE3\x50\xF0')], S, sn=4000000))
+def hard(alg, k):		# the most a field can ask of the chips and still be music: all 24 operators heard, their envelopes moving, both of the LFO's, a write to each channel k times a field, the PSG at 12 kHz, a stream
+	d = [(0, beg + b'\x52\x22\x0C' + data(wav(21, 63000)) + b''.join(fm(c, 200 + 90 * c, tl=(20, 20, 20, 10), alg=alg, fb=5) + b''.join(f2(c, r + o * 4, v) for o in range(4) for r, v in ((0x60, 0x9F), (0x70, 31), (0x80, 0x1F))) + f2(c, 0xB4, 0xF5) for c in range(6)) + b''.join(ps(c, 8 + c) for c in range(3)) + b'\x50\xE4\x50\xF0' + stream(0, 22050) + b'\x93\0' + D4(0) + b'\x81' + D4(63000))]
+	return d + [(i * 735 // k, b''.join(f2(c, 0x40, 20 + i % 4) + (f2(c, 0xA4, 0x22 + i % 3) + f2(c, 0xA0, i * 37 & 255) + fkey(c, 0) + fkey(c) if i % k == 0 else b'') for c in range(6)) + ps(i % 3, 8 + i % 5)) for i in range(1, 60 * k)]
+make('vgm/worst.vgm', sega(hard(5, 6), S)); make('vgm/worst1.vgm', sega(hard(0, 2), S))
+make('vgm/busy2.vgm', sega(hard(5, 2)[:1] + [(i, f2(i % 6, 0x40, i & 15) + f2((i + 3) % 6, 0x44, i & 15)) for i in range(1, S)], S))		# every sample two channels to stop at
+for n, d in (('wild', b'\xE0\xF0\xFF\xFF\xFF' + b'\x81' * 90 + b'\xE0\0\0\0\x80' + b'\x81' * 90), ('wild1', stream(0, 8000) + b'\x93\0' + D4(0xFFFFFF00) + b'\1' + D4(0x7FFFFFFF))):		# samples where there are none
+	three(sega([(0, beg + on + d + bytes(range(1, 48)) * 400)], S), n, ())
+make('vgm/s2.vgm', sega(md, S, sn=SN | 1 << 30), 'i refused: VGM: two SN76489, not played'); make('vgm/f2.vgm', sega(md, S, fm=FM | 1 << 30), 'i refused: VGM: two YM2612, not played')
+make('vgm/ayps.vgm', vgm(chord, S, other=((0x0C, SN),)), 'i refused: VGM: AY8910+SN76489, not played'); make('vgm/cd.vgm', sega(md, S, other=((0x6C, 12500000),)), 'i refused: VGM: RF5C164, not played')
+make('vgm/slow.vgm', sega(md, S, fm=99), 'i refused: VGM: no such clock'); make('vgm/quick.vgm', sega(md, S, sn=9000000), 'i refused: VGM: no such clock')
 
 # ---------------------------------------------------------------- -lh5-, for YM and VTX
 def huff(freq, most=16):		# code lengths, and the codes

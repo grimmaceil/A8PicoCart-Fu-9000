@@ -186,7 +186,7 @@ through POKEY's four volume registers, as the videos' sound.
 - **The Atari's own:** `.SAP` and the trackers' files (`.CMC`, `.TMC`, `.MPT`, `.RMT` and more).
 - **Other computers':** C64 (`.SID`), Amiga (`.MOD`, `.MED`, `.AHX`, `.HVL`), Atari ST (`.VGZ`, `.YM`; `.SNDH` through
   [`tools/sndh2vgz`](tools/sndh2vgz/README.md) on a PC), Spectrum and Amstrad (`.PT3`, `.AY`, `.VTX`), PC (`.S3M`, `.XM`, `.IT`).
-- **Consoles':** `.NSF`, `.GBS`, `.SPC`. And `.MP3`, up to 8 MB.
+- **Consoles':** `.NSF`, `.GBS`, `.SPC`, and the Mega Drive's and Master System's `.VGM` and `.VGZ`. And `.MP3`, up to 8 MB.
 - **Six pictures and seven sets of colours:** fire for the next picture, `C` for the next colours.
 
 Keys, every file type and what isn't played: [Music](docs/manual/Music.md).

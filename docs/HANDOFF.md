@@ -54,7 +54,8 @@ remember to remove it in the next release."
 **The music player, where it stands (2026-12-25):** design [spec](superpowers/specs/2026-12-25-music-player-design.md), plan 1 of 4 [here](superpowers/plans/2026-12-25-music-1-player-and-trackers.md) (logs out,
 player, pictures, MOD/MED/S3M/XM/IT/AHX). Done and committed: items 1 to 3 of the list above (v0.4.1's base: logs, prompt and clock line out; gates passed, not flashed), the third player `mplayer`, `music.h`, the session (`music.c`), the pictures (`vis.c`), the trackers (`trk/`): plan 1 but for the release build.
 Plan 2 (`mos/`: SID, SAP, NSF, 16 Atari trackers' formats) is on the user's cart ("really cool. seems to work fine"). In since, on the branch only: GBS (`gbs/`), VGZ/VGM of the Atari ST, YM, VTX,
-PT3, AY (`vgm/`, `ay/`; KSS built in but without a name: no real file). SPC (`spc/`), MP3 (`mp3/`). At work: the Sega chips for VGM/VGZ (plan 4, task 2). Then the release build, and the question for the flash.
+PT3, AY (`vgm/`, `ay/`; KSS built in but without a name: no real file). SPC (`spc/`), MP3 (`mp3/`), the Mega Drive's YM2612 and the SN76489 for VGM/VGZ (`vgm/fm.c`). All formats of the plan are in; next: the release build, and the question for the flash.
+The build on the cart takes a tune's kind from its 8.3 name: `.psid`, `.rsid` and `mod.x` don't play there (cured in 68ba1d7).
 Heavy runs on the bench machines, not on this PC (the user, 2026-12-25).
 
 **On the user's cart since 2026-12-26, 01:10, by their word:** v0.4.1 of commit 93220e3 (md5 c4e33068): trackers, SID, SAP, NSF. `\MUSIC` has 85 files (all kinds that build plays), `\1 TEST\5200` the four stills; `BIGTEST` went off for it. The whole

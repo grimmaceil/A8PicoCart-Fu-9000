@@ -8,9 +8,13 @@
 #				  fields each; the VTXs whole against their registers as libayemu unpacks them
 #     gme		what is written to the chips, frame for frame, FRAMES of them: .AY and .KSS against Game_Music_Emu (mkay.py's, and MUS_DIR's); .PT3 against Bulba's
 #				  own Z80 player, run by Game_Music_Emu
+#     fm		the YM2612 (vgm_fm.c), sample for sample: the study's prototype on its own 106,680, by two sets of algorithms, which are all eight; MAME's fm.cpp (libvgm's
+#				  copy, with the chip's own rounding) on writes by chance, FM_SEEDS times 200,000 samples, and all of its tables
+#     sega		VGMs of the YM2612 and the SN76489, mkay.py's and MUS_DIR's, against libvgm: spectra, loudness (vgm_ref.c)
 #   run_ay.sh arm [FIELDS [TUNE[:SONG] ...]]	the Pico alone (ay_arm.mjs): sizes, a tune's average and longest field, the stack, on NTSC and PAL. Without
 #				  tunes all of MUS_DIR's and mkay.py's .AY and .KSS
-# MUS_DIR/ayvgm: proto/ (the prototype), gme/ (libgme's sources), tunes/{vgz,ym,vtx,pt3,ay,kss}, ref/vtx (NAME.vtx.ym), ref/pt3 (NAME.pt3, NAME.ay); without it
+# MUS_DIR/ayvgm: proto/ (the prototype), gme/ (libgme's sources), tunes/{vgz,ym,vtx,pt3,ay,kss}, ref/vtx (NAME.vtx.ym), ref/pt3 (NAME.pt3, NAME.ay). MUS_DIR/chips:
+# bench/ (the study), src/libvgm. MUS_DIR/sega/tunes: .vgm, .vgz. Without them
 # what needs it is SKIPped. All of it at once, a job a file. No tune nor anything made from one goes into the repository. Usage (Linux/WSL); arm-none-eabi-gcc, node: PATH or ~/opt, ~/.local
 HERE="$(cd "$(dirname "$0")" && pwd)"; REPO="$(cd "$HERE/../.." && pwd)"
 FW="$REPO/source/Pico VSCode Project/a8_pico_cart"; M="$MUS_DIR/ayvgm"
@@ -26,7 +30,7 @@ if [ "$1" = arm ]; then
 	A=arm-none-eabi-; F="-mcpu=cortex-m0plus -mthumb -DNDEBUG -Wall -Wextra -Werror -std=gnu11 -ffunction-sections -fdata-sections"
 	pico() {
 		local X=$1 in o R i f b O
-		[ $X = vgm ] && in="vgm" || in="ay z80run"; o="$T/$X.o"; mkdir "$o"; R=R_$X
+		[ $X = vgm ] && in="vgm fm" || in="ay z80run"; o="$T/$X.o"; mkdir "$o"; R=R_$X
 		cat > "$o/ld" <<LD
 ENTRY(entry)
 SECTIONS
@@ -52,8 +56,8 @@ LD
 		${A}size "$o"/*.o | awk 'NR > 1 { print "  " $NF ": " $1 + $2 ", static " $3 }' | sed "s|$o/||" | grep -v ay_host
 	}
 	pico vgm > "$T/vgm.txt" & v=$!; pico ay > "$T/ay.txt" && wait $v || exit 1; cat "$T/vgm.txt" "$T/ay.txt"
-	if [ $# -gt 0 ]; then printf '%s\n' "$@"; else ls -S "$M"/tunes/*/* "$M"/ref/pt3/*.ay "$T"/m/ay/{three,cpc,hang}.ay "$T"/m/ay/{psg,scc,bank8,bank16}.kss 2>/dev/null | grep -v -- '-0[2-9]\.vgz\|-[1-9][0-9]\.vgz\|Quartet'; fi > "$T/list"		# (a VGZ's further songs are the first's kind; Quartet: over 2 MB)
-	sed 's/.*/312 &\n262 &/' "$T/list" | all bash -c 'f="${1#* }"; case "$f" in *.[vV][gG]?*) c=vgm;; *) c=ay; esac; node "$HERE/ay_arm.mjs" "$T/$c" '$N' ${1%% *} "$f"' _ {} > "$T/arm.txt" || bad=1
+	if [ $# -gt 0 ]; then printf '%s\n' "$@"; else ls -S "$M"/tunes/*/* "$M"/ref/pt3/*.ay "$MUS_DIR"/sega/tunes/*.vgm "$T"/m/vgm/{worst,worst1,stream,far,busy}.vg[mz] "$T"/m/ay/{three,cpc,hang}.ay "$T"/m/ay/{psg,scc,bank8,bank16}.kss 2>/dev/null | grep -v -- '-0[2-9]\.vgz\|-[1-9][0-9]\.vgz\|Quartet'; fi > "$T/list"		# (a VGZ's further songs are the first's kind; Quartet: over 2 MB)
+	sed 's/.*/312 &\n262 &/' "$T/list" | all bash -c 'f="${1#* }"; case "$f" in *.[vV][gG]?*) c=vgm;; *) c=ay; esac; node --single-threaded "$HERE/ay_arm.mjs" "$T/$c" '$N' ${1%% *} "$f"' _ {} > "$T/arm.txt" || bad=1
 	sort "$T/arm.txt" | uniq
 	exit $bad
 fi
@@ -76,6 +80,7 @@ read core file what want <<< "$1"; x=./${core:0:1}fast f="m/$core/$file"
 got="$($x "$f" $what 0)"; [ "$got" = "$want" ] || echo "FAIL $core/$file: $got, want $want"
 S
 	{ LINES=262 all bash check.sh {} < m/list; grep ' t ' m/list | LINES=312 all bash check.sh {}; } > made.txt 2>&1
+	python3 -I "$REPO/tools/mkfmtab.py" --check || bad=1		# (fm.c's tables are its)
 	sort made.txt | head -40; [ -s made.txt ] && bad=1; echo "made: $(($(wc -l < m/list) + $(grep -c ' t ' m/list))) checks, $(grep -c . made.txt) failed"
 }
 bad() {
@@ -83,7 +88,7 @@ bad() {
 	grep -v ': played\|: refused' bad.txt | head -40; echo "bad: $(grep -c ': played' bad.txt) played, $(grep -c ': refused' bad.txt) refused"
 }
 cut() {
-	{ ls m/vgm/* m/ay/*; [ -d "$M/tunes" ] && ls "$M"/tunes/vgz/*-01.vgz "$M"/tunes/{ym,vtx,pt3,ay,kss}/* "$M"/ref/pt3/*.ay 2>/dev/null; } | all bash -c 'case "$1" in *.[vV][gG]?*) x=./vasan;; *) x=./aasan; esac; $x "$1" c $FUZZ || [ $? = 3 ]' _ {} > cut.txt 2>&1 || bad=1		# (3: over 2 MB)
+	{ ls m/vgm/* m/ay/*; [ -d "$M/tunes" ] && ls "$M"/tunes/vgz/*-01.vgz "$M"/tunes/{ym,vtx,pt3,ay,kss}/* "$M"/ref/pt3/*.ay 2>/dev/null; ls "$MUS_DIR"/sega/tunes/* 2>/dev/null; } | all bash -c 'case "$1" in *.[vV][gG]?*) x=./vasan;; *) x=./aasan; esac; $x "$1" c $FUZZ || [ $? = 3 ]' _ {} > cut.txt 2>&1 || bad=1		# (3: over 2 MB)
 	grep -v ' played$\|^over 2 MB' cut.txt | head -40; awk '/ played$/ { p += $(NF - 3); a += $(NF - 1); n++ } END { print "cut: " n " files, " a " copies: " p " played, " a - p " refused" }' cut.txt
 }
 same() {
@@ -170,7 +175,49 @@ S
 	grep -v ^same gme.txt; for k in pt3 ay kss; do echo "gme: .$k: $(grep -c "^same.*\.$k:" gme.txt) the same, $(grep -c "^DIFFERS.*\.$k:" gme.txt) not"; done; grep -q ^DIFFERS gme.txt && bad=1
 	[ "$(ls "$M"/tunes/ay "$M"/tunes/kss 2>/dev/null | grep -c '\.')" -gt 0 ] || echo "gme: no real .AY or .KSS in MUS_DIR: those two only by made-up files"
 }
-set -- ${@:-made bad cut same gme}
+L="$MUS_DIR/chips/src/libvgm"; I=(-I"$FW" -I"$FW/fatfs" -I"$FW/vgm")
+chip() {		# FILE: MAME's fm.cpp as libvgm has it, but as the chip counts (Nuked-OPN2's ym3438.c, from its die): the envelopes' 4,096 is 1 again, a step has no part
+			# below 1 before its multiple is taken, the third channel's own notes detune by themselves under the LFO too
+	sed -E 's/OPN->eg_cnt\+\+;/if (++OPN->eg_cnt == 4096) OPN->eg_cnt = 1;/; s/= \(fc \* SLOT->mul\) >> 1;/= (fc >> 6) * SLOT->mul >> 1 << 6;/; s/\(\(finc \* (.*)mul\) >> 1\)/((finc >> 6) * \1mul >> 1 << 6)/; s/pm, kc, OPN->SL3.block_fnum\[(.)\]/pm, OPN->SL3.kcode[\1], OPN->SL3.block_fnum[\1]/' "$L/emu/cores/fmopn.c" > "$1"
+	[ $(diff "$L/emu/cores/fmopn.c" "$1" | grep -c '^>') = 14 ] || { echo "FAIL: another fmopn.c than the one known"; return 1; }
+}
+fm() {
+	local B="$MUS_DIR/chips/bench" F="-g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Werror -std=gnu11" a; mkdir q
+	if [ -f "$B/fmregs.h" ]; then
+		for a in "4, 2, 5, 7, 0, 6" "1, 3, 1, 3, 1, 3"; do
+			rm -rf q/s; mkdir q/s; cp "$B"/{fm.c,fmregs.h,fmtab.h,fmsin.h} q/s; mv q/s/fm.c q/s/study.c; sed -i "s/{4, 2, 5, 7, 0, 6}/{$a}/" q/s/fmregs.h
+			gcc -O2 -w -c -o q/study.o q/s/study.c && gcc $F -DSTUDY "${I[@]}" -Iq/s -o q/study "$HERE/vgm_fm.c" "$FW/vgm/fm.c" q/study.o || { bad=1; return; }
+			echo "fm: the study's, algorithms $a: $(./q/study study 120)" | tee -a q/out
+		done
+	else echo "SKIP fm: no study in MUS_DIR"; fi
+	[ -f "$L/emu/cores/fmopn.c" ] || { echo "SKIP fm: no libvgm in MUS_DIR"; return; }
+	chip q/fmopn.c || { bad=1; return; }
+	sed -i -E 's/\(out_fm\[.\] (> 8191|< -8192)\) /&over++, /' q/fmopn.c		# (counted)
+	printf 'long over;\n#include "fmopn.c"\nint mame_level(int phase, int att) { unsigned p = (att << 3) + sin_tab[phase]; return p < TL_TAB_LEN ? tl_tab[p] : 0; }\n' > q/mame.c
+	gcc -O2 -w -DSNDDEV_SELECT -DSNDDEV_YM2612 -DEC_YM2612_GPGX -I"$L/emu/cores" -I"$L" -c -o q/mame.o q/mame.c && gcc -O2 -w -I"$L" -c -o q/log.o "$L/emu/logging.c" && gcc $F "${I[@]}" -o q/mame "$HERE/vgm_fm.c" "$FW/vgm/fm.c" q/{mame,log}.o -lm || { bad=1; return; }
+	seq ${FM_SEEDS:-48} | all ./q/mame mame {} 200000 > q/mame.txt
+	grep -v "^[0-9]* samples, 0 not" q/mame.txt | head; awk '/ 0 not the same/ { n++; s += $1; c += $7 } END { print "fm: MAME'"'"'s: " n " runs the same, " s " samples, in " c " of them a channel over its 14 bits" }' q/mame.txt
+	grep -q "FAIL\|rror" q/out q/mame.txt && bad=1; [ $(grep -c " 0 not the same" q/mame.txt) = ${FM_SEEDS:-48} ] || bad=1
+}
+sega() {
+	[ -f "$L/vgm2wav.cpp" ] || { echo "SKIP sega: no libvgm in MUS_DIR"; return; }
+	local D="-O2 -w -DSNDDEV_SELECT -DSNDDEV_SN76496 -DSNDDEV_YM2612 -DEC_YM2612_GPGX -DEC_SN76496_MAME -DHAVE_STDINT_H -DVGM_LITTLE_ENDIAN -I." f
+	mkdir -p v/o w; cp -r "$L"/{emu,player,utils,*.h,vgm2wav.cpp} v; chip v/emu/cores/fmopn.c || { bad=1; return; }
+	sed -i 's/masterVol = 0x10000;/masterVol = 0x2000;/' v/vgm2wav.cpp		# (six channels at once would be over the 24 bits)
+	(cd v; for f in emu/{SoundEmu,Resampler,panning,logging,dac_control}.c emu/cores/{sn764intf,sn76496,2612intf,fmopn}.c player/{dblk_compr,helper}.c utils/{DataLoader,FileLoader,MemoryLoader,StrUtils-CPConv_IConv}.c player/{playera,playerbase,vgmplayer,vgmplayer_cmdhandler,s98player,droplayer,gymplayer}.cpp vgm2wav.cpp; do echo "$f"; done | all bash -c 'case $1 in *.c) c=gcc;; *) c=g++; esac; $c '"$D"' -c -o o/$(basename ${1%.*}).o $1' _ {}; g++ -o ../vgm2wav o/*.o -lz -lm) && gcc -O2 -Wall -Wextra -Werror -o vref "$HERE/vgm_ref.c" -lm || { bad=1; return; }
+	cat > ref.sh <<'S'
+read least db f <<< "$1"; n="$(basename "$f")" o=w/$$
+./vfast "$f" i | grep -q "VGM YM2612\|VGM SN76489" || exit 0		# (an AY's)
+./vfast "$f" p 0 $(python3 -Ic 'import gzip, struct, sys; d = open(sys.argv[1], "rb").read(); d = gzip.decompress(d) if d[:2] == b"\x1f\x8b" else d; print(struct.unpack_from("<I", d, 0x18)[0] // 735)' "$f") $o.m > $o.t || { echo "$n: $(cat $o.t)"; exit; }
+./vgm2wav --bps 24 --samplerate 188400 --fade 0 --loops 2 "$f" $o.w > /dev/null 2>&1; ./vref "$n" $o.m $o.w $least $db; rm -f $o.*
+S
+	{	# likeness at the least, loudness in dB: the FM's and the DAC's against the PSG's alone, 6 dB lower, as libvgm turns a file up that has only that
+		for f in sms noise gg; do echo .99 -49.6 m/vgm/$f.vgm; done; for f in algs three sides pcm again drumloop worst1; do echo .99 -43.6 m/vgm/$f.vgm; done; for f in md.vgm worst.vgm fm.vgz; do echo .94 -43.6 m/vgm/$f; done
+		# (a real tune: only that nothing is badly wrong. Its SSG-EG isn't played, libvgm's PSG swings to both sides, and voices in unison have other phases)
+		ls "$MUS_DIR"/sega/tunes/* 2>/dev/null | sed 's/^/.75 -43.6 /'; } | all bash ref.sh {} | sort > sega.txt
+	cat sega.txt; echo "sega: $(grep -c alike sega.txt) files compared, $(grep -c FAIL sega.txt) not alike"; grep -q FAIL sega.txt && bad=1
+}
+set -- ${@:-made bad cut same gme fm sega}
 for p; do (bad=0; $p; exit $bad) > $p.out 2>&1 & w="$w $!"; done		# (each has files of its own)
 for k in $w; do wait $k || bad=1; done
 for p; do cat $p.out; done

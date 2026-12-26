@@ -51,6 +51,6 @@ tests/
     but tests/sim/vendor/, tests/ghdl/tb_vplayer.vhd and tests/ghdl/vid_probe_pkg.vhd
 
 tools/
-    but tools/a8video/ntsc.act and tools/a8video/pal_vbxe126.act
+    but tools/mkfmtab.py (GPL version 3: NOTICE, section 11), tools/a8video/ntsc.act and tools/a8video/pal_vbxe126.act
 
 video/README.md

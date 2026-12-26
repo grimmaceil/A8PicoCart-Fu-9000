@@ -154,6 +154,8 @@ cvruns() {
 	$1 tuneE.mp3 34 "11:p=20 13:p=0 29:k=21" machine=pal xl key=space fields=26 keys=8:left		# (round to tuneG.mp3)
 	$1 tuneH.spc 34 "11:p=10 13:p=0 29:k=21" machine=ntsc xl key=space fields=26 keys=8:right		# (the heaviest; to tuneI.spc)
 	$1 tuneH.spc 34 "11:p=20 13:p=0 29:k=21" machine=pal key=space fields=26 keys=8:left
+	$1 tuneJ.vgm 34 "11:p=10 13:p=0 29:k=21" machine=ntsc key=space fields=26 keys=8:right		# (the Mega Drive's, with samples; to tuneK.vgz)
+	$1 tuneJ.vgm 34 "11:p=20 13:p=0 29:k=21" machine=pal xl key=space fields=26 keys=8:left		# (round to tuneL.vgm, the heaviest)
 	$1 tuneD.ay 38 "9:p=40 11:p=0 21:p=80 23:p=0 33:p=1 36:p=0" machine=ntsc key=fire fields=30 keys=6:up,18:down
 	$1 tune1.mod 26 "11:k=12 18:p=1 21:p=0" machine=ntsc pause=8 keys=13:c key=fire fields=22
 	$1 tune1.mod 26 "" machine=ntsc xl key=esc fields=20 reset=8:100		# (RESET in line 100: core 1 on a top slot)
@@ -181,7 +183,7 @@ cvmk() {
 	cvname "$@"
 	[ -n "$MK" ] || { [ ! -f "$H/host.txt" ] && [ ! -f "$H" ]; } || return 0
 	case "$NB" in tune*)		# (tune1.mod's folder: a refused file and a text too; H the harness's records, a file)
-		F=("$R"); case $NB in tune1.mod) F=("$IMGS"/cv/{tune1.mod,tune1b.mod,tune2.mod,tune3.ahx,tune4.psid,tunes.txt});; tune4*) F=("$IMGS"/cv/{tune4.psid,tune5.sap,tune6.nsf});; tune5*) F=("$IMGS"/cv/{tune5.sap,tune6.nsf});; tune8*) F=("$IMGS"/cv/{tune8.gbs,tune9.sid});; tuneA*) F=("$IMGS"/cv/{tuneA.vgz,tuneB.ym,tuneC.pt3,tuneD.ay});; tuneE*) F=("$IMGS"/cv/{tuneE.mp3,tuneF.mp3,tuneG.mp3});; tuneH*) F=("$IMGS"/cv/{tuneH.spc,tuneI.spc});; esac
+		F=("$R"); case $NB in tune1.mod) F=("$IMGS"/cv/{tune1.mod,tune1b.mod,tune2.mod,tune3.ahx,tune4.psid,tunes.txt});; tune4*) F=("$IMGS"/cv/{tune4.psid,tune5.sap,tune6.nsf});; tune5*) F=("$IMGS"/cv/{tune5.sap,tune6.nsf});; tune8*) F=("$IMGS"/cv/{tune8.gbs,tune9.sid});; tuneA*) F=("$IMGS"/cv/{tuneA.vgz,tuneB.ym,tuneC.pt3,tuneD.ay});; tuneE*) F=("$IMGS"/cv/{tuneE.mp3,tuneF.mp3,tuneG.mp3});; tuneH*) F=("$IMGS"/cv/{tuneH.spc,tuneI.spc});; tuneJ*) F=("$IMGS"/cv/{tuneJ.vgm,tuneK.vgz,tuneL.vgm});; esac
 		"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "${F[@]}" > /dev/null
 		SCRIPT="$3" MACH=$M BIN="$IMGS/cv/mus.host" bash "$HERE/../music/run.sh" "$IMGS/fs-$NB.img" "/$NB" $2 "$H" > /dev/null; return;; esac
 	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "$R" > /dev/null
@@ -198,6 +200,7 @@ if [ -n "$MK" ]; then
 	mkdir -p "$IMGS/mos"; python3 "$HERE/../music/mkmos.py" "$IMGS/mos"; cp "$IMGS/mos/three.sid" "$IMGS/cv/tune4.psid"; cp "$IMGS/mos/b.sap" "$IMGS/cv/tune5.sap"; cp "$IMGS/mos/bank.nsf" "$IMGS/cv/tune6.nsf"
 	python3 "$HERE/../music/mkgbs.py" "$IMGS/mos"; cp "$IMGS/mos/four.gbs" "$IMGS/cv/tune7.gbs"; cp "$IMGS/mos/worst.gbs" "$IMGS/cv/tune8.gbs"; cp "$IMGS/mos/three.sid" "$IMGS/cv/tune9.sid"
 	mkdir -p "$IMGS"/ay/{vgm,ay}; python3 "$HERE/../music/mkay.py" "$IMGS/ay"; cp "$IMGS/ay/vgm/chord.vgz" "$IMGS/cv/tuneA.vgz"; cp "$IMGS/ay/ay/sid.ym" "$IMGS/cv/tuneB.ym"; cp "$IMGS/ay/ay/one.pt3" "$IMGS/cv/tuneC.pt3"; cp "$IMGS/ay/ay/three.ay" "$IMGS/cv/tuneD.ay"
+	cp "$IMGS/ay/vgm/pcm.vgm" "$IMGS/cv/tuneJ.vgm"; cp "$IMGS/ay/vgm/md.vgz" "$IMGS/cv/tuneK.vgz"; cp "$IMGS/ay/vgm/worst.vgm" "$IMGS/cv/tuneL.vgm"
 	python3 "$HERE/../music/mkmp3.py" "$IMGS/mp3" && cp "$IMGS/mp3/tag_big.mp3" "$IMGS/cv/tuneE.mp3" && cp "$IMGS/mp3/gap_big.mp3" "$IMGS/cv/tuneF.mp3" && cp "$IMGS/mp3/dice_44100_both.mp3" "$IMGS/cv/tuneG.mp3"
 	mkdir -p "$IMGS/spc"; python3 "$HERE/../music/mkspc.py" "$IMGS/spc" && cp "$IMGS/spc/heavy.spc" "$IMGS/cv/tuneH.spc" && cp "$IMGS/spc/usual.spc" "$IMGS/cv/tuneI.spc"
 	gcc -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$FW" "$HERE/../sms/host.c" "$FW"/sms/*.c "$FW/nes_video.c" -o "$IMGS/cv/sms.host"

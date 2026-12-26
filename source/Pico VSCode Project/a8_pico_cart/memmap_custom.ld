@@ -74,7 +74,7 @@ SECTIONS
          * FLASH ... we will include any thing excluded here in .data below by default
          * (A8PicoCart: the game cores' files are left out here, in .rodata and in .data: .ov_gb, .ov_vcs and .ov_sms take them) */
         *(.init)
-        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj) .text*)
+        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj) .text*)
         *(.fini)
         /* Pull all c'tors into .text */
         *crtbegin.o(.ctors)
@@ -94,7 +94,7 @@ SECTIONS
     } > FLASH
 
     .rodata : {
-        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj) .rodata*)
+        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj) .rodata*)
         . = ALIGN(4);
         *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.flashdata*)))
         . = ALIGN(4);
@@ -171,9 +171,9 @@ SECTIONS
         *(.ram_deferred*)	/* A8PicoCart: what no set above took (bigcart.c's bc_ssi, bc_leave, bc8_preflight): resident */
 
         /* remaining .text and .rodata; i.e. stuff we exclude above because we want it in RAM */
-        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj) .text*)
+        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj) .text*)
         . = ALIGN(4);
-        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj) .rodata*)
+        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj) .rodata*)
         . = ALIGN(4);
 
         *(.data*)
@@ -319,7 +319,7 @@ SECTIONS
         .ov_sms { __slot_ov_sms = .; *sms_core.c.obj(.text* .rodata*) *sms_z80.c.obj(.text* .rodata*) . = ALIGN(4); }
         .ov_trk { __slot_ov_trk = .; *(.trk_ram*) . = ALIGN(4); }	/* (music: what runs every field, by trk.h's name for it; the rest of trk/ stays in flash) */
         .ov_mos { __slot_ov_mos = .; *mos/mos.c.obj(.text* .rodata*) . = ALIGN(4); }
-        .ov_vgm { __slot_ov_vgm = .; *vgm/vgm.c.obj(.text* .rodata*) . = ALIGN(4); }
+        .ov_vgm { __slot_ov_vgm = .; *vgm/vgm.c.obj(.text* .rodata*) *vgm/fm.c.obj(.text* .rodata*) . = ALIGN(4); }
         .ov_ay { __slot_ov_ay = .; *ay/ay.c.obj(.text* .rodata*) *ay/z80run.c.obj(.text* .rodata*) . = ALIGN(4); }	/* (the mix table of both, vgm/ay_mix.c, stays in flash) */
         .ov_spc { __slot_ov_spc = .; *spc/spc.c.obj(.text* .rodata*) . = ALIGN(4); }
         .ov_mp3 { __slot_ov_mp3 = .; *mp3/mp3.c.obj(.text* .rodata*) . = ALIGN(4); }

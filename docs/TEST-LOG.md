@@ -55,6 +55,15 @@ The build with both and that cure (md5 36a33dcd): 115 simulated video and music 
 The PC suite runs its independent parts side by side now: 285 s for 829. A rare hang of it is cured too: node 24.14 sometimes never ends while its helper threads compile (57 of 3,000 runs at 48 at
 once; with `--single-threaded` 0 of 3,000).
 
+With the Sega chips (`vgm/fm.c`: the YM2612; the SN76489), **not flashed:** 9.6 million FM samples and 106,680 of the study's the same as MAME's; 15 whole files beside libvgm. One real Mega Drive
+tune, 89.6 s, whole: at most 4.58 ms a field on NTSC, 5.53 on PAL; the heaviest made up 6.92 and 7.54 (limits 8.6 and 10.8). It sounds like libvgm's to .977 (1: the same), less from 44.8 s on, where
+it uses the envelopes' SSG-EG shapes, which aren't in. No real Master System tune was at hand.
+
+**Master System games' hi-hats, in v0.4 too, cured:** the noise clocked by a third tone of period 0 or 1 stood still, now it runs at its fastest (`sms/sms_core.c`; `mksms.py` hihat). All other
+made-up games' sound and pictures as before.
+
+The build with both: 117 simulated video and music sessions on the three bench machines, 0 unexpected (6 min 43 s); ram_only, stack_room and the PC suite pass (289 s).
+
 ## v0.4: the release, v0.3.36 under its name
 
 **Commit `5374042`, md5 `e487c1ae`; on two carts 2026-12-25 (the user's yes; 255 files the same on each; by `firmware/flash.bat`). Passed by the user the same day on
