@@ -70,6 +70,10 @@ static bool convert(const fs::path &in)		// false: not every subtune has its fil
 		fs::path out = in.parent_path() / (name + L".vgz"); if (!_waccess(out.c_str(), 0)) { all = say(out, L"there already, left as it is"); AtariAudioRenderer::Destroy(R); continue; }
 		for (int &r : sh) r = -1;
 		v.assign(0x100, 0), now = done = late = p.set = 0;
+		// the texts before the writes: behind them the cart would have to unpack the whole tune, up to 2 s, before it starts
+		for (char c : std::string("Gd3 \0\1\0\0\0\0\0\0", 12)) v.push_back(c);
+		for (auto &x : { t, e, e, e, std::wstring(L"Atari ST"), e, text(si.musicAuthor), e, text(si.year), e, e }) for (const wchar_t *c = x.c_str();; c++) { v.push_back(*c), v.push_back(*c >> 8); if (!*c) break; }
+		const uint32_t data = v.size(); le32(0x108, data - 0x10C);
 		uint32_t len = R->GetSubsongDurationSample(s), dma = 0; if (!len) len = 180 * 44100;	// (no length known)
 		int lv = 0, sum = 0, last = 0x80, stuck = 0; bool ok = R->m_samplePerTick && R->InitSubSong(s, true); flush();	// (a rate over 44100 has no sample a call: it would never pass one)
 		for (; now < len && ok; now++) {
@@ -85,9 +89,8 @@ static bool convert(const fs::path &in)		// false: not every subtune has its fil
 		}
 		if (!ok) all = say(in, songs > 1 ? (L"subtune " + k + L" can't be run").c_str() : L"can't be run");
 		else {
-			put(0x66, 0, 0); v.resize(v.size() - 2); uint32_t gd = v.size(); for (char c : std::string("Gd3 \0\1\0\0\0\0\0\0", 12)) v.push_back(c);
-			for (auto &x : { t, e, e, e, std::wstring(L"Atari ST"), e, text(si.musicAuthor), e, text(si.year), e, e }) for (const wchar_t *c = x.c_str();; c++) { v.push_back(*c), v.push_back(*c >> 8); if (!*c) break; }
-			le32(gd + 8, v.size() - gd - 12), memcpy(&v[0], "Vgm ", 4), le32(4, v.size() - 4), le32(8, 0x161), le32(0x14, gd - 0x14), le32(0x18, now), le32(0x24, 50), le32(0x34, 0x100 - 0x34);
+			put(0x66, 0, 0); v.resize(v.size() - 2);
+			memcpy(&v[0], "Vgm ", 4), le32(4, v.size() - 4), le32(8, 0x161), le32(0x14, 0x100 - 0x14), le32(0x18, now), le32(0x24, 50), le32(0x34, data - 0x34);
 			le32(0x74, 2000000), v[0x78] = 0x10; if (dma) le32(0x2C, 7670454);
 			all &= save(out);
 		}

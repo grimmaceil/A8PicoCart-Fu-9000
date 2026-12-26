@@ -264,7 +264,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 
-11. The music player: FW/trk/, FW/mos/, FW/gbs/, FW/font8.h
+11. The music player: FW/trk/, FW/mos/, FW/gbs/, FW/vgm/, FW/ay/, FW/font8.h
 
 - MOD, MED, S3M, XM and IT: libxmp's player and loaders, by Claudio Matsuoka and
   Hipolito Carraro Jr, https://github.com/libxmp/libxmp, MIT (FW/trk/LICENSE).
@@ -284,10 +284,16 @@ THE SOFTWARE.
 - GBS, FW/gbs/: the Game Boy core's processor and sound compiled a second time
   (3. above: Peanut-GB, parts of SameBoy, minigb_apu by way of pico-gameboy),
   MIT (FW/gb/LICENSE).
+- VGM, YM, VTX, PT3, AY and KSS, FW/vgm/ and FW/ay/: the YM2149's rules and its
+  mix table (FW/vgm/ay_mix.c) and the YM files' effects after AtariAudio, by
+  Arnaud Carre, https://github.com/arnaud-carre/AtariAudio, MIT. Pro Tracker 3
+  after pt3player, by Volutar, https://github.com/Volutar/pt3player, MIT, which
+  is after Sergey Bulba's player (both: FW/ay/LICENSE). The Z80 is the Master
+  System's (section 5), with its own ports.
 - The text's characters: font8x8 by Daniel Hepper,
   https://github.com/dhepper/font8x8, public domain.
 
-What is whose, file by file: FW/trk/UPSTREAM.md, FW/mos/UPSTREAM.md, FW/gbs/UPSTREAM.md. The pictures (FW/vis.c, ear.h,
+What is whose, file by file: FW/trk/UPSTREAM.md, FW/mos/UPSTREAM.md, FW/gbs/UPSTREAM.md, FW/ay/UPSTREAM.md. The pictures (FW/vis.c, ear.h,
 visart.h) and the session (FW/music.c) are this fork's own. "Diamonds" is drawn
 after the Atari Video Music of 1977, with nothing taken from it.
 

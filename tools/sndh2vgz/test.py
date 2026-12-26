@@ -4,8 +4,9 @@
   python tools/sndh2vgz/test.py
 
 Tunes made up here, a few lines of 68000 each, show the register writes with their times, the names, the tag, the lengths, what is refused and that the rest goes on.
-MUS_DIR: a folder with tunes/sndh/ (the study's 39 tunes) and vgz/ (what its Linux build made of them, NAME-01.vgz ...): the same bytes, unpacked. SKIP without."""
+MUS_DIR: a folder with tunes/sndh/ (the study's 39 tunes) and vgz/ (what its Linux build made of them, NAME-01.vgz ...): the same bytes, unpacked, but for the tag's place. SKIP without."""
 import gzip, os, re, struct, subprocess, sys, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 if os.name != 'nt': print('SKIP sndh2vgz: a Windows program'); sys.exit(0)
@@ -37,6 +38,10 @@ CALL = 44100 * 313 * 512 // 8021247        # samples between two calls at 50 Hz:
 def ice(d):        # packed by ICE 2.4's rules as one run of plain bytes. It is read from the end: the byte $80 (no bits left in this one), 32 bits (a run; its length), the bytes
     return b'ICE!' + struct.pack('>II', 12 + len(d) + 5, len(d)) + d + struct.pack('<I', 0x1FFFF << 15 | len(d) - 270) + b'\x80'
 
+def parts(d):       # header without the two places, the tag, the writes: the study's build has the tag behind them
+    g, i = 0x14 + struct.unpack_from('<I', d, 0x14)[0], 0x34 + struct.unpack_from('<I', d, 0x34)[0]; e = g + 12 + struct.unpack_from('<I', d, g + 8)[0]
+    return d[:0x14] + d[0x18:0x34] + d[0x38:0x100], d[g:e], d[i:g if g > i else len(d)]
+
 def vgm(f):        # the register writes [(time, register, value)], the length, the tag's strings, the header
     d = gzip.open(f).read(); i, t, ev = 0x34 + struct.unpack_from('<I', d, 0x34)[0], 0, []
     while d[i] != 0x66:
@@ -46,8 +51,8 @@ def vgm(f):        # the register writes [(time, register, value)], the length, 
         elif c == 0xA0: ev.append((t, d[i + 1], d[i + 2])); i += 3
         else: raise ValueError('command %02x' % c)
     g = 0x14 + struct.unpack_from('<I', d, 0x14)[0]; h = struct.unpack_from('<13I', d)
-    assert g == i + 1 and d[g:g + 4] == b'Gd3 ' and struct.unpack_from('<I', d, g + 8)[0] == len(d) - g - 12 and h[0] == 0x206d6756 and h[1] == len(d) - 4 and h[6] == t
-    s = d[g + 12:].decode('utf-16le').split('\0'); return ev, t, (s[0], s[4], s[6], s[8]), d
+    e = g + 12 + struct.unpack_from('<I', d, g + 8)[0]; assert g == 0x100 and d[g:g + 4] == b'Gd3 ' and e == 0x34 + struct.unpack_from('<I', d, 0x34)[0] and i + 1 == len(d) and h[0] == 0x206d6756 and h[1] == len(d) - 4 and h[6] == t
+    s = d[g + 12:e].decode('utf-16le').split('\0'); return ev, t, (s[0], s[4], s[6], s[8]), d
 START = lambda k: [(0, r, {0: k, 7: 0x3E}.get(r, 0)) for r in range(14)]        # init: all registers once
 calls = lambda n: [(k * CALL, 8, (k + 1) & 31) for k in range(n)]
 names = lambda d: sorted(str(f.relative_to(d)) for f in d.rglob('*.vgz'))
@@ -97,10 +102,10 @@ def made(T):
 
 def real(T, D):
     for f in (D / 'tunes' / 'sndh').iterdir(): (T / f.stem).mkdir(); (T / f.stem / f.name).write_bytes(f.read_bytes())
-    t0 = time.time(); r, o = run(T); s = time.time() - t0; bad, n, size, ref = [], 0, 0, 0
+    t0 = time.time(); rs = list(ThreadPoolExecutor(os.cpu_count()).map(run, sorted(T.iterdir()))); r, o = max(x[0] for x in rs), ''.join(x[1] for x in rs if x[0]); s = time.time() - t0; bad, n, size, ref = [], 0, 0, 0
     for d in sorted(T.iterdir()):
         a, b = sorted(d.glob('*.vgz')), sorted(f for f in (D / 'vgz').iterdir() if re.fullmatch(re.escape(d.name) + r'-\d\d\.vgz', f.name))
-        same = [gzip.open(x).read() == gzip.open(y).read() for x, y in zip(a, b)]; n += sum(same); size += sum(f.stat().st_size for f in a); ref += sum(f.stat().st_size for f in b)
+        same = [parts(gzip.open(x).read()) == parts(gzip.open(y).read()) for x, y in zip(a, b)]; n += sum(same); size += sum(f.stat().st_size for f in a); ref += sum(f.stat().st_size for f in b)
         if len(a) != len(b) or not all(same) or not a: bad.append((d.name, len(a), len(b), same))
     ok("the study's tunes: %d files the same as the Linux build's, %.1f MB (its %.1f), %.0f s" % (n, size / 1e6, ref / 1e6, s), (r, bad), (0, []))
     if r: print(o[-2000:])

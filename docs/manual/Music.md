@@ -41,6 +41,8 @@ kind of file with the tune's number and the time.
 | Atari 400 to XE | `.SAP`, and the trackers' own files: `.CMC`, `.CM3`, `.CMR`, `.CMS`, `.DMC`, `.DLT`, `.FC`, `.MPT`, `.MPD`, `.MD1`, `.MD2`, `.RMT`, `.TMC`, `.TM8`, `.TM2` |
 | Commodore 64 | `.SID`, `.PSID`, `.RSID` |
 | Amiga | `.MOD` (4 to 16 channels), `.NST`, `.MED`, `.MMD0` to `.MMD3`, `.AHX`, `.THX`, `.HVL` |
+| Atari ST | `.VGZ`, `.VGM`, `.YM` (`.SNDH`: made into `.VGZ` on a PC first) |
+| Spectrum, Amstrad CPC | `.PT3`, `.AY`, `.VTX` |
 | PC | `.S3M`, `.XM`, `.IT` |
 | NES | `.NSF`, `.NSFE` |
 | Game Boy | `.GBS` |

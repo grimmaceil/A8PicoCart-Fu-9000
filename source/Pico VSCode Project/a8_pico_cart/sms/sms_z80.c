@@ -15,6 +15,9 @@
  * Right by zexdoc, all 67 groups (tests/sms/run_zex.sh)
  */
 #include "sms.h"
+#ifndef Z80_IM
+#define Z80_IM(y)			// (what ../ay/z80run.c, which has this file once more, wants to know)
+#endif
 
 enum { CF = 1, NF = 2, PF = 4, XF = 8, HF = 16, YF = 32, ZF = 64, SF = 128 };		// F. PF is the overflow too; X, Y: the result's bits 3, 5
 
@@ -368,7 +371,7 @@ int z80_run(sms_t *const z, int t)
 		case 3: v = IMM16; if (y & 1) *p = RD(v) | RD((uint16_t)(v + 1)) << 8; else sms_wr(z, v, (uint8_t)*p), sms_wr(z, (uint16_t)(v + 1), *p >> 8); NEXTR(20);
 		case 4: v = a; a = 0; SUB(v); NEXTR(8);
 		case 5: z->iff |= z->iff >> 1; pc = POP; NEXTR(14);		// RETN, RETI: IFF1 = IFF2
-		case 6: NEXTR(8);				// IM: always 1
+		case 6: Z80_IM(y); NEXTR(8);	// IM: always 1 here
 		}
 		switch (y) {
 		case 0: z->i = a; NEXTR(9);

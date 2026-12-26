@@ -13,7 +13,7 @@
 
 // the arena's symbols (memmap_custom.ld's): a core's statics, then what is left
 uint8_t blk[80000] __asm__("__mu_trk_start") __attribute__((aligned(8)));
-__asm__(".globl __mu_trk_end, __arena_end, __mu_mos_start, __mu_mos_end, __mu_gbs_start, __mu_gbs_end\n.set __mu_gbs_start, __mu_trk_start\n.set __mu_gbs_end, __mu_trk_start + 4096\n.set __mu_mos_start, __mu_trk_start\n.set __mu_mos_end, __mu_trk_start + 4096\n.set __mu_trk_end, __mu_trk_start + 4096\n.set __arena_end, __mu_trk_start + 80000");
+__asm__(".globl __mu_trk_end, __arena_end, __mu_mos_start, __mu_mos_end, __mu_gbs_start, __mu_gbs_end, __mu_vgm_start, __mu_vgm_end, __mu_ay_start, __mu_ay_end\n.set __mu_vgm_start, __mu_trk_start\n.set __mu_vgm_end, __mu_trk_start + 4096\n.set __mu_ay_start, __mu_trk_start\n.set __mu_ay_end, __mu_trk_start + 4096\n.set __mu_gbs_start, __mu_trk_start\n.set __mu_gbs_end, __mu_trk_start + 4096\n.set __mu_mos_start, __mu_trk_start\n.set __mu_mos_end, __mu_trk_start + 4096\n.set __mu_trk_end, __mu_trk_start + 4096\n.set __arena_end, __mu_trk_start + 80000");
 FILINFO fno;
 int is_valid_file(char *f) { char *e = strrchr(f, '.'); return e && (!strcasecmp(e, ".TXT") || !strcasecmp(e, ".XEX")); }
 
@@ -68,6 +68,12 @@ const char *hvl_open(uint8_t *ram, uint32_t n) { return trk_open(ram, n); }
 const char *mos_open(uint8_t *ram, uint32_t n) { return trk_open(ram, n); }
 void mos_song(int k) { trk_song(k); }
 void mos_play(int32_t *o, int n) { trk_play(o, n); }
+const char *vgm_open(uint8_t *ram, uint32_t n) { return trk_open(ram, n); }
+void vgm_song(int k) { trk_song(k); }
+void vgm_play(int32_t *o, int n) { trk_play(o, n); }
+const char *ay_open(uint8_t *ram, uint32_t n) { return trk_open(ram, n); }
+void ay_song(int k) { trk_song(k); }
+void ay_play(int32_t *o, int n) { trk_play(o, n); }
 const char *gbs_open(uint8_t *ram, uint32_t n) { return trk_open(ram, n); }
 void gbs_song(int k) { trk_song(k); }
 void gbs_play(int32_t *o, int n) { trk_play(o, n); }

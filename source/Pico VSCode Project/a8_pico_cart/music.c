@@ -20,12 +20,13 @@ int is_valid_file(char *filename);
 
 // The cores, and the names that are theirs. AMI: an Amiga's file, whose format may stand first ("mod.echoing"). Names are long ones, or as the
 // menu shows them (head and extension whole); an alias's extension has three characters
-enum { C_TRK = 1, C_HVL, C_MOS, C_GBS, AMI = 0x80 };
+enum { C_TRK = 1, C_HVL, C_MOS, C_GBS, C_VGM, C_AY, AMI = 0x80 };
 static const struct { char e[5]; uint8_t core; } mus_ext[] = {
 	{"MOD", C_TRK | AMI}, {"NST", C_TRK}, {"MED", C_TRK | AMI}, {"MMD", C_TRK}, {"MMD0", C_TRK}, {"MMD1", C_TRK}, {"MMD2", C_TRK}, {"MMD3", C_TRK},
 	{"S3M", C_TRK}, {"XM", C_TRK}, {"IT", C_TRK}, {"AHX", C_HVL | AMI}, {"THX", C_HVL | AMI}, {"HVL", C_HVL | AMI},
 	{"SID", C_MOS}, {"PSID", C_MOS}, {"RSID", C_MOS}, {"SAP", C_MOS}, {"NSF", C_MOS}, {"NSFE", C_MOS},
 	{"CMC", C_MOS}, {"CM3", C_MOS}, {"CMR", C_MOS}, {"CMS", C_MOS}, {"DMC", C_MOS}, {"DLT", C_MOS}, {"MPT", C_MOS}, {"MPD", C_MOS}, {"MD1", C_MOS}, {"MD2", C_MOS}, {"RMT", C_MOS}, {"TMC", C_MOS}, {"TM8", C_MOS}, {"TM2", C_MOS}, {"FC", C_MOS},
+	{"VGM", C_VGM}, {"VGZ", C_VGM}, {"YM", C_AY}, {"VTX", C_AY}, {"PT3", C_AY}, {"AY", C_AY},
 	{"GBS", C_GBS},
 };
 int is_music_file(const char *name)
@@ -61,11 +62,21 @@ uint8_t mu_note(uint32_t hz16)
 // The core loaded (its overlay, its statics cleared) and its open, what is left of the arena behind its statics; its song; its field
 static const char *core_open(void)
 {
-	extern uint8_t __mu_trk_start[], __mu_trk_end[], __mu_mos_start[], __mu_mos_end[], __mu_gbs_start[], __mu_gbs_end[], __arena_end[];
+	extern uint8_t __mu_trk_start[], __mu_trk_end[], __mu_mos_start[], __mu_mos_end[], __mu_gbs_start[], __mu_gbs_end[], __mu_vgm_start[], __mu_vgm_end[], __mu_ay_start[], __mu_ay_end[], __arena_end[];
 	if (mu.core == C_MOS) {
 		ov_load(mos);
 		memset(__mu_mos_start, 0, __mu_mos_end - __mu_mos_start);
 		return mos_open(__mu_mos_end, __arena_end - __mu_mos_end);
+	}
+	if (mu.core == C_VGM) {
+		ov_load(vgm);
+		memset(__mu_vgm_start, 0, __mu_vgm_end - __mu_vgm_start);
+		return vgm_open(__mu_vgm_end, __arena_end - __mu_vgm_end);
+	}
+	if (mu.core == C_AY) {
+		ov_load(ay);
+		memset(__mu_ay_start, 0, __mu_ay_end - __mu_ay_start);
+		return ay_open(__mu_ay_end, __arena_end - __mu_ay_end);
 	}
 	if (mu.core == C_GBS) {
 		ov_load(gbs);
@@ -85,6 +96,10 @@ static void core_song(void)
 		trk_song(mu.song);
 	else if (mu.core == C_MOS)
 		mos_song(mu.song);
+	else if (mu.core == C_VGM)
+		vgm_song(mu.song);
+	else if (mu.core == C_AY)
+		ay_song(mu.song);
 	else if (mu.core == C_GBS)
 		gbs_song(mu.song);
 	else
@@ -96,6 +111,10 @@ static void core_play(void)
 		trk_play(mu.mix, mu.lines);
 	else if (mu.core == C_MOS)
 		mos_play(mu.mix, mu.lines);
+	else if (mu.core == C_VGM)
+		vgm_play(mu.mix, mu.lines);
+	else if (mu.core == C_AY)
+		ay_play(mu.mix, mu.lines);
 	else if (mu.core == C_GBS)
 		gbs_play(mu.mix, mu.lines);
 	else

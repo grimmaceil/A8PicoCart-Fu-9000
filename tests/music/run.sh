@@ -14,8 +14,8 @@ if [ ! -e "$BIN" ]; then
 	# the cores (trk.h before each file, as in the firmware), their .bss renamed mu_trk, host.c's section, and first in it: __mu_trk_start to __mu_trk_end (both cores':
 	# an open clears the other's too, which on the cart lie in the same place)
 	mapfile -t SRC < <(find "$FW/trk" -name '*.c' ! -name hvl_core.c)		# (hvl.c has it)
-	(cd "$D" && gcc -O2 -w -fno-pie -fsingle-precision-constant -include "$FW/trk/trk.h" -I"$FW" -I"$FW/trk" -c "${SRC[@]}" && gcc -O2 -w -fno-pie -I"$FW" -I"$FW/fatfs" -c "$FW"/mos/*.c "$FW"/gbs/*.c && for o in *.o; do objcopy --rename-section .bss=mu_trk,alloc,load,contents,data "$o"; done)
-	gcc -std=gnu11 -O2 -Wall -Wextra -Wno-stringop-truncation -fno-pie -no-pie -I"$FW" -I"$FW/fatfs" -Wl,--defsym=__mu_trk_start=__start_mu_trk,--defsym=__mu_mos_start=__start_mu_trk,--defsym=__mu_mos_end=__mu_trk_end,--defsym=__mu_gbs_start=__start_mu_trk,--defsym=__mu_gbs_end=__mu_trk_end,--defsym=__arena_end=__stop_mu_trk \
+	(cd "$D" && gcc -O2 -w -fno-pie -fsingle-precision-constant -include "$FW/trk/trk.h" -I"$FW" -I"$FW/trk" -c "${SRC[@]}" && gcc -O2 -w -fno-pie -I"$FW" -I"$FW/fatfs" -c "$FW"/{mos,gbs,vgm,ay}/*.c && for o in *.o; do objcopy --rename-section .bss=mu_trk,alloc,load,contents,data "$o"; done)
+	gcc -std=gnu11 -O2 -Wall -Wextra -Wno-stringop-truncation -fno-pie -no-pie -I"$FW" -I"$FW/fatfs" -Wl,--defsym=__mu_trk_start=__start_mu_trk,--defsym=__mu_mos_start=__start_mu_trk,--defsym=__mu_mos_end=__mu_trk_end,--defsym=__mu_gbs_start=__start_mu_trk,--defsym=__mu_gbs_end=__mu_trk_end,--defsym=__mu_vgm_start=__start_mu_trk,--defsym=__mu_vgm_end=__mu_trk_end,--defsym=__mu_ay_start=__start_mu_trk,--defsym=__mu_ay_end=__mu_trk_end,--defsym=__arena_end=__stop_mu_trk \
 		-o "$BIN" "$D"/*.o "$HERE/host.c" "$FW"/{vis,cvideo,video,inflate,vpad,menu_names}.c "$FW"/fatfs/{ff,ffunicode}.c -lm
 fi
 "$BIN" "$1" "$2" "$3" "${MACH:-4}" "${SCRIPT:-}" "$4"

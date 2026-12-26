@@ -36,6 +36,10 @@ With GBS (`gbs/`: the Game Boy core's processor and sound a second time), md5 `7
 mended: 69 write the same to the sound's registers, call by call; 10 are bad rips, silent or stopped in both; one takes its notes from address 0, where the two differ. At most 2.21 ms a field on NTSC, 2.62 on PAL (made up:
 3.90, 4.74). The Game Boy's own objects are byte for byte as before; `engine_identity`, `ram_only`, `stack_room` pass; bench `video` 108 runs, 0 unexpected.
 
+With the AY and the YM2149 (`vgm/`, `ay/`: VGZ, VGM, YM, VTX, PT3, AY), md5 `dc9ebe5d`, **not flashed:** 211 checks on made-up files; 38 VGZs, 27 YMs and 13 VTXs bit for bit the references';
+15 PT3s and the same tunes as AY with Bulba's own Z80 player: every write Game_Music_Emu's; 25,756 cut or spoiled copies without a fault (one found first: a spoiled -lh5- table wrote past
+an array). At most 4.88 ms a field on NTSC, 5.73 on PAL. KSS is built in but has no name: no real file of it was at hand.
+
 ## v0.4: the release, v0.3.36 under its name
 
 **Commit `5374042`, md5 `e487c1ae`; on two carts 2026-12-25 (the user's yes; 255 files the same on each; by `firmware/flash.bat`). Passed by the user the same day on
