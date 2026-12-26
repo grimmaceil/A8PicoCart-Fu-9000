@@ -51,6 +51,10 @@ remember to remove it in the next release."
    cartridge's flash check for nothing, 1.3 s a MB; Klax's line; Master System 78BBB2EC; RESET inside an XEX (2 bytes); on the Game Boy and the 2600
    only the last key of a pause counts.
 
+**After it: Atari 5200 games** (the user, 2026-12-25: "the same as the a8 but they remapped the memory"; "emulate it passthru and use more screen modes, sound
+maybe do more directly on the machine"): the real ANTIC, GTIA and POKEY do the picture and the sound. A study runs: `.superpowers/sdd/2026-12-25-a5200/`
+(`BRIEF.md`; the game on the Pico with the real chips fed, against the game on the Atari itself, patched). Nothing built. 71 games on the NAS, read only.
+
 ## Settled: read before any talk of clocks
 
 - **The clock, decided 2026-12-24, not to be reopened:** a cartridge runs with the core at 214.3 MHz and the flash at 107.1 (rated 108), everything else at
