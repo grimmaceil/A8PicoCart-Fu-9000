@@ -5,7 +5,17 @@
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 FW="$HERE/../source/Pico VSCode Project/a8_pico_cart"
-OUT="$(mktemp -d)"
+OUT="$(mktemp -d)"; export OUT
+# What doesn't depend on the rest runs beside it: par CMD... starts it, its output kept; pardone waits for all of them, shows them in their
+# order and ends the suite if one failed (one killed before it wrote its code has failed too)
+np=0
+par() { local o="$OUT/par.$((np += 1))"; { local r=0; ( set -e; "$@" ) > "$o" 2>&1 || r=$?; echo $r > "$o.rc"; } & }
+pardone() {
+	local i r=0
+	wait
+	for i in $(seq $np); do cat "$OUT/par.$i"; [ "$(cat "$OUT/par.$i.rc" 2>/dev/null)" = 0 ] || r=1; done
+	return $r
+}
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bus_timing.c" -o "$OUT/test_bus_timing"
 "$OUT/test_bus_timing"
 # flash_fs.c, the USB drive's sectors in the flash's 4K blocks, on a fake flash
@@ -29,10 +39,17 @@ gcc -std=gnu11 -O1 -Wall -Wextra -Werror -fno-pie -no-pie -I"$FW" -I"$FW/fatfs" 
 gcc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize=shift -fno-sanitize-recover=all -D_DEFAULT_SOURCE -I"$FW" "$HERE/test_vis.c" -lm -o "$OUT/test_vis"
 "$OUT/test_vis" "$HERE/../tools/a8video"
 # the trackers against libxmp and Hively Tracker, about a minute; SKIP without them (MUS_DIR)
-bash "$HERE/music/run_trk.sh"
+par bash "$HERE/music/run_trk.sh"
 # SID, SAP and NSF, made-up and spoiled files (with MUS_DIR the real ones); the Atari trackers against ASAP (SKIP without)
-bash "$HERE/music/run_mos.sh"
-bash "$HERE/music/run_mod6.sh"
+par bash "$HERE/music/run_mos.sh"
+# VGM, YM, VTX, PT3, AY, KSS (vgm/, ay/)
+par bash "$HERE/music/run_ay.sh"
+par bash "$HERE/music/run_gbs.sh"
+# SPC, made-up and spoiled files; beside snes_spc with MUS_DIR
+par bash "$HERE/music/run_spc.sh"
+# MP3 beside minimp3 (vec: SKIP without), a minute
+par bash "$HERE/music/run_mp3.sh"
+par bash "$HERE/music/run_mod6.sh"
 gcc -O1 -w -I"$FW" -I"$FW/fatfs" -o "$OUT/mkflashfs" "$HERE/mkflashfs.c" "$FW/fatfs/ff.c" "$FW/fatfs/ffunicode.c"
 { printf 'CART\000\000\000\001\000\000\000\000\000\000\000\000'; yes A8PC | head -c 8192; } > "$OUT/ALPHA.CAR"
 head -c 8192 /dev/zero > "$OUT/beta.rom"; yes XEX | head -c 300 > "$OUT/GAMMA.XEX"
@@ -285,10 +302,14 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_vpad.c" "$FW/vpad.c" 
 gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_cvideo.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_cvideo"
 "$OUT/test_cvideo"
 python3 "$HERE/test_cplayer.py"
+core() {
+	local log="$OUT/core.${1//[^a-z]/_}.log"
+	bash "$HERE"/$1 > "$log" 2>&1 || { echo "$1: FAIL"; cat "$log"; return 1; }
+	grep SKIP "$log" || true
+	echo "$1: PASS"
+}
 for t in "cores/run.sh self" gb/run_gb.sh vcs/run_vcs.sh sms/run_zex.sh sms/run_sms.sh; do
-	bash "$HERE"/$t > "$OUT/core.log" 2>&1 || { echo "$t: FAIL"; cat "$OUT/core.log"; exit 1; }
-	grep SKIP "$OUT/core.log" || true
-	echo "$t: PASS"
+	par core "$t"
 done
 # ... and the emulator itself (nes/infones, nes/nes_port.cpp) on the host: the 6502 core's twelve read-modify-writes
 # on a mapper register (nes/test_rmw.cpp, made-up files: MMC1 takes the old value, UxROM the new); MMC3's IRQ through it
@@ -307,11 +328,11 @@ for t in test_rmw test_irq test_boards test_fetch test_apu; do
 		"$FW/nes/nes_mapper0.cpp" "$FW/nes/nes_port.cpp" "$HERE/nes/$t.cpp" "$OUT/nes_video_rmw.o" -o "$OUT/$t"
 	"$OUT/$t"
 done
-"$HERE/nes/run_nes_host.sh" "$OUT/nes"
-NES_ROM="${NES_CONTRA:-}" NES_ID=131088:C50A8304 "$HERE/nes/run_nes_host.sh" "$OUT/contra" 1500
-NES_ROM="${NES_SMBDH:-}" NES_ID=81936:666EE28E "$HERE/nes/run_nes_host.sh" "$OUT/smbdh" 1500
-NES_ROM="${NES_TETRIS:-}" NES_ID=49168:0DD66846 "$HERE/nes/run_nes_host.sh" "$OUT/tetris" 1500
-NES_ROM="${NES_SMB3:-}" NES_ID=393232:0B742B33 "$HERE/nes/run_nes_host.sh" "$OUT/smb3" 1500
+par "$HERE/nes/run_nes_host.sh" "$OUT/nes"
+par env NES_ROM="${NES_CONTRA:-}" NES_ID=131088:C50A8304 "$HERE/nes/run_nes_host.sh" "$OUT/contra" 1500
+par env NES_ROM="${NES_SMBDH:-}" NES_ID=81936:666EE28E "$HERE/nes/run_nes_host.sh" "$OUT/smbdh" 1500
+par env NES_ROM="${NES_TETRIS:-}" NES_ID=49168:0DD66846 "$HERE/nes/run_nes_host.sh" "$OUT/tetris" 1500
+par env NES_ROM="${NES_SMB3:-}" NES_ID=393232:0B742B33 "$HERE/nes/run_nes_host.sh" "$OUT/smb3" 1500
 # the video player: its deflate decoder against zlib's own streams; its file
 # reader and its rate against made-up clips (tests/video/mkclip.py: two
 # version 1 files, as release v0.3 made them, and eight version 2 files
@@ -350,9 +371,14 @@ done
 for u in "$FW"/gb/*.c "$FW"/sms/*.c "$FW"/vcs/*.cpp; do gcc -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/vsimo/$(basename "${u%.*}").o"; done
 g++ "$OUT/vsimo"/*.o -lm -o "$OUT/vsim"
 runs=0
-vsim() {
-	"$OUT/vsim" "$@" > "$OUT/vsim.log" || { echo "vsim $*: FAIL"; cat "$OUT/vsim.log"; exit 1; }
+vsim() {		# (put on a list; vsimgo runs it, as many at a time as there are processors, and ends the suite at the first that fails)
+	printf '%q ' "$@" >> "$OUT/vsim.list"; echo >> "$OUT/vsim.list"
 	runs=$((runs + 1))
+}
+vsimgo() {
+	[ "$(wc -l < "$OUT/vsim.list")" = $runs ] && xargs -d '\n' -P "$(nproc)" -n 1 bash -c 'log=$(mktemp -p "$OUT")
+		eval "\"\$OUT/vsim\" $1" > "$log" || { echo "vsim $1: FAIL"; cat "$log"; exit 255; }; rm "$log"' _ < "$OUT/vsim.list" || exit 1
+	rm "$OUT/vsim.list"
 }
 # each run on four machines, with a clip of each version and standard: a
 # file of either standard plays on an NTSC or a PAL ANTIC (its lines a field,
@@ -435,6 +461,7 @@ for machine in ntsc pal; do for ret in menu sled video; do for d in "" fdma; do
 		floats=$((floats + 1))
 	done
 done; done; done
+vsimgo
 echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on NTSC and PAL ANTICs with NTSC and PAL GTIAs, every display line and every line's sound level checked against the file, three faults mended, seven keys: both ports' fire; packed sound and mode 2 (hi-res grey) clips on the same four machines; 15 to 29.97 pictures a second; machines 1% slow and fast; video/SAMPLE.A8V 600 fields on an NTSC and a PAL machine; the 6502 started on each of a line's 114 cycles on both ANTICs; $floats of them the cart's button in mid-video: the 6502 in its RAM, POKEY muted, the menu by itself)"
 # the NES cartridge's session (FW/session.h) on the same Atari with the NES player (nplayer: the grey registers
 # and COLBK once, PRIOR once a field from the cart, the record to $D5E0-$D5E9 one a blank line and POTGO, the sticks
@@ -490,6 +517,7 @@ for machine in ntsc pal; do
 		vsim "$OUT/cv/${args% *}.sms" 600 key=esc set=z8z@${args#* } source=sms machine=$machine
 	done
 done
+vsimgo
 echo "vsim source=sms: PASS ($runs runs on both ANTICs, five games with both GTIAs)"
 # the Game Boy's and the 2600's sessions on the same Atari (vsim.c, source=gb, a26): the real cores and session.h, the colour player,
 # on made-up games. First four controls, a line of the firmware changed in a copy, each to fail with its own message: cv_start
@@ -526,6 +554,7 @@ for machine in ntsc pal; do
 		done
 	done
 done
+vsimgo
 echo "vsim source=gb, source=a26: PASS ($runs runs on both ANTICs with both GTIAs; the four controls fail)"
 log=$(python3 -m unittest discover -s "$HERE/../tools/a8video/tests" -p "test_a8v*.py" 2>&1) || { echo "$log"; exit 1; }
 echo "test_a8v.py, test_a8vupgrade.py (the converter's file format, an old file made new): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
@@ -536,4 +565,5 @@ echo "test_check_video.py (the GHDL trace's checker: VCOUNT as the HRM has it, a
 python3 "$HERE/test_engine_identity.py"	# the identity check's four verdicts (no ELF, no toolchain)
 # no personal paths or addresses in the tracked files (public repository)
 python3 "$HERE/check_private.py" "$HERE/.."
+pardone
 rm -rf "$OUT"

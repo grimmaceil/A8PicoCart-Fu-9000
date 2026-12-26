@@ -69,7 +69,7 @@ done; done
 rm -f "$s".?
 S
 ls | grep -v -i '\.d15$\|\.d8$' > ../list
-xargs -d '\n' -P 4 -I{} bash ../one.sh {} < ../list | sort > ../same.txt
+xargs -d '\n' -P ${JOBS:-$(nproc)} -I{} bash ../one.sh {} < ../list | sort > ../same.txt
 grep -v '^same' ../same.txt; grep -q ^DIFFERS ../same.txt && bad=1
 echo "mod6: $(wc -l < ../list) modules, $(grep -c '^same' ../same.txt) songs and pictures' rates the same, $(grep -c '^DIFFERS' ../same.txt) not"
 for f in ../alone/*; do
@@ -77,6 +77,6 @@ for f in ../alone/*; do
 	[ "$n" ] && { [ "$n" -gt 1000 ] || [ "$f" = ../alone/spirit1.md2 ]; } || { echo "FAIL $f without its samples: $(cat ../t)"; bad=1; }		# (that one is nothing but samples)
 done
 for f in high.md1 past.mpt; do ../asan ../$f c $FUZZ > ../t 2>&1 || { echo "FAIL $f: $(grep -m 1 'FAIL\|ERROR' ../t)"; bad=1; }; done
-xargs -d '\n' -P 4 -I{} ../asan {} c $FUZZ < ../list > ../cut.txt 2>&1 || bad=1
+xargs -d '\n' -P ${JOBS:-$(nproc)} -I{} ../asan {} c $FUZZ < ../list > ../cut.txt 2>&1 || bad=1
 grep -v ' played$' ../cut.txt | head -40; awk '/ played$/ { p += $(NF - 3); a += $(NF - 1) } END { print "cut: " NR " files, " a " copies: " p " played, " a - p " refused" }' ../cut.txt
 exit $bad

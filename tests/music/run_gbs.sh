@@ -34,7 +34,7 @@ if [ "$1" = arm ]; then
 	fi
 	sed -n "/<<'JS'/,/^JS\$/p" "$HERE/run_mos.sh" | sed '1d; $d; s/10\.8 : 8\.6/8.6 : 6.5/' > "$T/sim.mjs"
 	export REPO N LINES=${LINES:-262} P="${ARM:-$T}/p"
-	{ if [ $# -gt 0 ]; then printf '%s\n' "$@"; elif [ "$(tunes)" ]; then tunes; else echo "SKIP arm: no MUS_DIR" >&2; fi; } | xargs -r -d '\n' -P $JOBS -I{} node "$T/sim.mjs" "$P" "$N" "$LINES" {} || bad=1
+	{ if [ $# -gt 0 ]; then printf '%s\n' "$@"; elif [ "$(tunes)" ]; then tunes; else echo "SKIP arm: no MUS_DIR" >&2; fi; } | xargs -r -d '\n' -P $JOBS -I{} node --single-threaded "$T/sim.mjs" "$P" "$N" "$LINES" {} || bad=1
 	exit $bad
 fi
 

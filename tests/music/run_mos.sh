@@ -100,7 +100,7 @@ process.exit(most > limit ? 1 : 0);
 JS
 	export REPO N LINES=${LINES:-262}
 	# (without the two made up to be the worst there is, eight loud channels at AUDF 0: no tune does that)
-	{ if [ $# -gt 0 ]; then printf '%s\n' "$@"; elif [ -d "$MUS_DIR/tunes" ]; then tunes | grep -v /Worst; else echo "SKIP arm: no MUS_DIR" >&2; fi; } | xargs -r -d '\n' -P 4 -I{} node "$T/sim.mjs" "$T/p" "$N" "$LINES" {} || bad=1
+	{ if [ $# -gt 0 ]; then printf '%s\n' "$@"; elif [ -d "$MUS_DIR/tunes" ]; then tunes | grep -v /Worst; else echo "SKIP arm: no MUS_DIR" >&2; fi; } | xargs -r -d '\n' -P ${JOBS:-$(nproc)} -I{} node --single-threaded "$T/sim.mjs" "$T/p" "$N" "$LINES" {} || bad=1
 	exit $bad
 fi
 
@@ -146,9 +146,9 @@ made() {
 	w=$(../fast r.sap e 0); [ "$w" = 180 ] || { echo "FAIL r.sap: over after $w fields, want 180 (its 150th call, 2.99 s)"; bad=1; }
 	echo "made: $n checks"
 }
-bad() { ls | xargs -P 4 -I{} ../asan {} b > ../bad.txt 2>&1 || bad=1; grep -v ': played\|: refused' ../bad.txt | head -40; echo "bad: $(grep -c ': played' ../bad.txt) played, $(grep -c ': refused' ../bad.txt) refused"; }
+bad() { ls | xargs -P ${JOBS:-$(nproc)} -I{} ../asan {} b > ../bad.txt 2>&1 || bad=1; grep -v ': played\|: refused' ../bad.txt | head -40; echo "bad: $(grep -c ': played' ../bad.txt) played, $(grep -c ': refused' ../bad.txt) refused"; }
 cut() {
-	{ ls; [ -d "$MUS_DIR/tunes" ] && tunes | sed 's/:3$//'; } | xargs -d '\n' -P 4 -I{} ../asan {} c $FUZZ > ../cut.txt 2>&1 || bad=1
+	{ ls; [ -d "$MUS_DIR/tunes" ] && tunes | sed 's/:3$//'; } | xargs -d '\n' -P ${JOBS:-$(nproc)} -I{} ../asan {} c $FUZZ > ../cut.txt 2>&1 || bad=1
 	grep -v ' played$' ../cut.txt | head -40; awk '/ played$/ { p += $(NF - 3); a += $(NF - 1) } END { print "cut: " NR " files, " a " copies: " p " played, " a - p " refused" }' ../cut.txt
 }
 same() {
@@ -178,7 +178,7 @@ for l in 262 312; do
 done
 rm -f "$o".*
 S
-	tunes | xargs -d '\n' -P 4 -I{} bash ../one.sh {} | sort > ../same.txt
+	tunes | xargs -d '\n' -P ${JOBS:-$(nproc)} -I{} bash ../one.sh {} | sort > ../same.txt
 	# not these: the prototype loses a drum where a player starts a CIA timer in the cycles it runs out (ours has them all, as libsidplayfp)
 	sed -i 's/^DIFFERS \(BMX_Kidz\|Savage\)/better \1/' ../same.txt
 	grep -v '^same' ../same.txt; echo "same: $(grep -c ^same ../same.txt) runs of 1,200 fields the same, $(grep -c ^DIFFERS ../same.txt) not"

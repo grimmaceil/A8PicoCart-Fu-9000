@@ -26,19 +26,19 @@ if [ "$1" = arm ]; then
 	arm-none-eabi-objdump -t "$E" | sed -nE 's/^([0-9a-f]{8}) (.{7}) (\S+)\t[0-9a-f]+ (\.hidden )?(.*)$/\1|\2|\3|\5/p' |
 		awk -F'|' '$3 !~ /^\.ov_/ || $3 == ".ov_trk" { print $1, ($2 ~ /F/ ? "t" : "b"), $4 }' > "$T/fw.sym"
 	[ $# = 0 ] && set -- "$D"/m/{4th_Symmetriad.it,Fight2.it,"another life.it",sll7.mod,xyce-dans_la_rue.xm,"memories of anna.mmd1"} "$D"/p/data_jack.s3m "$H"/{yoake_no_myoujou,drainage_proble}.hvl
-	printf '%s\n' "$@" | REPO="$REPO" xargs -P 4 -d '\n' -n 1 node "$HERE/trk_arm.mjs" "$T/fw" $N || bad=1
+	printf '%s\n' "$@" | REPO="$REPO" xargs -P ${JOBS:-$(nproc)} -d '\n' -n 1 node --single-threaded "$HERE/trk_arm.mjs" "$T/fw" $N || bad=1
 	exit $bad
 fi
 
 build() {		# NAME FLAGS...: trk/ and the host, 4 at once
 	local o="$T/$1"; shift; mkdir "$o.d"
-	printf '%s\n' "$FW"/trk/[!h]*.c "$FW/trk/hvl.c" "$FW"/trk/loaders/*.c "$HERE/trk_host.c" | FL="$*" O="$o.d" H="$FW/trk" xargs -P 4 -d '\n' -n 1 sh -c \
+	printf '%s\n' "$FW"/trk/[!h]*.c "$FW/trk/hvl.c" "$FW"/trk/loaders/*.c "$HERE/trk_host.c" | FL="$*" O="$o.d" H="$FW/trk" xargs -P ${JOBS:-$(nproc)} -d '\n' -n 1 sh -c \
 		'gcc -g $FL -include "$H/trk.h" -I"$H" -fsingle-precision-constant -w -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -c -o "$O/$(echo "$1" | sed "s|.*/trk/||; s|.*/||; s|/|_|").o" "$1"' _ &&
 	gcc $* -o "$o" "$o.d"/*.o -lm || { echo "FAIL: the build"; exit 1; }
 }
 build fast -O2; build asan -O1 -fsanitize=address,undefined -fno-sanitize=shift,alignment -fno-sanitize-recover=all
 mkdir "$T/ref"		# the untouched libxmp, its own way
-( cd "$MUS_DIR/libxmp" && ls src/*.c src/loaders/*.c | grep -v 'win32\|lutgen' | O="$T/ref" xargs -P 4 -n 1 sh -c 'gcc -O2 -w -c -DLIBXMP_STATIC -DLIBXMP_NO_PROWIZARD -DLIBXMP_NO_DEPACKERS \
+( cd "$MUS_DIR/libxmp" && ls src/*.c src/loaders/*.c | grep -v 'win32\|lutgen' | O="$T/ref" xargs -P ${JOBS:-$(nproc)} -n 1 sh -c 'gcc -O2 -w -c -DLIBXMP_STATIC -DLIBXMP_NO_PROWIZARD -DLIBXMP_NO_DEPACKERS \
 	-DHAVE_POWF -DHAVE_DIRENT -DHAVE_FNMATCH -D_REENTRANT -Iinclude -Isrc -Isrc/loaders -o "$O/$(echo "$1" | tr / _).o" "$1" 2>/dev/null' _
 	gcc -O2 -w -DREF -DLIBXMP_STATIC -DFLAG_ACTIVE="$(sed -n 's/^#define FLAG_ACTIVE[ \t]*//p' src/mixer.c | tr -d ' \r')" -Iinclude -Isrc "$HERE/trk_host.c" "$T"/ref/*.o -o "$T/refx" -lm ) \
 	|| { echo "FAIL: libxmp's build"; exit 1; }

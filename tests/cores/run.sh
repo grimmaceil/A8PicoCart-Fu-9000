@@ -15,6 +15,8 @@
 #   MACH    the Atari, VID_M_* in hex: 4 (default) NTSC, 1 PAL ANTIC and GTIA, 0 and 5 the mixed ones
 #   CORE    the core's files, a:b:c, in place of the firmware's
 #   BIN     keep the built program here and use it again while it is there (many ROMs, one build)
+# node --single-threaded, here and in the other tests' simulated Picos: with V8's threads still compiling when it ends, node 24.14 now and then never does
+# (57 of 3,000 times at 48 at once; without them 0 of 3,000, and a quarter faster)
 # Usage (Linux/WSL); arm needs arm-none-eabi-gcc and node on PATH or in the maintainer's ~/opt/arm-gnu, ~/.local
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -25,7 +27,7 @@ if [ "$1" = self ]; then
 	T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 	export CORE="$T/dummy.c" SCRIPT SHOTS MACH BIN
 	printf '#define DUMMY\n#include "%s/host.c"\n' "$HERE" > "$CORE"
-	node "$HERE/arm.mjs" self
+	node --single-threaded "$HERE/arm.mjs" self
 	# made-up ROMs: 8K (all of it in the cache after a frame), 64K (every word a miss again), 12K (the dummy refuses it)
 	python3 -c '
 import random, sys
@@ -150,5 +152,5 @@ else
 	[ -e "$BIN" ] || { arm-none-eabi-gcc -mcpu=cortex-m0plus -mthumb "${CC[@]}" -DNDEBUG -ffunction-sections -fdata-sections -nostartfiles -Wl,--gc-sections,--no-warn-rwx-segments \
 		-T "$HERE/arm.ld" "$HERE/arm.c" "${SRC[@]}" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" -o "$BIN.elf"
 		arm-none-eabi-nm -nC "$BIN.elf" > "$BIN.sym"; arm-none-eabi-objcopy -O binary "$BIN.elf" "$BIN.bin"; touch "$BIN"; }
-	node "$HERE/arm.mjs" "$BIN" "$ROM" "$N" "$MACH" "$S" "$OUT"
+	node --single-threaded "$HERE/arm.mjs" "$BIN" "$ROM" "$N" "$MACH" "$S" "$OUT"
 fi

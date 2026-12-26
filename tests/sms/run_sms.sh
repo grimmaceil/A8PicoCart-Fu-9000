@@ -57,7 +57,7 @@ told() {		# SECTORS SCRIPT TEXT: the dummy core's run says so (a file of 1 secto
 }
 pico() {		# ROM FRAMES [SCRIPT]: the Pico's pictures and sound are the PC's, and in time
 	local got e n=${1##*/}
-	got="$(node "$HERE/../cores/arm.mjs" "$T/m0" "$1" $2 4 "$3" 2>&1)"; e=$?
+	got="$(node --single-threaded "$HERE/../cores/arm.mjs" "$T/m0" "$1" $2 4 "$3" 2>&1)"; e=$?
 	[ "${got%%$'\n'*}" = "$("$T/host" "$1" $2 "$3" $2 "" 2>&1 | head -1)" ] || { echo "FAIL $n: the Pico and the PC differ: $got"; return 1; }
 	[ $e = 3 ] && echo "$n: $got" && return
 	[ $e = 0 ] || echo "FAIL $n: the speed gate"
@@ -118,7 +118,7 @@ END
 NAMES="$(python3 "$HERE/mksms.py" "$T")" || exit 1
 # the gate's control: about 10 ms a field more is over the mean, and late
 buildarm slow -DSLOW=8 "${SRC[@]}"
-slow="$(node "$HERE/../cores/arm.mjs" "$T/slow" "$T/tall.sms" 90 4 "" | grep "the gate")"
+slow="$(node --single-threaded "$HERE/../cores/arm.mjs" "$T/slow" "$T/tall.sms" 90 4 "" | grep "the gate")"
 [[ $slow =~ mean\ 1[5-9][.0-9]*\ \(.*late\ fields\ [1-9].*FAIL ]] && echo "the gate's control, each line packed 8 times, fails as it should:$slow" || {
 	echo "FAIL the gate's control:$slow"; bad=1; }
 run6 <<'END'
