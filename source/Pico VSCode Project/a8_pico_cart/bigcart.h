@@ -384,7 +384,6 @@ static inline void bigcart_sum_add(bigcart_sum_t *sum, const uint8_t *p, uint32_
 // A cartridge is checked and runs at the cart's one clock
 // (atari_cart.h: 250 MHz at 1.10 V) with the Boya flash at clk_sys / 2 =
 // 125 MHz (BIGCART_FLASH_DIV); the menu's is clk_sys / 4
-#define BC8_MSG_RUN		"  Cartridge: 214.3 MHz, flash 107.1 MHz "	// the menu's line before the start (40 characters)
 #define BC8_BUF_BYTES	16384u	// the buffer for the bank in sight
 #define BC8_LIVE_WORDS	BC8_VIEW_WORDS	// core 1's own view
 // cart_ram while a cartridge is ready or runs: the buffer, core 1's view, the switch table (what a
@@ -402,9 +401,6 @@ static inline void bigcart_sum_add(bigcart_sum_t *sum, const uint8_t *p, uint32_
 #define BC8_PIECES		18u		// Bounty Bob: 16, and the patched one
 #define BC8_END			(BC8_PIECE_AT + BC8_PIECES * 512u)
 #define BC8_SEC_AT		0u
-// The menu's line: the firmware writes it to the $D5xx window here when a
-// cartridge is ready (0: none); the menu shows it before the start
-#define BC8_LINE_AT		0xA0
 // The bus timing is the engine's parameter (bigcart.c, bigcart_park): on a 400/800 the scan's sample point and
 // the measured cycle. On an XL/XE, where pin S is PHI2 and nothing is scanned: the sample point this many core
 // cycles (4 ns) after core 1 has PHI2's fall, the same place in the cycle as the user's 800's 53: the address

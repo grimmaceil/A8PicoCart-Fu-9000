@@ -347,7 +347,7 @@ Since v0.3.29. How to play them: [manual/Console-Games.md](manual/Console-Games.
 
 ## Compatibility patches (what the cart changes in an image, and why)
 
-The firmware serves images as they are, with two exceptions so far (the second changes no image: a byte of the cart's RAM):
+The firmware serves images as they are, with three exceptions so far (the second changes no image: a byte of the cart's RAM):
 
 - **$9FFC on a 400/800** (v0.2.15; from v0.2.16 `bc8_build` in
   `bigcart.h`). A 400/800's OS (rev A/B, $F19B) takes $9FFC = 0 for a
@@ -388,6 +388,21 @@ The firmware serves images as they are, with two exceptions so far (the second c
   simulation's `oscold` follows the OS's check (`bigcart=21`, `53`, `59`
   with `b3on`): the run fails if $BFFC reads 0 there and ($BFFE) isn't in
   an image; v0.2.21's build fails it.
+- **Mr. Robot's sector 462** (v0.4.1; `atr400_read_page` in
+  `atari_cart.c`). What: three bytes of the sector as it goes to the
+  computer; the file stays as it is. Why: POKEY's KBCODE keeps the last
+  key, and only another key changes it (finding 25). The game clears the
+  OS's CH at its start ($3F9B), then polls KBCODE for ESC, its pause: an
+  ESC from before the start froze its first level, the player missing.
+  Now it polls CH ($3FCE: `LDA $02FC`), which it has cleared itself, and
+  leaves the keyboard's IRQ on ($3FC4: $40 to IRQEN and POKMSK), so that
+  the OS keeps CH. The program is coded on the disk by a running key,
+  taken off by subtraction: a byte's change goes through as it is. Where:
+  sector 462 with eight of its bytes as in this program, on every machine.
+  Cost: one compare a sector. Test: Altirra, OS rev. B and XL, ESC
+  pressed before the start: the game plays at once, ESC pauses it, another
+  key goes on (without the three bytes it stands until a key); the bus
+  simulation's `disktest` reads such a sector from its disk 10.
 
 A new patch goes here too, with the same: what, why, where, its cost.
 

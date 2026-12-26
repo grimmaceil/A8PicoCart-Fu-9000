@@ -604,10 +604,7 @@ pick_list
 	mva #2 search_results_mode
 	jmp check_read_dir
 file_loaded
-	lda $D5A0		; a cartridge image: the cartridge has a line to show first
-	beq @+
-	jsr launch_line
-@	jsr dl_quiet
+	jsr dl_quiet
 	jmp reboot_to_selected_cart
 xex_loaded
 	jmp launch_xex
@@ -861,24 +858,7 @@ launch_xex
 	jmp LoadBinaryFile
 	
 launch_atr
-	; ESC still in KBCODE (out of a console's game, the text reader or Find, and the disk started with the stick):
-	; it stays there through the cold start, and a program that polls it takes it for a new one. Mr. Robot's main
-	; loop ($3FCE) then sits in its pause before it has drawn the player, from a real drive too. The cart can't
-	; write it: another key first
-	lda KBCODE
-	cmp #$1C
-	bne @+
-	jsr hide_pmg_cursor
-	jsr clear_screen
-	mva #14 text_out_x
-	mva #9 text_out_y
-	mwa #esc_text text_out_ptr
-	mva #(.len esc_text) text_out_len
-	jsr output_text
-esc_on	lda KBCODE
-	cmp #$1C
-	beq esc_on
-@	jsr disable_pmg
+	jsr disable_pmg
 	; every machine, XL/XE too: the cartridge traps the ROM OS's own SIO
 	; (no replacement OS in the RAM under the ROM, which programs may use)
 launch_atr_400
@@ -1169,21 +1149,6 @@ done	rts
 	rts
 	.endp
 	
-; A line from the cartridge before a start: $D5A0, 40 characters (a cartridge
-; image: the clocks it runs at), on the help row for a second
-.proc	launch_line
-	mva #0 text_out_x
-	mva #HELP_ROW text_out_y
-	mwa #$D5A0 text_out_ptr
-	mva #40 text_out_len
-	jsr output_text
-	ldx #60
-@	jsr wait_for_vsync
-	dex
-	bne @-
-	rts
-	.endp
-
 ; Before a cartridge's cold start: ANTIC's display list DMA off in this list's first blank lines. The OS's cold
 ; start turns it off anyway, and ANTIC then repeats the instruction it had last. After a vertical blank (the
 ; start came straight after one) that is the list's JVB, as a jump: a program that turns the DMA on again in
@@ -2253,9 +2218,6 @@ Loop
 	
 	.local searching_text
 	.byte 'Searching....'
-	.endl
-	.local esc_text			; (launch_atr)
-	.byte 'Press RETURN'
 	.endl
 	
 	.local cursor_text

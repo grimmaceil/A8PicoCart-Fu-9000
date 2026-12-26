@@ -1569,7 +1569,7 @@ if (rOpt && !engine) {
    differs there: nothing of the image is kept in RAM (every byte is a
    flash read: the preflight reads the whole image), the check and the run
    are at the menu's clk_sys, 250 MHz, with the core at 1.15 V (one
-   clock: nothing switches it), OPEN_ITEM leaves the menu a line at $D5A0;
+   clock: nothing switches it);
    the engines answer S4/S5 low as a ROM does, a write too; a byte whose
    address left the cart during its load is on the bus for some cycles
    before it is let go (checked after the fall only); every bank of the
@@ -2853,9 +2853,7 @@ if (bigOpt && !engine) {
 	const msgText = { slot16: def('BIGCART_MSG_SLOT'), size: 'Unsupported ROM size ', carsize: 'CAR file is wrong size' }[want] ?? (msg ? def(msg) : '');	// (load_file's own two)
 	if (want === 'run' && xexMode) { rd(0x01, 2, 'OPEN_ITEM: an XEX'); [0, 8, 16, 24].forEach((s, i) => rd(2 + i, (BT.size >> s) & 0xff, `OPEN_ITEM: the XEX's size[${i}]`)); }
 	else if (want === 'run') rd(0x01, 1, 'OPEN_ITEM: a cartridge, ready to start');
-	// the menu's line before the start (bigcart.h's BC8_MSG_RUN, at $D5A0), on both machines
-	if (want === 'run' && !xexMode) text(0xa0, def('BC8_MSG_RUN') + '\0', 'OPEN_ITEM: the launch line');
-	else if (!xexMode) { rd(0x01, 4, `OPEN_ITEM: an error (${want})`); text(0x02, msgText + '\0', 'OPEN_ITEM: message'); }
+	if (want !== 'run' && !xexMode) { rd(0x01, 4, `OPEN_ITEM: an error (${want})`); text(0x02, msgText + '\0', 'OPEN_ITEM: message'); }
 	if (resume) act(() => (rWrites.length || rStrikes.length ? `RESUME: Remember's record written ${rWrites.length} times, struck out ${rStrikes.length}: want neither` : null));
 	act(() => {
 		if (ssi.baudr !== big.normal.baudr || ssi.dly !== big.normal.dly || ssi.ssienr !== 1 || ssi.ctrlr0 !== big.normal.ctrlr0 || ssi.spi !== big.normal.spi)
@@ -3385,7 +3383,7 @@ if (opts.includes('disktest') && !engine) {
 	const sio = (unit, cmd, sector, go, want, what, cycles = 6000) => {
 		add({ addr: 0x0600, region: 'ram', rw: 1, action: () => {
 			const win = sramAt('atr_win');
-			[0x31, unit, cmd, cmd === 0x52 ? 0x40 : 0x80, 0x00, 0x04, 0x03, 0x00, 0x80, 0x00, sector, 0].forEach((b, i) => { mcu.sram[win + 0xec + i] = b; });
+			[0x31, unit, cmd, cmd === 0x52 ? 0x40 : 0x80, 0x00, 0x04, 0x03, 0x00, 0x80, 0x00, sector & 255, sector >> 8].forEach((b, i) => { mcu.sram[win + 0xec + i] = b; });
 			mcu.sram[win + 0xf9] = 0;
 			mcu.sram[sramAt('atr_go_arg')] = go;
 			wr32(sramAt('atr_go_seq'), readRam32(symbolAt('atr_go_seq')) + 1);
@@ -3407,6 +3405,10 @@ if (opts.includes('disktest') && !engine) {
 		if (sel) d1 = d1 % 10 + 1;
 		sio(1, 0x52, 17 + (pass & 1), sel ? SELECT : GO, d1, `pass ${pass}: D1:'s filler${sel ? ' (SELECT)' : ''}`);
 		sio(1, 0x52, 16, GO, d1, `pass ${pass}: D1:`);
+		if (pass === 17) for (const [s, want] of [[461, [10, 0x81, 0xc3, 0x2d, 0x1f]], [462, [0x68, 0x81, 0xb6, 0x5d, 0x1f]]]) {	// disk 10: Mr. Robot's sector as the cart mends it, the same bytes a sector before left alone
+			sio(1, 0x52, s, GO, 10, `disk 10's sector ${s}`);
+			add({ addr: 0x0600, region: 'ram', rw: 1, action: () => { const b = sramAt('atr_buf'), got = [5, 14, 15, 16, 17].map((i) => mcu.sram[b + i]); return got.join() === want.join() ? null : `disk 10's sector ${s}: bytes 5, 14-17 ${got.map(h2)}, want ${want.map(h2)}`; } });
+		}
 		for (let u = 2; u <= 4; u++) sio(u, 0x52, 16, GO, opts.includes('d2moves') ? (d1 + u - 2) % 10 + 1 : u, `pass ${pass}: D${u}:`);
 	}
 	if (dw) {

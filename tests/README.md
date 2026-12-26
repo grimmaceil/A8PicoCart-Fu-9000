@@ -1298,8 +1298,7 @@ writes, and answers the menu's `$D5DF` command handshake.
     loop's 55, and the runs at 140 and 180 ns pass with it too. `buf16`
     with the build that has the buffer (`BIGCART_BUF16=1 ./build.sh`).
     Checked in every run: the menu at 250 MHz, the preflight and the loops at
-    214.3 (v0.3.30), 1.15 V (the regulator's register), the launch line
-    at $D5A0; that both loops **run alone**: each PC in its own code,
+    214.3 (v0.3.30), 1.15 V (the regulator's register); that both loops **run alone**: each PC in its own code,
     interrupts off, core 0 reading GPIO_IN, RAM and the uncached XIP
     window and writing GPIO_OUT only, core 1 reading GPIO_IN, its SysTick
     and RAM and writing GPIO_OE_SET/CLR, the shared pointer, its SysTick,
@@ -1806,10 +1805,6 @@ at power-on with the cart as the RAM at $8000 (RAMSIZ $A0; $40 on a 16K
   then INSERT must show `D1:` left of the name, CLEAR take it away, `>`
   put it back, and RETURN boot the disk. The
   model's menu answers GET_LONG_NAME, ADD_DRIVE and REMOVE_DRIVE for this;
-- with ESC the last key in POKEY's KBCODE and the disk started as the stick does
-  it ("menu esc key", on an 800): no disk command before another key, and "Press
-  RETURN" on the screen; then the disk boots. The run's ROM reads a RAM byte for
-  KBCODE. A ROM without the wait (v0.3.34's) fails it;
 - the menu's timing and diagnostic lines ("menu diagnostics key", on an
   800). They are hidden until `?` (SHIFT and `/`) is pressed in the menu,
   and `?` hides them again (how to read them:
@@ -2442,7 +2437,7 @@ the build. What changed in the tests:
   `bc_leave` (the XL/XE engine it used is gone).
 - `sim/bus_sim.mjs`: `bigcart=` on an **`xl` bus** runs the same two-core
   script against `cartModel` as on a 400/800 bus (core 1 rp2040js's own on
-  both: see the 400/800 bus under "carts over 128K" below; the launch line, the
+  both: see the 400/800 bus under "carts over 128K" below; the
   power-on view from the buffer, the type's switches, off and on, Bounty
   Bob's bank reads; the image's own 0 at $9FFC: no patch there; no `b3on`
   and no `delay=`: the sample point is the firmware's fixed one). The old

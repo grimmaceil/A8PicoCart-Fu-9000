@@ -168,6 +168,8 @@ PY
 # flashfs-m.img: eleven small disk images (40 sectors), for the ten-disk drive list
 # (every byte of disk n's sectors is n: the simulation's disktest tells the disks apart)
 M=(); for i in 01 02 03 04 05 06 07 08 09 10 11; do { printf '\226\002\100\001\200\000'; head -c 10 /dev/zero; head -c 5120 /dev/zero | tr '\000' "\\$(printf '%03o' $((10#$i)))"; } > "$OUT/DISK$i.ATR"; M+=("$OUT/DISK$i.ATR"); done
+# (disk 10: 720 sectors, 462 with the bytes that tell Mr. Robot's: disktest wants the cart's three changes there and nowhere else)
+python3 -c "import sys; d = bytearray(b'\\n' * 92160); d[461 * 128 + 12:461 * 128 + 20] = d[460 * 128 + 12:460 * 128 + 20] = bytes.fromhex('eb0981c32d1fc471'); sys.stdout.buffer.write(bytes([0x96, 2, 0x80, 0x16, 0x80] + [0] * 11) + d)" > "$OUT/DISK10.ATR"
 "$OUT/mkflashfs" "$HERE/sim/flashfs-m.img" "${M[@]}" > /dev/null
 # flashfs-f.img (the formats: flashfs-t.img is the text reader's), for the simulation's tapetest: an ATX (tests/mkatx.py's), an
 # ATR, a tape (tests/mkcas.py's) and a tape with an 'fsk ' chunk

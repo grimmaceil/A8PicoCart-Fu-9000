@@ -85,9 +85,9 @@ too, every feature below included.
   800 with two 16K cards, for example), the cart is that RAM ("bank 3"):
   for disks, XEX files and `X`, and under a cartridge wherever the
   cartridge shows nothing. `K` switches it off and on.
-- **Two compatibility patches** for images a 400/800's OS wouldn't start
+- **Three compatibility patches**: two for images a 400/800's OS wouldn't start
   ($FF at $9FFC for 16K images with 0 there; $FF at bank 3's $BFFC under
-  an image at $8000 only): applied only where needed, and documented in
+  an image at $8000 only), one for Mr. Robot's disk (an old ESC paused it): applied only where needed, and documented in
   [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Compatibility patches".
 
 ### Cartridges

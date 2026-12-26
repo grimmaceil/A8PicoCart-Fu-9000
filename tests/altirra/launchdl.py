@@ -64,15 +64,13 @@ def one(rom, osrom, cart, b3, d):
     os.makedirs(d, exist_ok=True)
     big = os.path.join(d, 'cart4.rom')
     open(big, 'wb').write(cart * 4)		# (the model's cartridge of four 8K banks: this one in each)
-    # the model: bank 3's RAM also under this cartridge (or under none), and the firmware's line before a start
-    # ($D5A0: the menu then waits 60 frames and starts straight after a vertical blank)
+    # the model: bank 3's RAM also under this cartridge (or under none)
     carts, md = run_altirra.BANK3_CARTS, run_altirra.make_device
     def make_device(path, *a, **k):
         md(path, *a, **k)
         t = open(path).read()
-        assert '(sel == 1 && 1)' in t and 'sel = 3;\n\t\t\td5.write_byte(1, 1);' in t, 'the model changed'
+        assert '(sel == 1 && 1)' in t, 'the model changed'
         t = t.replace('(sel == 1 && 1)', '(sel == 1 || sel == 3)' if b3 else '0')
-        t = t.replace('sel = 3;\n\t\t\td5.write_byte(1, 1);', 'sel = 3;\n\t\t\td5.write_byte(1, 1);\n\t\t\td5.write_byte($A0, $43);')
         open(path, 'w').write(t)
     run_altirra.BANK3_CARTS, run_altirra.make_device = True, make_device
     lab = {}

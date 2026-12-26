@@ -1723,7 +1723,12 @@ static int atr400_read_page(void *ctx, uint32_t sector, uint8_t page, uint8_t *b
 		memcpy(buf, &sec[page * 128], 128);
 		return 0;
 	}
-	return read_atr_sector(ctx, sector, page, buf);
+	int r = read_atr_sector(ctx, sector, page, buf);
+	// Mr. Robot (DEVELOPMENT.md, "Compatibility patches"): it clears CH at its start but then polls KBCODE for its pause, which POKEY
+	// keeps from before: an old ESC froze its first level. Three bytes of its (coded) program: CH polled, the keyboard's IRQ left on
+	if (sector == 462 && !memcmp(&buf[12], "\xEB\x09\x81\xC3\x2D\x1F\xC4\x71", 8))
+		buf[5] = 0x68, buf[15] = 0xB6, buf[16] = 0x5D;
+	return r;
 }
 
 static int atr400_write_page(void *ctx, uint32_t sector, uint8_t page, const uint8_t *buf)

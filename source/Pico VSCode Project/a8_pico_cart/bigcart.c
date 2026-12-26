@@ -239,8 +239,8 @@ bool bigcart_first(FIL *fil, uint8_t *c, int n)
 // (bigcart.h; b3: a 400/800, with bank 3's RAM, ram, where the cartridge
 // shows nothing; $9FFC patched on a 400/800 only: the XL/XE's OS has no
 // right slot), the preflight of every byte at the engine's flash setup, the
-// power-on view in the buffer (last: the sector list lies there until then),
-// and the menu's line before the start. Nothing of the image is kept in RAM
+// power-on view in the buffer (last: the sector list lies there until then).
+// Nothing of the image is kept in RAM
 // but that view and the pieces bc8_build puts together
 bool bigcart_load(FIL *fil, const bigcart_type_t *t, uint32_t hdr, bool b3, uint8_t *ram)
 {
@@ -267,7 +267,6 @@ bool bigcart_load(FIL *fil, const bigcart_type_t *t, uint32_t hdr, bool b3, uint
 	if (!bc_check(base, hdr, total, &want))
 		return false;
 	bc8_preload(&b, (uint32_t *)(void *)&cart_ram[BC8_BUF_BYTES], (uint32_t)(uintptr_t)cart_ram);	// (over the list: its last reader is done)
-	memcpy(&cart_d5xx[BC8_LINE_AT], BC8_MSG_RUN, sizeof BC8_MSG_RUN);
 	bc_type = t;
 	bc_hdr = (uint8_t)hdr;
 	bc_b3 = b3;
@@ -495,7 +494,6 @@ void bigcart_forget(void)
 	bigcart_unpark();
 	bc_type = NULL;
 	bc_xex = false;
-	cart_d5xx[BC8_LINE_AT] = 0;
 }
 
 // Starts the cart bigcart_load made ready, at ACTIVATE_CART; never returns

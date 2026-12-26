@@ -80,12 +80,6 @@ and 4 aren't read).
 | `.A8V` | Plays the video ([Printer, Text and Videos](Printer-Text-and-Videos.md#videos)) |
 | `.NES` `.GB` `.GBC` `.A26` `.SMS` | Plays the NES, Game Boy, Atari 2600 or Master System game ([Games of Other Consoles](Console-Games.md)) |
 
-**`Press RETURN`** when you start a disk: `ESC` was the last key you pressed, and some games (Mr.
-Robot) would take it for their own pause key. Press RETURN and the disk starts.
-
-Before a cartridge starts, the help line shows
-`Cartridge: 214.3 MHz, flash 107.1 MHz` for about a second.
-
 ## Search
 
 ![The search box](../../images/manual/menu-search.png)

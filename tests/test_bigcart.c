@@ -261,7 +261,6 @@ static void test_bc8(void)
 	CHECK(BC8_TAB_AT == 16384 + 160 + 1024 && BC8_TAB_BYTES == 257 * 160 && BC8_END == BC8_PIECE_AT + 18 * 512 && BC8_END == 68928 && B3_AT == RAM + BC8_END,
 		"cart_ram: the buffer, core 1's view, the switch table, 257 views of 40 words, the work area, the $FF block, the pieces: 68,928 bytes, bank 3's RAM right after them");
 	CHECK(BC8_SEC_AT == 0 && BIGCART_MAX_SECTORS * 2 <= BC8_LUT_AT, "the load's sector list (4 MB's 8,193 sectors) lies over the buffer and core 1's view alone");
-	CHECK(sizeof BC8_MSG_RUN == 41, "the menu's line is 40 characters");
 	uint32_t total = 0, pieces_max = 0;
 	for (size_t ti = 0; ti < BIGCART_TYPES; ti++)
 		for (uint32_t hdr = 0; hdr <= 16; hdr += 16)
