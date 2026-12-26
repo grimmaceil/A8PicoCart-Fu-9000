@@ -56,6 +56,9 @@ player, pictures, MOD/MED/S3M/XM/IT/AHX). Done and committed: items 1 to 3 of th
 Plan 2 (`mos/`: SID, SAP, NSF, 16 Atari trackers' formats) is wired in and in test. At work: plan 3 (YM, VGZ, PT3, AY, KSS; `tools/sndh2vgz` for SNDH). Then plan 4, not written yet
 (GBS, VGM, SPC), the release build, and the question for the flash. Heavy runs on the bench machines, not on this PC (the user, 2026-12-25). Nine tunes as WAV went to the user the same day, no word yet.
 
+**On the user's cart since 2026-12-26, 01:10, by their word:** v0.4.1 of commit 93220e3 (md5 c4e33068): trackers, SID, SAP, NSF. `\MUSIC` has 85 files (all kinds that build plays), `\1 TEST\5200` the four stills; `BIGTEST` went off for it. The whole
+cart before that: `.superpowers/cart-backup/2026-12-26/`. **MP3 is wanted too** ("Add native pico arm mp3 support"): [plan 5](superpowers/plans/2026-12-26-music-5-mp3.md).
+
 **After it: Atari 5200 games, passthru** (the user, 2026-12-25: "the same as the a8 but they remapped the memory"; "emulate it passthru and use more screen modes, sound
 maybe do more directly on the machine"). The study is done (`.superpowers/sdd/2026-12-25-a5200/`: `research-*.md`, `check-bus.md`, `check-judge.md`): **the Pico runs the game's 6502; the Atari's
 own 6502 does each GTIA, ANTIC and POKEY write at the game's cycle from a stream at $BE00, and ANTIC fetches from a window at $8000.** In PC models all 71 of the user's games run, 68 or 69 with
