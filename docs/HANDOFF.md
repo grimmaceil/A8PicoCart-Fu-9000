@@ -89,7 +89,8 @@ md5 `b0e0c76a7b607742b8f88265bbeb80cd`, needs a flash. In every power-on on reco
 **Proven in the lockstep, by two Fable agents, one trying to refute it** (real firmware, OS B and A): 16K, v0.4.1.3: the OS reads `$BFFC` at 169.7 ms, the menu is served at 202.9: Memo Pad; v0.4.1.4: served at 102.9: the menu's list, also with the 6502 started
 at 0.5-50 ms (32 ms of room at the least); 32K, 48K, an XL and a 6502 that starts after the menu is served: as before. Unit suite rc 0; simulator suite 534 runs, 4 not as expected, the same on v0.4.1.3 (`disktest`: this PC's old `flashfs-m.img`, PASS with a new one; `bannertest`: the test build's name, PASS when told it). Not measured: the 6502's start against the firmware's on the real 800.
 **The user's 800 with 16K, before the fix (2026-12-27): the cart's button, then RESET, and the menu comes** ("but it is preferable to start at power on"): so the menu runs there and only came too late.
-The user's look: 16K starts by itself, and 48K and the 800XL still do, several cold starts each. So the 400 of the report, where the menu came, has more than 16K or its user pressed RESET.
+**Settled: v0.4.1.5 starts by itself on the user's 800 with 16K** (2026-12-27: "it works with only 16kb now").
+Still to look at: 48K and the 800XL still start, several cold starts each. So the 400 of the report, where the menu came, has more than 16K or its user pressed RESET.
 
 **v0.4.1.5 = that + the loader's screen** (`.superpowers/a5200-build/run/v0415.uf2`, md5 `c7511bbbc457b9d3118f0ae1de7cc806`; **on cart 3 since 2026-12-27**, the user's look at 16K, 32K, 48K and the 800XL to come; unit suite rc 0, simulator suite 532 of 534, the two `bannertest` = the build's name): the XEX and tape loader set RAMTOP to `$C0` on every machine (`BASICOff`), so with 16K, or 32K and K off,
 a program's OS screen, E: and MEMTOP were at `$BC00-$BFFF`, where nothing is: it ran, the screen stayed black. Now the OS's own count stays there (`$40`, `$80`); 48K, an XL/XE and 32K with K on keep `$C0`. +11 bytes in the loader. Tests `remember xex 16K` / `32K` / `32K K off` in
@@ -152,7 +153,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 
 - **Ali Baba is shelved** (the user, 2026-12-25: "never worked on the cart, shelve it"): no work on it. Bruce Lee's ATX: a duplicate sector. Lemmings stops
   part way on the 800 ([atr-survey.md](atr-survey.md)).
-- **8K machines: the menu stays black** (Altirra, 800 with 8K, v0.4.1, 2026-12-26): the banner at $1000-$1E20 lies over the OS's screen there. In the manual since; nobody has asked for more.
+- **8K machines: the menu stays black** (Altirra, 800 with 8K, v0.4.1, 2026-12-26): the banner at $1000-$1E20 lies over the OS's screen there. In the manual since. **And the start** (2026-12-27, the user asked): with 8K the OS looks for the cartridge 60-75 ms after its 6502 starts (emulated 800: served at 60 ms: starts, at 75: Memo Pad), ~100-110 after power-on; the menu is there at ~110: too late or by luck. It would take both: `MEASURE_SETTLE_MS` ~50, and no banner with 8K.
   CTIA machines: no GTIA modes, so videos, NES, Master System and the music's pictures are wrong there (by the chip; not tried).
 - SIC!'s register can't be read back at `$D5xx`. XL/XE: a `$D5xx` access right after another isn't counted (CAR 52, 69, 70).
 - NES: one wrong line in Klax; no 5B sound; the noise channel's note length is twice the documented one (InfoNES's own; heard by nobody yet).
