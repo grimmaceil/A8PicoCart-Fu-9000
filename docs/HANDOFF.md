@@ -8,7 +8,7 @@
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-26** as `main`, tag and release `v0.4.1`, on the user's word |
 | The release | **v0.4.1**, firmware commit `2977881`, UF2 `firmware/a8_pico_cart-v0.4.1-9227d75b.uf2` (md5 `9227d75bce864ccfbbd56f78a639d500`): the music player, no logs, no RETURN prompt. The one before: tag `v0.4` |
 | Tested | **v0.4.1 by the user, 2026-12-26: "Everything seems to work fine"** (which machine: not said). v0.4 on the 800 and the 800XL, 2026-12-25, bank 3's RAM too: settled. The suites: [TEST-LOG.md](TEST-LOG.md) |
-| Next | [Atari 5200 games](#1-atari-5200-games), after the user's look at four stills; then [game saves](#2-game-saves-v042). [What the push left](#the-push) |
+| Next | [Atari 5200 games](#1-atari-5200-games): built, waits for the user's look at four stills and a flash; then [game saves](#2-game-saves-v042). [What the push left](#the-push) |
 
 ## The push
 
@@ -30,19 +30,21 @@ In the user's order. Test builds are v0.4.1.N or v0.4.N until they call one good
 
 ### 1. Atari 5200 games
 
-**Atari 5200 games, passthru** (the user, 2026-12-25: "the same as the a8 but they remapped the memory"; "emulate it passthru and use more screen modes, sound
-maybe do more directly on the machine"). The study is done (`.superpowers/sdd/2026-12-25-a5200/`: `research-*.md`, `check-bus.md`, `check-judge.md`): **the Pico runs the game's 6502; the Atari's
-own 6502 does each GTIA, ANTIC and POKEY write at the game's cycle from a stream at $BE00, and ANTIC fetches from a window at $8000.** In PC models all 71 of the user's games run, 68 or 69 with
-99% of the fields right or more (Montezuma's Revenge 76-81%); at most 5.9 ms of core 0 (Bounty Bob 13.9); PAL and XL too. The other way, patched games on the Atari's own 6502, needs a list a game and fails for 8.
-Nothing of it ran on a real machine. **The design:** [2026-12-26-atari5200-design.md](superpowers/specs/2026-12-26-atari5200-design.md), five steps.
-**Its step 2 is done (2026-12-26): the core is in the firmware tree** (`a8_pico_cart/a5200/`, tables by `tools/mka52tab.py`), not yet in the build. Against atari800, all 71 games, two player scripts of
-9,000 fields: 99.71 and 99.68 % of the fields the same (Montezuma's Revenge 81-83 %, `68` 98 %, all others over 99 %); every register scrambled at field 1500 as by a RESET: no game gets worse by more than 4 fields;
-as M0+ code in the simulator the PC's bytes in all 71 games, a mean of 3.4 ms a field, the worst 5.2, Bounty Bob 12.0. The scripts: `.superpowers/a5200-build/` (`full.sh`, `reset.sh`, `arm.sh`, `size.sh`), git-ignored.
+**Atari 5200 games, passthru** (the user, 2026-12-25: "the same as the a8 but they remapped the memory"; "emulate it passthru"): **the Pico runs the game's 6502; the Atari's own 6502 does each
+GTIA, ANTIC and POKEY write at the game's cycle from a stream at $BE00, and ANTIC fetches from a window at $8000.** [The design](superpowers/specs/2026-12-26-atari5200-design.md), five steps; the study:
+`.superpowers/sdd/2026-12-25-a5200/`.
+
+**Written and built, 2026-12-26 (steps 2 to 5), never on a real Atari, no flash yet.** `.A52` and the 5200's `.CAR` types start from the menu. START, SELECT = PAUSE, OPTION = RESET, 0-9, `*`, `#` as
+`+` or SHIFT-3; the second button SHIFT or a Joy2B+'s; ESC = menu. Files: `a8_pico_cart/a5200/` (core, opening, controllers), `a5player.asm`, `cart_engines.h` `emulate_a52`, `session.c`. Proof so far:
+
+- **Against atari800,** all 71 of the user's games, two player scripts of 9,000 fields: 99.71 and 99.67 % of the fields the same (Montezuma's Revenge 81-84 %, `68` 98 %, all others over 99 %); all 71 open
+  with atari800's memory; as M0+ code the PC's bytes in all 71, a mean of 3.4 ms a field, Bounty Bob's worst 13.7 of 16.7.
+- **The whole cart in the simulator** (the real OS, both Pico cores, `.superpowers/a5200-build/ls.sh`), 800 and 800XL: every field 262 lines, every byte ANTIC and the 6502 took the PC's; ESC brings the
+  menu back. It found one fault, cured: a 400/800's S4 and S5 come with RD4/RD5 low too, and core 1 answered them while the player fills the RAM under the window.
+- `tests/test_a52.c`, a made-up game, is in the suite. **Not run in the simulator: RESET and the cart's button in a game** (it presses neither).
 
 1. **First, stills on the real machines, no flash:** four ordinary `.car` files, on cart 3 in `\1 TEST\5200`; how each must look: `.superpowers/sdd/2026-12-25-a5200/stills/*.png`. **No word on them from the user yet.** Colours or players at another place in a line, or jumping, end the idea.
-2. Then the design; what the checks found belongs in it: core 1 puts `pg[30]`, `pg[31]` back at `$BFF6` (a late field jams the 6502 otherwise); the RAM under the window filled with `$AA` before the start (the button; on 32K the
-   button jams it as with any cartridge, so 48K isn't demanded); RESET and the start send every register again; `STA POTGO` a field; the inputs also between a game's writes (RealSports Baseball); -Os only,
-   2,048 bytes to spare; the way back to the menu through a loop in RAM; the field from line 248; Bounty Bob's bank copy faster.
+2. Then a test build (v0.4.1.1) on a cart, with the user's yes; the manual's page when the machines confirm it.
 
 ### 2. Game saves (v0.4.2)
 
@@ -58,6 +60,9 @@ what ran before it: the file's name and type, how it ended (`ESC`, the button, p
 over the button. Written in the menu only, never while something runs. The manual's "Reporting a problem" then asks for that one file.
 
 ### 4. Small ones
+
+**An XEX that needs more RAM than there is should say so** (a report from a 400, 2026-12-26: Kooky Klimber, Kooky Diver, Robot Dungeon, Sokoban 2021): the cart has the file's load addresses and the
+menu the RAM's size, nothing compares them, so it hangs. Only Sokoban 2021's need is published (48K); of the others and that 400 nothing is known: the photo after `?` twice and the files would tell.
 
 Small ones from the reviews, each checked against the code first: Bruce Lee's ATX (CHKSUM one too low after the trap); a console game's start runs the
 cartridge's flash check for nothing, 1.3 s a MB; Klax's line; Master System 78BBB2EC; RESET inside an XEX (2 bytes); on the Game Boy and the 2600

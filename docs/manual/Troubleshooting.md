@@ -15,6 +15,9 @@ In this order, before switching off:
 - **Games for an XL/XE** don't run on a 400/800, from any cartridge: Flicky and Street Fighter II (sf2)
   use the RAM under the OS ROM, which a 400/800 doesn't have. **Prince of Persia needs 128K** (a 130XE or an
   upgraded XL/XE).
+- **A program that needs more memory than the Atari has** isn't refused: it loads and hangs, or the screen
+  stays black. Most new `.XEX` games need 48K (Sokoban 2021 says so), many 64K, so an XL/XE; a 400 was
+  sold with 8K or 16K. `?` twice in the menu shows what yours has ([the RAM line](Atari-400-and-800.md#the-ram-line)).
 - **Disks with a loader of their own** (fast loaders, much copy protection, high-speed SIO) can't load from
   a cartridge on any Atari: use a real SIO device (SIO2PC, FujiNet, SDrive). Ali Baba and the Forty
   Thieves is one. Bruce Lee's protected `.ATX` stops part way. Disk by disk: [the survey](../atr-survey.md).
