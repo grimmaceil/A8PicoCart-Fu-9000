@@ -8,7 +8,7 @@
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-26** as `main`, tag and release `v0.4.1`, on the user's word |
 | The release | **v0.4.1**, firmware commit `2977881`, UF2 `firmware/a8_pico_cart-v0.4.1-9227d75b.uf2` (md5 `9227d75bce864ccfbbd56f78a639d500`): the music player, no logs, no RETURN prompt. The one before: tag `v0.4` |
 | Tested | **v0.4.1 by the user, 2026-12-26: "Everything seems to work fine"** (which machine: not said). v0.4 on the 800 and the 800XL, 2026-12-25, bank 3's RAM too: settled. The suites: [TEST-LOG.md](TEST-LOG.md) |
-| Next | [Atari 5200 games](#1-atari-5200-games): v0.4.1.1 on cart 2 plays on the user's Atari; v0.4.1.3 (Missile Command's stick, Galaxian's flash, `P`, `S`, SPACE) is built, waits for a flash on the user's word; then [game saves](#2-game-saves-v042). [What the push left](#the-push) |
+| Next | [Atari 5200 games](#1-atari-5200-games): v0.4.1.1 on cart 2 plays on the user's Atari; v0.4.1.3 (Missile Command's stick, Galaxian's flash, `P`, `S`, SPACE) is on it since 2026-12-26, waits for the user's look; then [game saves](#2-game-saves-v042). [What the push left](#the-push) |
 
 ## The push
 
@@ -44,7 +44,7 @@ GTIA, ANTIC and POKEY write at the game's cycle from a stream at $BE00, and ANTI
 - `tests/test_a52.c`, a made-up game, is in the suite. **Not run in the simulator: RESET and the cart's button in a game** (it presses neither).
 - **`P`, 2026-12-26, all 71 games:** after 14 pauses each the RAM and the pc of every field are those of a run without one (`pq.sh`); the held field, shown three times in atari800's 800, is the same picture each time and
   silent (`hold.sh`; Dreadnaught Factor: once 28 pixels between the first show and the rest). In the simulator, 800 and 800XL, Montezuma's Revenge: 18 fields the same, volumes 15/14 to 0 and back, all 262 lines (`hz.py`).
-- **v0.4.1.3, not on a cart yet:** `.superpowers/a5200-build/run/v0413.uf2`, md5 `431c07bc4815c34e66c9eebacff6a8f3`. The user's two faults:
+- **v0.4.1.3, on cart 2:** `.superpowers/a5200-build/run/v0413.uf2`, md5 `431c07bc4815c34e66c9eebacff6a8f3`. The user's two faults:
   - **Missile Command, the cursor at the edge at once:** the cart answered as a trak-ball (the pots' power, CONSOL bit 2), and the game takes the pot as a place. Now a stick, and it walks (3 counts a field);
     Super Breakout likewise (4). Centipede with a joystick is slower than on v0.4.1.1: a 5200 stick's own speed.
   - **Galaxian, the bottom text flashes every few hundred fields:** waits placed 0-1 cycles before WSYNC's deadline lost lines, and the second lost line cost a whole field. **Shown in Altirra 4.40** with a model of
@@ -83,8 +83,8 @@ over the button. Written in the menu only, never while something runs. The manua
 
 **An XEX that needs more RAM than there is should say so** (a report from a 400, 2026-12-26: Kooky Klimber, Kooky Diver, Robot Dungeon, Sokoban 2021): the cart has the file's load addresses and the
 menu the RAM's size, nothing compares them, so it hangs. Only Sokoban 2021's need is published (48K); of the others and that 400 nothing is known: the photo after `?` twice and the files would tell.
-**The user tries it on the 800** (2026-12-26: "drop an issue folder with those 4 games in it", then they take the memory out one board at a time): `\ISSUE` on cart 2. Three are on Atarimania (Kooky Klimber, Kooky Diver,
-Sokoban, all 2021), the download needs the user's yes; Robot Dungeon only in AtariAge's thread 327271, which refuses automated reads. For room `\MUSIC\Goldrunner.mp3` goes off (kept in `.superpowers/cart2-music/`).
+**The user tries it on the 800** (2026-12-26: "drop an issue folder with those 4 games in it", then they take the memory out one board at a time): `\ISSUE` on cart 2. Three are here (Atarimania, on the user's yes: `.superpowers/issue400/`), with their highest load address: Kooky Klimber $9F3C,
+Kooky Diver $B220, Sokoban $B75F: so none can load in 32K, the last two need 48K. Robot Dungeon only in AtariAge's thread 327271, which refuses automated reads.
 
 Small ones from the reviews, each checked against the code first: Bruce Lee's ATX (CHKSUM one too low after the trap); a console game's start runs the
 cartridge's flash check for nothing, 1.3 s a MB; Klax's line; Master System 78BBB2EC; RESET inside an XEX (2 bytes); on the Game Boy and the 2600
@@ -216,7 +216,7 @@ All three have the drive name `A8-PICOCART`. **A new yes for every flash**; the 
 | Cart | State |
 |---|---|
 | **3** (volume 562177BD) | **v0.4.1** (md5 9227d75b) since 2026-12-26, on the user's word: the one they tried it on. `\MUSIC` has 126 files; two can't play, `Synth-a-sysmic.med` and `march of wonders.med` (MED 4): take them off when it is on USB. `\1 TEST\5200`: the stills. `BIGTEST` and `CARTS\TYPES` went off. All of it before: `.superpowers/cart-backup/2026-12-26/`; Mean Hamster's HamsterOS files, its first contents: `.superpowers/cart3-2026-12-25` |
-| **2nd** (volume 56217749; the user's or the test one of 2026-12-24) | **v0.4.1.1** (md5 b3eae546) since 2026-12-26, on the user's word; ten games in `\5200`. `\MUSIC` has one tune of each type, 36 files (`.superpowers/cart2-music/`), an `.MP3` and an `.AY` among them; `CARTS\TYPES` went off for them. All of it before: `.superpowers/cart-backup/2026-12-26-cart2/` |
+| **2nd** (volume 56217749; the user's or the test one of 2026-12-24) | **v0.4.1.3** (md5 431c07bc) since 2026-12-26, on the user's word; twelve games in `\5200` (Super Breakout and Frogger new). **`BIGTEST` still there, 6 KB free:** when the user has deleted it, copy `.superpowers/cart2-next/` (`ISSUE`, `5200`, 308K) onto the cart. `\MUSIC` has one tune of each type, 36 files (`.superpowers/cart2-music/`), an `.MP3` and an `.AY` among them; `CARTS\TYPES` went off for them. All of it before: `.superpowers/cart-backup/2026-12-26-cart2/` |
 | The remaining one | v0.3.32 since 2026-12-24 |
 
 ## Where things are
