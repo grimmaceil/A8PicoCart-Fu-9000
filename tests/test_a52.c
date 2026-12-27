@@ -17,9 +17,13 @@ static u8 file[70000]; static u16 list[140]; static int n, bad, count[256];
 static const u8 game[] = { 0x78, 0xD8, 0xA9,0x20, 0xCD,0x0B,0xD4, 0xD0,0xFB, 0xA9,0x46, 0x8D,0x1A,0xC0, 0xA9,0x40, 0xCD,0x0B,0xD4, 0xD0,0xFB,
 	0xA2,0x84, 0xAD,0x10,0xC0, 0xD0,0x02, 0xA2,0x1A, 0xAD,0x0F,0xE8, 0x29,0x04, 0xD0,0x02, 0xA2,0xC8, 0x8E,0x1A,0xC0, 0x4C,0x02,0xBF };
 
+/* $BF00: SEI, CLD, SKCTL 3; then for ever: from line 64 on the background is POT0 with the pots' power on (CONSOL's bit 2), from line 128 on POT0 with it off */
+static const u8 pots[] = { 0x78, 0xD8, 0xA9,0x03, 0x8D,0x0F,0xE8, 0xA9,0x20, 0xCD,0x0B,0xD4, 0xD0,0xFB, 0xA9,0x04, 0x8D,0x1F,0xC0, 0xAE,0x00,0xE8, 0x8E,0x1A,0xC0, 0xA9,0x40, 0xCD,0x0B,0xD4, 0xD0,0xFB,
+	0xA9,0x00, 0x8D,0x1F,0xC0, 0xAE,0x00,0xE8, 0x8E,0x1A,0xC0, 0x4C,0x07,0xBF };
+static int pot;
 static void made(int at, int size)	/* the game at the end of its size */
 {
-	memset(file, 0, sizeof file); memcpy(file + at + size - 0x100, game, sizeof game);
+	memset(file, 0, sizeof file); if (pot) memcpy(file + at + size - 0x100, pots, sizeof pots); else memcpy(file + at + size - 0x100, game, sizeof game);
 	u8 *h = file + at + size - 4; h[0] = 0; h[1] = 0xFF; h[2] = 0; h[3] = 0xBF;	/* $BFFD = $FF: started at once, no title */
 }
 /* a colour's store in a field: LDA/LDX/LDY #v and a store to $D01A, both in the stream */
@@ -62,8 +66,18 @@ static void core1p(void)
 	if (++n > 66) { puts("FAIL: ESC doesn't end a pause"); exit(1); }
 }
 static int pausing;
+/* a stick: 114 at rest and 6 to the left, and 228 with the power off (13 games ask so whether it is a trak-ball, which stays at 114) */
+static void core1t(void)
+{
+	fld_t *f = a52_f = a52_f->next; a52_raw[RAW_POT0 + 3] = 228;
+	if (!n) a52_raw[10] = 1;
+	if (n == 6) { CHECK(has(f, 114)); CHECK(has(f, 228)); CHECK(!has(f, 6)); a52_raw[RAW_PORTA] = 0xBB; }		/* (both ports: the pause test left them changed over) */
+	if (n == 12) { CHECK(has(f, 6)); CHECK(has(f, 228)); CHECK(!has(f, 114)); vid_quit_req = 1; }
+	n++;
+}
 void core1(void)
 {
+	if (pot) { core1t(); return; }
 	if (pausing) { core1p(); return; }
 	if (a52_f->next == a52_f && n) { puts("FAIL: no field ready"); exit(1); }
 	fld_t *f = a52_f = a52_f->next;
@@ -94,5 +108,7 @@ int main(void)
 	a52_main();
 	CHECK(vid_quit_req);
 	CHECK(!a52_open(list, (uintptr_t)file, 0x2010)); pausing = 1; n = 0; a52_main(); CHECK(vid_quit_req);
+	pot = 1; pausing = n = 0; memset(&S, 0, sizeof S); memset(mem, 0, sizeof mem); made(0, 0x2000);	/* (the cart clears its arena itself) */
+	 CHECK(!a52_open(list, (uintptr_t)file, 0x2000)); a52_main(); CHECK(n == 13);
 	printf("test_a52: %s\n", bad ? "FAIL" : "PASS"); return bad != 0;
 }

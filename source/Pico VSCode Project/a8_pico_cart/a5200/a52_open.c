@@ -56,7 +56,8 @@ const char *a52_open(const uint16_t *l, uintptr_t b, uint32_t size)
 	} else {
 		u8 *p = c + (size == 0x8000 ? 0 : 0x4000); rd(p, o, size);
 		switch (remember_crc32(p, size)) {
-		case 0xE955DB74: case 0x420F5D0B: case 0xD50E4061: case 0x75F566DF: posn = 1; break;	/* Gorf, Kaboom!, Castle Crisis, Star Wars Arcade: a pot is a place */
+		case 0xE955DB74: case 0x420F5D0B: case 0xD50E4061: case 0x75F566DF: case 0xA0642110: posn = 4; break;	/* Gorf, Kaboom!, Castle Crisis, Star Wars Arcade, Super Breakout: a pot is a place, which a stick walks: counts a field */
+		case 0x44D3FF6F: posn = 3; break;		/* Missile Command: it aims */
 		case 0xD6F7DDFD: flip = 1; }			/* Wizard of Wor: its one player has controller 2 */
 	}
 	if (size == 0x4000 && k != 16 && (k == 6 || !one_chip(c + 0x4000))) memcpy(c, c + 0x4000, 0x2000), memcpy(c + 0x2000, c, 0x2000), memcpy(c + 0x4000, c + 0x6000, 0x2000);
@@ -91,7 +92,7 @@ static int key(void)
 	return k;
 }
 
-/* The Atari's controllers as the 5200's, once a field; 1: ESC. A stick is one of three places of a pot (6, 114, 220); four games take the pots as a
+/* The Atari's controllers as the 5200's, once a field; 1: ESC. A stick is one of three places of a pot (6, 114, 220); six games take the pots as a
    place to go to: there a paddle goes straight through and a stick walks. The keypad and the top button are those of the controller the game has selected (CONSOL's bits 0-1,
    set in its VBI for the field to come): SHIFT is controller 1's, SPACE 2's */
 static int inputs(void)
@@ -108,7 +109,7 @@ static int inputs(void)
 	if (posn) {
 		if (r[RAW_POT0] > 8 && r[RAW_POT0] < 220) pdl = 1;		/* (a Joy2B+ reads 0-2 or 228) */
 		if (pdl) px = 228 - r[RAW_POT0], S.trig[0] = !(b >> 6), top &= sel;	/* a paddle's button is a stick's left or right */
-		else px += ((b >> 7) - (b >> 6 & 1)) * 4, py += ((b >> 5 & 1) - (b >> 4 & 1)) * 4;
+		else px += ((b >> 7) - (b >> 6 & 1)) * posn, py += ((b >> 5 & 1) - (b >> 4 & 1)) * posn;
 		px = px < 6 ? 6 : px > 220 ? 220 : px; py = py < 6 ? 6 : py > 220 ? 220 : py; S.pot[0] = px; S.pot[1] = py; }
 	int c = r[RAW_CONSOL];
 	if (!(c & 1)) k = 0x39; else if (!(c & 2)) k = 0x31; else if (!(c & 4)) k = 0x29;	/* START, SELECT = PAUSE, OPTION = RESET */

@@ -44,11 +44,11 @@ static void NOINL emit_line(void)
 				if (j < i) { rg[i] = rg[j]; ldr |= 16 << i; continue; }
 				r = !(use & 1) ? 0 : !(use & 4) ? 2 : 1; use |= 1 << r; rg[i] = r; ld++; }
 		}
-		if (e < z && e + k == z && z[-1].x > m->a114 - S.xj - 6 && S.line != 261) break;		/* these may go on in the next line: with it */
+		if (e < z && e + k == z && z[-1].x > m->a114 - S.xj - 6) break;		/* these may go on in the next line: with it */
 		int g = e < z ? e->x - 4 - 2 * ld - S.sx : 999;
 		if (!wd && S.sx + 4 <= w - 2) {		/* WSYNC where nothing is due before cycle 106: idle time for 3 bytes, and the beam sets the clock */
 			if (g + S.sx >= m->a107 - S.xj) {
-				if (S.oe - S.o < 45 && S.sx + 7 <= w) hop(), g -= 3;
+				if (S.oe - S.o < 45 && S.sx + 7 <= w - 2) hop(), g -= 3;
 				if (S.sx + 4 < S.wm) { int q = S.wm - S.sx - 4; if (q < 2) q = 2; pad(q); g -= q; }		/* not into the line before: that one's cycle 106 is surely over */
 				int q = S.sx + 4 + S.xj, rel = S.sx < S.x0p ? w : m->a107 - S.xj - (m->c[q + 1] == m->c[q] + 1);	/* begun in the line before: held, and let go at 106 */
 				EM(0x8D); EM(0x0A); EM(0xD4); g -= rel - S.sx; S.sx = rel; wd = 2;
@@ -191,9 +191,10 @@ static u32 NOINL io_rd(u32 a)
 	if (a - 0xD400 < 0x100) { a &= 15; if (a == 11) { int l = S.line + (XPOS(S.x) >= 114); return l == 262 ? 0 : l >> 1; } return a == 15 ? S.nmist : a == 12 ? 0 : 255; }
 	if (a - 0xE800 >= 0x800) return 0;
 	a &= 15;
-	if (a < 8) return S.pot[a] < S.potl ? S.pot[a] : S.potl;
+	/* CONSOL's bit 2 is the pots' power: off, a stick's line never charges (228) and a trak-ball, on a supply of its own, stays at 114. 13 games ask that way which it is */
+	if (a < 8) return S.pot[a] < S.potl && !(S.conmask & 4) ? S.pot[a] : S.potl;
 	switch (a) {
-	case 8: { u32 v = 255; for (int i = 0; i < 8; i++) if (S.pot[i] <= S.potl) v &= ~(1 << i); return v; }
+	case 8: { u32 v = 255; for (int i = 0; i < 8; i++) if ((S.conmask & 4 ? 228 : S.pot[i]) <= S.potl) v &= ~(1 << i); return v; }
 	case 9: return S.kbcode;
 	case 10: { if (!(S.skctl & 3)) return 255; u32 i = S.rnd + XPOS(S.x);
 		if (S.audctl & 0x80) { while (i >= 511) i = (i & 511) + (i >> 9); if (i == 511) i = 0; return poly9[i]; }
@@ -289,8 +290,7 @@ static void eol(void)	/* the rest of a line, then the stream for it */
 	S.x -= S.m->a114;
 	if (S.need_load) load();
 	if (S.colon) { latch(192); if (S.hitx < 192) meet(S.hitx, 192); S.nob = 0; S.colx = -32; S.hitx = 0; }
-	if (S.line >= 249 && !S.en && S.chore < NCHORE) idle_line();
-	emit_line();
+	if (S.line < 261) { if (S.line >= 249 && !S.en && S.chore < NCHORE) idle_line(); emit_line(); }		/* the last line's writes: the next field's first */
 	if (S.dmad) S.dmad = 0, S.dmactl = S.dmav;
 	S.line++; S.m = &ident; S.xj = 0;
 }
@@ -342,20 +342,20 @@ static void NOINL drawn(void)
 void NOINL a52_field(fld_t *f)
 {
 	S.f = f; S.lp = f->win; S.sp = f->win + 0x800; S.chtop = WINSZ; memset(S.chs, 0, 64); S.lmsok = 0; S.chore = 0; S.oc = 0; S.o = f->str; S.oe = S.o + 256;
-	S.line = 0; S.m = &ident; S.xj = 0; S.nojvb = 1; S.vflag = 0; S.en = S.car = 0;
-	S.ev[0].x = 9 + 6; S.ev[0].r = 41; S.ev[0].v = 0xE0; S.en = 1; S.chp = &S.ev[0].v;		/* the new window's CHBASE */
-	if (S.all) S.rv[1] = S.rv[2] = -1;
-	if (S.rv[1] < 0) { EM(0xA2); EM(0); S.sx += 2; S.rv[1] = 0; }	/* X known: STA abs,X is the one way to a single cycle more */
+	S.line = 0; S.m = &ident; S.xj = 0; S.nojvb = 1; S.vflag = 0; S.car = 0; if (S.all) S.en = 0;
+	for (int i = S.en++; i; i--) S.ev[i] = S.ev[i - 1], S.ev[i].x = 9 + 6;
+	S.ev[0].x = 9 + 6; S.ev[0].r = 41; S.ev[0].v = 0xE0; S.chp = &S.ev[0].v;		/* the new window's CHBASE */
+	EM(0xA2); EM(0); S.sx += 2; S.rv[1] = 0; S.rv[2] = -1;	/* X known: STA abs,X is the one way to a single cycle more. Y not: this field may come twice */
 	if (S.all) all();
 	do blank(); while (S.line < 8);
 	S.need_dl = 1;
 	do drawn(); while (S.line < 248);
 	pokey_line(); S.x0p = 9; go(6); S.nmist = 0x5F; if (S.nmien & 0x40) { go(12); nmi(); } S.x += 9; eol();
 	do blank(); while (S.line < 261);
-	pokey_line(); S.x += 9; S.x0p = 9;
 	if (!(S.oc & 1)) hop();						/* the last piece is an odd one, so that a field begins at $BE00 */
-	eol(); if (!(S.oc & 1)) hop();
-	EM(0x4C); EM(0xC0 + 46); EM(0xBF); S.sx = 109 - 9; S.wm = -99; S.line = 0;	/* the fixed page waits for line 0 and its cycle 106 */
+	/* the fixed page waits for line 0 and its cycle 106: from the start of line 261 on, for VCOUNT's 0 is line 1 too. A line lost on the way (a WSYNC the
+	   real ANTIC took for the next line's) is made good here; begun at line 0 it stayed, and the second one cost a whole field without its writes */
+	EM(0x4C); EM(0xC0 + 46); EM(0xBF); blank(); S.sx = 109 - 9; S.wm = -99; S.line = 0;
 }
 void a52_init(void)
 {
