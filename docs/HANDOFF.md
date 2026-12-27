@@ -7,7 +7,7 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-27** as `main`, tag and release `v0.4.2`, on the user's word |
 | The release | **v0.4.2**, firmware commit `55f266f`, UF2 `firmware/a8_pico_cart-v0.4.2-b8a18492.uf2` (md5 `b8a1849274ac7b50867f17c13af701df`): Atari 5200 games, the start with 16K, the loader's screen. It is v0.4.1.5 but for its name (2,588 of the 2,589 input sections the same size, the other is the name). The one before: tag `v0.4.1` |
-| Tested | **On the user's Atari: the 5200 games (v0.4.1.3, 2026-12-26), the 800 with 16K (v0.4.1.5, 2026-12-27: "it works with only 16kb now"): settled.** v0.4.2 itself is on cart 3 since 2026-12-27. v0.4.1 and v0.4: settled. The suites: [TEST-LOG.md](TEST-LOG.md) |
+| Tested | **On the user's Atari: the 5200 games (v0.4.1.3, 2026-12-26), the 800 with 16K (v0.4.1.5, 2026-12-27: "it works with only 16kb now"): settled.** v0.4.2 itself is on carts 2 and 3 since 2026-12-27. v0.4.1 and v0.4: settled. The suites: [TEST-LOG.md](TEST-LOG.md) |
 | Next | [Game saves](#1-game-saves-v043), with [the short log](#2-a-short-log-in-every-release-from-the-next-on). [What the push left](#the-push) |
 
 ## The push
@@ -202,7 +202,7 @@ All three have the drive name `A8-PICOCART`. **A new yes for every flash**; the 
 | Cart | State |
 |---|---|
 | **3** (volume 562177BD) | **v0.4.2** (md5 b8a18492, the release) since 2026-12-27 10:21, on the user's word, 364 files the same after it (before: v0.4.1.5); `\ISSUE` (the four games as XEX and CAR, for the 800's memory test) and `\5200` with 25 games; 2 MB free. `\MUSIC` has 126 files; two can't play, `Synth-a-sysmic.med` and `march of wonders.med` (MED 4): take them off when it is on USB. `\1 TEST\5200`: the stills. `BIGTEST` and `CARTS\TYPES` went off. All of it before: `.superpowers/cart-backup/2026-12-26/`; Mean Hamster's HamsterOS files, its first contents: `.superpowers/cart3-2026-12-25` |
-| **2nd** (volume 56217749; the user's or the test one of 2026-12-24) | **v0.4.1.3** (md5 431c07bc) since 2026-12-26, on the user's word; twelve games in `\5200` (Super Breakout and Frogger new). **`BIGTEST` still there, 6 KB free:** when the user has deleted it, copy `.superpowers/cart2-next/` (`ISSUE`, `5200`, 308K) onto the cart. `\MUSIC` has one tune of each type, 36 files (`.superpowers/cart2-music/`), an `.MP3` and an `.AY` among them; `CARTS\TYPES` went off for them. All of it before: `.superpowers/cart-backup/2026-12-26-cart2/` |
+| **2nd** (volume 56217749; the user's or the test one of 2026-12-24) | **v0.4.2** (md5 b8a18492, the release) since 2026-12-27, on the user's word, 283 files the same after it (before: v0.4.1.3); twelve games in `\5200` (Super Breakout and Frogger new). **`BIGTEST` still there, 6 KB free:** when the user has deleted it, copy `.superpowers/cart2-next/` (`ISSUE`, `5200`, 308K) onto the cart. `\MUSIC` has one tune of each type, 36 files (`.superpowers/cart2-music/`), an `.MP3` and an `.AY` among them; `CARTS\TYPES` went off for them. All of it before: `.superpowers/cart-backup/2026-12-26-cart2/` |
 | The remaining one | v0.3.32 since 2026-12-24 |
 
 ## Where things are
