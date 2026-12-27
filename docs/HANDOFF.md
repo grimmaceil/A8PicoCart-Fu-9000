@@ -7,8 +7,8 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-27** as `main`, tag and release `v0.4.2`, on the user's word |
 | The release | **v0.4.2**, firmware commit `55f266f`, UF2 `firmware/a8_pico_cart-v0.4.2-b8a18492.uf2` (md5 `b8a1849274ac7b50867f17c13af701df`): Atari 5200 games, the start with 16K, the loader's screen. It is v0.4.1.5 but for its name (2,588 of the 2,589 input sections the same size, the other is the name). The one before: tag `v0.4.1` |
-| Tested | **On the user's Atari: the 5200 games (v0.4.1.3, 2026-12-26), the 800 with 16K (v0.4.1.5, 2026-12-27: "it works with only 16kb now"): settled.** v0.4.2 itself is on carts 2 and 3 since 2026-12-27. v0.4.1 and v0.4: settled. The suites: [TEST-LOG.md](TEST-LOG.md) |
-| Next | [Game saves](#1-game-saves-v043), with [the short log](#2-a-short-log-in-every-release-from-the-next-on). [What the push left](#the-push) |
+| Tested | **On the user's Atari: the 5200 games (v0.4.1.3, 2026-12-26), the 800 with 16K (v0.4.1.5, 2026-12-27: "it works with only 16kb now"): settled.** **v0.4.2 itself, on carts 2 and 3: "v0.4.2 is good", "All 5200 games work" (the user, 2026-12-27; which machines: not said): settled.** v0.4.1 and v0.4: settled. The suites: [TEST-LOG.md](TEST-LOG.md) |
+| Next | **[The review of v0.4.2](superpowers/specs/2026-12-27-review-brief.md), a session of its own (Fable)**: find, prove, report, change nothing. Then [game saves](#1-game-saves-v043), with [the short log](#2-a-short-log-in-every-release-from-the-next-on). [What the push left](#the-push) |
 
 ## The push
 
@@ -45,8 +45,8 @@ over the button. Written in the menu only, never while something runs. The manua
 
 **In v0.4.2, done**: [the design](superpowers/specs/2026-12-26-atari5200-design.md), [how it works](DEVELOPMENT.md#atari-5200-games), [the record](TEST-LOG.md#v042-atari-5200-games-a-start-with-16k), the study in `.superpowers/sdd/2026-12-25-a5200/`. Left:
 
-1. **Stills on the real machines, no flash** (less needed since games play there): four ordinary `.car` files, on cart 3 in `\1 TEST\5200`; how each must look: `.superpowers/sdd/2026-12-25-a5200/stills/*.png`. **No word on them from the user yet.** Colours or players at another place in a line, or jumping, end the idea.
-2. **Cart 2's `\5200`: the user played them all, they work (2026-12-26): no retest.** More when cart 2 is on USB again: **`\BIGTEST` goes (the user's yes, 2026-12-26; they delete it themselves in Explorer, the session's safety check refuses it; backup `.superpowers/cart2-backup-2026-12-26/`)** and fill its 530K from
+1. **Stills on the real machines, no flash** (less needed since games play there): four ordinary `.car` files, on cart 3 in `\1 TEST\5200`; how each must look: `.superpowers/sdd/2026-12-25-a5200/stills/*.png`. Settled by the games: they play. Delete the folder when the cart is on USB.
+2. **"All 5200 games work" (the user, 2026-12-27: the 25 on cart 3, cart 2's twelve among them): no retest.** More when cart 2 is on USB again: **`\BIGTEST` goes (the user's yes, 2026-12-26; they delete it themselves in Explorer, the session's safety check refuses it; backup `.superpowers/cart2-backup-2026-12-26/`)** and fill its 530K from
    `.superpowers/sdd/2026-12-25-a5200/tmp/census/games/`; nothing else goes (`\DIAG` wasn't in that yes). Castle Blast and Koffi need the original BIOS in `/5200-ROM`.
 
 3. **ColecoVision and real 5200 controllers** (the user, 2026-12-26: "auto detect what is connected on just the pico side and read them"; "make sure first that there is no risk"). The controller is in the Atari's port, so
@@ -62,7 +62,7 @@ over the button. Written in the menu only, never while something runs. The manua
 **Emulation runs on hal9000, not on this PC** (the user, 2026-12-27; for agents too, whatever an older brief says; the bench is free when `runs.log` has no open run). The lockstep is set up there: WSL `Ubuntu`,
 `~/lockstep/root` (this PC's paths below it: node, `tests/sim`, the diag repo's `tools`, `.superpowers/ram16/run16` with its images and v0.4.1.3/4); `scp` files to `hal9000:C:/atari-bench/cart/lockstep/`, start with `ssh hal9000 "wsl -d Ubuntu -- bash SCRIPT"`; how: `.superpowers/ram16/halsetup.sh`, `halrun.sh`. 12 at once.
 
-**The start with 16K and the loader's screen (v0.4.1.4, .5) are in v0.4.2**: [the record](TEST-LOG.md#v042-atari-5200-games-a-start-with-16k). Still to look at on the machines: 48K and the 800XL, several cold starts each; 32K with `48K` in inverse and the four XEX.
+**The start with 16K and the loader's screen (v0.4.1.4, .5) are in v0.4.2**: [the record](TEST-LOG.md#v042-atari-5200-games-a-start-with-16k). Not reported: 32K with `48K` in inverse and the four XEX.
 
 **An XEX that needs more RAM than there is should say so** (a report from a 400, 2026-12-26: Kooky Klimber, Kooky Diver, Robot Dungeon, Sokoban 2021): the cart has the file's load addresses and the
 menu the RAM's size, nothing compares them, so it hangs. **Researched, waits for the user's word** (`specs/2026-12-26-ram-check-research.md`): compare the file's addresses, a warning with "start anyway"; no emulation; a CAR that copies itself to RAM can fail with 16K, which its header doesn't show. Only Sokoban 2021's need is published (48K); of the others and that 400 nothing is known: the photo after `?` twice and the files would tell.
@@ -94,7 +94,7 @@ Saved up while they are away; ask them together when they are at the PC.
 
 1. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 2. One clock for the whole cart: is [the design](superpowers/specs/2026-12-24-one-clock-design.md) right?
-3. **First of all:** the 5200 stills on the 800 and the 800XL: cart 3, `\1 TEST\5200`, start each: the picture steady for a minute, colours and shapes in their places?
+3. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And was v0.4.2 on the 800 with 48K and on the 800XL (the README and the release page say "not on a real one yet")?
 4. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari; the release page and the manual say so and change with the answer.
 
 **Sessions start in `source\A8PicoCart-NES`:** the user's remote can't change folders. That folder's `CLAUDE.md` points here; every command begins with
