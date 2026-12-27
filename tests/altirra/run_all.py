@@ -1638,7 +1638,7 @@ def main():
     rtwo = mkatrtest.variant(disks['sd'], os.path.join(out, 'atrtest-sd-remember-two.atr'), labels,
                              d2_size=256, d2_seed=mkatrtest.DATA_SEED, prn=1)
     for osname, hw in (('OS-B NTSC', '800'), ('OS-A NTSC', '800'), ('XL OS', '800xl')):
-        for kind in ('cart', 'xex', 'two drives', 'one disk', 'X=Boot', 'missing file',
+        for kind in ('cart', 'xex', 'xex 16K', 'xex 32K', 'xex 32K K off', 'two drives', 'one disk', 'X=Boot', 'missing file',
                      'one disk, printer off', 'X=Boot, printer off'):
             name = 'remember %s %s' % (kind, osname)
             if osname not in oses or (osname != 'OS-B NTSC' and kind not in ('cart', 'xex', 'two drives')) or not pick(name):
@@ -1647,16 +1647,20 @@ def main():
             d = os.path.join(out, re.sub(r'[^A-Za-z0-9._()-]', '_', name))
             os.makedirs(d, exist_ok=True)
             xl = ostype == 'xl'
-            common = dict(mem='64K' if xl else '48K', keep=d, hardware=hw, basic=xl, menu=True, remember=True,
+            common = dict(mem='64K' if xl else kind[4:7] if kind[:4] == 'xex ' else '48K', keep=d, hardware=hw, basic=xl, menu=True, remember=True,
                           extra_cmds=remember_cmds(a.rom, d))
             if kind == 'cart':
                 r = run_altirra.run(a.rom, path, ostype, disks['sd'], frames=3000, timeout=150, pending=2,
                                     game_rom=game, done_cond=CART_STARTED, **common)
                 p = check_marker(r, b'CART') + check_remember(r, d, [0x0A, 0x0B], A8PC_CART=[1])
-            elif kind == 'xex':
+            elif kind[:3] == 'xex':
                 r = run_altirra.run(a.rom, path, ostype, disks['sd'], frames=3000, timeout=150, pending=3,
-                                    xex=xexf, done_cond=XEX_STARTED, **common)
-                p = check_marker(r, b'XEX!') + check_remember(r, d, [0x0A, 0x0B], A8PC_XEX=[1])
+                                    xex=xexf, done_cond=XEX_STARTED, bank3_off=kind[-3:] == 'off', **common)
+                p = check_marker(r, b'XEX!') + (check_remember(r, d, [0x0A, 0x0B], A8PC_XEX=[1]) if kind == 'xex' else [])	# (it knows 48K's screen only)
+                # the program's OS screen is in RAM (BASICOff): 16K, and 32K without the cart's, had it at $BC40 until v0.4.1.4
+                top = {'xex 16K': 0x40, 'xex 32K K off': 0x80}.get(kind, 0xC0)
+                if r['mem'] is not None and r['mem'][0x6A] != top:
+                    p.append('RAMTOP $%02X, want $%02X' % (r['mem'][0x6A], top))
             elif kind == 'two drives':
                 # the drive list: the second file (the test disk) is D1:, the data disk D2:
                 r = run_altirra.run(a.rom, path, ostype, disks['data'], done=done, frames=8000 if xl else 5000,

@@ -2455,7 +2455,13 @@ on					; (CasBoot comes in here)
 	
 	.proc BASICOff
 	mva #$01 $3f8
-	mva #$C0 $6A
+	lda RAMSIZ		; RAMTOP for E: (OpenEditor): $C0 where this ROM leaves RAM behind: the OS counted
+	cmp #$A0		; $A0 under it (48K, an XL/XE). Less is a 16K or 32K machine: nothing is at $A000
+	bcs top			; then, the program's screen was nowhere (RAMTOP $C0 on all until v0.4.1.4);
+	bit bank3_mask		; the OS's count stays, unless the cartridge is the RAM at $8000-$BFFF from
+	bpl set			; here on ("K=48K" on: $FF; InitLoader clears the byte only after this)
+top	lda #$C0
+set	sta RAMTOP
 	lda portb
 	ora #$02
 	sta portb

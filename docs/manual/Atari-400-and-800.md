@@ -31,7 +31,7 @@ The `?` diagnostics show why it is or isn't on ([below](#the-ram-line)).
 
 - **16K of RAM.** On an 8K machine the menu's screen stays black (seen in an emulator, v0.4.1).
   Up to v0.4.1 a 400/800 with only 16K shows the Memo Pad at power-on instead of the menu: press
-  RESET and the menu comes (seen in an emulator).
+  the cart's button, then RESET, and the menu comes.
 - **An early Atari has a CTIA, not a GTIA.** The CTIA hasn't the GTIA's three extra
   modes, so videos, NES and Master System games and the music player's pictures can't
   look right there; the sound doesn't need them. Cartridges, disks, programs, Game Boy

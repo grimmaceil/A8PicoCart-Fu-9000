@@ -2558,7 +2558,7 @@ if (bigOpt && !engine) {
 	const CART_CLK = 1500e6 / 7, clkIs = (hz, want) => Math.abs(hz - want) < 1e5;
 	const XIP_OWN = optNum('xip', 13);
 	// the SSI while the loops run: a cartridge's own setup; the feed's (v0.3.31) is the menu's, 62.5 MHz
-	const runSsi = () => { const [d, y] = xexMode ? [big.normal.baudr, big.normal.dly] : [BIG_DIV, RX_DELAY];
+	const runSsi = () => { const [d, y] = xexMode ? [(big.normal || { baudr: 4 }).baudr, (big.normal || ssi).dly] : [BIG_DIV, RX_DELAY];	// (lockstep: no script set big.normal: the menu's divider 4)
 		return ssi.baudr !== d || ssi.dly !== y || ssi.ssienr !== 1 ? `the loops' SSI: divider ${ssi.baudr}, RX delay ${ssi.dly}, want ${d} and ${y}` : null; };
 	const c1 = { on: false, core: null, t: 0, extra: 0, cur: false, sbase: 0, rvr: 0, flash: 0, waits: 0, c0waits: 0, lo: 0x20040000, hi: 0, bad: 0, reads: 0, writes: 0, ptr: [],
 		pinS: 1, rerefs: 0, rerefMax: 0, rerefLate: 0, rel: 0, relMax: 0, rel100: 0, rel150: 0, x0max: -1, x1min: Infinity, x1max: -1, x1end: -1 };
