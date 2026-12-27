@@ -19,6 +19,8 @@ where it is). `gh` here defaults to Robin's repository: always `-R grimmaceil/A8
    question to its author would settle it; not asked. And files of the original's without a known licence are linked with the GPL's cores.
    Both are said in [NOTICE](../NOTICE), section 8.
 2. The sample video is a clip of others', without a licence: the user knows and published it.
+3. [Issue 2](https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues/2) (which licence our code in the original's files has): answered 2026-12-26 on the user's word: MIT, as all of the user's own code.
+   [NOTICE](../NOTICE), section 1, says it since; it goes out with the next push. Still open there, until they answer.
 
 The manual's menu pictures come from the real menu program in Altirra: `.superpowers/tools-2026-12-24/shots/` (`shots.py`, then `conv.py`); the music player's from `tools/mkmusicshot.py`. A release's new version goes into them with `tools/mkmenupics.py`.
 
@@ -78,8 +80,6 @@ Saved up while they are away; ask them together when they are at the PC.
 2. One clock for the whole cart: is [the design](superpowers/specs/2026-12-24-one-clock-design.md) right?
 3. **First of all:** the 5200 stills on the 800 and the 800XL: cart 3, `\1 TEST\5200`, start each: the picture steady for a minute, colours and shapes in their places?
 4. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari; the release page and the manual say so and change with the answer.
-5. [Issue 2](https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues/2), opened 2026-12-26, unanswered: which licence has the code added to the original's own files (the text reader in
-   `A8PicoCart.asm` is the example)? They suggest files of its own for it, or `ivop/PicoRAMCart` (BSD, they say) as a base. The user's own code is MIT; the answer and any change are the user's word.
 
 **Sessions start in `source\A8PicoCart-NES`:** the user's remote can't change folders. That folder's `CLAUDE.md` points here; every command begins with
 a `cd` to this folder.

@@ -11,8 +11,11 @@ and the menu are Robin's work, published at the address above. Inside them: the
 XEX loader and OS modifications by Jonathan Halliday (flashjazzcat), and three
 cartridge types by Abel (ascrnet), https://github.com/ascrnet/A8PicoCart.
 A8PicoCart states no licence, so this fork credits its authors and links back.
-Section 7's MIT licence doesn't cover these files, changed here or not. Parts
-of them were published before, under the GNU GPL:
+Section 7's MIT licence doesn't cover the original's part of these files. What
+this fork added to them (the text reader in A8PicoCart.asm, for example) is its
+own work and under that MIT licence too: use it with credit. Whose a line is,
+the git history says (git blame; the original is commit fb0b361). Parts of the
+original were published before, under the GNU GPL:
 
 The XEX loader: in Source/AtariBootROM/Boot.asm of the Ultimate Cart, (C) 2015
     Robin Edwards and Jonathan Halliday, GPL version 2 or any later version.
