@@ -20,7 +20,7 @@ where it is). `gh` here defaults to Robin's repository: always `-R grimmaceil/A8
    Both are said in [NOTICE](../NOTICE), section 8.
 2. The sample video is a clip of others', without a licence: the user knows and published it.
 3. [Issue 2](https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues/2) (which licence our code in the original's files has): answered 2026-12-26 on the user's word: MIT, as all of the user's own code.
-   [NOTICE](../NOTICE), section 1, says it since; it goes out with the next push. Still open there, until they answer.
+   [NOTICE](../NOTICE), section 1, says it, on GitHub too (documents pushed the same day, `6e098ca`). Still open there, until they answer.
 
 The manual's menu pictures come from the real menu program in Altirra: `.superpowers/tools-2026-12-24/shots/` (`shots.py`, then `conv.py`); the music player's from `tools/mkmusicshot.py`. A release's new version goes into them with `tools/mkmenupics.py`.
 
