@@ -117,6 +117,13 @@ def main():
             lines += ['};', 'static const unsigned char %s_img[512] = {' % name] + c_array(name + '_img', img) + ['};']
         lines += ['#endif', '']
         ok &= write(os.path.join(FW, pl + '.h'), '\r\n'.join(lines), check)
+    # the 5200's: $BC00-$BDFF alone, the 6502 runs from it (the header is a52_open.c's)
+    b, lab = mads('a5player.asm', tmp, 'a5player')
+    assert len(b) == 512, len(b)
+    lines = ['// The Atari 5200 player\'s 6502 side, $BC00-$BDFF. Made by tools/mkrom.py from source/Atari Boot ROM/a5player.asm. Don\'t edit.',
+             '#ifndef A5PLAYER_H', '#define A5PLAYER_H'] + ['#define A5_%s\t0x%04X' % (l, lab[l]) for l in ('START', 'GO', 'SRC', 'RAM_END', 'GONE', 'HB', 'QK')]
+    lines += ['static const unsigned char a5player_bin[512] = {'] + c_array('a5player_bin', b) + ['};', '#endif', '']
+    ok &= write(os.path.join(FW, 'a5player.h'), '\r\n'.join(lines), check)
     sys.exit(0 if ok else 1)
 
 

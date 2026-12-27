@@ -151,6 +151,9 @@ FatFs R0.15, (C) 2022 ChaN, its own BSD-style licence (the head of each
 puff.c 2.3, (C) 2002-2013 Mark Adler, zlib licence, https://github.com/madler/zlib
     (contrib/puff): FW/inflate.c and .h are an altered version of it; its
     licence is at the head of inflate.c.
+Altirra's 5200 OS ROM replacement, Copyright (C) 2008-2018 Avery Lee,
+    https://www.virtualdub.org/altirra.html: copying allowed with its notice,
+    which is at the head of FW/a5200/a52_bios.h; the bytes are unchanged.
 libgcc (GPL with the GCC Runtime Library Exception) and newlib (each part's
     own notice: https://sourceware.org/newlib/COPYING.NEWLIB), linked from the
     Arm GNU Toolchain.
@@ -176,6 +179,8 @@ How cartridges bank and an Atari behaves: the atari800 emulator's
     documentation, https://github.com/atari800/atari800; Avery Lee's Altirra
     Hardware Reference Manual, https://www.virtualdub.org/altirra.html; Peter
     Dell's Atari 800 notes, https://www.wudsn.com; Atari's service manuals.
+How an Atari 5200 behaves, its chips' timing and its keypad: atari800, which the
+    5200 core (FW/a5200/, this fork's own) is compared with field by field.
 ATX is Jorge Cwik's VAPI format; CAS is Ernest R. Schreurs', read from
     atari800's documentation and Tomasz Krasuski's A8CAS. An ATR's write
     protect bit: https://x868k.com/retro/a8/atr.html.

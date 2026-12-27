@@ -301,6 +301,10 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_vpad.c" "$FW/vpad.c" 
 # The Master System's (FW/sms) the same way: its Z80 (ZEX: zexdoc and zexall), its core on the NES's hooks (SMS_ROM, SMS_DIR)
 gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_cvideo.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_cvideo"
 "$OUT/test_cvideo"
+# the Atari 5200's session with a made-up game: the sizes, the field's stream, the buttons, ESC (the core's dense style: two warnings off)
+gcc -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-parentheses -Wno-misleading-indentation -I"$HERE/a52shim" -I"$FW/a5200" -I"$FW" "$HERE/test_a52.c" \
+	"$FW/a5200/a52.c" "$FW/a5200/a52_open.c" "$FW/a5200/a52_tab.c" "$FW/remember.c" "$FW/vpad.c" -o "$OUT/test_a52"
+"$OUT/test_a52"
 python3 "$HERE/test_cplayer.py"
 core() {
 	local log="$OUT/core.${1//[^a-z]/_}.log"

@@ -74,7 +74,7 @@ SECTIONS
          * FLASH ... we will include any thing excluded here in .data below by default
          * (A8PicoCart: the game cores' files are left out here, in .rodata and in .data: .ov_gb, .ov_vcs and .ov_sms take them) */
         *(.init)
-        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj) .text*)
+        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj) .text*)
         *(.fini)
         /* Pull all c'tors into .text */
         *crtbegin.o(.ctors)
@@ -94,7 +94,7 @@ SECTIONS
     } > FLASH
 
     .rodata : {
-        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj) .rodata*)
+        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj) .rodata*)
         . = ALIGN(4);
         *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.flashdata*)))
         . = ALIGN(4);
@@ -171,9 +171,9 @@ SECTIONS
         *(.ram_deferred*)	/* A8PicoCart: what no set above took (bigcart.c's bc_ssi, bc_leave, bc8_preflight): resident */
 
         /* remaining .text and .rodata; i.e. stuff we exclude above because we want it in RAM */
-        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj) .text*)
+        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj) .text*)
         . = ALIGN(4);
-        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj) .rodata*)
+        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj) .rodata*)
         . = ALIGN(4);
 
         *(.data*)
@@ -263,6 +263,11 @@ SECTIONS
     ASSERT(__mu_gbs_end + 65536 <= __arena_end, "GBS: 64K (gbs.h's GBS_RAM) behind the core's variables")
     ASSERT(__mu_trk_end + 60000 <= __arena_end, "a music core's memory")
 
+    /* A8PicoCart: a 5200 session's (a5200/): both fields, the machine's memory and state, from the arena's start on, below the menu's work area
+       (the open's errorBuf, FatFs's fno). a52_open clears them */
+    .a52_ram cart_ram (NOLOAD) : { __a52_start = .; *a5200/*.obj(.bss* COMMON) . = ALIGN(4); __a52_end = .; }
+    ASSERT(__a52_end <= __arena_end - 3664, "a 5200 session runs into the menu's work area")
+
     /* Start and end symbols must be word-aligned */
     .scratch_x : {
         __scratch_x_start__ = .;
@@ -324,9 +329,10 @@ SECTIONS
         .ov_spc { __slot_ov_spc = .; *spc/spc.c.obj(.text* .rodata*) . = ALIGN(4); }
         .ov_mp3 { __slot_ov_mp3 = .; *mp3/mp3.c.obj(.text* .rodata*) . = ALIGN(4); }
         .ov_gbs { __slot_ov_gbs = .; *gbs/gbs.c.obj(.text* .rodata*) . = ALIGN(4); }
+        .ov_a52 { __slot_ov_a52 = .; *(.a52_run) *a5200/a52.c.obj(.text* .rodata*) . = ALIGN(4); }	/* (core 1's loop with it; its tables, a52_tab.c, stay in flash) */
     } > RAM AT > FLASH
     /* (. after an overlay is its largest set's end, whichever that is) */
-    ASSERT(. <= ORIGIN(RAM) + LENGTH(RAM), "a game's RAM code (.ov_hip, then .ov_nes, .ov_gb, .ov_vcs, .ov_sms, .ov_trk, .ov_mos, .ov_gbs, .ov_vgm, .ov_ay, .ov_spc or .ov_mp3) runs past RAM into SCRATCH_X: core 1's and core 0's stacks")
+    ASSERT(. <= ORIGIN(RAM) + LENGTH(RAM), "a game's RAM code (.ov_hip, then .ov_nes, .ov_gb, .ov_vcs, .ov_sms, .ov_trk, .ov_mos, .ov_gbs, .ov_vgm, .ov_ay, .ov_spc, .ov_mp3 or .ov_a52) runs past RAM into SCRATCH_X: core 1's and core 0's stacks")
 
     /* .stack*_dummy section doesn't contains any symbols. It is only
      * used for linker to calculate size of stack sections, and assign

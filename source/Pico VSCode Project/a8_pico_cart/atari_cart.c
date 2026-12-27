@@ -1449,6 +1449,7 @@ void __not_in_flash_func(vid_in_irq)(void)
 #define WAIT_PHI2_HIGH(pins)		while (!((pins = gpio_get_all()) & PHI2_GPIO_MASK))
 #define WAIT_PHI2_LOW()				while (gpio_get_all() & PHI2_GPIO_MASK)
 #define CAPTURE_WRITE(pins, last)	last = pins; while ((pins = gpio_get_all()) & PHI2_GPIO_MASK) last = pins
+#include "a5200/a5200.h"
 #include "cart_engines.h"
 #undef ENGINE
 #undef BUS_CYCLE_VARS
@@ -2183,6 +2184,17 @@ void __ram_deferred_func(video_core1)(void)	// (video_run's and game_run's)
 	systick_hw->cvr = 0;
 	systick_hw->csr = 0x5;
 	CALL_ENGINE(emulate_video);
+	while (1)
+		__wfe();			// (core 0 resets this core)
+}
+
+void A52_RAM a52_core1(void)	// game_run's, for a 5200 game
+{
+	systick_hw->csr = 0;	// (as atr400_core1)
+	systick_hw->rvr = SYSTICK_MASK;
+	systick_hw->cvr = 0;
+	systick_hw->csr = 0x5;
+	CALL_ENGINE(emulate_a52);
 	while (1)
 		__wfe();			// (core 0 resets this core)
 }

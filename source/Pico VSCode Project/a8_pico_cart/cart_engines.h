@@ -434,3 +434,81 @@ void __ram_deferred_func(ENGINE(emulate_reader))() {
 	rd_closed = 1;
 	__sev();
 }
+
+/*
+ * A 5200 game, core 1 (a5200/a5200.h): $A000-$BFFF by a table of 32 page pointers, $8000-$9FFF straight from the field's window. The 6502's program
+ * is the field's stream, pieces of a page at $BE00 and $BF00 in turn: a read of the first byte of one (its fetch: the page runs from now on) puts the
+ * piece after it into the other. A read of $BFF6 (the operand of the fixed end's JMP $BE00, in line 0 after its WSYNC) takes the next field and
+ * sets both pages itself: with core 0 late it is the same field again, whole. All of it after the byte is out: the rest of that cycle.
+ * $D5xx: read, the page with the menu's 'A8PC'; written, $D5E0-$D5EE a byte each for core 0 (the inputs, A5_GO), $D5EF the cartridge off the bus
+ * until the next write there (the player fills the RAM under the window), $D5DF the end. The 6502 runs from the cartridge, so its next cycle after a write is one of ours.
+ * The window is the field's first member: one register for both. -O1, as emulate_video
+ */
+void __attribute__((optimize("O1"))) A52_RAM ENGINE(emulate_a52)() {
+	fld_t *f = a52_f;
+	uint8_t **pg = f->pg;
+	uint32_t pins, last, a;
+	BUS_CYCLE_VARS
+on:	RD4_HIGH;
+	RD5_HIGH;
+	while (1)
+	{
+		WAIT_PHI2_HIGH(pins);
+
+		if (!(pins & S5_GPIO_MASK))
+		{
+			SET_DATA_MODE_OUT;
+			gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)(pg[pins << 19 >> 27][(uint8_t)pins])) << 13);
+			a = pins & ADDR_GPIO_MASK;
+			if (a == 0x1E00)
+				pg[31] = pg[30] + 256;
+			else if (a == 0x1F00)
+				pg[30] = pg[31] + 256;
+			else if (a == 0x1FF6) {
+				a52_f = f = f->next;
+				pg = f->pg;
+				pg[30] = f->str;
+				pg[31] = f->str + 256;
+				__sev();
+			}
+			WAIT_PHI2_LOW();
+			SET_DATA_MODE_IN;
+		}
+		else if (!(pins & S4_GPIO_MASK))
+		{
+			SET_DATA_MODE_OUT;
+			gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)(f->win[pins & ADDR_GPIO_MASK])) << 13);
+			WAIT_PHI2_LOW();
+			SET_DATA_MODE_IN;
+		}
+		else if (!(pins & CCTL_GPIO_MASK))
+		{
+			if (pins & RW_GPIO_MASK) {
+				SET_DATA_MODE_OUT;
+				gpio_put_masked(DATA_GPIO_MASK, ((uint32_t)(f->code[256 + (uint8_t)pins])) << 13);
+				WAIT_PHI2_LOW();
+				SET_DATA_MODE_IN;
+			}
+			else {
+				a = (uint8_t)pins;
+				CAPTURE_WRITE(pins, last);
+				a52_raw[a & 15] = last >> 13;
+				if (a == 0xEF || a == 0xDF)
+					break;
+			}
+		}
+		else
+			WAIT_PHI2_LOW();
+	}
+	if (a == 0xEF) {	/* off the bus until the next write here (the player fills the RAM): a 400/800's S4 and S5 come all the same, for
+				   its RAM, and nothing may answer them */
+		gpio_put_masked(RD_GPIO_MASK, 0);
+		do {
+			WAIT_PHI2_HIGH(pins);
+			WAIT_PHI2_LOW();
+		} while (pins & CCTL_GPIO_MASK);
+		goto on;
+	}
+	vid_quit_req = 1;
+	__sev();
+}

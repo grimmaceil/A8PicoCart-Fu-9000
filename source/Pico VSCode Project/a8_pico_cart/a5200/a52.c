@@ -178,8 +178,8 @@ static void counters(void)
 static void banks(u32 a)	/* Bounty Bob Strikes Back!: two 4K windows of four banks each */
 {
 	u32 n = (a & 15) - 6; if (n > 3) return;
-	if (!(a & 0x1000)) { if ((S.state & 3) != n) { S.state = (S.state & 12) | n; memcpy(mem + 0x4000, S.img + n * 0x1000, 0x1000); } }
-	else if (S.state >> 2 != n) { S.state = (S.state & 3) | n << 2; memcpy(mem + 0x5000, S.img + 0x4000 + n * 0x1000, 0x1000); }
+	if (!(a & 0x1000)) { if ((S.state & 3) != n) { S.state = (S.state & 12) | n; a52_bank(mem + 0x4000, n * 0x1000); } }
+	else if (S.state >> 2 != n) { S.state = (S.state & 3) | n << 2; a52_bank(mem + 0x5000, 0x4000 + n * 0x1000); }
 }
 static u32 NOINL io_rd(u32 a)
 {
@@ -207,7 +207,7 @@ static void NOINL io_wr(u32 a, u32 v)
 {
 	u32 r;
 	if (a < 0xD000) {
-		if (a < 0xC000) { if (S.img && (a & 0xEFF0) == 0x4FF0) banks(a); return; }
+		if (a < 0xC000) { if (S.banked && (a & 0xEFF0) == 0x4FF0) banks(a); return; }
 		r = a & 31;
 		if (r < 18 || r == 30) COL();
 		if (r < 8) S.hpos[r] = v; else if (r < 13) S.size[r - 8] = v;
@@ -316,8 +316,8 @@ static void NOINL drawn(void)
 			S.last = ll[md];
 			if (ir & 0x20) { if (!S.vflag) { go(1); S.dctr = S.vscrol; S.vflag = 1; } }
 			else if (S.vflag) S.last = S.vscrol, S.vflag = 0, S.voff = 1;
-			n = linelen(); int o = S.sp - f->win, x = n && (((o - 1) ^ (o + n - 1)) & 0xF000);	/* ANTIC's screen counter keeps to 4K: start on the next */
-			if (x) S.sp = f->win + ((o + n - 1) & 0xF000), o = S.sp - f->win;
+			n = linelen(); int o = S.sp - f->win, x = n && (((o - 1) ^ (o + n + 3)) & 0xF000);	/* ANTIC's screen counter keeps to 4K: start on the next. 4 bytes early: $9FFC stays not 0, or a RESET on a 400/800 finds a right slot cartridge */
+			if (x) S.sp = f->win + ((o + n + 3) & 0xF000), o = S.sp - f->win;
 			if (S.dmactl & 0x20) {
 				if (ir & 0x40) { S.sa = dlw(); S.x += 2; S.x0p += 2; } else if (x || !S.lmsok) { l[-1] |= 0x40; S.x0p += 2; x = 1; } else x = 0;	/* our own LMS: two cycles more than the game's list takes */
 				if ((ir & 0x40) || x) *l++ = o, *l++ = 0x80 + (o >> 8), S.lmsok = 1; }

@@ -790,6 +790,8 @@ the core.
   without it `SKIP`) on 14 games known by their CRC-32, 300 frames each,
   whose pictures and sound must be the same on the PC and as M0+ code.
   `host`: without the M0+.
+- **`test_a52.c`**: the Atari 5200's session with a made-up game: sizes and the `.CAR` header, the game's colours in the field's
+  stream, a button, a key, ESC's way out (`a52shim/`: the card and the wait stood in for).
 - **`test_cvideo.c`**: what the two share: the four display lists and the
   record of every scan line, against bytes written out by hand.
 - **`test_cplayer.py`**: the 6502's side, `cplayer.h`'s own bytes cycle by

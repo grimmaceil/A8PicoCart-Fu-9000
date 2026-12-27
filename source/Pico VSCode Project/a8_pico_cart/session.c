@@ -30,6 +30,7 @@
 #include "vpad.h"
 #include "sms/sms.h"
 #include "music.h"
+#include "a5200/a5200.h"
 
 // atari_cart.c's (vsim.c has its own of the vid_* set: no header has them). cart_ram is a word as defined (GCC aligns
 // an ARM global array to 4, arena.h's places are words); an extern of chars alone, and the M0+ (no unaligned access)
@@ -54,30 +55,30 @@ static uint8_t vid_in[RAW_REGS];	// the session's inputs, the record: a snapshot
 _Static_assert(AR_NES_HEAP + CV_HEAP <= AR_NES_BOT && SMS_RAM == 16384,
 	"a core's state below the bottoms, a Master System cartridge's RAM below the menu's work area (arena.h has only copies of the numbers)");
 
-// The machines, in CV_*'s order: their files' extension (a fifth: the Game Boy's other); the biggest game, and what the menu says of a bigger one (the other refusals: nes_check, gb_open, vcs_open, sms_open)
-static const char ext[5][4] = {"NES", "GB", "A26", "SMS", "GBC"};
-static const struct { uint32_t max; const char *big; } mc[4] = {{NES_FILE_MAX, "NES: file too big for the cart"},
-	{2 << 20, "GB: over 2 MB"}, {512 << 10, "A26: over 512K"}, {1 << 20, "SMS: over 1 MB"}};
+// The machines, in CV_*'s order: their files' extension (a sixth: the Game Boy's other); the biggest game, and what the menu says of a bigger one (the other refusals: nes_check, gb_open, vcs_open, sms_open)
+static const char ext[6][4] = {"NES", "GB", "A26", "SMS", "A52", "GBC"};
+static const struct { uint32_t max; const char *big; } mc[5] = {{NES_FILE_MAX, "NES: file too big for the cart"},
+	{2 << 20, "GB: over 2 MB"}, {512 << 10, "A26: over 512K"}, {1 << 20, "SMS: over 1 MB"}, {40976, "5200: file too big"}};
 static uint8_t mach;	// the session's, CV_*
 
 // a console's game, by its name alone: its machine + 1, else 0. A .BIN or .ROM is the Atari computer's, though most 2600 files are named so (nearly
 // all their sizes are its cartridges' too): its type list has a line for them (bigcart.h's PICK_VCS)
 int is_game_file(char *filename) {
-	for (int i = 0; i < 5; i++)
+	for (int i = 0; i < 6; i++)
 		if (strcasecmp(get_filename_ext(filename), ext[i]) == 0)
-			return i < 4 ? i + 1 : CV_GB + 1;
+			return i < 5 ? i + 1 : CV_GB + 1;
 	return 0;
 }
 
-// ... a file of another name, by its bytes (v0.3.24): "NES", $1A, a Game Boy's logo at $104, its first eight, or a Master System's
+// ... a file of another name, by its bytes (v0.3.24): "NES", $1A, a Game Boy's logo at $104, its first eight, a .CAR of a 5200 type, or a Master System's
 // "TMR SEGA" at $7FF0 (a shorter file: nothing is read there, b stays as it was); at the file's start again after it
 int game_magic(FIL *f)
 {
 	uint8_t b[8] = {0};
 	UINT br;
 	f_rewind(f);
-	f_read(f, b, 4, &br);
-	int m = !memcmp(b, "NES\x1A", 4) ? CV_NES + 1 : 0;
+	f_read(f, b, 8, &br);
+	int m = !memcmp(b, "NES\x1A", 4) ? CV_NES + 1 : !memcmp(b, "CART\0\0", 7) && b[7] < 32 && 0x1900D0u >> b[7] & 1 ? CV_A52 + 1 : 0;	// 4, 6, 7, 16, 19, 20
 	f_lseek(f, 0x104);
 	f_read(f, b, 8, &br);
 	m = m ? m : !memcmp(b, "\xCE\xED\x66\x66\xCC\x0D\x00\x0B", 8) ? CV_GB + 1 : 0;
@@ -175,6 +176,9 @@ int game_open(const char *path, char *msg)
 			vid_session_open(nplayer_img, nplayer_bin);		// the NES player (nplayer.asm: HIP's registers, the inputs, no key stop, the split)
 			ns_open(&cart_ram[AR_NES_BOT], nplayer_bin, 4);
 		}
+	} else if (!m && mach == CV_A52) {		// a 5200 game: its own transport and memory, the arena from its start on
+		ov_load(a52);
+		m = a52_open((uint16_t *)(void *)cart_ram, base, size);
 	} else if (!m) {
 		uint16_t *list = (uint16_t *)(void *)&cart_ram[AR_CV_SEC];
 		uint8_t *ram = &cart_ram[AR_GB_RAM];
@@ -204,7 +208,7 @@ void game_run(void)
 {
 	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;	// core 1 first
 	vid_active = true;
-	multicore_launch_core1(video_core1);
+	multicore_launch_core1(mach == CV_A52 ? a52_core1 : video_core1);
 	irq_set_exclusive_handler(SIO_IRQ_PROC0, vid_in_irq);	// the inputs, core 1's pushes (after the launch's own use of the FIFO)
 	irq_set_enabled(SIO_IRQ_PROC0, true);
 	switch (mach) {			// (called by name: tests/stack_room.sh follows no pointer)
@@ -212,6 +216,7 @@ void game_run(void)
 	case CV_GB: gb_main(); break;
 	case CV_VCS: vcs_main(); break;
 	case CV_SMS: sms_main(); break;
+	case CV_A52: a52_main(); break;
 	case CV_MUS:
 		while (!vid_mstd && !vid_quit_req)		// the machine first: a field's lines, the pictures' hues
 			__wfe();

@@ -103,6 +103,9 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/gbs/gbs.c
     ${CMAKE_CURRENT_LIST_DIR}/gbs/gbs_open.c
     ${CMAKE_CURRENT_LIST_DIR}/vpad.c
+    ${CMAKE_CURRENT_LIST_DIR}/a5200/a52.c
+    ${CMAKE_CURRENT_LIST_DIR}/a5200/a52_tab.c
+    ${CMAKE_CURRENT_LIST_DIR}/a5200/a52_open.c
     ${CMAKE_CURRENT_LIST_DIR}/nes/infones/InfoNES.cpp
     ${CMAKE_CURRENT_LIST_DIR}/nes/infones/K6502.cpp
     ${CMAKE_CURRENT_LIST_DIR}/nes/infones/InfoNES_pAPU.cpp
@@ -127,6 +130,9 @@ set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/gbs/gbs_open.c PROPERTIES 
 # SPC (spc/UPSTREAM.md): the core in RAM (.ov_spc), measured so (tests/music/run_spc.sh arm)
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/spc/spc.c PROPERTIES COMPILE_OPTIONS "-O2")
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/spc/spc_open.c PROPERTIES COMPILE_OPTIONS "-Os")
+
+# Atari 5200 (a5200/): the core in RAM (.ov_a52), for size: -O2 is 7K over the slot, and -Os's 12 ms at most fit a field (.superpowers/a5200-build/arm.sh)
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/a5200/a52.c ${CMAKE_CURRENT_LIST_DIR}/a5200/a52_open.c PROPERTIES COMPILE_OPTIONS "-Os")
 
 # MP3 (mp3/UPSTREAM.md): the decoder in RAM (.ov_mp3), measured so (tests/music/run_mp3.sh arm)
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/mp3/mp3.c PROPERTIES COMPILE_OPTIONS "-O2")

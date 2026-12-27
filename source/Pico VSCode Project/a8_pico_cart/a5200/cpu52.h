@@ -21,7 +21,7 @@ static u32 io_rd(u32 a); static void io_wr(u32 a, u32 v);
 #define IRQCHK()	do { if (S.irq && !(S.p & P_I) && x < S.wl) { u32 q_ = PC(); PUSH(q_ >> 8); PUSH(q_ & 255); PUSH(FLAGS(0x20)); S.p |= P_I; JUMP(VEC(0xFFFE)); x += 7; } } while (0)
 
 static inline __attribute__((always_inline)) u32 rd_(u32 a, int x) { if (a < 0xC000) {
-	if ((a & 0xEFF0) == 0x4FF0 && S.img) return io_rd(a);
+	if ((a & 0xEFF0) == 0x4FF0 && S.banked) return io_rd(a);
 	return mem[a]; } S.x = x; return io_rd(a); }
 #define RD(a)	rd_(a, x)
 #define WR(a, v)	do { u32 a_ = (a); if (a_ < 0x4000) mem[a_] = (v), S.dirty[a_ >> 10] = 1; else { S.x = x; io_wr(a_, (v)); x = S.x; } } while (0)
