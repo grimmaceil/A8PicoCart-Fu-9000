@@ -34,7 +34,10 @@ In the user's order. Test builds are v0.4.1.N or v0.4.N until they call one good
 maybe do more directly on the machine"). The study is done (`.superpowers/sdd/2026-12-25-a5200/`: `research-*.md`, `check-bus.md`, `check-judge.md`): **the Pico runs the game's 6502; the Atari's
 own 6502 does each GTIA, ANTIC and POKEY write at the game's cycle from a stream at $BE00, and ANTIC fetches from a window at $8000.** In PC models all 71 of the user's games run, 68 or 69 with
 99% of the fields right or more (Montezuma's Revenge 76-81%); at most 5.9 ms of core 0 (Bounty Bob 13.9); PAL and XL too. The other way, patched games on the Atari's own 6502, needs a list a game and fails for 8.
-Nothing of it ran on a real machine and no firmware is written.
+Nothing of it ran on a real machine. **The design:** [2026-12-26-atari5200-design.md](superpowers/specs/2026-12-26-atari5200-design.md), five steps.
+**Its step 2 is done (2026-12-26): the core is in the firmware tree** (`a8_pico_cart/a5200/`, tables by `tools/mka52tab.py`), not yet in the build. Against atari800, all 71 games, two player scripts of
+9,000 fields: 99.71 and 99.68 % of the fields the same (Montezuma's Revenge 81-83 %, `68` 98 %, all others over 99 %); every register scrambled at field 1500 as by a RESET: no game gets worse by more than 4 fields;
+as M0+ code in the simulator the PC's bytes in all 71 games, a mean of 3.4 ms a field, the worst 5.2, Bounty Bob 12.0. The scripts: `.superpowers/a5200-build/` (`full.sh`, `reset.sh`, `arm.sh`, `size.sh`), git-ignored.
 
 1. **First, stills on the real machines, no flash:** four ordinary `.car` files, on cart 3 in `\1 TEST\5200`; how each must look: `.superpowers/sdd/2026-12-25-a5200/stills/*.png`. **No word on them from the user yet.** Colours or players at another place in a line, or jumping, end the idea.
 2. Then the design; what the checks found belongs in it: core 1 puts `pg[30]`, `pg[31]` back at `$BFF6` (a late field jams the 6502 otherwise); the RAM under the window filled with `$AA` before the start (the button; on 32K the
