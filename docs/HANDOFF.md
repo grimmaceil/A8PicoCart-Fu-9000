@@ -45,8 +45,16 @@ GTIA, ANTIC and POKEY write at the game's cycle from a stream at $BE00, and ANTI
 
 1. **First, stills on the real machines, no flash:** four ordinary `.car` files, on cart 3 in `\1 TEST\5200`; how each must look: `.superpowers/sdd/2026-12-25-a5200/stills/*.png`. **No word on them from the user yet.** Colours or players at another place in a line, or jumping, end the idea.
 2. **Cart 2's `\5200`, ten games, for the user to try:** Pac-Man, Centipede, River Raid, Kaboom! (a paddle or a stick), Galaxian, Missile Command, James Bond, Keystone Kapers, Bounty Bob (banks), Space Invaders;
-   RESET, ESC and the cart's button in a game too. The other 61 need about 1 MB: `\BIGTEST` and `\DIAG\diag-cart-8mbit-v0.16.car` (test files, in the backup `.superpowers/cart2-backup-2026-12-26/`) may go for them if
-   the user says so. Castle Blast and Koffi need the original BIOS in `/5200-ROM`. The manual's page when the machines confirm it.
+   RESET, ESC and the cart's button in a game too. More when cart 2 is on USB again: **delete `\BIGTEST` (the user's yes, 2026-12-26; backup `.superpowers/cart2-backup-2026-12-26/`)** and fill its 530K from
+   `.superpowers/sdd/2026-12-25-a5200/tmp/census/games/`; nothing else goes (`\DIAG` wasn't in that yes). Castle Blast and Koffi need the original BIOS in `/5200-ROM`. The manual's page when the machines confirm it.
+
+3. **ColecoVision and real 5200 controllers** (the user, 2026-12-26: "auto detect what is connected on just the pico side and read them"; "make sure first that there is no risk"). The controller is in the Atari's port, so
+   only the 6502 can read it, by writes the cart puts into the stream: no parts, no change to the Atari. Not built: first the ten games on a real Atari, then the user's clone measured.
+   - **Pin 7 is the danger: +5V on an Atari.** A standard Coleco hand controller leaves 7 and 9 open (two pinouts found, no factory schematic) and has only switches and diodes: stick (common pin 8 = ground) and left button (pin 6) are an
+     Atari stick's. One with a **spinner** (Super Action, Roller, wheel) switches 7 and 9 to pin 8: a short of +5V, **never plug one in**. A clone: pin 7 open to every other pin with every key and direction pressed.
+   - **Keypad and right button** go to pin 5 (POT1), not grounded on an Atari: a key joins it to one to three of pins 1-4, the right button to 6. Quiet at 228, below it with a key down (a Joy2B+ is the other way round): that is the detection; idle it
+     can't be told from a stick. Which key: port A's four lines as outputs, one high at a time, POT1 read, as Atari's own keyboard controller is scanned (rows pins 1-4). Only after pin 5 has moved: a Sega pad's chip would fight outputs.
+   - **A real 5200 controller** has 15 pins: needs an adapter. Its keypad is 8 lines (3 columns, 5 rows), so one controller takes both ports' eight direction lines, POT0-1, TRIG0-1: wires only, not drawn yet.
 
 ### 2. Game saves (v0.4.2)
 
