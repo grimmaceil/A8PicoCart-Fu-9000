@@ -82,8 +82,8 @@ over the button. Written in the menu only, never while something runs. The manua
 
 **An XEX that needs more RAM than there is should say so** (a report from a 400, 2026-12-26: Kooky Klimber, Kooky Diver, Robot Dungeon, Sokoban 2021): the cart has the file's load addresses and the
 menu the RAM's size, nothing compares them, so it hangs. **Researched, waits for the user's word** (`specs/2026-12-26-ram-check-research.md`): compare the file's addresses, a warning with "start anyway"; no emulation; a CAR that copies itself to RAM can fail with 16K, which its header doesn't show. Only Sokoban 2021's need is published (48K); of the others and that 400 nothing is known: the photo after `?` twice and the files would tell.
-**The user tries it on the 800** (they take the memory out one board at a time): `\ISSUE` for cart 2, the user's own eight files (Downloads, 2026-12-26: Kooky Diver, Kooky Klimber, Robot Dungeon 2121, Sokoban 2021, each as
-XEX and as CAR type 12), staged in `.superpowers/cart2-next/ISSUE`, not on the cart yet; also copied to `\\TRUENAS\Media\games\ATARI800` on the user's word. In an emulated 800 without the cart's own 16K: **48K: all eight run. 32K: the four CARs run, the
+**The user tries it on the 800** (they take the memory out one board at a time): `\ISSUE`, the user's own eight files (Downloads, 2026-12-26: Kooky Diver, Kooky Klimber, Robot Dungeon 2121, Sokoban 2021, each as
+XEX and as CAR type 12), on cart 3 since 2026-12-26, for cart 2 in `.superpowers/cart2-next/ISSUE`; also copied to `\\TRUENAS\Media\games\ATARI800` on the user's word. In an emulated 800 without the cart's own 16K: **48K: all eight run. 32K: the four CARs run, the
 XEX don't (Sokoban: wrong colours and level). 16K: none.** The XEX load up to $8E20-$B2BF; the CARs copy 16K of themselves to $4000-$7FFF. With 32K and K=48K the XEX should run too; the cart can't fill $4000-$7FFF, so a 16K 400 can run none of them.
 
 Small ones from the reviews, each checked against the code first: Bruce Lee's ATX (CHKSUM one too low after the trap); a console game's start runs the
@@ -215,7 +215,7 @@ All three have the drive name `A8-PICOCART`. **A new yes for every flash**; the 
 
 | Cart | State |
 |---|---|
-| **3** (volume 562177BD) | **v0.4.1** (md5 9227d75b) since 2026-12-26, on the user's word: the one they tried it on. `\MUSIC` has 126 files; two can't play, `Synth-a-sysmic.med` and `march of wonders.med` (MED 4): take them off when it is on USB. `\1 TEST\5200`: the stills. `BIGTEST` and `CARTS\TYPES` went off. All of it before: `.superpowers/cart-backup/2026-12-26/`; Mean Hamster's HamsterOS files, its first contents: `.superpowers/cart3-2026-12-25` |
+| **3** (volume 562177BD) | **v0.4.1.3** (md5 431c07bc) since 2026-12-26 late, on the user's word (before: v0.4.1); `\ISSUE` (the four games as XEX and CAR, for the 800's memory test) and `\5200` with 25 games; 2 MB free. `\MUSIC` has 126 files; two can't play, `Synth-a-sysmic.med` and `march of wonders.med` (MED 4): take them off when it is on USB. `\1 TEST\5200`: the stills. `BIGTEST` and `CARTS\TYPES` went off. All of it before: `.superpowers/cart-backup/2026-12-26/`; Mean Hamster's HamsterOS files, its first contents: `.superpowers/cart3-2026-12-25` |
 | **2nd** (volume 56217749; the user's or the test one of 2026-12-24) | **v0.4.1.3** (md5 431c07bc) since 2026-12-26, on the user's word; twelve games in `\5200` (Super Breakout and Frogger new). **`BIGTEST` still there, 6 KB free:** when the user has deleted it, copy `.superpowers/cart2-next/` (`ISSUE`, `5200`, 308K) onto the cart. `\MUSIC` has one tune of each type, 36 files (`.superpowers/cart2-music/`), an `.MP3` and an `.AY` among them; `CARTS\TYPES` went off for them. All of it before: `.superpowers/cart-backup/2026-12-26-cart2/` |
 | The remaining one | v0.3.32 since 2026-12-24 |
 
