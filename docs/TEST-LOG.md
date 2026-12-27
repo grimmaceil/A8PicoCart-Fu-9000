@@ -22,7 +22,7 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
 ## v0.4.2: Atari 5200 games, a start with 16K
 
 **The release, 2026-12-27:** md5 `b8a1849274ac7b50867f17c13af701df`, v0.4.1.5 but for its name (the maps: 2,588 of 2,589 input sections the same size, the other is the name). Gates as v0.4.1.5's; six simulated power-ons pass.
-Its suites: Altirra 212 cases on hal9000, 0 failures (on v0.4.1.5's tree: the same menu ROM and tests); simulator 534 runs, 0 unexpected; unit suite rc 0. Not on a cart yet.
+Its suites: Altirra 212 cases on hal9000, 0 failures (on v0.4.1.5's tree: the same menu ROM and tests); simulator 534 runs, 0 unexpected; unit suite rc 0. On cart 3 since 2026-12-27.
 
 | Build | md5 | What the user saw |
 |---|---|---|
