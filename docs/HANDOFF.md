@@ -82,9 +82,9 @@ over the button. Written in the menu only, never while something runs. The manua
 ### 4. Small ones
 
 **An XEX that needs more RAM than there is should say so** (a report from a 400, 2026-12-26: Kooky Klimber, Kooky Diver, Robot Dungeon, Sokoban 2021): the cart has the file's load addresses and the
-menu the RAM's size, nothing compares them, so it hangs. Only Sokoban 2021's need is published (48K); of the others and that 400 nothing is known: the photo after `?` twice and the files would tell.
+menu the RAM's size, nothing compares them, so it hangs. **Researched, waits for the user's word** (`specs/2026-12-26-ram-check-research.md`): compare the file's addresses, a warning with "start anyway"; cartridges need no check, no emulation. Only Sokoban 2021's need is published (48K); of the others and that 400 nothing is known: the photo after `?` twice and the files would tell.
 **The user tries it on the 800** (2026-12-26: "drop an issue folder with those 4 games in it", then they take the memory out one board at a time): `\ISSUE` on cart 2. Three are here (Atarimania, on the user's yes: `.superpowers/issue400/`), with their highest load address: Kooky Klimber $9F3C,
-Kooky Diver $B220, Sokoban $B75F: so none can load in 32K, the last two need 48K. Robot Dungeon only in AtariAge's thread 327271, which refuses automated reads.
+Kooky Diver $B220, Sokoban $B75F: so all three need 48K (seen in an emulated 800: black or broken with 32K and 16K). With 32K the cart's own 16K (K=48K) makes them run: to see them fail switch K off or go to 16K. Robot Dungeon only in AtariAge's thread 327271, which refuses automated reads.
 
 Small ones from the reviews, each checked against the code first: Bruce Lee's ATX (CHKSUM one too low after the trap); a console game's start runs the
 cartridge's flash check for nothing, 1.3 s a MB; Klax's line; Master System 78BBB2EC; RESET inside an XEX (2 bytes); on the Game Boy and the 2600
