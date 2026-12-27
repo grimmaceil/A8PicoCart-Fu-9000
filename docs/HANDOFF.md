@@ -10,6 +10,20 @@
 | Tested | **On the user's Atari: the 5200 games (v0.4.1.3, 2026-12-26), the 800 with 16K (v0.4.1.5, 2026-12-27: "it works with only 16kb now"): settled.** **v0.4.2 itself, on carts 2 and 3: "v0.4.2 is good", "All 5200 games work", on the 800 with 16K and the 800XL (the user, 2026-12-27): settled.** v0.4.1 and v0.4: settled. The suites: [TEST-LOG.md](TEST-LOG.md) |
 | Next | **[The review of v0.4.2](superpowers/specs/2026-12-27-review-brief.md), a session of its own (Fable)**: find, prove, report, change nothing. Then [game saves](#1-game-saves-v043), with [the short log](#2-a-short-log-in-every-release-from-the-next-on). [What the push left](#the-push) |
 
+## First: what the last session left open
+
+**No flashing for now** (the user, 2026-12-27: "no more flashing cart for now"): no flash, and don't ask for one, until the user brings it up. Both carts have v0.4.2.
+
+**One push waits for one test.** The user, 2026-12-27: "yes, push the docs and update the release page", asked and answered for when the `video` suite has passed on the published v0.4.2 (it was left out before the release).
+
+1. `.superpowers/fw042/video.txt` ends with `video: 0 unexpected result(s) in 117 runs`: passed. If it only says that it waits, the session was closed before its turn: run it again (it waits for the bench by itself, about 5 minutes then):
+   `python -u tests/bench.py video --uf2 .superpowers/fw042/a8_pico_cart-v0.4.2.uf2 --map .superpowers/fw042/a8_pico_cart.elf.map --runs .superpowers/fw042/runs.txt --hosts ../A8PicoCart-release/.superpowers/bench-hosts.json > .superpowers/fw042/video.txt 2>&1`
+2. Passed: its result into [TEST-LOG.md](TEST-LOG.md) (v0.4.2's first lines), this section away but for the flashing, commit, then `git push origin fu9000:main` (documents only: check with `git diff --stat origin/main..HEAD`) and
+   `~/bin/gh.exe release edit v0.4.2 -R grimmaceil/A8PicoCart-Fu-9000 --notes-file .superpowers/fw042/release2.md`.
+3. Not passed: no push; tell the user what failed.
+
+Then [the review](superpowers/specs/2026-12-27-review-brief.md), in a Fable session.
+
 ## The push
 
 Done 2026-12-27: `main`, the tag `v0.4.2`, and the release with the UF2, `LICENSE` and `NOTICE` (its section 8 lists every licence text and
@@ -160,7 +174,7 @@ and Remember since 2026-12-01.
 - **Releases keep a short log** (2026-12-26; before it, 2026-12-25, all logs were to go, and v0.4.1 and v0.4.2 have none): [what it holds](#2-a-short-log-in-every-release-from-the-next-on).
 - **Music (2026-12-25):** all popular 8- and 16-bit formats, the computers' first; **no 68000 on the cart**, only the sound chip is emulated (SNDH by the PC
   converter). **The sixth picture is a surprise: never tell or show the user what it is.**
-- **Ask before every flash**, each time; never leave a script waiting for the cart. The
+- **No flashing for now** (2026-12-27), until they bring it up. After that: **ask before every flash**, each time; never leave a script waiting for the cart. The
   user flashes from other projects too.
 - **Choose for the user:** what the cart can tell by itself, it does (a 2600 game's
   board); a list only where it can't, the suggestion first, then the most common.
@@ -197,7 +211,7 @@ and Remember since 2026-12-01.
 
 ## The carts
 
-All three have the drive name `A8-PICOCART`. **A new yes for every flash**; the files may be moved off and on freely.
+All three have the drive name `A8-PICOCART`. **No flashing for now (2026-12-27); later a new yes for every flash**; the files may be moved off and on freely.
 
 | Cart | State |
 |---|---|
