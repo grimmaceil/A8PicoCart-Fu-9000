@@ -80,6 +80,9 @@ over the button. Written in the menu only, never while something runs. The manua
 
 ### 4. Small ones
 
+**Emulation runs on hal9000, not on this PC** (the user, 2026-12-27; for agents too, whatever an older brief says; the bench is free when `runs.log` has no open run). The lockstep is set up there: WSL `Ubuntu`,
+`~/lockstep/root` (this PC's paths below it: node, `tests/sim`, the diag repo's `tools`, `.superpowers/ram16/run16` with its images and v0.4.1.3/4); `scp` files to `hal9000:C:/atari-bench/cart/lockstep/`, start with `ssh hal9000 "wsl -d Ubuntu -- bash SCRIPT"`; how: `.superpowers/ram16/halsetup.sh`, `halrun.sh`. 12 at once.
+
 **A 16K 800 went to the Memo Pad at power-on** (the user, 2026-12-26, with two of three cards out; in every version so far): the OS looks for a cartridge right after clearing the RAM, 135 ms after its 6502 starts
 with 16K (265 with 32K, 329 with 48K), so ~173 ms after power-on; the menu came at 208, as the cart measured the bus until 200. **Now 100 (`MEASURE_SETTLE_MS`), menu at ~108**: v0.4.1.4, `.superpowers/a5200-build/run/v0414.uf2`,
 md5 `b0e0c76a7b607742b8f88265bbeb80cd`, needs a flash. In every power-on on record (71 on the 800, 38 on an XL/XE, those within 1 cycle) the first measurement, at 13 ms, was already the last one's. Seen in an emulated 800 too, and that RESET at the Memo Pad brings the menu (a warm start looks again).
