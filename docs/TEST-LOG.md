@@ -22,7 +22,7 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
 ## v0.4.2: Atari 5200 games, a start with 16K
 
 **The release, 2026-12-27:** md5 `b8a1849274ac7b50867f17c13af701df`, v0.4.1.5 but for its name (the maps: 2,588 of 2,589 input sections the same size, the other is the name). Gates as v0.4.1.5's; six simulated power-ons pass.
-Its suites: Altirra 212 cases on hal9000, 0 failures (on v0.4.1.5's tree: the same menu ROM and tests); simulator 534 runs, 0 unexpected; unit suite rc 0. **`video` was left out before the release** (gate 5: the consoles' games, the music and the clips share `session.c` with the 5200); queued on the published UF2 2026-12-27, v0.4.1's 117 runs: `.superpowers/fw042/video.txt`. On carts 2 and 3 since 2026-12-27; **the user, the same day: "v0.4.2 is good", "All 5200 games work"** (the 25 on cart 3, cart 2's twelve among them), on the 800 with 16K and the 800XL.
+Its suites: Altirra 212 cases on hal9000, 0 failures (on v0.4.1.5's tree: the same menu ROM and tests); simulator 534 runs, 0 unexpected; unit suite rc 0. **`video` was left out before the release** (gate 5: the consoles' games, the music and the clips share `session.c` with the 5200); run on the published UF2 2026-12-27 (13:41, after the release): v0.4.1's 117 runs, 0 unexpected: `.superpowers/fw042/video.txt`. **The review of v0.4.2, the same day: [nine faults](superpowers/specs/2026-12-27-review-findings.md), nothing mended yet.** On carts 2 and 3 since 2026-12-27; **the user, the same day: "v0.4.2 is good", "All 5200 games work"** (the 25 on cart 3, cart 2's twelve among them), on the 800 with 16K and the 800XL.
 
 | Build | md5 | What the user saw |
 |---|---|---|

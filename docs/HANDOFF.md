@@ -8,21 +8,18 @@
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-27** as `main`, tag and release `v0.4.2`, on the user's word |
 | The release | **v0.4.2**, firmware commit `55f266f`, UF2 `firmware/a8_pico_cart-v0.4.2-b8a18492.uf2` (md5 `b8a1849274ac7b50867f17c13af701df`): Atari 5200 games, the start with 16K, the loader's screen. It is v0.4.1.5 but for its name (2,588 of the 2,589 input sections the same size, the other is the name). The one before: tag `v0.4.1` |
 | Tested | **On the user's Atari: the 5200 games (v0.4.1.3, 2026-12-26), the 800 with 16K (v0.4.1.5, 2026-12-27: "it works with only 16kb now"): settled.** **v0.4.2 itself, on carts 2 and 3: "v0.4.2 is good", "All 5200 games work", on the 800 with 16K and the 800XL (the user, 2026-12-27): settled.** v0.4.1 and v0.4: settled. The suites: [TEST-LOG.md](TEST-LOG.md) |
-| Next | **[The review of v0.4.2](superpowers/specs/2026-12-27-review-brief.md), a session of its own (Fable)**: find, prove, report, change nothing. Then [game saves](#1-game-saves-v043), with [the short log](#2-a-short-log-in-every-release-from-the-next-on). [What the push left](#the-push) |
+| Next | **The review of v0.4.2 is done** (2026-12-27): [nine faults, what can go, the documents](superpowers/specs/2026-12-27-review-findings.md); nothing is mended. **The user says what is mended** ([the questions](#questions-for-the-user), 5 to 7). Then [game saves](#1-game-saves-v043), with [the short log](#2-a-short-log-in-every-release-from-the-next-on). [What the push left](#the-push) |
 
 ## First: what the last session left open
 
 **No flashing for now** (the user, 2026-12-27: "no more flashing cart for now"): no flash, and don't ask for one, until the user brings it up. Both carts have v0.4.2.
 
-**One push waits for one test.** The user, 2026-12-27: "yes, push the docs and update the release page", asked and answered for when the `video` suite has passed on the published v0.4.2 (it was left out before the release).
+**One push waits for the user's word.** The user, 2026-12-27: "yes, push the docs and update the release page", asked and answered for when the `video` suite has passed on the published v0.4.2. **It has passed** (13:41, the queued run: `video: 0 unexpected result(s) in 117 runs`, `.superpowers/fw042/video.txt`; in [TEST-LOG.md](TEST-LOG.md)). The review session was told "no push", so it is still to do, and it would now carry the review's findings too (a public page that lists nine faults of the release): ask first.
 
-1. `.superpowers/fw042/video.txt` ends with `video: 0 unexpected result(s) in 117 runs`: passed. If it only says that it waits, the session was closed before its turn: run it again (it waits for the bench by itself, about 5 minutes then):
-   `python -u tests/bench.py video --uf2 .superpowers/fw042/a8_pico_cart-v0.4.2.uf2 --map .superpowers/fw042/a8_pico_cart.elf.map --runs .superpowers/fw042/runs.txt --hosts ../A8PicoCart-release/.superpowers/bench-hosts.json > .superpowers/fw042/video.txt 2>&1`
-2. Passed: its result into [TEST-LOG.md](TEST-LOG.md) (v0.4.2's first lines), this section away but for the flashing, commit, then `git push origin fu9000:main` (documents only: check with `git diff --stat origin/main..HEAD`) and
+1. `git push origin fu9000:main` (documents only: check with `git diff --stat origin/main..HEAD`) and
    `~/bin/gh.exe release edit v0.4.2 -R grimmaceil/A8PicoCart-Fu-9000 --notes-file .superpowers/fw042/release2.md`.
-3. Not passed: no push; tell the user what failed.
 
-Then [the review](superpowers/specs/2026-12-27-review-brief.md), in a Fable session.
+**The review found nine faults in v0.4.2, none mended** ([the findings](superpowers/specs/2026-12-27-review-findings.md); proofs in `.superpowers/review042/`). The three that matter: a register write that reaches the chip as 0 (27 of the 71 5200 games, every machine: 1 line); RESET on a 400/800 hangs the machine in 10 games (1 line in core 1's loop, or 2 in `chuse()` at a cost); a 5200 game is started with a cartridge in the 800's right slot (2 lines). All mends together are 15 lines; a build with them is v0.4.2.1 and needs the gates, the lockstep's RESET cases (`.superpowers/review042/lockstep-a/`: `run42.sh`, on hal9000 in `~/review042a`) and, with 1.2's first way, `critical_path.py`.
 
 ## The push
 
@@ -110,6 +107,9 @@ Saved up while they are away; ask them together when they are at the PC.
 2. One clock for the whole cart: is [the design](superpowers/specs/2026-12-24-one-clock-design.md) right?
 3. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And does v0.4.2 start on the 800 with 48K (the README and the release page say "no report yet")?
 4. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari; the release page and the manual say so and change with the answer.
+5. The review's nine faults ([the findings](superpowers/specs/2026-12-27-review-findings.md), section 1): mend all? For 1.2 (RESET on a 400/800 in 10 games) which way: one line in core 1's loop (no window lost; the cycle count again), or `chuse()` keeps off 1K (Castle Crisis loses a character set in 73,572 of 240,000 fields)? For 1.4: the RAM filled only once a session?
+6. RealSports Baseball reads no controls for up to a third of a second while it talks (findings, section 2): the chores in any line of the blank (2 lines, tried on the PC only), or leave it?
+7. What can go (findings, section 5): the USB serial `F` and `T` flash tests (6,785 bytes), `?`, the XL/XE's bus scan (1,060 bytes of the menu's RAM set): keep or drop? And the rest of that section: all of it, in one build?
 
 **Sessions start in `source\A8PicoCart-NES`:** the user's remote can't change folders. That folder's `CLAUDE.md` points here; every command begins with
 a `cd` to this folder.
