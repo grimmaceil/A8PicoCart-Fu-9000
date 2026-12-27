@@ -2,7 +2,7 @@
 
 Asked: a check for XEX; does a cartridge matter at all; could the Pico emulate the start and see whether the missing RAM is used. No firmware was changed.
 
-**Recommendation: read the file's load addresses (XEX only). No emulation, no check for cartridges.**
+**Recommendation: read the file's load addresses (XEX only). No emulation. A cartridge is safe from 32K on; with 16K a few fail and nothing in the file says so: a line in the manual.**
 
 ## What was run
 
@@ -20,7 +20,8 @@ Asked: a check for XEX; does a cartridge matter at all; could the Pico emulate t
 
 "That run" = the same picture in the first 20 s; a later level may still need the RAM. So it has to be a warning with "start anyway", never a refusal.
 
-**Cartridges: 209 of 209 run the same with 32K, 207 with 16K** (not Desert Falcon, not Prince of Persia as a MegaCart). The emulation would warn of 37 that run, nearly all our own diagnostics, which test the RAM.
+**Cartridges: 209 of 209 run the same with 32K, 207 with 16K** (not Desert Falcon, not Prince of Persia as a MegaCart). **And four more, tried after this count: the CAR versions (type 12) of Kooky Diver, Kooky Klimber, Robot Dungeon 2121 and Sokoban 2021: they copy 16K of
+themselves to $4000-$7FFF, run with 32K and jam with 16K.** Such conversions are the case where a cartridge does need RAM. The emulation would warn of 37 that run, nearly all our own diagnostics, which test the RAM.
 
 ## What each costs
 
