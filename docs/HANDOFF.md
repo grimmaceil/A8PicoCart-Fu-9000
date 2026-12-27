@@ -7,7 +7,7 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-27** as `main`, tag and release `v0.4.2`, on the user's word |
 | The release | **v0.4.2**, firmware commit `55f266f`, UF2 `firmware/a8_pico_cart-v0.4.2-b8a18492.uf2` (md5 `b8a1849274ac7b50867f17c13af701df`): Atari 5200 games, the start with 16K, the loader's screen. It is v0.4.1.5 but for its name (2,588 of the 2,589 input sections the same size, the other is the name). The one before: tag `v0.4.1` |
-| Tested | **On the user's Atari: the 5200 games (v0.4.1.3, 2026-12-26), the 800 with 16K (v0.4.1.5, 2026-12-27: "it works with only 16kb now"): settled.** **v0.4.2 itself, on carts 2 and 3: "v0.4.2 is good", "All 5200 games work" (the user, 2026-12-27; which machines: not said): settled.** v0.4.1 and v0.4: settled. The suites: [TEST-LOG.md](TEST-LOG.md) |
+| Tested | **On the user's Atari: the 5200 games (v0.4.1.3, 2026-12-26), the 800 with 16K (v0.4.1.5, 2026-12-27: "it works with only 16kb now"): settled.** **v0.4.2 itself, on carts 2 and 3: "v0.4.2 is good", "All 5200 games work", on the 800 with 16K and the 800XL (the user, 2026-12-27): settled.** v0.4.1 and v0.4: settled. The suites: [TEST-LOG.md](TEST-LOG.md) |
 | Next | **[The review of v0.4.2](superpowers/specs/2026-12-27-review-brief.md), a session of its own (Fable)**: find, prove, report, change nothing. Then [game saves](#1-game-saves-v043), with [the short log](#2-a-short-log-in-every-release-from-the-next-on). [What the push left](#the-push) |
 
 ## The push
@@ -94,7 +94,7 @@ Saved up while they are away; ask them together when they are at the PC.
 
 1. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 2. One clock for the whole cart: is [the design](superpowers/specs/2026-12-24-one-clock-design.md) right?
-3. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And was v0.4.2 on the 800 with 48K and on the 800XL (the README and the release page say "not on a real one yet")?
+3. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And does v0.4.2 start on the 800 with 48K (the README and the release page say "no report yet")?
 4. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari; the release page and the manual say so and change with the answer.
 
 **Sessions start in `source\A8PicoCart-NES`:** the user's remote can't change folders. That folder's `CLAUDE.md` points here; every command begins with

@@ -25,8 +25,8 @@ all a reviewer needs beside [the hand-off](../../HANDOFF.md); read that first (r
 | `FW/session.c`, `memmap_custom.ld` | shared with every console, the music and the videos: the arena from its start on, the set `.ov_a52` in the games' slot |
 | `A8PicoCart.asm`, `BASICOff`; `atari_cart.c`, `MEASURE_SETTLE_MS` | the 16K fixes: every XEX and tape, every power-on |
 
-**Never tested, in no simulation and by nobody on record:** RESET and the cart's button during a 5200 game; NES, Game Boy, 2600, Master System and music on a machine with 16K; the picture of a video and a 5200 game there
-(they run, nobody looked); a CAR 5200 file named `.BIN` or `.ROM` from the menu; a PAL machine with a 5200 game.
+**Never tested, in no simulation and by nobody on record:** RESET and the cart's button during a 5200 game; NES, Game Boy, 2600, Master System and music on a machine with 16K; the picture of a video there
+(it runs, nobody looked); a CAR 5200 file named `.BIN` or `.ROM` from the menu; a PAL machine with a 5200 game.
 
 **Looked at already, no fault:** the path in `own_bios` (32 bytes: the short name always fits); `emulate_atr400_ras`, the one name `engine_identity` calls DIFF against v0.4.1 (three stack slots changed places, 272
 lines and 61 cycles as before).
@@ -34,7 +34,7 @@ lines and 61 cycles as before).
 ## Not findings
 
 What the hand-off lists as settled, shelved or decided: the clock (214.3 / 107.1), the 2600's sound, Ali Baba, the open licence points, 8K machines, saves, the missing short log, the XEX memory warning.
-And what the user's machines showed working, all 25 games of the 5200 on the carts among it: their result stands above any emulator's.
+And what the user's machines showed working, all 25 games of the 5200 on the carts among it (the 800 with 16K, the 800XL): their result stands above any emulator's.
 **The music player's sixth picture is a surprise: not a word about it to the user, in the report either.**
 
 ## How to check

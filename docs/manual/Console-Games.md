@@ -87,7 +87,7 @@ A 5200 has the Atari computer's own chips at other addresses, so nothing is conv
 
 - **Files:** `.A52`, of 4K, 8K, 16K (one chip or two: the cart finds out), 32K and Bounty Bob Strikes Back's 40K; and a file
   with a CAR header of type 4, 6, 7, 16, 19 or 20, whatever its name. A dump without a header is known only by `.A52`: rename a `.BIN`.
-- **All 71 games tried** run on a PC as in the atari800 emulator; 25 have been played on a real Atari, and all of them work. Known to differ: in Montezuma's
+- **All 71 games tried** run on a PC as in the atari800 emulator; 25 have been played on an 800 with 16K and an 800XL, and all of them work. Known to differ: in Montezuma's
   Revenge a few characters move a moment late.
 - **The BIOS** is Altirra's, in the firmware. Two homebrews, Castle Blast and Koffi, need Atari's own: put it, a file of
   2,048 bytes, in a folder `/5200-ROM` on the drive.

@@ -256,8 +256,8 @@ keys, which cartridges play, and **whose work the emulators are, with links:
 
 **v0.4.2** on the user's Atari, 2026-12-27: "v0.4.2 is good". Before it, as its test builds (the last one, v0.4.1.5, is the same firmware but for its
 name): on an 800 with only 16K it starts at power-on: "it works with only 16kb now". Atari 5200 games: "All 5200 games work", 25 of them,
-with joystick, paddles and a CX22 trak-ball. The change that lets 16K start is in every machine's power-on: with 48K and on an XL/XE
-it has passed in simulation, not on a real one yet. On a PC all 71 games tried run as in the atari800 emulator, in 99.7 % of the pictures to the pixel.
+on the 800 with 16K and on the 800XL, with joystick, paddles and a CX22 trak-ball. The change that lets 16K start is in every machine's power-on:
+the 800XL starts with it too; an 800 with 48K has in simulation, no report from a real one yet. On a PC all 71 games tried run as in the atari800 emulator, in 99.7 % of the pictures to the pixel.
 Its simulated sessions of cartridges (534), and the 212 Altirra cases, pass.
 
 **v0.4.1** on the user's Atari, 2026-12-26, with 126 tunes on the cart (no `.MP3` or `.AY` among them): "Everything seems to
