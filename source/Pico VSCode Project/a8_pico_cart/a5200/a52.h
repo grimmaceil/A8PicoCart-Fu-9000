@@ -32,7 +32,8 @@ typedef struct {
 	/* the stream */
 	u8 *o, *oe; int oc, sx, wm; s16 rv[3]; ev_t ev[NEV]; u8 en, car;
 	u32 P[4][8];			/* a line's playfield, a bit a colour clock from HPOS 32: PF0-PF3 */
-	u8 all;					/* 1: the next field sends every register (START, RESET) */
+	u8 all;					/* 1: the next field sends every register (START, RESET, a pause) */
+	u8 mute;				/* 1: a pause's field: the volumes 0 */
 	u8 state, banked;		/* Bounty Bob's banks: which are in; 1: the game has them */
 } a52_t;
 extern a52_t S;

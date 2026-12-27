@@ -8,7 +8,7 @@
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-26** as `main`, tag and release `v0.4.1`, on the user's word |
 | The release | **v0.4.1**, firmware commit `2977881`, UF2 `firmware/a8_pico_cart-v0.4.1-9227d75b.uf2` (md5 `9227d75bce864ccfbbd56f78a639d500`): the music player, no logs, no RETURN prompt. The one before: tag `v0.4` |
 | Tested | **v0.4.1 by the user, 2026-12-26: "Everything seems to work fine"** (which machine: not said). v0.4 on the 800 and the 800XL, 2026-12-25, bank 3's RAM too: settled. The suites: [TEST-LOG.md](TEST-LOG.md) |
-| Next | [Atari 5200 games](#1-atari-5200-games): v0.4.1.1 is on cart 2, waits for the user's look at ten games (and the four stills on cart 3); then [game saves](#2-game-saves-v042). [What the push left](#the-push) |
+| Next | [Atari 5200 games](#1-atari-5200-games): v0.4.1.1 is on cart 2, waits for the user's look at ten games (and the four stills on cart 3); v0.4.1.2 (`P`, `S`, SPACE there too) is built, waits for a flash on the user's word; then [game saves](#2-game-saves-v042). [What the push left](#the-push) |
 
 ## The push
 
@@ -35,13 +35,16 @@ GTIA, ANTIC and POKEY write at the game's cycle from a stream at $BE00, and ANTI
 `.superpowers/sdd/2026-12-25-a5200/`.
 
 **Written, built and flashed, 2026-12-26 (steps 2 to 5): v0.4.1.1 (commit `9194afa`, md5 `b3eae5464a7843cef87c7c76c9a35b43`) on cart 2, on the user's word. No word from a real Atari yet.** `.A52` and the 5200's `.CAR` types start from the menu. START, SELECT = PAUSE, OPTION = RESET, 0-9, `*`, `#` as
-`+` or SHIFT-3; the second button SHIFT or a Joy2B+'s; ESC = menu. Files: `a8_pico_cart/a5200/` (core, opening, controllers), `a5player.asm`, `cart_engines.h` `emulate_a52`, `session.c`. Proof so far:
+`+` or SHIFT-3; the second button SHIFT or a Joy2B+'s; ESC = menu. **Since v0.4.1.2 (not on a cart yet)** `P` pauses, `S` changes the ports over and SPACE is player 2's second button, as in the other consoles. Files: `a8_pico_cart/a5200/` (core, opening, controllers), `a5player.asm`, `cart_engines.h` `emulate_a52`, `session.c`. Proof so far:
 
 - **Against atari800,** all 71 of the user's games, two player scripts of 9,000 fields: 99.71 and 99.67 % of the fields the same (Montezuma's Revenge 81-84 %, `68` 98 %, all others over 99 %); all 71 open
   with atari800's memory; as M0+ code the PC's bytes in all 71, a mean of 3.4 ms a field, Bounty Bob's worst 13.7 of 16.7.
 - **The whole cart in the simulator** (the real OS, both Pico cores, `.superpowers/a5200-build/ls.sh`), 800 and 800XL: every field 262 lines, every byte ANTIC and the 6502 took the PC's; ESC brings the
   menu back. It found one fault, cured: a 400/800's S4 and S5 come with RD4/RD5 low too, and core 1 answered them while the player fills the RAM under the window.
 - `tests/test_a52.c`, a made-up game, is in the suite. **Not run in the simulator: RESET and the cart's button in a game** (it presses neither).
+- **`P`, 2026-12-26, all 71 games:** after 14 pauses each the RAM and the pc of every field are those of a run without one (`pq.sh`); the held field, shown three times in atari800's 800, is the same picture each time and
+  silent (`hold.sh`; Dreadnaught Factor: once 28 pixels between the first show and the rest). In the simulator, 800 and 800XL, Montezuma's Revenge: 18 fields the same, volumes 15/14 to 0 and back, all 262 lines (`hz.py`).
+  The build: `.superpowers/a5200-build/run/v0412.uf2`, md5 `8cc5a9b848714534263ae01c776d0cb1`. The suite: rc 0.
 
 1. **First, stills on the real machines, no flash:** four ordinary `.car` files, on cart 3 in `\1 TEST\5200`; how each must look: `.superpowers/sdd/2026-12-25-a5200/stills/*.png`. **No word on them from the user yet.** Colours or players at another place in a line, or jumping, end the idea.
 2. **Cart 2's `\5200`, ten games, for the user to try:** Pac-Man, Centipede, River Raid, Kaboom! (a paddle or a stick), Galaxian, Missile Command, James Bond, Keystone Kapers, Bounty Bob (banks), Space Invaders;

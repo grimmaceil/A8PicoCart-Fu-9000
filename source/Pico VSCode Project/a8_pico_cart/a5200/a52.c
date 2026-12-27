@@ -244,7 +244,7 @@ static void NOINL io_wr(u32 a, u32 v)
 		r = 48 + (a & 15);
 		switch (r) {
 		case 48: case 50: case 52: case 54: S.audf[(r - 48) >> 1] = v; counters(); break;
-		case 49: case 51: case 53: case 55: break;
+		case 49: case 51: case 53: case 55: if (S.mute) { S.last_[r] = v; add(r, v & 0xF0); return; } break;
 		case 56: S.audctl = v; counters(); break;
 		case 57: memcpy(S.div, S.dmax, sizeof S.div); add(r, v); return;
 		case 58: S.skstat |= 0xE0; return;
@@ -256,12 +256,12 @@ static void NOINL io_wr(u32 a, u32 v)
 	if (S.last_[r] != v) S.last_[r] = v, add(r, v);
 }
 /* every register once, in the lines before the picture (252 cycles; the game's own writes there come late): at the start and after a RESET the chips have the OS's
-   values, and the stream carries only what changes. Not here: VDELAY (ours), what START sets for good (CONSOL, NMIEN, the list, the players' page), CHBASE (each field's) */
+   values, and the stream carries only what changes. A pause's field, shown again and again, is whole by it: it needs nothing of the field before. Not here: VDELAY (ours), what START sets for good (CONSOL, NMIEN, the list, the players' page), CHBASE (each field's) */
 static void NOINL all(void)
 {
 	static const u32 regs[2] = { 0x2FFFFFFF, 0x81FF0033 };
 	for (int r = 0; r < 64; r++) if (regs[r >> 5] >> (r & 31) & 1) { int a = REGA(r); if (S.oe - S.o < 24) hop();
-		EM(0xA9); EM(r - 13u < 5 ? S.graf[r - 13] : S.last_[r]); EM(0x8D); EM(a); EM(a >> 8); S.sx += 6; }
+		EM(0xA9); EM(r - 13u < 5 ? S.graf[r - 13] : S.mute && (r & 57) == 49 ? S.last_[r] & 0xF0 : S.last_[r]); EM(0x8D); EM(a); EM(a >> 8); S.sx += 6; }
 	S.rv[0] = -1; S.all = 0;
 }
 /* ---- a field ---- */
@@ -344,6 +344,7 @@ void NOINL a52_field(fld_t *f)
 	S.f = f; S.lp = f->win; S.sp = f->win + 0x800; S.chtop = WINSZ; memset(S.chs, 0, 64); S.lmsok = 0; S.chore = 0; S.oc = 0; S.o = f->str; S.oe = S.o + 256;
 	S.line = 0; S.m = &ident; S.xj = 0; S.nojvb = 1; S.vflag = 0; S.en = S.car = 0;
 	S.ev[0].x = 9 + 6; S.ev[0].r = 41; S.ev[0].v = 0xE0; S.en = 1; S.chp = &S.ev[0].v;		/* the new window's CHBASE */
+	if (S.all) S.rv[1] = S.rv[2] = -1;
 	if (S.rv[1] < 0) { EM(0xA2); EM(0); S.sx += 2; S.rv[1] = 0; }	/* X known: STA abs,X is the one way to a single cycle more */
 	if (S.all) all();
 	do blank(); while (S.line < 8);

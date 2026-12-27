@@ -15,7 +15,7 @@ extern u8 __a52_start[], __a52_end[];
 static fld_t fl[2];
 fld_t *volatile a52_f; volatile u8 a52_raw[16];
 static u16 list[(40960 + 16) / 512 + 1]; static uintptr_t base; static u32 bank0;
-static vpad_t pad[2]; static int key0; static u8 flip, top0, posn, pdl; static int px, py;
+static vpad_t pad[2]; static int key0; static u8 kd, flip, top0, posn, pdl; static int px, py;
 
 static void rd(u8 *d, u32 at, u32 n)	/* the file's bytes, straight from flash */
 {
@@ -81,26 +81,39 @@ const char *a52_open(const uint16_t *l, uintptr_t b, uint32_t size)
 	return 0;
 }
 
+/* a key newly down (0xFF: none), and what every console's keys do at once: S changes the two ports over, P is the pause's */
+static int key(void)
+{
+	int q = a52_raw[RAW_SKSTAT] & 4 ? 0xFF : a52_raw[RAW_KBCODE] & 0x3F, k = q != kd ? q : 0xFF;
+	kd = q;
+	if (k == 0x3E) vpad_set(k, pad), pdl = 0;		/* (the other port may have a stick) */
+	if (k == 0x0A) S.mute ^= 1;
+	return k;
+}
+
 /* The Atari's controllers as the 5200's, once a field; 1: ESC. A stick is one of three places of a pot (6, 114, 220); four games take the pots as a
-   place to go to: there a paddle goes straight through and a stick walks */
+   place to go to: there a paddle goes straight through and a stick walks. The keypad and the top button are those of the controller the game has selected (CONSOL's bits 0-1,
+   set in its VBI for the field to come): SHIFT is controller 1's, SPACE 2's */
 static int inputs(void)
 {
-	static const u8 keys[13][2] = { {0x1F,0x3F}, {0x1E,0x3D}, {0x1A,0x3B}, {0x18,0x37}, {0x1D,0x35}, {0x1B,0x33}, {0x33,0x2F}, {0x35,0x2D}, {0x30,0x2B}, {0x32,0x25}, {0x07,0x27}, {0x06,0x23} };	/* 1-9, 0, *, + for # */
+	static const u8 keys[12][2] = { {0x1F,0x3F}, {0x1E,0x3D}, {0x1A,0x3B}, {0x18,0x37}, {0x1D,0x35}, {0x1B,0x33}, {0x33,0x2F}, {0x35,0x2D}, {0x30,0x2B}, {0x32,0x25}, {0x07,0x27}, {0x06,0x23} };	/* 1-9, 0, *, + for # */
 	static const u8 way[4] = { 114, 6, 220, 114 }; static const int16_t none[4];
 	u8 r[RAW_REGS]; int k = -1;
 	for (int i = 0; i < RAW_REGS; i++) r[i] = a52_raw[i];
+	if (key() == 0x1C) return 1;
+	if (pad[0].sw) vpad_ports(r);
 	vpad_scan(r, none, pad);
 	for (int i = 0; i < 2; i++) { int b = pad[i].b, j = i ^ flip; S.trig[j] = !(b & 1); S.pot[2 * j] = way[b >> 6]; S.pot[2 * j + 1] = way[b >> 4 & 3]; }
-	int b = pad[0].b, top = b >> 1 & 1;
+	int b = pad[0].b, sel = ~S.conmask & 3, top = sel < 2 && pad[sel ^ flip].b & 2;
 	if (posn) {
 		if (r[RAW_POT0] > 8 && r[RAW_POT0] < 220) pdl = 1;		/* (a Joy2B+ reads 0-2 or 228) */
-		if (pdl) px = 228 - r[RAW_POT0], S.trig[0] = !(b >> 6), top = 0;	/* a paddle's button is a stick's left or right */
+		if (pdl) px = 228 - r[RAW_POT0], S.trig[0] = !(b >> 6), top &= sel;	/* a paddle's button is a stick's left or right */
 		else px += ((b >> 7) - (b >> 6 & 1)) * 4, py += ((b >> 5 & 1) - (b >> 4 & 1)) * 4;
 		px = px < 6 ? 6 : px > 220 ? 220 : px; py = py < 6 ? 6 : py > 220 ? 220 : py; S.pot[0] = px; S.pot[1] = py; }
 	int c = r[RAW_CONSOL];
 	if (!(c & 1)) k = 0x39; else if (!(c & 2)) k = 0x31; else if (!(c & 4)) k = 0x29;	/* START, SELECT = PAUSE, OPTION = RESET */
-	else if (!(r[RAW_SKSTAT] & 4)) { int q = r[RAW_KBCODE] & 0x3F; if (q == 0x1C) return 1;
-		for (int i = 0; i < 12; i++) if (keys[i][0] == q) k = keys[i][1];
+	else if (kd != 0xFF) {
+		for (int i = 0; i < 12; i++) if (keys[i][0] == kd) k = keys[i][1];
 		if ((r[RAW_KBCODE] & 0x7F) == 0x5A) k = 0x23, top = 0; }		/* SHIFT 3 */
 	/* the keypad and the top button, POKEY's side (atari800's input.c is the model): a key held is a new one every field, its bit 5 (a line that
 	   isn't connected) in turn 1 and 0 */
@@ -117,15 +130,21 @@ static int inputs(void)
 }
 
 /* until the menu has the 6502 again. A field is made while core 1 shows the other, and handed over by the other's next; core 1's take of it (a52_f)
-   frees that one. Late: the old field is shown again, whole */
+   frees that one. Late: the old field is shown again, whole. That is the pause too (P, as in every console: a quarter of the games
+   do nothing on the controller's PAUSE, SELECT here): one more field, with every register and no volume, stays until P or ESC. It must be one that reads
+   the Atari's inputs, or the P would never be seen (a game's own writes may take those lines: then the next); the last of them, POT3, ends a field */
 void a52_main(void)
 {
 	for (u32 n = 1; ; n++) {
-		fld_t *f = &fl[n & 1];
+		fld_t *f = &fl[n & 1]; int end = 0;
 		while (a52_f == f && !vid_quit_req) __wfe();
+		if (S.mute) { S.all = 1;						/* (the game's volumes again, if it goes on) */
+			while (S.mute && S.chore == NCHORE && !end && !vid_quit_req) {
+				a52_raw[RAW_POT0 + 3] = 0xFF; while (a52_raw[RAW_POT0 + 3] == 0xFF && !vid_quit_req) __wfe();
+				end = key() == 0x1C; } }
 		if (vid_quit_req) return;
 		if (a52_raw[10]) a52_raw[10] = 0, S.all = 1;	/* A5_GO */
-		int end = inputs();
+		end |= inputs(); S.all |= S.mute;
 		f->next = f; a52_field(f);
 		if (end) f->str[0] = 0x4C, f->str[1] = A5_GONE & 255, f->str[2] = A5_GONE >> 8;
 		__dmb(); fl[~n & 1].next = f;
