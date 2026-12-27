@@ -15,12 +15,12 @@ slot only (why: [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge
 1. **Put the firmware on the cart** (once, and for each new release):
    [USB Drive and Firmware](USB-Drive-and-Firmware.md#flashing). Coming from
    the original A8PicoCart firmware, v0.2.2, or any build before v0.2.23,
-   follow the [upgrade steps](USB-Drive-and-Firmware.md#upgrading-to-v041)
+   follow the [upgrade steps](USB-Drive-and-Firmware.md#upgrading-to-v042)
    instead.
 2. **Copy your files to `A8-PICOCART`** from the PC: `.CAR`, `.ROM` and
    `.BIN` (cartridges), `.XEX` (programs), `.ATR`, `.XFD` and `.ATX` (disks),
    `.CAS` (tapes), `.TXT` (text) and `.A8V` (videos), and [games of
-   other consoles](Console-Games.md): `.NES`, `.GB`, `.GBC`, `.A26` (or a 2600's `.BIN`) and `.SMS`, and [music](Music.md): `.SAP`, `.SID`, `.MOD`, `.MP3` and many more. You can make folders to sort them.
+   other consoles](Console-Games.md): `.A52`, `.NES`, `.GB`, `.GBC`, `.A26` (or a 2600's `.BIN`) and `.SMS`, and [music](Music.md): `.SAP`, `.SID`, `.MOD`, `.MP3` and many more. You can make folders to sort them.
 3. **Eject the drive** on the PC before unplugging the cable: the cart writes
    its file table a moment after the last copy.
 4. **Insert the cart with the Atari switched off.** On an XL or a 400/800,

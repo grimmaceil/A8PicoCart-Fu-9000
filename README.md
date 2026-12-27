@@ -14,6 +14,7 @@ a 400/800, and that was just the beginning:**
 | 13 December, v0.3 (released) | One cartridge engine for all machines: 64 types, 2K to 4 MB. The USB drive no longer damages files |
 | 25 December, v0.4 (released) | Cartridge files known by what is in them, with a list to pick from; programs to 4 MB, tapes in two parts, videos on NTSC and PAL; a drive that outlives a power cut. And [games of four other consoles](#games-of-other-consoles) |
 | 26 December, v0.4.1 (released) | [Music](#music): the Atari's own, C64, Amiga, Atari ST, Spectrum, PC and console tunes, and MP3, with pictures that move to them |
+| 27 December, v0.4.2 (released) | [Atari 5200 games](#games-of-other-consoles) in full colour; an Atari with 16K starts by itself |
 
 > **For the Atari, 400 to XE:** [64 cartridge types](#cartridges), 2K to 4 MB, 30 more than the
 > original; [disks, tapes and programs](#disks-tapes-and-programs); a printer, a text reader and
@@ -27,28 +28,23 @@ a 400/800, and that was just the beginning:**
 > follows below. Same PCB and purple Pico clone as the original: only the
 > firmware changes.
 >
-> **The release is v0.4.1** (2026-12-26):
-> [`firmware/a8_pico_cart-v0.4.1-9227d75b.uf2`](firmware/a8_pico_cart-v0.4.1-9227d75b.uf2),
-> md5 `9227d75bce864ccfbbd56f78a639d500`, the only firmware file in
+> **The release is v0.4.2** (2026-12-27):
+> [`firmware/a8_pico_cart-v0.4.2-b8a18492.uf2`](firmware/a8_pico_cart-v0.4.2-b8a18492.uf2),
+> md5 `b8a1849274ac7b50867f17c13af701df`, the only firmware file in
 > [firmware/](firmware/README.md) (older releases: the repository's tags).
-> New since v0.4:
+> New since v0.4.1:
+>
+> - **Atari 5200 games:** `.A52` files, and `.CAR` files of the 5200's types, in the 5200's own colours, with
+>   joystick, paddles or trak-ball ([keys](#games-of-other-consoles)).
+> - **A 400/800 with only 16K** starts the menu at power-on (it went to the Memo Pad).
+> - **Programs and tapes** show their screen on a machine with 16K, and with 32K when `K=48K` is off (it stayed black).
+>
+> New in v0.4.1, since v0.4:
 >
 > - **Music:** RETURN on a tune plays it, with pictures that move to it: `.SAP`, `.SID`, `.MOD`, `.MED`, `.YM`, `.PT3`, `.NSF`,
 >   `.SPC`, `.MP3` and [many more](#music).
 > - **Mr. Robot** starts without asking for RETURN, and the cart writes no log files any more.
 > - **Master System games:** hi-hats that were silent are heard.
->
-> New in v0.4, since v0.3:
->
-> - **Cartridges:** a file goes by its CAR header whatever its name, `.BIN` is listed, and a dump
->   without a header gets a list of the types of its size, the likeliest first. They run inside the
->   flash chip's limits now: the hardest memory test ran over an hour on each machine without an error.
-> - **Disks, tapes, programs:** Mr. Robot starts right on the 800 and the 800XL; tapes in two parts;
->   no wait for a tape's leader; programs to 4 MB.
-> - **Videos** on NTSC and PAL Ataris, with packed sound and hi-res grey; the cart's button brings the menu back.
-> - **The drive** isn't damaged by a power cut.
-> - **Games of four other consoles:** NES, Game Boy, Atari 2600 and Sega Master System
->   ([keys](#games-of-other-consoles)).
 >
 > Version by version: the [Changelog](#changelog).
 >
@@ -60,10 +56,10 @@ a 400/800, and that was just the beginning:**
 > **To flash:** cart out of the Atari, hold the Pico's BOOTSEL button while
 > plugging it into a PC by USB, and copy the UF2 to the `RPI-RP2` drive
 > that appears. The cart comes back as the `A8-PICOCART` drive: copy your
-> `.CAR`, `.ROM`, `.BIN`, `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files
-> the consoles' `.NES`, `.GB`, `.GBC`, `.A26` and `.SMS`, and your music there, in folders if you like, and eject it before unplugging. **Coming
+> `.CAR`, `.ROM`, `.BIN`, `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files,
+> the consoles' `.A52`, `.NES`, `.GB`, `.GBC`, `.A26` and `.SMS`, and your music there, in folders if you like, and eject it before unplugging. **Coming
 > from v0.2.2, from upstream's firmware or from any build before v0.2.23,
-> take the [upgrade steps](#upgrading-to-v041) instead:** the drive is made
+> take the [upgrade steps](#upgrading-to-v042) instead:** the drive is made
 > again once before the files go back. Full steps and the md5 check:
 > [firmware/README.md](firmware/README.md); how to use it: [Using the Fu
 > 9000 firmware](#using-the-fu-9000-firmware).
@@ -72,7 +68,7 @@ a 400/800, and that was just the beginning:**
 
 ![The menu after power-on, on an 800XL](images/manual/menu-root.png)
 
-Everything below is in v0.4.1 and not in the original
+Everything below is in v0.4.2 and not in the original
 A8PicoCart (upstream's last firmware, 2023-10-29).
 
 ### The Atari 400 and 800
@@ -202,7 +198,7 @@ Keys, every file type and what isn't played: [Music](docs/manual/Music.md).
 
 ### Games of other consoles
 
-`.NES`, `.GB`, `.GBC`, `.A26` (a 2600's `.BIN` and `.ROM` too) and `.SMS` files play from the menu
+`.A52` (Atari 5200), `.NES`, `.GB`, `.GBC`, `.A26` (a 2600's `.BIN` and `.ROM` too) and `.SMS` files play from the menu
 like the Atari's own, picture and sound, on every machine. The keys are the same in all of them:
 
 | Key | What it does |
@@ -210,10 +206,11 @@ like the Atari's own, picture and sound, on every machine. The keys are the same
 | `ESC` | Ends the game: the menu again |
 | `P` | Pause; `P` again goes on |
 | `S` | Swaps the two joystick ports, sticks and paddles alike: leave a joystick in one and paddles in the other, no plugging and unplugging |
-| START, SELECT | The console's Start (a 2600's RESET) and Select |
+| START, SELECT | The console's Start (a 2600's RESET) and Select (a 5200's PAUSE) |
+| `0`-`9` `*` `#`, OPTION | A 5200's keypad and RESET |
 | SHIFT, SPACE | The second button of player 1, of player 2 |
 
-The Atari 2600 plays in full colour, the others in grey; saves aren't kept. Each console's own
+The Atari 5200 and 2600 play in full colour, the others in grey; saves aren't kept. Each console's own
 keys, which cartridges play, and **whose work the emulators are, with links:
 [Games of Other Consoles](docs/manual/Console-Games.md)**.
 
@@ -234,7 +231,7 @@ keys, which cartridges play, and **whose work the emulators are, with links:
   full drive a write could land on another file's sector, without an
   error. The drive is now 30,600 sectors, and a write that finds no room
   fails with a write error on the PC. (This is why the drive must be made
-  again once when upgrading: [the steps](#upgrading-to-v041).)
+  again once when upgrading: [the steps](#upgrading-to-v042).)
 - A new drive gets the folders `/BASIC-ROM` and `/PRINTER`.
 
 ### Diagnostics
@@ -250,12 +247,18 @@ keys, which cartridges play, and **whose work the emulators are, with links:
 
 - The firmware runs in an RP2040 emulator against simulated XL/XE and
   400/800 buses (536 runs, and more that play videos and the consoles' games), the
-  disk, tape and cartridge modes in Altirra with the real OS ROMs (210 cases), plus unit tests; every
+  disk, tape and cartridge modes in Altirra with the real OS ROMs (212 cases), plus unit tests; every
   loop with timing is checked instruction by instruction against the build before. [tests/README.md](tests/README.md).
 - Where the project stands and what is open: [docs/HANDOFF.md](docs/HANDOFF.md). The record, every
   hardware result, the development guide: [docs/README.md](docs/README.md).
 
 ## What was tested
+
+**v0.4.2** on the user's Atari, 2026-12-26 and 27, as its test builds (the last one, v0.4.1.5, is the same firmware but for its
+name). On an 800 with only 16K it starts at power-on: "it works with only 16kb now". Atari 5200 games: "The 5200 games work", twelve of them,
+with joystick, paddles and a CX22 trak-ball. The change that lets 16K start is in every machine's power-on: with 48K and on an XL/XE
+it has passed in simulation, not on a real one yet. On a PC all 71 games tried run as in the atari800 emulator, in 99.7 % of the pictures to the pixel.
+Its simulated sessions of cartridges (534), and the 212 Altirra cases, pass.
 
 **v0.4.1** on the user's Atari, 2026-12-26, with 126 tunes on the cart (no `.MP3` or `.AY` among them): "Everything seems to
 work fine". Its simulated sessions, 117 of video and music and 532 of cartridges, and the 209 Altirra cases pass.
@@ -305,10 +308,9 @@ Each feature's last result, machine by machine: [docs/400-800-PORT.md](docs/400-
 
 ## Known issues and limits
 
-In v0.4.1:
+In v0.4.2:
 
-- **A 400/800 with only 16K** shows the Memo Pad at power-on instead of the menu: press the cart's button, then RESET. And a program or a tape
-  that writes on the system's own screen shows nothing there, as with 32K and `K=48K` off. Both fixed in the next version.
+- **An Atari with 8K** shows no menu: 16K is the least.
 - **Games for an XL/XE** don't run on a 400/800, from any cartridge: Flicky and Street Fighter II (sf2)
   use the RAM under the OS ROM, which a 400/800 doesn't have. **Prince of Persia needs 128K** (a 130XE or an
   upgraded XL/XE).
@@ -316,7 +318,7 @@ In v0.4.1:
   a cartridge on any Atari: use a real SIO device (SIO2PC, FujiNet, SDrive). Ali Baba and the Forty
   Thieves is one. Bruce Lee's protected `.ATX` stops part way. Disk by disk: [the survey](docs/atr-survey.md).
 - **Tapes:** turbo tapes are refused, and a program with a tape routine of its own can't load its second part.
-- **Games of other consoles:** a game's saves are lost at `ESC`; no light guns; only the 2600's are in colour.
+- **Games of other consoles:** a game's saves are lost at `ESC`; no light guns; only the 5200's and the 2600's are in colour.
   Some NES cartridges are refused (MMC5 among them), Klax shows one wrong line, and two
   Master System games stay black ([Games of Other Consoles](docs/manual/Console-Games.md)).
 - **Music:** [what isn't played](docs/manual/Music.md#the-files).
@@ -397,11 +399,11 @@ attribution list is under [Credits](#credits) below.
 
 ## Using the Fu 9000 firmware
 
-How to use what the fork adds, as of v0.4.1. The full manual, with every
+How to use what the fork adds, as of v0.4.2. The full manual, with every
 key, the screens and every message: [docs/manual/](docs/manual/README.md)
 (also as [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf)).
 
-### Upgrading to v0.4.1
+### Upgrading to v0.4.2
 
 From v0.2.2, from upstream's own firmware, or from any build before
 v0.2.23 (their drive has 30,716 sectors; v0.3's and later ones 30,600), the drive
@@ -410,7 +412,7 @@ must be made again once:
 1. **Copy everything off the cart's drive** to the PC. (A file the old
    drive already damaged stays damaged in the copy: take a file you doubt
    from its original.)
-2. **Flash** v0.4.1 ([firmware/README.md](firmware/README.md), "Flashing",
+2. **Flash** v0.4.2 ([firmware/README.md](firmware/README.md), "Flashing",
    steps 1-3; copy no files yet).
 3. **The flash reset:** with the cart in the Atari, hold fire on joystick 1
    while switching the Atari on, then press `R` at `Reset flash memory?`.
@@ -493,7 +495,7 @@ From v0.2.23 or later, flashing is enough: the files stay.
   picked, with no list.
 - **The drive** is 30,600 sectors from v0.2.23 (the fix for upstream's
   flash layer): after flashing over an older build it must be made again
-  once, by the [upgrade steps](#upgrading-to-v041). Until then a
+  once, by the [upgrade steps](#upgrading-to-v042). Until then a
   write that finds no room fails (a write error on the PC) and never lands
   on another file.
 - **A 400/800 with 32K gets 48K by itself.** If the menu finds no RAM at
@@ -654,6 +656,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * 25 Dec 2026 - (Fu 9000) v0.3.30 to v0.3.36: cartridges run at 214 MHz with the flash inside its limit, an hour of the hardest memory test without an error; the drive outlives a power cut; tapes in two parts, without the wait for a leader; Mr. Robot (an old ESC no longer pauses it, and a fast disk load leaves a program its deferred VBI); SPACE is player 2's button 2 and `S` swaps the joystick ports in the consoles' games.
 * 25 Dec 2026 - (Fu 9000) Release v0.4: v0.3.36 under its release name. NES, Game Boy, Atari 2600 and Master System games, and everything since v0.3 above.
 * 26 Dec 2026 - (Fu 9000) Release v0.4.1: a music player with pictures (SAP and the Atari trackers, SID, MOD, MED, AHX, HVL, S3M, XM, IT, YM, VGM, PT3, AY, VTX, NSF, GBS, SPC, MP3; SNDH through `tools/sndh2vgz` on a PC); Mr. Robot without the RETURN prompt; no log files; the Master System's fastest noise (hi-hats) heard.
+* 27 Dec 2026 - (Fu 9000) Release v0.4.2: Atari 5200 games (`.A52`, and `.CAR` of the 5200's types), played by the Atari's own ANTIC, GTIA and POKEY; the menu comes up by itself on a 400/800 with 16K; a program or a tape has its screen in RAM with 16K, and with 32K and `K=48K` off.
 
 ## Credits
 
@@ -664,6 +667,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * A8PicoCart Fu 9000 (this fork: Atari 400/800 support, the cartridge engine, disk drives, printer, text reader, videos, the consoles' sessions and players, tests, docs) by grimmaceil, developed with Claude (Anthropic)
 * Video player and its converter (tools/a8video) by grimmaceil, developed with Claude (Anthropic); the converter's sound clean-up comes from the author's own atari-diag-cassettes tools/mkhello.py (MIT). video/SAMPLE.A8V and SAMPLE GREY.A8V are the sample clip, credited in video/README.md (behind a spoiler)
 * Carts over 128K from flash (XL/XE): the method follows ziggystar12's flash-served carts in ascrnet's fork (https://github.com/ascrnet/A8PicoCart, PR #1), reimplemented from its description (that code is GPL-3.0; none of it is copied). How the cart types bank: the Atari800 emulator's `DOC/cart.txt` and Altirra's Hardware Reference Manual (behaviour only)
+* Atari 5200 games (in the firmware): this fork's code, checked field by field against the [atari800](https://github.com/atari800/atari800) emulator (none of its code); the 5200's BIOS is [Altirra](https://www.virtualdub.org/altirra.html)'s replacement by Avery Lee, unchanged, under its notice
 * NES emulator (in the firmware): InfoNES v0.93J by Jay Kumogata (Jay's Factory; his repository, with a later version: [InfoNES](https://github.com/jay-kumogata/InfoNES); based on pNesX by Racoon, NesterJ and nester by Darren Ranalli, DarcNES by Alastair Bridgewater), ported to the Raspberry Pi Pico by Shuichi Takano ([pico-infones](https://github.com/shuichitakano/pico-infones)), extended by Frank Hoedemakers and PicoPlus-devel ([pico-infonesPlus](https://github.com/PicoPlus-devel/pico-infonesPlus), commit 9be9fbf), whose sampled sound (DMC) follows [Mesen2](https://github.com/SourMesen/Mesen2) by Sour (GPL version 3 or later); its files and every local edit: `source/Pico VSCode Project/a8_pico_cart/nes/infones/UPSTREAM.md`. The NES session, player, views and virtual pad around it by grimmaceil, developed with Claude (Anthropic). The NES mappers from the NESdev wiki's pages; the trak-ball from Atari's CX22 service manual and CX80 manual, the driving controller from the Altirra Hardware Reference Manual (behaviour only) The Joy2B+ joystick from [its author ascrnet's](https://github.com/ascrnet/Joy2Bplus) wiring and test program (behaviour only)
 * Game Boy emulator (in the firmware), all MIT: [Peanut-GB](https://github.com/deltabeard/Peanut-GB) by Mahyar Koshkouei, commit d0bcca7, with parts of [SameBoy](https://github.com/LIJI32/SameBoy) by Lior Halphon in it; the sound is minigb_apu, by Alex Baines ([MiniGBS](https://github.com/baines/MiniGBS)) and Mahyar Koshkouei, from [pico-gameboy](https://github.com/xrip/pico-gameboy) by Ilya Maslennikov, commit ef43fce, which also showed the sprites, the window's latch and the VBlank interrupt's delay; the line by table lookup, the covered pixels skipped and the batches after [CrankBoy](https://github.com/CrankBoyHQ/crankboy-app) by its contributors, Risolvi Productions and Paul Sorensen, commit ca3a78e. How the cartridges bank and are told apart (behaviour only, no code): [Pan Docs](https://gbdev.io/pandocs/), SameBoy, [mGBA](https://github.com/mgba-emu/mgba), [hhugboy](https://github.com/tzlion/hhugboy) and the [Mooneye Test Suite](https://github.com/Gekkio/mooneye-test-suite). What came from where: `source/Pico VSCode Project/a8_pico_cart/gb/UPSTREAM.md`
 * Atari 2600 emulator (in the firmware): this fork's code in the shape of [Pi2600](https://github.com/ivanvddr/Pi2600) by Ivan Vettori, commit 74ed86f, and under its licence, GPL version 3. What a 2600 does cycle by cycle, the byte patterns that tell the cartridge boards apart (most of them MESS's) and the pictures to compare with: [Stella](https://github.com/stella-emu/stella) by Bradford W. Mott, Stephen Anthony and the Stella Team (GPL version 2 or later; none of its code is copied). What came from where: `source/Pico VSCode Project/a8_pico_cart/vcs/UPSTREAM.md`

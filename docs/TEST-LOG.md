@@ -19,6 +19,59 @@ Three parts, as the project went: **v0.3.22 on**, one firmware; the NES version'
   [../tests/README.md](../tests/README.md) says what each checks. From v0.3.14 on `xl_identity` shows
   `feed_XEX_loader` DIFF, the cart's own feed: `engine_identity` against the build before pins it.
 
+## v0.4.2: Atari 5200 games, a start with 16K
+
+**The release, 2026-12-27:** md5 `b8a1849274ac7b50867f17c13af701df`, v0.4.1.5 but for its name (the maps: 2,588 of 2,589 input sections the same size, the other is the name). Gates as v0.4.1.5's; six simulated power-ons pass.
+Its suites: Altirra 212 cases on hal9000, 0 failures (on v0.4.1.5's tree: the same menu ROM and tests); simulator 534 runs, 0 unexpected; unit suite rc 0. Not on a cart yet.
+
+| Build | md5 | What the user saw |
+|---|---|---|
+| v0.4.1.1, `9194afa` | `b3eae546` | cart 2: Centipede, Kaboom! play, joystick, paddle, CX22; Galaxian "very playable", its bottom text flashes; Missile Command's cursor goes to the edge. Superseded |
+| v0.4.1.2 | | on no cart |
+| v0.4.1.3 | `431c07bc` | cart 2: "The 5200 games work", both faults solved. An 800 with 16K: the Memo Pad; the button, then RESET, brings the menu |
+| v0.4.1.4 | `b0e0c76a` | on no cart |
+| v0.4.1.5, `fd8f83b` | `c7511bbb` | cart 3: the 800 with 16K: "it works with only 16kb now" |
+
+### The 5200 games
+
+**Atari 5200 games, passthru** (the user, 2026-12-25: "the same as the a8 but they remapped the memory"; "emulate it passthru"): **the Pico runs the game's 6502; the Atari's own 6502 does each
+GTIA, ANTIC and POKEY write at the game's cycle from a stream at $BE00, and ANTIC fetches from a window at $8000.** [The design](superpowers/specs/2026-12-26-atari5200-design.md), five steps; the study:
+`.superpowers/sdd/2026-12-25-a5200/`.
+
+**Written, built and flashed, 2026-12-26 (steps 2 to 5): v0.4.1.1 (commit `9194afa`, md5 `b3eae5464a7843cef87c7c76c9a35b43`) on cart 2, on the user's word. **The user, 2026-12-26, on a real Atari: Centipede and Kaboom! work, with paddle, joystick and CX22; Galaxian "very playable"; two faults, cured in v0.4.1.3 (below).** `.A52` and the 5200's `.CAR` types start from the menu. START, SELECT = PAUSE, OPTION = RESET, 0-9, `*`, `#` as
+`+` or SHIFT-3; the second button SHIFT or a Joy2B+'s; ESC = menu. **Since v0.4.1.2 (never on a cart)** `P` pauses, `S` changes the ports over and SPACE is player 2's second button, as in the other consoles. Files: `a8_pico_cart/a5200/` (core, opening, controllers), `a5player.asm`, `cart_engines.h` `emulate_a52`, `session.c`. Proof so far:
+
+- **Against atari800,** all 71 of the user's games, two player scripts of 9,000 fields: 99.71 and 99.67 % of the fields the same (Montezuma's Revenge 81-84 %, `68` 98 %, all others over 99 %); all 71 open
+  with atari800's memory; as M0+ code the PC's bytes in all 71, a mean of 3.4 ms a field, Bounty Bob's worst 13.7 of 16.7.
+- **The whole cart in the simulator** (the real OS, both Pico cores, `.superpowers/a5200-build/ls.sh`), 800 and 800XL: every field 262 lines, every byte ANTIC and the 6502 took the PC's; ESC brings the
+  menu back. It found one fault, cured: a 400/800's S4 and S5 come with RD4/RD5 low too, and core 1 answered them while the player fills the RAM under the window.
+- `tests/test_a52.c`, a made-up game, is in the suite. **Not run in the simulator: RESET and the cart's button in a game** (it presses neither).
+- **`P`, 2026-12-26, all 71 games:** after 14 pauses each the RAM and the pc of every field are those of a run without one (`pq.sh`); the held field, shown three times in atari800's 800, is the same picture each time and
+  silent (`hold.sh`; Dreadnaught Factor: once 28 pixels between the first show and the rest). In the simulator, 800 and 800XL, Montezuma's Revenge: 18 fields the same, volumes 15/14 to 0 and back, all 262 lines (`hz.py`).
+- **v0.4.1.3, on cart 2:** `.superpowers/a5200-build/run/v0413.uf2`, md5 `431c07bc4815c34e66c9eebacff6a8f3`. The user's two faults:
+  - **Missile Command, the cursor at the edge at once:** the cart answered as a trak-ball (the pots' power, CONSOL bit 2), and the game takes the pot as a place. Now a stick, and it walks (3 counts a field);
+    Super Breakout likewise (4). Centipede with a joystick is slower than on v0.4.1.1: a 5200 stick's own speed.
+  - **Galaxian, the bottom text flashes every few hundred fields:** waits placed 0-1 cycles before WSYNC's deadline lost lines, and the second lost line cost a whole field. **Shown in Altirra 4.40** with a model of
+    core 1 that plays the recorded stream (`.superpowers/a5200-build/alt/alt52.py`, `altgen.sh`), 2,400 fields as an 800: the old core 4 fields and 8 lines lost, the new one none. **Both solved on the user's Atari, 2026-12-26.**
+  - All 71 games on two scripts: as many fields the same as before (141,566 and 176,770; before 141,577 and 176,757), fewer other pixels, no late starts. A sound register written in the last line now goes out in
+    the next field's line 1. The `hold.sh` check depends on the clock (the reference seeds its random numbers from it).
+  - The suite: rc 0 (`unit-0413`). In the simulator Galaxian and Missile Command start on an 800 and an 800XL, every field 262 lines after the first: only the first second of each, not the play.
+
+### 16K: the start and the loader's screen
+
+**A 16K 800 went to the Memo Pad at power-on** (the user, 2026-12-26, with two of three cards out; in every version so far): the OS looks for a cartridge right after clearing the RAM, 135 ms after its 6502 starts
+with 16K (265 with 32K, 329 with 48K), so ~173 ms after power-on; the menu came at 208, as the cart measured the bus until 200. **Now 100 (`MEASURE_SETTLE_MS`), menu at ~108**: v0.4.1.4, `.superpowers/a5200-build/run/v0414.uf2`,
+md5 `b0e0c76a7b607742b8f88265bbeb80cd`, needs a flash. In every power-on on record (71 on the 800, 38 on an XL/XE, those within 1 cycle) the first measurement, at 13 ms, was already the last one's. Seen in an emulated 800 too, and that RESET at the Memo Pad brings the menu (a warm start looks again).
+**Proven in the lockstep, by two Fable agents, one trying to refute it** (real firmware, OS B and A): 16K, v0.4.1.3: the OS reads `$BFFC` at 169.7 ms, the menu is served at 202.9: Memo Pad; v0.4.1.4: served at 102.9: the menu's list, also with the 6502 started
+at 0.5-50 ms (32 ms of room at the least); 32K, 48K, an XL and a 6502 that starts after the menu is served: as before. Unit suite rc 0; simulator suite 534 runs, 4 not as expected, the same on v0.4.1.3 (`disktest`: this PC's old `flashfs-m.img`, PASS with a new one; `bannertest`: the test build's name, PASS when told it). Not measured: the 6502's start against the firmware's on the real 800.
+**The user's 800 with 16K, before the fix (2026-12-27): the cart's button, then RESET, and the menu comes** ("but it is preferable to start at power on"): so the menu runs there and only came too late.
+**Settled: v0.4.1.5 starts by itself on the user's 800 with 16K** (2026-12-27: "it works with only 16kb now").
+Still to look at: 48K and the 800XL still start, several cold starts each. So the 400 of the report, where the menu came, has more than 16K or its user pressed RESET.
+
+**v0.4.1.5 = that + the loader's screen** (`.superpowers/a5200-build/run/v0415.uf2`, md5 `c7511bbbc457b9d3118f0ae1de7cc806`; **on cart 3 since 2026-12-27**, the user's look at 16K, 32K, 48K and the 800XL to come; unit suite rc 0, simulator suite 532 of 534, the two `bannertest` = the build's name): the XEX and tape loader set RAMTOP to `$C0` on every machine (`BASICOff`), so with 16K, or 32K and K off,
+a program's OS screen, E: and MEMTOP were at `$BC00-$BFFF`, where nothing is: it ran, the screen stayed black. Now the OS's own count stays there (`$40`, `$80`); 48K, an XL/XE and 32K with K on keep `$C0`. +11 bytes in the loader. Tests `remember xex 16K` / `32K` / `32K K off` in
+`tests/altirra/run_all.py` (`--out` needs a full path); in the lockstep with the real firmware at 16K, 32K (K on and off) and 48K. Works on 16K in emulation: the menu, `?`, plain 8K and 16K cartridges, a boot disk, the text reader; a video and a 5200 game run, their pictures not looked at. Not run: NES, GB, 2600, SMS, music.
+
 ## v0.4.1: no logs, Mr. Robot without the prompt, a music player
 
 **On the user's cart since 2026-12-26, 01:10: the third build below, `c4e33068`,** with 83 tunes in `\MUSIC`; the user, the same night: "the player in v0.4.1 is really cool. seems to work fine" (which machine: not said). The base, commit `8a6fef6`, md5 `b05c3f4f` (the logs, the trace, the RETURN prompt and the clock line out): `run_tests`, the Game Boy, 2600 and Master System

@@ -8,12 +8,11 @@ In this order, before switching off:
 2. **Press RESET on the Atari, twice.** The menu comes back.
 3. Only if it still doesn't: **switch the Atari off and on.**
 
-## Known issues and limits (v0.4.1)
+## Known issues and limits (v0.4.2)
 
 - **Atari 800: the cart in the right slot fries the Pico.** Left slot only:
   [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge-slot).
-- **A 400/800 with only 16K** shows the Memo Pad at power-on instead of the menu: press the cart's button, then RESET. And a program or a tape
-  that writes on the system's own screen shows nothing there, as with 32K and `K=48K` off. Both fixed in the next version.
+- **An Atari with 8K** shows no menu: 16K is the least ([why](Atari-400-and-800.md#the-least-it-needs-16k-and-a-gtia-for-some-pictures)).
 - **Games for an XL/XE** don't run on a 400/800, from any cartridge: Flicky and Street Fighter II (sf2)
   use the RAM under the OS ROM, which a 400/800 doesn't have. **Prince of Persia needs 128K** (a 130XE or an
   upgraded XL/XE).
@@ -24,7 +23,7 @@ In this order, before switching off:
   a cartridge on any Atari: use a real SIO device (SIO2PC, FujiNet, SDrive). Ali Baba and the Forty
   Thieves is one. Bruce Lee's protected `.ATX` stops part way. Disk by disk: [the survey](../atr-survey.md).
 - **Tapes:** turbo tapes are refused, and a program with a tape routine of its own can't load its second part.
-- **Games of other consoles:** a game's saves are lost at `ESC`; no light guns; only the 2600's are in colour.
+- **Games of other consoles:** a game's saves are lost at `ESC`; no light guns; only the 5200's and the 2600's are in colour.
   Some NES cartridges are refused (MMC5 among them), Klax shows one wrong line, and two
   Master System games stay black ([Games of Other Consoles](Console-Games.md)).
 - **Music:** [what isn't played](Music.md#the-files).
@@ -57,6 +56,7 @@ fire, to go on).
 | `GB: file too short`, `GB: bad header checksum`, `GB: size not as its header says` | Not a Game Boy cartridge's file, or a damaged one |
 | `GB: for Game Boy Color only` | The game doesn't run on a plain Game Boy, which is what the cart plays |
 | `GB: cartridge not supported` | A mapper that the cart doesn't have: MBC6, MBC7, TAMA5, the camera ([Game Boy cartridges](Console-Games.md#game-boy-cartridges)) |
+| `5200: wrong file size`, `5200: file too big` | Not an Atari 5200 cartridge's file, or a damaged one: 4K, 8K, 16K, 32K or 40K, with or without a CAR header |
 | `SMS: not a cartridge's size` | Not a Master System cartridge's file, or a damaged one: a cartridge is a multiple of 8K. Some old files have 512 bytes of a copier's in front |
 | `Not a 2600 cartridge's size` | No 2600 cartridge has the file's size: another machine's file, or a damaged one |
 | `NES: file too big for the cart`, `GB: over 2 MB`, `GB: over 32K of cartridge RAM`, `A26: over 512K`, `SMS: over 1 MB` | Too big for the cart (a NES game: over 1 MB) |

@@ -35,7 +35,7 @@ wins.
 | Doc | For |
 |---|---|
 | [../README.md](../README.md) | what the cart does, what was tested, the known issues, how to use it, the changelog, credits; Robin Edwards' original README |
-| [manual/](manual/README.md) | the manual, a page a chapter, the four consoles on one: [Console-Games.md](manual/Console-Games.md), the music player: [Music.md](manual/Music.md); [../A8PicoCart Manual.pdf](../A8PicoCart%20Manual.pdf) is made from it |
+| [manual/](manual/README.md) | the manual, a page a chapter, the five consoles on one: [Console-Games.md](manual/Console-Games.md), the music player: [Music.md](manual/Music.md); [../A8PicoCart Manual.pdf](../A8PicoCart%20Manual.pdf) is made from it |
 | [../firmware/README.md](../firmware/README.md) | the releases: UF2s, md5s, how to flash and upgrade |
 
 ## Designs and plans

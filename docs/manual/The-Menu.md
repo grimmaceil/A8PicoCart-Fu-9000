@@ -6,7 +6,7 @@
 
 | Rows | What's there |
 |---|---|
-| 0-4 | The banner, with the firmware's version (`V0.4.1`) at its top left |
+| 0-4 | The banner, with the firmware's version (`V0.4.2`) at its top left |
 | 5-21 | The files: 17 to a page, folders first, then by name ([the type list](#the-type-list): its header on row 5, the types from row 6) |
 | 22 | The help line: `Ret=Run < >=Drive B=Back X=Boot Esc=Find` (`[Search results]` at its right after a search, `X=Boot Esc=Back` in [the type list](#the-type-list)) |
 | 23 | The switch line: `Option=BASIC P=PRINTER R=REMEMBER K=48K` |
@@ -27,7 +27,8 @@
   case (`.BIN` from v0.3.5; before it, rename a `.BIN` cartridge dump to
   `.ROM`). Not `.COM` files, not hidden or system files. Up to 255 entries
   a folder. Also `.NES` (v0.3.22), `.GB`, `.GBC` and `.A26`
-  (v0.3.23), and `.SMS` (v0.3.29). And [music files](Music.md#the-files) (v0.4.1).
+  (v0.3.23), and `.SMS` (v0.3.29). And [music files](Music.md#the-files) (v0.4.1), and `.A52`
+  (v0.4.2).
 
 ## Keys in the file list
 
@@ -72,13 +73,13 @@ and 4 aren't read).
 | File | What happens |
 |---|---|
 | folder | Opens it |
-| `.CAR` `.ROM` `.BIN` | Starts the cartridge as its CAR header says, whatever the file's name; a NES or Game Boy game's header counts too (v0.3.24), a Master System's in v0.3.29. Without a header [the type list](#the-type-list) first: the types of its size that run on this Atari, and `Atari 2600` (v0.3.23); 4 MB, a size of one type, starts at once ([Cartridges](Cartridges.md#car-rom-and-bin-files)) |
+| `.CAR` `.ROM` `.BIN` | Starts the cartridge as its CAR header says, whatever the file's name; a NES or Game Boy game's header counts too (v0.3.24), a Master System's in v0.3.29. A CAR header of an Atari 5200 type plays the 5200 game (v0.4.2). Without a header [the type list](#the-type-list) first: the types of its size that run on this Atari, and `Atari 2600` (v0.3.23); 4 MB, a size of one type, starts at once ([Cartridges](Cartridges.md#car-rom-and-bin-files)) |
 | `.XEX` | Loads and runs the program, BASIC off (up to 4 MB, served from the cart's flash: v0.3.14; up to 128K before) |
 | `.ATR` `.XFD` `.ATX` | Boots the disk as D1:. **If the drive list isn't empty, it boots the drive list instead**, whichever disk image is highlighted |
 | `.CAS` | Loads the tape's boot program, BASIC off |
 | `.TXT` | Opens the text reader ([Printer, Text and Videos](Printer-Text-and-Videos.md#the-text-reader)) |
 | `.A8V` | Plays the video ([Printer, Text and Videos](Printer-Text-and-Videos.md#videos)) |
-| `.NES` `.GB` `.GBC` `.A26` `.SMS` | Plays the NES, Game Boy, Atari 2600 or Master System game ([Games of Other Consoles](Console-Games.md)) |
+| `.A52` `.NES` `.GB` `.GBC` `.A26` `.SMS` | Plays the Atari 5200, NES, Game Boy, Atari 2600 or Master System game ([Games of Other Consoles](Console-Games.md)) |
 | `.SAP` `.SID` `.MOD` `.MP3` and the other music files | Plays the tune, then the folder's next ([Music](Music.md)) |
 
 ## Search

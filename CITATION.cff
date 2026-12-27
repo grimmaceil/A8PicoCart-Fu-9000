@@ -13,8 +13,8 @@ authors:
     family-names: Edwards
     alias: electrotrains
 repository-code: "https://github.com/grimmaceil/A8PicoCart-Fu-9000"
-version: "0.4.1"
-date-released: "2026-12-26"
+version: "0.4.2"
+date-released: "2026-12-27"
 keywords:
   - Atari 8-bit
   - Atari 400
@@ -28,7 +28,8 @@ notes: >-
   Halliday (flashjazzcat). Upstream A8PicoCart has no licence file;
   its rights remain with its author. Third-party components and sources are
   listed in docs/400-800-PORT.md. It also plays
-  games of four consoles. NES (from v0.3.22): the InfoNES emulator by Jay
+  games of five consoles. Atari 5200 (from v0.4.2): this fork's code, with
+  Altirra's 5200 BIOS replacement by Avery Lee. NES (from v0.3.22): the InfoNES emulator by Jay
   Kumogata (Jay's Factory), through Shuichi Takano's pico-infones and Frank
   Hoedemakers' / PicoPlus-devel's pico-infonesPlus, under the GPL. Game Boy
   (from v0.3.23): Peanut-GB and the projects below it, MIT. Atari 2600 (from

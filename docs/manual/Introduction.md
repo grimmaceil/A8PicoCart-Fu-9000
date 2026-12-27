@@ -13,9 +13,9 @@ the beginning.** Everything below works on an XL/XE too.
 
 ![The menu](../../images/manual/menu-root.png)
 
-**The current release is v0.4.1** (26 December 2026):
+**The current release is v0.4.2** (27 December 2026):
 [download the firmware](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/firmware)
-(`a8_pico_cart-v0.4.1-9227d75b.uf2`). These pages are its manual; the same pages make
+(`a8_pico_cart-v0.4.2-b8a18492.uf2`). These pages are its manual; the same pages make
 `A8PicoCart Manual.pdf` in the repository.
 
 ## What it does
@@ -34,10 +34,17 @@ the beginning.** Everything below works on an XL/XE too.
 - **The Atari 400 and 800**: the original works on the XL/XE only; this one
   runs on a 400/800 too, and gives a 32K machine 48K
   ([The Atari 400 and 800](Atari-400-and-800.md)).
-- **Games of four other consoles**: NES, Game Boy, Atari 2600 and Sega Master System
+- **Games of five consoles**: Atari 5200 and 2600, NES, Game Boy and Sega Master System
   ([Games of Other Consoles](Console-Games.md)).
 - **Music**: the tunes of the Atari and of the other computers and consoles
   of its time, and MP3, with pictures that move to them ([Music](Music.md)).
+
+## New in v0.4.2
+
+- **Atari 5200 games** (tried): `.A52` files and `.CAR` files of the 5200's types, in the 5200's own colours
+  ([Games of Other Consoles](Console-Games.md#atari-5200-cartridges)).
+- **A 400/800 with only 16K** starts the menu at power-on (tried on an 800; before, the Memo Pad came).
+- **Programs and tapes** show their screen on a machine with 16K, and with 32K when `K=48K` is off. Before, it stayed black.
 
 ## New in v0.4.1
 
@@ -96,7 +103,7 @@ Atari has run it yet. In brackets the test build that had it first.
 - Bank 3 RAM under cartridges too, on a 32K 400/800.
 - The USB drive no longer damages files on a much-used, nearly full drive.
   **Coming from v0.2.2, the original firmware or a build before v0.2.23,
-  follow the [upgrade steps](USB-Drive-and-Firmware.md#upgrading-to-v041)**:
+  follow the [upgrade steps](USB-Drive-and-Firmware.md#upgrading-to-v042)**:
   the drive is made again once.
 - Street Fighter II (sf2) runs right on the XL/XE.
 

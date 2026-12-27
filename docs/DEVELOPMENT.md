@@ -61,7 +61,7 @@ different days differ by one byte.
 banner (top left: `banner.c`), and
 `build.sh` also writes the UF2 as `build/a8_pico_cart-v0.3.26.uf2`; a release
 in `firmware/` takes that name. A test build is one up in the last number; a
-release is a plain version of the user's choosing (v0.2.2, v0.3, v0.4, v0.4.1), pushed
+release is a plain version of the user's choosing (v0.2.2, v0.3, v0.4, v0.4.1, v0.4.2), pushed
 only on the user's explicit OK after a test. Every build that was flashed is kept outside
 git with its ELF and map, named by version and md5.
 
@@ -295,6 +295,20 @@ Since v0.3.29. How to play them: [manual/Console-Games.md](manual/Console-Games.
   a field, the slowest 11.71, none late. INFERRED for the 800, whose core 1 takes its share of the RAM: 5.0 to 6.5, and
   12.8.
 - **Whose code:** `FW/sms/UPSTREAM.md`, and [NOTICE](../NOTICE), section 5.
+
+## Atari 5200 games
+
+Since v0.4.2. How to play them: [manual/Console-Games.md](manual/Console-Games.md#atari-5200-cartridges). Why each thing is as it is, with
+the measurements: [the design](superpowers/specs/2026-12-26-atari5200-design.md).
+
+- **The way a field goes:** the Pico runs the game's 6502 (`FW/a5200/`) and writes down each write to ANTIC, GTIA and POKEY with its cycle. That is the
+  stream, 6502 code at `$BE00`, `$BF00`: `source/Atari Boot ROM/a5player.asm` runs it, so the Atari's 6502 does each write at the game's cycle; ANTIC
+  fetches from the window at `$8000-$BBFF` what it fetched in the game. Core 1 serves both in `emulate_a52` (`FW/cart_engines.h`). No picture is converted.
+- **Where:** `a5200/` has the core, the opening (`a52_open.c`: sizes, CAR types, `/5200-ROM`), the controllers and the BIOS (`a52_bios.h`); the set
+  `.a52_ram` (110,672 bytes) in the arena; its branch in `FW/session.c`. `tools/mka52tab.py` makes the tables.
+- **Which file is which:** `.a52`, or a CAR header of type 4, 6, 7, 16, 19 or 20 under any name (`game_magic`).
+- **Tests:** `tests/test_a52.c`, a made-up game, in `run_tests.sh`. The 71 games against atari800, the whole cart in the simulator and Altirra with the
+  recorded stream are the study's, outside git: [the hand-off](HANDOFF.md) says where.
 
 ## The music player
 

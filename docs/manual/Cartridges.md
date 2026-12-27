@@ -18,14 +18,14 @@ found out, and so is a `.CAR` without one:
 
 | What the cart finds in a `.CAR`, `.ROM` or `.BIN` file | What RETURN does |
 |---|---|
-| A CAR header that fits the file | Starts it at once, as the type the header names |
+| A CAR header that fits the file | Starts it at once, as the type the header names; an Atari 5200 type (4, 6, 7, 16, 19, 20) as [a 5200 game](Console-Games.md#atari-5200-cartridges) |
 | A NES, Game Boy or Master System game's header | Plays the game at once |
 | No header | Shows the types of its size to pick from, the likeliest first (one possible type: starts at once) |
 | `CART` at its start, but the rest doesn't fit | `CAR file is wrong size` |
 | No header, and a size no cartridge has | `Unsupported ROM size` |
 
 Every other file goes by its name's ending: `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT`, `.A8V`, and the consoles'
-`.NES`, `.GB`, `.GBC`, `.A26` and `.SMS`.
+`.A52`, `.NES`, `.GB`, `.GBC`, `.A26` and `.SMS`.
 
 The same in full:
 
