@@ -50,8 +50,10 @@ In a pause, `Z`, `-`, `=`, `L`, `R` and `C` show once `P` goes on. On the Game B
 | Players | 2 | 1 (port 1) | 2 | 2 |
 
 - **Joy2B+**, a joystick with more buttons on the paddle lines: not tried on a real one yet.
-- **Trak-ball** (CX22 or CX80, switched to trak-ball) and **driving controller** (CX20): they move
-  the d-pad. Not tried on real ones yet. A Commodore 1351 mouse in its joystick mode is a
+- **Trak-ball on the 2600:** nothing to switch on. A game gets the port's lines as they are, once
+  a frame. A real CX22 works; switched to joystick it is a stick in every game.
+- **Trak-ball** (CX22 or CX80, switched to trak-ball) and **driving controller** (CX20) on the NES
+  and Master System: they move the d-pad. Not tried on real ones there yet. A Commodore 1351 mouse in its joystick mode is a
   stick, no key.
 
 ## What plays
