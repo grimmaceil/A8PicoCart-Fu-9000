@@ -300,14 +300,27 @@ THE SOFTWARE.
 - SPC, FW/spc/: GNU LGPL version 2.1 or any later version (FW/spc/LICENSE),
   Copyright (C) 2004-2007 Shay Green: the processor, the DSP and their tables
   after his snes_spc, https://github.com/blarggs-audio-libraries/snes_spc.
+  How the two forms of a file's text are told apart: his Game_Music_Emu.
 - MP3, FW/mp3/: after minimp3, by lieff and others, https://github.com/lieff/minimp3,
   CC0-1.0 (FW/mp3/LICENSE).
 - The text's characters: font8x8 by Daniel Hepper,
   https://github.com/dhepper/font8x8, public domain.
+- Read for facts, or run beside ours on the PC to compare, with no code of
+  theirs in the player: Game_Music_Emu, by Shay Green and others, https://github.com/libgme/game-music-emu, LGPL 2.1 or
+  later; reSID, by Dag Lem, https://github.com/daglem/reSID, and libsidplayfp,
+  by its authors, https://github.com/libsidplayfp/libsidplayfp, GPL 2 or later;
+  gbsplay, by Tobias Diedrich, Christian Garbs and others,
+  https://github.com/mmitch/gbsplay, GPL 1 or later; Nuked-OPN2, by Alexey
+  Khokholov, https://github.com/nukeykt/Nuked-OPN2, LGPL 2.1 or later;
+  libayemu, by Alexander Sashnov, https://github.com/asashnov/libayemu, GPL 2
+  or later; libkss, by Mitsutaka Okazaki,
+  https://github.com/digital-sound-antiques/libkss, ISC.
 
 What is whose, file by file: FW/trk/UPSTREAM.md, FW/mos/UPSTREAM.md, FW/gbs/UPSTREAM.md, FW/vgm/UPSTREAM.md, FW/ay/UPSTREAM.md, FW/spc/UPSTREAM.md, FW/mp3/UPSTREAM.md. The pictures (FW/vis.c, ear.h,
 visart.h) and the session (FW/music.c) are this fork's own. "Diamonds" is drawn
-after the Atari Video Music of 1977, with nothing taken from it.
+after the Atari Video Music of 1977, with nothing taken from it. The flying
+toasters are an idea of Jack Eastman's, from After Dark (Berkeley Systems,
+1989); ours are drawn anew, with nothing taken from it.
 
 
 12. The Atari ST converter: tools/sndh2vgz/ (a PC program, nothing of it is in the firmware)

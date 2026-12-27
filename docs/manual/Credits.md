@@ -60,7 +60,8 @@ stands on:
 
 - `.MOD`, `.MED`, `.S3M`, `.XM`, `.IT`: [libxmp](https://github.com/libxmp/libxmp) by Claudio Matsuoka and Hipolito Carraro Jr.
 - `.AHX`, `.HVL`: [Hively Tracker](https://github.com/pete-gordon/hivelytracker) by Pete Gordon.
-- `.SAP`, the Atari trackers' files, `.NSF`: [ASAP](https://github.com/pfusik/asap) by Piotr Fusik.
+- `.SAP`, the Atari trackers' files, `.NSF`: [ASAP](https://github.com/pfusik/asap) by Piotr Fusik. The trackers' own players in it are by Janusz Pelc, Marcin
+  Lewandowski, Radek Sterba, Marek Konopka, David Spilka, Henryk Karpowicz and Jerzy Kut.
 - `.SID`: cRSID by Hermit (Mihaly Horvath), by way of [Rockbox](https://github.com/Rockbox/rockbox).
 - `.YM`, `.VTX`, `.AY`, the Atari ST's `.VGZ`: [AtariAudio](https://github.com/arnaud-carre/AtariAudio) by Arnaud Carré; the Z80 after
   [A8Pico-CPM](https://github.com/JuergenLeber/A8Pico-CPM) by Juergen Leber.
@@ -70,6 +71,7 @@ stands on:
 - The Mega Drive's `.VGM`: written after MAME's `fm.cpp` (Jarek Burczynski, Tatsuyuki Satoh), in [libvgm](https://github.com/ValleyBell/libvgm).
 - `.MP3`: [minimp3](https://github.com/lieff/minimp3) by lieff.
 - The text under the pictures: [font8x8](https://github.com/dhepper/font8x8) by Daniel Hepper.
+- The flying toasters: Jack Eastman's idea, from After Dark (Berkeley Systems, 1989); ours are drawn anew.
 
 Each one's terms: [NOTICE](https://github.com/grimmaceil/A8PicoCart-Fu-9000/blob/main/NOTICE), section 11.
 
