@@ -21,8 +21,9 @@ run() { job bus_sim.mjs "$@"; }
 
 echo "### this firmware"
 # RD5 high first thing in main(), and kept high until the menu is served;
-# reset=por: after a power-on the cart measures until 200ms, then serves
-run "$NEW" ras expect-pass "$NEWMAP" rd5by=1 reset=por readyby=300
+# reset=por: after a power-on the cart measures until 100ms, then serves: by 130ms, as a 16K 800's
+# OS looks for a cartridge 135ms after its 6502 starts (32K: 265, 48K: 329), which is after the firmware's start
+run "$NEW" ras expect-pass "$NEWMAP" rd5by=1 reset=por readyby=130
 run "$NEW" ras expect-pass "$NEWMAP" td=70 gates
 run "$NEW" ras expect-pass "$NEWMAP" td=130
 run "$NEW" ras expect-pass "$NEWMAP" period="$PAL"

@@ -1556,10 +1556,14 @@ static void set_ras_delay(uint32_t delay)
  ~13ms after power-on, is taken while the 800's supplies are still coming up
  (an 800 needs a quick power off/on, which keeps the Pico and its first
  measurement, to start reliably). The first steady low time is kept for the
- banner (eN). With RD5 high from power-on (atari_cart_power_on) an 800's OS
- needs the menu ROM only at its cartridge check, ~329ms after its 6502
- starts, which is itself ~35-40ms after power-on (Altirra: the bus may float
- until then). After a reboot with the Atari already running (the cart's
+ banner (eN): it was the last one's too in every power-on on record. With RD5
+ high from power-on (atari_cart_power_on) an 800's OS needs the menu ROM only at
+ its cartridge check, right after it has cleared the RAM: 329ms after its 6502
+ starts with 48K, 265ms with 32K, 135ms with 16K (the bus may float until then).
+ The ms here and the banner's tN count from the firmware's start, a few ms after
+ power-on; the 6502 starts after that (~35-40ms after power-on), so with 16K the
+ menu must be there by 135ms + a bit: at 100 it is, at ~t110; at 200 (until
+ v0.4.1.3) a 16K 800 went to the memo pad. After a reboot with the Atari already running (the cart's
  reset button, a watchdog reboot) it doesn't wait.
 
  It stops at MEASURE_DEADLINE_MS after the Pico's boot whatever it has, and
@@ -1568,7 +1572,7 @@ static void set_ras_delay(uint32_t delay)
 */
 #define MEASURE_CYCLES		128		// ~72us per attempt
 #define MEASURE_TIMEOUT		200000	// polls, ~6ms at 250MHz; pin S toggles every ~0.56us
-#define MEASURE_SETTLE_MS	200		// after a power-on: measure until then
+#define MEASURE_SETTLE_MS	100		// after a power-on: measure until then
 #define MEASURE_DEADLINE_MS	250		// ms since the Pico's boot: the menu is served by then
 uint32_t measured_s_low_min, measured_s_low_max, measured_tries, measured_at_ms;
 uint32_t measured_early_low;		// the first steady measurement's low time
@@ -2916,7 +2920,7 @@ void atari_cart_main()
 
 	// All of the cart's own set-up before the menu is served, so the menu's
 	// first command finds nothing heavy left to do: with RD5 high from
-	// power-on the OS needs the menu ROM only at its cartridge check (~329ms
+	// power-on the OS needs the menu ROM only at its cartridge check (135ms with 16K
 	// after the 6502 starts), and this takes a few ms. The menu's loops over
 	// setup's: never written again in this start (the sled is one of them)
 	ov_load(menu);

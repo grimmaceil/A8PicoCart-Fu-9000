@@ -80,6 +80,13 @@ over the button. Written in the menu only, never while something runs. The manua
 
 ### 4. Small ones
 
+**A 16K 800 went to the Memo Pad at power-on** (the user, 2026-12-26, with two of three cards out; in every version so far): the OS looks for a cartridge right after clearing the RAM, 135 ms after its 6502 starts
+with 16K (265 with 32K, 329 with 48K), so ~173 ms after power-on; the menu came at 208, as the cart measured the bus until 200. **Now 100 (`MEASURE_SETTLE_MS`), menu at ~108**: v0.4.1.4, `.superpowers/a5200-build/run/v0414.uf2`,
+md5 `b0e0c76a7b607742b8f88265bbeb80cd`, needs a flash. In every power-on on record (71 on the 800, 38 on an XL/XE, those within 1 cycle) the first measurement, at 13 ms, was already the last one's. Seen in an emulated 800 too, and that RESET at the Memo Pad brings the menu (a warm start looks again).
+**Proven in the lockstep, by two Fable agents, one trying to refute it** (real firmware, OS B and A): 16K, v0.4.1.3: the OS reads `$BFFC` at 169.7 ms, the menu is served at 202.9: Memo Pad; v0.4.1.4: served at 102.9: the menu's list, also with the 6502 started
+at 0.5-50 ms (32 ms of room at the least); 32K, 48K, an XL and a 6502 that starts after the menu is served: as before. Unit suite rc 0; simulator suite 534 runs, 4 not as expected, the same on v0.4.1.3 (`disktest`: this PC's old `flashfs-m.img`, PASS with a new one; `bannertest`: most likely the test build's name). Not measured: the 6502's start against the firmware's on the real 800.
+The user's look: 16K starts by itself, and 48K and the 800XL still do, several cold starts each. So the 400 of the report, where the menu came, has more than 16K or its user pressed RESET.
+
 **An XEX that needs more RAM than there is should say so** (a report from a 400, 2026-12-26: Kooky Klimber, Kooky Diver, Robot Dungeon, Sokoban 2021): the cart has the file's load addresses and the
 menu the RAM's size, nothing compares them, so it hangs. **Researched, waits for the user's word** (`specs/2026-12-26-ram-check-research.md`): compare the file's addresses, a warning with "start anyway"; no emulation; a CAR that copies itself to RAM can fail with 16K, which its header doesn't show. Only Sokoban 2021's need is published (48K); of the others and that 400 nothing is known: the photo after `?` twice and the files would tell.
 **The user tries it on the 800** (they take the memory out one board at a time): `\ISSUE`, the user's own eight files (Downloads, 2026-12-26: Kooky Diver, Kooky Klimber, Robot Dungeon 2121, Sokoban 2021, each as

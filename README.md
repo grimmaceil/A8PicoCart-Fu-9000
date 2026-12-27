@@ -307,6 +307,7 @@ Each feature's last result, machine by machine: [docs/400-800-PORT.md](docs/400-
 
 In v0.4.1:
 
+- **A 400/800 with only 16K** shows the Memo Pad at power-on instead of the menu: press RESET (fixed in the next version).
 - **Games for an XL/XE** don't run on a 400/800, from any cartridge: Flicky and Street Fighter II (sf2)
   use the RAM under the OS ROM, which a 400/800 doesn't have. **Prince of Persia needs 128K** (a 130XE or an
   upgraded XL/XE).
