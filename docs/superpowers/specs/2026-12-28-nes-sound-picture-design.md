@@ -44,7 +44,7 @@ compressor and treble lift of the diag project's `mkhello.py` (no gain on game s
 ## What must hold
 
 - No cycle more in core 1's loops: `engine_identity` on the 36 names, `critical_path` unchanged. Nothing changes on the 6502 side.
-- 0 underruns: the NES's speed gate with the mean in (counted: +0.06 ms a frame, 0.37 at worst; SMB3 has 9.8 ms spare in a frame pair).
+- 0 underruns: the NES's speed gate with the mean in (the study counted +0.06 ms a frame; built and measured it is +0.34, 0.49 at worst: SMB3 9.17 -> 9.33 ms a frame, 9.8 ms spare in a frame pair).
 - Each change has a test that fails without it: the table against the documented curve (even steps within a level); the mean against
   a voice stepped 64 times a line; the pitch against NESdev's formula over the notes; "e" byte for byte against the study's model on
   random lines; the keys by the session's test.
