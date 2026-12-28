@@ -25,7 +25,7 @@ PORTB	= $D301
 COLDSV	= $E477
 
 A5_QUIT	= $D5DF		; write: back to the menu (the menu's own: a command, CMD_NOP)
-A5_GO	= $D5EA		; write, not 0: every register once more in the next field (the start, a RESET)
+A5_GO	= $D5EA		; write, not 0: every register once more in the next field (the start, a RESET); at the first, START's JMP fill becomes JMP go
 A5_RD	= $D5EF		; write: the cartridge off the bus ($8000-$BFFF the RAM's), the next write: on again
 TOKEN_AT = $D5EB		; 4 bytes the menu keeps (it never writes them itself); the sled and a session don't
 CMD_NOP	= $0D
@@ -52,7 +52,7 @@ s1	lda src,x
 	bne s1
 	lda src
 	sta RAM
-	jmp fill
+	jmp fill		; (once a session: at the first A5_GO core 0 makes these 3 bytes JMP go, a52_open.c: the RAM is filled, and a RESET keeps the cartridge on the bus)
 go	ldx #$FF
 	txs
 	inx

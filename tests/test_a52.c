@@ -1,6 +1,8 @@
 /* The Atari 5200's session (a5200/a52_open.c, a52.c) on the PC, with a made-up game (own code, below): the sizes taken and refused, the .CAR's
    header, where 8K lands, the game's colour writes in the field's stream at their lines, a button, a key, S, SHIFT and SPACE,
    ESC's way out; P: one field, whole in itself and silent, for as long as the pause lasts, then the game goes on; ESC and S in a pause.
+   Last, the Atari's side: a 6502 runs the stream as core 1 serves it, field after field, into a register file: a write carried over a field's end, CHBASE in
+   the last line, every register after a RESET, $9FFC, a screen line past $FFFF, players right of the screen.
    Core 1 is played by core1(), called where core 0 would wait. Against atari800 with real games: the maintainer's, not in the repository */
 #include <stdio.h>
 #include <stdlib.h>
@@ -75,13 +77,68 @@ static void core1t(void)
 	if (n == 12) { CHECK(has(f, 6)); CHECK(has(f, 228)); CHECK(!has(f, 114)); vid_quit_req = 1; }
 	n++;
 }
+/* $BF00, for the 6502 below. Once: VDELAY $F0, a list of one text line whose 40 bytes begin at $FFF8, players 0 and 1 at 224 (right of the screen), c = $E0.
+   A field: P0PL read all the way to line 34 (some reads end past a line's cycle 114, the beam's clock over 192); there eight character sets, $A0 to $BC; line 260: COLBK = c; line 261: COLPF0 = c (A still has it), CHBASE = $A0; c + 1 */
+static const u8 g65[] = { 0x78, 0xD8, 0xA9,0xF0, 0x8D,0x1C,0xC0, 0xA9,0x5D, 0x8D,0x02,0xD4, 0xA9,0xBF, 0x8D,0x03,0xD4, 0xA9,0x22, 0x8D,0x00,0xD4,
+	0xA9,224, 0x8D,0x00,0xC0, 0x8D,0x01,0xC0, 0x8D,0x0D,0xC0, 0x8D,0x0E,0xC0, 0x85,0x80,
+	/* $BF26 */ 0xAD,0x0C,0xC0, 0xAD,0x0B,0xD4, 0xC9,17, 0xD0,0xF6, 0xA9,0xA0, 0x8D,0x09,0xD4, 0x18, 0x69,4, 0xC9,0xC0, 0xD0,0xF6,
+	/* $BF3C */ 0xAD,0x0B,0xD4, 0xC9,130, 0xD0,0xF9, 0xA5,0x80, 0x8D,0x1A,0xC0, 0x8D,0x0A,0xD4, 0xEA,0xEA,0xEA,0xEA,0xEA, 0x8D,0x16,0xC0, 0xA2,0xA0, 0x8E,0x09,0xD4, 0xE6,0x80, 0x4C,0x26,0xBF,
+	/* $BF5D */ 0x70,0x70,0x70, 0x42,0xF8,0xFF, 0x41,0x5D,0xBF };
+/* The Atari: its 6502 on the bytes as core 1 serves them (cart_engines.h, emulate_a52: a read of $BE00 or $BF00 puts the next piece into the other page, a
+   read of $BFF6 takes the next field), from the wait at $BFEE on; only what a52.c's stream may hold. reg: $D000-$D4FF as written; ch0: CHBASE at a field's first WSYNC */
+static fld_t *cf; static int pc = 0xBFEE, ra, rx, ry, rz, rts, vc, ws, ch0, m65; static u8 reg[0x500];
+static int rb(int a)
+{
+	u8 **pg = cf->pg; int v = pg[a >> 8 & 31][a & 255];
+	if (a == 0xBE00) pg[31] = pg[30] + 256; else if (a == 0xBF00) pg[30] = pg[31] + 256;
+	else if (a == 0xBFF6) { a52_f = cf = cf->next; cf->pg[30] = cf->str; cf->pg[31] = cf->str + 256; }
+	return v;
+}
+static void wr(int a, int v)
+{
+	if (a == 0xD40A && !ws++) ch0 = reg[0x409];
+	if (a - 0xD000u < 0x500u) reg[a - 0xD000] = v; else if (a >> 8 == 0xD5) a52_raw[a & 15] = v;
+}
+static void step(void)
+{
+	int op = rb(pc++), ad;
+	switch (op) {
+	case 0xA9: ra = rb(pc++); return; case 0xA2: rx = rb(pc++); return; case 0xA0: ry = rb(pc++); return;
+	case 0xEA: case 0x48: case 0x68: return;		/* (PHA and PLA come as a pair) */
+	case 0xC5: case 0xC9: case 0x06: pc++; return;
+	case 0xD0: case 0xF0: ad = (s8)rb(pc++); if (rz == (op == 0xF0)) pc += ad; return;
+	case 0x60: pc = rts; return; }
+	ad = rb(pc) | rb(pc + 1) << 8; pc += 2;
+	switch (op) {
+	case 0xAD: ra = ad == 0xD40B ? (vc ^= 5) : 0xFF; rz = !ra; return;	/* VCOUNT: not 0, then 0; an input: at rest */
+	case 0x20: rts = pc; pc = ad; return; case 0x4C: pc = ad; return;
+	case 0x9D: ad += rx; /* fall through */
+	case 0x8D: wr(ad, ra); return; case 0x8E: wr(ad, rx); return; case 0x8C: wr(ad, ry); return; }
+	printf("FAIL: opcode $%02X before $%04X in the stream\n", op, pc); exit(1);
+}
+/* a field: its stream run to the end; RESET after field 12 (the OS clears the chips, the player's go asks for every register) */
+static void core1m(void)
+{
+	static const u8 z[32]; fld_t *f = cf;
+	while (cf == f) step();					/* the wait's end and the JMP at $BFF6: the next field is in */
+	for (ws = 0; pc != 0xBFF6; ) step();
+	if (n > 8) {
+		CHECK((u8)(reg[0x16] + 1) == reg[0x1A]);	/* COLPF0, from the last line of the field before: its c, not the 0 the wait for line 0 left in A */
+		CHECK(ch0 == 0xB8);							/* the last line's CHBASE: this window's first set, not the $E0 it was carried with */
+		CHECK(cf->win[0x1FFC] == 1 && cf->win[0x1FFB] == mem[0xBFFB] && cf->win[0x1FFD] == mem[0xBFFD]);	/* $9FFC with eight sets in the window: 1, not the set's 0 (a 400/800's RESET takes a 0 for a right slot cartridge); the bytes beside it the game's */
+		CHECK(!memcmp(cf->win + 0x800, bios + 0x7F8, 8) && !memcmp(cf->win + 0x808, z, 32)); }	/* the text line: $FFF8-$FFFF, then $F000 on: zeros */
+	if (n == 12) memset(reg, 0, sizeof reg), a52_raw[10] = 1;
+	if (++n > 24) { CHECK(reg[0x1C] == 0xF0); CHECK(!S.pl[4]); vid_quit_req = 1; }	/* VDELAY came again after the RESET; no player met the other at 224: no clock there */
+}
 void core1(void)
 {
+	if (m65) { core1m(); return; }
 	if (pot) { core1t(); return; }
 	if (pausing) { core1p(); return; }
 	if (a52_f->next == a52_f && n) { puts("FAIL: no field ready"); exit(1); }
 	fld_t *f = a52_f = a52_f->next;
-	if (!n) a52_raw[10] = 1;
+	if (!n) { CHECK(f->code[A5_GO - A5_START - 3] == 0x4C && f->code[A5_GO - A5_START - 1] == 6); a52_raw[10] = 1; }	/* start ends in JMP fill (page 6) until the first A5_GO; */
+	if (n == 6 || n == 7) CHECK(f->code[A5_GO - A5_START - 2] == (A5_GO & 255) && f->code[A5_GO - A5_START - 1] == A5_GO >> 8);	/* then in JMP go, in both fields: the RAM is filled once a session */
 	for (int v = 0; v < 256; v++) count[v] = has(f, v);
 	if (n == 6) { CHECK(count[0x46]); CHECK(count[0x84]); CHECK(!count[0x1A]); CHECK(!count[0xC8]); a52_raw[RAW_TRIG0] = 0; }	/* the trigger down */
 	if (n == 12) { CHECK(count[0x46]); CHECK(count[0x1A]); CHECK(!count[0x84]); a52_raw[RAW_TRIG0] = 1; a52_raw[RAW_CONSOL] = 6; }		/* START down */
@@ -107,8 +164,13 @@ int main(void)
 	CHECK(!a52_open(list, (uintptr_t)file, 0x2010)); CHECK(!memcmp(mem + 0xBF00, game, sizeof game)); CHECK(!memcmp(mem + 0x9F00, game, sizeof game));
 	a52_main();
 	CHECK(vid_quit_req);
-	CHECK(!a52_open(list, (uintptr_t)file, 0x2010)); pausing = 1; n = 0; a52_main(); CHECK(vid_quit_req);
+	int o = A5_GO - A5_START - 3, go = a52_f->code[o + 1] | a52_f->code[o + 2] << 8;	/* a second session. The first one's A5_GO left start's JMP at go; */
+	CHECK(!a52_open(list, (uintptr_t)file, 0x2010)); pausing = 1; n = 0;
+	for (int i = 0; i < 2; i++) CHECK(go == A5_GO && a52_f[i].code[o] == 0x4C && a52_f[i].code[o + 2] == 6);	/* a52_open copies the player afresh: JMP fill (page 6) again in both fields, or this session's start would fill no RAM */
+	a52_main(); CHECK(vid_quit_req);
 	pot = 1; pausing = n = 0; memset(&S, 0, sizeof S); memset(mem, 0, sizeof mem); made(0, 0x2000);	/* (the cart clears its arena itself) */
 	 CHECK(!a52_open(list, (uintptr_t)file, 0x2000)); a52_main(); CHECK(n == 13);
+	m65 = 1; pot = n = 0; memset(&S, 0, sizeof S); memset(mem, 0, sizeof mem); memset(file, 0x55, sizeof file);	/* ($55: no zeros 2K below bios[], here file[] or the cartridge's $B800, for the line past $FFFF) */
+	 memcpy(file + 0x1F00, g65, sizeof g65); memcpy(file + 0x1FFC, "\0\377\0\277", 4); CHECK(!a52_open(list, (uintptr_t)file, 0x2000)); cf = a52_f; a52_main(); CHECK(n == 25);
 	printf("test_a52: %s\n", bad ? "FAIL" : "PASS"); return bad != 0;
 }

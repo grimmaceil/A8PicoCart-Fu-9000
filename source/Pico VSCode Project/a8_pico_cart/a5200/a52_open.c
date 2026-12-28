@@ -144,7 +144,11 @@ void a52_main(void)
 				a52_raw[RAW_POT0 + 3] = 0xFF; while (a52_raw[RAW_POT0 + 3] == 0xFF && !vid_quit_req) __wfe();
 				end = key() == 0x1C; } }
 		if (vid_quit_req) return;
-		if (a52_raw[10]) a52_raw[10] = 0, S.all = 1;	/* A5_GO */
+		if (a52_raw[10]) {				/* A5_GO: the player is at go, so the RAM under the window is filled (a5player.asm, fill). Nothing writes that RAM while the cartridge is on,
+			and it stays on from here to the session's end: start's JMP fill, the 3 bytes before go, becomes JMP go in both fields. A RESET then finds the cartridge on the bus
+			all through (a second RESET in a fill's 110 ms left it off for good: Memo Pad until the cart's button), and its picture is back 110 ms sooner */
+			a52_raw[10] = 0; S.all = 1;
+			for (int i = 0; i < 2; i++) fl[i].code[A5_GO - A5_START - 2] = A5_GO & 255, fl[i].code[A5_GO - A5_START - 1] = A5_GO >> 8; }
 		end |= inputs(); S.all |= S.mute;
 		f->next = f; a52_field(f);
 		if (end) f->str[0] = 0x4C, f->str[1] = A5_GONE & 255, f->str[2] = A5_GONE >> 8;
