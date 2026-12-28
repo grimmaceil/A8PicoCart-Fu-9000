@@ -32,7 +32,7 @@ the next run takes away. For .sms files PROG is the program tests/sms/run_sms.sh
 A ROM the core refuses is counted and named, not unexpected: read that list.
 
 video: every argument that is a file or folder here goes to the hosts' fw/v/<run>/ (a WSL path as //wsl.localhost/Ubuntu/...); of
-host=fNNN-a.pgm its -b.pgm too, of a clip its .expect; and the two OS ROMs (reset=, button=: the OS's own cold start). A run is one thread for minutes: the host with the fastest thread stands first in the hosts file.
+host=fNNN-a.pgm its -b.pgm too and the snd.raw beside it (a NES game's sound), of a clip its .expect; and the two OS ROMs (reset=, button=: the OS's own cold start). A run is one thread for minutes: the host with the fastest thread stands first in the hosts file.
 """
 import argparse
 import datetime
@@ -143,6 +143,8 @@ def main():
                 if os.path.exists(f):
                     to = 'fw/v/%d/%s' % (i, os.path.basename(f) if pre else '%d%s' % (k, os.path.splitext(f)[1]))
                     fw += [(f, to)] + [(f[:-6] + '-b.pgm', to[:-6] + '-b.pgm')] * f.endswith('-a.pgm') + [(f[:-3] + 'expect', to[:-3] + 'expect')] * f.endswith('.A8V')
+                    snd = os.path.join(os.path.dirname(f), 'snd.raw')	# (nes_host's samples: video_sim.mjs holds a .NES's line levels to them)
+                    fw += [(snd, os.path.dirname(to) + '/snd.raw')] * (f.endswith('-a.pgm') and os.path.exists(snd))
                     r[k] = pre + '../../' + to
     if a.suite == 'cores':	# (the ROMs by number: no name has to pass a shell or a file system)
         if not (a.core and a.roms):

@@ -654,8 +654,8 @@ a text; nothing of a real tune): 23 runs, every key in one of them, and 6 contro
 `reset=F:L odd`: a RESET that finds core 1 on a bottom slot makes the player start there and resync, a field with DMA off and no sound (v0.4
 too): only those lines, a field's at most, and one VID_START more are let off; `ctl=strict` lets nothing off.
 
-All of it at once: `tests/sim/video_run.sh [FIELDS] UF2` (90 runs with all the games given, 76 with none of the user's; `CONTROLS=1` with
-its 46 controls, 41 without a NES game). A `VIDEO_IMGS` folder from before the music needs `mk` once more. On the bench: `LIST=FILE` writes the runs to a file instead, for `bench.py video --runs FILE`,
+All of it at once: `tests/sim/video_run.sh [FIELDS] UF2` (92 runs with all the games given, 76 with none of the user's; `CONTROLS=1` with
+its 47 controls, 41 without a NES game). A `VIDEO_IMGS` folder from before the music needs `mk` once more. On the bench: `LIST=FILE` writes the runs to a file instead, for `bench.py video --runs FILE`,
 which sends the clips with their `.expect` and the two OS ROMs along.
 
 A NES game (`NES_ROM=GAME.NES`: the user's, never in the repo; without it
@@ -664,8 +664,13 @@ A NES game (`NES_ROM=GAME.NES`: the user's, never in the repo; without it
 and player, and the firmware's emulator runs on core 0, a field a NES frame
 (`game_run`; the flash at the menu's 62.5 MHz from v0.0.26, at 125 before).
 Checked besides the pins: one VID_START, every record PRIOR
-`$41` and COLBK 0, the sound volume only (the emulator's levels aren't
-expected), each display line's 40 bytes those of the window the field
+`$41` and COLBK 0, the sound volume only and each line's level the PC
+core's in fields 0 to N (`snd.raw` beside the host's picture: `nes_host`'s
+samples through `nes_level`, the hold, field 0's fade and `vid_total`; all
+before the run's key. The user's games are silent in those frames, so
+`video_run.sh` also plays `tone.nes`, a made-up program it writes: every
+voice from the first frame, the triangle's note ended by its linear counter,
+on an NTSC and a PAL machine), each display line's 40 bytes those of the window the field
 names (read out of the firmware's RAM as core 1 starts the field), field
 N's window byte for byte `tests/nes/nes_host`'s field A of frame N
 (`host=DIR/fNNN-a.pgm`; a blank picture fails: nothing compared), and
@@ -682,8 +687,8 @@ is the same on the host). `video_run.sh` plays it on a 400/800 and an
 picture is its frame 36), once with `miss=47` and once with `fault1=8`;
 `NES_ROM2=GAME2.NES`, a second game if given (a 32K program, say), once
 on a 400/800; `CONTROLS=1`
-adds five that must fail: `pin`, `nespic` (a byte of field 41's window flipped in the
-firmware's RAM before core 1 shows it: not the host's picture), `hip`, `pads` and `nesbot` (`video_run.sh` says what each is).
+adds six that must fail: `pin`, `nespic` (a byte of field 41's window flipped in the
+firmware's RAM before core 1 shows it: not the host's picture), `nessnd` (an AUDC of field 10's line 100 of `tone.nes`, the same way: not the host's sound), `hip`, `pads` and `nesbot` (`video_run.sh` says what each is).
 `NES_ROM3=BANKED.NES`, a banked game if given (Task D3: Super Mario Bros -
 Duck Hunt (U), mapper 66, whose menu switches its 8K of graphics twice a
 frame from frame 9, so fields 40 and 41 are drawn through switched slots),

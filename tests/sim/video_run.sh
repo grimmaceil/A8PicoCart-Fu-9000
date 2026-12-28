@@ -85,8 +85,21 @@ if [ "${1:-}" = mk ] || [ ! -f "$IMGS/fs-k5.img" ]; then
 	python3 "$HERE/../video/mkclip.py" "$IMGS/k5" fps=30000/1001 frames=5 packed
 	for c in clip clipp c25 c30p c5 k30 g25p k5; do "$IMGS/mkflashfs" "$IMGS/fs-$c.img" "$IMGS/$c.A8V" > /dev/null; done
 fi
+# tone.nes (with a NES game given: its runs need g++; made as the images are: mk, or a folder without its image): a made-up program, no game's code, that sounds from its first frame, for the sound check of
+# the NES's runs (video_sim.mjs: a line's level the PC core's), as the user's games are silent in the 42 frames compared. A white screen (the
+# backdrop, so the picture isn't blank); pulse 1 A4 at 50 %, pulse 2 E5 at 25 %, the noise at period 202, each held; the triangle's A2 ended
+# by its linear counter after 6 frames, on its step from then; then a jump to itself. 16K of program at $C000, 8K of empty graphics, mapper 0
+[ ! -f "${NES_ROM:-}" ] || { [ "${1:-}" != mk ] && [ -f "$IMGS/fs-tone.nes.img" ]; } || python3 - "$IMGS/tone.nes" <<'PY'
+import sys
+w = [(0x2006, 0x3F), (0x2006, 0x00), (0x2007, 0x30), (0x2006, 0x00), (0x2006, 0x00), (0x2001, 0x0A), (0x4015, 0x0F),
+	(0x4000, 0xB8), (0x4001, 0x08), (0x4002, 0xFD), (0x4003, 0x08), (0x4004, 0x76), (0x4005, 0x08), (0x4006, 0xA9), (0x4007, 0x08),
+	(0x4008, 0x18), (0x400A, 0xFB), (0x400B, 0x09), (0x400C, 0x34), (0x400E, 0x08), (0x400F, 0x08)]
+c = b'\x78' + b''.join(bytes([0xA9, v, 0x8D, a & 255, a >> 8]) for a, v in w)		# SEI; LDA #v, STA a
+c += bytes([0x4C, len(c) & 255, 0xC0])		# JMP to itself
+open(sys.argv[1], 'wb').write(b'NES\x1a\x01\x01' + bytes(10) + c + bytes(16378 - len(c)) + bytes.fromhex('00C000C000C0') + bytes(8192))
+PY
 NF=41		# the field compared with nes_host's picture
-for G in "${NES_ROM:-}" "${NES_ROM2:-}" "${NES_ROM3:-}" "${NES_ROM4:-}" "${NES_ROM5:-}"; do	# each game's image and host pictures, by its file name
+for G in "${NES_ROM:-}" "${NES_ROM2:-}" "${NES_ROM3:-}" "${NES_ROM4:-}" "${NES_ROM5:-}" "$IMGS/tone.nes"; do	# each game's image and host pictures, by its file name
 	NB="$(basename "$G")"
 	[ -f "$G" ] && { [ "${1:-}" = mk ] || [ ! -f "$IMGS/fs-$NB.img" ]; } || continue
 	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "$G" > /dev/null
@@ -264,6 +277,8 @@ if [ -f "${NES_ROM:-}" ]; then
 	[ ! -f "${NES_ROM3:-}" ] || nrun "$NES_ROM3" machine=ntsc xl key=select
 	[ ! -f "${NES_ROM4:-}" ] || nrun "$NES_ROM4" machine=pal key=space
 	[ ! -f "${NES_ROM5:-}" ] || nrun "$NES_ROM5" machine=ntsc key=select
+	nrun "$IMGS/tone.nes" machine=ntsc			# (the made-up program: every voice sounding in the fields whose levels are compared)
+	nrun "$IMGS/tone.nes" machine=pal
 else
 	echo "SKIP video_run's NES game: set NES_ROM"
 fi
@@ -309,11 +324,13 @@ for ctl in fromcart nomute nohand; do
 	run clip machine=ntsc button=12:150:37 hold=60 ctl=$ctl
 done
 # a NES game: the pin check given D0 an output in a cycle not a cart read (the firmware untouched); a byte of field NF's
-# window flipped in the firmware's RAM once built, before it's shown (not the host's picture); the checks wanting GTIA 9
+# window flipped in the firmware's RAM once built, before it's shown (not the host's picture); an AUDC of field 10's line
+# 100 changed there the same way (not the host's sound, nes_host's snd.raw); the checks wanting GTIA 9
 # on the odd fields too (no HIP), and pad 1's A with the key's buttons; field NF's bottom slot's next made itself in the
 # firmware's RAM once NF + 1 is published (the frame after begins on a bottom view; core 1 then stays there: 1.1 s)
 if [ -f "${NES_ROM:-}" ]; then
 	for ctl in pin nespic hip pads; do nrun "$NES_ROM" machine=ntsc ctl=$ctl; done
+	nrun "$IMGS/tone.nes" machine=ntsc ctl=nessnd
 	nrun "$NES_ROM" machine=ntsc ctl=nesbot maxms=1100
 fi
 end

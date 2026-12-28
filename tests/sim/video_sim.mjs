@@ -83,7 +83,9 @@
  * of the same buffer), in HIP: field n shows window cur * 2 + (n & 1) (A, GTIA
  * 9, on even fields; B, GTIA 10, on odd), PRIOR once a field (nplayer's, after step 0, in line 0, from the
  * field's records: $41 on even n, $81 on odd n; the steps write AUDC1-4 alone), COLBK 0 (rinit's) at each
- * VID_FIELD and VID_START, the sound volume only (the emulator's levels aren't expected here); each display
+ * VID_FIELD and VID_START, the sound volume only, each line's level the host's too: snd.raw beside host='s picture, nes_host's samples, through nes_level, the
+ * hold and field 0's fade as session.h has them and video.c's vid_total, in fields 0 to the host's last, N (all before the run's key; no pause before; a Master
+ * System's host writes no sound: its levels aren't expected); each display
  * line's 40 bytes those of the window the field names (read out of the firmware's RAM as core 1 starts the
  * field: core 0 writing it while shown is caught); field N's window (host=, nes_host's frame N: field A's
  * fNNN-a.pgm on an even N, B's fNNN-b.pgm on an odd; tests/nes) the host's, and field N - 1's too when N is odd
@@ -249,6 +251,7 @@ const CTLS = {
 	hip: /PRIOR \$81 once a field, the field wants \$41/,	// a .NES: the checks want GTIA 9 on odd fields too (field A alone, as before HIP)
 	pads: /the pads/,								// a .NES: the checks want pad 1's A with the key's buttons (video_run's control: START's, no A)
 	nesbot: /from a bottom view/,					// a .NES: field N's bottom's next made itself in the firmware's RAM once N + 1 is published: the frame after begins on a bottom view
+	nessnd: /field 10, line 100: sound level \d+, the host's/,	// a .NES: an AUDC of field 10's line 100 changed in the firmware's RAM once core 0 has made it (cvsnd's way: not the host's sound)
 	cvpic: /field 10, (row 100, pixel 80|line 100, byte 20) is/,		// a .GB, .A26, a tune: a byte of field 10's picture turned over in the firmware's RAM once made, before it's shown (what ANTIC reads is still what's there)
 	cvcol: /field 10, (row 100, pixel \d+|line 100: PRIOR) is/,		// ... the three colours of that row's record; a tune's: line 100's PRIOR
 	cvsnd: /field 10, line 100: a level/,			// ... an AUDC of line 100's
@@ -280,6 +283,20 @@ const NDL = MUS ? [0x70, 0x70, 0x70, 0x4f, 0x10, 0xa0, ...Array(101).fill(15), 0
 const UP = SMS && mpal ? 8 * LB : 0;
 const hostOf = (path, x) => { const g = readFileSync(path).subarray(-2 * (UP ? 224 * LB : PIC)); return Uint8Array.from({ length: PIC }, (_, i) => g[2 * (i - UP)] / x << 4 | g[2 * (i - UP) + 1] / x); };
 const hostPic = HOST && hostOf(HOST.path, 17), hostB = HOST && hostOf(HOST.path.replace(/-a\.pgm$/, '-b.pgm'), 34);
+// a .NES's sound, the PC core's (not a Master System's: its host writes none): snd.raw beside host='s picture is every sample of nes_host's run of N + 1
+// frames (nes_sound's value, int16; 262 a frame but the first, 241 as the core is: what the file has over N frames' 262; its pads idle, as this run's are
+// before its key). nesLev[f]: field f's levels as session.h makes them: nes_level (nes_video.c: its mean from 0, a 64th of the way a sample), the frame's
+// last held to the field's end (the first frame's; a PAL ANTIC's 312 lines), field 0 up from silence (video.c's vid_fade_in). Left out since the first NES
+// run (918dad2: one host picture, no sound to compare with), not for a reason that holds
+const nesLev = [];
+if (HOST && !SMS) for (let b = readFileSync(HOST.path.replace(/f\d+-a\.pgm$/, 'snd.raw')), i = 0, n = b.length / 2 - 262 * HOST.n, m = 0; n > 0 && n <= 262 && 2 * (i + n) <= b.length; i += n, n = 262) {
+	const lv = new Uint8Array(LN), up = !nesLev.length;
+	for (let k = 0; k < LN; k++) {
+		const d = k < n ? b.readInt16LE(2 * (i + k)) - (m >> 6) : 0, v = k < n ? Math.max(0, Math.min(60, 30 + (d * 5 >> 9))) : lv[n - 1];
+		m += d; lv[k] = v;
+	}
+	nesLev.push(up ? lv.map((v, k) => Math.floor(v * k / (LN - 1))) : lv);
+}
 // a .GB's, .A26's host=: frame g as tests/cores' harness has it, the firmware's own core and inputs on the PC: ny rows of 160 colours (host.c's picture:
 // the Game Boy's a luminance a byte, the 2600's the low halves of R and G), its levels for LN lines a channel, the last held (session.h; four:
 // AUDC1-4's, the 2600's 3 and 4 silent; the Game Boy's one level's total, TOT, is the four's sum)
@@ -597,7 +614,7 @@ const expSnd = (seq, k) => expTo(seq, false).snd[k];
 
 // the 6502's writes to the chips (vsim.c's wr8): the cycle c has its beam position
 const audc = [0, 0, 0, 0];
-let fadeLevel = 99, pzLevel = { seq: -1 };
+let fadeLevel = 99, pzLevel = { seq: -1 }, hostSnd = 0;		// (hostSnd: a .NES's lines compared with the host's)
 const blockWrite = (a, v, c) => {		// (blk: the step's line, its record's: the one its WSYNC write left, less 1)
 	if (btn.state) { if ((a >> 8) === 0xd2 && mute < 0) btn.garbage++; return; }		// (the button: the bytes are anything)
 	if (!running) return err(`a step's write to $${a.toString(16)} before the field started`);
@@ -630,9 +647,10 @@ const blockWrite = (a, v, c) => {		// (blk: the step's line, its record's: the o
 			if (paused(seq - 1) ? level : level > pzLevel.v || (blk === LN - 1 && level)) err(`field ${seq}, paused, line ${blk}: sound level ${level}${paused(seq - 1) ? '' : `, the line before ${pzLevel.v}`}`);
 			pzLevel.v = level;
 		}
-		if (NES) return;
-		const want = TOT[expSnd(seq, blk)] + (CTL === 'snd' ? 1 : 0);
-		if (level !== want) err(`field ${seq}, line ${blk}: sound level ${level}, the file's sound wants ${want}`);
+		if (NES && !(seq < nesLev.length && nAt[seq] === seq)) return;		// a .NES's: as far as the host played, each field its own frame's (no pause before); the levels share totals, so totals
+		const want = NES ? TOT[nesLev[seq][blk]] : TOT[expSnd(seq, blk)] + (CTL === 'snd' ? 1 : 0);
+		if (level !== want) err(`field ${seq}, line ${blk}: sound level ${level}, the ${NES ? "host's" : "file's"} sound wants ${want}`);
+		hostSnd += NES;
 	}
 };
 // a .GB, .A26: a line as GTIA and POKEY have it at its cycle 105 (after the split 200's last writes come at 65): the 40 bytes ANTIC fetched (20-98) through the four colours as last
@@ -1107,7 +1125,7 @@ const control = () => {
 		return;
 	}
 	// cvpic, cvcol, cvsnd: field 10's row 100, its record, line 100's third AUDC (record 101's +4), once core 0 has made it
-	if (CTL.startsWith('cv')) {
+	if (CTL.startsWith('cv') || CTL === 'nessnd') {		// (nessnd: cvsnd's change in a .NES's field)
 		if (ctlDone || u32(S.ns_n) <= 10) return;
 		const t = slotAt(0), p = u32(t + CODE + 4) - 0x20000000 + nesAt(MUS ? 92 : 100) + 20, r = t + (MUS ? 100 : 108) * STRIDE;		// (a tune's line 100)
 		ctlDone = true;
@@ -1243,6 +1261,8 @@ if (jvbs < played - 3) notes.push(`the display list walked ${jvbs} times in ${pl
 if (!CV && priorW < (played - 3) * (NES ? 1 : LN)) notes.push(`only ${priorW} PRIOR writes in ${played} fields`);
 if (CV && !cvLit) notes.push("the harness's frames are blank: nothing compared");
 if (snds < (played - 4) * LN) notes.push(`only ${snds} sound lines checked in ${played} fields`);
+if (HOST && !SMS && nesLev.length !== HOST.n + 1) notes.push(`the host's snd.raw has ${nesLev.length} frames, not the ${HOST.n + 1} of its picture's run`);
+if (hostSnd < (Math.min(played, nesLev.length) - 4) * LN) notes.push(`only ${hostSnd} lines' levels compared with the host's sound (${nesLev.length} fields of it, ${played} played)`);
 if (wraps < LOOPS) notes.push(`the file went round ${wraps} times, want ${LOOPS}`);
 // the firmware's own step, field by field, against the rule's (every field the checks played but the fade)
 let stepsCmp = 0, stepsBad = 0;
@@ -1296,7 +1316,7 @@ console.log(`${clipPath.split(/[\\/]/).pop()} (${CV || SMS ? `${TN}, ${clip.leng
 console.log(`  cart accesses in the 3 bus cycles after a write the cart works on: ANTIC's playfield fetches after ${w(WSYNC)} WSYNC writes ${near[0] + near[1] + near[2]} (1, 2, 3 cycles after: ${near.join(', ')}), allowed; after ${w(REG_IMG)} VID_IMG, ${w(REG_FIELD)} VID_FIELD, ${w(REG_START)} VID_START, ${w(REG_STOP)} VID_STOP, ${w(REG_QUIT)} VID_QUIT writes, and the CPU's after any, none allowed`);
 const c1k = c1r && Math.floor(c1r.t / T);
 console.log(`  pins: OE ever set on GPIO ${set(pins.ever)}; D0-D7 made outputs in ${pins.d} bus cycles, ${pins.dBad} of them not a cart read; RD5 high and RD4 low checked on ${pins.sess} cycles of the session; ${c1r ? `core 1 reset ${((c1r.t - qk * T) / 1000).toFixed(0)} us after VID_QUIT, D0-D7 ${c1r.oe ? 'outputs' : 'inputs'} then, ${next.k - c1k} cycles checked after it${menuK ? ` (the menu's ROM read from ${menuK - 24 - c1k} cycles after it, then ${next.k - menuK} more)` : ''}` : BTN ? 'the Pico reset whole (the button)' : 'core 1 not reset after VID_QUIT'}`);
-if (HOST) console.log(`  ${TN}: field${TWO ? `s ${HOST.n - 1} and ${HOST.n}` : ` ${HOST.n}`}'s window${TWO ? 's' : ''} ${picOk ? `the host's frame ${HOST.n} (${SMS ? 'sms/host.c' : 'nes_host'})${TWO ? ', its A and B' : ''}, byte for byte` : `NOT the host's frame ${HOST.n} (below)`} (${lit} of ${2 * PIC} pixels lit); fields made ${u32(S.ns_n)}, underruns ${underruns} (rp2040js's core 0: not cycle-exact, no flash cache misses)
+if (HOST) console.log(`  ${TN}: field${TWO ? `s ${HOST.n - 1} and ${HOST.n}` : ` ${HOST.n}`}'s window${TWO ? 's' : ''} ${picOk ? `the host's frame ${HOST.n} (${SMS ? 'sms/host.c' : 'nes_host'})${TWO ? ', its A and B' : ''}, byte for byte` : `NOT the host's frame ${HOST.n} (below)`} (${lit} of ${2 * PIC} pixels lit)${nesLev.length ? `, ${hostSnd} lines' sound levels the host's (fields 0-${nesLev.length - 1})` : ''}; fields made ${u32(S.ns_n)}, underruns ${underruns} (rp2040js's core 0: not cycle-exact, no flash cache misses)
   ${TN}: the split ${splits} times; inputs: the pads $${pads.idle.toString(16)} before the key, $${pads.key[0].toString(16)} $${pads.key[1].toString(16)} in its frames (key=${KEY})${KEYS.length ? `, keys=${opt('keys')}` : ''}; ESC at frame ${ESC_AT}, the stop's fade at ${stopFrame}; pauses ${pz.runs} (${pz.n} fields, the first made at frame ${pz.from}, the emulator on at ${pz.to})`);
 if (CV) console.log(`  ${TN}: every line's ${MUS ? 'bytes, PRIOR, COLBK and level' : 'picture and sound'} the harness's (tests/${MUS ? 'music' : 'cores'}) but where it says below: ${snds} lines, ${cvLit} ${MUS ? 'bytes not 0' : 'pixels not black'}, the picture's scan lines ${[...cvRows].join(', ')}; fields made ${u32(S.ns_n)}, underruns ${underruns} ${MUS ? `(a change's silent field again: ${hush})${ODD ? `, the RESET's lines before its resync, not compared: ${oddN}` : ''} ` : ''}(rp2040js's core 0: not cycle-exact, no flash cache misses)
   ${TN}: the split ${splits} times; inputs: ${CV !== 'AP' ? `the pad $${pads.idle.toString(16)} before the key, $${pads.key[0].toString(16)} in its frames (key=${KEY})` : `key=${KEY}`}${KEYS.length ? `, keys=${opt('keys')}` : ''}; ESC at field ${ESC_AT}, the stop's fade at ${stopFrame}; pauses ${pz.runs} (${pz.n} fields, the first made at ${pz.from}, the core on at ${pz.to})`);
