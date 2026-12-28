@@ -1746,19 +1746,6 @@ set's linker stubs is not its code). On builds without sets that names the
 same places as before: v0.0.6 against v0.3.19 prints A3's lines exactly.
 `ram_only.sh` checks the engine's branches by address for the same reason.
 
-## The XL/XE's upstream loops: `xl_identity.sh`
-
-WSL/Linux, after `./build.sh`. Builds upstream (`fb0b361`) once into
-`~/a8pc-upstream-build`. **Cut down in v0.2.19**, when the XL/XE's
-cartridges went to the engine (`bc800.S`): of the bus loops upstream has
-(`emulate_*`, `feed_XEX_loader`) it compares the two this build still
-has, `emulate_boot_rom` (the menu) and `feed_XEX_loader`, instruction by
-instruction with addresses normalised, and fails if any of upstream's 19
-cartridge loops is still in the build. (Until v0.2.18 it compared all 20;
-`emulate_microcalc` was the one expected difference.) What it no longer
-says anything about, an XL/XE's cartridges, is the bus simulation's to
-check: `bigcart=` on an `xl` bus.
-
 ## Static timing: `critical_path.py`
 
 Reads `arm-none-eabi-objdump -d` output and reports, for each emulation loop,
