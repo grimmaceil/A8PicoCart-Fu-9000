@@ -210,7 +210,7 @@ and no fire button held, and let go.
   and its RESET key is only a request to the 6502: switch the Atari off
   and on.
 - A game of another console, a tune and a video bring the menu by
-  themselves on both; `ESC` ends them cleaner.
+  themselves on both (not a 5200 game on a 400/800 with less than 48K: below); `ESC` ends them cleaner.
 
 RESET pressed before the button is let go finds no cartridge (Memo Pad,
 BASIC or the self test): press it again.
