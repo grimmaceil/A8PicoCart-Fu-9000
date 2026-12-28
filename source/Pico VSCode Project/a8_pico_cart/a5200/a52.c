@@ -316,7 +316,7 @@ static void NOINL drawn(void)
 			S.last = ll[md];
 			if (ir & 0x20) { if (!S.vflag) { go(1); S.dctr = S.vscrol; S.vflag = 1; } }
 			else if (S.vflag) S.last = S.vscrol, S.vflag = 0, S.voff = 1;
-			n = linelen(); int o = S.sp - f->win, x = n && (((o - 1) ^ (o + n + 3)) & 0xF000);	/* ANTIC's screen counter keeps to 4K: start on the next. 4 bytes early: no screen byte on $9FFC (a52_field()'s end) */
+			n = linelen(); int o = S.sp - f->win, x = n && (((o - 1) ^ (o + n + 3)) & 0xF000);	/* ANTIC's screen counter keeps to 4K: start on the next. 4 bytes early: no screen byte on $9FFC (a52_field()'s end), but where DMACTL makes the line longer by its cycle 20 (io_wr: load() takes the length again, after this rule) */
 			if (x) S.sp = f->win + ((o + n + 3) & 0xF000), o = S.sp - f->win;
 			if (S.dmactl & 0x20) {
 				if (ir & 0x40) { S.sa = dlw(); S.x += 2; S.x0p += 2; } else if (x || !S.lmsok) { l[-1] |= 0x40; S.x0p += 2; x = 1; } else x = 0;	/* our own LMS: two cycles more than the game's list takes */
@@ -358,8 +358,8 @@ void NOINL a52_field(fld_t *f)
 	EM(0x4C); EM(0xC0 + 46); EM(0xBF); blank(); S.sx = 109 - 9; S.wm = -99; S.line = 0;
 	/* $9FFC: a 400/800's OS takes a 0 there for a right slot cartridge (LDA $9FFC / BNE, its one test) and jumps through ($9FFE): RESET never comes back.
 	   A field's eighth set ($1C00) has its character 127's row 4 there (20 columns: 63's, of the set's upper half): where the game's byte is 0 it gets one dot,
-	   bit 0 (in modes 4 and 5 PF0's: the dimmest in the two games that show it). Here is soon enough: core 1 shows a field only once it is made; and not
-	   sooner: chuse() compares a set's copy with the game's */
+	   bit 0 (in modes 4 and 5 PF0's: the dimmest in the two games that show it). A screen byte lies there only where DMACTL made a line longer by its cycle 20
+	   (drawn()'s rule saw the old length; shown with a made-up game): its 0 becomes 1 as well. Here is soon enough: core 1 shows a field only once it is made; and not sooner: chuse() compares a set's copy with the game's */
 	if (!f->win[0x1FFC]) f->win[0x1FFC] = 1;
 }
 void a52_init(void)
