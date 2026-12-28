@@ -1275,10 +1275,6 @@ bank3_verdict_t bank3_verdict;	// (not static: the bus simulation finds it in th
 #ifndef BANK3_AUTO
 #define BANK3_AUTO	1
 #endif
-// Detection only (step 1's build): the probe and its line, and K refuses
-#ifndef BANK3_DETECT_ONLY
-#define BANK3_DETECT_ONLY	0
-#endif
 // (Until the scan drift's fix, finding 11, bank 3 came only with the first
 // bus timing scan's sample point, as each scan after RESET in the menu moved
 // it later. Every scan starts from the same point now, and bank 3 takes
@@ -1308,7 +1304,7 @@ uint32_t bank3_log5_n;	// ... and the writes at $A000-$BFFF, in the log's second
 // stay out of atari_cart_main's frame, as load_file's)
 static bool __attribute__((noinline)) bank3_ready(void)
 {
-	return !BANK3_DETECT_ONLY && ras_mode && bank3_verdict == BANK3_FREE && bank3_delay_ok(ras_sample_delay) && bank3_wanted;
+	return ras_mode && bank3_verdict == BANK3_FREE && bank3_delay_ok(ras_sample_delay) && bank3_wanted;
 }
 
 // A launch is decided (the menu waits for this command's answer; ACTIVATE
@@ -1357,7 +1353,7 @@ static void __attribute__((noinline)) bank3_cmd_report(bool probed)
 			bank3_verdict = BANK3_ROM;
 		// the start-up's bank 3 step (BANK3_AUTO): only where it can come on.
 		// Never on here: CART_CMD_BANK3 decides, after its self-test
-		bank3_offer = BANK3_AUTO && !BANK3_DETECT_ONLY && bank3_verdict == BANK3_FREE;
+		bank3_offer = BANK3_AUTO && bank3_verdict == BANK3_FREE;
 		bank3_text(text, &report, &high, &upper, bank3_verdict, right_slot_seen);
 	}
 	cart_d5xx[0x01] = bank3_verdict;
@@ -1390,7 +1386,7 @@ static bool __attribute__((noinline)) bank3_cmd_switch(bool tested)
 	uint8_t what = cart_d5xx[0x00], n = tested ? cart_d5xx[0x10] : 0, answer = BANK3_MARK_OFF;
 	char *tail = (char *)&cart_d5xx[0x02 + BANK3_TAIL_COL];
 	memset(&cart_d5xx[0x02], 0, 40);
-	if (BANK3_DETECT_ONLY || bank3_verdict != BANK3_FREE)
+	if (bank3_verdict != BANK3_FREE)
 		bank3_wanted = false, answer = 0;
 	// (the scan chose a sample point bank 3's loops can't keep up with:
 	// BANK3_DELAY_MAX; this start's scan, whichever it is)
@@ -1673,10 +1669,6 @@ void __not_in_flash_func(measure_bus_timing)(uint32_t settle_ms)
  d0 = of those, ones already run (only the answer was lost); then the last
  two commands, the newest last.
 */
-#ifndef SHOW_BUS_TIMING_IN_MENU
-#define SHOW_BUS_TIMING_IN_MENU 1
-#endif
-
 uint32_t cmd_count;		// commands received since power-on (kept over a watchdog reboot)
 uint32_t cmd_last4;		// the last four command bytes, the newest in the low byte
 uint32_t cmd_resends;	// commands the menu had to send again (no answer in ~0.5s)
@@ -2925,8 +2917,7 @@ void atari_cart_main()
 	bool any_cmd = false;		// a command has come since this start
 
 	measured_at_ms = to_ms_since_boot(get_absolute_time());	// (the banner's tN: menu served)
-	if (SHOW_BUS_TIMING_IN_MENU)
-		show_status_in_menu();
+	show_status_in_menu();
 
 	// After the cart's reset button a 400/800 is still running its program,
 	// and its RESET key is only an interrupt: first the reset sled, which
@@ -2962,7 +2953,7 @@ void atari_cart_main()
     while (1) {
 		cmd_done();
 		cart_d5xx[0xDD] = last_seq;
-		if (SHOW_BUS_TIMING_IN_MENU && cmd_count)
+		if (cmd_count)
 			show_status_in_menu();
         int cmd = reader_on ? reader_run() : probe_next ? ram_probe_loop() : test_next ? bank3_selftest_loop() : CALL_ENGINE(emulate_boot_rom, boot_rom_atr_mode);
 		if (cmd == BANK3_SELFTEST_GONE) {	// (no command: the self-test's menu didn't come back)
