@@ -326,7 +326,7 @@ In v0.4.2:
 - **Music:** [what isn't played](docs/manual/Music.md#the-files).
 - **Videos** made for the other TV standard (NTSC or PAL) have close colours, not exact ones.
 - **The cart's button on a 400/800 with less than 48K** can lock a cartridge game or a 5200 game up until the Atari is
-  switched off and on, and after a lock-up the button and RESET don't always bring the menu back
+  switched off and on
   ([why](docs/manual/Atari-400-and-800.md#the-carts-button)).
 - **Not tried on a real one:** a PAL or SECAM Atari; an XE since v0.2.2, an Atari 400 since v0.3 (both worked then).
 
@@ -519,8 +519,8 @@ From v0.2.23 or later, flashing is enough: the files stay.
   damaged).
 - **The cart's button** (see [Reset button](#reset-button)) brings the menu
   back from a running program: press it, and if the menu doesn't come by
-  itself, press RESET on the Atari; if that doesn't bring it either (after a
-  lock-up it happens), switch the Atari off and on. It also switches Remember, BASIC and
+  itself, press RESET on the Atari; if that doesn't bring it either,
+  switch the Atari off and on. It also switches Remember, BASIC and
   the drive list back to their defaults; the printer switch stays.
   **On a 400/800 with less than 48K** (an 800 with its third RAM card out,
   which is how bank 3 RAM is used, or a 16K 400/800) **a cartridge game,

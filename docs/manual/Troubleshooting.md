@@ -36,7 +36,7 @@ In this order, before switching off:
 - **Music:** [what isn't played](Music.md#the-files).
 - **Videos** made for the other TV standard (NTSC or PAL) have close colours, not exact ones.
 - **The cart's button on a 400/800 with less than 48K** can lock a cartridge game or a 5200 game up until the Atari is
-  switched off and on, and after a lock-up the button and RESET don't always bring the menu back
+  switched off and on
   ([why](Atari-400-and-800.md#the-carts-button)).
 - **Not tried on a real one:** a PAL or SECAM Atari; an XE since v0.2.2, an Atari 400 since v0.3 (both worked then).
 
