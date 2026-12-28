@@ -380,7 +380,7 @@ int is_video_file(char *filename) {
 	return strcasecmp(get_filename_ext(filename), "A8V") == 0;
 }
 
-// a text file for the reader, if the menu's ROM has the reader
+// a text file for the reader
 int is_text_file(char *filename) {
 	return strcasecmp(get_filename_ext(filename), "TXT") == 0;
 }
@@ -3379,7 +3379,7 @@ void atari_cart_main()
 		// for a disk image: ATR mode with no drives (D1:-D4: are the real SIO
 		// bus's). $D501 = 3: the menu reboots as for an ATR (ACTIVATE_CART
 		// then starts ATR mode); 0: the cart goes off, as it always did (no
-		// ATR code in the ROM, or no file system). Off as well on a 400/800
+		// file system). Off as well on a 400/800
 		// with the printer switched off and no BASIC to show (the switch
 		// off, or no image in /BASIC-ROM): the trap would take nothing, and
 		// every IRQ would still run through the $D5xx window. Not on an

@@ -1274,8 +1274,8 @@ reset	lda #0
 /*
  RETURN or fire on a .TXT file: OPEN_ITEM answers 7. The cartridge does the
  work: it keeps the page, 24 rows of 40 screen codes, at READER_PAGE in this
- ROM as it serves it (the firmware's copy; here there is only 'TXT1', by
- which the firmware knows that this ROM has a reader), and changes it after
+ ROM as it serves it (the firmware's copy; here there is only 'TXT1', a
+ mark the firmware no longer looks for: rom.h is in its image), and changes it after
  ANTIC's last screen fetch of a frame. Here the screen is pointed at the
  page, and then only the keys are read: - and = (with or without CTRL: the
  Atari's cursor up and down) or the stick up and down move one line; + and
@@ -2718,8 +2718,8 @@ SYSVBV		equ $E45F
 SETVBV		equ $E45C
 
 ; ---- the text reader's page, $B400-$B7BF (reader) ----
-; The cartridge keeps the page here in its copy of this ROM. 'TXT1' tells
-; the firmware that this ROM has a reader, and where. CasBoot and the window's
+; The cartridge keeps the page here in its copy of this ROM. 'TXT1' was the
+; mark of a ROM with a reader: the firmware no longer looks for it. CasBoot and the window's
 ; pieces for a tape follow it: the ROM is laid out in the order of its addresses
 	.if * > READER_PAGE
 	.error "the code runs into the text reader's page"
