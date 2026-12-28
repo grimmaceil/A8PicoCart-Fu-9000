@@ -51,7 +51,7 @@ ENTRY_TAG = $D528			; ... and the 3 characters left of it (MENU_MARGIN_OFFSET in
 	.error "the list's names: the window's room, and columns 4-39"
 	.endif
 HELP_ROW = 22				; the help line (inverse), and under it
-SWITCH_ROW = 23				; the switch line (show_switches): the user's order, swapped 2026-11-29
+SWITCH_ROW = 23				; the switch line (show_switches)
 SCROLL_REST = 56			; frames the highlighted name rests before it scrolls, and at its end (~1s)
 SCROLL_STEP = 7				; frames per character (NTSC 8.6, PAL 7.1 characters a second)
 
@@ -431,8 +431,8 @@ _6	cmp #'p' ; the cartridge's printer on or off
 _7	cmp #'k' ; bank 3 RAM (48K on a 32K 400/800) at the next launch, on or off
 	bne _7p
 	jmp bank3_pressed
-; a page on or back, as in the text reader: '*' and '+', with CTRL too (cursor
-; right and left; cursor left was a second key for "back" until now: B is)
+; a page on or back, as in the text reader: '*' and '+', with CTRL too (cursor right
+; and left); B is "back"
 _7p	cmp #'*'
 	beq _pgf
 	cmp #$1F ; cur right
@@ -805,7 +805,7 @@ pg_first
 
 ; an XEX (OPEN_ITEM's or RESUME's answer 2): its size at $D502-$D505 into the
 ; loader (LoaderSize): the cartridge's feed is the file's pages from flash, with
-; no size in front (v0.3.14; before, page 0's first 4 bytes)
+; no size in front
 launch_xex
 	jsr disable_pmg
 	jsr copy_XEX_loader
@@ -1176,8 +1176,8 @@ end_of_page
 	.endp
 
 ; one line of the list: entry X on row ypos. The cartridge gives the name in
-; 34 characters at $D502 (longer names shortened in the middle, so that the
-; extension shows) and, at $D526, what goes left of it: "DIR" for a folder,
+; 36 characters (NAME_WIDTH) at $D502 (longer names shortened in the middle, so that the
+; extension shows) and, at $D528 (ENTRY_TAG), what goes left of it: "DIR" for a folder,
 ; "D1:"-"D4:", " 5:"-" 9:" or " 0:" for a disk image in the drive list, or
 ; nothing; and at $D501 1 for a type list's line of the line above's group
 ; (grp_mark: draw_cursor)
@@ -2416,7 +2416,7 @@ on					; (CasBoot comes in here)
 	mva #$01 $3f8
 	lda RAMSIZ		; RAMTOP for E: (OpenEditor): $C0 where this ROM leaves RAM behind: the OS counted
 	cmp #$A0		; $A0 under it (48K, an XL/XE). Less is a 16K or 32K machine: nothing is at $A000
-	bcs top			; then, the program's screen was nowhere (RAMTOP $C0 on all until v0.4.1.4);
+	bcs top			; then, the program's screen was nowhere;
 	bit bank3_mask		; the OS's count stays, unless the cartridge is the RAM at $8000-$BFFF from
 	bpl set			; here on ("K=48K" on: $FF; InitLoader clears the byte only after this)
 top	lda #$C0
@@ -2527,8 +2527,8 @@ LoaderCodeSize	= EndLoaderCode-LoaderCode
  On an XL/XE the stub turns BASIC off first, so that RAM is there too: most
  boot disks are games, and with BASIC on they end in READY, ERROR 12 or
  "remove cartridge". For BASIC disks the menu has a switch, kept by the
- cartridge: a tap of OPTION turns BASIC on or off ("BASIC" at the top of the
- menu; off at power-on). The stub reads it from AW_SHOW (bit 2), not from
+ cartridge: a tap of OPTION turns BASIC on or off ("BASIC" in the
+ menu's bottom row; off at power-on). The stub reads it from AW_SHOW (bit 2), not from
  the OPTION key: an XL OS acts on OPTION held at the cold start itself. With
  BASIC on, the XL/XE's own BASIC stays: the OS then boots D1: and starts
  BASIC (TRAMSZ = 1), as it would without this cartridge. A 400/800's BASIC

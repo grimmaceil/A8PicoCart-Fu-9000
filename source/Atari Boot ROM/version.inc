@@ -1,6 +1,5 @@
 ; The firmware's version: the one place it is set. The cart draws it into
 ; the menu's banner (lines 0-4 from pixel 15: banner.c), and build.sh names the UF2 after it (a8_pico_cart-v0.2.uf2).
-; Seven characters at most: room for sub versions (v0.2.1: the user,
-; 2026-12-03; v0.2.10). The user's rule (2026-12-01): +0.1 with each push to GitHub,
-; and a push only on the user's explicit OK after a test (or docs only).
+; Seven characters at most. A test build is one up in the last number; a release's is the user's choosing, pushed
+; only on their word after a test (docs/DEVELOPMENT.md).
 	.byte "v0.4.2.1"

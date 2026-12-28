@@ -102,38 +102,9 @@
 ; option 6: docs/superpowers/specs/2026-12-21-nes-cycle-budget-notes.md;
 ; the split: .superpowers/sdd/2026-12-21-ram-then-nes-cartridges/P2-design.md
 ;
-; vplayer.asm's notes, true here but for PRIOR, COLBK and the split (above):
-; The 6502 runs only from RAM while a video plays and reads the cart as data,
-; never as code: the cart's button (the Pico off the bus, a floating bus)
-; can't jam it. ANTIC still takes the display list ($BE10) and the picture
-; (NES lines 0-101 at $A000, 102-191 at $B000, 192-238 at $B6B8 of the
-; bottom view) from the window.
-;
-; The cart serves an 8-byte record a scan line at $D500-$D507 (video.c,
-; vid_build_field) and goes to the next when it sees the 6502's write to
-; WSYNC on the bus (A0-A12 $140A, R/W low, no CCTL/S4/S5: core 1 sees every
-; bus cycle). Record k:
-;   +0 PRIOR k  +1 COLBK k  +2 AUDC1 k        read before STA WSYNC
-;   +3 AUDC2 k-1  +4 AUDC3 k-1  +5 AUDC4 k-1  after it (the next record's)
-;   +7 MARK while a video plays (the fade field's record LN: 0, the end)
-; A field is records 0-LN (LN = 262 or 312, ANTIC's lines); VID_FIELD takes
-; the cart to the next field's record 0, VID_START to this field's. Step k
-; reads line k's in line k-1, STA WSYNC, then PRIOR, COLBK, AUDC1 at cycles
-; 108, 112, 116 (the old blocks' cycles), AUDC2-4 after. The marker is read
-; every second line: missing (the cart's button, or the fade's end), POKEY
-; silent at once (a click), the screen off, then the menu (gone).
-;
-; The player reaches RAM through $D5xx: a write to VID_IMG ($D5F0) with page
-; n has the cart serve the image's page n at $D500-$D5FF (the address's low
-; 8 bits). The loader takes page 1 then page 0, so the cart is left on page
-; 0, the sign-in page: +7 WAIT (no field ready yet: VID_START again a field
-; later) and 'A8PC' at $D5FC (the menu's reboot stub waits for 'A8' there).
-; All the cart writes are made from RAM: the next 3 bus cycles aren't the
-; cart's (core 1's time for its work; a 400/800's cart samples every cycle a
-; fixed delay after RASTIME falls: bus_timing.h).
-;
-; No interrupts, no OS: everything is written to the chips directly.
-; Design: docs/superpowers/specs/2026-12-19-video-player-ram-design.md
+; The rest is in vplayer.asm's header, true here but for PRIOR, COLBK and the split (above): the record a scan
+; line at $D500-$D507, the marker, the image's two pages through VID_IMG, no interrupts and no OS. The picture:
+; NES lines 0-101 at $A000, 102-191 at $B000, 192-238 at $B6B8 of the bottom view.
 
 	opt h-f+
 	icl 'player.inc'	; what the three players share: the chips, the cart's registers, the zero page; p_start, p_machine, p_menu
