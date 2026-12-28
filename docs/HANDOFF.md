@@ -7,13 +7,13 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-27** as `main`, tag and release `v0.4.2`, on the user's word. **Since then about 60 commits, none pushed**, 31 of them in `source\`: [why](#first-what-the-last-session-left-open) |
 | The release | **v0.4.2**, firmware commit `55f266f`, UF2 `firmware/a8_pico_cart-v0.4.2-b8a18492.uf2` (md5 `b8a1849274ac7b50867f17c13af701df`): Atari 5200 games, the start with 16K, the loader's screen. It is v0.4.1.5 but for its name (2,588 of the 2,589 input sections the same size, the other is the name). The one before: tag `v0.4.1` |
-| The test build | **v0.4.2.1**, commit `57a9c7f`, md5 `ae045467a9908c7b771ced77290d6e74`, **on no cart**: v0.4.2 with [the review's nine faults mended and what nothing reaches taken out](superpowers/specs/2026-12-27-review-mends-design.md), 7,304 bytes smaller. UF2, ELF and map: `a8_pico_cart-v0.4.2.1-ae045467.*` in `Documents\A8PicoCart-builds` and `build\` |
+| The test build | **v0.4.2.1**, commit `57a9c7f`, md5 `ae045467a9908c7b771ced77290d6e74`, **on cart 2 since 2026-12-28, no report from a machine yet**: v0.4.2 with [the review's nine faults mended and what nothing reaches taken out](superpowers/specs/2026-12-27-review-mends-design.md), 7,304 bytes smaller. UF2, ELF and map: `a8_pico_cart-v0.4.2.1-ae045467.*` in `Documents\A8PicoCart-builds` and `build\` |
 | Tested | **On the user's Atari: the 5200 games (v0.4.1.3, 2026-12-26), the 800 with 16K (v0.4.1.5, 2026-12-27: "it works with only 16kb now"): settled.** **v0.4.2 itself, on carts 2 and 3: "v0.4.2 is good", "All 5200 games work", on the 800 with 16K and the 800XL (the user, 2026-12-27): settled.** v0.4.1 and v0.4: settled. **v0.4.2.1: on no machine**; counted and simulated, every gate: [its record](TEST-LOG.md#v0421-the-reviews-nine-mends-what-can-go). The suites: [TEST-LOG.md](TEST-LOG.md) |
 | Next | **The user's answers** ([the questions](#questions-for-the-user), 5 to 13), and v0.4.2.1 on a cart once they bring flashing up. Then [game saves](#1-game-saves-v043), with [the short log](#2-a-short-log-in-every-release-from-the-next-on). [What the push left](#the-push) |
 
 ## First: what the last session left open
 
-**No flashing for now** (the user, 2026-12-27: "no more flashing cart for now"): no flash, and don't ask for one, until the user brings it up. Both carts have v0.4.2.
+**Cart 2 has v0.4.2.1** since 2026-12-28 (the user: "flash the cart"; md5 `ae045467`, its 283 files the same before and after). Cart 3 has v0.4.2. **Ask before every flash**, each time. **Neither cart has one of the ten games of fault 1.2** (Congo Bongo, Mountain King, Vanguard, Star Trek, Star Wars - The Arcade Game, Castle Crisis, Rescue on Fractalus!, Zone Ranger, Zaxxon, MegaMania), nor Mr. Do!'s Castle or The Dreadnaught Factor: so the user's hang was not that one from those carts, and the games must be put on (the census folder; cart 2 has 6 KB free) before the mend or the dot can be seen on a machine.
 
 **v0.4.2.1 waits for a flash.** Asked which of [the review's faults](superpowers/specs/2026-12-27-review-findings.md) to mend and how, the user said (2026-12-27): "Use your best judgement all the work is laid out". So the session chose (each "call" in [the design](superpowers/specs/2026-12-27-review-mends-design.md) is theirs to overturn; the list is under [the questions](#questions-for-the-user)), built it by [the plan](superpowers/plans/2026-12-27-review-mends.md) and proved it without a cart: [the record](TEST-LOG.md#v0421-the-reviews-nine-mends-what-can-go). Two results were not as planned, both looked into and harmless: one more of the scan's 852 runs changed (Joust: the same writes, loaded another way), and the menu's time before a game moved by microseconds (three commits, found by a bisect). A fault found later is bisected in the simulation, not on a machine: the set-ups stay (question 10).
 
@@ -114,7 +114,7 @@ Saved up while they are away; ask them together when they are at the PC.
 4. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari; the release page and the manual say so and change with the answer.
 5. **Which hang did they see** ("On hang I have to hit cart reset then computer reset but it doesn't always work and requires a power cycle", 2026-12-27): which machine, how much RAM, which game or file, what was pressed? Only two are explained: RESET in a 5200 game (mended in v0.4.2.1) and the cart's button on a 400/800 with less than 48K.
 6. **The dot in Castle Crisis** (v0.4.2.1: dark grey, one scan line, where a destroyed brick stood, in 42 % of its fields; Zaxxon in 18 of 240,000; no other game): good enough? The other ways cost cycles in core 1's loop or a character set in Castle Crisis.
-7. **What to try at the first flash of v0.4.2.1** (the flash is theirs to bring up, not to be asked for): RESET a few seconds into Congo Bongo on the 800 (v0.4.2: a black screen and the power switch); RESET in a 5200 game, then the cart's button, on the 800 and the 800XL (the menu by itself); Mr. Do!'s Castle's music, Mountain King's colours, The Dreadnaught Factor after RESET; on USB, that the drive and the serial commands still come. **Never 1.3** (a 5200 game with a cartridge in the right slot).
+7. **What to try at the first flash of v0.4.2.1** (on cart 2 since 2026-12-28): RESET a few seconds into Congo Bongo on the 800 (v0.4.2: a black screen and the power switch); RESET in a 5200 game, then the cart's button, on the 800 and the 800XL (the menu by itself); Mr. Do!'s Castle's music, Mountain King's colours, The Dreadnaught Factor after RESET; on USB, that the drive and the serial commands still come. **Never 1.3** (a 5200 game with a cartridge in the right slot).
 8. USB serial `F`'s second half tests the flash at 125 MHz, a clock no cartridge has had since v0.3.30: test the cartridges' real 214.3 / 107.1 instead, or drop that half?
 9. K9: `atrMode` out of the menu's two loops saves 36 bytes; `engine_identity` then shows a meant DIFF in both (their set-up only, the loops line for line): take it?
 10. When may the review's and this work's set-ups go ([where](#where-things-are))? They are kept for a bisect until v0.4.2.1 has run on the machines; hal9000's `~/review042a` has game images in it.
@@ -193,7 +193,7 @@ and Remember since 2026-12-01.
 - **Releases keep a short log** (2026-12-26; before it, 2026-12-25, all logs were to go, and v0.4.1 and v0.4.2 have none): [what it holds](#2-a-short-log-in-every-release-from-the-next-on).
 - **Music (2026-12-25):** all popular 8- and 16-bit formats, the computers' first; **no 68000 on the cart**, only the sound chip is emulated (SNDH by the PC
   converter). **The sixth picture is a surprise: never tell or show the user what it is.**
-- **No flashing for now** (2026-12-27), until they bring it up. After that: **ask before every flash**, each time; never leave a script waiting for the cart. The
+- **Ask before every flash**, each time (the pause of 2026-12-27 ended on 2026-12-28 with "flash the cart"); never leave a script waiting for the cart. The
   user flashes from other projects too.
 - **Choose for the user:** what the cart can tell by itself, it does (a 2600 game's
   board); a list only where it can't, the suggestion first, then the most common.
@@ -231,12 +231,12 @@ and Remember since 2026-12-01.
 
 ## The carts
 
-All three have the drive name `A8-PICOCART`. **No flashing for now (2026-12-27); later a new yes for every flash**; the files may be moved off and on freely.
+All three have the drive name `A8-PICOCART`. **A new yes for every flash**; the files may be moved off and on freely.
 
 | Cart | State |
 |---|---|
 | **3** (volume 562177BD) | **v0.4.2** (md5 b8a18492, the release) since 2026-12-27 10:21, on the user's word, 364 files the same after it (before: v0.4.1.5); `\ISSUE` (the four games as XEX and CAR, for the 800's memory test) and `\5200` with 25 games; 2 MB free. `\MUSIC` has 126 files; two can't play, `Synth-a-sysmic.med` and `march of wonders.med` (MED 4): take them off when it is on USB. `\1 TEST\5200`: the stills. `BIGTEST` and `CARTS\TYPES` went off. All of it before: `.superpowers/cart-backup/2026-12-26/`; Mean Hamster's HamsterOS files, its first contents: `.superpowers/cart3-2026-12-25` |
-| **2nd** (volume 56217749; the user's or the test one of 2026-12-24) | **v0.4.2** (md5 b8a18492, the release) since 2026-12-27, on the user's word, 283 files the same after it (before: v0.4.1.3); twelve games in `\5200` (Super Breakout and Frogger new). **`BIGTEST` still there, 6 KB free:** when the user has deleted it, copy `.superpowers/cart2-next/` (`ISSUE`, `5200`, 308K) onto the cart. `\MUSIC` has one tune of each type, 36 files (`.superpowers/cart2-music/`), an `.MP3` and an `.AY` among them; `CARTS\TYPES` went off for them. All of it before: `.superpowers/cart-backup/2026-12-26-cart2/` |
+| **2nd** (volume 56217749; the user's or the test one of 2026-12-24) | **v0.4.2.1** (md5 ae045467, the test build) since 2026-12-28, on the user's word ("flash the cart"), 283 files the same after it (before: v0.4.2, since 2026-12-27); twelve games in `\5200` (Super Breakout and Frogger new). **`BIGTEST` still there, 6 KB free:** when the user has deleted it, copy `.superpowers/cart2-next/` (`ISSUE`, `5200`, 308K) onto the cart. `\MUSIC` has one tune of each type, 36 files (`.superpowers/cart2-music/`), an `.MP3` and an `.AY` among them; `CARTS\TYPES` went off for them. All of it before: `.superpowers/cart-backup/2026-12-26-cart2/` |
 | The remaining one | v0.3.32 since 2026-12-24 |
 
 ## Where things are
