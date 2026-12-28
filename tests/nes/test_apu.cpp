@@ -1,7 +1,8 @@
 // The NES's sound against its documented behaviour (NESdev wiki: APU Pulse, APU Triangle, APU Length Counter), through
 // the real core (linked as test_irq.cpp; a made-up file that only loops): the registers written at the end of a frame,
-// nes_sound's samples (one a scan line) taken. The four duties, high for 1, 2, 4 and 6 of 8 steps; the triangle's
-// sixteen levels, evenly spaced and equally long; how long a note plays for each of the 32 length codes.
+// nes_sound's samples (one a scan line: the voice's mean over it, test_mean.cpp) taken. The four duties, high for 1, 2, 4
+// and 6 of 8 steps; the triangle's sixteen levels, evenly spaced and equally long; how long a note plays for each of the
+// 32 length codes.
 // Usage: test_apu (exit 0: PASS)
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,20 +30,23 @@ static void judge()
 		s.erase(s.begin(), s.begin() + 262);				// its linear counter loads at the next frame's tick
 	int n = s.size(), hi = 0, last = 0, at[16] = {}, odd = 0;
 	for (int i = 0; i < n; i++) {
-		hi += s[i] > 0;
+		hi += s[i];
 		if (s[i]) last = i + 1;
-		if (s[i] % 170 || s[i] > 2550) odd++; else at[s[i] / 170]++;	// 17 x 10 (nes_port.cpp's weight) a step
+		// 17 x 10 (nes_port.cpp's weight) a step, a line 170 parts; a line that holds parts of two steps lies between them: to each its part
+		int v = s[i] / 170, part = s[i] % 170;
+		if (s[i] > 2550 || (part && i && i < n - 1 && (s[i - 1] % 170 || abs(s[i + 1] - s[i - 1]) != 170 || (s[i] - s[i - 1]) * (s[i + 1] - s[i]) <= 0))) odd++;
+		else at[v] += 170 - part, at[v + (part > 0)] += part;
 	}
 	if (test < 4) {
 		static const int eighths[4] = {1, 2, 4, 6};
-		double got = 8.0 * hi / n;
+		double got = 8.0 * hi / (2295. * n);				// (255 x 9 a line that is high throughout)
 		if (got < eighths[test] - .1 || got > eighths[test] + .1)
 			printf("FAIL test_apu: duty %d is high %.2f of 8 steps, not %d\n", test, got, eighths[test]), fails++;
 	} else if (test == 4) {
-		int lo = n, top = 0;
+		int lo = n * 170, top = 0;
 		for (int v : at) lo = v < lo ? v : lo, top = v > top ? v : top;
-		if (odd || lo < n / 16 * 9 / 10 || top > n / 16 * 11 / 10)
-			printf("FAIL test_apu: the triangle: %d of %d samples off its 16 levels, a level %d to %d samples\n", odd, n, lo, top), fails++;
+		if (odd || lo < n / 16 * 153 || top > n / 16 * 187)
+			printf("FAIL test_apu: the triangle: %d of %d samples off its 16 levels, a level %d to %d samples\n", odd, n, lo / 170, top / 170), fails++;
 	} else {
 		int f = (last + 131) / 262, w = len[test - 5] / 2;
 		if (f != w)

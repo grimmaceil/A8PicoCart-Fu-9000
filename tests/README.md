@@ -714,7 +714,13 @@ RAMBO-1, H3001 and FME-7, each IRQ to the line its bank switch shows from,
 and mapper 71's sprite 0 hit under a name table picked in the picture.
 `nes/test_apu.cpp` plays the sound's core by its registers: the four duties
 (1, 2, 4 and 6 of 8 steps high), the triangle's 16 even levels and the 32
-note lengths, each against NESdev's.
+note lengths, each against NESdev's. `nes/test_mean.cpp` holds a scan line's
+sample to its voice's mean over that line (v0.4.2.2; a point of it before:
+false tones 17 dB under the note): both pulses in the four duties from A1 to
+C7 and the triangle from A0 to C6 against the chip's voice stepped 64 times a
+line and every CPU cycle, the noise's 32 settings and the highest periods the
+core plays against the second, and each note's pitch, the peak of four
+seconds' spectrum, within 1 cent of NESdev's period.
 
 ## The Game Boy's and the 2600's cores: `cores/run.sh`
 

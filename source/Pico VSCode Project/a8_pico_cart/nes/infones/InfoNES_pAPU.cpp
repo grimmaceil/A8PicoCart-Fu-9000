@@ -154,7 +154,7 @@ struct ApuQualityData_t
     // {0x289d9c00, 0x289d9c00, 0x289d9c00, 735, 41, 44100, 265664},
     {0xa2567000, 0xa2567000, 0xa2567000, 45963, 164, 11025, 664935},
     {0x512b3800, 0x512b3800, 0x512b3800, 91926, 82, 22050, 1329870},
-    {0x71F0DDB2, 0x71F0DDB2, 0x71F0DDB2, 65536, 114, 15720, 7471104}, /* A8PicoNES: a sample a scan line, 15,720 a second (262 x 60) */
+    {114 << 24, 114 << 24, 114 << 24, 65536, 114, 15720, 7471104}, /* A8PicoNES: a sample a scan line, 15,720 a second (262 x 60); the magics: that line's 114 CPU cycles, 8.24, exactly (0x71F0DDB2 to v0.4.2.1) */
 };
 
 // PAL ApuQual: CPU clock 1.662607 MHz, 50.007 Hz, 312 scanlines.
@@ -185,7 +185,6 @@ ApuQualityData_t ApuQualPal[] = {
 BYTE ApuC1a,
     ApuC1b, ApuC1c, ApuC1d;
 
-const BYTE *ApuC1Wave;
 DWORD ApuC1Skip;
 DWORD ApuC1Index;
 int32_t ApuC1EnvPhase;
@@ -199,7 +198,6 @@ DWORD ApuC1Freq;
 /*-------------------------------------------------------------------*/
 BYTE ApuC2a, ApuC2b, ApuC2c, ApuC2d;
 
-const BYTE *ApuC2Wave;
 DWORD ApuC2Skip;
 DWORD ApuC2Index;
 int32_t ApuC2EnvPhase;
@@ -354,16 +352,14 @@ static const BYTE ApuS5B_VolTable[16] = {
 /*  Wave Data                                                        */
 /*-------------------------------------------------------------------*/
 /* A8PicoCart: this project's own, from the NES's documented behaviour (NESdev wiki: APU Pulse, APU Triangle, APU
-   Length Counter; tests/nes/test_apu.cpp). A wave is 0-255 at full volume: 17 a step, the volume 0-15 */
+   Length Counter; tests/nes/test_apu.cpp). A wave is 0-255 at full volume: 17 a step, the volume 0-15. The two pulses'
+   duties and the triangle's steps (15 down to 0, 0 up to 15) are in ApuPulse and ApuTriangleSum, below */
 #define H 17
-const BYTE ApuDuty[4][8] = { /* the sequencer's 8 steps by $4000's bits 6-7: 1/8, 1/4, 1/2, 1/4 upside down */
+const BYTE ApuDuty[4][8] = { /* the sequencer's 8 steps by $4000's bits 6-7: 1/8, 1/4, 1/2, 1/4 upside down (MMC5's) */
     {0, H, 0, 0, 0, 0, 0, 0},
     {0, H, H, 0, 0, 0, 0, 0},
     {0, H, H, H, H, 0, 0, 0},
     {H, 0, 0, H, H, H, H, H}};
-const BYTE ApuTriangle[32] = { /* 15 down to 0, 0 up to 15 */
-    15*H, 14*H, 13*H, 12*H, 11*H, 10*H, 9*H, 8*H, 7*H, 6*H, 5*H, 4*H, 3*H, 2*H, 1*H, 0,
-    0, 1*H, 2*H, 3*H, 4*H, 5*H, 6*H, 7*H, 8*H, 9*H, 10*H, 11*H, 12*H, 13*H, 14*H, 15*H};
 #undef H
 
 /* A note's length by $4003's bits 3-7: the documented half frames, halved as InfoNES_pAPUVsync counts frames */
@@ -383,18 +379,47 @@ const WORD ApuFreqLimit[8] =
 /*-------------------------------------------------------------------*/
 /* Phase increment of a rectangle channel for a given period         */
 /*-------------------------------------------------------------------*/
-/* The divisor is period / 2, so a period of 0 *or* 1 divides by zero:
-   a SIGFPE on the host harness, and an undefined quotient on ARM where
-   the hardware does not trap. Both are unreachable in audible output
-   because ApuRenderingWave1/2 already silence the channel while the
-   period is below 8 - exactly as the APU's sweep unit mutes it - so the
-   Skip value is never read in that range. Returning 0 below the
-   threshold therefore removes the division without altering a single
-   audible sample. The frequency sweep can walk a period down into this
-   range, which is how Konami VRC titles reached it. */
+/* A8PicoCart: NESdev's period (APU Pulse: the sequencer steps every 2 (t + 1) CPU cycles, f = CPU / (16 (t + 1))), a
+   step 1 << 26 of the index: twice the magic over t + 1. Upstream's magic / (t / 2) was 3 to 21 cents sharp from A3
+   to A5, up to 58 above, and gave t and t + 1 one pitch. 0 under 8, where ApuRenderingWave1/2 silence the voice as
+   the sweep unit does (the sweep walks a period down there): a line's skip then stays under a wave, ApuPulse's rule */
 static inline DWORD ApuPulseSkip(WORD wFreq)
 {
-  return (wFreq < 8) ? 0 : ApuPulseMagic / (wFreq / 2);
+  return (wFreq < 8) ? 0 : (ApuPulseMagic << 1) / (wFreq + 1);
+}
+
+/*-------------------------------------------------------------------*/
+/* A8PicoCart: a voice's sample is its mean over the scan line       */
+/*-------------------------------------------------------------------*/
+/* One sample a line carries tones to 7.86 kHz. Upstream read each voice at one point of the line, so every overtone of
+   a pulse above that came back as a false tone (17 dB under the note at the median, 10 at worst), and a noise that
+   shifts 14 or 28 times a line was shifted once (period 8: 11.6 dB too loud). Here a sample is the voice's mean over
+   the line's 114 CPU cycles, from the phase at the line's two ends, no stepping through it: the false tones 33 dB under
+   the note (docs/superpowers/specs/2026-12-28-nes-sound-picture-design.md; tests/nes/test_mean.cpp holds each voice to
+   the chip's: NESdev's APU Pulse, APU Triangle, APU Noise). No divide: a skip is magic / period, so the part of the
+   line is part x period / magic, a multiply, a shift (to 1/32 of a CPU cycle: a line 3,648) and the byte's scale
+   x 2^24 / 3,648. uint32_t throughout: the sums wrap at 32 bits, and the host's DWORD has 64. */
+
+/* A pulse's line: its byte, 17 x the volume x the part of the line it is high; the index on by the skip. a: $4000's or
+   $4004's byte. The duty's row of ApuDuty as its first high step and how many (1 1, 1 2, 1 4, 3 6: a nibble each);
+   the phase with a wave the 32 bits (a step 1 << 29) and counted from that first step, u at the line's start, v at
+   its end: high below w. A wave ended in the line (v < u, the carry: at most one, the skip under a wave) gives w more */
+static inline __attribute__((always_inline)) BYTE ApuPulse(DWORD &index, uint32_t skip, WORD t, uint32_t a, uint32_t vol)
+{
+  uint32_t k = 0x36141211 >> (a >> 6) * 8, w = k << 29, u = ((uint32_t)index << 3) - (k >> 4 << 29), v = u + (skip << 3);
+  uint32_t h = std::min(v, w) - std::min(u, w) + (v < u ? w : 0);
+  index = (index + skip) & 0x1fffffff;
+  return (((h >> 3) * (t + 1) >> 20) * vol * ((17 << 24) / 3648) + (1 << 23)) >> 24;
+}
+
+/* The triangle's steps (15 down to 0, 0 up to 15) summed over the phase 0..p of a wave (1 << 29, a step 1 << 24),
+   less the half wave's 120, in 1 << 20 a step. By the distance from the wave's middle, u whole steps and a part of
+   one: 0 + 1 + ... + (u - 1), and u for the part; the first half is the second's mirror */
+static inline __attribute__((always_inline)) int32_t ApuTriangleSum(uint32_t p)
+{
+  int32_t q = (p & 0x1fffffff) - (1 << 28), a = q < 0 ? -q : q, u = a >> 24;
+  a = (u * (u - 1) << 19) + (a >> 4 & 0xfffff) * u;
+  return q < 0 ? -a : a;
 }
 
 /*-------------------------------------------------------------------*/
@@ -668,7 +693,6 @@ int NES_RAM(ApuWriteWave1)(int cycles, int event)
       {
       case 0:
         ApuC1a = ApuEventQueue[event].data;
-        ApuC1Wave = ApuDuty[ApuC1DutyCycle >> 6];
         break;
 
       case 1:
@@ -724,9 +748,7 @@ void NES_RAM(ApuRenderingWave1)(int n)
     for (unsigned int i = 0; i < n; i++)
     {
       /* Wave Rendering */
-      ApuC1Index += ApuC1Skip;
-      ApuC1Index &= 0x1fffffff;
-      wave_buffers[0][i] = ApuC1Wave[ApuC1Index >> 26] * vol;
+      wave_buffers[0][i] = ApuPulse(ApuC1Index, ApuC1Skip, ApuC1Freq, ApuC1a, vol);
     }
   }
   else
@@ -756,7 +778,6 @@ int NES_RAM(ApuWriteWave2)(int cycles, int event)
       {
       case 0:
         ApuC2a = ApuEventQueue[event].data;
-        ApuC2Wave = ApuDuty[ApuC2DutyCycle >> 6];
         break;
 
       case 1:
@@ -811,9 +832,7 @@ void NES_RAM(ApuRenderingWave2)(int n)
     for (unsigned int i = 0; i < n; i++)
     {
       /* Wave Rendering */
-      ApuC2Index += ApuC2Skip;
-      ApuC2Index &= 0x1fffffff;
-      wave_buffers[1][i] = ApuC2Wave[ApuC2Index >> 26] * vol;
+      wave_buffers[1][i] = ApuPulse(ApuC2Index, ApuC2Skip, ApuC2Freq, ApuC2a, vol);
     }
   }
   else
@@ -853,7 +872,7 @@ int NES_RAM(ApuWriteWave3)(int cycles, int event)
         ApuC3c = ApuEventQueue[event].data;
         if (ApuC3Freq)
         {
-          ApuC3Skip = ApuTriangleMagic / ApuC3Freq;
+          ApuC3Skip = ApuTriangleMagic / (ApuC3Freq + 1); /* A8PicoCart: NESdev's period, a step every t + 1 CPU cycles (APU Triangle: f = CPU / (32 (t + 1))); upstream's t was 3 to 64 cents sharp */
         }
         else
         {
@@ -867,7 +886,7 @@ int NES_RAM(ApuWriteWave3)(int cycles, int event)
         ApuC3ReloadFlag = true;
         if (ApuC3Freq)
         {
-          ApuC3Skip = ApuTriangleMagic / ApuC3Freq;
+          ApuC3Skip = ApuTriangleMagic / (ApuC3Freq + 1); /* A8PicoCart: as above */
         }
         else
         {
@@ -911,10 +930,11 @@ void NES_RAM(ApuRenderingWave3)(int n)
   {
     for (unsigned int i = 0; i < n; i++)
     {
-      /* Wave Rendering */
-      ApuC3Index += ApuC3Skip;
-      ApuC3Index &= 0x1fffffff;
-      wave_buffers[2][i] = ApuTriangle[ApuC3Index >> 24];
+      /* Wave Rendering: the steps' sum over the line (a wave's 240 for each one ended in it) x the period, in 1/16 of a
+         CPU cycle (a line 1,824), and the byte's 17 a step. A8PicoCart: the mean */
+      uint32_t p = ApuC3Index, e = p + ApuC3Skip;
+      ApuC3Index = e & 0x1fffffff;
+      wave_buffers[2][i] = (((ApuTriangleSum(e) - ApuTriangleSum(p) + (e >> 29) * (240 << 20)) * (ApuC3Freq + 1) >> 16) * ((17 << 24) / 1824) + (1 << 23)) >> 24;
     }
   }
   else
@@ -1015,34 +1035,28 @@ void NES_RAM(ApuRenderingWave4)(int n)
 
   if ((ApuCtrlNew & 0x08) && ApuC4Atl)
   {
-    int shift = ApuC4Small ? 6 : 1;
+    uint32_t shift = ApuC4Small ? 6 : 1, vol = ApuC4Env ? ApuC4Vol : ApuC4EnvVol;
     for (unsigned int i = 0; i < n; i++)
     {
-      /* Wave Rendering */
-      ApuC4Index += ApuC4Skip;
-      if (ApuC4Index > 0xffffff)
+      /* Wave Rendering. A8PicoCart: the mean (NESdev, APU Noise: the output is the volume while the register's bit 0
+         is clear). The line holds p >> 24 shifts, up to 28.5 (period 4), a shift 1 << 24 of the index: h, the phase
+         with bit 0 clear, is a shift's 1 << 24 for each clear bit shifted out, less the first one's part before the
+         line, and the last one's part in it. Eight shifts at once: the bits that come in at bit 14 are XORs of bits
+         still in the register (9 fit the short mode's tap, 14 the long's), and the clear ones of the eight that go
+         out are counted by two multiplies (each bit to a nibble of its own, the nibbles summed in the top one). The
+         byte: 16.5 x the volume, nes_port.cpp's 6 making NESdev's 98.8 a step (upstream's byte was the volume, 0-15) */
+      uint32_t sr = ApuC4Sr, p = ApuC4Index + ApuC4Skip, h = -(~sr & 1) * ApuC4Index;
+      for (uint32_t k = p >> 24, j; k; k -= j)
       {
-        int f = (ApuC4Sr ^ (ApuC4Sr >> shift)) & 1;
-        ApuC4Sr = (ApuC4Sr >> 1) | (f << 14);
-
-        ApuC4Index &= 0xffffff;
+        j = k < 8 ? k : 8;
+        sr |= (sr ^ (sr >> shift)) << 15;
+        h += (((~sr & ((1 << j) - 1)) * 0x08040201 >> 3 & 0x11111111) * 0x11111111 >> 28) << 24;
+        sr = sr >> j & 0x7fff;
       }
-
-      if (!(ApuC4Sr & 1))
-      {
-        if (ApuC4Env)
-        {
-          wave_buffers[3][i] = ApuC4Vol;
-        }
-        else
-        {
-          wave_buffers[3][i] = ApuC4EnvVol;
-        }
-      }
-      else
-      {
-        wave_buffers[3][i] = 0;
-      }
+      ApuC4Sr = sr;
+      ApuC4Index = p & 0xffffff;
+      h += (~sr & 1) * (p & 0xffffff);
+      wave_buffers[3][i] = ((h * (uint32_t)ApuC4Freq >> 19) * vol * ((33 << 23) / 3648) + (1 << 23)) >> 24;
     }
   }
   else
@@ -2146,8 +2160,6 @@ void InfoNES_pAPUInit(void)
   /* Initialize Rectangular, Noise Wave's Regs                         */
   /*-------------------------------------------------------------------*/
   ApuCtrl = ApuCtrlNew = 0;
-  ApuC1Wave = ApuDuty[2];
-  ApuC2Wave = ApuDuty[2];
 
   ApuC1a = ApuC1b = ApuC1c = ApuC1d = 0;
   ApuC2a = ApuC2b = ApuC2c = ApuC2d = 0;
@@ -2159,7 +2171,7 @@ void InfoNES_pAPUInit(void)
   ApuC1EnvVol = ApuC2EnvVol = ApuC4EnvVol = 0;
   ApuC1Atl = ApuC2Atl = ApuC4Atl = 0;
   ApuC1SweepPhase = ApuC2SweepPhase = 0;
-  ApuC1Freq = ApuC2Freq = ApuC4Freq = 0;
+  ApuC1Freq = ApuC2Freq = 0; /* A8PicoCart: not ApuC4Freq, the period table's entry 0 (the macro): its 0 stopped the noise at period 4 */
   ApuC4Sr = 1;
   ApuC4Fdc = 0;
 

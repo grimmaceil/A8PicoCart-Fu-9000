@@ -310,6 +310,22 @@ Every change to the files above since the import commit
 23. `InfoNES.cpp` (`InfoNES_HSyncDraw`; branch `zoom`): a drawn line's test of `IsNSF`
    (always false here: no NSF) is `nes_aspect`'s: set, the line goes to `nes_line2`
    (`../../session.c`), not `InfoNES_PostDrawLine`. The normal view pays nothing for it.
+24. `InfoNES_pAPU.cpp`, a sample is its voice's mean over the scan line, and the notes' pitch (v0.4.2.2;
+   `tests/nes/test_mean.cpp` holds both to NESdev's APU Pulse, APU Triangle and APU Noise):
+   - `ApuRenderingWave1-4`: upstream read each voice at one point of the line, so a pulse's overtones over half the
+     line rate came back as false tones (17 dB under the note, 10 at worst) and a noise that shifts 14 or 28 times a
+     line was shifted once (11.6 dB too loud at period 8). Each sample is now the mean over the line's 114 CPU cycles,
+     from the phase at its two ends, no stepping: `ApuPulse` (the part of the line the pulse is high), `ApuTriangleSum`
+     (the steps' sum to a phase), the noise's shifts eight at once, the clear bits counted. `ApuC1Wave`, `ApuC2Wave`
+     (edit 6's pointers) and `ApuTriangle` (edit 22) are gone; `ApuDuty` is MMC5's alone.
+   - The noise's byte is 16.5 x its volume (0-247), was the volume: `../nes_port.cpp`'s weight for it is 6, was 99.
+   - Edit 3's row: its three magics are `114 << 24`, the line's 114 CPU cycles in the triangle's and the noise's steps,
+     exactly (`0x71F0DDB2` was 0.05 % under it).
+   - The pitch: `ApuPulseSkip` is `(ApuPulseMagic << 1) / (t + 1)`, the triangle's skip `ApuTriangleMagic / (t + 1)`,
+     NESdev's periods. Upstream's `magic / (t / 2)` and `magic / t` were 3 to 21 cents sharp from A3 to A5, up to 58
+     above (the triangle to 64), and gave the periods t and t + 1 one pitch.
+   - `InfoNES_pAPUInit` no longer zeroes `ApuC4Freq` (edit 6's last sentence): the noise runs at period 4, `$400E` 0.
+     The two noise tables stay in `.data`: the mean reads the period every line.
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.
