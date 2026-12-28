@@ -1308,7 +1308,7 @@ writes, and answers the menu's `$D5DF` command handshake.
     access. `xip=7`: the flash byte's time as phase 0 measured it on the
     user's board (48-49 cycles); the default, 13, is that measurement
     loop's 55, and the runs at 140 and 180 ns pass with it too. `buf16`
-    with the build that has the buffer (`BIGCART_BUF16=1 ./build.sh`).
+    was for the build with the buffer (`BIGCART_BUF16=1 ./build.sh`): every build has it now, and neither the option nor the switch is looked at.
     Checked in every run: the menu at 250 MHz, the preflight and the loops at
     214.3 (v0.3.30), 1.15 V (the regulator's register); that both loops **run alone**: each PC in its own code,
     interrupts off, core 0 reading GPIO_IN, RAM and the uncached XIP
