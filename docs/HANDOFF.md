@@ -1,30 +1,35 @@
 # Hand-off: where A8PicoCart Fu 9000 stands
 
 **Start a session here.** One page, kept current: what was true once goes to
-[history/](history/README.md). Last updated 2026-12-27.
+[history/](history/README.md). Last updated 2026-12-28.
 
 | | |
 |---|---|
-| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-27** as `main`, tag and release `v0.4.2`, on the user's word |
+| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-27** as `main`, tag and release `v0.4.2`, on the user's word. **Since then about 60 commits, none pushed**, 31 of them in `source\`: [why](#first-what-the-last-session-left-open) |
 | The release | **v0.4.2**, firmware commit `55f266f`, UF2 `firmware/a8_pico_cart-v0.4.2-b8a18492.uf2` (md5 `b8a1849274ac7b50867f17c13af701df`): Atari 5200 games, the start with 16K, the loader's screen. It is v0.4.1.5 but for its name (2,588 of the 2,589 input sections the same size, the other is the name). The one before: tag `v0.4.1` |
-| Tested | **On the user's Atari: the 5200 games (v0.4.1.3, 2026-12-26), the 800 with 16K (v0.4.1.5, 2026-12-27: "it works with only 16kb now"): settled.** **v0.4.2 itself, on carts 2 and 3: "v0.4.2 is good", "All 5200 games work", on the 800 with 16K and the 800XL (the user, 2026-12-27): settled.** v0.4.1 and v0.4: settled. The suites: [TEST-LOG.md](TEST-LOG.md) |
-| Next | **The review of v0.4.2 is done** (2026-12-27): [nine faults, what can go, the documents](superpowers/specs/2026-12-27-review-findings.md); nothing is mended. **The user says what is mended** ([the questions](#questions-for-the-user), 5 to 7). Then [game saves](#1-game-saves-v043), with [the short log](#2-a-short-log-in-every-release-from-the-next-on). [What the push left](#the-push) |
+| The test build | **v0.4.2.1**, commit `57a9c7f`, md5 `ae045467a9908c7b771ced77290d6e74`, **on no cart**: v0.4.2 with [the review's nine faults mended and what nothing reaches taken out](superpowers/specs/2026-12-27-review-mends-design.md), 7,304 bytes smaller. UF2, ELF and map: `a8_pico_cart-v0.4.2.1-ae045467.*` in `Documents\A8PicoCart-builds` and `build\` |
+| Tested | **On the user's Atari: the 5200 games (v0.4.1.3, 2026-12-26), the 800 with 16K (v0.4.1.5, 2026-12-27: "it works with only 16kb now"): settled.** **v0.4.2 itself, on carts 2 and 3: "v0.4.2 is good", "All 5200 games work", on the 800 with 16K and the 800XL (the user, 2026-12-27): settled.** v0.4.1 and v0.4: settled. **v0.4.2.1: on no machine**; counted and simulated, every gate: [its record](TEST-LOG.md#v0421-the-reviews-nine-mends-what-can-go). The suites: [TEST-LOG.md](TEST-LOG.md) |
+| Next | **The user's answers** ([the questions](#questions-for-the-user), 5 to 13), and v0.4.2.1 on a cart once they bring flashing up. Then [game saves](#1-game-saves-v043), with [the short log](#2-a-short-log-in-every-release-from-the-next-on). [What the push left](#the-push) |
 
 ## First: what the last session left open
 
 **No flashing for now** (the user, 2026-12-27: "no more flashing cart for now"): no flash, and don't ask for one, until the user brings it up. Both carts have v0.4.2.
 
-**One push waits for the user's word.** The user, 2026-12-27: "yes, push the docs and update the release page", asked and answered for when the `video` suite has passed on the published v0.4.2. **It has passed** (13:41, the queued run: `video: 0 unexpected result(s) in 117 runs`, `.superpowers/fw042/video.txt`; in [TEST-LOG.md](TEST-LOG.md)). The review session was told "no push", so it is still to do, and it would now carry the review's findings too (a public page that lists nine faults of the release): ask first.
+**v0.4.2.1 waits for a flash.** Asked which of [the review's faults](superpowers/specs/2026-12-27-review-findings.md) to mend and how, the user said (2026-12-27): "Use your best judgement all the work is laid out". So the session chose (each "call" in [the design](superpowers/specs/2026-12-27-review-mends-design.md) is theirs to overturn; the list is under [the questions](#questions-for-the-user)), built it by [the plan](superpowers/plans/2026-12-27-review-mends.md) and proved it without a cart: [the record](TEST-LOG.md#v0421-the-reviews-nine-mends-what-can-go). Two results were not as planned, both looked into and harmless: one more of the scan's 852 runs changed (Joust: the same writes, loaded another way), and the menu's time before a game moved by microseconds (three commits, found by a bisect). A fault found later is bisected in the simulation, not on a machine: the set-ups stay (question 10).
 
-1. `git push origin fu9000:main` (documents only: check with `git diff --stat origin/main..HEAD`) and
-   `~/bin/gh.exe release edit v0.4.2 -R grimmaceil/A8PicoCart-Fu-9000 --notes-file .superpowers/fw042/release2.md`.
+**Nothing is pushed, and the push that waited can't go as it was.** The user, 2026-12-27: "yes, push the docs and update the release page", for when `video` had passed on the published v0.4.2 (it has: `.superpowers/fw042/video.txt`). It was not done (the review was told "no push"). Now `fu9000` holds firmware no machine has run, and a manual and PDF that describe it, and only what the user has tested goes out. So nothing goes until they say; or the documents that hold for v0.4.2 are picked onto a branch from `origin/main` (`33be96c`) and that is pushed, with the release page's text (`.superpowers/fw042/release2.md`): question 11.
 
-**The review found nine faults in v0.4.2, none mended** ([the findings](superpowers/specs/2026-12-27-review-findings.md); proofs in `.superpowers/review042/`). The three that matter: a register write that reaches the chip as 0 (27 of the 71 5200 games, every machine: 1 line); RESET on a 400/800 hangs the machine in 10 games (1 line in core 1's loop, or 2 in `chuse()` at a cost); a 5200 game is started with a cartridge in the 800's right slot (2 lines). All mends together are 15 lines; a build with them is v0.4.2.1 and needs the gates, the lockstep's RESET cases (`.superpowers/review042/lockstep-a/`: `run42.sh`, on hal9000 in `~/review042a`) and, with 1.2's first way, `critical_path.py`.
+**Two studies wait for the user's word; nothing is built** (their questions of 2026-12-28: "Can you do anything to make the music player and console sound clearer...", "The nes specifically", "is there a sharper linear blend for the greyscale 256 to 160 pixels grey?"). Question 13.
+
+- **Sound** (`.superpowers/sound-study/REPORT.md`), ranked for the NES: (1) a 61-entry table, as POKEY's four volumes don't add evenly (six NES games 5.5-17 dB -> 19-25); (2) each voice's mean over the scan line where the NES core takes one point (false tones 17 -> 33 dB under); (3) `nes_level`'s high-pass at 156 Hz for 39 (SMB3 13.4 -> 20.5 dB, less bass); (4) the notes, 3 to 21 cents sharp (one line). No room for a second level a line (cplayer 60 of 62 cycles, nplayer 52 of 64); dither and error feedback make it worse.
+- **Picture** (`.superpowers/picture-study/REPORT.md`, `compare.png`: the user has the sheet): way "e", each field one clock wide: edges +21 %, 73 cycles a byte pair for 91, flicker +44 %.
+
+**The three big documents are short** (the last of "Later"): `TEST-LOG.md` 806 lines to 141 (before v0.4.2.1's row), `tests/README.md` 2,528 to 2,152, `400-800-PORT.md` 3,917 to 1,786; every line that left is word for word in that document's page under [history/](history/README.md).
 
 ## The push
 
 Done 2026-12-27: `main`, the tag `v0.4.2`, and the release with the UF2, `LICENSE` and `NOTICE` (its section 8 lists every licence text and
-where it is). `gh` here defaults to Robin's repository: always `-R grimmaceil/A8PicoCart-Fu-9000`. The next push needs the user's word again. Left:
+where it is). `gh` here defaults to Robin's repository: always `-R grimmaceil/A8PicoCart-Fu-9000`. The next push needs the user's word again, and can't be `fu9000` as it stands ([above](#first-what-the-last-session-left-open)). Left:
 
 1. InfoNES v0.93J is GPL-2 only, its Pico ports GPL-3 ([the facts](history/SESSION-2026-12-21-NES.md#the-licence-question-for-the-owner)); one
    question to its author would settle it; not asked. And files of the original's without a known licence are linked with the GPL's cores.
@@ -37,7 +42,7 @@ The manual's menu pictures come from the real menu program in Altirra: `.superpo
 
 ## The next release
 
-In the user's order. Test builds are v0.4.2.N until they call one good.
+In the user's order. Test builds are v0.4.2.N until they call one good. **First v0.4.2.1 on a cart and the user's word on it** ([above](#first-what-the-last-session-left-open): it waits for a flash); what follows is built on it.
 
 ### 1. Game saves (v0.4.3)
 
@@ -107,9 +112,25 @@ Saved up while they are away; ask them together when they are at the PC.
 2. One clock for the whole cart: is [the design](superpowers/specs/2026-12-24-one-clock-design.md) right?
 3. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And does v0.4.2 start on the 800 with 48K (the README and the release page say "no report yet")?
 4. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari; the release page and the manual say so and change with the answer.
-5. The review's nine faults ([the findings](superpowers/specs/2026-12-27-review-findings.md), section 1): mend all? For 1.2 (RESET on a 400/800 in 10 games) which way: one line in core 1's loop (no window lost; the cycle count again), or `chuse()` keeps off 1K (Castle Crisis loses a character set in 73,572 of 240,000 fields)? For 1.4: the RAM filled only once a session?
-6. RealSports Baseball reads no controls for up to a third of a second while it talks (findings, section 2): the chores in any line of the blank (2 lines, tried on the PC only), or leave it?
-7. What can go (findings, section 5): the USB serial `F` and `T` flash tests (6,785 bytes), `?`, the XL/XE's bus scan (1,060 bytes of the menu's RAM set): keep or drop? And the rest of that section: all of it, in one build?
+5. **Which hang did they see** ("On hang I have to hit cart reset then computer reset but it doesn't always work and requires a power cycle", 2026-12-27): which machine, how much RAM, which game or file, what was pressed? Only two are explained: RESET in a 5200 game (mended in v0.4.2.1) and the cart's button on a 400/800 with less than 48K.
+6. **The dot in Castle Crisis** (v0.4.2.1: dark grey, one scan line, where a destroyed brick stood, in 42 % of its fields; Zaxxon in 18 of 240,000; no other game): good enough? The other ways cost cycles in core 1's loop or a character set in Castle Crisis.
+7. **What to try at the first flash of v0.4.2.1** (the flash is theirs to bring up, not to be asked for): RESET a few seconds into Congo Bongo on the 800 (v0.4.2: a black screen and the power switch); RESET in a 5200 game, then the cart's button, on the 800 and the 800XL (the menu by itself); Mr. Do!'s Castle's music, Mountain King's colours, The Dreadnaught Factor after RESET; on USB, that the drive and the serial commands still come. **Never 1.3** (a 5200 game with a cartridge in the right slot).
+8. USB serial `F`'s second half tests the flash at 125 MHz, a clock no cartridge has had since v0.3.30: test the cartridges' real 214.3 / 107.1 instead, or drop that half?
+9. K9: `atrMode` out of the menu's two loops saves 36 bytes; `engine_identity` then shows a meant DIFF in both (their set-up only, the loops line for line): take it?
+10. When may the review's and this work's set-ups go ([where](#where-things-are))? They are kept for a bisect until v0.4.2.1 has run on the machines; hal9000's `~/review042a` has game images in it.
+11. The push ([above](#first-what-the-last-session-left-open)): wait until v0.4.2.1 is tested, or pick the documents that hold for v0.4.2 onto a branch from `origin/main` and push that, with the release page's text?
+12. The eight `tests\sim\node_modules` junctions serve nothing since K8 (the simulators import from `vendor/` only): may they go (`rmdir` only)?
+13. The sound and the picture ([above](#first-what-the-last-session-left-open)): make the test file for the video player (two tones, two parts of four seconds; no flash) that tells on the machines whether POKEY adds as the documented curves say? And in the test build after this one: the table, the line mean and the pitch mend built in, the high-pass and picture "e" each on a key?
+
+**Answered by the session on the user's word** ("Use your best judgement all the work is laid out", 2026-12-27), the old questions 5 to 7; each call is theirs to overturn:
+
+- All nine faults are mended.
+- 1.2 (RESET on a 400/800 in 10 games): one line at the field's end; core 1 untouched, no character set lost; its price is the dot (question 6).
+- 1.4: the RAM is filled once a session. The 110 ms after a game's start stay open (a RESET there: MEMO PAD).
+- RealSports Baseball's late controls: left (the mend would change the stream of games the user called good).
+- USB serial `F` and `T`, `?` and the XL/XE's bus scan: kept.
+- What can go: taken as far as no timing function's code changes (removals 01 to 04 and 06 to 11, K1 to K8). `bank_size`, the NES's expansion sound and every rewrite stay.
+- The menu's ROM: not a byte changed (242 could go).
 
 **Sessions start in `source\A8PicoCart-NES`:** the user's remote can't change folders. That folder's `CLAUDE.md` points here; every command begins with
 a `cd` to this folder.
@@ -133,6 +154,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 
 **Faults known** (first check what a game needs, RAM, OS, BASIC, NTSC or PAL, against the machine it failed on)
 
+- **The release, v0.4.2, has [the review's nine faults](superpowers/specs/2026-12-27-review-findings.md)**: RESET in a 5200 game can hang a 400/800 (10 games), a register write reaches the chip as 0 (27 games). Mended in v0.4.2.1 only. **Left in v0.4.2.1 too (calls):** a RESET in the 110 ms after a 5200 game's start gives MEMO PAD; RealSports Baseball reads no controls for up to a third of a second while it talks; the dot in Castle Crisis and Zaxxon (1.2's mend).
 - **Ali Baba is shelved** (the user, 2026-12-25: "never worked on the cart, shelve it"): no work on it. Bruce Lee's ATX: a duplicate sector. Lemmings stops
   part way on the 800 ([atr-survey.md](atr-survey.md)).
 - **8K machines: the menu stays black** (Altirra, 800 with 8K, v0.4.1, 2026-12-26): the banner at $1000-$1E20 lies over the OS's screen there. In the manual since. **And the start** (2026-12-27, the user asked): with 8K the OS looks for the cartridge 60-75 ms after its 6502 starts (emulated 800: served at 60 ms: starts, at 75: Memo Pad), ~100-110 after power-on; the menu is there at ~110: too late or by luck. It would take both: `MEASURE_SETTLE_MS` ~50, and the banner out of the RAM. **The user's idea for it: serve the banner from the cart's $8000-$9FFF** (RD4/S4): it fits, all 3,711 bytes ($1000-$1E7E in RAM now: 1,600 of picture, 2,111 of display list and colour code, which lie on the 8K machine's list at $1C20 and screen at $1C40). For 8K machines only: with 48K the menu's own screen is at $9C40, and the bank 3 check needs $8000-$9FFF free. An idea, not asked for as work yet; nobody here has an 8K machine to try it on.
@@ -155,12 +177,10 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 - More CAR types, an engine change each: AST (47), DCart (112), Blizzard 32K (60), the scrambled Atrax (48, 49, 68).
 - A real SIO disk on the two spare pins (GPIO 28, 29): waits for the user to say where COMMAND goes.
 - NES: MMC5 (8 of the user's games) and the other boards refused.
-- The documents shorter: `400-800-PORT.md`, `TEST-LOG.md` and `tests/README.md` are the biggest. After every step
-  `python .superpowers/tools-2026-12-24/docs26/lnk.py .` and `python tests/check_private.py`.
 
 **Waiting on others:** Robin Edwards' answer to [the drive's bug](https://github.com/robinhedwards/A8PicoCart/issues/26), reported 2026-12-13.
 
-**Never tried on hardware:** a PAL, mixed or SECAM machine; an XE since v0.2.2; anything after v0.3 on a 400 (a user with a 48K one offered to test:
+**Never tried on hardware:** v0.4.2.1; a PAL, mixed or SECAM machine; an XE since v0.2.2; anything after v0.3 on a 400 (a user with a 48K one offered to test:
 [issue 1](https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues/1)); an `.MP3` or `.AY`; the Joy2B+'s second button, trak-ball and driving controller; the printer, text reader
 and Remember since 2026-12-01.
 
@@ -206,6 +226,7 @@ and Remember since 2026-12-01.
   [DEVELOPMENT.md](DEVELOPMENT.md#the-bench).
 - **After a build:** its entry on top of [TEST-LOG.md](TEST-LOG.md), this page, the README's
   changelog and the manual's page. At a release, read the known issues through: only what is still true ([Troubleshooting](manual/Troubleshooting.md), README).
+- **After a change to a document:** `python .superpowers/tools-2026-12-24/docs26/lnk.py .` (0 bad) and `python tests/check_private.py .` (PASS).
 - Commits on the work branch only, small, the reason in the message.
 
 ## The carts
@@ -222,9 +243,13 @@ All three have the drive name `A8-PICOCART`. **No flashing for now (2026-12-27);
 
 | What | Where |
 |---|---|
-| Every build that was flashed (UF2, ELF, map) | `Documents\A8PicoCart-builds`; the newest in `build\` too (git-ignored) |
-| WSL `Ubuntu`: v0.4.1's tree and build, **the reference for the next `engine_identity`** (`new.elf`); v0.4's | `~/music/build/d2`; `~/v040` |
-| WSL `Ubuntu`: v0.3.30's clean tree, build and gate logs; the reference build of `engine_identity` | `~/v0330b` (`src`, `build`, `gates/`); `~/v0327` |
+| Every build that was flashed, and v0.4.2.1 (UF2, ELF, map, named by version and md5) | `Documents\A8PicoCart-builds`; the newest in `build\` too (git-ignored) |
+| **The reference for `engine_identity`:** v0.4.2's own ELF | `Documents\A8PicoCart-builds\a8_pico_cart-v0.4.2-b8a18492.elf` (md5 `1ae210ba`) |
+| The review of v0.4.2 and the mends: proofs, patches, results (git-ignored) | `.superpowers/review042/` (the review's proofs, `lockstep-a/`); `.superpowers/mend042/design/` (every patch and report; the gates' runbook `gates/REPORT.md` with its scripts); `.superpowers/mend042/v0421/` (the build, every result, `lockstep-bisect/`) |
+| Their set-ups on the machines (question 10) | hal9000's WSL: `~/review042a` (2.9 GB, the lockstep, game images among it), `~/mend042-gates`; debianai: `~/mend042-gates`, `~/review042main`, `~/review042ra`, `~/review042rb`; this PC's WSL: `~/mend042-gates` (1.5 GB, the builds) |
+| The sound and the picture study of 2026-12-28 (git-ignored) | `.superpowers/sound-study/`, `.superpowers/picture-study/`: a `REPORT.md` each |
+| WSL `Ubuntu`: v0.4.1's tree and build; v0.4's | `~/music/build/d2`; `~/v040` |
+| WSL `Ubuntu`: v0.3.30's clean tree, build and gate logs; an older reference build of `engine_identity` | `~/v0330b` (`src`, `build`, `gates/`); `~/v0327` |
 | Studies, prototypes, tools of a session (git-ignored) | `.superpowers/sdd/`, `.superpowers/tools-2026-12-23`; **`.superpowers/tools-2026-12-26`: build, stage and bench a tree, the rerun of hung Altirra cases, tunes through the PC's player (its `README.md`)**; the music's and the 5200's studies: `.superpowers/sdd/2026-12-25-music`, `2026-12-25-a5200`; **`.superpowers/tools-2026-12-24`: the quick build, single runs, margin sweep, trace, flash scripts, the Pico's test programs (its `README.md`)** |
 | The tunes on the carts | cart 3: `.superpowers/cart-music-new` (41), the rest from the studies in `.superpowers/sdd/2026-12-25-music/tmp`; cart 2: `.superpowers/cart2-music` (`cart2-music.py`: where each is from) |
 | Free Game Boy test ROMs; the cores we took from (git-ignored) | `.superpowers/roms/gb` (`SOURCES.md`); `.superpowers/upstream-2026-12-23` |
