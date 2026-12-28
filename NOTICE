@@ -35,9 +35,7 @@ taken it out (it is still in the history). The files:
     .gitattributes, README.md (Robin's text is in it), A8PicoCart Manual.pdf
         (made again by this fork, Robin's text and pictures in it), cartridge
         shell 3d print files/, images/ (this fork's pictures among Robin's), pcbs/
-    source/Atari Boot ROM/: A8PicoCart.asm, convert.bat, keytable.bin, and
-        xxd.exe (V1.10, by Juergen Weigert, https://github.com/vim/vim:
-        upstream ships it)
+    source/Atari Boot ROM/: A8PicoCart.asm, keytable.bin
     FW/: .vscode/, CMakeLists.txt, atari_cart.c, atari_cart.h,
         fatfs_disk.c, fatfs_disk.h, flash_fs.c, flash_fs.h, main.c,
         msc_disk.c, myboard.h, rom.h (A8PicoCart.asm assembled), and the bus

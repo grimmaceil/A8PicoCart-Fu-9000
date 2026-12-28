@@ -1,8 +1,7 @@
 /* Boot ROM for A8PicoCart
  * by Robin Edwards/Electrotrains@AtariAge
- * This file builds with WUDSN/MADS into an 8K Atari ROM
- * The 8k ROM should be converted into a C include file using:
- *  xxd -i A8PicoCart.ROM > rom.h
+ * This file builds with MADS into an 8K Atari ROM; tools/mkrom.py assembles it
+ * and writes the firmware's rom.h (never by hand)
  */
 
 /*
