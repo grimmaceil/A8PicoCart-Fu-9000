@@ -27,6 +27,8 @@ target_compile_definitions(a8_pico_cart PRIVATE
     PICO_FLASH_SIZE_BYTES=16777216
     PICO_CORE1_STACK_SIZE=0x100
     PICO_HEAP_SIZE=0
+    PICO_PRINTF_SUPPORT_FLOAT=0			# no format string has %f, %e or %g: the SDK's printf without _ftoa and _etoa
+    PICO_PRINTF_SUPPORT_EXPONENTIAL=0
 )
 
 # -DA8_VERSION=v0.2: the firmware's version, in the menu's banner (banner.c).
