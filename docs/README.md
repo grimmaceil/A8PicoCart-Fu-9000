@@ -1,7 +1,7 @@
 # A8PicoCart Fu 9000: the docs
 
 The fork began by making the cart run on an Atari 400/800. **That was just the beginning:** it is a
-cartridge, drive, printer and video player for every Atari 8-bit computer now, and plays games of four
+cartridge, drive, printer and video player for every Atari 8-bit computer now, and plays games of five
 other consoles besides.
 
 **Start a session with [HANDOFF.md](HANDOFF.md):** the scope, where things stand, what is open, the

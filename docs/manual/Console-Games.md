@@ -55,6 +55,7 @@ In a pause, `Z`, `-`, `=`, `L`, `R` and `C` show once `P` goes on. A 5200 game h
 - **Joy2B+**, a joystick with more buttons on the paddle lines: not tried on a real one yet.
 - **On the 5200** Gorf, Kaboom!, Castle Crisis, Star Wars Arcade, Super Breakout and Missile Command take the
   stick as a place, not a direction: paddles work there as they are, and a joystick moves the place along.
+- **Wizard of Wor** has its one player on the 5200's second controller: the cart gives that one the Atari's port 1.
 - **Trak-ball on the 5200:** a CX22 plays without a key (tried).
 - **Trak-ball on the 2600:** nothing to switch on. A game gets the port's lines as they are, once
   a frame. A real CX22 works; switched to joystick it is a stick in every game.

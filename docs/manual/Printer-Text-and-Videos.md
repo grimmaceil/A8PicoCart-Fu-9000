@@ -46,7 +46,7 @@ lines wrap. Characters the Atari doesn't have show as an inverse dot.
 The cart plays short video clips with sound (`.A8V` files) on an NTSC or a
 PAL Atari. RETURN on one plays it, over and over; **any key, START,
 SELECT, OPTION or the fire button of either joystick** goes back to the menu
-(in the same folder). RESET on the Atari starts the clip again. **The
+(in the same folder). After RESET on the Atari the clip goes on. **The
 cart's button while a clip plays** (firmware v0.3.8 on): a click, a black
 screen, and the menu comes back by itself a moment after the button is let
 go (the player runs from the Atari's own memory and only reads the cart, so
@@ -55,7 +55,7 @@ until it was switched off and on). The sound comes up from silence
 when a clip starts and goes down when a key stops it; in between the clip
 goes round without a pop (its sound ends at the level it starts at).
 
-> The release before, v0.3, plays videos on NTSC Ataris only, and only the first
+> v0.3 (2026-12-13) plays videos on NTSC Ataris only, and only the first
 > file format: it refuses these samples and a file from today's converter with
 > `A8V: a newer version`.
 
@@ -112,7 +112,7 @@ goes round without a pop (its sound ends at the level it starts at).
   with `A8V: a newer version` or `A8V: bad header or record`, never shown
   wrong.
 - **Tried on a real Atari:** on an NTSC 800 and 800XL clips play (firmware
-  v0.3.3 and later), the packed sound and the grey clips included; RESET
-  starts the clip again, and from v0.3.8 the cart's button brings the menu
+  v0.3.3 and later), the packed sound and the grey clips included; after RESET
+  the clip goes on, and from v0.3.8 the cart's button brings the menu
   back. **Not tried yet:** a PAL, mixed or SECAM Atari (none at hand; its
   simulations pass).

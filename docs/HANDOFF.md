@@ -141,7 +141,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 - NES: one wrong line in Klax; no 5B sound; the noise channel's note length is twice the documented one (InfoNES's own; heard by nobody yet).
 - Master System: two games stay black, 2D48C1D3 and 78BBB2EC ([what is left out](superpowers/specs/2026-12-23-sms-design.md#9-not-supported)).
 - **The bench:** on hal9000 Altirra hangs at its start now and then ("0 commands", a wall-clock timeout, other cases each time): void, not a failure. On this PC all
-  210 cases run. Cause not known.
+  212 cases run. Cause not known.
 
 **Seen once, not again, or not tried since**
 

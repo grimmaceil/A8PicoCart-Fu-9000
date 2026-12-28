@@ -80,7 +80,7 @@ and 4 aren't read).
 | `.TXT` | Opens the text reader ([Printer, Text and Videos](Printer-Text-and-Videos.md#the-text-reader)) |
 | `.A8V` | Plays the video ([Printer, Text and Videos](Printer-Text-and-Videos.md#videos)) |
 | `.A52` `.NES` `.GB` `.GBC` `.A26` `.SMS` | Plays the Atari 5200, NES, Game Boy, Atari 2600 or Master System game ([Games of Other Consoles](Console-Games.md)) |
-| `.SAP` `.SID` `.MOD` `.MP3` and the other music files | Plays the tune, then the folder's next ([Music](Music.md)) |
+| `.SAP` `.SID` `.MOD` `.MP3` and the other music files | Plays the tune, then the file's other tunes and the folder's next ([Music](Music.md)) |
 
 ## Search
 
@@ -187,12 +187,12 @@ and they show the menu's start, not what happens later.
   lowest-highest) and its period in the Pico's 4 ns cycles, `e` the first
   steady low time, `t` the milliseconds until the menu was served. After
   RESET in the menu, the commands instead: low time, `s` the sample point,
-  `n` the commands since power-on, `r` the re-sent ones, and the last
-  command.
+  `n` the commands since power-on, `r` the re-sent ones, `d` those of them
+  that had already run, and the last command.
 - **Row 6 after one `?`: the bus scan's map.** One character per sample
   point the menu tried: `#` clean, `+` almost always right, `-` sometimes
   right, `.` wrong or too few answers, `*` the one chosen (on a 400/800; on an XL/XE the map
-  is a measurement only). `kept after a video` after a video on a 400/800.
+  is a measurement only). `kept after a video` after a video, a console's game or a tune on a 400/800.
 - **Row 6 after `?` twice: the RAM line** (a 400/800's memory and the 48K
   switch: [The Atari 400 and 800](Atari-400-and-800.md#the-ram-line)). On an
   XL/XE: `RAM: XL/XE, no bank 3 RAM`.

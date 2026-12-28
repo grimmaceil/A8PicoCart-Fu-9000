@@ -369,7 +369,7 @@ Bank 3's RAM is at $A000-$BFFF under such an image, cleared: $BFFC read 0 and th
 
 The cart's drive needs about 8.5 MB for sf2, TheCart's 4 MB test and Flicky.
 
-**Not yet** (each needs an engine change, one build each): the $D5xx read-back (SIC! 54-56, Flash MegaCart 4 MB's bank, DCart 112, AST 32K 47); Blizzard 32K (60); the scrambled Atrax images (48, 49, 68; the decoded Atrax 128K, 17, runs). **Can't be done:** The!Cart 32, 64, 128 MB (62, 65, 66: bigger than the cart's flash); the RAM carts (94-103); the 5200's types; 76-93 and 160. **Dropped:** telling headerless images apart by their start address (the diagnostics carts, menu4car and Time Wizard have one in every bank); a headerless file keeps its size rule.
+**Not yet** (each needs an engine change, one build each): the $D5xx read-back (SIC! 54-56, Flash MegaCart 4 MB's bank, DCart 112, AST 32K 47); Blizzard 32K (60); the scrambled Atrax images (48, 49, 68; the decoded Atrax 128K, 17, runs). **Can't be done:** The!Cart 32, 64, 128 MB (62, 65, 66: bigger than the cart's flash); the RAM carts (94-103); 76-93 and 160. (The 5200's types, 4, 6, 7, 16, 19 and 20, play as 5200 games since v0.4.2.) **Dropped:** telling headerless images apart by their start address (the diagnostics carts, menu4car and Time Wizard have one in every bank); a headerless file keeps its size rule.
 
 ## v0.2.20 (2026-12-07): the menu leaves ANTIC with a blank line, not its jump
 

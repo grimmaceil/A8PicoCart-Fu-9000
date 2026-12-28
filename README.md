@@ -80,11 +80,13 @@ too, every feature below included.
   carries RASTIME, not PHI2: the cart measures pin S at start-up, times
   each bus cycle from its fall, and at every menu start **scans for the
   sample point** that reads clean on that machine and uses the middle of
-  it. The menu re-sends any command the cart missed. Details: [The 400/800
+  it, 53 core cycles at the latest. The menu re-sends any command the cart missed. Details: [The 400/800
   port](#the-400800-port).
-- **A faster start after power-on** (a 400/800 looks for a cartridge
-  ~30-40 ms after power-on), and **RD4/RD5 driven at 12 mA** against the
-  800's 680-ohm pull-downs.
+- **A faster start after power-on** (a 400/800's 6502 starts ~35-40 ms
+  after power-on and sizes its RAM at once: RD5 is high by then; its OS
+  looks for the cartridge 135 ms later with 16K, 329 with 48K, and the menu
+  is there at ~110 ms), and **RD4/RD5 driven at 12 mA** against the 800's
+  680-ohm pull-downs.
 - **48K for a 32K 400/800.** If the menu finds no RAM at $8000-$BFFF (an
   800 with two 16K cards, for example), the cart is that RAM ("bank 3"):
   for disks, XEX files and `X`, and under a cartridge wherever the
@@ -183,7 +185,7 @@ too, every feature below included.
 
 ### Music
 
-RETURN on a music file plays it, with pictures that move to it, and then the folder's next. On every Atari, 400 to XE,
+RETURN on a music file plays it, with pictures that move to it, then the file's other tunes and the folder's next. On every Atari, 400 to XE,
 through POKEY's four volume registers, as the videos' sound.
 
 ![The music player's pictures](images/manual/music.png)
@@ -246,7 +248,7 @@ keys, which cartridges play, and **whose work the emulators are, with links:
 ### Tests and docs
 
 - The firmware runs in an RP2040 emulator against simulated XL/XE and
-  400/800 buses (536 runs, and more that play videos and the consoles' games), the
+  400/800 buses (534 runs, and more that play videos and the consoles' games), the
   disk, tape and cartridge modes in Altirra with the real OS ROMs (212 cases), plus unit tests; every
   loop with timing is checked instruction by instruction against the build before. [tests/README.md](tests/README.md).
 - Where the project stands and what is open: [docs/HANDOFF.md](docs/HANDOFF.md). The record, every
@@ -271,7 +273,7 @@ which the hardest cartridge memory test (BIGRAND108) went over 80 passes on
 the 800 and 160 on the 800XL without an error. The power was cut about 13 times on the
 800XL (v0.3.34): all 237 files on the drive stayed whole.
 
-The release before, v0.3 (2026-12-13), worked on both machines, and for a
+v0.3 (2026-12-13) worked on both machines, and for a
 user on a 48K Atari 400 ([issue 1](https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues/1):
 "it ran everything I tried", 1 MB cartridges too); v0.2.2 was reported
 working on the Atari 400, 800, XL and XE (2026-12-05). An XE has not run
@@ -279,8 +281,8 @@ anything later yet.
 
 **The video player has played on the user's NTSC 800 and
 800XL** (2026-12-19): clips on v0.3.3 to v0.3.5, the packed sound and the
-hi-res grey (mode 2) included; on v0.3.7 RESET during a video started the
-clip again (the 800XL); on v0.3.8 the cart's button during a video brings
+hi-res grey (mode 2) included; on v0.3.7 a video went on after RESET
+(the 800XL); on v0.3.8 the cart's button during a video brings
 the menu back by itself, on both machines. **No PAL, mixed or SECAM
 machine has run it** (none among the user's): those are tried in
 simulation only. What it passed there, 2026-12-14/15, again 2026-12-18
@@ -301,8 +303,6 @@ the 6502 player on the MiSTer core's logic in GHDL, NTSC and PAL
 - NES games: Super Mario Bros 3 on the 800 for 15.8 minutes, no picture late (v0.0.26); Contra, Super
   Mario Bros / Duck Hunt, Tetris, Galaga and Pac-Man too. Game Boy and Atari 2600 games on the 800:
   "Everything is working well" (v0.3.23). All four consoles on the 800XL, no picture late (v0.3.34).
-- Mr. Robot (a disk) stands still without its player if ESC was the last key pressed before it started: that is
-  its pause, from a drive too. Press any other key; the menu asks for RETURN first.
 
 Each feature's last result, machine by machine: [docs/400-800-PORT.md](docs/400-800-PORT.md#status).
 
@@ -316,7 +316,9 @@ In v0.4.2:
   upgraded XL/XE).
 - **Disks with a loader of their own** (fast loaders, much copy protection, high-speed SIO) can't load from
   a cartridge on any Atari: use a real SIO device (SIO2PC, FujiNet, SDrive). Ali Baba and the Forty
-  Thieves is one. Bruce Lee's protected `.ATX` stops part way. Disk by disk: [the survey](docs/atr-survey.md).
+  Thieves is one. Bruce Lee's protected `.ATX` stops part way, and so did Lemmings on the 800 (2026-11-28). Disk by disk: [the survey](docs/atr-survey.md).
+- **Cartridges:** a SIC! cartridge's register (types 54 to 56) can't be read back at `$D5xx`. On an XL/XE the types that switch
+  banks by counting accesses (52, 69, 70) miss an access that comes in the cycle right after another.
 - **Tapes:** turbo tapes are refused, and a program with a tape routine of its own can't load its second part.
 - **Games of other consoles:** a game's saves are lost at `ESC`; no light guns; only the 5200's and the 2600's are in colour.
   Some NES cartridges are refused (MMC5 among them), Klax shows one wrong line, and two
@@ -349,16 +351,20 @@ during CPU writes to RAM: the garbled menu, freezes and crashes reported on
   fall (= PHI2 falling) and reads the bus ~200ns later, when the address is
   valid, putting data on the bus as early as the XL/XE code does
   (`bus_timing.h`, `cart_engines.h`).
-- It serves the menu sooner after power-on. A 400/800 releases reset ~30-40ms
-  after power-on and looks for a cartridge at once, while the Pico spent tens
-  of ms copying and clearing RAM before `main()` at its slow boot clock.
-  That work is now done after the clock is raised (`memmap_custom.ld`).
+- It is there sooner after power-on. A 400/800 releases reset ~35-40ms after
+  power-on and sizes its RAM at once (RD5 must be high by then: with 48K the
+  OS would take the RAM at $A000 and never look for a cartridge); its
+  cartridge check comes 135ms later with 16K, 265 with 32K, 329 with 48K. The
+  Pico spent tens of ms copying and clearing RAM before `main()` at its slow
+  boot clock: that work is now done after the clock is raised
+  (`memmap_custom.ld`), RD5 goes high first thing in `main()`, and the menu is
+  served ~110ms after power-on.
 - It drives RD4/RD5 at 12mA. The 800 pulls them down with 680 ohms
   (R108/R109), more than the Pico's default 4mA can hold high comfortably.
 - At menu start, on a 400/800, it **scans its bus sample point** with the
   menu's help (the menu echoes test reads back) and uses the middle of the
-  window that works on that machine (the 800: 53 core cycles, 212 ns after
-  PHI2's fall). On an XL/XE the scan is a measurement only (the map in
+  window that works on that machine, 53 core cycles (212 ns after PHI2's
+  fall) at the latest: the 800's is that 53. On an XL/XE the scan is a measurement only (the map in
   `?`); the sample point there is fixed at the same 53.
   The menu re-sends any command the cart missed.
 - **Disk images through the OS's own SIO routine.** Upstream's XL/XE ATR

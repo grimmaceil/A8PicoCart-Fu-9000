@@ -111,11 +111,14 @@ menu, freezes and crashes seen on 400/800s.
 The fork measures pin S at start-up (PHI2 is low for half the cycle, RASTIME
 for under a third). On a 400/800 it times each cycle from pin S's fall and,
 at every menu start, scans for the moment in the cycle at which the bus
-reads clean on that machine, and samples in the middle of it (on the
-author's 800: 53 of the Pico's cycles, 212 ns after PHI2's fall). It also
+reads clean on that machine, and samples in the middle of it, 53 of the
+Pico's cycles (212 ns after PHI2's fall) at the latest: the author's 800 is
+at that 53. It also
 drives RD4/RD5 at 12 mA against the 800's 680-ohm pull-downs (R108/R109),
-and starts serving the menu sooner after power-on: a 400/800 looks for a
-cartridge ~30-40 ms after power-on.
+and is there sooner after power-on: a 400/800's 6502 starts ~35-40 ms after
+power-on and sizes its RAM at once (RD5 is high by then); its OS looks for
+the cartridge 135 ms later with 16K, 329 with 48K, and the menu is served at
+~110 ms.
 
 A 400 or 800 with the "PHI2 on pin S" modification (or an Incognito or
 RAMROM board that provides PHI2) is detected as an XL and works as one.

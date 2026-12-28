@@ -21,7 +21,9 @@ In this order, before switching off:
   sold with 8K or 16K. `?` twice in the menu shows what yours has ([the RAM line](Atari-400-and-800.md#the-ram-line)).
 - **Disks with a loader of their own** (fast loaders, much copy protection, high-speed SIO) can't load from
   a cartridge on any Atari: use a real SIO device (SIO2PC, FujiNet, SDrive). Ali Baba and the Forty
-  Thieves is one. Bruce Lee's protected `.ATX` stops part way. Disk by disk: [the survey](../atr-survey.md).
+  Thieves is one. Bruce Lee's protected `.ATX` stops part way, and so did Lemmings on the 800 (2026-11-28). Disk by disk: [the survey](../atr-survey.md).
+- **Cartridges:** a SIC! cartridge's register (types 54 to 56) can't be read back at `$D5xx`. On an XL/XE the types that switch
+  banks by counting accesses (52, 69, 70) miss an access that comes in the cycle right after another.
 - **Tapes:** turbo tapes are refused, and a program with a tape routine of its own can't load its second part.
 - **Games of other consoles:** a game's saves are lost at `ESC`; no light guns; only the 5200's and the 2600's are in colour.
   Some NES cartridges are refused (MMC5 among them), Klax shows one wrong line, and two
@@ -48,8 +50,8 @@ fire, to go on).
 | `CAS file has turbo data` | A turbo tape: not supported |
 | `No records in the CAS file`, `Bad CAS file`, `CAS boot record N is bad` | The tape image is empty or damaged |
 | `Not an A8V video`, `A8V: bad file` | The video file is damaged (cut short, or its picture data broken) |
-| `A8V: a newer version` | A video made for a later firmware |
-| `A8V: bad header or record` | A picture mode other than APAC, or a header or first record the cart can't play (no records, no sound rate, a first picture missing): a damaged file or another program's. |
+| `A8V: a newer version` | A video made for a later firmware, or in a picture mode the cart doesn't know |
+| `A8V: bad header or record` | A header or first record the cart can't play (no records, no sound rate, a first picture missing): a damaged file or another program's. |
 | `Not an iNES file`, `NES file too short`, `NES file is wrong size` | Not a NES cartridge's file, or a damaged one |
 | `NES file has a trainer` | 512 bytes of extra code before the game: not supported |
 | `NES: mapper not supported`, `NES: ROM sizes wrong for mapper` | A cartridge the cart can't play ([NES cartridges](Console-Games.md#nes-cartridges)), or a header with a wrong number |
@@ -60,10 +62,12 @@ fire, to go on).
 | `SMS: not a cartridge's size` | Not a Master System cartridge's file, or a damaged one: a cartridge is a multiple of 8K. Some old files have 512 bytes of a copier's in front |
 | `Not a 2600 cartridge's size` | No 2600 cartridge has the file's size: another machine's file, or a damaged one |
 | `NES: file too big for the cart`, `GB: over 2 MB`, `GB: over 32K of cartridge RAM`, `A26: over 512K`, `SMS: over 1 MB` | Too big for the cart (a NES game: over 1 MB) |
-| `Not a module`, `Not a SID, SAP or NSF file`, `Not a VGM file` and the like, `...: cut short`, `The module is broken`, `The tune is broken` | Not a music file of the kind its name says, or a damaged one. `Not a module` also for a packed one, or a `.MED` older than MMD0 |
+| `Not a module`, `Not a SID, SAP or NSF file`, `Not a VGM file` and the like, `...: cut short`, `The module is broken`, `The tune is broken` | Not a music file of the kind its name says, or a damaged one. `Not a module` also for a `.MED` older than MMD0 |
+| `Packed module: unpack it first` | An Amiga module packed with PowerPacker or the like: unpack it on a PC |
 | `SID: a BASIC tune, not played`, `NSF: expansion chip, not played` and others with `not played` | A kind of tune the cart has no player for ([Music](Music.md#the-files)) |
 | `VGZ with samples: unpack to VGM` | A Mega Drive tune with sampled sounds: unpack it on a PC (it is a gzip file) and name it `.VGM` |
-| `Music: over 2 MB`, `Music: over 8 MB`, `Too big for the cart's memory` | Too big for the cart (8 MB: an `.MP3`) |
+| `MP3: not Layer III`, `MP3: free format`, `VGM: no chip the cart has` | An MP2 or MP1 file, an MP3 in the rare "free format", a `.VGM` for sound chips the cart doesn't play ([Music](Music.md#the-files)) |
+| `Music: over 2 MB`, `Music: over 8 MB`, `Atari tune: over 64K`, `Too big for the cart's memory` | Too big for the cart (8 MB: an `.MP3`; 64K: an Atari tracker's file). An `.MP3` over 2 MB on a drive formatted on a PC: [Music](Music.md#the-files) |
 | `Bad ATR file`, `Can't open ATR file` | The disk image is damaged or gone; with a drive list, its place first (`D2: Bad ATR file`) |
 | `Nothing remembered to start`, `Remembered file not found` | Remember's file was moved or deleted: the menu shows its folder |
 | `Can't open file`, `Can't read file`, `Can't read directory`, `Can't read flash memory`, `Problem searching flash` | The cart's drive is damaged: copy your files off, then a [flash reset](USB-Drive-and-Firmware.md#the-flash-reset) |

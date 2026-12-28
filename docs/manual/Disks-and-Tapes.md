@@ -3,7 +3,7 @@
 ## Disk images
 
 The cart serves disk images as real disk drives, on **every Atari: the 400,
-800, XL and XE**, with any amount of RAM. It catches the computer's own disk
+800, XL and XE**, from 16K of RAM on. It catches the computer's own disk
 routine (SIO) from the cartridge's $D5xx area, so it needs no Atari RAM and
 no OS of its own: programs can use all the memory, the RAM under an XL/XE's
 OS included.

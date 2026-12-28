@@ -4,7 +4,8 @@ RETURN on a music file plays it, on any Atari from the 400 to the XE, NTSC or
 PAL, with a picture that moves to it. The cart plays the tune and draws the
 picture; the Atari shows them, and the sound comes from its own TV or monitor.
 
-At a tune's end the next one in the folder starts, and after the last the
+At a tune's end the file's next tune starts, where it has more than one;
+after its last the next file in the folder, and after the last file the
 first: a folder of tunes is a playlist.
 
 ## Keys
@@ -42,7 +43,7 @@ kind of file with the tune's number and the time.
 |---|---|
 | Atari 400 to XE | `.SAP`, and the trackers' own files: `.CMC`, `.CM3`, `.CMR`, `.CMS`, `.DMC`, `.DLT`, `.FC`, `.MPT`, `.MPD`, `.MD1`, `.MD2`, `.RMT`, `.TMC`, `.TM8`, `.TM2` |
 | Commodore 64 | `.SID`, `.PSID`, `.RSID` |
-| Amiga | `.MOD` (4 to 16 channels), `.NST`, `.MED`, `.MMD0` to `.MMD3`, `.AHX`, `.THX`, `.HVL` |
+| Amiga | `.MOD` (4 to 16 channels), `.NST`, `.MED`, `.MMD`, `.MMD0` to `.MMD3`, `.AHX`, `.THX`, `.HVL` |
 | Atari ST | `.VGZ`, `.VGM`, `.YM` (`.SNDH`: [made into `.VGZ` on a PC first](#atari-st-tunes-sndh)) |
 | Spectrum, Amstrad CPC | `.PT3`, `.AY`, `.VTX` |
 | PC | `.S3M`, `.XM`, `.IT` |
@@ -52,14 +53,15 @@ kind of file with the tune's number and the time.
 | Mega Drive, Master System | `.VGM`, `.VGZ` |
 | Any | `.MP3` |
 
-- An Amiga's names work too: `mod.name`, `med.name`, `ahx.name`.
-- A file may have up to 2 MB, an `.MP3` up to 8 MB.
+- An Amiga's names work too: `mod.name`, `med.name`, `ahx.name`, `thx.name`, `hvl.name`.
+- A file may have up to 2 MB, an `.MP3` up to 8 MB. Over 2 MB an `.MP3` needs a drive with clusters of 2K or more:
+  the drive as the cart makes it has them, one formatted on a PC may not (`Music: over 2 MB`).
 - **Not played:** packed Amiga modules (PowerPacker and the like: unpack them
   on a PC first), and `.MED` files older than OctaMED's MMD0 (MED 2 to 4:
   `Not a module`). In an `.S3M` the AdLib instruments are silent.
   `.NSF` files for a cartridge with a sound chip of its own, and C64 tunes in
   BASIC. Of a tune for two or three SIDs only the first is heard. A `.PT3` for
-  more than one chip, `.YM` files with samples (Digimix, YM Tracker), and a
+  three chips, `.YM` files with samples (Digimix, YM Tracker), and a
   `.VGM` or `.VGZ` for two chips of a kind.
   MP2, and MP3 in the rare "free format". A Mega Drive's `.VGZ` with sampled
   drums or voices: unpack it on a PC first (it is a gzip file) and name it `.VGM`.

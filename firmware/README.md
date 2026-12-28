@@ -47,7 +47,7 @@ Running on a 400/800 was just the beginning: [how it grew](../README.md).
 Download [`a8_pico_cart-v0.4.2-b8a18492.uf2`](a8_pico_cart-v0.4.2-b8a18492.uf2)
 (md5 `b8a1849274ac7b50867f17c13af701df`), the only firmware file here.
 
-Tried on the user's Atari as its test builds; the last one is the same firmware but for its name
+Tried on the user's Atari, itself and as its test builds
 ([../README.md](../README.md#what-was-tested)).
 
 What's new since v0.4.1:
@@ -95,7 +95,7 @@ plays it (any key, START, SELECT, OPTION or fire goes back to the menu).
   hi-res grey, twice the rows
   (notes and credit: [../video/README.md](../video/README.md)).
 
-They play on NTSC and PAL machines. The release before, v0.3, can't play
+They play on NTSC and PAL machines. v0.3 (2026-12-13) can't play
 them (`A8V: a newer version`): its own sample is under the tag `v0.3`.
 
 To make your own: [../tools/a8video/README.md](../tools/a8video/README.md).

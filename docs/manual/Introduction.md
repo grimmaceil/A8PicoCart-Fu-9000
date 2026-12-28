@@ -116,7 +116,8 @@ Atari has run it yet. In brackets the test build that had it first.
 5. [Printer, Text and Videos](Printer-Text-and-Videos.md)
 6. [The Atari 400 and 800](Atari-400-and-800.md)
 7. [Games of Other Consoles](Console-Games.md): their keys, what plays, credits and links
-8. [USB Drive and Firmware](USB-Drive-and-Firmware.md): copying files, upgrading, flashing, diagnostics
-9. [Hardware](Hardware.md)
-10. [Troubleshooting](Troubleshooting.md): known issues and problem files
-11. [Credits](Credits.md)
+8. [Music](Music.md): the keys, the pictures, every file type
+9. [USB Drive and Firmware](USB-Drive-and-Firmware.md): copying files, upgrading, flashing, diagnostics
+10. [Hardware](Hardware.md)
+11. [Troubleshooting](Troubleshooting.md): known issues and problem files
+12. [Credits](Credits.md)
