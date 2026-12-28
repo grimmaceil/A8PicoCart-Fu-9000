@@ -63,9 +63,8 @@ changes): the firmware must read the same copy of every sector with the
 same status, and answer no later than the model did. That ties the model
 the 6502 side is tested with to the firmware's own code. Of `atr_dev.c`
 (`test_atr_dev.c`), the ATR mode's drive list and
-printer (as on branch `menu-disks`, where the list has ten disks and D1:
-alone changes its disk; on `main` four drives, the whole list rotating at
-a swap): which device is which drive for 1-4 disks, and for 5-10 (four
+printer (branch `menu-disks`: the list has ten disks and D1: alone changes
+its disk): which device is which drive for 1-4 disks, and for 5-10 (four
 drives, D5: and up nobody's); the disk swap key
 (SELECT held at a D1: command after one without it puts the list's next
 disk in D1:, once;
@@ -112,8 +111,7 @@ a directory written or a disk formatted is looked at again; and SELECT at
 a retry swaps without a flip as well. The printer: a 'W'
 record's text (EOL to CR LF, padding dropped, a record without EOL, 29-
 and 20-byte records, tab, inverse and control characters), the 'S' status
-block and refused commands (on `main` all printing goes to one file,
-`/PRINTER.TXT`, appended); **(branch `printer-reader`)** the print files (`/PRINTER/TEXTFILEnnnn.TXT`,
+block and refused commands; **(branch `printer-reader`)** the print files (`/PRINTER/TEXTFILEnnnn.TXT`,
 a file per print): a number's path and a name's number (any case; three
 or five digits, other names and extensions and FatFs's short names
 aren't print files), the next number (1 in an empty folder, the highest +
@@ -164,15 +162,14 @@ the version drawn pixel by pixel into the black box at the top left and
 nothing else changed; built with version.inc's version and with one too
 wide for the box (cut at its end).
 And of `menu_names.c` (`test_menu_names.c`): the menu's names in 36
-characters (branch `menu-disks`; 31 on `main`, with four drives and the
-margin at $D522) (longer ones shortened in the middle, the extension kept; 31
+characters (longer ones shortened in the middle, the extension kept; 31
 after "Starting "), the
 whole name cut to the $D5xx window's room, the margin's place after the
 name ($D528), and the drive list behind the
 menu's `>` and `<` (disk images only, no duplicates, ten at most) with its
 tags: `D1:` to `D4:`, ` 5:` to ` 9:`, ` 0:`.
 And of `remember.c` (`test_remember.c`): Remember's record for its two flash
-sectors: its bytes and CRC (version 2, branch `menu-disks`: 2836 bytes, ten paths; `main` writes version 1), every kind
+sectors: its bytes and CRC (version 2, branch `menu-disks`: 2836 bytes, ten paths), every kind
 of item, a list of ten disks with every path as long as a path can be;
 **records of version 1** (1300 bytes, four paths, as the firmware before
 the ten-disk list wrote them; made by hand in the test): they read as the
@@ -989,14 +986,22 @@ writes, and answers the menu's `$D5DF` command handshake.
     pins); an address nothing answers shows its high byte. The cart's
     verdict and line must be that machine's (`want=` expects another
     machine's: a control), also after the bus timing scan (`scan
-    ramprobe=`), where `w16` in the line means the probe's writes were
+    ramprobe=`), where `W16+16` in the line means the probe's writes were
     latched right at the sample point the scan chose. Each write comes
     after the read of its address that `STA (zp),Y` makes (`nodummy`
     leaves those out: the verdict must then be "odd"; `hidew` keeps the
-    RD4 pass's writes off the cart's pins: not "free"); `ramprobe=rom` is
-    a 32K machine with a right slot cartridge, which the verdict can't
-    tell from an empty bank ("free"), and K on it is **the contention
-    control**: the cart then drives reads the ROM answers and the run must
+    RD4 pass's writes off the cart's pins, `hidew5` those at $A000-$BFFF:
+    not "free"); `ramprobe=rom` is a 32K machine with a cartridge in the
+    800's right slot, a ROM at $8000-$9FFF, which the probe can't tell
+    from an empty bank. Such a cartridge ties RD4 to +5V, and the cart
+    reads RD4 once at its start: with `rightslot` (RD4 high then) the
+    verdict is "right", never "free", with `r1` in the line (`want=48`
+    there: a control), K is refused, and from the reset sled or the menu
+    on the cart must not drive RD4 (checked in every `rightslot` run on a
+    400/800 bus). Without `rightslot`, such a cartridge that doesn't show
+    on RD4, the verdict is "free" (the rule stays: that slot empty), and K
+    or the start-up step on it is **the contention control**: the cart
+    then drives reads the ROM answers and the run must
     fail; the script writes
     $D51E for the pass with RD4 high and checks the pin before, during and
     after;
@@ -1007,16 +1012,16 @@ writes, and answers the menu's `$D5DF` command handshake.
     only 40ns into PHI2, before a 400/800 loop starts to drive a read: it
     catches a cart that is still driving, not one that starts to.)
     `cardreads` appends RAM card reads at $8000 to a loop's script: the
-    32K cartridge loop and the bank 3 loop, which serve them, must fail,
-    the 8K loop passes;
+    bank 3 loop, which serves them, must fail (one run,
+    `engine=emulate_bank3:0 cardreads`; the cartridges run on the engine,
+    whose runs, `bigcart=` below, check every cycle the same way);
   - the loops that serve bank 3, white box (`engine=emulate_bank3:0`,
     `:1`, `emulate_atr400_b3`), at the timing margins: reads give the
     model's RAM, writes are latched (all 16K compared with the model at
     the end), a write cycle is never driven, RD4 and RD5 are high
     throughout; read-modify-write, a write read straight back, runs of
-    reads, an 8K cartridge's ROM at $A000 (`:2`), Williams' bank register
-    with the cartridge switched off and on again (`:3`; the cartridge's
-    own loop and the 8K mode fail its script), the XEX feed's pages, the
+    reads, the XEX feed's pages (`:1`; a cartridge under bank 3's RAM is
+    the engine's: `bigcart=` with `b3on`, below), the
     trap's window with a register written
     and read straight back and `AW_GO` followed at once by a RAM read, the
     boot ROM and the 400/800's BASIC image (`AW_SHOW` 1 and 2: its writes
@@ -1029,9 +1034,9 @@ writes, and answers the menu's `$D5DF` command handshake.
     bit 4, BANK3 with $D500 = 3), the directory, RETURN on the XEX,
     ACTIVATE: on a 32K machine with the switch on the cart is the RAM
     (written, read back, at the scan's sample point, RD4/RD5 high), also
-    after a second bus timing scan (`rescan`; on `bank3` K was refused
-    there); with the switch off, or on a 48K, 24K or 16K machine, with a
-    right slot cartridge, at a point over 57 (`late=58`) or after a failed
+    after a second bus timing scan (`rescan`); with the switch off, or on
+    a 48K, 24K or 16K machine, with a right slot cartridge seen on RD4,
+    at a point over 57 (`late=58`) or after a failed
     self-test, it never drives a cycle there. Each BANK3 answer is checked
     whole (`menu-48k`): the mark's mask at $D501 (0 none where it isn't
     "free", $7F normal, $FF inverse) and the RAM line's tail at $D502+33
@@ -1108,7 +1113,7 @@ writes, and answers the menu's `$D5DF` command handshake.
   both buses; the control (`bannertest=ctl`) expects one byte wrong
 - names and drives on that file system (`fs=sim/flashfs.img drivetest`; one
   of the image's two ATRs has a name of 60 characters): the name as listed
-  and what goes left of it (GET_DIR_ENTRY's $D528; $D522 on `main`), the whole name
+  and what goes left of it (GET_DIR_ENTRY's $D528), the whole name
   (GET_LONG_NAME), ADD_DRIVE and REMOVE_DRIVE (a CAR, a duplicate and a
   missing entry refused; the list kept over READ_CUR_DIR), and
   MOUNT_ATR_400 with two drives, one, and an empty list (`num_drives` and
@@ -1478,14 +1483,14 @@ nothing enumerates.
 
 ## The bus timing scan after RESET
 
-In `sim/run_all.sh` on branches `scan-drift` and `reader-scan-drift`
-(finding 11): `scan rescans=N` presses RESET in the menu N times after the
+In `sim/run_all.sh` (branches `scan-drift` and `reader-scan-drift`;
+finding 11): `scan rescans=N` presses RESET in the menu N times after the
 first scan, the Pico not restarted (the menu's RESET routine's ROOT_DIR,
 then the scan again); each scan must start where the first did, at the
 measurement's starting point (`ras_first_delay`), and choose what the
 first chose. Run with N = 3, also at `td=130`. The control `drift` sets
 `ras_first_delay` to the point in use before each scan, as before the fix,
-and must fail (`main`'s firmware chooses 56, 62, 66, 68 and misreads at 68).
+and must fail (the firmware before the fix chose 56, 62, 66, 68 and misread at 68).
 
 ## Test cartridges over 128K: `mkbigtest.py`
 
@@ -1690,18 +1695,19 @@ again after a warm start:
   rev. A and B on an 800 with 16K, 24K, 32K, 40K and 48K and on the 800XL
   (the compares passed per region, RAMSIZ, the verdict, the line on row 6
   after `?` twice; the test disk then boots as before: the probe changes
-  no RAM). From `menu-48k` the line is on row 5 with, on a 32K 800, the
+  no RAM). On a 32K 800 the line ends with the
   start-up self-test's tail (` t16/16`; a 32K case whose self-test fails,
-  the model's RAM taking no writes: ` t0/16`), and row 0 has bank 3's mark:
-  "K=48K" in inverse on a 32K 800, normal after the failed self-test, none
+  the model's RAM taking no writes: ` t0/16`), and the switch line (row 23)
+  ends with bank 3's mark, "K=48K" in columns 35-39: "48K" in inverse on a
+  32K 800, normal after the failed self-test, the five columns blank
   on the 16K, 24K, 40K and 48K 800 and the 800XL. Then key K and the launches on a 32K 800: the test disk finds a
   48K machine (RAMTOP and RAMSIZ $C0, RAM at $A000); X=Boot; X=Boot with
   the printer off, where the cart is nothing but the RAM and the OS's own
   power-on test counts 48K; an XEX whose only segment is at $9000 runs
   there and reads back what it writes. Controls: without K that XEX never
   starts, K twice is off, and on a 48K or 16K 800 K is refused (no mark).
-  After K, row 0's mark (inverse on, normal off, none where refused) and
-  row 5 blank are checked. With the firmware's `BANK3_AUTO` (`run_altirra.BANK3_AUTO`, on
+  After K, the mark ("48K" inverse on, normal off, blank where refused) and
+  row 5, the list's first row again, are checked. With the firmware's `BANK3_AUTO` (`run_altirra.BANK3_AUTO`, on
 from `merge-bank3-bigcart`'s build 2) the cases press K as often as the
 state they want takes, the start-up's mark is checked, and: with
 Remember (the default, K's off in the record, a 48K 800, a failed
@@ -1725,50 +1731,59 @@ at power-on with the cart as the RAM at $8000 (RAMSIZ $A0; $40 on a 16K
   model's menu answers GET_LONG_NAME, ADD_DRIVE and REMOVE_DRIVE for this;
 - the menu's timing and diagnostic lines ("menu diagnostics key", on an
   800). They are hidden until `?` (SHIFT and `/`) is pressed in the menu,
-  and `?` hides them again (how to read them:
+  and the third `?` hides them again (how to read them:
   [../docs/400-800-PORT.md](../docs/400-800-PORT.md#reading-the-diagnostics)).
-  The run has a copy of the ROM with a banner where the firmware writes
-  its own (the 22 characters before "Electrotrains 2023" in the ROM), and
+  The run has a copy of the ROM with a diagnostic line where the firmware
+  writes its own (the first 22 of `diag_text`'s 40 blanks), and
   the model's menu answers the bus timing scan with a map at $D560, blanks
-  the banner at the first command (the firmware changes it with every
+  that line at the first command (the firmware changes it with every
   command) and has a file name long enough for its whole form to go over
   the map in the window. The screen is saved before `?`, after it and
-  after a second `?`: row 4 must have " Fu 9000 M.Grimm 2026 " in
-  inverse and the credit, and row 5 nothing; then the banner as the ROM had it at the menu's
-  start, and the scan's map on row 5; then as at first. The logo, the
-  list (rows 6-21: the file's name on row 6), the help line (row 22) and the switch line (row 23)
+  after the third `?` (the second shows the RAM probe's line in the map's
+  place: the bank 3 cases check it): rows 5 and 6 must be the list's first
+  two, the file's name and nothing (the model has one file); then the
+  diagnostic line as the ROM had it at the menu's start on row 5 and the
+  scan's map on row 6; then as at first. Rows 0-4 (nothing: the banner is
+  shown in their place), the list's other rows (7-21, blank), the help
+  line (row 22) and the switch line (row 23)
   must not change, and RETURN must then boot the disk;
-- (branch `menu-disks`) the list ("menu list 16 rows ten disks", on an 800; the model's directory
+- (branch `menu-disks`) the list ("menu list 17 rows ten disks", on an 800; the model's directory
   has 20 files, the first with a name of 36 characters). Keys go in one at
   a time, each when the menu is where the last should have left it, and
   seventeen screens are saved with the cursor's player/missile data: `>` on
   ten entries (tags `D1:` to `D4:`, ` 5:` to ` 9:`, ` 0:` in inverse left of
-  rows 6-15, the names from column 4, the long one in columns 4-39), `>` on
-  an eleventh (not taken); down to the page's sixteenth row (21), on to the
-  second page (entries 17-20 on rows 6-9, the rest blank), to its end, and
+  rows 5-14, the names from column 4, the long one in columns 4-39), `>` on
+  an eleventh (not taken); down to the page's seventeenth row (21), on to the
+  second page (entries 18-20 on rows 5-7, the rest blank), to its end, and
   back up to the first page with the highlight on row 21; `<` (the tenth
-  disk's tag goes); `?` (the scan's map on row 5, the list as it was) and
-  `?` again; ESC, a letter and RETURN: the search box on rows 8-10, then
-  the search's list with "[Search results]" in inverse on row 5 and no rest
-  of the box; `?` there (the map, then the search line again); B: the
-  directory, row 5 blank. Then the page keys: `*` (the second page, the
+  disk's tag goes); `?` (on rows 5 and 6 the diagnostic line, blank in
+  this ROM, and the scan's map; the list's other rows as they were) and
+  `?` twice more (the list's rows back); ESC, a letter and RETURN: the search box on rows 8-10, then
+  the search's list with "[Search results]" at the help line's end and no rest
+  of the box; `?` there (the same two rows, then the list's again); B: the
+  directory, the help line whole again. Then the page keys: `*` (the second page, the
   highlight on the same row), `*` on the last page (the highlight to the
   last entry), `+` (back a page, the same row), `+` on the first page (to
   the first entry), CTRL and `*`, CTRL and `+`, and the stick right and
   left (a copy of the ROM whose menu reads a RAM byte for the joystick).
-  In each screen rows 0-4, 22 and 23 must be the
-  logo, the title, the help line and the switch line, and the cursor must
-  be four scan lines of players 0-3 and missile 0 on the highlighted row
-  and nothing else. The model's menu must have had 11 ADD_DRIVE, 1
+  In each screen rows 0-4 must hold nothing (the banner is shown in their
+  place) and rows 22 and 23 be the help line and the switch line, and the cursor must
+  be four scan lines of players 0-3 and missiles 0 and 1 on the highlighted row
+  and nothing else (each one's first 23 bytes, the banner's lines, where
+  player 3 is its star, are left out). The model's menu must have had 11 ADD_DRIVE, 1
   REMOVE_DRIVE and 1 SEARCH. **Its control:** the same with a copy of the
-  ROM that reads the tags from $D522, where they were: it must fail. (That
-  the bar reaches column 37 on the screen was looked at once in a picture:
-  the missile's position and width are write-only registers.);
+  ROM that reads the tags from $D522, where they were: it must fail. (How
+  far the bar reaches on the screen isn't checked: the players' and
+  missiles' positions and widths are write-only registers, which
+  `A8PicoCart.asm` sets for columns 4-39.);
 - the menu's fixed rows, in every run that saves a screen
-  (`run_altirra.fixed_rows`): row 0 is the logo's first line and nothing
-  else, row 23 the switch line, ` Option=BASIC   P=PRINTER   R=REMEMBER  `,
-  with exactly the words of the switches that are on in inverse, row 22
-  the help line, `Ret=Run < >=Drive B=Back X=Boot Esc=Find`, in inverse;
+  (`run_altirra.fixed_rows`): rows 0-4 hold nothing but E:'s cursor (the
+  banner is shown in their place), row 23 is the switch line,
+  ` Option=BASIC P=PRINTER R=REMEMBER K=48K`,
+  with exactly the words of the switches that are on in inverse and `K=48K`
+  only on a 32K 400/800 (blank otherwise), row 22
+  the help line, `Ret=Run < >=Drive B=Back X=Boot Esc=Find`, in inverse (its
+  last 16 characters `[Search results]` for a search's list, ` X=Boot Esc=Back` for the type list);
 - the printer switch. "menu P key, printer off" (on an 800): P is pressed
   three times, and the switch line must show PRINTER in inverse at the
   start, in normal video after the first P, in inverse after the second

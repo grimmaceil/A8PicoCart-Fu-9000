@@ -6,7 +6,8 @@ as it was written (links put right and one piece's indentation taken off, nothin
 day, runs and options that went with the code they tested, and lines that another document has too. "Above", "below"
 and "the section" in them mean the README's. Each piece stands under its section's name with its lines in the README
 of commit `2aee84f` (`git show 2aee84f:tests/README.md`), whole lines: where one starts or ends in the middle of a
-sentence, the rest of that sentence is still in the README.
+sentence, the rest of that sentence is still in the README. At the end, [a second lot](#a-second-lot-the-same-day-what-the-scripts-no-longer-do)
+of 16 pieces that left later the same day, with their lines in the README of commit `183ffe9`.
 
 What the tests are today is not here: what only these lines said of today's scripts was written into the README's
 sections first (`2aee84f`).
@@ -656,3 +657,133 @@ identical to Altirra's 810 on both machines; RAM 0.19% and 0.20% apart
 (the title's animation); the title on screen; without the timing the
 loader jams (a KIL at $09B6, its "copy" branch). Replayed through `atx.c`:
 all 147 the same.
+
+## A second lot, the same day: what the scripts no longer do
+
+Read against the scripts once more, the README still had three kinds of lines that tell of an older state: how
+a branch differed from `main` before it was merged ("on `main` ...": `main` has all of it since); runs that went
+with the code they tested (`cardreads` on a cartridge's own loop, the bank 3 loop's modes `:2` and `:3`, a right
+slot cartridge that the verdict couldn't tell from an empty bank); and the menu's rows as Altirra's cases checked
+them before the banner (2026-12-06) and before the list began on row 5. The README says today's in their place.
+Here they are as they were written, whole lines, each piece under its section's name with its lines in the
+README of commit `183ffe9` (`git show 183ffe9:tests/README.md`), not `2aee84f`'s as above; where a piece starts
+or ends in the middle of a sentence, the rest of it is in that commit's README. The bus simulation's pieces
+stand without their four spaces of indentation, which would make them code here.
+
+### Unit tests: `run_tests.sh`, lines 66-68
+
+printer (as on branch `menu-disks`, where the list has ten disks and D1:
+alone changes its disk; on `main` four drives, the whole list rotating at
+a swap): which device is which drive for 1-4 disks, and for 5-10 (four
+
+### Unit tests: `run_tests.sh`, lines 115-116
+
+block and refused commands (on `main` all printing goes to one file,
+`/PRINTER.TXT`, appended); **(branch `printer-reader`)** the print files (`/PRINTER/TEXTFILEnnnn.TXT`,
+
+### Unit tests: `run_tests.sh`, lines 167-168
+
+characters (branch `menu-disks`; 31 on `main`, with four drives and the
+margin at $D522) (longer ones shortened in the middle, the extension kept; 31
+
+### Unit tests: `run_tests.sh`, line 175
+
+sectors: its bytes and CRC (version 2, branch `menu-disks`: 2836 bytes, ten paths; `main` writes version 1), every kind
+
+### Bus simulation: `sim/run_all.sh`, lines 992-999
+
+ramprobe=`), where `w16` in the line means the probe's writes were
+latched right at the sample point the scan chose. Each write comes
+after the read of its address that `STA (zp),Y` makes (`nodummy`
+leaves those out: the verdict must then be "odd"; `hidew` keeps the
+RD4 pass's writes off the cart's pins: not "free"); `ramprobe=rom` is
+a 32K machine with a right slot cartridge, which the verdict can't
+tell from an empty bank ("free"), and K on it is **the contention
+control**: the cart then drives reads the ROM answers and the run must
+
+### Bus simulation: `sim/run_all.sh`, lines 1010-1011
+
+32K cartridge loop and the bank 3 loop, which serve them, must fail,
+the 8K loop passes;
+
+### Bus simulation: `sim/run_all.sh`, lines 1017-1019
+
+reads, an 8K cartridge's ROM at $A000 (`:2`), Williams' bank register
+with the cartridge switched off and on again (`:3`; the cartridge's
+own loop and the 8K mode fail its script), the XEX feed's pages, the
+
+### Bus simulation: `sim/run_all.sh`, lines 1032-1034
+
+after a second bus timing scan (`rescan`; on `bank3` K was refused
+there); with the switch off, or on a 48K, 24K or 16K machine, with a
+right slot cartridge, at a point over 57 (`late=58`) or after a failed
+
+### Bus simulation: `sim/run_all.sh`, line 1111
+
+  and what goes left of it (GET_DIR_ENTRY's $D528; $D522 on `main`), the whole name
+
+### The bus timing scan after RESET, lines 1481-1482
+
+In `sim/run_all.sh` on branches `scan-drift` and `reader-scan-drift`
+(finding 11): `scan rescans=N` presses RESET in the menu N times after the
+
+### The bus timing scan after RESET, line 1488
+
+and must fail (`main`'s firmware chooses 56, 62, 66, 68 and misreads at 68).
+
+### The ATR mode in Altirra: `altirra/run_all.py`, lines 1693-1696
+
+  no RAM). From `menu-48k` the line is on row 5 with, on a 32K 800, the
+  start-up self-test's tail (` t16/16`; a 32K case whose self-test fails,
+  the model's RAM taking no writes: ` t0/16`), and row 0 has bank 3's mark:
+  "K=48K" in inverse on a 32K 800, normal after the failed self-test, none
+
+### The ATR mode in Altirra: `altirra/run_all.py`, lines 1703-1704
+
+  After K, row 0's mark (inverse on, normal off, none where refused) and
+  row 5 blank are checked. With the firmware's `BANK3_AUTO` (`run_altirra.BANK3_AUTO`, on
+
+### The ATR mode in Altirra: `altirra/run_all.py`, lines 1728-1741
+
+  and `?` hides them again (how to read them:
+  [../docs/400-800-PORT.md](../400-800-PORT.md#reading-the-diagnostics)).
+  The run has a copy of the ROM with a banner where the firmware writes
+  its own (the 22 characters before "Electrotrains 2023" in the ROM), and
+  the model's menu answers the bus timing scan with a map at $D560, blanks
+  the banner at the first command (the firmware changes it with every
+  command) and has a file name long enough for its whole form to go over
+  the map in the window. The screen is saved before `?`, after it and
+  after a second `?`: row 4 must have " Fu 9000 M.Grimm 2026 " in
+  inverse and the credit, and row 5 nothing; then the banner as the ROM had it at the menu's
+  start, and the scan's map on row 5; then as at first. The logo, the
+  list (rows 6-21: the file's name on row 6), the help line (row 22) and the switch line (row 23)
+  must not change, and RETURN must then boot the disk;
+- (branch `menu-disks`) the list ("menu list 16 rows ten disks", on an 800; the model's directory
+
+### The ATR mode in Altirra: `altirra/run_all.py`, lines 1746-1754
+
+  rows 6-15, the names from column 4, the long one in columns 4-39), `>` on
+  an eleventh (not taken); down to the page's sixteenth row (21), on to the
+  second page (entries 17-20 on rows 6-9, the rest blank), to its end, and
+  back up to the first page with the highlight on row 21; `<` (the tenth
+  disk's tag goes); `?` (the scan's map on row 5, the list as it was) and
+  `?` again; ESC, a letter and RETURN: the search box on rows 8-10, then
+  the search's list with "[Search results]" in inverse on row 5 and no rest
+  of the box; `?` there (the map, then the search line again); B: the
+  directory, row 5 blank. Then the page keys: `*` (the second page, the
+
+### The ATR mode in Altirra: `altirra/run_all.py`, lines 1759-1771
+
+  In each screen rows 0-4, 22 and 23 must be the
+  logo, the title, the help line and the switch line, and the cursor must
+  be four scan lines of players 0-3 and missile 0 on the highlighted row
+  and nothing else. The model's menu must have had 11 ADD_DRIVE, 1
+  REMOVE_DRIVE and 1 SEARCH. **Its control:** the same with a copy of the
+  ROM that reads the tags from $D522, where they were: it must fail. (That
+  the bar reaches column 37 on the screen was looked at once in a picture:
+  the missile's position and width are write-only registers.);
+- the menu's fixed rows, in every run that saves a screen
+  (`run_altirra.fixed_rows`): row 0 is the logo's first line and nothing
+  else, row 23 the switch line, ` Option=BASIC   P=PRINTER   R=REMEMBER  `,
+  with exactly the words of the switches that are on in inverse, row 22
+  the help line, `Ret=Run < >=Drive B=Back X=Boot Esc=Find`, in inverse;
