@@ -57,17 +57,9 @@ SCROLL_STEP = 7				; frames per character (NTSC 8.6, PAL 7.1 characters a second
 
 ;@com.wudsn.ide.asm.outputfileextension=.rom
 
-;CARTCS	= $bffa                    ;Start address vector, used if CARTFG has CARTFG_START_CART bit set
-;CART	= $bffc                    ;Flag, must be zero for modules
-;CARTFG	= $bffd                    ;Flags or-ed together, indicating how to start the module.
-;CARTAD	= $bffe                    ;Initialization address vector
-
-CARTFG_DIAGNOSTIC_CART = $80       ;Flag value: Directly jump via CARTAD during RESET.
 CARTFG_START_CART      = $04       ;Flag value: Jump via CARTAD and then via CARTCS.
-CARTFG_BOOT            = $01       ;Flag value: Boot peripherals, then start the module.
 
 COLDSV = $E477				; Coldstart (powerup) entry point
-WARMSV = $E474				; Warmstart entry point
 CH = $2FC				; Internal hardware value for the last key pressed
 BOOT = $09
 CASINI = $02
@@ -80,10 +72,8 @@ PCOLR0 = $2C0
 PCOLR1 = $2C1
 PCOLR2 = $2C2
 PCOLR3 = $2C3
-COLOR0 = $2C4
 COLOR1 = $2C5
 COLOR2 = $2C6
-COLOR3 = $2C7
 COLOR4 = $2C8
 STICK0 = $278				; (STICK1 after it: the menu takes either port)
 
@@ -93,19 +83,12 @@ HPosP2	equ $D002
 HPosP3	equ $D003
 HPosM0	equ $D004
 HPosM1	equ $D005
-HPosM2	equ $D006
-HPosM3	equ $D007
 SizeP0	equ $D008
 SizeP1	equ $D009
 SizeP2	equ $D00A
 SizeP3	equ $D00B
 SizeM	equ $D00C
-GrafP0	equ $D00D
-GrafP1	equ $D00E
-GrafP2	equ $D00F
-GrafP3	equ $D010
 Trig0	equ $D010				; (TRIG1 after it: the menu takes either port)
-ColPM2	equ $D014
 GRACTL	equ $D01D
 
 sm_ptr = $58				; screen memory
@@ -188,7 +171,6 @@ VCOUNT		equ $D40B
 WSYNC		equ $D40A
 GINTLK		equ $03FA
 BASICF		equ $03F8	; XL/XE OS: 0 = BASIC on after RESET, 1 = off
-KBCODE		equ $D209	; the last key pressed: read only, and nothing clears it but the next key
 CONSOL		equ $D01F	; bit 2 = 0 while OPTION is held (the menu: a tap switches BASIC over)
 TRIG3		equ $D013
 SDLSTL		equ $230
@@ -201,7 +183,6 @@ POKMSK		equ $10
 STATUS		equ $30		; SIO status
 CHKSUM		equ $31		; SIO checksum (the trap's copy loops sum here)
 BUFRLO		equ $32		; SIO buffer pointer (word)
-BFENLO		equ $34		; SIO buffer end (word): our byte count
 RAMTOP		equ $6A
 ATRACT		equ $4D		; the OS's attract mode: its count, colours cycling from $80
 VIMIRQ		equ $0216	; IRQ vector: every IRQ, before the OS sorts them out
@@ -209,10 +190,7 @@ CDEVIC		equ $023A	; SIO command frame: device, command, aux1, aux2
 RAMSIZ		equ $02E4
 MEMTOP		equ $02E5
 DDEVIC		equ $0300	; DCB: device ($31 disks, $40 printer), then DUNIT
-DCOMND		equ $0302	; DCB: command
 DSTATS		equ $0303	; DCB: bit 7 data to device, bit 6 data from device
-DBUFLO		equ $0304
-DBYTLO		equ $0308
 STACKP		equ $0318	; SIO: stack pointer at entry
 AUDC1		equ $D201
 IRQEN		equ $D20E
@@ -238,13 +216,7 @@ AW_SIG		equ $D5FC	; 'A8PC' while the firmware is in 400/800 ATR mode
 
 ;	CIO Error Codes
 	.enum IOErr
-AlreadyOpen	= 129
-NotOpen		= 133
 EOF		= 136
-NAK		= 139
-NoFunction	= 146
-BadName		= 165
-NotFound	= 170
 	.ende
 	
 	.struct IOCBlock
@@ -267,18 +239,6 @@ Aux6		.byte
 
 IOCB	dta IOCBlock [8]
 
-;	CIO commands
-
-	.enum IOCommand
-Open	= $03
-GetText	= $05
-Read	= $07
-PutText	= $09
-Write	= $0B
-Close	= $0C
-Status	= $0D
-	.ende
-	
 ; ************************ CODE ****************************
 
 
@@ -2481,7 +2441,6 @@ set	sta RAMTOP
 	
 	.proc ClearRAM
 	mwa #EndLoaderCode ptr1
-;	sbw $c000 ptr1 ptr2
 	sbw SDLSTL ptr1 ptr2		; clear up to display list address
 	
 	lda ptr2
@@ -2525,23 +2484,6 @@ EName
 	.byte 'E:',$9B
 
 	.endp
-	
-
-
-	.if 0
-//
-//	Wait for sync
-//
-
-	.proc WaitForSync2
-	lda VCount
-	rne
-	lda VCount
-	req
-	rts
-	.endp
-	
-	.endif
 	
 
 	
