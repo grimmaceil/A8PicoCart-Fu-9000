@@ -1,6 +1,6 @@
 /**
  * Flash read test over USB serial (send 'F'): reads the flash file system
- * area at the cart's 250MHz clock with each SSI RX sample delay, and compares
+ * area at the menu's 250MHz clock with each SSI RX sample delay, and compares
  * with reference reads at the safe 125MHz. See flash_test.c.
  */
 

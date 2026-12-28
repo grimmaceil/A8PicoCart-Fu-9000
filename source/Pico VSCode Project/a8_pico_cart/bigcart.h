@@ -386,9 +386,9 @@ static inline void bigcart_sum_add(bigcart_sum_t *sum, const uint8_t *p, uint32_
 #define BC8_ROW_LAST	16u
 #define BC8_VIEWS_MAX	257u	// 256 banks and "off" (Flash MegaCart 4 MB)
 
-// A cartridge is checked and runs at the cart's one clock
-// (atari_cart.h: 250 MHz at 1.10 V) with the Boya flash at clk_sys / 2 =
-// 125 MHz (BIGCART_FLASH_DIV); the menu's is clk_sys / 4
+// A cartridge is checked and runs at its own clock (bigcart.c's bc_clk: the
+// VCO / BIGCART_CLK_DIV1 = 214.3 MHz, the core at 1.15 V) with the Boya flash
+// at clk_sys / 2 = 107.1 MHz (BIGCART_FLASH_DIV); the menu's is 250 MHz / 4
 #define BC8_BUF_BYTES	16384u	// the buffer for the bank in sight
 #define BC8_LIVE_WORDS	BC8_VIEW_WORDS	// core 1's own view
 // cart_ram while a cartridge is ready or runs: the buffer, core 1's view, the switch table (what a
@@ -561,7 +561,7 @@ static inline uint32_t bc8_addr(const uint32_t *view, uint32_t hdr, uint32_t hal
 // past the fall, and each late one made the next late: bank writes in cycles on end were lost, in the simulation at 214 MHz)
 #define BC_AT1				2u
 #define BIGCART_RAS_END		8	// a $D5xx access is looked for until this many cycles before the bus cycle's end
-#define BIGCART_RX_DELAY	2	// ... and the SSI's RX sample delay then (boot2's is 1; phase 0 at 125 MHz on this board: 1 and 2 clean, D0-D7 switching too; 2 by fm_pick_delay's rule)
+#define BIGCART_RX_DELAY	2	// ... and the SSI's RX sample delay then (boot2's is 1; on this board 1 and 2 are both clean at 100, 110 and 125 MHz, D0-D7 switching: docs/measurements/2026-12-24-margin.txt)
 
 // The flash at another clock divider and RX sample delay, and back (RAM code,
 // bigcart.c: resident, memmap_custom.ld; USB's 'F' and 'T' use them too)

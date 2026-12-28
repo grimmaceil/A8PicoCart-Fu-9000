@@ -103,7 +103,7 @@ int cv_frame(void) { return ns_frame(mach, NULL, 1); }
 
 // OPEN_ITEM on a .NES: the file checked (nes_check), the cart's own sector list and read check (bigcart_feed:
 // FatFs's one-byte read a sector, FF_FS_TINY's fil.sect its place, 2 bytes a sector at cart_ram's start, the sums at
-// the menu's setup, then the cart's passes at 125 MHz through the uncached window: "Flash check failed" and the
+// the menu's setup, then the cart's passes at the cartridges' clock (214.3 MHz, the flash at 107.1) through the uncached window: "Flash check failed" and the
 // rest are the cart's messages; its places, the list and bc_env_t, arena.h's assert), the list to the NES row's
 // place, the feed forgotten (no read-ahead for it), the emulator's RAM code copied in (ov_load: .ov_hip, .ov_nes, at the
 // menu's flash clock, before nes_start, the emulator's first code), the emulator reset on the list (nes_start: the

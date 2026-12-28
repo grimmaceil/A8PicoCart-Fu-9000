@@ -31,7 +31,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// The cart runs its core at 250MHz (4ns per cycle). An Atari bus cycle is
+// The bus is measured with the core at 250MHz (4ns per cycle: the menu's clock; a cartridge's
+// 214.3 comes after, bigcart.h's BC_CYC). An Atari bus cycle is
 // ~559ns NTSC / ~564ns PAL = ~140 cycles. Anything far outside that is noise.
 #define BUS_PERIOD_MIN_CYCLES	112
 #define BUS_PERIOD_MAX_CYCLES	170

@@ -7,8 +7,8 @@
  * (bc8_*; bc800.S has the engine). bigcart_load notes where each sector of
  * the file is in flash, makes the type's views and switch table of that
  * (bigcart.h, bc8_build), puts the power-on view in the buffer (bc8_preload)
- * and checks every byte (four times; an image over 2 MB once) with the flash at clk_sys/2 (125 MHz, ABOVE the Boya
- * chip's rated 108/120 MHz: the user's choice, only while a cartridge runs
+ * and checks every byte (four times; an image over 2 MB once) with the core at 214.3 MHz and the flash at clk_sys/2
+ * (107.1 MHz; the Boya chip is rated 108: the cartridges' own clock, bc_clk, only while a cartridge runs
  * or is checked) against the file as FatFs reads it at the normal setup.
  * bigcart_park starts core 1 into the bank side, where it waits;
  * bigcart_run (at ACTIVATE_CART) sets the flash to that clock for good, lets
@@ -60,7 +60,7 @@
 extern unsigned char cart_ram[];						// atari_cart.c: the arena (arena.h, ARENA_SIZE: the engine from 0, bank 3's RAM after it)
 extern char errorBuf[40];
 extern bool ras_mode;									// atari_cart.c: a 400/800 (pin S is RASTIME)
-extern uint32_t ras_sample_delay, measured_s_period;	// ... its sample point and its bus cycle, in core cycles (250 MHz)
+extern uint32_t ras_sample_delay, measured_s_period;	// ... its sample point and its bus cycle, in core cycles of the menu's 250 MHz (BC_CYC: the cartridges')
 
 #define BC_RAM(name)	__attribute__((noinline, section(".ram_deferred." #name))) name
 #define BC_SYNC_AT		0x100	// words of the firmware's own image (its vector table), read back after the fast reads

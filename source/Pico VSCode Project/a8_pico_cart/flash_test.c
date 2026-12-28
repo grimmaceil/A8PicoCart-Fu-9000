@@ -1,7 +1,8 @@
 /**
  * Flash read test (USB serial 'F'), for the 400/800 hangs.
  *
- * On the Atari the cart runs clk_sys at 250MHz, and the flash clock is
+ * On the Atari the cart runs clk_sys at 250MHz (but a cartridge: 214.3, the
+ * flash at 107.1: bigcart.c's bc_clk, not tested here), and the flash clock is
  * clk_sys/4 = 62.5MHz: the clock the SDK runs at 125MHz with
  * PICO_FLASH_SPI_CLKDIV 2, which is when its boot2 says the 1-cycle RX sample
  * delay matters. Before 2026-11-28 this fork's boot2 left that delay out.
@@ -14,9 +15,10 @@
  * hashes each 4KB block:
  *   - twice at the USB-mode 125MHz (flash 31.25MHz) with boot2's delay: the
  *     reference, which must agree with itself;
- *   - FT_PASSES times at the cart's clock for each RX sample delay 0-3, at
+ *   - FT_PASSES times at 250MHz for each RX sample delay 0-3, at
  *     the menu's divider (4) and at the big carts' (BIGCART_FLASH_DIV, 2:
- *     125MHz, over the Boya's 108MHz rating; BIGCART_RX_DELAY is its delay).
+ *     here 125MHz, over the Boya's 108MHz rating; a cartridge has it at
+ *     214.3MHz / 2 = 107.1; BIGCART_RX_DELAY is its delay).
  * It reports the blocks that differ from the reference. The test code runs
  * from RAM with interrupts off while it reads, so a bad sample point can't
  * corrupt instruction fetches; between chunks it goes back to the normal

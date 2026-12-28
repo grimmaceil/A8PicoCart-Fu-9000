@@ -81,7 +81,7 @@
 #define AR_GB_RAM		(AR_CV_BOT + 3 * NES_BOT_SIZE)						// 78,920: 32,768
 #define AR_CV_END		(AR_GB_RAM + 32768)									// 111,688
 // cart_ram's size: v0.4's, whose largest row was a Game Boy session's with the trace in it. Kept, so the menu's work area and
-// the disks' loops' word for it stay put; the music's row will fill it. Every row's end is asserted below it
+// the disks' loops' word for it stay put; a music session's row fills it. Every row's end is asserted below it
 // Music (music.h; memmap_custom.ld places the three): the windows and the list (mu_list, 8,192 bytes) as the Game Boy's, the ring and the player's
 // image, then mu from AR_NES_HEAP on, the core's static variables and its memory, all the rest: over the menu's work area too, dead in a session
 #define ARENA_SIZE		128268u

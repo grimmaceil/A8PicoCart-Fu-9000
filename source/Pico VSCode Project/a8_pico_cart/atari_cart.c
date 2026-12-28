@@ -154,7 +154,7 @@ void atari_cart_power_on(void)
 	gpio_set_dir_out_masked(RD_GPIO_MASK);
 }
 
-// main() found no Atari clock: we're on USB, so stop driving RD4/RD5
+// The menu's clock and everything's but a cartridge's: 250 MHz (atari_cart.h)
 void atari_cart_clock(void)
 {
 	// the core at 1.15 V first: it is there while the PLL locks. At the reset's 1.10 V a core stopped within seconds with
@@ -163,6 +163,7 @@ void atari_cart_clock(void)
 	set_sys_clock_pll(CART_CLK_VCO_MHZ * MHZ, CART_CLK_DIV1, CART_CLK_DIV2);
 }
 
+// main() found no Atari clock: we're on USB, so stop driving RD4/RD5
 void atari_cart_usb_mode(void)
 {
 	gpio_set_dir_in_masked(RD_GPIO_MASK);
@@ -1661,10 +1662,10 @@ void __not_in_flash_func(measure_bus_timing)(uint32_t settle_ms)
  the Pico's boot to the menu being served.
  Once commands have come, the command log, which the menu shows when it draws
  its title again (RESET), e.g.
-     R37 n12 r1 d0 01 02
- n12 = commands since power-on; r1 = commands the menu had to send again;
- d0 = of those, ones already run (only the answer was lost); then the last
- two commands, the newest last.
+     R37 s53 n12 r1 d0 02
+ s53 = the sample point (ras_sample_delay); n12 = commands since power-on;
+ r1 = commands the menu had to send again; d0 = of those, ones already run
+ (only the answer was lost); then the last command.
 */
 uint32_t cmd_count;		// commands received since power-on (kept over a watchdog reboot)
 uint32_t cmd_last4;		// the last four command bytes, the newest in the low byte
@@ -2856,7 +2857,7 @@ void atari_cart_main()
 
 	// overclocking isn't necessary for most functions - but XEGS carts weren't working without it
 	// I guess we might as well have it on all the time.
-	atari_cart_clock();	// 250 MHz, the one clock from here on
+	atari_cart_clock();	// 250 MHz from here on, but while a cartridge is checked or runs (214.3: bigcart.c's bc_clk)
 
 	// What no Atari mode uses goes off: less current, less noise on the supply. Four clocks (the serial blocks', USB's, the
 	// ADC's, the RTC's), USB's PLL, and by its gate every block but those named. An access to one hangs the bus (bus_sim.mjs

@@ -9,8 +9,7 @@
 
 #include <stdint.h>
 
-// the record, $D5E0 + r, as read: every input 0 = down (HRM); POT0-3 the pots' last scan, 0-228 (its count RAW_REGS:
-// atari_cart.h's RAW_N is the raw ring's)
+// the record, $D5E0 + r, as read: every input 0 = down (HRM); POT0-3 the pots' last scan, 0-228 (its count: RAW_REGS)
 enum { RAW_PORTA, RAW_TRIG0, RAW_TRIG1, RAW_CONSOL, RAW_SKSTAT, RAW_KBCODE, RAW_POT0, RAW_REGS = RAW_POT0 + 4 };
 #define VPAD_POT_OPEN	228		// POKEY's count's end: a line that never charged (nothing on it; a Joy2B+ button down)
 

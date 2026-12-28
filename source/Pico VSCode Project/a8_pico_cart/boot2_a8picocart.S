@@ -122,8 +122,8 @@ regular_func _stage2_boot
     str r0, [r3]
 
     // Set pad configuration:
-    // - SCLK 4mA drive, slow edges (A8PicoCart; the SDK's: 8mA, fast): on the user's Pico the cartridges' 125 MHz
-    //   reads then stay clean to 138 MHz, not 129 (docs/measurements/2026-12-24-margin.txt)
+    // - SCLK 4mA drive, slow edges (A8PicoCart; the SDK's: 8mA, fast): on the user's Pico a cartridge's
+    //   reads (clk_sys / 2: 107.1 MHz in use) then stay clean to 138 MHz, not 129 (docs/measurements/2026-12-24-margin.txt)
     // - SDx disable input Schmitt to reduce delay
 
     ldr r3, =PADS_QSPI_BASE
