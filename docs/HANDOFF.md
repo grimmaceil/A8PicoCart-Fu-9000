@@ -5,11 +5,11 @@
 
 | | |
 |---|---|
-| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-27** as `main`, tag and release `v0.4.2`, on the user's word. **Since then about 60 commits, none pushed**, 31 of them in `source\`: [why](#first-what-the-last-session-left-open) |
+| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-27** as `main`, tag and release `v0.4.2`, on the user's word. **Since then about 80 commits, none pushed**, 38 of them in `source\`: [why](#first-what-the-last-session-left-open) |
 | The release | **v0.4.2**, firmware commit `55f266f`, UF2 `firmware/a8_pico_cart-v0.4.2-b8a18492.uf2` (md5 `b8a1849274ac7b50867f17c13af701df`): Atari 5200 games, the start with 16K, the loader's screen. It is v0.4.1.5 but for its name (2,588 of the 2,589 input sections the same size, the other is the name). The one before: tag `v0.4.1` |
-| The test build | **v0.4.2.2**, commit `65affdf`, md5 `d4e0ece1c22b0b7209766c233149d6da`, **on cart 2 since 2026-12-28**: v0.4.2.1 with [clearer sound and a sharper NES picture on a key](superpowers/specs/2026-12-28-nes-sound-picture-design.md). Under it **v0.4.2.1**, commit `57a9c7f`, md5 `ae045467a9908c7b771ced77290d6e74`: v0.4.2 with [the review's nine faults mended and what nothing reaches taken out](superpowers/specs/2026-12-27-review-mends-design.md), 7,304 bytes smaller. Both as `a8_pico_cart-VERSION-MD5.*` in `Documents\A8PicoCart-builds` |
-| Tested | **On the user's Atari: the 5200 games (v0.4.1.3, 2026-12-26), the 800 with 16K (v0.4.1.5, 2026-12-27: "it works with only 16kb now"): settled.** **v0.4.2 itself, on carts 2 and 3: "v0.4.2 is good", "All 5200 games work", on the 800 with 16K and the 800XL (the user, 2026-12-27): settled.** v0.4.1 and v0.4: settled. **v0.4.2.1: on no machine**; counted and simulated, every gate: [its record](TEST-LOG.md#v0421-the-reviews-nine-mends-what-can-go). The suites: [TEST-LOG.md](TEST-LOG.md) |
-| Next | **[Where the next session starts](#first-what-the-last-session-left-open)**: the user's ears and eyes on v0.4.2.2, then v0.4.2.3 (the triangle). Then [game saves](#1-game-saves-v043), with [the short log](#2-a-short-log-in-every-release-from-the-next-on). [What the push left](#the-push) |
+| The test build | **v0.4.2.3**, commit `121f9cb`, md5 `1c9600ddc51034cc5f78a12913105d08`, on no cart yet: v0.4.2.2 with the NES's halted triangle. **On both carts: v0.4.2.2**, commit `65affdf`, md5 `d4e0ece1c22b0b7209766c233149d6da`, since 2026-12-28: v0.4.2.1 with [clearer sound and a sharper NES picture on a key](superpowers/specs/2026-12-28-nes-sound-picture-design.md). Under it **v0.4.2.1**, commit `57a9c7f`, md5 `ae045467a9908c7b771ced77290d6e74`: v0.4.2 with [the review's nine faults mended and what nothing reaches taken out](superpowers/specs/2026-12-27-review-mends-design.md), 7,304 bytes smaller. Both as `a8_pico_cart-VERSION-MD5.*` in `Documents\A8PicoCart-builds` |
+| Tested | **On the user's Atari: the 5200 games (v0.4.1.3, 2026-12-26), the 800 with 16K (v0.4.1.5, 2026-12-27: "it works with only 16kb now"): settled.** **v0.4.2 itself, on carts 2 and 3: "v0.4.2 is good", "All 5200 games work", on the 800 with 16K and the 800XL (the user, 2026-12-27): settled.** v0.4.1 and v0.4: settled. v0.4.2.1: RESET works (cart 2, 2026-12-28): [its record](TEST-LOG.md#v0421-the-reviews-nine-mends-what-can-go). The suites: [TEST-LOG.md](TEST-LOG.md) |
+| Next | **[Where the next session starts](#first-what-the-last-session-left-open)**: the user's ears and eyes on v0.4.2.2, and the flash of v0.4.2.3 (the triangle). Then [game saves](#1-game-saves-v043), whose design waits for their yes, with [the short log](#2-a-short-log-in-every-release-from-the-next-on). [What the push left](#the-push) |
 
 ## First: what the last session left open
 
@@ -18,7 +18,7 @@
 **Where the next session starts.**
 
 1. **Ask what the user heard and saw on v0.4.2.2** (NES first): is the sound clearer with the level table, or wrong (then their POKEYs don't follow ASAP's curve and the table goes)? `H` in a NES or Master System game: 156 Hz high-pass against 39 (bass against room). `X`: the narrow picture against today's (sharper, more flicker). The Game Boy is about 9 dB softer than the NES with the table and a volume-1 note can vanish: if the table stays, the Game Boy gets the consoles' centred level path (`nes_level`'s way). The keys are the test build's: a release has one path, the user chooses.
-2. **v0.4.2.3: the halted triangle and the video suite's ear for the NES.** Both are patches made and proven on a copy of `65affdf`, not applied: `.superpowers/v0422/tri/tri.patch` and `vsim.patch` (each passes `git apply --check` on today's HEAD, alone and in either order). `tri.patch`: at a note's end the NES's triangle gave 0 where the chip holds its step (a reviewer's find, in every build so far): a drop of 13.2 levels of 60 at the mean becomes 0.27, and no line of 1,556,018 is off the chip's; at periods 0 and 1 it gives the wave's mean, as NESdev's "APU Triangle" has it; no cycle more (SMB3 9.33 -> 9.31 ms a frame), `.ov_nes` +16 bytes, flash +24. `vsim.patch`: `video_sim.mjs` returned before it compared a NES line's sound (left from the first NES run, no reason holds); it now holds each line's total to the table's of the PC core's level, with a control and a made-up sounding program, since the user's games are silent in the frames compared. To do: apply both as two commits, `version.inc` to `v0.4.2.3`, the gates (`.superpowers/mend042/design/gates/REPORT.md`; v0.4.2.2's results and helper scripts in `.superpowers/mend042/v0422/`, its record in [TEST-LOG.md](TEST-LOG.md)), then ask for the flash.
+2. **v0.4.2.3 is built and through every gate, on no cart: ask for the flash** (`Documents\A8PicoCart-builds\a8_pico_cart-v0.4.2.3-1c9600dd.uf2`; [its record](TEST-LOG.md#v0423-the-ness-halted-triangle); scripts and results in `.superpowers/mend042/v0423/`, `go.sh` runs all four gates). To hear: the bass in a NES game, no thump at a note's end. The video suite now compares a NES game's sound; its list in `.superpowers/fw042/runs.txt` has no NES game, `nes.sh` makes and runs those.
 3. The documents for what stays: six lines still say the four voices are added evenly; the manual gets the keys only once the user has chosen.
 
 **How v0.4.2.1 was decided** (it ran on cart 2 for a morning; v0.4.2.2 holds all of it). Asked which of [the review's faults](superpowers/specs/2026-12-27-review-findings.md) to mend and how, the user said (2026-12-27): "Use your best judgement all the work is laid out". So the session chose (each "call" in [the design](superpowers/specs/2026-12-27-review-mends-design.md) is theirs to overturn; the list is under [the questions](#questions-for-the-user)), built it by [the plan](superpowers/plans/2026-12-27-review-mends.md) and proved it without a cart: [the record](TEST-LOG.md#v0421-the-reviews-nine-mends-what-can-go). Two results were not as planned, both looked into and harmless: one more of the scan's 852 runs changed (Joust: the same writes, loaded another way), and the menu's time before a game moved by microseconds (three commits, found by a bisect). A fault found later is bisected in the simulation, not on a machine: the set-ups stay (question 10).
@@ -48,12 +48,12 @@ The manual's menu pictures come from the real menu program in Altirra: `.superpo
 
 ## The next release
 
-In the user's order. Test builds are v0.4.2.N until they call one good. **First v0.4.2.1 on a cart and the user's word on it** ([above](#first-what-the-last-session-left-open): it waits for a flash); what follows is built on it.
+In the user's order. Test builds are v0.4.2.N until they call one good. **First the user's word on v0.4.2.2 and v0.4.2.3** ([above](#first-what-the-last-session-left-open)); what follows is built on it.
 
 ### 1. Game saves (v0.4.3)
 
 **Game saves** for the NES, the Game Boy and the Master System (the user, 2026-12-24: "for all the consoles except 2600"): `NAME.SAV` beside
-the game, read at the start, written at `ESC` once core 1 is stopped.
+the game, read at the start, written at `ESC` once core 1 is stopped. [The design](superpowers/specs/2026-12-28-game-saves-design.md) is written, nothing is built: question 14.
 
 ### 2. A short log, in every release from the next on
 
@@ -127,6 +127,7 @@ Saved up while they are away; ask them together when they are at the PC.
 11. The push ([above](#first-what-the-last-session-left-open)): wait until v0.4.2.1 is tested, or pick the documents that hold for v0.4.2 onto a branch from `origin/main` and push that, with the release page's text?
 12. The eight `tests\sim\node_modules` junctions serve nothing since K8 (the simulators import from `vendor/` only): may they go (`rmdir` only)?
 13. **Answered, 2026-12-28: "Yes build it."** The sound and the picture go into test build v0.4.2.2: [the design](superpowers/specs/2026-12-28-nes-sound-picture-design.md). The session's picks the user did not overturn: the dot stays until seen (6), serial `F` tests the real clock (8, in v0.4.2.2), K9 left (9), the set-ups stay until v0.4.2.1 has run on the machines (10), one push when the build is called good (11). The junctions (12) wait for a plain yes.
+14. Game saves: is [the design](superpowers/specs/2026-12-28-game-saves-design.md) right? The save is written at `ESC` only: the Atari switched off in the game loses it.
 
 **Answered by the session on the user's word** ("Use your best judgement all the work is laid out", 2026-12-27), the old questions 5 to 7; each call is theirs to overturn:
 
@@ -186,7 +187,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 
 **Waiting on others:** Robin Edwards' answer to [the drive's bug](https://github.com/robinhedwards/A8PicoCart/issues/26), reported 2026-12-13.
 
-**Never tried on hardware:** v0.4.2.1; a PAL, mixed or SECAM machine; an XE since v0.2.2; anything after v0.3 on a 400 (a user with a 48K one offered to test:
+**Never tried on hardware:** v0.4.2.3; a PAL, mixed or SECAM machine; an XE since v0.2.2; anything after v0.3 on a 400 (a user with a 48K one offered to test:
 [issue 1](https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues/1)); an `.MP3` or `.AY`; the Joy2B+'s second button, trak-ball and driving controller; the printer, text reader
 and Remember since 2026-12-01.
 

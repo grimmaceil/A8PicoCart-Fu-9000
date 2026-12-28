@@ -19,6 +19,21 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.4.2.3: the NES's halted triangle
+
+**A test build, 2026-12-28, on no cart: it waits for the user's yes.** Commit `121f9cb`, md5 `1c9600ddc51034cc5f78a12913105d08`. It is v0.4.2.2 with one change in the firmware (`de9645a`): at a note's end the NES's triangle holds the step it stopped at, as the chip does (NESdev, APU), where every build so far gave 0, a drop of 13.2 levels of 60 at the mean, now 0.27; at periods 0 and 1 it gives the wave's mean. 24 bytes more of flash. The video suite compares a NES game's sound since `2ce701d`.
+
+| Build | md5 | What the user saw |
+|---|---|---|
+| v0.4.2.3, `121f9cb` | `1c9600dd` | on no cart yet |
+
+- **The change was proven before, on a build that differs from this one in one byte of the UF2, the version's digit** (compared): no line of 1,556,018 off the chip's; Super Mario Bros 3 9.33 -> 9.31 ms a frame; five games' pictures byte for byte as before.
+- **Static**, against v0.4.2.2's ELF: 35 `same` and 1 `literals` (`emulate_video`) of 36, no DIFF; `critical_path` as before (`emulate_a52` 37, `emulate_a52_ras` 77); `ram_only`, `stack_room`, `check_private` pass. The six generated headers match: no Altirra.
+- **Unit suites** (debianai, the user's games deleted there after): every suite rc 0; the SKIP lines are v0.4.2.2's.
+- **The NES on the UF2** (24 runs of the suite's new list: six NES programs, a video, a Master System, a Game Boy game, a tune): all as expected, 0 underruns, each NES run's sound the PC core's line for line (11,004 lines, 13,104 on PAL) but in the run that crashes core 1 on purpose; the seven controls fail as they must, the new `nessnd` among them.
+- **Bench:** `sim` 534 runs, `video` 117 runs, 0 unexpected in both.
+- **Only the machines can show:** whether a bass line's thump at each note's end is gone.
+
 ## v0.4.2.2: clearer sound, a sharper NES picture on a key
 
 **A test build, 2026-12-28, on carts 2 and 3** (the user: "flash the cart", "flash the attached cart"; cart 2's 283 files and cart 3's 376 the same before and after). Commit `65affdf`, md5 `d4e0ece1c22b0b7209766c233149d6da`. It is v0.4.2.1 with [the design's six changes](superpowers/specs/2026-12-28-nes-sound-picture-design.md): POKEY's level table (ASAP's measured sums; 88 bytes), the NES voices' mean over a scan line with NESdev's pitch and the noise's two shortest periods, the narrow picture on `X` and the 156 Hz high-pass on `H` in NES and Master System games, USB serial `F` at the cartridges' clock. 468 bytes more than v0.4.2.1.
