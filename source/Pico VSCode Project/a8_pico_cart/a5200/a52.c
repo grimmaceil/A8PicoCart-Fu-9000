@@ -104,7 +104,7 @@ static void NOINL load(void)			/* the screen bytes of a mode line, as ANTIC coun
 	if (d + n > S.f->win + S.chtop) { S.sa = (a & 0xF000) | ((a + n) & 0xFFF); return; }
 	S.sp = d + n;
 	if (n < k) { S.sa = a + n; k = n; } else S.sa = (a & 0xF000) | ((a + n) & 0xFFF);
-	const u8 *s = a < 0xC000 ? mem + a : a >= 0xF800 ? bios + a - 0xF800 : 0; if (!s) { memset(d, 0, n); return; }
+	const u8 *s = a < 0xC000 ? mem + a : a >= 0xF800 ? bios + a - 0xF800 : 0; if (a >= 0xC000) { memset(d, 0, n); if (!s) return; n = k; }	/* the BIOS is 2K: where a line of it runs past $FFFF the rest is $F000's, zeros (io_rd, atari800), not what lies 2K below bios[] */
 	memcpy(d, s, k); if (n > k) memcpy(d + k, s + k - 0x1000, n - k);
 }
 
