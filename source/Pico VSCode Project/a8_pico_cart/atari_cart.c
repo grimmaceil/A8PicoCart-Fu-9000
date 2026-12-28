@@ -228,9 +228,7 @@ char ARENA_WORK errorBuf[40];
  .TXT files in the menu's list; RETURN or fire opens one, ESC or fire leaves.
  The page ANTIC shows is 24 rows of 40 screen codes in the menu's ROM as the
  cart serves it: RD_PAGE_SIZE bytes of boot_rom at RD_PAGE_OFFSET ($B400-
- $B7BF, in the ROM's free space; READER_PAGE in A8PicoCart.asm, which has
- 'TXT1' there: a ROM without it has no reader, and then .TXT files aren't
- listed). While a file is open core 1 serves the bus (emulate_reader in
+ $B7BF, in the ROM's free space; READER_PAGE in A8PicoCart.asm). While a file is open core 1 serves the bus (emulate_reader in
  cart_engines.h) and core 0 works on the page (reader_run); the menu's own
  loop, emulate_boot_rom on core 0, is as it was.
 */
@@ -247,11 +245,6 @@ volatile uint32_t rd_frames;	// last screen fetches seen
 volatile int32_t rd_moves;		// the 6502's moves, added up
 volatile uint8_t rd_cmd;		// the menu command that ended the serving ...
 volatile uint8_t rd_closed;		// ... once this is 1
-
-static bool reader_rom_ok(void)
-{
-	return memcmp(&A8PicoCart_rom[RD_PAGE_OFFSET], "TXT1", 4) == 0;
-}
 
 #define CART_CMD_OPEN_ITEM			0x00	// $D501: 0 a folder, 1 a cartridge, 2 an XEX, 3 a disk, 4 an error (its text at $D502), 6 a
 											// video (a console's game too: the same launch), 7 a text, 8 a CAS, 9 the type list (cart_pick:
@@ -389,7 +382,7 @@ int is_video_file(char *filename) {
 
 // a text file for the reader, if the menu's ROM has the reader
 int is_text_file(char *filename) {
-	return strcasecmp(get_filename_ext(filename), "TXT") == 0 && reader_rom_ok();
+	return strcasecmp(get_filename_ext(filename), "TXT") == 0;
 }
 
 // a CAS file (cas.h): a tape for ATR mode (tape_open)
@@ -1761,15 +1754,6 @@ static int atr400_format(void *ctx)
 	return f_sync(&m->fil) != FR_OK;
 }
 
-// The boot ROM holds the window's code (A8PicoCart.asm, AtrWin) and marks
-// it, and the table of the work area's routines: an older ROM (a stale
-// rom.h) has no table, or one this firmware can't use
-bool atr400_rom_ok(void)
-{
-	return memcmp(&boot_rom[ATR_WIN_ROM_OFFSET + AW_SIG], "A8PC", 4) == 0
-		&& atr_tpl_ok(boot_rom, sizeof(boot_rom), ATR_TPL_ROM_OFFSET, AW_REGS);
-}
-
 /*
  The printer: the text of P:'s records (atr_dev.c) goes to the cart, each
  print to its own file, /PRINTER/TEXTFILE0001.TXT, TEXTFILE0002.TXT, ...
@@ -1899,7 +1883,7 @@ void atr400_run(void)
 	prn_unsynced = 0;
 	prn_state = PRN_NO_FILE;
 	prn_printed = false;
-	const uint8_t *tpl = &boot_rom[ATR_TPL_ROM_OFFSET];	// (checked: atr400_rom_ok)
+	const uint8_t *tpl = &boot_rom[ATR_TPL_ROM_OFFSET];	// (rom.h's table is checked where it is made: tests/test_atr_tpl.c)
 	memcpy(atr_win, &boot_rom[ATR_WIN_ROM_OFFSET], sizeof(atr_win));
 	// the devices the trap takes: D1: to Dn: (n = 4 at most, however many
 	// disks the list has), and P: (before the 6502 can
@@ -3324,7 +3308,7 @@ void atari_cart_main()
 			// the drive list (D1: first), or with an empty list the file
 			// OPEN_ITEM chose as D1:
 			int ret = 4, failed = 0;
-			if (cartType == CART_TYPE_ATR && atr400_rom_ok()) {
+			if (cartType == CART_TYPE_ATR) {
 				doneFatFsInit = 0;	// the menu's directory reads unmount the volume
 				ret = mount_drives(&drive_list, path, &failed);
 			}
@@ -3338,7 +3322,7 @@ void atari_cart_main()
 			}
 			else {
 				cart_d5xx[0x01] = 1;	// error
-				const char *msg = ret == 3 ? "Bad ATR file" : ret == 4 ? "No 400/800 ATR code in ROM" : "Can't open ATR file";
+				const char *msg = ret == 3 ? "Bad ATR file" : "Can't open ATR file";
 				if (ret != 4 && drive_list.count) {	// the disk as the list shows it: "D2:", " 7:"
 					char tag[4];
 					menu_margin(false, failed + 1, tag);
@@ -3418,7 +3402,7 @@ void atari_cart_main()
 			cart_d5xx[0x01] = 0;
 			unmount_drives();
 			doneFatFsInit = 0;	// the menu's directory reads unmount the volume
-			if (atr400_rom_ok() && f_mount(&FatFs, "", 1) == FR_OK) {
+			if (f_mount(&FatFs, "", 1) == FR_OK) {
 				doneFatFsInit = 1;
 				atr_basic_rom = load_basic_rom();
 				if (!ras_mode || printer_on || (basic_wanted && atr_basic_rom)) {
