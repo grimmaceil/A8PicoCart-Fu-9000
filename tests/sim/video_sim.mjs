@@ -797,7 +797,8 @@ function settle() {		// the last cycle's result: the CPU gets its byte, its writ
 		const a = c.addr, v = c.data;
 		if (CV && a >= 0xd000 && a < 0xd300) {
 			chip[a - 0xd000] = v;
-			if (a >= (MUS ? 0xd000 : 0xd016) && a <= (MUS ? 0xd01f : 0xd01a) && running && c.col >= 24 && c.col < 104) err(`$${a.toString(16)} written mid-line ${c.line} at cycle ${c.col}`);
+			// (the Game Boy's white, COLPF2, comes in the lines without a picture: no byte fetched, it shows nowhere there)
+			if (a >= (MUS ? 0xd000 : 0xd016) && a <= (MUS ? 0xd01f : 0xd01a) && running && c.col >= 24 && c.col < 104 && (CV !== 'GP' || a !== 0xd018 || pfc)) err(`$${a.toString(16)} written mid-line ${c.line} at cycle ${c.col}`);
 		}
 		if (c.region === 'cctl') {
 			if (vid && !btn.state) { wrEnd = (c.k + 1) * T; wk = { k: c.k, r: a & 0xff }; coreWrite(a & 0xff, v, c); }
