@@ -14,8 +14,6 @@
 #define NP_STEPA	0x060B
 #define NP_STEPB	0x0633
 #define NP_STEP	0x07D2
-#define NP_S0	0x0693
-#define NP_RESYNC	0x06BF
 #define NP_GONE	0x075A
 #define NP_GONE2	0x0608
 #define NP_HB	0x0791
@@ -24,9 +22,6 @@
 #define NP_WAIT	0x008A
 #define NP_TOKEN_AT	0xD5EB
 #define NP_CMD_NOP	0x000D
-#define NP_SPLIT	0x065A
-#define NP_STB	0x0639
-#define NP_FS	0x0689
 #define NP_RD	0x0085
 #define NP_ZSRC	0xBF3D
 static const unsigned char nplayer_bin[NP_LEN] = {

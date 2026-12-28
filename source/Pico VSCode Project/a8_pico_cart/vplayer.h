@@ -14,8 +14,6 @@
 #define VP_STEPA	0x060B
 #define VP_STEPB	0x0639
 #define VP_STEP	0x07CF
-#define VP_S0	0x06B5
-#define VP_RESYNC	0x06CF
 #define VP_GONE	0x075D
 #define VP_GONE2	0x0608
 #define VP_HB	0x0794

@@ -14,8 +14,6 @@
 #define GP_STEPA	0x0608
 #define GP_STEPB	0x0636
 #define GP_STEP	0x0565
-#define GP_S0	0x06B4
-#define GP_RESYNC	0x06D6
 #define GP_GONE	0x0786
 #define GP_GONE2	0x0604
 #define GP_HB	0x07C0
@@ -24,10 +22,7 @@
 #define GP_WAIT	0x008A
 #define GP_TOKEN_AT	0xD5EB
 #define GP_CMD_NOP	0x000D
-#define GP_SPLIT	0x0661
-#define GP_FS	0x06AA
 #define GP_RD	0x0085
-#define GP_ZSRC	0xBF3D
 #define GP_L2SRC	0xBF65
 #define GP_L2END	0xBFE6
 #define GP_L2RAM	0x0500
@@ -131,8 +126,6 @@ static const unsigned char gplayer_img[512] = {
 #define AP_STEPA	0x0608
 #define AP_STEPB	0x0636
 #define AP_STEP	0x0565
-#define AP_S0	0x06B4
-#define AP_RESYNC	0x06D6
 #define AP_GONE	0x0786
 #define AP_GONE2	0x0604
 #define AP_HB	0x07C0
@@ -141,10 +134,7 @@ static const unsigned char gplayer_img[512] = {
 #define AP_WAIT	0x008A
 #define AP_TOKEN_AT	0xD5EB
 #define AP_CMD_NOP	0x000D
-#define AP_SPLIT	0x0661
-#define AP_FS	0x06AA
 #define AP_RD	0x0085
-#define AP_ZSRC	0xBF3D
 #define AP_L2SRC	0xBF65
 #define AP_L2END	0xBFE6
 #define AP_L2RAM	0x0500
@@ -248,8 +238,6 @@ static const unsigned char aplayer_img[512] = {
 #define MP_STEPA	0x0608
 #define MP_STEPB	0x0636
 #define MP_STEP	0x0565
-#define MP_S0	0x06B4
-#define MP_RESYNC	0x06D6
 #define MP_GONE	0x0789
 #define MP_GONE2	0x0604
 #define MP_HB	0x07C3
@@ -258,10 +246,7 @@ static const unsigned char aplayer_img[512] = {
 #define MP_WAIT	0x008A
 #define MP_TOKEN_AT	0xD5EB
 #define MP_CMD_NOP	0x000D
-#define MP_SPLIT	0x0661
-#define MP_FS	0x06AA
 #define MP_RD	0x0085
-#define MP_ZSRC	0xBF3D
 #define MP_L2SRC	0xBF65
 #define MP_L2END	0xBFE6
 #define MP_L2RAM	0x0500

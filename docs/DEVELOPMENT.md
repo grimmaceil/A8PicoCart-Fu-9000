@@ -34,10 +34,10 @@ sharing one build directory overwrite each other's builds.
 **The menu ROM is not built by `build.sh`.** The Atari side (the menu, the
 disk trap, the players of videos and of the consoles' games) is 6502 assembly in
 `source/Atari Boot ROM/`; the firmware includes it as `rom.h`, `vplayer.h`,
-`nplayer.h` and `cplayer.h`. After any change to
+`nplayer.h`, `cplayer.h` and `a5player.h`. After any change to
 the assembly, and after every merge (never merge `rom.h` by hand):
 
-    MADS=/path/to/mads python tools/mkrom.py          # writes build/rom/A8PicoCart.rom and the four headers
+    MADS=/path/to/mads python tools/mkrom.py          # writes build/rom/A8PicoCart.rom and the five headers
     MADS=/path/to/mads python tools/mkrom.py --check  # compares only
 
 `rom.h` also gets `A8PicoCart_rom_diag_text`, from the menu's labels: where
@@ -104,7 +104,7 @@ git):
 | `python tests/mkatx.py OUT.atx`, `python tests/mkcas.py OUT.cas` | a made-up protected ATX and a made-up tape (no program of anyone's), used by the tests |
 
 **Tools** beside the firmware: `tools/mkrom.py` (the menu ROM and `rom.h`,
-above), `tools/mkbanner.py` (the menu's banner and `banner.h`, above), `tools/dis6502.py` (a small 6502 disassembler), `tools/a8video`
+above), `tools/mkbanner.py` (the menu's banner and `banner.h`, above), `tools/a8video`
 (the video converter; `convert.ps1`,
 `convert.sh` and `convert.bat` set up a Python environment on first
 use; `mksample.py` makes an optional demo clip), `tools/mkmanual.py` (the manual's PDF from `docs/manual/`;

@@ -11,8 +11,10 @@ headers from it (never edit those by hand):
   source/Atari Boot ROM/cplayer.asm    -> cplayer.h: the colour player's,
       assembled three times, for the Game Boy (gplayer_*, GP_), the 2600
       (aplayer_*, AP_) and music (mplayer_*, MP_)
+  source/Atari Boot ROM/a5player.asm   -> a5player.h: the Atari 5200 player's
+      $BC00-$BDFF and its labels (A5_)
 
-  python tools/mkrom.py [repo] [--check]   (--check: compare, write nothing)
+  python tools/mkrom.py [--check]   (--check: compare, write nothing)
 
 MADS: $MADS, else mads on PATH.
 """
@@ -22,9 +24,7 @@ import subprocess
 import sys
 import tempfile
 
-# the repo: an argument (`mkrom.py <repo>`, main's older form), else this script's own
-_ARGS = [a for a in sys.argv[1:] if not a.startswith('--')]
-REPO = os.path.abspath(_ARGS[0]) if _ARGS else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO, 'source', 'Atari Boot ROM')
 FW = os.path.join(REPO, 'source', 'Pico VSCode Project', 'a8_pico_cart')
 MADS = os.environ.get('MADS', 'mads')	# else on PATH
@@ -89,16 +89,15 @@ def main():
               '#define A8PicoCart_rom_cas_loaded 0x%04X' % (lab['START.CAS_LOADED'] - 0xA000), '']
     ok &= write(os.path.join(FW, 'rom.h'), '\r\n'.join(lines), check)
 
-    # the labels each header has (nplayer's split, its way into stepb's tail and its field-end write: vsim and video_sim's;
-    # its record's zero-page pointers and their source in the window part: vsim's reset=, test_nes; cplayer's the same,
-    # and its third piece, which rinit copies from L2SRC to L2RAM: the 6502 runs there too). A header's parts: a name,
-    # its prefix, MADS's options
+    # the labels each header has (nplayer's record's zero-page pointers and their source in the window part: vsim's
+    # reset=, test_nes; cplayer's pointers, and its third piece, which rinit copies from L2SRC to L2RAM: the 6502
+    # runs there too). A header's parts: a name, its prefix, MADS's options
     for pl, what, parts, more in (
             ('vplayer', 'video', (('vplayer', 'VP'),), ()),
-            ('nplayer', 'NES', (('nplayer', 'NP'),), ('SPLIT', 'STB', 'FS', 'RD', 'ZSRC')),
+            ('nplayer', 'NES', (('nplayer', 'NP'),), ('RD', 'ZSRC')),
             ('cplayer', 'Game Boy, 2600 and music', (('gplayer', 'GP', '-d:GB=1', '-d:MUS=0'), ('aplayer', 'AP', '-d:GB=0', '-d:MUS=0'),
                                                      ('mplayer', 'MP', '-d:GB=1', '-d:MUS=1')),
-             ('SPLIT', 'FS', 'RD', 'ZSRC', 'L2SRC', 'L2END', 'L2RAM'))):
+             ('RD', 'L2SRC', 'L2END', 'L2RAM'))):
         lines = ['// The %s player\'s 6502 side: $BE10-$BFFF (the display list, the start, the header) and' % what,
                  '// its RAM image (2 pages at $0600, served at $D5xx: VID_REG_IMG). Made by tools/mkrom.py',
                  '// from source/Atari Boot ROM/%s.asm. Don\'t edit.' % pl,
@@ -110,7 +109,7 @@ def main():
             img += bytes(512 - len(img))
             lines += ['#define %s_BASE\t\t0x%04X' % (p, VP_BASE),
                       '#define %s_LEN\t\t%d' % (p, len(win))]
-            for l in ('DLIST', 'START', 'LDR', 'LDSRC', 'LDR_END', 'RINIT', 'STEPA', 'STEPB', 'STEP', 'S0', 'RESYNC', 'GONE', 'GONE2', 'HB',
+            for l in ('DLIST', 'START', 'LDR', 'LDSRC', 'LDR_END', 'RINIT', 'STEPA', 'STEPB', 'STEP', 'GONE', 'GONE2', 'HB',
                       'RAM_END', 'MARK', 'WAIT', 'TOKEN_AT', 'CMD_NOP') + more:
                 lines.append('#define %s_%s\t0x%04X' % (p, l, lab[l]))
             lines += ['static const unsigned char %s_bin[%s_LEN] = {' % (name, p)] + c_array(name + '_bin', win)
