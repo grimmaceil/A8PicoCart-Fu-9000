@@ -256,11 +256,11 @@ static void NOINL io_wr(u32 a, u32 v)
 	}
 	if (S.last_[r] != v) S.last_[r] = v, add(r, v);
 }
-/* every register once, in the lines before the picture (252 cycles; the game's own writes there come late): at the start and after a RESET the chips have the OS's
-   values, and the stream carries only what changes. A pause's field, shown again and again, is whole by it: it needs nothing of the field before. Not here: VDELAY (ours), what START sets for good (CONSOL, NMIEN, the list, the players' page), CHBASE (each field's) */
+/* every register once, in the lines before the picture (264 cycles; the game's own writes there come late): at the start and after a RESET the chips have the OS's
+   values, and the stream carries only what changes. A pause's field, shown again and again, is whole by it: it needs nothing of the field before. VDELAY with them: the window's players have no delay in them, the Atari's GTIA makes it. Not here: what START sets for good (CONSOL, NMIEN, the list, the players' page), CHBASE (each field's) */
 static void NOINL all(void)
 {
-	static const u32 regs[2] = { 0x2FFFFFFF, 0x81FF0033 };
+	static const u32 regs[2] = { 0x3FFFFFFF, 0x81FF0033 };
 	for (int r = 0; r < 64; r++) if (regs[r >> 5] >> (r & 31) & 1) { int a = REGA(r); if (S.oe - S.o < 24) hop();
 		EM(0xA9); EM(r - 13u < 5 ? S.graf[r - 13] : S.mute && (r & 57) == 49 ? S.last_[r] & 0xF0 : S.last_[r]); EM(0x8D); EM(a); EM(a >> 8); S.sx += 6; }
 	S.rv[0] = -1; S.all = 0;

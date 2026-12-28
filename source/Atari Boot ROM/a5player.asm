@@ -56,8 +56,8 @@ s1	lda src,x
 go	ldx #$FF
 	txs
 	inx
-	stx DLISTL		; what a field's stream leaves alone: the list and the players' page, always the window's start; the core delays the players itself
-	stx VDELAY
+	stx DLISTL		; what a field's stream leaves alone: the list and the players' page, always the window's start
+	stx VDELAY		; (0 as the OS left it; the game's comes with the every-register field A5_GO asks for: the window's players have no delay in them, GTIA makes it)
 	stx CONSOL		; (0: the keys can be read)
 	lda #$80
 	sta DLISTH
