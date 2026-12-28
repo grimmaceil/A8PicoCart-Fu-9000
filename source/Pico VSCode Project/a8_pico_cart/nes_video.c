@@ -742,7 +742,7 @@ const char *nes_check(const uint8_t hdr[16], unsigned len)
 		return "NES file has a trainer";
 	unsigned p = hdr[4], c = hdr[5];
 	if (!p || p & (p - 1) || p > (t->pm + 1u) << !(t->f & NES_P16) || !(t->f & (c ? NES_CROM : NES_CRAM)) || c & (c - 1) || c > t->cm + 1u)
-		return "NES: ROM sizes wrong for mapper";
+		return "NES: ROM size wrong for mapper";
 	if (len != 16 + p * 16384 + c * 8192)
 		return "NES file is wrong size";
 	return NULL;

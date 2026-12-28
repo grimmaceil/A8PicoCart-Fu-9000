@@ -581,8 +581,8 @@ def refuse():
     for i, (b, m) in enumerate((
             (good[:0x14D] + bytes((good[0x14D] ^ 1,)) + good[0x14E:], 'bad header checksum'), (good[:32256], 'file too short'),
             (head(0x143, 0xC0), 'for Game Boy Color only'), (head(0x147, 0x20), 'cartridge not supported'), (head(0x147, 0x0B), 'cartridge not supported'),
-            (head(0x147, 0xFD), 'cartridge not supported'), (head(0x148, 2), 'size not as its header says'), (good[:-512], 'size not as its header says'),
-            (head(0x148, 7), 'size not as its header says'), (head(0x147, 0xC0), 'cartridge not supported'), (head(0x149, 4), 'over 32K of cartridge RAM'),
+            (head(0x147, 0xFD), 'cartridge not supported'), (head(0x148, 2), 'size not as in its header'), (good[:-512], 'size not as in its header'),
+            (head(0x148, 7), 'size not as in its header'), (head(0x147, 0xC0), 'cartridge not supported'), (head(0x149, 4), 'over 32K of cartridge RAM'),
             (head(0x149, 0xFF), 'over 32K of cartridge RAM'),
             (good[:32768] + bytes(0x104) + LOGO + bytes(0x13) + b'\x0B' + bytes(32768 - 0x148), 'bad header checksum'))):
         save(f'bad-{i}.gb', b)

@@ -57,7 +57,7 @@ const char *vgm_open(uint8_t *ram, uint32_t n)
 		if (h[other[i].at >> 2])
 			return other[i].say;
 	if (vgm.ay && vgm.sn)
-		return "VGM: AY8910+SN76489, not played";
+		return "VGM: AY8910+SN76489 not played";
 	if (!(vgm.ay | vgm.fm | vgm.sn))
 		return "VGM: no chip the cart has";
 	if (h[29] >> 30 & 1)
@@ -77,7 +77,7 @@ const char *vgm_open(uint8_t *ram, uint32_t n)
 			if (c == 0x67) {
 				vgm_get(), c = vgm_get(), i = le4();
 				if (!(c & 0xBF))
-					return "VGZ with samples: unpack to VGM";
+					return "VGZ has samples: unpack to VGM";
 			}
 			for (; i && !vgm_over && p > 1; i--, p--)
 				vgm_get();

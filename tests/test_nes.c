@@ -277,7 +277,7 @@ static void check_cases(void)
 	CHECK(m[5] && nes_check(h, LEN(1, 1) - 1) == m[5] && nes_check(hdr(h, 2, 8, 0), LEN(8, 0) + 8192) == m[5]
 		&& nes_check(hdr(h, 66, 4, 2), LEN(4, 1)) == m[5]);
 	for (int i = 0; i < 6; i++) {
-		if (!m[i] || strlen(m[i]) > 31) { bad++; continue; }		// every message fits the menu's 31 characters
+		if (!m[i] || strlen(m[i]) > 30) { bad++; continue; }		// every message fits the menu's 30 characters
 		for (int j = 0; j < i; j++) bad += m[j] && strcmp(m[i], m[j]) == 0;
 	}
 	CHECK(bad == 0);

@@ -181,7 +181,7 @@ static const char *open_nsf(void)
 				break;
 		}
 	if (chip)
-		return "NSF: expansion chip, not played";
+		return "NSF: expansion chip not played";
 	if (!mos.data || mos.data >= mos.end)
 		return "NSF: cut short";
 	bool pal = (region & 3) == 1;

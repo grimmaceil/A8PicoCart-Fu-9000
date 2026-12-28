@@ -127,7 +127,7 @@ make('vgm/pcm.vgm', sega(drums, 50500), T(0, 50, 480, 175, psz(101)), T(0, 640, 
 stream = lambda k, f: b'\x90' + bytes([k, 2, 0, 0x2A]) + b'\x91' + bytes([k, 0, 1, 0]) + b'\x92' + bytes([k]) + D4(f)
 streams = [(0, beg + data(wav(63, 6300)) + data(wav(21, 6300)) + on + stream(0, 11025) + b'\x90\1\0\0\x50\x93\0' + D4(0) + b'\x81' + D4(6300)), (S // 2, b'\x93\1' + D4(6300) + b'\1' + D4(100)), (S, b'\x95\0\1\0\1'), (2 * S, b'\x92\0' + D4(22050)), (3 * S, b'\x94\0'), (4 * S, b'\x93\0' + D4(0) + b'\x02' + D4(500)), (5 * S, b'\x93\0' + D4(6300 + 63) + b'\3' + D4(0))]
 make('vgm/stream.vgm', sega(streams, 6 * S), T(0, 50, 900, 175), T(0, 1050, 900, 525), T(0, 2050, 900, 1050), T(0, 3050, 900, -175, -525, -1050), T(0, 4050, 400, 350), T(0, 4550, 400, -350), T(0, 5030, 240, 1050), T(0, 5330, 600, -1050))		# (on, off, faster, stopped; for half a second; to the end)
-make('vgm/samples.vgz', gzip.compress(sega(streams, S), mtime=0), 'i refused: VGZ with samples: unpack to VGM'); make('vgm/late.vgz', gzip.compress(sega(md + [(2 * S, data(b'x'))], 3 * S), mtime=0), 'i refused: VGZ with samples: unpack to VGM')
+make('vgm/samples.vgz', gzip.compress(sega(streams, S), mtime=0), 'i refused: VGZ has samples: unpack to VGM'); make('vgm/late.vgz', gzip.compress(sega(md + [(2 * S, data(b'x'))], 3 * S), mtime=0), 'i refused: VGZ has samples: unpack to VGM')
 make('vgm/foreign.vgz', gzip.compress(sega([(0, data(bytes(9000), t=4))] + md, 3 * S), mtime=0), T(0, 200, 700, *notes))
 # the loop: a tone through it, another one in turns; the .vgz's begins in the midst of its one block
 turns = [(0, beg + fm(0, 300) + ps(0, 101)), (S, fm(1, 500)), (2 * S, fm(1, 700))] + [(2 * S + k * 441, f2(2, 0x40, k)) for k in range(100)]
@@ -150,7 +150,7 @@ make('vgm/busy2.vgm', sega(hard(5, 2)[:1] + [(i, f2(i % 6, 0x40, i & 15) + f2((i
 for n, d in (('wild', b'\xE0\xF0\xFF\xFF\xFF' + b'\x81' * 90 + b'\xE0\0\0\0\x80' + b'\x81' * 90), ('wild1', stream(0, 8000) + b'\x93\0' + D4(0xFFFFFF00) + b'\1' + D4(0x7FFFFFFF))):		# samples where there are none
 	three(sega([(0, beg + on + d + bytes(range(1, 48)) * 400)], S), n, ())
 make('vgm/s2.vgm', sega(md, S, sn=SN | 1 << 30), 'i refused: VGM: two SN76489, not played'); make('vgm/f2.vgm', sega(md, S, fm=FM | 1 << 30), 'i refused: VGM: two YM2612, not played')
-make('vgm/ayps.vgm', vgm(chord, S, other=((0x0C, SN),)), 'i refused: VGM: AY8910+SN76489, not played'); make('vgm/cd.vgm', sega(md, S, other=((0x6C, 12500000),)), 'i refused: VGM: RF5C164, not played')
+make('vgm/ayps.vgm', vgm(chord, S, other=((0x0C, SN),)), 'i refused: VGM: AY8910+SN76489 not played'); make('vgm/cd.vgm', sega(md, S, other=((0x6C, 12500000),)), 'i refused: VGM: RF5C164, not played')
 make('vgm/slow.vgm', sega(md, S, fm=99), 'i refused: VGM: no such clock'); make('vgm/quick.vgm', sega(md, S, sn=9000000), 'i refused: VGM: no such clock')
 
 # ---------------------------------------------------------------- -lh5-, for YM and VTX

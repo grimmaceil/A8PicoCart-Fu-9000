@@ -109,7 +109,7 @@ int cv_frame(void) { return ns_frame(mach, NULL, 1); }
 // menu's flash clock, before nes_start, the emulator's first code), the emulator reset on the list (nes_start: the
 // program's and the graphics' views, both read in place), then the transport (vid_session_open) and the NES's part
 // of it (ns_open: the bottoms, two slots a field, session.h). The file isn't written while a session runs (no
-// flash write until core 1 is stopped), so the list holds. 0, or -1 with a message in msg (31 characters).
+// flash write until core 1 is stopped), so the list holds. 0, or -1 with a message in msg (30 characters).
 // A .SMS: the same way, places and player; for .ov_nes its core whole in RAM (.ov_sms), for nes_start sms_open, which refuses a file with only the
 // list written; the cartridge's RAM behind the list.
 // A .GB, .GBC, .A26: the same feed; its list at AR_GB_RAM while the windows are cleared, then in the fourth window's

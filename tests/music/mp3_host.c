@@ -70,7 +70,7 @@ static const char *put_open(const uint8_t *d, long n)		/* the file's sectors int
 	mu.title[0] = mu.author[0] = mu.kind[0] = mu.song = mu.voices = mu.len = 0, mu.songs = 1;		/* (mus_open's) */
 	const char *e = mp3_open(0, 0);
 	if (mu.lines == VID_LINES_PAL) mu.rate = 15557;		/* (mus_main's: the Atari has told its standard) */
-	if (e && (!*e || strlen(e) > 31)) FAIL("the message \"%s\"", e);
+	if (e && (!*e || strlen(e) > 30)) FAIL("the message \"%s\"", e);
 	if (!e && (!memchr(mu.title, 0, 40) || !memchr(mu.author, 0, 40) || !memchr(mu.kind, 0, 16) || !mu.kind[0])) FAIL("a text");
 	if (!e && (mu.songs != 1 || mu.song || mu.voices || mu.len != 0xFFFF)) FAIL("songs %d, song %d, voices %d, len %d", mu.songs, mu.song, mu.voices, mu.len);
 	return e;

@@ -28,7 +28,7 @@ const char *sms_open(void *heap, uint8_t *ram, uint16_t *list, uintptr_t base, u
 	hp = heap, cr = ram, ls = list, rom = (uint8_t *)base;
 	if (size == 1024)
 		cr[5] = 0;
-	return size == 512 ? NULL : size <= 1024 ? "SMS: refused" : "SMS: a message of 32 characters.";
+	return size == 512 ? NULL : size <= 1024 ? "SMS: refused" : "SMS: a message of 31 characters";
 }
 void sms_main(void)
 {
@@ -303,7 +303,7 @@ int main(int c, char **v)		// ROM FRAMES SCRIPT EVERY OUTDIR (run_sms.sh)
 		printf("refused: %s\n", e);
 		for (int i = 0; i < CV_HEAP; i++)
 			fail(heap[i] != 0xA5 || ram[i % SMS_RAM] != 0xA5 ? "refused, but the heap or the cartridge's RAM was written" : NULL);
-		fail(strlen(e) > 31 ? "a message of over 31 characters" : NULL);
+		fail(strlen(e) > 30 ? "a message of over 30 characters" : NULL);
 		return 3;
 	}
 	sms_main();

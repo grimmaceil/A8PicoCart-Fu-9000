@@ -140,7 +140,7 @@ made() {
 	is three.sid 'Made up|a test|SID 6581|3|0|3|0'; is digi.sid 'Made up|a test|SID 6581|2|0|3|0'; is b.sap 'Made up|a test|SAP B|2|1|4|63'
 	is c.sap 'Made up|a test|SAP C|31|30|4|0'; is r.sap 'Made up|a test|SAP R|1|0|4|65535'; is bank.nsf 'Made up|a test|NSF|1|0|5|0'; is e.nsfe 'Made up|a test|NSF|2|1|5|0'
 	is basic.sid 'refused: SID: a BASIC tune, not played'; is mus.sid 'refused: SID: MUS data, not played'
-	is vrc6.nsf 'refused: NSF: expansion chip, not played'; is vrc6.nsfe 'refused: NSF: expansion chip, not played'
+	is vrc6.nsf 'refused: NSF: expansion chip not played'; is vrc6.nsfe 'refused: NSF: expansion chip not played'
 	is q.sap 'refused: SAP: no such TYPE'; is noinit.sap 'refused: SAP: no INIT or PLAYER'; is text.sap 'refused: SAP: no such TYPE'
 	is nothing.sid 'refused: Not a SID, SAP or NSF file'; is junk.nsf 'refused: Not a SID, SAP or NSF file'
 	w=$(../fast r.sap e 0); [ "$w" = 180 ] || { echo "FAIL r.sap: over after $w fields, want 180 (its 150th call, 2.99 s)"; bad=1; }

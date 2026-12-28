@@ -174,7 +174,7 @@ const char *gb_open(void *heap, uint8_t *ram, const uint16_t *list, uintptr_t ba
 		return "GB: cartridge not supported";
 	// The file's own size counts (session.c: 2 MB at most). A header may say less, or nothing (over 8)
 	if (size & (size - 1) || (h[0x148] < 9 && size >> 15 < 1u << h[0x148]))
-		return "GB: size not as its header says";
+		return "GB: size not as in its header";
 	uint8_t banks = !(t & 16) || !h[0x149] ? 0 : h[0x149] < 3 ? 1 : 4;
 	if (banks && h[0x149] > 3)
 		return "GB: over 32K of cartridge RAM";

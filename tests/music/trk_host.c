@@ -88,7 +88,7 @@ static const char *put_open(const uint8_t *data, long n)		/* the file's sectors 
 	hvl = !memcmp(data, "THX", 3) || !memcmp(data, "HVL", 3);
 	e = hvl ? hvl_open(ram, arena) : trk_open(ram, arena);		/* (whatever the rate) */
 	mu.rate = env("RATE", 15700);
-	if (e && (!*e || strlen(e) > 31)) FAIL("the message \"%s\"", e);
+	if (e && (!*e || strlen(e) > 30)) FAIL("the message \"%s\"", e);
 	if (e) return e;
 	if (!memchr(mu.title, 0, 40) || !memchr(mu.author, 0, 40) || !memchr(mu.kind, 0, 16)) FAIL("a text without its end");
 	if (!mu.songs || mu.song >= mu.songs || mu.voices > MU_V) FAIL("songs %d, song %d, voices %d", mu.songs, mu.song, mu.voices);

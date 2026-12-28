@@ -269,7 +269,7 @@ int main(int c, char **v)		// ROM FRAMES MACH SCRIPT SHOTS OUTDIR PALETTE (run.s
 	const char *e = start((uintptr_t)flash, size);
 	if (e) {
 		printf("refused: %s\n", e);
-		exit(strlen(e) > 31 ? 1 : 3);
+		exit(strlen(e) > 30 ? 1 : 3);
 	}
 #if VCS
 	vcs_main();

@@ -106,7 +106,7 @@ extern uint8_t nes_aspect;			// 1: the aspect view. Read a drawn line (InfoNES_H
 #define NES_RAW_FULL	6144
 uint8_t nes_level(int32_t *m, int raw);
 const char *nes_check(const uint8_t hdr[16], unsigned len);	// the file's first 16 bytes and its size: NULL ok, else the menu's
-									// message (<= 31 characters); the types and their sizes: nes_video.c's nes_types
+									// message (<= 30 characters); the types and their sizes: nes_video.c's nes_types
 
 #ifdef __cplusplus
 }

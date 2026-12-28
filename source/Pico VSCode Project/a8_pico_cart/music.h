@@ -76,7 +76,7 @@ uint8_t mu_note(uint32_t hz16);		// 16 x Hz to a MIDI number
 // cleared. Core 1 serves the last, silent field again and again while x_open and x_song run: they may take their time (0.2 s is not
 // noticed)
 //   const char *x_open(uint8_t *ram, uint32_t n);	the file (mu.size, mu_at) checked, read as far as needed, mu's fields filled; NULL,
-//											or the menu's message (31 characters at most)
+//											or the menu's message (30 characters at most)
 //   void x_song(int k);					tune k from its start, at mu.rate; again and again
 //   void x_play(int32_t *out, int n);		the next n outputs (n = mu.lines); its own tick count inside; wave, note, end, beat
 // At most 8.6 ms a field on NTSC, 10.8 on PAL, in the simulator with the cache emptied before each field.

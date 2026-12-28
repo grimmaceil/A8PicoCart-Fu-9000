@@ -12,7 +12,7 @@
 #include "cvideo.h"
 
 #define SMS_RAM 16384						// the cartridge's RAM: one bank
-// NULL, or the menu's message (31 characters at most; then nothing was written but the list). heap: CV_HEAP bytes, 8-aligned; ram: SMS_RAM bytes.
+// NULL, or the menu's message (30 characters at most; then nothing was written but the list). heap: CV_HEAP bytes, 8-aligned; ram: SMS_RAM bytes.
 // list[k]: file sector k is at base + list[k] * 512; room for 2,049: a size that is no power of two is repeated in it here. All stay put for the session
 const char *sms_open(void *heap, uint8_t *ram, uint16_t *list, uintptr_t base, uint32_t size);
 void sms_main(void);						// returns when nes_frame returned 1. Called by name (stack_room.sh follows only bl)

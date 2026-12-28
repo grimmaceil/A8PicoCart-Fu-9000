@@ -108,7 +108,7 @@ told 1 "3:1=0E" "frame 3: a read outside the file"
 told 1 "3:1=0F" "frame 3: a row beside 192 lines isn't black"
 told 1 "Z" "frame 1: a line in the other view"
 told 2 "" "the heap or the cartridge's RAM was written"
-told 3 "" "a message of over 31 characters"
+told 3 "" "a message of over 30 characters"
 END
 [ $bad = 0 ] && echo "the harness: every broken rule told by its name"
 

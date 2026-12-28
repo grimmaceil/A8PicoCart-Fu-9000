@@ -2130,7 +2130,7 @@ void __attribute__((noinline)) vid_session_open(const uint8_t *img, const uint8_
 }
 
 // OPEN_ITEM on an .A8V: the file open, its first picture in window 0 and
-// its first field made. 0, or -1 with a message in msg (31 characters)
+// its first field made. 0, or -1 with a message in msg (30 characters)
 static int video_open(const char *path, char *msg)
 {
 	doneFatFsInit = 0;	// the menu's directory reads unmount the volume
@@ -2316,7 +2316,7 @@ static int rd_file_read(void *ctx, uint32_t off, uint8_t *buf, uint32_t n)
 }
 
 // OPEN_ITEM on a .TXT: the file open and its first page drawn, before core
-// 1 serves it. 0, or -1 with a message in msg (31 characters). (Not
+// 1 serves it. 0, or -1 with a message in msg (30 characters). (Not
 // inlined into atari_cart_main, as load_file)
 static int __attribute__((noinline)) reader_open(const char *path, const char *name, char *msg)
 {
