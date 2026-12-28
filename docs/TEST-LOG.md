@@ -19,20 +19,22 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
-## v0.4.2.6: battery saves, a softer Game Boy white, a short log
+## v0.4.2.7: battery saves, a softer Game Boy white, a short log
 
-**A test build, on no cart yet.** Commit `1b11efe`, md5 `ca93c7089292b99fcd23722c4775fdaa`. It holds v0.4.2.4 and v0.4.2.5, which went on no cart: one round of the gates for all three.
+**A test build, on no cart yet.** Commit `247561a`, md5 `3f1277cc59dedccfdd968e97c6a691b4`. It holds v0.4.2.4 to v0.4.2.6, which went on no cart: one round of the gates for all four.
 
 | Build | md5 | What is new |
 |---|---|---|
 | v0.4.2.4, `31f8761` | `78328052` | the Game Boy's `-` `=` tone the white down, black stays; its sound round the middle; key `H` out (the user's answers on v0.4.2.2) |
 | v0.4.2.5, `65a3682` | `ea40e5f6` | [battery saves](superpowers/specs/2026-12-28-game-saves-design.md) for the NES, the Game Boy and the Master System |
 | v0.4.2.6, `1b11efe` | `ca93c708` | [the short log](superpowers/specs/2026-12-28-short-log-design.md), `/CART.LOG` |
+| v0.4.2.7, `247561a` | `3f1277cc` | a reviewer's five finds mended |
 
 - **Static**, each build against the one before: 35 `same` and 1 `literals` (`emulate_video`) of 36, no DIFF; `critical_path` as before (`emulate_a52` 37, `emulate_a52_ras` 77); `ram_only`, `stack_room` (core 0's deepest path is still the flash reset's, 7,712 bytes of 7,936), `check_private` pass.
 - **A save through a power cut** (`test_power_cut`): 562 places to cut on a used drive, 1,074 in a journal record, 272 in the repair: the drive whole at each, 24 other files untouched, the save's every sector the old or the new.
-- **Unit suites and the consoles' sessions on v0.4.2.5** (debianai): all seven suites rc 0; 40 of 40 sessions as expected, 0 underruns; the five save games' `.SAV` read out of the simulated flash.
-- **On v0.4.2.6:** @@GATES@@
+- **A reviewer on the whole diff** found five faults, each mended with a test that failed first: a game whose name has a character outside code page 437 could overwrite another game's save (its short name); a read-only `.SAV` said `Drive full`; the log counted a console's fields twice, gave a 5200 game the session's before, and mostly lost the menu's own fault. Clean: the flash writes' moments, the battery table, the brightness, the sound.
+- **Unit suites and the consoles' sessions on v0.4.2.5 and v0.4.2.6** (debianai): all seven suites rc 0, 40 of 40 sessions as expected, 0 underruns, in both.
+- **On v0.4.2.7:** @@GATES@@
 - **Only the machines can show:** how dark each step of `-` looks on a TV; how long the screen stays black at `ESC` after a save; the wait at RETURN on a file (the log's write, about 0.1 s, INFERRED).
 
 ## v0.4.2.3: the NES's halted triangle
