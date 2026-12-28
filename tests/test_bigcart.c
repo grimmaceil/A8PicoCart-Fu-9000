@@ -17,6 +17,7 @@ static uint8_t mem(uint32_t addr);
 static void poke(uint32_t addr, uint8_t v);
 #define BC8_PEEK(a)		mem(a)
 #define BC8_POKE(a, v)	poke(a, v)
+#define BIGCART_TABLE
 #include "bigcart.h"
 #include "menu_names.h"	// (MENU_NAME_WIDTH: the type list's names)
 

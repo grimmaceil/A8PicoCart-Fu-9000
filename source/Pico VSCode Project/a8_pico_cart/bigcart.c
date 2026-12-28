@@ -49,6 +49,7 @@
 #include "fatfs_disk.h"
 #include "bus_timing.h"
 #include "atari_cart.h"
+#define BIGCART_TABLE	// the type table's one copy is this file's
 #include "bigcart.h"
 #include "bank3.h"
 

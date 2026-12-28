@@ -84,6 +84,11 @@ typedef struct {
 	const char *name;		// the type list's line (bigcart_lines): 36 characters at most (MENU_NAME_WIDTH), its CAR number last
 } bigcart_type_t;
 
+// The table is linked once: the file that defines BIGCART_TABLE before this header holds it and its maps (bigcart.c; a test: itself), every
+// other reads that copy. BIGCART_TYPES is its row count: the definition's own count must be it, or the two declarations don't compile
+#define BIGCART_TYPES	64u
+extern const bigcart_type_t bigcart_types[BIGCART_TYPES];
+#ifdef BIGCART_TABLE
 static const uint8_t bc_map_off[1] = { BC_OFF };												// Phoenix, Blizzard: any access
 static const uint8_t bc_map_ossb[16] = { 1, 3, 1, 3, 1, 3, 1, 3, BC_OFF, 2, BC_OFF, 2, BC_OFF, 2, BC_OFF, 2 };	// OSS type B: A3, A0
 static const uint8_t bc_map_oss8[16] = { 1, 1, 1, 1, 1, 1, 1, 1, BC_OFF, 0, BC_OFF, 0, BC_OFF, 0, BC_OFF, 0 };	// OSS 8K: two banks
@@ -108,7 +113,7 @@ static const uint8_t bc_map_mcalc[8] = { 0, 1, 2, 3, BC_OFF, 0, 0, 0 };							//
 #define BC_XEGS(n)	8192, (n) * 1024u, BC_LXEGS, BC_T_DATA
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"	// (what a type doesn't name is 0)
-static const bigcart_type_t bigcart_types[] = {
+const bigcart_type_t bigcart_types[] = {
 //	 CAR  start mask  bank, size, layout  trigger    amask aval inv   off_lo off_hi
 	{ 57, 0, 0x00, 2048, 2048,  BC_L2, BC_T_NONE, .name = "2K (57)" },
 	{ 58, 0, 0x00, 4096, 4096,  BC_L4, BC_T_NONE, .name = "4K (58)" },
@@ -194,7 +199,7 @@ static const bigcart_type_t bigcart_types[] = {
 	{ 63, 254, 0xFF, BC_K16(4096), BC_T_DATA, 0xE0, 0x00, 0, 0, 0, .ff_off = 1, .name = "Flash MegaCart 4 MB (63)" },	// (sf2)
 };
 #pragma GCC diagnostic pop
-#define BIGCART_TYPES	(sizeof(bigcart_types) / sizeof(bigcart_types[0]))
+#endif
 
 static inline const bigcart_type_t *bigcart_find(int car_type)
 {
