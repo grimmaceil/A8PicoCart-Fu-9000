@@ -923,9 +923,9 @@ void NES_RAM(ApuRenderingWave3)(int n)
      has no such rule on hardware, and applying it here muted every triangle
      note above about 6 kHz: the 240p Test Suite's 8000 Hz tone sets a period
      of 6 and came out silent, while 4000 Hz (period 13) played.
-     Periods 0 and 1 are still skipped - they are ultrasonic and this renderer
-     is not band-limited, so they alias into an audible buzz. That matches the
-     cutoff Mesen offers for the same reason. */
+     Periods 0 and 1 are still not stepped - they are ultrasonic and this renderer
+     is not band-limited, so they alias into an audible buzz (A8PicoCart: they
+     give the wave's mean, below). */
   if ((ApuCtrlNew & 0x04) && ApuC3Atl > 0 && ApuC3Llc > 0 && ApuC3Freq >= 2)
   {
     for (unsigned int i = 0; i < n; i++)
@@ -939,7 +939,17 @@ void NES_RAM(ApuRenderingWave3)(int n)
   }
   else
   {
-    memset(wave_buffers[2], 0, 2 * n);
+    /* A8PicoCart: not 0. A sequencer halted by a counter at 0 or by $4015 stays on its step (NESdev, APU: "Silencing the
+       triangle channel merely halts it. It will continue to output its last value rather than 0"; after a reset step 0,
+       the output 15: CPU power up state, InfoNES_pAPUInit): the byte is 17 x the step the index stands on, the index
+       kept, so the next note goes on from there. Upstream's 0 dropped the output at every note's end by that step, 13
+       levels of 60 at the mean, 25 at most. Periods 0 and 1 with the counters running, a game's way to silence the
+       voice: the sequencer steps at 55.9 and 28 kHz (APU Triangle: "ultrasonic frequencies are averaged into constant
+       output at roughly half amplitude"; the pop at the change is the chip's own): the wave's mean, 7.5 steps, the
+       index kept there too. tests/nes/test_apu.cpp holds all three. One byte, stored here: a line is one sample
+       (ApuQual's row), and memset is a call out of the RAM set */
+    uint32_t s = ApuC3Index >> 24;
+    wave_buffers[2][0] = (ApuCtrlNew & 0x04) && ApuC3Atl > 0 && ApuC3Llc > 0 ? 128 : ((s ^ ((s >> 4) - 1)) & 15) * 17;
   }
 }
 
@@ -2166,7 +2176,7 @@ void InfoNES_pAPUInit(void)
   ApuC4a = ApuC4b = ApuC4c = ApuC4d = 0;
 
   ApuC1Skip = ApuC2Skip = ApuC4Skip = 0;
-  ApuC1Index = ApuC2Index = ApuC4Index = 0;
+  ApuC1Index = ApuC2Index = ApuC3Index = ApuC4Index = 0; /* A8PicoCart: the triangle's too, its step at a reset (15: ApuRenderingWave3) */
   ApuC1EnvPhase = ApuC2EnvPhase = ApuC4EnvPhase = 0;
   ApuC1EnvVol = ApuC2EnvVol = ApuC4EnvVol = 0;
   ApuC1Atl = ApuC2Atl = ApuC4Atl = 0;

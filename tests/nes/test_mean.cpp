@@ -4,10 +4,10 @@
 // NESdev's: a pulse CPU / (16 (t + 1)), the triangle CPU / (32 (t + 1)), the noise a shift every period of its table.
 //  - the mean: both pulses in the four duties, A1 to C7 (55-2,093 Hz); the triangle, A0 to C6. Four frames from the
 //    voice's start (its phase counter zeroed here, the one thing taken from inside the core) against the chip's voice
-//    stepped 64 times a line, within one of those steps and a step of the voice's byte (255 at volume 15: nes_port.cpp's
-//    weights), and against it stepped every CPU cycle (the chip's own clock: its exact mean), within a step of the byte.
-//    Against the second alone, three frames: the noise's 16 periods in both modes (up to 28 shifts a line) and the
-//    highest periods the core plays, the pulses' 8 to 40 (12.4 kHz down), the triangle's 2 to 30 (two waves a line)
+//    stepped every CPU cycle (the chip's own clock: its exact mean), within a step of the voice's byte (255 at volume
+//    15: nes_port.cpp's weights); three frames: the noise's 16 periods in both modes (up to 28 shifts a line) and the
+//    highest periods the core plays, the pulses' 8 to 40 (12.4 kHz down), the triangle's 2 to 30 (two waves a line).
+//    Under a pulse or the noise the triangle, halted, stays on its first step, 15 (APU: "its last value rather than 0")
 //  - the pitch: four seconds of both pulses (50 %) and the triangle on each of those notes, the peak of the sound's
 //    spectrum within 1 cent of NESdev's
 // Usage: test_mean (exit 0: PASS)
@@ -25,7 +25,7 @@ extern DWORD ApuC1Index, ApuC2Index, ApuC3Index, ApuC4Index, ApuC4Sr;	// the voi
 enum { P1, P2, TRI, NOISE };
 static const char *const name[4] = {"pulse 1", "pulse 2", "the triangle", "the noise"};
 static const int full[4] = {15 * 153, 15 * 153, 15 * 170, 15 * 99};	// a voice at 15 in nes_sound's value: 17, 17, 17 and 16.5 a volume step x nes_port.cpp's 9, 9, 10, 6 (NESdev's APU Mixer, linear, x 20,000: 150, 150, 170, 99)
-struct note { int v, d, t, frames; };	// the voice, its duty (the noise's mode), its period (the noise's: 0-15), the frames taken: 4 the mean, 3 the exact one alone, more the pitch
+struct note { int v, d, t, frames; };	// the voice, its duty (the noise's mode), its period (the noise's: 0-15), the frames taken: 4 or 3 the mean, more the pitch
 static std::vector<note> notes;
 static std::vector<int> s;				// the samples since the voice's start
 static unsigned at;						// the note playing
@@ -57,17 +57,18 @@ static int level(chip &c, double cyc)
 	return c.sr & 1 ? 0 : 15;
 }
 
-// the samples against the chip's voice stepped st times a line (each step's middle), within tol of the voice's 255
-static void mean(const note &n, int st, double tol)
+// the samples against the chip's voice stepped every CPU cycle (each one's middle), within a step of the voice's 255;
+// another voice's stand on the halted triangle's step, 15 x 170 (its phase zeroed with theirs)
+static void mean(const note &n)
 {
 	chip c{n};
 	for (unsigned k = 0; k < s.size(); k++) {
 		int sum = 0;
-		for (int j = 0; j < st; j++)
-			sum += level(c, (k + (j + .5) / st) * 114);
-		double e = fabs(s[k] - sum * full[n.v] / (15. * st)) * 255 / full[n.v];
-		res[n.v].n++, res[n.v].bad += e > tol;
-		if (st == 114 && e > res[n.v].worst)
+		for (int j = 0; j < 114; j++)
+			sum += level(c, k * 114 + j + .5);
+		double e = fabs(s[k] - (n.v != TRI) * 2550 - sum * full[n.v] / (15. * 114)) * 255 / full[n.v];
+		res[n.v].n++, res[n.v].bad += e > 1;
+		if (e > res[n.v].worst)
 			res[n.v].worst = e;
 	}
 }
@@ -122,7 +123,7 @@ int nes_frame(uint8_t pad[2], int)
 	if (!left) {											// the note is over
 		const note &n = notes[at++];
 		if (n.frames <= 4)
-			n.frames < 4 ? (void)0 : mean(n, 64, 255 / 64. + 1), mean(n, 114, 1);
+			mean(n);
 		else {
 			double c = cents(114. / ((n.v == TRI ? 32 : 16) * (n.t + 1)));
 			if (c < res[n.v].lo) res[n.v].lo = c;

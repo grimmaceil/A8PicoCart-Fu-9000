@@ -326,6 +326,15 @@ Every change to the files above since the import commit
      above (the triangle to 64), and gave the periods t and t + 1 one pitch.
    - `InfoNES_pAPUInit` no longer zeroes `ApuC4Freq` (edit 6's last sentence): the noise runs at period 4, `$400E` 0.
      The two noise tables stay in `.data`: the mean reads the period every line.
+25. `InfoNES_pAPU.cpp`, the halted triangle (2026-12-28; `tests/nes/test_apu.cpp`): `ApuRenderingWave3` gave 0 once a
+   counter had ended the note, with the voice off in `$4015`, and at periods 0 and 1. The chip stops the sequencer
+   and keeps its step (NESdev, APU: "It will continue to output its last value rather than 0"), so the 0 dropped the
+   output at every note's end by the step it stood on: 13.2 levels of 60 at the mean, 24.9 at most, 11.7 dB under the
+   triangle in 200-5,000 Hz. The byte is now 17 x the step the index stands on, the index kept: the next note goes on
+   from it. Periods 0 and 1 with the counters running, where the sequencer steps at 55.9 and 28 kHz, give the wave's
+   mean, 128 (APU Triangle: "ultrasonic frequencies are averaged into constant output at roughly half amplitude"; the
+   pop at the change is the chip's). One byte stored, no `memset`: a line is one sample (edit 3's row).
+   `InfoNES_pAPUInit` zeroes `ApuC3Index` with the others' (CPU power up state: after reset phase 0, the output 15).
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.

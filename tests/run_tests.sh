@@ -320,8 +320,8 @@ done
 # on a mapper register (nes/test_rmw.cpp, made-up files: MMC1 takes the old value, UxROM the new); MMC3's IRQ through it
 # (nes/test_irq.cpp: every latch's line, the level, I, the acknowledge); a store to each other board's latch (nes/test_boards.cpp);
 # the latches of MMC2 and MMC4 in the picture, the cycle counters to their line, 71's sprite 0 (nes/test_fetch.cpp); the sound's
-# duties, triangle and note lengths against NESdev's (nes/test_apu.cpp), a scan line's sample each voice's mean over it and the
-# notes' pitch (nes/test_mean.cpp: the chip's voices stepped 64 times a line and every CPU cycle); then a game of the user's,
+# duties, triangle, note lengths and the halted triangle's step against NESdev's (nes/test_apu.cpp), a scan line's sample each voice's mean over it and the
+# notes' pitch (nes/test_mean.cpp: the chip's voices stepped every CPU cycle); then a game of the user's,
 # its sectors scattered: every picture's lines in order, a sound sample a scan line (NES_ROM names the game;
 # SKIP without it); then the banked games of Tasks D3-D5, each by its size and CRC-32 (SKIP without it), 1,500
 # frames (Start at 310, 610, 910, 1210: into play, a pause, play): NES_CONTRA, Contra (U) (mapper 2, graphics RAM),
