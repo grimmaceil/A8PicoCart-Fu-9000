@@ -21,11 +21,6 @@ static bool same_nocase(const char *a, const char *b)
 	return *a == 0 && *b == 0;
 }
 
-void menu_short_name(const char *name, char *out)
-{
-	menu_shorten(name, MENU_NAME_WIDTH, out);
-}
-
 void menu_shorten(const char *name, size_t width, char *out)
 {
 	size_t len = strlen(name);

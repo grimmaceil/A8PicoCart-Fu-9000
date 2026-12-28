@@ -26,11 +26,10 @@
 // characters after it) with the 3 characters before it, or the name's last
 // 7 characters if it has no such extension.
 // out: MENU_NAME_WIDTH + 1 bytes.
-void menu_short_name(const char *name, char *out);
-
-// The same in at most width characters (15 to MENU_NAME_WIDTH).
+// The same in at most width characters (15 to MENU_NAME_WIDTH): menu_shorten.
 // out: width + 1 bytes.
 void menu_shorten(const char *name, size_t width, char *out);
+static inline void menu_short_name(const char *name, char *out) { menu_shorten(name, MENU_NAME_WIDTH, out); }	// (one body: a call, not a second copy)
 
 // name for the window: its first MENU_LONG_NAME_MAX characters.
 // out: MENU_LONG_NAME_MAX + 1 bytes. Returns the length in out.
