@@ -206,6 +206,7 @@ const xip = (address, bytes) => {
 	if (!measuring) return null;
 	if (ssi.ssienr !== 1 || (frameBits() !== 32 && !(CMD === 'T' && frameBits() === 8))) fail(`a memory-mapped flash read at ${hex(address)} with the SSI ${ssi.ssienr ? 'in ' + frameBits() + '-bit frames' : 'off'} (PC ${hex(mcu.core.PC)})`);
 	touch();
+	if (CMD === 'F' && flashMHz() > 108) fail(`F read flash at ${flashMHz().toFixed(1)} MHz (clk_sys ${(mcu.clkSys / 1e6).toFixed(1)} / ${ssi.baudr}): over the chip's rated 108, a clock no cartridge has`);
 	extra += (12 + frameBits() / 4) * ssi.baudr + XFER;
 	let v = bytes === 4 ? mcu.flashView.getUint32(address & 0xffffff, true) : mcu.flash[address & 0xffffff];
 	if (desynced) v = bytes === 4 ? 0x5a5a5a5a : 0x5a;

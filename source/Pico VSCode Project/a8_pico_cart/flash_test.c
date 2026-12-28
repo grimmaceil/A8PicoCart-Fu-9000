@@ -1,8 +1,8 @@
 /**
  * Flash read test (USB serial 'F'), for the 400/800 hangs.
  *
- * On the Atari the cart runs clk_sys at 250MHz (but a cartridge and every read check: 214.3, the
- * flash at 107.1: bigcart.c's bc_clk, not tested here), and the flash clock is
+ * On the Atari the cart runs clk_sys at 250MHz (a cartridge and every read check: 214.3, the
+ * flash at 107.1: bigcart.c's bc_clk; the test's second half), and the flash clock is
  * clk_sys/4 = 62.5MHz: the clock the SDK runs at 125MHz with
  * PICO_FLASH_SPI_CLKDIV 2, which is when its boot2 says the 1-cycle RX sample
  * delay matters. Before 2026-11-28 this fork's boot2 left that delay out.
@@ -15,10 +15,14 @@
  * hashes each 4KB block:
  *   - twice at the USB-mode 125MHz (flash 31.25MHz) with boot2's delay: the
  *     reference, which must agree with itself;
- *   - FT_PASSES times at 250MHz for each RX sample delay 0-3, at
- *     the menu's divider (4) and at the big carts' (BIGCART_FLASH_DIV, 2:
- *     here 125MHz, over the Boya's 108MHz rating; a cartridge has it at
- *     214.3MHz / 2 = 107.1; BIGCART_RX_DELAY is its delay).
+ *   - FT_PASSES times for each RX sample delay 0-3, in two halves: at the
+ *     menu's clock and divider (250MHz / 4), and at the cartridges' own, the
+ *     PLL and the SSI as bigcart.c's bc8_preflight has them for a cartridge's
+ *     check: the VCO / BIGCART_CLK_DIV1 = 214.3MHz (bc_clk), the flash at
+ *     / BIGCART_FLASH_DIV = 107.1 (the Boya is rated 108: at 125 both carts
+ *     lose reads under a hard load); BIGCART_RX_DELAY is their delay. The
+ *     core's voltage is left as it is: on USB the reset's 1.10V (1.15 after
+ *     T), in an Atari 1.15.
  * It reports the blocks that differ from the reference. The test code runs
  * from RAM with interrupts off while it reads, so a bad sample point can't
  * corrupt instruction fetches; between chunks it goes back to the normal
@@ -132,11 +136,12 @@ void flash_read_test(void (*print)(const char *line))
 		(unsigned long)dly0, (unsigned long)diff, FT_BLOCKS, diff ? " (UNRELIABLE REFERENCE)" : "");
 	print(line);
 
-	set_sys_clock_khz(250000, true);
-	uint32_t fast = clock_get_hz(clk_sys) / 1000;
-	// the menu's divider, then the big carts' (if the cart stops answering
-	// in those lines the flash didn't come back: unplug it)
-	for (uint32_t div = div0; div >= BIGCART_FLASH_DIV; div -= 2)
+	// the menu's clock and divider, then the cartridges' own: the PLL's post divider BIGCART_CLK_DIV1, which bigcart.c's bc_clk writes for a
+	// cartridge's check and run (there in RAM code, the PLL kept locked; here by the SDK, as atari_cart_clock sets the menu's: flash reads at
+	// its normal setup meanwhile, and clock_get_hz follows). If the cart stops answering in those lines the flash didn't come back: unplug it
+	for (uint32_t div = div0; div >= BIGCART_FLASH_DIV; div -= 2) {
+		set_sys_clock_pll(CART_CLK_VCO_MHZ * MHZ, div == div0 ? CART_CLK_DIV1 : BIGCART_CLK_DIV1, CART_CLK_DIV2);
+		uint32_t fast = clock_get_hz(clk_sys) / 1000;
 	for (uint32_t dly = 0; dly <= FT_MAX_DLY; dly++) {
 		uint32_t total = 0, worst = 0, again = env->resync;
 		int32_t first = -1;
@@ -148,9 +153,9 @@ void flash_read_test(void (*print)(const char *line))
 			if (first < 0) first = f;
 		}
 		int n = snprintf(line, sizeof line, "%lu.%lu MHz / %lu (flash %lu.%02lu MHz), delay %lu%s: ",
-			(unsigned long)(fast / 1000), (unsigned long)(fast % 1000 / 100), (unsigned long)div,
+			(unsigned long)((fast + 50) / 1000), (unsigned long)((fast + 50) % 1000 / 100), (unsigned long)div,	// (214,285 kHz: 214.3)
 			(unsigned long)(fast / div / 1000), (unsigned long)(fast / div % 1000 / 10), (unsigned long)dly,
-			div == div0 ? (dly == dly0 ? " (the menu's)" : "") : dly == BIGCART_RX_DELAY ? " (big carts')" : "");
+			div == div0 ? (dly == dly0 ? " (the menu's)" : "") : dly == BIGCART_RX_DELAY ? " (the cartridges')" : "");
 		if (first >= 0)
 			n += snprintf(line + n, sizeof line - n, "%lu bad blocks in %d passes (worst pass %lu of %u), first at flash +0x%lx",
 				(unsigned long)total, FT_PASSES, (unsigned long)worst, FT_BLOCKS, (unsigned long)(FT_BASE + first * FT_BLOCK));
@@ -160,15 +165,16 @@ void flash_read_test(void (*print)(const char *line))
 			n += snprintf(line + n, sizeof line - n, "; FLASH SET UP AGAIN %lu times", (unsigned long)(env->resync - again));
 		snprintf(line + n, sizeof line - n, "\r\n");
 		print(line);
-	}
+	}}
 	set_sys_clock_khz(khz, true);
 	print("flash read test done\r\n");
 }
 
 // ---------------------------------------------------------------------------
 // The flash byte test (USB serial 'T'): can one byte come from flash faster
-// than a big cart's read does today? At the cart's clock and the big carts'
-// divider (BIGCART_FLASH_DIV), RX sample delays 1 and 2, each read checked
+// than a big cart's read does today? At the menu's clock (250 MHz) and the
+// cartridges' divider (BIGCART_FLASH_DIV: the flash at 125 MHz, which no
+// cartridge has; theirs is F's second half), RX sample delays 1 and 2, each read checked
 // against a reference and timed with SysTick (cycles of clk_sys, from before
 // the read to after it, SysTick's own read in it):
 //   a  today's read: ldrb through the uncached XIP window, the SSI's frames

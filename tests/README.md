@@ -1447,7 +1447,9 @@ on USB). The run checks: the report to its end; no flash code while the
 SSI is off its normal setup; the SSI, `clk_sys`, the watchdog and the pins
 back afterwards and the main loop going on; no bus pin driven; and the
 test's own lines (`second pass differs in 0 of 1024 blocks`, `delay 3: no
-bad blocks in 3 passes`). What it can't show: anything about the real flash chip or
+bad blocks in 3 passes`, and from v0.4.2.2 the second half's, at the cartridges' own clock and divider: `214.3 MHz / 2 (flash 107.14 MHz),
+delay 2 (the cartridges'): no bad blocks in 3 passes`; and by the model's own `clk_sys`, which follows the PLL's registers, no read of
+`F`'s with the flash over its rated 108 MHz: to v0.4.2.1 that half read at 250 / 2 = 125). What it can't show: anything about the real flash chip or
 SSI.
 
 `cmd=T` sends `T`, the flash byte test (`flash_test.c`'s

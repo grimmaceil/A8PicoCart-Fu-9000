@@ -255,8 +255,9 @@ echo "### on USB: the flash read test (F), '?' and 'B', usb_sim.mjs"
 # flash is this script's model. (The flash read measurement, USB M, and
 # its runs here were removed at the merge of bank3 and bigcart1, for RAM)
 runu() { job usb_sim.mjs "$NEW" "$NEWMAP" "$@"; }
-# F, the flash read test, with its reference in cart_ram
-runu cmd=F 'want=second pass differs in 0 of 1024 blocks' 'want=delay 3: no bad blocks in 3 passes'
+# F, the flash read test, with its reference in cart_ram; its second half at the cartridges' clock and divider (the line; and
+# usb_sim.mjs, by its own clk_sys, which follows the PLL's registers: no read of F's with the flash over its rated 108 MHz)
+runu cmd=F 'want=second pass differs in 0 of 1024 blocks' 'want=delay 3: no bad blocks in 3 passes' "want=214\.3 MHz / 2 \(flash 107\.14 MHz\), delay 2 \(the cartridges'\): no bad blocks in 3 passes"
 # T, the flash byte test: its RAM code (ft_dr, ft_bytes) in the usb set, its words at cart_ram 0-32K beside TinyUSB's
 # .usb_bss (81,920): a move of either breaks only T (usb_sim.mjs wants its report's last line)
 runu cmd=T
