@@ -61,6 +61,7 @@ int cas_mount(cas_t *c, cas_read_fn read, void *ctx, uint32_t file_bytes)
 	return c->records ? CAS_OK : CAS_NO_DATA;
 }
 
+__attribute__((noinline, noclone))	// (one body: GCC made a second for n = 131, the OS's record)
 uint8_t cas_read_record(cas_t *c, uint32_t n, uint8_t *buf, bool *has_data)
 {
 	uint8_t type[4];
