@@ -1,7 +1,7 @@
 /**
  * Big carts, phase 0: what the flash read measurement (flash_measure.c, USB
  * serial 'M') makes of its results, by the decision table in
- * docs/400-800-PORT.md ("Carts over 128K"). Plain C, no SDK, so that
+ * docs/history/400-800-PORT-to-2026-12-27.md ("Phase 0"). Plain C, no SDK, so that
  * tests/test_flash_verdict.c can run it on the host.
  *
  * At divider 2 a setting (clock, RX sample delay) is clean for a method if

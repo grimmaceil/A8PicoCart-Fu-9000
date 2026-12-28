@@ -13,7 +13,7 @@ wins.
 | Doc | For |
 |---|---|
 | [HANDOFF.md](HANDOFF.md) | **Now:** the newest build, what to try, the one open list, the rules, where things are |
-| [400-800-PORT.md](400-800-PORT.md) | the whole project's record, named after how it began: each feature's last result on the real machines, the standing decisions, the hardware findings, how each part works, the lessons, credits |
+| [400-800-PORT.md](400-800-PORT.md) | the whole project's record, named after how it began: each feature's last result on the real machines, the standing decisions, the hardware findings, how each part works, the lessons; [what left it on 2026-12-28](history/400-800-PORT-to-2026-12-27.md) |
 | [TEST-LOG.md](TEST-LOG.md) | every build made for the real machines from v0.3.36 on, newest first: what it changed, its suites, what the user saw; [the builds before](history/TEST-LOG-to-2026-12-25.md) |
 | [HARDWARE-TEST.md](HARDWARE-TEST.md) | the list of things to try on the machines |
 | [cart-survey.md](cart-survey.md) | every cartridge type, build by build, and the OS code behind the 800's faults |
@@ -76,4 +76,4 @@ and flash](measurements/2026-12-24-margin.txt) (`tests/margin`), the bus timing 
 ## History
 
 [history/](history/README.md): the hand-offs of 2026-12-05 to 2026-12-25, the record's old status, the test log to v0.3.35
-and what left the tests' README, as they were written.
+and what left the tests' README and the record, as they were written.

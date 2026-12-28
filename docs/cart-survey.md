@@ -269,7 +269,7 @@ now run on the engine the 400/800 has (`bc800.S`: from flash through the
 type's views, the power-on view in the 16K buffer, core 1 waiting from
 OPEN_ITEM on), and upstream's loop for each type, the XL/XE's own
 big-cart engines, their hot sectors and their counters are gone
-([400-800-PORT.md](400-800-PORT.md#the-xlxe-on-the-engine-v0219)). The
+([400-800-PORT.md's history](history/400-800-PORT-to-2026-12-27.md#the-xlxe-on-the-engine-v0219)). The
 400/800's code is v0.2.18's, instruction for instruction. **Not on
 hardware yet: everything below is to test on the 800XL**, and the 800
 once for "nothing changed".

@@ -27,7 +27,7 @@ notes: >-
   (electrotrains), with the XEX loader and OS modifications by Jonathan
   Halliday (flashjazzcat). Upstream A8PicoCart has no licence file;
   its rights remain with its author. Third-party components and sources are
-  listed in docs/400-800-PORT.md. It also plays
+  listed in README.md (Credits) and NOTICE. It also plays
   games of five consoles. Atari 5200 (from v0.4.2): this fork's code, with
   Altirra's 5200 BIOS replacement by Avery Lee. NES (from v0.3.22): the InfoNES emulator by Jay
   Kumogata (Jay's Factory), through Shuichi Takano's pico-infones and Frank

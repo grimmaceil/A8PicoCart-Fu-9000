@@ -1,7 +1,7 @@
 /*
  * Host-side tests for flash_verdict.h: what the flash read measurement (USB
  * serial 'M', big carts phase 0) makes of its results, by the decision table
- * in docs/400-800-PORT.md.
+ * in docs/history/400-800-PORT-to-2026-12-27.md ("Phase 0").
  *
  * Build and run (Linux/WSL):  ./tests/run_tests.sh
  *

@@ -62,7 +62,7 @@ In the order proposed, one a build:
 1. **The views' rows of 20 words** (v0.2.17): the engine's worst case to
    56K. No behaviour changes.
 2. **The XL/XE on the same engine: DONE in v0.2.19**
-   ([400-800-PORT.md](../../400-800-PORT.md#the-xlxe-on-the-engine-v0219)):
+   ([400-800-PORT.md's history](../../history/400-800-PORT-to-2026-12-27.md#the-xlxe-on-the-engine-v0219)):
    as planned here, with the sample point fixed at 53 cycles after the
    fall (the user's 800's place) and the wait for the rise in a second
    assembly of the bank side (`bc8_bankx`); upstream's cartridge loops,
