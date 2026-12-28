@@ -14,12 +14,13 @@
 #include "gb_apu.h"
 #include "peanut_gb.h"
 
-// A brightness: its own dark and light grey, in GTIA luminances, then seven pairs more that a made-up line may have (design section 4)
+// A brightness k: white is luminance 2k + 6 and the greys come down with it, black stays. Its own dark and light grey, then seven pairs
+// more that a made-up line may have; its own again where there aren't as many under its white (design section 4)
 #define SETTINGS	5
 static const uint8_t pairs[SETTINGS][8] = {
-	{0x26, 0x6A, 0x28, 0x4A, 0x2A, 0x68, 0x46, 0x24}, {0x28, 0x8A, 0x48, 0xAC, 0x2A, 0x68, 0x6A, 0x46},
-	{0x4A, 0x6C, 0x6A, 0x4C, 0xAC, 0x48, 0x68, 0x24},		// the start
-	{0x6A, 0x6C, 0xAC, 0x48, 0x8A, 0x68, 0x46, 0x4A}, {0x8C, 0x48, 0xAC, 0x6C, 0x68, 0x4A, 0x46, 0x8A}};
+	{0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24}, {0x26, 0x46, 0x24, 0x26, 0x26, 0x26, 0x26, 0x26},
+	{0x26, 0x68, 0x46, 0x28, 0x48, 0x24, 0x26, 0x26}, {0x48, 0x6A, 0x8A, 0x4A, 0x68, 0x26, 0x46, 0x24},
+	{0x4A, 0x6C, 0x6A, 0x4C, 0xAC, 0x48, 0x68, 0x24}};		// the start
 
 static struct {
 	struct gb_s gb;
@@ -39,11 +40,11 @@ _Static_assert(sizeof *m <= CV_HEAP, "the core's state in the heap");		// (on th
 // x is whole; the dearest pixel is 320, a line of them fits 16 bits)
 static void greys(void)
 {
-	const uint8_t *g = pairs[m->set];
-	const uint8_t own[4] = {0, g[0] >> 4, g[0] & 15, 14};
+	const uint8_t *g = pairs[m->set], top = 2 * m->set + 6;
+	const uint8_t own[4] = {0, g[0] >> 4, g[0] & 15, top};
 
 	for (int p = 0; p < 8; p++) {
-		const uint8_t has[4] = {0, g[p] >> 4, g[p] & 15, 14};
+		const uint8_t has[4] = {0, g[p] >> 4, g[p] & 15, top};
 		uint16_t cost[16];
 		uint8_t two[16];			// a pixel's code where x + the line's number is even, << 4 where it is odd; by A << 2 | B
 		for (int i = 0; i < 16; i++) {
@@ -69,7 +70,7 @@ static void greys(void)
 			m->cost[i][p >> 1] = m->cost[i][p >> 1] << 16 | (cost[l] + cost[r]);
 			m->mix[p][i] = two[l] << 2 | two[r] >> 4 | (two[r] & 15) << 4;
 		}
-		m->col[p] = 0x0E000000 | has[2] << 16 | has[1] << 8;
+		m->col[p] = top << 24 | has[2] << 16 | has[1] << 8;
 	}
 }
 
@@ -217,7 +218,7 @@ const char *gb_open(void *heap, uint8_t *ram, const uint16_t *list, uintptr_t ba
 		gb->io[io[i][0]] = io[i][1];
 	gb->div0 = -0xABCC, gb->lcd_ev = LCD_LINE_CYCLES;
 	audio_init(&m->apu);
-	m->set = 2, greys();
+	m->set = SETTINGS - 1, greys();
 	return NULL;
 }
 

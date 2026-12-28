@@ -8,7 +8,8 @@ hardware's register numbers, typed in here, never the player's own labels:
  - on every line each of the six registers once, with its record's byte, on the design's cycle (its section 2);
  - every WSYNC write by cycle 103; no read of the cart by the 6502 in the 3 bus cycles after its write to the cart or
    to WSYNC (core 1's time for its work), nor by ANTIC after one to the cart;
- - the rest of a field's writes, in order: the split, the ten inputs a line each, the next field, POTGO, the list, DMA.
+ - the rest of a field's writes, in order: the split, the ten inputs a line each, the next field, POTGO, the list, DMA; the Game
+   Boy's white, the next record's +0, first in each of the field end's lines and in line 0.
 Then the marker gone in mid-field (the cart's button), in loop 1 and in loop 2: muted within a line of it. And three
 controls, each of which must fail: two NOPs in the loop, a wrong record byte +0, a wrong +1.
 python3 tests/test_cplayer.py"""
@@ -33,7 +34,7 @@ LAND = {'line': ((-6, -7), (-2, -3), (3, 2), (11, 10), (19, 18), (47, 43)),
 # music's: its line 200 has a plain instruction (one view, one list); a view's lines whose instruction has an address
 LANDS = {'AP': LAND, 'GP': LAND, 'MP': {**LAND, 'split': ((-2, -3), (3, 2), (7, 6), (15, 14), (31, 27), (61, 59))}}
 # rinit's: HPOSP0-3, SIZEP0-3 (quad: 32 clocks each: 16-47 and 208-239, the border to the picture's 48-207), GRAFP0-3,
-# GRAFM, COLPM0-3 (black), COLPF2 (the Game Boy's white), COLBK, PRIOR (players in front, no GTIA mode), GRACTL,
+# GRAFM, COLPM0-3 (black), COLPF2 (the 2600's and the Game Boy's come with the field), COLBK, PRIOR (players in front, no GTIA mode), GRACTL,
 # CONSOL, AUDC1-4 (volume only, 0), AUDCTL, SKCTL (keyboard, slow pots), DMACTL, NMIEN
 ONCE = {0xD000: 16, 0xD001: 208, 0xD002: 16, 0xD003: 208, **dict.fromkeys(range(0xD008, 0xD00C), 0xFF),
         **dict.fromkeys(range(0xD00D, 0xD011), 0xFF), 0xD011: 0, **dict.fromkeys(range(0xD012, 0xD016), 0), 0xD018: 14,
@@ -244,8 +245,9 @@ def run(p, pal, y0, ny, early, fault=None, stop=None, F=3):
     want = []
     for f in range(F):
         b = f * LN
-        want += [(b, 0xD20B, None), (b, 0xD400, 0x22), (b, 0xD402, 0x10), (b, 0xD403, 0xBE), (b + 199, 0xD5F4, None)]
-        want += [(b + LN - 11 + i, 0xD5E0 + i, i * 16 + 9) for i in range(10)] + [(b + LN - 1, 0xD5F4, None)] * (f < F - 1)
+        white = lambda l: [(b + l, 0xD018, rec(f, l + 1, 0))] * (p == 'GP')
+        want += white(0) + [(b, 0xD20B, None), (b, 0xD400, 0x22), (b, 0xD402, 0x10), (b, 0xD403, 0xBE), (b + 199, 0xD5F4, None)]
+        want += [w for i in range(10) for w in (*white(LN - 11 + i), (b + LN - 11 + i, 0xD5E0 + i, i * 16 + 9))] + white(LN - 1) + [(b + LN - 1, 0xD5F4, None)] * (f < F - 1)
         for l in range(LN):
             pic = first <= l < first + ny
             kind = 'split' if l == 200 else 'lms' if l in LMS else 'line'

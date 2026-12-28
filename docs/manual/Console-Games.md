@@ -30,15 +30,16 @@ game goes on where it was (in simulation; on a real Atari tried only in a video)
 | Atari 5200 | `0`-`9` `*` `#` | The controller's keypad; `+` is `#` too. Some games start, or pick a level, by it |
 | Atari 5200 | OPTION | The 5200's RESET |
 | NES, Master System | `Z` | The aspect view and back: the whole picture at its right width, black at both sides |
+| NES, Master System | `X` | A sharper picture and back (not in the aspect view). The start's is smoother where the picture scrolls |
 | Game Boy | `Z` | The Game Boy's 144 lines as they are, in the middle of the screen, and back |
-| Game Boy | `-` `=` | Darker, brighter: five steps |
+| Game Boy | `-` `=` | A darker screen, and back: the white comes down in four steps and the greys with it, black stays. A game starts at the brightest |
 | Atari 2600 | `L` `R` | The left and the right difficulty switch; both start at B |
 | Atari 2600 | `C` | Colour, or black and white |
 | NES, Master System | `J` `T` `D` | What is in port 1: a joystick (the start), an Atari trak-ball, a driving controller |
 | NES, Master System | `1`-`8` | The trak-ball's or controller's speed: 8, the start, moves on every count; each lower digit needs twice the counts |
 | NES, Master System | CONTROL with `J` `T` `D` `1`-`8` | The same for port 2 |
 
-In a pause, `Z`, `-`, `=`, `L`, `R` and `C` show once `P` goes on. A 5200 game has a pause of its own too, by SELECT; `P` stops every game. On the Game Boy and the
+In a pause, `Z`, `X`, `-`, `=`, `L`, `R` and `C` show once `P` goes on. A 5200 game has a pause of its own too, by SELECT; `P` stops every game. On the Game Boy and the
 2600 only the last key pressed in a pause counts, `S` included.
 
 ## Sticks and buttons

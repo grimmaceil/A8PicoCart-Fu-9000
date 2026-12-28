@@ -43,9 +43,10 @@
 ;    cover clocks 16-47 and 208-239, the border as far as a TV shows it. Set
 ;    once: no cycles a line. They hide nothing on the Game Boy, whose COLBK is
 ;    black.
-;  - PRIOR once and for all ($01: players in front, no GTIA mode); on the Game
-;    Boy COLPF2, its white, too ($0E, rinit; on the 2600 the first step
-;    writes over it).
+;  - PRIOR once and for all ($01: players in front, no GTIA mode).
+;  - on the Game Boy COLPF2, its white, a field's: step takes it in each blank
+;    line at the field's end and in line 0, from the record's +0, whose own
+;    place (COLPF0) shows nothing there. (rinit's $0E is never seen.)
 ;  - POTGO in line 0, not LN-1.
 ; The rest is nplayer's, with its reasons there: the loader, the sign-in page
 ; (WAIT: no field yet; 'A8PC' for the menu's reboot stub), a field in two of
@@ -171,7 +172,8 @@ rws	lda (RD,x)		; 6
 	dex			; 2
 	dex			; 2
 ; a blank line's step (the field's end): four registers, without REG0 and
-; REG1 (the header): X is the inputs' index here
+; REG1 (the header): X is the inputs' index here. The Game Boy's white: +0 of a
+; blank line's record, before the next picture in line 0 (step 0's)
 step	ldy VID_LINE+2
 	sta WSYNC
 	sty REG2
@@ -181,6 +183,10 @@ step	ldy VID_LINE+2
 	sta REG4
 	lda VID_LINE+5
 	sta REG5
+	.if GB && !MUS
+	lda VID_LINE
+	sta COLPF2
+	.endif
 	rts
 l2r
 	org l2src+l2r-L2RAM
@@ -262,8 +268,8 @@ split	lda VID_LINE		;     record 200, the top slot's last (the cart stays on it 
 ; ---- the field's end, blank lines LN-11 to 0 (step(): a line each). LN-11 to
 ; LN-2: the inputs, one register a line, X 18 down to 0 two at a time (PORTA
 ; first, POT3 last), written at cycle 65 (LN-11), 48 (LN-10, -8 .. -2), 66
-; (LN-9 .. -3), WSYNC by 78; the marker in every second line (LN-11, -9 .. -1;
-; LN-1's is the end's)
+; (LN-9 .. -3), WSYNC by 78 (the Game Boy's, with its white: 73, 59, 74, by
+; 86); the marker in every second line (LN-11, -9 .. -1; LN-1's is the end's)
 fe0	jsr step		; 3   LN-11 (line LN-12 has none: loop 2 ends on a pair)
 	ldx #18			; 2   (the loops had colours in X)
 fe	lda MARKER		; 4   the odd lines: still a session (the end in LN-1, or the cart gone)?
@@ -276,7 +282,7 @@ fe	lda MARKER		; 4   the odd lines: still a session (the end in LN-1, or the car
 	bcs fe			; 3   always: the cmp's C (rws and step move no C)
 fv	lda VCOUNT		; 4   a line late? (130/155 here; the 6502 counts its own lines: never early)
 	cmp LASTV		; 3
-fs	sta VID_FIELD		; 4   60  the cart: the next field's top, record 0. Before the test acts (STA
+fs	sta VID_FIELD		; 4   60 (68)  the cart: the next field's top, record 0. Before the test acts (STA
 				;     leaves Z): a late 6502 steps core 1 off the bottom too, so its resync
 				;     shows a top view; the tag's way in (Z clear: on to resync)
 	bne resync		; 2/3 (RAM: 5 bus cycles not the cart's, then the tag's read)
@@ -360,7 +366,7 @@ c2	lda l2src-1,x
 	sta L2RAM-1,x
 	dex
 	bne c2
-	lda #$0E		; the Game Boy's white; music: the text's luminance
+	lda #$0E		; music: the text's luminance
 	.if MUS
 	sta COLPF1
 	.else

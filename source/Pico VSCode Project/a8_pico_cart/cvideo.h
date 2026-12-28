@@ -13,7 +13,8 @@
  *            +0      +1      +2      +3 (line k-1)  +4 (k-1)  +5 (k-1)
  *   2600     COLPF0  COLPF1  COLPF2  COLBK          AUDC1     AUDC2      = COLUPF, COLUP0, COLUP1, COLUBK, TIA channels 0, 1
  *   Game Boy COLPF0  COLPF1  AUDC1   AUDC2          AUDC3     AUDC4      = the row's dark and light grey, the level's four voices
- * (the Game Boy's code is 3 - shade: black COLBK, 0, and white COLPF2, $0E, set once by the 6502)
+ * (the Game Boy's code is 3 - shade: black COLBK, 0, set once by the 6502, and white COLPF2: the +0 of the lines beside the picture, whose
+ * own COLPF0 shows nothing: the 6502 takes it in the field's blank lines, the last time in line 0)
  */
 #ifndef __CVIDEO_H__
 #define __CVIDEO_H__
@@ -32,7 +33,7 @@ extern "C" {
 enum { CV_NES, CV_GB, CV_VCS, CV_SMS, CV_A52, CV_MUS };	// the session's machine (the Master System's core: sms/sms.h; music: music.h)
 typedef struct {
 	uint32_t col[CV_ROWS];		// row y's GTIA colours, a byte a code, code 0's the lowest: 2600 COLUBK, COLUPF, COLUP0, COLUP1; Game
-								// Boy black, dark, light, white ($0E000000 | light << 16 | dark << 8). All 0 when a frame starts
+								// Boy black, dark, light, white (white << 24 | light << 16 | dark << 8; one white a picture). All 0 when a frame starts
 	uint8_t *top, *bot;			// the picture to draw into: its two views' starts
 	uint8_t y0, ny;				// its rows (the core sets them: zoom, machine); the display list follows them
 	uint8_t mach;				// VID_M_* | 0x80 once the 6502 has said the machine; 0 during the first frame (taken as NTSC)
@@ -41,7 +42,7 @@ typedef struct {
 	uint8_t key;				// KBCODE & 0x3F of a key newly down since the last frame, else 0xFF
 	uint16_t k;					// sound lines written this frame (the core counts; at most VID_LINES)
 	uint8_t snd[2][VID_LINES] __attribute__((aligned(4)));	// a level a scan line. NES, Game Boy: [0], 0-60. 2600: [0], [1], 0-15 each.
-								// (By words: the Game Boy's sound clears and scales four at a time)
+								// (By words: the Game Boy's sound clears four at a time)
 } cv_t;
 extern cv_t cv;
 static inline uint8_t *cv_row(int y) { return (y < 192 ? cv.top : cv.bot) + NES_AT(y); }

@@ -81,8 +81,8 @@
 // and speed in ns_pad the last pressed key's within 3 frames of it, and kept (none: stick and a step a count, as
 // keys j and 8); z the view, the zoomed one (nes_line2, nes_pack2) and back: every picture whole in the view the presses 5 frames
 // before it or by now leave, a pause's too (key=key the same); x the normal view's blend, the narrow one (nes_narrow: nes_pack3) and back,
-// the same way, no key while zoomed; h the sound's high-pass (nes_hp: 4, and back to 1), the keys' within 3 frames; all three set before
-// the open, as a second session finds them: a game starts in the normal view, its blend nes_pack's, the high-pass at 39 Hz. Once a port's device is its encoder's: every frame at speed 0 the sum of its dx (dy) since then the
+// the same way, no key while zoomed; both set before the open, as a second session finds them: a game starts in the normal view, its
+// blend nes_pack's. Once a port's device is its encoder's: every frame at speed 0 the sum of its dx (dy) since then the
 // model's counts within 1 (no drift, no wrong sign, a reversal too), at speed sp its dx the frame's counts (one
 // more or less: an edge at either end) over 2^sp toward 0, its d-pad their signs (a frame of 2 counts or more: Right, Down for +; Left, Up for -); a CX20's
 // dy 0. Before it the port is a stick: its lines the d-pad (the model scan). The stop: ESC alone (key=esc at FRAMES; any other key= at FRAMES,
@@ -700,13 +700,6 @@ static int view(long f)				// the view the Z and X presses by frame f leave, as 
 		z += set_k[i].code == 0x17, x ^= set_k[i].code == 0x16 && !(z & 1);		// (X: no key while zoomed)
 	return z & 1 ? 2 : x ? 4 : 1;
 }
-static int hpass(long f)			// nes_hp as the H presses by frame f leave it
-{
-	int h = 1;
-	for (int i = 0; i < set_n && set_at + 10 * i <= f; i++)
-		h ^= set_k[i].code == 0x39 ? 5 : 0;
-	return h;
-}
 void nes_sound(int raw)
 {
 	if (!nframes)		// frame 0 full scale, to the checks and the session alike: a game's first frame is silent, vid_fade_in's ramp would never show
@@ -784,8 +777,6 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 		long a = (long)ns_n - st_seq;
 		st_lo = a < st_lo ? a : st_lo, st_hi = a > st_hi ? a : st_hi;
 	}
-	if (nes && !r && nes_hp != hpass(frames - 3) && nes_hp != hpass(frames))
-		err("%s frame %ld: the high-pass %d, the keys' %d or by now %d", who, nframes, nes_hp, hpass(frames - 3), hpass(frames));
 	for (int q = 0; q < 2 && !r; q++) {
 		// set=: each port's device and speed the last key's within 3 frames of it, and kept (none: a stick, a step a count)
 		int d0, s0, d1, s1;
@@ -854,13 +845,13 @@ static void stripes(void)
 // The core's frame: what it gave, noted for the checks (its rows as this side's own model of its keys and the machine has them; both
 // channels' levels, frame 0's full scale); then what the session gives it for the next: the inputs and the pad (frame(), above), a key newly down
 // once, its colours and lines 0, the machine, a picture that no field from the one core 1 plays on shows
-static uint8_t zoom, grey = 2, nkeys;		// Z's, the brightness; the keys it got
+static uint8_t zoom, grey = 4, nkeys;		// Z's, the brightness; the keys it got
 int cv_frame(void)
 {
-	static const uint8_t greys[5][2] = {{2, 6}, {2, 8}, {4, 10}, {6, 10}, {8, 12}};
+	static const uint8_t greys[5][3] = {{2, 4, 6}, {2, 6, 8}, {2, 6, 10}, {4, 8, 12}, {4, 10, 14}};		// (dark, light, white)
 	uint8_t pad[2] = {0};
 	int p = npic & 7, big = cvm == CV_VCS && nframes && mpal, y0 = cvm == CV_GB ? zoom ? 48 : 12 : big ? 0 : 8, ny = cvm == CV_GB ? zoom ? 144 : 216 : big ? 239 : 224;
-	if (cv.y0 != y0 || cv.ny != ny || (cvm == CV_GB && cv.col[y0] != (0x0E000000u | greys[grey][1] << 16 | greys[grey][0] << 8)))
+	if (cv.y0 != y0 || cv.ny != ny || (cvm == CV_GB && cv.col[y0] != (uint32_t)(greys[grey][2] << 24 | greys[grey][1] << 16 | greys[grey][0] << 8)))
 		err("%s frame %ld: %d rows from %d, the first's colours $%08X: %d from %d wanted, brightness %d", who, nframes, cv.ny, cv.y0, cv.col[cv.y0], ny, y0, grey);
 	xc[p].y0 = cv.y0, xc[p].ny = cv.ny;
 	memset(xc[p].col, 0, sizeof xc[p].col);
@@ -1148,8 +1139,8 @@ static void reg_write(int i, uint8_t v)
 	static const uint8_t at[3][6] = {{108, 112, 3, 11, 19, 47}, {108, 112, 3, 13, 23, 55}, {112, 3, 9, 17, 39, 65}};	// a line, with ANTIC's address, 200's
 	int n = FLD & 7, vcs = cvm == CV_VCS, colour = i < (vcs ? 4 : 2);
 	long l = acyc > 104 ? (aline + 1) % LN : aline;
-	uint32_t c = l >= 8 && l < 8 + CV_ROWS ? xc[xpic[n] & 7].col[l - 8] : 0;
-	uint8_t want = colour ? (uint8_t)(c >> (i + 1) % 4 * 8) : 0x10 | (vcs ? xs[i - 4][n][l] : (vid_total[xs[0][n][l]] + i - 2) >> 2);
+	uint32_t c = l >= 8 && l < 8 + CV_ROWS ? xc[xpic[n] & 7].col[l - 8] : 0, w = cvm == CV_GB && !c ? xc[xpic[n] & 7].col[xc[xpic[n] & 7].y0] >> 24 << 8 : c;	// (w: beside the picture the white's)
+	uint8_t want = colour ? (uint8_t)(w >> (i + 1) % 4 * 8) : 0x10 | (vcs ? xs[i - 4][n][l] : (vid_total[xs[0][n][l]] + i - 2) >> 2);
 	if (l != wl) {
 		if (wl >= 0 && (l != (wl + 1) % LN || wm != (wl && wl < LN - 11 ? 0x3F : 0x3C)))
 			err("field %u: line %ld had registers $%02X, then line %ld", FLD, wl, wm, l);
@@ -1158,6 +1149,8 @@ static void reg_write(int i, uint8_t v)
 	if (v != want || wm >> i)
 		err("field %u, line %ld: $%04X gets $%02X, $%02X wanted (registers so far $%02X)", FLD, l, six[cvm][i], v, want, wm);
 	wm |= 1 << i;
+	if (cvm == CV_GB && c && gtia[0x18] != c >> 24)		// (its white isn't a line's: taken in the blank lines before)
+		err("field %u, line %ld: COLPF2 is $%02X, the picture's white $%02X", FLD, l, gtia[0x18], c >> 24);
 	if (line_addr[l] >= 0 ? acyc != at[l == NES_SPLIT ? 2 : dl_f[l] >> 1 & 1][i] : colour && acyc >= 24 && acyc <= 104)
 		err("field %u, line %ld: $%04X written at cycle %ld", FLD, l, six[cvm][i], acyc);
 	if (FLD == fade_seq && l == LN - 1)
@@ -1211,7 +1204,7 @@ static void np_write(uint8_t r, uint8_t v)
 {
 	static const uint8_t regs[14] = {0, 0, 0, 0, 0, 0, 2, 4, 6, 8, 10, 12, 14, 0};	// $D00D-$D01A: GRAFP0-3, GRAFM, COLPM0-3, COLPF0-3, COLBK
 	static const uint8_t cregs[28] = {16, 208, 16, 208, 0x55, 0x55, 0x55, 0x55, 255, 255, 255, 255, 0x55, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0x55, 0x55, 14, 0x55, 0, 1};
-		// cplayer's, set once ($D000-$D01B): four black players, quad, over the border, COLPF2 $0E, COLBK 0, PRIOR 1; $55: not set by it
+		// cplayer's, set once ($D000-$D01B): four black players, quad, over the border, COLPF2 $0E (the Game Boy's: reg_write), COLBK 0, PRIOR 1; $55: not set by it
 	static const uint16_t src[RAW_REGS] = {0xD300, 0xD010, 0xD011, 0xD01F, 0xD20F, 0xD209, 0xD200, 0xD201, 0xD202, 0xD203};	// vpad.h's RAW_*
 	if (cart_rd && (r == VID_REG_IMG || r == VID_REG_FIELD || r == VID_REG_START || (r >= VID_REG_IN && r < VID_REG_IN + RAW_REGS)))
 		err("a cart read right before $D5%02X (the bus cycle before the write) by $%04X", r, op_pc);
@@ -1234,7 +1227,7 @@ static void np_write(uint8_t r, uint8_t v)
 		st_ends += r == VID_REG_FIELD && st_plain, st_n = 0, st_plain = r == VID_REG_FIELD;
 		wsn = 0;
 		for (int i = 0; cvm && i < 28; i++)
-			if (gtia[i] != cregs[i] && cregs[i] != 0x55)
+			if (gtia[i] != cregs[i] && cregs[i] != 0x55 && !(i == 0x18 && cvm == CV_GB))
 				err("field %u: $%04X is $%02X", FLD, 0xD000 + i, gtia[i]);
 		if (r == VID_REG_START)
 			wl = -1;
@@ -1613,7 +1606,7 @@ static int ses_end(int r)
 		return !ok;
 	}
 	snprintf(pd + strlen(pd), sizeof pd - strlen(pd), "; the sticks %ld writes, one a line (%ld field ends of %ld), in the pads of the frame whose "
-		"field is %ld to %ld on; set=%d keys, %ld pictures zoomed, %ld narrow, the high-pass %d; port 1 %s; port 2 %s%s", st_all, st_ends, LN, st_lo, st_hi, set_n, zpics, xpics, nes_hp, et[0], et[1], eok ? "" : " (an encoder NOT checked)");
+		"field is %ld to %ld on; set=%d keys, %ld pictures zoomed, %ld narrow; port 1 %s; port 2 %s%s", st_all, st_ends, LN, st_lo, st_hi, set_n, zpics, xpics, et[0], et[1], eok ? "" : " (an encoder NOT checked)");
 	char hp[64] = "";
 	if (!sms)
 		snprintf(hp, sizeof hp, "the emulator's RAM %ld bytes (%d wanted); ", heap, NES_HEAP);
@@ -1728,7 +1721,7 @@ int main(int argc, char **argv)
 			if (at)
 				e->rev = atol(at + 1);
 		} else if (!strncmp(argv[i], "set=", 4)) {		// j t d 1-8, ^ before one: CONTROL (HRM key table)
-			static const char dg[] = "\x1F\x1E\x1A\x18\x1D\x1B\x33\x35", jtd[] = "jtd", core[] = "z-=lrcsxh";		// (the cores' keys: the design's sections 4, 5)
+			static const char dg[] = "\x1F\x1E\x1A\x18\x1D\x1B\x33\x35", jtd[] = "jtd", core[] = "z-=lrcsx";		// (the cores' keys: the design's sections 4, 5)
 			for (const char *k = argv[i] + 4; *k && set_n < 16; k++) {
 				const char *q = strchr(core, *k);
 				if (*k == '@') {
@@ -1736,7 +1729,7 @@ int main(int argc, char **argv)
 					break;
 				}
 				if (q) {
-					set_k[set_n].code = (uint8_t)"\x17\x0E\x0F\0\x28\x12\x3E\x16\x39"[q - core], set_k[set_n].dev = -1, set_k[set_n++].sp = -1;
+					set_k[set_n].code = (uint8_t)"\x17\x0E\x0F\0\x28\x12\x3E\x16"[q - core], set_k[set_n].dev = -1, set_k[set_n++].sp = -1;
 					continue;
 				}
 				int c = *k == '^' ? (k++, 0x80) : 0;
@@ -1800,7 +1793,7 @@ int main(int argc, char **argv)
 		fpal = gpal;
 		pfirst = mpal ? 8 : 16, prows = mpal ? 239 : 224;		// (NES line y on scan line y + 8: NTSC 8-231, PAL 0-238)
 		core0_open(NULL);			// (vid_session_open's model: the windows, the ring, no field)
-		memset(state, 0xA5, sizeof state), memset(cram, 0xA5, sizeof cram), memset(&cv, 0xA5, sizeof cv), nes_aspect = nes_narrow = 1, nes_hp = 4;	// as a second session finds them: the last one's
+		memset(state, 0xA5, sizeof state), memset(cram, 0xA5, sizeof cram), memset(&cv, 0xA5, sizeof cv), nes_aspect = nes_narrow = 1;	// as a second session finds them: the last one's
 		if (sms)
 			m = sms_open(state, cram, list, (uintptr_t)g, size);
 		if (cvm) {

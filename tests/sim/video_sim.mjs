@@ -657,9 +657,9 @@ const blockWrite = (a, v, c) => {		// (blk: the step's line, its record's: the o
 // written, black where it fetched none, a pixel at a time against the harness's; the levels AUDC1-4 hold. A colour written while the picture
 // shows (cycles 24-103) is an error of its own. cf: the field, till its last line, where the 6502 has already taken core 1 to the next
 const chip = new Uint8Array(0x300), pfb = new Uint8Array(LB), cvRows = new Set();		// GTIA's and POKEY's registers as written ($D000 on); this line's bytes
-// what cplayer sets once: four black players in front, quad width, over the borders; no missile, no GTIA mode; the Game Boy's white
+// what cplayer sets once: four black players in front, quad width, over the borders; no missile, no GTIA mode. (The Game Boy's white is a field's: the pixels say it)
 // (a tune's PRIOR is a line's; its text COLPF1 on COLPF2)
-const ONCE = Object.entries({ 0: 16, 1: 208, 2: 16, 3: 208, 8: 255, 9: 255, 10: 255, 11: 255, 13: 255, 14: 255, 15: 255, 16: 255, 17: 0, 18: 0, 19: 0, 20: 0, 21: 0, ...(MUS ? { 23: 14, 24: 0 } : CV === 'GP' ? { 24: 14, 27: 1 } : { 27: 1 }) });
+const ONCE = Object.entries({ 0: 16, 1: 208, 2: 16, 3: 208, 8: 255, 9: 255, 10: 255, 11: 255, 13: 255, 14: 255, 15: 255, 16: 255, 17: 0, 18: 0, 19: 0, 20: 0, 21: 0, ...(MUS ? { 23: 14, 24: 0 } : { 27: 1 }) });
 let pfc = 0, cf = null, cvLit = 0;		// this line's bytes so far; the pixels compared that aren't black
 const cvLine = () => {
 	if (line < LN - 1) cf = field();

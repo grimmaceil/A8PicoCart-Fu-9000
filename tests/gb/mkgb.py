@@ -128,20 +128,21 @@ def shades(vram, oam, regs, wy, obp):
     return out
 
 
-# a brightness setting's pairs of greys, dark/light in GTIA luminances: its own first, then seven for the made-up lines (the design's table)
+# a brightness setting's white, and its pairs of greys, dark/light in GTIA luminances: its own first, then up to seven for the made-up lines,
+# as many as there are under that white (the design's table)
+WHITE = 6, 8, 10, 12, 14
 GREYS = [[tuple(map(int, p.split('/'))) for p in s.split()] for s in (
-    '2/6 6/10 2/8 4/10 2/10 6/8 4/6 2/4', '2/8 8/10 4/8 10/12 2/10 6/8 6/10 4/6', '4/10 6/12 6/10 4/12 10/12 4/8 6/8 2/4',
-    '6/10 6/12 10/12 4/8 8/10 6/8 4/6 4/10', '8/12 4/8 10/12 6/12 6/8 4/10 4/6 8/10')]
+    '2/4', '2/6 4/6 2/4', '2/6 6/8 4/6 2/8 4/8 2/4', '4/8 6/10 8/10 4/10 6/8 2/6 4/6 2/4', '4/10 6/12 6/10 4/12 10/12 4/8 6/8 2/4')]
 used = set()                                    # (setting, pair) of every made-up line there was
 
 
 def made_up(a, b, t, setting):
     """the luminances of the t-th made-up line, between lines a and b: of the eight pairs the one that costs the fewest squares (here x 5)"""
-    own, kinds, best = (0, *GREYS[setting][0], 14), Counter(tuple(sorted(k)) for k in zip(a, b)), None
+    own, kinds, best = (0, *GREYS[setting][0], WHITE[setting]), Counter(tuple(sorted(k)) for k in zip(a, b)), None
     for greys in GREYS[setting]:
         cost, codes = 0, {}
         for (p, q), n in kinds.items():
-            mean, have = (own[p] + own[q]) // 2, (0, *greys, 14)
+            mean, have = (own[p] + own[q]) // 2, (0, *greys, WHITE[setting])
             lo, hi = max(v for v in have if v <= mean), min(v for v in have if v >= mean)
             near = lo if mean - lo <= hi - mean else hi
             one, two = 5 * (near - mean) ** 2, 5 * ((lo + hi) // 2 - mean) ** 2 + 3 * ((hi - lo) // 2) ** 2
@@ -155,7 +156,7 @@ def made_up(a, b, t, setting):
 
 def pgm(lines, setting, zoom):
     """the picture as it shows: two lines to three rows, the middle one made up; or (Z) the 144 lines alone"""
-    own = (0, *GREYS[setting][0], 14)
+    own = (0, *GREYS[setting][0], WHITE[setting])
     rows = [[own[c] for c in r] for r in lines]
     if not zoom:
         rows = [r for t in range(72) for r in (rows[2 * t], made_up(*lines[2 * t:2 * t + 2], t, setting), rows[2 * t + 1])]
@@ -200,14 +201,17 @@ class Channel:
 
 
 def sound(starts, frames):
-    """the levels of so many frames, 262 each, as a hash. starts: a sample's four channels"""
-    now, h, clock, step = [], 0x811C9DC5, 0, 0
+    """the levels of so many frames, 262 each, as a hash: 30 at rest, a quarter of a level less its running mean (1/64 of the way a sample)
+    3/8 of one, capped. starts: a sample's four channels"""
+    now, h, clock, step, mean = [], 0x811C9DC5, 0, 0, 0
     for n in range(frames * 262):
         if n in starts:
             for new, old in zip(starts[n], now):
                 new.pos = old.pos if new.wave in DUTY else 0        # (a start leaves a square's step where it was)
             now = starts[n]
-        h = (h ^ sum(c.level() for c in now if c.length > 0) + 2 >> 2) * 0x01000193 & 0xFFFFFFFF
+        d = sum(c.level() for c in now if c.length > 0) - (mean >> 6)
+        mean += d
+        h = (h ^ min(max(30 + (d * 3 >> 3), 0), 60)) * 0x01000193 & 0xFFFFFFFF
         clock += 268
         if clock >= 8192 * (step + 1):          # the 512 Hz sequencer: lengths, every fourth step the sweep, every eighth the envelopes
             for c in now:
@@ -460,7 +464,7 @@ def probes(mbc, rom, has=True, before=(), program=(0,)):
 
 Z, DARKER, BRIGHTER = 0x17, 0x0E, 0x0F          # KBCODEs: Z - =
 KEYS = {10: Z, 12: DARKER, 14: Z, 17: Z, 19: Z, 24: DARKER, 25: DARKER, 26: BRIGHTER, 27: BRIGHTER, 28: Z, 29: Z, 36: DARKER, 37: DARKER,
-        38: BRIGHTER, 39: BRIGHTER, 40: BRIGHTER, 41: BRIGHTER, 42: BRIGHTER, 43: DARKER, 44: DARKER, 96: BRIGHTER}
+        38: DARKER, 39: DARKER, 40: BRIGHTER, 41: BRIGHTER, 42: BRIGHTER, 43: BRIGHTER, 44: BRIGHTER, 45: DARKER, 96: BRIGHTER}
 
 
 def functional(name, mbc, kind, code, ram=3, size=0, title=b'', dest=0, home=0, before=()):
@@ -528,7 +532,7 @@ def functional(name, mbc, kind, code, ram=3, size=0, title=b'', dest=0, home=0, 
     # From which frame on each shows. The numbers are read off a run of the core; that each comes a whole frame after the LCD is switched on is
     # the console's, and the frame before each is compared too. From 94 on the processor is locked up: no VBlank handler inverts line 0
     scenes = {0: white, 8: one, 15: one[:77] + white[77:], 16: white, 23: two, 30: white, 34: three, 94: [[3 - c for c in three[0]]] + three[1:]}
-    setting, zoom = 2, False
+    setting, zoom = 4, False
     for f in range(100):
         lines, key = scenes.get(f) or lines, KEYS.get(f)
         if key == Z:
@@ -625,7 +629,7 @@ functional('mbc1', 1, 0x03, 5)
 functional('mbc2', 2, 0x06, 3)
 functional('mbc3', 3, 0x10, 6)
 wave = functional('mbc5', 5, 0x1B, 5)
-assert len(used) == 40, f'made-up lines with every pair of greys: {sorted(used)}'
+assert len(used) == sum(map(len, GREYS)), f'made-up lines with every pair of greys: {sorted(used)}'
 functional('mbc1m', '1m', 0x03, 5)
 functional('huc1', 'huc1', 0xFF, 0, size=1 << 20)       # (the header says 32K, as one homebrew file's does)
 functional('huc3', 'huc3', 0xFE, 0x52, size=2 << 20)    # (... or nothing that means a size)

@@ -753,15 +753,11 @@ __attribute__((noinline)) void NES_RAM(nes_pack3)(const uint16_t px[256], uint8_
 	}
 }
 
-// nes_sound's value to the player's level (nes_video.h); a line's, so in RAM for a session. nes_hp (key H: session.h): the mean's step
-// in 64ths of the way, 1 or 4 (a multiplier: d stays whole in its register, four registers, no push; 22 cycles a sample to 27). m's scale
-// is x 64 at either, so the key moves the corner and the level takes no step
-uint8_t nes_hp = 1;
-
+// nes_sound's value to the player's level (nes_video.h); a line's, so in RAM for a session
 uint8_t NES_RAM(nes_level)(int32_t *m, int raw)
 {
 	int d = raw - (*m >> 6), v = 30 + (d * 5 >> 9);		// (60 / NES_RAW_FULL)
-	*m += d * nes_hp;
+	*m += d;
 	return v < 0 ? 0 : v > 60 ? 60 : v;
 }
 

@@ -5,7 +5,7 @@
 // codes, against the rule written out here and, on 200,000 random lines,
 // the packer before Task B3's word packer; the aspect view's, 256 columns to 128,
 // against its own rule; the narrow view's, key X, against the picture study's
-// model), the sound level and its high-pass's two corners (key H), the iNES check
+// model), the sound level and its high-pass's corner, the iNES check
 // (the boards and their sizes), the boards (Tasks D3-D5: mappers 0, 1, 2, 3,
 // 4, 7, 66 against a model of their wiring, random writes, after each every CPU
 // address of the program's flat view and every tile and PPU address below
@@ -265,49 +265,22 @@ static void pack3_cases(void)
 	CHECK(flag == 0);
 }
 
-// today's nes_level, and with its mean 1/16 of the way a sample as the sound study wrote it (the mean x 16, read >> 4)
-static uint8_t level_ref(int32_t *m, int raw, int sh)
-{
-	int d = raw - (*m >> sh), v = 30 + (d * 5 >> 9);
-	*m += d;
-	return v < 0 ? 0 : v > 60 ? 60 : v;
-}
-
-// the high-pass's two corners (nes_hp, key H): 1, a game's start: today's levels, sample for sample; 4: the study's, the same way. By the
-// step response: a step of a third of the scale, 20 levels, falls as a one-pole's whose mean goes 1/64 of the way a sample (a corner of
-// 15,734 Hz / 64 / 2 pi = 39 Hz) or 4/64 (156 Hz), level for level; half of it is gone after 38 samples, or after 10. The key itself
-// moves no sample: the first after it is the one without it, and from there the mean goes the other corner's way
+// the high-pass's corner by its step response: a step of a third of the scale, 20 levels, falls as a one-pole's whose mean goes 1/64 of the
+// way a sample (15,734 Hz / 64 / 2 pi = 39 Hz), level for level; half of it is gone after 38 samples
 static void hp_cases(void)
 {
-	for (int hp = 1; hp <= 4; hp += 3) {
-		int32_t m = 0, r = 0;
-		int bad = 0, off = 0, over = 0;
-		nes_hp = hp;
-		srand(4);
-		for (int n = 0, raw = 0; n < 200000; n++) {
-			raw = n % 500 ? raw + rand() % 257 - 128 : rand() % 12000 - 3000;		// a walk, a jump now and then: under, on and over the scale
-			bad += nes_level(&m, raw) != level_ref(&r, raw, hp == 1 ? 6 : 4);
-		}
-		CHECK(bad == 0);
-		double mean = 0;
-		m = 0;
-		for (int n = 0; n < 400; n++) {
-			int v = nes_level(&m, 2048), f = 30 + (int)((2048 - mean) * 5 / 512);
-			mean += (2048 - mean) * hp / 64;
-			off += v != f, over += v > 40;
-			CHECK(n || v == 50);
-		}
-		CHECK(off == 0);
-		CHECK(over == (hp == 1 ? 38 : 10));
-		CHECK(nes_level(&m, 2048) == 30);			// gone: the rest
-		m = r = 0;									// the key in mid-step
-		for (int n = 0; n < 8; n++)
-			nes_level(&m, 2048), nes_level(&r, 2048);
-		int d = 2048 - (m >> 6), v = nes_level(&r, 2048);
-		nes_hp ^= 5;
-		CHECK(nes_level(&m, 2048) == v && m - r == (hp == 1 ? 3 : -3) * d);
+	int32_t m = 0;
+	int off = 0, over = 0;
+	double mean = 0;
+	for (int n = 0; n < 400; n++) {
+		int v = nes_level(&m, 2048), f = 30 + (int)((2048 - mean) * 5 / 512);
+		mean += (2048 - mean) / 64;
+		off += v != f, over += v > 40;
+		CHECK(n || v == 50);
 	}
-	nes_hp = 1;
+	CHECK(off == 0);
+	CHECK(over == 38);
+	CHECK(nes_level(&m, 2048) == 30);			// gone: the rest
 }
 
 static void level_cases(void)

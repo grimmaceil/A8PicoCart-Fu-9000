@@ -42,6 +42,7 @@ struct apu {
 	uint8_t sweep, sweep_on;	// channel 1's: steps left, running
 	uint16_t sweep_freq;
 	uint16_t lfsr;
+	int32_t mean;			// of the levels, x 64 (audio_frame)
 };
 
 void audio_init(struct apu *mem);

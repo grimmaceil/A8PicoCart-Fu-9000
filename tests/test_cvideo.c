@@ -77,6 +77,8 @@ static void test_records(const pic_t *p, int lines, bool end)
 			r[4] = p->vcs ? 0x10 + v : 0x10 + v / 4 + (v % 4 > 1);					// AUDC1: TIA channel 0; AUDC3
 			r[5] = p->vcs ? 0x10 + cv.snd[1][k - 1] : 0x10 + v / 4 + (v % 4 > 0);	// AUDC2: channel 1; AUDC4
 		}
+		if (k < lines && !p->vcs && (k - 8 < p->y0 || k - 8 >= p->y0 + p->ny))
+			r[0] = shown(p, p->y0)[3];		// beside the picture COLPF2's, the first row's white: the 6502 takes it there
 		r[7] = k == lines && end ? 0 : 0xA8;
 	}
 	cv_t was = cv;

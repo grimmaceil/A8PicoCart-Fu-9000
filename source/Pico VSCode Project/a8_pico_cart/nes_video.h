@@ -107,8 +107,6 @@ extern uint8_t nes_narrow;			// 1: nes_pack is nes_pack3 (ns_frame: X, the norma
 // 6 -> 0, the others 0). Full scale NES_RAW_FULL (6,144 = 60 levels: x 5 >> 9), louder capped (SMB3 1.2% of samples)
 #define NES_RAW_FULL	6144
 uint8_t nes_level(int32_t *m, int raw);
-extern uint8_t nes_hp;				// 1, or 4: nes_level's mean 4/64 of the way a sample, a high-pass at 156 Hz (ns_frame: H): less of DPCM's
-									// offsets under the cap (Super Mario Bros 3: the sound over rounding and cap 13.4 -> 20.5 dB), less bass
 const char *nes_check(const uint8_t hdr[16], unsigned len);	// the file's first 16 bytes and its size: NULL ok, else the menu's
 									// message (<= 30 characters); the types and their sizes: nes_video.c's nes_types
 

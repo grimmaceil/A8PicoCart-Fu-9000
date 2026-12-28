@@ -32,14 +32,14 @@ int cv_dlist(uint8_t d[NES_DL_MAX], int y0, int ny)
 }
 
 // record k: line k's writes 1-3, line k - 1's 4-6 (cvideo.h's table). Beside the picture every colour is 0, the TIA's black.
-// The Game Boy's black and white, codes 0 and 3, aren't sent: the 6502 set them once. +6, the session's tag (top, bottom), stays
+// The Game Boy's black, code 0, isn't sent (the 6502 set it once); its white, code 3, is in the +0 of the lines beside the picture. +6, the session's tag (top, bottom), stays
 void cv_build_field(vid_field_t *f, int lines, int vcs, bool end)
 {
 	uint8_t *r = f->code, a[4];
 	f->lines = lines;
 	for (int k = 0; k < lines; k++, r += VID_STRIDE) {
 		unsigned y = k - 8;
-		uint32_t c = y - cv.y0 < cv.ny ? cv.col[y] : 0;	// (unsigned: above the picture is far past ny)
+		uint32_t c = y - cv.y0 < cv.ny ? cv.col[y] : vcs ? 0 : cv.col[cv.y0] >> 24 << 8;	// (unsigned: above the picture is far past ny)
 		r[0] = c >> 8, r[1] = c >> 16;
 		if (vcs) {
 			r[2] = c >> 24, r[VID_STRIDE + 3] = c;		// (COLUBK in the low byte)
