@@ -208,13 +208,15 @@ games crash later.
 The window code (`AtrWin` in `A8PicoCart.asm`, at $D500) is 229 bytes plus
 the registers at $D5F0-$D5FF; a VSEROR hook needs ~12 bytes of code and 2
 for the saved vector, and 11 are free. The plan
-([400-800-PORT.md](400-800-PORT.md), "Disk images: the SIO trap and the
-drives"): the Pico writes the routine for each command into the window
+(the record's "Disk images: the SIO trap and the drives" as it stood, "The Pico writes each command's routine":
+[history/400-800-PORT-to-2026-12-27.md](history/400-800-PORT-to-2026-12-27.md#disk-images-the-sio-trap-and-the-drives-lines-780-829);
+the window as it is: [atr-400-800.md](atr-400-800.md#the-window-d500-d5ff)): the Pico writes the routine for each command into the window
 while the 6502 waits, so only a small fixed part stays resident, and the
 copy loop (with a sector checksum) moves out of it. That makes room for the
 VSEROR hook. (Done in `0126e20`; since then the window has 1 byte free,
-$E7, and the hook still needs savings first: [400-800-PORT.md](400-800-PORT.md),
-"Open work".)
+$E7, and the hook still needs savings first: item 10 of the record's old "Open work",
+[history/400-800-PORT-to-2026-12-19.md](history/400-800-PORT-to-2026-12-19.md#open-work). Ali Baba, the disk it
+is for, is shelved since 2026-12-25: [HANDOFF.md](HANDOFF.md#open).)
 
 ## 2026-12-13: BASIC on the 800, and the Altirra column again
 
