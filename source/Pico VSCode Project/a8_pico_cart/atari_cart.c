@@ -211,6 +211,7 @@ uint32_t measured_s_low = 0, measured_s_period = 0;	// raw measurement, for debu
 #define __ram_deferred_func(name)	__attribute__((section(".ram_deferred." __STRING(name)))) name
 
 #include "rom.h"
+#include "runlog.h"
 
 unsigned char __uninitialized_ram(boot_rom)[8192];	// RAM copy of A8PicoCart_rom
 unsigned char __uninitialized_ram(cart_ram)[ARENA_SIZE];	// the arena: every session's places in arena.h (a reset keeps the trace)
@@ -1327,7 +1328,7 @@ static bool __attribute__((noinline)) bank3_cmd_probe(void)
 	cart_d5xx[0x01] = ras_mode;
 	memset(&cart_d5xx[0x02], 0, 40);
 	if (!ras_mode)
-		strcpy((char*)&cart_d5xx[0x02], "RAM: XL/XE, no bank 3 RAM");
+		strcpy((char*)&cart_d5xx[0x02], "RAM: XL/XE, no bank 3 RAM"), runlog_start((char*)&cart_d5xx[0x02]);
 	return ras_mode;
 }
 
@@ -1358,6 +1359,7 @@ static void __attribute__((noinline)) bank3_cmd_report(bool probed)
 	cart_d5xx[0x01] = bank3_verdict;
 	memset(&cart_d5xx[0x02], 0, 40);
 	strcpy((char*)&cart_d5xx[0x02], text);
+	runlog_start(text);
 }
 
 // K's choice (bank3_user_off): Remember stores it with Remember on, when it
@@ -2007,6 +2009,7 @@ void atr400_run(void)
 			if (cas_loaded) {
 				atr_win[A8PicoCart_rom_TapeChainHi] = 0xE4;	// (before the work area changes under a VBI)
 				status = cas_next(&tape, atr_buf, &dbuf, &dbyt, &err_data);
+				run_kept.records++;
 				dstats = 0x40;
 				over_us = cas_over(&tape) ? now_us + TAPE_OVER_US : 0;
 			}
@@ -2465,6 +2468,8 @@ void __no_inline_not_in_flash_func(hardfault_report)(const uint32_t *frame)
 	sio_hw->gpio_oe_clr = DATA_GPIO_MASK;
 	if (diag_in_menu)
 		diag_reboot(DIAG_FAULT, frame[6]);	// the stacked PC
+	run_kept.core = sio_hw->cpuid + 1;		// (for /CART.LOG, after the cart's button)
+	run_kept.pc = frame[6];
 	if (vid_active)
 		video_fault_paint();
 	while (1) ;		// as the SDK's handler: this core stops
@@ -2891,6 +2896,8 @@ void atari_cart_main()
 	ov_load(setup);
 	measure_bus_timing(power_on ? MEASURE_SETTLE_MS : 0);
 	right_slot_release();
+	// how the run before ended, for /CART.LOG
+	runlog_boot(diag ? (diag & ~DIAG_MAGIC_MASK) == DIAG_FAULT ? RUN_FAULT : RUN_STALL : button ? RUN_BUTTON : RUN_POWER, diag_pc, cmd_last4 & 0xFF);
 
 	// All of the cart's own set-up before the menu is served, so the menu's
 	// first command finds nothing heavy left to do: with RD5 high from
@@ -3020,8 +3027,10 @@ void atari_cart_main()
 			{	// file/search result; with cart_pick a row of a type list: its type, the file in path (load_file)
 				uint8_t type = cart_pick ? entry[n].filename[0] : 0;
 				cart_pick = false;
-				if (!type)
+				if (!type) {
 					entry_path(path, sizeof path, curPath, &entry[n]);	// (a search result's folder, or the current one)
+					runlog_open(path);
+				}
 				if (is_disk_file(entry[n].filename))	// (a type's one-byte name is none of these)
 				{	// a disk image: ATR or XFD: the menu then sends CART_CMD_MOUNT_ATR_400 (the SIO
 					// trap, on every machine), which mounts the drive list, or
@@ -3238,6 +3247,7 @@ void atari_cart_main()
 				cart_d5xx[0x01] = RESUME_NO_CART;
 			else {
 				strcpy(path, remember_item);
+				runlog_open(path);
 				if (remember_kind == REMEMBER_DISKS && !is_cas_file(path)) {	// (a CAS remembered as a disk by an older build: as an XEX now)
 					cart_d5xx[0x01] = 3;
 					cartType = CART_TYPE_ATR;
@@ -3435,12 +3445,14 @@ void atari_cart_main()
 			else if (cartType == CART_TYPE_VIDEO) {
 				diag_in_menu = false;
 				video_run();		// (comes back: the menu next)
+				runlog_end(vid_seq, vid_underruns);
 				diag_in_menu = true;
 				cartType = CART_TYPE_NONE;
 			}
 			else if (cartType == CART_TYPE_GAME) {
 				diag_in_menu = false;
 				not_saved = !game_run();	// (comes back: the menu next)
+				runlog_end(vid_seq, vid_underruns);
 				diag_in_menu = true;
 				cartType = CART_TYPE_NONE;
 			}

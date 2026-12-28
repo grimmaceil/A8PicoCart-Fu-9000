@@ -127,7 +127,8 @@ them, gaps, other files and a folder with a print file's name, 9999
 there, a file in the folder's place, a full volume, and `/PRINTER.TXT` and
 existing files untouched. Of `save.c` (`test_save`), a console game's `.SAV`, on such a volume with every disk write
 counted: no file, saved, read back, only looked at (no write), one byte changed, no battery, a longer file's tail, a shorter file, names, and a full drive
-(a new save leaves nothing, a shorter one stays as it was, a whole one is written). And of `reader.c` (`test_reader`, branch `printer-reader`), the text
+(a new save leaves nothing, a shorter one stays as it was, a whole one is written). Of `runlog.c` (`test_runlog`), `/CART.LOG`: every way a run ends as its
+line, 100 of the longest paths (never over 4,096 bytes, the newest always the last), a full drive, no drive. And of `reader.c` (`test_reader`, branch `printer-reader`), the text
 reader's rows: the line ends (LF, CR, CR LF, `$9B`, mixed, blank lines,
 none at the end), every byte's screen code in ASCII and in ATASCII, how
 the kind is decided, UTF-8 and the byte order mark, tabs, the wrap (at a
@@ -656,7 +657,7 @@ a text; nothing of a real tune): 23 runs, every key in one of them, and 6 contro
 too): only those lines, a field's at most, and one VID_START more are let off; `ctl=strict` lets nothing off.
 
 Saves (`saved=`): made-up games that fill their cartridge's RAM, `save.gb`, `save.sms`, `save.nes` (with `NES_ROM=`), `nosave.gb` and `full.gb` (a full drive); the
-`.SAV` is then read out of the Pico's flash through the drive's map and FAT, and the menu's next READ_CUR_DIR must be its list or the message.
+`.SAV` is then read out of the Pico's flash through the drive's map and FAT, and the menu's next READ_CUR_DIR must be its list or the message. In each of these runs `/CART.LOG` must hold the game's path and the session's end.
 
 All of it at once: `tests/sim/video_run.sh [FIELDS] UF2` (97 runs with all the games given, 80 with none of the user's; `CONTROLS=1` with
 its 47 controls, 41 without a NES game). A `VIDEO_IMGS` folder from before the music needs `mk` once more. On the bench: `LIST=FILE` writes the runs to a file instead, for `bench.py video --runs FILE`,

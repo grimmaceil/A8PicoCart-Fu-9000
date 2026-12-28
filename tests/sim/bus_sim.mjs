@@ -821,7 +821,7 @@ if (searchOpt && !engine) {
 	cmdN(0x06, 1, 40000);
 	if (searchOpt === 'searchtest=ctl') rd(0x01, 0, 'GET_LONG_NAME 1: none (a control)');
 	else { rd(0x01, LONG_NAME.length, 'GET_LONG_NAME 1: length'); text(0x02, LONG_NAME + '\0', 'GET_LONG_NAME 1: name'); }
-	cmdN(0x00, 1, 4000);
+	cmdN(0x00, 1, 20000);
 	rd(0x01, 3, 'OPEN_ITEM 1: a disk image');
 	command(0x24);
 	rd(0x01, 0, 'MOUNT_ATR_400 status');
@@ -831,7 +831,7 @@ if (searchOpt && !engine) {
 	rd(0x01, 1, 'ADD_DRIVE 0: list changed');
 	rd(0x02, 1, 'ADD_DRIVE 0: drives');
 	entry(0, 'DISK1.ATR', 'D1:', 'result 0 in the list');
-	cmdN(0x00, 0, 4000);
+	cmdN(0x00, 0, 20000);
 	rd(0x01, 3, 'OPEN_ITEM 0: a disk image');
 	command(0x24);
 	rd(0x01, 0, 'MOUNT_ATR_400 (the list) status');
@@ -856,7 +856,7 @@ if (opts.includes('drivetest') && !engine) {
 	};
 	const mounted = (paths) => add({ addr: 0x0600, region: 'ram', rw: 1, action: () => mountedProblem(paths) });
 	const mount = (n, paths, what) => {
-		cmdN(0x00, n, 4000);
+		cmdN(0x00, n, 20000);
 		rd(0x01, 3, `${what}: OPEN_ITEM says a disk image`);
 		command(0x24);
 		rd(0x01, 0, `${what}: MOUNT_ATR_400 status`);
@@ -1303,7 +1303,7 @@ if (rOpt && !engine) {
 		TAGS.forEach((tag, i) => entry(i, TEN[i].slice(1), tag, `entry ${i}`));
 		entry(10, 'DISK11.ATR', '', 'entry 10: not in the list');
 		// RETURN on any of them mounts all ten
-		cmdN(0x00, 10, 4000); rd(0x01, 3, 'OPEN_ITEM says a disk image');
+		cmdN(0x00, 10, 20000); rd(0x01, 3, 'OPEN_ITEM says a disk image');
 		command(0x24, 40000); rd(0x01, 0, 'MOUNT_ATR_400 status');
 		mounted(TEN);
 		writes(12, 1, { kind: K_DISKS, item: '/DISK11.ATR', drives: TEN }, 'the list started');
@@ -1399,7 +1399,7 @@ if (rOpt && !engine) {
 		cmdN(0x00, 2, 40000); rd(0x01, 1, 'OPEN_ITEM on the remembered cartridge');
 		noWrites('the same item started from the menu');
 		readDir(3, 'the folder again');	// (a loaded file is where the directory was, in cart_ram)
-		cmdN(0x00, 0, 4000); rd(0x01, 3, 'OPEN_ITEM on a disk image');
+		cmdN(0x00, 0, 20000); rd(0x01, 3, 'OPEN_ITEM on a disk image');
 		command(0x24, 40000); rd(0x01, 0, 'MOUNT_ATR_400 status');
 		writes(1, 1, { seq: 2, kind: K_DISKS, item: '/GAMES/DISK1.ATR' }, 'another item started');
 	} else if (name === 'write') {
@@ -3212,7 +3212,7 @@ if (bigOpt && !engine) {
 const probeOptEarly = opts.some((x) => x.startsWith('ramprobe='));
 let flashHooks = null, bigLogText = null;
 // (disktest diskwrite: a disk's sector is written: the flash writes are done here)
-if ((probeOptEarly || LOCKSTEP || opts.includes('diskwrite')) && fsOpt && mapPath) flashHooks = { erase: symbolAt('flash_range_erase') & ~1, program: symbolAt('flash_range_program') & ~1, fwrite: symbolAt('f_write') & ~1, erased: 0, programmed: 0 };
+if (fsOpt && mapPath) flashHooks = { erase: symbolAt('flash_range_erase') & ~1, program: symbolAt('flash_range_program') & ~1, fwrite: symbolAt('f_write') & ~1, erased: 0, programmed: 0 };
 
 /*
  tapetest - with fs=flashfs-f.img (run_tests.sh: ALPHA.CAR, PROT.ATX,
@@ -3256,19 +3256,19 @@ if (tapeOpt && !engine) {
 	cmdN(0x02, 1); text(MARGIN, 'D1:\0', 'entry 1 in the list: margin');
 	drive(0x08, 0, 1, 0, 'REMOVE_DRIVE');
 	// the ATX alone, as D1:
-	cmdN(0x00, 1, 4000);
+	cmdN(0x00, 1, 20000);
 	rd(0x01, 3, 'OPEN_ITEM on the ATX: a disk image');
 	command(0x24);
 	rd(0x01, 0, 'MOUNT_ATR_400 with the ATX');
 	drives(1, 'the ATX mounted');
 	// a turbo tape and one with no boot file: refused at the open, with their messages
-	cmdN(0x00, 4, 4000);
+	cmdN(0x00, 4, 20000);
 	rd(0x01, 4, 'OPEN_ITEM on TURBO.CAS: refused');
 	text(0x02, 'CAS file has turbo data\0', 'its message');
-	cmdN(0x00, 5, 4000);
+	cmdN(0x00, 5, 20000);
 	rd(0x01, 4, 'OPEN_ITEM on VOID.CAS: refused');
 	text(0x02, 'CAS boot record 1 is bad\0', 'its message');
-	cmdN(0x00, 3, 4000);
+	cmdN(0x00, 3, 20000);
 	rd(0x01, 8, 'OPEN_ITEM on TAPE.CAS: a tape');
 	drives(0, 'the tape open');
 	add({ addr: 0xd5df, region: 'cctl', rw: 0, data: 0xff });	// ACTIVATE_CART
@@ -3358,7 +3358,7 @@ if (opts.includes('disktest') && !engine) {
 	rd(0x01, 0, 'READ_CUR_DIR status');
 	rd(0x02, 11, 'READ_CUR_DIR entries');
 	for (let i = 0; i < 10; i++) { cmdN(0x07, i, 40000); rd(0x01, 1, `ADD_DRIVE ${i}`); }
-	cmdN(0x00, 0, 4000);
+	cmdN(0x00, 0, 20000);
 	rd(0x01, 3, 'OPEN_ITEM: a disk image');
 	command(0x24, 40000);
 	rd(0x01, 0, 'MOUNT_ATR_400 status');
@@ -3412,9 +3412,11 @@ if (opts.includes('disktest') && !engine) {
 		for (let u = 2; u <= 4; u++) sio(u, 0x52, 16, GO, opts.includes('d2moves') ? (d1 + u - 2) % 10 + 1 : u, `pass ${pass}: D${u}:`);
 	}
 	if (dw) {
-		let programmed = 0;
+		let programmed = 0, struck = 0;
 		const act = (action) => add({ addr: 0x0600, region: 'ram', rw: 1, action });
-		const records = () => Buffer.from(mcu.flash.subarray(0xf0000, 0xf0010)).toString('hex');
+		// the journal's records struck out so far (8 bytes of 0 each), -1: the next one isn't erased. Before this: the log's, at OPEN_ITEM
+		const records = () => { let n = 0; const at = (v) => mcu.flash.subarray(0xf0000 + 8 * n, 0xf0008 + 8 * n).every((b) => b === v); while (at(0)) n++; return at(0xff) ? n : -1; };
+		act(() => { programmed = flashHooks.programmed; struck = records(); return struck < 0 ? 'the journal is not whole before the write' : null; });
 		for (const cmd of [0x50, 0x57]) {
 			// (the 6502's part: the command; its data, $EE and 127 zeros, and their sum; AW_GO = 0, the data is in)
 			act(() => { const buf = sramAt('atr_buf'); mcu.sram.fill(0, buf, buf + 128); mcu.sram[buf] = mcu.sram[buf + 128] = 0xee; return null; });
@@ -3424,7 +3426,7 @@ if (opts.includes('disktest') && !engine) {
 				const n = flashHooks.programmed - programmed;
 				programmed += n;
 				if (cmd === 0x57) return n ? `the same bytes again: ${n} bytes programmed, want none` : null;
-				return n && records() === '00'.repeat(8) + 'ff'.repeat(8) ? null : `a sector written: ${n} bytes programmed, the journal's first two records ${records()}, want one struck out`;
+				return n && records() === struck + 1 ? null : `a sector written: ${n} bytes programmed, the journal's records struck out ${struck} -> ${records()}, want one more`;
 			});
 		}
 		sio(1, 0x52, 21, GO, 1, "D1:'s sector 21");
@@ -3859,7 +3861,7 @@ if (opts.includes('badcmd') || opts.includes('badcmd=atr')) {
 	if (opts.includes('badcmd=atr')) {
 		command(0x01);
 		add({ addr: 0xd500, region: 'cctl', rw: 0, data: 4 });
-		command(0x00, 4000);
+		command(0x00, 20000);
 		add({ addr: 0xd501, region: 'cctl', rw: 1, expect: 3, what: 'OPEN_ITEM 4 says a disk image' });
 	}
 	command(0xff, 4000);

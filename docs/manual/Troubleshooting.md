@@ -101,7 +101,8 @@ No message, but no BASIC on a 400/800 or a 1200XL: see `/BASIC-ROM` in
 
 ## Reporting a problem
 
-Say which Atari (400, 800, XL, XE; its RAM), what you started, what the
-screen showed, and add a photo of the menu after one `?` and after a second ([what they
-show](The-Menu.md)). Issues:
+Say which Atari (400, 800, XL, XE; its RAM), what you started and what the
+screen showed. **Add the file `CART.LOG`** from the cart's drive (connect the cart to a PC by USB; the menu doesn't show it): plain text, 4 KB
+at most, with what was started, how it ended and what the cart measured, nothing else. A version before v0.4.2.6 has none: then a photo of the menu after one `?` and after
+a second ([what they show](The-Menu.md)). Issues:
 https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues

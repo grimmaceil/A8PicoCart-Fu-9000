@@ -140,7 +140,7 @@
  *   saved=B:F[:L]      (a made-up game that fills its battery RAM: mkgb.py's save.gb) after the session the drive's root has the game's
  *                      name with .SAV: B bytes, byte i F + i + (i >> 8), L in all (default B) with $EE behind B; and the menu's
  *                      READ_CUR_DIR answers as ever. saved=none: nothing was written to flash. saved=full: its answer is "Drive full: game
- *                      not saved", the next one the folder, and no .SAV. The flash's erases and programs are done at the SDK's calls
+ *                      not saved", the next one the folder, and no .SAV. In all three /CART.LOG has the file and the session's end. The flash's erases and programs are done at the SDK's calls
  *   button=F[:L[:C]]   the cart's button at frame F (from the player's start),
  *   hold=MS            line L, cycle C: the Pico held in reset MS ms (default
  *                      150), every cart read meanwhile a random byte (the bus
@@ -1038,6 +1038,7 @@ function* atari() {
 		ans = yield 0xd501;
 	}
 	if (ans !== 6) fatal(`OPEN_ITEM answered ${ans}, want 6 (the video player)${ans === 4 ? ': ' + String.fromCharCode(...mcu.sram.subarray(S.cart_d5xx + 2, S.cart_d5xx + 34)).replace(/\0.*/, '') : ''}`);
+	flashed0 = flashed;
 	yield wr(0xd5df, 0xff);														// ACTIVATE_CART
 	for (let n = 0; ; n++) { if ((yield 0xd5fc) === 0x41 && (yield 0xd5fd) === 0x38) break; if (n > 20000) fatal("the reboot stub's 'A8' at $D5FC never came"); }		// (the Atari reboots: its stub waits for 'A8')
 	const beam = () => { vid = true; bc = 200 * 114; line = 200; col = 0; setKeys(); };
@@ -1051,12 +1052,15 @@ function* atari() {
 function* play(pc, reset) {		// the player (from the OS, after RESET), then the menu
 	yield* cpu(pc, reset);
 	vid = false; menuBack = true;
+	flashed -= flashed0;		// (the session's own: the log's at OPEN_ITEM not in it)
+	const saves = flashed;
 	// the menu is served again (the player's stub waited for $11 at $D500): its ROM at $A000, each byte checked; then 1,000
 	// cycles not the cart's (core 1's reset long past: D0-D7 must stay inputs)
 	for (let i = 0; i < 20; i++) yield IDLE;
 	for (let o = 0; o < 24; o++) { want = rom[o]; yield 0xa000 + o; }
 	menuK = gk;
 	for (let i = 0; i < 1000; i++) yield IDLE;
+	if (SAVED) { yield* command(0x31); if (!XL) yield* command(0x32); }		// RAM_PROBE, RAM_REPORT (no probe here): the line in /CART.LOG
 	for (let n = 0; SAVED && n < 2; n++) {		// the menu's first READ_CUR_DIR shows a message, then it asks again
 		yield* command(0x01);
 		const bad = yield 0xd501;
@@ -1064,6 +1068,7 @@ function* play(pc, reset) {		// the player (from the OS, after RESET), then the 
 		for (let a = 0xd502, c; bad && (c = yield a); a++) s += String.fromCharCode(c);
 		if (s !== (SAVED === 'full' && !n ? 'Drive full: game not saved' : '')) err(`READ_CUR_DIR ${n + 1} after the session: $D501 ${bad}, "${s}"`);
 	}
+	flashed = saves;
 }
 gen = atari();
 pend = gen.next().value;
@@ -1186,7 +1191,7 @@ const maxNanos = +opt('maxms', 3000) * 1e6;
 let doneAt = 0, stopFrame = -1, lastFrame = -1, error = null, ready = 0;
 const pads = { idle: 0, key: [0, 0] };		// a .NES: the emulator's pads ORed before the key, and in its frames
 const frAt = NES && symbolAt(CV ? 'cv_frame' : 'nes_frame') + 0x20000000;
-let calls = 0, lastPc = 0, flashed = 0;
+let calls = 0, lastPc = 0, flashed = 0, flashed0 = 0;
 const er = symbolAt('flash_range_erase') + 0x20000000, pr = symbolAt('flash_range_program') + 0x20000000;		// (rp2040js writes no flash: done at these calls)
 try {
 	while (sim.clock.nanos + tOff < maxNanos && !(doneAt && sim.clock.nanos + tOff > doneAt + 4 * T)) {		// (4 cycles past the 6502's last)
@@ -1203,7 +1208,7 @@ try {
 			const pc = mcu.core.PC & ~1;
 			calls += lastPc === frAt && pc === frAt + 2, lastPc = pc;
 		}
-		if (btn.state === 2 || (SAVED && quit)) {		// flash erases and programs of the second Pico's start, of a save: done here at their SDK calls
+		if (btn.state === 2 || !vid || quit) {		// flash erases and programs out of a session (the log's at OPEN_ITEM, a save's, the second Pico's start): done here at their SDK calls
 			const pc = mcu.core.PC & ~1, r = mcu.core.registers;
 			flashed += (pc === er || pc === pr) && !btn.state;
 			if (pc === er) { mcu.flash.fill(0xff, r[0], r[0] + r[1]); mcu.core.PC = mcu.core.LR & ~1; }
@@ -1341,7 +1346,10 @@ if (SAVED) {
 	const bad = f ? f.findIndex((v, i) => v !== (i < B ? F + i + (i >> 8) & 255 : 0xee)) : -1;
 	if (SAVED === 'none' ? f || flashed : SAVED === 'full' ? f : !f || f.length !== L || bad >= 0 || !flashed)
 		notes.push(`saved=${SAVED}: ${f ? `${f.length} bytes, the first ${f[0]}${bad >= 0 ? `, byte ${bad} is ${f[bad]}` : ''}` : 'no file'}, ${flashed} flash calls`);
-	ev.push(`the save: ${f ? `${f.length} bytes` : 'no file'}, ${flashed} erases and programs`);
+	// /CART.LOG: the file at OPEN_ITEM, then the machine and the session's end
+	const log = (driveFile('CART    LOG') ?? '').toString('latin1'), want = new RegExp(`^  /${clipPath.split(/[\\/]/).pop().toUpperCase().replace('.', '\\.')}\\r\\nv\\S+ ${XL ? 'X' : 'R'}\\d+/\\d+ s\\d+ \\| RAM:? [^|]+ \\| ESC, \\d+ fields, 0 late\\r\\n$`);
+	if (!want.test(log)) notes.push(`/CART.LOG: ${JSON.stringify(log)}`);
+	ev.push(`the save: ${f ? `${f.length} bytes` : 'no file'}, ${flashed} erases and programs; /CART.LOG ${JSON.stringify(log)}`);
 }
 const TN = MUS ? 'tune' : CV === 'GP' ? 'GB' : CV ? 'A26' : SMS ? 'SMS' : 'NES';
 for (const n of notes) if (OWN && OWN.test(n) && !own++) ownFirst = n;

@@ -224,6 +224,8 @@ gcc -O1 -w -I"$FW/fatfs" -o "$OUT/test_prn_files" "$OUT/test_prn_files.o" "$OUT/
 "$OUT/test_prn_files"
 gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" -I"$FW/fatfs" "$HERE/test_save.c" "$FW/save.c" "$FW/remember.c" "$OUT/ff.o" "$OUT/ffunicode.o" -o "$OUT/test_save"
 "$OUT/test_save"
+gcc -std=c11 -O1 -DA8_VERSION=\"v0\" -Wall -Wextra -Werror -I"$FW" -I"$FW/fatfs" "$HERE/test_runlog.c" "$FW/runlog.c" "$OUT/ff.o" "$OUT/ffunicode.o" -o "$OUT/test_runlog"
+"$OUT/test_runlog"
 # ATX (VAPI) images: the parser and the turning disk, on a made-up protected
 # disk (tests/mkatx.py: duplicates, a missing sector, a CRC error, weak data)
 python3 "$HERE/mkatx.py" "$OUT/prot.atx"
