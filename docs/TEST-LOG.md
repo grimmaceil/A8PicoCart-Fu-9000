@@ -19,6 +19,22 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.4.2.6: battery saves, a softer Game Boy white, a short log
+
+**A test build, on no cart yet.** Commit `1b11efe`, md5 `ca93c7089292b99fcd23722c4775fdaa`. It holds v0.4.2.4 and v0.4.2.5, which went on no cart: one round of the gates for all three.
+
+| Build | md5 | What is new |
+|---|---|---|
+| v0.4.2.4, `31f8761` | `78328052` | the Game Boy's `-` `=` tone the white down, black stays; its sound round the middle; key `H` out (the user's answers on v0.4.2.2) |
+| v0.4.2.5, `65a3682` | `ea40e5f6` | [battery saves](superpowers/specs/2026-12-28-game-saves-design.md) for the NES, the Game Boy and the Master System |
+| v0.4.2.6, `1b11efe` | `ca93c708` | [the short log](superpowers/specs/2026-12-28-short-log-design.md), `/CART.LOG` |
+
+- **Static**, each build against the one before: 35 `same` and 1 `literals` (`emulate_video`) of 36, no DIFF; `critical_path` as before (`emulate_a52` 37, `emulate_a52_ras` 77); `ram_only`, `stack_room` (core 0's deepest path is still the flash reset's, 7,712 bytes of 7,936), `check_private` pass.
+- **A save through a power cut** (`test_power_cut`): 562 places to cut on a used drive, 1,074 in a journal record, 272 in the repair: the drive whole at each, 24 other files untouched, the save's every sector the old or the new.
+- **Unit suites and the consoles' sessions on v0.4.2.5** (debianai): all seven suites rc 0; 40 of 40 sessions as expected, 0 underruns; the five save games' `.SAV` read out of the simulated flash.
+- **On v0.4.2.6:** @@GATES@@
+- **Only the machines can show:** how dark each step of `-` looks on a TV; how long the screen stays black at `ESC` after a save; the wait at RETURN on a file (the log's write, about 0.1 s, INFERRED).
+
 ## v0.4.2.3: the NES's halted triangle
 
 **A test build, on cart 2 since 2026-12-28 16:00** (the user: "Flash attached"; its 283 files the same after it). Commit `121f9cb`, md5 `1c9600ddc51034cc5f78a12913105d08`. It is v0.4.2.2 with one change in the firmware (`de9645a`): at a note's end the NES's triangle holds the step it stopped at, as the chip does (NESdev, APU), where every build so far gave 0, a drop of 13.2 levels of 60 at the mean, now 0.27; at periods 0 and 1 it gives the wave's mean. 24 bytes more of flash. The video suite compares a NES game's sound since `2ce701d`.

@@ -229,6 +229,7 @@ since v0.3.23 and 800XL (v0.3.34): 0 underruns, a frame 3.2 ms on average (Game 
   isn't edited; `cplayer.asm` on the 6502 writes six registers a line. One
   console frame a field, one field ahead. A game is read in place from the
   flash, sector by sector through a list.
+- **Saves:** `FW/save.c`/`.h`, `NAME.SAV` ([the design](superpowers/specs/2026-12-28-game-saves-design.md)); **the log:** `FW/runlog.c`/`.h`, `/CART.LOG` ([the design](superpowers/specs/2026-12-28-short-log-design.md)).
 - **Where:** `FW/session.c`/`.h` (the session of all the consoles: open,
   the field loop, pause, `ESC`, the time file), `FW/cvideo.c`/`.h` (what the
   two share, and what a core gives and gets: `cv_row`, `cv_frame`, `cv.key`),

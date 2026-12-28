@@ -7,9 +7,9 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-27** as `main`, tag and release `v0.4.2`, on the user's word. **Since then about 80 commits, none pushed**, 38 of them in `source\`: [why](#first-what-the-last-session-left-open) |
 | The release | **v0.4.2**, firmware commit `55f266f`, UF2 `firmware/a8_pico_cart-v0.4.2-b8a18492.uf2` (md5 `b8a1849274ac7b50867f17c13af701df`): Atari 5200 games, the start with 16K, the loader's screen. It is v0.4.1.5 but for its name (2,588 of the 2,589 input sections the same size, the other is the name). The one before: tag `v0.4.1` |
-| The test build | **v0.4.2.3**, commit `121f9cb`, md5 `1c9600ddc51034cc5f78a12913105d08`, on cart 2: v0.4.2.2 with the NES's halted triangle. **On cart 3: v0.4.2.2**, commit `65affdf`, md5 `d4e0ece1c22b0b7209766c233149d6da`, since 2026-12-28: v0.4.2.1 with [clearer sound and a sharper NES picture on a key](superpowers/specs/2026-12-28-nes-sound-picture-design.md). Under it **v0.4.2.1**, commit `57a9c7f`, md5 `ae045467a9908c7b771ced77290d6e74`: v0.4.2 with [the review's nine faults mended and what nothing reaches taken out](superpowers/specs/2026-12-27-review-mends-design.md), 7,304 bytes smaller. Both as `a8_pico_cart-VERSION-MD5.*` in `Documents\A8PicoCart-builds` |
+| The test build | **v0.4.2.6 waits for a yes to be flashed**: commit `1b11efe`, md5 `ca93c7089292b99fcd23722c4775fdaa`, with the Game Boy's softer white (v0.4.2.4), battery saves (v0.4.2.5) and the short log: [its record](TEST-LOG.md#v0426-battery-saves-a-softer-game-boy-white-a-short-log). On the carts: **v0.4.2.3**, commit `121f9cb`, md5 `1c9600ddc51034cc5f78a12913105d08`, on cart 2: v0.4.2.2 with the NES's halted triangle. **On cart 3: v0.4.2.2**, commit `65affdf`, md5 `d4e0ece1c22b0b7209766c233149d6da`, since 2026-12-28: v0.4.2.1 with [clearer sound and a sharper NES picture on a key](superpowers/specs/2026-12-28-nes-sound-picture-design.md). Under it **v0.4.2.1**, commit `57a9c7f`, md5 `ae045467a9908c7b771ced77290d6e74`: v0.4.2 with [the review's nine faults mended and what nothing reaches taken out](superpowers/specs/2026-12-27-review-mends-design.md), 7,304 bytes smaller. Both as `a8_pico_cart-VERSION-MD5.*` in `Documents\A8PicoCart-builds` |
 | Tested | **On the user's Atari: the 5200 games (v0.4.1.3, 2026-12-26), the 800 with 16K (v0.4.1.5, 2026-12-27: "it works with only 16kb now"): settled.** **v0.4.2 itself, on carts 2 and 3: "v0.4.2 is good", "All 5200 games work", on the 800 with 16K and the 800XL (the user, 2026-12-27): settled.** v0.4.1 and v0.4: settled. v0.4.2.1: RESET works (cart 2, 2026-12-28): [its record](TEST-LOG.md#v0421-the-reviews-nine-mends-what-can-go). The suites: [TEST-LOG.md](TEST-LOG.md) |
-| Next | **[Where the next session starts](#first-what-the-last-session-left-open)**: the user's ears on v0.4.2.3 (the triangle), then v0.4.2.4 (what they chose on v0.4.2.2). Then [game saves](#1-game-saves-v043), whose design waits for their yes, with [the short log](#2-a-short-log-in-every-release-from-the-next-on). [What the push left](#the-push) |
+| Next | **[Where the next session starts](#first-what-the-last-session-left-open)**: v0.4.2.6 on a cart, on the user's yes, and what they see. [What the push left](#the-push) |
 
 ## First: what the last session left open
 
@@ -17,9 +17,13 @@
 
 **Where the next session starts.**
 
-1. **v0.4.2.2 heard and seen on a TV (the user, 2026-12-28):** "nes sounds better": the level table and the mean stay. `H` "sounds no different on a tv": the key goes, 39 Hz stays. `X`: "sharp is good for some games and smooth is better for scrolling": the key stays, a game starts smooth. The Game Boy: no difference noticed, "gb looks great on the tv". **To build, as v0.4.2.4:** `H` and `nes_hp` out (code, tests, controls); the Game Boy's level centred as `nes_level` does it (with the table a volume-1 note can vanish); `X` in the manual.
-2. **v0.4.2.3 is on cart 2 since 2026-12-28 16:00: ask how the bass sounds** (no thump at a note's end in a NES game: Super Mario Bros 3, Contra). [Its record](TEST-LOG.md#v0423-the-ness-halted-triangle); scripts and results in `.superpowers/mend042/v0423/` (`go.sh` runs all four gates). The video suite now compares a NES game's sound; its list in `.superpowers/fw042/runs.txt` has no NES game, `nes.sh` makes and runs those. Flash with `.superpowers/tools-2026-12-24/flash3.ps1` (the cart by its volume serial, its files copied first).
-3. The documents for what stays: six lines still say the four voices are added evenly (the table stays: now to be mended); the manual gets `X`.
+1. **Ask for the flash of v0.4.2.6** (`Documents\A8PicoCart-builds\a8_pico_cart-v0.4.2.6-ca93c708.uf2`; `.superpowers/tools-2026-12-24/flash3.ps1`, the cart by its volume serial, its files copied first). What the user looks for:
+   - **A Game Boy game, `-` four times, then `=`:** the white comes down in steps, black stays black (their words of 2026-12-28: "tone down the screen or the white maybe leave black as black and compress the shades from the white end"). Which step do they like? It could be the start's.
+   - **A game with a battery** (Zelda, Kirby's Adventure, Pokemon): save in the game, `ESC`, start it again: the save is there. How long is the screen black at `ESC`? The game's folder has `NAME.SAV` on USB.
+   - **RETURN on a file:** is the wait longer than before? (`/CART.LOG`'s write.)
+2. **The bass of v0.4.2.3** (cart 2 since 2026-12-28 16:00): no thump at a note's end in Super Mario Bros 3 or Contra? No report yet; v0.4.2.6 has it too.
+3. Cart 2 has 6 KB free: a first save there says `Drive full: game not saved`. `\BIGTEST` (530 KB) is the user's to delete.
+
 
 **How v0.4.2.1 was decided** (it ran on cart 2 for a morning; v0.4.2.2 holds all of it). Asked which of [the review's faults](superpowers/specs/2026-12-27-review-findings.md) to mend and how, the user said (2026-12-27): "Use your best judgement all the work is laid out". So the session chose (each "call" in [the design](superpowers/specs/2026-12-27-review-mends-design.md) is theirs to overturn; the list is under [the questions](#questions-for-the-user)), built it by [the plan](superpowers/plans/2026-12-27-review-mends.md) and proved it without a cart: [the record](TEST-LOG.md#v0421-the-reviews-nine-mends-what-can-go). Two results were not as planned, both looked into and harmless: one more of the scan's 852 runs changed (Joust: the same writes, loaded another way), and the menu's time before a game moved by microseconds (three commits, found by a bisect). A fault found later is bisected in the simulation, not on a machine: the set-ups stay (question 10).
 
@@ -48,22 +52,14 @@ The manual's menu pictures come from the real menu program in Altirra: `.superpo
 
 ## The next release
 
-In the user's order. Test builds are v0.4.2.N until they call one good. **First v0.4.2.4 and the user's word on it** ([above](#first-what-the-last-session-left-open)); what follows is built on it.
+In the user's order. Test builds are v0.4.2.N until they call one good. **First v0.4.2.6 and the user's word on it** ([above](#first-what-the-last-session-left-open)); what follows is built on it.
 
-### 1. Game saves (v0.4.3)
+### 1. Game saves, and a short log: built (v0.4.2.6)
 
-**Game saves** for the NES, the Game Boy and the Master System (the user, 2026-12-24: "for all the consoles except 2600"): `NAME.SAV` beside
-the game, read at the start, written at `ESC` once core 1 is stopped. [The design](superpowers/specs/2026-12-28-game-saves-design.md) is written, nothing is built: question 14.
+[Battery saves](superpowers/specs/2026-12-28-game-saves-design.md) (the user, 2026-12-28: "Well saves only happen when someone uses it so up to them how to use the space. Put saves in other emulators too.") and
+[the short log](superpowers/specs/2026-12-28-short-log-design.md), `/CART.LOG` (the user, 2026-12-26: "releases should keep short logs in future release versions"). Both wait for a cart. The work's scripts: `.superpowers/mend043/` (`v0426/go.sh` runs all four gates).
 
-### 2. A short log, in every release from the next on
-
-The user, 2026-12-26, on what to ask someone who reports a bug: "releases should keep short logs in future release versions". v0.4.1 and v0.4.2 write none, so a report on it is
-a photo of the menu after `?` and after a second. Not v0.4's seven files and no trace back (16,580 bytes of the arena): **one file, `/LOG.TXT`, at most 4K, then it starts over; one line a menu
-start.** The line: a running number, the version, `R` or `X`, the bus measurement, the sample point, the RAM (v0.4's `timing_log`, `git show v0.4:"source/Pico VSCode Project/a8_pico_cart/timing_log.c"`), and
-what ran before it: the file's name and type, how it ended (`ESC`, the button, power), a console's fields and underruns, a tape's records, a fault's core and pc. That needs a few bytes kept
-over the button. Written in the menu only, never while something runs. The manual's "Reporting a problem" then asks for that one file.
-
-### 3. Atari 5200 games: what is left
+### 2. Atari 5200 games: what is left
 
 **In v0.4.2, done**: [the design](superpowers/specs/2026-12-26-atari5200-design.md), [how it works](DEVELOPMENT.md#atari-5200-games), [the record](TEST-LOG.md#v042-atari-5200-games-a-start-with-16k), the study in `.superpowers/sdd/2026-12-25-a5200/`. Left:
 
@@ -127,7 +123,7 @@ Saved up while they are away; ask them together when they are at the PC.
 11. The push ([above](#first-what-the-last-session-left-open)): wait until v0.4.2.1 is tested, or pick the documents that hold for v0.4.2 onto a branch from `origin/main` and push that, with the release page's text?
 12. The eight `tests\sim\node_modules` junctions serve nothing since K8 (the simulators import from `vendor/` only): may they go (`rmdir` only)?
 13. **Answered, 2026-12-28: "Yes build it."** The sound and the picture go into test build v0.4.2.2: [the design](superpowers/specs/2026-12-28-nes-sound-picture-design.md). The session's picks the user did not overturn: the dot stays until seen (6), serial `F` tests the real clock (8, in v0.4.2.2), K9 left (9), the set-ups stay until v0.4.2.1 has run on the machines (10), one push when the build is called good (11). The junctions (12) wait for a plain yes.
-14. Game saves, asked 2026-12-28. The user: "I was mor inclined to just support the existing cart saves", "Don't freeze a machine to flash": the battery RAM only, no frozen machine, which is [the design](superpowers/specs/2026-12-28-game-saves-design.md). Explained to them again (`ESC` writes it, the power switch loses it); their go to build is asked.
+14. **Answered, 2026-12-28:** game saves: "Well saves only happen when someone uses it so up to them how to use the space. Put saves in other emulators too." Built.
 
 **Answered by the session on the user's word** ("Use your best judgement all the work is laid out", 2026-12-27), the old questions 5 to 7; each call is theirs to overturn:
 
@@ -197,7 +193,7 @@ and Remember since 2026-12-01.
   Programs with a disk loader of their own (Ali Baba, Ballblazer v1): probably not fixable by the trap; a real SIO disk on the spare pins would be the way.
 - **XEX files and cassettes are read from flash, no buffer** (2026-12-24): so since v0.3.14 and v0.3.34.
 - **A push needs the user's word, each time**, and only what they have tested goes out.
-- **Releases keep a short log** (2026-12-26; before it, 2026-12-25, all logs were to go, and v0.4.1 and v0.4.2 have none): [what it holds](#2-a-short-log-in-every-release-from-the-next-on).
+- **Releases keep a short log** (2026-12-26; before it, 2026-12-25, all logs were to go, and v0.4.1 and v0.4.2 have none): [what it holds](#1-game-saves-and-a-short-log-built-v0426).
 - **Music (2026-12-25):** all popular 8- and 16-bit formats, the computers' first; **no 68000 on the cart**, only the sound chip is emulated (SNDH by the PC
   converter). **The sixth picture is a surprise: never tell or show the user what it is.**
 - **Ask before every flash**, each time (the pause of 2026-12-27 ended on 2026-12-28 with "flash the cart"); never leave a script waiting for the cart. The
