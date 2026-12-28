@@ -292,7 +292,7 @@ machines, 997 runs for v0.3.8), the real firmware on both simulated cores
 playing clips on an NTSC, a PAL and both mixed machines, with controls
 that must each fail for their own reason (`tests/sim/video_sim.mjs`), and
 the 6502 player on the MiSTer core's logic in GHDL, NTSC and PAL
-(`tests/ghdl`). [docs/TEST-LOG.md](docs/TEST-LOG.md).
+(`tests/ghdl`). [The rows of those days](docs/history/TEST-LOG-to-2026-12-25.md).
 
 **Since v0.3, on the same two machines** (2026-12-19 to 2026-12-23):
 

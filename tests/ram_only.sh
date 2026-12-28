@@ -3,7 +3,7 @@
 # normal setup (bigcart.c's bc_* functions: the preflight and the engine run
 # with the flash at clk_sys/2): they must be in RAM and must not call or read
 # flash, or the Pico hangs or runs garbage with the SSI off its normal setup
-# (as USB 'F' did once: docs/TEST-LOG.md, `370fd65`). In the build's
+# (as USB 'F' did once: docs/history/TEST-LOG-to-2026-12-25.md, `370fd65`). In the build's
 # disassembly, for every bc_* function in RAM, and for the list below, which
 # must all be in RAM: every bl goes to RAM, and not to a linker veneer (one
 # placed in RAM may jump on to flash); a blx (a call through a register)

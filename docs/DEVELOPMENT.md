@@ -3,7 +3,7 @@
 How to build the firmware and the menu ROM, run the tests, and flash a cart. What each
 test checks, in detail: [../tests/README.md](../tests/README.md). Where the project stands:
 [HANDOFF.md](HANDOFF.md). How the parts work and what the hardware taught:
-[400-800-PORT.md](400-800-PORT.md). Every build's result: [TEST-LOG.md](TEST-LOG.md).
+[400-800-PORT.md](400-800-PORT.md). Every build's result: [TEST-LOG.md](TEST-LOG.md) (to v0.3.35: [history](history/TEST-LOG-to-2026-12-25.md)).
 
 ## What you need
 
@@ -212,7 +212,7 @@ How to play them: [manual/Console-Games.md](manual/Console-Games.md).
   `superpowers/plans/2026-12-21-ram-then-nes-cartridges.md` (a done note on
   each task), their designs in `superpowers/specs/`, the hand-off
   [SESSION-2026-12-21-NES.md](history/SESSION-2026-12-21-NES.md), every build's
-  result in [TEST-LOG.md](TEST-LOG.md) (the `v0.0.x` rows: A8PicoNES's,
+  result in [the test log to 2026-12-25](history/TEST-LOG-to-2026-12-25.md) (the `v0.0.x` rows: A8PicoNES's,
   merged in v0.3.22).
 
 ## Game Boy and Atari 2600 games

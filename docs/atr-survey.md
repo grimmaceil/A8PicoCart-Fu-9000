@@ -226,7 +226,7 @@ So the disks that need BASIC run on the 800:
 
 - **#02 and #03 Alice in Wonderland: work on the 800 with BASIC on**,
   heavily tested on the user's hardware (both disks, auto-flip to disk 2
-  and back, the save game, a start by Remember; [TEST-LOG.md](TEST-LOG.md),
+  and back, the save game, a start by Remember; [the test log of then](history/TEST-LOG-to-2026-12-25.md),
   2026-11-28 on, and with the 800's bank 3). The disk 1 image tested is the
   user's (md5 `f7adf707`, written by the game's saves); the survey's
   `573fceeb` copy is gone.

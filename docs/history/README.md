@@ -22,3 +22,6 @@ What was true when it was written, newest first. Nothing here is current: that i
 
 [The record's old "Now", "Status" and "Open work"](400-800-PORT-to-2026-12-19.md): v0.2 to
 v0.3.9, the log of 2026-12-01 and the branch map.
+
+[The test log to 2026-12-25](TEST-LOG-to-2026-12-25.md): every build's row from 2026-11-27 to v0.3.35, the NES
+version's v0.0.x among them.
