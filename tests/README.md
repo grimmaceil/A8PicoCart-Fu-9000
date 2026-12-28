@@ -11,8 +11,11 @@ Build first: `./build.sh` (Linux/WSL, Pico SDK 1.5.1) puts `build/a8_pico_cart.u
 |---|---|
 | Unit tests on the PC | [run_tests.sh](#unit-tests-run_testssh) |
 | Videos and the consoles' games on a simulated Atari | [vsim](#the-video-player-on-a-simulated-atari-videovsimc), [the real UF2](#the-video-player-on-the-real-firmware-simvideo_simmjs) |
+| The NES's emulator on the PC | [`nes/test_*.cpp`](#the-video-player-on-the-real-firmware-simvideo_simmjs) |
 | The Game Boy's and the 2600's cores | [cores](#the-game-boys-and-the-2600s-cores-coresrunsh) |
+| The Atari 5200's session, the pads | [`test_a52.c`, `test_vpad.c`](#the-game-boys-and-the-2600s-cores-coresrunsh) |
 | The Master System's core and its Z80 | [sms](#the-master-systems-core-smsrun_smssh) |
+| The music's cores, its session and its pictures | [music](#the-musics-cores-musicrun_sh) |
 | The real UF2 on simulated buses, and on USB | [sim](#bus-simulation-simrun_allsh), [USB](#on-usb-simusb_simmjs-in-simrun_allsh) |
 | The 6502's side in Altirra | [altirra](#the-atr-mode-in-altirra-altirrarun_allpy) |
 | All of these on other machines | [the bench](#the-bench-benchpy) |
@@ -197,6 +200,9 @@ Pico starts with (`printer_start`, `printer_keep_t`): after a power-on the
 record's (on, without one) whatever RAM holds, after any other reset what
 RAM kept, and the record's again if RAM holds zeros, ones, another magic or
 a value that is neither "on" nor "off".
+The type picked from the type list (the record's byte 15, v0.3.5): a round trip for every kind with types 0-255 in
+steps of 15, nonzero for a cartridge only, the CRC right; a record from before it reads 0; Remember off writes 0;
+another type for the same file is a new write, the same type none.
 And of `flash_fs.c` (`test_flash_fs.c`), the flash layer under the USB
 drive: the real file built in on a fake 16 MB flash at the Pico's address
 (erase: all ones; program: bits only go from 1 to 0; a program onto bytes
@@ -270,6 +276,26 @@ bytes that changed places only the second); and the counters' line for
 the menu (`Big42 m7 s1 l2 t3 r12 b5021`: missed, stale, late, tight,
 retried (bytes driven after their read was started again), $D5xx accesses; nothing without the magic; five digits each and
 40 characters at most, the worst counters first).
+
+And of `bigcart.h` (`test_bigcart.c`): the cartridges, all served from flash by the one engine (`bc800.S`'s lookup) on
+both machines. The types' table (the CAR numbers that are ours, each once, with its file's sectors; the images for
+`$8000` only; no message over the menu's 30 characters); the preflight's sums (the same in one piece or many, one wrong
+bit changes the first, two bytes that changed places only the second); the layout (the buffer, core 1's view, the switch
+table, 257 views of 40 words, the work area, the pieces: 68,928 bytes, bank 3's RAM right after them; the load's sector
+list, 2 bytes a sector, over the buffer and core 1's view alone). **Every type's views** as `bc8_build` makes them, three
+ways (a 400/800's, one with bank 3's RAM, an XL/XE's: no bank 3, no `$9FFC` patch), from a file with and without a
+header whose sectors lie scattered over a made-up flash: every state's bytes against a model of the cartridge written
+apart from the descriptions (from the rules of upstream's loops and atari800's `cart.txt`); a 0 at `$9FFC` patched on a
+400/800, the image's own byte on an XL/XE; Bounty Bob's pieces within their room. The control: a description with one
+rule changed (Williams with a bank bit inverted) must show as wrong bytes. **A file by its bytes** (`test_pick`; the
+design: `docs/superpowers/specs/2026-12-18-cart-type-pick-design.md`): the CAR header's rule on made-up headers of every
+type (the checksum not looked at; the size off by one, each of bytes 0-6 wrong, or a type the cart hasn't got: no
+header); the guess for each size; the groups, by an oracle from the engine's settings that proves every `as` link and
+that none is missing; the types a headerless file of each size may be on a 400/800, on an 800 with a right-slot
+cartridge and on an XL/XE (the guess first, the rest in the table's order, each once), and the menu's lines for them (a
+group's lines together; with `Atari 2600` 16 at most, rows 6-21), all 13 sizes' by hand; the refusals; the names (36
+characters at most, plain ASCII, the CAR number last as ` (N)`, each once). `test_start`: where each type has its start
+block in the file, by hand, and which six bytes are one. `test_vcs`: the sizes that put `Atari 2600` on the list.
 
 And the video player's (`video.c`, `inflate.c`, `vplayer.h`; see
 [the design](../docs/superpowers/specs/2026-11-29-video-player-design.md)).
@@ -729,6 +755,8 @@ Task D5's is `NES_SMB3` (Super Mario Bros 3 (U) (PRG 1), 393,232,
 core: every latch 0-255 to the line its handler's bank switch shows from,
 the level (left without `$E000`: entered again at once), I, `CLI`, `PLP`,
 `RTI`, and `$E000` taking a waiting one back.
+`nes/test_rmw.cpp` (made-up files too) runs the twelve read-modify-write instructions on a mapper's register through
+that core: MMC1 takes the first of the two writes, the old value (and a reset from the second), UxROM the new.
 `nes/boards.h` is a model of the other boards, each written from its NESdev
 page: `test_nes.c` holds the engine's views to it under random writes until
 every bank of a full-size file has been seen, and `nes/test_boards.cpp` runs
@@ -792,6 +820,10 @@ the core.
   `host`: without the M0+.
 - **`test_a52.c`**: the Atari 5200's session with a made-up game: sizes and the `.CAR` header, the game's colours in the field's
   stream, a button, a key, ESC's way out (`a52shim/`: the card and the wait stood in for).
+- **`test_vpad.c`**: `vpad.c`, the pads of every console's session: the record's ten registers, as the 6502 writes them,
+  to both ports' pads; a core's map; the session's keys; a trak-ball's and a driving controller's counts into the
+  d-pad, the setting keys; a Joy2B+'s second button on a pot line (228 is a button down only on a line that read
+  below it before).
 - **`test_cvideo.c`**: what the two share: the four display lists and the
   record of every scan line, against bytes written out by hand.
 - **`test_cplayer.py`**: the 6502's side, `cplayer.h`'s own bytes cycle by
@@ -845,6 +877,28 @@ anything made from one is in the repository; games are named by their CRC-32.
 
 What this can't show: core 1 beside it, and the session. Those are `vsim`'s
 `source=sms` and `sim/video_sim.mjs`, above.
+
+## The music's cores: `music/run_*.sh`
+
+In `run_tests.sh`; Linux/WSL, gcc, the Arm tools, Python 3 and Node. No tune nor anything made from one is in the
+repository: the test files are made up by scripts, and what needs real tunes or a reference player takes them from
+`MUS_DIR` and prints `SKIP` without it. Each script's head has its parts and what each must show.
+
+- **`test_music.c`**: `music.c`, the session's part on core 0, with a made-up core and made-up pictures over the
+  firmware's own FatFs on a volume in memory: the levels, the names, the folder's order, the changes of tune, PAL.
+- **`test_vis.c`**: `vis.c`, the pictures: each with each palette on NTSC and PAL over 600 fields of a made-up mix:
+  every row written and nothing beside them, three flashes a second at most, the state within its room.
+- **A script a core:** `run_trk.sh` (MOD, MED, S3M, XM, IT, AHX and Hively, beside libxmp and Hively Tracker),
+  `run_mos.sh` (SID, SAP, NSF), `run_mod6.sh` (the Atari trackers' files, beside ASAP's converter), `run_gbs.sh`,
+  `run_ay.sh` (VGM, VGZ; YM, VTX, PT3, AY, KSS), `run_spc.sh` (beside snes_spc) and `run_mp3.sh` (beside minimp3).
+  Their parts, where a core has them: `made` (made-up files' tones within 1 Hz at their times, on an NTSC and a PAL
+  Atari; the texts, the songs, the refusals), `bad` and `cut` (files that lie, are cut short or have bytes changed, under
+  the address and undefined sanitizers: refused or played, nothing written outside), `same` (the outputs beside a
+  reference player's or the study's prototype's). Not in `run_tests.sh`: `SCRIPT arm`, the Pico alone (Cortex-M0+
+  code at 250 MHz over a flash at 62.5: a tune's average and longest field and the stack; a field over its time fails).
+
+A tune as the cart plays it, field by field (`music/run.sh`), and its session on a simulated Atari: "Music" under
+[`video_sim.mjs`](#the-video-player-on-the-real-firmware-simvideo_simmjs).
 
 ## The bench: `bench.py`
 
@@ -1145,6 +1199,11 @@ writes, and answers the menu's `$D5DF` command handshake.
   $40 with it on, `pdrv`'s 1 (the offsets from the boot ROM's routines'
   table, checked against the two `CMP #` there). With the two values
   swapped both runs fail
+- the search (`fs=flashfs-s.img searchtest`, both buses; the image, made by `run_tests.sh`: ALPHA.CAR, and GAMES/ with
+  PACMAN.CAR, DISK1.ATR and a disk with a long name): SEARCH "disk" from the root gives two results, both in /GAMES,
+  DISK1.ATR first; GET_LONG_NAME of the long one reads its whole name in /GAMES; RETURN on it with an empty drive list
+  mounts `/GAMES/LONGNA~1.ATR`; ADD_DRIVE of DISK1.ATR puts `/GAMES/DISK1.ATR` in the list, `D1:` by its name; "zzz"
+  finds none. The control `searchtest=ctl` (the long name expected missing, as if looked for in the root) must fail
 - (branch `menu-disks`) ten disks (`fs=sim/flashfs-m.img`: eleven small disk images, built by
   `run_tests.sh`). `rtest=tenwrite`, on both buses: Remember on, then
   ADD_DRIVE on ten entries (each is written to flash with the list so far,
@@ -1245,6 +1304,11 @@ writes, and answers the menu's `$D5DF` command handshake.
   nothing started, nothing written (a build that starts the first allowed
   type instead, OSS 16K 034M, fails). Controls that
   must fail.
+  `pick=T` picks type T's line from the list (OPEN_ITEM of its group's first line): 15 and 40 for a 16K, 53 (Low bank
+  8K) for an 8K `.BIN`, 8 (Williams) for a 64K. The controls by name: `nolist` (the image expected to open at once),
+  `pickmark` (every `$D501` mark expected 0), `pickcar` (the CAR numbers' order expected), `nostart` (the size's guess
+  expected first whatever the file's bytes), `bcas=T` (the script's model type T whatever was picked) and `pickrec=0`
+  (no type expected in Remember's record)
 - (branch `bigcart1`) carts over 128K (`fs=sim/flashfs-big.img bigcart=30|31|32|42|61|64|75`; the
   image has seven made-up CARs of those types (8 MB), made by `run_tests.sh`, each payload
   byte a function of its place, so no cartridge of anyone's is needed). The
@@ -1254,6 +1318,23 @@ writes, and answers the menu's `$D5DF` command handshake.
   times the divider and 13 cycles; `bcbad`: a wrong bit now and then at the
   fast divider). Then the menu's READ_CUR_DIR and OPEN_ITEM on the CAR, as
   RETURN does:
+  - on both buses the one engine (`bc800.S`): OPEN_ITEM answers 1 after the preflight at the fast divider, ACTIVATE
+    starts the engine, and its two cores are held against `cartModel`, a model of the cartridge in JavaScript: the
+    power-on view from the buffer, the type's own switches, the cart off and on, 4K banks, Bounty Bob's bank reads;
+    on a 400/800 bus the `$9FFC` patch, on an XL/XE's the image's own byte. Every other type the same way
+    (`bigcart=<type> famfs fs=flashfs-fam.img`; the image, made by `run_tests.sh`: a CAR of every type up to 128K and
+    of the larger ones that came later, F01.CAR to F111.CAR, and four files without a header: `bigcart=rom16`,
+    `rom32`, `rom64`, `rom128`). Bounty Bob's script (type 18) switches as the game does, by writes too (`STA $8FF6`
+    .. `STA $9FF9` from the game's table at $A001, each with its `RTS`), then reads the 4K just switched a few cycles on; and
+    400 switches right after cycles that aren't the cart's (the game's `LDA $9FF9` run from RAM), so that the
+    buffer's fill is at every kind of step there. `b3on` sets bank 3 on for the launch (its RAM read and written
+    under the cartridge and while it is off); `oscold` plays the 400/800 OS's cold start on the cartridge's side
+    cycle for cycle after ACTIVATE (the RAM-or-ROM test of $BFFC, the RAM sizing at its real time, $9FFC, the init
+    vector, a copy loop run from the cartridge); `c1delay=<us>` holds the second core that long at its entry (a real
+    one's reset and start are not instant); `launchprobe launchby=<cycles>` reports when $BFFC is first answered
+    right after ACTIVATE; `ref4=r|w` (with `oscold b3on`) puts a cycle of ANTIC's at $8000-$9FFF, a read or one with
+    R/W low, before each cycle of the cold start's copy loop in turn: bank 3's RAM answers or takes it, and every
+    read of the cartridge after it is still right;
   - the preflight must read exactly the image's bytes that aren't kept in
     RAM at divider 2 (139,792 of 256K; 926,720 of 1 MB), four times
     (`BIGCART_PREFLIGHT_PASSES`), with no flash code
@@ -1390,6 +1471,13 @@ writes, and answers the menu's `$D5DF` command handshake.
   the bus timing scan's map after the cart's button (`Big42 s1 r22 l3 t4
   b55` as first built; now `Big42 m6 s1 l3 t4 r22 b55`), and after a power-on the map must be the usual `XL/XE: PHI2
   timing, no scan`
+- an XEX from flash (`fs=flashfs-x.img bigcart=xex`, both buses; the image, made by `run_tests.sh`: BIGXEX.XEX alone,
+  135,468 bytes, its last page part of one): the cartridge harness with the feed's loop as core 0's code and
+  `xex_ahead` as core 1's, whose reads through the cached window fill the cache model a word a miss. OPEN_ITEM's
+  preflight and answer (2, the size), ACTIVATE, then the loader's pages as it reads them (each page's bytes in a
+  burst, RAM cycles between): every byte the file's, core 0's every load a cache hit, none while core 1's read holds
+  the XIP port. `xexpages=N`: so many pages (6); `xexall`: all 530; with `b3on` on a 400/800 bus too. The controls
+  `xexjump` (page 2, then 7: never read ahead) and `cachemiss` (every read a miss) must fail
 - the 800's slower CCTL decode (`cctl=ns`) and an Atari clock that starts
   late or settles (`clockstart=ms`, `wobble=ms`), or never starts
 - power-up: RD5 rises first thing in `main()` (`rd5by=ms`) and stays high
@@ -1455,6 +1543,14 @@ analogue effects or flash timing; it can't emulate flash writes (only
 `usb_sim.mjs` below does the firmware's writes itself); and it only knows
 the bus timing you give it. A bus where CCTL settled with the address
 passed here while a real 800 hung, until `cctl=` existed.
+
+**The replay:** `bus_sim.mjs ... replay=TRACE` plays a cycle trace of the diag repo's Atari simulator (`tools/sim.py
+--cycles --cycletrace FILE`; `sim/trace.mjs` reads it) to the firmware in place of a script, cycle by cycle, with no
+feedback: the Atari's cycles are the trace's whatever the cart drives. Every read of the cartridge's must have the
+trace's byte on D0-D7 in the check window, no other cycle be driven, RD4 and RD5 be as the cartridge holds them. The
+menu ROM from power-on (`reset=por`, to its first `$D5DF` write, which the firmware must have taken), or a cartridge
+(`bigcart=T bcimg=FILE coldstart=HEX`, from the OS's cold start on). The control `replaypoke=CLOCK` flips the trace's
+byte at that clock and must fail. By hand, not in a suite: the options are in `bus_sim.mjs`, at "replay=".
 
 **The lockstep** (from the `cosim` branch, merged for v0.3.19):
 `bus_sim.mjs ... lockstep` is driven by the diag repo's `tools/sim.py
@@ -1548,6 +1644,14 @@ address byte), the code area's sum; ANTIC shows eight lines of the current
 bank's pattern. docs/400-800-PORT.md, "Our own test cartridges", has the
 screen. `--spoil 31:1b:9234` flips one bit, for a control.
 
+A good run: `PASS` counts up (about 5 s a pass for 256K, 18 s for 1 MB, 35 s for 2 MB), and `ERRORS`, `WRONG BANK` and
+`BAD SUM` stay 0000:
+
+      BIG CART BANK TEST    CAR TYPE 42
+      PASS 0003   BANK 5A
+      ERRORS 0000  FIRST BANK -- AT ----
+      WRONG BANK 0000   BAD SUM 0000
+
 `--rand` makes the random-access test instead, `BIGRAND<type>.CAR`
 (`bigtest/bigrand.asm`): 256 rounds a pass from a seed shown on the
 screen, each a random bank, that bank's own generated routine (about 1700
@@ -1562,6 +1666,10 @@ the firmware's engines in the bus simulation, and that run failing with
 own cartridge emulation until each has done 10 passes with its three
 error counts 0: a check of the test (the images, the routines, what the
 program expects) on an emulated 800, with nothing of the firmware in it.
+About 8 s a pass for every type. With `--rand`, `--types` takes 45 types: the seven over 128K, and Williams, Express,
+Diamond, SpartaDOS X, Atarimax 128K, Turbosoft, Atrax, MegaCart 32K-128K, SIC!, XEGS and switchable XEGS 32K-1 MB, XEGS
+64K's banks 8-15, Flash MegaCart 4 MB and the J(atari)Carts. Not OSS, Bounty Bob, Microcalc, Phoenix, Blizzard and the
+images without banks: the test's banks are 8K or 16K, switched to a number.
 
 `--off` makes `BIGOFF<type>.CAR` (`bigtest/bigoff.asm`; 16K banks switched
 by a written byte: 63, 27-32, 64): what sf2 (Street Fighter II, CAR 63)
@@ -2017,6 +2125,11 @@ at power-on with the cart as the RAM at $8000 (RAMSIZ $A0; $40 on a 16K
   (type 3); ESC, B and the stick's left on the list's first row must bring
   the folder back, the highlight on its first entry, the directory read
   again without UP_DIR, with nothing started. Each on OS-B and the XL OS.
+  The model's picks are lines, a line a type, a group's lines under one bar (`run_altirra.bigcart_groups` reads
+  `bigcart.h`'s `as`): with the 16K file's list (`PICK_16K`: 2, 26, 40, 15, 3, 45, 105 and `Atari 2600`) the bar must
+  cover rows 6-7, after down row 8 alone, and after down and up rows 6-7 again, where RETURN starts the guess;
+  `Atari 2600`, the last line, is barred alone, and RETURN on it starts type 200. Besides the control below, a model
+  that marks no line (the bar one row) must fail.
   The control, a model that lists the guess second, must fail. With the
   new menu ROM the "menu stick left" cases (the stick's left on a list's
   first entry) still pass;
@@ -2212,6 +2325,12 @@ identical to Altirra's 810 on both machines; RAM 0.19% and 0.20% apart
 (the title's animation); the title on screen; without the timing the
 loader jams (a KIL at $09B6, its "copy" branch). Replayed through `atx.c`:
 all 147 the same.
+
+`altirra/launchdl.py` (by hand; `--rom build/rom/A8PicoCart.rom [--os OSB.rom] [--car IMAGE.car]`): a cartridge's start
+from the real menu ROM on an 800 with OS rev. B, with bank 3 under it and without. The menu must turn ANTIC's display
+list DMA off itself in scan lines 8-23 before the cold start, so that ANTIC repeats a blank line and not the menu's JVB
+as a jump ([../docs/cart-survey.md](../docs/cart-survey.md), "v0.2.20"), and the cartridge's display list must run; it
+reports the scan line and cycle of the cartridge's own write to DMACTL. Altirra doesn't show the lost display itself.
 
 Altirra runs minimised, in portable mode with its own settings file, and is
 stopped if an error box appears. `build/rom/A8PicoCart.rom` and `.lab` come
