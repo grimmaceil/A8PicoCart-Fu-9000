@@ -16,7 +16,6 @@
 #include "diskio.h"
 #include "fatfs_disk.h"
 
-#include <stdio.h>
 #include "pico/stdlib.h"
 #include "hardware/flash.h"
 
@@ -50,7 +49,6 @@ void create_fatfs_disk()
     BYTE work[FF_MAX_SS]; /* Work area (larger is better for processing time) */
 
     /* Format the default drive with default parameters */
-    printf("making fatfs\n");
     res = f_mkfs("", 0, work, sizeof work);
     f_mount(&fs, "", 0);
     f_setlabel("A8-PICOCART");
@@ -88,10 +86,8 @@ uint32_t fatfs_disk_write(const uint8_t* buff, uint32_t sector, uint32_t count)
         if (!flash_fs_write_FAT_sector(sector + i, buff + (i*SECTOR_SIZE)))
             return RES_ERROR;   // no free flash slot (a drive of the old size: flash_fs.c); USB: a write error
         // verify
-        if (!flash_fs_verify_FAT_sector(sector + i, buff + (i*SECTOR_SIZE))) {
-            printf("VERIFY ERROR!");
+        if (!flash_fs_verify_FAT_sector(sector + i, buff + (i*SECTOR_SIZE)))
             return RES_ERROR;
-        }
     }
     return RES_OK;
 }

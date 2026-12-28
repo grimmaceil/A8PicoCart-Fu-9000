@@ -172,10 +172,8 @@ int flash_fs_mount()
 
     map_dirty = 0;
     memcpy(&fs_map, IN_FLASH(HW_FLASH_STORAGE_BASE), sizeof fs_map);
-    if (memcmp(fs_map.header, MAGIC_8_BYTES, 8) != 0) {
-        printf("mountFlashFS() - magic bytes not found\n");
+    if (memcmp(fs_map.header, MAGIC_8_BYTES, 8) != 0)
         return 1;
-    }
     init_used_bitmap();
     return 0;
 }
@@ -185,7 +183,6 @@ int flash_fs_mount()
 // files with their bytes gone, nor a header with no volume, which nothing would format
 void flash_fs_create()
 {
-    printf("flash_fs_create()\n");
     memset(&fs_map, 0, sizeof(fs_map));
     flash_replace(0, &fs_map);
     map_dirty = 0x7FFE;

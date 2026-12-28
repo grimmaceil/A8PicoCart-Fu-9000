@@ -78,9 +78,6 @@ int main(void)
     create_fatfs_disk();
   cart_files_init();
 
-  stdio_init_all();   // for serial output, via printf()
-  printf("Start up\n");  
-
   // init device stack on configured roothub port. First TinyUSB's .bss, which lies in the arena (memmap_custom.ld's
   // .usb_bss: an Atari boot's RAM, not crt0's .bss), zeroed; then TinyUSB's RAM code (its
   // interrupt, the endpoints) and the flash test's (F, T), USB's set in the menu's slot (atari_cart.h's ov_load): for
@@ -107,13 +104,11 @@ int main(void)
 // Invoked when device is mounted
 void tud_mount_cb(void)
 {
-  printf("Device mounted\n"); 	// (the drive has been since main(): a mount here lost what a sync was still to come for)
 }
 
 // Invoked when device is unmounted
 void tud_umount_cb(void)
 {
-  printf("Device unmounted\n");  
 }
 
 // Invoked when usb bus is suspended
