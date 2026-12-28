@@ -234,7 +234,7 @@ static void NOINL io_wr(u32 a, u32 v)
 		case 36: S.hscrol = v &= 15; break;
 		case 37: S.vscrol = v &= 15; if (S.voff) { S.last = v; if (XPOS(S.x) < 112) S.need_dl = S.dctr == v; } break;
 		case 39: S.pmbase = v; return;
-		case 41: if (S.chbase == v) return; S.chbase = v; add(r, 0xE0); S.chp = &S.ev[S.en - 1].v; if (S.mode >= 2 && S.mode < 8 && S.m != &ident) chuse(); return;
+		case 41: if (S.chbase == v) return; S.chbase = v; if (S.line > 259) return; add(r, 0xE0); S.chp = &S.ev[S.en - 1].v; if (S.mode >= 2 && S.mode < 8 && S.m != &ident) chuse(); return;	/* lines 260, 261: no write. Carried over the field's end it would keep its $E0 and come after the next field's own, which has the set */
 		case 42: { const u8 *c = S.m->c; int d = c[S.x + 1] != c[S.x] + 1;
 			if (S.x <= S.m->a106 && S.wl >= S.m->a106) S.x = S.m->a107 - 1 + d;
 			else { S.halt = 1; S.x = S.wl; S.dlyw = c[S.x + 1] != c[S.x] + 1; } return; }
