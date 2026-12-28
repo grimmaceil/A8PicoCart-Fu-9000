@@ -345,7 +345,7 @@ void NOINL a52_field(fld_t *f)
 	S.line = 0; S.m = &ident; S.xj = 0; S.nojvb = 1; S.vflag = 0; S.car = 0; if (S.all) S.en = 0;
 	for (int i = S.en++; i; i--) S.ev[i] = S.ev[i - 1], S.ev[i].x = 9 + 6;
 	S.ev[0].x = 9 + 6; S.ev[0].r = 41; S.ev[0].v = 0xE0; S.chp = &S.ev[0].v;		/* the new window's CHBASE */
-	EM(0xA2); EM(0); S.sx += 2; S.rv[1] = 0; S.rv[2] = -1;	/* X known: STA abs,X is the one way to a single cycle more. Y not: this field may come twice */
+	EM(0xA2); EM(0); S.sx += 2; S.rv[1] = 0; S.rv[0] = S.rv[2] = -1;	/* X known: STA abs,X is the one way to a single cycle more. Y not: this field may come twice. A not: the wait for line 0 (LDA VCOUNT / BNE) leaves 0 in it, not what the field before loaded last */
 	if (S.all) all();
 	do blank(); while (S.line < 8);
 	S.need_dl = 1;
