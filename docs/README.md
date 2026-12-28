@@ -25,7 +25,7 @@ wins.
 | Doc | For |
 |---|---|
 | [DEVELOPMENT.md](DEVELOPMENT.md) | tools, building, the suites, **the gates before a flash**, the bench, flashing, the consoles' code, the compatibility patches |
-| [../tests/README.md](../tests/README.md) | what each test checks, suite by suite |
+| [../tests/README.md](../tests/README.md) | what each test checks, suite by suite; [what changed by version, to v0.3.25](history/TESTS-README-to-2026-12-27.md) |
 | [../tests/ghdl/README.md](../tests/ghdl/README.md) | the video player on the MiSTer core's logic in GHDL |
 | [../tests/altirra/roms/README.md](../tests/altirra/roms/README.md) | the OS ROM dumps the Altirra tests need (not in the repository) |
 | [../tools/a8video/README.md](../tools/a8video/README.md), [../video/README.md](../video/README.md) | the video converter; the `.A8V` file and the sample clip |
@@ -75,5 +75,5 @@ and flash](measurements/2026-12-24-margin.txt) (`tests/margin`), the bus timing 
 
 ## History
 
-[history/](history/README.md): the hand-offs of 2026-12-05 to 2026-12-25, the record's old status and the test log to v0.3.35,
-as they were written.
+[history/](history/README.md): the hand-offs of 2026-12-05 to 2026-12-25, the record's old status, the test log to v0.3.35
+and what left the tests' README, as they were written.

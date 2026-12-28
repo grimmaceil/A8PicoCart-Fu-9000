@@ -159,7 +159,7 @@ none (the XL/XE's as the 400/800's but 4K).
 Tests: `test_bigcart.c`'s oracle by engine settings proves each link and
 that none is missing, the lists above by hand, the names; the bus
 simulation's lists follow `as` from the table; Altirra checks the header,
-the rows and the help line (tests/README.md, "From v0.3.9").
+the rows and the help line (docs/history/TESTS-README-to-2026-12-27.md, "From v0.3.9").
 
 ## 2026-12-19, v0.3.10: every type on its own line, a group under one bar
 

@@ -25,3 +25,6 @@ v0.3.9, the log of 2026-12-01 and the branch map.
 
 [The test log to 2026-12-25](TEST-LOG-to-2026-12-25.md): every build's row from 2026-11-27 to v0.3.35, the NES
 version's v0.0.x among them.
+
+[The tests' README to 2026-12-27](TESTS-README-to-2026-12-27.md): what changed in the tests from 2026-12-01 to v0.3.25,
+version by version, and the runs, options and results of then that left [../../tests/README.md](../../tests/README.md).
