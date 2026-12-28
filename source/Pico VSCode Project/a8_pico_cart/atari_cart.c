@@ -269,7 +269,7 @@ volatile uint8_t rd_closed;		// ... once this is 1
 // emulate_boot_rom's atrMode (RD5 low while serving): only upstream's XL/XE ATR
 // path set it, so it's always 0 now. A global, not a constant, so the compiler
 // keeps emulate_boot_rom the upstream function rather than a specialised copy
-// (tests/xl_identity.sh)
+// (tests/engine_identity.py pins it)
 int boot_rom_atr_mode;
 #define CART_CMD_MOUNT_ATR_400		0x24	// 400/800: mount the selected ATR for the SIO trap
 #define CART_CMD_BUS_SCAN			0x30	// 400/800: find the bus sample point with the menu's help (bus_scan)
