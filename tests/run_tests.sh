@@ -285,7 +285,8 @@ gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bigcart.c" -o "$OUT/t
 # isn't whole)
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_bank3.c" -o "$OUT/test_bank3"
 "$OUT/test_bank3"
-# the NES cartridge's conversions (nes_video.c): the display list, the HIP packer, the aspect view's, the sound level, the iNES check,
+# the NES cartridge's conversions (nes_video.c): the display list, the HIP packer, the aspect view's, the narrow view's (key X) against the
+# picture study's model, the sound level, its high-pass's two corners (key H) by their step response, the iNES check,
 # the boards (mappers 0, 1, 2, 3, 4, 7, 66 and nes/boards.h's: the program's flat view and the graphics view over a sector list, ROM or RAM,
 # against a model of each board from its NESdev page under random writes; MMC1's serial loads, resets, every mode,
 # read-modify-writes as the hardware's two writes; MMC3's scan line counter over whole frames), the busy-time statistics, the player's record pointers; the
@@ -491,7 +492,8 @@ echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on
 # T), at speed 3 (a step of 32 counts: none at 600 a second), and with no key (a stick: its lines the d-pad); a CX20
 # at 64 and -3,000 changes a second (NTSC and PAL); in every case a press in the pads of the frame
 # whose field is 2 or 3 after the one it was written in (ns_frame's two-field wait, v0.0.12), the sticks' too; the zoomed
-# view (Z: key=key held, set=z): on, off and on in play, on in a pause: every picture whole in the view its keys left; S
+# view (Z: key=key held, set=z): on, off and on in play, on in a pause: every picture whole in the view its keys left; the narrow
+# view (X) and the high-pass at 156 Hz (H): on and off in play, X with no say while zoomed, both on in a pause, none a stop or a pause; S
 # (set=s): the two joystick ports changed over, the sticks, triggers, Joy2B+s and an encoder to the other pad, SHIFT and SPACE not; back; in a pause
 for args in "600 key=esc" "600 machine=pal key=esc" "600 reset=300 key=esc" "600 reset=300.230 key=esc" "600 float=100.50.37" \
 		"600 slow=20000 key=esc" "600 slow=16000 key=esc" "600 quit=100" "600 key=esc pause=400" "600 key=p" \
@@ -501,18 +503,19 @@ for args in "600 key=esc" "600 machine=pal key=esc" "600 reset=300 key=esc" "600
 		"200 key="{up,right2,fire,fire2,shift,space,start,joy2,joy2b}" set=s" "200 key=fire set=s1s" "600 key=esc pause=400 set=s@505" "600 enc=t:600:-400@300 set=ts" \
 		"600 enc=t:600:-400@300 set=t" "400 enc=t:7000:0 set=t" "600 enc=d:64 set=d" "400 enc=d:-3000 set=d" \
 		"600 enc2=t:-500:300 set=^t" "600 enc=t:600:0 set=t3" "300 enc=t:600:0" "400 enc=d:64 set=d machine=pal" \
-		"600 machine=pal enc=t:600:-400@300 set=t" "600 key=esc set=z1z8z@100" "600 machine=pal key=esc pause=300 set=z@405"; do
+		"600 machine=pal enc=t:600:-400@300 set=t" "600 key=esc set=z1z8z@100" "600 machine=pal key=esc pause=300 set=z@405" \
+		"600 key=esc set=x1h8xh@100" "600 key=esc set=zxzxh@100" "600 machine=pal key=esc pause=300 set=xh@400"; do
 	"$OUT/vsim" "$NES_ROM" $args source=nes > "$OUT/vsim.log" || { echo "vsim source=nes $args: FAIL"; cat "$OUT/vsim.log"; exit 1; }
 	grep -v "^frame [0-9]*:" "$OUT/vsim.log" | head -1		# (a fault's case: its own frames' errors first)
 done
 # the Master System's on the same Atari (vsim.c, source=sms): the NES's player and checks with the real core, on made-up games: line
-# interrupts, 224 lines, both pads and the 1 MB on the four machines; then, on both ANTICs, what source=nes has above, the aspect view too
+# interrupts, 224 lines, both pads and the 1 MB on the four machines; then, on both ANTICs, what source=nes has above, the aspect view, X and H too
 mkdir "$OUT/cv"
 python3 "$HERE/sms/mksms.py" "$OUT/cv" > /dev/null
 runs=0
 for machine in ntsc pal; do
 	for gtia in ntsc pal; do for g in split tall drop keys pak4; do vsim "$OUT/cv/$g.sms" 600 key=esc source=sms machine=$machine gtia=$gtia; done; done
-	for args in "600 key=esc "{reset=300{,.230},slow={20000,16000},pause=400,set=z1z8z@100,"pause=300 set=z@405",fault={{drop,dup}clock@100:{150,230},slip@100,{missplit,dupsplit,missend}@100}} \
+	for args in "600 key=esc "{reset=300{,.230},slow={20000,16000},pause=400,set=z1z8z@100,"pause=300 set=z@405",set=x1h8xh@100,set=zxzxh@100,"pause=300 set=xh@400",fault={{drop,dup}clock@100:{150,230},slip@100,{missplit,dupsplit,missend}@100}} \
 			"600 "{float=100.50.37,quit=100,key=p} "600 enc=t:600:-400@300 set=t" "600 enc=d:64 set=d" \
 			"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,space,key,joy2,joy3,joy2b,joy3b}" held" "200 key="{up2,fire,shift,space}" set=s"; do
 		vsim "$OUT/cv/split.sms" $args source=sms machine=$machine
@@ -530,11 +533,12 @@ echo "vsim source=sms: PASS ($runs runs on both ANTICs, five games with both GTI
 # the core's keys: Z, - and = in play, Z in a pause
 python3 "$HERE/gb/mkgb.py" "$OUT/cv" > /dev/null
 python3 "$HERE/vcs/mka26.py" "$OUT/cv" > /dev/null
-control() {		# FILE SED MESSAGE
+control() {		# FILE SED MESSAGE [GAME AND ARGUMENTS: the Game Boy's and the 2600's]
+	[ $# -gt 3 ] || set -- "$@" "mbc5.gb 200 source=gb" "tia.a26 200 source=a26"
 	rm -rf "$OUT/ctl"; mkdir "$OUT/ctl"; cp "$OUT/vsimo"/*.o "$OUT/ctl"; cp "$FW/cvideo.c" "$OUT/ctl"; sed "$2" "$FW/$1" > "$OUT/ctl/$1"
 	for u in "$HERE/video/vsim.c" "$OUT/ctl/cvideo.c"; do gcc -std=c11 -O2 -I"$OUT/ctl" -I"$FW" -c "$u" -o "$OUT/ctl/$(basename "$u" .c).o"; done
 	g++ "$OUT/ctl"/*.o -lm -o "$OUT/ctl/vsim"
-	for g in "mbc5.gb 200 source=gb" "tia.a26 200 source=a26"; do
+	for g in "${@:4}"; do
 		if "$OUT/ctl/vsim" "$OUT/cv/"$g > "$OUT/vsim.log" || ! head -1 "$OUT/vsim.log" | grep -q "$3"; then
 			echo "vsim's control $1 $2, $g: \"$3\" wanted: FAIL"; cat "$OUT/vsim.log"; exit 1
 		fi
@@ -544,6 +548,13 @@ control session.h '/cv_start(vid_win\[1\]/d' "cv isn't as the core's first frame
 control session.h 's/(vid_cur + 1) % 3/(vid_cur + 1) % 2/' "is given to the core while field"
 control cvideo.c 's/r\[0\] = c >> 8, r\[1\] = c >> 16/r[0] = c >> 16, r[1] = c >> 8/' 'D016 gets .* wanted'
 control session.h 's/cv_dlist(cv.top + NES_DL_AT, cv.y0, cv.ny)/cv_dlist(cv.top + NES_DL_AT, 48, 144)/' "display list isn't cv_dlist's"
+# ... and five for the NES's and the Master System's keys X and H: no X, X with a say while zoomed, no H, a second game in the last one's blend, or with its high-pass
+xh="split.sms 600 key=esc set=zxzxh@100 source=sms"
+control session.h '/nes_narrow ^=/d' "the picture's views 1, the keys' 4" "$xh"
+control session.h 's/ && !nes_aspect;/;/' "the picture's views 4, the keys' 2" "$xh"
+control session.h '/nes_hp ^= 5/d' "the high-pass 1, the keys' 4" "$xh"
+control session.h 's/nes_aspect = nes_narrow = 0, nes_hp = 1;/nes_aspect = 0, nes_hp = 1;/' "the picture's views 4, the keys' 1" "$xh"
+control session.h 's/nes_aspect = nes_narrow = 0, nes_hp = 1;/nes_aspect = nes_narrow = 0;/' "the high-pass 4, the keys' 1" "$xh"
 runs=0
 for machine in ntsc pal; do
 	for gtia in ntsc pal; do for g in mbc1.gb mbc3.gb mbc5.gb worst.gb tia.a26 pal.a26 pots.a26 dpc.a26; do
@@ -559,7 +570,7 @@ for machine in ntsc pal; do
 	done
 done
 vsimgo
-echo "vsim source=gb, source=a26: PASS ($runs runs on both ANTICs with both GTIAs; the four controls fail)"
+echo "vsim source=gb, source=a26: PASS ($runs runs on both ANTICs with both GTIAs; the four controls fail, and the five of the keys X and H)"
 log=$(python3 -m unittest discover -s "$HERE/../tools/a8video/tests" -p "test_a8v*.py" 2>&1) || { echo "$log"; exit 1; }
 echo "test_a8v.py, test_a8vupgrade.py (the converter's file format, an old file made new): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
 python3 "$HERE/test_bench_ghdl.py" 2>/dev/null || { python3 "$HERE/test_bench_ghdl.py"; exit 1; }

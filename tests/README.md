@@ -512,6 +512,10 @@ no Atari time (`slow=US` gives it some).
   (or `@FRAME`). NES: `j` `t` `d` a port's device, `1`-`8` its speed, `^` before one
   for port 2 (CONTROL). Game Boy: `z` `-` `=`; 2600: `l` `r` `c`. Each of these must
   reach the core once, in a pause for the next picture (`pause=400 set=z@505`).
+  NES and Master System: `z` the aspect view, `x` the narrow view (a test build's key: `nes_pack3`, no key while `z` is on),
+  `h` the sound's high-pass at 156 Hz (the same): every picture whole in the view the keys left, the high-pass the
+  keys' within 3 frames, in a pause too; all three are set before the open, as a second session finds them. What the
+  narrow view's bytes and the two corners are: `test_nes.c` (the picture study's model on 200,000 random lines; the step response).
 
 `run_tests.sh` runs all four (the NES with `NES_ROM`), and four controls of the
 Game Boy's and the 2600's that must fail. What each option checks: `vsim.c`'s head.

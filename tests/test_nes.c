@@ -4,7 +4,8 @@
 // (NES columns 8-247 to field A's 80 GTIA 9 pixels and field B's 80 GTIA 10
 // codes, against the rule written out here and, on 200,000 random lines,
 // the packer before Task B3's word packer; the aspect view's, 256 columns to 128,
-// against its own rule), the sound level, the iNES check
+// against its own rule; the narrow view's, key X, against the picture study's
+// model), the sound level and its high-pass's two corners (key H), the iNES check
 // (the boards and their sizes), the boards (Tasks D3-D5: mappers 0, 1, 2, 3,
 // 4, 7, 66 against a model of their wiring, random writes, after each every CPU
 // address of the program's flat view and every tile and PPU address below
@@ -76,6 +77,21 @@ static void pack2_ref(const uint16_t *p, uint8_t *ra, uint8_t *rb)
 		int c = (B / 4 + 1) / 2;
 		ra[at >> 1] |= A / 4 << up;
 		rb[at >> 1] |= (c > 7 ? 7 : c) << up;
+	}
+}
+
+// the narrow view's rule (nes_pack3; the picture study's model, hip.py's narrow(), a pixel at a time): each field one colour clock wide at
+// its pixel's middle: A pixel i = (p0 + 4 p1 + p2 + 3) / 6 of px[8+3i .. +2], B pixel i's code = (p2 + p3 + 2) >> 2 of px[10+3i], px[11+3i],
+// 8 -> 7; high nibble left; bits 4-15 not looked at
+static void pack3_ref(const uint16_t *p, uint8_t *ra, uint8_t *rb)
+{
+	memset(ra, 0, 40);
+	memset(rb, 0, 40);
+	for (int i = 0; i < 80; i++) {
+		const uint16_t *q = p + 8 + 3 * i;
+		int A = ((q[0] & 15) + 4 * (q[1] & 15) + (q[2] & 15) + 3) / 6, c = ((q[2] & 15) + (q[3] & 15) + 2) >> 2;
+		ra[i >> 1] |= A << (i & 1 ? 0 : 4);
+		rb[i >> 1] |= (c - (c >> 3)) << (i & 1 ? 0 : 4);
 	}
 }
 
@@ -194,6 +210,104 @@ static void pack2_cases(void)
 		bad += PACK2();
 	}
 	CHECK(bad == 0);
+}
+
+// the narrow view's packer (nes_pack3, and nes_pack while nes_narrow: key X) against the model: flat lines, black and white among them,
+// are nes_pack's; a white pixel alone at each of the three places under a pixel pair (the middle one lies in field A alone), a black one
+// on white, the picture's edges; every two luminances with their step at every column; one pixel of every column alone, white on black
+// and black on white; 200,000 random lines, a third every bit at random, each also through nes_pack with the flag by turns: the model's
+// bytes with it, today's without
+static void pack3_cases(void)
+{
+	uint8_t ra[40], rb[40], ta[40], tb[40];
+	int bad = 0, flag = 0;
+#define PACK3() (nes_pack3(px, a, b), pack3_ref(px, ra, rb), memcmp(a, ra, 40) || memcmp(b, rb, 40))
+	for (int L = 0; L < 16; L++) {
+		fill(px, L);
+		bad += PACK3();
+		int c = L == 15 ? 7 : (L + 1) >> 1;
+		for (int i = 0; i < 40; i++) CHECK(a[i] == L * 17 && b[i] == c * 17);
+	}
+	fill(px, 0x8000 | 9); bad += PACK3(); CHECK(a[0] == 0x99 && b[0] == 0x55);		// bit 15 (the backdrop mark) is ignored
+	// pixel 1 is px[11..13], B's px[13], px[14]; B pixel 0's px[10], px[11]
+	fill(px, 0); px[11] = 15; bad += PACK3(); CHECK(a[0] == 0x03 && b[0] == 0x40 && !a[1] && !b[1]);	// its left quarter in A, B 0's right half: (15 + 2) >> 2
+	fill(px, 0); px[12] = 15; bad += PACK3(); CHECK(a[0] == 0x0A && !b[0] && !a[1] && !b[1]);			// the middle: (60 + 3) / 6 in A, nothing in B
+	fill(px, 0); px[13] = 15; bad += PACK3(); CHECK(a[0] == 0x03 && b[0] == 0x04 && !a[1] && !b[1]);	// its right quarter, B 1's left half
+	fill(px, 15); px[12] = 0; bad += PACK3(); CHECK(a[0] == 0xF5 && b[0] == 0x77);						// black on white: (30 + 3) / 6
+	fill(px, 15); px[13] = 0; bad += PACK3(); CHECK(a[0] == 0xFD && b[0] == 0x74);							// (75 + 3) / 6; (0 + 15 + 2) >> 2
+	fill(px, 0); px[7] = 15; bad += PACK3(); CHECK(!a[0] && !b[0]);							// column 7 is not shown
+	fill(px, 0); px[8] = 15; bad += PACK3(); CHECK(a[0] == 0x30 && !b[0]);
+	fill(px, 0); px[247] = 15; bad += PACK3(); CHECK(a[39] == 0x03 && b[39] == 0x04);
+	fill(px, 0); px[248] = 15; bad += PACK3(); CHECK(!a[39] && b[39] == 0x04);				// B's last pixel has half of column 248
+	fill(px, 0); px[249] = 15; bad += PACK3(); CHECK(!a[39] && !b[39]);
+	for (int l = 0; l < 256; l++)
+		for (int x = 0; x <= 256; x++) {
+			for (int i = 0; i < 256; i++) px[i] = i < x ? l >> 4 : l & 15;
+			bad += PACK3();
+		}
+	for (int x = 0; x < 256; x++)
+		for (int w = 0; w < 16; w += 15) {
+			fill(px, w), px[x] = 15 - w;
+			bad += PACK3();
+		}
+	srand(3);
+	for (int n = 0; n < 200000; n++) {
+		for (int i = 0; i < 256; i++) px[i] = n % 3 == 2 ? rand() & 0xFFFF : (rand() & 0x8000) | (n & 1 ? rand() & 15 : 12 + (rand() & 3));
+		bad += PACK3();
+		nes_narrow = n >> 1 & 1;
+		nes_pack(px, ta, tb);
+		if (!nes_narrow)
+			pack_ref(px, ra, rb);
+		flag += memcmp(ta, ra, 40) != 0 || memcmp(tb, rb, 40) != 0;
+	}
+	nes_narrow = 0;
+	CHECK(bad == 0);
+	CHECK(flag == 0);
+}
+
+// today's nes_level, and with its mean 1/16 of the way a sample as the sound study wrote it (the mean x 16, read >> 4)
+static uint8_t level_ref(int32_t *m, int raw, int sh)
+{
+	int d = raw - (*m >> sh), v = 30 + (d * 5 >> 9);
+	*m += d;
+	return v < 0 ? 0 : v > 60 ? 60 : v;
+}
+
+// the high-pass's two corners (nes_hp, key H): 1, a game's start: today's levels, sample for sample; 4: the study's, the same way. By the
+// step response: a step of a third of the scale, 20 levels, falls as a one-pole's whose mean goes 1/64 of the way a sample (a corner of
+// 15,734 Hz / 64 / 2 pi = 39 Hz) or 4/64 (156 Hz), level for level; half of it is gone after 38 samples, or after 10. The key itself
+// moves no sample: the first after it is the one without it, and from there the mean goes the other corner's way
+static void hp_cases(void)
+{
+	for (int hp = 1; hp <= 4; hp += 3) {
+		int32_t m = 0, r = 0;
+		int bad = 0, off = 0, over = 0;
+		nes_hp = hp;
+		srand(4);
+		for (int n = 0, raw = 0; n < 200000; n++) {
+			raw = n % 500 ? raw + rand() % 257 - 128 : rand() % 12000 - 3000;		// a walk, a jump now and then: under, on and over the scale
+			bad += nes_level(&m, raw) != level_ref(&r, raw, hp == 1 ? 6 : 4);
+		}
+		CHECK(bad == 0);
+		double mean = 0;
+		m = 0;
+		for (int n = 0; n < 400; n++) {
+			int v = nes_level(&m, 2048), f = 30 + (int)((2048 - mean) * 5 / 512);
+			mean += (2048 - mean) * hp / 64;
+			off += v != f, over += v > 40;
+			CHECK(n || v == 50);
+		}
+		CHECK(off == 0);
+		CHECK(over == (hp == 1 ? 38 : 10));
+		CHECK(nes_level(&m, 2048) == 30);			// gone: the rest
+		m = r = 0;									// the key in mid-step
+		for (int n = 0; n < 8; n++)
+			nes_level(&m, 2048), nes_level(&r, 2048);
+		int d = 2048 - (m >> 6), v = nes_level(&r, 2048);
+		nes_hp ^= 5;
+		CHECK(nes_level(&m, 2048) == v && m - r == (hp == 1 ? 3 : -3) * d);
+	}
+	nes_hp = 1;
 }
 
 static void level_cases(void)
@@ -662,7 +776,9 @@ int main(void)
 	dlist_cases();
 	pack_cases();
 	pack2_cases();
+	pack3_cases();
 	level_cases();
+	hp_cases();
 	check_cases();
 	mapper_cases(0, 2, 1, 4);		// NROM 32K (a write changes nothing)
 	mapper_cases(0, 1, 1, 4);		// NROM 16K, at $8000 and $C000

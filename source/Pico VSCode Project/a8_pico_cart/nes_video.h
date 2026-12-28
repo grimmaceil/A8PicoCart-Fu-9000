@@ -98,6 +98,8 @@ extern const uint8_t nes_grey[64];	// NES colour -> luminance 0-15
 void nes_pack(const uint16_t px[256], uint8_t a[40], uint8_t b[40]);	// field A: GTIA 9 nibbles; field B: GTIA 10 codes
 void nes_pack2(const uint16_t px[256], uint8_t a[40], uint8_t b[40]);	// ... of columns 48-207, one a colour clock: the aspect view
 extern uint8_t nes_aspect;			// 1: the aspect view. Read a drawn line (InfoNES_HSyncDraw, sms_main), so it changes only between pictures (ns_frame: Z)
+void nes_pack3(const uint16_t px[256], uint8_t a[40], uint8_t b[40]);	// ... as nes_pack, each field one colour clock wide: the narrow view
+extern uint8_t nes_narrow;			// 1: nes_pack is nes_pack3 (ns_frame: X, the normal view's; read a line, as nes_aspect)
 // nes_sound's value to the player's level 0-60, 30 the rest: less its running mean m (x 64; 0 at a session's start),
 // 1/64 of the way a sample: a high-pass at 39 Hz, for the console's (its output has no DC). DPCM's level is an offset
 // under every voice: without it Super Mario Bros 3's passed the whole scale and took the music with it (39% of its
@@ -105,6 +107,8 @@ extern uint8_t nes_aspect;			// 1: the aspect view. Read a drawn line (InfoNES_H
 // 6 -> 0, the others 0). Full scale NES_RAW_FULL (6,144 = 60 levels: x 5 >> 9), louder capped (SMB3 1.2% of samples)
 #define NES_RAW_FULL	6144
 uint8_t nes_level(int32_t *m, int raw);
+extern uint8_t nes_hp;				// 1, or 4: nes_level's mean 4/64 of the way a sample, a high-pass at 156 Hz (ns_frame: H): less of DPCM's
+									// offsets under the cap (Super Mario Bros 3: the sound over rounding and cap 13.4 -> 20.5 dB), less bass
 const char *nes_check(const uint8_t hdr[16], unsigned len);	// the file's first 16 bytes and its size: NULL ok, else the menu's
 									// message (<= 30 characters); the types and their sizes: nes_video.c's nes_types
 

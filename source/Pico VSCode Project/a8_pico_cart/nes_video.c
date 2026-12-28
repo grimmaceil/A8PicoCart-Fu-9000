@@ -677,6 +677,10 @@ void NES_RAM(nes_pack)(const uint16_t px[256], uint8_t a[40], uint8_t b[40])	// 
 {
 	const uint32_t __attribute__((may_alias)) *p = (const uint32_t *)(px + NES_X0), *q = p;	// (words over uint16_t)
 	const uint32_t M = 0x000F000F;
+	if (nes_narrow) {		// (key X: the narrow view's packer, below; the test: a line 8 cycles more, 3,692 to 3,700)
+		nes_pack3(px, a, b);
+		return;
+	}
 	for (int j = 0; j < 40; j++, p += 3) {
 		uint32_t w0 = p[0] & M, w1 = p[1] & M, w2 = p[2] & M;	// p0 | p1 << 16, p2 | p3 << 16, p4 | p5 << 16
 		a[j] = ((uint16_t)(w0 + (w0 >> 16) + w1) + 1) * 171 >> 9 << 4 | ((w1 >> 16) + (uint16_t)(w2 + (w2 >> 16)) + 1) * 171 >> 9;
@@ -718,11 +722,46 @@ void NES_RAM(nes_pack2)(const uint16_t px[256], uint8_t a[40], uint8_t b[40])
 	b[3] = (s4 + 6) >> 3;		// (30 at most: 4)
 }
 
-// nes_sound's value to the player's level (nes_video.h); a line's, so in RAM for a session
+/*
+ The narrow view (nes_narrow, key X: session.h; the picture study's way "e", 2026-12-28; a test build's): each field one colour clock wide
+ at its pixel's middle, where nes_pack's is its two clocks' area. A's pixel i: a quarter of px[8+3i] and of px[10+3i], px[9+3i] whole,
+ (p0 + 4 p1 + p2 + 3) / 6; B's, a clock on: three quarters of px[10+3i] and of px[11+3i], its code (p2 + p3 + 2) >> 2, 8 -> 7. The eye's
+ mix on a clock is then the area of the two clocks round its middle: edges kept 0.59 of the ideal 160's for 0.49, no weight below 0 (no
+ overshoot), every NES pixel counts the same; the price is flicker, 1.28 luminance steps RMS for 0.89 (a 1-pixel stroke may lie in A alone).
+ No divide, the rounding an immediate: x / 6 is x * 43 >> 8 while x < 128 (x / 6 + x / 768), so A is (43 s + 129) >> 8, s at most 90 ((s +
+ 3) * 171 becomes 171 s + 513, a constant gcc loads inside the loop); B's code with its 8 -> 7 is (31 s + 92) >> 7 for s 0-30 (31 / 128, a
+ hair under a quarter: s = 30 gives 1022 / 128, 7, and each step still falls on s = 2, 6 .. 26). Two pixels a word as nes_pack: 4 p1 is w0
+ >> 14 (p0 falls off), 4 p4 << 16 is w2 << 18 (p5 falls off); B's sums keep p3 and p7 above bit 15, which the byte's store drops. B first
+ and A back from B's end, so that neither loop holds the other's pointer in a low register (the other way round: 38 + 29): 29 + 33 = 62
+ cycles a byte pair (nes_pack: 35 + 56 = 91), a line 2,563 for 3,692. Never inlined: nes_pack's own loops keep their registers. The
+ model's bytes (the study's hip.py) on 200,000 random lines (tests/test_nes.c)
+*/
+uint8_t nes_narrow;
+
+__attribute__((noinline)) void NES_RAM(nes_pack3)(const uint16_t px[256], uint8_t a[40], uint8_t b[40])
+{
+	const uint32_t __attribute__((may_alias)) *p = (const uint32_t *)(px + NES_X0);
+	const uint32_t M = 0x000F000F;
+	for (int j = 0; j < 40; j++, p += 3) {
+		uint32_t w1 = p[1] & M, h = w1 + (w1 >> 16), l = ((p[2] & M) >> 16) + (p[3] & M);	// p2 + p3, p5 + p6
+		b[j] = (31 * h + 92) >> 7 << 4 | (31 * l + 92) >> 7;
+	}
+	for (int j = 40; j--; ) {
+		p -= 3;
+		uint32_t w0 = p[0] & M, w1 = p[1] & M, w2 = p[2] & M;	// p0 | p1 << 16, p2 | p3 << 16, p4 | p5 << 16
+		a[j] = (43 * ((uint16_t)(w0 + w1) + (w0 >> 14)) + 129) >> 8 << 4 | (43 * ((w1 + w2 + (w2 << 18)) >> 16) + 129) >> 8;
+	}
+}
+
+// nes_sound's value to the player's level (nes_video.h); a line's, so in RAM for a session. nes_hp (key H: session.h): the mean's step
+// in 64ths of the way, 1 or 4 (a multiplier: d stays whole in its register, four registers, no push; 22 cycles a sample to 27). m's scale
+// is x 64 at either, so the key moves the corner and the level takes no step
+uint8_t nes_hp = 1;
+
 uint8_t NES_RAM(nes_level)(int32_t *m, int raw)
 {
 	int d = raw - (*m >> 6), v = 30 + (d * 5 >> 9);		// (60 / NES_RAW_FULL)
-	*m += d;
+	*m += d * nes_hp;
 	return v < 0 ? 0 : v > 60 ? 60 : v;
 }
 

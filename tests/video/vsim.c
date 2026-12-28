@@ -80,7 +80,9 @@
 // a port's device, 1-8 its speed; ^ before one: with CONTROL, port 2's; KBCODE and SKSTAT bit 2): each port's device
 // and speed in ns_pad the last pressed key's within 3 frames of it, and kept (none: stick and a step a count, as
 // keys j and 8); z the view, the zoomed one (nes_line2, nes_pack2) and back: every picture whole in the view the presses 5 frames
-// before it or by now leave, a pause's too (key=key the same). Once a port's device is its encoder's: every frame at speed 0 the sum of its dx (dy) since then the
+// before it or by now leave, a pause's too (key=key the same); x the normal view's blend, the narrow one (nes_narrow: nes_pack3) and back,
+// the same way, no key while zoomed; h the sound's high-pass (nes_hp: 4, and back to 1), the keys' within 3 frames; all three set before
+// the open, as a second session finds them: a game starts in the normal view, its blend nes_pack's, the high-pass at 39 Hz. Once a port's device is its encoder's: every frame at speed 0 the sum of its dx (dy) since then the
 // model's counts within 1 (no drift, no wrong sign, a reversal too), at speed sp its dx the frame's counts (one
 // more or less: an edge at either end) over 2^sp toward 0, its d-pad their signs (a frame of 2 counts or more: Right, Down for +; Left, Up for -); a CX20's
 // dy 0. Before it the port is a stick: its lines the d-pad (the model scan). The stop: ESC alone (key=esc at FRAMES; any other key= at FRAMES,
@@ -670,8 +672,8 @@ static void made(void)
 }
 // the emulator's ends (nes_video.h): session.c's, each noting what it was given for the checks
 void *nes_alloc(unsigned n) { heap += n; return calloc(1, n); }
-static uint8_t views;				// the views this picture's lines came in so far: 1 the normal one, 2 the zoomed; a black line's 0: it is the same in both
-static long zpics;					// zoomed pictures
+static uint8_t views;				// the views this picture's lines came in so far: 1 the normal one, 2 the zoomed, 4 the narrow; a black line's 0: it is the same in all
+static long zpics, xpics;			// zoomed pictures, narrow ones
 static int lit(const uint16_t *px)
 {
 	int v = 0;
@@ -681,7 +683,7 @@ static int lit(const uint16_t *px)
 }
 void nes_line(int y, const uint16_t *px)
 {
-	views |= lit(px);
+	views |= lit(px) << (nes_narrow ? 2 : 0);		// (nes_pack is nes_pack3 by the flag: tests/test_nes.c)
 	nes_pack(px, xp[npic & 7] + y * VID_LINE_BYTES, xb[npic & 7] + y * VID_LINE_BYTES);		// (by NES line)
 	ns_line(y, px, nes_pack);
 }
@@ -691,12 +693,19 @@ void nes_line2(int y, const uint16_t *px)
 	nes_pack2(px, xp[npic & 7] + y * VID_LINE_BYTES, xb[npic & 7] + y * VID_LINE_BYTES);
 	ns_line(y, px, nes_pack2);
 }
-static int view(long f)				// the view the Z presses by frame f leave, as views has it (key=key: held from frame 0, down again at FRAMES)
+static int view(long f)				// the view the Z and X presses by frame f leave, as views has it (key=key: held from frame 0, down again at FRAMES)
 {
-	int z = kz * ((held && f >= 0) + (f >= key_at));
+	int z = kz * ((held && f >= 0) + (f >= key_at)), x = 0;
 	for (int i = 0; i < set_n && set_at + 10 * i <= f; i++)
-		z += set_k[i].code == 0x17;
-	return 1 << (z & 1);
+		z += set_k[i].code == 0x17, x ^= set_k[i].code == 0x16 && !(z & 1);		// (X: no key while zoomed)
+	return z & 1 ? 2 : x ? 4 : 1;
+}
+static int hpass(long f)			// nes_hp as the H presses by frame f leave it
+{
+	int h = 1;
+	for (int i = 0; i < set_n && set_at + 10 * i <= f; i++)
+		h ^= set_k[i].code == 0x39 ? 5 : 0;
+	return h;
 }
 void nes_sound(int raw)
 {
@@ -727,7 +736,7 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 	if (nes && drawn) {			// the picture whole in one view, the keys'
 		if (views && views != view(frames - 5) && views != view(frames))
 			err("%s frame %ld: the picture's views %d, the keys' %d or by now %d", who, nframes, views, view(frames - 5), view(frames));
-		zpics += views == 2, views = 0;
+		zpics += views == 2, xpics += views == 4, views = 0;
 	}
 	int r = ns_frame(cvm, pad, drawn);
 	made();
@@ -775,6 +784,8 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 		long a = (long)ns_n - st_seq;
 		st_lo = a < st_lo ? a : st_lo, st_hi = a > st_hi ? a : st_hi;
 	}
+	if (nes && !r && nes_hp != hpass(frames - 3) && nes_hp != hpass(frames))
+		err("%s frame %ld: the high-pass %d, the keys' %d or by now %d", who, nframes, nes_hp, hpass(frames - 3), hpass(frames));
 	for (int q = 0; q < 2 && !r; q++) {
 		// set=: each port's device and speed the last key's within 3 frames of it, and kept (none: a stick, a step a count)
 		int d0, s0, d1, s1;
@@ -1550,7 +1561,7 @@ static int ses_end(int r)
 	// key='s buttons in the pads (key=key: $17 in the inputs); the pauses: one a P press, its first field made 1 to 3
 	// frames after it (seen at the next field's start, made at the one after), nes_frame back 0 to 2 after the press
 	// that ends it (pause=: 120 frames on; key=p: none, ESC ends the session paused)
-	bool kok = (!(kpad[0] | kpad[1] | kz | kx) || key_on > 0 || miss_f >= 0) && (cvm || view(esc_at - 60) == 1 || zpics);
+	bool kok = (!(kpad[0] | kpad[1] | kz | kx) || key_on > 0 || miss_f >= 0) && (cvm || view(esc_at - 60) == 1 || (view(esc_at - 60) == 2 ? zpics : xpics));
 	long pp = pause_f >= 0 ? pause_f : key_at;
 	bool pok = pauses == (pause_f >= 0 || !strcmp(key, "p")) && (!pauses || (pz_from > pp && pz_from <= pp + 3
 		&& (pause_f >= 0 ? pz_to >= pp + 120 && pz_to <= pp + 122 : pz_to < 0)));
@@ -1602,7 +1613,7 @@ static int ses_end(int r)
 		return !ok;
 	}
 	snprintf(pd + strlen(pd), sizeof pd - strlen(pd), "; the sticks %ld writes, one a line (%ld field ends of %ld), in the pads of the frame whose "
-		"field is %ld to %ld on; set=%d keys, %ld pictures zoomed; port 1 %s; port 2 %s%s", st_all, st_ends, LN, st_lo, st_hi, set_n, zpics, et[0], et[1], eok ? "" : " (an encoder NOT checked)");
+		"field is %ld to %ld on; set=%d keys, %ld pictures zoomed, %ld narrow, the high-pass %d; port 1 %s; port 2 %s%s", st_all, st_ends, LN, st_lo, st_hi, set_n, zpics, xpics, nes_hp, et[0], et[1], eok ? "" : " (an encoder NOT checked)");
 	char hp[64] = "";
 	if (!sms)
 		snprintf(hp, sizeof hp, "the emulator's RAM %ld bytes (%d wanted); ", heap, NES_HEAP);
@@ -1717,7 +1728,7 @@ int main(int argc, char **argv)
 			if (at)
 				e->rev = atol(at + 1);
 		} else if (!strncmp(argv[i], "set=", 4)) {		// j t d 1-8, ^ before one: CONTROL (HRM key table)
-			static const char dg[] = "\x1F\x1E\x1A\x18\x1D\x1B\x33\x35", jtd[] = "jtd", core[] = "z-=lrcs";		// (the cores' keys: the design's sections 4, 5)
+			static const char dg[] = "\x1F\x1E\x1A\x18\x1D\x1B\x33\x35", jtd[] = "jtd", core[] = "z-=lrcsxh";		// (the cores' keys: the design's sections 4, 5)
 			for (const char *k = argv[i] + 4; *k && set_n < 16; k++) {
 				const char *q = strchr(core, *k);
 				if (*k == '@') {
@@ -1725,7 +1736,7 @@ int main(int argc, char **argv)
 					break;
 				}
 				if (q) {
-					set_k[set_n].code = (uint8_t)"\x17\x0E\x0F\0\x28\x12\x3E"[q - core], set_k[set_n].dev = -1, set_k[set_n++].sp = -1;
+					set_k[set_n].code = (uint8_t)"\x17\x0E\x0F\0\x28\x12\x3E\x16\x39"[q - core], set_k[set_n].dev = -1, set_k[set_n++].sp = -1;
 					continue;
 				}
 				int c = *k == '^' ? (k++, 0x80) : 0;
@@ -1789,7 +1800,7 @@ int main(int argc, char **argv)
 		fpal = gpal;
 		pfirst = mpal ? 8 : 16, prows = mpal ? 239 : 224;		// (NES line y on scan line y + 8: NTSC 8-231, PAL 0-238)
 		core0_open(NULL);			// (vid_session_open's model: the windows, the ring, no field)
-		memset(state, 0xA5, sizeof state), memset(cram, 0xA5, sizeof cram), memset(&cv, 0xA5, sizeof cv), nes_aspect = 1;	// as a second session finds them: the last one's
+		memset(state, 0xA5, sizeof state), memset(cram, 0xA5, sizeof cram), memset(&cv, 0xA5, sizeof cv), nes_aspect = nes_narrow = 1, nes_hp = 4;	// as a second session finds them: the last one's
 		if (sms)
 			m = sms_open(state, cram, list, (uintptr_t)g, size);
 		if (cvm) {
