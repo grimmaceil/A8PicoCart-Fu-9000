@@ -56,8 +56,8 @@ where the left slot has S5 and RD5, and timing signals on pins 1 and A.)
 right-slot cartridge ties RD4 to +5V, and the Pico's pin on that line is a
 3.3V pin wired straight to the cartridge edge: it can be damaged (on the
 original board as well). If the cart sees one there at power-on, it refuses
-cartridge images that need $8000-$9FFF (`Cart needs right slot empty`) and
-gives no 48K.
+cartridge images that need $8000-$9FFF, and Atari 5200 games
+(`Cart needs right slot empty`), and gives no 48K.
 
 Right-slot cartridge images (CAR types 21 and 59) run from the cart's left
 slot on a 400/800, as the OS finds them; an XL/XE can't start them.
@@ -74,12 +74,15 @@ slot on a 400/800, as the OS finds them; an XL/XE can't start them.
 ## The cart's button
 
 On a 400/800 the button usually brings the menu back by itself (the cart
-leads the 6502 back into the menu); if not, press RESET on the Atari.
+leads the 6502 back into the menu); if not, press RESET on the Atari, once.
+RESET there is only a request to the 6502: if it does nothing, the 6502 has
+stopped, and only switching off and on helps; after a lock-up it can take
+that (seen on a real Atari, 2026-12-27).
 
 **On a 400/800 with less than 48K** (an 800 with its third RAM card out, as
-for the 48K feature, or a 16K machine) **a cartridge game, or a disk program
-that uses the cart's 16K, usually locks up at the button and needs the
-Atari switched off and on.** While the button is held the Pico is off, and
+for the 48K feature, or a 16K machine) **a cartridge game, a 5200 game, or a
+disk program that uses the cart's 16K, usually locks up at the button and
+needs the Atari switched off and on** (leave a 5200 game with `ESC`). While the button is held the Pico is off, and
 nothing answers where the cartridge (or the cart's RAM) was; the 6502 runs
 into whatever the empty bus gives it. With 48K of the machine's own RAM it
 keeps going until the menu is back. Keep the press short, or switch off and

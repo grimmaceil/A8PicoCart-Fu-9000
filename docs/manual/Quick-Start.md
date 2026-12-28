@@ -57,8 +57,8 @@ slot only (why: [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge
 - **On a 32K 400/800** the cart adds the missing 16K (the `K=48K` mark on the
   bottom line): [The Atari 400 and 800](Atari-400-and-800.md).
 - **Back to the menu** from a game, or **a lock-up**: the cart's reset
-  button, then RESET on the Atari twice; only if the menu still doesn't
-  come, switch the Atari off and on.
+  button, short, then RESET on the Atari, once (a 400/800 often needs
+  none); only if RESET does nothing, switch the Atari off and on.
 - **In a game of another console:** `ESC` ends it, `P` pauses, `S` swaps the two
   joystick ports, paddles too. All its keys: [Games of Other Consoles](Console-Games.md).
 - **Music:** RETURN on a tune plays it, then the file's other tunes and the folder's next. Fire changes the picture, `C` the colours,

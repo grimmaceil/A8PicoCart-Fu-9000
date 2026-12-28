@@ -9,7 +9,7 @@ the files to the drive; RETURN or fire plays one. Whose work the emulators are:
 
 | Key | What it does |
 |---|---|
-| `ESC` | **Ends the game:** the menu again (the cart's button does too) |
+| `ESC` | **Ends the game:** the menu again (the cart's button does too; not from a 5200 game on a 400/800 with less than 48K: [there it locks up](Atari-400-and-800.md#the-carts-button)) |
 | `P` | **Pause;** `P` again goes on |
 | `S` | **Swaps the two joystick ports,** as if you swapped the plugs: sticks, triggers and paddles. **Leave a joystick in one port and paddles in the other,** and `S` picks which one plays: no plugging and unplugging (tried with a paddle game on a real Atari). `S` again swaps them back |
 | START | Start. On a 2600 its RESET, which starts most games; on a Master System its PAUSE |
@@ -19,6 +19,9 @@ the files to the drive; RETURN or fire plays one. Whose work the emulators are:
 
 SHIFT stays player 1's and SPACE player 2's after an `S`. Nothing shows on the screen
 when a key is pressed. What you change lasts until the game ends.
+
+RESET on the Atari doesn't end a game: the Atari's own blue screen shows for a moment (in a 5200 game a black one), then the
+game goes on where it was (in simulation; on a real Atari tried only in a video).
 
 ## Keys of one console
 

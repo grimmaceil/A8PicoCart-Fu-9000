@@ -199,13 +199,24 @@ and they show the menu's start, not what happens later.
 
 ## The cart's reset button
 
-The button on the cart (on the Pico's RUN pin) resets the Pico. The Atari
-usually crashes: press RESET on the Atari twice to get the menu back, and
-only if it still doesn't come, switch the Atari off and on. On a 400/800
-the menu often comes back by itself.
+The button on the cart (on the Pico's RUN pin) restarts the Pico; until you
+let go the Atari runs without its cartridge. Press it short, with no key
+and no fire button held, and let go.
+
+- **XL/XE:** then press RESET, once: the menu comes after about two
+  seconds.
+- **400/800:** the menu often comes back by itself; if it hasn't after two
+  seconds, press RESET, once. If RESET does nothing, the 6502 has stopped,
+  and its RESET key is only a request to the 6502: switch the Atari off
+  and on.
+- A game of another console, a tune and a video bring the menu by
+  themselves on both; `ESC` ends them cleaner.
+
+RESET pressed before the button is let go finds no cartridge (Memo Pad,
+BASIC or the self test): press it again.
 
 The button also **forgets Remember** (at once, whatever happens next),
 switches BASIC off, empties the drive list and goes back to the root
 folder. The printer switch is kept. On a 400/800 with less than 48K a
-cartridge game can lock up at the button until the Atari is switched off
-and on: [The Atari 400 and 800](Atari-400-and-800.md#the-carts-button).
+cartridge game or a 5200 game usually locks up at the button until the
+Atari is switched off and on: [The Atari 400 and 800](Atari-400-and-800.md#the-carts-button).

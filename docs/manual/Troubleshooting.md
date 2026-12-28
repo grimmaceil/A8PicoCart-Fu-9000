@@ -4,9 +4,14 @@
 
 In this order, before switching off:
 
-1. **Press the cart's button** (on the cart, the Pico's reset).
-2. **Press RESET on the Atari, twice.** The menu comes back.
-3. Only if it still doesn't: **switch the Atari off and on.**
+1. In a game of another console, a tune or a video: **`ESC`**, if it still answers.
+2. **Press the cart's button** (on the cart, the Pico's reset), short, no key or fire held, and let go.
+   On a 400/800 the menu often comes by itself within two seconds.
+3. **Press RESET on the Atari, once.** The menu comes back. (Pressed before the button was let go it
+   finds no cartridge: press it again.)
+4. Only if RESET does nothing (a 400/800 whose 6502 has stopped: the rule with less than 48K):
+   **switch the Atari off and on.** After a lock-up it can take that (seen on a real Atari, 2026-12-27); a 400/800's
+   RESET is a key that a stopped 6502 can't answer ([The Atari 400 and 800](Atari-400-and-800.md#the-carts-button)).
 
 ## Known issues and limits (v0.4.2)
 
@@ -30,8 +35,9 @@ In this order, before switching off:
   Master System games stay black ([Games of Other Consoles](Console-Games.md)).
 - **Music:** [what isn't played](Music.md#the-files).
 - **Videos** made for the other TV standard (NTSC or PAL) have close colours, not exact ones.
-- **The cart's button on a 400/800 with less than 48K** can lock a cartridge game up until the Atari is
-  switched off and on ([why](Atari-400-and-800.md#the-carts-button)).
+- **The cart's button on a 400/800 with less than 48K** can lock a cartridge game or a 5200 game up until the Atari is
+  switched off and on, and after a lock-up the button and RESET don't always bring the menu back
+  ([why](Atari-400-and-800.md#the-carts-button)).
 - **Not tried on a real one:** a PAL or SECAM Atari; an XE since v0.2.2, an Atari 400 since v0.3 (both worked then).
 
 ## Messages
@@ -54,8 +60,8 @@ fire, to go on).
 | `A8V: bad header or record` | A header or first record the cart can't play (no records, no sound rate, a first picture missing): a damaged file or another program's. |
 | `Not an iNES file`, `NES file too short`, `NES file is wrong size` | Not a NES cartridge's file, or a damaged one |
 | `NES file has a trainer` | 512 bytes of extra code before the game: not supported |
-| `NES: mapper not supported`, `NES: ROM sizes wrong for mapper` | A cartridge the cart can't play ([NES cartridges](Console-Games.md#nes-cartridges)), or a header with a wrong number |
-| `GB: file too short`, `GB: bad header checksum`, `GB: size not as its header says` | Not a Game Boy cartridge's file, or a damaged one |
+| `NES: mapper not supported`, `NES: ROM size wrong for mapper` | A cartridge the cart can't play ([NES cartridges](Console-Games.md#nes-cartridges)), or a header with a wrong number |
+| `GB: file too short`, `GB: bad header checksum`, `GB: size not as in its header` | Not a Game Boy cartridge's file, or a damaged one |
 | `GB: for Game Boy Color only` | The game doesn't run on a plain Game Boy, which is what the cart plays |
 | `GB: cartridge not supported` | A mapper that the cart doesn't have: MBC6, MBC7, TAMA5, the camera ([Game Boy cartridges](Console-Games.md#game-boy-cartridges)) |
 | `5200: wrong file size`, `5200: file too big` | Not an Atari 5200 cartridge's file, or a damaged one: 4K, 8K, 16K, 32K or 40K, with or without a CAR header |
@@ -64,8 +70,8 @@ fire, to go on).
 | `NES: file too big for the cart`, `GB: over 2 MB`, `GB: over 32K of cartridge RAM`, `A26: over 512K`, `SMS: over 1 MB` | Too big for the cart (a NES game: over 1 MB) |
 | `Not a module`, `Not a SID, SAP or NSF file`, `Not a VGM file` and the like, `...: cut short`, `The module is broken`, `The tune is broken` | Not a music file of the kind its name says, or a damaged one. `Not a module` also for a `.MED` older than MMD0 |
 | `Packed module: unpack it first` | An Amiga module packed with PowerPacker or the like: unpack it on a PC |
-| `SID: a BASIC tune, not played`, `NSF: expansion chip, not played` and others with `not played` | A kind of tune the cart has no player for ([Music](Music.md#the-files)) |
-| `VGZ with samples: unpack to VGM` | A Mega Drive tune with sampled sounds: unpack it on a PC (it is a gzip file) and name it `.VGM` |
+| `SID: a BASIC tune, not played`, `NSF: expansion chip not played` and others with `not played` | A kind of tune the cart has no player for ([Music](Music.md#the-files)) |
+| `VGZ has samples: unpack to VGM` | A Mega Drive tune with sampled sounds: unpack it on a PC (it is a gzip file) and name it `.VGM` |
 | `MP3: not Layer III`, `MP3: free format`, `VGM: no chip the cart has` | An MP2 or MP1 file, an MP3 in the rare "free format", a `.VGM` for sound chips the cart doesn't play ([Music](Music.md#the-files)) |
 | `Music: over 2 MB`, `Music: over 8 MB`, `Atari tune: over 64K`, `Too big for the cart's memory` | Too big for the cart (8 MB: an `.MP3`; 64K: an Atari tracker's file). An `.MP3` over 2 MB on a drive formatted on a PC: [Music](Music.md#the-files) |
 | `Bad ATR file`, `Can't open ATR file` | The disk image is damaged or gone; with a drive list, its place first (`D2: Bad ATR file`) |

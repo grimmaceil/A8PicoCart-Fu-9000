@@ -203,8 +203,8 @@ was at hand).
 - **Keep the 800's right cartridge slot empty.** A right-slot cartridge ties
   RD4 to +5V, and the Pico's pin on that line is a 3.3V pin wired straight
   to the cartridge edge: it can be damaged. If the menu sees a cartridge in
-  the right slot, it refuses images that need $8000-$9FFF with
-  `Cart needs right slot empty` (for a file without a header it leaves
+  the right slot, it refuses images that need $8000-$9FFF, and Atari
+  5200 games, with `Cart needs right slot empty` (for a file without a header it leaves
   those types out of the list: [above](#car-rom-and-bin-files)).
 - **Right slot images (types 21, 59)** run with the cart in the **left**
   slot (never put the cart itself in the right slot: it fries the Pico), on a
