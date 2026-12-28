@@ -45,7 +45,8 @@
  * (vid_fill_grey).
  *
  * Sound: a level 0-60 a scan line, the four voices' volumes added (all that
- * POKEY's volume-only mode has). A file has 8-bit samples, played as level
+ * POKEY's volume-only mode has), their total the one whose output on the pin
+ * is the level's even step (vid_total). A file has 8-bit samples, played as level
  * (s * 60 + 127) / 255, or (version 2, flags bit 0: packed) the levels
  * themselves, four in three bytes; the stream hands out levels either way.
  *
@@ -137,7 +138,9 @@ typedef struct vid_field {
 // called another mode a bad header; it was never released.)
 int vid_parse_header(const uint8_t b[VID_HDR_SIZE], vid_header_t *h);
 
-// a level 0-60 -> AUDC1-4 (volume only): the four voices' volumes, level / 4 each and the remainder one more on the last ones
+// a level 0-60 -> AUDC1-4 (volume only): the four voices' volumes, a quarter of the level's total each and the remainder one more on
+// the last ones. vid_total: the total a level plays as, an even step of the pin's output (video.c: POKEY doesn't add them evenly)
+extern const uint8_t vid_total[64];
 void vid_audio_voices(uint8_t level, uint8_t audc[4]);
 
 // a field's records for `lines` lines (the machine's ANTIC's: VID_LINES_NTSC

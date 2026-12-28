@@ -35,10 +35,24 @@ int vid_parse_header(const uint8_t b[VID_HDR_SIZE], vid_header_t *h)
 	return VID_OK;
 }
 
+// POKEY's pin doesn't add the four volumes evenly: the more of them are on, the less a step of their total moves it (Altirra Hardware
+// Reference Manual, 5.3 and appendix E.2; De Re Atari, chapter 7). By ASAP's CompressedSums[61] (pokey.fu: the pin's output for each
+// total, "based on measurements of AMI-produced chips"; tests/test_video.c has it) total 30 is 0.815 of the swing to 60, a step there
+// 0.7 of an even one, at 59 0.2. Of the four documented curves it is the measured one with a value a total, and it lies between the
+// others (Altirra's E.2 bends less, atari800's pokeymix and PokeyMAX's pokey_mixer more: under those three this table is 3.3 to 3.8
+// even steps off at worst, where no table is 18 to 23). So a level plays as the total whose output is nearest its even step of the
+// swing: the rest, level 30, is total 14 (0.504); 0 stays 0 (the players' own mute: no step at a session's ends, and every fade ends
+// there) and 60 stays 60; 41 totals are in use, a level 1.09 even steps off at worst (level 10). 61-63, which only a packed file not
+// the converter's can hold: 0. In flash, as the two that call this are (vid_build_field, cv_build_field)
+const uint8_t vid_total[64] = {
+	0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14,
+	15, 16, 16, 17, 17, 18, 19, 20, 20, 21, 22, 23, 24, 25, 26, 27, 29, 30, 32, 33, 35, 37, 39, 42, 44, 48, 51, 55, 60
+};
+
 void vid_audio_voices(uint8_t level, uint8_t audc[4])
 {
-	for (unsigned i = 0; i < 4; i++)
-		audc[i] = 0x10 | (uint8_t)((level + i) / 4);
+	for (unsigned i = 0, t = vid_total[level]; i < 4; i++)
+		audc[i] = 0x10 | (uint8_t)((t + i) / 4);
 }
 
 void vid_build_field(vid_field_t *f, int lines, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],

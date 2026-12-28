@@ -684,12 +684,22 @@ static size_t make_v2(uint8_t *b, const uint32_t *ns, int n, int packed, uint8_t
 static uint8_t snd_levels(uint32_t i) { return (uint8_t)((i * 37 + i / 61) % 61); }	// every level 0-60, next to every other
 static uint8_t snd_bytes(uint32_t i) { return (uint8_t)i; }
 
+// POKEY's pin doesn't add the four volumes evenly (Altirra Hardware Reference Manual, 5.3 and E.2; De Re Atari, 7): its output, of 1023,
+// for each total 0-60 of the four, as ASAP has it (pokey.fu's CompressedSums, github.com/epi/asap: "based on measurements of AMI-produced
+// chips", by the sum of the four). Total 30, the rest before v0.4.2.2, is 834 already: 0.815 of the swing. The curve video.c's table is made for
+static const uint16_t pokey_out[61] = { 0, 35, 73, 111, 149, 189, 228, 266, 304, 342, 379, 415, 450, 484, 516, 546, 575, 602, 628, 652, 674,
+	695, 715, 733, 750, 766, 782, 796, 809, 822, 834, 846, 856, 867, 876, 886, 894, 903, 911, 918, 926, 933, 939, 946, 952, 958, 963, 969, 974, 979,
+	984, 988, 993, 997, 1001, 1005, 1009, 1013, 1016, 1019, 1023 };
+
 static void sound_cases(void)
 {
-	for (int level = 0; level <= 60; level++) {
+	// a level's four voices: volume only, split evenly, and their total the one whose output is nearest the level's even step of the
+	// swing, 1023 x level / 60 (none nearer: within half a total's step of it), so never down from level to level, 0 at 0 (the 6502's
+	// own mute: no step at a session's ends) and 60 at 60; 61-63 (no level: a packed file not the converter's) silent
+	for (int level = 0, was = 0; level <= 63; level++) {
 		uint8_t audc[4];
 		vid_audio_voices((uint8_t)level, audc);
-		int sum = 0, lo = 15, hi = 0, dist = 1;
+		int sum = 0, lo = 15, hi = 0, dist = 1, near = 0;
 		for (int i = 0; i < 4; i++) {
 			int v = audc[i] & 15;
 			dist &= (audc[i] & 0xF0) == 0x10;		// volume only (AUDC bit 4)
@@ -697,7 +707,12 @@ static void sound_cases(void)
 			lo = v < lo ? v : lo;
 			hi = v > hi ? v : hi;
 		}
-		CHECK(dist && sum == level && hi - lo <= 1, "level %d: voices %02X %02X %02X %02X", level, audc[0], audc[1], audc[2], audc[3]);
+		for (int t = 1; t <= 60 && level <= 60; t++)
+			if (abs(60 * pokey_out[t] - 1023 * level) < abs(60 * pokey_out[near] - 1023 * level))
+				near = t;
+		CHECK(dist && hi - lo <= 1 && sum == near && (sum >= was || level > 60) && (level != 60 || sum == 60),
+			"level %d: voices %02X %02X %02X %02X, total %d; the nearest to its even step is %d, the level before has %d", level, audc[0], audc[1], audc[2], audc[3], sum, near, was);
+		was = sum;
 	}
 	// the stream's levels. An 8-bit sample s plays as round(s x 60 / 255), every s; packed sound as it is, whatever
 	// the records' lengths (1 to 5: a group and its spare samples; 311 to 317: the pieces of 312 and what is left),

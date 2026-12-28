@@ -217,7 +217,8 @@
 // display list points, PRIOR (mode 9 or 11) and COLBK for each line, every
 // other field with each row's two lines the other way round (a mode 2 file:
 // mode 9 on every line, each line its own every field, nothing swapped),
-// and the sound's level (AUDC1-4) for each line: the file's (of an 8-bit
+// and the sound's level for each line (AUDC1-4: their sum is the level's
+// total, video.c's vid_total): the file's (of an 8-bit
 // sample s round(s x 60 / 255), of a packed file's sample itself), but in
 // the first field, where it comes up from silence: line k of the field's n
 // has floor(level x k / (n - 1)); no other field is faded, the first again
@@ -1108,13 +1109,13 @@ static void block_write(uint16_t a, uint8_t v)
 	if (FLD == fade_seq) {			// the fade: down to 0 by its last line
 		if (level > fade_level)
 			err("the fade's level goes up at line %ld", k);
-		if (nes && !k && level != xs[0][(FLD - 1) & 7][LN - 1])	// (source=nes: from where the field before ended)
-			err("the fade starts at %d, the field before ends at %d", level, xs[0][(FLD - 1) & 7][LN - 1]);
+		if (nes && !k && level != vid_total[xs[0][(FLD - 1) & 7][LN - 1]])	// (source=nes: from where the field before ended)
+			err("the fade starts at %d, the field before ends at %d", level, vid_total[xs[0][(FLD - 1) & 7][LN - 1]]);
 		fade_level = level;
 		if (k == LN - 1)
 			fade_done = level == 0;
 	} else if (expect) {
-		int want = exp_snd(FLD, k);
+		int want = vid_total[exp_snd(FLD, k)];
 		if (level != want)
 			err("field %u, line %ld: sound level %d, the file's sound wants %d", FLD, k, level, want);
 	} else if (seq1 == 0 && k == 0 && level)
@@ -1137,7 +1138,7 @@ static void reg_write(int i, uint8_t v)
 	int n = FLD & 7, vcs = cvm == CV_VCS, colour = i < (vcs ? 4 : 2);
 	long l = acyc > 104 ? (aline + 1) % LN : aline;
 	uint32_t c = l >= 8 && l < 8 + CV_ROWS ? xc[xpic[n] & 7].col[l - 8] : 0;
-	uint8_t want = colour ? (uint8_t)(c >> (i + 1) % 4 * 8) : 0x10 | (vcs ? xs[i - 4][n][l] : (xs[0][n][l] + i - 2) >> 2);
+	uint8_t want = colour ? (uint8_t)(c >> (i + 1) % 4 * 8) : 0x10 | (vcs ? xs[i - 4][n][l] : (vid_total[xs[0][n][l]] + i - 2) >> 2);
 	if (l != wl) {
 		if (wl >= 0 && (l != (wl + 1) % LN || wm != (wl && wl < LN - 11 ? 0x3F : 0x3C)))
 			err("field %u: line %ld had registers $%02X, then line %ld", FLD, wl, wm, l);

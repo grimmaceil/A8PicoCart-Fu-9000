@@ -307,8 +307,10 @@ round(s x 60 / 255), and packed sound made in the test bit by bit (a
 record's sample i in bits 6i to 6i + 5 of its bytes, the spare samples of a
 last group 63: a reader that plays one shows it) in records of 1 to 5 and
 311 to 317 samples, read a line and a field at a time, twice round; the
-four voices for every level 0-60 (volume only, adding up to it, at most 1
-apart); the fade out, and the fade in of a video's first field (line k of n
+four voices for every level 0-60 (volume only, at most 1 apart, adding up to
+the total whose output on POKEY's pin, by ASAP's measured curve, is nearest
+the level's even step: never down, 0 at 0, 60 at 60; 61-63 silent); the fade
+out, and the fade in of a video's first field (line k of n
 at k / (n - 1) of its level); and the player's image as `vplayer.h` has it,
 its page 0 the sign-in page core 1 serves before VID_START (+7 WAIT, not
 the marker; 'A8PC' at $D5FC for the menu's reboot stub). The
@@ -641,7 +643,7 @@ even N. On a PAL machine the rows above and below its 224 must be black. The pad
 Music: a `.MOD`, `.AHX` or any other tune the menu takes in the `.NES`'s place, with `host=` the file
 `tests/music/run.sh IMG /TUNE.MOD FRAMES OUT` writes (`host.c`: the firmware's `music.c`, `vis.c`, `trk/` and `cvideo.c` on the PC,
 given the same inputs by the frame in `SCRIPT`). Every line of every field: the 40 bytes ANTIC reads, PRIOR and COLBK in force on it, the
-sum of the four AUDC; no GTIA register written while a line shows. A change of tune shows its silent field again while the next opens: counted,
+sum of the four AUDC (the level's total, `vid_total`); no GTIA register written while a line shows. A change of tune shows its silent field again while the next opens: counted,
 not failed; any other repeat is an underrun and fails. A tune's frames are the field shown, so a key's place doesn't depend on that wait.
 `video_run.sh` plays the made-up ones of `tests/music/mk*.py` (MODs, an AHX, SIDs, a SAP, an NSF, GBS, VGM and VGZ, a YM, a PT3, an AY, SPCs, MP3s, a file its core must refuse,
 a text; nothing of a real tune): 23 runs, every key in one of them, and 6 controls (a picture byte, a line's PRIOR, an AUDC, field 10 twice, a pin, `strict`).

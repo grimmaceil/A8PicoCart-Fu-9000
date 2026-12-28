@@ -32,7 +32,7 @@
  * field with the line pair swapped), PRIOR and COLBK written at the end of the
  * line before the right one (cycle 100 on, or 0-20 of its own) and the sound level of each line (AUDC1-4), all
  * against FILE.expect (tests/video/mkclip.py: the file's records, their sound
- * and pictures). The level: of an 8-bit sample s round(s x 60 / 255), of a
+ * and pictures). AUDC1-4 add up to the level's total (video.c's vid_total, read from there). The level: of an 8-bit sample s round(s x 60 / 255), of a
  * packed file's (header byte 7 bit 0; its .expect has them) the sample
  * itself; in the first field, where the firmware brings the sound up from
  * silence, floor(level x k / (lines - 1)) at line k, and in no other field
@@ -282,7 +282,7 @@ const hostOf = (path, x) => { const g = readFileSync(path).subarray(-2 * (UP ? 2
 const hostPic = HOST && hostOf(HOST.path, 17), hostB = HOST && hostOf(HOST.path.replace(/-a\.pgm$/, '-b.pgm'), 34);
 // a .GB's, .A26's host=: frame g as tests/cores' harness has it, the firmware's own core and inputs on the PC: ny rows of 160 colours (host.c's picture:
 // the Game Boy's a luminance a byte, the 2600's the low halves of R and G), its levels for LN lines a channel, the last held (session.h; four:
-// AUDC1-4's, the 2600's 3 and 4 silent; the Game Boy's one level is the four's sum)
+// AUDC1-4's, the 2600's 3 and 4 silent; the Game Boy's one level's total, TOT, is the four's sum)
 const cvK = CV && !MUS && readFileSync(CVH + '/host.txt', 'latin1').trim().split('\n').map((l) => +l.split(' ')[3]), cvLev = CV && readFileSync(CVH + (MUS ? '' : '/sound.bin'));
 const cvHost = (g) => {
 	if (MUS) {		// frame g's record: the picture's bytes, a word a line (PRIOR in bits 8-15, COLBK 16-23), the levels
@@ -308,6 +308,8 @@ const [vplayer, vimg] = (MUS ? [5, 6] : CV === 'AP' ? [3, 4] : [1, 2]).map((i) =
 if (vplayer.length !== VP.VP_LEN || vimg.length !== 512) throw new Error(PLH);
 const SW_LEN = NES ? 33 : 39;		// a step's bytes to its last write (AUDC4): vplayer's 13 instructions, nplayer's 11 (no PRIOR, COLBK; the stick's ldy/sty)
 const inStep = (pc) => [VP.VP_STEPA, VP.VP_STEPB, VP.VP_STEP].some((a) => pc >= a && pc < a + SW_LEN);
+const TOT = [...fw('video.c').split('vid_total[64] = {')[1].split('}')[0].matchAll(/\d+/g)].map(Number);		// a level's total, what AUDC1-4 add up to (video.c; tests/test_video.c holds it to POKEY's curve)
+if (TOT.length !== 61) throw new Error('video.c: vid_total');
 const romH = fw('rom.h'), rom = [...romH.split('{')[1].split('}')[0].matchAll(/0x([0-9a-f]{2})/g)].map((m) => parseInt(m[1], 16));
 const MENU_CS = rom[0x1ffa] | rom[0x1ffb] << 8;		// the menu's CARTCS: the OS's cold start reaches it (button=)
 const clip = readFileSync(clipPath), fpal = !NES && clip[5] === 1, fgrey = clip[6] === 2, fpacked = clip[7] & 1, SW = NES || fgrey ? 0 : 1;		// SW: APAC's swap, every other field
@@ -629,7 +631,7 @@ const blockWrite = (a, v, c) => {		// (blk: the step's line, its record's: the o
 			pzLevel.v = level;
 		}
 		if (NES) return;
-		const want = expSnd(seq, blk) + (CTL === 'snd' ? 1 : 0);
+		const want = TOT[expSnd(seq, blk)] + (CTL === 'snd' ? 1 : 0);
 		if (level !== want) err(`field ${seq}, line ${blk}: sound level ${level}, the file's sound wants ${want}`);
 	}
 };
@@ -666,7 +668,7 @@ const cvLine = () => {
 	}
 	const au = [1, 3, 5, 7].map((r) => chip[0x200 + r]), lv = au.map((v) => v & 15), got = CV !== 'AP' ? [lv.reduce((a, v) => a + v)] : lv;
 	if (au.some((v) => v >> 4 !== 1)) err(`field ${f}, line ${line}: AUDC1-4 $${au.map((v) => v.toString(16)).join(' $')}, not volume only`);
-	h.snd.forEach((s, c) => { if (got[c] !== s[line]) err(`field ${f}, line ${line}: a level of ${got[c]} in channel ${c}, frame ${g}'s sound wants ${s[line]}`); });
+	h.snd.forEach((s, c) => { const w = CV !== 'AP' ? TOT[s[line]] : s[line]; if (got[c] !== w) err(`field ${f}, line ${line}: a level of ${got[c]} in channel ${c}, frame ${g}'s sound wants ${w}`); });
 	snds++;
 	if (cf.fade && line === LN - 1) fadeDone = !got.some((v) => v);
 };

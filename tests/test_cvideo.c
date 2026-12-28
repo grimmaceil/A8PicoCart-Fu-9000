@@ -64,13 +64,15 @@ static void test_records(const pic_t *p, int lines, bool end)
 	for (int k = 0; k <= lines; k++) {			// record k: line k's writes 1-3, line k - 1's 4-6
 		uint8_t *r = e.code + 8 * k;
 		int l = k < lines ? cv.snd[0][k] : 0, v = k ? cv.snd[0][k - 1] : 0;
+		if (!p->vcs)		// the Game Boy's level plays as its total (vid_total, which test_video.c holds to POKEY's curve); the 2600's two are TIA's own
+			l = vid_total[l], v = vid_total[v];
 		const uint8_t *c = shown(p, k - 8), *b = shown(p, k - 9);		// line k's four colours, line k - 1's
 		if (k < lines) {
 			r[0] = c[1];								// COLPF0: COLUPF, the dark grey
 			r[1] = c[2];								// COLPF1: COLUP0, the light grey
 			r[2] = p->vcs ? c[3] : 0x10 + l / 4;		// COLPF2: COLUP1; AUDC1
 		}
-		if (k) {		// a level's voices: a quarter each, the remainder one more on the last ones
+		if (k) {		// a total's voices: a quarter each, the remainder one more on the last ones
 			r[3] = p->vcs ? b[0] : 0x10 + v / 4 + (v % 4 > 2);						// COLBK: COLUBK; AUDC2
 			r[4] = p->vcs ? 0x10 + v : 0x10 + v / 4 + (v % 4 > 1);					// AUDC1: TIA channel 0; AUDC3
 			r[5] = p->vcs ? 0x10 + cv.snd[1][k - 1] : 0x10 + v / 4 + (v % 4 > 0);	// AUDC2: channel 1; AUDC4
