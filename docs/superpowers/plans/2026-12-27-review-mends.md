@@ -11,16 +11,16 @@ them in order as small commits, each with its quick gates, merge the three that 
 
 **Spec:** [the design](../specs/2026-12-27-review-mends-design.md); behind it [the findings](../specs/2026-12-27-review-findings.md).
 
-`R` = `C:\Users\grimm\source\A8PicoCart\A8PicoCart-400-800` (every Bash call begins `cd /c/Users/grimm/source/A8PicoCart/A8PicoCart-400-800`).
+`R` = `source\A8PicoCart\A8PicoCart-400-800` in the user's home folder (every Bash call begins `cd ~/source/A8PicoCart/A8PicoCart-400-800`).
 `D` = `.superpowers/mend042/design` (git-ignored: patches, reports, scripts). `G` = `D/gates` (the runbook `G/REPORT.md` and its scripts).
 `FW` = `source/Pico VSCode Project/a8_pico_cart`. `W "…"` = `wsl.exe -d Ubuntu -e bash -lc "…"`.
-`MADS=C:/Users/grimm/source/atari-diag-cassettes/tools/bin/mads.exe`.
+`MADS=~/source/atari-diag-cassettes/tools/bin/mads.exe`.
 
 ## Global Constraints
 
 - **No flash, no push.** Commits on `fu9000` only, small, the reason in the message, each ending with the session's two attribution lines.
 - **Zero added cycles in core 1's loops:** `critical_path` 37 and 77 for `emulate_a52` and `emulate_a52_ras`, no path longer; `engine_identity`
-  against v0.4.2's ELF (`C:\Users\grimm\Documents\A8PicoCart-builds\a8_pico_cart-v0.4.2-b8a18492.elf`, md5 `1ae210ba`): 36 names, `same` or `literals`, no `DIFF`.
+  against v0.4.2's ELF (`Documents\A8PicoCart-builds\a8_pico_cart-v0.4.2-b8a18492.elf`, md5 `1ae210ba`): 36 names, `same` or `literals`, no `DIFF`.
 - **Tight code, dense comments;** a patch is applied as it is: no reformatting, nothing added beside it.
 - **Heavy runs** (minutes, many cores) on the network machines, each under `~/.atari-bench/runs.log` (wait for no open START, write START with
   an eta and END). This PC: edits, the 15 s WSL build, checks of seconds. One agent at a time uses the bench.
@@ -130,7 +130,7 @@ By `G/REPORT.md`, steps 2 to 8, on **one** UF2 built once from `git archive HEAD
 ### Task 9: The record
 
 - [ ] `docs/TEST-LOG.md`: v0.4.2.1's row and counts (the UF2's md5, "on no cart"); the README's changelog; the manual's PDF (`tools/mkmanual.py`);
-  UF2, ELF and map to `C:\Users\grimm\Documents\A8PicoCart-builds` and `build\`.
+  UF2, ELF and map to `Documents\A8PicoCart-builds` and `build\`.
 - [ ] `docs/HANDOFF.md`: the state; questions 5 to 7 answered by the session on the user's word, each call named; the new questions (which hang;
   the dot in Castle Crisis; what to try at the first flash; serial `F`'s 125 MHz half; K9; the review's set-up on hal9000, which stays until then: a later bisect needs it; the eight junctions);
   the reference ELF's line in "Where things are". Commit.
