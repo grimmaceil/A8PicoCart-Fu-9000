@@ -163,12 +163,12 @@ And of `banner.c` (`test_banner.c`): the menu's banner as the cart sends it
 the version drawn pixel by pixel into the black box at the top left and
 nothing else changed; built with version.inc's version and with one too
 wide for the box (cut at its end).
-And of `menu_names.c` (`test_menu_names.c`): the menu's names in 34
+And of `menu_names.c` (`test_menu_names.c`): the menu's names in 36
 characters (branch `menu-disks`; 31 on `main`, with four drives and the
 margin at $D522) (longer ones shortened in the middle, the extension kept; 31
 after "Starting "), the
 whole name cut to the $D5xx window's room, the margin's place after the
-name ($D526), and the drive list behind the
+name ($D528), and the drive list behind the
 menu's `>` and `<` (disk images only, no duplicates, ten at most) with its
 tags: `D1:` to `D4:`, ` 5:` to ` 9:`, ` 0:`.
 And of `remember.c` (`test_remember.c`): Remember's record for its two flash
@@ -294,8 +294,8 @@ the picture each shows): two version 1 files as release v0.3 made them
 (`video/a8v1.py`, the tests' own writer: 47 fields, a new picture two
 fields then three, one picture the same as the one before) and eight
 version 2 files written by the converter's `a8v.py` (25, 29.97, 15 and 24
-pictures a second; four of them with the sound packed, levels four in three
-bytes, in records of 523/524 and 622/623 samples, and three in mode 2,
+pictures a second; three of them with the sound packed, levels four in three
+bytes, in records of 523/524 and 622/623 samples, and two in mode 2,
 hi-res grey); the header's refusals (`VID_ERR_VERSION` for a version, a
 mode or a flag bit the firmware doesn't know: mode 2 and the packed flag are
 version 2's alone); the version 1 clip read field by field twice round;
@@ -359,7 +359,7 @@ in 20 fields, one that changes by 25% or -20% (more than the 1/8 a field
 time may be off) in 28, the step the old one to the bit until then; and
 `vid_stream_clock` by itself (`clock_cases`: the edge at 1/8 to the
 microsecond, 7 and 8 in a row, a small first stamp, a stamp of 0).
-`video/vsim.c`, the player on a simulated Atari (below), plays the clips 499
+`video/vsim.c`, the player on a simulated Atari (below), plays the clips 501
 times and presses the cart's button in mid-video 498 times. And `tools/a8video/tests/test_a8v.py`, the converter's file format,
 and `test_a8vupgrade.py`, a version 1 file rewritten as version 2
 (standard library only; the converter's other tests need numpy and OpenCV,
@@ -514,8 +514,8 @@ no Atari time (`slow=US` gives it some).
   for port 2 (CONTROL). Game Boy: `z` `-` `=`; 2600: `l` `r` `c`. Each of these must
   reach the core once, in a pause for the next picture (`pause=400 set=z@505`).
 
-`run_tests.sh` runs all three (the NES with `NES_ROM`), and four controls of the
-new two that must fail. What each option checks: `vsim.c`'s head.
+`run_tests.sh` runs all four (the NES with `NES_ROM`), and four controls of the
+Game Boy's and the 2600's that must fail. What each option checks: `vsim.c`'s head.
 
 ## The video player on the real firmware: `sim/video_sim.mjs`
 
@@ -646,13 +646,13 @@ Music: a `.MOD`, `.AHX` or any other tune the menu takes in the `.NES`'s place, 
 given the same inputs by the frame in `SCRIPT`). Every line of every field: the 40 bytes ANTIC reads, PRIOR and COLBK in force on it, the
 sum of the four AUDC; no GTIA register written while a line shows. A change of tune shows its silent field again while the next opens: counted,
 not failed; any other repeat is an underrun and fails. A tune's frames are the field shown, so a key's place doesn't depend on that wait.
-`video_run.sh` plays the made-up ones of `tests/music/mkmod.py` (two MODs of two songs, an AHX, a file the core must refuse, a text; nothing
-of a real tune): 10 runs, every key in one of them, and 6 controls (a picture byte, a line's PRIOR, an AUDC, field 10 twice, a pin, `strict`).
+`video_run.sh` plays the made-up ones of `tests/music/mk*.py` (MODs, an AHX, SIDs, a SAP, an NSF, GBS, VGM and VGZ, a YM, a PT3, an AY, SPCs, MP3s, a file its core must refuse,
+a text; nothing of a real tune): 23 runs, every key in one of them, and 6 controls (a picture byte, a line's PRIOR, an AUDC, field 10 twice, a pin, `strict`).
 `reset=F:L odd`: a RESET that finds core 1 on a bottom slot makes the player start there and resync, a field with DMA off and no sound (v0.4
 too): only those lines, a field's at most, and one VID_START more are let off; `ctl=strict` lets nothing off.
 
-All of it at once: `tests/sim/video_run.sh [FIELDS] UF2` (57 runs with all the games given, `CONTROLS=1` with
-its 37 controls; the Master System's and the music's come on top). A `VIDEO_IMGS` folder from before the music needs `mk` once more. On the bench: `LIST=FILE` writes the runs to a file instead, for `bench.py video --runs FILE`,
+All of it at once: `tests/sim/video_run.sh [FIELDS] UF2` (90 runs with all the games given, 76 with none of the user's; `CONTROLS=1` with
+its 46 controls, 41 without a NES game). A `VIDEO_IMGS` folder from before the music needs `mk` once more. On the bench: `LIST=FILE` writes the runs to a file instead, for `bench.py video --runs FILE`,
 which sends the clips with their `.expect` and the two OS ROMs along.
 
 A NES game (`NES_ROM=GAME.NES`: the user's, never in the repo; without it
@@ -679,8 +679,8 @@ is the same on the host). `video_run.sh` plays it on a 400/800 and an
 picture is its frame 36), once with `miss=47` and once with `fault1=8`;
 `NES_ROM2=GAME2.NES`, a second game if given (a 32K program, say), once
 on a 400/800; `CONTROLS=1`
-adds `pin` and `nespic` (a byte of field 41's window flipped in the
-firmware's RAM before core 1 shows it: not the host's picture).
+adds five that must fail: `pin`, `nespic` (a byte of field 41's window flipped in the
+firmware's RAM before core 1 shows it: not the host's picture), `hip`, `pads` and `nesbot` (`video_run.sh` says what each is).
 `NES_ROM3=BANKED.NES`, a banked game if given (Task D3: Super Mario Bros -
 Duck Hunt (U), mapper 66, whose menu switches its 8K of graphics twice a
 frame from frame 9, so fields 40 and 41 are drawn through switched slots),
@@ -770,8 +770,8 @@ the core.
   record of every scan line, against bytes written out by hand.
 - **`test_cplayer.py`**: the 6502's side, `cplayer.h`'s own bytes cycle by
   cycle with ANTIC's DMA: each of the six registers once a line, on its cycle;
-  every `WSYNC` by cycle 103; the split, the inputs, the end. 16 runs (both
-  players, NTSC and PAL, two pictures each, both `WSYNC` releases) and three
+  every `WSYNC` by cycle 103; the split, the inputs, the end. 20 runs (the three
+  players, NTSC and PAL, each machine's two pictures and the music's one, both `WSYNC` releases) and three
   controls that must fail.
 
 Every game of a folder at once: the bench's `cores`, below.
@@ -794,7 +794,7 @@ anything made from one is in the repository; games are named by their CRC-32.
   starts, every second frame drawn, its lines once each and in order, none in the
   others; black above and below 192 lines, also right after 224; a picture whole in the view `nes_aspect` says. First its own test: a made-up core breaks each rule once, and must be
   told so by the rule's name.
-- **`mksms.py`**: 15 made-up games. Each one's picture names what it tests and
+- **`mksms.py`**: 16 made-up games. Each one's picture names what it tests and
   shows, line by line, the value a Master System gives (from the documents) and
   the one it got: the three mappers, 48K, the cartridge's RAM, line interrupts,
   224 lines, 224 and 192 in turn, the 64 colours, the sprites' limits and collisions, both pads,
@@ -933,13 +933,13 @@ event (local times, to the second):
     <time> END <id> <repo> <suite> rc <exit status, or interrupted / failed> <seconds>s
 
 `id` is the run's start (Unix time) and its process id; `repo` is `cart` here
-(`diag` there); `suite` `sim`, `altirra`, `all` or `ghdl`. A run is open from its
+(`diag` there); `suite` `sim`, `altirra`, `all`, `ghdl`, `cores` or `video`. A run is open from its
 START until its END, or until it is stale: past its eta by as long again as
 the eta was from its start. Before its copy a run waits while any run is open,
 either repository's ("bench: waiting for diag suites (started 07:29, ETA
 07:35)", a line when that changes, checked every 30 s); then it logs its
 START, the eta from this suite's last END here that ran through (its rc a
-number; none yet: sim 6 min, altirra and all 40, ghdl 20), and its END whatever way it
+number; none yet: sim 6 min, altirra and all 40, ghdl and cores 20, video 10), and its END whatever way it
 ends (Ctrl-C: `interrupted`; an error, no host to run on, or a job left
 without its result: `failed`). Two runs of this bench wait for each other the
 same way.
@@ -1108,7 +1108,7 @@ writes, and answers the menu's `$D5DF` command handshake.
   both buses; the control (`bannertest=ctl`) expects one byte wrong
 - names and drives on that file system (`fs=sim/flashfs.img drivetest`; one
   of the image's two ATRs has a name of 60 characters): the name as listed
-  and what goes left of it (GET_DIR_ENTRY's $D526; $D522 on `main`), the whole name
+  and what goes left of it (GET_DIR_ENTRY's $D528; $D522 on `main`), the whole name
   (GET_LONG_NAME), ADD_DRIVE and REMOVE_DRIVE (a CAR, a duplicate and a
   missing entry refused; the list kept over READ_CUR_DIR), and
   MOUNT_ATR_400 with two drives, one, and an empty list (`num_drives` and
@@ -1267,7 +1267,7 @@ writes, and answers the menu's `$D5DF` command handshake.
   - `bcreuse`: READ_CUR_DIR between OPEN_ITEM and ACTIVATE puts the
     directory where the cart's table was; ACTIVATE must then be refused
     (`Ignored cmd FF`) and the flash stay at its own divider;
-  - `bcbad`: OPEN_ITEM answers 4 with `Big cart: flash check failed`, the
+  - `bcbad`: OPEN_ITEM answers 4 with `Flash check failed`, the
     menu answers again at its own divider; the control, the same flash
     with the cart expected to start (`bcwant=run`), must fail;
   - a 400/800 bus (branch `bigcart-800c`: `bc800.S`, the read loop
@@ -1283,12 +1283,12 @@ writes, and answers the menu's `$D5DF` command handshake.
     1 on rp2040js's one SysTick (shared, counting with core 0's time)
     instead of the script's per-core one; `c1trace`: core 1's FIFO
     writes): the same run at the user's 800's timing
-    (`td=148 delay=53` at the menu's 250 MHz, `s5clean settle=20`): types 42, 30, 61 at 100 and
-    140 ns, 30, 31, 32, 64 and 75 at 140 and 180 ns, the control at 260 ns;
-    with `rightslot` 4 with `Big carts: right slot empty` and no SSI
-    access. `xip=7`: the flash byte's time as phase 0 measured it on the
-    user's board (48-49 cycles); the default, 13, is that measurement
-    loop's 55, and the runs at 140 and 180 ns pass with it too. `buf16`
+    (`td=148 delay=53` at the menu's 250 MHz, `s5clean settle=20`): of the seven, 42 at 100 and
+    140 ns, 30 at 100 and 180, 61 at 100, 64 at 140, 75 at 180, the control (42) at 260 ns; every other type at 180;
+    with `rightslot` 4 with `Cart needs right slot empty` and no SSI
+    access. `xip=11`, as the suite's engine runs have it: the flash byte takes 53 cycles, the
+    board's longest (50-52 measured; `xip=7`, 49 cycles, until v0.3.31: too fast, it hid 4
+    cycles); the default, 13, is the phase 0 measurement loop's 55. `buf16`
     was for the build with the buffer (`BIGCART_BUF16=1 ./build.sh`): every build has it now, and neither the option nor the switch is looked at.
     Checked in every run: the menu at 250 MHz, the preflight and the loops at
     214.3 (v0.3.30), 1.15 V (the regulator's register); that both loops **run alone**: each PC in its own code,
@@ -1322,15 +1322,16 @@ writes, and answers the menu's `$D5DF` command handshake.
     program's pass count reaches N: its three error counts must be 0 and
     no read wrong. 13.2 million bus cycles a pass: a quarter of an hour
     of simulation for one run alone, and its memory grows (400 MB after
-    three passes); `bcmax=N` stops after N cycles.
+    three passes); `bcmax=N` stops after N cycles: `run_all.sh` runs the first 60,000 of BIGRAND30, 12 and 108 on a
+    400/800 bus and of BIGRAND30 on an XL/XE's, which have the buffer's fill in them; whole passes are run by hand.
 
   The messages are read from `bigcart.h`. The bus for the engine runs:
   `s5clean` (the selects follow the address, as the XL/XE's MMU makes
   them: none is active while the address changes, or the same one stays
   if this cycle and the last select the same thing) and `settle=20` (the
   address keeps the last cycle's value until 20 ns before it is valid:
-  a 6502's address lines change together), with `tads=100`, NTSC and PAL,
-  and `tads=140`.
+  a 6502's address lines change together), the address valid at 100 and 140 ns on an XL/XE bus (at 140 on PAL
+  too) and at 100, 140 and 180 ns on a 400/800's; the control on both, 260 ns, must fail.
   `bcimg=FILE` (with `bcidx=`, `bcfiles=`) runs a CAR of your own instead:
   the bus must then show that file's bytes, and `fs=` must be a file
   system with it. `mkflashfs` leaves all-zero sectors out of the map
@@ -1349,7 +1350,7 @@ writes, and answers the menu's `$D5DF` command handshake.
 - power-up: RD5 rises first thing in `main()` (`rd5by=ms`) and stays high
   until the menu is served (`readyby=ms`), even with no Atari clock
   (`readyonly`: stop there). `reset=por` makes it a power-on (the firmware
-  then measures the bus until 200ms after boot); the default, `reset=run`,
+  then measures the bus until 100ms after boot); the default, `reset=run`,
   looks like the RUN pin (rp2040js doesn't model CHIP_RESET); `reset=wd` a
   watchdog reboot after a power-on
 - `badcmd`: ACTIVATE_CART ($FF) with nothing chosen, as a misread command
@@ -1475,7 +1476,7 @@ with: the script answers FC0 at once. Their control (not in the suite): a
 UF2 whose `dcd_rp2040_irq` is `0xde` bytes in its load image fails both,
 nothing enumerates.
 
-## The bus timing scan after RESET (branch `scan-drift`)
+## The bus timing scan after RESET
 
 In `sim/run_all.sh` on branches `scan-drift` and `reader-scan-drift`
 (finding 11): `scan rescans=N` presses RESET in the menu N times after the
@@ -1486,7 +1487,7 @@ first chose. Run with N = 3, also at `td=130`. The control `drift` sets
 `ras_first_delay` to the point in use before each scan, as before the fix,
 and must fail (`main`'s firmware chooses 56, 62, 66, 68 and misreads at 68).
 
-## Test cartridges over 128K: `mkbigtest.py` (branch `bigcart1`)
+## Test cartridges over 128K: `mkbigtest.py`
 
     python tests/mkbigtest.py [--out DIR] [--types 42,61] [--spoil TYPE:BANK:ADDR]
 
@@ -1499,8 +1500,7 @@ bank for ever, checking each as the script's header says: the switch made
 by code in the cartridge with the next opcode from the new bank, a call
 into the bank, every pattern byte ((low address byte EOR bank) + high
 address byte), the code area's sum; ANTIC shows eight lines of the current
-bank's pattern. docs/400-800-PORT.md, "Our own test cartridges", has the
-screen. `--spoil 31:1b:9234` flips one bit, for a control.
+bank's pattern (the screen is below). `--spoil 31:1b:9234` flips one bit, for a control.
 
 A good run: `PASS` counts up (about 5 s a pass for 256K, 18 s for 1 MB, 35 s for 2 MB), and `ERRORS`, `WRONG BANK` and
 `BAD SUM` stay 0000:
@@ -1562,7 +1562,7 @@ bus simulation has no GTIA and no interrupts: not there. Its `bcrun=` has option
 the first N frames (the time a new bank's fill may take), and `warm=N` counts what ANTIC reads wrong or late in the
 first N frames and fails on none of it (the frames in which the cache gets a screen's bytes).
 
-## Quick test disks for the drive list: `mkdisktest.py` (branch `menu-disks`)
+## Quick test disks for the drive list: `mkdisktest.py`
 
     python tests/mkdisktest.py DIR --count N
 
@@ -1598,8 +1598,9 @@ byte to the RAM the view names. The bank side: loads GPIO_IN, its parameters, Sy
 and literals, stores GPIO_OE_SET and _CLR, the shared pointer, the
 bank's number, SysTick's registers and RD4's and RD5's pad control (the
 build with a buffer: the row's words and four bytes of flash through
-them read, the buffer and its own row written). Their control: `bc_leave`,
-which calls and keeps a stack, must fail both. (The bus
+them read, the buffer and its own row written). The feed's read-ahead on core 1,
+`xex_ahead`: GPIO, the inter-core FIFO, its SysTick, its parameters, the list and its line.
+Their control: `bc_leave`, which calls and keeps a stack, must fail each. (The bus
 simulation checks the same while the engine runs: above.)
 
 ## Stack room: `stack_room.sh`
@@ -1624,7 +1625,7 @@ of room).
 Run by `run_tests.sh`. Every tracked text file is checked for a home folder
 (as Windows, WSL, Git Bash or Linux write it), a network share, and e-mail
 addresses other than GitHub's noreply ones; and no game file may be tracked
-(`.nes`, `.fds`, `.nsf`, `.gb`, `.gbc`, `.a26`, `.sms`). It lists the lines and exits 1
+(`.nes`, `.fds`, `.nsf`, `.nsfe`, `.gb`, `.gbc`, `.gbs`, `.a26`, `.sms`, `.sid`, `.sap`, `.spc`, `.mp3`). It lists the lines and exits 1
 if it finds any. Binary files, the generated ROM headers and FatFs are
 skipped, and so are its own patterns. The rule (the user's): no personal
 paths or details in the repository; the docs say "a backup on the user's
@@ -1738,11 +1739,11 @@ at power-on with the cart as the RAM at $8000 (RAMSIZ $A0; $40 on a 16K
   list (rows 6-21: the file's name on row 6), the help line (row 22) and the switch line (row 23)
   must not change, and RETURN must then boot the disk;
 - (branch `menu-disks`) the list ("menu list 16 rows ten disks", on an 800; the model's directory
-  has 20 files, the first with a name of 34 characters). Keys go in one at
+  has 20 files, the first with a name of 36 characters). Keys go in one at
   a time, each when the menu is where the last should have left it, and
   seventeen screens are saved with the cursor's player/missile data: `>` on
   ten entries (tags `D1:` to `D4:`, ` 5:` to ` 9:`, ` 0:` in inverse left of
-  rows 6-15, the names from column 4, the long one in columns 4-37), `>` on
+  rows 6-15, the names from column 4, the long one in columns 4-39), `>` on
   an eleventh (not taken); down to the page's sixteenth row (21), on to the
   second page (entries 17-20 on rows 6-9, the rest blank), to its end, and
   back up to the first page with the highlight on row 21; `<` (the tenth
@@ -1910,9 +1911,9 @@ at power-on with the cart as the RAM at $8000 (RAMSIZ $A0; $40 on a 16K
   first byte, takes the cartridge off with a write to $D580, reads $A000
   again, maps bank 3 once more and writes "BIG!": the four bytes must be
   the banks', the byte read while off none of them, and no error on the
-  screen. With the preflight failing (`BIG` = 2) on the 800XL, and on an
-  800 with OS rev. A and B, the firmware's message (`Big cart: flash check
-  failed`, `Carts over 128K: XL/XE only`: both read from `bigcart.h`) must
+  screen; the same on an 800 with OS rev. A and B. With the preflight failing
+  (`BIG` = 2) on the 800XL the firmware's message (`Flash check failed`,
+  read from `bigcart.h`) must
   be on the screen's row 9, a key must bring the list back with the menu's
   fixed rows whole, OPEN_ITEM must have been sent once and the directory
   read again, and no cartridge may have started. This is the menu's 6502
@@ -1923,8 +1924,8 @@ at power-on with the cart as the RAM at $8000 (RAMSIZ $A0; $40 on a 16K
   type` (row 5, inverse) and the types from row 6 (the guess first,
   highlighted) and ` X=Boot Esc=Back` at the help line's right (v0.3.5 to
   v0.3.8: no header, the list from row 5, `[Pick cart type]`), and RETURN
-  must start the highlighted type (the guess), down and fire the second
-  (type 3); ESC, B and the stick's left on the list's first row must bring
+  must start the highlighted type (the guess), down and fire the second group's
+  (type 40); ESC, B and the stick's left on the list's first row must bring
   the folder back, the highlight on its first entry, the directory read
   again without UP_DIR, with nothing started. Each on OS-B and the XL OS.
   The model's picks are lines, a line a type, a group's lines under one bar (`run_altirra.bigcart_groups` reads

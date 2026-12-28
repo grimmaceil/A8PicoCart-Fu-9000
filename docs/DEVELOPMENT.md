@@ -99,7 +99,7 @@ git):
 
 | Tool | Makes |
 |---|---|
-| `python tests/mkbigtest.py [--out DIR] [--rand]` (MADS) | `BIGTEST<type>.CAR`, bank-walking test cartridges for every big cart type, and with `--rand` `BIGRAND<type>.CAR`, random-access tests that run code from the banks: [400-800-PORT.md](400-800-PORT.md), "Our own test cartridges" |
+| `python tests/mkbigtest.py [--out DIR] [--rand]` (MADS) | `BIGTEST<type>.CAR`, bank-walking test cartridges for every big cart type, and with `--rand` `BIGRAND<type>.CAR`, random-access tests that run code from the banks: [../tests/README.md](../tests/README.md#test-cartridges-over-128k-mkbigtestpy), "Test cartridges over 128K" |
 | `python tests/mkdisktest.py DIR --count N` (MADS) | `DTnn-01.ATR` ...: a set of N quick test disks for the drive list, each showing which disk each drive has |
 | `python tests/mkatx.py OUT.atx`, `python tests/mkcas.py OUT.cas` | a made-up protected ATX and a made-up tape (no program of anyone's), used by the tests |
 
