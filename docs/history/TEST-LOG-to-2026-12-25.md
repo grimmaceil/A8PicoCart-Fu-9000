@@ -14,6 +14,17 @@ cart's **v0.3.21 and before**. "The row below" and "above" are this page's.
   merged into `main` when it was tried.
 - **Superseded** marks a build that is not to be flashed any more, and
   names the one that replaced it.
+- "Suites" are those of [DEVELOPMENT.md](../DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart)
+  ("runs, 0 unexpected": the bus simulation; "cases, 0 failures": Altirra);
+  [../tests/README.md](../../tests/README.md) says what each checks. From v0.3.14 on `xl_identity` shows
+  `feed_XEX_loader` DIFF, the cart's own feed: `engine_identity` against the build before pins it.
+
+The third point stood in the log until 2026-12-28 and explains this page's rows: `tests/xl_identity.sh` went that
+day (`69424bd`), and no row from v0.3.36 on names it. One line of the log's section on v0.4 left it the same day:
+both were done in v0.4.1 (no logs, no `Press RETURN` prompt), and the hand-off's section it links to is about the
+release after v0.4.2 now. The line:
+
+For the next release: `Press RETURN` before the disk, the logs ([HANDOFF.md](../HANDOFF.md#the-next-release)).
 
 ## v0.3.35: a disk doesn't start with ESC still in KBCODE
 

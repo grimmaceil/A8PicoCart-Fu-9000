@@ -16,9 +16,8 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 - **Superseded** marks a build that is not to be flashed any more, and
   names the one that replaced it.
 - "Suites" are those of [DEVELOPMENT.md](DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart)
-  ("runs, 0 unexpected": the bus simulation; "cases, 0 failures": Altirra);
-  [../tests/README.md](../tests/README.md) says what each checks. From v0.3.14 on `xl_identity` shows
-  `feed_XEX_loader` DIFF, the cart's own feed: `engine_identity` against the build before pins it.
+  ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
+  [../tests/README.md](../tests/README.md) says what each checks.
 
 ## v0.4.2: Atari 5200 games, a start with 16K
 
@@ -39,7 +38,7 @@ Its suites: Altirra 212 cases on hal9000, 0 failures (on v0.4.1.5's tree: the sa
 GTIA, ANTIC and POKEY write at the game's cycle from a stream at $BE00, and ANTIC fetches from a window at $8000.** [The design](superpowers/specs/2026-12-26-atari5200-design.md), five steps; the study:
 `.superpowers/sdd/2026-12-25-a5200/`.
 
-**Written, built and flashed, 2026-12-26 (steps 2 to 5): v0.4.1.1 (commit `9194afa`, md5 `b3eae5464a7843cef87c7c76c9a35b43`) on cart 2, on the user's word. **The user, 2026-12-26, on a real Atari: Centipede and Kaboom! work, with paddle, joystick and CX22; Galaxian "very playable"; two faults, cured in v0.4.1.3 (below).** `.A52` and the 5200's `.CAR` types start from the menu. START, SELECT = PAUSE, OPTION = RESET, 0-9, `*`, `#` as
+**Written, built and flashed, 2026-12-26 (steps 2 to 5): v0.4.1.1 (commit `9194afa`, md5 `b3eae5464a7843cef87c7c76c9a35b43`) on cart 2, on the user's word.** **The user, 2026-12-26, on a real Atari: Centipede and Kaboom! work, with paddle, joystick and CX22; Galaxian "very playable"; two faults, cured in v0.4.1.3 (below).** `.A52` and the 5200's `.CAR` types start from the menu. START, SELECT = PAUSE, OPTION = RESET, 0-9, `*`, `#` as
 `+` or SHIFT-3; the second button SHIFT or a Joy2B+'s; ESC = menu. **Since v0.4.1.2 (never on a cart)** `P` pauses, `S` changes the ports over and SPACE is player 2's second button, as in the other consoles. Files: `a8_pico_cart/a5200/` (core, opening, controllers), `a5player.asm`, `cart_engines.h` `emulate_a52`, `session.c`. Proof so far:
 
 - **Against atari800,** all 71 of the user's games, two player scripts of 9,000 fields: 99.71 and 99.67 % of the fields the same (Montezuma's Revenge 81-84 %, `68` 98 %, all others over 99 %); all 71 open
@@ -75,7 +74,7 @@ a program's OS screen, E: and MEMTOP were at `$BC00-$BFFF`, where nothing is: it
 
 ## v0.4.1: no logs, Mr. Robot without the prompt, a music player
 
-**On the user's cart since 2026-12-26, 01:10: the third build below, `c4e33068`,** with 83 tunes in `\MUSIC`; the user, the same night: "the player in v0.4.1 is really cool. seems to work fine" (which machine: not said). The base, commit `8a6fef6`, md5 `b05c3f4f` (the logs, the trace, the RETURN prompt and the clock line out): `run_tests`, the Game Boy, 2600 and Master System
+**On the user's cart since 2026-12-26, 01:10: the third build below, `c4e33068`,** with 83 tunes in `\MUSIC` (85 files there, by that night's hand-off: [history/SESSION-2026-12-26.md](history/SESSION-2026-12-26.md)); the user, the same night: "the player in v0.4.1 is really cool. seems to work fine" (which machine: not said). The base, commit `8a6fef6`, md5 `b05c3f4f` (the logs, the trace, the RETURN prompt and the clock line out): `run_tests`, the Game Boy, 2600 and Master System
 suites rc 0, `ram_only`, `stack_room`, `engine_identity` pass; bench: Altirra 209 cases, 190 on hal9000 and the 19 whose wall clock ran out there on this PC, all pass; `sim` 532 runs,
 4 of them again here for files the bench tree lacked, `video` 106 runs, 0 unexpected.
 
@@ -127,7 +126,6 @@ player; MED 2 to 4 files are refused there (`Not a module`), as designed: two su
 **Commit `5374042`, md5 `e487c1ae`; on two carts 2026-12-25 (the user's yes; 255 files the same on each; by `firmware/flash.bat`). Passed by the user the same day on
 the 800 and the 800XL:** the menu's V0.4, Mr. Robot, a cartridge, a console's game, a video ("I have tested everything in your list with success on both
 machines and a two stage cassette"); `S` with a paddle game: "it worked great, that way there is no need to keep plugging and unplugging controllers".
-For the next release: `Press RETURN` before the disk, the logs ([HANDOFF.md](HANDOFF.md#the-next-release)).
 
 Only `version.inc` differs from v0.3.36: all 1,327 symbols have the same sizes, `engine_identity` 33 of 33. `run_tests` rc 0; the A8_LOG=0 build, `ram_only`,
 `stack_room` pass; Altirra 210 of 210 on this PC; bench `sim` 536 runs, `video` with the consoles 64 runs, 0 unexpected.
