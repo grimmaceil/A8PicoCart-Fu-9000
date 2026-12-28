@@ -150,7 +150,7 @@ static void NOINL latch(int t)
 		if (i < 4) { g = S.graf[4] >> (2 * i) & 3; sz = S.size[4] >> (2 * i) & 3; n = 2; x = S.hpos[4 + i] - 32; } else { g = S.graf[i - 4]; sz = S.size[i - 4] & 3; n = 8; x = S.hpos[i - 4] - 32; }
 		if (!g || x >= t || x < S.colx || S.nob == 16) continue;
 		if (sz == 2) sz = 0; n <<= sz == 3 ? 2 : sz; if (x + n <= 0) continue; g = wide(g, sz) << (32 - n);
-		if (x < 0) { g <<= -x; n += x; x = 0; } if (x > 160) g &= ~0u << (x - 160);
+		if (x < 0) { g <<= -x; n += x; x = 0; } if (x > 160) g = x > 191 ? 0 : g & ~0u << (x - 160);	/* (a shift by 32 or more is not C's: the M0+ makes 0 of it, a PC takes the count's low 5 bits) */
 		if (g) S.ob[S.nob].b = g, S.ob[S.nob].x = x, S.ob[S.nob].n = n, S.ob[S.nob++].id = i; }
 	S.colx = t;
 }
