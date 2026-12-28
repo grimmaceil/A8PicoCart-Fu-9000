@@ -73,7 +73,7 @@ const char *a52_open(const uint16_t *l, uintptr_t b, uint32_t size)
 	static const u8 stub[8] = { 0xAD,0x0B,0xD4, 0xF0,0xFB, 0x4C,0xEE,0xBF };	/* no field yet: past line 0, then its wait again */
 	fixed[58] = fixed[62] = A5_START & 255; fixed[59] = fixed[63] = A5_START >> 8; fixed[60] = 0; fixed[61] = 4;	/* the header: a cartridge, started; both vectors */
 	for (int i = 0; i < 2; i++) { fld_t *f = &fl[i];
-		f->next = f; f->win[0x1FFC] = 0xFF;		/* $9FFC, a52.c's drawn() */
+		f->next = f; f->win[0x1FFC] = 0xFF;		/* $9FFC not 0 (a52_field()'s end) before the field's first making too */
 		for (int j = 0; j < 32; j++) f->pg[j] = f->win + 0x2000 + j * 256;	/* (win, code, str lie in a row) */
 		memcpy(f->code, a5player_bin, 512); memcpy(f->str, stub, 8);
 		for (int j = 1; j < NPIECE; j += 2) memcpy(f->str + j * 256 + 192, fixed, 64); }
