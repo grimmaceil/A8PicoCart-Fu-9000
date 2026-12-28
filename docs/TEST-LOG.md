@@ -21,11 +21,11 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 
 ## v0.4.2.3: the NES's halted triangle
 
-**A test build, 2026-12-28, on no cart: it waits for the user's yes.** Commit `121f9cb`, md5 `1c9600ddc51034cc5f78a12913105d08`. It is v0.4.2.2 with one change in the firmware (`de9645a`): at a note's end the NES's triangle holds the step it stopped at, as the chip does (NESdev, APU), where every build so far gave 0, a drop of 13.2 levels of 60 at the mean, now 0.27; at periods 0 and 1 it gives the wave's mean. 24 bytes more of flash. The video suite compares a NES game's sound since `2ce701d`.
+**A test build, on cart 2 since 2026-12-28 16:00** (the user: "Flash attached"; its 283 files the same after it). Commit `121f9cb`, md5 `1c9600ddc51034cc5f78a12913105d08`. It is v0.4.2.2 with one change in the firmware (`de9645a`): at a note's end the NES's triangle holds the step it stopped at, as the chip does (NESdev, APU), where every build so far gave 0, a drop of 13.2 levels of 60 at the mean, now 0.27; at periods 0 and 1 it gives the wave's mean. 24 bytes more of flash. The video suite compares a NES game's sound since `2ce701d`.
 
 | Build | md5 | What the user saw |
 |---|---|---|
-| v0.4.2.3, `121f9cb` | `1c9600dd` | on no cart yet |
+| v0.4.2.3, `121f9cb` | `1c9600dd` | on cart 2 since 2026-12-28; no report yet |
 
 - **The change was proven before, on a build that differs from this one in one byte of the UF2, the version's digit** (compared): no line of 1,556,018 off the chip's; Super Mario Bros 3 9.33 -> 9.31 ms a frame; five games' pictures byte for byte as before.
 - **Static**, against v0.4.2.2's ELF: 35 `same` and 1 `literals` (`emulate_video`) of 36, no DIFF; `critical_path` as before (`emulate_a52` 37, `emulate_a52_ras` 77); `ram_only`, `stack_room`, `check_private` pass. The six generated headers match: no Altirra.
@@ -40,7 +40,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 
 | Build | md5 | What the user saw |
 |---|---|---|
-| v0.4.2.2, `65affdf` | `d4e0ece1` | on carts 2 and 3 since 2026-12-28; no report yet |
+| v0.4.2.2, `65affdf` | `d4e0ece1` | 2026-12-28, on a TV: **"nes sounds better"**; `H` "sounds no different on a tv"; `X`: "sharp is good for some games and smooth is better for scrolling"; the Game Boy's softer sound not noticed, "gb looks great on the tv compared to a gb!". On cart 3; on cart 2 until v0.4.2.3 |
 
 - **Static**, against v0.4.2.1's ELF: 35 `same` and 1 `literals` (`emulate_video`) of 36, no DIFF; `critical_path` as before (`emulate_a52` 37, `emulate_a52_ras` 77); `ram_only`, `stack_room`, `check_private` pass. Nothing on the 6502 side changed (the six generated headers match), so Altirra was not run.
 - **Unit suites** (debianai, five of the user's NES games and a Master System game, deleted there after): every suite rc 0; in them the new `test_mean` (1,277,250 comparisons: a sample within 0.62 of 255 of the chip's mean, the pitch within 0.002 cents), `test_nes` with the narrow packer (3,328 cases; byte for byte the study's model on 256,592 lines), `test_video`'s table check (1,221,870 cases), the five X/H controls that must fail. The SKIP lines are v0.4.2.1's.
