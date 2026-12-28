@@ -78,7 +78,8 @@ that the commands ran, and each suite has controls that must fail.
 | `tests/run_tests.sh` | Linux/WSL: gcc, Python 3, `arm-none-eabi-gcc` and `node` (on `PATH`, or in `~/opt/arm-gnu/bin`, `~/.local/bin`) | host unit tests of the firmware's portable parts: bus timing maths, the USB drive's flash layer (`test_flash_fs`, and through power cuts `test_power_cut`), the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), and more, the Game Boy's and the 2600's two rows below among it; cartridges and the type list (`test_bigcart`), bank 3, the print files and the reader, ATX and tapes, the drive list with its controls, NES. `SLED_TESTS=1` adds the reset sled's 8000-case test. A game of the user's it isn't given is a `SKIP` line |
 | `tests/check_private.py` | Python | no personal paths (home folders, network shares) or e-mail addresses in the tracked files; run by `run_tests.sh`, which skips it where git can't list the checkout's files (a Windows worktree under WSL): run `python tests/check_private.py .` with the Windows git then |
 | `tests/xl_identity.sh` | Linux/WSL | the bus loops of upstream's that are still in the build (the menu's, the XEX feed's) compile to the same instructions as upstream's, and upstream's cartridge loops are gone (from v0.2.19 the cartridges run on `bc800.S` on both machines); builds upstream once. The XEX feed differs since v0.3.14 (from flash): the day to day check is `engine_identity.py` |
-| `tests/engine_identity.py` | Linux/WSL | 34 functions with timing (every bus loop, the engine, the video's) are the same instructions as in the previous build |
+| `tests/engine_identity.py` | Linux/WSL | 36 functions with timing (every bus loop, the engine, the video's and the 5200's; the list is in the script) are the same instructions as in the previous build |
+| `tests/critical_path.py` | Linux/WSL | the 19 bus loops among them: the worst count of cycles from the bus sample to the byte on D0-D7, none more than in the previous build |
 | `tests/stack_room.sh` | Linux/WSL | core 0's deepest call path stays above core 1's stack, core 1's in its own |
 | `tests/ram_only.sh` | Linux/WSL | code that runs with the flash off calls and reads no flash |
 | `tests/sim/run_all.sh` | Node 18+ | the real UF2 in rp2040js against simulated XL/XE and 400/800 buses, and on USB; controls that must fail |
@@ -127,9 +128,9 @@ folder of its own. For a change of documents only: `check_private.py`.
 
 1. `./build.sh`. After a change to the
    6502 side: `tools/mkrom.py --check`, `tools/mkbanner.py --check`.
-2. `python3 tests/engine_identity.py PREVIOUS.elf NEW.elf $L`: every name `same`, or the change
-   is one that was meant. `L`: the 34 names in the first NES plan's
-   [Global Constraints](superpowers/plans/2026-12-19-nes-grey-first-build.md#global-constraints).
+2. `python3 tests/engine_identity.py PREVIOUS.elf NEW.elf`: every name `same`, or the change
+   is one that was meant (the 36 names are in the script). Then `python3 tests/critical_path.py PREVIOUS.dis NEW.dis`
+   (`arm-none-eabi-objdump -d --no-show-raw-insn` of each ELF): no loop `SLOW`; a new loop's count goes into [TEST-LOG.md](TEST-LOG.md).
 3. `tests/ram_only.sh`, `tests/stack_room.sh`, `tests/check_private.py`.
 4. `tests/run_tests.sh`, `tests/gb/run_gb.sh`, `tests/vcs/run_vcs.sh`,
    `tests/sms/run_zex.sh` and `tests/sms/run_sms.sh`, with the user's games by
@@ -193,9 +194,8 @@ How to play them: [manual/Console-Games.md](manual/Console-Games.md).
   them); a refresh is the listed files from the newer commit, the edits
   made again, the commit line changed, then the gate below.
 - **The identity check** (the consoles must leave the cart's timed code as
-  it is): `python3 tests/engine_identity.py REF.elf NEW.elf $L`, `REF` the
-  previous build (its ELF is kept with its UF2), `L` the 34 names in the first plan's Global Constraints
-  (`superpowers/plans/2026-12-19-nes-grey-first-build.md`): every name `same`.
+  it is): `python3 tests/engine_identity.py REF.elf NEW.elf`, `REF` the
+  previous build (its ELF is kept with its UF2): every name `same`.
 - **Tests:** `tests/run_tests.sh` runs `test_nes`, `test_vpad`,
   `tests/nes/test_rmw.cpp`, `tests/nes/test_irq.cpp` and vsim's NES cases (`source=nes`); with
   `NES_ROM` (and `NES_CONTRA`, `NES_SMBDH`, `NES_TETRIS`, `NES_SMB3`, each taken only by

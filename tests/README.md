@@ -1718,9 +1718,9 @@ Atari 400 or 800.
 
 ## The timed code against the cart's: `engine_identity.py`
 
-`python3 tests/engine_identity.py REF.elf NEW.elf name...` (WSL, the ARM
-tools on PATH; the reference and the list of names are in the plans'
-Global Constraints) says one of four things for each function. **`same`**:
+`python3 tests/engine_identity.py REF.elf NEW.elf [name...]` (WSL, the ARM
+tools on PATH; `REF` is the previous build, and with no name the list is the
+script's own, 36 names) says one of four things for each function. **`same`**:
 every instruction, literal and caller as the reference's (addresses in
 flash or RAM compared as symbol+offset). **`literals`**: the same
 instructions in the same order with the same pc-relative offsets, and only
@@ -1763,7 +1763,10 @@ check: `bigcart=` on an `xl` bus.
 
 Reads `arm-none-eabi-objdump -d` output and reports, for each emulation loop,
 the worst-case cycles from seeing PHI2 (or, for the 400/800 loops, sampling
-the bus) to driving the data bus.
+the bus) to driving the data bus: `python3 tests/critical_path.py PREVIOUS.dis NEW.dis`
+(`arm-none-eabi-objdump -d --no-show-raw-insn` of each ELF). With no name it takes
+`engine_identity.py`'s 19 loops; it ends with 1 if a loop's worst path is longer than
+the base's (`SLOW`; a loop the base has not got prints `SLOW` with 0 as its base).
 
 ## The ATR mode in Altirra: `altirra/run_all.py`
 

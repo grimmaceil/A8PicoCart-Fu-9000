@@ -156,8 +156,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 - A real SIO disk on the two spare pins (GPIO 28, 29): waits for the user to say where COMMAND goes.
 - NES: MMC5 (8 of the user's games) and the other boards refused.
 - The documents shorter: `400-800-PORT.md`, `TEST-LOG.md` and `tests/README.md` are the biggest. After every step
-  `python .superpowers/tools-2026-12-24/docs26/lnk.py .` and `python tests/check_private.py`; `engine_identity`'s list of names is the line `L="…"` in
-  `superpowers/plans/2026-12-19-nes-grey-first-build.md`: move it to the script first.
+  `python .superpowers/tools-2026-12-24/docs26/lnk.py .` and `python tests/check_private.py`.
 
 **Waiting on others:** Robin Edwards' answer to [the drive's bug](https://github.com/robinhedwards/A8PicoCart/issues/26), reported 2026-12-13.
 

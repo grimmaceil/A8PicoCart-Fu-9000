@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# engine_identity.py REF.elf NEW.elf name... : each function's instructions the same in both builds.
+# engine_identity.py REF.elf NEW.elf [name...] : each function's instructions the same in both builds (no name: the
+# gate's list, LOOPS and REST below).
 # Addresses go: the address column, branch/call targets (kept as <symbol+offset>), and a literal that is an
 # address in flash or RAM (kept as <its symbol+offset>, from nm). Opcodes, registers, immediates, pc-relative
 # offsets, every other literal (peripherals, masks, struct offsets) and the size compare as they are.
@@ -18,6 +19,16 @@
 # is named from that section's functions (each from its header to its nm size), and a body ends at its size (the
 # alignment before a set's linker stubs is not its code); any other place as before.
 import bisect, difflib, re, subprocess, sys
+# The gate's names (docs/DEVELOPMENT.md, "The gates"). LOOPS: the bus loops, each with its wait for PHI2 (the menu's, the
+# video's, the reset sled's, the 5200's, the XEX feed's, bank 3's, the disks', the reader's, the menu's measurements):
+# tests/critical_path.py counts these. REST: core 1's starts, the inputs' interrupt, the measurement's own code, the
+# cartridge engine's entries and its read-ahead. A function the compiler clones is named by its clone; a name that is
+# missing is a DIFF: a loop that came or went changes this list in the same commit.
+LOOPS = ('emulate_boot_rom emulate_boot_rom_ras emulate_video emulate_video_ras emulate_reset_sled_ras emulate_a52 emulate_a52_ras '
+         'feed_XEX_loader feed_XEX_loader_ras emulate_bank3 emulate_atr400 emulate_atr400_ras emulate_atr400_b3 emulate_reader '
+         'emulate_reader_ras bus_scan_loop scan_xl_cycles.constprop.1 bank3_selftest_loop ram_probe_loop').split()
+REST = ('video_core1 a52_core1 atr400_core1 reader_core1 vid_in_irq measure_bus_timing bus_scan_loop_xl scan_xl_cycles.constprop.0 '
+        'bc_ssi bc_leave bc_xex_enter xex_ahead bc8_bank bc8_bankx bc_read bc8_enter.constprop.0 bc8_preflight.constprop.0').split()
 def load(nm, dis):	# the text of nm -S and of objdump -d --no-show-raw-insn
     syms = sorted((int(p[0], 16), int(p[1], 16), p[3]) for l in nm.splitlines()
                   if len(p := l.split()) == 4 and not p[3].startswith('$'))
@@ -69,7 +80,7 @@ if __name__ == '__main__':
     (rb, rc), (nb, nc) = (load(run('arm-none-eabi-nm', '-S', e), run('arm-none-eabi-objdump', '-d', '--no-show-raw-insn', e))
                           for e in sys.argv[1:3])
     fails = 0
-    for f in sys.argv[3:]:
+    for f in sys.argv[3:] or LOOPS + REST:
         v, lines = verdict(rb, rc, nb, nc, f)
         print('%s %-28s %d lines' % (v, f, len(nb.get(f, ()))))
         for b in lines: print('     ' + b)

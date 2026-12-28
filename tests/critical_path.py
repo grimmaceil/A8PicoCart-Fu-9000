@@ -10,12 +10,15 @@ worst-case cycles from "PHI2 seen" to "data on the bus" with a Cortex-M0+
 model: 1 cycle per instruction, +1 for loads/stores to RAM, +1 for a taken
 branch, ldr/str to the SIO base register (single-cycle IOPORT) 1 cycle.
 
-Usage: critical_path.py base.dis new.dis name[:suffix] ...
+Usage: critical_path.py base.dis new.dis [name[:suffix] ...]   (.dis: arm-none-eabi-objdump -d --no-show-raw-insn ELF)
+No name: the bus loops, engine_identity.py's LOOPS. A loop that is new has no base: it prints SLOW, 0 -> its cycles.
 Compares name in base.dis with name+suffix in new.dis; exits 1 if any new
 path is slower than the base.
 """
 import re
 import sys
+
+from engine_identity import LOOPS
 
 LINE = re.compile(r'^\s*([0-9a-f]+):\s+(\S+)\s*(.*)$')
 
@@ -109,7 +112,7 @@ def analyse(insns):
 def main():
     base, new = sys.argv[1], sys.argv[2]
     slower = False
-    for spec in sys.argv[3:]:
+    for spec in sys.argv[3:] or LOOPS:
         name, _, suffix = spec.partition(':')
         b = analyse(load(base, name))
         n = analyse(load(new, name + suffix))
