@@ -374,6 +374,16 @@ wo1:    ld a,e : and 7 : add a,65 : out ($BE),a : ld a,$10 : out ($BE),a : dec d
         ld hl,$8813 : call addr : ld hl,$81E3 : call shw : ld hl,$2000 : ld de,$C800
 stop:   ''' + 'ld a,(hl) : inc l : ld (de),a : inc e : ' * 25 + 'jp stop\n'))
 
+    # the cartridge's RAM filled from its first byte + 1 on, as mkgb.py's save.gb (video_sim.mjs's saved=)
+    save('save', cart(32768, '''
+        say 2,1,THE CARTRIDGE RAM
+        call show : ld a,8 : ld ($FFFC),a : ld a,($8000) : inc a : ld e,a : ld hl,$8000
+page:   ld a,e : ld b,0
+byte:   ld (hl),a : inc hl : inc a : djnz byte
+        inc e : ld a,h : cp $C0 : jr nz,page
+stop:   jr stop
+'''))
+
 
 if __name__ == '__main__':
     games()

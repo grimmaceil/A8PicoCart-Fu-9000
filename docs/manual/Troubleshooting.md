@@ -30,7 +30,7 @@ In this order, before switching off:
 - **Cartridges:** a SIC! cartridge's register (types 54 to 56) can't be read back at `$D5xx`. On an XL/XE the types that switch
   banks by counting accesses (52, 69, 70) miss an access that comes in the cycle right after another.
 - **Tapes:** turbo tapes are refused, and a program with a tape routine of its own can't load its second part.
-- **Games of other consoles:** a game's saves are lost at `ESC`; no light guns; only the 5200's and the 2600's are in colour.
+- **Games of other consoles:** a game's save is written at `ESC` alone, not when the Atari is switched off in the game; no light guns; only the 5200's and the 2600's are in colour.
   Some NES cartridges are refused (MMC5 among them), Klax shows one wrong line, and two
   Master System games stay black ([Games of Other Consoles](Console-Games.md)).
 - **Music:** [what isn't played](Music.md#the-files).
@@ -74,6 +74,7 @@ fire, to go on).
 | `VGZ has samples: unpack to VGM` | A Mega Drive tune with sampled sounds: unpack it on a PC (it is a gzip file) and name it `.VGM` |
 | `MP3: not Layer III`, `MP3: free format`, `VGM: no chip the cart has` | An MP2 or MP1 file, an MP3 in the rare "free format", a `.VGM` for sound chips the cart doesn't play ([Music](Music.md#the-files)) |
 | `Music: over 2 MB`, `Music: over 8 MB`, `Atari tune: over 64K`, `Too big for the cart's memory` | Too big for the cart (8 MB: an `.MP3`; 64K: an Atari tracker's file). An `.MP3` over 2 MB on a drive formatted on a PC: [Music](Music.md#the-files) |
+| `Drive full: game not saved` | No room for the game's `.SAV` after `ESC` ([Saved games](Console-Games.md#saved-games)); an older save is as it was |
 | `Bad ATR file`, `Can't open ATR file` | The disk image is damaged or gone; with a drive list, its place first (`D2: Bad ATR file`) |
 | `Nothing remembered to start`, `Remembered file not found` | Remember's file was moved or deleted: the menu shows its folder |
 | `Can't open file`, `Can't read file`, `Can't read directory`, `Can't read flash memory`, `Problem searching flash` | The cart's drive is damaged: copy your files off, then a [flash reset](USB-Drive-and-Firmware.md#the-flash-reset) |

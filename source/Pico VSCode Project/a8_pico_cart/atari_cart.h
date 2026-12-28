@@ -50,8 +50,8 @@ OV_SET(hip); OV_SET(a52); OV_SET(nes); OV_SET(gb); OV_SET(vcs); OV_SET(sms); OV_
 void banner_chunk(unsigned char *d5);	// banner.c: the menu's banner, chunk d5[0] (CART_CMD_BANNER)
 int is_game_file(char *filename);			// session.c: a console's game, by its name (the menu's list, OPEN_ITEM)
 int is_music_file(const char *name);		// music.c: a tune, by its long name or as the menu shows it: its core's number, from 1
-int game_open(const char *path, char *msg);	// ... OPEN_ITEM on it: 0, or -1 with the menu's message in msg
-void game_run(void);						// ... ACTIVATE after it: the session, back at its QUIT
+int game_open(char *path, char *msg);	// ... OPEN_ITEM on it: 0, or -1 with the menu's message in msg
+bool game_run(void);						// ... ACTIVATE after it: the session, back at its QUIT; false: not saved, errorBuf says why
 void cmd_watch(int cmd);					// atari_cart.c: the command watchdog on (CMD_WATCHDOG_MS, then "Pico stalled")
 void vid_session_open(const uint8_t *img, const uint8_t *bin);	// atari_cart.c, a session's transport (video_open, game_open):
 void video_core1(void);						// its open's tail, core 1's loop (emulate_video), its writes' core 0 half

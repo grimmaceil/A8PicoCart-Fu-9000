@@ -35,6 +35,7 @@ const char *gb_open(void *heap, uint8_t *ram, const uint16_t *l, uintptr_t b, ui
 #if VCS
 void vcs_main(void)
 #else
+uint32_t gb_battery(void) { return 0; }
 void gb_main(void)
 #endif
 {
@@ -274,6 +275,8 @@ int main(int c, char **v)		// ROM FRAMES MACH SCRIPT SHOTS OUTDIR PALETTE (run.s
 #if VCS
 	vcs_main();
 #else
+	if (getenv("BATTERY"))		// (the header alone, no frame)
+		return printf("battery %u\n", (unsigned)gb_battery()), 0;
 	gb_main();
 #endif
 	printf("%d frames, pictures %08x, sound %08x\n", fr, hash[0][0], hash[0][1]);

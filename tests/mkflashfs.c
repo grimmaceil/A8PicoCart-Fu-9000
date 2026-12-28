@@ -6,7 +6,7 @@
  *   mkflashfs <out.img> <file or FOLDER/>...
  *
  * An argument that ends in '/' makes that folder in the volume's root, and
- * the files after it go into it ("/" alone: back to the root).
+ * the files after it go into it ("/" alone: back to the root). +N: FILL, all the room but N sectors.
  *
  * The image is the cart's flash from HW_FLASH_STORAGE_BASE (1MB) on: flash
  * sectors 0-14 hold flash_fs's sector map ("RHE!FS30" header, then one entry
@@ -80,6 +80,21 @@ int main(int argc, char **argv)
 				dir[len - 1] = 0;
 				if ((r = f_mkdir(dir)) != FR_OK) die(dir, r);
 			}
+			continue;
+		}
+		if (argv[i][0] == '+') {
+			static const uint8_t none[512];
+			FATFS *p;
+			DWORD left;
+			FIL f;
+			UINT bw;
+			f_getfree("", &left, &p);
+			if ((r = f_open(&f, "FILL", FA_CREATE_NEW | FA_WRITE)) != FR_OK) die("FILL", r);
+			data = 1;
+			for (left = left * p->csize - atoi(argv[i] + 1); left; left--)
+				if ((r = f_write(&f, none, 512, &bw)) != FR_OK || bw != 512) die("FILL", r);
+			f_close(&f);
+			data = 0;
 			continue;
 		}
 		FILE *in = fopen(argv[i], "rb");

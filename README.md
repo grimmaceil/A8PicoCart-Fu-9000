@@ -212,7 +212,8 @@ like the Atari's own, picture and sound, on every machine. The keys are the same
 | `0`-`9` `*` `#`, OPTION | A 5200's keypad and RESET |
 | SHIFT, SPACE | The second button of player 1, of player 2 |
 
-The Atari 5200 and 2600 play in full colour, the others in grey; saves aren't kept. Each console's own
+The Atari 5200 and 2600 play in full colour, the others in grey. A NES, Game Boy or Master System game's
+battery saves are kept as `NAME.SAV` beside the game when you leave it with `ESC`. Each console's own
 keys, which cartridges play, and **whose work the emulators are, with links:
 [Games of Other Consoles](docs/manual/Console-Games.md)**.
 
@@ -320,7 +321,7 @@ In v0.4.2:
 - **Cartridges:** a SIC! cartridge's register (types 54 to 56) can't be read back at `$D5xx`. On an XL/XE the types that switch
   banks by counting accesses (52, 69, 70) miss an access that comes in the cycle right after another.
 - **Tapes:** turbo tapes are refused, and a program with a tape routine of its own can't load its second part.
-- **Games of other consoles:** a game's saves are lost at `ESC`; no light guns; only the 5200's and the 2600's are in colour.
+- **Games of other consoles:** a game's save is written at `ESC` alone, not when the Atari is switched off in the game; no light guns; only the 5200's and the 2600's are in colour.
   Some NES cartridges are refused (MMC5 among them), Klax shows one wrong line, and two
   Master System games stay black ([Games of Other Consoles](docs/manual/Console-Games.md)).
 - **Music:** [what isn't played](docs/manual/Music.md#the-files).

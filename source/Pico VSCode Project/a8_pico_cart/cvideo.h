@@ -60,6 +60,7 @@ int  cv_frame(void);				// the core calls it once a console frame, all lines dra
 // The cores. Called directly, never through a pointer (stack_room.sh follows only bl). open: NULL, or the menu's message
 // (30 characters at most). list[k]: file sector k is at base + list[k] * 512; list and heap stay put for the session
 const char *gb_open(void *heap, uint8_t *ram, const uint16_t *list, uintptr_t base, uint32_t size);
+uint32_t gb_battery(void);			// after gb_open: the bytes from ram on that the cartridge's battery keeps; 0: it has none
 void gb_main(void);					// returns when cv_frame returned 1
 const char *vcs_open(void *heap, const uint16_t *list, uintptr_t base, uint32_t size);
 void vcs_main(void);

@@ -319,7 +319,7 @@ static void nes_write(uint16_t a, uint8_t v)
  program (SEROM, SHROM, SH1ROM: Tetris's): PRG A14 not through the MMC1, the 32K unbanked: as PP 0 (any PRG, masked).
  512K (SUROM: Dragon Warrior 3 and 4): CHR 0's bit 4 is PRG A18, the 256K all of it is in, the fixed banks too (past
  nes_show's mask in a smaller file).
- Not modelled: PRG's bit 4 (MMC1B: PRG-RAM off; $6000-$7FFF stays the emulator's SRAM, no battery save) and the SxROM
+ Not modelled: PRG's bit 4 (MMC1B: PRG-RAM off; $6000-$7FFF stays the emulator's SRAM) and the SxROM
  boards' CHR bits for PRG-RAM banks. A read-modify-write
  passes its old value here, then its new only where the new alone has bit 7 (K6502_rw.h, NES_MMC1): the port ignores the
  second, consecutive write, all but its reset. A load or a reset sets the banks and the name tables (InfoNES_Mirroring,
@@ -349,7 +349,7 @@ static void nes_mmc1(uint16_t a, uint8_t v)
  bit 7: slot n is n ^ 4's. Only a slot whose bank changed is refilled, as nes_show's (graphics ROM: the 1K bank's sector
  2b + r after the program's; RAM, 8K: banks & 7). $A000: the name tables, 0 "horizontal arrangement" (vertical mirroring,
  InfoNES's 1), 1 the other (0); nothing on a four-screen board (TR1ROM, TVROM: InfoNES_SetupPPU's four stay). $A001, the PRG
- RAM's enable and protect: not modelled, $6000-$7FFF always there (as many emulators: the page), no battery save.
+ RAM's enable and protect: not modelled, $6000-$7FFF always there (as many emulators: the page).
  $C000 the counter's latch; $C001 the count to 0, which reloads at the next clock; $E000 IRQs off and the pending one
  acknowledged; $E001 on. In use a write pair ($8000, $8001) a bank: $8000 looks at the slots only if its bits 7-6 changed.
  Its relatives: 206 (DxROM, Namco 108, the chip before it): $8000's bits 2-0 and $8001 only, the header's name tables. 118 (TxSROM):

@@ -2947,6 +2947,7 @@ void atari_cart_main()
 	bool probe_next = false;
 	// ... and its test of bank 3's RAM after key K (CART_CMD_BANK3)
 	bool test_next = false;
+	bool not_saved = false;		// a console's session ended on a full drive: the menu's next READ_CUR_DIR says so
 	bool reader_on = false;		// a text file is open: core 1 serves until the next command (reader_run)
     while (1) {
 		cmd_done();
@@ -3097,7 +3098,8 @@ void atari_cart_main()
 			if (path_restored && !dir_exists(curPath))
 				curPath[0] = 0;
 			path_restored = false;
- 			int ret = read_directory(curPath);
+ 			int ret = !not_saved && read_directory(curPath);	// (after a session whose save found no room: that first, errorBuf; the menu then asks again)
+			not_saved = false;
 			if (ret) {
 				cart_d5xx[0x01] = 0;	// ok
 				cart_d5xx[0x02] = num_dir_entries;
@@ -3438,7 +3440,7 @@ void atari_cart_main()
 			}
 			else if (cartType == CART_TYPE_GAME) {
 				diag_in_menu = false;
-				game_run();			// (comes back: the menu next)
+				not_saved = !game_run();	// (comes back: the menu next)
 				diag_in_menu = true;
 				cartType = CART_TYPE_NONE;
 			}

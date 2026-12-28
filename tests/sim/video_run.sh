@@ -98,8 +98,17 @@ c = b'\x78' + b''.join(bytes([0xA9, v, 0x8D, a & 255, a >> 8]) for a, v in w)		#
 c += bytes([0x4C, len(c) & 255, 0xC0])		# JMP to itself
 open(sys.argv[1], 'wb').write(b'NES\x1a\x01\x01' + bytes(10) + c + bytes(16378 - len(c)) + bytes.fromhex('00C000C000C0') + bytes(8192))
 PY
+# save.nes: 8K of cartridge RAM and a battery, a white screen: the RAM filled from its first byte + 1 on, as mkgb.py's save.gb (saved=)
+[ ! -f "${NES_ROM:-}" ] || { [ "${1:-}" != mk ] && [ -f "$IMGS/fs-save.nes.img" ]; } || python3 - "$IMGS/save.nes" <<'PY'
+import sys
+c = b'\x78' + b''.join(bytes([0xA9, v, 0x8D, a & 255, a >> 8]) for a, v in ((0x2006, 0x3F), (0x2006, 0), (0x2007, 0x30), (0x2006, 0), (0x2006, 0), (0x2001, 0x0A)))
+c += bytes.fromhex('AD0060 18 6901 8500 A900 8501 A960 8502 A000')			# first = $6000's + 1 in 0; the pointer in 1, 2
+c += bytes.fromhex('A500 9101 18 6901 C8 D0F8 E600 E602 A502 C980 D0EC')		# a page; the next, its first byte one more
+c += bytes([0x4C, len(c) & 255, 0xC0])
+open(sys.argv[1], 'wb').write(b'NES\x1a\x01\x01\x02' + bytes(9) + c + bytes(16378 - len(c)) + bytes.fromhex('00C000C000C0') + bytes(8192))
+PY
 NF=41		# the field compared with nes_host's picture
-for G in "${NES_ROM:-}" "${NES_ROM2:-}" "${NES_ROM3:-}" "${NES_ROM4:-}" "${NES_ROM5:-}" "$IMGS/tone.nes"; do	# each game's image and host pictures, by its file name
+for G in "${NES_ROM:-}" "${NES_ROM2:-}" "${NES_ROM3:-}" "${NES_ROM4:-}" "${NES_ROM5:-}" "$IMGS/tone.nes" "$IMGS/save.nes"; do	# each game's image and host pictures, by its file name
 	NB="$(basename "$G")"
 	[ -f "$G" ] && { [ "${1:-}" = mk ] || [ ! -f "$IMGS/fs-$NB.img" ]; } || continue
 	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "$G" > /dev/null
@@ -150,6 +159,12 @@ cvruns() {
 	$1 drop.sms 43 "" machine=ntsc xl key=select fields=46		# (192 lines, 14 frames after 224: black above and below)
 	$1 pak4.sms 43 "" machine=ntsc miss=48		# (1 MB, the most there is)
 	$1 split.sms 43 "" machine=ntsc pause=46 key=up2 fields=57
+	# battery RAM (saved=BYTES:FIRST[:LENGTH], video_sim.mjs): a save of 32K and a clock's 48 bytes, all $EE, goes on at $EF and keeps its tail; a
+	# Master System's of 8K becomes 16K; no battery: the drive isn't touched; a full drive: the menu's message, and all as it was
+	$1 save.gb 28 "" machine=ntsc key=shift fields=20 saved=32768:239:32816
+	$1 save.sms 43 "" machine=ntsc xl key=select fields=46 saved=16384:239
+	$1 nosave.gb 20 "" machine=pal key=shift fields=12 saved=none
+	$1 full.gb 20 "" machine=ntsc xl key=shift fields=12 saved=full
 	[ ! -f "${SMS_ROM:-}" ] || $1 "$SMS_ROM" 43 "" machine=ntsc key=start fields=46
 	# music: INPUTS tests/music/run.sh's SCRIPT; a key's pad (p) is up again in frame K + 5 (keys=) or K + 6 (key=). A change of tune: frame K + 3 fades, K + 4 is
 	# silent, however long the next one takes to open (video_sim counts the fields shown)
@@ -199,7 +214,8 @@ cvmk() {
 		F=("$R"); case $NB in tune1.mod) F=("$IMGS"/cv/{tune1.mod,tune1b.mod,tune2.mod,tune3.ahx,tune4.psid,tunes.txt});; tune4*) F=("$IMGS"/cv/{tune4.psid,tune5.sap,tune6.nsf});; tune5*) F=("$IMGS"/cv/{tune5.sap,tune6.nsf});; tune8*) F=("$IMGS"/cv/{tune8.gbs,tune9.sid});; tuneA*) F=("$IMGS"/cv/{tuneA.vgz,tuneB.ym,tuneC.pt3,tuneD.ay});; tuneE*) F=("$IMGS"/cv/{tuneE.mp3,tuneF.mp3,tuneG.mp3});; tuneH*) F=("$IMGS"/cv/{tuneH.spc,tuneI.spc});; tuneJ*) F=("$IMGS"/cv/{tuneJ.vgm,tuneK.vgz,tuneL.vgm});; esac
 		"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "${F[@]}" > /dev/null
 		SCRIPT="$3" MACH=$M BIN="$IMGS/cv/mus.host" bash "$HERE/../music/run.sh" "$IMGS/fs-$NB.img" "/$NB" $2 "$H" > /dev/null; return;; esac
-	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "$R" > /dev/null
+	F=("$R"); case $NB in save.gb) F+=("$IMGS"/cv/48/SAVE.SAV);; save.sms) F+=("$IMGS"/cv/8K/SAVE.SAV);; full.gb) F+=(+8);; esac		# (+8: 4K free)
+	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "${F[@]}" > /dev/null
 	case "$NB" in *.[aA]26 | *.[bB][iI][nN]) C=vcs;; *.[sS][mM][sS]) mkdir -p "$H"; "$IMGS/cv/sms.host" "$R" $2 "$3" $2 "$H" > "$H/host.txt"; return;; *) C=gb;; esac
 	SCRIPT="$3" MACH=$M SHOTS="$(seq -s ' ' 0 $(($2 - 1)))" BIN="$IMGS/cv/$C.host" bash "$HERE/../cores/run.sh" $C host "$R" $2 "$H" > /dev/null
 }
@@ -218,6 +234,8 @@ if [ -n "$MK" ]; then
 	mkdir -p "$IMGS/spc"; python3 "$HERE/../music/mkspc.py" "$IMGS/spc" && cp "$IMGS/spc/heavy.spc" "$IMGS/cv/tuneH.spc" && cp "$IMGS/spc/usual.spc" "$IMGS/cv/tuneI.spc"
 	gcc -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$FW" "$HERE/../sms/host.c" "$FW"/sms/*.c "$FW/nes_video.c" -o "$IMGS/cv/sms.host"
 	mv "$IMGS/cv/mbc5.gb" "$IMGS/cv/mbc5.gbc"
+	cp "$IMGS/cv/save.gb" "$IMGS/cv/full.gb"; mkdir -p "$IMGS"/cv/{48,8K}		# (saves: all $EE)
+	head -c 32816 /dev/zero | tr '\0' '\356' > "$IMGS/cv/48/SAVE.SAV"; head -c 8192 /dev/zero | tr '\0' '\356' > "$IMGS/cv/8K/SAVE.SAV"
 	for g in tia f8; do cp "$IMGS/cv/$g.a26" "$IMGS/cv/$g.bin"; done
 fi
 cvruns cvmk
@@ -279,6 +297,7 @@ if [ -f "${NES_ROM:-}" ]; then
 	[ ! -f "${NES_ROM5:-}" ] || nrun "$NES_ROM5" machine=ntsc key=select
 	nrun "$IMGS/tone.nes" machine=ntsc			# (the made-up program: every voice sounding in the fields whose levels are compared)
 	nrun "$IMGS/tone.nes" machine=pal
+	nrun "$IMGS/save.nes" machine=ntsc saved=8192:1		# (no save there yet: the emulator's zeros, + 1)
 else
 	echo "SKIP video_run's NES game: set NES_ROM"
 fi

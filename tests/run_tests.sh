@@ -25,7 +25,7 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -Wno-int-to-pointer-cast -I"$FW" -I"$OUT/
 "$OUT/test_flash_fs"
 # ... and the drive through a power cut at every flash step, with FatFs as the cart has it
 gcc -O2 -w -I"$FW/fatfs" -c "$FW/fatfs/ff.c" -o "$OUT/ff.o" && gcc -O2 -w -I"$FW/fatfs" -c "$FW/fatfs/ffunicode.c" -o "$OUT/ffunicode.o"
-gcc -std=c11 -O2 -Wall -Wextra -Werror -Wno-int-to-pointer-cast -I"$FW" -I"$FW/fatfs" -I"$OUT/sdk" "$HERE/test_power_cut.c" "$FW/remember.c" "$OUT/ff.o" "$OUT/ffunicode.o" -o "$OUT/test_power_cut"
+gcc -std=c11 -O2 -Wall -Wextra -Werror -Wno-int-to-pointer-cast -I"$FW" -I"$FW/fatfs" -I"$OUT/sdk" "$HERE/test_power_cut.c" "$FW/save.c" "$FW/remember.c" "$OUT/ff.o" "$OUT/ffunicode.o" -o "$OUT/test_power_cut"
 "$OUT/test_power_cut"
 # flash FS image: five files the menu lists, sorted ALPHA.CAR first (CAR, ROM,
 # XEX, and two blank single density ATRs, one with a name longer than the
@@ -222,6 +222,8 @@ gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" -I"$FW/fatfs" -c "$FW/prn_files.c
 gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" -c "$FW/atr_dev.c" -o "$OUT/atr_dev.o"
 gcc -O1 -w -I"$FW/fatfs" -o "$OUT/test_prn_files" "$OUT/test_prn_files.o" "$OUT/prn_files.o" "$OUT/atr_dev.o" "$FW/atr_sio.c" "$FW/fatfs/ff.c" "$FW/fatfs/ffunicode.c"
 "$OUT/test_prn_files"
+gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" -I"$FW/fatfs" "$HERE/test_save.c" "$FW/save.c" "$FW/remember.c" "$OUT/ff.o" "$OUT/ffunicode.o" -o "$OUT/test_save"
+"$OUT/test_save"
 # ATX (VAPI) images: the parser and the turning disk, on a made-up protected
 # disk (tests/mkatx.py: duplicates, a missing sector, a CRC error, weak data)
 python3 "$HERE/mkatx.py" "$OUT/prot.atx"

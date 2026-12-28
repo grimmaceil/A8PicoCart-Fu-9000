@@ -125,7 +125,9 @@ the repo's own FatFs, as on the cart: the folder made when it is missing,
 0001, 0002, 0003 with their text, the names as a directory read gives
 them, gaps, other files and a folder with a print file's name, 9999
 there, a file in the folder's place, a full volume, and `/PRINTER.TXT` and
-existing files untouched. And of `reader.c` (`test_reader`, branch `printer-reader`), the text
+existing files untouched. Of `save.c` (`test_save`), a console game's `.SAV`, on such a volume with every disk write
+counted: no file, saved, read back, only looked at (no write), one byte changed, no battery, a longer file's tail, a shorter file, names, and a full drive
+(a new save leaves nothing, a shorter one stays as it was, a whole one is written). And of `reader.c` (`test_reader`, branch `printer-reader`), the text
 reader's rows: the line ends (LF, CR, CR LF, `$9B`, mixed, blank lines,
 none at the end), every byte's screen code in ASCII and in ATASCII, how
 the kind is decided, UTF-8 and the byte order mark, tabs, the wrap (at a
@@ -217,7 +219,7 @@ fails: 116 sectors in another's slot ([../docs/DEVELOPMENT.md](../docs/DEVELOPME
 And the drive through a power cut (`test_power_cut.c`, a minute on 8
 processes): `flash_fs.c`, `fatfs_disk.c` and FatFs on the
 same kind of flash. A mount, a disk's sector, a file, 32 KB from the PC, a
-print and the flash reset, each whole once, its erases and pages
+print, a game's save (`save.c`) and the flash reset, each whole once, its erases and pages
 recorded; then the flash with only the first k of them, for every k, mounted
 in a process of its own: every sector what it was at the last sync or a later
 write to it, 24 other files whole, the operation's own file old or new (of the
@@ -653,7 +655,10 @@ a text; nothing of a real tune): 23 runs, every key in one of them, and 6 contro
 `reset=F:L odd`: a RESET that finds core 1 on a bottom slot makes the player start there and resync, a field with DMA off and no sound (v0.4
 too): only those lines, a field's at most, and one VID_START more are let off; `ctl=strict` lets nothing off.
 
-All of it at once: `tests/sim/video_run.sh [FIELDS] UF2` (92 runs with all the games given, 76 with none of the user's; `CONTROLS=1` with
+Saves (`saved=`): made-up games that fill their cartridge's RAM, `save.gb`, `save.sms`, `save.nes` (with `NES_ROM=`), `nosave.gb` and `full.gb` (a full drive); the
+`.SAV` is then read out of the Pico's flash through the drive's map and FAT, and the menu's next READ_CUR_DIR must be its list or the message.
+
+All of it at once: `tests/sim/video_run.sh [FIELDS] UF2` (97 runs with all the games given, 80 with none of the user's; `CONTROLS=1` with
 its 47 controls, 41 without a NES game). A `VIDEO_IMGS` folder from before the music needs `mk` once more. On the bench: `LIST=FILE` writes the runs to a file instead, for `bench.py video --runs FILE`,
 which sends the clips with their `.expect` and the two OS ROMs along.
 

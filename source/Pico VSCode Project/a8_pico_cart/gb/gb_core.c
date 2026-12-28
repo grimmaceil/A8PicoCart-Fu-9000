@@ -30,6 +30,7 @@ static struct {
 	uint8_t mix[8][256];		// their codes: bits 3-0 on an even made-up line, 7-4 on an odd one
 	uint32_t col[8];			// the pairs as cv.col has them
 	uint8_t set;				// the brightness
+	uint16_t battery;			// gb_battery's
 	uint8_t lines;				// of the screen, drawn in this frame
 } *m;
 _Static_assert(sizeof *m <= CV_HEAP, "the core's state in the heap");		// (on the PC, with its longer pointers, too: the harnesses)
@@ -191,6 +192,9 @@ const char *gb_open(void *heap, uint8_t *ram, const uint16_t *list, uintptr_t ba
 	for (int i = 0; i < 128; i++)
 		gb->ones[i] = 0xFFFFFFFF;
 	gb->mbc = t & 15, gb->ram_banks = banks, gb->rom_mask = (size >> 14) - 1;
+	// a battery: $03 $06 $09 $0D $0F $10 $13 $1B $1E, HuC3, HuC1; an MBC2's RAM is in its chip, 512 half bytes a byte each
+	if (c > 0xFD || (c < 32 && 0x4809A248u >> c & 1))
+		m->battery = gb->mbc == 2 ? 512 : banks * 8192;
 	// 1 MB with the logo again in bank $10: an MBC1 is a multicart then (SameBoy)
 	gb->mbc1_low = size == 1 << 20 && logo(h, (const uint8_t *)(base + list[0x10 * 32] * 512)) ? 0x0F : 0x1F;
 	for (int i = 0; i < 256; i++)
@@ -221,6 +225,8 @@ const char *gb_open(void *heap, uint8_t *ram, const uint16_t *list, uintptr_t ba
 	m->set = SETTINGS - 1, greys();
 	return NULL;
 }
+
+uint32_t gb_battery(void) { return m->battery; }
 
 void gb_main(void)
 {

@@ -10,6 +10,8 @@
 //    Every step that programs a journal record (commit, strike) also HALF done: each bit that is to go in both its words
 //    gone in both alone, and all but it; and one bit too few of the block's number with the rest done (commit), one gone
 //    with the rest not begun (strike). What is left must not be another block's record.
+//    A game's save (save.c, 8K over an old one): its own file has the old or the new bytes a sector; how many cuts leave some of each is counted (the
+//    map's two blocks, and a drive with no erased slot, where each sector is replaced by itself: the design takes that).
 //    The flash reset: a cut leaves the old drive whole, or none (then the USB start's format must do), or the new one.
 //    On three drives: fresh; used, whose every slot was used once (no free block: the hard case); tight, with two
 //    free blocks and 3 slots more, for a sync that a sector's write must do itself, no slot being free (counted).
@@ -102,6 +104,7 @@ static void restore_interrupts(uint32_t s) { (void)s; }
 #include "flash_fs.c"
 #include "fatfs_disk.c"
 #pragma GCC diagnostic pop
+#include "save.h"
 // ---- FatFs's disk: the firmware's, each write noted ----
 static bool pc;				// the PC writes: no sync until 250 ms after its last sector (msc_disk.c)
 DSTATUS disk_initialize(BYTE p) { (void)p; return 0; }
@@ -165,6 +168,7 @@ static void build(int kind)
 	for (int f = 0; f < FILES; f++) put(fname(f), FA_CREATE_NEW, f, 0, BIG);
 	put("/DISK.ATR", FA_CREATE_NEW, 50, 0, 92176);
 	put("/PRINT.TXT", FA_CREATE_NEW, 51, 0, 700);
+	put("/GAMES/GAME.SAV", FA_CREATE_NEW, 52, 0, 8192);
 	f_mount(&vol, "", 1);
 	uint8_t b[512];
 	if (kind == TIGHT) used_bitmap[NUM_FLASH_SECTORS - 1] = used_bitmap[NUM_FLASH_SECTORS - 2] = 0xFF;	// (kept free, till the sync below)
@@ -200,10 +204,10 @@ static void other_bytes(int o)
 }
 
 // ---- the operations ----
-enum { MOUNT, ATR, FILE_, COPY, PRINT, RESET, FULL, OPS };
-static const char *const op_name[OPS] = { "a mount", "an ATR sector written", "a file written", "the PC copies 32 KB", "a print's sync",
+enum { MOUNT, ATR, FILE_, COPY, PRINT, SAVE, RESET, FULL, OPS };
+static const char *const op_name[OPS] = { "a mount", "an ATR sector written", "a file written", "the PC copies 32 KB", "a print's sync", "a game's save",
 	"the flash reset", "the PC fills the last slots" };
-static const char *const op_file[OPS] = { "/F00.BIN", "/DISK.ATR", "/NEW.TXT", "/COPY.BIN", "/PRINT.TXT", "/WELCOME.TXT", "/F00.BIN" };
+static const char *const op_file[OPS] = { "/F00.BIN", "/DISK.ATR", "/NEW.TXT", "/COPY.BIN", "/PRINT.TXT", "/GAMES/GAME.SAV", "/WELCOME.TXT", "/F00.BIN" };
 static void run(int op)
 {
 	FIL f;
@@ -222,6 +226,14 @@ static void run(int op)
 		disk_ioctl(0, CTRL_SYNC, NULL);
 		break;
 	case PRINT: put("/PRINT.TXT", FA_OPEN_EXISTING, 51, 700, 300); break;
+	case SAVE: {
+		static char path[256] = "/GAMES/GAME.GB";
+		static uint8_t ram[8192];
+		save_open(path, "Game.gb", ram, sizeof ram);
+		for (int i = 0; i < 8192; i++) ram[i] = pat(62, i);
+		if (!save_close()) abort();
+		break;
+	}
 	case RESET: create_fatfs_disk(); break;
 	case FULL:		// one sector 20 times: the two free blocks, then in place; then 16 new ones: 3 slots, and none free before a sync
 		pc = true;
@@ -242,7 +254,7 @@ static int slurp(const char *name, char *b, uint32_t room)	// a file's length an
 }
 
 // ---- a look at the drive after a cut ----
-typedef struct { uint32_t cuts, halves, repairs, lost, sector_cuts, sectors, file_cuts, files, own; } tally_t;	// (sectors, files: the most in one cut)
+typedef struct { uint32_t mixed, cuts, halves, repairs, lost, sector_cuts, sectors, file_cuts, files, own; } tally_t;	// (sectors, files: the most in one cut)
 #define ADD(x, n) __atomic_fetch_add(&(x), n, __ATOMIC_RELAXED)
 static void most(uint32_t *x, uint32_t n) { for (uint32_t o = *x; o < n && !__atomic_compare_exchange_n(x, &o, n, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED); ) ; }
 static uint8_t whole[FILES][BIG];	// what they hold
@@ -295,8 +307,12 @@ static void look(const uint8_t *before, int op, const rec_t *o, uint32_t k, rec_
 		if (bad) ADD(t->file_cuts, 1), most(&t->files, bad);
 	}
 	// its own file: the old one or the new one; one that is made may be there with nothing in it (FatFs makes the entry first)
-	int n = slurp(op_file[op], b, sizeof b);
-	if (!(n == o->len[0] && (n < 0 || !memcmp(b, o->text[0], n))) && !(n == o->len[1] && !memcmp(b, o->text[1], n)) && !(n == 0 && o->len[0] < 0))
+	int n = slurp(op_file[op], b, sizeof b), is = 0;
+	for (int i = 0; op == SAVE && n == 8192 && i < n; i += 512)		// (is: 1 a sector of the old, 2 of the new, 4 of neither)
+		is |= !memcmp(b + i, o->text[0] + i, 512) ? 1 : !memcmp(b + i, o->text[1] + i, 512) ? 2 : 4;
+	if (is == 3)
+		ADD(t->mixed, 1);
+	else if (!(n == o->len[0] && (n < 0 || !memcmp(b, o->text[0], n))) && !(n == o->len[1] && !memcmp(b, o->text[1], n)) && !(n == 0 && o->len[0] < 0))
 		ADD(t->own, 1);
 	_exit(0);
 }
@@ -413,8 +429,8 @@ static void every_cut(int fd, const uint8_t *before, const char *kind, int op)
 	bool bad = t->lost || t->sector_cuts || t->file_cuts || t->own || *again || (op == FULL && !o->forced);
 	fails += bad;
 	printf("%s %s: %s: %u erases of 4K, %u of 64K, %u pages, %u syncs forced; %u cuts + %u in a record + %u in the mount's repair: no drive %u,"
-		" sectors wrong %u (up to %u), other files wrong %u (up to %u of %d), its own %u; a mount and the same again: %u steps\n", bad ? "FAIL" : "ok  ", kind, op_name[op], o->erases, o->blocks,
-		o->steps - o->erases - o->blocks, o->forced, t->cuts, t->halves, t->repairs, t->lost, t->sector_cuts, t->sectors, t->file_cuts, t->files, FILES, t->own, *again);
+		" sectors wrong %u (up to %u), other files wrong %u (up to %u of %d), its own %u (%u of both); a mount and the same again: %u steps\n", bad ? "FAIL" : "ok  ", kind, op_name[op], o->erases, o->blocks,
+		o->steps - o->erases - o->blocks, o->forced, t->cuts, t->halves, t->repairs, t->lost, t->sector_cuts, t->sectors, t->file_cuts, t->files, FILES, t->own, t->mixed, *again);
 	fflush(stdout);
 }
 static void soak(int fd, const uint8_t *before, uint32_t turns, tally_t *t)	// (a process of its own, and the flash)

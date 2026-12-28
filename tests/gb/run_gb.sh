@@ -34,6 +34,10 @@ refused() {		# FILE MESSAGE...
 	got="$(bash "$RUN" gb host "$T/$f" 5 2>&1)"
 	[ $? = 3 ] && [ "$got" = "refused: $*" ] && echo "$f $got" || { echo "FAIL $f: want \"$*\", got $got"; return 1; }
 }
+battery() {		# FILE BYTES WHAT: what the game's battery keeps
+	local got; got="$(BATTERY=1 bash "$RUN" gb host "$T/$1" 1 2>&1)"
+	[ "$got" = "battery $2" ] && echo "$1 $got ${*:3}" || { echo "FAIL $1 ${*:3}: want battery $2, got $got"; return 1; }
+}
 shown() {		# ROM FRAMES PNG [SCRIPT]: a free test's last picture
 	local n=${1##*/}
 	SCRIPT="$4" bash "$RUN" gb host "$ROMS/suite/$1" $2 "$T/$n" > "$T/$n.log" 2>&1 || { echo "FAIL $n:"; tail -5 "$T/$n.log"; return 1; }
@@ -52,7 +56,7 @@ gate() {		# ROM
 	[ $e = 0 ] || echo "FAIL ${1##*/}: $(head -1 "$log")"
 	tail -n +2 "$log"; return $e
 }
-export -f made same refused shown moon gate
+export -f made same refused battery shown moon gate
 
 bad=0
 export BIN="$T/arm"; bash "$RUN" gb arm "$T/worst.gb" 2 > "$T/build.log" 2>&1; grep warning: "$T/build.log" && bad=1		# one build for all
@@ -62,6 +66,7 @@ if [ "$1" != gate ]; then
 	run8 < <(
 		for n in $MADE; do echo "made $n host"; echo "BIN=$BINA made $n arm"; done
 		sed 's/^/refused /' "$T/bad.txt"
+		sed "s/(.*/'&'/; s/^/battery /" "$T/battery.txt"
 		if [ -d "$ROMS/suite" ]; then
 			echo "shown blargg/cpu_instrs/cpu_instrs.gb 3600 blargg/cpu_instrs/cpu_instrs-dmg-cgb.png"
 			echo "shown blargg/instr_timing/instr_timing.gb 200 blargg/instr_timing/instr_timing-dmg-cgb.png"

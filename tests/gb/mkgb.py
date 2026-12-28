@@ -652,5 +652,31 @@ save('sound.txt', b'%08x\n' % sound({START[0] * 262 + 34: [Channel((2048 - 0x500
         Channel(4, DUTY[1], 15, 16), Channel(68, DUTY[0], 15, 16), Channel(18, half, 1, 16), Channel(8, (), 15, 16)], START[3] * 262 + 34: []}, 100))
 worst('worst.gb', 0xEF, 0xF7)                   # just under what the core takes for past hearing: the most steps to follow
 worst('worst-top.gb', 0xFF, 0xFF)               # the highest there are
+# save.gb: 32K of RAM and a battery, filled from its first byte + 1 on, a page's first byte one more than the last page's: byte i is
+# first + i + (i >> 8) (video_sim.mjs's saved=); nosave.gb: the same without the battery
+for name, kind in ('save', 0x13), ('nosave', 0x12):
+    rom = cart(kind, 1, 3)
+    assemble(rom, 0x150, '''
+        di : ld a,$0A : ld ($0000),a : xor a : ld ($4000),a : ld b,a
+        ld hl,$A000 : ld a,(hl) : inc a : ld e,a
+bank:   ld a,b : ld ($4000),a : ld hl,$A000
+page:   ld a,e : ld c,0
+byte:   ld (hl+),a : inc a : dec c : jr nz,byte
+        inc e : ld a,h : cp $C0 : jr nz,page
+        inc b : ld a,b : cp 4 : jr nz,bank
+end:    jr end''', {})
+    save(f'{name}.gb', done(rom))
 with open(f'{sys.argv[1]}/bad.txt', 'w') as bad:
     refuse()
+# what a battery keeps (session.c's NAME.SAV): each cartridge type gb_open takes, by the types with one in Pan Docs; the RAM's size by $0149. An MMM01's
+# is in the header that counts, its last 32K's: the first says "no battery" here
+with open(f'{sys.argv[1]}/battery.txt', 'w') as kept:
+    for n, (kind, ram) in enumerate([(k, 3) for k in (0, 1, 2, 3, 5, 6, 8, 9, 0x0F, 0x10, 0x11, 0x12, 0x13, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0xFE, 0xFF)] +
+                                    [(3, 0), (3, 1), (0x1B, 2), (6, 0), (0x1A, 2)]):
+        save(f'battery-{n}.gb', done(cart(kind, 1, ram)))
+        size = 0 if kind not in (3, 6, 9, 0x10, 0x13, 0x1B, 0x1E, 0xFE, 0xFF) else 512 if kind == 6 else (0, 8192, 8192, 32768)[ram]
+        print(f'battery-{n}.gb {size} (type ${kind:02X}, $0149 {ram})', file=kept)
+    for kind, size in (0x0D, 8192), (0x0C, 0):
+        last = done(cart(kind, 1, 2))[:32768]
+        save(f'battery-m{kind}.gb', done(cart(1, 1, 0))[:32768] + last)
+        print(f'battery-m{kind}.gb {size} (MMM01, type ${kind:02X})', file=kept)

@@ -31,6 +31,7 @@
 #include "sms/sms.h"
 #include "music.h"
 #include "a5200/a5200.h"
+#include "save.h"
 
 // atari_cart.c's (vsim.c has its own of the vid_* set: no header has them). cart_ram is a word as defined (GCC aligns
 // an ARM global array to 4, arena.h's places are words); an extern of chars alone, and the M0+ (no unaligned access)
@@ -49,6 +50,7 @@ extern bool scan_keep;
 extern bool right_slot_seen;	// a cartridge in an 800's right slot (its ROM at $8000-$9FFF, by S4): no 5200 game then, the one session that answers S4 (emulate_a52)
 extern FILINFO fno;
 char *get_filename_ext(char *filename);
+extern uint8_t *SRAM;		// InfoNES's: the NES cartridge's RAM, 8K at $6000
 static uint8_t vid_in[RAW_REGS];	// the session's inputs, the record: a snapshot of vpad_irq.raw a frame (ns_frame)
 
 #include "session.h"
@@ -115,21 +117,23 @@ int cv_frame(void) { return ns_frame(mach, NULL, 1); }
 // A .GB, .GBC, .A26: the same feed; its list at AR_GB_RAM while the windows are cleared, then in the fourth window's
 // place (arena.h); the core whole in RAM (.ov_gb, .ov_vcs) before its open, which checks the file first and refuses it
 // with nothing written: then no session. ns_open last: it clears cv, which a core's open doesn't write.
+// A console's battery RAM: NAME.SAV over the core's fill (save_open), once all else is set up; path is the save's from there on.
 // A tune: mus_open (music.c), its list and mu where the Game Boy's list and heap are, its core's memory to the arena's end.
 // Another file's, so never inlined (as load_file, noinline): its FIL stays out of atari_cart_main's frame
-int game_open(const char *path, char *msg)
+int game_open(char *path, char *msg)
 {
 	const uintptr_t base = XIP_BASE + HW_FLASH_STORAGE_BASE;	// (the cached window: a core reads its program and graphics again and again)
 	uint8_t hdr[16];
 	FIL fil;
 	UINT br;
+	save_n = 0;			// (a game opened and never started has left its own)
 	doneFatFsInit = 0;	// the menu's directory reads unmount the volume
 	if (f_mount(&FatFs, "", 1) != FR_OK) {
 		strcpy(msg, "Can't read flash memory");
 		return -1;
 	}
 	doneFatFsInit = 1;
-	mus_entry((char *)path);			// (fno: its long name)
+	mus_entry(path);			// (fno: its long name)
 	if (is_music_file(fno.fname)) {		// a tune: no feed, no read check; its core refuses it with nothing running yet, the arena gone
 		mach = CV_MUS;
 		vid_session_open(mplayer_img, mplayer_bin);
@@ -150,7 +154,7 @@ int game_open(const char *path, char *msg)
 		strcpy(msg, "Can't open file");
 		return -1;
 	}
-	mach = is_game_file((char *)path);
+	mach = is_game_file(path);
 	mach = mach ? mach : game_magic(&fil);
 	mach = mach ? mach - 1 : CV_VCS;	// (another name and no header: the menu's pick)
 	uint32_t size = f_size(&fil);
@@ -195,17 +199,26 @@ int game_open(const char *path, char *msg)
 		if (!m)
 			ns_open(&cart_ram[AR_CV_BOT], bin, 3);
 	}
-	if (m)
+	if (m) {
 		strcpy(msg, m);
-	return m ? -1 : 0;
+		return -1;
+	}
+	// (a Master System game's header tells no battery: every one that writes its cartridge's RAM is saved)
+	if (mach == CV_NES)
+		save_open(path, fno.fname, SRAM, hdr[6] & 2 ? 8192 : 0);
+	else if (mach == CV_GB)
+		save_open(path, fno.fname, &cart_ram[AR_GB_RAM], gb_battery());
+	else if (mach == CV_SMS)
+		save_open(path, fno.fname, &cart_ram[AR_NES_END], SMS_RAM);
+	return 0;
 }
 
 // ACTIVATE after game_open: core 1 serves the player, core 0 runs the game's core until the session's QUIT.
 // The flash stays at the menu's 62.5 MHz: at 125 (to v0.0.25; the chip is rated 108) it stopped
 // answering minutes into a game on the user's 800, every read 0, and core 0 ran into a fault (the trace of
 // 2026-12-23). An 8-byte cache miss is 28 flash clocks: ~0.22 us more each, ~1.2 ms a frame in Super Mario Bros 3
-// (5,000 misses; INFERRED). In flash, as game_open
-void game_run(void)
+// (5,000 misses; INFERRED). In flash, as game_open. False: the drive is full, the game not saved (errorBuf: the menu's message)
+bool game_run(void)
 {
 	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;	// core 1 first
 	vid_active = true;
@@ -231,4 +244,8 @@ void game_run(void)
 	multicore_reset_core1();
 	bus_ctrl_hw->priority = 0;
 	scan_keep = true;	// the menu that comes back: keep the sample point
+	if (save_close())	// (the 6502 waits in RAM, its screen off, for as long as this takes)
+		return true;
+	strcpy(errorBuf, "Drive full: game not saved");
+	return false;
 }

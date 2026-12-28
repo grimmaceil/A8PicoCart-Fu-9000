@@ -137,6 +137,10 @@
  *   pause=F            (a console's) P down at frame F for 4 frames, then at F + 7 for 2: a pause and its end
  *   loops=N            the file must have gone round N times (default 0)
  *   td= tads= maxms=   as bus_sim.mjs (RASTIME's low time, address settle)
+ *   saved=B:F[:L]      (a made-up game that fills its battery RAM: mkgb.py's save.gb) after the session the drive's root has the game's
+ *                      name with .SAV: B bytes, byte i F + i + (i >> 8), L in all (default B) with $EE behind B; and the menu's
+ *                      READ_CUR_DIR answers as ever. saved=none: nothing was written to flash. saved=full: its answer is "Drive full: game
+ *                      not saved", the next one the folder, and no .SAV. The flash's erases and programs are done at the SDK's calls
  *   button=F[:L[:C]]   the cart's button at frame F (from the player's start),
  *   hold=MS            line L, cycle C: the Pico held in reset MS ms (default
  *                      150), every cart read meanwhile a random byte (the bus
@@ -222,7 +226,7 @@ const ESC_AT = KEY === 'esc' ? KEY_AT : KEY_AT + KEY_FRAMES, PAUSE = +opt('pause
 const KEYS = opt('keys', '').split(',').filter((k) => k).map((k) => k.split(':'));	// (keys=: more presses, 2 frames each)
 if (NES && !HOST && !CVH) fatal(`a console's run compares pictures: host=${MUS ? "FILE, tests/music/run.sh's OUT" : CV ? "DIR, tests/cores/run.sh's OUTDIR" : 'fNNN-a.pgm'}`);
 const XL = opts.includes('xl'), RST = opt('reset', '') && [...opt('reset').split(':').map(Number), 0, 0].slice(0, 3), HOLD = +opt('hold', 150);
-const ODD = opts.includes('odd') && CTL !== 'strict';
+const ODD = opts.includes('odd') && CTL !== 'strict', SAVED = opt('saved', '');
 const BTN = opt('button', '') && [...opt('button').split(':').map(Number), 0, 0].slice(0, 3);
 const OS = (RST || BTN) && readFileSync(new URL(`../altirra/roms/${XL ? 'xl_rev2' : 'osb_ntsc'}.rom`, import.meta.url)), OSB = XL ? 0xc000 : 0xd800;
 const OSL = XL ? { cold: 0xc2c8, warm: 0xc290 } : { cold: 0xf125, warm: 0xf11b };	// (the OS's cold and warm starts: the trace's landmarks)
@@ -1053,6 +1057,13 @@ function* play(pc, reset) {		// the player (from the OS, after RESET), then the 
 	for (let o = 0; o < 24; o++) { want = rom[o]; yield 0xa000 + o; }
 	menuK = gk;
 	for (let i = 0; i < 1000; i++) yield IDLE;
+	for (let n = 0; SAVED && n < 2; n++) {		// the menu's first READ_CUR_DIR shows a message, then it asks again
+		yield* command(0x01);
+		const bad = yield 0xd501;
+		let s = '';
+		for (let a = 0xd502, c; bad && (c = yield a); a++) s += String.fromCharCode(c);
+		if (s !== (SAVED === 'full' && !n ? 'Drive full: game not saved' : '')) err(`READ_CUR_DIR ${n + 1} after the session: $D501 ${bad}, "${s}"`);
+	}
 }
 gen = atari();
 pend = gen.next().value;
@@ -1175,7 +1186,7 @@ const maxNanos = +opt('maxms', 3000) * 1e6;
 let doneAt = 0, stopFrame = -1, lastFrame = -1, error = null, ready = 0;
 const pads = { idle: 0, key: [0, 0] };		// a .NES: the emulator's pads ORed before the key, and in its frames
 const frAt = NES && symbolAt(CV ? 'cv_frame' : 'nes_frame') + 0x20000000;
-let calls = 0, lastPc = 0;
+let calls = 0, lastPc = 0, flashed = 0;
 const er = symbolAt('flash_range_erase') + 0x20000000, pr = symbolAt('flash_range_program') + 0x20000000;		// (rp2040js writes no flash: done at these calls)
 try {
 	while (sim.clock.nanos + tOff < maxNanos && !(doneAt && sim.clock.nanos + tOff > doneAt + 4 * T)) {		// (4 cycles past the 6502's last)
@@ -1192,8 +1203,9 @@ try {
 			const pc = mcu.core.PC & ~1;
 			calls += lastPc === frAt && pc === frAt + 2, lastPc = pc;
 		}
-		if (btn.state === 2) {		// flash erases and programs of the second Pico's start, done here at their SDK calls
+		if (btn.state === 2 || (SAVED && quit)) {		// flash erases and programs of the second Pico's start, of a save: done here at their SDK calls
 			const pc = mcu.core.PC & ~1, r = mcu.core.registers;
+			flashed += (pc === er || pc === pr) && !btn.state;
 			if (pc === er) { mcu.flash.fill(0xff, r[0], r[0] + r[1]); mcu.core.PC = mcu.core.LR & ~1; }
 			else if (pc === pr) { for (let i = 0; i < r[2]; i++) mcu.flash[r[0] + i] &= mcu.sram[r[1] - 0x20000000 + i]; mcu.core.PC = mcu.core.LR & ~1; }
 		}
@@ -1309,6 +1321,28 @@ const padsOf = (k) => {
 const kp = padsOf(KEY), kw = CTL === 'pads' ? [kp[0] | 1, kp[1]] : kp, ki = KEYS.reduce((a, [, k]) => a | padsOf(k)[0] | padsOf(k)[1], 0);
 if (NES && CV !== 'AP' && (pads.idle !== ki || (KEY_AT < 1e9 && (pads.key[0] !== kw[0] || pads.key[1] !== kw[1]))))		// (miss=: no key, the pads idle all along)
 	notes.push(`the pads: $${pads.idle.toString(16)} before the key (want $${ki.toString(16)}), $${pads.key[0].toString(16)} $${pads.key[1].toString(16)} in its frames, key=${KEY} wants $${kw[0].toString(16)} $${kw[1].toString(16)}`);
+// saved=: the game's .SAV in the drive's root (an 8.3 name), out of the Pico's flash as its next start reads it: flash_fs's map, the FAT. null: none
+function driveFile(name) {
+	const fl = mcu.flash, at = 1 << 20, sec = (s) => { const e = fl[at + 8 + 2 * s] | fl[at + 9 + 2 * s] << 8; return e ? fl.subarray(at + e * 512, at + e * 512 + 512) : new Uint8Array(512); };
+	const read = (s, n) => Buffer.concat(Array.from({ length: n }, (_, i) => sec(s + i))), mbr = read(0, 1), vol = mbr[0] === 0xeb ? 0 : mbr.readUInt32LE(454), b = read(vol, 1);
+	const cs = b[13], fatAt = vol + b.readUInt16LE(14), fatLen = b.readUInt16LE(22), rootAt = fatAt + b[16] * fatLen, rootLen = b.readUInt16LE(17) / 16, data = rootAt + rootLen;
+	const fat = read(fatAt, fatLen), f12 = ((b.readUInt16LE(19) || b.readUInt32LE(32)) - (data - vol)) / cs < 4085;
+	const next = (c) => f12 ? fat.readUInt16LE(c + (c >> 1)) >> 4 * (c & 1) & 0xfff : fat.readUInt16LE(2 * c), root = read(rootAt, rootLen);
+	for (let e = 0; e < root.length && root[e]; e += 32) {
+		if (root.toString('latin1', e, e + 11) !== name || root[e + 11] & 8) continue;
+		const out = [], n = root.readUInt32LE(e + 28);
+		for (let c = root.readUInt16LE(e + 26); out.length * cs * 512 < n; c = next(c)) out.push(read(data + (c - 2) * cs, cs));
+		return Buffer.concat([...out, Buffer.alloc(0)]).subarray(0, n);
+	}
+	return null;
+}
+if (SAVED) {
+	const name = clipPath.split(/[\\/]/).pop().replace(/\..*/, '').toUpperCase().padEnd(8) + 'SAV', f = driveFile(name), [B, F, L = B] = SAVED.split(':').map(Number);
+	const bad = f ? f.findIndex((v, i) => v !== (i < B ? F + i + (i >> 8) & 255 : 0xee)) : -1;
+	if (SAVED === 'none' ? f || flashed : SAVED === 'full' ? f : !f || f.length !== L || bad >= 0 || !flashed)
+		notes.push(`saved=${SAVED}: ${f ? `${f.length} bytes, the first ${f[0]}${bad >= 0 ? `, byte ${bad} is ${f[bad]}` : ''}` : 'no file'}, ${flashed} flash calls`);
+	ev.push(`the save: ${f ? `${f.length} bytes` : 'no file'}, ${flashed} erases and programs`);
+}
 const TN = MUS ? 'tune' : CV === 'GP' ? 'GB' : CV ? 'A26' : SMS ? 'SMS' : 'NES';
 for (const n of notes) if (OWN && OWN.test(n) && !own++) ownFirst = n;
 const ok = !error && done && errors === 0 && !notes.length && failures.length === 0;
@@ -1323,6 +1357,7 @@ if (CV) console.log(`  ${TN}: every line's ${MUS ? 'bytes, PRIOR, COLBK and leve
   ${TN}: the split ${splits} times; inputs: ${CV !== 'AP' ? `the pad $${pads.idle.toString(16)} before the key, $${pads.key[0].toString(16)} in its frames (key=${KEY})` : `key=${KEY}`}${KEYS.length ? `, keys=${opt('keys')}` : ''}; ESC at field ${ESC_AT}, the stop's fade at ${stopFrame}; pauses ${pz.runs} (${pz.n} fields, the first made at ${pz.from}, the core on at ${pz.to})`);
 if (BTN) console.log(`  the cart's button at frame ${BTN[0]} line ${BTN[1]} cycle ${BTN[2]}, the Pico in reset ${HOLD} ms: the steps' AUDC writes before the mute ${btn.garbage}, the mute ${mute < 0 ? 'never' : ((mute - btn.at) / 114).toFixed(1) + ' lines after it'}; the hand-back's $D5DF writes ${btn.hand}; COLDSV ${btn.cold < 0 ? 'never' : ((btn.cold - btn.reboot) / (114 * LN)).toFixed(1) + ' fields after the reboot, the menu ' + (btn.served ? 'served' : 'NOT served')}; the OS at the menu's CARTCS ${btn.menu < 0 ? 'never' : ((btn.menu - btn.cold) * T / 1e6).toFixed(0) + ' ms after COLDSV'}`);
 console.log(`  ${((sim.clock.nanos + tOff) / 1e6).toFixed(1)} ms of the Pico's time simulated in ${((performance.now() - WALL0) / 1000).toFixed(1)} s`);
+if (SAVED) console.log('  ' + ev.pop());
 if (RST || BTN) {		// what RESET or the button did, in order; where everything was at the end
 	for (const e of ev) console.log('  ' + e);
 	console.log(`  at the end: frame ${frames} line ${line}, the 6502 at $${opPC.toString(16)}${os ? ' (in the OS)' : ''}, last PCs ${pcs.map((p) => p.toString(16)).join(' ')}; vid_seq ${seq}, vid_ready ${u32(S.vid_ready)}, vid_mstd $${mcu.sram[S.vid_mstd].toString(16)}, stop ${mcu.sram[S.vid_stop_req]}; core 0 $${mcu.core.PC.toString(16)}${mcu.core.waiting ? ' (waiting)' : ''}, core 1 $${mcu.core1.PC.toString(16)}; NMIEN $${nmien.toString(16)} DMACTL $${dmactl.toString(16)} DLIST $${dlistReg.toString(16)} PORTB $${portb().toString(16)}; $A000-$BFFF writes ${s5w}`);

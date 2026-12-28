@@ -9,7 +9,7 @@ the files to the drive; RETURN or fire plays one. Whose work the emulators are:
 
 | Key | What it does |
 |---|---|
-| `ESC` | **Ends the game:** the menu again (the cart's button does too; not from a 5200 game on a 400/800 with less than 48K: [there it locks up](Atari-400-and-800.md#the-carts-button)) |
+| `ESC` | **Ends the game:** the menu again (the cart's button does too, but [without the save](#saved-games); not from a 5200 game on a 400/800 with less than 48K: [there it locks up](Atari-400-and-800.md#the-carts-button)) |
 | `P` | **Pause;** `P` again goes on |
 | `S` | **Swaps the two joystick ports,** as if you swapped the plugs: sticks, triggers and paddles. **Leave a joystick in one port and paddles in the other,** and `S` picks which one plays: no plugging and unplugging (tried with a paddle game on a real Atari). `S` again swaps them back |
 | START | Start. On a 2600 its RESET, which starts most games; on a Master System its PAUSE |
@@ -79,11 +79,26 @@ In a pause, `Z`, `X`, `-`, `=`, `L`, `R` and `C` show once `P` goes on. A 5200 g
 - **A file goes by its header** whatever its name: a NES, Game Boy or Master System game called
   `.BIN` or `.ROM` plays at once. A 2600 file has none: RETURN on its `.BIN` or `.ROM` shows
   [the type list](The-Menu.md#the-type-list), with `Atari 2600` highlighted for most games.
-- **Not there:** saves (a game's battery RAM is lost at `ESC`), colour but the 5200's and 2600's, light guns.
+- **Not there:** colour but the 5200's and 2600's, light guns.
 - **Speed:** one frame an Atari field. A game made for NTSC runs a sixth slow on a PAL
   Atari, one made for PAL a fifth fast on an NTSC one.
 - **Sound:** POKEY plays each console's own voices; a 5200's are POKEY's to begin with.
 - **A game that doesn't start** says why: [Messages](Troubleshooting.md#messages).
+
+## Saved games
+
+A NES, Game Boy or Master System cartridge with a battery (Zelda, Final Fantasy, Kirby, Pokemon) keeps its saves on the cart's drive. (In
+simulation; not tried on a real Atari yet.)
+
+- **Save in the game as it wants it, then leave with `ESC`:** that is when the cart writes the save, and the next start of the game has it.
+  **Switch the Atari off or press the cart's button in the game, and what it saved since its start is lost.**
+- **After `ESC`, wait for the menu before you switch off.** The screen stays black while the save is written: mostly a moment, the first save
+  of a big game up to some seconds.
+- **The file is `NAME.SAV` beside the game,** 8K for most, 32K at most. The menu doesn't list it. It is made only when the game has written something. To start
+  afresh, delete it over USB.
+- **PC emulators use the same file:** copy it either way, with the game's name.
+- **`Drive full: game not saved`** in the menu: there was no room, and an older save is as it was. Free some room before you play on.
+- A Game Boy game's clock isn't kept. The 5200 and the 2600 have no such saves.
 
 ### Atari 5200 cartridges
 
