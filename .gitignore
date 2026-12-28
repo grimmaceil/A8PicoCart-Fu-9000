@@ -1,7 +1,7 @@
 # local build output (build.sh); the release UF2 lives in firmware/
 /build/
 
-# bus simulation: npm install, downloaded bootrom
+# bus simulation: left in older work trees (rp2040js and its boot ROM are in tests/sim/vendor now)
 /tests/sim/node_modules/
 /tests/sim/bootrom.ts
 
@@ -23,7 +23,6 @@
 /tests/sim/flashfs-s.img
 /tests/sim/flashfs-n.img
 /tests/sim/flashfs-x.img
-/tests/sim/biglog-30.bin
 
 # python (tests/altirra, tests/critical_path.py)
 __pycache__/

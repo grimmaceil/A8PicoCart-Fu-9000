@@ -26,7 +26,6 @@ Pattern n's byte i is (37n + 5i) & $FF.
 import struct
 import sys
 
-FILE_BYTES = 128 + 128 + 50		# what the C: file holds
 OWN_BYTES = 40
 
 

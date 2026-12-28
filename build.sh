@@ -3,9 +3,7 @@
 # Usage (Linux/WSL):  ./build.sh            -> build/a8_pico_cart.uf2
 # Needs PICO_SDK_PATH (SDK 1.5.1), cmake >= 3.13 and arm-none-eabi-gcc on PATH,
 # or the ~/opt layout used by the maintainer's WSL setup. BUILD_DIR picks the
-# CMake build directory (default ~/a8picocart-build). (One build: the 400/800's
-# cartridge engine, bc800.S, has its 16K buffer always; BIGCART_BUF16 is no
-# longer looked at.)
+# CMake build directory (default ~/a8picocart-build).
 set -eo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -d "$HOME/opt/cmake/bin" ] && export PATH="$HOME/opt/cmake/bin:$PATH"

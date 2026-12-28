@@ -544,7 +544,6 @@ def check_diag(r, d):
 LIST_FILES = 20		# the model's directory in the list run: two pages
 LIST_NAME = 'A8PicoCart test disk, 36 chars a.atr'	# entry 0: a name as wide as the list
 TAGS = ['D1:', 'D2:', 'D3:', 'D4:', ' 5:', ' 6:', ' 7:', ' 8:', ' 9:', ' 0:']
-SEARCH_HEADER = '[Search results]'
 PM_AT, PM_SIZE = 0x0980, 0x280	# the missiles' and the four players' data (double-line resolution)
 KEY = {'>': 0x37, '<': 0x36, '=': 0x0F, '-': 0x0E, 'ret': 0x0C, 'esc': 0x1C, 'b': 0x15, 'a': 0x3F, '?': 0x66,
        '*': 0x07, '+': 0x06, 'ctrl*': 0x87, 'ctrl+': 0x86}
