@@ -4,7 +4,8 @@
 as it was written (links put right and one piece's indentation taken off, nothing else changed): its last section,
 "What changed, by version" (lines 2341-2647), whole; then 33 shorter pieces from its other sections: results of one
 day, runs and options that went with the code they tested, and lines that another document has too. "Above", "below"
-and "the section" in them mean the README's. Each piece stands under its section's name with its lines in the README
+and "the section" in them mean the README's, and "docs/TEST-LOG.md" the test log of then (the rows named are on
+[its history page](TEST-LOG-to-2026-12-25.md)). Each piece stands under its section's name with its lines in the README
 of commit `2aee84f` (`git show 2aee84f:tests/README.md`), whole lines: where one starts or ends in the middle of a
 sentence, the rest of that sentence is still in the README. At the end, [a second lot](#a-second-lot-the-same-day-what-the-scripts-no-longer-do)
 of 16 pieces that left later the same day, with their lines in the README of commit `183ffe9`.
