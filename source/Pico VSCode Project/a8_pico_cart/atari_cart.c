@@ -90,7 +90,6 @@
 #define S5_GPIO_MASK    	0x02000000  // gpio 25
 
 #define S4_S5_GPIO_MASK 	0x03000000
-#define CCTL_RW_GPIO_MASK 	0x00A00000
 
 #define RD4_PIN         26
 #define RD5_PIN         27
@@ -401,7 +400,6 @@ int is_valid_file(char *filename) {
 }
 
 FILINFO ARENA_WORK fno;
-char search_fname[FF_LFN_BUF + 1];
 
 // search_dirs' next free byte, from 1 (at 0: the current folder); SEARCH_DIRS_SIZE: full, the search ends there (as
 // at DIR_ENTRIES results)
@@ -1448,7 +1446,6 @@ void __not_in_flash_func(vid_in_irq)(void)
 
 /* ---- Pass 2, stock 400/800: pin S is RASTIME, falling with PHI2. ---- */
 #define ENGINE(name)				name##_ras
-#define ENGINE_NO_CARTS
 
 #define BUS_CYCLE_VARS \
 	const uint32_t ras_delay = ras_sample_delay; \

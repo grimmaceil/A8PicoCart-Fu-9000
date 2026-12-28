@@ -61,7 +61,6 @@ extern unsigned char cart_ram[];						// atari_cart.c: the arena (arena.h, ARENA
 extern char errorBuf[40];
 extern bool ras_mode;									// atari_cart.c: a 400/800 (pin S is RASTIME)
 extern uint32_t ras_sample_delay, measured_s_period;	// ... its sample point and its bus cycle, in core cycles (250 MHz)
-extern unsigned char cart_d5xx[256];					// the menu's $D5xx window
 
 #define BC_RAM(name)	__attribute__((noinline, section(".ram_deferred." #name))) name
 #define BC_SYNC_AT		0x100	// words of the firmware's own image (its vector table), read back after the fast reads
