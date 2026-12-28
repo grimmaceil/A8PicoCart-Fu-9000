@@ -46,6 +46,7 @@ extern volatile uint8_t vid_stop_req, vid_quit_req, vid_mstd;
 extern int vid_cur;
 extern volatile bool vid_active;
 extern bool scan_keep;
+extern bool right_slot_seen;	// a cartridge in an 800's right slot (its ROM at $8000-$9FFF, by S4): no 5200 game then, the one session that answers S4 (emulate_a52)
 extern FILINFO fno;
 char *get_filename_ext(char *filename);
 static uint8_t vid_in[RAW_REGS];	// the session's inputs, the record: a snapshot of vpad_irq.raw a frame (ns_frame)
@@ -153,7 +154,7 @@ int game_open(const char *path, char *msg)
 	mach = mach ? mach : game_magic(&fil);
 	mach = mach ? mach - 1 : CV_VCS;	// (another name and no header: the menu's pick)
 	uint32_t size = f_size(&fil);
-	const char *m = size > mc[mach].max ? mc[mach].big : mach != CV_NES ? NULL : (f_read(&fil, hdr, 16, &br), nes_check(hdr, size));
+	const char *m = mach == CV_A52 && right_slot_seen ? BIGCART_MSG_SLOT : size > mc[mach].max ? mc[mach].big : mach != CV_NES ? NULL : (f_read(&fil, hdr, 16, &br), nes_check(hdr, size));
 	if (!m && !bigcart_feed(&fil))
 		m = errorBuf;		// (the arena's last 40 bytes: nothing below writes there before the copy to msg)
 	bigcart_forget();
