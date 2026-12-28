@@ -1753,7 +1753,7 @@ the worst-case cycles from seeing PHI2 (or, for the 400/800 loops, sampling
 the bus) to driving the data bus: `python3 tests/critical_path.py PREVIOUS.dis NEW.dis`
 (`arm-none-eabi-objdump -d --no-show-raw-insn` of each ELF). With no name it takes
 `engine_identity.py`'s 19 loops; it ends with 1 if a loop's worst path is longer than
-the base's (`SLOW`; a loop the base has not got prints `SLOW` with 0 as its base).
+the base's (`SLOW`; a loop the base has not got prints `SLOW` with 0 as its base), or if NEW has no count for a loop (`NONE`: not measured).
 
 ## The ATR mode in Altirra: `altirra/run_all.py`
 

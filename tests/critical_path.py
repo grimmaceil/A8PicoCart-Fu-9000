@@ -13,7 +13,8 @@ branch, ldr/str to the SIO base register (single-cycle IOPORT) 1 cycle.
 Usage: critical_path.py base.dis new.dis [name[:suffix] ...]   (.dis: arm-none-eabi-objdump -d --no-show-raw-insn ELF)
 No name: the bus loops, engine_identity.py's LOOPS. A loop that is new has no base: it prints SLOW, 0 -> its cycles.
 Compares name in base.dis with name+suffix in new.dis; exits 1 if any new
-path is slower than the base.
+path is slower than the base, or a loop has no count in new.dis (NONE: the
+function is not there or no poll was found in it, so nothing was measured).
 """
 import re
 import sys
@@ -118,8 +119,8 @@ def main():
         n = analyse(load(new, name + suffix))
         bw = max(b) if b else 0
         nw = max(n) if n else 0
-        flag = 'OK  ' if nw <= bw else 'SLOW'
-        if nw > bw:
+        flag = 'NONE' if not nw else 'OK  ' if nw <= bw else 'SLOW'   # NONE: not in new.dis, or no poll found there: not measured
+        if not nw or nw > bw:
             slower = True
         print(f'{flag} {name + suffix:32s} PHI2->data worst {bw:3d} -> {nw:3d} cycles   per poll {b} -> {n}')
     sys.exit(1 if slower else 0)

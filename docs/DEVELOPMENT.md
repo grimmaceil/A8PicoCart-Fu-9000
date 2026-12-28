@@ -129,7 +129,7 @@ folder of its own. For a change of documents only: `check_private.py`.
    6502 side: `tools/mkrom.py --check`, `tools/mkbanner.py --check`.
 2. `python3 tests/engine_identity.py PREVIOUS.elf NEW.elf`: every name `same`, or the change
    is one that was meant (the 36 names are in the script). Then `python3 tests/critical_path.py PREVIOUS.dis NEW.dis`
-   (`arm-none-eabi-objdump -d --no-show-raw-insn` of each ELF): no loop `SLOW`; a new loop's count goes into [TEST-LOG.md](TEST-LOG.md).
+   (`arm-none-eabi-objdump -d --no-show-raw-insn` of each ELF): no loop `SLOW`, none `NONE` (not found in NEW: not measured); a new loop's count goes into [TEST-LOG.md](TEST-LOG.md).
 3. `tests/ram_only.sh`, `tests/stack_room.sh`, `tests/check_private.py`.
 4. `tests/run_tests.sh`, `tests/gb/run_gb.sh`, `tests/vcs/run_vcs.sh`,
    `tests/sms/run_zex.sh` and `tests/sms/run_sms.sh`, with the user's games by
