@@ -127,7 +127,7 @@ them, gaps, other files and a folder with a print file's name, 9999
 there, a file in the folder's place, a full volume, and `/PRINTER.TXT` and
 existing files untouched. Of `save.c` (`test_save`), a console game's `.SAV`, on such a volume with every disk write
 counted: no file, saved, read back, only looked at (no write), one byte changed, no battery, a longer file's tail, a shorter file, names, and a full drive
-(a new save leaves nothing, a shorter one stays as it was, a whole one is written). Of `runlog.c` (`test_runlog`), `/CART.LOG`: every way a run ends as its
+(a new save leaves nothing, a shorter one stays as it was, a whole one is written), a short name that is another save's too, a read-only file. Of `runlog.c` (`test_runlog`), `/CART.LOG`: every way a run ends as its
 line, 100 of the longest paths (never over 4,096 bytes, the newest always the last), a full drive, no drive. And of `reader.c` (`test_reader`, branch `printer-reader`), the text
 reader's rows: the line ends (LF, CR, CR LF, `$9B`, mixed, blank lines,
 none at the end), every byte's screen code in ASCII and in ATASCII, how

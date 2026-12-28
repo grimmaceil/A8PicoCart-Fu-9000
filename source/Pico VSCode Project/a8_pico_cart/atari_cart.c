@@ -3452,7 +3452,7 @@ void atari_cart_main()
 			else if (cartType == CART_TYPE_GAME) {
 				diag_in_menu = false;
 				not_saved = !game_run();	// (comes back: the menu next)
-				runlog_end(vid_seq, vid_underruns);
+				runlog_end(vid_ready, vid_underruns);	// (ns_frame's QUIT: the fields made; vid_seq counts a session's half fields)
 				diag_in_menu = true;
 				cartType = CART_TYPE_NONE;
 			}

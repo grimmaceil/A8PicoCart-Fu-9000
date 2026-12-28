@@ -5,7 +5,6 @@
 #ifndef __SAVE_H__
 #define __SAVE_H__
 
-#include <stdbool.h>
 #include <stdint.h>
 
 extern uint32_t save_n;		// the RAM's bytes, 0: this session keeps none (set to 0 at every open, save_open's only setter: a game opened and never started leaves its own)
@@ -14,7 +13,8 @@ extern uint32_t save_n;		// the RAM's bytes, 0: this session keeps none (set to 
 // save_close: the save's own from here on. name: the game's long name
 void save_open(char *path, const char *name, uint8_t *ram, uint32_t n);
 
-// The session is over, core 1 in reset (a flash write): the RAM into the file, if it isn't as save_open left it. False: the drive is full, all as it was
-bool save_close(void);
+// The session is over, core 1 in reset (a flash write): the RAM into the file, if it isn't as save_open left it. 0, or the menu's message (30
+// characters at most): not saved, all as it was
+const char *save_close(void);
 
 #endif

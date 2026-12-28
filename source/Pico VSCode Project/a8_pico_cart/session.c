@@ -217,7 +217,7 @@ int game_open(char *path, char *msg)
 // The flash stays at the menu's 62.5 MHz: at 125 (to v0.0.25; the chip is rated 108) it stopped
 // answering minutes into a game on the user's 800, every read 0, and core 0 ran into a fault (the trace of
 // 2026-12-23). An 8-byte cache miss is 28 flash clocks: ~0.22 us more each, ~1.2 ms a frame in Super Mario Bros 3
-// (5,000 misses; INFERRED). In flash, as game_open. False: the drive is full, the game not saved (errorBuf: the menu's message)
+// (5,000 misses; INFERRED). In flash, as game_open. False: the game isn't saved (errorBuf: the menu's message)
 bool game_run(void)
 {
 	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;	// core 1 first
@@ -230,7 +230,7 @@ bool game_run(void)
 	case CV_GB: gb_main(); break;
 	case CV_VCS: vcs_main(); break;
 	case CV_SMS: sms_main(); break;
-	case CV_A52: a52_main(); break;
+	case CV_A52: a52_main(); vid_ready = vid_underruns = 0; break;	// (the Atari's own chips make its fields: nothing counts them)
 	case CV_MUS:
 		while (!vid_mstd && !vid_quit_req)		// the machine first: a field's lines, the pictures' hues
 			__wfe();
@@ -244,8 +244,8 @@ bool game_run(void)
 	multicore_reset_core1();
 	bus_ctrl_hw->priority = 0;
 	scan_keep = true;	// the menu that comes back: keep the sample point
-	if (save_close())	// (the 6502 waits in RAM, its screen off, for as long as this takes)
-		return true;
-	strcpy(errorBuf, "Drive full: game not saved");
-	return false;
+	const char *no = save_close();	// (the 6502 waits in RAM, its screen off, for as long as this takes)
+	if (no)
+		strcpy(errorBuf, no);
+	return !no;
 }

@@ -75,6 +75,7 @@ fire, to go on).
 | `MP3: not Layer III`, `MP3: free format`, `VGM: no chip the cart has` | An MP2 or MP1 file, an MP3 in the rare "free format", a `.VGM` for sound chips the cart doesn't play ([Music](Music.md#the-files)) |
 | `Music: over 2 MB`, `Music: over 8 MB`, `Atari tune: over 64K`, `Too big for the cart's memory` | Too big for the cart (8 MB: an `.MP3`; 64K: an Atari tracker's file). An `.MP3` over 2 MB on a drive formatted on a PC: [Music](Music.md#the-files) |
 | `Drive full: game not saved` | No room for the game's `.SAV` after `ESC` ([Saved games](Console-Games.md#saved-games)); an older save is as it was |
+| `Not saved: .SAV is read-only` | The game's `.SAV` has the read-only attribute from a PC: take it off over USB (Properties) |
 | `Bad ATR file`, `Can't open ATR file` | The disk image is damaged or gone; with a drive list, its place first (`D2: Bad ATR file`) |
 | `Nothing remembered to start`, `Remembered file not found` | Remember's file was moved or deleted: the menu shows its folder |
 | `Can't open file`, `Can't read file`, `Can't read directory`, `Can't read flash memory`, `Problem searching flash` | The cart's drive is damaged: copy your files off, then a [flash reset](USB-Drive-and-Firmware.md#the-flash-reset) |
@@ -103,6 +104,6 @@ No message, but no BASIC on a 400/800 or a 1200XL: see `/BASIC-ROM` in
 
 Say which Atari (400, 800, XL, XE; its RAM), what you started and what the
 screen showed. **Add the file `CART.LOG`** from the cart's drive (connect the cart to a PC by USB; the menu doesn't show it): plain text, 4 KB
-at most, with what was started, how it ended and what the cart measured, nothing else. A version before v0.4.2.6 has none: then a photo of the menu after one `?` and after
+at most, with what was started, how it ended and what the cart measured, nothing else. A version before v0.4.2.7 has none: then a photo of the menu after one `?` and after
 a second ([what they show](The-Menu.md)). Issues:
 https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues

@@ -96,6 +96,15 @@ int main(void)
 	runlog_end(5400, 2);
 	runlog_start("RAM 16K");
 	is("a console's session", "  /NES/SMB3.NES\r\n" LINE "ESC, 5400 fields, 2 late\r\n");
+	runlog_open("/5200/CONGO.A52");
+	runlog_end(0, 0);				// (a 5200 game: the Atari's own chips make its fields, nothing counts them)
+	runlog_start("RAM 16K");
+	is("a 5200 game", "  /5200/CONGO.A52\r\n" LINE "ESC\r\n");
+	runlog_boot(RUN_FAULT, 0x10001234, 5);		// the menu goes on after its message, with no RAM_PROBE: the next file's line brings it
+	runlog_open("/A.GB");
+	runlog_end(60, 0);
+	runlog_start("RAM 16K");
+	is("the menu's own, then a game", "v0 R39/148 s58 | - | menu: fault at 10001234, cmd 05\r\n  /A.GB\r\n" LINE "ESC, 60 fields, 0 late\r\n");
 	runlog_open("/A.CAR");
 	boot(RUN_BUTTON, 0, 0);
 	is("a cartridge, the button", "  /A.CAR\r\n" LINE "button\r\n");

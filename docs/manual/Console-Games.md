@@ -96,7 +96,8 @@ simulation; not tried on a real Atari yet.)
   of a big game up to some seconds.
 - **The file is `NAME.SAV` beside the game,** 8K for most, 32K at most. The menu doesn't list it. It is made only when the game has written something. To start
   afresh, delete it over USB.
-- **PC emulators use the same file:** copy it either way, with the game's name.
+- **PC emulators use the same file:** copy it either way, with the game's name. Copied as read-only it loads, but the cart can't write it: `Not saved: .SAV is read-only`.
+- **Two games of one name in one folder** (`Tetris.nes`, `Tetris.gb`) share a save: keep the consoles in folders of their own.
 - **`Drive full: game not saved`** in the menu: there was no room, and an older save is as it was. Free some room before you play on.
 - A Game Boy game's clock isn't kept. The 5200 and the 2600 have no such saves.
 

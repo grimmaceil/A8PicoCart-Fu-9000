@@ -50,7 +50,7 @@ void runlog_boot(int how, uint32_t pc, uint32_t cmd)
 
 void runlog_end(uint32_t fields, uint32_t late)
 {
-	snprintf(end, sizeof end, "ESC, %lu fields, %lu late", (unsigned long)fields, (unsigned long)late);
+	snprintf(end, sizeof end, fields ? "ESC, %lu fields, %lu late" : "ESC", (unsigned long)fields, (unsigned long)late);
 }
 
 void runlog_start(const char *ram)
@@ -67,6 +67,7 @@ void runlog_start(const char *ram)
 void runlog_open(const char *path)
 {
 	char b[260];
+	runlog_start("-");		// (after the menu's own fault the menu goes on without a RAM_PROBE: its end is still to be said)
 	snprintf(b, sizeof b, "  %s", path);
 	append(b);
 	run_kept = (run_keep_t){ .magic = RUN_KEEP_MAGIC };

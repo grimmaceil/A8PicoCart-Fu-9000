@@ -2,6 +2,7 @@
  * Host test for save.c: a game's battery RAM as NAME.SAV beside the game, on a FAT volume in memory, by the repo's own FatFs with the firmware's
  * settings. Every disk write is counted: a game that saved nothing must cost none.
  */
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -80,6 +81,14 @@ static int files(const char *dir)
 }
 static DWORD room(void) { DWORD n; FATFS *p; f_getfree("", &n, &p); return n * p->csize; }	// in sectors
 
+static bool says(const char *want) { const char *m = save_close(); return m && !strcmp(m, want); }
+#define FULL()	says("Drive full: game not saved")
+static void lock(const char *entry)	// the read-only attribute on a file (its 11 bytes in the directory), as a PC sets it
+{
+	for (int s = 0; s < SECTORS; s++) for (int i = 0; i < 512; i += 32) if (!memcmp(&disk[s][i], entry, 11)) disk[s][i + 11] |= AM_RDO;
+	f_mount(&fs, "", 1);
+}
+
 int main(void)
 {
 	static BYTE work[FF_MAX_SS];
@@ -90,24 +99,24 @@ int main(void)
 	// no file: the RAM as the core filled it; nothing saved: nothing written, no file
 	start(menu, zelda, 8192);
 	CHECK(ram[0] == 0xFF && ram[8191] == 0xFF, "no file, and the RAM changed");
-	CHECK(save_close() && !writes && get(sav) < 0 && files("/NES") == 1, "nothing saved: %d writes, %d files", writes, files("/NES"));
+	CHECK(!save_close() && !writes && get(sav) < 0 && files("/NES") == 1, "nothing saved: %d writes, %d files", writes, files("/NES"));
 	// saved: the file has the RAM's bytes, no more, under the game's long name
 	start(menu, zelda, 8192);
 	play(5, sizeof ram);
-	CHECK(save_close() && get(sav) == 8192 && !memcmp(was, ram, 8192) && files("/NES") == 2, "saved: %d bytes, %d files", get(sav), files("/NES"));
+	CHECK(!save_close() && get(sav) == 8192 && !memcmp(was, ram, 8192) && files("/NES") == 2, "saved: %d bytes, %d files", get(sav), files("/NES"));
 	// ... the next session finds them, not a byte past them; looked at only: no write
 	start(menu, zelda, 8192);
 	CHECK(!memcmp(was, ram, 8192) && ram[8192] == 0xFF, "the save isn't read back");
-	CHECK(save_close() && !writes, "only looked at: %d writes", writes);
+	CHECK(!save_close() && !writes, "only looked at: %d writes", writes);
 	// ... one byte changed, the last
 	start(menu, zelda, 8192);
 	ram[8191] ^= 1;
-	CHECK(save_close() && get(sav) == 8192 && !memcmp(was, ram, 8192), "one byte");
+	CHECK(!save_close() && get(sav) == 8192 && !memcmp(was, ram, 8192), "one byte");
 	// no battery (0 bytes): the file there is left alone, whatever the RAM does
 	start(menu, zelda, 0);
 	CHECK(ram[0] == 0xFF, "no battery, and a file read");
 	play(9, sizeof ram);
-	CHECK(save_close() && !writes, "no battery: %d writes", writes);
+	CHECK(!save_close() && !writes, "no battery: %d writes", writes);
 
 	// a longer file, a PC emulator's with a clock's 48 bytes behind the RAM: they stay
 	put("/Kirby.SAV", 3, 8192 + 48);
@@ -116,31 +125,50 @@ int main(void)
 	start("/KIRBY.GB", "Kirby.gb", 8192);
 	CHECK(!memcmp(ram, was, 8192) && ram[8192] == 0xFF, "a longer file's start");
 	play(1, 8192);
-	CHECK(save_close() && get("/Kirby.SAV") == 8192 + 48 && !memcmp(was, ram, 8192) && !memcmp(was + 8192, tail, 48), "a longer file's tail");
+	CHECK(!save_close() && get("/Kirby.SAV") == 8192 + 48 && !memcmp(was, ram, 8192) && !memcmp(was + 8192, tail, 48), "a longer file's tail");
 	// a shorter one (2K of RAM, which the cart keeps as 8): read, the rest the core's fill, then whole
 	put("/Short.SAV", 4, 2048);
 	start("/SHORT.GB", "Short.gb", 8192);
 	CHECK(!memcmp(ram, was, 2048) && ram[2048] == 0xFF, "a shorter file");
 	play(2, 8192);
-	CHECK(save_close() && get("/Short.SAV") == 8192 && !memcmp(was, ram, 8192), "a shorter file, saved");
+	CHECK(!save_close() && get("/Short.SAV") == 8192 && !memcmp(was, ram, 8192), "a shorter file, saved");
 
 	// names: no extension, dots, MBC2's 512 bytes, 32K; a path with no room for the name: no save, and no wrong file
 	start("/GAME", "game", 512);
 	play(3, 512);
-	CHECK(save_close() && get("/game.SAV") == 512, "a name without an extension");
+	CHECK(!save_close() && get("/game.SAV") == 512, "a name without an extension");
 	start("/MRDO!V~1.GB", "Mr. Do! v1.1.gb", 32768);
 	play(4, 32768);
-	CHECK(save_close() && get("/Mr. Do! v1.1.SAV") == 32768 && !memcmp(was, ram, 32768), "a name with dots");
+	CHECK(!save_close() && get("/Mr. Do! v1.1.SAV") == 32768 && !memcmp(was, ram, 32768), "a name with dots");
 	char longest[256];
 	memset(longest, 'x', 255), longest[255] = 0;
 	int n = files("/");
 	start("/XXXXXX~1", longest, 8192);
 	play(5, 8192);
-	CHECK(save_close() && !writes && files("/") == n, "a name too long");
+	CHECK(!save_close() && !writes && files("/") == n, "a name too long");
 	longest[250] = 0;		// ("/" + 250 + ".SAV" = 255: the longest that fits)
 	start("/XXXXXX~1", longest, 8192);
 	play(5, 8192);
-	CHECK(save_close() && files("/") == n + 1, "the longest name");
+	CHECK(!save_close() && files("/") == n + 1, "the longest name");
+
+	// a name with a character outside code page 437 (an en dash, Japanese): f_readdir gives the short one, and another game's save can have that
+	// as its own short name ("Pokemon Red.SAV" is POKEMO~1.SAV)
+	put("/Pokemon Red.SAV", 9, 8192);
+	start("/POKEMO~1.GBC", "POKEMO~1.GBC", 8192);
+	CHECK(ram[0] == 0xFF && ram[8191] == 0xFF, "a short name: another game's save read");
+	play(6, 8192);
+	CHECK(!save_close() && get("/Pokemon Red.SAV") == 8192 && was[0] == 9 && was[8191] == (uint8_t)(8191 * 7 + 31 + 9), "a short name: another game's save overwritten");
+	start("/POKEMO~1.GBC", "POKEMO~1.GBC", 8192);
+	play(6, 8192);
+	CHECK(!save_close() && !writes, "a short name: its own save isn't read back (%d writes)", writes);
+
+	// a save a PC made read-only: read, not written, and said
+	put("/LOCKED.SAV", 2, 8192);
+	lock("LOCKED  SAV");
+	start("/LOCKED.GB", "LOCKED.GB", 8192);
+	CHECK(ram[0] == 2, "a read-only save isn't read");
+	play(7, 8192);
+	CHECK(says("Not saved: .SAV is read-only") && get("/LOCKED.SAV") == 8192 && was[0] == 2, "a read-only save");
 
 	// a full drive (less than the save is free): a new save: no, and nothing of it is left; a shorter one: no, and it is as it was; a whole
 	// one needs no room
@@ -153,17 +181,17 @@ int main(void)
 	n = files("/");
 	start("/NEW.GB", "New.gb", 8192);
 	play(6, 8192);
-	CHECK(!save_close() && get("/New.SAV") < 0 && files("/") == n && room() == left, "full, a new save: %d files for %d, %u free", files("/"), n, (unsigned)room());
+	CHECK(FULL() && get("/New.SAV") < 0 && files("/") == n && room() == left, "full, a new save: %d files for %d, %u free", files("/"), n, (unsigned)room());
 	start("/LESS.GB", "Less.gb", 8192);
 	play(7, 8192);
 	memcpy(ram + 8192, was, 2048);
-	CHECK(!save_close(), "full, a shorter save");
+	CHECK(FULL(), "full, a shorter save");
 	uint8_t old[2048];
 	for (int i = 0; i < 2048; i++) old[i] = i * 7 + (i >> 8) + 6;
 	CHECK(get("/Less.SAV") == 2048 && !memcmp(was, old, 2048) && room() == left, "full: the shorter save is not as it was (%d bytes)", get("/Less.SAV"));
 	start("/SHORT.GB", "Short.gb", 8192);
 	play(8, 8192);
-	CHECK(save_close() && get("/Short.SAV") == 8192 && !memcmp(was, ram, 8192), "full, a whole save");
+	CHECK(!save_close() && get("/Short.SAV") == 8192 && !memcmp(was, ram, 8192), "full, a whole save");
 
 	printf("test_save: %s, %d cases\n", fails ? "FAIL" : "PASS", cases);
 	return fails != 0;

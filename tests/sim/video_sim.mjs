@@ -1346,8 +1346,8 @@ if (SAVED) {
 	const bad = f ? f.findIndex((v, i) => v !== (i < B ? F + i + (i >> 8) & 255 : 0xee)) : -1;
 	if (SAVED === 'none' ? f || flashed : SAVED === 'full' ? f : !f || f.length !== L || bad >= 0 || !flashed)
 		notes.push(`saved=${SAVED}: ${f ? `${f.length} bytes, the first ${f[0]}${bad >= 0 ? `, byte ${bad} is ${f[bad]}` : ''}` : 'no file'}, ${flashed} flash calls`);
-	// /CART.LOG: the file at OPEN_ITEM, then the machine and the session's end
-	const log = (driveFile('CART    LOG') ?? '').toString('latin1'), want = new RegExp(`^  /${clipPath.split(/[\\/]/).pop().toUpperCase().replace('.', '\\.')}\\r\\nv\\S+ ${XL ? 'X' : 'R'}\\d+/\\d+ s\\d+ \\| RAM:? [^|]+ \\| ESC, \\d+ fields, 0 late\\r\\n$`);
+	// /CART.LOG: the start (this menu sends no RAM_PROBE before OPEN_ITEM), the file, then the machine and the session's end with the fields made
+	const log = (driveFile('CART    LOG') ?? '').toString('latin1'), want = new RegExp(`^v\\S+ \\S+ s\\d+ \\| - \\| (power on|button)\\r\\n  /${clipPath.split(/[\\/]/).pop().toUpperCase().replace('.', '\\.')}\\r\\nv\\S+ ${XL ? 'X' : 'R'}\\d+/\\d+ s\\d+ \\| RAM:? [^|]+ \\| ESC, ${u32(NES ? S.ns_n : S.vid_ready)} fields, 0 late\\r\\n$`);
 	if (!want.test(log)) notes.push(`/CART.LOG: ${JSON.stringify(log)}`);
 	ev.push(`the save: ${f ? `${f.length} bytes` : 'no file'}, ${flashed} erases and programs; /CART.LOG ${JSON.stringify(log)}`);
 }
