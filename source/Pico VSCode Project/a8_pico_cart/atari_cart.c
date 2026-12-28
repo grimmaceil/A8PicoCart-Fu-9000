@@ -154,7 +154,7 @@ void atari_cart_power_on(void)
 	gpio_set_dir_out_masked(RD_GPIO_MASK);
 }
 
-// The menu's clock and everything's but a cartridge's: 250 MHz (atari_cart.h)
+// The menu's clock and everything's but a running cartridge's and a read check's: 250 MHz (atari_cart.h)
 void atari_cart_clock(void)
 {
 	// the core at 1.15 V first: it is there while the PLL locks. At the reset's 1.10 V a core stopped within seconds with
@@ -2857,7 +2857,7 @@ void atari_cart_main()
 
 	// overclocking isn't necessary for most functions - but XEGS carts weren't working without it
 	// I guess we might as well have it on all the time.
-	atari_cart_clock();	// 250 MHz from here on, but while a cartridge is checked or runs (214.3: bigcart.c's bc_clk)
+	atari_cart_clock();	// 250 MHz from here on, but while a cartridge runs or a file is read for its check (a cartridge, an XEX, a console's game; 214.3: bigcart.c's bc_clk)
 
 	// What no Atari mode uses goes off: less current, less noise on the supply. Four clocks (the serial blocks', USB's, the
 	// ADC's, the RTC's), USB's PLL, and by its gate every block but those named. An access to one hangs the bus (bus_sim.mjs

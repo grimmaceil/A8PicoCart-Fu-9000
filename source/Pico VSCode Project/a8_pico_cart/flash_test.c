@@ -1,7 +1,7 @@
 /**
  * Flash read test (USB serial 'F'), for the 400/800 hangs.
  *
- * On the Atari the cart runs clk_sys at 250MHz (but a cartridge: 214.3, the
+ * On the Atari the cart runs clk_sys at 250MHz (but a cartridge and every read check: 214.3, the
  * flash at 107.1: bigcart.c's bc_clk, not tested here), and the flash clock is
  * clk_sys/4 = 62.5MHz: the clock the SDK runs at 125MHz with
  * PICO_FLASH_SPI_CLKDIV 2, which is when its boot2 says the 1-cycle RX sample

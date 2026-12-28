@@ -9,7 +9,7 @@
  * (bigcart.h, bc8_build), puts the power-on view in the buffer (bc8_preload)
  * and checks every byte (four times; an image over 2 MB once) with the core at 214.3 MHz and the flash at clk_sys/2
  * (107.1 MHz; the Boya chip is rated 108: the cartridges' own clock, bc_clk, only while a cartridge runs
- * or is checked) against the file as FatFs reads it at the normal setup.
+ * or a file is checked: the feed's check too, bigcart_feed) against the file as FatFs reads it at the normal setup.
  * bigcart_park starts core 1 into the bank side, where it waits;
  * bigcart_run (at ACTIVATE_CART) sets the flash to that clock for good, lets
  * core 1 go and enters the read loop on core 0. Nothing of the image is

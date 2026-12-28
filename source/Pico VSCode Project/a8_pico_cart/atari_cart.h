@@ -28,7 +28,7 @@ void cart_files_init(void);		// /BASIC-ROM, its README and /PRINTER, if missing:
 // The cart's system clock: 12 MHz * 125 = 1500 MHz (VCO) / 6 / 1 = 250 MHz,
 // the core at 1.15 V (atari_cart_clock): a bus cycle is 139.68 core cycles of
 // 4 ns. clk_usb stays 48 MHz; the flash at clk_sys/4 = 62.5 MHz. A cartridge
-// alone, while it is checked and while it runs, has the VCO / 7 = 214.3 MHz
+// while it runs, and every read check (its own, an XEX's, a console game's: bigcart.c's bc_check), have the VCO / 7 = 214.3 MHz
 // and the flash at clk_sys/2 = 107.1 MHz, rated 108 (bigcart.c's bc_clk; at
 // 125 the flash loses reads: docs/measurements/2026-12-24-margin.txt). Every
 // other cycle-counted time in the firmware is in cycles of 250 MHz (a
