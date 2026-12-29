@@ -3,7 +3,7 @@
 2026-12-28. The user: "Can you do anything to make the music player and console sound clearer. Increase the sample rate or run a filter
 on it?", "The nes specifically we made", "is there a sharper linear blend for the greyscale 256 to 160 pixels grey?". Two studies measured
 what limits both (`.superpowers/sound-study/REPORT.md`, `.superpowers/picture-study/REPORT.md` with `compare.png`: git-ignored, on this PC);
-shown the ranking and the sheet, the user said: **"Yes build it."** Calls of the session are marked **(call)**.
+shown the ranking and the sheet, the user said: **"Yes build it."** Built, and heard on a TV: "nes sounds better"; `X` stays; `H` "sounds no different" and went in v0.4.2.4. Calls of the session are marked **(call)**.
 
 ## Why, in numbers
 

@@ -363,9 +363,7 @@ during CPU writes to RAM: the garbled menu, freezes and crashes reported on
 
 **On an XL/XE** the cartridges run on the same engine as on a 400/800
 (`bc800.S`) since v0.2.19; upstream's cartridge loops are gone. Only the
-menu's bus loop and the XEX loader's are upstream's, instruction for
-instruction, at v0.3 (`tests/xl_identity.sh`); since v0.3.14 the XEX loader reads from flash, by a loop
-of the fork's own.
+menu's bus loop grew out of upstream's; the XEX loader reads from flash, by a loop of the fork's own.
 
 A 400 or 800 with the "PHI2 on pin S" modification (or an Incognito/RAMROM
 board that provides PHI2) is detected as an XL and works as one. The whole

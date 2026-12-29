@@ -1,8 +1,10 @@
 # Music player with pictures (v0.4.1): design
 
 2026-12-25. Approved by the user the same day ("Yes add all the formats including Amiga and Atari formats. Popular 8 an 16 bit era"). The studies and the checks
-behind it (git-ignored): `.superpowers/sdd/2026-12-25-music/research-*.md`, `check-*.md`. Labels as there: **MEASURED**, **READ**, **INFERRED**. Nothing here has run on
-an Atari, and nobody has listened to it.
+behind it (git-ignored): `.superpowers/sdd/2026-12-25-music/research-*.md`, `check-*.md`. Labels as there: **MEASURED**, **READ**, **INFERRED**. 
+
+**What became of it:** built, released in v0.4.1 (2026-12-26) and played on the user's Atari ("really cool. seems to work fine"); no `.MP3` or `.AY`
+has been on a real one yet. Below, the page as it was written before anything had run there.
 
 ## 1. What and why
 

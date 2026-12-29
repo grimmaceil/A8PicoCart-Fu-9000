@@ -1,6 +1,6 @@
 # A short log on the cart's drive
 
-2026-12-28. **Built in test build v0.4.2.7 (first v0.4.2.6), on no cart yet.** The user, 2026-12-26, on what to ask someone who reports a bug: "releases should keep short logs in future release versions". v0.4.1 and v0.4.2 write none; v0.4 wrote seven files and a trace.
+2026-12-28. **Built in test build v0.4.2.7 (first v0.4.2.6); on the user's carts since v0.4.2.8.** The user, 2026-12-26, on what to ask someone who reports a bug: "releases should keep short logs in future release versions". v0.4.1 and v0.4.2 write none; v0.4 wrote seven files and a trace.
 
 ## What it is
 

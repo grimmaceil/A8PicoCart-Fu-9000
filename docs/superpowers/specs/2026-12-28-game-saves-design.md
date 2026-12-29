@@ -1,6 +1,6 @@
-# Game saves for the NES, the Game Boy and the Master System (v0.4.3)
+# Game saves for the NES, the Game Boy and the Master System
 
-2026-12-28. **Built in test build v0.4.2.7 (first v0.4.2.5), on no cart yet.** The user's yes, the same day: "Well saves only happen when someone uses it so up to them how to use the space. Put saves in other
+2026-12-28. **Built in test build v0.4.2.7 (first v0.4.2.5); works both ways on the user's 800XL (2026-12-29, Super Mario Land 2).** The user's yes, the same day: "Well saves only happen when someone uses it so up to them how to use the space. Put saves in other
 emulators too." Before it, 2026-12-24: "for all the consoles except 2600"; the hand-off's rule:
 `NAME.SAV` beside the game, read at the start, written at `ESC` once core 1 is stopped. Read from the code of `121f9cb`; what is INFERRED says so.
 
