@@ -225,6 +225,8 @@ static void flush(void)
 	S.room = N.en * 5 + 14; if (S.line >= 0) emit_line();
 	S.en = N.en; memcpy(S.ev, N.ev, N.en * sizeof(ev_t)); S.m = N.m; S.x0p = N.x0p; S.line++;
 }
+static void NOINL set(int r, int v) { int a = REGA(r); if (S.oe - S.o < 24) hop(); EM(0xA9); EM(v); EM(0x8D); EM(a); EM(a >> 8); S.sx += 6; }
+static void NOINL sets(ev_t *e, int n) { for (; n; n--, e++) set(e->r, e->v); S.rv[0] = -1; }		/* the stream is where they belong */
 static void line(int y)
 {
 	N.en = 0;
@@ -238,24 +240,26 @@ static void line(int y)
 		u8 *l = S.lp; *l++ = pic_ir | (lms ? 0x40 : 0); if (lms) *l++ = o, *l++ = 0x80 + (o >> 8); S.lp = l;
 		flush();
 	} else {
-		N.m = &mblk; N.x0p = 0; mline(0); int idle = y >= 249 && S.chore < NCHORE;
-		if (!idle) sound(-10);
-		flush(); if (idle) idle_line();
+		N.m = &mblk; N.x0p = 0; mline(0); if (y > 1) sound(-10);
+		flush(); if (y >= 249 && S.chore < NCHORE) sets(S.ev, S.en), S.en = 0, idle_line();		/* the voices first, then the chores */
 	}
 }
-static void NOINL set(int r, int v) { int a = REGA(r); if (S.oe - S.o < 24) hop(); EM(0xA9); EM(v); EM(0x8D); EM(a); EM(a >> 8); S.sx += 6; }
 void NOINL a78_field(fld_t *f)
 {
 	static const u8 rr[16] = { 26, 22, 23, 24, 18, 19, 20, 21, 0, 1, 2, 3, 8, 9, 10, 11 }, once[][2] = { {32,0x3E}, {33,0}, {36,0}, {37,0}, {27,1}, {29,2}, {12,0}, {17,0}, {4,0}, {5,0}, {6,0}, {7,0}, {56,0}, {63,3} };
-	S.f = f; S.lp = f->win; S.chore = 0; S.oc = 0; S.o = f->str; S.oe = S.o + 256; S.line = -1; S.en = 0; S.xj = 0; S.car = 0; S.chp = 0;
+	S.f = f; N.en = 0; S.lp = f->win; S.chore = 0; S.oc = 0; S.o = f->str; S.oe = S.o + 256; S.line = -1; S.en = 0; S.xj = 0; S.car = 0; S.chp = 0;
 	EM(0xA2); EM(0); S.sx += 2; S.rv[1] = 0; S.rv[0] = S.rv[2] = -1;		/* (stream52.h: X is 0, for STA abs,X) */
-	/* the colours and places the lines count on, whole: this field may come twice, or after another one than was thought */
+	/* a field starts at the end of line 0: line 1's levels, whole as all here: this field may come twice, or after another one than was thought. (Every line of the 262 is a step of the voices'
+	   two: line 0's only that, line 261's levels are the field's last writes. A PAL game's other 50 lines are never heard: its tones are right, its music is 6/5 as fast) */
+	S.lv[0] = S.lv[1] = 255; for (int i = 0; i < 4; i++) tick(i & 1);
+	if (!S.all) sound(0), sets(N.ev, N.en);
+	/* the colours and places the lines count on */
 	for (int i = 0; i < 16; i++) set(rr[i], preg[i]);
 	if (S.all) { S.all = 0; for (u32 i = 0; i < sizeof once / 2; i++) set(once[i][0], once[i][1]); S.lv[0] = S.lv[1] = 255; S.vo[0] = S.vo[1] = 9; S.pkn = S.type & (B_P4000 | B_P450) ? 0x1FF : 0xAA; }		/* the start, a RESET, a pause's field: everything */
 	voices();
 	S.rv[0] = -1;
 	for (int y = 0; y < 261; y++) line(y);
-	S.room = 24; emit_line();
+	N.en = 0; sound(0); S.room = 24; emit_line(); sets(N.ev, N.en);
 	*S.lp++ = 0x41; *S.lp++ = 0; *S.lp++ = 0x80;
 	if (S.nl > 262) for (int i = 262; i < S.nl; i++) mline(0);			/* a PAL game's 50 lines more: nothing is shown of them */
 	if (!(S.oc & 1)) hop();												/* (the end as a52.c's a52_field: the last piece an odd one, then the wait for line 0) */

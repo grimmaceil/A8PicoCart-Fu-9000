@@ -31,9 +31,9 @@ static void made(int size, int type)
 	u8 *z = e - 0x200; for (int i = 0; i < 16; i++) z[i * 3] = 15, z[i * 3 + 1] = 0xFE, z[i * 3 + 2] = i == 3 ? 0x90 : 0x80;
 	static const u8 dl[] = { 0x00, 0x3E, 0xD0, 40, 0, 0 }; memcpy(z + 0x90, dl, 6); for (int i = 0; i < 16; i++) if (0xD000 + i * 256 < 0xFE00) memset(e - 0x3000 + i * 256, 0xAA, 2);
 }
-static int store(const fld_t *f, int a, u8 v)		/* LDA #v, STA a in the field */
+static int store(const fld_t *f, int a, u8 v)		/* LDA #v, STA a in the field, to its end, JMP $BFEE: behind that are an older one's bytes */
 {
-	for (int p = 0; p < NPIECE; p++) for (int i = 0; i < 188; i++) { const u8 *s = f->str + p * 256 + i; if (s[0] == 0xA9 && s[1] == v && s[2] == 0x8D && s[3] == (a & 255) && s[4] == a >> 8) return 1; }
+	for (int p = 0; p < NPIECE; p++) for (int i = 0; i < 188; i++) { const u8 *s = f->str + p * 256 + i; if (s[0] == 0x4C && s[1] == 0xEE && s[2] == 0xBF) return 0; if (s[0] == 0xA9 && s[1] == v && s[2] == 0x8D && s[3] == (a & 255) && s[4] == a >> 8) return 1; }
 	return 0;
 }
 static int loud(const fld_t *f) { int k = 0; for (int i = 0; i < 4; i++) for (int v = 1; v < 16; v++) k |= store(f, 0xD201 + 2 * i, 0x10 | v); return k; }
@@ -105,6 +105,14 @@ static void zones(void)
 	for (int d = 1; d < 40; d++) { made(0x4000, 0); memcpy(e - 0x100, main_, 0x1D); memcpy(e - 0xE0, wait, sizeof wait); e[-0xE0 + 20] = d; memset(e - 0xE3, 0xEA, 3); memcpy(e - 0xB0, two, sizeof two); e[-6] = 0x50; e[-5] = 0xFF; e[-0x200] |= 0x80; e[-0x200 + 9] |= 0x80;
 		CHECK(!a78_open(list, (uintptr_t)file, 0x4080)); memset(ram7, 0, sizeof ram7); for (int i = 0; i < 30; i++) row = 0, a78_field(&fl[i & 1]); if (RAM(0x1900) < 28) { CHECK(!"an interrupt lost"); printf("     (delay %d: %d pictures of 30)\n", d, RAM(0x1900)); break; } }
 }
+/* the TIA's voices go on in every line of a field, 262 of them, two steps each: a line without them is a jump in every tone, 60 times a second (the user on v0.4.2.8: "7800 sound is rough").
+   And a field starts with both volumes, whole, before all else: it may be shown twice */
+static void steady(void)
+{
+	CHECK(!open_(0x4000, 0)); a78_field(&fl[0]); S7.ch[0].c = S7.ch[1].c = 4; S7.ch[0].f = 30; S7.ch[1].f = 28; S7.ch[0].v = 12; S7.ch[1].v = 7;
+	for (int i = 1; i < 6; i++) { int a = S7.ch[0].n, b = S7.ch[1].n; fld_t *f = &fl[i & 1]; a78_field(f); CHECK(S7.ch[0].n == (a + 524) % 31); CHECK(S7.ch[1].n == (b + 524) % 29);
+		const u8 *s = f->str + 2; for (int k = 0; k < 2; k++, s += 5) CHECK(s[0] == 0xA9 && s[1] >> 4 == 1 && s[2] == 0x8D && s[3] == 1 + 2 * S7.vo[k] && s[4] == 0xD2); }
+}
 /* two lines for the planner alone */
 static void lines(void)
 {
@@ -138,6 +146,6 @@ int main(void)
 	made(0x8000, 0); memmove(file, file + 128, 0x8000); memset(&S7, 0, sizeof S7);	/* (the cart clears its arena itself) */
 	CHECK(!a78_open(list, (uintptr_t)file, 0x8000)); CHECK(!S7.hdr && S7.pc == 0xFF00);		/* no header */
 	CHECK(!open_(0x8000, 0)); a78_main(); CHECK(vid_quit_req && n > 68);
-	blank(); zones(); lines();
+	blank(); zones(); steady(); lines();
 	printf("test_a78: %s\n", bad ? "FAIL" : "PASS"); return bad != 0;
 }
