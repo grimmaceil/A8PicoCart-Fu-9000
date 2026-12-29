@@ -19,6 +19,20 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.4.2.8: Atari 7800 games
+
+**A test build, on no cart yet.** Commit `d5aafad`, md5 `4dc66b7b6559e74dfc28b142aae10c34`: v0.4.2.7 (below, on no cart either) with [Atari 7800 games](superpowers/specs/2026-12-28-atari7800-design.md), a `.A78` played in place from the flash and shown as the 5200's games are.
+
+- **Static**, against v0.4.2.7: 28 `same` and 8 `literals` of 36, no DIFF; `critical_path` as before (`emulate_a52` 37, `emulate_a52_ras` 77); `ram_only`, `stack_room` (7,712 bytes of 7,936), `check_private` pass.
+- **The machine:** 58 games as on Pi7800, 3,000 frames each. **The pictures,** 600 of each game: 1.55 % of the pixels have another colour than on the 7800.
+- **Altirra,** ten recorded fields: every write in the cycle meant, every pixel as the model has it.
+- **Time,** on a simulated M0+: 11.3 ms a field in the mean, of 16.7; 5 to 9 of the 58 games are over it at a given moment, and leave pictures out (Fatal Run, Planet Smashers, Impossible Mission).
+- **Mended on the way,** each with a test that failed first: a sprite moved inside a line showed its new shape at its old place too; a black background took a colour and kept it (Jinks, Xenophobe); Karateka's title lost four letters, a girder in Donkey Kong its colour.
+- **The whole cart with the real firmware, in step with a simulated Atari** (debianai): on the 800 Ms. Pac-Man, Xevious, Commando, Desert Falcon, One-on-One and Fatal Run, on the 800XL Ms. Pac-Man, Xevious and One-on-One, each to its first 25 to 65 fields: 262 lines a field, what ANTIC and the 6502 read the PC's own fields. The two heavy games leave pictures out: with the same ones left out on the PC, every byte is the same (One-on-One 20 of 20 pictures, Fatal Run 22 of 22). An XL takes 1.2 s from RETURN to the first picture, as with a 5200 game.
+- **`ESC`** in Ms. Pac-Man, the whole cart simulated on the 800: the menu starts again 0.6 s later, with the same commands as at power-on.
+- **The suites,** on the network's machines (2026-12-28): the unit suites and the other consoles' sessions, 0 failures, 0 underruns; the bus simulation, 534 runs, 0 unexpected; the video simulation, 105 runs, 0 unexpected; Altirra, 0 failures in 6 parts.
+- **Only the machines can show:** the colours on a TV, the sound, how the games with fewer pictures feel.
+
 ## v0.4.2.7: battery saves, a softer Game Boy white, a short log
 
 **A test build, on no cart yet.** Commit `247561a`, md5 `3f1277cc59dedccfdd968e97c6a691b4`. It holds v0.4.2.4 to v0.4.2.6, which went on no cart: one round of the gates for all four.

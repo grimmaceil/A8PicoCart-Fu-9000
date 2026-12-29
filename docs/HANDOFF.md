@@ -7,9 +7,9 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **Pushed 2026-12-27** as `main`, tag and release `v0.4.2`, on the user's word. **Since then about 80 commits, none pushed**, 38 of them in `source\`: [why](#first-what-the-last-session-left-open) |
 | The release | **v0.4.2**, firmware commit `55f266f`, UF2 `firmware/a8_pico_cart-v0.4.2-b8a18492.uf2` (md5 `b8a1849274ac7b50867f17c13af701df`): Atari 5200 games, the start with 16K, the loader's screen. It is v0.4.1.5 but for its name (2,588 of the 2,589 input sections the same size, the other is the name). The one before: tag `v0.4.1` |
-| The test build | **v0.4.2.7 waits for a yes to be flashed**: commit `247561a`, md5 `3f1277cc59dedccfdd968e97c6a691b4`, with the Game Boy's softer white (v0.4.2.4), battery saves (v0.4.2.5) and the short log (v0.4.2.6), reviewed: [its record](TEST-LOG.md#v0427-battery-saves-a-softer-game-boy-white-a-short-log). On the carts: **v0.4.2.3**, commit `121f9cb`, md5 `1c9600ddc51034cc5f78a12913105d08`, on cart 2: v0.4.2.2 with the NES's halted triangle. **On cart 3: v0.4.2.2**, commit `65affdf`, md5 `d4e0ece1c22b0b7209766c233149d6da`, since 2026-12-28: v0.4.2.1 with [clearer sound and a sharper NES picture on a key](superpowers/specs/2026-12-28-nes-sound-picture-design.md). Under it **v0.4.2.1**, commit `57a9c7f`, md5 `ae045467a9908c7b771ced77290d6e74`: v0.4.2 with [the review's nine faults mended and what nothing reaches taken out](superpowers/specs/2026-12-27-review-mends-design.md), 7,304 bytes smaller. Both as `a8_pico_cart-VERSION-MD5.*` in `Documents\A8PicoCart-builds` |
+| The test build | **v0.4.2.8 waits for a yes to be flashed**: commit `d5aafad`, md5 `4dc66b7b6559e74dfc28b142aae10c34`, with [Atari 7800 games](superpowers/specs/2026-12-28-atari7800-design.md): [its record](TEST-LOG.md#v0428-atari-7800-games). It holds v0.4.2.7, which went on no cart: the Game Boy's softer white, battery saves, the short log ([record](TEST-LOG.md#v0427-battery-saves-a-softer-game-boy-white-a-short-log)). On the carts: **v0.4.2.3**, commit `121f9cb`, md5 `1c9600ddc51034cc5f78a12913105d08`, on cart 2: v0.4.2.2 with the NES's halted triangle. **On cart 3: v0.4.2.2**, commit `65affdf`, md5 `d4e0ece1c22b0b7209766c233149d6da`, since 2026-12-28: v0.4.2.1 with [clearer sound and a sharper NES picture on a key](superpowers/specs/2026-12-28-nes-sound-picture-design.md). Under it **v0.4.2.1**, commit `57a9c7f`, md5 `ae045467a9908c7b771ced77290d6e74`: v0.4.2 with [the review's nine faults mended and what nothing reaches taken out](superpowers/specs/2026-12-27-review-mends-design.md), 7,304 bytes smaller. Both as `a8_pico_cart-VERSION-MD5.*` in `Documents\A8PicoCart-builds` |
 | Tested | **On the user's Atari: the 5200 games (v0.4.1.3, 2026-12-26), the 800 with 16K (v0.4.1.5, 2026-12-27: "it works with only 16kb now"): settled.** **v0.4.2 itself, on carts 2 and 3: "v0.4.2 is good", "All 5200 games work", on the 800 with 16K and the 800XL (the user, 2026-12-27): settled.** v0.4.1 and v0.4: settled. v0.4.2.1: RESET works (cart 2, 2026-12-28): [its record](TEST-LOG.md#v0421-the-reviews-nine-mends-what-can-go). The suites: [TEST-LOG.md](TEST-LOG.md) |
-| Next | **[Where the next session starts](#first-what-the-last-session-left-open)**: v0.4.2.7 on a cart, on the user's yes, and what they see. [What the push left](#the-push) |
+| Next | **[Where the next session starts](#first-what-the-last-session-left-open)**: v0.4.2.8 on a cart, on the user's yes, and what they see. [What the push left](#the-push) |
 
 ## First: what the last session left open
 
@@ -17,12 +17,13 @@
 
 **Where the next session starts.**
 
-0. **Atari 7800 games, being built since 2026-12-28, before the next flash** (the user: "Before you flash I have a new emulator for you to research for open source and implement on the Atari screen as the 5200 ... the pico should be fine using open source emulator especially arm a0 more and the 5200 graphics \"driver\"", then "Lol a 7800"): [the design](superpowers/specs/2026-12-28-atari7800-design.md); study, reference and tools in `.superpowers/a7800/`. The flash below waits for it and takes both.
-1. **Ask for the flash of v0.4.2.7** (`Documents\A8PicoCart-builds\a8_pico_cart-v0.4.2.7-3f1277cc.uf2`; `.superpowers/tools-2026-12-24/flash3.ps1`, the cart by its volume serial, its files copied first). What the user looks for:
+0. **Atari 7800 games: built, in v0.4.2.8** (the user, 2026-12-28: "Before you flash I have a new emulator for you to research for open source and implement on the Atari screen as the 5200 ... the pico should be fine using open source emulator especially arm a0 more and the 5200 graphics \"driver\"", "Lol a 7800", "Flash based cart engine too", "Shared"): [the design and its results](superpowers/specs/2026-12-28-atari7800-design.md), [how it works](DEVELOPMENT.md#atari-7800-games), its core `a7800/` (from Pi7800, `UPSTREAM.md`). On no Atari yet. Tools: `.superpowers/a7800/` ([below](#where-things-are)).
+1. **Ask for the flash of v0.4.2.8** (`Documents\A8PicoCart-builds\a8_pico_cart-v0.4.2.8-4dc66b7b.uf2`; `.superpowers/tools-2026-12-24/flash3.ps1`, the cart by its volume serial, its files copied first). What the user looks for:
+   - **7800 games** (`.a78`): colours, the sprites, the speed, the sound; left button = trigger, `SHIFT`, `SPACE` or a Joy2B+'s second = right, `START` = RESET, `OPTION` = PAUSE. Fatal Run and Planet Smashers show fewer pictures a second, at the right speed. Cart 2 has 6 KB free: room for the games first.
    - **A Game Boy game, `-` four times, then `=`:** the white comes down in steps, black stays black (their words of 2026-12-28: "tone down the screen or the white maybe leave black as black and compress the shades from the white end"). The steps stay as they are (asked for finer ones, then told the Atari has only even brightnesses: "Just leave it as is", 2026-12-28).
    - **A game with a battery** (Zelda, Kirby's Adventure, Pokemon): save in the game, `ESC`, start it again: the save is there. How long is the screen black at `ESC`? The game's folder has `NAME.SAV` on USB.
    - **RETURN on a file:** is the wait longer than before? (`/CART.LOG`'s write.)
-2. **The bass of v0.4.2.3** (cart 2 since 2026-12-28 16:00): no thump at a note's end in Super Mario Bros 3 or Contra? No report yet; v0.4.2.7 has it too.
+2. **The bass of v0.4.2.3** (cart 2 since 2026-12-28 16:00): no thump at a note's end in Super Mario Bros 3 or Contra? No report yet; v0.4.2.8 has it too.
 3. Cart 2 has 6 KB free: a first save there says `Drive full: game not saved`. `\BIGTEST` (530 KB) is the user's to delete.
 
 
@@ -53,7 +54,7 @@ The manual's menu pictures come from the real menu program in Altirra: `.superpo
 
 ## The next release
 
-In the user's order. Test builds are v0.4.2.N until they call one good. **First v0.4.2.7 and the user's word on it** ([above](#first-what-the-last-session-left-open)); what follows is built on it.
+In the user's order. Test builds are v0.4.2.N until they call one good. **First v0.4.2.8 and the user's word on it** ([above](#first-what-the-last-session-left-open)); what follows is built on it.
 
 ### 1. Game saves, and a short log: built (v0.4.2.7)
 
@@ -251,6 +252,7 @@ All three have the drive name `A8-PICOCART`. **A new yes for every flash**; the 
 | **The reference for `engine_identity`:** v0.4.2's own ELF | `Documents\A8PicoCart-builds\a8_pico_cart-v0.4.2-b8a18492.elf` (md5 `1ae210ba`) |
 | The review of v0.4.2 and the mends: proofs, patches, results (git-ignored) | `.superpowers/review042/` (the review's proofs, `lockstep-a/`); `.superpowers/mend042/design/` (every patch and report; the gates' runbook `gates/REPORT.md` with its scripts); `.superpowers/mend042/v0421/` (the build, every result, `lockstep-bisect/`) |
 | Their set-ups on the machines (question 10) | hal9000's WSL: `~/review042a` (2.9 GB, the lockstep, game images among it), `~/mend042-gates`; debianai: `~/mend042-gates`, `~/review042main`, `~/review042ra`, `~/review042rb`; this PC's WSL: `~/mend042-gates` (1.5 GB, the builds) |
+| The 7800's work (git-ignored) | `.superpowers/a7800/`: `t/` the pictures of every game against the 7800's (`play.sh`), the time on a simulated M0+ (`arm3.sh`), a field in Altirra (`alt.sh`), the core against Pi7800 (`cmp.sh 3000`), `sheet.png`; `ls/` the whole cart with a game (`prep.sh`, `go.sh`, on debianai; `find.py`, `find.sh`: which pictures the cart left out, every byte checked). `.superpowers/mend044/`: `build.sh`, `static.sh`, `v0428/go2.sh` all the gates |
 | The sound and the picture study of 2026-12-28 (git-ignored) | `.superpowers/sound-study/`, `.superpowers/picture-study/`: a `REPORT.md` each |
 | WSL `Ubuntu`: v0.4.1's tree and build; v0.4's | `~/music/build/d2`; `~/v040` |
 | WSL `Ubuntu`: v0.3.30's clean tree, build and gate logs; an older reference build of `engine_identity` | `~/v0330b` (`src`, `build`, `gates/`); `~/v0327` |
