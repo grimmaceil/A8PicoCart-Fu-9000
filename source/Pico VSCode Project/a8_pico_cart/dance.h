@@ -119,12 +119,12 @@ static void person(const pt_t *p, int y, int h)
 		limb(p + FTL + s, &toe, 2 * u, SHOE);
 		if (i) {						// (between the far arm and the near one)
 			limb(p + NECK, p + HIP, 9 * u / 2, hue(SHIRT));
-			int x = (p[HEAD].x + p[NECK].x) >> 5, top = (p[HEAD].y >> 4) - n / 6, lean = p[HEAD].x - p[NECK].x;
+			int x = (p[HEAD].x + p[NECK].x) >> 5, top = (p[HEAD].y >> 4) - n * 2 / 3, lean = p[HEAD].x - p[NECK].x;
 			bool back = facing(p) == AWAY, song = v->e.ph < 26000;			// (he sings on the beat)
 			disc(p[NECK].x, p[NECK].y - 16, 2 * u, hue(SHADE));
 			for (int r = 0; r < n; r++) {
 				const char *row = face[r * rs >> 8];
-				for (int q = 0, a = 0, at = x - w / 2 + (lean * (n / 2 - r) * 273 >> 16); q < w; q = a) {		// (273: 1 / 15 of 1 / 16)
+				for (int q = 0, a = 0, at = x - w / 2 + (lean * (n - r) * 273 >> 16); q < w; q = a) {		// (273: 1 / 15 of 1 / 16)
 					char c = row[q * cs >> 8];
 					while (a < w && row[a * cs >> 8] == c)
 						a++;
@@ -170,10 +170,10 @@ static void mascot(const pt_t *p, int y, int h)
 static void aster(const pt_t *p, int y, int h)
 {
 	int c = hue(C(9, 2)), dark = C(4, 0), u = h / 15, eye = facing(p);
-	pt_t m = {(p[NECK].x + p[HIP].x) / 2, (p[NECK].y * 3 + p[HIP].y) / 4, 0};
+	pt_t m = {p[NECK].x, (p[NECK].y * 3 + p[HIP].y) / 4 - h * 3, 0};		// (h * 3: a good quarter of the star's height up, clear of the arms)
 	shadow(p, y, 6);
 	for (int s = 0; s < 2; s++) {
-		limb(p + (s ? HIPR : HIPL), p + KNL + s, u, dark), limb(p + KNL + s, p + FTL + s, u, dark);
+		limb(&m, p + (s ? HIPR : HIPL), u, dark), limb(p + (s ? HIPR : HIPL), p + KNL + s, u, dark), limb(p + KNL + s, p + FTL + s, u, dark);
 		disc(p[FTL + s].x, p[FTL + s].y, 3 * u, C(13, 0));
 	}
 	int turn = (v->e.n * 2 + (p[SHL].y - p[SHR].y)) & 511;

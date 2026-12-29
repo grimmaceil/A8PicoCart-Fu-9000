@@ -11,6 +11,9 @@
 //   sliders            the equalizer's: each knob where its level is, bright on black, in all rows; the spectrum behind dimmer than any knob
 //   nothing            the last picture is black, all of it, always
 //   turned             a picture turned up by n lines is the same picture, its first n lines last
+//   crack              the crack intro's texts: both go to the left, as one reads; the large one's letters are whole, and each climbs and falls over
+//                      the arch on its way, by half its own height at least, smoothly
+//   head               the dancer's head is on his neck, not before his chest, in every dance, and all of it in the picture
 // test_vis FOLDER [PICTURE]    the palettes' (tools/a8video); one picture's fields alone (run_tests.sh runs them side by side; 0: and the rest)
 #include <math.h>
 #include <stdio.h>
@@ -212,6 +215,52 @@ static void turned(void)
 		}
 }
 
+static void crack(void)
+{
+	for (int rows = 128; rows <= 192; rows += 64) {
+		int tall = rows > 128 ? 4 : 2, lo = 999, hi = 0, last = 0, col[2][80];
+		start(VIS_DEMO, 0, 0, rows);
+		for (int t = 0; t <= 192; t++) {
+			field(t, 0, 1), vis_frame();
+			if (t == 60 || t == 68) {		// the small text's columns, what is lit in them (12 on: a bar is 9 at most): 4 to the left in 8 fields
+				memset(col[t > 60], 0, sizeof col[0]);
+				for (int y = rows - 26; y < rows; y++)
+					for (int x = 0; x < 80; x++) col[t > 60][x] += px(x, y) >= 12;
+			}
+			if (t < 120) continue;
+			int x = 192 - t, up = 0;		// the P of PRESENTS, the text's 25th letter
+			while (up < rows && !(px(x, up) >= 12 || px(x + 1, up) >= 12)) up++;
+			for (int y = 0; y < 8 * tall && x < 73; y++)
+				for (int k = 0; k < 8; k++)
+					CHECK((px(x + k, up + y) >= 12) == (font8['P' - 32][y / tall] >> (7 - k) & 1), "crack: %d rows, field %d: the letter at %d, %d isn't whole", rows, t, x, up);
+			CHECK(t == 120 || abs(up - last) <= 6, "crack: %d rows, field %d: the letter jumps from line %d to %d", rows, t, last, up);
+			last = up, lo = up < lo ? up : lo, hi = up > hi ? up : hi;
+		}
+		CHECK(hi - lo >= 4 * tall, "crack: %d rows: the letter goes only from line %d to %d on its way", rows, lo, hi);
+		int lit = 0;
+		for (int x = 0; x < 76; x++) lit += col[1][x];
+		CHECK(lit > 40 && !memcmp(col[1], col[0] + 4, 76 * sizeof(int)), "crack: %d rows: the small text doesn't go left", rows);
+	}
+}
+static void head(void)
+{
+	for (int rows = 128; rows <= 192; rows += 64)
+		for (int d = 0; d < N_DANCES; d++)
+			for (int k = 0; k < 64; k++) {
+				pt_t p[JOINTS];
+				int R = rows >> 1, h = R * 5 / 8, n = (h * 23 + 30) / 60, top = 0;
+				start(VIS_DANCE, 0, 0, rows), memset(win, 0, sizeof win);
+				pose(p, d, k << 10, 2 * dances[d].yaw, 40, R - 5, h), person(p, R - 5, h);
+				for (int lit = 0; top < R && !lit; top += !lit)		// (nothing over his hair but an arm)
+					for (int x = 0; x < 80; x++) {
+						int c = px(x, 2 * top) << 4 | px(x, 2 * top + 1);
+						lit |= c == hue(C(3, 1)) || c == hue(C(5, 1));
+					}
+				int chin = top + n - 1, neck = p[NECK].y >> 4;
+				CHECK(top > 2 && chin >= neck - 4 && chin <= neck + 3, "head: %d rows, dance %d at %d/64: the hair from row %d, the chin at %d, the neck at %d", rows, d, k, top, chin, neck);
+			}
+}
+
 // the menu's screen saver, no tune at all: every picture that may come by chance is lit and moves within a second, at any palette, and no more flashes
 static void alone(void)
 {
@@ -265,7 +314,7 @@ int main(int c, char **a)
 		run(i % VIS_N, k % 7, k / 7 & 1, k / 14 & 1, k / 28 ? 192 : 128, &worst[i % VIS_N]);
 	}
 	if (only < 1)
-		scopes(), sliders(), nothing(), turned();
+		scopes(), sliders(), nothing(), turned(), crack(), head();
 	if (only < 0 || only == VIS_N)
 		alone();
 	printf("vis: state %zu of %zu bytes; flashes a second at worst:", sizeof(vis_t), sizeof mu.vis);

@@ -662,12 +662,13 @@ static void space(void)
 		}
 }
 
-// 11: a crack intro: copper bars, and what is known of the tune in letters four lines a point, on a wave, and in small ones below, the other way
+// 11: a crack intro: copper bars, and what is known of the tune in letters four lines a point, that climb and fall over an arch on their way, and in small
+// ones below, half as fast. The arch all but stands (vis_sin's table): when it went along with the text each letter kept its height. Letters stay whole
 static void letters(const char *s, int n, uint32_t at, int y, int tall, int amp)
 {
 	for (int x = 0; x < 80; x++) {
 		uint32_t i = (at + x) % (n * 8);
-		int k = (s[i >> 3] & 0x7F) - 32, up = y + (SIN((x * 5 + at * 4) & 511) * amp >> 15);
+		int k = (s[i >> 3] & 0x7F) - 32, up = y + (SIN(((x - (i & 7)) * 5 - at) & 511) * amp >> 15);
 		for (int r = 0; k > 0 && r < 8; r++)
 			for (int j = font8[k][r] & 0x80 >> (i & 7) ? tall : 0; j--; )
 				dot(x, up + r * tall + j, 15 - r / 2);
@@ -683,7 +684,7 @@ static char *say(char *p, const char *s)			// a space for one or more
 static void demo(void)
 {
 	char s[400] = " ", *p = s + 1;
-	int n = mu.rows, half = n / 2;
+	int n = mu.rows, half = n / 2, tall = n > 128 ? 4 : 2, amp = n / 8 + (v->e.band[1] >> 5);		// (4 lines a point or, over the panel, 2: large ones passing are flashes)
 	uint32_t t = v->u.way++;
 	const char *all[] = {"--- A8PICOCART FU 9000 PRESENTS --- ", mu.name, " ... ", mu.title, " ... ", mu.author, " ... ", mu.kind, " ... NO TAPES WERE HARMED ... GREETINGS TO EVERYONE WHO STILL OWNS A SOLDERING IRON ... PRESS FIRE ... "};
 	for (unsigned i = 0; i < sizeof all / sizeof *all; i++)
@@ -692,11 +693,11 @@ static void demo(void)
 	for (int i = 0; i < n >> 6; i++)		// a bar: 15 lines of one luminance each, its hue its own
 		for (int y = half - 8 + (SIN((t * 2 + i * 50) & 511) * (half - 10) >> 15), k = -7; k < 8; k++)
 			memset(mu_row(y + 8 + k), (9 - (k < 0 ? -k : k)) * 0x11, 40), mu_line[y + 8 + k] = MU_LUM(pal(y + 8 + k)->row[(i * 5 + (t >> 6)) & 15]);
-	for (int y = half - 40; y < half + 24; y++)		// the letters' own rainbow, but for a bar's lines
+	for (int y = half - 24 - amp; y < half - 24 + amp + 8 * tall; y++)		// the letters' own rainbow, but for a bar's lines
 		if (mu_line[y] == MU_LUM(0))
 			mu_line[y] = MU_LUM(pal(y)->row[((y + t) >> 2) & 15]);
-	letters(s, p - s, t, half - 24, n > 128 ? 4 : 2, 8 + (v->e.band[1] >> 5));		// (4 lines a point or, over the panel, 2: large ones passing are flashes)
-	letters(s, p - s, ~(t >> 1) % ((p - s) * 8), n - 20, 2, 3);
+	letters(s, p - s, t, half - 24, tall, amp);
+	letters(s, p - s, t >> 1, n - 20, 2, 3);
 }
 
 // 12: a dead channel: snow, a word of it eight instructions; the hum's band, half as dense, rolls down through it
