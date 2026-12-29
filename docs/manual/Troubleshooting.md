@@ -13,6 +13,37 @@ In this order, before switching off:
    **switch the Atari off and on.** After a lock-up it can take that (seen on a real Atari, 2026-12-27); a 400/800's
    RESET is a key that a stopped 6502 can't answer ([The Atari 400 and 800](Atari-400-and-800.md#the-carts-button)).
 
+## The cart doesn't start, or starts badly, on a 400 or 800
+
+Above all on one with 48K or with an added or home-made RAM board. First: the
+newest Fu 9000 firmware on the cart ([how](USB-Drive-and-Firmware.md)), the USB cable
+unplugged, the 800's right slot empty; then switch on.
+
+A cartridge has to switch off the RAM at its own addresses, by two lines of the slot: **RD5**
+(pin 14) for $A000-$BFFF, **RD4** (pin A) for $8000-$9FFF. A stock 400 has no RAM there and doesn't connect
+them; a RAM board must, and boards differ.
+
+| You see | Likely cause | Do |
+|---|---|---|
+| No menu or a garbled one, with the original A8PicoCart firmware | Its timing is close to the limit on a 400/800 | Flash Fu 9000 |
+| Memo Pad; RESET brings the menu | The cart was ready later than the Atari | Press RESET, and [report it](#reporting-a-problem) |
+| Memo Pad or garbage; RESET doesn't help | The RAM at $A000 stays on | Check the RAM board's RD5 wire, and that RD4 and RD5 aren't swapped |
+| 8K cartridges run, 16K ones crash; `?` twice shows `d16` | The RAM at $8000 stays on | Check the RAM board's RD4 wire |
+| `Cart needs right slot empty`, and it is | RD4 reads high with no cartridge there | Check RD4's pull-down on the RAM board |
+| Only 32K found | The upper 16K is missing | Check the RAM board and its select wire |
+| The menu works, images fail, and the `?` line starts with `X` on a 400/800 | PHI2 is wired to the slot's pin S, possibly with too long a pulse | Undo that wire |
+| Random crashes or restarts, or no start, worse when warm | Possibly a low or unsteady 5 V | Measure it (below) |
+
+Two checks for any of them:
+
+- **A BASIC cartridge instead of the cart,** and `PRINT FRE(0)`: about 37,900 is right with 48K. About 8K less:
+  part of the upper RAM, or a wire. If BASIC doesn't start either, the RAM isn't switched off.
+- **The slot's 5 V,** pin 13 against pin B (ground), the cart in and the Atari on: steady, 4.75 V or more. Only if you are
+  used to measuring a live board: pin 13 touching its neighbour, RD5, can destroy the Pico.
+
+The wiring rows come from a simulation of one such board (Claus Buchholz's 48K upgrade for the 400, 1982), which this
+firmware starts on when it is wired right; for other boards, and for the 5 V, they are likely, not measured.
+
 ## Known issues and limits
 
 - **The release, v0.4.2, in Atari 5200 games:** in 27 of 71 a sound or a colour goes wrong for a while (Mr. Do!'s Castle, Mountain King),
