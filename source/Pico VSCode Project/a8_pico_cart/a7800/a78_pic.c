@@ -2,7 +2,7 @@
    the border is right), COLPF0-2 and four players take the rest, and all of them are written again inside the line where time is: a sprite multiplexer. A write is
    6 cycles (LDA #, STA); four fit in the blank, about five more while the line is drawn. One pass from left to right decides: a colour that isn't there takes a
    player if the line wants it in few words, else the playfield register whose next use is farthest; with no time for either, the nearest colour there is.
-   Measured on 59 games: 0.3 % of the pixels have another colour than on the 7800 (four fixed colours a line: 1.4 %).
+   Measured on 600 pictures of each of 58 games: 0.8 % of the pixels of such lines have another colour than on the 7800.
    The 320-pixel modes: ANTIC mode F, where they need it (hires). Licence: GPL-3, as a78.c. */
 #include "a78.h"
 #include <string.h>

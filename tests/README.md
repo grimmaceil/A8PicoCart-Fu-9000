@@ -13,7 +13,7 @@ Build first: `./build.sh` (Linux/WSL, Pico SDK 1.5.1) puts `build/a8_pico_cart.u
 | Videos and the consoles' games on a simulated Atari | [vsim](#the-video-player-on-a-simulated-atari-videovsimc), [the real UF2](#the-video-player-on-the-real-firmware-simvideo_simmjs) |
 | The NES's emulator on the PC | [`nes/test_*.cpp`](#the-video-player-on-the-real-firmware-simvideo_simmjs) |
 | The Game Boy's and the 2600's cores | [cores](#the-game-boys-and-the-2600s-cores-coresrunsh) |
-| The Atari 5200's session, the pads | [`test_a52.c`, `test_vpad.c`](#the-game-boys-and-the-2600s-cores-coresrunsh) |
+| The Atari 5200's and 7800's sessions, the pads | [`test_a52.c`, `test_a78.c`, `test_vpad.c`](#the-game-boys-and-the-2600s-cores-coresrunsh) |
 | The Master System's core and its Z80 | [sms](#the-master-systems-core-smsrun_smssh) |
 | The music's cores, its session and its pictures | [music](#the-musics-cores-musicrun_sh) |
 | The real UF2 on simulated buses, and on USB | [sim](#bus-simulation-simrun_allsh), [USB](#on-usb-simusb_simmjs-in-simrun_allsh) |
@@ -784,6 +784,9 @@ the core.
   `host`: without the M0+.
 - **`test_a52.c`**: the Atari 5200's session with a made-up game: sizes and the `.CAR` header, the game's colours in the field's
   stream, a button, a key, ESC's way out (`a52shim/`: the card and the wait stood in for).
+- **`test_a78.c`**: the Atari 7800's session with a made-up game: every board by its header and the headers that are wrong, a drawn thing's bytes and its
+  colours in the stream, sticks, buttons and keys, pause, RESET, a field that comes late, ESC; and two lines for the planner alone (`a78_pic.c`): a player that
+  leaves its old place in time, a background that stays black.
 - **`test_vpad.c`**: `vpad.c`, the pads of every console's session: the record's ten registers, as the 6502 writes them,
   to both ports' pads; a core's map; the session's keys; a trak-ball's and a driving controller's counts into the
   d-pad, the setting keys; a Joy2B+'s second button on a pot line (228 is a button down only on a line that read
