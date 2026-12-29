@@ -19,6 +19,18 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.4.2.21: the phosphor saver's switch
+
+**Not flashed yet.** Commit `ecc91ed`, md5 `cf48acfe448c9398a258ceb9370fe385`. The user: "An option to turn off the roll ... and save state for it". The player's panel has "Phosphor saver"; off, the picture never rolls, in the
+menu's saver too; `/PLAYER.SAV` keeps it. To try: off, `Esc`, power off, still off. Suites: `run_tests` with the player's logic (1,143 + 122 + 220 runs), the simulated Atari's players 115 runs, 0
+unexpected. Altirra and the other simulated runs as v0.4.2.20's: the 6502 side changed in its version text alone.
+
+## v0.4.2.20: videos on the shared player
+
+**Not flashed yet.** Commit `5962e21`, md5 `a18d312a9bda26f4621cfe5cd5bf9b6f`. The user: "should have a shared HAL for audio video on the atari and inputs". A video is a session of the player music uses; its own 6502 player
+(`vplayer.asm`) and loop are gone, the firmware is 180 bytes smaller. New: `P` pauses a video. To try: `SAMPLE.A8V` and `SAMPLE GREY.A8V`, for a while each: picture, sound, `P`, a key, RESET, the cart's button.
+The clips on the simulated Atari: 46 runs, 0 unexpected, 22 of them controls that must fail. The player on the MiSTer core's logic: NTSC and PAL pass, the picture lines' margins as the old player's. Suites: 534 simulated runs, 114 of the players', Altirra, `run_tests`: 0 unexpected.
+
 ## v0.4.2.19: the cartoon's hips
 
 **On cart 2 since 2026-12-29 14:52** (v0.4.2.15 before), 369 files before and after, none different. Commit `731ace6`, md5 `f2060bf6e273e2e21df2aff71aa1b799`; v0.4.2.17 and .18 are in it. The user on v0.4.2.16: his "legs get wider than his blue torso and looks like a big butt"; "it does accent the butt moves so be careful"; "maybe raise the
