@@ -21,7 +21,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 
 ## v0.4.2.15: the menu's screen saver, playlists
 
-**A test build, not flashed yet.** v0.4.2.14 and two more of the user's wishes of 2026-12-29: "Incorporate screen saver into menu, just randomly pick one, non audio if nothing is playing and exit on
+**On cart 2 since 2026-12-29 13:53**, 283 files before and after, none different. Commit `3d396a9`, md5 `9c46cbdfe707e55b59f5d8a210e79422`. v0.4.2.14 and two more of the user's wishes of 2026-12-29: "Incorporate screen saver into menu, just randomly pick one, non audio if nothing is playing and exit on
 first input without acting on it"; "A big request would be playlists."
 
 - **The menu's screen saver:** the OS's own idle count (ATRACT, 28 steps: 119 s on NTSC, 143 on PAL) starts a music session without a tune, one of nine pictures that need no sound. Its end is a session's:
@@ -29,19 +29,23 @@ first input without acting on it"; "A big request would be playlists."
 - **The bar** comes back to the file opened last and, out of a folder, to that folder: the cart says where (`$D504` of READ_CUR_DIR).
 - **Playlists:** `>` and `<` on a tune write `/PLAYLIST.M3U`; `.M3U` and `.M3U8` from a PC play (`test_music`: paths of every kind, both ways round, what is missing or refused passed over).
 - **Whole sessions** on the firmware: the saver on NTSC and PAL, 0 underruns, every line as the PC's harness has it; after it the bar, and a playlist written and taken away in the simulated flash.
+- **Suites** (2026-12-29): the unit suites and the 40 NES sessions, all passed; `video` 113 runs, 0 unexpected; `sim` 534 runs, 2 unexpected (`searchtest`: the bench had an old drive image without `\ARCADE`; with the
+  right one both pass); `altirra` 14 failures, all of the type list: the suite's model of the cart didn't send the bar's place (`$D504`) with that list, as the firmware does. The model mended, the 14 and their
+  two controls pass. The firmware needed nothing.
 
 ## v0.4.2.14: the list with the music going on, the dance floor
 
-**A test build, not flashed yet.** Commit `d066a61`, md5 `f7cf0f48a06459ccfbae65cfd06d5d63`. v0.4.2.13 and three more of the user's wishes of 2026-12-29: "continue to play music and exit back to the menu with music still playing until any other file is
+**Never flashed: v0.4.2.15 has it.** Commit `d066a61`, md5 `f7cf0f48a06459ccfbae65cfd06d5d63`. v0.4.2.13 and three more of the user's wishes of 2026-12-29: "continue to play music and exit back to the menu with music still playing until any other file is
 selected, besides txt"; the mascot, the asterisk and Dario on "disco dance floor lights , country dance floor , spinning in a field", from "real rotoscoped dancers"; "a one color cycling but hi-res" scope.
 
 - **The list** ([design](superpowers/specs/2026-12-29-screen-layer-design.md)): drawn by the Pico, the menu's order and keys, in slices of 64 entries a field, so that no field of music is late.
 - **The dance floor:** twelve dances of 13 points as sums of 6 to 14 sines, 9,984 bytes in all, on average within 2% of the dancer's height of the recording. 2.9 ms a field, 3.1 at most.
 - **The fine scopes** are ANTIC's mode E, the first lines of another mode in the player: the Pico changes the display list's byte for each line, the 6502 writes one colour register more in the blank lines. 1.7 ms.
+- **Suites** (2026-12-29): the unit suites and the 40 NES sessions, all passed; `sim` 534 runs, 0 unexpected; `video` 111 runs, 0 unexpected; `altirra` 212 cases, 0 failures.
 
 ## v0.4.2.13: the music player's controls
 
-**A test build, not flashed yet.** Commit `60eef0c`, md5 `2afd4eeda5956176fe2c9a997313451e`. v0.4.2.12 and what the user asked for on 2026-12-29 ("build new controls. Like an eq", "advance and rewind", high and low pass, "add screen saver mode", "slowly roll the screen",
+**Never flashed: v0.4.2.15 has it.** Commit `60eef0c`, md5 `2afd4eeda5956176fe2c9a997313451e`. v0.4.2.12 and what the user asked for on 2026-12-29 ("build new controls. Like an eq", "advance and rewind", high and low pass, "add screen saver mode", "slowly roll the screen",
 "make it more colorful", a loop, the file's name): [the design](superpowers/specs/2026-12-29-music-controls-design.md), [the keys](manual/Music.md#the-controls).
 
 - **The sound with everything off** is v0.4.2.12's, level for level (`test_music`). The filters are at most 0.8 dB off their curves.

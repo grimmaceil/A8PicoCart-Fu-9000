@@ -1495,6 +1495,7 @@ function void menu_command() {
 		d5.write_byte(1, 9);
 		d5.write_byte(2, @NPICK@);
 		d5.write_byte(3, 1);
+		d5.write_byte(4, 0);
 	} else if (c == $00 && @TXT@ && n == 0) {	// open item: the text file
 		rdopen = 1;
 		rdtop = 0;

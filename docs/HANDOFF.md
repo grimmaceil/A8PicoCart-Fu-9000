@@ -9,7 +9,7 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. Nothing since v0.4.2 is pushed (2026-12-27: `main`, tag and release `v0.4.2`) |
 | The release | **v0.4.2**, firmware commit `55f266f`, `firmware/a8_pico_cart-v0.4.2-b8a18492.uf2` (md5 `b8a1849274ac7b50867f17c13af701df`) |
-| The test build | **v0.4.2.12**, commit `21299f4`, md5 `4ede4ccced9392afef6b355baf065254`, on cart 3. Every suite passes. What it has over the release: [the manual's list](manual/Introduction.md#after-v042-not-released-yet); build by build: [TEST-LOG.md](TEST-LOG.md) |
+| The test build | **v0.4.2.15**, commit `3d396a9`, md5 `9c46cbdfe707e55b59f5d8a210e79422`, on cart 2 (cart 3 has v0.4.2.12). Every suite passes. What it has over the release: [the manual's list](manual/Introduction.md#after-v042-not-released-yet); build by build: [TEST-LOG.md](TEST-LOG.md) |
 | The documents | Gone through against the code on 2026-12-29, the PDF made from them. They describe the test build; what the release hasn't got is said once, on the manual's list and in the README |
 
 **Settled by the user on the test builds** (no retest): the NES's sound, the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
@@ -21,12 +21,13 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 
 ## Next
 
-1. **v0.4.2.13, the music player's controls** ([design](superpowers/specs/2026-12-29-music-controls-design.md)): built and tested, not flashed. The loudness stays as it is (the user:
+1. **With the user, on cart 2:** the 7800 and the music.
+   **v0.4.2.13, the music player's controls** ([design](superpowers/specs/2026-12-29-music-controls-design.md)). The loudness stays as it is (the user:
    "pretty good as a baseline"). To see on a TV: the controls by stick and keys, the sliders, the saver after 10 s, the roll after 10 more minutes, the new pictures.
    **v0.4.2.14** adds the folder's list with the music going on, the dance floor and the fine scopes ([TEST-LOG.md](TEST-LOG.md)): the list is the new menu's first piece.
    **v0.4.2.15** adds the menu's own screen saver, the bar that comes back to where it was, and playlists.
    Then, one step after the other ([design](superpowers/specs/2026-12-29-screen-layer-design.md)), all asked for by the user on 2026-12-29: **the list grown into the whole menu**,
-   **videos onto the shared layer** (the second player and loop go), and only then whether consoles as `.a8p` files on the drive pay.
+   **videos onto the shared layer** (the second player and loop go; v0.4.2.16, begun in the worktree `..\A8PicoCart-branches\A8PicoCart-list`), and only then whether consoles as `.a8p` files on the drive pay.
 2. **The next release**, when the user calls a test build good: its name and the push are their word. Then: the version, the UF2 into `firmware/`, the README's table and the manual's
    list "After v0.4.2", `tools/mkmenupics.py`, the PDF, `CITATION.cff`, the release page with `LICENSE` and `NOTICE`. `gh` here defaults to Robin's repository: always `-R grimmaceil/A8PicoCart-Fu-9000`.
 3. Then the [open list](#open).
@@ -35,8 +36,8 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 
 Saved up while they are away; ask them together when they are at the PC.
 
-1. May v0.4.2.15 go on cart 3 (it has all of .13 and .14)?
-2. **The next release:** is v0.4.2.12 or .13 good enough, what is it called, and may it be pushed?
+1. May v0.4.2.15 go on cart 3 too?
+2. **The next release:** is v0.4.2.15 good enough, what is it called, and may it be pushed?
 3. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 4. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And does the cart start on the 800 with 48K since v0.4.2 (the README says "no report yet")?
 5. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari, and the manual says so.
@@ -136,8 +137,8 @@ All three have the drive name `A8-PICOCART`. The files may be moved off and on f
 
 | Cart | State |
 |---|---|
-| **3** (volume 562177BD) | **v0.4.2.12** since 2026-12-29 08:47, 404 files, about 2 MB free. A copy of them: `.superpowers/cart3-2026-12-29-v04212/`. `\7800` 25 games, `\5200` 37 (the twelve of the mends among them), `\MUSIC` 126 files, `\ISSUE` (four games as XEX and CAR), `\1 TEST\5200` (stills, no longer needed) |
-| **2** (volume 56217749) | **v0.4.2.3** since 2026-12-28 16:00, 283 files, 6 KB free: a first save says `Drive full: game not saved`. `\BIGTEST` (530 KB) is the user's to delete; then `.superpowers/cart2-next/` (`ISSUE`, `5200`) fits. A copy: `.superpowers/cart-backup/2026-12-28-cart2/` |
+| **3** (volume 562177BD) | **v0.4.2.12** since 2026-12-29 08:47, 404 files, about 2 MB free (its files: `cart3-2026-12-29-v04212` in `cart-files`). `\7800` 25 games, `\5200` 37 (the twelve of the mends among them), `\MUSIC` 126 files, `\ISSUE` (four games as XEX and CAR), `\1 TEST\5200` (stills, no longer needed) |
+| **2** (volume 56217749) | **v0.4.2.15** since 2026-12-29 13:53, 1.3 MB free. `\7800` 25 games, `\MUSIC` 137 files with the playlist `0 MIX.M3U`. Taken off for them: `\SMS`, `\DISKTEST`, `\LOGS`, the 8 Mbit diagnostic, the traces, three doubles (all of it: `cart2-2026-12-29-v04215` in `cart-files`). `\BIGTEST` (490 KB) is the user's to delete |
 | The remaining one | v0.3.32 since 2026-12-24 |
 
 A flash: `.superpowers/tools-2026-12-24/flash3.ps1 -Uf2 ... -Md5 ... -Serial VOLUME -Backup FOLDER` (it copies the files first), then eject.
@@ -149,16 +150,16 @@ A flash: `.superpowers/tools-2026-12-24/flash3.ps1 -Uf2 ... -Md5 ... -Serial VOL
 | What | Where |
 |---|---|
 | Every build that was flashed, by version and md5 (UF2; ELF and map of most) | `Documents\A8PicoCart-builds` |
-| **The reference for `engine_identity`:** the last build's ELF | `.superpowers/mend044/v04212/a8_pico_cart-v0.4.2.12.elf` |
-| Build and gates | `.superpowers/mend044/`: `build.sh`, `static212.sh`, `v04212/go2.sh` (all the gates), `go3.sh STAGE` (one), their results beside them |
+| **The reference for `engine_identity`:** the last build's ELF | `.superpowers/mend044/v04215/a8_pico_cart-v0.4.2.15.elf` |
+| Build and gates | `.superpowers/mend044/`: `build.sh`, `v04215/go.sh` (all the gates), their results beside it |
 | The 7800's work | `.superpowers/a7800/`: `t/` every game's pictures against the 7800's (`play.sh`), the time on a simulated M0+ (`arm3.sh`), a field in Altirra (`alt.sh`), against Pi7800 (`cmp.sh 3000`); `ls/` the whole cart with a game (`prep.sh`, `go.sh`, on debianai) |
 | The 5200's work, the music's | `.superpowers/sdd/2026-12-25-a5200`, `.superpowers/sdd/2026-12-25-music`; MED 4 `.superpowers/med4`, loudness `.superpowers/loud` |
 | The review of v0.4.2 and the mends | `.superpowers/review042/`, `.superpowers/mend042/` (`v0421/lockstep-bisect/`) |
 | The whole cart in step with a simulated Atari | hal9000's WSL `~/lockstep/root`; how: `.superpowers/ram16/halsetup.sh`, `halrun.sh` |
 | Studies of the sound and the picture | `.superpowers/sound-study/`, `.superpowers/picture-study/`: a `REPORT.md` each |
 | Tools of a session | `.superpowers/tools-2026-12-24` (quick build, single runs, margin sweep, flash scripts, link check), `.superpowers/tools-2026-12-26` (build, stage and bench a tree, the rerun of hung Altirra cases, tunes on the PC, the menu's pictures from Altirra in `tools-2026-12-24/shots`): a `README.md` each |
-| The tunes on the carts | `.superpowers/cart-music-new`, `.superpowers/cart2-music` (`cart2-music.py`: where each is from) |
+| The tunes on the carts | `..\cart-files\MUSIC` (`.superpowers/cart2-music.py`: where each is from) |
 | Free Game Boy test ROMs; the cores we took from | `.superpowers/roms/gb` (`SOURCES.md`); `.superpowers/upstream-2026-12-23` |
-| The carts' drives as they were | `.superpowers/cart-backup/`, `.superpowers/cart3-*`, `.superpowers/cart2-2026-12-24`, `.superpowers/cart-2026-12-2*` |
+| **Every file that was ever on a cart**, each content once, and every backup of a drive | `..\cart-files\` as on the cart; `INDEX.tsv`: which backup had what, where. `python cartfiles.py find TEXT`, `restore BACKUP FOLDER`; a new backup: `add`, `check`, then its folder may go. Older notes' `.superpowers/cart*` are backups in there, by the same name |
 | The bench's hosts file | `..\A8PicoCart-release\.superpowers\bench-hosts.json` |
 | `source\A8PicoCart-NES`; `..\A8PicoCart-branches` | the NES version's old repository, merged in v0.3.22; old branches' worktrees: history |
