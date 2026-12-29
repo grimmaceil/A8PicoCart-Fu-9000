@@ -34,8 +34,8 @@ The `?` diagnostics show why it is or isn't on ([below](#the-ram-line)).
   What a program or a cartridge needs itself comes on top: most `.XEX` games want 48K.
 - **An early Atari has a CTIA, not a GTIA.** The CTIA hasn't the GTIA's three extra
   modes, so videos, NES and Master System games, the music player's pictures and two 5200 games (Ballblazer, Rescue on Fractalus) can't
-  look right there; the sound doesn't need them. Cartridges, disks, programs, Game Boy
-  and 2600 games use none of them. Not tried on a real CTIA machine. To find
+  look right there; the sound doesn't need them. Cartridges, disks, programs, Game Boy,
+  7800 and 2600 games use none of them. Not tried on a real CTIA machine. To find
   out which yours has: in BASIC, `POKE 623,64`. The screen goes black: GTIA; it stays
   blue: CTIA.
 - **A 400 or 800 brought to 48K** is a 48K machine for the cart if its upgrade switches the RAM off
@@ -56,7 +56,7 @@ where the left slot has S5 and RD5, and timing signals on pins 1 and A.)
 right-slot cartridge ties RD4 to +5V, and the Pico's pin on that line is a
 3.3V pin wired straight to the cartridge edge: it can be damaged (on the
 original board as well). If the cart sees one there at power-on, it refuses
-cartridge images that need $8000-$9FFF, and Atari 5200 games
+cartridge images that need $8000-$9FFF, and Atari 5200 and 7800 games
 (`Cart needs right slot empty`), and gives no 48K.
 
 Right-slot cartridge images (CAR types 21 and 59) run from the cart's left
@@ -80,9 +80,9 @@ stopped, and only switching off and on helps; after a lock-up it can take
 that (seen on a real Atari, 2026-12-27).
 
 **On a 400/800 with less than 48K** (an 800 with its third RAM card out, as
-for the 48K feature, or a 16K machine) **a cartridge game, a 5200 game, or a
+for the 48K feature, or a 16K machine) **a cartridge game, a 5200 or 7800 game, or a
 disk program that uses the cart's 16K, usually locks up at the button and
-needs the Atari switched off and on** (leave a 5200 game with `ESC`). While the button is held the Pico is off, and
+needs the Atari switched off and on** (leave a 5200 or 7800 game with `ESC`). While the button is held the Pico is off, and
 nothing answers where the cartridge (or the cart's RAM) was; the 6502 runs
 into whatever the empty bus gives it. With 48K of the machine's own RAM it
 keeps going until the menu is back. Keep the press short, or switch off and

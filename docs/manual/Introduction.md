@@ -34,7 +34,7 @@ the beginning.** Everything below works on an XL/XE too.
 - **The Atari 400 and 800**: the original works on the XL/XE only; this one
   runs on a 400/800 too, and gives a 32K machine 48K
   ([The Atari 400 and 800](Atari-400-and-800.md)).
-- **Games of five consoles**: Atari 5200 and 2600, NES, Game Boy and Sega Master System
+- **Games of six consoles**: Atari 7800, 5200 and 2600, NES, Game Boy and Sega Master System
   ([Games of Other Consoles](Console-Games.md)).
 - **Music**: the tunes of the Atari and of the other computers and consoles
   of its time, and MP3, with pictures that move to them ([Music](Music.md)).

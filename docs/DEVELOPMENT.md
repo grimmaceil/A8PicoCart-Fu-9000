@@ -310,6 +310,20 @@ the measurements: [the design](superpowers/specs/2026-12-26-atari5200-design.md)
 - **Tests:** `tests/test_a52.c`, a made-up game, in `run_tests.sh`. The 71 games against atari800, the whole cart in the simulator and Altirra with the
   recorded stream are the study's, outside git: [the hand-off](HANDOFF.md) says where.
 
+## Atari 7800 games
+
+Since v0.4.2.8. How to play them: [manual/Console-Games.md](manual/Console-Games.md#atari-7800-cartridges). Why each thing is as it is, with
+the measurements: [the design](superpowers/specs/2026-12-28-atari7800-design.md). Whose code: `FW/a7800/UPSTREAM.md`, and [NOTICE](../NOTICE), section 13.
+
+- **The way a field goes:** as the 5200's, in the same stream and window (`FW/a5200/fields52.c`, `session52.h`, `emulate_a52`). But MARIA isn't the Atari's chip: `a78.c` makes
+  each of its lines as 160 cells, and `a78_pic.c` plans the Atari's line from it: 40 bytes for ANTIC, four players, and the writes that change colours and
+  places inside the line, each with its cycle. The planner's cycles are measured in Altirra: a colour written in cycle c shows from pixel 2c - 47 on, a place and a size from 2c - 43 on.
+- **Where:** `a7800/` has the machine, the planner and the opening (`a78_open.c`: header, boards, headers known to be wrong by CRC); the sets `.f52_ram` and `.a78_ram` in the arena. The game
+  is read in place from the flash, 128 bytes a page.
+- **Time:** a field has 16.7 ms; the 58 games take 11 in the mean, Fatal Run 39 at its worst. `late()` leaves the picture of a field out when a whole field is lost.
+- **Tests:** `tests/test_a78.c`, a made-up game and two lines for the planner, in `run_tests.sh`. The 58 games against Pi7800, their pictures on a model of the Atari, the time on a simulated M0+,
+  the whole cart in the simulator and Altirra with the recorded stream are the study's, outside git: [the hand-off](HANDOFF.md) says where.
+
 ## The music player
 
 Since v0.4.1. How to use it: [manual/Music.md](manual/Music.md). Why each thing is as it is, with the measurements:

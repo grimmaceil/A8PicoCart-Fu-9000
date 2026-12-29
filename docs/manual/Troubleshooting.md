@@ -30,12 +30,12 @@ In this order, before switching off:
 - **Cartridges:** a SIC! cartridge's register (types 54 to 56) can't be read back at `$D5xx`. On an XL/XE the types that switch
   banks by counting accesses (52, 69, 70) miss an access that comes in the cycle right after another.
 - **Tapes:** turbo tapes are refused, and a program with a tape routine of its own can't load its second part.
-- **Games of other consoles:** a game's save is written at `ESC` alone, not when the Atari is switched off in the game; no light guns; only the 5200's and the 2600's are in colour.
+- **Games of other consoles:** a game's save is written at `ESC` alone, not when the Atari is switched off in the game; no light guns; only the Atari 7800's, 5200's and 2600's are in colour.
   Some NES cartridges are refused (MMC5 among them), Klax shows one wrong line, and two
   Master System games stay black ([Games of Other Consoles](Console-Games.md)).
 - **Music:** [what isn't played](Music.md#the-files).
 - **Videos** made for the other TV standard (NTSC or PAL) have close colours, not exact ones.
-- **The cart's button on a 400/800 with less than 48K** can lock a cartridge game or a 5200 game up until the Atari is
+- **The cart's button on a 400/800 with less than 48K** can lock a cartridge game or a 5200 or 7800 game up until the Atari is
   switched off and on
   ([why](Atari-400-and-800.md#the-carts-button)).
 - **Not tried on a real one:** a PAL or SECAM Atari; an XE since v0.2.2, an Atari 400 since v0.3 (both worked then).
@@ -65,6 +65,8 @@ fire, to go on).
 | `GB: for Game Boy Color only` | The game doesn't run on a plain Game Boy, which is what the cart plays |
 | `GB: cartridge not supported` | A mapper that the cart doesn't have: MBC6, MBC7, TAMA5, the camera ([Game Boy cartridges](Console-Games.md#game-boy-cartridges)) |
 | `5200: wrong file size`, `5200: file too big` | Not an Atari 5200 cartridge's file, or a damaged one: 4K, 8K, 16K, 32K or 40K, with or without a CAR header |
+| `7800: wrong file size`, `7800: over 512K` | Not an Atari 7800 cartridge's file, a damaged one, or too big for the cart |
+| `7800: board not supported` | A newer board that the cart doesn't have ([Atari 7800 cartridges](Console-Games.md#atari-7800-cartridges)) |
 | `SMS: not a cartridge's size` | Not a Master System cartridge's file, or a damaged one: a cartridge is a multiple of 8K. Some old files have 512 bytes of a copier's in front |
 | `Not a 2600 cartridge's size` | No 2600 cartridge has the file's size: another machine's file, or a damaged one |
 | `NES: file too big for the cart`, `GB: over 2 MB`, `GB: over 32K of cartridge RAM`, `A26: over 512K`, `SMS: over 1 MB` | Too big for the cart (a NES game: over 1 MB) |

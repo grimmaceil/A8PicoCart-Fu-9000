@@ -79,7 +79,7 @@ and 4 aren't read).
 | `.CAS` | Loads the tape's boot program, BASIC off |
 | `.TXT` | Opens the text reader ([Printer, Text and Videos](Printer-Text-and-Videos.md#the-text-reader)) |
 | `.A8V` | Plays the video ([Printer, Text and Videos](Printer-Text-and-Videos.md#videos)) |
-| `.A52` `.NES` `.GB` `.GBC` `.A26` `.SMS` | Plays the Atari 5200, NES, Game Boy, Atari 2600 or Master System game ([Games of Other Consoles](Console-Games.md)) |
+| `.A52` `.A78` `.NES` `.GB` `.GBC` `.A26` `.SMS` | Plays the Atari 5200, Atari 7800, NES, Game Boy, Atari 2600 or Master System game ([Games of Other Consoles](Console-Games.md)) |
 | `.SAP` `.SID` `.MOD` `.MP3` and the other music files | Plays the tune, then the file's other tunes and the folder's next ([Music](Music.md)) |
 
 ## Search
@@ -210,7 +210,7 @@ and no fire button held, and let go.
   and its RESET key is only a request to the 6502: switch the Atari off
   and on.
 - A game of another console, a tune and a video bring the menu by
-  themselves on both (not a 5200 game on a 400/800 with less than 48K: below); `ESC` ends them cleaner.
+  themselves on both (not a 5200 or 7800 game on a 400/800 with less than 48K: below); `ESC` ends them cleaner.
 
 RESET pressed before the button is let go finds no cartridge (Memo Pad,
 BASIC or the self test): press it again.
@@ -218,5 +218,5 @@ BASIC or the self test): press it again.
 The button also **forgets Remember** (at once, whatever happens next),
 switches BASIC off, empties the drive list and goes back to the root
 folder. The printer switch is kept. On a 400/800 with less than 48K a
-cartridge game or a 5200 game usually locks up at the button until the
+cartridge game or a 5200 or 7800 game usually locks up at the button until the
 Atari is switched off and on: [The Atari 400 and 800](Atari-400-and-800.md#the-carts-button).

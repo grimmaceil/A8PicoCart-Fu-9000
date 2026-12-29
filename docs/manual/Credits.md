@@ -50,7 +50,7 @@ From the original A8PicoCart manual (revision 3, 30/9/2023):
 
 ## Games of other consoles
 
-Whose work the Atari 5200's BIOS and the NES, Game Boy, Atari 2600 and Master System emulators are, with links:
+Whose work the Atari 5200's BIOS and the Atari 7800, NES, Game Boy, Atari 2600 and Master System emulators are, with links:
 [Games of Other Consoles](Console-Games.md#credits-and-links).
 
 ## The music player

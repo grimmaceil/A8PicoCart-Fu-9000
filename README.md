@@ -200,7 +200,7 @@ Keys, every file type and what isn't played: [Music](docs/manual/Music.md).
 
 ### Games of other consoles
 
-`.A52` (Atari 5200), `.NES`, `.GB`, `.GBC`, `.A26` (a 2600's `.BIN` and `.ROM` too) and `.SMS` files play from the menu
+`.A52` (Atari 5200), `.A78` (Atari 7800), `.NES`, `.GB`, `.GBC`, `.A26` (a 2600's `.BIN` and `.ROM` too) and `.SMS` files play from the menu
 like the Atari's own, picture and sound, on every machine. The keys are the same in all of them:
 
 | Key | What it does |
@@ -208,11 +208,11 @@ like the Atari's own, picture and sound, on every machine. The keys are the same
 | `ESC` | Ends the game: the menu again |
 | `P` | Pause; `P` again goes on |
 | `S` | Swaps the two joystick ports, sticks and paddles alike: leave a joystick in one and paddles in the other, no plugging and unplugging |
-| START, SELECT | The console's Start (a 2600's RESET) and Select (a 5200's PAUSE) |
-| `0`-`9` `*` `#`, OPTION | A 5200's keypad and RESET |
+| START, SELECT | The console's Start (a 2600's and 7800's RESET) and Select (a 5200's PAUSE) |
+| `0`-`9` `*` `#`, OPTION | A 5200's keypad and RESET; OPTION is a 7800's PAUSE |
 | SHIFT, SPACE | The second button of player 1, of player 2 |
 
-The Atari 5200 and 2600 play in full colour, the others in grey. A NES, Game Boy or Master System game's
+The Atari 7800, 5200 and 2600 play in full colour, the others in grey. A NES, Game Boy or Master System game's
 battery saves are kept as `NAME.SAV` beside the game when you leave it with `ESC`. Each console's own
 keys, which cartridges play, and **whose work the emulators are, with links:
 [Games of Other Consoles](docs/manual/Console-Games.md)**.
@@ -321,12 +321,12 @@ In v0.4.2:
 - **Cartridges:** a SIC! cartridge's register (types 54 to 56) can't be read back at `$D5xx`. On an XL/XE the types that switch
   banks by counting accesses (52, 69, 70) miss an access that comes in the cycle right after another.
 - **Tapes:** turbo tapes are refused, and a program with a tape routine of its own can't load its second part.
-- **Games of other consoles:** a game's save is written at `ESC` alone, not when the Atari is switched off in the game; no light guns; only the 5200's and the 2600's are in colour.
+- **Games of other consoles:** a game's save is written at `ESC` alone, not when the Atari is switched off in the game; no light guns; only the Atari 7800's, 5200's and 2600's are in colour.
   Some NES cartridges are refused (MMC5 among them), Klax shows one wrong line, and two
   Master System games stay black ([Games of Other Consoles](docs/manual/Console-Games.md)).
 - **Music:** [what isn't played](docs/manual/Music.md#the-files).
 - **Videos** made for the other TV standard (NTSC or PAL) have close colours, not exact ones.
-- **The cart's button on a 400/800 with less than 48K** can lock a cartridge game or a 5200 game up until the Atari is
+- **The cart's button on a 400/800 with less than 48K** can lock a cartridge game or a 5200 or 7800 game up until the Atari is
   switched off and on
   ([why](docs/manual/Atari-400-and-800.md#the-carts-button)).
 - **Not tried on a real one:** a PAL or SECAM Atari; an XE since v0.2.2, an Atari 400 since v0.3 (both worked then).
@@ -525,7 +525,7 @@ From v0.2.23 or later, flashing is enough: the files stay.
   the drive list back to their defaults; the printer switch stays.
   **On a 400/800 with less than 48K** (an 800 with its third RAM card out,
   which is how bank 3 RAM is used, or a 16K 400/800) **a cartridge game,
-  a 5200 game and a disk program that uses bank 3's RAM usually lock up at
+  a 5200 or 7800 game and a disk program that uses bank 3's RAM usually lock up at
   the button and need a power cycle.** The button switches the whole Pico off until
   ~20 ms after it is let go: for that time nothing answers at $8000-$BFFF,
   where the cartridge (or bank 3's RAM) was, and the 6502 runs whatever the
@@ -666,6 +666,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * 25 Dec 2026 - (Fu 9000) Release v0.4: v0.3.36 under its release name. NES, Game Boy, Atari 2600 and Master System games, and everything since v0.3 above.
 * 26 Dec 2026 - (Fu 9000) Release v0.4.1: a music player with pictures (SAP and the Atari trackers, SID, MOD, MED, AHX, HVL, S3M, XM, IT, YM, VGM, PT3, AY, VTX, NSF, GBS, SPC, MP3; SNDH through `tools/sndh2vgz` on a PC); Mr. Robot without the RETURN prompt; no log files; the Master System's fastest noise (hi-hats) heard.
 * 27 Dec 2026 - (Fu 9000) Release v0.4.2: Atari 5200 games (`.A52`, and `.CAR` of the 5200's types), played by the Atari's own ANTIC, GTIA and POKEY; the menu comes up by itself on a 400/800 with 16K; a program or a tape has its screen in RAM with 16K, and with 32K and `K=48K` off.
+* 28 Dec 2026 - (Fu 9000) v0.4.2.8, a test build: not released. Atari 7800 games (`.A78`, to 512K, played from the flash) in full colour on the Atari's own ANTIC, GTIA and POKEY. Not on real hardware yet.
 * 28 Dec 2026 - (Fu 9000) v0.4.2.7, a test build: not released. v0.4.2.6 with a review's five finds mended, one of them a save that could overwrite another game's.
 * 28 Dec 2026 - (Fu 9000) v0.4.2.6, a test build: not released. A short log for bug reports, `/CART.LOG` on the cart's drive: what was started, how it ended, what the cart measured.
 * 28 Dec 2026 - (Fu 9000) v0.4.2.5, a test build: not released. NES, Game Boy and Master System games with a battery keep their saves: `NAME.SAV` beside the game, written when you leave it with `ESC`.
@@ -684,6 +685,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * Video player and its converter (tools/a8video) by grimmaceil, developed with Claude (Anthropic); the converter's sound clean-up comes from the author's own atari-diag-cassettes tools/mkhello.py (MIT). video/SAMPLE.A8V and SAMPLE GREY.A8V are the sample clip, credited in video/README.md (behind a spoiler)
 * Carts over 128K from flash (XL/XE): the method follows ziggystar12's flash-served carts in ascrnet's fork (https://github.com/ascrnet/A8PicoCart, PR #1), reimplemented from its description (that code is GPL-3.0; none of it is copied). How the cart types bank: the Atari800 emulator's `DOC/cart.txt` and Altirra's Hardware Reference Manual (behaviour only)
 * Atari 5200 games (in the firmware): this fork's code, checked field by field against the [atari800](https://github.com/atari800/atari800) emulator (none of its code); the 5200's BIOS is [Altirra](https://www.virtualdub.org/altirra.html)'s replacement by Avery Lee, unchanged, under its notice
+* Atari 7800 emulator (in the firmware): this fork's code in the shape of [Pi7800](https://github.com/ivanvddr/Pi7800) by Ivan Vettori, commit 97ee64f, and under its licence, GPL version 3; compared with it picture by picture. What came from where: `source/Pico VSCode Project/a8_pico_cart/a7800/UPSTREAM.md`
 * NES emulator (in the firmware): InfoNES v0.93J by Jay Kumogata (Jay's Factory; his repository, with a later version: [InfoNES](https://github.com/jay-kumogata/InfoNES); based on pNesX by Racoon, NesterJ and nester by Darren Ranalli, DarcNES by Alastair Bridgewater), ported to the Raspberry Pi Pico by Shuichi Takano ([pico-infones](https://github.com/shuichitakano/pico-infones)), extended by Frank Hoedemakers and PicoPlus-devel ([pico-infonesPlus](https://github.com/PicoPlus-devel/pico-infonesPlus), commit 9be9fbf), whose sampled sound (DMC) follows [Mesen2](https://github.com/SourMesen/Mesen2) by Sour (GPL version 3 or later); its files and every local edit: `source/Pico VSCode Project/a8_pico_cart/nes/infones/UPSTREAM.md`. The NES session, player, views and virtual pad around it by grimmaceil, developed with Claude (Anthropic). The NES mappers from the NESdev wiki's pages; the trak-ball from Atari's CX22 service manual and CX80 manual, the driving controller from the Altirra Hardware Reference Manual (behaviour only) The Joy2B+ joystick from [its author ascrnet's](https://github.com/ascrnet/Joy2Bplus) wiring and test program (behaviour only)
 * Game Boy emulator (in the firmware), all MIT: [Peanut-GB](https://github.com/deltabeard/Peanut-GB) by Mahyar Koshkouei, commit d0bcca7, with parts of [SameBoy](https://github.com/LIJI32/SameBoy) by Lior Halphon in it; the sound is minigb_apu, by Alex Baines ([MiniGBS](https://github.com/baines/MiniGBS)) and Mahyar Koshkouei, from [pico-gameboy](https://github.com/xrip/pico-gameboy) by Ilya Maslennikov, commit ef43fce, which also showed the sprites, the window's latch and the VBlank interrupt's delay; the line by table lookup, the covered pixels skipped and the batches after [CrankBoy](https://github.com/CrankBoyHQ/crankboy-app) by its contributors, Risolvi Productions and Paul Sorensen, commit ca3a78e. How the cartridges bank and are told apart (behaviour only, no code): [Pan Docs](https://gbdev.io/pandocs/), SameBoy, [mGBA](https://github.com/mgba-emu/mgba), [hhugboy](https://github.com/tzlion/hhugboy) and the [Mooneye Test Suite](https://github.com/Gekkio/mooneye-test-suite). What came from where: `source/Pico VSCode Project/a8_pico_cart/gb/UPSTREAM.md`
 * Atari 2600 emulator (in the firmware): this fork's code in the shape of [Pi2600](https://github.com/ivanvddr/Pi2600) by Ivan Vettori, commit 74ed86f, and under its licence, GPL version 3. What a 2600 does cycle by cycle, the byte patterns that tell the cartridge boards apart (most of them MESS's) and the pictures to compare with: [Stella](https://github.com/stella-emu/stella) by Bradford W. Mott, Stephen Anthony and the Stella Team (GPL version 2 or later; none of its code is copied). What came from where: `source/Pico VSCode Project/a8_pico_cart/vcs/UPSTREAM.md`

@@ -203,12 +203,12 @@ list.
 
 8. The firmware as a whole
 
-firmware/a8_pico_cart-v0.4.2-b8a18492.uf2 is all of the above and the music player (section 11) in one program (v0.3 and before: sections 1, 6 and 7 only; v0.4: no section 11; before v0.4.2: no 5200). Building it and running it on your own cart asks for nothing.
+firmware/a8_pico_cart-v0.4.2-b8a18492.uf2 is all of the above and the music player (section 11) in one program (v0.3 and before: sections 1, 6 and 7 only; v0.4: no section 11; before v0.4.2: no 5200; before v0.4.2.8: no 7800). Building it and running it on your own cart asks for nothing.
 Where no licence is known, the author is credited and linked (section 1).
 Two things are open in the firmware file:
 
 - In the NES core: GPL version 2 without "or later" (InfoNES) and GPL version 3 (pico-infones,
-  pico-infonesPlus, Pi2600, PiSMS) can't be combined in a program given to others:
+  pico-infonesPlus, Pi2600, Pi7800, PiSMS) can't be combined in a program given to others:
   https://www.gnu.org/licenses/gpl-faq.html#v2v3Compatibility
   Under the Apache License 2.0, which InfoNES's author uses now, it could.
 - The GPL's cores are one program with the original's files that state no
@@ -217,7 +217,7 @@ Two things are open in the firmware file:
 
 The source is all here, each part under its own terms. The licence texts, for
 the firmware file too: LICENSE; sections 9 and 10 below; FW/nes/infones/doc/GPL2
-and LICENSE; FW/gb/LICENSE; FW/vcs/LICENSE; FW/sms/LICENSE; FW/inflate.c;
+and LICENSE; FW/gb/LICENSE; FW/vcs/LICENSE; FW/a7800/LICENSE; FW/sms/LICENSE; FW/inflate.c;
 FW/fatfs/ (the head of each file).
 
 
@@ -336,3 +336,16 @@ toasters are an idea of Jack Eastman's, from After Dark (Berkeley Systems,
   and the SNDH community.
 - zlib 1.3.2, by Jean-loup Gailly and Mark Adler, https://github.com/madler/zlib,
   zlib licence (tools/sndh2vgz/zlib/zlib.h).
+
+
+13. The Atari 7800 core: GNU GPL version 3, FW/a7800/ (FW/a7800/LICENSE)
+
+Since v0.4.2.8.
+
+Pi7800, (C) 2026 Ivan Vettori. GPL version 3.
+    https://github.com/ivanvddr/Pi7800 commit 97ee64f. The core was written
+    after reading it and follows its shape, so it is under its licence; it is
+    also what the core is compared with, picture by picture.
+
+The 6502, the stream and the fields are the 5200's (FW/a5200/, this fork's own).
+What is whose: FW/a7800/UPSTREAM.md.

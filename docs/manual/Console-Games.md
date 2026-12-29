@@ -1,7 +1,7 @@
 # Games of Other Consoles
 
-Beside the Atari's own software the cart plays cartridge files of five consoles, on
-every machine, 400 to XE: **Atari 5200, Atari 2600, NES, Game Boy and Sega Master System**. Copy
+Beside the Atari's own software the cart plays cartridge files of six consoles, on
+every machine, 400 to XE: **Atari 7800, Atari 5200, Atari 2600, NES, Game Boy and Sega Master System**. Copy
 the files to the drive; RETURN or fire plays one. Whose work the emulators are:
 [Credits and links](#credits-and-links).
 
@@ -9,10 +9,10 @@ the files to the drive; RETURN or fire plays one. Whose work the emulators are:
 
 | Key | What it does |
 |---|---|
-| `ESC` | **Ends the game:** the menu again (the cart's button does too, but [without the save](#saved-games); not from a 5200 game on a 400/800 with less than 48K: [there it locks up](Atari-400-and-800.md#the-carts-button)) |
+| `ESC` | **Ends the game:** the menu again (the cart's button does too, but [without the save](#saved-games); not from a 5200 or 7800 game on a 400/800 with less than 48K: [there it locks up](Atari-400-and-800.md#the-carts-button)) |
 | `P` | **Pause;** `P` again goes on |
 | `S` | **Swaps the two joystick ports,** as if you swapped the plugs: sticks, triggers and paddles. **Leave a joystick in one port and paddles in the other,** and `S` picks which one plays: no plugging and unplugging (tried with a paddle game on a real Atari). `S` again swaps them back |
-| START | Start. On a 2600 its RESET, which starts most games; on a Master System its PAUSE |
+| START | Start. On a 2600 and a 7800 its RESET, which starts most games; on a Master System its PAUSE |
 | SELECT | Select. On a Master System its RESET, on a 5200 its PAUSE |
 | SHIFT | Player 1's second button |
 | SPACE | Player 2's second button. While it is held, no other key but SHIFT works |
@@ -20,7 +20,7 @@ the files to the drive; RETURN or fire plays one. Whose work the emulators are:
 SHIFT stays player 1's and SPACE player 2's after an `S`. Nothing shows on the screen
 when a key is pressed. What you change lasts until the game ends.
 
-RESET on the Atari doesn't end a game: the Atari's own blue screen shows for a moment (in a 5200 game a black one), then the
+RESET on the Atari doesn't end a game: the Atari's own blue screen shows for a moment (in a 5200 or 7800 game a black one), then the
 game goes on where it was (in simulation; on a real Atari tried only in a video).
 
 ## Keys of one console
@@ -29,6 +29,7 @@ game goes on where it was (in simulation; on a real Atari tried only in a video)
 |---|---|---|
 | Atari 5200 | `0`-`9` `*` `#` | The controller's keypad; `+` is `#` too. Some games start, or pick a level, by it |
 | Atari 5200 | OPTION | The 5200's RESET |
+| Atari 7800 | OPTION | The 7800's PAUSE, for the games that have one (`P` stops every game) |
 | NES, Master System | `Z` | The aspect view and back: the whole picture at its right width, black at both sides |
 | NES, Master System | `X` | A sharper picture and back (not in the aspect view). The start's is smoother where the picture scrolls |
 | Game Boy | `Z` | The Game Boy's 144 lines as they are, in the middle of the screen, and back |
@@ -44,17 +45,17 @@ In a pause, `Z`, `X`, `-`, `=`, `L`, `R` and `C` show once `P` goes on. A 5200 g
 
 ## Sticks and buttons
 
-| Atari | Atari 5200 | NES | Game Boy | Atari 2600 | Master System |
-|---|---|---|---|---|---|
-| Stick | stick, all the way | d-pad | d-pad | joystick | d-pad |
-| Trigger | bottom button | A | A | fire | button 1 (Start in most games) |
-| SHIFT (player 1), SPACE (player 2), a Joy2B+'s button 2 | top button | B | B | second button | button 2 |
-| A Joy2B+'s button 3 | | | | third button | |
-| START | START | Start | Start | RESET | PAUSE |
-| SELECT | PAUSE | Select | Select | SELECT | RESET |
-| OPTION | RESET | | | | |
-| Paddles | in the games below | | | paddles, nothing to switch on | |
-| Players | 2 | 2 | 1 (port 1) | 2 | 2 |
+| Atari | Atari 5200 | Atari 7800 | NES | Game Boy | Atari 2600 | Master System |
+|---|---|---|---|---|---|---|
+| Stick | stick, all the way | joystick | d-pad | d-pad | joystick | d-pad |
+| Trigger | bottom button | left button | A | A | fire | button 1 (Start in most games) |
+| SHIFT (player 1), SPACE (player 2), a Joy2B+'s button 2 | top button | right button | B | B | second button | button 2 |
+| A Joy2B+'s button 3 | | | | | third button | |
+| START | START | RESET | Start | Start | RESET | PAUSE |
+| SELECT | PAUSE | SELECT | Select | Select | SELECT | RESET |
+| OPTION | RESET | PAUSE | | | | |
+| Paddles | in the games below | | | | paddles, nothing to switch on | |
+| Players | 2 | 2 | 2 | 1 (port 1) | 2 | 2 |
 
 - **Joy2B+**, a joystick with more buttons on the paddle lines: not tried on a real one yet.
 - **On the 5200** Gorf, Kaboom!, Castle Crisis, Star Wars Arcade, Super Breakout and Missile Command take the
@@ -69,17 +70,17 @@ In a pause, `Z`, `X`, `-`, `=`, `L`, `R` and `C` show once `P` goes on. A 5200 g
 
 ## What plays
 
-| | Atari 5200 | NES | Game Boy | Atari 2600 | Master System |
-|---|---|---|---|---|---|
-| Files | `.A52`, `.CAR` | `.NES` | `.GB`, `.GBC` | `.A26`, `.BIN`, `.ROM` | `.SMS` |
-| Up to | 40K | 1 MB | 2 MB | 512K | 1 MB |
-| Picture | **full colour** | grey | four greys | **full colour** | 16 greys |
-| Pictures a second (NTSC) | 60 | about 30 | 60 | 60 | about 30 |
+| | Atari 5200 | Atari 7800 | NES | Game Boy | Atari 2600 | Master System |
+|---|---|---|---|---|---|---|
+| Files | `.A52`, `.CAR` | `.A78` | `.NES` | `.GB`, `.GBC` | `.A26`, `.BIN`, `.ROM` | `.SMS` |
+| Up to | 40K | 512K | 1 MB | 2 MB | 512K | 1 MB |
+| Picture | **full colour** | **full colour** | grey | four greys | **full colour** | 16 greys |
+| Pictures a second (NTSC) | 60 | 60, fewer when a lot moves | about 30 | 60 | 60 | about 30 |
 
 - **A file goes by its header** whatever its name: a NES, Game Boy or Master System game called
   `.BIN` or `.ROM` plays at once. A 2600 file has none: RETURN on its `.BIN` or `.ROM` shows
   [the type list](The-Menu.md#the-type-list), with `Atari 2600` highlighted for most games.
-- **Not there:** colour but the 5200's and 2600's, light guns.
+- **Not there:** colour but the three Atari consoles', light guns.
 - **Speed:** one frame an Atari field. A game made for NTSC runs a sixth slow on a PAL
   Atari, one made for PAL a fifth fast on an NTSC one.
 - **Sound:** POKEY plays each console's own voices; a 5200's are POKEY's to begin with.
@@ -99,7 +100,7 @@ simulation; not tried on a real Atari yet.)
 - **PC emulators use the same file:** copy it either way, with the game's name. Copied as read-only it loads, but the cart can't write it: `Not saved: .SAV is read-only`.
 - **Two games of one name in one folder** (`Tetris.nes`, `Tetris.gb`) share a save: keep the consoles in folders of their own.
 - **`Drive full: game not saved`** in the menu: there was no room, and an older save is as it was. Free some room before you play on.
-- A Game Boy game's clock isn't kept. The 5200 and the 2600 have no such saves.
+- A Game Boy game's clock isn't kept. The Atari consoles have no such saves.
 
 ### Atari 5200 cartridges
 
@@ -114,6 +115,21 @@ A 5200 has the Atari computer's own chips at other addresses, so nothing is conv
   2,048 bytes, in a folder `/5200-ROM` on the drive.
 - **Not there:** a real 5200 controller or a ColecoVision one (**don't plug one in**: an Atari's port has +5V where some of them
   have a switch to ground), players 3 and 4, a PAL Atari's right speed (a sixth slow).
+
+### Atari 7800 cartridges
+
+(In simulation; not tried on a real Atari yet.) The Pico runs the game and its picture chip, MARIA; **your Atari's ANTIC, GTIA and POKEY show and play it**. The 7800's
+colours are the Atari's own. It can have 25 of them on a line where the Atari has four and its players: the cart changes them while the line is drawn.
+
+- **Files:** `.A78`, up to 512K, with the 128 bytes of header they come with; one without a header is known by its size. The game is played from the cart's flash.
+- **All 58 games tried** run on a PC as in the Pi7800 emulator. Boards: plain up to 48K, SuperGame (with RAM, and 144K), Activision's, Absolute's, and a POKEY in
+  the cartridge (Ballblazer, Commando).
+- **The picture:** mostly the 7800's. In a line with many colours a small thing can have a near colour for a moment; in the fine lines (320 pixels: text, One-on-One
+  Basketball, Tower Toppler) a colour can be off by more.
+- **When a lot moves** (Fatal Run, Planet Smashers) some pictures are left out; the game keeps its speed and its sound.
+- **Not there:** light guns, paddles and trak-ball, the high score cartridge, a YM2151, the boards of some newer homebrews (`7800: board not supported`); a PAL
+  Atari's right speed.
+- A `.A78` holds 7800 games alone: a 2600 game is a `.A26`.
 
 ### NES cartridges
 
@@ -186,6 +202,12 @@ The core, the 6502 player and the session are this fork's own code, by grimmacei
   https://www.virtualdub.org/altirra.html
 - **atari800** by its developers (GPL version 2 or later): how a 5200 behaves, and what the core is compared with, picture by
   picture. None of its code is copied. https://github.com/atari800/atari800
+
+### Atari 7800
+
+- **Pi7800** by Ivan Vettori (GPL version 3): the emulator is this fork's code in its shape, and under its licence; it is also what the core is
+  compared with, picture by picture. https://github.com/ivanvddr/Pi7800
+- The 6502, the player and the session are the 5200's; the picture's code by grimmaceil, developed with Claude (Anthropic).
 
 ### NES
 

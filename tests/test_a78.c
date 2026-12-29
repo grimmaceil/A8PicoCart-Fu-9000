@@ -81,8 +81,14 @@ static void lines(void)
 	pic_init(); memset(col7, 0, 32); for (int i = 1; i < 6; i++) col7[i] = 0x12 * i + 6; pic_gen++;
 	for (int i = 0; i < 16; i++) preg[i] = i < 4 ? col7[i] : i < 8 ? 0x0E : i < 12 ? 48 + 20 : 0;
 	for (int i = 0; i < 160; i++) c[i] = i == 100 || i == 101 ? 5 : 1 + i % 3; int t = 0; while (2 * mpic.c[t] - 47 < 40) t++;
-	int n = pic_line(ce, 0, out, pl, ev, t); for (int i = 0; i < n; i++) CHECK(ev[i].r > 3);
+	int n = pic_line(ce, 0, out, pl, ev, t + 8); for (int i = 0; i < n; i++) CHECK(ev[i].r > 3);
 	n = pic_line(ce, 0, out, pl, ev, 0); int k = 0; for (int i = 0; i < n; i++) k += ev[i].r < 4 && ev[i].v == 48 + 100; CHECK(k == 1);		/* with the blank to do it in: it moves */
+	/* one colour in eight places on the background, all three playfield registers black like the background, which COLBK shows: they are free, one of them takes the colour */
+	memset(col7, 0, 32); col7[1] = 0x4E; pic_gen++; for (int i = 0; i < 16; i++) preg[i] = i > 7 && i < 12 ? 0 : i > 3 && i < 8 ? 0x4E : 0; memset(c, 0, 160); for (int i = 0; i < 8; i++) c[22 + i * 16] = 1;
+	n = pic_line(ce, 0, out, pl, ev, 0); k = 0; for (int i = 0; i < 8; i++) k += (out[(22 + i * 16) / 4] >> 2 & 3) != 0; CHECK(k == 8);
+	/* a colour from pixel 48 to the end, and the first write there is time for comes behind its start: it is looked for again on the way, though every word is the same */
+	memset(col7, 0, 32); for (int i = 1; i < 5; i++) col7[i] = 0x22 * i + 4; pic_gen++; for (int i = 0; i < 16; i++) preg[i] = i < 4 ? col7[i] : 0; for (int i = 0; i < 160; i++) c[i] = i < 48 ? 1 + i % 3 : 4;
+	t = 0; while (2 * mpic.c[t] - 47 < 48) t++; n = pic_line(ce, 0, out, pl, ev, t + 8); k = out[39] & 3; CHECK(k && out[39] == 0x55 * k && preg[k] == col7[4]);
 	/* 320 pixels, nearly all of them the black background; the line before was light with black ink. Black as ink there is the ground's hue, dark blue: not for a whole line */
 	memset(col7, 0, 32); col7[2] = 0x8A; pic_gen++; preg[0] = 0; preg[2] = 0; preg[3] = 0x8A; memset(c, 0, 160); memset(c + 80, 2, 5);
 	n = pic_line(ce, 3, out, pl, ev, 0); k = 0; for (int i = 0; i < n; i++) k += ev[i].r == 24 && !ev[i].v; CHECK(k == 1); CHECK(preg[3] == 0);

@@ -80,7 +80,7 @@ static int cover(int c, int x) { for (int p = 0; p < 4; p++) if (pu[p] && preg[4
 static int NOINL lack(int i, const u8 *col, int *lost)	/* word i has a cell that isn't there; lost: nor can be */
 {
 	const u8 *v = (const u8 *)(cel + i); int o = 0; u32 no = 0;
-	if (!ready) { count(i, col, 0); for (int j = 1; j < 4; j++) { own[j] = -1; nu[j] = 0; for (int c = 0; c < nc; c++) if (cv[c] == preg[j]) own[j] = c; } }
+	if (!ready) { count(i, col, 0); for (int j = 1; j < 4; j++) { own[j] = -1; nu[j] = 0; for (int c = 0; c < nc; c++) if (cv[c] == preg[j] && cv[c] != preg[0]) own[j] = c; } }	/* (the background's colour: COLBK shows it, the register is free) */
 	for (int q = 0; q < 4; q++) if (ct[v[q]] & 0x80) { int x = i * 4 + q, k = col[v[q]], c = id[v[q]], bj = 0, bn = -1, ba = 0, bp, bc, dl = fx[x];
 		if (no >> c & 1) continue;
 		if (i < again[c]) { no |= 1u << c; continue; }		/* (looked for in vain a few words ago) */
@@ -101,11 +101,11 @@ static int NOINL lack(int i, const u8 *col, int *lost)	/* word i has a cell that
 }
 static int NOINL lores(const u8 *col)
 {
-	u32 pw = ~cel[0]; int o = 0; u8 *out = pix;
+	u32 pw = ~cel[0]; int o = 0, re = 99; u8 *out = pix;
 	if (preg[0] != col[0]) put(slot(0, 99, 1), 0, col[0]);
 	if (*(u32 *)preg != ctk || col != ctc || pic_gen != ctg) for (int v = 0; v < 32; v++) { int c = col[v]; ct[v] = c == preg[0] ? 0 : c == preg[1] ? 1 : c == preg[2] ? 2 : c == preg[3] ? 3 : 0x90; }
 	for (int i = 0; i < 40; i++) { u32 w = cel[i];
-		if (w != pw) { const u8 *v = (const u8 *)(cel + i); u32 a = ct[v[0]], b = ct[v[1]], c = ct[v[2]], d = ct[v[3]]; pw = w; o = a << 6 | b << 4 | c << 2 | d; if ((a | b | c | d) & 0x80) { int no; o = lack(i, col, &no); if (!no) pw = ~cel[i + 1]; } }		/* (the same word again: no better) */
+		if (w != pw || i == re) { const u8 *v = (const u8 *)(cel + i); u32 a = ct[v[0]], b = ct[v[1]], c = ct[v[2]], d = ct[v[3]]; pw = w; o = a << 6 | b << 4 | c << 2 | d; if ((a | b | c | d) & 0x80) { int no; o = lack(i, col, &no); if (no) re = i + 4; else pw = ~cel[i + 1]; } }		/* (the same word again: looked for again when lack() does) */
 		out[i] = o; }
 	ctk = *(u32 *)preg; ctc = col; ctg = pic_gen; return 0x0E;
 }
