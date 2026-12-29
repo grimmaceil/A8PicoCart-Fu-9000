@@ -13,6 +13,8 @@
  *   MU_LUM(h)  GTIA 9:  80 pixels, a nibble each (the left one in bits 7-4), luminance 0-15 of hue h
  *   MU_HUE(l)  GTIA 11: 80 pixels, hue 1-15 at luminance l (even, 0-14); 0 is black whatever l
  *   MU_TEXT    GTIA off: 320 pixels, a bit each (bit 7 left), white on black
+ *   MU_FINE(c, d) ANTIC's mode E (mus_field puts it in the list): 160 pixels, 2 bits each: 0 colour c, a line's own; 1 colour d, line 0's for the
+ *                 whole field; 2 white; 3 black
  * All 80 pixels show (black players lie over the border beside them, not over the picture).
  */
 #ifndef __MUSIC_H__
@@ -23,6 +25,7 @@
 #define MU_LUM(h)	((uint32_t)VID_PRIOR_LUM << 8 | (uint32_t)(h) << 20)
 #define MU_HUE(l)	((uint32_t)VID_PRIOR_HUE << 8 | (uint32_t)(l) << 16)
 #define MU_TEXT		(1u << 8)		// PRIOR $01: the players (the black border) in front, no GTIA mode
+#define MU_FINE(c, d)	(0x11u << 8 | (uint32_t)(c) << 16 | (uint32_t)(d) << 24)	// (PRIOR's bit 4, the fifth player: none shows, it only marks the line)
 #define MU_ROWS		192				// the screen's lines
 #define MU_PANEL	64				// the panel's of them, below: seven rows of text
 #define MU_BANDS	7				// the equalizer's: 62 Hz to 4 kHz, an octave each
@@ -72,9 +75,11 @@ typedef struct {
 	uint32_t at;					// outputs made of this second
 	uint16_t sec, to, idle, tick;	// the tune's seconds; those it is on its way to (seek); fields since a control was used; fields (a long name's walk)
 	uint8_t core, quiet, held, whole;	// the core loaded; silent fields in a row; the pad's bits last field; 1: wave[0] is the whole mix
-	uint8_t fps, sel, page, rep;	// fields a second; the control in hand; 1: the sliders; fields a direction is held (255: no more till it is let go)
+	uint8_t fps, sel, page, rep;	// fields a second; the control in hand; 1: the sliders, 2: the list; fields a direction is held (255: no more till it is let go)
 	uint8_t seek, hold, on, last, fast;	// on the way to mu.to; paused; the last field sounded; its last level; fields in which the gain comes back quickly
 	char path[256], name[100];		// the file's: folder and 8.3 name; its long name
+	uint16_t look;					// the picture and the palette while the list has their place (vis_look)
+	uint8_t go;						// left from the list: 1: the menu opens lst_at
 } mu_t;
 extern mu_t mu;						// the arena, from AR_NES_HEAP on: behind the player's image
 extern uint16_t mu_list[MU_SECTORS];	// the arena's fourth window: file sector k is at mu.base + mu_list[k] * 512; an MP3 over 2 MB: the FAT sector of each 2 KB (mp3_at)
@@ -113,7 +118,8 @@ void mp3_song(int k), mp3_play(int32_t *out, int n);
 extern const uint8_t font8[96][8];	// (font8.h)
 
 // The pictures (vis.c)
-void vis_open(void);				// once a session, after cv.mach: mu.vis is cleared
+void vis_open(unsigned look);		// after cv.mach, and when the list gives mu.vis back: cleared, the picture look & 255, the palette look >> 8 (any number will do)
+unsigned vis_look(void);			// those two as they are
 void vis_frame(void);				// a field: the first mu.rows of mu_row and mu_line written, all of them (the buffer has what it had
 									// three fields ago)
 void vis_eq(void);					// in its place: the equalizer's sliders over the spectrum, MU_ROWS - MU_PANEL lines (their names: music.c)

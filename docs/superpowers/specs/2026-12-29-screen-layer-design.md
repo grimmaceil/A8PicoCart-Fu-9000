@@ -26,11 +26,12 @@ So the layer is there for five of seven; the videos do the music's job in code o
 
 ## Order
 
-1. **Videos on the mixed loop.** `video_run` becomes a program like the music: a frame of the file to the lines, its sound to `cv.snd`. `vplayer.asm` and the second loop go. Proof: the simulator's
-   video runs, picture and sound to the byte, as now.
-2. **The menu as a program of the layer:** the list, the search, the settings, the text reader. Music goes on in it: a tune's core runs beside the list instead of beside a picture. A tune or a
+1. **The menu as a program of the layer:** the list, the search, the settings, the text reader. Music goes on in it: a tune's core runs beside the list instead of beside a picture. A tune or a
    `.TXT` opens with the music on; anything else ends it. Its screen saver: a picture at random, silent if nothing plays, and the first key or stick only ends it.
    The old menu stays in the ROM until the new one has run on the user's machines, then goes.
+   Begun in v0.4.2.14 (`list.c`): the folder's list and the text reader, opened from the music player.
+2. **Videos on the mixed loop.** `video_run` becomes a program like the music: a frame of the file to the lines, its sound to `cv.snd`. `vplayer.asm` and the second loop go. Proof: the simulator's
+   video runs, picture and sound to the byte, as now.
 3. **Playlists** (`.M3U`).
 4. **Plug-ins,** if they still pay (below).
 
@@ -41,5 +42,5 @@ So the layer is there for five of seven; the videos do the music's job in code o
 - A file on the drive lies in pieces, and code can't run in pieces. So the one in use is copied to a fixed place of about 96,000 bytes in the firmware's area (the largest is 71,000), once a change of
   console; the menu waits for that.
 - A plug-in fits one build of the firmware: a new firmware means new files on the drive, and the cart refuses old ones.
-- **So:** they save flash that isn't short yet (104,000 bytes left), for a wait and files to keep in step. The layer comes first either way: it is the table of calls a plug-in would use. Decide after step 2,
+- **So:** they save flash that isn't short yet (104,000 bytes left), for a wait and files to keep in step. The layer comes first either way: it is the table of calls a plug-in would use. Decide after step 1,
   with its real size.

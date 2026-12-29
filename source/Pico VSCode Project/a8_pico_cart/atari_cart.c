@@ -2283,7 +2283,7 @@ typedef struct {
 _Static_assert(RDR_PAGE_SIZE == RD_PAGE_SIZE && RDR_COLS == RD_COLS, "reader.h's page is the page in the menu's ROM");
 AR_ASSERTS;		// (arena.h's for the menu and the disks: their types are all here now)
 
-static int rd_file_read(void *ctx, uint32_t off, uint8_t *buf, uint32_t n)
+int rd_file_read(void *ctx, uint32_t off, uint8_t *buf, uint32_t n)
 {
 	FIL *fil = ctx;
 	UINT br;
@@ -2918,6 +2918,7 @@ void atari_cart_main()
 	char curPath[256] = "";
 	bool autostart_pending = remember_restore(curPath, button, power_on) && power_on;
 	bool resume_ok = false;		// CART_CMD_REMEMBER said "pending": RESUME may follow
+	bool picked = false;		// ... with a file picked in a tune's list (mus_end), entry 0: RESUME is then OPEN_ITEM 0
 	bool path_restored = curPath[0] != 0;	// curPath is a remembered folder, not yet read
 	bool any_cmd = false;		// a command has come since this start
 
@@ -3013,9 +3014,10 @@ void atari_cart_main()
 			cmd_watch(cmd);
 
         // OPEN ITEM n
-        if (cmd == CART_CMD_OPEN_ITEM) 
+        if (cmd == CART_CMD_OPEN_ITEM || (cmd == CART_CMD_RESUME && picked))
         {
-			int n = cart_d5xx[0x00];
+			int n = cmd == CART_CMD_RESUME ? 0 : cart_d5xx[0x00];
+			picked = false;
 			DIR_ENTRY *entry = (DIR_ENTRY *)&cart_ram[0];
 			if (entry[n].isDir)
 			{	// directory
@@ -3108,7 +3110,7 @@ void atari_cart_main()
 				curPath[0] = 0;
 			path_restored = false;
  			int ret = !not_saved && read_directory(curPath);	// (after a session whose save found no room: that first, errorBuf; the menu then asks again)
-			not_saved = false;
+			not_saved = picked = false;
 			if (ret) {
 				cart_d5xx[0x01] = 0;	// ok
 				cart_d5xx[0x02] = num_dir_entries;
@@ -3223,14 +3225,14 @@ void atari_cart_main()
 				remember_store();
 			}
 			cart_d5xx[0x01] = (remember_on ? REMEMBER_ANSWER_ON : 0) | (basic_wanted ? REMEMBER_ANSWER_BASIC : 0) |
-				(autostart_pending ? REMEMBER_ANSWER_PENDING : 0) | (printer_on ? REMEMBER_ANSWER_PRINTER : 0) |
+				(autostart_pending || picked ? REMEMBER_ANSWER_PENDING : 0) | (printer_on ? REMEMBER_ANSWER_PRINTER : 0) |
 				(bank3_offer && cart_d5xx[0x00] == 0 ? REMEMBER_ANSWER_BANK3 : 0);
 			bank3_offer = false;
 			cart_d5xx[0x02] = 0;
-			if (autostart_pending)
-				remember_title((char*)&cart_d5xx[0x02]);
-			if (autostart_pending)
-				resume_ok = true;
+			if (picked)
+				menu_shorten(((DIR_ENTRY *)cart_ram)->long_filename, MENU_TITLE_WIDTH, (char *)&cart_d5xx[0x02]);
+			else if (autostart_pending)
+				remember_title((char*)&cart_d5xx[0x02]), resume_ok = true;
 			autostart_pending = false;
 		}
 		// RESUME: start what was remembered, as RETURN on it would (OPEN_ITEM's
@@ -3453,6 +3455,9 @@ void atari_cart_main()
 				diag_in_menu = false;
 				not_saved = !game_run();	// (comes back: the menu next)
 				runlog_end(vid_ready, vid_underruns);	// (ns_frame's QUIT: the fields made; vid_seq counts a session's half fields)
+				DIR_ENTRY *e = (DIR_ENTRY *)cart_ram;	// (a tune left from its list: the menu in that folder, a file picked there opened at once)
+				picked = mus_end(curPath, e->filename, e->long_filename) == 2;
+				e->isDir = 0, e->at = 0, cart_pick = false;
 				diag_in_menu = true;
 				cartType = CART_TYPE_NONE;
 			}

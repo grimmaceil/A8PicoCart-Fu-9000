@@ -9,7 +9,7 @@ hardware's register numbers, typed in here, never the player's own labels:
  - every WSYNC write by cycle 103; no read of the cart by the 6502 in the 3 bus cycles after its write to the cart or
    to WSYNC (core 1's time for its work), nor by ANTIC after one to the cart;
  - the rest of a field's writes, in order: the split, the ten inputs a line each, the next field, POTGO, the list, DMA; the Game
-   Boy's white, the next record's +0, first in each of the field end's lines and in line 0.
+   Boy's white, music's second colour, the next record's +0, first in each of the field end's lines and in line 0.
 Then the marker gone in mid-field (the cart's button), in loop 1 and in loop 2: muted within a line of it. And three
 controls, each of which must fail: two NOPs in the loop, a wrong record byte +0, a wrong +1.
 python3 tests/test_cplayer.py"""
@@ -245,7 +245,7 @@ def run(p, pal, y0, ny, early, fault=None, stop=None, F=3):
     want = []
     for f in range(F):
         b = f * LN
-        white = lambda l: [(b + l, 0xD018, rec(f, l + 1, 0))] * (p == 'GP')
+        white = lambda l: [(b + l, 0xD016 if p == 'MP' else 0xD018, rec(f, l + 1, 0))] * (p != 'AP')
         want += white(0) + [(b, 0xD20B, None), (b, 0xD400, 0x22), (b, 0xD402, 0x10), (b, 0xD403, 0xBE), (b + 199, 0xD5F4, None)]
         want += [w for i in range(10) for w in (*white(LN - 11 + i), (b + LN - 11 + i, 0xD5E0 + i, i * 16 + 9))] + white(LN - 1) + [(b + LN - 1, 0xD5F4, None)] * (f < F - 1)
         for l in range(LN):

@@ -74,7 +74,7 @@ release, v0.4.2, but for the first list.
 
 ### After v0.4.2: not released yet
 
-In the test builds; the newest is v0.4.2.13 (2026-12-29). "Tried" means on the user's Ataris.
+In the test builds; the newest is v0.4.2.14 (2026-12-29). "Tried" means on the user's Ataris.
 
 - **Atari 7800 games** (`.A78`) in full colour (tried).
 - **Saved games:** a NES, Game Boy or Master System cartridge's battery saves are kept as `NAME.SAV` beside the game
@@ -199,7 +199,8 @@ through POKEY's four volume registers, as the videos' sound.
 - **Other computers':** C64 (`.SID`), Amiga (`.MOD`, `.MED`, `.AHX`, `.HVL`), Atari ST (`.VGZ`, `.YM`; `.SNDH` through
   [`tools/sndh2vgz`](tools/sndh2vgz/README.md) on a PC), Spectrum and Amstrad (`.PT3`, `.AY`, `.VTX`), PC (`.S3M`, `.XM`, `.IT`).
 - **Consoles':** `.NSF`, `.GBS`, `.SPC`, and the Mega Drive's and Master System's `.VGM` and `.VGZ`. And `.MP3`, up to 8 MB.
-- **Thirteen pictures and seven sets of colours** (six in v0.4.2): fire for the next picture, `C` for the next colours.
+- **Fifteen pictures and seven sets of colours** (six in v0.4.2): fire for the next picture, `C` for the next colours.
+- **The folder's list with the music going on** (after v0.4.2): `Esc`; read a text or pick the next tune over it.
 
 Keys, every file type and what isn't played: [Music](docs/manual/Music.md).
 
@@ -578,6 +579,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
   * v0.4.2.11: a better 7800 picture in lines of many colours and in the fine 320-pixel mode (One-on-One Basketball, Tower Toppler, Commando's title), in grey too.
   * v0.4.2.12: the music player plays MED 4 modules (MED 2.10 to 3.x), with the synth sounds' command E.
   * v0.4.2.13: the music player's controls: an equalizer, high and low pass, back and on in a tune, a loop, a screen saver; seven more pictures, the scope in colour.
+  * v0.4.2.14: `Esc` in the music player opens the folder's list with the music going on, texts too; a dance floor of real dancers' moves and fine scopes among the pictures.
 
 ## Credits
 

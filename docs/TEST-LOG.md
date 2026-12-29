@@ -19,9 +19,18 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.4.2.14: the list with the music going on, the dance floor
+
+**A test build, not flashed yet.** v0.4.2.13 and three more of the user's wishes of 2026-12-29: "continue to play music and exit back to the menu with music still playing until any other file is
+selected, besides txt"; the mascot, the asterisk and Dario on "disco dance floor lights , country dance floor , spinning in a field", from "real rotoscoped dancers"; "a one color cycling but hi-res" scope.
+
+- **The list** ([design](superpowers/specs/2026-12-29-screen-layer-design.md)): drawn by the Pico, the menu's order and keys, in slices of 64 entries a field, so that no field of music is late.
+- **The dance floor:** twelve dances of 13 points as sums of 6 to 14 sines, 9,984 bytes in all, on average within 2% of the dancer's height of the recording. 2.9 ms a field, 3.1 at most.
+- **The fine scopes** are ANTIC's mode E, the first lines of another mode in the player: the Pico changes the display list's byte for each line, the 6502 writes one colour register more in the blank lines. 1.7 ms.
+
 ## v0.4.2.13: the music player's controls
 
-**A test build, not flashed yet.** v0.4.2.12 and what the user asked for on 2026-12-29 ("build new controls. Like an eq", "advance and rewind", high and low pass, "add screen saver mode", "slowly roll the screen",
+**A test build, not flashed yet.** Commit `60eef0c`, md5 `2afd4eeda5956176fe2c9a997313451e`. v0.4.2.12 and what the user asked for on 2026-12-29 ("build new controls. Like an eq", "advance and rewind", high and low pass, "add screen saver mode", "slowly roll the screen",
 "make it more colorful", a loop, the file's name): [the design](superpowers/specs/2026-12-29-music-controls-design.md), [the keys](manual/Music.md#the-controls).
 
 - **The sound with everything off** is v0.4.2.12's, level for level (`test_music`). The filters are at most 0.8 dB off their curves.
@@ -29,6 +38,8 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 - **Pictures:** 13, at 128 and 192 lines, in every set of colours, NTSC and PAL: no more than 3 flashes a second in any (2.0 the most, the scopes).
 - **Time** (a simulated Pico; of a field's 16.7 ms a tune's core has 8.6 at most): a picture 0.8 to 2.6 ms, deep space 3.2 while something large is near, all nine filters 1.0, the panel 0.4.
 - **Whole sessions** on the firmware with the new keys: every line as the PC's harness has it, 0 underruns.
+- **Suites** (2026-12-29): the unit suites and the 40 NES sessions, all passed; `sim` 534 runs, 0 unexpected; `video` 109 runs, 0 unexpected but one, whose fault was the bench's (it had renamed the game, and
+  looked for the save under the old name); `altirra` 212 cases, 0 failures. Two tests were mended on the way, the firmware not: commits `c71d97c`, `15f232c`.
 
 ## v0.4.2.12: MED 4 tunes
 

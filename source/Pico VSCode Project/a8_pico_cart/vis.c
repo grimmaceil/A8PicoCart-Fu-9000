@@ -10,7 +10,7 @@
 #include "visart.h"
 #include "ear.h"
 
-enum { VIS_EQ, VIS_FLOW, VIS_TOAST, VIS_SCOPE, VIS_AVM, VIS_SIX, VIS_WARP, VIS_WORKS, VIS_LAVA, VIS_SPACE, VIS_DEMO, VIS_SNOW, VIS_NONE, VIS_N };	// fire's order
+enum { VIS_EQ, VIS_FLOW, VIS_TOAST, VIS_SCOPE, VIS_AVM, VIS_SIX, VIS_WARP, VIS_WORKS, VIS_LAVA, VIS_SPACE, VIS_DEMO, VIS_SNOW, VIS_DANCE, VIS_FINE, VIS_NONE, VIS_N };	// fire's order
 typedef struct { uint32_t col[80]; uint8_t wheel[256]; uint16_t t1, t2, t3, w, a, b; } flow_t;
 typedef struct { uint8_t tx[80]; int16_t e[2], size[2]; uint16_t beat, most; uint8_t hue[2], wait[2], shape, nh, nv; } avm_t;
 typedef struct { uint16_t row[8], beat, score; uint8_t x0, y0, x1, y1, c, r, bx, by, age, pad, fill; } six_t;	// (row: a bit a brick, 15)
@@ -26,6 +26,7 @@ typedef struct {
 	union {
 		flow_t flow;
 		uint32_t way;				// the toasters', 1/64 pixels; the stars', the space's, the demo's
+		struct { uint32_t way; uint8_t d, turn; } dance;	// the dance floor's: its way, the dance, the count that ends it
 		struct { int8_t old[MU_V][80]; uint8_t gain; } scope;		// (old: the field before's last)
 		avm_t avm;
 		six_t six;
@@ -220,26 +221,42 @@ static void toast(void)
 	}
 }
 
+// an NTSC colour for this machine's GTIA
+static uint8_t hue(int c) { return cv.mach & VID_M_NTSC_GTIA || !(c & 15) ? c : (c & 0xF0) | vis_hue_pal[c & 15]; }
 static void dot(int x, int y, int l)
 {
 	uint8_t *d = (uint8_t *)mu_row(y) + (x >> 1);
 	*d = x & 1 ? (*d & 0xF0) | l : (*d & 15) | l << 4;
 }
+// Voice i's points from where they rise steepest through their middle on, 80 and 2 more, one before them too; w: room for them. *sum: the middle
+static const int8_t *trace(int i, int8_t *w, int *sum)
+{
+	int half = cv.k >> 1, m = 0, at = 0, up = 0;
+	memcpy(w + 1, v->u.scope.old[i], 80), memcpy(w + 81, mu.wave[i], half), memcpy(v->u.scope.old[i], w + 1 + half, 80);
+	w[0] = w[1], w += 81;
+	for (int k = 0; k < half; k++)
+		m += w[k];
+	*sum = m /= half;
+	for (int k = 1; k < half; k++)
+		if (w[k - 81] < m && w[k - 80] >= m && w[k - 80] - w[k - 81] > up)
+			up = w[k - 80] - w[k - 81], at = k - 1;
+	return w - 80 + at;
+}
+// the loudest voice fills 3/4 of its lane; the gain is slow to grow: with 8 voices cut in and out together the lanes flashed
+static void gain(int most)
+{
+	int want = most < 24 ? 255 : 6000 / most, g = v->u.scope.gain;
+	v->u.scope.gain += want < g ? (want - g - 3) / 4 : want > g && v->e.n & 1;
+}
 // 4: a scope a voice, each in a lane of its own, held still at the steepest way up through its middle. Its colours are its own too: 15 hues go round,
 // one on every 16 fields, and each voice has its share of them, spread from its middle line outwards. No line, no mark stands: a silent voice is faint
 static void scope(void)
 {
-	int nv = mu.voices, h = mu.rows / nv, mid = h >> 1, share = 15 / nv - 1, most = 0, half = cv.k >> 1, g = v->u.scope.gain;
+	int nv = mu.voices, h = mu.rows / nv, mid = h >> 1, share = 15 / nv - 1, most = 0, g = v->u.scope.gain;
 	for (int i = 0; i < nv; i++) {
-		int8_t w[80 + MU_POINTS];
-		memcpy(w, v->u.scope.old[i], 80), memcpy(w + 80, mu.wave[i], half), memcpy(v->u.scope.old[i], w + half, 80);
-		int sum = 0, at = 0, up = 0;
-		for (int k = 80; k < 80 + half; k++)
-			sum += w[k];
-		sum /= half;
-		for (int k = 1; k < half; k++)
-			if (w[k - 1] < sum && w[k] >= sum && w[k] - w[k - 1] > up)
-				up = w[k] - w[k - 1], at = k - 1;
+		int8_t w[81 + MU_POINTS];
+		int sum;
+		const int8_t *t = trace(i, w, &sum);
 		int y0 = i * h, c = (v->e.n >> 4) + i * 15 / nv, lit = mu.vol[i] > 10 ? 15 : 5 + mu.vol[i];
 		for (int y = 0; y < h; y++) {
 			int k = (c + (y < mid ? mid - y : y - mid) * share / mid) % 15;
@@ -248,7 +265,7 @@ static void scope(void)
 		}
 		memset(mu_row(y0), 0, h * 40);
 		for (int x = 0, last = 0; x < 80; x++) {	// the trace, joined up, with a glow of 3 lines on both sides, and filled to its middle
-			int s = w[at + x] - sum;
+			int s = t[x] - sum;
 			if (s > most) most = s;
 			if (-s > most) most = -s;
 			s = mid - (s * g * h * 3 >> 16);
@@ -266,9 +283,38 @@ static void scope(void)
 	}
 	for (int y = nv * h; y < mu.rows; y++)
 		put0(y);
-	// the loudest voice fills 3/4 of its lane; the gain is slow to grow, the glow faint: with 8 voices cut in and out together the lanes flashed
-	int want = most < 24 ? 255 : 6000 / most;
-	v->u.scope.gain += want < g ? (want - g - 3) / 4 : want > g && v->e.n & 1;
+	gain(most);
+}
+
+// The scopes again, in one slow colour and 160 fine dots: between two points a curve. As on a glass tube a jump is dim, where
+// the beam is quick; the peaks are brighter, the loudest white
+static void fine(void)
+{
+	int nv = mu.voices, h = mu.rows / nv, mid = h >> 1, most = 0, g = v->u.scope.gain, c = hue(1 + ((v->e.n >> 6) + 2 * v->col) % 15) << 4;
+	memset(mu_row(0), 0xFF, mu.rows * 40);
+	for (int y = 0; y < mu.rows; y++) {
+		int up = y % h - mid;
+		mu_line[y] = MU_FINE(c | ((8 + (up < 0 ? -up : up) * 6 / mid) & 14), c | 4);
+	}
+	for (int i = 0; i < nv; i++) {
+		int8_t w[81 + MU_POINTS];
+		int sum, last = 0;
+		const int8_t *t = trace(i, w, &sum);
+		for (int x = 0; x < 160; x++) {
+			const int8_t *p = t + (x >> 1);
+			int s = (x & 1 ? 9 * (p[0] + p[1]) - p[-1] - p[2] : 16 * p[0]) - 16 * sum, a = (s < 0 ? -s : s) >> 4;
+			if (a > most) most = a;
+			s = mid - (s * g / 16 * h * 3 >> 16);
+			s = s < 2 ? 2 : s > h - 3 ? h - 3 : s;
+			if (!x) last = s;
+			int lo = s < last ? s : last, hi = s < last ? last : s, beam = mu.vol[i] <= 10 || hi - lo > h / 4 ? 1 : a * g > 5400 ? 2 : 0, bit = 6 - 2 * (x & 3);
+			uint8_t *d = (uint8_t *)mu_row(i * h + lo - 1) + (x >> 2);
+			for (int y = lo - 1; y <= hi + 1; y++, d += 40)		// (a line of glow over and under it)
+				*d = (*d & ~(3 << bit)) | (y < lo || y > hi ? 1 : beam) << bit;
+			last = s;
+		}
+	}
+	gain(most);
 }
 
 // 5: after the Atari Video Music (C240, 1977; US 4,081,829): two diamonds, the left and the right channel's, each as large as its channel is
@@ -681,12 +727,14 @@ void vis_colour(int dir)
 }
 const char *vis_name(int colour)
 {
-	static const char s[VIS_N + PAL_N][11] = {"Equalizer", "Flow", "Toasters", "Scopes", "Diamonds", "Surprise", "Warp", "Fireworks", "Lava lamp", "Deep space", "Cracktro", "Snow", "Nothing", "Atari", "Rainbow", "Fire", "Ice", "C64", "Glow", "Grey"};
+	static const char s[VIS_N + PAL_N][12] = {"Equalizer", "Flow", "Toasters", "Scopes", "Diamonds", "Surprise", "Warp", "Fireworks", "Lava lamp", "Deep space", "Cracktro", "Snow", "Dance floor", "Fine scopes", "Nothing", "Atari", "Rainbow", "Fire", "Ice", "C64", "Glow", "Grey"};
 	return s[colour ? VIS_N + v->col : v->pic];
 }
-void vis_open(void)
+unsigned vis_look(void) { return v->col << 8 | v->pic; }
+void vis_open(unsigned look)
 {
 	memset(mu.vis, 0, sizeof mu.vis);
+	v->pic = (look & 255) % VIS_N, v->col = (look >> 8 & 255) % PAL_N;
 	memset(v->e.ring, 30, sizeof v->e.ring);
 	v->e.ref = 260, v->e.per = 120, v->seed = 1, v->hue = 4;
 	newpal(), v->wipe = WIPED;
@@ -707,6 +755,7 @@ static void hear(void)			// a field's start: the bands, the beat, the palette's 
 	else if (v->col == PAL_GLOW && !(e->beats & 7) && e->ph < 4000 && v->wipe == WIPED)
 		v->hue = v->hue % 15 + 1, newpal();
 }
+#include "dance.h"
 // The equalizer: 7 sliders, the one in hand the brightest, a black edge round each, over the 15 bands and their peaks, dimmed. 8 lines a step of 2 dB
 void vis_eq(void)
 {
@@ -757,6 +806,8 @@ void vis_frame(void)
 	case VIS_SPACE: space(); break;
 	case VIS_DEMO: demo(); break;
 	case VIS_SNOW: snow(); break;
+	case VIS_DANCE: dance(); break;
+	case VIS_FINE: fine(); break;
 	case VIS_NONE: black(); break;
 	}
 	if (mu.roll)

@@ -55,6 +55,7 @@
 // n bytes of the file from offset off into buf: the bytes read (fewer only
 // at the file's end), or < 0 for an error
 typedef int (*rdr_read_fn)(void *ctx, uint32_t off, uint8_t *buf, uint32_t n);
+int rd_file_read(void *ctx, uint32_t off, uint8_t *buf, uint32_t n);	// that for a FatFs FIL (atari_cart.c)
 
 typedef struct {
 	rdr_read_fn read;

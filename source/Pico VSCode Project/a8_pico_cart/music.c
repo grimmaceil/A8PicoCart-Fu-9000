@@ -7,16 +7,13 @@
 #include <strings.h>
 
 #include "atari_cart.h"
-#include "ff.h"
 #include "flash_fs.h"
-#include "menu_names.h"
-#include "music.h"
+#include "list.h"
 #include "font8.h"
 
 mu_t __attribute__((section(".mu_state"))) mu;						// (memmap_custom.ld: AR_NES_HEAP)
 uint16_t __attribute__((section(".mu_list"))) mu_list[MU_SECTORS];	// (AR_CV_SEC)
 extern FILINFO fno;			// atari_cart.c's: in the arena's last bytes, a core's while one plays, free between two
-int is_valid_file(char *filename);
 mus_set_t mus_set;			// (.bss, not the arena: it outlives the session)
 
 // The cores, and the names that are theirs. AMI: an Amiga's file, whose format may stand first ("mod.echoing"). Names are long ones, or as the
@@ -144,18 +141,31 @@ const char *mus_open(void)
 	return m;
 }
 
-// The next (dir 1) or previous (-1) tune of mu.path's folder in the menu's order (the shown name, A-Z in any case; names that show the same:
-// their 8.3 names), round its ends, into mu.path. One pass (mus_entry) finds this one's shown name, one the nearest beyond it and, for the
-// way round, the first of all from the other end. 132 sector reads for 300 files, about 8 ms
-typedef struct { char show[MENU_NAME_WIDTH + 1], alt[13]; } mus_name_t;
-static int mus_before(const mus_name_t *a, const mus_name_t *b)
+// A folder's next entry as the menu shows it: folders, the files it knows, tunes. The order: folders first, the shown name, A-Z in any case, names
+// that show the same by their 8.3 ones
+bool mus_next(DIR *d, FILINFO *f, mus_name_t *e)
 {
-	int c = strcasecmp(a->show, b->show);
+	while (f_readdir(d, f) == FR_OK && f->fname[0]) {
+		e->file = !(f->fattrib & AM_DIR);
+		if (f->fattrib & (AM_HID | AM_SYS) || (e->file && !is_valid_file(f->fname) && !is_music_file(f->fname)))
+			continue;
+		menu_short_name(f->fname, e->show), strcpy(e->alt, f->altname[0] ? f->altname : f->fname);
+		return true;
+	}
+	f_closedir(d);
+	return false;
+}
+int mus_before(const mus_name_t *a, const mus_name_t *b)
+{
+	int c = a->file - b->file;
+	c = c ? c : strcasecmp(a->show, b->show);
 	return c ? c : strcasecmp(a->alt, b->alt);
 }
+// The next (dir 1) or previous (-1) tune of mu.path's folder, round its ends, into mu.path. One pass (mus_entry) finds this one's shown name, one the
+// nearest beyond it and, for the way round, the first of all from the other end. 132 sector reads for 300 files, about 8 ms
 static void mus_step(int dir)
 {
-	mus_name_t me, near, far, f;
+	mus_name_t me = {.file = 1}, near, far, f;
 	DIR d;
 	char *base = strrchr(mu.path, '/');
 	near.alt[0] = far.alt[0] = 0;
@@ -164,17 +174,14 @@ static void mus_step(int dir)
 	*base = 0;
 	f_opendir(&d, mu.path);
 	*base = '/';
-	while (f_readdir(&d, &fno) == FR_OK && fno.fname[0]) {
-		if (fno.fattrib & (AM_DIR | AM_HID | AM_SYS) || !is_music_file(fno.fname))
+	while (mus_next(&d, &fno, &f)) {
+		if (!f.file || !is_music_file(fno.fname))
 			continue;
-		menu_short_name(fno.fname, f.show);
-		strcpy(f.alt, fno.altname[0] ? fno.altname : fno.fname);
 		if (dir * mus_before(&f, &me) > 0 && (!near.alt[0] || dir * mus_before(&f, &near) < 0))
 			near = f;
 		if (!far.alt[0] || dir * mus_before(&f, &far) < 0)
 			far = f;
 	}
-	f_closedir(&d);
 	strcpy(base + 1, near.alt[0] ? near.alt : far.alt);
 }
 
@@ -299,7 +306,7 @@ static char *mus_num(char *p, unsigned v)		// v's digits, the last at p; the pla
 }
 
 // w characters of s, then spaces, at line y from column c of the 36 (the OS's left margin before them) on; on: inverse, and the line above with them
-static void put(int y, int c, int w, const char *s, bool on)
+void mu_put(int y, int c, int w, const char *s, bool on)
 {
 	uint8_t *q = (uint8_t *)mu_row(y) + 2 + c, x = -on;
 	for (; w--; q++) {
@@ -309,13 +316,13 @@ static void put(int y, int c, int w, const char *s, bool on)
 			q[40 * i] = font8[k < 0 ? 0 : k][i] ^ x;
 	}
 }
-static const char *walk(const char *s)			// s from where a line of 36 shows it now: longer ones walk, 8 characters a second, and wait at both ends
+const char *mu_walk(const char *s)			// s from where a line of 36 shows it now: longer ones walk, 8 characters a second, and wait at both ends
 {
 	int n = strlen(s) - 36, k;
 	n = n < 0 ? 0 : n, k = (mu.tick >> 3) % (n + 24) - 12;
 	return s + (k < 0 ? 0 : k > n ? n : k);
 }
-static char *mus_time(char *p, unsigned s)		// 1:05, its last digit at p; the place before it
+char *mus_time(char *p, unsigned s)		// 1:05, its last digit at p; the place before it
 {
 	*p-- = '0' + s % 10, s /= 10;
 	*p-- = '0' + s % 6, s /= 6;
@@ -335,12 +342,12 @@ static void mus_panel(void)
 	memset(mu_row(y), 0, MU_PANEL * 40);
 	for (int i = y; i < MU_ROWS; i++)
 		mu_line[i] = MU_TEXT;
-	put(++y + 9, 0, 36, walk(mu.title), 0), put(y + 18, 0, 36, walk(mu.author), 0), put(y + 27, 0, 15, mu.kind, 0);
+	mu_put(++y + 9, 0, 36, mu_walk(mu.title), 0), mu_put(y + 18, 0, 36, mu_walk(mu.author), 0), mu_put(y + 27, 0, 15, mu.kind, 0);
 	for (int i = 0; i < K_N; i++) {
 		char t[24] = "", *p = t + 10;
 		const char *s = t;
 		if (i == K_TRACK)
-			s = walk(mu.name);
+			s = mu_walk(mu.name);
 		else if (i == K_TIME) {
 			memset(t, ' ', 11);
 			if (mu.len && mu.len != 0xFFFF && !mus_set.loop)
@@ -356,12 +363,12 @@ static void mus_panel(void)
 			} else
 				strcpy(p, i == K_HIGH ? high_name[mus_set.high] : i == K_LOW ? low_name[mus_set.low] : i >= K_PIC ? vis_name(i == K_COL) : (i == K_EQ ? mus_set.on : mus_set.loop) ? "On" : "Off");
 		}
-		put(y + 9 * it[i].row, it[i].col, it[i].w, s, i == mu.sel && !mu.page);
+		mu_put(y + 9 * it[i].row, it[i].col, it[i].w, s, i == mu.sel && !mu.page);
 	}
 	if (!mu.page)
 		return;
 	for (int i = 0; i < MU_BANDS; i++)
-		put(y - 14, 5 * i + !hz[i][2], strlen(hz[i]), hz[i], i == mu.band);
+		mu_put(y - 14, 5 * i + !hz[i][2], strlen(hz[i]), hz[i], i == mu.band);
 	for (int i = y - 15; i < y - 5; i++)
 		mu_line[i] = MU_TEXT;
 	char t[8] = "", *p = t;
@@ -369,8 +376,8 @@ static void mus_panel(void)
 	if (d)
 		*p++ = d < 0 ? '-' : '+';
 	d = d < 0 ? -d : d, mus_num(p + (d > 9), d);
-	put(y + 36, 0, 3, hz[mu.band], 0), put(y + 36, 4, 2, "Hz", 0), put(y + 36, 9, 3, t, 0), put(y + 36, 13, 2, "dB", 0);
-	put(y + 45, 0, 36, "Left, right: band   Up, down: level", 0), put(y + 54, 0, 36, "Fire: done", 0);
+	mu_put(y + 36, 0, 3, hz[mu.band], 0), mu_put(y + 36, 4, 2, "Hz", 0), mu_put(y + 36, 9, 3, t, 0), mu_put(y + 36, 13, 2, "dB", 0);
+	mu_put(y + 45, 0, 36, "Left, right: band   Up, down: level", 0), mu_put(y + 54, 0, 36, "Fire: done", 0);
 }
 
 // One field to the Atari: live, the tune's next; else silence, gone down to over the first, and the first live one comes up from it: the level's rest is
@@ -382,9 +389,19 @@ static int mus_field(bool live)
 	else
 		memset(mu.note, 0, sizeof mu.note), memset(mu.wave, 0, sizeof mu.wave), mu.beat &= MU_BEATS, memset(cv.snd[0], 30, mu.lines), cv.k = mu.lines;
 	mus_voices(), mu.tick++;
-	mu.page && mu.rows < MU_ROWS ? vis_eq() : vis_frame();
-	if (mu.rows < MU_ROWS)
-		mus_panel();
+	if (mu.page > 1 && mu.rows < MU_ROWS)
+		lst_field();
+	else {
+		mu.page && mu.rows < MU_ROWS ? vis_eq() : vis_frame();
+		if (mu.rows < MU_ROWS)
+			mus_panel();
+	}
+	uint8_t *d = (uint8_t *)cv.top + NES_DL_AT + 3;		// each line's ANTIC mode: E for a fine one, else F (lines 0 and 102 have an address)
+	for (int y = 0; y < MU_ROWS; y++, d++) {
+		*d = (*d & 0x40) | (mu_line[y] & 1u << 12 ? 0x0E : 0x0F);
+		if (!y || y == 102)
+			d += 2;
+	}
 	if (live && !mu.on)
 		vid_fade_in(cv.snd[0], mu.lines);
 	else if (!live && mu.on)
@@ -407,9 +424,12 @@ void mus_main(void)
 	bool pal = cv.mach & VID_M_PAL_ANTIC;
 	mu.lines = pal ? VID_LINES_PAL : VID_LINES_NTSC, mu.rate = pal ? 15557 : 15700, mu.fps = pal ? 50 : 60;
 	cv.y0 = 24, cv.ny = 192, cv.own = 1, mu.on = 1;
-	vis_open(), mus_filters();
+	vis_open(0), mus_filters();
 	for (core_song(); ; ) {
-		bool asleep = mu.idle >= 10 * mu.fps, live = !mu.hold;
+		int wait = mu.page > 1 ? 60 : 10;		// (seconds to the screen saver: a list is read)
+		bool asleep = mu.idle >= wait * mu.fps, live = mu.core && !mu.hold;		// (no core: a picked file was refused)
+		if (asleep && mu.page > 1 && mu.idle == wait * mu.fps)		// over the list, a picture by chance
+			vis_open(mu.tick * 40503u >> 3);
 		mu.rows = asleep ? MU_ROWS : MU_ROWS - MU_PANEL;
 		if (mu.seek && !(mu.held & 0x30)) {		// left and right let go: back is the tune from its start, on two of its seconds a field, unheard; the
 			live = 0;							// last of them whole, for voices that sound on
@@ -435,29 +455,39 @@ void mus_main(void)
 		else if (mu.rep == 36)
 			mu.rep = 35;
 		if (asleep) {
-			if (down & 1)
+			bool next = down & 1 && mu.page < 2;		// (the list's: any key only wakes)
+			if (next)
 				vis_next(1);
-			if (down & ~1 || (k != 0xFF && !(down & 1)))
+			if (next ? down & ~1 : down || k != 0xFF) {
 				mu.idle = mu.roll = 0, mu.rep = 255;
-			else if (++mu.idle == 610 * mu.fps)		// ten minutes on: a line up every half second
+				if (mu.page > 1)
+					lst_open();
+			} else if (++mu.idle == (wait + 600) * mu.fps)		// ten minutes on: a line up every half second
 				mu.idle -= mu.fps / 2, mu.roll = (mu.roll + 1) % MU_ROWS;
 			down = 0, k = 0xFF;
 		} else
 			mu.idle = now || k != 0xFF ? 0 : mu.idle + 1;
 		int lr = (down >> 4 & 1) - (down >> 5 & 1), ud = (down >> 6 & 1) - (down >> 7);
-		if (k == 0x12) vis_colour(1);		// C
+		bool pick = 0;						// lst_at's tune
+		if (k == 0x12 && mu.page < 2) vis_colour(1);		// C
 		if (k == 0x0A) mu.hold ^= 1;		// P
-		if (mu.page) {
+		if (mu.page > 1) {
+			int to = lst_key(down, k);
+			pick = to == 1;
+			if (to == 2) {					// out: once fire is up (held at the menu's start it asks for a new drive), a last field, down to silence
+				while (cv.pad & 1)
+					if (mus_field(0))
+						return;
+				cv.own = 2, mus_field(0);
+				return;
+			}
+		} else if (mu.page) {
 			mu.band = (mu.band + MU_BANDS + lr) % MU_BANDS;
 			int e = mus_set.eq[mu.band] + ud;
 			if (ud && e >= -6 && e <= 6)
 				mus_set.eq[mu.band] = e, mus_filters();
 			mu.page = !(down & 1) && k != 0x1C;
 		} else {
-			if (k == 0x1C) {				// ESC: a last field, down to silence
-				cv.own = 2, mus_field(0);
-				return;
-			}
 			if (ud)
 				do
 					mu.sel = (mu.sel + K_N - ud) % K_N;
@@ -484,10 +514,14 @@ void mus_main(void)
 				else
 					vis_next(1);
 			}
+			if (k == 0x1C)					// ESC: the list, on this tune, which goes on
+				mu.look = vis_look(), mu.page = 2, strcpy(lst_at, mu.path), lst_open();
 		}
 		// The end: the file's next, after its last the folder's; looping, only a tune that fell silent begins again. A tune gets 3 seconds at least
 		// (a file of short sounds would run through the folder)
-		if (mus_set.loop) {
+		if (!mu.core)
+			;
+		else if (mus_set.loop) {
 			if (mu.quiet >= (mu.end ? mu.fps / 4 : 3 * mu.fps))
 				core_song();
 		} else if ((mu.end && mu.sec > 2) || mu.quiet >= 3 * mu.fps || mu.sec >= (mu.len ? mu.len : 180)) {
@@ -496,19 +530,29 @@ void mus_main(void)
 			else
 				dir = 1;
 		}
-		if (!dir && !step)
+		if (!dir && !step && !pick)
 			continue;
 		mu.seek = 0;
 		if (mus_field(0) || mus_field(0))
 			return;
-		if (dir) {
+		if (pick) {
+			strcpy(mu.path, lst_at);
+			const char *m = mus_open();
+			if (m)
+				mu.core = 0, strcpy(mu.title, m), lst_new();
+			else
+				mu.page = 0, vis_open(mu.look);
+		} else if (dir) {
 			do			// (a refused file: the one after it; this one, which played, at the latest)
 				mus_step(dir);
 			while (mus_open());
 			if (mu.songs < 2 && mu.sel == K_TUNE)
 				mu.sel = K_TRACK;
+			if (mu.page > 1)
+				lst_new();
 		} else
 			mu.song = (mu.song + step + mu.songs) % mu.songs, mu.peak = 0;
-		core_song();
+		if (mu.core)
+			core_song();
 	}
 }

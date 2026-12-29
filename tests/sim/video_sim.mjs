@@ -222,7 +222,7 @@ const PADS = { ...Object.fromEntries(STICK.map((k, i) => [k, i < 4 ? [0x10 << i,
 const PORT = { up: 0, down: 1, left: 2, right: 3, fire: 4, shift: 5, joy2: 5, up2: 6, down2: 7, left2: 8, right2: 9, fire2: 10, space: 11, joy2b: 11, select: 12 };
 const JOY = KEY.startsWith('joy') ? 1 << +(KEY[4] === 'b') : 0;	// key=joy*: a Joy2B+ in that port (bit p) from the start
 if (!(KEY in PADS || KEY in KB)) fatal(`key=${KEY}?`);
-const ESC_AT = KEY === 'esc' ? KEY_AT : KEY_AT + KEY_FRAMES, PAUSE = +opt('pause', -1);	// (a console's: ESC ends it, after any other key)
+const LIST_AT = KEY === 'esc' ? KEY_AT : KEY_AT + KEY_FRAMES, ESC_AT = LIST_AT + 9 * MUS, PAUSE = +opt('pause', -1);	// (a console's: ESC ends it, after any other key; a tune's: the list, and 9 fields on the end)
 const KEYS = opt('keys', '').split(',').filter((k) => k).map((k) => k.split(':'));	// (keys=: more presses, 2 frames each)
 if (NES && !HOST && !CVH) fatal(`a console's run compares pictures: host=${MUS ? "FILE, tests/music/run.sh's OUT" : CV ? "DIR, tests/cores/run.sh's OUTDIR" : 'fNNN-a.pgm'}`);
 const XL = opts.includes('xl'), RST = opt('reset', '') && [...opt('reset').split(':').map(Number), 0, 0].slice(0, 3), HOLD = +opt('hold', 150);
@@ -483,7 +483,7 @@ const keyDown = (k) => {
 const setKeys = () => {		// every key up, then those down this frame: KEY; a console's ESC (ESC_AT), P (pause=) and keys='s
 	consol = 7; skstat = 0xff; trig0 = trig1 = 1; porta = 0xff; jdown = 0;
 	if (frames >= KEY_AT && frames < KEY_AT + KEY_FRAMES) keyDown(KEY);
-	if (NES && frames >= ESC_AT && frames < ESC_AT + KEY_FRAMES) keyDown('esc');
+	for (const f of [LIST_AT, ESC_AT]) if (NES && frames >= f && frames < f + KEY_FRAMES) keyDown('esc');
 	for (const [f, k] of KEYS) if (frames >= +f && frames < +f + 2) keyDown(k);
 	if (PAUSE >= 0 && ((frames >= PAUSE && frames < PAUSE + 4) || (frames >= PAUSE + 7 && frames < PAUSE + 9))) keyDown('p');
 };
@@ -562,7 +562,7 @@ const cvField = (f) => {
 	if (again(f)) h.snd = sndWas.map((s) => s.map((_, k) => Math.floor(s[LN - 1] * (LN - 1 - k) / (LN - 1))));
 	else if (!f || again(f - 1)) h.snd = h.snd.map((s) => s.map((v, k) => Math.floor(v * k / (LN - 1))));
 	cvRows.add(`${h.y0 + 8}-${h.y0 + 7 + h.ny}`);
-	return { h, g: nAt[f], dl: MUS ? NDL : dlOf(h.y0, h.ny, 14) };
+	return { h, g: nAt[f], dl: MUS ? NDL.map((b, i) => ((b & 15) !== 15 ? b : b & 0x40 | (h.col(i < 4 ? 0 : i - 5 - 2 * (i > 107)) >> 12 & 1 ? 14 : 15))) : dlOf(h.y0, h.ny, 14) };
 };
 let hush = 0, odd = 0, oddN = 0;		// (a tune: a change's silent field shown again, so often; odd's: 1 from the start on a bottom slot, 2 from the resync to line 0; its lines)
 const nesField = (seq) => {
@@ -664,7 +664,7 @@ const chip = new Uint8Array(0x300), pfb = new Uint8Array(LB), cvRows = new Set()
 // what cplayer sets once: four black players in front, quad width, over the borders; no missile, no GTIA mode. (The Game Boy's white is a field's: the pixels say it)
 // (a tune's PRIOR is a line's; its text COLPF1 on COLPF2)
 const ONCE = Object.entries({ 0: 16, 1: 208, 2: 16, 3: 208, 8: 255, 9: 255, 10: 255, 11: 255, 13: 255, 14: 255, 15: 255, 16: 255, 17: 0, 18: 0, 19: 0, 20: 0, 21: 0, ...(MUS ? { 23: 14, 24: 0 } : { 27: 1 }) });
-let pfc = 0, cf = null, cvLit = 0;		// this line's bytes so far; the pixels compared that aren't black
+let pfc = 0, cf = null, cvLit = 0, topWas = 0;		// this line's bytes so far; the pixels compared that aren't black
 const cvLine = () => {
 	if (line < LN - 1) cf = field();
 	if (odd === 1 || (odd && line)) {
@@ -675,9 +675,11 @@ const cvLine = () => {
 	odd = 0;
 	const { f, g, h } = cf, y = line - 8 - h.y0, on = y >= 0 && y < h.ny, col = [0x1a, 0x16, 0x17, 0x18].map((r) => chip[r]);
 	if (pfc !== (on ? LB : 0)) err(`field ${f}, line ${line}: ANTIC fetched ${pfc} bytes, want ${on ? LB : 0}`);
-	if (MUS) {		// (a blank line's 0 and 0; but before a start's first step, in line 0, PRIOR is rinit's $01)
-		const w = on ? h.col(y) : !line && afterStart ? 0x100 : 0;
+	if (MUS) {		// (a blank line's: line 0's second colour, with nothing there to see it, and 0; in line 0 the field's before: its last 11 lines write no PRIOR; before a start's first step rinit's $01)
+		const top = h.col(0) >>> 24 << 8, w = on ? h.col(y) : line ? top : afterStart ? 0x100 : topWas;
+		if (line) topWas = top;
 		for (const [n, r, k] of [['PRIOR', 0x1b, 8], ['COLBK', 0x1a, 16]]) if (chip[r] !== (w >> k & 255)) err(`field ${f}, line ${line}: ${n} is $${chip[r].toString(16)}, the harness's frame ${g} has $${(w >> k & 255).toString(16)}`);
+		if (on && h.col(y) >> 12 & 1 && chip[0x16] !== h.col(0) >>> 24) err(`field ${f}, line ${line}: COLPF0 is $${chip[0x16].toString(16)}, the harness's frame ${g} has $${(h.col(0) >>> 24).toString(16)}`);
 		for (let x = 0; on && x < LB; x++) {
 			const w = h.px[y * LB + x];
 			if (w) cvLit++;
@@ -750,7 +752,7 @@ const anticDone = (c) => {		// its byte is in
 		const m = b & 15;
 		if (m === 0) aBlank = (b >> 4) & 7;
 		else if (m === 1) { if (b !== 0x41) err(`display list: $${b.toString(16)}`); aAddr = aJvb = true; }
-		else if (m === (CV && !MUS ? 14 : 15) || (m === 2 && dlStart !== VP.VP_DLIST)) { aH = m === 2 ? 8 : 1; if (b & 0x40) aAddr = true; else pfLine(); }		// (2: the OS's screen)
+		else if (m === (CV && !MUS ? 14 : 15) || (MUS && m === 14) || (m === 2 && dlStart !== VP.VP_DLIST)) { aH = m === 2 ? 8 : 1; if (b & 0x40) aAddr = true; else pfLine(); }		// (2: the OS's screen)
 		else { err(`display list: $${b.toString(16)}`); aOn = false; }
 	} else if (c.kind === 'dx') {
 		dlp++;
@@ -801,8 +803,8 @@ function settle() {		// the last cycle's result: the CPU gets its byte, its writ
 		const a = c.addr, v = c.data;
 		if (CV && a >= 0xd000 && a < 0xd300) {
 			chip[a - 0xd000] = v;
-			// (the Game Boy's white, COLPF2, comes in the lines without a picture: no byte fetched, it shows nowhere there)
-			if (a >= (MUS ? 0xd000 : 0xd016) && a <= (MUS ? 0xd01f : 0xd01a) && running && c.col >= 24 && c.col < 104 && (CV !== 'GP' || a !== 0xd018 || pfc)) err(`$${a.toString(16)} written mid-line ${c.line} at cycle ${c.col}`);
+			// (the Game Boy's white, COLPF2, and the fine lines' COLPF0 of the music come in the lines without a picture: no byte fetched, they show nowhere there)
+			if (a >= (MUS ? 0xd000 : 0xd016) && a <= (MUS ? 0xd01f : 0xd01a) && running && c.col >= 24 && c.col < 104 && (pfc || a !== (MUS ? 0xd016 : CV === 'GP' ? 0xd018 : 0))) err(`$${a.toString(16)} written mid-line ${c.line} at cycle ${c.col}`);
 		}
 		if (c.region === 'cctl') {
 			if (vid && !btn.state) { wrEnd = (c.k + 1) * T; wk = { k: c.k, r: a & 0xff }; coreWrite(a & 0xff, v, c); }

@@ -46,7 +46,9 @@
 ;  - PRIOR once and for all ($01: players in front, no GTIA mode).
 ;  - on the Game Boy COLPF2, its white, a field's: step takes it in each blank
 ;    line at the field's end and in line 0, from the record's +0, whose own
-;    place (COLPF0) shows nothing there. (rinit's $0E is never seen.)
+;    place (COLPF0) shows nothing there. (rinit's $0E is never seen.) Music's
+;    COLPF0 the same way: its lines of 160 pixels (mode E: the cart changes the
+;    list below, a line's byte) take it, COLBK, white and black.
 ;  - POTGO in line 0, not LN-1.
 ; The rest is nplayer's, with its reasons there: the loader, the sign-in page
 ; (WAIT: no field yet; 'A8PC' for the menu's reboot stub), a field in two of
@@ -72,9 +74,11 @@ COLPF2	= $D018
 	.if MUS			; music: the line's GTIA mode and its colour, as vplayer
 REG0	= PRIOR
 REG1	= COLBK
+FIELDC	= COLPF0	; (its fine lines' second colour)
 	.else
 REG0	= COLPF0
 REG1	= COLPF1
+FIELDC	= COLPF2	; (the Game Boy's white)
 	.endif
 	.if GB
 REG2	= AUDC1
@@ -183,9 +187,9 @@ step	ldy VID_LINE+2
 	sta REG4
 	lda VID_LINE+5
 	sta REG5
-	.if GB && !MUS
+	.if GB
 	lda VID_LINE
-	sta COLPF2
+	sta FIELDC
 	.endif
 	rts
 l2r

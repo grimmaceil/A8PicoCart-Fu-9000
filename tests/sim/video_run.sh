@@ -172,6 +172,8 @@ cvruns() {
 	$1 tune1.mod 38 "8:p=80 10:p=0 12:p=80 14:p=0 16:p=10 18:p=0 25:p=20 27:p=0 33:p=1 36:p=0" machine=pal key=fire fields=30 keys=5:down,9:down,13:right,22:left		# (over the time to Tune: the file's second song and back)
 	$1 tune1.mod 64 "8:p=40 10:p=0 12:p=40 14:p=0 16:p=40 18:p=0 20:p=10 22:p=0 24:p=40 26:p=0 28:p=10 30:p=0 32:p=40 34:p=0 36:k=21 40:p=40 42:p=0 44:p=10 46:p=0 48:p=80 50:p=0 52:p=1 55:p=0" machine=ntsc key=fire fields=49 keys=5:up,9:up,13:up,17:right,21:up,25:right,29:up,33:space,37:up,41:right,45:down		# (the low and the high pass, the equalizer: two bands, and back)
 	$1 tune1.mod 34 "8:p=80 10:p=0 12:p=10 14:p=0" machine=ntsc key=esc fields=24 keys=5:down,9:right		# (the time: 10 seconds on)
+	$1 tune1.mod 36 "8:p=40 10:p=0 12:p=40 14:p=0 16:p=20 18:p=0 20:p=20 22:p=0 24:p=20 26:p=0" machine=ntsc key=esc fields=26 keys=5:up,9:up,13:left,17:left,21:left		# (from the first picture back: nothing, the fine scopes in mode E, the dance floor)
+	$1 tune1.mod 82 "8:k=1C 21:p=10 23:p=0 27:p=1 29:p=0 35:p=10 37:p=0 41:k=1C 55:p=40 57:p=0 61:p=1 63:p=0" machine=ntsc key=esc fields=76 keys=5:esc,18:right,24:fire,32:right,38:esc,52:up,58:fire		# (the list with the tune going on: its last entry, a text, read and left; the tune over it, of the other overlay)
 	$1 tuneE.mp3 34 "8:p=80 10:p=0 12:p=10 14:p=0" machine=pal xl key=esc fields=24 keys=5:down,9:right
 	$1 tune1.mod 34 "11:p=20 13:p=0 29:k=21" machine=ntsc gtia=pal xl key=space fields=26 keys=8:left		# (round the folder's end: tune4.psid, the other overlay)
 	$1 tune3.ahx 32 "8:k=12 12:p=10 14:p=0 27:p=1 30:p=0" machine=pal xl key=fire fields=24 keys=5:c,9:right		# (alone in its folder: itself again)
@@ -216,8 +218,8 @@ cvmk() {
 	case "$NB" in tune*)		# (tune1.mod's folder: a refused file and a text too; H the harness's records, a file)
 		F=("$R"); case $NB in tune1.mod) F=("$IMGS"/cv/{tune1.mod,tune1b.mod,tune2.mod,tune3.ahx,tune4.psid,tunes.txt});; tune4*) F=("$IMGS"/cv/{tune4.psid,tune5.sap,tune6.nsf});; tune5*) F=("$IMGS"/cv/{tune5.sap,tune6.nsf});; tune8*) F=("$IMGS"/cv/{tune8.gbs,tune9.sid});; tuneA*) F=("$IMGS"/cv/{tuneA.vgz,tuneB.ym,tuneC.pt3,tuneD.ay});; tuneE*) F=("$IMGS"/cv/{tuneE.mp3,tuneF.mp3,tuneG.mp3});; tuneH*) F=("$IMGS"/cv/{tuneH.spc,tuneI.spc});; tuneJ*) F=("$IMGS"/cv/{tuneJ.vgm,tuneK.vgz,tuneL.vgm});; esac
 		"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "${F[@]}" > /dev/null
-		K="$(echo " $*" | sed -n 's/.* fields=\([0-9]*\).*/\1/p')"; case " $* " in *" key=esc "*) K=$((K + 3));; *) K=$((K + 6));; esac		# (ESC: the player's own key, the end)
-		SCRIPT="$3 $K:k=1C" MACH=$M BIN="$IMGS/cv/mus.host" bash "$HERE/../music/run.sh" "$IMGS/fs-$NB.img" "/$NB" $2 "$H" > /dev/null; return;; esac
+		K="$(echo " $*" | sed -n 's/.* fields=\([0-9]*\).*/\1/p')"; case " $* " in *" key=esc "*) K=$((K + 3));; *) K=$((K + 6));; esac		# (ESC, the player's own key: the list, and 9 fields on the end)
+		SCRIPT="$3 $K:k=1C $((K + 9)):k=1C" MACH=$M BIN="$IMGS/cv/mus.host" bash "$HERE/../music/run.sh" "$IMGS/fs-$NB.img" "/$NB" $(($2 + 9)) "$H" > /dev/null; return;; esac
 	F=("$R"); case $NB in save.gb) F+=("$IMGS"/cv/48/SAVE.SAV);; save.sms) F+=("$IMGS"/cv/8K/SAVE.SAV);; full.gb) F+=(+8);; esac		# (+8: 4K free)
 	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "${F[@]}" > /dev/null
 	case "$NB" in *.[aA]26 | *.[bB][iI][nN]) C=vcs;; *.[sS][mM][sS]) mkdir -p "$H"; "$IMGS/cv/sms.host" "$R" $2 "$3" $2 "$H" > "$H/host.txt"; return;; *) C=gb;; esac

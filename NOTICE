@@ -328,6 +328,15 @@ after the Atari Video Music of 1977, with nothing taken from it. The flying
 toasters are an idea of Jack Eastman's, from After Dark (Berkeley Systems,
 1989); ours are drawn anew, with nothing taken from it.
 
+The dance floor's dances (FW/dance_data.h, made by tools/mkdance.py) are after
+recordings of real dancers: "The data used in this project was obtained from
+mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."
+Carnegie Mellon University's Graphics Lab leaves them free for any use. They
+were read as Bruce Hahne's BVH files, https://github.com/una-dinosauria/cmu-mocap.
+The mascot and the asterisk are drawn after Anthropic's Claude Code, and the
+dancer with the glasses is a friendly cartoon of its head, Dario Amodei; Anthropic
+has no part in this and doesn't endorse it.
+
 
 12. The Atari ST converter: tools/sndh2vgz/ (a PC program, nothing of it is in the firmware)
 

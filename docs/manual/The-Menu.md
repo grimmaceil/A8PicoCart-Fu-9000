@@ -77,7 +77,7 @@ and 4 aren't read).
 | `.CAS` | Loads the tape's boot program, BASIC off |
 | `.TXT` | Opens the text reader ([Printer, Text and Videos](Printer-Text-and-Videos.md#the-text-reader)) |
 | `.A8V` | Plays the video ([Printer, Text and Videos](Printer-Text-and-Videos.md#videos)) |
-| `.SAP` `.SID` `.MOD` `.MP3` and the other music files | Plays the tune, then the file's other tunes and the folder's next ([Music](Music.md)) |
+| `.SAP` `.SID` `.MOD` `.MP3` and the other music files | Plays the tune, then the file's other tunes and the folder's next; `Esc` there shows this list with the music going on ([Music](Music.md#the-list)) |
 | `.A78` `.A52` `.A26` `.NES` `.GB` `.GBC` `.SMS` | Plays the Atari 7800, Atari 5200, Atari 2600, NES, Game Boy or Master System game ([Games of Other Consoles](Console-Games.md)) |
 
 ## Search

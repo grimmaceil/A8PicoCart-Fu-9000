@@ -49,6 +49,8 @@ OV_SET(hip); OV_SET(c52); OV_SET(a52); OV_SET(a78); OV_SET(nes); OV_SET(gb); OV_
 #define ov_load(s)	memcpy(__slot_ov_##s, __load_start_ov_##s, (size_t)(__load_stop_ov_##s - __load_start_ov_##s))
 void banner_chunk(unsigned char *d5);	// banner.c: the menu's banner, chunk d5[0] (CART_CMD_BANNER)
 int is_game_file(char *filename);			// session.c: a console's game, by its name (the menu's list, OPEN_ITEM)
+int is_valid_file(char *name), is_text_file(char *name);		// by the name: shown in the menu; a text
+int mus_end(char *dir, char *alt, char *show);		// list.c: after a session
 int is_music_file(const char *name);		// music.c: a tune, by its long name or as the menu shows it: its core's number, from 1
 int game_open(char *path, char *msg);	// ... OPEN_ITEM on it: 0, or -1 with the menu's message in msg
 bool game_run(void);						// ... ACTIVATE after it: the session, back at its QUIT; false: not saved, errorBuf says why

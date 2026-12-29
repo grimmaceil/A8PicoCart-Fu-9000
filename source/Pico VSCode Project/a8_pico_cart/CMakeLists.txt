@@ -86,6 +86,7 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/cvideo.c
     ${CMAKE_CURRENT_LIST_DIR}/music.c
     ${CMAKE_CURRENT_LIST_DIR}/vis.c
+    ${CMAKE_CURRENT_LIST_DIR}/list.c
     ${TRK}
     ${CMAKE_CURRENT_LIST_DIR}/mos/mos.c
     ${CMAKE_CURRENT_LIST_DIR}/mos/mos_open.c

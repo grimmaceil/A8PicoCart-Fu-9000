@@ -28,7 +28,7 @@ if [ "$1" = arm ] || [ "$1" = vis ]; then
 	arm-none-eabi-objcopy -O binary "$E" "$T/fw.bin"		# names: the other machines' sets lie at .ov_trk's addresses
 	arm-none-eabi-objdump -t "$E" | sed -nE 's/^([0-9a-f]{8}) (.{7}) (\S+)\t[0-9a-f]+ (\.hidden )?(.*)$/\1|\2|\3|\5/p' |
 		awk -F'|' '$3 !~ /^\.ov_/ || $3 == ".ov_trk" { print $1, ($2 ~ /F/ ? "t" : "b"), $4 }' > "$T/fw.sym"
-	[ -z "$VIS" ] || set -- vis-192-{0..12} vis-128-{13..15}
+	[ -z "$VIS" ] || set -- vis-192-{0..14} vis-128-{15..17}
 	[ $# = 0 ] && set -- "$D"/m/{4th_Symmetriad.it,Fight2.it,"another life.it",sll7.mod,xyce-dans_la_rue.xm,"memories of anna.mmd1"} "$D"/p/data_jack.s3m "$H"/{yoake_no_myoujou,drainage_proble}.hvl
 	printf '%s\n' "$@" | REPO="$REPO" xargs -P ${JOBS:-$(nproc)} -d '\n' -n 1 node --single-threaded "$HERE/trk_arm.mjs" "$T/fw" $N || bad=1
 	exit $bad

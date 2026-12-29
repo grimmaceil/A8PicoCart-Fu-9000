@@ -56,13 +56,18 @@ static void make(int pal)
 	}
 }
 
-// the picture's blocks, their light: a pixel through GTIA (mode 9 its luminance in COLBK, 11 its hue, 0 black; a line of text its 4 points) and the palette
+// the picture's blocks, their light: a pixel through GTIA (mode 9 its luminance in COLBK, 11 its hue, 0 black; a line of text its 4 points, a fine one its 2 of 4 colours) and the palette
 static void see(float *b, const float *y)
 {
 	memset(b, 0, BLOCKS * sizeof *b);
 	for (int r = 0; r < mu.rows; r++)
 		for (int x = 0; x < 80; x++) {
 			int p = win[16 + 40 * r + x / 2] >> (x & 1 ? 0 : 4) & 15, c = mu_line[r] >> 16 & 255;
+			if (mu_line[r] >> 12 & 1) {
+				const uint8_t f[4] = {c, mu_line[0] >> 24, 14, 0};
+				b[r / 4 * 20 + x / 4] += (y[f[p >> 2]] + y[f[p & 3]]) / 32;
+				continue;
+			}
 			b[r / 4 * 20 + x / 4] += mu_line[r] == MU_TEXT ? y[14] * __builtin_popcount(p) / 64 : y[mu_line[r] >> 8 & 0x80 ? p ? c | p << 4 : 0 : c | p] / 16;
 		}
 }
@@ -93,7 +98,7 @@ static void start(int pic, int col, int pal, int rows)
 	strcpy(mu.name, "A name.mod"), strcpy(mu.title, "  a title"), strcpy(mu.author, ""), strcpy(mu.kind, "MOD");
 	cv.top = win, cv.k = mu.lines = pal ? 312 : 262, cv.mach = 0x80 | (pal ? VID_M_PAL_ANTIC : VID_M_NTSC_GTIA), cv.y0 = 24, cv.ny = 192;
 	mu.voices = col == 6 ? 8 : col + 1, mu.rows = rows, mu.roll = 0;
-	vis_open();
+	vis_open(0);
 	for (int i = 0; i < pic; i++) vis_next(1);
 	for (int i = 0; i < col; i++) vis_colour(1);
 }
@@ -123,7 +128,7 @@ static void run(int pic, int col, int pal, int known, int rows, float *worst)
 		for (int i = 0; i < 8192; i++)
 			CHECK((unsigned)(i - 16) < 40u * rows || (one[i] == 0x55 && win[i] == 0xAA), "rows_all_written: picture %d field %d wrote byte %d", pic, t, i);
 		for (int i = 0; i < CV_ROWS; i++)		// (a word is PRIOR and COLBK, no more, and one of music.h's three)
-			CHECK((unsigned)(i - 24) < (unsigned)rows ? cv.col[i] == MU_TEXT || (!(cv.col[i] & 0xFF0000FF) && (cv.col[i] >> 8 & 0x7F) == 0x41) : cv.col[i] == 0x33333333, "rows_all_written: picture %d field %d row %d: %08x", pic, t, i, cv.col[i]);
+			CHECK((unsigned)(i - 24) < (unsigned)rows ? cv.col[i] == MU_TEXT || (uint16_t)cv.col[i] == 0x1100 || (!(cv.col[i] & 0xFF0000FF) && (cv.col[i] >> 8 & 0x7F) == 0x41) : cv.col[i] == 0x33333333, "rows_all_written: picture %d field %d row %d: %08x", pic, t, i, cv.col[i]);
 		memcpy(cv.col, cv0.col, sizeof cv.col), memcpy(mu0.vis, mu.vis, sizeof mu.vis);
 		CHECK(!memcmp(&cv, &cv0, sizeof cv) && !memcmp(&mu, &mu0, sizeof mu), "state_fits: picture %d wrote beside mu.vis", pic);
 		memcpy(mu_line, lines, sizeof lines), see(L[t], light[pal]);

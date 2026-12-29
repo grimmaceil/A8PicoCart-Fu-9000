@@ -9,6 +9,8 @@
 #undef ov_load
 #define ov_load(s)	((void)0)
 #include "music.c"
+#include "list.c"
+#include "reader.c"
 #include "mp3/mp3.h"
 #include "diskio.h"
 
@@ -17,6 +19,8 @@ uint8_t blk[80000] __asm__("__mu_trk_start") __attribute__((aligned(8)));
 __asm__(".globl __mu_trk_end, __arena_end, __mu_mos_start, __mu_mos_end, __mu_gbs_start, __mu_gbs_end, __mu_vgm_start, __mu_vgm_end, __mu_ay_start, __mu_ay_end, __mu_mp3_start, __mu_mp3_end, __mu_spc_start, __mu_spc_end\n.set __mu_spc_start, __mu_trk_start\n.set __mu_spc_end, __mu_trk_start + 4096\n.set __mu_mp3_start, __mu_trk_start\n.set __mu_mp3_end, __mu_trk_start + 4096\n.set __mu_vgm_start, __mu_trk_start\n.set __mu_vgm_end, __mu_trk_start + 4096\n.set __mu_ay_start, __mu_trk_start\n.set __mu_ay_end, __mu_trk_start + 4096\n.set __mu_gbs_start, __mu_trk_start\n.set __mu_gbs_end, __mu_trk_start + 4096\n.set __mu_mos_start, __mu_trk_start\n.set __mu_mos_end, __mu_trk_start + 4096\n.set __mu_trk_end, __mu_trk_start + 4096\n.set __arena_end, __mu_trk_start + 80000");
 FILINFO fno;
 int is_valid_file(char *f) { char *e = strrchr(f, '.'); return e && (!strcasecmp(e, ".TXT") || !strcasecmp(e, ".XEX")); }
+int is_text_file(char *f) { char *e = strrchr(f, '.'); return e && !strcasecmp(e, ".TXT"); }
+int rd_file_read(void *f, uint32_t off, uint8_t *buf, uint32_t n) { UINT br; f_lseek(f, off); return f_read(f, buf, n, &br) == FR_OK ? (int)br : -1; }
 
 static int bad;
 #define CHECK(c, ...)	((c) ? (void)0 : (bad++, printf("FAIL %s:%d ", __func__, __LINE__), printf(__VA_ARGS__), puts("")))
@@ -97,8 +101,10 @@ static uint8_t win[3][8192] __attribute__((aligned(4)));
 static const char *script = "";
 static void (*look)(int f);			// a field as the Atari gets it
 static uint8_t at_change;
-void vis_open(void) { CHECK(cv.mach, "the machine is known to the pictures"); }
-void vis_frame(void) { fields++; }
+static unsigned looks;
+void vis_open(unsigned n) { looks = n, memset(mu.vis, 0, sizeof mu.vis); CHECK(cv.mach, "the machine is known to the pictures"); }
+unsigned vis_look(void) { return 0x203; }
+void vis_frame(void) { fields++; if (fr & 1) mu_line[0] = mu_line[5] = mu_line[102] = MU_FINE(0x9A, 0x94); }	// (three fine lines in every other field)
 void vis_eq(void) { eqs++; CHECK(mu.rows == MU_ROWS - MU_PANEL, "sliders in the screen saver"); }
 void vis_next(int dir) { nexts += dir; }
 void vis_colour(int dir) { colours += dir; }
@@ -109,6 +115,10 @@ int cv_frame(void)
 	for (int i = 0; i < cv.k; i++)
 		CHECK(cv.snd[0][i] <= 60, "level %d", cv.snd[0][i]);
 	CHECK(cv.y0 == 24 && cv.ny == 192 && (mu.rows == MU_ROWS ? !mu_line[MU_ROWS - 1] : mu_line[mu.rows] == MU_TEXT && mu_line[MU_ROWS - 1] == MU_TEXT), "the text's lines");
+	for (int i = 0; i < MU_ROWS; i++) {		// each line's ANTIC mode in the list: 32 lines down, addresses at lines 0 and 102
+		int m = ((uint8_t *)cv.top)[NES_DL_AT + 3 + i + 2 * (i > 0) + 2 * (i > 102)] & 15;
+		CHECK(m == (mu_line[i] >> 12 & 1 ? 14 : 15), "field %d line %d is of mode %d", fr, i, m);
+	}
 	if (at_change && cv.snd[0][0] | cv.snd[0][cv.k - 1])		// (the field after the silent one: up from 0)
 		CHECK(cv.snd[0][0] <= 1, "a tune starts at level %d", cv.snd[0][0]), at_change = 0;
 	if (!(cv.snd[0][0] | cv.snd[0][99] | cv.snd[0][cv.k - 1]))
@@ -125,7 +135,10 @@ int cv_frame(void)
 			if (what == 'h') cv.raw[RAW_KBCODE] = v, cv.raw[RAW_SKSTAT] = v == 0xFF ? 0xFF : 0xFB;
 		}
 	}
-	memset(cv.top = win[fr % 3], 0, 8192), cv.k = 0, memset(cv.col, 0, sizeof cv.col);
+	cv.top = win[fr % 3];
+	if (mu.page < 2)					// (a list is drawn into each of the three once)
+		memset(cv.top, 0, 8192);
+	cv.k = 0, memset(cv.col, 0, sizeof cv.col);
 	return fr >= last || cv.own == 2;
 }
 static void run(const char *path, int most, int is_pal, const char *s)		// a session on path
@@ -138,10 +151,10 @@ static void run(const char *path, int most, int is_pal, const char *s)		// a ses
 	CHECK(!m, "%s: %s", path, m);
 	mus_main();
 }
-static const char *text(int r, int inv)		// the panel's row r as text; inv: its inverse part alone
+static const char *text_at(int y, int inv)		// 36 characters from line y on as text; inv: their inverse part alone
 {
 	static char t[37];
-	const uint8_t *q = (uint8_t *)mu_row(MU_ROWS - MU_PANEL + 1 + 9 * r) + 2;
+	const uint8_t *q = (uint8_t *)mu_row(y) + 2;
 	for (int i = 0; i < 36; i++) {
 		int x = -(q[i - 40] & 1), c = 94;
 		while (c && ({ int d = 0; for (int y = 0; y < 8; y++) d |= (q[i + 40 * y] ^ x ^ font8[c][y]) & 255; d; }))
@@ -153,6 +166,7 @@ static const char *text(int r, int inv)		// the panel's row r as text; inv: its 
 	t[n] = 0;
 	return t;
 }
+static const char *text(int r, int inv) { return text_at(MU_ROWS - MU_PANEL + 1 + 9 * r, inv); }		// the panel's row r
 
 static void level_quiet(void)			// -34 dB still fills the scale within a second
 {
@@ -422,18 +436,91 @@ static void pause_and_esc(void)
 	run("/A/a.mod", 800, 0, "10:k=A 700:k=12 701:k=A");
 	CHECK(!still && fields == 800 && opens == 1 && mu.sec == 1, "a pause: level %d, %d fields, %d s", still, fields, mu.sec);	// (P after the screen saver: C wakes it)
 	look = NULL;
-	run("/A/a.mod", 99, 0, "20:k=1C");
+	run("/A/a.mod", 99, 0, "10:k=1C 20:k=1C");
 	CHECK(fr == 21 && cv.own == 2 && !cv.snd[0][261] , "ESC: %d fields", fr);
 }
 static void sliders(void)
 {
 	look = marks;		// up to the EQ from below, fire: the sliders; right twice, up three times, left, down (held: 1 + 1 + 1), ESC back, ESC the end
-	run("/A/a.mod", 200, 0, "3:p=80 4:p=0 6:p=80 7:p=0 9:p=80 10:p=0 12:p=1 13:p=0 15:p=10 16:p=0 18:p=10 19:p=0 21:p=40 22:p=0 24:p=40 25:p=0 27:p=40 28:p=0 30:p=20 31:p=0 33:p=80 76:p=0 80:k=1C 99:k=1C");
+	run("/A/a.mod", 200, 0, "3:p=80 4:p=0 6:p=80 7:p=0 9:p=80 10:p=0 12:p=1 13:p=0 15:p=10 16:p=0 18:p=10 19:p=0 21:p=40 22:p=0 24:p=40 25:p=0 27:p=40 28:p=0 30:p=20 31:p=0 33:p=80 76:p=0 80:k=1C 97:k=1C 99:k=1C");
 	CHECK(mus_set.on && mus_set.eq[2] == 3 && mus_set.eq[1] == -3 && !mus_set.eq[0] && mu.band == 1, "on %d: %d %d %d", mus_set.on, mus_set.eq[0], mus_set.eq[1], mus_set.eq[2]);
 	CHECK(fr == 100 && eqs == 68 && !nexts && mu.sel == K_EQ, "%d fields, %d of them the sliders, %d pictures", fr, eqs, nexts);
 	run("/A/a.mod", 40, 0, "3:p=80 4:p=0 6:p=80 7:p=0 9:p=80 10:p=0 12:p=1 13:p=0");
 	CHECK(!strcmp(whole[4], "62  Hz   0   dB") && strstr(whole[6], "Fire"), "\"%s\" \"%s\"", whole[4], whole[6]);
 	memset(&mus_set, 0, sizeof mus_set), look = NULL;
+}
+// the list (ESC): the folder in the menu's order, the tune going on. A row is 9 lines, 0 the folder, 1 to 18 its entries, 19 the tune
+static char page[21][37], bar[37];
+static int bars, quiet_at;
+static void rows(int f)
+{
+	bars = 0, bar[0] = 0;
+	if (mu.page != 2 || mu.rows == MU_ROWS)
+		return;
+	for (int r = 0; r < 21; r++) {
+		strcpy(page[r], text_at(2 + 9 * r, 0));
+		if (r && r < 19 && *text_at(2 + 9 * r, 1)) bars++, strcpy(bar, text_at(2 + 9 * r, 1));
+	}
+	if (cv.snd[0][0] == cv.snd[0][100] && cv.snd[0][0] == cv.snd[0][7]) quiet_at = f;
+}
+static void list(const char *keys, int most, const char *want, const char *why)	// a session on /LIST/a.mod: ESC in field 5, the keys: the bar on want
+{
+	look = rows, quiet_at = 0;
+	char s[400];
+	snprintf(s, sizeof s, "5:k=1C %s", keys);
+	run("/LIST/a.mod", most, 0, s);
+	CHECK(bars == (want != NULL) && (!want || !strcmp(bar, want)), "%s: %d bars, on \"%s\", not \"%s\"", why, bars, bar, want ? want : "");
+	look = NULL;
+}
+static void lists(void)
+{
+	char p[40], dir[256], alt[13], show[37];
+	f_mkdir("/LIST"), f_mkdir("/LIST/Zed"), f_mkdir("/LIST/Abc"), f_mkdir("/LIST/Abc/Deep"), f_mkdir("/EMPTY");
+	file("/LIST/a.mod", "A"), file("/LIST/b.txt", "Hello\nworld"), file("/LIST/c.xex", "A"), file("/LIST/d.xyz", "A"), file("/LIST/x.mod", "X"), file("/LIST/Abc/one.mod", "A");
+	for (int i = 0; i < 30; i++)
+		sprintf(p, "/LIST/tune number %02d.mod", i), file(p, "A");
+	list("", 30, "a.mod", "the list opens on the tune");
+	CHECK(opens == 1 && !quiet_at && !strcmp(page[0], "/LIST/") && !strcmp(page[2], "b.txt") && !strcmp(page[3], "c.xex") && !strcmp(page[4], "tune number 00.mod") && !strcmp(page[18], "tune number 14.mod") && strstr(page[19], "a.mod"),
+		"%d opens, silent in %d: %s|%s|%s|%s|%s|%s", opens, quiet_at, page[0], page[2], page[3], page[4], page[18], page[19]);
+	list("20:p=40 21:p=0", 50, "Zed", "up from the first file: the folders");
+	CHECK(!strcmp(page[1], "Abc") && !strcmp(page[3], "a.mod"), "%s|%s", page[1], page[3]);
+	list("20:p=40 21:p=0 40:p=40 41:p=0 50:p=40 51:p=0", 90, "Abc", "the first stays");
+	list("20:p=10 21:p=0", 50, "tune number 15.mod", "right: the next page");
+	list("20:p=10 21:p=0 40:p=20 41:p=0", 80, "a.mod", "left: a page back");
+	list("20:p=20 21:p=0", 50, "Abc", "left near the start: the first page");
+	list("20:p=80 21:p=0 30:p=20 31:p=0 50:p=80 51:p=0 60:p=20 61:p=0", 90, "Abc", "left on the first page: its first entry");
+	list("20:p=10 21:p=0 40:p=10 41:p=0 60:p=80 61:p=0", 90, "x.mod", "the last stays");
+	list("20:p=10 21:p=0 40:p=10 41:p=0", 80, "x.mod", "right on the last: its end");
+	list("20:p=10 21:p=0 40:p=40 41:p=0", 80, "tune number 14.mod", "up from a page's first");
+	list("20:p=80 100:p=0", 120, "tune number 06.mod", "held: again and again");
+	list("20:p=40 21:p=0 40:p=40 41:p=0 50:p=1 51:p=0", 90, "Deep", "into a folder");
+	CHECK(!strcmp(page[0], "/LIST/ABC/") && !strcmp(page[2], "one.mod") && opens == 1, "%s %s", page[0], page[2]);
+	list("20:p=40 21:p=0 40:p=40 41:p=0 50:p=1 51:p=0 70:k=15", 110, "Abc", "B: out of it, on it");
+	list("20:p=40 21:p=0 40:p=40 41:p=0 50:p=1 51:p=0 70:p=20 71:p=0", 110, "Abc", "left: the same");
+	list("20:p=20 21:p=0 40:p=20 41:p=0", 80, "LIST", "up from the folder of the tune");
+	CHECK(!strcmp(page[0], "/"), "%s", page[0]);
+
+	list("20:p=10 21:p=0 40:p=1 41:p=0", 80, NULL, "a tune");
+	CHECK(opens == 2 && !mu.page && strstr(mu.path, "/LIST/TUNE") && looks == 0x203, "a tune: %d opens, page %d, %s, look %x", opens, mu.page, mu.path, looks);
+	list("20:p=10 21:p=0 40:p=10 41:p=0 60:p=1 61:p=0", 99, "x.mod", "a tune that is refused");
+	CHECK(opens == 1 && !mu.core && !strcmp(page[19], "No") && !cv.snd[0][5], "refused: %d opens, core %d, \"%s\"", opens, mu.core, page[19]);
+	CHECK(!mus_end(dir, alt, show), "a session that goes on isn't one that ended");
+
+	look = rows, run("/LIST/a.mod", 60, 0, "5:k=1C 20:p=80 21:p=0 30:p=1 31:p=0");		// the text: rows of 8 lines
+	CHECK(!strncmp(text_at(0, 0), "llo", 3) && !strncmp(text_at(8, 0), "rld", 3) && opens == 1 && fr == 60, "a text: \"%s\"", text_at(0, 0));
+	list("20:p=80 21:p=0 30:p=1 31:p=0 60:k=1C", 90, "b.txt", "back from a text");
+
+	run("/LIST/a.mod", 200, 0, "5:k=1C 20:p=80 21:p=0 30:p=80 31:p=0 40:p=1 70:p=0");		// a program: the session ends once fire is up, its path stays
+	CHECK(fr > 70 && fr < 75 && cv.own == 2 && !cv.snd[0][261] && mus_end(dir, alt, show) == 2 && !strcmp(dir, "/LIST") && !strcmp(alt, "C.XEX") && !strcmp(show, "c.xex") && !mus_end(dir, alt, show), "a program: %d fields, %s %s %s", fr, dir, alt, show);
+	run("/LIST/a.mod", 200, 0, "5:k=1C 40:k=1C");
+	CHECK(fr == 41 && mus_end(dir, alt, show) == 1 && !strcmp(dir, "/LIST"), "ESC: %d fields, %s", fr, dir);
+
+	list("20:p=80 21:p=0 3800:p=1 3802:p=0", 3860, "b.txt", "the screen saver: fire only wakes");
+	CHECK(opens == 1 && !nexts && fields > 150 && looks != 0x203, "asleep: %d opens, %d pictures on, %d fields of it", opens, nexts, fields);
+	ending = 15700 * 4;
+	list("", 60 * 6, "a.mod", "the next tune by itself");
+	CHECK(opens == 2 && mu.page == 2 && strstr(page[19], "tune number 00"), "%d opens, page %d, \"%s\"", opens, mu.page, page[19]);
+	ending = 0x7FFFFFFF;
 }
 static void file_list(void)				// a file in pieces: written in turn with another
 {
@@ -502,7 +589,7 @@ int main(void)
 	f_mkfs("", 0, work, sizeof work), f_mount(&fs, "", 1);
 	cv.top = win[0];
 	level_quiet(), level_never_clips(), baseline(), filters(), names(), notes(), by_alias(), file_list(), step_order(), changes(), pal_first_field();
-	panel(), saver(), seek(), loops(), pause_and_esc(), sliders();
-	puts(bad ? "test_music: FAIL" : "test_music (levels, filters, names, notes, a file's list, the folder's order both ways, changes of tune, the panel, the screen saver, the time, the loop, a pause, the sliders, PAL): PASS");
+	panel(), saver(), seek(), loops(), pause_and_esc(), sliders(), lists();
+	puts(bad ? "test_music: FAIL" : "test_music (levels, filters, names, notes, a file's list, the folder's order both ways, changes of tune, the panel, the screen saver, the time, the loop, the list, a text, a pause, the sliders, PAL): PASS");
 	return !!bad;
 }

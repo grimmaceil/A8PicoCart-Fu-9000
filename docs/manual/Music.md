@@ -10,8 +10,8 @@ first: a folder of tunes is a playlist. With **Loop** on, the tune goes round in
 
 ## The controls
 
-(In the release, v0.4.2, left and right change the file, up and down the tune in it, and there are six pictures; the controls,
-the equalizer, the filters and the screen saver are newer.)
+(In the release, v0.4.2, left and right change the file, up and down the tune in it, there are six pictures and `Esc` ends the
+music; the controls, the equalizer, the filters, the screen saver and the list are newer.)
 
 Seven lines under the picture say what plays (the file's name, title, author, kind and time) and hold the controls. **Up and
 down pick one, left and right change it:** the stick, or the cursor keys with or without CONTROL.
@@ -32,7 +32,7 @@ down pick one, left and right change it:** the stick, or the cursor keys with or
 | fire, SPACE, RETURN | The next picture; on EQ the sliders |
 | `C` | The next colours |
 | `P` | Pause, and on again |
-| `Esc` | Back to the menu, in the same folder |
+| `Esc` | [The folder's list](#the-list), the music goes on |
 
 **The equalizer:** seven bands from 62 Hz to 4 kHz over the tune's own spectrum. Left and right pick a band, up and down
 raise or lower it by up to 12 dB; fire or `Esc` goes back. It and the filters stay for every tune until the Atari is
@@ -42,14 +42,30 @@ switched off or the cart's button is pressed.
 picture. Any other key or stick wakes the controls and does nothing else, `Esc` too. After ten more minutes the picture
 rolls slowly upwards, so that nothing burns in. The border is always black.
 
+## The list
+
+`Esc` in the player shows the folder, as the menu does, **and the music goes on**. The stick, the cursor keys, RETURN, fire
+and `B` do what they do in the menu.
+
+- A tune plays at once, in the player. A text (`.TXT`) opens over the music; `Esc` or `B` closes it.
+- Anything else ends the music and starts as from the menu.
+- `Esc` in the list ends the music and goes back to the menu.
+- After a minute without a key one of the pictures comes as a screen saver. The next key or stick only takes it away.
+
 RESET and the cart's button do what they do in a [console's game](Console-Games.md). Remember doesn't keep a tune.
 
 ## The pictures
 
-Thirteen, in order: an **equalizer**, **flowing colour**, **flying toasters**, a **scope** for each voice, **diamonds** after
+Fifteen, in order: an **equalizer**, **flowing colour**, **flying toasters**, a **scope** for each voice, **diamonds** after
 the Atari Video Music of 1977, one to find out for yourself, **warp**, **fireworks**, a **lava lamp**, **deep space** (slow,
-and mostly empty: wait for it), a **cracktro** with the tune's own words, the **snow** of a dead TV channel, and **nothing**
-at all, the screen saver that saves the most.
+and mostly empty: wait for it), a **cracktro** with the tune's own words, the **snow** of a dead TV channel, a
+**dance floor**, **fine scopes** and **nothing** at all, the screen saver that saves the most.
+
+**The dance floor:** the Claude Code mascot, an orange asterisk and a cartoon of Dario Amodei dance to the tune's beat: twelve real
+people's dances, from the twist and the Charleston to ballet, a polka and the moonwalk, each on a stage of its own. The next comes after
+32 beats; `C` brings it at once.
+
+**Fine scopes:** the voices again, in 160 dots a line where the others have 80, in one colour that slowly goes round.
 
 ![Some of the pictures](../../images/manual/music.png)
 

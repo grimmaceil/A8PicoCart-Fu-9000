@@ -1,7 +1,7 @@
 /**
  * A music session's part of core 0 on the PC (run.sh): the firmware's own music.c, vis.c, the tunes' cores (trk/) and cvideo.c, its FatFs over a flash
  * image of mkflashfs.c's, given the inputs by the frame. A frame is a call of cv_frame: the rise from silence after the
- * start is session.h's, not in here (video_sim.mjs has it); a pause and ESC are the player's own (cv.own), ESC in SCRIPT the end.
+ * start is session.h's, not in here (video_sim.mjs has it); a pause and ESC are the player's own (cv.own): ESC in SCRIPT the list, another the end.
  *   host IMG /TUNE.MOD FRAMES MACH SCRIPT OUT
  * OUT, a record a frame: the picture as ANTIC reads it, 192 x 40 bytes; a word a line, mu_line's (PRIOR in bits 8-15, COLBK 16-23); mu.lines levels
  */
@@ -28,6 +28,8 @@ void trk_loop(const uint8_t *b, uint32_t p, int step, int vol, int32_t *o, int n
 }
 FILINFO fno;
 int is_valid_file(char *f) { char *e = strrchr(f, '.'); return e && (!strcasecmp(e, ".TXT") || !strcasecmp(e, ".XEX")); }	// (mod.txt is a text)
+int is_text_file(char *f) { char *e = strrchr(f, '.'); return e && !strcasecmp(e, ".TXT"); }
+int rd_file_read(void *f, uint32_t off, uint8_t *buf, uint32_t n) { UINT br; f_lseek(f, off); return f_read(f, buf, n, &br) == FR_OK ? (int)br : -1; }
 
 uint8_t img[NUM_FLASH_SECTORS * 4096] __asm__("fs_map") __attribute__((aligned(8)));	// (mp3/mp3.h reads the map by its name) the flash from HW_FLASH_STORAGE_BASE on: the map, a sector's slot from byte 8 on (0: all zeros), then the slots
 uint32_t flash_fs_sector_offset(uint32_t s) { return HW_FLASH_STORAGE_BASE + (img[8 + 2 * s] | img[9 + 2 * s] << 8) * 512; }
