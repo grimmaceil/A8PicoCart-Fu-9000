@@ -6,7 +6,7 @@ import re, os, sys
 UP, HV, OUT = sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else os.path.dirname(os.path.abspath(__file__))
 FILES = """player.c read_event.c effects.c virtual.c lfo.c period.c flow.c filter.c med_extras.c rng.c scan.c load_helpers.c
 	common.h effects.h extras.h lfo.h med_extras.h period.h player.h rng.h virtual.h""".split()
-LOAD = 'mod_load.c st_load.c xm_load.c s3m_load.c it_load.c mmd_common.c mmd1_load.c mmd3_load.c common.c it.h loader.h med.h mod.h s3m.h xm.h'.split()
+LOAD = 'mod_load.c st_load.c xm_load.c s3m_load.c it_load.c mmd_common.c mmd1_load.c mmd3_load.c med4_load.c common.c it.h loader.h med.h mod.h s3m.h xm.h'.split()
 os.makedirs(OUT + '/loaders', exist_ok=True)
 # LF line ends; an e-mail address has 'at' for its sign: tests/check_private.py lets none into the repository
 rd = lambda f: re.sub(r'(?<=[\w.])@(?=[\w-]+\.)', ' at ', open(f, encoding='latin-1', newline='').read().replace('\r', ''))
@@ -52,7 +52,11 @@ ed('period.c', ('libxmp_c2spd_to_note(int c2spd, int *n, int *f)', 'libxmp_c2spd
 ed('lfo.h', (R(r'\tint (type|rate|depth|phase);'), r'	short \1;', 4))
 
 # --- the player: rows through trk_event, nothing written into a sample (EFx)
-ed('med_extras.c', ('mod->xxt[TRACK_NUM(pat, chn)]->rows', 'mod->xxp[pat].rows'), ('(int8)xxs->data[ce->env_idx]', '(int8)trk_byte(xxs->data + ce->env_idx)'))
+# MED's command E, which libxmp leaves out: a synth sound's waveform list goes on from that line, a new note's too (its own player, proplayer.a, f_0e)
+ed('effects.h', ('#define FX_MED_HOLD', '#define FX_MED_LIST	0x94	/* the waveform list\'s next line */\n#define FX_MED_HOLD'))
+ed('player.h', ('#define MIDI_MACRO	(1 << 28)	/* IT midi macro */\n', '#define MIDI_MACRO	(1 << 28)	/* IT midi macro */\n#define NEW_LIST	(1 << 29)	/* MED: FX_MED_LIST in this row */\n'))
+ed('med_extras.c', ('			ce->wp = ce->wc = ce->ww = 0;', '			if (!TEST(NEW_LIST)) ce->wp = 0;\n			ce->wc = ce->ww = 0;'),
+  ('	switch (fxt) {\n', '	switch (fxt) {\n	case FX_MED_LIST:\n		MED_CHANNEL_EXTRAS(*xc)->wp = fxp, SET(NEW_LIST);\n		break;\n'), ('mod->xxt[TRACK_NUM(pat, chn)]->rows', 'mod->xxp[pat].rows'), ('(int8)xxs->data[ce->env_idx]', '(int8)trk_byte(xxs->data + ce->env_idx)'))
 ed('player.c', ('mod->xxt[TRACK_NUM(pat, chn)]->rows', 'mod->xxp[pat].rows'), (R(r'mod->xxp\[(mod->xxo\[p->ord\]|info->pattern)\]->rows'), r'mod->xxp[\1].rows', 3),
   ('xxs->data == NULL', '!xxs->data'), ('xxs->data[lps + xc->invloop.pos] ^= 0xff;', ''),
   (R(r'\nint xmp_play_buffer\(.*'), '\n'))
@@ -110,6 +114,17 @@ mmd = lambda v: [('	if ((patbuf = (uint8 *)malloc(mod->chn * max_lines * 4)) == 
   (R(r'\t\tpos = patbuf;.*?(?=\tfree\(patbuf\);\n\tpatbuf = NULL;)'), '	}\n'), ('		uint8 *pos;\n', ''), (R(r'\t\tsize = block\.numtracks.*?(?=\t\tmod->xxp\[i\]\.pos)'), ''), ('		size_t size;\n', '')]
 ed('loaders/mmd1_load.c', *mmd('ver ? TRKP_MMD1 : TRKP_MMD0'), ('		mmdc = 1;', '		return -1;	/* (MMDC: no) */'))
 ed('loaders/mmd3_load.c', *mmd('TRKP_MMD1'))
+ed('loaders/med4_load.c', ('#include "../path.h"\n', ''), (R(r'^#ifdef MED4_DEBUG\n.*?^#endif\n'), '', 7), ('	case 0x0f:	/* tempo/break */', '	case 0x0e:	/* synth JMP */\n		event->fxt = FX_MED_LIST;\n		break;\n	case 0x0f:	/* tempo/break */'),
+  cut('struct stream {', 'struct temp_inst {', '#include "row_med4.h"\n\n'),
+  ('	char name[32];\n	int loop_start;', '	int loop_start;'), ('	/* Limit range', '	trk_newmap(xxi);\n	/* Limit range'), (R(r'^static int med4_load_external_instrument.*?^\}\n'), ''),
+  ('	int i, j, k, y;', '	int i, j;'), ('trkvol[16], buf[1024];\n	struct xmp_event *event;\n	int flags, hexvol = 0;', 'trkvol[16], b[12];\n	int flags;'),		# (a kilobyte less of stack)
+  (R(r'\t\thio_seek\(f, -1024, SEEK_CUR\);.*?memcmp\(buf \+ i, '), '		for (i = 0; i < 1013; i++) {\n			hio_seek(f, i - 1024, SEEK_END), hio_read(b, 1, 12, f);\n			if (!memcmp(b, '), ('*(buf + i + 10)', 'b[10]'), ('*(buf + i + 11)', 'b[11]'),
+  (R(r'^\tsnprintf\(mod->type.*?\n'), ''), ('uint8 c, size;', 'uint8 c;'), (R(r'\t\tsize = hio_read8\(f\);\n\t\tfor \(j = 0.*?buf\[j\] = 0;\n'), '		j = hio_read8(f), hio_seek(f, j, SEEK_CUR);\n'),
+  (R(r'\n\t\tlibxmp_copy_adjust\(temp_inst.*?\n'), ''), ('		hexvol = 1;', '		m->trk[4] = 1;'), ('uint8 ctl[4], chn;', 'uint8 chn;'), (R(r'\t\tunsigned chmsk;\n.*?struct stream stream;\n'), ''),
+  cut('		/* read control byte */', '		if (libxmp_alloc_pattern_tracks(', '		mod->xxp[i].pos = pos - 1, mod->xxp[i].fmt = TRKP_MED4;\n'), cut('		/* initialize masks */', '		hio_seek(f, pos + size + plen'),
+  (R(r'\tif \(~flags & FLAG_INSTRSATT\) \{\n.*?(?=\t/\* Internal samples)'), '	if (~flags & FLAG_INSTRSATT) return -1;	/* (a song: its samples are other files) */\n\n'), ('parse_iff:\n', ''), (R(r'^\t\tstrncpy\(\(char \*\)xxi->name.*?xxi->name\[31\].*?\n'), ''),
+  ('		    &smp_idx, temp_inst) < 0) {\n			return -1;\n		}\n', '		    &smp_idx, temp_inst) < 0) {\n			return -1;\n		}\n		trk_sharemap(mod, i);\n'),
+  ('int32 id, size, s2, ver;', 'int32 id, size, ver;'), (R(r'\t\t\t/\* annotation \*/\n.*?(?=\t\t\tbreak;)'), ''))
 ed('loaders/mmd_common.c', ('#include "../path.h"\n', ''), (R(r'^int med_load_external_instrument.*?^\}\n'), ''), (R(r'\tif \(ver >= 3\) \{\n\t\tint note = MMD3_DEFAULT_NOTE;'), '	if (ver >= 3) {\n		int note = MMD3_DEFAULT_NOTE;\n		trk_newmap(xxi);'),
   ('		for (j = 0; j < 9; j++) {\n			for (k = 0; k < 12; k++) {\n				int xpo = 0;', '		trk_newmap(xxi);\n		for (j = 0; j < 9; j++) {\n			for (k = 0; k < 12; k++) {\n				int xpo = 0;'),
   ('	/* instrument mapping */\n', '	trk_newmap(xxi);\n'), ('int mmd_load_instrument(', 'static int mmd_load_i(HIO_HANDLE *f, struct module_data *m, int i, int smp_idx, struct MMD0exp *expdata, struct InstrExt *exp_smp, struct MMD0sample *sample, int ver);\nint mmd_load_instrument(HIO_HANDLE *f, struct module_data *m, int i, int smp_idx, struct MMD0exp *expdata, struct InstrExt *exp_smp, struct MMD0sample *sample, int ver)\n{\n	int r = mmd_load_i(f, m, i, smp_idx, expdata, exp_smp, sample, ver);\n	trk_sharemap(&m->mod, i);\n	return r;\n}\nstatic int mmd_load_i('),
@@ -125,7 +140,7 @@ ed('loaders/it_load.c', ('default:\n\t\t}', 'default:;\n\t\t}'))
 ed('loaders/mmd_common.c', cut("	if (mmdc) {\n		mmdch = 'C';", '	return medver;'))
 
 # --- every loader by its name (trk.c's trk_open), no table of pointers
-for n in 'mod st xm s3m it mmd1 mmd3'.split():
+for n in 'mod st xm s3m it mmd1 mmd3 med4'.split():
     ed(f'loaders/{n}_load.c', (R(r'^static int \w+ ?\((HIO_HANDLE|struct module_data) \*, [^\n]*\);\n'), '', -1), (R(r'^const struct format_loader .*?^\};\n'), ''),
       (R(rf'^static int ({n}_(test|load))\('), r'int \1(', 2))
 

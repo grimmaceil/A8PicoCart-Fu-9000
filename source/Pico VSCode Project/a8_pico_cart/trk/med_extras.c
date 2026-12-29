@@ -294,7 +294,8 @@ void libxmp_med_play_extras(struct context_data *ctx, struct channel_data *xc, i
 		if (TEST(NEW_INS)) {
 			ce->arp = ce->aidx = 0;
 			ce->vp = ce->vc = ce->vw = 0;
-			ce->wp = ce->wc = ce->ww = 0;
+			if (!TEST(NEW_LIST)) ce->wp = 0;
+			ce->wc = ce->ww = 0;
 			ce->env_wav = -1;
 			ce->env_idx = 0;
 			ce->flags &= ~MED_SYNTH_ENV_LOOP;
@@ -547,6 +548,9 @@ void libxmp_med_extras_process_fx(struct context_data *ctx, struct channel_data 
 	struct xmp_module *mod = &ctx->m.mod;
 
 	switch (fxt) {
+	case FX_MED_LIST:
+		MED_CHANNEL_EXTRAS(*xc)->wp = fxp, SET(NEW_LIST);
+		break;
 	case FX_MED_HOLD:
 		/* Command 08 is only valid beside a note+ins. */
 		if (IS_VALID_NOTE((int)note - 1) &&

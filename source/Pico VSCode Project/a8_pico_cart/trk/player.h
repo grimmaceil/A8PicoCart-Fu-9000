@@ -57,6 +57,7 @@ struct retrig_control {
 #define KEY_OFF		(1 << 26)	/* for IT release on envloop end */
 #define TREMOR		(1 << 27)	/* for XM tremor */
 #define MIDI_MACRO	(1 << 28)	/* IT midi macro */
+#define NEW_LIST	(1 << 29)	/* MED: FX_MED_LIST in this row */
 
 #define NOTE_FADEOUT	(1 << 0)
 #define NOTE_ENV_RELEASE (1 << 1)	/* envelope sustain loop release */

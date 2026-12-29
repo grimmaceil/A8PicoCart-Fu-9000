@@ -141,6 +141,7 @@
 #define FX_CHORUS	0xa9	/* IMF */
 #define FX_ICE_SPEED	0xa2
 #define FX_REVERB	0xaa	/* IMF */
+#define FX_MED_LIST	0x94	/* the waveform list's next line */
 #define FX_MED_HOLD	0xb1	/* MMD hold/decay */
 #define FX_MEGAARP	0xb2	/* Smaksak effect 7: MegaArp */
 #define FX_VOL_ADD	0xb6	/* SFX change volume up */

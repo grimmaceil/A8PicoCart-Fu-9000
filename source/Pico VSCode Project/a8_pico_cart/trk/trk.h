@@ -44,7 +44,7 @@ enum { TRK_16 = 1, TRK_UNS = 2, TRK_BE = 4, TRK_DELTA = 8, TRK_PACK = 16, TRK_21
 #define TRK_LOAD_214 0x10000
 #define TRK_LOAD_215 0x20000
 /* a pattern's format: how trk_event reads its rows */
-enum { TRKP_PT, TRKP_NT, TRKP_UST, TRKP_FLT8, TRKP_MMD0, TRKP_MMD1, TRKP_XM, TRKP_S3M, TRKP_IT, TRKP_ITN };
+enum { TRKP_PT, TRKP_NT, TRKP_UST, TRKP_FLT8, TRKP_MMD0, TRKP_MMD1, TRKP_XM, TRKP_S3M, TRKP_IT, TRKP_ITN, TRKP_MED4 };
 extern const uint8_t trk_nomap[242];	/* zeros: no key map, no envelope */
 
 struct module_data; struct xmp_event; struct xmp_instrument; struct xmp_module; struct context_data; struct xmp_sample; struct trk_dec;
@@ -54,7 +54,7 @@ void trk_newmap(struct xmp_instrument *), trk_sharemap(struct xmp_module *, int 
 /* the packed formats' reader: a row after the other, the place kept */
 struct trk_seq { uint32_t pos, end; int pat, row; uint8_t mask[64], fxp[64], last[64][5]; };
 void trk_row_xm(struct module_data *, struct trk_seq *, struct xmp_event *), trk_row_s3m(struct module_data *, struct trk_seq *, struct xmp_event *),
-	trk_row_it(struct module_data *, struct trk_seq *, struct xmp_event *, int new_fx),
+	trk_row_it(struct module_data *, struct trk_seq *, struct xmp_event *, int new_fx), trk_row_med4(struct module_data *, struct trk_seq *, struct xmp_event *),
 	trk_row_mmd(struct module_data *, uint32_t pos, int row, struct xmp_event *, int v1);
 
 extern struct context_data *trk_ctx;	/* (the tests look in) */

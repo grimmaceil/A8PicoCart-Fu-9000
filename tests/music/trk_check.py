@@ -1,4 +1,4 @@
-# trk_check.py TMP TUNES SAME FUZZ IT2PLAY: run_trk.sh's three parts over the programs in TMP (fast, asan, refx); a line a part, FAIL with its tunes
+# trk_check.py TMP TUNES SAME FUZZ IT2PLAY: run_trk.sh's four parts over the programs in TMP (fast, asan, refx); a line a part, FAIL with its tunes
 import os, struct, subprocess, sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -67,6 +67,18 @@ for f, r in zip(tunes, res):
         played += int(x[1].split(b' played')[0].split(b'\n')[-1] or 0) if b' played' in x[1] else 0
         if x[0] not in (0, 3): fail(name(f), x[0], x[1].decode('latin-1')[:200].strip(), *[l for l in x[2].split('\n') if 'rror' in l or '#1 ' in l or '#2 ' in l][:4])
 print(f'cut: {len(tunes)} tunes at 25, 50, 75% and {FUZZ} times changed: {played} played, the others refused')
+
+# --- med4: the synth sound's command E (MED's own player, proplayer.a's f_0e: the waveform list goes on from that line, a note's too; libxmp leaves it out).
+# A made-up tune: list 0 1 2 END, a step a tick; row 0 a note with E02, row 4 E01 alone, row 8 a note without
+def med4():
+    b = lambda n, *v: b''.join(x.to_bytes(n, 'big') for x in v)
+    pat = bytes([13, 4, 15]) + b(2, 8) + b'\0' + b(4, 1 << 31 | 1 << 23, 1 << 31 | 1 << 27) + bytes.fromhex('80c1 8e02 8e01 80c1')
+    syn = b'MSH\0' + b(2, 0xffff, 0, 0, 0, 0, 2, 4) + bytes([1, 1]) + b(2, 3) + b'\x40\xff' + b'\0\1\2\xff' + b(4, 40, 74, 108) + (b(2, 16) + bytes(range(32))) * 3
+    return b'MED\4\x80\x80\x7f\0' + b(2, 1, 1) + b'\0' + b(2, 33) + b'\0\x08' + b(2, 6) + bytes(20) + b'\x40' * 17 + pat + b(8, 1 << 62) + b(4, len(syn)) + b(2, 0xffff) + syn
+open(f'{T}/synth.med', 'wb').write(med4())
+r = run('fast', f'{T}/synth.med', 96, 's'); w = ''.join(v[0][2] if v else '-' for _, v in ticks(r[1]))
+print('med4: the waveforms, tick by tick:', w or r)
+if w != '2' * 24 + '1' + '2' * 23 + '01' + '2' * 46: fail('med4: command E')
 
 # --- tempo: one click a row (speed 2), BPM 130: 2 x 2.5 / 130 s a row
 def it():

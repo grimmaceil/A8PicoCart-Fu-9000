@@ -15,7 +15,7 @@ both over the cart's own mixer. The interface is `music.h` (`trk_*`, `hvl_*`).
 `LICENSE.hively`, `xmp.h`, `common.h`, `player.*`, `read_event.c`, `effects.*`,
 `virtual.*`, `lfo.*`, `period.*`, `flow.c`, `filter.c`, `med_extras.*`,
 `extras.h`, `rng.*`, `scan.c`, `load_helpers.c`, `hvl_core.*`, `hvl_filter.h`,
-and in `loaders/` all but the five below. To make them again:
+and in `loaders/` all but the six below. To make them again:
 `python3 mk.py LIBXMP HIVELYTRACKER`. Every change is a line in it, and a
 replacement that finds more or fewer places than it should stops it.
 `tests/music/run_trk.sh` runs it and compares.
@@ -32,7 +32,7 @@ replacement that finds more or fewer places than it should stops it.
 - `extras.c`: libxmp's, MED's part alone. `mixer.h`, `hio.h`: in place of
   libxmp's, the calls its player and loaders make.
 - `loaders/flt.c`: `flt_load.c` without the analogue sounds, a second file.
-- `loaders/row_*.h`: the pattern readers of the four packed formats, from their
+- `loaders/row_*.h`: the pattern readers of the five packed formats, from their
   loaders, a row at a time.
 - `trk.h`: included before every file (`-include`).
 
@@ -58,4 +58,10 @@ tune as one to it does.
 
 One voice, mono: no panning, the left half of a stereo sample. No volume ramps.
 MOD's invert loop (EFx) and Startrekker's analogue sounds are silent. Refused:
-MED 2 to 4 songs, His Master's Noise and packed modules.
+MED 2 and 3, a MED 4 song without its samples, His Master's Noise and packed modules.
+
+A MED 4's command E (a jump in a synth sound's waveform list) is played, as MED's
+own player does (`f_0e` in Teijo Kinnunen's `proplayer.a`, read in
+https://github.com/KONEY/octamed_playroutines_amiga; nothing copied); libxmp leaves it
+out. A MED 4 sample's loop starts where the file says: libxmp `5c63c2f7` clears
+the start's low byte (`med4_load.c` copies a name of 32 bytes and an end into 32).

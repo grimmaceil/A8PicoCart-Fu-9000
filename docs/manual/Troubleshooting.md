@@ -70,7 +70,7 @@ fire, to go on).
 | `SMS: not a cartridge's size` | Not a Master System cartridge's file, or a damaged one: a cartridge is a multiple of 8K. Some old files have 512 bytes of a copier's in front |
 | `Not a 2600 cartridge's size` | No 2600 cartridge has the file's size: another machine's file, or a damaged one |
 | `NES: file too big for the cart`, `GB: over 2 MB`, `GB: over 32K of cartridge RAM`, `A26: over 512K`, `SMS: over 1 MB` | Too big for the cart (a NES game: over 1 MB) |
-| `Not a module`, `Not a SID, SAP or NSF file`, `Not a VGM file` and the like, `...: cut short`, `The module is broken`, `The tune is broken` | Not a music file of the kind its name says, or a damaged one. `Not a module` also for a `.MED` older than MMD0 |
+| `Not a module`, `Not a SID, SAP or NSF file`, `Not a VGM file` and the like, `...: cut short`, `The module is broken`, `The tune is broken` | Not a music file of the kind its name says, or a damaged one. `Not a module` also for a `.MED` of MED 2 or 3, `The module is broken` for one whose samples are files of their own |
 | `Packed module: unpack it first` | An Amiga module packed with PowerPacker or the like: unpack it on a PC |
 | `SID: a BASIC tune, not played`, `NSF: expansion chip not played` and others with `not played` | A kind of tune the cart has no player for ([Music](Music.md#the-files)) |
 | `VGZ has samples: unpack to VGM` | A Mega Drive tune with sampled sounds: unpack it on a PC (it is a gzip file) and name it `.VGM` |

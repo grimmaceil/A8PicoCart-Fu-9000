@@ -89,8 +89,8 @@ In a pause, `Z`, `X`, `-`, `=`, `L`, `R` and `C` show once `P` goes on. A 5200 g
 
 ## Saved games
 
-A NES, Game Boy or Master System cartridge with a battery (Zelda, Final Fantasy, Kirby, Pokemon) keeps its saves on the cart's drive. (In
-simulation; not tried on a real Atari yet.)
+A NES, Game Boy or Master System cartridge with a battery (Zelda, Final Fantasy, Kirby, Pokemon) keeps its saves on the cart's drive. (On a
+real Atari so far a Game Boy game's.)
 
 - **Save in the game as it wants it, then leave with `ESC`:** that is when the cart writes the save, and the next start of the game has it.
   **Switch the Atari off or press the cart's button in the game, and what it saved since its start is lost.**

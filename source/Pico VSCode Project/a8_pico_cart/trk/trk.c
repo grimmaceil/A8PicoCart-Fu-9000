@@ -156,11 +156,12 @@ struct xmp_event *trk_event(struct module_data *m, int pat, int chn, int row)
 					uint32_t at = seq.pos + p->head;
 					seq.pos += trk_byte(seq.pos) | trk_byte(seq.pos + 1) << 8 | trk_byte(seq.pos + 2) << 16, seq.end = seq.pos + (trk_byte(at - 2) | trk_byte(at - 1) << 8);
 				}
-				else seq.end = trk_byte(seq.pos) | trk_byte(seq.pos + 1) << 8, seq.pos += fmt == TRKP_S3M ? 2 : 8, seq.end += p->pos + (fmt == TRKP_S3M ? 0 : 8);
+				else if (fmt != TRKP_MED4) seq.end = trk_byte(seq.pos) | trk_byte(seq.pos + 1) << 8, seq.pos += fmt == TRKP_S3M ? 2 : 8, seq.end += p->pos + (fmt == TRKP_S3M ? 0 : 8);
 			}
 			for (; seq.row <= row; seq.row++) {
 				if (seq.row < row) memset(ev, 0, n * sizeof *ev);
-				if (fmt == TRKP_XM) trk_row_xm(m, &seq, ev); else if (fmt == TRKP_S3M) trk_row_s3m(m, &seq, ev); else trk_row_it(m, &seq, ev, fmt == TRKP_ITN);
+				if (fmt == TRKP_XM) trk_row_xm(m, &seq, ev); else if (fmt == TRKP_S3M) trk_row_s3m(m, &seq, ev); else if (fmt == TRKP_MED4) trk_row_med4(m, &seq, ev);
+				else trk_row_it(m, &seq, ev, fmt == TRKP_ITN);
 				if (seq.row < row) memset(ev, 0, n * sizeof *ev);
 			}
 		}
@@ -235,7 +236,7 @@ const char *trk_open(uint8_t *ram, uint32_t n)
 	c->m.defpan = 100, c->s.numvoc = 64;		/* xmp_create_context's */
 	libxmp_load_prologue(c), c->m.size = mu.size;
 #define TRY(x, name) if (!kind && (f.pos = f.error = 0, x##_test(&f, 0, 0)) == 0) f.pos = f.error = 0, kind = name, bad = x##_load(&c->m, &f, 0);
-	TRY(xm, "XM") TRY(flt, "MOD") TRY(mod, "MOD") TRY(it, "IT") TRY(s3m, "S3M") TRY(mmd1, "MED") TRY(mmd3, "MED") TRY(st, "MOD")
+	TRY(xm, "XM") TRY(flt, "MOD") TRY(mod, "MOD") TRY(it, "IT") TRY(s3m, "S3M") TRY(mmd1, "MED") TRY(mmd3, "MED") TRY(med4, "MED") TRY(st, "MOD")
 	if (bad) {
 		uint8_t b[4];
 		f.pos = 0, hio_read(b, 1, 4, &f);

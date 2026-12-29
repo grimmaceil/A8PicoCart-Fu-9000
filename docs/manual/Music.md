@@ -57,8 +57,8 @@ kind of file with the tune's number and the time.
 - A file may have up to 2 MB, an `.MP3` up to 8 MB. Over 2 MB an `.MP3` needs a drive with clusters of 2K or more:
   the drive as the cart makes it has them, one formatted on a PC may not (`Music: over 2 MB`).
 - **Not played:** packed Amiga modules (PowerPacker and the like: unpack them
-  on a PC first), and `.MED` files older than OctaMED's MMD0 (MED 2 to 4:
-  `Not a module`). In an `.S3M` the AdLib instruments are silent.
+  on a PC first), and of the `.MED` files those of MED 2 and 3 (`Not a module`)
+  and songs whose samples are files of their own (`The module is broken`). In an `.S3M` the AdLib instruments are silent.
   `.NSF` files for a cartridge with a sound chip of its own, and C64 tunes in
   BASIC. Of a tune for two or three SIDs only the first is heard. A `.PT3` for
   three chips, `.YM` files with samples (Digimix, YM Tracker), and a

@@ -1,10 +1,11 @@
 #!/bin/bash
 # The trackers' core (FW/trk) on the PC and on a simulated Pico:
-#   run_trk.sh				the generated files are trk/mk.py's; then, with the tunes, the three parts:
+#   run_trk.sh				the generated files are trk/mk.py's; then, with the tunes, the four parts:
 #     reference	libxmp's 623 test tunes, 1,500 ticks each: every voice's sample, volume, period and place as the untouched libxmp has them (SAME of them
 #				  exactly, or the place alone off, where Protracker's change of sample falls inside a tick); music.h's promises over 600 fields; every tune comes to its end
 #     cut		each tune's file at 25, 50 and 75% under the address and undefined sanitizers, and FUZZ copies of each with bytes changed: refused or
 #				  played, nothing outside the file or the arena, in time
+#     med4		a made-up MED 4: its synth sound's waveforms tick by tick, command E as MED's own player has it
 #     tempo		a made-up IT of a click a row at BPM 130 for 180 s: every click within 2 ms of its time, and of it2play's
 #   run_trk.sh arm [FIELDS [TUNE ...]]	the firmware's own (build/a8_pico_cart.elf, ELF=) on a simulated Pico at 250 MHz, trk_arm.mjs: the cache emptied
 #				  before each field, waves on: a tune's average and longest field, its stack; over 8.6 ms on NTSC (LINES=312: 10.8) fails. The
@@ -13,7 +14,7 @@
 # No tune nor anything made from one goes into the repository. Usage (Linux/WSL); arm-none-eabi-gcc, node: PATH or the maintainer's ~/opt, ~/.local
 HERE="$(cd "$(dirname "$0")" && pwd)"; REPO="$HERE/../.."
 FW="$REPO/source/Pico VSCode Project/a8_pico_cart"
-MUS_DIR="${MUS_DIR:-$REPO/.superpowers/sdd/2026-12-25-music/tmp/trackers}" SAME=${SAME:-507} FUZZ=${FUZZ:-6}
+MUS_DIR="${MUS_DIR:-$REPO/.superpowers/sdd/2026-12-25-music/tmp/trackers}" SAME=${SAME:-511} FUZZ=${FUZZ:-6}
 PATH="$PATH:$HOME/opt/arm-gnu/bin:$HOME/.local/bin"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export T PYTHONDONTWRITEBYTECODE=1
