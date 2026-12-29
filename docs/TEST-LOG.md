@@ -21,7 +21,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 
 ## v0.4.2.11: the Atari 7800's picture
 
-**A test build, on no cart yet.** Commit `83066f7`, md5 `63942e43ed09eadcc39ce782dbed5d38`: v0.4.2.10 with a better choice of colours in a 7800's line. The user on v0.4.2.10: "One on One looks bad and the grey didn't fix it like I had hoped", "Commando title screen after copyright screen".
+**A test build, on cart 3 since 2026-12-29 08:00** (the user: "flash attached cart"), 404 files the same after it. Commit `83066f7`, md5 `63942e43ed09eadcc39ce782dbed5d38`: v0.4.2.10 with a better choice of colours in a 7800's line. The user on v0.4.2.10: "One on One looks bad and the grey didn't fix it like I had hoped", "Commando title screen after copyright screen".
 
 - **320 pixels** (One-on-One, Tower Toppler): a small figure of whole cells is a player's and the floor's two colours stay as they are; no hue under thin ink (the dark boxes are gone); thick letters of two colours on black are shown in 160 pixels, with both.
 - **160 pixels** (Commando's logo): a register is given away for what it gains against what its colour loses until there is time to give it back, no longer to the farthest next use alone.
