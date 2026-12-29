@@ -5,6 +5,7 @@
 #   SCRIPT  the inputs, "FRAME:WHAT=HEX ...": p cv.pad (from that frame on), k cv.key (in it alone). Default: none
 #   MACH    the Atari, VID_M_* in hex: 4 (default) NTSC, 1 PAL ANTIC and GTIA, 0 and 5 the mixed ones
 #   BIN     keep the built program here and use it again while it is there
+#   SAVER   a number: the menu's screen saver by that chance, no tune
 #   HOST    skip.c: run.sh IMG /TUNE... compares a tune played through with one skipped into (the seek of the music player)
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -20,4 +21,4 @@ if [ ! -e "$BIN" ]; then
 		-o "$BIN" "$D"/*.o "$HERE/${HOST:-host.c}" "$FW"/{list,reader,vis,cvideo,video,inflate,vpad,menu_names}.c "$FW"/fatfs/{ff,ffunicode}.c -lm
 fi
 [ -z "$HOST" ] || { "$BIN" "$@"; exit; }
-"$BIN" "$1" "$2" "$3" "${MACH:-4}" "${SCRIPT:-}" "$4"
+"$BIN" "$1" "$2" "$3" "${MACH:-4}" "${SCRIPT:-}" "$4" $SAVER

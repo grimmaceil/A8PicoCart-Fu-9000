@@ -272,6 +272,7 @@ volatile uint8_t rd_closed;		// ... once this is 1
 // keeps emulate_boot_rom the upstream function rather than a specialised copy
 // (tests/engine_identity.py pins it)
 int boot_rom_atr_mode;
+#define CART_CMD_SAVER				0x0F	// the menu's screen saver, the bar on entry n, $D502 a number by chance: answers as OPEN_ITEM does for a game (6)
 #define CART_CMD_MOUNT_ATR_400		0x24	// 400/800: mount the selected ATR for the SIO trap
 #define CART_CMD_BUS_SCAN			0x30	// 400/800: find the bus sample point with the menu's help (bus_scan)
 #define CART_CMD_RAM_PROBE			0x31	// 400/800: the menu's RAM probe starts (bank3.h): $D501 = 1; 0: not a 400/800
@@ -1106,6 +1107,7 @@ int __attribute__((noinline)) load_file(char *filename, uint8_t type, bool ask) 
 			cart_d5xx[0x01] = 9;
 			cart_d5xx[0x02] = k;
 			cart_d5xx[0x03] = 1;	// (as READ_CUR_DIR in a folder; the menu's mode 2 sets back_ok anyway)
+			cart_d5xx[0x04] = 0;
 		}
 		else {	// no list: the type picked (allowed here), else the guess; refused here, the guess's message says why (never a
 			// silent start as another type: a remembered 256K XEGS dump on an 800 with a right-slot cart isn't J(atari)Cart); no type that size
@@ -2936,7 +2938,7 @@ void atari_cart_main()
 		emulate_reset_sled_ras();
 
 	int cartType = 0;
-	char path[256];
+	char path[256] = "";	// the file opened last, the folder left last: READ_CUR_DIR puts the menu's bar there
 	static char ARENA_WORK namePath[DRIVE_PATH_MAX + 16];	// an entry's path, for its name or the drive list
 
 	/*
@@ -3115,6 +3117,10 @@ void atari_cart_main()
 				cart_d5xx[0x01] = 0;	// ok
 				cart_d5xx[0x02] = num_dir_entries;
 				cart_d5xx[0x03] = curPath[0] != 0;	// a folder: the stick's left goes up, as B (the menu's back_ok)
+				int n = strlen(curPath), i = 0;		// the entry for the bar: path's, if it is in here
+				if (!strncmp(path, curPath, n) && path[n] == '/')
+					for (i = num_dir_entries; i && strcmp(((DIR_ENTRY *)cart_ram)[i - 1].filename, path + n + 1); i--) ;
+				cart_d5xx[0x04] = i ? i - 1 : 0;
 			}
 			else
 			{
@@ -3269,10 +3275,20 @@ void atari_cart_main()
 			}
 			resume_ok = false;
 		}
+		// THE MENU'S SCREEN SAVER
+		else if (cmd == CART_CMD_SAVER)
+		{
+			snprintf(path, sizeof path, "%s/%.12s", curPath, ((DIR_ENTRY *)cart_ram)[cart_d5xx[0x00]].filename);
+			bigcart_forget();
+			ov_load(video);
+			cart_d5xx[0x01] = game_open(NULL, (char *)&cart_d5xx[0x02]) ? 4 : 6;
+			cartType = CART_TYPE_GAME;
+		}
 		// UP A DIRECTORY LEVEL
 		else if (cmd == CART_CMD_UP_DIR)
 		{
 			cart_pick = false;
+			strcpy(path, curPath);
 			int len = strlen(curPath);
 			while (len && curPath[--len] != '/');
 			curPath[len] = 0;
@@ -3296,7 +3312,7 @@ void atari_cart_main()
 			strcpy(searchStr, (char*)&cart_d5xx[0x00]);
 			int	ret = search_directory(curPath, searchStr);
 			if (ret) {
-				cart_d5xx[0x01] = 0;	// ok
+				cart_d5xx[0x01] = cart_d5xx[0x04] = 0;	// ok
 				cart_d5xx[0x02] = num_dir_entries;
 			}
 			else
@@ -3454,9 +3470,13 @@ void atari_cart_main()
 			else if (cartType == CART_TYPE_GAME) {
 				diag_in_menu = false;
 				not_saved = !game_run();	// (comes back: the menu next)
-				runlog_end(vid_ready, vid_underruns);	// (ns_frame's QUIT: the fields made; vid_seq counts a session's half fields)
 				DIR_ENTRY *e = (DIR_ENTRY *)cart_ram;	// (a tune left from its list: the menu in that folder, a file picked there opened at once)
-				picked = mus_end(curPath, e->filename, e->long_filename) == 2;
+				int to = mus_end(curPath, e->filename, e->long_filename);
+				picked = to == 2;
+				if (to == 1)
+					entry_path(path, sizeof path, curPath, e);
+				if (to != 3)			// (the menu's screen saver is no run)
+					runlog_end(vid_ready, vid_underruns);	// (ns_frame's QUIT: the fields made; vid_seq counts a session's half fields)
 				e->isDir = 0, e->at = 0, cart_pick = false;
 				diag_in_menu = true;
 				cartType = CART_TYPE_NONE;

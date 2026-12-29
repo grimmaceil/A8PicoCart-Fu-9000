@@ -2,7 +2,7 @@
  * A music session's part of core 0 on the PC (run.sh): the firmware's own music.c, vis.c, the tunes' cores (trk/) and cvideo.c, its FatFs over a flash
  * image of mkflashfs.c's, given the inputs by the frame. A frame is a call of cv_frame: the rise from silence after the
  * start is session.h's, not in here (video_sim.mjs has it); a pause and ESC are the player's own (cv.own): ESC in SCRIPT the list, another the end.
- *   host IMG /TUNE.MOD FRAMES MACH SCRIPT OUT
+ *   host IMG /TUNE.MOD FRAMES MACH SCRIPT OUT [N]		N: the menu's screen saver in its place, by the chance N
  * OUT, a record a frame: the picture as ANTIC reads it, 192 x 40 bytes; a word a line, mu_line's (PRIOR in bits 8-15, COLBK 16-23); mu.lines levels
  */
 #include <stdio.h>
@@ -70,12 +70,15 @@ int main(int c, char **v)
 {
 	static FATFS fs;
 	FILE *f = fopen(v[1], "rb");
-	(void)c;
 	if (!f || !fread(img, 1, sizeof img, f) || !(out = fopen(v[6], "wb")))
 		perror(v[1]), exit(2);
 	f_mount(&fs, "", 1);
 	mu.base = (uintptr_t)img, mu.rate = 15700, strcpy(mu.path, v[2]);		// (game_open)
-	const char *m = mus_open();
+	const char *m = NULL;
+	if (c > 7)
+		mu.page = 3, mu.tick = atoi(v[7]);
+	else
+		m = mus_open();
 	if (m)
 		printf("refused: %s\n", m), exit(3);
 	printf("%s: \"%s\", \"%s\", %s, %d songs, %d voices\n", mu.path, mu.title, mu.author, mu.kind, mu.songs, mu.voices);

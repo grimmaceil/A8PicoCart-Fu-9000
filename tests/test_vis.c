@@ -212,6 +212,34 @@ static void turned(void)
 		}
 }
 
+// the menu's screen saver, no tune at all: every picture that may come by chance is lit and moves within a second, at any palette, and no more flashes
+static void alone(void)
+{
+	static uint8_t was[7680];
+	static const uint8_t want[] = {VIS_FLOW, VIS_TOAST, VIS_SIX, VIS_WARP, VIS_WORKS, VIS_LAVA, VIS_SPACE, VIS_SNOW, VIS_DANCE};
+	unsigned seen[2] = {0}, all = 0;
+	for (unsigned i = 0; i < sizeof want; i++) all |= 1 << want[i];
+	for (int r = 0; r < 200; r++) {
+		start(0, 0, r & 1, 192);
+		mu.voices = 0, mu.name[0] = mu.title[0] = mu.kind[0] = 0, memset(cv.snd, 0, sizeof cv.snd), memset(mu.wave, 0, sizeof mu.wave), memset(mu.vol, 0, sizeof mu.vol), mu.beat = mu.hit = 0;
+		vis_any(r * 40503u >> 3);
+		int pic = vis_look() & 255, still = 0, lit = 0;
+		CHECK(all >> pic & 1, "alone: picture %d came", pic);
+		if (seen[r & 1] >> pic & 1) continue;		// (NTSC and PAL, each once)
+		seen[r & 1] |= 1 << pic;
+		for (int t = 0; t < N; t++) {
+			vis_frame(), see(L[t], light[r & 1]);
+			for (int y = lit = 0; y < 192; y++)
+				for (int x = 0; x < 80; x++) lit += mu_line[y] == MU_TEXT ? 1 : px(x, y) > 0 || mu_line[y] >> 8 & 0x80;
+			still = memcmp(was, win + 16, 7680) ? 0 : still + 1, memcpy(was, win + 16, 7680);
+			CHECK(t < 90 || (lit > 20 && still < 60), "alone: picture %d field %d: %d pixels lit, still for %d fields", pic, t, lit, still);
+		}
+		float n = flashes(r & 1 ? 50 : 60);
+		CHECK(n <= 3, "alone: picture %d flashes %.1f a second", pic, n);
+	}
+	CHECK(seen[0] == all && seen[1] == all, "alone: seen %x, %x of %x", seen[0], seen[1], all);
+}
+
 int main(int c, char **a)
 {
 	for (int s = 0; s < 2; s++) {
@@ -238,6 +266,8 @@ int main(int c, char **a)
 	}
 	if (only < 1)
 		scopes(), sliders(), nothing(), turned();
+	if (only < 0 || only == VIS_N)
+		alone();
 	printf("vis: state %zu of %zu bytes; flashes a second at worst:", sizeof(vis_t), sizeof mu.vis);
 	for (int i = 0; i < VIS_N; i++) printf(" %.1f", worst[i]);
 	printf(failures ? "; %d FAILED\n" : "; all passed\n", failures);

@@ -134,14 +134,18 @@ int game_open(char *path, char *msg)
 		return -1;
 	}
 	doneFatFsInit = 1;
-	mus_entry(path);			// (fno: its long name)
-	if (is_music_file(fno.fname)) {		// a tune: no feed, no read check; its core refuses it with nothing running yet, the arena gone
+	if (path)
+		mus_entry(path);		// (fno: its long name)
+	if (!path || is_music_file(fno.fname)) {	// the menu's screen saver: a tune's session without one. A tune: no feed, no read check; its core refuses it with nothing running yet, the arena gone
 		mach = CV_MUS;
 		vid_session_open(mplayer_img, mplayer_bin);
 		memset(&mu, 0, sizeof mu);
 		mu.base = base, mu.rate = 15700;		// (a core sizes its memory by the rate: the higher one, till mus_main knows the machine's)
-		strcpy(mu.path, path);
-		const char *m = mus_open();
+		const char *m = NULL;
+		if (path)
+			strcpy(mu.path, path), m = mus_open();
+		else
+			mu.page = 3, mu.tick = (uint8_t)*msg;		// (the picture's chance comes in it)
 		if (m) {
 			strcpy(msg, m);
 			return -1;

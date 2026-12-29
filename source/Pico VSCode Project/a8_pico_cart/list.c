@@ -182,13 +182,15 @@ int lst_key(uint8_t down, uint8_t k)
 	return 0;
 }
 
-// atari_cart.c's, after any session: 0: not one that was left from the list; else its folder to dir, the entry's names to alt and show, 1: the menu shows
-// the folder, 2: and opens the entry
+// atari_cart.c's, after any session: 0: not one that was left from the list; 3: the menu's screen saver; else its folder to dir, the entry's names to alt
+// and show, 1: the menu shows the folder, 2: and opens the entry
 int mus_end(char *dir, char *alt, char *show)
 {
 	if (cv.own != 2)
 		return 0;
 	cv.own = 0;							// (a 5200 game's session doesn't clear it)
+	if (mu.page > 2)
+		return 3;
 	char *base = lst_base;
 	base[-1] = 0, strcpy(dir, lst_at), strcpy(alt, base), strcpy(show, l->e[l->cur].show);
 	return 1 + mu.go;

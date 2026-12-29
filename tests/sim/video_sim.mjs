@@ -134,6 +134,7 @@
  *   key=option|start|select|key|shift|fire|fire2 (a console's also up|down|left|right|up2|down2|left2|right2: the
  *                      sticks; esc, p; joy2, joy3, joy2b, joy3b: a Joy2B+'s buttons 2, 3), keyframes=N (3)
  *   keys=F:KEY,...     (a console's) more keys, 2 frames each: key (Z), minus, equals, l, r, c, space or any of the above
+ *   saver=N            (a tune's folder) no tune: the menu's screen saver by the chance N, the bar on entry 2; any key ends it
  *   pause=F            (a console's) P down at frame F for 4 frames, then at F + 7 for 2: a pause and its end
  *   loops=N            the file must have gone round N times (default 0)
  *   td= tads= maxms=   as bus_sim.mjs (RASTIME's low time, address settle)
@@ -222,7 +223,7 @@ const PADS = { ...Object.fromEntries(STICK.map((k, i) => [k, i < 4 ? [0x10 << i,
 const PORT = { up: 0, down: 1, left: 2, right: 3, fire: 4, shift: 5, joy2: 5, up2: 6, down2: 7, left2: 8, right2: 9, fire2: 10, space: 11, joy2b: 11, select: 12 };
 const JOY = KEY.startsWith('joy') ? 1 << +(KEY[4] === 'b') : 0;	// key=joy*: a Joy2B+ in that port (bit p) from the start
 if (!(KEY in PADS || KEY in KB)) fatal(`key=${KEY}?`);
-const LIST_AT = KEY === 'esc' ? KEY_AT : KEY_AT + KEY_FRAMES, ESC_AT = LIST_AT + 9 * MUS, PAUSE = +opt('pause', -1);	// (a console's: ESC ends it, after any other key; a tune's: the list, and 9 fields on the end)
+const LIST_AT = KEY === 'esc' ? KEY_AT : KEY_AT + KEY_FRAMES, SAVER = opt('saver'), ESC_AT = LIST_AT + 9 * (MUS && !SAVER), PAUSE = +opt('pause', -1);	// (a console's: ESC ends it, after any other key; a tune's: the list, and 9 fields on the end)
 const KEYS = opt('keys', '').split(',').filter((k) => k).map((k) => k.split(':'));	// (keys=: more presses, 2 frames each)
 if (NES && !HOST && !CVH) fatal(`a console's run compares pictures: host=${MUS ? "FILE, tests/music/run.sh's OUT" : CV ? "DIR, tests/cores/run.sh's OUTDIR" : 'fNNN-a.pgm'}`);
 const XL = opts.includes('xl'), RST = opt('reset', '') && [...opt('reset').split(':').map(Number), 0, 0].slice(0, 3), HOLD = +opt('hold', 150);
@@ -1019,8 +1020,10 @@ function* atari() {
 	for (let i = 0; i < 20; i++) yield IDLE;
 	yield* command(0x01);															// READ_CUR_DIR: one file (a tune: the first of some)
 	if ((yield 0xd501) !== 0 || ((yield 0xd502) !== 1 && !MUS)) fatal('READ_CUR_DIR');
-	yield wr(0xd500, 0);
-	yield* command(0x00);															// OPEN_ITEM on it
+	if (SAVER) { yield* command(0x31); if (!XL) yield* command(0x32); }		// (as the menu starts: the power-on's line in /CART.LOG)
+	yield wr(0xd500, SAVER ? 2 : 0);
+	if (SAVER) yield wr(0xd502, +SAVER);
+	yield* command(SAVER ? 0x0f : 0x00);															// OPEN_ITEM on it
 	let ans = yield 0xd501;
 	// a 2600 game's .BIN or .ROM: the Atari computer's type list (9), "Atari 2600" its first line (its last if the file has an Atari's start block)
 	if (ans === 9 && CV === 'AP' && !/a26$/i.test(clipPath)) {
@@ -1062,6 +1065,13 @@ function* play(pc, reset) {		// the player (from the OS, after RESET), then the 
 	for (let o = 0; o < 24; o++) { want = rom[o]; yield 0xa000 + o; }
 	menuK = gk;
 	for (let i = 0; i < 1000; i++) yield IDLE;
+	if (SAVER) {		// no line in /CART.LOG; the bar where it was
+		yield* command(0x31);
+		if (!XL) yield* command(0x32);
+		if (flashed !== saves) err('the screen saver wrote to the flash');
+		yield* command(0x01);
+		if ((yield 0xd501) !== 0 || (yield 0xd504) !== 2) err(`READ_CUR_DIR after the screen saver: the bar on ${mcu.sram[S.cart_d5xx + 4]}, want 2`);
+	}
 	if (SAVED) { yield* command(0x31); if (!XL) yield* command(0x32); }		// RAM_PROBE, RAM_REPORT (no probe here): the line in /CART.LOG
 	for (let n = 0; SAVED && n < 2; n++) {		// the menu's first READ_CUR_DIR shows a message, then it asks again
 		yield* command(0x01);

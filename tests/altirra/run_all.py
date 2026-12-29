@@ -588,6 +588,25 @@ def stick_back_cmds(rom, folder):
     return cmds, 'pc=$%04X and db($%04X)=%d' % (main, STEP_BYTE, len(steps))
 
 
+def saver_cmds(rom):
+    """The menu's screen saver: a page on and two down; the OS's count of idle time (ATRACT, 256 fields a step) near its
+    end, and the stick's move clears it; near its end again: the command, the model's error, RETURN, and the list with the
+    bar where it was. Then a search's list (mode 1), idle past the end: no command."""
+    lab = rom_labels(rom)
+    main = lab['START.MAIN_LOOP']
+    at = lambda top, cur, savers: 'db($%02X)=%d and db($%02X)=%d and db($D5E3)=%d' % (lab['TOP_ITEM'], top, lab['CUR_ITEM'], cur, savers)
+    stick = lambda v: 'f %04X L1 %02X' % (STICK_BYTE, v)
+    idle = lambda v: 'f 4D L1 %02X' % v
+    steps = [(at(0, 0, 0), stick(8)), (at(17, 17, 0), stick(2)), (at(17, 18, 0), idle(27)),
+             (at(17, 19, 0) + ' and db($4D)=0', stick(0) + '; ' + idle(27)),
+             (at(17, 19, 1), 'f %02X L1 01; %s' % (lab['SEARCH_RESULTS_MODE'], idle(27)))]
+    cmds = ['bp -n $%04X "? @a+$C0000"' % lab['WFC_GO'],
+            'bx -n "pc=$%04X" "f 2fc L1 0c"' % (lab['WAIT_KEY'] + 5)]
+    for i, (cond, do) in enumerate(steps):
+        cmds.append('bx -n "pc=$%04X and db($%04X)=%d and %s" "%s; f %04X L1 %02X"' % (main, STEP_BYTE, i, cond, do, STEP_BYTE, i + 1))
+    return cmds, 'pc=$%04X and db($%04X)=%d and db($4D)=29' % (main, STEP_BYTE, len(steps))
+
+
 def list_name(n):
     return LIST_NAME if n == 0 else 'DISK2.ATR' if n == 1 else 'FILE%02d.ATR' % n
 
@@ -1497,6 +1516,23 @@ def main():
         p = [] if r['state'] == 'done' else ['the moves didn\'t get to their end (%s): step %s' % (r['state'], r['mem'][STEP_BYTE] if r['mem'] else '?')]
         if sent.count(0x03) != folder or r['updir'] != ([1] if folder else []):
             p.append('UP_DIR sent %d times (the model: %s), want %d' % (sent.count(0x03), r['updir'], folder))
+        print('%-44s %s  (menu commands %s)' % (name, 'PASS' if not p else 'FAIL', ' '.join('$%02X' % c for c in sent[1:])))
+        for x in p:
+            print('    ' + x)
+        fails += bool(p)
+    # the menu's screen saver after two minutes without a key or a stick, once; never over a search's list
+    name = "menu screen saver, the bar where it was OS-B"
+    if 'OS-B NTSC' in oses and pick(name):
+        path, ostype = oses['OS-B NTSC']
+        d = os.path.join(out, re.sub(r'[^A-Za-z0-9]+', '_', name))
+        rom = stick_rom(a.rom, d)
+        cmds, cond = saver_cmds(rom)
+        r = run_altirra.run(rom, path, ostype, disks['sd'], frames=4000, timeout=200, keep=d,
+                            menu=True, extra_cmds=cmds, done_cond=cond, nfiles=LIST_FILES)
+        sent = menu_commands(r['log'])
+        p = [] if r['state'] == 'done' else ['the steps didn\'t get to their end (%s): step %s' % (r['state'], r['mem'][STEP_BYTE] if r['mem'] else '?')]
+        if sent.count(0x0F) != 1:
+            p.append('the screen saver came %d times, want once' % sent.count(0x0F))
         print('%-44s %s  (menu commands %s)' % (name, 'PASS' if not p else 'FAIL', ' '.join('$%02X' % c for c in sent[1:])))
         for x in p:
             print('    ' + x)

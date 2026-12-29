@@ -400,6 +400,8 @@ int nbytes;
 int dbuf;
 int sum;
 int tpl;	// routine to write: 0 TplNoData, 1 TplRead, 3 TplSend
+int bar;	// the entry READ_CUR_DIR puts the bar on ($D504): the screen saver's
+int nsaver;	// the screen saver's commands ($D5E3)
 int infolder;	// FOLDER: the menu's directory is a folder until UP_DIR (READ_CUR_DIR's $D503)
 int pending;	// a write waits for its data
 int wtries;	// times its data came with a wrong sum
@@ -1253,6 +1255,8 @@ function void xex_size() {
 function void menu_state() {
 	sledon = 0;
 	infolder = @FOLDER@;
+	bar = 0;
+	nsaver = 0;
 	sel = 0;
 	pickon = 0;
 	picked = 0;
@@ -1325,6 +1329,7 @@ function void menu_command() {
 		d5.write_byte(1, 0);
 		d5.write_byte(2, @NFILES@);	// (a tape is a file too: one entry with no drives)
 		d5.write_byte(3, infolder);	// in a folder: the menu's stick left goes up, as B
+		d5.write_byte(4, bar);
 	} else if (c == $03) {			// up a folder (B, or the stick left in a folder)
 		Debug.log_int("A8PC_UPDIR ", infolder);
 		infolder = 0;
@@ -1397,6 +1402,12 @@ function void menu_command() {
 		}
 		d5.write_byte(2, drives);
 		d5.write_byte($E1, drives);
+	} else if (c == $0F) {			// the screen saver, the bar on entry n: an error here (the sims play it), then the list again
+		bar = n;
+		nsaver = nsaver + 1;
+		d5.write_byte($E3, nsaver);
+		d5.write_byte(1, 4);
+		d5.copy(2, sname2, 0, 38);
 	} else if (c == $09) {			// the BASIC switch
 		if (n == 1)
 			want = 1 - want;

@@ -75,7 +75,7 @@ typedef struct {
 	uint32_t at;					// outputs made of this second
 	uint16_t sec, to, idle, tick;	// the tune's seconds; those it is on its way to (seek); fields since a control was used; fields (a long name's walk)
 	uint8_t core, quiet, held, whole;	// the core loaded; silent fields in a row; the pad's bits last field; 1: wave[0] is the whole mix
-	uint8_t fps, sel, page, rep;	// fields a second; the control in hand; 1: the sliders, 2: the list; fields a direction is held (255: no more till it is let go)
+	uint8_t fps, sel, page, rep;	// fields a second; the control in hand; 1: the sliders, 2: the list, 3: the menu's screen saver, no tune; fields a direction is held (255: no more till it is let go)
 	uint8_t seek, hold, on, last, fast;	// on the way to mu.to; paused; the last field sounded; its last level; fields in which the gain comes back quickly
 	char path[256], name[100];		// the file's: folder and 8.3 name; its long name
 	uint16_t look;					// the picture and the palette while the list has their place (vis_look)
@@ -119,6 +119,7 @@ extern const uint8_t font8[96][8];	// (font8.h)
 
 // The pictures (vis.c)
 void vis_open(unsigned look);		// after cv.mach, and when the list gives mu.vis back: cleared, the picture look & 255, the palette look >> 8 (any number will do)
+void vis_any(unsigned r);			// ... of the pictures that need no tune, one by r
 unsigned vis_look(void);			// those two as they are
 void vis_frame(void);				// a field: the first mu.rows of mu_row and mu_line written, all of them (the buffer has what it had
 									// three fields ago)

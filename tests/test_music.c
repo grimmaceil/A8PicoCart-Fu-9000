@@ -102,7 +102,9 @@ static const char *script = "";
 static void (*look)(int f);			// a field as the Atari gets it
 static uint8_t at_change;
 static unsigned looks;
+static int anys;
 void vis_open(unsigned n) { looks = n, memset(mu.vis, 0, sizeof mu.vis); CHECK(cv.mach, "the machine is known to the pictures"); }
+void vis_any(unsigned r) { looks = 0x10000 | (r & 0xFFFF), anys++, memset(mu.vis, 0x5A, sizeof mu.vis); }
 unsigned vis_look(void) { return 0x203; }
 void vis_frame(void) { fields++; if (fr & 1) mu_line[0] = mu_line[5] = mu_line[102] = MU_FINE(0x9A, 0x94); }	// (three fine lines in every other field)
 void vis_eq(void) { eqs++; CHECK(mu.rows == MU_ROWS - MU_PANEL, "sliders in the screen saver"); }
@@ -141,12 +143,16 @@ int cv_frame(void)
 	cv.k = 0, memset(cv.col, 0, sizeof cv.col);
 	return fr >= last || cv.own == 2;
 }
-static void run(const char *path, int most, int is_pal, const char *s)		// a session on path
+static void start(const char *path, int most, int is_pal, const char *s)
 {
 	memset(&mu, 0, sizeof mu), memset(&cv, 0, sizeof cv);
 	mu.base = (uintptr_t)disk, strcpy(mu.path, path), script = s;
-	opens = starts = nexts = colours = fr = at_change = eqs = fields = skips = 0, last = most, pal = is_pal;
+	opens = starts = nexts = colours = fr = at_change = eqs = fields = skips = anys = 0, last = most, pal = is_pal;
 	cv.top = win[0], cv.mach = pal ? VID_M_PAL_ANTIC : VID_M_NTSC_GTIA, cv.key = cv.raw[RAW_SKSTAT] = 0xFF;
+}
+static void run(const char *path, int most, int is_pal, const char *s)		// a session on path
+{
+	start(path, most, is_pal, s);
 	const char *m = mus_open();
 	CHECK(!m, "%s: %s", path, m);
 	mus_main();
@@ -522,6 +528,21 @@ static void lists(void)
 	CHECK(opens == 2 && mu.page == 2 && strstr(page[19], "tune number 00"), "%d opens, page %d, \"%s\"", opens, mu.page, page[19]);
 	ending = 0x7FFFFFFF;
 }
+// the menu's screen saver (mu.page 3), no tune: a picture for silence, by chance, at once; any key, fire too, ends the session and does nothing else
+static void menus_saver(void)
+{
+	static const char *const keys[] = {"50:k=1C", "50:p=1 60:p=0", "50:p=40 52:p=0", "50:k=21"};
+	char dir[256], alt[13], show[37];
+	look = NULL;
+	for (int i = 0; i < 4; i++) {
+		start("", 300, i & 1, keys[i]), mu.page = 3, strcpy(dir, "/A"), strcpy(alt, "B"), strcpy(show, "c");
+		mus_main();
+		CHECK(fr == (i == 1 ? 61 : 51) && fields >= 51 && anys == 1 && !opens && !starts && !nexts && !cv.snd[0][5] && !cv.snd[0][261], "\"%s\": %d fields, %d of them pictures, %d by chance, %d on, %d opens, levels %d %d", keys[i], fr, fields, anys, nexts, opens, cv.snd[0][5], cv.snd[0][261]);
+		CHECK(cv.own == 2 && mus_end(dir, alt, show) == 3 && !strcmp(dir, "/A") && !strcmp(alt, "B") && !strcmp(show, "c") && !mus_end(dir, alt, show), "to the menu as it was: %s %s %s", dir, alt, show);
+	}
+	start("", 600 * 60 + 91, 0, ""), mu.page = 3, mus_main();
+	CHECK(mu.roll == 4 && anys == 1 && fr == last, "ten minutes on: %d lines up, %d pictures", mu.roll, anys);
+}
 static void file_list(void)				// a file in pieces: written in turn with another
 {
 	static BYTE buf[512];
@@ -589,7 +610,7 @@ int main(void)
 	f_mkfs("", 0, work, sizeof work), f_mount(&fs, "", 1);
 	cv.top = win[0];
 	level_quiet(), level_never_clips(), baseline(), filters(), names(), notes(), by_alias(), file_list(), step_order(), changes(), pal_first_field();
-	panel(), saver(), seek(), loops(), pause_and_esc(), sliders(), lists();
-	puts(bad ? "test_music: FAIL" : "test_music (levels, filters, names, notes, a file's list, the folder's order both ways, changes of tune, the panel, the screen saver, the time, the loop, the list, a text, a pause, the sliders, PAL): PASS");
+	panel(), saver(), seek(), loops(), pause_and_esc(), sliders(), lists(), menus_saver();
+	puts(bad ? "test_music: FAIL" : "test_music (levels, filters, names, notes, a file's list, the folder's order both ways, changes of tune, the panel, the screen saver, the time, the loop, the list, the menu's screen saver, a text, a pause, the sliders, PAL): PASS");
 	return !!bad;
 }

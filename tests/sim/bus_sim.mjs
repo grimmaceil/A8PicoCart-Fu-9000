@@ -814,7 +814,15 @@ if (searchOpt && !engine) {
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 	command(0x01);
 	rd(0x01, 0, 'READ_CUR_DIR status');
-	rd(0x02, 2, 'READ_CUR_DIR entries (GAMES, ALPHA.CAR)');
+	rd(0x02, 3, 'READ_CUR_DIR entries (ARCADE, GAMES, ALPHA.CAR)');
+	// $D504, the menu's bar: the first; in a folder just entered too; out of it, on it; on the file opened last (below)
+	const bar = (count, n, what) => { command(0x01); rd(0x01, 0, `${what}: READ_CUR_DIR`); rd(0x02, count, `${what}: entries`); rd(0x04, n, `${what}: the bar`); };
+	rd(0x04, 0, 'at the start: the bar');
+	cmdN(0x00, 1);
+	rd(0x01, 0, 'OPEN_ITEM 1: a folder');
+	bar(3, 0, 'in GAMES');
+	command(0x03);
+	bar(3, 1, 'out of GAMES');
 	search('disk', 2, '"disk"');
 	entry(0, 'DISK1.ATR', '', 'result 0');
 	entry(1, LONG_LISTED, '', 'result 1');
@@ -837,6 +845,13 @@ if (searchOpt && !engine) {
 	rd(0x01, 0, 'MOUNT_ATR_400 (the list) status');
 	add({ addr: 0x0600, region: 'ram', rw: 1, action: () => mountedProblem(['/GAMES/DISK1.ATR']) });
 	search('zzz', 0, '"zzz"');
+	rd(0x04, 0, '"zzz": the bar');
+	bar(3, 0, 'a file of GAMES opened last, the root');
+	cmdN(0x00, 1);
+	bar(3, 0, 'GAMES, DISK1.ATR opened last');
+	cmdN(0x00, 1, 40000);
+	rd(0x01, 3, 'OPEN_ITEM 1: a disk image');
+	bar(3, 1, 'GAMES, its second opened last');
 	for (let i = 0; i < 16; i++) cartRead(rnd() & 0x1fff);
 }
 if (opts.includes('drivetest') && !engine) {

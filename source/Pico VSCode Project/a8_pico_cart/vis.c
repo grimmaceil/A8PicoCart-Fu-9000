@@ -739,6 +739,11 @@ void vis_open(unsigned look)
 	v->e.ref = 260, v->e.per = 120, v->seed = 1, v->hue = 4;
 	newpal(), v->wipe = WIPED;
 }
+void vis_any(unsigned r)
+{
+	static const uint8_t p[] = {VIS_FLOW, VIS_TOAST, VIS_SIX, VIS_WARP, VIS_WORKS, VIS_LAVA, VIS_SPACE, VIS_SNOW, VIS_DANCE};	// (in silence ear.h counts two beats a second)
+	vis_open((r & 0xFF00) | p[(r & 255) % sizeof p]);
+}
 void vis_next(int dir)
 {
 	v->pic = (v->pic + VIS_N + dir) % VIS_N;

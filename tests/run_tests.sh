@@ -37,7 +37,7 @@ gcc -std=gnu11 -O1 -Wall -Wextra -Werror -fno-pie -no-pie -I"$FW" -I"$FW/fatfs" 
 "$OUT/test_music"
 # its pictures (vis.c): every row written, no flashing, both standards, all palettes
 gcc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize=shift -fno-sanitize-recover=all -D_DEFAULT_SOURCE -I"$FW" "$HERE/test_vis.c" -lm -o "$OUT/test_vis"
-seq 0 14 | xargs -P "${JOBS:-$(nproc)}" -n 1 "$OUT/test_vis" "$HERE/../tools/a8video"		# (a picture each)
+seq 0 15 | xargs -P "${JOBS:-$(nproc)}" -n 1 "$OUT/test_vis" "$HERE/../tools/a8video"		# (a picture each; 15: those of silence)
 # the trackers against libxmp and Hively Tracker, about a minute; SKIP without them (MUS_DIR)
 par bash "$HERE/music/run_trk.sh"
 # SID, SAP and NSF, made-up and spoiled files (with MUS_DIR the real ones); the Atari trackers against ASAP (SKIP without)
@@ -60,7 +60,7 @@ cp "$OUT/ALPHA.CAR" "$OUT/PACMAN.CAR"; cp "$OUT/SHORT.ATR" "$OUT/DISK1.ATR"; cp 
 "$OUT/mkflashfs" "$HERE/sim/flashfs-r.img" "$OUT/ALPHA.CAR" GAMES/ "$OUT/PACMAN.CAR" "$OUT/DISK1.ATR" "$OUT/DISK2.ATR" > /dev/null
 # flashfs-s.img: a search's results in a folder (bus_sim.mjs searchtest): ALPHA.CAR in the root, GAMES/ with
 # PACMAN.CAR, DISK1.ATR and the long-named disk (there only)
-"$OUT/mkflashfs" "$HERE/sim/flashfs-s.img" "$OUT/ALPHA.CAR" GAMES/ "$OUT/PACMAN.CAR" "$OUT/DISK1.ATR" "$LONG" > /dev/null
+"$OUT/mkflashfs" "$HERE/sim/flashfs-s.img" "$OUT/ALPHA.CAR" ARCADE/ GAMES/ "$OUT/PACMAN.CAR" "$OUT/DISK1.ATR" "$LONG" > /dev/null
 # flashfs-n.img: a NES game in the menu (bus_sim.mjs nestest): GAME.NES and tiny.nes, made-up iNES files (a 16K program
 # and 8K of graphics, the pattern's bytes: no game of anyone's), BAD.NES (ALPHA.CAR's bytes: an Atari cartridge
 # renamed), GAME.ROM and GAME.BIN (8K without a header), GAME12.ROM (12K: a 2600's size alone), GAME.FDS (not listed) and GAME.NSF (a tune); GAME.GB and GAME.GBC (32K, no

@@ -30,6 +30,7 @@ CART_CMD_REMEMBER = $A		; Remember: $D500 = 1 switches it over, 0 asks; $D501 bi
 CART_CMD_RESUME = $B		; start what was remembered: $D501 as OPEN_ITEM's, or 5 = X=Boot
 CART_CMD_PRINTER = $C		; the cartridge's printer: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if it's on
 CART_CMD_READER_CLOSE = $D	; the text reader is left (reader)
+CART_CMD_SAVER = $F		; the screen saver, the bar on entry $D500, $D502 a number by chance: answers as OPEN_ITEM does for a video
 CART_CMD_BANNER = $E		; the banner's chunk $D500: $D501 its length (0: no more), $D502 its address less 1, $D504.. (banner_load)
 CART_CMD_BASIC = $9		; BASIC for disk images: $D500 = 1 switches it over, 0 leaves it; $D501 = 1 if it's on
 CART_CMD_MOUNT_ATR_400 = $24
@@ -193,6 +194,7 @@ DDEVIC		equ $0300	; DCB: device ($31 disks, $40 printer), then DUNIT
 DSTATS		equ $0303	; DCB: bit 7 data to device, bit 6 data from device
 STACKP		equ $0318	; SIO: stack pointer at entry
 AUDC1		equ $D201
+RANDOM		equ $D20A
 IRQEN		equ $D20E
 IRQST		equ $D20E
 PBCTL		equ $D303	; PIA CB2 = SIO command line
@@ -350,9 +352,17 @@ read_dir_ok
 	sta list_row
 	lda $D502
 	sta num_dir_entries
-	lda #0
-	sta top_item
+	lda $D504		; the bar's entry: the file opened last, the folder come from; else 0
 	sta cur_item
+	lda #0
+@	sta top_item		; its page
+	clc
+	adc #ITEMS_PER_PAGE
+	bcs @+
+	cmp cur_item
+	bcc @-
+	beq @-
+@	lda #0
 	tax
 @	sta grp_mark,x		; no line marked till it's listed (output_entry): one not on
 	inx			; this page reads 0 (draw_cursor)
@@ -473,7 +483,7 @@ check_joystick
 	jmp page_fwd_pressed
 	
 to_main_loop
-	jmp main_loop
+	jmp idle
 
 down_pressed			; the next line of another group (a type list's group's lines go together: grp_mark)
 	ldx cur_item
@@ -590,6 +600,21 @@ video_loaded
 	jsr disable_pmg
 	jsr copy_reboot_to_atr400
 	jmp reboot_to_atr400
+
+; nothing pressed: after two minutes (the OS counts them, 256 fields a step: a key and init_joystick's awake clear its
+; count) the screen saver, the cartridge's, launched as a video is. Not over a search's list, which would be lost
+idle
+	lda ATRACT
+	cmp #28
+	bcc @+
+	lda search_results_mode
+	bne @+
+	mva RANDOM $D502
+	ldx cur_item
+	lda #CART_CMD_SAVER
+	jsr wait_for_cart_p
+	jmp opened
+@	jmp main_loop
 
 back_pressed
 	lda search_results_mode	; a search's list or the type list: the folder again

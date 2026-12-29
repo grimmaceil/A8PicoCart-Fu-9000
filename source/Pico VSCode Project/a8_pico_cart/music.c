@@ -89,7 +89,8 @@ static void core_song(void)
 {
 	mu.sec = mu.at = mu.end = mu.beat = mu.quiet = 0;
 	memset(mu.note, 0, sizeof mu.note), memset(mu.wave, 0, sizeof mu.wave);
-	CORE(song(mu.song))
+	if (mu.core)
+		CORE(song(mu.song))
 }
 static void core_play(void)
 {
@@ -426,10 +427,10 @@ void mus_main(void)
 	cv.y0 = 24, cv.ny = 192, cv.own = 1, mu.on = 1;
 	vis_open(0), mus_filters();
 	for (core_song(); ; ) {
-		int wait = mu.page > 1 ? 60 : 10;		// (seconds to the screen saver: a list is read)
-		bool asleep = mu.idle >= wait * mu.fps, live = mu.core && !mu.hold;		// (no core: a picked file was refused)
-		if (asleep && mu.page > 1 && mu.idle == wait * mu.fps)		// over the list, a picture by chance
-			vis_open(mu.tick * 40503u >> 3);
+		int wait = mu.page > 2 ? 0 : mu.page > 1 ? 60 : 10;		// (seconds to the screen saver: a list is read)
+		bool asleep = mu.idle >= wait * mu.fps, live = mu.core && !mu.hold, out = 0;		// (no core: the menu's screen saver, or a picked file was refused)
+		if (asleep && mu.page > 1 && mu.idle == wait * mu.fps)		// over a list, a picture by chance
+			(live ? vis_open : vis_any)(mu.tick * 40503u >> 3);
 		mu.rows = asleep ? MU_ROWS : MU_ROWS - MU_PANEL;
 		if (mu.seek && !(mu.held & 0x30)) {		// left and right let go: back is the tune from its start, on two of its seconds a field, unheard; the
 			live = 0;							// last of them whole, for voices that sound on
@@ -460,7 +461,9 @@ void mus_main(void)
 				vis_next(1);
 			if (next ? down & ~1 : down || k != 0xFF) {
 				mu.idle = mu.roll = 0, mu.rep = 255;
-				if (mu.page > 1)
+				if (mu.page > 2)
+					out = 1;
+				else if (mu.page > 1)
 					lst_open();
 			} else if (++mu.idle == (wait + 600) * mu.fps)		// ten minutes on: a line up every half second
 				mu.idle -= mu.fps / 2, mu.roll = (mu.roll + 1) % MU_ROWS;
@@ -471,17 +474,20 @@ void mus_main(void)
 		bool pick = 0;						// lst_at's tune
 		if (k == 0x12 && mu.page < 2) vis_colour(1);		// C
 		if (k == 0x0A) mu.hold ^= 1;		// P
-		if (mu.page > 1) {
+		if (mu.page == 2) {
 			int to = lst_key(down, k);
-			pick = to == 1;
-			if (to == 2) {					// out: once fire is up (held at the menu's start it asks for a new drive), a last field, down to silence
-				while (cv.pad & 1)
-					if (mus_field(0))
-						return;
-				cv.own = 2, mus_field(0);
-				return;
-			}
-		} else if (mu.page) {
+			pick = to == 1, out = to == 2;
+		}
+		if (out) {							// once fire is up (held at the menu's start it asks for a new drive), a last field, down to silence
+			while (cv.pad & 1)
+				if (mus_field(0))
+					return;
+			cv.own = 2, mus_field(0);
+			return;
+		}
+		if (mu.page > 1)
+			;
+		else if (mu.page) {
 			mu.band = (mu.band + MU_BANDS + lr) % MU_BANDS;
 			int e = mus_set.eq[mu.band] + ud;
 			if (ud && e >= -6 && e <= 6)
@@ -552,7 +558,6 @@ void mus_main(void)
 				lst_new();
 		} else
 			mu.song = (mu.song + step + mu.songs) % mu.songs, mu.peak = 0;
-		if (mu.core)
-			core_song();
+		core_song();
 	}
 }

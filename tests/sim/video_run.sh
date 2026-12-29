@@ -175,6 +175,8 @@ cvruns() {
 	$1 tune1.mod 36 "8:p=40 10:p=0 12:p=40 14:p=0 16:p=20 18:p=0 20:p=20 22:p=0 24:p=20 26:p=0" machine=ntsc key=esc fields=26 keys=5:up,9:up,13:left,17:left,21:left		# (from the first picture back: nothing, the fine scopes in mode E, the dance floor)
 	$1 tune1.mod 82 "8:k=1C 21:p=10 23:p=0 27:p=1 29:p=0 35:p=10 37:p=0 41:k=1C 55:p=40 57:p=0 61:p=1 63:p=0" machine=ntsc key=esc fields=76 keys=5:esc,18:right,24:fire,32:right,38:esc,52:up,58:fire		# (the list with the tune going on: its last entry, a text, read and left; the tune over it, of the other overlay)
 	$1 tuneE.mp3 34 "8:p=80 10:p=0 12:p=10 14:p=0" machine=pal xl key=esc fields=24 keys=5:down,9:right
+	$1 tune1.mod 40 "" machine=ntsc key=esc fields=30 saver=3		# (the menu's screen saver, no tune: ESC, fire; back in the menu the bar is where it was)
+	$1 tune1.mod 40 "29:p=1 32:p=0" machine=pal xl key=fire fields=26 saver=77
 	$1 tune1.mod 34 "11:p=20 13:p=0 29:k=21" machine=ntsc gtia=pal xl key=space fields=26 keys=8:left		# (round the folder's end: tune4.psid, the other overlay)
 	$1 tune3.ahx 32 "8:k=12 12:p=10 14:p=0 27:p=1 30:p=0" machine=pal xl key=fire fields=24 keys=5:c,9:right		# (alone in its folder: itself again)
 	$1 tune4.psid 34 "11:p=10 13:p=0 22:p=10 24:p=0 30:k=21" machine=ntsc key=space fields=27 keys=8:right,19:right		# (to tune5.sap, then tune6.nsf)
@@ -210,7 +212,8 @@ cvname() {		# R the game's file, M the machine (VID_M_*), H where its pictures a
 	R="$1"; [ -f "$R" ] || R="$IMGS/cv/$1"
 	NB="$(basename "$R")" M=4; case " $* " in *" machine=pal "*) M=1;; esac
 	case " $* " in *" gtia=pal "*) M=$((M & 1));; *" gtia=ntsc "*) M=$((M | 4));; esac
-	H="$IMGS/cv/$NB-$(echo "$2 $M $3" | cksum | cut -d' ' -f1)"
+	export SAVER="$(echo " $*" | sed -n 's/.* saver=\([0-9]*\).*/\1/p')"
+	H="$IMGS/cv/$NB-$(echo "$2 $M $3$SAVER" | cksum | cut -d' ' -f1)"
 }
 cvmk() {
 	cvname "$@"
