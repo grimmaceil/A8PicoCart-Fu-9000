@@ -82,7 +82,7 @@ static int files(const char *dir)
 static DWORD room(void) { DWORD n; FATFS *p; f_getfree("", &n, &p); return n * p->csize; }	// in sectors
 
 static bool says(const char *want) { const char *m = save_close(); return m && !strcmp(m, want); }
-#define FULL()	says("Drive full: game not saved")
+#define FULL()	says("Drive full: not saved")
 static void lock(const char *entry)	// the read-only attribute on a file (its 11 bytes in the directory), as a PC sets it
 {
 	for (int s = 0; s < SECTORS; s++) for (int i = 0; i < 512; i += 32) if (!memcmp(&disk[s][i], entry, 11)) disk[s][i + 11] |= AM_RDO;

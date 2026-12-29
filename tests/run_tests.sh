@@ -33,7 +33,7 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -Wno-int-to-pointer-cast -I"$FW" -I"$FW/f
 # "A8PC" lines and the XEX 300 bytes of "XEX" lines: the simulation's Remember
 # tests look for them on the bus. flashfs-r.img has a folder, for those tests.
 # a music session's part on core 0 (music.c), with a made-up core, over FatFs on a volume in memory
-gcc -std=gnu11 -O1 -Wall -Wextra -Werror -fno-pie -no-pie -I"$FW" -I"$FW/fatfs" -o "$OUT/test_music" "$HERE/test_music.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" "$FW/vpad.c" "$FW/menu_names.c" "$OUT/ff.o" "$OUT/ffunicode.o" -lm
+gcc -std=gnu11 -O1 -Wall -Wextra -Werror -fno-pie -no-pie -I"$FW" -I"$FW/fatfs" -o "$OUT/test_music" "$HERE/test_music.c" "$FW/save.c" "$FW/remember.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" "$FW/vpad.c" "$FW/menu_names.c" "$OUT/ff.o" "$OUT/ffunicode.o" -lm
 "$OUT/test_music"
 # its pictures (vis.c): every row written, no flashing, both standards, all palettes
 gcc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize=shift -fno-sanitize-recover=all -D_DEFAULT_SOURCE -I"$FW" "$HERE/test_vis.c" -lm -o "$OUT/test_vis"
@@ -304,7 +304,7 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_vpad.c" "$FW/vpad.c" 
 # cycle), then the cores (FW/gb, FW/vcs) on the host and as Cortex-M0+ code in rp2040js, the speed gate too: made-up games against
 # models; the free test ROMs, the user's games (GB_DIR, A26_DIR): SKIP without them. The arm compiler and node: tests/cores/run.sh.
 # The Master System's (FW/sms) the same way: its Z80 (ZEX: zexdoc and zexall), its core on the NES's hooks (SMS_ROM, SMS_DIR)
-gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_cvideo.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_cvideo"
+gcc -std=c11 -O2 -ffunction-sections -Wl,--gc-sections -Wall -Wextra -Werror -I"$FW" "$HERE/test_cvideo.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_cvideo"
 "$OUT/test_cvideo"
 # the Atari 5200's session with a made-up game: the sizes, the field's stream, the buttons, ESC (the core's dense style: two warnings off)
 gcc -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-parentheses -Wno-misleading-indentation -I"$HERE/a52shim" -I"$FW/a5200" -I"$FW" "$HERE/test_a52.c" \
@@ -370,7 +370,7 @@ python3 "$HERE/video/mkclip.py" "$OUT/k30" fps=30000/1001 packed
 python3 "$HERE/video/mkclip.py" "$OUT/k25p" pal fps=25 packed
 python3 "$HERE/video/mkclip.py" "$OUT/g30" fps=30000/1001 grey
 python3 "$HERE/video/mkclip.py" "$OUT/g25p" pal fps=25 grey packed
-gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_video.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_video"
+gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_video.c" "$FW/inflate.c" -lm -o "$OUT/test_video"
 "$OUT/test_video" "$OUT/clip" "$OUT/clipp" "$OUT/c25" "$OUT/c30p" "$OUT/c15" "$OUT/c24p" "$OUT/k30" "$OUT/k25p" "$OUT/g30" "$OUT/g25p" > "$OUT/test_video.log" || { grep FAIL "$OUT/test_video.log" | head -20; tail -1 "$OUT/test_video.log"; exit 1; }
 tail -1 "$OUT/test_video.log"
 # (vsim links the NES emulator too, for source=nes below: its five units as run_nes_host.sh builds them; and the other three cores)
@@ -407,10 +407,19 @@ while read -r args; do
 done <<'RUNS'
 600
 200 fault=missstart
-200 fault=dropclock
-200 fault=dupclock
 200 fault=dropclock@60:100
 200 fault=dupclock@61:150
+200 fault=dropclock@60:230
+200 fault=slip@100
+200 fault=missplit@100
+200 fault=dupsplit@100
+200 fault=missend@100
+300 reset=100
+300 reset=100.120
+300 reset=100.230
+300 pause=100
+200 key=p
+200 quit=100
 150 key=start held
 150 key=select held
 150 key=option held
@@ -476,7 +485,7 @@ for machine in ntsc pal; do for ret in menu sled video; do for d in "" fdma; do
 	done
 done; done; done
 vsimgo
-echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on NTSC and PAL ANTICs with NTSC and PAL GTIAs, every display line and every line's sound level checked against the file, three faults mended, seven keys: both ports' fire; packed sound and mode 2 (hi-res grey) clips on the same four machines; 15 to 29.97 pictures a second; machines 1% slow and fast; video/SAMPLE.A8V 600 fields on an NTSC and a PAL machine; the 6502 started on each of a line's 114 cycles on both ANTICs; $floats of them the cart's button in mid-video: the 6502 in its RAM, POKEY muted, the menu by itself)"
+echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on NTSC and PAL ANTICs with NTSC and PAL GTIAs, every field's picture, colours and sound against the file and every display line, register and level against the field, slips and missed writes of each kind mended, RESET, P, seven keys: both ports' fire; packed sound and mode 2 (hi-res grey) clips on the same four machines; 15 to 29.97 pictures a second; machines 1% slow and fast; video/SAMPLE.A8V 600 fields on an NTSC and a PAL machine; the 6502 started on each of a line's 114 cycles on both ANTICs; $floats of them the cart's button in mid-video: the 6502 in its RAM, POKEY muted, the menu by itself)"
 # the NES cartridge's session (FW/session.h) on the same Atari with the NES player (nplayer: the grey registers
 # and COLBK once, PRIOR once a field from the cart, the record to $D5E0-$D5E9 one a blank line and POTGO, the sticks
 # to $D5E0 every line, no key stop, the split, the tag again at the field's end), the
@@ -544,8 +553,8 @@ python3 "$HERE/gb/mkgb.py" "$OUT/cv" > /dev/null
 python3 "$HERE/vcs/mka26.py" "$OUT/cv" > /dev/null
 control() {		# FILE SED MESSAGE [GAME AND ARGUMENTS: the Game Boy's and the 2600's]
 	[ $# -gt 3 ] || set -- "$@" "mbc5.gb 200 source=gb" "tia.a26 200 source=a26"
-	rm -rf "$OUT/ctl"; mkdir "$OUT/ctl"; cp "$OUT/vsimo"/*.o "$OUT/ctl"; cp "$FW/cvideo.c" "$OUT/ctl"; sed "$2" "$FW/$1" > "$OUT/ctl/$1"
-	for u in "$HERE/video/vsim.c" "$OUT/ctl/cvideo.c"; do gcc -std=c11 -O2 -I"$OUT/ctl" -I"$FW" -c "$u" -o "$OUT/ctl/$(basename "$u" .c).o"; done
+	rm -rf "$OUT/ctl"; mkdir "$OUT/ctl"; cp "$OUT/vsimo"/*.o "$OUT/ctl"; cp "$FW/cvideo.c" "$FW/video.c" "$OUT/ctl"; sed "$2" "$FW/$1" > "$OUT/ctl/$1"
+	for u in "$HERE/video/vsim.c" "$OUT/ctl/cvideo.c" "$OUT/ctl/video.c"; do gcc -std=c11 -O2 -I"$OUT/ctl" -I"$FW" -c "$u" -o "$OUT/ctl/$(basename "$u" .c).o"; done
 	g++ "$OUT/ctl"/*.o -lm -o "$OUT/ctl/vsim"
 	for g in "${@:4}"; do
 		if "$OUT/ctl/vsim" "$OUT/cv/"$g > "$OUT/vsim.log" || ! head -1 "$OUT/vsim.log" | grep -q "$3"; then
@@ -557,6 +566,14 @@ control session.h '/cv_start(vid_win\[1\]/d' "cv isn't as the core's first frame
 control session.h 's/(vid_cur + 1) % 3/(vid_cur + 1) % 2/' "is given to the core while field"
 control cvideo.c 's/r\[0\] = c >> 8, r\[1\] = c >> 16/r[0] = c >> 16, r[1] = c >> 8/' 'D016 gets .* wanted'
 control session.h 's/cv_dlist(cv.top + NES_DL_AT, cv.y0, cv.ny)/cv_dlist(cv.top + NES_DL_AT, 48, 144)/' "display list isn't cv_dlist's"
+# ... four for a video: the two lines of a row never changed over, a line's colour from the other one, a pause that keeps the level, the
+# clock never read
+cp "$OUT"/clip.A8V "$OUT"/clip.expect "$OUT/cv"
+v="clip.A8V 300 pause=100 period=16855"		# (a run that passes unbroken)
+control video.c 's/swap ^= apac/swap = 0/' "isn't the picture's line" "$v"
+control video.c 's/VID_SCREEN_BYTES + j\]/VID_SCREEN_BYTES + (j ^ 1)]/' "isn't the picture's line" "$v"
+control video.c 's/if (!live)/if (0)/' "sound isn't the file's" "$v"
+control video.c 's/if (cv.t)/if (0)/' "sound isn't the file's" "$v"
 # ... and three for the NES's and the Master System's key X: no X, X with a say while zoomed, a second game in the last one's blend
 x="split.sms 600 key=esc set=zxzx@100 source=sms"
 control session.h '/nes_narrow ^=/d' "the picture's views 1, the keys' 4" "$x"
@@ -577,7 +594,7 @@ for machine in ntsc pal; do
 	done
 done
 vsimgo
-echo "vsim source=gb, source=a26: PASS ($runs runs on both ANTICs with both GTIAs; the four controls fail, and the three of the key X)"
+echo "vsim source=gb, source=a26: PASS ($runs runs on both ANTICs with both GTIAs; the four controls fail, a video's four, and the three of the key X)"
 log=$(python3 -m unittest discover -s "$HERE/../tools/a8video/tests" -p "test_a8v*.py" 2>&1) || { echo "$log"; exit 1; }
 echo "test_a8v.py, test_a8vupgrade.py (the converter's file format, an old file made new): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
 python3 "$HERE/test_bench_ghdl.py" 2>/dev/null || { python3 "$HERE/test_bench_ghdl.py"; exit 1; }

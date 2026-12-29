@@ -9,7 +9,7 @@ player() {		# NAME FILE...: as run_sms.sh and cores/run.sh arm build it
 		-I"$FW" -I"$HERE" -DVCS=$([ $n = vcs ] && echo 1 || echo 0) $([ $i = 0 ] && echo -include play.h) -c "$f" -o "$d/$((i++)).o"; done
 	arm-none-eabi-ld -r --gc-sections -e player -T "$HERE/play.ld" -o "$O/$n.o" "$d"/[0-9]*.o
 }
-player sms "$HERE/../sms/host.c" "$FW/nes_video.c" "$FW/video.c" "$FW"/sms/*.c &
+player sms "$HERE/../sms/host.c" "$FW/nes_video.c" "$FW/cvideo.c" "$FW/video.c" "$FW"/sms/*.c &
 player gb "$HERE/../cores/arm.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" "$FW"/gb/*.c &
 player vcs "$HERE/../cores/arm.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" "$FW"/vcs/*.cpp & wait
 for n in margin sms gb vcs; do ( p=; [ $n = margin ] || p="-DPLAYER=$O/$n.o"; cmake -S "$HERE" -B "$O/$n" $p > "$O/$n.txt" 2>&1 && make -C "$O/$n" -j4 >> "$O/$n.txt" 2>&1 && cp "$O/$n/margin.uf2" "$O/$n.uf2" || { echo "$n FAILED"; grep -m8 "error\|undefined\|overflow" "$O/$n.txt"; } ) & done; wait

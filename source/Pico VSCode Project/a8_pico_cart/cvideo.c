@@ -32,7 +32,8 @@ int cv_dlist(uint8_t d[NES_DL_MAX], int y0, int ny)
 }
 
 // record k: line k's writes 1-3, line k - 1's 4-6 (cvideo.h's table). Beside the picture every colour is 0, the TIA's black.
-// The Game Boy's black, code 0, isn't sent (the 6502 set it once); its white, code 3, is in the +0 of the lines beside the picture. +6, the session's tag (top, bottom), stays
+// The Game Boy's black, code 0, isn't sent (the 6502 set it once); its white, code 3, is in the +0 of the lines beside the picture. +6, the session's tag (top, bottom), stays.
+// The NES's: no rows (cv.ny 0), the field's PRIOR as that white
 void cv_build_field(vid_field_t *f, int lines, int vcs, bool end)
 {
 	uint8_t *r = f->code, a[4];

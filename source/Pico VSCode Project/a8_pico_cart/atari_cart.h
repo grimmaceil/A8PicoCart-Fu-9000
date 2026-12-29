@@ -57,7 +57,7 @@ int is_music_file(const char *name);		// music.c: a tune, by its long name or as
 int game_open(char *path, char *msg);	// ... OPEN_ITEM on it: 0, or -1 with the menu's message in msg
 bool game_run(void);						// ... ACTIVATE after it: the session, back at its QUIT; false: not saved, errorBuf says why
 void cmd_watch(int cmd);					// atari_cart.c: the command watchdog on (CMD_WATCHDOG_MS, then "Pico stalled")
-void vid_session_open(const uint8_t *img, const uint8_t *bin);	// atari_cart.c, a session's transport (video_open, game_open):
+void vid_session_open(const uint8_t *img, const uint8_t *bin);	// atari_cart.c, a session's transport (game_open):
 void video_core1(void);						// its open's tail, core 1's loop (emulate_video), its writes' core 0 half
 void vid_in_irq(void);
 void a52_core1(void);						// ... core 1's loop for a 5200's or a 7800's game (emulate_a52)

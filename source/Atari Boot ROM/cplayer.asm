@@ -1,8 +1,8 @@
-; A8PicoCart: the colour player, the 6502's side of a Game Boy, Atari 2600 or
-; music session: nplayer.asm (the NES's) with vplayer.asm's line loop back in it.
+; A8PicoCart: the colour player, the 6502's side of a Game Boy, Atari 2600,
+; music or video session.
 ; tools/mkrom.py assembles it three times, GB=1 for the Game Boy, GB=0 for the
 ; 2600: only four register addresses differ (REG2 to REG5, below); GB=1 with MUS=1
-; for music: +0 is PRIOR (the line's GTIA mode), +1 COLBK (its colour), +2 to +5
+; for music and videos: +0 is PRIOR (the line's GTIA mode), +1 COLBK (its colour), +2 to +5
 ; AUDC1-4, over 192 lines of ANTIC mode F, both views from one window.
 ;
 ; The picture is ANTIC mode E: 160 pixels, four colours a line, a pixel's
@@ -64,14 +64,14 @@
 ; Design: docs/superpowers/specs/2026-12-23-gb-2600-design.md, sections 2, 3
 
 	opt h-f+
-	icl 'player.inc'	; what the three players share: the chips, the cart's registers, the zero page; p_start, p_machine, p_menu
+	icl 'player.inc'	; what the two players share: the chips, the cart's registers, the zero page; p_start, p_machine, p_menu
 
 COLPF0	= $D016
 COLPF1	= $D017
 COLPF2	= $D018
 
 ; the six registers, a record's +0 to +5 (the header's table)
-	.if MUS			; music: the line's GTIA mode and its colour, as vplayer
+	.if MUS			; music, videos: the line's GTIA mode and its colour
 REG0	= PRIOR
 REG1	= COLBK
 FIELDC	= COLPF0	; (its fine lines' second colour)
@@ -101,7 +101,7 @@ L2RAM	= $0500		; loop 2, rws and step (rinit copies them from the window)
 ; 4.6)
 	org $BE10
 dlist
-	.if MUS			; music: vplayer's list, 192 lines of mode F at scan line 32, but from $A010: so the
+	.if MUS			; music, videos: 192 lines of mode F at scan line 32, but from $A010: so the
 	.byte $70,$70,$70	; picture is one piece of 7,680 bytes, $A010-$BE0F, its row 102 at $B000 (the
 	.byte $4F,$10,$A0	; screen counter can't cross $B000: the second address)
 	.rept 101

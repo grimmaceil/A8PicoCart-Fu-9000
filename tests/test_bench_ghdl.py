@@ -36,7 +36,7 @@ class T(unittest.TestCase):
         s = bench.ghdl_sh(H)
         self.assertEqual(s.splitlines()[:2], ['. "/d/env.sh"', 'set -e'])
         self.assertIn('(cd "/d/faultcore" && tar cf - --exclude=./sim/core_llvm_sim --exclude=./.git .) | (cd "/r/cart/ghdl/core" && tar xf -)', s)
-        self.assertIn('cd "/r/cart/tests/ghdl"\nA8_LLVM_WORK="/r/cart/ghdl/llvm" python3 run_vplayer.py build --core "/r/cart/ghdl/core"\n', s)
+        self.assertIn('cd "/r/cart/tests/ghdl"\nGHDL_BACKEND=llvm A8_LLVM_WORK="/r/cart/ghdl/llvm" python3 run_vplayer.py build --core "/r/cart/ghdl/core"\n', s)
         # the diag's tree: tested for, cd'd into and read; what is removed or made is under <root>/ghdl
         self.assertEqual(re.findall(r'[^\n]*/d/faultcore[^\n|]*', s), ['test -f "/d/faultcore/sim/core/run_core.py"', '(cd "/d/faultcore" && tar cf - --exclude=./sim/core_llvm_sim --exclude=./.git .) '])
         self.assertEqual(re.findall(r'^(?:rm -rf|mkdir -p) (.*)$', s, re.M), ['"/r/cart/ghdl/core"', '"/r/cart/ghdl/core" "/r/cart/ghdl/out"'])
@@ -44,7 +44,7 @@ class T(unittest.TestCase):
 
     def test_run(self):
         self.assertEqual(bench.ghdl_sh(H, 'pal', 150000), '. "/d/env.sh"\nrm -rf "/r/cart/ghdl/out/pal"\n'
-                         'A8_LLVM_WORK="/r/cart/ghdl/llvm" python3 run_vplayer.py run --core "/r/cart/ghdl/core" --std pal --out "/r/cart/ghdl/out/pal" '
+                         'GHDL_BACKEND=llvm A8_LLVM_WORK="/r/cart/ghdl/llvm" python3 run_vplayer.py run --core "/r/cart/ghdl/core" --std pal --out "/r/cart/ghdl/out/pal" '
                          '--cycles 150000 --os ../altirra/roms/osb_ntsc.rom > "/r/cart/ghdl/out/pal.txt" 2>&1 || { tail -n 5 "/r/cart/ghdl/out/pal.txt"; exit 1; }\n'
                          'exec python3 check_video.py "/r/cart/ghdl/out/pal/core.trace"\n')
         self.assertNotIn('/d/faultcore', bench.ghdl_sh(H, 'ntsc', 155000))	# a run never names the diag's tree

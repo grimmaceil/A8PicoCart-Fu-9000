@@ -4,13 +4,11 @@ headers from it (never edit those by hand):
 
   source/Atari Boot ROM/A8PicoCart.asm -> build/rom/A8PicoCart.rom (what the
       Altirra tests are given) and rom.h (xxd -i style, CRLF)
-  source/Atari Boot ROM/vplayer.asm    -> vplayer.h: the video player's
-      $BE10-$BFFF, its RAM image (2 pages) and its labels (VP_)
-  source/Atari Boot ROM/nplayer.asm    -> nplayer.h: the NES player's, the
-      same way (NP_)
+  source/Atari Boot ROM/nplayer.asm    -> nplayer.h: the NES player's
+      $BE10-$BFFF, its RAM image (2 pages) and its labels (NP_)
   source/Atari Boot ROM/cplayer.asm    -> cplayer.h: the colour player's,
       assembled three times, for the Game Boy (gplayer_*, GP_), the 2600
-      (aplayer_*, AP_) and music (mplayer_*, MP_)
+      (aplayer_*, AP_), music and videos (mplayer_*, MP_)
   source/Atari Boot ROM/a5player.asm   -> a5player.h: the Atari 5200 player's
       $BC00-$BDFF and its labels (A5_)
 
@@ -93,9 +91,8 @@ def main():
     # reset=, test_nes; cplayer's pointers, and its third piece, which rinit copies from L2SRC to L2RAM: the 6502
     # runs there too). A header's parts: a name, its prefix, MADS's options
     for pl, what, parts, more in (
-            ('vplayer', 'video', (('vplayer', 'VP'),), ()),
             ('nplayer', 'NES', (('nplayer', 'NP'),), ('RD', 'ZSRC')),
-            ('cplayer', 'Game Boy, 2600 and music', (('gplayer', 'GP', '-d:GB=1', '-d:MUS=0'), ('aplayer', 'AP', '-d:GB=0', '-d:MUS=0'),
+            ('cplayer', 'Game Boy, 2600, music and video', (('gplayer', 'GP', '-d:GB=1', '-d:MUS=0'), ('aplayer', 'AP', '-d:GB=0', '-d:MUS=0'),
                                                      ('mplayer', 'MP', '-d:GB=1', '-d:MUS=1')),
              ('RD', 'L2SRC', 'L2END', 'L2RAM'))):
         lines = ['// The %s player\'s 6502 side: $BE10-$BFFF (the display list, the start, the header) and' % what,

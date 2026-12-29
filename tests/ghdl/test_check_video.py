@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """check_video.py's tests: VCOUNT's model against the HRM's numbers (4.10,
-"End-of-frame anomaly"), and an ideal trace of the RAM player (v0.3.8; built
-here, one event at a time, as vplayer.asm and ANTIC make them: `start`'s
+"End-of-frame anomaly"), and an ideal trace of the shared player (built
+here, one event at a time, as cplayer.asm's mplayer and ANTIC make them: `start`'s
 JMP to the loader at $0100, the loader's two VID_IMG pages, the machine
 measured from VCOUNT (m1 until 130, m2 until neither 130 nor 131), the
 resync's wait for the last line's VCOUNT and its WSYNC, VID_START, then a
 step a line: the record's three reads, STA WSYNC (released on cycle 105),
-PRIOR on 107, COLBK on 111, the next record's AUDC2-4 reads, the marker
-every second line and on the field's last lines, the field's end's VCOUNT
-read and VID_FIELD in its last line; each read of the cart followed by an
+PRIOR on 107, COLBK on 111 (neither in line 0 and the field's last 11), the
+next record's AUDC2-4 reads, the marker every second line, step 200's
+VID_FIELD on 107 with its PRIOR and COLBK a store later, the field's end's
+VCOUNT read and VID_FIELD in its last line; each read of the cart followed by an
 opcode from RAM), which must pass on both standards, and the same trace
 broken one way each, which must fail (the controls). The WSYNC writes'
 cycles are the core's latest (tests/ghdl/README.md, the runs of
@@ -26,7 +27,7 @@ from mkvid import vplayer  # noqa: E402
 T0 = 114 * 3 + 7        # line 0 starts here (the lines' phase is 7)
 LAB, _, IMG = vplayer()
 RAM, MARKER, MARK = 0x0610, 0xD507, 0xA8                            # (an opcode's address in RAM: any)
-W = {'picture': 99, 'lms': 101, 'blank': 61, 'last': 96, 'line 0': 86}   # a WSYNC write's cycle by its line's kind: the core's latest
+W = {'picture': 99, 'lms': 101, 'blank': 85, 'last': 89, 'line 0': 94}   # a WSYNC write's cycle by its line's kind: the core's latest
 
 
 def kind(ln, L):        # a line's kind: 0, the field's last 4, the LMS lines (32, 134), the picture's (32-223), blank
@@ -35,7 +36,7 @@ def kind(ln, L):        # a line's kind: 0, the field's last 4, the LMS lines (3
 
 
 def trace(std, lines=None, start=None, prior=107, pal_reg=None, first=None, dl=None, steps=None, twice=False, cctl=cv.CCTL,
-          blip=111, vreads='all', skew=0, late=None, ldr=None, fetch=None, gap=4):
+          blip=111, vreads='all', skew=0, late=None, ldr=None, fetch=None, gap=4, split=True):
     """An ideal trace of standard std (bytes); the keywords break it: lines (ANTIC's lines a field),
     start (VID_START's data), prior (the cycle of a step's PRIOR write), pal_reg ($D014's data),
     first (the picture's first line), dl (the display list's start), steps (the 6502's lines a field),
@@ -43,11 +44,11 @@ def trace(std, lines=None, start=None, prior=107, pal_reg=None, first=None, dl=N
     which VCOUNT reads lines / 2), vreads ('end': only the field's end's VCOUNT reads, line L-1's), skew
     (VCOUNT's reads give the value of that many cycles later), late (the LMS lines' WSYNC write cycle),
     ldr (where `start` jumps), fetch (an instruction fetched from there in field 1), gap (cycles from
-    VID_START's write to the marker's read). The numbers are the documented ones, not check_video's:
+    VID_START's write to the marker's read), split (False: step 200 writes no PRIOR and COLBK). The numbers are the documented ones, not check_video's:
     lines a field, VID_START's data (video.h's VID_M_*), the picture's first line, the display list."""
     L, mach = ((262, 0x04), (312, 0x01))[std]
     LA = lines or L                                     # ANTIC's own line count
-    first, dl, B, ldr = first or 32, dl or 0xBE10, steps or LA, ldr or LAB['VP_LDR']
+    first, dl, B, ldr = first or 32, dl or 0xBE10, steps or LA, ldr or LAB['MP_LDR']
     ev, dma = {}, {}
 
     def put(t, a, d, f):
@@ -87,10 +88,10 @@ def trace(std, lines=None, start=None, prior=107, pal_reg=None, first=None, dl=N
             rd(u, RAM + 1, 0x1B)                                    # on 104 goes on at once: `late` shows alone)
         return at(n + (c > 104), 105)
 
-    rd(14, LAB['VP_LDR'], 0x03)                         # `start`'s copy loop's last STA $0100,X: its dummy read, the write
-    wr(15, LAB['VP_LDR'], 0xA2)
+    rd(14, LAB['MP_LDR'], 0x03)                         # `start`'s copy loop's last STA $0100,X: its dummy read, the write
+    wr(15, LAB['MP_LDR'], 0xA2)
     for i, d in enumerate((0x4C, ldr & 255, ldr >> 8)):  # `start`'s JMP LDR, from the window
-        rd(17 + i, LAB['VP_LDSRC'] - 3 + i, d)
+        rd(17 + i, LAB['MP_LDSRC'] - 3 + i, d)
     rd(20, ldr, 0xA2)                                   # the loader's first instruction (LDX #1): from here the 6502 runs from RAM
     rd(21, ldr + 1, 0x01)
     for p in (1, 0):                                    # VID_IMG p, then the page, 14 cycles a byte (LDA abs,X / STA abs,X / INX / BNE)
@@ -121,8 +122,11 @@ def trace(std, lines=None, start=None, prior=107, pal_reg=None, first=None, dl=N
         rc(S + w - 8, 0xD501, k & 255)
         rc(S + w - 4, 0xD502, 0x10)
         wsync(S + w)
-        ev[S + prior] = (cv.PRIOR, P, 0)                # (over the halt's reads, where a test breaks it)
-        ev[S + prior + 4] = (cv.COLBK, k & 255, 0)
+        if k == 200:                                    # the split: the top slot's last record, the bottom slot
+            wr(S + 107, cv.FIELD, 0)
+        if 0 < k <= B - 12 and (k, split) != (200, False):      # (over the halt's reads, where a test breaks it)
+            ev[S + prior + 4 * (k == 200)] = (cv.PRIOR, P, 0)
+            ev[S + prior + 4 + 5 * (k == 200)] = (cv.COLBK, k & 255, 0)
         for j in range(3):
             rc(S + 119 + 8 * j, 0xD503 + j, 0x10)       # the next record's AUDC2-4
         if k & 1 and k <= B - 4 or k in (B - 3, B - 1):  # the loop's line A, the field's end's two
@@ -136,7 +140,7 @@ def trace(std, lines=None, start=None, prior=107, pal_reg=None, first=None, dl=N
             dma[at(n0 + 8 + 8 * i, 1)] = (dl + i, 0x70, 0x15)
         for j in range(2):
             for b in range(40):
-                dma[at(n0 + first + j, 12 + b)] = (0xA000 + 40 * j + b, 0x55, 0x15)
+                dma[at(n0 + first + j, 12 + b)] = (0xA010 + 40 * j + b, 0x55, 0x15)
     recs = sorted({**dma, **ev}.items())                # (the 6502's cycle, where both)
     hdr = b'A8CYCTRC' + struct.pack('<HHHBBIH', 1, 24, 8, 0, std, 0, 0) + bytes(2)
     return hdr + b''.join(struct.pack('<IHBB', t, *e) for t, e in recs) + struct.pack('<IHBB', recs[-1][0] + 1, 0, 0, 0x30)
@@ -161,8 +165,8 @@ class T(unittest.TestCase):
     def test_notes(self):                   # the latest WSYNC write per kind of line, as the trace has them
         for std, L in ((0, 262), (1, 312)):
             notes = cv.check(*cv.parse(trace(std)))[1]
-            self.assertIn(f'WSYNC written by cycle (slack): picture 99 (4), LMS 32, 134 101 (2), blank 61 (42), '
-                          f'{L - 4}-{L - 1} 96 (7), line 0 86 (17)', notes, std)
+            self.assertIn(f'WSYNC written by cycle (slack): picture 99 (4), LMS 32, 134 101 (2), blank 85 (18), '
+                          f'{L - 4}-{L - 1} 89 (14), line 0 94 (9)', notes, std)
 
     def broken(self, data, kind):
         bad = run(data)
@@ -211,6 +215,10 @@ class T(unittest.TestCase):
     def test_field_length(self):
         self.broken(trace(1, steps=315), 'field')       # the 6502's fields of 315 lines, ANTIC's of 312
 
+    def test_split(self):                   # a line without its registers, the split's
+        for std in (0, 1):
+            self.broken(trace(std, split=False), 'field')
+
     def test_resync(self):
         self.broken(trace(1, twice=True), 'start')
 
@@ -225,7 +233,7 @@ class T(unittest.TestCase):
     def test_picture_and_list(self):
         for std in (0, 1):
             self.broken(trace(std, first=56), 'picture')        # v0.3.1's PAL picture, 24 lines low
-            self.broken(trace(std, dl=0xBE13), 'dlist')         # a display list that doesn't start at VP_DLIST
+            self.broken(trace(std, dl=0xBE13), 'dlist')         # a display list that doesn't start at MP_DLIST
 
     def test_truncated(self):               # a run that died before the end mark must not pass on what it got
         with self.assertRaises(SystemExit):

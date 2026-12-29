@@ -10,7 +10,7 @@ more; "a mixed video and text modes"; the aim is to "shrink and simplify"; conso
 | Game Boy, 2600, 7800 | `cplayer.asm`, four colours a line | `ns_frame`, `cv` |
 | Music | `cplayer.asm`, `MUS=1`: PRIOR, COLBK, AUDC1-4 a line | `ns_frame`, `cv` |
 | NES, Master System | `nplayer.asm`, grey, the sticks every line | `ns_frame`, `nes_line` |
-| Videos | `vplayer.asm`: PRIOR, COLBK, AUDC1-4 a line | `video_run`, a loop of its own |
+| Videos (to v0.4.2.19) | `vplayer.asm`: PRIOR, COLBK, AUDC1-4 a line | `video_run`, a loop of its own |
 | 5200 | `a5player.asm`: the Atari's own chips play the game | `game_run` |
 
 So the layer is there for five of seven; the videos do the music's job in code of their own.
@@ -32,8 +32,8 @@ So the layer is there for five of seven; the videos do the music's job in code o
    Begun in v0.4.2.14 (`list.c`): the folder's list and the text reader, opened from the music player. v0.4.2.15: the screen saver, over the old menu (a session
    without a tune, command $0F; the ROM starts again after it and asks where its bar goes).
    Found on the way: a session ends with a restart of the Atari, so a program or cartridge picked in a menu of the layer starts about as much later as a RESET takes (not measured).
-2. **Videos on the mixed loop.** `video_run` becomes a program like the music: a frame of the file to the lines, its sound to `cv.snd`. `vplayer.asm` and the second loop go. Proof: the simulator's
-   video runs, picture and sound to the byte, as now.
+2. **Videos on the mixed loop:** done in v0.4.2.20. `vid_main` is a program like the music: a frame of the file to the lines, its sound to `cv.snd`. `vplayer.asm` and the second loop are gone; every
+   clip run of the simulator passes, picture and sound to the byte.
 3. **Playlists** (`.M3U`): done in v0.4.2.15, from the old menu too (`>`, `<`).
 4. **Plug-ins,** if they still pay (below).
 

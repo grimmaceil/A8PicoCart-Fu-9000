@@ -40,7 +40,7 @@ extern unsigned char cart_ram[] __attribute__((aligned(4)));
 extern FATFS FatFs;
 extern int doneFatFsInit;
 extern char errorBuf[40];
-extern uint8_t *vid_win[4];
+extern uint8_t *vid_win[4], *vid_img;
 extern vid_field_t *vid_ring;
 extern volatile uint32_t vid_seq, vid_ready, vid_underruns;
 extern volatile uint8_t vid_stop_req, vid_quit_req, vid_mstd;
@@ -49,6 +49,7 @@ extern volatile bool vid_active;
 extern bool scan_keep;
 extern bool right_slot_seen;	// a cartridge in an 800's right slot (its ROM at $8000-$9FFF, by S4): no 5200 game then, the one session that answers S4 (emulate_a52)
 extern FILINFO fno;
+int is_video_file(char *filename);
 char *get_filename_ext(char *filename);
 extern uint8_t *SRAM;		// InfoNES's: the NES cartridge's RAM, 8K at $6000
 static uint8_t vid_in[RAW_REGS];	// the session's inputs, the record: a snapshot of vpad_irq.raw a frame (ns_frame)
@@ -104,6 +105,24 @@ void NES_RAM(nes_sound)(int raw) { ns_sound(raw); }
 int nes_frame(uint8_t pad[2], int drawn) { return ns_frame(CV_NES, pad, drawn); }
 int cv_frame(void) { return ns_frame(mach, NULL, 1); }
 
+// A video: its stream and file in the arena, the first picture decoded, then from the start again. NULL, or the menu's message
+#define vid_s	((vid_stream_t *)&cart_ram[AR_VID_STREAM])
+static int vid_read(void *f, void *buf, uint32_t n) { UINT br; return f_read(f, buf, n, &br) == FR_OK ? (int)br : -1; }
+static int vid_seek(void *f, uint32_t off) { return f_lseek(f, off) == FR_OK ? 0 : -1; }
+static const char *vid_open(const char *path)
+{
+	FIL *f = (FIL *)&cart_ram[AR_VID_FIL];
+	if (f_open(f, path, FA_READ) != FR_OK)
+		return "Can't open file";
+	memset(vid_s, 0, sizeof *vid_s);
+	vid_s->read = vid_read, vid_s->seek = vid_seek, vid_s->ctx = f;
+	int r = vid_stream_open(vid_s);
+	r = r ? r : vid_stream_next(vid_s, cv.snd[0], 1);
+	r = r == 1 ? vid_stream_open(vid_s) : r;
+	return r == VID_OK ? NULL : r == VID_ERR_MAGIC ? "Not an A8V video" : r == VID_ERR_VERSION ? "A8V: a newer version" :
+		r == VID_ERR_FORMAT ? "A8V: bad header or record" : "A8V: bad file";
+}
+
 // OPEN_ITEM on a .NES: the file checked (nes_check), the cart's own sector list and read check (bigcart_feed:
 // FatFs's one-byte read a sector, FF_FS_TINY's fil.sect its place, 2 bytes a sector at cart_ram's start, the sums at
 // the menu's setup, then the cart's passes at the cartridges' clock (214.3 MHz, the flash at 107.1) through the uncached window: "Flash check failed" and the
@@ -119,7 +138,7 @@ int cv_frame(void) { return ns_frame(mach, NULL, 1); }
 // place (arena.h); the core whole in RAM (.ov_gb, .ov_vcs) before its open, which checks the file first and refuses it
 // with nothing written: then no session. ns_open last: it clears cv, which a core's open doesn't write.
 // A console's battery RAM: NAME.SAV over the core's fill (save_open), once all else is set up; path is the save's from there on.
-// A tune: mus_open (music.c), its list and mu where the Game Boy's list and heap are, its core's memory to the arena's end.
+// A tune: mus_open (music.c), its list and mu where the Game Boy's list and heap are, its core's memory to the arena's end. A video (vid_open): the same player.
 // Another file's, so never inlined (as load_file, noinline): its FIL stays out of atari_cart_main's frame
 int game_open(char *path, char *msg)
 {
@@ -136,13 +155,16 @@ int game_open(char *path, char *msg)
 	doneFatFsInit = 1;
 	if (path)
 		mus_entry(path);		// (fno: its long name)
-	if (!path || is_music_file(fno.fname)) {	// the menu's screen saver: a tune's session without one. A tune: no feed, no read check; its core refuses it with nothing running yet, the arena gone
-		mach = CV_MUS;
+	bool vid = path && is_video_file(path);
+	if (!path || vid || is_music_file(fno.fname)) {	// the menu's screen saver: a tune's session without one. A tune, a video: no feed, no read check; refused with nothing running yet, the arena gone
+		mach = vid ? CV_VID : CV_MUS;
 		vid_session_open(mplayer_img, mplayer_bin);
-		memset(&mu, 0, sizeof mu);
-		mu.base = base, mu.rate = 15700;		// (a core sizes its memory by the rate: the higher one, till mus_main knows the machine's)
 		const char *m = NULL;
-		if (path)
+		if (!vid)
+			memset(&mu, 0, sizeof mu), mu.base = base, mu.rate = 15700;		// (a core sizes its memory by the rate: the higher one, till mus_main knows the machine's)
+		if (vid)		// (the players over the picture's margin columns too, 0-1 and 77-79: a hue line's COLBK is a grey)
+			memcpy(vid_img, (uint8_t[]){0, 20, 202, 226}, 4), m = vid_open(path);
+		else if (path)
 			strcpy(mu.path, path), m = mus_open();
 		else
 			mu.page = 3, mu.tick = (uint8_t)*msg;		// (the picture's chance comes in it)
@@ -242,11 +264,14 @@ bool game_run(void)
 	case CV_SMS: sms_main(); break;
 	case CV_A52: a52_main(); vid_ready = vid_underruns = 0; break;	// (the Atari's own chips make its fields: nothing counts them)
 	case CV_A78: a78_main(); vid_ready = vid_underruns = 0; break;
-	case CV_MUS:
+	case CV_MUS: case CV_VID:
 		while (!vid_mstd && !vid_quit_req)		// the machine first: a field's lines, the pictures' hues
 			__wfe();
 		cv.mach = vid_mstd;
-		mus_main();
+		if (mach == CV_MUS)
+			mus_main();
+		else
+			vid_main(vid_s, vid_win[3]), cv.own = 0;		// (the fourth window's place is free. own: mus_end's sign)
 		break;
 	}
 	irq_set_enabled(SIO_IRQ_PROC0, false);	// the FIFO the SDK's again

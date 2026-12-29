@@ -42,7 +42,7 @@ const char *save_close(void)
 	if (!save_n || remember_crc32(ram, save_n) == crc)
 		return 0;
 	if (f_open(&f, file, FA_OPEN_ALWAYS | FA_WRITE) != FR_OK)	// (no: a file a PC made read-only, or no room for a new one's name)
-		return f_stat(file, 0) == FR_OK ? "Not saved: .SAV is read-only" : "Drive full: game not saved";
+		return f_stat(file, 0) == FR_OK ? "Not saved: .SAV is read-only" : "Drive full: not saved";
 	uint32_t old = f_size(&f);
 	bool ok = f_lseek(&f, save_n) == FR_OK && f_tell(&f) == save_n && f_lseek(&f, 0) == FR_OK && f_write(&f, ram, save_n, &bw) == FR_OK && bw == save_n;
 	if (!ok) {
@@ -52,5 +52,5 @@ const char *save_close(void)
 	ok = f_close(&f) == FR_OK && ok;
 	if (!ok && !old)
 		f_unlink(file);
-	return ok ? 0 : "Drive full: game not saved";
+	return ok ? 0 : "Drive full: not saved";
 }

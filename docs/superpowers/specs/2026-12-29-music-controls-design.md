@@ -8,7 +8,7 @@ up/down and left/right, a screen saver after 10 s, a slow roll after 10 minutes,
 | Part | Rule |
 |---|---|
 | Panel | Seven lines of text under a picture of 128 lines: the file's name (a long one scrolls), title, author, kind and time, and the controls. Up/down picks a control (inverse), left/right changes it: stick or cursor keys, CTRL or not |
-| Controls | Track (the folder's files), Tune (the file's, where it has more than one), Time (10 s a step, held: on and on), Loop, EQ (off, on), High pass, Low pass, Picture, Colors |
+| Controls | Track (the folder's files), Time (10 s a step, held: on and on), Loop, Tune (the file's, where it has more than one), Phosphor saver, EQ (off, on), High pass, Low pass, Picture, Colors |
 | Loop | On: a tune's end changes nothing, and one that falls silent starts again. Off: the file's next tune, then the folder's, as before |
 | Fire (SPACE, RETURN) | On EQ: its sliders. Else: the next picture |
 | EQ | 7 bands, 62 Hz to 4 kHz, 12 dB up and down in steps of 2, over the dimmed spectrum with its peaks. Left/right the band, up/down its level, fire or ESC back |
@@ -16,6 +16,7 @@ up/down and left/right, a screen saver after 10 s, a slow roll after 10 minutes,
 | Roll | 10 minutes into the saver: the whole picture a line up every half second, round and round |
 | Pictures | 13; the panel names them. A line's kind is its own: hues, brightnesses or 320-pixel text |
 | Pause (P) | Silence; the pictures go on, so does the saver |
+| Phosphor saver | Off: no roll. Alone kept with the power off (the user: "save state only" for it): `/PLAYER.SAV`, one byte, by the consoles' `save_open` and `save_close`, so written at the session's end |
 | Kept | EQ, high and low pass: for all tunes, until the power goes |
 
 ## How

@@ -26,12 +26,12 @@ bad=0
 build() {		# OUTPUT FILE...: host.c with a core
 	local o="$T/$1"; shift
 	gcc -O2 -g -Wall -Wextra -fsanitize=bounds,alignment -fno-sanitize-recover=all -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$FW" "$@" \
-		"$HERE/host.c" "$FW/nes_video.c" -o "$o" > "$o.log" 2>&1 && ! grep -q warning: "$o.log" || { echo "FAIL: the build, or a warning"; cat "$o.log"; exit 1; }
+		"$HERE/host.c" "$FW/nes_video.c" "$FW/cvideo.c" "$FW/video.c" -o "$o" > "$o.log" 2>&1 && ! grep -q warning: "$o.log" || { echo "FAIL: the build, or a warning"; cat "$o.log"; exit 1; }
 }
 M0=(arm-none-eabi-gcc -mcpu=cortex-m0plus -mthumb -O2 -g -Wall -Wextra -DNDEBUG -ffunction-sections -fdata-sections -I"$FW")
 buildarm() {		# OUTPUT FILE...: ... for the Pico: OUTPUT.bin, .sym
 	local o="$T/$1"; shift
-	"${M0[@]}" -nostartfiles -Wl,--gc-sections,--no-warn-rwx-segments -T "$HERE/../cores/arm.ld" "$@" "$HERE/host.c" "$FW/nes_video.c" "$FW/video.c" \
+	"${M0[@]}" -nostartfiles -Wl,--gc-sections,--no-warn-rwx-segments -T "$HERE/../cores/arm.ld" "$@" "$HERE/host.c" "$FW/nes_video.c" "$FW/cvideo.c" "$FW/video.c" \
 		-o "$o.elf" > "$o.log" 2>&1 && ! grep -q warning: "$o.log" || { echo "FAIL: the Pico's build, or a warning"; cat "$o.log"; exit 1; }
 	arm-none-eabi-nm -nC "$o.elf" > "$o.sym"; arm-none-eabi-objcopy -O binary "$o.elf" "$o.bin"
 }

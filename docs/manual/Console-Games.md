@@ -104,7 +104,7 @@ real Atari so far a Game Boy game's.)
   afresh, delete it over USB.
 - **PC emulators use the same file:** copy it either way, with the game's name. Copied as read-only it loads, but the cart can't write it: `Not saved: .SAV is read-only`.
 - **Two games of one name in one folder** (`Tetris.nes`, `Tetris.gb`) share a save: keep the consoles in folders of their own.
-- **`Drive full: game not saved`** in the menu: there was no room, and an older save is as it was. Free some room before you play on.
+- **`Drive full: not saved`** in the menu: there was no room, and an older save is as it was. Free some room before you play on.
 - A Game Boy game's clock isn't kept. The Atari consoles have no such saves.
 
 ### Atari 5200 cartridges

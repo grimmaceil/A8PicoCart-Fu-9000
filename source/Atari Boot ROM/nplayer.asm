@@ -1,26 +1,22 @@
-; A8PicoNES: the NES player, the 6502's side. A copy of vplayer.asm (the
-; cart's video player, v0.3.8, which videos keep) with four changes, for a
-; NES session's HIP grey (GTIA 9 one field, GTIA 10 the next) and its pads:
+; A8PicoCart: the NES player, the 6502's side: a NES session's HIP grey (GTIA 9
+; one field, GTIA 10 the next) and its pads:
 ;  - rinit: no margin-mask players (GRAFP0-3 0, no SIZEP/HPOSP writes: under
 ;    GTIA 10 they would show as grey bars), and GTIA 10's colour registers
 ;    COLPM0-3 and COLPF0-3 ($D012-$D019) set once to $00,$02,...,$0E: field
 ;    B's code c (0-7) a pixel is luminance 2c; COLBK, the ninth, 0 there too
-;    (a NES field's every line has 0). 23 bytes for the 24 of vplayer's
-;    loop. The hpos bytes stay: the hand-back's token.
+;    (a NES field's every line has 0). The hpos bytes stay: the hand-back's token.
 ;  - PRIOR once a field (v0.0.13, the cycle notes' option 6): a NES field has
 ;    one PRIOR on all its picture lines ($41 field A, $81 field B: core 0's
-;    vid_build_field), so the steps write AUDC1-4 only (and, Task E4, the
-;    sticks), 52 cycles a line of the 64 a mode F line leaves (vplayer's 60:
-;    8 back, 12 free a line, 10 on the LMS lines), and after step 0 the
+;    cv_build_field), so the steps write AUDC1-4 only (and, Task E4, the
+;    sticks), 52 cycles a line of the 64 a mode F line leaves (12
+;    free a line, 10 on the LMS lines), and after step 0 the
 ;    player takes the field's from the cart, record 32's +0 ($D5F8 then:
 ;    the cart serves 256 bytes from record 1), in blank line 0. From the
 ;    cart, not a 6502 toggle: an
 ;    underrun replays a field (its window and records) and its PRIOR with it,
 ;    and a resync's VID_START comes back through s0. The blank lines run
-;    under the field's PRIOR too: $81 in a GTIA 10 field, where the records'
-;    (video.c) say $41; black either way (COLBK and COLPM0 $00). AUDC1 is
-;    written at cycle 108 (vplayer's 116), AUDC2-4 at vplayer's cycles (the
-;    stick's pair before them: 8 later than E3's).
+;    under the field's PRIOR too: black either way (COLBK and COLPM0 $00). AUDC1 is
+;    written at cycle 108, AUDC2-4 after the stick's pair.
 ;  - the NES picture one to one (v0.0.14, Task P2): NES line y on scan line
 ;    y + 8, NTSC lines 8-231 (224, scan lines 16-239), PAL 0-238 (239, 8-246:
 ;    line 247 must not be mode F, HRM 4.6's hi-res last line bug, as s0 never
@@ -96,18 +92,17 @@
 ;    at 6, the record's 50 or more cycles on (the record's own PORTA at
 ;    LN-11 stays: one sample more). Core 1's FIFO 2 pushes a line at most
 ;    (the stick, the record's write), core 0's vid_in_irq takes them.
-;  - nothing else: step and resync are vplayer's code but for the above (the
-;    addresses moved); the loader, the start and the hand-back are player.inc's.
+;  - the loader, the start and the hand-back are player.inc's.
 ; Design: docs/superpowers/specs/2026-12-19-nes-grey-first-build-design.md;
 ; option 6: docs/superpowers/specs/2026-12-21-nes-cycle-budget-notes.md;
 ; the split: .superpowers/sdd/2026-12-21-ram-then-nes-cartridges/P2-design.md
 ;
-; The rest is in vplayer.asm's header, true here but for PRIOR, COLBK and the split (above): the record a scan
-; line at $D500-$D507, the marker, the image's two pages through VID_IMG, no interrupts and no OS. The picture:
+; The rest is in video.h's header, true here but for PRIOR and COLBK (above): the record a scan line at
+; $D500-$D507, the marker, the image's two pages through VID_IMG, no interrupts and no OS. The picture:
 ; NES lines 0-101 at $A000, 102-191 at $B000, 192-238 at $B6B8 of the bottom view.
 
 	opt h-f+
-	icl 'player.inc'	; what the three players share: the chips, the cart's registers, the zero page; p_start, p_machine, p_menu
+	icl 'player.inc'	; what the two players share: the chips, the cart's registers, the zero page; p_start, p_machine, p_menu
 
 ; ---- the display list's room: core 0 writes the machine's there (nes_dlist,
 ; nes_video.c: NTSC 234 bytes, PAL 248; ANTIC mode F, GTIA 9 or 10 by PRIOR,
@@ -138,7 +133,7 @@ zsrc	.word POT0+3,POT0+2,POT0+1,POT0,KBCODE,SKSTAT,CONSOL,TRIG1,TRIG0,PORTA
 ; cuts them out of the file, where they follow the window's bytes)
 img
 	org RAM,img
-hpos	.byte 0,20,202,226	; (vplayer's player positions) the hand-back's token
+hpos	.byte 0,20,202,226	; the hand-back's token
 	.byte 0,0,0
 	.byte WAIT		; +7: the sign-in page's
 gone2	jmp gone

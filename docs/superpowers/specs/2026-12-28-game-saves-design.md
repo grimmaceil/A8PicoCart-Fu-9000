@@ -13,7 +13,7 @@ emulators too." Before it, 2026-12-24: "for all the consoles except 2600"; the h
 - After `ESC` the screen stays black a little longer (INFERRED from the flash's data sheet, and the erases and pages `test_power_cut` counts): on a drive with erased
   blocks left half a second for 8K, a second for 32K; on one whose every slot has been written once about 1.2 s for the first 8K, 5 s for the first 32K. A later save
   writes only the 512-byte sectors that changed (`fatfs_disk_write` compares first). Nothing was saved: no wait, no write.
-- A full drive: the menu's error box says `Drive full: game not saved`, a key, then the list. (Cart 2 has 6 KB free: it would meet this.)
+- A full drive: the menu's error box says `Drive full: not saved`, a key, then the list. (Cart 2 has 6 KB free: it would meet this.)
 
 ## Which RAM, how much
 

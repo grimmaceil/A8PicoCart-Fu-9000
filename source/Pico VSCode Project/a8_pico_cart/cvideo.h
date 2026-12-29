@@ -30,7 +30,7 @@ extern "C" {
 #endif
 
 #define CV_ROWS			239		// row y is scan line y + 8, its 40 bytes at NES_AT(y) (nes_video.h)
-enum { CV_NES, CV_GB, CV_VCS, CV_SMS, CV_A52, CV_A78, CV_MUS };	// the session's machine (the Master System's core: sms/sms.h; music: music.h)
+enum { CV_NES, CV_GB, CV_VCS, CV_SMS, CV_A52, CV_A78, CV_MUS, CV_VID };	// the session's machine (the Master System's core: sms/sms.h; music: music.h; a video: video.h)
 typedef struct {
 	uint32_t col[CV_ROWS];		// row y's GTIA colours, a byte a code, code 0's the lowest: 2600 COLUBK, COLUPF, COLUP0, COLUP1; Game
 								// Boy black, dark, light, white (white << 24 | light << 16 | dark << 8; one white a picture). All 0 when a frame starts
@@ -43,7 +43,8 @@ typedef struct {
 	uint16_t k;					// sound lines written this frame (the core counts; at most VID_LINES)
 	uint8_t snd[2][VID_LINES] __attribute__((aligned(4)));	// a level a scan line. NES, Game Boy: [0], 0-60. 2600: [0], [1], 0-15 each.
 								// (By words: the Game Boy's sound clears four at a time)
-	uint8_t own;				// music: 1: ESC and P are the core's, as cv.key, and no pause is cv_frame's; 2: this field is the last, its sound gone down to 0
+	uint32_t t;					// when a field began, the Pico's us: the one before the last made; 0: none yet (a video's clock)
+	uint8_t own;				// music, a video: 1: ESC and P are the core's, as cv.key, and no pause is cv_frame's; 2: this field is the last, its sound gone down to 0
 } cv_t;
 extern cv_t cv;
 static inline uint8_t *cv_row(int y) { return (y < 192 ? cv.top : cv.bot) + NES_AT(y); }
