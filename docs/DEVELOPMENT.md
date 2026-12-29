@@ -334,7 +334,7 @@ Since v0.4.1. How to use it: [manual/Music.md](manual/Music.md). Why each thing 
   `mos/` (SID, SAP and the Atari trackers, NSF), `gbs/`, `vgm/` (VGM, VGZ), `ay/` (YM, VTX, PT3, AY), `spc/`, `mp3/`.
 - **The controls** are `mus_main`'s, the keys its own (`cv.own`: the session takes neither `ESC` nor `P`). Seeking is `mu.skip`: a core lets its outputs pass and leaves out what only makes sound; one that doesn't look
   at it seeks right, only slower. The filters are one kind (`svf_run`), between the outputs and the levels; all off, they aren't run.
-- **A new picture:** a function and a row in `vis.c`'s table; `test_vis` holds it to its lines, its room and three flashes a second. **The sixth is a surprise: don't say in a document what it is.**
+- **A new picture:** a function, its place in `vis.c`'s enum, its name and its `case`; `test_vis` holds it to its lines, its room and three flashes a second. **The sixth is a surprise: don't say in a document what it is.**
 - **A new kind of file:** a row in `mus_ext`, and for a new core `x_open`, `x_song`, `x_play` and its `case` in `core_open` and `CORE`.
 - **Tests** (Linux/WSL; [tests/README.md](../tests/README.md)): `tests/test_music.c` (the session) and a script a core,
   `tests/music/run_{trk,mos,gbs,ay,spc,mp3}.sh`: against each format's reference player, and the time a field on the simulated Pico.

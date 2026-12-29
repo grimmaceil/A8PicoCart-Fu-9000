@@ -84,7 +84,7 @@ static const char *put_open(const uint8_t *data, long n)		/* the file's sectors 
 		mu_list[k] = (k * 2657 + 11) & (MU_SECTORS - 1);
 		ASAN_UNPOISON_MEMORY_REGION(flash + mu_list[k] * 512, m), memcpy(flash + mu_list[k] * 512, data + k * 512, m);
 	}
-	memset(&mu, 0xa5, sizeof mu), mu.base = (uintptr_t)flash, mu.size = n, mu.rate = 0, mu.lines = lines;
+	memset(&mu, 0xa5, sizeof mu), mu.skip = 0, mu.base = (uintptr_t)flash, mu.size = n, mu.rate = 0, mu.lines = lines;
 	hvl = !memcmp(data, "THX", 3) || !memcmp(data, "HVL", 3);
 	e = hvl ? hvl_open(ram, arena) : trk_open(ram, arena);		/* (whatever the rate) */
 	mu.rate = env("RATE", 15700);

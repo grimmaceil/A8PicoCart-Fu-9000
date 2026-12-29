@@ -160,7 +160,7 @@ int main(int c, char **v)
 	if (size > MU_SECTORS * 512) return printf("over 2 MB\n"), 3;		/* (music.c's) */
 	file = calloc(size + 1, 1), flash = aligned_alloc(512, MU_SECTORS * 512), ram = aligned_alloc(8, RAM);
 	if (fread(file, 1, size, f) != (size_t)size) return 2;
-	memset(ram, 0x5a, RAM), memset(&mu, 0xa5, sizeof mu);
+	memset(ram, 0x5a, RAM), memset(&mu, 0xa5, sizeof mu), mu.skip = 0;
 	if (*v[2] == 'b') return r = broken(file, size), printf("%s: %s\n", path, r == 0 ? "played" : r == 3 ? "refused" : "FAIL"), r == 3 ? 0 : r;
 	if (*v[2] == 'c') {
 		uint8_t *z = malloc(size + 1);

@@ -1133,8 +1133,14 @@ const control = () => {
 	if (CTL === 'nocart') { if (rs.at >= 0 && !ctlDone) { ctlDone = true; for (let w = 0; w < 4; w++) mcu.sram[S.cart_ram + w * 8192 - 0xa000 + 0xbffc] = 0xff; } return; }
 	// nespic: row 50's byte 20 of field N's window, as soon as core 0 has built the field (core 1 starts it a VID_FIELD later)
 	if (CTL === 'nespic') { if (!ctlDone && u32(S.ns_n) > HOST.n) { ctlDone = true; mcu.sram[u32(slotAt(2 * (HOST.n & 1)) + CODE + 4) - 0x20000000 + 50 * LB + 20] ^= 0x11; } return; }		// (field N's top: NES line 50)
-	// nesbot: field N's bottom's next itself once N + 1 is published (core 0 writes it no more): core 1 steps from it to it again
-	if (CTL === 'nesbot') { if (!ctlDone && u32(S.ns_n) > HOST.n + 1) { ctlDone = true; const b = slotAt(2 * (HOST.n & 1) + 1); mcu.sramView.setUint32(b + CODE + 8, b + 0x20000000, true); } return; }
+	// nesbot: field N's bottom's next itself once N + 1 is published (it is no longer N's top; core 0 writes it no more; ns_n alone may be up
+	// an instruction before it): core 1 steps from it to it again
+	if (CTL === 'nesbot') {
+		if (ctlDone || u32(S.ns_n) <= HOST.n + 1) return;
+		const b = slotAt(2 * (HOST.n & 1) + 1);
+		if (u32(b + CODE + 8) !== slotAt(2 * (HOST.n & 1)) + 0x20000000) { ctlDone = true; mcu.sramView.setUint32(b + CODE + 8, b + 0x20000000, true); }
+		return;
+	}
 	if (CTL === 'again') {		// (its next right again once core 1 has gone round)
 		const on = fcache.f === 10 && !(fcache.slot & 1) && u32(S.ns_n) > 11;
 		if (on && !ctlDone) { ctlDone = fcache.seq; mcu.sramView.setUint32(slotAt(1) + CODE + 8, slotAt(0) + 0x20000000, true); }
