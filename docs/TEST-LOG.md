@@ -21,7 +21,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 
 ## v0.4.2.8: Atari 7800 games
 
-**A test build, on no cart yet.** Commit `d5aafad`, md5 `4dc66b7b6559e74dfc28b142aae10c34`: v0.4.2.7 (below, on no cart either) with [Atari 7800 games](superpowers/specs/2026-12-28-atari7800-design.md), a `.A78` played in place from the flash and shown as the 5200's games are.
+**A test build, on cart 3 since 2026-12-28 21:57**, no report yet. Commit `d5aafad`, md5 `4dc66b7b6559e74dfc28b142aae10c34`: v0.4.2.7 (below, on no cart by itself) with [Atari 7800 games](superpowers/specs/2026-12-28-atari7800-design.md), a `.A78` played in place from the flash and shown as the 5200's games are.
 
 - **Static**, against v0.4.2.7: 28 `same` and 8 `literals` of 36, no DIFF; `critical_path` as before (`emulate_a52` 37, `emulate_a52_ras` 77); `ram_only`, `stack_room` (7,712 bytes of 7,936), `check_private` pass.
 - **The machine:** 58 games as on Pi7800, 3,000 frames each. **The pictures,** 600 of each game: 1.55 % of the pixels have another colour than on the 7800.
