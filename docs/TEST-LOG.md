@@ -29,7 +29,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 - **Damaged files:** the 93 cut short and changed 40 ways each under the sanitizers: 1,235 played, the others refused, no fault.
 - **Time** (a simulated Pico, 900 fields): 0.55 and 0.73 ms a field on average, 0.98 and 1.14 the longest.
 - **Whole sessions** of both tunes on the firmware, NTSC and PAL: every line as the PC's harness has it.
-- **Static**, against v0.4.2.11: 35 `same`, 1 `literals`, no DIFF of 36. **The suites on the network's machines**: (2026-12-29) the unit tests pass, all of the music's among them, `sim` 534 runs, 0 unexpected; `video` and Altirra: running.
+- **Static**, against v0.4.2.11: 35 `same`, 1 `literals`, no DIFF of 36. **The suites on the network's machines**: (2026-12-29) the unit tests pass, all of the music's among them, `sim` 534 runs and `video` 105, 0 unexpected, Altirra 0 failures in its 6 parts.
 - **To hear on the Atari:** both tunes, in cart 3's `\MUSIC`.
 
 ## v0.4.2.11: the Atari 7800's picture
