@@ -107,6 +107,8 @@ change by themselves after 64 beats; `C` changes them at once.
 | Any | `.MP3` |
 
 - `.MED` files are played from those of MED 2.10 on. The release, v0.4.2, plays only the newer ones, which begin with `MMD`.
+- An Amiga's tunes are played as an Amiga plays them, each sample held until the next, a PC's with a line drawn between
+  two samples; both are mixed at twice the Atari's rate, then filtered down to it.
 - An Amiga's names work too: `mod.name`, `med.name`, `ahx.name`, `thx.name`, `hvl.name`.
 - A file may have up to 2 MB, an `.MP3` up to 8 MB. Over 2 MB an `.MP3` needs a drive with clusters of 2K or more:
   the drive as the cart makes it has them, one formatted on a PC may not (`Music: over 2 MB`).

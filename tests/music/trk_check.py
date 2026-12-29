@@ -1,5 +1,5 @@
 # trk_check.py TMP TUNES SAME FUZZ IT2PLAY: run_trk.sh's four parts over the programs in TMP (fast, asan, refx); a line a part, FAIL with its tunes
-import os, struct, subprocess, sys
+import math, os, struct, subprocess, sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 T, tunes, SAME, FUZZ, IT2 = sys.argv[1], open(sys.argv[2]).read().split('\n')[:-1], int(sys.argv[3]), sys.argv[4], sys.argv[5]
@@ -79,6 +79,38 @@ open(f'{T}/synth.med', 'wb').write(med4())
 r = run('fast', f'{T}/synth.med', 96, 's'); w = ''.join(v[0][2] if v else '-' for _, v in ticks(r[1]))
 print('med4: the waveforms, tick by tick:', w or r)
 if w != '2' * 24 + '1' + '2' * 23 + '01' + '2' * 46: fail('med4: command E')
+
+# --- alias: a saw of 32 values at 978 Hz held for 2 s: its overtones over the Atari's 7,850 Hz fold back between the true ones; how loud, to 6 kHz
+def saw(period):
+    o = b'saw'.ljust(20, b'\0')
+    for i in range(31): o += struct.pack('>22sHBBHH', b'', 0 if i else 16, 0, 64, 0, 1 if i else 16)
+    o += bytes([1, 127]) + bytes(128) + b'M.K.' + struct.pack('>HH', period, 1 << 12) + bytes(1020)
+    return o + bytes((127 - 8 * i) & 255 for i in range(32))
+def tone(x, f, rate):		# the power at f, under a Hann window
+    c = s = 0; n = len(x)
+    for i, v in enumerate(x):
+        w = v * (1 - math.cos(2 * math.pi * i / n)); c += w * math.cos(2 * math.pi * f * i / rate); s += w * math.sin(2 * math.pi * f * i / rate)
+    return c * c + s * s
+open(f'{T}/saw.mod', 'wb').write(saw(113))
+r = run('fast', f'{T}/saw.mod', 180, 'f', f'{T}/saw.raw')
+if r[0]: fail('alias:', r)
+else:
+    x = open(f'{T}/saw.raw', 'rb').read(); x = struct.unpack(f'<{len(x) // 4}i', x)[15700:31400]; f0 = 977.75		# (libxmp's B-3: a period of 113.4)
+    true, false = (sum(tone(x, f, 15700) for f in l if 0 < f < 6000) for l in ([h * f0 for h in range(1, 8)], [15700 - h * f0 for h in range(8, 16)]))
+    db = 10 * math.log10(false / true)
+    print(f'alias: a saw at 978 Hz: its false tones {db:.1f} dB')
+    if db > -40: fail('alias')
+
+# --- steps: the same saw at 259 Hz, as an Amiga plays it: each value held. Every overtone to 6 kHz as loud as the held wave's own (a line between the values: 9 dB less up there)
+open(f'{T}/low.mod', 'wb').write(saw(428))
+r = run('fast', f'{T}/low.mod', 180, 'f', f'{T}/low.raw')
+if r[0]: fail('steps:', r)
+else:
+    x = open(f'{T}/low.raw', 'rb').read(); x = struct.unpack(f'<{len(x) // 4}i', x)[15700:31400]; f0 = 3546895 / 428 / 32
+    def held(k): a = sum((127 - 8 * i) * complex(math.cos(math.pi * k * i / 16), -math.sin(math.pi * k * i / 16)) for i in range(32)); return (abs(a) * math.sin(math.pi * k / 32) / k) ** 2
+    d = [10 * math.log10(tone(x, k * f0, 15700) / held(k)) for k in range(1, 24)]; off = max(d) - min(d)
+    print(f'steps: a saw at 259 Hz: its 23 overtones within {off:.1f} dB of the held wave')
+    if off > 1.5: fail('steps')
 
 # --- tempo: one click a row (speed 2), BPM 130: 2 x 2.5 / 130 s a row
 def it():

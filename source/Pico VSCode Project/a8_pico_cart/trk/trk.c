@@ -178,8 +178,9 @@ void trk_song(int k)
 	uint8_t *top = brk0;
 	brk0 = play, last = 0, c->state = XMP_STATE_LOADED, left = 0;
 	libxmp_init_random(&c->rng);
-	xmp_start_player((xmp_context)c, 15700, XMP_FORMAT_MONO), c->s.freq = mu.rate;	/* (any legal rate: trk_open may come before mu.rate is set) */
+	xmp_start_player((xmp_context)c, 15700, XMP_FORMAT_MONO), c->s.freq = mu.rate * 2;	/* (any legal rate: trk_open may come before mu.rate is set) */
 	if (top > brk0) brk0 = top;
+	memset(trk_two, 0, TRK_PAST * 4);
 	if (k) p->sequence = k, p->pos = c->m.seq_data[k].entry_point, p->flow.force_reposition = 1;
 	mu.end = 0, mu.len = 0xffff;		/* (end says it: the scan's own time is short where IT delays a pattern, 8.5 s of 65.6) */
 }
@@ -190,19 +191,19 @@ void trk_play(int32_t *out, int n)
 	struct context_data *c = trk_ctx;
 	struct player_data *p = &c->p;
 	int i, k;
-	memset(out, 0, n * 4), memset(mu.wave, 0, sizeof mu.wave), mu.beat = MU_BEATS;
-	for (i = 0; i < n; i += k, left -= (uint32_t)k << 16) {
+	memset(trk_two + TRK_PAST, 0, n * 8), memset(mu.wave, 0, sizeof mu.wave), mu.beat = MU_BEATS;
+	for (i = 0; i < n * 2; i += k, left -= (uint32_t)k << 16) {
 		if (left < 65536) {
 			if (xmp_play_frame((xmp_context)c)) { mu.end = 1; break; }	/* (no order left to play) */
 			if (p->loop_count) mu.end = 1;
 			if (!(p->frame | (p->row & 3))) mu.beat |= MU_BEAT;
 			left += c->s.ticksize;
 		}
-		k = MIN(n - i, (int)(left >> 16));
-		if (!mu.skip) trk_mix(c, out, i, k);
+		k = MIN(MIN(n * 2 - i, VID_LINES), (int)(left >> 16));
+		if (!mu.skip) trk_mix(c, trk_two + TRK_PAST, i, k);
 	}
 	if (mu.skip) return;
-	while (n--) *out++ >>= 4;		/* (four full voices, an Amiga, are full scale) */
+	trk_half(out, n);
 	for (i = 0; i < mu.voices; i++) {
 		k = p->virt.virt_channel[i].map;
 		const struct mixer_voice *v = &p->virt.voice_array[k];

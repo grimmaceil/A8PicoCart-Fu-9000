@@ -16,6 +16,10 @@
 // what is left of the arena behind the cores' static variables, which run.sh puts into the same section before it (.bss renamed): music.c clears
 // those before an open, as on the cart. About the cart's size
 uint8_t __mu_trk_end[76000] __attribute__((section("mu_trk"), aligned(8)));
+void trk_steps(const uint8_t *b, uint32_t p, int step, int vol, int32_t *o, int n, uint32_t inv)
+{
+	for (; n--; ) { int i = p >> 16, x = (int8_t)b[i]; p += step; *o++ += (x + (p >> 16 == i ? 0 : ((int8_t)b[p >> 16] - x) * (int)((p & 0xffff) * inv >> 16) >> 16)) * vol; }
+}
 // trk_loop.S's work, the cores' mixing loop: o += the sample at p >> 16 (linear to the next) * vol, n times; kind: bit 0 of 16 bits, their high bytes, bit 1 unsigned
 void trk_loop(const uint8_t *b, uint32_t p, int step, int vol, int32_t *o, int n, int kind)
 {

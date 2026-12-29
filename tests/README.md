@@ -845,6 +845,8 @@ hold.
   of them (`SAME`) have every voice's sample, volume, period and place as the untouched libxmp, fewer is a fail; every
   tune comes to its end. `cut`. `med4`, a made-up MED 4 whose synth sound's waveforms are held tick by tick to what
   MED's own player does with command E (the waveform list goes on from that line, for a note too; libxmp leaves it out).
+  `alias`, a made-up saw at 978 Hz: what folds back from over the Atari's 7,850 Hz lies 40 dB under it (mixed at one time
+  the rate: 18). `steps`, the same saw at 259 Hz: its overtones to 6 kHz within 1.5 dB of an Amiga's held samples.
   `tempo`, a made-up IT of a click a row for 180 s, every click within 2 ms. And the generated files are `trk/mk.py`'s.
 - **`SCRIPT arm`** (not in `run_tests.sh`, and not for `run_mod6.sh`): the core alone as Cortex-M0+ code at 250 MHz over
   a flash at 62.5: a tune's average and longest field and the stack; a field over its time fails. `run_trk.sh vis`: the pictures, the sliders,

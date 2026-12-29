@@ -114,7 +114,7 @@ static RAMFUNC void mix(struct hvl_voice *v, int32_t *o, int n)
 	for (int k; n; n -= k, o += k) {
 		if (p >= ROUND) p -= ROUND;
 		k = MIN((ROUND - p - 1) / d + 1, n);
-		if (!q) { if (vol) trk_loop((const uint8_t *)s, p, d, vol, o, k, 0); p += d * k; continue; }
+		if (!q) { if (!vol) ; else if (d < 65536) trk_steps((const uint8_t *)s, p, d, vol, o, k, 0xffffffffu / d); else trk_loop((const uint8_t *)s, p, d, vol, o, k, 0); p += d * k; continue; }
 		if (r >= ROUND) r -= ROUND;
 		k = MIN((ROUND - r - 1) / e + 1, k);
 		for (int i = 0; i < k; i++, p += d, r += e) o[i] += (s[p >> 16] * q[r >> 16] >> 7) * vol;
@@ -124,29 +124,31 @@ static RAMFUNC void mix(struct hvl_voice *v, int32_t *o, int n)
 void hvl_play(int32_t *out, int n)
 {
 	int i, k, c;
-	memset(out, 0, n * 4), memset(mu.wave, 0, sizeof mu.wave), mu.beat = MU_BEATS;
-	for (i = 0; i < n; i += k, left -= (uint32)k << 16) {
+	int32_t *o = trk_two + TRK_PAST;
+	memset(o, 0, n * 8), memset(mu.wave, 0, sizeof mu.wave), mu.beat = MU_BEATS;
+	for (i = 0; i < n * 2; i += k, left -= (uint32)k << 16) {
 		if (left < 65536) {
 			if (!(T->ht_StepWaitFrames | (T->ht_NoteNr & 3))) mu.beat |= MU_BEAT;
 			irq++, hvl_play_irq(T), left += tick, mu.end |= T->ht_SongEndReached;	/* (its end, a jump back, or the stop command) */
 		}
-		k = MIN(n - i, (int)(left >> 16)), memset(trk_was, 0, sizeof trk_was);
+		k = MIN(n * 2 - i, (int)(left >> 16)), memset(trk_was, 0, sizeof trk_was);
 		for (c = 0; c < T->ht_Channels && !mu.skip; c++) {
-			mix(&T->ht_Voices[c], out + i, k);
-			if (c < MU_V) trk_wave(c, out + i, i, k);
+			mix(&T->ht_Voices[c], o + i, k);
+			if (c < MU_V) trk_wave(c, o + i, i, k);
 		}
 	}
-	while (n--) *out++ >>= 4;		/* (as trk_play's: four full voices are full scale) */
+	if (!mu.skip) trk_half(out, n);
 	for (c = 0; c < mu.voices; c++) {	/* a wave is 4 to 128 values long; noise has no pitch */
 		const struct hvl_voice *v = &T->ht_Voices[c];
-		mu.note[c] = v->vc_VoiceVolume && v->vc_Waveform != 3 ? mu_note((v->vc_Delta >> 4) * mu.rate >> (10 + v->vc_WaveLength)) : 0;
+		mu.note[c] = v->vc_VoiceVolume && v->vc_Waveform != 3 ? mu_note((v->vc_Delta >> 3) * mu.rate >> (10 + v->vc_WaveLength)) : 0;
 	}
 }
 /* song: 0, or one of the file's others (T->ht_SubsongNr of them) */
 void hvl_song(int song)
 {
 	int i;
-	amiga = 3546895ull * 65536 / mu.rate, tick = mu.rate * 65536u / 50 / T->ht_SpeedMultiplier;
+	amiga = 3546895ull * 32768 / mu.rate, tick = mu.rate * 131072u / 50 / T->ht_SpeedMultiplier;		/* (at twice the rate) */
+	memset(trk_two, 0, TRK_PAST * 4);
 	T->ht_PosNr = song ? trk_byte(T->ht_Subsongs + song * 2 - 2) << 8 | trk_byte(T->ht_Subsongs + song * 2 - 1) : 0;
 	if ((uint16)T->ht_PosNr >= T->ht_PositionNr) T->ht_PosNr = 0;
 	T->ht_PosJump = T->ht_PatternBreak = T->ht_NoteNr = T->ht_PosJumpNote = T->ht_StepWaitFrames = T->ht_SongEndReached = 0, T->ht_Tempo = 6, T->ht_GetNewPosition = 1, left = 0;

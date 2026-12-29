@@ -1,7 +1,8 @@
 /* The mixer: libxmp's voices (mixer.c's rules for loops, queued samples and ends, its time constants), the sound by runs. A run is the
  * outputs whose samples lie in one piece: in flash up to the sector's end, or in a small buffer a packed sample was unpacked to. One loop
- * (trk_loop.S) then plays it: 18 to 20 cycles an output, a miss of 112 for each new word of flash. Linear between two samples (at 15.7 kHz it is
- * worth 4 dB over the nearest one), 8 bits: a 16-bit sample's high byte. */
+ * (trk_loop.S) then plays it: 14 to 25 cycles an output, a miss of 112 for each new word of flash. Each kind as its own machine did: the Amiga's formats
+ * hold a sample until the next (the steps' images are part of its sound: a line took 1.6 dB of treble from the median tune, 10 from the worst; against an Amiga's
+ * output -32 dB, the line -21), the PC's a line between two. 8 bits: a 16-bit sample's high byte. */
 #pragma GCC optimize("O2")
 #include "common.h"
 #include "player.h"
@@ -177,6 +178,7 @@ static RAMFUNC void run(struct module_data *m, struct mixer_voice *v, int32_t *o
 	const struct xmp_sample *x = &m->mod.xxs[v->smp];
 	const int ram = x->kind & TRK_RAMMED, w = ram ? 0 : x->kind & TRK_16, st = v->step, back = v->flags & VOICE_REVERSE, step = back ? -st : st, end = v->end - 1;
 	const int kind = ram ? 0 : w | (x->kind & TRK_UNS);
+	const uint32 hold = m->mod.xxp->fmt <= TRKP_MED4 && !kind && !back && st < 65536 ? 0xffffffffu / st : 0;
 	int pos = v->pos, frac = v->frac, k, t;
 	if (back && --frac < 0) frac = 0xffff, pos--;		/* backwards the mirror of forwards: the sample below, from (start, end] */
 	if (!(x->kind & (TRK_DELTA | TRK_PACK))) {
@@ -194,7 +196,7 @@ static RAMFUNC void run(struct module_data *m, struct mixer_voice *v, int32_t *o
 			if (back) k = (t = (st >> 8) * n + 512) >> 8 < (int)in ? n : (int)(((in << 16) + frac) / (uint32)st + 1);
 			else k = (t = (st >> 8) * n + 512) >> 8 < last - pos ? n : (int)STEPS(last - pos, frac, st);
 			if (k > n) k = n;
-			trk_loop(b, (in << 16) + frac, step, vol, o, k, kind);
+			if (hold) trk_steps(b, (in << 16) + frac, st, vol, o, k, hold); else trk_loop(b, (in << 16) + frac, step, vol, o, k, kind);
 			t = frac + step * k, pos += t >> 16, frac = t & 0xffff;
 		}
 		return;
@@ -314,7 +316,7 @@ void libxmp_mixer_softmixer(struct context_data *ctx)
 		} else ends(m, v);
 		v->mv = m->mvolbase > 0 && m->mvol != m->mvolbase ? v->vol * m->mvol / m->mvolbase : v->vol;
 		st = rate * m->xtra[v->smp].c5spd / v->period * 65536.0f;
-		if (st < 66 || st >= 104 * 65536.0f) continue;
+		if (st < 33 || st >= 104 * 65536.0f) continue;
 		v->step = st, v->flags |= VOICE_RUNS;
 	}
 }
@@ -354,21 +356,32 @@ static RAMFUNC void voice(struct context_data *ctx, struct mixer_voice *v, int32
 		}
 	}
 }
-/* a voice alone for the pictures: the mix now less the mix before it (was), every second output, at its 1/1024: a full voice fills the 8 bits. For
+/* Twice the rate, then one half-band filter of 15 taps (every second one 0), and the 1/16 at which four full voices, an Amiga, are full scale. What lies over the
+ * Atari's 7,850 Hz folds back as false tones: at one point an output 23 dB under the tune (the median of 26; an AHX 9 to 26), so 28 to 40, twice as fine as the 61
+ * levels' own rounding; four times the rate gives 1 dB more */
+int32_t trk_two[TRK_PAST + 2 * VID_LINES];
+RAMFUNC void trk_half(int32_t *out, int n)
+{
+	const int32_t *x = trk_two;
+	for (; n--; x += 2)
+		*out++ = ((x[7] >> 4) * 256 + ((x[6] + x[8]) >> 4) * 160 - ((x[4] + x[10]) >> 4) * 43 + ((x[2] + x[12]) >> 4) * 16 - ((x[0] + x[14]) >> 4) * 5) >> 9;
+	memmove(trk_two, x, TRK_PAST * 4);
+}
+/* a voice alone for the pictures: the mix now less the mix before it (was), every fourth of twice the outputs, at its 1/1024: a full voice fills the 8 bits. For
  * the first MU_V voices, called after each. at: o's place in the field */
 int32_t trk_was[MU_POINTS];
 RAMFUNC void trk_wave(int v, const int32_t *o, int at, int n)
 {
-	int8_t *w = mu.wave[v] + ((at + 1) >> 1);
+	int8_t *w = mu.wave[v] + ((at + 3) >> 2);
 	int32_t *was = trk_was;
-	for (int i = at & 1; i < n; i += 2) {
+	for (int i = -at & 3; i < n; i += 4) {
 		int d = o[i], y = (d - *was) >> 10;
 		*was++ = d;
 		if (y != (int8_t)y) y = y >> 31 ^ 127;		/* (a filter's peak, a mix volume over 1) */
 		*w++ = y;
 	}
 }
-/* n outputs of the field from at on: the first channels' own voices one by one, then the others (IT's notes dying away too: their chn is past the tune's) */
+/* n of the field's doubled outputs from at on, VID_LINES at most: the first channels' own voices one by one, then the others (IT's notes dying away too: their chn is past the tune's) */
 RAMFUNC void trk_mix(struct context_data *ctx, int32_t *o, int at, int n)
 {
 	memset(trk_was, 0, sizeof trk_was), o += at;
