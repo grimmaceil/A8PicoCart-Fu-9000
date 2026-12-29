@@ -19,15 +19,21 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.4.2.19: the cartoon's hips
+
+**Not flashed yet.** Commit `731ace6`, md5 `f2060bf6e273e2e21df2aff71aa1b799`; v0.4.2.17 and .18 are in it. The user on v0.4.2.16: his "legs get wider than his blue torso and looks like a big butt"; "it does accent the butt moves so be careful"; "maybe raise the
+shirt". The legs start a third of the way out to the hip joints, the trousers are as wide as the shirt, and its hem is over the hips, whose moves show. `test_vis`: `hips`, failing before. The picture tests, the engine's
+identity, stack and RAM checks pass.
+
 ## v0.4.2.18: the Russian dances' feet on the floor
 
-**Not flashed yet.** Commit `d3e3ac2`, md5 `2b1f4b8a6abb22c43540c507e1252acb`; v0.4.2.17 is in it. The user on v0.4.2.16: "in the crossed arms dance with Russian scenery none of the characters' feet ever touch the
+**Never flashed: v0.4.2.19 has it.** Commit `d3e3ac2`, md5 `2b1f4b8a6abb22c43540c507e1252acb`; v0.4.2.17 is in it. The user on v0.4.2.16: "in the crossed arms dance with Russian scenery none of the characters' feet ever touch the
 ground/shadow." In both squat dances (snow, tent) the captured ankles stay a sixth of the dancer's height up. The lower foot is on the floor now, or in the deepest squat the seat; the boots are red in the snow, where
 white ones can't be seen. `test_vis`: `feet`, failing before. 3.1 ms a field at most. The picture tests, the engine's identity, stack and RAM checks pass.
 
 ## v0.4.2.17: the static is static alone
 
-**Never flashed: v0.4.2.18 has it.** Commit `7572477`, md5 `72564682a05fe8847eb9fe1d9043954f`. The user on v0.4.2.16: "we need to simplify the tv static, just static, no rolling thing." The band that rolled through it is out;
+**Never flashed: v0.4.2.19 has it.** Commit `7572477`, md5 `72564682a05fe8847eb9fe1d9043954f`. The user on v0.4.2.16: "we need to simplify the tv static, just static, no rolling thing." The band that rolled through it is out;
 `test_vis` wants every 8 lines of every field equally dense. The picture tests, the engine's identity, stack and RAM checks pass; nothing else changed.
 
 ## v0.4.2.16: the crack intro and the dancers
