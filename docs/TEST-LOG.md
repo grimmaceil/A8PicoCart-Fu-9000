@@ -21,7 +21,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 
 ## v0.4.2.12: MED 4 tunes
 
-**A test build, on no cart yet.** Commit `21299f4`, md5 `4ede4ccced9392afef6b355baf065254`: v0.4.2.11 and a music player that plays MED 4 (the user, of `march of wonders.med` and `Synth-a-sysmic.med`, which said `Not a module`: "yes add the older format", 2026-12-29).
+**A test build, on cart 3 since 2026-12-29 08:47** (the user: "flash"), 404 files the same after it. Commit `21299f4`, md5 `4ede4ccced9392afef6b355baf065254`: v0.4.2.11 and a music player that plays MED 4 (the user, of `march of wonders.med` and `Synth-a-sysmic.med`, which said `Not a module`: "yes add the older format", 2026-12-29).
 
 - **How:** libxmp's loader for it, the patterns read row by row from flash as every tune's (`trk/loaders/row_med4.h`). MED 2 and 3 are still refused, and a MED 4 whose samples are files of their own.
 - **Beside libxmp** (its 93 MED files, tick by tick): 32 the same, 3 but for places within a sample, 3 differ. Both copies of Synth-a-sysmic by 2.25 samples after 87 ticks in a loop: rounding. March of Wonders by 66 samples a pass of one loop: libxmp's fault (it copies a name of 32 bytes and an end into 32, over the loop start's low byte); with that mended it is the same as ours.
@@ -29,7 +29,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 - **Damaged files:** the 93 cut short and changed 40 ways each under the sanitizers: 1,235 played, the others refused, no fault.
 - **Time** (a simulated Pico, 900 fields): 0.55 and 0.73 ms a field on average, 0.98 and 1.14 the longest.
 - **Whole sessions** of both tunes on the firmware, NTSC and PAL: every line as the PC's harness has it.
-- **Static**, against v0.4.2.11: 35 `same`, 1 `literals`, no DIFF of 36. **The suites on the network's machines**: running.
+- **Static**, against v0.4.2.11: 35 `same`, 1 `literals`, no DIFF of 36. **The suites on the network's machines**: (2026-12-29) the unit tests pass, all of the music's among them, `sim` 534 runs, 0 unexpected; `video` and Altirra: running.
 - **To hear on the Atari:** both tunes, in cart 3's `\MUSIC`.
 
 ## v0.4.2.11: the Atari 7800's picture
@@ -42,7 +42,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 - **Time** (a simulated Pico, fields 590-593): 12.2 ms a picture on average (11.0), 11 games over a field instead of 5: the heaviest, Impossible Mission and One-on-One, 30 ms (23): a picture every second field, as before.
 - **Checks:** four new lines in `test_a78` (each failed on the old planner), 2.4 million random lines under the sanitizers, one fault found by them and mended; fields of One-on-One and Commando in Altirra: every pixel its window shows as the model's.
 - **Static**, against v0.4.2.10: 35 `same`, 1 `literals`, no DIFF of 36; the rest as before. What runs once at a game's start is in flash now (`.at_start`): the 7800's overlay has 40 bytes left. **The suites on the network's machines**: (2026-12-29) the unit tests pass, `sim` 534 runs and `video` 105, 0 unexpected, Altirra 0 failures in its 6 parts.
-- **On the user's Atari** (2026-12-29): "it's better Tower Toppler is better in color". Not reported: Commando's title; Xevious and Impossible Mission: is the movement as smooth as before?
+- **On the user's Atari** (2026-12-29): "it's better Tower Toppler is better in color". **A battery save works both ways:** "Apparently Mario 3 save worked because I'm past the first stage": by `/CART.LOG` it was Super Mario Land 2 (Game Boy), 13,999 fields on the 800XL, its `.SAV` of v0.4.2.8 read, and written again at `ESC`: settled. Not reported: Commando's title; Xevious and Impossible Mission: is the movement as smooth as before?
 
 ## v0.4.2.10: the Atari 7800's sound without gaps
 
