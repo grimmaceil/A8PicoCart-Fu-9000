@@ -5,6 +5,9 @@ every machine, 400 to XE: **Atari 7800, Atari 5200, Atari 2600, NES, Game Boy an
 the files to the drive; RETURN or fire plays one. Whose work the emulators are:
 [Credits and links](#credits-and-links).
 
+The release, v0.4.2, doesn't have yet: the Atari 7800, saved games, `X`, and the Game Boy's `-` `=`
+([After v0.4.2](Introduction.md#after-v042-not-released-yet)).
+
 ## Keys in every game
 
 | Key | What it does |
@@ -78,10 +81,11 @@ In a pause, `Z`, `X`, `-`, `=`, `L`, `R` and `C` show once `P` goes on. A 5200 g
 | Picture | **full colour** | **full colour** | grey | four greys | **full colour** | 16 greys |
 | Pictures a second (NTSC) | 60 | 60, fewer when a lot moves | about 30 | 60 | 60 | about 30 |
 
-- **A file goes by its header** whatever its name: a NES, Game Boy or Master System game called
+- **A file goes by its header** whatever its name: a 7800, NES, Game Boy or Master System game called
   `.BIN` or `.ROM` plays at once. A 2600 file has none: RETURN on its `.BIN` or `.ROM` shows
   [the type list](The-Menu.md#the-type-list), with `Atari 2600` highlighted for most games.
-- **Not there:** colour but the three Atari consoles', light guns.
+- **Remember** doesn't keep a console's game: what it had stays.
+- **Not there:** colour for the NES, the Game Boy and the Master System; light guns.
 - **Speed:** one frame an Atari field. A game made for NTSC runs a sixth slow on a PAL
   Atari, one made for PAL a fifth fast on an NTSC one.
 - **Sound:** POKEY plays each console's own voices; a 5200's are POKEY's to begin with.
@@ -128,8 +132,8 @@ colours are the Atari's own. It can have 25 of them on a line where the Atari ha
 - **The picture:** mostly the 7800's. In a line with many colours a small thing can have a near colour for a moment; in the fine lines (320 pixels: text, One-on-One
   Basketball, Tower Toppler) a colour can be off by more. `G` makes the picture grey, with fewer colours to go wrong.
 - **When a lot moves** (Fatal Run, Planet Smashers) some pictures are left out; the game keeps its speed and its sound.
-- **Not there:** light guns, paddles and trak-ball, the high score cartridge, a YM2151, the boards of some newer homebrews (`7800: board not supported`); a PAL
-  Atari's right speed.
+- **Not there:** light guns, paddles and trak-ball, the two difficulty switches, the high score cartridge, a YM2151, the boards of some newer homebrews
+  (`7800: board not supported`); a PAL Atari's right speed.
 - A `.A78` holds 7800 games alone: a 2600 game is a `.A26`.
 
 ### NES cartridges
@@ -181,7 +185,7 @@ finds out by size and content which cartridge a file is from (in brackets the em
 
 The Atari types also with 128 bytes of extra RAM. Not there: a fifth colour in one line (it shows as
 one of the four), the Supercharger, ARM cartridges, 3E, the keypads. In Omega Race SHIFT is the
-second button; CBS's Booster Grip itself doesn't work. Remember doesn't keep a console's game.
+second button; CBS's Booster Grip itself doesn't work.
 
 ### Master System cartridges
 
@@ -189,7 +193,7 @@ Sega's own type, Codemasters' and the 4 PAK's, with up to 16K of RAM; the cart f
 192 lines show; the 8 columns at the left edge, which most games leave blank, and about 6 at
 the right don't in the normal view. Not there: Game Gear and SG-1000 games, the paddle, the sports pad,
 the FM sound. Two colours of the same brightness look the same, something that blinks every other
-frame is always there or never, and a few games stay black.
+frame is always there or never, and two games stay black.
 
 ## Credits and links
 
@@ -265,7 +269,7 @@ firmware's `gb/UPSTREAM.md`.
   that tell the cartridge boards apart (most of them MESS's), the pictures
   to compare with. None of its code is copied.
   https://github.com/stella-emu/stella
-- The sessions, the 6502 player and the picture's code of both machines by
+- The session, the 6502 player and the picture's code (the Game Boy's too) by
   grimmaceil, developed with Claude (Anthropic).
 
 ### Sega Master System

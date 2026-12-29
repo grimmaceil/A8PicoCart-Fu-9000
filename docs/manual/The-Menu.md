@@ -23,12 +23,10 @@
   ![All four switches on, on an 800 with 32K: BASIC, PRINTER, REMEMBER and 48K in inverse](../../images/manual/menu-options.png)
 
 - **Which files are listed:** folders and `.CAR`, `.ROM`, `.BIN`, `.XEX`,
-  `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files, in any letter
-  case (`.BIN` from v0.3.5; before it, rename a `.BIN` cartridge dump to
-  `.ROM`). Not `.COM` files, not hidden or system files. Up to 255 entries
-  a folder. Also `.NES` (v0.3.22), `.GB`, `.GBC` and `.A26`
-  (v0.3.23), and `.SMS` (v0.3.29). And [music files](Music.md#the-files) (v0.4.1), and `.A52`
-  (v0.4.2).
+  `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files, [music files](Music.md#the-files), and the
+  consoles' `.A78`, `.A52`, `.A26`, `.NES`, `.GB`, `.GBC` and `.SMS`, in any letter
+  case. Not `.COM` files, `.SAV` or `.LOG` files, not hidden or system files. Up to 255 entries
+  a folder.
 
 ## Keys in the file list
 
@@ -73,14 +71,14 @@ and 4 aren't read).
 | File | What happens |
 |---|---|
 | folder | Opens it |
-| `.CAR` `.ROM` `.BIN` | Starts the cartridge as its CAR header says, whatever the file's name; a NES or Game Boy game's header counts too (v0.3.24), a Master System's in v0.3.29. A CAR header of an Atari 5200 type plays the 5200 game (v0.4.2). Without a header [the type list](#the-type-list) first: the types of its size that run on this Atari, and `Atari 2600` (v0.3.23); 4 MB, a size of one type, starts at once ([Cartridges](Cartridges.md#car-rom-and-bin-files)) |
-| `.XEX` | Loads and runs the program, BASIC off (up to 4 MB, served from the cart's flash: v0.3.14; up to 128K before) |
+| `.CAR` `.ROM` `.BIN` | Starts the cartridge as its CAR header says, whatever the file's name. A console game's header counts too (a CAR header of an Atari 5200 type, a 7800's, NES, Game Boy or Master System game's): it plays. Without a header [the type list](#the-type-list) first: the types of its size that run on this Atari, and `Atari 2600`; 4 MB, a size of one type, starts at once ([Cartridges](Cartridges.md#car-rom-and-bin-files)) |
+| `.XEX` | Loads and runs the program, BASIC off (up to 4 MB) |
 | `.ATR` `.XFD` `.ATX` | Boots the disk as D1:. **If the drive list isn't empty, it boots the drive list instead**, whichever disk image is highlighted |
 | `.CAS` | Loads the tape's boot program, BASIC off |
 | `.TXT` | Opens the text reader ([Printer, Text and Videos](Printer-Text-and-Videos.md#the-text-reader)) |
 | `.A8V` | Plays the video ([Printer, Text and Videos](Printer-Text-and-Videos.md#videos)) |
-| `.A52` `.A78` `.NES` `.GB` `.GBC` `.A26` `.SMS` | Plays the Atari 5200, Atari 7800, NES, Game Boy, Atari 2600 or Master System game ([Games of Other Consoles](Console-Games.md)) |
 | `.SAP` `.SID` `.MOD` `.MP3` and the other music files | Plays the tune, then the file's other tunes and the folder's next ([Music](Music.md)) |
+| `.A78` `.A52` `.A26` `.NES` `.GB` `.GBC` `.SMS` | Plays the Atari 7800, Atari 5200, Atari 2600, NES, Game Boy or Master System game ([Games of Other Consoles](Console-Games.md)) |
 
 ## Search
 
@@ -103,18 +101,16 @@ results.
 
 ![A 16K file without a header: its types, the likeliest first and highlighted](../../images/manual/menu-type-list.png)
 
-(v0.3.5) RETURN or fire on a cartridge file without a CAR header shows the
+RETURN or fire on a cartridge file without a CAR header shows the
 types of its size that run on this Atari in the file
 list's place: the header `Select ROM/BIN type` in inverse on row 5, then a
 line for each type from row 6, its name and its CAR number (`MegaCart 64K
-(28)`), the cart's guess first and highlighted ([how it guesses](Cartridges.md#car-rom-and-bin-files)), nothing left of the names,
-and `X=Boot Esc=Back` at the help line's right (v0.3.9; before it
-`[Pick cart type]`, the list from row 5). Types that run alike are one
-choice (v0.3.9): from v0.3.10 their lines follow each other and one
+(28)`), the cart's guess first and highlighted ([how it guesses](Cartridges.md#car-rom-and-bin-files)),
+then the most common types first. Types that run alike are one
+choice: their lines follow each other and one
 highlight covers them all (one of a 64K's is three lines: `XEGS 64K
-(13)`, `Switchable XEGS 64K (34)`, `XEGS 64K banks 8-15 (67)`); a 16K has
-seven lines, six choices, a 64K eleven lines, nine choices, and `Atari 2600` one more. The most common types come first
-(v0.3.25). Every size's list: [Cartridges](Cartridges.md#types-that-run-alike-are-one-choice).
+(13)`, `Switchable XEGS 64K (34)`, `XEGS 64K banks 8-15 (67)`).
+Every size's list: [Cartridges](Cartridges.md#the-sizes-and-their-lists).
 
 | Key | What it does |
 |---|---|
@@ -132,12 +128,11 @@ after a power-on it starts as that type, with no list.
 
 ![A 4K file that is no Atari computer's cartridge: Atari 2600 leads the list](../../images/manual/menu-type-list-2600.png)
 
-(v0.3.23) For a file of a size that 2600 cartridges have (2K to 512K) one
-line is `Atari 2600`: the first when the file has no Atari computer's start block (v0.3.24: most 2600
-games), else the last. So a 2K and a 40K, which have one Atari
-computer's type and started at once before, now show two lines. RETURN or fire
-on that line plays the game; the cart finds out by itself which 2600 cartridge it is
-(v0.3.25; v0.3.23 and v0.3.24 showed a second list). An `.A26` file, and a file of a
+For a file of a size that 2600 cartridges have (2K to 512K) one
+line is `Atari 2600`: the first when the file has no Atari computer's start block (most 2600
+games), else the last. RETURN or fire
+on that line plays the game; the cart finds out by itself which 2600 cartridge it is.
+An `.A26` file, and a file of a
 size that only the 2600 has, plays at once: [Games of Other Consoles](Console-Games.md#atari-2600-cartridges).
 Remember doesn't keep a console's game: what it had stays.
 
@@ -146,7 +141,7 @@ Remember doesn't keep a console's game: what it had stays.
 ![RETURN on `Dig Dug (bad header).rom`: the file has a CAR header that doesn't fit it](../../images/manual/menu-error.png)
 
 - **An error** shows in a box: `Error:`, the message, and `Press a key`.
-  **Press a key on the keyboard, or fire** (v0.3.4 on); the menu then
+  **Press a key on the keyboard, or fire**; the menu then
   shows the folder again from its top. What the messages mean:
   [Troubleshooting](Troubleshooting.md#messages).
 - **`No valid files to display`**: the folder has no files the menu lists.

@@ -11,6 +11,9 @@ cart pulled out too soon can lose what was just copied.
 - Each time the cart starts on USB it makes the folders `/BASIC-ROM` (with
   a `README.TXT`) and `/PRINTER` if they're missing.
 - A new drive also has `WELCOME.TXT`.
+- What else the cart writes there itself: your prints (`/PRINTER`), games' saves (`NAME.SAV` beside the
+  [game](Console-Games.md#saved-games)) and `CART.LOG`, a log of 4 KB at most ([for a report](Troubleshooting.md#reporting-a-problem)).
+  All of them can be deleted.
 - When the drive is full, a copy fails with a write error on the PC; it
   never lands on another file. (Up to v0.2.22, and in the original
   firmware, a much-used, nearly full drive could silently damage files.)
@@ -76,6 +79,6 @@ else is echoed back:
 | Command | What it does |
 |---|---|
 | `?` | The start-up diagnostics and the flash chip's ID |
-| `F` | A flash read test |
+| `F` | A flash read test, at the menu's and the cartridges' speed |
 | `T` | A flash byte test (10-15 seconds; it can hang at one of its steps, which it announces: unplug the cart then) |
 | `B` | Restart into the bootloader (`RPI-RP2`), for flashing. Eject the drive first |

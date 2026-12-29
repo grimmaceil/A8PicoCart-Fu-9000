@@ -1,7 +1,7 @@
 # Quick Start
 
-A8PicoCart Fu 9000 is a cartridge emulator, disk drive, tape player, printer
-and video player for the Atari 400, 800, XL and XE. When plugged into a PC
+A8PicoCart Fu 9000 is a cartridge emulator, disk drive, tape player, printer,
+video and music player for the Atari 400, 800, XL and XE. When plugged into a PC
 with a USB-C cable it appears as a USB drive called `A8-PICOCART` (15 MB),
 so you can copy Atari software to it. When plugged into an Atari it shows a
 menu of those files and starts the one you pick.
@@ -19,8 +19,9 @@ slot only (why: [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge
    instead.
 2. **Copy your files to `A8-PICOCART`** from the PC: `.CAR`, `.ROM` and
    `.BIN` (cartridges), `.XEX` (programs), `.ATR`, `.XFD` and `.ATX` (disks),
-   `.CAS` (tapes), `.TXT` (text) and `.A8V` (videos), and [games of
-   other consoles](Console-Games.md): `.A52`, `.NES`, `.GB`, `.GBC`, `.A26` (or a 2600's `.BIN`) and `.SMS`, and [music](Music.md): `.SAP`, `.SID`, `.MOD`, `.MP3` and many more. You can make folders to sort them.
+   `.CAS` (tapes), `.TXT` (text) and `.A8V` (videos); [music](Music.md): `.SAP`, `.SID`,
+   `.MOD`, `.MP3` and many more; and [games of other consoles](Console-Games.md): `.A78`, `.A52`,
+   `.A26` (or a 2600's `.BIN`), `.NES`, `.GB`, `.GBC` and `.SMS`. You can make folders to sort them.
 3. **Eject the drive** on the PC before unplugging the cable: the cart writes
    its file table a moment after the last copy.
 4. **Insert the cart with the Atari switched off.** On an XL or a 400/800,
@@ -60,7 +61,8 @@ slot only (why: [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge
   button, short, then RESET on the Atari, once (a 400/800 often needs
   none); only if RESET does nothing, switch the Atari off and on.
 - **In a game of another console:** `ESC` ends it, `P` pauses, `S` swaps the two
-  joystick ports, paddles too. All its keys: [Games of Other Consoles](Console-Games.md).
+  joystick ports, paddles too. **Leave a game you saved in with `ESC`:** only then the cart keeps the save. All the keys:
+  [Games of Other Consoles](Console-Games.md).
 - **Music:** RETURN on a tune plays it, then the file's other tunes and the folder's next. Fire changes the picture, `C` the colours,
   right and left the tune; `ESC` goes back to the menu. [Music](Music.md).
 - **A damaged drive:** hold fire on joystick 1 while switching on, then

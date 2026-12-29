@@ -13,8 +13,10 @@ In this order, before switching off:
    **switch the Atari off and on.** After a lock-up it can take that (seen on a real Atari, 2026-12-27); a 400/800's
    RESET is a key that a stopped 6502 can't answer ([The Atari 400 and 800](Atari-400-and-800.md#the-carts-button)).
 
-## Known issues and limits (v0.4.2)
+## Known issues and limits
 
+- **The release, v0.4.2, in Atari 5200 games:** in 27 of 71 a sound or a colour goes wrong for a while (Mr. Do!'s Castle, Mountain King),
+  and in ten RESET can lock up a 400/800 (Congo Bongo is one): leave them with `ESC`. Mended in the test builds since.
 - **Atari 800: the cart in the right slot fries the Pico.** Left slot only:
   [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge-slot).
 - **An Atari with 8K** shows no menu: 16K is the least ([why](Atari-400-and-800.md#the-least-it-needs-16k-and-a-gtia-for-some-pictures)).
@@ -26,7 +28,7 @@ In this order, before switching off:
   sold with 8K or 16K. `?` twice in the menu shows what yours has ([the RAM line](Atari-400-and-800.md#the-ram-line)).
 - **Disks with a loader of their own** (fast loaders, much copy protection, high-speed SIO) can't load from
   a cartridge on any Atari: use a real SIO device (SIO2PC, FujiNet, SDrive). Ali Baba and the Forty
-  Thieves is one. Bruce Lee's protected `.ATX` stops part way, and so did Lemmings on the 800 (2026-11-28). Disk by disk: [the survey](../atr-survey.md).
+  Thieves is one. Bruce Lee's protected `.ATX` stops part way, and so did Lemmings on the 800 (2026-11-28). Disk by disk: [the survey](https://github.com/grimmaceil/A8PicoCart-Fu-9000/blob/main/docs/atr-survey.md).
 - **Cartridges:** a SIC! cartridge's register (types 54 to 56) can't be read back at `$D5xx`. On an XL/XE the types that switch
   banks by counting accesses (52, 69, 70) miss an access that comes in the cycle right after another.
 - **Tapes:** turbo tapes are refused, and a program with a tape routine of its own can't load its second part.
@@ -70,12 +72,13 @@ fire, to go on).
 | `SMS: not a cartridge's size` | Not a Master System cartridge's file, or a damaged one: a cartridge is a multiple of 8K. Some old files have 512 bytes of a copier's in front |
 | `Not a 2600 cartridge's size` | No 2600 cartridge has the file's size: another machine's file, or a damaged one |
 | `NES: file too big for the cart`, `GB: over 2 MB`, `GB: over 32K of cartridge RAM`, `A26: over 512K`, `SMS: over 1 MB` | Too big for the cart (a NES game: over 1 MB) |
-| `Not a module`, `Not a SID, SAP or NSF file`, `Not a VGM file` and the like, `...: cut short`, `The module is broken`, `The tune is broken` | Not a music file of the kind its name says, or a damaged one. `Not a module` also for a `.MED` of MED 2 or 3, `The module is broken` for one whose samples are files of their own |
+| `Not a module`, `Not a SID, SAP or NSF file`, `Not a VGM file` and the like, `...: not such a file`, `...: no song in it`, `...: cut short`, `The module is broken`, `The tune is broken` | Not a music file of the kind its name says, or a damaged one. `Not a module` also for a `.MED` of MED 2 or 3, `The module is broken` for one whose samples are files of their own |
+| `YM: packed another way`, `YM: packed, but by frames`, `...: no such clock` | A rare form of its kind that the cart can't read |
 | `Packed module: unpack it first` | An Amiga module packed with PowerPacker or the like: unpack it on a PC |
 | `SID: a BASIC tune, not played`, `NSF: expansion chip not played` and others with `not played` | A kind of tune the cart has no player for ([Music](Music.md#the-files)) |
 | `VGZ has samples: unpack to VGM` | A Mega Drive tune with sampled sounds: unpack it on a PC (it is a gzip file) and name it `.VGM` |
 | `MP3: not Layer III`, `MP3: free format`, `VGM: no chip the cart has` | An MP2 or MP1 file, an MP3 in the rare "free format", a `.VGM` for sound chips the cart doesn't play ([Music](Music.md#the-files)) |
-| `Music: over 2 MB`, `Music: over 8 MB`, `Atari tune: over 64K`, `Too big for the cart's memory` | Too big for the cart (8 MB: an `.MP3`; 64K: an Atari tracker's file). An `.MP3` over 2 MB on a drive formatted on a PC: [Music](Music.md#the-files) |
+| `Music: over 2 MB`, `Music: over 8 MB`, `Atari tune: over 64K`, `Too big for the cart's memory`, `YM: too much for the RAM`, `No room for this kind` | Too big for the cart (8 MB: an `.MP3`; 64K: an Atari tracker's file). An `.MP3` over 2 MB on a drive formatted on a PC: [Music](Music.md#the-files) |
 | `Drive full: game not saved` | No room for the game's `.SAV` after `ESC` ([Saved games](Console-Games.md#saved-games)); an older save is as it was |
 | `Not saved: .SAV is read-only` | The game's `.SAV` has the read-only attribute from a PC: take it off over USB (Properties) |
 | `Bad ATR file`, `Can't open ATR file` | The disk image is damaged or gone; with a drive list, its place first (`D2: Bad ATR file`) |
@@ -89,7 +92,7 @@ No message, but no BASIC on a 400/800 or a 1200XL: see `/BASIC-ROM` in
 ## Problem files
 
 - **`.CAR`, `.ROM` and `.BIN` files** are taken by what is in
-  them: a CAR header wherever it is, and without one the types of the
+  them, not by their name: a header at the start, and without one the types of the
   file's size to pick from ([Cartridges](Cartridges.md#car-rom-and-bin-files)).
 - **A game that doesn't run after a pick from the type list:** it may be
   another type of that size. Back to the menu (the cart's button) and pick
@@ -106,6 +109,6 @@ No message, but no BASIC on a 400/800 or a 1200XL: see `/BASIC-ROM` in
 
 Say which Atari (400, 800, XL, XE; its RAM), what you started and what the
 screen showed. **Add the file `CART.LOG`** from the cart's drive (connect the cart to a PC by USB; the menu doesn't show it): plain text, 4 KB
-at most, with what was started, how it ended and what the cart measured, nothing else. A version before v0.4.2.7 has none: then a photo of the menu after one `?` and after
+at most, with what was started, how it ended and what the cart measured, nothing else. The release v0.4.2 and those before it write none: then a photo of the menu after one `?` and after
 a second ([what they show](The-Menu.md)). Issues:
 https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues

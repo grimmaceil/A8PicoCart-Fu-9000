@@ -1,7 +1,7 @@
 # The Atari 400 and 800
 
 The original A8PicoCart works on the XL/XE only. This firmware runs on a
-stock 400 and 800 too: it finds the right moment in each bus cycle for that
+stock 400 and 800 too (that is where it began): it finds the right moment in each bus cycle for that
 machine at every menu start (how: [Hardware](Hardware.md#pin-s-on-a-400800)).
 Everything in this manual works on a 400/800 unless it says otherwise.
 
@@ -18,8 +18,7 @@ $8000-$BFFF. The cart can be that RAM ("bank 3"), making the machine 48K:
   inverse.
 - **`k`** switches it off (`48K` in normal letters) and on again (after the
   test). With Remember on, "off" is kept over power-off.
-- **What gets it:** disk images and X=Boot; any XEX file (up to 4 MB,
-  served from the cart's flash: v0.3.14; up to 104K before) and tapes;
+- **What gets it:** disk images and X=Boot; any XEX file and tapes;
   and cartridges, wherever the cartridge shows nothing (an 8K cartridge
   leaves $8000-$9FFF free, so a program sees RAM there).
 - **Not on** a 16K or 48K machine, an XL/XE, or with a cartridge in the

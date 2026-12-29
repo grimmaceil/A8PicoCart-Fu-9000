@@ -1,7 +1,7 @@
 # Cartridges
 
 The cart plays cartridge images from its drive: `.CAR`, `.ROM` and `.BIN`
-files (`.BIN` from v0.3.5). Every
+files. Every
 image, 2K to 4 MB, is served straight from the cart's flash, with the bank on
 screen held in a 16K buffer in the Pico's RAM, by the same code on a 400/800
 and on an XL/XE. (The original A8PicoCart copied images of up to 128K into
@@ -10,22 +10,21 @@ RAM and ran on the XL/XE only.)
 ## CAR, ROM and BIN files
 
 A CAR file starts with a 16-byte header that names the cartridge type; a
-ROM or BIN file is usually a plain dump with no header. From v0.3.5 the
-cart goes by what is in the file, not by its name. A `.ROM` or `.BIN` with a header in it is
-found out, and so is a `.CAR` without one:
+ROM or BIN file is usually a plain dump with no header. The
+cart goes by what is in the file, not by its name:
 
 ![`.car`, `.rom` and `.bin` files side by side in the menu](../../images/manual/menu-cartridges.png)
 
 | What the cart finds in a `.CAR`, `.ROM` or `.BIN` file | What RETURN does |
 |---|---|
 | A CAR header that fits the file | Starts it at once, as the type the header names; an Atari 5200 type (4, 6, 7, 16, 19, 20) as [a 5200 game](Console-Games.md#atari-5200-cartridges) |
-| A NES, Game Boy or Master System game's header | Plays the game at once |
+| An Atari 7800, NES, Game Boy or Master System game's header | Plays [the game](Console-Games.md) at once |
 | No header | Shows the types of its size to pick from, the likeliest first (one possible type: starts at once) |
 | `CART` at its start, but the rest doesn't fit | `CAR file is wrong size` |
 | No header, and a size no cartridge has | `Unsupported ROM size` |
 
-Every other file goes by its name's ending: `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT`, `.A8V`, and the consoles'
-`.A52`, `.NES`, `.GB`, `.GBC`, `.A26` and `.SMS`.
+Every other file goes by its name's ending: `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT`, `.A8V`, the music files, and the
+consoles' `.A78`, `.A52`, `.A26`, `.NES`, `.GB`, `.GBC` and `.SMS`.
 
 The same in full:
 
@@ -36,9 +35,6 @@ The same in full:
   longer than that type's image. The header's checksum isn't checked. A
   file that starts with `CART` but doesn't fit that gives `CAR file is
   wrong size`.
-- **A NES or Game Boy game** named `.BIN`, `.ROM` or `.CAR` is known by its own
-  header and plays at once (v0.3.24); from v0.3.29 also
-  [a Master System game](Console-Games.md).
 - **A file without a header** (a `.CAR` without one too) can be any type of
   its size: an 8K dump could be a standard 8K cartridge, an OSS 8K, a
   Phoenix ..., or an Atari 2600's. The menu
@@ -48,35 +44,26 @@ The same in full:
   `Esc`, `b`, or the stick left on the first row go back to the folder
   ([The type list](The-Menu.md#the-type-list)). Types that run alike are
   one choice, their lines highlighted together ([below](#types-that-run-alike-are-one-choice)).
-  From v0.3.23 one line, up to 512K, is `Atari 2600`: it plays
+  One line, up to 512K, is `Atari 2600`: it plays
   [an Atari 2600 game](Console-Games.md#atari-2600-cartridges).
-  **The guess** (v0.3.24): an Atari cartridge has a start block, six bytes
+- **The guess:** an Atari cartridge has a start block, six bytes
   the Atari reads at power-on, and each type has it at a known place in the file. The first
   type that finds a valid one there leads the list; when none does, `Atari
   2600` leads. Types with the block at the same place (Williams, Express,
   Diamond, SpartaDOS X 64K) can't be told apart: the most common one leads. The rest of the
-  list is in that order too, the most common types first (v0.3.25). (So a 2K and a
-  40K, with one type here, show a list of two; before, they started at
-  once, as a 4 MB still does.) A size no type has, the 2600's
-  neither, gives `Unsupported ROM size`.
+  list is in that order too, the most common types first.
 - **Remember** keeps the type picked: after a power-on the file starts as
-  that type again, with no list. (A file remembered by firmware before
-  v0.3.5 starts as the guess.)
-
-Up to v0.3.4 the cart typed a ROM file by its size alone (8K standard, 16K
-standard, 32K-128K XEGS), a `.ROM` with a header gave `Unsupported ROM
-size`, and `.BIN` files weren't listed.
+  that type again, with no list.
 
 ### Types that run alike are one choice
 
 ![A 64K file's types: the three XEGS lines under one highlight](../../images/manual/menu-type-list-64k.png)
 
 Where one type's settings run another's every bank switch, the two are one
-choice, and the cart serves the fuller one. From v0.3.10 each type
-still has its own line, by its own name, and a choice's lines follow each
-other, one under the other with no indent, under one highlight: up and
-down move a choice at a time. (v0.3.9 showed a choice as one row named
-with all its numbers, `XEGS 64K (13, 34, 67)`.)
+choice, and the cart serves the fuller one. Each type
+has its own line, by its own name; a choice's lines follow each
+other, one under the other, under one highlight: up and
+down move a choice at a time.
 
 - **Standard 16K (2)** is MegaCart 16K (26) without its off switch (a write
   to $D5xx with bit 7 set): `Standard 16K (2)` and `MegaCart 16K (26)`,
@@ -95,18 +82,16 @@ with all its numbers, `XEGS 64K (13, 34, 67)`.)
 A choice's lines are in the order of their CAR numbers. A game for the
 plain type never writes the off switch, so the choice runs it as its own
 type would. A file with a CAR header still starts as
-the type its header names. Remember keeps the row picked; a file
-remembered by v0.3.5-v0.3.8 as one of the folded types (2, 12, 13 ...)
-starts as that type's row.
+the type its header names.
 
 ### The sizes and their lists
 
-The sizes, the guess and the list (the names as the list shows them, a
+The names as the list shows them, a
 choice's lines joined by `+`; the sizes exact: 8K is 8,192 bytes, 1 MB
-1,048,576), on a 400/800 and on an XL/XE but where said below. Every list
+1,048,576; on a 400/800 and on an XL/XE but where said below. Every list
 fits the screen (a 64K's, the longest, is eleven lines). Up to 512K `Atari
-2600` follows as the last line (v0.3.23). From v0.3.24 the type whose start block the file has
-moves to the top, or `Atari 2600` if none has (above). From v0.3.25 the most
+2600` follows as the last line. The type whose start block the file has
+moves to the top, or `Atari 2600` if none has (above). The most
 common types come first, by how many cartridges of each MAME's catalogue
 has; the homebrew types, which it doesn't count, are last by our own judgement:
 
@@ -140,8 +125,7 @@ The list leaves out what can't run on this Atari:
   106), 64K seven (8, 11, 10, 50, 9, 70, 107), 128K five (17, 51, 43, 41,
   108), 1 MB two (42, 75); 256K and 512K one each (J(atari)Cart).
   Where that takes the guess out, the first type left leads and is
-  highlighted: OSS 16K type B for a 16K, J(atari)Cart for a 256K or 512K
-  (before v0.3.23 those two got the message below). So RETURN twice starts
+  highlighted: OSS 16K type B for a 16K, J(atari)Cart for a 256K or 512K. So RETURN twice starts
   an XEGS dump as a type it isn't, and the list doesn't say why: take the
   right slot's cartridge out. Without a list (a 40K, 2 MB or 4 MB: no type
   left; a Remember start whose type this Atari now refuses) the cart
@@ -226,7 +210,7 @@ was at hand).
 
 ## Converting to CAR format
 
-From v0.3.5 a dump doesn't need converting for the cart to know its type
+A dump doesn't need converting for the cart to know its type
 (the type list above), but a CAR file starts at once, with no list.
 
 Utilities are available to convert ROM/BIN files into the CAR file format.

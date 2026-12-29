@@ -53,6 +53,7 @@ kind of file with the tune's number and the time.
 | Mega Drive, Master System | `.VGM`, `.VGZ` |
 | Any | `.MP3` |
 
+- `.MED` files are played from those of MED 2.10 on. The release, v0.4.2, plays only the newer ones, which begin with `MMD`.
 - An Amiga's names work too: `mod.name`, `med.name`, `ahx.name`, `thx.name`, `hvl.name`.
 - A file may have up to 2 MB, an `.MP3` up to 8 MB. Over 2 MB an `.MP3` needs a drive with clusters of 2K or more:
   the drive as the cart makes it has them, one formatted on a PC may not (`Music: over 2 MB`).

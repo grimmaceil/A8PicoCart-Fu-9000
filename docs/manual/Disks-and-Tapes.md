@@ -114,4 +114,4 @@ program with a tape routine of its own can't load more parts. Turbo tapes are re
 ## Programs (`.XEX`)
 
 RETURN on a `.XEX` file loads and runs it (Jonathan Halliday's XEX loader
-from the original A8PicoCart), with BASIC off. Up to 4 MB (v0.3.14; up to v0.3.13 128K, 131,068 bytes).
+from the original A8PicoCart), with BASIC off. Up to 4 MB.
