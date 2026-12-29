@@ -14,6 +14,7 @@
 //   crack              the crack intro's texts: both go to the left, as one reads; the large one's letters are whole, and each climbs and falls over
 //                      the arch on its way, by half its own height at least, smoothly
 //   even               the static is only that: as dense in every 8 lines of every field, no band, and new in each
+//   feet               in every dance a foot is on the floor, 2 rows over it at most, for a third of the loop, and none goes 3 under it, nor the seat of a squat
 //   head               the dancer's head is on his neck, not before his chest, in every dance, and all of it in the picture
 // test_vis FOLDER [PICTURE]    the palettes' (tools/a8video); one picture's fields alone (run_tests.sh runs them side by side; 0: and the rest)
 #include <math.h>
@@ -257,6 +258,22 @@ static void even(void)
 		memcpy(was, win + 16, 7680);
 	}
 }
+static void feet(void)
+{
+	start(VIS_DANCE, 0, 0, 192);
+	for (int d = 0; d < N_DANCES; d++) {
+		int on = 0;
+		for (int k = 0; k < 256; k++) {
+			pt_t p[JOINTS];
+			pose(p, d, k << 8, 2 * dances[d].yaw, 40, 91, 60);
+			int over = 91 * 16 - (p[FTL].y > p[FTR].y ? p[FTL].y : p[FTR].y);
+			CHECK(over > -48, "feet: dance %d at %d/256: a foot %d/16 rows under the floor", d, k, -over);
+			CHECK(p[HIP].y + 72 <= 91 * 16 + 48, "feet: dance %d at %d/256: he sits %d/16 rows under the floor", d, k, p[HIP].y + 72 - 91 * 16);
+			on += over <= 32;
+		}
+		CHECK(on >= 85, "feet: dance %d: a foot on the floor for %d/256 of the loop", d, on);
+	}
+}
 static void head(void)
 {
 	for (int rows = 128; rows <= 192; rows += 64)
@@ -329,7 +346,7 @@ int main(int c, char **a)
 		run(i % VIS_N, k % 7, k / 7 & 1, k / 14 & 1, k / 28 ? 192 : 128, &worst[i % VIS_N]);
 	}
 	if (only < 1)
-		scopes(), sliders(), nothing(), turned(), crack(), even(), head();
+		scopes(), sliders(), nothing(), turned(), crack(), even(), feet(), head();
 	if (only < 0 || only == VIS_N)
 		alone();
 	printf("vis: state %zu of %zu bytes; flashes a second at worst:", sizeof(vis_t), sizeof mu.vis);

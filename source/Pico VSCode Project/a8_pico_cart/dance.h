@@ -67,7 +67,8 @@ static void disc(int x, int y, int r, int c)
 	pt_t p = {x, y, 0};
 	limb(&p, &p, r, c);
 }
-// dance d at ph (65536 a loop), seen from yaw, its floor point at x, y, its height h rows
+// dance d at ph (65536 a loop), seen from yaw, its floor point at x, y, its height h rows. The two Russian dances: the lower foot on the floor always (squatting
+// on their toes, the captured ankles never came near it), or in the deepest squat the seat
 static void pose(pt_t *p, int d, uint32_t ph, int yaw, int x, int y, int h)
 {
 	int32_t a[39];
@@ -91,8 +92,10 @@ static void pose(pt_t *p, int d, uint32_t ph, int yaw, int x, int y, int h)
 		pt_t *l = p + (i == HIPR ? HIPL : SHL), *m = p + (i == HIPR ? HIP : NECK);
 		p[i] = (pt_t){2 * m->x - l->x, 2 * m->y - l->y, i == HIPR ? -l->z : 2 * m->z - l->z};
 	}
+	int low = p[FTL].y > p[FTR].y ? p[FTL].y : p[FTR].y, seat = p[HIP].y + h * 5 / 4;
+	low = dances[d].place != SNOW && dances[d].place != TENT ? 0 : seat > low ? seat : low;
 	for (int i = 0; i < JOINTS; i++)
-		p[i].x += x * 16, p[i].y += y * 16;
+		p[i].x += x * 16, p[i].y += y * 16 - low;
 }
 static void shadow(const pt_t *p, int y, int w)
 {
@@ -107,16 +110,17 @@ static const char face[23][16] = {
 	".....hHh.hh....", "...hhhhHhhhh...", "..hHhhhhhhHhh..", ".hhhhHhhHhhhhh.", "hhHhhhhhhhhHhhh", "hhhhhHhhhHhhhhH", "Hhhhhhhhhhhhhhh", "hhHhhsshsshhHhh",
 	".hhhsssssssshh.", ".hhsssssssssHh.", "..gggggsggggg..", ".sgwkwgggwkwgs.", ".sgwkwgsgwkwgs.", "..gggggsggggg..", "..sssssdsssss..", "..ssssddsssss..",
 	"..sssssssssss..", "..smwwwwwwwms..", "...smwwwwwms...", "...ssmmmmmss...", "....sssssss....", ".....sssss.....", "......sss......"};
+static int boots(void) { return dances[v->u.dance.d].place == SNOW ? hue(C(6, 3)) : C(14, 0); }		// (white ones can't be seen on snow)
 static void person(const pt_t *p, int y, int h)
 {
-	enum { SKIN = C(12, 2), SHADE = C(9, 2), HAIR = C(3, 1), CURL = C(5, 1), SHIRT = C(5, 8), SLEEVE = C(7, 8), JEANS = C(5, 0), SHOE = C(14, 0) };
+	enum { SKIN = C(12, 2), SHADE = C(9, 2), HAIR = C(3, 1), CURL = C(5, 1), SHIRT = C(5, 8), SLEEVE = C(7, 8), JEANS = C(5, 0) };
 	int u = h / 15, far = p[SHL].z > p[SHR].z, n = (h * 23 + 30) / 60, w = h / 4, rs = (23 << 8) / n, cs = (15 << 8) / w;		// far: the right side's
 	shadow(p, y, 7);
 	for (int i = 0; i < 2; i++) {
 		int s = far ^ i;				// 1: the right limbs
 		limb(p + (s ? HIPR : HIPL), p + KNL + s, 3 * u, hue(JEANS)), limb(p + KNL + s, p + FTL + s, 2 * u, hue(JEANS));
 		pt_t toe = {p[FTL + s].x + 8, p[FTL + s].y + 8, 0};
-		limb(p + FTL + s, &toe, 2 * u, SHOE);
+		limb(p + FTL + s, &toe, 2 * u, boots());
 		if (i) {						// (between the far arm and the near one)
 			limb(p + NECK, p + HIP, 9 * u / 2, hue(SHIRT));
 			int x = (p[HEAD].x + p[NECK].x) >> 5, top = (p[HEAD].y >> 4) - n * 2 / 3, lean = p[HEAD].x - p[NECK].x;
@@ -174,7 +178,7 @@ static void aster(const pt_t *p, int y, int h)
 	shadow(p, y, 6);
 	for (int s = 0; s < 2; s++) {
 		limb(&m, p + (s ? HIPR : HIPL), u, dark), limb(p + (s ? HIPR : HIPL), p + KNL + s, u, dark), limb(p + KNL + s, p + FTL + s, u, dark);
-		disc(p[FTL + s].x, p[FTL + s].y, 3 * u, C(13, 0));
+		disc(p[FTL + s].x, p[FTL + s].y, 3 * u, boots());
 	}
 	int turn = (v->e.n * 2 + (p[SHL].y - p[SHR].y)) & 511;
 	for (int i = 0; i < 11; i++) {
