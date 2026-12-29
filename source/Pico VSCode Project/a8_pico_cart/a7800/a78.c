@@ -224,11 +224,11 @@ static void line(int y)
 static void NOINL set(int r, int v) { int a = REGA(r); if (S.oe - S.o < 24) hop(); EM(0xA9); EM(v); EM(0x8D); EM(a); EM(a >> 8); S.sx += 6; }
 void NOINL a78_field(fld_t *f)
 {
-	static const u8 rr[12] = { 26, 22, 23, 24, 18, 19, 20, 21, 0, 1, 2, 3 }, once[][2] = { {32,0x3E}, {33,0}, {36,0}, {37,0}, {27,1}, {29,2}, {8,0}, {9,0}, {10,0}, {11,0}, {12,0}, {17,0}, {4,0}, {5,0}, {6,0}, {7,0}, {56,0}, {63,3} };
+	static const u8 rr[16] = { 26, 22, 23, 24, 18, 19, 20, 21, 0, 1, 2, 3, 8, 9, 10, 11 }, once[][2] = { {32,0x3E}, {33,0}, {36,0}, {37,0}, {27,1}, {29,2}, {12,0}, {17,0}, {4,0}, {5,0}, {6,0}, {7,0}, {56,0}, {63,3} };
 	S.f = f; S.lp = f->win; S.chore = 0; S.oc = 0; S.o = f->str; S.oe = S.o + 256; S.line = -1; S.en = 0; S.xj = 0; S.car = 0; S.chp = 0;
 	EM(0xA2); EM(0); S.sx += 2; S.rv[1] = 0; S.rv[0] = S.rv[2] = -1;		/* (stream52.h: X is 0, for STA abs,X) */
 	/* the colours and places the lines count on, whole: this field may come twice, or after another one than was thought */
-	for (int i = 0; i < 12; i++) set(rr[i], preg[i]);
+	for (int i = 0; i < 16; i++) set(rr[i], preg[i]);
 	if (S.all) { S.all = 0; for (u32 i = 0; i < sizeof once / 2; i++) set(once[i][0], once[i][1]); S.lv[0] = S.lv[1] = 255; S.vo[0] = S.vo[1] = 9; S.pkn = S.type & (B_P4000 | B_P450) ? 0x1FF : 0xAA; }		/* the start, a RESET, a pause's field: everything */
 	voices();
 	S.rv[0] = -1;
