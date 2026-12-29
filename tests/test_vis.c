@@ -11,6 +11,12 @@
 //   sliders            the equalizer's: each knob where its level is, bright on black, in all rows; the spectrum behind dimmer than any knob
 //   nothing            the last picture is black, all of it, always
 //   turned             a picture turned up by n lines is the same picture, its first n lines last
+//   crack              the crack intro's texts: both go to the left, as one reads; the large one's letters are whole, and each climbs and falls over
+//                      the arch on its way, by half its own height at least, smoothly
+//   even               the static is only that: as dense in every 8 lines of every field, no band, and new in each
+//   feet               in every dance a foot is on the floor, 2 rows over it at most, for a third of the loop, and none goes 3 under it, nor the seat of a squat
+//   hips               standing, his trousers are at the hips no more than 2 pixels wider than his shirt, and no shirt is seen under them
+//   head               the dancer's head is on his neck, not before his chest, in every dance, and all of it in the picture
 // test_vis FOLDER [PICTURE]    the palettes' (tools/a8video); one picture's fields alone (run_tests.sh runs them side by side; 0: and the rest)
 #include <math.h>
 #include <stdio.h>
@@ -212,6 +218,108 @@ static void turned(void)
 		}
 }
 
+static void crack(void)
+{
+	for (int rows = 128; rows <= 192; rows += 64) {
+		int tall = rows > 128 ? 4 : 2, lo = 999, hi = 0, last = 0, col[2][80];
+		start(VIS_DEMO, 0, 0, rows);
+		for (int t = 0; t <= 192; t++) {
+			field(t, 0, 1), vis_frame();
+			if (t == 60 || t == 68) {		// the small text's columns, what is lit in them (12 on: a bar is 9 at most): 4 to the left in 8 fields
+				memset(col[t > 60], 0, sizeof col[0]);
+				for (int y = rows - 26; y < rows; y++)
+					for (int x = 0; x < 80; x++) col[t > 60][x] += px(x, y) >= 12;
+			}
+			if (t < 120) continue;
+			int x = 192 - t, up = 0;		// the P of PRESENTS, the text's 25th letter
+			while (up < rows && !(px(x, up) >= 12 || px(x + 1, up) >= 12)) up++;
+			for (int y = 0; y < 8 * tall && x < 73; y++)
+				for (int k = 0; k < 8; k++)
+					CHECK((px(x + k, up + y) >= 12) == (font8['P' - 32][y / tall] >> (7 - k) & 1), "crack: %d rows, field %d: the letter at %d, %d isn't whole", rows, t, x, up);
+			CHECK(t == 120 || abs(up - last) <= 6, "crack: %d rows, field %d: the letter jumps from line %d to %d", rows, t, last, up);
+			last = up, lo = up < lo ? up : lo, hi = up > hi ? up : hi;
+		}
+		CHECK(hi - lo >= 4 * tall, "crack: %d rows: the letter goes only from line %d to %d on its way", rows, lo, hi);
+		int lit = 0;
+		for (int x = 0; x < 76; x++) lit += col[1][x];
+		CHECK(lit > 40 && !memcmp(col[1], col[0] + 4, 76 * sizeof(int)), "crack: %d rows: the small text doesn't go left", rows);
+	}
+}
+static void even(void)
+{
+	static uint8_t was[7680];
+	start(VIS_SNOW, 1, 0, 192);
+	for (int t = 0; t < 600; t++) {
+		field(t, 0, 1), vis_frame();
+		for (int y = 0, n; y < 192; y += 8) {
+			for (int i = n = 0; i < 320; i++) n += __builtin_popcount(win[16 + 40 * y + i]);
+			CHECK(n > 1024 && n < 1536, "even: field %d: %d of 2,560 points lit in lines %d to %d", t, n, y, y + 7);
+		}
+		CHECK(memcmp(was, win + 16, 7680), "even: field %d is the one before", t);
+		memcpy(was, win + 16, 7680);
+	}
+}
+static void feet(void)
+{
+	start(VIS_DANCE, 0, 0, 192);
+	for (int d = 0; d < N_DANCES; d++) {
+		int on = 0;
+		for (int k = 0; k < 256; k++) {
+			pt_t p[JOINTS];
+			pose(p, d, k << 8, 2 * dances[d].yaw, 40, 91, 60);
+			int over = 91 * 16 - (p[FTL].y > p[FTR].y ? p[FTL].y : p[FTR].y);
+			CHECK(over > -48, "feet: dance %d at %d/256: a foot %d/16 rows under the floor", d, k, -over);
+			CHECK(p[HIP].y + 72 <= 91 * 16 + 48, "feet: dance %d at %d/256: he sits %d/16 rows under the floor", d, k, p[HIP].y + 72 - 91 * 16);
+			on += over <= 32;
+		}
+		CHECK(on >= 85, "feet: dance %d: a foot on the floor for %d/256 of the loop", d, on);
+	}
+}
+static void hips(void)
+{
+	int stood = 0;
+	for (int rows = 128; rows <= 192; rows += 64)
+		for (int d = 0; d < N_DANCES; d++)
+			for (int k = 0; k < 64; k++) {
+				pt_t p[JOINTS];
+				int R = rows >> 1, h = R * 5 / 8, shirt = 0, legs = 0;
+				start(VIS_DANCE, 0, 0, rows), memset(win, 0, sizeof win);
+				pose(p, d, k << 10, 2 * dances[d].yaw, 40, R - 5, h);
+				int hip = p[HIP].y >> 4;
+				if (p[KNL].y - p[HIP].y < h * 3 || p[KNR].y - p[HIP].y < h * 3)		// (a knee up: a thigh is where it must be)
+					continue;
+				person(p, R - 5, h), stood++;
+				for (int y = p[NECK].y >> 4; y <= hip + h / 20; y++) {
+					int a[2] = {80, 80}, b[2] = {0, 0};
+					for (int x = 0; x < 80; x++)
+						for (int i = 0; i < 2; i++)
+							if ((px(x, 2 * y) << 4 | px(x, 2 * y + 1)) == hue(i ? C(5, 0) : C(5, 8))) a[i] = x < a[i] ? x : a[i], b[i] = x + 1;
+					CHECK(y <= hip || !b[0], "hips: %d rows, dance %d at %d/64: shirt under the hips", rows, d, k);
+					shirt = b[0] - a[0] > shirt ? b[0] - a[0] : shirt, legs = b[1] - a[1] > legs ? b[1] - a[1] : legs;
+				}
+				CHECK(shirt && legs <= shirt + 2, "hips: %d rows, dance %d at %d/64: the legs start %d pixels wide, the shirt is %d", rows, d, k, legs, shirt);
+			}
+	CHECK(stood > 400, "hips: he stood in %d", stood);
+}
+static void head(void)
+{
+	for (int rows = 128; rows <= 192; rows += 64)
+		for (int d = 0; d < N_DANCES; d++)
+			for (int k = 0; k < 64; k++) {
+				pt_t p[JOINTS];
+				int R = rows >> 1, h = R * 5 / 8, n = (h * 23 + 30) / 60, top = 0;
+				start(VIS_DANCE, 0, 0, rows), memset(win, 0, sizeof win);
+				pose(p, d, k << 10, 2 * dances[d].yaw, 40, R - 5, h), person(p, R - 5, h);
+				for (int lit = 0; top < R && !lit; top += !lit)		// (nothing over his hair but an arm)
+					for (int x = 0; x < 80; x++) {
+						int c = px(x, 2 * top) << 4 | px(x, 2 * top + 1);
+						lit |= c == hue(C(3, 1)) || c == hue(C(5, 1));
+					}
+				int chin = top + n - 1, neck = p[NECK].y >> 4;
+				CHECK(top > 2 && chin >= neck - 4 && chin <= neck + 3, "head: %d rows, dance %d at %d/64: the hair from row %d, the chin at %d, the neck at %d", rows, d, k, top, chin, neck);
+			}
+}
+
 // the menu's screen saver, no tune at all: every picture that may come by chance is lit and moves within a second, at any palette, and no more flashes
 static void alone(void)
 {
@@ -265,7 +373,7 @@ int main(int c, char **a)
 		run(i % VIS_N, k % 7, k / 7 & 1, k / 14 & 1, k / 28 ? 192 : 128, &worst[i % VIS_N]);
 	}
 	if (only < 1)
-		scopes(), sliders(), nothing(), turned();
+		scopes(), sliders(), nothing(), turned(), crack(), even(), feet(), hips(), head();
 	if (only < 0 || only == VIS_N)
 		alone();
 	printf("vis: state %zu of %zu bytes; flashes a second at worst:", sizeof(vis_t), sizeof mu.vis);

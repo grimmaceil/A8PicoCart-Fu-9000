@@ -42,7 +42,7 @@ the beginning.** Everything below works on an XL/XE too.
 
 ## After v0.4.2: not released yet
 
-In the test builds, the newest is v0.4.2.15 (29 December 2026). The release, v0.4.2, doesn't have these:
+In the test builds, the newest is v0.4.2.19 (29 December 2026). The release, v0.4.2, doesn't have these:
 
 - **Atari 7800 games** (`.A78`) in full colour (tried); `G` makes one grey.
 - **Saved games**: a NES, Game Boy or Master System cartridge's battery saves are kept on the cart's

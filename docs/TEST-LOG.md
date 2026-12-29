@@ -19,6 +19,32 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.4.2.19: the cartoon's hips
+
+**Not flashed yet.** Commit `731ace6`, md5 `f2060bf6e273e2e21df2aff71aa1b799`; v0.4.2.17 and .18 are in it. The user on v0.4.2.16: his "legs get wider than his blue torso and looks like a big butt"; "it does accent the butt moves so be careful"; "maybe raise the
+shirt". The legs start a third of the way out to the hip joints, the trousers are as wide as the shirt, and its hem is over the hips, whose moves show. `test_vis`: `hips`, failing before. The picture tests, the engine's
+identity, stack and RAM checks pass.
+
+## v0.4.2.18: the Russian dances' feet on the floor
+
+**Never flashed: v0.4.2.19 has it.** Commit `d3e3ac2`, md5 `2b1f4b8a6abb22c43540c507e1252acb`; v0.4.2.17 is in it. The user on v0.4.2.16: "in the crossed arms dance with Russian scenery none of the characters' feet ever touch the
+ground/shadow." In both squat dances (snow, tent) the captured ankles stay a sixth of the dancer's height up. The lower foot is on the floor now, or in the deepest squat the seat; the boots are red in the snow, where
+white ones can't be seen. `test_vis`: `feet`, failing before. 3.1 ms a field at most. The picture tests, the engine's identity, stack and RAM checks pass.
+
+## v0.4.2.17: the static is static alone
+
+**Never flashed: v0.4.2.19 has it.** Commit `7572477`, md5 `72564682a05fe8847eb9fe1d9043954f`. The user on v0.4.2.16: "we need to simplify the tv static, just static, no rolling thing." The band that rolled through it is out;
+`test_vis` wants every 8 lines of every field equally dense. The picture tests, the engine's identity, stack and RAM checks pass; nothing else changed.
+
+## v0.4.2.16: the crack intro and the dancers
+
+**On cart 3 since 2026-12-29 14:28** (v0.4.2.12 before), 404 files before and after, none different. Commit `3d7d5e4`, md5 `faa26f480f15c3a3ade9e2e56181549a`. The user on v0.4.2.15's pictures: the small scroller
+"runs backwards", the large one's arch "is supposed to be motion", the cartoon's head up by half its height, the asterisk up 25% "or more", "or arms down". "Think that's all that's wrong on all of it."
+
+- **The large text:** its arch went along with it at almost its own speed, so no letter changed its height. The arch stands now; each letter, whole, climbs and falls over it. The small one goes left too.
+- **The dancers:** the head sits on the neck in all twelve dances; the star is up a good quarter of its height, clear of its arms, its legs run into it.
+- `test_vis`: `crack` and `head`, both failing on v0.4.2.15's pictures. 3.2 ms a field at most on the simulated Pico. The engine's identity, stack and RAM checks pass; the other suites are v0.4.2.15's, only pictures changed.
+
 ## v0.4.2.15: the menu's screen saver, playlists
 
 **On cart 2 since 2026-12-29 13:53**, 283 files before and after, none different. Commit `3d396a9`, md5 `9c46cbdfe707e55b59f5d8a210e79422`. v0.4.2.14 and two more of the user's wishes of 2026-12-29: "Incorporate screen saver into menu, just randomly pick one, non audio if nothing is playing and exit on
