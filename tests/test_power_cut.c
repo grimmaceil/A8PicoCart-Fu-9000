@@ -231,7 +231,7 @@ static void run(int op)
 		static uint8_t ram[8192];
 		save_open(path, "Game.gb", ram, sizeof ram);
 		for (int i = 0; i < 8192; i++) ram[i] = pat(62, i);
-		if (!save_close()) abort();
+		if (save_close()) abort();
 		break;
 	}
 	case RESET: create_fatfs_disk(); break;
