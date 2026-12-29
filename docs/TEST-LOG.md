@@ -19,9 +19,18 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.4.2.10: the Atari 7800's sound without gaps
+
+**A test build, on cart 3 since 2026-12-28 23:55** (the user: "flash v0.4.2.10"), 402 files the same after it. Commit `34eabdd`, md5 `b8748338c0f510f348c55442e14e3535`: v0.4.2.9 with the 7800's sound going on in every line of a field (three of 262 stood still, a false tone as loud as the true one).
+
+- **Held tones** on the model of POKEY: false tones 45 to 56 dB under the true one, buzzes 27 to 44 (before: up to 40 dB over it).
+- **Robotron, the whole cart with the real firmware on a simulated 800:** started by START and by the fire button, the first wave comes in and plays. On the PC 14 games of 10,000 fields with random presses: none stops. The Pico's code after START, 240 fields: every byte as the PC's; a field of play in Altirra: every write and pixel as the model.
+- **Static**, against v0.4.2.9: 35 `same`, 1 `literals`, no DIFF of 36; `critical_path`, `ram_only`, `stack_room` as before. **The suites on the network's machines** were running when it was flashed.
+- **To see on the Atari:** Robotron and Xenophobe after START, the 7800's sound, `G`.
+
 ## v0.4.2.9: `G` for grey, the Game Boy one step darker
 
-**A test build, on cart 3 since 2026-12-28 23:28** (the user: "flash"), 402 files the same after it. Commit `0359181`, md5 `2063a49d75ca81b0242b4e7272caed17`: v0.4.2.8 with what the user's report on that asked for, but for the sound. The user on it, the same night: **"robotron didn't work"**.
+**A test build, on cart 3 from 2026-12-28 23:28 to 23:55** (the user: "flash"), 402 files the same after it. **It started no game there** (`/CART.LOG` as before its flash). Commit `0359181`, md5 `2063a49d75ca81b0242b4e7272caed17`: v0.4.2.8 with what the user's report on that asked for, but for the sound. ("robotron didn't work", said after its flash, is v0.4.2.8's Robotron.)
 
 - **`G`** in a 7800 game: the colours' brightness alone, as on a black and white TV, and back. **A Game Boy game starts one step under the brightest.**
 - **The 7800's blank a line earlier, and 7 cycles of a line for the 6502 before MARIA takes the bus** (as MAME and ProSystem have both): on the PC Robotron plays (96 of 96 plays with random presses) and Xenophobe goes on after START; all 58 games do.
